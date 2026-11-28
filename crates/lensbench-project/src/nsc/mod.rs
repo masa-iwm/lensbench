@@ -678,17 +678,24 @@ impl<'a> Tracer<'a> {
     fn nearest(&self, p: V3, k: V3, skip: &[usize]) -> Option<(usize, LocalHit)> {
         let mut best: Option<(usize, LocalHit)> = None;
         let faces = &self.scene.faces;
+        // 今の点の面の物（ふつうは 1〜2 個）を先に引いておく
+        let mut at = [usize::MAX; 4];
+        let few = skip.len() <= at.len();
+        if few {
+            for (a, &j) in at.iter_mut().zip(skip) {
+                *a = faces[j].object;
+            }
+        }
         let mut test = |i: usize| -> f64 {
             // 直前の面と、同じ物の面（面と縁の継ぎ目）は今の点では当たらない: 継ぎ目に当たった光線が面と縁の
             // 出来事を同じ点で重ね続けないように
-            let tmin = if skip
-                .iter()
-                .any(|&j| j == i || faces[j].object == faces[i].object)
-            {
-                geom::SELF_EPS
+            let o = faces[i].object;
+            let here = if few {
+                at[..skip.len()].contains(&o)
             } else {
-                geom::MIN_T
+                skip.iter().any(|&j| faces[j].object == o)
             };
+            let tmin = if here { geom::SELF_EPS } else { geom::MIN_T };
             if let Some(h) = geom::intersect(&faces[i], self.faces[i].bound, p, k, tmin) {
                 let better = best.is_none_or(|(bi, b)| {
                     if (h.t - b.t).abs() <= geom::SELF_EPS && faces[bi].object == faces[i].object {
@@ -771,7 +778,7 @@ impl<'a> Tracer<'a> {
             p: start.p,
             k: normalize(start.k),
             e: start.e,
-            hits: Vec::new(),
+            hits: Vec::with_capacity(HITS_CAP),
             skip: Vec::new(),
             passes: 0,
             key: 0,
@@ -927,7 +934,7 @@ impl<'a> Tracer<'a> {
                             p: q,
                             k: kr,
                             e: er,
-                            hits: s.hits.clone(),
+                            hits: branch_hits(&s.hits),
                             skip: vec![fi],
                             passes: s.passes,
                             key: branch_key(s.key, 1),
@@ -997,7 +1004,7 @@ impl<'a> Tracer<'a> {
                                         p: q,
                                         k: kr,
                                         e: er,
-                                        hits: s.hits.clone(),
+                                        hits: branch_hits(&s.hits),
                                         skip: vec![fi],
                                         passes: s.passes,
                                         key: branch_key(s.key, 1),
@@ -1118,6 +1125,65 @@ struct Live {
     key: u64,
 }
 
+/// 枝の出来事の初めの容量（分かれた枝はこの分の余りを持たせて、続きの出来事で伸ばし直さない）
+const HITS_CAP: usize = 16;
+
+/// 分かれた枝の出来事（親の写し。続きの出来事の分の余りつき）
+fn branch_hits(h: &[Hit]) -> Vec<Hit> {
+    let mut v = Vec::with_capacity(h.len() + HITS_CAP);
+    v.extend_from_slice(h);
+    v
+}
+
+/// 経路の表の鍵の hash（FxHash と同じ。SipHash より軽い。表の並びは出力に出ない）
+#[derive(Clone, Copy, Default)]
+struct FxBuild;
+
+struct Fx(u64);
+
+impl Fx {
+    fn add(&mut self, x: u64) {
+        self.0 = (self.0.rotate_left(5) ^ x).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+}
+
+impl std::hash::Hasher for Fx {
+    fn write(&mut self, b: &[u8]) {
+        for c in b.chunks(8) {
+            let mut a = [0u8; 8];
+            a[..c.len()].copy_from_slice(c);
+            self.add(u64::from_le_bytes(a));
+        }
+    }
+    fn write_u8(&mut self, x: u8) {
+        self.add(u64::from(x));
+    }
+    fn write_u32(&mut self, x: u32) {
+        self.add(u64::from(x));
+    }
+    fn write_u64(&mut self, x: u64) {
+        self.add(x);
+    }
+    fn write_usize(&mut self, x: usize) {
+        self.add(x as u64);
+    }
+    fn write_isize(&mut self, x: isize) {
+        self.add(x as u64);
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+impl std::hash::BuildHasher for FxBuild {
+    type Hasher = Fx;
+    fn build_hasher(&self) -> Fx {
+        Fx(0)
+    }
+}
+
+type FxMap<K, V> = HashMap<K, V, FxBuild>;
+
 fn finish(
     s: Live,
     end: End,
@@ -1191,7 +1257,7 @@ fn coef(f: &Iface, e: CV3, kin: V3, kout: V3, nv: V3, cosi: f64, mirror: bool) -
 struct Acc {
     power: Vec<Vec<f64>>,
     hits: Vec<Vec<u64>>,
-    paths: HashMap<Vec<(usize, EventKind)>, PathAcc>,
+    paths: FxMap<Vec<(usize, EventKind)>, PathAcc>,
     budget: Budget,
 }
 
@@ -1201,7 +1267,7 @@ struct PathAcc {
     detector: usize,
     power: f64,
     rays: u64,
-    pixels: HashMap<usize, f64>,
+    pixels: FxMap<usize, f64>,
 }
 
 /// 1 本の光源の光線を追う出来事の数の上限（全部の枝の和）
@@ -1218,7 +1284,7 @@ impl Tracer<'_> {
         Acc {
             power: vec![vec![0.0; n]; self.detectors.len()],
             hits: vec![vec![0; n]; self.detectors.len()],
-            paths: HashMap::new(),
+            paths: FxMap::default(),
             budget: Budget::default(),
         }
     }

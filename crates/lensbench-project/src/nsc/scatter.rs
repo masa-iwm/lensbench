@@ -222,7 +222,7 @@ impl Tracer<'_> {
                         p: s.p,
                         k: d,
                         e,
-                        hits: s.hits.clone(),
+                        hits: super::branch_hits(&s.hits),
                         skip: s.skip.clone(),
                         passes: s.passes,
                         key,
