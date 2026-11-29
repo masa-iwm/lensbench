@@ -176,6 +176,23 @@ fn flow_zoom() {
     d.expect("Solve track", "the panel closed");
 }
 
+/// スルーフォーカス MTF の求め方: 足す → 計算される → 設定で求め方を geometric に → 幾何 MTF で計算し直す
+#[test]
+fn flow_mtf_focus_geometric() {
+    let mut d = Drive::new("mtf-focus geometric", open(P6));
+    d.add_analysis("Through-focus MTF");
+    let before = d.expect_result("mtf-focus");
+    d.press_near("⚙ Settings", "Through-focus MTF");
+    d.choose("Method", 0, "geometric");
+    let after = d.expect_result("mtf-focus");
+    assert_ne!(before, after, "[mtf-focus geometric] not recomputed");
+    assert!(
+        after.to_string().contains("\"method\":\"geometric\""),
+        "{after}"
+    );
+    d.expect("Method", "the settings closed after a change");
+}
+
 /// 包囲エネルギー: 足す → 計算される → 設定で大きさの点数を変える → 計算し直す
 #[test]
 fn flow_encircled() {

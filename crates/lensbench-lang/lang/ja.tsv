@@ -2083,12 +2083,11 @@ Number of steps when frequencies are omitted (equal steps from 0 to the limit; s
 Approximate number of quadrature points for the pupil overlap (about n² points). Chosen automatically from the OPD slope if omitted	瞳の重なりの求積の点の数の目安（点は約 n² 個）。省くと OPD の勾配から自動で決める
 Method: auto, interp, direct or fft	求め方: auto・interp・direct・fft
 Also output the MTF of each wavelength besides the polychromatic one ("waves"; faster than separate runs because the per-wavelength computation is reused). Can't be used with wave	多色に加えて波長ごとの MTF も出す（"waves"。波長ごとの計算を使い回すので別々に求めるより速い）。wave とは一緒に使えない
-Through-focus MTF (diffraction MTF with the image shifted over ±range in points steps). Polychromatic if wave is omitted	スルーフォーカス MTF（像面を ±range で points 点ずらした回折 MTF）。wave を省くと多色
+Through-focus MTF (diffraction, Huygens or geometric MTF with the image shifted over ±range in points steps). Polychromatic if wave is omitted	スルーフォーカス MTF（像面を ±range で points 点ずらした回折・Huygens・幾何の MTF）。wave を省くと多色
 Frequency [cycles/mm; cycles per angle unit in afocal image space] (required)	周波数 [cycles/mm、アフォーカル像空間では cycles/角度の単位]（必須）
 Image shift range ±range [lens units]	像面のずらしの範囲 ±range [レンズ単位]
 Number of shift points (from −range to +range)	ずらしの点数（−range から +range まで）
-Approximate number of quadrature points for the pupil overlap (as in mtf; automatic if omitted)	瞳の重なりの求積の点の数の目安（mtf と同じ。省くと自動）
-Field MTF (diffraction MTF at points steps of the normalized field 0 to 1). Polychromatic if wave is omitted	フィールド MTF（正規化視野 0〜1 を points 点で刻んだ回折 MTF）。wave を省くと多色
+Field MTF (diffraction, Huygens or geometric MTF at points steps of the normalized field 0 to 1). Polychromatic if wave is omitted	フィールド MTF（正規化視野 0〜1 を points 点で刻んだ回折・Huygens・幾何の MTF）。wave を省くと多色
 Number of field points (normalized field 0 to 1)	視野の点数（正規化視野 0 から 1 まで）
 Field direction (y or x)	視野を振る向き（y か x）
 Geometric MTF (from the distribution of ray positions). Polychromatic if wave is omitted	幾何 MTF（光線の位置の分布から）。wave を省くと多色
@@ -2934,6 +2933,14 @@ Rows of the path table for each angle (largest power first)	角度ごとの経�
 nsc: the image surface has no semi-diameter, so give the detector half widths (half) ({lab})	非順次: 像面にクリア半径が無いので、検出器の半幅（half）を指定してください（{lab}）
 nsc: {lab} borders a birefringent material, which the non-sequential trace doesn't handle	非順次: {lab} は複屈折材の面で、非順次の追跡では扱いません
 nsc: {pct} % of the source power stopped at the event limit (max_events) without reaching an end; the result may miss light	非順次: 光源のパワーの {pct} % が出来事の数の上限（max_events）で止まり、行き先が決まりませんでした。結果に入らない光があります
+How the MTF at each point is computed: fft (default; the diffraction MTF of mtf), huygens (the Huygens MTF of huygens-mtf) or geometric (the geometric MTF of geo-mtf)	各点の MTF の求め方: fft（デフォルト、mtf の回折 MTF）、huygens（huygens-mtf の Huygens MTF）、geometric（geo-mtf の幾何 MTF）
+Approximate number of quadrature points: fft, for the pupil overlap (as in mtf; automatic if omitted); geometric, for the pupil (about n² points; 128 if omitted)	求積の点の数の目安: fft は瞳の重なり（mtf と同じ。省くと自動）、geometric は瞳（約 n² 点。省くと 128）
+geometric: multiply by the diffraction-limited MTF (as in geo-mtf)	geometric: 回折限界の MTF をかける（geo-mtf と同じ）
+huygens: pupil grid side (automatic if omitted, as in huygens-mtf)	huygens: 瞳のグリッドサイズ（省けば huygens-mtf と同じく自動）
+huygens: image grid side (as in huygens-mtf)	huygens: 像のグリッドサイズ（huygens-mtf と同じ）
+huygens: image grid spacing [mm] (1 / (2 × cutoff) if omitted)	huygens: 像のグリッドの間隔 [mm]（省けば 1 / (2 × 遮断周波数)）
+diff_limit is for method geometric	diff_limit は method geometric 用です
+pupil and pixel are for method huygens	pupil・pixel は method huygens 用です
 Encircled energy: fraction of the light within a circle, strip or square against its size (diffraction or geometric). Polychromatic if wave is omitted	包囲エネルギー: 円・帯・正方形の中の光量の割合を大きさに対して（回折か幾何）。wave を省くと多色
 Encircled energy: fraction of the light within a circle, strip or square against its size. Polychromatic if wave is omitted. method fft and huygens count the diffraction PSF on the image surface (each grid cell spread evenly over its area; the light outside the grid counts in the total), geometric the image points of a pupil grid of rays (wavelengths by weight). Sizes are from the center chosen by center	包囲エネルギー: 円・帯・正方形の中の光量の割合を大きさに対して。wave を省くと多色。method の fft・huygens は像面の上の回折 PSF を数え（グリッドの各升の光量は升の中に一様に広げる。グリッドの外の光も全光量に入る）、geometric は瞳のグリッドの光線の像面の点を数える（波長はウェイトで）。大きさは center で選んだ中心から
 Line spread and edge spread functions in x and y (diffraction or geometric). Polychromatic if wave is omitted	x・y の線像（LSF）と縁像（ESF）（回折か幾何）。wave を省くと多色

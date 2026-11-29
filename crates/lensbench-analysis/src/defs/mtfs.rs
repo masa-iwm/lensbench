@@ -184,6 +184,93 @@ impl Analysis for Mtf {
 
 // ----------------------------------------------------------------------------------- mtf-focus
 
+/// スルーフォーカス・フィールド MTF の各点の MTF の求め方
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum MtfSource {
+    /// 回折 MTF（mtf と同じ、瞳の重なりの求積）
+    #[default]
+    Fft,
+    /// Huygens MTF（huygens-mtf と同じ）
+    Huygens,
+    /// 幾何 MTF（geo-mtf と同じ）
+    Geometric,
+}
+
+/// 求め方と合わない設定を誤りに
+fn check_source(
+    m: MtfSource,
+    diff_limit: bool,
+    pupil: Option<usize>,
+    pixel: Option<f64>,
+) -> Result<()> {
+    if diff_limit && m != MtfSource::Geometric {
+        return Err(Error::Invalid("diff_limit is for method geometric".into()));
+    }
+    if (pupil.is_some() || pixel.is_some()) && m != MtfSource::Huygens {
+        return Err(Error::Invalid(
+            "pupil and pixel are for method huygens".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Huygens・幾何の 1 点の MTF
+struct One<'a> {
+    method: MtfSource,
+    w: Option<usize>,
+    n: usize,
+    diff_limit: bool,
+    huy: HuygensOpts,
+    freqs: &'a [f64],
+    axes: MtfDirs,
+}
+
+impl<'a> One<'a> {
+    fn new(
+        method: MtfSource,
+        w: Option<usize>,
+        n: Option<usize>,
+        diff_limit: bool,
+        huy: HuygensOpts,
+        freqs: &'a [f64],
+        axes: MtfDirs,
+    ) -> Self {
+        One {
+            method,
+            w,
+            n: n.unwrap_or(128),
+            diff_limit,
+            huy,
+            freqs,
+            axes,
+        }
+    }
+
+    /// Huygens は 1 点の中で並列に和をとり記憶も多いので、点を並列にしない
+    fn heavy(&self) -> bool {
+        self.method == MtfSource::Huygens
+    }
+
+    fn mtf(&self, s: &lensbench_core::System, f: FieldSel) -> Result<analysis::Mtf> {
+        let ws = Waves::all_or(self.w);
+        match self.method {
+            MtfSource::Huygens => {
+                huygens::huygens_mtf_axes(s, f, ws, self.huy, self.freqs, None, self.axes.core())
+            }
+            _ => psf::geometric_mtf_axes(
+                s,
+                f,
+                ws,
+                self.n,
+                self.freqs,
+                self.diff_limit,
+                self.axes.core(),
+            ),
+        }
+    }
+}
+
 /// スルーフォーカス MTF の設定
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -199,8 +286,19 @@ pub(super) struct MtfFocusParams {
     /// Number of shift points (from −range to +range)
     #[schemars(extend("x-min" = 1))]
     pub points: usize,
-    /// Approximate number of quadrature points for the pupil overlap (as in mtf; automatic if omitted)
+    /// How the MTF at each point is computed: fft (default; the diffraction MTF of mtf), huygens (the Huygens MTF of huygens-mtf) or geometric (the geometric MTF of geo-mtf)
+    pub method: MtfSource,
+    /// Approximate number of quadrature points: fft, for the pupil overlap (as in mtf; automatic if omitted); geometric, for the pupil (about n² points; 128 if omitted)
     pub n: Option<usize>,
+    /// geometric: multiply by the diffraction-limited MTF (as in geo-mtf)
+    pub diff_limit: bool,
+    /// huygens: pupil grid side (automatic if omitted, as in huygens-mtf)
+    pub pupil: Option<usize>,
+    /// huygens: image grid side (as in huygens-mtf)
+    #[schemars(extend("x-min" = 1))]
+    pub image: usize,
+    /// huygens: image grid spacing [mm] (1 / (2 × cutoff) if omitted)
+    pub pixel: Option<f64>,
     /// Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
     pub axes: MtfDirs,
 }
@@ -213,7 +311,12 @@ impl Default for MtfFocusParams {
             freqs: Vec::new(),
             range: 0.1,
             points: 11,
+            method: MtfSource::Fft,
             n: None,
+            diff_limit: false,
+            pupil: None,
+            image: 128,
+            pixel: None,
             axes: MtfDirs::Field,
         }
     }
@@ -249,7 +352,7 @@ impl Analysis for MtfFocus {
     fn meta(&self) -> Meta {
         Meta {
             name: "mtf-focus",
-            about: "Through-focus MTF (diffraction MTF with the image shifted over ±range in points steps). Polychromatic if wave is omitted",
+            about: "Through-focus MTF (diffraction, Huygens or geometric MTF with the image shifted over ±range in points steps). Polychromatic if wave is omitted",
             help: "",
         }
     }
@@ -260,18 +363,39 @@ impl Analysis for MtfFocus {
         let s = cx.system;
         let w = wave(s, p.wave)?;
         Waves::all_or(w).weighted(s)?;
+        check_source(p.method, p.diff_limit, p.pupil, p.pixel)?;
+        let huy = HuygensOpts {
+            pupil: p.pupil,
+            image: p.image,
+            pixel: p.pixel,
+            ..HuygensOpts::default()
+        };
         let dz = sweep::steps_sym(p.range, p.points);
         let (mut v, mut warn) = (Vec::new(), Vec::new());
         for i in fields(s, p.field)? {
-            let m = sweep::through_focus_mtf(
-                s,
-                FieldSel::Index(i),
-                Waves::all_or(w),
-                p.n,
-                &p.freqs,
-                &dz,
-                p.axes.core(),
-            );
+            let f = FieldSel::Index(i);
+            let m = match p.method {
+                MtfSource::Fft => sweep::through_focus_mtf(
+                    s,
+                    f,
+                    Waves::all_or(w),
+                    p.n,
+                    &p.freqs,
+                    &dz,
+                    p.axes.core(),
+                ),
+                _ => {
+                    let one = One::new(p.method, w, p.n, p.diff_limit, huy, &p.freqs, p.axes);
+                    sweep::through_focus_with(
+                        s,
+                        f,
+                        &p.freqs,
+                        &dz,
+                        |_, _| one.heavy(),
+                        |d, f| one.mtf(d, f),
+                    )
+                }
+            };
             for (k, &f) in p.freqs.iter().enumerate() {
                 for (j, &z) in dz.iter().enumerate() {
                     v.push(FocusRow {
@@ -312,8 +436,19 @@ pub(super) struct MtfFieldParams {
     pub points: usize,
     /// Field direction (y or x)
     pub axis: Axis,
-    /// Approximate number of quadrature points for the pupil overlap (as in mtf; automatic if omitted)
+    /// How the MTF at each point is computed: fft (default; the diffraction MTF of mtf), huygens (the Huygens MTF of huygens-mtf) or geometric (the geometric MTF of geo-mtf)
+    pub method: MtfSource,
+    /// Approximate number of quadrature points: fft, for the pupil overlap (as in mtf; automatic if omitted); geometric, for the pupil (about n² points; 128 if omitted)
     pub n: Option<usize>,
+    /// geometric: multiply by the diffraction-limited MTF (as in geo-mtf)
+    pub diff_limit: bool,
+    /// huygens: pupil grid side (automatic if omitted, as in huygens-mtf)
+    pub pupil: Option<usize>,
+    /// huygens: image grid side (as in huygens-mtf)
+    #[schemars(extend("x-min" = 1))]
+    pub image: usize,
+    /// huygens: image grid spacing [mm] (1 / (2 × cutoff) if omitted)
+    pub pixel: Option<f64>,
     /// Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
     pub axes: MtfDirs,
 }
@@ -325,7 +460,12 @@ impl Default for MtfFieldParams {
             freqs: Vec::new(),
             points: 11,
             axis: Axis::Y,
+            method: MtfSource::Fft,
             n: None,
+            diff_limit: false,
+            pupil: None,
+            image: 128,
+            pixel: None,
             axes: MtfDirs::Field,
         }
     }
@@ -365,7 +505,7 @@ impl Analysis for MtfField {
         Meta {
             name: "mtf-field",
             about:
-                "Field MTF (diffraction MTF at points steps of the normalized field 0 to 1). Polychromatic if wave is omitted",
+                "Field MTF (diffraction, Huygens or geometric MTF at points steps of the normalized field 0 to 1). Polychromatic if wave is omitted",
             help: "",
         }
     }
@@ -378,7 +518,27 @@ impl Analysis for MtfField {
         let ax = p.axis.core();
         let h = sweep::steps01(p.points);
         let ws = Waves::all_or(w).weighted(s)?;
-        let m = sweep::field_mtf(s, ax, &h, ws, p.n, &p.freqs, p.axes.core());
+        check_source(p.method, p.diff_limit, p.pupil, p.pixel)?;
+        let m = match p.method {
+            MtfSource::Fft => sweep::field_mtf(s, ax, &h, ws, p.n, &p.freqs, p.axes.core()),
+            _ => {
+                let huy = HuygensOpts {
+                    pupil: p.pupil,
+                    image: p.image,
+                    pixel: p.pixel,
+                    ..HuygensOpts::default()
+                };
+                let one = One::new(p.method, w, p.n, p.diff_limit, huy, &p.freqs, p.axes);
+                sweep::field_mtf_with(
+                    s,
+                    ax,
+                    &h,
+                    &p.freqs,
+                    |_, _| one.heavy(),
+                    |d, f| one.mtf(d, f),
+                )
+            }
+        };
         let mut v = Vec::new();
         for (k, &f) in p.freqs.iter().enumerate() {
             for (j, &hh) in h.iter().enumerate() {

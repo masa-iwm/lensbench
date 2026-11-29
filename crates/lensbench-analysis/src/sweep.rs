@@ -178,6 +178,50 @@ pub fn through_focus_mtf(
     )
 }
 
+/// [`through_focus_mtf`] の 1 点の MTF の求め方を与えるもの（Huygens MTF・幾何 MTF の Through Focus）: 像面をずらした系と視野で
+/// one を呼ぶ。1 点が重い（点を並列にしない）かは heavy
+pub fn through_focus_with(
+    s: &System,
+    field: FieldSel,
+    freqs: &[f64],
+    dz: &[f64],
+    heavy: impl Fn(&System, FieldSel) -> bool + Sync + Send,
+    one: impl Fn(&System, FieldSel) -> Result<analysis::Mtf> + Sync + Send,
+) -> MtfSweep {
+    let fb = FocusBase::new(s);
+    mtf_sweep(
+        dz,
+        freqs,
+        |z| format!("shift {z}"),
+        |z| defocus_shared(s, z, fb.as_ref()).is_ok_and(|d| heavy(&d, field)),
+        |z| {
+            let d = defocus_shared(s, z, fb.as_ref())?;
+            one(&d, field)
+        },
+    )
+}
+
+/// [`field_mtf`] の 1 点の MTF の求め方を与えるもの（Huygens MTF・幾何 MTF の MTF vs Field）。ケラレ係数は使わない
+pub fn field_mtf_with(
+    s: &System,
+    axis: FieldAxis,
+    h: &[f64],
+    freqs: &[f64],
+    heavy: impl Fn(&System, FieldSel) -> bool + Sync + Send,
+    one: impl Fn(&System, FieldSel) -> Result<analysis::Mtf> + Sync + Send,
+) -> MtfSweep {
+    let (s, warn) = without_vig(s);
+    let mut r = mtf_sweep(
+        h,
+        freqs,
+        |h| format!("field {h}"),
+        |h| heavy(&s, axis.sel(h)),
+        |h| one(&s, axis.sel(h)),
+    );
+    r.warnings.splice(0..0, warn);
+    r
+}
+
 /// 子午・球欠の向き axes の回折 MTF（既定の求め方、膜・偏光なし）
 fn mtf_axes(
     s: &System,

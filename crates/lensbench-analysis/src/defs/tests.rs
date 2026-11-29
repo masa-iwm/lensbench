@@ -331,6 +331,58 @@ fn system_input_polarization_is_used() {
     assert!(e.contains("must not be zero"), "{e}");
 }
 
+/// mtf-focus・mtf-field の method geometric・huygens: ずらし 0（視野 0 の点）の値は geo-mtf・huygens-mtf と同じ
+#[test]
+fn focus_and_field_mtf_by_method() {
+    let s = a0();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin();
+    let run = |n: &str, p: serde_json::Value| a.get(n).unwrap().run_json(&cx, &p).unwrap();
+    for (m, single, key, extra) in [
+        (
+            "geometric",
+            "geo-mtf",
+            "geometric_mtf",
+            json!({ "diff_limit": true }),
+        ),
+        ("huygens", "huygens-mtf", "mtf", json!({ "image": 32 })),
+    ] {
+        let mut p =
+            json!({ "field": 1, "wave": 2, "freqs": [10.0, 30.0], "points": 3, "method": m });
+        let mut q = json!({ "field": 1, "wave": 2, "freqs": [10.0, 30.0] });
+        for (k, v) in extra.as_object().unwrap() {
+            p[k] = v.clone();
+            q[k] = v.clone();
+        }
+        let tf = run("mtf-focus", p.clone());
+        let one = run(single, q);
+        let rows = tf["through_focus"].as_array().unwrap();
+        for (k, f) in [10.0, 30.0].iter().enumerate() {
+            let r = rows
+                .iter()
+                .find(|r| r["freq"] == json!(f) && r["dz"].as_f64().unwrap().abs() < 1e-15)
+                .unwrap();
+            let t = one[key][0]["tangential"][k].as_f64().unwrap();
+            assert!(
+                (r["tangential"].as_f64().unwrap() - t).abs() < 1e-12,
+                "{m} {f}"
+            );
+        }
+        p.as_object_mut().unwrap().remove("field");
+        let fm = run("mtf-field", p);
+        let r0 = &fm["field_mtf"][0];
+        assert_eq!(r0["h"], json!(0.0));
+        let t = one[key][0]["tangential"][0].as_f64().unwrap();
+        assert!((r0["tangential"].as_f64().unwrap() - t).abs() < 1e-9, "{m}");
+    }
+    let e = a
+        .get("mtf-focus")
+        .unwrap()
+        .run_json(&cx, &json!({ "freqs": [10.0], "diff_limit": true }))
+        .unwrap_err();
+    assert!(e.to_string().contains("diff_limit"), "{e}");
+}
+
 /// encircled: 割合は 0 から増え、幾何は最後に 1。回折の円は回折限界より下（ストレール比 < 1 の系）で、大きくなると 1 に近づく。
 /// 形の順（円 ≤ 正方形 ≤ 帯）。airy は幾何の割合 × エアリー像の割合
 #[test]

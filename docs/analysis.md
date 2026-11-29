@@ -37,6 +37,13 @@ OpticStudio の既定（32〜64）よりずっと大きく、時間がかかる�
 - `mtf-focus`（Through Focus MTF 相当）: 像面を `--range` の ±範囲で `--points` 点ずらした回折 MTF。ずらしは像面の手前の面の厚みに
   足す（厚みのソルブは解き直さない）。
 - `mtf-field`（MTF vs Field 相当）: 正規化視野 0〜1 を `--points` 点（`--axis y`・`x`）。OpticStudio と同じくケラレ係数は使わない（`rms --vs field` も）。
+- `mtf-focus`・`mtf-field` の `--method`: `fft`（既定、上の回折 MTF）・`huygens`（各点で `huygens-mtf` と同じ計算。`--pupil`・`--image`・`--pixel`。
+  Huygens Through Focus MTF・Huygens MTF vs Field 相当）・`geometric`（各点で `geo-mtf` と同じ計算。`--n` は瞳の求積の点の数の目安で既定 128、
+  `--diff-limit` で回折限界をかける。Geometric Through Focus MTF・Geometric MTF vs Field 相当）。ずらし 0・視野 0 の点の値はそれぞれの解析と同じ。
+  Python は `System.analyze("mtf-focus", method="geometric", ...)`。
+  OpticStudio との照合（`crates/lensbench-analysis/tests/mtf_combo_refs.rs`、幾何だけ）: OpticStudio の幾何 MTF の子午・球欠は瞳の y・x の向き
+  （`--axes pupil` で合う）。MTF vs Field は FieldDensity 点で求めて 3 次スプラインで補った曲線なので、同じ点（`--points`）で比べると 2e-3。
+  ピントを大きく外して光線の点がほぼ一様な円板になると、幾何 MTF は 0 を通るが OpticStudio は 0 まで下がらない（lensbench は瞳のガウス求積で n によらない）。
 - `rms`（RMS vs Field・Focus・Wavelength 相当）: `--vs field|focus|wavelength`。量はスポット半径（`spot`・`spot_x`・`spot_y`）、
   波面収差 `wfe` [波]、ストレール比の近似 `strehl` = exp(−(2π wfe)²)。`--reference centroid`（スポットは重心、波面はピストンと傾きを除く）か
   `chief`（スポットは主光線、波面はピストンだけ除く）。瞳はガウス求積（`--rings`）。波面は各波長の主光線を基準にし、多色は

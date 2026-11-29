@@ -15,6 +15,7 @@ mod huygens_gpu;
 mod huygens_refs;
 mod imagesim;
 mod irradiance;
+mod mtf_combo_refs;
 mod obsc_mtf;
 mod plugin_system;
 mod plugins;
