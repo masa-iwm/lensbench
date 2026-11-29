@@ -2933,8 +2933,9 @@ nsc: {pct} % of the source power stopped at the event limit (max_events) without
 the automatic pupil sampling is large (up to {n} at field {f1}, chosen from the wavefront slope) and takes long; setting a smaller {param} is faster but undersamples the wavefront phase	自動で選んだ瞳の標本が多く（最大 {n}、視野 {f1}。波面の勾配から選んだ値）、計算に時間がかかります。{param} を小さく指定すると速くなりますが、波面の位相の標本が足りなくなります
 the shared session was already created	共通の場はもう作られています
 gui_open needs a GUI in the same process (start with lensbench serve --gui)	gui_open には同じプロセスの GUI が要ります（lensbench serve --gui で起動）
-{method}: the system is a combination (change it with combo_edit)	{method}: システムは組合せです（combo_edit で変えます）
 combo_set needs combo	combo_set には combo が要ります
 no combination (combo_set first)	組合せがありません（先に combo_set）
 with --allow-remote, combinations can't be used (limit the place with --root to allow it)	--allow-remote では組合せを使えません（--root で場所を絞れば使えます）
-the system is a combination, so the result was not applied to it (change it with combo_edit)	システムは組合せなので、結果は当てていません（combo_edit で変えます）
+{}: this value of a combination can't be changed with set (change the combination with combo_edit)	{}: 組合せのこの値は set では変えられません（組合せを combo_edit で変えます）
+edit: operation {} can't be applied to a combination (change the combination with combo_edit)	edit: 操作 {} は組合せに当てられません（組合せを combo_edit で変えます）
+the system is a combination and the result could not be applied to it: {}	システムは組合せで、結果を当てられませんでした: {}

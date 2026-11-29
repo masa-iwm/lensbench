@@ -1,5 +1,5 @@
 //! serve の場の組合せ（`combo_set`・`combo_get`・`combo_edit`）: 組合せを置くと組合せのプロジェクトを読み、
-//! 書き換えると読み直す。元に戻す段に組合せも載り、組合せを置いている間の set・edit は断る
+//! 書き換えると読み直す。元に戻す段に組合せも載り、組合せを置いている間の set・edit は組合せの要素に当てる
 
 use lensbench_combo::combo::Combo;
 use lensbench_engine::Session;
@@ -43,17 +43,6 @@ fn combo_is_the_session_document() {
     let got: Combo =
         serde_json::from_value(call(&sv, "combo_get", json!({}))["combo"].clone()).unwrap();
     assert_eq!(got, c);
-    // 組合せを置いている間は set・edit を断る
-    for (m, p) in [
-        ("set", json!({ "values": { "1.t": 3.0 } })),
-        (
-            "edit",
-            json!({ "ops": [{ "op": "set_param", "param": "1.t", "value": 3.0 }] }),
-        ),
-    ] {
-        let e = sv.call(m, &p, None).unwrap_err();
-        assert!(e.message.contains("combo_edit"), "{m}: {}", e.message);
-    }
     // 書き換え: 絞りから最初の要素までを変えると系も変わる
     let t0 = c.stop_gap;
     // 絞り（面 1）の後の間隔
@@ -103,7 +92,52 @@ fn combo_is_the_session_document() {
     call(&sv, "reload", json!({ "history": "keep" }));
     assert_eq!(combo(&sv)["stop_gap"], json!(t0));
     assert_eq!(gap(&sv), t0);
-    // ふつうの load は組合せを外す（set が通る）
+    // set・edit の面の値は組合せの要素に当てて組み直す（絞りの後の間隔は組合せの stop_gap）
+    call(&sv, "set", json!({ "values": { "1.t": t0 + 1.0 } }));
+    assert_eq!(combo(&sv)["stop_gap"], json!(t0 + 1.0));
+    assert_eq!(gap(&sv), t0 + 1.0);
+    call(
+        &sv,
+        "edit",
+        json!({ "ops": [{ "op": "set_param", "param": "1.t", "value": t0 + 2.0 }] }),
+    );
+    assert_eq!(combo(&sv)["stop_gap"], json!(t0 + 2.0));
+    call(&sv, "undo", json!({}));
+    assert_eq!(combo(&sv)["stop_gap"], json!(t0 + 1.0));
+    // 要素の最後の面の厚さは後の空気
+    let last = combo(&sv)["picks"][0]["air"].as_f64().unwrap();
+    let k = sv
+        .call("system", &json!({}), None)
+        .map(|v| v["blocks"][0]["forward"][0][1].as_u64().unwrap())
+        .unwrap();
+    call(
+        &sv,
+        "set",
+        json!({ "values": { format!("{k}.t"): last + 0.5 } }),
+    );
+    assert_eq!(combo(&sv)["picks"][0]["air"], json!(last + 0.5));
+    // 当てられない値・面を足す操作は理由の誤りで、何も変えない
+    let r3 = sv.rev();
+    for (m, p) in [
+        ("set", json!({ "values": { "wave1": 0.6 } })),
+        (
+            "edit",
+            json!({ "ops": [{ "op": "insert_surface", "at": 2, "surface": {} }] }),
+        ),
+    ] {
+        let e = sv.call(m, &p, None).unwrap_err();
+        assert!(e.message.contains("combo_edit"), "{m}: {}", e.message);
+    }
+    assert_eq!(sv.rev(), r3);
+    // 最適化の結果も組合せに当てる
+    let ra = call(
+        &sv,
+        "optimize",
+        json!({ "vars": [{ "name": "1.t", "lo": 1.0, "hi": 20.0 }], "merit": "spot", "apply": true }),
+    );
+    assert_eq!(ra["applied"], json!(true), "{ra}");
+    assert_eq!(combo(&sv)["stop_gap"], ra["x"][0]);
+    // ふつうの load は組合せを外す（set が系に当たる）
     call(
         &sv,
         "load",
@@ -174,4 +208,46 @@ fn combo_paths_stay_under_root() {
         .unwrap_err();
     assert!(e.message.contains("outside --root"), "{}", e.message);
     assert_eq!(sv.rev(), r);
+}
+
+/// 要素を分け直す硝材の変更（自作の玉の中を空気に）は 1 つの値だけで。ほかの値と一緒なら誤りで、何も変えない
+#[test]
+fn reshaping_glass_change_goes_alone() {
+    use lensbench_combo::combo::{ElemKind, Pick};
+    let sv = Session::new();
+    let mut c = Combo::default();
+    c.picks.push(Pick::new(ElemKind::Lens));
+    call(
+        &sv,
+        "combo_set",
+        json!({ "combo": c, "glass_dirs": [path("tests/glass")] }),
+    );
+    let a = call(&sv, "system", json!({}))["blocks"][0]["forward"][0][0]
+        .as_u64()
+        .unwrap();
+    let r = sv.rev();
+    for (m, p) in [
+        (
+            "edit",
+            json!({ "ops": [
+                { "op": "set_material", "surface": a, "material": "" },
+                { "op": "set_surface", "surface": a + 1, "fields": { "r": -40.0 } },
+            ] }),
+        ),
+        (
+            "edit",
+            json!({ "ops": [{ "op": "set_surface", "surface": a, "fields": { "material": "", "r": 40.0 } }] }),
+        ),
+    ] {
+        let e = sv.call(m, &p, None).unwrap_err();
+        assert!(e.message.contains("alone"), "{p}: {}", e.message);
+        assert_eq!(sv.rev(), r);
+    }
+    // 1 つだけなら分け直す
+    call(
+        &sv,
+        "edit",
+        json!({ "ops": [{ "op": "set_material", "surface": a, "material": "" }] }),
+    );
+    assert!(sv.rev() > r);
 }

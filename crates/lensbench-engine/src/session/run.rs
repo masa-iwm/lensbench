@@ -79,7 +79,12 @@ pub(super) fn run(
             }
         }
         Request::Set { values } => {
-            combo_doc::refuse_direct(sess, "set")?;
+            if let Some(c) = combo_doc::current_combo(sess) {
+                return Ok((
+                    Answer::Json(combo_doc::combo_set_values(sess, &c, &values)?),
+                    Vec::new(),
+                ));
+            }
             let (s, spec) = sess.current()?;
             let changes = parse_changes(&s, &values)?;
             let mut n = s.with_params(&changes)?;
@@ -119,7 +124,12 @@ pub(super) fn run(
         }
         // 系の編集: ops の操作の列を順に当てる（どれかが失敗すれば系は変えない）
         Request::Edit { ops } => {
-            combo_doc::refuse_direct(sess, "edit")?;
+            if let Some(c) = combo_doc::current_combo(sess) {
+                return Ok((
+                    Answer::Json(combo_doc::combo_edit_ops(sess, &c, &ops)?),
+                    Vec::new(),
+                ));
+            }
             let (s, spec) = sess.current()?;
             let mut n = (*s).clone();
             let notes = lensbench_project::edit_ops::apply(&mut n, &ops).map_err(RpcErr::app)?;

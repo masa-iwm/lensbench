@@ -1960,6 +1960,7 @@ Inverse sensitivity: limit {}, {} tolerances tightened	逆感度: 上限 {}、�
 No tolerance reaches the criterion; the limits are unchanged	評価が上限に届く公差はなく、範囲は変わりません
 On the return pass, the medium and spacing after the first surface of an element are those in front of it (change them there)	復路では、要素の最初の面の後ろの媒質と間隔は要素の前のものです（そちらで変えてください）
 Change the spacing after an element on its first pass	要素の後ろの間隔は 1 回目の往路で変えてください
+A glass change that splits an element must be made alone (change the other values separately)	要素を分け直す硝材の変更は、ほかの値と一緒には変えられません（ほかの値は別に変えます）
 The value also applies to the other passes through the element	値は要素を通るほかの回にも当たります
 Beam	光束
 Add a beam	光束を追加

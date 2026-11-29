@@ -20,29 +20,46 @@ pub(super) fn apply_pending(sess: &Session, p: PendingApply, a: &mut Answer) {
     let same = sess
         .current_system()
         .is_ok_and(|now| Arc::ptr_eq(&now, &p.base));
-    // 組合せを置いている系は組合せの書き換え（combo_edit）で変える（系だけ変えると組合せと食い違う）
-    let combo = super::combo_doc::current_combo(sess).is_some();
-    if same && !combo {
-        store_changed(sess, p.sys, p.spec, p.change);
-    } else {
-        const CHANGED: &str =
-            "the system changed during the optimization, so the result was not applied to it";
-        const COMBO: &str =
-            "the system is a combination, so the result was not applied to it (change it with combo_edit)";
-        let note = if same { COMBO } else { CHANGED };
-        match a {
-            Answer::Optimize(v) => {
-                v.applied = false;
-                v.notes.push(note.into());
-            }
-            Answer::Json(v) => {
-                v["applied"] = json!(false);
-                if let Some(n) = v["notes"].as_array_mut() {
-                    n.push(json!(note));
-                }
-            }
-            _ => {}
+    // 組合せを置いている系は、変えた値を組合せの要素に当てて組み直す（set・edit と同じ）
+    let combo = super::combo_doc::current_combo(sess);
+    let note = match (same, combo) {
+        (true, None) => {
+            store_changed(sess, p.sys, p.spec, p.change);
+            return;
         }
+        (true, Some(c)) => {
+            let r = match &p.change {
+                Change::Set(rec) => {
+                    let values: Vec<(String, f64)> =
+                        rec.iter().map(|(n, _, v)| (n.clone(), *v)).collect();
+                    super::combo_doc::combo_set_values(sess, &c, &values)
+                }
+                Change::Edit(ops) => super::combo_doc::combo_edit_ops(sess, &c, ops),
+            };
+            match r {
+                Ok(_) => return,
+                Err(e) => format!(
+                    "the system is a combination and the result could not be applied to it: {}",
+                    e.msg
+                ),
+            }
+        }
+        (false, _) => {
+            "the system changed during the optimization, so the result was not applied to it".into()
+        }
+    };
+    match a {
+        Answer::Optimize(v) => {
+            v.applied = false;
+            v.notes.push(note);
+        }
+        Answer::Json(v) => {
+            v["applied"] = json!(false);
+            if let Some(n) = v["notes"].as_array_mut() {
+                n.push(json!(note));
+            }
+        }
+        _ => {}
     }
 }
 

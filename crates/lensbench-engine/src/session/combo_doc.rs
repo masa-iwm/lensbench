@@ -1,7 +1,7 @@
 //! 場の組合せ（`combo_set`・`combo_get`・`combo_edit`）: カタログの玉などの要素の並びと系の条件（lensbench-combo の
 //! [`Combo`]）を場の文書として持ち、変えるたびに組合せのプロジェクトを書いて読み直す（GUI の組合せと同じ）。
-//! 元に戻す段にも組合せを持つので、`undo` で系と組合せが一緒に戻る。組合せを置いている間の `set`・`edit` は断る
-//! （組合せの書き換えは `combo_edit`）
+//! 元に戻す段にも組合せを持つので、`undo` で系と組合せが一緒に戻る。組合せを置いている間の `set`・`edit` は、
+//! 面の値を GUI の面の表の編集と同じく組合せの要素に当てて組み直す（当てられない変更は理由の誤り）
 
 use super::*;
 use lensbench_combo::edit::Edit;
@@ -11,14 +11,144 @@ pub(super) fn current_combo(sess: &Session) -> Option<Arc<Combo>> {
     sess.served().as_ref().and_then(|x| x.combo.clone())
 }
 
-/// 組合せを置いているときの `set`・`edit` の誤り
-pub(super) fn refuse_direct(sess: &Session, method: &str) -> Result<(), RpcErr> {
-    if current_combo(sess).is_some() {
-        return Err(RpcErr::app(format!(
-            "{method}: the system is a combination (change it with combo_edit)"
-        )));
+/// 組合せを置いているときの `set` {values}: 面の値を組合せの要素に当てて組み直す（GUI の面の表の編集と同じ当て方）。
+/// 当てられない値（面の値の曲率・曲率半径・円錐係数・厚さでないもの）は理由の誤りで、そのときは何も変えない
+pub(super) fn combo_set_values(
+    sess: &Session,
+    combo: &Combo,
+    values: &[(String, f64)],
+) -> Result<Value, RpcErr> {
+    let (s, _) = sess.current()?;
+    let changes = parse_changes(&s, values)?;
+    // ソルブ・ピックアップで決まる値などは、系に当てたときと同じ誤りに
+    s.with_params(&changes)?;
+    let mut edits: Vec<(usize, Map<String, Value>)> = Vec::new();
+    let mut names = Vec::new();
+    for (q, v) in &changes {
+        edits.push(param_face(&s, *q, *v)?);
+        names.push(s.param_name(*q));
     }
-    Ok(())
+    apply_faces(sess, combo, &s, edits, json!({ "set": names }))
+}
+
+/// パラメータ q を値 v にする変更を、面の番号と面の値に（面の曲率・曲率半径・円錐係数・厚さだけ）
+fn param_face(
+    s: &System,
+    q: lensbench_core::param::Param,
+    v: f64,
+) -> Result<(usize, Map<String, Value>), RpcErr> {
+    use lensbench_core::param::{Kind, Target};
+    let face = match (q.target, q.kind) {
+        (Target::Surf(j), Kind::Radius) => Some((j, "r", v)),
+        (Target::Surf(j), Kind::Curv) => Some((j, "r", if v == 0.0 { 0.0 } else { 1.0 / v })),
+        (Target::Surf(j), Kind::Conic) => Some((j, "k", v)),
+        (Target::Surf(j), Kind::Thick) => Some((j, "t", v)),
+        _ => None,
+    };
+    let Some((j, key, x)) = face else {
+        return Err(RpcErr::app(format!(
+            "{}: this value of a combination can't be changed with set (change the combination with combo_edit)",
+            s.param_name(q)
+        )));
+    };
+    let mut m = Map::new();
+    m.insert(key.into(), json!(x));
+    Ok((j, m))
+}
+
+/// 組合せを置いているときの `edit` {ops}: 面の値の操作（`set_surface`・`set_material`・`set_param` の面の曲率・円錐係数・厚さ）だけを
+/// 組合せの要素に当てる。ほかの操作（面を足す・消すなど）は組合せの形を変えるので誤り（`combo_edit` で）
+pub(super) fn combo_edit_ops(
+    sess: &Session,
+    combo: &Combo,
+    ops: &[lensbench_project::edit_ops::EditOp],
+) -> Result<Value, RpcErr> {
+    use lensbench_project::edit_ops::{EditOp as O, Ref};
+    let (s, _) = sess.current()?;
+    // 系に当てたときと同じ誤り（面の名前・値の形・ソルブ）
+    let mut t = (*s).clone();
+    lensbench_project::edit_ops::apply(&mut t, ops).map_err(RpcErr::app)?;
+    let at = |r: &Ref| -> Result<usize, RpcErr> {
+        match r {
+            Ref::Index(j) => Ok(*j),
+            Ref::Name(n) => Ok(s.find_surface(n)?),
+        }
+    };
+    let mut edits: Vec<(usize, Map<String, Value>)> = Vec::new();
+    for (i, op) in ops.iter().enumerate() {
+        match op {
+            O::SetSurface { surface, fields } => edits.push((at(surface)?, fields.clone())),
+            O::SetMaterial { surface, material } => {
+                let mut m = Map::new();
+                m.insert("material".into(), json!(material));
+                edits.push((at(surface)?, m));
+            }
+            O::SetParam { param, value } => edits.push(param_face(&s, s.param(param)?, value.0)?),
+            _ => {
+                return Err(RpcErr::app(format!(
+                    "edit: operation {} can't be applied to a combination (change the combination with combo_edit)",
+                    i + 1
+                )))
+            }
+        }
+    }
+    apply_faces(sess, combo, &s, edits, json!({ "edit": ops.len() }))
+}
+
+/// 系 s の面の値 edits（面の番号と値）を組合せの要素に当てて組み直す。what は元に戻す段の名前
+fn apply_faces(
+    sess: &Session,
+    combo: &Combo,
+    s: &System,
+    edits: Vec<(usize, Map<String, Value>)>,
+    what: Value,
+) -> Result<Value, RpcErr> {
+    use lensbench_combo::face_edit::{FaceMap, FaceRow};
+    use lensbench_core::surface::SurfType;
+    let rows = s
+        .surfaces
+        .iter()
+        .enumerate()
+        .map(|(j, d)| FaceRow {
+            cb: d.typ() == SurfType::CoordBrk,
+            stop: j == s.stop(),
+            t: d.t,
+        })
+        .collect();
+    let blocks = sess
+        .served()
+        .as_ref()
+        .map(|x| x.blocks.clone())
+        .unwrap_or_default();
+    let fwd = blocks
+        .iter()
+        .map(|b| (b.id.clone(), b.forward.clone()))
+        .collect();
+    let back = blocks
+        .iter()
+        .map(|b| (b.id.clone(), b.back.clone()))
+        .collect();
+    let m = FaceMap::new(combo, rows, fwd, back);
+    // 要素を分け直す硝材の変更は 1 つの値だけで（分け直すと対応が変わる）
+    let all: Vec<(usize, &str, &Value)> = edits
+        .iter()
+        .flat_map(|(j, f)| f.iter().map(move |(k, v)| (*j, k.as_str(), v)))
+        .collect();
+    combo.reshape_alone(&m, &all).map_err(RpcErr::app)?;
+    let mut c = combo.clone();
+    let mut notes: Vec<String> = Vec::new();
+    // ソルブ・ピックアップは系に当てて確かめた
+    let solved = |_: usize, _: &str| None;
+    for (j, f) in edits {
+        let r = c.surface_fields(&m, j, f, &solved).map_err(RpcErr::app)?;
+        notes.extend(r.notes);
+    }
+    let mut v = build(sess, c, &json!({}), what)?;
+    if !notes.is_empty() {
+        notes.dedup();
+        v["notes"] = json!(notes);
+    }
+    Ok(v)
 }
 
 /// `combo_get`: 場の組合せ（無ければ null）と場の版

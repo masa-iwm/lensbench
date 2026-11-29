@@ -1,6 +1,7 @@
 //! レンズデータの表・状態の表のパネルと、組合せの系の面の書き換え（app.rs から分けた）
 
 use super::*;
+use lensbench_combo::face_edit::{FaceMap, FaceRow};
 
 impl Core {
     /// ガラスの候補を要素の欄（ガラス・媒質の補完）へ渡す。欄が頼んだら、まだ読んでいなければカタログを読む
@@ -99,8 +100,9 @@ impl Core {
         }
         let rows = &self.sys.ld_rows;
         // 往路の 2 回目以降・復路の行は、同じ面の往路の行で決める
+        let fm = self.face_map(&spans);
         let passes: HashMap<usize, ld_combo::PassRow> = (0..rows.len())
-            .filter_map(|j| Some((j, self.pass_row(&spans, j)?)))
+            .filter_map(|j| Some((j, fm.pass_row(j)?)))
             .collect();
         let pass_to = |j: usize, col: Col| -> Result<usize, ()> {
             match passes.get(&j) {
@@ -282,42 +284,17 @@ impl Core {
         j: usize,
         fields: Map<String, Value>,
     ) {
-        // 往路の 2 回目以降・復路の行は、同じ面の往路の行へ書く（ブロックのどの回にも当たる）
-        let mut to: Vec<(usize, String, Value)> = Vec::new();
-        match self.pass_row(spans, j) {
-            None => to.extend(fields.into_iter().map(|(k, v)| (j, k, v))),
-            Some(p) => {
-                for (key, value) in fields {
-                    let Some(row) = p.row_for(&key) else {
-                        self.fail(tr("On the return pass, the medium and spacing after the first surface of an element are those in front of it (change them there)"));
-                        return;
-                    };
-                    let last = spans.iter().flatten().any(|s| s[1] == row);
-                    if !p.back && key == "t" && last {
-                        self.fail(tr("Change the spacing after an element on its first pass"));
-                        return;
-                    }
-                    // 復路の間隔は往路と符号が逆
-                    let value = match (p.back, key.as_str(), value.as_f64()) {
-                        (true, "t", Some(t)) => Value::from(-t),
-                        _ => value,
-                    };
-                    to.push((row, key, value));
+        let m = self.face_map(spans);
+        let rows = &self.sys.ld_rows;
+        let solved = |row: usize, k: &str| ld_combo::solved_reason(rows.get(row)?, k);
+        match self.doc.combo.surface_fields(&m, j, fields, &solved) {
+            Ok(r) => {
+                for n in r.notes {
+                    self.info(n);
                 }
-                self.info(tr(
-                    "The value also applies to the other passes through the element",
-                ));
             }
-        }
-        let why = to
-            .iter()
-            .find_map(|(row, k, _)| ld_combo::solved_reason(self.sys.ld_rows.get(*row)?, k));
-        if let Some(why) = why {
-            self.fail(why);
-            return;
-        }
-        for (row, key, value) in to {
-            if !self.combo_surface_edit(spans, row, &key, value) {
+            Err(e) => {
+                self.fail(e);
                 return;
             }
         }
@@ -326,19 +303,24 @@ impl Core {
         }
     }
 
-    /// 組合せの系の面 j が往路の 2 回目以降・復路の行なら、同じ面の往路の行（[`ld_combo::pass_row`]）
-    pub(super) fn pass_row(
-        &self,
-        spans: &[Option<[usize; 2]>],
-        j: usize,
-    ) -> Option<ld_combo::PassRow> {
-        ld_combo::pass_row(
-            &self.sys.ld_rows,
-            spans,
-            &self.doc.combo.span_ids(),
-            &self.sys.elem_blocks,
-            &self.sys.elem_back,
-            j,
+    /// 今の系の面と組合せの要素の対応（spans は要素ごとの面の範囲、[`lens_data::elem_spans`]）
+    pub(super) fn face_map(&self, spans: &[Option<[usize; 2]>]) -> FaceMap {
+        let rows = self
+            .sys
+            .ld_rows
+            .iter()
+            .map(|r| FaceRow {
+                cb: r.is_cb(),
+                stop: r.stop,
+                t: r.t,
+            })
+            .collect();
+        FaceMap::with_spans(
+            &self.doc.combo,
+            rows,
+            spans.to_vec(),
+            self.sys.elem_blocks.clone(),
+            self.sys.elem_back.clone(),
         )
     }
 
@@ -351,7 +333,7 @@ impl Core {
         ld_combo::face_of(&self.sys.ld_rows, spans, j)
     }
 
-    /// 組合せの系の面 j の値 key を、組合せの要素に当てる（要素の最後の面の厚さは後の空気、ほかは要素の中身か面の上書き）
+    /// 組合せの系の面 j の値 key を、組合せの要素に当てる（[`lensbench_combo::combo::Combo::system_face`]）。当てられなければ知らせて false
     pub(super) fn combo_surface_edit(
         &mut self,
         spans: &[Option<[usize; 2]>],
@@ -359,77 +341,13 @@ impl Core {
         key: &str,
         value: Value,
     ) -> bool {
-        let rows = &self.sys.ld_rows;
-        let k = spans
-            .iter()
-            .position(|s| s.is_some_and(|s| s[0] <= j && j <= s[1]));
-        let x = value.as_f64();
-        match (k, key, x) {
-            // 前の絞りの厚さ = 絞りから最初の要素まで
-            (None, "t", Some(x)) if x >= 0.0 && rows[j].stop => self.doc.combo.stop_gap = x,
-            (Some(k), "t", Some(x)) if spans[k].is_some_and(|s| s[1] == j) => {
-                // 要素の最後の面の厚さ = 後の空気（鏡の後は符号が逆）
-                let air = if rows[j].t < 0.0 { -x } else { x };
-                if air < 0.0 {
-                    self.fail(tr("The spacing must be 0 or more"));
-                    return false;
-                }
-                match self.doc.combo.gap_after(k) {
-                    Some(v) => *v = air,
-                    None => {
-                        self.fail(tr("This value cannot be changed here"));
-                        return false;
-                    }
-                }
+        let m = self.face_map(spans);
+        match self.doc.combo.system_face(&m, j, key, value) {
+            Ok(()) => true,
+            Err(e) => {
+                self.fail(e);
+                false
             }
-            (Some(k), "material", _) if self.material_reshapes(spans, k, j, &value) => {
-                // 面の並びにガラスを入れる・自作の玉の中を空気にする: 要素を玉と面の並びに分け直す（11/16 masa 決定）
-                let a = spans[k].map(|s| s[0]).unwrap_or(j);
-                let rel = (a..j).filter(|&i| !rows[i].is_cb()).count();
-                let glass = value
-                    .as_str()
-                    .map(str::trim)
-                    .unwrap_or_default()
-                    .to_string();
-                let r = if glass.is_empty() {
-                    self.doc.combo.glass_out_of_lens(k, rel)
-                } else {
-                    self.doc.combo.glass_into_surfaces(k, rel, &glass)
-                };
-                if let Err(e) = r {
-                    self.fail(e);
-                    return false;
-                }
-            }
-            (Some(k), _, _) => {
-                let a = spans[k].map(|s| s[0]).unwrap_or(j);
-                let rel = (a..j).filter(|&i| !rows[i].is_cb()).count();
-                if let Some(p) = self.doc.combo.el_mut(k) {
-                    p.write_face(rel, key, value);
-                }
-            }
-            _ => {
-                self.fail(tr("This value cannot be changed here"));
-                return false;
-            }
-        }
-        true
-    }
-
-    /// 硝材の変更が要素の分け直しになるか: 面の並びにガラスを入れる、または自作の玉の最後でない面の後を空気にする
-    pub(super) fn material_reshapes(
-        &self,
-        spans: &[Option<[usize; 2]>],
-        k: usize,
-        j: usize,
-        value: &Value,
-    ) -> bool {
-        let air = value.as_str().is_none_or(|g| g.trim().is_empty());
-        let last = spans[k].is_some_and(|s| s[1] == j);
-        match self.doc.combo.el(k).map(|p| p.kind) {
-            Some(combo::ElemKind::Surfaces) => !air,
-            Some(combo::ElemKind::Lens) => air && !last,
-            _ => false,
         }
     }
 }
