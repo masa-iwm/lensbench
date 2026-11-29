@@ -306,7 +306,9 @@ pub fn web_test_cloud_open(p: &str) -> bool {
 pub fn web_test_cloud_save_path(p: &str, name: &str) -> Option<String> {
     let p = web_cloud::provider(p)?;
     web_cloud::set_save_target(p);
-    web_cloud::take_save_path(name).map(|x| x.to_string_lossy().into_owned())
+    web_cloud::take_save_path(name)
+        .flatten()
+        .map(|x| x.to_string_lossy().into_owned())
 }
 
 /// Web 版の試験用の口: Google Drive・OneDrive と結び付いたファイルの JSON

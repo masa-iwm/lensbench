@@ -165,19 +165,23 @@ pub(crate) fn take_opened() -> Option<PathBuf> {
     OPENED.with(|o| o.borrow_mut().take())
 }
 
-/// JS の誤りを文に
-fn why(p: Provider, e: &JsValue) -> String {
-    let code = js_sys::Reflect::get(e, &"code".into())
+/// JS の誤りの種類（`code`）
+fn code(e: &JsValue) -> String {
+    js_sys::Reflect::get(e, &"code".into())
         .ok()
         .and_then(|c| c.as_string())
-        .unwrap_or_default();
-    match code.as_str() {
+        .unwrap_or_default()
+}
+
+/// JS の誤りを文に
+fn why(p: Provider, e: &JsValue) -> String {
+    match code(e).as_str() {
         "popup" => crate::i18n::tr(
             "the sign-in window was blocked; allow pop-ups for this page and try again",
         )
         .to_string(),
         "auth" => crate::i18n::trf("sign in to {} again", &[&p.label]),
-        "cancel" => crate::i18n::tr("sign-in was cancelled").to_string(),
+        "cancel" | "closed" | "superseded" => crate::i18n::tr("sign-in was cancelled").to_string(),
         _ => js_sys::Reflect::get(e, &"message".into())
             .ok()
             .and_then(|m| m.as_string())
@@ -235,18 +239,31 @@ fn safe_name(n: &str) -> String {
 }
 
 /// ログインとファイルの窓を出し、選んだファイルを開く（メニューから。押した後すぐ呼ぶと窓が止められない）
+///
+/// ファイルの窓を待つ間は止めない（もう一度開くと前の窓の待ちを捨てて開き直す）。止めるのは選んだファイルを読む間だけ
 pub(crate) fn open(p: Provider) {
-    if BUSY.replace(true) {
-        report(
-            crate::i18n::tr("Still working with the cloud storage; try again in a moment").into(),
-            true,
-        );
-        return;
-    }
     let cfg = cfg_json();
     wasm_bindgen_futures::spawn_local(async move {
-        let r = open_async(p, &cfg).await;
-        BUSY.set(false);
+        let picked = match cloud_helper(p.id, "pick", &cfg).await {
+            Ok(v) => parse::<Vec<Item>>(v),
+            // 窓を閉じた・開き直した: 何も言わない
+            Err(e) if matches!(code(&e).as_str(), "closed" | "superseded") => return,
+            Err(e) => Err(why(p, &e)),
+        };
+        let r = match picked {
+            Ok(picked) if picked.is_empty() => Ok(()),
+            Ok(_) if BUSY.get() => Err(crate::i18n::tr(
+                "Still working with the cloud storage; try again in a moment",
+            )
+            .to_string()),
+            Ok(picked) => {
+                BUSY.set(true);
+                let r = open_picked(p, picked).await;
+                BUSY.set(false);
+                r
+            }
+            Err(e) => Err(e),
+        };
         if let Err(e) = r {
             report(
                 crate::i18n::trf("Could not open from {}: {}", &[&p.label, &e]),
@@ -257,15 +274,7 @@ pub(crate) fn open(p: Provider) {
     });
 }
 
-async fn open_async(p: Provider, cfg: &str) -> Result<(), String> {
-    let picked: Vec<Item> = parse(
-        cloud_helper(p.id, "pick", cfg)
-            .await
-            .map_err(|e| why(p, &e))?,
-    )?;
-    if picked.is_empty() {
-        return Ok(());
-    }
+async fn open_picked(p: Provider, picked: Vec<Item>) -> Result<(), String> {
     let dir = next_dir(p);
     let mut first: Option<(usize, String)> = None;
     for it in picked {
@@ -320,12 +329,23 @@ pub(crate) fn set_save_target(p: Provider) {
     TARGET.set(Some((p, cloud_now())));
 }
 
-/// 保存の窓（wasm）の答え: 置き場が決めてあれば（2 秒以内）、その置き場の新しいファイルのパス
-pub(crate) fn take_save_path(name: &str) -> Option<PathBuf> {
+/// 保存の窓（wasm）の答え: 置き場が決めてあれば（2 秒以内）、名前を聞いて、その置き場の新しいファイルのパス
+/// （`Some(None)` は名前を聞いて取りやめた）
+pub(crate) fn take_save_path(name: &str) -> Option<Option<PathBuf>> {
     let (p, at) = TARGET.take()?;
     if cloud_now() - at > 2.0 {
         return None;
     }
+    let asked = web_sys::window()?
+        .prompt_with_message_and_default(&crate::i18n::trf("File name in {}", &[&p.label]), name)
+        .ok()
+        .flatten();
+    let Some(name) = asked
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty())
+    else {
+        return Some(None);
+    };
     // 開いているファイルが同じ置き場のものなら、そのフォルダに作る（一番新しく結び付いたもの）
     let (drive, parent) = LINKS.with(|l| {
         l.borrow()
@@ -335,7 +355,7 @@ pub(crate) fn take_save_path(name: &str) -> Option<PathBuf> {
             .map(|k| (k.drive.clone(), k.parent.clone()))
             .unwrap_or((None, None))
     });
-    let name = safe_name(name);
+    let name = safe_name(&name);
     let path = format!("{}/{name}", next_dir(p));
     LINKS.with(|l| {
         l.borrow_mut().insert(
@@ -351,7 +371,7 @@ pub(crate) fn take_save_path(name: &str) -> Option<PathBuf> {
             },
         )
     });
-    Some(PathBuf::from(path))
+    Some(Some(PathBuf::from(path)))
 }
 
 /// 結び付いたファイルに書かれた分を置き場へ送る（毎フレーム）

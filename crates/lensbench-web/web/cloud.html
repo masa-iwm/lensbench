@@ -34,7 +34,17 @@ if (q.get("op")) {
 const bc = s && new BroadcastChannel("lensbench-cloud-" + s.ch);
 const save = () => sessionStorage.setItem(KEY, JSON.stringify(s));
 
+// 窓を閉じられたら本体に知らせる（ログインの窓へ移るとき・答えを返した後は知らせない）
+let away = false;
+function go(url) {
+  away = true;
+  location.href = url;
+}
+addEventListener("pagehide", () => {
+  if (!away && bc) bc.postMessage({ ok: false, code: "closed" });
+});
 function done(m) {
+  away = true;
   sessionStorage.removeItem(KEY);
   if (bc) bc.postMessage(m);
   say(m.ok ? "Done. You can close this window." : "Could not sign in: " + (m.error || m.code));
@@ -89,21 +99,23 @@ async function gdrive() {
   }
   s.state = random();
   save();
-  location.href = "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
+  go("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
     client_id: s.cfg.google_client_id,
     redirect_uri: here,
     response_type: "token",
     scope: GSCOPE,
     include_granted_scopes: "true",
     state: s.state,
-  });
+  }));
 }
 
 // ---- OneDrive: Microsoft の認可コード＋PKCE（SPA）と OneDrive の File Picker（v8）。Graph の権限は Files.ReadWrite
 const MSA = "https://login.microsoftonline.com/common/oauth2/v2.0/";
 // 個人のアカウントの File Picker のトークン（OneDrive.ReadWrite）は consumers の入口でしか出ない（common だと
-// 「not configured for this tenant」になる）
+// 「not configured for this tenant」になる）。最初のログインでは許可していないので、consumers でもう一度
+// 認可を通して許可を取る（2 段目、s.stage = "consumer"）
 const MSA_CONSUMERS = "https://login.microsoftonline.com/consumers/oauth2/v2.0/";
+const ODSCOPE = "OneDrive.ReadWrite offline_access";
 const MSCOPE = "Files.ReadWrite offline_access openid";
 // 個人の Microsoft アカウントのテナント
 const CONSUMER = "9188040d-6c67-4c5b-b112-36a304b66dad";
@@ -117,27 +129,52 @@ async function msToken(body, authority = MSA) {
   if (!r.ok) throw new Error(j.error_description || j.error || "HTTP " + r.status);
   return j;
 }
+// Microsoft の認可の窓へ行く（authority の入口、scope の権限）
+async function msAuthorize(authority, scope, extra = {}) {
+  s.state = random();
+  s.verifier = random();
+  save();
+  const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s.verifier)));
+  go(authority + "authorize?" + new URLSearchParams({
+    client_id: s.cfg.onedrive_client_id,
+    response_type: "code",
+    response_mode: "query",
+    redirect_uri: here,
+    scope,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state: s.state,
+    ...extra,
+  }));
+}
 async function onedrive() {
   if (q.get("code") || q.get("error")) {
     if (q.get("state") !== s.state) return fail("state mismatch");
     if (q.get("error")) return fail(q.get("error_description") || q.get("error"), q.get("error") === "access_denied" ? "cancel" : "failed");
     history.replaceState(null, "", here);
-    const t = await msToken({ grant_type: "authorization_code", code: q.get("code"), redirect_uri: here, code_verifier: s.verifier, scope: MSCOPE });
-    if (s.op !== "pick") return done({ ok: true, token: t.access_token, expires: t.expires_in });
-    say("Loading the OneDrive file picker…");
-    const tid = JSON.parse(atob(t.id_token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/"))).tid;
-    let base, scopeFor, authority = MSA;
-    if (tid === CONSUMER) {
+    const code = { grant_type: "authorization_code", code: q.get("code"), redirect_uri: here, code_verifier: s.verifier };
+    let t, base, pickerToken;
+    if (s.stage === "consumer") {
+      // 2 段目: File Picker のトークンと、同じ許可から Graph のトークン
+      const od = await msToken({ ...code, scope: ODSCOPE }, MSA_CONSUMERS);
+      t = await msToken({ grant_type: "refresh_token", refresh_token: od.refresh_token, scope: MSCOPE }, MSA_CONSUMERS);
       base = "https://onedrive.live.com/picker";
-      scopeFor = () => "OneDrive.ReadWrite";
-      authority = MSA_CONSUMERS;
+      pickerToken = async () => od.access_token;
     } else {
+      t = await msToken({ ...code, scope: MSCOPE });
+      if (s.op !== "pick") return done({ ok: true, token: t.access_token, expires: t.expires_in });
+      const claims = JSON.parse(atob(t.id_token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/")));
+      if (claims.tid === CONSUMER) {
+        s.stage = "consumer";
+        say("Asking for access to the OneDrive file picker…");
+        return msAuthorize(MSA_CONSUMERS, ODSCOPE, claims.preferred_username ? { login_hint: claims.preferred_username } : {});
+      }
       const r = await fetch("https://graph.microsoft.com/v1.0/me/drive?$select=webUrl", { headers: { Authorization: "Bearer " + t.access_token } });
       const origin = new URL((await r.json()).webUrl).origin;
       base = origin + "/_layouts/15/FilePicker.aspx";
-      scopeFor = (res) => (res || origin) + "/.default";
+      pickerToken = async (res) => (await msToken({ grant_type: "refresh_token", refresh_token: t.refresh_token, scope: (res || origin) + "/.default" })).access_token;
     }
-    const pickerToken = async (res) => (await msToken({ grant_type: "refresh_token", refresh_token: t.refresh_token, scope: scopeFor(res) }, authority)).access_token;
+    say("Loading the OneDrive file picker…");
     const opts = {
       sdk: "8.0",
       entry: { oneDrive: { files: {} } },
@@ -195,20 +232,7 @@ async function onedrive() {
     form.submit();
     return;
   }
-  s.state = random();
-  s.verifier = random();
-  save();
-  const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s.verifier)));
-  location.href = MSA + "authorize?" + new URLSearchParams({
-    client_id: s.cfg.onedrive_client_id,
-    response_type: "code",
-    response_mode: "query",
-    redirect_uri: here,
-    scope: MSCOPE,
-    code_challenge: challenge,
-    code_challenge_method: "S256",
-    state: s.state,
-  });
+  return msAuthorize(MSA, MSCOPE);
 }
 
 if (!s) {

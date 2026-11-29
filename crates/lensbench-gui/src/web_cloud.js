@@ -9,6 +9,8 @@
 // 試験では globalThis.lbCloudFake に同じ形の偽物（login・pick・meta・get・update・create）を置くと、それを使う
 
 const tokens = {}; // provider → { token, until }
+// 待っているログインの窓の断り（次の窓を開くと前の待ちは "superseded" で終わる。窓を閉じたまま答えが来ない場合など）
+let waiting = null;
 const fake = () => globalThis.lbCloudFake;
 const GD = "https://www.googleapis.com";
 const MS = "https://graph.microsoft.com/v1.0";
@@ -26,6 +28,7 @@ export async function cloud_helper(p, op, cfg) {
     tokens[p] = { token: "fake", until: Infinity };
     return JSON.stringify(files);
   }
+  if (waiting) waiting(err("superseded"));
   const ch = crypto.randomUUID();
   const bc = new BroadcastChannel("lensbench-cloud-" + ch);
   const q = new URLSearchParams({ op, p, ch, cfg });
@@ -34,14 +37,23 @@ export async function cloud_helper(p, op, cfg) {
     bc.close();
     throw err("popup");
   }
-  const m = await new Promise((ok, ng) => {
-    const t = setTimeout(() => ng(err("timeout")), 15 * 60 * 1000);
-    bc.onmessage = (e) => {
-      clearTimeout(t);
-      ok(e.data);
-    };
-  });
-  bc.close();
+  let m, mine;
+  try {
+    m = await new Promise((ok, ng) => {
+      const t = setTimeout(() => ng(err("timeout")), 15 * 60 * 1000);
+      waiting = mine = (e) => {
+        clearTimeout(t);
+        ng(e);
+      };
+      bc.onmessage = (e) => {
+        clearTimeout(t);
+        ok(e.data);
+      };
+    });
+  } finally {
+    if (waiting === mine) waiting = null;
+    bc.close();
+  }
   if (!m.ok) throw err(m.code || "failed", m.error);
   tokens[p] = { token: m.token, until: Date.now() + Math.max(60, (m.expires || 3600) - 120) * 1000 };
   return JSON.stringify(m.files || []);

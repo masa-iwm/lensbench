@@ -32,6 +32,8 @@ const browser = await chromium.launch({
 const errors = [];
 const page = await (await browser.newContext({ viewport: { width: 1200, height: 800 } })).newPage();
 page.on("pageerror", e => errors.push(`pageerror: ${e}`));
+// 「… に保存」はファイルの名前を聞く（既定の名前のまま受ける）
+page.on("dialog", d => d.accept(d.defaultValue()));
 await page.goto(`http://127.0.0.1:${server.address().port}/?st`);
 await page.waitForFunction(() => !document.getElementById("msg"), null, { timeout: 120000 });
 const lb = (f, ...a) => page.evaluate(async ([f, a]) => (await import("./lensbench_web.js"))[f](...a), [f, a]);

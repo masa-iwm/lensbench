@@ -82,7 +82,7 @@ impl FileDialog {
         });
         // メニューの「… に保存」の後なら、その置き場の新しいファイル（web_cloud.rs）
         if let Some(p) = crate::web_cloud::take_save_path(&file_name_only(&name)) {
-            return Some(p);
+            return p;
         }
         Some(PathBuf::from(DOWNLOADS).join(file_name_only(&name)))
     }

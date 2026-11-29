@@ -2211,6 +2211,7 @@ Synced with the cloud storage: {} received, {} sent	クラウドの保管場所�
  — {} changed on both sides; your copy was kept as "(conflict …)"	（{} 件は両方で変わっていたので、この端末の分を「（衝突 …）」の名前で残しました）
 Open from {}…	{} から開く…
 Save to {}…	{} に保存…
+File name in {}	{} に保存するファイルの名前
 Signs in within this browser. The app reads and writes only the files you pick or save here	このブラウザの中でログインします。アプリが読み書きするのは、ここで選んだファイルと保存したファイルだけです
 the sign-in window was blocked; allow pop-ups for this page and try again	ログインのウィンドウが止められました。このページのポップアップを許可して、もう一度試してください
 sign in to {} again	{} にもう一度ログインしてください
