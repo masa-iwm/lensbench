@@ -278,6 +278,8 @@ pub(crate) struct Tour {
     timeout: Duration,
     pub errors: Vec<String>,
     pub shots: Vec<String>,
+    /// 各段を撮り終えた時刻（始めからの秒）
+    pub times: Vec<f64>,
 }
 
 /// 通し確認の窓の大きさ [点]（LENSBENCH_TOUR_SIZE が無いとき）。利用者の窓の既定（1280×820）より広くして、
@@ -311,6 +313,7 @@ impl Tour {
             start: Instant::now(),
             errors: Vec::new(),
             shots: Vec::new(),
+            times: Vec::new(),
         }
     }
 
@@ -348,6 +351,7 @@ impl Tour {
         } else {
             self.shots.push(name);
         }
+        self.times.push(self.start.elapsed().as_secs_f64());
         self.shooting = false;
         self.acted = false;
         self.idle = 0;
@@ -362,6 +366,7 @@ impl Tour {
             "ok": ok,
             "reached": self.step.name(),
             "shots": self.shots,
+            "times_s": self.times.iter().map(|t| (t * 10.0).round() / 10.0).collect::<Vec<_>>(),
             "errors": self.errors,
             "elapsed_s": self.start.elapsed().as_secs_f64(),
         });

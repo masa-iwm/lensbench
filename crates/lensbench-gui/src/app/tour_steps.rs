@@ -123,6 +123,9 @@ impl App {
                 self.c.run(id, &cfg);
             }
             Step::Catalog => {
+                // 撮り終えた重い解析のパネル（包囲エネルギー・線像・MTF マップ）は閉じる。開いたままだと後の段で系を
+                // 変えるたびに計算し直し、収差の大きい系（FreeEdit の単レンズ）では MTF マップだけで 1 分近くかかる
+                self.tour_close_analyses(&["encircled", "line-spread", "mtf-map"]);
                 if let Some(id) = self.pane_of(|k| matches!(k, Kind::Catalog)) {
                     self.focus(id);
                 }
@@ -559,6 +562,26 @@ impl App {
         self.c.build_combo(p);
         self.c.p.combo_view.select(1);
         self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
+    }
+
+    /// 解析 cmds のパネルをすべて閉じる（通し確認の途中で）
+    fn tour_close_analyses(&mut self, cmds: &[&str]) {
+        let ids: Vec<u64> = self
+            .dock
+            .iter_all_tabs()
+            .filter(|(_, p)| matches!(&p.kind, Kind::Analysis(c) if cmds.contains(&c.cmd.as_str())))
+            .map(|(_, p)| p.id)
+            .collect();
+        for id in ids {
+            let probe = Pane {
+                id,
+                kind: Kind::System,
+            };
+            if let Some(path) = self.dock.find_tab(&probe) {
+                self.dock.remove_tab(path);
+            }
+            self.c.results.remove(&id);
+        }
     }
 
     /// 通し確認の段 FreeEdit
