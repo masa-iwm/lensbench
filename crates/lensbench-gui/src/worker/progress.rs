@@ -51,44 +51,61 @@ impl Analysis {
     }
 }
 
-/// 計算の側で回している解析の進み具合（[`watch`] が書く）
-static ANALYSIS: std::sync::Mutex<Option<Analysis>> = std::sync::Mutex::new(None);
+/// 計算の側で回している解析の進み具合（[`watch`] の呼び出しごとの番号と、知らせ。まだ知らせが無ければ None）。
+/// 重なって回る解析（下書きの Worker・長い計算の中など）がそれぞれ自分の行だけを書き換え・消す
+static ANALYSIS: std::sync::Mutex<Vec<(u64, Option<Analysis>)>> = std::sync::Mutex::new(Vec::new());
 
 /// 計算の側: f（解析の要求）を回す間、解析の知らせる進み具合を [`analysis`] で読めるようにする
 pub(crate) fn watch<R>(id: Option<u64>, f: impl FnOnce() -> R) -> R {
     use lensbench_core::par::{self, Event};
     use lensbench_core::LockExt;
-    *ANALYSIS.lock_ok() = None;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let me = NEXT.fetch_add(1, Ordering::Relaxed);
+    ANALYSIS.lock_ok().push((me, None));
     let p: par::ProgressFn = std::sync::Arc::new(move |e: &Event| {
         if let Event::Count(c) = e {
             if !c.stage.is_empty() {
-                *ANALYSIS.lock_ok() = Some(Analysis {
-                    id,
-                    stage: c.stage.to_string(),
-                    done: c.done,
-                    total: c.total,
-                    eta: c.eta,
-                });
+                if let Some(x) = ANALYSIS.lock_ok().iter_mut().find(|x| x.0 == me) {
+                    x.1 = Some(Analysis {
+                        id,
+                        stage: c.stage.to_string(),
+                        done: c.done,
+                        total: c.total,
+                        eta: c.eta,
+                    });
+                }
             }
         }
     });
-    let r = par::with_progress(Some(p), f);
-    *ANALYSIS.lock_ok() = None;
-    r
+    // panic でも自分の行を消す
+    struct Done(u64);
+    impl Drop for Done {
+        fn drop(&mut self) {
+            ANALYSIS.lock_ok().retain(|x| x.0 != self.0);
+        }
+    }
+    let _d = Done(me);
+    par::with_progress(Some(p), f)
 }
 
-/// 計算の側の、回している解析の進み具合（Web 版の見張りが画面へ送る）
-pub(crate) fn analysis_here() -> Option<Analysis> {
+/// 計算の側の、回している解析の進み具合（始めた順。Web 版の見張りが画面へ送る）
+pub(crate) fn analysis_here() -> Vec<Analysis> {
     use lensbench_core::LockExt;
-    ANALYSIS.lock_ok().clone()
+    ANALYSIS
+        .lock_ok()
+        .iter()
+        .filter_map(|x| x.1.clone())
+        .collect()
 }
 
-/// 回している解析の進み具合（走っていない・まだ知らせが無ければ None）
-pub(crate) fn analysis() -> Option<Analysis> {
+/// 回している解析の進み具合（走っていない・まだ知らせが無ければ空）
+pub(crate) fn analysis() -> Vec<Analysis> {
     #[cfg(not(target_arch = "wasm32"))]
     return analysis_here();
     #[cfg(target_arch = "wasm32")]
-    super::remote::PROGRESS.with(|p| serde_json::from_value(p.borrow()["analysis"].clone()).ok())
+    super::remote::PROGRESS
+        .with(|p| serde_json::from_value(p.borrow()["analysis"].clone()).unwrap_or_default())
 }
 
 /// 最適化（"optimize"）・公差（"tolerance"）・差し替え探索（"swap"）を止める（そこまでの結果を返す）
@@ -102,4 +119,41 @@ pub(crate) fn stop(what: &str) {
     }
     #[cfg(target_arch = "wasm32")]
     super::remote::stop(what);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lensbench_core::par::{report, Count, Event};
+
+    fn tell(stage: &'static str, done: usize) {
+        report(&Event::Count(Count {
+            stage,
+            done,
+            total: 4,
+            ran: done,
+            elapsed: 0.0,
+            eta: Some(1.0),
+        }));
+    }
+
+    /// 重なって回る解析は自分の行だけを書き換え、終わったら自分の行だけを消す
+    #[test]
+    fn overlapping_watches_keep_their_own_rows() {
+        watch(Some(1), || {
+            tell("a", 1);
+            watch(Some(2), || {
+                tell("b", 2);
+                let v = analysis();
+                assert_eq!(v.len(), 2);
+                assert_eq!((v[0].id, v[0].done), (Some(1), 1));
+                assert_eq!((v[1].id, v[1].stage.as_str()), (Some(2), "b"));
+            });
+            tell("a", 3);
+            let v = analysis();
+            assert_eq!(v.len(), 1);
+            assert_eq!((v[0].id, v[0].done), (Some(1), 3));
+        });
+        assert!(analysis().is_empty());
+    }
 }

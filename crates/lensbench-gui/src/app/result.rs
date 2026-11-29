@@ -302,7 +302,8 @@ pub(super) fn coat_notes(v: &serde_json::Value) -> Vec<String> {
 /// パネル id の解析の進み具合の文（Web 版はパネルが分からないので、回している解析のもの）
 fn progress_text(id: u64) -> Option<String> {
     crate::worker::progress::analysis()
-        .filter(|p| p.id.is_none_or(|i| i == id))
+        .into_iter()
+        .rfind(|p| p.id.is_none_or(|i| i == id))
         .map(|p| p.text())
 }
 

@@ -102,8 +102,6 @@ pub(super) fn skip_vignetted<T>(
     }
 }
 
-/// 波長の番号（1 始まり、None で多色）を 0 始まりにする
-/// 設定 polarization の膜・偏光の振幅（系の入射偏光 `input_pol`、系の膜。[`crate::pupil_amp::PolAmp`]）。off なら None
 /// 自動で選んだ瞳の標本が重いときの注意（1 行）。auto は標本を自動で選んだか、used は（視野の番号 0 始まり、選んだ数）、
 /// limit はこれ以上を重いとみなす数、param は小さくするときの設定の名前（pupil・n）
 fn heavy_note(auto: bool, used: &[(usize, usize)], limit: usize, param: &str) -> Option<String> {
@@ -125,6 +123,7 @@ fn steps_total(s: &System, nfields: usize, w: Option<usize>) -> usize {
     nfields * w.map_or(s.wavelengths.len(), |_| 1)
 }
 
+/// 設定 polarization の膜・偏光の振幅（系の入射偏光 `input_pol`、系の膜。[`crate::pupil_amp::PolAmp`]）。off なら None
 fn pol_amp(
     s: &System,
     i: usize,
@@ -157,6 +156,7 @@ fn coat_notes(s: &System, on: bool) -> Result<Vec<String>> {
     Ok(lensbench_core::coating::Coatings::for_system(s)?.notes)
 }
 
+/// 波長の番号（1 始まり、None で多色）を 0 始まりにする
 pub fn wave(s: &System, w: Option<usize>) -> Result<Option<usize>> {
     lensbench_core::waves::index_opt(w, s.wavelengths.len())
 }
