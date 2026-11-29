@@ -130,3 +130,36 @@ fn gui_changes_go_to_serve_history() {
     );
     assert_eq!(call("history")["undo"].as_u64().unwrap(), n - 1);
 }
+
+/// serve --gui の窓は、serve の外で場の版が進むと入力が無くても画面を起こす（起こさないと次の入力まで追わない。
+/// 11/29 Windows 実機で combo_edit が窓に出なかった）
+#[test]
+fn serve_changes_wake_the_window() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    let _g = serial();
+    let mut h = harness(Args::default());
+    click(&mut h, "+ Add a surface");
+    settle(&mut h);
+    let ctx = egui::Context::default();
+    let woke = Arc::new(AtomicUsize::new(0));
+    let w = woke.clone();
+    ctx.set_request_repaint_callback(move |_| {
+        w.fetch_add(1, Ordering::SeqCst);
+    });
+    App::wake_on_rev(&ctx);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    let before = woke.load(Ordering::SeqCst);
+    let gap = h.state().c.doc.combo.stop_gap;
+    lensbench_engine::call(
+        "combo_edit",
+        &json!({ "ops": [{ "path": ["stop_gap"], "value": gap + 1.0 }] }),
+        None,
+    )
+    .unwrap();
+    let t0 = std::time::Instant::now();
+    while woke.load(Ordering::SeqCst) == before && t0.elapsed().as_secs() < 5 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(woke.load(Ordering::SeqCst) > before);
+}
