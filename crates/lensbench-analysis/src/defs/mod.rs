@@ -28,10 +28,12 @@ pub use energy::{
 };
 pub use illum::{mean_transmission, FootprintOut, FootprintRow, RelIllumOut, VignettingOut};
 pub use image::{
-    Plane as PsfPlane, PsfAxes, PsfOut, PsfPoint, PsfSampling, Reference as RmsReference, RmsOut,
-    RmsRow, Vs as RmsVs,
+    Plane as PsfPlane, PsfAxes, PsfOut, PsfPoint, PsfSampling, Reference as RmsReference,
+    RmsMapOut, RmsOut, RmsRow, Vs as RmsVs,
 };
-pub use mtfs::{FieldRow, FocusRow, GeoMtfOut, MtfFieldOut, MtfFocusOut, MtfOut};
+pub use mtfs::{
+    FieldRow, FocusRow, GeoMtfOut, MtfFieldOut, MtfFocusOut, MtfMapGrid, MtfMapOut, MtfOut,
+};
 pub use presc::{
     ElemPower, Powers, PrescElement, PrescField, PrescFno, PrescGeneral, PrescGlobal, PrescSurface,
     PrescWave, PrescriptionOut, SurfPower, SurfaceDataOut,
@@ -54,9 +56,11 @@ pub fn register(a: &mut Analyses) {
     a.add(mtfs::Mtf);
     a.add(mtfs::MtfFocus);
     a.add(mtfs::MtfField);
+    a.add(mtfs::MtfMap);
     a.add(mtfs::GeoMtf);
     a.add(mtfs::HuygensMtf);
     a.add(image::Rms);
+    a.add(image::RmsMap);
     a.add(image::Psf);
     a.add(energy::Encircled);
     a.add(energy::LineSpread);
@@ -182,6 +186,38 @@ pub fn wave(s: &System, w: Option<usize>) -> Result<Option<usize>> {
 /// スポット・PSF の位置の単位: mm、アフォーカル像空間では角度の単位（前は mm を "lens" と書いた）
 fn spot_unit(s: &System) -> String {
     s.image_unit().to_string()
+}
+
+/// 視野の値の単位（角度は deg、高さはレンズの単位、条件で定める視野は空）
+fn field_unit(s: &System) -> String {
+    match s.field_type {
+        lensbench_core::system::FieldType::Angle => "deg".into(),
+        lensbench_core::system::FieldType::Solve(_) => String::new(),
+        _ => s.image_unit().to_string(),
+    }
+}
+
+/// 視野の格子（MTF Map・RMS Field Map）の全幅 (x, y)。省けば x・y とも最大の視野の半径 × k
+fn map_widths(s: &System, wx: Option<f64>, wy: Option<f64>, k: f64) -> Result<(f64, f64)> {
+    let r = s.fields.iter().map(|f| f.x.hypot(f.y)).fold(0.0, f64::max);
+    let wx = wx.unwrap_or(k * r);
+    let wy = wy.unwrap_or(wx);
+    for w in [wx, wy] {
+        if !(w >= 0.0) || !w.is_finite() {
+            return Err(Error::Invalid(format!(
+                "the field width must be 0 or more ({w})"
+            )));
+        }
+    }
+    Ok((wx, wy))
+}
+
+/// 視野の格子の点（[`crate::sweep::field_grid`]、列の数 cols）の x（列）・y（行）の視野の値
+fn map_axes(s: &System, pts: &[(f64, f64)], cols: usize) -> (Vec<f64>, Vec<f64>) {
+    let (fx, fy) = s.field_norm_values();
+    let xs = pts.iter().take(cols).map(|p| p.0 * fx).collect();
+    let ys = pts.iter().step_by(cols).map(|p| p.1 * fy).collect();
+    (xs, ys)
 }
 
 /// 周波数の単位（cycles/mm、アフォーカル像空間では cycles/角度の単位）

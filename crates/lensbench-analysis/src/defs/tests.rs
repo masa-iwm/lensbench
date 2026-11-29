@@ -54,6 +54,8 @@ fn every_builtin_runs_with_defaults() {
         let p = match name {
             "mtf-focus" => json!({ "freqs": [10.0, 20.0], "points": 3 }),
             "mtf-field" => json!({ "freqs": [10.0, 20.0], "points": 3 }),
+            "mtf-map" => json!({ "freqs": [10.0, 20.0], "nx": 3, "ny": 2 }),
+            "rms-map" => json!({ "nx": 3, "ny": 2 }),
             "psf" => json!({ "field": 1, "image": 32 }),
             "huygens-mtf" => json!({ "field": 1, "image": 32, "freq_steps": 2 }),
             "encircled" | "line-spread" => json!({ "field": 1, "image": 32, "points": 11 }),
@@ -89,6 +91,8 @@ fn every_builtin_runs_with_defaults() {
             "mtf" | "huygens-mtf" => back::<MtfOut>(&t, &v),
             "mtf-focus" => back::<MtfFocusOut>(&t, &v),
             "mtf-field" => back::<MtfFieldOut>(&t, &v),
+            "mtf-map" => back::<MtfMapOut>(&t, &v),
+            "rms-map" => back::<RmsMapOut>(&t, &v),
             "geo-mtf" => back::<GeoMtfOut>(&t, &v),
             "ray-fan" | "opd-fan" | "pupil-fan" => back::<FanOut>(&t, &v),
             "field-curvature" => back::<FieldCurvOut>(&t, &v),
@@ -529,4 +533,44 @@ fn heavy_sampling_note() {
     assert!(heavy_note(false, &used, 1024, "pupil").is_none());
     assert!(heavy_note(true, &used, 2048, "pupil").is_none());
     assert!(heavy_note(true, &[], 1, "n").is_none());
+}
+
+/// mtf-map・rms-map: 格子の中心（視野 0）の値は mtf-field・rms の視野 0 と同じ。x・y は中心 0 の等間隔、地図は行 y・列 x
+#[test]
+fn maps_match_field_sweeps_at_center() {
+    let s = a0();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin();
+    let run = |n: &str, p: serde_json::Value| a.get(n).unwrap().run_json(&cx, &p).unwrap();
+    let m = run(
+        "mtf-map",
+        json!({ "freqs": [20.0], "nx": 3, "ny": 5, "width_x": 2.0, "width_y": 4.0 }),
+    );
+    let x: Vec<f64> = serde_json::from_value(m["x"].clone()).unwrap();
+    let y: Vec<f64> = serde_json::from_value(m["y"].clone()).unwrap();
+    assert_eq!(x, vec![-1.0, 0.0, 1.0]);
+    assert_eq!(y.len(), 5);
+    assert!((y[0] + 2.0).abs() < 1e-12 && y[2].abs() < 1e-12);
+    let t = &m["maps"][0]["tangential"];
+    assert_eq!(t.as_array().unwrap().len(), 5);
+    let f = run("mtf-field", json!({ "freqs": [20.0], "points": 2 }));
+    let f0 = f["field_mtf"][0]["tangential"].as_f64().unwrap();
+    assert!((t[2][1].as_f64().unwrap() - f0).abs() < 1e-12, "{t} {f0}");
+    // 上下の対称（A0 は回転対称）
+    let (lo, hi) = (t[0][1].as_f64().unwrap(), t[4][1].as_f64().unwrap());
+    assert!((lo - hi).abs() < 1e-6, "{lo} {hi}");
+    let r = run("rms-map", json!({ "nx": 1, "ny": 3, "width_y": 4.0 }));
+    let q = run("rms", json!({ "points": 2 }));
+    let (a0, b0) = (
+        r["spot"][1][0].as_f64().unwrap(),
+        q["rms"][0]["spot"].as_f64().unwrap(),
+    );
+    assert!((a0 - b0).abs() < 1e-12, "{a0} {b0}");
+    assert_eq!(r["x"], json!([0.0]));
+    let e = a
+        .get("mtf-map")
+        .unwrap()
+        .run_json(&cx, &json!({ "freqs": [20.0], "width_x": -1.0 }))
+        .unwrap_err();
+    assert!(e.to_string().contains("width"), "{e}");
 }

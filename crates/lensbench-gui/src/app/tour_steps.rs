@@ -49,6 +49,13 @@ impl App {
         match step {
             Step::Open | Step::Done => {}
             Step::Analysis => self.run_all(false),
+            Step::MtfMap => {
+                // MTF マップのパネルを足して計算する（開いた例の系、周波数は遮断の 1/10・1/4・1/2）
+                let cfg = AnaCfg::new("mtf-map");
+                let id = self.add_pane(Kind::Analysis(cfg.clone()));
+                self.focus(id);
+                self.c.run(id, &cfg);
+            }
             Step::States => self.tour_states(ctx),
             Step::Coatings => self.tour_coatings(ctx),
             Step::UndoOpen => {

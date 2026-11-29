@@ -9,8 +9,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    coat_notes, fields, freq_unit, freqs_for, heavy_note, pol_amp, skip_vignetted, steps_total,
-    wave, Axis, MtfDirs, MtfRow, WaveMtf,
+    coat_notes, field_unit, fields, freq_unit, freqs_for, heavy_note, map_axes, map_widths,
+    pol_amp, skip_vignetted, steps_total, wave, Axis, MtfDirs, MtfRow, WaveMtf,
 };
 
 /// 回折 MTF の自動の点数 n がこれ以上なら重いと知らせる（[`heavy_note`]。FFT の標本は直径に 2n 点）
@@ -386,14 +386,9 @@ impl Analysis for MtfFocus {
                 ),
                 _ => {
                     let one = One::new(p.method, w, p.n, p.diff_limit, huy, &p.freqs, p.axes);
-                    sweep::through_focus_with(
-                        s,
-                        f,
-                        &p.freqs,
-                        &dz,
-                        |_, _| one.heavy(),
-                        |d, f| one.mtf(d, f),
-                    )
+                    sweep::through_focus_with(s, f, &p.freqs, &dz, one.heavy(), |d, f| {
+                        one.mtf(d, f)
+                    })
                 }
             };
             for (k, &f) in p.freqs.iter().enumerate() {
@@ -554,6 +549,147 @@ impl Analysis for MtfField {
         Ok(MtfFieldOut {
             unit: freq_unit(s),
             field_mtf: v,
+            warnings: m.warnings,
+        })
+    }
+}
+
+// ------------------------------------------------------------------------------------- mtf-map
+
+/// MTF Map の設定
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct MtfMapParams {
+    /// Wavelength number (from 1; polychromatic if omitted)
+    pub wave: Option<usize>,
+    /// Frequency [cycles/mm; cycles per angle unit in afocal image space] (required)
+    pub freqs: Vec<f64>,
+    /// Number of field points in x
+    #[schemars(extend("x-min" = 1))]
+    pub nx: usize,
+    /// Number of field points in y
+    #[schemars(extend("x-min" = 1))]
+    pub ny: usize,
+    /// Full width of the field grid in x [field units, degrees or lens units], centered on 0. 0.7 times the largest radial field if omitted (as OpticStudio's MTF Map)
+    pub width_x: Option<f64>,
+    /// Full width of the field grid in y [field units]. Same as width_x if omitted
+    pub width_y: Option<f64>,
+    /// How the MTF at each point is computed: fft (default; the diffraction MTF of mtf), huygens (the Huygens MTF of huygens-mtf) or geometric (the geometric MTF of geo-mtf)
+    pub method: MtfSource,
+    /// Approximate number of quadrature points: fft, for the pupil overlap (as in mtf; automatic if omitted); geometric, for the pupil (about n² points; 128 if omitted)
+    pub n: Option<usize>,
+    /// geometric: multiply by the diffraction-limited MTF (as in geo-mtf)
+    pub diff_limit: bool,
+    /// huygens: pupil grid side (automatic if omitted, as in huygens-mtf)
+    pub pupil: Option<usize>,
+    /// huygens: image grid side (as in huygens-mtf)
+    #[schemars(extend("x-min" = 1))]
+    pub image: usize,
+    /// huygens: image grid spacing [mm] (1 / (2 × cutoff) if omitted)
+    pub pixel: Option<f64>,
+    /// Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
+    pub axes: MtfDirs,
+}
+
+impl Default for MtfMapParams {
+    fn default() -> Self {
+        MtfMapParams {
+            wave: None,
+            freqs: Vec::new(),
+            nx: 11,
+            ny: 11,
+            width_x: None,
+            width_y: None,
+            method: MtfSource::Fft,
+            n: None,
+            diff_limit: false,
+            pupil: None,
+            image: 128,
+            pixel: None,
+            axes: MtfDirs::Field,
+        }
+    }
+}
+
+/// MTF Map の 1 つの周波数の地図
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct MtfMapGrid {
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub freq: f64,
+    /// 子午の MTF（`tangential[iy][ix]`、視野 y[iy]・x[ix]）。求まらない点は null
+    #[serde(deserialize_with = "crate::nan::vv")]
+    pub tangential: Vec<Vec<f64>>,
+    /// 球欠の MTF
+    #[serde(deserialize_with = "crate::nan::vv")]
+    pub sagittal: Vec<Vec<f64>>,
+}
+
+/// MTF Map の結果
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct MtfMapOut {
+    pub unit: String,
+    /// 視野の単位（deg か長さ）
+    pub field_unit: String,
+    /// 視野の x の値（列）
+    pub x: Vec<f64>,
+    /// 視野の y の値（行）
+    pub y: Vec<f64>,
+    pub maps: Vec<MtfMapGrid>,
+    pub warnings: Vec<String>,
+}
+
+pub(super) struct MtfMap;
+
+impl Analysis for MtfMap {
+    type Params = MtfMapParams;
+    type Output = MtfMapOut;
+    fn meta(&self) -> Meta {
+        Meta {
+            name: "mtf-map",
+            about: "MTF map: diffraction, Huygens or geometric MTF on an nx × ny grid of fields (field values centered on 0). Polychromatic if wave is omitted",
+            help: "",
+        }
+    }
+    fn run(&self, cx: &Cx<'_>, p: &MtfMapParams) -> Result<MtfMapOut> {
+        if p.freqs.is_empty() {
+            return Err(Error::Invalid("freqs (frequencies) are needed".into()));
+        }
+        let s = cx.system;
+        let w = wave(s, p.wave)?;
+        let ws = Waves::all_or(w).weighted(s)?;
+        check_source(p.method, p.diff_limit, p.pupil, p.pixel)?;
+        let (wx, wy) = map_widths(s, p.width_x, p.width_y, 0.7)?;
+        let (pts, cols) = sweep::field_grid(s, wx, wy, p.nx, p.ny);
+        let m = match p.method {
+            MtfSource::Fft => sweep::map_mtf(s, &pts, ws, p.n, &p.freqs, p.axes.core()),
+            _ => {
+                let huy = HuygensOpts {
+                    pupil: p.pupil,
+                    image: p.image,
+                    pixel: p.pixel,
+                    ..HuygensOpts::default()
+                };
+                let one = One::new(p.method, w, p.n, p.diff_limit, huy, &p.freqs, p.axes);
+                sweep::map_mtf_with(s, &pts, &p.freqs, |_, _| one.heavy(), |d, f| one.mtf(d, f))
+            }
+        };
+        let (xs, ys) = map_axes(s, &pts, cols);
+        let maps = p
+            .freqs
+            .iter()
+            .enumerate()
+            .map(|(k, &f)| MtfMapGrid {
+                freq: f,
+                tangential: m.tan[k].chunks(cols).map(|r| r.to_vec()).collect(),
+                sagittal: m.sag[k].chunks(cols).map(|r| r.to_vec()).collect(),
+            })
+            .collect();
+        Ok(MtfMapOut {
+            unit: freq_unit(s),
+            field_unit: field_unit(s),
+            x: xs,
+            y: ys,
+            maps,
             warnings: m.warnings,
         })
     }

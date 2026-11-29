@@ -27,6 +27,7 @@ pub mod ext;
 mod figures;
 mod figures_aber;
 mod figures_energy;
+mod figures_maps;
 mod files;
 mod fill;
 mod fonts;

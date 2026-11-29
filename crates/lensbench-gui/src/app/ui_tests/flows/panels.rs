@@ -220,3 +220,31 @@ fn flow_line_spread() {
     assert!(after.to_string().contains("\"points\":9"), "{after}");
     d.expect("Positions", "the settings closed after a change");
 }
+
+/// MTF マップ: 足す → 計算される → 設定で x の視野の点数を変える → 計算し直す
+#[test]
+fn flow_mtf_map() {
+    let mut d = Drive::new("mtf-map", open(P6));
+    d.add_analysis("MTF map");
+    let before = d.expect_result("mtf-map");
+    d.press_near("⚙ Settings", "MTF map");
+    d.type_into("Field points x", 0, "3");
+    let after = d.expect_result("mtf-map");
+    assert_ne!(before, after, "[mtf-map] not recomputed");
+    assert!(after.to_string().contains("\"nx\":3"), "{after}");
+    d.expect("Field points x", "the settings closed after a change");
+}
+
+/// RMS フィールドマップ: 足す → 計算される → 設定で y の視野の点数を変える → 計算し直す
+#[test]
+fn flow_rms_map() {
+    let mut d = Drive::new("rms-map", open(P6));
+    d.add_analysis("RMS field map");
+    let before = d.expect_result("rms-map");
+    d.press_near("⚙ Settings", "RMS field map");
+    d.type_into("Field points y", 0, "5");
+    let after = d.expect_result("rms-map");
+    assert_ne!(before, after, "[rms-map] not recomputed");
+    assert!(after.to_string().contains("\"ny\":5"), "{after}");
+    d.expect("Field points y", "the settings closed after a change");
+}

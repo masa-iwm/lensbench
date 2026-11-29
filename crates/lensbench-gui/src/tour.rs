@@ -117,6 +117,8 @@ pub(crate) fn zoom_sample(dir: &Path) -> PathBuf {
 pub(crate) enum Step {
     Open,
     Analysis,
+    /// MTF マップ（視野の格子の上の MTF）
+    MtfMap,
     Pop,
     States,
     Coatings,
@@ -169,7 +171,7 @@ pub(crate) enum Step {
 }
 
 impl Step {
-    const ORDER: [Step; 40] = [
+    const ORDER: [Step; 41] = [
         Step::Open,
         Step::Analysis,
         Step::ZernikeField,
@@ -177,6 +179,7 @@ impl Step {
         Step::Prescription,
         Step::Encircled,
         Step::LineSpread,
+        Step::MtfMap,
         Step::Catalog,
         Step::Combo,
         Step::Build,
@@ -221,6 +224,7 @@ impl Step {
             Step::Prescription => "02d_prescription",
             Step::Encircled => "02e_encircled",
             Step::LineSpread => "02f_line_spread",
+            Step::MtfMap => "02g_mtf_map",
             Step::Catalog => "03_catalog",
             Step::Combo => "04_combo",
             Step::Build => "05_build",
@@ -417,6 +421,6 @@ mod tests {
             s = s.next();
             n += 1;
         }
-        assert_eq!(n, 39);
+        assert_eq!(n, 40);
     }
 }

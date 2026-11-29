@@ -18,6 +18,7 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("zernike", n_("Zernike coefficients"), true),
     ("zernike-field", n_("Zernike coefficients vs field"), false),
     ("rms", "RMS", true),
+    ("rms-map", n_("RMS field map"), false),
     ("psf", n_("Diffraction PSF"), true),
     ("geo-mtf", n_("Geometric MTF"), true),
     ("huygens-mtf", "Huygens MTF", true),
@@ -25,6 +26,7 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("mtf-focus", n_("Through-focus MTF"), true),
     ("encircled", n_("Encircled energy"), true),
     ("line-spread", n_("Line / edge spread"), true),
+    ("mtf-map", n_("MTF map"), false),
     ("interference", n_("Two-beam fringes"), true),
     ("pop", n_("Simple POP"), true),
     ("image-sim", n_("Image simulation"), false),
@@ -84,6 +86,8 @@ pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
         "mtf-focus" => "Through-focus MTF: MTF as the image plane shifts",
         "encircled" => "Encircled energy: fraction of the light within a circle, strip or square versus its size (diffraction or geometric)",
         "line-spread" => "Line and edge spread: the light integrated along one direction, in x and y (diffraction or geometric)",
+        "mtf-map" => "MTF map: MTF on a grid of fields in x and y (diffraction, Huygens or geometric)",
+        "rms-map" => "RMS field map: RMS spot radius, wavefront and Strehl ratio on a grid of fields in x and y",
         "interference" => "Two-beam fringes: overlap of two configurations or states",
         "pop" => "Simple POP: irradiance of a field built from rays and propagated",
         "image-sim" => "Image simulation: a source image through the diffraction PSF, distortion and relative illumination",
@@ -130,11 +134,12 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
         | "zernike"
         | "zernike-field"
         | "rms"
+        | "rms-map"
         | "footprint"
         | "relative-illumination"
         | "vignetting" => "Image quality",
-        "mtf" | "geo-mtf" | "huygens-mtf" | "mtf-field" | "mtf-focus" | "psf" | "image-sim"
-        | "encircled" | "line-spread" => "MTF / PSF",
+        "mtf" | "geo-mtf" | "huygens-mtf" | "mtf-field" | "mtf-focus" | "mtf-map" | "psf"
+        | "image-sim" | "encircled" | "line-spread" => "MTF / PSF",
         "interference" | "pop" | "gaussian-beam" | "nsc" | "pst" => "Interference / propagation",
         "ray-fan" | "opd-fan" | "pupil-fan" | "field-curvature" | "longitudinal"
         | "lateral-color" | "focal-shift" | "grid-distortion" | "seidel" => "Aberrations",

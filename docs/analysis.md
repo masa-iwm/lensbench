@@ -44,6 +44,13 @@ OpticStudio の既定（32〜64）よりずっと大きく、時間がかかる�
   OpticStudio との照合（`crates/lensbench-analysis/tests/mtf_combo_refs.rs`、幾何だけ）: OpticStudio の幾何 MTF の子午・球欠は瞳の y・x の向き
   （`--axes pupil` で合う）。MTF vs Field は FieldDensity 点で求めて 3 次スプラインで補った曲線なので、同じ点（`--points`）で比べると 2e-3。
   ピントを大きく外して光線の点がほぼ一様な円板になると、幾何 MTF は 0 を通るが OpticStudio は 0 まで下がらない（lensbench は瞳のガウス求積で n によらない）。
+- `mtf-map`（FFT・Geometric MTF Map 相当）: 視野の値で中心 0・全幅 `--width-x`・`--width-y`（省けば最大の視野の半径の 0.7 倍、OpticStudio と同じ）の
+  `--nx` × `--ny` 点の視野の格子で、`--freqs` の子午・球欠の MTF（`maps[].tangential[iy][ix]`、行は y の小さい方から、列は x の小さい方から）。
+  `--method` は `mtf-field` と同じ（fft・huygens・geometric）。ケラレ係数は使わない（MTF vs Field と同じ）。OpticStudio の Geometric MTF Map は
+  回折限界を常にかける（設定に無い）ので、合わせるなら `--method geometric --diff-limit`。照合（`tests/mtf_combo_refs.rs`、`--axes pupil`）は 1e-3。
+- `rms-map`（RMS Field Map 相当）: 同じ視野の格子（既定の全幅は最大の視野の半径の √2 倍、視野の円に内接する正方形）の `rms` の値
+  （`spot`・`wfe`・`strehl` の地図）。`--reference`・`--rings`・`--field-wave` は `rms` と同じ。照合は最大に対して 1e-3。
+  GUI はどちらも色の図（MTF は 0〜1）。
 - `rms`（RMS vs Field・Focus・Wavelength 相当）: `--vs field|focus|wavelength`。量はスポット半径（`spot`・`spot_x`・`spot_y`）、
   波面収差 `wfe` [波]、ストレール比の近似 `strehl` = exp(−(2π wfe)²)。`--reference centroid`（スポットは重心、波面はピストンと傾きを除く）か
   `chief`（スポットは主光線、波面はピストンだけ除く）。瞳はガウス求積（`--rings`）。波面は各波長の主光線を基準にし、多色は

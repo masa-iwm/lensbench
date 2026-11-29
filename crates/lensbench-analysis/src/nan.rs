@@ -37,6 +37,14 @@ pub(crate) fn ov<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<f64>>, D:
     Ok(Option::<Vec<Option<f64>>>::deserialize(d)?.map(nums))
 }
 
+/// 数の並びの並び
+pub(crate) fn vv<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Vec<f64>>, D::Error> {
+    Ok(Vec::<Vec<Option<f64>>>::deserialize(d)?
+        .into_iter()
+        .map(nums)
+        .collect())
+}
+
 /// 省ける数の並びの並び
 pub(crate) fn ovv<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<Vec<f64>>>, D::Error> {
     Ok(Option::<Vec<Vec<Option<f64>>>>::deserialize(d)?.map(|v| v.into_iter().map(nums).collect()))

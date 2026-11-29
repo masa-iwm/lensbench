@@ -216,7 +216,7 @@ fn doc_unit(doc: &str) -> Option<String> {
 /// 解析の引数の短い名前（日本語の鍵）。`cmd` ごとに違うものを先に
 fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
     Some(match (cmd, name) {
-        ("mtf" | "mtf-focus" | "mtf-field" | "geo-mtf", "n") => "Quadrature points",
+        ("mtf" | "mtf-focus" | "mtf-field" | "mtf-map" | "geo-mtf", "n") => "Quadrature points",
         ("wavefront" | "zernike" | "zernike-field", "n") => "Grid size",
         ("zernike-field", "points") => "Field points",
         ("zernike-field", "coefs") => "Terms shown",
@@ -224,6 +224,10 @@ fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         ("cardinal", "first") => "First surface",
         ("cardinal", "last") => "Last surface",
         ("surface-data", "surf") => "Surface",
+        ("mtf-map" | "rms-map", "nx") => "Field points x",
+        ("mtf-map" | "rms-map", "ny") => "Field points y",
+        ("mtf-map" | "rms-map", "width_x") => "Field width x",
+        ("mtf-map" | "rms-map", "width_y") => "Field width y",
         ("interference", "n") => "Pupil grid",
         ("pop", "n") => "Input samples",
         ("mtf-field", "points") => "Field points",

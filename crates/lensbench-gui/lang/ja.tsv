@@ -2219,5 +2219,16 @@ Still working with the cloud storage; try again in a moment	クラウドのス�
 Could not open from {}: {}	{} から開けませんでした: {}
 Could not save to {}: {}	{} に保存できませんでした: {}
 {} was changed elsewhere after it was opened; your version was saved as {} instead	{} は開いた後にほかで直されていたので、上書きせずにこの版を {} として保存しました
+Field x	視野 x
+Field y	視野 y
+Spot radius	スポット半径
+MTF map	MTF マップ
+RMS field map	RMS フィールドマップ
+MTF map: MTF on a grid of fields in x and y (diffraction, Huygens or geometric)	MTF マップ: x・y の視野のグリッドの上の MTF（回折・Huygens・幾何）
+RMS field map: RMS spot radius, wavefront and Strehl ratio on a grid of fields in x and y	RMS フィールドマップ: x・y の視野のグリッドの上の RMS スポット半径・波面・ストレール比
+Field points x	視野の点の数 x
+Field points y	視野の点の数 y
+Field width x	視野の幅 x
+Field width y	視野の幅 y
 Undo: {}	元に戻す: {}
 Redo: {}	やり直す: {}

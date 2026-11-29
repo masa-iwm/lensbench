@@ -10,7 +10,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    coat_notes, fields, heavy_note, pol_amp, skip_vignetted, spot_unit, steps_total, wave, Axis,
+    coat_notes, field_unit, fields, heavy_note, map_axes, map_widths, pol_amp, skip_vignetted,
+    spot_unit, steps_total, wave, Axis,
 };
 
 /// FFT PSF の自動の瞳の格子がこれ以上なら重いと知らせる（[`heavy_note`]）
@@ -236,6 +237,120 @@ impl Analysis for Rms {
             reference: p.reference,
             rms: v,
             warnings: warn,
+        })
+    }
+}
+
+// ------------------------------------------------------------------------------------- rms-map
+
+/// RMS Field Map の設定
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct RmsMapParams {
+    /// Wavelength number (from 1; polychromatic if omitted)
+    pub wave: Option<usize>,
+    /// Number of field points in x
+    #[schemars(extend("x-min" = 1))]
+    pub nx: usize,
+    /// Number of field points in y
+    #[schemars(extend("x-min" = 1))]
+    pub ny: usize,
+    /// Full width of the field grid in x [field units, degrees or lens units], centered on 0. √2 times the largest radial field if omitted (the square in the field circle, as OpticStudio's RMS Field Map)
+    pub width_x: Option<f64>,
+    /// Full width of the field grid in y [field units]. Same as width_x if omitted
+    pub width_y: Option<f64>,
+    /// Reference: centroid or chief (chief ray)
+    pub reference: Reference,
+    /// Number of rings of the Gaussian pupil quadrature
+    #[schemars(extend("x-min" = 1))]
+    pub rings: usize,
+    /// Monochromatic: solve fields given by real image height (and fields defined by conditions) with the chief ray of the analysis wavelength (as in rms)
+    pub field_wave: bool,
+}
+
+impl Default for RmsMapParams {
+    fn default() -> Self {
+        RmsMapParams {
+            wave: None,
+            nx: 11,
+            ny: 11,
+            width_x: None,
+            width_y: None,
+            reference: Reference::Centroid,
+            rings: 6,
+            field_wave: false,
+        }
+    }
+}
+
+/// RMS Field Map の結果。地図は `spot[iy][ix]`（視野 y[iy]・x[ix]）、求まらない点は null
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct RmsMapOut {
+    pub unit: String,
+    pub wfe_unit: String,
+    /// 視野の単位（deg か長さ）
+    pub field_unit: String,
+    pub reference: Reference,
+    /// 視野の x の値（列）
+    pub x: Vec<f64>,
+    /// 視野の y の値（行）
+    pub y: Vec<f64>,
+    /// スポット半径の RMS
+    #[serde(deserialize_with = "crate::nan::vv")]
+    pub spot: Vec<Vec<f64>>,
+    /// 波面収差の RMS [波]
+    #[serde(deserialize_with = "crate::nan::vv")]
+    pub wfe: Vec<Vec<f64>>,
+    /// ストレール比の近似
+    #[serde(deserialize_with = "crate::nan::vv")]
+    pub strehl: Vec<Vec<f64>>,
+    pub warnings: Vec<String>,
+}
+
+pub(super) struct RmsMap;
+
+impl Analysis for RmsMap {
+    type Params = RmsMapParams;
+    type Output = RmsMapOut;
+    fn meta(&self) -> Meta {
+        Meta {
+            name: "rms-map",
+            about: "RMS field map: RMS spot radius, wavefront and approximate Strehl ratio on an nx × ny grid of fields (field values centered on 0)",
+            help: "",
+        }
+    }
+    fn run(&self, cx: &Cx<'_>, p: &RmsMapParams) -> Result<RmsMapOut> {
+        let s = cx.system;
+        let w = wave(s, p.wave)?;
+        let o = RmsOpts {
+            rings: p.rings,
+            field_wave: p.field_wave,
+            reference: match p.reference {
+                Reference::Centroid => RmsRef::Centroid,
+                Reference::Chief => RmsRef::Chief,
+            },
+        };
+        let (wx, wy) = map_widths(s, p.width_x, p.width_y, std::f64::consts::SQRT_2)?;
+        let (pts, cols) = sweep::field_grid(s, wx, wy, p.nx, p.ny);
+        let r = sweep::rms_map(s, &pts, Waves::all_or(w), o);
+        let (xs, ys) = map_axes(s, &pts, cols);
+        let grid = |f: fn(&sweep::Rms) -> f64| -> Vec<Vec<f64>> {
+            r.rms
+                .chunks(cols)
+                .map(|row| row.iter().map(f).collect())
+                .collect()
+        };
+        Ok(RmsMapOut {
+            unit: spot_unit(s),
+            wfe_unit: "waves".into(),
+            field_unit: field_unit(s),
+            reference: p.reference,
+            x: xs,
+            y: ys,
+            spot: grid(|q| q.spot),
+            wfe: grid(|q| q.wfe),
+            strehl: grid(|q| q.strehl),
+            warnings: r.warnings,
         })
     }
 }

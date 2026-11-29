@@ -179,13 +179,13 @@ pub fn through_focus_mtf(
 }
 
 /// [`through_focus_mtf`] の 1 点の MTF の求め方を与えるもの（Huygens MTF・幾何 MTF の Through Focus）: 像面をずらした系と視野で
-/// one を呼ぶ。1 点が重い（点を並列にしない）かは heavy
+/// one を呼ぶ。heavy なら点を並列にしない（求め方だけで決まるので、ずらした系は作らない）
 pub fn through_focus_with(
     s: &System,
     field: FieldSel,
     freqs: &[f64],
     dz: &[f64],
-    heavy: impl Fn(&System, FieldSel) -> bool + Sync + Send,
+    heavy: bool,
     one: impl Fn(&System, FieldSel) -> Result<analysis::Mtf> + Sync + Send,
 ) -> MtfSweep {
     let fb = FocusBase::new(s);
@@ -193,7 +193,7 @@ pub fn through_focus_with(
         dz,
         freqs,
         |z| format!("shift {z}"),
-        |z| defocus_shared(s, z, fb.as_ref()).is_ok_and(|d| heavy(&d, field)),
+        |_| heavy,
         |z| {
             let d = defocus_shared(s, z, fb.as_ref())?;
             one(&d, field)
@@ -273,6 +273,74 @@ pub fn field_mtf(
     );
     r.warnings.splice(0..0, warn);
     r
+}
+
+/// 視野の格子（MTF Map・RMS Field Map）: 視野の値で中心 0・幅 (wx, wy) の nx × ny 点の正規化視野。
+/// 点は y の行ごとに x の順（y・x とも小さい方から）。幅 0 の向きは 0 の 1 点。返すのは (点, 列の数)
+pub fn field_grid(s: &System, wx: f64, wy: f64, nx: usize, ny: usize) -> (Vec<(f64, f64)>, usize) {
+    let (fx, fy) = s.field_norm_values();
+    let axis = |w: f64, n: usize| -> Vec<f64> {
+        if n <= 1 || w == 0.0 {
+            return vec![0.0];
+        }
+        (0..n)
+            .map(|k| -w / 2.0 + w * k as f64 / (n - 1) as f64)
+            .collect()
+    };
+    let (xs, ys) = (axis(wx, nx), axis(wy, ny));
+    let pts = ys
+        .iter()
+        .flat_map(|&y| xs.iter().map(move |&x| (x / fx, y / fy)))
+        .collect();
+    (pts, xs.len())
+}
+
+/// MTF Map: 視野の格子の点 pts（正規化視野）ごとの MTF（点 one、重い点 heavy）。tan・sag の x は点の番号。
+/// ケラレ係数は使わない（MTF vs Field と同じ）
+pub fn map_mtf_with(
+    s: &System,
+    pts: &[(f64, f64)],
+    freqs: &[f64],
+    heavy: impl Fn(&System, FieldSel) -> bool + Sync + Send,
+    one: impl Fn(&System, FieldSel) -> Result<analysis::Mtf> + Sync + Send,
+) -> MtfSweep {
+    let (s, warn) = without_vig(s);
+    let idx: Vec<f64> = (0..pts.len()).map(|k| k as f64).collect();
+    let at = |k: f64| {
+        let (x, y) = pts[k as usize];
+        FieldSel::Norm(x, y)
+    };
+    let mut r = mtf_sweep(
+        &idx,
+        freqs,
+        |k| {
+            let (x, y) = pts[k as usize];
+            format!("field ({x}, {y})")
+        },
+        |k| heavy(&s, at(k)),
+        |k| one(&s, at(k)),
+    );
+    r.warnings.splice(0..0, warn);
+    r
+}
+
+/// FFT MTF Map: [`map_mtf_with`] の点を回折 MTF（[`field_mtf`] と同じ）で
+pub fn map_mtf(
+    s: &System,
+    pts: &[(f64, f64)],
+    w: Waves,
+    n: Option<usize>,
+    freqs: &[f64],
+    axes: MtfAxes,
+) -> MtfSweep {
+    let w = w.one();
+    map_mtf_with(
+        s,
+        pts,
+        freqs,
+        |s, f| analysis::heavy_points(s, f, w, n),
+        |s, f| mtf_axes(s, f, Waves::all_or(w), n, freqs, axes),
+    )
 }
 
 // ------------------------------------------------------------------------------------------ RMS
@@ -562,6 +630,38 @@ pub fn rms_vs_field(s: &System, axis: FieldAxis, h: &[f64], w: Waves, o: RmsOpts
         h,
         |h| format!("field {h}"),
         |h| rms(&s, axis.sel(h), Waves::all_or(w), o),
+    );
+    r.warnings.splice(0..0, warn);
+    r
+}
+
+/// RMS Field Map: 視野の格子の点 pts（正規化視野、[`field_grid`]）ごと。x は点の番号。ケラレ係数は使わない
+pub fn rms_map(s: &System, pts: &[(f64, f64)], w: Waves, o: RmsOpts) -> RmsSweep {
+    let w = w.one();
+    let (s, warn) = without_vig(s);
+    let s = match w {
+        Some(w) => match field_at_wave(&s, w, o) {
+            Ok(d) => std::borrow::Cow::Owned(d.into_owned()),
+            Err(e) => {
+                let idx: Vec<f64> = (0..pts.len()).map(|k| k as f64).collect();
+                let mut r = rms_sweep(&idx, |k| format!("field {k}"), |_| Err(e.clone()));
+                r.warnings.splice(0..0, warn);
+                return r;
+            }
+        },
+        None => s,
+    };
+    let idx: Vec<f64> = (0..pts.len()).map(|k| k as f64).collect();
+    let mut r = rms_sweep(
+        &idx,
+        |k| {
+            let (x, y) = pts[k as usize];
+            format!("field ({x}, {y})")
+        },
+        |k| {
+            let (x, y) = pts[k as usize];
+            rms(&s, FieldSel::Norm(x, y), Waves::all_or(w), o)
+        },
     );
     r.warnings.splice(0..0, warn);
     r

@@ -3001,3 +3001,12 @@ surface {j} (from 1 to the image surface {img})	面 {j}（1 から像面 {img} �
 no thermal expansion or density for {} (pass the maker glass catalogs)	{} の熱膨張係数・密度がありません（メーカーの硝材カタログを渡してください）
 Also open the GUI window in the same process (lensbench-gui next to this executable). It shows the served system and follows the requests; gui_open brings it to the front. Not with --allow-remote or --root	同じプロセスに GUI のウィンドウも出す（この実行ファイルの隣の lensbench-gui）。serve のシステムを出し、要求に追いつく。gui_open で前に出す。--allow-remote・--root とは使えない
 serve --gui needs lensbench-gui next to {} (it opens the window)	serve --gui には {} の隣に lensbench-gui が要ります（ウィンドウを出す）
+Number of field points in x	x の視野の点の数
+Number of field points in y	y の視野の点の数
+Full width of the field grid in x [field units, degrees or lens units], centered on 0. 0.7 times the largest radial field if omitted (as OpticStudio's MTF Map)	x の視野のグリッドの全幅 [視野の単位、度かレンズ単位]、中心は 0。省けば最大の視野の半径の 0.7 倍（OpticStudio の MTF Map と同じ）
+Full width of the field grid in y [field units]. Same as width_x if omitted	y の視野のグリッドの全幅 [視野の単位]。省けば width_x と同じ
+Full width of the field grid in x [field units, degrees or lens units], centered on 0. √2 times the largest radial field if omitted (the square in the field circle, as OpticStudio's RMS Field Map)	x の視野のグリッドの全幅 [視野の単位、度かレンズ単位]、中心は 0。省けば最大の視野の半径の √2 倍（視野の円に内接する正方形、OpticStudio の RMS Field Map と同じ）
+Monochromatic: solve fields given by real image height (and fields defined by conditions) with the chief ray of the analysis wavelength (as in rms)	単色: 実像高（と条件で定める視野）の視野を解析の波長の主光線で解く（rms と同じ）
+MTF map: diffraction, Huygens or geometric MTF on an nx × ny grid of fields (field values centered on 0). Polychromatic if wave is omitted	MTF マップ: nx × ny の視野のグリッド（視野の値で中心 0）の上の回折・Huygens・幾何の MTF。wave を省くと多色
+RMS field map: RMS spot radius, wavefront and approximate Strehl ratio on an nx × ny grid of fields (field values centered on 0)	RMS フィールドマップ: nx × ny の視野のグリッド（視野の値で中心 0）の上の RMS スポット半径・波面・ストレール比の近似
+the field width must be 0 or more ({w})	視野の幅は 0 以上（{w}）

@@ -35,7 +35,9 @@ pub(crate) fn has_figure(cmd: &str) -> bool {
             | "geo-mtf"
             | "mtf-field"
             | "mtf-focus"
+            | "mtf-map"
             | "rms"
+            | "rms-map"
             | "interference"
             | "pop"
             | "image-sim"
@@ -73,7 +75,7 @@ pub(crate) fn figure_params(
             }
         }
         // 周波数が要る解析は遮断周波数の 1/10・1/4・1/2（無ければ 10・20・40）
-        "mtf-field" | "mtf-focus" => {
+        "mtf-field" | "mtf-focus" | "mtf-map" => {
             m.entry("freqs")
                 .or_insert_with(|| json!(default_freqs(cutoff)));
         }
@@ -197,6 +199,7 @@ pub(crate) fn show(
             (Some(m), p) => mtf_focus(ui, id, &m, p.as_deref(), st),
             _ => false,
         },
+        "mtf-map" | "rms-map" => crate::figures_maps::show(ui, id, gen, cmd, out, st),
         "rms" => match typed!(RmsOut) {
             (Some(r), p) => rms(ui, id, &r, p.as_deref(), st),
             _ => false,

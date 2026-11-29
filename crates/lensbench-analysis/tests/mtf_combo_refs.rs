@@ -1,6 +1,6 @@
 //! 幾何のスルーフォーカス MTF・MTF vs 視野（mtf-focus・mtf-field の method geometric）を OpticStudio 26.1 と照合する
 //! （tests/refs/{A0,D0}/mtf_combo_os.json、tools/zos-cs の mtffamily --only geo_through_focus,geo_mtf_vs_field。
-//! スルーフォーカスは 5 点おき、MTF vs 視野は FieldDensity の点、値は有効数字 6 桁に丸めた）。
+//! MTF Map・RMS Field Map は fft_mtf_map,geo_mtf_map,rms_field_map。スルーフォーカスは 5 点おき、MTF vs 視野は FieldDensity の点、値は有効数字 6 桁に丸めた）。
 //!
 //! OS と違えた所と、照合での扱い:
 //! - OS の幾何 MTF の子午・球欠は瞳の y・x の向き（lensbench の axes pupil）。x と y の両方に傾いた視野だけ違う。
@@ -8,6 +8,8 @@
 //!   lensbench も同じ点で求める。
 //! - D0 の高い周波数（遮断の 0.5）のピントを大きく外した所: 光線の点はほぼ一様な円板で、幾何 MTF は 2 J1(v)/v の形で
 //!   0 を通るが、OS は 0 まで下がらず 0.1 ほど高い（lensbench は瞳のガウス求積で n によらず同じ値）。D0 は遮断の 0.25 まで比べる。
+//! - OS の Geometric MTF Map は回折限界の MTF を常にかける（設定に無い）。lensbench は diff_limit で選ぶ（照合は true）。
+//! - MTF Map の既定の幅は最大の視野の半径の 0.7 倍、RMS Field Map は √2 倍（視野の円に内接する正方形）で OS と同じ。
 //! - Huygens のスルーフォーカス・MTF vs 視野は OS が遅く（1 系 10 分を超える）測っていない。`defs::tests` で huygens-mtf と
 //!   同じ値になることだけ見る。
 
@@ -139,6 +141,90 @@ fn geometric_mtf_vs_field_matches_opticstudio() {
                     assert!(e < 2e-3, "{sys} {t} {} {col}: {e}", freqs[k]);
                 }
             }
+        }
+    }
+}
+
+/// OS の格子（values[行][列]）と lensbench の地図の差の最大（A0・D0 は回転対称で行の向きは確かめられない）
+fn grid_diff(os: &Value, mine: &Value) -> f64 {
+    let o = os.as_array().unwrap();
+    let m = mine.as_array().unwrap();
+    let mut e: f64 = 0.0;
+    for (iy, row) in o.iter().enumerate() {
+        let r = &m[iy];
+        for (ix, v) in nums(row).iter().enumerate() {
+            e = e.max((r[ix].as_f64().unwrap() - v).abs());
+        }
+    }
+    e
+}
+
+/// MTF Map（FFT・幾何）: 11 × 11 の視野で 1e-3。OS の幾何 MTF Map は回折限界をかける（設定に無く常に）
+#[test]
+fn mtf_map_matches_opticstudio() {
+    for sys in ["A0", "D0"] {
+        let (s, os) = load(sys);
+        for (key, method) in [("fft_mtf_map", "fft"), ("geo_mtf_map", "geometric")] {
+            for (t, a) in os["analyses"][key].as_object().unwrap() {
+                let g = &a["grids"][0];
+                let nx = g["nx"].as_u64().unwrap();
+                let ny = g["ny"].as_u64().unwrap();
+                let wx = g["dx"].as_f64().unwrap() * (nx - 1) as f64;
+                let wy = g["dy"].as_f64().unwrap() * (ny - 1) as f64;
+                let freq = a["settings"]["Frequency"].as_f64().unwrap();
+                let tag = t.split('_').nth(1).unwrap();
+                let mut p = json!({ "freqs": [freq], "method": method, "nx": nx, "ny": ny, "axes": "pupil" });
+                if method == "geometric" {
+                    p["n"] = json!(256);
+                    p["diff_limit"] = json!(true);
+                }
+                if let Some(w) = tag.strip_prefix('w') {
+                    p["wave"] = json!(w.parse::<u64>().unwrap());
+                }
+                let r = run(&s, "mtf-map", p);
+                let x = nums(&r["x"]);
+                assert!(
+                    (x[0] - g["min_x"].as_f64().unwrap()).abs() < 1e-4
+                        && (x[x.len() - 1] - x[0] - wx).abs() < 1e-4,
+                    "{x:?}"
+                );
+                let col = if t.starts_with("tangential") {
+                    "tangential"
+                } else {
+                    "sagittal"
+                };
+                assert!(
+                    (nums(&r["y"])[0] - g["min_y"].as_f64().unwrap()).abs() < 1e-4,
+                    "{wy}"
+                );
+                let e = grid_diff(&g["values"], &r["maps"][0][col]);
+                assert!(e < 1e-3, "{sys} {key} {t}: {e}");
+            }
+        }
+    }
+}
+
+/// RMS Field Map（スポット半径・波面、重心基準）: 11 × 11 の視野で中心の行の最大に対して 1e-3（D0 のスポットはごく小さいので 1e-6 レンズ単位を足す）
+#[test]
+fn rms_field_map_matches_opticstudio() {
+    for sys in ["A0", "D0"] {
+        let (s, os) = load(sys);
+        for (t, a) in os["analyses"]["rms_field_map"].as_object().unwrap() {
+            let g = &a["grids"][0];
+            let nx = g["nx"].as_u64().unwrap();
+            let tag = t.split('_').nth(1).unwrap();
+            let mut p = json!({ "nx": nx, "ny": g["ny"], "rings": 20 });
+            if let Some(w) = tag.strip_prefix('w') {
+                p["wave"] = json!(w.parse::<u64>().unwrap());
+            }
+            let r = run(&s, "rms-map", p);
+            let x = nums(&r["x"]);
+            assert!((x[0] - g["min_x"].as_f64().unwrap()).abs() < 1e-4, "{x:?}");
+            let col = if t.starts_with("Spot") { "spot" } else { "wfe" };
+            let o = nums(&g["values"][5]);
+            let top = o.iter().cloned().fold(0.0, f64::max);
+            let e = grid_diff(&g["values"], &r[col]);
+            assert!(e < 1e-3 * top + 1e-6, "{sys} {t}: {e} of {top}");
         }
     }
 }
