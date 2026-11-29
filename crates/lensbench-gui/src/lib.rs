@@ -121,7 +121,35 @@ pub fn main() -> std::process::ExitCode {
     lensbench_lang::register();
     // 引数: 系のファイル（エクスプローラーで .zmx をこの exe に落としたときも）、--glass-dir・--lens-catalog、
     // 画面の通し確認 --tour DIR（tour.rs）
-    let args = match tour::Args::parse(std::env::args().skip(1)) {
+    // serve --gui: CLI の exe が `--serve-json 設定` で起こす。serve を別のスレッドで回し、同じ系を開く。
+    // serve が誤りで終われば窓も閉じる
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let parsed = if argv.first().map(String::as_str) == Some("--serve-json") {
+        let g = match argv.get(1).map(|j| serde_json::from_str(j)) {
+            Some(Ok(g)) => g,
+            _ => {
+                eprintln!("lensbench-gui: --serve-json needs the settings of serve (started by lensbench serve --gui)");
+                return std::process::ExitCode::FAILURE;
+            }
+        };
+        let h = match lensbench_engine::serve::gui::host(g) {
+            Ok(h) => h,
+            Err(c) => return std::process::ExitCode::from(u8::try_from(c).unwrap_or(1)),
+        };
+        let dirs = |v: &[std::path::PathBuf]| v.iter().map(|d| d.display().to_string()).collect();
+        let a = tour::Args {
+            open: h.file.clone(),
+            glass_dirs: dirs(&h.glass_dirs),
+            lens_dirs: dirs(&h.lens_catalogs),
+            serve: true,
+            ..Default::default()
+        };
+        std::thread::spawn(move || std::process::exit(h.done.join().unwrap_or(1)));
+        Ok(a)
+    } else {
+        tour::Args::parse(argv)
+    };
+    let args = match parsed {
         Ok(a) => a,
         Err(e) => {
             eprintln!("lensbench-gui: {e}");

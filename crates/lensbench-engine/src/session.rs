@@ -201,8 +201,17 @@ pub struct Session {
     gui: Mutex<Option<GuiOpen>>,
 }
 
-/// `gui_open` の params を受けて GUI の窓を出す関数（返す値は `gui_open` の結果、誤りは文）
-pub type GuiOpen = Box<dyn Fn(&Value) -> Result<Value, String> + Send + Sync>;
+/// `gui_open` の params を受けて GUI の窓を出す関数（返す値は `gui_open` の結果）
+pub type GuiOpen = Box<dyn Fn(&Value) -> Result<Value, GuiErr> + Send + Sync>;
+
+/// `gui_open` の誤り（JSON-RPC の code を分ける）
+#[derive(Debug, Clone, PartialEq)]
+pub enum GuiErr {
+    /// params の誤り（知らないパネルなど。-32602）
+    Params(String),
+    /// GUI の側で開けなかった（-32000）
+    App(String),
+}
 
 impl Default for Session {
     fn default() -> Self {
@@ -809,7 +818,8 @@ fn status(sess: &Session, method: &str, p: &Value) -> Option<Result<Reply, RpcEr
             "gui_open" => match sess.gui.lock_ok().as_ref() {
                 Some(f) => match f(p) {
                     Ok(v) => v,
-                    Err(e) => return Some(Err(RpcErr::params(e))),
+                    Err(GuiErr::Params(e)) => return Some(Err(RpcErr::params(e))),
+                    Err(GuiErr::App(e)) => return Some(Err(RpcErr::app(e))),
                 },
                 None => return Some(Err(RpcErr::app(
                     "gui_open needs a GUI in the same process (start with lensbench serve --gui)",

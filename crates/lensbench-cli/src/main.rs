@@ -1,6 +1,6 @@
 //! lensbench のコマンドライン。視野・波長の番号は OpticStudio と同じく 1 始まり。
 //!
-//! 引数の解釈・文字の出力・serve の要求を運ぶ道（TCP・パイプ）を持ち、解析・系の読み方・serve の場は lensbench-engine。
+//! 引数の解釈・文字の出力を持ち、解析・系の読み方・serve の場と要求を運ぶ道（TCP・パイプ、[`lensbench_engine::serve`]）は lensbench-engine。
 //! 実行ファイルの入口は `src/bin/lensbench.rs` で、[`main`] を呼ぶだけ（非公開版などは拡張の解析を
 //! [`lensbench_engine::register`] してから呼ぶ）。
 #![allow(clippy::unwrap_used, clippy::panic)] // 入口の exe（計算の中身のクレートは検査の内）
@@ -32,7 +32,6 @@ mod config_sel;
 pub mod ext;
 mod run;
 mod serve;
-mod serve_ipc;
 mod watch;
 mod zmx_merit;
 pub(crate) use config_sel::{overlay_systems, ConfigSel};

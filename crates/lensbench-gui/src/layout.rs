@@ -144,6 +144,16 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
     }
 }
 
+/// 名前のパネルの種類（解析でないパネルの英語の名前 [`Tool::name`]（大文字小文字を問わない）か、解析のサブコマンドの名前。
+/// 拡張の解析も）。serve の `gui_open` の `panel`
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(crate) fn panel_kind(name: &str) -> Option<Kind> {
+    if let Some(t) = TOOLS.iter().find(|t| t.name.eq_ignore_ascii_case(name)) {
+        return Some(t.kind.clone());
+    }
+    find_analysis(name).map(|_| Kind::Analysis(AnaCfg::new(name)))
+}
+
 /// cmd の解析（同梱、無ければ拡張）。一覧を作らずに引く（タブの名前などで毎フレーム呼ぶ）
 fn find_analysis(cmd: &str) -> Option<(&'static str, &'static str, bool)> {
     ANALYSES

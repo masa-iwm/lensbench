@@ -35,7 +35,7 @@ fn check_name(name: &str) -> lensbench_core::Result<()> {
 
 impl Shm {
     /// 名前で開く（作るのはクライアント）
-    pub fn open(name: &str) -> lensbench_core::Result<Shm> {
+    pub(crate) fn open(name: &str) -> lensbench_core::Result<Shm> {
         check_name(name)?;
         #[cfg(target_os = "linux")]
         {
@@ -62,7 +62,7 @@ impl Shm {
         }
     }
 
-    pub fn size(&self) -> u64 {
+    pub(crate) fn size(&self) -> u64 {
         self.size
     }
 
@@ -78,7 +78,7 @@ impl Shm {
     }
 
     /// off からのバイト列を読む
-    pub fn read(&self, off: u64, buf: &mut [u8]) -> lensbench_core::Result<()> {
+    pub(crate) fn read(&self, off: u64, buf: &mut [u8]) -> lensbench_core::Result<()> {
         self.check(off, buf.len())?;
         #[cfg(target_os = "linux")]
         {
@@ -100,7 +100,7 @@ impl Shm {
     }
 
     /// off からバイト列を書く
-    pub fn write(&self, off: u64, data: &[u8]) -> lensbench_core::Result<()> {
+    pub(crate) fn write(&self, off: u64, data: &[u8]) -> lensbench_core::Result<()> {
         self.check(off, data.len())?;
         #[cfg(target_os = "linux")]
         {
@@ -272,7 +272,7 @@ mod win {
     }
 
     /// パイプの口を 1 つ作る（最初の口は、同じ名前のパイプが既にあれば断る）
-    pub fn pipe_instance(path: &str, first: bool) -> lensbench_core::Result<File> {
+    pub(super) fn pipe_instance(path: &str, first: bool) -> lensbench_core::Result<File> {
         let name = wide(path);
         let mode = PIPE_ACCESS_DUPLEX
             | if first {
@@ -303,7 +303,7 @@ mod win {
     }
 
     /// 相手がつなぐまで待つ
-    pub fn connect(f: File) -> lensbench_core::Result<File> {
+    pub(super) fn connect(f: File) -> lensbench_core::Result<File> {
         use std::os::windows::io::AsRawHandle;
         // SAFETY: f はパイプの口のハンドル。同期の待ち（overlapped なし）
         let ok = unsafe { ConnectNamedPipe(f.as_raw_handle() as HANDLE, std::ptr::null_mut()) };
@@ -317,14 +317,14 @@ mod win {
     }
 
     /// 名前付きのファイルマッピングの全体を写した区画
-    pub struct View {
+    pub(super) struct View {
         h: HANDLE,
         p: *mut u8,
-        pub size: usize,
+        pub(super) size: usize,
     }
 
     impl View {
-        pub fn open(name: &str) -> lensbench_core::Result<View> {
+        pub(super) fn open(name: &str) -> lensbench_core::Result<View> {
             let w = wide(name);
             // SAFETY: w は 0 で終わる UTF-16
             let h = unsafe { OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, 0, w.as_ptr()) };
@@ -356,14 +356,14 @@ mod win {
             })
         }
 
-        pub fn read(&self, off: usize, buf: &mut [u8]) {
+        pub(super) fn read(&self, off: usize, buf: &mut [u8]) {
             // 呼ぶ側（Shm::check）でも確かめるが、安全な関数なので中でも範囲を確かめる
             assert!(off.checked_add(buf.len()).is_some_and(|e| e <= self.size));
             // SAFETY: 範囲は上で size の中と確かめた
             unsafe { std::ptr::copy_nonoverlapping(self.p.add(off), buf.as_mut_ptr(), buf.len()) }
         }
 
-        pub fn write(&self, off: usize, data: &[u8]) {
+        pub(super) fn write(&self, off: usize, data: &[u8]) {
             assert!(off.checked_add(data.len()).is_some_and(|e| e <= self.size));
             // SAFETY: 範囲は上で size の中と確かめた
             unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), self.p.add(off), data.len()) }

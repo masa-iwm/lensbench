@@ -52,3 +52,46 @@ fn gui_follows_combination_changed_through_serve() {
         h.state().test_state()
     );
 }
+
+/// serve --gui の窓は serve の gui_open を受け、頼まれたパネルを表に出す（解析は同じ解析のパネルがあればそれを）。
+/// 知らないパネルは引数の誤り
+#[test]
+fn gui_open_shows_the_asked_panel() {
+    let _g = serial();
+    let mut h = harness(Args {
+        serve: true,
+        ..Args::default()
+    });
+    let open = |p: Value| lensbench_engine::call("gui_open", &json!({ "panel": p }), None);
+    let count = |h: &Harness<'static, App>, f: &dyn Fn(&Kind) -> bool| {
+        h.state()
+            .dock
+            .iter_all_tabs()
+            .filter(|(_, p)| f(&p.kind))
+            .count()
+    };
+    let active = |h: &mut Harness<'static, App>| {
+        h.state_mut()
+            .dock
+            .find_active_focused()
+            .map(|(_, p)| p.kind.clone())
+    };
+    open(json!("History")).unwrap();
+    settle(&mut h);
+    assert_eq!(active(&mut h), Some(Kind::History));
+    let spot = |k: &Kind| matches!(k, Kind::Analysis(a) if a.cmd == "spot");
+    let n = count(&h, &spot);
+    open(json!("spot")).unwrap();
+    settle(&mut h);
+    assert!(active(&mut h).is_some_and(|k| spot(&k)));
+    assert_eq!(count(&h, &spot), n.max(1));
+    open(json!("spot")).unwrap();
+    settle(&mut h);
+    assert_eq!(count(&h, &spot), n.max(1));
+    // 窓だけ
+    lensbench_engine::call("gui_open", &json!({}), None).unwrap();
+    let e = open(json!("nope")).unwrap_err();
+    assert_eq!(e.code, -32602, "{}", e.message);
+    assert!(e.message.contains("lens data"), "{}", e.message);
+    lensbench_engine::session::global().set_gui(None);
+}

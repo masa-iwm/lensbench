@@ -20,7 +20,7 @@ use std::sync::mpsc;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use lensbench_engine::Session;
+use crate::Session;
 use serde_json::{json, Value};
 
 /// 待ち受けている所（`gui_url` が URL を作る）
@@ -411,7 +411,7 @@ fn doc_frame(sess: &Session, token: &str, to: u64) -> Option<Vec<u8>> {
         body.extend(b);
     }
     let how = json!({
-        "load": lensbench_engine::LoadReq {
+        "load": crate::LoadReq {
             file: "system.json".into(),
             glass_dirs: vec!["glass".into()],
             ..Default::default()
@@ -515,8 +515,8 @@ fn sha1(data: &[u8]) -> [u8; 20] {
     m.extend_from_slice(&((data.len() as u64) * 8).to_be_bytes());
     for chunk in m.chunks(64) {
         let mut w = [0u32; 80];
-        for i in 0..16 {
-            w[i] = u32::from_be_bytes(chunk[4 * i..4 * i + 4].try_into().unwrap());
+        for (wi, b) in w.iter_mut().zip(chunk.as_chunks::<4>().0) {
+            *wi = u32::from_be_bytes(*b);
         }
         for i in 16..80 {
             w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);

@@ -69,7 +69,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `progress` | | 処理している要求を待たずに答える。`running`（要求を処理しているか）・`optimize`（反復ごとの評価関数の値）・`tolerance`・`swap`（(終えた数, 全体の数)）。走っていなければ null |
 | `cancel` | | 処理している要求（読むだけの要求が並行に回っていれば、その全部）に途中でやめるよう頼む（待たずに答える。頼んだ要求があれば true）。解析は「中断した」のエラーで返る。最適化・公差・差し替え探索は止まらないことがあるので `stop` で止める |
 | `stop` | `what`（`optimize`・`tolerance`・`swap`） | 最適化・公差・差し替え探索を止め、そこまでの結果を返させる（待たずに答える） |
-| `gui_open` | `panel`（任意。パネルの種類） | 同じプロセスの GUI の窓を前に出す（`panel` を与えればそのパネルも）。待たずに答える。同じプロセスに GUI が無いとき（ふつうの `lensbench serve`）はエラー |
+| `gui_open` | `panel`（任意。パネルの名前） | `serve --gui` の GUI の窓を前に出す（`panel` を与えればそのパネルも）。待たずに答える（true）。下の「GUI の窓に出す（--gui）」。知らないパネルはエラー（-32602）、GUI が無いとき（ふつうの `lensbench serve`）もエラー |
 | `gui_url` | `panel`（任意。解析のサブコマンドの名前、既定 `layout`） | `--http` で配っている Web 版の画面で、その解析のパネルを開く URL（`url`）。別アプリがブラウザ（埋め込みのブラウザ部品でもよい）で開く。下の「ブラウザに出す（--http）」。`--http` なしではエラー |
 | `load` | （下の節） | （下の節） |
 | `reload` | `history`（`load` と同じ） | 同じ読み方でファイルを読み直す（`set` で変えた値は捨てる）。別アプリがシステムのファイルを書き換えた後に |
@@ -298,6 +298,29 @@ webbrowser.open(url)
   - WebSocket は URL の `main=` の token が合うときだけつなぐ。token は起動ごとの乱数で、`gui_url` の答えにだけ入る。同じ Host から開いたページ（Origin）だけ
   - 画面のファイル（wasm・JS）は token なしで配る（中身は公開の Web 版と同じ）。窓に届くのはシステムで、窓から serve のシステムは変えられない
   - `--allow-remote` では Host を確かめない。認証は token だけで通信は暗号化しないので、信頼できるネットワークだけで
+
+### GUI の窓に出す（--gui）
+
+`--gui` で、serve と同じプロセスに GUI の窓も出す（実行ファイルの隣の `lensbench-gui` を起こし、その中で待ち受ける）。
+窓と serve は同じ場を見る: 外からの `set`・`edit`・`combo_edit` は窓の組合せに出て（GUI が組み直す）、窓での変更は serve の要求にも見える。
+
+```sh
+lensbench serve system.zmx --gui --port 0     # 窓が系を開いてから、最初の行（準備ができた知らせ）を出す
+```
+
+```python
+lb = Client.spawn("system.zmx", args=["--gui"])
+lb.gui_open(panel="spot")      # 窓を前に出し、スポットのパネルを出す
+```
+
+- 系のファイルを与えると、serve が読んだ後に窓も同じファイルを組合せとして開き、それを serve の文書にする（`combo_get` で読める）。
+  準備ができた知らせは窓が読み終えてから（30 秒で打ち切る）
+- `gui_open` の `panel` は解析でないパネルの名前（`system`・`catalog`・`layout`・`settings`・`lens data`・`multi configuration`・
+  `optimize`・`swap`・`tolerance`・`zoom`・`history`。大文字小文字は問わない）か、解析の名前（`spot` など、拡張の解析も）。
+  1 枚だけのパネルはあれば表に出し、解析は同じ解析のパネルがあればそれを、無ければ足す
+- 窓を閉じると serve も終わる。serve が誤りで終わると窓も閉じる。`lensbench serve --gui` を止めると窓も閉じる
+- `--allow-remote`・`--root` とは使えない（窓は利用者のファイルを読み書きするので、要求のファイルを制限できない）
+- 元に戻す段は今は窓（GUI）と serve で別々（窓で読み直すと serve の段は空になる）
 
 ### パイプ
 

@@ -39,6 +39,8 @@ mod calc_panel;
 mod copy_panel;
 mod follow;
 mod lens_data_ui;
+#[cfg(not(target_arch = "wasm32"))]
+mod serve_gui;
 mod take;
 #[cfg(any(target_arch = "wasm32", test))]
 mod test_state;
@@ -1714,6 +1716,11 @@ impl App {
             .map(PathBuf::from);
         #[cfg(not(target_arch = "wasm32"))]
         let reopen: Option<PathBuf> = None;
+        // serve --gui の窓: 同じプロセスの serve の gui_open を受ける
+        #[cfg(not(target_arch = "wasm32"))]
+        if args.serve {
+            App::accept_gui_open(&cc.egui_ctx);
+        }
         if let Some(p) = reopen
             .as_ref()
             .or(args.open.as_ref())
@@ -2160,6 +2167,8 @@ impl eframe::App for App {
             return self.flush_fx(ctx);
         }
         self.logic(ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.serve_asks(ctx);
         self.c.share_glasses(ctx);
         self.handle_input(ctx);
         self.sync_window_chrome(ctx);

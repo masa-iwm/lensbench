@@ -356,7 +356,7 @@ impl App {
         self.apply(ctx, fx);
     }
 
-    fn update_state(&mut self, msg: Msg) {
+    pub(super) fn update_state(&mut self, msg: Msg) {
         match msg {
             Msg::New => self.c.new_system(),
             Msg::Undo(back, n) => self.c.undo(back, n),

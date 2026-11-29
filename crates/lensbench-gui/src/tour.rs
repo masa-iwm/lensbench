@@ -43,6 +43,8 @@ pub struct Args {
     pub notice: Option<crate::portable::Notice>,
     /// --help・-h: 使い方を出して終わる
     pub help: bool,
+    /// serve --gui の窓（同じプロセスの serve の `gui_open` を受ける。引数からは読まない）
+    pub serve: bool,
 }
 
 /// `--help` の使い方（Web 版は引数を取らない）
@@ -50,6 +52,7 @@ pub struct Args {
 pub(crate) const USAGE: &str =
     "usage: lensbench-gui [FILE] [--glass-dir DIR]... [--lens-catalog DIR]... [--settings FILE]
                      [--tour DIR [--tour-timeout SECONDS]]
+       lensbench-gui --serve-json SETTINGS   (started by lensbench serve --gui)
 
   FILE              system file to open (.json project, .zmx)
   --glass-dir DIR   glass catalog (.AGF) folder (repeatable)

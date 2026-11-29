@@ -2992,3 +2992,5 @@ Surface data (OpticStudio's Surface Data) of surface surf at the primary wavelen
 Surface number (from 1 to the image surface)	面の番号（1 から像面まで）
 surface {j} (from 1 to the image surface {img})	面 {j}（1 から像面 {img} まで）
 no thermal expansion or density for {} (pass the maker glass catalogs)	{} の熱膨張係数・密度がありません（メーカーの硝材カタログを渡してください）
+Also open the GUI window in the same process (lensbench-gui next to this executable). It shows the served system and follows the requests; gui_open brings it to the front. Not with --allow-remote or --root	同じプロセスに GUI のウィンドウも出す（この実行ファイルの隣の lensbench-gui）。serve のシステムを出し、要求に追いつく。gui_open で前に出す。--allow-remote・--root とは使えない
+serve --gui needs lensbench-gui next to {} (it opens the window)	serve --gui には {} の隣に lensbench-gui が要ります（ウィンドウを出す）

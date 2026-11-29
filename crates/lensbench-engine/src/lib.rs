@@ -13,6 +13,9 @@ pub mod load;
 pub mod params;
 pub mod provenance;
 pub mod registry;
+/// serve の待ち受け（TCP・パイプ・--http。ネイティブだけ）
+#[cfg(not(target_arch = "wasm32"))]
+pub mod serve;
 pub mod session;
 pub mod source;
 pub mod zoom;
@@ -28,6 +31,6 @@ pub use session::{
     optimize_cancel, optimize_progress, preview, preview_layout, range_system, request,
     swap_cancel, swap_progress, tolerance_cancel, tolerance_progress, AnalyzeReq, Answer, Arrays,
     Bin, BrowseReq, CadStepReq, CallError, CatalogAddReq, CatalogEditReq, CatalogFillReq, Data,
-    Files, GetReq, GuiOpen, LayoutExportReq, LayoutReq, LoadHistory, LoadReq, PluginInput,
+    Files, GetReq, GuiErr, GuiOpen, LayoutExportReq, LayoutReq, LoadHistory, LoadReq, PluginInput,
     PluginReq, PluginValue, Request, SearchReq, Session, ThermalReq, TraceReq,
 };

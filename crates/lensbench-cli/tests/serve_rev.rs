@@ -1,7 +1,7 @@
 //! serve の場の版（[`Session::rev`]）と `gui_open`: 系か段を変える要求だけで版が上がり、読むだけ・書き出しでは
 //! 変わらない。同じプロセスの GUI（serve --gui）が外からの変更に追いつくのに使う
 
-use lensbench_engine::Session;
+use lensbench_engine::{GuiErr, Session};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -73,9 +73,10 @@ fn gui_open_needs_a_gui() {
     let sv = Session::new();
     let e = sv.call("gui_open", &json!({}), None).unwrap_err();
     assert!(e.message.contains("serve --gui"), "{}", e.message);
-    // GUI が受ければその答え（GUI の誤りは引数の誤り）
+    // GUI が受ければその答え（GUI の誤りは種類で code を分ける）
     sv.set_gui(Some(Box::new(|p: &Value| match p["panel"].as_str() {
-        Some("bad") => Err("no panel bad".into()),
+        Some("bad") => Err(GuiErr::Params("no panel bad".into())),
+        Some("closed") => Err(GuiErr::App("the window is closed".into())),
         p => Ok(json!({ "opened": p })),
     })));
     let v = call(&sv, "gui_open", json!({ "panel": "Layout" }));
@@ -84,6 +85,10 @@ fn gui_open_needs_a_gui() {
         .call("gui_open", &json!({ "panel": "bad" }), None)
         .unwrap_err();
     assert_eq!(e.code, -32602);
+    let e = sv
+        .call("gui_open", &json!({ "panel": "closed" }), None)
+        .unwrap_err();
+    assert_eq!(e.code, -32000);
     sv.set_gui(None);
     assert!(sv.call("gui_open", &json!({}), None).is_err());
 }
