@@ -246,6 +246,28 @@ fn respond(w: &mut impl Write, code: u16, ty: &str, body: &[u8]) -> std::io::Res
     w.flush()
 }
 
+/// Windows の予約名（`CON`・`NUL`・`COM1` など。拡張子があっても装置を開く）。どの OS でも断る（段は ASCII の英数字と
+/// `-` `_` `.` だけなので、`CONIN$`・上付き数字の `COM¹` は先に断っている）
+fn windows_device(seg: &str) -> bool {
+    let stem = seg
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
+    match stem.as_str() {
+        "CON" | "PRN" | "AUX" | "NUL" => true,
+        _ => {
+            let (head, tail) = stem.split_at(stem.len().min(3));
+            matches!(head, "COM" | "LPT")
+                && tail.len() == 1
+                && tail
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || matches!(b, 0xB9 | 0xB2 | 0xB3))
+        }
+    }
+}
+
 /// 置き場の中のファイル（`..`・隠しファイルは断る）と、その Content-Type
 fn static_file(dir: &Path, path: &str) -> Option<(Vec<u8>, &'static str)> {
     let rel = path.trim_start_matches('/');
@@ -261,6 +283,7 @@ fn static_file(dir: &Path, path: &str) -> Option<(Vec<u8>, &'static str)> {
             && !s.starts_with('.')
             && s.bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+            && !windows_device(s)
     };
     if !rel.split('/').all(safe)
         || !Path::new(&rel)
@@ -600,5 +623,19 @@ mod tests {
         assert!(static_file(&d, "/C:").is_none());
         assert!(static_file(&d, "/a\\..\\b").is_none());
         assert!(static_file(&d, "/%2e%2e/x").is_none());
+        for dev in [
+            "CON",
+            "nul",
+            "con.txt",
+            "a/Com1.js",
+            "LPT9.html",
+            "aux.tar.gz",
+        ] {
+            assert!(windows_device(dev.rsplit('/').next().unwrap()), "{dev}");
+            assert!(static_file(&d, &format!("/{dev}")).is_none(), "{dev}");
+        }
+        for ok in ["console.js", "com10.js", "index.html", "lpt.css", "COM.js"] {
+            assert!(!windows_device(ok), "{ok}");
+        }
     }
 }

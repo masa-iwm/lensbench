@@ -1,0 +1,1 @@
+- `serve --http` refuses Windows device names (`CON`, `NUL`, `COM1`, ...) in the paths of the files it serves.
