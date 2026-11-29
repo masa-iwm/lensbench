@@ -33,7 +33,12 @@ export async function cloud_helper(p, op, cfg) {
   const bc = new BroadcastChannel("lensbench-cloud-" + ch);
   // アカウントを選ぶ画面は、このページで最初のログインのときだけ（ファイルを選ぶたびには出さない）
   const select = tokens[p] ? "" : "1";
-  const q = new URLSearchParams({ op, p, ch, cfg, select });
+  // まだ有効なトークンがあれば、ファイルの窓はログインをとばす（窓から求められたら渡す）。OneDrive は窓のトークンも要る
+  const live = (t) => !!t && Date.now() < t.until;
+  const have = tokens[p];
+  const reuse = op === "pick" && live(have) && (p !== "onedrive" || live(have.picker)) ? "1" : "";
+  const left = (t) => Math.floor((t.until - Date.now()) / 1000) + 120;
+  const q = new URLSearchParams({ op, p, ch, cfg, select, reuse });
   const w = window.open("cloud.html?" + q, "lensbench-cloud", "popup,width=760,height=680");
   if (!w) {
     bc.close();
@@ -48,6 +53,12 @@ export async function cloud_helper(p, op, cfg) {
         ng(e);
       };
       bc.onmessage = (e) => {
+        if (e.data && e.data.need === "grant") {
+          const g = reuse && live(have) ? { token: have.token, expires: left(have) } : null;
+          if (g && have.picker) g.picker = { base: have.picker.base, token: have.picker.token, expires: left(have.picker) };
+          bc.postMessage({ grant: g });
+          return;
+        }
         clearTimeout(t);
         ok(e.data);
       };
@@ -57,7 +68,9 @@ export async function cloud_helper(p, op, cfg) {
     bc.close();
   }
   if (!m.ok) throw err(m.code || "failed", m.error);
-  tokens[p] = { token: m.token, until: Date.now() + Math.max(60, (m.expires || 3600) - 120) * 1000 };
+  const until = (sec) => Date.now() + Math.max(60, (sec || 3600) - 120) * 1000;
+  tokens[p] = { token: m.token, until: until(m.expires) };
+  if (m.picker && m.picker.token) tokens[p].picker = { base: m.picker.base, token: m.picker.token, until: until(m.picker.expires) };
   return JSON.stringify(m.files || []);
 }
 

@@ -19,7 +19,10 @@
 // 選んだファイルを BroadcastChannel で本体に返して閉じる。トークンはディスクに書かない（sessionStorage には
 // 戻りを確かめる state と PKCE の検証の文字だけを置き、終わったら消す）。
 //
-//   cloud.html?op=login|pick&p=gdrive|onedrive&ch=<本体の窓の番号>&cfg=<クライアント ID などの JSON>
+//   cloud.html?op=login|pick&p=gdrive|onedrive&ch=<本体の窓の番号>&cfg=<クライアント ID などの JSON>[&select=1][&reuse=1]
+//
+// reuse=1: 本体にまだ有効なトークンがある。BroadcastChannel で { need: "grant" } を送ってもらい、ログインをとばして
+// すぐファイルの窓を出す（もらえなければふつうにログインする）
 const KEY = "lensbench-cloud-helper";
 const here = location.origin + location.pathname;
 const say = (t) => (document.getElementById("msg").textContent = t);
@@ -27,7 +30,7 @@ const q = new URLSearchParams(location.search);
 const h = new URLSearchParams(location.hash.slice(1));
 let s;
 if (q.get("op")) {
-  s = { op: q.get("op"), p: q.get("p"), ch: q.get("ch"), cfg: JSON.parse(q.get("cfg") || "{}"), select: q.get("select") === "1" };
+  s = { op: q.get("op"), p: q.get("p"), ch: q.get("ch"), cfg: JSON.parse(q.get("cfg") || "{}"), select: q.get("select") === "1", reuse: q.get("reuse") === "1" };
 } else {
   try { s = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch (_) { s = null; }
 }
@@ -51,6 +54,20 @@ function done(m) {
   setTimeout(() => window.close(), m.ok ? 50 : 4000);
 }
 const fail = (e, code) => done({ ok: false, code: code || e?.code || "failed", error: String(e?.message || e) });
+// 本体にある有効なトークンをもらう（reuse=1 のときだけ。答えが無ければ null）
+function grant() {
+  if (!s.reuse || !bc || q.get("op") === null) return Promise.resolve(null);
+  return new Promise((ok) => {
+    const t = setTimeout(() => ok(null), 3000);
+    bc.onmessage = (e) => {
+      if (!e.data || !("grant" in e.data)) return;
+      clearTimeout(t);
+      bc.onmessage = null;
+      ok(e.data.grant);
+    };
+    bc.postMessage({ need: "grant" });
+  });
+}
 
 const b64url = (a) => btoa(String.fromCharCode(...new Uint8Array(a))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 const random = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -74,29 +91,10 @@ async function gdrive() {
     const token = h.get("access_token");
     const expires = Number(h.get("expires_in") || 3600);
     if (s.op !== "pick") return done({ ok: true, token, expires });
-    say("Loading Google Picker…");
-    await script("https://apis.google.com/js/api.js");
-    await new Promise((ok) => gapi.load("picker", ok));
-    const P = window.google.picker;
-    const view = new P.DocsView(P.ViewId.DOCS).setMode(P.DocsViewMode.LIST);
-    new P.PickerBuilder()
-      .addView(view)
-      .enableFeature(P.Feature.MULTISELECT_ENABLED)
-      .setOAuthToken(token)
-      .setDeveloperKey(s.cfg.google_api_key)
-      .setAppId(s.cfg.google_app_id)
-      .setOrigin(location.origin)
-      .setCallback((d) => {
-        if (d.action === P.Action.PICKED) {
-          done({ ok: true, token, expires, files: d.docs.map((x) => ({ id: x.id, name: x.name, parent: x.parentId || null, drive: null })) });
-        } else if (d.action === P.Action.CANCEL) {
-          done({ ok: true, token, expires, files: [] });
-        }
-      })
-      .build()
-      .setVisible(true);
-    return;
+    return gpicker(token, expires);
   }
+  const g = s.op === "pick" && (await grant());
+  if (g && g.token) return gpicker(g.token, g.expires);
   s.state = random();
   save();
   go("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
@@ -109,6 +107,29 @@ async function gdrive() {
     ...(s.select ? { prompt: "select_account" } : {}),
     state: s.state,
   }));
+}
+async function gpicker(token, expires) {
+  say("Loading Google Picker…");
+  await script("https://apis.google.com/js/api.js");
+  await new Promise((ok) => gapi.load("picker", ok));
+  const P = window.google.picker;
+  const view = new P.DocsView(P.ViewId.DOCS).setMode(P.DocsViewMode.LIST);
+  new P.PickerBuilder()
+    .addView(view)
+    .enableFeature(P.Feature.MULTISELECT_ENABLED)
+    .setOAuthToken(token)
+    .setDeveloperKey(s.cfg.google_api_key)
+    .setAppId(s.cfg.google_app_id)
+    .setOrigin(location.origin)
+    .setCallback((d) => {
+      if (d.action === P.Action.PICKED) {
+        done({ ok: true, token, expires, files: d.docs.map((x) => ({ id: x.id, name: x.name, parent: x.parentId || null, drive: null })) });
+      } else if (d.action === P.Action.CANCEL) {
+        done({ ok: true, token, expires, files: [] });
+      }
+    })
+    .build()
+    .setVisible(true);
 }
 
 // ---- OneDrive: Microsoft の認可コード＋PKCE（SPA）と OneDrive の File Picker（v8）。Graph の権限は Files.ReadWrite
@@ -155,13 +176,14 @@ async function onedrive() {
     if (q.get("error")) return fail(q.get("error_description") || q.get("error"), q.get("error") === "access_denied" ? "cancel" : "failed");
     history.replaceState(null, "", here);
     const code = { grant_type: "authorization_code", code: q.get("code"), redirect_uri: here, code_verifier: s.verifier };
-    let t, base, pickerToken;
+    let t, base, pickerToken, picker;
     if (s.stage === "consumer") {
       // 2 段目: File Picker のトークンと、同じ許可から Graph のトークン
       const od = await msToken({ ...code, scope: ODSCOPE }, MSA_CONSUMERS);
       t = await msToken({ grant_type: "refresh_token", refresh_token: od.refresh_token, scope: MSCOPE }, MSA_CONSUMERS);
       base = "https://onedrive.live.com/picker";
       pickerToken = async () => od.access_token;
+      picker = { base, token: od.access_token, expires: od.expires_in };
     } else {
       t = await msToken({ ...code, scope: MSCOPE });
       if (s.op !== "pick") return done({ ok: true, token: t.access_token, expires: t.expires_in });
@@ -174,67 +196,77 @@ async function onedrive() {
       const r = await fetch("https://graph.microsoft.com/v1.0/me/drive?$select=webUrl", { headers: { Authorization: "Bearer " + t.access_token } });
       const origin = new URL((await r.json()).webUrl).origin;
       base = origin + "/_layouts/15/FilePicker.aspx";
-      pickerToken = async (res) => (await msToken({ grant_type: "refresh_token", refresh_token: t.refresh_token, scope: (res || origin) + "/.default" })).access_token;
+      const pt = await msToken({ grant_type: "refresh_token", refresh_token: t.refresh_token, scope: origin + "/.default" });
+      pickerToken = async (res) => (!res || new URL(res).origin === origin ? pt.access_token : (await msToken({ grant_type: "refresh_token", refresh_token: t.refresh_token, scope: res + "/.default" })).access_token);
+      picker = { base, token: pt.access_token, expires: pt.expires_in };
     }
-    say("Loading the OneDrive file picker…");
-    const opts = {
-      sdk: "8.0",
-      entry: { oneDrive: { files: {} } },
-      authentication: {},
-      messaging: { origin: location.origin, channelId: s.ch },
-      selection: { mode: "multiple" },
-      typesAndSources: { mode: "files", pivots: { oneDrive: true, recent: true } },
-    };
-    const frame = document.createElement("iframe");
-    frame.name = "picker";
-    document.body.append(frame);
-    let port;
-    window.addEventListener("message", (e) => {
-      if (e.source !== frame.contentWindow) return;
-      const m = e.data;
-      if (m.type === "initialize" && m.channelId === s.ch) {
-        port = e.ports[0];
-        port.addEventListener("message", async (ev) => {
-          const d = ev.data;
-          if (d.type !== "command") return;
-          port.postMessage({ type: "acknowledge", id: d.id });
-          const c = d.data;
-          try {
-            if (c.command === "authenticate") {
-              port.postMessage({ type: "result", id: d.id, data: { result: "token", token: await pickerToken(c.resource) } });
-            } else if (c.command === "pick") {
-              port.postMessage({ type: "result", id: d.id, data: { result: "success" } });
-              done({
-                ok: true, token: t.access_token, expires: t.expires_in,
-                files: (c.items || []).map((i) => ({ id: i.id, name: i.name, parent: i.parentReference?.id || null, drive: i.parentReference?.driveId || null })),
-              });
-            } else if (c.command === "close") {
-              done({ ok: true, token: t.access_token, expires: t.expires_in, files: [] });
-            } else {
-              port.postMessage({ type: "result", id: d.id, data: { result: "error", error: { code: "unsupportedCommand", message: c.command }, isExpected: true } });
-            }
-          } catch (x) {
-            port.postMessage({ type: "result", id: d.id, data: { result: "error", error: { code: "unableToObtainToken", message: String(x) }, isExpected: true } });
-          }
-        });
-        port.start();
-        port.postMessage({ type: "activate" });
-      }
-    });
-    const form = document.createElement("form");
-    form.method = "POST";
-    form.target = "picker";
-    form.action = base + "?" + new URLSearchParams({ filePicker: JSON.stringify(opts), locale: navigator.language || "en-us" });
-    const input = document.createElement("input");
-    input.type = "hidden";
-    input.name = "access_token";
-    input.value = await pickerToken();
-    form.append(input);
-    document.body.append(form);
-    form.submit();
-    return;
+    return mspicker(t, picker, pickerToken);
+  }
+  const g = s.op === "pick" && (await grant());
+  if (g && g.token && g.picker && g.picker.token) {
+    const pt = g.picker.token;
+    return mspicker({ access_token: g.token, expires_in: g.expires }, g.picker, async () => pt);
   }
   return msAuthorize(MSA, MSCOPE, s.select ? { prompt: "select_account" } : {});
+}
+// OneDrive の File Picker を出す。t は Graph のトークン、picker は { base, token, expires }（本体に覚えてもらい、
+// 次に開くときはログインをとばす）、pickerToken は窓が求める資源のトークン
+async function mspicker(t, picker, pickerToken) {
+  const base = picker.base;
+  const ans = (files) => done({ ok: true, token: t.access_token, expires: t.expires_in, picker, files });
+  say("Loading the OneDrive file picker…");
+  const opts = {
+    sdk: "8.0",
+    entry: { oneDrive: { files: {} } },
+    authentication: {},
+    messaging: { origin: location.origin, channelId: s.ch },
+    selection: { mode: "multiple" },
+    typesAndSources: { mode: "files", pivots: { oneDrive: true, recent: true } },
+  };
+  const frame = document.createElement("iframe");
+  frame.name = "picker";
+  document.body.append(frame);
+  let port;
+  window.addEventListener("message", (e) => {
+    if (e.source !== frame.contentWindow) return;
+    const m = e.data;
+    if (m.type === "initialize" && m.channelId === s.ch) {
+      port = e.ports[0];
+      port.addEventListener("message", async (ev) => {
+        const d = ev.data;
+        if (d.type !== "command") return;
+        port.postMessage({ type: "acknowledge", id: d.id });
+        const c = d.data;
+        try {
+          if (c.command === "authenticate") {
+            port.postMessage({ type: "result", id: d.id, data: { result: "token", token: await pickerToken(c.resource) } });
+          } else if (c.command === "pick") {
+            port.postMessage({ type: "result", id: d.id, data: { result: "success" } });
+            ans((c.items || []).map((i) => ({ id: i.id, name: i.name, parent: i.parentReference?.id || null, drive: i.parentReference?.driveId || null })));
+          } else if (c.command === "close") {
+            ans([]);
+          } else {
+            port.postMessage({ type: "result", id: d.id, data: { result: "error", error: { code: "unsupportedCommand", message: c.command }, isExpected: true } });
+          }
+        } catch (x) {
+          port.postMessage({ type: "result", id: d.id, data: { result: "error", error: { code: "unableToObtainToken", message: String(x) }, isExpected: true } });
+        }
+      });
+      port.start();
+      port.postMessage({ type: "activate" });
+    }
+  });
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.target = "picker";
+  form.action = base + "?" + new URLSearchParams({ filePicker: JSON.stringify(opts), locale: navigator.language || "en-us" });
+  const input = document.createElement("input");
+  input.type = "hidden";
+  input.name = "access_token";
+  input.value = await pickerToken();
+  form.append(input);
+  document.body.append(form);
+  form.submit();
 }
 
 if (!s) {
