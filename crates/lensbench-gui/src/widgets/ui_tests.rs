@@ -624,11 +624,17 @@ fn plot_nav_axis_wheel_and_drag() {
 #[test]
 fn zoom_tools_sit_bottom_right() {
     let r = Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 300.0));
-    let t = super::tool_rects(r);
-    assert!(!t.is_empty());
-    assert!(t
+    for touch in [false, true] {
+        let t = super::tool_rects(r, touch);
+        assert!(!t.is_empty());
+        assert!(t
+            .iter()
+            .all(|(_, b)| b.bottom() > 250.0 && b.right() <= r.right()));
+    }
+    // タッチでは指で押せる大きさ
+    assert!(super::tool_rects(r, true)
         .iter()
-        .all(|(_, b)| b.bottom() > 280.0 && b.right() <= r.right()));
+        .all(|(_, b)| b.height() >= 32.0));
 }
 
 /// パネルの数の欄（widgets::Num）: 書き換え中（フォーカスがある）だけ Alt+↑↓ で 0.1（Shift 1、Ctrl 0.01）、
@@ -914,4 +920,105 @@ fn view_history_back_and_forward() {
     next.set(fwd);
     b.frame(vec![], &body);
     assert_eq!(view.get(), 4, "3 から動かして 4。進む先は無い");
+}
+
+fn touch(id: u64, phase: egui::TouchPhase, pos: Pos2) -> Event {
+    Event::Touch {
+        device_id: egui::TouchDeviceId(0),
+        id: egui::TouchId(id),
+        phase,
+        pos,
+        force: None,
+    }
+}
+
+/// タッチ: 2 本指の動きは移動、広げると指の中心で拡大。道具はポインタが無くても出す（タッチの画面では常に）
+#[test]
+fn pan_zoom_touch() {
+    use egui::TouchPhase::{End, Move, Start};
+    let mut b = Bench::new();
+    let pan = Cell::new(Vec2::ZERO);
+    let zoom = Cell::new(1.0_f32);
+    let at = Cell::new(None);
+    let tools = Cell::new(0_usize);
+    let body = |ui: &mut Ui| {
+        let (_, resp) = ui.allocate_exact_size(egui::vec2(300.0, 300.0), Sense::click_and_drag());
+        let pz = super::pan_zoom(ui, &resp, super::NavOpts::FIGURE);
+        pan.set(pan.get() + pz.pan);
+        zoom.set(zoom.get() * pz.zoom);
+        if pz.at.is_some() {
+            at.set(pz.at);
+        }
+        let id = resp.id;
+        tools.set(
+            [
+                super::Tool::In,
+                super::Tool::Out,
+                super::Tool::Area,
+                super::Tool::Fit,
+            ]
+            .iter()
+            .filter(|t| {
+                ui.ctx()
+                    .read_response(id.with(("zoom_tool", **t)))
+                    .is_some()
+            })
+            .count(),
+        );
+    };
+    let (a0, c0) = (Pos2::new(100.0, 150.0), Pos2::new(200.0, 150.0));
+    // 1 本目の指はポインタも動かす（eframe の Web と同じ）
+    b.frame(
+        vec![
+            Event::PointerMoved(a0),
+            Event::PointerButton {
+                pos: a0,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+            touch(1, Start, a0),
+            touch(2, Start, c0),
+        ],
+        &body,
+    );
+    for k in 1..=5 {
+        let d = Vec2::new(4.0 * k as f32, 2.0 * k as f32);
+        let s = Vec2::new(4.0 * k as f32, 0.0);
+        b.frame(
+            vec![
+                Event::PointerMoved(a0 + d - s),
+                touch(1, Move, a0 + d - s),
+                touch(2, Move, c0 + d + s),
+            ],
+            &body,
+        );
+    }
+    // 指を置いた次のフレームの動きは egui が捨てる（最初の 1 回分の 4, 2 は入らない）
+    let p = pan.get();
+    assert!((p.x - 16.0).abs() < 1.0 && (p.y - 8.0).abs() < 1.0, "{p:?}");
+    assert!(zoom.get() > 1.25, "{}", zoom.get());
+    let c = at.get().unwrap();
+    assert!(
+        (c.x - 170.0).abs() < 1.0 && (c.y - 160.0).abs() < 1.0,
+        "{c:?}"
+    );
+    let end = a0 + Vec2::new(0.0, 10.0);
+    b.frame(
+        vec![
+            touch(1, End, end),
+            touch(2, End, c0),
+            Event::PointerButton {
+                pos: end,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+            },
+            Event::PointerGone,
+        ],
+        &body,
+    );
+    b.frame(Vec::new(), &body);
+    b.frame(Vec::new(), &body);
+    assert_eq!(tools.get(), 4, "タッチの画面では道具を常に出す");
 }

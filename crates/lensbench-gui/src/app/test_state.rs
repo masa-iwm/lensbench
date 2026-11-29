@@ -52,6 +52,16 @@ impl App {
                 "error": c.p.zoom.error,
                 "ready": c.popup_doc.copies.recv.tool.set.is_some(),
             },
+            // 狭い画面でパネルを 1 枚ずつ出しているか、ドックで選んでいるパネルの名前、パネルの数
+            "narrow": narrow::LAST_NARROW.load(std::sync::atomic::Ordering::Relaxed),
+            "pane": narrow::shown_id(&self.dock)
+                .and_then(|id| self.dock.iter_all_tabs().find(|(_, p)| p.id == id))
+                .map(|(_, p)| p.title()),
+            "panes": self.dock.iter_all_tabs().count(),
+            "tabs": narrow::TAB_RECTS.lock().map(|t| json!(*t)).unwrap_or_default(),
+            "layout_zoom": c.p.combo_view.zoom_pan().0,
+            "layout_pan": [c.p.combo_view.zoom_pan().1.x, c.p.combo_view.zoom_pan().1.y],
+            "layout_rect": c.p.combo_view.fig_rect.map(|r| [r.min.x, r.min.y, r.max.x, r.max.y]),
             "opt": {
                 "iters": c.p.opt.iters,
                 "running": c.p.opt.running,

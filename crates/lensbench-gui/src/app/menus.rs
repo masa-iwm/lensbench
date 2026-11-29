@@ -187,11 +187,60 @@ impl App {
         v
     }
 
+    /// 狭い画面の上の帯: 計算・元に戻す・やり直す・探す・メニューを 1 列にし、入らない分は横に送る。
+    /// 開いているファイルの名前はブラウザのタブの題に出る
+    fn header_narrow(&mut self, ctx: &egui::Context, ui: &mut Ui, cmd: &mut Option<Msg>) {
+        let accent = theme::accent(&self.c.s.look);
+        egui::ScrollArea::horizontal()
+            .id_salt("narrow-header")
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.set_min_height(36.0);
+                    logo(ui, 22.0, accent);
+                    let run = egui::Button::new(
+                        RichText::new(tr("▶ Compute"))
+                            .strong()
+                            .color(Color32::from_rgb(6, 18, 28)),
+                    )
+                    .fill(accent);
+                    if ui.add_enabled(self.c.sys.summary.is_some(), run).clicked() {
+                        *cmd = Some(Msg::RunAll);
+                    }
+                    for (back, icon) in [(true, ["↶", "<"]), (false, ["↷", ">"])] {
+                        let b = egui::Button::new(
+                            RichText::new(crate::fonts::glyph_or(ui, icon[0], icon[1])).size(16.0),
+                        );
+                        if ui.add_enabled(self.c.can_undo(back), b).clicked() {
+                            *cmd = Some(Msg::Undo(back, 1));
+                        }
+                    }
+                    let r = ui.button("🔍");
+                    self.palette.anchor = Some(r.rect);
+                    if r.clicked() {
+                        self.palette.show();
+                    }
+                    self.file_menu(ctx, ui, cmd);
+                    self.edit_menu(ui, cmd);
+                    self.panels_menu(ui, cmd);
+                    self.workspace_menu(ui, cmd);
+                    self.view_menu(ctx, ui, cmd);
+                    self.help_menu(ctx, ui, cmd);
+                });
+            });
+    }
+
     /// 上の帯: ロゴ、ファイル、メニュー、探す、元に戻す、計算
     pub(super) fn header(&mut self, ctx: &egui::Context, ui: &mut Ui) {
         let accent = theme::accent(&self.c.s.look);
         let weak = theme::weak_text(ui.visuals());
         let mut cmd = None;
+        if super::narrow::narrow(ctx) {
+            self.header_narrow(ctx, ui, &mut cmd);
+            if let Some(c) = cmd {
+                self.dispatch(ctx, c);
+            }
+            return;
+        }
         ui.horizontal(|ui| {
             ui.set_min_height(36.0);
             logo(ui, 26.0, accent);

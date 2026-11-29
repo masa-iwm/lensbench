@@ -100,6 +100,15 @@ pub(crate) fn input(
         te
     };
     let resp = ui.add(te).accessible_name(name);
+    // 数の入ったセル（書き換えを始めたときの中身が数）は数字のソフトキーボード（ガラスの名前などは普通の）
+    let num_id = resp.id.with("numeric");
+    if !*started {
+        let n = text.trim().parse::<f64>().is_ok();
+        ui.data_mut(|d| d.insert_temp(num_id, n));
+    }
+    if resp.has_focus() && ui.data(|d| d.get_temp::<bool>(num_id).unwrap_or(false)) {
+        super::soft_kbd::want_numeric(ui.ctx());
+    }
     if let Some(why) = error {
         show_error(ui, &resp, why);
     }

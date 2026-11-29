@@ -69,3 +69,11 @@ impl super::View {
         SolvedGap::find(&self.solved, g).is_some()
     }
 }
+
+impl super::View {
+    /// 図の拡大（対数）と移動（画面の pt）。試験用の口 test_state が見る（combo.rs が大きいのでここに置く）
+    #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
+    pub(crate) fn zoom_pan(&self) -> (f32, egui::Vec2) {
+        (self.zoom_log, self.pan)
+    }
+}

@@ -235,11 +235,34 @@ pub(crate) fn apply(ctx: &egui::Context, look: &Look) {
         Mode::Light => ThemePreference::Light,
         Mode::System => ThemePreference::System,
     });
+    let touch = ctx.input(|i| i.has_touch_screen());
     ctx.all_styles_mut(|s| {
         s.spacing.item_spacing = egui::vec2(8.0, 6.0);
         s.spacing.button_padding = egui::vec2(8.0, 3.0);
         s.spacing.interact_size.y = 22.0;
+        if touch {
+            // タッチ: ボタン・欄・スクロールのつまみを指で押せる大きさに
+            s.spacing.button_padding = egui::vec2(10.0, 8.0);
+            s.spacing.interact_size.y = 34.0;
+            s.spacing.icon_width = 20.0;
+            s.spacing.icon_width_inner = 12.0;
+            s.spacing.scroll.bar_width = 14.0;
+            s.spacing.scroll.floating = false;
+        }
     });
+    ctx.data_mut(|d| d.insert_temp(touch_id(), touch));
+}
+
+fn touch_id() -> egui::Id {
+    egui::Id::unique("lensbench-touch-style")
+}
+
+/// 初めて触られたら（タッチの画面と分かったら）指の大きさの見た目に当て直す。毎フレーム呼ぶ
+pub(crate) fn follow_touch(ctx: &egui::Context, look: &Look) {
+    let touch = ctx.input(|i| i.has_touch_screen());
+    if touch && !ctx.data(|d| d.get_temp::<bool>(touch_id()).unwrap_or(false)) {
+        apply(ctx, look);
+    }
 }
 
 /// アクセント色

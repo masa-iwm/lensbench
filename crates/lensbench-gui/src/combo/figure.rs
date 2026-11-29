@@ -17,7 +17,7 @@ fn panning(ui: &Ui, resp: &egui::Response) -> bool {
 }
 
 /// 2D の図の拡大縮小・移動・全体表示・戻る。操作はほかの図と同じ [`crate::widgets::pan_zoom`]（レイアウトのパネルの
-/// 図なので素のホイールでも拡大縮小）: 中ボタン・Space＋左のドラッグで移動、右下の＋・－・囲んで拡大（Ctrl＋左ドラッグ
+/// 図なので素のホイールでも拡大縮小）: 中ボタン・Space＋左のドラッグで移動（タッチは何も無い所の 1 本指・2 本指、[`interact`]）、右下の＋・－・囲んで拡大（Ctrl＋左ドラッグ
 /// でも）、Home キー・何も無い所のダブルクリック（[`interact`]）・「全体」で全体表示。＋・－・0・F・矢印・Backspace は
 /// 要素も寸法も選んでいない間だけ（選んでいる間は矢印などが要素・寸法を動かす）。inner は図を描く所（画面。
 /// 全体表示のときの中心はその中心）
@@ -1162,8 +1162,34 @@ fn interact(
             super::mech::select(ui.ctx(), None);
         }
     }
+    // タッチ: 何も無い所から始めた 1 本指のドラッグは図の移動（要素・寸法の上からは動かす・増減する）
+    let tp = resp.id.with("lensbench-touch-pan");
+    if resp.drag_started_by(egui::PointerButton::Primary)
+        && view.nav
+        && ui.input(|i| i.any_touches())
+        && !crate::widgets::box_zooming(ui, resp)
+        && h.el.is_none()
+        && h.dim.is_none()
+        && h.num.is_none()
+        && h.mech.is_none()
+        && !h.lead
+    {
+        ui.data_mut(|d| d.insert_temp(tp, true));
+    }
+    let touch_pan = ui.data(|d| d.get_temp::<bool>(tp).unwrap_or(false));
+    if touch_pan {
+        if resp.dragged() {
+            // 2 本指の間は pan_zoom が指の中心の動きで動かす
+            if crate::widgets::multi_touch(ui).is_none() {
+                view.pan += resp.drag_delta();
+            }
+        } else {
+            ui.data_mut(|d| d.remove::<bool>(tp));
+        }
+    }
     // 移動・囲んで拡大のドラッグは要素を選ぶ・動かす役をしない
-    let pan_drag = view.nav && (panning(ui, resp) || crate::widgets::box_zooming(ui, resp));
+    let pan_drag =
+        view.nav && (touch_pan || panning(ui, resp) || crate::widgets::box_zooming(ui, resp));
     // 寸法の数字（Alt なら寸法線も）のドラッグはその間隔を増減する（表のセルの Alt+ドラッグと同じ量）
     let dd = egui::Id::unique("lensbench-dim-drag");
     let dim_hit = h.num.or(h.dim.filter(|_| ui.input(|i| i.modifiers.alt)));

@@ -171,6 +171,9 @@ impl Widget for Num<'_> {
         // 取ると、動いている表・図と両方に効くか、見ていない欄だけが変わる（キーの行き先は 1 つ）
         let id = ui.next_auto_id();
         let active = ui.memory(|m| m.has_focus(id));
+        if active {
+            super::soft_kbd::want_numeric(ui.ctx());
+        }
         let mut keyed = false;
         if active && ui.is_enabled() {
             if let Some((n, m)) = take_alt_arrows(ui) {

@@ -18,6 +18,7 @@ use history::{ComboHist, DocHist};
 pub(crate) mod frame;
 mod menus;
 mod msg;
+mod narrow;
 mod panel_msgs;
 use msg::Msg;
 mod open_doc;
@@ -1045,7 +1046,8 @@ impl Core {
         let accent = theme::accent(&self.s.look);
         if self.loc.file.is_some() {
             let mut changed = false;
-            ui.horizontal(|ui| {
+            // 狭いパネル（スマートフォンの縦）では折り返す（パネルより広い行があると図もはみ出す）
+            ui.horizontal_wrapped(|ui| {
                 ui.label(tr("View plane"));
                 for p in ViewPlane::ALL {
                     let r = ui.selectable_value(&mut self.ses.view_plane, p, p.label());
@@ -2162,6 +2164,7 @@ impl eframe::App for App {
         self.show_dialogs(ctx);
         self.tour_frame(ctx);
         self.flush_fx(ctx);
+        crate::widgets::soft_kbd::end_frame(ctx);
     }
 
     /// Web 版は設定（最近のファイル・並びなど）をこまめに残す。eframe の Web 版は（0.37 でも）ページを閉じるときに

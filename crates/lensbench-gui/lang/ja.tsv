@@ -2170,4 +2170,6 @@ Origin z	原点 z
 The beam splitter is no longer there	そのビームスプリッターはもうありません
 not on any path	どの経路にもありません
 Join {} port {}	合流 {} ポート {}
+Add a panel	パネルを追加
+No panel. Add one with ＋ below.	パネルがありません。下の ＋ で追加してください。
 {what} {}/{} ({} s left)	{what} {}/{}（残り {} 秒）

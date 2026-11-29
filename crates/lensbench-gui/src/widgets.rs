@@ -14,6 +14,7 @@ pub(crate) mod name_edit;
 pub(crate) mod num;
 pub(crate) mod scale_bar;
 pub(crate) mod sheet;
+pub(crate) mod soft_kbd;
 pub(crate) use num::Num;
 #[cfg(test)]
 mod ui_tests;
@@ -104,7 +105,10 @@ pub(crate) use fig_nav::{FigMenu, NavOpts};
 /// 中ドラッグと Space+左ドラッグ＝移動、ダブルクリック・Home・0・F＝全体、＋・－＝拡大縮小、矢印＝移動、
 /// Backspace・Alt＋← / Alt＋→＝前の表示に戻る / 進む（[`fig_nav::history`]）。右クリック＝メニュー（全体・戻る・進む・
 /// 画像を写す・保存、グラフは軸の範囲・データを写す）。右下の道具（ポインタが図の上にあるとき。右上はグラフの凡例）＝
-/// ＋・－（押すたびに [`ZOOM_STEP`] 倍）・囲んで拡大・全体。囲んで拡大は Ctrl（⌘）＋左ドラッグでも
+/// ＋・－（押すたびに [`ZOOM_STEP`] 倍）・囲んで拡大・全体。囲んで拡大は Ctrl（⌘）＋左ドラッグでも。
+/// タッチ: 2 本指のドラッグ＝移動、ピンチ＝指の中心で拡大縮小、長押し＝メニュー（egui の右クリックと同じ扱い）、
+/// ダブルタップ＝全体。1 本指のドラッグは left_pans の図では移動（ほかの図は左ドラッグの役。レイアウト図は何も無い所なら
+/// 移動）。道具はタッチの画面では常に、指で押せる大きさで出す
 ///
 /// 図は `pan` を先に足し、それから `at` を中心に `zoom` 倍する（囲んで拡大は、囲んだ所の中心を図の中心へ動かして拡大する）
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -180,18 +184,30 @@ fn box_state(ui: &Ui, resp: &Response) -> BoxZoom {
     ui.data(|d| d.get_temp(box_id(resp)).unwrap_or_default())
 }
 
-/// 道具のボタンの場所（右下から左へ。右上はグラフの凡例）。図が狭すぎるときは出さない
-fn tool_rects(rect: egui::Rect) -> Vec<(Tool, egui::Rect)> {
-    const H: f32 = 22.0;
+/// タッチの画面か（一度でも触られた）。タッチでは図の道具を常に出し、指で押せる大きさにする
+pub(crate) fn touch_screen(ui: &Ui) -> bool {
+    ui.input(|i| i.has_touch_screen())
+}
+
+/// 2 本以上の指で触っている間の、指の中心の場所と動き（ピンチの拡大縮小は `zoom_delta` に入る）
+pub(crate) fn multi_touch(ui: &Ui) -> Option<(Pos2, Vec2)> {
+    ui.input(|i| i.multi_touch())
+        .filter(|m| m.num_touches >= 2)
+        .map(|m| (m.center_pos, m.translation_delta))
+}
+
+/// 道具のボタンの場所（右下から左へ。右上はグラフの凡例）。図が狭すぎるときは出さない。touch なら指で押せる大きさ
+fn tool_rects(rect: egui::Rect, touch: bool) -> Vec<(Tool, egui::Rect)> {
+    let h: f32 = if touch { 34.0 } else { 22.0 };
     const GAP: f32 = 2.0;
     let widths = [
-        (Tool::In, H),
-        (Tool::Out, H),
-        (Tool::Area, H),
-        (Tool::Fit, 44.0),
+        (Tool::In, h),
+        (Tool::Out, h),
+        (Tool::Area, h),
+        (Tool::Fit, 2.0 * h),
     ];
     let total: f32 = widths.iter().map(|w| w.1).sum::<f32>() + GAP * 3.0;
-    if rect.width() < total + 16.0 || rect.height() < H + 16.0 {
+    if rect.width() < total + 16.0 || rect.height() < h + 16.0 {
         return Vec::new();
     }
     let mut x = rect.right() - 8.0 - total;
@@ -199,16 +215,16 @@ fn tool_rects(rect: egui::Rect) -> Vec<(Tool, egui::Rect)> {
         .iter()
         .map(|&(t, w)| {
             let r =
-                egui::Rect::from_min_size(egui::pos2(x, rect.bottom() - 8.0 - H), egui::vec2(w, H));
+                egui::Rect::from_min_size(egui::pos2(x, rect.bottom() - 8.0 - h), egui::vec2(w, h));
             x += w + GAP;
             (t, r)
         })
         .collect()
 }
 
-/// 道具を出すか（ポインタが図の上にあるか、囲んで拡大を待っているとき）
+/// 道具を出すか（ポインタが図の上にあるか、囲んで拡大を待っているとき。タッチの画面では常に）
 fn tools_shown(ui: &Ui, resp: &Response, st: &BoxZoom) -> bool {
-    st.armed || st.drag.is_some() || ui.rect_contains_pointer(resp.rect)
+    st.armed || st.drag.is_some() || ui.rect_contains_pointer(resp.rect) || touch_screen(ui)
 }
 
 /// 囲んで拡大のドラッグ中か（図は左ドラッグのほかの役（選ぶ・動かす・回す・移動）をしない）
@@ -217,10 +233,11 @@ pub(crate) fn box_zooming(ui: &Ui, resp: &Response) -> bool {
 }
 
 /// 移動のドラッグ中か（中ドラッグ、Space+左ドラッグ、`left_pans` なら左ドラッグも。囲んで拡大の間は除く。
-/// 右ボタンはメニュー）
+/// 右ボタンはメニュー）。2 本指で触っている間も移動（図は 1 本目の指のドラッグでほかの役をしない）
 pub(crate) fn pan_zoom_pans(ui: &Ui, resp: &Response, left_pans: bool) -> bool {
     let space = ui.input(|i| i.key_down(egui::Key::Space));
-    resp.dragged_by(egui::PointerButton::Middle)
+    (resp.dragged() && multi_touch(ui).is_some())
+        || resp.dragged_by(egui::PointerButton::Middle)
         || (resp.dragged_by(egui::PointerButton::Primary)
             && (left_pans || space)
             && !box_zooming(ui, resp))
@@ -248,8 +265,9 @@ pub(crate) fn pan_zoom(ui: &Ui, resp: &Response, opts: NavOpts) -> PanZoom {
     let mut out = PanZoom::NONE;
     let rect = resp.rect;
     let mut st = box_state(ui, resp);
+    let touch = touch_screen(ui);
     if tools_shown(ui, resp, &st) {
-        for (t, b) in tool_rects(rect) {
+        for (t, b) in tool_rects(rect, touch) {
             let tip = tool_tip(t);
             let r = ui.interact(b, resp.id.with(("zoom_tool", t)), egui::Sense::click());
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
@@ -298,12 +316,16 @@ pub(crate) fn pan_zoom(ui: &Ui, resp: &Response, opts: NavOpts) -> PanZoom {
         }
     }
     ui.data_mut(|d| d.insert_temp(box_id(resp), st));
-    if st.drag.is_none() && pan_zoom_pans(ui, resp, opts.left_pans) {
+    let multi = multi_touch(ui).filter(|(c, _)| rect.contains(*c));
+    if let Some((_, d)) = multi {
+        // 2 本指: 指の中心の動きで移動（拡大縮小はピンチの zoom_delta を下で）
+        out.pan = d;
+    } else if st.drag.is_none() && pan_zoom_pans(ui, resp, opts.left_pans) {
         out.pan = resp.drag_delta();
     }
     out.reset |= resp.double_clicked();
     fig_nav::read_keys(ui, resp, opts, &mut out);
-    if let Some(p) = resp.hover_pos() {
+    if let Some(p) = multi.map(|m| m.0).or(resp.hover_pos()) {
         if let Some(f) = take_wheel_zoom(ui) {
             out.zoom = f;
             out.zoom_xy = ui.input(|i| i.zoom_delta_2d());
@@ -342,7 +364,7 @@ fn tool_tip(t: Tool) -> &'static str {
     }
 }
 
-/// [`pan_zoom`] の右上の道具と、囲んでいる枠を描く（図を描いた後に呼ぶ）
+/// [`pan_zoom`] の右下の道具と、囲んでいる枠を描く（図を描いた後に呼ぶ）
 pub(crate) fn paint_zoom_tools(ui: &Ui, resp: &Response) {
     // 図の画像を写す間は道具・案内を描かない
     if fig_nav::pending_shot(ui.ctx()).is_some_and(|s| s.fig == resp.id) {
@@ -365,7 +387,8 @@ pub(crate) fn paint_zoom_tools(ui: &Ui, resp: &Response) {
     if !tools_shown(ui, resp, &st) {
         return;
     }
-    for (t, b) in tool_rects(resp.rect) {
+    let touch = touch_screen(ui);
+    for (t, b) in tool_rects(resp.rect, touch) {
         let id = resp.id.with(("zoom_tool", t));
         let w = match ui.ctx().read_response(id) {
             Some(r) => ui
@@ -380,12 +403,16 @@ pub(crate) fn paint_zoom_tools(ui: &Ui, resp: &Response) {
             w.bg_stroke,
             egui::StrokeKind::Inside,
         );
-        let font = egui::FontId::proportional(if t == Tool::Fit { 12.0 } else { 14.0 });
+        let font = egui::FontId::proportional(match (t == Tool::Fit, touch) {
+            (true, false) => 12.0,
+            (true, true) => 15.0,
+            (false, _) => 14.0,
+        });
         let col = w.text_color();
         match t {
             Tool::Area => {
                 // 点線の四角（字形に依らない）
-                let r = b.shrink(6.0);
+                let r = b.shrink(if touch { 9.0 } else { 6.0 });
                 let pts = [
                     r.left_top(),
                     r.right_top(),
@@ -403,8 +430,8 @@ pub(crate) fn paint_zoom_tools(ui: &Ui, resp: &Response) {
             Tool::In | Tool::Out => {
                 // ＋・－（字形に依らない）
                 let c = b.center();
-                let h = 5.0;
-                let s = egui::Stroke::new(1.5_f32, col);
+                let h = if touch { 8.0 } else { 5.0 };
+                let s = egui::Stroke::new(if touch { 2.0_f32 } else { 1.5 }, col);
                 p.line_segment([c - egui::vec2(h, 0.0), c + egui::vec2(h, 0.0)], s);
                 if t == Tool::In {
                     p.line_segment([c - egui::vec2(0.0, h), c + egui::vec2(0.0, h)], s);
