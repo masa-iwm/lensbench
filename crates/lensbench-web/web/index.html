@@ -46,7 +46,15 @@
       const font = fetch("fonts/jp.ttf").then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
       // 画面は 1 スレッドの版で足りる（mt/ を読むのは計算の Worker だけ）
       const lb = await import("./lensbench_web.js");
-      await lb.default();
+      // 画面の wasm を gzip で置く版（Cloudflare Pages は 1 ファイル 25 MiB まで）は、組むときにこの印を true に書き換える。
+      // そのときは lensbench_web_bg.wasm.gz をほどいて読む
+      const WASM_GZ = false;
+      await lb.default(WASM_GZ
+        ? { module_or_path: fetch("lensbench_web_bg.wasm.gz").then(r => {
+            if (!r.ok) throw new Error("lensbench_web_bg.wasm.gz: HTTP " + r.status);
+            return new Response(r.body.pipeThrough(new DecompressionStream("gzip")), { headers: { "Content-Type": "application/wasm" } });
+          }) }
+        : undefined);
       const f = await font;
       await lb.start("lensbench", f ? new Uint8Array(f) : undefined);
       msg.remove();
