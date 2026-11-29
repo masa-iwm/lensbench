@@ -3,5 +3,9 @@
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
   X-Content-Type-Options: nosniff
+# Google Drive・OneDrive のログインとファイルの窓。ほかのサイトの窓を出すので外す
+/cloud.html
+  ! Cross-Origin-Opener-Policy
+  ! Cross-Origin-Embedder-Policy
 /*.wasm
   Content-Type: application/wasm

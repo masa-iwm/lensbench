@@ -459,6 +459,33 @@ impl App {
                 ui.close();
                 *cmd = Some(Msg::Save(true));
             }
+            // Web 版: Google Drive・OneDrive（クライアント ID があるときだけ）
+            #[cfg(target_arch = "wasm32")]
+            for p in crate::web_cloud::providers() {
+                let hint = tr(
+                    "Signs in within this browser. The app reads and writes only the files you pick or save here",
+                );
+                if ui
+                    .button(trf("Open from {}…", &[&p.label]))
+                    .on_hover_text(hint)
+                    .clicked()
+                {
+                    ui.close();
+                    crate::web_cloud::open(p);
+                }
+                if ui
+                    .add_enabled(
+                        can_save,
+                        egui::Button::new(trf("Save to {}…", &[&p.label])),
+                    )
+                    .on_hover_text(hint)
+                    .clicked()
+                {
+                    ui.close();
+                    crate::web_cloud::set_save_target(p);
+                    *cmd = Some(Msg::Save(true));
+                }
+            }
             ui.separator();
             if ui
                 .button(record_label(self.c.rec.is_some()))

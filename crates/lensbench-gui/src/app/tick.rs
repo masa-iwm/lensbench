@@ -42,6 +42,15 @@ impl App {
                     self.c.refresh_catalog();
                 }
             }
+            // Google Drive・OneDrive から開いたファイルに書いた分を送る
+            crate::web_cloud::flush(ctx);
+            while let Some(r) = crate::web_cloud::take_report() {
+                if r.error {
+                    self.c.fail(r.text);
+                } else {
+                    self.c.info(r.text);
+                }
+            }
         }
         let mut redo = Vec::new();
         while let Some(d) = self.c.worker.poll() {

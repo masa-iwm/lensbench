@@ -439,7 +439,7 @@ fn write_local(p: &str, b: &[u8]) -> Result<(), String> {
 }
 
 /// 衝突の写しの名前に付ける日時（手元の時刻、「2026-11-29 1030」）
-fn stamp() -> String {
+pub(crate) fn stamp() -> String {
     let d = js_sys::Date::new_0();
     format!(
         "{:04}-{:02}-{:02} {:02}{:02}",

@@ -86,6 +86,64 @@ Web 版の確かめは release で組む。
 - 確かめ: `node scripts/web_sync.mjs target/web`（置き場をメモリで真似て、2 つのブラウザで片方の書いたファイルが届くこと、
   両方で直すと衝突の写しが両方に残ることを見る。試験用の口 `test_file_store` で置き場を渡す）
 
+## Google Drive・OneDrive を開く・保存する
+
+組み立てのときにクライアント ID を渡すと、「ファイル」のメニューに「Google Drive から開く…」「Google Drive に保存…」
+（OneDrive も同じ）が出る。渡さなければ出ない。サーバーは要らない（GitHub Pages の版でも動く）。
+
+- ログインはこのブラウザの中だけ。アプリが読み書きするのは、ファイルの窓（Google Picker・OneDrive の File Picker）で
+  選んだファイルと、アプリが保存したファイルだけ。与える権限はサービスで違う: Drive の `drive.file` はその分だけに
+  限られるが、OneDrive の Graph の `Files.ReadWrite` は OneDrive の全部のファイルに届く（選んだファイルだけに限る
+  権限が個人のアカウントに無いため。アプリが他のファイルに触れないのはアプリの作りによる）
+- Google はトークンを URL の `#` で受ける形（暗黙のフロー）。Google の「ウェブ アプリケーション」のクライアントは
+  認可コードの交換にクライアントの秘密を求め、秘密をブラウザに置けないため。トークンは 1 時間で切れ、更新のトークンは無い。
+  Microsoft は SPA として認可コード＋PKCE（秘密は要らない）
+- トークンはページのメモリだけに置き、ディスクには書かない。期限が切れたら、次に保存するときにログインの窓をもう一度出す
+- 開いたファイルは `/cloud/<サービス>/<番号>/` に入る（ブラウザには残さない）。複数選ぶと同じフォルダに入る
+  （参照する .zmx・カタログを一緒に開く）。保存（Ctrl+S）すると元のファイルへ送る。送る前に版（Drive は
+  `version`、OneDrive は `eTag` と `If-Match`）を確かめ、開いた後にほかで直されていたら上書きせず、同じフォルダに
+  「（衝突 日時）」の写しを作り、以後はその写しへ保存する
+- 「… に保存」は新しく作る（開いているファイルが同じサービスのものならそのフォルダ、無ければ一番上）
+- 裏で同期はしない（開く・保存の先として選ぶだけ）
+- ページは cross-origin isolated（スレッドの版に要る）なので、ログインとファイルの窓は別の窓 `cloud.html`
+  （COOP・COEP を付けない。`_headers`・`coi.js` で外す）で出し、トークンと選んだファイルを BroadcastChannel で本体へ返す。
+  読み書きは本体から各サービスの API を CORS で呼ぶ。ポップアップを止めているとログインできない（下の行に出る）
+
+組み立ての設定（`scripts/build_web.sh` に環境変数で渡す。GitHub Actions で組むときは、リポジトリの Settings ▸ Secrets and
+variables ▸ Actions ▸ Variables に同じ名前の変数を作り、ワークフローが環境変数に渡す。別の入口は `Extra::cloud` でも渡せる）:
+
+| 環境変数 | 中身 |
+|---|---|
+| `LENSBENCH_GOOGLE_CLIENT_ID` | Google Cloud の OAuth クライアント ID（種類は「ウェブ アプリケーション」） |
+| `LENSBENCH_GOOGLE_API_KEY` | Google Picker の API キー |
+| `LENSBENCH_GOOGLE_APP_ID` | Google Cloud のプロジェクトの番号（Picker で選んだファイルに `drive.file` で触れるのに要る） |
+| `LENSBENCH_ONEDRIVE_CLIENT_ID` | Microsoft Entra のアプリ（アプリケーション）の ID |
+
+どれもブラウザに出る値で、秘密ではない（クライアントの秘密は使わない）。
+
+Google の登録:
+
+1. Google Cloud Console でプロジェクトを作り、「Google Drive API」と「Google Picker API」を有効にする
+2. OAuth 同意画面を作る（スコープは `https://www.googleapis.com/auth/drive.file` だけ。自分だけで使うなら
+   テストユーザーに自分を足す）
+3. 認証情報で OAuth クライアント ID（ウェブ アプリケーション）を作る。「承認済みの JavaScript 生成元」にページの
+   オリジン、「承認済みのリダイレクト URI」に `<ページの URL>/cloud.html` を足す
+4. 認証情報で API キーを作り、Google Picker API と HTTP リファラー（ページのオリジン）に限る
+5. 組み立ての設定に入れる: OAuth のクライアント ID を `LENSBENCH_GOOGLE_CLIENT_ID`、API キーを `LENSBENCH_GOOGLE_API_KEY`、
+   プロジェクトの番号（ダッシュボードの「プロジェクト情報」の「プロジェクト番号」）を `LENSBENCH_GOOGLE_APP_ID`
+
+Microsoft の登録:
+
+1. Microsoft Entra 管理センター（か Azure ポータル）の「アプリの登録」で新しく登録する。アカウントの種類は
+   「任意の組織のディレクトリ内のアカウントと個人の Microsoft アカウント」
+2. プラットフォームに「シングルページ アプリケーション」を足し、リダイレクト URI を `<ページの URL>/cloud.html` にする
+3. API のアクセス許可に Microsoft Graph の委任された `Files.ReadWrite`・`offline_access`・`openid` を足す
+   （個人のアカウントの File Picker は `OneDrive.ReadWrite` も求める）
+4. 組み立ての設定に入れる: 「概要」の「アプリケーション（クライアント）ID」を `LENSBENCH_ONEDRIVE_CLIENT_ID`
+
+確かめ: `node scripts/web_cloud.mjs target/web`（サービスの代わりに偽物を置いて、開く・保存・衝突の写し・新しく作るを
+見る）。ログインとファイルの窓は本物の ID で手で確かめる（Android の Chrome ではポップアップが新しいタブになる）。
+
 ## 中断と進み具合
 
 計算の Web Worker が解析を回している間は、その Worker はメッセージを受けられない。スレッドありの版（`mt/`）では、

@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LensBench — sign in</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1b1b1b; color: #ddd; font: 15px system-ui, sans-serif; }
+  #msg { padding: 24px; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+</style>
+</head>
+<body>
+<p id="msg">…</p>
+<script>
+"use strict";
+// Web 版の外部ストレージのログインとファイルの窓。本体のページ（cross-origin isolated）は
+// ログインの窓や他のサイトの窓を出せないので、ここ（COOP・COEP を付けない同じオリジンのページ）で出し、トークンと
+// 選んだファイルを BroadcastChannel で本体に返して閉じる。トークンはディスクに書かない（sessionStorage には
+// 戻りを確かめる state と PKCE の検証の文字だけを置き、終わったら消す）。
+//
+//   cloud.html?op=login|pick&p=gdrive|onedrive&ch=<本体の窓の番号>&cfg=<クライアント ID などの JSON>
+const KEY = "lensbench-cloud-helper";
+const here = location.origin + location.pathname;
+const say = (t) => (document.getElementById("msg").textContent = t);
+const q = new URLSearchParams(location.search);
+const h = new URLSearchParams(location.hash.slice(1));
+let s;
+if (q.get("op")) {
+  s = { op: q.get("op"), p: q.get("p"), ch: q.get("ch"), cfg: JSON.parse(q.get("cfg") || "{}") };
+} else {
+  try { s = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch (_) { s = null; }
+}
+const bc = s && new BroadcastChannel("lensbench-cloud-" + s.ch);
+const save = () => sessionStorage.setItem(KEY, JSON.stringify(s));
+
+function done(m) {
+  sessionStorage.removeItem(KEY);
+  if (bc) bc.postMessage(m);
+  say(m.ok ? "Done. You can close this window." : "Could not sign in: " + (m.error || m.code));
+  setTimeout(() => window.close(), m.ok ? 50 : 4000);
+}
+const fail = (e, code) => done({ ok: false, code: code || e?.code || "failed", error: String(e?.message || e) });
+
+const b64url = (a) => btoa(String.fromCharCode(...new Uint8Array(a))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+const random = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
+function script(src) {
+  return new Promise((ok, ng) => {
+    const e = document.createElement("script");
+    e.src = src;
+    e.onload = ok;
+    e.onerror = () => ng(new Error("cannot load " + src));
+    document.head.append(e);
+  });
+}
+
+// ---- Google Drive: 暗黙のフロー（トークンを # で受ける）と Google Picker。権限は drive.file だけ
+const GSCOPE = "https://www.googleapis.com/auth/drive.file";
+async function gdrive() {
+  if (h.get("access_token") || h.get("error")) {
+    if (h.get("state") !== s.state) return fail("state mismatch");
+    if (h.get("error")) return fail(h.get("error"), h.get("error") === "access_denied" ? "cancel" : "failed");
+    history.replaceState(null, "", here);
+    const token = h.get("access_token");
+    const expires = Number(h.get("expires_in") || 3600);
+    if (s.op !== "pick") return done({ ok: true, token, expires });
+    say("Loading Google Picker…");
+    await script("https://apis.google.com/js/api.js");
+    await new Promise((ok) => gapi.load("picker", ok));
+    const P = window.google.picker;
+    const view = new P.DocsView(P.ViewId.DOCS).setMode(P.DocsViewMode.LIST);
+    new P.PickerBuilder()
+      .addView(view)
+      .enableFeature(P.Feature.MULTISELECT_ENABLED)
+      .setOAuthToken(token)
+      .setDeveloperKey(s.cfg.google_api_key)
+      .setAppId(s.cfg.google_app_id)
+      .setOrigin(location.origin)
+      .setCallback((d) => {
+        if (d.action === P.Action.PICKED) {
+          done({ ok: true, token, expires, files: d.docs.map((x) => ({ id: x.id, name: x.name, parent: x.parentId || null, drive: null })) });
+        } else if (d.action === P.Action.CANCEL) {
+          done({ ok: true, token, expires, files: [] });
+        }
+      })
+      .build()
+      .setVisible(true);
+    return;
+  }
+  s.state = random();
+  save();
+  location.href = "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
+    client_id: s.cfg.google_client_id,
+    redirect_uri: here,
+    response_type: "token",
+    scope: GSCOPE,
+    include_granted_scopes: "true",
+    state: s.state,
+  });
+}
+
+// ---- OneDrive: Microsoft の認可コード＋PKCE（SPA）と OneDrive の File Picker（v8）。Graph の権限は Files.ReadWrite
+const MSA = "https://login.microsoftonline.com/common/oauth2/v2.0/";
+const MSCOPE = "Files.ReadWrite offline_access openid";
+// 個人の Microsoft アカウントのテナント
+const CONSUMER = "9188040d-6c67-4c5b-b112-36a304b66dad";
+async function msToken(body) {
+  const r = await fetch(MSA + "token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: s.cfg.onedrive_client_id, ...body }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error_description || j.error || "HTTP " + r.status);
+  return j;
+}
+async function onedrive() {
+  if (q.get("code") || q.get("error")) {
+    if (q.get("state") !== s.state) return fail("state mismatch");
+    if (q.get("error")) return fail(q.get("error_description") || q.get("error"), q.get("error") === "access_denied" ? "cancel" : "failed");
+    history.replaceState(null, "", here);
+    const t = await msToken({ grant_type: "authorization_code", code: q.get("code"), redirect_uri: here, code_verifier: s.verifier, scope: MSCOPE });
+    if (s.op !== "pick") return done({ ok: true, token: t.access_token, expires: t.expires_in });
+    say("Loading the OneDrive file picker…");
+    const tid = JSON.parse(atob(t.id_token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/"))).tid;
+    let base, scopeFor;
+    if (tid === CONSUMER) {
+      base = "https://onedrive.live.com/picker";
+      scopeFor = () => "OneDrive.ReadWrite";
+    } else {
+      const r = await fetch("https://graph.microsoft.com/v1.0/me/drive?$select=webUrl", { headers: { Authorization: "Bearer " + t.access_token } });
+      const origin = new URL((await r.json()).webUrl).origin;
+      base = origin + "/_layouts/15/FilePicker.aspx";
+      scopeFor = (res) => (res || origin) + "/.default";
+    }
+    const pickerToken = async (res) => (await msToken({ grant_type: "refresh_token", refresh_token: t.refresh_token, scope: scopeFor(res) })).access_token;
+    const opts = {
+      sdk: "8.0",
+      entry: { oneDrive: { files: {} } },
+      authentication: {},
+      messaging: { origin: location.origin, channelId: s.ch },
+      selection: { mode: "multiple" },
+      typesAndSources: { mode: "files", pivots: { oneDrive: true, recent: true } },
+    };
+    const frame = document.createElement("iframe");
+    frame.name = "picker";
+    document.body.append(frame);
+    let port;
+    window.addEventListener("message", (e) => {
+      if (e.source !== frame.contentWindow) return;
+      const m = e.data;
+      if (m.type === "initialize" && m.channelId === s.ch) {
+        port = e.ports[0];
+        port.addEventListener("message", async (ev) => {
+          const d = ev.data;
+          if (d.type !== "command") return;
+          port.postMessage({ type: "acknowledge", id: d.id });
+          const c = d.data;
+          try {
+            if (c.command === "authenticate") {
+              port.postMessage({ type: "result", id: d.id, data: { result: "token", token: await pickerToken(c.resource) } });
+            } else if (c.command === "pick") {
+              port.postMessage({ type: "result", id: d.id, data: { result: "success" } });
+              done({
+                ok: true, token: t.access_token, expires: t.expires_in,
+                files: (c.items || []).map((i) => ({ id: i.id, name: i.name, parent: i.parentReference?.id || null, drive: i.parentReference?.driveId || null })),
+              });
+            } else if (c.command === "close") {
+              done({ ok: true, token: t.access_token, expires: t.expires_in, files: [] });
+            } else {
+              port.postMessage({ type: "result", id: d.id, data: { result: "error", error: { code: "unsupportedCommand", message: c.command }, isExpected: true } });
+            }
+          } catch (x) {
+            port.postMessage({ type: "result", id: d.id, data: { result: "error", error: { code: "unableToObtainToken", message: String(x) }, isExpected: true } });
+          }
+        });
+        port.start();
+        port.postMessage({ type: "activate" });
+      }
+    });
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.target = "picker";
+    form.action = base + "?" + new URLSearchParams({ filePicker: JSON.stringify(opts), locale: navigator.language || "en-us" });
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = "access_token";
+    input.value = await pickerToken();
+    form.append(input);
+    document.body.append(form);
+    form.submit();
+    return;
+  }
+  s.state = random();
+  s.verifier = random();
+  save();
+  const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s.verifier)));
+  location.href = MSA + "authorize?" + new URLSearchParams({
+    client_id: s.cfg.onedrive_client_id,
+    response_type: "code",
+    response_mode: "query",
+    redirect_uri: here,
+    scope: MSCOPE,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state: s.state,
+  });
+}
+
+if (!s) {
+  say("Open this page from LensBench (File ▸ Open from …).");
+} else {
+  say("Signing in…");
+  (s.p === "gdrive" ? gdrive() : onedrive()).catch((e) => fail(e));
+}
+</script>
+</body>
+</html>

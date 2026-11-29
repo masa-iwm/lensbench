@@ -67,6 +67,8 @@ mod view3d;
 #[cfg(target_arch = "wasm32")]
 mod web_bg;
 #[cfg(target_arch = "wasm32")]
+mod web_cloud;
+#[cfg(target_arch = "wasm32")]
 mod web_remote;
 #[cfg(target_arch = "wasm32")]
 mod web_store;
@@ -240,6 +242,45 @@ pub fn set_web_cad_store(url: Option<String>) {
 #[cfg(target_arch = "wasm32")]
 pub fn set_web_file_store(url: Option<String>) {
     web_remote::set_url(url.filter(|u| !u.trim().is_empty()));
+}
+
+/// Web 版: Google Drive・OneDrive のクライアント ID など。別の入口か組み立ての設定が起動の前に決める。
+/// Google は 3 つ（OAuth のクライアント ID・API キー・プロジェクトの番号）、OneDrive は Entra のアプリの ID。
+/// 空なら、その置き場を開く・保存の先に出さない（登録の手順は docs/web.md）
+#[cfg(target_arch = "wasm32")]
+pub fn set_web_cloud(
+    google_client_id: &str,
+    google_api_key: &str,
+    google_app_id: &str,
+    onedrive_client_id: &str,
+) {
+    web_cloud::set_config(web_cloud::Config {
+        google_client_id: google_client_id.trim().into(),
+        google_api_key: google_api_key.trim().into(),
+        google_app_id: google_app_id.trim().into(),
+        onedrive_client_id: onedrive_client_id.trim().into(),
+    });
+}
+
+/// Web 版の試験用の口: Google Drive・OneDrive から開く（`gdrive`・`onedrive`。使えなければ false）。
+/// 試験では web_cloud.js の偽物（`globalThis.lbCloudFake`）を置いてから呼ぶ（scripts/web_cloud.mjs）
+#[cfg(target_arch = "wasm32")]
+pub fn web_test_cloud_open(p: &str) -> bool {
+    web_cloud::provider(p).map(web_cloud::open).is_some()
+}
+
+/// Web 版の試験用の口: 次の保存の窓の答えを、その置き場の新しいファイル `name` にし、そのパスを返す
+#[cfg(target_arch = "wasm32")]
+pub fn web_test_cloud_save_path(p: &str, name: &str) -> Option<String> {
+    let p = web_cloud::provider(p)?;
+    web_cloud::set_save_target(p);
+    web_cloud::take_save_path(name).map(|x| x.to_string_lossy().into_owned())
+}
+
+/// Web 版の試験用の口: Google Drive・OneDrive と結び付いたファイルの JSON
+#[cfg(target_arch = "wasm32")]
+pub fn web_test_cloud_links() -> String {
+    web_cloud::test_links()
 }
 
 #[cfg(target_arch = "wasm32")]

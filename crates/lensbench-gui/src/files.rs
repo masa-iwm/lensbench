@@ -80,6 +80,10 @@ impl FileDialog {
                 .unwrap_or_else(|| "txt".into());
             format!("lensbench.{ext}")
         });
+        // メニューの「… に保存」の後なら、その置き場の新しいファイル（web_cloud.rs）
+        if let Some(p) = crate::web_cloud::take_save_path(&file_name_only(&name)) {
+            return Some(p);
+        }
         Some(PathBuf::from(DOWNLOADS).join(file_name_only(&name)))
     }
 }
@@ -354,7 +358,8 @@ pub(crate) fn dropped(f: &egui::DroppedFileHandle) -> Option<PathBuf> {
 pub(crate) fn take_dropped() -> Option<PathBuf> {
     #[cfg(target_arch = "wasm32")]
     {
-        web::take(web::DROPPED)
+        // Google Drive・OneDrive から開いたファイルも同じに開く
+        web::take(web::DROPPED).or_else(crate::web_cloud::take_opened)
     }
     #[cfg(not(target_arch = "wasm32"))]
     {

@@ -40,6 +40,35 @@ pub struct Extra {
     /// 端末をまたいで合わせる置き場の URL（例 `/store`。約束は lensbench-gui の web_remote.rs）。あれば、ブラウザに
     /// 残すファイル（読み込んだファイル・ユーザーカタログ）をその置き場と合わせ、別の端末の Web 版でも同じものを開ける
     pub file_store: Option<&'static str>,
+    /// Google Drive・OneDrive のクライアント ID など。None なら組み立てのときの環境変数
+    /// （[`CloudIds::from_build`]）。どれも空なら、開く・保存の先に出さない
+    pub cloud: Option<CloudIds>,
+}
+
+/// Google Drive・OneDrive のクライアント ID など（ブラウザに出してよいものだけ。登録の手順は docs/web.md）
+#[derive(Default, Clone, Debug)]
+pub struct CloudIds {
+    /// Google Cloud の OAuth クライアント ID（ウェブ アプリケーション）
+    pub google_client_id: &'static str,
+    /// Google Picker の API キー
+    pub google_api_key: &'static str,
+    /// Google Cloud のプロジェクトの番号（Picker で選んだファイルを drive.file で触れるようにする）
+    pub google_app_id: &'static str,
+    /// Microsoft Entra のアプリ（SPA）の ID
+    pub onedrive_client_id: &'static str,
+}
+
+impl CloudIds {
+    /// 組み立てのときの環境変数 `LENSBENCH_GOOGLE_CLIENT_ID`・`LENSBENCH_GOOGLE_API_KEY`・`LENSBENCH_GOOGLE_APP_ID`・
+    /// `LENSBENCH_ONEDRIVE_CLIENT_ID`（scripts/build_web.sh に渡す）
+    pub fn from_build() -> Self {
+        Self {
+            google_client_id: option_env!("LENSBENCH_GOOGLE_CLIENT_ID").unwrap_or(""),
+            google_api_key: option_env!("LENSBENCH_GOOGLE_API_KEY").unwrap_or(""),
+            google_app_id: option_env!("LENSBENCH_GOOGLE_APP_ID").unwrap_or(""),
+            onedrive_client_id: option_env!("LENSBENCH_ONEDRIVE_CLIENT_ID").unwrap_or(""),
+        }
+    }
 }
 
 /// 別の入口（この crate を依存にした wasm の crate）が、起動より前（`#[wasm_bindgen(start)]`）に、同梱する
@@ -294,8 +323,36 @@ mod web {
     /// 試験用の口: ブラウザに残すファイルを書く（画面で保存したのと同じ。書けたら true）
     #[wasm_bindgen]
     pub fn test_write(path: &str, text: &str) -> bool {
-        (path.starts_with("/uploads/") || path.starts_with("/user/"))
+        (path.starts_with("/uploads/") || path.starts_with("/user/") || path.starts_with("/cloud/"))
             && lensbench_core::vfs::write(path, text).is_ok()
+    }
+
+    #[cfg(feature = "gui")]
+    /// 試験用の口: Google Drive・OneDrive を使えるようにする（偽物の web_cloud.js と組む。scripts/web_cloud.mjs）
+    #[wasm_bindgen]
+    pub fn test_cloud(google_client_id: &str, onedrive_client_id: &str) {
+        lensbench_gui::set_web_cloud(google_client_id, "test-key", "0", onedrive_client_id);
+    }
+
+    #[cfg(feature = "gui")]
+    /// 試験用の口: Google Drive（`gdrive`）・OneDrive（`onedrive`）から開く（メニューの「… から開く」と同じ）
+    #[wasm_bindgen]
+    pub fn test_cloud_open(p: &str) -> bool {
+        lensbench_gui::web_test_cloud_open(p)
+    }
+
+    #[cfg(feature = "gui")]
+    /// 試験用の口: 「… に保存」の後の保存の窓の答え（そのパスに書くと置き場に新しく作る）
+    #[wasm_bindgen]
+    pub fn test_cloud_save_path(p: &str, name: &str) -> Option<String> {
+        lensbench_gui::web_test_cloud_save_path(p, name)
+    }
+
+    #[cfg(feature = "gui")]
+    /// 試験用の口: Google Drive・OneDrive と結び付いたファイルの JSON
+    #[wasm_bindgen]
+    pub fn test_cloud_links() -> String {
+        lensbench_gui::web_test_cloud_links()
     }
 
     #[cfg(feature = "gui")]
@@ -335,6 +392,16 @@ mod web {
         let (glass_dirs, lens_dirs) = default_dirs(&extra, false);
         lensbench_gui::set_web_cad_store(extra.cad_store.map(String::from));
         lensbench_gui::set_web_file_store(extra.file_store.map(String::from));
+        let ids = extra
+            .cloud
+            .clone()
+            .unwrap_or_else(crate::CloudIds::from_build);
+        lensbench_gui::set_web_cloud(
+            ids.google_client_id,
+            ids.google_api_key,
+            ids.google_app_id,
+            ids.onedrive_client_id,
+        );
         let args = lensbench_gui::Args {
             open: Some(FIRST.into()),
             glass_dirs,
