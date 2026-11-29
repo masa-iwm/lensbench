@@ -220,3 +220,49 @@ fn collimated_afocal_is_zero_diopters() {
         }
     }
 }
+
+/// アフォーカル像空間の縦収差は視度。帯 0（近軸）は OpticStudio の像面湾曲の軸上の値（同じ近軸の焦点を像面から
+/// 測った視度）と、帯 0 の波長の差は色の焦点ずれと合う。OpticStudio 26.1 の Longitudinal Aberration は別の値（同じ系で
+/// 8.671 D、符号も逆。26.1 で実測）を出し、OpticStudio 自身の像面湾曲・焦点ずれと食い違うので照合しない
+#[test]
+fn afocal_longitudinal_is_in_diopters() {
+    let s = afocal();
+    let os = refs("afocal_os.json");
+    let out = run(&s, "longitudinal", json!({ "points": 11 }));
+    assert_eq!(out["unit"], "diopters");
+    assert!(out["warnings"].as_array().unwrap().is_empty(), "{out}");
+    let zone0: Vec<f64> = (0..3).map(|k| f(&out["waves"][k]["z"][0])).collect();
+    let fc: Vec<f64> = os["field_curvature"]["waves"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| f(&w["rows"][0]["tan"]))
+        .collect();
+    check(
+        "zone 0 vs field curvature",
+        fc.into_iter().zip(zone0.iter().copied()),
+        1e-6,
+    );
+    let shift = os["focal_shift"]["shift"].as_array().unwrap();
+    check(
+        "zone 0 vs focal shift",
+        std::iter::once((f(&shift[0]), zone0[0] - zone0[1])),
+        2e-8,
+    );
+    // 帯が大きいほど焦点は像面から遠い（球面収差の向き）。値はどれも有限
+    for k in 0..3 {
+        let z: Vec<f64> = out["waves"][k]["z"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(f)
+            .collect();
+        assert!(z.iter().all(|v| v.is_finite()), "{z:?}");
+        assert!(z[10] > z[0], "{z:?}");
+    }
+    let s = load("tests/aber_os_080/afocal_paraxial.zmx");
+    let out = run(&s, "longitudinal", json!({ "points": 5 }));
+    for v in out["waves"][0]["z"].as_array().unwrap() {
+        assert!(f(v).abs() < 1e-9, "{out}");
+    }
+}

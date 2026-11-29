@@ -436,7 +436,7 @@ impl Analysis for Longitudinal {
         Meta {
             name: "longitudinal",
             about: "Longitudinal aberration versus pupil height (where on-axis rays cross the axis)",
-            help: "Longitudinal aberration (OpticStudio's Longitudinal Aberration): for points zones of the normalized pupil height 0 to 1, the distance from the image surface vertex to where the on-axis ray crosses the optical axis (the LONA operand; zone 0 is the paraxial marginal ray). Every wavelength if wave is omitted",
+            help: "Longitudinal aberration (OpticStudio's Longitudinal Aberration): for points zones of the normalized pupil height 0 to 1, the distance from the image surface vertex to where the on-axis ray crosses the optical axis (the LONA operand; zone 0 is the paraxial marginal ray). Every wavelength if wave is omitted. In afocal image space the value is in diopters (the inverse of that distance in meters, 0 for rays leaving parallel to the axis), the same convention as focal-shift and field-curvature",
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &LongParams) -> Result<LongOut> {
@@ -448,7 +448,12 @@ impl Analysis for Longitudinal {
             let z = zones
                 .iter()
                 .map(|&z| {
-                    seidel::longitudinal(s, w, z).unwrap_or_else(|e| {
+                    let v = if s.afocal {
+                        aber::longitudinal_diopters(s, w, z)
+                    } else {
+                        seidel::longitudinal(s, w, z)
+                    };
+                    v.unwrap_or_else(|e| {
                         warnings.push(format!("wavelength {}: {e}", w + 1, e = e.warning_text()));
                         f64::NAN
                     })
@@ -457,7 +462,7 @@ impl Analysis for Longitudinal {
             out.push(LongWave { wave: w + 1, z });
         }
         Ok(LongOut {
-            unit: len_unit(),
+            unit: shift_unit(s),
             zones,
             waves: out,
             warnings,

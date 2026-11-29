@@ -43,7 +43,7 @@ OpticStudio の既定（32〜64）よりずっと大きく、時間がかかる�
   分散とストレール比を波長の重みで平均。`wavelength` はシステムの波長の最小〜最大を単色で（その波長を重み 0 で足す。主波長・視野は変えない）。
   `--field-wave`（Python は `field_wave=True`）で、単色の `field`・`wavelength` の掃引の実像高（と条件で定める視野）の視野を解析の波長の主光線で
   解く（OpticStudio の単色の RMS vs Field・vs Wavelength と同じ。既定はスポット・演算子・多色と同じく主波長で解く）。
-- `psf`（FFT PSF 相当）: MTF と同じ瞳関数を行列の DFT で、主光線に垂直な面の格子へ（OpticStudio の FFT PSF と同じ。斜めの視野では像面上より 1/cos 細かい）。強度は収差のない同じ瞳の PSF の中心を 1 とする
+- `psf`（FFT PSF 相当）: MTF と同じ瞳関数を行列の DFT で、像面の格子へ（既定）。`--plane chief` で主光線に垂直な面の格子へ（OpticStudio の FFT PSF と同じ。斜めの視野では像面上より 1/cos 細かい）。強度は収差のない同じ瞳の PSF の中心を 1 とする
   （ピークがストレール比の目安）。像の格子の間隔は既定で 1 / (2 × 遮断周波数)（多色は最も短い波長）、格子の幅は瞳の標本の
   周期（既定の間隔なら `--image` ≤ 2 × `--pupil`）まで。
 - `geo-mtf`（Geometric MTF 相当）: 像面の光線の位置の分布の特性関数（多色は全波長の光線をまとめて）。`--diff-limit` で回折限界の MTF をかける。
@@ -51,7 +51,7 @@ OpticStudio の既定（32〜64）よりずっと大きく、時間がかかる�
   格子の各点まで距離どおりに足す（瞳から像への写像を近似しない）。座標は像面の局所座標、MTF の周波数も像面の上。傾いた像面・収差の大きいシステム・
   斜めの視野向け。MTF は PSF の格子の調和周波数の値を補間するので、格子が PSF を覆いきれないと低周波が下がる（`--image`・`--pixel` で広げる）。
   OpticStudio の Huygens PSF とは瞳 256 で D0 3e-3・A0 2e-2（OS は瞳の標本を増やすほど lensbench に近づく）、像の間隔を固めた Huygens MTF とは 3e-3
-  （`tests/huygens_refs`、許容差と理由は `crates/lensbench-analysis/tests/huygens_refs.rs`）。OS の自動の Huygens MTF は像の格子が狭く、低周波が高く出る。
+  （`tests/huygens_refs`、許容差と理由は `crates/lensbench-analysis/tests/huygens_refs.rs`）。OS の自動の Huygens MTF は像の格子が狭く、低周波が高く出る。収差の大きい系では値そのものが変わる: C0 の視野 4・主波長の瞳 256・像 128 で、OS の自動の間隔 0.19 µm（格子の幅 25 µm）は PSF（直径約 1 mm）の中心の平らな所しか見ず、67 c/mm が 0.18 になる（幅 25 µm の窓の変換の形）。格子が PSF を覆う設定（瞳 512・像 256・間隔 4 µm、瞳 1024・像 512・間隔 3 µm）では OS も 0.001 以下で、lensbench の Huygens MTF・FFT MTF・幾何 MTF（いずれも 0.001 以下）と合う（OpticStudio 26.1 で実測）。
   既定は速い近似（像の格子の区画ごとに瞳の各標本の位相と振幅を 2 次式で近似し、区画は位相の差が 1e-6 rad 以下になる大きさを自動で選ぶ。
   強度は厳密な和と収差のない中心の値の 1e-7 倍程度で合う）。厳密な和は `--exact`（数倍遅い）。
   GPU（Vulkan・DX12・Metal）があれば、近似の代わりに GPU で全部の点を単精度で足す（`--device auto`、既定。位相が大きくならない書き方で、
@@ -84,6 +84,7 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
   歪曲を主光線の向きの tan（l/n・m/n）と近軸の角倍率 × tan θ（`f-theta` は × θ）の差で出す（OpticStudio と同じ）。
 - `longitudinal`（Longitudinal Aberration 相当）: 正規化瞳の高さ 0〜1 を `--points` 帯で、軸上の光線が光軸を横切る点の像面の頂点からの距離（LONA。
   帯 0 は近軸周辺光線。OpticStudio の図の瞳 0 の行は近軸ではなく瞳 0.005 ほどの実光線なので、そこだけ 1e-5 mm ほど違う）。
+  アフォーカル像空間では、その距離 [m] の逆数の視度（`unit` が `diopters`。像面の前の虚の焦点は負、軸と平行に出る光は 0）。帯 0 は `focal-shift`・`field-curvature` の軸上と同じ値になる。OpticStudio 26.1 の無焦点の Longitudinal Aberration は、同じ近軸の焦点を像面湾曲・色の焦点ずれとは別の値で出す（試験の望遠鏡の主波長で像面湾曲 −10.83 D に対し縦収差 +8.67 D）ので、それには合わせない。
 - `lateral-color`（Lateral Color 相当）: 正規化視野 0〜1 を `--points` 点で、各波長の実主光線の像高（視野の向きの成分）の主波長からの差と、
   主波長の Airy 半径 1.22 λ F/#（作動 F 値）。主光線はケラレ係数をかけた瞳の中心（OpticStudio と同じ）。視野の端での値は近軸の LACL に近い（LACL は近軸主光線）。
 - `focal-shift`（Chromatic Focal Shift 相当）: `--min`〜`--max` [µm]（省くとシステムの最短・最長の波長）の `--points` 個の波長で、近軸焦点の
