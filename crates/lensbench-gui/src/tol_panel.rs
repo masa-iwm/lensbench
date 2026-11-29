@@ -47,14 +47,16 @@ fn dist_label(k: &str) -> &'static str {
 }
 
 /// 玉ごとの上書き（組を選ぶ）
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct LensRow {
     pub name: String,
     pub preset: String,
 }
 
 /// 群・ブロックの公差（空は作らない）
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct GroupRow {
     pub name: String,
     pub decenter: String,
@@ -63,7 +65,8 @@ pub(crate) struct GroupRow {
 }
 
 /// 個別の公差
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct TolRow {
     /// パラメータ（カンマ区切りで複数: 同じずれを与える）
     pub param: String,
@@ -83,7 +86,7 @@ pub(crate) struct TolRow {
 }
 
 /// パネルの操作（app が serve に送る）
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Action {
     Run(Value),
     Stop,
@@ -95,6 +98,9 @@ pub(crate) enum Action {
     SaveCsv(String),
 }
 
+/// 設定は serde で往復する（Web 版の別の窓との写し）。走り・結果・表の選択は写さない
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct TolPanel {
     pub trials: usize,
     pub seed: u64,
@@ -129,8 +135,11 @@ pub(crate) struct TolPanel {
     pub tols: Vec<TolRow>,
     /// 補償子（vars）・評価関数（merit・terms）・構成（configs）
     pub opt: OptPanel,
+    #[serde(skip)]
     pub running: bool,
+    #[serde(skip)]
     pub result: Option<std::sync::Arc<ToleranceReport>>,
+    #[serde(skip)]
     pub error: Option<String>,
     /// 結果の補償子の分布の図: 選んだ補償子（補償子、続いて傾きの大きさ）と、累積分布で出すか（false はヒストグラム）
     pub comp_sel: usize,
@@ -138,8 +147,11 @@ pub(crate) struct TolPanel {
     /// 設定の JSON にあってパネルに欄のない項目（読んだまま保存・実行に使う）
     pub extra: Map<String, Value>,
     /// 玉・群・個別の公差の表の選択と書き換え中の文字
+    #[serde(skip)]
     pub lens_sheet: SheetState,
+    #[serde(skip)]
     pub group_sheet: SheetState,
+    #[serde(skip)]
     pub tol_sheet: SheetState,
 }
 

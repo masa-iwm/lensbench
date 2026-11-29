@@ -50,8 +50,6 @@ mod plot_tools;
 mod plots;
 mod portable;
 mod pst_view;
-#[cfg(any(target_arch = "wasm32", test))]
-mod remote_frame;
 #[cfg(not(target_arch = "wasm32"))]
 mod samples;
 mod split;
@@ -214,10 +212,6 @@ pub async fn start_web(
     mut args: Args,
 ) -> Result<(), wasm_bindgen::JsValue> {
     crash::install();
-    // 別のタブのパネルは計算しない（元のタブの結果を描くだけ）。ブラウザに残したファイルも要らない
-    if web_panel() {
-        return run_web(canvas, args).await;
-    }
     // ここまでに入れた見本は計算の Web Worker も持っている。戻したファイルは最初の要求と一緒に渡す
     worker::set_sync_base(lensbench_core::vfs::sync::seq());
     web_store::restore().await;
@@ -234,13 +228,6 @@ pub async fn start_web(
 #[cfg(target_arch = "wasm32")]
 pub fn set_web_cad_store(url: Option<String>) {
     cad_fetch::set_web_store(url);
-}
-
-/// Web 版: このページが計算しない別のタブのパネル（`?panel=`）か。そのときは同梱のデータも要らない。
-/// 解析のパネル（`&calc=1`）は自分で計算するので、元のタブと同じにデータを置く
-#[cfg(target_arch = "wasm32")]
-pub fn web_panel() -> bool {
-    web_tabs::panel_of_location().is_some() && !web_tabs::calc_panel()
 }
 
 #[cfg(target_arch = "wasm32")]

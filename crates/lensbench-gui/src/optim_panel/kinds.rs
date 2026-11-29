@@ -1,5 +1,6 @@
 //! 項の種類の説明（ツールチップ）と、足したときの値
 
+use super::OptPanel;
 use crate::i18n::tr;
 
 /// 種類の説明（ツールチップ）
@@ -70,5 +71,21 @@ pub(super) fn defaults(ty: &str) -> Vec<(&'static str, &'static str)> {
             ("max", "0"),
         ],
         _ => vec![],
+    }
+}
+
+/// 評価関数の値の倍率と単位。項がスポット（と重心）だけなら µm、波面・OPD・Zernike だけなら波、ほかは単位なし
+pub(crate) fn merit_unit(p: &OptPanel) -> (f64, &'static str) {
+    let mut kinds: Vec<&str> = p.terms.iter().map(|t| t.ty.as_str()).collect();
+    if p.merit != "none" {
+        kinds.push(p.merit.as_str());
+    }
+    let all = |set: &[&str]| !kinds.is_empty() && kinds.iter().all(|k| set.contains(k));
+    if all(&["spot", "centroid"]) {
+        (1000.0, "µm")
+    } else if all(&["wavefront", "opd", "zernike"]) {
+        (1.0, tr("waves"))
+    } else {
+        (1.0, "")
     }
 }

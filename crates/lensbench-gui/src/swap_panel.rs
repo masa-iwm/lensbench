@@ -25,7 +25,8 @@ mod starts;
 pub(crate) use starts::Start;
 
 /// 差し替える所の行
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct SlotRow {
     /// 玉のブロックの id
     pub block: String,
@@ -71,7 +72,8 @@ fn parts_text(v: &Value) -> String {
 }
 
 /// 組ごとに最適化する変数の行
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct VarRow {
     pub name: String,
     pub lo: String,
@@ -79,7 +81,7 @@ pub(crate) struct VarRow {
 }
 
 /// パネルの操作（app が serve に送る）
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Action {
     /// 組の数と候補だけ数える（spec）
     Count(Value),
@@ -109,6 +111,9 @@ pub(crate) struct Cands {
     pub base: Vec<(String, f64)>,
 }
 
+/// 設定は serde で往復する（Web 版の別の窓との写し）。走り・結果・入れた組・表の選択は写さない
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct SwapPanel {
     pub slots: Vec<SlotRow>,
     pub vars: Vec<VarRow>,
@@ -146,19 +151,29 @@ pub(crate) struct SwapPanel {
     /// 表に出す組の数
     pub top: usize,
     pub new_var: String,
+    #[serde(skip)]
     pub running: bool,
     /// serve の swap の結果（count_only なら組の数と候補だけ）
+    #[serde(skip)]
     pub result: Option<std::sync::Arc<SwapReply>>,
+    #[serde(skip)]
     pub error: Option<String>,
     /// 組合せに入れた行（表で印を付ける）
+    #[serde(skip)]
     pub inserted: Option<usize>,
     /// 入れる前の組合せ（元に戻す）
+    #[serde(skip)]
     pub undo: Option<Combo>,
     /// レンズ・変数・項の表の選択と書き換え中の文字
+    #[serde(skip)]
     pub slots_sheet: SheetState,
+    #[serde(skip)]
     pub vars_sheet: SheetState,
+    #[serde(skip)]
     pub starts_sheet: SheetState,
+    #[serde(skip)]
     pub state_vars_sheet: SheetState,
+    #[serde(skip)]
     pub terms_sheet: crate::optim_panel::TermsState,
 }
 

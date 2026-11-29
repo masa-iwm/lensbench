@@ -460,13 +460,7 @@ pub(crate) struct App {
     /// Web 版: 別の窓に出したパネル（元のタブ）
     #[cfg(target_arch = "wasm32")]
     tabs: Option<crate::web_tabs::Tabs>,
-    /// Web 版: このタブが別の窓に出した解析以外のパネルなら、元のタブで描いた画面を受けて描く口
-    #[cfg(target_arch = "wasm32")]
-    viewer: Option<crate::web_tabs::Viewer>,
-    /// Web 版（元のタブ）: 別の窓に出した解析以外のパネルを描く画面（パネル id ごと）
-    #[cfg(target_arch = "wasm32")]
-    hosts: HashMap<u64, crate::web_tabs::Host>,
-    /// Web 版: このタブが別の窓に出した解析のパネルなら、元のタブから系を受けて自分で計算する口
+    /// Web 版: このタブが別の窓に出したパネルなら、元のタブから写しを受けて自分で描く口
     #[cfg(target_arch = "wasm32")]
     calc: Option<crate::web_tabs::Calc>,
     /// Web 版（解析のパネルの別の窓）: 今の系は平たい系ファイルで受けた（読めなくても送り直しを頼まない）
@@ -1655,9 +1649,7 @@ impl App {
             #[cfg(target_arch = "wasm32")]
             tabs: None,
             #[cfg(target_arch = "wasm32")]
-            viewer: None,
             #[cfg(target_arch = "wasm32")]
-            hosts: HashMap::new(),
             #[cfg(target_arch = "wasm32")]
             calc: None,
             #[cfg(target_arch = "wasm32")]
@@ -1681,14 +1673,10 @@ impl App {
         app.c.p.ld.detail = app.c.ses.ld_detail;
         app.c.p.ld.by_surface = app.c.ses.ld_by_surface;
         app.apply_dock_translations();
-        // Web 版: 別の窓のパネルなら、計算しないで元のタブで描いた画面を受けて描く
+        // Web 版: 別の窓のパネルなら、元のタブから写しを受けて自分で描く
         #[cfg(target_arch = "wasm32")]
         if let Some((id, sid)) = panel {
-            if crate::web_tabs::calc_panel() {
-                app.start_calc(&cc.egui_ctx, id, sid);
-            } else {
-                app.viewer = Some(crate::web_tabs::Viewer::new(&cc.egui_ctx, id, sid));
-            }
+            app.start_calc(&cc.egui_ctx, id, sid);
             return;
         }
         // Web 版: 別のタブ・窓に出していたパネルはドックに戻す（タブ・窓はクリックしないと開けない）
@@ -2161,11 +2149,6 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = &ui.ctx().clone();
         #[cfg(target_arch = "wasm32")]
-        if let Some(v) = self.viewer.as_mut() {
-            v.update(ui);
-            return;
-        }
-        #[cfg(target_arch = "wasm32")]
         if self.calc.is_some() {
             self.calc_frame(ui);
             return self.flush_fx(ctx);
@@ -2190,7 +2173,7 @@ impl eframe::App for App {
 
     #[cfg(target_arch = "wasm32")]
     fn persist_egui_memory(&self) -> bool {
-        self.viewer.is_none() && self.calc.is_none()
+        self.calc.is_none()
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
@@ -2199,7 +2182,7 @@ impl eframe::App for App {
         }
         // 別のタブのパネルは元のタブの設定を上書きしない
         #[cfg(target_arch = "wasm32")]
-        if self.viewer.is_some() || self.calc.is_some() {
+        if self.calc.is_some() {
             return;
         }
         // 好み（設定）と、開いていた文書と画面の様子（Session）を別の鍵に書く
@@ -2628,11 +2611,6 @@ fn load_settings(cc: &eframe::CreationContext<'_>, args: &Args) -> (Settings, Se
 
 /// 計算の順番待ち（本体と下書き）
 fn make_workers(cc: &eframe::CreationContext<'_>) -> (Worker, Worker) {
-    // Web 版: 別のタブのパネル（?panel=）は計算の Web Worker を作らない（解析のパネルは自分で計算するので作る）
-    #[cfg(target_arch = "wasm32")]
-    if crate::web_tabs::panel_of_location().is_some() && !crate::web_tabs::calc_panel() {
-        return (Worker::idle(), Worker::idle());
-    }
     let ctx = cc.egui_ctx.clone();
     let ctx2 = cc.egui_ctx.clone();
     (

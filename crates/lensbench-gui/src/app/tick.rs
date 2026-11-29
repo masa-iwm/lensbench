@@ -248,7 +248,7 @@ impl App {
     /// 別の窓が無ければ何もしない（タブが前に戻れば、いつもの画面で受け取る）
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn background(&mut self, ctx: &egui::Context) {
-        if self.viewer.is_some() || !self.tabs.as_ref().is_some_and(|t| t.any_open()) {
+        if self.calc.is_some() || !self.tabs.as_ref().is_some_and(|t| t.any_open()) {
             return;
         }
         self.logic(ctx);
@@ -261,8 +261,8 @@ impl App {
         }
     }
 
-    /// Web 版（元のタブ）: 別の窓に出したパネルを別の窓で開き、写しを持つ窓には系・組合せ・履歴の写しを、ほかの窓には
-    /// 元のタブで描いた画面を送る。写しを持つ窓でした操作は、ここで操作の列に入れて元のタブで当てる。
+    /// Web 版（元のタブ）: 別の窓に出したパネルを別の窓で開き、系・組合せ・履歴・長い計算のパネルの写しを送る。
+    /// 窓でした操作は、ここで操作の列に入れて元のタブで当てる。
     /// 窓を閉じたらドックに戻す
     #[cfg(target_arch = "wasm32")]
     pub(super) fn web_tabs(&mut self, ctx: &egui::Context) {
@@ -271,20 +271,17 @@ impl App {
             return;
         };
         t.retain(&self.windows.iter().map(|w| w.pane.id).collect::<Vec<_>>());
-        self.hosts
-            .retain(|id, _| self.windows.iter().any(|w| w.pane.id == *id));
         for w in &self.windows {
             let id = w.pane.id;
-            // 写しを持つパネル（解析・文書のパネル）は別の窓が自分で計算して描く
-            let calc = copy_panel::copies(&w.pane.kind);
-            if !t.is_open(id) && !t.blocked.contains(&id) && !t.open(id, w.size, calc) {
+            // 別の窓は元のタブの写しを持って自分で描く
+            if !t.is_open(id) && !t.blocked.contains(&id) && !t.open(id, w.size) {
                 self.c.fail(tr("The browser blocked opening another tab or window (allow pop-ups to move panels to another tab or window). Showing it as a window inside the page"));
             }
         }
         for e in t.events() {
             match e {
-                // 解析のパネル: パネルの設定を送り、系を送り直す
-                Ev::Hello(id) if t.is_calc(id) => {
+                // 窓が始まった: パネルの設定を送り、写しを全部送り直す
+                Ev::Hello(id) => {
                     if let Some(w) = self.windows.iter().find(|w| w.pane.id == id) {
                         if let Ok(v) = serde_json::to_value(&w.pane) {
                             t.send_pane(id, &v);
@@ -319,18 +316,8 @@ impl App {
                         w.pane = p;
                     }
                 }
-                Ev::Hello(id) => {
-                    self.hosts.insert(id, crate::web_tabs::Host::new(ctx));
-                }
-                Ev::Input(id, v) => {
-                    self.hosts
-                        .entry(id)
-                        .or_insert_with(|| crate::web_tabs::Host::new(ctx))
-                        .input(&v);
-                }
                 Ev::Gone(id) => {
                     self.c.popup_doc.copies.busy.remove(&id);
-                    self.hosts.remove(&id);
                     if let Some(k) = self.windows.iter().position(|w| w.pane.id == id) {
                         let w = self.windows.remove(k);
                         self.win_init.remove(&id);
@@ -348,7 +335,7 @@ impl App {
             .windows
             .iter()
             .map(|w| w.pane.id)
-            .filter(|id| t.is_calc(*id))
+            .filter(|id| t.is_open(*id))
             .collect();
         self.c.send_popup_doc(t, &calc);
         // 文書のパネルの別の窓に、組合せ（と履歴のパネルには元に戻す段）の写しを送る
@@ -361,7 +348,7 @@ impl App {
             .retain(|id, _| open.contains(id));
         for w in &self.windows {
             let id = w.pane.id;
-            if !t.is_calc(id) {
+            if !t.is_open(id) {
                 continue;
             }
             // 長い計算のパネル: 設定と走り（進み具合・結果）
@@ -405,45 +392,6 @@ impl App {
                 }
             }
         }
-        // 別の窓のパネル: 元のタブで描いて、変わった画面を送る（解析のパネルも同じ）
-        let App {
-            c, windows, hosts, ..
-        } = self;
-        for w in windows.iter_mut() {
-            let id = w.pane.id;
-            if t.is_calc(id) {
-                continue;
-            }
-            let Some(h) = hosts.get_mut(&id) else {
-                continue;
-            };
-            if !t.is_open(id) {
-                continue;
-            }
-            let pane = &mut w.pane;
-            h.title = pane.title();
-            let (frame, out) = h.frame(ctx, |ui| {
-                c.drawing_in = Some(id);
-                c.pane_ui(ui, pane);
-                c.drawing_in = None;
-                // この窓で出た確かめはこの窓に出す
-                if c.ask_from() == Some(id) {
-                    c.ask_ui(ui.ctx());
-                }
-            });
-            if let Some(f) = frame {
-                t.send_frame(id, &f);
-            }
-            if let Some(o) = out {
-                t.send_out(id, o);
-            }
-            // 元のタブが裏に回っている間は、パネルの描き直しの頼みを別の窓からの合図に回す
-            if let Some(ms) = h.take_again().filter(|_| crate::web_bg::hidden()) {
-                t.send_again(id, ms);
-            }
-        }
-        // 画面を送らなかった窓にも、入力を受けたと返す（別の窓は返事が無いと「元のタブが止まった」と出す）
-        t.flush_acks();
         // 子のタブを閉じたのに気づく
         if t.any_open() {
             ctx.request_repaint_after(std::time::Duration::from_millis(500));

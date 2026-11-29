@@ -227,6 +227,30 @@ if (!process.env.NO_POPUP) {
     console.log(`ズーム（窓）: 結果 ${zw.zoom.result}、誤り ${zw.zoom.error}`);
   }
 }
+// 最適化のパネルの別の窓も同じ（設定を写し合い、「始める」は元のタブが回して結果が窓に戻る）
+if (!process.env.NO_POPUP) {
+  const popupP = context.waitForEvent("page", { timeout: 60000 });
+  const moved = await page.evaluate(async () => (await import("./lensbench_web.js")).test_detach_panel('"Optimize"'));
+  for (let i = 0; i < 5; i++) await page.mouse.move(300 + 10 * i, 380);
+  const popup = moved ? await popupP.catch(() => null) : null;
+  if (!popup) errors.push(`最適化の別の窓が開かない（${JSON.stringify(await state())}）`);
+  else {
+    watch(popup, "最適化の窓: ");
+    await popup.waitForFunction(() => !document.getElementById("msg"), null, { timeout: 120000 }).catch(() => {});
+    const o0 = await settle("最適化の窓が設定を受ける", s => s.calc_window && s.zoom.ready && s.system, 120000, popup);
+    const iters = o0.opt.iters + 2;
+    const send = async o => {
+      await popup.evaluate(async j => (await import("./lensbench_web.js")).test_send(j), JSON.stringify(o));
+      for (let i = 0; i < 3; i++) await popup.mouse.move(200 + 10 * i, 260);
+    };
+    await send({ op: "tool", kind: "Optimize", set: { iters } });
+    await settle("最適化の窓の設定が元のタブに写る", s => s.opt.iters === iters);
+    await send({ op: "opt", act: { Run: { iters: 2, vars: [{ name: "3.t" }] } } });
+    await settle("元のタブが最適化を回し終える", s => !s.opt.running && (s.opt.result || s.opt.error), 180000);
+    const ow = await settle("最適化の結果が窓に写る", s => !s.opt.running && (s.opt.result || s.opt.error), 60000, popup);
+    console.log(`最適化（窓）: 結果 ${ow.opt.result}、誤り ${ow.opt.error}`);
+  }
+}
 console.log(`画面が止まった最長 ${gap.toFixed(0)} ms`);
 await page.screenshot({ path: shot });
 await browser.close();

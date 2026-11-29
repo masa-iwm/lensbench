@@ -13,6 +13,9 @@ impl Core {
             Action::Run(p) => {
                 self.p.opt.running = true;
                 self.p.opt.result = None;
+                // 窓（Web 版の別の窓）から届いた「始める」でも、元のタブのパネルに同じ表を出す
+                self.p.opt.error = None;
+                self.p.opt.run_unit = op::merit_unit(&self.p.opt);
                 self.p.opt.gen = self.sys_gen;
                 // 構成の並び（問題の構成 i の状態。置き換えた材料を状態に当てる）
                 self.p.opt.run_configs = (p["configs"].as_array().into_iter().flatten())
@@ -83,6 +86,7 @@ impl Core {
             Action::Run(p) => {
                 self.p.tol.running = true;
                 self.p.tol.result = None;
+                self.p.tol.error = None;
                 self.calc(Tag::Tolerance, p);
             }
             Action::Stop => crate::worker::progress::stop("tolerance"),
@@ -124,6 +128,7 @@ impl Core {
                 self.swap_ids = self.doc.combo.ids();
                 self.p.swap.running = true;
                 self.p.swap.result = None;
+                self.p.swap.error = None;
                 self.calc(Tag::Swap, v);
             }
             Action::Stop => crate::worker::progress::stop("swap"),

@@ -1175,7 +1175,6 @@ System (.zmx / .json)	システム（.zmx・.json）
 Combinations (open as a combination)	組合せ（開くと組合せに戻る）
 The browser blocked opening another tab or window (allow pop-ups to move panels to another tab or window). Showing it as a window inside the page	ブラウザが別のタブ・ウィンドウを開くのを止めました（ポップアップを許すと、パネルを別のタブ・ウィンドウに出せます）。本体の中のウィンドウに出します
 Could not apply an operation from another window	別のウィンドウからの操作を当てられませんでした
-The main tab was closed, so this panel cannot be used. Please close this window.	元のタブを閉じたので、このパネルは使えません。このウィンドウを閉じてください。
 The main tab was closed, so this panel no longer follows the system	元のタブを閉じたので、このパネルはシステムの変更を受けません
 Showing a copy without the original file, so states, configurations, beam paths and coating files are not available	元のファイルなしの写しを表示しているので、状態・構成・ビームの経路・コーティングのファイルは使えません
 Move to another window	別のウィンドウに出す
@@ -1492,8 +1491,6 @@ PV	PV
 PV (centroid)	PV（重心基準）
 RMS of fit	フィッティングの RMS
 Max fit error	フィッティングの最大の差
-No reply from the main tab (the browser may have paused it; bring the main window to the front)	元のタブから返事がありません（ブラウザが元のタブを止めたかもしれません。元のウィンドウを前に出すと動きます）
-Bring main window to front	元のウィンドウを前へ
 Could not open the file dialog (Linux needs zenity). You can also drop files onto the window	ファイル選択ダイアログを開けませんでした（Linux は zenity が必要です）。ファイルはウィンドウにドロップしても開けます
 Run tolerancing (current settings)	公差解析を実行（今の設定で）
 Optimize (current settings)	最適化を実行（今の設定で）

@@ -52,6 +52,12 @@ impl App {
                 "error": c.p.zoom.error,
                 "ready": c.popup_doc.copies.recv.tool.set.is_some(),
             },
+            "opt": {
+                "iters": c.p.opt.iters,
+                "running": c.p.opt.running,
+                "result": c.p.opt.result.is_some(),
+                "error": c.p.opt.error,
+            },
         })
     }
 

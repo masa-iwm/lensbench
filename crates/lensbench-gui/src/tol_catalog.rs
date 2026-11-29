@@ -26,7 +26,8 @@ const LO_OPS: [&str; 2] = ["ge", "gt"];
 const HI_OPS: [&str; 2] = ["lt", "le"];
 
 /// 条件つきの上書き（rules の 1 つ）。空の欄は条件・項目なし
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct Rule {
     /// 外径 [mm] の下限（比べ方 ge・gt）と上限（lt・le）
     pub dia_lo: (String, String),
@@ -40,7 +41,8 @@ pub(crate) struct Rule {
 }
 
 /// メーカー 1 つ
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct VendorTol {
     /// メーカー名（大文字小文字・空白・記号を無視して、ブロックのメーカー名に含まれれば合う。複数が合えばいちばん長い名前。"*" はほか）
     pub vendor: String,

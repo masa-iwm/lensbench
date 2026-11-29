@@ -22,7 +22,7 @@ impl Core {
         let progress = if self.p.opt.running {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(150));
-            crate::worker::progress::optimize()
+            self.tool_progress_as::<Vec<f64>>(&Kind::Optimize)
         } else {
             None
         };
@@ -93,7 +93,7 @@ impl Core {
         let progress = if self.p.tol.running {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(200));
-            Some(crate::worker::progress::tolerance().unwrap_or((0, 0)))
+            Some(self.tool_progress_as(&Kind::Tolerance).unwrap_or((0, 0)))
         } else {
             None
         };
@@ -129,7 +129,7 @@ impl Core {
         let progress = if self.p.swap.running {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(150));
-            crate::worker::progress::swap()
+            self.tool_progress_as::<(usize, usize)>(&Kind::Swap)
         } else {
             None
         };

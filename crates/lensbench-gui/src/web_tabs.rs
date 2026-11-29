@@ -1,30 +1,23 @@
 //! Web 版: パネルをブラウザの別の窓（ポップアップ）に出す（ネイティブの「別の窓」の代わり）。
 //!
-//! - 元のタブ（[`Tabs`]）が系と計算を持ったまま。パネルは `?panel=<id>&main=<sid>` のページを別の窓で開く。
-//!   - 写しを持つパネル（`&calc=1`。解析・システム・系の設定・レンズデータ・多重構成・履歴・レイアウト・カタログ）:
-//!     別の窓（[`Calc`]）が
-//!     自分の計算の Web Worker を持ち、元のタブから系の写しとパネルの設定（解析以外は組合せと履歴の写しも）を受けて
-//!     自分で計算して描く。窓でした操作は元のタブへ送り、元のタブが当てる。元のタブが裏に回ってブラウザに止められても、
-//!     別の窓は描ける
-//!   - ほかのパネル（最適化・公差など長い計算を元のタブで回すもの）: 元のタブがそのパネルを別の egui の画面（[`Host`]）で
-//!     描いて網を送り、別の窓（[`Viewer`]）は網を描いて入力を返すだけ
-//! - 受け渡しは BroadcastChannel（[`CHANNEL`]）。`sid` は元のタブごとの番号で、同じページを 2 つ開いても混ざらない。
-//!   画面のバイト列だけは、元のタブが開いた窓（`window.open` の戻り）へ `postMessage` で直に送り、バッファを
-//!   写さずに渡す（transfer。BroadcastChannel は写すうえ、共有の口だと別の窓すべてがほかの窓の画面まで受ける）。
-//!   別の窓は自分の窓の `message` で、同じ origin から来たものだけを受ける（[`Frames`]）
-//!   - 窓 → 元: `{sid, from, hello, input}`（始めたとき）、`{sid, from, input}`（入力・大きさ。ほかは 2 秒ごと）、
-//!     `{sid, from, bye}`（閉じた。pagehide で送る）
-//!   - 元 → 窓: 網のバイト列（[`crate::remote_frame`]）、`{sid, to, out}`（カーソル・写した文字など）、
-//!     `{sid, to, ack}`（入力を受けたが画面は変わらない）、`{sid, closed}`（元のタブを閉じた）
-//!   - 写しを持つパネル: 窓 → 元 `{sid, from, hello}`（パネルの設定が届くまで 1 秒ごと）・`{sid, from}`（2 秒ごと）・
-//!     `{sid, from, pane}`（パネルの設定を変えた）・`{sid, from, flat}`（写した文書を読めなかった）・
-//!     `{sid, from, busy, focus, ops}`（窓でした操作と、ポインタを押しているか・入力を受けている欄。変わったときも）・`{sid, from, recopy}`（組合せの写しが続かなかった）・`{sid, from, bye}`、
-//!     元 → 窓 `{sid, to, pane}`（hello への返事）と系の写し（`LBD1` の頭、`postMessage` で直に。系を変えるたび。
-//!     元のタブが読んだ文書のファイルと読み方・その後の変更。写せなければ平たい系ファイル）、組合せと履歴の写し
-//!     （`LBC1` の頭、`{combo}`・`{hist}` の JSON。変わったとき）
+//! - 元のタブ（[`Tabs`]）が文書を持ったまま。パネルは `?panel=<id>&main=<sid>` のページを別の窓で開く。別の窓（[`Calc`]）は
+//!   自分の計算の Web Worker を持ち、元のタブから系の写しとパネルの設定（解析以外は組合せと履歴の写し、長い計算のパネル
+//!   （最適化・公差・差し替え探索・ズーム）は設定と走りの写しも）を受けて自分で描く。窓でした操作は元のタブへ送り、
+//!   元のタブが当てる。長い計算は元のタブだけで回し、進み具合と結果を窓へ写す。元のタブが裏に回ってブラウザに止められても、
+//!   別の窓は描ける
+//! - 窓の側の運びは [`Link`] で差し替えられる（今は [`Broadcast`]: JSON は BroadcastChannel（[`CHANNEL`]）、
+//!   バイト列は元のタブが開いた窓（`window.open` の戻り）へ `postMessage` で直に送り、バッファを写さずに渡す（transfer）。
+//!   別の窓は自分の窓の `message` で、同じ origin から来たものだけを受ける（[`Frames`]））。`sid` は元のタブごとの番号で、
+//!   同じページを 2 つ開いても混ざらない
+//!   - 窓 → 元 `{sid, from, hello}`（パネルの設定が届くまで 1 秒ごと）・`{sid, from}`（2 秒ごと、長い計算が走っている間は
+//!     0.2 秒ごと）・`{sid, from, pane}`（パネルの設定を変えた）・`{sid, from, flat}`（写した文書を読めなかった）・
+//!     `{sid, from, busy, focus, ops}`（窓でした操作と、ポインタを押しているか・入力を受けている欄。変わったときも）・
+//!     `{sid, from, resend}`・`{sid, from, recopy}`（写しが続かなかった）・`{sid, from, bye}`（閉じた。pagehide で送る）
+//!   - 元 → 窓 `{sid, to, pane}`（hello への返事）、`{sid, closed}`（元のタブを閉じた）と系の写し（`LBD1` の頭、系を変えるたび。
+//!     元のタブが読んだ文書のファイルと読み方・その後の変更。写せなければ平たい系ファイル）、組合せ・履歴・見え方・長い計算の
+//!     パネルの写し（`LBC1` の頭、`{combo}`・`{hist}`・`{view}`・`{tool}` の JSON。変わったとき）
 //! - 元のタブが裏に回るとブラウザはその画面（requestAnimationFrame）を止めるが、メッセージは届くので、
-//!   別の窓の入力・計算の結果を合図に元のタブが描いて送る（[`crate::web_bg`]）。それでも返事が
-//!   3 秒より長く無ければ（ブラウザがタブごと止めたときなど）、窓にその旨と「元の窓を前へ」を出す
+//!   別の窓の知らせ・計算の結果を合図に元のタブが回して写しを送る（[`crate::web_bg`]）
 //! - 窓を閉じると、パネルは元のタブのドックに戻る。元のタブを閉じると、窓にその知らせを出す
 
 use std::cell::RefCell;
@@ -47,11 +40,9 @@ pub(crate) fn panel_of_location() -> Option<(u64, String)> {
     Some((id, sid))
 }
 
-/// このページが解析のパネルを出した別の窓か（`?panel=` に `&calc=1`。自分で計算する）
+/// このページが別の窓に出したパネルか（`?panel=`。元のタブの写しを持って自分で描く）
 pub(crate) fn calc_panel() -> bool {
-    let q = web_sys::window().and_then(|w| w.location().search().ok());
-    let q = q.and_then(|q| web_sys::UrlSearchParams::new_with_str(&q).ok());
-    panel_of_location().is_some() && q.and_then(|q| q.get("calc")).as_deref() == Some("1")
+    panel_of_location().is_some()
 }
 
 struct Chan {
@@ -165,8 +156,6 @@ impl Drop for Frames {
     }
 }
 
-/// 画面のバイト列の印
-const FRAME: &[u8; 4] = b"LBR1";
 /// 系の写しのバイト列の印（頭の後に、JSON の長さ u32・JSON（読み方と変更）・ファイルの中身）
 const DOC: &[u8; 4] = b"LBD1";
 /// 組合せ・履歴の写しのバイト列の印（頭の後に JSON）
@@ -246,10 +235,8 @@ impl Link for Broadcast {
 pub(crate) enum Ev {
     /// 子のタブを閉じた（ドックに戻す）
     Gone(u64),
-    /// 別の窓のパネル（解析以外）が始まった（画面を初めから送り直す）
+    /// 別の窓のパネルが始まった（パネルの設定と写しを初めから送り直す）
     Hello(u64),
-    /// 別の窓のパネルの入力
-    Input(u64, Value),
     /// 別の窓の解析のパネルが設定を変えた（[`crate::layout::Pane`] の JSON）
     Pane(u64, Value),
     /// 別の窓の解析のパネルが、写した文書を読めなかった（平たい系ファイルで送り直す）
@@ -268,8 +255,6 @@ struct Open {
     win: web_sys::Window,
     /// 最後に知らせが届いた時刻 [ms]（開いた時刻から）
     seen: f64,
-    /// 入力を受けて、まだ何も返していない（[`Tabs::flush_acks`] で返す）
-    ack: bool,
 }
 
 /// 元のタブ: 別のタブに出したパネル
@@ -281,8 +266,6 @@ pub(crate) struct Tabs {
     origin: String,
     /// 開けなかった（ポップアップを止められた）パネル。本体の中の窓にする
     pub blocked: std::collections::HashSet<u64>,
-    /// 自分で計算する別の窓に出した解析のパネル
-    calc: std::collections::HashSet<u64>,
 }
 
 impl Tabs {
@@ -294,13 +277,7 @@ impl Tabs {
             open: HashMap::new(),
             origin: origin().unwrap_or_default(),
             blocked: Default::default(),
-            calc: Default::default(),
         }
-    }
-
-    /// パネル id は自分で計算する別の窓に出した解析のパネルか
-    pub(crate) fn is_calc(&self, id: u64) -> bool {
-        self.calc.contains(&id) && self.open.contains_key(&id)
     }
 
     pub(crate) fn is_open(&self, id: u64) -> bool {
@@ -312,8 +289,8 @@ impl Tabs {
     }
 
     /// パネル id を別の窓（ポップアップ）で開く（同じ窓のタブだと元のタブが裏に回り、ブラウザが元のタブの画面を
-    /// 止めるため）。calc なら別の窓が自分で計算する（解析のパネル）。ブラウザに止められたら false
-    pub(crate) fn open(&mut self, id: u64, size: [f32; 2], calc: bool) -> bool {
+    /// 止めるため）。別の窓は元のタブの写しを持って自分で描く。ブラウザに止められたら false
+    pub(crate) fn open(&mut self, id: u64, size: [f32; 2]) -> bool {
         if self.chan.is_none() || self.blocked.contains(&id) {
             return false;
         }
@@ -322,27 +299,17 @@ impl Tabs {
         };
         let path = w.location().pathname().unwrap_or_default();
         let target = format!("lensbench-{}-{id}", self.sid);
-        let url = format!(
-            "{path}?panel={id}&main={}{}",
-            self.sid,
-            if calc { "&calc=1" } else { "" }
-        );
+        let url = format!("{path}?panel={id}&main={}", self.sid);
         let [w0, h0] = size;
         let features = format!("popup=yes,width={},height={}", w0.round(), h0.round());
         let r = w.open_with_url_and_target_and_features(&url, &target, &features);
         match r {
             Ok(Some(win)) => {
-                if calc {
-                    self.calc.insert(id);
-                } else {
-                    self.calc.remove(&id);
-                }
                 self.open.insert(
                     id,
                     Open {
                         win,
                         seen: now_ms(),
-                        ack: false,
                     },
                 );
                 true
@@ -370,18 +337,14 @@ impl Tabs {
                 }
                 if let Some(o) = self.open.get_mut(&id) {
                     o.seen = now_ms();
-                    o.ack = true;
                 }
                 if m["bye"].as_bool() == Some(true) {
                     out.push(Ev::Gone(id));
                     continue;
                 }
                 if m["hello"].as_bool() == Some(true) {
-                    // 始まった: 画面を初めから送り直す
+                    // 始まった: パネルの設定と写しを初めから送り直す
                     out.push(Ev::Hello(id));
-                }
-                if m["input"].is_object() {
-                    out.push(Ev::Input(id, m["input"].clone()));
                 }
                 if m["pane"].is_object() {
                     out.push(Ev::Pane(id, m["pane"].clone()));
@@ -427,7 +390,6 @@ impl Tabs {
         let Some(o) = self.open.get_mut(&id) else {
             return;
         };
-        o.ack = false;
         let head = frame_head(magic, &self.sid, id);
         let n = head.len() + body.iter().map(|b| b.len()).sum::<usize>();
         let a = js_sys::Uint8Array::new_with_length(n as u32);
@@ -461,45 +423,6 @@ impl Tabs {
         }
     }
 
-    /// 別の窓のパネルに画面（[`crate::remote_frame`] のバイト列）を送る
-    pub(crate) fn send_frame(&mut self, id: u64, frame: &[u8]) {
-        self.post_bytes(id, FRAME, &[frame]);
-    }
-
-    /// 別の窓のパネルに画面の外の出力（カーソル・写した文字・IME の位置）を送る
-    pub(crate) fn send_out(&mut self, id: u64, out: Value) {
-        if let Some(o) = self.open.get_mut(&id) {
-            o.ack = false;
-        }
-        if let Some(c) = &self.chan {
-            c.post(&json!({ "sid": self.sid, "to": id, "out": out }));
-        }
-    }
-
-    /// 元のタブが裏に回っている間: 別の窓に、ms のあとに入力（空でも）を送って合図するよう頼む。
-    /// 動き続けるもの（計算中の印など）で回り続けないよう、100 ms より短くはしない
-    pub(crate) fn send_again(&mut self, id: u64, ms: f64) {
-        if let Some(c) = &self.chan {
-            c.post(&json!({ "sid": self.sid, "to": id, "again": ms.max(100.0) }));
-        }
-    }
-
-    /// 入力を受けたのに画面も出力も送らなかった窓に、受けたことだけ返す（窓が「止まった」と出さないように）
-    pub(crate) fn flush_acks(&mut self) {
-        let Some(c) = &self.chan else {
-            return;
-        };
-        let calc = &self.calc;
-        for (id, o) in self
-            .open
-            .iter_mut()
-            .filter(|(id, o)| o.ack && !calc.contains(id))
-        {
-            o.ack = false;
-            c.post(&json!({ "sid": self.sid, "to": id, "ack": true }));
-        }
-    }
-
     /// keep に無いパネルのタブを閉じる（並びを呼び出して窓のパネルが無くなったときなど）
     pub(crate) fn retain(&mut self, keep: &[u64]) {
         self.open.retain(|id, o| {
@@ -519,417 +442,10 @@ pub(crate) fn close_this() {
     }
 }
 
-/// この窓を開いた元のタブの窓を前に出す（ブラウザによっては効かない）
-fn focus_opener() {
-    let opener = web_sys::window().and_then(|w| w.opener().ok());
-    if let Some(o) = opener.and_then(|o| o.dyn_into::<web_sys::Window>().ok()) {
-        let _ = o.focus();
-    }
-}
-
 /// ブラウザのタブの題
 pub(crate) fn set_title(t: &str) {
     if let Some(d) = web_sys::window().and_then(|w| w.document()) {
         d.set_title(t);
-    }
-}
-
-// ---- 解析以外のパネル: 元のタブで描いて画面を送る
-
-/// 元のタブ: 別の窓に出した解析以外のパネルを描く別の画面（egui の Context）。入力は別の窓から届く
-pub(crate) struct Host {
-    ctx: egui::Context,
-    events: Vec<egui::Event>,
-    rect: egui::Rect,
-    ppp: f32,
-    mods: egui::Modifiers,
-    /// 最後に送った網の指紋
-    hash: u64,
-    /// 別の窓の大きさを受けた（受けるまで描かない）
-    sized: bool,
-    /// 最後に送った画面の外の出力（変わったときだけ送る）
-    last_out: Value,
-    /// パネルの名前（別の窓の上の帯と窓の名前に出す）
-    pub title: String,
-    /// このパネルの egui が頼んだ描き直しまでの時間 [ms]（一番短いもの。[`Host::take_again`]）
-    again: std::sync::Arc<std::sync::Mutex<Option<f64>>>,
-    /// フォントを並べた言語（日本語か。変わったら並べ直す）
-    ja: Option<bool>,
-}
-
-impl Host {
-    pub(crate) fn new(main: &egui::Context) -> Host {
-        let ctx = egui::Context::default();
-        crate::fonts::install(&ctx);
-        let m = main.clone();
-        let again: std::sync::Arc<std::sync::Mutex<Option<f64>>> = Default::default();
-        let a = again.clone();
-        ctx.set_request_repaint_callback(move |info| {
-            m.request_repaint_after(info.delay);
-            let d = info.delay.as_secs_f64() * 1e3;
-            if let Ok(mut a) = a.lock() {
-                *a = Some(a.map_or(d, |x| x.min(d)));
-            }
-        });
-        Host {
-            ctx,
-            events: Vec::new(),
-            rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 700.0)),
-            ppp: 1.0,
-            mods: Default::default(),
-            hash: 0,
-            sized: false,
-            last_out: Value::Null,
-            title: String::new(),
-            again,
-            ja: None,
-        }
-    }
-
-    /// このパネルの egui が描き直しを頼んでいれば、その時間 [ms]（取ると消える）。元のタブが裏に回っている間は
-    /// 元のタブの画面（rAF）が回らないので、別の窓にこの時間のあとの合図を頼む（[`Tabs::send_again`]）
-    pub(crate) fn take_again(&self) -> Option<f64> {
-        self.again.lock().ok().and_then(|mut a| a.take())
-    }
-
-    /// 別の窓の入力（{events, rect: [x0, y0, x1, y1], ppp, mods}）
-    pub(crate) fn input(&mut self, v: &Value) {
-        if let Ok(ev) = serde_json::from_value::<Vec<egui::Event>>(v["events"].clone()) {
-            self.events.extend(ev);
-        }
-        if let Some(r) = v["rect"].as_array().filter(|r| r.len() == 4) {
-            let f = |i: usize| r[i].as_f64().unwrap_or(0.0) as f32;
-            let rect = egui::Rect::from_min_max(egui::pos2(f(0), f(1)), egui::pos2(f(2), f(3)));
-            if rect.is_positive() {
-                self.rect = rect;
-                self.sized = true;
-            }
-        }
-        if let Some(p) = v["ppp"].as_f64().filter(|p| *p > 0.1) {
-            self.ppp = p as f32;
-        }
-        if let Ok(m) = serde_json::from_value(v["mods"].clone()) {
-            self.mods = m;
-        }
-    }
-
-    /// パネルを描き、変わっていれば送る画面（バイト列）と画面の外の出力を返す
-    pub(crate) fn frame(
-        &mut self,
-        main: &egui::Context,
-        mut ui: impl FnMut(&mut egui::Ui),
-    ) -> (Option<Vec<u8>>, Option<Value>) {
-        if !self.sized {
-            return (None, None);
-        }
-        self.ctx.set_global_style(main.global_style());
-        // 文章のフォントの順を元のタブと同じ言語に（言語を変えたら並べ直す）
-        let ja = crate::i18n::is_ja();
-        if self.ja != Some(ja) {
-            crate::fonts::follow_lang(&self.ctx);
-            self.ja = Some(ja);
-        }
-        let mut raw = egui::RawInput {
-            screen_rect: Some(self.rect),
-            time: Some(now_ms() / 1000.0),
-            // egui 0.37 から修飾キーは RawInput の欄でなく出来事で渡す
-            events: std::iter::once(egui::Event::ModifiersChanged(self.mods))
-                .chain(std::mem::take(&mut self.events))
-                .collect(),
-            focused: true,
-            ..Default::default()
-        };
-        raw.viewports
-            .entry(egui::ViewportId::ROOT)
-            .or_default()
-            .native_pixels_per_point = Some(self.ppp);
-        let out = self.ctx.run_ui(raw, |root| {
-            egui::CentralPanel::default().show(root, |u| ui(u));
-        });
-        let prims = self.ctx.tessellate(out.shapes, out.pixels_per_point);
-        let h = crate::remote_frame::mesh_hash(&prims);
-        let frame = (h != self.hash || !out.textures_delta.is_empty()).then(|| {
-            self.hash = h;
-            crate::remote_frame::encode(&out.textures_delta, &prims)
-        });
-        let po = out.platform_output;
-        let copy: Vec<&String> = po
-            .commands
-            .iter()
-            .filter_map(|c| match c {
-                egui::OutputCommand::CopyText(t) => Some(t),
-                _ => None,
-            })
-            .collect();
-        let url = po.commands.iter().find_map(|c| match c {
-            egui::OutputCommand::OpenUrl(u) => Some(u.url.clone()),
-            _ => None,
-        });
-        let ime = po.ime.map(|i| {
-            [
-                i.cursor_rect.min.x,
-                i.cursor_rect.min.y,
-                i.cursor_rect.max.x,
-                i.cursor_rect.max.y,
-            ]
-        });
-        let extra = json!({
-            "cursor": po.cursor_icon,
-            "copy": copy.last(),
-            "url": url,
-            "ime": ime,
-            "title": self.title,
-        });
-        // 写した文字はいつも、ほかは変わったときだけ
-        let send = !extra["copy"].is_null() || !extra["url"].is_null() || extra != self.last_out;
-        self.last_out = extra.clone();
-        (frame, send.then_some(extra))
-    }
-}
-
-/// 別の窓: 元のタブから届く画面を描き、入力を返す（解析以外のパネル）
-pub(crate) struct Viewer {
-    chan: Option<Chan>,
-    /// このパネルの画面を受ける口（[`Frames`]）
-    frames: Option<Frames>,
-    pub id: u64,
-    sid: String,
-    pub closed: bool,
-    /// 送った側のテクスチャ id → このタブの id
-    tex: HashMap<egui::TextureId, egui::TextureId>,
-    /// 次の画面の前に消すテクスチャ（描いた後に消す）
-    free: Vec<egui::TextureId>,
-    /// 届いた網（テクスチャ id はこのタブのものに替えて Arc で持ち、描くたびに複製しない）
-    meshes: Vec<(egui::Rect, std::sync::Arc<egui::epaint::Mesh>)>,
-    cursor: egui::CursorIcon,
-    ime: Option<egui::Rect>,
-    last_rect: Option<egui::Rect>,
-    /// 最後に hello を送った時刻 [ms]（画面が届くまで 1 秒ごと）
-    hello: f64,
-    got: bool,
-    title: String,
-    /// 返事の無い入力を初めに送った時刻 [ms]（何か届いたら None）
-    waiting: Option<f64>,
-    /// この時刻 [ms] を過ぎたら入力を送る（裏に回った元のタブが描き直しの合図を頼んだ、[`Tabs::send_again`]）
-    poke: Option<f64>,
-}
-
-impl Viewer {
-    pub(crate) fn new(ctx: &egui::Context, id: u64, sid: String) -> Viewer {
-        Viewer {
-            chan: Chan::new(
-                ctx,
-                CHANNEL,
-                Some(json!({ "sid": sid, "from": id, "bye": true })),
-            ),
-            frames: Frames::new(ctx),
-            id,
-            sid,
-            closed: false,
-            tex: HashMap::new(),
-            free: Vec::new(),
-            meshes: Vec::new(),
-            cursor: egui::CursorIcon::Default,
-            ime: None,
-            last_rect: None,
-            hello: f64::NEG_INFINITY,
-            got: false,
-            title: String::new(),
-            waiting: None,
-            poke: None,
-        }
-    }
-
-    pub(crate) fn update(&mut self, ui: &mut egui::Ui) {
-        let ctx = &ui.ctx().clone();
-        let Some(c) = &self.chan else {
-            return;
-        };
-        let tm = ctx.tex_manager();
-        for id in self.free.drain(..) {
-            tm.write().free(id);
-        }
-        let bins = self.frames.as_ref().map(Frames::take).unwrap_or_default();
-        for b in bins {
-            let Some((sid, to, rest)) = split_head(FRAME, &b) else {
-                continue;
-            };
-            if sid != self.sid || to != self.id {
-                continue;
-            }
-            let Ok(f) = crate::remote_frame::decode(rest) else {
-                continue;
-            };
-            self.got = true;
-            self.waiting = None;
-            for (rid, pos, opt, img) in f.set {
-                match self.tex.get(&rid) {
-                    Some(l) => tm
-                        .write()
-                        .set(*l, crate::remote_frame::delta_of(pos, opt, img)),
-                    None if pos.is_none() => {
-                        let l = tm.write().alloc(
-                            format!("remote-{rid:?}"),
-                            egui::ImageData::Color(std::sync::Arc::new(img)),
-                            opt,
-                        );
-                        self.tex.insert(rid, l);
-                    }
-                    None => {}
-                }
-            }
-            for rid in f.free {
-                if let Some(l) = self.tex.remove(&rid) {
-                    self.free.push(l);
-                }
-            }
-            let tex = &self.tex;
-            self.meshes = f
-                .meshes
-                .into_iter()
-                .filter_map(|(clip, mut m)| {
-                    m.texture_id = *tex.get(&m.texture_id)?;
-                    Some((clip, std::sync::Arc::new(m)))
-                })
-                .collect();
-        }
-        for m in c.take() {
-            if m["sid"].as_str() != Some(&self.sid) {
-                continue;
-            }
-            if m["closed"].as_bool() == Some(true) {
-                self.closed = true;
-            } else if m["to"].as_u64() == Some(self.id) {
-                self.waiting = None;
-                if let Some(ms) = m["again"].as_f64() {
-                    let at = now_ms() + ms;
-                    self.poke = Some(self.poke.map_or(at, |p| p.min(at)));
-                    ctx.request_repaint_after(std::time::Duration::from_secs_f64(ms / 1e3));
-                }
-                let o = &m["out"];
-                if let Ok(cur) = serde_json::from_value(o["cursor"].clone()) {
-                    self.cursor = cur;
-                }
-                if let Some(t) = o["copy"].as_str() {
-                    ctx.copy_text(t.to_string());
-                }
-                if let Some(u) = o["url"].as_str() {
-                    ctx.open_url(egui::OpenUrl::new_tab(u));
-                }
-                self.ime = o["ime"].as_array().filter(|r| r.len() == 4).map(|r| {
-                    let f = |i: usize| r[i].as_f64().unwrap_or(0.0) as f32;
-                    egui::Rect::from_min_max(egui::pos2(f(0), f(1)), egui::pos2(f(2), f(3)))
-                });
-                if let Some(t) = o["title"].as_str().filter(|t| *t != self.title) {
-                    self.title = t.to_string();
-                    set_title(&format!("lensbench — {t}"));
-                }
-            }
-        }
-        // 元のタブの返事が 3 秒より長く無い: 止まっている（裏に回っても描くが、ブラウザがタブごと止めることがある）
-        let t0 = now_ms();
-        let stalled = !self.closed && self.got && self.waiting.is_some_and(|w| t0 - w > 3000.0);
-        // 上の帯: パネルの名前と「元のタブに戻す」
-        egui::Panel::top("remote-bar").show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(egui::RichText::new(&self.title).strong());
-                if ui.small_button(crate::i18n::tr("Back to the main tab")).clicked() {
-                    close_this();
-                }
-                if stalled {
-                    ui.label(
-                        egui::RichText::new(crate::i18n::tr(
-                            "No reply from the main tab (the browser may have paused it; bring the main window to the front)",
-                        ))
-                        .small()
-                        .color(crate::theme::warn(ui.visuals())),
-                    );
-                    if ui.small_button(crate::i18n::tr("Bring main window to front")).clicked() {
-                        focus_opener();
-                    }
-                }
-            });
-        });
-        // 入力を元のタブへ（帯の下が元のタブで描く所）
-        let rect = ui.available_rect_before_wrap();
-        let (events, ppp, mods) = ctx.input(|i| {
-            let events: Vec<egui::Event> = i
-                .raw
-                .events
-                .iter()
-                .filter(|e| match e {
-                    egui::Event::PointerButton {
-                        pos, pressed: true, ..
-                    } => rect.contains(*pos),
-                    _ => true,
-                })
-                .cloned()
-                .collect();
-            (events, i.pixels_per_point, i.modifiers)
-        });
-        let input = json!({
-            "events": events,
-            "rect": [rect.min.x, rect.min.y, rect.max.x, rect.max.y],
-            "ppp": ppp,
-            "mods": mods,
-        });
-        let t = now_ms();
-        if !self.got && !self.closed {
-            // 画面が届くまで 1 秒ごとに hello
-            if t - self.hello >= 1000.0 {
-                self.hello = t;
-                c.post(&json!({ "sid": self.sid, "from": self.id, "hello": true, "input": input }));
-                self.waiting.get_or_insert(t);
-            }
-            ctx.request_repaint_after(std::time::Duration::from_millis(300));
-        } else if !events.is_empty()
-            || self.last_rect != Some(rect)
-            || t - self.hello >= 2000.0
-            || self.poke.is_some_and(|p| t >= p)
-        {
-            self.poke = None;
-            // 入力・大きさが変わったとき、ほかは 2 秒ごとに（元のタブが閉じていないとみるため）
-            self.hello = t;
-            c.post(&json!({ "sid": self.sid, "from": self.id, "input": input }));
-            self.waiting.get_or_insert(t);
-        }
-        // 返事を待っている間は、止まったと出すために早めに見直す。合図を頼まれていればその時刻に
-        ctx.request_repaint_after(std::time::Duration::from_millis(
-            if self.waiting.is_some() { 500 } else { 2000 },
-        ));
-        if let Some(p) = self.poke {
-            ctx.request_repaint_after(std::time::Duration::from_secs_f64((p - t).max(0.0) / 1e3));
-        }
-        self.last_rect = Some(rect);
-        // 元のタブで描いた画面
-        let painter = ctx.layer_painter(egui::LayerId::background());
-        for (clip, m) in &self.meshes {
-            painter
-                .with_clip_rect(clip.intersect(rect))
-                .add(egui::Shape::Mesh(m.clone()));
-        }
-        ctx.set_cursor_icon(self.cursor);
-        if let Some(r) = self.ime {
-            ctx.output_mut(|o| {
-                o.ime = Some(egui::output::IMEOutput {
-                    purpose: Default::default(),
-                    rect: r,
-                    cursor_rect: r,
-                    should_interrupt_composition: false,
-                })
-            });
-        }
-        if self.meshes.is_empty() {
-            egui::CentralPanel::default().show(ui, |ui| {
-                ui.centered_and_justified(|ui| {
-                    ui.label(if self.closed {
-                        crate::i18n::tr("The main tab was closed, so this panel cannot be used. Please close this window.")
-                    } else {
-                        crate::i18n::tr("Waiting for the main tab…")
-                    })
-                });
-            });
-        }
     }
 }
 

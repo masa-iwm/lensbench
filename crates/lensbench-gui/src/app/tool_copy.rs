@@ -15,7 +15,10 @@ const PROGRESS_EVERY: f64 = 0.2;
 
 /// 長い計算のパネルか（設定と走りを写す）
 pub(super) fn is_tool(kind: &Kind) -> bool {
-    matches!(kind, Kind::Zoom)
+    matches!(
+        kind,
+        Kind::Optimize | Kind::Tolerance | Kind::Swap | Kind::Zoom
+    )
 }
 
 /// 元のタブから窓へ写す走り
@@ -25,14 +28,33 @@ pub(super) struct ToolRun {
     pub error: Option<String>,
     /// 進み具合（[`crate::worker::progress`] の値の JSON。走っていなければ null）
     pub progress: Value,
-    /// 結果（[`ToolRun::result_key`] が変わったときだけ入れる。null は結果なし）
+    /// 元に戻せる（最適化で当てた値・差し替え探索で入れた組）
+    #[serde(default)]
+    pub undo: bool,
+    /// 差し替え探索で組合せに入れた結果の行
+    #[serde(default)]
+    pub inserted: Option<usize>,
+    /// 結果（結果の印が変わったときだけ入れる。null は結果なし）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<Value>,
 }
 
-/// 結果の Arc の指す先（同じ結果かを中身を比べずに見る。None は 0）
-fn arc_key<T>(r: &Option<std::sync::Arc<T>>) -> usize {
-    r.as_ref().map_or(0, |a| std::sync::Arc::as_ptr(a) as usize)
+/// 結果の印: 結果の Arc そのもの（同じ結果かを中身を比べずに指す先で見る。印を持つ間は同じ番地が別の結果に
+/// 使い回されない）
+type ResultKey = Option<std::sync::Arc<dyn std::any::Any>>;
+
+fn arc_key<T: 'static>(r: &Option<std::sync::Arc<T>>) -> ResultKey {
+    r.clone().map(|a| a as std::sync::Arc<dyn std::any::Any>)
+}
+
+fn same_key(a: &ResultKey, b: &ResultKey) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => {
+            std::ptr::addr_eq(std::sync::Arc::as_ptr(x), std::sync::Arc::as_ptr(y))
+        }
+        _ => false,
+    }
 }
 
 /// 結果の JSON を Arc に戻す（null・読めない形は None）
@@ -42,10 +64,63 @@ fn arc_of<T: serde::de::DeserializeOwned>(v: &Value) -> Option<std::sync::Arc<T>
         .map(std::sync::Arc::new)
 }
 
+/// 写した設定 v（パネルの serde の形）を p に当てる。keep(新, 旧) で写さない欄（走り・表の選択）を旧から移す。
+/// 読めなければ何もしない
+fn set_copy<T: serde::de::DeserializeOwned>(p: &mut T, v: &Value, keep: fn(&mut T, &mut T)) {
+    if let Ok(mut n) = serde_json::from_value::<T>(v.clone()) {
+        keep(&mut n, p);
+        *p = n;
+    }
+}
+
+/// 最適化のパネルの写さない欄を旧 o から新 n へ（公差のパネルの補償子の欄も同じ）
+fn keep_opt(n: &mut crate::optim_panel::OptPanel, o: &mut crate::optim_panel::OptPanel) {
+    use std::mem::take;
+    n.run_unit = o.run_unit;
+    n.undo_glass = o.undo_glass.take();
+    n.run_configs = take(&mut o.run_configs);
+    n.running = o.running;
+    n.result = o.result.take();
+    n.error = o.error.take();
+    n.undo = o.undo.take();
+    n.gen = o.gen;
+    n.vars_sheet = take(&mut o.vars_sheet);
+    n.terms_sheet = take(&mut o.terms_sheet);
+    n.eval_asked = o.eval_asked;
+}
+
+fn keep_tol(n: &mut crate::tol_panel::TolPanel, o: &mut crate::tol_panel::TolPanel) {
+    use std::mem::take;
+    keep_opt(&mut n.opt, &mut o.opt);
+    n.running = o.running;
+    n.result = o.result.take();
+    n.error = o.error.take();
+    n.lens_sheet = take(&mut o.lens_sheet);
+    n.group_sheet = take(&mut o.group_sheet);
+    n.tol_sheet = take(&mut o.tol_sheet);
+}
+
+fn keep_swap(n: &mut crate::swap_panel::SwapPanel, o: &mut crate::swap_panel::SwapPanel) {
+    use std::mem::take;
+    n.running = o.running;
+    n.result = o.result.take();
+    n.error = o.error.take();
+    n.inserted = o.inserted;
+    n.undo = o.undo.take();
+    n.slots_sheet = take(&mut o.slots_sheet);
+    n.vars_sheet = take(&mut o.vars_sheet);
+    n.starts_sheet = take(&mut o.starts_sheet);
+    n.state_vars_sheet = take(&mut o.state_vars_sheet);
+    n.terms_sheet = take(&mut o.terms_sheet);
+}
+
 impl Panels {
     /// 長い計算のパネル kind の設定（写す形）
     pub(super) fn tool_set(&self, kind: &Kind) -> Option<Value> {
         match kind {
+            Kind::Optimize => serde_json::to_value(&self.opt).ok(),
+            Kind::Tolerance => serde_json::to_value(&self.tol).ok(),
+            Kind::Swap => serde_json::to_value(&self.swap).ok(),
             Kind::Zoom => serde_json::to_value(&self.zoom).ok(),
             _ => None,
         }
@@ -53,61 +128,125 @@ impl Panels {
 
     /// 写した設定 v を当てる（走り・表の選択は残す）
     pub(super) fn set_tool_set(&mut self, kind: &Kind, v: &Value) {
-        if let Kind::Zoom = kind {
-            self.zoom.set_copy(v);
+        match kind {
+            Kind::Optimize => set_copy(&mut self.opt, v, keep_opt),
+            Kind::Tolerance => set_copy(&mut self.tol, v, keep_tol),
+            Kind::Swap => set_copy(&mut self.swap, v, keep_swap),
+            Kind::Zoom => self.zoom.set_copy(v),
+            _ => {}
         }
     }
 
     /// 長い計算のパネル kind の走り（結果は入れない。progress は進み具合）と、結果の印
-    pub(super) fn tool_run(&self, kind: &Kind, progress: Value) -> Option<(ToolRun, usize)> {
-        let (running, error, key) = match kind {
+    pub(super) fn tool_run(&self, kind: &Kind, progress: Value) -> Option<(ToolRun, ResultKey)> {
+        let mut r = ToolRun {
+            progress,
+            ..Default::default()
+        };
+        let key = match kind {
+            Kind::Optimize => {
+                let p = &self.opt;
+                (r.running, r.error) = (p.running, p.error.clone());
+                r.undo = p.undo.is_some() || p.undo_glass.is_some();
+                arc_key(&p.result)
+            }
+            Kind::Tolerance => {
+                let p = &self.tol;
+                (r.running, r.error) = (p.running, p.error.clone());
+                arc_key(&p.result)
+            }
+            Kind::Swap => {
+                let p = &self.swap;
+                (r.running, r.error) = (p.running, p.error.clone());
+                r.undo = p.undo.is_some();
+                r.inserted = p.inserted;
+                arc_key(&p.result)
+            }
             Kind::Zoom => {
-                let z = &self.zoom;
-                (z.running, z.error.clone(), arc_key(&z.result))
+                let p = &self.zoom;
+                (r.running, r.error) = (p.running, p.error.clone());
+                arc_key(&p.result)
             }
             _ => return None,
         };
-        Some((
-            ToolRun {
-                running,
-                error,
-                progress,
-                result: None,
-            },
-            key,
-        ))
+        Some((r, key))
     }
 
     /// 走りに入れる結果の JSON
     fn tool_result(&self, kind: &Kind) -> Value {
         let r = match kind {
+            Kind::Optimize => serde_json::to_value(&self.opt.result),
+            Kind::Tolerance => serde_json::to_value(&self.tol.result),
+            Kind::Swap => serde_json::to_value(&self.swap.result),
             Kind::Zoom => serde_json::to_value(&self.zoom.result),
             _ => return Value::Null,
         };
         r.unwrap_or_default()
     }
 
-    /// 窓: 写した走りを当てる（進み具合は呼ぶ側が持つ）
+    /// 窓: 写した走りを当てる（進み具合は呼ぶ側が持つ）。元に戻す値・前の組合せは元のタブだけが持つので、窓には
+    /// 「元に戻せる」の印（空の値）だけを置く
     pub(super) fn set_tool_run(&mut self, kind: &Kind, r: &ToolRun) {
-        if let Kind::Zoom = kind {
-            let z = &mut self.zoom;
-            z.running = r.running;
-            z.error = r.error.clone();
-            if let Some(v) = &r.result {
-                z.result = arc_of(v);
+        match kind {
+            Kind::Optimize => {
+                let p = &mut self.opt;
+                (p.running, p.error) = (r.running, r.error.clone());
+                p.undo = r.undo.then(Vec::new);
+                p.undo_glass = None;
+                if let Some(v) = &r.result {
+                    p.result = arc_of(v);
+                }
             }
+            Kind::Tolerance => {
+                let p = &mut self.tol;
+                (p.running, p.error) = (r.running, r.error.clone());
+                if let Some(v) = &r.result {
+                    p.result = arc_of(v);
+                }
+            }
+            Kind::Swap => {
+                let p = &mut self.swap;
+                (p.running, p.error) = (r.running, r.error.clone());
+                p.undo = r.undo.then(Combo::default);
+                p.inserted = r.inserted;
+                if let Some(v) = &r.result {
+                    p.result = arc_of(v);
+                }
+            }
+            Kind::Zoom => {
+                let p = &mut self.zoom;
+                (p.running, p.error) = (r.running, r.error.clone());
+                if let Some(v) = &r.result {
+                    p.result = arc_of(v);
+                }
+            }
+            _ => {}
         }
     }
 }
 
 impl Core {
-    /// 長い計算のパネル kind の今の進み具合（[`crate::worker::progress`]。窓では写し）
+    /// 長い計算のパネル kind の今の進み具合（[`crate::worker::progress`] の値の JSON。窓では写し）
     pub(super) fn tool_progress(&self, kind: &Kind) -> Value {
+        use crate::worker::progress;
         if self.popup_doc.copies.follower {
             return self.popup_doc.copies.recv.tool.progress.clone();
         }
-        let _ = kind;
-        Value::Null
+        let v = match kind {
+            Kind::Optimize if self.p.opt.running => serde_json::to_value(progress::optimize()),
+            Kind::Tolerance if self.p.tol.running => serde_json::to_value(progress::tolerance()),
+            Kind::Swap if self.p.swap.running => serde_json::to_value(progress::swap()),
+            _ => return Value::Null,
+        };
+        v.unwrap_or_default()
+    }
+
+    /// [`Self::tool_progress`] を型に（走っていない・まだ無ければ None）
+    pub(super) fn tool_progress_as<T: serde::de::DeserializeOwned>(
+        &self,
+        kind: &Kind,
+    ) -> Option<T> {
+        serde_json::from_value(self.tool_progress(kind)).ok()
     }
 }
 
@@ -117,7 +256,7 @@ pub(super) struct ToolSync {
     /// 窓 id → 送った・受けた設定
     set: HashMap<u64, Value>,
     /// 窓 id → 送った走り（結果の印を含む）と送った時刻
-    run: HashMap<u64, (ToolRun, usize, web_time::Instant)>,
+    run: HashMap<u64, (ToolRun, ResultKey, web_time::Instant)>,
 }
 
 impl ToolSync {
@@ -158,14 +297,14 @@ impl ToolSync {
                 Some((r, k, at)) => {
                     let same =
                         |a: &ToolRun, b: &ToolRun| a.running == b.running && a.error == b.error;
-                    *k != key
+                    !same_key(k, &key)
                         || !same(r, &run)
                         || (r.progress != run.progress
                             && now.saturating_duration_since(*at).as_secs_f64() >= PROGRESS_EVERY)
                 }
             };
             if send {
-                let new_result = self.run.get(&id).is_none_or(|(_, k, _)| *k != key);
+                let new_result = self.run.get(&id).is_none_or(|(_, k, _)| !same_key(k, &key));
                 self.run.insert(id, (run.clone(), key, now));
                 let mut run = run;
                 if new_result {

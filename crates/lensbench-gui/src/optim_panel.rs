@@ -17,6 +17,7 @@ use crate::theme;
 mod kinds;
 mod search;
 mod sheets;
+pub(crate) use kinds::merit_unit;
 use kinds::{defaults, type_hint};
 use lensbench_engine::session::views::{OptimizeView, TermValue};
 pub(crate) use search::{plan_glass, result_glass_configs, result_resets, GlassApply, GlassUndo};
@@ -390,7 +391,8 @@ fn keys(ty: &str) -> &'static [(&'static str, KeyKind)] {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct VarRow {
     pub name: String,
     pub lo: String,
@@ -399,7 +401,8 @@ pub(crate) struct VarRow {
     pub configs: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct TermRow {
     pub ty: String,
     /// キーの値（空は省く）
@@ -435,7 +438,7 @@ impl TermRow {
 }
 
 /// パネルの操作（app が serve に送る）
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Action {
     Run(Value),
     Stop,
@@ -447,13 +450,16 @@ pub(crate) enum Action {
     Load,
 }
 
-#[derive(Default)]
+/// 設定は serde で往復する（Web 版の別の窓との写し）。走り・結果・元に戻す値・表の選択は写さない
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct OptPanel {
     pub vars: Vec<VarRow>,
     pub terms: Vec<TermRow>,
     /// 既定の評価関数: spot・wavefront・none
     pub merit: String,
     /// 走らせたときの評価関数の値の倍率と単位（[`merit_unit`]）
+    #[serde(skip)]
     pub run_unit: (f64, &'static str),
     pub rings: usize,
     pub reference: String,
@@ -486,27 +492,37 @@ pub(crate) struct OptPanel {
     pub glass_vd_step: f64,
     pub glass_dpgf_step: String,
     /// 系に当てる前の材料（ガラスの置き換えを当てたとき。元に戻す）・走らせたときの構成（状態の名前。空は開いている系）・置き換えを状態だけに書くか
+    #[serde(skip)]
     pub undo_glass: Option<Vec<GlassUndo>>,
     pub glass_states_only: bool,
+    #[serde(skip)]
     pub run_configs: Vec<String>,
     /// 構成（.zmx の構成番号か状態の名前、カンマ区切り。空は開いている系だけ）
     pub configs: String,
     pub new_var: String,
     pub new_term: String,
+    #[serde(skip)]
     pub running: bool,
     /// serve の optimize の結果
+    #[serde(skip)]
     pub result: Option<std::sync::Arc<OptimizeView>>,
+    #[serde(skip)]
     pub error: Option<String>,
     /// 系に当てる前の値（元に戻す）
+    #[serde(skip)]
     pub undo: Option<Vec<(String, f64)>>,
     /// 最適化を始めたときの系の世代（[`crate::app`] の sys_gen。変わっていれば結果を当てない）
+    #[serde(skip)]
     pub gen: u64,
     /// 変数・項の表の選択と書き換え中の文字
+    #[serde(skip)]
     pub vars_sheet: crate::widgets::sheet::SheetState,
+    #[serde(skip)]
     pub terms_sheet: TermsState,
     /// 走らせたときの項（結果の値をどの行に出すか。行が変わったら出さない）
     pub run_terms: Vec<TermRow>,
     /// 「評価」を押した（変数なしで回す。ui の最後で Run にする）
+    #[serde(skip)]
     pub eval_asked: bool,
 }
 
@@ -1336,22 +1352,6 @@ fn history_plot(ui: &mut Ui, h: &[f64]) {
         .height(140.0)
         .x_axis_label(tr("Iteration"));
     crate::plot_tools::nav(ui, plot, true, |pu| pu.line(Line::new("", pts)));
-}
-
-/// 評価関数の値の倍率と単位。項がスポット（と重心）だけなら µm、波面・OPD・Zernike だけなら波、ほかは単位なし
-fn merit_unit(p: &OptPanel) -> (f64, &'static str) {
-    let mut kinds: Vec<&str> = p.terms.iter().map(|t| t.ty.as_str()).collect();
-    if p.merit != "none" {
-        kinds.push(p.merit.as_str());
-    }
-    let all = |set: &[&str]| !kinds.is_empty() && kinds.iter().all(|k| set.contains(k));
-    if all(&["spot", "centroid"]) {
-        (1000.0, "µm")
-    } else if all(&["wavefront", "opd", "zernike"]) {
-        (1.0, tr("waves"))
-    } else {
-        (1.0, "")
-    }
 }
 
 fn stop_label(s: &str) -> &'static str {

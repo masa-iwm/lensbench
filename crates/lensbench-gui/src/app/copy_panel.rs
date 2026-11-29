@@ -1,4 +1,4 @@
-//! Web 版: 解析以外のパネルも、別の窓が元のタブの写しを持って自分で描く（[`copies`]）。
+//! Web 版: 解析以外のパネルも、別の窓が元のタブの写しを持って自分で描く。
 //!
 //! - 系の写しは解析の窓と同じ（[`super::calc_panel`]）。組合せを見るパネルには、組合せ（保存の形）と、その後の
 //!   組合せの書き換え（[`super::edit::Edit`]）と見え方（選んだ要素・面の表の今のセル。[`ViewCopy`]）も送る
@@ -12,26 +12,13 @@
 
 use super::*;
 
-/// 別の窓が元のタブの写しを持って自分で描くパネルか。長い計算のパネルは設定と走りも写す（[`super::tool_copy`]）。
-/// ほかのパネル（まだ写しにしていない長い計算のパネル）は、元のタブが描いて画面を送る
-pub(super) fn copies(kind: &Kind) -> bool {
-    super::tool_copy::is_tool(kind)
-        || matches!(
-            kind,
-            Kind::Analysis(_)
-                | Kind::System
-                | Kind::SysSettings
-                | Kind::LensData
-                | Kind::MultiConfig
-                | Kind::History
-                | Kind::Layout
-                | Kind::Catalog
-        )
-}
-
-/// 組合せの写しも要るパネルか（解析・ズームのパネルは系の写しだけで描ける）
+/// 組合せの写しも要るパネルか（解析・ズーム・最適化・公差のパネルは系の写しだけで描ける）。どのパネルも別の窓は
+/// 元のタブの写しを持って自分で描き、長い計算のパネルは設定と走りも写す（[`super::tool_copy`]）
 pub(super) fn needs_combo(kind: &Kind) -> bool {
-    copies(kind) && !matches!(kind, Kind::Analysis(_) | Kind::Zoom)
+    !matches!(
+        kind,
+        Kind::Analysis(_) | Kind::Zoom | Kind::Optimize | Kind::Tolerance
+    )
 }
 
 /// 別の窓から元のタブへ送る操作（[`Msg`] のうち文書・元のタブの状態を変えるもの）
@@ -108,6 +95,18 @@ pub(super) enum Fwd {
         kind: Kind,
         set: Value,
     },
+    /// 最適化のパネルの操作（始める・止める・当てる・元に戻す）
+    Opt {
+        act: crate::optim_panel::Action,
+    },
+    /// 公差のパネルの操作（始める・止める）
+    Tol {
+        act: crate::tol_panel::Action,
+    },
+    /// 差し替え探索のパネルの操作（数える・始める・止める・組合せに入れる・元に戻す）
+    Swap {
+        act: crate::swap_panel::Action,
+    },
     /// ズームの軌跡を解く（serve の zoom の params）
     Zoom {
         params: Value,
@@ -177,6 +176,9 @@ impl Fwd {
             Msg::Catalog(catalog::Action::New) => Fwd::New,
             Msg::Catalog(catalog::Action::Build(p)) => Fwd::CatalogBuild { project: p.clone() },
             Msg::Zoom(p) => Fwd::Zoom { params: p.clone() },
+            Msg::Opt(a) if !local(m) => Fwd::Opt { act: a.clone() },
+            Msg::Tol(a) if !local(m) => Fwd::Tol { act: a.clone() },
+            Msg::Swap(a) if !local(m) => Fwd::Swap { act: a.clone() },
             _ => return None,
         })
     }
@@ -203,6 +205,9 @@ impl Fwd {
             Fwd::Folders => Msg::Folders,
             Fwd::CatalogBuild { project } => Msg::Catalog(catalog::Action::Build(project)),
             Fwd::Zoom { params } => Msg::Zoom(params),
+            Fwd::Opt { act } => Msg::Opt(act),
+            Fwd::Tol { act } => Msg::Tol(act),
+            Fwd::Swap { act } => Msg::Swap(act),
             Fwd::Refocus | Fwd::View { .. } | Fwd::Tool { .. } => return None,
         })
     }
@@ -233,10 +238,19 @@ impl Core {
 }
 
 /// 別の窓の中で当てる操作か（文書を変えない: 解析の計算、カタログの一覧の読み直し、表の選び方・候補と面のデータの
-/// 読み込み・断る理由）
+/// 読み込み・断る理由、長い計算のパネルの設定のファイルの読み書きと結果の保存）
 pub(super) fn local(m: &Msg) -> bool {
+    use crate::{optim_panel as op, swap_panel as sp, tol_panel as tp};
     use lens_data::Act as L;
     match m {
+        Msg::Opt(op::Action::Load | op::Action::Save(_))
+        | Msg::Swap(sp::Action::Load | sp::Action::Save(_))
+        | Msg::Tol(
+            tp::Action::Load
+            | tp::Action::Save(_)
+            | tp::Action::SaveResult(_)
+            | tp::Action::SaveCsv(_),
+        ) => true,
         Msg::Analyze(_) | Msg::Catalog(catalog::Action::Refresh) => true,
         Msg::LensData(a) => matches!(
             a,
@@ -477,6 +491,10 @@ mod tests {
             Msg::Folders,
             Msg::Catalog(catalog::Action::Build(json!({ "surfaces": [] }))),
             Msg::Zoom(json!({ "steps": 2 })),
+            Msg::Opt(crate::optim_panel::Action::Run(json!({ "iters": 3 }))),
+            Msg::Opt(crate::optim_panel::Action::Apply),
+            Msg::Tol(crate::tol_panel::Action::Stop),
+            Msg::Swap(crate::swap_panel::Action::Insert(2)),
         ];
         for m in msgs {
             let f = Fwd::from_msg(&m).unwrap_or_else(|| panic!("{m:?}"));
@@ -490,6 +508,9 @@ mod tests {
             Msg::LensData(lens_data::Act::NeedData(2)),
             Msg::LensData(lens_data::Act::Select(None)),
             Msg::TogglePalette,
+            Msg::Opt(crate::optim_panel::Action::Load),
+            Msg::Tol(crate::tol_panel::Action::SaveCsv("a".into())),
+            Msg::Swap(crate::swap_panel::Action::Save(json!({}))),
         ] {
             assert_eq!(Fwd::from_msg(&m), None, "{m:?}");
         }
