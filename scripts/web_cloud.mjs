@@ -91,9 +91,19 @@ const opened = await until("開く", async () => {
 if (!opened) errors.push(`開いていない: ${JSON.stringify({ file: last?.file, doc: last?.doc, status: last?.status })}`);
 const local = Object.keys(await links())[0];
 console.log("開いた:", opened, local);
+// 開いたプロジェクトの保存（Ctrl+S）はダウンロードにせず、元のファイルに書き戻す
+let downloaded = false;
+page.on("download", () => { downloaded = true; });
+if (!(await lb("test_send", JSON.stringify({ op: "save", as_new: false })))) errors.push("save を送れない");
+for (let i = 0; i < 15; i++) { await page.mouse.move(5 + (i % 2), 5); await page.waitForTimeout(200); }
+if (downloaded) errors.push("Drive から開いたプロジェクトの保存がダウンロードになった");
+if (!(await links())[local]) errors.push("保存の後に結び付きが無い");
+await until("保存の後に片付く", async () => (await remote()).g1.version >= 1);
+console.log("保存の後:", (await remote()).g1.version);
 // 保存すると版が上がる
+const v0 = (await remote()).g1.version;
 await lb("test_write", local, "saved once");
-await until("送る", async () => (await remote()).g1.text === "saved once" && (await remote()).g1.version === 2);
+await until("送る", async () => (await remote()).g1.text === "saved once" && (await remote()).g1.version === v0 + 1);
 // ほかで直されてから保存すると、元を残して衝突の写しを作る
 await page.evaluate(() => { const f = globalThis.fakeFiles.g1; f.version += 1; f.b = new TextEncoder().encode("edited elsewhere"); });
 await lb("test_write", local, "mine");
@@ -109,6 +119,23 @@ if (!p?.startsWith("/cloud/onedrive/")) errors.push(`保存の先が違う: ${p}
 await lb("test_write", p, "{}");
 await until("新しく作る", async () => Object.values(await remote()).find(f => f.p === "onedrive" && f.name === "new.json" && f.text === "{}"));
 console.log("置き場:", await remote());
+// 再読み込みの後、最近使ったファイルの /cloud/... は覚えた ID で読み直して開く（中身は置き場から）
+const saved = await page.evaluate(() => Object.fromEntries(Object.entries(globalThis.fakeFiles)
+  .map(([id, f]) => [id, { ...f, b: [...f.b] }])));
+await page.reload();
+await page.waitForFunction(() => !document.getElementById("msg"), null, { timeout: 120000 });
+await page.evaluate((saved) => {
+  const files = Object.fromEntries(Object.entries(saved).map(([id, f]) => [id, { ...f, b: new Uint8Array(f.b) }]));
+  const meta = (id) => ({ id, name: files[id].name, version: String(files[id].version), parent: files[id].parent, drive: null });
+  globalThis.fakeFiles = files;
+  globalThis.lbCloudFake = { login: async () => {}, pick: async () => [], meta: async (_, id) => meta(id), get: async (_, id) => files[id].b };
+}, saved);
+await lb("test_cloud", "test-client", "test-client");
+if (Object.keys(await links()).length) errors.push("再読み込みの後も結び付きが残っている");
+if (!(await lb("test_send", JSON.stringify({ op: "open_file", path: local })))) errors.push("open_file を送れない");
+await until("読み直して開く", async () => (await links())[local]);
+const l3 = (await links())[local];
+if (!l3 || !/（.+）\.json$/.test(l3[2])) errors.push(`読み直した結び付きが違う: ${JSON.stringify(l3)}`);
 await browser.close();
 server.close();
 if (errors.length) {

@@ -902,16 +902,15 @@ impl Core {
     }
 
     /// 保存（Ctrl+S）・名前を付けて保存（Ctrl+Shift+S）。組合せをプロジェクトの .json に書く。書き先は開いた・
-    /// 前に保存した .json（.zmx から開いた組合せ・Web 版・as_new は書き先を選ぶ）
+    /// 前に保存した .json（.zmx から開いた組合せ・as_new は書き先を選ぶ。Web 版は Drive・OneDrive のファイルだけ書き戻す）
     fn save(&mut self, as_new: bool) {
         if self.loc.file.is_none() && self.doc.combo.picks.is_empty() {
             return;
         }
-        let keep = if as_new || cfg!(target_arch = "wasm32") {
-            None
-        } else {
-            self.loc.doc_path.clone()
-        };
+        let keep = (!as_new)
+            .then(|| self.loc.doc_path.clone())
+            .flatten()
+            .filter(|p| crate::files::writes_back(p));
         let path = match keep {
             Some(p) => p,
             None => {

@@ -105,6 +105,8 @@ async function gdrive() {
     response_type: "token",
     scope: GSCOPE,
     include_granted_scopes: "true",
+    // 毎回アカウントを選べるように（別のアカウントに切り替える）
+    prompt: "select_account",
     state: s.state,
   }));
 }
@@ -232,7 +234,7 @@ async function onedrive() {
     form.submit();
     return;
   }
-  return msAuthorize(MSA, MSCOPE);
+  return msAuthorize(MSA, MSCOPE, { prompt: "select_account" });
 }
 
 if (!s) {

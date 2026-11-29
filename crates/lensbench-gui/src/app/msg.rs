@@ -365,6 +365,9 @@ impl App {
             Msg::New => self.c.new_system(),
             Msg::Undo(back, n) => self.c.undo(back, n),
             Msg::Open => self.c.pick_and_open(),
+            // Web 版: 再読み込みの後の Google Drive・OneDrive のファイルは読み直してから開く
+            #[cfg(target_arch = "wasm32")]
+            Msg::OpenFile(f) if crate::web_cloud::reopen(&f) => {}
             Msg::OpenFile(f) => {
                 self.c.prepare_sample(&f.display().to_string());
                 self.c.open_doc(&f);

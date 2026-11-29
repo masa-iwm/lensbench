@@ -8,8 +8,9 @@
 //! - **別の名前で保存**（[`set_save_target`]）: 次の保存の窓の答えを `/cloud/...` の新しいパスにし、書かれたら
 //!   置き場に新しく作る（開いているファイルが同じ置き場のものならそのフォルダ、無ければ一番上）
 //!
-//! 外部ストレージは開く・保存の先として選ぶだけで、裏で同期はしない。`/cloud/` はブラウザに残さない（トークンも
-//! ページのメモリだけ）。クライアント ID は別の入口か組み立ての設定（[`set_config`]）で渡し、無ければ出さない
+//! 外部ストレージは開く・保存の先として選ぶだけで、裏で同期はしない。`/cloud/` の中身はブラウザに残さない（トークンも
+//! ページのメモリだけ）。どのファイルか（置き場・ID・名前）だけを覚え、再読み込みの後に最近使ったファイルから開くと
+//! 読み直す（[`reopen`]）。クライアント ID は別の入口か組み立ての設定（[`set_config`]）で渡し、無ければ出さない
 
 use crate::remote_plan;
 use std::cell::{Cell, RefCell};
@@ -278,36 +279,7 @@ async fn open_picked(p: Provider, picked: Vec<Item>) -> Result<(), String> {
     let dir = next_dir(p);
     let mut first: Option<(usize, String)> = None;
     for it in picked {
-        let meta: Item = parse(
-            cloud_meta(p.id, &it.id, it.drive.clone())
-                .await
-                .map_err(|e| why(p, &e))?,
-        )?;
-        let b = cloud_get(p.id, &it.id, meta.drive.clone().or(it.drive.clone()))
-            .await
-            .map_err(|e| why(p, &e))?;
-        let b = b.unchecked_into::<js_sys::Uint8Array>().to_vec();
-        let name = safe_name(if meta.name.is_empty() {
-            &it.name
-        } else {
-            &meta.name
-        });
-        let path = format!("{dir}/{name}");
-        lensbench_core::vfs::write(&path, &b).map_err(|e| e.to_string())?;
-        LINKS.with(|l| {
-            l.borrow_mut().insert(
-                path.clone(),
-                Link {
-                    p,
-                    id: Some(it.id.clone()),
-                    drive: meta.drive.or(it.drive),
-                    parent: meta.parent.or(it.parent),
-                    name,
-                    version: meta.version,
-                    hash: remote_plan::hash(&b),
-                },
-            )
-        });
+        let path = fetch(p, it, |name| format!("{dir}/{name}")).await?;
         // 開くのはプロジェクト、無ければ系のファイル、無ければ最初のファイル
         let lower = path.to_ascii_lowercase();
         let rank = [".json", ".zmx", ".zos", ".seq", ".len"]
@@ -322,6 +294,152 @@ async fn open_picked(p: Provider, picked: Vec<Item>) -> Result<(), String> {
         OPENED.with(|o| *o.borrow_mut() = Some(PathBuf::from(f)));
     }
     Ok(())
+}
+
+/// 置き場のファイル `it` を読んで `at(名前)` のパスに入れ、結び付ける。答えはそのパス
+async fn fetch(p: Provider, it: Item, at: impl FnOnce(&str) -> String) -> Result<String, String> {
+    let meta: Item = parse(
+        cloud_meta(p.id, &it.id, it.drive.clone())
+            .await
+            .map_err(|e| why(p, &e))?,
+    )?;
+    let b = cloud_get(p.id, &it.id, meta.drive.clone().or(it.drive.clone()))
+        .await
+        .map_err(|e| why(p, &e))?;
+    let b = b.unchecked_into::<js_sys::Uint8Array>().to_vec();
+    let name = safe_name(if meta.name.is_empty() {
+        &it.name
+    } else {
+        &meta.name
+    });
+    let path = at(&name);
+    lensbench_core::vfs::write(&path, &b).map_err(|e| e.to_string())?;
+    put(
+        &path,
+        Link {
+            p,
+            id: Some(it.id),
+            drive: meta.drive.or(it.drive),
+            parent: meta.parent.or(it.parent),
+            name,
+            version: meta.version,
+            hash: remote_plan::hash(&b),
+        },
+    );
+    Ok(path)
+}
+
+/// 結び付ける。置き場にあるファイルは、どのファイルか（置き場・ID・名前。版・中身・トークンは残さない）を
+/// ブラウザに覚え、再読み込みの後に最近使ったファイルから開いたとき [`reopen`] が読み直す
+fn put(path: &str, k: Link) {
+    if let Some(id) = &k.id {
+        let mut m = known();
+        m.remove(path);
+        // 古いものから捨てる（最近使ったファイルより十分多く）
+        while m.len() >= KNOWN_MAX {
+            m.pop_first();
+        }
+        m.insert(
+            path.to_string(),
+            (
+                k.p.id.into(),
+                id.clone(),
+                k.drive.clone(),
+                k.parent.clone(),
+                k.name.clone(),
+            ),
+        );
+        if let (Some(st), Ok(j)) = (storage(), serde_json::to_string(&m)) {
+            let _ = st.set_item(KNOWN, &j);
+        }
+    }
+    LINKS.with(|l| l.borrow_mut().insert(path.to_string(), k));
+}
+
+/// 置き場と結び付いたパスか（保存で書き戻す）
+pub(crate) fn linked(p: &std::path::Path) -> bool {
+    linked_to(p).is_some()
+}
+
+/// 結び付いた置き場の名前（メニューの「Google Drive に保存」）
+pub(crate) fn linked_to(p: &std::path::Path) -> Option<&'static str> {
+    LINKS.with(|l| l.borrow().get(&*p.to_string_lossy()).map(|k| k.p.label))
+}
+
+/// 覚えたファイル: パス → (置き場, ID, ドライブ, 親, 名前)
+type Known = BTreeMap<String, (String, String, Option<String>, Option<String>, String)>;
+const KNOWN: &str = "lensbench-cloud-files";
+const KNOWN_MAX: usize = 100;
+
+fn storage() -> Option<web_sys::Storage> {
+    web_sys::window()?.local_storage().ok()?
+}
+
+fn known() -> Known {
+    storage()
+        .and_then(|s| s.get_item(KNOWN).ok().flatten())
+        .and_then(|j| serde_json::from_str(&j).ok())
+        .unwrap_or_default()
+}
+
+/// 最近使ったファイルの `/cloud/...` が置き場に無ければ（再読み込みの後）、覚えた ID で読み直して開く
+/// （ログインしていなければ窓を出す。メニューから押した後すぐ呼ぶ）。答えはこちらで引き受けたか
+pub(crate) fn reopen(f: &std::path::Path) -> bool {
+    let path = f.to_string_lossy().replace('\\', "/");
+    if !path.starts_with(&format!("{CLOUD}/"))
+        || lensbench_core::vfs::exists(&path)
+        || LINKS.with(|l| l.borrow().contains_key(&path))
+    {
+        return false;
+    }
+    let found = known()
+        .get(&path)
+        .cloned()
+        .and_then(|(p, id, drive, parent, name)| {
+            provider(&p).map(|p| {
+                (
+                    p,
+                    Item {
+                        id,
+                        name,
+                        parent,
+                        drive,
+                        ..Item::default()
+                    },
+                )
+            })
+        });
+    let Some((p, it)) = found else {
+        report(
+            crate::i18n::tr(
+                "This file from a cloud drive is gone; open it again from the File menu",
+            )
+            .into(),
+            true,
+        );
+        return true;
+    };
+    let cfg = cfg_json();
+    wasm_bindgen_futures::spawn_local(async move {
+        let r = async {
+            if !cloud_signed_in(p.id) {
+                cloud_helper(p.id, "login", &cfg)
+                    .await
+                    .map_err(|e| why(p, &e))?;
+            }
+            fetch(p, it, |_| path).await
+        }
+        .await;
+        match r {
+            Ok(path) => OPENED.with(|o| *o.borrow_mut() = Some(PathBuf::from(path))),
+            Err(e) => report(
+                crate::i18n::trf("Could not open from {}: {}", &[&p.label, &e]),
+                true,
+            ),
+        }
+        repaint();
+    });
+    true
 }
 
 /// 次の保存の窓の答えをこの置き場の新しいファイルにする（メニューの「… に保存」から。続けて別の名前で保存する）
@@ -476,7 +594,7 @@ async fn send(path: &str, link: Link, cfg: &str) -> Result<(), String> {
             crate::i18n::trf("Saved to {}: {}", &[&p.label, &name]),
             false,
         );
-        LINKS.with(|l| l.borrow_mut().insert(path.to_string(), created(it, name)));
+        put(path, created(it, name));
         return Ok(());
     };
     // 開いた後にほかで直されていないか
@@ -492,7 +610,7 @@ async fn send(path: &str, link: Link, cfg: &str) -> Result<(), String> {
                 let mut k = link.clone();
                 k.version = v.as_string().unwrap_or_default();
                 k.hash = hash.clone();
-                LINKS.with(|l| l.borrow_mut().insert(path.to_string(), k));
+                put(path, k);
                 report(
                     crate::i18n::trf("Saved to {}: {}", &[&p.label, &link.name]),
                     false,
@@ -532,7 +650,7 @@ async fn send(path: &str, link: Link, cfg: &str) -> Result<(), String> {
         ),
         true,
     );
-    LINKS.with(|l| l.borrow_mut().insert(path.to_string(), created(it, name)));
+    put(path, created(it, name));
     Ok(())
 }
 

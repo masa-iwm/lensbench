@@ -354,6 +354,18 @@ pub(crate) fn dropped(f: &egui::DroppedFileHandle) -> Option<PathBuf> {
     }
 }
 
+/// 保存（Ctrl+S）でそのパスに書き戻せるか。ネイティブは常に。wasm は Google Drive・OneDrive から開いて結び付いた
+/// ファイルだけ（ほかはダウンロードにする）
+pub(crate) fn writes_back(p: &std::path::Path) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    return crate::web_cloud::linked(p);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = p;
+        true
+    }
+}
+
 /// wasm: 窓に落としたファイルを `/uploads/` に書き終えたら、そのパス（一度だけ）。ネイティブは常に None
 pub(crate) fn take_dropped() -> Option<PathBuf> {
     #[cfg(target_arch = "wasm32")]

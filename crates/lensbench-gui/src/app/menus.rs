@@ -438,7 +438,15 @@ impl App {
                 *cmd = Some(Msg::MakeThermal);
             }
             let can_save = self.c.loc.file.is_some() || !self.c.doc.combo.picks.is_empty();
-            let save_label = tr("Save (Ctrl+S)");
+            // Web 版で Drive・OneDrive から開いたプロジェクトは、保存でそこへ書き戻す（ほかはダウンロード）
+            #[cfg(target_arch = "wasm32")]
+            let to = (self.c.loc.doc_path.as_deref()).and_then(crate::web_cloud::linked_to);
+            #[cfg(not(target_arch = "wasm32"))]
+            let to: Option<&str> = None;
+            let save_label = match to {
+                Some(l) => trf("Save to {} (Ctrl+S)", &[&l]),
+                None => tr("Save (Ctrl+S)").to_string(),
+            };
             if ui
                 .add_enabled(can_save, egui::Button::new(save_label))
                 .on_hover_text(tr(
@@ -476,7 +484,7 @@ impl App {
                 if ui
                     .add_enabled(
                         can_save,
-                        egui::Button::new(trf("Save to {}…", &[&p.label])),
+                        egui::Button::new(trf("Save as a new file in {}…", &[&p.label])),
                     )
                     .on_hover_text(hint)
                     .clicked()
