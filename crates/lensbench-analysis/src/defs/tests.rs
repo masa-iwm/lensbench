@@ -80,6 +80,8 @@ fn every_builtin_runs_with_defaults() {
             "zernike" => back::<ZernikeOut>(&t, &v),
             "zernike-field" => back::<ZernikeFieldOut>(&t, &v),
             "cardinal" => back::<CardinalOut>(&t, &v),
+            "prescription" => back::<PrescriptionOut>(&t, &v),
+            "surface-data" => back::<SurfaceDataOut>(&t, &v),
             "ghost" => back::<GhostOut>(&t, &v),
             "rms" => back::<RmsOut>(&t, &v),
             "psf" => back::<PsfOut>(&t, &v),

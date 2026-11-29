@@ -73,6 +73,28 @@ fn flow_cardinal() {
     d.expect("Last surface", "the settings closed after a change");
 }
 
+/// 処方のまとめ: 足す → 計算される（設定は無い）
+#[test]
+fn flow_prescription() {
+    let mut d = Drive::new("prescription", open(P6));
+    d.add_analysis("Prescription data");
+    d.expect_result("prescription");
+}
+
+/// 面のデータ: 足す → 計算される → 設定で面を変える → 計算し直す
+#[test]
+fn flow_surface_data() {
+    let mut d = Drive::new("surface-data", open(P6));
+    d.add_analysis("Surface data");
+    let before = d.expect_result("surface-data");
+    d.press_near("⚙ Settings", "Surface data");
+    d.type_into("Surface", 0, "3");
+    let after = d.expect_result("surface-data");
+    assert_ne!(before, after, "[surface-data] not recomputed");
+    assert!(after.to_string().contains("\"surf\":3"), "{after}");
+    d.expect("Surface", "the settings closed after a change");
+}
+
 /// 系の設定: パネルを開く → 波長を「F d C」に → 系の波長が 3 つになる → 入射瞳径を打つ → 系に入る
 #[test]
 fn flow_system_settings() {

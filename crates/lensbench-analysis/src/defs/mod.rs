@@ -8,6 +8,7 @@ mod beam;
 mod illum;
 mod image;
 mod mtfs;
+mod presc;
 mod system;
 
 /// 同梱の解析の結果の型（同じプロセスの呼び手は [`crate::Typed::get`] で引く。JSON は同じ形）
@@ -26,6 +27,10 @@ pub use image::{
     RmsRow, Vs as RmsVs,
 };
 pub use mtfs::{FieldRow, FocusRow, GeoMtfOut, MtfFieldOut, MtfFocusOut, MtfOut};
+pub use presc::{
+    ElemPower, Powers, PrescElement, PrescField, PrescFno, PrescGeneral, PrescGlobal, PrescSurface,
+    PrescWave, PrescriptionOut, SurfPower, SurfaceDataOut,
+};
 pub use system::{CardinalOut, CardinalPair};
 
 use lensbench_core::{Error, Result, System};
@@ -62,6 +67,8 @@ pub fn register(a: &mut Analyses) {
     a.add(illum::Vignetting);
     a.add(beam::Gauss);
     a.add(system::CardinalPoints);
+    a.add(presc::Prescription);
+    a.add(presc::SurfaceData);
 }
 
 /// 視野の番号（1 始まり、None で全視野）を 0 始まりの並びにする

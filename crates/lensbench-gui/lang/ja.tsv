@@ -2174,6 +2174,10 @@ Zernike coefficients vs field	Zernike 係数と視野
 Zernike coefficients versus field: the wavefront fit at field points along an axis	Zernike 係数と視野: 軸に沿った視野の点ごとの波面のフィッティング
 Cardinal points	基点
 Cardinal points: focal, principal and nodal planes and focal lengths of the paraxial system	基点: 近軸のシステムの焦点・主点・節点と焦点距離
+Prescription data	処方のまとめ
+Prescription data: system data, surface table, edge thicknesses, indices, global coordinates, element masses, F-numbers and cardinal points	処方のまとめ: システムのデータ、面の表、縁の厚み、屈折率、グローバル座標、要素の質量、F 値と基点
+Surface data	面のデータ
+Surface data: thickness, edge thickness, index, and surface and element powers of one surface	面のデータ: 1 つの面の厚み・縁の厚み・屈折率と、面・要素のパワー
 Coefficient [{}]	係数 [{}]
 Terms shown	表示する項
 Obscuration ratio	遮蔽比

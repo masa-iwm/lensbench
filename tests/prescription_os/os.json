@@ -1,0 +1,1143 @@
+{
+ "A0": {
+  "general": {
+   "Surfaces": 9.0,
+   "Stop": 5.0,
+   "Temperature (C)": 20.0,
+   "Pressure (ATM)": 1.0,
+   "Effective Focal Length (in air at system temperature and pressure)": 52.53409,
+   "Effective Focal Length (in image space)": 52.53409,
+   "Back Focal Length": 45.62105,
+   "Total Track": 64.22105,
+   "Image Space F/#": 5.253409,
+   "Paraxial Working F/#": 5.253409,
+   "Working F/#": 5.230349,
+   "Image Space NA": 0.09474813,
+   "Object Space NA": 5e-10,
+   "Stop Radius": 4.054298,
+   "Paraxial Image Height": 19.12084,
+   "Paraxial Magnification": 0.0,
+   "Entrance Pupil Diameter": 10.0,
+   "Entrance Pupil Position": 15.03737,
+   "Exit Pupil Diameter": 9.719675,
+   "Exit Pupil Position": -51.06143,
+   "Maximum Radial Field": 20.0,
+   "Primary Wavelength [\u00b5m]": 0.5875618,
+   "Angular Magnification": 1.028841,
+   "Fields": 4.0,
+   "Wavelengths": 3.0
+  },
+  "surfaces": {
+   "0": {
+    "type": "STANDARD",
+    "radius": null,
+    "thickness": null,
+    "glass": "",
+    "clear_diameter": 0.0,
+    "mech_diameter": 0.0,
+    "conic": 0.0,
+    "index": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "tce": 0.0
+   },
+   "1": {
+    "type": "STANDARD",
+    "radius": 23.6,
+    "thickness": 3.5,
+    "glass": "N-SK16",
+    "clear_diameter": 19.42416,
+    "mech_diameter": 19.42416,
+    "conic": 0.0,
+    "edge": [
+     1.291397,
+     1.291397
+    ],
+    "index": [
+     1.6275563488,
+     1.6204099651,
+     1.6172716599
+    ],
+    "tce": 6.3,
+    "rotation": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "vertex": [
+     0.0,
+     0.0,
+     -64.22105039
+    ],
+    "tilt": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "center": [
+     0.0,
+     0.0,
+     -40.6210503857
+    ]
+   },
+   "2": {
+    "type": "STANDARD",
+    "radius": -360.0,
+    "thickness": 5.8,
+    "glass": "",
+    "clear_diameter": 18.39931,
+    "mech_diameter": 19.42416,
+    "conic": 0.0,
+    "edge": [
+     5.374883,
+     5.374883
+    ],
+    "index": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "tce": 0.0,
+    "rotation": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "vertex": [
+     0.0,
+     0.0,
+     -60.72105039
+    ],
+    "tilt": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "center": [
+     0.0,
+     0.0,
+     -420.7210503857
+    ]
+   },
+   "3": {
+    "type": "STANDARD",
+    "radius": -23.4,
+    "thickness": 1.2,
+    "glass": "F2",
+    "clear_diameter": 10.02059,
+    "mech_diameter": 10.02059,
+    "conic": 0.0,
+    "edge": [
+     2.208265,
+     2.208265
+    ],
+    "index": [
+     1.6320814568,
+     1.6200401372,
+     1.6150316916
+    ],
+    "tce": 8.2,
+    "rotation": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "vertex": [
+     0.0,
+     0.0,
+     -54.92105039
+    ],
+    "tilt": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "center": [
+     0.0,
+     0.0,
+     -78.3210503857
+    ]
+   },
+   "4": {
+    "type": "STANDARD",
+    "radius": 21.5,
+    "thickness": 2.3,
+    "glass": "",
+    "clear_diameter": 8.900175,
+    "mech_diameter": 10.02059,
+    "conic": 0.0,
+    "edge": [
+     1.834417,
+     1.834417
+    ],
+    "index": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "tce": 0.0,
+    "rotation": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "vertex": [
+     0.0,
+     0.0,
+     -53.72105039
+    ],
+    "tilt": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "center": [
+     0.0,
+     0.0,
+     -32.2210503857
+    ]
+   },
+   "5": {
+    "type": "STANDARD",
+    "radius": null,
+    "thickness": 2.6,
+    "glass": "",
+    "clear_diameter": 8.29492,
+    "mech_diameter": 8.29492,
+    "conic": 0.0,
+    "edge": [
+     2.794365,
+     2.794365
+    ],
+    "index": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "tce": 0.0,
+    "rotation": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "vertex": [
+     0.0,
+     0.0,
+     -51.42105039
+    ],
+    "tilt": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "6": {
+    "type": "STANDARD",
+    "radius": 88.0,
+    "thickness": 3.2,
+    "glass": "N-SK16",
+    "clear_diameter": 11.69111,
+    "mech_diameter": 12.84053,
+    "conic": 0.0,
+    "edge": [
+     1.894248,
+     1.894248
+    ],
+    "index": [
+     1.6275563488,
+     1.6204099651,
+     1.6172716599
+    ],
+    "tce": 6.3,
+    "rotation": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "vertex": [
+     0.0,
+     0.0,
+     -48.82105039
+    ],
+    "tilt": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "center": [
+     0.0,
+     0.0,
+     39.1789496143
+    ]
+   },
+   "7": {
+    "type": "STANDARD",
+    "radius": -19.1,
+    "thickness": 45.62105,
+    "glass": "",
+    "clear_diameter": 12.84053,
+    "mech_diameter": 12.84053,
+    "conic": 0.0,
+    "edge": [
+     46.732437,
+     46.732437
+    ],
+    "index": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "tce": 0.0,
+    "rotation": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "vertex": [
+     0.0,
+     0.0,
+     -45.62105039
+    ],
+    "tilt": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "center": [
+     0.0,
+     0.0,
+     -64.7210503857
+    ]
+   },
+   "8": {
+    "type": "STANDARD",
+    "radius": null,
+    "thickness": 0.0,
+    "glass": "",
+    "clear_diameter": 38.17617,
+    "mech_diameter": 38.17617,
+    "conic": 0.0,
+    "edge": [
+     0.0,
+     0.0
+    ],
+    "index": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "tce": 0.0,
+    "rotation": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "vertex": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "tilt": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "9": {
+    "type": "STANDARD",
+    "radius": null,
+    "thickness": null,
+    "glass": "",
+    "clear_diameter": 38.17617,
+    "mech_diameter": 38.17617,
+    "conic": 0.0,
+    "edge": [
+     0.0,
+     0.0
+    ],
+    "index": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "tce": 0.0,
+    "rotation": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "vertex": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "tilt": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "reference_surface": 8,
+  "elements": [
+   {
+    "first": 1,
+    "last": 2,
+    "volume": 0.712914,
+    "density": 3.58,
+    "mass": 2.552232
+   },
+   {
+    "first": 3,
+    "last": 4,
+    "volume": 0.138133,
+    "density": 3.599,
+    "mass": 0.497142
+   },
+   {
+    "first": 6,
+    "last": 7,
+    "volume": 0.328412,
+    "density": 3.58,
+    "mass": 1.175716
+   }
+  ],
+  "fno": [
+   {
+    "field": 1,
+    "wave": 1,
+    "tan": 5.2313,
+    "sag": 5.2313
+   },
+   {
+    "field": 1,
+    "wave": 2,
+    "tan": 5.2303,
+    "sag": 5.2303
+   },
+   {
+    "field": 1,
+    "wave": 3,
+    "tan": 5.2339,
+    "sag": 5.2339
+   },
+   {
+    "field": 2,
+    "wave": 1,
+    "tan": 5.5541,
+    "sag": 5.3606
+   },
+   {
+    "field": 2,
+    "wave": 2,
+    "tan": 5.5548,
+    "sag": 5.3592
+   },
+   {
+    "field": 2,
+    "wave": 3,
+    "tan": 5.5594,
+    "sag": 5.3627
+   },
+   {
+    "field": 3,
+    "wave": 1,
+    "tan": 5.9353,
+    "sag": 5.5356
+   },
+   {
+    "field": 3,
+    "wave": 2,
+    "tan": 5.9429,
+    "sag": 5.5337
+   },
+   {
+    "field": 3,
+    "wave": 3,
+    "tan": 5.9506,
+    "sag": 5.5372
+   },
+   {
+    "field": 4,
+    "wave": 1,
+    "tan": 5.455,
+    "sag": 5.455
+   },
+   {
+    "field": 4,
+    "wave": 2,
+    "tan": 5.4546,
+    "sag": 5.4546
+   },
+   {
+    "field": 4,
+    "wave": 3,
+    "tan": 5.4586,
+    "sag": 5.4586
+   }
+  ],
+  "cardinal": [
+   {
+    "Focal Length": [
+     -52.505105,
+     52.505105
+    ],
+    "Focal Planes": [
+     -38.933281,
+     -0.0117
+    ],
+    "Principal Planes": [
+     13.571824,
+     -52.516805
+    ],
+    "Anti-Principal Planes": [
+     -91.438386,
+     52.493405
+    ],
+    "Nodal Planes": [
+     13.571824,
+     -52.516805
+    ],
+    "Anti-Nodal Planes": [
+     -91.438386,
+     52.493405
+    ]
+   },
+   {
+    "Focal Length": [
+     -52.534088,
+     52.534088
+    ],
+    "Focal Planes": [
+     -39.01185,
+     0.0
+    ],
+    "Principal Planes": [
+     13.522238,
+     -52.534088
+    ],
+    "Anti-Principal Planes": [
+     -91.545938,
+     52.534088
+    ],
+    "Nodal Planes": [
+     13.522238,
+     -52.534088
+    ],
+    "Anti-Nodal Planes": [
+     -91.545938,
+     52.534088
+    ]
+   },
+   {
+    "Focal Length": [
+     -52.583427,
+     52.583427
+    ],
+    "Focal Planes": [
+     -39.081134,
+     0.043785
+    ],
+    "Principal Planes": [
+     13.502292,
+     -52.539642
+    ],
+    "Anti-Principal Planes": [
+     -91.664561,
+     52.627211
+    ],
+    "Nodal Planes": [
+     13.502292,
+     -52.539642
+    ],
+    "Anti-Nodal Planes": [
+     -91.664561,
+     52.627211
+    ]
+   }
+  ],
+  "surface_data_2": {
+   "powers_situated": {
+    "Surf 1": 0.026289,
+    "Surf 2": 0.0017234,
+    "Power 1 2": 0.027914,
+    "EFL 1 2": 35.824,
+    "F/# 1 2": 1.8443
+   },
+   "powers_air": {
+    "Surf 1": 0.026289,
+    "Surf 2": 0.0017234,
+    "Power 1 2": 0.027914,
+    "EFL 1 2": 35.824,
+    "F/# 1 2": 1.8443
+   },
+   "Thickness": 5.8,
+   "Diameter": 18.3993,
+   "Y Edge Thick": 5.37488,
+   "X Edge Thick": 5.37488,
+   "Shape Factor": 0.87696
+  }
+ },
+ "M1": {
+  "general": {
+   "Surfaces": 5.0,
+   "Stop": 1.0,
+   "Temperature (C)": 20.0,
+   "Pressure (ATM)": 1.0,
+   "Effective Focal Length (in air at system temperature and pressure)": 672.5768,
+   "Effective Focal Length (in image space)": 672.5768,
+   "Back Focal Length": 22.43164,
+   "Total Track": 196.43,
+   "Image Space F/#": 13.45154,
+   "Paraxial Working F/#": 13.45154,
+   "Working F/#": 13.45472,
+   "Image Space NA": 0.03714482,
+   "Object Space NA": 2.5e-09,
+   "Stop Radius": 25.0,
+   "Paraxial Image Height": 2.934689,
+   "Paraxial Magnification": 0.0,
+   "Entrance Pupil Diameter": 50.0,
+   "Entrance Pupil Position": 0.0,
+   "Exit Pupil Diameter": 49.76566,
+   "Exit Pupil Position": 669.4262,
+   "Maximum Radial Field": 0.25,
+   "Primary Wavelength [\u00b5m]": 0.5875618,
+   "Angular Magnification": -1.004693,
+   "Fields": 3.0,
+   "Wavelengths": 3.0
+  },
+  "surfaces": {
+   "0": {
+    "type": "STANDARD",
+    "radius": null,
+    "thickness": null,
+    "glass": "",
+    "clear_diameter": 0.0,
+    "mech_diameter": 0.0,
+    "conic": 0.0,
+    "index": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "tce": 0.0
+   },
+   "1": {
+    "type": "STANDARD",
+    "radius": -400.0,
+    "thickness": -150.0,
+    "glass": "MIRROR",
+    "clear_diameter": 50.00682,
+    "mech_diameter": 50.00682,
+    "conic": -1.0,
+    "edge": [
+     -149.397504,
+     -149.397504
+    ],
+    "index": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "tce": 0.0,
+    "rotation": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "vertex": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "tilt": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "center": [
+     0.0,
+     0.0,
+     -400.0
+    ]
+   },
+   "2": {
+    "type": "EVENASPH",
+    "radius": -133.3333,
+    "thickness": 170.0,
+    "glass": "MIRROR",
+    "clear_diameter": 13.82594,
+    "mech_diameter": 13.82594,
+    "conic": -3.0,
+    "edge": [
+     170.312073,
+     170.312073
+    ],
+    "index": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "tce": 0.0,
+    "rotation": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "vertex": [
+     0.0,
+     0.0,
+     -150.0
+    ],
+    "tilt": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "center": [
+     0.0,
+     0.0,
+     -283.3333333333
+    ]
+   },
+   "3": {
+    "type": "STANDARD",
+    "radius": 60.0,
+    "thickness": 4.0,
+    "glass": "N-BK7",
+    "clear_diameter": 7.988742,
+    "mech_diameter": 7.988742,
+    "conic": 0.0,
+    "edge": [
+     3.904181,
+     3.904181
+    ],
+    "index": [
+     1.5223762897,
+     1.5168000345,
+     1.5143223473
+    ],
+    "tce": 7.1,
+    "rotation": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "vertex": [
+     0.0,
+     0.0,
+     20.0
+    ],
+    "tilt": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "center": [
+     0.0,
+     0.0,
+     80.0
+    ]
+   },
+   "4": {
+    "type": "STANDARD",
+    "radius": 200.0,
+    "thickness": 22.43,
+    "glass": "",
+    "clear_diameter": 7.723544,
+    "mech_diameter": 7.988742,
+    "conic": 0.0,
+    "edge": [
+     22.392713,
+     22.392713
+    ],
+    "index": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "tce": 0.0,
+    "rotation": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "vertex": [
+     0.0,
+     0.0,
+     24.0
+    ],
+    "tilt": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "center": [
+     0.0,
+     0.0,
+     224.0
+    ]
+   },
+   "5": {
+    "type": "STANDARD",
+    "radius": null,
+    "thickness": null,
+    "glass": "",
+    "clear_diameter": 5.888155,
+    "mech_diameter": 5.888155,
+    "conic": 0.0,
+    "edge": [
+     0.0,
+     0.0
+    ],
+    "index": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "tce": 0.0,
+    "rotation": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "vertex": [
+     0.0,
+     0.0,
+     46.43
+    ],
+    "tilt": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "reference_surface": 1,
+  "elements": [
+   {
+    "first": 3,
+    "last": 4,
+    "volume": 0.198157,
+    "density": 2.51,
+    "mass": 0.497375
+   }
+  ],
+  "fno": [
+   {
+    "field": 1,
+    "wave": 1,
+    "tan": 13.4319,
+    "sag": 13.4319
+   },
+   {
+    "field": 1,
+    "wave": 2,
+    "tan": 13.4547,
+    "sag": 13.4547
+   },
+   {
+    "field": 1,
+    "wave": 3,
+    "tan": 13.4649,
+    "sag": 13.4649
+   },
+   {
+    "field": 2,
+    "wave": 1,
+    "tan": 13.4359,
+    "sag": 13.4335
+   },
+   {
+    "field": 2,
+    "wave": 2,
+    "tan": 13.4587,
+    "sag": 13.4563
+   },
+   {
+    "field": 2,
+    "wave": 3,
+    "tan": 13.4688,
+    "sag": 13.4665
+   },
+   {
+    "field": 3,
+    "wave": 1,
+    "tan": 13.443,
+    "sag": 13.4365
+   },
+   {
+    "field": 3,
+    "wave": 2,
+    "tan": 13.4657,
+    "sag": 13.4592
+   },
+   {
+    "field": 3,
+    "wave": 3,
+    "tan": 13.4758,
+    "sag": 13.4694
+   }
+  ],
+  "cardinal": [
+   {
+    "Focal Length": [
+     -671.430023,
+     671.430023
+    ],
+    "Focal Planes": [
+     -705.65846,
+     -0.032551
+    ],
+    "Principal Planes": [
+     -34.228437,
+     -671.462574
+    ],
+    "Anti-Principal Planes": [
+     -1377.088483,
+     671.397472
+    ],
+    "Nodal Planes": [
+     -34.228437,
+     -671.462574
+    ],
+    "Anti-Nodal Planes": [
+     -1377.088483,
+     671.397472
+    ]
+   },
+   {
+    "Focal Length": [
+     -672.576832,
+     672.576832
+    ],
+    "Focal Planes": [
+     -675.733253,
+     0.001643
+    ],
+    "Principal Planes": [
+     -3.156422,
+     -672.575188
+    ],
+    "Anti-Principal Planes": [
+     -1348.310085,
+     672.578475
+    ],
+    "Nodal Planes": [
+     -3.156422,
+     -672.575188
+    ],
+    "Anti-Nodal Planes": [
+     -1348.310085,
+     672.578475
+    ]
+   },
+   {
+    "Focal Length": [
+     -673.087681,
+     673.087681
+    ],
+    "Focal Planes": [
+     -662.404995,
+     0.016866
+    ],
+    "Principal Planes": [
+     10.682686,
+     -673.070815
+    ],
+    "Anti-Principal Planes": [
+     -1335.492677,
+     673.104547
+    ],
+    "Nodal Planes": [
+     10.682686,
+     -673.070815
+    ],
+    "Anti-Nodal Planes": [
+     -1335.492677,
+     673.104547
+    ]
+   }
+  ],
+  "surface_data_2": {
+   "powers_situated": {
+    "Surf 2": -0.015
+   },
+   "powers_air": {},
+   "Thickness": 170.0,
+   "Diameter": 13.8259,
+   "Y Edge Thick": 170.312,
+   "X Edge Thick": 170.312
+  }
+ }
+}

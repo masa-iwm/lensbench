@@ -61,11 +61,11 @@ impl App {
             // ズームの例の状態（wide・mid・tele）を多重構成の表で見せる
             Step::MultiConfig => self.dispatch(ctx, Msg::FocusKind(Kind::MultiConfig)),
             // 開いた系に解析のパネルを足して計算する（既定の設定）
-            Step::ZernikeField | Step::Cardinal => {
-                let cmd = if step == Step::Cardinal {
-                    "cardinal"
-                } else {
-                    "zernike-field"
+            Step::ZernikeField | Step::Cardinal | Step::Prescription => {
+                let cmd = match step {
+                    Step::Cardinal => "cardinal",
+                    Step::Prescription => "prescription",
+                    _ => "zernike-field",
                 };
                 let cfg = AnaCfg::new(cmd);
                 let id = self.add_pane(Kind::Analysis(cfg.clone()));

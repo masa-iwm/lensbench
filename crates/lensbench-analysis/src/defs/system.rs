@@ -78,54 +78,62 @@ impl Analysis for CardinalPoints {
     fn run(&self, cx: &Cx<'_>, p: &CardinalParams) -> Result<CardinalOut> {
         let s = cx.system;
         let w = wave(s, p.wave)?.unwrap_or(s.primary);
-        let img = s.image();
-        let first = p.first.unwrap_or(1);
-        let last = p.last.unwrap_or(img);
-        if first < 1 || last > img || first > last {
-            return Err(Error::Invalid(format!(
-                "surfaces {first} to {last} (from 1 to the image surface {img}, first ≤ last)"
-            )));
-        }
-        // 最後の面が像面なら、その手前の無視しない面までの系で、像面の頂点から測る（cardinal と同じ）
-        let c: Cardinal = if last == img {
-            let lp = (first..img).rev().find(|&j| !s.surfaces[j].ignore);
-            let Some(lp) = lp else {
-                return Err(Error::Invalid(format!(
-                    "no surface between {first} and the image surface"
-                )));
-            };
-            let mut c = cardinal_span(s, first, lp, w);
-            let t = s.surfaces[lp].t;
-            for v in [
-                &mut c.focal_image,
-                &mut c.principal_image,
-                &mut c.anti_principal_image,
-                &mut c.nodal_image,
-                &mut c.anti_nodal_image,
-            ] {
-                *v -= t;
-            }
-            c
-        } else {
-            cardinal_span(s, first, last, w)
-        };
-        let pair = |object: f64, image: f64| CardinalPair { object, image };
-        Ok(CardinalOut {
-            unit: "mm".into(),
-            wave: w + 1,
-            wavelength: s.wavelengths[w],
-            first,
-            last,
-            index: pair(c.n_object, c.n_image),
-            efl: c.efl,
-            focal_length: pair(c.f_object, c.f_image),
-            focal: pair(c.focal_object, c.focal_image),
-            principal: pair(c.principal_object, c.principal_image),
-            anti_principal: pair(c.anti_principal_object, c.anti_principal_image),
-            nodal: pair(c.nodal_object, c.nodal_image),
-            anti_nodal: pair(c.anti_nodal_object, c.anti_nodal_image),
-            ffl: c.ffl,
-            bfl: c.bfl,
-        })
+        cardinal_out(s, w, p.first.unwrap_or(1), p.last.unwrap_or(s.image()))
     }
+}
+
+/// 波長 w（0 始まり）の、面 first から last までの基点（last が像面なら像面の頂点から測る）
+pub(super) fn cardinal_out(
+    s: &lensbench_core::System,
+    w: usize,
+    first: usize,
+    last: usize,
+) -> Result<CardinalOut> {
+    let img = s.image();
+    if first < 1 || last > img || first > last {
+        return Err(Error::Invalid(format!(
+            "surfaces {first} to {last} (from 1 to the image surface {img}, first ≤ last)"
+        )));
+    }
+    // 最後の面が像面なら、その手前の無視しない面までの系で、像面の頂点から測る（cardinal と同じ）
+    let c: Cardinal = if last == img {
+        let lp = (first..img).rev().find(|&j| !s.surfaces[j].ignore);
+        let Some(lp) = lp else {
+            return Err(Error::Invalid(format!(
+                "no surface between {first} and the image surface"
+            )));
+        };
+        let mut c = cardinal_span(s, first, lp, w);
+        let t = s.surfaces[lp].t;
+        for v in [
+            &mut c.focal_image,
+            &mut c.principal_image,
+            &mut c.anti_principal_image,
+            &mut c.nodal_image,
+            &mut c.anti_nodal_image,
+        ] {
+            *v -= t;
+        }
+        c
+    } else {
+        cardinal_span(s, first, last, w)
+    };
+    let pair = |object: f64, image: f64| CardinalPair { object, image };
+    Ok(CardinalOut {
+        unit: "mm".into(),
+        wave: w + 1,
+        wavelength: s.wavelengths[w],
+        first,
+        last,
+        index: pair(c.n_object, c.n_image),
+        efl: c.efl,
+        focal_length: pair(c.f_object, c.f_image),
+        focal: pair(c.focal_object, c.focal_image),
+        principal: pair(c.principal_object, c.principal_image),
+        anti_principal: pair(c.anti_principal_object, c.anti_principal_image),
+        nodal: pair(c.nodal_object, c.nodal_image),
+        anti_nodal: pair(c.anti_nodal_object, c.anti_nodal_image),
+        ffl: c.ffl,
+        bfl: c.bfl,
+    })
 }

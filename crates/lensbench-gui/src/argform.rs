@@ -223,6 +223,7 @@ fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         (_, "obscuration") => "Obscuration ratio",
         ("cardinal", "first") => "First surface",
         ("cardinal", "last") => "Last surface",
+        ("surface-data", "surf") => "Surface",
         ("interference", "n") => "Pupil grid",
         ("pop", "n") => "Input samples",
         ("mtf-field", "points") => "Field points",

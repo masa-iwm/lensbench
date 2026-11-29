@@ -156,15 +156,18 @@ pub(crate) enum Step {
     ZernikeField,
     /// 基点の表のパネル
     Cardinal,
+    /// 処方のまとめのパネル
+    Prescription,
     Done,
 }
 
 impl Step {
-    const ORDER: [Step; 37] = [
+    const ORDER: [Step; 38] = [
         Step::Open,
         Step::Analysis,
         Step::ZernikeField,
         Step::Cardinal,
+        Step::Prescription,
         Step::Catalog,
         Step::Combo,
         Step::Build,
@@ -206,6 +209,7 @@ impl Step {
             Step::Analysis => "02_analysis",
             Step::ZernikeField => "02b_zernike_field",
             Step::Cardinal => "02c_cardinal",
+            Step::Prescription => "02d_prescription",
             Step::Catalog => "03_catalog",
             Step::Combo => "04_combo",
             Step::Build => "05_build",
@@ -402,6 +406,6 @@ mod tests {
             s = s.next();
             n += 1;
         }
-        assert_eq!(n, 36);
+        assert_eq!(n, 37);
     }
 }

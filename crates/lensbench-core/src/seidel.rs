@@ -96,6 +96,23 @@ impl Medium {
     }
 }
 
+/// 面ごとの前・後の屈折率を OpticStudio の符号で（鏡の数が奇数の空間では負、波長 w）。無視する面・座標ブレーク・物体面・
+/// 像面は (前, 前)（媒質が変わらない）
+pub fn signed_indices(s: &System, w: usize) -> Vec<[f64; 2]> {
+    let mut sgn = 1.0;
+    let mut out = Vec::with_capacity(s.surfaces.len());
+    for (j, f) in s.surfaces.iter().enumerate() {
+        if j == 0 || j >= s.image() || f.ignore || f.is_coord_break() {
+            let n = sgn * s.index_before(j.max(1), w);
+            out.push([n, n]);
+            continue;
+        }
+        let m = Medium::at(s, j, w, &mut sgn);
+        out.push([m.n1, m.n2]);
+    }
+    out
+}
+
 /// 波長 w のザイデル和。ミラー・二次曲面と偶数次非球面でない面のある系は誤り
 pub fn seidel(s: &System, w: usize) -> Result<Seidel> {
     if !s.symmetric() {
