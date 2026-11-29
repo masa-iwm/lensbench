@@ -653,3 +653,53 @@ fn polarization_minus_axis_and_surface_mtf() {
     );
     assert_eq!(cut["surfaces"][0]["fx"].as_array().unwrap().len(), 11);
 }
+
+/// encircled・line-spread の自動の格子: 既定の PSF の格子からはみ出す大きな焦点ずれ（A0 を 3 mm）でも、細かい格子が PSF を覆う
+/// （格子の外の光の注意が出ず、包囲エネルギーは最後にほぼ 1、縁像は 0 から 1 へ）
+#[test]
+fn auto_grid_covers_a_wide_psf() {
+    let s = crate::sweep::defocus(&a0(), 3.0).unwrap();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin();
+    let e = a
+        .get("encircled")
+        .unwrap()
+        .run_typed(&cx, &json!({ "field": 1, "wave": 1 }))
+        .unwrap();
+    let e = e.get::<super::EncircledOut>().unwrap();
+    assert!(
+        e.warnings.iter().all(|w| !w.contains("does not cover")),
+        "{:?}",
+        e.warnings
+    );
+    let last = *e.curves[0].fraction.last().unwrap();
+    assert!(last > 0.98, "{last}");
+    // 回折限界つき: 回折限界の格子は狭いまま（瞳の標本の周期の中）で、外は裾で延ばす。増えて 1 以下、最後は曲線以上
+    let e = a
+        .get("encircled")
+        .unwrap()
+        .run_typed(&cx, &json!({ "field": 1, "wave": 1, "diff_limit": true }))
+        .unwrap();
+    let c = &e.get::<super::EncircledOut>().unwrap().curves[0];
+    let dl = c.diff_limit.as_ref().unwrap();
+    assert!(dl.windows(2).all(|w| w[1] >= w[0] - 1e-12), "{dl:?}");
+    let (l, f) = (*dl.last().unwrap(), *c.fraction.last().unwrap());
+    assert!(l <= 1.0 && l >= f - 1e-3, "{l} {f}");
+    let l = a
+        .get("line-spread")
+        .unwrap()
+        .run_typed(&cx, &json!({ "field": 1, "wave": 1 }))
+        .unwrap();
+    let l = l.get::<super::LineSpreadOut>().unwrap();
+    assert!(
+        l.warnings.iter().all(|w| !w.contains("does not cover")),
+        "{:?}",
+        l.warnings
+    );
+    let r = &l.rows[0];
+    assert!(
+        r.esf_x[0] < 0.02 && *r.esf_x.last().unwrap() > 0.98,
+        "{:?}",
+        r.esf_x
+    );
+}

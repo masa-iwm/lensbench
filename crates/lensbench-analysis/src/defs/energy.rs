@@ -94,7 +94,7 @@ pub(super) struct EncircledParams {
     pub points: usize,
     /// fft and huygens: pupil grid side (automatic if omitted, as in psf)
     pub pupil: Option<usize>,
-    /// fft and huygens: image grid side. If image and pixel are both omitted, the grid is chosen: first the default PSF (128, spacing 1 / (2 × cutoff)) to see the extent, then a grid 4 times finer (2 for huygens) that covers max (or twice the radius holding 95 % of the light), 128 to 1024 points (256 for huygens)
+    /// fft and huygens: image grid side. If image and pixel are both omitted, the grid is chosen: first the default PSF (128, spacing 1 / (2 × cutoff)) to see the extent, then a grid 4 times finer (2 for huygens) that covers max (or twice the radius holding 95 % of the light), 128 to 1024 points (256 for huygens). If the default grid holds less than 98 % of the light (large aberrations), the extent comes from the geometric spot (1.2 times the radius holding 99 % plus the diffraction tail) and the grid keeps the default spacing
     #[schemars(extend("x-min" = 2))]
     pub image: Option<usize>,
     /// fft and huygens: image grid spacing [lens units] (1 / (2 × cutoff) if omitted and image is given)
@@ -204,8 +204,12 @@ impl Analysis for Encircled {
             if p.diff_limit {
                 let max = c.size.last().copied().unwrap_or(0.0);
                 let d = diff_spots(s, FieldSel::Index(i), w, max)?;
-                let at = d.center(EnergyCenter::Chief);
-                c.diff_limit = Some(c.size.iter().map(|&r| d.fraction(at, shape, r)).collect());
+                c.diff_limit = Some(
+                    c.size
+                        .iter()
+                        .map(|&r| diff_fraction(&d, shape, r))
+                        .collect(),
+                );
             }
             warn.extend(notes.iter().map(|m| format!("field {}: {m}", i + 1)));
             curves.push(c);
@@ -222,9 +226,9 @@ impl Analysis for Encircled {
     }
 }
 
-/// 回折限界の光量の分布: 収差のない同じ瞳の FFT PSF（[`psf::psf_unaberrated`]、像面の上）。格子は既定の間隔の 1/4 で、
-/// 中心から縁までが大きさ max に届く大きさ（128〜1024。届かなければ間隔を広げる）
-fn diff_spots(s: &System, f: FieldSel, w: Option<usize>, max: f64) -> Result<Spots> {
+/// 回折限界の光量の分布: 収差のない同じ瞳の FFT PSF（[`psf::psf_unaberrated`]、像面の上）と、数える縁までの距離。
+/// 格子は既定の間隔の 1/4 で、中心から縁までが max（ただし既定の間隔の [`DL_REACH`] 倍まで）に届く大きさ（128〜1024）
+fn diff_spots(s: &System, f: FieldSel, w: Option<usize>, max: f64) -> Result<(Spots, f64)> {
     let ws = Waves::all_or(w);
     let o = PsfOpts {
         pupil: Some(128),
@@ -233,14 +237,47 @@ fn diff_spots(s: &System, f: FieldSel, w: Option<usize>, max: f64) -> Result<Spo
         plane: PsfPlane::Image,
     };
     let d0 = psf::psf_unaberrated(s, f, ws, o)?;
-    let (ni, d) = fine_grid(d0.pixel.0.min(d0.pixel.1) / 4.0, max, 1024);
+    let d0 = d0.pixel.0.min(d0.pixel.1);
+    // 回折限界の PSF は狭い: 格子の縁は既定の間隔の DL_REACH 倍（エアリー半径の約 20 倍）まで（瞳 128 の標本の周期の中）
+    let (ni, d) = fine_grid(d0 / 4.0, max.min(DL_REACH * d0), 1024);
     let o = PsfOpts {
         pupil: Some(128),
         image: ni,
         pixel: Some(d),
         plane: PsfPlane::Image,
     };
-    Spots::psf(&psf::psf_unaberrated(s, f, ws, o)?)
+    let sp = Spots::psf(&psf::psf_unaberrated(s, f, ws, o)?)?;
+    // 縁から 1 升内側までを格子で数える
+    let edge = ((ni / 2) as f64 - 1.0) * d;
+    Ok((sp, edge))
+}
+
+/// 回折限界の割合: 格子の縁 edge までは数え、外はエアリー像の裾（1 から欠ける分が大きさに反比例）で延ばす
+fn diff_fraction(d: &(Spots, f64), shape: EnergyShape, r: f64) -> f64 {
+    let (sp, edge) = (&d.0, d.1);
+    let at = sp.center(EnergyCenter::Chief);
+    if r <= edge {
+        return sp.fraction(at, shape, r);
+    }
+    let fe = sp.fraction(at, shape, edge);
+    1.0 - (1.0 - fe) * edge / r
+}
+
+/// 回折限界の PSF の格子の中心から縁までの上限（既定の間隔の倍数）
+const DL_REACH: f64 = 48.0;
+
+/// 既定の PSF の格子がこれ以上の光を含めば、広がりをその格子で測る
+const COVERED: f64 = 0.98;
+
+/// 幾何のスポット（瞳 32 × 32）で 99 % の光を含む半径の 1.2 倍に、回折の裾の分（既定の間隔 d0 の 10 倍、
+/// エアリー半径の約 4 倍）を足した距離。スポットが作れなければ 0
+fn geo_reach(s: &System, f: FieldSel, ws: Waves, d0: f64) -> f64 {
+    Spots::geometric(s, f, ws, 32)
+        .and_then(|sp| {
+            let at = sp.center(EnergyCenter::Chief);
+            sp.size(at, EnergyShape::Circle, 0.99)
+        })
+        .map_or(0.0, |r| 1.2 * r + 10.0 * d0)
 }
 
 /// 間隔 d で中心から縁が reach に届く格子の一辺（偶数、128〜cap）と間隔（cap で届かなければ広げる）
@@ -340,7 +377,7 @@ pub(super) struct LineSpreadParams {
     pub points: usize,
     /// fft and huygens: pupil grid side (automatic if omitted, as in psf)
     pub pupil: Option<usize>,
-    /// fft and huygens: image grid side. If image and pixel are both omitted, the grid is chosen: first the default PSF (128, spacing 1 / (2 × cutoff)) to see the extent, then a grid 4 times finer (2 for huygens) that covers max (or twice the radius holding 95 % of the light), 128 to 1024 points (256 for huygens)
+    /// fft and huygens: image grid side. If image and pixel are both omitted, the grid is chosen: first the default PSF (128, spacing 1 / (2 × cutoff)) to see the extent, then a grid 4 times finer (2 for huygens) that covers max (or twice the radius holding 95 % of the light), 128 to 1024 points (256 for huygens). If the default grid holds less than 98 % of the light (large aberrations), the extent comes from the geometric spot (1.2 times the radius holding 99 % plus the diffraction tail) and the grid keeps the default spacing
     #[schemars(extend("x-min" = 2))]
     pub image: Option<usize>,
     /// fft and huygens: image grid spacing [lens units] (1 / (2 × cutoff) if omitted and image is given)
@@ -555,21 +592,29 @@ impl Dist {
                 // 既定の格子で広がりを見て、細かい格子で求め直す
                 let r0 = run(128, None)?;
                 let d0 = r0.pixel.0.min(r0.pixel.1);
+                let half0 = (r0.i.nx().min(r0.i.ny()) / 2) as f64 * d0;
                 let reach = match max {
                     Some(m) => m,
-                    None => {
-                        let half0 = (r0.i.nx().min(r0.i.ny()) / 2) as f64 * d0;
+                    // 既定の格子に光がほぼ入っていれば、その中で 95 % を含む半径の 2 倍
+                    None if r0.enclosed >= COVERED => {
                         let sp = Spots::psf(&r0)?;
                         let at = sp.center(EnergyCenter::Chief);
                         sp.size(at, EnergyShape::Circle, 0.95)
                             .map_or(half0, |r| (2.0 * r).min(half0))
                     }
+                    // 収差が大きく既定の格子からはみ出す: 幾何のスポットの広がりで決める
+                    None => geo_reach(s, f, ws, d0).max(1.5 * half0),
                 };
-                let (ni, d) = if huy {
-                    fine_grid(d0 / 2.0, reach, 256)
+                // PSF が既定の格子からはみ出すときは既定の間隔（強度の帯域の標本化の間隔 1 / (2 × 遮断周波数)）のまま広げる。
+                // 細かくするのは升の中を一様とみなす誤りを小さい半径で減らすため（広い PSF では効かず、FFT が重くなるだけ）
+                let fine = if r0.enclosed < COVERED {
+                    1.0
+                } else if huy {
+                    2.0
                 } else {
-                    fine_grid(d0 / 4.0, reach, 1024)
+                    4.0
                 };
+                let (ni, d) = fine_grid(d0 / fine, reach, if huy { 256 } else { 1024 });
                 run(ni, Some(d))?
             }
             (image, pixel) => run(image.unwrap_or(128), pixel)?,
