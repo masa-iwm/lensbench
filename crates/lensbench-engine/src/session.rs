@@ -261,6 +261,16 @@ impl Session {
         self.rev.fetch_add(1, Ordering::AcqRel);
     }
 
+    /// 今の系の系ファイル（.json）の中身と、そのガラスのカタログのファイル（`serve --http` が埋め込みの窓へ系を写す）。
+    /// 系が無ければ None
+    pub fn system_file(&self) -> lensbench_core::Result<Option<(String, Vec<PathBuf>)>> {
+        let Ok((s, _)) = self.current() else {
+            return Ok(None);
+        };
+        let txt = lensbench_project::sysfile::to_string(&s, &[])?;
+        Ok(Some((txt, lensbench_project::sysfile::catalog_files(&s))))
+    }
+
     /// `gui_open` を受ける GUI を決める（`serve --gui` の GUI が起動したときに。None で外す）
     pub fn set_gui(&self, f: Option<GuiOpen>) {
         *self.gui.lock_ok() = f;

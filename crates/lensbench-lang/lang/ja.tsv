@@ -2029,6 +2029,10 @@ Address to listen on (127.0.0.1 by default; other addresses need --allow-remote)
 Port to listen on (0 picks a free port). The chosen port is printed on the first line	待ち受けるポート（0 で空いているポートを選択）。選択したポートは最初の行に出す
 File to write the chosen port number to (use with --port 0)	選択したポートの番号を書くファイル（--port 0 と一緒に使う）
 Accept connections from other than localhost (there is no authentication, so only on trusted networks). Requests then don't read or write files (only under --root if given)	localhost 以外からの接続を受ける（認証はないので信頼できるネットワークだけで）。このときは要求でファイルを読み書きしない（--root を与えればその下だけ）
+Also serve the web GUI on this port (0 picks a free port) so that other apps can show panels in a browser (gui_url gives the address)	Web 版の画面もこのポートで配り、別アプリがパネルをブラウザに出せるようにする（0 は空いているポート。アドレスは gui_url で）
+panel {cmd:?} is not an analysis name	panel {cmd:?} は解析の名前ではない
+gui_url needs the web server (start with lensbench serve --http <port>)	gui_url には Web の配信が要る（lensbench serve --http <ポート> で起動する）
+Folder of the web GUI served by --http (the output of scripts/build_web.sh; a web folder next to the executable by default)	--http で配る Web 版の画面のフォルダ（scripts/build_web.sh の出力。デフォルトは実行ファイルの隣の web フォルダ）
 Limit files read and written by requests to this folder (relative paths are from here)	要求で読み書きするファイルをこのフォルダの下に限る（相対パスはここから）
 Limit on the total size of the arrays in one request [bytes] (larger requests are refused and the connection closed)	1 つの要求の配列の合計の上限 [バイト]（超える要求は断って接続を閉じる）
 Listen on a pipe instead of TCP: a named pipe on Windows (\\.\pipe\NAME, same PC only), elsewhere a Unix domain socket at the path NAME	TCP の代わりにパイプで待ち受ける。Windows は名前付きパイプ（\\.\pipe\NAME、同じ PC だけ）、ほかは NAME のパスの Unix ドメインソケット

@@ -81,6 +81,57 @@ fn flat_path() -> PathBuf {
     lensbench_core::vfs::temp_dir().join("popup-doc.json")
 }
 
+/// `serve --http` が送った系の写し（how に `files: [[相対パス, バイト数], ...]`、bytes はその順につないだもの）: ファイルを
+/// 一時フォルダの下の serve/ に置き、読み方の相対パス（file・glass_dirs）をそこからにして、最初のファイルの中身を返す。
+/// files が無ければ（元のタブからの写し）そのまま
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn serve_files(how: &Value, bytes: Vec<u8>) -> Result<(Value, Vec<u8>), String> {
+    let Some(files) = how["files"].as_array() else {
+        return Ok((how.clone(), bytes));
+    };
+    let base = lensbench_core::vfs::temp_dir().join("serve");
+    let under = |p: &str| -> Result<PathBuf, String> {
+        let rel = std::path::Path::new(p);
+        if rel
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+        {
+            Ok(base.join(rel))
+        } else {
+            Err(format!("bad path in the copy: {p}"))
+        }
+    };
+    let mut at = 0;
+    let mut first = None;
+    for f in files {
+        let (Some(name), Some(n)) = (f[0].as_str(), f[1].as_u64()) else {
+            return Err("bad file list in the copy".into());
+        };
+        let body = bytes
+            .get(at..at + n as usize)
+            .ok_or("the copy is shorter than its file list")?;
+        at += n as usize;
+        let p = under(name)?;
+        if lensbench_core::vfs::read(&p).ok().as_deref() != Some(body) {
+            lensbench_core::vfs::write(&p, body).map_err(|e| format!("{}: {e}", p.display()))?;
+        }
+        first.get_or_insert_with(|| body.to_vec());
+    }
+    let mut how = how.clone();
+    let load = &mut how["load"];
+    if let Some(f) = load["file"].as_str() {
+        load["file"] = under(f)?.display().to_string().into();
+    }
+    if let Some(ds) = load["glass_dirs"].as_array_mut() {
+        for d in ds {
+            if let Some(s) = d.as_str() {
+                *d = under(s)?.display().to_string().into();
+            }
+        }
+    }
+    Ok((how, first.unwrap_or_default()))
+}
+
 /// 写しの要求（serde の形の method と params）を型の要求に戻す
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 fn wire_call(method: &str, params: &Value) -> Option<Call> {
@@ -268,6 +319,14 @@ impl Core {
             }
             Accept::Reload => {}
         }
+        let (how, bytes) = match serve_files(how, bytes) {
+            Ok(x) => x,
+            Err(e) => {
+                self.fail(e);
+                return true;
+            }
+        };
+        let how = &how;
         let Some(Call::Load(l)) = wire_call("load", &how["load"]) else {
             return true;
         };
@@ -304,6 +363,12 @@ impl App {
         self.calc = Some(crate::web_tabs::Calc::new(ctx, id, sid));
         self.c.popup_doc.copies.follower = true;
         self.dock = egui_dock::DockState::new(Vec::new());
+        // serve が配った埋め込みで解析を URL で指定したら、パネルは元から届くのを待たずに作る
+        if let Some((_, Some(cmd))) = crate::web_tabs::embed_of_location() {
+            let kind = Kind::Analysis(crate::layout::AnaCfg::new(&cmd));
+            self.dock = egui_dock::DockState::new(vec![Pane { id, kind }]);
+            self.c.rerun = Some(false);
+        }
         self.windows.clear();
         self.apply_dock_translations();
     }
@@ -433,14 +498,18 @@ impl App {
         egui::Panel::top("calc-bar").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(&title).strong());
-                if ui.small_button(tr("Back to the main tab")).clicked() {
+                // serve が配った窓（埋め込み）には戻す元のタブが無い
+                let embed = crate::web_tabs::embed_of_location().is_some();
+                if !embed && ui.small_button(tr("Back to the main tab")).clicked() {
                     crate::web_tabs::close_this();
                 }
                 if closed {
                     ui.label(
-                        RichText::new(tr(
-                            "The main tab was closed, so this panel no longer follows the system",
-                        ))
+                        RichText::new(tr(if embed {
+                            "The connection to lensbench serve was closed, so this panel no longer follows the system"
+                        } else {
+                            "The main tab was closed, so this panel no longer follows the system"
+                        }))
                         .small()
                         .color(theme::warn(ui.visuals())),
                     );

@@ -5,7 +5,8 @@
 //!   （最適化・公差・差し替え探索・ズーム）は設定と走りの写しも）を受けて自分で描く。窓でした操作は元のタブへ送り、
 //!   元のタブが当てる。長い計算は元のタブだけで回し、進み具合と結果を窓へ写す。元のタブが裏に回ってブラウザに止められても、
 //!   別の窓は描ける
-//! - 窓の側の運びは [`Link`] で差し替えられる（今は [`Broadcast`]: JSON は BroadcastChannel（[`CHANNEL`]）、
+//! - 窓の側の運びは [`Link`] で差し替えられる。`lensbench serve --http` が配ったページ（URL に `ws=1`）は [`WsLink`]
+//!   （serve の WebSocket。serve が元のタブの代わりに系の写しを送る、docs/serve.md）、ほかは [`Broadcast`]（JSON は BroadcastChannel（[`CHANNEL`]）、
 //!   バイト列は元のタブが開いた窓（`window.open` の戻り）へ `postMessage` で直に送り、バッファを写さずに渡す（transfer）。
 //!   別の窓は自分の窓の `message` で、同じ origin から来たものだけを受ける（[`Frames`]））。`sid` は元のタブごとの番号で、
 //!   同じページを 2 つ開いても混ざらない
@@ -38,6 +39,26 @@ pub(crate) fn panel_of_location() -> Option<(u64, String)> {
     let id = q.get("panel")?.parse().ok()?;
     let sid = q.get("main")?;
     Some((id, sid))
+}
+
+/// serve（`lensbench serve --http`）が配ったページの埋め込みか（`?panel=<id>&main=<合い言葉>&ws=1`）。そうなら
+/// serve の WebSocket の URL（同じ host の `/ws?main=<合い言葉>`）と、URL で指定した解析（`&cmd=spot` など）
+pub(crate) fn embed_of_location() -> Option<(String, Option<String>)> {
+    let w = web_sys::window()?;
+    let loc = w.location();
+    let q = web_sys::UrlSearchParams::new_with_str(&loc.search().ok()?).ok()?;
+    if q.get("ws").as_deref() != Some("1") {
+        return None;
+    }
+    let (_, sid) = panel_of_location()?;
+    let scheme = if loc.protocol().ok()? == "https:" {
+        "wss"
+    } else {
+        "ws"
+    };
+    let main = js_sys::encode_uri_component(&sid);
+    let url = format!("{scheme}://{}/ws?main={main}", loc.host().ok()?);
+    Some((url, q.get("cmd").filter(|c| !c.is_empty())))
 }
 
 /// このページが別の窓に出したパネルか（`?panel=`。元のタブの写しを持って自分で描く）
@@ -226,6 +247,93 @@ impl Link for Broadcast {
 
     fn take_bins(&mut self) -> Vec<Vec<u8>> {
         self.frames.as_ref().map(Frames::take).unwrap_or_default()
+    }
+}
+
+/// serve（`lensbench serve --http`）との運び: JSON はテキスト、写しはバイナリのフレーム。つながる前に送ったものは
+/// つながってから送る。切れたら元のタブを閉じたのと同じ知らせ（`closed`）を受けたことにする
+struct WsLink {
+    ws: web_sys::WebSocket,
+    inbox: Rc<RefCell<Vec<Value>>>,
+    bins: Rc<RefCell<Vec<Vec<u8>>>>,
+    queue: Rc<RefCell<Vec<String>>>,
+    _on: [Closure<dyn FnMut(web_sys::MessageEvent)>; 1],
+    _open: Closure<dyn FnMut()>,
+    _close: Closure<dyn FnMut()>,
+}
+
+impl WsLink {
+    fn new(ctx: &egui::Context, url: &str, sid: &str) -> Option<WsLink> {
+        let ws = web_sys::WebSocket::new(url).ok()?;
+        ws.set_binary_type(web_sys::BinaryType::Arraybuffer);
+        let inbox: Rc<RefCell<Vec<Value>>> = Rc::default();
+        let bins: Rc<RefCell<Vec<Vec<u8>>>> = Rc::default();
+        let queue: Rc<RefCell<Vec<String>>> = Rc::default();
+        let (i, b, c) = (inbox.clone(), bins.clone(), ctx.clone());
+        let on = Closure::<dyn FnMut(_)>::new(move |e: web_sys::MessageEvent| {
+            let d = e.data();
+            if let Some(v) = d.as_string().and_then(|s| serde_json::from_str(&s).ok()) {
+                i.borrow_mut().push(v);
+            } else if d.is_instance_of::<js_sys::ArrayBuffer>() {
+                b.borrow_mut().push(js_sys::Uint8Array::new(&d).to_vec());
+            }
+            c.request_repaint();
+        });
+        ws.set_onmessage(Some(on.as_ref().unchecked_ref()));
+        let (w2, q) = (ws.clone(), queue.clone());
+        let open = Closure::<dyn FnMut()>::new(move || {
+            for m in q.borrow_mut().drain(..) {
+                let _ = w2.send_with_str(&m);
+            }
+        });
+        ws.set_onopen(Some(open.as_ref().unchecked_ref()));
+        let (i, c, bye) = (
+            inbox.clone(),
+            ctx.clone(),
+            json!({ "sid": sid, "closed": true }),
+        );
+        let close = Closure::<dyn FnMut()>::new(move || {
+            i.borrow_mut().push(bye.clone());
+            c.request_repaint();
+        });
+        ws.set_onclose(Some(close.as_ref().unchecked_ref()));
+        Some(WsLink {
+            ws,
+            inbox,
+            bins,
+            queue,
+            _on: [on],
+            _open: open,
+            _close: close,
+        })
+    }
+}
+
+impl Drop for WsLink {
+    fn drop(&mut self) {
+        self.ws.set_onmessage(None);
+        self.ws.set_onopen(None);
+        self.ws.set_onclose(None);
+        let _ = self.ws.close();
+    }
+}
+
+impl Link for WsLink {
+    fn post(&self, v: &Value) {
+        let s = v.to_string();
+        if self.ws.ready_state() == web_sys::WebSocket::OPEN {
+            let _ = self.ws.send_with_str(&s);
+        } else if self.ws.ready_state() == web_sys::WebSocket::CONNECTING {
+            self.queue.borrow_mut().push(s);
+        }
+    }
+
+    fn take(&mut self) -> Vec<Value> {
+        std::mem::take(&mut *self.inbox.borrow_mut())
+    }
+
+    fn take_bins(&mut self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut *self.bins.borrow_mut())
     }
 }
 
@@ -483,9 +591,14 @@ pub(crate) struct Calc {
 
 impl Calc {
     pub(crate) fn new(ctx: &egui::Context, id: u64, sid: String) -> Calc {
-        Calc {
-            link: Broadcast::new(ctx, json!({ "sid": sid, "from": id, "bye": true }))
+        // serve が配ったページなら serve の WebSocket、ほかは同じブラウザの元のタブ
+        let link: Option<Box<dyn Link>> = match embed_of_location() {
+            Some((url, _)) => WsLink::new(ctx, &url, &sid).map(|l| Box::new(l) as Box<dyn Link>),
+            None => Broadcast::new(ctx, json!({ "sid": sid, "from": id, "bye": true }))
                 .map(|l| Box::new(l) as Box<dyn Link>),
+        };
+        Calc {
+            link,
             id,
             sid,
             closed: false,

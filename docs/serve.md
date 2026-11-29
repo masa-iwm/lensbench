@@ -70,6 +70,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `cancel` | | 処理している要求（読むだけの要求が並行に回っていれば、その全部）に途中でやめるよう頼む（待たずに答える。頼んだ要求があれば true）。解析は「中断した」のエラーで返る。最適化・公差・差し替え探索は止まらないことがあるので `stop` で止める |
 | `stop` | `what`（`optimize`・`tolerance`・`swap`） | 最適化・公差・差し替え探索を止め、そこまでの結果を返させる（待たずに答える） |
 | `gui_open` | `panel`（任意。パネルの種類） | 同じプロセスの GUI の窓を前に出す（`panel` を与えればそのパネルも）。待たずに答える。同じプロセスに GUI が無いとき（ふつうの `lensbench serve`）はエラー |
+| `gui_url` | `panel`（任意。解析のサブコマンドの名前、既定 `layout`） | `--http` で配っている Web 版の画面で、その解析のパネルを開く URL（`url`）。別アプリがブラウザ（埋め込みのブラウザ部品でもよい）で開く。下の「ブラウザに出す（--http）」。`--http` なしではエラー |
 | `load` | （下の節） | （下の節） |
 | `reload` | `history`（`load` と同じ） | 同じ読み方でファイルを読み直す（`set` で変えた値は捨てる）。別アプリがシステムのファイルを書き換えた後に |
 | `system` | | システムの概要（`load` と同じ。`notes` は読んだときの注意） |
@@ -273,6 +274,31 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 - `"grid": true`（CLI の `--grid`）で結果に格子 `grid` も入れる（番号 j·nx + i、行 j は +y の向きで j = 0 が下、データの無い画素は null）。GUI の図はこれを使う
 - 拡張の解析（`lensbench_engine::register`）は、システムの読み方（`Cx::source`）で別に読んだシステムにも読み込んだ後の変更が当たる
 
+### ブラウザに出す（--http）
+
+`--http PORT` で、Web 版の画面（`scripts/build_web.sh` の出力。`--web-dir`、既定は exe の隣の `web/`）も配る。
+別アプリは `gui_url` で受けた URL をブラウザで開くと、serve のシステムの解析のパネルが 1 枚の窓に出る。
+
+```sh
+lensbench serve system.zmx --http 7011                    # 最初の行に "http": 7011 が入る
+```
+
+```python
+lb = Client.spawn("system.zmx", args=["--http", "0"])   # 空いているポートで
+url = lb.gui_url("spot")    # "http://127.0.0.1:<port>/?panel=1&main=...&ws=1&cmd=spot"
+webbrowser.open(url)
+```
+
+- 窓は Web 版の「別の窓」と同じ作りで、計算は窓（ブラウザ）が自分でする。serve は WebSocket（`/ws`）で系の写しを送るだけで、
+  `set`・`edit`・`undo` などでシステムを変えるたびに送り直す（窓は追って解析し直す）。窓での設定（解析の種類・視野など）は窓の中だけ
+- 写すのは平たいシステムファイルと、そのガラスのカタログのファイル。プロジェクトの状態・構成の切り替え・膜のファイルは窓では使えない
+- 今出せるのは解析のパネル（`analyze` の名前）だけ
+- 安全のため:
+  - 既定は 127.0.0.1 だけで待ち受ける（`--host` と同じ。ほかは `--allow-remote` のときだけ）。Host の見出しが localhost の名前でなければ断る（DNS の付け替えで、よそのページから読ませない）
+  - WebSocket は URL の `main=` の token が合うときだけつなぐ。token は起動ごとの乱数で、`gui_url` の答えにだけ入る。同じ Host から開いたページ（Origin）だけ
+  - 画面のファイル（wasm・JS）は token なしで配る（中身は公開の Web 版と同じ）。窓に届くのはシステムで、窓から serve のシステムは変えられない
+  - `--allow-remote` では Host を確かめない。認証は token だけで通信は暗号化しないので、信頼できるネットワークだけで
+
 ### パイプ
 
 `--pipe NAME` で TCP の代わりにパイプで待ち受ける。書式・method は TCP と同じ。
@@ -330,6 +356,7 @@ with Client.spawn("system.zmx", glass_dirs=["catalogs"], threads=1) as lb:   # s
 `Client.spawn(..., pipe=True)` でパイプ、`lb.use_shm(128 << 20)` で共有メモリ（numpy が要る、`use_shm(0)` でやめる）。
 長い要求（`optimize`・`tolerance`・`swap`）を回している間は、`o = lb.another()` で別の接続を開いて `o.progress()`・`o.stop("tolerance")`・`o.cancel()` を送る（別のスレッドから）。
 表にない method も `lb.history()`・`lb.undo(steps=1)` のように名前で呼べる（キーワード引数が params、結果は `result`。名前は `describe` の `methods` で確かめる）。
+`lb.gui_url("spot")` は `--http` で起動した serve の解析のパネルの URL（上の「ブラウザに出す」）。
 `lb.interference(...)` は `analyze("interference", ...)` と同じ。`lb.plugin("spot", field=np.array(2.0))` でプラグインを呼ぶ
 （numpy の float64・complex128・bool はそのまま送る）。例: `examples/loop/serve_loop.py`（間隔を変えて再解析を繰り返し、往復の時間を出す。CI で回す）。
 

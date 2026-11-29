@@ -1,0 +1,1 @@
+- `lensbench serve --http PORT` also serves the web GUI, and the new `gui_url` method (Python `Client.gui_url`) gives the address of a browser window showing an analysis panel of the served system. The window computes by itself and follows every change of the system over a WebSocket (docs/serve.md, "ブラウザに出す").

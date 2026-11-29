@@ -294,6 +294,11 @@ class Client:
         """serve の版（version）・書式の版（protocol）・method の一覧（methods）・解析の一覧（analyses）"""
         return self.call("describe")[0]
 
+    def gui_url(self, panel: str = "layout") -> str:
+        """``serve --http`` で配っている Web 版の画面で、解析 panel（``spot`` など）のパネルを開く URL。
+        ブラウザで開くと、serve のシステムを追って解析を出す（docs/serve.md の「ブラウザに出す」）"""
+        return self.call("gui_url", {"panel": panel})[0]["url"]
+
     def __getattr__(self, name: str):
         """包みの無い method（undo・history・layout・optimize・swap など）は ``c.undo(steps=2)`` のように
         キーワード引数で呼べる（結果の dict を返す。配列を受け渡すものは call を使う）"""

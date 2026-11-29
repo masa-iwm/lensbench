@@ -10,6 +10,8 @@
 //!   プロセスを分ける（`--threads 1` で 1 プロセス 1 スレッドにできる）
 //! - 解析（`analyze`）は CLI のサブコマンドと同じ引数・同じ結果。系はファイルを読まず、読み込んだ系を使う
 
+mod http;
+
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -60,6 +62,12 @@ pub struct ServeArgs {
     /// Listen on a pipe instead of TCP: a named pipe on Windows (\\.\pipe\NAME, same PC only), elsewhere a Unix domain socket at the path NAME
     #[arg(long)]
     pipe: Option<String>,
+    /// Also serve the web GUI on this port (0 picks a free port) so that other apps can show panels in a browser (gui_url gives the address)
+    #[arg(long)]
+    http: Option<u16>,
+    /// Folder of the web GUI served by --http (the output of scripts/build_web.sh; a web folder next to the executable by default)
+    #[arg(long = "web-dir")]
+    web_dir: Option<PathBuf>,
 }
 
 /// 共有メモリを使ってよいか（--allow-remote では使わない）
@@ -333,12 +341,29 @@ pub fn serve(a: ServeArgs, threads: Option<usize>) -> lensbench_core::Result<()>
         };
         sess.open(spec, threads)?;
     }
+    // --http: Web 版の画面を配り、その窓へ系を写す（serve_http）。ポートは準備ができた知らせに足す
+    let http = match a.http {
+        Some(p) => Some(
+            http::start(
+                sess,
+                &a.host,
+                p,
+                a.web_dir.clone().unwrap_or_else(http::default_web_dir),
+                a.allow_remote,
+            )
+            .map_err(lensbench_core::Error::io_at(format!(
+                "can't listen on {}:{p}",
+                a.host
+            )))?,
+        ),
+        None => None,
+    };
     if let Some(name) = &a.pipe {
         let path = crate::serve_ipc::pipe_path(name);
         let ready = || {
             println!(
                 "{}",
-                json!({ "listening": path, "pipe": path, "version": lensbench_core::VERSION })
+                json!({ "listening": path, "pipe": path, "http": http, "version": lensbench_core::VERSION })
             );
             std::io::stdout().flush().ok();
             Ok(())
@@ -364,7 +389,7 @@ pub fn serve(a: ServeArgs, threads: Option<usize>) -> lensbench_core::Result<()>
     }
     println!(
         "{}",
-        json!({ "listening": addr.to_string(), "port": addr.port(), "version": lensbench_core::VERSION })
+        json!({ "listening": addr.to_string(), "port": addr.port(), "http": http, "version": lensbench_core::VERSION })
     );
     std::io::stdout().flush().ok();
     for c in l.incoming() {
@@ -419,15 +444,25 @@ fn connection(
         let method = m.head["method"].as_str().unwrap_or("").to_string();
         let params = m.head.get("params").cloned().unwrap_or(json!({}));
         let t0 = Instant::now();
-        let res = match m.shm_err {
-            Some(e) => Err(CallError {
-                code: -32602,
-                message: String::from(e),
-                kind: None,
-                data_code: None,
-            }),
-            None => sess.handle(&method, &params, m.bins, threads),
-        };
+        let res =
+            match m.shm_err {
+                Some(e) => Err(CallError {
+                    code: -32602,
+                    message: String::from(e),
+                    kind: None,
+                    data_code: None,
+                }),
+                // --http の窓の URL は serve が答える（場は知らない）
+                None if method == "gui_url" => http::gui_url(&params)
+                    .map(|v| (v, Vec::new()))
+                    .map_err(|message| CallError {
+                        code: -32000,
+                        message,
+                        kind: None,
+                        data_code: None,
+                    }),
+                None => sess.handle(&method, &params, m.bins, threads),
+            };
         let ms = t0.elapsed().as_secs_f64() * 1e3;
         match res {
             Ok((v, bins)) => {
