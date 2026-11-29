@@ -351,11 +351,37 @@ impl App {
                     {
                         c.popup_doc.copies.recv.hist = Some((h, web_time::Instant::now()));
                     }
+                    // 長い計算のパネルの写し: パネルが届いてから当てる（パネルの設定と写しは別の運びで来るので、
+                    // 写しが先に着くことがある）
+                    if v["tool"].is_object() {
+                        c.popup_doc.copies.recv.tool.pending.push(v["tool"].clone());
+                    }
                 }
             }
         }
         if let Some(f) = flat {
             self.calc_flat = f;
+        }
+        // 長い計算のパネル: 設定（揃っている設定として覚える）と走り
+        let kind0 = self
+            .dock
+            .iter_all_tabs()
+            .next()
+            .map(|(_, p)| p.kind.clone());
+        if let Some(kind) = kind0 {
+            let c = &mut self.c;
+            for tool in std::mem::take(&mut c.popup_doc.copies.recv.tool.pending) {
+                if tool["set"].is_object() {
+                    c.p.set_tool_set(&kind, &tool["set"]);
+                    c.popup_doc.copies.recv.tool.set = c.p.tool_set(&kind);
+                }
+                if let Ok(r) =
+                    serde_json::from_value::<super::tool_copy::ToolRun>(tool["run"].clone())
+                {
+                    c.p.set_tool_run(&kind, &r);
+                    c.popup_doc.copies.recv.tool.progress = r.progress;
+                }
+            }
         }
         if let Some(k) = &self.calc {
             if resend {
@@ -381,6 +407,10 @@ impl App {
         let waiting = match &kind {
             None => true,
             Some(Kind::History) => self.c.popup_doc.copies.recv.hist.is_none(),
+            Some(k) if super::tool_copy::is_tool(k) => {
+                self.c.popup_doc.copies.recv.tool.set.is_none()
+                    || (super::copy_panel::needs_combo(k) && !self.c.popup_doc.copies.recv.ready())
+            }
             Some(k) if super::copy_panel::needs_combo(k) => !self.c.popup_doc.copies.recv.ready(),
             Some(_) => self.c.sys.summary.is_none(),
         };
@@ -446,7 +476,13 @@ impl App {
         }
         // この窓で当てるのは文書を変えない操作だけ。文書を変える操作は元のタブへ送り、当てた結果が写しで戻る
         use super::copy_panel::{Fwd, ViewCopy};
-        let mut fwd: Vec<Fwd> = self.c.msgs.iter().filter_map(Fwd::from_msg).collect();
+        let mut fwd: Vec<Fwd> = Vec::new();
+        // 長い計算のパネルの設定が変わった: 操作（「解く」など）より先に送る（元のタブは同じ設定で走らせる）
+        if let Some(k) = kind.as_ref() {
+            let now = self.c.p.tool_set(k);
+            fwd.extend(self.c.popup_doc.copies.recv.tool.changed(k, now));
+        }
+        fwd.extend(self.c.msgs.iter().filter_map(Fwd::from_msg));
         // カタログから足した玉の像面合わせの印・見え方（選んだ要素・今のセル・自動の作り直し）も元のタブへ
         if std::mem::take(&mut self.c.doc.refocus) {
             fwd.push(Fwd::Refocus);
@@ -484,6 +520,12 @@ impl App {
         if let (Some(k), Some(v)) = (self.calc.as_mut(), pane) {
             k.set_title(&title);
             k.send_pane(v);
+            // 長い計算が走っている間は知らせを細かくし、元のタブに進み具合を送らせる（裏に回った元のタブも
+            // 知らせを受けて動く）
+            k.fast = kind
+                .as_ref()
+                .and_then(|kd| self.c.p.tool_run(kd, Value::Null))
+                .is_some_and(|(r, _)| r.running);
         }
     }
 }

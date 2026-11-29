@@ -798,3 +798,16 @@ pub(crate) fn recent_label(f: &str) -> String {
     let sep = if f.contains('\\') { '\\' } else { '/' };
     format!("…{sep}{}{sep}{}", parts[n - 2], parts[n - 1])
 }
+
+/// 見本の名前（例題のプロジェクトはファイル名、tests/refs の系はフォルダの名前）
+fn sample_name(f: &str) -> String {
+    let p = Path::new(f);
+    let stem = p
+        .file_stem()
+        .map(|x| x.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    match p.parent().and_then(|d| d.file_name()) {
+        Some(d) if stem == "system" => d.to_string_lossy().into_owned(),
+        _ => stem,
+    }
+}

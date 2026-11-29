@@ -46,6 +46,9 @@ pub(crate) struct VarRow {
 /// 選べる状態: (.zmx の構成の番号か, 名前)
 pub(crate) type Cand = (bool, String);
 
+/// 設定は serde で往復する（Web 版の別の窓との写し）。走り・結果・表の選択は写さない
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct ZoomPanel {
     pub states: BTreeMap<String, StateRow>,
     pub vars: Vec<VarRow>,
@@ -57,11 +60,16 @@ pub(crate) struct ZoomPanel {
     pub rings: usize,
     pub iters: usize,
     pub tol: f64,
+    #[serde(skip)]
     pub running: bool,
-    pub result: Option<ZoomView>,
+    #[serde(skip)]
+    pub result: Option<std::sync::Arc<ZoomView>>,
+    #[serde(skip)]
     pub error: Option<String>,
     /// 状態・変数の表の選択と書き換え中の文字
+    #[serde(skip)]
     pub states_sheet: SheetState,
+    #[serde(skip)]
     pub vars_sheet: SheetState,
 }
 
@@ -140,6 +148,19 @@ impl ZoomPanel {
                 ..ZoomPanel::default()
             };
         }
+    }
+
+    /// 写した設定（[`ZoomPanel`] の serde の形）を当てる。走り・結果・表の選択は残す。読めなければ何もしない
+    pub(crate) fn set_copy(&mut self, v: &Value) {
+        let Ok(mut n) = serde_json::from_value::<ZoomPanel>(v.clone()) else {
+            return;
+        };
+        n.running = self.running;
+        n.result = self.result.take();
+        n.error = self.error.take();
+        n.states_sheet = std::mem::take(&mut self.states_sheet);
+        n.vars_sheet = std::mem::take(&mut self.vars_sheet);
+        *self = n;
     }
 
     /// serve の zoom の params。cands は選べる状態（並びの順に解く）
@@ -549,7 +570,7 @@ mod tests {
             },
         );
         p.pmag = true;
-        p.result = Some(ZoomView::default());
+        p.result = Some(std::sync::Arc::new(ZoomView::default()));
         let v = p.saved().unwrap();
         let mut q = ZoomPanel::default();
         q.restore(&v);

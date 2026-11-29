@@ -196,6 +196,50 @@ fn now_ms() -> f64 {
     js_sys::Date::now()
 }
 
+// ---- 運び
+
+/// 写しを持つ別の窓が元（元のタブ）とやりとりする運び。中身（`sid`・宛先の付いた JSON と、印の付いたバイト列）は
+/// 運びによらず同じなので、運びだけを差し替えられる（今は [`Broadcast`]。serve から配る窓では WebSocket を載せる）
+pub(crate) trait Link {
+    /// 元へ JSON を送る
+    fn post(&self, v: &Value);
+    /// 届いた JSON（元のタブからの知らせ）
+    fn take(&mut self) -> Vec<Value>;
+    /// 届いたバイト列（系・組合せの写し）
+    fn take_bins(&mut self) -> Vec<Vec<u8>>;
+}
+
+/// 同じブラウザの元のタブとの運び: JSON は BroadcastChannel（[`CHANNEL`]）、バイト列は元のタブが開いた窓へ
+/// 直に `postMessage`（[`Frames`]）
+struct Broadcast {
+    chan: Chan,
+    frames: Option<Frames>,
+}
+
+impl Broadcast {
+    /// bye はページを閉じるときに送るもの
+    fn new(ctx: &egui::Context, bye: Value) -> Option<Broadcast> {
+        Some(Broadcast {
+            chan: Chan::new(ctx, CHANNEL, Some(bye))?,
+            frames: Frames::new(ctx),
+        })
+    }
+}
+
+impl Link for Broadcast {
+    fn post(&self, v: &Value) {
+        self.chan.post(v);
+    }
+
+    fn take(&mut self) -> Vec<Value> {
+        self.chan.take()
+    }
+
+    fn take_bins(&mut self) -> Vec<Vec<u8>> {
+        self.frames.as_ref().map(Frames::take).unwrap_or_default()
+    }
+}
+
 // ---- 元のタブ
 
 /// 元のタブで起きたこと
@@ -903,8 +947,8 @@ pub(crate) enum CalcEv {
 
 /// 別の窓（解析のパネル）: 元のタブから系とパネルの設定を受ける口。計算と描くのは画面（`App`）が自分で
 pub(crate) struct Calc {
-    chan: Option<Chan>,
-    frames: Option<Frames>,
+    /// 元のタブとの運び（無ければ何も受けず送らない）
+    link: Option<Box<dyn Link>>,
     pub id: u64,
     sid: String,
     /// 元のタブを閉じた
@@ -917,17 +961,15 @@ pub(crate) struct Calc {
     title: String,
     /// 最後に送った、ポインタを押しているか・入力を受けている欄
     busy: (bool, Option<u64>),
+    /// 長い計算が走っている（知らせを 0.2 秒ごとにし、元のタブに進み具合を送らせる）
+    pub fast: bool,
 }
 
 impl Calc {
     pub(crate) fn new(ctx: &egui::Context, id: u64, sid: String) -> Calc {
         Calc {
-            chan: Chan::new(
-                ctx,
-                CHANNEL,
-                Some(json!({ "sid": sid, "from": id, "bye": true })),
-            ),
-            frames: Frames::new(ctx),
+            link: Broadcast::new(ctx, json!({ "sid": sid, "from": id, "bye": true }))
+                .map(|l| Box::new(l) as Box<dyn Link>),
             id,
             sid,
             closed: false,
@@ -935,6 +977,7 @@ impl Calc {
             pane: None,
             title: String::new(),
             busy: (false, None),
+            fast: false,
         }
     }
 
@@ -950,10 +993,10 @@ impl Calc {
     /// （元のタブは知らせが途切れると窓を閉じたとみる）
     pub(crate) fn events(&mut self, ctx: &egui::Context) -> Vec<CalcEv> {
         let mut out = Vec::new();
-        let Some(c) = &self.chan else {
+        let Some(c) = self.link.as_mut() else {
             return out;
         };
-        for b in self.frames.as_ref().map(Frames::take).unwrap_or_default() {
+        for b in c.take_bins() {
             if let Some((sid, to, rest)) = split_head(COPY, &b) {
                 if sid == self.sid && to == self.id {
                     if let Ok(v) = serde_json::from_slice::<Value>(rest) {
@@ -989,7 +1032,11 @@ impl Calc {
             }
         }
         let t = now_ms();
-        let every = if self.pane.is_none() { 1000.0 } else { 2000.0 };
+        let every = match (self.pane.is_none(), self.fast) {
+            (true, _) => 1000.0,
+            (false, true) => 200.0,
+            (false, false) => 2000.0,
+        };
         if !self.closed && t - self.hello >= every {
             self.hello = t;
             let mut m = json!({ "sid": self.sid, "from": self.id });
@@ -1004,14 +1051,14 @@ impl Calc {
 
     /// 写した文書を読めなかったと元のタブへ知らせる（平たい系ファイルで送り直してもらう）
     pub(crate) fn ask_flat(&self) {
-        if let Some(c) = &self.chan {
+        if let Some(c) = &self.link {
             c.post(&json!({ "sid": self.sid, "from": self.id, "flat": true }));
         }
     }
 
     /// 届いた写しが前のものと続かなかったと元のタブへ知らせる（全部を送り直してもらう）
     pub(crate) fn ask_resend(&self) {
-        if let Some(c) = &self.chan {
+        if let Some(c) = &self.link {
             c.post(&json!({ "sid": self.sid, "from": self.id, "resend": true }));
         }
     }
@@ -1028,14 +1075,14 @@ impl Calc {
         if !ops.is_empty() {
             m["ops"] = ops.into();
         }
-        if let Some(c) = &self.chan {
+        if let Some(c) = &self.link {
             c.post(&m);
         }
     }
 
     /// 届いた組合せの写しが前のものと続かなかったと元のタブへ知らせる（全部を送り直してもらう）
     pub(crate) fn ask_recopy(&self) {
-        if let Some(c) = &self.chan {
+        if let Some(c) = &self.link {
             c.post(&json!({ "sid": self.sid, "from": self.id, "recopy": true }));
         }
     }
@@ -1045,7 +1092,7 @@ impl Calc {
         if self.pane.as_ref() == Some(&pane) || self.closed {
             return;
         }
-        if let Some(c) = &self.chan {
+        if let Some(c) = &self.link {
             c.post(&json!({ "sid": self.sid, "from": self.id, "pane": pane }));
         }
         self.pane = Some(pane);

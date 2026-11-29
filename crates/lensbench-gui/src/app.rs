@@ -40,6 +40,7 @@ mod lens_data_ui;
 mod take;
 #[cfg(any(target_arch = "wasm32", test))]
 mod test_state;
+mod tool_copy;
 mod tool_ui;
 mod tour_steps;
 #[cfg(test)]
@@ -471,19 +472,6 @@ pub(crate) struct App {
     /// Web 版（解析のパネルの別の窓）: 今の系は平たい系ファイルで受けた（読めなくても送り直しを頼まない）
     #[cfg(target_arch = "wasm32")]
     calc_flat: bool,
-}
-
-/// 見本の名前（例題のプロジェクトはファイル名、tests/refs の系はフォルダの名前）
-fn sample_name(f: &str) -> String {
-    let p = Path::new(f);
-    let stem = p
-        .file_stem()
-        .map(|x| x.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    match p.parent().and_then(|d| d.file_name()) {
-        Some(d) if stem == "system" => d.to_string_lossy().into_owned(),
-        _ => stem,
-    }
 }
 
 /// 窓のアイコン（assets/icon.png、元は icon.svg: 両凸レンズで平行光が 1 点に集まる）

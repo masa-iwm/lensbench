@@ -361,7 +361,24 @@ impl App {
             .retain(|id, _| open.contains(id));
         for w in &self.windows {
             let id = w.pane.id;
-            if !t.is_calc(id) || !copy_panel::needs_combo(&w.pane.kind) {
+            if !t.is_calc(id) {
+                continue;
+            }
+            // 長い計算のパネル: 設定と走り（進み具合・結果）
+            if super::tool_copy::is_tool(&w.pane.kind) {
+                let c = &mut self.c;
+                let progress = c.tool_progress(&w.pane.kind);
+                if let Some(v) =
+                    c.popup_doc
+                        .copies
+                        .sync
+                        .tool
+                        .copy_for(id, &c.p, &w.pane.kind, progress)
+                {
+                    t.send_copy(id, &json!({ "tool": v }));
+                }
+            }
+            if !copy_panel::needs_combo(&w.pane.kind) {
                 continue;
             }
             let c = &mut self.c;

@@ -601,8 +601,10 @@ impl Core {
                     Some(Answer::Zoom(r)) => Ok(*r),
                     _ => views::read::<views::ZoomView>(&v),
                 };
-                (self.p.zoom.result, self.p.zoom.error) =
-                    r.map_or_else(|e| (None, Some(String::from(e))), |r| (Some(r), None));
+                (self.p.zoom.result, self.p.zoom.error) = r.map_or_else(
+                    |e| (None, Some(String::from(e))),
+                    |r| (Some(std::sync::Arc::new(r)), None),
+                );
             }
             _ => {}
         }

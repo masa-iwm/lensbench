@@ -44,6 +44,14 @@ impl App {
             "sel": c.p.combo_view.sel(),
             "lenses": c.browser.lenses.len(),
             "hist": c.undo_list(true).len(),
+            // 長い計算のパネル（別の窓は元のタブの写し）: 設定の 1 つと走り
+            "zoom": {
+                "steps": c.p.zoom.steps,
+                "running": c.p.zoom.running,
+                "result": c.p.zoom.result.is_some(),
+                "error": c.p.zoom.error,
+                "ready": c.popup_doc.copies.recv.tool.set.is_some(),
+            },
         })
     }
 

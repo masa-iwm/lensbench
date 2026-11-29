@@ -12,25 +12,26 @@
 
 use super::*;
 
-/// 別の窓が元のタブの写しを持って自分で描くパネルか。ほかのパネル（最適化・公差・差し替え探索・ズーム。
-/// 長い計算を元のタブで回すもの）は、元のタブが描いて画面を送る
+/// 別の窓が元のタブの写しを持って自分で描くパネルか。長い計算のパネルは設定と走りも写す（[`super::tool_copy`]）。
+/// ほかのパネル（まだ写しにしていない長い計算のパネル）は、元のタブが描いて画面を送る
 pub(super) fn copies(kind: &Kind) -> bool {
-    matches!(
-        kind,
-        Kind::Analysis(_)
-            | Kind::System
-            | Kind::SysSettings
-            | Kind::LensData
-            | Kind::MultiConfig
-            | Kind::History
-            | Kind::Layout
-            | Kind::Catalog
-    )
+    super::tool_copy::is_tool(kind)
+        || matches!(
+            kind,
+            Kind::Analysis(_)
+                | Kind::System
+                | Kind::SysSettings
+                | Kind::LensData
+                | Kind::MultiConfig
+                | Kind::History
+                | Kind::Layout
+                | Kind::Catalog
+        )
 }
 
-/// 組合せの写しも要るパネルか（解析のパネルは系の写しだけで描ける）
+/// 組合せの写しも要るパネルか（解析・ズームのパネルは系の写しだけで描ける）
 pub(super) fn needs_combo(kind: &Kind) -> bool {
-    copies(kind) && !matches!(kind, Kind::Analysis(_))
+    copies(kind) && !matches!(kind, Kind::Analysis(_) | Kind::Zoom)
 }
 
 /// 別の窓から元のタブへ送る操作（[`Msg`] のうち文書・元のタブの状態を変えるもの）
@@ -102,6 +103,15 @@ pub(super) enum Fwd {
     View {
         view: ViewCopy,
     },
+    /// 長い計算のパネル kind の設定が変わった（[`super::tool_copy`]、パネルの serde の形）
+    Tool {
+        kind: Kind,
+        set: Value,
+    },
+    /// ズームの軌跡を解く（serve の zoom の params）
+    Zoom {
+        params: Value,
+    },
 }
 
 /// 窓の間で写す見え方: 組合せの図で選んだ要素、面の表の今のセル、組合せを変えたら自動で系を作り直すか
@@ -166,6 +176,7 @@ impl Fwd {
             },
             Msg::Catalog(catalog::Action::New) => Fwd::New,
             Msg::Catalog(catalog::Action::Build(p)) => Fwd::CatalogBuild { project: p.clone() },
+            Msg::Zoom(p) => Fwd::Zoom { params: p.clone() },
             _ => return None,
         })
     }
@@ -191,7 +202,8 @@ impl Fwd {
             Fwd::FocusKind { kind } => Msg::FocusKind(kind),
             Fwd::Folders => Msg::Folders,
             Fwd::CatalogBuild { project } => Msg::Catalog(catalog::Action::Build(project)),
-            Fwd::Refocus | Fwd::View { .. } => return None,
+            Fwd::Zoom { params } => Msg::Zoom(params),
+            Fwd::Refocus | Fwd::View { .. } | Fwd::Tool { .. } => return None,
         })
     }
 }
@@ -205,6 +217,11 @@ impl Core {
                 view.apply(self);
                 // 送ってきた窓には送り返さない（ほかの窓には送る）
                 self.popup_doc.copies.sync.view.insert(id, view);
+            }
+            Fwd::Tool { kind, set } => {
+                self.p.set_tool_set(&kind, &set);
+                // 送ってきた窓には送り返さない
+                self.popup_doc.copies.sync.tool.got(id, set);
             }
             f => {
                 if let Some(m) = f.into_msg() {
@@ -317,6 +334,8 @@ pub(super) struct CopySync {
     hist: HashMap<u64, HistCopy>,
     /// 窓 id → 送った（窓から受けた）見え方
     view: HashMap<u64, ViewCopy>,
+    /// 長い計算のパネルの設定と走り
+    pub tool: super::tool_copy::ToolSync,
 }
 
 impl CopySync {
@@ -325,6 +344,7 @@ impl CopySync {
         self.combo.retain(|id, _| keep.contains(id));
         self.hist.retain(|id, _| keep.contains(id));
         self.view.retain(|id, _| keep.contains(id));
+        self.tool.retain(keep);
     }
 
     /// 窓 id が始まり直した・写しが続かなかった: 次は全部を送る
@@ -332,6 +352,7 @@ impl CopySync {
         self.combo.remove(&id);
         self.hist.remove(&id);
         self.view.remove(&id);
+        self.tool.restart(id);
     }
 
     /// 窓 id に送る組合せ（版 rev の combo）。前に送った版と同じなら None。前に送っていれば変わった所だけ
@@ -380,6 +401,8 @@ pub(super) struct CopyRecv {
     pub hist: Option<(HistCopy, web_time::Instant)>,
     /// 元のタブと揃っている見え方（受けたか、送ったもの）
     pub view: Option<ViewCopy>,
+    /// 長い計算のパネルの設定と進み具合
+    pub tool: super::tool_copy::ToolRecv,
 }
 
 impl CopyRecv {
@@ -453,6 +476,7 @@ mod tests {
             Msg::FocusKind(Kind::SysSettings),
             Msg::Folders,
             Msg::Catalog(catalog::Action::Build(json!({ "surfaces": [] }))),
+            Msg::Zoom(json!({ "steps": 2 })),
         ];
         for m in msgs {
             let f = Fwd::from_msg(&m).unwrap_or_else(|| panic!("{m:?}"));

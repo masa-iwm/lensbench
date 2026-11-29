@@ -200,6 +200,33 @@ if (!process.env.NO_POPUP) {
     }
   }
 }
+// 長い計算のパネル（ズーム）の別の窓: 設定は窓と元のタブで写し合い、「解く」は元のタブが回して走り・結果が窓に戻る
+if (!process.env.NO_POPUP) {
+  const popupP = context.waitForEvent("page", { timeout: 60000 });
+  const moved = await page.evaluate(async () => (await import("./lensbench_web.js")).test_detach_panel('"Zoom"'));
+  for (let i = 0; i < 5; i++) await page.mouse.move(300 + 10 * i, 360);
+  const popup = moved ? await popupP.catch(() => null) : null;
+  if (!popup) errors.push(`ズームの別の窓が開かない（${JSON.stringify(await state())}）`);
+  else {
+    watch(popup, "ズームの窓: ");
+    await popup.waitForFunction(() => !document.getElementById("msg"), null, { timeout: 120000 }).catch(() => {});
+    const z0 = await settle("ズームの窓が設定を受ける", s => s.calc_window && s.zoom.ready && s.system, 120000, popup);
+    const steps = z0.zoom.steps + 3;
+    const send = async o => {
+      await popup.evaluate(async j => (await import("./lensbench_web.js")).test_send(j), JSON.stringify(o));
+      for (let i = 0; i < 3; i++) await popup.mouse.move(200 + 10 * i, 240);
+    };
+    // 窓で設定を変えたことにする（窓は揃っている設定と違えば元のタブへ送る）
+    // （欄の無い設定は既定のまま読む）
+    await send({ op: "tool", kind: "Zoom", set: { steps } });
+    await settle("窓の設定が元のタブに写る", s => s.zoom.steps === steps);
+    // 解く（元のタブが回し、結果か誤りが窓に戻る）
+    await send({ op: "zoom", params: { configs: [1], vars: [{ name: "3.t" }], steps: 1 } });
+    await settle("元のタブがズームを回し終える", s => !s.zoom.running && (s.zoom.result || s.zoom.error), 120000);
+    const zw = await settle("ズームの結果が窓に写る", s => !s.zoom.running && (s.zoom.result || s.zoom.error), 60000, popup);
+    console.log(`ズーム（窓）: 結果 ${zw.zoom.result}、誤り ${zw.zoom.error}`);
+  }
+}
 console.log(`画面が止まった最長 ${gap.toFixed(0)} ms`);
 await page.screenshot({ path: shot });
 await browser.close();
