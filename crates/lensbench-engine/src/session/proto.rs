@@ -6,6 +6,7 @@ pub const METHODS: &[&str] = &[
     "progress",
     "cancel",
     "stop",
+    "gui_open",
     "describe",
     "shutdown",
     "echo",

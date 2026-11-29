@@ -13,7 +13,6 @@
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::Arc;
 use web_time::Instant;
 
 use clap::Args;
@@ -318,7 +317,8 @@ pub fn serve(a: ServeArgs, threads: Option<usize>) -> lensbench_core::Result<()>
         (None, true) => Files::Deny,
         (None, false) => Files::Any,
     };
-    let sess = Arc::new(Session::with_files(files));
+    // プロセスで共通の場（同じプロセスの GUI（serve --gui）も同じ系を見る）
+    let sess: &'static Session = lensbench_engine::init_global(files)?;
     let _ = SHM_OK.set(!a.allow_remote);
     let limit = a.max_request_bytes;
     if let Some(f) = &a.file {
@@ -346,7 +346,7 @@ pub fn serve(a: ServeArgs, threads: Option<usize>) -> lensbench_core::Result<()>
         return crate::serve_ipc::listen_pipe(&path, ready, move |r, w, f| {
             let r = BufReader::with_capacity(1 << 16, r);
             let w = BufWriter::with_capacity(1 << 16, w);
-            if let Err(e) = connection(&sess, r, w, &*f, threads, limit) {
+            if let Err(e) = connection(sess, r, w, &*f, threads, limit) {
                 eprintln!(
                     "{}",
                     lensbench_core::i18n::tr(&format!("lensbench serve: connection: {e}"))
@@ -370,9 +370,8 @@ pub fn serve(a: ServeArgs, threads: Option<usize>) -> lensbench_core::Result<()>
     for c in l.incoming() {
         match c {
             Ok(c) => {
-                let sess = sess.clone();
                 std::thread::spawn(move || {
-                    if let Err(e) = tcp_connection(&sess, c, threads, limit) {
+                    if let Err(e) = tcp_connection(sess, c, threads, limit) {
                         eprintln!(
                             "{}",
                             lensbench_core::i18n::tr(&format!("lensbench serve: connection: {e}"))

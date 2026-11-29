@@ -16,6 +16,7 @@ mod search;
 mod serve;
 mod serve_ipc;
 mod serve_optimize;
+mod serve_rev;
 mod serve_swap;
 mod serve_tolerance;
 mod user_catalog;

@@ -9,6 +9,7 @@
 use lensbench_core::{LockExt, RwLockExt};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use web_time::Instant;
 
@@ -190,7 +191,14 @@ pub struct Session {
     opt_run: optim::JobSlot,
     tol_run: optim::JobSlot,
     swap_run: optim::JobSlot,
+    /// 系・元に戻す段の版（読み込み・set・edit・元に戻すなど、系か段を変えるたびに 1 上がる。[`Session::rev`]）
+    rev: AtomicU64,
+    /// `gui_open` を受ける同じプロセスの GUI（[`Session::set_gui`]。無ければ `gui_open` は誤り）
+    gui: Mutex<Option<GuiOpen>>,
 }
+
+/// `gui_open` の params を受けて GUI の窓を出す関数（返す値は `gui_open` の結果、誤りは文）
+pub type GuiOpen = Box<dyn Fn(&Value) -> Result<Value, String> + Send + Sync>;
 
 impl Default for Session {
     fn default() -> Self {
@@ -198,10 +206,20 @@ impl Default for Session {
     }
 }
 
+static GLOBAL: std::sync::OnceLock<Session> = std::sync::OnceLock::new();
+
 /// プロセスで共通の場（GUI・[`call`] など場を渡さない関数が使う）
 pub fn global() -> &'static Session {
-    static G: std::sync::OnceLock<Session> = std::sync::OnceLock::new();
-    G.get_or_init(Session::default)
+    GLOBAL.get_or_init(Session::default)
+}
+
+/// 要求で与えたパスの扱いを決めて、プロセスで共通の場を作る（serve が、同じプロセスの GUI と同じ場を使うように、
+/// 共通の場を使う前に呼ぶ）。もう作ってあれば誤り
+pub fn init_global(files: Files) -> lensbench_core::Result<&'static Session> {
+    GLOBAL
+        .set(Session::with_files(files))
+        .map_err(|_| "the shared session was already created")?;
+    Ok(global())
 }
 
 impl Session {
@@ -222,7 +240,26 @@ impl Session {
             opt_run: Default::default(),
             tol_run: Default::default(),
             swap_run: Default::default(),
+            rev: AtomicU64::new(0),
+            gui: Mutex::new(None),
         }
+    }
+
+    /// 系・元に戻す段の版。読み込み・set・edit・元に戻す・やり直す・最適化の反映など、系か段を変えるたびに上がる
+    /// （読むだけの要求・ファイルの書き出しでは変わらない）。同じプロセスの GUI が、外（serve の接続）からの変更に
+    /// 追いつくのに使う
+    pub fn rev(&self) -> u64 {
+        self.rev.load(Ordering::Acquire)
+    }
+
+    /// 系か段を変えた（[`Session::rev`] を上げる）
+    fn bump(&self) {
+        self.rev.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// `gui_open` を受ける GUI を決める（`serve --gui` の GUI が起動したときに。None で外す）
+    pub fn set_gui(&self, f: Option<GuiOpen>) {
+        *self.gui.lock_ok() = f;
     }
 
     /// 系を読んで場に置く（起動の引数で与えた系。要求で与えたパスの扱いは当てない）
@@ -294,6 +331,7 @@ fn store(sess: &Session, r: ReadFile, spec: LoadSpec) {
         hist: History::default(),
         last_set: None,
     });
+    sess.bump();
 }
 
 /// 読み込んだ系を置く。h が Push なら前の系を段に積み、Keep なら段はそのまま
@@ -326,6 +364,8 @@ fn store_loaded(sess: &Session, r: ReadFile, spec: LoadSpec, h: LoadHistory, rel
     x.log = Vec::new();
     x.last_set = None;
     *g = Some(x);
+    drop(g);
+    sess.bump();
 }
 
 mod answer;
@@ -410,6 +450,8 @@ fn store_changed(sess: &Session, sys: System, spec: LoadSpec, c: Change) {
     x.sys = Arc::new(sys);
     x.spec = spec;
     *g = Some(x);
+    drop(g);
+    sess.bump();
 }
 
 /// 面を足す・消す edit か（面の番号がずれる）
@@ -440,6 +482,7 @@ fn step_history(sess: &Session, back: bool) -> Result<Value, RpcErr> {
     x.notes = snap.notes;
     x.log = snap.log;
     x.last_set = None;
+    sess.bump();
     let hash = lensbench_project::sysfile::system_hash(&x.sys).map_err(RpcErr::app)?;
     let mut v = history_json(x);
     v["surfaces"] = json!(x.sys.surfaces.len());
@@ -723,39 +766,50 @@ fn dispatch_req(
 /// `cancel`（処理している要求に途中でやめるよう頼む。解析は「中断した」の誤りで返る）、
 /// `stop`（`what` の最適化・公差・差し替え探索を止め、そこまでの結果を返させる）
 fn status(sess: &Session, method: &str, p: &Value) -> Option<Result<Reply, RpcErr>> {
-    let r = match method {
-        "progress" => json!({
-            "running": !sess.running.lock_ok().is_empty(),
-            "optimize": sess.optimize_progress(),
-            "tolerance": sess.tolerance_progress(),
-            "swap": sess.swap_progress(),
-        }),
-        "cancel" => {
-            let r = sess.running.lock_ok();
-            r.iter().for_each(|t| t.cancel());
-            json!(!r.is_empty())
-        }
-        "stop" => match p["what"].as_str() {
-            Some("optimize") => {
-                sess.optimize_cancel();
-                json!(true)
+    let r =
+        match method {
+            "progress" => json!({
+                "running": !sess.running.lock_ok().is_empty(),
+                "optimize": sess.optimize_progress(),
+                "tolerance": sess.tolerance_progress(),
+                "swap": sess.swap_progress(),
+            }),
+            "cancel" => {
+                let r = sess.running.lock_ok();
+                r.iter().for_each(|t| t.cancel());
+                json!(!r.is_empty())
             }
-            Some("tolerance") => {
-                sess.tolerance_cancel();
-                json!(true)
-            }
-            Some("swap") => {
-                sess.swap_cancel();
-                json!(true)
-            }
-            _ => {
-                return Some(Err(RpcErr::params(
-                    "stop what must be optimize, tolerance or swap",
-                )))
-            }
-        },
-        _ => return None,
-    };
+            // 同じプロセスの GUI の窓を出す（serve --gui のとき。GUI の画面のスレッドへ頼むだけで待たない）
+            "gui_open" => match sess.gui.lock_ok().as_ref() {
+                Some(f) => match f(p) {
+                    Ok(v) => v,
+                    Err(e) => return Some(Err(RpcErr::params(e))),
+                },
+                None => return Some(Err(RpcErr::app(
+                    "gui_open needs a GUI in the same process (start with lensbench serve --gui)",
+                ))),
+            },
+            "stop" => match p["what"].as_str() {
+                Some("optimize") => {
+                    sess.optimize_cancel();
+                    json!(true)
+                }
+                Some("tolerance") => {
+                    sess.tolerance_cancel();
+                    json!(true)
+                }
+                Some("swap") => {
+                    sess.swap_cancel();
+                    json!(true)
+                }
+                _ => {
+                    return Some(Err(RpcErr::params(
+                        "stop what must be optimize, tolerance or swap",
+                    )))
+                }
+            },
+            _ => return None,
+        };
     Some(Ok((r, Vec::new())))
 }
 

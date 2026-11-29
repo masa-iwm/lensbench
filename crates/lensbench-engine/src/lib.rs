@@ -24,10 +24,10 @@ pub use ext::Extensions;
 pub use load::{builtin_plugins, SysSpec};
 pub use registry::{analyses, builtin_analyses, register};
 pub use session::{
-    browse, call, call_answer, call_arrays, catalog, global, note_panic, optimize_cancel,
-    optimize_progress, preview, preview_layout, range_system, request, swap_cancel, swap_progress,
-    tolerance_cancel, tolerance_progress, AnalyzeReq, Answer, Arrays, Bin, BrowseReq, CadStepReq,
-    CallError, CatalogAddReq, CatalogEditReq, CatalogFillReq, Data, Files, GetReq, LayoutExportReq,
-    LayoutReq, LoadHistory, LoadReq, PluginInput, PluginReq, PluginValue, Request, SearchReq,
-    Session, ThermalReq, TraceReq,
+    browse, call, call_answer, call_arrays, catalog, global, init_global, note_panic,
+    optimize_cancel, optimize_progress, preview, preview_layout, range_system, request,
+    swap_cancel, swap_progress, tolerance_cancel, tolerance_progress, AnalyzeReq, Answer, Arrays,
+    Bin, BrowseReq, CadStepReq, CallError, CatalogAddReq, CatalogEditReq, CatalogFillReq, Data,
+    Files, GetReq, GuiOpen, LayoutExportReq, LayoutReq, LoadHistory, LoadReq, PluginInput,
+    PluginReq, PluginValue, Request, SearchReq, Session, ThermalReq, TraceReq,
 };
