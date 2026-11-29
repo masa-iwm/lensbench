@@ -7,5 +7,9 @@
 /cloud.html
   ! Cross-Origin-Opener-Policy
   ! Cross-Origin-Embedder-Policy
+# Cloudflare Pages は /cloud.html を /cloud に転送するので、こちらが実際に開く
+/cloud
+  ! Cross-Origin-Opener-Policy
+  ! Cross-Origin-Embedder-Policy
 /*.wasm
   Content-Type: application/wasm

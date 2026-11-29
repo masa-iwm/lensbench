@@ -124,8 +124,9 @@ variables ▸ Actions ▸ Variables に同じ名前の変数を作り、ワー�
 Google の登録:
 
 1. Google Cloud Console でプロジェクトを作り、「Google Drive API」と「Google Picker API」を有効にする
-2. OAuth 同意画面を作る（スコープは `https://www.googleapis.com/auth/drive.file` だけ。自分だけで使うなら
-   テストユーザーに自分を足す）
+2. OAuth 同意画面を作る（スコープは `https://www.googleapis.com/auth/drive.file` だけ）。ユーザーの種類は「外部」
+   （「内部」は Google Workspace の組織の人だけで、個人の Gmail は `org_internal` で止まる）。自分だけで使うなら
+   公開ステータスを「テスト中」のままにして、テストユーザーに自分を足す
 3. 認証情報で OAuth クライアント ID（ウェブ アプリケーション）を作る。「承認済みの JavaScript 生成元」にページの
    オリジン、「承認済みのリダイレクト URI」にログインの窓の URL（下の注意）を足す
 4. 認証情報で API キーを作り、Google Picker API と HTTP リファラー（ページのオリジン）に限る

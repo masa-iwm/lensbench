@@ -101,11 +101,14 @@ async function gdrive() {
 
 // ---- OneDrive: Microsoft の認可コード＋PKCE（SPA）と OneDrive の File Picker（v8）。Graph の権限は Files.ReadWrite
 const MSA = "https://login.microsoftonline.com/common/oauth2/v2.0/";
+// 個人のアカウントの File Picker のトークン（OneDrive.ReadWrite）は consumers の入口でしか出ない（common だと
+// 「not configured for this tenant」になる）
+const MSA_CONSUMERS = "https://login.microsoftonline.com/consumers/oauth2/v2.0/";
 const MSCOPE = "Files.ReadWrite offline_access openid";
 // 個人の Microsoft アカウントのテナント
 const CONSUMER = "9188040d-6c67-4c5b-b112-36a304b66dad";
-async function msToken(body) {
-  const r = await fetch(MSA + "token", {
+async function msToken(body, authority = MSA) {
+  const r = await fetch(authority + "token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: s.cfg.onedrive_client_id, ...body }),
@@ -123,17 +126,18 @@ async function onedrive() {
     if (s.op !== "pick") return done({ ok: true, token: t.access_token, expires: t.expires_in });
     say("Loading the OneDrive file picker…");
     const tid = JSON.parse(atob(t.id_token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/"))).tid;
-    let base, scopeFor;
+    let base, scopeFor, authority = MSA;
     if (tid === CONSUMER) {
       base = "https://onedrive.live.com/picker";
       scopeFor = () => "OneDrive.ReadWrite";
+      authority = MSA_CONSUMERS;
     } else {
       const r = await fetch("https://graph.microsoft.com/v1.0/me/drive?$select=webUrl", { headers: { Authorization: "Bearer " + t.access_token } });
       const origin = new URL((await r.json()).webUrl).origin;
       base = origin + "/_layouts/15/FilePicker.aspx";
       scopeFor = (res) => (res || origin) + "/.default";
     }
-    const pickerToken = async (res) => (await msToken({ grant_type: "refresh_token", refresh_token: t.refresh_token, scope: scopeFor(res) })).access_token;
+    const pickerToken = async (res) => (await msToken({ grant_type: "refresh_token", refresh_token: t.refresh_token, scope: scopeFor(res) }, authority)).access_token;
     const opts = {
       sdk: "8.0",
       entry: { oneDrive: { files: {} } },
