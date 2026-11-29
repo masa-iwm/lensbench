@@ -108,7 +108,7 @@ fn flow_combo_join_add() {
         "[join add] {:?}",
         arm(&d).len()
     );
-    d.press("Join BS2 port D ✖");
+    d.press("Remove Join BS2 port D");
     assert!(
         !arm(&d).iter().any(|p| p.is_join()),
         "[join add] the join was not removed"
@@ -206,4 +206,31 @@ fn flow_glass_template() {
         "Glass substitution template (on)",
         "the heading does not show the template is on",
     );
+}
+
+/// ZPL マクロ: 系の設定の見出しを開く → 文の欄を押して書き換える → 組合せに入る（誤りの行の表示は sysset::macros の試験）
+#[test]
+fn flow_zpl_macros() {
+    let mut d = Drive::new(
+        "zpl macros",
+        open("examples/projects/P6_states_focus_group.json"),
+    );
+    // 見本にマクロのソルブは無いので、組合せにマクロを 1 つ置いてから（欄はマクロがあるときだけ出る）
+    d.h.state_mut().c.doc.combo.macros = vec![serde_json::json!({
+        "name": "M1",
+        "source": "x = 1\nSOLVERETURN x",
+    })];
+    d.h.run_steps(2);
+    d.menu(&["Panels", "System settings"]);
+    d.press("ZPL macros (1)");
+    // 文の欄は複数行の欄（Ctrl+A で全部を選んで打ち替える）
+    let r = d.find("1. M1", Some(egui::accesskit::Role::MultilineTextInput));
+    d.click_at(r.center());
+    d.type_enter("SOLVERETURN (");
+    let src = d.app().c.doc.combo.macros[0]["source"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    assert!(src.starts_with("SOLVERETURN ("), "[zpl macros] {src:?}");
+    d.expect("ZPL macros (1)", "the section closed");
 }

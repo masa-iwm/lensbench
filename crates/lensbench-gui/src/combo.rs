@@ -1724,11 +1724,10 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
                 if e.kind == ElemKind::Mirror && e.mirror().back {
                     l = trf("{} (returns)", &[&l]);
                 }
-                if ui
-                    .small_button(format!("{l} ✖"))
-                    .on_hover_text(tr("Remove"))
-                    .clicked()
-                {
+                // 札は名前だけで、消すのは隣の ✖（札を押して消してしまわない）
+                ui.label(&l);
+                let x = ui.small_button("✖").accessible_name(trf("Remove {}", &[&l]));
+                if x.on_hover_text(tr("Remove")).clicked() {
                     del = Some((port, j));
                 }
             }

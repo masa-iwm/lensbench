@@ -149,6 +149,20 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
             .color(theme::weak_text(ui.visuals())),
         );
         let mut drop = None;
+        // 名前の欄はいちばん長い名前が入る幅（固定の幅では `main` が `mair` と切れた）
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let name_w = v
+            .iter()
+            .map(|b| {
+                ui.fonts_mut(|f| {
+                    f.layout_no_wrap(b.name.clone(), font.clone(), egui::Color32::WHITE)
+                        .size()
+                        .x
+                })
+            })
+            .fold(64.0_f32, f32::max)
+            + 2.0 * ui.spacing().button_padding.x
+            + 8.0;
         egui::Grid::new("combo_beams")
             .striped(true)
             .num_columns(7)
@@ -167,7 +181,10 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
                 ui.end_row();
                 for (i, b) in v.iter_mut().enumerate() {
                     ui.push_id(i, |ui| {
-                        ui.add(egui::TextEdit::singleline(&mut b.name).desired_width(80.0));
+                        ui.add_sized(
+                            [name_w, ui.spacing().interact_size.y],
+                            egui::TextEdit::singleline(&mut b.name),
+                        );
                     });
                     let mut path = b.path.clone().unwrap_or_default();
                     let r = ui.push_id(("path", i), |ui| {
@@ -393,10 +410,37 @@ fn turn_cell(ui: &mut Ui, i: usize, b: &mut Beam, lenses: &[String]) {
                 ))
                 .clicked()
             {
-                b.turn.push(face(last.block));
+                b.turn.push(next_turn(&last, n, lenses));
             }
         }
     });
+}
+
+/// 「＋」で足す次の折り返しの既定: n 個目（0 始まり）の折り返し last の後に、その向きでたどれる面。
+/// 戻る道（n が奇数のあとの往路の逆）は last より手前の面（同じ玉の 1 つ前の面か、前の玉の面 0）、
+/// 往路は先の面（同じ玉の次の面）。同じ玉・面 0 のままだとたどれない組み合わせになる
+fn next_turn(last: &BlockFace, n: usize, lenses: &[String]) -> BlockFace {
+    let mut t = BlockFace {
+        pass: 0,
+        ..last.clone()
+    };
+    // n 個の折り返しのあと: n が奇数なら次は戻る道で折り返す（1 つ目は往路、2 つ目は戻る道…）
+    let back = n % 2 == 1;
+    if back {
+        if last.surface > 0 {
+            t.surface = last.surface - 1;
+        } else if let Some(k) = lenses
+            .iter()
+            .position(|id| *id == last.block)
+            .filter(|&k| k > 0)
+        {
+            t.block = lenses[k - 1].clone();
+            t.surface = 0;
+        }
+    } else {
+        t.surface = last.surface + 1;
+    }
+    t
 }
 
 #[cfg(test)]
@@ -495,5 +539,28 @@ mod tests {
         assert_eq!(v.len(), 3);
         assert_eq!(v[0].role, Some(BeamRole::Stray));
         assert!(problems(&c, &v).is_empty(), "{:?}", problems(&c, &v));
+    }
+
+    /// 「＋」の既定: 戻る道は手前の面（同じ玉の前の面、面 0 なら前の玉の面 0）、往路は先の面
+    #[test]
+    fn next_turn_defaults_to_a_reachable_surface() {
+        let lenses: Vec<String> = ["L1", "L2"].map(String::from).to_vec();
+        let f = |block: &str, surface| BlockFace {
+            block: block.into(),
+            surface,
+            coordbrk: false,
+            back: false,
+            pass: 2,
+        };
+        let t = next_turn(&f("L2", 1), 1, &lenses);
+        assert_eq!((t.block.as_str(), t.surface, t.pass), ("L2", 0, 0));
+        let t = next_turn(&f("L2", 0), 1, &lenses);
+        assert_eq!((t.block.as_str(), t.surface), ("L1", 0));
+        // 前の玉が無ければ同じ面のまま
+        let t = next_turn(&f("L1", 0), 1, &lenses);
+        assert_eq!((t.block.as_str(), t.surface), ("L1", 0));
+        // 2 つ折り返したあとは往路: 先の面
+        let t = next_turn(&f("L1", 0), 2, &lenses);
+        assert_eq!((t.block.as_str(), t.surface), ("L1", 1));
     }
 }

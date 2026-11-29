@@ -4707,9 +4707,12 @@
             "$ref": "#/$defs/BlockFace"
           },
           "type": "array"
+        },
+        {
+          "type": "null"
         }
       ],
-      "description": "[`Beam::turn`] のスキーマ（ブロックの面 1 つか、その並び）"
+      "description": "折り返す面: ブロックの面 1 つか、その並び（null は無し）"
     },
     "Value": {
       "anyOf": [

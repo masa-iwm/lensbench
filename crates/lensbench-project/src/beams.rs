@@ -263,11 +263,13 @@ pub(crate) mod one_or_many {
     }
 }
 
-/// [`Beam::turn`] のスキーマ（ブロックの面 1 つか、その並び）
+/// 折り返す面: ブロックの面 1 つか、その並び（null は無し）
+// 光束の turn のスキーマ。読み込みは null も無しとして受けるので、スキーマも null を通す
 #[derive(schemars::JsonSchema)]
 #[serde(untagged)]
 #[allow(dead_code)]
 pub(crate) enum TurnsSchema {
     One(crate::edit_spec::BlockFace),
     Many(Vec<crate::edit_spec::BlockFace>),
+    None(()),
 }

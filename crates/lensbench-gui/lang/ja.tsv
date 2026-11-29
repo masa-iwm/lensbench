@@ -76,6 +76,7 @@ Name (an existing name is overwritten)	名前（同じ名前は上書き）
 Figure	図
 Part	型番
 Remove	削除
+Remove {}	{} を削除
 Polychromatic	多色
 Dia.	径
 Diameter [mm]	径 [mm]
@@ -2165,7 +2166,7 @@ Port of the BS the beam enters (it must head into the port)	光束が入る BS �
 Join a BS	BS に合流
 End this arm by entering a port of a beam splitter (Mach-Zehnder, Sagnac or ring)	この腕をビームスプリッターのポートへ入れて終えます（マッハツェンダー・サニャック・リング）
 Place in global coordinates	グローバル座標に置く
-Fix the BS in the global coordinates (port A axis), so it stays when the elements before it move. Starts from the current place	BS をグローバル座標（ポート A の軸）に固定し、前の要素が動いても動かないようにします。今の位置から始めます
+Fix the BS in the global coordinates (port A axis), so it stays when the elements before it move. Starts from the current place. Turning it off goes back to the place along the path with no decenter or tilt (Undo returns to where it was)	BS をグローバル座標（ポート A の軸）に固定し、前の要素が動いても動かないようにします。今の位置から始めます。外すと経路に沿った偏心・チルトなしの位置に戻ります（元の位置へは「元に戻す」で）
 Origin x	原点 x
 Origin y	原点 y
 Origin z	原点 z

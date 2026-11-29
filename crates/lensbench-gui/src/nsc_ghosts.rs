@@ -98,8 +98,14 @@ fn stale(p: &Path, pid: u32) -> bool {
     {
         let _ = pid;
         let lock = p.join(".lock");
+        // 作ったばかりのフォルダ（ほかの GUI が create_dir_all してから .lock を開くまでの間）は触らない
+        let young = std::fs::metadata(p)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|e| e < std::time::Duration::from_secs(60));
         // 居るプロセスは共有なしで開いているので、開けない（.lock の無い古い版のフォルダは居ないとみなす）
-        !lock.exists() || std::fs::OpenOptions::new().write(true).open(&lock).is_ok()
+        !young && (!lock.exists() || std::fs::OpenOptions::new().write(true).open(&lock).is_ok())
     }
     #[cfg(not(any(target_os = "linux", windows)))]
     {

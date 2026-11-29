@@ -108,7 +108,7 @@ pub(super) fn at_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
         if ui
             .checkbox(&mut on, tr("Place in global coordinates"))
             .on_hover_text(tr(
-                "Fix the BS in the global coordinates (port A axis), so it stays when the elements before it move. Starts from the current place",
+                "Fix the BS in the global coordinates (port A axis), so it stays when the elements before it move. Starts from the current place. Turning it off goes back to the place along the path with no decenter or tilt (Undo returns to where it was)",
             ))
             .changed()
         {
