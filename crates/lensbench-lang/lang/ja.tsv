@@ -2089,7 +2089,7 @@ Image shift range ±range [lens units]	像面のずらしの範囲 ±range [レ�
 Number of shift points (from −range to +range)	ずらしの点数（−range から +range まで）
 Field MTF (diffraction, Huygens or geometric MTF at points steps of the normalized field 0 to 1). Polychromatic if wave is omitted	フィールド MTF（正規化視野 0〜1 を points 点で刻んだ回折・Huygens・幾何の MTF）。wave を省くと多色
 Number of field points (normalized field 0 to 1)	視野の点数（正規化視野 0 から 1 まで）
-Field direction (y or x)	視野を振る向き（y か x）
+Field direction (y, x, -y or -x)	視野を振る向き（y・x・-y・-x）
 Geometric MTF (from the distribution of ray positions). Polychromatic if wave is omitted	幾何 MTF（光線の位置の分布から）。wave を省くと多色
 Upper limit when frequencies are omitted. 0.95 times the cutoff if omitted	周波数を省いたときの上限。省くと遮断周波数の 0.95 倍
 Approximate number of pupil quadrature points (about n² points)	瞳の求積の点の数の目安（点は約 n² 個）
@@ -2106,7 +2106,7 @@ Wavelength number (from 1; polychromatic if omitted; not used with vs wavelength
 Horizontal axis: field (normalized field 0 to 1), focus (image shift ±range), wavelength (system wavelength minimum to maximum, monochromatic)	横軸: field（正規化視野 0〜1）、focus（像面のずらし ±range）、wavelength（システムの波長の最小〜最大、単色）
 Number of points on the horizontal axis	横軸の点数
 Shift range of focus ±range [lens units]	focus のずらしの範囲 ±range [レンズ単位]
-Field direction for field (y or x)	field の視野を振る向き（y か x）
+Field direction for field (y, x, -y or -x)	field の視野を振る向き（y・x・-y・-x）
 In monochromatic field and wavelength sweeps, solve fields given by real image height (and fields defined by conditions) with the chief ray of the analysis wavelength	単色の field・wavelength の掃引で、実像高（と条件で定める視野）の視野を解析の波長の主光線で解く
 (Same as OpticStudio's monochromatic RMS vs Field and vs Wavelength; solved at the primary wavelength if omitted)	（OpticStudio の単色の RMS vs Field・vs Wavelength と同じ。省くと主波長で解きます）
 Diffraction PSF (DFT of the pupil function). Intensity is 1 at the center of the same pupil without aberrations. Polychromatic if wave is omitted	回折 PSF（瞳関数の DFT）。強度は収差のない同じ瞳の中心の値を 1 とする。wave を省くと多色
@@ -3010,3 +3010,14 @@ Monochromatic: solve fields given by real image height (and fields defined by co
 MTF map: diffraction, Huygens or geometric MTF on an nx × ny grid of fields (field values centered on 0). Polychromatic if wave is omitted	MTF マップ: nx × ny の視野のグリッド（視野の値で中心 0）の上の回折・Huygens・幾何の MTF。wave を省くと多色
 RMS field map: RMS spot radius, wavefront and approximate Strehl ratio on an nx × ny grid of fields (field values centered on 0)	RMS フィールドマップ: nx × ny の視野のグリッド（視野の値で中心 0）の上の RMS スポット半径・波面・ストレール比の近似
 the field width must be 0 or more ({w})	視野の幅は 0 以上（{w}）
+Include coating transmission and Fresnel losses in the pupil amplitude (as in psf)	コーティングの透過とフレネル損失を瞳の振幅に入れる（psf と同じ）
+Largest frequency kept in x and y [cycles/mm; cycles per angle unit in afocal image space] (all if omitted, up to the cutoff of the shortest wavelength)	x・y で残す最大の周波数 [cycles/mm、アフォーカル像空間では角度の単位あたり]（省けば全部、最も短い波長の遮断周波数まで）
+Plane of the PSF: image (on the image surface) or chief (perpendicular to the chief ray, as in OpticStudio)	PSF の面: image（像面の上）か chief（主光線に垂直な面、OpticStudio と同じ）
+Pupil grid side. The image grid is twice as large with the default spacing, so the OTF is the full pupil autocorrelation (as OpticStudio's FFT Surface MTF with the same sampling)	瞳のグリッドサイズ。像のグリッドはその 2 倍でデフォルトの間隔なので、OTF は瞳の自己相関そのもの（同じサンプリングの OpticStudio の FFT Surface MTF と同じ）
+Surface MTF: the two-dimensional OTF (modulus, real or imaginary part, or phase) from the FFT PSF, against the frequencies in x and y. Polychromatic if wave is omitted	Surface MTF: FFT PSF から求めた 2 次元の OTF（絶対値・実部・虚部・位相）を x・y の周波数に対して。wave を省くと多色
+Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component	タンジェンシャル・サジタルの向き: field（デフォルト、タンジェンシャルは視野の向き＝物理的なタンジェンシャル面）か pupil（タンジェンシャルは瞳の y、サジタルは x、OpticStudio の FFT MTF と同じ）。違うのは x の成分のある視野だけ
+Value: modulus (MTF), real, imaginary or phase [rad] of the OTF (OpticStudio's MTF type)	値: OTF の modulus（絶対値、MTF）・real（実部）・imaginary（虚部）・phase（位相 [rad]）（OpticStudio の MTF の Type）
+max_freq must be positive ({m})	max_freq は正の数（{m}）
+polarization is for method fft	polarization は method fft 用です
+pupil must be 8 or more ({})	pupil は 8 以上（{}）
+fft: include coating transmission and Fresnel losses in the pupil amplitude (as in mtf)	fft: コーティングの透過とフレネル損失を瞳の振幅に入れる（mtf と同じ）

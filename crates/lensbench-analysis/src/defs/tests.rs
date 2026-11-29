@@ -56,6 +56,7 @@ fn every_builtin_runs_with_defaults() {
             "mtf-field" => json!({ "freqs": [10.0, 20.0], "points": 3 }),
             "mtf-map" => json!({ "freqs": [10.0, 20.0], "nx": 3, "ny": 2 }),
             "rms-map" => json!({ "nx": 3, "ny": 2 }),
+            "surface-mtf" => json!({ "field": 1, "pupil": 16 }),
             "psf" => json!({ "field": 1, "image": 32 }),
             "huygens-mtf" => json!({ "field": 1, "image": 32, "freq_steps": 2 }),
             "encircled" | "line-spread" => json!({ "field": 1, "image": 32, "points": 11 }),
@@ -93,6 +94,7 @@ fn every_builtin_runs_with_defaults() {
             "mtf-field" => back::<MtfFieldOut>(&t, &v),
             "mtf-map" => back::<MtfMapOut>(&t, &v),
             "rms-map" => back::<RmsMapOut>(&t, &v),
+            "surface-mtf" => back::<SurfaceMtfOut>(&t, &v),
             "geo-mtf" => back::<GeoMtfOut>(&t, &v),
             "ray-fan" | "opd-fan" | "pupil-fan" => back::<FanOut>(&t, &v),
             "field-curvature" => back::<FieldCurvOut>(&t, &v),
@@ -573,4 +575,81 @@ fn maps_match_field_sweeps_at_center() {
         .run_json(&cx, &json!({ "freqs": [20.0], "width_x": -1.0 }))
         .unwrap_err();
     assert!(e.to_string().contains("width"), "{e}");
+}
+
+/// mtf-focus の polarization: ずらし 0 は mtf の polarization と同じ。mtf-field の -y は回転対称の A0 で y と同じ。
+/// surface-mtf: 0 周波数は 1、軸上の x の断面は mtf の球欠と同じ（格子の点の周波数で）
+#[test]
+fn polarization_minus_axis_and_surface_mtf() {
+    let s = a0();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin();
+    let run = |n: &str, p: serde_json::Value| a.get(n).unwrap().run_json(&cx, &p).unwrap();
+    let tf = run(
+        "mtf-focus",
+        json!({ "field": 2, "freqs": [20.0], "points": 1, "polarization": true }),
+    );
+    let m = run(
+        "mtf",
+        json!({ "field": 2, "freqs": [20.0], "polarization": true }),
+    );
+    let (a1, b1) = (
+        tf["through_focus"][0]["tangential"].as_f64().unwrap(),
+        m["mtf"][0]["tangential"][0].as_f64().unwrap(),
+    );
+    assert!((a1 - b1).abs() < 1e-9, "{a1} {b1}");
+    let plain = run(
+        "mtf-focus",
+        json!({ "field": 2, "freqs": [20.0], "points": 1 }),
+    );
+    let c1 = plain["through_focus"][0]["tangential"].as_f64().unwrap();
+    assert!(
+        (a1 - c1).abs() > 1e-6,
+        "polarization changed nothing {a1} {c1}"
+    );
+    let e = a
+        .get("mtf-focus")
+        .unwrap()
+        .run_json(
+            &cx,
+            &json!({ "freqs": [20.0], "method": "geometric", "polarization": true }),
+        )
+        .unwrap_err();
+    assert!(e.to_string().contains("polarization"), "{e}");
+    let up = run("mtf-field", json!({ "freqs": [20.0], "points": 3 }));
+    let dn = run(
+        "mtf-field",
+        json!({ "freqs": [20.0], "points": 3, "axis": "-y" }),
+    );
+    for k in 0..3 {
+        let (u, d) = (&up["field_mtf"][k], &dn["field_mtf"][k]);
+        assert!(
+            (u["tangential"].as_f64().unwrap() - d["tangential"].as_f64().unwrap()).abs() < 1e-9
+        );
+        assert!(
+            (u["field_value"].as_f64().unwrap() + d["field_value"].as_f64().unwrap()).abs() < 1e-12
+        );
+    }
+    let sm = run("surface-mtf", json!({ "field": 1, "pupil": 64 }));
+    let sf = &sm["surfaces"][0];
+    let fx: Vec<f64> = serde_json::from_value(sf["fx"].clone()).unwrap();
+    let fy: Vec<f64> = serde_json::from_value(sf["fy"].clone()).unwrap();
+    let (cx0, cy0) = (
+        fx.iter().position(|&f| f == 0.0).unwrap(),
+        fy.iter().position(|&f| f == 0.0).unwrap(),
+    );
+    let v = &sf["values"];
+    assert!((v[cy0][cx0].as_f64().unwrap() - 1.0).abs() < 1e-12);
+    let f = fx[cx0 + 5];
+    let m = run("mtf", json!({ "field": 1, "freqs": [f] }));
+    let (sv, mv) = (
+        v[cy0][cx0 + 5].as_f64().unwrap(),
+        m["mtf"][0]["sagittal"][0].as_f64().unwrap(),
+    );
+    assert!((sv - mv).abs() < 5e-3, "{sv} {mv} at {f}");
+    let cut = run(
+        "surface-mtf",
+        json!({ "field": 1, "pupil": 64, "max_freq": f }),
+    );
+    assert_eq!(cut["surfaces"][0]["fx"].as_array().unwrap().len(), 11);
 }

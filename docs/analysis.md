@@ -48,6 +48,13 @@ OpticStudio の既定（32〜64）よりずっと大きく、時間がかかる�
   `--nx` × `--ny` 点の視野の格子で、`--freqs` の子午・球欠の MTF（`maps[].tangential[iy][ix]`、行は y の小さい方から、列は x の小さい方から）。
   `--method` は `mtf-field` と同じ（fft・huygens・geometric）。ケラレ係数は使わない（MTF vs Field と同じ）。OpticStudio の Geometric MTF Map は
   回折限界を常にかける（設定に無い）ので、合わせるなら `--method geometric --diff-limit`。照合（`tests/mtf_combo_refs.rs`、`--axes pupil`）は 1e-3。
+- `surface-mtf`（FFT Surface MTF 相当）: FFT PSF（瞳のグリッド `--pupil`、像のグリッドはその 2 倍・デフォルトの間隔なので 1 周期ぶんで、OTF は瞳の
+  自己相関そのもの）の 2 次元の DFT を 0 周波数で 1 にした OTF。`--part modulus|real|imaginary|phase`（OpticStudio の MTF の Type）、`--plane image|chief`
+  （chief は主光線に垂直な面、OpticStudio と同じ）、`--max-freq` で残す周波数を切る。値は `surfaces[].values[iy][ix]`（周波数 `fy[iy]`・`fx[ix]`）、
+  位相の基準は PSF の格子の中心（主波長の主光線の像点）。OpticStudio との違い（`tests/mtf_combo_refs.rs`）: OpticStudio は 0 周波数の値が 1 にならない
+  （0.98〜0.995）。形は軸上の x・y、y に傾いた視野の x の断面で 6e-3〜1e-2 で合うが、y に傾いた視野の y の断面は 0.04〜0.1 違う（原因は未解明）。
+- `mtf-focus`・`mtf-field`・`mtf-map` の `--polarization`（method fft）: `mtf` と同じくコーティングの透過とフレネル損失を瞳の振幅に入れる（点ごとに求める）。
+- `mtf-field`・`rms`・`field-curvature` など視野を振る解析の `--axis` は `y`・`x` に加えて `-y`・`-x`（OpticStudio の Minus Y・Minus X の走査）。
 - `rms-map`（RMS Field Map 相当）: 同じ視野の格子（既定の全幅は最大の視野の半径の √2 倍、視野の円に内接する正方形）の `rms` の値
   （`spot`・`wfe`・`strehl` の地図）。`--reference`・`--rings`・`--field-wave` は `rms` と同じ。照合は最大に対して 1e-3。
   GUI はどちらも色の図（MTF は 0〜1）。

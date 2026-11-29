@@ -38,6 +38,7 @@ pub(crate) fn has_figure(cmd: &str) -> bool {
             | "mtf-map"
             | "rms"
             | "rms-map"
+            | "surface-mtf"
             | "interference"
             | "pop"
             | "image-sim"
@@ -199,7 +200,9 @@ pub(crate) fn show(
             (Some(m), p) => mtf_focus(ui, id, &m, p.as_deref(), st),
             _ => false,
         },
-        "mtf-map" | "rms-map" => crate::figures_maps::show(ui, id, gen, cmd, out, st),
+        "mtf-map" | "rms-map" | "surface-mtf" => {
+            crate::figures_maps::show(ui, id, gen, cmd, out, st)
+        }
         "rms" => match typed!(RmsOut) {
             (Some(r), p) => rms(ui, id, &r, p.as_deref(), st),
             _ => false,
@@ -558,7 +561,7 @@ fn pick_in(ui: &mut Ui, k: &mut usize, fields: &[usize]) {
 }
 
 /// 内蔵の図の視野の選び（[`FigState::pick`] に持つ）
-fn pick_state(ui: &mut Ui, st: &mut FigState, what: &str, fields: &[usize]) -> usize {
+pub(crate) fn pick_state(ui: &mut Ui, st: &mut FigState, what: &str, fields: &[usize]) -> usize {
     let k = st.pick.entry(what.to_string()).or_insert(0);
     pick_in(ui, k, fields);
     *k

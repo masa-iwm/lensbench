@@ -27,6 +27,7 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("encircled", n_("Encircled energy"), true),
     ("line-spread", n_("Line / edge spread"), true),
     ("mtf-map", n_("MTF map"), false),
+    ("surface-mtf", n_("Surface MTF"), false),
     ("interference", n_("Two-beam fringes"), true),
     ("pop", n_("Simple POP"), true),
     ("image-sim", n_("Image simulation"), false),
@@ -87,6 +88,7 @@ pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
         "encircled" => "Encircled energy: fraction of the light within a circle, strip or square versus its size (diffraction or geometric)",
         "line-spread" => "Line and edge spread: the light integrated along one direction, in x and y (diffraction or geometric)",
         "mtf-map" => "MTF map: MTF on a grid of fields in x and y (diffraction, Huygens or geometric)",
+        "surface-mtf" => "Surface MTF: the two-dimensional OTF against the frequencies in x and y (from the FFT PSF)",
         "rms-map" => "RMS field map: RMS spot radius, wavefront and Strehl ratio on a grid of fields in x and y",
         "interference" => "Two-beam fringes: overlap of two configurations or states",
         "pop" => "Simple POP: irradiance of a field built from rays and propagated",
@@ -138,8 +140,8 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
         | "footprint"
         | "relative-illumination"
         | "vignetting" => "Image quality",
-        "mtf" | "geo-mtf" | "huygens-mtf" | "mtf-field" | "mtf-focus" | "mtf-map" | "psf"
-        | "image-sim" | "encircled" | "line-spread" => "MTF / PSF",
+        "mtf" | "geo-mtf" | "huygens-mtf" | "mtf-field" | "mtf-focus" | "mtf-map"
+        | "surface-mtf" | "psf" | "image-sim" | "encircled" | "line-spread" => "MTF / PSF",
         "interference" | "pop" | "gaussian-beam" | "nsc" | "pst" => "Interference / propagation",
         "ray-fan" | "opd-fan" | "pupil-fan" | "field-curvature" | "longitudinal"
         | "lateral-color" | "focal-shift" | "grid-distortion" | "seidel" => "Aberrations",

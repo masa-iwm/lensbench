@@ -853,3 +853,88 @@ mod perp_tests {
         assert!(e1[0] > 0.9 && e2[1] > 0.9);
     }
 }
+
+/// 2 次元の OTF の求め方の値（OpticStudio の Surface MTF の Type）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OtfPart {
+    /// 絶対値（MTF）
+    #[default]
+    Modulus,
+    /// 実部
+    Real,
+    /// 虚部
+    Imaginary,
+    /// 位相 [rad]
+    Phase,
+}
+
+/// 2 次元の OTF（Surface MTF）: PSF（[`Psf`]）の格子の DFT を 0 周波数で 1 にしたもの。周波数 [cycles/レンズ単位] は
+/// `f[k] = (k − M/2) / (M·pixel)`、値は `v[ky][kx]`（行 = y）。位相の基準は PSF の格子の中心（主波長の主光線の像点）
+pub struct Otf2 {
+    pub fx: Vec<f64>,
+    pub fy: Vec<f64>,
+    pub v: Vec<Vec<f64>>,
+}
+
+/// PSF の格子から 2 次元の OTF の part を。像の格子が瞳の格子の 2 倍で間隔が既定なら、PSF は 1 周期ぶんで
+/// 瞳関数の自己相関（OpticStudio の FFT Surface MTF）と同じ
+pub fn otf_2d(p: &Psf, part: OtfPart) -> Otf2 {
+    use rustfft::num_complex::Complex;
+    use rustfft::FftPlanner;
+    let (nx, ny) = (p.i.nx(), p.i.ny());
+    let mut a: Vec<Complex<f64>> = p.i.data().iter().map(|&v| Complex::new(v, 0.0)).collect();
+    let mut pl = FftPlanner::new();
+    let (fx, fy) = (pl.plan_fft_forward(nx), pl.plan_fft_forward(ny));
+    for r in a.chunks_mut(nx) {
+        fx.process(r);
+    }
+    let mut col = vec![Complex::new(0.0, 0.0); ny];
+    for ix in 0..nx {
+        for iy in 0..ny {
+            col[iy] = a[iy * nx + ix];
+        }
+        fy.process(&mut col);
+        for iy in 0..ny {
+            a[iy * nx + ix] = col[iy];
+        }
+    }
+    let dc = a[0].re;
+    let dc = if dc != 0.0 { dc } else { 1.0 };
+    // 座標の中心が M/2 なので、ずれ k の値に (−1)^k を掛ける
+    let at = |kx: isize, ky: isize| -> Complex<f64> {
+        let ix = kx.rem_euclid(nx as isize) as usize;
+        let iy = ky.rem_euclid(ny as isize) as usize;
+        let s = if (kx + ky).rem_euclid(2) == 0 {
+            1.0
+        } else {
+            -1.0
+        };
+        a[iy * nx + ix] * (s / dc)
+    };
+    let half = |n: usize| (n / 2) as isize;
+    let v = (0..ny)
+        .map(|j| {
+            (0..nx)
+                .map(|i| {
+                    let c = at(i as isize - half(nx), j as isize - half(ny));
+                    match part {
+                        OtfPart::Modulus => c.norm(),
+                        OtfPart::Real => c.re,
+                        OtfPart::Imaginary => c.im,
+                        OtfPart::Phase => c.arg(),
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    let f = |n: usize, d: f64| -> Vec<f64> {
+        (0..n)
+            .map(|k| (k as f64 - (n / 2) as f64) / (n as f64 * d))
+            .collect()
+    };
+    Otf2 {
+        fx: f(nx, p.pixel.0),
+        fy: f(ny, p.pixel.1),
+        v,
+    }
+}

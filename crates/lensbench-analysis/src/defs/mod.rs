@@ -28,8 +28,8 @@ pub use energy::{
 };
 pub use illum::{mean_transmission, FootprintOut, FootprintRow, RelIllumOut, VignettingOut};
 pub use image::{
-    Plane as PsfPlane, PsfAxes, PsfOut, PsfPoint, PsfSampling, Reference as RmsReference,
-    RmsMapOut, RmsOut, RmsRow, Vs as RmsVs,
+    OtfType, Plane as PsfPlane, PsfAxes, PsfOut, PsfPoint, PsfSampling, Reference as RmsReference,
+    RmsMapOut, RmsOut, RmsRow, SurfaceMtfOut, SurfaceMtfRow, Vs as RmsVs,
 };
 pub use mtfs::{
     FieldRow, FocusRow, GeoMtfOut, MtfFieldOut, MtfFocusOut, MtfMapGrid, MtfMapOut, MtfOut,
@@ -64,6 +64,7 @@ pub fn register(a: &mut Analyses) {
     a.add(image::Psf);
     a.add(energy::Encircled);
     a.add(energy::LineSpread);
+    a.add(image::SurfaceMtf);
     a.add(aber::RayFan);
     a.add(aber::OpdFan);
     a.add(aber::PupilFan);
@@ -221,7 +222,7 @@ fn map_axes(s: &System, pts: &[(f64, f64)], cols: usize) -> (Vec<f64>, Vec<f64>)
 }
 
 /// 周波数の単位（cycles/mm、アフォーカル像空間では cycles/角度の単位）
-fn freq_unit(s: &System) -> String {
+pub(super) fn freq_unit(s: &System) -> String {
     format!("cycles/{}", s.image_unit())
 }
 
@@ -295,13 +296,25 @@ pub enum Axis {
     Y,
     /// x の向き
     X,
+    /// −y の向き（OpticStudio の Minus Y）
+    #[serde(rename = "-y")]
+    MinusY,
+    /// −x の向き
+    #[serde(rename = "-x")]
+    MinusX,
 }
 
 impl Axis {
+    /// y か −y の向き
+    fn is_y(self) -> bool {
+        matches!(self, Axis::Y | Axis::MinusY)
+    }
     fn core(self) -> crate::sweep::FieldAxis {
         match self {
             Axis::X => crate::sweep::FieldAxis::X,
             Axis::Y => crate::sweep::FieldAxis::Y,
+            Axis::MinusX => crate::sweep::FieldAxis::MinusX,
+            Axis::MinusY => crate::sweep::FieldAxis::MinusY,
         }
     }
 }

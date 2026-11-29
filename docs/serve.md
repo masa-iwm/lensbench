@@ -116,7 +116,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `shutdown` | | サーバーを止める |
 
 - パラメータの名前は Python の `get_param`・`set_param` と同じ（`3.t`・`STOP.r`・`lens2.tx`・`G1.shift` など）
-- `analyze` で動くのは、解析の登録簿の解析（info・spot・wavefront・zernike・ghost・mtf・mtf-focus・mtf-field・mtf-map・geo-mtf・huygens-mtf・rms・rms-map・psf・
+- `analyze` で動くのは、解析の登録簿の解析（info・spot・wavefront・zernike・ghost・mtf・mtf-focus・mtf-field・mtf-map・geo-mtf・huygens-mtf・rms・rms-map・psf・surface-mtf・
   encircled・line-spread・rays・pop・mech-check・elements・interference・nsc・pst と、拡張（`Extensions::analysis`）で足した解析）と `coatings` だけ。
   最適化・公差・差し替え・ズーム・レイアウトの書き出しは専用のメソッド（`optimize`・`tolerance`・`swap`・`zoom`・`layout_export`）で。
   設定の JSON をそのまま渡す。鍵は CLI の旗の `-` を `_` にしたもの（`-` のままでもよい）、値は型のまま（数・`true`・数の並びは配列・

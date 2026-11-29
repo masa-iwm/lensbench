@@ -59,7 +59,7 @@ pub(super) struct RmsParams {
     pub points: usize,
     /// Shift range of focus ±range [lens units]
     pub range: f64,
-    /// Field direction for field (y or x)
+    /// Field direction for field (y, x, -y or -x)
     pub axis: Axis,
     /// Reference: centroid or chief (chief ray)
     pub reference: Reference,
@@ -591,6 +591,158 @@ impl Analysis for Psf {
             sampling: samp,
             warnings: warn,
             device: (!dev.is_empty()).then(|| dev.join(", ")),
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------------- surface-mtf
+
+/// Surface MTF の値の種類
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum OtfType {
+    /// 絶対値（MTF）
+    #[default]
+    Modulus,
+    /// 実部
+    Real,
+    /// 虚部
+    Imaginary,
+    /// 位相 [rad]
+    Phase,
+}
+
+/// Surface MTF の設定
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct SurfaceMtfParams {
+    /// Field number (from 1; all fields if omitted)
+    pub field: Option<usize>,
+    /// Wavelength number (from 1; polychromatic if omitted)
+    pub wave: Option<usize>,
+    /// Pupil grid side. The image grid is twice as large with the default spacing, so the OTF is the full pupil autocorrelation (as OpticStudio's FFT Surface MTF with the same sampling)
+    #[schemars(extend("x-min" = 8))]
+    pub pupil: usize,
+    /// Value: modulus (MTF), real, imaginary or phase [rad] of the OTF (OpticStudio's MTF type)
+    pub part: OtfType,
+    /// Plane of the PSF: image (on the image surface) or chief (perpendicular to the chief ray, as in OpticStudio)
+    pub plane: Plane,
+    /// Largest frequency kept in x and y [cycles/mm; cycles per angle unit in afocal image space] (all if omitted, up to the cutoff of the shortest wavelength)
+    pub max_freq: Option<f64>,
+    /// Include coating transmission and Fresnel losses in the pupil amplitude (as in psf)
+    pub polarization: bool,
+}
+
+impl Default for SurfaceMtfParams {
+    fn default() -> Self {
+        SurfaceMtfParams {
+            field: None,
+            wave: None,
+            pupil: 64,
+            part: OtfType::Modulus,
+            plane: Plane::Image,
+            max_freq: None,
+            polarization: false,
+        }
+    }
+}
+
+/// Surface MTF の 1 視野
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct SurfaceMtfRow {
+    pub field: usize,
+    /// x の周波数（列）
+    pub fx: Vec<f64>,
+    /// y の周波数（行）
+    pub fy: Vec<f64>,
+    /// 値（`values[iy][ix]`）。0 周波数の絶対値が 1
+    #[serde(deserialize_with = "crate::nan::vv")]
+    pub values: Vec<Vec<f64>>,
+}
+
+/// Surface MTF の結果
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct SurfaceMtfOut {
+    pub unit: String,
+    pub part: OtfType,
+    pub surfaces: Vec<SurfaceMtfRow>,
+    pub warnings: Vec<String>,
+}
+
+pub(super) struct SurfaceMtf;
+
+impl Analysis for SurfaceMtf {
+    type Params = SurfaceMtfParams;
+    type Output = SurfaceMtfOut;
+    fn meta(&self) -> Meta {
+        Meta {
+            name: "surface-mtf",
+            about: "Surface MTF: the two-dimensional OTF (modulus, real or imaginary part, or phase) from the FFT PSF, against the frequencies in x and y. Polychromatic if wave is omitted",
+            help: "",
+        }
+    }
+    fn run(&self, cx: &Cx<'_>, p: &SurfaceMtfParams) -> Result<SurfaceMtfOut> {
+        let s = cx.system;
+        let w = wave(s, p.wave)?;
+        if p.pupil < 8 {
+            lensbench_core::invalid!("pupil must be 8 or more ({})", p.pupil);
+        }
+        if let Some(m) = p.max_freq {
+            if !(m > 0.0) {
+                lensbench_core::invalid!("max_freq must be positive ({m})");
+            }
+        }
+        let part = match p.part {
+            OtfType::Modulus => psf::OtfPart::Modulus,
+            OtfType::Real => psf::OtfPart::Real,
+            OtfType::Imaginary => psf::OtfPart::Imaginary,
+            OtfType::Phase => psf::OtfPart::Phase,
+        };
+        let one = |i: usize| -> Result<(usize, Result<SurfaceMtfRow>)> {
+            let pa = pol_amp(s, i, w, p.polarization)?;
+            let pa = pa.as_ref().map(|a| a as &dyn PupilAmp);
+            let o = PsfOpts {
+                pupil: Some(p.pupil),
+                image: 2 * p.pupil,
+                pixel: None,
+                plane: match p.plane {
+                    Plane::Image => PsfPlane::Image,
+                    Plane::Chief => PsfPlane::ChiefPerp,
+                },
+            };
+            let r = psf::psf_with(s, FieldSel::Index(i), Waves::all_or(w), o, pa).map(|q| {
+                let o = psf::otf_2d(&q, part);
+                let keep = |f: &[f64]| -> Vec<usize> {
+                    (0..f.len())
+                        .filter(|&k| p.max_freq.is_none_or(|m| f[k].abs() <= m * (1.0 + 1e-12)))
+                        .collect()
+                };
+                let (kx, ky) = (keep(&o.fx), keep(&o.fy));
+                SurfaceMtfRow {
+                    field: i + 1,
+                    fx: kx.iter().map(|&k| o.fx[k]).collect(),
+                    fy: ky.iter().map(|&k| o.fy[k]).collect(),
+                    values: ky
+                        .iter()
+                        .map(|&j| kx.iter().map(|&k| o.v[j][k]).collect())
+                        .collect(),
+                }
+            });
+            Ok((i, r))
+        };
+        let fl = fields(s, p.field)?;
+        let rows =
+            lensbench_core::par::with_steps("surface-mtf", steps_total(s, fl.len(), w), || {
+                lensbench_core::par::try_map(&fl, |&i| one(i))
+            })?;
+        let mut warn = Vec::new();
+        let surfaces = skip_vignetted(rows, &mut warn)?;
+        warn.extend(coat_notes(s, p.polarization)?);
+        Ok(SurfaceMtfOut {
+            unit: super::freq_unit(s),
+            part: p.part,
+            surfaces,
+            warnings: warn,
         })
     }
 }

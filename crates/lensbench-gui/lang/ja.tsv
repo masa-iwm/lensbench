@@ -2232,3 +2232,8 @@ Field width x	視野の幅 x
 Field width y	視野の幅 y
 Undo: {}	元に戻す: {}
 Redo: {}	やり直す: {}
+Frequency x	周波数 x
+Frequency y	周波数 y
+Surface MTF	Surface MTF
+Surface MTF: the two-dimensional OTF against the frequencies in x and y (from the FFT PSF)	Surface MTF: x・y の周波数に対する 2 次元の OTF（FFT PSF から）
+OTF value	OTF の値

@@ -121,7 +121,49 @@ pub(crate) fn rms_map(ui: &mut Ui, id: u64, r: &RmsMapOut, st: &mut FigState) ->
     true
 }
 
-/// mtf-map・rms-map の図（[`crate::figures::show`] から）
+pub(crate) fn surface_mtf(
+    ui: &mut Ui,
+    id: u64,
+    m: &lensbench_analysis::defs::SurfaceMtfOut,
+    st: &mut FigState,
+) -> bool {
+    if m.surfaces.is_empty() {
+        return false;
+    }
+    let fields: Vec<usize> = m.surfaces.iter().map(|r| r.field).collect();
+    let k = crate::figures::pick_state(ui, st, "surface-mtf", &fields);
+    let r = &m.surfaces[k];
+    let g = grid(&r.fx, &r.fy, &r.values);
+    let (lo, hi) = match m.part {
+        lensbench_analysis::defs::OtfType::Modulus => (0.0, 1.0),
+        lensbench_analysis::defs::OtfType::Phase => (-std::f64::consts::PI, std::f64::consts::PI),
+        _ => (-1.0, 1.0),
+    };
+    let c = if lo < 0.0 {
+        Cmap::CoolWarm
+    } else {
+        Cmap::Viridis
+    };
+    let u = format!(" [{}]", m.unit);
+    let (xl, yl) = (
+        format!("{}{u}", tr("Frequency x")),
+        format!("{}{u}", tr("Frequency y")),
+    );
+    let h = fig_height(ui, 8.0);
+    heatmap(
+        ui,
+        ("surface-mtf", id, k),
+        &g,
+        c,
+        lo,
+        hi,
+        (&xl, &yl, "OTF"),
+        h,
+    );
+    true
+}
+
+/// mtf-map・rms-map・surface-mtf の図（[`crate::figures::show`] から）
 pub(crate) fn show(
     ui: &mut Ui,
     id: u64,
@@ -137,6 +179,9 @@ pub(crate) fn show(
         "rms-map" => out
             .get::<RmsMapOut>(ui, (id, cmd, "now"), gen)
             .is_some_and(|r| rms_map(ui, id, &r, st)),
+        "surface-mtf" => out
+            .get::<lensbench_analysis::defs::SurfaceMtfOut>(ui, (id, cmd, "now"), gen)
+            .is_some_and(|m| surface_mtf(ui, id, &m, st)),
         _ => false,
     }
 }

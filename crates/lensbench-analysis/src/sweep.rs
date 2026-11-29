@@ -71,6 +71,10 @@ pub enum FieldAxis {
     X,
     #[default]
     Y,
+    /// −x の向き（OpticStudio の Minus X）
+    MinusX,
+    /// −y の向き（Minus Y）
+    MinusY,
 }
 
 impl FieldAxis {
@@ -78,6 +82,8 @@ impl FieldAxis {
         match self {
             FieldAxis::X => FieldSel::Norm(h, 0.0),
             FieldAxis::Y => FieldSel::Norm(0.0, h),
+            FieldAxis::MinusX => FieldSel::Norm(-h, 0.0),
+            FieldAxis::MinusY => FieldSel::Norm(0.0, -h),
         }
     }
     /// 正規化視野 h の視野の値（系の視野の単位: 角度 [°] か高さ [レンズ単位]）
@@ -86,6 +92,8 @@ impl FieldAxis {
         match self {
             FieldAxis::X => h * nx,
             FieldAxis::Y => h * ny,
+            FieldAxis::MinusX => -h * nx,
+            FieldAxis::MinusY => -h * ny,
         }
     }
 }

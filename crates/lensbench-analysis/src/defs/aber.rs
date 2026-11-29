@@ -209,7 +209,7 @@ pub(super) struct FieldCurvParams {
     /// Number of field points (normalized field 0 to 1)
     #[schemars(extend("x-min" = 2))]
     pub points: usize,
-    /// Field direction (y or x)
+    /// Field direction (y, x, -y or -x)
     pub axis: Axis,
     /// Ideal image height of the distortion: f-tan (f tan θ) or f-theta (f θ, angle fields only)
     pub distortion: DistKind,
@@ -283,7 +283,7 @@ impl Analysis for FieldCurv {
         }
         let ax = p.axis.core();
         let h = steps01(p.points.max(2));
-        let k = usize::from(p.axis == Axis::Y);
+        let k = usize::from(p.axis.is_y());
         let mut warnings: Vec<String> = vig.into_iter().collect();
         let mut out = Vec::new();
         let mut max_distortion = f64::NAN;
@@ -479,7 +479,7 @@ pub(super) struct LatParams {
     /// Number of field points (normalized field 0 to 1)
     #[schemars(extend("x-min" = 2))]
     pub points: usize,
-    /// Field direction (y or x)
+    /// Field direction (y, x, -y or -x)
     pub axis: Axis,
 }
 
@@ -546,7 +546,7 @@ impl Analysis for LateralColor {
                 .iter()
                 .map(|&hh| match aber::lateral_color(s, ax.sel(hh), w) {
                     Ok((dx, dy)) => {
-                        if p.axis == Axis::Y {
+                        if p.axis.is_y() {
                             dy
                         } else {
                             dx

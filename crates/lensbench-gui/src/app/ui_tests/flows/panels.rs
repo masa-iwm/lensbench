@@ -248,3 +248,17 @@ fn flow_rms_map() {
     assert!(after.to_string().contains("\"ny\":5"), "{after}");
     d.expect("Field points y", "the settings closed after a change");
 }
+
+/// Surface MTF: 足す → 計算される → 設定で値を位相にする → 計算し直す
+#[test]
+fn flow_surface_mtf() {
+    let mut d = Drive::new("surface-mtf", open(P6));
+    d.add_analysis("Surface MTF");
+    let before = d.expect_result("surface-mtf");
+    d.press_near("⚙ Settings", "Surface MTF");
+    d.choose("OTF value", 0, "phase");
+    let after = d.expect_result("surface-mtf");
+    assert_ne!(before, after, "[surface-mtf] not recomputed");
+    assert!(after.to_string().contains("\"part\":\"phase\""), "{after}");
+    d.expect("OTF value", "the settings closed after a change");
+}

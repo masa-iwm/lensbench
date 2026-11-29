@@ -194,7 +194,7 @@ pub(super) struct RelIllumParams {
     /// Number of field points (normalized field 0 to 1)
     #[schemars(extend("x-min" = 2))]
     pub points: usize,
-    /// Field direction (y or x)
+    /// Field direction (y, x, -y or -x)
     pub axis: Axis,
     /// Number of points on the rim of the beam (even, 8 or more)
     #[schemars(extend("x-min" = 8))]
@@ -384,8 +384,8 @@ impl Analysis for RelIllum {
 fn has_off_axis(s: &System, ax: crate::sweep::FieldAxis) -> bool {
     let along = |f: &lensbench_core::system::Field| match (s.field_norm, ax) {
         (lensbench_core::system::FieldNorm::Radial, _) => f.x.hypot(f.y),
-        (_, crate::sweep::FieldAxis::X) => f.x.abs(),
-        (_, crate::sweep::FieldAxis::Y) => f.y.abs(),
+        (_, crate::sweep::FieldAxis::X | crate::sweep::FieldAxis::MinusX) => f.x.abs(),
+        (_, crate::sweep::FieldAxis::Y | crate::sweep::FieldAxis::MinusY) => f.y.abs(),
     };
     s.fields.iter().map(along).fold(0.0, f64::max) > 0.0
 }
@@ -406,7 +406,7 @@ pub(super) struct VignettingParams {
     /// Number of field points (normalized field 0 to 1)
     #[schemars(extend("x-min" = 2))]
     pub points: usize,
-    /// Field direction (y or x)
+    /// Field direction (y, x, -y or -x)
     pub axis: Axis,
     /// Pupil ray grid (rays across the pupil diameter)
     #[schemars(extend("x-min" = 2))]
