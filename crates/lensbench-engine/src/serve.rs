@@ -328,6 +328,8 @@ pub fn serve(
         (None, true) => Files::Deny,
         (None, false) => Files::Any,
     };
+    // 前に kill された serve の作業のフォルダを片付ける
+    crate::session::sweep_work_dirs();
     // プロセスで共通の場（同じプロセスの GUI（serve --gui）も同じ系を見る）
     let sess: &'static Session = crate::init_global(files)?;
     let _ = SHM_OK.set(!a.allow_remote);

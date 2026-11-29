@@ -1,6 +1,6 @@
 //! 包囲エネルギーの曲線（encircled）と線像・縁像（line-spread）
 
-use crate::energy::{AiryEnergy, EnergyCenter, EnergyShape, Spots};
+use crate::energy::{lambda_f, AiryEnergy, EnergyCenter, EnergyShape, Spots};
 use crate::huygens::{self, HuygensDevice, HuygensOpts};
 use crate::psf::{self, PsfOpts, PsfPlane};
 use lensbench_core::pupil::PupilAmp;
@@ -188,9 +188,9 @@ impl Analysis for Encircled {
         if p.airy && !geo {
             return Err(Error::Invalid("airy is for method geometric".into()));
         }
-        if geo && (p.polarization || p.pupil.is_some() || p.pixel.is_some()) {
+        if geo && (p.polarization || p.pupil.is_some() || p.image.is_some() || p.pixel.is_some()) {
             return Err(Error::Invalid(
-                "polarization, pupil and pixel are for methods fft and huygens".into(),
+                "polarization, pupil, image and pixel are for methods fft and huygens".into(),
             ));
         }
         let (shape, center) = (p.shape.core(), p.center.core());
@@ -323,14 +323,47 @@ fn curve(
     } else {
         None
     };
+    let mut notes = notes;
     let max = match (p.max, half) {
         (Some(m), _) => m,
-        // 幾何: いちばん遠い光線（曲線の最後）
-        (None, None) => sp.curve(at, shape).last_size(),
-        (None, Some(h)) => match sp.size(at, shape, 0.9) {
-            Ok(r) => (2.0 * r).min(h),
-            Err(_) => h,
-        },
+        // 幾何: いちばん遠い光線（曲線の最後）。収差の無い系では光線が 1 点に集まり、範囲が 1e-17 ほどにつぶれる。
+        // 回折の大きさ λF の 1/100 より小さければ、範囲を 3 λF にする（airy なしなら回折を勧める注意も）
+        (None, None) => {
+            let far = sp.curve(at, shape).last_size();
+            match lambda_f(s, f, w.unwrap_or(s.primary)) {
+                Ok(lf) if lf.is_finite() && far < 0.01 * lf => {
+                    if !p.airy {
+                        notes.push(
+                            "the rays meet at a point (the geometric spot is far smaller than the diffraction): the sizes go to 3 λF; set airy or use method fft or huygens"
+                                .into(),
+                        );
+                    }
+                    3.0 * lf
+                }
+                _ => far,
+            }
+        }
+        (None, Some(h)) => {
+            // h は PSF の格子の中心（主光線）から縁まで。中心を主光線から離した（vertex・centroid）ぶん縁は近い
+            let c = sp.center(EnergyCenter::Chief);
+            let (dx, dy) = ((at.0 - c.0).abs(), (at.1 - c.1).abs());
+            let off = match shape {
+                EnergyShape::Circle => dx.hypot(dy),
+                EnergyShape::X => dx,
+                EnergyShape::Y => dy,
+                EnergyShape::Square => dx.max(dy),
+            };
+            let h = if off < h {
+                h - off
+            } else {
+                notes.push("the center is outside the PSF grid (give max, or center chief)".into());
+                h
+            };
+            match sp.size(at, shape, 0.9) {
+                Ok(r) => (2.0 * r).min(h),
+                Err(_) => h,
+            }
+        }
     };
     if !(max > 0.0 && max.is_finite()) {
         lensbench_core::invalid!("the light has no extent to plot (give max)");
@@ -466,9 +499,9 @@ impl Analysis for LineSpread {
             }
         }
         let geo = p.method == EnergyMethod::Geometric;
-        if geo && (p.polarization || p.pupil.is_some() || p.pixel.is_some()) {
+        if geo && (p.polarization || p.pupil.is_some() || p.image.is_some() || p.pixel.is_some()) {
             return Err(Error::Invalid(
-                "polarization, pupil and pixel are for methods fft and huygens".into(),
+                "polarization, pupil, image and pixel are for methods fft and huygens".into(),
             ));
         }
         let o = Dist {

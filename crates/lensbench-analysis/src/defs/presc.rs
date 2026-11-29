@@ -148,7 +148,7 @@ pub struct PrescGeneral {
     pub max_field: f64,
     /// 主波長 [µm]
     pub primary_wavelength: f64,
-    /// 角倍率（近軸主光線の像空間の傾き / 物体空間の傾き）
+    /// 角倍率（近軸主光線の像空間の傾き / 物体空間の傾き）。物体空間の傾きが 0 のときは NaN（JSON では null）と注意
     #[serde(deserialize_with = "crate::nan::f")]
     pub angular_mag: f64,
     /// 温度 [°C]・気圧 [atm]
@@ -357,6 +357,13 @@ impl Analysis for Prescription {
         let cp = &car[s.primary];
         let info = seidel_info(s, s.primary);
         let p = s.paraxial();
+        // 物体空間の主光線の傾きが 0（物体側テレセントリックなど）では角倍率が決まらない。∞・NaN を黙って出さず注意する
+        let angular_mag = if info.chief_slope[0] != 0.0 {
+            info.chief_slope[1] / info.chief_slope[0]
+        } else {
+            warnings.push("no angular magnification: the paraxial chief ray is parallel to the axis in object space".into());
+            f64::NAN
+        };
         let general = PrescGeneral {
             surfaces: img,
             stop: s.stop(),
@@ -379,7 +386,7 @@ impl Analysis for Prescription {
             field_type: field_type_name(s).into(),
             max_field: s.fields.iter().map(|f| f.x.hypot(f.y)).fold(0.0, f64::max),
             primary_wavelength: s.wavelengths[s.primary],
-            angular_mag: info.chief_slope[1] / info.chief_slope[0],
+            angular_mag,
             temperature: s.temperature,
             pressure: s.pressure,
         };

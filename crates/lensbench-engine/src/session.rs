@@ -424,6 +424,8 @@ mod answer;
 use answer::surfaces_view;
 mod combo_doc;
 pub use answer::Answer;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use combo_doc::sweep_work_dirs;
 mod request;
 mod run;
 pub use request::{AnalyzeReq, GetReq, LoadHistory, LoadReq, Request, ThermalReq};

@@ -212,10 +212,8 @@ fn connection(sess: &Session, c: TcpStream, dir: &Path, allow_remote: bool) -> s
             continue;
         }
         match static_file(dir, &h.path) {
-            Some((body, ty)) => {
-                let body = if h.method == "HEAD" { Vec::new() } else { body };
-                respond(&mut w, 200, ty, &body)?
-            }
+            // HEAD は本体を送らず、Content-Length は GET と同じ長さ（HTTP の決まり）
+            Some((body, ty)) => send(&mut w, 200, ty, &body, h.method != "HEAD")?,
             None => respond(&mut w, 404, "text/plain", b"not found")?,
         }
         if h.get("connection")
@@ -228,6 +226,17 @@ fn connection(sess: &Session, c: TcpStream, dir: &Path, allow_remote: bool) -> s
 }
 
 fn respond(w: &mut impl Write, code: u16, ty: &str, body: &[u8]) -> std::io::Result<()> {
+    send(w, code, ty, body, true)
+}
+
+/// 答えを書く。with_body が false（HEAD）なら見出しだけ（Content-Length は本体の長さ）
+fn send(
+    w: &mut impl Write,
+    code: u16,
+    ty: &str,
+    body: &[u8],
+    with_body: bool,
+) -> std::io::Result<()> {
     let reason = match code {
         200 => "OK",
         403 => "Forbidden",
@@ -242,7 +251,9 @@ fn respond(w: &mut impl Write, code: u16, ty: &str, body: &[u8]) -> std::io::Res
          Cross-Origin-Embedder-Policy: require-corp\r\nX-Content-Type-Options: nosniff\r\n\r\n",
         body.len()
     )?;
-    w.write_all(body)?;
+    if with_body {
+        w.write_all(body)?;
+    }
     w.flush()
 }
 
@@ -637,5 +648,18 @@ mod tests {
         for ok in ["console.js", "com10.js", "index.html", "lpt.css", "COM.js"] {
             assert!(!windows_device(ok), "{ok}");
         }
+    }
+
+    /// HEAD の答えは本体を送らず、Content-Length は本体の長さ
+    #[test]
+    fn head_sends_the_length_without_the_body() {
+        let mut out = Vec::new();
+        send(&mut out, 200, "text/plain", b"hello", false).unwrap();
+        let t = String::from_utf8(out).unwrap();
+        assert!(t.contains("Content-Length: 5\r\n"), "{t}");
+        assert!(t.ends_with("\r\n\r\n"), "{t}");
+        let mut out = Vec::new();
+        send(&mut out, 200, "text/plain", b"hello", true).unwrap();
+        assert!(String::from_utf8(out).unwrap().ends_with("\r\n\r\nhello"));
     }
 }

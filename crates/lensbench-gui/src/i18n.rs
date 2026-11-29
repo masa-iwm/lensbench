@@ -6,6 +6,8 @@
 //! 表にあるかを確かめる）。数の書式は言語によらず同じ（小数点は「.」）。
 //! 日本語の訳語は OpticStudio の日本語版で広く使われる言い回し（カタカナ語を含む）に合わせる。
 
+// 穴を埋めるのは lensbench-combo と同じもの（`{}` は順に、`{N}` は N 番目の引数）
+use lensbench_combo::i18n::fill;
 use lensbench_core::RwLockExt;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -153,42 +155,6 @@ pub fn tr(en: &'static str) -> &'static str {
 /// 語順の違う言語で入れ替える）で書く
 pub fn trf(en: &'static str, args: &[&dyn std::fmt::Display]) -> String {
     fill(tr(en), args)
-}
-
-/// t の `{}`（順に）と `{N}`（N 番目の引数）を args で埋める。引数の無い穴は空、穴でない `{` はそのまま
-fn fill(t: &str, args: &[&dyn std::fmt::Display]) -> String {
-    let mut out = String::with_capacity(t.len() + 16);
-    let mut next = 0;
-    let mut rest = t;
-    while let Some(i) = rest.find('{') {
-        out.push_str(&rest[..i]);
-        let after = &rest[i + 1..];
-        let Some(close) = after.find('}') else {
-            out.push_str(&rest[i..]);
-            return out;
-        };
-        let inner = &after[..close];
-        let k = if inner.is_empty() {
-            next += 1;
-            Some(next - 1)
-        } else {
-            inner.parse::<usize>().ok()
-        };
-        match k {
-            Some(k) => {
-                if let Some(a) = args.get(k) {
-                    out.push_str(&a.to_string());
-                }
-                rest = &after[close + 1..];
-            }
-            None => {
-                out.push('{');
-                rest = after;
-            }
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 /// 訳の穴: `{}` の数と、`{N}` の番号の並び

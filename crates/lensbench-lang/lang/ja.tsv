@@ -2963,6 +2963,8 @@ huygens: image grid side (as in huygens-mtf)	huygens: 像のグリッドサイ�
 huygens: image grid spacing [mm] (1 / (2 × cutoff) if omitted)	huygens: 像のグリッドの間隔 [mm]（省けば 1 / (2 × 遮断周波数)）
 diff_limit is for method geometric	diff_limit は method geometric 用です
 pupil and pixel are for method huygens	pupil・pixel は method huygens 用です
+the center is outside the PSF grid (give max, or center chief)	中心が PSF のグリッドの外です（max を与えるか、center を chief に）
+the rays meet at a point (the geometric spot is far smaller than the diffraction): the sizes go to 3 λF; set airy or use method fft or huygens	光線が 1 点に集まっています（幾何のスポットが回折よりずっと小さい）: 大きさは 3 λF まで。airy を付けるか method fft・huygens を使ってください
 Encircled energy: fraction of the light within a circle, strip or square against its size (diffraction or geometric). Polychromatic if wave is omitted	包囲エネルギー: 円・帯・正方形の中の光量の割合を大きさに対して（回折か幾何）。wave を省くと多色
 Encircled energy: fraction of the light within a circle, strip or square against its size. Polychromatic if wave is omitted. method fft and huygens count the diffraction PSF on the image surface (each grid cell spread evenly over its area; the light outside the grid counts in the total), geometric the image points of a pupil grid of rays (wavelengths by weight). Sizes are from the center chosen by center	包囲エネルギー: 円・帯・正方形の中の光量の割合を大きさに対して。wave を省くと多色。method の fft・huygens は像面の上の回折 PSF を数え（グリッドの各升の光量は升の中に一様に広げる。グリッドの外の光も全光量に入る）、geometric は瞳のグリッドの光線の像面の点を数える（波長はウェイトで）。大きさは center で選んだ中心から
 Line spread and edge spread functions in x and y (diffraction or geometric). Polychromatic if wave is omitted	x・y の線像（LSF）と縁像（ESF）（回折か幾何）。wave を省くと多色
@@ -2986,7 +2988,7 @@ max must be positive ({m})	max は正の数（{m}）
 points must be 2 or more	points は 2 以上
 points must be 3 or more	points は 3 以上
 airy is for method geometric	airy は method geometric 用です
-polarization, pupil and pixel are for methods fft and huygens	polarization・pupil・pixel は method fft・huygens 用です
+polarization, pupil, image and pixel are for methods fft and huygens	polarization・pupil・image・pixel は method fft・huygens 用です
 the light has no extent to plot (give max)	光量に広がりが無く図にできません（max を指定してください）
 Zernike coefficients versus field [waves]	視野に対する Zernike 係数 [波]
 Zernike coefficients versus field (OpticStudio's Zernike Coefficients vs. Field): the Zernike fit of the wavefront (the same as zernike) at points steps of the normalized field 0 to 1 along axis, and the coefficients of the terms coefs. Polychromatic if wave is omitted. A point whose fit fails is null with a warning	視野に対する Zernike 係数（OpticStudio の Zernike Coefficients vs. Field 相当）: 正規化視野 0〜1 を axis の向きに points 点とった各点で波面を Zernike でフィッティングし（zernike と同じ）、coefs の項の係数を出す。wave を省くと多色。フィッティングできない点は null にして注意を出す
@@ -3021,6 +3023,7 @@ Surface data (OpticStudio's Surface Data) of surface surf at the primary wavelen
 Surface number (from 1 to the image surface)	面の番号（1 から像面まで）
 surface {j} (from 1 to the image surface {img})	面 {j}（1 から像面 {img} まで）
 no thermal expansion or density for {} (pass the maker glass catalogs)	{} の熱膨張係数・密度がありません（メーカーの硝材カタログを渡してください）
+no angular magnification: the paraxial chief ray is parallel to the axis in object space	角倍率は決まりません: 物体空間の近軸主光線が光軸に平行です
 Also open the GUI window in the same process (lensbench-gui next to this executable). It shows the served system and follows the requests; gui_open brings it to the front. Not with --allow-remote or --root	同じプロセスに GUI のウィンドウも出す（この実行ファイルの隣の lensbench-gui）。serve のシステムを出し、要求に追いつく。gui_open で前に出す。--allow-remote・--root とは使えない
 serve --gui needs lensbench-gui next to {} (it opens the window)	serve --gui には {} の隣に lensbench-gui が要ります（ウィンドウを出す）
 Number of field points in x	x の視野の点の数

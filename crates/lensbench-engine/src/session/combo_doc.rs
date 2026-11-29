@@ -264,8 +264,11 @@ fn combo_spec(
     let glass_dir = dirs("glass_dirs", prev.map(|s| &s.glass_dir))?;
     let lens_catalog = dirs("lens_catalogs", prev.map(|s| &s.lens_catalog))?;
     let file = work_file(sess);
-    let text =
-        serde_json::to_string_pretty(&combo.project()).map_err(|e| RpcErr::app(e.to_string()))?;
+    // project() も .zmx を読む（ZmxRange の絞りの有無）ので、読むのと同じ口で
+    let text = under_root(sess, None, || {
+        serde_json::to_string_pretty(&combo.project())
+    })
+    .map_err(|e| RpcErr::app(e.to_string()))?;
     if let Some(d) = file.parent() {
         lensbench_core::vfs::create_dir_all(d)
             .map_err(|e| RpcErr::app(format!("{}: {e}", d.display())))?;
@@ -288,10 +291,21 @@ fn combo_spec(
 /// 指していれば読まずに誤り（組合せはクライアントが送るので、中のパスも要求で与えたパスと同じく root の下だけ）。
 /// 誤りの文の作業のファイルのパスは伏せる
 fn read_combo(sess: &Session, spec: &LoadSpec) -> Result<crate::load::ReadFile, RpcErr> {
-    let r = match &sess.files {
+    let r = under_root(sess, spec.file.parent(), || read_file_notes(spec));
+    r.map_err(RpcErr::from).map_err(|mut e| {
+        e.msg = e
+            .msg
+            .replace(&spec.file.display().to_string(), "(combination)");
+        e
+    })
+}
+
+/// f を回す。--root の場では、その間のファイルの口を root（と work の作業のフォルダ）の下だけを読める [`RootFs`] にする
+fn under_root<T>(sess: &Session, work: Option<&Path>, f: impl FnOnce() -> T) -> T {
+    match &sess.files {
         Files::Root(root) => {
             let mut allow = vec![root.clone()];
-            if let Some(d) = spec.file.parent() {
+            if let Some(d) = work {
                 allow
                     .push(lensbench_core::vfs::canonicalize(d).unwrap_or_else(|_| d.to_path_buf()));
             }
@@ -299,16 +313,10 @@ fn read_combo(sess: &Session, spec: &LoadSpec) -> Result<crate::load::ReadFile, 
                 inner: lensbench_core::vfs::current(),
                 allow,
             });
-            lensbench_core::vfs::with(fs, || read_file_notes(spec))
+            lensbench_core::vfs::with(fs, f)
         }
-        _ => read_file_notes(spec),
-    };
-    r.map_err(RpcErr::from).map_err(|mut e| {
-        e.msg = e
-            .msg
-            .replace(&spec.file.display().to_string(), "(combination)");
-        e
-    })
+        _ => f(),
+    }
 }
 
 /// 許したフォルダ（--root と作業のフォルダ）の下だけを読めるファイルの口（組合せを読む間）
@@ -385,7 +393,6 @@ impl lensbench_core::vfs::Fs for RootFs {
     }
 }
 
-/// 場の組合せのプロジェクトを書くファイル（場ごと・プロセスごと）
 /// 組合せの作業のフォルダを消す（場を捨てるとき・プロセスを終えるとき。無ければ何もしない）
 pub(super) fn remove_work_dir(sess: &Session) {
     #[cfg(not(target_arch = "wasm32"))]
@@ -398,6 +405,7 @@ pub(super) fn remove_work_dir(sess: &Session) {
     let _ = sess;
 }
 
+/// 場の組合せのプロジェクトを書くファイル（場ごと・プロセスごと）
 fn work_file(sess: &Session) -> PathBuf {
     let id = sess.id;
     #[cfg(target_arch = "wasm32")]
@@ -405,4 +413,99 @@ fn work_file(sess: &Session) -> PathBuf {
     #[cfg(not(target_arch = "wasm32"))]
     let dir = std::env::temp_dir().join(format!("lensbench-serve-{}-{id}", std::process::id()));
     dir.join("combo.json")
+}
+
+/// 作業のフォルダの名前の頭（`lensbench-serve-<PID>-<場の番号>`）
+#[cfg(not(target_arch = "wasm32"))]
+const WORK_PREFIX: &str = "lensbench-serve-";
+
+/// 落ちた・止められた serve が残した作業のフォルダ（そのプロセスがもう居ないもの）を一時フォルダから消す。
+/// serve を始めるときに呼ぶ（窓を閉じる・`shutdown` では自分で消すが、kill されると残る）
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn sweep_work_dirs() {
+    sweep_in(&std::env::temp_dir());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn sweep_in(root: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    let own = std::process::id();
+    for e in entries.flatten() {
+        let Some(pid) = e
+            .file_name()
+            .to_str()
+            .and_then(|n| n.strip_prefix(WORK_PREFIX))
+            .and_then(|n| n.split_once('-'))
+            .filter(|(_, id)| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|(p, _)| p.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        if pid != own && gone(pid) && e.path().is_dir() {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+}
+
+/// プロセス pid がもう居ないか（分からなければ false: 消さない）
+#[cfg(not(target_arch = "wasm32"))]
+fn gone(pid: u32) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        !std::path::Path::new(&format!("/proc/{pid}")).exists()
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::{
+            CloseHandle, GetLastError, ERROR_INVALID_PARAMETER, STILL_ACTIVE,
+        };
+        use windows_sys::Win32::System::Threading::{
+            GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+        // SAFETY: 開いた handle は確かめて閉じる。exit code は u32 を 1 つ書くだけ
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                // 居ない PID は ERROR_INVALID_PARAMETER。権限が無いなどは居るとみなす
+                return GetLastError() == ERROR_INVALID_PARAMETER;
+            }
+            let mut code = 0u32;
+            let ok = GetExitCodeProcess(h, &mut code) != 0;
+            CloseHandle(h);
+            ok && code != STILL_ACTIVE as u32
+        }
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        let _ = pid;
+        false
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod sweep_tests {
+    use super::*;
+
+    /// 居ないプロセスの作業のフォルダは消え、居るプロセス・自分・名前の違うフォルダは残る
+    #[test]
+    fn sweep_removes_work_dirs_of_gone_processes() {
+        let root =
+            std::env::temp_dir().join(format!("lensbench-sweep-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // PID の上限（4194304）より大きいので居ない
+        let gone = root.join(format!("{WORK_PREFIX}4294967295-0"));
+        let own = root.join(format!("{WORK_PREFIX}{}-0", std::process::id()));
+        let alive = root.join(format!("{WORK_PREFIX}1-3"));
+        let other = root.join(format!("{WORK_PREFIX}4294967295-x"));
+        for d in [&gone, &own, &alive, &other] {
+            std::fs::create_dir_all(d).unwrap();
+            std::fs::write(d.join("combo.json"), "{}").unwrap();
+        }
+        sweep_in(&root);
+        assert!(!gone.exists());
+        assert!(own.exists() && alive.exists() && other.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

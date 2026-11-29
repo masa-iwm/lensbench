@@ -298,3 +298,32 @@ fn wide_angle_relative_illumination_is_smooth() {
     // 視野 0.6 は 0.81（前は 0.46）
     assert!((r[4] - 0.812).abs() < 0.01, "{r:?}");
 }
+
+/// 幾何の包囲エネルギー: 収差の無い系は光線が 1 点に集まる。大きさの範囲は 1e-17 ほどにつぶれず 3 λF（F 10、λ 0.55 µm で
+/// 0.0165 mm）になり、回折を勧める注意が出る（airy なら注意は出さず、割合は 1 に近づく）。image は幾何では誤り
+#[test]
+fn geometric_encircled_of_a_perfect_lens() {
+    use lensbench_analysis::registry::{Analyses, Cx};
+    let s = ideal(0.0);
+    let cx = Cx::new(&s);
+    let a = Analyses::builtin().get("encircled").unwrap();
+    let run = |p: serde_json::Value| a.run_json(&cx, &p).unwrap();
+    let r = run(serde_json::json!({ "field": 1, "method": "geometric", "points": 11 }));
+    let size = r["curves"][0]["size"].as_array().unwrap();
+    let last = size.last().unwrap().as_f64().unwrap();
+    assert!((last - 3.0 * 0.55e-3 * 10.0).abs() < 1e-4, "{last}");
+    let w = r["warnings"].to_string();
+    assert!(w.contains("meet at a point"), "{w}");
+    let r =
+        run(serde_json::json!({ "field": 1, "method": "geometric", "airy": true, "points": 11 }));
+    assert!(!r["warnings"].to_string().contains("meet at a point"));
+    let f = r["curves"][0]["fraction"].as_array().unwrap();
+    assert!(f.last().unwrap().as_f64().unwrap() > 0.9, "{f:?}");
+    let e = a
+        .run_json(
+            &cx,
+            &serde_json::json!({ "method": "geometric", "image": 64 }),
+        )
+        .unwrap_err();
+    assert!(e.to_string().contains("image"), "{e}");
+}
