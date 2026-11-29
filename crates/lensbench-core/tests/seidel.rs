@@ -56,11 +56,20 @@ fn conic_spherical() {
     close(sd.waves(0)[0], sd.at(0)[0] / (8.0 * 0.5876e-3), "W040");
 }
 
-/// ミラーのある系は誤り
+/// ミラーのある系（鏡の後ろの屈折率を負として同じ式。M1 の OpticStudio との照合は lensbench-analysis の seidel_zernike_os）:
+/// 放物面鏡は絞りが鏡にあり物体が無限遠なら S_I = 0、ペッツバールは S_IV = −H² c Δ(1/n) = 2 H² c
 #[test]
-fn mirror_rejected() {
-    let s = sys("SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\nSURF 1\n  STOP\n  TYPE STANDARD\n  CURV -0.01\n  DISZ -50\n  GLAS MIRROR 0 0 1.5 40 0 0 0 0 0 0\nSURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n");
-    assert!(seidel(&s, 0).is_err());
+fn mirror_system() {
+    let m = |coni: &str| {
+        sys(&format!("SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\nSURF 1\n  STOP\n  TYPE STANDARD\n  CURV -0.01\n  DISZ -50\n  GLAS MIRROR 0 0 1.5 40 0 0 0 0 0 0\n{coni}SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"))
+    };
+    let p = seidel(&m("  CONI -1\n"), 0).unwrap();
+    assert!(p.at(1)[0].abs() < 1e-15, "{}", p.at(1)[0]);
+    let s = m("");
+    let sd = seidel(&s, 0).unwrap();
+    assert!(sd.at(1)[0].abs() > 1e-6);
+    let h = lensbench_core::seidel::seidel_info(&s, 0).invariant;
+    close(sd.at(1)[3], 2.0 * h * h * -0.01, "S_IV of the mirror");
 }
 
 /// 曲率の中心に物点がある面（周辺光線が面に垂直に入る A = 0）: S_I・S_II は 0、S_V も有限

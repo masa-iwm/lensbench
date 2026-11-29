@@ -8,6 +8,7 @@ mod beam;
 mod illum;
 mod image;
 mod mtfs;
+mod system;
 
 /// 同梱の解析の結果の型（同じプロセスの呼び手は [`crate::Typed::get`] で引く。JSON は同じ形）
 pub use aber::{
@@ -16,7 +17,7 @@ pub use aber::{
 };
 pub use basic::{
     GhostOut, GhostRow, RayCountsOut, SpotOut, SpotRow, WavefrontOut, WavefrontRow, ZKind,
-    ZernikeOut, ZernikeRow,
+    ZernikeFieldOut, ZernikeOut, ZernikeRow, ZernikeTerm,
 };
 pub use beam::{GaussOut, GaussRow, Orientation as GaussOrientation};
 pub use illum::{mean_transmission, FootprintOut, FootprintRow, RelIllumOut, VignettingOut};
@@ -25,6 +26,7 @@ pub use image::{
     RmsRow, Vs as RmsVs,
 };
 pub use mtfs::{FieldRow, FocusRow, GeoMtfOut, MtfFieldOut, MtfFocusOut, MtfOut};
+pub use system::{CardinalOut, CardinalPair};
 
 use lensbench_core::{Error, Result, System};
 use schemars::JsonSchema;
@@ -37,6 +39,7 @@ pub fn register(a: &mut Analyses) {
     a.add(basic::Spot);
     a.add(basic::Wavefront);
     a.add(basic::Zernike);
+    a.add(basic::ZernikeField);
     a.add(basic::Ghost);
     a.add(mtfs::Mtf);
     a.add(mtfs::MtfFocus);
@@ -58,6 +61,7 @@ pub fn register(a: &mut Analyses) {
     a.add(illum::RelIllum);
     a.add(illum::Vignetting);
     a.add(beam::Gauss);
+    a.add(system::CardinalPoints);
 }
 
 /// 視野の番号（1 始まり、None で全視野）を 0 始まりの並びにする

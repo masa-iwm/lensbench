@@ -18,6 +18,7 @@ mod obsc_mtf;
 mod plugin_system;
 mod plugins;
 mod rim_illum;
+mod seidel_zernike_os;
 mod thermal;
 
 /// tests/ の .rs が全部上の一覧にある（autotests = false なので、足し忘れると黙って回らなくなる）

@@ -861,6 +861,52 @@ pub struct SeidelWaves {
     pub w220: f64,
     #[serde(deserialize_with = "crate::nan::f")]
     pub w311: f64,
+    /// 軸上色の焦点ずれ W020 = C_L/2
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub w020: f64,
+    /// 倍率色の傾き W111 = C_T
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub w111: f64,
+    /// 球欠・中間・子午の像面湾曲 W220S = (S_III + S_IV)/4、W220M = (2S_III + S_IV)/4、W220T = (3S_III + S_IV)/4
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub w220s: f64,
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub w220m: f64,
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub w220t: f64,
+}
+
+/// 横収差（T…）か縦収差（L…）の係数の 1 面 [レンズ単位]。横は −X/(2n′u′) など、縦は X/(2n′u′²) など（X は S_I〜S_V・C_L・C_T、
+/// n′u′ は像空間。OpticStudio の Transverse・Longitudinal Aberration Coefficients）
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct SeidelRay {
+    pub surf: usize,
+    /// 球面収差
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub sph: f64,
+    /// 球欠・子午のコマ
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub sco: f64,
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub tco: f64,
+    /// 非点収差（子午と球欠の焦点の間）
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub ast: f64,
+    /// ガウス像面からペッツバール・球欠・子午の像面まで
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub pfc: f64,
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub sfc: f64,
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub tfc: f64,
+    /// 歪曲
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub dis: f64,
+    /// 軸上色・倍率色
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub axc: f64,
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub lac: f64,
 }
 
 /// ザイデル係数の結果
@@ -873,8 +919,22 @@ pub struct SeidelOut {
     pub surfaces: Vec<SeidelRow>,
     /// 全部の面の和
     pub sum: SeidelRow,
-    /// 波面収差の係数（面ごと、和は surf 0）。演算子 SPHA・COMA・ASTI・FCUR・DIST と同じ
+    /// 波面収差の係数（面ごと、和は surf 0）。W040〜W311 は演算子 SPHA・COMA・ASTI・FCUR・DIST と同じ
     pub waves: Vec<SeidelWaves>,
+    /// 横収差の係数（面ごと、和は surf 0）
+    pub transverse: Vec<SeidelRay>,
+    /// 縦収差の係数（面ごと、和は surf 0）
+    pub longitudinal: Vec<SeidelRay>,
+    /// 最大の視野へ合わせた近軸主光線の物体空間・像空間の傾き
+    pub chief_slope: [f64; 2],
+    /// 近軸周辺光線の物体空間・像空間の傾き
+    pub marginal_slope: [f64; 2],
+    /// ペッツバール半径（和が 0 なら null）
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub petzval_radius: f64,
+    /// ラグランジュ不変量（物体空間の n (ū y − u ȳ)）
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub invariant: f64,
 }
 
 pub(super) struct SeidelCoef;
@@ -886,7 +946,7 @@ impl Analysis for SeidelCoef {
         Meta {
             name: "seidel",
             about: "Seidel coefficients per surface (S_I to S_V, axial and lateral color) and wavefront coefficients [waves]",
-            help: "Seidel coefficients (OpticStudio's Seidel Coefficients and Seidel Diagram): the third-order sums S_I to S_V per surface in lens units (Welford), the first-order axial color C_L and lateral color C_T between the shortest and longest wavelengths, and the wavefront coefficients W040, W131, W222, W220 and W311 in waves (the SPHA, COMA, ASTI, FCUR and DIST operands). Needs a rotationally symmetric system without mirrors",
+            help: "Seidel coefficients (OpticStudio's Seidel Coefficients and Seidel Diagram): the third-order sums S_I to S_V per surface in lens units (Welford), the first-order axial color C_L and lateral color C_T between the shortest and longest wavelengths, the wavefront coefficients W040, W131, W222, W220 (Petzval), W311, W020, W111 and W220 sagittal, medial and tangential in waves (W040 to W311 are the SPHA, COMA, ASTI, FCUR and DIST operands), the transverse and longitudinal aberration coefficients in lens units (from n'u' of image space), the Petzval radius and the Lagrange invariant. Needs a rotationally symmetric system; mirrors take a negative index after them",
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &SeidelParams) -> Result<SeidelOut> {
@@ -914,8 +974,12 @@ impl Analysis for SeidelCoef {
             cla: c[0],
             ctr: c[1],
         };
+        let csum = col.iter().fold([0.0; 2], |a, c| [a[0] + c[0], a[1] + c[1]]);
+        let cat = |j: usize| if j == 0 { csum } else { col[j] };
+        let l = sd.wavelength;
         let wrow = |j: usize| {
             let v = sd.waves(j);
+            let (x, c) = (sd.at(j), cat(j));
             SeidelWaves {
                 surf: j,
                 w040: v[0],
@@ -923,6 +987,32 @@ impl Analysis for SeidelCoef {
                 w222: v[2],
                 w220: v[3],
                 w311: v[4],
+                w020: c[0] / (2.0 * l),
+                w111: c[1] / l,
+                w220s: (x[2] + x[3]) / (4.0 * l),
+                w220m: (2.0 * x[2] + x[3]) / (4.0 * l),
+                w220t: (3.0 * x[2] + x[3]) / (4.0 * l),
+            }
+        };
+        let info = seidel::seidel_info(s, w);
+        let nu = info.nu_image;
+        let um = info.marginal_slope[1];
+        // 横は −X/(2n′u′)、縦は X/(2n′u′²) = 横 × (−1/u′)
+        let ray = |j: usize, f: f64| {
+            let (x, c) = (sd.at(j), cat(j));
+            let t = |v: f64| -v / (2.0 * nu) * f;
+            SeidelRay {
+                surf: j,
+                sph: t(x[0]),
+                sco: t(x[1]),
+                tco: t(3.0 * x[1]),
+                ast: t(2.0 * x[2]),
+                pfc: t(x[3]),
+                sfc: t(x[2] + x[3]),
+                tfc: t(3.0 * x[2] + x[3]),
+                dis: t(x[4]),
+                axc: t(2.0 * c[0]),
+                lac: t(2.0 * c[1]),
             }
         };
         let used = |j: usize| {
@@ -930,15 +1020,19 @@ impl Analysis for SeidelCoef {
             !(f.ignore || f.is_coord_break())
         };
         let js: Vec<usize> = (1..s.image()).filter(|&j| used(j)).collect();
-        let csum = col.iter().fold([0.0; 2], |a, c| [a[0] + c[0], a[1] + c[1]]);
-        let mut waves = vec![wrow(0)];
-        waves.extend(js.iter().map(|&j| wrow(j)));
+        let all: Vec<usize> = std::iter::once(0).chain(js.iter().copied()).collect();
         Ok(SeidelOut {
             unit: len_unit(),
             wave: w + 1,
             surfaces: js.iter().map(|&j| row(j, sd.at(j), col[j])).collect(),
             sum: row(0, sd.at(0), csum),
-            waves,
+            waves: all.iter().map(|&j| wrow(j)).collect(),
+            transverse: all.iter().map(|&j| ray(j, 1.0)).collect(),
+            longitudinal: all.iter().map(|&j| ray(j, -1.0 / um)).collect(),
+            chief_slope: info.chief_slope,
+            marginal_slope: info.marginal_slope,
+            petzval_radius: info.petzval_radius,
+            invariant: info.invariant,
         })
     }
 }

@@ -70,6 +70,32 @@ fn quartic_excess(sh: Shape, c0: f64) -> Option<f64> {
     Some((1.0 + k) * c.powi(3) / 8.0 + a4 - c0.powi(3) / 8.0)
 }
 
+/// 面 j の前後の媒質を OpticStudio の符号で（鏡の後ろは屈折率が負）。近軸の追跡（[`System::ptrace`]）は鏡の後ろを
+/// 展開した向きで持つ（屈折率は正、傾き・厚さ・曲率の符号を返す）ので、物理的な向きの傾きは展開した傾き × 前の符号 sb。
+/// 屈折率の比で書ける量（u/n、A = n (u + y c)）は展開した向きでも同じなので、式は鏡の n′ = −n を入れるだけで通る
+struct Medium {
+    /// 面の前・後の屈折率（鏡の数が奇数の空間では負）
+    n1: f64,
+    n2: f64,
+    /// 面の前の空間の符号（鏡の数が奇数なら −1）
+    sb: f64,
+}
+
+impl Medium {
+    /// 面 j（無視する面・座標ブレークでないもの）。sgn は面の前の符号で、鏡なら裏返す
+    fn at(s: &System, j: usize, w: usize, sgn: &mut f64) -> Medium {
+        let sb = *sgn;
+        let n1 = sb * s.index_before(j, w);
+        let n2 = if s.surfaces[j].is_mirror() {
+            *sgn = -*sgn;
+            -n1
+        } else {
+            sb * s.n(j)[w]
+        };
+        Medium { n1, n2, sb }
+    }
+}
+
 /// 波長 w のザイデル和。ミラー・二次曲面と偶数次非球面でない面のある系は誤り
 pub fn seidel(s: &System, w: usize) -> Result<Seidel> {
     if !s.symmetric() {
@@ -85,6 +111,7 @@ pub fn seidel(s: &System, w: usize) -> Result<Seidel> {
     // 入射瞳の中心に通すので、主波長でない波長では絞りの中心を外れて不変量と少し違う（FCUR で 0.12%、DIST で最大 0.9%）
     let h = s.n(0)[w] * (uc[0] * ym[1] - um[0] * yc[1]);
     let mut out = vec![[0.0; 5]; sf.len()];
+    let mut sgn = 1.0;
     for j in 1..img {
         let f = &sf[j];
         if f.ignore || f.is_coord_break() {
@@ -96,21 +123,17 @@ pub fn seidel(s: &System, w: usize) -> Result<Seidel> {
         ) {
             invalid!("Seidel coefficients need refracting or reflecting surfaces (surface {j})");
         }
-        if f.is_mirror() {
-            invalid!(
-                "Seidel coefficients of systems with mirrors are not supported yet (surface {j})"
-            );
-        }
         let sh = f.shape();
         let c = sh.paraxial_curv();
         let Some(d4) = quartic_excess(sh, c) else {
             invalid!("Seidel coefficients need standard or even asphere surfaces (surface {j})");
         };
-        let (n1, n2) = (s.index_before(j, w), s.n(j)[w]);
-        let a = n1 * (um[j - 1] + ym[j] * c);
-        let ab = n1 * (uc[j - 1] + yc[j] * c);
+        let m = Medium::at(s, j, w, &mut sgn);
+        let (n1, n2) = (m.n1, m.n2);
+        let a = n1 * (m.sb * um[j - 1] + ym[j] * c);
+        let ab = n1 * (m.sb * uc[j - 1] + yc[j] * c);
         let y = ym[j];
-        let du = um[j] / n2 - um[j - 1] / n1;
+        let du = um[j] / m.n2.abs() - um[j - 1] / n1.abs();
         let mut v = [
             -a * a * y * du,
             -a * ab * y * du,
@@ -158,23 +181,25 @@ pub fn chromatic(s: &System, w: usize, short: usize, long: usize) -> Result<Vec<
     let (ym, um) = s.ptrace(p.marginal.0[1], p.marginal.1[0], w, None);
     let (yc, uc) = s.ptrace(p.chief.0[1] * k, p.chief.1[0] * k, w, None);
     let mut out = vec![[0.0; 2]; sf.len()];
+    let mut sgn = 1.0;
     for j in 1..img {
         let f = &sf[j];
         if f.ignore || f.is_coord_break() {
             continue;
         }
-        if f.is_mirror() {
-            invalid!(
-                "Seidel coefficients of systems with mirrors are not supported yet (surface {j})"
-            );
-        }
         let c = f.shape().paraxial_curv();
-        let (n1, n2) = (s.index_before(j, w), s.n(j)[w]);
-        let dn1 = s.index_before(j, long) - s.index_before(j, short);
-        let dn2 = s.n(j)[long] - s.n(j)[short];
-        let a = n1 * (um[j - 1] + ym[j] * c);
-        let ab = n1 * (uc[j - 1] + yc[j] * c);
-        let d = dn2 / n2 - dn1 / n1;
+        let m = Medium::at(s, j, w, &mut sgn);
+        let n1 = m.n1;
+        let a = n1 * (m.sb * um[j - 1] + ym[j] * c);
+        let ab = n1 * (m.sb * uc[j - 1] + yc[j] * c);
+        // 鏡は δn/n が前後で同じ（n′ = −n）なので 0
+        let d = if f.is_mirror() {
+            0.0
+        } else {
+            let dn1 = s.index_before(j, long) - s.index_before(j, short);
+            let dn2 = s.n(j)[long] - s.n(j)[short];
+            dn2 / s.n(j)[w] - dn1 / s.index_before(j, w)
+        };
         let v = [a * ym[j] * d, ab * ym[j] * d];
         if v.iter().any(|x| !x.is_finite()) {
             invalid!("Seidel coefficients of surface {j} are not finite");
@@ -212,6 +237,51 @@ pub fn longitudinal(s: &System, w: usize, zone: f64) -> Result<f64> {
         invalid!("the longitudinal aberration of zone {zone} is not finite");
     }
     Ok(v)
+}
+
+/// ザイデル係数の表の頭の量（OpticStudio の Seidel Coefficients の見出しの行）。傾きは物理的な向き（鏡の後ろも全体の z で）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SeidelInfo {
+    /// 最大の視野へ合わせた近軸主光線の物体空間・像空間の傾き
+    pub chief_slope: [f64; 2],
+    /// 近軸周辺光線の物体空間・像空間の傾き
+    pub marginal_slope: [f64; 2],
+    /// 像空間の n′u′（横収差・縦収差の係数の分母。鏡の数によらない）
+    pub nu_image: f64,
+    /// ペッツバール半径 [レンズ単位]: 1/R = −n_m Σ (n_i − n_{i−1}) / (n_i n_{i−1} R_i)（像面の手前まで、n_m は像空間の屈折率の
+    /// 絶対値。鏡の後ろの屈折率は負）。和が 0 なら無限大
+    pub petzval_radius: f64,
+    /// ラグランジュ不変量（[`seidel`] の H、物体空間の n (ū y − u ȳ)）
+    pub invariant: f64,
+}
+
+/// 波長 w の [`SeidelInfo`]
+pub fn seidel_info(s: &System, w: usize) -> SeidelInfo {
+    let sf = &s.surfaces;
+    let img = s.image();
+    let p = s.paraxial();
+    let k = chief_scale(s);
+    let (ym, um) = s.ptrace(p.marginal.0[1], p.marginal.1[0], w, None);
+    let (yc, uc) = s.ptrace(p.chief.0[1] * k, p.chief.1[0] * k, w, None);
+    let mut sgn = 1.0;
+    let mut psum = 0.0;
+    for j in 1..img {
+        let f = &sf[j];
+        if f.ignore || f.is_coord_break() {
+            continue;
+        }
+        let c = f.shape().paraxial_curv();
+        let m = Medium::at(s, j, w, &mut sgn);
+        psum += (m.n2 - m.n1) * c / (m.n2 * m.n1);
+    }
+    let nm = s.image_index(w);
+    SeidelInfo {
+        chief_slope: [uc[0], sgn * uc[img - 1]],
+        marginal_slope: [um[0], sgn * um[img - 1]],
+        nu_image: nm * um[img - 1],
+        petzval_radius: -1.0 / (nm * psum),
+        invariant: s.n(0)[w] * (uc[0] * ym[1] - um[0] * yc[1]),
+    }
 }
 
 /// 最大の視野へ合わせた近軸主光線の像面での高さ [レンズ単位]（波長 w。主光線は主波長の入射瞳の中心を通す）。

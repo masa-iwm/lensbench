@@ -7,6 +7,8 @@ use lensbench_core::linalg::{dot4, lstsq_cols, Cholesky};
 pub enum ZernKind {
     Fringe,
     Standard,
+    /// 円環の上で直交する Zernike（Standard の順と正規化。遮蔽比は [`zernike_annular`] で与える）
+    Annular,
 }
 
 /// 項 1..nterms の (n, m, cos なら true)
@@ -28,7 +30,7 @@ pub fn zern_nm(kind: ZernKind, nterms: usize) -> Vec<(usize, usize, bool)> {
             }
             out.push((12, 0, true));
         }
-        ZernKind::Standard => {
+        ZernKind::Standard | ZernKind::Annular => {
             let (mut j, mut n) = (1usize, 0usize);
             while out.len() < nterms {
                 let mut m = n % 2;
@@ -56,6 +58,95 @@ pub(super) fn fact(n: usize) -> f64 {
     (1..=n).map(|v| v as f64).product()
 }
 
+/// 動径 R_n^m の r^(n−2k) の係数（k = 0.. (n − m)/2、正規化なし。r^(n−2k) = r^m (r²)^((n−m)/2−k) なので k = 0 が r² の最高次）
+fn radial_coef(n: usize, m: usize) -> Vec<f64> {
+    (0..=(n - m) / 2)
+        .map(|k| {
+            let sgn = if k % 2 == 0 { 1.0 } else { -1.0 };
+            sgn * fact(n - k) / (fact(k) * fact((n + m) / 2 - k) * fact((n - m) / 2 - k))
+        })
+        .collect()
+}
+
+/// [a, b] の Gauss–Legendre の点と重み（n 点、次数 2n − 1 までの多項式で厳密）
+fn gauss_legendre(n: usize, a: f64, b: f64) -> (Vec<f64>, Vec<f64>) {
+    let (mut x, mut w) = (vec![0.0; n], vec![0.0; n]);
+    for i in 0..n {
+        // Legendre の根の近似から Newton
+        let mut z = (std::f64::consts::PI * (i as f64 + 0.75) / (n as f64 + 0.5)).cos();
+        let mut dp = 1.0;
+        for _ in 0..100 {
+            let (mut p0, mut p1) = (1.0, z);
+            for k in 2..=n {
+                let p2 = ((2 * k - 1) as f64 * z * p1 - (k - 1) as f64 * p0) / k as f64;
+                p0 = p1;
+                p1 = p2;
+            }
+            if n == 1 {
+                p0 = 1.0;
+                p1 = z;
+            }
+            dp = n as f64 * (z * p1 - p0) / (z * z - 1.0);
+            let dz = p1 / dp;
+            z -= dz;
+            if dz.abs() < 1e-16 {
+                break;
+            }
+        }
+        x[i] = 0.5 * (a + b) + 0.5 * (b - a) * -z;
+        w[i] = (b - a) / ((1.0 - z * z) * dp * dp);
+    }
+    (x, w)
+}
+
+/// 円環 eps ≤ r ≤ 1 の上で直交する動径 R_n^m(r; eps)（n = m, m+2, …, ≤ nmax）の P の係数（高次から、正規化なし:
+/// 円環の面積で平均した R² が 1/(n + 1)、R(1) > 0。Mahajan の円環 Zernike と同じ）。Standard の動径を Gram–Schmidt
+/// で直交化する（内積は Gauss–Legendre で厳密）
+fn annular_radials(nmax: usize, m: usize, eps: f64) -> Vec<Vec<f64>> {
+    let ns: Vec<usize> = (m..=nmax).step_by(2).collect();
+    if ns.is_empty() {
+        return Vec::new();
+    }
+    let (x, w) = gauss_legendre(nmax + 2, eps, 1.0);
+    let area = 0.5 * (1.0 - eps * eps);
+    let val = |c: &[f64], r: f64| {
+        let r2 = r * r;
+        c.iter().fold(0.0, |h, &ck| h * r2 + ck) * r.powi(m as i32)
+    };
+    // 長さ L の係数（高次から）に、短い係数を低次の側にそろえて足す
+    let len = |n: usize| (n - m) / 2 + 1;
+    let pad = |c: &[f64], l: usize| {
+        let mut v = vec![0.0; l - c.len()];
+        v.extend_from_slice(c);
+        v
+    };
+    let dot = |a: &[f64], b: &[f64]| {
+        x.iter()
+            .zip(&w)
+            .map(|(&r, &wi)| wi * r * val(a, r) * val(b, r))
+            .sum::<f64>()
+            / area
+    };
+    let mut out: Vec<Vec<f64>> = Vec::new();
+    for &n in &ns {
+        let l = len(n);
+        let mut v = radial_coef(n, m);
+        // 2 回の Gram–Schmidt（桁落ちを抑える）。out の各項は 1/(n′+1) に正規化してあるので、射影は (n′+1) を掛ける
+        for _ in 0..2 {
+            for (q, &nq) in out.iter().zip(&ns) {
+                let a = dot(&v, q) * (nq + 1) as f64;
+                let q = pad(q, l);
+                v.iter_mut().zip(&q).for_each(|(vi, qi)| *vi -= a * qi);
+            }
+        }
+        let nn = dot(&v, &v) * (n + 1) as f64;
+        let sgn = if val(&v, 1.0) < 0.0 { -1.0 } else { 1.0 };
+        let k = sgn / nn.sqrt();
+        out.push(v.iter().map(|c| c * k).collect());
+    }
+    out
+}
+
 /// 動径の番号と、それを使う項（番号, cos なら true）
 type RadUsers = (usize, Vec<(usize, bool)>);
 
@@ -75,6 +166,33 @@ pub struct ZernBasis {
 
 impl ZernBasis {
     pub fn new(kind: ZernKind, nm: &[(usize, usize, bool)]) -> ZernBasis {
+        ZernBasis::from_radial(nm, |n, m| {
+            let norm = if kind == ZernKind::Fringe {
+                1.0
+            } else {
+                (((n + 1) * if m > 0 { 2 } else { 1 }) as f64).sqrt()
+            };
+            radial_coef(n, m).into_iter().map(|c| c * norm).collect()
+        })
+    }
+
+    /// 円環（遮蔽比 eps、0 ≤ eps < 1）の上で直交する Zernike（OpticStudio の Zernike Annular、Standard の順と正規化）。
+    /// eps = 0 なら Standard と同じ
+    pub fn annular(nm: &[(usize, usize, bool)], eps: f64) -> ZernBasis {
+        let nmax = nm.iter().map(|t| t.0).max().unwrap_or(0);
+        let mut by_m: Vec<Option<Vec<Vec<f64>>>> = vec![None; nmax + 1];
+        ZernBasis::from_radial(nm, |n, m| {
+            let r = by_m[m].get_or_insert_with(|| annular_radials(nmax, m, eps));
+            let norm = (((n + 1) * if m > 0 { 2 } else { 1 }) as f64).sqrt();
+            r[(n - m) / 2].iter().map(|c| c * norm).collect()
+        })
+    }
+
+    /// 項 (n, m, cos) の並びから。rad(n, m) は動径の r² の多項式 P の係数（高次から、長さ (n − m)/2 + 1、正規化込み）
+    fn from_radial(
+        nm: &[(usize, usize, bool)],
+        mut rad_of: impl FnMut(usize, usize) -> Vec<f64>,
+    ) -> ZernBasis {
         assert!(nm.iter().all(|t| t.0 < 64), "Zernike orders go up to 63");
         let mut coef = Vec::new();
         let mut rad: Vec<(usize, usize, usize)> = Vec::new();
@@ -85,19 +203,8 @@ impl ZernBasis {
                 let ri = match keys.iter().position(|&k| k == (n, m)) {
                     Some(i) => i,
                     None => {
-                        let norm = if kind == ZernKind::Standard {
-                            (((n + 1) * if m > 0 { 2 } else { 1 }) as f64).sqrt()
-                        } else {
-                            1.0
-                        };
-                        // r^(n-2k) = r^m (r²)^((n-m)/2-k): k = 0 が r² の最高次
                         let start = coef.len();
-                        for k in 0..=(n - m) / 2 {
-                            let sgn = if k % 2 == 0 { 1.0 } else { -1.0 };
-                            let ck = sgn * fact(n - k)
-                                / (fact(k) * fact((n + m) / 2 - k) * fact((n - m) / 2 - k));
-                            coef.push(ck * norm);
-                        }
+                        coef.extend(rad_of(n, m));
                         keys.push((n, m));
                         rad.push((start, coef.len() - start, m));
                         rad.len() - 1
@@ -371,16 +478,46 @@ pub fn zernike(
     n: usize,
     ref_primary: bool,
 ) -> Result<Zernike> {
+    zernike_annular(s, field, w, kind, nterms, n, ref_primary, 0.0)
+}
+
+/// [`zernike`] の円環の版: kind が [`ZernKind::Annular`] なら遮蔽比 eps（瞳の半径に対する、0 ≤ eps < 1）の円環の上で
+/// 直交する項で、正規化瞳の半径が eps より内側の点を使わずに当てはめる（OpticStudio の Zernike Annular Coefficients）。
+/// ほかの kind では eps を使わない
+#[allow(clippy::too_many_arguments)]
+pub fn zernike_annular(
+    s: &System,
+    field: FieldSel,
+    w: Option<usize>,
+    kind: ZernKind,
+    nterms: usize,
+    n: usize,
+    ref_primary: bool,
+    eps: f64,
+) -> Result<Zernike> {
     let grid = PupilGrid::WavefrontMap(n);
     grid.check()?;
     if nterms == 0 || (kind == ZernKind::Fringe && nterms > 37) || nterms > 2016 {
         invalid!("{nterms} terms (Fringe 1 to 37, Standard 1 to 2016)");
     }
+    let eps = if kind == ZernKind::Annular { eps } else { 0.0 };
+    if !(0.0..1.0).contains(&eps) {
+        invalid!("the obscuration ratio must be 0 or more and below 1 ({eps})");
+    }
     let r = PupilFunction::trace(s, field, w, grid, ref_primary)?;
     let nm = zern_nm(kind, nterms);
-    let basis = ZernBasis::new(kind, &nm);
+    let basis = if kind == ZernKind::Annular {
+        ZernBasis::annular(&nm, eps)
+    } else {
+        ZernBasis::new(kind, &nm)
+    };
     let (mut qx, mut qy, mut v) = (Vec::new(), Vec::new(), Vec::new());
+    let e2 = eps * eps;
     for i in 0..r.len() {
+        let (x, y) = (r.samples.px[i], r.samples.py[i]);
+        if e2 > 0.0 && x * x + y * y < e2 {
+            continue;
+        }
         if let Some(o) = r.get(i) {
             qx.push(r.samples.px[i]);
             qy.push(r.samples.py[i]);
@@ -454,4 +591,66 @@ pub fn zernike(
         variance: rms_c * rms_c,
         strehl: (-(2.0 * std::f64::consts::PI * rms_c).powi(2)).exp(),
     })
+}
+
+#[cfg(test)]
+mod annular_tests {
+    use super::*;
+
+    /// 遮蔽比 0 の円環の項は Standard と同じ
+    #[test]
+    fn annular_zero_is_standard() {
+        let nm = zern_nm(ZernKind::Standard, 66);
+        let (a, b) = (
+            ZernBasis::annular(&nm, 0.0),
+            ZernBasis::new(ZernKind::Standard, &nm),
+        );
+        let (mut va, mut vb) = (vec![0.0; nm.len()], vec![0.0; nm.len()]);
+        for &(x, y) in &[(0.1, 0.2), (-0.5, 0.3), (0.7, -0.6), (0.0, 1.0)] {
+            a.eval(x, y, &mut va, 1);
+            b.eval(x, y, &mut vb, 1);
+            for (p, q) in va.iter().zip(&vb) {
+                assert!((p - q).abs() < 1e-9 * q.abs().max(1.0), "{p} vs {q}");
+            }
+        }
+    }
+
+    /// 円環の上で正規直交（面積で平均した積が単位行列）。極座標の格子で積分する
+    #[test]
+    fn annular_is_orthonormal() {
+        let eps = 0.4;
+        let nm = zern_nm(ZernKind::Annular, 45);
+        let b = ZernBasis::annular(&nm, eps);
+        let n = nm.len();
+        let (x, w) = gauss_legendre(40, eps, 1.0);
+        let nt = 96;
+        let mut g = vec![0.0; n * n];
+        let mut v = vec![0.0; n];
+        for (&r, &wr) in x.iter().zip(&w) {
+            for k in 0..nt {
+                let t = 2.0 * std::f64::consts::PI * k as f64 / nt as f64;
+                b.eval(r * t.cos(), r * t.sin(), &mut v, 1);
+                let a = wr * r * 2.0 * std::f64::consts::PI / nt as f64;
+                for i in 0..n {
+                    for j in 0..n {
+                        g[i * n + j] += a * v[i] * v[j];
+                    }
+                }
+            }
+        }
+        let area = std::f64::consts::PI * (1.0 - eps * eps);
+        for i in 0..n {
+            for j in 0..n {
+                let e = if i == j { 1.0 } else { 0.0 };
+                assert!(
+                    (g[i * n + j] / area - e).abs() < 1e-9,
+                    "{i} {j} {}",
+                    g[i * n + j] / area
+                );
+            }
+        }
+        // 動径は r = 1 で正（Standard と同じ向き）
+        b.eval(0.0, 1.0, &mut v, 1);
+        assert!(v[3] > 0.0 && v[10] > 0.0);
+    }
 }

@@ -217,7 +217,12 @@ fn doc_unit(doc: &str) -> Option<String> {
 fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
     Some(match (cmd, name) {
         ("mtf" | "mtf-focus" | "mtf-field" | "geo-mtf", "n") => "Quadrature points",
-        ("wavefront" | "zernike", "n") => "Grid size",
+        ("wavefront" | "zernike" | "zernike-field", "n") => "Grid size",
+        ("zernike-field", "points") => "Field points",
+        ("zernike-field", "coefs") => "Terms shown",
+        (_, "obscuration") => "Obscuration ratio",
+        ("cardinal", "first") => "First surface",
+        ("cardinal", "last") => "Last surface",
         ("interference", "n") => "Pupil grid",
         ("pop", "n") => "Input samples",
         ("mtf-field", "points") => "Field points",

@@ -16,6 +16,7 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("mtf", n_("Diffraction MTF"), true),
     ("wavefront", n_("Wavefront Map"), true),
     ("zernike", n_("Zernike coefficients"), true),
+    ("zernike-field", n_("Zernike coefficients vs field"), false),
     ("rms", "RMS", true),
     ("psf", n_("Diffraction PSF"), true),
     ("geo-mtf", n_("Geometric MTF"), true),
@@ -46,6 +47,7 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("relative-illumination", n_("Relative illumination"), false),
     ("vignetting", n_("Vignetting plot"), false),
     ("gaussian-beam", n_("Paraxial Gaussian beam"), false),
+    ("cardinal", n_("Cardinal points"), false),
 ];
 
 /// 解析の一覧（同梱の [`ANALYSES`] と拡張の解析 [`crate::ext`]）: (cmd, 表示名（日本語）, 視野・波長を選べるか)
@@ -66,6 +68,8 @@ pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
         "mtf" => "Diffraction MTF: modulation per frequency (tangential/sagittal), from the pupil autocorrelation",
         "wavefront" => "Wavefront: OPD map referenced to the chief ray, with P-V and RMS [waves]",
         "zernike" => "Zernike coefficients [waves] (fit of the wavefront)",
+        "zernike-field" => "Zernike coefficients versus field: the wavefront fit at field points along an axis",
+        "cardinal" => "Cardinal points: focal, principal and nodal planes and focal lengths of the paraxial system",
         "rms" => "RMS (spot radius, wavefront, approximate Strehl) versus field, focus or wavelength",
         "psf" => "Diffraction PSF: DFT of the pupil function, normalized to the aberration-free peak",
         "geo-mtf" => "Geometric MTF: MTF from the ray position distribution",
@@ -116,6 +120,7 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
         "spot"
         | "wavefront"
         | "zernike"
+        | "zernike-field"
         | "rms"
         | "footprint"
         | "relative-illumination"
@@ -126,7 +131,9 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
         "interference" | "pop" | "gaussian-beam" | "nsc" | "pst" => "Interference / propagation",
         "ray-fan" | "opd-fan" | "pupil-fan" | "field-curvature" | "longitudinal"
         | "lateral-color" | "focal-shift" | "grid-distortion" | "seidel" => "Aberrations",
-        "rays" | "coatings" | "info" | "elements" | "ghost" | "mech-check" => "Tables / system",
+        "rays" | "coatings" | "info" | "elements" | "cardinal" | "ghost" | "mech-check" => {
+            "Tables / system"
+        }
         _ => "Extra analyses",
     }
 }

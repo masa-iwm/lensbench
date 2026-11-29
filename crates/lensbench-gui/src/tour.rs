@@ -152,13 +152,19 @@ pub(crate) enum Step {
     ComboBeams,
     /// 組合せの道具の列の「仕上げ」の窓（行のある表）
     ComboFinishes,
+    /// Zernike 係数と視野のパネル
+    ZernikeField,
+    /// 基点の表のパネル
+    Cardinal,
     Done,
 }
 
 impl Step {
-    const ORDER: [Step; 35] = [
+    const ORDER: [Step; 37] = [
         Step::Open,
         Step::Analysis,
+        Step::ZernikeField,
+        Step::Cardinal,
         Step::Catalog,
         Step::Combo,
         Step::Build,
@@ -198,6 +204,8 @@ impl Step {
         match self {
             Step::Open => "01_open",
             Step::Analysis => "02_analysis",
+            Step::ZernikeField => "02b_zernike_field",
+            Step::Cardinal => "02c_cardinal",
             Step::Catalog => "03_catalog",
             Step::Combo => "04_combo",
             Step::Build => "05_build",
@@ -394,6 +402,6 @@ mod tests {
             s = s.next();
             n += 1;
         }
-        assert_eq!(n, 34);
+        assert_eq!(n, 36);
     }
 }

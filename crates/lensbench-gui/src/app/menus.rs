@@ -627,17 +627,21 @@ impl App {
             }
             ui.separator();
             ui.menu_button(tr("Add analysis"), |ui| {
-                for k in many {
-                    let t = Pane {
-                        id: 0,
-                        kind: k.clone(),
+                // 解析が多く、低い画面では下が切れるので送れるように
+                let h = (ui.ctx().content_rect().height() - 80.0).max(200.0);
+                egui::ScrollArea::vertical().max_height(h).show(ui, |ui| {
+                    for k in many {
+                        let t = Pane {
+                            id: 0,
+                            kind: k.clone(),
+                        }
+                        .title();
+                        if ui.button(trf("+ {}", &[&t])).clicked() {
+                            ui.close();
+                            *cmd = Some(Msg::Add(k));
+                        }
                     }
-                    .title();
-                    if ui.button(trf("+ {}", &[&t])).clicked() {
-                        ui.close();
-                        *cmd = Some(Msg::Add(k));
-                    }
-                }
+                });
             });
         });
     }

@@ -78,6 +78,8 @@ fn every_builtin_runs_with_defaults() {
             "spot" => back::<SpotOut>(&t, &v),
             "wavefront" => back::<WavefrontOut>(&t, &v),
             "zernike" => back::<ZernikeOut>(&t, &v),
+            "zernike-field" => back::<ZernikeFieldOut>(&t, &v),
+            "cardinal" => back::<CardinalOut>(&t, &v),
             "ghost" => back::<GhostOut>(&t, &v),
             "rms" => back::<RmsOut>(&t, &v),
             "psf" => back::<PsfOut>(&t, &v),

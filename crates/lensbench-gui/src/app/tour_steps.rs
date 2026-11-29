@@ -60,6 +60,18 @@ impl App {
             Step::Zoom => self.tour_zoom(ctx, dir),
             // ズームの例の状態（wide・mid・tele）を多重構成の表で見せる
             Step::MultiConfig => self.dispatch(ctx, Msg::FocusKind(Kind::MultiConfig)),
+            // 開いた系に解析のパネルを足して計算する（既定の設定）
+            Step::ZernikeField | Step::Cardinal => {
+                let cmd = if step == Step::Cardinal {
+                    "cardinal"
+                } else {
+                    "zernike-field"
+                };
+                let cfg = AnaCfg::new(cmd);
+                let id = self.add_pane(Kind::Analysis(cfg.clone()));
+                self.focus(id);
+                self.c.run(id, &cfg);
+            }
             Step::Pst => {
                 // 迷光の PST のパネルを足して計算する（干渉計の系、光源の角度は既定）
                 let cfg = AnaCfg::new("pst");

@@ -236,6 +236,18 @@ pub enum ZKind {
     Standard,
     /// Fringe（37 項まで）
     Fringe,
+    /// Annular（円環の上で直交、Standard の順と正規化。遮蔽比は obscuration）
+    Annular,
+}
+
+impl ZKind {
+    pub(super) fn core(self) -> ZernKind {
+        match self {
+            ZKind::Standard => ZernKind::Standard,
+            ZKind::Fringe => ZernKind::Fringe,
+            ZKind::Annular => ZernKind::Annular,
+        }
+    }
 }
 
 /// Zernike の設定
@@ -246,8 +258,11 @@ pub(super) struct ZernikeParams {
     pub field: Option<usize>,
     /// Wavelength number (from 1; polychromatic if omitted)
     pub wave: Option<usize>,
-    /// standard or fringe
+    /// standard, fringe or annular
     pub kind: ZKind,
+    /// Obscuration ratio of the annular pupil (annular only; 0 or more and below 1, rays inside it are not used)
+    #[schemars(extend("x-min" = 0.0))]
+    pub obscuration: f64,
     /// Number of terms
     #[schemars(extend("x-min" = 1))]
     pub terms: usize,
@@ -262,6 +277,7 @@ impl Default for ZernikeParams {
             field: None,
             wave: None,
             kind: ZKind::Standard,
+            obscuration: 0.0,
             terms: 37,
             n: 64,
         }
@@ -300,6 +316,170 @@ pub struct ZernikeOut {
 
 pub(super) struct Zernike;
 
+// ------------------------------------------------------------------------------- zernike-field
+
+/// Zernike 係数と視野の設定
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct ZernikeFieldParams {
+    /// Wavelength number (from 1; polychromatic if omitted)
+    pub wave: Option<usize>,
+    /// standard, fringe or annular
+    pub kind: ZKind,
+    /// Obscuration ratio of the annular pupil (annular only)
+    #[schemars(extend("x-min" = 0.0))]
+    pub obscuration: f64,
+    /// Number of terms of the fit
+    #[schemars(extend("x-min" = 1))]
+    pub terms: usize,
+    /// Term numbers to show (from 1; every fitted term if empty)
+    pub coefs: Vec<usize>,
+    /// Number of field points (normalized field 0 to 1)
+    #[schemars(extend("x-min" = 2))]
+    pub points: usize,
+    /// Field direction (y or x)
+    pub axis: super::Axis,
+    /// Grid side
+    #[schemars(extend("x-min" = 1))]
+    pub n: usize,
+}
+
+impl Default for ZernikeFieldParams {
+    fn default() -> Self {
+        ZernikeFieldParams {
+            wave: None,
+            kind: ZKind::Standard,
+            obscuration: 0.0,
+            terms: 37,
+            coefs: (1..=11).collect(),
+            points: 21,
+            axis: super::Axis::Y,
+            n: 64,
+        }
+    }
+}
+
+/// 1 つの項の視野ごとの係数
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ZernikeTerm {
+    /// 項の番号（1 始まり）
+    pub term: usize,
+    /// 係数 [波]（視野の点ごと、求められない点は null）
+    #[serde(deserialize_with = "crate::nan::v")]
+    pub coef: Vec<f64>,
+}
+
+/// Zernike 係数と視野の結果
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ZernikeFieldOut {
+    pub unit: String,
+    pub kind: ZKind,
+    /// 正規化視野
+    #[serde(deserialize_with = "crate::nan::v")]
+    pub h: Vec<f64>,
+    /// 視野の値（系の視野の単位）
+    #[serde(deserialize_with = "crate::nan::v")]
+    pub field_value: Vec<f64>,
+    pub terms: Vec<ZernikeTerm>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+}
+
+pub(super) struct ZernikeField;
+
+impl Analysis for ZernikeField {
+    type Params = ZernikeFieldParams;
+    type Output = ZernikeFieldOut;
+    fn meta(&self) -> Meta {
+        Meta {
+            name: "zernike-field",
+            about: "Zernike coefficients versus field [waves]",
+            help: "Zernike coefficients versus field (OpticStudio's Zernike Coefficients vs. Field): the Zernike fit of the wavefront (the same as zernike) at points steps of the normalized field 0 to 1 along axis, and the coefficients of the terms coefs. Polychromatic if wave is omitted. A point whose fit fails is null with a warning",
+        }
+    }
+    fn run(&self, cx: &Cx<'_>, p: &ZernikeFieldParams) -> Result<ZernikeFieldOut> {
+        check_zernike(p.kind, p.terms, p.obscuration)?;
+        let coefs: Vec<usize> = if p.coefs.is_empty() {
+            (1..=p.terms).collect()
+        } else {
+            p.coefs.clone()
+        };
+        if let Some(&t) = coefs.iter().find(|&&t| t == 0 || t > p.terms) {
+            return Err(lensbench_core::Error::Invalid(format!(
+                "term {t} is not among the fitted terms 1 to {}",
+                p.terms
+            )));
+        }
+        let s = cx.system;
+        let w = wave(s, p.wave)?;
+        let ax = p.axis.core();
+        let h = crate::sweep::steps01(p.points.max(2));
+        let mut terms: Vec<ZernikeTerm> = coefs
+            .iter()
+            .map(|&t| ZernikeTerm {
+                term: t,
+                coef: Vec::with_capacity(h.len()),
+            })
+            .collect();
+        let mut warnings = Vec::new();
+        for &hh in &h {
+            let r = analysis::zernike_annular(
+                s,
+                ax.sel(hh),
+                w,
+                p.kind.core(),
+                p.terms,
+                p.n,
+                false,
+                p.obscuration,
+            );
+            match r {
+                Ok(z) => terms
+                    .iter_mut()
+                    .for_each(|t| t.coef.push(z.coef[t.term - 1])),
+                Err(e) => {
+                    warnings.push(format!("field {hh:.3}: {e}", e = e.warning_text()));
+                    terms.iter_mut().for_each(|t| t.coef.push(f64::NAN));
+                }
+            }
+        }
+        if terms.iter().all(|t| t.coef.iter().all(|c| c.is_nan())) {
+            return Err(lensbench_core::Error::Invalid(format!(
+                "no field point could be fitted ({})",
+                warnings.first().map_or("", |w| w.as_str())
+            )));
+        }
+        Ok(ZernikeFieldOut {
+            unit: "waves".into(),
+            kind: p.kind,
+            field_value: h.iter().map(|&x| ax.value(s, x)).collect(),
+            h,
+            terms,
+            warnings,
+        })
+    }
+}
+
+/// Zernike の種類・項の数・遮蔽比の確かめ
+fn check_zernike(kind: ZKind, terms: usize, obscuration: f64) -> Result<()> {
+    if kind == ZKind::Fringe && terms > 37 {
+        return Err(lensbench_core::Error::Invalid(
+            "Fringe has at most 37 terms".into(),
+        ));
+    }
+    if kind != ZKind::Annular && obscuration != 0.0 {
+        return Err(lensbench_core::Error::Invalid(
+            "obscuration is only for kind annular".into(),
+        ));
+    }
+    if !(0.0..1.0).contains(&obscuration) {
+        return Err(lensbench_core::Error::Invalid(format!(
+            "obscuration must be 0 or more and below 1 ({obscuration})"
+        )));
+    }
+    Ok(())
+}
+
 impl Analysis for Zernike {
     type Params = ZernikeParams;
     type Output = ZernikeOut;
@@ -311,21 +491,15 @@ impl Analysis for Zernike {
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &ZernikeParams) -> Result<ZernikeOut> {
-        let k = match p.kind {
-            ZKind::Standard => ZernKind::Standard,
-            ZKind::Fringe => ZernKind::Fringe,
-        };
-        if k == ZernKind::Fringe && p.terms > 37 {
-            return Err(lensbench_core::Error::Invalid(
-                "Fringe has at most 37 terms".into(),
-            ));
-        }
+        let k = p.kind.core();
+        check_zernike(p.kind, p.terms, p.obscuration)?;
         let s = cx.system;
         let w = wave(s, p.wave)?;
         let mut rows = Vec::new();
         for i in fields(s, p.field)? {
-            let r = analysis::zernike(s, FieldSel::Index(i), w, k, p.terms, p.n, false).map(|z| {
-                ZernikeRow {
+            let f = FieldSel::Index(i);
+            let r = analysis::zernike_annular(s, f, w, k, p.terms, p.n, false, p.obscuration).map(
+                |z| ZernikeRow {
                     field: i + 1,
                     coef: z.coef,
                     pv: z.pv,
@@ -333,8 +507,8 @@ impl Analysis for Zernike {
                     rms_centroid: z.rms_centroid,
                     rms_fit: z.rms_fit,
                     strehl: z.strehl,
-                }
-            });
+                },
+            );
             rows.push((i, r));
         }
         let mut warnings = Vec::new();

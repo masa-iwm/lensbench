@@ -2069,7 +2069,7 @@ Wavefront aberration (OPD relative to the chief ray, P-V and RMS [waves])	波面
 Grid side	グリッドサイズ
 Also output the wavefront grid ("p": normalized pupil coordinates, "map": W[iy][ix], null outside the pupil or when vignetted; the GUI wavefront map)	波面のグリッドも出す（"p": 正規化瞳座標、"map": W[iy][ix]、瞳の外・ケラレは null。GUI の波面図）
 Zernike coefficients [waves]	Zernike 係数 [波]
-standard or fringe	standard または fringe
+standard, fringe or annular	standard・fringe・annular
 Number of terms	項数
 Ghosts (double reflections): focus position, blur at the image and intensity ratio	ゴースト（2 回反射）の一覧: 焦点の位置・像面でのぼけ・強度の比
 First surface to reflect at	反射させる最初の面
@@ -2533,7 +2533,6 @@ zone {z} (0 to 1)	帯 {z}（0〜1）
 Seidel quantity {s} ({})	ザイデルの量 {s}（{}）
 term {i}: surface {surf} (0 to {})	項 {i}: 面 {surf}（0〜{}）
 term {i}: target {target}	項 {i}: 目標 {target}
-Seidel coefficients of systems with mirrors are not supported yet (surface {j})	ミラーのあるシステムのザイデル収差係数にはまだ対応していません（面 {j}）
 Seidel coefficients need standard or even asphere surfaces (surface {j})	ザイデル収差係数には標準面か偶数次非球面が必要です（面 {j}）
 Seidel coefficients need refracting or reflecting surfaces (surface {j})	ザイデル収差係数には屈折か反射の面が必要です（面 {j}）
 Seidel coefficients of surface {j} are not finite	面 {j} のザイデル収差係数が有限ではありません
@@ -2702,7 +2701,7 @@ Chromatic focal shift (OpticStudio's Chromatic Focal Shift): for points waveleng
 Grid distortion: real chief ray image points of a square grid of fields against the paraxial ideal grid	グリッド歪曲: 視野の正方形のグリッドの実主光線の像面の点と近軸の理想のグリッド
 Grid distortion (OpticStudio's Grid Distortion): for a grid × grid square inscribed in the circle of the largest field (evenly spaced in tan θ for angle fields), the real chief ray image point and the ideal point from the paraxial magnification, with the distortion % (the DISG operand against the axis). In afocal image space the points are the direction tangents (l/n, m/n) of the image space ray and the ideal points come from the paraxial angular magnification, as in OpticStudio. Needs a rotationally symmetric system	グリッド歪曲（OpticStudio の Grid Distortion）: 最大の視野の円に内接する grid × grid の正方形（角度の視野は tan θ の等間隔）の各点で、実主光線の像面の点と近軸の倍率からの理想の点、歪曲 %（軸上を基準にした DISG オペランドと同じ）。アフォーカル像空間では点は像空間の光線の向きの tan (l/n, m/n) で、理想の点は近軸の角倍率から（OpticStudio と同じ）。回転対称のシステムが必要
 Seidel coefficients per surface (S_I to S_V, axial and lateral color) and wavefront coefficients [waves]	面ごとのザイデル係数（S_I〜S_V、軸上・倍率色収差）と波面収差の係数 [波]
-Seidel coefficients (OpticStudio's Seidel Coefficients and Seidel Diagram): the third-order sums S_I to S_V per surface in lens units (Welford), the first-order axial color C_L and lateral color C_T between the shortest and longest wavelengths, and the wavefront coefficients W040, W131, W222, W220 and W311 in waves (the SPHA, COMA, ASTI, FCUR and DIST operands). Needs a rotationally symmetric system without mirrors	ザイデル係数（OpticStudio の Seidel Coefficients・Seidel Diagram）: 面ごとの 3 次収差の和 S_I〜S_V（レンズ単位、Welford の定義）、最短と最長の波長の間の 1 次の軸上色収差 C_L・倍率色収差 C_T、波面収差の係数 W040・W131・W222・W220・W311 [波]（SPHA・COMA・ASTI・FCUR・DIST オペランドと同じ）。ミラーの無い回転対称のシステムが必要
+Seidel coefficients (OpticStudio's Seidel Coefficients and Seidel Diagram): the third-order sums S_I to S_V per surface in lens units (Welford), the first-order axial color C_L and lateral color C_T between the shortest and longest wavelengths, the wavefront coefficients W040, W131, W222, W220 (Petzval), W311, W020, W111 and W220 sagittal, medial and tangential in waves (W040 to W311 are the SPHA, COMA, ASTI, FCUR and DIST operands), the transverse and longitudinal aberration coefficients in lens units (from n'u' of image space), the Petzval radius and the Lagrange invariant. Needs a rotationally symmetric system; mirrors take a negative index after them	ザイデル係数（OpticStudio の Seidel Coefficients・Seidel Diagram 相当）: 面ごとの 3 次収差の和 S_I〜S_V [レンズ単位]（Welford の定義）、最短と最長の波長の間の 1 次の軸上色収差 C_L・倍率色収差 C_T、波面収差の係数 W040・W131・W222・W220（ペッツバール）・W311・W020・W111・W220 のサジタル・中間・タンジェンシャル [波]（W040〜W311 は演算子 SPHA・COMA・ASTI・FCUR・DIST と同じ）、横収差・縦収差の係数 [レンズ単位]（像空間の n′u′ から）、ペッツバール半径とラグランジュ不変量。回転対称のシステムだけ。ミラーの後ろは屈折率を負とする
 the chief ray (wavelength {}) doesn't reach the image (surface {})	主光線（波長 {}）が像面に届きません（面 {}）
 the ray near the chief ray stopped (wavelength {}, surface {})	主光線の近くの光線が止まりました（波長 {}、面 {}）
 the field curvature is not finite (wavelength {})	像面湾曲が有限ではありません（波長 {}）
@@ -2934,6 +2933,23 @@ Rows of the path table for each angle (largest power first)	角度ごとの経�
 nsc: the image surface has no semi-diameter, so give the detector half widths (half) ({lab})	非順次: 像面にクリア半径が無いので、検出器の半幅（half）を指定してください（{lab}）
 nsc: {lab} borders a birefringent material, which the non-sequential trace doesn't handle	非順次: {lab} は複屈折材の面で、非順次の追跡では扱いません
 nsc: {pct} % of the source power stopped at the event limit (max_events) without reaching an end; the result may miss light	非順次: 光源のパワーの {pct} % が出来事の数の上限（max_events）で止まり、行き先が決まりませんでした。結果に入らない光があります
+Zernike coefficients versus field [waves]	視野に対する Zernike 係数 [波]
+Zernike coefficients versus field (OpticStudio's Zernike Coefficients vs. Field): the Zernike fit of the wavefront (the same as zernike) at points steps of the normalized field 0 to 1 along axis, and the coefficients of the terms coefs. Polychromatic if wave is omitted. A point whose fit fails is null with a warning	視野に対する Zernike 係数（OpticStudio の Zernike Coefficients vs. Field 相当）: 正規化視野 0〜1 を axis の向きに points 点とった各点で波面を Zernike でフィッティングし（zernike と同じ）、coefs の項の係数を出す。wave を省くと多色。フィッティングできない点は null にして注意を出す
+Cardinal points: focal, principal, anti-principal, nodal and anti-nodal planes, and focal lengths	基点: 焦点・主点・反主点・節点・反節点と焦点距離
+Cardinal points (OpticStudio's Cardinal Points) of the paraxial system from surface first to surface last (Y-Z plane): the focal lengths in the media (negative in object space) and in air (EFFL), and the focal, principal, anti-principal, nodal and anti-nodal planes. Object-space points are measured from the vertex of surface first and image-space points from the vertex of surface last, each along its local z in lens units (with an odd number of mirrors the image-space index and focal length are negative, as in OpticStudio). Infinite for an afocal system	基点（OpticStudio の Cardinal Points 相当）: 面 first から面 last までの近軸のシステム（Y-Z 面）の、媒質の中の焦点距離（物体空間は負）と空気換算の焦点距離（EFFL）、焦点・主点・反主点・節点・反節点。物体空間の点は面 first の頂点から、像空間の点は面 last の頂点から、それぞれの局所 z で測る [レンズ単位]（ミラーが奇数枚なら像空間の屈折率と焦点距離は負。OpticStudio と同じ）。アフォーカルなら無限大
+Obscuration ratio of the annular pupil (annular only; 0 or more and below 1, rays inside it are not used)	円環の瞳の遮蔽比（annular だけ。0 以上 1 未満、内側の光線は使わない）
+Obscuration ratio of the annular pupil (annular only)	円環の瞳の遮蔽比（annular だけ）
+Number of terms of the fit	フィッティングの項数
+Term numbers to show (from 1; every fitted term if empty)	表示する項の番号（1 始まり、空ならフィッティングした項の全部）
+First surface (from 1; 1 if omitted)	最初の面（1 始まり、省略で 1）
+Last surface (the image surface if omitted). Image-space points are measured from its vertex	最後の面（省略で像面）。像空間の点はその頂点から測る
+term {t} is not among the fitted terms 1 to {}	項 {t} はフィッティングの項 1〜{} にありません
+obscuration is only for kind annular	obscuration は kind が annular のときだけ使えます
+obscuration must be 0 or more and below 1 ({obscuration})	obscuration は 0 以上 1 未満にしてください（{obscuration}）
+no surface between {first} and the image surface	面 {first} と像面の間に面がありません
+the obscuration ratio must be 0 or more and below 1 ({eps})	遮蔽比は 0 以上 1 未満にしてください（{eps}）
+surfaces {first} to {last} (from 1 to the image surface {img}, first ≤ last)	面 {first}〜{last}（1 から像面 {img} まで、first ≤ last）
+no field point could be fitted ({})	フィッティングできた視野の点がありません（{}）
 the automatic pupil sampling is large (up to {n} at field {f1}, chosen from the wavefront slope) and takes long; setting a smaller {param} is faster but undersamples the wavefront phase	自動で選んだ瞳の標本が多く（最大 {n}、視野 {f1}。波面の勾配から選んだ値）、計算に時間がかかります。{param} を小さく指定すると速くなりますが、波面の位相の標本が足りなくなります
 the shared session was already created	共通の場はもう作られています
 gui_open needs a GUI in the same process (start with lensbench serve --gui)	gui_open には同じプロセスの GUI が要ります（lensbench serve --gui で起動）

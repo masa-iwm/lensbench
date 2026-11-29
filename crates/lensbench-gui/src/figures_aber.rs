@@ -1,5 +1,5 @@
 //! 収差図の図: 横収差・OPD の扇、像面湾曲と歪曲、縦収差、倍率色収差、色の焦点ずれ、グリッド歪曲、ザイデル係数。
-//! フットプリント・相対照度・けられの図と、近軸ガウスビームの輪郭も。
+//! フットプリント・相対照度・けられの図と、近軸ガウスビームの輪郭、Zernike 係数と視野も。
 //!
 //! グラフはどれも [`crate::plot_tools::show`] を通す（解析グラフの操作をそろえる）。色は波長の色（[`theme::wave_color`]、
 //! 波長は結果の画面が [`WAVES_UM`] に置く）。
@@ -9,7 +9,7 @@ use egui_plot::{Bar, BarChart, HLine, Legend, Line, LineStyle, Plot, PlotPoints}
 use egui_plot::{MarkerShape, PlotBounds, PlotPoint, Points, Text, VLine};
 use lensbench_analysis::defs::{
     FanOut, FieldCurvOut, FootprintOut, GaussOut, GridOut, LatOut, LongOut, RelIllumOut, SeidelOut,
-    SeidelRow, ShiftOut, VignettingOut,
+    SeidelRow, ShiftOut, VignettingOut, ZernikeFieldOut,
 };
 
 use crate::figures::{weak, Out};
@@ -32,6 +32,7 @@ pub(crate) const CMDS: &[&str] = &[
     "focal-shift",
     "grid-distortion",
     "seidel",
+    "zernike-field",
     "footprint",
     "relative-illumination",
     "vignetting",
@@ -53,6 +54,7 @@ pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, cmd: &str, out: Out<'_>) -> O
         "focal-shift" => get!(ShiftOut).is_some_and(|v| focal_shift(ui, id, &v)),
         "grid-distortion" => get!(GridOut).is_some_and(|v| grid(ui, id, &v)),
         "seidel" => get!(SeidelOut).is_some_and(|v| seidel(ui, id, &v)),
+        "zernike-field" => get!(ZernikeFieldOut).is_some_and(|v| zernike_field(ui, id, &v)),
         "footprint" => get!(FootprintOut).is_some_and(|v| footprint(ui, id, &v)),
         "relative-illumination" => get!(RelIllumOut).is_some_and(|v| rel_illum(ui, id, &v)),
         "vignetting" => get!(VignettingOut).is_some_and(|v| vignetting(ui, id, &v)),
@@ -789,6 +791,36 @@ fn warn_text(w: &[String]) -> String {
         .map(|w| lensbench_core::i18n::tr(w))
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+// ------------------------------------------------------------------------------- Zernike と視野
+
+/// Zernike 係数と視野: 項ごとの線（横軸は正規化視野）
+fn zernike_field(ui: &mut Ui, id: u64, v: &ZernikeFieldOut) -> bool {
+    if !v.warnings.is_empty() {
+        ui.label(weak(ui, warn_text(&v.warnings)));
+    }
+    let plot = Plot::new(("zernike-field", id))
+        .legend(Legend::default())
+        .include_y(0.0)
+        .x_axis_label(tr("Field (normalized)"))
+        .y_axis_label(trf("Coefficient [{}]", &[&v.unit]));
+    crate::plot_tools::show(ui, plot, "", |p, reg| {
+        for (k, t) in v.terms.iter().enumerate() {
+            // JSON に書けない値（NaN）は点にしない
+            let pts: Vec<[f64; 2]> =
+                v.h.iter()
+                    .zip(&t.coef)
+                    .filter(|(_, c)| c.is_finite())
+                    .map(|(&h, &c)| [h, c])
+                    .collect();
+            let name = format!("Z{}", t.term);
+            let col = theme::series(k);
+            reg.push(crate::plot_tools::Series::new(name.clone(), col, &pts));
+            p.line(Line::new(name, pts).color(col).width(1.6_f32));
+        }
+    });
+    true
 }
 
 #[cfg(test)]

@@ -45,6 +45,34 @@ fn flow_pst() {
     d.expect("Source angles", "the settings closed after a change");
 }
 
+/// Zernike 係数と視野: 足す → 計算される → 設定で表示する項を変える → 計算し直す
+#[test]
+fn flow_zernike_field() {
+    let mut d = Drive::new("zernike-field", open(P6));
+    d.add_analysis("Zernike coefficients vs field");
+    let before = d.expect_result("zernike-field");
+    d.press_near("⚙ Settings", "Zernike coefficients vs field");
+    d.type_into("Terms shown", 0, "4, 9");
+    let after = d.expect_result("zernike-field");
+    assert_ne!(before, after, "[zernike-field] not recomputed");
+    assert!(after.to_string().contains("\"coefs\":[4,9]"), "{after}");
+    d.expect("Terms shown", "the settings closed after a change");
+}
+
+/// 基点: 足す → 計算される → 設定で最後の面を変える → 計算し直す
+#[test]
+fn flow_cardinal() {
+    let mut d = Drive::new("cardinal", open(P6));
+    d.add_analysis("Cardinal points");
+    let before = d.expect_result("cardinal");
+    d.press_near("⚙ Settings", "Cardinal points");
+    d.type_into("Last surface", 0, "2");
+    let after = d.expect_result("cardinal");
+    assert_ne!(before, after, "[cardinal] not recomputed");
+    assert!(after.to_string().contains("\"last\":2"), "{after}");
+    d.expect("Last surface", "the settings closed after a change");
+}
+
 /// 系の設定: パネルを開く → 波長を「F d C」に → 系の波長が 3 つになる → 入射瞳径を打つ → 系に入る
 #[test]
 fn flow_system_settings() {

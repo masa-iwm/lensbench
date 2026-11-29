@@ -98,9 +98,30 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
   1e-7 % で合わせてある。評価関数の DIST（Surf 0）・DISG・DIMX・DISC・DISA も 1e-8 で一致（[最適化](optimize.md)）
 - `seidel`（Seidel Coefficients・Seidel Diagram 相当）: 面ごとの 3 次収差の和 S_I〜S_V [レンズ単位]（Welford の定義）、1 次の色収差 C_L（軸上）・
   C_T（倍率、最短と最長の波長の屈折率の差から。符号は OpticStudio の CLA・CTR と同じ）、波面収差の係数 W040・W131・W222・W220・W311 [波]（SPHA・COMA・ASTI・FCUR・DIST）。
-  ミラーの無い回転対称のシステムだけ。
+  さらに W020 = C_L/2・W111 = C_T・W220S/M/T = (S_III + S_IV)/4・(2S_III + S_IV)/4・(3S_III + S_IV)/4 [波]、横収差の係数 `transverse`
+  （`sph` −S_I/(2n′u′)、`sco`・`tco` コマの球欠・子午、`ast`、`pfc`・`sfc`・`tfc` ガウス像面からペッツバール・球欠・子午の像面、`dis`、
+  `axc` −C_L/(n′u′)・`lac` −C_T/(n′u′)、n′u′ は像空間）と縦収差の係数 `longitudinal`（横 × (−1/u′)）、ペッツバール半径・不変量・近軸光線の傾き。
+  回転対称のシステムだけ（ミラーのある系は鏡の後ろの屈折率を負として同じ式で）。OpticStudio 2026 R1.01 の表と、A0・A6・鏡 2 枚の
+  Cassegrain（M1）で表の桁まで合わせた（`crates/lensbench-analysis/tests/seidel_zernike_os.rs`）。違う所: 横収差の `axc`・`lac` は OpticStudio の出力が
+  +C/(n′u′) で、自身のマニュアルの表とも T = −u′L の関係とも逆なので、lensbench はマニュアルどおり。主波長でない波長の FCUR・DIST に効く量は
+  不変量の取り方で少し違う（下の評価関数と同じ）。
 - GUI では解析の一覧の「収差」の群。扇は視野ごとに子午・球欠の 2 枚（縦軸は全部の視野でそろえる）、像面湾曲は焦点（実線が子午・破線が球欠）と
   歪曲の 2 枚、ザイデル係数は面ごとの棒（最後の組が和）。Python は `System.analyze("ray-fan", field=1)` など。
+
+## Zernike 係数と視野・円環の Zernike・基点
+
+- `zernike --kind annular --obscuration 0.3`（Zernike Annular Coefficients 相当）: 遮蔽比 ε の円環 ε ≤ ρ ≤ 1 の上で直交する Zernike
+  （Standard の順と正規化、ε = 0 なら Standard と同じ）。正規化瞳の半径が ε より内側の点は当てはめに使わない。項は Standard の動径を円環の上で
+  Gram–Schmidt で直交化して作る（Mahajan の円環 Zernike と同じ）。係数は OpticStudio 2026 R1.01 と表の 8 桁で合う（A0・M1、ε = 0・0.3）。
+  P-V・RMS は当てはめに使った円環の上で出す（OpticStudio は遮蔽の内側も含めた円の上で出すので、ε > 0 では違う）。
+- `zernike-field`（Zernike Coefficients vs. Field 相当）: 正規化視野 0〜1 の `points` 点（`axis` の向き）で波面を当てはめ、`coefs` の項の係数を
+  視野に対して出す。種類・項の数・格子は `zernike` と同じ。OpticStudio は表に出す項の最大までで当てはめるので、合わせるには `terms` を
+  `coefs` の最大にする（A0・M1 で表の 5 桁まで合う。A0 の 16° の点だけ最大 5e-4 違い、原因は未確認）。GUI では「画質」の群で、項ごとの線。
+- `cardinal`（Cardinal Points 相当）: 面 `first`〜`last`（既定は面 1〜像面）の近軸の系の焦点・主点・反主点・節点・反節点と焦点距離（媒質の中・空気換算）。
+  物体空間の点は面 `first` の頂点から、像空間の点は面 `last` の頂点から、それぞれの局所 z で測る。値は Python の `System.cardinal()`・
+  評価関数の CARD と同じ（OpticStudio との照合は `crates/lensbench-core/tests/cardinal.rs`）。鏡 2 枚の M1 では、OpticStudio の物体空間の
+  前側焦点・主点（−675.7・−3.2 mm）はそこへ向かう光線が平行に出ない点で、lensbench の値（+675.7・+1348.3 mm、向かう光線が平行に出る）と
+  違う（像空間は一致）。GUI では「表・システム」の群。
 
 ## 像の模擬
 
