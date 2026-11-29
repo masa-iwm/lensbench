@@ -38,6 +38,11 @@ export async function cloud_helper(p, op, cfg) {
   const have = tokens[p];
   const reuse = op === "pick" && live(have) && (p !== "onedrive" || live(have.picker)) ? "1" : "";
   const left = (t) => Math.floor((t.until - Date.now()) / 1000) + 120;
+  const until = (sec) => Date.now() + Math.max(60, (sec || 3600) - 120) * 1000;
+  const keep = (m) => {
+    tokens[p] = { token: m.token, until: until(m.expires) };
+    if (m.picker && m.picker.token) tokens[p].picker = { base: m.picker.base, token: m.picker.token, until: until(m.picker.expires) };
+  };
   const q = new URLSearchParams({ op, p, ch, cfg, select, reuse });
   const w = window.open("cloud.html?" + q, "lensbench-cloud", "popup,width=760,height=680");
   if (!w) {
@@ -59,6 +64,11 @@ export async function cloud_helper(p, op, cfg) {
           bc.postMessage({ grant: g });
           return;
         }
+        // ログインできた時点で覚える（ファイルの窓をキャンセルした・窓を閉じたときも次はログインをとばす）
+        if (e.data && e.data.keep) {
+          if (e.data.keep.token) keep(e.data.keep);
+          return;
+        }
         clearTimeout(t);
         ok(e.data);
       };
@@ -68,9 +78,7 @@ export async function cloud_helper(p, op, cfg) {
     bc.close();
   }
   if (!m.ok) throw err(m.code || "failed", m.error);
-  const until = (sec) => Date.now() + Math.max(60, (sec || 3600) - 120) * 1000;
-  tokens[p] = { token: m.token, until: until(m.expires) };
-  if (m.picker && m.picker.token) tokens[p].picker = { base: m.picker.base, token: m.picker.token, until: until(m.picker.expires) };
+  keep(m);
   return JSON.stringify(m.files || []);
 }
 

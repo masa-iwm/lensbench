@@ -54,6 +54,8 @@ function done(m) {
   setTimeout(() => window.close(), m.ok ? 50 : 4000);
 }
 const fail = (e, code) => done({ ok: false, code: code || e?.code || "failed", error: String(e?.message || e) });
+// ログインできたトークンを先に本体へ渡す（ファイルの窓をキャンセル・窓を閉じても、次はログインをとばせるように）
+const keep = (k) => bc && bc.postMessage({ keep: k });
 // 本体にある有効なトークンをもらう（reuse=1 のときだけ。答えが無ければ null）
 function grant() {
   if (!s.reuse || !bc || q.get("op") === null) return Promise.resolve(null);
@@ -91,6 +93,7 @@ async function gdrive() {
     const token = h.get("access_token");
     const expires = Number(h.get("expires_in") || 3600);
     if (s.op !== "pick") return done({ ok: true, token, expires });
+    keep({ token, expires });
     return gpicker(token, expires);
   }
   const g = s.op === "pick" && (await grant());
@@ -200,6 +203,7 @@ async function onedrive() {
       pickerToken = async (res) => (!res || new URL(res).origin === origin ? pt.access_token : (await msToken({ grant_type: "refresh_token", refresh_token: t.refresh_token, scope: res + "/.default" })).access_token);
       picker = { base, token: pt.access_token, expires: pt.expires_in };
     }
+    keep({ token: t.access_token, expires: t.expires_in, picker });
     return mspicker(t, picker, pickerToken);
   }
   const g = s.op === "pick" && (await grant());
