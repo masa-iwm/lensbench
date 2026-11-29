@@ -104,6 +104,27 @@ pub(super) fn skip_vignetted<T>(
 
 /// 波長の番号（1 始まり、None で多色）を 0 始まりにする
 /// 設定 polarization の膜・偏光の振幅（系の入射偏光 `input_pol`、系の膜。[`crate::pupil_amp::PolAmp`]）。off なら None
+/// 自動で選んだ瞳の標本が重いときの注意（1 行）。auto は標本を自動で選んだか、used は（視野の番号 0 始まり、選んだ数）、
+/// limit はこれ以上を重いとみなす数、param は小さくするときの設定の名前（pupil・n）
+fn heavy_note(auto: bool, used: &[(usize, usize)], limit: usize, param: &str) -> Option<String> {
+    if !auto {
+        return None;
+    }
+    // 最大の視野（同じなら番号の小さい方）
+    let &(f, n) = used.iter().rev().max_by_key(|x| x.1)?;
+    (n >= limit).then(|| {
+        format!(
+            "the automatic pupil sampling is large (up to {n} at field {f1}, chosen from the wavefront slope) and takes long; setting a smaller {param} is faster but undersamples the wavefront phase",
+            f1 = f + 1
+        )
+    })
+}
+
+/// 進み具合の数え（[`lensbench_core::par::with_steps`]）の全体: 視野の数 × 波長の数（単色なら 1）
+fn steps_total(s: &System, nfields: usize, w: Option<usize>) -> usize {
+    nfields * w.map_or(s.wavelengths.len(), |_| 1)
+}
+
 fn pol_amp(
     s: &System,
     i: usize,
@@ -249,6 +270,9 @@ pub struct MtfRow {
     /// 波長ごと（mtf の each_wave）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waves: Option<Vec<WaveMtf>>,
+    /// 使った瞳の標本の数（自動なら選んだ値）: mtf は求積の点数の目安 n（波長の最大）、huygens-mtf は瞳の格子の一辺
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pupil: Option<usize>,
 }
 
 /// 子午・球欠の遮断周波数
@@ -283,6 +307,7 @@ impl MtfRow {
                 sagittal: m.cutoff.sag,
             },
             waves: None,
+            pupil: m.pupil,
         }
     }
 }

@@ -323,3 +323,79 @@ fn system_input_polarization_is_used() {
         .to_string();
     assert!(e.contains("must not be zero"), "{e}");
 }
+
+/// psf・mtf・huygens-mtf は視野 × 波長ごとに進み具合（段の名前は解析の名前）を知らせ、最後は全部終わった数になる。
+/// 結果には使った瞳の標本の数が入る
+#[test]
+fn sampled_analyses_report_steps_and_pupil() {
+    use lensbench_core::par::{self, Event};
+    use std::sync::{Arc, Mutex};
+    let s = a0();
+    let a = Analyses::builtin();
+    let nw = s.wavelengths.len();
+    for (name, p, total) in [
+        ("psf", json!({ "image": 32 }), s.fields.len() * nw),
+        ("mtf", json!({ "field": 2 }), nw),
+        ("mtf", json!({ "field": 2, "wave": 1 }), 1),
+        (
+            "huygens-mtf",
+            json!({ "field": 1, "image": 32, "freq_steps": 2 }),
+            nw,
+        ),
+    ] {
+        let seen: Arc<Mutex<Vec<(usize, usize)>>> = Arc::default();
+        let w = seen.clone();
+        let rx: par::ProgressFn = Arc::new(move |e: &Event| {
+            if let Event::Count(c) = e {
+                assert_eq!(c.stage, name);
+                assert!(c.eta.is_some_and(|t| t >= 0.0));
+                w.lock().unwrap().push((c.done, c.total));
+            }
+        });
+        let v = par::with_threads(Some(3), || {
+            let cx = crate::registry::Cx::new(&s);
+            par::with_progress(Some(rx), || a.get(name).unwrap().run_json(&cx, &p))
+        })
+        .unwrap();
+        let seen = seen.lock().unwrap();
+        let last = seen.iter().max().copied().unwrap();
+        // 自動の格子で求め直すと全体が増える
+        assert!(last.0 == last.1 && last.1 >= total, "{name} {p}: {seen:?}");
+        let used: Vec<u64> = match name {
+            "psf" => v["sampling"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["pupil"].as_u64().unwrap())
+                .collect(),
+            _ => v["mtf"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["pupil"].as_u64().unwrap())
+                .collect(),
+        };
+        assert!(!used.is_empty() && used.iter().all(|&n| n > 0), "{name}");
+    }
+    // 受け手が無ければ数えない（何も起きない）
+    let cx = crate::registry::Cx::new(&s);
+    a.get("mtf")
+        .unwrap()
+        .run_json(&cx, &json!({ "field": 2 }))
+        .unwrap();
+}
+
+/// 重い標本化の注意: 自動で、選んだ数がしきい値以上のときだけ、最大の視野（同じなら番号の小さい方）を 1 行で
+#[test]
+fn heavy_sampling_note() {
+    use super::heavy_note;
+    let used = [(0, 900), (1, 1300), (2, 1300), (3, 800)];
+    let n = heavy_note(true, &used, 1024, "pupil").unwrap();
+    assert!(
+        n.contains("up to 1300 at field 2") && n.contains("smaller pupil"),
+        "{n}"
+    );
+    assert!(heavy_note(false, &used, 1024, "pupil").is_none());
+    assert!(heavy_note(true, &used, 2048, "pupil").is_none());
+    assert!(heavy_note(true, &[], 1, "n").is_none());
+}

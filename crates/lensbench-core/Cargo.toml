@@ -22,6 +22,8 @@ rayon = "1"
 # System などの serde での書き出し・読み直し（システムファイル・Python の pickle）と、JSON スキーマ（schemars）。常に有効
 serde = { version = "1", features = ["derive", "rc"] }
 schemars = "1"
+# 解析の進み具合の経過時間（[`par::with_steps`]。wasm でも動く Instant）
+web-time = "1"
 
 # OS の言語（誤りの文の言語の既定、i18n.rs）。wasm は GUI が言語を決める
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

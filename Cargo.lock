@@ -3062,6 +3062,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sys-locale",
+ "web-time",
 ]
 
 [[package]]

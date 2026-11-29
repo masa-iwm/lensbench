@@ -2930,5 +2930,6 @@ Rows of the path table for each angle (largest power first)	角度ごとの経�
 nsc: the image surface has no semi-diameter, so give the detector half widths (half) ({lab})	非順次: 像面にクリア半径が無いので、検出器の半幅（half）を指定してください（{lab}）
 nsc: {lab} borders a birefringent material, which the non-sequential trace doesn't handle	非順次: {lab} は複屈折材の面で、非順次の追跡では扱いません
 nsc: {pct} % of the source power stopped at the event limit (max_events) without reaching an end; the result may miss light	非順次: 光源のパワーの {pct} % が出来事の数の上限（max_events）で止まり、行き先が決まりませんでした。結果に入らない光があります
+the automatic pupil sampling is large (up to {n} at field {f1}, chosen from the wavefront slope) and takes long; setting a smaller {param} is faster but undersamples the wavefront phase	自動で選んだ瞳の標本が多く（最大 {n}、視野 {f1}。波面の勾配から選んだ値）、計算に時間がかかります。{param} を小さく指定すると速くなりますが、波面の位相の標本が足りなくなります
 the shared session was already created	共通の場はもう作られています
 gui_open needs a GUI in the same process (start with lensbench serve --gui)	gui_open には同じプロセスの GUI が要ります（lensbench serve --gui で起動）

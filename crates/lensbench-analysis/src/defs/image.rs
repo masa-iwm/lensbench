@@ -9,7 +9,12 @@ use lensbench_core::{Error, FieldSel, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{coat_notes, fields, pol_amp, skip_vignetted, spot_unit, wave, Axis};
+use super::{
+    coat_notes, fields, heavy_note, pol_amp, skip_vignetted, spot_unit, steps_total, wave, Axis,
+};
+
+/// FFT PSF の自動の瞳の格子がこれ以上なら重いと知らせる（[`heavy_note`]）
+const HEAVY_PSF_PUPIL: usize = 1024;
 use crate::registry::{Analysis, Cx, Meta};
 
 // ----------------------------------------------------------------------------------------- rms
@@ -410,11 +415,14 @@ impl Analysis for Psf {
             Ok((i, r.map(|r| (i, r))))
         };
         let fl = fields(s, p.field)?;
-        let rows = if p.huygens {
-            fl.iter().map(|&i| one(i)).collect::<Result<Vec<_>>>()?
-        } else {
-            lensbench_core::par::try_map(&fl, |&i| one(i))?
-        };
+        // 進み具合は視野 × 波長ごと
+        let rows = lensbench_core::par::with_steps("psf", steps_total(s, fl.len(), w), || {
+            if p.huygens {
+                fl.iter().map(|&i| one(i)).collect::<Result<Vec<_>>>()
+            } else {
+                lensbench_core::par::try_map(&fl, |&i| one(i))
+            }
+        })?;
         for (i, r) in skip_vignetted(rows, &mut warn)? {
             crate::huygens::push_device(&mut dev, r.device.as_deref());
             axes.push(PsfAxes {
@@ -451,6 +459,14 @@ impl Analysis for Psf {
                 pixel: [r.pixel.0, r.pixel.1],
             });
         }
+        // 自動の格子が重いとき（FFT は 1024 以上、Huygens は上限に当たったとき）
+        let used: Vec<(usize, usize)> = samp.iter().map(|x| (x.field - 1, x.pupil)).collect();
+        let limit = if p.huygens {
+            huygens::HUYGENS_PUPIL_CAP
+        } else {
+            HEAVY_PSF_PUPIL
+        };
+        warn.extend(heavy_note(p.pupil.is_none(), &used, limit, "pupil"));
         warn.extend(coat_notes(s, p.polarization)?);
         Ok(PsfOut {
             unit: spot_unit(s),

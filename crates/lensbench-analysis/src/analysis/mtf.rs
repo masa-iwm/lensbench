@@ -110,6 +110,9 @@ pub struct Mtf {
     pub sag: Vec<f64>,
     /// 回折限界の遮断周波数 [cycles/mm]（計算した波長。多色は主波長。ほかの波長は [`mtf_cutoff`]）
     pub cutoff: TanSag<f64>,
+    /// 使った瞳の標本の数（自動なら選んだ値。回折 MTF は求積の点数の目安 n の波長の最大、Huygens MTF は瞳の格子の
+    /// 一辺。幾何 MTF は None）
+    pub pupil: Option<usize>,
 }
 
 /// 単位円を ±d/2 ずらした 2 つの円の重なり（レンズ形）の求積: (ずらす向きの座標 t, 直交する座標 u, 重み)。
@@ -359,7 +362,7 @@ fn wave_otf(
     only: Option<usize>,
     extra: Option<&dyn PupilAmp>,
     fr: &MtfFrame,
-) -> Result<WaveOtf> {
+) -> Result<(WaveOtf, usize)> {
     // 瞳の振幅（アポダイゼーション・膜・偏光）。どこでも 1 なら None（前と同じ計算）
     let wa = FrameAmp {
         a: WaveAmp::new(s, field, wi, extra)?,
@@ -371,7 +374,7 @@ fn wave_otf(
     if method == MtfMethod::Fft && !freqs.is_empty()
         || method == MtfMethod::Auto && auto && n > T.auto_fft_n && freqs.len() >= T.auto_fft_freqs
     {
-        return wave_otf_fft(s, field, wi, n, first, freqs, amp, fr);
+        return Ok((wave_otf_fft(s, field, wi, n, first, freqs, amp, fr)?, n));
     }
     let jm = fr.jacobian(s, field, wi)?;
     let lam = s.wave(wi).mm();
@@ -456,7 +459,10 @@ fn wave_otf(
         if ok0.iter().any(|&v| !v)
             && clipped_area(s, field, wi, fr, &gl, &ok0)? > T.clip_area * std::f64::consts::PI
         {
-            return clipped_otf(s, field, wi, ip.as_ref(), n, &jm, lam, freqs, sym, amp, fr);
+            return Ok((
+                clipped_otf(s, field, wi, ip.as_ref(), n, &jm, lam, freqs, sym, amp, fr)?,
+                n,
+            ));
         }
         (vec![(n, gl)], vec![n; jobs.len()], e0)
     };
@@ -549,7 +555,7 @@ fn wave_otf(
             tan[k] = acc;
         }
     }
-    Ok((sag, tan, e0))
+    Ok(((sag, tan, e0), n))
 }
 
 /// 波長 wave の回折限界の遮断周波数 [cycles/mm]（瞳を 2 だけずらす周波数）。子午・球欠は既定の向き
@@ -604,6 +610,7 @@ fn mtf_sum(freqs: &[f64], otfs: &[(f64, &WaveOtf)], cutoff: TanSag<f64>) -> Mtf 
         tan: tan.iter().map(|c| c.norm() / wsum).collect(),
         sag: sag.iter().map(|c| c.norm() / wsum).collect(),
         cutoff,
+        pupil: None,
     }
 }
 
@@ -681,18 +688,23 @@ pub fn mtf_amp(
         }
     }
     // 波長ごとに独立なので並列に（和は波長の順に取る）
+    // 進み具合（[`lensbench_core::par::step`]）は波長ごと（重み 0 の波長も数える）
+    for _ in wts.len()..ws.len() {
+        lensbench_core::par::step();
+    }
     let otfs = lensbench_core::par::try_map(&wts, |&(wi, wt)| -> Result<_> {
-        Ok((
-            wt,
-            wave_otf(s, field, wi, n, freqs, method, only, extra, &fr)?,
-        ))
+        let r = wave_otf(s, field, wi, n, freqs, method, only, extra, &fr)?;
+        lensbench_core::par::step();
+        Ok((wt, r))
     })?;
     if otfs.is_empty() {
         lensbench_core::invalid!("no weighted wavelength"); // 重みの和 0 で割って NaN にしない
     }
-    let refs: Vec<(f64, &_)> = otfs.iter().map(|(wt, o)| (*wt, o)).collect();
+    let refs: Vec<(f64, &_)> = otfs.iter().map(|(wt, (o, _))| (*wt, o)).collect();
     let cut = mtf_cutoff_in(s, field, w.unwrap_or(s.primary), &fr)?;
-    Ok(mtf_sum(freqs, &refs, cut))
+    let mut m = mtf_sum(freqs, &refs, cut);
+    m.pupil = otfs.iter().map(|(_, (_, n))| *n).max();
+    Ok(m)
 }
 
 /// 多色と各波長の MTF（OpticStudio の表示と同じ組）
@@ -731,13 +743,17 @@ pub fn mtf_waves_amp(
     // 波長ごとに独立なので並列に（和は波長の順に取る）
     let wis: Vec<usize> = (0..s.wavelengths.len()).collect();
     let (otfs, cuts): (Vec<_>, Vec<_>) = lensbench_core::par::try_map(&wis, |&wi| -> Result<_> {
-        Ok((
+        let r = (
             wave_otf(s, field, wi, n, freqs, method, None, extra, &fr)?,
             mtf_cutoff_in(s, field, wi, &fr)?,
-        ))
+        );
+        lensbench_core::par::step();
+        Ok(r)
     })?
     .into_iter()
     .unzip();
+    let pupil = otfs.iter().map(|(_, n)| *n).max();
+    let otfs: Vec<WaveOtf> = otfs.into_iter().map(|(o, _)| o).collect();
     let multi = otfs.len() > 1;
     let mut poly: Vec<(f64, &_)> = Vec::new();
     for (wi, o) in otfs.iter().enumerate() {
@@ -749,12 +765,16 @@ pub fn mtf_waves_amp(
     if poly.is_empty() {
         invalid!("MTF: no wavelength with positive weight");
     }
+    let with_n = |mut m: Mtf| {
+        m.pupil = pupil;
+        m
+    };
     Ok(MtfWaves {
-        poly: mtf_sum(freqs, &poly, cuts[s.primary]),
+        poly: with_n(mtf_sum(freqs, &poly, cuts[s.primary])),
         waves: otfs
             .iter()
             .zip(cuts)
-            .map(|(o, c)| mtf_sum(freqs, &[(1.0, o)], c))
+            .map(|(o, c)| with_n(mtf_sum(freqs, &[(1.0, o)], c)))
             .collect(),
     })
 }

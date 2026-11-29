@@ -77,6 +77,16 @@ impl Core {
                 egui::Spinner::new().size(28.0),
             )
             .on_hover_text(tr("Computing…"));
+            // 解析の知らせる進み具合（視野 × 波長と残りの見込み）
+            if let Some(t) = progress_text(id) {
+                ui.put(
+                    egui::Rect::from_center_size(
+                        c + egui::vec2(0.0, 30.0),
+                        egui::vec2(rect.width(), 20.0),
+                    ),
+                    egui::Label::new(RichText::new(t).small()),
+                );
+            }
         }
     }
 
@@ -105,7 +115,13 @@ impl Core {
         }
         let Some(v) = &r.value else {
             ui.horizontal(|ui| view_row(ui, cfg));
-            ui.spinner();
+            ui.horizontal(|ui| {
+                ui.spinner();
+                // 解析の知らせる進み具合（視野 × 波長と残りの見込み）
+                if let Some(t) = progress_text(id) {
+                    ui.label(RichText::new(t).small().color(weak));
+                }
+            });
             return;
         };
         // 狭いパネルでは折り返す
@@ -281,6 +297,13 @@ pub(super) fn coat_notes(v: &serde_json::Value) -> Vec<String> {
         .filter(|w| w.starts_with("coating "))
         .map(lensbench_core::i18n::warning)
         .collect()
+}
+
+/// パネル id の解析の進み具合の文（Web 版はパネルが分からないので、回している解析のもの）
+fn progress_text(id: u64) -> Option<String> {
+    crate::worker::progress::analysis()
+        .filter(|p| p.id.is_none_or(|i| i == id))
+        .map(|p| p.text())
 }
 
 #[cfg(test)]

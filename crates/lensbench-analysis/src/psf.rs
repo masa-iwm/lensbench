@@ -263,7 +263,13 @@ pub fn psf_with(
     extra: Option<&dyn PupilAmp>,
 ) -> Result<Psf> {
     let w = w.one();
+    // 進み具合（[`lensbench_core::par::step`]）は波長ごと。自動の格子で求め直すときは全体の数にその分を足す
+    let nw = w.map_or(s.wavelengths.len(), |_| 1);
+    let first = std::sync::atomic::AtomicBool::new(true);
     retry_auto(o.pupil, PSF_PUPIL_CAP, |np| {
+        if !first.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            lensbench_core::par::grow_steps(nw);
+        }
         psf_once(s, field, w, PsfOpts { pupil: np, ..o }, extra)
     })
 }
@@ -375,6 +381,7 @@ fn psf_once(
         lensbench_core::par::check_cancel()?;
         let k = lensbench_core::pupil::wave_weight(s, field, wi, ws.len() > 1, extra)?;
         if !(k > 0.0) {
+            lensbench_core::par::step();
             continue;
         }
         let jm = pupil_jacobian(s, field, wi)?;
@@ -476,6 +483,7 @@ fn psf_once(
         encl += k * iw.iter().flatten().sum::<f64>() * pixel.0 * pixel.1 / e_w;
         norm += k * dl;
         wsum += k;
+        lensbench_core::par::step();
     }
     if !(wsum > 0.0) {
         invalid!("no weighted wavelength");
@@ -739,6 +747,7 @@ pub fn geometric_mtf_axes(
         tan,
         sag,
         cutoff: mtf_cutoff_axes(s, field, w.unwrap_or(s.primary), axes)?,
+        pupil: None,
     })
 }
 

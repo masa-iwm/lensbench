@@ -659,10 +659,19 @@ impl Runner {
         }
         let t0 = Instant::now();
         let mut replies = Vec::with_capacity(j.calls.len());
+        // 解析は進み具合を結果のパネルに出す（[`progress::analysis`]）
+        let ana = match j.tag {
+            Tag::Analyze(id) => Some(id),
+            _ => None,
+        };
         for call in j.calls {
             let (result, typed) =
                 split_answer(lensbench_core::par::with_cancel(token.as_ref(), || {
-                    (self.call)(&call, self.threads)
+                    let f = || (self.call)(&call, self.threads);
+                    match ana {
+                        Some(id) => progress::watch(Some(id), f),
+                        None => f(),
+                    }
                 }));
             let failed = result.is_err();
             replies.push(Reply {
@@ -908,49 +917,8 @@ impl Worker {
     }
 }
 
-/// 最適化・公差・差し替え探索の進み具合と停止。ネイティブは同じプロセスの serve
-/// （[`lensbench_engine::optimize_progress`] など）、Web 版は計算の Web Worker の見張りのスレッドに訊く
-/// （スレッドありの版だけ。1 スレッドの版では進み具合は出ず、止められない）
-pub(crate) mod progress {
-    /// 最適化の反復ごとの評価関数の値（走っていなければ None）
-    pub(crate) fn optimize() -> Option<Vec<f64>> {
-        #[cfg(not(target_arch = "wasm32"))]
-        return lensbench_engine::optimize_progress();
-        #[cfg(target_arch = "wasm32")]
-        super::remote::PROGRESS
-            .with(|p| serde_json::from_value(p.borrow()["optimize"].clone()).ok())
-    }
-
-    /// 公差の（終えた数、全体の数）
-    pub(crate) fn tolerance() -> Option<(usize, usize)> {
-        #[cfg(not(target_arch = "wasm32"))]
-        return lensbench_engine::tolerance_progress();
-        #[cfg(target_arch = "wasm32")]
-        super::remote::PROGRESS
-            .with(|p| serde_json::from_value(p.borrow()["tolerance"].clone()).ok())
-    }
-
-    /// 差し替え探索の（終えた数、全体の数）
-    pub(crate) fn swap() -> Option<(usize, usize)> {
-        #[cfg(not(target_arch = "wasm32"))]
-        return lensbench_engine::swap_progress();
-        #[cfg(target_arch = "wasm32")]
-        super::remote::PROGRESS.with(|p| serde_json::from_value(p.borrow()["swap"].clone()).ok())
-    }
-
-    /// 最適化（"optimize"）・公差（"tolerance"）・差し替え探索（"swap"）を止める（そこまでの結果を返す）
-    pub(crate) fn stop(what: &str) {
-        #[cfg(not(target_arch = "wasm32"))]
-        match what {
-            "optimize" => lensbench_engine::optimize_cancel(),
-            "tolerance" => lensbench_engine::tolerance_cancel(),
-            "swap" => lensbench_engine::swap_cancel(),
-            _ => {}
-        }
-        #[cfg(target_arch = "wasm32")]
-        super::remote::stop(what);
-    }
-}
+/// 最適化・公差・差し替え探索・解析の進み具合と停止
+pub(crate) mod progress;
 
 /// Worker に渡す番号の上の位: 誤りの文を日本語で（[`lensbench_core::i18n`]）
 #[cfg(target_arch = "wasm32")]
@@ -1021,6 +989,7 @@ pub mod entry {
             "optimize": lensbench_engine::optimize_progress(),
             "tolerance": lensbench_engine::tolerance_progress(),
             "swap": lensbench_engine::swap_progress(),
+            "analysis": super::progress::analysis_here(),
         })
         .to_string()
     }
@@ -1055,8 +1024,16 @@ pub mod entry {
         let mut results = Vec::with_capacity(q.calls.len());
         for c in &q.calls {
             // Web Worker の外へは JSON で渡す
-            let r = lensbench_core::par::with_cancel(token.as_ref(), || call(c, q.threads))
-                .and_then(|(a, arrays)| Ok((a.into_json()?, arrays)));
+            // 主の Worker の要求は解析の進み具合を見張りへ出す（[`super::progress::watch`]）
+            let r = lensbench_core::par::with_cancel(token.as_ref(), || {
+                let f = || call(c, q.threads);
+                if main {
+                    super::progress::watch(None, f)
+                } else {
+                    f()
+                }
+            })
+            .and_then(|(a, arrays)| Ok((a.into_json()?, arrays)));
             let failed = r.is_err();
             results.push(r);
             if failed {

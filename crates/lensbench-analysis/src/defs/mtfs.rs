@@ -9,9 +9,12 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    coat_notes, fields, freq_unit, freqs_for, pol_amp, skip_vignetted, wave, Axis, MtfDirs, MtfRow,
-    WaveMtf,
+    coat_notes, fields, freq_unit, freqs_for, heavy_note, pol_amp, skip_vignetted, steps_total,
+    wave, Axis, MtfDirs, MtfRow, WaveMtf,
 };
+
+/// 回折 MTF の自動の点数 n がこれ以上なら重いと知らせる（[`heavy_note`]。FFT の標本は直径に 2n 点）
+const HEAVY_MTF_N: usize = 512;
 use crate::registry::{Analysis, Cx, Meta};
 use lensbench_core::pupil::PupilAmp;
 
@@ -156,11 +159,19 @@ impl Analysis for Mtf {
             };
             Ok(row)
         };
-        let rows = lensbench_core::par::try_map(&fl, |&i| -> Result<(usize, Result<MtfRow>)> {
-            Ok((i, mtf_row(i)))
+        // 進み具合は視野 × 波長ごと（each_wave も波長ごと）
+        let rows = lensbench_core::par::with_steps("mtf", steps_total(s, fl.len(), w), || {
+            lensbench_core::par::try_map(&fl, |&i| -> Result<(usize, Result<MtfRow>)> {
+                Ok((i, mtf_row(i)))
+            })
         })?;
         let mut warnings = coat_notes(s, p.polarization)?;
         let v = skip_vignetted(rows, &mut warnings)?;
+        let used: Vec<(usize, usize)> = v
+            .iter()
+            .filter_map(|r| Some((r.field - 1, r.pupil?)))
+            .collect();
+        warnings.extend(heavy_note(p.n.is_none(), &used, HEAVY_MTF_N, "n"));
         Ok(MtfOut {
             unit: freq_unit(s),
             method: None,
@@ -555,21 +566,42 @@ impl Analysis for HuygensMtf {
             device: p.device,
         };
         let (mut rows, mut dev) = (Vec::new(), Vec::new());
-        for i in fields(s, p.field)? {
-            let r = (|| {
-                let fs = freqs_for(s, i, w, &p.freqs, p.max_freq, p.freq_steps, p.axes)?;
-                let pa = pol_amp(s, i, w, p.polarization)?;
-                let pa = pa.as_ref().map(|a| a as &dyn PupilAmp);
-                let f = FieldSel::Index(i);
-                let (m, d) =
-                    huygens::huygens_mtf_device(s, f, Waves::all_or(w), o, &fs, pa, p.axes.core())?;
-                huygens::push_device(&mut dev, Some(&d));
-                Ok(MtfRow::of(i, m))
-            })();
-            rows.push((i, r));
-        }
+        let fl = fields(s, p.field)?;
+        // 進み具合は視野 × 波長ごと（Huygens PSF の波長ごと）
+        lensbench_core::par::with_steps("huygens-mtf", steps_total(s, fl.len(), w), || {
+            for &i in &fl {
+                let r = (|| {
+                    let fs = freqs_for(s, i, w, &p.freqs, p.max_freq, p.freq_steps, p.axes)?;
+                    let pa = pol_amp(s, i, w, p.polarization)?;
+                    let pa = pa.as_ref().map(|a| a as &dyn PupilAmp);
+                    let f = FieldSel::Index(i);
+                    let (m, d) = huygens::huygens_mtf_device(
+                        s,
+                        f,
+                        Waves::all_or(w),
+                        o,
+                        &fs,
+                        pa,
+                        p.axes.core(),
+                    )?;
+                    huygens::push_device(&mut dev, Some(&d));
+                    Ok(MtfRow::of(i, m))
+                })();
+                rows.push((i, r));
+            }
+        });
         let mut warnings = coat_notes(s, p.polarization)?;
         let v = skip_vignetted(rows, &mut warnings)?;
+        let used: Vec<(usize, usize)> = v
+            .iter()
+            .filter_map(|r| Some((r.field - 1, r.pupil?)))
+            .collect();
+        warnings.extend(heavy_note(
+            p.pupil.is_none(),
+            &used,
+            crate::huygens::HUYGENS_PUPIL_CAP,
+            "pupil",
+        ));
         Ok(MtfOut {
             unit: freq_unit(s),
             method: Some("huygens".into()),

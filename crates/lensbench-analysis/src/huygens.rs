@@ -431,13 +431,19 @@ pub fn huygens_psf_with(
     extra: Option<&dyn PupilAmp>,
 ) -> Result<Psf> {
     let w = w.one();
+    // 進み具合は波長ごと（[`crate::psf::psf_with`] と同じ）
+    let nw = w.map_or(s.wavelengths.len(), |_| 1);
+    let first = std::sync::atomic::AtomicBool::new(true);
     crate::psf::retry_auto(o.pupil, HUYGENS_PUPIL_CAP, |np| {
+        if !first.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            lensbench_core::par::grow_steps(nw);
+        }
         huygens_once(s, field, w, HuygensOpts { pupil: np, ..o }, extra)
     })
 }
 
 /// 自動の瞳の格子の上限（Huygens PSF。計算量は瞳の格子² × 像の格子²）
-const HUYGENS_PUPIL_CAP: usize = 256;
+pub(crate) const HUYGENS_PUPIL_CAP: usize = 256;
 
 fn huygens_once(
     s: &System,
@@ -553,6 +559,7 @@ fn huygens_once(
     for (&wi, &((ia, ib), (a, b))) in ws.iter().zip(&slopes) {
         let kw = lensbench_core::pupil::wave_weight(s, field, wi, ws.len() > 1, extra)?;
         if !(kw > 0.0) {
+            lensbench_core::par::step();
             continue;
         }
         if ni as f64 * pixel.0 * ia.abs() * h > 1.0 + 1e-9
@@ -849,6 +856,7 @@ fn huygens_once(
         encl += kw * isum * pixel.0 * pixel.1 * kc[2].abs() * (a * b * h * h).abs() / s2;
         nrm += kw * g;
         wsum += kw;
+        lensbench_core::par::step();
     }
     if !(wsum > 0.0) {
         invalid!("no weighted wavelength");
@@ -1076,6 +1084,7 @@ pub fn huygens_mtf_device(
         tan,
         sag,
         cutoff: mtf_cutoff_axes(s, field, w.unwrap_or(s.primary), axes)?,
+        pupil: Some(p.pupil),
     };
     Ok((m, p.device.unwrap_or_else(|| "cpu".into())))
 }

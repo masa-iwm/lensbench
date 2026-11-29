@@ -755,19 +755,15 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                 .get(&a.name)
                 .cloned()
                 .ok_or_else(|| format!("no analysis {}", a.name))?;
-            let (out, to_save) = def
-                .run_save(
-                    &lensbench_analysis::Cx {
-                        system: &s,
-                        source: Some(&lensbench_engine::source::FileSource::new(
-                            &a.c.spec(),
-                            None,
-                        )),
-                    },
-                    &a.params,
-                    a.c.save.as_deref(),
-                )
-                .map_err(e)?;
+            let spec = a.c.spec();
+            let src = lensbench_engine::source::FileSource::new(&spec, None);
+            let cx = lensbench_analysis::Cx {
+                system: &s,
+                source: Some(&src),
+            };
+            // 長い解析は進み具合（視野 × 波長）を標準エラーの 1 行に出す（端末のときだけ）
+            let run = || def.run_save(&cx, &a.params, a.c.save.as_deref());
+            let (out, to_save) = progress::with_analysis(a.c.json, run).map_err(e)?;
             if let (Some(p), Some(v)) = (&a.c.save, &to_save) {
                 save_value(p, v).map_err(AppError::io)?;
             }

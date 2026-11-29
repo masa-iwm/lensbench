@@ -12,7 +12,7 @@
 use crate::LockExt;
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 thread_local! {
@@ -298,6 +298,8 @@ pub struct Ctx {
     pub fs: Option<Arc<dyn crate::vfs::Fs>>,
     /// 進み具合の受け手（[`with_progress`]）。None は知らせない
     pub progress: Option<ProgressFn>,
+    /// 段のある数の作業の数え手（[`with_steps`]）。None は数えない
+    pub steps: Option<Arc<Steps>>,
 }
 
 impl std::fmt::Debug for Ctx {
@@ -308,6 +310,7 @@ impl std::fmt::Debug for Ctx {
             .field("ext", &self.ext)
             .field("fs", &self.fs.as_ref().map(|_| "..."))
             .field("progress", &self.progress.as_ref().map(|_| "..."))
+            .field("steps", &self.steps.as_ref().map(|s| s.stage))
             .finish()
     }
 }
@@ -366,6 +369,59 @@ pub fn report(e: &Event) {
 /// 文脈に進み具合の受け手があるか（知らせを作るのが重いとき、無ければ作らない）
 pub fn reporting() -> bool {
     CTX.with(|x| x.borrow().progress.is_some())
+}
+
+/// 段のある数の作業（解析の視野×波長など）の数え手（[`with_steps`]）
+#[derive(Debug)]
+pub struct Steps {
+    stage: &'static str,
+    total: AtomicUsize,
+    done: AtomicUsize,
+    t0: web_time::Instant,
+}
+
+/// f の中の計算が [`step`] で 1 つずつ終えたことを、段 stage・全体 total の [`Event::Count`] として文脈の受け手
+/// （[`with_progress`]）へ知らせる（残りの見込みはこの実行の速さから）。受け手が無ければ数えない。
+/// 中で全体の数が増えたら（自動の格子での求め直しなど）[`grow_steps`] で足す。入れ子にすると内側の数え手が使われる
+pub fn with_steps<R>(stage: &'static str, total: usize, f: impl FnOnce() -> R) -> R {
+    if !reporting() {
+        return f();
+    }
+    let c = Ctx {
+        steps: Some(Arc::new(Steps {
+            stage,
+            total: AtomicUsize::new(total),
+            done: AtomicUsize::new(0),
+            t0: web_time::Instant::now(),
+        })),
+        ..current()
+    };
+    with_ctx(&c, f)
+}
+
+/// 文脈の数え手（[`with_steps`]）に、作業が 1 つ終わったことを知らせる（数え手が無ければ何もしない）
+pub fn step() {
+    let Some(s) = CTX.with(|x| x.borrow().steps.clone()) else {
+        return;
+    };
+    let done = s.done.fetch_add(1, Ordering::Relaxed) + 1;
+    let total = s.total.load(Ordering::Relaxed).max(done);
+    let elapsed = s.t0.elapsed().as_secs_f64();
+    report(&Event::Count(Count {
+        stage: s.stage,
+        done,
+        total,
+        ran: done,
+        elapsed,
+        eta: Some(elapsed / done as f64 * (total - done) as f64),
+    }));
+}
+
+/// 文脈の数え手（[`with_steps`]）の全体の数に n を足す（数え手が無ければ何もしない）
+pub fn grow_steps(n: usize) {
+    if let Some(s) = CTX.with(|x| x.borrow().steps.clone()) {
+        s.total.fetch_add(n, Ordering::Relaxed);
+    }
 }
 
 /// f をまとめ追跡あり（on）・なしで回す（文脈のほかの項目は引き継ぐ）
@@ -496,6 +552,35 @@ mod cancel_tests {
         });
         assert_eq!(n.load(Ordering::Relaxed), 4);
         assert!(!reporting());
+    }
+
+    /// with_steps: 作業のスレッドの step も数え、grow_steps で全体が増える。受け手が無ければ数えない
+    #[test]
+    fn steps_count_across_workers() {
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let g = got.clone();
+        let p: ProgressFn = Arc::new(move |e| {
+            if let Event::Count(c) = e {
+                g.lock_ok().push((c.stage, c.done, c.total));
+            }
+        });
+        with_progress(Some(p), || {
+            with_steps("s", 4, || {
+                with_threads(Some(3), || map(&[1, 2, 3, 4], |_| step()));
+                grow_steps(2);
+                step();
+                step();
+            })
+        });
+        let mut v = got.lock_ok().clone();
+        v.sort();
+        assert_eq!(v.len(), 6);
+        assert_eq!(v.last(), Some(&("s", 6, 6)));
+        assert!(v.iter().all(|x| x.0 == "s" && x.1 <= x.2));
+        // 受け手が無い・数え手の外では何もしない
+        with_steps("s", 1, step);
+        step();
+        assert!(current().steps.is_none());
     }
 
     /// try_map: 誤りが無ければ map と同じ順、誤りがあれば誤り

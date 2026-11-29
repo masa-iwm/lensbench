@@ -45,3 +45,38 @@ pub fn stderr(json: bool) -> Option<par::ProgressFn> {
 pub fn with<R>(json: bool, f: impl FnOnce() -> R) -> R {
     par::with_progress(stderr(json), f)
 }
+
+/// f（解析: psf・mtf・huygens-mtf などの視野 × 波長の段）を、進み具合を標準エラーの 1 行に書き換えて出す受け手の下で回す。
+/// 標準エラーが端末のときだけ、1 秒を過ぎてから出し、終わったら行を消す（json・リダイレクトでは何も出さない）
+pub fn with_analysis<R>(json: bool, f: impl FnOnce() -> R) -> R {
+    use std::io::IsTerminal;
+    if json || !std::io::stderr().is_terminal() {
+        return f();
+    }
+    // 出した行の長さ（0 は出していない）
+    let width = Arc::new(AtomicUsize::new(0));
+    let w = width.clone();
+    let p: par::ProgressFn = Arc::new(move |e: &Event| {
+        let Event::Count(c) = e else {
+            return;
+        };
+        if c.elapsed < 1.0 || c.stage.is_empty() {
+            return;
+        }
+        let eta = c.eta.map_or("?".into(), |e| format!("{e:.0}"));
+        let what = c.stage;
+        let m =
+            lensbench_core::i18n::tr(&format!("{what} {}/{} ({} s left)", c.done, c.total, eta));
+        let n = m.chars().count();
+        let pad = w.fetch_max(n, Ordering::Relaxed).saturating_sub(n);
+        eprint!("\r{m}{:pad$}", "");
+        let _ = std::io::stderr().flush();
+    });
+    let r = par::with_progress(Some(p), f);
+    let n = width.load(Ordering::Relaxed);
+    if n > 0 {
+        eprint!("\r{:n$}\r", "");
+        let _ = std::io::stderr().flush();
+    }
+    r
+}
