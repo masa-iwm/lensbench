@@ -3,7 +3,19 @@
 版を上げるときに読むための、使い方が変わる変更の一覧（新しい順）。細かい経緯は各 PR。版ごとのまとめは
 [CHANGELOG](https://github.com/masa-iwm/lensbench/blob/main/CHANGELOG.md)、版の付け方は [版の付け方](versioning.md)。
 
-## 次の版（v0.13.0 の後）
+## v0.13.0 の後・v0.14.0 まで
+
+### Rust の API
+- `lensbench_analysis::analysis::Mtf` に、使った瞳の標本の数の欄 `pupil`（`Option<usize>`）を足した。`Mtf { .. }` の式で作っている
+  コードは `pupil: None` を足す。JSON・Python の出力は鍵が増えただけ
+
+### 結果が変わる所
+- アフォーカル像空間の系の `longitudinal`（縦収差）を視度で出す（前は長さ [mm] のまま）。像面から軸を横切る点までの距離 [m] の
+  逆数で、`focal-shift`・`field-curvature` と同じ約束。`unit` は `diopters`。焦点を結ぶ系は変わらない
+
+### 出力に足した鍵
+- `mtf`・`huygens-mtf` の視野ごとの `pupil`、`psf` の `sampling` の `pupil`、標本の数が大きいときの `warnings` の 1 行
+- `seidel` に横収差・縦収差・波面の係数とペッツバール半径など（前からある鍵の値は同じ）
 
 ## v0.12.0 の後・v0.13.0 まで
 

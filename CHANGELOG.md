@@ -4,9 +4,97 @@
 互換が切れる変更の細かい書き方・移し方は [壊れる変更](docs/changes.md) にある。
 開発中の版の変更は、版上げまで [changelog.d](changelog.d) に 1 件 1 ファイルで置き、リリースのときにここへまとめる。
 
-## 0.14.0（開発中）
+## 0.14.0（2026-11-30）
 
 0.13.0 からの変更。
+
+### 互換が切れる所
+
+- **`analysis::Mtf` に欄 `pupil`**: 使った瞳の標本の数（`Option<usize>`）の欄を足したので、Rust で `Mtf { .. }` の式で作っている
+  コードは `pupil` を足す（`None` でよい）。JSON・Python の出力は鍵が増えただけ
+
+### 結果が変わる所
+
+- **無焦点の縦収差**: アフォーカル像空間の系の `longitudinal` を視度で出す（前は長さ [mm] のまま）。像面から軸を横切る点までの距離 [m] の
+  逆数で、`focal-shift`・`field-curvature` と同じ約束。docs の `psf` の格子の面の既定（像面）と `layout --color cfg` の説明も直した
+
+### 変えたもの
+
+- **Web 版の別の窓の長い計算のパネル**: 最適化・公差・差し替え探索・ズームのパネルも、別の窓が元のタブの写しを持って
+  自分で描く形に（画面を送らない）。設定は窓と元のタブで写し合い、計算は元のタブだけで回して、進み具合と結果が窓に戻る。
+  設定のファイルの読み書きと結果の保存は窓でできる
+- **元に戻す段を serve の 1 本に**: serve --gui の窓の元に戻す・やり直す・履歴のパネルは serve の `undo`・`redo`・`history` を使う（窓から戻しても serve の外から戻しても同じ段）。
+  `undo`・`redo` の結果に戻した後の組合せ `combo` と場の版 `rev`、`combo_get` の結果に段の数と一覧を足した
+
+### 足したもの
+
+- **Web 版のモバイル（タッチ・小さい画面）**: 図は 2 本指のドラッグで移動、ピンチで指の中心を拡大縮小、長押しでメニュー、
+  ダブルタップで全体。レイアウト図は何も無い所の 1 本指でも動かせる。タッチの画面では図の右下の道具を常に出し、ボタン・欄・
+  スクロールのつまみを指で押せる大きさにする。幅が 720 pt より狭い画面（スマートフォンの縦）はドックの代わりにパネルを
+  1 枚ずつ出し、下のタブで切り替える（「＋」でパネルを足す。広げるとドックに戻る）。数の欄では数字のソフトキーボードを出す
+  （Android。iOS の数字のキーボードは負の数を打てないので普通のまま）。ページのスクロール・拡大・長押しの呼び出しの欄は
+  画面に渡す。端末の真似で確かめる `scripts/web_mobile.mjs` を足した
+- **GUI の変更も serve の history に**: serve --gui の窓で組合せを変えて組み直すと、serve の元に戻す段にも段の名前で積む（serve の `undo` で戻すと窓が追う）。
+  `load` に段の名前 `step` を足した。serve の組合せの作業のファイルを、場を捨てるとき・`shutdown`・窓を閉じたときに消す
+- **serve --gui**: `lensbench serve --gui` で serve と同じプロセスに GUI の窓を出す（同じ系を見る。外からの変更は窓に出る）。
+  `gui_open` の `panel` でパネルを表に出す（知らないパネルは引数のエラー）。serve の受け渡し（TCP・パイプ・--http）を lensbench-engine に移した
+- **serve の場の版**: 系か元に戻す段を変える要求（`load`・`reload`・`set`・`edit`・`undo`・`redo`・最適化の反映など）のたびに上がる版を
+  場に持たせた（Rust の `Session::rev`）。serve はプロセスで共通の場を使い、同じプロセスの GUI が同じ系を見られるようにした。method `gui_open`
+  （同じプロセスの GUI の窓を出す）の口も足した（GUI が無いときはエラー）
+- `lensbench serve --http PORT` also serves the web GUI, and the new `gui_url` method (Python `Client.gui_url`) gives the address of a browser window showing an analysis panel of the served system. The window computes by itself and follows every change of the system over a WebSocket (docs/serve.md, "ブラウザに出す").
+- **Web 版: Google Drive・OneDrive を開く・保存する**: 組み立てのときにクライアント ID を渡すと、「ファイル」のメニューに
+  「… から開く」「… に保存」が出る。ログインはブラウザの中だけで、読み書きするのは選んだファイルと保存したファイルだけ
+  （トークンはディスクに書かない）。ログインはページを開いて最初の 1 回だけで、2 回目からはすぐファイルの窓が出る。
+  開いた後にほかで直されていたら上書きせず「（衝突 日時）」の写しを同じフォルダに作る。
+  登録の手順は docs/web.md。偽物の置き場で確かめる `scripts/web_cloud.mjs` を足した
+- **GUI が serve の変更を追う**: 同じプロセスの serve の外から組合せを変えると（`combo_edit`・組合せに当たる `set`・`edit`）、GUI は
+  それを今の組合せにして組み直し、元に戻す段にも積む。serve の `load` に組合せを添える `combo` を足した（GUI が組合せを組んで読むとき）
+- **serve の組合せへの set・edit**: 組合せを置いている間の `set`・`edit`・最適化の反映は、面の値を GUI の面の表と同じく組合せの要素に
+  当てて組み直すようにした（当てられない変更は理由のエラー）
+- **serve の組合せ**: GUI の組合せを serve の場の文書にする method `combo_get`・`combo_set`・`combo_edit` を足した。組合せは
+  元に戻す段にも積み、`reload` で組み直す。組合せを置いている間は `set`・`edit` を受けず（`combo_edit` で変える）、最適化の結果も当てない
+- **Web 版: 端末をまたいで合わせる置き場の口**: 別の入口（`lensbench-web` の `Extra::file_store`）が置き場の URL を渡すと、
+  ブラウザに残すファイル（読み込んだファイル・ユーザーカタログ）をその置き場と合わせる（手元が主。両方で直したファイルは
+  手元の分を「（衝突 日時）」の写しで残す）。置き場の約束は docs/web.md。公開版（GitHub Pages）は置き場を持たないので変わらない。
+  2 つのブラウザで確かめる `scripts/web_sync.mjs` を足した
+- **重い標本化の知らせと解析の進み具合**: `mtf`・`huygens-mtf` の結果に視野ごとの使った瞳の標本の数 `pupil` を足した（`psf` は
+  `sampling` の `pupil`）。自動で選んだ数が大きい（計算が重い）ときは `warnings` に 1 行の注意を出す。`psf`・`mtf`・`huygens-mtf` は
+  視野 × 波長ごとの進み具合と残りの見込みを、コマンドラインは標準エラー（端末のとき）に、GUI は結果のパネルに出す。既定の標本の数は変えていない
+- **包囲エネルギーの曲線と線像・縁像**: 解析 `encircled`（円・x・y の帯・正方形の中の光量の割合を大きさに対して。FFT・Huygens の
+  回折 PSF か幾何の光線、中心は主光線・重心・原点、回折限界の曲線、幾何に回折限界をかける `airy`）と `line-spread`（x・y の線像と縁像）。
+  CLI・GUI（図つき）・Python の `analyze`・serve の `analyze` に
+- **Huygens・幾何のスルーフォーカス MTF とフィールド MTF**: `mtf-focus`・`mtf-field` に `method`（`fft`・`huygens`・`geometric`）。
+  各点で `huygens-mtf`・`geo-mtf` と同じ計算（幾何は `diff_limit` も）。CLI・GUI の設定・Python の `analyze`・serve に
+- **MTF マップ・RMS フィールドマップ**: 解析 `mtf-map`（x・y の視野の格子の上の回折・Huygens・幾何の MTF、OpticStudio の FFT・Geometric MTF Map 相当）と
+  `rms-map`（同じ格子の上の RMS スポット半径・波面・ストレール比、RMS Field Map 相当）。CLI・GUI（色の図）・Python の `analyze`・serve の `analyze` に
+- **Surface MTF・視野の −x/−y の走査・MTF の掃引の偏光**: 解析 `surface-mtf`（FFT PSF からの 2 次元の OTF、絶対値・実部・虚部・位相、OpticStudio の FFT Surface MTF 相当）。
+  視野を振る解析の `axis` に `-y`・`-x`。`mtf-focus`・`mtf-field`・`mtf-map` に `polarization`（method fft）
+- **コーティングの角度・波長特性（`coating-curve`）**: 面を選び、反射率・透過率・吸収・二色性・位相・リタデーションの s・p・平均を
+  入射角か波長に対して出す（OpticStudio の Coating の Reflection〜Retardance vs Angle・vs Wavelength 相当）。後ろから入る光
+  （`--reverse`）・実測表とモデル（`--coatings`）も使える。CLI・serve・Python（`System.analyze`）・GUI（量を切り替える図）に
+- **ザイデル係数の表を全部**: `seidel` に横収差・縦収差の係数（TSPH〜TLAC・LSPH〜LLAC に当たる）、波面の係数 W020・W111・W220S/M/T、
+  ペッツバール半径・ラグランジュ不変量・近軸光線の傾きを足し、ミラーのある系も計算する（鏡の後ろの屈折率を負とする）。
+  OpticStudio 2026 R1.01 と照合（横収差の軸上色・倍率色は OpticStudio の出力が自身のマニュアルと符号が逆で、lensbench はマニュアルどおり）
+- **円環の Zernike と Zernike と視野**: `zernike --kind annular --obscuration ε`（Zernike Annular Coefficients）と、
+  新しい解析 `zernike-field`（Zernike Coefficients vs. Field、GUI は項ごとの線）
+- **基点の解析**: 新しい解析 `cardinal`（Cardinal Points、面の範囲 `first`・`last`）を CLI・GUI・Python の `analyze` に
+- **処方のまとめ**: 新しい解析 `prescription`（Prescription Data 相当: 一般のデータ、面の表、縁の厚み、屈折率・熱膨張係数、
+  グローバル座標と曲率中心、要素の体積・質量、視野・波長ごとの作動 F 値、基点）と `surface-data`（Surface Data 相当: 面と要素のパワー・
+  焦点距離・形状係数）を CLI・GUI・Python の `analyze` に。OpticStudio 2026 R1.01 と照合
+
+### 速さ
+
+- **非順次の追跡の帳簿**: 継ぎ目の判定で今の点の面の物を先に引き、分かれた枝の出来事の配列に余りを持たせ（伸ばし直さない）、
+  経路の表の hash を軽いものに。結果はビットまで同じで、命令の数は約 6 % 減る。docs/nsc.md の速さの表は今の値に測り直した
+- **FFT PSF の全視野を並列に**: 視野を順に計算していたのを視野ごとに並列にした（Huygens PSF は GPU で和を取ることがあるので
+  視野の順のまま）。C0 の全視野・多色で 4 コア 4.6 s → 3.1 s。結果はスレッド数によらずビットまで同じ
+
+### 直した所
+
+- **serve --gui の窓が serve の外の変更をすぐ出す**: serve の `combo_edit`・`set`・`undo` などで場が変わっても、窓にマウスを動かすなどの入力があるまで出なかった
+- `serve --http` refuses Windows device names (`CON`, `NUL`, `COM1`, ...) in the paths of the files it serves.
+- **解析の追加のメニュー**: 「パネル → 解析を足す」の一覧が低い画面で下に切れて選べなかったので、送れるようにした
+- **包囲エネルギー・線像の自動のグリッド**: 収差の大きい系で、デフォルトの PSF のグリッドからはみ出す光を自動のグリッドが覆わず、曲線が 1 に届かなかった（光の 4 割ほどしか数えないこともあった）。はみ出すときは幾何のスポットで広がりを決め、間隔はデフォルトのままグリッドを広げる
 
 ## 0.13.0（2026-11-29）
 
