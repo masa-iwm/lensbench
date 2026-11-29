@@ -75,12 +75,15 @@ fn arg_of(p: &Param) -> Arg {
         ParamTy::Count => a.value_parser(clap::value_parser!(u64)),
         ParamTy::Int => a.value_parser(clap::value_parser!(i64)),
         ParamTy::Num => a.value_parser(clap::value_parser!(f64)),
-        ParamTy::Choice => a.value_parser(clap::builder::PossibleValuesParser::new(
-            p.choices
-                .iter()
-                .map(|c| leak(c.clone()))
-                .collect::<Vec<_>>(),
-        )),
+        // `-y` のように - で始まる選択肢（視野を振る向き）は `--axis -y` と空白で区切っても値として読む
+        ParamTy::Choice => a
+            .allow_hyphen_values(p.choices.iter().any(|c| c.starts_with('-')))
+            .value_parser(clap::builder::PossibleValuesParser::new(
+                p.choices
+                    .iter()
+                    .map(|c| leak(c.clone()))
+                    .collect::<Vec<_>>(),
+            )),
         ParamTy::Str | ParamTy::Nums | ParamTy::Json => {
             a.allow_hyphen_values(p.ty == ParamTy::Nums)
         }

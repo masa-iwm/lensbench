@@ -89,11 +89,12 @@ impl FieldAxis {
     /// 正規化視野 h の視野の値（系の視野の単位: 角度 [°] か高さ [レンズ単位]）
     pub fn value(self, s: &System, h: f64) -> f64 {
         let (nx, ny) = s.field_norm_values();
+        // + 0.0 は軸上の −0.0 を 0.0 にする（出力に "-0.0" を出さない）
         match self {
             FieldAxis::X => h * nx,
             FieldAxis::Y => h * ny,
-            FieldAxis::MinusX => -h * nx,
-            FieldAxis::MinusY => -h * ny,
+            FieldAxis::MinusX => -h * nx + 0.0,
+            FieldAxis::MinusY => -h * ny + 0.0,
         }
     }
 }

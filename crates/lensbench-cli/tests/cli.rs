@@ -63,6 +63,61 @@ fn spot_and_zernike() {
 }
 
 #[test]
+fn minus_axis_with_a_space_and_fewer_zernike_terms() {
+    // `--axis -y` は空白で区切っても値として読み、軸上の視野の値は -0.0 にならない
+    for form in [&["--axis", "-y"][..], &["--axis=-y"][..]] {
+        let mut a = vec![
+            "mtf-field",
+            ZMX,
+            "--glass-dir",
+            "tests/glass",
+            "--freqs",
+            "20",
+            "--points",
+            "3",
+            "--json",
+        ];
+        a.extend_from_slice(form);
+        let (ok, out, err) = run(&a);
+        assert!(ok, "{err}");
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["field_mtf"][0]["field_value"].to_string(), "0.0");
+        assert!(v["field_mtf"][2]["field_value"].as_f64().unwrap() < 0.0);
+    }
+    // 選択肢でない値は今までどおり誤り
+    let (ok, _, _) = run(&["mtf-field", ZMX, "--freqs", "20", "--axis", "-z"]);
+    assert!(!ok);
+    // 既定の項（1〜11）のままで --terms を減らすと、合わせた項までを出す
+    let (ok, out, err) = run(&[
+        "zernike-field",
+        ZMX,
+        "--glass-dir",
+        "tests/glass",
+        "--terms",
+        "9",
+        "--points",
+        "2",
+        "--json",
+    ]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["terms"].as_array().unwrap().len(), 9);
+    // 自分で指定した項が合わせた項を越えるのは誤り
+    let (ok, _, err) = run(&[
+        "zernike-field",
+        ZMX,
+        "--glass-dir",
+        "tests/glass",
+        "--terms",
+        "9",
+        "--coefs",
+        "4,10",
+    ]);
+    assert!(!ok);
+    assert!(err.contains("term 10"), "{err}");
+}
+
+#[test]
 fn errors() {
     // ガラスのフォルダが無くても同梱の SCHOTT で開き、同梱から取ったガラスを知らせる
     let (ok, _, err) = run(&["spot", ZMX]);

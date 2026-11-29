@@ -401,6 +401,9 @@ impl Analysis for ZernikeField {
         check_zernike(p.kind, p.terms, p.obscuration)?;
         let coefs: Vec<usize> = if p.coefs.is_empty() {
             (1..=p.terms).collect()
+        } else if p.coefs == ZernikeFieldParams::default().coefs {
+            // 既定の項（1〜11）のままで terms を減らしたときは、合わせた項までを出す
+            p.coefs.iter().copied().filter(|&t| t <= p.terms).collect()
         } else {
             p.coefs.clone()
         };
