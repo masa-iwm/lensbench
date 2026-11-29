@@ -2172,6 +2172,25 @@ Origin z	原点 z
 The beam splitter is no longer there	そのビームスプリッターはもうありません
 not on any path	どの経路にもありません
 Join {} port {}	合流 {} ポート {}
+Encircled energy	包囲エネルギー
+Line / edge spread	線像・縁像
+Encircled energy: fraction of the light within a circle, strip or square versus its size (diffraction or geometric)	包囲エネルギー: 円・帯・正方形の中の光量の割合を大きさに対して（回折か幾何）
+Line and edge spread: the light integrated along one direction, in x and y (diffraction or geometric)	線像・縁像: 1 つの向きに積分した光量の分布を x・y で（回折か幾何）
+Radius [{}]	半径 [{}]
+Half width [{}]	半幅 [{}]
+Fraction of enclosed energy	囲まれた光量の割合
+Diffraction limit (field {})	回折限界（視野 {}）
+Line spread (relative)	線像（相対）
+Edge spread	縁像
+Position [{}]	位置 [{}]
+Region	形
+Center	中心
+Max size	最大の大きさ
+Max position	最大の位置
+Sizes	大きさの点数
+Positions	位置の点数
+Multiply by diffraction limit	回折限界をかける
+Show diffraction limit	回折限界を表示
 Zernike coefficients vs field	Zernike 係数と視野
 Zernike coefficients versus field: the wavefront fit at field points along an axis	Zernike 係数と視野: 軸に沿った視野の点ごとの波面のフィッティング
 Cardinal points	基点

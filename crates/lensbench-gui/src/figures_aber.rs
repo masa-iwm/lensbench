@@ -99,7 +99,7 @@ fn wave_legend(ui: &mut Ui, ws: &Waves, waves: &[usize], note: Option<String>) {
 }
 
 /// 有限な点だけの折れ線（NaN で線を切る）
-fn segments(x: &[f64], y: &[f64]) -> Vec<Vec<[f64; 2]>> {
+pub(crate) fn segments(x: &[f64], y: &[f64]) -> Vec<Vec<[f64; 2]>> {
     let mut out = vec![Vec::new()];
     for (&a, &b) in x.iter().zip(y) {
         if a.is_finite() && b.is_finite() {
@@ -118,7 +118,7 @@ fn flat(segs: &[Vec<[f64; 2]>]) -> Vec<[f64; 2]> {
 }
 
 /// 折れ線を描く（NaN で切れた線は同じ名前の続き）
-fn draw(
+pub(crate) fn draw(
     p: &mut egui_plot::PlotUi,
     pts: Vec<Vec<[f64; 2]>>,
     col: Color32,
@@ -140,7 +140,7 @@ fn draw(
 }
 
 /// 図の高さ（パネルの残りを rows 段に分ける。最低 min）
-fn row_height(ui: &Ui, rows: usize, min: f32) -> f32 {
+pub(crate) fn row_height(ui: &Ui, rows: usize, min: f32) -> f32 {
     let bar = ui.spacing().interact_size.y * 2.0 + ui.spacing().item_spacing.y * 2.0;
     let h = (ui.available_height() / rows.max(1) as f32) - bar;
     if h.is_finite() {
@@ -786,7 +786,7 @@ fn gauss(ui: &mut Ui, id: u64, v: &GaussOut) -> bool {
 }
 
 /// 解析の結果の注意（英語の文）を今の言語で 1 行ずつ
-fn warn_text(w: &[String]) -> String {
+pub(crate) fn warn_text(w: &[String]) -> String {
     w.iter()
         .map(|w| lensbench_core::i18n::tr(w))
         .collect::<Vec<_>>()

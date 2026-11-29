@@ -7,6 +7,7 @@ mod aber080;
 mod apodization;
 mod common;
 mod consistency;
+mod energy_refs;
 mod gauss;
 mod ghost;
 mod huygens;

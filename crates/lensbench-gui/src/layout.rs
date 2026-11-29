@@ -23,6 +23,8 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("huygens-mtf", "Huygens MTF", true),
     ("mtf-field", n_("MTF vs field"), false),
     ("mtf-focus", n_("Through-focus MTF"), true),
+    ("encircled", n_("Encircled energy"), true),
+    ("line-spread", n_("Line / edge spread"), true),
     ("interference", n_("Two-beam fringes"), true),
     ("pop", n_("Simple POP"), true),
     ("image-sim", n_("Image simulation"), false),
@@ -80,6 +82,8 @@ pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
         "huygens-mtf" => "Huygens MTF: Fourier transform of the Huygens PSF (frequencies on the image surface)",
         "mtf-field" => "Field MTF: MTF versus normalized field 0–1 (per frequency)",
         "mtf-focus" => "Through-focus MTF: MTF as the image plane shifts",
+        "encircled" => "Encircled energy: fraction of the light within a circle, strip or square versus its size (diffraction or geometric)",
+        "line-spread" => "Line and edge spread: the light integrated along one direction, in x and y (diffraction or geometric)",
         "interference" => "Two-beam fringes: overlap of two configurations or states",
         "pop" => "Simple POP: irradiance of a field built from rays and propagated",
         "image-sim" => "Image simulation: a source image through the diffraction PSF, distortion and relative illumination",
@@ -129,9 +133,8 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
         | "footprint"
         | "relative-illumination"
         | "vignetting" => "Image quality",
-        "mtf" | "geo-mtf" | "huygens-mtf" | "mtf-field" | "mtf-focus" | "psf" | "image-sim" => {
-            "MTF / PSF"
-        }
+        "mtf" | "geo-mtf" | "huygens-mtf" | "mtf-field" | "mtf-focus" | "psf" | "image-sim"
+        | "encircled" | "line-spread" => "MTF / PSF",
         "interference" | "pop" | "gaussian-beam" | "nsc" | "pst" => "Interference / propagation",
         "ray-fan" | "opd-fan" | "pupil-fan" | "field-curvature" | "longitudinal"
         | "lateral-color" | "focal-shift" | "grid-distortion" | "seidel" => "Aberrations",

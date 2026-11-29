@@ -175,3 +175,31 @@ fn flow_zoom() {
     assert_eq!(d.app().c.p.zoom.steps, 3, "[zoom] the points were not set");
     d.expect("Solve track", "the panel closed");
 }
+
+/// 包囲エネルギー: 足す → 計算される → 設定で大きさの点数を変える → 計算し直す
+#[test]
+fn flow_encircled() {
+    let mut d = Drive::new("encircled", open(P6));
+    d.add_analysis("Encircled energy");
+    let before = d.expect_result("encircled");
+    d.press_near("⚙ Settings", "Encircled energy");
+    d.type_into("Sizes", 0, "7");
+    let after = d.expect_result("encircled");
+    assert_ne!(before, after, "[encircled] not recomputed");
+    assert!(after.to_string().contains("\"points\":7"), "{after}");
+    d.expect("Sizes", "the settings closed after a change");
+}
+
+/// 線像・縁像: 足す → 計算される → 設定で位置の点数を変える → 計算し直す
+#[test]
+fn flow_line_spread() {
+    let mut d = Drive::new("line-spread", open(P6));
+    d.add_analysis("Line / edge spread");
+    let before = d.expect_result("line-spread");
+    d.press_near("⚙ Settings", "Line / edge spread");
+    d.type_into("Positions", 0, "9");
+    let after = d.expect_result("line-spread");
+    assert_ne!(before, after, "[line-spread] not recomputed");
+    assert!(after.to_string().contains("\"points\":9"), "{after}");
+    d.expect("Positions", "the settings closed after a change");
+}

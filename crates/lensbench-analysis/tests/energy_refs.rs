@@ -1,0 +1,329 @@
+//! 包囲エネルギー（encircled）・線像と縁像（line-spread）を OpticStudio 26.1 と照合する
+//! （tests/refs/{A0,D0}/energy_os.json、tools/zos-cs の mtffamily --only diff_ee,huygens_ee,geo_ee,fft_lsf,geo_lsf。
+//! 包囲エネルギーの曲線は 4 点おき、値は有効数字 6 桁に丸めた）。
+//!
+//! OS と違えた所（物理を優先、docs/analysis.md）と、照合での扱い:
+//! - OS の回折の包囲エネルギーは大きい半径で 1 に寄りすぎる: 回折限界の曲線（A0・D0 の軸上では遮蔽のない円形の瞳なので
+//!   エアリー像 1 − J0² − J1² そのもの）が、半径 4 µm までは式と 2e-3 で合うのに、50 µm（約 16 λF）で式より 0.009 高い
+//!   （PSF の格子の外の光を落としているとみられる）。lensbench は格子の外の光も全光量に入れ、式と 1e-3 で合う。
+//!   差は半径とともに増えるので、許容差は回折限界 1e-2・収差のある曲線 1.2e-2（実際 A0 0.011・D0 0.012 の大半がこの分）。
+//! - OS の FFT PSF は主光線に垂直な面の上、lensbench は像面の上（検出器の上の分布）。軸外の視野では向きごとに
+//!   √(1 − m²)（y）・√(1 − l²)（x）だけ OS の位置が縮む（l, m は主光線の方向余弦）。包囲エネルギーは軸上の視野だけ、
+//!   線像・縁像は位置を写して、x・y の一方だけに傾いた視野まで比べる（両方に傾くと垂直な面の格子がせん断して写せない）。
+//! - OS の幾何の包囲エネルギーは距離の刻みの 4 つ分ほどより小さい所でならされる（A0 の軸上の焦線のピークで 0.02 低い）。
+//!   刻みの 8 つ分（json は 4 点おきに間引いたので 2 点目）から先を比べる。D0 の幾何のスポットは 1e-5 µm より小さく丸めの差だけなので使わない。
+//! - OS の Multiply by Diffraction Limit は円（Encircled）だけにかかり、X/Y only・Ensquared では黙って無視する。
+//!   lensbench の airy はどの形にも同じ形のエアリー像をかける。照合は円だけ。
+//! - OS の線像は最大で 1（lensbench は全光量で積分 1 の密度）なので、最大で割って比べる。OS の「X」は X 軸に平行な線
+//!   （y の向きの断面）で、lensbench の lsf_y・esf_y に当たる。
+//! - OS の Huygens の包囲エネルギー（瞳 64・像 128）は A0 で「Sampling too low」が出て 0.1〜0.2 違う。D0 の軸上だけを
+//!   0.03 で比べる（差の大半は上の格子の倍率と同じもの）。
+
+use crate::common::root;
+use lensbench_analysis::{registry::Analyses, registry::Cx};
+use lensbench_core::system::{FieldSel, System};
+use lensbench_formats::zmx::{self, LoadOptions};
+use serde_json::{json, Value};
+
+fn load(name: &str) -> (System, Value) {
+    let opt = LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let s = zmx::load_with(&root().join(format!("tests/refs/{name}/system.zmx")), &opt).unwrap();
+    let p = root().join(format!("tests/refs/{name}/energy_os.json"));
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+    (s, v)
+}
+
+fn nums(v: &Value) -> Vec<f64> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_f64().unwrap())
+        .collect()
+}
+
+/// OS の 1 本の曲線: (位置 [mm], 値)。description が want で始まるもの（"" なら回折限界でない最初のもの）
+fn series(a: &Value, want: Option<&str>, col: &str) -> (Vec<f64>, Vec<f64>) {
+    let s = a["series"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| {
+            let d = s["description"].as_str().unwrap();
+            match want {
+                Some(w) => d.starts_with(w),
+                None => !d.starts_with("Diff"),
+            }
+        })
+        .unwrap_or_else(|| panic!("{}", a["analysis"]));
+    let x = nums(&s["x"]).iter().map(|x| x * 1e-3).collect();
+    let cols = s["columns"].as_object().unwrap();
+    let y = if col.is_empty() {
+        nums(cols.values().next().unwrap())
+    } else {
+        nums(&cols[col])
+    };
+    (x, y)
+}
+
+fn run(s: &System, name: &str, p: Value) -> Value {
+    Analyses::builtin()
+        .get(name)
+        .unwrap()
+        .run_json(&Cx::new(s), &p)
+        .unwrap_or_else(|e| panic!("{name} {p}: {e}"))
+}
+
+fn wave_of(tag: &str) -> Option<usize> {
+    tag.strip_prefix('w').map(|w| w.parse().unwrap())
+}
+
+const SHAPES: [(&str, &str); 4] = [
+    ("encircled", "circle"),
+    ("xonly", "x"),
+    ("yonly", "y"),
+    ("ensquared", "square"),
+];
+
+/// 回折（FFT）の包囲エネルギーと回折限界の曲線: 軸上の視野（モジュールの説明）。回折限界の円は単色でエアリー像の式と 6e-3（λF/4 から先、OS もエアリー像の式と 4e-3 ほど違う）
+#[test]
+fn diffraction_encircled_matches_opticstudio() {
+    for sys in ["A0", "D0"] {
+        let (s, os) = load(sys);
+        for (t, shape) in SHAPES {
+            for tag in ["poly", "w2"] {
+                let a = &os["analyses"]["diff_ee"][format!("{t}_{tag}")];
+                let (x, y) = series(a, Some("0.00, 0.00"), "");
+                let (_, dl) = series(a, Some("Diff"), "");
+                let mut p = json!({ "field": 1, "shape": shape, "pupil": 256, "diff_limit": true,
+                    "max": x[x.len() - 1], "points": x.len() });
+                if let Some(w) = wave_of(tag) {
+                    p["wave"] = json!(w);
+                }
+                let r = run(&s, "encircled", p);
+                let c = &r["curves"][0];
+                let (f, d) = (nums(&c["fraction"]), nums(&c["diff_limit"]));
+                let e = (0..x.len())
+                    .map(|i| (f[i] - y[i]).abs())
+                    .fold(0.0, f64::max);
+                let ed = (0..x.len())
+                    .map(|i| (d[i] - dl[i]).abs())
+                    .fold(0.0, f64::max);
+                let v = |r: f64| {
+                    let lf = lensbench_analysis::energy::lambda_f(
+                        &s,
+                        FieldSel::Index(0),
+                        wave_of(tag).map_or(s.primary, |w| w - 1),
+                    )
+                    .unwrap();
+                    lensbench_analysis::energy::airy_fraction(
+                        lensbench_analysis::energy::EnergyShape::Circle,
+                        r,
+                        lf,
+                    )
+                };
+                if shape == "circle" && tag != "poly" {
+                    // 半径が画素の数個分までは格子の粗さが出る（λF/4 から先を見る）
+                    let lf = lensbench_analysis::energy::lambda_f(
+                        &s,
+                        FieldSel::Index(0),
+                        wave_of(tag).map_or(s.primary, |w| w - 1),
+                    )
+                    .unwrap();
+                    let ix: Vec<usize> = (0..x.len()).filter(|&i| x[i] >= 0.25 * lf).collect();
+                    let ea = ix
+                        .iter()
+                        .map(|&i| (d[i] - v(x[i])).abs())
+                        .fold(0.0, f64::max);
+                    let k = *ix
+                        .iter()
+                        .max_by(|&&a, &&b| {
+                            (d[a] - v(x[a])).abs().total_cmp(&(d[b] - v(x[b])).abs())
+                        })
+                        .unwrap();
+                    assert!(ea < 6e-3, "{sys} {tag}: diffraction limit against the Airy formula {ea} at {} ({} {})", x[k], d[k], v(x[k]));
+                }
+                // 円は 1.3e-2・1e-2、帯と正方形は格子の向きの影響が大きく 2e-2・1.5e-2
+                let (te, td) = if shape == "circle" {
+                    (1.3e-2, 1e-2)
+                } else {
+                    (2e-2, 1.5e-2)
+                };
+                assert!(e < te && ed < td, "{sys} {t} {tag}: {e} {ed}");
+            }
+        }
+    }
+}
+
+/// Huygens の包囲エネルギー: D0 の軸上だけ 0.03（モジュールの説明）
+#[test]
+fn huygens_encircled_matches_opticstudio_roughly() {
+    let (s, os) = load("D0");
+    for (t, shape) in SHAPES {
+        let a = &os["analyses"]["huygens_ee"][format!("{t}_w2")];
+        let (x, y) = series(a, Some("0.00, 0.00"), "");
+        let p = json!({ "field": 1, "wave": 2, "shape": shape, "method": "huygens", "pupil": 64,
+            "max": x[x.len() - 1], "points": x.len() });
+        let f = nums(&run(&s, "encircled", p)["curves"][0]["fraction"]);
+        let e = (0..x.len())
+            .map(|i| (f[i] - y[i]).abs())
+            .fold(0.0, f64::max);
+        assert!(e < 0.03, "{t}: {e}");
+    }
+}
+
+/// 幾何の包囲エネルギー: A0 の全視野、刻みの 8 つ分から先を 5e-3。回折限界のかけ算は円だけ 1e-2
+#[test]
+fn geometric_encircled_matches_opticstudio() {
+    let (s, os) = load("A0");
+    let g = &os["analyses"]["geo_ee"];
+    for (t, shape) in SHAPES {
+        for tag in ["poly", "w2"] {
+            for dl in [false, true] {
+                if dl && shape != "circle" {
+                    continue;
+                }
+                let a = &g[format!("{t}_{tag}{}", if dl { "_dl" } else { "" })];
+                let curves: Vec<&Value> = a["series"].as_array().unwrap().iter().collect();
+                let x: Vec<f64> = nums(&curves[0]["x"]).iter().map(|x| x * 1e-3).collect();
+                let mut p = json!({ "shape": shape, "method": "geometric", "n": 256, "airy": dl,
+                    "max": x[x.len() - 1], "points": x.len() });
+                if let Some(w) = wave_of(tag) {
+                    p["wave"] = json!(w);
+                }
+                let r = run(&s, "encircled", p);
+                for (fi, c) in r["curves"].as_array().unwrap().iter().enumerate() {
+                    let y = nums(
+                        curves[fi]["columns"]
+                            .as_object()
+                            .unwrap()
+                            .values()
+                            .next()
+                            .unwrap(),
+                    );
+                    let f = nums(&c["fraction"]);
+                    let e = (2..x.len())
+                        .map(|i| (f[i] - y[i]).abs())
+                        .fold(0.0, f64::max);
+                    let tol = if dl { 1e-2 } else { 5e-3 };
+                    assert!(e < tol, "{t} {tag} dl {dl} field {}: {e}", fi + 1);
+                }
+            }
+        }
+    }
+}
+
+/// 主光線の方向余弦 (l, m)
+fn chief_lm(s: &System, field: usize) -> (f64, f64) {
+    let t = s
+        .try_trace(
+            FieldSel::Index(field),
+            &[0.0],
+            &[0.0],
+            Some(s.primary),
+            None,
+            false,
+        )
+        .unwrap();
+    (t.rays[0].lmn[0], t.rays[0].lmn[1])
+}
+
+/// lensbench の曲線（位置 pos）を OS の位置 x へ: OS の位置は主光線に垂直な面で c 倍縮むので、x / c で読む
+fn at(pos: &[f64], v: &[f64], x: f64) -> f64 {
+    let k = pos.partition_point(|&p| p <= x).clamp(1, pos.len() - 1);
+    let (a, b) = (k - 1, k);
+    v[a] + (v[b] - v[a]) * (x - pos[a]) / (pos[b] - pos[a])
+}
+
+/// FFT の線像・縁像: x か y の一方だけに傾いた視野と軸上、OS の位置を像面へ写して、線像（最大で 1）1e-2・縁像 6e-3
+#[test]
+fn fft_line_spread_matches_opticstudio() {
+    for sys in ["A0", "D0"] {
+        let (s, os) = load(sys);
+        let l = &os["analyses"]["fft_lsf"];
+        for tag in ["poly", "w2"] {
+            for field in 1..=s.fields.len() {
+                let (cl, cm) = chief_lm(&s, field - 1);
+                // x・y の両方に傾いた主光線（A0・D0 の視野 4）では、垂直な面の格子が像面の x・y に対してずれる（せん断）ので
+                // 向きごとの縮みでは写せない
+                if cl.abs() > 1e-9 && cm.abs() > 1e-9 {
+                    continue;
+                }
+                let mut p = json!({ "field": field, "pupil": 256, "points": 2001 });
+                if let Some(w) = wave_of(tag) {
+                    p["wave"] = json!(w);
+                }
+                for kind in ["line", "edge"] {
+                    for ax in ["x", "y"] {
+                        let a = &l[format!("{kind}_{ax}_{tag}_field{field}")];
+                        let (x, y) = series(a, None, "");
+                        // OS の X は y の向きの断面
+                        let (key, c) = match ax {
+                            "x" => ("y", (1.0 - cm * cm).sqrt()),
+                            _ => ("x", (1.0 - cl * cl).sqrt()),
+                        };
+                        p["max"] = json!(x[x.len() - 1] / c * 1.01);
+                        let r = run(&s, "line-spread", p.clone());
+                        let row = &r["rows"][0];
+                        let pos = nums(&row["position"]);
+                        let v = nums(
+                            &row[format!("{}_{key}", if kind == "line" { "lsf" } else { "esf" })],
+                        );
+                        let top = if kind == "line" {
+                            v.iter().cloned().fold(0.0, f64::max)
+                        } else {
+                            1.0
+                        };
+                        let e = x
+                            .iter()
+                            .zip(&y)
+                            .map(|(&xi, &yi)| (at(&pos, &v, xi / c) / top - yi).abs())
+                            .fold(0.0, f64::max);
+                        let tol = if kind == "line" { 1e-2 } else { 6e-3 };
+                        assert!(e < tol, "{sys} {kind} {ax} {tag} field {field}: {e}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 幾何の線像・縁像: A0 の全視野、縁像 2.5e-2・線像（最大で 1、箱の数え方で揺れる）4e-2
+#[test]
+fn geometric_line_spread_matches_opticstudio() {
+    let (s, os) = load("A0");
+    let g = &os["analyses"]["geo_lsf"];
+    for tag in ["poly", "w2"] {
+        for field in 1..=s.fields.len() {
+            let a = &g[format!("lineedge_{tag}_field{field}")];
+            let (x, _) = series(a, None, "X: LSF");
+            let mut p = json!({ "field": field, "method": "geometric", "n": 256,
+                "max": x[x.len() - 1], "points": x.len() });
+            if let Some(w) = wave_of(tag) {
+                p["wave"] = json!(w);
+            }
+            let r = run(&s, "line-spread", p);
+            let row = &r["rows"][0];
+            for (os_ax, ax) in [("X", "y"), ("Y", "x")] {
+                let (_, ly) = series(a, None, &format!("{os_ax}: LSF"));
+                let (_, ey) = series(a, None, &format!("{os_ax}: ERF"));
+                let l = nums(&row[format!("lsf_{ax}")]);
+                let top = l.iter().cloned().fold(0.0, f64::max);
+                let e = nums(&row[format!("esf_{ax}")]);
+                let dl = (0..x.len())
+                    .map(|i| (l[i] / top - ly[i]).abs())
+                    .fold(0.0, f64::max);
+                let de = (0..x.len())
+                    .map(|i| (e[i] - ey[i]).abs())
+                    .fold(0.0, f64::max);
+                assert!(
+                    dl < 4e-2 && de < 2.5e-2,
+                    "{os_ax} {tag} field {field}: {dl} {de}"
+                );
+            }
+        }
+    }
+}

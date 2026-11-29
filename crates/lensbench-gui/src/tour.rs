@@ -148,6 +148,10 @@ pub(crate) enum Step {
     NscLayout,
     /// 迷光の PST のパネル
     Pst,
+    /// 包囲エネルギーのパネル（開いた例の系、回折限界つき）
+    Encircled,
+    /// 線像・縁像のパネル
+    LineSpread,
     /// 組合せの道具の列の「光束」の窓（行のある表）
     ComboBeams,
     /// 組合せの道具の列の「仕上げ」の窓（行のある表）
@@ -162,12 +166,14 @@ pub(crate) enum Step {
 }
 
 impl Step {
-    const ORDER: [Step; 38] = [
+    const ORDER: [Step; 40] = [
         Step::Open,
         Step::Analysis,
         Step::ZernikeField,
         Step::Cardinal,
         Step::Prescription,
+        Step::Encircled,
+        Step::LineSpread,
         Step::Catalog,
         Step::Combo,
         Step::Build,
@@ -210,6 +216,8 @@ impl Step {
             Step::ZernikeField => "02b_zernike_field",
             Step::Cardinal => "02c_cardinal",
             Step::Prescription => "02d_prescription",
+            Step::Encircled => "02e_encircled",
+            Step::LineSpread => "02f_line_spread",
             Step::Catalog => "03_catalog",
             Step::Combo => "04_combo",
             Step::Build => "05_build",
@@ -406,6 +414,6 @@ mod tests {
             s = s.next();
             n += 1;
         }
-        assert_eq!(n, 37);
+        assert_eq!(n, 39);
     }
 }

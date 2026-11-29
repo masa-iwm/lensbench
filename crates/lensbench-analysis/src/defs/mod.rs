@@ -5,6 +5,7 @@
 mod aber;
 mod basic;
 mod beam;
+mod energy;
 mod illum;
 mod image;
 mod mtfs;
@@ -21,6 +22,10 @@ pub use basic::{
     ZernikeFieldOut, ZernikeOut, ZernikeRow, ZernikeTerm,
 };
 pub use beam::{GaussOut, GaussRow, Orientation as GaussOrientation};
+pub use energy::{
+    Center as EnergyCenterSel, EncircledOut, EnergyCurve, EnergyMethod, LineSpreadOut,
+    LineSpreadRow, Shape as EnergyShapeSel,
+};
 pub use illum::{mean_transmission, FootprintOut, FootprintRow, RelIllumOut, VignettingOut};
 pub use image::{
     Plane as PsfPlane, PsfAxes, PsfOut, PsfPoint, PsfSampling, Reference as RmsReference, RmsOut,
@@ -53,6 +58,8 @@ pub fn register(a: &mut Analyses) {
     a.add(mtfs::HuygensMtf);
     a.add(image::Rms);
     a.add(image::Psf);
+    a.add(energy::Encircled);
+    a.add(energy::LineSpread);
     a.add(aber::RayFan);
     a.add(aber::OpdFan);
     a.add(aber::PupilFan);

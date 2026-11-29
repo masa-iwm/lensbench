@@ -26,6 +26,7 @@ mod export_table;
 pub mod ext;
 mod figures;
 mod figures_aber;
+mod figures_energy;
 mod files;
 mod fill;
 mod fonts;

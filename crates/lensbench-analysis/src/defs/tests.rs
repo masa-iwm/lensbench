@@ -56,6 +56,7 @@ fn every_builtin_runs_with_defaults() {
             "mtf-field" => json!({ "freqs": [10.0, 20.0], "points": 3 }),
             "psf" => json!({ "field": 1, "image": 32 }),
             "huygens-mtf" => json!({ "field": 1, "image": 32, "freq_steps": 2 }),
+            "encircled" | "line-spread" => json!({ "field": 1, "image": 32, "points": 11 }),
             _ => json!({}),
         };
         let r = a.run_json(&cx, &p);
@@ -100,6 +101,8 @@ fn every_builtin_runs_with_defaults() {
             "relative-illumination" => back::<RelIllumOut>(&t, &v),
             "vignetting" => back::<VignettingOut>(&t, &v),
             "gaussian-beam" => back::<GaussOut>(&t, &v),
+            "encircled" => back::<EncircledOut>(&t, &v),
+            "line-spread" => back::<LineSpreadOut>(&t, &v),
             n => panic!("no result type listed for {n}"),
         }
     }
@@ -326,6 +329,78 @@ fn system_input_polarization_is_used() {
         .unwrap_err()
         .to_string();
     assert!(e.contains("must not be zero"), "{e}");
+}
+
+/// encircled: 割合は 0 から増え、幾何は最後に 1。回折の円は回折限界より下（ストレール比 < 1 の系）で、大きくなると 1 に近づく。
+/// 形の順（円 ≤ 正方形 ≤ 帯）。airy は幾何の割合 × エアリー像の割合
+#[test]
+fn encircled_curves() {
+    let s = a0();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin().get("encircled").unwrap();
+    let run = |p: serde_json::Value| a.run_typed(&cx, &p).unwrap();
+    let get = |t: &crate::Typed| t.get::<super::EncircledOut>().unwrap().clone();
+    let g = get(&run(
+        json!({ "field": 2, "method": "geometric", "points": 21 }),
+    ));
+    let c = &g.curves[0];
+    assert_eq!(c.size.len(), 21);
+    assert_eq!(c.fraction[0], 0.0);
+    assert!((c.fraction[20] - 1.0).abs() < 1e-12, "{:?}", c.fraction);
+    assert!(c.fraction.windows(2).all(|w| w[1] >= w[0]));
+    let d = get(&run(
+        json!({ "field": 1, "diff_limit": true, "points": 41 }),
+    ));
+    let c = &d.curves[0];
+    let dl = c.diff_limit.as_ref().unwrap();
+    assert!(c.fraction.windows(2).all(|w| w[1] >= w[0] - 1e-12));
+    // 回折限界の曲線はエアリー像（1 波長なら airy_energy そのもの）
+    for (k, (&f, &l)) in c.fraction.iter().zip(dl).enumerate().skip(1) {
+        assert!(f <= l + 0.02, "{k}: {f} {l}");
+    }
+    let max = *c.size.last().unwrap();
+    let at = |shape: &str| {
+        let r = get(&run(
+            json!({ "field": 1, "shape": shape, "max": max / 2.0, "points": 3 }),
+        ));
+        r.curves[0].fraction[1]
+    };
+    let (ci, sq, x) = (at("circle"), at("square"), at("x"));
+    assert!(ci < sq && sq < x, "{ci} {sq} {x}");
+    let air = get(&run(
+        json!({ "field": 2, "method": "geometric", "airy": true, "points": 21 }),
+    ));
+    for (a, g) in air.curves[0].fraction.iter().zip(&g.curves[0].fraction) {
+        assert!(*a <= g + 1e-12);
+    }
+    assert!(a.run_json(&cx, &json!({ "airy": true })).is_err());
+}
+
+/// line-spread: 縁像は増えて 0 から 1 へ、線像の積分は縁像の増え方と同じ（台形則で）。x・y の両方
+#[test]
+fn line_spread_matches_edge_spread() {
+    let s = a0();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin().get("line-spread").unwrap();
+    for m in ["fft", "geometric"] {
+        let t = a
+            .run_typed(&cx, &json!({ "field": 2, "method": m, "points": 201 }))
+            .unwrap();
+        let r = &t.get::<super::LineSpreadOut>().unwrap().rows[0];
+        for (l, e) in [(&r.lsf_x, &r.esf_x), (&r.lsf_y, &r.esf_y)] {
+            assert!(e.windows(2).all(|w| w[1] >= w[0] - 1e-12), "{m}");
+            assert!(e[0] < 0.05 && e[200] > 0.95, "{m}: {} {}", e[0], e[200]);
+            let x = &r.position;
+            let int: f64 = (0..200)
+                .map(|k| (l[k] + l[k + 1]) / 2.0 * (x[k + 1] - x[k]))
+                .sum();
+            assert!(
+                (int - (e[200] - e[0])).abs() < 0.03,
+                "{m}: {int} {}",
+                e[200] - e[0]
+            );
+        }
+    }
 }
 
 /// psf・mtf・huygens-mtf は視野 × 波長ごとに進み具合（段の名前は解析の名前）を知らせ、最後は全部終わった数になる。

@@ -67,3 +67,14 @@ def test_analyze_by_name_matches_the_method():
         s.analyze("spot", ring=3)
     with pytest.raises(ValueError, match="no analysis"):
         s.analyze("no-such")
+
+
+def test_encircled_and_line_spread():
+    s = system()
+    r = s.analyze("encircled", field=1, method="geometric", points=11)
+    c = r["curves"][0]
+    assert c["fraction"][0] == 0 and c["fraction"][-1] == pytest.approx(1.0)
+    r = s.analyze("encircled", field=1, image=32, diff_limit=True, shape="square", points=5)
+    assert len(r["curves"][0]["diff_limit"]) == 5 and r["shape"] == "square"
+    ls = s.analyze("line-spread", field=1, image=32, points=7)["rows"][0]
+    assert len(ls["lsf_x"]) == 7 and ls["esf_y"][3] == pytest.approx(0.5, abs=0.05)

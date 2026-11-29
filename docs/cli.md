@@ -25,6 +25,8 @@ lensbench swap     project.json --spec swap.json --lens-catalog lenses --top 10
 lensbench psf      system.zmx --field 2 --pupil 64 --image 128 --save psf.npz
 lensbench geo-mtf  system.zmx --freqs 0,50,100 --diff-limit
 lensbench huygens-mtf system.zmx --field 3 --pupil 128 --image 256
+lensbench encircled system.zmx --field 1 --diff-limit            # 包囲エネルギー（--method geometric・huygens、--shape x・y・square）
+lensbench line-spread system.zmx --field 2 --method geometric    # 線像・縁像（x・y）
 lensbench coatings system.zmx --coatings coat_tables.ctab
 lensbench info     project.json --state near
 lensbench catalog-add my.json --name "L2" --from system.zmx --lens 2

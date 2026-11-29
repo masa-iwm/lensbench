@@ -64,6 +64,33 @@ OpticStudio の既定（32〜64）よりずっと大きく、時間がかかる�
 - OpticStudio 26.1 との照合は `tests/refs/<システム>/mtf_family.json`・`psf_os.npz`（24 本、許容差と理由は `crates/lensbench-verify/src/mtf_refs.rs`）。
 - Python は `System.mtf`（`method="fft"`・`each_wave=True`・`axes=`・`polarization=`）・`mtf_focus`・`mtf_field`・`rms`（`vs=`）・`psf`・`geo_mtf`・`huygens_psf`・`huygens_mtf`。
 
+## 包囲エネルギー・線像と縁像
+
+- `encircled`（Diffraction・Geometric Encircled Energy 相当）: 円（`--shape circle`、既定）・帯（`x`・`y`、OpticStudio の X Only・Y Only）・
+  正方形（`square`、Ensquared）の中の光量の割合を、大きさ（円は半径、ほかは半幅）0〜`--max` の `--points` 点で。
+  中心は `--center chief`（主波長の主光線、既定）・`centroid`（光量の重心）・`vertex`（像面の原点）。
+  - `--method fft`（既定）は像面の上の FFT PSF（`psf` と同じ `--pupil`・`--image`・`--pixel`・`--polarization`）、`huygens` は Huygens PSF。
+    PSF のグリッドの各升の光量は升の中に一様に広げて数え（升より細かい大きさでも曲線は連続）、グリッドの外の光も全光量に入る
+    （グリッドが PSF を覆いきれないと曲線は 1 に届かない。`--image`・`--pixel` で広げる）。`--image`・`--pixel` を両方省くと、
+    まず既定の PSF（128、間隔 1/(2×遮断周波数)）で広がりを見て、`--max`（省けば光量の 95 % の半径の 2 倍）を覆う 4 倍細かい
+    グリッド（huygens は 2 倍、128〜1024 点、huygens は 256 点まで）で求め直す。
+  - `--method geometric` は瞳の `--n` × `--n` のグリッドの升の中心の光線の像面の点（多色は波長のウェイトで）。`--airy` で波長ごとに
+    同じ形のエアリー像の割合をかける（OpticStudio の Multiply by Diffraction Limit。かけ算なので畳み込みとは違う近似）。帯・正方形の
+    エアリー像の割合は円の割合を境界までの距離で角に平均した式（評価関数の `energy` の項と同じ計算）。
+  - `--max` を省くと、幾何はいちばん遠い光線まで、fft・huygens は光量の 90 % を含む大きさの 2 倍（PSF のグリッドの中まで）。
+  - `--diff-limit` で回折限界の曲線 `diff_limit` を足す: 同じ瞳（視野ごとの瞳の形・けられ・アポダイゼーション・遮蔽はそのまま）で
+    光路差を 0 にした FFT PSF の、その主光線を中心にした割合（多色は波長のウェイトで）。中心遮蔽やけられのある瞳でもその瞳の回折限界になる。
+  - OpticStudio との違い（`crates/lensbench-analysis/tests/energy_refs.rs`）: OpticStudio の FFT の PSF・線像は主光線に垂直な面の上なので、
+    傾いた視野では像面の上の lensbench と位置の目盛りが cos 分違う。OpticStudio の線像の「X」は X に平行な線（y の向きの分布）で、lensbench の
+    `lsf_y`・`esf_y` に当たる。OpticStudio の幾何の包囲エネルギーは刻みの数個分より小さい所を均す。Multiply by Diffraction Limit は
+    OpticStudio では円だけに効く（帯・正方形では黙って効かない）が、lensbench は形ごとの式でかける。
+  - 評価関数の項 `energy`（1 点の値）と同じ部品（`crates/lensbench-analysis/src/energy.rs`）で求める。
+- `line-spread`（FFT・Geometric Line/Edge Spread 相当）: x・y の線像（`lsf_x`・`lsf_y`、光量を他方の向きに積分した密度。全光量で積分が 1、
+  単位は 1/レンズ単位）と縁像（`esf_x`・`esf_y`、各位置より − の側の光量の割合）を、原点（`--center`）から ±`--max` の `--points` 点で。
+  fft・huygens は PSF のグリッドの列（行）の和を升の間で直線に補い（縁像は升の中に一様に広げる）、グリッドの外の光は縁像の両側に半分ずつ。
+  geometric は位置の間の箱に入る光線の数（線像）と位置以下の光線の数（縁像）。GUI は線像を視野ごとの最大で 1 にして描く。
+- Python は `System.analyze("encircled", ...)`・`System.analyze("line-spread", ...)`（設定と結果は CLI と同じ）。
+
 ## 収差図
 
 OpticStudio の収差図に当たる解析。どれも評価関数の演算子と同じ計算から作るので、図の値は演算子の値と同じ

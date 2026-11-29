@@ -219,6 +219,99 @@ impl Spots {
         acc / self.total
     }
 
+    /// 中心 at から x（along_x）か y の向きの位置 pos での線像（線広がり関数、全光量で ∫ = 1 になる密度 [1/長さ]）と
+    /// 縁像（エッジ広がり関数、位置より小さい側の光量の割合 0〜1）。
+    /// PSF の格子なら、線像は格子の列（行）の和を升の間で直線に補い、縁像は各升の光量を升の幅に一様に広げて数える。
+    /// 格子の外の光（全光量 − 格子の中）は両側に半分ずつあるとして縁像に足す。
+    /// 光線の点なら、線像は pos の隣り合う間隔の幅の箱に入る光量（箱の幅で割る）、縁像は位置以下の点の重みの和
+    pub fn line_spread(&self, at: (f64, f64), along_x: bool, pos: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        let c = if along_x { at.0 } else { at.1 };
+        let mut d: Vec<(f64, f64)> = self
+            .pts
+            .iter()
+            .map(|p| (if along_x { p[0] } else { p[1] } - c, p[2]))
+            .collect();
+        d.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let tot = self.total;
+        match self.cell {
+            Some(cell) => {
+                let w = if along_x { cell.0 } else { cell.1 };
+                // 列（行）の和: 同じ位置（升の 1e-6 以内）の点をまとめる
+                let mut m: Vec<(f64, f64)> = Vec::new();
+                for (x, v) in d {
+                    match m.last_mut() {
+                        Some(l) if (x - l.0).abs() <= 1e-6 * w => l.1 += v,
+                        _ => m.push((x, v)),
+                    }
+                }
+                let out = (tot - m.iter().map(|q| q.1).sum::<f64>()).max(0.0) / 2.0;
+                let lsf = pos
+                    .iter()
+                    .map(|&u| {
+                        let k = m.partition_point(|q| q.0 <= u);
+                        let val = if k == 0 || k >= m.len() {
+                            0.0
+                        } else {
+                            let (a, b) = (m[k - 1], m[k]);
+                            a.1 + (b.1 - a.1) * (u - a.0) / (b.0 - a.0)
+                        };
+                        val / w / tot
+                    })
+                    .collect();
+                let esf = pos
+                    .iter()
+                    .map(|&u| {
+                        let s: f64 = m
+                            .iter()
+                            .map(|&(x, v)| v * ((u - (x - w / 2.0)) / w).clamp(0.0, 1.0))
+                            .sum();
+                        (out + s) / tot
+                    })
+                    .collect();
+                (lsf, esf)
+            }
+            None => {
+                let mut cum = Vec::with_capacity(d.len());
+                let mut acc = 0.0;
+                for &(_, v) in &d {
+                    acc += v;
+                    cum.push(acc);
+                }
+                // 位置 u 以下の重みの和
+                let below = |u: f64| {
+                    let k = d.partition_point(|q| q.0 <= u);
+                    if k == 0 {
+                        0.0
+                    } else {
+                        cum[k - 1]
+                    }
+                };
+                let n = pos.len();
+                let lsf = (0..n)
+                    .map(|k| {
+                        let lo = if k == 0 {
+                            pos[0] - (pos[1.min(n - 1)] - pos[0]) / 2.0
+                        } else {
+                            (pos[k - 1] + pos[k]) / 2.0
+                        };
+                        let hi = if k + 1 == n {
+                            pos[k] + (pos[k] - pos[k.saturating_sub(1)]) / 2.0
+                        } else {
+                            (pos[k] + pos[k + 1]) / 2.0
+                        };
+                        if hi > lo {
+                            (below(hi) - below(lo)) / (hi - lo) / tot
+                        } else {
+                            0.0
+                        }
+                    })
+                    .collect();
+                let esf = pos.iter().map(|&u| below(u) / tot).collect();
+                (lsf, esf)
+            }
+        }
+    }
+
     /// 中心 at で光量の割合 frac（0 < frac < 1）を含む形の大きさ。届かなければ誤り
     pub fn size(&self, at: (f64, f64), shape: EnergyShape, frac: f64) -> Result<f64> {
         let r = self.curve(at, shape).size(frac)?;
@@ -253,6 +346,11 @@ fn dist(shape: EnergyShape, dx: f64, dy: f64) -> f64 {
 pub struct Curve(Vec<(f64, f64)>);
 
 impl Curve {
+    /// いちばん遠い点の距離
+    pub fn last_size(&self) -> f64 {
+        self.0[self.0.len() - 1].0
+    }
+
     /// 大きさ r の中の割合
     pub fn fraction(&self, r: f64) -> f64 {
         let cv = &self.0;
@@ -288,6 +386,7 @@ impl Curve {
 #[derive(Debug, Clone)]
 pub struct AiryEnergy {
     parts: Vec<(f64, Curve, f64)>,
+    shape: EnergyShape,
 }
 
 impl AiryEnergy {
@@ -298,6 +397,18 @@ impl AiryEnergy {
         w: Waves,
         n: usize,
         c: EnergyCenter,
+    ) -> Result<AiryEnergy> {
+        Self::with_shape(s, field, w, n, c, EnergyShape::Circle)
+    }
+
+    /// [`Self::new`] の形を選べるもの: 形 shape の幾何の割合に、同じ形のエアリー像の割合（[`airy_fraction`]）をかける
+    pub fn with_shape(
+        s: &System,
+        field: FieldSel,
+        w: Waves,
+        n: usize,
+        c: EnergyCenter,
+        shape: EnergyShape,
     ) -> Result<AiryEnergy> {
         let at = Spots::geometric(s, field, w, n)?.center(c);
         let ws: Vec<usize> = match w.one() {
@@ -310,23 +421,22 @@ impl AiryEnergy {
         let mut parts = Vec::with_capacity(ws.len());
         for wi in ws {
             let sp = Spots::geometric(s, field, Waves::all_or(Some(wi)), n)?;
-            let cut = crate::analysis::mtf_cutoff(s, field, wi)?;
-            let lam_f = 1.0 / (cut.tan * cut.sag).sqrt();
+            let lam_f = lambda_f(s, field, wi)?;
             let om = if w.one().is_some() {
                 1.0
             } else {
                 s.weights[wi] / wsum
             };
-            parts.push((om, sp.curve(at, EnergyShape::Circle), lam_f));
+            parts.push((om, sp.curve(at, shape), lam_f));
         }
-        Ok(AiryEnergy { parts })
+        Ok(AiryEnergy { parts, shape })
     }
 
-    /// 半径 r の中の割合
+    /// 大きさ r（半径・半幅）の中の割合
     pub fn fraction(&self, r: f64) -> f64 {
         self.parts
             .iter()
-            .map(|(om, cv, lf)| om * cv.fraction(r) * airy_energy(std::f64::consts::PI * r / lf))
+            .map(|(om, cv, lf)| om * cv.fraction(r) * airy_fraction(self.shape, r, *lf))
             .sum()
     }
 
@@ -346,6 +456,30 @@ impl AiryEnergy {
         }
         Ok(bisect(0.0, hi, |m| self.fraction(m) >= frac))
     }
+}
+
+/// 視野 field・波長 wi の λF（回折の遮断周波数の子午・球欠の相乗平均の逆数、[`crate::psf::geometric_mtf`] の回折限界と同じ）
+pub fn lambda_f(s: &System, field: FieldSel, wi: usize) -> Result<f64> {
+    let cut = crate::analysis::mtf_cutoff(s, field, wi)?;
+    Ok(1.0 / (cut.tan * cut.sag).sqrt())
+}
+
+/// 収差のない円形の瞳（遮蔽なし）の像（エアリー像、λF = lam_f）の、形 shape・大きさ r（半径・半幅）の中の光量の割合。
+/// 円は [`airy_energy`]。帯と正方形は極座標で、角 θ の向きの境界までの距離 R(θ)（帯 r / |cos θ|、正方形 r / max(|cos θ|, |sin θ|)）の
+/// 円の割合を角で平均する: 帯 (2/π) ∫₀^{π/2} A(π r / (λF cos θ)) dθ、正方形 (4/π) ∫₀^{π/4} A(π r / (λF cos θ)) dθ
+/// （中点則。被積分関数は θ に滑らか）
+pub fn airy_fraction(shape: EnergyShape, r: f64, lam_f: f64) -> f64 {
+    let v = std::f64::consts::PI * r.abs() / lam_f;
+    let (top, m) = match shape {
+        EnergyShape::Circle => return airy_energy(v).max(0.0),
+        EnergyShape::X | EnergyShape::Y => (std::f64::consts::FRAC_PI_2, 256),
+        EnergyShape::Square => (std::f64::consts::FRAC_PI_4, 64),
+    };
+    let h = top / m as f64;
+    let sum: f64 = (0..m)
+        .map(|k| airy_energy(v / ((k as f64 + 0.5) * h).cos()))
+        .sum();
+    (sum * h / top).max(0.0)
 }
 
 /// 増える条件 ok の境目（lo で偽・hi で真）を二分法で
@@ -455,5 +589,36 @@ mod tests {
         let (j0, j1) = bessel01(10.0);
         assert!((j0 - (-0.245_935_764_451_348_3)).abs() < 1e-14);
         assert!((j1 - 0.043_472_746_168_861_44).abs() < 1e-14);
+    }
+
+    /// 帯の割合を周波数の側の式（1 次元の回折限界の MTF D(s) の sin 変換、(2/π) ∫₀¹ D(s) sin(2π s u) / s ds、u = r / λF）と比べる。
+    /// 正方形は帯より小さく円より大きい（正方形は内接円を含み、帯に含まれる）
+    #[test]
+    fn airy_fraction_slit_and_square() {
+        let d = |s: f64| 2.0 / std::f64::consts::PI * (s.acos() - s * (1.0 - s * s).sqrt());
+        let slit = |u: f64| {
+            let m = 200_000;
+            let h = 1.0 / m as f64;
+            let sum: f64 = (0..m)
+                .map(|k| {
+                    let s = (k as f64 + 0.5) * h;
+                    d(s) * (2.0 * std::f64::consts::PI * s * u).sin() / s
+                })
+                .sum();
+            2.0 / std::f64::consts::PI * sum * h
+        };
+        for u in [0.1, 0.5, 1.0, 2.0, 5.0] {
+            let a = airy_fraction(EnergyShape::X, u, 1.0);
+            assert!((a - slit(u)).abs() < 2e-5, "{u}: {a} {}", slit(u));
+            let q = airy_fraction(EnergyShape::Square, u, 1.0);
+            let c = airy_fraction(EnergyShape::Circle, u, 1.0);
+            assert!(c < q && q < a, "{u}: {c} {q} {a}");
+        }
+        assert!(
+            (airy_fraction(EnergyShape::Y, 1.0, 1.0) - airy_fraction(EnergyShape::X, 1.0, 1.0))
+                .abs()
+                < 1e-15
+        );
+        assert!(airy_fraction(EnergyShape::Square, 0.0, 1.0).abs() < 1e-15);
     }
 }

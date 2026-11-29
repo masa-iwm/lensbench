@@ -60,6 +60,20 @@ impl App {
             Step::Zoom => self.tour_zoom(ctx, dir),
             // ズームの例の状態（wide・mid・tele）を多重構成の表で見せる
             Step::MultiConfig => self.dispatch(ctx, Msg::FocusKind(Kind::MultiConfig)),
+            Step::Encircled | Step::LineSpread => {
+                // 包囲エネルギー（回折限界の破線つき）・線像と縁像のパネルを足して計算する（開いた例の系）
+                let mut cfg = AnaCfg::new(if step == Step::Encircled {
+                    "encircled"
+                } else {
+                    "line-spread"
+                });
+                if step == Step::Encircled {
+                    cfg.args.insert("diff_limit".into(), "true".into());
+                }
+                let id = self.add_pane(Kind::Analysis(cfg.clone()));
+                self.focus(id);
+                self.c.run(id, &cfg);
+            }
             // 開いた系に解析のパネルを足して計算する（既定の設定）
             Step::ZernikeField | Step::Cardinal | Step::Prescription => {
                 let cmd = match step {

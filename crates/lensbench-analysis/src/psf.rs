@@ -270,7 +270,16 @@ pub fn psf_with(
         if !first.swap(false, std::sync::atomic::Ordering::Relaxed) {
             lensbench_core::par::grow_steps(nw);
         }
-        psf_once(s, field, w, PsfOpts { pupil: np, ..o }, extra)
+        psf_once(s, field, w, PsfOpts { pupil: np, ..o }, extra, false)
+    })
+}
+
+/// [`psf`] の、収差のない同じ瞳（OPD を 0 に。瞳の形・けられ・アポダイゼーション・透過はそのまま）の PSF（回折限界。
+/// OpticStudio の Show Diffraction Limit と同じ考え方）。瞳の格子は与えたもの（None なら収差のある系と同じ自動の値）
+pub fn psf_unaberrated(s: &System, field: FieldSel, w: Waves, o: PsfOpts) -> Result<Psf> {
+    let w = w.one();
+    retry_auto(o.pupil, PSF_PUPIL_CAP, |np| {
+        psf_once(s, field, w, PsfOpts { pupil: np, ..o }, None, true)
     })
 }
 
@@ -308,6 +317,7 @@ fn psf_once(
     w: Option<usize>,
     o: PsfOpts,
     extra: Option<&dyn PupilAmp>,
+    ideal: bool,
 ) -> Result<Psf> {
     let ni = o.image;
     if o.pupil.is_some_and(|np| np < 4) || ni < 2 {
@@ -409,7 +419,11 @@ fn psf_once(
         let mut ph = vec![C64::new(0.0, 0.0); op.len()];
         let phasor = |q: usize| match op.get(q) {
             Some(o) => {
-                let ph = 2.0 * std::f64::consts::PI * o;
+                let ph = if ideal {
+                    0.0
+                } else {
+                    2.0 * std::f64::consts::PI * o
+                };
                 C64::new(ph.cos(), ph.sin()) * (op.samples.wt[q] * op.amp[q])
             }
             None => C64::new(0.0, 0.0),
@@ -433,7 +447,7 @@ fn psf_once(
                 p[iy][ix] = ph[q];
                 s1 += fa;
                 s2 += fa * am;
-                w_ok.push((ix, iy, o));
+                w_ok.push((ix, iy, if ideal { 0.0 } else { o }));
             }
         }
         if !(s2 > 0.0) {
