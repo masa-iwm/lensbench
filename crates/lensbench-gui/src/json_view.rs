@@ -11,17 +11,7 @@ const MAX_NUMS: usize = 12;
 const MAX_ROWS: usize = 200;
 
 /// 数を有効 6 桁くらいで（整数はそのまま）
-pub(crate) fn fmt_num(x: f64) -> String {
-    if x == x.trunc() && x.abs() < 1e15 {
-        format!("{}", x as i64)
-    } else if x != 0.0 && (x.abs() < 1e-3 || x.abs() >= 1e6) {
-        format!("{x:.5e}")
-    } else {
-        let s = format!("{x:.6}");
-        let s = s.trim_end_matches('0');
-        s.trim_end_matches('.').to_string()
-    }
-}
+pub(crate) use lensbench_combo::fmt_num;
 
 /// 表の列の名前と、結果の `unit`（位置・長さの単位、波など）で数える列か。ここに無い鍵はそのまま出す
 const COLS: &[(&str, &str, bool)] = &[

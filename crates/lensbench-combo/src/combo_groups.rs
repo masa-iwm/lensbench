@@ -7,7 +7,7 @@ use crate::combo_tree::Loc;
 use crate::i18n::{tr, trf};
 
 /// 欄の文字（外から内を `/` で区切る）を群の道に
-pub(crate) fn group_path_of(text: &str) -> Vec<String> {
+pub fn group_path_of(text: &str) -> Vec<String> {
     text.split('/')
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
@@ -15,7 +15,7 @@ pub(crate) fn group_path_of(text: &str) -> Vec<String> {
 }
 
 /// 要素の群の欄を読む: 名前の並び（外から内）か、前の版の名前 1 つの文字（空は群に入れない）
-pub(crate) fn group_path<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+pub fn group_path<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
     #[derive(serde::Deserialize)]
     #[serde(untagged)]
     enum G {
@@ -45,7 +45,7 @@ fn name_ok(name: &str) -> Result<(), String> {
 
 impl Combo {
     /// 要素の群の名前（外の群から、出てくる順に 1 回ずつ）
-    pub(crate) fn group_names(&self) -> Vec<String> {
+    pub fn group_names(&self) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
         for p in self.all().iter().filter_map(|l| self.get(l)) {
             for g in &p.group {
@@ -58,7 +58,7 @@ impl Combo {
     }
 
     /// 要素 `me` の群の欄の補完の候補: ほかの要素の群の道（外の群だけのものも、`G1`・`G1/G2`）
-    pub(crate) fn group_choices(&self, me: &[usize]) -> Vec<String> {
+    pub fn group_choices(&self, me: &[usize]) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         for l in self.all().iter().filter(|l| l.as_slice() != me) {
             let Some(p) = self.get(l) else { continue };
@@ -74,7 +74,7 @@ impl Combo {
 
     /// 並びの中の要素 `locs`（道の順）を群 `name` にする。群は同じ並びの続いた要素だけ。外の群の中の一部を
     /// 群にする（入れ子）・群を含む範囲を群にする（外へ入れ子）のどちらもでき、群の一部だけにかかる範囲は断る
-    pub(crate) fn make_group(&mut self, locs: &[Loc], name: &str) -> Result<(), String> {
+    pub fn make_group(&mut self, locs: &[Loc], name: &str) -> Result<(), String> {
         let name = name.trim();
         name_ok(name)?;
         let ids: Vec<String> = self.ids_all().into_iter().map(|x| x.1).collect();
@@ -140,7 +140,7 @@ impl Combo {
     }
 
     /// 群 `name` を解除する（中の要素・内側の群は残す）。役割・移動も消す
-    pub(crate) fn ungroup(&mut self, name: &str) -> Result<(), String> {
+    pub fn ungroup(&mut self, name: &str) -> Result<(), String> {
         if !self.group_names().iter().any(|g| g == name) {
             return Err(trf("{} is not a group of the combination", &[&name]));
         }
@@ -154,7 +154,7 @@ impl Combo {
     }
 
     /// 群 `name` の役割・移動（解除で消えるもの）の説明。無ければ None
-    pub(crate) fn group_settings(&self, name: &str) -> Option<String> {
+    pub fn group_settings(&self, name: &str) -> Option<String> {
         let d = self.groups.iter().find(|g| g.name == name)?;
         let mut v: Vec<String> = Vec::new();
         if !d.role.is_empty() {

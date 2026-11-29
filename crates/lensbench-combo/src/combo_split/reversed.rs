@@ -44,7 +44,7 @@ fn reversed_faces(ss: &[Value]) -> Option<Vec<Value>> {
 
 /// blocks のうち、前の玉を裏返した処方の玉（面の欄が前の玉を裏返したものとそろい、面の操作・上書き・置き方の無いもの）を、
 /// 前の玉の処方で `reversed` にしたブロックに替える。替えたものがあれば true。値まで同じ系になるかは呼び手が確かめる
-pub(super) fn merge_reversed(blocks: &mut [Value]) -> bool {
+pub fn merge_reversed(blocks: &mut [Value]) -> bool {
     let mut changed = false;
     for b in 0..blocks.len() {
         let plain = blocks[b]["type"] == "lens"

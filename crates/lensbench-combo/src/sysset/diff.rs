@@ -9,7 +9,7 @@ use super::{Aiming, ApertureKind, FieldKind, FieldPt, FieldSolve, SysSnap, WaveP
 /// 並びの値（視野・波長）の差: 数を変えたか（len）と、変えた番号の点
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub(crate) struct ListDiff<T> {
+pub struct ListDiff<T> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub len: Option<usize>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -122,7 +122,7 @@ fn list_map<T: PartialEq>(old: &[T], new: &[T]) -> Option<Vec<Option<usize>>> {
 
 impl crate::combo::Combo {
     /// 基本の視野・波長を足す・消す・入れ替えた後（before は変える前の基本）: 状態で変えた点を同じ点に付いていかせる
-    pub(crate) fn base_lists_changed(&mut self, before: &SysSnap) {
+    pub fn base_lists_changed(&mut self, before: &SysSnap) {
         let now = self.snap();
         let fm = list_map(&before.fields, &now.fields);
         let wm = list_map(&before.waves, &now.waves);
@@ -143,7 +143,7 @@ impl crate::combo::Combo {
 /// 状態で変えた系の値。None の項目は基本の値
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub(crate) struct SysDiff {
+pub struct SysDiff {
     pub aperture: Option<ApertureKind>,
     pub ap_value: Option<f64>,
     pub epd: Option<f64>,
@@ -174,7 +174,7 @@ fn d<T: PartialEq + Clone>(b: &T, s: &T) -> Option<T> {
 
 impl SysDiff {
     /// 基本の値 base と状態の値 s の差
-    pub(crate) fn of(base: &SysSnap, s: &SysSnap) -> SysDiff {
+    pub fn of(base: &SysSnap, s: &SysSnap) -> SysDiff {
         SysDiff {
             aperture: d(&base.aperture, &s.aperture),
             ap_value: d(&base.ap_value, &s.ap_value),
@@ -192,7 +192,7 @@ impl SysDiff {
     }
 
     /// 基本の値 base に当てた状態の値
-    pub(crate) fn apply(&self, base: &SysSnap) -> SysSnap {
+    pub fn apply(&self, base: &SysSnap) -> SysSnap {
         SysSnap {
             aperture: self.aperture.unwrap_or(base.aperture),
             ap_value: self.ap_value.unwrap_or(base.ap_value),
@@ -213,7 +213,7 @@ impl SysDiff {
     }
 
     /// 何も変えていないか
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         *self == SysDiff::default()
     }
 }

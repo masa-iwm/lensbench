@@ -1,6 +1,7 @@
 //! レイアウト図の当たり判定とクリック・ドラッグ・キーの試験
 
 use super::*;
+use serde_json::json;
 
 fn sq(x0: f32, y0: f32, w: f32) -> Vec<Pos2> {
     vec![
@@ -608,7 +609,7 @@ fn click_selects_mechanical_part() {
     assert_eq!(f.view.sel, None);
     f.click(cage);
     assert_eq!(super::mech::selected(&f.ctx).as_deref(), Some("cage"));
-    let card = f.combo.mechanics[1].card();
+    let card = super::mech::card(&f.combo.mechanics[1]);
     assert_eq!(card[0], "cage  CP-30");
     assert!(
         card.iter()
@@ -619,7 +620,7 @@ fn click_selects_mechanical_part() {
         card.iter().any(|l| l == "At L1 surface 1, z 25 mm"),
         "{card:?}"
     );
-    let tube_card = f.combo.mechanics[0].card();
+    let tube_card = super::mech::card(&f.combo.mechanics[0]);
     assert!(tube_card.iter().any(|l| l == "Holds L1"), "{tube_card:?}");
     assert!(
         tube_card

@@ -21,7 +21,7 @@ mod reversed;
 
 /// 系 s（.zmx を構成 1 で読んだもの）を、p（[`lensbench_project::zmx_project`] の設定）の blocks を要素に分けた
 /// 組合せにする。同じ系にならなければ None
-pub(crate) fn split(s: &System, p: &Value, base: &Path, glass_dirs: &[PathBuf]) -> Option<Combo> {
+pub fn split(s: &System, p: &Value, base: &Path, glass_dirs: &[PathBuf]) -> Option<Combo> {
     // 鏡で折り返して同じ面を戻る系（ダブルパス）は、往きの要素と「往路を戻る」鏡にまとめてみる。
     // 同じ系にならなければ、今までどおり戻りも別の要素にする
     // 前の玉を裏返した処方の玉は、前の玉の処方の裏返しにしてみる（同じ系にならなければ別の処方のまま）
@@ -42,7 +42,7 @@ pub(crate) fn split(s: &System, p: &Value, base: &Path, glass_dirs: &[PathBuf]) 
 /// 多重構成の .zmx（構成ごとの系 cfgs、p は [`lensbench_project::zmx_project`] の設定と状態「Config k」）を、
 /// 構成 1 で要素に分け、構成 k の違いを状態の値（面の上書き・絞りの面・空気・系の値）にした組合せにする。
 /// 面の数・種類・ソルブ・ピックアップが構成で違うなど書けない違いがあるか、状態ごとに同じ系にならなければ None
-pub(crate) fn split_configs(
+pub fn split_configs(
     cfgs: &[System],
     p: &Value,
     base: &Path,

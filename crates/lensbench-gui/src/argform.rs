@@ -458,22 +458,7 @@ pub(crate) fn to_map(
 }
 
 /// 「.」でつないだ名前を入れ子のオブジェクトに（`mla.pitch` → {"mla": {"pitch": …}}）
-pub(crate) fn nest(m: &Map<String, Value>) -> Value {
-    let mut root = Map::new();
-    for (k, v) in m {
-        let parts: Vec<&str> = k.split('.').collect();
-        let mut cur = &mut root;
-        for p in &parts[..parts.len() - 1] {
-            cur = cur
-                .entry(p.to_string())
-                .or_insert_with(|| json!({}))
-                .as_object_mut()
-                .expect("入れ子はオブジェクト");
-        }
-        cur.insert(parts[parts.len() - 1].to_string(), v.clone());
-    }
-    Value::Object(root)
-}
+pub(crate) use lensbench_combo::combo::nest;
 
 /// 入れ子のオブジェクトを「.」でつないだ名前 → 欄の文字列に（[`nest`] の逆）
 pub(crate) fn flatten(v: &Value) -> BTreeMap<String, String> {

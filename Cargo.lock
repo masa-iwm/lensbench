@@ -3030,6 +3030,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "lensbench-combo"
+version = "0.14.0-dev"
+dependencies = [
+ "lensbench-core",
+ "lensbench-design",
+ "lensbench-engine",
+ "lensbench-formats",
+ "lensbench-project",
+ "serde",
+ "serde_json",
+ "web-time",
+]
+
+[[package]]
 name = "lensbench-core"
 version = "0.14.0-dev"
 dependencies = [
@@ -3134,6 +3148,7 @@ dependencies = [
  "lensbench-analysis",
  "lensbench-cad",
  "lensbench-catalog",
+ "lensbench-combo",
  "lensbench-core",
  "lensbench-design",
  "lensbench-engine",

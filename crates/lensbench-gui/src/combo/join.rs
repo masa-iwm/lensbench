@@ -7,26 +7,9 @@ use serde_json::{json, Value};
 use super::{num, Combo, ElemKind, Pick};
 use crate::combo_tree::Loc;
 use crate::i18n::tr;
-
-/// 合流の口（BS の口 A・B・C・D）
-const PORTS: [&str; 4] = ["a", "b", "c", "d"];
-
-impl Pick {
-    /// 合流の要素（BS splitter の口 port へ入る）
-    pub(crate) fn join(splitter: &str, port: &str) -> Pick {
-        Pick::raw(&json!({ "type": "join", "splitter": splitter, "port": port }))
-    }
-}
-
-/// 組合せの BS の id（木の順）
-pub(crate) fn splitter_ids(combo: &Combo) -> Vec<String> {
-    combo
-        .ids_all()
-        .into_iter()
-        .filter(|(l, _)| combo.get(l).is_some_and(|p| p.kind == ElemKind::Splitter))
-        .map(|(_, id)| id)
-        .collect()
-}
+pub(crate) use lensbench_combo::combo::join::place_at;
+pub(crate) use lensbench_combo::combo::join::splitter_ids;
+use lensbench_combo::combo::join::{at_values, set_at, PORTS};
 
 /// 合流の欄: 入る BS と口
 pub(super) fn join_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Color32) {
@@ -113,27 +96,6 @@ pub(super) fn add_menu(ui: &mut Ui, picks: &mut Vec<Pick>, bs_ids: &[String]) {
     }
 }
 
-/// BS の `at`（大域の座標の置き方）の JSON の値: [原点 x・y・z, 傾き x・y・z]
-fn at_values(p: &Pick) -> Option<[f64; 6]> {
-    let a = p.extra.get("at")?;
-    let f = |v: &Value, i: usize| v.get(i).and_then(Value::as_f64).unwrap_or(0.0);
-    Some([
-        f(&a["o"], 0),
-        f(&a["o"], 1),
-        f(&a["o"], 2),
-        f(&a["tilt"], 0),
-        f(&a["tilt"], 1),
-        f(&a["tilt"], 2),
-    ])
-}
-
-fn set_at(p: &mut Pick, v: [f64; 6]) {
-    if !p.extra.is_object() {
-        p.extra = json!({});
-    }
-    p.extra["at"] = json!({ "o": [v[0], v[1], v[2]], "tilt": [v[3], v[4], v[5]] });
-}
-
 /// BS を大域に置く欄。入れると、今の置き方（[`lensbench_project::splitter_frames`]、組合せを展開して求める）から
 /// 始めるよう App に頼む（[`take_at_request`]）
 pub(super) fn at_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Color32) {
@@ -192,36 +154,6 @@ fn request_at(ctx: &egui::Context, loc: Loc) {
 pub(crate) fn take_at_request(ctx: &egui::Context) -> Option<Loc> {
     ctx.data_mut(|d| d.remove_temp::<Option<Loc>>(request_id()))
         .flatten()
-}
-
-/// 場所 loc の BS を、今の置き方 frames（BS の id → 置き方）で大域に置く。BS の偏心・傾きは置き方に入っているので
-/// 外す（`at` とは一緒に書けない）
-pub(crate) fn place_at(
-    combo: &mut Combo,
-    loc: &[usize],
-    frames: &std::collections::BTreeMap<String, lensbench_project::At>,
-) -> Result<(), String> {
-    let id = combo
-        .ids_all()
-        .into_iter()
-        .find(|(l, _)| l == loc)
-        .map(|(_, id)| id)
-        .ok_or_else(|| tr("The beam splitter is no longer there").to_string())?;
-    let f = frames
-        .get(&id)
-        .ok_or_else(|| format!("BS {id}: {}", tr("not on any path")))?;
-    let p = combo
-        .get_mut(loc)
-        .filter(|p| p.kind == ElemKind::Splitter)
-        .ok_or_else(|| tr("The beam splitter is no longer there").to_string())?;
-    let r = |x: f64| (x * 1e9).round() / 1e9;
-    set_at(
-        p,
-        [f.o[0], f.o[1], f.o[2], f.tilt[0], f.tilt[1], f.tilt[2]].map(r),
-    );
-    p.decenter = [0.0; 2];
-    p.tilt = [0.0; 3];
-    Ok(())
 }
 
 #[cfg(test)]

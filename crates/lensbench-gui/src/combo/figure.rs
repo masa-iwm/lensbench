@@ -1362,7 +1362,7 @@ pub(super) fn cube_of_prism(pts: &[[f64; 2]]) -> Option<[Vec<[f64; 2]>; 2]> {
 
 /// 選んだ機構部品の札の行: 品と配置（[`super::mech::MechPick::card`]）に、mech-check のケラレと収まりを足す
 fn card_lines(ctx: &egui::Context, m: &super::mech::MechPick) -> Vec<String> {
-    let mut v = m.card();
+    let mut v = super::mech::card(m);
     if let Some(c) = super::mech::check(ctx) {
         v.extend(super::mech::check_lines(&m.name, &c));
     }

@@ -32,6 +32,7 @@ Zemax および OpticStudio は Ansys, Inc. の商標です。lensbench は Ansy
 | `crates/lensbench-sdk` | 外のクレートから解析・プラグイン・面・形・材料を足して自分の exe・wheel を組むときに依存する 1 つのクレート（[ライブラリ](rust.md) の拡張の約束） |
 | `crates/lensbench-engine` | 実行の層: 解析の登録簿・システムの読み方・serve の場（`Session::call`）。CLI・GUI・Web 版が使う |
 | `crates/lensbench-cli` | コマンドライン（`lensbench`）。引数の解釈と serve の要求を運ぶ道（TCP・パイプ） |
+| `crates/lensbench-combo` | 組合せ（カタログの玉などの要素の並びと系の条件）の文書と、プロジェクトファイルへの書き出し・取り込み。画面に依らない（GUI が使う） |
 | `crates/lensbench-gui` | GUI（`lensbench-gui`、eframe・egui）。計算は serve と同じ API をプロセス内で呼ぶ |
 | `crates/lensbench-web` | Web 版（GUI を wasm にしたもの） |
 | `crates/lensbench-py` | Python バインディング（pyo3・maturin、ワークスペースのメンバー） |

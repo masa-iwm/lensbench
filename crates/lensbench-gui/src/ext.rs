@@ -232,6 +232,8 @@ impl GuiExtensions for lensbench_engine::Extensions {
         self.with_ext(move |e| e.slot_mut::<GuiExt>().add_analysis(a))
     }
     fn gui_detector(self, d: Detector) -> Self {
+        // 組合せの検出器のブロックは、足した検出器の欄で読む
+        lensbench_combo::combo::install_detector_json(detector_json);
         self.with_ext(move |e| e.slot_mut::<GuiExt>().add_detector(d))
     }
     fn gui_translations(self, pairs: &'static [(&'static str, &'static str)]) -> Self {
@@ -283,6 +285,14 @@ impl Detector {
 /// 足した検出器（足した順）
 pub fn detectors() -> Vec<Detector> {
     table().map(|t| t.detectors).unwrap_or_default()
+}
+
+/// 組合せの検出器のブロックの項目（足した検出器 kind の欄の文字列から。kind が無ければ None）
+fn detector_json(
+    kind: &str,
+    vals: &std::collections::BTreeMap<String, String>,
+) -> Option<Result<serde_json::Value, String>> {
+    detector(kind).map(|d| d.object.json(vals, false))
 }
 
 /// kind の検出器

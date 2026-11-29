@@ -20,7 +20,7 @@ type R<T> = Result<T, String>;
 
 /// .zmx・システムファイルを組合せにできなかった理由。どの段で止まったかを持つ（1 回の読込で決める）
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum OpenErr {
+pub enum OpenErr {
     /// 系として読めない。config は読めなかった構成（多重構成の 2 番目以降の構成だけ読めないとき）
     Load { text: String, config: Option<usize> },
     /// 読めるが、組合せで同じ系を書けない
@@ -29,7 +29,7 @@ pub(crate) enum OpenErr {
 
 impl OpenErr {
     /// 段の名前（下書きの Worker の答えの `stage`）
-    pub(crate) fn stage(&self) -> &'static str {
+    pub fn stage(&self) -> &'static str {
         match self {
             OpenErr::Load { .. } => "load",
             OpenErr::Combo(_) => "combo",
@@ -152,7 +152,7 @@ impl Combo {
     /// .zmx・システムファイルを、まるごと取り込む要素 1 つの組合せにする（書ければ要素に分ける）。多重構成の .zmx は
     /// 構成ごとの状態「Config k」を持つ組合せにする（書ければ構成 1 で要素に分け、構成ごとの違いを状態の値に）。プロジェクトで書けない設定があり、作り直した系が
     /// 元（多重構成なら構成ごと）と違えば誤り。誤りは読めなかったか（[`OpenErr::Load`]）、組合せで書けないか
-    pub(crate) fn from_zmx(
+    pub fn from_zmx(
         f: &Path,
         glass_dirs: &[PathBuf],
         lens_catalogs: &[PathBuf],
@@ -245,7 +245,7 @@ impl Combo {
     }
 
     /// プロジェクトの JSON（`gui` は見ない）を組合せにする。相対パスは base から。組合せで同じ系を書けなければ誤り
-    pub(crate) fn from_project(v: &Value, base: &Path) -> R<Combo> {
+    pub fn from_project(v: &Value, base: &Path) -> R<Combo> {
         let mut v = v.clone();
         if let Some(o) = v.as_object_mut() {
             o.remove("gui");
@@ -618,7 +618,7 @@ fn semi(v: &Value) -> (f64, bool) {
 }
 
 /// 分岐のある BS のブロック（口の先 t・r・d を持つ）
-pub(crate) fn is_branched_bs(b: &Value) -> bool {
+pub fn is_branched_bs(b: &Value) -> bool {
     b["type"] == "splitter" && ["t", "r", "d"].iter().any(|k| b.get(*k).is_some())
 }
 
@@ -1334,7 +1334,7 @@ fn norm(v: &mut Value) {
 }
 
 /// 最初に違う所（誤りの文）
-pub(crate) fn first_diff(a: &Value, b: &Value, at: &str) -> String {
+pub fn first_diff(a: &Value, b: &Value, at: &str) -> String {
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => {
             let keys: BTreeSet<&String> = x.keys().chain(y.keys()).collect();
@@ -1365,7 +1365,7 @@ pub(crate) fn first_diff(a: &Value, b: &Value, at: &str) -> String {
 mod tests;
 
 /// 作業フォルダからの相対パスを絶対パスにする（Web 版などで作業フォルダが無ければそのまま）
-pub(crate) fn absolute(p: &Path) -> PathBuf {
+pub fn absolute(p: &Path) -> PathBuf {
     if p.is_absolute() {
         return p.to_path_buf();
     }

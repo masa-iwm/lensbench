@@ -15,7 +15,7 @@ type Part = (ElemKind, Range<usize>);
 
 impl Combo {
     /// 経路の at 番目に、平面 1 枚の面の並びを足す（後の空気は 0。前の要素の後の空気はそのまま）。足した番号
-    pub(crate) fn insert_plane(&mut self, at: usize) -> usize {
+    pub fn insert_plane(&mut self, at: usize) -> usize {
         let mut p = Pick::new(ElemKind::Surfaces);
         p.air = 0.0;
         self.insert_chain_with(at, p, false)
@@ -23,7 +23,7 @@ impl Combo {
 
     /// 経路の k 番目の 1 面の面の並びを外す。間隔（面の厚さと後の空気）は前の要素の後の空気（先頭なら前の絞りから
     /// の間隔）に足すので、後の要素の位置は変わらない
-    pub(crate) fn remove_plane(&mut self, k: usize) -> Result<(), String> {
+    pub fn remove_plane(&mut self, k: usize) -> Result<(), String> {
         let p = self.el(k).ok_or_else(outside)?;
         if p.locked {
             return Err(tr("A locked element cannot be changed").into());
@@ -98,12 +98,7 @@ impl Combo {
 
     /// 経路の k 番目の面の並びの面 rel（座標ブレークを除く）の後を硝材 glass にして、その面と次の面を自作の玉に
     /// 分ける。次の面が無ければ平面の出口を足す（後の空気がガラスになり、後の要素の位置は変わらない）
-    pub(crate) fn glass_into_surfaces(
-        &mut self,
-        k: usize,
-        rel: usize,
-        glass: &str,
-    ) -> Result<(), String> {
+    pub fn glass_into_surfaces(&mut self, k: usize, rel: usize, glass: &str) -> Result<(), String> {
         let p = self.el(k).ok_or_else(outside)?;
         // 行の厚さ = 次の面までの間隔（最後の面は要素の後の空気まで含める）
         let mut rows = p.surfs.clone();
@@ -137,7 +132,7 @@ impl Combo {
 
     /// 経路の k 番目の自作の玉の面 rel の後の硝材を外して（空気に）、玉をその前後に分ける。ガラスの無い部分は
     /// 面の並びになる。最後の面の後は要素の後の空気なので、ここでは扱わない
-    pub(crate) fn glass_out_of_lens(&mut self, k: usize, rel: usize) -> Result<(), String> {
+    pub fn glass_out_of_lens(&mut self, k: usize, rel: usize) -> Result<(), String> {
         let p = self.el(k).ok_or_else(outside)?;
         if p.reversed {
             return Err(tr("Unreverse the lens first to change its glass to air").into());

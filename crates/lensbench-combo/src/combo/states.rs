@@ -25,7 +25,7 @@ fn rename_key<V>(m: &mut BTreeMap<String, V>, from: &str, to: &str) {
 /// 名前（`face:面:欄[:番号]`・`air` など）で、row は同じ持ち主の行か組合せの行（系の値・絞り）。
 /// 保存はプロジェクトの `gui.view.mc_picks`（要素の id ごと）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub(crate) struct McPick {
+pub struct McPick {
     pub key: String,
     pub to: String,
     pub from: String,
@@ -37,7 +37,7 @@ pub(crate) struct McPick {
 
 /// 多重構成の表のコメント行（OpticStudio の MCOM）: 基本と状態ごとの文
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct McComment {
+pub struct McComment {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub base: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -68,7 +68,7 @@ fn key_with_surf(k: &str, i: usize) -> String {
 
 impl McPick {
     /// 面の値の行（先か元）なら要素の面の番号（先を先に）
-    pub(crate) fn face_surf(&self) -> Option<usize> {
+    pub fn face_surf(&self) -> Option<usize> {
         key_surf(&self.key).or_else(|| key_surf(&self.row))
     }
 
@@ -118,20 +118,20 @@ fn picks_copy(v: &mut Vec<McPick>, from: &str, to: &str) {
 
 impl Pick {
     /// 状態 st での ON/OFF
-    pub(crate) fn on_in(&self, st: Option<&str>) -> bool {
+    pub fn on_in(&self, st: Option<&str>) -> bool {
         st.and_then(|n| self.state_on.get(n).copied())
             .unwrap_or(self.on)
     }
 
     /// 状態 st での後の空気
-    pub(crate) fn air_in(&self, st: Option<&str>) -> f64 {
+    pub fn air_in(&self, st: Option<&str>) -> f64 {
         st.and_then(|n| self.state_air.get(n).copied())
             .unwrap_or(self.air)
     }
 
     /// 面の並びが edits・ops を付けたときから変わっていれば、上書きを外して外した数を返す。
     /// 上書きが無ければ印を消し、印が無い（前の保存）上書きは今の並びのものとみなす
-    pub(crate) fn drop_stale_edits(&mut self) -> usize {
+    pub fn drop_stale_edits(&mut self) -> usize {
         if self.edits.is_empty()
             && self.ops.is_empty()
             && self.state_edits.is_empty()
@@ -168,26 +168,26 @@ impl Pick {
     }
 
     /// 面の番号を map で付け替える（ピックアップの面の行）
-    pub(crate) fn shift_face_picks(&mut self, map: &dyn Fn(usize) -> Option<usize>) {
+    pub fn shift_face_picks(&mut self, map: &dyn Fn(usize) -> Option<usize>) {
         self.mc_picks.retain_mut(|m| m.map_face_surf(map));
         self.shift_rank_surf(map, false);
     }
 
     /// 多重構成の表の行の順位の、面（cb なら座標ブレーク）の行の番号を map で付け替える
     fn shift_rank_surf(&mut self, map: &dyn Fn(usize) -> Option<usize>, cb: bool) {
-        crate::state_table::remap_rank(&mut self.mc_rank, &|k| {
+        remap_rank(&mut self.mc_rank, &|k| {
             key_surf_of(k, cb).map(|i| map(i).map(|j| key_with_surf(k, j)))
         });
     }
 
     /// 座標ブレークの行のピックアップの座標ブレークの番号を map で付け替える
-    pub(crate) fn shift_cb_picks(&mut self, map: &dyn Fn(usize) -> Option<usize>) {
+    pub fn shift_cb_picks(&mut self, map: &dyn Fn(usize) -> Option<usize>) {
         self.mc_picks.retain_mut(|m| m.map_key_surf(map, true));
         self.shift_rank_surf(map, true);
     }
 
     /// 状態 n で変えた値があるか
-    pub(crate) fn has_state_values(&self, n: &str) -> bool {
+    pub fn has_state_values(&self, n: &str) -> bool {
         self.state_on.contains_key(n)
             || self.state_air.contains_key(n)
             || self.state_place.contains_key(n)
@@ -198,7 +198,7 @@ impl Pick {
     }
 
     /// 状態 n で変えた値をやめる
-    pub(crate) fn clear_state(&mut self, n: &str) {
+    pub fn clear_state(&mut self, n: &str) {
         self.state_on.remove(n);
         self.state_air.remove(n);
         self.state_place.remove(n);
@@ -213,7 +213,7 @@ impl Pick {
 
 impl Combo {
     /// ピックアップの並びの全部（組合せ・要素）に f を当てる
-    pub(crate) fn each_pick_list(&mut self, f: &mut dyn FnMut(&mut Vec<McPick>)) {
+    pub fn each_pick_list(&mut self, f: &mut dyn FnMut(&mut Vec<McPick>)) {
         for l in self.all() {
             if let Some(p) = self.get_mut(&l) {
                 f(&mut p.mc_picks);
@@ -253,7 +253,7 @@ impl Combo {
 
     /// 状態 name を足す（名前が空・同じ名前があれば何もしない）。from があればその状態の値を写す
     /// （OpticStudio の構成の挿入と同じく、今の構成の写し）。足した状態を今の状態にする。足したか
-    pub(crate) fn add_state(&mut self, name: &str, from: Option<&str>) -> bool {
+    pub fn add_state(&mut self, name: &str, from: Option<&str>) -> bool {
         let name = name.trim();
         if name.is_empty() || self.states.iter().any(|s| s == name) {
             return false;
@@ -276,7 +276,7 @@ impl Combo {
     }
 
     /// 状態 n を消す（状態ごとの値も）。今の状態なら基本に
-    pub(crate) fn remove_state(&mut self, n: &str) {
+    pub fn remove_state(&mut self, n: &str) {
         self.states.retain(|s| s != n);
         self.each_state_map(&mut |m| m.remove(n));
         self.each_pick_list(&mut |v| v.retain(|m| m.to != n && m.from != n));
@@ -286,7 +286,7 @@ impl Combo {
     }
 
     /// 状態 from の名前を to にする（空・同じ名前があれば誤り）
-    pub(crate) fn rename_state(&mut self, from: &str, to: &str) -> Result<(), String> {
+    pub fn rename_state(&mut self, from: &str, to: &str) -> Result<(), String> {
         let to = to.trim();
         if to.is_empty() {
             return Err(tr("The state name is empty").into());
@@ -310,14 +310,14 @@ impl Combo {
     }
 
     /// どれかの状態が絞りの面を変えているか
-    pub(crate) fn has_state_stop(&self) -> bool {
+    pub fn has_state_stop(&self) -> bool {
         self.all()
             .iter()
             .any(|l| self.get(l).is_some_and(|p| !p.state_stop.is_empty()))
     }
 
     /// 基本の絞り（要素の場所と要素の面の番号）。None は先頭に自動で置く絞り
-    pub(crate) fn base_stop(&self) -> Option<(Loc, usize)> {
+    pub fn base_stop(&self) -> Option<(Loc, usize)> {
         self.stop_face().or_else(|| {
             self.all()
                 .into_iter()
@@ -327,7 +327,7 @@ impl Combo {
     }
 
     /// 状態 st（None は基本）の絞り
-    pub(crate) fn stop_in(&self, st: Option<&str>) -> Option<(Loc, usize)> {
+    pub fn stop_in(&self, st: Option<&str>) -> Option<(Loc, usize)> {
         st.and_then(|n| {
             self.all().into_iter().find_map(|l| {
                 let i = *self.get(&l)?.state_stop.get(n)?;
@@ -338,7 +338,7 @@ impl Combo {
     }
 
     /// 状態 n の絞りを場所 loc の要素の面 i に（None なら状態の絞りをやめて基本の絞りに）
-    pub(crate) fn set_state_stop(&mut self, n: &str, at: Option<(Loc, usize)>) {
+    pub fn set_state_stop(&mut self, n: &str, at: Option<(Loc, usize)>) {
         for l in self.all() {
             if let Some(p) = self.get_mut(&l) {
                 p.state_stop.remove(n);
@@ -353,7 +353,7 @@ impl Combo {
 
     /// 状態 n で要素 p のブロックの surface_ops を置き換える並び（状態の絞りが無ければ None）: どこかの要素が状態の
     /// 絞りを持てば、基本の set_stop を外し、絞りの要素には set_stop を足す（set_stop はブロックの絞りより優先）
-    pub(crate) fn state_ops(&self, p: &Pick, n: &str) -> Option<Vec<SurfaceOp>> {
+    pub fn state_ops(&self, p: &Pick, n: &str) -> Option<Vec<SurfaceOp>> {
         let moved = self
             .all()
             .iter()
@@ -382,7 +382,7 @@ impl Combo {
 
     /// 状態 n の set のブロック id の項目に、状態の絞りの面（surface_ops）と面の上書き（surface_edits、基本の上書きに
     /// 状態の上書きを重ねたもの。状態の set はブロックの項目を丸ごと置き換える）を書く
-    pub(crate) fn state_faces(
+    pub fn state_faces(
         &self,
         p: &Pick,
         n: &str,
@@ -401,7 +401,7 @@ impl Combo {
 
     /// 状態 n の名前の写しに使える名前（「n 2」「n 3」…で、まだ無いもの）
     /// 状態 n を d だけ動かす（列の入れ替え。状態は名前で指すので値・ピックアップはそのまま）。動かしたか
-    pub(crate) fn move_state(&mut self, n: &str, d: isize) -> bool {
+    pub fn move_state(&mut self, n: &str, d: isize) -> bool {
         let Some(i) = self.states.iter().position(|s| s == n) else {
             return false;
         };
@@ -415,7 +415,7 @@ impl Combo {
     }
 
     /// 状態 n を状態 after のすぐ右に置く
-    pub(crate) fn place_state_after(&mut self, n: &str, after: &str) {
+    pub fn place_state_after(&mut self, n: &str, after: &str) {
         if let Some(i) = self.states.iter().position(|s| s == n) {
             let s = self.states.remove(i);
             let at = self
@@ -428,7 +428,7 @@ impl Combo {
     }
 
     /// 「Config N」の形の空いた名前
-    pub(crate) fn next_config_name(&self) -> String {
+    pub fn next_config_name(&self) -> String {
         let name = format!("Config {}", self.states.len() + 1);
         if self.states.contains(&name) {
             self.free_state_name(&name)
@@ -437,7 +437,7 @@ impl Combo {
         }
     }
 
-    pub(crate) fn free_state_name(&self, base: &str) -> String {
+    pub fn free_state_name(&self, base: &str) -> String {
         (2..)
             .map(|k| format!("{base} {k}"))
             .find(|s| !self.states.contains(s))
@@ -446,7 +446,7 @@ impl Combo {
 }
 
 /// 状態の名前 → 値の表（値の型によらずに写す・外す・名前を変える）
-trait StateMap {
+pub trait StateMap {
     fn copy(&mut self, from: &str, to: &str);
     fn remove(&mut self, n: &str);
     fn rename(&mut self, from: &str, to: &str);
@@ -462,6 +462,17 @@ impl<V: Clone> StateMap for BTreeMap<String, V> {
     fn rename(&mut self, from: &str, to: &str) {
         rename_key(self, from, to)
     }
+}
+
+/// 行の順位の鍵（行の名前）を f で付け替える（f が None なら変えない、Some(None) なら外す）
+pub fn remap_rank(m: &mut BTreeMap<String, u32>, f: &dyn Fn(&str) -> Option<Option<String>>) {
+    *m = std::mem::take(m)
+        .into_iter()
+        .filter_map(|(k, r)| match f(&k) {
+            None => Some((k, r)),
+            Some(n) => n.map(|n| (n, r)),
+        })
+        .collect();
 }
 
 #[cfg(test)]

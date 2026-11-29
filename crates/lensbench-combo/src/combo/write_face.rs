@@ -108,7 +108,7 @@ fn write_after(row: &mut SurfRow, key: &str, v: &Value) -> bool {
 
 impl Pick {
     /// 面の値の上書きを足す（同じ面・同じ値の前の上書きは置き換える）
-    pub(crate) fn set_edit(&mut self, surface: usize, field: &str, value: Value) {
+    pub fn set_edit(&mut self, surface: usize, field: &str, value: Value) {
         self.edits
             .retain(|e| !(e.surface == surface && e.field == field));
         self.edits.push(SurfEdit {
@@ -119,7 +119,7 @@ impl Pick {
     }
 
     /// 状態 n の面 surface の値 field の上書き（多重構成の表の面の行）
-    pub(crate) fn state_edit(&self, n: &str, surface: usize, field: &str) -> Option<&Value> {
+    pub fn state_edit(&self, n: &str, surface: usize, field: &str) -> Option<&Value> {
         self.state_edits
             .get(n)?
             .iter()
@@ -128,7 +128,7 @@ impl Pick {
     }
 
     /// 基本の面 surface の値 field の上書き
-    pub(crate) fn base_edit(&self, surface: usize, field: &str) -> Option<&Value> {
+    pub fn base_edit(&self, surface: usize, field: &str) -> Option<&Value> {
         self.edits
             .iter()
             .find(|e| e.surface == surface && e.field == field)
@@ -136,7 +136,7 @@ impl Pick {
     }
 
     /// 状態 n の面 surface の値 field を value にする（同じ面・同じ値の上書きは置き換える）
-    pub(crate) fn set_state_edit(&mut self, n: &str, surface: usize, field: &str, value: Value) {
+    pub fn set_state_edit(&mut self, n: &str, surface: usize, field: &str, value: Value) {
         let v = self.state_edits.entry(n.to_string()).or_default();
         v.retain(|e| !(e.surface == surface && e.field == field));
         v.push(SurfEdit {
@@ -151,7 +151,7 @@ impl Pick {
     }
 
     /// 状態 n の面 surface の値 field の上書きをやめる（基本の値に戻す）
-    pub(crate) fn clear_state_edit(&mut self, n: &str, surface: usize, field: &str) {
+    pub fn clear_state_edit(&mut self, n: &str, surface: usize, field: &str) {
         if let Some(v) = self.state_edits.get_mut(n) {
             v.retain(|e| !(e.surface == surface && e.field == field));
             if v.is_empty() {
@@ -162,7 +162,7 @@ impl Pick {
 
     /// 状態 n で使う面の上書き: 基本の上書きに状態の上書きを重ねたもの（状態の上書きが無ければ None）。
     /// プロジェクトの状態の set の surface_edits（ブロックの surface_edits を丸ごと置き換える）
-    pub(crate) fn edits_in(&self, n: &str) -> Option<Vec<SurfEdit>> {
+    pub fn edits_in(&self, n: &str) -> Option<Vec<SurfEdit>> {
         let own = self.state_edits.get(n).filter(|v| !v.is_empty())?;
         let mut out: Vec<SurfEdit> = self
             .edits
@@ -178,7 +178,7 @@ impl Pick {
     }
 
     /// 要素の面 rel（座標ブレークを除いた番号、系の並びの向き）の値 key を変える。中身に書けなければ面の上書き
-    pub(crate) fn write_face(&mut self, rel: usize, key: &str, value: Value) {
+    pub fn write_face(&mut self, rel: usize, key: &str, value: Value) {
         if self.write_source(rel, key, &value) {
             // 中身に書いた値を、前の上書きが隠さないように
             self.edits.retain(|e| !(e.surface == rel && e.field == key));
@@ -188,7 +188,7 @@ impl Pick {
     }
 
     /// 前に保存した面の上書きのうち、中身に書けるものを中身に移す（開いたとき。前は自作の玉の値も上書きだった）
-    pub(crate) fn bake_edits(&mut self) {
+    pub fn bake_edits(&mut self) {
         if self.edits.is_empty() {
             return;
         }
@@ -415,7 +415,7 @@ impl Pick {
 
 impl Pick {
     /// 面を足す（[`Self::insert_rows`]）。この要素の面の上書き・絞り・ソルブ・ピックアップは番号をずらして残す
-    pub(crate) fn insert_face(&mut self, pos: usize) -> Result<(), String> {
+    pub fn insert_face(&mut self, pos: usize) -> Result<(), String> {
         let n = self.lens_rows().len();
         self.insert_rows(pos)?;
         self.shift_faces(&|i| Some(if i >= pos { i + 1 } else { i }));
@@ -432,7 +432,7 @@ impl Pick {
     }
 
     /// 面を消す（[`Self::delete_rows`]）。消した面の上書き・操作は外し、後ろの面の番号を詰める
-    pub(crate) fn delete_face(&mut self, rel: usize) -> Result<(), String> {
+    pub fn delete_face(&mut self, rel: usize) -> Result<(), String> {
         self.delete_rows(rel)?;
         self.shift_faces(&|i| match i.cmp(&rel) {
             std::cmp::Ordering::Less => Some(i),
@@ -443,7 +443,7 @@ impl Pick {
     }
 
     /// この要素の面（座標ブレークを除く番号）を map で付け替える。None になった面の上書き・操作は外す
-    pub(crate) fn shift_faces(&mut self, map: &dyn Fn(usize) -> Option<usize>) {
+    pub fn shift_faces(&mut self, map: &dyn Fn(usize) -> Option<usize>) {
         let remap = |v: &mut Vec<SurfEdit>| {
             // 座標ブレークの上書きは座標ブレークの番号なので面の付け替えでは変えない
             v.retain_mut(|e| match map(e.surface) {
@@ -483,14 +483,14 @@ impl Pick {
 /// 面の並びの行を付け替えた（足す・消す・種類を変える）ときの、面（座標ブレークを除く番号）と座標ブレーク
 /// （座標ブレークだけの番号）の付け替え。添字は前の番号、値は後の番号（無くなれば None）
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct RowRemap {
+pub struct RowRemap {
     pub face: Vec<Option<usize>>,
     pub cb: Vec<Option<usize>>,
 }
 
 impl RowRemap {
     /// old・new は前と後の行ごとの座標ブレークか、row は前の行 → 後の行。種類が変わった行は無くなる
-    pub(crate) fn of(old: &[bool], new: &[bool], row: &dyn Fn(usize) -> Option<usize>) -> RowRemap {
+    pub fn of(old: &[bool], new: &[bool], row: &dyn Fn(usize) -> Option<usize>) -> RowRemap {
         let index =
             |kinds: &[bool], r: usize| kinds[..r].iter().filter(|&&c| c == kinds[r]).count();
         let mut out = RowRemap {
@@ -511,23 +511,23 @@ impl RowRemap {
     }
 
     /// 番号が変わらない
-    pub(crate) fn is_identity(&self) -> bool {
+    pub fn is_identity(&self) -> bool {
         let same = |v: &[Option<usize>]| v.iter().enumerate().all(|(i, x)| *x == Some(i));
         same(&self.face) && same(&self.cb)
     }
 
-    pub(crate) fn face_of(&self, i: usize) -> Option<usize> {
+    pub fn face_of(&self, i: usize) -> Option<usize> {
         self.face.get(i).copied().flatten()
     }
 
-    pub(crate) fn cb_of(&self, i: usize) -> Option<usize> {
+    pub fn cb_of(&self, i: usize) -> Option<usize> {
         self.cb.get(i).copied().flatten()
     }
 }
 
 impl Pick {
     /// 面の並びの行ごとの座標ブレークか
-    pub(crate) fn cb_rows(&self) -> Vec<bool> {
+    pub fn cb_rows(&self) -> Vec<bool> {
         self.surfs
             .iter()
             .map(|r| r.kind == SurfKind::Coordbrk)
@@ -536,7 +536,7 @@ impl Pick {
 
     /// 面の並びの行を足した（add）・消した（del）・種類を変えた後に、前の行の種類 before から番号を付け替える。
     /// 変わったらその付け替え
-    pub(crate) fn rows_changed(
+    pub fn rows_changed(
         &mut self,
         before: &[bool],
         add: Option<usize>,
@@ -559,7 +559,7 @@ impl Pick {
 
     /// この要素の面・座標ブレークの番号を m で付け替える（上書き・ピックアップ・絞り・自分の面の操作）。
     /// ほかの要素からの参照は [`Combo::shift_block_refs`]・[`Combo::shift_block_cb_refs`]
-    pub(crate) fn shift_rows(&mut self, m: &RowRemap) {
+    pub fn shift_rows(&mut self, m: &RowRemap) {
         self.shift_faces(&|i| m.face_of(i));
         let remap = |v: &mut Vec<SurfEdit>| {
             v.retain_mut(|e| {
@@ -598,7 +598,7 @@ fn map_refs(o: &mut SurfaceOp, f: &dyn Fn(&mut BlockRef) -> bool) -> bool {
 
 impl Combo {
     /// 要素 id の面を map で付け替えたとき、ほかの要素の操作（{"block": id, "surface": i}）も合わせる
-    pub(crate) fn shift_block_refs(&mut self, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
+    pub fn shift_block_refs(&mut self, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
         fn walk(ps: &mut [Pick], f: &dyn Fn(&mut BlockRef) -> bool) {
             for p in ps {
                 p.ops.retain_mut(|o| map_refs(o, f));
@@ -637,7 +637,7 @@ impl Combo {
 
     /// 要素 id の座標ブレークを map で付け替えたとき、操作の座標ブレークの参照（coordbrk のブロックの面、自分のも）
     /// も合わせる
-    pub(crate) fn shift_block_cb_refs(&mut self, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
+    pub fn shift_block_cb_refs(&mut self, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
         fn walk(ps: &mut [Pick], f: &dyn Fn(&mut BlockRef) -> bool) {
             for p in ps {
                 p.ops.retain_mut(|o| map_refs(o, f));
@@ -657,7 +657,7 @@ impl Combo {
     }
 
     /// 要素 id の行を m で付け替えたとき、ほかの要素からの面・座標ブレークの参照を合わせる
-    pub(crate) fn shift_row_refs(&mut self, id: &str, m: &RowRemap) {
+    pub fn shift_row_refs(&mut self, id: &str, m: &RowRemap) {
         if id.is_empty() || m.is_identity() {
             return;
         }
@@ -668,7 +668,7 @@ impl Combo {
 
 impl Combo {
     /// 要素（分岐の先も）の前に保存した面の上書きのうち、中身に書けるものを中身に移す（開いたとき）
-    pub(crate) fn bake_edits(&mut self) {
+    pub fn bake_edits(&mut self) {
         fn walk(ps: &mut [Pick]) {
             for p in ps {
                 p.bake_edits();

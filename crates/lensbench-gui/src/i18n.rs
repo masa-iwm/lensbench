@@ -51,6 +51,8 @@ pub(crate) fn set(l: Lang) {
         x => x,
     };
     CURRENT.store(if l == Lang::En { 1 } else { 0 }, Ordering::Relaxed);
+    // 組合せのクレートの文言もこの表で訳す
+    lensbench_combo::i18n::install(tr);
     // 計算側の誤りの文も同じ言語に（訳の表は lensbench-lang）
     lensbench_lang::register();
     lensbench_core::i18n::set_lang(if l == Lang::En {
@@ -217,7 +219,9 @@ mod tests {
     fn keys_in_source() -> Vec<String> {
         // src の下を全部（app/ などの下のフォルダも）
         let mut files = Vec::new();
-        let mut dirs = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+        // 組合せのクレート（lensbench-combo）の文言もこの表で訳す
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut dirs = vec![root.join("src"), root.join("../lensbench-combo/src")];
         while let Some(d) = dirs.pop() {
             for e in std::fs::read_dir(d).unwrap() {
                 let p = e.unwrap().path();

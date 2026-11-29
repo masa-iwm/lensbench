@@ -1,6 +1,8 @@
 //! [`crate::combo`] の試験
 
 use super::*;
+use crate::sysset::{Aiming, WavePt};
+use serde_json::json;
 
 /// ポータブル保存の相対パス: 機構部品のカタログのパスも写す
 #[test]
@@ -945,4 +947,34 @@ fn custom_semi_diameter_can_go_back_to_zero() {
     h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowDown);
     h.run_steps(2);
     assert_eq!(h.state().0, 0.0);
+}
+
+/// 座標ブレークの状態の値は、状態の表の行に座標ブレークの番号で出る（無視と、0 でない偏心の並びだけ）
+#[test]
+fn state_coordbrk_rows() {
+    let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
+        "blocks": [{ "type": "stop", "semi": 3 }, { "type": "air", "t": 5 },
+          { "type": "surfaces", "id": "S", "surfaces": [{ "coordbrk": [0, 0, 0, 0, 0] }] },
+          { "type": "air", "t": 30 }],
+        "states": [
+          { "name": "A", "set": { "S": { "surface_edits": [
+              { "surface": 0, "coordbrk": true, "fields": { "ignore": true } },
+              { "surface": 0, "coordbrk": true, "fields": { "cb": [0.5, 0, 0, 0, 0] } }] } } },
+          { "name": "B" }] });
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let c = Combo::from_project(&v, &root).unwrap();
+    // 表の行: 座標ブレークの無視と、偏心 dx（0 でない並びの番号だけ）
+    let rows: Vec<String> = crate::state_table::face_rows(&c);
+    assert!(
+        rows.iter().any(|r| r.contains("coordinate break 1 ignore")),
+        "{rows:?}"
+    );
+    assert!(
+        rows.iter().any(|r| r.contains("coordinate break 1 dx")),
+        "{rows:?}"
+    );
+    assert!(
+        !rows.iter().any(|r| r.contains("coordinate break 1 dy")),
+        "{rows:?}"
+    );
 }

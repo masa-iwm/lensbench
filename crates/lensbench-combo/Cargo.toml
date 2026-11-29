@@ -1,0 +1,25 @@
+[package]
+name = "lensbench-combo"
+description = "The catalog lens combination document of lensbench (elements, system settings and states) and its project file, independent of the screen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lensbench-core = { path = "../lensbench-core" }
+lensbench-project = { path = "../lensbench-project" }
+lensbench-formats = { path = "../lensbench-formats" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+serde = { version = "1", features = ["derive"] }
+# 時計（wasm の std::time::Instant は使えない）
+web-time = "1"
+
+[dev-dependencies]
+# 試験で組合せのプロジェクトを展開・下書きのレイアウトにする
+lensbench-design = { path = "../lensbench-design" }
+lensbench-engine = { path = "../lensbench-engine" }

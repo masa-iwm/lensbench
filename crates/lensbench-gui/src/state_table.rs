@@ -19,7 +19,7 @@ use crate::theme;
 mod picks;
 mod sheet_view;
 pub(crate) use picks::{
-    drop_unused_groups, from_json as picks_from_json, order_from_json, order_json, remap_rank,
+    drop_unused_groups, from_json as picks_from_json, order_from_json, order_json,
     to_json as picks_json, zgroup_removed,
 };
 #[cfg(test)]

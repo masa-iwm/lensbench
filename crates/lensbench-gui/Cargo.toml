@@ -38,6 +38,8 @@ lensbench-core = { path = "../lensbench-core" }
 lensbench-lang = { path = "../lensbench-lang" }
 # 計算は serve と同じ API（lensbench_engine::Session）をプロセス内で呼ぶ
 lensbench-engine = { path = "../lensbench-engine" }
+# 組合せの文書（画面に依らない値とプロジェクトへの書き出し）
+lensbench-combo = { path = "../lensbench-combo" }
 # 組み込みの解析の結果の型（図が読む）
 lensbench-analysis = { path = "../lensbench-analysis" }
 lensbench-cad = { path = "../lensbench-cad" }

@@ -2,7 +2,7 @@
 
 /// .zmx の絞りの面と像面の番号（読めなければ None）。ファイルの更新時刻ごとに覚えておく（図を描くたびに呼ぶので）。
 /// 更新時刻の読み出し（stat）も 1 秒に 1 回まで（1 フレームに何十回も呼ばれ、ネットワークの上では遅い）
-pub(crate) fn zmx_stop_info(path: &str) -> Option<(usize, usize)> {
+pub fn zmx_stop_info(path: &str) -> Option<(usize, usize)> {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
     /// 更新時刻、確かめた時刻、値

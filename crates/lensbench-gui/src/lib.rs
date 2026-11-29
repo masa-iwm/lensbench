@@ -18,10 +18,8 @@ mod chrome;
 mod coat_defs;
 mod combo;
 mod combo_doc;
-mod combo_from;
-mod combo_groups;
-mod combo_reshape;
-mod combo_split;
+/// 組合せの取り込み・分け方・組み直し・群（画面に依らない所は lensbench-combo）
+use lensbench_combo::{combo_from, combo_groups};
 mod combo_tree;
 mod crash;
 mod export_table;

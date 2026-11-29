@@ -586,7 +586,7 @@ fn state_surface_edits_round_trip() {
 }
 
 /// 座標ブレークの状態の値（surface_edits の coordbrk）: 要素の上書きの「cb:」の項目に読み、書き戻すと同じ形。
-/// 展開した系では状態ごとに座標ブレークの無視・偏心が変わる。表の行は座標ブレークの番号で出る
+/// 展開した系では状態ごとに座標ブレークの無視・偏心が変わる（表の行は GUI の state_table の試験）
 #[test]
 fn state_coordbrk_edits_round_trip() {
     use lensbench_project::{expand, Env, ExpandOpts, Project};
@@ -630,20 +630,6 @@ fn state_coordbrk_edits_round_trip() {
     assert!(a.surfaces[j].ignore && !b.surfaces[j].ignore);
     assert_eq!(a.surfaces[j].cb()[0], 0.5);
     assert_eq!(b.surfaces[j].cb()[0], 0.0);
-    // 表の行: 座標ブレークの無視と、偏心 dx（0 でない並びの番号だけ）
-    let rows: Vec<String> = crate::state_table::face_rows(&c);
-    assert!(
-        rows.iter().any(|r| r.contains("coordinate break 1 ignore")),
-        "{rows:?}"
-    );
-    assert!(
-        rows.iter().any(|r| r.contains("coordinate break 1 dx")),
-        "{rows:?}"
-    );
-    assert!(
-        !rows.iter().any(|r| r.contains("coordinate break 1 dy")),
-        "{rows:?}"
-    );
 }
 
 /// 状態ごとの絞りの面（多重構成の STPS）: 状態の set の surface_ops に set_stop を足して書き、読み戻すと同じ。

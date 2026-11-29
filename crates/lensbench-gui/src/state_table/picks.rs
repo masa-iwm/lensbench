@@ -250,19 +250,7 @@ fn index_of(k: &str, head: &str) -> Option<usize> {
     k.strip_prefix(head)?.strip_prefix(':')?.parse().ok()
 }
 
-/// 行の順位の鍵（行の名前）を f で付け替える（f が None なら変えない、Some(None) なら外す）
-pub(crate) fn remap_rank(
-    m: &mut BTreeMap<String, u32>,
-    f: &dyn Fn(&str) -> Option<Option<String>>,
-) {
-    *m = std::mem::take(m)
-        .into_iter()
-        .filter_map(|(k, r)| match f(&k) {
-            None => Some((k, r)),
-            Some(n) => n.map(|n| (n, r)),
-        })
-        .collect();
-}
+pub(crate) use lensbench_combo::combo::remap_rank;
 
 /// 番号で指す行（`head:i`）の順位の鍵を map で付け替える（消えた番号は外す）
 pub(super) fn remap_index_rank(
