@@ -381,8 +381,9 @@ impl Analysis for Psf {
         if p.device != HuygensDevice::Auto && !p.huygens {
             lensbench_core::invalid!("setting device is for the Huygens PSF (give huygens too)");
         }
-        let mut rows = Vec::new();
-        for i in fields(s, p.field)? {
+        // 視野ごとに独立なので FFT PSF は並列に（視野の中も行・列ごとに並列。値はスレッド数によらず同じ）。
+        // Huygens は GPU で和を取ることがあるので視野の順に
+        let one = |i: usize| -> Result<(usize, Result<(usize, psf::Psf)>)> {
             let pa = pol_amp(s, i, w, p.polarization)?;
             let pa = pa.as_ref().map(|a| a as &dyn PupilAmp);
             let r = if p.huygens {
@@ -406,8 +407,14 @@ impl Analysis for Psf {
                 };
                 psf::psf_with(s, FieldSel::Index(i), Waves::all_or(w), o, pa)
             };
-            rows.push((i, r.map(|r| (i, r))));
-        }
+            Ok((i, r.map(|r| (i, r))))
+        };
+        let fl = fields(s, p.field)?;
+        let rows = if p.huygens {
+            fl.iter().map(|&i| one(i)).collect::<Result<Vec<_>>>()?
+        } else {
+            lensbench_core::par::try_map(&fl, |&i| one(i))?
+        };
         for (i, r) in skip_vignetted(rows, &mut warn)? {
             crate::huygens::push_device(&mut dev, r.device.as_deref());
             axes.push(PsfAxes {
