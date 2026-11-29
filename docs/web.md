@@ -127,16 +127,21 @@ Google の登録:
 2. OAuth 同意画面を作る（スコープは `https://www.googleapis.com/auth/drive.file` だけ。自分だけで使うなら
    テストユーザーに自分を足す）
 3. 認証情報で OAuth クライアント ID（ウェブ アプリケーション）を作る。「承認済みの JavaScript 生成元」にページの
-   オリジン、「承認済みのリダイレクト URI」に `<ページの URL>/cloud.html` を足す
+   オリジン、「承認済みのリダイレクト URI」にログインの窓の URL（下の注意）を足す
 4. 認証情報で API キーを作り、Google Picker API と HTTP リファラー（ページのオリジン）に限る
 5. 組み立ての設定に入れる: OAuth のクライアント ID を `LENSBENCH_GOOGLE_CLIENT_ID`、API キーを `LENSBENCH_GOOGLE_API_KEY`、
    プロジェクトの番号（ダッシュボードの「プロジェクト情報」の「プロジェクト番号」）を `LENSBENCH_GOOGLE_APP_ID`
+
+リダイレクト URI は、ログインの窓がブラウザのアドレス欄で実際に開く URL（`?` より前）と一字一句同じにする。
+GitHub Pages では `<ページの URL>/cloud.html`、Cloudflare Pages は `.html` を外した URL に転送するので
+`<ページの URL>/cloud`。迷ったら両方を足す。食い違うと Google は `redirect_uri_mismatch`、Microsoft は
+「redirect_uri is not valid」で止まる。
 
 Microsoft の登録:
 
 1. Microsoft Entra 管理センター（か Azure ポータル）の「アプリの登録」で新しく登録する。アカウントの種類は
    「任意の組織のディレクトリ内のアカウントと個人の Microsoft アカウント」
-2. プラットフォームに「シングルページ アプリケーション」を足し、リダイレクト URI を `<ページの URL>/cloud.html` にする
+2. プラットフォームに「シングルページ アプリケーション」を足し、リダイレクト URI にログインの窓の URL（下の注意）を足す
 3. API のアクセス許可に Microsoft Graph の委任された `Files.ReadWrite`・`offline_access`・`openid` を足す
    （個人のアカウントの File Picker は `OneDrive.ReadWrite` も求める）
 4. 組み立ての設定に入れる: 「概要」の「アプリケーション（クライアント）ID」を `LENSBENCH_ONEDRIVE_CLIENT_ID`
