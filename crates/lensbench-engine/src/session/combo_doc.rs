@@ -165,7 +165,9 @@ pub(super) fn combo_get(sess: &Session) -> Result<Value, RpcErr> {
         Some(c) => serde_json::to_value(&*c).map_err(|e| RpcErr::app(e.to_string()))?,
         None => Value::Null,
     };
-    Ok(json!({ "combo": combo, "rev": sess.rev() }))
+    let mut v = json!({ "combo": combo, "rev": sess.rev() });
+    add_history(sess, &mut v);
+    Ok(v)
 }
 
 /// `combo_set` {combo, glass_dirs, lens_catalogs}: 組合せを置いて読む（前の系は元に戻す段に）

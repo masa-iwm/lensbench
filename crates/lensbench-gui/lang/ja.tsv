@@ -2232,6 +2232,10 @@ Field width x	視野の幅 x
 Field width y	視野の幅 y
 Undo: {}	元に戻す: {}
 Redo: {}	やり直す: {}
+Set {}	{} を設定
+Edit surfaces (serve)	面の編集（serve）
+Reload {}	{} を再読み込み
+Undone through serve to a system that is not this combination; the window keeps the combination	serve で組合せでないシステムまで戻しました。ウィンドウは組合せのままです
 Frequency x	周波数 x
 Frequency y	周波数 y
 Surface MTF	Surface MTF

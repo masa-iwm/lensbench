@@ -1,6 +1,7 @@
 //! 元に戻す・やり直す。1 本の履歴で、今の文書の中の段（組合せの段）の先に、文書を替えた段（新規・開く）が続く。
-//! 文書を替えた段を戻すと前の文書（とその中の段）に戻る。段は GUI が持ち、組合せを変えて組み直すと serve の段にも
-//! 同じ名前で積む（serve の history・undo からも GUI の変更が見え、戻すと GUI が追う）
+//! 文書を替えた段を戻すと前の文書（とその中の段）に戻る。組合せの文書の中の段は serve の段 1 本: GUI で変えて組み直すと
+//! その名前で serve の段に積み、元に戻す・やり直すは serve の undo・redo（[`ServeHist`]。serve の外から戻しても同じ段）。
+//! GUI の組合せの段（[`ComboHist`]）は、変更を落ち着いたところで 1 段にまとめて名前を付ける役
 
 use super::*;
 use lensbench_core::history::History;
@@ -14,7 +15,10 @@ pub(crate) use hist_names::Step;
 /// 組合せの元に戻す・やり直す段（組合せの系の変更は GUI の組合せのデータなので、ここで積む）。段ごとに変更の名前
 #[derive(Default)]
 pub(super) struct ComboHist {
+    /// まだ serve に積んでいない段（組み直す前の変更。組み直して serve に積んだら消す、[`Self::sent_to_serve`]）
     hist: History<Combo, Step>,
+    /// serve の段より前の段（serve に初めて読む前の変更。serve の段が尽きたらここで戻す）
+    base: History<Combo, Step>,
     /// 次に積む段の操作の種類（[`App::update`] が操作の前に決める。積んだら・変わらなければ消す）
     pub(super) kind: Option<&'static str>,
     /// 最後に段に積んだ（落ち着いた）組合せ
@@ -28,6 +32,107 @@ pub(super) struct ComboHist {
     pub(super) serve_step: Option<String>,
     /// 次に積む段は serve から追った変更（serve の段には積まない、[`Core::followed`]）
     pub(super) from_serve: bool,
+    /// この組合せを serve に読んだ後（次の読み込みで serve の段を空にしない。開いた・作った・文書の段で戻した組合せは
+    /// false で、最初の読み込みで serve の段を空から）
+    pub(super) serve_keep: bool,
+    /// serve の段に積んだ GUI の段（名前と変わった所。serve の一覧の `{"gui": 名前}` に当てる。新しい方が後ろ）
+    pub(super) sent: Vec<Step>,
+}
+
+/// [`ComboHist::sent`] に覚えておく段の数（serve の段の上限と同じ）
+const SENT_KEEP: usize = 100;
+
+/// serve の元に戻す段の写し（serve の返事の `undo_list`・`redo_list` から。段の名前と、GUI が初めて見た時刻）
+#[derive(Default)]
+pub(super) struct ServeHist {
+    undo: Vec<Step>,
+    redo: Vec<Step>,
+}
+
+impl ServeHist {
+    /// 返事 v に段の一覧があれば写す（古い方から名前が同じ段は時刻を引き継ぐ。GUI が積んだ段は sent の名前・変わった所）
+    pub(super) fn absorb(&mut self, v: &Value, sent: &[Step]) {
+        let (Some(u), Some(r)) = (v["undo_list"].as_array(), v["redo_list"].as_array()) else {
+            return;
+        };
+        let carry = |old: &[Step], new: &[Value]| -> Vec<Step> {
+            let pool: Vec<&Step> = old
+                .iter()
+                .rev()
+                .chain(self.undo.iter().chain(&self.redo))
+                .collect();
+            let mut out: Vec<Step> = new
+                .iter()
+                .rev()
+                .enumerate()
+                .map(|(i, l)| {
+                    let t = serve_step_title(l);
+                    let gui = l["gui"]
+                        .as_str()
+                        .and_then(|g| sent.iter().rev().find(|s| s.title == g));
+                    let mut s = gui
+                        .cloned()
+                        .unwrap_or_else(|| Step::new(t.clone(), Vec::new()));
+                    if let Some(o) = pool.get(i).filter(|o| o.title == t) {
+                        s.at = o.at;
+                    }
+                    s
+                })
+                .collect();
+            out.reverse();
+            out
+        };
+        let undo = carry(&self.undo, u);
+        let redo = carry(&self.redo, r);
+        (self.undo, self.redo) = (undo, redo);
+    }
+
+    /// 段（元に戻す段は新しい順、やり直す段は次の順）
+    pub(super) fn list(&self, back: bool) -> &[Step] {
+        if back {
+            &self.undo
+        } else {
+            &self.redo
+        }
+    }
+
+    /// 段を空に（別の文書を開いた）
+    pub(super) fn clear(&mut self) {
+        *self = ServeHist::default();
+    }
+}
+
+/// serve の段の名前（`undo_list` の 1 つ）を一覧の 1 行に
+pub(super) fn serve_step_title(l: &Value) -> String {
+    let names = |v: &Value| -> String {
+        v.as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default()
+    };
+    if let Some(s) = l["gui"].as_str() {
+        return s.to_string();
+    }
+    if l.get("set").is_some() {
+        return trf("Set {}", &[&names(&l["set"])]);
+    }
+    if l.get("edit").is_some() {
+        return tr("Edit surfaces (serve)").into();
+    }
+    if l.get("combo").is_some() {
+        return tr("From serve").into();
+    }
+    if let Some(f) = l["open"].as_str() {
+        return trf("Open {}", &[&f]);
+    }
+    if let Some(f) = l["reload"].as_str() {
+        return trf("Reload {}", &[&f]);
+    }
+    l.to_string()
 }
 
 /// 文書の写し（新規・開くの前の状態。戻すときに当てる）
@@ -108,13 +213,25 @@ impl ComboHist {
             if !std::mem::take(&mut self.from_serve) {
                 self.serve_step = Some(what.title.clone());
             }
+            // 新しく変えたら、どの層のやり直す段も捨てる（serve のやり直す段は次に積んだときに serve が捨てる）
+            self.base.clear_redo();
+            self.sent.push(what.clone());
+            let over = self.sent.len().saturating_sub(SENT_KEEP);
+            self.sent.drain(..over);
             self.hist.record(last, what);
         }
     }
 
-    /// 段が無い（開いた・作ったばかりの文書）
-    pub(super) fn fresh(&self) -> bool {
-        self.hist.is_empty(true) && self.hist.is_empty(false)
+    /// まだ段にしていない変更がある（最後に落ち着いた組合せと今の組合せが違う）
+    pub(super) fn pending(&self, cur: &Combo) -> bool {
+        self.last.as_ref().is_some_and(|l| l != cur)
+    }
+
+    /// serve の段を戻した・進めた後の組合せ c を、段にせずに今の組合せにする
+    pub(super) fn adopt(&mut self, c: &Combo) {
+        self.last = Some(c.clone());
+        self.last_at.set(None);
+        self.serve_step = None;
     }
 
     pub(super) fn can(&self, cur: &Combo, rev: u64, back: bool) -> bool {
@@ -140,27 +257,65 @@ impl ComboHist {
         self.hist.labels(back).cloned().collect()
     }
 
-    /// n 段戻す（back）・やり直す。戻した後の組合せ
+    /// まだ serve に積んでいない段を n 段戻す（back）・やり直す。戻した後の組合せ（組み直すと、残った変更を
+    /// 一番上の段の名前で serve に積む）
     pub(super) fn step(&mut self, cur: &Combo, back: bool, n: usize) -> Option<Combo> {
         self.commit(cur);
-        let mut c = cur.clone();
-        let mut moved = false;
-        for _ in 0..n.max(1) {
-            let Some((x, what)) = self.hist.pop(back) else {
-                break;
-            };
-            let t = if back { "Undo: {}" } else { "Redo: {}" };
-            self.serve_step = Some(trf(t, &[&what.title]));
-            self.hist.pass(back, (std::mem::replace(&mut c, x), what));
-            moved = true;
-        }
-        if !moved {
-            return None;
-        }
+        let c = walk(&mut self.hist, cur, back, n)?;
+        self.serve_step = self.hist.top(true).map(|t| t.1.title.clone());
         self.last = Some(c.clone());
         self.last_at.set(None);
         Some(c)
     }
+
+    /// serve の段より前の段を n 段戻す・やり直す（戻した組合せは serve の段を空から読む）
+    pub(super) fn step_base(&mut self, cur: &Combo, back: bool, n: usize) -> Option<Combo> {
+        let c = walk(&mut self.base, cur, back, n)?;
+        self.serve_keep = false;
+        self.serve_step = None;
+        self.last = Some(c.clone());
+        self.last_at.set(None);
+        Some(c)
+    }
+
+    /// 組合せを serve に読みに出した: push（段に積む・段をそのまま）なら、まだ積んでいない段は serve の 1 段に
+    /// なったので消す。push でない（serve の段を空から）なら、serve の段より前の段に移す
+    pub(super) fn sent_to_serve(&mut self, push: bool) {
+        let mut h = std::mem::take(&mut self.hist);
+        if !push {
+            let mut v = Vec::new();
+            while let Some(x) = h.pop(true) {
+                v.push(x);
+            }
+            for x in v.into_iter().rev() {
+                self.base.pass(false, x);
+            }
+        }
+    }
+
+    /// serve の段より前の段・まだ積んでいない段の名前（元に戻す段は新しい順、やり直す段は次の順）
+    pub(super) fn base_list(&self, back: bool) -> Vec<Step> {
+        self.base.labels(back).cloned().collect()
+    }
+
+    /// まだ serve に積んでいない変更がある（段・段にしていない変更）
+    pub(super) fn unsent(&self, cur: &Combo) -> bool {
+        !self.hist.is_empty(true) || self.pending(cur)
+    }
+}
+
+/// 段 h を n 段戻す（back）・やり直す: 今の組合せ cur を反対の段に積み、戻した先の組合せ（段が無ければ None）
+fn walk(h: &mut History<Combo, Step>, cur: &Combo, back: bool, n: usize) -> Option<Combo> {
+    let mut c = cur.clone();
+    let mut moved = false;
+    for _ in 0..n.max(1) {
+        let Some((x, what)) = h.pop(back) else {
+            break;
+        };
+        h.pass(back, (std::mem::replace(&mut c, x), what));
+        moved = true;
+    }
+    moved.then_some(c)
 }
 
 /// 文書を替えた段の履歴
@@ -288,6 +443,9 @@ impl Core {
     fn apply_snap(&mut self, n: NewSnap) -> (Option<Value>, Option<PathBuf>) {
         self.doc.combo = n.combo;
         self.combo_hist = n.combo_hist;
+        // serve の段は今の文書のもの: 戻した文書は serve の段を空から
+        self.combo_hist.serve_keep = false;
+        self.serve_hist.clear();
         self.loc.built = n.built;
         self.loc.built_combo = n.built_combo;
         self.loc.combo_path = n.combo_path;
@@ -352,7 +510,10 @@ impl Core {
         if let Some((h, _)) = &self.popup_doc.copies.recv.hist {
             return h.can[usize::from(!back)];
         }
-        self.combo_hist.can(&self.doc.combo, self.doc.rev, back)
+        let inner = self.combo_hist.can(&self.doc.combo, self.doc.rev, back)
+            || !self.serve_list(back).is_empty()
+            || !self.combo_hist.base_list(back).is_empty();
+        inner
             || if back {
                 !self.docs.hist.is_empty(true)
             } else {
@@ -360,12 +521,39 @@ impl Core {
             }
     }
 
-    /// 元に戻す・やり直す段の名前（元に戻す段は新しい順、やり直す段は次の順）。文書の中の段の後に、文書を替えた段
+    /// 文書の中の元に戻せる段の数（まだ serve に積んでいない段・serve の段・serve の段より前の段）
+    pub(super) fn combo_depth(&self) -> usize {
+        self.combo_hist.list(true).len()
+            + self.serve_list(true).len()
+            + self.combo_hist.base_list(true).len()
+    }
+
+    /// 今使える serve の段（serve の場の組合せのとき。やり直すは、まだ serve に積んでいない変更が無いときだけ）
+    fn serve_list(&self, back: bool) -> &[Step] {
+        let ok = self.serve_doc()
+            && (back
+                || !self.combo_hist.unsent(&self.doc.combo)
+                    && self.loc.built_combo.get() == Some(&self.doc.combo));
+        if ok {
+            self.serve_hist.list(back)
+        } else {
+            &[]
+        }
+    }
+
+    /// 元に戻す・やり直す段の名前（元に戻す段は新しい順、やり直す段は次の順）。文書の中の段の後に、文書を替えた段。
+    /// 文書の中の段は、元に戻す順に、まだ serve に積んでいない段・serve の段・serve の段より前の段
     pub(super) fn undo_list(&self, back: bool) -> Vec<Step> {
         if let Some((h, got)) = &self.popup_doc.copies.recv.hist {
             return h.steps(back, *got);
         }
-        let mut out = self.combo_hist.list(back);
+        let serve = self.serve_list(back).to_vec();
+        let (local, base) = (self.combo_hist.list(back), self.combo_hist.base_list(back));
+        let mut out: Vec<Step> = if back {
+            [local, serve, base].concat()
+        } else {
+            [base, serve, local].concat()
+        };
         let doc = if back || self.doc_redo_ok() {
             self.docs.hist.top(back)
         } else {
@@ -375,12 +563,25 @@ impl Core {
         out
     }
 
-    /// n 段元に戻す（back）・やり直す（Ctrl+Z・Ctrl+Y、編集メニューの一覧）。文書の中の段より先を選ぶと、文書を替えた段
+    /// n 段元に戻す（back）・やり直す（Ctrl+Z・Ctrl+Y、編集メニューの一覧）。文書の中の段より先を選ぶと、文書を替えた段。
+    /// 1 回で動かすのは 1 つの層の中だけ（まだ serve に積んでいない段・serve の段・serve の段より前の段。層を越える分は
+    /// もう一度選ぶ）。まだ積んでいない段と serve より前の段はその場で戻し、serve の段は serve の undo・redo を送る
     pub(super) fn undo(&mut self, back: bool, n: usize) {
         // 戻して要素が減っても「外しました」は出さない
         self.combo_census = None;
-        let k = self.combo_hist.list(back).len();
-        if n.max(1) > k {
+        self.combo_hist.commit(&self.doc.combo);
+        let n = n.max(1);
+        let (local, serve, base) = (
+            self.combo_hist.list(back).len(),
+            self.serve_list(back).len(),
+            self.combo_hist.base_list(back).len(),
+        );
+        // 元に戻すは まだ積んでいない段 → serve → それより前、やり直すはその逆
+        let order: [u8; 3] = if back { [0, 1, 2] } else { [2, 1, 0] };
+        let Some(layer) = order
+            .into_iter()
+            .find(|l| [local, serve, base][usize::from(*l)] > 0)
+        else {
             if !self.step_doc(back) {
                 self.info(tr(if back {
                     "Nothing to undo"
@@ -389,14 +590,67 @@ impl Core {
                 }));
             }
             return;
+        };
+        let k = [local, serve, base][usize::from(layer)];
+        if layer == 1 {
+            // 組み直しを読み終えてから送る（[`Core::send_undo`]）
+            self.pending_undo = Some((back, n.min(k)));
+            return;
         }
-        if let Some(c) = self.combo_hist.step(&self.doc.combo, back, n) {
+        let c = if layer == 0 {
+            self.combo_hist.step(&self.doc.combo, back, n.min(k))
+        } else {
+            self.serve_hist.clear();
+            self.combo_hist.step_base(&self.doc.combo, back, n.min(k))
+        };
+        if let Some(c) = c {
             self.doc.combo = c;
             if !self.s.auto_build {
                 self.build_combo(self.doc.combo.project());
             }
             self.info(tr(if back { "Undone" } else { "Redone" }));
         }
+    }
+
+    /// 今の文書が serve の場の組合せ（読み込んだ系が組合せのファイル）。中の段は serve の段
+    pub(super) fn serve_doc(&self) -> bool {
+        self.loc.combo_path.is_some() && self.loc.file == self.loc.combo_path
+    }
+
+    /// 頼んだ元に戻す・やり直すを、前の組み直しを読み終えてから serve に送る（画面ごと）
+    pub(super) fn send_undo(&mut self) {
+        let Some((back, n)) = self.pending_undo else {
+            return;
+        };
+        if !self.serve_doc() {
+            self.pending_undo = None;
+            return;
+        }
+        if self.busy_core()
+            || self.load_stale
+            || self.loc.built_combo.get() != Some(&self.doc.combo)
+        {
+            return;
+        }
+        self.pending_undo = None;
+        let m = if back { "undo" } else { "redo" };
+        self.call(Tag::Undo, Call::json(m, json!({ "steps": n })));
+    }
+
+    /// serve の undo・redo の返事: 戻した組合せを今の組合せにして（段にしない）、表・図・解析を読み直す（serve の段は
+    /// そのまま）
+    pub(super) fn undone(&mut self, v: &Value, back: bool) {
+        let Ok(Some(c)) = serde_json::from_value::<Option<Combo>>(v["combo"].clone()) else {
+            // 組合せでない段（serve の外から開いたシステムなど）まで戻した: 窓の組合せは追えない
+            self.info(tr(
+                "Undone through serve to a system that is not this combination; the window keeps the combination",
+            ));
+            return;
+        };
+        self.combo_hist.adopt(&c);
+        self.doc.combo = c;
+        self.build_combo(self.doc.combo.project());
+        self.info(tr(if back { "Undone" } else { "Redone" }));
     }
 }
 

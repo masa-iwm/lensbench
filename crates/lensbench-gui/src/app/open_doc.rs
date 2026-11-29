@@ -132,10 +132,20 @@ impl Core {
         let file = p.display().to_string();
         // 別のファイルを開いたら、待たせていた組合せの読み直しはやめる（後から組合せで上書きしない）
         self.load_stale &= self.loc.combo_path.as_deref() == Some(p);
-        // 元に戻すは組合せの段と文書の段（GUI）が持つ。組合せを変えて組み直すときは serve の段にも積む（load_req）
+        // 組合せの段は serve の段: 組合せを変えて組み直すと serve の段に積む（load_req）。まだ積んでいない GUI の段は
+        // 積んだら消し、serve の段を空から読むなら serve の段より前の段に移す
         let req = self.load_req(p);
         if req.combo.is_some() {
             self.combo_hist.serve_step = None;
+            self.combo_hist
+                .sent_to_serve(req.history != lensbench_engine::LoadHistory::Clear);
+            // 開いた・作った・文書の段で戻した組合せは serve の段を空から（その後の組み直しは段を残す）
+            if !std::mem::replace(&mut self.combo_hist.serve_keep, true) {
+                self.serve_hist.clear();
+            }
+        } else {
+            self.combo_hist.serve_keep = false;
+            self.serve_hist.clear();
         }
         self.call(Tag::Load, Call::Load(Box::new(req)));
         self.info(trf("Reading {}…", &[&file]));
@@ -162,7 +172,7 @@ impl Core {
             // ほか（設定のフォルダが変わった・serve から追ったなど）は段をそのまま
             history: match (
                 &self.combo_hist.serve_step,
-                combo && !self.combo_hist.fresh(),
+                combo && self.combo_hist.serve_keep,
             ) {
                 (_, false) => lensbench_engine::LoadHistory::Clear,
                 (Some(_), true) => lensbench_engine::LoadHistory::Push,

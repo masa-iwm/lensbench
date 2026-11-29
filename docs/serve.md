@@ -84,7 +84,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `write_back` | （下の節） | （下の節） |
 | `save_range` | `path`・`from`・`to` | 今のシステムの面 from〜to と物体面・像面だけをシステムファイルに書く（範囲の外を参照するピックアップ・ソルブは外れ、絞りが外なら from を絞りに）。`written`・`surfaces`・`notes`（`save` と同じ） |
 | `edit` | `ops`: 操作の並び（下） | システムを編集する。`notes`（外したピックアップなど）・`surfaces`（面の数）・`system_hash`。どれかが失敗すればシステムは変えない |
-| `combo_get` | | 今の組合せ（`combo`。組合せを置いていなければ null）と場の版 `rev` |
+| `combo_get` | | 今の組合せ（`combo`。組合せを置いていなければ null）と場の版 `rev`、元に戻す段の数と一覧（`history` と同じ） |
 | `combo_set` | `combo`（GUI の組合せの JSON）・`glass_dirs`・`lens_catalogs`（任意、`load` と同じ） | 組合せを場の文書にしてシステムを組む（元に戻す段に積む）。`system`（概要）・`history`・`rev`。組合せを置いている間の `set`・`edit`・最適化の反映は、面の値（曲率・曲率半径・円錐係数・厚さ、`edit` の `set_surface`・`set_material`）を GUI の面の表と同じく組合せの要素に当てて組み直す（要素の最後の面の厚さは後の間隔、絞りの後は絞りから最初の要素まで）。当てられない変更（面を足す・消す、系の設定など）は理由のエラーで、`combo_edit` で変える。`--allow-remote` で場所を絞っていないときは使えない。組合せの中のパス（.zmx の玉・カタログ・機構部品・膜のファイル）は絶対パスで、`--root` のときは root の下だけ（外を指せばエラー） |
 | `combo_edit` | `ops`: 組合せの JSON への書き換えの並び（`[{"path": ["picks", 0, "air"], "value": 1.5}]`。`value` を省くとその鍵を消す） | 組合せを変えてシステムを組み直す。何も変わらなければ `changed: false` と `rev` |
 | `surface` | `surface`（番号か名前、省くと全部） | 面の値（`fields`、全部なら `surfaces` の並びと、玉・群の面の範囲 `units`（name・spans・auto、偏心・傾き `motion`（dx dy tx ty tz）・移動 `shift`・媒質の `dn`・`disp`（面ごとに違えば null））） |
@@ -146,7 +146,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 #### `undo`・`redo`
 
 - params: `steps`（まとめて戻す段の数、省略で 1）
-- result: 読み込んだ後の `set`・`edit`（最適化の結果を当てたものも）を 1 段ずつ元に戻す・やり直す（100 段まで、同じパラメータの `set` が 1 秒以内に続けば 1 段、戻した後に変えるとやり直す段は消える、`load`・`reload` で空。`history: "push"` で読んだときは読む前のシステムも 1 段）。`surfaces`・`system_hash`・残りの段の数 `undo`・`redo`。開く・読み直すを越えて戻した・やり直したときは `loaded`（そのシステムの概要、`load` の結果と同じ）。`set`・`edit` の結果にも `undo`・`redo`
+- result: 読み込んだ後の `set`・`edit`（最適化の結果を当てたものも）を 1 段ずつ元に戻す・やり直す（100 段まで、同じパラメータの `set` が 1 秒以内に続けば 1 段、戻した後に変えるとやり直す段は消える、`load`・`reload` で空。`history: "push"` で読んだときは読む前のシステムも 1 段）。`surfaces`・`system_hash`・残りの段の数 `undo`・`redo`。開く・読み直すを越えて戻した・やり直したときは `loaded`（そのシステムの概要、`load` の結果と同じ）。戻した後の場の版 `rev`、場の文書が組合せのときは戻した後の組合せ `combo`。`set`・`edit` の結果にも `undo`・`redo`
 
 #### `history`
 
@@ -321,7 +321,8 @@ lb.gui_open(panel="spot")      # 窓を前に出し、スポットのパネル�
 - 窓を閉じると serve も終わる。serve が誤りで終わると窓も閉じる。`lensbench serve --gui` を止めると窓も閉じる
 - `--allow-remote`・`--root` とは使えない（窓は利用者のファイルを読み書きするので、要求のファイルを制限できない）
 - 窓で組合せを変えて組み直すと、serve の段にも `{"gui": 段の名前}` で積む。serve の `undo` で戻すと窓が追う（窓の段には「serve から」で積む）。
-  窓の元に戻す（Ctrl+Z）は窓の段で戻し、その組み直しも serve の段に積む（`{"gui": "元に戻す: …"}`）。窓で別のファイルを開くと serve の段は空から
+  元に戻す段は serve の 1 本だけ: 窓の元に戻す・やり直す（Ctrl+Z・Ctrl+Y、履歴のパネル）は serve の `undo`・`redo` を送り、窓の履歴の一覧は serve の `undo_list`・`redo_list`。
+  serve の外から戻しても窓から戻しても同じ段が動く。窓で別のファイルを開くと serve の段は空から（開く・新規の段は窓が持ち、戻すと前の文書を開き直す）
 
 ### パイプ
 

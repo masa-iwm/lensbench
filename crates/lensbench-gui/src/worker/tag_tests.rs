@@ -51,6 +51,7 @@ fn every_tag_method_is_answered() {
         Tag::PopupDoc,
         Tag::Coatings,
         Tag::MechCheck,
+        Tag::Undo,
     ];
     for t in &tags {
         let m = t.method().unwrap();

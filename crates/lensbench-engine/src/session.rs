@@ -542,6 +542,11 @@ fn step_history(sess: &Session, back: bool) -> Result<Value, RpcErr> {
     let mut v = history_json(x);
     v["surfaces"] = json!(x.sys.surfaces.len());
     v["system_hash"] = json!(hash);
+    // 戻した後の組合せ（場の文書が組合せのとき。GUI はこれを今の組合せにする）
+    if let Some(c) = &x.combo {
+        v["combo"] = serde_json::to_value(&**c).map_err(|e| RpcErr::app(e.to_string()))?;
+    }
+    v["rev"] = json!(sess.rev());
     // 開く・読み直すを戻したら、戻した系の概要（ファイルが変わる）
     if x.spec.file != file0 || snap_was_load(&v, back) {
         v["loaded"] = summary(&x.sys, &x.spec, &x.notes, &x.blocks);

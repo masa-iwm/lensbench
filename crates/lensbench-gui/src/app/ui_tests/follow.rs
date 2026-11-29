@@ -131,6 +131,41 @@ fn gui_changes_go_to_serve_history() {
     assert_eq!(call("history")["undo"].as_u64().unwrap(), n - 1);
 }
 
+/// GUI の元に戻す・やり直すは serve の段 1 本を動かす（GUI で戻すと serve の段も戻り、serve の一覧と GUI の一覧が同じ）
+#[test]
+fn gui_undo_moves_the_serve_history() {
+    let _g = serial();
+    let mut h = harness(Args::default());
+    click(&mut h, "+ Add a surface");
+    settle(&mut h);
+    let call = |m: &str| lensbench_engine::call(m, &json!({}), None).unwrap();
+    let gap = h.state().c.doc.combo.stop_gap;
+    for d in [2.0, 4.0] {
+        h.state_mut().c.doc.combo.stop_gap = gap + d;
+        settle(&mut h);
+        // 次の変更を別の段に（落ち着いたところで 1 段）
+        let c = h.state().c.doc.combo.clone();
+        h.state_mut().c.combo_hist.commit(&c);
+        settle(&mut h);
+    }
+    let n = call("history")["undo"].as_u64().unwrap();
+    assert_eq!(h.state().c.serve_hist.list(true).len(), n as usize);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    settle(&mut h);
+    let st = h.state();
+    assert_eq!(st.c.doc.combo.stop_gap, gap + 2.0, "{}", st.test_state());
+    let hist = call("history");
+    assert_eq!(hist["undo"].as_u64().unwrap(), n - 1, "{hist}");
+    assert_eq!(hist["redo"].as_u64().unwrap(), 1, "{hist}");
+    assert_eq!(call("combo_get")["combo"]["stop_gap"], gap + 2.0);
+    assert_eq!(h.state().c.serve_hist.list(false).len(), 1);
+    // やり直すも serve の段で
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
+    settle(&mut h);
+    assert_eq!(h.state().c.doc.combo.stop_gap, gap + 4.0);
+    assert_eq!(call("history")["undo"].as_u64().unwrap(), n);
+}
+
 /// serve --gui の窓は、serve の外で場の版が進むと入力が無くても画面を起こす（起こさないと次の入力まで追わない。
 /// 11/29 Windows 実機で combo_edit が窓に出なかった）
 #[test]

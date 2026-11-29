@@ -355,6 +355,10 @@ struct Core {
     /// serve の場の版を見た値と、場の組合せを頼んでいる間（serve の外から組合せが変わったら追う、[`Core::follow_serve`]）
     follow_rev: u64,
     following: bool,
+    /// serve の元に戻す段（組合せの文書の段は serve の 1 本。返事の history の写し）
+    serve_hist: history::ServeHist,
+    /// 頼んだ元に戻す・やり直す（back, 段の数）。前の組み直しを読み終えてから serve に送る（[`Core::send_undo`]）
+    pending_undo: Option<(bool, usize)>,
     /// カタログの玉の断面を頼んだ行
     preview_req: Option<usize>,
     status: Status,
@@ -2502,6 +2506,8 @@ impl Core {
             #[cfg(target_arch = "wasm32")]
             follow_rev: 0,
             following: false,
+            serve_hist: Default::default(),
+            pending_undo: None,
             preview_req: None,
             status: Status {
                 text: args.notice.as_ref().map(|n| n.text()).unwrap_or_default(),

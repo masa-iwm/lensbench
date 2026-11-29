@@ -991,7 +991,7 @@ fn surface_type_change_undoes_in_one_step() {
     let typ0 = h.state().c.sys.ld_rows[j].typ.clone();
     assert_ne!(typ0, "EVENASPH");
     let c0 = h.state().c.doc.combo.clone();
-    let depth0 = h.state().c.combo_hist.list(true).len();
+    let depth0 = h.state().c.undo_list(true).len();
     h.state_mut().update(Msg::LensData(lens_data::Act::Edit {
         j,
         col: lens_data::Col::Type,
@@ -1001,13 +1001,13 @@ fn surface_type_change_undoes_in_one_step() {
     assert_eq!(h.state().c.sys.ld_rows[j].typ, "EVENASPH");
     let c1 = h.state().c.doc.combo.clone();
     assert_eq!(
-        h.state().c.combo_hist.list(true).len(),
+        h.state().c.undo_list(true).len(),
         depth0 + 1,
         "{:?}",
-        h.state().c.combo_hist.list(true)
+        h.state().c.undo_list(true)
     );
     // 段の名前: 操作の種類と、どの面の何がどの値からどの値へ
-    let top = h.state().c.combo_hist.list(true)[0].clone();
+    let top = h.state().c.undo_list(true)[0].clone();
     assert!(top.title.starts_with("Lens Data: "), "{top:?}");
     assert!(top.tip().contains("EVENASPH"), "{top:?}");
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);

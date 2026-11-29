@@ -90,6 +90,8 @@ pub(crate) enum Tag {
     /// serve の外から変わった場の組合せを追う（serve の combo_get。Web 版は serve が同じプロセスに無いので使わない）
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Follow,
+    /// 組合せの元に戻す・やり直す（serve の undo・redo。段は serve の 1 本、[`crate::app`] の Core::undo）
+    Undo,
 }
 
 /// ユーザーカタログへの操作
@@ -136,6 +138,7 @@ impl Tag {
             Tag::OpenDoc => "doc_peek",
             Tag::PopupDoc => "save",
             Tag::Follow => "combo_get",
+            Tag::Undo => "undo",
             Tag::Refresh => return None,
         })
     }
@@ -203,7 +206,7 @@ impl Tag {
 
     /// serve の系を変える要求（出す前に、待っている・回っている解析をやめる）
     fn changes_system(&self) -> bool {
-        matches!(self, Tag::Load | Tag::Set)
+        matches!(self, Tag::Load | Tag::Set | Tag::Undo)
     }
 }
 

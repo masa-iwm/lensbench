@@ -187,6 +187,7 @@ impl App {
             self.c.doc.refocus = false;
             self.c.request_focus();
         }
+        self.c.send_undo();
         self.c.follow_serve();
         self.c.auto_build();
         self.sync_stray(ctx);

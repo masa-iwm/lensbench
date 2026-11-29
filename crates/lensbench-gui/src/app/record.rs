@@ -311,7 +311,7 @@ impl Core {
 
     /// 流し直す操作 i を当ててよいか（前の操作が当たらなかったら当てない。元に戻すは記録を始めた所より前へは戻さない）
     pub(super) fn replay_ok(&mut self, i: usize, m: &Msg) -> bool {
-        let depth = self.combo_hist.list(true).len();
+        let depth = self.combo_depth();
         let Some(r) = self.replay.as_mut() else {
             return false;
         };

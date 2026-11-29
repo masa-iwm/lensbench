@@ -186,6 +186,8 @@ impl Core {
     ) -> Option<String> {
         let got = get_param(&call).map(str::to_string);
         let params = into_params(call);
+        // serve の元に戻す段の写し（段の一覧が付いた返事はどれも）
+        self.serve_hist.absorb(&v, &self.combo_hist.sent);
         match d.tag {
             Tag::Optimize | Tag::Swap | Tag::Tolerance | Tag::Zoom => {
                 return Some(self.job_done(&d.tag, (v, typed), ms, text));
@@ -199,6 +201,11 @@ impl Core {
             Tag::Info => self.sys.info = Some(v),
             Tag::Follow => {
                 self.followed(&v);
+                return None;
+            }
+            Tag::Undo => {
+                self.absorb_rev();
+                self.undone(&v, d.replies[0].method == "undo");
                 return None;
             }
             Tag::Coatings => {
