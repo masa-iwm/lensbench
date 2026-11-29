@@ -87,6 +87,9 @@ pub(crate) enum Tag {
     Coatings,
     /// 選んだ機構部品の札のケラレと収まり（serve の analyze の mech-check）
     MechCheck,
+    /// serve の外から変わった場の組合せを追う（serve の combo_get。Web 版は serve が同じプロセスに無いので使わない）
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    Follow,
 }
 
 /// ユーザーカタログへの操作
@@ -132,6 +135,7 @@ impl Tag {
             Tag::CadMeasure => "cad_measure",
             Tag::OpenDoc => "doc_peek",
             Tag::PopupDoc => "save",
+            Tag::Follow => "combo_get",
             Tag::Refresh => return None,
         })
     }
@@ -147,6 +151,7 @@ impl Tag {
         matches!(
             self,
             Tag::Info
+                | Tag::Follow
                 | Tag::Analyze(_)
                 | Tag::Rays(_)
                 | Tag::Glasses

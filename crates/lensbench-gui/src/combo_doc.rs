@@ -42,6 +42,11 @@ impl Snap {
         self.combo.is_none()
     }
 
+    /// 写した組合せ
+    pub(crate) fn get(&self) -> Option<&Combo> {
+        self.combo.as_ref()
+    }
+
     /// doc の今の組合せと同じか。比べた版のままなら前の答え（同じ・違う）を返す（版は画面ごとの [`ComboDoc::sync`] で進むので、
     /// 同じ画面の中で組合せを変えた直後は、次の sync まで前の答えのことがある）
     pub(crate) fn same(&self, doc: &ComboDoc) -> bool {

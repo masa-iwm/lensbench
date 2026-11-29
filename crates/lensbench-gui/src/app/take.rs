@@ -14,6 +14,12 @@ impl Core {
     }
 
     pub(super) fn take(&mut self, mut d: Done) {
+        // GUI が頼んだ系を変える要求で進んだ場の版は追わない（serve の外からの変更だけを追う）。読むだけの要求（解析・表・
+        // 図など）の返事では見たことにしない（待っている間の外の変更を吸ってしまう）。見るパラメータの set は場の組合せに
+        // 当たるので追う
+        if !d.tag.quiet() && d.tag != Tag::Set {
+            self.absorb_rev();
+        }
         // 別の窓に写す系（下の行・解析の印は変えない）
         if d.tag == Tag::PopupDoc {
             return self.popup_doc.take(d);
@@ -153,6 +159,7 @@ impl Core {
                     }
                 }
             }
+            Tag::Follow => self.following = false,
             Tag::UserCatalog(_) => self.p.cat_save.note = Some((e.to_string(), true)),
             Tag::CatalogFill => self.p.fill.failed(e),
             _ => {}
@@ -190,6 +197,10 @@ impl Core {
                 return self.system_done(d, (v, typed), text);
             }
             Tag::Info => self.sys.info = Some(v),
+            Tag::Follow => {
+                self.followed(&v);
+                return None;
+            }
             Tag::Coatings => {
                 self.p.ld.coats = std::sync::Arc::new(coat_choices(&v));
                 return None;

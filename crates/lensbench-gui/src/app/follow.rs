@@ -1,0 +1,55 @@
+//! 同じプロセスの serve の外から変わった場の組合せを追う（app.rs から分けた）
+
+use super::*;
+
+impl Core {
+    /// serve の場の版が、この GUI の知らない変更で進んだら場の組合せを頼む（同じプロセスの serve の外からの
+    /// set・edit・combo_edit。返事は [`Core::followed`]）。組合せを組んでいるときだけ
+    pub(super) fn follow_serve(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let r = lensbench_engine::session::global().rev();
+            if r == self.follow_rev
+                || self.following
+                || self.busy_core()
+                || self.loc.combo_path.is_none()
+            {
+                return;
+            }
+            self.follow_rev = r;
+            self.following = true;
+            self.call(Tag::Follow, Call::json("combo_get", json!({})));
+        }
+    }
+
+    /// 今の場の版を見たことにする（GUI 自身の要求の返事を受けたとき）
+    pub(super) fn absorb_rev(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.follow_rev = lensbench_engine::session::global().rev();
+        }
+    }
+
+    /// 場の組合せ（`combo_get` の返事 v）が、GUI が最後に組んだ組合せと違えば（serve の外で変えた）、それを今の組合せにして
+    /// 組み直す（組合せの段にも積む）。GUI が組んでいる途中・組んだ後に変えて組み直す前なら、GUI の方を残す
+    pub(super) fn followed(&mut self, v: &Value) {
+        self.following = false;
+        if let Some(r) = v["rev"].as_u64() {
+            self.follow_rev = r;
+        }
+        let Ok(Some(c)) = serde_json::from_value::<Option<Combo>>(v["combo"].clone()) else {
+            return;
+        };
+        let built = self.loc.built_combo.get();
+        if self.busy_core() || built != Some(&self.doc.combo) || built == Some(&c) {
+            return;
+        }
+        self.combo_hist.commit(&self.doc.combo);
+        self.combo_hist.kind = Some(tr("From serve"));
+        self.doc.combo = c;
+        self.info(tr("The combination was changed through serve"));
+        if !self.s.auto_build {
+            self.build_combo(self.doc.combo.project());
+        }
+    }
+}

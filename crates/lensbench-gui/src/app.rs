@@ -37,6 +37,7 @@ use sys_copy::SysCopy;
 mod analysis_ui;
 mod calc_panel;
 mod copy_panel;
+mod follow;
 mod lens_data_ui;
 mod take;
 #[cfg(any(target_arch = "wasm32", test))]
@@ -349,6 +350,9 @@ struct Core {
     preview: Worker,
     /// 系の読み込みを待っている間に組合せが変わった（読み込みが空いたら最新を読む）
     load_stale: bool,
+    /// serve の場の版を見た値と、場の組合せを頼んでいる間（serve の外から組合せが変わったら追う、[`Core::follow_serve`]）
+    follow_rev: u64,
+    following: bool,
     /// カタログの玉の断面を頼んだ行
     preview_req: Option<usize>,
     status: Status,
@@ -2484,6 +2488,11 @@ impl Core {
             worker,
             preview,
             load_stale: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            follow_rev: lensbench_engine::session::global().rev(),
+            #[cfg(target_arch = "wasm32")]
+            follow_rev: 0,
+            following: false,
             preview_req: None,
             status: Status {
                 text: args.notice.as_ref().map(|n| n.text()).unwrap_or_default(),

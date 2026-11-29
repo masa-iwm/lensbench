@@ -147,6 +147,34 @@ fn combo_is_the_session_document() {
     call(&sv, "set", json!({ "values": { "3.t": 5.0 } }));
 }
 
+/// load に組合せを添えると、読んだ系の組合せとして場の文書になる（GUI が組合せを組んで読むとき）
+#[test]
+fn load_with_combo_makes_it_the_document() {
+    let sv = Session::new();
+    let c = sample();
+    let v = call(
+        &sv,
+        "combo_set",
+        json!({ "combo": c, "glass_dirs": [path("tests/glass")] }),
+    );
+    let file = v["file"].as_str().unwrap().to_string();
+    // 同じプロジェクトを、組合せを添えて読み直す（組合せを外す load の後）
+    call(
+        &sv,
+        "load",
+        json!({ "file": path("tests/refs/A0/system.zmx"), "glass_dirs": [path("tests/glass")] }),
+    );
+    assert_eq!(call(&sv, "combo_get", json!({}))["combo"], Value::Null);
+    call(
+        &sv,
+        "load",
+        json!({ "file": file, "glass_dirs": [path("tests/glass")], "combo": c }),
+    );
+    let got: Combo =
+        serde_json::from_value(call(&sv, "combo_get", json!({}))["combo"].clone()).unwrap();
+    assert_eq!(got, c);
+}
+
 #[test]
 fn combo_set_checks_its_input() {
     let sv = Session::new();

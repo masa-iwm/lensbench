@@ -132,7 +132,14 @@ fn apply_faces(
     // 要素を分け直す硝材の変更は 1 つの値だけで（分け直すと対応が変わる）
     let all: Vec<(usize, &str, &Value)> = edits
         .iter()
-        .flat_map(|(j, f)| f.iter().map(move |(k, v)| (*j, k.as_str(), v)))
+        .flat_map(|(j, f)| {
+            let m = &m;
+            // 往路の 2 回目・復路の行は、当てる往路の行で見る
+            f.iter().map(move |(k, v)| {
+                let row = m.pass_row(*j).and_then(|p| p.row_for(k)).unwrap_or(*j);
+                (row, k.as_str(), v)
+            })
+        })
         .collect();
     combo.reshape_alone(&m, &all).map_err(RpcErr::app)?;
     let mut c = combo.clone();

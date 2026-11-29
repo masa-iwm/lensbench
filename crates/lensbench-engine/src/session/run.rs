@@ -36,7 +36,8 @@ pub(super) fn run(
             let spec = r.spec(sess)?;
             let l = read_file_notes(&spec)?;
             let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
-            store_loaded(sess, l, spec, r.history, false, None);
+            let combo = r.combo.map(|c| Arc::new(*c));
+            store_loaded(sess, l, spec, r.history, false, combo);
             add_history(sess, &mut v);
             v
         }

@@ -141,13 +141,19 @@ impl Core {
     /// 系のファイル p の読み方（ガラス・レンズのフォルダ、組合せの今の状態）
     pub(super) fn load_req(&self, p: &Path) -> lensbench_engine::LoadReq {
         let dirs = |v: &[String]| v.iter().map(PathBuf::from).collect();
+        let combo = self.loc.combo_path.as_deref() == Some(p);
         lensbench_engine::LoadReq {
             file: p.to_path_buf(),
             glass_dirs: dirs(&self.s.glass_dirs),
             lens_catalogs: dirs(&self.s.lens_dirs),
             // 組合せの今の状態
-            state: (self.loc.combo_path.as_deref() == Some(p))
+            state: combo
                 .then(|| self.doc.combo.active_state().map(str::to_string))
+                .flatten(),
+            // 組合せは serve の場の文書にもする（serve の外からの set・edit・combo_edit が組合せに当たり、GUI はそれを追う）
+            // （書いたファイルの組合せ。組んだ後に変えた今の組合せではない）
+            combo: combo
+                .then(|| self.loc.built_combo.get().cloned().map(Box::new))
                 .flatten(),
             ..Default::default()
         }

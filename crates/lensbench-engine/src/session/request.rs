@@ -43,6 +43,9 @@ pub struct LoadReq {
     pub beam_path: Option<String>,
     pub history: LoadHistory,
     pub strict_macros: bool,
+    /// 読むファイルが組合せのプロジェクトなら、その組合せ（場の文書にする。GUI が組合せを組んで読むとき）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub combo: Option<Box<lensbench_combo::combo::Combo>>,
 }
 
 /// `get` の params: 1 つ（`param`）か並び（`params`）
@@ -429,6 +432,7 @@ impl LoadReq {
             "beam_path",
             "history",
             "strict_macros",
+            "combo",
         ];
         known_keys(p, &keys)?;
         let beam_path = match &p["beam_path"] {
@@ -454,6 +458,13 @@ impl LoadReq {
                 v => v
                     .as_bool()
                     .ok_or_else(|| RpcErr::params("strict_macros must be true or false"))?,
+            },
+            combo: match &p["combo"] {
+                Value::Null => None,
+                v => Some(Box::new(
+                    serde_json::from_value(v.clone())
+                        .map_err(|e| RpcErr::params(format!("combo: {e}")))?,
+                )),
             },
         })
     }
