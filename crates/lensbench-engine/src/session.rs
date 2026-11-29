@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use web_time::Instant;
 
+use lensbench_combo::combo::Combo;
 use lensbench_core::coating::C64;
 use lensbench_core::history::History;
 use lensbench_core::system::Launch;
@@ -138,6 +139,8 @@ struct Served {
     hist: History<Snap, Value>,
     /// 最後に記録した set の名前と時刻（同じ名前の set が続けば 1 段にまとめる。スライダーのドラッグなど）
     last_set: Option<(Vec<String>, Instant)>,
+    /// 系の元の組合せ（`combo_set`・`combo_edit` で置いたとき。系は組合せのプロジェクトを読んだもの）
+    combo: Option<Arc<Combo>>,
 }
 
 /// 読み込んだ系（[`Session::current_full`]）
@@ -168,6 +171,7 @@ struct Snap {
     faces: Arc<Faces>,
     notes: Vec<String>,
     log: Vec<Change>,
+    combo: Option<Arc<Combo>>,
 }
 /// 同じ名前の set をまとめる間隔 [s]
 const SET_MERGE_S: f64 = 1.0;
@@ -265,7 +269,7 @@ impl Session {
     /// 系を読んで場に置く（起動の引数で与えた系。要求で与えたパスの扱いは当てない）
     pub fn open(&self, spec: LoadSpec, threads: Option<usize>) -> lensbench_core::Result<()> {
         let r = lensbench_core::with_threads(threads, || read_file_notes(&spec))?;
-        store(self, r, spec);
+        store(self, r, spec, None);
         Ok(())
     }
 
@@ -318,8 +322,8 @@ impl Session {
     }
 }
 
-/// 読み込んだ系を置く（変更の記録・元に戻す段は空にする）
-fn store(sess: &Session, r: ReadFile, spec: LoadSpec) {
+/// 読み込んだ系を置く（変更の記録・元に戻す段は空にする）。combo は系の元の組合せ
+fn store(sess: &Session, r: ReadFile, spec: LoadSpec, combo: Option<Arc<Combo>>) {
     *sess.served() = Some(Served {
         sys: Arc::new(r.sys),
         spec,
@@ -330,16 +334,24 @@ fn store(sess: &Session, r: ReadFile, spec: LoadSpec) {
         log: Vec::new(),
         hist: History::default(),
         last_set: None,
+        combo,
     });
     sess.bump();
 }
 
-/// 読み込んだ系を置く。h が Push なら前の系を段に積み、Keep なら段はそのまま
-fn store_loaded(sess: &Session, r: ReadFile, spec: LoadSpec, h: LoadHistory, reload: bool) {
+/// 読み込んだ系を置く。h が Push なら前の系を段に積み、Keep なら段はそのまま。combo は系の元の組合せ
+fn store_loaded(
+    sess: &Session,
+    r: ReadFile,
+    spec: LoadSpec,
+    h: LoadHistory,
+    reload: bool,
+    combo: Option<Arc<Combo>>,
+) {
     let mut g = sess.served();
     let Some(mut x) = g.take().filter(|_| h != LoadHistory::Clear) else {
         drop(g);
-        store(sess, r, spec);
+        store(sess, r, spec, combo);
         return;
     };
     if h == LoadHistory::Push {
@@ -363,6 +375,7 @@ fn store_loaded(sess: &Session, r: ReadFile, spec: LoadSpec, h: LoadHistory, rel
     x.notes = r.notes;
     x.log = Vec::new();
     x.last_set = None;
+    x.combo = combo;
     *g = Some(x);
     drop(g);
     sess.bump();
@@ -370,6 +383,7 @@ fn store_loaded(sess: &Session, r: ReadFile, spec: LoadSpec, h: LoadHistory, rel
 
 mod answer;
 use answer::surfaces_view;
+mod combo_doc;
 pub use answer::Answer;
 mod request;
 mod run;
@@ -415,6 +429,7 @@ fn snap(x: &Served) -> Snap {
         faces: x.faces.clone(),
         notes: x.notes.clone(),
         log: x.log.clone(),
+        combo: x.combo.clone(),
     }
 }
 
@@ -481,6 +496,7 @@ fn step_history(sess: &Session, back: bool) -> Result<Value, RpcErr> {
     x.faces = snap.faces;
     x.notes = snap.notes;
     x.log = snap.log;
+    x.combo = snap.combo;
     x.last_set = None;
     sess.bump();
     let hash = lensbench_project::sysfile::system_hash(&x.sys).map_err(RpcErr::app)?;

@@ -83,6 +83,9 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `write_back` | （下の節） | （下の節） |
 | `save_range` | `path`・`from`・`to` | 今のシステムの面 from〜to と物体面・像面だけをシステムファイルに書く（範囲の外を参照するピックアップ・ソルブは外れ、絞りが外なら from を絞りに）。`written`・`surfaces`・`notes`（`save` と同じ） |
 | `edit` | `ops`: 操作の並び（下） | システムを編集する。`notes`（外したピックアップなど）・`surfaces`（面の数）・`system_hash`。どれかが失敗すればシステムは変えない |
+| `combo_get` | | 今の組合せ（`combo`。組合せを置いていなければ null）と場の版 `rev` |
+| `combo_set` | `combo`（GUI の組合せの JSON）・`glass_dirs`・`lens_catalogs`（任意、`load` と同じ） | 組合せを場の文書にしてシステムを組む（元に戻す段に積む）。`system`（概要）・`history`・`rev`。組合せを置いている間は `set`・`edit` はエラー（`combo_edit` で変える）。`--allow-remote` で場所を絞っていないときは使えない。組合せの中のパス（.zmx の玉・カタログ・機構部品・膜のファイル）は絶対パスで、`--root` のときは root の下だけ（外を指せばエラー） |
+| `combo_edit` | `ops`: 組合せの JSON への書き換えの並び（`[{"path": ["picks", 0, "air"], "value": 1.5}]`。`value` を省くとその鍵を消す） | 組合せを変えてシステムを組み直す。何も変わらなければ `changed: false` と `rev` |
 | `surface` | `surface`（番号か名前、省くと全部） | 面の値（`fields`、全部なら `surfaces` の並びと、玉・群の面の範囲 `units`（name・spans・auto、偏心・傾き `motion`（dx dy tx ty tz）・移動 `shift`・媒質の `dn`・`disp`（面ごとに違えば null））） |
 | `surface_data` | `surface`（番号か名前） | 面のデータを全部の項目で（`data`。core の面の serde の形、屈折率 n は除く）と、その面のソルブ `solves`・ピックアップ `pickups` |
 | `system_data` | （下の節） | （下の節） |

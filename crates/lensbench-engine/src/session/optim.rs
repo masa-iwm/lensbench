@@ -17,23 +17,28 @@ pub(super) struct PendingApply {
 /// 最適化の結果を当てる（プールの外で。回している間に系が変わっていたら当てず、結果の applied・notes を直す）
 pub(super) fn apply_pending(sess: &Session, p: PendingApply, a: &mut Answer) {
     let _w = sess.request.write_ok();
-    if sess
+    let same = sess
         .current_system()
-        .is_ok_and(|now| Arc::ptr_eq(&now, &p.base))
-    {
+        .is_ok_and(|now| Arc::ptr_eq(&now, &p.base));
+    // 組合せを置いている系は組合せの書き換え（combo_edit）で変える（系だけ変えると組合せと食い違う）
+    let combo = super::combo_doc::current_combo(sess).is_some();
+    if same && !combo {
         store_changed(sess, p.sys, p.spec, p.change);
     } else {
-        const NOTE: &str =
+        const CHANGED: &str =
             "the system changed during the optimization, so the result was not applied to it";
+        const COMBO: &str =
+            "the system is a combination, so the result was not applied to it (change it with combo_edit)";
+        let note = if same { COMBO } else { CHANGED };
         match a {
             Answer::Optimize(v) => {
                 v.applied = false;
-                v.notes.push(NOTE.into());
+                v.notes.push(note.into());
             }
             Answer::Json(v) => {
                 v["applied"] = json!(false);
                 if let Some(n) = v["notes"].as_array_mut() {
-                    n.push(json!(NOTE));
+                    n.push(json!(note));
                 }
             }
             _ => {}

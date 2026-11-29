@@ -14,6 +14,7 @@ mod nsc_seq;
 mod run;
 mod search;
 mod serve;
+mod serve_combo;
 mod serve_ipc;
 mod serve_optimize;
 mod serve_rev;

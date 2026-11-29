@@ -1,0 +1,257 @@
+//! 場の組合せ（`combo_set`・`combo_get`・`combo_edit`）: カタログの玉などの要素の並びと系の条件（lensbench-combo の
+//! [`Combo`]）を場の文書として持ち、変えるたびに組合せのプロジェクトを書いて読み直す（GUI の組合せと同じ）。
+//! 元に戻す段にも組合せを持つので、`undo` で系と組合せが一緒に戻る。組合せを置いている間の `set`・`edit` は断る
+//! （組合せの書き換えは `combo_edit`）
+
+use super::*;
+use lensbench_combo::edit::Edit;
+
+/// 場の組合せ
+pub(super) fn current_combo(sess: &Session) -> Option<Arc<Combo>> {
+    sess.served().as_ref().and_then(|x| x.combo.clone())
+}
+
+/// 組合せを置いているときの `set`・`edit` の誤り
+pub(super) fn refuse_direct(sess: &Session, method: &str) -> Result<(), RpcErr> {
+    if current_combo(sess).is_some() {
+        return Err(RpcErr::app(format!(
+            "{method}: the system is a combination (change it with combo_edit)"
+        )));
+    }
+    Ok(())
+}
+
+/// `combo_get`: 場の組合せ（無ければ null）と場の版
+pub(super) fn combo_get(sess: &Session) -> Result<Value, RpcErr> {
+    let c = current_combo(sess);
+    let combo = match c {
+        Some(c) => serde_json::to_value(&*c).map_err(|e| RpcErr::app(e.to_string()))?,
+        None => Value::Null,
+    };
+    Ok(json!({ "combo": combo, "rev": sess.rev() }))
+}
+
+/// `combo_set` {combo, glass_dirs, lens_catalogs}: 組合せを置いて読む（前の系は元に戻す段に）
+pub(super) fn combo_set(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
+    let c = p
+        .get("combo")
+        .ok_or_else(|| RpcErr::params("combo_set needs combo"))?;
+    let combo: Combo =
+        serde_json::from_value(c.clone()).map_err(|e| RpcErr::params(format!("combo: {e}")))?;
+    build(sess, combo, p, json!({ "combo": "set" }))
+}
+
+/// `combo_edit` {ops}: 場の組合せを書き換えて読み直す（ops は GUI の組合せの書き換えと同じ形）
+pub(super) fn combo_edit(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
+    let cur = current_combo(sess).ok_or_else(|| RpcErr::app("no combination (combo_set first)"))?;
+    let e: Edit =
+        serde_json::from_value(json!({ "ops": p.get("ops").cloned().unwrap_or(Value::Null) }))
+            .map_err(|e| RpcErr::params(format!("combo_edit ops: {e}")))?;
+    let mut c = (*cur).clone();
+    e.apply(&mut c).map_err(RpcErr::params)?;
+    if c == *cur {
+        return Ok(json!({ "changed": false, "rev": sess.rev() }));
+    }
+    build(sess, c, p, json!({ "combo": "edit" }))
+}
+
+/// 場の組合せを組み直して読む（`reload` のとき。段は h のとおり）
+pub(super) fn rebuild(sess: &Session, combo: Arc<Combo>, h: LoadHistory) -> Result<Value, RpcErr> {
+    let (_, spec) = sess.current()?;
+    let spec = combo_spec(sess, &combo, Some(&spec), &json!({}))?;
+    let l = read_combo(sess, &spec)?;
+    let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
+    store_loaded(sess, l, spec, h, true, Some(combo));
+    add_history(sess, &mut v);
+    Ok(v)
+}
+
+/// 組合せのプロジェクトを書いて読み、場に置く。前の系は what の名前で元に戻す段に積む
+fn build(sess: &Session, combo: Combo, p: &Value, what: Value) -> Result<Value, RpcErr> {
+    let prev = sess.current().ok().map(|(_, s)| s);
+    let spec = combo_spec(sess, &combo, prev.as_ref(), p)?;
+    let l = read_combo(sess, &spec)?;
+    let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
+    let combo = Some(Arc::new(combo));
+    let mut g = sess.served();
+    match g.as_mut() {
+        Some(x) => {
+            push_undo(x, what);
+            x.sys = Arc::new(l.sys);
+            x.spec = spec;
+            x.src = Arc::new(l.src);
+            x.blocks = Arc::new(l.blocks);
+            x.faces = Arc::new(l.faces);
+            x.notes = l.notes;
+            x.log = Vec::new();
+            x.last_set = None;
+            x.combo = combo;
+            drop(g);
+            sess.bump();
+        }
+        None => {
+            drop(g);
+            store(sess, l, spec, combo);
+        }
+    }
+    add_history(sess, &mut v);
+    v["rev"] = json!(sess.rev());
+    Ok(v)
+}
+
+/// 組合せのプロジェクトを作業のファイルに書き、その読み方を返す。ガラス・レンズのフォルダは p にあればそれ
+/// （要求で与えたパスの扱いで確かめる）、無ければ前の読み方のもの
+fn combo_spec(
+    sess: &Session,
+    combo: &Combo,
+    prev: Option<&LoadSpec>,
+    p: &Value,
+) -> Result<LoadSpec, RpcErr> {
+    // 組合せのプロジェクトは中で別のファイル（.zmx の玉など）を読むので、ファイルを読み書きしない場では断る
+    if matches!(sess.files, Files::Deny) {
+        return Err(RpcErr::app(
+            "with --allow-remote, combinations can't be used (limit the place with --root to allow it)",
+        ));
+    }
+    let dirs = |k: &str, old: Option<&Vec<PathBuf>>| -> Result<Vec<PathBuf>, RpcErr> {
+        match p.get(k) {
+            Some(v) => str_list(v, k)?
+                .iter()
+                .map(|d| sess.files.check_path(d, false))
+                .collect(),
+            None => Ok(old.cloned().unwrap_or_default()),
+        }
+    };
+    let glass_dir = dirs("glass_dirs", prev.map(|s| &s.glass_dir))?;
+    let lens_catalog = dirs("lens_catalogs", prev.map(|s| &s.lens_catalog))?;
+    let file = work_file(sess);
+    let text =
+        serde_json::to_string_pretty(&combo.project()).map_err(|e| RpcErr::app(e.to_string()))?;
+    if let Some(d) = file.parent() {
+        lensbench_core::vfs::create_dir_all(d)
+            .map_err(|e| RpcErr::app(format!("{}: {e}", d.display())))?;
+    }
+    lensbench_core::vfs::write(&file, text)
+        .map_err(|e| RpcErr::app(format!("{}: {e}", file.display())))?;
+    Ok(LoadSpec {
+        file,
+        glass_dir,
+        lens_catalog,
+        cfg: 1,
+        state: combo.active_state().map(str::to_string),
+        path: None,
+        names: lensbench_project::open::ArgNames::SERVE,
+        strict_macros: false,
+    })
+}
+
+/// 組合せのプロジェクトを読む。--root の場では、組合せの中のパス（.zmx の玉・カタログ・膜・機構部品など）が root の外を
+/// 指していれば読まずに誤り（組合せはクライアントが送るので、中のパスも要求で与えたパスと同じく root の下だけ）。
+/// 誤りの文の作業のファイルのパスは伏せる
+fn read_combo(sess: &Session, spec: &LoadSpec) -> Result<crate::load::ReadFile, RpcErr> {
+    let r = match &sess.files {
+        Files::Root(root) => {
+            let mut allow = vec![root.clone()];
+            if let Some(d) = spec.file.parent() {
+                allow
+                    .push(lensbench_core::vfs::canonicalize(d).unwrap_or_else(|_| d.to_path_buf()));
+            }
+            let fs: Arc<dyn lensbench_core::vfs::Fs> = Arc::new(RootFs {
+                inner: lensbench_core::vfs::current(),
+                allow,
+            });
+            lensbench_core::vfs::with(fs, || read_file_notes(spec))
+        }
+        _ => read_file_notes(spec),
+    };
+    r.map_err(RpcErr::from).map_err(|mut e| {
+        e.msg = e
+            .msg
+            .replace(&spec.file.display().to_string(), "(combination)");
+        e
+    })
+}
+
+/// 許したフォルダ（--root と作業のフォルダ）の下だけを読めるファイルの口（組合せを読む間）
+struct RootFs {
+    inner: Arc<dyn lensbench_core::vfs::Fs>,
+    allow: Vec<PathBuf>,
+}
+
+impl RootFs {
+    /// p が許したフォルダの下か（在るものは実体で。無いものは読めないので外と同じに扱う）
+    fn check(&self, p: &Path) -> std::io::Result<()> {
+        let ok = self
+            .inner
+            .canonicalize(p)
+            .is_ok_and(|r| self.allow.iter().any(|a| r.starts_with(a)));
+        if ok {
+            Ok(())
+        } else {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!("{} is outside --root", p.display()),
+            ))
+        }
+    }
+}
+
+impl lensbench_core::vfs::Fs for RootFs {
+    fn read(&self, p: &Path) -> std::io::Result<Vec<u8>> {
+        self.check(p)?;
+        self.inner.read(p)
+    }
+    fn write(&self, p: &Path, b: &[u8]) -> std::io::Result<()> {
+        self.check(p)?;
+        self.inner.write(p, b)
+    }
+    fn write_atomic(&self, p: &Path, b: &[u8]) -> std::io::Result<()> {
+        self.check(p)?;
+        self.inner.write_atomic(p, b)
+    }
+    fn append(&self, p: &Path, b: &[u8]) -> std::io::Result<()> {
+        self.check(p)?;
+        self.inner.append(p, b)
+    }
+    fn is_file(&self, p: &Path) -> bool {
+        self.check(p).is_ok() && self.inner.is_file(p)
+    }
+    fn is_dir(&self, p: &Path) -> bool {
+        self.check(p).is_ok() && self.inner.is_dir(p)
+    }
+    fn read_dir(&self, p: &Path) -> std::io::Result<Vec<PathBuf>> {
+        self.check(p)?;
+        self.inner.read_dir(p)
+    }
+    fn create_dir_all(&self, p: &Path) -> std::io::Result<()> {
+        self.check(p)?;
+        self.inner.create_dir_all(p)
+    }
+    fn remove_file(&self, p: &Path) -> std::io::Result<()> {
+        self.check(p)?;
+        self.inner.remove_file(p)
+    }
+    fn rename(&self, a: &Path, b: &Path) -> std::io::Result<()> {
+        self.check(a)?;
+        self.check(b)?;
+        self.inner.rename(a, b)
+    }
+    fn stamp(&self, p: &Path) -> std::io::Result<lensbench_core::vfs::Stamp> {
+        self.check(p)?;
+        self.inner.stamp(p)
+    }
+    fn canonicalize(&self, p: &Path) -> std::io::Result<PathBuf> {
+        self.check(p)?;
+        self.inner.canonicalize(p)
+    }
+}
+
+/// 場の組合せのプロジェクトを書くファイル（場ごと・プロセスごと）
+fn work_file(sess: &Session) -> PathBuf {
+    let at = sess as *const Session as usize;
+    #[cfg(target_arch = "wasm32")]
+    let dir = PathBuf::from(format!("/lensbench-serve-{at:x}"));
+    #[cfg(not(target_arch = "wasm32"))]
+    let dir = std::env::temp_dir().join(format!("lensbench-serve-{}-{at:x}", std::process::id()));
+    dir.join("combo.json")
+}

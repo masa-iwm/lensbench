@@ -49,6 +49,9 @@ pub const METHODS: &[&str] = &[
     "swap",
     "tolerance",
     "zoom",
+    "combo_get",
+    "combo_set",
+    "combo_edit",
 ];
 
 /// 書式の版（枠組み・method の約束を壊す変更で上げる）
@@ -72,7 +75,7 @@ impl Access {
             "ping" | "describe" | "echo" | "system" | "history" | "get" | "surface"
             | "surface_data" | "system_data" | "config_table" | "configs" | "analyze" | "trace"
             | "plugin" | "plugins" | "analysis_args" | "layout" | "glasses" | "lenses"
-            | "catalog_search" | "preview" => Access::Read,
+            | "catalog_search" | "preview" | "combo_get" => Access::Read,
             "optimize" | "tolerance" | "swap" | "zoom" => Access::Long,
             _ => Access::Write,
         }
