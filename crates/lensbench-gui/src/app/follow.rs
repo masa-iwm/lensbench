@@ -47,6 +47,9 @@ impl Core {
         self.combo_hist.commit(&self.doc.combo);
         self.combo_hist.kind = Some(tr("From serve"));
         self.doc.combo = c;
+        // 場はもうこの組合せ（GUI の段にはこの後「serve から」で積み、serve の段には積まない）
+        self.combo_hist.serve_step = None;
+        self.combo_hist.from_serve = true;
         self.info(tr("The combination was changed through serve"));
         if !self.s.auto_build {
             self.build_combo(self.doc.combo.project());

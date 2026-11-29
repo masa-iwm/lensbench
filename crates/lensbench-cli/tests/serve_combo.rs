@@ -4,7 +4,7 @@
 use lensbench_combo::combo::Combo;
 use lensbench_engine::Session;
 use serde_json::{json, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
@@ -173,6 +173,24 @@ fn load_with_combo_makes_it_the_document() {
     let got: Combo =
         serde_json::from_value(call(&sv, "combo_get", json!({}))["combo"].clone()).unwrap();
     assert_eq!(got, c);
+    // GUI の変更の段: push に名前を添えると {"gui": 名前} で積む。undo で前の系に戻る
+    let mut c2 = c.clone();
+    c2.stop_gap += 1.0;
+    let v = call(
+        &sv,
+        "load",
+        json!({ "file": file, "glass_dirs": [path("tests/glass")], "combo": c2,
+                "history": "push", "step": "Change gap" }),
+    );
+    assert_eq!(v["undo_list"][0], json!({ "gui": "Change gap" }), "{v}");
+    call(&sv, "undo", json!({}));
+    let got: Combo =
+        serde_json::from_value(call(&sv, "combo_get", json!({}))["combo"].clone()).unwrap();
+    assert_eq!(got, c);
+    let e = sv
+        .call("load", &json!({ "file": file, "step": 3 }), None)
+        .unwrap_err();
+    assert_eq!(e.code, -32602);
 }
 
 #[test]
@@ -278,4 +296,23 @@ fn reshaping_glass_change_goes_alone() {
         json!({ "ops": [{ "op": "set_material", "surface": a, "material": "" }] }),
     );
     assert!(sv.rev() > r);
+}
+
+#[test]
+fn work_file_goes_with_the_session() {
+    let sv = Session::new();
+    let v = call(
+        &sv,
+        "combo_set",
+        json!({ "combo": sample(), "glass_dirs": [path("tests/glass")] }),
+    );
+    let dir = PathBuf::from(v["file"].as_str().unwrap())
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    assert!(dir.is_dir());
+    // 場を動かしてから捨てても同じフォルダ
+    let moved = vec![sv];
+    drop(moved);
+    assert!(!dir.exists());
 }

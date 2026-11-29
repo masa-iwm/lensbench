@@ -198,7 +198,7 @@ pub(super) fn rebuild(sess: &Session, combo: Arc<Combo>, h: LoadHistory) -> Resu
     let spec = combo_spec(sess, &combo, Some(&spec), &json!({}))?;
     let l = read_combo(sess, &spec)?;
     let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
-    store_loaded(sess, l, spec, h, true, Some(combo));
+    store_loaded(sess, l, spec, h, true, Some(combo), None);
     add_history(sess, &mut v);
     Ok(v)
 }
@@ -384,11 +384,23 @@ impl lensbench_core::vfs::Fs for RootFs {
 }
 
 /// 場の組合せのプロジェクトを書くファイル（場ごと・プロセスごと）
-fn work_file(sess: &Session) -> PathBuf {
-    let at = sess as *const Session as usize;
-    #[cfg(target_arch = "wasm32")]
-    let dir = PathBuf::from(format!("/lensbench-serve-{at:x}"));
+/// 組合せの作業のフォルダを消す（場を捨てるとき・プロセスを終えるとき。無ければ何もしない）
+pub(super) fn remove_work_dir(sess: &Session) {
     #[cfg(not(target_arch = "wasm32"))]
-    let dir = std::env::temp_dir().join(format!("lensbench-serve-{}-{at:x}", std::process::id()));
+    if let Some(d) = work_file(sess).parent() {
+        if d.is_dir() {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = sess;
+}
+
+fn work_file(sess: &Session) -> PathBuf {
+    let id = sess.id;
+    #[cfg(target_arch = "wasm32")]
+    let dir = PathBuf::from(format!("/lensbench-serve-{id}"));
+    #[cfg(not(target_arch = "wasm32"))]
+    let dir = std::env::temp_dir().join(format!("lensbench-serve-{}-{id}", std::process::id()));
     dir.join("combo.json")
 }

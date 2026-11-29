@@ -37,7 +37,9 @@ pub(super) fn run(
             let l = read_file_notes(&spec)?;
             let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
             let combo = r.combo.map(|c| Arc::new(*c));
-            store_loaded(sess, l, spec, r.history, false, combo);
+            // GUI の変更の段は GUI が付けた名前で
+            let label = r.step.map(|s| json!({ "gui": s }));
+            store_loaded(sess, l, spec, r.history, false, combo, label);
             add_history(sess, &mut v);
             v
         }
@@ -50,7 +52,7 @@ pub(super) fn run(
             let (_, spec) = sess.current()?;
             let l = read_file_notes(&spec)?;
             let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
-            store_loaded(sess, l, spec, h, true, None);
+            store_loaded(sess, l, spec, h, true, None, None);
             add_history(sess, &mut v);
             v
         }

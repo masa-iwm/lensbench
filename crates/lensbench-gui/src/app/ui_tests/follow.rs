@@ -95,3 +95,38 @@ fn gui_open_shows_the_asked_panel() {
     assert!(e.message.contains("lens data"), "{}", e.message);
     lensbench_engine::session::global().set_gui(None);
 }
+
+/// GUI で組合せを変えて組み直すと serve の段にも GUI の段の名前で積み、serve の undo で戻すと GUI が追う
+#[test]
+fn gui_changes_go_to_serve_history() {
+    let _g = serial();
+    let mut h = harness(Args::default());
+    click(&mut h, "+ Add a surface");
+    settle(&mut h);
+    let call = |m: &str| lensbench_engine::call(m, &json!({}), None).unwrap();
+    let gap = h.state().c.doc.combo.stop_gap;
+    h.state_mut().c.doc.combo.stop_gap = gap + 2.0;
+    settle(&mut h);
+    let st = h.state();
+    assert_eq!(
+        st.c.loc.built_combo.get(),
+        Some(&st.c.doc.combo),
+        "{}",
+        st.test_state()
+    );
+    let hist = call("history");
+    let top = &hist["undo_list"][0];
+    assert!(top["gui"].is_string(), "{hist}");
+    assert_eq!(call("combo_get")["combo"]["stop_gap"], gap + 2.0);
+    // serve の undo で GUI の変更が戻り、GUI が追う（追った組み直しは serve の段に積まない）
+    let n = hist["undo"].as_u64().unwrap();
+    call("undo");
+    settle(&mut h);
+    assert_eq!(
+        h.state().c.doc.combo.stop_gap,
+        gap,
+        "{}",
+        h.state().test_state()
+    );
+    assert_eq!(call("history")["undo"].as_u64().unwrap(), n - 1);
+}

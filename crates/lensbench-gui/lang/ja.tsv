@@ -2219,3 +2219,5 @@ Still working with the cloud storage; try again in a moment	クラウドのス�
 Could not open from {}: {}	{} から開けませんでした: {}
 Could not save to {}: {}	{} に保存できませんでした: {}
 {} was changed elsewhere after it was opened; your version was saved as {} instead	{} は開いた後にほかで直されていたので、上書きせずにこの版を {} として保存しました
+Undo: {}	元に戻す: {}
+Redo: {}	やり直す: {}

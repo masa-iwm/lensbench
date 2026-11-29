@@ -140,7 +140,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 
 #### `load`
 
-- params: `file`、`cfg`・`state`・`beam_path`・`glass_dirs`・`lens_catalogs`・`history`・`strict_macros`（省略可。true で .zmx のマクロのソルブを解けなければエラー、CLI の `--strict-macros`）・`combo`（省略可。`file` が組合せのプロジェクトなら、その組合せの JSON。場の文書にする（`combo_get` で読め、`set`・`edit` は組合せに当たる）。GUI が組合せを組んで読むとき）
+- params: `file`、`cfg`・`state`・`beam_path`・`glass_dirs`・`lens_catalogs`・`history`・`step`（省略可。`history: "push"` の段の名前。`{"gui": 名前}` で積む。GUI が組合せを変えて組み直すとき）・`strict_macros`（省略可。true で .zmx のマクロのソルブを解けなければエラー、CLI の `--strict-macros`）・`combo`（省略可。`file` が組合せのプロジェクトなら、その組合せの JSON。場の文書にする（`combo_get` で読め、`set`・`edit` は組合せに当たる）。GUI が組合せを組んで読むとき）
 - result: システムの概要（面の数・視野・波長など）と `notes`（読んだときの注意: プロジェクトの展開・分散式・マクロ・.zmx の読めなかった行など。CLI では標準エラーに出るもの）、`blocks`（プロジェクトの id のあるブロック・群ごとのシステムの面の範囲 `{id, forward: [[最初, 最後], …], back}`。群が中のブロックより先、`back` はミラーの復路の範囲。BS はミラーで戻って BS を通る面も BS の範囲（口の先の面は入らない）。面を足す・消す `edit` の後は空。`system` の結果にも）。`history` は元に戻す段の扱い: `clear`（既定、段を空に）・`push`（前のシステムを 1 段積み、開くを `undo` で戻せる）・`keep`（段はそのまま）。`push`・`keep` は結果に `undo`・`redo`・`undo_list`・`redo_list`
 
 #### `undo`・`redo`
@@ -151,7 +151,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 #### `history`
 
 - params: なし
-- result: 元に戻せる段・やり直せる段の数 `undo`・`redo` と、その変更 `undo_list`（新しい順）・`redo_list`（次にやり直す順）。set は `{"set": [名前]}`、開く・読み直すは `{"open": ファイル名}`・`{"reload": ファイル名}`、edit は `{"edit": [{op, surface, param, fields（項目の名前）…}]}`。`set`・`edit`・`undo`・`redo` の結果にも
+- result: 元に戻せる段・やり直せる段の数 `undo`・`redo` と、その変更 `undo_list`（新しい順）・`redo_list`（次にやり直す順）。set は `{"set": [名前]}`、開く・読み直すは `{"open": ファイル名}`・`{"reload": ファイル名}`、GUI（serve --gui）で組合せを変えた・戻したは `{"gui": 段の名前}`、`combo_set`・`combo_edit` は `{"combo": "set"}`・`{"combo": "edit"}`、edit は `{"edit": [{op, surface, param, fields（項目の名前）…}]}`。`set`・`edit`・`undo`・`redo` の結果にも
 
 #### `save_project`
 
@@ -320,7 +320,8 @@ lb.gui_open(panel="spot")      # 窓を前に出し、スポットのパネル�
   1 枚だけのパネルはあれば表に出し、解析は同じ解析のパネルがあればそれを、無ければ足す
 - 窓を閉じると serve も終わる。serve が誤りで終わると窓も閉じる。`lensbench serve --gui` を止めると窓も閉じる
 - `--allow-remote`・`--root` とは使えない（窓は利用者のファイルを読み書きするので、要求のファイルを制限できない）
-- 元に戻す段は今は窓（GUI）と serve で別々（窓で読み直すと serve の段は空になる）
+- 窓で組合せを変えて組み直すと、serve の段にも `{"gui": 段の名前}` で積む。serve の `undo` で戻すと窓が追う（窓の段には「serve から」で積む）。
+  窓の元に戻す（Ctrl+Z）は窓の段で戻し、その組み直しも serve の段に積む（`{"gui": "元に戻す: …"}`）。窓で別のファイルを開くと serve の段は空から
 
 ### パイプ
 

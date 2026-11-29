@@ -1,5 +1,6 @@
 //! 元に戻す・やり直す。1 本の履歴で、今の文書の中の段（組合せの段）の先に、文書を替えた段（新規・開く）が続く。
-//! 文書を替えた段を戻すと前の文書（とその中の段）に戻る。段はすべて GUI が持つ（serve の段は使わない）
+//! 文書を替えた段を戻すと前の文書（とその中の段）に戻る。段は GUI が持ち、組合せを変えて組み直すと serve の段にも
+//! 同じ名前で積む（serve の history・undo からも GUI の変更が見え、戻すと GUI が追う）
 
 use super::*;
 use lensbench_core::history::History;
@@ -22,6 +23,11 @@ pub(super) struct ComboHist {
     last_at: std::cell::Cell<Option<u64>>,
     /// 前の画面で入力を受けていた欄（欄を移ったら、前の欄の入力を 1 段にする）
     focus: Option<egui::Id>,
+    /// 次に組んで読むときに serve の段に積む名前（GUI で変えた・戻した。serve の history にも GUI の変更を残す。
+    /// 読みに出したら消す、[`Core::load_req`]）
+    pub(super) serve_step: Option<String>,
+    /// 次に積む段は serve から追った変更（serve の段には積まない、[`Core::followed`]）
+    pub(super) from_serve: bool,
 }
 
 /// 文書の写し（新規・開くの前の状態。戻すときに当てる）
@@ -99,8 +105,16 @@ impl ComboHist {
         self.last_at.set(None);
         if let Some(last) = self.last.replace(cur.clone()) {
             let what = hist_names::describe(&last, cur, kind);
+            if !std::mem::take(&mut self.from_serve) {
+                self.serve_step = Some(what.title.clone());
+            }
             self.hist.record(last, what);
         }
+    }
+
+    /// 段が無い（開いた・作ったばかりの文書）
+    pub(super) fn fresh(&self) -> bool {
+        self.hist.is_empty(true) && self.hist.is_empty(false)
     }
 
     pub(super) fn can(&self, cur: &Combo, rev: u64, back: bool) -> bool {
@@ -135,6 +149,8 @@ impl ComboHist {
             let Some((x, what)) = self.hist.pop(back) else {
                 break;
             };
+            let t = if back { "Undo: {}" } else { "Redo: {}" };
+            self.serve_step = Some(trf(t, &[&what.title]));
             self.hist.pass(back, (std::mem::replace(&mut c, x), what));
             moved = true;
         }

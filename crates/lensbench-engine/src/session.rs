@@ -199,6 +199,8 @@ pub struct Session {
     rev: AtomicU64,
     /// `gui_open` を受ける同じプロセスの GUI（[`Session::set_gui`]。無ければ `gui_open` は誤り）
     gui: Mutex<Option<GuiOpen>>,
+    /// プロセスの中の場の番号（組合せの作業のフォルダの名前。場は動かすとアドレスが変わるので番号で）
+    pub(crate) id: u64,
 }
 
 /// `gui_open` の params を受けて GUI の窓を出す関数（返す値は `gui_open` の結果）
@@ -211,6 +213,12 @@ pub enum GuiErr {
     Params(String),
     /// GUI の側で開けなかった（-32000）
     App(String),
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.remove_work_files();
+    }
 }
 
 impl Default for Session {
@@ -243,7 +251,9 @@ impl Session {
 
     /// 要求で与えたパスの扱いを決めた空の場
     pub fn with_files(files: Files) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         Session {
+            id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             files,
             served: Mutex::new(None),
             request: std::sync::RwLock::new(()),
@@ -278,6 +288,12 @@ impl Session {
         };
         let txt = lensbench_project::sysfile::to_string(&s, &[])?;
         Ok(Some((txt, lensbench_project::sysfile::catalog_files(&s))))
+    }
+
+    /// 組合せの作業のファイル（`combo_set`・`combo_edit` で書く）を消す。場を捨てるときは自動で、プロセスで共通の場は
+    /// 終える前に呼ぶ（serve の `shutdown`・serve --gui の窓を閉じたとき）
+    pub fn remove_work_files(&self) {
+        combo_doc::remove_work_dir(self);
     }
 
     /// `gui_open` を受ける GUI を決める（`serve --gui` の GUI が起動したときに。None で外す）
@@ -358,7 +374,8 @@ fn store(sess: &Session, r: ReadFile, spec: LoadSpec, combo: Option<Arc<Combo>>)
     sess.bump();
 }
 
-/// 読み込んだ系を置く。h が Push なら前の系を段に積み、Keep なら段はそのまま。combo は系の元の組合せ
+/// 読み込んだ系を置く。h が Push なら前の系を段に積み（段の名前は label、無ければ開く・読み直すとファイルの名前）、
+/// Keep なら段はそのまま。combo は系の元の組合せ
 fn store_loaded(
     sess: &Session,
     r: ReadFile,
@@ -366,6 +383,7 @@ fn store_loaded(
     h: LoadHistory,
     reload: bool,
     combo: Option<Arc<Combo>>,
+    label: Option<Value>,
 ) {
     let mut g = sess.served();
     let Some(mut x) = g.take().filter(|_| h != LoadHistory::Clear) else {
@@ -379,11 +397,13 @@ fn store_loaded(
             .file_name()
             .map(|f| f.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let what = if reload {
-            json!({ "reload": name })
-        } else {
-            json!({ "open": name })
-        };
+        let what = label.unwrap_or_else(|| {
+            if reload {
+                json!({ "reload": name })
+            } else {
+                json!({ "open": name })
+            }
+        });
         push_undo(&mut x, what);
     }
     x.sys = Arc::new(r.sys);

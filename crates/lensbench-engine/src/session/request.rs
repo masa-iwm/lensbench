@@ -46,6 +46,9 @@ pub struct LoadReq {
     /// 読むファイルが組合せのプロジェクトなら、その組合せ（場の文書にする。GUI が組合せを組んで読むとき）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub combo: Option<Box<lensbench_combo::combo::Combo>>,
+    /// `history` が push のときの段の名前（`{"gui": 名前}` で積む。GUI の変更の段）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
 }
 
 /// `get` の params: 1 つ（`param`）か並び（`params`）
@@ -433,6 +436,7 @@ impl LoadReq {
             "history",
             "strict_macros",
             "combo",
+            "step",
         ];
         known_keys(p, &keys)?;
         let beam_path = match &p["beam_path"] {
@@ -465,6 +469,14 @@ impl LoadReq {
                     serde_json::from_value(v.clone())
                         .map_err(|e| RpcErr::params(format!("combo: {e}")))?,
                 )),
+            },
+            step: match &p["step"] {
+                Value::Null => None,
+                v => Some(
+                    v.as_str()
+                        .ok_or_else(|| RpcErr::params("step must be a string"))?
+                        .to_string(),
+                ),
             },
         })
     }
