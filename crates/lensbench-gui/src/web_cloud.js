@@ -31,7 +31,9 @@ export async function cloud_helper(p, op, cfg) {
   if (waiting) waiting(err("superseded"));
   const ch = crypto.randomUUID();
   const bc = new BroadcastChannel("lensbench-cloud-" + ch);
-  const q = new URLSearchParams({ op, p, ch, cfg });
+  // アカウントを選ぶ画面は、このページで最初のログインのときだけ（ファイルを選ぶたびには出さない）
+  const select = tokens[p] ? "" : "1";
+  const q = new URLSearchParams({ op, p, ch, cfg, select });
   const w = window.open("cloud.html?" + q, "lensbench-cloud", "popup,width=760,height=680");
   if (!w) {
     bc.close();

@@ -27,7 +27,7 @@ const q = new URLSearchParams(location.search);
 const h = new URLSearchParams(location.hash.slice(1));
 let s;
 if (q.get("op")) {
-  s = { op: q.get("op"), p: q.get("p"), ch: q.get("ch"), cfg: JSON.parse(q.get("cfg") || "{}") };
+  s = { op: q.get("op"), p: q.get("p"), ch: q.get("ch"), cfg: JSON.parse(q.get("cfg") || "{}"), select: q.get("select") === "1" };
 } else {
   try { s = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch (_) { s = null; }
 }
@@ -105,8 +105,8 @@ async function gdrive() {
     response_type: "token",
     scope: GSCOPE,
     include_granted_scopes: "true",
-    // 毎回アカウントを選べるように（別のアカウントに切り替える）
-    prompt: "select_account",
+    // ページで最初のログインのときだけアカウントを選ぶ（切り替えはページの再読み込みで）
+    ...(s.select ? { prompt: "select_account" } : {}),
     state: s.state,
   }));
 }
@@ -234,7 +234,7 @@ async function onedrive() {
     form.submit();
     return;
   }
-  return msAuthorize(MSA, MSCOPE, { prompt: "select_account" });
+  return msAuthorize(MSA, MSCOPE, s.select ? { prompt: "select_account" } : {});
 }
 
 if (!s) {
