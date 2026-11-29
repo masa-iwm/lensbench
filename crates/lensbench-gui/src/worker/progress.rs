@@ -137,23 +137,32 @@ mod tests {
         }));
     }
 
-    /// 重なって回る解析は自分の行だけを書き換え、終わったら自分の行だけを消す
+    /// 重なって回る解析は自分の行だけを書き換え、終わったら自分の行だけを消す（同じプロセスで並行に走るほかの試験の
+    /// 解析の行も入るので、この試験の番号の行だけを見る）
     #[test]
     fn overlapping_watches_keep_their_own_rows() {
-        watch(Some(1), || {
+        const A: u64 = u64::MAX - 1;
+        const B: u64 = u64::MAX - 2;
+        let mine = || -> Vec<Analysis> {
+            analysis()
+                .into_iter()
+                .filter(|p| matches!(p.id, Some(A | B)))
+                .collect()
+        };
+        watch(Some(A), || {
             tell("a", 1);
-            watch(Some(2), || {
+            watch(Some(B), || {
                 tell("b", 2);
-                let v = analysis();
+                let v = mine();
                 assert_eq!(v.len(), 2);
-                assert_eq!((v[0].id, v[0].done), (Some(1), 1));
-                assert_eq!((v[1].id, v[1].stage.as_str()), (Some(2), "b"));
+                assert_eq!((v[0].id, v[0].done), (Some(A), 1));
+                assert_eq!((v[1].id, v[1].stage.as_str()), (Some(B), "b"));
             });
             tell("a", 3);
-            let v = analysis();
+            let v = mine();
             assert_eq!(v.len(), 1);
-            assert_eq!((v[0].id, v[0].done), (Some(1), 3));
+            assert_eq!((v[0].id, v[0].done), (Some(A), 3));
         });
-        assert!(analysis().is_empty());
+        assert!(mine().is_empty());
     }
 }
