@@ -122,6 +122,8 @@ pub(crate) enum Step {
     Pop,
     States,
     Coatings,
+    /// 膜の特性（coating-curve）のパネル: 前の段で定義したフィルタの膜の反射・透過を入射角に対して
+    CoatingCurve,
     Zoom,
     /// ズームの例（3 状態）の多重構成の表
     MultiConfig,
@@ -171,7 +173,7 @@ pub(crate) enum Step {
 }
 
 impl Step {
-    const ORDER: [Step; 41] = [
+    const ORDER: [Step; 42] = [
         Step::Open,
         Step::Analysis,
         Step::ZernikeField,
@@ -209,6 +211,7 @@ impl Step {
         Step::Pop,
         Step::States,
         Step::Coatings,
+        Step::CoatingCurve,
         Step::Zoom,
         Step::MultiConfig,
         Step::UndoOpen,
@@ -254,6 +257,7 @@ impl Step {
             Step::Pop => "15_pop",
             Step::States => "16_states",
             Step::Coatings => "17_coatings",
+            Step::CoatingCurve => "17b_coating_curve",
             Step::Zoom => "18_zoom",
             Step::MultiConfig => "19_multiconfig",
             Step::UndoOpen => "20_undo_open",
@@ -426,6 +430,6 @@ mod tests {
             s = s.next();
             n += 1;
         }
-        assert_eq!(n, 40);
+        assert_eq!(n, 41);
     }
 }

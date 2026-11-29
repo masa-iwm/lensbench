@@ -58,6 +58,13 @@ impl App {
             }
             Step::States => self.tour_states(ctx),
             Step::Coatings => self.tour_coatings(ctx),
+            Step::CoatingCurve => {
+                // 膜の特性のパネルを足して計算する（前の段のフィルタの膜の面、入射角 0〜90°）
+                let cfg = AnaCfg::new("coating-curve");
+                let id = self.add_pane(Kind::Analysis(cfg.clone()));
+                self.focus(id);
+                self.c.run(id, &cfg);
+            }
             Step::UndoOpen => {
                 // ズームの例を開く前の段まで戻す: 開く前の組合せ（干渉計）に戻る
                 let n = self.c.undo_list(true).len();

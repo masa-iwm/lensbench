@@ -2172,6 +2172,18 @@ Origin z	原点 z
 The beam splitter is no longer there	そのビームスプリッターはもうありません
 not on any path	どの経路にもありません
 Join {} port {}	合流 {} ポート {}
+Coating curves	コーティングの特性
+Coating curves: reflectance, transmittance, absorption, diattenuation, phase and retardance of a surface versus angle or wavelength	コーティングの特性: 面の反射率・透過率・吸収・二色性・位相・リタデーションを入射角か波長に対して
+Incidence angle	入射角
+Min angle	最小の入射角
+Max angle	最大の入射角
+Light from the back	後ろから入射
+Absorption	吸収
+Diattenuation	二色性
+Phase	位相
+Surface {} · {} · {}	面 {} · {} · {}
+Average	平均
+Incidence angle [deg]	入射角 [deg]
 Encircled energy	包囲エネルギー
 Line / edge spread	線像・縁像
 Encircled energy: fraction of the light within a circle, strip or square versus its size (diffraction or geometric)	包囲エネルギー: 円・帯・正方形の中の光量の割合を大きさに対して（回折か幾何）

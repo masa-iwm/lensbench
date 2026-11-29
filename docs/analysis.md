@@ -263,3 +263,29 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
   ウエストが面 1 の前・上・後、M² 1 と 1.3、2 波長）と表示の 6 桁で一致する（`tests/refs/<系>/gauss_os.json`、
   `crates/lensbench-analysis/tests/gauss.rs`）。
 - GUI では解析の一覧の「干渉・伝搬」の群。光軸に沿ったビーム半径（±、M² > 1 なら混合モードを破線で）と面の位置の縦線。
+
+## コーティングの角度・波長特性
+
+- `coating-curve`（OpticStudio の Coatings の Reflection・Transmission・Absorption・Diattenuation・Phase・Retardance vs Angle・
+  vs Wavelength 相当）: 1 つの面（`--surface` 番号かコメント。省くとコーティングのある最初の面）について、s・p・平均の反射率
+  `r_*`・透過率 `t_*`・吸収 `a_*`（1 − R − T）、二色性 `d_r`・`d_t`（|Rs − Rp|/(Rs + Rp) など）、振幅係数の位相 `phase_*`、
+  リタデーション `ret_r`・`ret_t` [deg] を、`--vs angle`（`--wavelength` [µm] 省くと主波長、`--min-angle`〜`--max-angle`）か
+  `--vs wavelength`（`--angle`、`--min-wavelength`〜`--max-wavelength` 省くとシステムの波長の範囲）に対して `--points` 点で出す。
+- 入射角は光が来る側の媒質の中の角度。`--reverse` は面の後ろの媒質から入る光（ミラーには使えない）。OpticStudio の
+  Reverse Direction は非順次の面だけに効き、順次の面では出力が変わらない（2026 R1.01 で確認）ので、OpticStudio で後ろからの
+  特性を見るにはシステムの向きを変える。全反射の先は T = 0。
+- 係数は偏光追跡と同じコーティングの扱い（COATING.DAT の層・TABLE・理想コーティング `I.xx`・実測表・モデル、`--coatings`
+  で LBCT・LBCM を足せる）。屈折面の反射はゴーストの経路と同じ鍵 `コーティング|入射側|反対側|R`。
+- 位相の約束（OpticStudio のコーティングの解析と同じ）: 特性行列の r = (η₀B − C)/(η₀B + C)・t = 2η₀/(η₀B + C)
+  （η_s = N cosθ、η_p = N/cosθ）の偏角で、基準はコーティングの外側（入射側）の面。偏光追跡の係数（基板の面が基準、透過は
+  OpticStudio の層の位相の項込み）とは違い、OpticStudio の「Convert thin film phase to ray equivalent」にもよらない。
+  リタデーションは透過が p − s、反射が p − s + 180°（コーティング業界の慣習。垂直入射で 180°）、いずれも −180〜180。
+  層の分からないコーティング（TABLE・実測表・モデル）は偏光追跡の係数の位相で、s・p に共通の位相だけ違いうる（注意を出す。
+  リタデーションは同じ）。
+- ミラーの T は、ミラー（最後の層を基板とみなす。コーティングなしは OpticStudio の金属 0.7 − 7i）に入る分 1 − R、吸収は 0
+  （OpticStudio と同じ）。透過して出る光ではない。
+- 照合: OpticStudio 2026 R1.01 の Coatings の解析 27 本（空気・硝材から・貼り合わせ・全反射の先、相対・絶対膜厚の多層膜、
+  コールドミラー・コーティングなしのミラー、理想コーティング、吸収のある金属膜、vs Angle と 0°・45° の vs Wavelength）と、
+  表の桁（R・T 7 桁、位相 0.0001°）の丸めの範囲で全点一致する（標準のコーティングファイルを使うのでデータは同梱しない）。公開の試験は解析解（フレネル・全反射・
+  理想コーティング・金属のミラー）と、`tests/ghost` の Reflection vs Angle（`crates/lensbench-analysis/tests/coat_curve.rs`）。
+- GUI では解析の一覧の「表・システム」の群。量（反射・透過・吸収・二色性・位相・リタデーション）を上のタブで切り替える図。

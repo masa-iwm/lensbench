@@ -152,6 +152,7 @@ s = lb.System.load("system.zmx", glass_dirs=["glass"])
 [a["name"] for a in lb.analyses()]        # 解析の名前（各要素の params は設定の項目: name・type・default・unit・doc）
 lb.defaults("psf")                         # 既定の設定 {"image": 128, ...}
 r = s.analyze("mtf", field=1, max_freq=100)  # 結果は CLI の --json と同じ dict（配列は NumPy でなくリスト）
+c = s.analyze("coating-curve", surface="3", vs="wavelength", angle=45)  # 面 3 の膜の反射率・透過率など（波長に対して）
 ```
 
 `System.psf`・`mtf`・`rms`・`optimize`・`lensbench.zoom` などの関数の引数の既定値も同じ定義の値です（`lb.defaults("optimize")`・

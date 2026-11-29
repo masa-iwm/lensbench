@@ -2933,6 +2933,28 @@ Rows of the path table for each angle (largest power first)	角度ごとの経�
 nsc: the image surface has no semi-diameter, so give the detector half widths (half) ({lab})	非順次: 像面にクリア半径が無いので、検出器の半幅（half）を指定してください（{lab}）
 nsc: {lab} borders a birefringent material, which the non-sequential trace doesn't handle	非順次: {lab} は複屈折材の面で、非順次の追跡では扱いません
 nsc: {pct} % of the source power stopped at the event limit (max_events) without reaching an end; the result may miss light	非順次: 光源のパワーの {pct} % が出来事の数の上限（max_events）で止まり、行き先が決まりませんでした。結果に入らない光があります
+Coating curves: reflectance, transmittance, absorption, diattenuation, phase and retardance of a surface versus angle or wavelength	コーティングの特性: 面の反射率・透過率・吸収・二色性・位相・リタデーションの入射角・波長に対する変化
+Surface (number or comment; the first surface with a coating if omitted, else the first boundary)	面（番号かコメント。省くとコーティングのある最初の面、無ければ最初の境界）
+Horizontal axis: angle (incidence angle in the medium the light comes from) or wavelength	横軸: angle（光が来る側の媒質の中の入射角）か wavelength（波長）
+Wavelength for vs angle (the primary wavelength if omitted)	vs angle の波長（省くと主波長）
+Incidence angle for vs wavelength	vs wavelength の入射角
+Smallest incidence angle for vs angle	vs angle の入射角の最小
+Largest incidence angle for vs angle	vs angle の入射角の最大
+Shortest wavelength for vs wavelength (the shortest system wavelength if omitted)	vs wavelength の最短波長（省くとシステムの波長の最短）
+Longest wavelength for vs wavelength (the longest system wavelength if omitted)	vs wavelength の最長波長（省くとシステムの波長の最長）
+Light comes from the back (from the medium after the surface); not for mirrors	光が面の後ろの媒質から入る（ミラーには使えません）
+{} is not a boundary (no coating and the same medium on both sides)	{} は境界ではありません（コーティングが無く、前後の媒質が同じ）
+the system has no boundary between media	システムに媒質の境界がありません
+{}: a reflection of a refracting surface on a ghost path; analyze the refracting surface instead	{}: ゴーストの経路の屈折面での反射です。元の屈折面を解析してください
+{}: reverse is not for mirrors	{}: reverse はミラーには使えません
+wavelength {wl} µm must be positive	波長 {wl} µm は正にします
+angle range {} to {} deg (0 ≤ min < max ≤ 90)	入射角の範囲 {}〜{} deg（0 ≤ 最小 < 最大 ≤ 90）
+wavelength range {lo} to {hi} µm (set min_wavelength and max_wavelength; the system wavelengths give no range)	波長の範囲 {lo}〜{hi} µm（min_wavelength と max_wavelength を指定してください。システムの波長からは範囲が決まりません）
+angle {} deg (0 ≤ angle < 90)	入射角 {} deg（0 ≤ 入射角 < 90）
+{}: the coefficients can't be computed at any point ({})	{}: どの点でも係数を求められません（{}）
+surface: expected a number or a name, not {v}	surface: 数か名前にします（{v}）
+Coating curves of one surface (OpticStudio's Reflection, Transmission, Absorption, Diattenuation, Phase and Retardance vs Angle and vs Wavelength): s, p and their average versus the incidence angle (in the medium the light comes from) at one wavelength, or versus the wavelength at one angle. The coefficients are those of the polarization ray trace (COATING.DAT layers, TABLE, ideal I.xx coatings, measured tables and models); the reflection of a refracting surface is the one ghost paths use. The phases are those of the thin-film characteristic matrix, referred to the outer face of the coating (as in OpticStudio's coating analyses; coatings whose layers are not known use the ray trace's). Absorption is 1 − R − T, diattenuation |Rs − Rp|/(Rs + Rp) and |Ts − Tp|/(Ts + Tp), retardance the phase of p minus the phase of s (plus 180° in reflection, the thin-film convention). On a mirror T is the light that enters the mirror, 1 − R. Points that can't be computed (outside a table or a model) are null with a warning	1 つの面のコーティングの特性（OpticStudio の Reflection・Transmission・Absorption・Diattenuation・Phase・Retardance vs Angle・vs Wavelength）: s・p とその平均を、1 つの波長で入射角（光が来る側の媒質の中）に対して、または 1 つの入射角で波長に対して出す。係数は偏光追跡と同じ（COATING.DAT の層・TABLE・理想コーティング I.xx・実測表・モデル）。屈折面の反射はゴーストの経路と同じもの。位相は多層のコーティングの特性行列の値で、基準はコーティングの外側の面（OpticStudio のコーティングの解析と同じ。層の分からないコーティングは偏光追跡の値）。吸収は 1 − R − T、二色性は |Rs − Rp|/(Rs + Rp) と |Ts − Tp|/(Ts + Tp)、リタデーションは p の位相 − s の位相（反射はコーティング業界の慣習で 180° を足す）。ミラーの T はミラーに入る分 1 − R。求められない点（表・モデルの範囲の外）は null にして注意を出す
+{}: the coating's layers are not known (table, measured table or model), so the phases are those of the polarization ray trace, which can differ from the thin-film phases by a phase common to s and p (the retardance is not affected)	{}: コーティングの層が分からない（表・実測表・モデル）ので、位相は偏光追跡の値です。コーティングの解析の位相とは s・p に共通の位相だけ違うことがあります（リタデーションは変わりません）
 How the MTF at each point is computed: fft (default; the diffraction MTF of mtf), huygens (the Huygens MTF of huygens-mtf) or geometric (the geometric MTF of geo-mtf)	各点の MTF の求め方: fft（デフォルト、mtf の回折 MTF）、huygens（huygens-mtf の Huygens MTF）、geometric（geo-mtf の幾何 MTF）
 Approximate number of quadrature points: fft, for the pupil overlap (as in mtf; automatic if omitted); geometric, for the pupil (about n² points; 128 if omitted)	求積の点の数の目安: fft は瞳の重なり（mtf と同じ。省くと自動）、geometric は瞳（約 n² 点。省くと 128）
 geometric: multiply by the diffraction-limited MTF (as in geo-mtf)	geometric: 回折限界の MTF をかける（geo-mtf と同じ）

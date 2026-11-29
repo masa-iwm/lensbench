@@ -107,6 +107,7 @@ fn every_builtin_runs_with_defaults() {
             "relative-illumination" => back::<RelIllumOut>(&t, &v),
             "vignetting" => back::<VignettingOut>(&t, &v),
             "gaussian-beam" => back::<GaussOut>(&t, &v),
+            "coating-curve" => back::<CoatCurveOut>(&t, &v),
             "encircled" => back::<EncircledOut>(&t, &v),
             "line-spread" => back::<LineSpreadOut>(&t, &v),
             n => panic!("no result type listed for {n}"),

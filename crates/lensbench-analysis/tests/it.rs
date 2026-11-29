@@ -5,6 +5,7 @@
 
 mod aber080;
 mod apodization;
+mod coat_curve;
 mod common;
 mod consistency;
 mod energy_refs;

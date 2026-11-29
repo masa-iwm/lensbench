@@ -45,6 +45,28 @@ fn flow_pst() {
     d.expect("Source angles", "the settings closed after a change");
 }
 
+/// 膜の特性: 足す → 計算される → 量を「Retardance」に切り替える → 設定で最大の入射角を変える → 計算し直す
+#[test]
+fn flow_coating_curve() {
+    let mut d = Drive::new("coating curve", open(P6));
+    d.add_analysis("Coating curves");
+    let before = d.expect_result("coating-curve");
+    d.press("Retardance");
+    d.expect("Reflection", "the quantity tabs went away");
+    d.press_near("⚙ Settings", "Coating curves");
+    d.type_into("Max angle", 0, "60");
+    let after = d.expect_result("coating-curve");
+    assert_ne!(before, after, "[coating curve] not recomputed");
+    assert!(after.to_string().contains("\"max_angle\":60"), "{after}");
+    let x = d
+        .result("coating-curve")
+        .and_then(|r| r.1)
+        .map(|v| v["x"].clone());
+    let last = x.as_ref().and_then(|x| x.as_array()?.last()?.as_f64());
+    assert_eq!(last, Some(60.0), "[coating curve] {x:?}");
+    d.expect("Max angle", "the settings closed after a change");
+}
+
 /// Zernike 係数と視野: 足す → 計算される → 設定で表示する項を変える → 計算し直す
 #[test]
 fn flow_zernike_field() {

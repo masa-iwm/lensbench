@@ -31,6 +31,7 @@ lensbench huygens-mtf system.zmx --field 3 --pupil 128 --image 256
 lensbench encircled system.zmx --field 1 --diff-limit            # 包囲エネルギー（--method geometric・huygens、--shape x・y・square）
 lensbench line-spread system.zmx --field 2 --method geometric    # 線像・縁像（x・y）
 lensbench coatings system.zmx --coatings coat_tables.ctab
+lensbench coating-curve system.zmx --surface 3 --vs wavelength --angle 45   # 面の膜の反射率・透過率・吸収・二色性・位相・リタデーション（入射角か波長に対して）
 lensbench info     project.json --state near
 lensbench catalog-add my.json --name "L2" --from system.zmx --lens 2
 lensbench catalog-list my.json

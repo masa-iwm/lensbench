@@ -52,6 +52,7 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("relative-illumination", n_("Relative illumination"), false),
     ("vignetting", n_("Vignetting plot"), false),
     ("gaussian-beam", n_("Paraxial Gaussian beam"), false),
+    ("coating-curve", n_("Coating curves"), false),
     ("cardinal", n_("Cardinal points"), false),
     ("prescription", n_("Prescription data"), false),
     ("surface-data", n_("Surface data"), false),
@@ -114,6 +115,7 @@ pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
         "relative-illumination" => "Relative illumination: image irradiance versus field relative to the axis",
         "vignetting" => "Vignetting plot: fraction of unvignetted rays versus field",
         "gaussian-beam" => "Paraxial Gaussian beam: beam size, waist, divergence and Rayleigh range after each surface",
+        "coating-curve" => "Coating curves: reflectance, transmittance, absorption, diattenuation, phase and retardance of a surface versus angle or wavelength",
         _ => return None,
     })
 }
@@ -145,8 +147,8 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
         "interference" | "pop" | "gaussian-beam" | "nsc" | "pst" => "Interference / propagation",
         "ray-fan" | "opd-fan" | "pupil-fan" | "field-curvature" | "longitudinal"
         | "lateral-color" | "focal-shift" | "grid-distortion" | "seidel" => "Aberrations",
-        "rays" | "coatings" | "info" | "elements" | "cardinal" | "prescription"
-        | "surface-data" | "ghost" | "mech-check" => "Tables / system",
+        "rays" | "coatings" | "coating-curve" | "info" | "elements" | "cardinal"
+        | "prescription" | "surface-data" | "ghost" | "mech-check" => "Tables / system",
         _ => "Extra analyses",
     }
 }

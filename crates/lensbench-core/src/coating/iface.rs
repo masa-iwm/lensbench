@@ -718,6 +718,52 @@ impl Iface {
         }
     }
 
+    /// 膜の解析（OpticStudio の Coating の解析）の約束の係数 [r_s, r_p, t_s, t_p]: 薄膜の特性行列の r =
+    /// (η₀B − C)/(η₀B + C)・t = 2η₀/(η₀B + C)（パワー規格化）をそのまま。位相の基準は膜の外側（入射側）の面で、
+    /// 偏光追跡の係数（[`Self::eval`]）が掛ける位相（鏡・反射の exp(2 i k n₁ cosθ Σd)、透過の層の位相の項）は掛けない。
+    /// 鏡は最後の層（膜なしは OpticStudio の金属）を基板とした透過も返す。理想膜は透過の位相 0、反射は入射側の
+    /// 屈折率が反対側 n2 より低ければ π（OpticStudio の IDEAL の約束）。
+    /// 層の分からない膜（TABLE・実測表・モデル・利用者の膜）は None（偏光追跡の係数を使う）
+    pub fn film(&self, theta: f64, n2: f64) -> Option<[C64; 4]> {
+        let (s0, c0) = theta.sin_cos();
+        match &self.kind {
+            Kind::Fresnel { ns } => {
+                let (rs, rp, ts, tp) = stack_sc(self.n1, &[], *ns, self.wl, s0, c0);
+                Some([rs, rp, ts, tp])
+            }
+            Kind::Stack { layers, ns, .. } => {
+                let (rs, rp, ts, tp) = stack_sc(self.n1, layers, *ns, self.wl, s0, c0);
+                Some([rs, rp, ts, tp])
+            }
+            Kind::Ideal(v) => {
+                // 透過の Iface は √T、鏡・反射の Iface は −√(1 − T) を持つ
+                let (t, r) = if self.mirror {
+                    (
+                        v.map(|z| (1.0 - z.norm_sqr()).max(0.0).sqrt()),
+                        v.map(|z| z.norm()),
+                    )
+                } else {
+                    (
+                        v.map(|z| z.norm()),
+                        v.map(|z| (1.0 - z.norm_sqr()).max(0.0).sqrt()),
+                    )
+                };
+                let sign = if self.mirror || self.n1 < n2 {
+                    -1.0
+                } else {
+                    1.0
+                };
+                Some([
+                    C64::new(sign * r[0], 0.0),
+                    C64::new(sign * r[1], 0.0),
+                    C64::new(t[0], 0.0),
+                    C64::new(t[1], 0.0),
+                ])
+            }
+            _ => None,
+        }
+    }
+
     /// 入射角 theta [rad] での (s, p): 透過、鏡では反射
     pub fn eval(&self, theta: f64) -> Result<[C64; 2]> {
         let (s0, c0) = theta.sin_cos();

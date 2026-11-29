@@ -350,6 +350,17 @@ impl System {
         n
     }
 
+    /// 面ごとの後の媒質の屈折率を、系の波長でない波長 lams [µm] で（[`System::n`] と同じ規則: dn・disp 込み、
+    /// 鏡・座標ブレークは前の媒質）。並びは `[面][lams の番号]`
+    pub fn n_at(&self, lams: &[f64]) -> Result<Vec<Vec<f64>>> {
+        // 系の波長の後ろに足して作る（主波長の番号は変えない: disp の基準と相対膜厚の基準波長）
+        let mut p = (*self.rx).clone();
+        let k = p.wavelengths.len();
+        p.wavelengths.extend_from_slice(lams);
+        let m = crate::media::resolve(&p)?;
+        Ok(m.n.into_iter().map(|v| v[k..].to_vec()).collect())
+    }
+
     pub fn image_index(&self, w: usize) -> f64 {
         self.index_before(self.image(), w)
     }

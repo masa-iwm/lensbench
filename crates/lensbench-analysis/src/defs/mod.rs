@@ -5,6 +5,7 @@
 mod aber;
 mod basic;
 mod beam;
+mod coat;
 mod energy;
 mod illum;
 mod image;
@@ -22,6 +23,7 @@ pub use basic::{
     ZernikeFieldOut, ZernikeOut, ZernikeRow, ZernikeTerm,
 };
 pub use beam::{GaussOut, GaussRow, Orientation as GaussOrientation};
+pub use coat::{CoatCurveOut, CoatVs};
 pub use energy::{
     Center as EnergyCenterSel, EncircledOut, EnergyCurve, EnergyMethod, LineSpreadOut,
     LineSpreadRow, Shape as EnergyShapeSel,
@@ -78,6 +80,7 @@ pub fn register(a: &mut Analyses) {
     a.add(illum::RelIllum);
     a.add(illum::Vignetting);
     a.add(beam::Gauss);
+    a.add(coat::CoatCurve);
     a.add(system::CardinalPoints);
     a.add(presc::Prescription);
     a.add(presc::SurfaceData);

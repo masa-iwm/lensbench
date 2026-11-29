@@ -8,8 +8,8 @@ use egui::{Color32, Ui};
 use egui_plot::{Bar, BarChart, HLine, Legend, Line, LineStyle, Plot, PlotPoints};
 use egui_plot::{MarkerShape, PlotBounds, PlotPoint, Points, Text, VLine};
 use lensbench_analysis::defs::{
-    FanOut, FieldCurvOut, FootprintOut, GaussOut, GridOut, LatOut, LongOut, RelIllumOut, SeidelOut,
-    SeidelRow, ShiftOut, VignettingOut, ZernikeFieldOut,
+    CoatCurveOut, CoatVs, FanOut, FieldCurvOut, FootprintOut, GaussOut, GridOut, LatOut, LongOut,
+    RelIllumOut, SeidelOut, SeidelRow, ShiftOut, VignettingOut, ZernikeFieldOut,
 };
 
 use crate::figures::{weak, Out};
@@ -37,6 +37,7 @@ pub(crate) const CMDS: &[&str] = &[
     "relative-illumination",
     "vignetting",
     "gaussian-beam",
+    "coating-curve",
 ];
 
 /// 収差図を描く。cmd が収差図でなければ None、描けない結果なら Some(false)
@@ -59,6 +60,7 @@ pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, cmd: &str, out: Out<'_>) -> O
         "relative-illumination" => get!(RelIllumOut).is_some_and(|v| rel_illum(ui, id, &v)),
         "vignetting" => get!(VignettingOut).is_some_and(|v| vignetting(ui, id, &v)),
         "gaussian-beam" => get!(GaussOut).is_some_and(|v| gauss(ui, id, &v)),
+        "coating-curve" => get!(CoatCurveOut).is_some_and(|v| coat_curve(ui, id, &v)),
         _ => return None,
     })
 }
@@ -781,6 +783,129 @@ fn gauss(ui: &mut Ui, id: u64, v: &GaussOut) -> bool {
         reg.push(Series::new(name.clone(), col, &flat(&up)));
         draw(p, up, col, false, &name);
         draw(p, down, col, false, "");
+    });
+    true
+}
+
+// ------------------------------------------------------------------------------ 膜の特性
+
+/// 膜の特性: 量（反射・透過・吸収・二色性・位相・リターデーション）を選び、s・p・平均を横軸（角度か波長）に対して
+fn coat_curve(ui: &mut Ui, id: u64, v: &CoatCurveOut) -> bool {
+    let key = egui::Id::unique(("coating-curve-q", id));
+    let mut q: usize = ui.ctx().data_mut(|d| *d.get_temp_mut_or(key, 0usize));
+    let names = [
+        tr("Reflection"),
+        tr("Transmission"),
+        tr("Absorption"),
+        tr("Diattenuation"),
+        tr("Phase"),
+        tr("Retardance"),
+    ];
+    ui.horizontal(|ui| {
+        for (i, n) in names.iter().enumerate() {
+            // 鏡は透過しない
+            if v.mirror && i == 1 {
+                continue;
+            }
+            ui.selectable_value(&mut q, i, n.to_string());
+        }
+    });
+    if v.mirror && q == 1 {
+        q = 0;
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(key, q));
+    let coat = if v.coating.is_empty() {
+        tr("no coating").to_string()
+    } else {
+        v.coating.clone()
+    };
+    let at = match v.vs {
+        CoatVs::Angle => v
+            .wavelength
+            .map(|w| format!("{} µm", fmt_sig(w, 4)))
+            .unwrap_or_default(),
+        CoatVs::Wavelength => v
+            .angle
+            .map(|a| format!("{} deg", fmt_sig(a, 4)))
+            .unwrap_or_default(),
+    };
+    ui.label(weak(
+        ui,
+        trf("Surface {} · {} · {}", &[&v.surface, &coat, &at]),
+    ));
+    if !v.warnings.is_empty() {
+        ui.label(weak(ui, warn_text(&v.warnings)));
+    }
+    let (s_, p_, a_) = ("s".to_string(), "p".to_string(), tr("Average").to_string());
+    let rr = |x: &str| format!("R {x}");
+    let tt = |x: &str| format!("T {x}");
+    // (名前, 値, 破線)
+    let lines: Vec<(String, &Vec<f64>, bool)> = match q {
+        0 => vec![
+            (s_.clone(), &v.r_s, false),
+            (p_.clone(), &v.r_p, false),
+            (a_.clone(), &v.r_avg, true),
+        ],
+        1 => vec![
+            (s_.clone(), &v.t_s, false),
+            (p_.clone(), &v.t_p, false),
+            (a_.clone(), &v.t_avg, true),
+        ],
+        2 => vec![
+            (s_.clone(), &v.a_s, false),
+            (p_.clone(), &v.a_p, false),
+            (a_.clone(), &v.a_avg, true),
+        ],
+        3 => {
+            let mut l = vec![("R".to_string(), &v.d_r, false)];
+            if !v.mirror {
+                l.push(("T".to_string(), &v.d_t, false));
+            }
+            l
+        }
+        4 => {
+            let mut l = vec![
+                (rr(&s_), &v.phase_r_s, false),
+                (rr(&p_), &v.phase_r_p, false),
+            ];
+            if !v.mirror {
+                l.push((tt(&s_), &v.phase_t_s, true));
+                l.push((tt(&p_), &v.phase_t_p, true));
+            }
+            l
+        }
+        _ => {
+            let mut l = vec![("R".to_string(), &v.ret_r, false)];
+            if !v.mirror {
+                l.push(("T".to_string(), &v.ret_t, false));
+            }
+            l
+        }
+    };
+    let xl = match v.vs {
+        CoatVs::Angle => tr("Incidence angle [deg]").to_string(),
+        CoatVs::Wavelength => tr("Wavelength [µm]").to_string(),
+    };
+    let yl = match q {
+        0..=2 => names[q].to_string(),
+        3 => names[3].to_string(),
+        _ => format!("{} [deg]", names[q]),
+    };
+    let h = row_height(ui, 1, 200.0);
+    let mut plot = Plot::new(("coating-curve", id, q))
+        .height(h)
+        .x_axis_label(xl)
+        .y_axis_label(yl);
+    if q <= 2 {
+        plot = plot.include_y(0.0).include_y(1.0);
+    }
+    plot_tools::show(ui, plot, "", |p, reg| {
+        for (i, (name, y, dashed)) in lines.into_iter().enumerate() {
+            let col = theme::series(i);
+            let segs = segments(&v.x, y);
+            reg.push(Series::new(name.clone(), col, &flat(&segs)));
+            draw(p, segs, col, dashed, &name);
+        }
     });
     true
 }
