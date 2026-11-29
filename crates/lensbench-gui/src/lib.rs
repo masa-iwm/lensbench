@@ -50,6 +50,8 @@ mod plot_tools;
 mod plots;
 mod portable;
 mod pst_view;
+#[cfg(any(target_arch = "wasm32", test))]
+mod remote_plan;
 #[cfg(not(target_arch = "wasm32"))]
 mod samples;
 mod split;
@@ -64,6 +66,8 @@ mod tour;
 mod view3d;
 #[cfg(target_arch = "wasm32")]
 mod web_bg;
+#[cfg(target_arch = "wasm32")]
+mod web_remote;
 #[cfg(target_arch = "wasm32")]
 mod web_store;
 #[cfg(target_arch = "wasm32")]
@@ -230,6 +234,14 @@ pub fn set_web_cad_store(url: Option<String>) {
     cad_fetch::set_web_store(url);
 }
 
+/// Web 版: 端末をまたいで合わせる置き場の URL（例 `/store`）。別の入口（`lensbench-web` の `Extra::file_store`）が
+/// 起動の前に決める。決めてあれば、ブラウザに残すファイル（読み込んだファイル・ユーザーカタログ）をその置き場と合わせる
+/// （約束は web_remote.rs）
+#[cfg(target_arch = "wasm32")]
+pub fn set_web_file_store(url: Option<String>) {
+    web_remote::set_url(url.filter(|u| !u.trim().is_empty()));
+}
+
 #[cfg(target_arch = "wasm32")]
 async fn run_web(
     canvas: web_sys::HtmlCanvasElement,
@@ -303,6 +315,27 @@ pub fn web_test_detach_panel(kind: &str) -> bool {
 #[cfg(target_arch = "wasm32")]
 pub fn web_test_send(op: &str) -> bool {
     with_test_app(|a| a.test_send(op))
+}
+
+/// Web 版の試験用の口: 次のフレームで、端末をまたいで合わせる置き場と合わせ始める（scripts/web_sync.mjs）
+#[cfg(target_arch = "wasm32")]
+pub fn web_test_sync_now() {
+    web_remote::sync_now();
+}
+
+/// Web 版の試験用の口: ブラウザに残すファイル（`/uploads/`・`/user/`）のパスと中身（文字）の JSON
+#[cfg(target_arch = "wasm32")]
+pub fn web_test_kept_files() -> String {
+    let v: Vec<(String, String)> = lensbench_core::vfs::files()
+        .into_iter()
+        .map(|(p, _)| p.to_string_lossy().into_owned())
+        .filter(|p| web_store::KEEP.iter().any(|k| p.starts_with(k)))
+        .map(|p| {
+            let b = lensbench_core::vfs::read(&p).unwrap_or_default();
+            (p, String::from_utf8_lossy(&b).into_owned())
+        })
+        .collect();
+    serde_json::to_string(&v).unwrap_or_default()
 }
 
 #[cfg(target_arch = "wasm32")]

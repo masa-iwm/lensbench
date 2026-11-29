@@ -25,6 +25,23 @@ impl App {
         #[cfg(target_arch = "wasm32")]
         if self.calc.is_none() {
             crate::web_store::flush();
+            // 端末をまたいで合わせる置き場（別の入口が決めたときだけ）
+            crate::web_remote::tick();
+            if let Some(r) = crate::web_remote::take_report() {
+                if r.error {
+                    self.c.fail(r.text);
+                } else {
+                    self.c.info(r.text);
+                }
+                if r.changed {
+                    // 置き場から来たユーザーカタログを一覧に出す
+                    let d = crate::web_store::USER_CATALOGS.to_string();
+                    if lensbench_core::vfs::is_dir(&d) && !self.c.s.lens_dirs.contains(&d) {
+                        self.c.s.lens_dirs.push(d);
+                    }
+                    self.c.refresh_catalog();
+                }
+            }
         }
         let mut redo = Vec::new();
         while let Some(d) = self.c.worker.poll() {

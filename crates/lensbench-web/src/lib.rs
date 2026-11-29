@@ -37,6 +37,9 @@ pub struct Extra {
     /// 品の STEP の共有の置き場の URL（例 `/cad`。同じサイトの口なら Access のログインがそのまま効く）。
     /// あれば、カタログの詳細から品の STEP を取り、3D・書き出しで機構部品を詳しい形で描ける
     pub cad_store: Option<&'static str>,
+    /// 端末をまたいで合わせる置き場の URL（例 `/store`。約束は lensbench-gui の web_remote.rs）。あれば、ブラウザに
+    /// 残すファイル（読み込んだファイル・ユーザーカタログ）をその置き場と合わせ、別の端末の Web 版でも同じものを開ける
+    pub file_store: Option<&'static str>,
 }
 
 /// 別の入口（この crate を依存にした wasm の crate）が、起動より前（`#[wasm_bindgen(start)]`）に、同梱する
@@ -265,6 +268,37 @@ mod web {
     }
 
     #[cfg(feature = "gui")]
+    /// 試験用の口: 端末をまたいで合わせる置き場の URL を決め（起動の後でも）、次のフレームで合わせ始める
+    /// （scripts/web_sync.mjs）。公開版は置き場を持たないので、試験の置き場を渡す
+    #[wasm_bindgen]
+    pub fn test_file_store(url: &str) {
+        lensbench_gui::set_web_file_store(Some(url.to_string()));
+        lensbench_gui::web_test_sync_now();
+    }
+
+    #[cfg(feature = "gui")]
+    /// 試験用の口: 次のフレームで置き場と合わせ始める
+    #[wasm_bindgen]
+    pub fn test_sync_now() {
+        lensbench_gui::web_test_sync_now();
+    }
+
+    #[cfg(feature = "gui")]
+    /// 試験用の口: ブラウザに残すファイル（`/uploads/`・`/user/`）のパスと中身（文字）の JSON
+    #[wasm_bindgen]
+    pub fn test_kept_files() -> String {
+        lensbench_gui::web_test_kept_files()
+    }
+
+    #[cfg(feature = "gui")]
+    /// 試験用の口: ブラウザに残すファイルを書く（画面で保存したのと同じ。書けたら true）
+    #[wasm_bindgen]
+    pub fn test_write(path: &str, text: &str) -> bool {
+        (path.starts_with("/uploads/") || path.starts_with("/user/"))
+            && lensbench_core::vfs::write(path, text).is_ok()
+    }
+
+    #[cfg(feature = "gui")]
     /// 試験用の口: 操作（別の窓から元のタブへ送る形の JSON）をパネルから出したように入れる（入れたら true）
     #[wasm_bindgen]
     pub fn test_send(op: &str) -> bool {
@@ -300,6 +334,7 @@ mod web {
             .collect();
         let (glass_dirs, lens_dirs) = default_dirs(&extra, false);
         lensbench_gui::set_web_cad_store(extra.cad_store.map(String::from));
+        lensbench_gui::set_web_file_store(extra.file_store.map(String::from));
         let args = lensbench_gui::Args {
             open: Some(FIRST.into()),
             glass_dirs,

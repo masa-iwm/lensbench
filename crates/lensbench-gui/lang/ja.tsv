@@ -2173,3 +2173,7 @@ Join {} port {}	合流 {} ポート {}
 Add a panel	パネルを追加
 No panel. Add one with ＋ below.	パネルがありません。下の ＋ で追加してください。
 {what} {}/{} ({} s left)	{what} {}/{}（残り {} 秒）
+conflict	衝突
+Could not sync with the cloud storage: {}	クラウドの保管場所と合わせられませんでした: {}
+Synced with the cloud storage: {} received, {} sent	クラウドの保管場所と合わせました: 受け取り {}・送り {}
+ — {} changed on both sides; your copy was kept as "(conflict …)"	（{} 件は両方で変わっていたので、この端末の分を「（衝突 …）」の名前で残しました）
