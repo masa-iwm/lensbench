@@ -16,6 +16,8 @@ pub(super) enum Msg {
     /// ファイルを開く（最近のファイル・見本・窓に落としたファイル）
     OpenFile(PathBuf),
     Reload,
+    /// 最近のファイルの一覧を空にする（Web 版はクラウドのファイルの結び付きも消す）
+    ClearRecent,
     RunAll,
     WriteZmx,
     /// 熱の構成を作って .zmx に書き出す窓を開く
@@ -373,6 +375,11 @@ impl App {
                 self.c.open_doc(&f);
             }
             Msg::Reload => self.c.reload(),
+            Msg::ClearRecent => {
+                self.c.s.recent.clear();
+                #[cfg(target_arch = "wasm32")]
+                crate::web_cloud::forget_known();
+            }
             Msg::RunAll => self.run_all(false),
             Msg::WriteZmx => self.c.write_zmx(),
             Msg::MakeThermal => self.c.open_thermal(),

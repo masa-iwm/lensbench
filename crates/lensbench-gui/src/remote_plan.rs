@@ -56,6 +56,76 @@ pub(crate) fn hash(b: &[u8]) -> String {
     format!("{h:016x}")
 }
 
+/// 利用者が替わったとき（同じブラウザで別の人がログインし直した）の手元の分け方。手元のフォルダは利用者で分けて
+/// いないので、前の人の手元のファイルを次の人の置き場へ送らない:
+/// - 前の人と合わせたままの中身（前の人の覚えの指紋と同じ）は前の人の置き場にあるので、手元から消す（返す並び）。
+///   前の人の覚えからも外す（戻ったときに「手元で消した」と読んで置き場から消さず、置き場から取り直す）
+/// - 残り（前の人の送っていない分）は前の人のものとして預かる（held: パス → 持ち主の印）。預かった分は持ち主が
+///   ログインし直すまで合わせない（[`visible`]）
+///
+/// 次の人（cur）が持ち主の預かりは返す（その人がまた合わせる）
+pub(crate) fn switch_user(
+    prev: &str,
+    cur: &str,
+    local: &BTreeMap<String, String>,
+    prev_synced: &mut BTreeMap<String, Synced>,
+    held: &mut BTreeMap<String, String>,
+) -> Vec<String> {
+    // cur の預かりは返す（cur の手元の分としてそのまま合わせる）
+    let back: BTreeSet<String> = held
+        .iter()
+        .filter(|(_, owner)| *owner == cur)
+        .map(|(p, _)| p.clone())
+        .collect();
+    held.retain(|p, owner| owner != cur && local.contains_key(p));
+    let mut drop = Vec::new();
+    for (p, h) in local {
+        if held.contains_key(p) || back.contains(p) {
+            continue;
+        }
+        match prev_synced.get(p) {
+            Some(s) if s.hash == *h => drop.push(p.clone()),
+            _ => {
+                held.insert(p.clone(), prev.to_string());
+            }
+        }
+    }
+    for p in &drop {
+        prev_synced.remove(p);
+    }
+    drop
+}
+
+/// 合わせる手元のファイル: ほかの人の預かり（[`switch_user`]）を除く
+pub(crate) fn visible(
+    local: BTreeMap<String, String>,
+    held: &BTreeMap<String, String>,
+    cur: &str,
+) -> BTreeMap<String, String> {
+    local
+        .into_iter()
+        .filter(|(p, _)| held.get(p).is_none_or(|o| o == cur))
+        .collect()
+}
+
+/// 置き場の一覧と覚えからも、ほかの人の預かりのパスを除く（同じパスが今の人の置き場にあっても、取って預かりを
+/// 上書きしない。手元から外したままだと次の回に「手元で消した」と読んで置き場から消すので、そのパスは合わせない）
+pub(crate) fn hide_held(
+    remote: Vec<Entry>,
+    synced: &BTreeMap<String, Synced>,
+    held: &BTreeMap<String, String>,
+    cur: &str,
+) -> (Vec<Entry>, BTreeMap<String, Synced>) {
+    let other = |p: &str| held.get(p).is_some_and(|o| o != cur);
+    let remote = remote.into_iter().filter(|e| !other(&e.path)).collect();
+    let synced = synced
+        .iter()
+        .filter(|(p, _)| !other(p))
+        .map(|(p, s)| (p.clone(), s.clone()))
+        .collect();
+    (remote, synced)
+}
+
 /// すること。remote は置き場の一覧、synced は前に合わせた版、local は手元のファイルの指紋（どれも合わせる
 /// フォルダの下だけ）
 pub(crate) fn plan(
@@ -245,5 +315,56 @@ mod tests {
     fn hash_is_stable() {
         assert_eq!(hash(b""), "cbf29ce484222325");
         assert_ne!(hash(b"a"), hash(b"b"));
+    }
+
+    /// 利用者が A から B に替わる: A と合わせたままの分は手元から消し、A の送っていない分は預かって B の置き場へ
+    /// 送らない（覚えが空のままだと全部 Push になる）。A に戻ると預かりは返り、A の置き場へ送られる
+    #[test]
+    fn switching_users_does_not_push_the_previous_files() {
+        let local: BTreeMap<String, String> = [("uploads/a", "h1"), ("uploads/new", "h2")]
+            .map(|(p, h)| (p.to_string(), h.to_string()))
+            .into();
+        let mut a_synced: BTreeMap<String, Synced> =
+            [("uploads/a".to_string(), s("1", "h1"))].into();
+        let mut held = BTreeMap::new();
+        let drop = switch_user("A", "B", &local, &mut a_synced, &mut held);
+        assert_eq!(drop, vec!["uploads/a".to_string()]);
+        // 消した分は A の覚えからも外す
+        assert!(a_synced.is_empty());
+        assert_eq!(held.get("uploads/new").map(String::as_str), Some("A"));
+        let left: BTreeMap<String, String> = [("uploads/new".to_string(), "h2".to_string())].into();
+        let seen = visible(left.clone(), &held, "B");
+        assert!(seen.is_empty());
+        // 覚えが空・置き場も空・手元は預かりだけ → B ではすることが無い（Push しない）
+        assert!(plan(&[], &BTreeMap::new(), &seen).is_empty());
+        // A に戻る: 預かりは返り、A では手元だけの分として送る。消した分は置き場から取り直す（置き場から消さない）
+        let drop = switch_user("B", "A", &left, &mut BTreeMap::new(), &mut held);
+        assert!(drop.is_empty() && held.is_empty(), "{drop:?} {held:?}");
+        let seen = visible(left, &held, "A");
+        assert_eq!(
+            plan(&[e("uploads/a", "1")], &a_synced, &seen),
+            vec![
+                Step::Pull("uploads/a".into()),
+                Step::Push {
+                    path: "uploads/new".into(),
+                    if_match: None
+                }
+            ]
+        );
+    }
+
+    /// 預かった A の分と同じパスが B の置き場にある: B では取らず（預かりを上書きしない）、消しもしない
+    #[test]
+    fn held_paths_are_left_out_of_the_new_users_store() {
+        let held: BTreeMap<String, String> = [("uploads/x".to_string(), "A".to_string())].into();
+        let local: BTreeMap<String, String> = [("uploads/x".to_string(), "ha".to_string())].into();
+        let synced: BTreeMap<String, Synced> = [("uploads/x".to_string(), s("1", "hb"))].into();
+        let remote = vec![e("uploads/x", "1"), e("uploads/y", "1")];
+        let (r, sy) = hide_held(remote, &synced, &held, "B");
+        let seen = visible(local.clone(), &held, "B");
+        assert_eq!(plan(&r, &sy, &seen), vec![Step::Pull("uploads/y".into())]);
+        // A では預かりのパスも合わせる
+        let (r, sy) = hide_held(vec![e("uploads/x", "1")], &synced, &BTreeMap::new(), "A");
+        assert_eq!(plan(&r, &sy, &local).len(), 1);
     }
 }

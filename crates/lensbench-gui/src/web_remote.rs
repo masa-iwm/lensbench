@@ -2,7 +2,9 @@
 //! 置き場は別の入口（カタログ・プラグインを足した版）が URL で渡す（[`set_url`]。公開版は渡さない）。
 //!
 //! 置き場の約束（HTTP）。パスは置き場の中の相対（`uploads/a.zmx`・`user/catalogs/x.json`）:
-//! - `GET <url>/` → `[{"path", "etag", "size"}]`
+//! - `GET <url>/` → `[{"path", "etag", "size"}]`。見出し `X-Store-User`（任意）は利用者の印（メールなどの指紋）。
+//!   あれば、合わせた版を利用者ごとに覚える。印が前に合わせた人から替わったら、前の人と合わせたままの手元のファイルは
+//!   消し（前の人の置き場にある）、前の人の送っていない分は預かって次の人の置き場へ送らない（[`remote_plan::switch_user`]）
 //! - `GET <url>/<パス>` → 中身（ETag の見出しが版）
 //! - `PUT <url>/<パス>` → `If-Match: <版>`（新しいときは `If-None-Match: *`）。合わなければ 412、合えば `{"etag"}`
 //! - `DELETE <url>/<パス>` → `If-Match: <版>`。合わなければ 412
@@ -20,10 +22,11 @@ use wasm_bindgen::prelude::*;
 async function call(method, url, body, headers) {
   const r = await fetch(url, { method, body, headers, credentials: "same-origin", cache: "no-store" });
   const etag = r.headers.get("ETag");
+  const who = r.headers.get("X-Store-User");
   let data = null;
   if (r.ok && method === "GET") data = new Uint8Array(await r.arrayBuffer());
   else if (r.ok && method === "PUT") { try { data = (await r.json()).etag ?? etag; } catch (_) { data = etag; } }
-  return [r.status, etag, data];
+  return [r.status, etag, data, who];
 }
 export function remote_call(method, url, body, if_match, create) {
   const h = {};
@@ -191,20 +194,20 @@ fn remote_of(p: &str) -> Option<String> {
         .then(|| p.trim_start_matches('/').to_string())
 }
 
-fn load_synced() -> BTreeMap<String, Synced> {
+fn load_synced(key: &str) -> BTreeMap<String, Synced> {
     web_sys::window()
         .and_then(|w| w.local_storage().ok().flatten())
-        .and_then(|s| s.get_item(SYNCED_KEY).ok().flatten())
+        .and_then(|s| s.get_item(key).ok().flatten())
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default()
 }
 
-fn save_synced(m: &BTreeMap<String, Synced>) {
+fn save_synced(key: &str, m: &BTreeMap<String, Synced>) {
     if let (Some(s), Ok(t)) = (
         web_sys::window().and_then(|w| w.local_storage().ok().flatten()),
         serde_json::to_string(m),
     ) {
-        let _ = s.set_item(SYNCED_KEY, &t);
+        let _ = s.set_item(key, &t);
     }
 }
 
@@ -221,11 +224,12 @@ fn local_hashes() -> BTreeMap<String, String> {
         .collect()
 }
 
-/// 置き場への 1 回の要求の答え: (状態の番号, ETag, 中身か PUT の版)
+/// 置き場への 1 回の要求の答え: (状態の番号, ETag, 中身か PUT の版, 利用者の印)
 struct Answer {
     status: u16,
     etag: Option<String>,
     data: JsValue,
+    user: Option<String>,
 }
 
 async fn call(
@@ -249,6 +253,7 @@ async fn call(
         status: a.get(0).as_f64().unwrap_or(0.0) as u16,
         etag: a.get(1).as_string(),
         data: a.get(2),
+        user: a.get(3).as_string(),
     })
 }
 
@@ -264,14 +269,17 @@ fn file_url(base: &str, p: &str) -> String {
     format!("{base}/{}", enc.join("/"))
 }
 
-async fn list(base: &str) -> Result<Vec<Entry>, String> {
+/// 一覧と利用者の印（[`user_mark`] で確かめたもの）
+async fn list(base: &str) -> Result<(Vec<Entry>, Option<String>), String> {
     let a = call("GET", &format!("{base}/"), None, None, false).await?;
     if a.status != 200 {
         return Err(format!("HTTP {}", a.status));
     }
+    let user = user_mark(a.user.as_deref()).map(String::from);
     let v: serde_json::Value =
         serde_json::from_slice(&bytes(&a.data)).map_err(|e| e.to_string())?;
-    Ok(v.as_array()
+    let entries = v
+        .as_array()
         .into_iter()
         .flatten()
         .filter_map(|x| {
@@ -281,7 +289,84 @@ async fn list(base: &str) -> Result<Vec<Entry>, String> {
             })
         })
         .filter(|e| remote_of(&local_of(&e.path)).is_some())
-        .collect())
+        .collect();
+    Ok((entries, user))
+}
+
+/// 利用者の印として使える値（英数字と `-` `_`、128 字まで）
+fn user_mark(user: Option<&str>) -> Option<&str> {
+    user.map(str::trim).filter(|u| {
+        !u.is_empty()
+            && u.len() <= 128
+            && u.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    })
+}
+
+/// 合わせた版を覚える鍵: 利用者の印があれば `lensbench-remote-synced:<印>`
+fn synced_key(user: Option<&str>) -> String {
+    match user {
+        Some(u) => format!("{SYNCED_KEY}:{u}"),
+        None => SYNCED_KEY.to_string(),
+    }
+}
+
+/// 最後に合わせた利用者の印・預かった前の人のファイル（パス → 持ち主）を覚える localStorage の鍵
+const USER_KEY: &str = "lensbench-remote-user";
+const HELD_KEY: &str = "lensbench-remote-held";
+
+fn load_json<T: serde::de::DeserializeOwned + Default>(key: &str) -> T {
+    web_sys::window()
+        .and_then(|w| w.local_storage().ok().flatten())
+        .and_then(|s| s.get_item(key).ok().flatten())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn save_json<T: serde::Serialize>(key: &str, v: &T) {
+    if let (Some(s), Ok(t)) = (
+        web_sys::window().and_then(|w| w.local_storage().ok().flatten()),
+        serde_json::to_string(v),
+    ) {
+        let _ = s.set_item(key, &t);
+    }
+}
+
+/// 利用者の印 cur で合わせる前に: 印が前に合わせた人から替わっていれば手元を分け（消した数と預かりを返す）、手元の
+/// 一覧からほかの人の預かりを除く（置き場の一覧と覚えからは [`remote_plan::hide_held`] で）。前の版（印なしの鍵）の覚えは、初めて印が来たときにその人の覚えに移す
+fn prepare_user(
+    cur: &str,
+    local: &mut BTreeMap<String, String>,
+) -> (usize, BTreeMap<String, String>) {
+    let prev: Option<String> = load_json(USER_KEY);
+    let mut held: BTreeMap<String, String> = load_json(HELD_KEY);
+    let mut dropped = 0;
+    match prev.as_deref() {
+        Some(p) if p != cur => {
+            let pkey = synced_key(Some(p));
+            let mut ps = load_synced(&pkey);
+            for path in remote_plan::switch_user(p, cur, local, &mut ps, &mut held) {
+                let _ = lensbench_core::vfs::remove_file(local_of(&path));
+                local.remove(&path);
+                dropped += 1;
+            }
+            save_synced(&pkey, &ps);
+            save_json(HELD_KEY, &held);
+        }
+        Some(_) => {}
+        None => {
+            let key = synced_key(Some(cur));
+            if load_synced(&key).is_empty() {
+                let old = load_synced(SYNCED_KEY);
+                if !old.is_empty() {
+                    save_synced(&key, &old);
+                }
+            }
+        }
+    }
+    save_json(USER_KEY, &cur);
+    *local = remote_plan::visible(std::mem::take(local), &held, cur);
+    (dropped, held)
 }
 
 async fn get(base: &str, p: &str) -> Result<Option<(Vec<u8>, String)>, String> {
@@ -326,11 +411,21 @@ async fn run(base: &str) -> Result<Counts, String> {
 }
 
 async fn sync_once(base: &str) -> Result<Counts, String> {
-    let remote = list(base).await?;
-    let mut synced = load_synced();
-    let local = local_hashes();
+    let (remote, user) = list(base).await?;
+    let key = synced_key(user.as_deref());
+    let mut local = local_hashes();
     let mut n = Counts::default();
-    for step in remote_plan::plan(&remote, &synced, &local) {
+    // 手元を分け、印なしの鍵の覚えを移してから（prepare_user）覚えを読む
+    let prep = user.as_deref().map(|u| (u, prepare_user(u, &mut local)));
+    let mut synced = load_synced(&key);
+    let (remote, view) = match prep {
+        Some((u, (dropped, held))) => {
+            n.deleted_local += dropped;
+            remote_plan::hide_held(remote, &synced, &held, u)
+        }
+        None => (remote, synced.clone()),
+    };
+    for step in remote_plan::plan(&remote, &view, &local) {
         match step {
             Step::Pull(p) => {
                 if let Some((b, etag)) = get(base, &p).await? {
@@ -384,9 +479,9 @@ async fn sync_once(base: &str) -> Result<Counts, String> {
             Step::Conflict(p) => conflict(base, p, &mut synced, &mut n).await?,
         }
         // 途中で切れても、済んだ分は覚えておく
-        save_synced(&synced);
+        save_synced(&key, &synced);
     }
-    save_synced(&synced);
+    save_synced(&key, &synced);
     Ok(n)
 }
 

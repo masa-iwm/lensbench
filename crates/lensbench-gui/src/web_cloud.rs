@@ -382,6 +382,13 @@ fn known() -> Known {
         .unwrap_or_default()
 }
 
+/// 覚えたファイル（パス → 置き場の ID・名前）を忘れる（「最近のファイルを消す」。共用の端末に残さない）
+pub(crate) fn forget_known() {
+    if let Some(s) = storage() {
+        let _ = s.remove_item(KNOWN);
+    }
+}
+
 /// 最近使ったファイルの `/cloud/...` が置き場に無ければ（再読み込みの後）、覚えた ID で読み直して開く
 /// （ログインしていなければ窓を出す。メニューから押した後すぐ呼ぶ）。答えはこちらで引き受けたか
 pub(crate) fn reopen(f: &std::path::Path) -> bool {

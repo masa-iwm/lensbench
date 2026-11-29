@@ -25,6 +25,11 @@
   設定のファイルの読み書きと結果の保存は窓でできる
 - **元に戻す段を serve の 1 本に**: serve --gui の窓の元に戻す・やり直す・履歴のパネルは serve の `undo`・`redo`・`history` を使う（窓から戻しても serve の外から戻しても同じ段）。
   `undo`・`redo` の結果に戻した後の組合せ `combo` と場の版 `rev`、`combo_get` の結果に段の数と一覧を足した
+- **Web 版の置き場の合わせ方を利用者ごとに**: 置き場の一覧の答えに見出し `X-Store-User`（利用者の印）があれば、合わせた版を印ごとに
+  localStorage に覚える。印が替わったら、前の人と合わせたままの手元のファイルは消し、前の人の送っていない分は次の人の置き場へ送らずに預かる
+  （前は前の人の版で手元のファイルを消していた）
+- **最近のファイルの一覧を消す**: 「ファイル → 最近のファイル」に一覧を消す項目を足した。Web 版は Google Drive・OneDrive の
+  ファイルの結び付き（ブラウザに覚えた ID と名前）も消す
 
 ### 足したもの
 
@@ -44,7 +49,7 @@
 - `lensbench serve --http PORT` also serves the web GUI, and the new `gui_url` method (Python `Client.gui_url`) gives the address of a browser window showing an analysis panel of the served system. The window computes by itself and follows every change of the system over a WebSocket (docs/serve.md, "ブラウザに出す").
 - **Web 版: Google Drive・OneDrive を開く・保存する**: 組み立てのときにクライアント ID を渡すと、「ファイル」のメニューに
   「… から開く」「… に保存」が出る。ログインはブラウザの中だけで、読み書きするのは選んだファイルと保存したファイルだけ
-  （トークンはディスクに書かない）。ログインはページを開いて最初の 1 回だけで、2 回目からはすぐファイルの窓が出る。
+  （トークンはディスクに書かない。与える権限は Drive は `drive.file` でその分だけ、OneDrive は `Files.ReadWrite` で OneDrive 全体）。ログインはページを開いて最初の 1 回だけで、2 回目からはすぐファイルの窓が出る。
   開いた後にほかで直されていたら上書きせず「（衝突 日時）」の写しを同じフォルダに作る。
   登録の手順は docs/web.md。偽物の置き場で確かめる `scripts/web_cloud.mjs` を足した
 - **GUI が serve の変更を追う**: 同じプロセスの serve の外から組合せを変えると（`combo_edit`・組合せに当たる `set`・`edit`）、GUI は

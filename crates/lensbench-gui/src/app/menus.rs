@@ -402,6 +402,13 @@ impl App {
                         *cmd = Some(Msg::OpenFile(PathBuf::from(f)));
                     }
                 }
+                if !self.c.s.recent.is_empty() {
+                    ui.separator();
+                    if ui.button(tr("Clear recent files")).clicked() {
+                        ui.close();
+                        *cmd = Some(Msg::ClearRecent);
+                    }
+                }
             });
             if ui
                 .add_enabled(

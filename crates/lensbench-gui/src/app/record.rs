@@ -101,6 +101,7 @@ impl Rec {
             | Msg::Open
             | Msg::OpenFile(_)
             | Msg::Reload
+            | Msg::ClearRecent
             | Msg::RunAll
             | Msg::WriteZmx
             | Msg::MakeThermal
