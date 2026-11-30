@@ -21,31 +21,15 @@ pub(crate) fn has_figure(cmd: &str) -> bool {
     if let Some(a) = crate::ext::get(cmd) {
         return a.figure.is_some();
     }
-    if crate::figures_aber::CMDS.contains(&cmd) || crate::figures_energy::CMDS.contains(&cmd) {
-        return true;
-    }
-    matches!(
-        cmd,
-        "spot"
-            | "mtf"
-            | "huygens-mtf"
-            | "wavefront"
-            | "zernike"
-            | "psf"
-            | "geo-mtf"
-            | "mtf-field"
-            | "mtf-focus"
-            | "mtf-map"
-            | "rms"
-            | "rms-map"
-            | "surface-mtf"
-            | "interference"
-            | "pop"
-            | "pop-beam"
-            | "image-sim"
-            | "nsc"
-            | "pst"
-    )
+    const OWN: &str =
+        "spot mtf huygens-mtf wavefront zernike psf geo-mtf mtf-field mtf-focus mtf-map rms \
+        rms-map surface-mtf interference pop pop-beam image-sim nsc pst";
+    let mods = [
+        crate::figures_aber::CMDS,
+        crate::figures_energy::CMDS,
+        crate::figures_surf::CMDS,
+    ];
+    OWN.split_whitespace().any(|c| c == cmd) || mods.iter().any(|c| c.contains(&cmd))
 }
 
 /// 図に要る引数（figure のとき）と、省けない引数の既定を足す（利用者が与えた引数はそのまま）。
@@ -203,6 +187,9 @@ pub(crate) fn show(
         },
         "mtf-map" | "rms-map" | "surface-mtf" => {
             crate::figures_maps::show(ui, id, gen, cmd, out, st)
+        }
+        "surface-map" | "surface-section" | "sag-table" => {
+            crate::figures_surf::show(ui, id, gen, cmd, out)
         }
         "rms" => match typed!(RmsOut) {
             (Some(r), p) => rms(ui, id, &r, p.as_deref(), st),

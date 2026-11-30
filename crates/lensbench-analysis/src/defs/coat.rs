@@ -150,7 +150,7 @@ pub struct CoatCurveOut {
 }
 
 /// 面は番号（数）でも文字列でもよい（Python・serve から数で渡せる）
-fn num_or_str<'de, D: serde::Deserializer<'de>>(
+pub(super) fn num_or_str<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> std::result::Result<Option<String>, D::Error> {
     Ok(match Option::<serde_json::Value>::deserialize(d)? {

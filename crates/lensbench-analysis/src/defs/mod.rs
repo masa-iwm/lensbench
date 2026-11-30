@@ -11,6 +11,7 @@ mod illum;
 mod image;
 mod mtfs;
 mod presc;
+mod surf;
 mod system;
 
 /// 同梱の解析の結果の型（同じプロセスの呼び手は [`crate::Typed::get`] で引く。JSON は同じ形）
@@ -39,6 +40,9 @@ pub use mtfs::{
 pub use presc::{
     ElemPower, Powers, PrescElement, PrescField, PrescFno, PrescGeneral, PrescGlobal, PrescSurface,
     PrescWave, PrescriptionOut, SurfPower, SurfaceDataOut,
+};
+pub use surf::{
+    SagTableOut, SurfDir, SurfQty, SurfRemove, SurfSphere, SurfaceMapOut, SurfaceSectionOut,
 };
 pub use system::{CardinalOut, CardinalPair};
 
@@ -84,6 +88,9 @@ pub fn register(a: &mut Analyses) {
     a.add(system::CardinalPoints);
     a.add(presc::Prescription);
     a.add(presc::SurfaceData);
+    a.add(surf::SurfaceMap);
+    a.add(surf::SurfaceSection);
+    a.add(surf::SagTable);
 }
 
 /// 視野の番号（1 始まり、None で全視野）を 0 始まりの並びにする

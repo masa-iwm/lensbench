@@ -82,6 +82,20 @@ def test_coating_curve_by_name():
     assert w["angle"] == 30.0 and len(w["n_out"]) == 3
 
 
+def test_surface_shape_by_name():
+    # 面の形の図・断面・Sag Table: 中心の矢高は 0、クリア半径の外は None、Sag Table の差は矢高 − 球
+    s = system()
+    m = s.analyze("surface-map", surface=1, sampling=5)
+    assert len(m["values"]) == 5 and m["values"][2][2] == pytest.approx(0.0, abs=1e-15)
+    assert m["values"][0][0] is None
+    c = s.analyze("surface-section", surface=1, data="slope", angle=90.0, sampling=5)
+    assert c["values"][2] == pytest.approx(0.0, abs=1e-12) and c["x"][0] == pytest.approx(0.0, abs=1e-12)
+    t = s.analyze("sag-table", surface=1, bfs="min-rms")
+    assert len(t["y"]) == 31
+    for i in range(31):
+        assert t["deviation"][i] == pytest.approx(t["sag"][i] - t["bfs_sag"][i], abs=1e-15)
+
+
 def test_encircled_and_line_spread():
     s = system()
     r = s.analyze("encircled", field=1, method="geometric", points=11)

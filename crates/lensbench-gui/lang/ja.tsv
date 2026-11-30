@@ -2272,3 +2272,19 @@ Frequency y	周波数 y
 Surface MTF	Surface MTF
 Surface MTF: the two-dimensional OTF against the frequencies in x and y (from the FFT PSF)	Surface MTF: x・y の周波数に対する 2 次元の OTF（FFT PSF から）
 OTF value	OTF の値
+Surface map	面の図
+Surface cross section	面の断面
+Sag table	Sag Table
+Sag	矢高
+Slope	勾配
+Phase slope	位相の勾配
+modulus	長さ
+Deviation	差
+Depth to remove	削る深さ
+Deviation from the sphere	球との差
+Slope deviation	勾配の差
+Sphere	球
+P-V {} · RMS {}	P-V {} · RMS {}
+sphere removed, radius {}	球を引いた（半径 {}）
+Position along {} deg [mm]	{} deg の向きの位置 [mm]
+Max depth {} · volume {} mm³ · max slope deviation {}	削る深さの最大 {} · 体積 {} mm³ · 勾配の差の最大 {}

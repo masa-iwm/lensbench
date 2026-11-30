@@ -1,6 +1,7 @@
 //! 面の形の項（[`TermKind::Shape`]）: 傾けた向きの矢高と、削る体積が最小の最適球
 
 use super::*;
+use lensbench_core::bfs::BfsMethod;
 use lensbench_core::math::rot;
 
 /// 最適球の当てはめの半径の向きの点の数
@@ -106,18 +107,14 @@ fn bfs(s: &System, j: usize, data: BfsData, rmin: f64, rmax: f64) -> Result<f64>
     // 空気の側: 面の後がガラスなら球は前（z が小さい側）、でなければ後
     let m = &f.mat;
     let below = m.is_medium() && !m.is_air();
-    let sph = |c: f64, y: f64| c * y * y / (1.0 + (1.0 - c * c * y * y).sqrt());
-    // 曲率 c の球の、頂点の z と削る深さ
-    let fit = |c: f64| -> (f64, Vec<f64>) {
-        let dz: Vec<f64> = r.iter().zip(&prof).map(|(&y, p)| p.0 - sph(c, y)).collect();
-        let d = if below {
-            dz.iter().copied().fold(f64::INFINITY, f64::min)
-        } else {
-            dz.iter().copied().fold(f64::NEG_INFINITY, f64::max)
-        };
-        let dep = dz.iter().map(|v| (v - d).abs()).collect();
-        (d, dep)
-    };
+    let z: Vec<f64> = prof.iter().map(|p| p.0).collect();
+    let b = lensbench_core::bfs::fit(&r, &z, below, BfsMethod::MinVolume, sh.paraxial_curv());
+    let (c, d) = (b.c, b.d);
+    let dep: Vec<f64> = r
+        .iter()
+        .zip(&z)
+        .map(|(&y, &zz)| (zz - b.sag(y) - d).abs())
+        .collect();
     let trapz = |v: &[f64]| -> f64 {
         let h = (r1 - rmin) / (n - 1) as f64;
         let w = |i: usize| if i == 0 || i == n - 1 { 0.5 } else { 1.0 };
@@ -131,41 +128,6 @@ fn bfs(s: &System, j: usize, data: BfsData, rmin: f64, rmax: f64) -> Result<f64>
             .collect();
         trapz(&a)
     };
-    // 曲率の探す幅: 近軸の曲率と、頂点と縁を通る球の曲率のまわり（球が r1 まで届く範囲）
-    let ze = prof[n - 1].0 - prof[0].0;
-    let ca = 2.0 * ze / (r1 * r1 - rmin * rmin + ze * ze).max(f64::MIN_POSITIVE);
-    let cp = sh.paraxial_curv();
-    let w = (ca - cp).abs() + 1.0 / (r1 * 1e3);
-    let lim = (1.0 - 1e-9) / r1;
-    let (mut a, mut b) = ((ca.min(cp) - w).max(-lim), (ca.max(cp) + w).min(lim));
-    let g = (5f64.sqrt() - 1.0) / 2.0;
-    let obj = |c: f64| volume(&fit(c).1);
-    let (mut x1, mut x2) = (b - g * (b - a), a + g * (b - a));
-    let (mut f1, mut f2) = (obj(x1), obj(x2));
-    for _ in 0..200 {
-        if (b - a).abs() <= 1e-15 * (1.0 + a.abs()) {
-            break;
-        }
-        if f1 < f2 {
-            b = x2;
-            x2 = x1;
-            f2 = f1;
-            x1 = b - g * (b - a);
-            f1 = obj(x1);
-        } else {
-            a = x1;
-            x1 = x2;
-            f1 = f2;
-            x2 = a + g * (b - a);
-            f2 = obj(x2);
-        }
-    }
-    // 平面に当てはめると曲率は探す幅の丸めの残り（1e-16 ほど）になるので 0 にする（半径はパラメータ `r` と同じく平面で 0）
-    let c = match (a + b) / 2.0 {
-        c if (c * r1).abs() < 1e-12 => 0.0,
-        c => c,
-    };
-    let (d, dep) = fit(c);
     let slope: Vec<f64> = r
         .iter()
         .zip(&prof)

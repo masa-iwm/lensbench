@@ -289,3 +289,43 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
   表の桁（R・T 7 桁、位相 0.0001°）の丸めの範囲で全点一致する（標準のコーティングファイルを使うのでデータは同梱しない）。公開の試験は解析解（フレネル・全反射・
   理想コーティング・金属のミラー）と、`tests/ghost` の Reflection vs Angle（`crates/lensbench-analysis/tests/coat_curve.rs`）。
 - GUI では解析の一覧の「表・システム」の群。量（反射・透過・吸収・二色性・位相・リタデーション）を上のタブで切り替える図。
+
+## 面の形の図・断面・Sag Table
+
+- `surface-map`（OpticStudio の Surface Sag・Surface Curvature・Surface Slope・Surface Phase・Phase Slope 相当）: 1 つの面
+  （`--surface` 番号かコメント。省くと面 1）の量 `--data`（`sag` [mm]・`curvature` [1/mm]・`slope`（無次元）・`phase`
+  [周期 = 2π rad]・`phase-slope` [周期/mm]）を、クリア半径の 2 倍の幅の `--sampling` × `--sampling` 点（奇数、既定 65）の格子で
+  出す。`values[iy][ix]` は y の小さい行から、クリア半径の外は null（OpticStudio の表では 0）。`pv`・`rms`（√(Σv²/N)）も出す。
+- `surface-section`（同じく Cross Section 相当）: 同じ量を、頂点を通り局所の x 軸から `--angle` [deg] の向きの線の上で
+  −クリア半径〜＋クリア半径の `--sampling` 点で出す。
+- 向き `--dir`（曲率・傾き・位相の傾き）: `tangential` は頂点から点への半径の向き、`sagittal` はそれに垂直な向き、`x`・`y`、
+  `modulus`（傾きは勾配の長さ、曲率は x・y の曲率のベクトルの長さ）。頂点の点の半径の向きは、図では x、断面では断面の向き
+  （OpticStudio と同じ）。曲率は面のその向きの法曲率（第 2 基本形式 ÷ 第 1 基本形式。回転対称の面の sagittal は
+  z′/(r√(1 + z′²))）、傾きはその向きの dz/ds。
+- `--remove`（矢高・曲率・傾き）: `base-roc` は頂点の曲率の球、`bfs` は最適球（`--bfs` が `min-volume`（削る体積が最小）・
+  `min-rms`（頂点を面の頂点に置いて矢高の差の RMS が最小）・`min-rms-offset`（頂点も動かす））を矢高から引いてから曲率・傾きを
+  求める。引いた球は `sphere`（半径と頂点のずれ）。図は球の矢高だけを引き、頂点のずれは引かない（OpticStudio と同じ）。最適球は
+  クリア半径の中の 257 × 257 点の格子に当てはめる（図の点の数に依らない。回転対称でない面も 2 次元で当てはめる）。
+  `min-volume` の球は面の後ろの媒質の側（後ろがガラスなら前の空気の側）、`--reverse` で反対側。OpticStudio の図の
+  Minimum Volume は面の材料に依らず z の小さい側に置く（ガラスから空気への面では lensbench の `--reverse` に当たる）。
+- 位相は Binary 2 と、位相を持つ利用者定義の形の面の位相（回折次数を掛けたもの）。位相の無い面は 0（注意を出す）。
+  `--remove-piston`・`--remove-tilt-x`・`--remove-tilt-y`・`--remove-power` はクリア半径を正規化半径にした Zernike Standard の
+  Z1〜Z4 を最小二乗で当てはめて引く。
+- `sag-table`（OpticStudio の Sag Table 相当）: 面の y の向きの断面を、頂点から `--max-y`（省くとクリア半径）まで `--step`
+  （省くと max-y の 1/30）の刻みで、矢高・最適球の矢高・その差・最適球から削る深さ・傾き・球の傾き・傾きの差を表にする。
+  要約に球の半径・頂点のずれ・削る深さの最大と RMS・傾きの差の最大と RMS・削る体積。最適球は max-y までの断面に当てはめる
+  （`min-volume` は面積の重み、`min-rms`・`min-rms-offset` は y に等しい重み。OpticStudio の Sag Table と同じ）。`min-volume` の
+  球は空気の側（`air_to_glass` が「+z が空気からガラスへ」）、`--reverse` で反対側。
+- 照合: OpticStudio 2026 R1.01 の 5 種類の図・断面・Sag Table（偶数次非球面・トロイダル・Zernike Standard Sag・奇数次非球面・
+  Binary 2・球面、量・向き・角度・最適球の求め方・刻みを変えたもの）と、表の桁の丸め（7 桁）の範囲で一致する。最適球を引いた
+  ものは、当てはめの点の違いで半径が 1e-5 ほどの比で違う。
+- OpticStudio との違い（物理の面から合わせていないもの）:
+  - OpticStudio の Minimum Volume の球（図・Sag Table）は削る体積の最小から少しずれることがある（同じ面で lensbench の球の方が
+    削る体積が小さい。最大の差は半径の比で 1e-3、半径を狭めた Sag Table で 1e-2）。
+  - 位相の Remove Piston・Power は OpticStudio では Zernike の当てはめと合わない結果になる（Piston は頂点の値を 0 にしたまま
+    変わらず、Power は Binary 2 の ρ² の項に近いものを引く）。lensbench はマニュアルの説明どおり Zernike の当てはめで引く。
+  - OpticStudio の Sag Table の RMS with offset は、BFS Sag の列に頂点のずれを逆の向きで入れる（Deviation も同じ）。lensbench の
+    `bfs_sag` はどの求め方でも頂点を通る球の矢高、`deviation` は矢高 − その球で、頂点のずれは `bfs_offset` に別に出す。
+  - Sag Table の刻みを省いたとき、OpticStudio は max-y を狭めると別の決め方で刻みを細かくする。lensbench は max-y の 1/30。
+  - 奇数次非球面の頂点のように 2 次の微分が連続でない点の曲率は、差分の幅で値が少し違う（lensbench の方が片側の極限に近い）。
+- GUI では解析の一覧の「表・システム」の群（面の図は色の図、断面と Sag Table は線の図）。

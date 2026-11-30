@@ -3116,3 +3116,36 @@ max_freq must be positive ({m})	max_freq は正の数（{m}）
 polarization is for method fft	polarization は method fft 用です
 pupil must be 8 or more ({})	pupil は 8 以上（{}）
 fft: include coating transmission and Fresnel losses in the pupil amplitude (as in mtf)	fft: コーティングの透過とフレネル損失を瞳の振幅に入れる（mtf と同じ）
+Surface map: sag, curvature, slope, phase or phase slope of a surface on a grid across its clear aperture	面の図: 面の矢高・曲率・勾配・位相・位相の勾配をクリア径の中のグリッドで
+Sag, curvature, slope, phase or phase slope of one surface on an n × n grid across the clear diameter (OpticStudio's Surface Sag, Surface Curvature, Surface Slope, Surface Phase and Phase Slope). Points outside the clear semi-diameter are null. Curvature is the normal curvature of the surface in the direction (tangential: radial from the vertex; sagittal: perpendicular to it), modulus the length of the vector of the x and y curvatures; slope is dz/ds in the direction, modulus the length of the gradient. remove subtracts the sphere of the vertex curvature (base-roc) or a best-fit sphere (bfs) from the sag before the curvature and slope are taken. The phase is in periods (2π rad); remove_piston etc. subtract Zernike terms fitted over the clear aperture	1 つの面の矢高・曲率・勾配・位相・位相の勾配を、クリア径にわたる n × n のグリッドで出す（OpticStudio の Surface Sag・Surface Curvature・Surface Slope・Surface Phase・Phase Slope）。クリア半径の外の点は null。曲率はその向きの面の法曲率（tangential: 頂点から半径の向き、sagittal: それに垂直）、modulus は x・y の曲率のベクトルの長さ。勾配はその向きの dz/ds、modulus は勾配の長さ。remove は曲率・勾配を求める前に矢高から頂点の曲率の球（base-roc）か最適球（bfs）を引く。位相の単位は周期（2π rad）。remove_piston などはクリア径でフィッティングした Zernike の項を引く
+Surface cross section: sag, curvature, slope, phase or phase slope of a surface along a line through the vertex	面の断面: 面の矢高・曲率・勾配・位相・位相の勾配を頂点を通る線に沿って
+The quantities of surface-map along a line through the vertex at angle (from the local x axis) across the clear diameter (OpticStudio's Surface Sag, Curvature, Slope, Phase and Phase Slope Cross Section)	surface-map の量を、頂点を通り角度 angle（ローカルの x 軸から）の線に沿ってクリア径にわたって出す（OpticStudio の Surface Sag・Curvature・Slope・Phase・Phase Slope Cross Section）
+Sag table: sag, best-fit sphere, depth to remove and slopes of a surface along y	Sag Table: 面の y に沿った矢高・最適球・削る深さ・勾配
+Manufacturing data of one surface along y from the vertex to the clear semi-diameter (OpticStudio's Sag Table): sag, the best-fit sphere sag, their difference, the depth of material to remove from the sphere, the slopes of the surface and the sphere and their difference, and the summary (sphere radius and vertex offset, maximum and RMS depth and slope deviation, volume to remove). The sphere is fitted along y; with min-volume it lies on the air side (the side the material is removed from)	1 つの面の頂点からクリア半径までの y に沿った製造用のデータ（OpticStudio の Sag Table）: 矢高、最適球の矢高、その差、球から削る深さ、面と球の勾配とその差、要約（球の半径と頂点のずれ、削る深さと勾配の差の最大と RMS、削る体積）。球は y に沿ってフィッティングし、min-volume では空気の側（材料を削る側）に置く
+Surface (number or comment)	面（番号かコメント）
+Quantity: sag, curvature, slope, phase or phase-slope	量: sag（矢高）・curvature（曲率）・slope（勾配）・phase（位相）・phase-slope（位相の勾配）
+Direction of the curvature or slope: tangential (radial), sagittal, x, y or modulus	曲率・勾配の向き: tangential（半径の向き）・sagittal・x・y・modulus（長さ）
+Remove from the sag (sag, curvature, slope): none, base-roc (the sphere of the vertex curvature) or bfs	矢高から引くもの（矢高・曲率・勾配）: none・base-roc（頂点の曲率の球）・bfs（最適球）
+Best-fit sphere: min-volume, min-rms (vertex on the surface) or min-rms-offset	最適球: min-volume（削る体積が最小）・min-rms（頂点を面の頂点に）・min-rms-offset（頂点も動かす）
+Best-fit sphere on the other side (min-volume only)	最適球を反対側に置く（min-volume だけ）
+Remove the Zernike piston from the phase	位相から Zernike のピストンを引く
+Remove the Zernike x tilt from the phase	位相から Zernike の x チルトを引く
+Remove the Zernike y tilt from the phase	位相から Zernike の y チルトを引く
+Remove the Zernike power (defocus) from the phase	位相から Zernike のパワー（焦点ずれ）を引く
+Points across the diameter (odd)	直径にわたる点の数（奇数）
+Direction of the section from the local x axis (0: x-z plane, 90: y-z plane)	断面の向きのローカルの x 軸からの角度（0: x-z 面、90: y-z 面）
+Step in y (0: a thirtieth of max_y)	y の刻み（0: max_y の 1/30）
+Largest y (0: the clear semi-diameter); the sphere is fitted up to it	y の最大（0: クリア半径）。球はここまででフィッティングする
+Best-fit sphere: min-volume, min-rms or min-rms-offset	最適球: min-volume・min-rms・min-rms-offset
+The material is on the other side (min-volume puts the sphere on the side of the medium after the surface)	材料が反対側にある（min-volume は球を面の後ろの媒質の側に置く）
+no surface {k}	面 {k} がありません
+{} has no shape (object or coordinate break)	{} には形がありません（物体面か座標ブレーク）
+{} has no clear semi-diameter	{} にクリア半径がありません
+sampling {} must be odd and 3 or more	sampling {} は 3 以上の奇数にします
+remove is for the sag, curvature and slope (the phase uses remove_piston etc.)	remove は矢高・曲率・勾配用です（位相は remove_piston など）
+remove_piston, remove_tilt_x, remove_tilt_y and remove_power are for the phase	remove_piston・remove_tilt_x・remove_tilt_y・remove_power は位相用です
+reverse is for the min-volume best-fit sphere	reverse は min-volume の最適球用です
+{} has no phase (the phase is 0)	{} には位相がありません（位相は 0）
+the sag of {} is not finite up to the clear semi-diameter	{} の矢高がクリア半径まで有限ではありません
+angle must be finite	angle は有限の値にします
+step and max_y must be 0 or positive	step と max_y は 0 か正にします

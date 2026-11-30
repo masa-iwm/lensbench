@@ -67,6 +67,22 @@ fn flow_coating_curve() {
     d.expect("Max angle", "the settings closed after a change");
 }
 
+/// 面の形: 面の図を足す → 計算される → 設定で量を曲率に変える → 計算し直す。Sag Table はタブで量を切り替える
+#[test]
+fn flow_surface_shape() {
+    let mut d = Drive::new("surface shape", open(P6));
+    d.add_analysis("Surface map");
+    let before = d.expect_result("surface-map");
+    d.press_near("⚙ Settings", "Surface map");
+    d.type_into("Sampling", 0, "33");
+    let after = d.expect_result("surface-map");
+    assert_ne!(before, after, "[surface shape] not recomputed");
+    assert!(after.to_string().contains("\"sampling\":33"), "{after}");
+    d.add_analysis("Sag table");
+    d.expect_result("sag-table");
+    d.press("Slope deviation");
+}
+
 /// Zernike 係数と視野: 足す → 計算される → 設定で表示する項を変える → 計算し直す
 #[test]
 fn flow_zernike_field() {

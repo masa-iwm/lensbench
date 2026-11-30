@@ -32,6 +32,9 @@ lensbench encircled system.zmx --field 1 --diff-limit            # 包囲エネ�
 lensbench line-spread system.zmx --field 2 --method geometric    # 線像・縁像（x・y）
 lensbench coatings system.zmx --coatings coat_tables.ctab
 lensbench coating-curve system.zmx --surface 3 --vs wavelength --angle 45   # 面の膜の反射率・透過率・吸収・二色性・位相・リタデーション（入射角か波長に対して）
+lensbench surface-map system.zmx --surface 2 --data curvature --dir sagittal --remove bfs   # 面の形の図（矢高・曲率・傾き・位相）
+lensbench surface-section system.zmx --surface 2 --data sag --angle 90   # 面の形の断面
+lensbench sag-table system.zmx --surface 2 --step 0.5                 # Sag Table（矢高・最適球・削る深さ）
 lensbench info     project.json --state near
 lensbench catalog-add my.json --name "L2" --from system.zmx --lens 2
 lensbench catalog-list my.json

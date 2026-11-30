@@ -19,6 +19,7 @@ pub mod math;
 pub mod action;
 mod aim;
 pub mod batch;
+pub mod bfs;
 pub mod catalog;
 pub mod coating;
 pub mod configs;

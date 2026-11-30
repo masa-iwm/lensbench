@@ -54,6 +54,9 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("vignetting", n_("Vignetting plot"), false),
     ("gaussian-beam", n_("Paraxial Gaussian beam"), false),
     ("coating-curve", n_("Coating curves"), false),
+    ("surface-map", n_("Surface map"), false),
+    ("surface-section", n_("Surface cross section"), false),
+    ("sag-table", n_("Sag table"), false),
     ("cardinal", n_("Cardinal points"), false),
     ("prescription", n_("Prescription data"), false),
     ("surface-data", n_("Surface data"), false),
@@ -118,6 +121,9 @@ pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
         "vignetting" => "Vignetting plot: fraction of unvignetted rays versus field",
         "gaussian-beam" => "Paraxial Gaussian beam: beam size, waist, divergence and Rayleigh range after each surface",
         "coating-curve" => "Coating curves: reflectance, transmittance, absorption, diattenuation, phase and retardance of a surface versus angle or wavelength",
+        "surface-map" => "Surface map: sag, curvature, slope, phase or phase slope of a surface on a grid across its clear aperture",
+        "surface-section" => "Surface cross section: sag, curvature, slope, phase or phase slope of a surface along a line through the vertex",
+        "sag-table" => "Sag table: sag, best-fit sphere, depth to remove and slopes of a surface along y",
         _ => return None,
     })
 }
@@ -152,7 +158,8 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
         "ray-fan" | "opd-fan" | "pupil-fan" | "field-curvature" | "longitudinal"
         | "lateral-color" | "focal-shift" | "grid-distortion" | "seidel" => "Aberrations",
         "rays" | "coatings" | "coating-curve" | "info" | "elements" | "cardinal"
-        | "prescription" | "surface-data" | "ghost" | "mech-check" => "Tables / system",
+        | "prescription" | "surface-data" | "ghost" | "mech-check" | "surface-map"
+        | "surface-section" | "sag-table" => "Tables / system",
         _ => "Extra analyses",
     }
 }
