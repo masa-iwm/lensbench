@@ -496,7 +496,7 @@ pub(crate) fn overlay_in(
             )
             .map(|x| (x.system, x.notes, x.map))
             .map_err(|x| match pa {
-                Some(q) => format!("path {q}: {x}"),
+                Some(q) => format!("path {q}: {e}", e = x),
                 None => x.to_string(),
             })?;
             // 状態・経路ごとに同じ注意が出るので 1 度だけ

@@ -39,8 +39,8 @@ pub(super) fn apply_pending(sess: &Session, p: PendingApply, a: &mut Answer) {
             match r {
                 Ok(_) => return,
                 Err(e) => format!(
-                    "the system is a combination and the result could not be applied to it: {}",
-                    e.msg
+                    "the system is a combination and the result could not be applied to it: {e}",
+                    e = e.msg
                 ),
             }
         }

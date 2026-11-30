@@ -611,10 +611,10 @@ impl Analysis for TransmissionFan {
                     Ok(h) => h,
                     Err(e) => {
                         warnings.push(format!(
-                            "field {}, wavelength {}: {}",
+                            "field {}, wavelength {}: {e}",
                             f + 1,
                             w + 1,
-                            e.warning_text()
+                            e = e.warning_text()
                         ));
                         continue;
                     }

@@ -248,10 +248,10 @@ impl Analysis for FullField {
                 Some(Ok(v)) => Some(v),
                 Some(Err(e)) => {
                     warnings.push(format!(
-                        "field ({}, {}): {}",
+                        "field ({}, {}): {e}",
                         xs[ix],
                         ys[iy],
-                        e.warning_text()
+                        e = e.warning_text()
                     ));
                     None
                 }
@@ -261,8 +261,8 @@ impl Analysis for FullField {
         let ok: Vec<&Vec<f64>> = comps.iter().flatten().collect();
         if ok.is_empty() {
             return Err(Error::Invalid(format!(
-                "no field point could be fitted ({})",
-                warnings
+                "no field point could be fitted ({why})",
+                why = warnings
                     .first()
                     .map_or("no point inside the grid", |w| w.as_str())
             )));

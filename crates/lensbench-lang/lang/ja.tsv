@@ -832,7 +832,7 @@ coating table {c} has no data	コーティングの表 {c} にデータがあり
 measured table key {k} is not coating|medium before|medium after	実測表のキー {k} が コーティング|前の媒質|後の媒質 の形ではありません
 coating model {c} has neither transmission nor mirror data	コーティングのモデル {c} に透過のデータもミラーのデータもありません
 coating {c} is a user coating and also has layers, a table, a model or a measured table; use one of them	コーティング {c} はユーザー定義のコーティングで、層・表・モデル・実測表もあります。どれか 1 つにしてください
-user coating {c}: {x}	ユーザー定義のコーティング {c}: {x}
+user coating {c}: {e}	ユーザー定義のコーティング {c}: {e}
 example wavelengths {wls:?} are not positive numbers	確かめる波長 {wls:?} が正の数ではありません
 {at}: the coefficients are not finite ({c:?})	{at}: 係数が有限の数ではありません（{c:?}）
 {at}: |r|² + |t|² is more than 1 ({c:?})	{at}: |r|² + |t|² が 1 を超えています（{c:?}）
@@ -1312,7 +1312,6 @@ a system file can't draw overlaid configurations (--cfgs, --states and --beam-pa
 --states and --beam-paths are only for project files (.json); .zmx uses --cfgs	--states・--beam-paths はプロジェクトファイル（.json）だけ（.zmx は --cfgs）
 the project has no states	プロジェクトに状態がありません
 the project has no beam splitters	プロジェクトにビームスプリッターがありません
-path {q}: {x}	経路 {q}: {x}
 {what} number {t}	{what}の番号 {t}
 no {what} {k} (1 to {n})	{what} {k} はありません（1〜{n}）
 analysis {name} has the same name as a built-in one	解析 {name} は同梱のものと同じ名前
@@ -2781,6 +2780,8 @@ the chief ray (wavelength {}) doesn't reach the image (surface {})	主光線（�
 the ray near the chief ray stopped (wavelength {}, surface {})	主光線の近くの光線が止まりました（波長 {}、面 {}）
 the field curvature is not finite (wavelength {})	像面湾曲が有限ではありません（波長 {}）
 field {}, wavelength {}	視野 {}、波長 {}
+field {}, wavelength {}: {e}	視野 {}、波長 {}: {e}
+wavelength {}, field {}: {e}	波長 {}、視野 {}: {e}
 wavelength {}, field {}	波長 {}、視野 {}
 wavelength {}	波長 {}
 distortion	歪曲
@@ -3081,7 +3082,8 @@ obscuration must be 0 or more and below 1 ({obscuration})	obscuration は 0 以�
 no surface between {first} and the image surface	面 {first} と像面の間に面がありません
 the obscuration ratio must be 0 or more and below 1 ({eps})	遮蔽比は 0 以上 1 未満にしてください（{eps}）
 surfaces {first} to {last} (from 1 to the image surface {img}, first ≤ last)	面 {first}〜{last}（1 から像面 {img} まで、first ≤ last）
-no field point could be fitted ({})	フィッティングできた視野の点がありません（{}）
+no field point could be fitted ({why})	フィッティングできた視野の点がありません（{why}）
+no point inside the grid	グリッドの中に点がありません
 the automatic pupil sampling is large (up to {n} at field {f1}, chosen from the wavefront slope) and takes long; setting a smaller {param} is faster but undersamples the wavefront phase	自動で選んだ瞳の標本が多く（最大 {n}、視野 {f1}。波面の勾配から選んだ値）、計算に時間がかかります。{param} を小さく指定すると速くなりますが、波面の位相の標本が足りなくなります
 the shared session was already created	共通の場はもう作られています
 gui_open needs a GUI in the same process (start with lensbench serve --gui)	gui_open には同じプロセスの GUI が要ります（lensbench serve --gui で起動）
@@ -3090,7 +3092,7 @@ no combination (combo_set first)	組合せがありません（先に combo_set�
 with --allow-remote, combinations can't be used (limit the place with --root to allow it)	--allow-remote では組合せを使えません（--root で場所を絞れば使えます）
 {}: this value of a combination can't be changed with set (change the combination with combo_edit)	{}: 組合せのこの値は set では変えられません（組合せを combo_edit で変えます）
 edit: operation {} can't be applied to a combination (change the combination with combo_edit)	edit: 操作 {} は組合せに当てられません（組合せを combo_edit で変えます）
-the system is a combination and the result could not be applied to it: {}	システムは組合せで、結果を当てられませんでした: {}
+the system is a combination and the result could not be applied to it: {e}	システムは組合せで、結果を当てられませんでした: {e}
 Prescription data: system data, surfaces, edge thicknesses, indices, global coordinates, element volumes, F-numbers and cardinal points	処方のまとめ: システムのデータ、面、縁の厚み、屈折率、グローバル座標、要素の体積、F 値と基点
 Prescription data (OpticStudio's Prescription Data): the general data of the system (focal lengths, F-numbers, NA, pupils, total track and the like at the primary wavelength), the fields and wavelengths, the surface table (type, radius, thickness, glass, clear and mechanical diameters, conic), the edge thickness to the next surface (thickness + sag of the next surface at its clear semi-diameter − sag of this surface at its clear semi-diameter, along x and y), the index of each medium at each wavelength and its thermal expansion, the global vertex, rotation matrix and tilts and the center of curvature of each surface (relative to the global reference surface), the volume, density and mass of each glass element (the edge of the smaller face is squared up to the larger clear semi-diameter), the working F-number of each field and wavelength (tangential and sagittal) and the cardinal points of each wavelength. Densities and thermal expansions come from the glass catalogs (none for the built-in catalog or model glasses)	処方のまとめ（OpticStudio の Prescription Data）: システムの一般のデータ（主波長の焦点距離・F 値・NA・瞳・全長など）、視野と波長、面の表（種類・半径・厚み・硝材・有効径とレンズの径・コーニック）、次の面までの縁の厚み（厚み + 次の面のクリア半径での矢高 − この面のクリア半径での矢高、x と y の向き）、各媒質の波長ごとの屈折率と熱膨張係数、各面のグローバル座標の頂点・回転行列・チルトと曲率中心（グローバル座標の基準の面に対して）、硝材の要素ごとの体積・密度・質量（小さい方の面の縁を大きい方のクリア半径まで平らに延ばす）、視野・波長ごとの作動 F 値（タンジェンシャルとサジタル）、波長ごとの基点。密度と熱膨張係数は硝材のカタログから（同梱のカタログとモデル硝材には無い）
 Surface data: thickness, diameter, edge thickness, index, and surface and element powers of one surface	面のデータ: 1 つの面の厚み・径・縁の厚み・屈折率と、面・要素のパワー
@@ -3158,7 +3160,6 @@ aberration term needs term 1 to terms ({}; got {t:?})	aberration term には ter
 terms {} must include term {}	terms {} は項 {} を含むこと
 field {} (1 to {})	視野 {}（1〜{}）
 the half width must be 0 or more ({h})	半幅は 0 以上（{h}）
-field ({}, {}): {}	視野 ({}, {}): {}
 Surface map: sag, curvature, slope, phase or phase slope of a surface on a grid across its clear aperture	面の図: 面の矢高・曲率・勾配・位相・位相の勾配をクリア径の中のグリッドで
 Sag, curvature, slope, phase or phase slope of one surface on an n × n grid across the clear diameter (OpticStudio's Surface Sag, Surface Curvature, Surface Slope, Surface Phase and Phase Slope). Points outside the clear semi-diameter are null. Curvature is the normal curvature of the surface in the direction (tangential: radial from the vertex; sagittal: perpendicular to it), modulus the length of the vector of the x and y curvatures; slope is dz/ds in the direction, modulus the length of the gradient. remove subtracts the sphere of the vertex curvature (base-roc) or a best-fit sphere (bfs) from the sag before the curvature and slope are taken. The phase is in periods (2π rad); remove_piston etc. subtract Zernike terms fitted over the clear aperture	1 つの面の矢高・曲率・勾配・位相・位相の勾配を、クリア径にわたる n × n のグリッドで出す（OpticStudio の Surface Sag・Surface Curvature・Surface Slope・Surface Phase・Phase Slope）。クリア半径の外の点は null。曲率はその向きの面の法曲率（tangential: 頂点から半径の向き、sagittal: それに垂直）、modulus は x・y の曲率のベクトルの長さ。勾配はその向きの dz/ds、modulus は勾配の長さ。remove は曲率・勾配を求める前に矢高から頂点の曲率の球（base-roc）か最適球（bfs）を引く。位相の単位は周期（2π rad）。remove_piston などはクリア径でフィッティングした Zernike の項を引く
 Surface cross section: sag, curvature, slope, phase or phase slope of a surface along a line through the vertex	面の断面: 面の矢高・曲率・勾配・位相・位相の勾配を頂点を通る線に沿って

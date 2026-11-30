@@ -44,4 +44,28 @@ mod tests {
         let ja = lensbench_core::i18n::translate(&format!("scene: the edge of L1 {tail}"));
         assert!(ja.starts_with("場面: L1 の面 1 と 2"), "{ja}");
     }
+    /// A warning headed by its field (rms-map, full-field-aberration, transmission) is all Japanese: the head's
+    /// numbers don't take the words after them, and the text after the head goes through the table
+    #[test]
+    fn field_headed_warnings_are_all_japanese() {
+        register();
+        let tr = lensbench_core::i18n::translate;
+        let nv = "no valid rays (all vignetted)";
+        assert_eq!(
+            tr(&format!("field (0, 0.5): {nv}")),
+            "視野 (0, 0.5): 有効な光線がありません（すべてケラレました）"
+        );
+        assert_eq!(
+            tr(&format!("field (-1, 0.25): MTF: {nv}")),
+            "視野 (-1, 0.25): MTF: 有効な光線がありません（すべてケラレました）"
+        );
+        assert_eq!(
+            tr("field 3, wavelength 1: the chief ray doesn't reach the image"),
+            "視野 3、波長 1: 主光線が像面に届きません"
+        );
+        assert_eq!(
+            tr(&format!("wavelength 2, field 3: {nv}")),
+            "波長 2、視野 3: 有効な光線がありません（すべてケラレました）"
+        );
+    }
 }

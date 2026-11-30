@@ -442,7 +442,9 @@ pub fn check_coatings(set: &CoatingSet) -> Result<()> {
             invalid!("coating {c} is a user coating and also has layers, a table, a model or a measured table; use one of them");
         }
         check_coating_model(m.as_ref()).map_err(|e| match e {
-            crate::Error::Invalid(x) => crate::Error::Invalid(format!("user coating {c}: {x}")),
+            crate::Error::Invalid(x) => {
+                crate::Error::Invalid(format!("user coating {c}: {e}", e = x))
+            }
             e => e,
         })?;
     }
