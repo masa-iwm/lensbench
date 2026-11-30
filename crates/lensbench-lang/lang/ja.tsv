@@ -3133,12 +3133,12 @@ Half width of the grid in y [field units]. The largest |y| of the fields if omit
 Aberration: defocus (Z4), astigmatism (Z5, Z6), coma (Z7, Z8) or term	収差: defocus（Z4）・astigmatism（非点、Z5・Z6）・coma（コマ、Z7・Z8）か term
 Zernike Standard term for aberration term	aberration が term のときの Zernike Standard の項
 absolute, relative (minus the average over the points) or average	表示: absolute・relative（全部の点の平均を引く）か average
-Number of Zernike Standard terms of the fit	フィッティングる Zernike Standard の項の数
+Number of Zernike Standard terms of the fit	フィッティングする Zernike Standard の項の数
 Pupil grid side of the fit	フィッティングの瞳のグリッドサイズ
 Subaperture [Sx, Sy, Sr] of each fit (as zernike)	各点のフィッティングの部分開口 [Sx, Sy, Sr]（zernike と同じ）
 Reference the OPD to the image surface vertex (as zernike)	OPD を像面の頂点に対して測る（zernike と同じ）
 Surface to evaluate at (as zernike; the image if omitted)	評価する面（zernike と同じ、省くと像面）
-Subaperture [Sx, Sy, Sr]: fit only over the circle of normalized radius Sr centered at (Sx, Sy) of the normalized pupil, with the grid and terms in that circle's coordinates (OpticStudio's Sx, Sy, Sr). The OPD is referenced to the ray at the subaperture center	部分開口 [Sx, Sy, Sr]: 正規化瞳の (Sx, Sy) を中心とする正規化半径 Sr の円の上だけでフィッティングる。グリッドと項はその円の座標（OpticStudio の Sx・Sy・Sr）。OPD は部分開口の中心の光線を基準にする
+Subaperture [Sx, Sy, Sr]: fit only over the circle of normalized radius Sr centered at (Sx, Sy) of the normalized pupil, with the grid and terms in that circle's coordinates (OpticStudio's Sx, Sy, Sr). The OPD is referenced to the ray at the subaperture center	部分開口 [Sx, Sy, Sr]: 正規化瞳の (Sx, Sy) を中心とする正規化半径 Sr の円の上だけでフィッティングする。グリッドと項はその円の座標（OpticStudio の Sx・Sy・Sr）。OPD は部分開口の中心の光線を基準にする
 Reference the OPD to the image surface vertex instead of the chief ray: adds the tilt of the chief ray's offset from the vertex (OpticStudio's Ref OPD To Vertex)	頂点を基準: OPD を主光線でなく像面の頂点に対して測る。主光線の像点の頂点からのずれの分のチルトを足す（OpticStudio の Ref OPD To Vertex）
 Surface to evaluate at (the image if omitted): the surfaces after it are removed and a flat image is put at its paraxial focus (OpticStudio's Surface; for a surface before the stop, the stop is moved to the entrance pupil). Fields by angle or object height only	評価する面（省くと像面）: その後ろの面を除き、その面の近軸の焦点に平らな像面を置く（OpticStudio の Surface。絞りより前の面では絞りを入射瞳に移す）。視野は角度か物体高のときだけ
 Subaperture [Sx, Sy, Sr] (as zernike)	部分開口 [Sx, Sy, Sr]（zernike と同じ）

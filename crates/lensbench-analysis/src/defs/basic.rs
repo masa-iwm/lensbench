@@ -293,26 +293,30 @@ impl Default for ZernikeParams {
     }
 }
 
-/// zernike・zernike-field・full-field-aberration の部分開口・頂点の基準・評価する面
+/// zernike・zernike-field・full-field-aberration の部分開口・頂点の基準・評価する面。評価する面が像面でなければ
+/// その面で評価する系（[`analysis::at_surface`]）を 1 度だけ作って返す（視野ごとに作り直さない）
 pub(super) fn zern_opts(
     s: &lensbench_core::System,
     sub: Option<[f64; 3]>,
     vertex: bool,
     surface: Option<usize>,
-) -> Result<analysis::ZernOpts> {
-    if let Some(k) = surface {
-        if k == 0 || k > s.image() {
-            return Err(lensbench_core::Error::Invalid(format!(
-                "surface {k} (1 to the image surface {})",
-                s.image()
-            )));
-        }
-    }
-    Ok(analysis::ZernOpts {
+) -> Result<(
+    std::borrow::Cow<'_, lensbench_core::System>,
+    analysis::ZernOpts,
+)> {
+    let o = analysis::ZernOpts {
         sub,
         vertex,
-        surface,
-    })
+        surface: None,
+    };
+    match surface {
+        Some(k) if k == 0 || k > s.image() => Err(lensbench_core::Error::Invalid(format!(
+            "surface {k} (1 to the image surface {})",
+            s.image()
+        ))),
+        Some(k) if k != s.image() => Ok((std::borrow::Cow::Owned(analysis::at_surface(s, k)?), o)),
+        _ => Ok((std::borrow::Cow::Borrowed(s), o)),
+    }
 }
 
 /// Zernike の 1 視野
@@ -465,10 +469,10 @@ impl Analysis for ZernikeField {
             })
             .collect();
         let mut warnings = Vec::new();
-        let o = zern_opts(s, p.subaperture, p.vertex, p.surface)?;
+        let (t, o) = zern_opts(s, p.subaperture, p.vertex, p.surface)?;
         for &hh in &h {
             let r = analysis::zernike_with(
-                s,
+                &t,
                 ax.sel(hh),
                 w,
                 p.kind.core(),
@@ -541,11 +545,11 @@ impl Analysis for Zernike {
         let s = cx.system;
         let w = wave(s, p.wave)?;
         let mut rows = Vec::new();
-        let o = zern_opts(s, p.subaperture, p.vertex, p.surface)?;
+        let (t, o) = zern_opts(s, p.subaperture, p.vertex, p.surface)?;
         for i in fields(s, p.field)? {
             let f = FieldSel::Index(i);
-            let r = analysis::zernike_with(s, f, w, k, p.terms, p.n, false, p.obscuration, &o).map(
-                |z| ZernikeRow {
+            let r = analysis::zernike_with(&t, f, w, k, p.terms, p.n, false, p.obscuration, &o)
+                .map(|z| ZernikeRow {
                     field: i + 1,
                     coef: z.coef,
                     pv: z.pv,
@@ -553,8 +557,7 @@ impl Analysis for Zernike {
                     rms_centroid: z.rms_centroid,
                     rms_fit: z.rms_fit,
                     strehl: z.strehl,
-                },
-            );
+                });
             rows.push((i, r));
         }
         let mut warnings = Vec::new();

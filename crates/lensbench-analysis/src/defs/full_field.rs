@@ -209,7 +209,7 @@ impl Analysis for FullField {
         let mut ys = steps(c.y, hy, p.ny.max(1));
         ys.sort_by(f64::total_cmp);
         let (fnx, fny) = s.field_norm_values();
-        let o = zern_opts(s, p.subaperture, p.vertex, p.surface)?;
+        let (t, o) = zern_opts(s, p.subaperture, p.vertex, p.surface)?;
         let pts: Vec<(usize, usize)> = (0..ys.len())
             .flat_map(|iy| (0..xs.len()).map(move |ix| (ix, iy)))
             .collect();
@@ -235,7 +235,7 @@ impl Analysis for FullField {
             }
             let f = FieldSel::Norm(xs[ix] / fnx, ys[iy] / fny);
             Some(
-                analysis::zernike_with(s, f, w, ZernKind::Standard, p.terms, p.n, false, 0.0, &o)
+                analysis::zernike_with(&t, f, w, ZernKind::Standard, p.terms, p.n, false, 0.0, &o)
                     .map(|z| terms.iter().map(|&t| z.coef[t - 1]).collect()),
             )
         };
