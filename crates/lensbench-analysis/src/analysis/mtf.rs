@@ -119,7 +119,7 @@ pub struct Mtf {
 }
 
 impl Mtf {
-    /// tan・sag を複素 OTF の part（実部・虚部・位相 [rad]、絶対値ならそのまま）に置き換える。
+    /// tan・sag を複素 OTF の part（実部・虚部・位相 [rad] か [度]、絶対値ならそのまま）に置き換える。
     /// 複素 OTF の無い MTF（Huygens・幾何）で絶対値以外を求めると誤り
     pub fn part(mut self, part: crate::psf::OtfPart) -> Result<Mtf> {
         use crate::psf::OtfPart;
@@ -132,6 +132,7 @@ impl Mtf {
         let f = |c: &C64| match part {
             OtfPart::Real => c.re,
             OtfPart::Imaginary => c.im,
+            OtfPart::PhaseDeg => c.arg().to_degrees(),
             _ => c.arg(),
         };
         self.tan = o.tan.iter().map(f).collect();

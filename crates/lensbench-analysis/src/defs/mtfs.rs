@@ -8,7 +8,7 @@ use lensbench_core::{Error, FieldSel, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::image::OtfType;
+use super::image::{OtfType, PhaseUnit};
 use super::{
     coat_notes, field_unit, fields, freq_unit, freqs_for, heavy_note, map_axes, map_widths,
     pol_amp, pol_amp_at, skip_vignetted, steps_total, wave, Axis, MtfDirs, MtfRow, WaveMtf,
@@ -61,8 +61,10 @@ pub(super) struct MtfParams {
     pub polarization: bool,
     /// Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
     pub axes: MtfDirs,
-    /// Value: modulus (MTF, default), real, imaginary or phase [rad] of the OTF (OpticStudio's MTF type). The phase is relative to the chief ray image point of each wavelength
+    /// Value: modulus (MTF, default), real, imaginary or phase of the OTF (OpticStudio's MTF type). The phase is relative to the chief ray image point of each wavelength
     pub part: OtfType,
+    /// Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
+    pub phase_unit: PhaseUnit,
 }
 
 impl Default for MtfParams {
@@ -79,6 +81,7 @@ impl Default for MtfParams {
             polarization: false,
             axes: MtfDirs::Field,
             part: OtfType::Modulus,
+            phase_unit: PhaseUnit::Deg,
         }
     }
 }
@@ -93,6 +96,9 @@ pub struct MtfOut {
     /// 値の種類（絶対値なら省く）
     #[serde(default, skip_serializing_if = "OtfType::is_modulus")]
     pub part: OtfType,
+    /// 位相の単位（part phase のときだけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_unit: Option<PhaseUnit>,
     pub mtf: Vec<MtfRow>,
     /// 注意（polarization のときの系の膜の注意など）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -135,13 +141,13 @@ impl Analysis for Mtf {
             let pa = pa.as_ref().map(|a| a as &dyn PupilAmp);
             let row = if p.each_wave {
                 let mw = analysis::mtf_waves_amp(s, f, p.n, &fs, method, pa, p.axes.core())?;
-                let mut r = MtfRow::of(i, mw.poly.part(p.part.core())?);
+                let mut r = MtfRow::of(i, mw.poly.part(p.part.core(p.phase_unit))?);
                 let waves = mw
                     .waves
                     .into_iter()
                     .enumerate()
                     .map(|(k, m)| {
-                        let m = m.part(p.part.core())?;
+                        let m = m.part(p.part.core(p.phase_unit))?;
                         Ok(WaveMtf {
                             wave: k + 1,
                             tangential: m.tan,
@@ -165,7 +171,7 @@ impl Analysis for Mtf {
                         pa,
                         p.axes.core(),
                     )?
-                    .part(p.part.core())?,
+                    .part(p.part.core(p.phase_unit))?,
                 )
             };
             Ok(row)
@@ -187,6 +193,7 @@ impl Analysis for Mtf {
             unit: freq_unit(s),
             method: None,
             part: p.part,
+            phase_unit: p.part.unit_out(p.phase_unit),
             mtf: v,
             warnings,
             device: None,
@@ -301,7 +308,7 @@ fn fft_mtf_part(
     freqs: &[f64],
     axes: MtfDirs,
     pol: bool,
-    part: OtfType,
+    part: psf::OtfPart,
 ) -> Result<analysis::Mtf> {
     let pa = pol_amp_at(d, f, w, pol)?;
     analysis::mtf_amp(
@@ -315,7 +322,7 @@ fn fft_mtf_part(
         pa.as_ref().map(|a| a as &dyn PupilAmp),
         axes.core(),
     )?
-    .part(part.core())
+    .part(part)
 }
 
 /// 実部・虚部・位相は method fft だけ
@@ -360,8 +367,10 @@ pub(super) struct MtfFocusParams {
     pub axes: MtfDirs,
     /// Include coating transmission and Fresnel losses (as in mtf, huygens-mtf and geo-mtf for each method)
     pub polarization: bool,
-    /// fft: value: modulus (MTF, default), real, imaginary or phase [rad] of the OTF (as in mtf)
+    /// fft: value: modulus (MTF, default), real, imaginary or phase of the OTF (as in mtf)
     pub part: OtfType,
+    /// Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
+    pub phase_unit: PhaseUnit,
 }
 
 impl Default for MtfFocusParams {
@@ -381,6 +390,7 @@ impl Default for MtfFocusParams {
             axes: MtfDirs::Field,
             polarization: false,
             part: OtfType::Modulus,
+            phase_unit: PhaseUnit::Deg,
         }
     }
 }
@@ -406,6 +416,9 @@ pub struct MtfFocusOut {
     /// 値の種類（絶対値なら省く）
     #[serde(default, skip_serializing_if = "OtfType::is_modulus")]
     pub part: OtfType,
+    /// 位相の単位（part phase のときだけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_unit: Option<PhaseUnit>,
     pub through_focus: Vec<FocusRow>,
     pub warnings: Vec<String>,
 }
@@ -450,7 +463,18 @@ impl Analysis for MtfFocus {
                         &dz,
                         // 重さは元の系で見る（像面をずらしても瞳の標本の数はほぼ同じ）
                         analysis::heavy_points(s, f, w, p.n),
-                        |d, f| fft_mtf_part(d, f, w, p.n, &p.freqs, p.axes, p.polarization, p.part),
+                        |d, f| {
+                            fft_mtf_part(
+                                d,
+                                f,
+                                w,
+                                p.n,
+                                &p.freqs,
+                                p.axes,
+                                p.polarization,
+                                p.part.core(p.phase_unit),
+                            )
+                        },
                     )
                 }
                 MtfSource::Fft => sweep::through_focus_mtf(
@@ -498,6 +522,7 @@ impl Analysis for MtfFocus {
         Ok(MtfFocusOut {
             unit: freq_unit(s),
             part: p.part,
+            phase_unit: p.part.unit_out(p.phase_unit),
             through_focus: v,
             warnings: [warn, coat_notes(s, p.polarization)?].concat(),
         })
@@ -536,8 +561,10 @@ pub(super) struct MtfFieldParams {
     pub axes: MtfDirs,
     /// Include coating transmission and Fresnel losses (as in mtf, huygens-mtf and geo-mtf for each method)
     pub polarization: bool,
-    /// fft: value: modulus (MTF, default), real, imaginary or phase [rad] of the OTF (as in mtf)
+    /// fft: value: modulus (MTF, default), real, imaginary or phase of the OTF (as in mtf)
     pub part: OtfType,
+    /// Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
+    pub phase_unit: PhaseUnit,
 }
 
 impl Default for MtfFieldParams {
@@ -556,6 +583,7 @@ impl Default for MtfFieldParams {
             axes: MtfDirs::Field,
             polarization: false,
             part: OtfType::Modulus,
+            phase_unit: PhaseUnit::Deg,
         }
     }
 }
@@ -584,6 +612,9 @@ pub struct MtfFieldOut {
     /// 値の種類（絶対値なら省く）
     #[serde(default, skip_serializing_if = "OtfType::is_modulus")]
     pub part: OtfType,
+    /// 位相の単位（part phase のときだけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_unit: Option<PhaseUnit>,
     pub field_mtf: Vec<FieldRow>,
     pub warnings: Vec<String>,
 }
@@ -619,7 +650,18 @@ impl Analysis for MtfField {
                 &h,
                 &p.freqs,
                 |d, f| analysis::heavy_points(d, f, w, p.n),
-                |d, f| fft_mtf_part(d, f, w, p.n, &p.freqs, p.axes, p.polarization, p.part),
+                |d, f| {
+                    fft_mtf_part(
+                        d,
+                        f,
+                        w,
+                        p.n,
+                        &p.freqs,
+                        p.axes,
+                        p.polarization,
+                        p.part.core(p.phase_unit),
+                    )
+                },
             ),
             MtfSource::Fft => sweep::field_mtf(s, ax, &h, ws, p.n, &p.freqs, p.axes.core()),
             _ => {
@@ -664,6 +706,7 @@ impl Analysis for MtfField {
         Ok(MtfFieldOut {
             unit: freq_unit(s),
             part: p.part,
+            phase_unit: p.part.unit_out(p.phase_unit),
             field_mtf: v,
             warnings: [m.warnings, coat_notes(s, p.polarization)?].concat(),
         })
@@ -785,7 +828,7 @@ impl Analysis for MtfMap {
                 &pts,
                 &p.freqs,
                 |d, f| analysis::heavy_points(d, f, w, p.n),
-                |d, f| fft_mtf_part(d, f, w, p.n, &p.freqs, p.axes, true, OtfType::Modulus),
+                |d, f| fft_mtf_part(d, f, w, p.n, &p.freqs, p.axes, true, psf::OtfPart::Modulus),
             ),
             MtfSource::Fft => sweep::map_mtf(s, &pts, ws, p.n, &p.freqs, p.axes.core()),
             _ => {
@@ -1042,6 +1085,7 @@ impl Analysis for HuygensMtf {
             unit: freq_unit(s),
             method: Some("huygens".into()),
             part: OtfType::Modulus,
+            phase_unit: None,
             mtf: v,
             warnings,
             device: Some(dev.join(", ")),

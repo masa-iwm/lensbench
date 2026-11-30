@@ -2286,9 +2286,11 @@ Frequency y	周波数 y
 Surface MTF	Surface MTF
 Surface MTF: the two-dimensional OTF against the frequencies in x and y (from the FFT or Huygens PSF)	Surface MTF: x・y の周波数に対する 2 次元の OTF（FFT PSF か Huygens PSF から）
 OTF value	OTF の値
+Phase unit	位相の単位
 OTF real part	OTF の実部
 OTF imaginary part	OTF の虚部
 OTF phase [rad]	OTF の位相 [rad]
+OTF phase [deg]	OTF の位相 [deg]
 Full-field aberration	視野全体の収差
 Magnitude	大きさ
 Reference to vertex	頂点を基準

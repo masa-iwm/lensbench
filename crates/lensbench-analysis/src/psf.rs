@@ -896,6 +896,8 @@ pub enum OtfPart {
     Imaginary,
     /// 位相 [rad]
     Phase,
+    /// 位相 [度]（OpticStudio の MTF の Phase と同じ）
+    PhaseDeg,
 }
 
 /// 2 次元の OTF（Surface MTF）: PSF（[`Psf`]）の格子の DFT を 0 周波数で 1 にしたもの。周波数 [cycles/レンズ単位] は
@@ -952,6 +954,7 @@ pub fn otf_2d(p: &Psf, part: OtfPart) -> Otf2 {
                         OtfPart::Real => c.re,
                         OtfPart::Imaginary => c.im,
                         OtfPart::Phase => c.arg(),
+                        OtfPart::PhaseDeg => c.arg().to_degrees(),
                     }
                 })
                 .collect()

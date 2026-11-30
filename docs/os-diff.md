@@ -13,7 +13,6 @@ lensbench は OpticStudio（主に 2026 R1.01、26.1）の出力と照合して�
 | MTF・幾何 MTF・Huygens MTF の子午・球欠 | 瞳の y・x の向き | 視野の向き（物理の子午面）。違うのは x の成分のある視野だけ | `--axes pupil`（[回折 MTF](analysis.md#回折-mtf)） |
 | FFT PSF・線像・包囲エネルギー・Surface MTF の面 | 主光線に垂直な面 | 像面の上（傾いた視野で目盛りが cos θ′ 分違う） | `psf`・`surface-mtf` は `--plane chief`（[解析](analysis.md#mtf-のまわりの解析)） |
 | 線像の「X」 | X に平行な線（y の向きの分布） | `lsf_y`・`esf_y` がそれに当たる | 名前を読み替える（[包囲エネルギー](analysis.md#包囲エネルギー線像と縁像)） |
-| MTF の Type の Phase | 度 | ラジアン | 単位を直す |
 | Geometric MTF Map | 回折限界を常にかける（設定に無い） | 既定ではかけない | `--method geometric --diff-limit` |
 | Multiply by Diffraction Limit | 円の包囲エネルギーだけに効く（帯・正方形では黙って効かない） | 形ごとの式でかける | 円で比べる |
 | Zernike vs Field の当てはめ | 表に出す項の最大までで当てはめる | `terms` で決める | `terms` を出す項の最大に |

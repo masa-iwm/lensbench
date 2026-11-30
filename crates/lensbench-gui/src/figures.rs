@@ -980,7 +980,7 @@ fn mtf_field(ui: &mut Ui, id: u64, v: &MtfFieldOut, prev: Option<&MtfFieldOut>) 
         f
     };
     let col = |fr: f64| theme::series(freqs.iter().position(|&x| x == fr).unwrap_or(0));
-    let (yl, ylo, yhi) = crate::plots::otf_axis(v.part);
+    let (yl, ylo, yhi) = crate::plots::otf_axis(v.part, v.phase_unit);
     let plot = Plot::new(("mtf-field", id))
         .legend(Legend::default())
         .include_y(ylo)
@@ -1072,7 +1072,7 @@ fn mtf_focus(
     let now = keep(series(v));
     let before = keep(prev.map(series).unwrap_or_default());
     let col = |q: (u64, f64)| theme::series(q.0.saturating_sub(1) as usize);
-    let (yl, ylo, yhi) = crate::plots::otf_axis(v.part);
+    let (yl, ylo, yhi) = crate::plots::otf_axis(v.part, v.phase_unit);
     let plot = Plot::new(("mtf-focus", id))
         .legend(Legend::default())
         .include_y(ylo)

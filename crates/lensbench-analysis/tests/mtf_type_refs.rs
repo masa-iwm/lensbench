@@ -3,7 +3,7 @@
 //! --only fft_mtf_type,fft_sweep_type,huygens_surface_mtf,pol_weight、抜き出しは非公開側の refs/mtf_type/to_json.py）。
 //!
 //! OS と違えた所と、照合での扱い:
-//! - 位相の単位: OS は度、lensbench は rad。
+//! - 位相: OS も lensbench も度（lensbench の既定の phase_unit deg）。位相は part phase の値をそのまま比べる。
 //! - FFT MTF vs Field には OS の設定に Type が無い（lensbench の mtf-field の part は足した物）。
 //! - Huygens Surface MTF の Type に OS は位相を持たない（実部・虚部だけ）。A0 は瞳 64・像 128 では OS も lensbench も PSF が
 //!   格子に収まらず（スポットの RMS 22 µm に格子 97 µm）値が標本の取り方で決まるので、照合は D0 だけ。
@@ -57,13 +57,13 @@ fn dphase(a: f64, b: f64) -> f64 {
     d.min(360.0 - d)
 }
 
-/// lensbench の複素 OTF（実部・虚部）を OS の Type の値に
-fn os_value(ty: &str, re: f64, im: f64) -> f64 {
+/// lensbench の複素 OTF（実部・虚部）と位相 ph [度]（part phase の値）を OS の Type の値に
+fn os_value(ty: &str, re: f64, im: f64, ph: f64) -> f64 {
     match ty {
         "modulation" => re.hypot(im),
         "real" => re,
         "imaginary" => im,
-        _ => im.atan2(re).to_degrees(),
+        _ => ph,
     }
 }
 
@@ -74,11 +74,11 @@ fn phase_tol(m: f64) -> Option<f64> {
 
 /// OS の 1 つの Type の曲線（視野ごと、子午・球欠）と lensbench の値（re, im の組）の差の、許容差（4e-3、位相は [`phase_tol`]）に
 /// 対する比の最大
-fn curve_diff(ty: &str, os: &Value, re: &[f64], im: &[f64], k: &str) -> f64 {
+fn curve_diff(ty: &str, os: &Value, re: &[f64], im: &[f64], ph: &[f64], k: &str) -> f64 {
     let o = nums(&os[k]);
     (0..o.len())
         .filter_map(|i| {
-            let v = os_value(ty, re[i], im[i]);
+            let v = os_value(ty, re[i], im[i], ph[i]);
             if ty == "phase" {
                 Some(dphase(v, o[i]) / phase_tol(re[i].hypot(im[i]))?)
             } else {
@@ -88,7 +88,7 @@ fn curve_diff(ty: &str, os: &Value, re: &[f64], im: &[f64], k: &str) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// FFT MTF の Type（OS は sampling 256、axes pupil）: 実部・虚部・絶対値は 4e-3、位相は 4e-3 / 絶対値 [rad]。虚部の符号は OS と同じ（PSF の変換
+/// FFT MTF の Type（OS は sampling 256、axes pupil）: 実部・虚部・絶対値は 4e-3、位相は 4e-3 / 絶対値 [rad] を度にした値。虚部の符号は OS と同じ（PSF の変換
 /// ∫ I exp(−2πi f x)）
 #[test]
 fn fft_mtf_type_matches_opticstudio() {
@@ -107,9 +107,11 @@ fn fft_mtf_type_matches_opticstudio() {
                     p["part"] = json!(part);
                     run(&s, "mtf", p)
                 };
-                let (re, im) = (get("real"), get("imaginary"));
+                let (re, im, ph) = (get("real"), get("imaginary"), get("phase"));
+                assert_eq!(ph["phase_unit"], "deg");
                 for k in ["tangential", "sagittal"] {
-                    let e = curve_diff(ty, c, &nums(&re["mtf"][0][k]), &nums(&im["mtf"][0][k]), k);
+                    let col = |v: &Value| nums(&v["mtf"][0][k]);
+                    let e = curve_diff(ty, c, &col(&re), &col(&im), &col(&ph), k);
                     assert!(
                         e < 1.0,
                         "{sys} {t} field {} {k}: {e} of the tolerance",
@@ -144,13 +146,11 @@ fn through_focus_type_matches_opticstudio() {
                         p["part"] = json!(part);
                         run(&d, "mtf", p)
                     };
-                    let (re, im) = (get("real"), get("imaginary"));
+                    let (re, im, ph) = (get("real"), get("imaginary"), get("phase"));
                     for (k, o) in [("tangential", ot[i]), ("sagittal", osg[i])] {
-                        let (r, m) = (
-                            re["mtf"][0][k][0].as_f64().unwrap(),
-                            im["mtf"][0][k][0].as_f64().unwrap(),
-                        );
-                        let v = os_value(ty, r, m);
+                        let at = |v: &Value| v["mtf"][0][k][0].as_f64().unwrap();
+                        let (r, m) = (at(&re), at(&im));
+                        let v = os_value(ty, r, m, at(&ph));
                         let (e, tol) = if ty == "phase" {
                             let Some(tol) = phase_tol(r.hypot(m)) else {
                                 continue;

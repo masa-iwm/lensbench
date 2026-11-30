@@ -616,18 +616,35 @@ pub enum OtfType {
     Real,
     /// 虚部
     Imaginary,
-    /// 位相 [rad]
+    /// 位相（単位は [`PhaseUnit`]）
     Phase,
 }
 
+/// OTF の位相の単位
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PhaseUnit {
+    /// 度（OpticStudio の MTF の Phase と同じ）
+    #[default]
+    Deg,
+    /// ラジアン
+    Rad,
+}
+
 impl OtfType {
-    pub(super) fn core(self) -> psf::OtfPart {
-        match self {
-            OtfType::Modulus => psf::OtfPart::Modulus,
-            OtfType::Real => psf::OtfPart::Real,
-            OtfType::Imaginary => psf::OtfPart::Imaginary,
-            OtfType::Phase => psf::OtfPart::Phase,
+    pub(super) fn core(self, u: PhaseUnit) -> psf::OtfPart {
+        match (self, u) {
+            (OtfType::Modulus, _) => psf::OtfPart::Modulus,
+            (OtfType::Real, _) => psf::OtfPart::Real,
+            (OtfType::Imaginary, _) => psf::OtfPart::Imaginary,
+            (OtfType::Phase, PhaseUnit::Deg) => psf::OtfPart::PhaseDeg,
+            (OtfType::Phase, PhaseUnit::Rad) => psf::OtfPart::Phase,
         }
+    }
+
+    /// 出力に書く位相の単位（位相のときだけ）
+    pub(super) fn unit_out(self, u: PhaseUnit) -> Option<PhaseUnit> {
+        (self == OtfType::Phase).then_some(u)
     }
 
     /// 既定（絶対値）なら出力に書かない
@@ -664,8 +681,10 @@ pub(super) struct SurfaceMtfParams {
     pub image: Option<usize>,
     /// Method huygens only: image grid spacing [lens units] (1 / (2 × cutoff) on the image surface if omitted, so the frequencies reach the cutoff)
     pub pixel: Option<f64>,
-    /// Value: modulus (MTF), real, imaginary or phase [rad] of the OTF (OpticStudio's MTF type)
+    /// Value: modulus (MTF), real, imaginary or phase of the OTF (OpticStudio's MTF type)
     pub part: OtfType,
+    /// Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
+    pub phase_unit: PhaseUnit,
     /// Method fft only: plane of the PSF: image (on the image surface) or chief (perpendicular to the chief ray, as in OpticStudio)
     pub plane: Plane,
     /// Largest frequency kept in x and y [cycles/mm; cycles per angle unit in afocal image space] (all if omitted, up to the cutoff of the shortest wavelength)
@@ -684,6 +703,7 @@ impl Default for SurfaceMtfParams {
             image: None,
             pixel: None,
             part: OtfType::Modulus,
+            phase_unit: PhaseUnit::Deg,
             plane: Plane::Image,
             max_freq: None,
             polarization: false,
@@ -712,6 +732,9 @@ pub struct SurfaceMtfOut {
     #[serde(default)]
     pub method: SurfaceMtfMethod,
     pub part: OtfType,
+    /// 位相の単位（part phase のときだけ。無ければ rad: 0.14.0 の出力）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_unit: Option<PhaseUnit>,
     pub surfaces: Vec<SurfaceMtfRow>,
     pub warnings: Vec<String>,
     /// method huygens の和を計算した装置: cpu か「gpu: アダプタの名前」
@@ -742,7 +765,7 @@ impl Analysis for SurfaceMtf {
                 lensbench_core::invalid!("max_freq must be positive ({m})");
             }
         }
-        let part = p.part.core();
+        let part = p.part.core(p.phase_unit);
         let huy = p.method == SurfaceMtfMethod::Huygens;
         if huy && p.plane != Plane::Image {
             lensbench_core::invalid!(
@@ -828,6 +851,7 @@ impl Analysis for SurfaceMtf {
             unit: super::freq_unit(s),
             method: p.method,
             part: p.part,
+            phase_unit: p.part.unit_out(p.phase_unit),
             surfaces,
             warnings: warn,
             device: (!dev.is_empty()).then(|| dev.join(", ")),

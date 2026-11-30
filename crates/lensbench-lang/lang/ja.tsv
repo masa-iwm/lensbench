@@ -3116,14 +3116,15 @@ Method fft only: plane of the PSF: image (on the image surface) or chief (perpen
 Pupil grid side. For fft the image grid is twice as large with the default spacing, so the OTF is the full pupil autocorrelation (as OpticStudio's FFT Surface MTF with the same sampling)	瞳のグリッドサイズ。fft では像のグリッドはその 2 倍でデフォルトの間隔なので、OTF は瞳の自己相関そのもの（同じサンプリングの OpticStudio の FFT Surface MTF と同じ）
 Surface MTF: the two-dimensional OTF (modulus, real or imaginary part, or phase) from the FFT PSF or the Huygens PSF, against the frequencies in x and y. Polychromatic if wave is omitted	Surface MTF: FFT PSF か Huygens PSF から求めた 2 次元の OTF（絶対値・実部・虚部・位相）を x・y の周波数に対して。wave を省くと多色
 Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component	タンジェンシャル・サジタルの向き: field（デフォルト、タンジェンシャルは視野の向き＝物理的なタンジェンシャル面）か pupil（タンジェンシャルは瞳の y、サジタルは x、OpticStudio の FFT MTF と同じ）。違うのは x の成分のある視野だけ
-Value: modulus (MTF), real, imaginary or phase [rad] of the OTF (OpticStudio's MTF type)	値: OTF の modulus（絶対値、MTF）・real（実部）・imaginary（虚部）・phase（位相 [rad]）（OpticStudio の MTF の Type）
+Value: modulus (MTF), real, imaginary or phase of the OTF (OpticStudio's MTF type)	値: OTF の modulus（絶対値、MTF）・real（実部）・imaginary（虚部）・phase（位相）（OpticStudio の MTF の Type）
 max_freq must be positive ({m})	max_freq は正の数（{m}）
 pupil must be 8 or more ({})	pupil は 8 以上（{}）
 PSF the OTF is taken from: fft (default; OpticStudio's FFT Surface MTF) or huygens (the Huygens PSF on the image surface; OpticStudio's Huygens Surface MTF)	OTF を求める PSF: fft（デフォルト、OpticStudio の FFT Surface MTF）か huygens（像面の上の Huygens PSF、OpticStudio の Huygens Surface MTF）
 Method huygens only: image grid side (128 if omitted). The frequency step is 1 / (image × pixel)	method huygens だけ: 像のグリッドサイズ（省くと 128）。周波数の刻みは 1 / (image × pixel)
 Method huygens only: image grid spacing [lens units] (1 / (2 × cutoff) on the image surface if omitted, so the frequencies reach the cutoff)	method huygens だけ: 像のグリッドの間隔 [レンズ単位]（省くと像面の上で 1 / (2 × 遮断周波数) で、周波数は遮断周波数まで届く）
-Value: modulus (MTF, default), real, imaginary or phase [rad] of the OTF (OpticStudio's MTF type). The phase is relative to the chief ray image point of each wavelength	値: OTF の modulus（絶対値、MTF、デフォルト）・real（実部）・imaginary（虚部）・phase（位相 [rad]）（OpticStudio の MTF の Type）。位相の基準は各波長の主光線の像点
-fft: value: modulus (MTF, default), real, imaginary or phase [rad] of the OTF (as in mtf)	fft: 値: OTF の modulus（絶対値、MTF、デフォルト）・real（実部）・imaginary（虚部）・phase（位相 [rad]）（mtf と同じ）
+Value: modulus (MTF, default), real, imaginary or phase of the OTF (OpticStudio's MTF type). The phase is relative to the chief ray image point of each wavelength	値: OTF の modulus（絶対値、MTF、デフォルト）・real（実部）・imaginary（虚部）・phase（位相）（OpticStudio の MTF の Type）。位相の基準は各波長の主光線の像点
+fft: value: modulus (MTF, default), real, imaginary or phase of the OTF (as in mtf)	fft: 値: OTF の modulus（絶対値、MTF、デフォルト）・real（実部）・imaginary（虚部）・phase（位相）（mtf と同じ）
+Unit of the phase (part phase): deg (default, as in OpticStudio) or rad	位相（part phase）の単位: deg（度、デフォルト、OpticStudio と同じ）か rad
 method huygens computes the PSF on the image surface (plane image only)	method huygens は像面の上で PSF を求めます（plane は image だけ）
 image and pixel are for method huygens	image・pixel は method huygens 用です
 image must be 8 or more	image は 8 以上にしてください

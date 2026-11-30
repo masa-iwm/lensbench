@@ -496,13 +496,17 @@ pub(crate) fn field_namer(ui: &Ui) -> impl Fn(usize) -> String {
     }
 }
 
-/// MTF の図の縦軸（OTF の値の種類 part ごと）: (名前, 下限, 上限)
-pub(crate) fn otf_axis(part: lensbench_analysis::defs::OtfType) -> (&'static str, f64, f64) {
-    use lensbench_analysis::defs::OtfType;
+/// MTF の図の縦軸（OTF の値の種類 part と位相の単位ごと）: (名前, 下限, 上限)。単位の無い出力は rad（0.14.0 まで）
+pub(crate) fn otf_axis(
+    part: lensbench_analysis::defs::OtfType,
+    unit: Option<lensbench_analysis::defs::PhaseUnit>,
+) -> (&'static str, f64, f64) {
+    use lensbench_analysis::defs::{OtfType, PhaseUnit};
     match part {
         OtfType::Modulus => ("MTF", 0.0, 1.0),
         OtfType::Real => (tr("OTF real part"), -1.0, 1.0),
         OtfType::Imaginary => (tr("OTF imaginary part"), -1.0, 1.0),
+        OtfType::Phase if unit == Some(PhaseUnit::Deg) => (tr("OTF phase [deg]"), -180.0, 180.0),
         OtfType::Phase => (
             tr("OTF phase [rad]"),
             -std::f64::consts::PI,
@@ -525,7 +529,7 @@ pub(crate) fn mtf(
     };
     let before = prev.and_then(|p| p.get::<MtfOut>(ui, ("mtf", id, "prev"), gen));
     let before = before.as_ref().map(|b| &b.mtf[..]);
-    let ax = otf_axis(now.part);
+    let ax = otf_axis(now.part, now.phase_unit);
     mtf_curves(
         ui, &now.mtf, &now.unit, before, id, gen, "mtf", show_prev, ax,
     );
@@ -555,7 +559,7 @@ pub(crate) fn geo_mtf(
         gen,
         "geometric_mtf",
         show_prev,
-        otf_axis(Default::default()),
+        otf_axis(Default::default(), None),
     );
     true
 }

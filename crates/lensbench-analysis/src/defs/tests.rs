@@ -680,6 +680,28 @@ fn polarization_minus_axis_and_surface_mtf() {
         json!({ "field": 1, "pupil": 64, "max_freq": f }),
     );
     assert_eq!(cut["surfaces"][0]["fx"].as_array().unwrap().len(), 11);
+    // 位相: 既定は度、phase_unit rad で前と同じラジアン（y の視野の子午はコマで位相が付く）
+    let ph = |u: &str| {
+        run(
+            "surface-mtf",
+            json!({ "field": 3, "pupil": 16, "part": "phase", "phase_unit": u }),
+        )
+    };
+    let (d, r) = (ph("deg"), ph("rad"));
+    assert_eq!(
+        (&d["phase_unit"], &r["phase_unit"]),
+        (&json!("deg"), &json!("rad"))
+    );
+    assert!(sm.get("phase_unit").is_none());
+    let flat = |v: &serde_json::Value| -> Vec<f64> {
+        let g: Vec<Vec<f64>> = serde_json::from_value(v["surfaces"][0]["values"].clone()).unwrap();
+        g.concat()
+    };
+    let (d, r) = (flat(&d), flat(&r));
+    assert!(r.iter().any(|v| v.abs() > 1e-3));
+    for (d, r) in d.iter().zip(&r) {
+        assert!((d - r.to_degrees()).abs() < 1e-9, "{d} {r}");
+    }
 }
 
 /// encircled・line-spread の自動の格子: 既定の PSF の格子からはみ出す大きな焦点ずれ（A0 を 3 mm）でも、細かい格子が PSF を覆う
@@ -752,14 +774,27 @@ fn mtf_part_real_imaginary_phase() {
             )
         };
         let (m, re, im, ph) = (get("modulus"), get("real"), get("imaginary"), get("phase"));
+        let rad = run(
+            "mtf",
+            json!({ "field": field, "freqs": freqs, "part": "phase", "phase_unit": "rad" }),
+        );
         assert_eq!(re["part"], "real");
         assert!(m.get("part").is_none());
+        // 位相の単位は既定が度、出力に書くのは位相のときだけ
+        assert_eq!(ph["phase_unit"], "deg");
+        assert_eq!(rad["phase_unit"], "rad");
+        assert!(re.get("phase_unit").is_none());
         for k in ["tangential", "sagittal"] {
+            let rad = col(&rad, k);
             let (m, re, im, ph) = (col(&m, k), col(&re, k), col(&im, k), col(&ph, k));
             for i in 0..3 {
                 assert!((re[i].hypot(im[i]) - m[i]).abs() < 1e-12, "{field} {k} {i}");
                 assert!(
-                    (im[i].atan2(re[i]) - ph[i]).abs() < 1e-12,
+                    (im[i].atan2(re[i]) - rad[i]).abs() < 1e-12,
+                    "{field} {k} {i}"
+                );
+                assert!(
+                    (rad[i].to_degrees() - ph[i]).abs() < 1e-10,
                     "{field} {k} {i}"
                 );
                 if field == 1 || k == "sagittal" {

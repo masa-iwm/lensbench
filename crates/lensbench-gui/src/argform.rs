@@ -421,6 +421,7 @@ fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         (_, "device") => "Compute on",
         ("psf" | "surface-mtf", "plane") => "Grid plane",
         ("surface-mtf" | "mtf" | "mtf-focus" | "mtf-field", "part") => "OTF value",
+        ("surface-mtf" | "mtf" | "mtf-focus" | "mtf-field", "phase_unit") => "Phase unit",
         (_, "diff_limit") => "Apply diffraction limit",
         (_, "beam1") => "Beam 1 (sample)",
         (_, "beam2") => "Beam 2 (reference)",

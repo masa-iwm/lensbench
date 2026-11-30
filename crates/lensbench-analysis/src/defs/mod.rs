@@ -35,8 +35,9 @@ pub use energy::{
 pub use full_field::{FfAberration, FfDisplay, FieldShape as FullFieldShape, FullFieldOut};
 pub use illum::{mean_transmission, FootprintOut, FootprintRow, RelIllumOut, VignettingOut};
 pub use image::{
-    OtfType, Plane as PsfPlane, PsfAxes, PsfOut, PsfPoint, PsfSampling, Reference as RmsReference,
-    RmsMapOut, RmsOut, RmsRow, SurfaceMtfOut, SurfaceMtfRow, Vs as RmsVs,
+    OtfType, PhaseUnit, Plane as PsfPlane, PsfAxes, PsfOut, PsfPoint, PsfSampling,
+    Reference as RmsReference, RmsMapOut, RmsOut, RmsRow, SurfaceMtfOut, SurfaceMtfRow,
+    Vs as RmsVs,
 };
 pub use mtfs::{
     FieldRow, FocusRow, GeoMtfOut, MtfFieldOut, MtfFocusOut, MtfMapGrid, MtfMapOut, MtfOut,

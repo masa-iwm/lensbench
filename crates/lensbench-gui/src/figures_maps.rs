@@ -134,11 +134,8 @@ pub(crate) fn surface_mtf(
     let k = crate::figures::pick_state(ui, st, "surface-mtf", &fields);
     let r = &m.surfaces[k];
     let g = grid(&r.fx, &r.fy, &r.values);
-    let (lo, hi) = match m.part {
-        lensbench_analysis::defs::OtfType::Modulus => (0.0, 1.0),
-        lensbench_analysis::defs::OtfType::Phase => (-std::f64::consts::PI, std::f64::consts::PI),
-        _ => (-1.0, 1.0),
-    };
+    // 色の範囲は MTF の図の縦軸と同じ（位相は単位で ±180° か ±π）
+    let (_, lo, hi) = crate::plots::otf_axis(m.part, m.phase_unit);
     let c = if lo < 0.0 {
         Cmap::CoolWarm
     } else {

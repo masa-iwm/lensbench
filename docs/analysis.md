@@ -51,7 +51,7 @@ OpticStudio の既定（32〜64）よりずっと大きく、時間がかかる�
 - `surface-mtf`（FFT・Huygens Surface MTF 相当）: FFT PSF（瞳のグリッド `--pupil`、像のグリッドはその 2 倍・デフォルトの間隔なので 1 周期ぶんで、OTF は瞳の
   自己相関そのもの）の 2 次元の DFT を 0 周波数で 1 にした OTF。`--method huygens` は像面の上の Huygens PSF（`--pupil`、像のグリッド `--image`（既定 128）・
   間隔 `--pixel`（既定は像面の上で 1 / (2 × 遮断周波数)））の DFT で、周波数の刻みは 1 / (image × pixel)、軸上の x・y の断面は `huygens-mtf` と同じ値。
-  `--part modulus|real|imaginary|phase`（OpticStudio の MTF の Type）、`--plane image|chief`（method fft だけ。chief は主光線に垂直な面、OpticStudio と同じ）、
+  `--part modulus|real|imaginary|phase`（OpticStudio の MTF の Type。位相の単位は `--phase-unit deg|rad`、既定は度）、`--plane image|chief`（method fft だけ。chief は主光線に垂直な面、OpticStudio と同じ）、
   `--max-freq` で残す周波数を切る。値は `surfaces[].values[iy][ix]`（周波数 `fy[iy]`・`fx[ix]`）、位相の基準は PSF の格子の中心（主波長の主光線の像点）。
   OpticStudio との違い（`tests/mtf_combo_refs.rs`）: OpticStudio は 0 周波数の値が 1 にならない（0.98〜0.995）。y に傾いた視野の y の周波数の目盛りは、
   OpticStudio 自身の FFT MTF の子午と比べると像面の上の周波数 f の値が f cos θ′ の所に出る（θ′ は像空間の主光線と像面の法線の角）。lensbench の
@@ -59,9 +59,10 @@ OpticStudio の既定（32〜64）よりずっと大きく、時間がかかる�
   y に傾いた視野の x・y の断面とも 2e-3〜1e-2 で合う。
 - `mtf-focus`・`mtf-field`・`mtf-map` の `--polarization`（method fft）: `mtf` と同じくコーティングの透過とフレネル損失を瞳の振幅に入れる（点ごとに求める）。
 - `mtf`・`mtf-focus`・`mtf-field` の `--part modulus|real|imaginary|phase`（method fft、OpticStudio の MTF の Type）: 複素 OTF（PSF の変換
-  ∫ I exp(−2πi f x)、0 周波数で 1）の絶対値・実部・虚部・位相 [rad]。位相の基準は各波長の主光線の像点（多色は波長ごとの OTF を重みで足した物）。
+  ∫ I exp(−2πi f x)、0 周波数で 1）の絶対値・実部・虚部・位相。位相の単位は `--phase-unit deg|rad`（既定は度、OpticStudio と同じ。結果の
+  `phase_unit` に書く）。位相の基準は各波長の主光線の像点（多色は波長ごとの OTF を重みで足した物）。
   軸上と、y だけの視野の球欠は虚部 0。照合（`tests/mtf_type_refs.rs`）は OpticStudio の FFT MTF・FFT Through Focus MTF の Real・Imaginary と 4e-3
-  （符号も同じ）、Phase は OpticStudio が度で、4e-3 / 絶対値 [rad]。OpticStudio の FFT MTF vs Field には Type が無い。
+  （符号も同じ）、Phase は度で、許容差は 4e-3 / 絶対値 [rad] を度にした値。OpticStudio の FFT MTF vs Field には Type が無い。
 - `geo-mtf`・`rms`・`rms-map` と、`mtf-focus`・`mtf-field`・`mtf-map` の method huygens・geometric の `--polarization`: 膜の透過とフレネル損失を入れる
   （幾何 MTF とスポットは光線の重みに透過の強度、波面は瞳の振幅、Huygens は瞳の振幅。多色の波長の取り分は透過した光量の割合）。OpticStudio の
   Use Polarization と、膜の無い A0 で幾何 MTF 2e-3（偏光あり・なしの差は 5e-4）、RMS のスポット 2e-4・波面 4e-4（最大に対する比）で合う。
