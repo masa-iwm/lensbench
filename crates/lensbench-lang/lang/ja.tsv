@@ -3107,15 +3107,24 @@ RMS field map: RMS spot radius, wavefront and approximate Strehl ratio on an nx 
 the field width must be 0 or more ({w})	視野の幅は 0 以上（{w}）
 Include coating transmission and Fresnel losses in the pupil amplitude (as in psf)	コーティングの透過とフレネル損失を瞳の振幅に入れる（psf と同じ）
 Largest frequency kept in x and y [cycles/mm; cycles per angle unit in afocal image space] (all if omitted, up to the cutoff of the shortest wavelength)	x・y で残す最大の周波数 [cycles/mm、アフォーカル像空間では角度の単位あたり]（省けば全部、最も短い波長の遮断周波数まで）
-Plane of the PSF: image (on the image surface) or chief (perpendicular to the chief ray, as in OpticStudio)	PSF の面: image（像面の上）か chief（主光線に垂直な面、OpticStudio と同じ）
-Pupil grid side. The image grid is twice as large with the default spacing, so the OTF is the full pupil autocorrelation (as OpticStudio's FFT Surface MTF with the same sampling)	瞳のグリッドサイズ。像のグリッドはその 2 倍でデフォルトの間隔なので、OTF は瞳の自己相関そのもの（同じサンプリングの OpticStudio の FFT Surface MTF と同じ）
-Surface MTF: the two-dimensional OTF (modulus, real or imaginary part, or phase) from the FFT PSF, against the frequencies in x and y. Polychromatic if wave is omitted	Surface MTF: FFT PSF から求めた 2 次元の OTF（絶対値・実部・虚部・位相）を x・y の周波数に対して。wave を省くと多色
+Method fft only: plane of the PSF: image (on the image surface) or chief (perpendicular to the chief ray, as in OpticStudio)	method fft だけ: PSF の面: image（像面の上）か chief（主光線に垂直な面、OpticStudio と同じ）
+Pupil grid side. For fft the image grid is twice as large with the default spacing, so the OTF is the full pupil autocorrelation (as OpticStudio's FFT Surface MTF with the same sampling)	瞳のグリッドサイズ。fft では像のグリッドはその 2 倍でデフォルトの間隔なので、OTF は瞳の自己相関そのもの（同じサンプリングの OpticStudio の FFT Surface MTF と同じ）
+Surface MTF: the two-dimensional OTF (modulus, real or imaginary part, or phase) from the FFT PSF or the Huygens PSF, against the frequencies in x and y. Polychromatic if wave is omitted	Surface MTF: FFT PSF か Huygens PSF から求めた 2 次元の OTF（絶対値・実部・虚部・位相）を x・y の周波数に対して。wave を省くと多色
 Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component	タンジェンシャル・サジタルの向き: field（デフォルト、タンジェンシャルは視野の向き＝物理的なタンジェンシャル面）か pupil（タンジェンシャルは瞳の y、サジタルは x、OpticStudio の FFT MTF と同じ）。違うのは x の成分のある視野だけ
 Value: modulus (MTF), real, imaginary or phase [rad] of the OTF (OpticStudio's MTF type)	値: OTF の modulus（絶対値、MTF）・real（実部）・imaginary（虚部）・phase（位相 [rad]）（OpticStudio の MTF の Type）
 max_freq must be positive ({m})	max_freq は正の数（{m}）
-polarization is for method fft	polarization は method fft 用です
 pupil must be 8 or more ({})	pupil は 8 以上（{}）
-fft: include coating transmission and Fresnel losses in the pupil amplitude (as in mtf)	fft: コーティングの透過とフレネル損失を瞳の振幅に入れる（mtf と同じ）
+PSF the OTF is taken from: fft (default; OpticStudio's FFT Surface MTF) or huygens (the Huygens PSF on the image surface; OpticStudio's Huygens Surface MTF)	OTF を求める PSF: fft（デフォルト、OpticStudio の FFT Surface MTF）か huygens（像面の上の Huygens PSF、OpticStudio の Huygens Surface MTF）
+Method huygens only: image grid side (128 if omitted). The frequency step is 1 / (image × pixel)	method huygens だけ: 像のグリッドサイズ（省くと 128）。周波数の刻みは 1 / (image × pixel)
+Method huygens only: image grid spacing [lens units] (1 / (2 × cutoff) on the image surface if omitted, so the frequencies reach the cutoff)	method huygens だけ: 像のグリッドの間隔 [レンズ単位]（省くと像面の上で 1 / (2 × 遮断周波数) で、周波数は遮断周波数まで届く）
+Value: modulus (MTF, default), real, imaginary or phase [rad] of the OTF (OpticStudio's MTF type). The phase is relative to the chief ray image point of each wavelength	値: OTF の modulus（絶対値、MTF、デフォルト）・real（実部）・imaginary（虚部）・phase（位相 [rad]）（OpticStudio の MTF の Type）。位相の基準は各波長の主光線の像点
+fft: value: modulus (MTF, default), real, imaginary or phase [rad] of the OTF (as in mtf)	fft: 値: OTF の modulus（絶対値、MTF、デフォルト）・real（実部）・imaginary（虚部）・phase（位相 [rad]）（mtf と同じ）
+method huygens computes the PSF on the image surface (plane image only)	method huygens は像面の上で PSF を求めます（plane は image だけ）
+image and pixel are for method huygens	image・pixel は method huygens 用です
+image must be 8 or more	image は 8 以上にしてください
+part real, imaginary and phase are for method fft	part の real・imaginary・phase は method fft 用です
+the real part, imaginary part and phase are only for the diffraction MTF (method fft)	実部・虚部・位相は回折 MTF（method fft）だけで求められます
+pixel must be positive ({d})	pixel は正の数（{d}）
 Surface map: sag, curvature, slope, phase or phase slope of a surface on a grid across its clear aperture	面の図: 面の矢高・曲率・勾配・位相・位相の勾配をクリア径の中のグリッドで
 Sag, curvature, slope, phase or phase slope of one surface on an n × n grid across the clear diameter (OpticStudio's Surface Sag, Surface Curvature, Surface Slope, Surface Phase and Phase Slope). Points outside the clear semi-diameter are null. Curvature is the normal curvature of the surface in the direction (tangential: radial from the vertex; sagittal: perpendicular to it), modulus the length of the vector of the x and y curvatures; slope is dz/ds in the direction, modulus the length of the gradient. remove subtracts the sphere of the vertex curvature (base-roc) or a best-fit sphere (bfs) from the sag before the curvature and slope are taken. The phase is in periods (2π rad); remove_piston etc. subtract Zernike terms fitted over the clear aperture	1 つの面の矢高・曲率・勾配・位相・位相の勾配を、クリア径にわたる n × n のグリッドで出す（OpticStudio の Surface Sag・Surface Curvature・Surface Slope・Surface Phase・Phase Slope）。クリア半径の外の点は null。曲率はその向きの面の法曲率（tangential: 頂点から半径の向き、sagittal: それに垂直）、modulus は x・y の曲率のベクトルの長さ。勾配はその向きの dz/ds、modulus は勾配の長さ。remove は曲率・勾配を求める前に矢高から頂点の曲率の球（base-roc）か最適球（bfs）を引く。位相の単位は周期（2π rad）。remove_piston などはクリア径でフィッティングした Zernike の項を引く
 Surface cross section: sag, curvature, slope, phase or phase slope of a surface along a line through the vertex	面の断面: 面の矢高・曲率・勾配・位相・位相の勾配を頂点を通る線に沿って

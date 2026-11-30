@@ -122,6 +122,17 @@ fn apodized_pow(
 /// 波長ごとの追跡 rs（求積の点、重み wts。アポダイゼーションの強度は呼ぶ側で掛ける）と主光線の追跡 rc からスポットを作る
 /// （2 波長以上なら波長の重みもかける）
 pub(crate) fn spot_of(s: &System, rs: &[(usize, &RayBuf)], wts: &[f64], rc: &Trace) -> Spot {
+    spot_of_with(s, rs, wts, rc, &|_, _| 1.0)
+}
+
+/// [`spot_of`] で、光線の重みに per(波長, 瞳の点の番号) を掛ける（膜・偏光の透過の強度など）
+pub(crate) fn spot_of_with(
+    s: &System,
+    rs: &[(usize, &RayBuf)],
+    wts: &[f64],
+    rc: &Trace,
+    per: &dyn Fn(usize, usize) -> f64,
+) -> Spot {
     let (mut x, mut y, mut wt, mut wv) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut rays = RayCounts::default();
     for &(wi, r) in rs {
@@ -132,7 +143,7 @@ pub(crate) fn spot_of(s: &System, rs: &[(usize, &RayBuf)], wts: &[f64], rc: &Tra
                 x.push(a);
                 y.push(b);
                 // 単色は重みによらない（重み 0 の波長でも求める）
-                wt.push(wq * if rs.len() == 1 { 1.0 } else { s.weights[wi] });
+                wt.push(wq * per(wi, i) * if rs.len() == 1 { 1.0 } else { s.weights[wi] });
                 wv.push(wi);
             }
         }

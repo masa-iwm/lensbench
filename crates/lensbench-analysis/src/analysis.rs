@@ -19,7 +19,7 @@ pub use lensbench_core::opd::*;
 pub use mtf::*;
 pub use mtf_frame::MtfAxes;
 use mtf_frame::MtfFrame;
-pub(crate) use spot::spot_of;
+pub(crate) use spot::spot_of_with;
 pub use spot::{apodized, apodized_amplitude, spot, spot_arms, spot_pupil, Spot};
 pub use zernike::*;
 

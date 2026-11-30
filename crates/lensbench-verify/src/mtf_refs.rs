@@ -356,6 +356,7 @@ pub fn rms_family(refs: &Path, glass: &[PathBuf], only: Option<&str>) -> Vec<Str
                 },
                 // OS の単色の視野・波長の掃引は、実像高の視野を解析の波長で解く（A5）
                 field_wave: true,
+                ..Default::default()
             };
             let x = nums(&it["x"]);
             let w = wave(&it["wave"]);

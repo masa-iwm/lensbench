@@ -639,6 +639,22 @@ pub fn geometric_mtf_axes(
     diff_limit: bool,
     axes: MtfAxes,
 ) -> Result<Mtf> {
+    geometric_mtf_amp(s, field, w, n, freqs, diff_limit, axes, None)
+}
+
+/// [`geometric_mtf_axes`] に、膜・偏光の振幅 extra（[`PupilAmp`]、OpticStudio の「Use Polarization」）を足す。光線の重みに
+/// 透過の強度 extra² を掛け、多色の波長の重みには透過した光量の割合を掛ける（[`crate::analysis::mtf_amp`] と同じ考え）
+#[allow(clippy::too_many_arguments)]
+pub fn geometric_mtf_amp(
+    s: &System,
+    field: FieldSel,
+    w: Waves,
+    n: usize,
+    freqs: &[f64],
+    diff_limit: bool,
+    axes: MtfAxes,
+    extra: Option<&dyn PupilAmp>,
+) -> Result<Mtf> {
     let w = w.one();
     // 子午の向き t（像面の上）。球欠は (t.y, −t.x)。None なら y・x
     let tdir = crate::analysis::mtf_tangential(s, field, axes)?;
@@ -662,20 +678,33 @@ pub fn geometric_mtf_axes(
             continue;
         }
         let r = s.try_trace(field, &u, &t, Some(wi), None, false)?;
-        let pts: Vec<(f64, f64, f64)> = (0..t.len())
-            .filter(|&i| r.ok(i))
-            .map(|i| {
+        // 透過の強度（extra が無ければ 1、求まらない点は 0）
+        let tr = |i: usize| -> f64 {
+            extra.map_or(1.0, |a| {
+                let v = a.amp(wi, u[i], t[i]);
+                if v.is_finite() {
+                    v * v
+                } else {
+                    0.0
+                }
+            })
+        };
+        let ok: Vec<usize> = (0..t.len()).filter(|&i| r.ok(i)).collect();
+        // 波長の中の規格化は透過を掛ける前の重みの和（透過した光量の割合が波長の重みに掛かる）
+        let e: f64 = ok.iter().map(|&i| wa[i]).sum();
+        let pts: Vec<(f64, f64, f64)> = ok
+            .iter()
+            .map(|&i| {
                 let (x, y) = s.image_point(r.rays[i].xyz, r.rays[i].lmn);
                 // 球欠・子午の向きの座標
                 let (x, y) = match tdir {
                     None => (x, y),
                     Some(t) => (x * t[1] - y * t[0], x * t[0] + y * t[1]),
                 };
-                (x, y, wa[i])
+                (x, y, wa[i] * tr(i))
             })
             .collect();
-        let e: f64 = pts.iter().map(|p| p.2).sum();
-        if pts.is_empty() || !(e > 0.0) {
+        if pts.is_empty() || !(e > 0.0) || !(pts.iter().map(|p| p.2).sum::<f64>() > 0.0) {
             invalid!(code = lensbench_core::error::code::ALL_VIGNETTED; "geometric MTF: no valid rays (all vignetted)");
         }
         let cut = if diff_limit {
@@ -762,6 +791,7 @@ pub fn geometric_mtf_axes(
         sag,
         cutoff: mtf_cutoff_axes(s, field, w.unwrap_or(s.primary), axes)?,
         pupil: None,
+        otf: None,
     })
 }
 

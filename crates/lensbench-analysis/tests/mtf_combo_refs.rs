@@ -10,10 +10,14 @@
 //!   0 を通るが、OS は 0 まで下がらず 0.1 ほど高い（lensbench は瞳のガウス求積で n によらず同じ値）。D0 は遮断の 0.25 まで比べる。
 //! - OS の Geometric MTF Map は回折限界の MTF を常にかける（設定に無い）。lensbench は diff_limit で選ぶ（照合は true）。
 //! - MTF Map の既定の幅は最大の視野の半径の 0.7 倍、RMS Field Map は √2 倍（視野の円に内接する正方形）で OS と同じ。
-//! - OS の FFT Surface MTF は 0 周波数の値が 1 にならない（0.98〜0.995）。形を比べるため OS の値をその値で割る。
-//!   OS の格子の中心は (N/2 − 1) 番目（PSF と同じ）。x の周波数の間隔は lensbench の主光線に垂直な面（plane chief）と合う。
-//!   OS の y の間隔は x と同じに描かれ、y に傾いた視野の y の断面（子午の向き）は lensbench と 0.04〜0.1 違う（間隔を
-//!   合わせても残る、原因は未解明）。照合は軸上の x・y と、y だけに傾いた視野の x の断面。
+//! - OS の FFT Surface MTF は 0 周波数の値が 1 にならない（0.98〜0.995。中心の行と列で中心の値も違う）。形を比べるため
+//!   OS の値をその断面の中心の値で割る。OS の格子の中心は (N/2 − 1) 番目（PSF と同じ）。x の周波数の間隔は lensbench の
+//!   主光線に垂直な面（plane chief）と合う。
+//! - y に傾いた視野の y の断面（子午）: OS の y の周波数の目盛りは、OS 自身の FFT MTF の子午（像面の上の周波数 f）と比べて
+//!   f cos θ′ の所に f の値が出る（θ′ は像空間の主光線と像面の法線の角。A0 の 14° の視野で 1.077 倍、20° で 1.15 倍の
+//!   ずれで、目盛りを直すと OS どうしが 2e-3 で合う）。lensbench の plane chief は垂直な面の周波数 f / cos θ′ で、
+//!   1 次元の mtf の子午と 1e-3 で合う。目盛りの違いは OS に合わせない（2026-11-30 の決定）。照合は OS の目盛り u を
+//!   lensbench の u / cos² θ′ に読み替える。
 //! - Huygens のスルーフォーカス・MTF vs 視野は OS が遅く（1 系 10 分を超える）測っていない。`defs::tests` で huygens-mtf と
 //!   同じ値になることだけ見る。
 
@@ -233,7 +237,8 @@ fn rms_field_map_matches_opticstudio() {
     }
 }
 
-/// FFT Surface MTF（plane chief）: 中心の行・列（0 周波数を通る x・y の断面）を OS の 0 周波数の値で割って比べる
+/// FFT Surface MTF（plane chief）: 中心の行・列（0 周波数を通る x・y の断面）を OS のその断面の中心の値で割って比べる。
+/// y の断面は OS の目盛り u を lensbench の u / cos² θ′ に読み替える（モジュールの説明）
 #[test]
 fn surface_mtf_matches_opticstudio() {
     for sys in ["A0", "D0"] {
@@ -241,8 +246,8 @@ fn surface_mtf_matches_opticstudio() {
         for (t, a) in os["analyses"]["fft_surface_mtf"].as_object().unwrap() {
             let g = &a["grids"][0];
             let (tag, f) = t.split_once("_field").unwrap();
-            let mut p =
-                json!({ "field": f.parse::<u64>().unwrap(), "pupil": 256, "plane": "chief" });
+            let fi: usize = f.parse().unwrap();
+            let mut p = json!({ "field": fi, "pupil": 256, "plane": "chief" });
             if let Some(w) = tag.strip_prefix('w') {
                 p["wave"] = json!(w.parse::<u64>().unwrap());
             }
@@ -260,25 +265,28 @@ fn surface_mtf_matches_opticstudio() {
                 .unwrap();
             let pk = orow[ci];
             let orow: Vec<f64> = orow.iter().map(|x| x / pk).collect();
-            let ocol: Vec<f64> = ocol.iter().map(|x| x / pk).collect();
+            let ocol: Vec<f64> = ocol.iter().map(|x| x / ocol[ci]).collect();
             let dx = g["dx"].as_f64().unwrap() / g["decimated"].as_f64().unwrap();
-            let e = |mine: &[f64], o: &[f64], c: usize| {
-                // OS の中心 ci を lensbench の中心 c に合わせる
-                (0..o.len())
-                    .filter_map(|k| {
-                        let j = (k + c).checked_sub(ci)?;
-                        mine.get(j).map(|m| (m - o[k]).abs())
-                    })
-                    .fold(0.0, f64::max)
-            };
-            let (er, ec) = (e(&row, &orow, cx), e(&col, &ocol, cy));
-            let fld = &os["fields"][f.parse::<usize>().unwrap() - 1];
-            let (fxv, fyv) = (fld["x"].as_f64().unwrap(), fld["y"].as_f64().unwrap());
-            // 軸上は x・y とも、y だけに傾いた視野は x の断面（球欠の向き）だけ（モジュールの説明）
-            if fyv == 0.0 && fxv == 0.0 {
-                assert!(er < 6e-3 && ec < 6e-3, "{sys} {t}: {er} {ec}");
-            } else if fxv == 0.0 {
-                assert!(er < 1e-2, "{sys} {t}: {er}");
+            // 主波長の主光線の像空間の向き（平らな像面の法線は z）
+            let c = s
+                .try_trace(
+                    lensbench_core::FieldSel::Index(fi - 1),
+                    &[0.0],
+                    &[0.0],
+                    Some(s.primary),
+                    None,
+                    false,
+                )
+                .unwrap();
+            let cos = c.rays[0].lmn[2].abs();
+            let (er, ec) = (
+                diff_at(&row, &fx, &orow, ci, dx),
+                diff_at(&col, &fy, &ocol, ci, dx / (cos * cos)),
+            );
+            let fxv = os["fields"][fi - 1]["x"].as_f64().unwrap();
+            // 軸上と y だけに傾いた視野は、x の断面と目盛りを読み替えた y の断面（どちらも 2e-3〜1e-2）
+            if fxv == 0.0 {
+                assert!(er < 1e-2 && ec < 1e-2, "{sys} {t}: {er} {ec} (cos {cos})");
             }
             assert!(
                 (fx[1] - fx[0] - dx).abs() < 2e-2 * dx,
@@ -288,4 +296,17 @@ fn surface_mtf_matches_opticstudio() {
             assert!((0.98..1.0).contains(&pk), "{sys} {t}: {pk}");
         }
     }
+}
+
+/// OS の点 k（周波数 (k − c)·d）の値 o[k] と、lensbench の格子 (f, mine) をその周波数で線形補間した値の差の最大
+pub(crate) fn diff_at(mine: &[f64], f: &[f64], o: &[f64], c: usize, d: f64) -> f64 {
+    (0..o.len())
+        .filter_map(|k| {
+            let u = (k as f64 - c as f64) * d;
+            let j = f.partition_point(|&x| x <= u).checked_sub(1)?;
+            let (a, b) = (*f.get(j)?, *f.get(j + 1)?);
+            let m = mine[j] + (mine[j + 1] - mine[j]) * (u - a) / (b - a);
+            Some((m - o[k]).abs())
+        })
+        .fold(0.0, f64::max)
 }

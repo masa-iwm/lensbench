@@ -12,7 +12,7 @@ use crate::analysis::{self, MtfAxes};
 use lensbench_core::error::Result;
 use lensbench_core::focus::{FocusBase, FocusShift};
 use lensbench_core::invalid;
-use lensbench_core::pupil::{PupilFunction, PupilGrid};
+use lensbench_core::pupil::{PupilAmp, PupilFunction, PupilGrid};
 use lensbench_core::system::{Cols, FieldSel, FieldType, RayBuf, System};
 use lensbench_core::Waves;
 use std::sync::Arc;
@@ -363,6 +363,20 @@ pub enum RmsRef {
     Centroid,
 }
 
+impl std::str::FromStr for RmsRef {
+    type Err = String;
+    /// "centroid" か "chief"
+    fn from_str(reference: &str) -> std::result::Result<Self, String> {
+        match reference {
+            "centroid" => Ok(RmsRef::Centroid),
+            "chief" => Ok(RmsRef::Chief),
+            _ => Err(format!(
+                "reference must be \"centroid\" or \"chief\" ({reference})"
+            )),
+        }
+    }
+}
+
 /// RMS の設定
 #[derive(Debug, Clone, Copy)]
 pub struct RmsOpts {
@@ -373,6 +387,8 @@ pub struct RmsOpts {
     /// （OpticStudio の単色の RMS vs Field・RMS vs Wavelength と同じ。既定 false は主波長で解き、
     /// スポット・演算子・多色と同じ）
     pub field_wave: bool,
+    /// 膜の透過とフレネル損失を光線の重みに入れる（系の入射の偏光と膜で。OpticStudio の Use Polarization、[`rms_amp`]）
+    pub polarization: bool,
 }
 
 impl Default for RmsOpts {
@@ -381,6 +397,7 @@ impl Default for RmsOpts {
             rings: 6,
             reference: RmsRef::Centroid,
             field_wave: false,
+            polarization: false,
         }
     }
 }
@@ -495,6 +512,33 @@ fn wfe_var(s: &System, os: &[&PupilFunction], r: RmsRef) -> Result<Vec<f64>> {
 
 /// 1 点の RMS（スポット半径・x・y、波面、ストレール比）。w None なら多色
 pub fn rms(s: &System, field: FieldSel, w: Waves, o: RmsOpts) -> Result<Rms> {
+    if !o.polarization {
+        return rms_amp(s, field, w, o, None);
+    }
+    let co = lensbench_core::coating::Coatings::for_system(s)?;
+    let ws: Vec<usize> = w
+        .one()
+        .map_or_else(|| (0..s.wavelengths.len()).collect(), |w| vec![w]);
+    let pa = crate::pupil_amp::PolAmp::new(
+        s,
+        field,
+        &ws,
+        &co,
+        crate::pupil_amp::POL_GRID,
+        s.input_pol.jones(),
+    )?;
+    rms_amp(s, field, w, o, Some(&pa))
+}
+
+/// [`rms`] に、膜・偏光の振幅 extra（[`PupilAmp`]、OpticStudio の「Use Polarization」）を足す。スポットの光線の重みに透過の
+/// 強度 extra²、波面の重みに瞳関数の振幅（extra を含む）を掛け、多色の波長の重みには透過した光量の割合を掛ける
+pub fn rms_amp(
+    s: &System,
+    field: FieldSel,
+    w: Waves,
+    o: RmsOpts,
+    extra: Option<&dyn PupilAmp>,
+) -> Result<Rms> {
     let w = w.one();
     if o.rings == 0 {
         invalid!("the number of rings must be 1 or more");
@@ -505,7 +549,20 @@ pub fn rms(s: &System, field: FieldSel, w: Waves, o: RmsOpts) -> Result<Rms> {
     };
     let ks: Vec<(usize, f64)> = ws
         .iter()
-        .map(|&wi| (wi, if ws.len() == 1 { 1.0 } else { s.weights[wi] }))
+        .map(|&wi| -> Result<(usize, f64)> {
+            Ok((
+                wi,
+                match extra {
+                    None if ws.len() == 1 => 1.0,
+                    None => s.weights[wi],
+                    Some(_) => {
+                        lensbench_core::pupil::wave_weight(s, field, wi, ws.len() > 1, extra)?
+                    }
+                },
+            ))
+        })
+        .collect::<Result<Vec<_>>>()?
+        .into_iter()
         .filter(|x| x.1 > 0.0)
         .collect();
     let wsum: f64 = ks.iter().map(|x| x.1).sum();
@@ -527,7 +584,14 @@ pub fn rms(s: &System, field: FieldSel, w: Waves, o: RmsOpts) -> Result<Rms> {
         rs.push(if ks.iter().any(|k| k.0 == wi) {
             (
                 wi,
-                Ok(PupilFunction::trace(s, field, Some(wi), grid, poly)?),
+                Ok(PupilFunction::trace_amp(
+                    s,
+                    field,
+                    Some(wi),
+                    grid,
+                    poly,
+                    extra,
+                )?),
             )
         } else {
             let mut b = RayBuf::with_cols(Cols::XYZ | Cols::LMN);
@@ -547,7 +611,18 @@ pub fn rms(s: &System, field: FieldSel, w: Waves, o: RmsOpts) -> Result<Rms> {
         .collect();
     // スポットの重みにもアポダイゼーションの強度（波面は wfe_var が瞳関数の振幅で掛ける）
     let wt = analysis::apodized(s, field, px, py, wt)?;
-    let sp = analysis::spot_of(s, &tr, &wt, rc);
+    // 光線の重みに透過の強度（spot_of は全光線の重みの和で割るので、多色の波長の取り分は透過した光量に比例する）
+    let per = |wi: usize, i: usize| -> f64 {
+        extra.map_or(1.0, |a| {
+            let v = a.amp(wi, px[i], py[i]);
+            if v.is_finite() {
+                v * v
+            } else {
+                0.0
+            }
+        })
+    };
+    let sp = analysis::spot_of_with(s, &tr, &wt, rc, &per);
     let (rx, ry) = match o.reference {
         RmsRef::Chief => sp.chief,
         RmsRef::Centroid => sp.centroid,

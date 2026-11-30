@@ -1085,6 +1085,7 @@ pub fn huygens_mtf_device(
         sag,
         cutoff: mtf_cutoff_axes(s, field, w.unwrap_or(s.primary), axes)?,
         pupil: Some(p.pupil),
+        otf: None,
     };
     Ok((m, p.device.unwrap_or_else(|| "cpu".into())))
 }

@@ -976,12 +976,13 @@ fn mtf_field(ui: &mut Ui, id: u64, v: &MtfFieldOut, prev: Option<&MtfFieldOut>) 
         f
     };
     let col = |fr: f64| theme::series(freqs.iter().position(|&x| x == fr).unwrap_or(0));
+    let (yl, ylo, yhi) = crate::plots::otf_axis(v.part);
     let plot = Plot::new(("mtf-field", id))
         .legend(Legend::default())
-        .include_y(0.0)
-        .include_y(1.0)
+        .include_y(ylo)
+        .include_y(yhi)
         .x_axis_label(tr("Field (normalized)"))
-        .y_axis_label("MTF");
+        .y_axis_label(yl);
     crate::plot_tools::show(ui, plot, "", |p, reg| {
         for (fr, _, pts) in before {
             p.line(
@@ -1067,12 +1068,13 @@ fn mtf_focus(
     let now = keep(series(v));
     let before = keep(prev.map(series).unwrap_or_default());
     let col = |q: (u64, f64)| theme::series(q.0.saturating_sub(1) as usize);
+    let (yl, ylo, yhi) = crate::plots::otf_axis(v.part);
     let plot = Plot::new(("mtf-focus", id))
         .legend(Legend::default())
-        .include_y(0.0)
-        .include_y(1.0)
+        .include_y(ylo)
+        .include_y(yhi)
         .x_axis_label(tr("Image plane shift [lens units]"))
-        .y_axis_label("MTF");
+        .y_axis_label(yl);
     crate::plot_tools::show(ui, plot, "", |p, reg| {
         for (q, _, pts) in before {
             p.line(

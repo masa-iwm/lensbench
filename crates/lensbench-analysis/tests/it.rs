@@ -17,6 +17,7 @@ mod huygens_refs;
 mod imagesim;
 mod irradiance;
 mod mtf_combo_refs;
+mod mtf_type_refs;
 mod obsc_mtf;
 mod plugin_system;
 mod plugins;

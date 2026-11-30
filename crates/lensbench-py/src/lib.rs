@@ -2098,15 +2098,8 @@ impl PySystem {
         let o = sweep::RmsOpts {
             rings,
             field_wave,
-            reference: match reference {
-                "centroid" => sweep::RmsRef::Centroid,
-                "chief" => sweep::RmsRef::Chief,
-                _ => {
-                    return Err(value_err(format!(
-                        "reference must be \"centroid\" or \"chief\" ({reference})"
-                    )))
-                }
-            },
+            reference: reference.parse().map_err(value_err)?,
+            ..Default::default()
         };
         let w = Waves::all_or(wave.map(|w| wave_index(&s, w)).transpose()?);
         let xs = x.map(|a| floats(&a));

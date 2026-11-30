@@ -8,9 +8,10 @@ use lensbench_core::{Error, FieldSel, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::image::OtfType;
 use super::{
     coat_notes, field_unit, fields, freq_unit, freqs_for, heavy_note, map_axes, map_widths,
-    pol_amp, skip_vignetted, steps_total, wave, Axis, MtfDirs, MtfRow, WaveMtf,
+    pol_amp, pol_amp_at, skip_vignetted, steps_total, wave, Axis, MtfDirs, MtfRow, WaveMtf,
 };
 
 /// 回折 MTF の自動の点数 n がこれ以上なら重いと知らせる（[`heavy_note`]。FFT の標本は直径に 2n 点）
@@ -60,6 +61,8 @@ pub(super) struct MtfParams {
     pub polarization: bool,
     /// Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
     pub axes: MtfDirs,
+    /// Value: modulus (MTF, default), real, imaginary or phase [rad] of the OTF (OpticStudio's MTF type). The phase is relative to the chief ray image point of each wavelength
+    pub part: OtfType,
 }
 
 impl Default for MtfParams {
@@ -75,6 +78,7 @@ impl Default for MtfParams {
             each_wave: false,
             polarization: false,
             axes: MtfDirs::Field,
+            part: OtfType::Modulus,
         }
     }
 }
@@ -86,6 +90,9 @@ pub struct MtfOut {
     /// 求め方（huygens-mtf は huygens）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub method: Option<String>,
+    /// 値の種類（絶対値なら省く）
+    #[serde(default, skip_serializing_if = "OtfType::is_modulus")]
+    pub part: OtfType,
     pub mtf: Vec<MtfRow>,
     /// 注意（polarization のときの系の膜の注意など）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -128,18 +135,21 @@ impl Analysis for Mtf {
             let pa = pa.as_ref().map(|a| a as &dyn PupilAmp);
             let row = if p.each_wave {
                 let mw = analysis::mtf_waves_amp(s, f, p.n, &fs, method, pa, p.axes.core())?;
-                let mut r = MtfRow::of(i, mw.poly);
-                r.waves = Some(
-                    mw.waves
-                        .into_iter()
-                        .enumerate()
-                        .map(|(k, m)| WaveMtf {
+                let mut r = MtfRow::of(i, mw.poly.part(p.part.core())?);
+                let waves = mw
+                    .waves
+                    .into_iter()
+                    .enumerate()
+                    .map(|(k, m)| {
+                        let m = m.part(p.part.core())?;
+                        Ok(WaveMtf {
                             wave: k + 1,
                             tangential: m.tan,
                             sagittal: m.sag,
                         })
-                        .collect(),
-                );
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                r.waves = Some(waves);
                 r
             } else {
                 MtfRow::of(
@@ -154,7 +164,8 @@ impl Analysis for Mtf {
                         None,
                         pa,
                         p.axes.core(),
-                    )?,
+                    )?
+                    .part(p.part.core())?,
                 )
             };
             Ok(row)
@@ -175,6 +186,7 @@ impl Analysis for Mtf {
         Ok(MtfOut {
             unit: freq_unit(s),
             method: None,
+            part: p.part,
             mtf: v,
             warnings,
             device: None,
@@ -224,9 +236,12 @@ struct One<'a> {
     huy: HuygensOpts,
     freqs: &'a [f64],
     axes: MtfDirs,
+    /// 膜・偏光の振幅を入れる（点ごとに作る）
+    pol: bool,
 }
 
 impl<'a> One<'a> {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         method: MtfSource,
         w: Option<usize>,
@@ -235,6 +250,7 @@ impl<'a> One<'a> {
         huy: HuygensOpts,
         freqs: &'a [f64],
         axes: MtfDirs,
+        pol: bool,
     ) -> Self {
         One {
             method,
@@ -244,6 +260,7 @@ impl<'a> One<'a> {
             huy,
             freqs,
             axes,
+            pol,
         }
     }
 
@@ -254,11 +271,13 @@ impl<'a> One<'a> {
 
     fn mtf(&self, s: &lensbench_core::System, f: FieldSel) -> Result<analysis::Mtf> {
         let ws = Waves::all_or(self.w);
+        let pa = pol_amp_at(s, f, self.w, self.pol)?;
+        let pa = pa.as_ref().map(|a| a as &dyn PupilAmp);
         match self.method {
             MtfSource::Huygens => {
-                huygens::huygens_mtf_axes(s, f, ws, self.huy, self.freqs, None, self.axes.core())
+                huygens::huygens_mtf_axes(s, f, ws, self.huy, self.freqs, pa, self.axes.core())
             }
-            _ => psf::geometric_mtf_axes(
+            _ => psf::geometric_mtf_amp(
                 s,
                 f,
                 ws,
@@ -266,30 +285,25 @@ impl<'a> One<'a> {
                 self.freqs,
                 self.diff_limit,
                 self.axes.core(),
+                pa,
             ),
         }
     }
 }
 
-/// 膜・偏光の振幅を瞳に入れた回折 MTF の 1 点（mtf の polarization と同じ。視野・系ごとに振幅を作る）
-fn pol_fft_mtf(
+/// 回折 MTF の 1 点の値 part（pol なら膜・偏光の振幅を瞳に入れる。mtf の polarization と同じで、視野・系ごとに振幅を作る）
+#[allow(clippy::too_many_arguments)]
+fn fft_mtf_part(
     d: &lensbench_core::System,
     f: FieldSel,
     w: Option<usize>,
     n: Option<usize>,
     freqs: &[f64],
     axes: MtfDirs,
+    pol: bool,
+    part: OtfType,
 ) -> Result<analysis::Mtf> {
-    let co = lensbench_core::coating::Coatings::for_system(d)?;
-    let ws: Vec<usize> = w.map_or_else(|| (0..d.wavelengths.len()).collect(), |w| vec![w]);
-    let pa = crate::pupil_amp::PolAmp::new(
-        d,
-        f,
-        &ws,
-        &co,
-        crate::pupil_amp::POL_GRID,
-        d.input_pol.jones(),
-    )?;
+    let pa = pol_amp_at(d, f, w, pol)?;
     analysis::mtf_amp(
         d,
         f,
@@ -298,15 +312,18 @@ fn pol_fft_mtf(
         freqs,
         Default::default(),
         None,
-        Some(&pa),
+        pa.as_ref().map(|a| a as &dyn PupilAmp),
         axes.core(),
-    )
+    )?
+    .part(part.core())
 }
 
-/// polarization は method fft だけ
-fn check_pol(method: MtfSource, pol: bool) -> Result<()> {
-    if pol && method != MtfSource::Fft {
-        return Err(Error::Invalid("polarization is for method fft".into()));
+/// 実部・虚部・位相は method fft だけ
+fn check_part(method: MtfSource, part: OtfType) -> Result<()> {
+    if !part.is_modulus() && method != MtfSource::Fft {
+        return Err(Error::Invalid(
+            "part real, imaginary and phase are for method fft".into(),
+        ));
     }
     Ok(())
 }
@@ -341,8 +358,10 @@ pub(super) struct MtfFocusParams {
     pub pixel: Option<f64>,
     /// Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
     pub axes: MtfDirs,
-    /// fft: include coating transmission and Fresnel losses in the pupil amplitude (as in mtf)
+    /// Include coating transmission and Fresnel losses (as in mtf, huygens-mtf and geo-mtf for each method)
     pub polarization: bool,
+    /// fft: value: modulus (MTF, default), real, imaginary or phase [rad] of the OTF (as in mtf)
+    pub part: OtfType,
 }
 
 impl Default for MtfFocusParams {
@@ -361,6 +380,7 @@ impl Default for MtfFocusParams {
             pixel: None,
             axes: MtfDirs::Field,
             polarization: false,
+            part: OtfType::Modulus,
         }
     }
 }
@@ -383,6 +403,9 @@ pub struct FocusRow {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct MtfFocusOut {
     pub unit: String,
+    /// 値の種類（絶対値なら省く）
+    #[serde(default, skip_serializing_if = "OtfType::is_modulus")]
+    pub part: OtfType,
     pub through_focus: Vec<FocusRow>,
     pub warnings: Vec<String>,
 }
@@ -407,7 +430,7 @@ impl Analysis for MtfFocus {
         let w = wave(s, p.wave)?;
         Waves::all_or(w).weighted(s)?;
         check_source(p.method, p.diff_limit, p.pupil, p.pixel)?;
-        check_pol(p.method, p.polarization)?;
+        check_part(p.method, p.part)?;
         let huy = HuygensOpts {
             pupil: p.pupil,
             image: p.image,
@@ -419,15 +442,17 @@ impl Analysis for MtfFocus {
         for i in fields(s, p.field)? {
             let f = FieldSel::Index(i);
             let m = match p.method {
-                MtfSource::Fft if p.polarization => sweep::through_focus_with(
-                    s,
-                    f,
-                    &p.freqs,
-                    &dz,
-                    // 重さは元の系で見る（像面をずらしても瞳の標本の数はほぼ同じ）
-                    analysis::heavy_points(s, f, w, p.n),
-                    |d, f| pol_fft_mtf(d, f, w, p.n, &p.freqs, p.axes),
-                ),
+                MtfSource::Fft if p.polarization || !p.part.is_modulus() => {
+                    sweep::through_focus_with(
+                        s,
+                        f,
+                        &p.freqs,
+                        &dz,
+                        // 重さは元の系で見る（像面をずらしても瞳の標本の数はほぼ同じ）
+                        analysis::heavy_points(s, f, w, p.n),
+                        |d, f| fft_mtf_part(d, f, w, p.n, &p.freqs, p.axes, p.polarization, p.part),
+                    )
+                }
                 MtfSource::Fft => sweep::through_focus_mtf(
                     s,
                     f,
@@ -438,7 +463,16 @@ impl Analysis for MtfFocus {
                     p.axes.core(),
                 ),
                 _ => {
-                    let one = One::new(p.method, w, p.n, p.diff_limit, huy, &p.freqs, p.axes);
+                    let one = One::new(
+                        p.method,
+                        w,
+                        p.n,
+                        p.diff_limit,
+                        huy,
+                        &p.freqs,
+                        p.axes,
+                        p.polarization,
+                    );
                     sweep::through_focus_with(s, f, &p.freqs, &dz, one.heavy(), |d, f| {
                         one.mtf(d, f)
                     })
@@ -463,6 +497,7 @@ impl Analysis for MtfFocus {
         }
         Ok(MtfFocusOut {
             unit: freq_unit(s),
+            part: p.part,
             through_focus: v,
             warnings: [warn, coat_notes(s, p.polarization)?].concat(),
         })
@@ -499,8 +534,10 @@ pub(super) struct MtfFieldParams {
     pub pixel: Option<f64>,
     /// Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
     pub axes: MtfDirs,
-    /// fft: include coating transmission and Fresnel losses in the pupil amplitude (as in mtf)
+    /// Include coating transmission and Fresnel losses (as in mtf, huygens-mtf and geo-mtf for each method)
     pub polarization: bool,
+    /// fft: value: modulus (MTF, default), real, imaginary or phase [rad] of the OTF (as in mtf)
+    pub part: OtfType,
 }
 
 impl Default for MtfFieldParams {
@@ -518,6 +555,7 @@ impl Default for MtfFieldParams {
             pixel: None,
             axes: MtfDirs::Field,
             polarization: false,
+            part: OtfType::Modulus,
         }
     }
 }
@@ -543,6 +581,9 @@ pub struct FieldRow {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct MtfFieldOut {
     pub unit: String,
+    /// 値の種類（絶対値なら省く）
+    #[serde(default, skip_serializing_if = "OtfType::is_modulus")]
+    pub part: OtfType,
     pub field_mtf: Vec<FieldRow>,
     pub warnings: Vec<String>,
 }
@@ -570,15 +611,15 @@ impl Analysis for MtfField {
         let h = sweep::steps01(p.points);
         let ws = Waves::all_or(w).weighted(s)?;
         check_source(p.method, p.diff_limit, p.pupil, p.pixel)?;
-        check_pol(p.method, p.polarization)?;
+        check_part(p.method, p.part)?;
         let m = match p.method {
-            MtfSource::Fft if p.polarization => sweep::field_mtf_with(
+            MtfSource::Fft if p.polarization || !p.part.is_modulus() => sweep::field_mtf_with(
                 s,
                 ax,
                 &h,
                 &p.freqs,
                 |d, f| analysis::heavy_points(d, f, w, p.n),
-                |d, f| pol_fft_mtf(d, f, w, p.n, &p.freqs, p.axes),
+                |d, f| fft_mtf_part(d, f, w, p.n, &p.freqs, p.axes, p.polarization, p.part),
             ),
             MtfSource::Fft => sweep::field_mtf(s, ax, &h, ws, p.n, &p.freqs, p.axes.core()),
             _ => {
@@ -588,7 +629,16 @@ impl Analysis for MtfField {
                     pixel: p.pixel,
                     ..HuygensOpts::default()
                 };
-                let one = One::new(p.method, w, p.n, p.diff_limit, huy, &p.freqs, p.axes);
+                let one = One::new(
+                    p.method,
+                    w,
+                    p.n,
+                    p.diff_limit,
+                    huy,
+                    &p.freqs,
+                    p.axes,
+                    p.polarization,
+                );
                 sweep::field_mtf_with(
                     s,
                     ax,
@@ -613,6 +663,7 @@ impl Analysis for MtfField {
         }
         Ok(MtfFieldOut {
             unit: freq_unit(s),
+            part: p.part,
             field_mtf: v,
             warnings: [m.warnings, coat_notes(s, p.polarization)?].concat(),
         })
@@ -654,7 +705,7 @@ pub(super) struct MtfMapParams {
     pub pixel: Option<f64>,
     /// Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
     pub axes: MtfDirs,
-    /// fft: include coating transmission and Fresnel losses in the pupil amplitude (as in mtf)
+    /// Include coating transmission and Fresnel losses (as in mtf, huygens-mtf and geo-mtf for each method)
     pub polarization: bool,
 }
 
@@ -726,7 +777,6 @@ impl Analysis for MtfMap {
         let w = wave(s, p.wave)?;
         let ws = Waves::all_or(w).weighted(s)?;
         check_source(p.method, p.diff_limit, p.pupil, p.pixel)?;
-        check_pol(p.method, p.polarization)?;
         let (wx, wy) = map_widths(s, p.width_x, p.width_y, 0.7)?;
         let (pts, cols) = sweep::field_grid(s, wx, wy, p.nx, p.ny);
         let m = match p.method {
@@ -735,7 +785,7 @@ impl Analysis for MtfMap {
                 &pts,
                 &p.freqs,
                 |d, f| analysis::heavy_points(d, f, w, p.n),
-                |d, f| pol_fft_mtf(d, f, w, p.n, &p.freqs, p.axes),
+                |d, f| fft_mtf_part(d, f, w, p.n, &p.freqs, p.axes, true, OtfType::Modulus),
             ),
             MtfSource::Fft => sweep::map_mtf(s, &pts, ws, p.n, &p.freqs, p.axes.core()),
             _ => {
@@ -745,7 +795,16 @@ impl Analysis for MtfMap {
                     pixel: p.pixel,
                     ..HuygensOpts::default()
                 };
-                let one = One::new(p.method, w, p.n, p.diff_limit, huy, &p.freqs, p.axes);
+                let one = One::new(
+                    p.method,
+                    w,
+                    p.n,
+                    p.diff_limit,
+                    huy,
+                    &p.freqs,
+                    p.axes,
+                    p.polarization,
+                );
                 sweep::map_mtf_with(s, &pts, &p.freqs, |_, _| one.heavy(), |d, f| one.mtf(d, f))
             }
         };
@@ -795,6 +854,8 @@ pub(super) struct GeoMtfParams {
     pub diff_limit: bool,
     /// Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
     pub axes: MtfDirs,
+    /// Weight the rays by the coating transmission and Fresnel losses (with the system's input polarization, unpolarized by default, and coatings; like OpticStudio's Use Polarization): each ray by its transmitted intensity and each wavelength by its transmitted fraction
+    pub polarization: bool,
 }
 
 impl Default for GeoMtfParams {
@@ -808,6 +869,7 @@ impl Default for GeoMtfParams {
             n: 128,
             diff_limit: false,
             axes: MtfDirs::Field,
+            polarization: false,
         }
     }
 }
@@ -839,8 +901,9 @@ impl Analysis for GeoMtf {
         let w = wave(s, p.wave)?;
         let mut rows = Vec::new();
         for i in fields(s, p.field)? {
+            let pa = pol_amp(s, i, w, p.polarization)?;
             let r = freqs_for(s, i, w, &p.freqs, p.max_freq, p.freq_steps, p.axes).and_then(|fs| {
-                psf::geometric_mtf_axes(
+                psf::geometric_mtf_amp(
                     s,
                     FieldSel::Index(i),
                     Waves::all_or(w),
@@ -848,11 +911,12 @@ impl Analysis for GeoMtf {
                     &fs,
                     p.diff_limit,
                     p.axes.core(),
+                    pa.as_ref().map(|a| a as &dyn PupilAmp),
                 )
             });
             rows.push((i, r.map(|m| MtfRow::of(i, m))));
         }
-        let mut warnings = Vec::new();
+        let mut warnings = coat_notes(s, p.polarization)?;
         let v = skip_vignetted(rows, &mut warnings)?;
         Ok(GeoMtfOut {
             unit: freq_unit(s),
@@ -977,6 +1041,7 @@ impl Analysis for HuygensMtf {
         Ok(MtfOut {
             unit: freq_unit(s),
             method: Some("huygens".into()),
+            part: OtfType::Modulus,
             mtf: v,
             warnings,
             device: Some(dev.join(", ")),

@@ -163,12 +163,21 @@ fn pol_amp(
     w: Option<usize>,
     on: bool,
 ) -> Result<Option<crate::pupil_amp::PolAmp>> {
+    pol_amp_at(s, lensbench_core::FieldSel::Index(i), w, on)
+}
+
+/// [`pol_amp`] を視野の選び方 f で（掃引の点など）
+fn pol_amp_at(
+    s: &System,
+    f: lensbench_core::FieldSel,
+    w: Option<usize>,
+    on: bool,
+) -> Result<Option<crate::pupil_amp::PolAmp>> {
     if !on {
         return Ok(None);
     }
     let co = lensbench_core::coating::Coatings::for_system(s)?;
     let ws: Vec<usize> = w.map_or_else(|| (0..s.wavelengths.len()).collect(), |w| vec![w]);
-    let f = lensbench_core::FieldSel::Index(i);
     crate::pupil_amp::PolAmp::new(
         s,
         f,

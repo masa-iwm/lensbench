@@ -496,6 +496,21 @@ pub(crate) fn field_namer(ui: &Ui) -> impl Fn(usize) -> String {
     }
 }
 
+/// MTF の図の縦軸（OTF の値の種類 part ごと）: (名前, 下限, 上限)
+pub(crate) fn otf_axis(part: lensbench_analysis::defs::OtfType) -> (&'static str, f64, f64) {
+    use lensbench_analysis::defs::OtfType;
+    match part {
+        OtfType::Modulus => ("MTF", 0.0, 1.0),
+        OtfType::Real => (tr("OTF real part"), -1.0, 1.0),
+        OtfType::Imaginary => (tr("OTF imaginary part"), -1.0, 1.0),
+        OtfType::Phase => (
+            tr("OTF phase [rad]"),
+            -std::f64::consts::PI,
+            std::f64::consts::PI,
+        ),
+    }
+}
+
 /// MTF の曲線（視野ごとに色、子午は実線・球欠は破線）。前の結果は薄い点線。描けなければ false
 pub(crate) fn mtf(
     ui: &mut Ui,
@@ -510,7 +525,10 @@ pub(crate) fn mtf(
     };
     let before = prev.and_then(|p| p.get::<MtfOut>(ui, ("mtf", id, "prev"), gen));
     let before = before.as_ref().map(|b| &b.mtf[..]);
-    mtf_curves(ui, &now.mtf, &now.unit, before, id, gen, "mtf", show_prev);
+    let ax = otf_axis(now.part);
+    mtf_curves(
+        ui, &now.mtf, &now.unit, before, id, gen, "mtf", show_prev, ax,
+    );
     true
 }
 
@@ -537,6 +555,7 @@ pub(crate) fn geo_mtf(
         gen,
         "geometric_mtf",
         show_prev,
+        otf_axis(Default::default()),
     );
     true
 }
@@ -553,6 +572,7 @@ fn mtf_curves(
     gen: u64,
     key: &str,
     show_prev: &mut bool,
+    (ylabel, ylo, yhi): (&str, f64, f64),
 ) {
     let unit = unit.to_string();
     let lines = |rows: &[MtfRow]| -> Vec<(usize, &'static str, Vec<[f64; 2]>)> {
@@ -607,8 +627,8 @@ fn mtf_curves(
     let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
     let legend_h = row * if has_prev { 2.0 } else { 1.0 };
     let plot = Plot::new((key, id))
-        .include_y(0.0)
-        .include_y(1.0)
+        .include_y(ylo)
+        .include_y(yhi)
         .include_x(0.0)
         .height({
             let h = ui.available_height() - legend_h;
@@ -619,7 +639,7 @@ fn mtf_curves(
             }
         })
         .x_axis_label(unit.clone())
-        .y_axis_label("MTF");
+        .y_axis_label(ylabel);
     let field_label = field_namer(ui);
     crate::plot_tools::show(ui, plot, &unit, |p, reg| {
         for (f, _k, pts) in before {

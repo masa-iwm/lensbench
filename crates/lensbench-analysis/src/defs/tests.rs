@@ -611,15 +611,26 @@ fn polarization_minus_axis_and_surface_mtf() {
         (a1 - c1).abs() > 1e-6,
         "polarization changed nothing {a1} {c1}"
     );
-    let e = a
-        .get("mtf-focus")
-        .unwrap()
-        .run_json(
-            &cx,
-            &json!({ "freqs": [20.0], "method": "geometric", "polarization": true }),
-        )
-        .unwrap_err();
-    assert!(e.to_string().contains("polarization"), "{e}");
+    // geometric の polarization: ずらし 0 は geo-mtf の polarization と同じで、偏光なしとは違う
+    let gtf = run(
+        "mtf-focus",
+        json!({ "field": 3, "freqs": [20.0], "points": 1, "method": "geometric", "polarization": true }),
+    );
+    let gm = run(
+        "geo-mtf",
+        json!({ "field": 3, "freqs": [20.0], "polarization": true }),
+    );
+    let g0 = run("geo-mtf", json!({ "field": 3, "freqs": [20.0] }));
+    let (a1, b1, c1) = (
+        gtf["through_focus"][0]["tangential"].as_f64().unwrap(),
+        gm["geometric_mtf"][0]["tangential"][0].as_f64().unwrap(),
+        g0["geometric_mtf"][0]["tangential"][0].as_f64().unwrap(),
+    );
+    assert!((a1 - b1).abs() < 1e-9, "{a1} {b1}");
+    assert!(
+        (b1 - c1).abs() > 1e-6,
+        "polarization changed nothing {b1} {c1}"
+    );
     let up = run("mtf-field", json!({ "freqs": [20.0], "points": 3 }));
     let dn = run(
         "mtf-field",
@@ -706,4 +717,158 @@ fn auto_grid_covers_a_wide_psf() {
         "{:?}",
         r.esf_x
     );
+}
+
+/// mtf・mtf-focus・mtf-field の part: 実部・虚部は絶対値と位相から決まり、軸上の回転対称な A0 は虚部 0。
+/// mtf-focus のずらし 0・mtf-field の視野 0 は mtf と同じ値。huygens・geometric では誤り
+#[test]
+fn mtf_part_real_imaginary_phase() {
+    let s = a0();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin();
+    let run = |n: &str, p: serde_json::Value| a.get(n).unwrap().run_json(&cx, &p).unwrap();
+    let col = |v: &serde_json::Value, k: &str| -> Vec<f64> {
+        serde_json::from_value(v["mtf"][0][k].clone()).unwrap()
+    };
+    let freqs = json!([10.0, 30.0, 60.0]);
+    for field in [1, 3] {
+        let get = |part: &str| {
+            run(
+                "mtf",
+                json!({ "field": field, "freqs": freqs, "part": part }),
+            )
+        };
+        let (m, re, im, ph) = (get("modulus"), get("real"), get("imaginary"), get("phase"));
+        assert_eq!(re["part"], "real");
+        assert!(m.get("part").is_none());
+        for k in ["tangential", "sagittal"] {
+            let (m, re, im, ph) = (col(&m, k), col(&re, k), col(&im, k), col(&ph, k));
+            for i in 0..3 {
+                assert!((re[i].hypot(im[i]) - m[i]).abs() < 1e-12, "{field} {k} {i}");
+                assert!(
+                    (im[i].atan2(re[i]) - ph[i]).abs() < 1e-12,
+                    "{field} {k} {i}"
+                );
+                if field == 1 || k == "sagittal" {
+                    // 軸上と、y の視野の球欠（x の向き）は PSF が鏡映で対称なので OTF は実数
+                    assert!(im[i].abs() < 1e-9, "{field} {k} {i}: {}", im[i]);
+                }
+            }
+        }
+        if field == 3 {
+            // y の視野の子午はコマで位相が付く
+            assert!(col(&im, "tangential").iter().any(|v| v.abs() > 1e-3));
+        }
+    }
+    let tf = run(
+        "mtf-focus",
+        json!({ "field": 3, "freqs": [30.0], "points": 1, "part": "phase" }),
+    );
+    let m = run(
+        "mtf",
+        json!({ "field": 3, "freqs": [30.0], "part": "phase" }),
+    );
+    assert_eq!(tf["part"], "phase");
+    let (a1, b1) = (
+        tf["through_focus"][0]["tangential"].as_f64().unwrap(),
+        m["mtf"][0]["tangential"][0].as_f64().unwrap(),
+    );
+    assert!((a1 - b1).abs() < 1e-9, "{a1} {b1}");
+    let fm = run(
+        "mtf-field",
+        json!({ "freqs": [30.0], "points": 2, "part": "real" }),
+    );
+    let m = run(
+        "mtf",
+        json!({ "field": 1, "freqs": [30.0], "part": "real" }),
+    );
+    let (a1, b1) = (
+        fm["field_mtf"][0]["sagittal"].as_f64().unwrap(),
+        m["mtf"][0]["sagittal"][0].as_f64().unwrap(),
+    );
+    assert!((a1 - b1).abs() < 1e-9, "{a1} {b1}");
+    for n in ["mtf-focus", "mtf-field"] {
+        let e = a
+            .get(n)
+            .unwrap()
+            .run_json(
+                &cx,
+                &json!({ "freqs": [20.0], "method": "geometric", "part": "real" }),
+            )
+            .unwrap_err();
+        assert!(e.to_string().contains("part"), "{e}");
+    }
+}
+
+/// surface-mtf の method huygens: 0 周波数は 1、軸上の x・y の断面は huygens-mtf の球欠・子午と同じ
+/// （同じ PSF の DFT、格子の点の周波数で）。fft の設定との組合せは誤り
+#[test]
+fn huygens_surface_mtf() {
+    let s = a0();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin();
+    let run = |n: &str, p: serde_json::Value| a.get(n).unwrap().run_json(&cx, &p).unwrap();
+    let sm = run(
+        "surface-mtf",
+        json!({ "field": 1, "wave": 2, "method": "huygens", "pupil": 32, "image": 64 }),
+    );
+    assert_eq!(sm["method"], "huygens");
+    let sf = &sm["surfaces"][0];
+    let fx: Vec<f64> = serde_json::from_value(sf["fx"].clone()).unwrap();
+    let fy: Vec<f64> = serde_json::from_value(sf["fy"].clone()).unwrap();
+    let (cx0, cy0) = (
+        fx.iter().position(|&f| f == 0.0).unwrap(),
+        fy.iter().position(|&f| f == 0.0).unwrap(),
+    );
+    let v = &sf["values"];
+    assert!((v[cy0][cx0].as_f64().unwrap() - 1.0).abs() < 1e-12);
+    let (f1, f2) = (fx[cx0 + 4], fy[cy0 + 4]);
+    let h = run(
+        "huygens-mtf",
+        json!({ "field": 1, "wave": 2, "pupil": 32, "image": 64, "freqs": [f1, f2] }),
+    );
+    let sag = h["mtf"][0]["sagittal"][0].as_f64().unwrap();
+    let tan = h["mtf"][0]["tangential"][1].as_f64().unwrap();
+    let (sx, sy) = (
+        v[cy0][cx0 + 4].as_f64().unwrap(),
+        v[cy0 + 4][cx0].as_f64().unwrap(),
+    );
+    assert!((sx - sag).abs() < 1e-6, "{sx} {sag}");
+    assert!((sy - tan).abs() < 1e-6, "{sy} {tan}");
+    for p in [
+        json!({ "method": "huygens", "plane": "chief" }),
+        json!({ "image": 64 }),
+        json!({ "method": "huygens", "pixel": -1.0 }),
+    ] {
+        assert!(
+            a.get("surface-mtf").unwrap().run_json(&cx, &p).is_err(),
+            "{p}"
+        );
+    }
+}
+
+/// rms・rms-map の polarization: 光線の重みが変わるので値が少し動く（膜の無い A0 でもフレネル損失が瞳で変わる）。
+/// rms-map の中心は rms の視野 0 と同じ
+#[test]
+fn rms_polarization() {
+    let s = a0();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin();
+    let run = |n: &str, p: serde_json::Value| a.get(n).unwrap().run_json(&cx, &p).unwrap();
+    let p1 = run("rms", json!({ "points": 3, "polarization": true }));
+    let p0 = run("rms", json!({ "points": 3 }));
+    let v = |r: &serde_json::Value, k: &str| r["rms"][2][k].as_f64().unwrap();
+    for k in ["spot", "wfe"] {
+        let (x, y) = (v(&p1, k), v(&p0, k));
+        assert!(
+            (x - y).abs() > 1e-9 && (x - y).abs() < 0.05 * y,
+            "{k} {x} {y}"
+        );
+    }
+    let m = run("rms-map", json!({ "nx": 1, "ny": 1, "polarization": true }));
+    let (x, y) = (
+        m["spot"][0][0].as_f64().unwrap(),
+        p1["rms"][0]["spot"].as_f64().unwrap(),
+    );
+    assert!((x - y).abs() < 1e-12, "{x} {y}");
 }

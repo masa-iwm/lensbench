@@ -2270,8 +2270,11 @@ Undone through serve to a system that is not this combination; the window keeps 
 Frequency x	周波数 x
 Frequency y	周波数 y
 Surface MTF	Surface MTF
-Surface MTF: the two-dimensional OTF against the frequencies in x and y (from the FFT PSF)	Surface MTF: x・y の周波数に対する 2 次元の OTF（FFT PSF から）
+Surface MTF: the two-dimensional OTF against the frequencies in x and y (from the FFT or Huygens PSF)	Surface MTF: x・y の周波数に対する 2 次元の OTF（FFT PSF か Huygens PSF から）
 OTF value	OTF の値
+OTF real part	OTF の実部
+OTF imaginary part	OTF の虚部
+OTF phase [rad]	OTF の位相 [rad]
 Surface map	面の図
 Surface cross section	面の断面
 Sag table	Sag Table

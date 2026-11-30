@@ -93,7 +93,7 @@ pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
         "encircled" => "Encircled energy: fraction of the light within a circle, strip or square versus its size (diffraction or geometric)",
         "line-spread" => "Line and edge spread: the light integrated along one direction, in x and y (diffraction or geometric)",
         "mtf-map" => "MTF map: MTF on a grid of fields in x and y (diffraction, Huygens or geometric)",
-        "surface-mtf" => "Surface MTF: the two-dimensional OTF against the frequencies in x and y (from the FFT PSF)",
+        "surface-mtf" => "Surface MTF: the two-dimensional OTF against the frequencies in x and y (from the FFT or Huygens PSF)",
         "rms-map" => "RMS field map: RMS spot radius, wavefront and Strehl ratio on a grid of fields in x and y",
         "interference" => "Two-beam fringes: overlap of two configurations or states",
         "pop" => "Simple POP: irradiance of a field built from rays and propagated",

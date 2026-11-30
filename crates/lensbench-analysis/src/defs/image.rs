@@ -69,6 +69,8 @@ pub(super) struct RmsParams {
     /// In monochromatic field and wavelength sweeps, solve fields given by real image height (and fields defined by conditions) with the chief ray of the analysis wavelength
     /// (Same as OpticStudio's monochromatic RMS vs Field and vs Wavelength; solved at the primary wavelength if omitted)
     pub field_wave: bool,
+    /// Weight the rays by the coating transmission and Fresnel losses (with the system's input polarization, unpolarized by default, and coatings; like OpticStudio's Use Polarization): the spot by the transmitted intensity, the wavefront by the pupil amplitude, and each wavelength by its transmitted fraction
+    pub polarization: bool,
 }
 
 impl Default for RmsParams {
@@ -83,6 +85,7 @@ impl Default for RmsParams {
             reference: Reference::Centroid,
             rings: 6,
             field_wave: false,
+            polarization: false,
         }
     }
 }
@@ -166,6 +169,7 @@ impl Analysis for Rms {
         let o = RmsOpts {
             rings: p.rings,
             field_wave: p.field_wave,
+            polarization: p.polarization,
             reference: match p.reference {
                 Reference::Centroid => RmsRef::Centroid,
                 Reference::Chief => RmsRef::Chief,
@@ -236,7 +240,7 @@ impl Analysis for Rms {
             vs: p.vs,
             reference: p.reference,
             rms: v,
-            warnings: warn,
+            warnings: [warn, coat_notes(s, p.polarization)?].concat(),
         })
     }
 }
@@ -266,6 +270,8 @@ pub(super) struct RmsMapParams {
     pub rings: usize,
     /// Monochromatic: solve fields given by real image height (and fields defined by conditions) with the chief ray of the analysis wavelength (as in rms)
     pub field_wave: bool,
+    /// Weight the rays by the coating transmission and Fresnel losses (as in rms)
+    pub polarization: bool,
 }
 
 impl Default for RmsMapParams {
@@ -279,6 +285,7 @@ impl Default for RmsMapParams {
             reference: Reference::Centroid,
             rings: 6,
             field_wave: false,
+            polarization: false,
         }
     }
 }
@@ -325,6 +332,7 @@ impl Analysis for RmsMap {
         let o = RmsOpts {
             rings: p.rings,
             field_wave: p.field_wave,
+            polarization: p.polarization,
             reference: match p.reference {
                 Reference::Centroid => RmsRef::Centroid,
                 Reference::Chief => RmsRef::Chief,
@@ -350,7 +358,7 @@ impl Analysis for RmsMap {
             spot: grid(|q| q.spot),
             wfe: grid(|q| q.wfe),
             strehl: grid(|q| q.strehl),
-            warnings: r.warnings,
+            warnings: [r.warnings, coat_notes(s, p.polarization)?].concat(),
         })
     }
 }
@@ -612,6 +620,33 @@ pub enum OtfType {
     Phase,
 }
 
+impl OtfType {
+    pub(super) fn core(self) -> psf::OtfPart {
+        match self {
+            OtfType::Modulus => psf::OtfPart::Modulus,
+            OtfType::Real => psf::OtfPart::Real,
+            OtfType::Imaginary => psf::OtfPart::Imaginary,
+            OtfType::Phase => psf::OtfPart::Phase,
+        }
+    }
+
+    /// 既定（絶対値）なら出力に書かない
+    pub(super) fn is_modulus(&self) -> bool {
+        *self == OtfType::Modulus
+    }
+}
+
+/// Surface MTF の PSF の求め方
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum SurfaceMtfMethod {
+    /// FFT PSF から（OpticStudio の FFT Surface MTF）
+    #[default]
+    Fft,
+    /// Huygens PSF から（OpticStudio の Huygens Surface MTF）
+    Huygens,
+}
+
 /// Surface MTF の設定
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -620,12 +655,18 @@ pub(super) struct SurfaceMtfParams {
     pub field: Option<usize>,
     /// Wavelength number (from 1; polychromatic if omitted)
     pub wave: Option<usize>,
-    /// Pupil grid side. The image grid is twice as large with the default spacing, so the OTF is the full pupil autocorrelation (as OpticStudio's FFT Surface MTF with the same sampling)
+    /// PSF the OTF is taken from: fft (default; OpticStudio's FFT Surface MTF) or huygens (the Huygens PSF on the image surface; OpticStudio's Huygens Surface MTF)
+    pub method: SurfaceMtfMethod,
+    /// Pupil grid side. For fft the image grid is twice as large with the default spacing, so the OTF is the full pupil autocorrelation (as OpticStudio's FFT Surface MTF with the same sampling)
     #[schemars(extend("x-min" = 8))]
     pub pupil: usize,
+    /// Method huygens only: image grid side (128 if omitted). The frequency step is 1 / (image × pixel)
+    pub image: Option<usize>,
+    /// Method huygens only: image grid spacing [lens units] (1 / (2 × cutoff) on the image surface if omitted, so the frequencies reach the cutoff)
+    pub pixel: Option<f64>,
     /// Value: modulus (MTF), real, imaginary or phase [rad] of the OTF (OpticStudio's MTF type)
     pub part: OtfType,
-    /// Plane of the PSF: image (on the image surface) or chief (perpendicular to the chief ray, as in OpticStudio)
+    /// Method fft only: plane of the PSF: image (on the image surface) or chief (perpendicular to the chief ray, as in OpticStudio)
     pub plane: Plane,
     /// Largest frequency kept in x and y [cycles/mm; cycles per angle unit in afocal image space] (all if omitted, up to the cutoff of the shortest wavelength)
     pub max_freq: Option<f64>,
@@ -638,7 +679,10 @@ impl Default for SurfaceMtfParams {
         SurfaceMtfParams {
             field: None,
             wave: None,
+            method: SurfaceMtfMethod::Fft,
             pupil: 64,
+            image: None,
+            pixel: None,
             part: OtfType::Modulus,
             plane: Plane::Image,
             max_freq: None,
@@ -664,9 +708,15 @@ pub struct SurfaceMtfRow {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SurfaceMtfOut {
     pub unit: String,
+    /// fft か huygens
+    #[serde(default)]
+    pub method: SurfaceMtfMethod,
     pub part: OtfType,
     pub surfaces: Vec<SurfaceMtfRow>,
     pub warnings: Vec<String>,
+    /// method huygens の和を計算した装置: cpu か「gpu: アダプタの名前」
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
 }
 
 pub(super) struct SurfaceMtf;
@@ -677,7 +727,7 @@ impl Analysis for SurfaceMtf {
     fn meta(&self) -> Meta {
         Meta {
             name: "surface-mtf",
-            about: "Surface MTF: the two-dimensional OTF (modulus, real or imaginary part, or phase) from the FFT PSF, against the frequencies in x and y. Polychromatic if wave is omitted",
+            about: "Surface MTF: the two-dimensional OTF (modulus, real or imaginary part, or phase) from the FFT PSF or the Huygens PSF, against the frequencies in x and y. Polychromatic if wave is omitted",
             help: "",
         }
     }
@@ -692,25 +742,55 @@ impl Analysis for SurfaceMtf {
                 lensbench_core::invalid!("max_freq must be positive ({m})");
             }
         }
-        let part = match p.part {
-            OtfType::Modulus => psf::OtfPart::Modulus,
-            OtfType::Real => psf::OtfPart::Real,
-            OtfType::Imaginary => psf::OtfPart::Imaginary,
-            OtfType::Phase => psf::OtfPart::Phase,
-        };
+        let part = p.part.core();
+        let huy = p.method == SurfaceMtfMethod::Huygens;
+        if huy && p.plane != Plane::Image {
+            lensbench_core::invalid!(
+                "method huygens computes the PSF on the image surface (plane image only)"
+            );
+        }
+        if !huy && (p.image.is_some() || p.pixel.is_some()) {
+            lensbench_core::invalid!("image and pixel are for method huygens");
+        }
+        if let Some(d) = p.pixel {
+            if !(d > 0.0) {
+                lensbench_core::invalid!("pixel must be positive ({d})");
+            }
+        }
+        if p.image.is_some_and(|n| n < 8) {
+            lensbench_core::invalid!("image must be 8 or more");
+        }
+        let dev = std::sync::Mutex::new(Vec::<String>::new());
         let one = |i: usize| -> Result<(usize, Result<SurfaceMtfRow>)> {
             let pa = pol_amp(s, i, w, p.polarization)?;
             let pa = pa.as_ref().map(|a| a as &dyn PupilAmp);
-            let o = PsfOpts {
-                pupil: Some(p.pupil),
-                image: 2 * p.pupil,
-                pixel: None,
-                plane: match p.plane {
-                    Plane::Image => PsfPlane::Image,
-                    Plane::Chief => PsfPlane::ChiefPerp,
-                },
+            let q = if huy {
+                let o = HuygensOpts {
+                    pupil: Some(p.pupil),
+                    image: p.image.unwrap_or(128),
+                    pixel: p.pixel,
+                    ..Default::default()
+                };
+                huygens::huygens_psf_with(s, FieldSel::Index(i), Waves::all_or(w), o, pa)
+            } else {
+                let o = PsfOpts {
+                    pupil: Some(p.pupil),
+                    image: 2 * p.pupil,
+                    pixel: None,
+                    plane: match p.plane {
+                        Plane::Image => PsfPlane::Image,
+                        Plane::Chief => PsfPlane::ChiefPerp,
+                    },
+                };
+                psf::psf_with(s, FieldSel::Index(i), Waves::all_or(w), o, pa)
             };
-            let r = psf::psf_with(s, FieldSel::Index(i), Waves::all_or(w), o, pa).map(|q| {
+            if let Ok(Some(d)) = q.as_ref().map(|q| q.device.clone()) {
+                let mut v = dev.lock().unwrap_or_else(|e| e.into_inner());
+                if !v.contains(&d) {
+                    v.push(d);
+                }
+            }
+            let r = q.map(|q| {
                 let o = psf::otf_2d(&q, part);
                 let keep = |f: &[f64]| -> Vec<usize> {
                     (0..f.len())
@@ -731,18 +811,26 @@ impl Analysis for SurfaceMtf {
             Ok((i, r))
         };
         let fl = fields(s, p.field)?;
+        // Huygens は 1 視野の中で並列に和をとり GPU も使うので、視野は順に
         let rows =
             lensbench_core::par::with_steps("surface-mtf", steps_total(s, fl.len(), w), || {
-                lensbench_core::par::try_map(&fl, |&i| one(i))
+                if huy {
+                    fl.iter().map(|&i| one(i)).collect::<Result<Vec<_>>>()
+                } else {
+                    lensbench_core::par::try_map(&fl, |&i| one(i))
+                }
             })?;
         let mut warn = Vec::new();
         let surfaces = skip_vignetted(rows, &mut warn)?;
         warn.extend(coat_notes(s, p.polarization)?);
+        let dev = dev.into_inner().unwrap_or_else(|e| e.into_inner());
         Ok(SurfaceMtfOut {
             unit: super::freq_unit(s),
+            method: p.method,
             part: p.part,
             surfaces,
             warnings: warn,
+            device: (!dev.is_empty()).then(|| dev.join(", ")),
         })
     }
 }

@@ -113,6 +113,31 @@ pub struct Mtf {
     /// 使った瞳の標本の数（自動なら選んだ値。回折 MTF は求積の点数の目安 n の波長の最大、Huygens MTF は瞳の格子の
     /// 一辺。幾何 MTF は None）
     pub pupil: Option<usize>,
+    /// 複素 OTF（PSF の変換 ∫ I exp(−2πi f x)、0 周波数で 1、位相の基準は各波長の主光線の像点）の子午・球欠。回折 MTF（瞳の自己相関）だけ。
+    /// Huygens・幾何 MTF は空（[`Mtf::part`] は誤り）
+    pub otf: Option<TanSag<Vec<C64>>>,
+}
+
+impl Mtf {
+    /// tan・sag を複素 OTF の part（実部・虚部・位相 [rad]、絶対値ならそのまま）に置き換える。
+    /// 複素 OTF の無い MTF（Huygens・幾何）で絶対値以外を求めると誤り
+    pub fn part(mut self, part: crate::psf::OtfPart) -> Result<Mtf> {
+        use crate::psf::OtfPart;
+        if part == OtfPart::Modulus {
+            return Ok(self);
+        }
+        let Some(o) = self.otf.as_ref() else {
+            invalid!("the real part, imaginary part and phase are only for the diffraction MTF (method fft)");
+        };
+        let f = |c: &C64| match part {
+            OtfPart::Real => c.re,
+            OtfPart::Imaginary => c.im,
+            _ => c.arg(),
+        };
+        self.tan = o.tan.iter().map(f).collect();
+        self.sag = o.sag.iter().map(f).collect();
+        Ok(self)
+    }
 }
 
 /// 単位円を ±d/2 ずらした 2 つの円の重なり（レンズ形）の求積: (ずらす向きの座標 t, 直交する座標 u, 重み)。
@@ -605,12 +630,17 @@ fn mtf_sum(freqs: &[f64], otfs: &[(f64, &WaveOtf)], cutoff: TanSag<f64>) -> Mtf 
             tan[k] += tn[k] * (wt / e0.1);
         }
     }
+    // 瞳の重なりの和は PSF の変換 ∫ I(x) exp(−2πi f x) dx の複素共役の向きなので、共役にして PSF の変換
+    // （surface-mtf・OpticStudio の FFT MTF の Real・Imaginary と同じ符号）にそろえる
+    let tan: Vec<C64> = tan.iter().map(|c| c.conj() / wsum).collect();
+    let sag: Vec<C64> = sag.iter().map(|c| c.conj() / wsum).collect();
     Mtf {
         freqs: freqs.to_vec(),
-        tan: tan.iter().map(|c| c.norm() / wsum).collect(),
-        sag: sag.iter().map(|c| c.norm() / wsum).collect(),
+        tan: tan.iter().map(|c| c.norm()).collect(),
+        sag: sag.iter().map(|c| c.norm()).collect(),
         cutoff,
         pupil: None,
+        otf: Some(TanSag { tan, sag }),
     }
 }
 
