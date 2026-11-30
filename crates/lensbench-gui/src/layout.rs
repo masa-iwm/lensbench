@@ -58,6 +58,10 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("surface-map", n_("Surface map"), false),
     ("surface-section", n_("Surface cross section"), false),
     ("sag-table", n_("Sag table"), false),
+    ("pol-pupil-map", n_("Polarization pupil map"), false),
+    ("transmission", n_("Transmission"), false),
+    ("transmission-fan", n_("Transmission fan"), false),
+    ("pol-phase", n_("Polarization phase aberration"), false),
     ("cardinal", n_("Cardinal points"), false),
     ("prescription", n_("Prescription data"), false),
     ("surface-data", n_("Surface data"), false),
@@ -126,6 +130,10 @@ pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
         "surface-map" => "Surface map: sag, curvature, slope, phase or phase slope of a surface on a grid across its clear aperture",
         "surface-section" => "Surface cross section: sag, curvature, slope, phase or phase slope of a surface along a line through the vertex",
         "sag-table" => "Sag table: sag, best-fit sphere, depth to remove and slopes of a surface along y",
+        "pol-pupil-map" => "Polarization pupil map: the polarization ellipse of the field after a surface across the pupil",
+        "transmission" => "Transmission: integrated transmission of each field and wavelength, and the chief ray's surface by surface",
+        "transmission-fan" => "Transmission fans: transmitted intensity across the tangential and sagittal pupil fans",
+        "pol-phase" => "Polarization phase aberration: phase of Ex and Ey at the image across the pupil fans, relative to the chief ray",
         _ => return None,
     })
 }
@@ -162,7 +170,8 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
         | "lateral-color" | "focal-shift" | "grid-distortion" | "seidel" => "Aberrations",
         "rays" | "coatings" | "coating-curve" | "info" | "elements" | "cardinal"
         | "prescription" | "surface-data" | "ghost" | "mech-check" | "surface-map"
-        | "surface-section" | "sag-table" => "Tables / system",
+        | "surface-section" | "sag-table" | "pol-pupil-map" | "transmission"
+        | "transmission-fan" | "pol-phase" => "Tables / system",
         _ => "Extra analyses",
     }
 }

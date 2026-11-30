@@ -154,6 +154,7 @@ lb.defaults("psf")                         # 既定の設定 {"image": 128, ...}
 r = s.analyze("mtf", field=1, max_freq=100)  # 結果は CLI の --json と同じ dict（配列は NumPy でなくリスト）
 c = s.analyze("coating-curve", surface="3", vs="wavelength", angle=45)  # 面 3 の膜の反射率・透過率など（波長に対して）
 m = s.analyze("surface-map", surface=2, data="sag", remove="bfs")  # 面 2 の最適球からのずれの図（m["values"][iy][ix]）
+t = s.analyze("transmission")             # 視野・波長ごとの透過率（t["fields"][i]["total"]）
 ```
 
 `System.psf`・`mtf`・`rms`・`optimize`・`lensbench.zoom` などの関数の引数の既定値も同じ定義の値です（`lb.defaults("optimize")`・

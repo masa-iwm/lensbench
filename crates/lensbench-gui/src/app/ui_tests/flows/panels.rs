@@ -83,6 +83,21 @@ fn flow_surface_shape() {
     d.press("Slope deviation");
 }
 
+/// 偏光の解析: 透過率を足す → 計算される → 設定で格子を変える → 計算し直す。瞳の偏光の図も描ける
+#[test]
+fn flow_polarization() {
+    let mut d = Drive::new("polarization", open(P6));
+    d.add_analysis("Transmission");
+    let before = d.expect_result("transmission");
+    d.press_near("⚙ Settings", "Transmission");
+    d.type_into("Sampling", 0, "16");
+    let after = d.expect_result("transmission");
+    assert_ne!(before, after, "[polarization] not recomputed");
+    assert!(after.to_string().contains("\"sampling\":16"), "{after}");
+    d.add_analysis("Polarization pupil map");
+    d.expect_result("pol-pupil-map");
+}
+
 /// Zernike 係数と視野: 足す → 計算される → 設定で表示する項を変える → 計算し直す
 #[test]
 fn flow_zernike_field() {

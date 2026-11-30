@@ -96,6 +96,19 @@ def test_surface_shape_by_name():
         assert t["deviation"][i] == pytest.approx(t["sag"][i] - t["bfs_sag"][i], abs=1e-15)
 
 
+def test_polarization_analyses_by_name():
+    # 偏光の解析: 膜のない A0 の透過率は 0〜1、扇は 2n + 1 点、主光線の位相収差は 0
+    s = system()
+    t = s.analyze("transmission", sampling=8)
+    assert 0 < t["fields"][0]["total"] < 1 and len(t["fields"][0]["chief_total"][0]) == len(t["fields"][0]["chief_relative"][0])
+    f = s.analyze("transmission-fan", field=1, points=3)
+    assert len(f["p"]) == 7 and len(f["fans"]) == len(t["wavelengths"])
+    m = s.analyze("pol-pupil-map", sampling=5)
+    assert len(m["px"]) == 13 and 0 < m["transmission"] < 1
+    ph = s.analyze("pol-phase", points=4, jx=1.0, jy=1.0)
+    assert ph["sagittal_y"][4] == 0.0
+
+
 def test_encircled_and_line_spread():
     s = system()
     r = s.analyze("encircled", field=1, method="geometric", points=11)

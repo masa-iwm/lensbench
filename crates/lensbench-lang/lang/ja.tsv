@@ -3170,7 +3170,7 @@ Remove the Zernike piston from the phase	位相から Zernike のピストンを
 Remove the Zernike x tilt from the phase	位相から Zernike の x チルトを引く
 Remove the Zernike y tilt from the phase	位相から Zernike の y チルトを引く
 Remove the Zernike power (defocus) from the phase	位相から Zernike のパワー（焦点ずれ）を引く
-Points across the diameter (odd)	直径にわたる点の数（奇数）
+Points across the diameter (odd, up to 1025)	直径にわたる点の数（奇数、1025 まで）
 Direction of the section from the local x axis (0: x-z plane, 90: y-z plane)	断面の向きのローカルの x 軸からの角度（0: x-z 面、90: y-z 面）
 Step in y (0: a thirtieth of max_y)	y の刻み（0: max_y の 1/30）
 Largest y (0: the clear semi-diameter); the sphere is fitted up to it	y の最大（0: クリア半径）。球はここまででフィッティングする
@@ -3179,7 +3179,7 @@ The material is on the other side (min-volume puts the sphere on the side of the
 no surface {k}	面 {k} がありません
 {} has no shape (object or coordinate break)	{} には形がありません（物体面か座標ブレーク）
 {} has no clear semi-diameter	{} にクリア半径がありません
-sampling {} must be odd and 3 or more	sampling {} は 3 以上の奇数にします
+sampling {} must be odd, from 3 to 1025	sampling {} は 3〜1025 の奇数にします
 remove is for the sag, curvature and slope (the phase uses remove_piston etc.)	remove は矢高・曲率・勾配用です（位相は remove_piston など）
 remove_piston, remove_tilt_x, remove_tilt_y and remove_power are for the phase	remove_piston・remove_tilt_x・remove_tilt_y・remove_power は位相用です
 reverse is for the min-volume best-fit sphere	reverse は min-volume の最適球用です
@@ -3187,3 +3187,25 @@ reverse is for the min-volume best-fit sphere	reverse は min-volume の最適�
 the sag of {} is not finite up to the clear semi-diameter	{} の矢高がクリア半径まで有限ではありません
 angle must be finite	angle は有限の値にします
 step and max_y must be 0 or positive	step と max_y は 0 か正にします
+Electric field amplitude in x of the input polarization (Jones vector; normalized with jy)	入射の偏光の電場の x の振幅（Jones ベクトル。jy と合わせて規格化）
+Electric field amplitude in y of the input polarization	入射の偏光の電場の y の振幅
+Phase of the x component of the input polarization	入射の偏光の x 成分の位相
+Phase of the y component of the input polarization	入射の偏光の y 成分の位相
+Surface after which the field is shown (number or comment; the image surface if omitted)	電場を出す面（その面を通った後。番号かコメント、省くと像面）
+Points across the pupil diameter (odd, up to 1025; the points inside the pupil are traced)	瞳の直径にわたる点の数（奇数、1025 まで。瞳の中の点を追跡する）
+Pupil grid side, up to 1024 (the points of an n × n grid inside the pupil are traced)	瞳のグリッドの一辺（1024 まで。n × n のグリッドの瞳の中の点を追跡する）
+Unpolarized light (the mean of x and y input polarizations); false uses jx, jy, phase_x and phase_y	偏光なし（入射の x・y の偏光の平均）。false なら jx・jy・phase_x・phase_y を使う
+Number of points on each side of the pupil center (2 n + 1 points from -1 to 1)	瞳の中心の片側の点の数（-1〜1 に 2 n + 1 点）
+Polarization pupil map: the polarization ellipse of the field after a surface across the pupil	瞳の偏光の図: 面を通った後の電場の偏光の楕円を瞳にわたって
+Electric field after a surface (the image if omitted) for an input polarization (jx, jy, phase_x, phase_y) on a grid of pupil points (OpticStudio's Polarization Pupil Map): the x and y amplitudes in the surface's local coordinates, the intensity |Ex|² + |Ey|², the phase of Ex minus the phase of Ey, and the orientation and semi-axes of the polarization ellipse. The transmission is the mean of |Ex|² + |Ey|² + |Ez|² over the pupil points (vignetted rays count 0). The coatings are the system's	入射の偏光（jx・jy・phase_x・phase_y）に対する、面（省くと像面）を通った後の電場を瞳の点のグリッドで出す（OpticStudio の Polarization Pupil Map）: 面のローカル座標の x・y の振幅、強度 |Ex|² + |Ey|²、Ex の位相 − Ey の位相、偏光の楕円の向きと長軸・短軸の半径。透過率は瞳の点の |Ex|² + |Ey|² + |Ez|² の平均（ケラレた光線は 0）。コーティングはシステムのもの
+Transmission: integrated transmission of each field and wavelength, and the chief ray's surface by surface	透過率: 視野・波長ごとの瞳全体の透過率と、主光線の面ごとの透過率
+Transmission of the system considering the coatings, Fresnel losses, internal transmittance, apertures and vignetting (OpticStudio's polarization Transmission): for each field and wavelength the mean intensity |E|² of the rays of an n × n pupil grid (vignetted rays count 0), the mean over the wavelengths with their weights, and for the chief ray the cumulative transmission after each surface and the relative transmission of each surface (the internal transmittance of the medium before it and its boundary). Unpolarized light is the mean of x and y input polarizations	コーティング・Fresnel の損失・内部透過率・アパーチャ・ケラレを入れたシステムの透過率（OpticStudio の偏光の Transmission）: 視野・波長ごとに n × n の瞳のグリッドの光線の強度 |E|² の平均（ケラレた光線は 0）、波長のウェイトでの平均、主光線の各面の後までの累積の透過率とその面だけの透過率（前の媒質の内部透過率とその面の境界）。偏光なしは入射の x・y の偏光の平均
+Transmission fans: transmitted intensity across the tangential and sagittal pupil fans	透過の扇: タンジェンシャル・サジタルの瞳の扇にわたる透過した強度
+Transmitted intensity |E|² at the image of the rays along the pupil y axis (tangential) and x axis (sagittal) for each field and wavelength (OpticStudio's Transmission Fan), considering the coatings, Fresnel losses and internal transmittance. Vignetted rays are null. Unpolarized light is the mean of x and y input polarizations	視野・波長ごとに、瞳の y 軸（タンジェンシャル）と x 軸（サジタル）に沿った光線の像面で透過した強度 |E|²（OpticStudio の Transmission Fan）。コーティング・Fresnel の損失・内部透過率を入れる。ケラレた光線は null。偏光なしは入射の x・y の偏光の平均
+Polarization phase aberration: phase of Ex and Ey at the image across the pupil fans, relative to the chief ray	偏光による位相収差: 像面の Ex・Ey の位相を瞳の扇にわたって、主光線からの差で
+Polarization-induced phase aberration (OpticStudio's Phase Aberration): the phase of the x and y components of the electric field at the image (local coordinates; coatings, Fresnel and mirror phases only, without the optical path) along the sagittal (Px) and tangential (Py) pupil fans, relative to the chief ray, in waves. As in OpticStudio the chief ray's phase is the mean of the phases of the two neighbouring rays of each fan, so that a component that is zero on the chief ray still has a reference; the chief ray itself is 0	偏光による位相収差（OpticStudio の Phase Aberration）: 像面の電場の x・y 成分の位相（ローカル座標。コーティング・Fresnel・ミラーの位相だけで光路長は入れない）を、サジタル（Px）・タンジェンシャル（Py）の瞳の扇に沿って、主光線からの差を波長単位で出す。OpticStudio と同じく主光線の位相は各扇の両隣の光線の位相の平均にするので、主光線で 0 の成分にも基準がある。主光線そのものは 0
+the input polarization (jx {jx}, jy {jy}) must not be zero	入射の偏光（jx {jx}、jy {jy}）が 0 です
+the surface must be after the object	面は物体面より後にします
+no ray of the pupil map reaches the surface	瞳の偏光の図の光線が面に届きません
+sampling {} must be 2 to 1024	sampling {} は 2〜1024 にします
+points {} must be 1 to 10000	points {} は 1〜10000 にします

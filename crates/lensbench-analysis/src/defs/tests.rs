@@ -114,6 +114,10 @@ fn every_builtin_runs_with_defaults() {
             "sag-table" => back::<SagTableOut>(&t, &v),
             "encircled" => back::<EncircledOut>(&t, &v),
             "line-spread" => back::<LineSpreadOut>(&t, &v),
+            "pol-pupil-map" => back::<PolPupilMapOut>(&t, &v),
+            "transmission" => back::<TransmissionOut>(&t, &v),
+            "transmission-fan" => back::<TransFanOut>(&t, &v),
+            "pol-phase" => back::<PolPhaseOut>(&t, &v),
             "full-field-aberration" => back::<FullFieldOut>(&t, &v),
             n => panic!("no result type listed for {n}"),
         }

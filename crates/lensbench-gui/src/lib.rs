@@ -28,6 +28,7 @@ mod figures;
 mod figures_aber;
 mod figures_energy;
 mod figures_maps;
+mod figures_pol;
 mod figures_pop;
 mod figures_surf;
 mod files;

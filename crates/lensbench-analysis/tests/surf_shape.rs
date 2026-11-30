@@ -196,6 +196,7 @@ fn sag_table_of_a_sphere_and_a_paraboloid() {
 fn settings_that_dont_fit_are_errors() {
     let s = system(0.0);
     assert!(err(&s, "surface-map", json!({ "surface": 1, "sampling": 20 })).contains("odd"));
+    assert!(err(&s, "surface-map", json!({ "surface": 1, "sampling": 1027 })).contains("1025"));
     assert!(err(
         &s,
         "surface-map",

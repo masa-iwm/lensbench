@@ -28,6 +28,7 @@ pub(crate) fn has_figure(cmd: &str) -> bool {
         crate::figures_aber::CMDS,
         crate::figures_energy::CMDS,
         crate::figures_surf::CMDS,
+        crate::figures_pol::CMDS,
         crate::figures_maps::MAPS,
     ];
     OWN.split_whitespace().any(|c| c == cmd) || mods.iter().any(|c| c.contains(&cmd))
@@ -154,7 +155,9 @@ pub(crate) fn show(
     if let Some(shown) = crate::figures_aber::show(ui, id, gen, cmd, out) {
         return shown;
     }
-    if let Some(shown) = crate::figures_energy::show(ui, id, gen, cmd, out) {
+    if let Some(shown) = crate::figures_energy::show(ui, id, gen, cmd, out)
+        .or_else(|| crate::figures_pol::show(ui, id, gen, cmd, out))
+    {
         return shown;
     }
     // 前の結果は今の結果と同じ世代で読み直す（前の結果は今の結果が届いたときに決まる）

@@ -2298,3 +2298,17 @@ P-V {} · RMS {}	P-V {} · RMS {}
 sphere removed, radius {}	球を引いた（半径 {}）
 Position along {} deg [mm]	{} deg の向きの位置 [mm]
 Max depth {} · volume {} mm³ · max slope deviation {}	削る深さの最大 {} · 体積 {} mm³ · 勾配の差の最大 {}
+Polarization pupil map	偏光の瞳の図
+Transmission fan	透過の扇
+Polarization phase aberration	偏光の位相収差
+Surface {} · transmission {} %	面 {} · 透過率 {} %
+Total	合計
+Tangential	タンジェンシャル
+Sagittal	サジタル
+Field {}, wavelength {}	視野 {}・波長 {}
+Pupil coordinate	瞳の座標
+Phase [waves]	位相 [waves]
+Sagittal x	サジタル x
+Sagittal y	サジタル y
+Tangential x	タンジェンシャル x
+Tangential y	タンジェンシャル y

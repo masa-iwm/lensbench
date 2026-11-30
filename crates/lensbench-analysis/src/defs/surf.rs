@@ -82,7 +82,7 @@ pub(super) struct SurfShapeParams {
     pub remove_tilt_y: bool,
     /// Remove the Zernike power (defocus) from the phase
     pub remove_power: bool,
-    /// Points across the diameter (odd)
+    /// Points across the diameter (odd, up to 1025)
     #[schemars(extend("x-min" = 3))]
     pub sampling: usize,
 }
@@ -309,6 +309,7 @@ impl Eval<'_> {
 }
 
 fn unit(q: SurfQty) -> String {
+    // 系の長さは読み込みで mm にそろえてある（.zmx の UNIT CM・IN・M も mm に直す）
     let u = "mm";
     match q {
         SurfQty::Sag => u.to_string(),
@@ -334,9 +335,9 @@ fn prepare<'a>(
             s.surf_label(k)
         )));
     }
-    if p.sampling < 3 || p.sampling.is_multiple_of(2) {
+    if !(3..=1025).contains(&p.sampling) || p.sampling.is_multiple_of(2) {
         return Err(Error::Invalid(format!(
-            "sampling {} must be odd and 3 or more",
+            "sampling {} must be odd, from 3 to 1025",
             p.sampling
         )));
     }

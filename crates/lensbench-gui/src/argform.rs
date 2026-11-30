@@ -288,6 +288,18 @@ fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         ("coating-curve", "max_wavelength") => "Max wavelength",
         ("coating-curve", "points") => "Points",
         ("coating-curve", "reverse") => "Light from the back",
+        ("pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase", "jx") => "Input Jx",
+        ("pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase", "jy") => "Input Jy",
+        ("pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase", "phase_x") => {
+            "X phase"
+        }
+        ("pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase", "phase_y") => {
+            "Y phase"
+        }
+        ("transmission" | "transmission-fan", "unpolarized") => "Unpolarized",
+        ("pol-pupil-map", "surface") => "Surface",
+        ("pol-pupil-map" | "transmission", "sampling") => "Sampling",
+        ("transmission-fan" | "pol-phase", "points") => "Points per side",
         ("surface-map" | "surface-section" | "sag-table", "surface") => "Surface",
         ("surface-map" | "surface-section", "data") => "Quantity",
         ("surface-map" | "surface-section", "dir") => "Direction",
