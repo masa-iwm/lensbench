@@ -404,43 +404,47 @@ impl Analysis for Pop {
         Ok(PopOut { v, beam: r.beam })
     }
     fn save(&self, out: &PopOut, path: &Path) -> Option<Result<Saved>> {
-        let pb = &out.beam;
-        let mut v = out.v.clone();
-        if path
-            .extension()
-            .is_some_and(|x| x.eq_ignore_ascii_case("json"))
-        {
-            v["grid"] = json!({
-                "irradiance": pb.irradiance(),
-                "phase": pb.u.iter().map(|c| c.arg()).collect::<Vec<_>>(),
-            });
-            return Some(Ok(Saved::Json(v)));
-        }
-        let mut t = table::Table::default();
-        let g = pb.grid();
-        let (mut xs, mut ys, mut ir, mut ph) = (vec![], vec![], vec![], vec![]);
-        for (&y, r) in g.y().iter().zip(g.rows()) {
-            for (&x, u) in g.x().iter().zip(r) {
-                xs.push(x);
-                ys.push(y);
-                ir.push(u.norm_sqr());
-                ph.push(u.arg());
-            }
-        }
-        t.cols.push(("x".into(), table::Col::F64(xs)));
-        t.cols.push(("y".into(), table::Col::F64(ys)));
-        t.cols.push(("irradiance".into(), table::Col::F64(ir)));
-        t.cols.push(("phase".into(), table::Col::F64(ph)));
-        t.meta.insert(
-            "note".into(),
-            json!("phase is the phase without the pilot beam (output.pilot) [rad]"),
-        );
-        t.meta.insert("output".into(), v["output"].clone());
-        Some(t.save(path).map(|_| {
-            v["written"] = json!(path.display().to_string());
-            Saved::Written(v)
-        }))
+        Some(save_beam(&out.v, &out.beam, path))
     }
+}
+
+/// POP の場を保存する（json は要約に格子を足す、ほかは x・y・照度・位相の表）
+pub(super) fn save_beam(v: &Value, pb: &pop::Beam, path: &Path) -> Result<Saved> {
+    let mut v = v.clone();
+    if path
+        .extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("json"))
+    {
+        v["grid"] = json!({
+            "irradiance": pb.irradiance(),
+            "phase": pb.u.iter().map(|c| c.arg()).collect::<Vec<_>>(),
+        });
+        return Ok(Saved::Json(v));
+    }
+    let mut t = table::Table::default();
+    let g = pb.grid();
+    let (mut xs, mut ys, mut ir, mut ph) = (vec![], vec![], vec![], vec![]);
+    for (&y, r) in g.y().iter().zip(g.rows()) {
+        for (&x, u) in g.x().iter().zip(r) {
+            xs.push(x);
+            ys.push(y);
+            ir.push(u.norm_sqr());
+            ph.push(u.arg());
+        }
+    }
+    t.cols.push(("x".into(), table::Col::F64(xs)));
+    t.cols.push(("y".into(), table::Col::F64(ys)));
+    t.cols.push(("irradiance".into(), table::Col::F64(ir)));
+    t.cols.push(("phase".into(), table::Col::F64(ph)));
+    t.meta.insert(
+        "note".into(),
+        json!("phase is the phase without the pilot beam (output.pilot) [rad]"),
+    );
+    t.meta.insert("output".into(), v["output"].clone());
+    t.save(path).map(|_| {
+        v["written"] = json!(path.display().to_string());
+        Saved::Written(v)
+    })
 }
 
 // ---------------------------------------------------------------------------------- mech-check

@@ -1,0 +1,254 @@
+//! 系をまたぐ POP（pop-beam）: 初期ビームを始めの面に置き、終わりの面まで面ごとに伝える
+
+use std::path::Path;
+
+use lensbench_analysis::pop::{self, PopMethod, RayBeamOpts};
+use lensbench_analysis::pop_sys::{self, EndPlane, PopSysOpts, StartBeam};
+use lensbench_core::{Error, FieldSel, Result};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use lensbench_analysis::defs::{fields, wave};
+use lensbench_analysis::{Analysis, Cx, Meta, Saved};
+
+use super::trace::{save_beam, PopHow};
+
+/// 初期ビームの種類
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub(super) enum BeamKind {
+    /// Gaussian beam (waist radius, 1/e² intensity)
+    #[default]
+    Gauss,
+    /// Uniform ellipse (radii given by waist; the Top Hat of OpticStudio)
+    TopHat,
+    /// Uniform rectangle (half widths given by waist)
+    TopHatRect,
+    /// Field built from real rays on the start surface (the simple POP)
+    Rays,
+}
+
+/// 終わりの面での場の平面
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum EndHow {
+    /// Tangent plane of the end surface (its local x, y)
+    #[default]
+    Tangent,
+    /// Plane normal to the beam axis
+    Normal,
+}
+
+/// 系をまたぐ POP の設定
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct PopBeamParams {
+    /// Surface the initial beam starts at (on its tangent plane in the medium before it; the beam passes this surface first)
+    #[schemars(extend("x-min" = 1))]
+    pub start: usize,
+    /// Surface to propagate to (the image if omitted)
+    pub end: Option<usize>,
+    /// Initial beam
+    pub beam: BeamKind,
+    /// Waist radius x[,y] (gauss), radius x[,y] (top-hat) or half width x[,y] (top-hat-rect)
+    #[schemars(length(min = 1, max = 2), extend("x-unit" = "mm"))]
+    pub waist: Vec<f64>,
+    /// Distance from the start surface to the waist x[,y] (positive along the propagation; gauss only)
+    #[schemars(length(min = 1, max = 2), extend("x-unit" = "mm"))]
+    pub waist_z: Vec<f64>,
+    /// Decenter x,y of the beam on the start surface
+    #[schemars(length(min = 2, max = 2), extend("x-unit" = "mm"))]
+    pub decenter: Vec<f64>,
+    /// Field number (from 1) whose chief ray centers and tilts the beam (on the local z axis of the start surface if omitted; the field of the rays for beam rays, field 1 if omitted)
+    pub field: Option<usize>,
+    /// Wavelength number (from 1; the primary wavelength if omitted)
+    pub wave: Option<usize>,
+    /// Total power of the initial beam
+    #[schemars(extend("x-unit" = "W"))]
+    pub power: f64,
+    /// Number of samples on a side of the grid
+    #[schemars(extend("x-min" = 8))]
+    pub n: usize,
+    /// Half width of the initial grid (from the beam size if omitted)
+    #[schemars(extend("x-unit" = "mm"))]
+    pub half: Option<f64>,
+    /// Free-space propagation method
+    pub method: PopHow,
+    /// Clip with the stop radius on a stop surface without an aperture (only explicit apertures by default, as in OpticStudio)
+    pub stop_clip: bool,
+    /// Plane of the result on the end surface
+    pub end_plane: EndHow,
+    /// Number of rays on a side of the pupil grid (beam rays)
+    #[schemars(extend("x-min" = 2))]
+    pub rays: usize,
+    /// Also include the irradiance grid in the result (grid_irradiance, index j·nx + i, j along +y)
+    pub grid: bool,
+}
+
+impl Default for PopBeamParams {
+    fn default() -> Self {
+        PopBeamParams {
+            start: 1,
+            end: None,
+            beam: BeamKind::Gauss,
+            waist: vec![1.0],
+            waist_z: vec![0.0],
+            decenter: vec![0.0, 0.0],
+            field: None,
+            wave: None,
+            power: 1.0,
+            n: 256,
+            half: None,
+            method: PopHow::Auto,
+            stop_clip: false,
+            end_plane: EndHow::Tangent,
+            rays: 65,
+            grid: false,
+        }
+    }
+}
+
+/// 系をまたぐ POP の結果
+pub(super) struct PopBeamOut {
+    v: Value,
+    beam: pop::Beam,
+}
+
+impl Serialize for PopBeamOut {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        self.v.serialize(s)
+    }
+}
+
+impl JsonSchema for PopBeamOut {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "PopBeamOut".into()
+    }
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({ "type": "object", "description": "面ごとの記録と終わりの面の場の要約・断面の照度" })
+    }
+}
+
+/// 1 つか 2 つの値を (x, y) に
+fn pair(v: &[f64], what: &str) -> Result<(f64, f64)> {
+    match v {
+        [a] => Ok((*a, *a)),
+        [a, b] => Ok((*a, *b)),
+        _ => Err(Error::Invalid(format!("give 1 or 2 values for {what}"))),
+    }
+}
+
+pub(super) struct PopBeam;
+
+impl Analysis for PopBeam {
+    type Params = PopBeamParams;
+    type Output = PopBeamOut;
+    fn meta(&self) -> Meta {
+        Meta {
+            name: "pop-beam",
+            about: "POP through the system: a beam propagated surface by surface",
+            help: "Physical optics propagation through the system: place an initial beam (gauss, top-hat, or a field from rays) on the start surface and propagate it through the start surface to the end surface, with free-space diffraction between surfaces and a ray-traced phase at each surface (apertures, mirrors and coordinate breaks included); the irradiance on the end surface and a record per surface. --save writes the grid (csv, npz) or everything (json)",
+        }
+    }
+    fn run(&self, cx: &Cx<'_>, p: &PopBeamParams) -> Result<PopBeamOut> {
+        let s = cx.system;
+        let w = wave(s, p.wave)?.unwrap_or(s.primary);
+        let field = match p.field {
+            Some(f) => Some(FieldSel::Index(fields(s, Some(f))?[0])),
+            None => None,
+        };
+        let sb = match p.beam {
+            BeamKind::Gauss => StartBeam::Gauss {
+                waist: pair(&p.waist, "waist")?,
+                waist_z: pair(&p.waist_z, "waist_z")?,
+                decenter: pair(&p.decenter, "decenter")?,
+            },
+            BeamKind::TopHat => StartBeam::TopHat {
+                half: pair(&p.waist, "waist")?,
+                decenter: pair(&p.decenter, "decenter")?,
+            },
+            BeamKind::TopHatRect => StartBeam::TopHatRect {
+                half: pair(&p.waist, "waist")?,
+                decenter: pair(&p.decenter, "decenter")?,
+            },
+            BeamKind::Rays => StartBeam::Rays(RayBeamOpts {
+                rays: p.rays,
+                ..Default::default()
+            }),
+        };
+        let o = PopSysOpts {
+            start: p.start,
+            end: p.end.unwrap_or(s.image()),
+            field: if p.beam == BeamKind::Rays {
+                field.or(Some(FieldSel::Index(0)))
+            } else {
+                field
+            },
+            wave: w,
+            n: p.n,
+            half: p.half.map(|h| (h, h)),
+            power: p.power,
+            method: match p.method {
+                PopHow::Auto => PopMethod::Auto,
+                PopHow::Fresnel => PopMethod::Fresnel,
+                PopHow::Angular => PopMethod::Angular,
+                PopHow::Direct => PopMethod::Direct,
+            },
+            stop_clip: p.stop_clip,
+            end_plane: match p.end_plane {
+                EndHow::Tangent => EndPlane::Tangent,
+                EndHow::Normal => EndPlane::Normal,
+            },
+        };
+        let r = pop_sys::pop_system(s, &sb, &o)?;
+        let pb = &r.beam;
+        let summary = |b: &pop::Beam| {
+            let (cx, cy) = b.centroid();
+            json!({
+                "n": [b.nx, b.ny], "dx": b.dx, "dy": b.dy, "center": [b.x0, b.y0],
+                "pilot": { "ax": b.pilot.ax, "ay": b.pilot.ay, "curv": b.pilot.curv },
+                "power": b.power(), "peak": b.peak(), "centroid": [cx, cy],
+                "rms_width": b.rms_width(), "phase_step": b.phase_step(), "index": b.index,
+            })
+        };
+        let steps: Vec<Value> = r
+            .steps
+            .iter()
+            .map(|st| {
+                json!({
+                    "surface": st.surface, "distance": st.distance,
+                    "method": st.method.map(|m| format!("{m:?}").to_lowercase()),
+                    "kernel_step": st.kernel_step, "fresnel_error": st.fresnel_error,
+                    "power": st.power, "lost": st.lost, "rms_width": st.rms_width, "peak": st.peak,
+                    "phase_step": st.phase_step, "dx": st.dx, "dy": st.dy,
+                })
+            })
+            .collect();
+        let ig = pb.irradiance_grid();
+        let colm = |i: usize| -> Vec<f64> { ig.rows().map(|r| r[i]).collect() };
+        let last = r.steps.last();
+        let mut v = json!({
+            "unit": "mm, W/mm²",
+            "start": p.start, "end": o.end, "surface": o.end,
+            "wavelength_um": s.wavelengths[w], "beam": p.beam,
+            "distance": last.map_or(0.0, |st| st.distance),
+            "method": last.and_then(|st| st.method).map(|m| format!("{m:?}").to_lowercase()),
+            "input": summary(&r.start_beam),
+            "output": summary(pb),
+            "steps": steps,
+            "x": ig.x(),
+            "irradiance_x": ig.row(pb.ny / 2),
+            "y": ig.y(),
+            "irradiance_y": colm(pb.nx / 2),
+            "warnings": r.warnings,
+        });
+        if p.grid {
+            v["grid_irradiance"] = json!(ig.data());
+        }
+        Ok(PopBeamOut { v, beam: r.beam })
+    }
+    fn save(&self, out: &PopBeamOut, path: &Path) -> Option<Result<Saved>> {
+        Some(save_beam(&out.v, &out.beam, path))
+    }
+}

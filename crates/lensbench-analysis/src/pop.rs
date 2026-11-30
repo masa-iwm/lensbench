@@ -706,7 +706,7 @@ fn support(b: &Beam) -> ((f64, f64), (f64, f64)) {
 }
 
 /// 場のある範囲の、中心からの半幅（x・y）
-fn extent(b: &Beam) -> (f64, f64) {
+pub(crate) fn extent(b: &Beam) -> (f64, f64) {
     let (sx, sy) = support(b);
     let ex = (sx.1 - b.x0).abs().max((sx.0 - b.x0).abs()) + 0.5 * b.dx;
     let ey = (sy.1 - b.y0).abs().max((sy.0 - b.y0).abs()) + 0.5 * b.dy;

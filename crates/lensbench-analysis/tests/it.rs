@@ -20,6 +20,7 @@ mod mtf_combo_refs;
 mod obsc_mtf;
 mod plugin_system;
 mod plugins;
+mod pop_sys;
 mod rim_illum;
 mod seidel_zernike_os;
 mod thermal;

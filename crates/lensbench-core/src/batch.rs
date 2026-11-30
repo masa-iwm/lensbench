@@ -53,6 +53,7 @@ enum Move {
 }
 
 /// 偶数次非球面のサグの係数（[`trace::sag`] と同じ順に足す）
+#[derive(Clone)]
 struct Sag {
     c: f64,
     /// (1 + k) c c
@@ -95,6 +96,7 @@ struct GrinIn {
 }
 
 /// 面ごとの準備（光線によらない量）
+#[derive(Clone)]
 struct Step {
     j: usize,
     f: Frame,
@@ -208,6 +210,30 @@ impl<'a> Plan<'a> {
             fres_ref: Vec::new(),
             mech: Vec::new(),
         }
+    }
+
+    /// 面 from から last まで（面 from の前の媒質から入る光線。from より前の面は通らない）。物理光学の伝搬で
+    /// 面ごとの位相を求めるのに使う（[`System::trace_from`]）。GRIN の媒質・異常光の板の中からは始められない
+    pub(crate) fn new_range(
+        sys: &'a System,
+        w: usize,
+        from: usize,
+        last: usize,
+        floating_clip: bool,
+    ) -> Result<Plan<'a>, crate::Error> {
+        let mut p = Plan::new(sys, sys.frames(), w, last, floating_clip);
+        let mut steps: Vec<Step> = p.steps.iter().filter(|s| s.j >= from).cloned().collect();
+        if let Some(st) = steps.first_mut() {
+            if st.grin.is_some() || matches!(st.ext, ExtStep::Inside | ExtStep::Out) {
+                return Err(crate::Error::NotImplemented(format!(
+                    "tracing from surface {from} inside a gradient-index or birefringent medium"
+                )));
+            }
+            st.mv = Move::First;
+        }
+        p.steps = steps.into();
+        p.n_first = sys.index_before(from, w);
+        Ok(p)
     }
 
     /// 系の機構部品の穴の外に出た光線をける（面と面の間の線分を [`crate::mech::segment_clipped`] で見る。

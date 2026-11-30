@@ -6,6 +6,7 @@ mod imagesim;
 mod interference;
 mod nsc;
 mod nsc_seq;
+mod pop_beam;
 mod pst;
 mod trace;
 
@@ -14,6 +15,7 @@ pub fn register(a: &mut lensbench_analysis::Analyses) {
     a.add(interference::Info);
     a.add(trace::Rays);
     a.add(trace::Pop);
+    a.add(pop_beam::PopBeam);
     a.add(trace::MechCheck);
     a.add(trace::Elements);
     a.add(interference::Interference);
@@ -45,6 +47,7 @@ mod tests {
             let name = d.meta().name;
             let p = match name {
                 "pop" => json!({ "n": 32, "rays": 11 }),
+                "pop-beam" => json!({ "n": 32 }),
                 "image-sim" => {
                     json!({ "psf_x": 1, "psf_y": 1, "map_grid": 3, "aberrations": "none" })
                 }

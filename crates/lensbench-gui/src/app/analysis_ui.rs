@@ -243,7 +243,7 @@ impl Core {
                 !(fig
                     && matches!(
                         (cfg.cmd.as_str(), s.name.as_str()),
-                        ("wavefront", "map") | ("interference" | "pop", "grid")
+                        ("wavefront", "map") | ("interference" | "pop" | "pop-beam", "grid")
                     ))
             })
             .map(|(i, _)| i)
@@ -627,8 +627,10 @@ impl Core {
             || cfg.field != before.field
             || cfg.wave != before.wave
             || (cfg.view != before.view
-                && (matches!(&*cfg.cmd, "spot" | "wavefront" | "interference" | "pop")
-                    || crate::ext::get(&cfg.cmd).is_some_and(|a| a.figure_params.is_some())))
+                && (matches!(
+                    &*cfg.cmd,
+                    "spot" | "wavefront" | "interference" | "pop" | "pop-beam"
+                ) || crate::ext::get(&cfg.cmd).is_some_and(|a| a.figure_params.is_some())))
         {
             self.msgs.push(Msg::Analyze(id));
         }

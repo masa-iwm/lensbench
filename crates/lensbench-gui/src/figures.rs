@@ -41,6 +41,7 @@ pub(crate) fn has_figure(cmd: &str) -> bool {
             | "surface-mtf"
             | "interference"
             | "pop"
+            | "pop-beam"
             | "image-sim"
             | "nsc"
             | "pst"
@@ -63,7 +64,7 @@ pub(crate) fn figure_params(
         "wavefront" if figure => {
             m.entry("map").or_insert(json!(true));
         }
-        "interference" | "pop" | "image-sim" if figure => {
+        "interference" | "pop" | "pop-beam" | "image-sim" if figure => {
             m.entry("grid").or_insert(json!(true));
         }
         // レイアウト図に重ねる枝
@@ -213,7 +214,7 @@ pub(crate) fn show(
         }
         "mech-check" => crate::mech_table::show(ui, id, v),
         "interference" => interference(ui, id, v),
-        "pop" => pop(ui, id, gen, v),
+        "pop" | "pop-beam" => pop(ui, id, gen, v),
         "image-sim" => image_sim(ui, id, gen, v),
         "nsc" => crate::nsc_view::show(ui, id, gen, v, &mut st.nsc),
         "pst" => crate::pst_view::show(ui, id, v, &mut st.nsc.pst_angle),

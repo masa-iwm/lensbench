@@ -2161,6 +2161,51 @@ Number of samples on a side of the input grid	入力のグリッドサイズの�
 Don't apply the surface aperture	面の開口を掛けない
 Number of samples on a side of the output grid (same as the input if omitted)	出力グリッドの一辺のサンプル数（省略で入力と同じ）
 Also include the output irradiance grid in the result (grid_irradiance, index j·nx + i, j along +y)	結果に出力の放射照度のグリッドも入れる（grid_irradiance、番号 j·nx + i、j は +y の向き）
+POP through the system: a beam propagated surface by surface	システムをまたぐ POP: ビームを面ごとに伝える
+Physical optics propagation through the system: place an initial beam (gauss, top-hat, or a field from rays) on the start surface and propagate it through the start surface to the end surface, with free-space diffraction between surfaces and a ray-traced phase at each surface (apertures, mirrors and coordinate breaks included); the irradiance on the end surface and a record per surface. --save writes the grid (csv, npz) or everything (json)	システムをまたぐ物理光学の伝搬: 初期ビーム（gauss・top-hat・光線から作った場）を始めの面に置き、始めの面を通して終わりの面まで伝える。面の間は自由空間の回折、各面では光線追跡で求めた位相を掛ける（開口・ミラー・座標ブレークを含む）。終わりの面の放射照度と面ごとの記録。--save でグリッド（csv・npz）か全部（json）をエクスポート
+Gaussian beam (waist radius, 1/e² intensity)	ガウスビーム（ウエストの半径、強度 1/e²）
+Uniform ellipse (radii given by waist; the Top Hat of OpticStudio)	一様な楕円（半径は waist、OpticStudio の Top Hat）
+Uniform rectangle (half widths given by waist)	一様な矩形（半幅は waist）
+Field built from real rays on the start surface (the simple POP)	始めの面で実光線から作った場（簡易 POP と同じ）
+Tangent plane of the end surface (its local x, y)	終わりの面の接平面（その面のローカル x・y）
+Plane normal to the beam axis	ビームの軸に垂直な平面
+Surface the initial beam starts at (on its tangent plane in the medium before it; the beam passes this surface first)	初期ビームを置く面（接平面の上、その面の前の媒質の中。まずこの面を通す）
+Surface to propagate to (the image if omitted)	伝える先の面（省略で像面）
+Initial beam	初期ビーム
+Waist radius x[,y] (gauss), radius x[,y] (top-hat) or half width x[,y] (top-hat-rect)	ウエストの半径 x[,y]（gauss）、半径 x[,y]（top-hat）、半幅 x[,y]（top-hat-rect）
+Distance from the start surface to the waist x[,y] (positive along the propagation; gauss only)	始めの面からウエストまでの距離 x[,y]（伝搬の向きが正、gauss だけ）
+Decenter x,y of the beam on the start surface	始めの面でのビームの偏心 x,y
+Field number (from 1) whose chief ray centers and tilts the beam (on the local z axis of the start surface if omitted; the field of the rays for beam rays, field 1 if omitted)	ビームの中心と向きを主光線に合わせる視野の番号（1 始まり。省略で始めの面のローカル z 軸の上。beam rays では光線の視野で、省略で視野 1）
+Total power of the initial beam	初期ビームの全パワー
+Number of samples on a side of the grid	グリッドの一辺のサンプル数
+Half width of the initial grid (from the beam size if omitted)	初期のグリッドの半幅（省略でビームの大きさから）
+Free-space propagation method	自由空間の伝搬の方法
+Clip with the stop radius on a stop surface without an aperture (only explicit apertures by default, as in OpticStudio)	開口の無い絞り面で絞り半径の円を掛ける（デフォルトは OpticStudio と同じく明示の開口だけ）
+Plane of the result on the end surface	終わりの面での結果の平面
+Number of rays on a side of the pupil grid (beam rays)	瞳のグリッドの一辺の光線の数（beam rays）
+Also include the irradiance grid in the result (grid_irradiance, index j·nx + i, j along +y)	結果に放射照度のグリッドも入れる（grid_irradiance、番号 j·nx + i、j は +y の向き）
+give 1 or 2 values for {what}	{what} には値を 1 つか 2 つ与えてください
+start surface {} (1 to {})	始めの面 {}（1〜{}）
+end surface {} (after the start surface {}, up to the image)	終わりの面 {}（始めの面 {} より後、像面まで）
+grid of {} samples (8 or more)	グリッドのサンプル数 {}（8 以上）
+power {}	パワー {}
+the beam axis does not reach surface {j}	ビームの軸が面 {j} に届きません
+the beam axis does not pass surface {j}	ビームの軸が面 {j} を通りません
+the beam axis does not reach the plane after surface {j}	ビームの軸が面 {j} の後の平面に届きません
+surface {j} has no position	面 {j} の位置が決まりません
+the chief ray does not reach surface {j}	主光線が面 {j} に届きません
+waist {} {}	ウエスト {} {}
+top hat half width {} {}	top hat の半幅 {} {}
+the beam is lost at surface {j}	ビームが面 {j} で失われました
+the beam is blocked at surface {j}	ビームが面 {j} で遮られました
+before surface {j}	面 {j} の前
+after surface {j}	面 {j} の後
+the kernel phase changes by {:.2} rad between samples (more than π/2); increase n	核の位相の標本の間の差が {:.2} rad（π/2 超え）。n を増やしてください
+the phase changes by {:.2} rad between samples; increase n	位相の標本の間の差が {:.2} rad。n を増やしてください
+the Fresnel approximation drops {:.2} rad of phase	Fresnel 近似で落とす位相が {:.2} rad
+tracing from surface {from} inside a gradient-index or birefringent medium	GRIN・複屈折の媒質の中の面 {from} からの追跡
+surfaces {from} to {last} (1 to the image)	面 {from}〜{last}（1〜像面）
+{} positions and {} directions	位置 {} 個と方向 {} 個
 Mechanical part vignetting: fraction of rays outside the part bores	機構部品のケラレ: 部品の穴の外に出た光線の割合
 Wavelength numbers (from 1, comma-separated; all wavelengths if omitted)	波長の番号（1 始まり、カンマ区切り、省略で全波長）
 Rays on a side of the pupil grid (points inside the unit circle are used)	瞳のグリッドサイズの本数（単位円の中の点を使う）

@@ -32,6 +32,7 @@ mod nan;
 pub mod plugins;
 pub mod polgrid;
 pub mod pop;
+pub mod pop_sys;
 pub mod psf;
 pub mod pupil_amp;
 pub mod raygrid;

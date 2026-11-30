@@ -304,6 +304,38 @@ impl System {
         fr.surf[0].unwrap_or(fr.obj)
     }
 
+    /// 面 from の前の媒質の中の大域の位置 p・方向 k（規格化する）の光線を、面 from から last まで追跡する
+    /// （面 from より前の面は通らない。光路長は開始位置から、交点が開始位置より後ろなら負の距離も数える）。
+    /// 物理光学の伝搬（POP）で、面の接平面の上の場に面ごとの位相を掛けるのに使う。
+    /// GRIN の媒質・異常光の板の中からは始められない
+    pub fn trace_from(
+        &self,
+        from: usize,
+        last: usize,
+        p: &[V3],
+        k: &[V3],
+        w: usize,
+    ) -> Result<Vec<RayOut>> {
+        self.check_crystals()?;
+        if from == 0 || from > last || last > self.image() {
+            invalid!("surfaces {from} to {last} (1 to the image)");
+        }
+        if p.len() != k.len() {
+            invalid!("{} positions and {} directions", p.len(), k.len());
+        }
+        let plan = batch::Plan::new_range(self, w, from, last, self.floating_clip)?;
+        let idx: Vec<usize> = (0..p.len()).collect();
+        Ok(crate::par::map(&idx, |&i| {
+            let nk = norm(k[i]);
+            let kk = if nk > 0.0 {
+                scale(k[i], 1.0 / nk)
+            } else {
+                [f64::NAN; 3]
+            };
+            batch::trace_one_plain(&plan, p[i], kk)
+        }))
+    }
+
     /// 光線の始め方 l で追跡する（波長 w、面 last まで）。rec は記録する面（[`RecSel`]、bool なら全部か無し）。
     /// 面の多い系で一部の面だけ記録すると速い
     pub fn trace_launch<'r>(

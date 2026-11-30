@@ -1,0 +1,306 @@
+//! 系をまたぐ POP（pop_sys）: 近軸ガウスビーム（ABCD の q）との一致、パワーの保存、折り返し鏡
+
+use lensbench_analysis::gauss::{gauss, Beam as GBeam};
+use lensbench_analysis::pop_sys::{pop_system, PopSysOpts, StartBeam};
+use lensbench_core::System;
+use lensbench_formats::zmx;
+
+fn sys(text: &str) -> System {
+    let raw = zmx::parse_text(text).unwrap();
+    zmx::build(&raw, &Default::default(), &[], None).unwrap()
+}
+
+const HEAD: &str =
+    "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 4\nFTYP 0 0 1 1 0 0 0\n\
+    XFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.6328 1\nPWAV 1\n\
+    SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n";
+
+fn gauss_at_image(s: &System, w0: f64) -> f64 {
+    let g = gauss(
+        s,
+        &GBeam {
+            wave: 0,
+            waist: w0,
+            surf1_to_waist: 0.0,
+            m2: 1.0,
+        },
+    )
+    .unwrap();
+    g.rows.last().unwrap().size
+}
+
+fn run(s: &System, w0: f64, n: usize) -> lensbench_analysis::pop_sys::PopSys {
+    pop_system(
+        s,
+        &StartBeam::Gauss {
+            waist: (w0, w0),
+            waist_z: (0.0, 0.0),
+            decenter: (0.0, 0.0),
+        },
+        &PopSysOpts {
+            start: 1,
+            end: s.image(),
+            n,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn paraxial_lens_matches_the_q_law() {
+    for d in [30.0, 50.0, 80.0] {
+        let s = sys(&format!(
+            "{HEAD}SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 20\n\
+             SURF 2\n  TYPE PARAXIAL\n  PARM 1 50\n  PARM 2 0\n  DISZ {d}\n\
+             SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+        ));
+        let r = run(&s, 0.3, 256);
+        let want = gauss_at_image(&s, 0.3);
+        let got = r.beam.rms_width();
+        eprintln!(
+            "d {d}: pop {got} gauss {want} power {} warn {:?}",
+            r.beam.power(),
+            r.warnings
+        );
+        assert!((got / want - 1.0).abs() < 0.01, "d {d}: {got} vs {want}");
+        assert!(
+            (r.beam.power() - 1.0).abs() < 1e-3,
+            "power {}",
+            r.beam.power()
+        );
+    }
+}
+
+#[test]
+fn slow_singlet_matches_the_paraxial_beam() {
+    for d in [60.0, 96.0, 140.0] {
+        let s = sys(&format!(
+            "{HEAD}SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 10\n\
+             SURF 2\n  TYPE STANDARD\n  CURV 0.01\n  DISZ 5\n  GLAS ___BLANK 1 0 1.5 0 0 0 0 0 0\n\
+             SURF 3\n  TYPE STANDARD\n  CURV -0.01\n  DISZ {d}\n\
+             SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+        ));
+        let r = run(&s, 1.0, 256);
+        let want = gauss_at_image(&s, 1.0);
+        let got = r.beam.rms_width();
+        eprintln!(
+            "d {d}: pop {got} gauss {want} power {} warn {:?}",
+            r.beam.power(),
+            r.warnings
+        );
+        for st in &r.steps {
+            eprintln!("  {st:?}");
+        }
+        assert!((got / want - 1.0).abs() < 0.02, "d {d}: {got} vs {want}");
+        assert!(
+            (r.beam.power() - 1.0).abs() < 2e-3,
+            "power {}",
+            r.beam.power()
+        );
+    }
+}
+
+/// 照度の実効の面積 (∫I)²/∫I²
+fn eff_area(b: &lensbench_analysis::pop::Beam) -> f64 {
+    let i = b.irradiance();
+    let s1: f64 = i.iter().sum::<f64>() * b.dx * b.dy;
+    let s2: f64 = i.iter().map(|v| v * v).sum::<f64>() * b.dx * b.dy;
+    s1 * s1 / s2
+}
+
+/// 面 1 のウエスト w0 から距離 a の薄いレンズ（焦点距離 f）を経て距離 d 先のビームの半径
+fn q_law(w0: f64, a: f64, f: f64, d: f64) -> f64 {
+    use rustfft::num_complex::Complex64;
+    let lam = 0.6328e-3;
+    let q = Complex64::new(a, std::f64::consts::PI * w0 * w0 / lam);
+    let q = 1.0 / (1.0 / q - 1.0 / f) + d;
+    let iq = 1.0 / q;
+    (-lam / (std::f64::consts::PI * iq.im)).sqrt()
+}
+
+/// 45° の折り返し鏡（座標ブレークで挟む）は、折り返さない系と同じ場
+#[test]
+fn fold_mirror_matches_the_unfolded_system() {
+    let flat = sys(&format!(
+        "{HEAD}SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 10\n\
+         SURF 2\n  TYPE PARAXIAL\n  PARM 1 50\n  PARM 2 0\n  DISZ 70\n\
+         SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+    ));
+    let fold = sys(&format!(
+        "{HEAD}SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 10\n\
+         SURF 2\n  TYPE PARAXIAL\n  PARM 1 50\n  PARM 2 0\n  DISZ 30\n\
+         SURF 3\n  TYPE COORDBRK\n  PARM 3 45\n  DISZ 0\n\
+         SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n  GLAS MIRROR 0 0\n\
+         SURF 5\n  TYPE COORDBRK\n  PARM 3 45\n  DISZ -40\n\
+         SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+    ));
+    let opts = |s: &System| PopSysOpts {
+        start: 1,
+        end: s.image(),
+        n: 128,
+        ..Default::default()
+    };
+    let sb = StartBeam::Gauss {
+        waist: (0.4, 0.25),
+        waist_z: (0.0, 0.0),
+        decenter: (0.1, 0.05),
+    };
+    let a = pop_system(&flat, &sb, &opts(&flat)).unwrap();
+    let b = pop_system(&fold, &sb, &opts(&fold)).unwrap();
+    let (ca, cb) = (a.beam.centroid(), b.beam.centroid());
+    eprintln!(
+        "flat {:?} {} {}  fold {:?} {} {}",
+        ca,
+        a.beam.rms_width(),
+        a.beam.peak(),
+        cb,
+        b.beam.rms_width(),
+        b.beam.peak()
+    );
+    assert!((a.beam.rms_width() / b.beam.rms_width() - 1.0).abs() < 2e-3);
+    // 実効の面積 (∫I)²/∫I²（ガウスなら π w_x w_y。格子の点と頂点のずれによらない）
+    let (ea, eb) = (eff_area(&a.beam), eff_area(&b.beam));
+    let (wx, wy) = (q_law(0.4, 10.0, 50.0, 70.0), q_law(0.25, 10.0, 50.0, 70.0));
+    let want = std::f64::consts::PI * wx * wy;
+    eprintln!("eff area flat {ea} fold {eb} want {want}");
+    assert!((ea / want - 1.0).abs() < 5e-3 && (eb / ea - 1.0).abs() < 2e-3);
+    assert!(
+        (ca.0 - cb.0).abs() < 1e-4 && (ca.1 - cb.1).abs() < 1e-4,
+        "{ca:?} {cb:?}"
+    );
+}
+
+/// ずらしたビームの重心は近軸の光線のとおりに動く
+#[test]
+fn decentered_beam_follows_the_paraxial_ray() {
+    let s = sys(&format!(
+        "{HEAD}SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 10\n\
+         SURF 2\n  TYPE PARAXIAL\n  PARM 1 50\n  PARM 2 0\n  DISZ 30\n\
+         SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+    ));
+    let r = pop_system(
+        &s,
+        &StartBeam::Gauss {
+            waist: (0.3, 0.3),
+            waist_z: (0.0, 0.0),
+            decenter: (0.5, -0.2),
+        },
+        &PopSysOpts {
+            start: 1,
+            end: 3,
+            n: 128,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let c = r.beam.centroid();
+    let m = 1.0 - 30.0 / 50.0;
+    assert!(
+        (c.0 - 0.5 * m).abs() < 1e-3 && (c.1 + 0.2 * m).abs() < 1e-3,
+        "{c:?}"
+    );
+}
+
+/// OpticStudio の POP（tests/pop_refs/A0/pop.json: Top Hat 半径 5.5 を面 1 から像面 8 まで、2048 標本）と比べる
+#[test]
+fn a0_top_hat_matches_opticstudio() {
+    use crate::common::root;
+    let dir = root().join("tests/pop_refs/A0");
+    let Ok(txt) = std::fs::read_to_string(dir.join("pop.json")) else {
+        return;
+    };
+    let r: serde_json::Value = serde_json::from_str(&txt).unwrap();
+    let opt = zmx::LoadOptions {
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let s = zmx::load_with(&dir.join("system.zmx"), &opt).unwrap();
+    let n: usize = std::env::var("LB_POP_N")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(256);
+    let half: f64 = std::env::var("LB_POP_HALF")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(7.0);
+    let t = std::time::Instant::now();
+    let p = pop_system(
+        &s,
+        &StartBeam::TopHat {
+            half: (5.5, 5.5),
+            decenter: (0.0, 0.0),
+        },
+        &PopSysOpts {
+            start: 1,
+            end: 8,
+            wave: 1,
+            n,
+            half: Some((half, half)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let e = &r["ends"][0];
+    eprintln!("n {n} half {half}: {:.1}s", t.elapsed().as_secs_f64());
+    for st in &p.steps {
+        eprintln!("  {} d {:.3} {:?} P {:.5} lost {:.4} w {:.4} pk {:.4e} ph {:.3} dx {:.3e} ks {:.2} fe {:.3}", st.surface, st.distance, st.method, st.power, st.lost, st.rms_width, st.peak, st.phase_step, st.dx, st.kernel_step, st.fresnel_error);
+    }
+    let b = &p.beam;
+    let num = |v: &serde_json::Value| v.as_f64().unwrap();
+    let (os_p, lb_p) = (num(&e["power"]), b.power());
+    // 照度を全パワーで割って、中心を通る x・y の断面を比べる（lensbench は双線形で OS の点へ）
+    let at = |x: f64, y: f64| -> f64 {
+        let fi = (x - b.x0) / b.dx + (b.nx as f64 - 1.0) / 2.0;
+        let fj = (y - b.y0) / b.dy + (b.ny as f64 - 1.0) / 2.0;
+        if fi < 0.0 || fj < 0.0 || fi >= (b.nx - 1) as f64 || fj >= (b.ny - 1) as f64 {
+            return 0.0;
+        }
+        let (i0, j0) = (fi as usize, fj as usize);
+        let (tx, ty) = (fi - i0 as f64, fj - j0 as f64);
+        let g = |i: usize, j: usize| b.u[j * b.nx + i].norm_sqr();
+        g(i0, j0) * (1.0 - tx) * (1.0 - ty)
+            + g(i0 + 1, j0) * tx * (1.0 - ty)
+            + g(i0, j0 + 1) * (1.0 - tx) * ty
+            + g(i0 + 1, j0 + 1) * tx * ty
+    };
+    let (nx, ny) = (
+        e["nx"].as_u64().unwrap() as usize,
+        e["ny"].as_u64().unwrap() as usize,
+    );
+    let (mx, my, dx, dy) = (
+        num(&e["min_x"]),
+        num(&e["min_y"]),
+        num(&e["dx"]),
+        num(&e["dy"]),
+    );
+    let mut worst: f64 = 0.0;
+    for (axis, line) in [(0, &e["x_line"]), (1, &e["y_line"])] {
+        let os: Vec<f64> = line
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap() / os_p)
+            .collect();
+        let m = os.iter().cloned().fold(0.0, f64::max);
+        for (k, v) in os.iter().enumerate() {
+            if *v < 1e-3 * m {
+                continue;
+            }
+            let (x, y) = if axis == 0 {
+                (mx + k as f64 * dx, my + (ny / 2) as f64 * dy)
+            } else {
+                (mx + (nx / 2) as f64 * dx, my + k as f64 * dy)
+            };
+            worst = worst.max((at(x, y) / lb_p - v).abs() / m);
+        }
+    }
+    eprintln!(
+        "lb: power {lb_p} peak/W {} | os: power {os_p} peak/W {} | worst section diff {worst}",
+        b.peak() / lb_p,
+        num(&e["peak"]) / os_p
+    );
+    // 透過は OS より 4% 少ない（絞りの縁）、断面の差は最大の 1 割以下
+    assert!((lb_p / os_p - 1.0).abs() < 0.05, "power {lb_p} vs {os_p}");
+    assert!(worst < 0.12, "section {worst}");
+}

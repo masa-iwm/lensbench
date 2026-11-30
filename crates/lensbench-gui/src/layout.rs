@@ -30,6 +30,7 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("surface-mtf", n_("Surface MTF"), false),
     ("interference", n_("Two-beam fringes"), true),
     ("pop", n_("Simple POP"), true),
+    ("pop-beam", n_("POP through the system"), false),
     ("image-sim", n_("Image simulation"), false),
     ("rays", n_("Ray table"), false),
     ("coatings", n_("Coating interfaces"), false),
@@ -93,6 +94,7 @@ pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
         "rms-map" => "RMS field map: RMS spot radius, wavefront and Strehl ratio on a grid of fields in x and y",
         "interference" => "Two-beam fringes: overlap of two configurations or states",
         "pop" => "Simple POP: irradiance of a field built from rays and propagated",
+        "pop-beam" => "POP through the system: a beam propagated surface by surface (Gaussian, top hat or from rays)",
         "image-sim" => "Image simulation: a source image through the diffraction PSF, distortion and relative illumination",
         "rays" => "Ray table: intersections, directions and optical path per surface",
         "coatings" => "Coating boundaries: every boundary (coating, media) and how it is handled",
@@ -144,7 +146,9 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
         | "vignetting" => "Image quality",
         "mtf" | "geo-mtf" | "huygens-mtf" | "mtf-field" | "mtf-focus" | "mtf-map"
         | "surface-mtf" | "psf" | "image-sim" | "encircled" | "line-spread" => "MTF / PSF",
-        "interference" | "pop" | "gaussian-beam" | "nsc" | "pst" => "Interference / propagation",
+        "interference" | "pop" | "pop-beam" | "gaussian-beam" | "nsc" | "pst" => {
+            "Interference / propagation"
+        }
         "ray-fan" | "opd-fan" | "pupil-fan" | "field-curvature" | "longitudinal"
         | "lateral-color" | "focal-shift" | "grid-distortion" | "seidel" => "Aberrations",
         "rays" | "coatings" | "coating-curve" | "info" | "elements" | "cardinal"

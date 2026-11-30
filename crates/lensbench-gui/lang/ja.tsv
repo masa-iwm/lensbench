@@ -455,6 +455,18 @@ Quadrature points	求積点の数
 Grid size	グリッドサイズ
 Pupil grid	瞳のグリッドサイズ
 Input samples	入力のサンプル数
+Grid samples	グリッドのサンプル数
+Start surface	始めの面
+End surface	終わりの面
+Beam size	ビームの大きさ
+Power	パワー
+Initial beam	初期ビーム
+Grid half width	グリッドの半幅
+Free-space method	自由空間の伝搬の方法
+Irradiance grid	放射照度のグリッド
+Waist position	ウエストの位置
+Clip at the stop	絞りで切る
+End plane	終わりの面の平面
 Field points	視野の点の数
 Points	横軸の点の数
 Pupil ray grid	瞳の光線のグリッド
@@ -942,6 +954,7 @@ Ray table	光線の表
 Irradiance	放射照度
 Irradiance [W/mm²]	放射照度 [W/mm²]
 Simple POP	簡易 POP
+POP through the system	システムをまたぐ POP
 After surface {}: {} mm · {} · power {} · RMS width {} mm	面 {} の後 {} mm · {} · パワー {} · RMS 幅 {} mm
 Columns…	列…
 Choose the columns shown in the list	一覧に出す列を選択します
@@ -1164,6 +1177,7 @@ Field MTF: MTF versus normalized field 0–1 (per frequency)	フィールド MTF
 Through-focus MTF: MTF as the image plane shifts	スルーフォーカス MTF: 像面をずらしたときの MTF
 Two-beam fringes: overlap of two configurations or states	干渉縞（2 光束）: 2 つの構成か状態の光を重ねた縞
 Simple POP: irradiance of a field built from rays and propagated	簡易 POP: 光線から作った場を伝えた放射照度
+POP through the system: a beam propagated surface by surface (Gaussian, top hat or from rays)	システムをまたぐ POP: ビーム（ガウス・top hat・光線から）を面ごとに伝える
 Ray table: intersections, directions and optical path per surface	光線の表: 面ごとの交点・方向・光路長
 Coating boundaries: every boundary (coating, media) and how it is handled	コーティングの境界: 全構成の境界（コーティング・前後の媒質）と扱い
 System data: focal length, F-number, pupils, image height, etc.	システムデータ: 焦点距離・F 値・瞳・像高など
