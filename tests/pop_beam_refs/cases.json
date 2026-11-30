@@ -1,0 +1,10 @@
+{
+  "note": "系をまたぐ POP（pop-beam）と OpticStudio の POP の照合の条件（OpticStudio 側の測定 zos-cs pop-beam が読む）。beam は POP_BEAMTYPE（0 Gaussian Waist、3 Top Hat）、params は POP_PARAM1〜（Gaussian: waist x, y, decenter x, y。Top Hat: 半径 x, y, decenter x, y）、width は始めの格子の全幅",
+  "cases": [
+    {"name": "a0_gauss", "system": "../pop_refs/A0/system.zmx", "start": 1, "ends": [1, 4, 5, 8], "wave": 2, "field": 1, "beam": 0, "params": [2.5, 2.5, 0, 0], "width": 20, "samp": 1024},
+    {"name": "a0_gauss_decenter", "system": "../pop_refs/A0/system.zmx", "start": 1, "ends": [8], "wave": 2, "field": 1, "beam": 0, "params": [2.0, 1.5, 1.0, 0.5], "width": 20, "samp": 1024},
+    {"name": "a0_gauss_field2", "system": "../pop_refs/A0/system.zmx", "start": 1, "ends": [1, 8], "wave": 2, "field": 2, "beam": 0, "params": [2.0, 2.0, 0, 0], "width": 16, "samp": 1024},
+    {"name": "a0_tophat_mid", "system": "../pop_refs/A0/system.zmx", "start": 1, "ends": [2, 4, 5, 7], "wave": 2, "field": 1, "beam": 3, "params": [5.5, 5.5, 0, 0], "width": 16, "samp": 1024},
+    {"name": "fold_gauss", "system": "fold.zmx", "start": 1, "ends": [2, 4, 6], "wave": 1, "field": 1, "beam": 0, "params": [0.4, 0.25, 0.1, 0.05], "width": 4, "samp": 512}
+  ]
+}

@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use lensbench_analysis::defs::{fields, wave};
 use lensbench_analysis::{Analysis, Cx, Meta, Saved};
 
-use super::trace::{save_beam, PopHow};
+use super::trace::{beam_sections, beam_summary, save_beam, PopHow};
 
 /// 初期ビームの種類
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -33,18 +33,18 @@ pub(super) enum BeamKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum EndHow {
-    /// Tangent plane of the end surface (its local x, y)
+    /// Plane normal to the beam axis (the chief ray of the field, or the local z axis), as in OpticStudio
     #[default]
-    Tangent,
-    /// Plane normal to the beam axis
     Normal,
+    /// Tangent plane of the end surface (its local x, y)
+    Tangent,
 }
 
 /// 系をまたぐ POP の設定
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct PopBeamParams {
-    /// Surface the initial beam starts at (on its tangent plane in the medium before it; the beam passes this surface first)
+    /// Surface the initial beam starts at (in the medium before it, normal to the chief ray of the field; the beam passes this surface first)
     #[schemars(extend("x-min" = 1))]
     pub start: usize,
     /// Surface to propagate to (the image if omitted)
@@ -79,6 +79,8 @@ pub(super) struct PopBeamParams {
     pub stop_clip: bool,
     /// Plane of the result on the end surface
     pub end_plane: EndHow,
+    /// Treat each surface as a thin phase plate (the field stays in place and only takes the ray phase; closer to OpticStudio). Off: the field moves to where the rays land, including the shift across the surface sag
+    pub thin: bool,
     /// Number of rays on a side of the pupil grid (beam rays)
     #[schemars(extend("x-min" = 2))]
     pub rays: usize,
@@ -102,7 +104,8 @@ impl Default for PopBeamParams {
             half: None,
             method: PopHow::Auto,
             stop_clip: false,
-            end_plane: EndHow::Tangent,
+            end_plane: EndHow::Normal,
+            thin: false,
             rays: 65,
             grid: false,
         }
@@ -196,6 +199,7 @@ impl Analysis for PopBeam {
                 PopHow::Direct => PopMethod::Direct,
             },
             stop_clip: p.stop_clip,
+            thin: p.thin,
             end_plane: match p.end_plane {
                 EndHow::Tangent => EndPlane::Tangent,
                 EndHow::Normal => EndPlane::Normal,
@@ -203,15 +207,6 @@ impl Analysis for PopBeam {
         };
         let r = pop_sys::pop_system(s, &sb, &o)?;
         let pb = &r.beam;
-        let summary = |b: &pop::Beam| {
-            let (cx, cy) = b.centroid();
-            json!({
-                "n": [b.nx, b.ny], "dx": b.dx, "dy": b.dy, "center": [b.x0, b.y0],
-                "pilot": { "ax": b.pilot.ax, "ay": b.pilot.ay, "curv": b.pilot.curv },
-                "power": b.power(), "peak": b.peak(), "centroid": [cx, cy],
-                "rms_width": b.rms_width(), "phase_step": b.phase_step(), "index": b.index,
-            })
-        };
         let steps: Vec<Value> = r
             .steps
             .iter()
@@ -234,8 +229,8 @@ impl Analysis for PopBeam {
             "wavelength_um": s.wavelengths[w], "beam": p.beam,
             "distance": last.map_or(0.0, |st| st.distance),
             "method": last.and_then(|st| st.method).map(|m| format!("{m:?}").to_lowercase()),
-            "input": summary(&r.start_beam),
-            "output": summary(pb),
+            "input": beam_summary(&r.start_beam),
+            "output": beam_summary(pb),
             "steps": steps,
             "x": ig.x(),
             "irradiance_x": ig.row(pb.ny / 2),
@@ -243,6 +238,7 @@ impl Analysis for PopBeam {
             "irradiance_y": colm(pb.nx / 2),
             "warnings": r.warnings,
         });
+        beam_sections(&mut v, pb);
         if p.grid {
             v["grid_irradiance"] = json!(ig.data());
         }

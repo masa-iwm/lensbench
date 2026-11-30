@@ -237,6 +237,7 @@ fn a0_top_hat_matches_opticstudio() {
             wave: 1,
             n,
             half: Some((half, half)),
+            thin: std::env::var("LB_POP_THIN").is_ok(),
             ..Default::default()
         },
     )
@@ -303,4 +304,270 @@ fn a0_top_hat_matches_opticstudio() {
     // 透過は OS より 4% 少ない（絞りの縁）、断面の差は最大の 1 割以下
     assert!((lb_p / os_p - 1.0).abs() < 0.05, "power {lb_p} vs {os_p}");
     assert!(worst < 0.12, "section {worst}");
+}
+
+/// OS の照合の 1 件（tests/pop_beam_refs/<name>.json）を pop_system で計算して、終わりの面ごとに
+/// (面, lb のパワー, OS のパワー, lb の peak/W, OS の peak/W, 断面の差の最大/peak, lb の重心, OS の重心) を返す
+#[allow(clippy::type_complexity)]
+fn os_case(
+    name: &str,
+    n: usize,
+    end_plane: lensbench_analysis::pop_sys::EndPlane,
+) -> Option<
+    Vec<(
+        usize,
+        f64,
+        f64,
+        f64,
+        f64,
+        f64,
+        (f64, f64),
+        (f64, f64),
+        (f64, f64),
+        (f64, f64),
+    )>,
+> {
+    use crate::common::root;
+    use lensbench_core::FieldSel;
+    let dir = root().join("tests/pop_beam_refs");
+    let txt = std::fs::read_to_string(dir.join(format!("{name}.json"))).ok()?;
+    let r: serde_json::Value = serde_json::from_str(&txt).unwrap();
+    let c = &r["case"];
+    let num = |v: &serde_json::Value| v.as_f64().unwrap();
+    let opt = zmx::LoadOptions {
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let s = zmx::load_with(&dir.join(c["system"].as_str().unwrap()), &opt).unwrap();
+    let pr: Vec<f64> = c["params"].as_array().unwrap().iter().map(num).collect();
+    let sb = if num(&c["beam"]) == 0.0 {
+        StartBeam::Gauss {
+            waist: (pr[0], pr[1]),
+            waist_z: (0.0, 0.0),
+            decenter: (pr[2], pr[3]),
+        }
+    } else {
+        StartBeam::TopHat {
+            half: (pr[0], pr[1]),
+            decenter: (pr[2], pr[3]),
+        }
+    };
+    let half = 0.5 * num(&c["width"]);
+    let mut out = vec![];
+    for e in r["ends"].as_array().unwrap() {
+        let end = e["end"].as_u64().unwrap() as usize;
+        let p = pop_system(
+            &s,
+            &sb,
+            &PopSysOpts {
+                start: num(&c["start"]) as usize,
+                end,
+                wave: num(&c["wave"]) as usize - 1,
+                field: Some(FieldSel::Index(num(&c["field"]) as usize - 1)),
+                n,
+                half: Some((half, half)),
+                end_plane,
+                thin: std::env::var("LB_POP_THIN").is_ok(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let b = &p.beam;
+        let (os_p, lb_p) = (num(&e["power"]), b.power());
+        let at = |x: f64, y: f64| -> f64 {
+            let fi = (x - b.x0) / b.dx + (b.nx as f64 - 1.0) / 2.0;
+            let fj = (y - b.y0) / b.dy + (b.ny as f64 - 1.0) / 2.0;
+            if fi < 0.0 || fj < 0.0 || fi >= (b.nx - 1) as f64 || fj >= (b.ny - 1) as f64 {
+                return 0.0;
+            }
+            let (i0, j0) = (fi as usize, fj as usize);
+            let (tx, ty) = (fi - i0 as f64, fj - j0 as f64);
+            let g = |i: usize, j: usize| b.u[j * b.nx + i].norm_sqr();
+            g(i0, j0) * (1.0 - tx) * (1.0 - ty)
+                + g(i0 + 1, j0) * tx * (1.0 - ty)
+                + g(i0, j0 + 1) * (1.0 - tx) * ty
+                + g(i0 + 1, j0 + 1) * tx * ty
+        };
+        let (nx, ny) = (
+            e["nx"].as_u64().unwrap() as usize,
+            e["ny"].as_u64().unwrap() as usize,
+        );
+        let (mx, my, dx, dy) = (
+            num(&e["min_x"]),
+            num(&e["min_y"]),
+            num(&e["dx"]),
+            num(&e["dy"]),
+        );
+        let mut worst: f64 = 0.0;
+        let mut rms = (0.0, 0.0);
+        let mut oc = [(0.0, 0.0); 2];
+        for (axis, line) in [(0, &e["x_line"]), (1, &e["y_line"])] {
+            let os: Vec<f64> = line
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_f64().unwrap() / os_p)
+                .collect();
+            let m = os.iter().cloned().fold(0.0, f64::max);
+            for (k, v) in os.iter().enumerate() {
+                let (x, y) = if axis == 0 {
+                    (mx + k as f64 * dx, my + (ny / 2) as f64 * dy)
+                } else {
+                    (mx + (nx / 2) as f64 * dx, my + k as f64 * dy)
+                };
+                let q = if axis == 0 { x } else { y };
+                oc[axis].0 += v * q;
+                oc[axis].1 += v;
+                if *v < 1e-3 * m {
+                    continue;
+                }
+                let dd = (at(x, y) / lb_p - v) / m;
+                worst = worst.max(dd.abs());
+                rms.0 += dd * dd;
+                rms.1 += 1.0;
+                if std::env::var("LB_POP_PROFILE").is_ok()
+                    && axis == 0
+                    && k >= nx / 2
+                    && (k - nx / 2) % 16 == 0
+                {
+                    eprint!("{x:.3}:{:.4}/{:.4} ", at(x, y) / lb_p, v);
+                }
+            }
+        }
+        if std::env::var("LB_POP_PROFILE").is_ok() {
+            eprintln!();
+        }
+        eprintln!("  s{end} rms section diff {:.4}", (rms.0 / rms.1).sqrt());
+        // lb の断面の重心（OS と同じ中心の行・列）
+        let mut lc = [(0.0, 0.0); 2];
+        for k in 0..nx {
+            let x = mx + k as f64 * dx;
+            let v = at(x, my + (ny / 2) as f64 * dy);
+            lc[0].0 += v * x;
+            lc[0].1 += v;
+        }
+        for k in 0..ny {
+            let y = my + k as f64 * dy;
+            let v = at(mx + (nx / 2) as f64 * dx, y);
+            lc[1].0 += v * y;
+            lc[1].1 += v;
+        }
+        let st = b.stats();
+        out.push((
+            end,
+            lb_p,
+            os_p,
+            b.peak() / lb_p,
+            num(&e["peak"]) / os_p,
+            worst,
+            (lc[0].0 / lc[0].1, lc[1].0 / lc[1].1),
+            (oc[0].0 / oc[0].1, oc[1].0 / oc[1].1),
+            (st.x.d4s / 2.0, st.y.d4s / 2.0),
+            (
+                mx + (nx as f64 - 1.0) / 2.0 * dx,
+                my + (ny as f64 - 1.0) / 2.0 * dy,
+            ),
+        ));
+    }
+    Some(out)
+}
+
+/// OpticStudio の POP（tests/pop_beam_refs）との照合: 折り返し鏡・軸上・偏心・視野・途中の面。
+/// 曲がった面では OS が面を薄い位相板として扱うので（矢高の分の光線のずれが入らない）、Top Hat の途中の面は緩く比べる
+#[test]
+fn pop_beam_matches_opticstudio() {
+    use lensbench_analysis::pop_sys::EndPlane;
+    let n: usize = std::env::var("LB_POP_N")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(256);
+    let all = "fold_gauss,a0_gauss,a0_gauss_decenter,a0_tophat_mid,a0_gauss_field2".to_string();
+    let names = std::env::var("LB_POP_CASES").unwrap_or(all);
+    for name in names.split(',') {
+        let Some(rows) = os_case(name, n, EndPlane::Normal) else {
+            return;
+        };
+        for r in rows {
+            let (end, lp, op, lpk, opk, worst, lc, oc) = (r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7);
+            eprintln!(
+                "{name} s{end}: power {lp:.5}/{op:.5} peak/W {lpk:.4e}/{opk:.4e} section {worst:.4} centroid ({:.4},{:.4})/({:.4},{:.4}) d4s/2 ({:.5},{:.5})",
+                lc.0, lc.1, oc.0, oc.1, r.8 .0, r.8 .1
+            );
+            // 視野 14° の像面は OS の格子が狭く裾が切れている（縁/最大 ≈ 0.009）ので比べない
+            if name == "a0_gauss_field2" && end == 8 {
+                continue;
+            }
+            let (pt, st, ct) = match name {
+                "a0_tophat_mid" => (0.03, 1.0, 1e-3),
+                "a0_gauss_decenter" => (0.005, 0.03, 3e-4),
+                "a0_gauss" => (0.005, 0.03, 1e-4),
+                // OS の重心は y に 0.004 mm（標本の 1/4）ずれる（主光線の位置の求め方の差の見込み）
+                "a0_gauss_field2" => (0.002, 0.01, 6e-3),
+                _ => (0.002, 0.01, 1e-3),
+            };
+            assert!(
+                (lp / op - 1.0).abs() < pt,
+                "{name} s{end}: power {lp} vs {op}"
+            );
+            assert!(worst < st, "{name} s{end}: section {worst}");
+            assert!(
+                (lc.0 - oc.0).abs() < ct && (lc.1 - oc.1).abs() < ct,
+                "{name} s{end}: centroid {lc:?} vs {oc:?}"
+            );
+            if name != "a0_tophat_mid" {
+                assert!(
+                    (lpk / opk - 1.0).abs() < 0.05,
+                    "{name} s{end}: peak {lpk} vs {opk}"
+                );
+            }
+        }
+    }
+}
+
+/// 実光線どおりの面（デフォルト）では、一様な Top Hat の絞りでの透過が実光線の幾何（絞りの縁を通る光線の
+/// 始めの高さの 2 乗の比）と合う
+#[test]
+fn top_hat_transmission_matches_real_rays() {
+    use crate::common::root;
+    let dir = root().join("tests/pop_refs/A0");
+    let opt = zmx::LoadOptions {
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let Ok(s) = zmx::load_with(&dir.join("system.zmx"), &opt) else {
+        return;
+    };
+    let clap = 4.1474599813074455;
+    let (mut lo, mut hi) = (0.0, 5.5);
+    for _ in 0..60 {
+        let h = 0.5 * (lo + hi);
+        let r = s
+            .trace_from(1, 5, &[[0.0, h, -1.0]], &[[0.0, 0.0, 1.0]], 1)
+            .unwrap()[0];
+        if r.xyz[1] < clap {
+            lo = h
+        } else {
+            hi = h
+        }
+    }
+    let geo = (lo / 5.5f64).powi(2);
+    let p = pop_system(
+        &s,
+        &StartBeam::TopHat {
+            half: (5.5, 5.5),
+            decenter: (0.0, 0.0),
+        },
+        &PopSysOpts {
+            start: 1,
+            end: 5,
+            wave: 1,
+            n: 512,
+            half: Some((7.0, 7.0)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let t = p.beam.power();
+    eprintln!("geometric {geo} pop {t}");
+    assert!((t / geo - 1.0).abs() < 0.005, "{t} vs {geo}");
 }

@@ -1,5 +1,6 @@
 //! figures の試験（figures.rs から分けた）
 use super::*;
+use crate::figures_pop::pop_grid;
 
 #[test]
 fn params_and_freqs() {

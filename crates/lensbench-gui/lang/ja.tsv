@@ -467,6 +467,7 @@ Irradiance grid	放射照度のグリッド
 Waist position	ウエストの位置
 Clip at the stop	絞りで切る
 End plane	終わりの面の平面
+Thin surfaces	面を薄い位相板に
 Field points	視野の点の数
 Points	横軸の点の数
 Pupil ray grid	瞳の光線のグリッド
@@ -956,6 +957,7 @@ Irradiance [W/mm²]	放射照度 [W/mm²]
 Simple POP	簡易 POP
 POP through the system	システムをまたぐ POP
 After surface {}: {} mm · {} · power {} · RMS width {} mm	面 {} の後 {} mm · {} · パワー {} · RMS 幅 {} mm
+D4σ {} mm · M² {} · waist {} mm at {} mm · 86% encircled radius {} mm	D4σ {} mm · M² {} · くびれ {} mm（{} mm 先） · 86% 包囲半径 {} mm
 Columns…	列…
 Choose the columns shown in the list	一覧に出す列を選択します
 Coarse prescreen	粗い事前選別

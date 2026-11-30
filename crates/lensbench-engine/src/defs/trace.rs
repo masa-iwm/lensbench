@@ -372,15 +372,6 @@ impl Analysis for Pop {
                 r.fresnel_error
             ));
         }
-        let summary = |b: &pop::Beam| {
-            let (cx, cy) = b.centroid();
-            json!({
-                "n": [b.nx, b.ny], "dx": b.dx, "dy": b.dy, "center": [b.x0, b.y0],
-                "pilot": { "ax": b.pilot.ax, "ay": b.pilot.ay, "curv": b.pilot.curv },
-                "power": b.power(), "peak": b.peak(), "centroid": [cx, cy],
-                "rms_width": b.rms_width(), "phase_step": b.phase_step(),
-            })
-        };
         let ig = pb.irradiance_grid();
         let colm = |i: usize| -> Vec<f64> { ig.rows().map(|r| r[i]).collect() };
         let mut v = json!({
@@ -389,8 +380,8 @@ impl Analysis for Pop {
             "distance": d, "method": format!("{:?}", r.method).to_lowercase(),
             "rays_used": rb.used, "rays_traced": rb.traced,
             "aperture": rb.aperture.map(|a| format!("{a:?}")),
-            "input": summary(b),
-            "output": summary(pb),
+            "input": beam_summary(b),
+            "output": beam_summary(pb),
             "kernel_step": r.kernel_step, "fresnel_error": r.fresnel_error,
             "x": ig.x(),
             "irradiance_x": ig.row(pb.ny / 2),
@@ -398,6 +389,7 @@ impl Analysis for Pop {
             "irradiance_y": colm(pb.nx / 2),
             "warnings": warnings,
         });
+        beam_sections(&mut v, pb);
         if p.grid {
             v["grid_irradiance"] = json!(ig.data());
         }
@@ -406,6 +398,51 @@ impl Analysis for Pop {
     fn save(&self, out: &PopOut, path: &Path) -> Option<Result<Saved>> {
         Some(save_beam(&out.v, &out.beam, path))
     }
+}
+
+/// POP の場の要約（格子・パイロット・パワー・重心・幅、ISO 11146 の D4σ・M²・くびれ）
+pub(super) fn beam_summary(b: &pop::Beam) -> Value {
+    let (cx, cy) = b.centroid();
+    let st = b.stats();
+    let ax = |f: fn(&lensbench_analysis::pop_stats::AxisStats) -> f64| [f(&st.x), f(&st.y)];
+    json!({
+        "n": [b.nx, b.ny], "dx": b.dx, "dy": b.dy, "center": [b.x0, b.y0],
+        "pilot": { "ax": b.pilot.ax, "ay": b.pilot.ay, "curv": b.pilot.curv },
+        "power": b.power(), "peak": b.peak(), "centroid": [cx, cy],
+        "rms_width": b.rms_width(), "phase_step": b.phase_step(), "index": b.index,
+        "d4s": ax(|a| a.d4s), "m2": ax(|a| a.m2),
+        "waist_z": ax(|a| a.waist_z), "waist": ax(|a| a.waist),
+        "rayleigh": ax(|a| a.rayleigh), "divergence": ax(|a| a.div), "tilt": ax(|a| a.tilt),
+    })
+}
+
+/// 結果に包囲エネルギーと断面の位相（パイロットを除く、断面に沿ってつなげた rad、照度が最大の 1e-3 倍未満は null）を足す
+pub(super) fn beam_sections(v: &mut Value, pb: &pop::Beam) {
+    let e = pb.encircled(201);
+    v["encircled"] = json!({
+        "center": [e.center.0, e.center.1], "r": e.r, "fraction": e.frac,
+        "r50": e.radius_at(0.5), "r86": e.radius_at(1.0 - (-2.0f64).exp()), "r95": e.radius_at(0.95),
+    });
+    let th = 1e-3 * pb.peak();
+    let sect = |it: &mut dyn Iterator<Item = lensbench_core::coating::C64>| -> Vec<Option<f64>> {
+        let mut prev: Option<f64> = None;
+        it.map(|c| {
+            if c.norm_sqr() < th {
+                prev = None;
+                return None;
+            }
+            let mut a = c.arg();
+            if let Some(q) = prev {
+                a += (2.0 * PI) * ((q - a) / (2.0 * PI)).round();
+            }
+            prev = Some(a);
+            Some(a)
+        })
+        .collect()
+    };
+    let (nx, ny) = (pb.nx, pb.ny);
+    v["phase_x"] = json!(sect(&mut (0..nx).map(|i| pb.u[(ny / 2) * nx + i])));
+    v["phase_y"] = json!(sect(&mut (0..ny).map(|j| pb.u[j * nx + nx / 2])));
 }
 
 /// POP の場を保存する（json は要約に格子を足す、ほかは x・y・照度・位相の表）

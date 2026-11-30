@@ -81,11 +81,11 @@ pub enum StartBeam {
 /// 終わりの面での場の置き方
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EndPlane {
-    /// 面の接平面（局所座標の x・y。OpticStudio の POP の表示と同じ）
+    /// 軸の光線（視野の主光線、視野が無ければ局所 z の軸）に垂直で交点を通る平面（OpticStudio の POP の表示と同じ）
     #[default]
-    Tangent,
-    /// 軸の光線に垂直な平面（交点を通る）
     Normal,
+    /// 面の接平面（局所座標の x・y）
+    Tangent,
 }
 
 /// 系をまたぐ伝搬の設定
@@ -95,7 +95,8 @@ pub struct PopSysOpts {
     pub start: usize,
     /// 終わりの面（その面の後の媒質の中）
     pub end: usize,
-    /// ビームの中心と向きを合わせる視野（主光線が始めの面の接平面を通る点と、面の前の向き）。None なら面の局所 z の軸の上
+    /// ビームの軸にする視野の主光線（初期ビームは始めの面の前で主光線に垂直な平面の上、主光線が面の接平面を通る点に置く）。
+    /// None なら面の局所 z の軸の上（接平面の上）
     pub field: Option<FieldSel>,
     /// 波長の番号（0 始まり）
     pub wave: usize,
@@ -110,6 +111,9 @@ pub struct PopSysOpts {
     /// 開口の無い絞り面で、絞り半径の円を開口として掛ける（既定 false: OpticStudio の POP と同じく明示の開口だけ）
     pub stop_clip: bool,
     pub end_plane: EndPlane,
+    /// 面を薄い位相板として扱う（場を入力の点のまま、位相だけ光線の光路長から。OpticStudio の POP に近い）。
+    /// false（デフォルト）は光線の着地点へ場を写す（面の矢高の分の光線の横のずれも入る）
+    pub thin: bool,
 }
 
 impl Default for PopSysOpts {
@@ -124,7 +128,8 @@ impl Default for PopSysOpts {
             power: 1.0,
             method: PopMethod::Auto,
             stop_clip: false,
-            end_plane: EndPlane::Tangent,
+            end_plane: EndPlane::Normal,
+            thin: false,
         }
     }
 }
@@ -195,6 +200,9 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
     }
     let (mut b, mut pl) = start_beam(s, sb, o)?;
     let start_beam = b.clone();
+    // 結果の座標の軸にする光線（視野の主光線。初期ビームの格子の中心からパイロットの向き）。面ごとの出射側の平面は
+    // この光線に垂直で交点を通る（ビームの格子の中心は伝搬で傾きの向きに動くので別に持つ）
+    let mut chief = (pl.point(b.x0, b.y0), pl.dir(b.pilot.ax, b.pilot.ay));
     let mut steps = Vec::new();
     let mut warnings = Vec::new();
     let w = o.wave;
@@ -252,7 +260,8 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
         } else {
             EndPlane::Normal
         };
-        let (nb, npl) = transfer(s, j, w, &b, &pl, target, o.stop_clip)?;
+        let (nb, npl, nc) = transfer(s, j, w, &b, &pl, chief, target, o.stop_clip, o.thin)?;
+        chief = nc;
         b = nb;
         pl = npl;
         st.power = b.power();
@@ -283,6 +292,19 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
     })
 }
 
+/// 単位ベクトル a を b に移す最小の回転を v に掛ける（a = −b なら v のまま）
+fn rotate_to(v: V3, a: V3, b: V3) -> V3 {
+    let c = dot(a, b);
+    if c <= -1.0 + 1e-12 {
+        return v;
+    }
+    let ax = cross(a, b);
+    add(
+        add(scale(v, c), cross(ax, v)),
+        scale(ax, dot(ax, v) / (1.0 + c)),
+    )
+}
+
 /// 面 j の前の空間で、面の局所 z の伝搬の向き（+1 / −1。面 j の前の鏡の数の偶奇）
 fn start_dir(s: &System, j: usize) -> f64 {
     let m = (1..j)
@@ -309,8 +331,9 @@ fn start_beam(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<(Beam, Plane
     let wl = s.wavelengths[w] * 1e-3;
     let lam = wl / n;
     let mut dir = start_dir(s, j);
-    // ビームの中心と向き（局所座標）: 主光線が面 j の前で接平面を通る点と向き
-    let (mut c, mut a) = ((0.0, 0.0), (0.0, 0.0));
+    // ビームの軸: 主光線が面 j の前で接平面を通る点と向き（格子の中心とパイロットの向き。偏心は格子の中でずらす）
+    let (c, a) = ((0.0, 0.0), (0.0, 0.0));
+    let mut pl0 = None;
     if let (Some(fs), false) = (o.field, matches!(sb, StartBeam::Rays(_))) {
         let t = s.try_trace(fs, &[0.0], &[0.0], Some(w), Some(j), false)?;
         let r = &t.rays[0];
@@ -330,17 +353,23 @@ fn start_beam(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<(Beam, Plane
             invalid!("the chief ray does not reach surface {j}");
         }
         let q = add(p0, scale(k0, dot(sub(f.o, p0), z) / den));
-        let q = sub(q, f.o);
-        c = (dot(q, col(&f.r, 0)), dot(q, col(&f.r, 1)));
-        a = (dot(k0, col(&f.r, 0)), dot(k0, col(&f.r, 1)));
         dir = den.signum();
+        // 主光線に垂直な平面（局所の x・y を z → 主光線の最小の回転で回したもの）
+        let k0 = normalize(k0);
+        let zd = scale(z, dir);
+        pl0 = Some(Plane {
+            o: q,
+            ex: rotate_to(col(&f.r, 0), zd, k0),
+            ey: rotate_to(col(&f.r, 1), zd, k0),
+            ez: k0,
+        });
     }
-    let pl = Plane {
+    let pl = pl0.unwrap_or(Plane {
         o: f.o,
         ex: col(&f.r, 0),
         ey: col(&f.r, 1),
         ez: scale(col(&f.r, 2), dir),
-    };
+    });
     let pilot = Pilot {
         ax: a.0,
         ay: a.1,
@@ -365,13 +394,14 @@ fn start_beam(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<(Beam, Plane
             let wz = |iq: C64| (-lam / (PI * iq.im)).sqrt();
             let (wx, wy) = (wz(ix), wz(iy));
             let curv = 0.5 * (ix.re + iy.re);
-            let half = o.half.unwrap_or((4.0 * wx.max(wy), 4.0 * wx.max(wy)));
+            let hw = 4.0 * wx.max(wy) + decenter.0.abs().max(decenter.1.abs());
+            let half = o.half.unwrap_or((hw, hw));
             let x0 = c.0 + decenter.0;
             let y0 = c.1 + decenter.1;
             let mut b = Beam::from_fn(
                 (nn, nn),
                 (2.0 * half.0 / nn as f64, 2.0 * half.1 / nn as f64),
-                (x0, y0),
+                c,
                 wl,
                 n,
                 Pilot { curv, ..pilot },
@@ -391,7 +421,8 @@ fn start_beam(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<(Beam, Plane
                 invalid!("top hat half width {} {}", h.0, h.1);
             }
             let circ = matches!(sb, StartBeam::TopHat { .. });
-            let half = o.half.unwrap_or((2.0 * h.0.max(h.1), 2.0 * h.0.max(h.1)));
+            let hw = 2.0 * h.0.max(h.1) + decenter.0.abs().max(decenter.1.abs());
+            let half = o.half.unwrap_or((hw, hw));
             let x0 = c.0 + decenter.0;
             let y0 = c.1 + decenter.1;
             let ap = if circ {
@@ -412,7 +443,7 @@ fn start_beam(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<(Beam, Plane
             let mut b = Beam::from_fn(
                 (nn, nn),
                 (2.0 * half.0 / nn as f64, 2.0 * half.1 / nn as f64),
-                (x0, y0),
+                c,
                 wl,
                 n,
                 pilot,
@@ -616,15 +647,18 @@ fn clip_aperture(s: &System, j: usize, stop_clip: bool) -> Option<Aperture> {
 }
 
 /// 面 j を通す（場は面 j の頂点付近の平面 pl の上、面の前の媒質の中）
+#[allow(clippy::too_many_arguments)]
 fn transfer(
     s: &System,
     j: usize,
     w: usize,
     b: &Beam,
     pl: &Plane,
+    chief: (V3, V3),
     target: EndPlane,
     stop_clip: bool,
-) -> Result<(Beam, Plane)> {
+    thin: bool,
+) -> Result<(Beam, Plane, (V3, V3))> {
     let (nx, ny) = (b.nx, b.ny);
     let np = nx * ny;
     let k0 = 2.0 * PI / b.wl;
@@ -678,29 +712,34 @@ fn transfer(
             ks.push(pl.dir(ax, ay));
         }
     }
-    // 最後に軸の光線（格子の中心からパイロットの向き）
+    // 最後に格子の中心の光線（パイロットの向き）と主光線
     ps.push(pl.point(b.x0, b.y0));
     ks.push(pl.dir(p.ax, p.ay));
+    ps.push(chief.0);
+    ks.push(chief.1);
     let outs = s.trace_from(j, j, &ps, &ks, w)?;
     let ax = outs[np];
-    if !ax.status.is_ok() {
+    let ch = outs[np + 1];
+    if !ax.status.is_ok() || !ch.status.is_ok() {
         invalid!("the beam axis does not pass surface {j}");
     }
-    let kin = ks[np];
-    let kout = ax.k;
+    let kin = ks[np + 1];
+    let kout = ch.k;
     // 出射側の平面
     let npl = match target {
         EndPlane::Normal => {
             let ez = normalize(kout);
-            let nrm = sub(scale(kout, n2), scale(kin, b.index));
+            let ki = normalize(kin);
+            // 鏡では基底を鏡映（左手系になる）、屈折では入射の向き → 出射の向きの最小の回転
+            let nrm = sub(ez, ki);
             let nn = norm(nrm);
-            let reflect = nn > 1e-12 && dot(kin, nrm) * dot(kout, nrm) < 0.0;
+            let reflect = s.surfaces[j].is_mirror() && nn > 1e-12;
             let tr = |v: V3| {
                 if reflect {
                     let u = scale(nrm, 1.0 / nn);
                     sub(v, scale(u, 2.0 * dot(v, u)))
                 } else {
-                    v
+                    rotate_to(v, ki, ez)
                 }
             };
             let ex = tr(pl.ex);
@@ -709,7 +748,7 @@ fn transfer(
             let ey = sub(ey, scale(ez, dot(ey, ez)));
             let ey = normalize(sub(ey, scale(ex, dot(ey, ex))));
             Plane {
-                o: ax.p,
+                o: ch.p,
                 ex,
                 ey,
                 ez,
@@ -750,7 +789,7 @@ fn transfer(
     };
     let mut lx = vec![f64::NAN; np];
     let mut ly = vec![f64::NAN; np];
-    let mut sm = vec![0.0; np];
+    let mut sm = vec![f64::NAN; np];
     let mut amp = vec![0.0; np];
     let mut ph = vec![0.0; np];
     let mut good = vec![false; np];
@@ -770,6 +809,16 @@ fn transfer(
             };
             lx[q] = x2;
             ly[q] = y2;
+            let mut l = l;
+            if thin {
+                // 薄い位相板: 場は入力の点のまま（軸の着地点に合わせて平行に移す）、光路長は出射の波面に沿って
+                // 着地点から入力の点の位置へ戻す
+                let (tx, ty) = (x - b.x0 + xa, y - b.y0 + ya);
+                let kk = outs[q].k;
+                l -= n2 * (dot(kk, npl.ex) * (x2 - tx) + dot(kk, npl.ey) * (y2 - ty));
+                lx[q] = tx;
+                ly[q] = ty;
+            }
             // 全体の光路長 = 入力のパイロットの光路長 + 光線の光路長
             sm[q] = b.pilot_phase(x, y) / k0 + l;
             amp[q] = b.u[q].norm() * cov;
@@ -906,7 +955,7 @@ fn transfer(
         }
     });
     o.w = o.rms_width();
-    Ok((o, npl))
+    Ok((o, npl, (ch.p, ch.k)))
 }
 
 /// 中心のまわりの写像の傾き [∂x/∂i, ∂x/∂j, ∂y/∂i, ∂y/∂j]（中心に近い通った点の差分）

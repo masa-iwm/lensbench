@@ -2175,8 +2175,9 @@ Uniform ellipse (radii given by waist; the Top Hat of OpticStudio)	一様な楕�
 Uniform rectangle (half widths given by waist)	一様な矩形（半幅は waist）
 Field built from real rays on the start surface (the simple POP)	始めの面で実光線から作った場（簡易 POP と同じ）
 Tangent plane of the end surface (its local x, y)	終わりの面の接平面（その面のローカル x・y）
-Plane normal to the beam axis	ビームの軸に垂直な平面
-Surface the initial beam starts at (on its tangent plane in the medium before it; the beam passes this surface first)	初期ビームを置く面（接平面の上、その面の前の媒質の中。まずこの面を通す）
+Plane normal to the beam axis (the chief ray of the field, or the local z axis), as in OpticStudio	ビームの軸（視野の主光線、なければローカル z の軸）に垂直な平面（OpticStudio と同じ）
+Treat each surface as a thin phase plate (the field stays in place and only takes the ray phase; closer to OpticStudio). Off: the field moves to where the rays land, including the shift across the surface sag	面を薄い位相板として扱う（場はその場のまま、光線の位相だけを足す。OpticStudio に近い）。オフなら光線の着地点へ場を移す（面の矢高の分のずれも入る）
+Surface the initial beam starts at (in the medium before it, normal to the chief ray of the field; the beam passes this surface first)	初期ビームを置く面（その面の前の媒質の中、視野の主光線に垂直。まずこの面を通す）
 Surface to propagate to (the image if omitted)	伝える先の面（省略で像面）
 Initial beam	初期ビーム
 Waist radius x[,y] (gauss), radius x[,y] (top-hat) or half width x[,y] (top-hat-rect)	ウエストの半径 x[,y]（gauss）、半径 x[,y]（top-hat）、半幅 x[,y]（top-hat-rect）
