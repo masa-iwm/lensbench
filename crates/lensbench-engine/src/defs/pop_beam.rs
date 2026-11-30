@@ -1,9 +1,10 @@
 //! 系をまたぐ POP（pop-beam）: 初期ビームを始めの面に置き、終わりの面まで面ごとに伝える
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use lensbench_analysis::pop::{self, PopMethod, RayBeamOpts};
 use lensbench_analysis::pop_sys::{self, EndPlane, PopSysOpts, StartBeam};
+use lensbench_analysis::zbf;
 use lensbench_core::{Error, FieldSel, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,8 @@ pub(super) enum BeamKind {
     TopHatRect,
     /// Field built from real rays on the start surface (the simple POP)
     Rays,
+    /// Field read from an OpticStudio beam file (ZBF, binary; beam_file), centered on the chief ray of the start surface
+    File,
 }
 
 /// 終わりの面での場の平面
@@ -90,6 +93,9 @@ pub(super) struct PopBeamParams {
     /// Tilt of the fiber axis x,y (direction cosines)
     #[schemars(length(min = 2, max = 2))]
     pub fiber_tilt: Vec<f64>,
+    /// Beam file (ZBF) for beam file
+    #[schemars(extend("x-kind" = "path"))]
+    pub beam_file: Option<PathBuf>,
     /// Number of rays on a side of the pupil grid (beam rays)
     #[schemars(extend("x-min" = 2))]
     pub rays: usize,
@@ -118,6 +124,7 @@ impl Default for PopBeamParams {
             fiber: None,
             fiber_decenter: vec![0.0, 0.0],
             fiber_tilt: vec![0.0, 0.0],
+            beam_file: None,
             rays: 65,
             grid: false,
         }
@@ -163,7 +170,7 @@ impl Analysis for PopBeam {
         Meta {
             name: "pop-beam",
             about: "POP through the system: a beam propagated surface by surface",
-            help: "Physical optics propagation through the system: place an initial beam (gauss, top-hat, or a field from rays) on the start surface and propagate it through the start surface to the end surface, with free-space diffraction between surfaces and a ray-traced phase at each surface (apertures, mirrors and coordinate breaks included); the irradiance on the end surface and a record per surface. --save writes the grid (csv, npz) or everything (json)",
+            help: "Physical optics propagation through the system: place an initial beam (gauss, top-hat, a field from rays, or a beam file) on the start surface and propagate it through the start surface to the end surface, with free-space diffraction between surfaces and a ray-traced phase at each surface (apertures, mirrors and coordinate breaks included); the irradiance on the end surface and a record per surface. --save writes the grid (csv, npz), everything (json) or the field as an OpticStudio beam file (zbf)",
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &PopBeamParams) -> Result<PopBeamOut> {
@@ -173,6 +180,7 @@ impl Analysis for PopBeam {
             Some(f) => Some(FieldSel::Index(fields(s, Some(f))?[0])),
             None => None,
         };
+        let mut file_warn = None;
         let sb = match p.beam {
             BeamKind::Gauss => StartBeam::Gauss {
                 waist: pair(&p.waist, "waist")?,
@@ -191,6 +199,24 @@ impl Analysis for PopBeam {
                 rays: p.rays,
                 ..Default::default()
             }),
+            BeamKind::File => {
+                let Some(path) = &p.beam_file else {
+                    return Err(Error::Invalid("beam file needs beam_file".into()));
+                };
+                let mut b = zbf::read_zbf(path, 1.0)?.beam;
+                let (dx, dy) = pair(&p.decenter, "decenter")?;
+                b.x0 += dx;
+                b.y0 += dy;
+                let wl = s.wavelengths[w] * 1e-3;
+                if ((b.wl - wl) / wl).abs() > 1e-6 {
+                    file_warn = Some(format!(
+                        "the beam file is for {:.6} µm; it is propagated at the system wavelength {:.6} µm",
+                        b.wl * 1e3,
+                        s.wavelengths[w]
+                    ));
+                }
+                StartBeam::Beam(b)
+            }
         };
         let o = PopSysOpts {
             start: p.start,
@@ -217,7 +243,8 @@ impl Analysis for PopBeam {
                 EndHow::Normal => EndPlane::Normal,
             },
         };
-        let r = pop_sys::pop_system(s, &sb, &o)?;
+        let mut r = pop_sys::pop_system(s, &sb, &o)?;
+        r.warnings.extend(file_warn);
         let pb = &r.beam;
         let steps: Vec<Value> = r
             .steps
@@ -282,6 +309,20 @@ impl Analysis for PopBeam {
         Ok(PopBeamOut { v, beam: r.beam })
     }
     fn save(&self, out: &PopBeamOut, path: &Path) -> Option<Result<Saved>> {
+        if path
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("zbf"))
+        {
+            // 結果の平面は伝搬の向きを +z とする（鏡の後も）。効率はファイバ結合を計算していれば書く
+            let f = |k: &str| out.v["fiber"][k].as_f64().unwrap_or(0.0);
+            return Some(
+                zbf::write_zbf(&out.beam, path, 1.0, f("receiver"), f("system")).map(|_| {
+                    let mut v = out.v.clone();
+                    v["written"] = json!(path.display().to_string());
+                    Saved::Written(v)
+                }),
+            );
+        }
         Some(save_beam(&out.v, &out.beam, path))
     }
 }

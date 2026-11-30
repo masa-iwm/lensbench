@@ -2169,11 +2169,12 @@ Don't apply the surface aperture	面の開口を掛けない
 Number of samples on a side of the output grid (same as the input if omitted)	出力グリッドの一辺のサンプル数（省略で入力と同じ）
 Also include the output irradiance grid in the result (grid_irradiance, index j·nx + i, j along +y)	結果に出力の放射照度のグリッドも入れる（grid_irradiance、番号 j·nx + i、j は +y の向き）
 POP through the system: a beam propagated surface by surface	システムをまたぐ POP: ビームを面ごとに伝える
-Physical optics propagation through the system: place an initial beam (gauss, top-hat, or a field from rays) on the start surface and propagate it through the start surface to the end surface, with free-space diffraction between surfaces and a ray-traced phase at each surface (apertures, mirrors and coordinate breaks included); the irradiance on the end surface and a record per surface. --save writes the grid (csv, npz) or everything (json)	システムをまたぐ物理光学の伝搬: 初期ビーム（gauss・top-hat・光線から作った場）を始めの面に置き、始めの面を通して終わりの面まで伝える。面の間は自由空間の回折、各面では光線追跡で求めた位相を掛ける（開口・ミラー・座標ブレークを含む）。終わりの面の放射照度と面ごとの記録。--save でグリッド（csv・npz）か全部（json）をエクスポート
+Physical optics propagation through the system: place an initial beam (gauss, top-hat, a field from rays, or a beam file) on the start surface and propagate it through the start surface to the end surface, with free-space diffraction between surfaces and a ray-traced phase at each surface (apertures, mirrors and coordinate breaks included); the irradiance on the end surface and a record per surface. --save writes the grid (csv, npz), everything (json) or the field as an OpticStudio beam file (zbf)	システムをまたぐ物理光学の伝搬: 初期ビーム（gauss・top-hat・光線から作った場・ビームファイル）を始めの面に置き、始めの面を通して終わりの面まで伝える。面の間は自由空間の回折、各面では光線追跡で求めた位相を掛ける（開口・ミラー・座標ブレークを含む）。終わりの面の放射照度と面ごとの記録。--save でグリッド（csv・npz）か全部（json）、または場を OpticStudio のビームファイル（zbf）にエクスポート
 Gaussian beam (waist radius, 1/e² intensity)	ガウスビーム（ウエストの半径、強度 1/e²）
 Uniform ellipse (radii given by waist; the Top Hat of OpticStudio)	一様な楕円（半径は waist、OpticStudio の Top Hat）
 Uniform rectangle (half widths given by waist)	一様な矩形（半幅は waist）
 Field built from real rays on the start surface (the simple POP)	始めの面で実光線から作った場（簡易 POP と同じ）
+Field read from an OpticStudio beam file (ZBF, binary; beam_file), centered on the chief ray of the start surface	OpticStudio のビームファイル（ZBF、バイナリ、beam_file）から読んだ場。始めの面の主光線を中心に置く
 Tangent plane of the end surface (its local x, y)	終わりの面の接平面（その面のローカル x・y）
 Plane normal to the beam axis (the chief ray of the field, or the local z axis), as in OpticStudio	ビームの軸（視野の主光線、なければローカル z の軸）に垂直な平面（OpticStudio と同じ）
 Treat each surface as a thin phase plate (the field stays in place and only takes the ray phase; closer to OpticStudio). Off: the field moves to where the rays land, including the shift across the surface sag	面を薄い位相板として扱う（場はその場のまま、光線の位相だけを足す。OpticStudio に近い）。オフなら光線の着地点へ場を移す（面の矢高の分のずれも入る）
@@ -2191,6 +2192,9 @@ Free-space propagation method	自由空間の伝搬の方法
 Clip with the stop radius on a stop surface without an aperture (only explicit apertures by default, as in OpticStudio)	開口の無い絞り面で絞り半径の円を掛ける（デフォルトは OpticStudio と同じく明示の開口だけ）
 Plane of the result on the end surface	終わりの面での結果の平面
 Number of rays on a side of the pupil grid (beam rays)	瞳のグリッドの一辺の光線の数（beam rays）
+Beam file (ZBF) for beam file	beam file のビームファイル（ZBF）
+beam file needs beam_file	beam file には beam_file が必要です
+the beam file is for {:.6} µm; it is propagated at the system wavelength {:.6} µm	ビームファイルの波長は {:.6} µm です。システムの波長 {:.6} µm で伝えます
 Also include the irradiance grid in the result (grid_irradiance, index j·nx + i, j along +y)	結果に放射照度のグリッドも入れる（grid_irradiance、番号 j·nx + i、j は +y の向き）
 give 1 or 2 values for {what}	{what} には値を 1 つか 2 つ与えてください
 start surface {} (1 to {})	始めの面 {}（1〜{}）
@@ -3233,3 +3237,9 @@ Positions and vectors in global coordinates (relative to the global reference su
 the ray (hx {}, hy {}, px {}, py {}) does not reach the image	光線（hx {}、hy {}、px {}、py {}）が像面に届きません
 {}: pol-ray-trace does not support birefringent or user-defined Jones surfaces	{}: pol-ray-trace は複屈折材・ユーザー定義の Jones の面を扱えません
 points {} must be 1 to 10000	points {} は 1〜10000 にします
+not a ZBF beam file (too short)	ZBF のビームファイルではありません（短すぎます）
+text ZBF files (save the beam as binary)	テキストの ZBF ファイル（ビームをバイナリで保存してください）
+not a ZBF beam file (version {ver}, {nx} × {ny})	ZBF のビームファイルではありません（バージョン {ver}、{nx} × {ny}）
+ZBF beam file is truncated ({} of {need} bytes)	ZBF のビームファイルが途中で切れています（{need} バイトのうち {}）
+ZBF units {u}	ZBF の単位 {u}
+ZBF beam file has a bad grid or wavelength	ZBF のビームファイルのグリッドか波長が不正です

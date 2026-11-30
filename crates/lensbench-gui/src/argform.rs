@@ -254,6 +254,7 @@ fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         ("pop-beam", "stop_clip") => "Clip at the stop",
         ("pop-beam", "end_plane") => "End plane",
         ("pop-beam", "thin") => "Thin surfaces",
+        ("pop-beam", "beam_file") => "Beam file",
         ("mtf-field", "points") => "Field points",
         ("rms", "points") => "Points",
         ("interference", "pupil") => "Pupil ray grid",

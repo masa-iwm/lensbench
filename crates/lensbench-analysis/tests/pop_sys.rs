@@ -571,3 +571,222 @@ fn top_hat_transmission_matches_real_rays() {
     eprintln!("geometric {geo} pop {t}");
     assert!((t / geo - 1.0).abs() < 0.005, "{t} vs {geo}");
 }
+
+/// POP のファイバ結合を OpticStudio の Fiber Coupling（tests/pop_beam_refs2、Receiver Efficiency）と比べる
+#[test]
+fn pop_fiber_coupling_matches_opticstudio() {
+    use crate::common::root;
+    use lensbench_analysis::pop_stats::FiberMode;
+    use lensbench_core::FieldSel;
+    let dir = root().join("tests/pop_beam_refs2");
+    let n: usize = std::env::var("LB_POP_N")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(256);
+    for name in [
+        "a0_fiber_matched",
+        "a0_fiber_offset",
+        "a0_fiber_small",
+        "fold_fiber",
+    ] {
+        let Ok(txt) = std::fs::read_to_string(dir.join(format!("{name}.json"))) else {
+            return;
+        };
+        let r: serde_json::Value = serde_json::from_str(&txt).unwrap();
+        let c = &r["case"];
+        let num = |v: &serde_json::Value| v.as_f64().unwrap();
+        let opt = zmx::LoadOptions {
+            catalog_dirs: vec![root().join("tests/glass")],
+            ..Default::default()
+        };
+        let s = zmx::load_with(&dir.join(c["system"].as_str().unwrap()), &opt).unwrap();
+        let pr: Vec<f64> = c["params"].as_array().unwrap().iter().map(num).collect();
+        let fb: Vec<f64> = c["fiber"].as_array().unwrap().iter().map(num).collect();
+        let e = &r["ends"][0];
+        let p = pop_system(
+            &s,
+            &StartBeam::Gauss {
+                waist: (pr[0], pr[1]),
+                waist_z: (0.0, 0.0),
+                decenter: (pr[2], pr[3]),
+            },
+            &PopSysOpts {
+                start: 1,
+                end: e["end"].as_u64().unwrap() as usize,
+                wave: num(&c["wave"]) as usize - 1,
+                field: Some(FieldSel::Index(num(&c["field"]) as usize - 1)),
+                n,
+                half: Some((0.5 * num(&c["width"]), 0.5 * num(&c["width"]))),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let f = p.beam.fiber_overlap(&FiberMode {
+            waist: (fb[0], fb[1]),
+            center: (fb[2], fb[3]),
+            tilt: (fb[4], fb[5]),
+        });
+        // "Fiber Efficiency: System 0.999777, Receiver 0.805839, Coupling 0.805659"
+        let line = e["efficiency"][0].as_str().unwrap();
+        let rec: f64 = line
+            .split("Receiver ")
+            .nth(1)
+            .unwrap()
+            .split(',')
+            .next()
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        eprintln!(
+            "{name}: lb receiver {:.5} (phase step {:.2}) | OS {rec}",
+            f.receiver, f.phase_step
+        );
+        assert!(
+            (f.receiver - rec).abs() < 0.01,
+            "{name}: {} vs {rec}",
+            f.receiver
+        );
+    }
+}
+
+/// 全体の場（パイロット込み）の重なり |∫a* o|² / (∫|a|² ∫|o|²)。a を o の格子の点へ双一次で補間する
+fn full_overlap(a: &lensbench_analysis::pop::Beam, o: &lensbench_analysis::pop::Beam) -> f64 {
+    use lensbench_core::coating::C64;
+    let interp = |x: f64, y: f64| -> C64 {
+        let fi = (x - a.x0) / a.dx + (a.nx as f64 - 1.0) / 2.0;
+        let fj = (y - a.y0) / a.dy + (a.ny as f64 - 1.0) / 2.0;
+        if fi < 0.0 || fj < 0.0 || fi >= (a.nx - 1) as f64 || fj >= (a.ny - 1) as f64 {
+            return C64::default();
+        }
+        let (i0, j0) = (fi.floor() as usize, fj.floor() as usize);
+        let (tx, ty) = (fi - i0 as f64, fj - j0 as f64);
+        let g = |i: usize, j: usize| a.u[j * a.nx + i];
+        g(i0, j0) * ((1.0 - tx) * (1.0 - ty))
+            + g(i0 + 1, j0) * (tx * (1.0 - ty))
+            + g(i0, j0 + 1) * ((1.0 - tx) * ty)
+            + g(i0 + 1, j0 + 1) * (tx * ty)
+    };
+    let (mut s, mut pa, mut po) = (C64::default(), 0.0, 0.0);
+    for j in 0..o.ny {
+        for i in 0..o.nx {
+            let (x, y) = (o.x(i), o.y(j));
+            let ph = a.pilot_phase(x, y) - o.pilot_phase(x, y);
+            let va = interp(x, y) * C64::from_polar(1.0, -ph);
+            let vo = o.u[j * o.nx + i];
+            s += va.conj() * vo;
+            pa += va.norm_sqr();
+            po += vo.norm_sqr();
+        }
+    }
+    s.norm_sqr() / (pa * po)
+}
+
+/// OpticStudio が保存したビームファイル（tests/pop_beam_refs2/*.ZBF）を読むと、pop-beam で同じ面まで伝えた場と重なる
+/// （パイロット込みの全体の場の重なり、鏡の後の fold_zbf も）。書き出した ZBF を読み直すと同じ場
+#[test]
+fn zbf_matches_opticstudio_and_round_trips() {
+    use crate::common::root;
+    use lensbench_analysis::zbf::{parse_zbf, read_zbf, zbf_bytes};
+    use lensbench_core::FieldSel;
+    let dir = root().join("tests/pop_beam_refs2");
+    for (name, mirror) in [("fold_zbf", -1.0), ("a0_zbf", 1.0)] {
+        let Ok(os) = read_zbf(&dir.join(format!("{name}.ZBF")), mirror) else {
+            return;
+        };
+        let txt = std::fs::read_to_string(dir.join(format!("{name}.json"))).unwrap();
+        let r: serde_json::Value = serde_json::from_str(&txt).unwrap();
+        let c = &r["case"];
+        let num = |v: &serde_json::Value| v.as_f64().unwrap();
+        let opt = zmx::LoadOptions {
+            catalog_dirs: vec![root().join("tests/glass")],
+            ..Default::default()
+        };
+        let s = zmx::load_with(&dir.join(c["system"].as_str().unwrap()), &opt).unwrap();
+        let pr: Vec<f64> = c["params"].as_array().unwrap().iter().map(num).collect();
+        let p = pop_system(
+            &s,
+            &StartBeam::Gauss {
+                waist: (pr[0], pr[1]),
+                waist_z: (0.0, 0.0),
+                decenter: (pr[2], pr[3]),
+            },
+            &PopSysOpts {
+                start: 1,
+                end: r["ends"][0]["end"].as_u64().unwrap() as usize,
+                wave: num(&c["wave"]) as usize - 1,
+                field: Some(FieldSel::Index(0)),
+                n: 256,
+                half: Some((0.5 * num(&c["width"]), 0.5 * num(&c["width"]))),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let b = p.beam;
+        let ov = full_overlap(&b, &os.beam);
+        eprintln!("{name}: overlap with OpticStudio {ov:.5}");
+        assert!(ov > 0.99, "{name}: {ov}");
+        // 書いて読み直す（鏡の後の向きも。格子を主光線の中心に置き直すので、ずれた a0 は端が少し欠ける）
+        let back = parse_zbf(&zbf_bytes(&b, mirror, 0.3, 0.9), mirror).unwrap();
+        let rt = full_overlap(&b, &back.beam);
+        let pw = back.beam.power() / b.power();
+        eprintln!("{name}: round trip overlap {rt:.6} power {pw:.6}");
+        assert!(rt > 0.9995 && (pw - 1.0).abs() < 2e-3, "{name}: {rt} {pw}");
+        assert_eq!((back.receiver, back.system), (0.3, 0.9));
+    }
+}
+
+/// ZBF に書いたガウスビームを初期ビームにすると、同じガウスビームから始めたのと同じ場になる（鏡の後まで）
+#[test]
+fn zbf_start_beam_matches_the_gauss_start() {
+    use crate::common::root;
+    use lensbench_analysis::pop::{Beam, Pilot};
+    use lensbench_analysis::zbf::{parse_zbf, zbf_bytes};
+    use lensbench_core::coating::C64;
+    let opt = zmx::LoadOptions {
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let s = zmx::load_with(&root().join("tests/pop_beam_refs/fold.zmx"), &opt).unwrap();
+    let wl = s.wavelengths[s.primary] * 1e-3;
+    let (wx, wy, cx, cy) = (0.4, 0.25, 0.1, 0.05);
+    let n = 128;
+    let h = 2.0 / (n as f64 / 2.0);
+    let mut g = Beam::from_fn(
+        (n, n),
+        (2.0 * h, 2.0 * h),
+        (0.0, 0.0),
+        wl,
+        1.0,
+        Pilot::default(),
+        |x, y| {
+            C64::new(
+                (-((x - cx) / wx).powi(2) - ((y - cy) / wy).powi(2)).exp(),
+                0.0,
+            )
+        },
+    );
+    g.w = 0.5 * (wx + wy);
+    let fb = parse_zbf(&zbf_bytes(&g, 1.0, 0.0, 0.0), 1.0).unwrap().beam;
+    let o = PopSysOpts {
+        start: 1,
+        end: 6,
+        n,
+        half: Some((h * n as f64, h * n as f64)),
+        ..Default::default()
+    };
+    let a = pop_system(
+        &s,
+        &StartBeam::Gauss {
+            waist: (wx, wy),
+            waist_z: (0.0, 0.0),
+            decenter: (cx, cy),
+        },
+        &o,
+    )
+    .unwrap();
+    let b = pop_system(&s, &StartBeam::Beam(fb), &o).unwrap();
+    // ZBF の格子は主光線を標本 n/2 に置くので半標本ずれ、補間の分だけ欠ける
+    let ov = full_overlap(&a.beam, &b.beam);
+    assert!(ov > 0.9995, "{ov}");
+}

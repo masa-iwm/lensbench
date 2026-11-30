@@ -39,6 +39,7 @@ pub mod pupil_amp;
 pub mod raygrid;
 pub mod registry;
 pub mod sweep;
+pub mod zbf;
 
 pub use plugins::{register, Analysis as PluginAnalysis, Prepared};
 pub use registry::{

@@ -200,9 +200,13 @@ pub fn pop_system(s: &System, sb: &StartBeam, o: &PopSysOpts) -> Result<PopSys> 
     }
     let (mut b, mut pl) = start_beam(s, sb, o)?;
     let start_beam = b.clone();
-    // 結果の座標の軸にする光線（視野の主光線。初期ビームの格子の中心からパイロットの向き）。面ごとの出射側の平面は
+    // 結果の座標の軸にする光線（視野の主光線。始めの平面の座標の 0 からパイロットの向き）。面ごとの出射側の平面は
     // この光線に垂直で交点を通る（ビームの格子の中心は伝搬で傾きの向きに動くので別に持つ）
-    let mut chief = (pl.point(b.x0, b.y0), pl.dir(b.pilot.ax, b.pilot.ay));
+    let p0 = b.pilot;
+    let mut chief = (
+        pl.point(0.0, 0.0),
+        pl.dir(p0.ax - p0.curv * b.x0, p0.ay - p0.curv * b.y0),
+    );
     let mut steps = Vec::new();
     let mut warnings = Vec::new();
     let w = o.wave;

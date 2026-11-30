@@ -66,6 +66,7 @@ lensbench nsc      system.zmx --grid 31 --pixels 128 --reflections 2  # 非順�
 lensbench pst      project.json --angles 0,10,30 --grid 201             # 迷光の PST（角度ごとの点光源透過率と効く経路）
 lensbench pop      system.zmx --surf 7 --out-n 64 --out-half 0.02 --save psf.npz
 lensbench pop-beam system.zmx --beam gauss --waist 0.5 --start 1 --save beam.npz   # 系をまたぐ POP（面ごとに伝える）
+lensbench pop-beam system.zmx --beam file --beam-file in.zbf --end 8 --save out.zbf    # OpticStudio のビームファイルから始めて、結果もビームファイルに
 ```
 
 **腕ごとの構成の .zmx（zmx-beams）**: キューブの BS に入り、片方の腕のミラーで同じ面を戻ってキューブを出る、を構成ごとに

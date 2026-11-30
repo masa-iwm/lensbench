@@ -1,0 +1,17 @@
+{
+  "note": "POP のファイバ結合（Fiber Coupling）とビームファイル（ZBF）の保存の照合の条件。keys は追加の POP_* のキー（名前は OpticStudio の MODIFYSETTINGS の POP の項に合わせて測定のときに確かめる）。fiber は lensbench 側の条件（モード半径 x, y・中心 x, y・チルト x, y の方向余弦）。a0_zbf.ZBF は 1 MB を超えないよう、保存した 256 × 256 の中央の 192 × 192 だけを残した（外のパワーは 5e-9）",
+  "cases": [
+    {"name": "a0_fiber_matched", "system": "../pop_refs/A0/system.zmx", "start": 1, "ends": [8], "wave": 2, "field": 1, "beam": 0, "params": [2.5, 2.5, 0, 0], "width": 20, "samp": 1024,
+     "fiber": [0.006, 0.006, 0, 0, 0, 0], "keys": {"POP_COMPUTE": 1, "POP_FIBERTYPE": 0, "POP_POSITION": 0, "POP_IGNOREPOL": 1, "POP_TILTX": 0, "POP_TILTY": 0, "POP_FPARAM1": 0.006, "POP_FPARAM2": 0.006}},
+    {"name": "a0_fiber_offset", "system": "../pop_refs/A0/system.zmx", "start": 1, "ends": [8], "wave": 2, "field": 1, "beam": 0, "params": [2.5, 2.5, 0, 0], "width": 20, "samp": 1024,
+     "fiber": [0.006, 0.006, 0.003, 0, 0, 0], "keys": {"POP_COMPUTE": 1, "POP_FIBERTYPE": 0, "POP_POSITION": 0, "POP_IGNOREPOL": 1, "POP_TILTX": 0, "POP_TILTY": 0, "POP_FPARAM1": 0.006, "POP_FPARAM2": 0.006, "POP_FPARAM3": 0.003}},
+    {"name": "a0_fiber_small", "system": "../pop_refs/A0/system.zmx", "start": 1, "ends": [8], "wave": 2, "field": 1, "beam": 0, "params": [2.5, 2.5, 0, 0], "width": 20, "samp": 1024,
+     "fiber": [0.003, 0.003, 0, 0, 0, 0], "keys": {"POP_COMPUTE": 1, "POP_FIBERTYPE": 0, "POP_POSITION": 0, "POP_IGNOREPOL": 1, "POP_TILTX": 0, "POP_TILTY": 0, "POP_FPARAM1": 0.003, "POP_FPARAM2": 0.003}},
+    {"name": "fold_fiber", "system": "../pop_beam_refs/fold.zmx", "start": 1, "ends": [6], "wave": 1, "field": 1, "beam": 0, "params": [0.4, 0.25, 0, 0], "width": 4, "samp": 512,
+     "fiber": [0.15, 0.1, 0, 0, 0, 0], "keys": {"POP_COMPUTE": 1, "POP_FIBERTYPE": 0, "POP_POSITION": 0, "POP_IGNOREPOL": 1, "POP_TILTX": 0, "POP_TILTY": 0, "POP_FPARAM1": 0.15, "POP_FPARAM2": 0.1}},
+    {"name": "a0_zbf", "system": "../pop_refs/A0/system.zmx", "start": 1, "ends": [4], "wave": 2, "field": 1, "beam": 0, "params": [2.5, 1.5, 0.3, 0.2], "width": 20, "samp": 256,
+     "keys": {"@SaveOutputBeam": 1, "@OutputBeamFile": "lb_a0_zbf.ZBF"}},
+    {"name": "fold_zbf", "system": "../pop_beam_refs/fold.zmx", "start": 1, "ends": [6], "wave": 1, "field": 1, "beam": 0, "params": [0.4, 0.25, 0.1, 0.05], "width": 4, "samp": 128,
+     "keys": {"@SaveOutputBeam": 1, "@OutputBeamFile": "lb_fold_zbf.ZBF"}}
+  ]
+}
