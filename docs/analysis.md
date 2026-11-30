@@ -292,6 +292,16 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
   `crates/lensbench-analysis/tests/gauss.rs`）。
 - GUI では解析の一覧の「干渉・伝搬」の群。光軸に沿ったビーム半径（±、M² > 1 なら混合モードを破線で）と面の位置の縦線。
 
+
+## 単一モードファイバの結合
+
+- `fiber-coupling`（Single Mode Fiber Coupling・FICL 相当）: 送り側のファイバを物体面の点 `--source x,y`、受け側を像面の点 `--receiver x,y`
+  （軸は面のローカル z）に置き、どちらのモードも遠視野の 1/e² の NA（`--na-source`、`--na-receiver` 省くと送り側と同じ）のガウスとして、
+  物体空間の方向の格子（`--grid` 片側の点の数、奇数）の実光線から受け側の方向空間での重なり積分をとる。結果は結合効率 `eta`
+  （= `system` × `receiver`）、受け側まで届いた電力の割合 `system`、モードの重なり `receiver`、格子の隣り合う点の位相差の最大 `phase_step`
+  （π/2 を超えると警告、`--grid` を増やす）。系の絞りの外を通る光はデフォルトで損失に数える（`--clip-stop=false` で無視）。有限物体の系だけ。
+  偏光込み（コーティングの Jones 行列）は Python の `fiber_coupling(pol=True)`。評価関数の項 `Coupling` と同じ計算。
+- 物理光学で伝えたビームのファイバ結合は `pop-beam --fiber`（[POP](pop.md)）。
 ## コーティングの角度・波長特性
 
 - `coating-curve`（OpticStudio の Coatings の Reflection・Transmission・Absorption・Diattenuation・Phase・Retardance vs Angle・

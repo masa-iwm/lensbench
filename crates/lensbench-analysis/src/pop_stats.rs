@@ -177,7 +177,7 @@ impl Beam {
                 }
                 tot += w;
                 let r = (self.x(i) - cx).hypot(self.y(j) - cy);
-                // 標本の半分の大きさの所で箱の境を越えるとして、半径 r の点を r に入れる（標本の中心で）
+                // 半径 r の標本（中心で代表）は r 以上の最初の箱に入れる（その半径の円に含まれる）
                 let b = (r / dr).ceil() as usize;
                 if b < nr {
                     acc[b] += w;
@@ -196,4 +196,72 @@ impl Beam {
             frac,
         }
     }
+
+    /// 単一モードファイバ（ガウスのモード）との重なり（OpticStudio の POP の Fiber Coupling の受け側の効率）。
+    /// η = |∫F* E dA|² / (∫|E|² dA · ∫|F|² dA)。E はパイロット込みの全体の場、F はファイバのモード
+    /// exp(−(x−c_x)²/w_x² − (y−c_y)²/w_y²)·exp(−ik(t_x (x−c_x) + t_y (y−c_y)))（t は軸の傾きの方向余弦、媒質の中の波数）。
+    /// ∫|F|² は解析的に π w_x w_y / 2（格子の外のモードにはビームが無いので重なりは変わらない）
+    pub fn fiber_overlap(&self, m: &FiberMode) -> FiberOverlap {
+        let k = self.k();
+        let (wx, wy) = m.waist;
+        let mut ov = C64::default();
+        let mut pe = 0.0;
+        let mut step: f64 = 0.0;
+        let th = 1e-3 * self.peak();
+        let mut prev_row: Vec<Option<C64>> = vec![None; self.nx];
+        for j in 0..self.ny {
+            let mut prev: Option<C64> = None;
+            for i in 0..self.nx {
+                let e = self.field(i, j);
+                pe += e.norm_sqr();
+                let (dx, dy) = (self.x(i) - m.center.0, self.y(j) - m.center.1);
+                let a = (-(dx * dx) / (wx * wx) - (dy * dy) / (wy * wy)).exp();
+                let f = C64::from_polar(a, -k * (m.tilt.0 * dx + m.tilt.1 * dy));
+                let t = f.conj() * e;
+                ov += t;
+                // 被積分の位相の標本化（照度が最大の 1e-3 倍以上の所の隣どうし）
+                let ok = (e.norm_sqr() > th && a > 1e-3).then_some(t);
+                if let (Some(p), Some(q)) = (prev, ok) {
+                    step = step.max((q * p.conj()).arg().abs());
+                }
+                if let (Some(p), Some(q)) = (prev_row[i], ok) {
+                    step = step.max((q * p.conj()).arg().abs());
+                }
+                prev = ok;
+                prev_row[i] = ok;
+            }
+        }
+        let da = self.dx * self.dy;
+        let pf = std::f64::consts::PI * wx * wy / 2.0;
+        let pe = pe * da;
+        let eta = if pe > 0.0 && pf > 0.0 {
+            (ov * da).norm_sqr() / (pe * pf)
+        } else {
+            0.0
+        };
+        FiberOverlap {
+            receiver: eta,
+            phase_step: step,
+        }
+    }
+}
+
+/// ファイバのガウスのモード（[`Beam::fiber_overlap`]）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FiberMode {
+    /// モードの半径 x・y [mm]（振幅が 1/e、強度が 1/e² になる半径）
+    pub waist: (f64, f64),
+    /// モードの中心（場の平面の座標）[mm]
+    pub center: (f64, f64),
+    /// ファイバの軸の傾き（方向余弦の x・y 成分）
+    pub tilt: (f64, f64),
+}
+
+/// ファイバとの重なりの結果
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct FiberOverlap {
+    /// 受け側の効率（ビームのパワーに対する、モードに入る割合）
+    pub receiver: f64,
+    /// 隣り合う標本の被積分の位相の差の最大 [rad]（π/2 を超えると標本化が足りない）
+    pub phase_step: f64,
 }

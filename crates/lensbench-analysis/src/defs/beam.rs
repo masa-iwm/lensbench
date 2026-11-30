@@ -171,3 +171,111 @@ impl Analysis for Gauss {
         })
     }
 }
+
+// ------------------------------------------------------------------------------- fiber-coupling
+
+/// 単一モードファイバへの結合（Single Mode Fiber Coupling）の設定
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct FiberParams {
+    /// Wavelength number (from 1; the primary wavelength if omitted)
+    pub wave: Option<usize>,
+    /// NA of the source fiber mode (far-field 1/e² intensity, n·sin θ)
+    #[schemars(extend("x-min" = 0.0))]
+    pub na_source: f64,
+    /// NA of the receiver fiber mode (the source NA if omitted)
+    pub na_receiver: Option<f64>,
+    /// Source point x,y on the object surface (local)
+    #[schemars(length(min = 2, max = 2), extend("x-unit" = "mm"))]
+    pub source: Vec<f64>,
+    /// Receiver point x,y on the image surface (local)
+    #[schemars(length(min = 2, max = 2), extend("x-unit" = "mm"))]
+    pub receiver: Vec<f64>,
+    /// Number of directions on a side of the grid (odd)
+    #[schemars(extend("x-min" = 3))]
+    pub grid: usize,
+    /// Largest sin θ sampled in object space (min(3·NA/n, 0.999) if omitted)
+    pub na_max: Option<f64>,
+    /// Count the light outside the system stop as loss (a circle of the stop radius on a stop without an aperture)
+    pub clip_stop: bool,
+}
+
+impl Default for FiberParams {
+    fn default() -> Self {
+        FiberParams {
+            wave: None,
+            na_source: 0.1,
+            na_receiver: None,
+            source: vec![0.0, 0.0],
+            receiver: vec![0.0, 0.0],
+            grid: 101,
+            na_max: None,
+            clip_stop: true,
+        }
+    }
+}
+
+/// 単一モードファイバへの結合の結果
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct FiberOut {
+    /// 波長 [µm]
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub wavelength: f64,
+    /// 結合効率（系の効率 × 受け側の効率、偏光なし）
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub eta: f64,
+    /// 系の効率（標本化した送り側の電力のうち受け側の点まで届いた割合）
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub system: f64,
+    /// 受け側の効率（eta / system）
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub receiver: f64,
+    /// 格子の隣り合う点の重なりの位相の差の最大 [rad]
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub phase_step: f64,
+    pub warnings: Vec<String>,
+}
+
+pub(super) struct FiberCoupling;
+
+/// 2 つの値を [x, y] に
+fn xy(v: &[f64], what: &str) -> Result<[f64; 2]> {
+    match v {
+        [a, b] => Ok([*a, *b]),
+        _ => Err(Error::Invalid(format!("give 2 values for {what}"))),
+    }
+}
+
+impl Analysis for FiberCoupling {
+    type Params = FiberParams;
+    type Output = FiberOut;
+    fn meta(&self) -> Meta {
+        Meta {
+            name: "fiber-coupling",
+            about: "Single-mode fiber coupling: the efficiency from a source fiber at an object point into a receiver fiber at an image point",
+            help: "Single-mode fiber coupling (OpticStudio's Single Mode Fiber Coupling, the FICL operand): both fibers have Gaussian modes given by their far-field 1/e² NA, the source at a point on the object surface and the receiver at a point on the image surface with its axis along the local z. Real rays on a grid of directions in object space give the angular eikonal at the receiver, and the overlap integral in the direction space of the receiver gives the coupling efficiency (eta = system × receiver; system is the fraction of the sampled source power reaching the receiver, receiver the mode overlap). Finite-object systems only. For a beam propagated by physical optics use pop-beam with fiber",
+        }
+    }
+    fn run(&self, cx: &Cx<'_>, p: &FiberParams) -> Result<FiberOut> {
+        let s = cx.system;
+        let w = wave(s, p.wave)?.unwrap_or(s.primary);
+        let o = crate::fiber::FiberOpts {
+            na_source: p.na_source,
+            na_receiver: p.na_receiver.unwrap_or(p.na_source),
+            source: xy(&p.source, "source")?,
+            receiver: xy(&p.receiver, "receiver")?,
+            grid: p.grid,
+            na_max: p.na_max,
+            clip_stop: p.clip_stop,
+        };
+        let c = crate::fiber::fiber_coupling(s, w, &o, None)?;
+        Ok(FiberOut {
+            wavelength: s.wavelengths[w],
+            eta: c.eta,
+            system: c.system,
+            receiver: c.receiver,
+            phase_step: c.phase_step,
+            warnings: c.warning().into_iter().collect(),
+        })
+    }
+}

@@ -54,6 +54,7 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("relative-illumination", n_("Relative illumination"), false),
     ("vignetting", n_("Vignetting plot"), false),
     ("gaussian-beam", n_("Paraxial Gaussian beam"), false),
+    ("fiber-coupling", n_("Single-mode fiber coupling"), false),
     ("coating-curve", n_("Coating curves"), false),
     ("surface-map", n_("Surface map"), false),
     ("surface-section", n_("Surface cross section"), false),
@@ -126,6 +127,7 @@ pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
         "relative-illumination" => "Relative illumination: image irradiance versus field relative to the axis",
         "vignetting" => "Vignetting plot: fraction of unvignetted rays versus field",
         "gaussian-beam" => "Paraxial Gaussian beam: beam size, waist, divergence and Rayleigh range after each surface",
+        "fiber-coupling" => "Single-mode fiber coupling: efficiency from a source fiber at an object point into a receiver fiber at an image point",
         "coating-curve" => "Coating curves: reflectance, transmittance, absorption, diattenuation, phase and retardance of a surface versus angle or wavelength",
         "surface-map" => "Surface map: sag, curvature, slope, phase or phase slope of a surface on a grid across its clear aperture",
         "surface-section" => "Surface cross section: sag, curvature, slope, phase or phase slope of a surface along a line through the vertex",
@@ -163,9 +165,8 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
         | "vignetting" => "Image quality",
         "mtf" | "geo-mtf" | "huygens-mtf" | "mtf-field" | "mtf-focus" | "mtf-map"
         | "surface-mtf" | "psf" | "image-sim" | "encircled" | "line-spread" => "MTF / PSF",
-        "interference" | "pop" | "pop-beam" | "gaussian-beam" | "nsc" | "pst" => {
-            "Interference / propagation"
-        }
+        "interference" | "pop" | "pop-beam" | "gaussian-beam" | "fiber-coupling" | "nsc"
+        | "pst" => "Interference / propagation",
         "ray-fan" | "opd-fan" | "pupil-fan" | "field-curvature" | "longitudinal"
         | "lateral-color" | "focal-shift" | "grid-distortion" | "seidel" => "Aberrations",
         "rays" | "coatings" | "coating-curve" | "info" | "elements" | "cardinal"

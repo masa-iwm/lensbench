@@ -1934,6 +1934,17 @@ Click a step to go back (or forward) to just before it. Newest at the top; redo 
 No steps yet	まだ段は無い
 Paraxial Gaussian beam	近軸ガウスビーム
 Paraxial Gaussian beam: beam size, waist, divergence and Rayleigh range after each surface	近軸ガウスビーム: 各面の後のビーム径・ウエスト・広がり角・レイリー長
+Single-mode fiber coupling	単一モードファイバの結合
+Single-mode fiber coupling: efficiency from a source fiber at an object point into a receiver fiber at an image point	単一モードファイバの結合: 物点の送り側ファイバから像点の受け側ファイバへの結合効率
+Source NA	送り側の NA
+Receiver NA	受け側の NA
+Source point	送り側の点
+Receiver point	受け側の点
+Direction grid	方向のグリッド
+Largest sin θ	最大の sin θ
+Fiber mode radius	ファイバのモード半径
+Fiber decenter	ファイバの偏心
+Fiber tilt	ファイバのチルト
 Waist radius	ウエストの半径
 Surface 1 to waist	面 1 からウエストまで
 Orientation	断面

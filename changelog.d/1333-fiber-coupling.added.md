@@ -1,0 +1,1 @@
+- 単一モードファイバの結合の解析 `fiber-coupling`（Single Mode Fiber Coupling・FICL 相当）を CLI・GUI・serve に出した。`pop-beam --fiber` で、物理光学で伝えたビームの単一モードファイバへの結合（受け側・系の効率）も求められるようにした

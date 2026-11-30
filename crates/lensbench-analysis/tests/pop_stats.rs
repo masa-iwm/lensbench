@@ -111,3 +111,38 @@ fn uniform_disk_has_d4s_of_its_diameter() {
     assert!((s.d4s / 2.0 - 1.0).abs() < 5e-3, "{s:?}");
     assert!(s.m2 > 3.0, "{s:?}");
 }
+
+#[test]
+fn fiber_overlap_matches_the_gaussian_formulas() {
+    use lensbench_analysis::pop_stats::FiberMode;
+    let w = 0.5;
+    let b = gauss_at(w, 0.0, 256, 2.5, false);
+    let m = |c: f64, t: f64, ww: f64| FiberMode {
+        waist: (ww, ww),
+        center: (c, 0.0),
+        tilt: (t, 0.0),
+    };
+    // 整合
+    let e = b.fiber_overlap(&m(0.0, 0.0, w)).receiver;
+    assert!((e - 1.0).abs() < 1e-6, "{e}");
+    // ずれ d: exp(−d²/w²)
+    let d = 0.2;
+    let e = b.fiber_overlap(&m(d, 0.0, w)).receiver;
+    assert!((e / (-(d * d) / (w * w)).exp() - 1.0).abs() < 1e-4, "{e}");
+    // 傾き θ: exp(−(π w θ/λ)²)
+    let t = 2e-4;
+    let e = b.fiber_overlap(&m(0.0, t, w)).receiver;
+    let want = (-(PI * w * t / WL).powi(2)).exp();
+    assert!((e / want - 1.0).abs() < 1e-4, "{e} {want}");
+    // 半径の違い: (2 w1 w2 / (w1² + w2²))²（2 次元）
+    let w2 = 0.8;
+    let e = b.fiber_overlap(&m(0.0, 0.0, w2)).receiver;
+    let want = (2.0 * w * w2 / (w * w + w2 * w2)).powi(2);
+    assert!((e / want - 1.0).abs() < 1e-4, "{e} {want}");
+    // パイロットに曲率を持つ場: くびれの半径 w のモードと、くびれから z 離れた同じビームの重なりは
+    // 1/(1 + (z/(2 z_R))²)（2 次元）
+    let zr = PI * w * w / WL;
+    let b = gauss_at(w, zr, 128, 4.0 * w * 2f64.sqrt(), true);
+    let e = b.fiber_overlap(&m(0.0, 0.0, w)).receiver;
+    assert!((e / 0.8 - 1.0).abs() < 1e-3, "{e}");
+}

@@ -3187,6 +3187,21 @@ reverse is for the min-volume best-fit sphere	reverse は min-volume の最適�
 the sag of {} is not finite up to the clear semi-diameter	{} の矢高がクリア半径まで有限ではありません
 angle must be finite	angle は有限の値にします
 step and max_y must be 0 or positive	step と max_y は 0 か正にします
+Fiber mode radius x[,y] (1/e² intensity) to compute the coupling into a single-mode fiber on the end plane (none if omitted)	終わりの平面に置く単一モードファイバのモード半径 x[,y]（強度 1/e²）。与えるとファイバへの結合を求める（省略なら求めない）
+Center x,y of the fiber mode on the end plane	終わりの平面でのファイバのモードの中心 x,y
+Tilt of the fiber axis x,y (direction cosines)	ファイバの軸のチルト x,y（方向余弦）
+fiber mode radius {wx} {wy}	ファイバのモード半径 {wx} {wy}
+fiber coupling: the phase changes by {:.2} rad between samples; increase n or move the end plane near the focus	ファイバ結合: 標本の間の位相差が {:.2} rad。n を増やすか、終わりの平面を焦点の近くにしてください
+NA of the source fiber mode (far-field 1/e² intensity, n·sin θ)	送り側ファイバのモードの NA（遠視野の強度 1/e²、n·sin θ）
+NA of the receiver fiber mode (the source NA if omitted)	受け側ファイバのモードの NA（省略なら送り側と同じ）
+Source point x,y on the object surface (local)	物体面での送り側の点 x,y（ローカル）
+Receiver point x,y on the image surface (local)	像面での受け側の点 x,y（ローカル）
+Number of directions on a side of the grid (odd)	方向のグリッドの一辺の点の数（奇数）
+Largest sin θ sampled in object space (min(3·NA/n, 0.999) if omitted)	物体空間で標本化する最大の sin θ（省略なら min(3·NA/n, 0.999)）
+Count the light outside the system stop as loss (a circle of the stop radius on a stop without an aperture)	システムの絞りの外を通る光を損失に数える（開口の無い絞り面では絞り半径の円）
+give 2 values for {what}	{what} には値を 2 つ与えてください
+Single-mode fiber coupling: the efficiency from a source fiber at an object point into a receiver fiber at an image point	単一モードファイバの結合: 物点の送り側ファイバから像点の受け側ファイバへの結合効率
+Single-mode fiber coupling (OpticStudio's Single Mode Fiber Coupling, the FICL operand): both fibers have Gaussian modes given by their far-field 1/e² NA, the source at a point on the object surface and the receiver at a point on the image surface with its axis along the local z. Real rays on a grid of directions in object space give the angular eikonal at the receiver, and the overlap integral in the direction space of the receiver gives the coupling efficiency (eta = system × receiver; system is the fraction of the sampled source power reaching the receiver, receiver the mode overlap). Finite-object systems only. For a beam propagated by physical optics use pop-beam with fiber	単一モードファイバの結合（OpticStudio の Single Mode Fiber Coupling、FICL オペランド）: 両方のファイバのモードを遠視野の 1/e² の NA で与えるガウスとし、送り側を物体面の点、受け側を像面の点（軸はローカル z）に置く。物体空間の方向のグリッドの実光線から受け側での角アイコナールを求め、受け側の方向空間での重なり積分から結合効率を出す（eta = system × receiver。system は標本化した送り側の電力のうち受け側に届く割合、receiver はモードの重なり）。有限物体のシステムだけ。物理光学で伝えたビームには pop-beam の fiber を使う
 Electric field amplitude in x of the input polarization (Jones vector; normalized with jy)	入射の偏光の電場の x の振幅（Jones ベクトル。jy と合わせて規格化）
 Electric field amplitude in y of the input polarization	入射の偏光の電場の y の振幅
 Phase of the x component of the input polarization	入射の偏光の x 成分の位相

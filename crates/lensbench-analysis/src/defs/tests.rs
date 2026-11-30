@@ -64,6 +64,11 @@ fn every_builtin_runs_with_defaults() {
             _ => json!({}),
         };
         let r = a.run_json(&cx, &p);
+        // ファイバ結合は有限物体の系だけ（下の fiber_coupling_runs_on_a_finite_object で確かめる）
+        if name == "fiber-coupling" {
+            assert!(r.unwrap_err().to_string().contains("finite"));
+            continue;
+        }
         let v = r.unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(v.is_object(), "{name}");
         // 型のままの結果は公開した結果の型で、JSON は同じ。JSON から型へ読み直せる（Web 版の画面）
@@ -108,6 +113,7 @@ fn every_builtin_runs_with_defaults() {
             "relative-illumination" => back::<RelIllumOut>(&t, &v),
             "vignetting" => back::<VignettingOut>(&t, &v),
             "gaussian-beam" => back::<GaussOut>(&t, &v),
+            "fiber-coupling" => back::<FiberOut>(&t, &v),
             "coating-curve" => back::<CoatCurveOut>(&t, &v),
             "surface-map" => back::<SurfaceMapOut>(&t, &v),
             "surface-section" => back::<SurfaceSectionOut>(&t, &v),
@@ -934,4 +940,37 @@ fn zernike_options_and_full_field_checks() {
     let m = v["value"][1][1].as_f64().unwrap();
     assert!((v["average"].as_f64().unwrap() - m).abs() < 1e-12);
     assert_eq!(v["terms"], json!([5, 6]));
+}
+
+/// fiber-coupling の解析は fiber_coupling と同じ値で、結果の型へ読み直せる（有限物体の 1:1 の理想レンズ）
+#[test]
+fn fiber_coupling_runs_on_a_finite_object() {
+    let txt = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 1 1 0 0 0\n\
+        XFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 1.55 1\nPWAV 1\n\
+        SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 100\n\
+        SURF 1\n  STOP\n  TYPE PARAXIAL\n  PARM 1 50\n  PARM 2 0\n  DISZ 100\n\
+        SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
+    let raw = lensbench_formats::zmx::parse_text(txt).unwrap();
+    let s = lensbench_formats::zmx::build(&raw, &Default::default(), &[], None).unwrap();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin();
+    let f = a.get("fiber-coupling").unwrap();
+    let p = json!({ "na_source": 0.02, "grid": 41 });
+    let v = f.run_json(&cx, &p).unwrap();
+    let c = crate::fiber::fiber_coupling(
+        &s,
+        0,
+        &crate::fiber::FiberOpts {
+            na_source: 0.02,
+            na_receiver: 0.02,
+            grid: 41,
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    assert_eq!(v["eta"].as_f64().unwrap().to_bits(), c.eta.to_bits());
+    assert!(c.eta > 0.99, "{}", c.eta);
+    let t = f.run_typed(&cx, &p).unwrap();
+    assert!(t.get::<super::FiberOut>().is_some());
 }

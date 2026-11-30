@@ -81,6 +81,15 @@ pub(super) struct PopBeamParams {
     pub end_plane: EndHow,
     /// Treat each surface as a thin phase plate (the field stays in place and only takes the ray phase; closer to OpticStudio). Off: the field moves to where the rays land, including the shift across the surface sag
     pub thin: bool,
+    /// Fiber mode radius x[,y] (1/e² intensity) to compute the coupling into a single-mode fiber on the end plane (none if omitted)
+    #[schemars(length(min = 1, max = 2), extend("x-unit" = "mm"))]
+    pub fiber: Option<Vec<f64>>,
+    /// Center x,y of the fiber mode on the end plane
+    #[schemars(length(min = 2, max = 2), extend("x-unit" = "mm"))]
+    pub fiber_decenter: Vec<f64>,
+    /// Tilt of the fiber axis x,y (direction cosines)
+    #[schemars(length(min = 2, max = 2))]
+    pub fiber_tilt: Vec<f64>,
     /// Number of rays on a side of the pupil grid (beam rays)
     #[schemars(extend("x-min" = 2))]
     pub rays: usize,
@@ -106,6 +115,9 @@ impl Default for PopBeamParams {
             stop_clip: false,
             end_plane: EndHow::Normal,
             thin: false,
+            fiber: None,
+            fiber_decenter: vec![0.0, 0.0],
+            fiber_tilt: vec![0.0, 0.0],
             rays: 65,
             grid: false,
         }
@@ -239,6 +251,31 @@ impl Analysis for PopBeam {
             "warnings": r.warnings,
         });
         beam_sections(&mut v, pb);
+        if let Some(fw) = &p.fiber {
+            let (wx, wy) = pair(fw, "fiber")?;
+            if !(wx > 0.0 && wy > 0.0) {
+                return Err(Error::Invalid(format!("fiber mode radius {wx} {wy}")));
+            }
+            let m = lensbench_analysis::pop_stats::FiberMode {
+                waist: (wx, wy),
+                center: pair(&p.fiber_decenter, "fiber_decenter")?,
+                tilt: pair(&p.fiber_tilt, "fiber_tilt")?,
+            };
+            let f = pb.fiber_overlap(&m);
+            let sys = f.receiver * pb.power() / p.power;
+            if f.phase_step > std::f64::consts::FRAC_PI_2 {
+                if let Some(a) = v["warnings"].as_array_mut() {
+                    a.push(json!(format!(
+                        "fiber coupling: the phase changes by {:.2} rad between samples; increase n or move the end plane near the focus",
+                        f.phase_step
+                    )));
+                }
+            }
+            v["fiber"] = json!({
+                "receiver": f.receiver, "system": sys, "transmission": pb.power() / p.power,
+                "phase_step": f.phase_step,
+            });
+        }
         if p.grid {
             v["grid_irradiance"] = json!(ig.data());
         }

@@ -25,7 +25,7 @@ pub use basic::{
     GhostOut, GhostRow, RayCountsOut, SpotOut, SpotRow, WavefrontOut, WavefrontRow, ZKind,
     ZernikeFieldOut, ZernikeOut, ZernikeRow, ZernikeTerm,
 };
-pub use beam::{GaussOut, GaussRow, Orientation as GaussOrientation};
+pub use beam::{FiberOut, GaussOut, GaussRow, Orientation as GaussOrientation};
 pub use coat::{CoatCurveOut, CoatVs};
 pub use energy::{
     Center as EnergyCenterSel, EncircledOut, EnergyCurve, EnergyMethod, LineSpreadOut,
@@ -89,6 +89,7 @@ pub fn register(a: &mut Analyses) {
     a.add(illum::RelIllum);
     a.add(illum::Vignetting);
     a.add(beam::Gauss);
+    a.add(beam::FiberCoupling);
     a.add(coat::CoatCurve);
     a.add(pol::PolPupilMap);
     a.add(pol::Transmission);
