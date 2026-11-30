@@ -11,10 +11,12 @@ use lensbench_core::pupil::{PupilAmp, PupilFunction, PupilGrid, WaveAmp};
 use lensbench_core::system::{FieldSel, System};
 use lensbench_core::{invalid, notimpl, par::scoped, TanSag, Waves};
 
+mod at_surface;
 mod mtf;
 mod mtf_frame;
 mod spot;
 mod zernike;
+pub use at_surface::at_surface;
 pub use lensbench_core::opd::*;
 pub use mtf::*;
 pub use mtf_frame::MtfAxes;

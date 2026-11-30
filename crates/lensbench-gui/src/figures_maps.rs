@@ -163,7 +163,58 @@ pub(crate) fn surface_mtf(
     true
 }
 
-/// mtf-map・rms-map・surface-mtf の図（[`crate::figures::show`] から）
+/// full-field-aberration の図: 係数・大きさ（非点・コマは向きも選べる）の地図
+pub(crate) fn full_field(
+    ui: &mut Ui,
+    id: u64,
+    r: &lensbench_analysis::defs::FullFieldOut,
+    st: &mut FigState,
+) -> bool {
+    if r.x.is_empty() || r.y.is_empty() {
+        return false;
+    }
+    let vector = !r.angle.is_empty();
+    let k = st.pick.entry("full-field-aberration".into()).or_insert(0);
+    if vector {
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(k, 0, tr("Magnitude"));
+            ui.selectable_value(k, 1, tr("Angle"));
+        });
+    } else {
+        *k = 0;
+    }
+    let (rows, unit) = if *k == 1 && vector {
+        (&r.angle, "deg".to_string())
+    } else {
+        (&r.value, tr("waves").to_string())
+    };
+    let g = grid(&r.x, &r.y, rows);
+    let (lo, hi) = g.range().unwrap_or((0.0, 1.0));
+    let (c, lo, hi) = if vector && *k == 0 {
+        (Cmap::Viridis, 0.0, hi.max(1e-12))
+    } else {
+        let m = lo.abs().max(hi.abs()).max(1e-12);
+        (Cmap::CoolWarm, -m, m)
+    };
+    let (xl, yl) = axis_labels(&r.field_unit);
+    let h = fig_height(ui, 8.0);
+    heatmap(
+        ui,
+        ("full-field-aberration", id, *k),
+        &g,
+        c,
+        lo,
+        hi,
+        (&xl, &yl, &unit),
+        h,
+    );
+    true
+}
+
+/// 地図の図の解析（[`show`] が描く）
+pub(crate) const MAPS: &[&str] = &["mtf-map", "rms-map", "surface-mtf", "full-field-aberration"];
+
+/// mtf-map・rms-map・surface-mtf・full-field-aberration の図（[`crate::figures::show`] から）
 pub(crate) fn show(
     ui: &mut Ui,
     id: u64,
@@ -182,6 +233,9 @@ pub(crate) fn show(
         "surface-mtf" => out
             .get::<lensbench_analysis::defs::SurfaceMtfOut>(ui, (id, cmd, "now"), gen)
             .is_some_and(|m| surface_mtf(ui, id, &m, st)),
+        "full-field-aberration" => out
+            .get::<lensbench_analysis::defs::FullFieldOut>(ui, (id, cmd, "now"), gen)
+            .is_some_and(|r| full_field(ui, id, &r, st)),
         _ => false,
     }
 }

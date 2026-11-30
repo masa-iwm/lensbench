@@ -269,6 +269,12 @@ pub(super) struct ZernikeParams {
     /// Grid side
     #[schemars(extend("x-min" = 1))]
     pub n: usize,
+    /// Subaperture [Sx, Sy, Sr]: fit only over the circle of normalized radius Sr centered at (Sx, Sy) of the normalized pupil, with the grid and terms in that circle's coordinates (OpticStudio's Sx, Sy, Sr). The OPD is referenced to the ray at the subaperture center
+    pub subaperture: Option<[f64; 3]>,
+    /// Reference the OPD to the image surface vertex instead of the chief ray: adds the tilt of the chief ray's offset from the vertex (OpticStudio's Ref OPD To Vertex)
+    pub vertex: bool,
+    /// Surface to evaluate at (the image if omitted): the surfaces after it are removed and a flat image is put at its paraxial focus (OpticStudio's Surface; for a surface before the stop, the stop is moved to the entrance pupil). Fields by angle or object height only
+    pub surface: Option<usize>,
 }
 
 impl Default for ZernikeParams {
@@ -280,8 +286,33 @@ impl Default for ZernikeParams {
             obscuration: 0.0,
             terms: 37,
             n: 64,
+            subaperture: None,
+            vertex: false,
+            surface: None,
         }
     }
+}
+
+/// zernike・zernike-field・full-field-aberration の部分開口・頂点の基準・評価する面
+pub(super) fn zern_opts(
+    s: &lensbench_core::System,
+    sub: Option<[f64; 3]>,
+    vertex: bool,
+    surface: Option<usize>,
+) -> Result<analysis::ZernOpts> {
+    if let Some(k) = surface {
+        if k == 0 || k > s.image() {
+            return Err(lensbench_core::Error::Invalid(format!(
+                "surface {k} (1 to the image surface {})",
+                s.image()
+            )));
+        }
+    }
+    Ok(analysis::ZernOpts {
+        sub,
+        vertex,
+        surface,
+    })
 }
 
 /// Zernike の 1 視野
@@ -342,6 +373,12 @@ pub(super) struct ZernikeFieldParams {
     /// Grid side
     #[schemars(extend("x-min" = 1))]
     pub n: usize,
+    /// Subaperture [Sx, Sy, Sr] (as zernike)
+    pub subaperture: Option<[f64; 3]>,
+    /// Reference the OPD to the image surface vertex (as zernike)
+    pub vertex: bool,
+    /// Surface to evaluate at (as zernike; the image if omitted)
+    pub surface: Option<usize>,
 }
 
 impl Default for ZernikeFieldParams {
@@ -355,6 +392,9 @@ impl Default for ZernikeFieldParams {
             points: 21,
             axis: super::Axis::Y,
             n: 64,
+            subaperture: None,
+            vertex: false,
+            surface: None,
         }
     }
 }
@@ -425,8 +465,9 @@ impl Analysis for ZernikeField {
             })
             .collect();
         let mut warnings = Vec::new();
+        let o = zern_opts(s, p.subaperture, p.vertex, p.surface)?;
         for &hh in &h {
-            let r = analysis::zernike_annular(
+            let r = analysis::zernike_with(
                 s,
                 ax.sel(hh),
                 w,
@@ -435,6 +476,7 @@ impl Analysis for ZernikeField {
                 p.n,
                 false,
                 p.obscuration,
+                &o,
             );
             match r {
                 Ok(z) => terms
@@ -499,9 +541,10 @@ impl Analysis for Zernike {
         let s = cx.system;
         let w = wave(s, p.wave)?;
         let mut rows = Vec::new();
+        let o = zern_opts(s, p.subaperture, p.vertex, p.surface)?;
         for i in fields(s, p.field)? {
             let f = FieldSel::Index(i);
-            let r = analysis::zernike_annular(s, f, w, k, p.terms, p.n, false, p.obscuration).map(
+            let r = analysis::zernike_with(s, f, w, k, p.terms, p.n, false, p.obscuration, &o).map(
                 |z| ZernikeRow {
                     field: i + 1,
                     coef: z.coef,

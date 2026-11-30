@@ -60,6 +60,7 @@ fn every_builtin_runs_with_defaults() {
             "psf" => json!({ "field": 1, "image": 32 }),
             "huygens-mtf" => json!({ "field": 1, "image": 32, "freq_steps": 2 }),
             "encircled" | "line-spread" => json!({ "field": 1, "image": 32, "points": 11 }),
+            "full-field-aberration" => json!({ "nx": 3, "ny": 3, "n": 16 }),
             _ => json!({}),
         };
         let r = a.run_json(&cx, &p);
@@ -113,6 +114,7 @@ fn every_builtin_runs_with_defaults() {
             "sag-table" => back::<SagTableOut>(&t, &v),
             "encircled" => back::<EncircledOut>(&t, &v),
             "line-spread" => back::<LineSpreadOut>(&t, &v),
+            "full-field-aberration" => back::<FullFieldOut>(&t, &v),
             n => panic!("no result type listed for {n}"),
         }
     }
@@ -871,4 +873,61 @@ fn rms_polarization() {
         p1["rms"][0]["spot"].as_f64().unwrap(),
     );
     assert!((x - y).abs() < 1e-12, "{x} {y}");
+}
+
+/// zernike の subaperture・vertex・surface と full-field-aberration の設定の確かめ
+#[test]
+fn zernike_options_and_full_field_checks() {
+    let s = a0();
+    let cx = crate::registry::Cx::new(&s);
+    let run =
+        |name: &str, p: serde_json::Value| Analyses::builtin().get(name).unwrap().run_json(&cx, &p);
+    for bad in [
+        json!({ "subaperture": [0.0, 0.0, 0.0] }),
+        json!({ "subaperture": [0.0, 0.0, 1.5] }),
+        json!({ "surface": 0 }),
+        json!({ "surface": 99 }),
+    ] {
+        assert!(run("zernike", bad.clone()).is_err(), "{bad}");
+    }
+    // 像面を選ぶのは選ばないのと同じ。部分開口の中心の基準でピストン（Z1）だけ変わる中心の部分開口は、半径 1 なら同じ
+    let a = run("zernike", json!({ "field": 2, "terms": 11, "n": 16 })).unwrap();
+    let img = s.image();
+    let b = run(
+        "zernike",
+        json!({ "field": 2, "terms": 11, "n": 16, "surface": img }),
+    )
+    .unwrap();
+    let c = run(
+        "zernike",
+        json!({ "field": 2, "terms": 11, "n": 16, "subaperture": [0.0, 0.0, 1.0] }),
+    )
+    .unwrap();
+    assert_eq!(a["zernike"], b["zernike"]);
+    let (ca, cc) = (&a["zernike"][0]["coef"], &c["zernike"][0]["coef"]);
+    for i in 0..11 {
+        assert!(
+            (ca[i].as_f64().unwrap() - cc[i].as_f64().unwrap()).abs() < 1e-12,
+            "Z{}",
+            i + 1
+        );
+    }
+    for bad in [
+        json!({ "aberration": "term" }),
+        json!({ "aberration": "term", "term": 40 }),
+        json!({ "terms": 3 }),
+        json!({ "field": 9 }),
+        json!({ "half_x": -1.0 }),
+    ] {
+        assert!(run("full-field-aberration", bad.clone()).is_err(), "{bad}");
+    }
+    let v = run(
+        "full-field-aberration",
+        json!({ "aberration": "astigmatism", "nx": 3, "ny": 3, "n": 16, "display": "average" }),
+    )
+    .unwrap();
+    // average は全部の点が同じ大きさ・向き
+    let m = v["value"][1][1].as_f64().unwrap();
+    assert!((v["average"].as_f64().unwrap() - m).abs() < 1e-12);
+    assert_eq!(v["terms"], json!([5, 6]));
 }

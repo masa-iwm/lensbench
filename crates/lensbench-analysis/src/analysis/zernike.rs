@@ -495,6 +495,52 @@ pub fn zernike_annular(
     ref_primary: bool,
     eps: f64,
 ) -> Result<Zernike> {
+    zernike_with(
+        s,
+        field,
+        w,
+        kind,
+        nterms,
+        n,
+        ref_primary,
+        eps,
+        &ZernOpts::default(),
+    )
+}
+
+/// Zernike の当てはめの追加の設定（OpticStudio の Zernike Coefficients の Ref OPD To Vertex・Surface・Sx/Sy/Sr）
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ZernOpts {
+    /// 部分開口 (Sx, Sy, Sr): 正規化瞳で中心 (Sx, Sy)・半径 Sr の円。格子と項はその円の座標 F（P = S + Sr F）の上
+    pub sub: Option<[f64; 3]>,
+    /// OPD を主光線でなく像面の頂点に対して測る: 主光線の像点の頂点からのずれ (x, y) の分の傾き
+    /// −n′ (x Px + y Py) (EXPD/2) / |EXPP| / λ を足す（OpticStudio の Ref OPD To Vertex。ピストンは変えない）
+    pub vertex: bool,
+    /// 評価する面（None か像面なら像面）。[`at_surface`] の系で求める
+    pub surface: Option<usize>,
+}
+
+/// [`zernike_annular`] に [`ZernOpts`] を足した形
+#[allow(clippy::too_many_arguments)]
+pub fn zernike_with(
+    s: &System,
+    field: FieldSel,
+    w: Option<usize>,
+    kind: ZernKind,
+    nterms: usize,
+    n: usize,
+    ref_primary: bool,
+    eps: f64,
+    o: &ZernOpts,
+) -> Result<Zernike> {
+    if let Some(k) = o.surface.filter(|&k| k != s.image()) {
+        let t = at_surface(s, k)?;
+        let o = ZernOpts {
+            surface: None,
+            ..*o
+        };
+        return zernike_with(&t, field, w, kind, nterms, n, ref_primary, eps, &o);
+    }
     let grid = PupilGrid::WavefrontMap(n);
     grid.check()?;
     if nterms == 0 || (kind == ZernKind::Fringe && nterms > 37) || nterms > 2016 {
@@ -504,26 +550,18 @@ pub fn zernike_annular(
     if !(0.0..1.0).contains(&eps) {
         invalid!("the obscuration ratio must be 0 or more and below 1 ({eps})");
     }
-    let r = PupilFunction::trace(s, field, w, grid, ref_primary)?;
+    if let Some([sx, sy, sr]) = o.sub {
+        if !(sr > 0.0 && sr <= 1.0) || !sx.is_finite() || !sy.is_finite() {
+            invalid!("the subaperture radius must be above 0 and at most 1 ({sr}), and the center finite");
+        }
+    }
+    let (qx, qy, v) = zern_points(s, field, w, grid, ref_primary, eps, o)?;
     let nm = zern_nm(kind, nterms);
     let basis = if kind == ZernKind::Annular {
         ZernBasis::annular(&nm, eps)
     } else {
         ZernBasis::new(kind, &nm)
     };
-    let (mut qx, mut qy, mut v) = (Vec::new(), Vec::new(), Vec::new());
-    let e2 = eps * eps;
-    for i in 0..r.len() {
-        let (x, y) = (r.samples.px[i], r.samples.py[i]);
-        if e2 > 0.0 && x * x + y * y < e2 {
-            continue;
-        }
-        if let Some(o) = r.get(i) {
-            qx.push(r.samples.px[i]);
-            qy.push(r.samples.py[i]);
-            v.push(o);
-        }
-    }
     if v.is_empty() {
         invalid!(code = lensbench_core::error::code::ALL_VIGNETTED; "no valid rays (all vignetted)");
     }
@@ -591,6 +629,92 @@ pub fn zernike_annular(
         variance: rms_c * rms_c,
         strehl: (-(2.0 * std::f64::consts::PI * rms_c).powi(2)).exp(),
     })
+}
+
+/// 当てはめる点（格子の座標 F と OPD [波]）。遮蔽比 eps の内側の点と、使えない光線は除く。部分開口・頂点の基準の
+/// ときは格子を直接追う（瞳関数のキャッシュは使わない）。部分開口の円が全体の瞳（単位円）からはみ出しても、その点も
+/// 追う（OpticStudio と同じ。開口でけられた光線だけ除く）
+fn zern_points(
+    s: &System,
+    field: FieldSel,
+    w: Option<usize>,
+    grid: PupilGrid,
+    ref_primary: bool,
+    eps: f64,
+    o: &ZernOpts,
+) -> Result<(Vec<f64>, Vec<f64>, Vec<f64>)> {
+    let e2 = eps * eps;
+    let (mut qx, mut qy, mut v) = (Vec::new(), Vec::new(), Vec::new());
+    if o.sub.is_none() && !o.vertex {
+        let r = PupilFunction::trace(s, field, w, grid, ref_primary)?;
+        for i in 0..r.len() {
+            let (x, y) = (r.samples.px[i], r.samples.py[i]);
+            if e2 > 0.0 && x * x + y * y < e2 {
+                continue;
+            }
+            if let Some(d) = r.get(i) {
+                qx.push(x);
+                qy.push(y);
+                v.push(d);
+            }
+        }
+        return Ok((qx, qy, v));
+    }
+    let [sx, sy, sr] = o.sub.unwrap_or([0.0, 0.0, 1.0]);
+    let g = grid.samples();
+    let (mut fx, mut fy, mut px, mut py) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (&x, &y) in g.px.iter().zip(&g.py) {
+        if e2 > 0.0 && x * x + y * y < e2 {
+            continue;
+        }
+        let (a, b) = (sx + sr * x, sy + sr * y);
+        fx.push(x);
+        fy.push(y);
+        px.push(a);
+        py.push(b);
+    }
+    // 部分開口の中心の光線を末尾に足す（OPD の基準を部分開口の中心に。OpticStudio と同じピストン）
+    let center = o.sub.is_some() && (sx != 0.0 || sy != 0.0);
+    if center {
+        px.push(sx);
+        py.push(sy);
+    }
+    let (op, chief) = opd_chief(s, field, &px, &py, w, ref_primary)?;
+    let piston = if center {
+        let i = px.len() - 1;
+        px.pop();
+        py.pop();
+        if !(op.ok(i) && op.opd[i].is_finite()) {
+            invalid!("the ray at the subaperture center ({sx}, {sy}) doesn't reach the image");
+        }
+        op.opd[i]
+    } else {
+        0.0
+    };
+    // 頂点の基準: 主光線の像点 (x, y) の分の傾き。傾きの大きさは近軸の像空間のマージナル光線の傾き
+    // n′ (EXPD/2)/|EXPP|（OpticStudio 2026 R1.01 の D0・A0 の出力と合う）
+    let (tx, ty) = if o.vertex {
+        let wi = w.unwrap_or(s.primary);
+        let c = chief.rays[0].xyz;
+        let expp = s.exit_pupil();
+        let u = if expp != 0.0 && expp.is_finite() {
+            s.exit_pupil_diameter() / 2.0 / expp.abs()
+        } else {
+            0.0
+        };
+        let k = -s.image_index(wi) * u / s.wave(wi).mm();
+        (k * c[0], k * c[1])
+    } else {
+        (0.0, 0.0)
+    };
+    for i in 0..px.len() {
+        if op.ok(i) && op.opd[i].is_finite() {
+            qx.push(fx[i]);
+            qy.push(fy[i]);
+            v.push(op.opd[i] - piston + tx * (px[i] - sx) + ty * (py[i] - sy));
+        }
+    }
+    Ok((qx, qy, v))
 }
 
 #[cfg(test)]

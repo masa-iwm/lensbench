@@ -7,6 +7,7 @@ mod basic;
 mod beam;
 mod coat;
 mod energy;
+mod full_field;
 mod illum;
 mod image;
 mod mtfs;
@@ -29,6 +30,7 @@ pub use energy::{
     Center as EnergyCenterSel, EncircledOut, EnergyCurve, EnergyMethod, LineSpreadOut,
     LineSpreadRow, Shape as EnergyShapeSel,
 };
+pub use full_field::{FfAberration, FfDisplay, FieldShape as FullFieldShape, FullFieldOut};
 pub use illum::{mean_transmission, FootprintOut, FootprintRow, RelIllumOut, VignettingOut};
 pub use image::{
     OtfType, Plane as PsfPlane, PsfAxes, PsfOut, PsfPoint, PsfSampling, Reference as RmsReference,
@@ -58,6 +60,7 @@ pub fn register(a: &mut Analyses) {
     a.add(basic::Wavefront);
     a.add(basic::Zernike);
     a.add(basic::ZernikeField);
+    a.add(full_field::FullField);
     a.add(basic::Ghost);
     a.add(mtfs::Mtf);
     a.add(mtfs::MtfFocus);

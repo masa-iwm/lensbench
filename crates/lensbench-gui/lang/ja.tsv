@@ -2277,6 +2277,11 @@ OTF value	OTF の値
 OTF real part	OTF の実部
 OTF imaginary part	OTF の虚部
 OTF phase [rad]	OTF の位相 [rad]
+Full-field aberration	視野全体の収差
+Magnitude	大きさ
+Reference to vertex	頂点を基準
+Subaperture	部分開口
+Full-field aberration: Zernike defocus, astigmatism, coma or one term on a grid of fields in x and y	視野全体の収差: x・y の視野のグリッドの上の Zernike の焦点ずれ・非点・コマか 1 つの項
 Surface map	面の図
 Surface cross section	面の断面
 Sag table	Sag Table

@@ -181,6 +181,23 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
 - `zernike-field`（Zernike Coefficients vs. Field 相当）: 正規化視野 0〜1 の `points` 点（`axis` の向き）で波面を当てはめ、`coefs` の項の係数を
   視野に対して出す。種類・項の数・格子は `zernike` と同じ。OpticStudio は表に出す項の最大までで当てはめるので、合わせるには `terms` を
   `coefs` の最大にする（A0・M1 で表の 5 桁まで合う。A0 の 16° の点だけ最大 5e-4 違い、原因は未確認）。GUI では「画質」の群で、項ごとの線。
+- `zernike`・`zernike-field` の `subaperture`・`vertex`・`surface`（Zernike Coefficients の Sx/Sy/Sr・Ref OPD To Vertex・Surface 相当）:
+  `subaperture [Sx, Sy, Sr]` は正規化瞳の中心 (Sx, Sy)・半径 Sr の円の上だけで当てはめ、格子と項はその円の座標 F（P = S + Sr F）の上。
+  円が瞳の外へはみ出しても、その点も追う（OpticStudio と同じ）。OPD は部分開口の中心の光線を基準にする（ピストンが OpticStudio と合う）。
+  `vertex` は OPD を主光線でなく像面の頂点に対して測り、主光線の像点の頂点からのずれ (x, y) の分のチルト −n′ (x Px + y Py) (EXPD/2)/|EXPP|/λ を足す
+  （ピストンは変えない）。`surface` は面 k の後ろの面を除き、像面を平らにして材料を面 k と同じにし、面 k の厚さに近軸マージナル光線の高さ 0 の
+  ソルブを置いた系の写しで求める（面 k の後の近軸の焦点）。面 k が絞りより前なら、絞りを面 1 の前の入射瞳の位置の仮の面に移し、開口を元の近軸の
+  入射瞳径にする（物体側の NA・コーン角のときは開口はそのまま）。像高で決める視野ではまだ使えない（OpticStudio は元の系の主光線の角度・高さに
+  置き換える）。OpticStudio 2026 R1.01 と A0・D0・A0 の絞りを面 1 に移した系で、係数が表の 8 桁で合う（`crates/lensbench-analysis/tests/zernike_opts_os.rs`。
+  中間の面は絞りの前・後、ガラスの中の虚像の焦点も）。違う所: `vertex` と `subaperture` を一緒に使うと、OpticStudio はチルトを部分開口の座標 F に
+  全体の瞳と同じ大きさで足す。lensbench はチルトを瞳の座標 P の関数として足すので、F の係数は Sr 倍になる（光路差そのもの）。
+- `full-field-aberration`（Full-Field Aberration 相当）: 視野 `field` を中心に、半幅 `half_x`・`half_y`（省くと視野の |x|・|y| の最大）の
+  `nx` × `ny` の視野のグリッド（`shape` が elliptical なら楕円の外は求めない。視野の正規化の外も求めない）の各点で波面を Zernike Standard で
+  フィッティングし（`terms` 項、瞳 `n`、`zernike` の `subaperture`・`vertex`・`surface` も使える）、`aberration` の defocus（Z4）・astigmatism
+  （大きさ √(Z5² + Z6²)、向き atan2(−Z5, −Z6)/2）・coma（√(Z7² + Z8²)、atan2(−Z7, −Z8)）か term（`term` の項）を出す。`display` の relative は
+  全部の点の平均を引き、average は平均（非点・コマは項ごと）。`average` は平均の大きさ。OpticStudio 2026 R1.01 と A0・D0 の 13 通りで
+  表の桁（大きさ 4e-7 波、向き 5e-5°）まで合う。OpticStudio の出力の見出しの「Width of Y-Field」は X の幅を出す（グリッドは Y の幅どおり）。
+  GUI では「画質」の群で、地図（非点・コマは大きさと向きを選ぶ）。
 - `cardinal`（Cardinal Points 相当）: 面 `first`〜`last`（既定は面 1〜像面）の近軸の系の焦点・主点・反主点・節点・反節点と焦点距離（媒質の中・空気換算）。
   物体空間の点は面 `first` の頂点から、像空間の点は面 `last` の頂点から、それぞれの局所 z で測る。値は Python の `System.cardinal()`・
   評価関数の CARD と同じ（OpticStudio との照合は `crates/lensbench-core/tests/cardinal.rs`）。鏡 2 枚の M1 では、OpticStudio の物体空間の

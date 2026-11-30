@@ -17,6 +17,7 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("wavefront", n_("Wavefront Map"), true),
     ("zernike", n_("Zernike coefficients"), true),
     ("zernike-field", n_("Zernike coefficients vs field"), false),
+    ("full-field-aberration", n_("Full-field aberration"), false),
     ("rms", "RMS", true),
     ("rms-map", n_("RMS field map"), false),
     ("psf", n_("Diffraction PSF"), true),
@@ -95,6 +96,7 @@ pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
         "mtf-map" => "MTF map: MTF on a grid of fields in x and y (diffraction, Huygens or geometric)",
         "surface-mtf" => "Surface MTF: the two-dimensional OTF against the frequencies in x and y (from the FFT or Huygens PSF)",
         "rms-map" => "RMS field map: RMS spot radius, wavefront and Strehl ratio on a grid of fields in x and y",
+        "full-field-aberration" => "Full-field aberration: Zernike defocus, astigmatism, coma or one term on a grid of fields in x and y",
         "interference" => "Two-beam fringes: overlap of two configurations or states",
         "pop" => "Simple POP: irradiance of a field built from rays and propagated",
         "pop-beam" => "POP through the system: a beam propagated surface by surface (Gaussian, top hat or from rays)",
@@ -145,6 +147,7 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
         | "wavefront"
         | "zernike"
         | "zernike-field"
+        | "full-field-aberration"
         | "rms"
         | "rms-map"
         | "footprint"

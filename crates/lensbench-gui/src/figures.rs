@@ -22,13 +22,13 @@ pub(crate) fn has_figure(cmd: &str) -> bool {
     if let Some(a) = crate::ext::get(cmd) {
         return a.figure.is_some();
     }
-    const OWN: &str =
-        "spot mtf huygens-mtf wavefront zernike psf geo-mtf mtf-field mtf-focus mtf-map rms \
-        rms-map surface-mtf interference pop pop-beam image-sim nsc pst";
+    const OWN: &str = "spot mtf huygens-mtf wavefront zernike psf geo-mtf mtf-field mtf-focus rms \
+        interference pop pop-beam image-sim nsc pst";
     let mods = [
         crate::figures_aber::CMDS,
         crate::figures_energy::CMDS,
         crate::figures_surf::CMDS,
+        crate::figures_maps::MAPS,
     ];
     OWN.split_whitespace().any(|c| c == cmd) || mods.iter().any(|c| c.contains(&cmd))
 }
@@ -186,7 +186,7 @@ pub(crate) fn show(
             (Some(m), p) => mtf_focus(ui, id, &m, p.as_deref(), st),
             _ => false,
         },
-        "mtf-map" | "rms-map" | "surface-mtf" => {
+        c if crate::figures_maps::MAPS.contains(&c) => {
             crate::figures_maps::show(ui, id, gen, cmd, out, st)
         }
         "surface-map" | "surface-section" | "sag-table" => {
