@@ -72,6 +72,14 @@ pub enum Dist {
     DiscY {
         normal: Option<f64>,
     },
+    /// 前の公差の向きの角度 [deg]（0〜360 の一様。モンテカルロの試行だけで引き、感度には出さない）。パラメータが無ければ前の
+    /// 公差（パラメータ 2 つ）を、大きさ |ずれ|・向き（cos, sin）の組で与える（OpticStudio の TSDR・TEDR の向き）。
+    /// パラメータがあれば、その値を角度だけ変える（TIRR の非点収差の向き）。.zmx の公差の表から作る
+    DirAngle,
+    /// 前の公差（パラメータ n 個）の向きの成分（−1〜1 の一様。直前の公差の後に n 個並べる。モンテカルロの試行だけで引き、
+    /// 感度には出さない）。試行では n 個のパラメータを、成分を大きさ 1 にした向きに、大きさ max(|lo|, |hi|)·√n
+    /// （各パラメータが範囲の端のときの √Σ²）で与える（OpticStudio の TEZI。RMS がいつも上限）。.zmx の公差の表から作る
+    DirComp,
 }
 
 impl TryFrom<String> for Dist {
@@ -90,6 +98,8 @@ impl Dist {
             "end" | "ends" | "e" => Dist::End,
             "disc_x" => Dist::DiscX { normal: None },
             "disc_y" => Dist::DiscY { normal: None },
+            "dir_angle" => Dist::DirAngle,
+            "dir_comp" => Dist::DirComp,
             _ => {
                 // disc_x:normal・disc_x:normal:3（y も）
                 for (pre, y) in [("disc_x:", false), ("disc_y:", true)] {
@@ -127,6 +137,8 @@ impl Dist {
             Dist::Normal { cut } if *cut == 2.0 => "normal".into(),
             Dist::Normal { cut } => format!("normal:{cut}"),
             Dist::End => "end".into(),
+            Dist::DirAngle => "dir_angle".into(),
+            Dist::DirComp => "dir_comp".into(),
             Dist::DiscX { normal } | Dist::DiscY { normal } => {
                 let xy = if matches!(self, Dist::DiscX { .. }) {
                     "x"
@@ -180,6 +192,25 @@ impl Tol {
     /// パラメータ k のずれに掛ける数
     pub fn scale_of(&self, k: usize) -> f64 {
         self.scale.get(k).copied().unwrap_or(1.0)
+    }
+
+    /// 前の公差の向きを決める補助の公差（[`Dist::DirAngle`]・[`Dist::DirComp`]。感度・逆感度には出さない）
+    pub fn is_aux(&self) -> bool {
+        matches!(self.dist, Dist::DirAngle | Dist::DirComp)
+    }
+}
+
+/// 公差 k の後ろに続く向きの補助の公差（パラメータの無いもの）: (角度の 1 つか, 成分の数)
+fn aux_after(tols: &[Tol], k: usize) -> (bool, usize) {
+    let rest = &tols[k + 1..];
+    match rest.first() {
+        Some(t) if t.dist == Dist::DirAngle && t.params.is_empty() => (true, 1),
+        _ => (
+            false,
+            rest.iter()
+                .take_while(|t| t.dist == Dist::DirComp && t.params.is_empty())
+                .count(),
+        ),
     }
 }
 
@@ -262,8 +293,24 @@ impl McSpec {
             }
         }
         for (i, t) in self.tols.iter().enumerate() {
-            if t.params.is_empty() {
+            if t.params.is_empty() && !t.is_aux() {
                 invalid!("tolerance {i} ({}): no parameter", t.label);
+            }
+            if t.is_aux() && t.params.is_empty() {
+                // 向きの補助: 前の公差（補助でない）の後ろに、角度 1 つか、パラメータの数だけの成分
+                let p = (0..i).rev().find(|&j| !self.tols[j].is_aux());
+                let ok = p.is_some_and(|j| {
+                    let (angle, n) = aux_after(&self.tols, j);
+                    let np = self.tols[j].params.len();
+                    i <= j + n && if angle { np == 2 } else { n == np }
+                });
+                if !ok {
+                    invalid!(
+                        "tolerance {i} ({}): a direction ({}) follows a tolerance of two parameters (dir_angle) or as many components as its parameters (dir_comp)",
+                        t.label,
+                        t.dist.name()
+                    );
+                }
             }
             if !t.scale.is_empty() && t.scale.len() != t.params.len() {
                 invalid!(
@@ -551,6 +598,8 @@ impl Tol {
                 lo: self.lo,
                 hi: self.hi,
             },
+            Dist::DirAngle => runs::Dist::Uniform { lo: 0.0, hi: 360.0 },
+            Dist::DirComp => runs::Dist::Uniform { lo: -1.0, hi: 1.0 },
             Dist::DiscX { normal } | Dist::DiscY { normal } => runs::Dist::Disc {
                 center: c,
                 radius: h,
@@ -575,7 +624,20 @@ impl McSpec {
             }
             k += 1;
         }
-        let dists = self.tols.iter().map(Tol::sample_dist).collect();
+        let mut dists: Vec<runs::Dist> = self.tols.iter().map(Tol::sample_dist).collect();
+        // 向きを角度で引く公差（TSDR・TEDR）の大きさは 0 を中心に ±max(|lo|, |hi|) の範囲の分布（向きが一様なので符号は
+        // 効かない。OpticStudio のモンテカルロと同じく 0 寄りに多い）
+        for (k, t) in self.tols.iter().enumerate() {
+            if !t.is_aux() && aux_after(&self.tols, k).0 {
+                let m = t.lo.abs().max(t.hi.abs());
+                dists[k] = Tol {
+                    lo: -m,
+                    hi: m,
+                    ..t.clone()
+                }
+                .sample_dist();
+            }
+        }
         Draws::new(dists, None, joints, self.seed)
     }
 }
@@ -599,8 +661,8 @@ pub fn perturbed(spec: &McSpec, deltas: &[f64]) -> Result<Vec<System>> {
             let mut ch: Vec<(Param, f64)> = Vec::new();
             // ガラスの nd・vd のずれ（面, nd, vd）
             let mut gl: Vec<(usize, f64, f64)> = Vec::new();
-            for (t, &d) in spec.tols.iter().zip(deltas) {
-                if d == 0.0 {
+            for (i, (t, &d)) in spec.tols.iter().zip(deltas).enumerate() {
+                if d == 0.0 || (t.is_aux() && t.params.is_empty()) {
                     continue;
                 }
                 if let Some(g) = &t.glass {
@@ -611,9 +673,13 @@ pub fn perturbed(spec: &McSpec, deltas: &[f64]) -> Result<Vec<System>> {
                     }
                     continue;
                 }
+                let dir = direction(spec, i, deltas);
                 for (k, &p) in t.params.iter().enumerate() {
                     let v0 = s.get_param(p)?;
-                    let dv = t.scale_of(k) * if t.relative { v0 * d } else { d };
+                    let dv = match &dir {
+                        Some(u) => u[k],
+                        None => t.scale_of(k) * if t.relative { v0 * d } else { d },
+                    };
                     match ch.iter_mut().find(|x| x.0 == p) {
                         Some(x) => x.1 += dv,
                         None => ch.push((p, v0 + dv)),
@@ -638,6 +704,29 @@ pub fn perturbed(spec: &McSpec, deltas: &[f64]) -> Result<Vec<System>> {
             }
         })
         .collect()
+}
+
+/// 公差 i の向きの補助（[`Dist::DirAngle`]・[`Dist::DirComp`]）が引かれていれば（試行）、パラメータごとのずれ。
+/// 感度（補助のずれが 0）なら None で、ずれは `scale` で与える
+fn direction(spec: &McSpec, i: usize, deltas: &[f64]) -> Option<Vec<f64>> {
+    let t = &spec.tols[i];
+    if t.is_aux() {
+        return None;
+    }
+    let (angle, n) = aux_after(&spec.tols, i);
+    let a = &deltas[i + 1..i + 1 + n];
+    if n == 0 || a.iter().all(|&x| x == 0.0) {
+        return None;
+    }
+    let d = deltas[i];
+    if angle {
+        let th = a[0].to_radians();
+        return Some(vec![d * th.cos(), d * th.sin()]);
+    }
+    let norm = a.iter().map(|x| x * x).sum::<f64>().sqrt();
+    // 大きさは各パラメータが範囲の端 max(|lo|, |hi|) のときの √Σ²（TEZI の RMS の上限）
+    let m = t.lo.abs().max(t.hi.abs()) * (n as f64).sqrt();
+    Some(a.iter().map(|x| m * x / norm).collect())
 }
 
 /// ずれ deltas の系を補償して評価する
@@ -782,12 +871,18 @@ pub fn run_to(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
         _ => eval_fixed(&spec.problem)?,
     };
     let nt = spec.tols.len();
-    let ns = if spec.sensitivity { 2 * nt } else { 0 };
+    // 感度を求める公差（向きの補助は除く）
+    let sens_tols: Vec<usize> = (0..nt).filter(|&i| !spec.tols[i].is_aux()).collect();
+    let ns = if spec.sensitivity {
+        2 * sens_tols.len()
+    } else {
+        0
+    };
     let total = ns + spec.trials;
-    // タスク k: k < ns は感度（公差 k/2 の lo・hi）、ほかは試行 k − ns
+    // タスク k: k < ns は感度（公差 sens_tols[k/2] の lo・hi）、ほかは試行 k − ns
     let deltas_of = |k: usize| -> Vec<f64> {
         if k < ns {
-            let (i, hi) = (k / 2, k % 2 == 1);
+            let (i, hi) = (sens_tols[k / 2], k % 2 == 1);
             let mut d = vec![0.0; nt];
             d[i] = if hi { spec.tols[i].hi } else { spec.tols[i].lo };
             d
@@ -854,7 +949,7 @@ pub fn run_to(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
     let sensitivity: Vec<Sens> = (0..ns / 2)
         .filter_map(|i| match (&out[2 * i], &out[2 * i + 1]) {
             (Some(lo), Some(hi)) => Some(Sens {
-                tol: i,
+                tol: sens_tols[i],
                 lo: lo.1.as_ref().ok().cloned(),
                 hi: hi.1.as_ref().ok().cloned(),
             }),

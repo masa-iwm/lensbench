@@ -55,7 +55,11 @@
   に足す（設定に `preset` が無ければ玉の既定の公差の組は足さない）。`--zmx-merit` で .zmx のメリットファンクションを評価関数にする
   （`merit` は `none`）。写す行: TRAD（Code 1 は % の比）・TCUR・TCON・TTHI（調整面は逆の符号で動かす）・TPAR（偶数次非球面）・
   TSDX・TSDY・TSTX・TSTY（面だけの偏心・傾き）・TEDX・TEDY・TETX・TETY・TETZ（面の範囲の玉。同じ範囲の玉が無ければ `s3_5` の名前で作る。
-  回転の中心は MPVT の前・後ろの頂点）・TIND・TABB・COMP（厚さ・曲率・円錐係数）・CPAR・STAT（正規・一様）・SEED。ほかの行は
+  回転の中心は MPVT の前・後ろの頂点）・TIND・TABB・COMP（厚さ・曲率・円錐係数）・CPAR・STAT（正規・一様）・SEED と、面の形の公差:
+  TFRN（縞。曲率を Δc = Nλ/h²）・TIRX・TIRY（TIR を直径で割った傾き）・TIRR（標準面を Irregular にして球面収差と非点収差を半々、
+  試行では非点収差の向きが一様）・TEXI（Zernike Fringe の項に同じだけ）・TEZI（Zernike Standard の項に RMS/√n ずつ、試行では向きが
+  乱数で RMS がいつも上限）・TSDR・TEDR（偏心の大きさ。感度は y、試行では向きが一様）。縞の波長は TWAV、無ければ主波長
+  （OpticStudio 26.1 の実測。1 縞はサグ λ/2）。不規則性は標準面だけ（その面を Irregular・Zernike Sag に変えて読む）。ほかの行は
   行番号つきの警告にして飛ばす。長さはレンズ単位から mm に直す。行の名前は `TRAD 3 0` の形。写した表で OpticStudio 2026 R1.01 の
   感度・逆感度と同じ値になる（`tests/tolerance_os`）。
 - 試行は並列に回し（`--threads`）、試行ごとの乱数は種 `seed` と試行の番号だけで決まるので、スレッド数によらず同じ結果になる。

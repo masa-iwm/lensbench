@@ -9,21 +9,32 @@
 //! | `TRAD s` | 曲率半径 `s.r`（Int3 の Code が 1 なら公称に対する %、`relative`）。平面には付けない |
 //! | `TCUR s` | 曲率 `s.c` [1/mm] |
 //! | `TCON s` | 円錐係数 `s.k` |
+//! | `TFRN s` | 曲率 `s.c` を Δc = N λ / h²（h は半直径。縁のサグが N λ/2 変わる） |
 //! | `TTHI s a` | 厚さ `s.t`。a ≠ s なら a の厚さを逆の符号で動かす（`scale` [1, −1]） |
 //! | `TPAR s n` | 偶数次非球面の PARM n（r^{2n} の係数）`s.a{2n}`。ほかの種類は注意 |
 //! | `TSDX`・`TSDY`・`TSTX`・`TSTY s` | 面だけの偏心・傾き `s.dx`・`s.dy`・`s.tx`・`s.ty` |
+//! | `TIRX`・`TIRY s` | 面の傾き `s.ty`・`s.tx` を atan(TIR / 2h) |
+//! | `TIRR s` | 標準面を Irregular にして Zs = Za = N λ/4（`s.a10`・`s.a12`）。非点収差の角度 `s.a16` は試行で 0〜360° の一様 |
+//! | `TEXI s max min` | 標準面を Zernike Fringe Sag（正規化半径 h）にして、項 min〜max に N (λ/2) / √n ずつ |
+//! | `TEZI s max min` | 標準面を Zernike Standard Sag にして、項 min〜max に RMS / √n ずつ。試行では向きが乱数で RMS がいつも上限 |
+//! | `TSDR s`・`TEDR a b` | 偏心の大きさ。感度は y、試行では向きが一様（大きさは 0 を中心の分布） |
 //! | `TEDX`・`TEDY`・`TETX`・`TETY`・`TETZ a b` | 面 a〜b の玉の偏心・傾き（範囲の同じ玉があればその玉、無ければ `s{a}_{b}` の名前で作る）。回転の中心は `MPVT` |
 //! | `TIND`・`TABB s` | ガラスの nd・vd のずれ `s.nd`・`s.vd` |
 //! | `COMP s c` | 補償子: c = 0 厚さ `s.t`・1 曲率 `s.c`・2 円錐係数 `s.k`（Min・Max を範囲に） |
 //! | `CPAR s n` | 補償子: 偶数次非球面の PARM n |
 //! | `STAT t n` | 後の行の分布: t = 0 正規（±n σ で切る）・1 一様。2（放物）・3（利用者定義）は注意 |
 //! | `MPVT c` | 後の玉の偏心・傾きの回転の中心: 0 前の頂点・1 後ろの頂点。2〜4（機械端・幾何中心）は注意 |
+//! | `TWAV` | 後の縞の公差の波長（Min の欄、µm）。無ければ主波長（OpticStudio 26.1 で実測。マニュアルの 0.6328 µm ではない） |
 //! | `SEED n` | 乱数の種（0 はそのまま既定） |
-//! | `TOFF`・`COMM` | コメント（飛ばす） |
+//! | `TOFF`・`COMM`・`SAVE` | 評価に効かない行（飛ばす） |
 //!
-//! ほかの演算子（TFRN・TIRX・TIRY・TIRR・TEXI・TEZI・ISOA〜D・TSDR・TEDR・膜・Roll・利用者定義の偏心・非順次・
-//! TMCO・CMCO・CNPA・CNPS・SAVE・TWAV など）はまだ写さず、注意にする。
+//! 縞は試験の波長 λ のサグ λ/2。写し方は OpticStudio 2026 R1.01 が SAVE で書いた公差の系から読み、感度が評価の丸め
+//! （8 桁）まで同じことを確かめた（`tests/tolerance_os/A0_1334`）。不規則性は標準面だけ（OpticStudio はほかの面を合成の面で
+//! 表すが、lensbench では扱わない）。
+//!
+//! ほかの演算子（ISOA〜D・膜・Roll・利用者定義の偏心・非順次・TSDI・TMCO・CMCO・CNPA・CNPS など）はまだ写さず、注意にする。
 
+use lensbench_core::freeform::ZernSag;
 use lensbench_core::surface::SurfType;
 use lensbench_core::System;
 use lensbench_formats::zmx::tol::{TolData, TolRow};
@@ -72,6 +83,8 @@ impl ZmxTol {
 struct State {
     dist: Option<String>,
     pivot: i64,
+    /// 縞の公差の波長 [µm]（TWAV。無ければ主波長）
+    wave: Option<f64>,
 }
 
 /// .zmx の公差の行を設定に写す。玉の偏心・傾きで範囲の同じ玉が無ければ、すべての構成の系に玉を定義する
@@ -80,6 +93,7 @@ pub fn tols_from_zmx(d: &TolData, configs: &mut [System]) -> ZmxTol {
     let mut st = State {
         dist: None,
         pivot: 0,
+        wave: None,
     };
     for r in &d.rows {
         if let Err(e) = row(r, d.lens_unit_mm, configs, &mut st, &mut z) {
@@ -122,7 +136,8 @@ fn row(
     };
     let (lo, hi) = (r.min, r.max);
     match r.op.as_str() {
-        "TOFF" | "COMM" => {}
+        // SAVE は OpticStudio が公差の系を .zmx に書く行で、評価には効かない
+        "TOFF" | "COMM" | "SAVE" => {}
         "TRAD" => {
             let s = surf(i1)?;
             if s0.surfaces[s].c == 0.0 {
@@ -245,7 +260,145 @@ fn row(
                 z.seed = Some(i1 as u64);
             }
         }
+        "TWAV" => {
+            if !(r.min > 0.0 && r.min.is_finite()) {
+                return Err(format!("test wavelength {} µm", r.min));
+            }
+            st.wave = Some(r.min);
+        }
+        "TFRN" | "TIRX" | "TIRY" | "TIRR" | "TEXI" | "TEZI" => {
+            let j = surf(i1)?;
+            let h = s0.surfaces[j].semi;
+            if !(h > 0.0) {
+                return Err(format!("surface {j} has no semi-diameter"));
+            }
+            // 縞は試験の波長 λ のサグ λ/2（OpticStudio 26.1: TWAV が無ければ主波長）
+            let lam = st.wave.unwrap_or(s0.wavelengths[s0.primary]) * 1e-3;
+            match r.op.as_str() {
+                // 曲率 Δc = N λ / h²（縁のサグが N λ/2 変わる近軸の式）
+                "TFRN" => {
+                    let f = lam / (h * h);
+                    z.tols
+                        .push(item(json!(format!("{j}.c")), lo * f, hi * f, st));
+                }
+                // 面の傾き = atan(TIR / 直径)。TIRX は y 軸まわり、TIRY は x 軸まわり
+                "TIRX" | "TIRY" => {
+                    let a = |v: f64| (v * lu / (2.0 * h)).atan().to_degrees();
+                    let k = if r.op == "TIRX" { "ty" } else { "tx" };
+                    z.tols
+                        .push(item(json!(format!("{j}.{k}")), a(lo), a(hi), st));
+                }
+                // Irregular の Zs = Za = N λ/4（ρ⁴ + ρ_y² の山谷が N 縞）、非点収差の向きは試行で一様
+                "TIRR" => {
+                    standard_to(configs, j, SurfType::Irregular, 0)?;
+                    let f = lam / 4.0;
+                    z.tols.push(item(
+                        json!([format!("{j}.a10"), format!("{j}.a12")]),
+                        lo * f,
+                        hi * f,
+                        st,
+                    ));
+                    z.tols.push(
+                        json!({"label": format!("{label} angle"), "param": format!("{j}.a16"),
+                                       "dist": "dir_angle"}),
+                    );
+                }
+                // Zernike Fringe の項 Int3〜Int2 に N (λ/2) / √n ずつ
+                "TEXI" => {
+                    let (a, b) = zern_terms(i2, int3, 37)?;
+                    standard_to(configs, j, SurfType::ZernikeFringe, b)?;
+                    let f = lam / 2.0 / ((b - a + 1) as f64).sqrt();
+                    let ps: Vec<String> = (a..=b).map(|k| format!("{j}.z{k}")).collect();
+                    z.tols.push(item(json!(ps), lo * f, hi * f, st));
+                }
+                // Zernike Standard の項 Int3〜Int2 に RMS / √n ずつ。試行では向きが乱数で RMS はいつも上限
+                _ => {
+                    let (a, b) = zern_terms(i2, int3, 231)?;
+                    standard_to(configs, j, SurfType::ZernikeStd, b)?;
+                    let n = b - a + 1;
+                    let f = lu / (n as f64).sqrt();
+                    let ps: Vec<String> = (a..=b).map(|k| format!("{j}.z{k}")).collect();
+                    z.tols.push(item(json!(ps), lo * f, hi * f, st));
+                    for k in a..=b {
+                        z.tols
+                            .push(json!({"label": format!("{label} z{k}"), "dist": "dir_comp"}));
+                    }
+                }
+            }
+        }
+        // 半径の向きの偏心: 感度は y、試行では向きが一様
+        "TSDR" | "TEDR" => {
+            let name = if r.op == "TSDR" {
+                surf(i1)?.to_string()
+            } else {
+                let (a, b) = (surf(i1)?, surf(i2)?);
+                if a > b {
+                    return Err(format!("first surface {a} after last surface {b}"));
+                }
+                unit_for(configs, a, b, st.pivot)?
+            };
+            let mut v = item(
+                json!([format!("{name}.dx"), format!("{name}.dy")]),
+                lo * lu,
+                hi * lu,
+                st,
+            );
+            v["scale"] = json!([0.0, 1.0]);
+            z.tols.push(v);
+            z.tols
+                .push(json!({"label": format!("{label} angle"), "dist": "dir_angle"}));
+        }
         op => return Err(format!("{op} is not supported yet (the row is skipped)")),
+    }
+    Ok(())
+}
+
+/// Zernike の項の範囲（Int3 = 最小、Int2 = 最大。最大は 3〜top）
+fn zern_terms(max: i64, min: i64, top: i64) -> Result<(usize, usize), String> {
+    if !(3..=top).contains(&max) || !(1..=max).contains(&min) {
+        return Err(format!(
+            "Zernike terms {min} to {max} (the maximum is 3 to {top}, the minimum 1 to the maximum)"
+        ));
+    }
+    Ok((min as usize, max as usize))
+}
+
+/// 標準面 j を、公差のために種類 t（Irregular か Zernike Sag）にする（形は同じ。半直径は今の値に止め、Zernike の正規化
+/// 半径は半直径、項は nterms 個の 0）。もう t なら何もしない。OpticStudio もこの形で表す（標準面でない面は合成の面で
+/// 表すが、lensbench では扱わない）
+fn standard_to(configs: &mut [System], j: usize, t: SurfType, nterms: usize) -> Result<(), String> {
+    for s in configs.iter_mut() {
+        let d = &s.surfaces[j];
+        let now = d.typ();
+        let enough = d.zern().is_none_or(|z| z.coef.len() >= nterms);
+        if now == t && enough {
+            continue;
+        }
+        if now != SurfType::Standard && now != t {
+            return Err(format!(
+                "surface {j} is {now:?} (only a standard surface can be turned into {t:?} for this tolerance)"
+            ));
+        }
+        let semi = d.semi;
+        s.edit(|rx| {
+            let d = &mut rx.surfaces[j];
+            if d.typ() != t {
+                d.set_type(t);
+            }
+            d.semi = semi;
+            d.semi_auto = false;
+            if let Some(z) = d.zern_mut() {
+                let mut coef = z.as_ref().map(|z| z.coef.clone()).unwrap_or_default();
+                coef.resize(coef.len().max(nterms), 0.0);
+                let fringe = t == SurfType::ZernikeFringe;
+                // OpticStudio は Standard の項を正規化半径の外へ延ばす（PARM 0 = 1）、Fringe は延ばさない
+                *z = Some(std::sync::Arc::new(ZernSag::new(
+                    fringe, semi, coef, !fringe,
+                )));
+            }
+            Ok(())
+        })
+        .map_err(|e| e.to_string())?;
     }
     Ok(())
 }

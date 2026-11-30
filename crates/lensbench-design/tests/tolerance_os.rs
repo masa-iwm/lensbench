@@ -296,3 +296,111 @@ fn paraxial_focus_cancels_the_last_thickness() {
     close(last, [0.0, 0.0], "paraxial TTHI 8 8");
     close(t2, [0.00023466, -0.00014259], "paraxial TTHI 2 2");
 }
+
+/// tests/tolerance_os/A0_1334: A0 に縞・不規則性・半径の向きの偏心の公差（TFRN・TIRX・TIRY・TIRR・TEXI・TEZI・TSDR・TEDR、
+/// 各行の後に SAVE）を入れた系と、OpticStudio 2026 R1.01 の感度（補償なし、評価関数 = RSCE 3 行）の os.json（S1）
+fn load_1334() -> (System, Vec<Value>, Value) {
+    let d = root().join("tests/tolerance_os/A0_1334");
+    let f = d.join("s1.zmx");
+    let s = zmx::load_with(
+        &f,
+        &LoadOptions {
+            cfg: 1,
+            catalog_dirs: vec![root().join("tests/glass")],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut cfg = vec![s];
+    let z = tol_zmx::tols_from_zmx(&tol::tolerance_data(&f).unwrap(), &mut cfg);
+    assert!(z.notes.is_empty(), "{:?}", z.notes);
+    let mf = lensbench_formats::zmx::merit::merit_function(&f).unwrap();
+    let s = cfg.pop().unwrap();
+    let t = lensbench_design::merit_zmx::terms_from_zmx(
+        &mf,
+        s.primary + 1,
+        s.image(),
+        &lensbench_design::merit_zmx::ZmxSys::of(&s),
+    );
+    let v = json!({
+        "preset": "none", "merit": "none", "terms": t.terms, "tols": z.tols,
+        "comp_mode": "none", "trials": 0,
+    });
+    let o: Value =
+        serde_json::from_str(&std::fs::read_to_string(d.join("os.json")).unwrap()).unwrap();
+    (s, vec![v], o["S1"].clone())
+}
+
+/// 縞の公差（試験の波長は主波長）・TIR・Irregular の不規則性・Zernike の不規則性・半径の向きの偏心の感度が、
+/// OpticStudio の評価の丸め（8 桁）まで同じ
+#[test]
+fn surface_form_tolerances_match_opticstudio() {
+    let (s, v, os) = load_1334();
+    let spec = spec_from_json(&v[0], vec![s], &HashMap::new()).unwrap();
+    let r = run(&spec).unwrap();
+    let out = result_json(&spec, &r, &out_opts(&json!({})).unwrap());
+    let n = out["nominal"]["merit"].as_f64().unwrap();
+    assert!((n - os["nominal"].as_f64().unwrap()).abs() < 1e-8);
+    let sens = out["sensitivity"].as_array().unwrap();
+    let rows = os["rows"].as_array().unwrap();
+    // 向きの補助（角度・成分）は感度に出ない
+    assert_eq!(sens.len(), rows.len());
+    for r in rows {
+        let ty = r["type"].as_str().unwrap();
+        let a = r["ints"][0].as_u64().unwrap();
+        let x = sens
+            .iter()
+            .find(|x| {
+                let l: Vec<&str> = x["label"].as_str().unwrap().split(' ').collect();
+                l[0] == ty && l[1] == a.to_string()
+            })
+            .unwrap_or_else(|| panic!("{ty} {a}"));
+        for (k, side) in [("merit_lo", "min"), ("merit_hi", "max")] {
+            let lb = x[k].as_f64().unwrap();
+            let o = r[side][1].as_f64().unwrap();
+            println!("{ty} {a} {side}: lensbench {lb:.10} OS {o:.8}");
+            assert!((lb - o).abs() < 6e-9, "{ty} {a} {side}: {lb} {o}");
+        }
+    }
+}
+
+/// 試行の向き: TEZI は係数の向きが乱数で RMS がいつも上限、TSDR・TEDR は向きが一様で大きさが上限以下、TIRR は非点収差の
+/// 角度が 0〜360°（OpticStudio のモンテカルロの系と同じ扱い）
+#[test]
+fn surface_form_tolerances_draw_directions() {
+    use lensbench_core::param::{Kind, Param};
+    use lensbench_design::montecarlo::{draw_trial, perturbed};
+    let (s, mut v, _) = load_1334();
+    v[0]["trials"] = json!(20);
+    let spec = spec_from_json(&v[0], vec![s.clone()], &HashMap::new()).unwrap();
+    let z4 = |c: &System| -> Vec<f64> {
+        (4..=15)
+            .map(|k| c.get_param(Param::new(4, Kind::Zern(k))).unwrap())
+            .collect()
+    };
+    let (mut dirs, mut angles) = (Vec::new(), Vec::new());
+    for i in 0..20 {
+        let d = draw_trial(&spec, i).unwrap();
+        let c = &perturbed(&spec, &d).unwrap()[0];
+        let z = z4(c);
+        let rms = z.iter().map(|x| x * x).sum::<f64>().sqrt();
+        assert!((rms - 2e-5).abs() < 1e-15, "trial {i}: TEZI RMS {rms}");
+        dirs.push(z[0] / rms);
+        let (dx, dy) = (
+            c.get_param(Param::new(6, Kind::Dx)).unwrap(),
+            c.get_param(Param::new(6, Kind::Dy)).unwrap(),
+        );
+        assert!(dx.hypot(dy) <= 0.02 + 1e-15, "trial {i}: TSDR {dx} {dy}");
+        angles.push(dy.atan2(dx));
+        let a = c.get_param(Param::new(2, Kind::Asph(7))).unwrap();
+        assert!((0.0..360.0).contains(&a), "trial {i}: TIRR angle {a}");
+    }
+    // 向きはばらつく（同じ向きばかりでない）
+    let spread = |x: &[f64]| {
+        x.iter().cloned().fold(f64::MIN, f64::max) - x.iter().cloned().fold(f64::MAX, f64::min)
+    };
+    assert!(
+        spread(&dirs) > 0.5 && spread(&angles) > 3.0,
+        "{dirs:?} {angles:?}"
+    );
+}

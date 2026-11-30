@@ -32,6 +32,10 @@
 //!
 //! 個別の公差: {"param": "3.t"} か {"params": ["2.r", "3.r"]} に、`pm`（±）か `lo`・`hi`、`relative`（比、false）、
 //! `dist`、`label`、`scale`（パラメータごとにずれに掛ける数の並び。往復する面の厚さのように逆の符号で与えるとき -1）。
+//! 向きを試行ごとに乱数で決める公差は、後ろにパラメータの無い補助の公差を並べる（.zmx の公差の表から作る。感度には出ない）:
+//! {"dist": "dir_angle"} 1 つでパラメータ 2 つの公差を大きさ |ずれ|・一様な向きの組に（大きさは 0 を中心に ±max(|lo|, |hi|) で引く）、
+//! {"dist": "dir_comp"} をパラメータの数だけ並べると、各パラメータが端のときの √Σ² の大きさで乱数の向きに。パラメータ付きの
+//! {"param": "2.a16", "dist": "dir_angle"} は値を 0〜360 の一様で引く（感度には出ない）。
 //! "j.nd"・"j.vd" は面 j のガラスの d 線の屈折率・アッベ数のずれ（OpticStudio の TIND・TABB と同じくモデルガラスの式で
 //! 波長ごとの変化を決め、面の dnd・dvd に足す。[`glass_shift`]）。
 //!
@@ -273,9 +277,12 @@ fn var_from(v: &VarSpec, s: &System) -> lensbench_core::Result<Var> {
 }
 
 fn tol_from(m: &TolItem, s: &System, dist: Dist, i: usize) -> lensbench_core::Result<Tol> {
+    let aux = matches!(m.dist, Some(Dist::DirAngle | Dist::DirComp));
     let names: Vec<String> = match (&m.param, &m.params) {
         (Some(p), None) => vec![p.clone()],
         (None, Some(a)) => a.clone(),
+        // 向きの補助（dir_angle・dir_comp）はパラメータなしで前の公差の向きを決める
+        (None, None) if aux => Vec::new(),
         _ => {
             return Err(format!("tolerance {i}: either param (a string) or params (a list)").into())
         }
@@ -322,6 +329,8 @@ fn tol_from(m: &TolItem, s: &System, dist: Dist, i: usize) -> lensbench_core::Re
     let (lo, hi) = match (m.pm, m.lo, m.hi) {
         (Some(p), None, None) => (-p.abs(), p.abs()),
         (None, Some(l), Some(h)) => (l, h),
+        // 向きの補助の範囲は分布で決まる（角度 0〜360°、成分 −1〜1）
+        (None, None, None) if aux => (0.0, 0.0),
         _ => return Err(format!("tolerance {i}: pm or the pair lo and hi").into()),
     };
     let dist = m.dist.unwrap_or(dist);
@@ -334,7 +343,10 @@ fn tol_from(m: &TolItem, s: &System, dist: Dist, i: usize) -> lensbench_core::Re
         ).into());
     }
     Ok(Tol {
-        label: m.label.clone().unwrap_or_else(|| names.join("+")),
+        label: m
+            .label
+            .clone()
+            .unwrap_or_else(|| if aux { dist.name() } else { names.join("+") }),
         params,
         lo,
         hi,

@@ -1927,6 +1927,11 @@ Code {c} (0 thickness, 1 curvature, 2 conic)	Code {c}（0 は厚み、1 は曲�
 even asphere parameter {n} (1 to 8)	偶数次非球面のパラメータ {n}（1〜8）
 a back-vertex pivot over a range with coordinate breaks is not supported	座標ブレークを含む範囲の後ろの頂点まわりの回転にはまだ対応していません
 terms in the settings must be an array	設定の terms は配列にしてください
+test wavelength {} µm	試験の波長 {} µm
+Zernike terms {min} to {max} (the maximum is 3 to {top}, the minimum 1 to the maximum)	Zernike の項 {min}〜{max}（最大は 3〜{top}、最小は 1〜最大）
+surface {j} has no semi-diameter	面 {j} にクリア半径がありません
+surface {j} is {now:?} (only a standard surface can be turned into {t:?} for this tolerance)	面 {j} は {now:?} です（この公差で {t:?} にできるのは標準面だけ）
+tolerance {i} ({}): a direction ({}) follows a tolerance of two parameters (dir_angle) or as many components as its parameters (dir_comp)	公差 {i}（{}）: 向き（{}）は、パラメータ 2 つの公差の後（dir_angle）か、パラメータの数だけ（dir_comp）並べてください
 pivot {i1} (0 front vertex and 1 back vertex are supported; using the front vertex)	回転の中心 {i1}（使えるのは 0 前の頂点と 1 後ろの頂点。前の頂点にしました）
 Reference: centroid or chief (chief ray)	基準: centroid（重心）か chief（主光線）
 Number of rings of the Gaussian pupil quadrature	瞳のガウス求積のリング数

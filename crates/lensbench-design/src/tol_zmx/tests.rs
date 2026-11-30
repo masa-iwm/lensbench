@@ -59,7 +59,7 @@ fn maps_rows() {
             "TOL TPAR 1 2 -1e-6 1e-6 0 0 0 0 0",
             "TOL MPVT 1 0 0 0 0 0 0 0 0",
             "TOL TETX 1 2 -0.1 0.1 0 0 0 0 0",
-            "TOL TFRN 1 0 -1 1 0 0 0 0 0",
+            "TOL TCMU 1 1 -1 1 0 0 0 0 0",
             "TOL SEED 7 0 0 0 0 0 0 0 0",
         ],
         "MM",
@@ -90,10 +90,10 @@ fn maps_rows() {
     assert_eq!(z.tols[4]["param"], json!("s1_2_back.tx"));
     let u = &cfg[0].units[cfg[0].find_unit("s1_2_back").unwrap()];
     assert_eq!(u.pivot, [0.0, 0.0, 5.0]);
-    // 平面の TRAD・TFRN は注意
+    // 平面の TRAD・膜の TCMU は注意
     assert_eq!(z.notes.len(), 2, "{:?}", z.notes);
     assert!(z.notes[0].contains("row 5 (TRAD)"), "{}", z.notes[0]);
-    assert!(z.notes[1].contains("TFRN"), "{}", z.notes[1]);
+    assert!(z.notes[1].contains("TCMU"), "{}", z.notes[1]);
 }
 
 #[test]
@@ -129,4 +129,42 @@ fn merge_keeps_user_values() {
     assert_eq!(v["seed"], json!(5));
     assert_eq!(v["compensators"], json!(["4.t", "2.t"]));
     assert_eq!(v["tols"].as_array().unwrap().len(), 1);
+}
+
+/// 縞の公差: TWAV が無ければ主波長（0.55 µm）、あればその波長。TIR は直径で割った角度
+#[test]
+fn fringes_use_the_test_wavelength() {
+    let rows = [
+        "TOL TFRN 1 0 -1 1 0 0 0 0 0",
+        "TOL TIRY 1 0 -0.01 0.01 0 0 0 0 0",
+        "TOL TWAV 0 0 0.6328 0 0 0 0 0 0",
+        "TOL TFRN 1 0 -1 1 0 0 0 0 0",
+        "TOL TEXI 2 9 -1 1 4 0 0 0 0",
+        "TOL TEZI 2 15 -1e-5 1e-5 4 0 0 0 0",
+    ];
+    let (mut s, d) = sys_and(&rows, "MM");
+    s.edit(|rx| {
+        for j in [1, 2] {
+            rx.surfaces[j].semi = 5.0;
+            rx.surfaces[j].semi_auto = false;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let mut cfg = vec![s];
+    let z = tols_from_zmx(&d, &mut cfg);
+    // TEXI は面 2 を Fringe に、TEZI は同じ面を Standard の Zernike にできないので注意
+    assert_eq!(z.notes.len(), 1, "{:?}", z.notes);
+    assert!(z.notes[0].contains("TEZI"), "{:?}", z.notes);
+    let hi = |k: usize| z.tols[k]["hi"].as_f64().unwrap();
+    assert!((hi(0) - 0.55e-3 / 25.0).abs() < 1e-15);
+    assert!((hi(1) - (0.01f64 / 10.0).atan().to_degrees()).abs() < 1e-12);
+    assert_eq!(z.tols[1]["param"], json!("1.tx"));
+    assert!((hi(2) - 0.6328e-3 / 25.0).abs() < 1e-15);
+    assert_eq!(z.tols[3]["params"].as_array().unwrap().len(), 6);
+    assert!((hi(3) - 0.6328e-3 / 2.0 / 6f64.sqrt()).abs() < 1e-15);
+    let d2 = &cfg[0].surfaces[2];
+    assert_eq!(d2.typ(), SurfType::ZernikeFringe);
+    assert_eq!(d2.zern().unwrap().norm, 5.0);
+    assert!(!d2.semi_auto);
 }
