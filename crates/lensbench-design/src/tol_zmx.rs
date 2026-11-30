@@ -19,11 +19,15 @@
 //! | `TEZI s max min` | 標準面を Zernike Standard Sag にして、項 min〜max に RMS / √n ずつ。試行では向きが乱数で RMS がいつも上限 |
 //! | `TSDR s`・`TEDR a b` | 偏心の大きさ。感度は y、試行では向きが一様（大きさは 0 を中心の分布） |
 //! | `TEDX`・`TEDY`・`TETX`・`TETY`・`TETZ a b` | 面 a〜b の玉の偏心・傾き（範囲の同じ玉があればその玉、無ければ `s{a}_{b}` の名前で作る）。回転の中心は `MPVT` |
+//! | `TARX`・`TARY`・`TARR a b c` | 面 a〜b の玉を面 c の曲率中心のまわりに傾ける（`s{a}_{b}_cc{c}` の玉）。TARX は y 軸まわりを逆の符号、TARY は x 軸まわり、TARR は感度が x 軸まわりで試行では向きが一様 |
+//! | `TRLX`・`TRLY`・`TRLR a b c` | 同じ転がりを、もう一方の端の面の TIR から角度にして（中心のずれ d で縁のサグの差が TIR、角度 asin(d / 曲率中心の距離)） |
+//! | `TMCO r c` | 多重構成の表の行 r（THIC・CRVT・CONN・SDIA・MIND・MABB・偶数次非球面の PRAM）の値。構成が 1 つのファイルだけ |
+//! | `TSDI s` | 半直径 `s.semi` |
 //! | `TIND`・`TABB s` | ガラスの nd・vd のずれ `s.nd`・`s.vd` |
 //! | `COMP s c` | 補償子: c = 0 厚さ `s.t`・1 曲率 `s.c`・2 円錐係数 `s.k`（Min・Max を範囲に） |
 //! | `CPAR s n` | 補償子: 偶数次非球面の PARM n |
 //! | `STAT t n` | 後の行の分布: t = 0 正規（±n σ で切る）・1 一様。2（放物）・3（利用者定義）は注意 |
-//! | `MPVT c` | 後の玉の偏心・傾きの回転の中心: 0 前の頂点・1 後ろの頂点。2〜4（機械端・幾何中心）は注意 |
+//! | `MPVT c` | 後の玉の偏心・傾きの回転の中心: 0 前の頂点・1 後ろの頂点・4 中点。2・3（機械端）は注意。OpticStudio 26.1 は感度では MPVT を無視して前の頂点、モンテカルロの系だけで使う（実測）が、lensbench はどちらでも使う |
 //! | `TWAV` | 後の縞の公差の波長（Min の欄、µm）。無ければ主波長（OpticStudio 26.1 で実測。マニュアルの 0.6328 µm ではない） |
 //! | `SEED n` | 乱数の種（0 はそのまま既定） |
 //! | `TOFF`・`COMM`・`SAVE` | 評価に効かない行（飛ばす） |
@@ -32,7 +36,10 @@
 //! （8 桁）まで同じことを確かめた（`tests/tolerance_os/A0_1334`）。不規則性は標準面だけ（OpticStudio はほかの面を合成の面で
 //! 表すが、lensbench では扱わない）。
 //!
-//! ほかの演算子（ISOA〜D・膜・Roll・利用者定義の偏心・非順次・TSDI・TMCO・CMCO・CNPA・CNPS など）はまだ写さず、注意にする。
+//! 転がりの写し方も SAVE の系から読んだ（回転の中心・角度・符号）。OpticStudio 26.1 は Int3 が玉の前の面のとき Min の側を
+//! 計算できず（"Cannot pickup curvature"）、TRLY は TIR から角度にできなかったが、lensbench はどちらも同じ式で写す。
+//!
+//! ほかの演算子（ISOA〜D・膜・利用者定義の偏心・非順次・CMCO・CNPA・CNPS など）はまだ写さず、注意にする。
 
 use lensbench_core::freeform::ZernSag;
 use lensbench_core::surface::SurfType;
@@ -96,7 +103,7 @@ pub fn tols_from_zmx(d: &TolData, configs: &mut [System]) -> ZmxTol {
         wave: None,
     };
     for r in &d.rows {
-        if let Err(e) = row(r, d.lens_unit_mm, configs, &mut st, &mut z) {
+        if let Err(e) = row(r, d, configs, &mut st, &mut z) {
             z.notes
                 .push(format!("tolerance row {} ({}): {e}", r.row, r.op));
         }
@@ -106,11 +113,12 @@ pub fn tols_from_zmx(d: &TolData, configs: &mut [System]) -> ZmxTol {
 
 fn row(
     r: &TolRow,
-    lu: f64,
+    d: &TolData,
     configs: &mut [System],
     st: &mut State,
     z: &mut ZmxTol,
 ) -> Result<(), String> {
+    let lu = d.lens_unit_mm;
     let s0 = configs.first().ok_or("no configurations")?;
     let ima = s0.image();
     let [i1, i2] = r.ints;
@@ -200,7 +208,7 @@ fn row(
             if a > b {
                 return Err(format!("first surface {a} after last surface {b}"));
             }
-            let name = unit_for(configs, a, b, st.pivot)?;
+            let name = unit_for(configs, a, b, Pivot::of(st.pivot))?;
             let (k, f) = match r.op.as_str() {
                 "TEDX" => ("dx", lu),
                 "TEDY" => ("dy", lu),
@@ -247,10 +255,10 @@ fn row(
             };
         }
         "MPVT" => {
-            if !matches!(i1, 0 | 1) {
+            if !matches!(i1, 0 | 1 | 4) {
                 st.pivot = 0;
                 return Err(format!(
-                    "pivot {i1} (0 front vertex and 1 back vertex are supported; using the front vertex)"
+                    "pivot {i1} (0 front vertex, 1 back vertex and 4 midpoint are supported; using the front vertex)"
                 ));
             }
             st.pivot = i1;
@@ -335,7 +343,7 @@ fn row(
                 if a > b {
                     return Err(format!("first surface {a} after last surface {b}"));
                 }
-                unit_for(configs, a, b, st.pivot)?
+                unit_for(configs, a, b, Pivot::of(st.pivot))?
             };
             let mut v = item(
                 json!([format!("{name}.dx"), format!("{name}.dy")]),
@@ -347,6 +355,78 @@ fn row(
             z.tols.push(v);
             z.tols
                 .push(json!({"label": format!("{label} angle"), "dist": "dir_angle"}));
+        }
+        // 転がり: 面 a〜b の玉を面 Int3 の曲率中心のまわりに傾ける。TAR* は角度、TRL* はもう一方の端の面の TIR から角度。
+        // X は y 軸まわりを逆の符号、Y・R は x 軸まわり（OpticStudio 26.1 が SAVE で書いた座標ブレークのまま）。R の試行は向きが一様
+        "TARX" | "TARY" | "TARR" | "TRLX" | "TRLY" | "TRLR" => {
+            let (a, b) = (surf(i1)?, surf(i2)?);
+            if a > b {
+                return Err(format!("first surface {a} after last surface {b}"));
+            }
+            let c = usize::try_from(int3)
+                .ok()
+                .filter(|c| (a..=b).contains(c))
+                .ok_or_else(|| format!("roll surface {int3} (Int3, one of surfaces {a} to {b})"))?;
+            let conv = |v: f64| -> Result<f64, String> {
+                if r.op.starts_with("TAR") {
+                    Ok(v)
+                } else {
+                    roll_tir_angle(s0, a, b, c, v * lu)
+                }
+            };
+            let (lo, hi) = (conv(lo)?, conv(hi)?);
+            let name = unit_for(configs, a, b, Pivot::Center(c))?;
+            match &r.op[3..] {
+                "X" => z.tols.push(item(json!(format!("{name}.ty")), -hi, -lo, st)),
+                "Y" => z.tols.push(item(json!(format!("{name}.tx")), lo, hi, st)),
+                _ => {
+                    let mut v = item(
+                        json!([format!("{name}.ty"), format!("{name}.tx")]),
+                        lo,
+                        hi,
+                        st,
+                    );
+                    v["scale"] = json!([0.0, 1.0]);
+                    z.tols.push(v);
+                    z.tols
+                        .push(json!({"label": format!("{label} angle"), "dist": "dir_angle"}));
+                }
+            }
+        }
+        // 多重構成の表の行 Int1 の、構成 Int2 の値。構成が 1 つのファイルだけ（lensbench の公差は全構成に同じずれを入れる）
+        "TMCO" => {
+            if d.nconf > 1 {
+                return Err(format!(
+                    "a tolerance on one configuration of {} (only files with one configuration are supported)",
+                    d.nconf
+                ));
+            }
+            let (mop, j, pn) = (i1 >= 1)
+                .then(|| d.mce.get(i1 as usize - 1))
+                .flatten()
+                .ok_or_else(|| format!("multi-configuration row {i1}"))?;
+            let j = surf(*j)?;
+            let (k, f) = match mop.as_str() {
+                "THIC" => ("t".to_string(), lu),
+                "CRVT" => ("c".to_string(), 1.0 / lu),
+                "CONN" => ("k".to_string(), 1.0),
+                "SDIA" => ("semi".to_string(), lu),
+                "MIND" => ("nd".to_string(), 1.0),
+                "MABB" => ("vd".to_string(), 1.0),
+                "PRAM" if s0.surfaces[j].typ() == SurfType::EvenAsph => {
+                    let (p, f) = parm(s0, j, *pn, lu)?;
+                    (p.split_once('.').map_or(p.clone(), |x| x.1.to_string()), f)
+                }
+                op => return Err(format!("multi-configuration operand {op} (THIC, CRVT, CONN, SDIA, MIND, MABB and even asphere PRAM are supported)")),
+            };
+            z.tols
+                .push(item(json!(format!("{j}.{k}")), lo * f, hi * f, st));
+        }
+        // 半直径（光線を切らなければ評価は変わらない）
+        "TSDI" => {
+            let j = surf(i1)?;
+            z.tols
+                .push(item(json!(format!("{j}.semi")), lo * lu, hi * lu, st));
         }
         op => return Err(format!("{op} is not supported yet (the row is skipped)")),
     }
@@ -426,22 +506,108 @@ fn parm(s: &System, j: usize, n: i64, lu: f64) -> Result<(String, f64), String> 
     Ok((format!("{j}.a{}", 2 * n), lu.powi(1 - 2 * n as i32)))
 }
 
-/// 面 a〜b の玉の名前（回転の中心 pivot: 0 前の頂点・1 後ろの頂点）。範囲と中心の同じ玉が無ければ作る
-fn unit_for(configs: &mut [System], a: usize, b: usize, pivot: i64) -> Result<String, String> {
-    let s0 = &configs[0];
-    let center = match pivot {
-        0 => [0.0, 0.0, 0.0],
-        // 後ろの頂点: 前の頂点から厚さの和だけ z（範囲の中に座標ブレークがあれば注意）
+/// 玉の偏心・傾きの回転の中心
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Pivot {
+    /// 前の頂点（MPVT 0）
+    Front,
+    /// 後ろの頂点（MPVT 1）
+    Back,
+    /// 前と後ろの頂点の中点（MPVT 4。OpticStudio のモンテカルロの系の "PP at Midpoint"）
+    Mid,
+    /// 面の曲率中心（転がり TAR*・TRL* の Int3）
+    Center(usize),
+}
+
+impl Pivot {
+    /// MPVT の番号（1 は後ろの頂点、4 は中点、ほかは前の頂点）
+    fn of(mpvt: i64) -> Pivot {
+        match mpvt {
+            1 => Pivot::Back,
+            4 => Pivot::Mid,
+            _ => Pivot::Front,
+        }
+    }
+}
+
+/// 転がりの TIR を玉の傾き [deg] に: もう一方の端の面 o（球、半径 R・半直径 h）が中心のずれ d で TIR = |サグ(h + d) − サグ(h − d)|
+/// になる d を求め、曲率中心どうしの距離 D で asin(d / D)。o が平面なら atan(TIR / 2h)。OpticStudio 26.1 の TRLX・TRLR の
+/// 角度と 1e-6 まで同じ（OpticStudio は反復で解くらしく、±で末尾が違う）
+fn roll_tir_angle(s: &System, a: usize, b: usize, c: usize, tir: f64) -> Result<f64, String> {
+    let o = match c {
+        _ if c == b => a,
+        _ if c == a => b,
         _ => {
-            if (a..b).any(|j| s0.surfaces[j].typ() == SurfType::CoordBrk) {
-                return Err(
-                    "a back-vertex pivot over a range with coordinate breaks is not supported"
-                        .into(),
-                );
-            }
-            [0.0, 0.0, (a..b).map(|j| s0.surfaces[j].t).sum::<f64>()]
+            return Err(format!(
+                "roll surface {c} for a TIR (the first or last surface, {a} or {b})"
+            ))
         }
     };
+    let (so, sc) = (&s.surfaces[o], &s.surfaces[c]);
+    let h = so.semi;
+    if !(h > 0.0) {
+        return Err(format!("surface {o} has no semi-diameter"));
+    }
+    if sc.c == 0.0 {
+        return Err(format!(
+            "roll surface {c} is plane (no center of curvature)"
+        ));
+    }
+    if so.c == 0.0 {
+        return Ok((tir / (2.0 * h)).atan().to_degrees());
+    }
+    let (ro, rc) = (1.0 / so.c, 1.0 / sc.c);
+    // 曲率中心の位置（面 a の頂点から z）
+    let z = |j: usize| (a..j).map(|k| s.surfaces[k].t).sum::<f64>();
+    let dist = (z(o) + ro - z(c) - rc).abs();
+    if !(h < ro.abs()) || dist == 0.0 {
+        return Err(format!(
+            "surface {o} (semi-diameter {h}, radius {ro}) for a TIR, or concentric surfaces"
+        ));
+    }
+    let sag = |y: f64| ro - ro.signum() * (ro * ro - y * y).sqrt();
+    let t = |d: f64| (sag(h + d) - sag(h - d)).abs();
+    let (mut lo, mut hi) = (0.0, ro.abs() - h);
+    if !(t(hi) >= tir.abs()) {
+        return Err(format!("TIR {} too large for surface {o}", tir.abs()));
+    }
+    for _ in 0..200 {
+        let m = 0.5 * (lo + hi);
+        if t(m) < tir.abs() {
+            lo = m;
+        } else {
+            hi = m;
+        }
+    }
+    let d = 0.5 * (lo + hi);
+    Ok(((d / dist).min(1.0).asin().to_degrees()).copysign(tir))
+}
+
+/// 面 a〜b の玉の名前（回転の中心 pivot）。範囲と中心の同じ玉が無ければ作る
+fn unit_for(configs: &mut [System], a: usize, b: usize, pivot: Pivot) -> Result<String, String> {
+    let s0 = &configs[0];
+    // 後ろの頂点・曲率中心: 前の頂点から厚さの和（と半径）だけ z（その間に座標ブレークがあれば注意）
+    let along = |e: usize| -> Result<f64, String> {
+        if (a..e).any(|j| s0.surfaces[j].typ() == SurfType::CoordBrk) {
+            return Err("a pivot past a coordinate break in the range is not supported".into());
+        }
+        Ok((a..e).map(|j| s0.surfaces[j].t).sum::<f64>())
+    };
+    let z = match pivot {
+        Pivot::Front => 0.0,
+        Pivot::Back => along(b)?,
+        Pivot::Mid => 0.5 * along(b)?,
+        Pivot::Center(c) => {
+            let cv = s0.surfaces[c].c;
+            if cv == 0.0 {
+                return Err(format!(
+                    "roll surface {c} is plane (no center of curvature)"
+                ));
+            }
+            along(c)? + 1.0 / cv
+        }
+    };
+    let center = [0.0, 0.0, z];
     if let Some(u) = s0
         .units
         .iter()
@@ -449,10 +615,11 @@ fn unit_for(configs: &mut [System], a: usize, b: usize, pivot: i64) -> Result<St
     {
         return Ok(u.name.clone());
     }
-    let name = if pivot == 0 {
-        format!("s{a}_{b}")
-    } else {
-        format!("s{a}_{b}_back")
+    let name = match pivot {
+        Pivot::Front => format!("s{a}_{b}"),
+        Pivot::Back => format!("s{a}_{b}_back"),
+        Pivot::Mid => format!("s{a}_{b}_mid"),
+        Pivot::Center(c) => format!("s{a}_{b}_cc{c}"),
     };
     for s in configs.iter_mut() {
         if s.find_unit(&name).is_none() {

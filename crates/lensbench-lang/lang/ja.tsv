@@ -1925,14 +1925,21 @@ Code {c} (0 lens units, 1 percent)	Code {c}（0 はレンズ単位、1 は %）
 first surface {a} after last surface {b}	最初の面 {a} が最後の面 {b} より後ろです
 Code {c} (0 thickness, 1 curvature, 2 conic)	Code {c}（0 は厚み、1 は曲率、2 はコーニック）
 even asphere parameter {n} (1 to 8)	偶数次非球面のパラメータ {n}（1〜8）
-a back-vertex pivot over a range with coordinate breaks is not supported	座標ブレークを含む範囲の後ろの頂点まわりの回転にはまだ対応していません
+a pivot past a coordinate break in the range is not supported	範囲の座標ブレークより後ろを回転の中心にすることにはまだ対応していません
+roll surface {int3} (Int3, one of surfaces {a} to {b})	転がりの面 {int3}（Int3。面 {a}〜{b} のどれか）
+a tolerance on one configuration of {} (only files with one configuration are supported)	{} 個の構成のうち 1 つの公差（構成が 1 つのファイルだけ対応）
+multi-configuration operand {op} (THIC, CRVT, CONN, SDIA, MIND, MABB and even asphere PRAM are supported)	多重構成の演算子 {op}（THIC・CRVT・CONN・SDIA・MIND・MABB・偶数次非球面の PRAM に対応）
+roll surface {c} for a TIR (the first or last surface, {a} or {b})	TIR の転がりの面 {c}（最初か最後の面 {a}・{b}）
+roll surface {c} is plane (no center of curvature)	転がりの面 {c} が平面です（曲率中心がありません）
+surface {o} (semi-diameter {h}, radius {ro}) for a TIR, or concentric surfaces	TIR の面 {o}（クリア半径 {h}、曲率半径 {ro}）か、同心の面
+TIR {} too large for surface {o}	TIR {} が面 {o} には大きすぎます
 terms in the settings must be an array	設定の terms は配列にしてください
 test wavelength {} µm	試験の波長 {} µm
 Zernike terms {min} to {max} (the maximum is 3 to {top}, the minimum 1 to the maximum)	Zernike の項 {min}〜{max}（最大は 3〜{top}、最小は 1〜最大）
 surface {j} has no semi-diameter	面 {j} にクリア半径がありません
 surface {j} is {now:?} (only a standard surface can be turned into {t:?} for this tolerance)	面 {j} は {now:?} です（この公差で {t:?} にできるのは標準面だけ）
 tolerance {i} ({}): a direction ({}) follows a tolerance of two parameters (dir_angle) or as many components as its parameters (dir_comp)	公差 {i}（{}）: 向き（{}）は、パラメータ 2 つの公差の後（dir_angle）か、パラメータの数だけ（dir_comp）並べてください
-pivot {i1} (0 front vertex and 1 back vertex are supported; using the front vertex)	回転の中心 {i1}（使えるのは 0 前の頂点と 1 後ろの頂点。前の頂点にしました）
+pivot {i1} (0 front vertex, 1 back vertex and 4 midpoint are supported; using the front vertex)	回転の中心 {i1}（使えるのは 0 前の頂点・1 後ろの頂点・4 中点。前の頂点にしました）
 Reference: centroid or chief (chief ray)	基準: centroid（重心）か chief（主光線）
 Number of rings of the Gaussian pupil quadrature	瞳のガウス求積のリング数
 Maximum number of iterations	反復の上限

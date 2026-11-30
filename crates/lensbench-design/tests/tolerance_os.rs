@@ -404,3 +404,119 @@ fn surface_form_tolerances_draw_directions() {
         "{dirs:?} {angles:?}"
     );
 }
+
+/// A0_1334 の系（s1.zmx。多重構成の表は THIC 3 の 1 行）の公差の行を rows にした系と、補償なし・試行 0 の設定と注意
+fn load_1334_rows(rows: &[&str]) -> (System, Value, Vec<String>) {
+    let d = root().join("tests/tolerance_os/A0_1334");
+    let f = d.join("s1.zmx");
+    let b = std::fs::read(&f).unwrap();
+    let w: Vec<u16> = b
+        .chunks(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    let src = String::from_utf16_lossy(&w);
+    let mut lines: Vec<&str> = src.trim_start_matches('\u{feff}').lines().collect();
+    let at = lines.iter().position(|l| l.starts_with("TOL ")).unwrap();
+    lines.retain(|l| !l.starts_with("TOL "));
+    lines.splice(at..at, rows.iter().copied());
+    let txt = lines.join("\n");
+    let opt = LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let s = zmx::load_text_with(&txt, &f, &opt).unwrap();
+    let mut cfg = vec![s];
+    let z = tol_zmx::tols_from_zmx(&tol::tolerance_data_text(&txt).unwrap(), &mut cfg);
+    let mf = lensbench_formats::zmx::merit::merit_function_text(&txt).unwrap();
+    let s = cfg.pop().unwrap();
+    let t = lensbench_design::merit_zmx::terms_from_zmx(
+        &mf,
+        s.primary + 1,
+        s.image(),
+        &lensbench_design::merit_zmx::ZmxSys::of(&s),
+    );
+    let v = json!({
+        "preset": "none", "merit": "none", "terms": t.terms, "tols": z.tols,
+        "comp_mode": "none", "trials": 0,
+    });
+    (s, v, z.notes)
+}
+
+/// 転がり（面 Int3 の曲率中心のまわりの玉の傾き。TRL* は TIR から角度）・多重構成の値・半直径・MPVT 2・3（注意つきで前の
+/// 頂点）の感度が OpticStudio と同じ。TARX・TARR は Int3 が玉の前の面のとき OpticStudio が Min の側を計算できない
+/// （"Cannot pickup curvature"）ので Max だけ（os.json の S4_01_TARX・S4_03_TARR は Summary の Max の行）。S5 の MPVT 4・1 の後の
+/// TETX 6 7・TETY 6 7 は比べない（OpticStudio 26.1 は感度では MPVT を無視して前の頂点に置き、モンテカルロの系だけで使う。
+/// lensbench はどちらでも中点・後ろの頂点）
+#[test]
+fn roll_and_other_tolerances_match_opticstudio() {
+    let o: Value = serde_json::from_str(
+        &std::fs::read_to_string(root().join("tests/tolerance_os/A0_1334/os.json")).unwrap(),
+    )
+    .unwrap();
+    let row = |s: &str| format!("TOL {s} 0 0 0 0");
+    let cases: Vec<(&str, Vec<String>)> = vec![
+        ("S4_01_TARX", vec![row("TARX 1 2 -0.05 0.05 1")]),
+        ("S4_02_TARY", vec![row("TARY 3 4 -0.05 0.05 4")]),
+        ("S4_03_TARR", vec![row("TARR 6 7 0 0.05 6")]),
+        ("S4_04_TRLX", vec![row("TRLX 1 2 -0.01 0.01 2")]),
+        ("S4_06_TRLR", vec![row("TRLR 6 7 0 0.01 7")]),
+        ("S4_10_TMCO", vec![row("TMCO 1 1 -0.05 0.05 0")]),
+        ("S4_11_TSDI", vec![row("TSDI 1 0 -0.5 0.5 0")]),
+        (
+            "S5",
+            [
+                "MPVT 2 0 0 0 0",
+                "TETX 1 2 -0.1 0.1 0",
+                "MPVT 3 0 0 0 0",
+                "TETX 3 4 -0.1 0.1 0",
+            ]
+            .iter()
+            .map(|s| row(s))
+            .collect(),
+        ),
+    ];
+    for (name, rows) in cases {
+        let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+        let (s, v, notes) = load_1334_rows(&rows);
+        // MPVT 2・3 は注意つきで前の頂点
+        let pivots = if name == "S5" { 2 } else { 0 };
+        assert_eq!(notes.len(), pivots, "{name}: {notes:?}");
+        let spec = spec_from_json(&v, vec![s], &HashMap::new()).unwrap();
+        let r = run(&spec).unwrap();
+        let out = result_json(&spec, &r, &out_opts(&json!({})).unwrap());
+        let os = &o[name];
+        let n = out["nominal"]["merit"].as_f64().unwrap();
+        assert!((n - os["nominal"].as_f64().unwrap()).abs() < 1e-8, "{name}");
+        let sens = out["sensitivity"].as_array().unwrap();
+        let orows: Vec<&Value> = os["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["ints"][0].as_u64() != Some(6) || name != "S5")
+            .collect();
+        assert_eq!(sens.len(), orows.len(), "{name}");
+        for (x, r) in sens.iter().zip(orows) {
+            // 感度は並べ替えられるのでラベルで引く
+            let ints: Vec<String> = r["ints"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .take(2)
+                .map(|i| i.to_string())
+                .collect();
+            let want = format!("{} {}", r["type"].as_str().unwrap(), ints.join(" "));
+            let x = sens
+                .iter()
+                .find(|x| x["label"].as_str().unwrap().starts_with(&want))
+                .unwrap_or_else(|| panic!("{name}: {want} in {x}"));
+            for (k, side) in [("merit_lo", "min"), ("merit_hi", "max")] {
+                let Some(ov) = r.get(side) else { continue };
+                let lb = x[k].as_f64().unwrap();
+                let ov = ov[1].as_f64().unwrap();
+                println!("{name} {want} {side}: lensbench {lb:.10} OS {ov:.8}");
+                assert!((lb - ov).abs() < 6e-9, "{name} {want} {side}: {lb} {ov}");
+            }
+        }
+    }
+}

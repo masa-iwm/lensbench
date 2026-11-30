@@ -168,3 +168,51 @@ fn fringes_use_the_test_wavelength() {
     assert_eq!(d2.zern().unwrap().norm, 5.0);
     assert!(!d2.semi_auto);
 }
+
+/// 転がり: 面 Int3 の曲率中心のまわりの玉（X は y 軸まわりを逆の符号）、TRL* は TIR を角度に。TMCO は表の行が要る
+#[test]
+fn rolls_pivot_at_the_center_of_curvature() {
+    let rows = [
+        "TOL TARX 1 2 -0.01 0.03 1 0 0 0 0",
+        "TOL TARY 1 2 -0.05 0.05 2 0 0 0 0",
+        "TOL TRLR 1 2 0 0.01 2 0 0 0 0",
+        "TOL TRLX 1 2 -0.01 0.01 0 0 0 0 0",
+        "TOL TMCO 1 1 -0.05 0.05 0 0 0 0 0",
+        "TOL TSDI 2 0 -0.5 0.5 0 0 0 0 0",
+        "TOL MPVT 4 0 0 0 0 0 0 0 0",
+        "TOL TETX 1 2 -0.1 0.1 0 0 0 0 0",
+    ];
+    let (mut s, d) = sys_and(&rows, "MM");
+    s.edit(|rx| {
+        rx.surfaces[1].semi = 5.0;
+        rx.surfaces[1].semi_auto = false;
+        Ok(())
+    })
+    .unwrap();
+    let mut cfg = vec![s];
+    let z = tols_from_zmx(&d, &mut cfg);
+    assert_eq!(z.notes.len(), 2, "{:?}", z.notes);
+    assert!(z.notes[0].contains("TRLX") && z.notes[0].contains("roll surface 0"));
+    assert!(z.notes[1].contains("multi-configuration row 1"));
+    assert_eq!(
+        z.tols[0],
+        json!({"label": "TARX 1 2", "param": "s1_2_cc1.ty", "lo": -0.03, "hi": 0.01})
+    );
+    assert_eq!(z.tols[1]["param"], json!("s1_2_cc2.tx"));
+    let pivot = |n: &str| cfg[0].units[cfg[0].find_unit(n).unwrap()].pivot[2];
+    assert!((pivot("s1_2_cc1") - 50.0).abs() < 1e-12);
+    assert!((pivot("s1_2_cc2") - (5.0 - 100.0)).abs() < 1e-12);
+    // TRLR: 面 1（R 50、h 5）の中心のずれ d で縁のサグの差が TIR、曲率中心の距離 50 + 95 で asin
+    let sag = |y: f64| 50.0 - (2500.0 - y * y).sqrt();
+    let hi = z.tols[2]["hi"].as_f64().unwrap().to_radians().sin() * 145.0;
+    assert!(
+        ((sag(5.0 + hi) - sag(5.0 - hi)) - 0.01).abs() < 1e-12,
+        "{hi}"
+    );
+    assert_eq!(z.tols[2]["scale"], json!([0.0, 1.0]));
+    assert_eq!(z.tols[3]["dist"], json!("dir_angle"));
+    assert_eq!(z.tols[4]["param"], json!("2.semi"));
+    // MPVT 4 は前と後ろの頂点の中点
+    assert_eq!(z.tols[5]["param"], json!("s1_2_mid.tx"));
+    assert!((pivot("s1_2_mid") - 2.5).abs() < 1e-12);
+}

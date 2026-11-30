@@ -29,6 +29,10 @@ pub struct TolData {
     pub rows: Vec<TolRow>,
     /// レンズ単位の長さ [mm]（UNIT）
     pub lens_unit_mm: f64,
+    /// 多重構成の表の行（TMCO の Int1 の Op#）: 演算子・番号・PRAM のパラメータの番号
+    pub mce: Vec<(String, i64, i64)>,
+    /// 多重構成の構成の数（MNUM。表が無ければ 1）
+    pub nconf: usize,
 }
 
 /// .zmx の公差の行（ファイルを読む）
@@ -64,7 +68,20 @@ pub fn tolerance_data_text(txt: &str) -> Result<TolData> {
             op,
         });
     }
-    Ok(TolData { rows, lens_unit_mm })
+    let nconf = raw
+        .sysl
+        .get("MNUM")
+        .and_then(|v| v.first())
+        .and_then(|f| f.first())
+        .and_then(|n| n.parse::<usize>().ok())
+        .unwrap_or(1)
+        .max(1);
+    Ok(TolData {
+        rows,
+        lens_unit_mm,
+        mce: raw.mce_rows,
+        nconf,
+    })
 }
 
 #[cfg(test)]
