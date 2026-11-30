@@ -501,7 +501,7 @@ fn connection(
             w.flush()?;
             flush.hard_flush();
             sess.remove_work_files();
-            std::process::exit(0);
+            gui::exit(0);
         }
     }
     Ok(())

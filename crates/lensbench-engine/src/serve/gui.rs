@@ -28,6 +28,23 @@ pub struct GuiServe {
     pub threads: Option<usize>,
 }
 
+/// プロセスを終える前に呼ぶ片付け（[`on_exit`]）
+static ON_EXIT: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+/// serve がプロセスを終える（`shutdown`・起こした CLI の exe が終わった）前に呼ぶ片付けを登録する。GUI の exe が
+/// 自分の一時フォルダ（非順次のゴーストの系など）を消すのに使う。2 度目からは無視する
+pub fn on_exit(f: fn()) {
+    let _ = ON_EXIT.set(f);
+}
+
+/// [`on_exit`] の片付けを呼んでからプロセスを終える
+pub fn exit(code: i32) -> ! {
+    if let Some(f) = ON_EXIT.get() {
+        f();
+    }
+    std::process::exit(code)
+}
+
 /// [`host`] で始めた serve
 pub struct HostedServe {
     /// serve が読んだ系のファイル（GUI も開く）
@@ -49,7 +66,7 @@ pub fn host(g: GuiServe) -> Result<HostedServe, i32> {
     if std::env::var_os(PARENT_PIPE).is_some() {
         std::thread::spawn(|| {
             let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
-            std::process::exit(0);
+            exit(0);
         });
     }
     let done = std::thread::spawn(move || {

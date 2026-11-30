@@ -105,6 +105,13 @@ pub fn main_with(ext: lensbench_engine::Extensions) -> std::process::ExitCode {
     main()
 }
 
+/// serve --gui で serve がプロセスを終える前の片付け（窓を閉じて終えるときの [`main`] の終わりと同じもの）
+#[cfg(not(target_arch = "wasm32"))]
+fn serve_exit_cleanup() {
+    nsc_ghosts::finish();
+    lensbench_engine::session::global().remove_work_files();
+}
+
 /// GUI を起動する（引数はプロセスの引数から読む）
 #[cfg(not(target_arch = "wasm32"))]
 pub fn main() -> std::process::ExitCode {
@@ -145,7 +152,10 @@ pub fn main() -> std::process::ExitCode {
             serve: true,
             ..Default::default()
         };
-        std::thread::spawn(move || std::process::exit(h.done.join().unwrap_or(1)));
+        // serve がプロセスを終える（shutdown・起こした CLI が終わった・誤り）ときも、窓を閉じたときと同じ一時の
+        // フォルダを消す（前は process::exit で片付けを通らず、ゴーストの一時フォルダが次の起動まで残った）
+        lensbench_engine::serve::gui::on_exit(serve_exit_cleanup);
+        std::thread::spawn(move || lensbench_engine::serve::gui::exit(h.done.join().unwrap_or(1)));
         Ok(a)
     } else {
         tour::Args::parse(argv)

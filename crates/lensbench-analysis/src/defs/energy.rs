@@ -8,7 +8,7 @@ use lensbench_core::{Error, FieldSel, Result, System, Waves};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{coat_notes, fields, pol_amp, skip_vignetted, spot_unit, wave};
+use super::{coat_notes, fields, heavy_note, pol_amp, skip_vignetted, spot_unit, wave};
 use crate::registry::{Analysis, Cx, Meta};
 
 /// 光量の分布の求め方
@@ -200,7 +200,9 @@ impl Analysis for Encircled {
             rows.push((i, curve(s, i, w, p, shape, center).map(|c| (i, c))));
         }
         let mut curves = Vec::new();
-        for (i, (mut c, notes)) in skip_vignetted(rows, &mut warn)? {
+        let mut used = Vec::new();
+        for (i, (mut c, notes, pupil)) in skip_vignetted(rows, &mut warn)? {
+            used.extend(pupil.map(|n| (i, n)));
             if p.diff_limit {
                 let max = c.size.last().copied().unwrap_or(0.0);
                 let d = diff_spots(s, FieldSel::Index(i), w, max)?;
@@ -214,6 +216,7 @@ impl Analysis for Encircled {
             warn.extend(notes.iter().map(|m| format!("field {}: {m}", i + 1)));
             curves.push(c);
         }
+        warn.extend(dist_heavy_note(p.method, p.pupil, &used));
         warn.extend(coat_notes(s, p.polarization)?);
         Ok(EncircledOut {
             unit: spot_unit(s),
@@ -305,7 +308,7 @@ fn curve(
     p: &EncircledParams,
     shape: EnergyShape,
     center: EnergyCenter,
-) -> Result<(EnergyCurve, Vec<String>)> {
+) -> Result<(EnergyCurve, Vec<String>, Option<usize>)> {
     let f = FieldSel::Index(i);
     let ws = Waves::all_or(w);
     let o = Dist {
@@ -316,7 +319,8 @@ fn curve(
         n: p.n,
         polarization: p.polarization,
     };
-    let (sp, notes, half) = o.spots(s, i, w, p.max)?;
+    let (sp, notes, grid) = o.spots(s, i, w, p.max)?;
+    let half = grid.map(|g| g.0);
     let at = sp.center(center);
     let airy = if p.airy {
         Some(AiryEnergy::with_shape(s, f, ws, p.n, center, shape)?)
@@ -386,6 +390,7 @@ fn curve(
             diff_limit: None,
         },
         notes,
+        grid.map(|g| g.1),
     ))
 }
 
@@ -516,7 +521,8 @@ impl Analysis for LineSpread {
         let mut rows = Vec::new();
         for i in fields(s, p.field)? {
             let r = (|| {
-                let (sp, notes, half) = o.spots(s, i, w, p.max)?;
+                let (sp, notes, grid) = o.spots(s, i, w, p.max)?;
+                let half = grid.map(|g| g.0);
                 let at = sp.center(p.center.core());
                 let max = match (p.max, half) {
                     (Some(m), _) => m,
@@ -553,15 +559,19 @@ impl Analysis for LineSpread {
                         esf_y,
                     },
                     notes,
+                    grid.map(|g| g.1),
                 ))
             })();
             rows.push((i, r.map(|r| (i, r))));
         }
         let mut out = Vec::new();
-        for (i, (r, notes)) in skip_vignetted(rows, &mut warn)? {
+        let mut used = Vec::new();
+        for (i, (r, notes, pupil)) in skip_vignetted(rows, &mut warn)? {
+            used.extend(pupil.map(|n| (i, n)));
             warn.extend(notes.iter().map(|m| format!("field {}: {m}", i + 1)));
             out.push(r);
         }
+        warn.extend(dist_heavy_note(p.method, p.pupil, &used));
         warn.extend(coat_notes(s, p.polarization)?);
         Ok(LineSpreadOut {
             unit: spot_unit(s),
@@ -572,6 +582,9 @@ impl Analysis for LineSpread {
         })
     }
 }
+
+/// PSF の格子の中心から縁までの距離と、使った瞳の格子の一辺
+type PsfGrid = (f64, usize);
 
 /// 光量の分布の作り方（encircled・line-spread の共通の設定）
 struct Dist {
@@ -584,14 +597,14 @@ struct Dist {
 }
 
 impl Dist {
-    /// 視野 i の光量の分布、PSF の注意、PSF の格子の中心から縁までの距離（幾何は None）
+    /// 視野 i の光量の分布、PSF の注意、PSF の格子の中心から縁までの距離と使った瞳の格子の一辺（幾何は None）
     fn spots(
         &self,
         s: &System,
         i: usize,
         w: Option<usize>,
         max: Option<f64>,
-    ) -> Result<(Spots, Vec<String>, Option<f64>)> {
+    ) -> Result<(Spots, Vec<String>, Option<PsfGrid>)> {
         let f = FieldSel::Index(i);
         let ws = Waves::all_or(w);
         if self.method == EnergyMethod::Geometric {
@@ -654,6 +667,40 @@ impl Dist {
         };
         // 格子の中心（主光線の像点）から縁までの距離
         let half = (r.i.nx().min(r.i.ny()) / 2) as f64 * r.pixel.0.min(r.pixel.1);
-        Ok((Spots::psf(&r)?, r.warnings.clone(), Some(half)))
+        Ok((Spots::psf(&r)?, r.warnings.clone(), Some((half, r.pupil))))
+    }
+}
+
+/// 自動の瞳の格子が重いときの注意（psf と同じ形: FFT は 1024 以上、Huygens は上限に当たったとき）。
+/// pupil は設定の瞳の格子（与えていれば注意しない）、used は（視野の番号 0 始まり、使った瞳の格子の一辺）
+fn dist_heavy_note(
+    method: EnergyMethod,
+    pupil: Option<usize>,
+    used: &[(usize, usize)],
+) -> Option<String> {
+    let limit = match method {
+        EnergyMethod::Geometric => return None,
+        EnergyMethod::Huygens => huygens::HUYGENS_PUPIL_CAP,
+        EnergyMethod::Fft => super::image::HEAVY_PSF_PUPIL,
+    };
+    heavy_note(pupil.is_none(), used, limit, "pupil")
+}
+
+#[cfg(test)]
+mod heavy_tests {
+    use super::*;
+
+    /// 自動の瞳の格子が上限に当たったときだけ注意する（Huygens は上限 256、FFT は 1024 以上、幾何と瞳を与えたときはなし）
+    #[test]
+    fn heavy_pupil_note_follows_psf() {
+        let cap = huygens::HUYGENS_PUPIL_CAP;
+        let n = dist_heavy_note(EnergyMethod::Huygens, None, &[(0, 64), (2, cap)]).unwrap();
+        assert!(n.contains(&format!("up to {cap} at field 3")), "{n}");
+        assert!(n.contains("smaller pupil"), "{n}");
+        assert!(dist_heavy_note(EnergyMethod::Huygens, None, &[(0, cap - 2)]).is_none());
+        assert!(dist_heavy_note(EnergyMethod::Huygens, Some(cap), &[(0, cap)]).is_none());
+        assert!(dist_heavy_note(EnergyMethod::Fft, None, &[(0, cap)]).is_none());
+        assert!(dist_heavy_note(EnergyMethod::Fft, None, &[(1, 1024)]).is_some());
+        assert!(dist_heavy_note(EnergyMethod::Geometric, None, &[(0, 4096)]).is_none());
     }
 }

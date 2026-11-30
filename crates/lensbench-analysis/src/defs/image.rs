@@ -15,7 +15,7 @@ use super::{
 };
 
 /// FFT PSF の自動の瞳の格子がこれ以上なら重いと知らせる（[`heavy_note`]）
-const HEAVY_PSF_PUPIL: usize = 1024;
+pub(super) const HEAVY_PSF_PUPIL: usize = 1024;
 use crate::registry::{Analysis, Cx, Meta};
 
 // ----------------------------------------------------------------------------------------- rms
