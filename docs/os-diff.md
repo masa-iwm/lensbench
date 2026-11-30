@@ -1,0 +1,95 @@
+# OpticStudio との違い
+
+lensbench は OpticStudio（主に 2026 R1.01、26.1）の出力と照合しているが、同じ系・同じ解析でも値が違う所がある。
+このページはその一覧で、違いの種類ごとに並べる。数値・照合の試験・許容差は各ページの該当の節にある（行の終わりのリンク）。
+
+方針: 物理的に正しい方、マニュアルや自分のほかの解析と一貫する方を取る。OpticStudio の出力がそれと食い違うときは合わせず、ここに書く。
+読込・書き出しの約束は [.zmx の読込の約束](zmx.md) に、番号・単位の約束は [番号・単位・省いたときの約束](conventions.md) にある。
+
+## 1. 約束・既定が違う所（設定で合わせられる）
+
+| 解析 | OpticStudio | lensbench | 合わせ方 |
+|---|---|---|---|
+| MTF・幾何 MTF・Huygens MTF の子午・球欠 | 瞳の y・x の向き | 視野の向き（物理の子午面）。違うのは x の成分のある視野だけ | `--axes pupil`（[回折 MTF](analysis.md#回折-mtf)） |
+| FFT PSF・線像・包囲エネルギー・Surface MTF の面 | 主光線に垂直な面 | 像面の上（傾いた視野で目盛りが cos θ′ 分違う） | `psf`・`surface-mtf` は `--plane chief`（[解析](analysis.md#mtf-のまわりの解析)） |
+| 線像の「X」 | X に平行な線（y の向きの分布） | `lsf_y`・`esf_y` がそれに当たる | 名前を読み替える（[包囲エネルギー](analysis.md#包囲エネルギー線像と縁像)） |
+| MTF の Type の Phase | 度 | ラジアン | 単位を直す |
+| Geometric MTF Map | 回折限界を常にかける（設定に無い） | 既定ではかけない | `--method geometric --diff-limit` |
+| Multiply by Diffraction Limit | 円の包囲エネルギーだけに効く（帯・正方形では黙って効かない） | 形ごとの式でかける | 円で比べる |
+| Zernike vs Field の当てはめ | 表に出す項の最大までで当てはめる | `terms` で決める | `terms` を出す項の最大に |
+| 評価関数の ZERN | Fringe はいつも 37 項で当てはめる | `fit` 項（既定は 37 以上） | `fit` を合わせる（[最適化](optimize.md#評価関数の項)） |
+| 既定のスポット・波面の評価関数の求積 | 腕 2·Ring 本 | 腕 4·rings + 2 本（少ない rings でも収束に近い。Ring 2 で 14 % 違う例） | `.zmx` から読んだ行は `quadrature: "opticstudio"` になる |
+| 面の形の図のクリア半径の外 | 0 | null | — |
+| POP の面の扱い（`pop-beam`） | 面を薄い位相板として扱う（曲がった面の後で実光線より 1〜2 % 細い） | 場を実光線の着地点へ写す | `--thin`（[POP](pop.md#系をまたぐ-poppop-beam)） |
+| 公差の乱数 | OpticStudio の乱数の列 | 別の乱数。SEED は読むが試行ごとの値は同じにならない（統計は同じ） | 感度・逆感度で比べる（[公差](tolerance.md)） |
+
+## 2. 標本の数・数え方で値が違う所
+
+どれも OpticStudio の標本を上げると lensbench の値に近づく。
+
+- 回折 MTF・PSF の瞳の標本: lensbench は位相を細かく標本化する数を自動で決める。収差の大きい系では OpticStudio の既定（32〜64）より
+  ずっと大きい（[回折 MTF](analysis.md#回折-mtf)）。
+- Huygens MTF: OpticStudio の自動の像の格子は狭く、PSF を覆いきれないと低周波が高く出る。収差の大きい系では値そのものが変わる
+  （PSF の直径 1 mm に対し格子 25 µm で、67 c/mm が 0.18。格子が覆う設定では OpticStudio も 0.001 以下で lensbench と合う）。
+  比べるときは像の格子が PSF を覆う設定にそろえる。Huygens PSF は瞳 256 で 3e-3〜2e-2。
+- MTF vs Field: OpticStudio は FieldDensity 点で求めて 3 次スプラインで補う。同じ点で比べる。
+- 幾何 MTF: ピントを大きく外すと lensbench は 0 を通るが、OpticStudio は 0 まで下がらない。幾何の包囲エネルギーは、OpticStudio が刻みの
+  数個分より小さい所を均す。
+- 像の質のオペランド（MTF*・MSW*・GMT*・STRH・EFNO・RELI）: OpticStudio の Samp を 1 段上げるごとに差が約半分になる。MTH* は Samp 1〜3 で
+  大きくずれる（[.zmx のメリットファンクション](optimize.md#zmx-のメリットファンクション)）。
+- 相対照度の実効 F 値: OpticStudio の既定の Ray Density 10 では数 % 大きい。けられる視野では瞳の標本が粗い
+  （[相対照度](analysis.md#フットプリント相対照度けられ)）。
+- 像面湾曲の子午の焦点: OpticStudio は主光線と +0.001 の片側の差分、lensbench は中心差分（軸外で 1e-4 mm）。縦収差の瞳 0 の行は、
+  OpticStudio が瞳 0.005 ほどの実光線、lensbench は近軸（1e-5 mm）。
+- Sag Table の刻みを省いたとき: lensbench は max-y の 1/30。OpticStudio は max-y を狭めると別の決め方になる。
+
+## 3. OpticStudio の出力が、マニュアルや自分の別の解析と食い違う所（合わせていない）
+
+- Seidel の横収差 TAXC・TLAC: OpticStudio の出力は +C/(n′u′) で、自身のマニュアルの表と逆の符号。lensbench はマニュアルどおり
+  （[収差図](analysis.md#収差図)）。
+- 鏡 2 枚の系の基点: OpticStudio の物体空間の前側焦点・主点は、そこへ向かう光線が平行に出ない点（符号が逆）。像空間は一致
+  （[基点](analysis.md#zernike-係数と視野円環の-zernike基点)）。
+- 円環 Zernike の P-V・RMS: OpticStudio は遮蔽の内側も含めた円の上で出す。lensbench は当てはめに使った円環の上。係数は 8 桁で合う。
+- Zernike の頂点の基準と部分開口を一緒に使うとき: OpticStudio はチルトを部分開口の座標に全体の瞳と同じ大きさで足す。lensbench は
+  光路差そのもの（部分開口の比を掛けた係数）。
+- Full-Field Aberration の見出しの「Width of Y-Field」は X の幅を出す（グリッドは Y の幅どおり）。
+- Surface MTF: 0 周波数の値が 1 にならない（0.98〜0.995）。y に傾いた視野の y の周波数の目盛りが、OpticStudio 自身の FFT MTF の子午と
+  合わない。lensbench の目盛りは 1 次元の MTF と合う（[MTF のまわりの解析](analysis.md#mtf-のまわりの解析)）。
+- 無焦点の Longitudinal Aberration: OpticStudio は同じ近軸の焦点を、像面湾曲・色の焦点ずれとは別の値で出す（−10.83 D に対し +8.67 D）。
+  lensbench は 3 つの解析で同じ値。
+- 包囲エネルギーのオペランド GENC・GENF（原点が基準）: OpticStudio の値は Frac を動かすと不自然に変わり、GENF が 1 を超える。
+- アフォーカル像空間の Seidel の面の DIST: 行の並びで値が変わる。
+- 面の形: Minimum Volume の球が削る体積の最小から少しずれる。位相の Remove Piston・Power が Zernike の当てはめと合わない。
+  Sag Table の RMS with offset は頂点のずれを逆の向きで入れる。図の Minimum Volume の球は lensbench では面の材料の側
+  （[面の形の図](analysis.md#面の形の図断面sag-table)）。
+- 偏光の光線追跡: 直線偏光の楕円の向きを 180° − 向きで出すことがある（同じ表の中でもそろわない）。振幅 0 の成分の位相が 0 か π。
+- コーティングの解析の Reverse Direction は順次の面では出力が変わらない。lensbench の `--reverse` は面の後ろの媒質から入る光
+  （[コーティングの角度・波長特性](analysis.md#コーティングの角度波長特性)）。
+- 公差の MPVT（回転の中心）: OpticStudio 26.1 は感度では無視して前の頂点で回す（モンテカルロの系では使う）。lensbench は両方で使う。
+  膜の公差（TCMU・TCIO・TCEO）が 1 行でもあると OpticStudio の公差解析は結果を書かない（lensbench は今は読まずに警告）。
+- ゴースト: OpticStudio の保存するゴーストの系は、戻りの経路で傾いた面の傾きを落とす。透過率 GPRT は反射面をコーティングなしのミラーとして
+  数える（[ゴースト](ghost.md)）。
+
+## 4. 物理として違う扱いにした所
+
+- 像の模擬（`image-sim`）: (1) 元の画素の明るさに歪曲による像の面積の比をかける（一様な画像が相対照度になる）。(2) 偶数の画素の画像の
+  中心は画素の境目。(3) 元の画素の像を検出器の画素の位置に丸めない（[像の模擬](analysis.md#像の模擬)）。
+- 相対照度: OpticStudio は物体の 1 点の光束で求める。収差がとても大きく、像の 1 点に広い視野の光が集まる超広角の系では違う
+  （0.964 と 0.81 の例）。
+- 包囲エネルギーのオペランド DENC・DENF: OpticStudio は主光線に垂直な面、lensbench は像面で測る（軸外で 1.2 % の例）。
+- 非順次の散乱: ABg の散乱の割合は、lensbench がその入射角の BSDF を積分し、OpticStudio は表の入射角の TIS を補間する（1.5 % の例）。
+  Lambert の散乱は既定で偏光を失わせる（[非順次の追跡](nsc.md#照合)）。
+- 複屈折材の異常光: 光路長を波数ベクトルから数える（OpticStudio は光線の長さあたり no）。Gradium・Gradient 9 の近軸は小さい実光線の
+  極限で、OpticStudio の近軸と 1 % 程度違う系がある（[.zmx の読込の約束](zmx.md)）。
+- コーティングの透過の位相: 既定は OpticStudio と同じ約束。`PhaseConvention::Physical` で層の中の横ずれの項を外せる
+  （[コーティング](coatings.md)）。
+- 評価関数が計算できないとき: OpticStudio は全体を 9.0E+09 にする。lensbench は評価できない点として扱う
+  （[自前の項](optimize.md#自前の項pythonzpl-マクロプラグイン)）。
+
+## 5. 理由が分かっていない小さな差
+
+- `transmission` の x・y の直線偏光: 軸外の視野で 2.5e-5（同じ光線の瞳の図と主光線の表は丸めまで合う）。
+- Zernike vs Field: 1 つの系の 16° の視野だけ 5e-4。多波長の RMS 波面で偏光を入れたとき 4e-4。
+- 鏡 2 枚の系の射出瞳の位置: 1.6e-5。
+- RSCE の Ring 1・Hx = 0 だけ数 %、Hx ≠ 0 の RSRH、多色の RWRE の軸外 1e-5。
+- `pop-beam` の Top Hat を像面まで伝えた透過: 4 %（主に 1 の表の面の扱いの違い。断面は最大の 1 割以内）。

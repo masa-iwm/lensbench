@@ -1,5 +1,7 @@
 # .zmx の読込の約束（OpticStudio との違い）
 
+読込・書き出しの約束のページ。解析の結果の違いは [OpticStudio との違い](os-diff.md) にまとめている。
+
 - レンズ単位が mm 以外（`UNIT` の IN・CM・METER）の .zmx は、読込で mm に直す（長さの値・偶数次非球面の係数・厚みのソルブの値・
   入射瞳径・高さの視野、多重構成の長さの行: THIC・SDIA・CRVT・APMX・APMN・APDX・APDY・CBDX・CBDY・CADX・CADY・MCSD・CHZN・PRAM、
   構成ごとの視野の種類で高さの XFIE・YFIE、構成ごとの開口の種類で入射瞳径・絞り径の APER、ソルブの条件の長さの値と構成のピックアップのオフセット）。結果も mm で出る。換算の決まっていない面タイプ・データは読込で止める
