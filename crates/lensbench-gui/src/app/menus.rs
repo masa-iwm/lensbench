@@ -66,6 +66,11 @@ impl App {
             Msg::WriteZmx,
         );
         push(
+            tr("System report (HTML)…").into(),
+            "report prescription print pdf html",
+            Msg::Report,
+        );
+        push(
             tr("Make thermal configurations…").into(),
             "thermal temperature make zmx",
             Msg::MakeThermal,
@@ -430,6 +435,19 @@ impl App {
             {
                 ui.close();
                 *cmd = Some(Msg::WriteZmx);
+            }
+            if ui
+                .add_enabled(
+                    self.c.sys.summary.is_some(),
+                    egui::Button::new(tr("System report (HTML)…")),
+                )
+                .on_hover_text(tr(
+                    "Writes the prescription, lenses, catalog parts, cardinal points, layout and main analyses as one HTML file (print it to PDF from a browser)",
+                ))
+                .clicked()
+            {
+                ui.close();
+                *cmd = Some(Msg::Report);
             }
             if ui
                 .add_enabled(

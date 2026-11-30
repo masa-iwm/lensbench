@@ -648,6 +648,7 @@ fn remote_does_not_touch_files() {
     deny(sv.error("write", json!({ "path": "x.zmx" })));
     deny(sv.error("analyze", json!({ "cmd": "spot", "save": "out.json" })));
     deny(sv.error("layout_export", json!({ "file": "a.svg" })));
+    deny(sv.error("report", json!({ "file": "r.html" })));
     // 差し替え探索のプロジェクトは中のパスを確かめられないので受けない
     deny(sv.error(
         "swap",
@@ -857,6 +858,41 @@ fn layout_of_combo() {
         .error("layout", json!({ "fields": 99 }))
         .contains("field"));
     sv.stop();
+}
+
+/// report: 読み込んだシステム（set の後）のレポートを HTML で書く。プロジェクトのカタログ品の表も
+#[test]
+fn report_writes_html() {
+    let dir = std::env::temp_dir().join(format!("lensbench-report-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut sv = Server::start(&[]);
+    sv.call(
+        "load",
+        json!({
+            "file": Path::new(ROOT).join("examples/projects/P10_catalog_four.json").display().to_string(),
+            "glass_dirs": [Path::new(ROOT).join("tests/glass").display().to_string()],
+            "lens_catalogs": [Path::new(ROOT).join("examples/lenses/LB").display().to_string()],
+        }),
+    );
+    let f = dir.join("r.html");
+    let v = sv.call(
+        "report",
+        json!({ "file": f.display().to_string(), "title": "Relay", "date": "2026-12-01" }),
+    );
+    assert_eq!(v["catalog_parts"], 4, "{v}");
+    assert_eq!(v["notes"], json!([]), "{v}");
+    let h = std::fs::read_to_string(&f).unwrap();
+    assert!(h.contains("<h1>Relay</h1>") && h.contains("2026-12-01"));
+    assert!(
+        h.contains("<td>PCX-100</td>") && h.contains("LB ACH-45"),
+        "parts and lens sources"
+    );
+    assert!(sv.error("report", json!({})).contains("file"));
+    assert!(sv
+        .error("report", json!({ "file": "x.html", "pages": 2 }))
+        .contains("pages"));
+    sv.stop();
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// layout_export: 拡張子の形式で書き出す（GUI のレイアウトの書き出し）。2D・3D・STEP、重ね描き

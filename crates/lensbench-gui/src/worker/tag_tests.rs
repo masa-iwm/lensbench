@@ -30,6 +30,7 @@ fn every_tag_method_is_answered() {
         Tag::Layout,
         Tag::Preview,
         Tag::LayoutExport,
+        Tag::Report,
         Tag::LensPreview(0),
         Tag::Focus,
         Tag::Surfaces,

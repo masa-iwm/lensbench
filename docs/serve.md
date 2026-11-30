@@ -104,6 +104,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `trace` | `px`・`py`（bin か JSON の並び）、`field`（1 始まり）か `hx`・`hy`、`wave`、`last`、`global` | `rays`・`ok`・`hx`・`hy`・`wave`・`last`、bin に `x y z l m n opl`（<f8）・`err vig`（<i4） |
 | `layout` | （下の節） | （下の節） |
 | `layout_export` | （下の節） | （下の節） |
+| `report` | `file`（書き出す .html）、`title`（省略はシステムの名前）・`date`（省略は今日、UTC）・`no_analyses`（true で解析の図を省く） | `written`・`catalog_parts`（カタログ品の数）・`notes`（書けなかった節）。読み込んだシステム（`set`・`edit` の後）のレポート。中身は CLI の `report`（[書き出し](export.md)）と同じ。GUI の「システムのレポート（HTML）…」 |
 | `optimize` | （下の節） | （下の節） |
 | `tolerance` | （下の節） | （下の節） |
 | `zoom` | （下の節） | （下の節） |

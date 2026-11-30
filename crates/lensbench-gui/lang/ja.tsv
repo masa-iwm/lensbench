@@ -2328,3 +2328,6 @@ Tangential x	タンジェンシャル x
 Tangential y	タンジェンシャル y
 Polarization ray trace	偏光の光線追跡
 Global coordinates	グローバル座標
+System report (HTML)…	システムのレポート（HTML）…
+Writes the prescription, lenses, catalog parts, cardinal points, layout and main analyses as one HTML file (print it to PDF from a browser)	処方・レンズ・カタログ品・基点・レイアウトと主な解析を 1 つの HTML ファイルにエクスポートする（ブラウザーの印刷で PDF にできる）
+Wrote the system report to {}	システムのレポートを {} にエクスポートした

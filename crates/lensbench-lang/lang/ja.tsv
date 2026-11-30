@@ -2031,6 +2031,15 @@ Number of divisions around (3D) and of surface lines (2D)	周方向の分割数�
 Number of radial divisions (3D)	半径方向の分割数（3D）
 Radius of the ray tubes [mm] (3D; for STL, 0.1% of the scene size if omitted)	光線を管にする半径 [mm]（3D。STL は省略時に場面の大きさの 0.1%）
 Draw mechanical parts with the detailed shape of their fetched STEP (3D glTF, OBJ, STL and STEP; parts with no STEP in the cache get the simple outline; fetch STEPs with lensbench cad-step)	機構部品を、取った製品の STEP の詳しい形で描く（3D の glTF・OBJ・STL と STEP。キャッシュに STEP の無い部品は簡易外形。STEP は lensbench cad-step で取る）
+Write a system report (HTML): prescription, lenses, catalog parts, cardinal points, layout and the main analyses	システムのレポート（HTML）をエクスポート: 処方・レンズ・カタログ品・基点・レイアウトと主な解析
+One self-contained HTML file (figures are SVG inside it) that prints to PDF from a browser (A4 portrait). The analyses are the spot diagram, the polychromatic MTF and the field curvature and distortion with their default settings	1 つで完結する HTML ファイル（図は中の SVG）で、ブラウザーの印刷で PDF にできる（A4 縦）。解析はスポットダイアグラム・多色の MTF・像面湾曲と歪曲で、どれもデフォルトの設定
+HTML file to write	エクスポートする HTML ファイル
+Title (if omitted, the system name, otherwise the file name)	題（省略でシステムの名前、それも無ければファイルの名前）
+Date written on the report (if omitted, today in UTC)	レポートに書く日付（省略で今日、UTC）
+Leave out the analysis figures (spot, MTF, field curvature and distortion)	解析の図（スポット・MTF・像面湾曲と歪曲）を省く
+report needs file	report には file が要ります
+report {k} must be a string	report の {k} は文字列にしてください
+report no_analyses must be true or false	report の no_analyses は true か false にしてください
 Fit a multilayer to a spectral curve (reflectance, transmittance) and write an approximate coating (`.lbcs`, the coating file format)	分光の曲線（反射率・透過率）に合う多層コーティングをフィッティング、近似のコーティング（`.lbcs`、コーティングファイルの形式）を書く
 The curves are CSV (columns wl_um or wl_nm, angle_deg, pol (s, p, avg), quantity (R, T), value or value_pct, weight; angle_deg, pol, quantity and weight default to 0, avg, R and 1). Put in a coating file folder, it is used by the coating name	曲線は CSV（列 wl_um か wl_nm、angle_deg、pol（s・p・avg）、quantity（R・T）、value か value_pct、weight。angle_deg・pol・quantity・weight は省けば 0・avg・R・1）。コーティングファイルのフォルダに置くとコーティングの名前で使われる
 Curve CSVs (more than one allowed)	曲線の CSV（複数可）
@@ -3245,3 +3254,97 @@ not a ZBF beam file (version {ver}, {nx} × {ny})	ZBF のビームファイル�
 ZBF beam file is truncated ({} of {need} bytes)	ZBF のビームファイルが途中で切れています（{need} バイトのうち {}）
 ZBF units {u}	ZBF の単位 {u}
 ZBF beam file has a bad grid or wavelength	ZBF のビームファイルのグリッドか波長が不正です
+
+# system report (report, #939)
+System report	システムのレポート
+File	ファイル
+Date	日付
+Layout	レイアウト
+System data	システムデータ
+Fields and wavelengths	視野と波長
+Surfaces	面
+Lenses	レンズ
+Catalog parts	カタログ品
+Cardinal points	基点
+Spot diagram	スポットダイアグラム
+MTF	MTF
+Field curvature and distortion	像面湾曲と歪曲
+Stop surface	絞りの面
+Effective focal length	有効焦点距離
+Back focal length	バックフォーカス
+Front focal length	フロントフォーカス
+Total track	全長
+Image space F/#	像空間 F 値
+Working F/#	作動 F 値
+Image space NA	像空間 NA
+Object space NA	物体空間 NA
+Entrance pupil diameter	入射瞳径
+Entrance pupil position	入射瞳位置
+Exit pupil diameter	射出瞳径
+Exit pupil position	射出瞳位置
+Paraxial image height	近軸像高
+Paraxial magnification	近軸倍率
+Angular magnification	角倍率
+Primary wavelength	主波長
+Field type	視野の種類
+Angle	角度
+Object height	物体高
+Real image height	実像高
+Solve	ソルブ
+Maximum field	最大視野
+Temperature	温度
+Pressure	気圧
+Total mass of the lenses	レンズの総質量
+Field	視野
+Weight	ウェイト
+Wavelength	波長
+Surface	面
+Type	タイプ
+Comment	コメント
+Radius	曲率半径
+Thickness	厚み
+Glass	硝材
+Clear diameter	有効径
+Mech diameter	外径
+Conic	コーニック
+Edge thickness	コバ厚
+Focal length	焦点距離
+Center thickness	中心厚
+Diameter	直径
+Source	出所
+custom	特注
+Element	要素
+Volume	体積
+Density	比重
+Mass	質量
+Block	ブロック
+Maker	メーカー
+Part number	型番
+Reversed	反転
+yes	はい
+surfaces	面
+Object space from the first surface, image space from the last surface.	物体空間は最初の面から、像空間は最後の面から。
+Object space	物体空間
+Image space	像空間
+Focal point	焦点
+Principal plane	主点
+Anti-principal plane	負の主点
+Nodal plane	節点
+Anti-nodal plane	負の節点
+RMS radius (chief)	RMS 半径（主光線）
+RMS radius (centroid)	RMS 半径（重心）
+GEO radius	GEO 半径
+Chief ray x, y	主光線 x, y
+Polychromatic MTF	多色の MTF
+Spatial frequency	空間周波数
+Modulus	MTF
+Field curvature	像面湾曲
+Focus shift	焦点のずれ
+Distortion	歪曲
+max	最大
+Notes	注意
+the prescription result has another type	prescription の結果の型が違います
+the spot result has another type	spot の結果の型が違います
+the mtf result has another type	mtf の結果の型が違います
+the field-curvature result has another type	field-curvature の結果の型が違います
+no analysis {name}	解析 {name} がありません

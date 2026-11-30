@@ -280,6 +280,12 @@ impl Core {
                     text = notes.join("\n");
                 }
             }
+            Tag::Report => {
+                text = trf(
+                    "Wrote the system report to {}",
+                    &[&v["written"].as_str().unwrap_or_default()],
+                );
+            }
             Tag::LayoutExport => {
                 text = trf(
                     "Exported the layout to {}",

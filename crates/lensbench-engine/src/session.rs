@@ -438,6 +438,7 @@ mod layout;
 mod optim;
 mod proto;
 mod replay;
+mod report_req;
 mod save_project;
 mod trace;
 pub mod views;
@@ -457,6 +458,8 @@ pub use optim::{
 pub use optim::{SwapReq, TolReq};
 pub use proto::{Access, METHODS, PROTOCOL};
 use replay::replay;
+use report_req::report;
+pub use report_req::ReportReq;
 use trace::{plugin, trace};
 pub use trace::{PluginInput, PluginReq, PluginValue, TraceReq};
 

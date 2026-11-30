@@ -1,8 +1,6 @@
 //! lensbench のコマンドライン。視野・波長の番号は OpticStudio と同じく 1 始まり。
 //!
-//! 引数の解釈・文字の出力を持ち、解析・系の読み方・serve の場と要求を運ぶ道（TCP・パイプ、[`lensbench_engine::serve`]）は lensbench-engine。
-//! 実行ファイルの入口は `src/bin/lensbench.rs` で、[`main`] を呼ぶだけ（非公開版などは拡張の解析を
-//! [`lensbench_engine::register`] してから呼ぶ）。
+//! 引数の解釈・文字の出力を持ち、解析・系の読み方・serve の場と要求を運ぶ道（TCP・パイプ、[`lensbench_engine::serve`]）は lensbench-engine。実行ファイルの入口は `src/bin/lensbench.rs` で、[`main`] を呼ぶだけ（非公開版などは拡張の解析を [`lensbench_engine::register`] してから呼ぶ）。
 #![allow(clippy::unwrap_used, clippy::panic)] // 入口の exe（計算の中身のクレートは検査の内）
 
 use std::io::Write as _;
@@ -20,6 +18,7 @@ mod analysis_cmd;
 mod error;
 mod help_json;
 mod progress;
+mod report_cmd;
 mod text_out;
 mod thermal_cmd;
 pub(crate) use error::AppError;
@@ -385,6 +384,7 @@ enum Cmd {
         #[arg(long)]
         mech_detail: bool,
     },
+    Report(Box<report_cmd::ReportArgs>),
     /// Make an encrypted coating model (LBCM 2) from measured tables (LBCT) taken with a set of model glasses
     // 保守の道具は一覧の最後に
     #[command(display_order = 900)]
@@ -600,6 +600,7 @@ impl Cmd {
             | Cmd::Tolerance { c, .. }
             | Cmd::Convert { c, .. }
             | Cmd::Layout { c, .. } => Some(c),
+            Cmd::Report(a) => Some(&mut a.c),
             Cmd::Analysis(a) => Some(&mut a.c),
             _ => None,
         }
@@ -939,6 +940,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                 }),
             )
         }
+        Cmd::Report(a) => (a.c.json, report_cmd::report(*a)?),
         Cmd::Optimize {
             c,
             vars,

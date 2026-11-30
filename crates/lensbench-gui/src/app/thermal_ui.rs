@@ -56,6 +56,22 @@ impl Core {
         });
     }
 
+    /// 系のレポート（HTML）を書き出す（保存先を選ぶ）
+    pub(super) fn write_report(&mut self) {
+        let d = crate::files::FileDialog::new()
+            .add_filter("HTML", &["html"])
+            .set_file_name("report.html");
+        self.save_as(d, |c, p| {
+            c.call(
+                Tag::Report,
+                Call::Report(Box::new(lensbench_engine::ReportReq {
+                    file: p.display().to_string(),
+                    ..Default::default()
+                })),
+            )
+        });
+    }
+
     /// 熱の構成の窓を開く
     pub(super) fn open_thermal(&mut self) {
         if self.thermal.is_none() {

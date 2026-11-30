@@ -385,6 +385,47 @@ fn layout_writes_every_format() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// report: カタログ品のプロジェクトのレポート（表紙・カタログ品の表・解析の図）
+#[test]
+fn report_writes_one_html() {
+    let dir = std::env::temp_dir().join(format!("lensbench-report-cli-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("r.html").display().to_string();
+    let (ok, out, err) = run(&[
+        "report",
+        "examples/projects/P10_catalog_four.json",
+        "--glass-dir",
+        "tests/glass",
+        "--lens-catalog",
+        "examples/lenses",
+        "-o",
+        &f,
+        "--date",
+        "2026-12-01",
+        "--json",
+    ]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["catalog_parts"], 4);
+    let h = std::fs::read_to_string(&f).unwrap();
+    assert!(h.contains("examples/projects/P10_catalog_four.json · Date: 2026-12-01"));
+    assert_eq!(h.matches("<svg").count(), 5);
+    let (ok, _, _) = run(&[
+        "report",
+        ZMX,
+        "--glass-dir",
+        "tests/glass",
+        "-o",
+        &f,
+        "--no-analyses",
+    ]);
+    assert!(ok);
+    let h = std::fs::read_to_string(&f).unwrap();
+    assert_eq!(h.matches("<svg").count(), 1);
+    assert!(h.contains("<td>custom</td>"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn rays_and_analysis_are_saved() {
     let dir = std::env::temp_dir().join(format!("lensbench-save-{}", std::process::id()));

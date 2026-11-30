@@ -8,6 +8,7 @@ use super::catalog::{
 };
 use super::layout::{LayoutExportReq, LayoutReq};
 use super::optim::{SwapReq, TolReq};
+use super::report_req::ReportReq;
 use super::trace::{PluginReq, TraceReq};
 use super::{LoadSpec, RpcErr, Session};
 use lensbench_design::dls_spec::{OptimizeParams, ZoomParams};
@@ -165,6 +166,8 @@ pub enum Request {
     Layout(Box<LayoutReq>),
     /// レイアウトをファイルに書き出す
     LayoutExport(Box<LayoutExportReq>),
+    /// 系のレポート（HTML）を書き出す
+    Report(Box<ReportReq>),
     /// 系をファイルから読んでレイアウト図を作る（読み込んだ系は変えない）。同じプロセスの呼び手だけ（serve の
     /// method には無い。GUI の組合せの図の下書き）
     Preview {
@@ -263,6 +266,7 @@ impl Request {
             Request::Analyze(_) => "analyze",
             Request::Layout(_) => "layout",
             Request::LayoutExport(_) => "layout_export",
+            Request::Report(_) => "report",
             Request::Preview { .. } => "preview",
             Request::Trace(_) => "trace",
             Request::Plugin(_) => "plugin",
@@ -372,6 +376,7 @@ impl Request {
             "analyze" => Request::Analyze(Box::new(AnalyzeReq::parse(p)?)),
             "layout" => Request::Layout(Box::new(LayoutReq::parse(p)?)),
             "layout_export" => Request::LayoutExport(Box::new(LayoutExportReq::parse(p)?)),
+            "report" => Request::Report(Box::new(ReportReq::parse(p)?)),
             "trace" => Request::Trace(Box::new(TraceReq::parse(p)?)),
             "plugin" => Request::Plugin(Box::new(PluginReq::parse(p)?)),
             "optimize" => Request::Optimize(Box::new(
@@ -603,6 +608,10 @@ mod tests {
             (
                 "layout_export",
                 json!({ "file": "a.svg", "width": 800, "tube": 0.1 }),
+            ),
+            (
+                "report",
+                json!({ "file": "r.html", "title": "T", "no_analyses": true }),
             ),
             (
                 "trace",
