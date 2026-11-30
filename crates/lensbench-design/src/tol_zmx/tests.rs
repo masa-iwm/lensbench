@@ -1,0 +1,132 @@
+use super::*;
+use lensbench_formats::zmx::tol::tolerance_data_text;
+
+/// 3 枚の面（1-2 が玉）の系と TOL の行
+fn sys_and(tol: &[&str], unit: &str) -> (System, TolData) {
+    let mut lines = vec![
+        "VERS 260327 42".to_string(),
+        "MODE SEQ".into(),
+        format!("UNIT {unit} X W X CM MR CPMM"),
+        "ENPD 10".into(),
+        "FTYP 0 0 1 1 0 0 0".into(),
+        "XFLN 0".into(),
+        "YFLN 0".into(),
+        "FWGN 1".into(),
+        "WAVM 1 0.55 1".into(),
+        "PWAV 1".into(),
+        "SURF 0".into(),
+        "  TYPE STANDARD".into(),
+        "  CURV 0.0".into(),
+        "  DISZ INFINITY".into(),
+        "SURF 1".into(),
+        "  STOP".into(),
+        "  TYPE EVENASPH".into(),
+        "  CURV 0.02".into(),
+        "  PARM 2 1e-5".into(),
+        "  DISZ 5".into(),
+        "  GLAS ___BLANK 1 0 1.5168 64.17 0 0 0 0 0 0".into(),
+        "SURF 2".into(),
+        "  TYPE STANDARD".into(),
+        "  CURV -0.01".into(),
+        "  DISZ 45".into(),
+        "SURF 3".into(),
+        "  TYPE STANDARD".into(),
+        "  CURV 0.0".into(),
+        "  DISZ 0".into(),
+    ];
+    lines.extend(tol.iter().map(|s| s.to_string()));
+    let txt = lines.join("\n");
+    let s = lensbench_formats::zmx::load_text_with(
+        &txt,
+        std::path::Path::new("t.zmx"),
+        &Default::default(),
+    )
+    .unwrap();
+    (s, tolerance_data_text(&txt).unwrap())
+}
+
+#[test]
+fn maps_rows() {
+    let (s, d) = sys_and(
+        &[
+            "TOL TOFF 0 0 0 0 0 0 0 0 0",
+            "TOL COMP 2 0 -1 1 0 0 0 0 0",
+            "TOL TRAD 1 0 -0.1 0.1 0 0 0 0 0",
+            "TOL TRAD 2 0 -1 1 1 0 0 0 0",
+            "TOL TRAD 3 0 -1 1 0 0 0 0 0",
+            "TOL STAT 1 0 0 0 0 0 0 0 0",
+            "TOL TTHI 1 2 -0.05 0.05 0 0 0 0 0",
+            "TOL TPAR 1 2 -1e-6 1e-6 0 0 0 0 0",
+            "TOL MPVT 1 0 0 0 0 0 0 0 0",
+            "TOL TETX 1 2 -0.1 0.1 0 0 0 0 0",
+            "TOL TFRN 1 0 -1 1 0 0 0 0 0",
+            "TOL SEED 7 0 0 0 0 0 0 0 0",
+        ],
+        "MM",
+    );
+    let mut cfg = vec![s];
+    let z = tols_from_zmx(&d, &mut cfg);
+    assert_eq!(
+        z.compensators,
+        vec![json!({"param": "2.t", "lo": -1.0, "hi": 1.0})]
+    );
+    assert_eq!(z.seed, Some(7));
+    assert_eq!(z.tols.len(), 5, "{:?}", z.tols);
+    assert_eq!(
+        z.tols[0],
+        json!({"label": "TRAD 1 0", "param": "1.r", "lo": -0.1, "hi": 0.1})
+    );
+    assert_eq!(
+        z.tols[1],
+        json!({"label": "TRAD 2 0", "param": "2.r", "lo": -0.01, "hi": 0.01, "relative": true})
+    );
+    assert_eq!(
+        z.tols[2],
+        json!({"label": "TTHI 1 2", "params": ["1.t", "2.t"], "lo": -0.05, "hi": 0.05,
+               "scale": [1.0, -1.0], "dist": "uniform"})
+    );
+    assert_eq!(z.tols[3]["param"], json!("1.a4"));
+    // 後ろの頂点まわりの玉を作る
+    assert_eq!(z.tols[4]["param"], json!("s1_2_back.tx"));
+    let u = &cfg[0].units[cfg[0].find_unit("s1_2_back").unwrap()];
+    assert_eq!(u.pivot, [0.0, 0.0, 5.0]);
+    // 平面の TRAD・TFRN は注意
+    assert_eq!(z.notes.len(), 2, "{:?}", z.notes);
+    assert!(z.notes[0].contains("row 5 (TRAD)"), "{}", z.notes[0]);
+    assert!(z.notes[1].contains("TFRN"), "{}", z.notes[1]);
+}
+
+#[test]
+fn converts_lens_units() {
+    let (s, d) = sys_and(
+        &[
+            "TOL TTHI 1 1 -0.01 0.01 0 0 0 0 0",
+            "TOL TCUR 1 0 -0.001 0.001 0 0 0 0 0",
+            "TOL TPAR 1 2 -1 1 0 0 0 0 0",
+            "TOL TETX 1 2 -0.1 0.1 0 0 0 0 0",
+        ],
+        "IN",
+    );
+    let mut cfg = vec![s];
+    let z = tols_from_zmx(&d, &mut cfg);
+    assert!(z.notes.is_empty(), "{:?}", z.notes);
+    assert!((z.tols[0]["hi"].as_f64().unwrap() - 0.254).abs() < 1e-12);
+    assert!((z.tols[1]["hi"].as_f64().unwrap() - 0.001 / 25.4).abs() < 1e-15);
+    assert!((z.tols[2]["hi"].as_f64().unwrap() - 25.4f64.powi(-3)).abs() < 1e-15);
+    assert_eq!(z.tols[3]["hi"], json!(0.1));
+}
+
+#[test]
+fn merge_keeps_user_values() {
+    let z = ZmxTol {
+        tols: vec![json!({"param": "1.t", "pm": 0.1})],
+        compensators: vec![json!("2.t")],
+        seed: Some(3),
+        notes: vec![],
+    };
+    let mut v = json!({"seed": 5, "compensators": "4.t"});
+    z.merge_into(&mut v);
+    assert_eq!(v["seed"], json!(5));
+    assert_eq!(v["compensators"], json!(["4.t", "2.t"]));
+    assert_eq!(v["tols"].as_array().unwrap().len(), 1);
+}

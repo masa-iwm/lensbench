@@ -130,6 +130,7 @@ mod parse;
 mod pickups;
 mod surfaces;
 mod system_lines;
+pub mod tol;
 mod units;
 mod values;
 

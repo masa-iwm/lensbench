@@ -1913,8 +1913,21 @@ Default merit function: spot, wavefront or none (only the --term terms)	デフ�
 Terms to add (JSON, e.g. '{"type":"paraxial","q":"efl","target":50,"weight":10}'; see the optimization terms in the docs for kinds and keys). More than one allowed	追加する項（JSON、例 '{"type":"paraxial","q":"efl","target":50,"weight":10}'。種類とキーはdocs の最適化の項を参照）。複数可
 JSON file of terms to add (an array of terms)	追加する項の JSON ファイル（項の配列）
 Use the merit function saved in the .zmx (operators that can be written as terms; the others are skipped with a warning). The default merit function of --merit is not added, and every configuration the merit function uses is optimized together	.zmx に保存したメリットファンクションを使う（項で表せるオペランドだけ。ほかは警告を出して飛ばす）。--merit のデフォルトのメリットファンクションは足さず、メリットファンクションが使う構成をまとめて最適化する
---zmx-merit needs a .zmx file	--zmx-merit には .zmx ファイルが必要です
+{flag} needs a .zmx file	{flag} には .zmx ファイルが必要です
 {}: no merit function terms to use	{}: 使えるメリットファンクションの項がありません
+{}: no tolerance rows to use	{}: 使える公差の行がありません
+tolerance row {} ({}): {e}	公差の行 {}（{}）: {e}
+{op} is not supported yet (the row is skipped)	{op} にはまだ対応していません（行を飛ばしました）
+the surface is plane (no radius to vary)	面が平面です（変える曲率半径がありません）
+zmx tolerance row {row}: Int{} must be an integer ({v})	zmx の公差の行 {row}: Int{} は整数にしてください（{v}）
+zmx tolerance row {row}	zmx の公差の行 {row}
+Code {c} (0 lens units, 1 percent)	Code {c}（0 はレンズ単位、1 は %）
+first surface {a} after last surface {b}	最初の面 {a} が最後の面 {b} より後ろです
+Code {c} (0 thickness, 1 curvature, 2 conic)	Code {c}（0 は厚み、1 は曲率、2 はコーニック）
+even asphere parameter {n} (1 to 8)	偶数次非球面のパラメータ {n}（1〜8）
+a back-vertex pivot over a range with coordinate breaks is not supported	座標ブレークを含む範囲の後ろの頂点まわりの回転にはまだ対応していません
+terms in the settings must be an array	設定の terms は配列にしてください
+pivot {i1} (0 front vertex and 1 back vertex are supported; using the front vertex)	回転の中心 {i1}（使えるのは 0 前の頂点と 1 後ろの頂点。前の頂点にしました）
 Reference: centroid or chief (chief ray)	基準: centroid（重心）か chief（主光線）
 Number of rings of the Gaussian pupil quadrature	瞳のガウス求積のリング数
 Maximum number of iterations	反復の上限

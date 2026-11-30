@@ -1,4 +1,5 @@
-//! `optimize --zmx-merit`: .zmx に保存したメリットファンクションを最適化の項にする
+//! `optimize --zmx-merit`・`tolerance --zmx-merit`: .zmx に保存したメリットファンクションを最適化・公差の評価の項にする。
+//! `tolerance --zmx-tol`: .zmx に保存した公差の行を公差の設定に足す（`tolerance` の設定の組み立てもここ）
 
 use crate::{overlay_systems, text_out::warn_notes, AppError, Common, ConfigSel};
 use lensbench_core::System;
@@ -17,13 +18,7 @@ pub(crate) struct ZmxMerit {
 
 /// .zmx の評価関数を写した項。写せない行は標準エラーへ。out は --out があるとき（読んだ行を書けなければ注意する）
 pub(crate) fn terms(c: &Common, s: &System, out: bool) -> Result<ZmxMerit, AppError> {
-    let is_zmx = c
-        .file
-        .extension()
-        .is_some_and(|x| x.eq_ignore_ascii_case("zmx"));
-    if !is_zmx {
-        return Err(AppError::usage("--zmx-merit needs a .zmx file"));
-    }
+    need_zmx(c, "--zmx-merit")?;
     let mf = lensbench_formats::zmx::merit::merit_function(&c.file)?;
     let z = lensbench_design::merit_zmx::terms_from_zmx(
         &mf,
@@ -109,4 +104,120 @@ pub(crate) fn rows_to_write(
         .collect();
     rows.extend(more);
     rows
+}
+
+fn need_zmx(c: &Common, flag: &str) -> Result<(), AppError> {
+    let is_zmx = c
+        .file
+        .extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("zmx"));
+    if !is_zmx {
+        return Err(AppError::usage(format!("{flag} needs a .zmx file")));
+    }
+    Ok(())
+}
+
+/// `tolerance` の .zmx の引数
+#[derive(clap::Args, Debug, Clone, Default)]
+pub(crate) struct TolZmxArgs {
+    /// Add the tolerances and compensators saved in the .zmx (Tolerance Data Editor rows that can be written as lensbench tolerances; the others are skipped with a warning). Without "preset" in the settings, the default lens tolerance set is not added ("preset": "none")
+    #[arg(long = "zmx-tol")]
+    pub zmx_tol: bool,
+    /// Use the merit function saved in the .zmx as the criterion (its terms are added and the default merit is not used: "merit": "none")
+    #[arg(long = "zmx-merit")]
+    pub zmx_merit: bool,
+}
+
+/// `tolerance` の設定: --spec のファイルに --set の上書き、--zmx-merit・--zmx-tol、--trials・--seed の順に入れる。
+/// 公差を回す構成の系も返す（.zmx の評価関数が 2 つ以上の構成を使えば構成 1〜n、でなければ s だけ）
+pub(crate) fn tolerance_settings(
+    c: &Common,
+    spec: Option<&std::path::Path>,
+    set: &[String],
+    (trials, seed): (Option<usize>, Option<u64>),
+    a: &TolZmxArgs,
+    s: System,
+) -> Result<(Value, Vec<System>), AppError> {
+    let mut v = match spec {
+        Some(f) => {
+            let txt = lensbench_core::vfs::read_to_string(f).map_err(AppError::io_at(f))?;
+            serde_json::from_str::<Value>(&txt)
+                .map_err(|x| AppError::usage(format!("{}: {x}", f.display())))?
+        }
+        None => Value::Object(Default::default()),
+    };
+    for t in set {
+        let o: Value =
+            serde_json::from_str(t).map_err(|x| AppError::usage(format!("--set {t}: {x}")))?;
+        let Value::Object(o) = o else {
+            return Err(AppError::usage(format!("--set {t} must be an object")));
+        };
+        let m = v.as_object_mut().ok_or("settings must be an object")?;
+        m.extend(o);
+    }
+    let configs = tolerance_flags(c, a, &mut v, s)?;
+    if let Some(n) = trials {
+        v["trials"] = Value::from(n);
+    }
+    if let Some(n) = seed {
+        v["seed"] = Value::from(n);
+    }
+    Ok((v, configs))
+}
+
+/// `tolerance --zmx-merit`・`--zmx-tol` を設定 v に入れ、公差を回す構成の系を返す
+fn tolerance_flags(
+    c: &Common,
+    a: &TolZmxArgs,
+    v: &mut Value,
+    s: System,
+) -> Result<Vec<System>, AppError> {
+    let mut configs = vec![s];
+    if a.zmx_merit {
+        let z = terms(c, &configs[0], false)?;
+        if !z.systems.is_empty() {
+            configs = z.systems;
+        }
+        add_terms(v, z.terms)?;
+        v.as_object_mut()
+            .ok_or("settings must be an object")?
+            .entry("merit")
+            .or_insert(Value::from("none"));
+    }
+    if a.zmx_tol {
+        add_tolerances(c, v, &mut configs)?;
+    }
+    Ok(configs)
+}
+
+/// 公差の設定 v の `terms` に項を足す
+fn add_terms(v: &mut Value, terms: Vec<Value>) -> Result<(), AppError> {
+    let o = v.as_object_mut().ok_or("settings must be an object")?;
+    let e = o.entry("terms").or_insert_with(|| Value::Array(Vec::new()));
+    let Value::Array(a) = e else {
+        return Err(AppError::usage("terms in the settings must be an array"));
+    };
+    a.extend(terms);
+    Ok(())
+}
+
+/// .zmx の公差の行を公差の設定 v に足す（写せない行は標準エラーへ）。玉の偏心・傾きの範囲の玉が無ければ configs に作る。
+/// v に preset が無ければ玉の既定の公差は足さない
+fn add_tolerances(c: &Common, v: &mut Value, configs: &mut [System]) -> Result<(), AppError> {
+    need_zmx(c, "--zmx-tol")?;
+    let d = lensbench_formats::zmx::tol::tolerance_data(&c.file)?;
+    let z = lensbench_design::tol_zmx::tols_from_zmx(&d, configs);
+    warn_notes(z.notes.clone());
+    if z.tols.is_empty() {
+        return Err(AppError::usage(format!(
+            "{}: no tolerance rows to use",
+            c.file.display()
+        )));
+    }
+    v.as_object_mut()
+        .ok_or("settings must be an object")?
+        .entry("preset")
+        .or_insert(Value::from("none"));
+    z.merge_into(v);
+    Ok(())
 }

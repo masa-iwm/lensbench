@@ -51,6 +51,13 @@
   （名前は `M.tilt`）。`merit_values` は試行ごとの評価関数。`--comp-csv` で試行ごとの評価関数・補償子・傾きの大きさの CSV を書く。
   GUI の公差の結果では、補償子の表に百分位、選んだ補償子のヒストグラムか累積分布を出し、「結果を保存…」で結果の JSON
   （「設定」の samples を入れて回せば試行ごとのずれも）、「補償子の CSV…」で同じ CSV を保存する。
+- .zmx の公差の表: `--zmx-tol` で .zmx に保存した OpticStudio の公差の表（Tolerance Data Editor の行）を `tols`・`compensators`・`seed`
+  に足す（設定に `preset` が無ければ玉の既定の公差の組は足さない）。`--zmx-merit` で .zmx のメリットファンクションを評価関数にする
+  （`merit` は `none`）。写す行: TRAD（Code 1 は % の比）・TCUR・TCON・TTHI（調整面は逆の符号で動かす）・TPAR（偶数次非球面）・
+  TSDX・TSDY・TSTX・TSTY（面だけの偏心・傾き）・TEDX・TEDY・TETX・TETY・TETZ（面の範囲の玉。同じ範囲の玉が無ければ `s3_5` の名前で作る。
+  回転の中心は MPVT の前・後ろの頂点）・TIND・TABB・COMP（厚さ・曲率・円錐係数）・CPAR・STAT（正規・一様）・SEED。ほかの行は
+  行番号つきの警告にして飛ばす。長さはレンズ単位から mm に直す。行の名前は `TRAD 3 0` の形。写した表で OpticStudio 2026 R1.01 の
+  感度・逆感度と同じ値になる（`tests/tolerance_os`）。
 - 試行は並列に回し（`--threads`）、試行ごとの乱数は種 `seed` と試行の番号だけで決まるので、スレッド数によらず同じ結果になる。
   `--out`（`-o`）で最も悪い試行のシステム（補償の後）を書き出す（.json はシステムファイル。屈折率のずれは .zmx に書けない）。
 - `--results r.jsonl` で評価（感度の lo・hi と試行）を終わるたびに一括実行の JSONL へ書き、同じ計算（設定・システム・玉のメーカーが

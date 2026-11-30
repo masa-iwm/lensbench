@@ -1,7 +1,7 @@
 //! 公差の感度・逆感度・補償のしかたを OpticStudio の公差解析と比べる（tests/tolerance_os/A0: A0 に RSCE の評価関数と
 //! 手で組んだ公差の表を入れた系と、OpticStudio 2026 R1.01 の結果 os.json）。
 //!
-//! 公差の表の写し方: TRAD → 面の曲率半径 `s.r`、TTHI s s → 厚さ `s.t`（後ろの面をずらす）、TEDX・TEDY・TETX・TETY → 玉の
+//! 公差の表は .zmx の TOL の行から [`lensbench_design::tol_zmx`] で読む。写し方: TRAD → 面の曲率半径 `s.r`、TTHI s s → 厚さ `s.t`（後ろの面をずらす）、TEDX・TEDY・TETX・TETY → 玉の
 //! 偏心・傾き（回転の中心は玉の前の頂点で OpticStudio の既定と同じ）、TSTX → 面の傾き `s.tx`、TIND → `s.nd`、
 //! TABB → `s.vd`（どちらもモデルガラスの式で波長ごとの変化を決める。OpticStudio と同じ解釈）、COMP → 補償子 `8.t`。
 //! TIND・TABB は面のガラスの nd・vd のずれ（dnd・dvd）にし、モデルガラスの式の差を波長ごとにそのまま足すので、
@@ -9,8 +9,9 @@
 
 use lensbench_core::System;
 use lensbench_design::montecarlo::run;
+use lensbench_design::tol_zmx;
 use lensbench_design::tolerance::{out_opts, result_json, spec_from_json};
-use lensbench_formats::zmx::{self, LoadOptions};
+use lensbench_formats::zmx::{self, tol, LoadOptions};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -52,61 +53,43 @@ fn terms(s: &System) -> Vec<Value> {
     z.terms
 }
 
-/// 玉の範囲 (a, b) の名前
-fn lens_name(s: &System, a: usize, b: usize) -> String {
-    s.units
-        .iter()
-        .find(|u| u.auto && u.spans[0] == [a, b])
-        .unwrap_or_else(|| panic!("no lens {a}-{b}"))
-        .name
-        .clone()
-}
-
-/// os.json の公差の行（type, ints, 範囲）を設定の tols の 1 つに
-fn tol_item(s: &System, ty: &str, ints: &[usize], lo: f64, hi: f64) -> Value {
-    let (a, b) = (ints[0], ints.get(1).copied().unwrap_or(0));
-    let label = format!("{ty} {a} {b}");
-    let (param, lo, hi) = match ty {
-        "TRAD" => (format!("{a}.r"), lo, hi),
-        "TTHI" => (format!("{a}.t"), lo, hi),
-        "TSTX" => (format!("{a}.tx"), lo, hi),
-        "TIND" => (format!("{a}.nd"), lo, hi),
-        "TABB" => (format!("{a}.vd"), lo, hi),
-        "TEDX" | "TEDY" | "TETX" | "TETY" => {
-            let k = match ty {
-                "TEDX" => "dx",
-                "TEDY" => "dy",
-                "TETX" => "tx",
-                _ => "ty",
-            };
-            (format!("{}.{k}", lens_name(s, a, b)), lo, hi)
-        }
-        _ => panic!("{ty}"),
-    };
-    json!({"label": label, "param": param, "lo": lo, "hi": hi})
-}
-
 /// 実行 run の設定（逆感度・補償のしかた）
 fn spec_for(s: &System, run: &Value) -> Value {
-    let tols: Vec<Value> = run["rows"]
-        .as_array()
-        .unwrap()
+    // 公差の表は .zmx の TOL の行から読み込み（tol_zmx）、範囲だけ実行の前の値（逆感度の x の実行は倍率が違う）にする
+    let mut cfg = vec![s.clone()];
+    let z = tol_zmx::tols_from_zmx(
+        &tol::tolerance_data(&dir().join("system.zmx")).unwrap(),
+        &mut cfg,
+    );
+    assert!(z.notes.is_empty(), "{:?}", z.notes);
+    assert_eq!(
+        z.compensators,
+        vec![json!({"param": "8.t", "lo": -5.0, "hi": 5.0})]
+    );
+    let rows = run["rows"].as_array().unwrap();
+    assert_eq!(z.tols.len(), rows.len());
+    let tols: Vec<Value> = z
+        .tols
         .iter()
-        .map(|r| {
-            let ints: Vec<usize> = r["ints"]
+        .zip(rows)
+        .map(|(t, r)| {
+            let ints: Vec<u64> = r["ints"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|x| x.as_u64().unwrap() as usize)
+                .map(|x| x.as_u64().unwrap())
                 .collect();
-            let b = r["before"].as_array().unwrap();
-            tol_item(
-                s,
+            let label = format!(
+                "{} {} {}",
                 r["type"].as_str().unwrap(),
-                &ints,
-                b[0].as_f64().unwrap(),
-                b[1].as_f64().unwrap(),
-            )
+                ints[0],
+                ints.get(1).copied().unwrap_or(0)
+            );
+            assert_eq!(t["label"], json!(label));
+            let mut t = t.clone();
+            t["lo"] = r["before"][0].clone();
+            t["hi"] = r["before"][1].clone();
+            t
         })
         .collect();
     let comp_mode = match run["comp"].as_str().unwrap() {
@@ -117,7 +100,7 @@ fn spec_for(s: &System, run: &Value) -> Value {
     };
     let mut v = json!({
         "preset": "none", "merit": "none", "terms": terms(s), "tols": tols,
-        "compensators": ["8.t"], "comp_mode": comp_mode, "trials": 0,
+        "compensators": z.compensators, "comp_mode": comp_mode, "trials": 0,
         "comp_iters": 30,
     });
     match run["mode"].as_str().unwrap() {

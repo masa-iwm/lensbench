@@ -1630,3 +1630,44 @@ fn coat_from_layers_writes_lbcm4() {
     assert!(!ok && err.contains("NONE"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// --zmx-tol・--zmx-merit: .zmx の公差の行と評価関数（RSCE 3 行）をそのまま使う。公称（補償子 8.t を合わせた後）は
+/// OpticStudio 2026 R1.01 の Sensitivity・Optimize All (DLS) の 0.0163612（tests/tolerance_os/A0/os.json の R1）
+#[test]
+fn tolerance_zmx_rows() {
+    let (ok, out, err) = run(&[
+        "tolerance",
+        "tests/tolerance_os/A0/system.zmx",
+        "--glass-dir",
+        "tests/glass",
+        "--zmx-tol",
+        "--zmx-merit",
+        "--trials",
+        "0",
+        "--json",
+    ]);
+    assert!(ok, "{err}");
+    assert!(!err.contains("warning"), "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let n = v["nominal"]["merit"].as_f64().unwrap();
+    assert!((n - 0.0163612).abs() < 1e-7, "{n}");
+    let sens = v["sensitivity"].as_array().unwrap();
+    assert_eq!(sens.len(), 36);
+    // TRAD 1 0 の −側は OpticStudio で 0.01645965
+    let t = sens.iter().find(|x| x["label"] == "TRAD 1 0").unwrap();
+    assert!(
+        (t["merit_lo"].as_f64().unwrap() - 0.01645965).abs() < 1e-7,
+        "{t}"
+    );
+    // .zmx でないファイル
+    let (ok, _, err) = run(&[
+        "tolerance",
+        "examples/projects/P8_catalog_two.json",
+        "--glass-dir",
+        "tests/glass",
+        "--lens-catalog",
+        "examples/lenses/LB",
+        "--zmx-tol",
+    ]);
+    assert!(!ok && err.contains("--zmx-tol needs a .zmx file"), "{err}");
+}

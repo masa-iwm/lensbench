@@ -219,6 +219,8 @@ enum Cmd {
         /// With --results, start over instead of continuing from the file
         #[arg(long = "no-resume")]
         no_resume: bool,
+        #[command(flatten)]
+        zmx: zmx_merit::TolZmxArgs,
     },
     /// Zoom trajectory
     ///
@@ -1041,37 +1043,17 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             comp_csv,
             results,
             no_resume,
+            zmx,
         } => {
             let s = load(&c)?;
-            let mut v = match &spec {
-                Some(f) => {
-                    let txt = lensbench_core::vfs::read_to_string(f).map_err(AppError::io_at(f))?;
-                    serde_json::from_str::<Value>(&txt)
-                        .map_err(|x| AppError::usage(format!("{}: {x}", f.display())))?
-                }
-                None => json!({}),
-            };
-            for t in &set {
-                let o: Value = serde_json::from_str(t)
-                    .map_err(|x| AppError::usage(format!("--set {t}: {x}")))?;
-                let Value::Object(o) = o else {
-                    return Err(AppError::usage(format!("--set {t} must be an object")));
-                };
-                let m = v.as_object_mut().ok_or("settings must be an object")?;
-                m.extend(o);
-            }
-            if let Some(n) = trials {
-                v["trials"] = json!(n);
-            }
-            if let Some(n) = seed {
-                v["seed"] = json!(n);
-            }
+            let (mut v, configs) =
+                zmx_merit::tolerance_settings(&c, spec.as_deref(), &set, (trials, seed), &zmx, s)?;
             if let Some(t) = v.get_mut("terms") {
                 lensbench_engine::Files::Any.check_terms(t)?;
             }
             let (vendors, reversed) = lensbench_engine::load::tolerance_vendors(&c.spec());
             let ms =
-                lensbench_design::tolerance::spec_from_json_with(&v, vec![s], &vendors, &reversed)?;
+                lensbench_design::tolerance::spec_from_json_with(&v, configs, &vendors, &reversed)?;
             let oo = lensbench_design::tolerance::out_opts(&v)?;
             let header = match &results {
                 Some(_) => lensbench_design::tolerance::runs_header(
