@@ -58,6 +58,9 @@ lensbench は OpticStudio（主に 2026 R1.01、26.1）の出力と照合して�
   lensbench は 3 つの解析で同じ値。
 - 包囲エネルギーのオペランド GENC・GENF（原点が基準）: OpticStudio の値は Frac を動かすと不自然に変わり、GENF が 1 を超える。
 - アフォーカル像空間の Seidel の面の DIST: 行の並びで値が変わる。
+- スポットのオペランド RSCE: Ring 1 で Hx = 0 のときだけ OpticStudio は重心を引かず、RSCH と同じ値を返す（Hx を 1e-6 ずらすと
+  重心を引いた値になる）。アフォーカル系のちょうど軸上も別の計算になり、Ring ごとに値が揃わない。RSRH は瞳の Px > 0 の半分だけで
+  計算するので、x にずれた視野で値が狂う（[.zmx のメリットファンクション](optimize.md#zmx-のメリットファンクション)）。
 - 面の形: Minimum Volume の球が削る体積の最小から少しずれる。位相の Remove Piston・Power が Zernike の当てはめと合わない。
   Sag Table の RMS with offset は頂点のずれを逆の向きで入れる。図の Minimum Volume の球は lensbench では面の材料の側
   （[面の形の図](analysis.md#面の形の図断面sag-table)）。
@@ -90,5 +93,5 @@ lensbench は OpticStudio（主に 2026 R1.01、26.1）の出力と照合して�
 - `transmission` の x・y の直線偏光: 軸外の視野で 2.5e-5（同じ光線の瞳の図と主光線の表は丸めまで合う）。
 - Zernike vs Field: 1 つの系の 16° の視野だけ 5e-4。多波長の RMS 波面で偏光を入れたとき 4e-4。
 - 鏡 2 枚の系の射出瞳の位置: 1.6e-5。
-- RSCE の Ring 1・Hx = 0 だけ数 %、Hx ≠ 0 の RSRH、多色の RWRE の軸外 1e-5。
+- 多色の RWRE の軸外: 1e-5。
 - `pop-beam` の Top Hat を像面まで伝えた透過: 4 %（主に 1 の表の面の扱いの違い。断面は最大の 1 割以内）。

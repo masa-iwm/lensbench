@@ -3,7 +3,15 @@
 版を上げるときに読むための、使い方が変わる変更の一覧（新しい順）。細かい経緯は各 PR。版ごとのまとめは
 [CHANGELOG](https://github.com/masa-iwm/lensbench/blob/main/CHANGELOG.md)、版の付け方は [版の付け方](versioning.md)。
 
-## 次の版（v0.14.0 の後）
+## v0.14.0 の後・v0.15.0 まで
+
+### 結果が変わる所
+- `surface-mtf --part phase` の値を度で出す（v0.14.0 はラジアン）。前と同じ値は `--phase-unit rad`。結果に `phase_unit` が入る。
+  0.15.0 で足した `mtf`・`mtf-focus`・`mtf-field` の `--part phase` も同じく既定は度
+- `encircled`・`line-spread` の値は変わらないが、自動の瞳の格子が大きいときに `warnings` に 1 行の注意が入る
+
+### 出力に足した鍵
+- `surface-mtf` の `method`（`fft`・`huygens`）と、位相のときの `phase_unit`
 
 ## v0.13.0 の後・v0.14.0 まで
 

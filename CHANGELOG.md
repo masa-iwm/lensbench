@@ -4,9 +4,76 @@
 互換が切れる変更の細かい書き方・移し方は [壊れる変更](docs/changes.md) にある。
 開発中の版の変更は、版上げまで [changelog.d](changelog.d) に 1 件 1 ファイルで置き、リリースのときにここへまとめる。
 
-## 0.15.0（開発中）
+## 0.15.0（2026-12-01）
 
 0.14.0 からの変更。
+
+### 互換が切れる所
+
+- **MTF の位相を度に**: `surface-mtf`・`mtf`・`mtf-focus`・`mtf-field` の `--part phase` の値を度で出す（OpticStudio の MTF の
+  Phase と同じ。膜・偏光の解析の位相とも同じ）。`--phase-unit rad` で前と同じラジアン。結果に `phase_unit`（位相のときだけ）を書き、GUI の
+  図の縦軸もそれに合わせる。`surface-mtf` の位相は 0.14.0 ではラジアンだった。
+
+### 変えたもの
+
+- **面の形の図の点の数の上限**: `surface-map`・`surface-section` の `sampling` は 1025 までにした（大きすぎる値でメモリを
+  使い切らないように）。
+- **`encircled`・`line-spread` の重いときの注意**: method fft・huygens で自動の瞳の格子が大きい（FFT は 1024 以上、Huygens は上限に
+  当たった）とき、`psf` と同じ「自動の標本が重い（`--pupil` を小さくすれば速い）」注意を出す
+
+### 足したもの
+
+- **docs「OpticStudio との違い」**: OpticStudio と値が違う所を 1 ページにまとめた（約束・既定の違いと合わせ方、標本の数で違う所、
+  OpticStudio の出力がマニュアルや自分の別の解析と食い違う所、物理として違う扱いにした所、理由が分かっていない小さな差）。
+  数値と照合の試験は各ページの節へのリンクから。
+- **面の形の図・断面・Sag Table（`surface-map`・`surface-section`・`sag-table`）**: 面の矢高・曲率（tangential・sagittal・x・y・
+  modulus）・傾き・位相・位相の傾きを、クリア半径の格子の図か頂点を通る断面で出す（OpticStudio の Surface Sag・Curvature・
+  Slope・Phase・Phase Slope とその Cross Section 相当）。頂点の曲率の球・最適球（最小体積・RMS・頂点も動かす RMS）を引ける。
+  `sag-table` は y の断面の矢高・最適球・削る深さ・傾きの表と要約（Sag Table 相当）。CLI・serve・Python（`System.analyze`）・GUI に。
+- **偏光の瞳の図・透過率・透過の扇・偏光の位相収差（`pol-pupil-map`・`transmission`・`transmission-fan`・`pol-phase`）**:
+  コーティング・Fresnel の損失・内部透過率を入れた偏光追跡で、面を通った後の偏光の楕円の瞳の図、視野・波長ごとの透過率と
+  主光線の面ごとの透過率、瞳の扇の透過した強度、偏光による位相収差を出す（OpticStudio の Polarization Pupil Map・
+  Transmission・Transmission Fan・Phase Aberration 相当）。CLI・serve・Python（`System.analyze`）・GUI に。
+- **偏光の光線追跡の表（`pol-ray-trace`）**: 1 本の光線の面ごとの道のり・内部透過率・伝搬の位相、交点・向き・法線・s と p の
+  向き、境界の前後の電場、反射率・透過率・吸収と振幅の係数、偏光の楕円を出す（OpticStudio の Polarization Ray Trace 相当）。
+  CLI・serve・Python（`System.analyze`）・GUI に。
+- 単一モードファイバの結合の解析 `fiber-coupling`（Single Mode Fiber Coupling・FICL 相当）を CLI・GUI・serve に出した。`pop-beam --fiber` で、物理光学で伝えたビームの単一モードファイバへの結合（受け側・系の効率）も求められるようにした
+- pop-beam: ビームの評価（ISO 11146 の D4σ・M²・くびれの位置と半径・Rayleigh 長、包囲エネルギー、断面の位相）を出力と GUI の図に足した。面を薄い位相板として扱う `--thin`（OpticStudio の POP に近い）を足した
+- **系をまたぐ POP（`pop-beam`）**: 初期ビーム（ガウス・矩形や楕円の一様な場・光線から作った場）を始めの面の前（視野の主光線に垂直）に置き、
+  終わりの面まで面ごとに伝える物理光学の伝搬を足した。面の間は自由空間の回折、各面では格子の点ごとの実光線の追跡で位相を
+  掛ける（非球面・鏡・座標ブレーク・開口を含む）。CLI・serve・Python の解析と GUI の解析の一覧から使える
+- **.zmx の公差の表を読む**: `tolerance --zmx-tol` で .zmx に保存した OpticStudio の公差の表（TRAD・TCUR・TCON・TTHI・TPAR・
+  TSDX〜TSTY・TEDX〜TETZ・TIND・TABB・COMP・CPAR・STAT・MPVT・SEED）を公差の設定に足す（写せない行は警告）。
+  `tolerance --zmx-merit` で .zmx のメリットファンクションを評価関数にする。
+- **.zmx の面の形の公差**: `tolerance --zmx-tol` で TFRN（縞）・TIRX・TIRY（TIR）・TIRR（不規則性）・TEXI・TEZI（Zernike の
+  不規則性）・TSDR・TEDR（半径の向きの偏心）・TWAV も読む。OpticStudio 2026 R1.01 の感度と評価の丸めまで同じ。試行では TIRR の
+  非点収差の向き、TEZI の係数の向き、TSDR・TEDR の偏心の向きを乱数で引く（公差の分布 `dir_angle`・`dir_comp`）。
+- `pop-beam` で OpticStudio のビームファイル（ZBF、バイナリ）を読み書きできるようにした。`--beam file --beam-file x.zbf` で初期ビームに使い、`--save x.zbf` で終わりの面の場（ファイバ結合の効率も）を書く。OpticStudio で保存したビームと鏡の後も一致することを確かめた
+- **Huygens Surface MTF と 1 次元 MTF の Type**: `surface-mtf --method huygens` で像面の上の Huygens PSF から 2 次元の OTF を求める
+  （OpticStudio の Huygens Surface MTF、`--image`・`--pixel`）。`mtf`・`mtf-focus`・`mtf-field` に `--part real|imaginary|phase`
+  （method fft、OpticStudio の MTF の Type）を足し、GUI の図の縦軸もそれに合わせる。
+- **幾何 MTF・RMS の偏光**: `geo-mtf`・`rms`・`rms-map` と、`mtf-focus`・`mtf-field`・`mtf-map` の method huygens・geometric に
+  `--polarization`（OpticStudio の Use Polarization）を足す。
+- **Zernike の部分開口・頂点の基準・中間の面と、視野全体の収差**: `zernike`・`zernike-field` に `subaperture`（Sx, Sy, Sr）・`vertex`
+  （OPD を像面の頂点に対して）・`surface`（中間の面で、その面の近軸の焦点に像面を置いて評価）を足した。新しい解析 `full-field-aberration`
+  は視野のグリッドの上の Zernike の焦点ずれ・非点・コマ（大きさと向き）か 1 つの項を出す（OpticStudio の Full-Field Aberration、GUI の地図も）。
+  どれも OpticStudio 2026 R1.01 と表の桁で合わせた
+- **.zmx の転がりの公差**: `tolerance --zmx-tol` で TARX・TARY・TARR・TRLX・TRLY・TRLR（面の範囲の玉を Int3 の面の曲率中心の
+  まわりに傾ける。TRL* は TIR を角度に直す）・TMCO（構成が 1 つのファイルの多重構成の表の値）・TSDI（半直径）も読む。
+  OpticStudio 2026 R1.01 の感度と評価の丸めまで同じ。
+
+### 直した所
+
+- **`serve --gui` の終わりの一時フォルダ**: JSON-RPC の `shutdown` で終えたとき・起こした CLI が終わったときも、窓を閉じたときと
+  同じく非順次のゴーストの一時フォルダ（`%TEMP%\lensbench\nsc-ghosts-<PID>`）と組合せの作業のファイルを消す（今までは次の起動まで残った）
+
+### 既知の問題
+
+- **Surface MTF の y の目盛りの OpticStudio との違い**: y に傾いた視野の y の断面が OpticStudio と 0.04〜0.1 違っていた原因は、
+  OpticStudio の FFT Surface MTF の y の周波数の目盛りが OpticStudio 自身の FFT MTF（子午）と cos² θ′（θ′ は像空間の主光線の角）
+  ずれていることだった。lensbench は 1 次元の `mtf` と合う方のままにし、照合は目盛りを読み替えて 1e-2 以内で合わせた。
+- **Zernike の頂点の基準と部分開口を一緒に使うときのチルト**: OpticStudio はチルトを部分開口の座標に全体の瞳と同じ大きさで足すが、
+  lensbench は瞳の座標の関数として足すので、部分開口の座標のチルトの係数は Sr 倍になる。中間の面の評価は像高で決める視野ではまだ使えない
 
 ## 0.14.0（2026-11-30）
 
