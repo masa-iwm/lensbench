@@ -35,9 +35,16 @@ bindgen() { # wasm 出力先
   elif [ -n "${REQUIRE_WASM_OPT:-}" ]; then
     echo "wasm-opt（binaryen）が無い" >&2; exit 1
   fi
-  # Cloudflare Pages は 1 ファイル 25 MiB まで（限定公開の版の配備と同じ上限で見る）
-  local n; n=$(stat -c %s "$2/lensbench_web_bg.wasm")
-  echo "$2/lensbench_web_bg.wasm: $((n / 1000000)) MB"
+  # Cloudflare Pages は 1 ファイル 25 MiB まで（限定公開の版の配備と同じ上限で見る）。画面用（出力先が $OUT）は
+  # 限定公開の版では gzip で置く（ページがほどいて読む）ので、gzip した大きさで見る。GitHub Pages は 100 MB まで
+  local n f="$2/lensbench_web_bg.wasm"
+  if [ "$2" = "$OUT" ]; then
+    n=$(gzip -9 -n -c "$f" | wc -c)
+    echo "$f: $(($(stat -c %s "$f") / 1000000)) MB（gzip で $((n / 1000000)) MB）"
+  else
+    n=$(stat -c %s "$f")
+    echo "$f: $((n / 1000000)) MB"
+  fi
   [ "$n" -lt $((25 * 1048576)) ] || { echo "wasm が 25 MiB を超える" >&2; exit 1; }
 }
 
