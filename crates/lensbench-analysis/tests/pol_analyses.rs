@@ -1,7 +1,9 @@
 //! 偏光の解析（pol-pupil-map・transmission・transmission-fan・pol-phase）: 空気中の平行平板の解析解（垂直入射の
 //! Fresnel の透過率）
 
-use lensbench_analysis::defs::{PolPhaseOut, PolPupilMapOut, TransFanOut, TransmissionOut};
+use lensbench_analysis::defs::{
+    PolPhaseOut, PolPupilMapOut, PolRayTraceOut, TransFanOut, TransmissionOut,
+};
 use lensbench_analysis::{Analyses, Cx};
 use lensbench_core::System;
 use lensbench_formats::zmx;
@@ -115,6 +117,37 @@ fn plate_keeps_the_polarization() {
 }
 
 #[test]
+fn plate_ray_trace_is_fresnel() {
+    let s = plate();
+    let o: PolRayTraceOut = run(
+        &s,
+        "pol-ray-trace",
+        json!({ "py": 0.5, "jx": 1.0, "jy": 0.0 }),
+    );
+    assert_eq!(
+        o.surfaces.iter().map(|r| r.surface).collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    assert!((o.total - T2).abs() < 1e-12, "{}", o.total);
+    let r = &o.surfaces[0];
+    // 垂直入射: r = (1 − n) / (1 + n)、t = √T（パワー規格化）、S × P = 向き
+    for i in 0..2 {
+        assert!(
+            (r.ray_r[i][0] + 0.2).abs() < 1e-12 && (r.t[i] - T1).abs() < 1e-12,
+            "{r:?}"
+        );
+        assert!((r.ray_t[i][0] - T1.sqrt()).abs() < 1e-12);
+    }
+    assert!((r.cos_in - 1.0).abs() < 1e-12 && r.normal[2] < 0.0);
+    assert!((r.e_after[0][0].hypot(r.e_after[0][1]) - T1.sqrt()).abs() < 1e-12);
+    assert!(r.minor < 1e-12 && r.angle.abs() < 1e-9, "x linear: {r:?}");
+    let o2 = &o.surfaces[1];
+    assert!((o2.tau - 5.0).abs() < 1e-12 && (o2.i_after - T2).abs() < 1e-12);
+    // 像面は境界でない
+    assert!(o.surfaces[2].coating.is_none() && o.surfaces[2].t == [1.0, 1.0]);
+}
+
+#[test]
 fn settings_that_dont_fit_are_errors() {
     let s = plate();
     assert!(err(&s, "pol-pupil-map", json!({ "sampling": 4 })).contains("odd"));
@@ -124,4 +157,5 @@ fn settings_that_dont_fit_are_errors() {
     assert!(err(&s, "transmission", json!({ "sampling": 1 })).contains("2 to 1024"));
     assert!(err(&s, "transmission-fan", json!({ "points": 0 })).contains("1 to 10000"));
     assert!(err(&s, "pol-phase", json!({ "points": 10001 })).contains("1 to 10000"));
+    assert!(err(&s, "pol-ray-trace", json!({ "wave": 9 })).contains("9"));
 }

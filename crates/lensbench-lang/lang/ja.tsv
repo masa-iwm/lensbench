@@ -3223,4 +3223,13 @@ the input polarization (jx {jx}, jy {jy}) must not be zero	入射の偏光（jx 
 the surface must be after the object	面は物体面より後にします
 no ray of the pupil map reaches the surface	瞳の偏光の図の光線が面に届きません
 sampling {} must be 2 to 1024	sampling {} は 2〜1024 にします
+Polarization ray trace: the field, s and p vectors and coating coefficients of one ray at each surface	偏光の光線追跡: 1 本の光線の各面での電場・s と p の向き・コーティングの係数
+Polarization ray trace of one ray (normalized field hx, hy and pupil px, py) for an input polarization (jx, jy, phase_x, phase_y), surface by surface (OpticStudio's Polarization Ray Trace): the path length, internal transmittance and propagation phase factor exp(−i 2π n τ / λ) from the previous surface, the intersection, directions, normal (the z component negative) and s and p vectors (S = normal × incident direction, P = direction × S), the electric field before and after the boundary in x, y, z and in s and p, the intensity reflection, transmission and absorption, the amplitude coefficients both as in the coating analysis (field_r, field_t) and as applied by the polarization trace (ray_r, ray_t, with the layer phases), and the polarization ellipse of the x and y components. Coordinates are local to each surface unless global. The coatings are the system's. Birefringent and user-defined Jones surfaces are not supported	1 本の光線（正規化視野 hx・hy、瞳 px・py）を入射の偏光（jx・jy・phase_x・phase_y）で偏光追跡し、面ごとに出す（OpticStudio の Polarization Ray Trace）: 前の面からの道のり・内部透過率・伝搬の位相の係数 exp(−i 2π n τ / λ)、交点・向き・法線（z 成分が負）・s と p の向き（S = 法線 × 入射の向き、P = 向き × S）、境界の前後の電場の x・y・z と s・p の成分、強度の反射率・透過率・吸収、振幅の係数をコーティングの解析の約束（field_r・field_t）と偏光追跡でかける値（ray_r・ray_t、層の位相込み）の両方で、x・y 成分の偏光の楕円。座標は各面のローカル座標（global ならグローバル座標）。コーティングはシステムのもの。複屈折材とユーザー定義の Jones の面は扱わない
+Normalized field x coordinate	正規化視野の x 座標
+Normalized field y coordinate	正規化視野の y 座標
+Normalized pupil x coordinate	正規化瞳の x 座標
+Normalized pupil y coordinate	正規化瞳の y 座標
+Positions and vectors in global coordinates (relative to the global reference surface) instead of each surface's local coordinates	位置とベクトルを各面のローカル座標でなくグローバル座標（グローバル基準面から）で出す
+the ray (hx {}, hy {}, px {}, py {}) does not reach the image	光線（hx {}、hy {}、px {}、py {}）が像面に届きません
+{}: pol-ray-trace does not support birefringent or user-defined Jones surfaces	{}: pol-ray-trace は複屈折材・ユーザー定義の Jones の面を扱えません
 points {} must be 1 to 10000	points {} は 1〜10000 にします

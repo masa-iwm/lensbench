@@ -12,6 +12,7 @@ mod illum;
 mod image;
 mod mtfs;
 mod pol;
+mod pol_prt;
 mod presc;
 mod surf;
 mod system;
@@ -41,6 +42,7 @@ pub use mtfs::{
     FieldRow, FocusRow, GeoMtfOut, MtfFieldOut, MtfFocusOut, MtfMapGrid, MtfMapOut, MtfOut,
 };
 pub use pol::{PolPhaseOut, PolPupilMapOut, TransFanOut, TransFanRow, TransField, TransmissionOut};
+pub use pol_prt::{PolRayTraceOut, PrtSurface};
 pub use presc::{
     ElemPower, Powers, PrescElement, PrescField, PrescFno, PrescGeneral, PrescGlobal, PrescSurface,
     PrescWave, PrescriptionOut, SurfPower, SurfaceDataOut,
@@ -95,6 +97,7 @@ pub fn register(a: &mut Analyses) {
     a.add(pol::Transmission);
     a.add(pol::TransmissionFan);
     a.add(pol::PolPhase);
+    a.add(pol_prt::PolRayTrace);
     a.add(system::CardinalPoints);
     a.add(presc::Prescription);
     a.add(presc::SurfaceData);

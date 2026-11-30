@@ -764,6 +764,36 @@ impl Iface {
         }
     }
 
+    /// 屈折面の反射の振幅 (s, p) を OpticStudio の偏光の追跡の表（Polarization Ray Trace の Ray Amplitude Reflection）の
+    /// 約束で: 膜の層の反射に、位相の基準を膜の外側（空気の側）の面に置く位相 exp(2 i k n_out cosθ_out Σd) をかける
+    /// （外側から入る光は鏡の膜と同じ。基板の側から入る光も外側の媒質の角度で）。膜なしの境界は Fresnel の r、層の
+    /// 分からない膜・鏡の境界は None
+    pub fn ray_reflect(&self, c0: f64) -> Option<[C64; 2]> {
+        if self.mirror {
+            return None;
+        }
+        let c0 = c0.clamp(0.0, 1.0);
+        let s0 = ((1.0 - c0) * (1.0 + c0)).sqrt();
+        match &self.kind {
+            Kind::Fresnel { ns } => {
+                let (rs, rp, _, _) = stack_sc(self.n1, &[], *ns, self.wl, s0, c0);
+                Some([rs, rp])
+            }
+            Kind::Stack {
+                layers, ns, n_out, ..
+            } => {
+                let (rs, rp, _, _) = stack_sc(self.n1, layers, *ns, self.wl, s0, c0);
+                let b = self.n1 * s0;
+                let co = (1.0 - (b / n_out) * (b / n_out)).max(0.0).sqrt();
+                let d: f64 = layers.iter().map(|l| l.1).sum();
+                let ph =
+                    C64::new(0.0, 2.0 * std::f64::consts::TAU / self.wl * n_out * co * d).exp();
+                Some([rs * ph, rp * ph])
+            }
+            _ => None,
+        }
+    }
+
     /// 入射角 theta [rad] での (s, p): 透過、鏡では反射
     pub fn eval(&self, theta: f64) -> Result<[C64; 2]> {
         let (s0, c0) = theta.sin_cos();

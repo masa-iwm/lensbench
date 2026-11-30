@@ -107,6 +107,8 @@ def test_polarization_analyses_by_name():
     assert len(m["px"]) == 13 and 0 < m["transmission"] < 1
     ph = s.analyze("pol-phase", points=4, jx=1.0, jy=1.0)
     assert ph["sagittal_y"][4] == 0.0
+    r = s.analyze("pol-ray-trace", hy=1.0, py=0.5, jx=1.0, jy=1.0)
+    assert r["total"] == pytest.approx(r["surfaces"][-1]["i_after"]) and 0 < r["total"] < 1
 
 
 def test_encircled_and_line_spread():

@@ -41,6 +41,7 @@ lensbench pol-pupil-map system.zmx --field 2 --jx 1 --jy 1 --phase-y 90   # 瞳�
 lensbench transmission system.zmx --sampling 64                    # コーティング・Fresnel・内部透過率を入れた透過率
 lensbench transmission-fan system.zmx --field 3                    # 透過の扇（タンジェンシャル・サジタル）
 lensbench pol-phase system.zmx --field 2 --jx 1 --jy 1             # 偏光による位相収差
+lensbench pol-ray-trace system.zmx --hy 1 --py 0.5 --jx 1 --jy 1    # 1 本の光線の偏光追跡の面ごとの表
 lensbench info     project.json --state near
 lensbench catalog-add my.json --name "L2" --from system.zmx --lens 2
 lensbench catalog-list my.json

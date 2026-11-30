@@ -63,6 +63,7 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("transmission", n_("Transmission"), false),
     ("transmission-fan", n_("Transmission fan"), false),
     ("pol-phase", n_("Polarization phase aberration"), false),
+    ("pol-ray-trace", n_("Polarization ray trace"), false),
     ("cardinal", n_("Cardinal points"), false),
     ("prescription", n_("Prescription data"), false),
     ("surface-data", n_("Surface data"), false),
@@ -136,6 +137,7 @@ pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
         "transmission" => "Transmission: integrated transmission of each field and wavelength, and the chief ray's surface by surface",
         "transmission-fan" => "Transmission fans: transmitted intensity across the tangential and sagittal pupil fans",
         "pol-phase" => "Polarization phase aberration: phase of Ex and Ey at the image across the pupil fans, relative to the chief ray",
+        "pol-ray-trace" => "Polarization ray trace: the field, s and p vectors and coating coefficients of one ray at each surface",
         _ => return None,
     })
 }
@@ -172,7 +174,7 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
         "rays" | "coatings" | "coating-curve" | "info" | "elements" | "cardinal"
         | "prescription" | "surface-data" | "ghost" | "mech-check" | "surface-map"
         | "surface-section" | "sag-table" | "pol-pupil-map" | "transmission"
-        | "transmission-fan" | "pol-phase" => "Tables / system",
+        | "transmission-fan" | "pol-phase" | "pol-ray-trace" => "Tables / system",
         _ => "Extra analyses",
     }
 }

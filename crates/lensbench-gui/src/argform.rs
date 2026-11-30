@@ -288,15 +288,28 @@ fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         ("coating-curve", "max_wavelength") => "Max wavelength",
         ("coating-curve", "points") => "Points",
         ("coating-curve", "reverse") => "Light from the back",
-        ("pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase", "jx") => "Input Jx",
-        ("pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase", "jy") => "Input Jy",
-        ("pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase", "phase_x") => {
-            "X phase"
-        }
-        ("pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase", "phase_y") => {
-            "Y phase"
-        }
+        (
+            "pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase" | "pol-ray-trace",
+            "jx",
+        ) => "Input Jx",
+        (
+            "pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase" | "pol-ray-trace",
+            "jy",
+        ) => "Input Jy",
+        (
+            "pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase" | "pol-ray-trace",
+            "phase_x",
+        ) => "X phase",
+        (
+            "pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase" | "pol-ray-trace",
+            "phase_y",
+        ) => "Y phase",
         ("transmission" | "transmission-fan", "unpolarized") => "Unpolarized",
+        ("pol-ray-trace", "hx") => "Hx",
+        ("pol-ray-trace", "hy") => "Hy",
+        ("pol-ray-trace", "px") => "Px",
+        ("pol-ray-trace", "py") => "Py",
+        ("pol-ray-trace", "global") => "Global coordinates",
         ("pol-pupil-map", "surface") => "Surface",
         ("pol-pupil-map" | "transmission", "sampling") => "Sampling",
         ("transmission-fan" | "pol-phase", "points") => "Points per side",

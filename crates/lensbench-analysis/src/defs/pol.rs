@@ -92,7 +92,7 @@ fn field_norm(s: &System, field: usize, w: usize) -> Result<(f64, f64)> {
 }
 
 /// 波長の番号（1 始まり、None で主波長）を 0 始まりに
-fn wave_one(s: &System, w: Option<usize>) -> Result<usize> {
+pub(super) fn wave_one(s: &System, w: Option<usize>) -> Result<usize> {
     Ok(super::wave(s, w)?.unwrap_or(s.primary))
 }
 
@@ -137,7 +137,7 @@ impl Default for PolInput {
 }
 
 impl PolInput {
-    fn jones(&self) -> Result<[C64; 2]> {
+    pub(super) fn jones(&self) -> Result<[C64; 2]> {
         jones(self.jx, self.jy, self.phase_x, self.phase_y)
     }
 }
@@ -209,7 +209,7 @@ pub struct PolPupilMapOut {
 }
 
 /// 電場の x・y 成分の偏光の楕円: 長軸の向き [rad]（0〜π）、長軸・短軸の半径
-fn ellipse(ex: C64, ey: C64) -> (f64, f64, f64) {
+pub(super) fn ellipse(ex: C64, ey: C64) -> (f64, f64, f64) {
     let (a, b) = (ex.norm_sqr(), ey.norm_sqr());
     let c = (ex * ey.conj()).re;
     let mut psi = 0.5 * (2.0 * c).atan2(a - b);
@@ -217,12 +217,14 @@ fn ellipse(ex: C64, ey: C64) -> (f64, f64, f64) {
         psi += std::f64::consts::PI;
     }
     let d = ((a - b) * (a - b) + 4.0 * c * c).sqrt();
-    let s = a + b;
-    (
-        psi,
-        (0.5 * (s + d)).max(0.0).sqrt(),
-        (0.5 * (s - d)).max(0.0).sqrt(),
-    )
+    let major = (0.5 * (a + b + d)).max(0.0).sqrt();
+    // 短軸は長軸 × 短軸 = |Im(Ex Ey*)| から（a + b − d の桁落ちを避けて、直線偏光で 0 になるように）
+    let minor = if major > 0.0 {
+        (ex * ey.conj()).im.abs() / major
+    } else {
+        0.0
+    };
+    (psi, major, minor)
 }
 
 /// 位相 [deg]（成分が 0 なら 0）
@@ -429,12 +431,19 @@ impl Analysis for Transmission {
                 let rays = trace(s, &co, hxy, w, &px, &py, None, false)?;
                 let t: f64 = rays.iter().flatten().map(|r| r.intensity(j)).sum();
                 tw.push(t / px.len() as f64);
-                let (mut tot, mut rel) = (Vec::with_capacity(last), Vec::with_capacity(last));
+                let tot = match chief_table(s, &co, w, hxy, j, last) {
+                    Some(t) => t,
+                    // 面ごとに追えない光線（像面まで届かない・複屈折材など）は、面ごとに止めた偏光追跡で
+                    None => (1..=last)
+                        .map(|k| {
+                            let c = trace(s, &co, hxy, w, &[0.0], &[0.0], Some(k), false)?;
+                            Ok(c[0].map_or(0.0, |r| r.intensity(j)))
+                        })
+                        .collect::<Result<Vec<f64>>>()?,
+                };
+                let mut rel = Vec::with_capacity(last);
                 let mut prev = 1.0;
-                for k in 1..=last {
-                    let c = trace(s, &co, hxy, w, &[0.0], &[0.0], Some(k), false)?;
-                    let v = c[0].map_or(0.0, |r| r.intensity(j));
-                    tot.push(v);
+                for &v in &tot {
                     rel.push(if prev > 0.0 { v / prev } else { 0.0 });
                     prev = v;
                 }
@@ -466,6 +475,41 @@ impl Analysis for Transmission {
             fields,
             warnings,
         })
+    }
+}
+
+/// 主光線の面 1〜last の後の強度（入射の偏光 j、None で x・y の平均）を、1 本の光線を面ごとに追って
+/// （[`super::pol_prt::chain`]）。追えなければ None
+fn chief_table(
+    s: &System,
+    co: &Coatings,
+    w: usize,
+    hxy: (f64, f64),
+    j: Option<[C64; 2]>,
+    last: usize,
+) -> Option<Vec<f64>> {
+    let one = |j: [C64; 2]| -> Option<Vec<f64>> {
+        let c = super::pol_prt::chain(s, co, w, hxy, (0.0, 0.0), j, false).ok()?;
+        let mut v = 1.0;
+        let mut it = c.iter().peekable();
+        Some(
+            (1..=last)
+                .map(|k| {
+                    while let Some(r) = it.next_if(|r| r.surface <= k) {
+                        v = r.i_after;
+                    }
+                    v
+                })
+                .collect(),
+        )
+    };
+    let (x, y) = (C64::new(1.0, 0.0), C64::new(0.0, 0.0));
+    match j {
+        Some(j) => one(j),
+        None => {
+            let (a, b) = (one([x, y])?, one([y, x])?);
+            Some(a.iter().zip(&b).map(|(a, b)| 0.5 * (a + b)).collect())
+        }
     }
 }
 

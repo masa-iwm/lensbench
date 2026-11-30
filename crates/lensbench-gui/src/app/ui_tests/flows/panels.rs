@@ -96,6 +96,8 @@ fn flow_polarization() {
     assert!(after.to_string().contains("\"sampling\":16"), "{after}");
     d.add_analysis("Polarization pupil map");
     d.expect_result("pol-pupil-map");
+    d.add_analysis("Polarization ray trace");
+    d.expect_result("pol-ray-trace");
 }
 
 /// Zernike 係数と視野: 足す → 計算される → 設定で表示する項を変える → 計算し直す
