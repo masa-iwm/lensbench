@@ -754,6 +754,35 @@ fn auto_grid_covers_a_wide_psf() {
     );
 }
 
+/// encircled・line-spread の huygens: 自動の格子に上限 256 を超える瞳の格子が要る視野（回折よりずっと広いスポット）は、
+/// 幾何のスポットで数えて注意を出す（瞳の格子を上限より大きくして何分もかけない）。値は method geometric と同じ
+#[test]
+fn huygens_too_wide_spot_counts_geometric() {
+    let s = crate::sweep::defocus(&a0(), 20.0).unwrap();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin();
+    for name in ["encircled", "line-spread"] {
+        let run = |m: &str| {
+            a.get(name)
+                .unwrap()
+                .run_json(&cx, &json!({ "field": 1, "wave": 1, "method": m }))
+                .unwrap()
+        };
+        let (h, g) = (run("huygens"), run("geometric"));
+        let w: Vec<String> = serde_json::from_value(h["warnings"].clone()).unwrap();
+        assert!(
+            w.iter().any(|w| w.contains("counts the geometric spot")),
+            "{name} {w:?}"
+        );
+        let key = if name == "encircled" {
+            "curves"
+        } else {
+            "rows"
+        };
+        assert_eq!(h[key], g[key], "{name}");
+    }
+}
+
 /// mtf・mtf-focus・mtf-field の part: 実部・虚部は絶対値と位相から決まり、軸上の回転対称な A0 は虚部 0。
 /// mtf-focus のずらし 0・mtf-field の視野 0 は mtf と同じ値。huygens・geometric では誤り
 #[test]

@@ -94,7 +94,7 @@ pub(super) struct EncircledParams {
     pub points: usize,
     /// fft and huygens: pupil grid side (automatic if omitted, as in psf)
     pub pupil: Option<usize>,
-    /// fft and huygens: image grid side. If image and pixel are both omitted, the grid is chosen: first the default PSF (128, spacing 1 / (2 × cutoff)) to see the extent, then a grid 4 times finer (2 for huygens) that covers max (or twice the radius holding 95 % of the light), 128 to 1024 points (256 for huygens). If the default grid holds less than 98 % of the light (large aberrations), the extent comes from the geometric spot (1.2 times the radius holding 99 % plus the diffraction tail) and the grid keeps the default spacing
+    /// fft and huygens: image grid side. If image and pixel are both omitted, the grid is chosen: first the default PSF (128, spacing 1 / (2 × cutoff)) to see the extent, then a grid 4 times finer (2 for huygens) that covers max (or twice the radius holding 95 % of the light), 128 to 1024 points (256 for huygens). If the default grid holds less than 98 % of the light (large aberrations), the extent comes from the geometric spot (1.2 times the radius holding 99 % plus the diffraction tail) and the grid keeps the default spacing (huygens: if that grid would need a pupil grid above 256, the spot is far wider than the diffraction and that field counts the geometric spot instead, with a warning)
     #[schemars(extend("x-min" = 2))]
     pub image: Option<usize>,
     /// fft and huygens: image grid spacing [lens units] (1 / (2 × cutoff) if omitted and image is given)
@@ -269,6 +269,13 @@ fn diff_fraction(d: &(Spots, f64), shape: EnergyShape, r: f64) -> f64 {
 /// 回折限界の PSF の格子の中心から縁までの上限（既定の間隔の倍数）
 const DL_REACH: f64 = 48.0;
 
+/// Huygens の自動の格子で瞳の格子が上限を超えるため、幾何のスポットで数えたときの注意
+fn huygens_too_wide(need: usize, n: usize) -> String {
+    format!(
+        "the spot is far wider than the diffraction: the Huygens PSF would need a pupil grid of {need} (limit 256), so this field counts the geometric spot (pupil grid of rays {n}) instead; give image and pixel to compute the Huygens PSF"
+    )
+}
+
 /// 既定の PSF の格子がこれ以上の光を含めば、広がりをその格子で測る
 const COVERED: f64 = 0.98;
 
@@ -375,7 +382,8 @@ fn curve(
     let size = sizes(max, p.points);
     let fraction = match (&airy, p.method) {
         (Some(a), _) => size.iter().map(|&r| a.fraction(r)).collect(),
-        (None, EnergyMethod::Geometric) => {
+        // 幾何（Huygens で幾何のスポットに替えた視野も。PSF の格子が無い）
+        (None, _) if grid.is_none() => {
             let cv = sp.curve(at, shape);
             size.iter().map(|&r| cv.fraction(r)).collect()
         }
@@ -415,7 +423,7 @@ pub(super) struct LineSpreadParams {
     pub points: usize,
     /// fft and huygens: pupil grid side (automatic if omitted, as in psf)
     pub pupil: Option<usize>,
-    /// fft and huygens: image grid side. If image and pixel are both omitted, the grid is chosen: first the default PSF (128, spacing 1 / (2 × cutoff)) to see the extent, then a grid 4 times finer (2 for huygens) that covers max (or twice the radius holding 95 % of the light), 128 to 1024 points (256 for huygens). If the default grid holds less than 98 % of the light (large aberrations), the extent comes from the geometric spot (1.2 times the radius holding 99 % plus the diffraction tail) and the grid keeps the default spacing
+    /// fft and huygens: image grid side. If image and pixel are both omitted, the grid is chosen: first the default PSF (128, spacing 1 / (2 × cutoff)) to see the extent, then a grid 4 times finer (2 for huygens) that covers max (or twice the radius holding 95 % of the light), 128 to 1024 points (256 for huygens). If the default grid holds less than 98 % of the light (large aberrations), the extent comes from the geometric spot (1.2 times the radius holding 99 % plus the diffraction tail) and the grid keeps the default spacing (huygens: if that grid would need a pupil grid above 256, the spot is far wider than the diffraction and that field counts the geometric spot instead, with a warning)
     #[schemars(extend("x-min" = 2))]
     pub image: Option<usize>,
     /// fft and huygens: image grid spacing [lens units] (1 / (2 × cutoff) if omitted and image is given)
@@ -661,6 +669,15 @@ impl Dist {
                     4.0
                 };
                 let (ni, d) = fine_grid(d0 / fine, reach, if huy { 256 } else { 1024 });
+                // Huygens: 像の格子の幅が瞳の標本の周期に収まる瞳の格子（一辺 ≥ 像の格子 × 間隔 × 遮断周波数、
+                // 既定の間隔 d0 = 1 / (2 × 遮断周波数)）が上限を超えるなら、スポットが回折の大きさよりずっと広い。
+                // 瞳の格子が上限を超えると計算量 瞳² × 像² で 1 視野に何分もかかる（例えば瞳 1150 で 9 分）ので、
+                // その視野は幾何のスポットで数える（回折の寄与は小さい。像の格子を与えれば Huygens で求める）
+                let need = (ni as f64 * d * 0.5 / d0).ceil() as usize;
+                if huy && need > huygens::HUYGENS_PUPIL_CAP {
+                    let sp = Spots::geometric(s, f, ws, self.n)?;
+                    return Ok((sp, vec![huygens_too_wide(need, self.n)], None));
+                }
                 run(ni, Some(d))?
             }
             (image, pixel) => run(image.unwrap_or(128), pixel)?,
