@@ -151,6 +151,14 @@ fn fixed(v: f64, d: usize) -> String {
     }
 }
 
+/// 寸法の文字と寸法線の間 [mm]（文字の大きさ 3 の数字の下端から）
+const DIM_GAP: f64 = 2.0;
+
+/// 大きさ 3 の文字の幅の見込み [mm]（数字・記号の平均の幅を字の大きさの 0.56 とみる）
+fn label_width(t: &str) -> f64 {
+    t.chars().count() as f64 * 3.0 * 0.56
+}
+
 /// 図面の SVG の部品を書く道具（座標は mm、y は下向き）
 struct Sheet {
     o: String,
@@ -198,12 +206,17 @@ impl Sheet {
         }
         let (mx, my) = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0);
         if dy.abs() < 1e-9 {
-            self.text(mx, my - 1.2, 3.0, "middle", label);
+            // 線から離して上に。寸法より文字が長い（両端の補助線が文字を横切る）ときは線の下に
+            if label_width(label) + 1.0 < l {
+                self.text(mx, my - DIM_GAP, 3.0, "middle", label);
+            } else {
+                self.text(mx, my + DIM_GAP + 2.2, 3.0, "middle", label);
+            }
         } else {
             let _ = write!(
                 self.o,
                 r#"<text transform="translate({:.2} {my:.2}) rotate(-90)" font-size="3" text-anchor="middle">{}</text>"#,
-                mx - 1.2,
+                mx - DIM_GAP,
                 esc(label)
             );
         }
@@ -324,12 +337,12 @@ fn sheet(
         sh.o,
         r##"<path d="{d}" fill="#e8f0f8" stroke="#000" stroke-width="0.5"/>"##
     );
-    // 光軸（一点鎖線）
+    // 光軸（一点鎖線）。右は直径の寸法の文字（px(zmax) + 10 − DIM_GAP から左へ字の高さ分）の手前で止める
     let _ = write!(
         sh.o,
         r##"<path d="M{:.2} {cy0:.2}H{:.2}" stroke="#000" stroke-width="0.18" stroke-dasharray="6 1.5 1 1.5"/>"##,
         px(zmin) - 8.0,
-        px(zmax) + 8.0
+        px(zmax) + 4.0
     );
     // クリア径の印（面の上の短い線）
     for (j, e, zf) in [(a, ea, &za as &dyn Fn(f64) -> f64), (b, eb, &zb)] {

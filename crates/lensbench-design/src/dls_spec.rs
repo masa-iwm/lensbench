@@ -666,7 +666,9 @@ impl OptimizeParams {
         })
     }
 
-    /// Hammer の設定（[`OptimizeParams::hammer`] があるとき）
+    /// Hammer の設定（[`OptimizeParams::hammer`] があるとき）。rounds も seconds も 0（中断まで回す）でもそのまま通す:
+    /// この型を JSON から読むのは中断できる serve・GUI だけ。止める手段の無い CLI の optimize（`--hammer-*`）と
+    /// Python の optimize（`hammer`）は、それぞれ設定を作る所で断る
     pub fn hammer_opts(&self) -> Option<lensbench_optim::HammerOpts> {
         self.hammer.as_ref().map(|h| lensbench_optim::HammerOpts {
             rounds: h.rounds,

@@ -1004,9 +1004,21 @@ fn hammer_search_finds_the_best_and_is_reproducible() {
     let mut sp5 = sp.clone();
     sp5.prescreen = Some(swap::Prescreen { rings: 2, keep: 3 });
     assert!(SwapSearch::new(&p, &env(dir.clone()), &c, sp5).is_err());
-    let mut sp6 = sp;
+    let mut sp6 = sp.clone();
     sp6.hammer.as_mut().unwrap().batch = 0;
     assert!(SwapSearch::new(&p, &env(dir), &c, sp6).is_err());
+    // 回りも時間も上限なし（中断まで）は、止める手段の無い呼び手（CLI・Python）だけが断る
+    let mut sp7 = sp;
+    sp7.check_stops().unwrap();
+    let h = sp7.hammer.as_mut().unwrap();
+    (h.rounds, h.seconds) = (0, 0.0);
+    assert!(sp7
+        .check_stops()
+        .unwrap_err()
+        .to_string()
+        .contains("never stop"));
+    sp7.hammer.as_mut().unwrap().seconds = 5.0;
+    sp7.check_stops().unwrap();
 }
 
 /// 経過の時間を除いて Hammer の記録を比べる

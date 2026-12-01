@@ -148,6 +148,7 @@ fn swap_search<'py>(
                 .map_err(lensbench_core::Error::io_at(project.display()))?;
             let p = Project::from_json(&txt)?;
             let spec = SwapSpec::from_json(&st)?;
+            spec.check_stops()?;
             let cat = LensCatalog::load_registered(&lens_catalogs)?;
             let base = project
                 .parent()

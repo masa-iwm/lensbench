@@ -614,10 +614,17 @@ pub fn html(s: &System, parts: &[CatalogPart], o: &Options) -> Result<Report> {
         );
         match run("field-curvature", json!({})).and_then(|t| {
             t.get::<FieldCurvOut>()
-                .map(|f| curvature_svgs(s, f))
+                .map(|f| (curvature_svgs(s, f), f.warnings.clone()))
                 .ok_or_else(|| "the field-curvature result has another type".into())
         }) {
-            Ok(svgs) => {
+            Ok((svgs, ws)) => {
+                // 歪曲を求められない系（回転対称でないなど）は図を出さず、理由をここに
+                for w in ws {
+                    let w = format!("field-curvature: {w}");
+                    if !notes.contains(&w) {
+                        notes.push(w);
+                    }
+                }
                 body.push_str(r#"<div class="pair">"#);
                 for svg in svgs {
                     let _ = writeln!(body, "<figure>{svg}</figure>");
@@ -867,29 +874,38 @@ fn curvature_svgs(s: &System, f: &FieldCurvOut) -> Vec<String> {
     }
     let fmax = f.field_value.iter().copied().fold(0.0, f64::max);
     let yr = Some((0.0, if fmax > 0.0 { fmax } else { 1.0 }));
-    vec![
-        plot::line_chart(&Chart {
-            title: tr("Field curvature"),
-            x_label: format!("{} [{}]", tr("Focus shift"), f.unit),
-            y_label: tr("Field"),
-            series: cur,
-            x_range: None,
-            y_range: yr,
-        }),
-        plot::line_chart(&Chart {
-            title: format!(
-                "{} ({} {} %)",
-                tr("Distortion"),
-                tr("max"),
-                num(f.max_distortion, 4)
-            ),
-            x_label: format!("{} [%]", tr("Distortion")),
-            y_label: tr("Field"),
-            series: dis,
-            x_range: None,
-            y_range: yr,
-        }),
-    ]
+    // 軸上（h = 0）は常に 0 なので、それ以外の視野で求められたかで見る
+    let has_dist = f.waves.iter().any(|w| {
+        w.distortion
+            .iter()
+            .zip(&f.h)
+            .any(|(d, &h)| h != 0.0 && d.is_finite())
+    });
+    let mut out = vec![plot::line_chart(&Chart {
+        title: tr("Field curvature"),
+        x_label: format!("{} [{}]", tr("Focus shift"), f.unit),
+        y_label: tr("Field"),
+        series: cur,
+        x_range: None,
+        y_range: yr,
+    })];
+    if !has_dist {
+        return out;
+    }
+    out.push(plot::line_chart(&Chart {
+        title: format!(
+            "{} ({} {} %)",
+            tr("Distortion"),
+            tr("max"),
+            num(f.max_distortion, 4)
+        ),
+        x_label: format!("{} [%]", tr("Distortion")),
+        y_label: tr("Field"),
+        series: dis,
+        x_range: None,
+        y_range: yr,
+    }));
+    out
 }
 
 #[cfg(test)]
@@ -986,6 +1002,33 @@ mod tests {
         assert!(
             r.html.contains("<td>LB X-1</td>"),
             "the lens of surfaces 1–2"
+        );
+    }
+
+    /// 回転対称でない系: 歪曲の図は出さず、求められない理由を Notes に
+    #[test]
+    fn tilted_system_has_no_distortion_chart() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let opt = lensbench_formats::zmx::LoadOptions {
+            catalog_dirs: vec![root.join("tests/glass")],
+            ..Default::default()
+        };
+        let s =
+            lensbench_formats::zmx::load_with(&root.join("tests/huygens_refs/A0_tilt10.zmx"), &opt)
+                .unwrap();
+        let r = html(&s, &[], &Options::default()).unwrap();
+        assert!(
+            r.notes
+                .iter()
+                .any(|n| n.starts_with("field-curvature:") && n.contains("rotationally symmetric")),
+            "{:?}",
+            r.notes
+        );
+        assert!(r.html.contains(r#"<h2 id="notes">"#));
+        assert_eq!(
+            r.html.matches("<svg").count(),
+            4,
+            "layout, spot, mtf, curvature"
         );
     }
 }

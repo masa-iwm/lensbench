@@ -346,6 +346,19 @@ impl SwapSpec {
         };
         r.map_err(|e| format!("swap search settings: {e}").into())
     }
+
+    /// 止める手段の無い呼び手（CLI・Python）向け: Hammer の回りの上限も時間の上限も 0（中断まで回す）なら誤り。
+    /// GUI・serve は中断できるので確かめない
+    pub fn check_stops(&self) -> lensbench_core::Result<()> {
+        match &self.hammer {
+            Some(h) if h.rounds == 0 && h.seconds <= 0.0 => Err(
+                "hammer: rounds or seconds must be above 0 (it would never stop)"
+                    .to_string()
+                    .into(),
+            ),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// 候補のレンズ

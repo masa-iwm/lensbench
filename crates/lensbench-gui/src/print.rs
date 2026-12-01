@@ -141,6 +141,37 @@ fn temp_path(cmd: &str) -> std::path::PathBuf {
         .join(format!("{safe}-{t}.html"))
 }
 
+/// Web 版の印刷の blob URL を放すまでの時間 [ms]
+#[cfg(target_arch = "wasm32")]
+const REVOKE_MS: i32 = 60_000;
+
+/// 一時フォルダの印刷の HTML を残す時間（新しく書くときにこれより古い物を消す）
+#[cfg(not(target_arch = "wasm32"))]
+const KEEP: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+
+/// フォルダ d の印刷の HTML（*.html）のうち、時刻 now より [`KEEP`] より前に書いた物を消す（消せない物はそのまま）
+#[cfg(not(target_arch = "wasm32"))]
+fn prune(d: &std::path::Path, now: std::time::SystemTime) {
+    let Ok(rd) = std::fs::read_dir(d) else {
+        return;
+    };
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.extension().is_none_or(|x| x != "html") {
+            continue;
+        }
+        let old = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| now.duration_since(t).ok())
+            .is_some_and(|age| age > KEEP);
+        if old {
+            let _ = std::fs::remove_file(&p);
+        }
+    }
+}
+
 /// パスを file: の URL に（Windows の C:\ も）
 #[cfg(not(target_arch = "wasm32"))]
 fn file_url(p: &std::path::Path) -> String {
@@ -163,6 +194,7 @@ pub(crate) fn open(
         let p = temp_path(cmd);
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+            prune(d, std::time::SystemTime::now());
         }
         std::fs::write(&p, html).map_err(|e| format!("{}: {e}", p.display()))?;
         ctx.open_url(egui::OpenUrl::new_tab(file_url(&p)));
@@ -177,9 +209,25 @@ pub(crate) fn open(
             opts.set_type("text/html");
             let blob = web_sys::Blob::new_with_str_sequence_and_options(&parts, &opts).ok()?;
             let url = web_sys::Url::create_object_url_with_blob(&blob).ok()?;
-            web_sys::window()?
-                .open_with_url_and_target(&url, "_blank")
-                .ok()?;
+            let Some(win) = web_sys::window() else {
+                let _ = web_sys::Url::revoke_object_url(&url);
+                return None;
+            };
+            let opened = win.open_with_url_and_target(&url, "_blank").ok().flatten();
+            if opened.is_none() {
+                let _ = web_sys::Url::revoke_object_url(&url);
+                return None;
+            }
+            // 開いた窓が読み終えた後に URL を放す（すぐ放すと読み込みが間に合わないことがある）
+            use wasm_bindgen::JsCast;
+            let u = url.clone();
+            let f = wasm_bindgen::closure::Closure::once_into_js(move || {
+                let _ = web_sys::Url::revoke_object_url(&u);
+            });
+            let _ = win.set_timeout_with_callback_and_timeout_and_arguments_0(
+                f.unchecked_ref(),
+                REVOKE_MS,
+            );
             Some(())
         };
         run().map(|_| None).ok_or_else(|| {
@@ -221,6 +269,23 @@ mod tests {
         assert!(h.contains("data:image/png;base64,AQID"));
         assert!(h.contains("<th>x</th>") && h.contains("<td>1</td>"));
         assert!(h.contains("window.print()"));
+    }
+
+    /// 1 日より前に書いた印刷の HTML だけを消す
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn prune_removes_old_html_only() {
+        let d = std::env::temp_dir().join(format!("lb-print-prune-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (h, t) = (d.join("spot-1.html"), d.join("note.txt"));
+        std::fs::write(&h, "x").unwrap();
+        std::fs::write(&t, "x").unwrap();
+        let now = std::time::SystemTime::now();
+        prune(&d, now);
+        assert!(h.exists() && t.exists());
+        prune(&d, now + KEEP + std::time::Duration::from_secs(60));
+        assert!(!h.exists() && t.exists());
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[cfg(not(target_arch = "wasm32"))]

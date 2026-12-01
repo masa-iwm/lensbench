@@ -458,6 +458,7 @@ pub fn swap(a: &SwapArgs) -> Result<Value, crate::error::AppError> {
     if a.state.is_some() {
         spec.state = a.state.clone();
     }
+    spec.check_stops()?;
     let cat = LensCatalog::load_registered(&a.lens_catalog)?;
     let env = Env {
         step_files: None,

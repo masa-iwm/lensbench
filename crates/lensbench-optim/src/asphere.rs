@@ -136,7 +136,8 @@ pub fn best_asphere(p: &Problem, x: &[f64], o: &AsphereOpts) -> Result<AsphereRe
         invalid!("no surface to make aspheric");
     }
     let base_merit = p.merit(x)?;
-    // 球面のままで止まる光線が無ければ、非球面にした試しでも止まる光線を許さない
+    // 球面のままで止まる光線が無ければ、非球面にした試しでも止まる光線を許さない。
+    // 球面の系の評価関数が止まる光線以外の理由で誤りのときも strict でなくなるが、害は無い（その誤りで試しも誤りになり、捨てられる）
     let strict = !p.stopped_as_vignetted || {
         let mut ps = p.with_configs(p.configs.clone());
         ps.stopped_as_vignetted = false;
