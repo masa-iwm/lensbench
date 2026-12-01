@@ -2286,6 +2286,10 @@ Surface MTF: the two-dimensional OTF against the frequencies in x and y (from th
 OTF value	OTF の値
 Phase unit	位相の単位
 OTF real part	OTF の実部
+Square-wave MTF	矩形波の MTF
+Diffraction limit	回折限界
+Diffraction limit tangential	回折限界 タンジェンシャル
+Diffraction limit sagittal	回折限界 サジタル
 OTF imaginary part	OTF の虚部
 OTF phase [rad]	OTF の位相 [rad]
 OTF phase [deg]	OTF の位相 [deg]

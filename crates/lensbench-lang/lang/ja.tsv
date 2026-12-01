@@ -3135,14 +3135,18 @@ pupil must be 8 or more ({})	pupil は 8 以上（{}）
 PSF the OTF is taken from: fft (default; OpticStudio's FFT Surface MTF) or huygens (the Huygens PSF on the image surface; OpticStudio's Huygens Surface MTF)	OTF を求める PSF: fft（デフォルト、OpticStudio の FFT Surface MTF）か huygens（像面の上の Huygens PSF、OpticStudio の Huygens Surface MTF）
 Method huygens only: image grid side (128 if omitted). The frequency step is 1 / (image × pixel)	method huygens だけ: 像のグリッドサイズ（省くと 128）。周波数の刻みは 1 / (image × pixel)
 Method huygens only: image grid spacing [lens units] (1 / (2 × cutoff) on the image surface if omitted, so the frequencies reach the cutoff)	method huygens だけ: 像のグリッドの間隔 [レンズ単位]（省くと像面の上で 1 / (2 × 遮断周波数) で、周波数は遮断周波数まで届く）
-Value: modulus (MTF, default), real, imaginary or phase of the OTF (OpticStudio's MTF type). The phase is relative to the chief ray image point of each wavelength	値: OTF の modulus（絶対値、MTF、デフォルト）・real（実部）・imaginary（虚部）・phase（位相）（OpticStudio の MTF の Type）。位相の基準は各波長の主光線の像点
+Value: modulus (MTF, default), real, imaginary or phase of the OTF (OpticStudio's MTF type). The phase is relative to the chief ray image point of each wavelength. square: the square-wave MTF (response to a bar target, from the series 4/π Σ (−1)^((k−1)/2) MTF(k f)/k over odd k up to the cutoff, as in OpticStudio's Square Wave type)	値: OTF の modulus（絶対値、MTF、デフォルト）・real（実部）・imaginary（虚部）・phase（位相）（OpticStudio の MTF の Type）。位相の基準は各波長の主光線の像点。square: 矩形波の MTF（バーチャートの応答。奇数 k の級数 4/π Σ (−1)^((k−1)/2) MTF(k f)/k を遮断周波数まで足す。OpticStudio の Square Wave と同じ）
+Also output the diffraction-limited MTF ("diffraction_limit": an aberration-free circular pupil with the on-axis cutoff of each wavelength, weighted by the wavelength weights when polychromatic; the square-wave MTF of it with part square), as OpticStudio's Show Diffraction Limit. Only with part modulus or square	回折限界の MTF も出す（"diffraction_limit": 収差のない円形の瞳を各波長の軸上の遮断周波数で。多色は波長のウェイトで平均、part square ならその矩形波の MTF）。OpticStudio の Show Diffraction Limit と同じ。part modulus か square のときだけ
+Value: modulus (MTF, default), real, imaginary or phase of the OTF of the Huygens PSF (OpticStudio's Huygens MTF type). The phase is relative to the chief ray image point of the primary wavelength (the center of the image grid)	値: Huygens PSF の OTF の modulus（絶対値、MTF、デフォルト）・real（実部）・imaginary（虚部）・phase（位相）（OpticStudio の Huygens MTF の Type）。位相の基準は主波長の主光線の像点（像のグリッドの中心）
 fft: value: modulus (MTF, default), real, imaginary or phase of the OTF (as in mtf)	fft: 値: OTF の modulus（絶対値、MTF、デフォルト）・real（実部）・imaginary（虚部）・phase（位相）（mtf と同じ）
 Unit of the phase (part phase): deg (default, as in OpticStudio) or rad	位相（part phase）の単位: deg（度、デフォルト、OpticStudio と同じ）か rad
 method huygens computes the PSF on the image surface (plane image only)	method huygens は像面の上で PSF を求めます（plane は image だけ）
 image and pixel are for method huygens	image・pixel は method huygens 用です
 image must be 8 or more	image は 8 以上にしてください
 part real, imaginary and phase are for method fft	part の real・imaginary・phase は method fft 用です
-the real part, imaginary part and phase are only for the diffraction MTF (method fft)	実部・虚部・位相は回折 MTF（method fft）だけで求められます
+show_diff_limit is for part modulus and square	show_diff_limit は part が modulus か square のときだけ
+part square is only for mtf	part の square は mtf だけ
+the real part, imaginary part and phase are only for the diffraction and Huygens MTF	実部・虚部・位相は回折 MTF と Huygens MTF だけで求められます
 pixel must be positive ({d})	pixel は正の数（{d}）
 Field number the grid is centered on (from 1)	グリッドの中心の視野の番号（1 から）
 Grid shape: elliptical (points outside the ellipse of the half widths are not computed) or rectangular	グリッドの形: elliptical（半幅の楕円の外の点は求めない）か rectangular

@@ -222,7 +222,8 @@ fn huygens_surface_mtf_matches_opticstudio() {
 }
 
 /// Use Polarization（A0）: 幾何 MTF（sampling 256、axes pupil）は偏光ありの値が 2e-3、偏光あり・なしの差が 5e-4 で合う。
-/// RMS vs Field（重心基準、GaussQuad 6 リング）のスポットは偏光ありの値が相対 2e-4、波面は単色 1e-4・多色 4e-4
+/// RMS vs Field（重心基準、GaussQuad 6 リング）のスポットは偏光ありの値が相対 2e-4、波面は 1e-4（多色の波長の重みは振幅の
+/// 透過率。光量の透過率では 2.4e-4 ずれる）
 #[test]
 fn polarization_weights_match_opticstudio() {
     let (s, os) = load("A0");
@@ -259,10 +260,7 @@ fn polarization_weights_match_opticstudio() {
                 );
             }
         }
-        for (data, key, tol) in [
-            ("SpotRadius", "spot", 2e-4),
-            ("Wavefront", "wfe", if w.is_some() { 1e-4 } else { 4e-4 }),
-        ] {
+        for (data, key, tol) in [("SpotRadius", "spot", 2e-4), ("Wavefront", "wfe", 1e-4)] {
             let o = &pw[format!("rms_{data}_pol_{tag}")];
             let col = if w.is_some() {
                 o["labels"][0].as_str().unwrap().to_string()
@@ -286,6 +284,132 @@ fn polarization_weights_match_opticstudio() {
                     (m - o * sc).abs() < tol * top,
                     "{tag} {data} {i}: {m} vs {}",
                     o * sc
+                );
+            }
+        }
+    }
+}
+
+/// 矩形波の MTF（OS の FFT MTF の Type Square Wave、sampling 256、axes pupil）: 正弦波の MTF の Coltman の級数
+/// 4/π Σ (−1)^((k−1)/2) M(k f)/k（奇数 k、遮断周波数まで）。許容差は fft_mtf_type と同じ 4e-3（A0 の軸外は [`a0_off_axis`] 倍）
+#[test]
+fn square_wave_mtf_matches_opticstudio() {
+    for sys in ["A0", "D0"] {
+        let (s, os) = load(sys);
+        for (tag, curves) in os["square"].as_object().unwrap() {
+            let w = tag.strip_prefix('w').map(|w| w.parse::<u64>().unwrap());
+            for (fi, c) in curves.as_array().unwrap().iter().enumerate() {
+                let x = nums(&c["x"]);
+                let mut p =
+                    json!({ "field": fi + 1, "freqs": x, "axes": "pupil", "part": "square" });
+                if let Some(w) = w {
+                    p["wave"] = json!(w);
+                }
+                let r = run(&s, "mtf", p);
+                assert_eq!(r["part"], "square");
+                for k in ["tangential", "sagittal"] {
+                    let (m, o) = (nums(&r["mtf"][0][k]), nums(&c[k]));
+                    let e = m
+                        .iter()
+                        .zip(&o)
+                        .map(|(a, b)| (a - b).abs())
+                        .fold(0.0, f64::max);
+                    let tol = 4e-3 * a0_off_axis(sys, fi + 1);
+                    assert!(e < tol, "{sys} {tag} field {} {k}: {e}", fi + 1);
+                }
+            }
+        }
+    }
+}
+
+/// Show Diffraction Limit（OS の FFT MTF の先頭の series）: 円形の瞳の回折限界の MTF（軸上の遮断周波数、多色は波長の重みで
+/// 平均）と、その矩形波の MTF。OS の曲線は解析式より最大 2.7e-3 低い（A0・D0 で同じ形のずれ。OS は瞳を格子で標本化して
+/// 求めているとみられる）ので許容差 3e-3（矩形波は級数で足し合わさって 3.5e-3 になるので 4e-3）
+#[test]
+fn diffraction_limit_matches_opticstudio() {
+    for sys in ["A0", "D0"] {
+        let (s, os) = load(sys);
+        for (key, c) in os["diff_limit"].as_object().unwrap() {
+            let (part, tag) = key.split_once('_').unwrap();
+            let x = nums(&c["x"]);
+            let mut p = json!({ "field": 1, "freqs": x, "axes": "pupil", "show_diff_limit": true });
+            if part == "square" {
+                p["part"] = json!("square");
+            }
+            if let Some(w) = tag.strip_prefix('w') {
+                p["wave"] = json!(w.parse::<u64>().unwrap());
+            }
+            let r = run(&s, "mtf", p);
+            let d = &r["diffraction_limit"];
+            assert_eq!(nums(&d["freqs"]), x);
+            for k in ["tangential", "sagittal"] {
+                let (m, o) = (nums(&d[k]), nums(&c[k]));
+                let e = m
+                    .iter()
+                    .zip(&o)
+                    .map(|(a, b)| (a - b).abs())
+                    .fold(0.0, f64::max);
+                let tol = if part == "square" { 4e-3 } else { 3e-3 };
+                assert!(e < tol, "{sys} {key} {k}: {e}");
+            }
+        }
+    }
+}
+
+/// huygens-mtf の part（OS 2026 R1.01 の Huygens MTF の Type は Modulation だけなので OS と比べられない）: 実部・虚部は
+/// 回折 MTF（mtf の part、位相の基準は主光線の像点で同じ）と、Huygens MTF と回折 MTF の絶対値の差と同じ程度で合い、
+/// 実部・虚部から作る絶対値は part modulus の値と同じ（調和周波数の間は補間なので 1e-3）。A0 視野 2（コマで虚部が 0.47 まで）で、
+/// 回折 MTF との差は実部 8e-3・虚部 2e-3
+#[test]
+fn huygens_mtf_part_agrees_with_fft() {
+    let (s, _) = load("A0");
+    {
+        let (field, wave) = (2, Some(2));
+        let freqs: Vec<f64> = (0..6).map(|k| k as f64 * 10.0).collect();
+        let get = |name: &str, part: &str| {
+            let mut p = json!({ "field": field, "freqs": freqs, "part": part });
+            if name == "huygens-mtf" {
+                p["pupil"] = json!(128);
+                p["image"] = json!(256);
+                p["pixel"] = json!(1e-3);
+                p["device"] = json!("cpu");
+            }
+            if let Some(w) = wave {
+                p["wave"] = json!(w);
+            }
+            run(&s, name, p)
+        };
+        for k in ["tangential", "sagittal"] {
+            let col = |v: &Value| nums(&v["mtf"][0][k]);
+            let (hm, hr, hi) = (
+                col(&get("huygens-mtf", "modulus")),
+                col(&get("huygens-mtf", "real")),
+                col(&get("huygens-mtf", "imaginary")),
+            );
+            let (fr, fi) = (col(&get("mtf", "real")), col(&get("mtf", "imaginary")));
+            if k == "tangential" {
+                assert!(hi.iter().any(|v| v.abs() > 0.4), "{k}: {hi:?}");
+            }
+            for i in 0..freqs.len() {
+                let f = freqs[i];
+                assert!(
+                    (hr[i].hypot(hi[i]) - hm[i]).abs() < 1e-3,
+                    "{k} {f}: {} {} {}",
+                    hm[i],
+                    hr[i],
+                    hi[i]
+                );
+                assert!(
+                    (hr[i] - fr[i]).abs() < 1.5e-2,
+                    "{k} {f}: real {} vs {}",
+                    hr[i],
+                    fr[i]
+                );
+                assert!(
+                    (hi[i] - fi[i]).abs() < 1e-2,
+                    "{k} {f}: imaginary {} vs {}",
+                    hi[i],
+                    fi[i]
                 );
             }
         }

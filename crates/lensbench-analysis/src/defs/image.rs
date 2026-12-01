@@ -618,6 +618,8 @@ pub enum OtfType {
     Imaginary,
     /// 位相（単位は [`PhaseUnit`]）
     Phase,
+    /// 矩形波の MTF（mtf だけ。Coltman の級数）
+    Square,
 }
 
 /// OTF の位相の単位
@@ -639,12 +641,24 @@ impl OtfType {
             (OtfType::Imaginary, _) => psf::OtfPart::Imaginary,
             (OtfType::Phase, PhaseUnit::Deg) => psf::OtfPart::PhaseDeg,
             (OtfType::Phase, PhaseUnit::Rad) => psf::OtfPart::Phase,
+            // 矩形波は正弦波の MTF の絶対値から（呼ぶ側で級数にする）
+            (OtfType::Square, _) => psf::OtfPart::Modulus,
         }
     }
 
     /// 出力に書く位相の単位（位相のときだけ）
     pub(super) fn unit_out(self, u: PhaseUnit) -> Option<PhaseUnit> {
         (self == OtfType::Phase).then_some(u)
+    }
+
+    /// 矩形波の MTF は mtf だけ（ほかの解析の part では誤り）
+    pub(super) fn not_square(self) -> Result<()> {
+        if self == OtfType::Square {
+            return Err(lensbench_core::Error::Invalid(
+                "part square is only for mtf".into(),
+            ));
+        }
+        Ok(())
     }
 
     /// 既定（絶対値）なら出力に書かない
@@ -765,6 +779,7 @@ impl Analysis for SurfaceMtf {
                 lensbench_core::invalid!("max_freq must be positive ({m})");
             }
         }
+        p.part.not_square()?;
         let part = p.part.core(p.phase_unit);
         let huy = p.method == SurfaceMtfMethod::Huygens;
         if huy && p.plane != Plane::Image {

@@ -531,7 +531,8 @@ pub fn rms(s: &System, field: FieldSel, w: Waves, o: RmsOpts) -> Result<Rms> {
 }
 
 /// [`rms`] に、膜・偏光の振幅 extra（[`PupilAmp`]、OpticStudio の「Use Polarization」）を足す。スポットの光線の重みに透過の
-/// 強度 extra²、波面の重みに瞳関数の振幅（extra を含む）を掛け、多色の波長の重みには透過した光量の割合を掛ける
+/// 強度 extra²、波面の重みに瞳関数の振幅（extra を含む）を掛け、多色の波長の重みには振幅の透過率の平均を掛ける
+/// （[`lensbench_core::pupil::wave_weight_wavefront`]。スポットは系の波長の重みと光線ごとの強度で重み付けする）
 pub fn rms_amp(
     s: &System,
     field: FieldSel,
@@ -555,9 +556,13 @@ pub fn rms_amp(
                 match extra {
                     None if ws.len() == 1 => 1.0,
                     None => s.weights[wi],
-                    Some(_) => {
-                        lensbench_core::pupil::wave_weight(s, field, wi, ws.len() > 1, extra)?
-                    }
+                    Some(_) => lensbench_core::pupil::wave_weight_wavefront(
+                        s,
+                        field,
+                        wi,
+                        ws.len() > 1,
+                        extra,
+                    )?,
                 },
             ))
         })

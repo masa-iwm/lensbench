@@ -61,10 +61,12 @@ pub(super) struct MtfParams {
     pub polarization: bool,
     /// Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
     pub axes: MtfDirs,
-    /// Value: modulus (MTF, default), real, imaginary or phase of the OTF (OpticStudio's MTF type). The phase is relative to the chief ray image point of each wavelength
+    /// Value: modulus (MTF, default), real, imaginary or phase of the OTF (OpticStudio's MTF type). The phase is relative to the chief ray image point of each wavelength. square: the square-wave MTF (response to a bar target, from the series 4/π Σ (−1)^((k−1)/2) MTF(k f)/k over odd k up to the cutoff, as in OpticStudio's Square Wave type)
     pub part: OtfType,
     /// Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
     pub phase_unit: PhaseUnit,
+    /// Also output the diffraction-limited MTF ("diffraction_limit": an aberration-free circular pupil with the on-axis cutoff of each wavelength, weighted by the wavelength weights when polychromatic; the square-wave MTF of it with part square), as OpticStudio's Show Diffraction Limit. Only with part modulus or square
+    pub show_diff_limit: bool,
 }
 
 impl Default for MtfParams {
@@ -82,8 +84,21 @@ impl Default for MtfParams {
             axes: MtfDirs::Field,
             part: OtfType::Modulus,
             phase_unit: PhaseUnit::Deg,
+            show_diff_limit: false,
         }
     }
+}
+
+/// 回折限界の MTF（mtf の show_diff_limit）
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct MtfDiffLimit {
+    /// 周波数（最初の視野の周波数）
+    #[serde(deserialize_with = "crate::nan::v")]
+    pub freqs: Vec<f64>,
+    #[serde(deserialize_with = "crate::nan::v")]
+    pub tangential: Vec<f64>,
+    #[serde(deserialize_with = "crate::nan::v")]
+    pub sagittal: Vec<f64>,
 }
 
 /// MTF の結果（mtf・huygens-mtf）
@@ -106,6 +121,135 @@ pub struct MtfOut {
     /// huygens-mtf の和を計算した装置: cpu か「gpu: アダプタの名前」（視野で違えば , で並べる）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
+    /// 回折限界の MTF（mtf の show_diff_limit のときだけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diffraction_limit: Option<MtfDiffLimit>,
+}
+
+/// 矩形波の MTF の級数の奇数 k の k f（f > 0、k f ≤ top）を fs に足した周波数の並び（重なりは除く）
+fn square_freqs(fs: &[f64], top: f64) -> Vec<f64> {
+    let mut out: Vec<f64> = fs.to_vec();
+    let mut seen: std::collections::HashSet<u64> = fs.iter().map(|f| f.to_bits()).collect();
+    for &f in fs {
+        if !(f > 0.0) {
+            continue;
+        }
+        let mut k = 3.0;
+        while k * f <= top {
+            if seen.insert((k * f).to_bits()) {
+                out.push(k * f);
+            }
+            k += 2.0;
+        }
+    }
+    out
+}
+
+/// 矩形波の MTF（Coltman の級数）: S(f) = 4/π Σ_{k 奇数} (−1)^((k−1)/2) M(k f) / k。M は ext の周波数での正弦波の
+/// MTF（[`square_freqs`] の並び）。top を超える k f の項は 0（遮断周波数の外）。f = 0 は 1
+fn square_from(fs: &[f64], ext: &[f64], m: &[f64], top: f64) -> Vec<f64> {
+    let at: std::collections::HashMap<u64, f64> =
+        ext.iter().zip(m).map(|(f, v)| (f.to_bits(), *v)).collect();
+    fs.iter()
+        .map(|&f| {
+            if f == 0.0 {
+                return 1.0;
+            }
+            let f = f.abs();
+            let mut sum = 0.0;
+            let mut k = 1.0;
+            let mut sign = 1.0;
+            while k * f <= top {
+                let kf = if k == 1.0 { f } else { k * f };
+                sum += sign * at.get(&kf.to_bits()).copied().unwrap_or(f64::NAN) / k;
+                k += 2.0;
+                sign = -sign;
+            }
+            4.0 / std::f64::consts::PI * sum
+        })
+        .collect()
+}
+
+/// [`analysis::Mtf`]（ext の周波数）を周波数 fs の矩形波の MTF に
+fn square_mtf(m: analysis::Mtf, fs: &[f64], top: f64) -> analysis::Mtf {
+    analysis::Mtf {
+        tan: square_from(fs, &m.freqs, &m.tan, top),
+        sag: square_from(fs, &m.freqs, &m.sag, top),
+        freqs: fs.to_vec(),
+        otf: None,
+        ..m
+    }
+}
+
+/// 波長 w（None なら重みのある全波長）の視野 f の遮断周波数の最大（矩形波の級数の打ち切り）
+fn top_cutoff(
+    s: &lensbench_core::System,
+    f: FieldSel,
+    w: Option<usize>,
+    axes: MtfDirs,
+) -> Result<f64> {
+    let ws: Vec<usize> = match w {
+        Some(w) => vec![w],
+        None => (0..s.wavelengths.len())
+            .filter(|&k| s.weights[k] > 0.0)
+            .collect(),
+    };
+    let mut top: f64 = 0.0;
+    for k in ws {
+        let c = analysis::mtf_cutoff_axes(s, f, k, axes.core())?;
+        top = top.max(c.tan).max(c.sag);
+    }
+    Ok(top)
+}
+
+/// 回折限界の MTF（円形の瞳、軸上の遮断周波数）。多色は波長の重みで平均。square なら矩形波の MTF
+fn diff_limit_curve(
+    s: &lensbench_core::System,
+    freqs: &[f64],
+    w: Option<usize>,
+    axes: MtfDirs,
+    square: bool,
+) -> Result<MtfDiffLimit> {
+    let ws: Vec<usize> = match w {
+        Some(w) => vec![w],
+        None => (0..s.wavelengths.len())
+            .filter(|&k| s.weights[k] > 0.0)
+            .collect(),
+    };
+    let axis = FieldSel::Norm(0.0, 0.0);
+    let cuts = ws
+        .iter()
+        .map(|&k| Ok((k, analysis::mtf_cutoff_axes(s, axis, k, axes.core())?)))
+        .collect::<Result<Vec<_>>>()?;
+    let wsum: f64 = ws
+        .iter()
+        .map(|&k| if w.is_some() { 1.0 } else { s.weights[k] })
+        .sum();
+    let dl = |f: f64, tan: bool| -> f64 {
+        cuts.iter()
+            .map(|(k, c)| {
+                let wt = if w.is_some() { 1.0 } else { s.weights[*k] };
+                wt * psf::diffraction_limit(f / if tan { c.tan } else { c.sag })
+            })
+            .sum::<f64>()
+            / wsum
+    };
+    let top = cuts
+        .iter()
+        .fold(0.0f64, |t, (_, c)| t.max(c.tan).max(c.sag));
+    let curve = |tan: bool| -> Vec<f64> {
+        if !square {
+            return freqs.iter().map(|&f| dl(f, tan)).collect();
+        }
+        let ext = square_freqs(freqs, top);
+        let m: Vec<f64> = ext.iter().map(|&f| dl(f, tan)).collect();
+        square_from(freqs, &ext, &m, top)
+    };
+    Ok(MtfDiffLimit {
+        freqs: freqs.to_vec(),
+        tangential: curve(true),
+        sagittal: curve(false),
+    })
 }
 
 pub(super) struct Mtf;
@@ -133,21 +277,45 @@ impl Analysis for Mtf {
             MtfHow::Fft => MtfMethod::Fft,
         };
         // 視野ごとに独立なので並列に（視野の中も波長・周波数ごとに並列。値はスレッド数によらず同じ）
+        if p.show_diff_limit && !matches!(p.part, OtfType::Modulus | OtfType::Square) {
+            return Err(Error::Invalid(
+                "show_diff_limit is for part modulus and square".into(),
+            ));
+        }
+        let square = p.part == OtfType::Square;
         let fl = fields(s, p.field)?;
         let mtf_row = |i: usize| -> Result<MtfRow> {
-            let fs = freqs_for(s, i, w, &p.freqs, p.max_freq, p.freq_steps, p.axes)?;
+            let fs0 = freqs_for(s, i, w, &p.freqs, p.max_freq, p.freq_steps, p.axes)?;
             let f = FieldSel::Index(i);
+            // 矩形波は級数の k f の正弦波の MTF も求める（遮断周波数まで）
+            let top = if square {
+                top_cutoff(s, f, w, p.axes)?
+            } else {
+                0.0
+            };
+            let fs = if square {
+                square_freqs(&fs0, top)
+            } else {
+                fs0.clone()
+            };
+            let fin = |m: analysis::Mtf| -> Result<analysis::Mtf> {
+                if square {
+                    Ok(square_mtf(m, &fs0, top))
+                } else {
+                    m.part(p.part.core(p.phase_unit))
+                }
+            };
             let pa = pol_amp(s, i, w, p.polarization)?;
             let pa = pa.as_ref().map(|a| a as &dyn PupilAmp);
             let row = if p.each_wave {
                 let mw = analysis::mtf_waves_amp(s, f, p.n, &fs, method, pa, p.axes.core())?;
-                let mut r = MtfRow::of(i, mw.poly.part(p.part.core(p.phase_unit))?);
+                let mut r = MtfRow::of(i, fin(mw.poly)?);
                 let waves = mw
                     .waves
                     .into_iter()
                     .enumerate()
                     .map(|(k, m)| {
-                        let m = m.part(p.part.core(p.phase_unit))?;
+                        let m = fin(m)?;
                         Ok(WaveMtf {
                             wave: k + 1,
                             tangential: m.tan,
@@ -170,8 +338,8 @@ impl Analysis for Mtf {
                         None,
                         pa,
                         p.axes.core(),
-                    )?
-                    .part(p.part.core(p.phase_unit))?,
+                    )
+                    .and_then(fin)?,
                 )
             };
             Ok(row)
@@ -189,6 +357,10 @@ impl Analysis for Mtf {
             .filter_map(|r| Some((r.field - 1, r.pupil?)))
             .collect();
         warnings.extend(heavy_note(p.n.is_none(), &used, HEAVY_MTF_N, "n"));
+        let diffraction_limit = match (p.show_diff_limit, v.first()) {
+            (true, Some(r)) => Some(diff_limit_curve(s, &r.freqs, w, p.axes, square)?),
+            _ => None,
+        };
         Ok(MtfOut {
             unit: freq_unit(s),
             method: None,
@@ -197,6 +369,7 @@ impl Analysis for Mtf {
             mtf: v,
             warnings,
             device: None,
+            diffraction_limit,
         })
     }
 }
@@ -327,6 +500,7 @@ fn fft_mtf_part(
 
 /// 実部・虚部・位相は method fft だけ
 fn check_part(method: MtfSource, part: OtfType) -> Result<()> {
+    part.not_square()?;
     if !part.is_modulus() && method != MtfSource::Fft {
         return Err(Error::Invalid(
             "part real, imaginary and phase are for method fft".into(),
@@ -1001,6 +1175,10 @@ pub(super) struct HuygensMtfParams {
     pub polarization: bool,
     /// Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
     pub axes: MtfDirs,
+    /// Value: modulus (MTF, default), real, imaginary or phase of the OTF of the Huygens PSF (OpticStudio's Huygens MTF type). The phase is relative to the chief ray image point of the primary wavelength (the center of the image grid)
+    pub part: OtfType,
+    /// Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
+    pub phase_unit: PhaseUnit,
 }
 
 impl Default for HuygensMtfParams {
@@ -1018,6 +1196,8 @@ impl Default for HuygensMtfParams {
             device: HuygensDevice::Auto,
             polarization: false,
             axes: MtfDirs::Field,
+            part: OtfType::Modulus,
+            phase_unit: PhaseUnit::Deg,
         }
     }
 }
@@ -1036,6 +1216,7 @@ impl Analysis for HuygensMtf {
     }
     fn run(&self, cx: &Cx<'_>, p: &HuygensMtfParams) -> Result<MtfOut> {
         let s = cx.system;
+        p.part.not_square()?;
         let w = wave(s, p.wave)?;
         let o = HuygensOpts {
             pupil: p.pupil,
@@ -1064,7 +1245,7 @@ impl Analysis for HuygensMtf {
                         p.axes.core(),
                     )?;
                     huygens::push_device(&mut dev, Some(&d));
-                    Ok(MtfRow::of(i, m))
+                    Ok(MtfRow::of(i, m.part(p.part.core(p.phase_unit))?))
                 })();
                 rows.push((i, r));
             }
@@ -1084,11 +1265,12 @@ impl Analysis for HuygensMtf {
         Ok(MtfOut {
             unit: freq_unit(s),
             method: Some("huygens".into()),
-            part: OtfType::Modulus,
-            phase_unit: None,
+            part: p.part,
+            phase_unit: p.part.unit_out(p.phase_unit),
             mtf: v,
             warnings,
             device: Some(dev.join(", ")),
+            diffraction_limit: None,
         })
     }
 }

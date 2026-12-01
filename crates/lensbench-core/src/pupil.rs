@@ -753,6 +753,32 @@ pub fn wave_weight(
     multi: bool,
     extra: Option<&dyn PupilAmp>,
 ) -> Result<f64> {
+    weight_by(s, field, w, multi, extra, 2)
+}
+
+/// 多色の RMS 波面誤差で波長 w に掛ける重み。[`wave_weight`] と同じだが、透過率を光量（extra²）でなく振幅（extra）の
+/// 平均で入れる。波面の RMS は光線を瞳関数の振幅で重み付けし（[`wave_weight`] の PSF・MTF は光量）、多色はその重みを
+/// 全波長で通して平均したものになる（OpticStudio 2026 R1 の RMS vs Field の Use Polarization と相対 2e-5 で一致。
+/// 光量の透過率では 2.4e-4 ずれる）
+pub fn wave_weight_wavefront(
+    s: &System,
+    field: FieldSel,
+    w: usize,
+    multi: bool,
+    extra: Option<&dyn PupilAmp>,
+) -> Result<f64> {
+    weight_by(s, field, w, multi, extra, 1)
+}
+
+/// [`wave_weight`]・[`wave_weight_wavefront`]: 透過率は extra の power 乗の平均
+fn weight_by(
+    s: &System,
+    field: FieldSel,
+    w: usize,
+    multi: bool,
+    extra: Option<&dyn PupilAmp>,
+    power: i32,
+) -> Result<f64> {
     if !multi {
         return Ok(1.0);
     }
@@ -771,7 +797,7 @@ pub fn wave_weight(
         let t = e.amp(w, px, py);
         if t.is_finite() {
             let fa = sm.wt[q] * apod.amp(px, py).powi(2);
-            num += fa * t * t;
+            num += fa * t.powi(power);
             den += fa;
         }
     }

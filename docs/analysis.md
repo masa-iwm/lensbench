@@ -63,9 +63,17 @@ OpticStudio の既定（32〜64）よりずっと大きく、時間がかかる�
   `phase_unit` に書く）。位相の基準は各波長の主光線の像点（多色は波長ごとの OTF を重みで足した物）。
   軸上と、y だけの視野の球欠は虚部 0。照合（`tests/mtf_type_refs.rs`）は OpticStudio の FFT MTF・FFT Through Focus MTF の Real・Imaginary と 4e-3
   （符号も同じ）、Phase は度で、許容差は 4e-3 / 絶対値 [rad] を度にした値。OpticStudio の FFT MTF vs Field には Type が無い。
+- `mtf --part square`（OpticStudio の FFT MTF の Type Square Wave）: 矩形波の縞（バーチャート）の応答。正弦波の MTF の Coltman の級数
+  (4/π) Σ (−1)^((k−1)/2) M(k f)/k（奇数 k、使う波長の最大の遮断周波数まで）で、級数の k f の MTF も求めるので周波数の数の分だけ遅い。
+  OpticStudio と A0・D0 の全視野で 4e-3。`mtf-focus`・`mtf-field`・`huygens-mtf` には無い（OpticStudio にも無い）。
+- `mtf --show-diff-limit`（OpticStudio の Show Diffraction Limit）: 結果に `diffraction_limit`（最初の視野の周波数で、子午・球欠）を足す。
+  収差のない円形の瞳の MTF を軸上の遮断周波数で（多色は波長の重みで平均、`--part square` なら矩形波）。GUI は灰色の線で重ねる。
+  OpticStudio の曲線は解析式より最大 2.7e-3 低い（A0・D0 で同じ形。瞳の標本化によるとみているが、確かめていない）。OpticStudio でも
+  FFT MTF にしか無い（Huygens MTF・スルーフォーカス・MTF vs Field には無い）。
 - `geo-mtf`・`rms`・`rms-map` と、`mtf-focus`・`mtf-field`・`mtf-map` の method huygens・geometric の `--polarization`: 膜の透過とフレネル損失を入れる
-  （幾何 MTF とスポットは光線の重みに透過の強度、波面は瞳の振幅、Huygens は瞳の振幅。多色の波長の取り分は透過した光量の割合）。OpticStudio の
-  Use Polarization と、膜の無い A0 で幾何 MTF 2e-3（偏光あり・なしの差は 5e-4）、RMS のスポット 2e-4・波面 4e-4（最大に対する比）で合う。
+  （幾何 MTF とスポットは光線の重みに透過の強度、波面は瞳の振幅、Huygens は瞳の振幅。多色の波長の取り分は透過した光量の割合。ただし
+  RMS の波面は光線を瞳の振幅で重み付けするのに合わせ、波長の取り分も振幅の透過率の平均）。OpticStudio の
+  Use Polarization と、膜の無い A0 で幾何 MTF 2e-3（偏光あり・なしの差は 5e-4）、RMS のスポット 2e-4・波面 1e-4（最大に対する比）で合う。
 - `mtf-field`・`rms`・`field-curvature` など視野を振る解析の `--axis` は `y`・`x` に加えて `-y`・`-x`（OpticStudio の Minus Y・Minus X の走査）。
 - `rms-map`（RMS Field Map 相当）: 同じ視野の格子（既定の全幅は最大の視野の半径の √2 倍、視野の円に内接する正方形）の `rms` の値
   （`spot`・`wfe`・`strehl` の地図）。`--reference`・`--rings`・`--field-wave` は `rms` と同じ。照合は最大に対して 1e-3。
@@ -83,6 +91,9 @@ OpticStudio の既定（32〜64）よりずっと大きく、時間がかかる�
 - `psf --huygens`・`huygens-mtf`（Huygens PSF・Huygens MTF 相当）: 射出瞳の参照球の各点を 2 次波源とし、像面（傾き・曲率込み）の
   格子の各点まで距離どおりに足す（瞳から像への写像を近似しない）。座標は像面の局所座標、MTF の周波数も像面の上。傾いた像面・収差の大きいシステム・
   斜めの視野向け。MTF は PSF の格子の調和周波数の値を補間するので、格子が PSF を覆いきれないと低周波が下がる（`--image`・`--pixel` で広げる）。
+  `huygens-mtf --part real|imaginary|phase`（`--phase-unit` は `mtf` と同じ）: Huygens PSF の複素 OTF。位相の基準は像の格子の中心
+  （主波長の主光線の像点）。OpticStudio 2026 R1 の Huygens MTF の Type は Modulation だけなので照合は無く、A0 の斜めの視野で回折 MTF の
+  `--part` と実部 8e-3・虚部 2e-3 で合うことを確かめている（`tests/mtf_type_refs.rs`）。
   OpticStudio の Huygens PSF とは瞳 256 で D0 3e-3・A0 2e-2（OS は瞳の標本を増やすほど lensbench に近づく）、像の間隔を固めた Huygens MTF とは 3e-3
   （`tests/huygens_refs`、許容差と理由は `crates/lensbench-analysis/tests/huygens_refs.rs`）。OS の自動の Huygens MTF は像の格子が狭く、低周波が高く出る。収差の大きい系では値そのものが変わる: C0 の視野 4・主波長の瞳 256・像 128 で、OS の自動の間隔 0.19 µm（格子の幅 25 µm）は PSF（直径約 1 mm）の中心の平らな所しか見ず、67 c/mm が 0.18 になる（幅 25 µm の窓の変換の形）。格子が PSF を覆う設定（瞳 512・像 256・間隔 4 µm、瞳 1024・像 512・間隔 3 µm）では OS も 0.001 以下で、lensbench の Huygens MTF・FFT MTF・幾何 MTF（いずれも 0.001 以下）と合う（OpticStudio 26.1 で実測）。
   既定は速い近似（像の格子の区画ごとに瞳の各標本の位相と振幅を 2 次式で近似し、区画は位相の差が 1e-6 rad 以下になる大きさを自動で選ぶ。

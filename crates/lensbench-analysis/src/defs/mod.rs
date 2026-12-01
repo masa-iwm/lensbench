@@ -40,7 +40,8 @@ pub use image::{
     Vs as RmsVs,
 };
 pub use mtfs::{
-    FieldRow, FocusRow, GeoMtfOut, MtfFieldOut, MtfFocusOut, MtfMapGrid, MtfMapOut, MtfOut,
+    FieldRow, FocusRow, GeoMtfOut, MtfDiffLimit, MtfFieldOut, MtfFocusOut, MtfMapGrid, MtfMapOut,
+    MtfOut,
 };
 pub use pol::{PolPhaseOut, PolPupilMapOut, TransFanOut, TransFanRow, TransField, TransmissionOut};
 pub use pol_prt::{PolRayTraceOut, PrtSurface};

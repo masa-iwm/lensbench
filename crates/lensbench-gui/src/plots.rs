@@ -512,6 +512,7 @@ pub(crate) fn otf_axis(
             -std::f64::consts::PI,
             std::f64::consts::PI,
         ),
+        OtfType::Square => (tr("Square-wave MTF"), 0.0, 1.0),
     }
 }
 
@@ -531,7 +532,16 @@ pub(crate) fn mtf(
     let before = before.as_ref().map(|b| &b.mtf[..]);
     let ax = otf_axis(now.part, now.phase_unit);
     mtf_curves(
-        ui, &now.mtf, &now.unit, before, id, gen, "mtf", show_prev, ax,
+        ui,
+        &now.mtf,
+        &now.unit,
+        before,
+        id,
+        gen,
+        "mtf",
+        show_prev,
+        ax,
+        now.diffraction_limit.as_ref(),
     );
     true
 }
@@ -560,6 +570,7 @@ pub(crate) fn geo_mtf(
         "geometric_mtf",
         show_prev,
         otf_axis(Default::default(), None),
+        None,
     );
     true
 }
@@ -577,6 +588,7 @@ fn mtf_curves(
     key: &str,
     show_prev: &mut bool,
     (ylabel, ylo, yhi): (&str, f64, f64),
+    dl: Option<&lensbench_analysis::defs::MtfDiffLimit>,
 ) {
     let unit = unit.to_string();
     let lines = |rows: &[MtfRow]| -> Vec<(usize, &'static str, Vec<[f64; 2]>)> {
@@ -645,7 +657,49 @@ fn mtf_curves(
         .x_axis_label(unit.clone())
         .y_axis_label(ylabel);
     let field_label = field_namer(ui);
+    // 回折限界（mtf の show_diff_limit）は弱い色で、子午は実線・球欠は破線
+    let dl_color = theme::weak_text(ui.visuals());
+    let dl_lines: Vec<(bool, Vec<[f64; 2]>)> = dl
+        .map(|d| {
+            [(true, &d.tangential), (false, &d.sagittal)]
+                .into_iter()
+                .map(|(t, a)| {
+                    (
+                        t,
+                        d.freqs
+                            .iter()
+                            .zip(a)
+                            .filter(|(_, y)| y.is_finite())
+                            .map(|(x, y)| [*x, *y])
+                            .collect(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     crate::plot_tools::show(ui, plot, &unit, |p, reg| {
+        for (t, pts) in &dl_lines {
+            let name = if *t {
+                tr("Diffraction limit tangential")
+            } else {
+                tr("Diffraction limit sagittal")
+            };
+            reg.push(crate::plot_tools::Series::new(
+                name.to_string(),
+                dl_color,
+                pts,
+            ));
+            p.line(
+                Line::new("", pts.clone())
+                    .color(dl_color)
+                    .style(if *t {
+                        LineStyle::Solid
+                    } else {
+                        LineStyle::Dashed { length: 6.0 }
+                    })
+                    .width(1.2_f32),
+            );
+        }
         for (f, _k, pts) in before {
             p.line(
                 Line::new("", pts)
@@ -704,6 +758,11 @@ fn mtf_curves(
             ui.painter()
                 .rect_filled(r, 2.0, theme::series(f.saturating_sub(1)));
             ui.label(RichText::new(field_label(*f)).small());
+        }
+        if !dl_lines.is_empty() {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
+            ui.painter().rect_filled(r, 2.0, dl_color);
+            ui.label(RichText::new(tr("Diffraction limit")).small());
         }
     });
     if has_prev {

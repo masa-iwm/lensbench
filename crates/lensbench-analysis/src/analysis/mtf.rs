@@ -113,21 +113,21 @@ pub struct Mtf {
     /// 使った瞳の標本の数（自動なら選んだ値。回折 MTF は求積の点数の目安 n の波長の最大、Huygens MTF は瞳の格子の
     /// 一辺。幾何 MTF は None）
     pub pupil: Option<usize>,
-    /// 複素 OTF（PSF の変換 ∫ I exp(−2πi f x)、0 周波数で 1、位相の基準は各波長の主光線の像点）の子午・球欠。回折 MTF（瞳の自己相関）だけ。
-    /// Huygens・幾何 MTF は空（[`Mtf::part`] は誤り）
+    /// 複素 OTF（PSF の変換 ∫ I exp(−2πi f x)、0 周波数で 1）の子午・球欠。位相の基準は、回折 MTF（瞳の自己相関）は各波長の
+    /// 主光線の像点、Huygens MTF は像の格子の中心（主波長の主光線の像点）。幾何 MTF は空（[`Mtf::part`] は誤り）
     pub otf: Option<TanSag<Vec<C64>>>,
 }
 
 impl Mtf {
     /// tan・sag を複素 OTF の part（実部・虚部・位相 [rad] か [度]、絶対値ならそのまま）に置き換える。
-    /// 複素 OTF の無い MTF（Huygens・幾何）で絶対値以外を求めると誤り
+    /// 複素 OTF の無い MTF（幾何）で絶対値以外を求めると誤り
     pub fn part(mut self, part: crate::psf::OtfPart) -> Result<Mtf> {
         use crate::psf::OtfPart;
         if part == OtfPart::Modulus {
             return Ok(self);
         }
         let Some(o) = self.otf.as_ref() else {
-            invalid!("the real part, imaginary part and phase are only for the diffraction MTF (method fft)");
+            invalid!("the real part, imaginary part and phase are only for the diffraction and Huygens MTF");
         };
         let f = |c: &C64| match part {
             OtfPart::Real => c.re,
