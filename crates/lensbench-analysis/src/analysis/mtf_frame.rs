@@ -2,6 +2,7 @@
 
 use super::pupil_jacobian;
 use lensbench_core::error::Result;
+use lensbench_core::math::V3;
 use lensbench_core::quantity::Angle;
 use lensbench_core::system::{FieldSel, FieldType, System};
 
@@ -105,12 +106,17 @@ impl MtfFrame {
         let jp = match r {
             Some(r) => {
                 // 参照球の上の位置で決まる向き（[`pupil_jacobian`] と同じ）
-                let dir = super::ref_dirs(s, field, &r)?;
-                let d = |i: usize, k: usize, c: [f64; 2]| {
-                    let (a, b) = (dir[i], dir[k]);
-                    0.5 * ((a[0] - b[0]) * c[0] + (a[1] - b[1]) * c[1])
+                let jd = |dir: &[V3]| {
+                    let d = |i: usize, k: usize, c: [f64; 2]| {
+                        let (a, b) = (dir[i], dir[k]);
+                        0.5 * ((a[0] - b[0]) * c[0] + (a[1] - b[1]) * c[1])
+                    };
+                    [[d(0, 1, e), d(2, 3, e)], [d(0, 1, f), d(2, 3, f)]]
                 };
-                [[d(0, 1, e), d(2, 3, e)], [d(0, 1, f), d(2, 3, f)]]
+                // 開口が 0 かは光線の向きの差で（[`pupil_jacobian`] と同じ）
+                let lmn: Vec<V3> = r.rays.iter().map(|x| x.lmn).collect();
+                super::check_aperture(&jd(&lmn))?;
+                jd(&super::ref_dirs(s, field, &r)?)
             }
             // J' = Rᵀ J R（R の列が s・t）
             None => {

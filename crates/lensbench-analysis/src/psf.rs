@@ -55,6 +55,9 @@ pub struct Psf {
     pub device: Option<String>,
 }
 
+/// 自動の瞳の格子で、像の格子の幅から求める大きさ（[`auto_pupil`] の need）の上限（4096² の複素数で 256 MB、作業の配列を含め 1 GB 前後）
+const NEED_MAX: usize = 4096;
+
 /// 瞳の隣り合う標本の位相差の注意のしきい値 [rad]
 pub const PHASE_STEP_WARN: f64 = std::f64::consts::FRAC_PI_2;
 /// 像の格子に入った光量の割合の注意のしきい値
@@ -71,6 +74,13 @@ pub fn auto_pupil(
     need: usize,
     cap: usize,
 ) -> Result<usize> {
+    // 像の格子が求める瞳の格子は上限を超えてもよい（与えた像の格子を重ねずに求める）が、配列は瞳² × 16 バイトなので
+    // NEED_MAX を超えるならメモリを使い切る前に誤りにする
+    if need > NEED_MAX {
+        lensbench_core::invalid!(
+            "PSF: the image grid needs a pupil grid of {need} (limit {NEED_MAX}); reduce the image grid or spacing, or give the pupil grid"
+        );
+    }
     let mut g: f64 = 0.0;
     for &wi in ws {
         g = g.max(crate::analysis::opd_slope_max(s, field, wi)?);
@@ -284,7 +294,7 @@ pub fn psf_unaberrated(s: &System, field: FieldSel, w: Waves, o: PsfOpts) -> Res
 }
 
 /// 自動の瞳の格子の上限（FFT PSF）
-const PSF_PUPIL_CAP: usize = 2048;
+pub(crate) const PSF_PUPIL_CAP: usize = 2048;
 
 /// 瞳の格子が自動（pupil = None）なら、見積もりで求めた結果の位相差が [`PHASE_STEP_WARN`] を超えたとき、超えた比の
 /// 1.2 倍に格子を増やして求め直す（上限 cap まで、3 回まで）。見積もり（33×33 の OPD の傾き）は格子の上の差より少し

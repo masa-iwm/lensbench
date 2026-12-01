@@ -1062,3 +1062,73 @@ fn fiber_coupling_runs_on_a_finite_object() {
     let t = f.run_typed(&cx, &p).unwrap();
     assert!(t.get::<super::FiberOut>().is_some());
 }
+
+/// encircled・line-spread の fft: 自動の格子に上限 2048 を超える瞳の格子が要る視野（射出瞳の近くで焦点の大きくずれた
+/// 系など、回折よりずっと広いスポット）は、瞳² の配列でメモリを使い切らずに幾何のスポットで数えて注意を出す
+#[test]
+fn fft_too_wide_spot_counts_geometric() {
+    let s = crate::sweep::defocus(&a0(), 200.0).unwrap();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin();
+    for name in ["encircled", "line-spread"] {
+        let run = |m: &str| {
+            a.get(name)
+                .unwrap()
+                .run_json(&cx, &json!({ "field": 1, "wave": 1, "method": m }))
+                .unwrap()
+        };
+        let (h, g) = (run("fft"), run("geometric"));
+        let w: Vec<String> = serde_json::from_value(h["warnings"].clone()).unwrap();
+        assert!(
+            w.iter()
+                .any(|w| w.contains("FFT PSF would need") && w.contains("(limit 2048)")),
+            "{name} {w:?}"
+        );
+        let key = if name == "encircled" {
+            "curves"
+        } else {
+            "rows"
+        };
+        assert_eq!(h[key], g[key], "{name}");
+    }
+}
+
+/// 像空間が平行光の系（開口が 0）は、FFT の目盛りを参照球で決めても MTF・PSF・包囲エネルギーを誤りにする
+/// （参照球の上の位置で決まる向きは、参照球の半径が有限なので平行光でも 0 にならない）
+#[test]
+fn collimated_image_space_is_not_supported() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let opt = lensbench_formats::zmx::LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let s =
+        lensbench_formats::zmx::load_with(&root.join("tests/pop_refs/aperture/system.zmx"), &opt)
+            .unwrap();
+    assert!(!s.afocal);
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin();
+    for name in ["mtf", "psf", "surface-mtf", "encircled", "line-spread"] {
+        let e = a
+            .get(name)
+            .unwrap()
+            .run_json(&cx, &json!({ "field": 1 }))
+            .unwrap_err();
+        assert!(e.to_string().contains("afocal?"), "{name}: {e}");
+    }
+}
+
+/// 自動の瞳の格子は、像の格子の幅から求める大きさが 4096 を超えるならメモリを使い切る前に誤りにする
+#[test]
+fn psf_auto_pupil_needed_by_the_image_grid_is_bounded() {
+    let s = a0();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin();
+    let psf = |p: serde_json::Value| a.get("psf").unwrap().run_json(&cx, &p);
+    let d0 = psf(json!({ "field": 1, "wave": 1 })).unwrap()["sampling"][0]["pixel"][0]
+        .as_f64()
+        .unwrap();
+    let e = psf(json!({ "field": 1, "wave": 1, "image": 128, "pixel": 100.0 * d0 })).unwrap_err();
+    assert!(e.to_string().contains("(limit 4096)"), "{e}");
+}

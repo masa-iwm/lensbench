@@ -81,19 +81,34 @@ pub fn pupil_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]
         None,
         false,
     )?;
-    let jm = if (0..4).all(|i| r.traced(i)) {
-        let dir = ref_dirs(s, field, &r)?;
+    let rim = (0..4).all(|i| r.traced(i));
+    let rim_j = |dir: &[V3]| {
         let d = |i: usize, j: usize, c: usize| 0.5 * (dir[i][c] - dir[j][c]);
         [[d(0, 1, 0), d(2, 3, 0)], [d(0, 1, 1), d(2, 3, 1)]]
+    };
+    // 開口が 0 か（像空間が平行光か）は光線の向きの差で決める。参照球の上の位置で決まる向きは、平行光でも
+    // 参照球の半径が有限なので 0 にならない
+    let jr = if rim {
+        let lmn: Vec<V3> = r.rays.iter().map(|x| x.lmn).collect();
+        rim_j(&lmn)
     } else {
         pupil_jacobian_inner(s, field, w)?
     };
+    check_aperture(&jr)?;
+    if !rim {
+        return Ok(jr);
+    }
+    Ok(rim_j(&ref_dirs(s, field, &r)?))
+}
+
+/// 光線の向きの差で求めた傾き J の対角が 0 なら（像空間が平行光）、MTF・PSF は求めない
+pub(crate) fn check_aperture(jm: &[[f64; 2]; 2]) -> Result<()> {
     if !(jm[0][0].abs() > lensbench_core::tol::JACOBIAN_MIN
         && jm[1][1].abs() > lensbench_core::tol::JACOBIAN_MIN)
     {
         notimpl!("MTF: the image space aperture is 0 (afocal?)");
     }
-    Ok(jm)
+    Ok(())
 }
 
 /// 光線 r の、参照球の上の点から参照の主光線の像点（球の中心）へ向かう向き（[`pupil_jacobian`] の傾きに使う）。
