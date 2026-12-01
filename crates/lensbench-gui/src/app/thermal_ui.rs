@@ -72,6 +72,22 @@ impl Core {
         });
     }
 
+    /// 要素の図面（ISO 10110、特注の要素）を HTML に書き出す（保存先を選ぶ）
+    pub(super) fn write_drawings(&mut self) {
+        let d = crate::files::FileDialog::new()
+            .add_filter("HTML", &["html"])
+            .set_file_name("drawings.html");
+        self.save_as(d, |c, p| {
+            c.call(
+                Tag::Drawing,
+                Call::Drawing(Box::new(lensbench_engine::DrawingReq {
+                    file: p.display().to_string(),
+                    ..Default::default()
+                })),
+            )
+        });
+    }
+
     /// 熱の構成の窓を開く
     pub(super) fn open_thermal(&mut self) {
         if self.thermal.is_none() {

@@ -27,6 +27,7 @@ pub const RESERVED: &[&str] = &[
     "coat-kinks",
     "layout",
     "report",
+    "drawing",
     "coat-model",
     "coat-compact",
     "coat-from-layers",

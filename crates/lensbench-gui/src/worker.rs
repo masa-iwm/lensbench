@@ -49,6 +49,8 @@ pub(crate) enum Tag {
     LayoutExport,
     /// 系のレポート（HTML）を書き出す（serve の report）
     Report,
+    /// 要素の図面（ISO 10110）を書き出す（serve の drawing）
+    Drawing,
     /// カタログの玉の断面（行の番号）
     LensPreview(usize),
     /// 像面を近軸の焦点へ（軸上の細い光線）
@@ -123,6 +125,7 @@ impl Tag {
             Tag::Preview | Tag::LensPreview(_) => "preview",
             Tag::LayoutExport => "layout_export",
             Tag::Report => "report",
+            Tag::Drawing => "drawing",
             Tag::Surfaces => "surface",
             Tag::WriteBack => "write_back",
             Tag::SaveRange => "save_range",

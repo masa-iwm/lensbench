@@ -426,6 +426,37 @@ fn report_writes_one_html() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// drawing: 特注の要素の図面。カタログ品だけのプロジェクトは --catalog が無ければ描くものが無い
+#[test]
+fn drawing_skips_catalog_parts() {
+    let dir = std::env::temp_dir().join(format!("lensbench-drawing-cli-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("d.html").display().to_string();
+    let p10 = [
+        "drawing",
+        "examples/projects/P10_catalog_four.json",
+        "--glass-dir",
+        "tests/glass",
+        "--lens-catalog",
+        "examples/lenses",
+        "-o",
+        &f,
+    ];
+    let (ok, _, err) = run(&p10);
+    assert!(!ok && err.contains("--catalog"), "{err}");
+    let mut a = p10.to_vec();
+    a.extend(["--catalog", "--json"]);
+    let (ok, out, err) = run(&a);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    // 単玉 2 つと貼り合わせ 2 つ（硝材ごとに a・b）
+    assert_eq!(v["elements"].as_array().unwrap().len(), 6, "{v}");
+    assert_eq!(v["elements"][0]["part"], "LB PCX-100");
+    let h = std::fs::read_to_string(&f).unwrap();
+    assert_eq!(h.matches("<section").count(), 6);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn rays_and_analysis_are_saved() {
     let dir = std::env::temp_dir().join(format!("lensbench-save-{}", std::process::id()));

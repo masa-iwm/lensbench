@@ -3348,3 +3348,34 @@ the spot result has another type	spot の結果の型が違います
 the mtf result has another type	mtf の結果の型が違います
 the field-curvature result has another type	field-curvature の結果の型が違います
 no analysis {name}	解析 {name} がありません
+
+# element drawings (drawing, #939)
+Left surface	左の面
+Right surface	右の面
+Material	材料
+Protective chamfer	保護面取り
+Coating	コーティング
+Aspheric surface	非球面
+Term	項
+Value	値
+from BFS	最適球から
+Scale	縮尺
+Title	題
+Unit	単位
+Not an even asphere: the shape is given by the sag table.	偶数次非球面ではありません。形は矢高の表で示します。
+ISO 10110-1:2019. 3/ form, 4/ centering (surface tilt), 5/ imperfections, 6/ laser damage.	ISO 10110-1:2019。3/ 面形状、4/ 偏心（面のチルト）、5/ 表面の欠陥、6/ レーザー損傷。
+0/ stress birefringence, 1/ bubbles, 2/ inhomogeneity. Blank fields are not specified.	0/ 応力複屈折、1/ 泡と異物、2/ 不均質。空欄は指定なし。
+{name}: the surfaces have no sag at the mechanical semi-diameter	{name}: 面の矢高が機械半径で求まりません
+{name}: no catalog data for {glass} (n_d, ν_d)	{name}: {glass} のカタログの値（n_d、ν_d）がありません
+{}: the extension must be html or svg	{}: 拡張子は html か svg にしてください
+no elements to draw (catalog elements are drawn with --catalog)	描く要素がありません（カタログ品は --catalog で描きます）
+no elements to draw (catalog elements are drawn with catalog: true)	描く要素がありません（カタログ品は catalog: true で描きます）
+Write ISO 10110 drawings of the elements (custom elements by default): section with dimensions, the surface and material table, aspheric equation and sag table with the departure from the best-fit sphere, title block	要素の ISO 10110 の図面をエクスポート（デフォルトは特注の要素）: 寸法つきの断面図、面と材料の表、非球面の式と最適球からのずれの矢高の表、表題欄
+One sheet (A4 landscape) per glass element (the pieces of a cemented lens get a, b, …). An .html file holds every sheet (prints to PDF); an .svg file holds one sheet, or one file per element named <name>-<element>.svg. Tolerance fields are filled from a tolerance setting (--tolerance, the JSON of tolerance) and left blank otherwise	硝材の要素ごとに 1 枚（A4 横。貼り合わせのレンズの要素は a・b … を付ける）。.html は全部の図面を 1 つに（印刷で PDF にできる）、.svg は 1 枚、2 枚以上なら要素ごとに <名前>-<要素>.svg。公差の欄は公差の設定（--tolerance、tolerance の JSON）から入れ、無ければ空ける
+File to write (.html for every sheet, .svg)	エクスポートするファイル（全部の図面は .html、.svg）
+Tolerance setting (the JSON file of tolerance) for the tolerance fields	公差の欄に使う公差の設定（tolerance の JSON ファイル）
+Draw catalog elements too	カタログ品の要素も描く
+Elements to draw (names such as lens1 or a block id; more than one allowed; all if omitted)	描く要素（lens1 やブロックの id などの名前。複数可。省略で全部）
+Title in the title block (if omitted, the system name)	表題欄の題（省略でシステムの名前）
+Date in the title block (if omitted, today in UTC)	表題欄の日付（省略で今日、UTC）
+drawing: {e}	drawing: {e}

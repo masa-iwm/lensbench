@@ -105,6 +105,7 @@ impl Rec {
             | Msg::RunAll
             | Msg::WriteZmx
             | Msg::Report
+            | Msg::Drawing
             | Msg::MakeThermal
             | Msg::Save(_)
             | Msg::Add(_)

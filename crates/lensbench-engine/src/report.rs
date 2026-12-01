@@ -4,6 +4,7 @@
 //! （A4 縦の印刷の CSS）。見出し・表の名前は文言の言語（[`lensbench_core::i18n`]）で書く。
 //! CLI の `report`・serve の `report`・GUI のメニューから使う
 
+pub mod drawing;
 mod plot;
 
 use std::fmt::Write as _;

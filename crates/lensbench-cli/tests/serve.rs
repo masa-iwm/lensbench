@@ -649,6 +649,7 @@ fn remote_does_not_touch_files() {
     deny(sv.error("analyze", json!({ "cmd": "spot", "save": "out.json" })));
     deny(sv.error("layout_export", json!({ "file": "a.svg" })));
     deny(sv.error("report", json!({ "file": "r.html" })));
+    deny(sv.error("drawing", json!({ "file": "d.html" })));
     // 差し替え探索のプロジェクトは中のパスを確かめられないので受けない
     deny(sv.error(
         "swap",
@@ -891,6 +892,43 @@ fn report_writes_html() {
     assert!(sv
         .error("report", json!({ "file": "x.html", "pages": 2 }))
         .contains("pages"));
+    sv.stop();
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// drawing: 特注の要素の図面（ISO 10110）。公差の設定はオブジェクトで、カタログ品は catalog のときだけ
+#[test]
+fn drawing_writes_sheets() {
+    let dir = std::env::temp_dir().join(format!("lensbench-drawing-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut sv = Server::start(&[]);
+    sv.call(
+        "load",
+        json!({
+            "file": Path::new(ROOT).join("tests/projects/P0/template.zmx").display().to_string(),
+            "glass_dirs": [Path::new(ROOT).join("tests/glass").display().to_string()],
+        }),
+    );
+    let f = dir.join("d.svg");
+    let v = sv.call(
+        "drawing",
+        json!({ "file": f.display().to_string(), "tolerance": { "preset": "high" } }),
+    );
+    let w = v["written"].as_array().unwrap();
+    assert_eq!(w.len(), 3, "one svg per element: {v}");
+    let svg = std::fs::read_to_string(dir.join("d-lens3.svg")).unwrap();
+    assert!(svg.contains("EVENASPH") && svg.contains("BFS R") && svg.contains("4 ± 0.025"));
+    let v = sv.call(
+        "drawing",
+        json!({ "file": dir.join("d.html").display().to_string(), "elements": ["lens1"] }),
+    );
+    assert_eq!(v["elements"][0]["surfaces"], json!([1, 2]), "{v}");
+    assert!(sv
+        .error(
+            "drawing",
+            json!({ "file": dir.join("d.txt").display().to_string() })
+        )
+        .contains("html or svg"));
     sv.stop();
     std::fs::remove_dir_all(&dir).unwrap();
 }

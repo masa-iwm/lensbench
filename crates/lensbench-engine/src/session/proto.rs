@@ -45,6 +45,7 @@ pub const METHODS: &[&str] = &[
     "layout",
     "layout_export",
     "report",
+    "drawing",
     "configs",
     "optimize",
     "swap",

@@ -458,8 +458,8 @@ pub use optim::{
 pub use optim::{SwapReq, TolReq};
 pub use proto::{Access, METHODS, PROTOCOL};
 use replay::replay;
-use report_req::report;
-pub use report_req::ReportReq;
+use report_req::{drawing, report};
+pub use report_req::{DrawingReq, ReportReq};
 use trace::{plugin, trace};
 pub use trace::{PluginInput, PluginReq, PluginValue, TraceReq};
 

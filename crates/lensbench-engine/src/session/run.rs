@@ -199,6 +199,8 @@ pub(super) fn run(
         Request::LayoutExport(r) => layout_export(sess, &r)?,
         // 系のレポート（HTML）を書き出す（GUI のメニュー。CLI の report と同じ中身）
         Request::Report(r) => report(sess, &r)?,
+        // 要素の図面（ISO 10110）を書き出す（GUI のメニュー。CLI の drawing と同じ中身）
+        Request::Drawing(r) => drawing(sess, &r)?,
         Request::Preview { load, layout } => preview_of(sess, &load, &layout)?,
         Request::Trace(r) => return trace(sess, &r, bins).map(|(v, b)| (Answer::Json(v), b)),
         Request::Plugin(r) => return plugin(sess, &r, bins).map(|(v, b)| (Answer::Json(v), b)),

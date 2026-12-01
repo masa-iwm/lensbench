@@ -8,7 +8,7 @@ use super::catalog::{
 };
 use super::layout::{LayoutExportReq, LayoutReq};
 use super::optim::{SwapReq, TolReq};
-use super::report_req::ReportReq;
+use super::report_req::{DrawingReq, ReportReq};
 use super::trace::{PluginReq, TraceReq};
 use super::{LoadSpec, RpcErr, Session};
 use lensbench_design::dls_spec::{OptimizeParams, ZoomParams};
@@ -168,6 +168,8 @@ pub enum Request {
     LayoutExport(Box<LayoutExportReq>),
     /// 系のレポート（HTML）を書き出す
     Report(Box<ReportReq>),
+    /// 要素の図面（ISO 10110）を書き出す
+    Drawing(Box<DrawingReq>),
     /// 系をファイルから読んでレイアウト図を作る（読み込んだ系は変えない）。同じプロセスの呼び手だけ（serve の
     /// method には無い。GUI の組合せの図の下書き）
     Preview {
@@ -267,6 +269,7 @@ impl Request {
             Request::Layout(_) => "layout",
             Request::LayoutExport(_) => "layout_export",
             Request::Report(_) => "report",
+            Request::Drawing(_) => "drawing",
             Request::Preview { .. } => "preview",
             Request::Trace(_) => "trace",
             Request::Plugin(_) => "plugin",
@@ -377,6 +380,7 @@ impl Request {
             "layout" => Request::Layout(Box::new(LayoutReq::parse(p)?)),
             "layout_export" => Request::LayoutExport(Box::new(LayoutExportReq::parse(p)?)),
             "report" => Request::Report(Box::new(ReportReq::parse(p)?)),
+            "drawing" => Request::Drawing(Box::new(DrawingReq::parse(p)?)),
             "trace" => Request::Trace(Box::new(TraceReq::parse(p)?)),
             "plugin" => Request::Plugin(Box::new(PluginReq::parse(p)?)),
             "optimize" => Request::Optimize(Box::new(
@@ -608,6 +612,10 @@ mod tests {
             (
                 "layout_export",
                 json!({ "file": "a.svg", "width": 800, "tube": 0.1 }),
+            ),
+            (
+                "drawing",
+                json!({ "file": "d.html", "tolerance": { "preset": "precision" }, "elements": ["L1"] }),
             ),
             (
                 "report",

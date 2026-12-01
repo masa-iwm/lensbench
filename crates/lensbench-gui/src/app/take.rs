@@ -280,6 +280,16 @@ impl Core {
                     text = notes.join("\n");
                 }
             }
+            Tag::Drawing => {
+                let n = v["elements"].as_array().map_or(0, |a| a.len());
+                text = trf(
+                    "Wrote {} element drawing(s) to {}",
+                    &[
+                        &n.to_string(),
+                        &v["written"][0].as_str().unwrap_or_default(),
+                    ],
+                );
+            }
             Tag::Report => {
                 text = trf(
                     "Wrote the system report to {}",

@@ -54,6 +54,7 @@ lensbench mech-check project.json --grid 31                    # 機構部品（
 lensbench coat-kinks scan.ctab
 lensbench coat-model measured.ctab --out coat_models.lbcm --kinks 0.45,0.5
 lensbench layout   system.zmx --out layout.svg --out layout.png --out lens.glb --out lens.step
+lensbench drawing  system.zmx -o drawings.html --tolerance tol.json   # 特注の要素の ISO 10110 の図面（非球面の式と最適球からのずれ）
 lensbench report   project.json -o report.html                       # 処方・レンズ・カタログ品・基点・解析の図を 1 つの HTML に（印刷で PDF）
 lensbench layout   project.json --beam-paths all --out paths.svg     # BS の経路を重ねて描く（--states・.zmx は --cfgs も）
 lensbench zmx      project.json --beam-paths all --out paths.zmx     # 経路ごとに 1 構成の多重構成の .zmx

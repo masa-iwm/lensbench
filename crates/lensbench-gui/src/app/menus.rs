@@ -71,6 +71,11 @@ impl App {
             Msg::Report,
         );
         push(
+            tr("Element drawings (ISO 10110)…").into(),
+            "drawing iso 10110 element asphere print",
+            Msg::Drawing,
+        );
+        push(
             tr("Make thermal configurations…").into(),
             "thermal temperature make zmx",
             Msg::MakeThermal,
@@ -448,6 +453,19 @@ impl App {
             {
                 ui.close();
                 *cmd = Some(Msg::Report);
+            }
+            if ui
+                .add_enabled(
+                    self.c.sys.summary.is_some(),
+                    egui::Button::new(tr("Element drawings (ISO 10110)…")),
+                )
+                .on_hover_text(tr(
+                    "Writes an ISO 10110 drawing of each custom element (catalog parts are left out) as one HTML file: section with dimensions, surface and material table, aspheric terms and departure from the best-fit sphere",
+                ))
+                .clicked()
+            {
+                ui.close();
+                *cmd = Some(Msg::Drawing);
             }
             if ui
                 .add_enabled(

@@ -130,3 +130,45 @@ pub(crate) fn warn_notes(notes: Vec<String>) {
         eprintln!("{}", lensbench_core::i18n::warning(n));
     }
 }
+
+/// catalog-search の表（メーカー・型番・種類・焦点距離・径・仕様・リンク）
+pub(crate) fn print_catalog_table(v: &Value) {
+    let rows = v["lenses"].as_array().cloned().unwrap_or_default();
+    let f = |x: &Value| {
+        x.as_f64()
+            .map(|x| format!("{x:.4}"))
+            .unwrap_or_else(|| "-".into())
+    };
+    say(&format!("{} item(s)", rows.len()));
+    for r in &rows {
+        let specs = r["specs"]
+            .as_object()
+            .map(|m| {
+                m.iter()
+                    .map(|(k, v)| match v {
+                        Value::String(t) => format!("{k}={t}"),
+                        o => format!("{k}={o}"),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .unwrap_or_default();
+        println!(
+            "{:<14} {:<16} {:<9} efl={:<10} d={:<8} {}{}{}",
+            r["vendor"].as_str().unwrap_or(""),
+            r["part"].as_str().unwrap_or(""),
+            lensbench_catalog::spec::row_category(r),
+            f(&r["efl"]),
+            f(&r["diameter"]),
+            specs,
+            r["url"]
+                .as_str()
+                .map(|u| format!(" {u}"))
+                .unwrap_or_default(),
+            r["error"]
+                .as_str()
+                .map(|e| lensbench_core::i18n::tr(&format!(" error: {e}")))
+                .unwrap_or_default(),
+        );
+    }
+}

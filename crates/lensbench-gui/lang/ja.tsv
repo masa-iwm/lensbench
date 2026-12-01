@@ -2331,3 +2331,6 @@ Global coordinates	グローバル座標
 System report (HTML)…	システムのレポート（HTML）…
 Writes the prescription, lenses, catalog parts, cardinal points, layout and main analyses as one HTML file (print it to PDF from a browser)	処方・レンズ・カタログ品・基点・レイアウトと主な解析を 1 つの HTML ファイルにエクスポートする（ブラウザーの印刷で PDF にできる）
 Wrote the system report to {}	システムのレポートを {} にエクスポートした
+Element drawings (ISO 10110)…	要素の図面（ISO 10110）…
+Writes an ISO 10110 drawing of each custom element (catalog parts are left out) as one HTML file: section with dimensions, surface and material table, aspheric terms and departure from the best-fit sphere	特注の要素ごとの ISO 10110 の図面を 1 つの HTML ファイルにエクスポートする（カタログ品は除く）: 寸法つきの断面図、面と材料の表、非球面の係数と最適球からのずれ
+Wrote {} element drawing(s) to {}	要素の図面 {} 枚を {} にエクスポートした

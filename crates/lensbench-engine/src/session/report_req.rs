@@ -75,3 +75,88 @@ pub(super) fn report(sess: &Session, r: &ReportReq) -> Result<Value, RpcErr> {
         "notes": rep.notes,
     }))
 }
+
+/// `drawing` の params: 書き出すファイル（.html か .svg）、題・日付、公差の設定（tolerance の JSON のオブジェクトか
+/// そのファイル）、カタログ品も描くか、描く要素の名前
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DrawingReq {
+    pub file: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tolerance: Option<Value>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub catalog: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub elements: Vec<String>,
+}
+
+impl DrawingReq {
+    pub(crate) fn parse(p: &Value) -> Result<DrawingReq, RpcErr> {
+        known_keys(
+            p,
+            &["file", "title", "date", "tolerance", "catalog", "elements"],
+        )?;
+        serde_json::from_value(p.clone()).map_err(|e| RpcErr::params(format!("drawing: {e}")))
+    }
+}
+
+/// drawing: 読み込んだ系の要素の図面（ISO 10110）を書く
+pub(super) fn drawing(sess: &Session, r: &DrawingReq) -> Result<Value, RpcErr> {
+    use crate::report::drawing as dr;
+    let path = sess.files.check_path(Path::new(&r.file), true)?;
+    let c = sess.current_full()?;
+    let blocks = sess
+        .served()
+        .as_ref()
+        .map(|x| x.blocks.clone())
+        .unwrap_or_default();
+    let parts = c
+        .src
+        .project()
+        .map(|p| crate::report::catalog_parts(p, &blocks))
+        .unwrap_or_default();
+    // 公差の設定はオブジェクトか、その JSON のファイル
+    let tolerance =
+        match &r.tolerance {
+            Some(Value::String(f)) => {
+                let p = sess.files.check_path(Path::new(f), false)?;
+                let t = lensbench_core::vfs::read_to_string(&p)
+                    .map_err(|e| RpcErr::app(format!("{}: {e}", p.display())))?;
+                Some(serde_json::from_str::<Value>(&t).map_err(|e| {
+                    RpcErr::params(format!("{} JSON can't be read: {e}", p.display()))
+                })?)
+            }
+            x => x.clone(),
+        };
+    let (vendors, reversed) = crate::load::tolerance_vendors_in(&c.src);
+    let o = dr::DrawingOptions {
+        title: r.title.clone(),
+        date: r.date.clone().unwrap_or_else(crate::report::today),
+        tolerance,
+        vendors,
+        reversed,
+        catalog: r.catalog,
+        only: r.elements.clone(),
+    };
+    let (v, notes) = dr::drawings(&c.sys, &parts, &o)?;
+    if v.is_empty() {
+        return Err(RpcErr::app(
+            "no elements to draw (catalog elements are drawn with catalog: true)",
+        ));
+    }
+    let title = if o.title.is_empty() {
+        c.sys.name.clone()
+    } else {
+        o.title.clone()
+    };
+    let written = dr::write_drawings(&path, &title, &v)?;
+    Ok(json!({
+        "written": written.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
+        "elements": v.iter().map(|d| json!({ "name": d.name, "surfaces": [d.first, d.last], "part": d.part })).collect::<Vec<_>>(),
+        "notes": notes,
+    }))
+}

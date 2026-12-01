@@ -1,6 +1,8 @@
 //! lensbench のコマンドライン。視野・波長の番号は OpticStudio と同じく 1 始まり。
 //!
-//! 引数の解釈・文字の出力を持ち、解析・系の読み方・serve の場と要求を運ぶ道（TCP・パイプ、[`lensbench_engine::serve`]）は lensbench-engine。実行ファイルの入口は `src/bin/lensbench.rs` で、[`main`] を呼ぶだけ（非公開版などは拡張の解析を [`lensbench_engine::register`] してから呼ぶ）。
+//! 引数の解釈・文字の出力を持ち、解析・系の読み方・serve の場と要求を運ぶ道（TCP・パイプ、[`lensbench_engine::serve`]）は lensbench-engine。
+//! 実行ファイルの入口は `src/bin/lensbench.rs` で、[`main`] を呼ぶだけ（非公開版などは拡張の解析を
+//! [`lensbench_engine::register`] してから呼ぶ）。
 #![allow(clippy::unwrap_used, clippy::panic)] // 入口の exe（計算の中身のクレートは検査の内）
 
 use std::io::Write as _;
@@ -385,6 +387,7 @@ enum Cmd {
         mech_detail: bool,
     },
     Report(Box<report_cmd::ReportArgs>),
+    Drawing(Box<report_cmd::DrawingArgs>),
     /// Make an encrypted coating model (LBCM 2) from measured tables (LBCT) taken with a set of model glasses
     // 保守の道具は一覧の最後に
     #[command(display_order = 900)]
@@ -601,6 +604,7 @@ impl Cmd {
             | Cmd::Convert { c, .. }
             | Cmd::Layout { c, .. } => Some(c),
             Cmd::Report(a) => Some(&mut a.c),
+            Cmd::Drawing(a) => Some(&mut a.c),
             Cmd::Analysis(a) => Some(&mut a.c),
             _ => None,
         }
@@ -668,48 +672,6 @@ fn verify(paths: &[PathBuf], ci: bool, json_out: bool) -> Result<(), AppError> {
         return Err(format!("{bad} of {} checks fail", reps.len()).into());
     }
     Ok(())
-}
-
-/// catalog-search の表（メーカー・型番・種類・焦点距離・径・仕様・リンク）
-fn print_catalog_table(v: &Value) {
-    let rows = v["lenses"].as_array().cloned().unwrap_or_default();
-    let f = |x: &Value| {
-        x.as_f64()
-            .map(|x| format!("{x:.4}"))
-            .unwrap_or_else(|| "-".into())
-    };
-    text_out::say(&format!("{} item(s)", rows.len()));
-    for r in &rows {
-        let specs = r["specs"]
-            .as_object()
-            .map(|m| {
-                m.iter()
-                    .map(|(k, v)| match v {
-                        Value::String(t) => format!("{k}={t}"),
-                        o => format!("{k}={o}"),
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            })
-            .unwrap_or_default();
-        println!(
-            "{:<14} {:<16} {:<9} efl={:<10} d={:<8} {}{}{}",
-            r["vendor"].as_str().unwrap_or(""),
-            r["part"].as_str().unwrap_or(""),
-            lensbench_catalog::spec::row_category(r),
-            f(&r["efl"]),
-            f(&r["diameter"]),
-            specs,
-            r["url"]
-                .as_str()
-                .map(|u| format!(" {u}"))
-                .unwrap_or_default(),
-            r["error"]
-                .as_str()
-                .map(|e| lensbench_core::i18n::tr(&format!(" error: {e}")))
-                .unwrap_or_default(),
-        );
-    }
 }
 
 /// 結果を標準出力に出す
@@ -941,6 +903,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             )
         }
         Cmd::Report(a) => (a.c.json, report_cmd::report(*a)?),
+        Cmd::Drawing(a) => (a.c.json, report_cmd::drawing(*a)?),
         Cmd::Optimize {
             c,
             vars,
@@ -1224,7 +1187,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             };
             let v = lensbench_engine::browse::search(&lens_catalog, &glass_dir, &q)?;
             if !json {
-                print_catalog_table(&v);
+                text_out::print_catalog_table(&v);
                 return Ok((false, Value::Null));
             }
             (json, v)

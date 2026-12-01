@@ -32,6 +32,7 @@ pub use session::{
     optimize_cancel, optimize_progress, preview, preview_layout, range_system, request,
     swap_cancel, swap_progress, tolerance_cancel, tolerance_progress, AnalyzeReq, Answer, Arrays,
     Bin, BrowseReq, CadStepReq, CallError, CatalogAddReq, CatalogEditReq, CatalogFillReq, Data,
-    Files, GetReq, GuiErr, GuiOpen, LayoutExportReq, LayoutReq, LoadHistory, LoadReq, PluginInput,
-    PluginReq, PluginValue, ReportReq, Request, SearchReq, Session, ThermalReq, TraceReq,
+    DrawingReq, Files, GetReq, GuiErr, GuiOpen, LayoutExportReq, LayoutReq, LoadHistory, LoadReq,
+    PluginInput, PluginReq, PluginValue, ReportReq, Request, SearchReq, Session, ThermalReq,
+    TraceReq,
 };
