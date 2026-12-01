@@ -3,7 +3,29 @@
 版を上げるときに読むための、使い方が変わる変更の一覧（新しい順）。細かい経緯は各 PR。版ごとのまとめは
 [CHANGELOG](https://github.com/masa-iwm/lensbench/blob/main/CHANGELOG.md)、版の付け方は [版の付け方](versioning.md)。
 
-## 次の版（v0.15.0 の後）
+## v0.15.0 の後・v0.16.0 まで
+
+### 結果が変わる所
+- fft の `psf`・`mtf`・`encircled`・`line-spread` など（と Huygens の既定の像の間隔）: 像の目盛りを参照球の上の位置で決める
+  （前は瞳の縁の光線の向きの差）。大きな焦点ずれの系で値が変わる（`encircled examples/projects/P1_tilted.json` の半径 1 mm の割合
+  0.829 → 0.611）。よく結像した系でも目盛りが 0.5〜1 %（球面収差の大きい系で 2〜3 %）変わり、MTF で最大 1.9e-2
+  `mtf`・`geo-mtf` などの遮断周波数（`cutoff`）と、そこから決める既定の周波数の並び（`freqs`）も同じ率で変わる。決まった周波数で
+  比べるなら `--freqs` を与える
+- `encircled`・`line-spread` の `method: huygens`: 自動のグリッドで瞳のグリッドが 256 を超える視野（スポットが回折よりずっと広い）は
+  幾何のスポットで数え、`warnings` に 1 行出す。Huygens のまま求めるには `image`・`pixel` を与える
+- `encircled`・`line-spread` の既定（fft）も、自動のグリッドで瞳のグリッドが 2048 を超える視野は幾何のスポットで数え、`warnings` に
+  1 行出す（v0.15.0 はメモリを多く使って FFT で求めていた。往復の見本 P4_double_pass・P14_tilted_spherical_double_pass など）。
+  `psf` などで自動の瞳のグリッドが 4096 を超えるときは誤りにする
+- `rms`・`rms-map` の `--polarization` の多色の波面: 波長の取り分を振幅の透過率の平均にした（前は光量の透過率。差は 1e-4 の桁）
+- 日本語の表示の `rms-map`・`full-field-aberration`・`transmission`・`transmission-fan` の注意の文（後ろの文も訳す。v0.15.0 だけ英語だった）
+
+### Rust の API
+- `lensbench_design` の `OptimizeParams` に `hammer`・`best_asphere`、差し替え探索の設定に `hammer` の欄を足した。構造体の式で作っている
+  コードは `None` を足す。MTF の設定に `show_diff_limit`、結果に `diffraction_limit`（`Option`）を足した
+
+### 出力に足した鍵
+- `mtf` の `diffraction_limit`（`--show-diff-limit` のとき）、`huygens-mtf` の `part`・`phase_unit`（`--part` を付けたとき）
+- `optimize` の結果の `hammer`・`best_asphere`（それぞれの設定を付けたとき）
 
 ## v0.14.0 の後・v0.15.0 まで
 
