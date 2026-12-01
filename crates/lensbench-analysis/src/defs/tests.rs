@@ -783,6 +783,29 @@ fn huygens_too_wide_spot_counts_geometric() {
     }
 }
 
+/// fft の像の目盛りは参照球の上の位置で決める: 大きな焦点ずれ（A0 を 5 mm、スポットは回折の数十倍）で、
+/// fft の包囲エネルギーの 50 %・80 % の半径が幾何と合う（光線の向きの差で決めると (R − δ) / R に縮んで 1 割ずれた）
+#[test]
+fn fft_scale_follows_the_reference_sphere() {
+    let s = crate::sweep::defocus(&a0(), 5.0).unwrap();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin();
+    let radius = |m: &str, frac: f64| -> f64 {
+        let e = a
+            .get("encircled")
+            .unwrap()
+            .run_typed(&cx, &json!({ "field": 1, "wave": 2, "method": m }))
+            .unwrap();
+        let c = &e.get::<super::EncircledOut>().unwrap().curves[0];
+        let k = c.fraction.iter().position(|&v| v >= frac).unwrap();
+        c.size[k]
+    };
+    for frac in [0.5, 0.8] {
+        let (f, g) = (radius("fft", frac), radius("geometric", frac));
+        assert!((f / g - 1.0).abs() < 0.03, "{frac}: fft {f} geometric {g}");
+    }
+}
+
 /// mtf・mtf-focus・mtf-field の part: 実部・虚部は絶対値と位相から決まり、軸上の回転対称な A0 は虚部 0。
 /// mtf-focus のずらし 0・mtf-field の視野 0 は mtf と同じ値。huygens・geometric では誤り
 #[test]

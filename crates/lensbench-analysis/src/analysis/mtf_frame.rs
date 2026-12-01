@@ -104,8 +104,10 @@ impl MtfFrame {
         };
         let jp = match r {
             Some(r) => {
+                // 参照球の上の位置で決まる向き（[`pupil_jacobian`] と同じ）
+                let dir = super::ref_dirs(s, field, &r)?;
                 let d = |i: usize, k: usize, c: [f64; 2]| {
-                    let (a, b) = (r.rays[i].lmn, r.rays[k].lmn);
+                    let (a, b) = (dir[i], dir[k]);
                     0.5 * ((a[0] - b[0]) * c[0] + (a[1] - b[1]) * c[1])
                 };
                 [[d(0, 1, e), d(2, 3, e)], [d(0, 1, f), d(2, 3, f)]]

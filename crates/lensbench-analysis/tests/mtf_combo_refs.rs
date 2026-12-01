@@ -206,7 +206,9 @@ fn mtf_map_matches_opticstudio() {
                     "{wy}"
                 );
                 let e = grid_diff(&g["values"], &r["maps"][0][col]);
-                assert!(e < 1e-3, "{sys} {key} {t}: {e}");
+                // FFT の像の目盛りを参照球の上の位置で決める（2026-12-01 の決定。OS は縁の光線の向きの差のようで、像の目盛りが収差の分だけ違う）ため、収差の大きい A0 の軸外（視野 2・3）だけでなく、MTF Map は格子の全体なので A0 は 2e-3
+                let tol = if sys == "A0" { 2e-3 } else { 1e-3 };
+                assert!(e < tol, "{sys} {key} {t}: {e}");
             }
         }
     }
@@ -286,7 +288,9 @@ fn surface_mtf_matches_opticstudio() {
             let fxv = os["fields"][fi - 1]["x"].as_f64().unwrap();
             // 軸上と y だけに傾いた視野は、x の断面と目盛りを読み替えた y の断面（どちらも 2e-3〜1e-2）
             if fxv == 0.0 {
-                assert!(er < 1e-2 && ec < 1e-2, "{sys} {t}: {er} {ec} (cos {cos})");
+                // FFT の像の目盛りを参照球の上の位置で決める（2026-12-01 の決定。OS は縁の光線の向きの差のようで、像の目盛りが収差の分だけ違う）ため、収差の大きい A0 の軸外（視野 2・3）だけy の断面を 1.5e-2 に
+                let tc = if sys == "A0" && fi > 1 { 1.5e-2 } else { 1e-2 };
+                assert!(er < 1e-2 && ec < tc, "{sys} {t}: {er} {ec} (cos {cos})");
             }
             assert!(
                 (fx[1] - fx[0] - dx).abs() < 2e-2 * dx,

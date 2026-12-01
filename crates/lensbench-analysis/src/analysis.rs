@@ -82,7 +82,8 @@ pub fn pupil_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]
         false,
     )?;
     let jm = if (0..4).all(|i| r.traced(i)) {
-        let d = |i: usize, j: usize, c: usize| 0.5 * (r.rays[i].lmn[c] - r.rays[j].lmn[c]);
+        let dir = ref_dirs(s, field, &r)?;
+        let d = |i: usize, j: usize, c: usize| 0.5 * (dir[i][c] - dir[j][c]);
         [[d(0, 1, 0), d(2, 3, 0)], [d(0, 1, 1), d(2, 3, 1)]]
     } else {
         pupil_jacobian_inner(s, field, w)?
@@ -93,6 +94,54 @@ pub fn pupil_jacobian(s: &System, field: FieldSel, w: usize) -> Result<[[f64; 2]
         notimpl!("MTF: the image space aperture is 0 (afocal?)");
     }
     Ok(jm)
+}
+
+/// 光線 r の、参照球の上の点から参照の主光線の像点（球の中心）へ向かう向き（[`pupil_jacobian`] の傾きに使う）。
+/// FFT の PSF の核 exp(−2πi x·ΔL / λ) の ΔL は参照球の上の点の位置で決まる向きで、光線の向きではない。収差が無ければ
+/// 両者は同じだが、大きな焦点ずれでは光線は本当の焦点へ向かうので、光線の向きの差では像の目盛りが (R − δ) / R に縮む
+/// （R は参照球の半径、δ は焦点ずれ）。参照球が無い（無限遠の基準）ときは光線の向きのまま
+pub(crate) fn ref_dirs(
+    s: &System,
+    field: FieldSel,
+    r: &lensbench_core::system::Trace,
+) -> Result<Vec<V3>> {
+    let ray_dirs = || (0..r.rays.len()).map(|i| r.rays[i].lmn).collect();
+    let c = s.try_trace(field, &[0.0], &[0.0], Some(s.primary), None, false)?;
+    if !c.traced(0) {
+        return Ok(ray_dirs());
+    }
+    let (pc, kc) = (c.rays[0].xyz, c.rays[0].lmn);
+    let lensbench_core::pupil::RefSurface::Sphere {
+        center,
+        radius,
+        sign,
+    } = lensbench_core::pupil::RefSurface::of(s, pc, kc)
+    else {
+        return Ok(ray_dirs());
+    };
+    let mut out = Vec::with_capacity(r.rays.len());
+    for ray in &r.rays {
+        let (q, k) = (ray.xyz, ray.lmn);
+        let dd = sub(q, center);
+        let b = dot(dd, k);
+        let cc = dot(dd, dd) - radius * radius;
+        let disc = b * b - cc;
+        if !(disc >= 0.0) {
+            return Ok(ray_dirs());
+        }
+        let t = if sign > 0.0 {
+            -b - disc.sqrt()
+        } else {
+            -b + disc.sqrt()
+        };
+        let on = add(q, scale(k, t));
+        let mut v = scale(sub(center, on), 1.0 / radius);
+        if dot(v, k) < 0.0 {
+            v = scale(v, -1.0);
+        }
+        out.push(v);
+    }
+    Ok(out)
 }
 
 /// アフォーカル像空間の [`pupil_jacobian`]: 像の座標は角度 θ [単位]、ビームの幅 X [mm] とすると

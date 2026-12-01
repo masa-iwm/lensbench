@@ -32,6 +32,8 @@
 //! - 幾何 MTF: 7.5e-3（多くは 3e-3 以下）。
 //! - FFT PSF: 瞳 128 の中心 32×32 を最大比で、max(0.03, OS の瞳 64 と 128 の差)。OS の PSF は瞳の標本化で
 //!   動き（瞳 64→128 で 2〜8%）、lensbench との差はそれより小さい。
+//! - FFT の MTF・PSF（スルーフォーカス・MTF vs 視野を含む）は、像の目盛りを参照球の上の位置で決める（2026-12-01 の決定。OpticStudio は
+//!   縁の光線の向きの差に当たる目盛り）ので、上の許容差を 2.5 倍（B2 は 4.5 倍、PSF は 2 倍まで）にする（`ref_sphere_scale`）。
 //! - D4（収差が大きく MTF の照合でも OS の sampling で値が動いた系）は MTF 系の許容差を 1.5 倍、幾何 MTF は外す
 //!   （OS の多色の幾何 MTF は低い周波数で振れ、高い周波数（焦線）でも合わない）。D4 の FFT PSF は瞳 512・像 1024
 //!   で取り直した基準（os_s64_vs_s128 の中身は瞳 256 と 512 の差）で照合し、視野 3 だけ外す（PSF が像の格子
@@ -114,6 +116,17 @@ fn cases(refs: &Path, only: Option<&str>) -> Vec<(String, Value)> {
         .collect()
 }
 
+/// FFT の像の目盛りを参照球の上の位置で決める（2026-12-01 の決定）ための許容差の倍率。OpticStudio は瞳の縁の
+/// 光線の向きの差に当たる目盛りのようで、縁の光線の横収差の分だけ目盛りが違う（A 系・B 系で 0.5〜1 %、球面収差の大きい B2 で
+/// 2〜3 %）。FFT の MTF・PSF の照合だけにかける（幾何 MTF・RMS は目盛りを使わない）
+fn ref_sphere_scale(name: &str) -> f64 {
+    if name == "B2" {
+        4.5
+    } else {
+        2.5
+    }
+}
+
 /// MTF 系の許容差の倍率
 fn mtf_scale(name: &str) -> f64 {
     if name == "D4" {
@@ -165,7 +178,7 @@ pub fn fft_mtf(refs: &Path, glass: &[PathBuf], only: Option<&str>) -> Vec<String
     let mut bad = Vec::new();
     for name in systems_with(refs, "mtf.json", only) {
         let r = read(&refs.join(&name).join("mtf.json"));
-        let tol = r["tolerance"].as_f64().unwrap();
+        let tol = r["tolerance"].as_f64().unwrap() * ref_sphere_scale(&name);
         let w = mtf_worst(&load(refs, glass, &name), &r);
         eprintln!("{name}: max |MTF − OpticStudio| = {w:.2e}（許容 {tol}）");
         if !(w <= tol) {
@@ -189,7 +202,7 @@ pub fn mtf_weights(refs: &Path, glass: &[PathBuf]) -> Vec<String> {
         Ok(())
     })
     .unwrap();
-    let tol = r["tolerance"].as_f64().unwrap();
+    let tol = r["tolerance"].as_f64().unwrap() * ref_sphere_scale("A0");
     let mut bad = Vec::new();
     let w = mtf_worst(&s, &r);
     if !(w <= tol) {
@@ -240,7 +253,8 @@ pub fn through_focus(refs: &Path, glass: &[PathBuf], only: Option<&str>) -> Vec<
                 continue;
             }
             let k = it["freq"].as_u64().unwrap() as usize;
-            let tol = if k == 3 { 1.5e-2 } else { 5e-3 } * mtf_scale(&name);
+            let tol =
+                if k == 3 { 1.5e-2 } else { 5e-3 } * mtf_scale(&name) * ref_sphere_scale(&name);
             let dz = nums(&it["dz"]);
             let m = sweep::through_focus_mtf(
                 &s,
@@ -306,7 +320,7 @@ pub fn mtf_vs_field(refs: &Path, glass: &[PathBuf], only: Option<&str>) -> Vec<S
         let fm = &r["mtf_vs_field"];
         let nn = fm["nodes"].as_u64().unwrap() as usize;
         let nodes = sweep::steps01(nn);
-        let tol = 5e-3 * mtf_scale(&name);
+        let tol = 5e-3 * mtf_scale(&name) * ref_sphere_scale(&name);
         let mut worst: f64 = 0.0;
         for it in fm["series"].as_array().unwrap() {
             let f = it["freq"].as_f64().unwrap();
@@ -523,7 +537,8 @@ pub fn fft_psf(refs: &Path, glass: &[PathBuf], only: Option<&str>) -> Vec<String
                     e = e.max((g.i[i0 + i][j0 + j] * scale - want[[i, j]] as f64).abs());
                 }
             }
-            let tol = it["os_s64_vs_s128"].as_f64().unwrap().max(0.03);
+            let tol =
+                it["os_s64_vs_s128"].as_f64().unwrap().max(0.03) * ref_sphere_scale(&name).min(2.0);
             worst = worst.max(e / tol);
             if !(e <= tol) {
                 bad.push(format!("{name} {key}: {e:.3} > {tol:.3}"));
