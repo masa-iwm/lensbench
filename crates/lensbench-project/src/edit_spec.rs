@@ -354,6 +354,8 @@ pub enum EditOp {
     AddSolve(SolveOp<Ref>),
     /// 円錐係数・半直径・機械半径・面タイプのパラメータのマクロのソルブを置く
     AddMacroSolve(MacroSolveOp<Ref>),
+    /// 円錐係数・半直径・機械半径・面タイプのパラメータのマクロのソルブを外す（what は k・semi・mech・p1 …）
+    RemoveMacroSolve { surface: Ref, what: String },
     /// ソルブを外す
     RemoveSolve {
         surface: Ref,
@@ -489,6 +491,8 @@ pub enum SurfaceOp {
     AddMacroSolve(MacroSolveOp<BlockRef>),
     /// ピックアップを置く
     AddPickup(PickupOp<BlockRef>),
+    /// マクロのソルブを外す（what は k・semi・mech・p1 …）
+    RemoveMacroSolve { surface: BlockRef, what: String },
     /// ソルブを外す
     RemoveSolve {
         surface: BlockRef,
@@ -513,6 +517,9 @@ impl SurfaceOp {
             SurfaceOp::RemoveSolve { surface, what } => {
                 f(surface)?.map(|surface| EditOp::RemoveSolve { surface, what })
             }
+            SurfaceOp::RemoveMacroSolve { surface, what } => {
+                f(surface)?.map(|surface| EditOp::RemoveMacroSolve { surface, what })
+            }
             SurfaceOp::RemovePickup { dst, what } => {
                 f(dst)?.map(|dst| EditOp::RemovePickup { dst, what })
             }
@@ -527,6 +534,7 @@ impl SurfaceOp {
             SurfaceOp::AddMacroSolve(x) => &mut x.surface,
             SurfaceOp::AddPickup(x) => &mut x.dst,
             SurfaceOp::RemoveSolve { surface, .. } => surface,
+            SurfaceOp::RemoveMacroSolve { surface, .. } => surface,
             SurfaceOp::RemovePickup { dst, .. } => dst,
         }
     }
@@ -549,6 +557,7 @@ impl SurfaceOp {
             SurfaceOp::AddMacroSolve(_) => "add_macro_solve",
             SurfaceOp::AddPickup(_) => "add_pickup",
             SurfaceOp::RemoveSolve { .. } => "remove_solve",
+            SurfaceOp::RemoveMacroSolve { .. } => "remove_macro_solve",
             SurfaceOp::RemovePickup { .. } => "remove_pickup",
         }
     }

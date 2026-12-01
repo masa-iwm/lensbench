@@ -52,7 +52,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   `fields` の名前が面の値の名前に無ければ、serve の `set_surface_data` と同じ面のデータの項目（`ap`・`before`・`zern` など）として当てる。
   カタログの玉は型番のまま上書きを持てる。id の無いブロックにも書ける。GUI の面の表で組合せの玉の面を変えると、これで保存される
 - 面の絞り・ソルブ・ピックアップ（ブロックの `surface_ops`）: serve の `edit` の `set_stop`・`add_solve`・`add_macro_solve`・`add_pickup`・`remove_solve`・
-  `remove_pickup` と同じ形で、当てる面（`surface`・`dst`）はそのブロックの面の番号（`surface_edits` と同じ数え方。往復するブロックは
+  `remove_macro_solve`・`remove_pickup` と同じ形で、当てる面（`surface`・`dst`）はそのブロックの面の番号（`surface_edits` と同じ数え方。往復するブロックは
   往路の面）。参照する面（`src`・`other`）は、ほかのブロックの面 `{"block": "L1", "surface": 0}` か、展開したシステムの面の番号・名前。
   座標ブレークは `{"block": "S3", "surface": 0, "coordbrk": true}`（ブロックの座標ブレークだけを数えた番号。`dst` も、自分のブロックでもこの形）で指す。
   ミラーの `back` で戻る復路の面は `{"block": "L1", "surface": 0, "back": true}`（番号は往路と同じ。復路は逆の順に通る）で指し、
@@ -63,7 +63,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   {"op": "add_pickup", "dst": 1, "src": {"block": "L1", "surface": 0}, "what": "c", "scale": -1}]`。
   `surface_edits` の後に、ブロックの順に当てる。`set_stop` があれば絞りのブロックは無くてよい（あれば絞りは面に移る）。
   状態で外したブロック・通らない経路のブロックの上書き・操作は当てない。参照するほかのブロックが無ければ当てずに注意を出す。
-  `remove_solve`・`remove_pickup` はブロックの元（.zmx など）にあるソルブ・ピックアップを外す
+  `remove_solve`・`remove_macro_solve`・`remove_pickup` はブロックの元（.zmx など）にあるソルブ・ピックアップを外す
   （値はそのまま残る。外すものが無ければ当てずに注意）。GUI の面の表で組合せの玉の元のソルブを外すと、これで保存される
 
 ## システムの値（視野・像面・物体・アフォーカル・瞳・環境）

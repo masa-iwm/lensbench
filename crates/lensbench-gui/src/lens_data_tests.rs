@@ -619,6 +619,7 @@ fn drive_glasses(
             glasses_loaded: true,
             coats: glasses,
             groups: &[],
+            macros: &[],
         };
         // 修飾キーは押しているキーのもの（表は i.modifiers を見る）
         let modifiers = events

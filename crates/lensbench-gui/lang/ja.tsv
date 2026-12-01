@@ -323,7 +323,6 @@ Surface outside the combination elements (only the thickness of the leading stop
 Coating	コーティング
 The spacing must be 0 or more	間隔は 0 以上
 Changed in Lens Data: {}	面の表で変えた値 {} 件
-Press Enter or click outside to apply. Aperture is "None" or {"Circular": {"min": 0, "max": 5, "dx": 0, "dy": 0}}; tilt/decenter is {"d": [dx, dy, tx, ty, tz], "order": 0} (after: "None", "Reverse" or {"Tilt": …})	Enter・欄の外のクリックで決めます。開口は "None" か {"Circular": {"min": 0, "max": 5, "dx": 0, "dy": 0}}、チルト・偏心は {"d": [dx, dy, tx, ty, tz], "order": 0}（後は "None"・"Reverse"・{"Tilt": …}）
 {} surfaces	{} 面
 Ignore this surface	この面を無視
 Offset	オフセット
@@ -1913,7 +1912,6 @@ Used by the glass substitution of the optimization when it sets no candidate fil
 Relative cost	相対価格
 An upper limit of 0 or less is not checked. Melt glasses are always excluded	上限が 0 以下の性質は確かめません。溶解の硝材はいつも除きます
 ZPL macros	ZPL マクロ
-The macros called by the macro solves. Solves refer to them by position and name, so only the text is edited here	マクロのソルブが呼ぶマクロです。ソルブは並びの番号と名前で指すので、ここでは文だけを変えます
 Glasses never used as candidates (comma-separated; NAME@CATALOG for one catalog's glass). A current glass that fails the filter is always replaced	候補にしない硝材（カンマ区切り。名前@カタログ でそのカタログのものだけ）。絞り込みに合わない今の硝材は必ず置き換えます
 Closeness steps	近さの刻み
 Candidates are the nearest in (Δnd / nd step)² + (Δvd / vd step)² (+ (ΔPgF / ΔPgF step)² when given)	候補は (Δnd / nd の刻み)² + (Δvd / vd の刻み)²（ΔPgF の刻みを入れれば + (ΔPgF / ΔPgF の刻み)²）の近い順
@@ -2375,3 +2373,28 @@ Wrote the system report to {}	システムのレポートを {} にエクスポ�
 Element drawings (ISO 10110)…	要素の図面（ISO 10110）…
 Writes an ISO 10110 drawing of each custom element (catalog parts are left out) as one HTML file: section with dimensions, surface and material table, aspheric terms and departure from the best-fit sphere	特注の要素ごとの ISO 10110 の図面を 1 つの HTML ファイルにエクスポートする（カタログ品は除く）: 寸法つきの断面図、面と材料の表、非球面の係数と最適球からのずれ
 Wrote {} element drawing(s) to {}	要素の図面 {} 枚を {} にエクスポートした
+Arm width	腕の幅
+Arms	腕の数
+Decenter, then tilt	偏心してからチルト
+Tilt, then decenter	チルトしてから偏心
+Elliptical	楕円
+Floating	浮動
+Max radius	最大半径
+Min radius	最小半径
+Press Enter or click outside to apply the text fields. Shape data is JSON (see All fields)	字の欄は Enter・欄の外のクリックで決めます。形のデータは JSON（全項目を参照）
+Reverse the before	前を戻す
+Tilt/decenter before the surface	面の前でチルト・偏心する
+Values	値
+Tilt order	チルト・偏心の順序
+Choose the macro of the solve	ソルブのマクロを選んでください
+Macro	マクロ
+The macros called by the macro solves (set a macro solve from the cell menu of the Lens Data table). Renaming also renames it in the solves	マクロのソルブが呼ぶマクロ（マクロのソルブはレンズデータの表のセルのメニューで付ける）。名前を変えるとソルブの指す名前も変わる
+Delete the macro	マクロを消す
+{} solves use this macro (remove them first)	{} 個のソルブがこのマクロを使っています（先に外してください）
++ Add macro	+ マクロを足す
+Macro name	マクロの名前
+A macro name must not be empty or contain "	マクロの名前は空にせず、「"」を入れないでください
+The macro name {} is used	マクロの名前 {} は使われています
+Macro solve	マクロのソルブ
++ Make macro solve	+ マクロのソルブにする
+macro {}	マクロ {}

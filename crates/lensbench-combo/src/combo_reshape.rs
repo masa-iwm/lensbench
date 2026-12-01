@@ -341,6 +341,7 @@ fn for_each_ref(o: &mut SurfaceOp, f: &mut dyn FnMut(&mut BlockRef)) {
             f(&mut s.src);
         }
         SurfaceOp::RemoveSolve { surface, .. } => f(surface),
+        SurfaceOp::RemoveMacroSolve { surface, .. } => f(surface),
         SurfaceOp::RemovePickup { dst, .. } => f(dst),
     }
 }

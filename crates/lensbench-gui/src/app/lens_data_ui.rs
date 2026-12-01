@@ -138,7 +138,15 @@ impl Core {
             })
             .collect();
         let coats = self.p.ld.coats.clone();
+        let macros: Vec<String> = self
+            .doc
+            .combo
+            .macros
+            .iter()
+            .filter_map(|m| m["name"].as_str().map(str::to_string))
+            .collect();
         let ctx = lens_data::Ctx {
+            macros: &macros,
             groups: &groups,
             glasses: &self.ld_glasses,
             glasses_loaded: self.browser.loaded && !self.browser.glasses_pending,

@@ -592,6 +592,7 @@ fn map_refs(o: &mut SurfaceOp, f: &dyn Fn(&mut BlockRef) -> bool) -> bool {
         SurfaceOp::AddSolve(s) => f(&mut s.surface) && s.other.as_mut().is_none_or(f),
         SurfaceOp::AddPickup(s) => f(&mut s.dst) && f(&mut s.src),
         SurfaceOp::RemoveSolve { surface, .. } => f(surface),
+        SurfaceOp::RemoveMacroSolve { surface, .. } => f(surface),
         SurfaceOp::RemovePickup { dst, .. } => f(dst),
     }
 }

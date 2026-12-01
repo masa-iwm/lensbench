@@ -3,7 +3,8 @@
 //! 種類・曲率半径・厚さ・硝材・膜・半径・コーニック・面タイプのパラメータ・ソルブ・ピックアップ・絞り・無視は
 //! 面の表で変える（OpticStudio の Lens Data のように。屈折率のずれ dn・分散の変化 disp・複屈折は硝材のセルの [...]）。
 //! ここは表に出ない面タイプの非球面と、
-//! 開口・面の前後の傾き偏心・面タイプの形のデータ（Zernike・Grid Sag・Binary 2・Cylinder Fresnel・GRIN・利用者定義の面）を JSON で。
+//! 開口（種類と数）・面の前後の傾き偏心（5 つの数と順序）の専用の欄と、面タイプの形のデータ（Zernike・Grid Sag・Binary 2・
+//! Cylinder Fresnel・GRIN・利用者定義の面）を JSON で。
 //! 値は serve の `surface_data` で読み、「全項目（JSON）」では面のデータをそのまま書き換えられる。書き換えは [`Act`] で GUI に返す。
 
 use std::collections::HashMap;
@@ -48,9 +49,6 @@ pub(crate) fn zmx_type(typ: &str) -> &'static str {
 
 /// JSON で書き換える面のデータの項目（名前、表示名）
 const JSON_ITEMS: &[(&str, &str)] = &[
-    ("ap", n_("Aperture")),
-    ("before", n_("Tilt/decenter before")),
-    ("after", n_("Tilt/decenter after")),
     ("zern", n_("Zernike terms")),
     ("grid", n_("Grid Sag grid")),
     ("bin2", n_("Binary 2 phase")),
@@ -85,6 +83,226 @@ impl Inspector {
         self.bufs.clear();
         self.all = None;
     }
+}
+
+/// 開口の種類（serde の名前、表示名、数の欄の名前）
+const AP_KINDS: &[(&str, &str, &[&str])] = &[
+    ("None", n_("None"), &[]),
+    (
+        "Circular",
+        n_("Circular aperture"),
+        &["min", "max", "dx", "dy"],
+    ),
+    (
+        "Obsc",
+        n_("Circular obscuration"),
+        &["min", "max", "dx", "dy"],
+    ),
+    ("Rect", n_("Rectangular"), &["hx", "hy", "dx", "dy"]),
+    ("Ellipse", n_("Elliptical"), &["hx", "hy", "dx", "dy"]),
+    ("Spider", n_("Spider"), &["width", "arms", "dx", "dy"]),
+    ("Floating", n_("Floating"), &["semi"]),
+];
+
+/// 開口の数の欄の表示名
+fn ap_field_label(k: &str) -> &'static str {
+    match k {
+        "min" => n_("Min radius"),
+        "max" => n_("Max radius"),
+        "dx" => n_("Decenter x"),
+        "dy" => n_("Decenter y"),
+        "hx" => n_("Half width x"),
+        "hy" => n_("Half width y"),
+        "width" => n_("Arm width"),
+        "arms" => n_("Arms"),
+        _ => n_("Semi-diameter"),
+    }
+}
+
+/// 開口の値（"None" か {種類: {欄: 値}}）の種類と欄の値
+fn ap_parts(v: &Value) -> (&'static str, Map<String, Value>) {
+    for (k, _, _) in AP_KINDS {
+        if v.as_str() == Some(k) {
+            return (k, Map::new());
+        }
+        if let Some(Value::Object(o)) = v.get(*k) {
+            return (k, o.clone());
+        }
+    }
+    ("None", Map::new())
+}
+
+/// 種類 kind の開口の値。欄は vals、無い欄は種類を替える前の値 semi（半径・半幅）か 0
+pub(crate) fn ap_value(kind: &str, vals: &Map<String, Value>, semi: f64) -> Value {
+    let Some((_, _, keys)) = AP_KINDS.iter().find(|a| a.0 == kind) else {
+        return json!("None");
+    };
+    if keys.is_empty() {
+        return json!(kind);
+    }
+    let mut o = Map::new();
+    for k in *keys {
+        let def = match *k {
+            "max" | "hx" | "hy" | "semi" => semi,
+            "arms" => 4.0,
+            "width" => semi / 10.0,
+            _ => 0.0,
+        };
+        let x = vals.get(*k).and_then(Value::as_f64).unwrap_or(def);
+        o.insert(
+            k.to_string(),
+            if *k == "arms" {
+                json!(x.max(1.0).round() as u64)
+            } else {
+                json!(x)
+            },
+        );
+    }
+    json!({ kind: o })
+}
+
+/// 開口の欄（種類と数）。変えたら新しい開口の値。semi は面の半直径（種類を替えたときの既定）
+fn ap_ui(ui: &mut Ui, dj: usize, cur: &Value, semi: f64) -> Option<Value> {
+    let (kind, mut vals) = ap_parts(cur);
+    let mut k = kind;
+    let mut changed = false;
+    ui.vertical(|ui| {
+        egui::ComboBox::from_id_salt(("ap_kind", dj))
+            .selected_text(tr(AP_KINDS
+                .iter()
+                .find(|a| a.0 == k)
+                .map_or("None", |a| a.1)))
+            .show_ui(ui, |ui| {
+                for (name, label, _) in AP_KINDS {
+                    ui.selectable_value(&mut k, name, tr(label));
+                }
+            })
+            .response
+            .accessible_name(tr("Aperture"));
+        if k != kind {
+            changed = true;
+            // 前の種類の大きさを引き継ぐ（円の最大半径 ↔ 半幅）
+            let size = ["max", "hx", "semi"]
+                .iter()
+                .find_map(|x| vals.get(*x).and_then(Value::as_f64));
+            vals = ap_parts(&ap_value(k, &Map::new(), size.unwrap_or(semi))).1;
+        }
+        let keys = AP_KINDS.iter().find(|a| a.0 == k).map_or(&[][..], |a| a.2);
+        ui.horizontal_wrapped(|ui| {
+            for key in keys {
+                let mut x = vals.get(*key).and_then(Value::as_f64).unwrap_or(0.0);
+                let name = tr(ap_field_label(key));
+                ui.label(RichText::new(name).small());
+                let r = ui
+                    .add(crate::widgets::Num::new(&mut x).max_decimals(8))
+                    .accessible_name(name);
+                if r.changed() {
+                    vals.insert(key.to_string(), json!(x));
+                    changed = true;
+                }
+            }
+        });
+    });
+    changed.then(|| ap_value(k, &vals, semi))
+}
+
+/// 傾き偏心の値 {"d": [dx, dy, tx, ty, tz], "order": 0|1}
+pub(crate) fn tilt_value(d: [f64; 5], order: u8) -> Value {
+    json!({ "d": d, "order": order })
+}
+
+/// 傾き偏心の 5 つの数と順序の欄（id_salt で区別）。変えたら新しい値
+fn tilt_fields(ui: &mut Ui, salt: (&'static str, usize), cur: &Value) -> Option<([f64; 5], u8)> {
+    let mut d: [f64; 5] = std::array::from_fn(|i| cur["d"][i].as_f64().unwrap_or(0.0));
+    let mut order = cur["order"].as_u64().unwrap_or(0) as u8;
+    let mut changed = false;
+    ui.horizontal_wrapped(|ui| {
+        for (i, n) in ["dx", "dy", "tx", "ty", "tz"].iter().enumerate() {
+            let unit = if i < 2 { "" } else { "°" };
+            let r = ui
+                .add(
+                    crate::widgets::Num::new(&mut d[i])
+                        .max_decimals(8)
+                        .prefix(format!("{n} "))
+                        .suffix(unit),
+                )
+                .accessible_name(format!("{} {n}", tr(salt.0)));
+            changed |= r.changed();
+        }
+        egui::ComboBox::from_id_salt((salt.0, salt.1, "order"))
+            .selected_text(if order == 0 {
+                tr("Decenter, then tilt")
+            } else {
+                tr("Tilt, then decenter")
+            })
+            .show_ui(ui, |ui| {
+                changed |= ui
+                    .selectable_value(&mut order, 0, tr("Decenter, then tilt"))
+                    .changed();
+                changed |= ui
+                    .selectable_value(&mut order, 1, tr("Tilt, then decenter"))
+                    .changed();
+            })
+            .response
+            .accessible_name(format!("{} {}", tr(salt.0), tr("Tilt order")));
+    });
+    changed.then_some((d, order))
+}
+
+/// 面の前の傾き偏心の欄（無し・有り）。変えたら新しい before の値（無しは null）
+fn before_ui(ui: &mut Ui, dj: usize, cur: &Value) -> Option<Value> {
+    let mut on = cur.is_object();
+    let was = on;
+    let mut out = None;
+    ui.vertical(|ui| {
+        ui.checkbox(&mut on, tr("Tilt/decenter before the surface"));
+        if on != was {
+            out = Some(if on {
+                tilt_value([0.0; 5], 0)
+            } else {
+                Value::Null
+            });
+        }
+        if on && was {
+            if let Some((d, o)) = tilt_fields(ui, ("Tilt/decenter before", dj), cur) {
+                out = Some(tilt_value(d, o));
+            }
+        }
+    });
+    out
+}
+
+/// 面の後の傾き偏心の欄（無し・前を戻す・値）。変えたら新しい after の値
+fn after_ui(ui: &mut Ui, dj: usize, cur: &Value) -> Option<Value> {
+    let kind = match cur {
+        Value::String(s) if s == "Reverse" => 1,
+        Value::Object(o) if o.contains_key("Tilt") => 2,
+        _ => 0,
+    };
+    let mut k = kind;
+    let mut out = None;
+    ui.vertical(|ui| {
+        ui.horizontal(|ui| {
+            for (i, l) in [tr("None"), tr("Reverse the before"), tr("Values")]
+                .iter()
+                .enumerate()
+            {
+                ui.selectable_value(&mut k, i, *l);
+            }
+        });
+        if k != kind {
+            out = Some(match k {
+                1 => json!("Reverse"),
+                2 => json!({ "Tilt": tilt_value([0.0; 5], 0) }),
+                _ => json!("None"),
+            });
+        } else if k == 2 {
+            if let Some((d, o)) = tilt_fields(ui, ("Tilt/decenter after", dj), &cur["Tilt"]) {
+                out = Some(json!({ "Tilt": tilt_value(d, o) }));
+            }
+        }
+    });
+    out
 }
 
 /// 複屈折材の板の欄（入口: mode・結晶軸、出口）。変えたら面のデータの bire の値（ne は材料「名前-E」から作り直す）
@@ -262,6 +480,26 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
                 }
                 ui.end_row();
             }
+            // 開口・前後の傾き偏心は専用の欄
+            let semi = d["semi"]
+                .as_f64()
+                .filter(|x| x.is_finite() && *x > 0.0)
+                .unwrap_or(1.0);
+            label(ui, tr("Aperture"));
+            if let Some(x) = ap_ui(ui, dj, &d["ap"], semi) {
+                data.insert("ap".into(), x);
+            }
+            ui.end_row();
+            label(ui, tr("Tilt/decenter before"));
+            if let Some(x) = before_ui(ui, dj, &d["before"]) {
+                data.insert("before".into(), x);
+            }
+            ui.end_row();
+            label(ui, tr("Tilt/decenter after"));
+            if let Some(x) = after_ui(ui, dj, &d["after"]) {
+                data.insert("after".into(), x);
+            }
+            ui.end_row();
             // JSON の項目（値のあるものと、その面タイプで使うもの）
             for (key, name) in JSON_ITEMS {
                 let used = match *key {
@@ -291,7 +529,7 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
         });
     ui.label(
         RichText::new(tr(
-            "Press Enter or click outside to apply. Aperture is \"None\" or {\"Circular\": {\"min\": 0, \"max\": 5, \"dx\": 0, \"dy\": 0}}; tilt/decenter is {\"d\": [dx, dy, tx, ty, tz], \"order\": 0} (after: \"None\", \"Reverse\" or {\"Tilt\": …})",
+            "Press Enter or click outside to apply the text fields. Shape data is JSON (see All fields)",
         ))
         .small()
         .color(weak),
@@ -371,5 +609,45 @@ mod tests {
         assert!(parse_nums("1, x").is_err());
         assert_eq!(nums_text(&json!([0.0, 1e-6])), "0, 0.000001");
         assert_eq!(full(0.1 + 0.2), "0.30000000000000004");
+    }
+
+    /// 開口の値は core の形で読める。種類を替えると大きさを引き継ぎ、無い欄は既定
+    #[test]
+    fn aperture_and_tilt_values_read_back() {
+        use lensbench_core::surface::{After, Aperture, Tilt};
+        let v = ap_value("Circular", &Map::new(), 5.0);
+        let a: Aperture = serde_json::from_value(v.clone()).unwrap();
+        assert_eq!(
+            a,
+            Aperture::Circular {
+                min: 0.0,
+                max: 5.0,
+                dx: 0.0,
+                dy: 0.0
+            }
+        );
+        let (k, o) = ap_parts(&v);
+        assert_eq!(k, "Circular");
+        assert_eq!(o["max"], 5.0);
+        let s: Aperture = serde_json::from_value(ap_value("Spider", &Map::new(), 10.0)).unwrap();
+        assert_eq!(
+            s,
+            Aperture::Spider {
+                width: 1.0,
+                arms: 4,
+                dx: 0.0,
+                dy: 0.0
+            }
+        );
+        assert_eq!(ap_value("None", &Map::new(), 1.0), json!("None"));
+        assert_eq!(ap_parts(&json!("None")).0, "None");
+        for (k, _, _) in AP_KINDS {
+            let _: Aperture = serde_json::from_value(ap_value(k, &Map::new(), 2.0))
+                .unwrap_or_else(|e| panic!("{k}: {e}"));
+        }
+        let t: Tilt = serde_json::from_value(tilt_value([1.0, 0.0, 2.0, 0.0, 0.0], 1)).unwrap();
+        assert_eq!((t.d[0], t.d[2], t.order), (1.0, 2.0, 1));
+        let a: After = serde_json::from_value(json!({ "Tilt": tilt_value([0.0; 5], 0) })).unwrap();
+        assert!(matches!(a, After::Tilt(_)));
     }
 }

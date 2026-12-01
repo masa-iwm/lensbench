@@ -384,7 +384,7 @@ pub struct SurfaceView {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SolveView {
-    /// 解く量（c か t）
+    /// 解く量（c か t。マクロのソルブは k・semi・mech・p1 … も）
     pub what: String,
     /// ソルブの種類の名前（marginal_height など）
     pub kind: String,
@@ -394,6 +394,9 @@ pub struct SolveView {
     pub param: f64,
     /// 参照する面
     pub other: Option<usize>,
+    /// 円錐係数・半直径・パラメータのマクロのソルブ（kind は macro）のマクロの名前
+    #[serde(default, rename = "macro", skip_serializing_if = "Option::is_none")]
+    pub macro_name: Option<String>,
 }
 
 /// 面のピックアップ（surface_data・surface の pickups の 1 つ。有限でない値は null）

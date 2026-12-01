@@ -159,6 +159,7 @@ impl Retarget {
             | SetSurfaceType { surface, .. }
             | SetMaterial { surface, .. }
             | RemoveSolve { surface, .. }
+            | RemoveMacroSolve { surface, .. }
             | SetSurfaceData { surface, .. } => *surface = self.r(surface)?,
             RemovePickup { dst, .. } => *dst = self.r(dst)?,
             SetStop(x) => x.surface = self.r(&x.surface)?,

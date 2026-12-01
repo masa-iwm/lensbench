@@ -1498,6 +1498,30 @@ fn a_macro_solve_uses_the_project_macros() {
     .system;
     assert_eq!(s.surfaces[s.image() - 2].k, -0.7);
     assert_eq!(s.macro_parms.len(), 1);
+    // 面のソルブの一覧（GUI の面の表の印）に量の名前とマクロの名前で出る
+    let sv = lensbench_project::edit_ops::surface_solves(&s, s.image() - 2);
+    assert!(
+        sv["solves"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|q| q["what"] == "k" && q["macro"] == "K"),
+        "{sv}"
+    );
+    // remove_macro_solve で外す（値は今のまま）
+    let off = k.replace(
+        r#""what": "k"}]"#,
+        r#""what": "k"}, {"op": "remove_macro_solve", "surface": 0, "what": "k"}]"#,
+    );
+    assert!(off.contains("remove_macro_solve"), "{off}");
+    let s = expand(
+        &Project::from_json(&off).unwrap(),
+        &env(),
+        &ExpandOpts::default(),
+    )
+    .unwrap()
+    .system;
+    assert!(s.macro_parms.is_empty());
     // 名前でも指せる（大文字・小文字は区別しない）。並べ替えても同じマクロを指す
     let named = k
         .replace(r#""param": 0}"#, r#""macro": "mirr"}"#)

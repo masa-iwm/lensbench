@@ -240,7 +240,7 @@ pub(super) fn kbd_menu(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
                             done = true;
                             out.acts.push(a);
                         }
-                        let a = cell_menu(ui, menu, j, col, r, v.bire_of(j));
+                        let a = cell_menu(ui, menu, j, col, r, v.bire_of(j), c.macros);
                         done |= !a.is_empty();
                         out.acts.extend(a);
                     }

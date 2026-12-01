@@ -53,3 +53,85 @@ fn flow_multi_config_cell() {
         d.app().test_state()
     );
 }
+
+/// マクロのソルブ: プロジェクトにマクロを置く → 厚さのセルの欄で種類 macro_thick とマクロを選んでソルブにする →
+/// 系の設定でマクロの名前を変えると、ソルブの指す名前も変わる
+#[test]
+fn flow_macro_solve() {
+    use lensbench_project::edit_spec::{Ref, SurfaceOp};
+    let mut d = Drive::new("macro solve", open(P6));
+    d.h.state_mut().c.doc.combo.macros = vec![serde_json::json!({
+        "name": "M1",
+        "source": "SOLVERETURN 3",
+    })];
+    d.h.run_steps(2);
+    d.press_where("the thickness of surface 2", |l| l == "Surface 2 Thickness");
+    d.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+    d.settle();
+    d.press_where("the kind of the solve", |l| l.starts_with("Kind: "));
+    d.press("macro_thick");
+    d.press("+ Make solve");
+    let solve_of = |d: &Drive| -> Option<Ref> {
+        d.app()
+            .c
+            .doc
+            .combo
+            .picks
+            .iter()
+            .flat_map(|p| &p.ops)
+            .find_map(|o| match o {
+                SurfaceOp::AddSolve(s) if s.kind.as_deref() == Some("macro_thick") => {
+                    s.macro_ref.clone()
+                }
+                _ => None,
+            })
+    };
+    assert_eq!(
+        solve_of(&d),
+        Some(Ref::Name("M1".into())),
+        "{}",
+        d.app().test_state()
+    );
+    assert_eq!(
+        d.app().test_state()["status_error"],
+        false,
+        "{}",
+        d.app().test_state()
+    );
+    // 半直径のマクロのソルブを置いて外す
+    let semi = |d: &Drive| {
+        d.app()
+            .c
+            .doc
+            .combo
+            .picks
+            .iter()
+            .flat_map(|p| &p.ops)
+            .filter(|o| matches!(o, SurfaceOp::AddMacroSolve(m) if m.what == "semi"))
+            .count()
+    };
+    // 半直径の列は表の右の方で隠れているので、厚さのセルから → で動く
+    d.press_where("the thickness of surface 2", |l| l == "Surface 2 Thickness");
+    for _ in 0..3 {
+        d.h.key_press(egui::Key::ArrowRight);
+        d.settle();
+    }
+    assert_eq!(d.app().c.p.ld.cur, Some((2, crate::lens_data::Col::Semi)));
+    d.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+    d.settle();
+    d.press("+ Make macro solve");
+    assert_eq!(semi(&d), 1, "{}", d.app().test_state());
+    d.expect(
+        "Solve: macro M1",
+        "the semi-diameter cell does not show the macro solve",
+    );
+    d.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+    d.settle();
+    d.press("Remove");
+    assert_eq!(semi(&d), 0, "{}", d.app().test_state());
+    d.menu(&["Panels", "System settings"]);
+    d.press("ZPL macros (1)");
+    d.type_into("Macro name", 0, "FOCUS");
+    assert_eq!(d.app().c.doc.combo.macros[0]["name"], "FOCUS");
+    assert_eq!(solve_of(&d), Some(Ref::Name("FOCUS".into())));
+}

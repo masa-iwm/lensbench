@@ -207,6 +207,13 @@ pub(crate) fn apply_surface_ops(
             Ok(w) => s.pickups.iter().any(|p| p.dst == *j && p.what == w),
             Err(_) => true,
         },
+        EditOp::RemoveMacroSolve {
+            surface: Ref::Index(j),
+            what,
+        } => match lensbench_core::param::Kind::parse(what) {
+            Ok(w) => s.macro_parms.iter().any(|q| q.surf == *j && q.what == w),
+            Err(_) => true,
+        },
         _ => true,
     };
     for (site, (label, f)) in sites.iter().enumerate() {
@@ -268,7 +275,11 @@ pub(crate) fn apply_surface_ops(
             })?;
             match e {
                 // 外す操作: 前の操作を当ててから、外すものが無ければ当てずに注意（ブロックの元が変わったなど）
-                Some(e @ (EditOp::RemoveSolve { .. } | EditOp::RemovePickup { .. })) => {
+                Some(
+                    e @ (EditOp::RemoveSolve { .. }
+                    | EditOp::RemovePickup { .. }
+                    | EditOp::RemoveMacroSolve { .. }),
+                ) => {
                     flush(s, &mut out, &mut warn, &mut stopped)?;
                     if has_target(s, &e) {
                         flush(s, &mut vec![(k, e)], &mut warn, &mut stopped)?;

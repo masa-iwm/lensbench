@@ -16,7 +16,7 @@
 //! - `add_solve` surface, kind（既定 marginal_height、[`lensbench_core::solves::SOLVE_KINDS`]）, value（既定 0）,
 //!   other（別の面を参照する種類の面）, param（帯・縁の高さ） ／ `remove_solve` surface, what（t か c、既定 t）
 //! - `add_macro_solve` surface, macro（系のマクロの番号）, what（k・semi・mech・p1〜）: 円錐係数・半直径・機械半径・面タイプのパラメータを
-//!   ZPL マクロで解く
+//!   ZPL マクロで解く ／ `remove_macro_solve` surface, what: そのマクロのソルブを外す（値は今のまま）
 //! - `set_surface_data` surface, data（面のデータを全部の項目で。[`surface_data`] と同じ形で、書いた項目だけ変える。
 //!   屈折率 n・絞り stop・鏡 mirror は変えない（材料・set_stop で）。面タイプの形のデータ zern・grid・bin2・cylf・grin、
 //!   面の前後の傾き偏心 before・after もここで）
@@ -313,11 +313,30 @@ pub fn surface_solves(s: &System, j: usize) -> Value {
         .filter(|q| q.surf == j)
         .map(|q| {
             let (kind, value, param, other) = lensbench_core::solves::solve_kind_info(q.kind);
-            serde_json::json!({
+            let mut v = serde_json::json!({
                 "what": if q.kind.is_curv() { "c" } else { "t" },
                 "kind": kind, "value": value, "param": param, "other": other,
-            })
+            });
+            if let lensbench_core::solves::SolveKind::MacroCurv { index }
+            | lensbench_core::solves::SolveKind::MacroThick { index } = q.kind
+            {
+                if let Some(m) = s.macros.get(index as usize) {
+                    v["macro"] = m.name.clone().into();
+                }
+            }
+            v
         })
+        .collect();
+    // 円錐係数・半直径・パラメータのマクロのソルブ（what は量の名前、param はマクロの番号）
+    let solves: Vec<Value> = solves
+        .into_iter()
+        .chain(s.macro_parms.iter().filter(|q| q.surf == j).map(|q| {
+            serde_json::json!({
+                "what": q.what.name(), "kind": "macro", "value": 0.0, "param": q.id,
+                "other": null,
+                "macro": s.macros.get(q.id as usize).map(|m| m.name.clone()),
+            })
+        }))
         .collect();
     let pickups: Vec<Value> = s
         .pickups
@@ -747,6 +766,11 @@ fn apply_one(t: &mut System, op: &EditOp, notes: &mut Vec<String>) -> lensbench_
                 what: Kind::parse(&o.what).map_err(e)?,
             };
             t.add_macro_parm(q).map_err(e)?;
+        }
+        O::RemoveMacroSolve { surface, what } => {
+            let j = surf(t, surface, name)?;
+            t.remove_macro_parm(j, Kind::parse(what).map_err(e)?)
+                .map_err(e)?;
         }
         O::RemoveSolve { surface, what } => {
             let j = surf(t, surface, name)?;

@@ -4591,6 +4591,27 @@
           "type": "object"
         },
         {
+          "description": "マクロのソルブを外す（what は k・semi・mech・p1 …）",
+          "properties": {
+            "op": {
+              "const": "remove_macro_solve",
+              "type": "string"
+            },
+            "surface": {
+              "$ref": "#/$defs/BlockRef"
+            },
+            "what": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "surface",
+            "what"
+          ],
+          "type": "object"
+        },
+        {
           "description": "ソルブを外す",
           "properties": {
             "op": {

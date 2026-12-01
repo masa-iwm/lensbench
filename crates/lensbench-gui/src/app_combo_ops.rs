@@ -164,6 +164,8 @@ impl Core {
                 // ソルブ・ピックアップ: serve で要素のブロックの面の操作にする（面の名前で要素と面を決める）
                 o @ (EditOp::AddSolve(_)
                 | EditOp::RemoveSolve { .. }
+                | EditOp::AddMacroSolve(_)
+                | EditOp::RemoveMacroSolve { .. }
                 | EditOp::AddPickup(_)
                 | EditOp::RemovePickup { .. }) => remote.push(o),
                 _ => return Err(trf("{} is not available in a combination", &[&name])),

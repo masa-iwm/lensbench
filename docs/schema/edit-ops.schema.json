@@ -333,6 +333,28 @@
         },
         {
           "additionalProperties": false,
+          "description": "円錐係数・半直径・機械半径・面タイプのパラメータのマクロのソルブを外す（what は k・semi・mech・p1 …）",
+          "properties": {
+            "op": {
+              "const": "remove_macro_solve",
+              "type": "string"
+            },
+            "surface": {
+              "$ref": "#/$defs/Ref"
+            },
+            "what": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "surface",
+            "what"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "ソルブを外す",
           "properties": {
             "op": {

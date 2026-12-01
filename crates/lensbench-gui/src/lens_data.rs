@@ -88,6 +88,9 @@ pub(crate) use lensbench_engine::session::views::UnitView as Unit;
 
 /// ソルブ（serve の solves の 1 つ）の量と説明
 fn solve_text(q: &views::SolveView) -> (String, String) {
+    if let Some(m) = &q.macro_name {
+        return (q.what.clone(), trf("macro {}", &[m]));
+    }
     let mut t = format!("{} {}", q.kind, fmt_num(q.value));
     if let Some(o) = q.other {
         t += &trf("(surface {})", &[&o]);
@@ -534,9 +537,20 @@ impl Col {
         }
     }
 
+    /// マクロのソルブ（円錐係数・半直径・機械半径・面タイプのパラメータ）の量の名前
+    pub(crate) fn macro_what(self) -> Option<String> {
+        Some(match self {
+            Col::Conic => "k".into(),
+            Col::Semi => "semi".into(),
+            Col::Mech => "mech".into(),
+            Col::Par(i) => format!("p{i}"),
+            _ => return None,
+        })
+    }
+
     /// 面 r のこの値のソルブ・ピックアップ（説明）
     pub(crate) fn solved(self, r: &Row) -> Option<(char, String)> {
-        if let Some(w) = self.solve_what() {
+        if let Some(w) = self.solve_what().map(str::to_string).or(self.macro_what()) {
             if let Some((_, t)) = r.solves.iter().find(|s| s.0 == w) {
                 return Some(('S', trf("Solve: {}", &[t])));
             }
@@ -733,6 +747,8 @@ struct CellMenu {
     val: String,
     param: String,
     other: String,
+    /// マクロのソルブで選んだマクロの名前
+    macro_name: String,
     /// ピックアップの元の面・倍率・オフセット
     src: String,
     scale: String,
@@ -1338,6 +1354,8 @@ pub(crate) struct Ctx<'a> {
     pub coats: &'a [GlassChoice],
     /// 群（表のブロックのうち、群にした・解除できるもの）の名前と、解除で消える役割・移動の説明
     pub groups: &'a [(String, Option<String>)],
+    /// プロジェクトの ZPL マクロの名前（マクロのソルブで選ぶ）
+    pub macros: &'a [String],
 }
 
 impl LensData {

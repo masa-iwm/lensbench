@@ -177,6 +177,11 @@ fn put_op(ops: &mut Vec<SurfaceOp>, o: SurfaceOp, shown: bool) {
     match o {
         SurfaceOp::AddSolve(o) => so::put_solve(ops, o, shown),
         SurfaceOp::AddPickup(o) => so::put_pickup(ops, o, shown),
+        SurfaceOp::AddMacroSolve(o) => so::put_macro_solve(ops, o, shown),
+        SurfaceOp::RemoveMacroSolve {
+            surface: at @ (BlockRef::Sys(Ref::Index(_)) | BlockRef::Block(_)),
+            what,
+        } => so::drop_macro_solve_at(ops, at, what),
         SurfaceOp::RemoveSolve {
             surface: at @ (BlockRef::Sys(Ref::Index(_)) | BlockRef::Block(_)),
             what,
@@ -329,6 +334,40 @@ fn to_mod(p: &Project, x: Edited, op: &EditOp) -> Result<Vec<(NodePath, Mod)>, S
                         macro_ref: o.macro_ref.clone(),
                     }),
                     shown,
+                ),
+            )
+        }
+        E::AddMacroSolve(o) => {
+            let (n, r) = any(&o.surface)?;
+            let j = sys_index(x, &o.surface);
+            let w = lensbench_core::param::Kind::parse(&o.what).ok();
+            let shown = x
+                .before
+                .macro_parms
+                .iter()
+                .any(|q| Some(q.surf) == j && Some(q.what) == w);
+            (
+                n,
+                Mod::Op(
+                    SurfaceOp::AddMacroSolve(crate::edit_spec::MacroSolveOp {
+                        surface: r,
+                        macro_ref: o.macro_ref.clone(),
+                        what: o.what.clone(),
+                    }),
+                    shown,
+                ),
+            )
+        }
+        E::RemoveMacroSolve { surface, what } => {
+            let (n, r) = any(surface)?;
+            (
+                n,
+                Mod::Op(
+                    SurfaceOp::RemoveMacroSolve {
+                        surface: r,
+                        what: what.clone(),
+                    },
+                    false,
                 ),
             )
         }

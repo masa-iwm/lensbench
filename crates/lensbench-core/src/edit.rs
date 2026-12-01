@@ -805,6 +805,19 @@ impl System {
         })
     }
 
+    /// 面 surf の量 what（円錐係数・半直径・機械半径・面タイプのパラメータ）のマクロのソルブを外す（値は今のまま残る）。
+    /// 無ければエラー
+    pub fn remove_macro_parm(&mut self, surf: usize, what: Kind) -> Result<()> {
+        let hit = |x: &crate::zpl_solve::MacroParm| x.surf == surf && x.what == what;
+        if !self.macro_parms.iter().any(hit) {
+            invalid!("no macro solve of {} on surface {surf}", what.name());
+        }
+        self.edit_sys(|s| {
+            s.rx_mut().macro_parms.retain(|x| !hit(x));
+            Ok(())
+        })
+    }
+
     /// 面 surf の量 kind（[`Kind::Thick`] か [`Kind::Curv`]）のソルブを外す（値は今のまま残る）。無ければエラー
     pub fn remove_solve(&mut self, surf: usize, kind: Kind) -> Result<()> {
         let hit = |x: &Solve| x.surf == surf && x.kind.param_kind() == kind;

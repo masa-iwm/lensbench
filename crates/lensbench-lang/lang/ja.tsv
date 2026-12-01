@@ -342,6 +342,7 @@ solve surface {} (1 to {})	ソルブの面 {}（1〜{}）
 solve value {}	ソルブの値 {}
 surface {} {} is set by a pickup (remove_pickup first)	面 {} の {} はピックアップで決まります（先に remove_pickup）
 no solve of {} on surface {surf}	面 {surf} の {} のソルブはありません
+no macro solve of {} on surface {surf}	面 {surf} の {} のマクロのソルブはありません
 0 configurations	構成の数 0
 only one configuration (set_config_count first)	構成が 1 つ（先に set_config_count）
 {} values ({} configurations)	値の数 {}（構成 {}）

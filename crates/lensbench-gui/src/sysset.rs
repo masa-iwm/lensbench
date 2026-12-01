@@ -327,16 +327,16 @@ fn body(ui: &mut Ui, c: &mut Combo, cats: &[String]) {
         .show(ui, |ui| {
             glass_tpl::ui(ui, &mut c.extra.glass_template, weak);
         });
-    // ZPL マクロ（マクロのソルブがあるときだけ）
-    if !c.macros.is_empty() {
-        egui::CollapsingHeader::new(
-            RichText::new(format!("{} ({})", tr("ZPL macros"), c.macros.len())).strong(),
-        )
+    // ZPL マクロ（マクロのソルブが呼ぶもの）
+    let head = match c.macros.len() {
+        0 => tr("ZPL macros").to_string(),
+        n => format!("{} ({n})", tr("ZPL macros")),
+    };
+    egui::CollapsingHeader::new(RichText::new(head).strong())
         .id_salt(id.with("macros"))
         .show(ui, |ui| {
-            macros::ui(ui, &mut c.macros, weak);
+            macros::ui(ui, c, weak);
         });
-    }
     detector_ui(ui, c, id);
 }
 

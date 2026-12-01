@@ -23,6 +23,93 @@ pub(super) fn override_item(ui: &mut Ui, c: &Ctx, j: usize, col: Col) -> Option<
     None
 }
 
+/// マクロのソルブで使うマクロの名前（None はマクロのソルブでない）。選んでいなければ断る
+fn macro_solve_op(is_macro: bool, name: &str, macros: &[String]) -> Option<Result<String, String>> {
+    is_macro.then(|| {
+        macros
+            .iter()
+            .find(|x| x.eq_ignore_ascii_case(name))
+            .cloned()
+            .ok_or_else(|| tr("Choose the macro of the solve").to_string())
+    })
+}
+
+/// マクロ以外のソルブを置く操作（値・param・別の面は書いたものだけ）
+fn plain_solve_op(m: &CellMenu, j: usize) -> Value {
+    let mut op = json!({ "op": "add_solve", "surface": j, "kind": m.kind });
+    let f = |s: &str| s.trim().parse::<f64>().ok();
+    if let Some(x) = f(&m.val) {
+        op["value"] = json!(x);
+    }
+    if let Some(x) = f(&m.param) {
+        op["param"] = json!(x);
+    }
+    if let Ok(o) = m.other.trim().parse::<usize>() {
+        op["other"] = json!(o);
+    }
+    op
+}
+
+/// 円錐係数・半直径・機械半径・面タイプのパラメータのマクロのソルブ（今のものを外す・マクロを選んで置く）。
+/// プロジェクトにマクロが無く、今のソルブも無ければ出さない
+#[allow(clippy::too_many_arguments)]
+fn macro_solve_ui(
+    ui: &mut Ui,
+    m: &mut CellMenu,
+    j: usize,
+    r: &Row,
+    w: &str,
+    macros: &[String],
+    ops: &mut Vec<Value>,
+    acts: &mut Vec<Act>,
+) {
+    let now = r.solves.iter().find(|s| s.0 == w);
+    if macros.is_empty() && now.is_none() {
+        return;
+    }
+    let weak = theme::weak_text(ui.visuals());
+    ui.label(RichText::new(tr("Macro solve")).strong());
+    if let Some((_, t)) = now {
+        ui.horizontal(|ui| {
+            ui.label(t);
+            if ui.small_button(tr("Remove")).clicked() {
+                ops.push(json!({ "op": "remove_macro_solve", "surface": j, "what": w }));
+            }
+        });
+    }
+    if !macros.is_empty() {
+        macro_pick(ui, &mut m.macro_name, macros, weak);
+        if ui.button(tr("+ Make macro solve")).clicked() {
+            match macro_solve_op(true, &m.macro_name, macros) {
+                Some(Ok(name)) => ops.push(json!({
+                    "op": "add_macro_solve", "surface": j, "macro": name, "what": w,
+                })),
+                Some(Err(why)) => acts.push(Act::Refused(why)),
+                None => {}
+            }
+        }
+    }
+    ui.separator();
+}
+
+/// ソルブのマクロを選ぶ（一覧は欄の中に。小窓にすると親の欄が閉じる）
+pub(super) fn macro_pick(ui: &mut Ui, cur: &mut String, macros: &[String], weak: egui::Color32) {
+    ui.label(RichText::new(tr("Macro")).color(weak));
+    if !macros.iter().any(|x| x.eq_ignore_ascii_case(cur)) {
+        *cur = macros.first().cloned().unwrap_or_default();
+    }
+    ui.horizontal_wrapped(|ui| {
+        for x in macros {
+            if ui
+                .selectable_label(x.eq_ignore_ascii_case(cur), x)
+                .clicked()
+            {
+                *cur = x.clone();
+            }
+        }
+    });
+}
+
 /// セルの右クリック・[...] の欄: その値のソルブ・ピックアップ（OpticStudio のソルブの小欄のように）。硝材は
 /// 屈折率の追加設定（dn・disp・複屈折）も。bire は面の複屈折の値（読んでいなければ None）
 #[allow(clippy::too_many_arguments)]
@@ -33,6 +120,7 @@ pub(super) fn cell_menu(
     col: Col,
     r: &Row,
     bire: Option<&Value>,
+    macros: &[String],
 ) -> Vec<Act> {
     let mut ops: Vec<Value> = Vec::new();
     let mut acts = Vec::new();
@@ -62,11 +150,20 @@ pub(super) fn cell_menu(
                 }
             });
         }
-        let kinds: Vec<&str> = lensbench_core::solves::SOLVE_KINDS
+        let mut kinds: Vec<&str> = lensbench_core::solves::SOLVE_KINDS
             .iter()
             .copied()
             .filter(|k| curv_kind(k) == (w == "c"))
             .collect();
+        // ZPL マクロのソルブ（プロジェクトにマクロがあるときだけ）
+        let mk = if w == "c" {
+            "macro_curv"
+        } else {
+            "macro_thick"
+        };
+        if !macros.is_empty() {
+            kinds.push(mk);
+        }
         if !kinds.contains(&m.kind.as_str()) {
             m.kind = kinds.first().copied().unwrap_or_default().into();
         }
@@ -92,26 +189,29 @@ pub(super) fn cell_menu(
                     }
                 });
         }
-        ui.horizontal(|ui| {
-            field(ui, tr("Value"), &mut m.val, "0", 60.0);
-            field(ui, "param", &mut m.param, "", 50.0);
-            field(ui, tr("Other surface"), &mut m.other, "", 40.0);
-        });
+        let is_macro = m.kind == mk;
+        if is_macro {
+            macro_pick(ui, &mut m.macro_name, macros, weak);
+        } else {
+            ui.horizontal(|ui| {
+                field(ui, tr("Value"), &mut m.val, "0", 60.0);
+                field(ui, "param", &mut m.param, "", 50.0);
+                field(ui, tr("Other surface"), &mut m.other, "", 40.0);
+            });
+        }
         if ui.button(tr("+ Make solve")).clicked() {
-            let mut op = json!({ "op": "add_solve", "surface": j, "kind": m.kind });
-            let f = |s: &str| s.trim().parse::<f64>().ok();
-            if let Some(x) = f(&m.val) {
-                op["value"] = json!(x);
+            match macro_solve_op(is_macro, &m.macro_name, macros) {
+                Some(Ok(name)) => ops.push(json!({
+                    "op": "add_solve", "surface": j, "kind": mk, "macro": name,
+                })),
+                Some(Err(why)) => acts.push(Act::Refused(why)),
+                None => ops.push(plain_solve_op(m, j)),
             }
-            if let Some(x) = f(&m.param) {
-                op["param"] = json!(x);
-            }
-            if let Ok(o) = m.other.trim().parse::<usize>() {
-                op["other"] = json!(o);
-            }
-            ops.push(op);
         }
         ui.separator();
+    }
+    if let Some(w) = col.macro_what() {
+        macro_solve_ui(ui, m, j, r, &w, macros, &mut ops, &mut acts);
     }
     let picked_mat = r.pickups.iter().any(|p| p.0 == "dn");
     if let Some(w) = col.pick_what() {
