@@ -2328,6 +2328,47 @@ Tangential x	タンジェンシャル x
 Tangential y	タンジェンシャル y
 Polarization ray trace	偏光の光線追跡
 Global coordinates	グローバル座標
+Universal plot	Universal Plot
+Universal plot: a merit function term against one or two system parameters	Universal Plot: メリットファンクションの項 1 つをシステムのパラメータ 1 つか 2 つに対して描く
+Quantity (term or operand)	量（項か演算子）
+X variable	横軸の変数
+X start	x の始め
+X end	x の終わり
+X steps	x の点の数
+Y variable (2-D)	縦軸の変数（2-D）
+Y start	y の始め
+Y end	y の終わり
+Y steps	y の点の数
+current value {}	今の値 {}
+min {} · max {}	最小 {} · 最大 {}
+Clone window	ウィンドウを複製
+Open another window of this analysis with the same settings	同じ設定でこの解析のウィンドウをもう 1 つ開く
+Print…	印刷…
+Open the figure (or the tables) with the settings in the browser and print it (or save it as PDF)	図（か表）と設定をブラウザで開いて印刷する（PDF にも保存できる）
+Save the settings as…	設定に名前を付けて保存…
+Keep these settings under a name to load them in any window of this analysis	この設定に名前を付けて残し、この解析のどのウィンドウでも呼び出せるようにする
+Save the analysis settings	解析の設定を保存
+Name (the same name of this analysis is overwritten)	名前（この解析の同じ名前は上書き）
+Settings name	設定の名前
+Saved the settings {}	設定 {} を保存しました
+Load settings	設定を読む
+No saved settings for this analysis	この解析の保存した設定はありません
+Other analyses	ほかの解析
+Loaded the settings {}	設定 {} を読みました
+Save the settings to a file…	設定をファイルに保存…
+JSON with the analysis settings; the CLI reads it with --params-file	解析の設定の JSON。CLI は --params-file で読む
+Load the settings from a file…	設定をファイルから読む…
+JSON with the analysis settings (the same as the CLI --params-file)	解析の設定の JSON（CLI の --params-file と同じ）
+Loaded the settings from {}	{} から設定を読みました
+Window: clone, print, save and load the settings	ウィンドウ: 複製・印刷・設定の保存と読み込み
+Nothing to print yet (compute the analysis first)	まだ印刷するものがありません（先に解析を計算してください）
+Field / wavelength	視野・波長
+Printed	印刷日時
+Opened the print page {}	印刷のページ {} を開きました
+Opened the print page	印刷のページを開きました
+The settings file must be a JSON object	設定のファイルは JSON のオブジェクトにします
+The figure is not on the screen	図が画面にありません
+The browser did not open the print page (pop-ups blocked?)	ブラウザが印刷のページを開きませんでした（ポップアップを止めていませんか）
 System report (HTML)…	システムのレポート（HTML）…
 Writes the prescription, lenses, catalog parts, cardinal points, layout and main analyses as one HTML file (print it to PDF from a browser)	処方・レンズ・カタログ品・基点・レイアウトと主な解析を 1 つの HTML ファイルにエクスポートする（ブラウザーの印刷で PDF にできる）
 Wrote the system report to {}	システムのレポートを {} にエクスポートした

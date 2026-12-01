@@ -31,6 +31,7 @@ mod figures_maps;
 mod figures_pol;
 mod figures_pop;
 mod figures_surf;
+mod figures_univ;
 mod files;
 mod fill;
 mod fonts;
@@ -54,6 +55,7 @@ mod param_pick;
 mod plot_tools;
 mod plots;
 mod portable;
+mod print;
 mod pst_view;
 #[cfg(any(target_arch = "wasm32", test))]
 mod remote_plan;

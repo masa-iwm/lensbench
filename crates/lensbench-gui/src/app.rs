@@ -34,10 +34,12 @@ use doc_loc::DocLoc;
 use panels::Panels;
 use result::AnaRes;
 use sys_copy::SysCopy;
+mod ana_menu;
 mod analysis_ui;
 mod calc_panel;
 mod copy_panel;
 mod follow;
+mod glass_ask;
 mod lens_data_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod serve_gui;
@@ -104,6 +106,8 @@ pub(crate) struct Settings {
     pub os_titlebar: bool,
     /// 品の STEP の共有の置き場（アプリ版。空なら環境変数 LENSBENCH_CAD_STORE、なければ配布元だけ）
     pub cad_store: crate::cad_store::CadStore,
+    /// 名前を付けて保存した解析の窓の設定
+    pub ana_presets: Vec<layout::AnaPreset>,
 }
 
 impl Settings {
@@ -205,6 +209,7 @@ impl Default for Settings {
             lens_hide: Vec::new(),
             os_titlebar: false,
             cad_store: Default::default(),
+            ana_presets: Vec::new(),
         }
     }
 }
@@ -424,6 +429,10 @@ struct Core {
     combo_census: Option<[usize; 3]>,
     /// 図を画像にする（パネル、写すか、解析の名前）。画面の写しが届いたら切り出す
     shot: Option<(u64, bool, String)>,
+    /// 印刷する図（パネル、解析の名前、見出し）。画面の写しが届いたら切り出して印刷のページを開く
+    print_shot: Option<(u64, String, crate::print::PrintDoc)>,
+    /// 名前を付けて保存する解析の窓の設定と、打っている名前（☰ の「設定に名前を付けて保存…」の窓）
+    preset_save: Option<(AnaCfg, String)>,
     /// 解析パネルの図の矩形
     fig_rects: HashMap<u64, egui::Rect>,
     /// 最後に値の変更を送った時刻（解析を中断して送る間隔）
@@ -1319,118 +1328,6 @@ impl Core {
         }
     }
 
-    /// カタログに無いガラスで開けなかったときの案内
-    fn missing_glass_window(&mut self, ctx: &egui::Context) {
-        let Some(m) = self.missing_glass.clone() else {
-            return;
-        };
-        if m.model.is_some() {
-            return;
-        }
-        let mut open = true;
-        let mut act = None;
-        egui::Window::new(tr("Glass not found"))
-            .open(&mut open)
-            .collapsible(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .show(ctx, |ui| {
-                ui.label(trf(
-                    "Cannot open {}: glass {} is not in the catalogs.",
-                    &[
-                        &m.file
-                            .file_name()
-                            .map(|x| x.to_string_lossy().into_owned())
-                            .unwrap_or_default(),
-                        &m.names.join(crate::i18n::tr(", ")),
-                    ],
-                ));
-                ui.label(
-                    RichText::new(tr(
-                        "Add the folder of the maker's glass catalog (.AGF), or open with model glasses from the nd and νd written in the .zmx.",
-                    ))
-                    .small(),
-                );
-                ui.add_space(6.0);
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button(tr("Add catalog folders…")).clicked() {
-                        act = Some(0);
-                    }
-                    let zmx = m
-                        .file
-                        .extension()
-                        .is_some_and(|e| e.eq_ignore_ascii_case("zmx"));
-                    if ui
-                        .add_enabled(zmx, egui::Button::new(tr("Open with model glasses (nd, νd)")))
-                        .on_hover_text(tr(
-                            "Opens a copy in a temporary folder (the original file is unchanged; use Save As)",
-                        ))
-                        .on_disabled_hover_text(tr("Only .zmx files can be substituted"))
-                        .clicked()
-                    {
-                        act = Some(1);
-                    }
-                });
-            });
-        match act {
-            Some(0) => {
-                self.folders_open = true;
-                self.missing_glass = None;
-            }
-            Some(1) => self.open_model_glass(),
-            _ if !open => self.missing_glass = None,
-            _ => {}
-        }
-    }
-
-    /// カタログに無いガラスをモデルガラスにした写しを一時フォルダに作って開く
-    fn open_model_glass(&mut self) {
-        let Some(m) = self.missing_glass.as_mut() else {
-            return;
-        };
-        m.tries += 1;
-        let src = m.model.clone().unwrap_or_else(|| m.file.clone());
-        let text = match lensbench_core::vfs::read(&src) {
-            Ok(b) => lensbench_core::glass::decode_text(&b),
-            Err(e) => {
-                self.fail(format!("{}: {e}", src.display()));
-                self.missing_glass = None;
-                return;
-            }
-        };
-        let (out, done) = model_glass_zmx(&text, &m.names);
-        if done.is_empty() {
-            let text = trf(
-                "Glass {} has no nd/νd in the file, so it cannot be substituted",
-                &[&m.names.join(crate::i18n::tr(", "))],
-            );
-            self.fail(text);
-            self.missing_glass = None;
-            return;
-        }
-        let dir = if cfg!(target_arch = "wasm32") {
-            PathBuf::from("/tmp/model-glass")
-        } else {
-            std::env::temp_dir().join("lensbench-model-glass")
-        };
-        let _ = lensbench_core::vfs::create_dir_all(&dir);
-        let name = m
-            .file
-            .file_name()
-            .map(|x| x.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "system.zmx".into());
-        let dst = dir.join(name);
-        if let Err(e) = lensbench_core::vfs::write(&dst, out.as_bytes()) {
-            self.fail(format!("{}: {e}", dst.display()));
-            self.missing_glass = None;
-            return;
-        }
-        m.model = Some(dst.clone());
-        (self.loc.doc_path, self.loc.doc_from) = (None, None);
-        // 組合せとして開く（まだ無いガラスがあれば、系として読んだ誤りでもう一度ここへ来る）
-        self.reopen_same = true;
-        self.open_doc_unlisted(&dst);
-    }
-
     /// ユーザーカタログに保存する窓。保存は読み込んだ組合せの系から（解析と同じ worker）、一覧・変更は下書きの worker
     fn cat_save_window(&mut self, ctx: &egui::Context) {
         let ready = self.loc.file.is_some() && self.loc.built_combo.same(&self.doc);
@@ -1574,11 +1471,19 @@ impl TabViewer for Viewer<'_> {
         self.c.pane_ui(ui, tab);
     }
 
-    fn context_menu(&mut self, ui: &mut Ui, tab: &mut Pane, _path: egui_dock::NodePath) {
+    fn context_menu(&mut self, ui: &mut Ui, tab: &mut Pane, path: egui_dock::NodePath) {
         let label = menus::detach_label(cfg!(target_arch = "wasm32"));
         if ui.button(label).clicked() {
             self.to_window.push(tab.id);
             ui.close();
+        }
+        // 解析の窓は同じ設定の窓をもう 1 つ（同じ所のタブに）
+        if let Kind::Analysis(a) = &tab.kind {
+            if ui.button(tr("Clone window")).clicked() {
+                self.added
+                    .push((path.surface, path.node, Kind::Analysis(a.clone())));
+                ui.close();
+            }
         }
     }
 
@@ -2053,6 +1958,9 @@ impl App {
 impl App {
     /// 画面の写しが届いたら、頼んだ図の所を切り出して写す・PNG で保存する
     fn take_shot(&mut self, ctx: &egui::Context) {
+        if self.take_print_shot(ctx) {
+            return;
+        }
         let app = self.c.shot.clone();
         let app = app.map(|(id, c, n)| (self.c.fig_rects.get(&id).copied(), c, n));
         let Some((r, copy, cmd, fig)) = crate::widgets::fig_nav::shot_or(ctx, app) else {
@@ -2083,6 +1991,39 @@ impl App {
                 Err(e) => c.fail(format!("{}: {e}", p.display())),
             }
         });
+    }
+
+    /// 印刷の図の写しが届いたら切り出して印刷のページを開く。写しを使ったら true
+    fn take_print_shot(&mut self, ctx: &egui::Context) -> bool {
+        if self.c.print_shot.is_none() {
+            return false;
+        }
+        let Some(img) = crate::image_util::take_screenshot(ctx) else {
+            return true;
+        };
+        let Some((id, cmd, mut doc)) = self.c.print_shot.take() else {
+            return true;
+        };
+        let ppp = ctx.pixels_per_point();
+        match self
+            .c
+            .fig_rects
+            .get(&id)
+            .and_then(|r| crate::image_util::crop_image(&img, *r, ppp))
+            .ok_or_else(|| tr("The figure is not on the screen").to_string())
+            .and_then(|part| crate::image_util::png_bytes(&part))
+        {
+            Ok(b) => {
+                doc.png = Some(b);
+                self.c.finish_print(ctx, &cmd, doc);
+            }
+            Err(e) => self.c.fail(e),
+        }
+        // 同じ写しを待っていたほかの頼み（図の画像のコピーなど）は写しを頼み直す
+        if self.c.shot.is_some() || crate::widgets::fig_nav::pending_shot(ctx).is_some() {
+            crate::image_util::request_screenshot(ctx);
+        }
+        true
     }
 
     /// 窓を閉じる前に、保存していない変更があれば「保存 / 保存しない / やめる」を聞く
@@ -2530,6 +2471,8 @@ impl Core {
             status_hint: None,
             last_set: None,
             shot: None,
+            print_shot: None,
+            preset_save: None,
             fig_rects: HashMap::new(),
             status_log_open: false,
             close_ok: false,

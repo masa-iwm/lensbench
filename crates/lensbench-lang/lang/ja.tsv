@@ -3255,6 +3255,32 @@ ZBF beam file is truncated ({} of {need} bytes)	ZBF のビームファイルが�
 ZBF units {u}	ZBF の単位 {u}
 ZBF beam file has a bad grid or wavelength	ZBF のビームファイルのグリッドか波長が不正です
 
+# universal-plot (Universal Plot)
+Universal plot: a merit function term against one or two system parameters	Universal Plot: メリットファンクションの項 1 つをシステムのパラメータ 1 つか 2 つに対して描く
+OpticStudio's Universal Plot 1-D and 2-D: the value of one merit function term (as JSON, the same as optimize --term, or an OpticStudio operand row such as EFFL 0 1) while a system parameter (3.t, STOP.r, G1.shift, wave1, fy2, temp; the names of the Parameters of the System panel) or a key of the term (@px, @py, @hx, @hy, @freq) is swept. Give y for a 2-D plot. The value is the one the merit function editor shows: the quantity for terms with a target, the RMS for the others. The system is rebuilt at each point (solves are solved again); points that can't be evaluated are null with the reason in warnings	OpticStudio の Universal Plot 1-D・2-D: システムのパラメータ（3.t・STOP.r・G1.shift・wave1・fy2・temp など。システムのパネルの「パラメータ」と同じ名前）か項の鍵（@px・@py・@hx・@hy・@freq）を振ったときの、メリットファンクションの項 1 つ（optimize --term と同じ JSON か、EFFL 0 1 のような OpticStudio の演算子の行）の値。y を渡すと 2-D。値はメリットファンクションのエディタと同じ（目標のある項は量そのもの、ほかは RMS）。点ごとにシステムを作り直し（ソルブは解き直す）、評価できない点は null にして理由を warnings に書く
+Quantity to plot: a merit function term as JSON (the same as optimize --term, e.g. {"type": "paraxial", "q": "efl"}) or an OpticStudio operand row (EFFL 0 1, RSCE 3 0 0 1)	描く量: メリットファンクションの項の JSON（optimize --term と同じ。{"type": "paraxial", "q": "efl"} など）か OpticStudio の演算子の行（EFFL 0 1、RSCE 3 0 0 1）
+Variable of the horizontal axis: a system parameter (3.t, STOP.r, G1.shift, wave1, fy2, temp; the thickness before the image surface if omitted) or a key of the term with @ (@px, @py, @hx, @hy, @freq)	横軸の変数: システムのパラメータ（3.t・STOP.r・G1.shift・wave1・fy2・temp など。省くと像面の手前の厚み）か、@ を付けた項の鍵（@px・@py・@hx・@hy・@freq）
+Start of x (the current value minus 10% if omitted; -1 for @px, @py, @hx, @hy)	x の始め（省くと今の値の −10%。@px・@py・@hx・@hy は −1）
+End of x (the current value plus 10% if omitted; 1 for @px, @py, @hx, @hy)	x の終わり（省くと今の値の +10%。@px・@py・@hx・@hy は 1）
+Number of x values	x の点の数
+Variable of the vertical axis for a 2-D plot (the same names as x; a 1-D plot if omitted)	2-D の縦軸の変数（x と同じ名前。省くと 1-D）
+Start of y	y の始め
+End of y	y の終わり
+Number of y values	y の点の数
+{t}: give a numeric key of the term after @ (@px, @hy, @freq)	{t}: @ の後に項の数の鍵を書いてください（@px・@hy・@freq）
+term must be a term as JSON or an OpticStudio operand row ({t})	term は項の JSON か OpticStudio の演算子の行にします（{t}）
+term JSON can't be read: {e}	term の JSON が読めません: {e}
+operand row {text}: at most 8 numbers after the name	演算子の行 {text}: 名前の後の数は 8 つまで
+operand row {text}: {w} is not a number	演算子の行 {text}: {w} は数ではありません
+operand row {text}: start with a 4-letter operand name (EFFL, RSCE, …)	演算子の行 {text}: 4 文字の演算子の名前（EFFL・RSCE など）で始めてください
+operand {op} can't be plotted: {why}	演算子 {op} は描けません: {why}
+it has no lensbench term	lensbench の項がありません
+x_steps and y_steps must be 2 or more	x_steps と y_steps は 2 以上
+too many points (x_steps × y_steps is at most 100000)	点が多すぎます（x_steps × y_steps は 100000 まで）
+the system has no surface before the image	システムに像面の手前の面がありません
+the {n} range must be two different finite values ({a} to {b})	{n} の範囲は違う 2 つの有限の値にします（{a} から {b}）
+the value is not finite	値が有限ではありません
+{n} more points can't be evaluated	ほかに {n} 点が評価できません
 # system report (report, #939)
 System report	システムのレポート
 File	ファイル

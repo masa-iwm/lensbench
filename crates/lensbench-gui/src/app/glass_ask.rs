@@ -1,0 +1,122 @@
+//! カタログに無いガラスで開けなかったときの案内と、モデルガラスにした写しで開き直す
+
+use std::path::PathBuf;
+
+use egui::RichText;
+
+use super::*;
+use crate::i18n::{tr, trf};
+
+impl Core {
+    /// カタログに無いガラスで開けなかったときの案内
+    pub(super) fn missing_glass_window(&mut self, ctx: &egui::Context) {
+        let Some(m) = self.missing_glass.clone() else {
+            return;
+        };
+        if m.model.is_some() {
+            return;
+        }
+        let mut open = true;
+        let mut act = None;
+        egui::Window::new(tr("Glass not found"))
+            .open(&mut open)
+            .collapsible(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.label(trf(
+                    "Cannot open {}: glass {} is not in the catalogs.",
+                    &[
+                        &m.file
+                            .file_name()
+                            .map(|x| x.to_string_lossy().into_owned())
+                            .unwrap_or_default(),
+                        &m.names.join(crate::i18n::tr(", ")),
+                    ],
+                ));
+                ui.label(
+                    RichText::new(tr(
+                        "Add the folder of the maker's glass catalog (.AGF), or open with model glasses from the nd and νd written in the .zmx.",
+                    ))
+                    .small(),
+                );
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(tr("Add catalog folders…")).clicked() {
+                        act = Some(0);
+                    }
+                    let zmx = m
+                        .file
+                        .extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("zmx"));
+                    if ui
+                        .add_enabled(zmx, egui::Button::new(tr("Open with model glasses (nd, νd)")))
+                        .on_hover_text(tr(
+                            "Opens a copy in a temporary folder (the original file is unchanged; use Save As)",
+                        ))
+                        .on_disabled_hover_text(tr("Only .zmx files can be substituted"))
+                        .clicked()
+                    {
+                        act = Some(1);
+                    }
+                });
+            });
+        match act {
+            Some(0) => {
+                self.folders_open = true;
+                self.missing_glass = None;
+            }
+            Some(1) => self.open_model_glass(),
+            _ if !open => self.missing_glass = None,
+            _ => {}
+        }
+    }
+
+    /// カタログに無いガラスをモデルガラスにした写しを一時フォルダに作って開く
+    pub(super) fn open_model_glass(&mut self) {
+        let Some(m) = self.missing_glass.as_mut() else {
+            return;
+        };
+        m.tries += 1;
+        let src = m.model.clone().unwrap_or_else(|| m.file.clone());
+        let text = match lensbench_core::vfs::read(&src) {
+            Ok(b) => lensbench_core::glass::decode_text(&b),
+            Err(e) => {
+                self.fail(format!("{}: {e}", src.display()));
+                self.missing_glass = None;
+                return;
+            }
+        };
+        let (out, done) = model_glass_zmx(&text, &m.names);
+        if done.is_empty() {
+            let text = trf(
+                "Glass {} has no nd/νd in the file, so it cannot be substituted",
+                &[&m.names.join(crate::i18n::tr(", "))],
+            );
+            self.fail(text);
+            self.missing_glass = None;
+            return;
+        }
+        let dir = if cfg!(target_arch = "wasm32") {
+            PathBuf::from("/tmp/model-glass")
+        } else {
+            std::env::temp_dir().join("lensbench-model-glass")
+        };
+        let _ = lensbench_core::vfs::create_dir_all(&dir);
+        let name = m
+            .file
+            .file_name()
+            .map(|x| x.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "system.zmx".into());
+        let dst = dir.join(name);
+        if let Err(e) = lensbench_core::vfs::write(&dst, out.as_bytes()) {
+            self.fail(format!("{}: {e}", dst.display()));
+            self.missing_glass = None;
+            return;
+        }
+        m.model = Some(dst.clone());
+        (self.loc.doc_path, self.loc.doc_from) = (None, None);
+        // 組合せとして開く（まだ無いガラスがあれば、系として読んだ誤りでもう一度ここへ来る）
+        self.reopen_same = true;
+        self.open_doc_unlisted(&dst);
+    }
+}

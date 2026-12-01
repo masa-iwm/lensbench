@@ -9,6 +9,9 @@ mod nsc_seq;
 mod pop_beam;
 mod pst;
 mod trace;
+mod universal;
+
+pub use universal::UniversalPlotOut;
 
 /// 登録簿に足す
 pub fn register(a: &mut lensbench_analysis::Analyses) {
@@ -23,6 +26,7 @@ pub fn register(a: &mut lensbench_analysis::Analyses) {
     a.add(beams::Beams);
     a.add(nsc::Nsc);
     a.add(pst::Pst);
+    a.add(universal::UniversalPlot);
 }
 
 #[cfg(test)]

@@ -169,16 +169,19 @@ pub(crate) enum Step {
     Cardinal,
     /// 処方のまとめのパネル
     Prescription,
+    /// Universal Plot のパネル（既定: 像面の手前の厚さに対する RMS スポット）
+    UniversalPlot,
     Done,
 }
 
 impl Step {
-    const ORDER: [Step; 42] = [
+    const ORDER: [Step; 43] = [
         Step::Open,
         Step::Analysis,
         Step::ZernikeField,
         Step::Cardinal,
         Step::Prescription,
+        Step::UniversalPlot,
         Step::Encircled,
         Step::LineSpread,
         Step::MtfMap,
@@ -225,6 +228,7 @@ impl Step {
             Step::ZernikeField => "02b_zernike_field",
             Step::Cardinal => "02c_cardinal",
             Step::Prescription => "02d_prescription",
+            Step::UniversalPlot => "02h_universal_plot",
             Step::Encircled => "02e_encircled",
             Step::LineSpread => "02f_line_spread",
             Step::MtfMap => "02g_mtf_map",
@@ -430,6 +434,6 @@ mod tests {
             s = s.next();
             n += 1;
         }
-        assert_eq!(n, 41);
+        assert_eq!(n, 42);
     }
 }

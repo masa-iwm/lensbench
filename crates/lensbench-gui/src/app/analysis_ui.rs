@@ -598,6 +598,7 @@ impl Core {
                 rerun = true;
             }
             rerun |= self.args_head(ui, cfg);
+            rerun |= self.ana_menu(ui, id, cfg);
         });
         ui.separator();
         if cfg.args_open {

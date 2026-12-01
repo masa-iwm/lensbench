@@ -28,6 +28,7 @@ pub(crate) fn has_figure(cmd: &str) -> bool {
         crate::figures_aber::CMDS,
         crate::figures_energy::CMDS,
         crate::figures_surf::CMDS,
+        crate::figures_univ::CMDS,
         crate::figures_pol::CMDS,
         crate::figures_maps::MAPS,
     ];
@@ -195,6 +196,7 @@ pub(crate) fn show(
         "surface-map" | "surface-section" | "sag-table" => {
             crate::figures_surf::show(ui, id, gen, cmd, out)
         }
+        "universal-plot" => crate::figures_univ::show(ui, id, gen, out),
         "rms" => match typed!(RmsOut) {
             (Some(r), p) => rms(ui, id, &r, p.as_deref(), st),
             _ => false,
@@ -372,6 +374,22 @@ pub fn heatmap(
     labels: (&str, &str, &str),
     height: f32,
 ) {
+    heatmap_aspect(ui, salt, g, c, lo, hi, labels, height, true);
+}
+
+/// [`heatmap`] で、square が false なら縦横の軸の単位が違う図（縦横比を固定せず、目盛りの上で軸ごとに拡大できる）
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn heatmap_aspect(
+    ui: &mut Ui,
+    salt: impl std::hash::Hash + std::fmt::Debug,
+    g: &Grid,
+    c: Cmap,
+    lo: f64,
+    hi: f64,
+    labels: (&str, &str, &str),
+    height: f32,
+    square: bool,
+) {
     let id = ui.make_persistent_id(&salt);
     // 図の画像は値が変わったときだけ作り直す
     // 毎フレーム全画素を通すので、SipHash ではなく 64 ビットずつ混ぜる軽いもの
@@ -405,8 +423,11 @@ pub fn heatmap(
     let (xl, yl, vl) = labels;
     let vl = vl.to_string();
     ui.horizontal(|ui| {
-        let plot = Plot::new(("heat", id))
-            .data_aspect(1.0)
+        let mut plot = Plot::new(("heat", id));
+        if square {
+            plot = plot.data_aspect(1.0);
+        }
+        let plot = plot
             .height(height)
             .width((ui.available_width() - 72.0).max(80.0))
             .x_axis_label(xl)
@@ -429,7 +450,7 @@ pub fn heatmap(
                 })
             });
         // 縦横比を固定した図なので、目盛りの上でその軸だけの拡大はしない
-        crate::plot_tools::nav(ui, plot, false, |p| {
+        crate::plot_tools::nav(ui, plot, !square, |p| {
             p.image(PlotImage::new(
                 "",
                 tex.id(),

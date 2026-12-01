@@ -67,6 +67,7 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("cardinal", n_("Cardinal points"), false),
     ("prescription", n_("Prescription data"), false),
     ("surface-data", n_("Surface data"), false),
+    ("universal-plot", n_("Universal plot"), false),
 ];
 
 /// 解析の一覧（同梱の [`ANALYSES`] と拡張の解析 [`crate::ext`]）: (cmd, 表示名（日本語）, 視野・波長を選べるか)
@@ -133,6 +134,7 @@ pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
         "surface-map" => "Surface map: sag, curvature, slope, phase or phase slope of a surface on a grid across its clear aperture",
         "surface-section" => "Surface cross section: sag, curvature, slope, phase or phase slope of a surface along a line through the vertex",
         "sag-table" => "Sag table: sag, best-fit sphere, depth to remove and slopes of a surface along y",
+        "universal-plot" => "Universal plot: a merit function term against one or two system parameters",
         "pol-pupil-map" => "Polarization pupil map: the polarization ellipse of the field after a surface across the pupil",
         "transmission" => "Transmission: integrated transmission of each field and wavelength, and the chief ray's surface by surface",
         "transmission-fan" => "Transmission fans: transmitted intensity across the tangential and sagittal pupil fans",
@@ -174,7 +176,9 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
         "rays" | "coatings" | "coating-curve" | "info" | "elements" | "cardinal"
         | "prescription" | "surface-data" | "ghost" | "mech-check" | "surface-map"
         | "surface-section" | "sag-table" | "pol-pupil-map" | "transmission"
-        | "transmission-fan" | "pol-phase" | "pol-ray-trace" => "Tables / system",
+        | "transmission-fan" | "pol-phase" | "pol-ray-trace" | "universal-plot" => {
+            "Tables / system"
+        }
         _ => "Extra analyses",
     }
 }
@@ -267,6 +271,13 @@ impl AnaCfg {
             ..Default::default()
         }
     }
+}
+
+/// 名前を付けて保存した解析の窓の設定（解析の窓の ☰ メニュー。好み [`crate::app::Settings`] に持つ）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct AnaPreset {
+    pub name: String,
+    pub cfg: AnaCfg,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

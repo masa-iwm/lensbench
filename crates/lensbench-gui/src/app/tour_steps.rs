@@ -89,10 +89,11 @@ impl App {
                 self.c.run(id, &cfg);
             }
             // 開いた系に解析のパネルを足して計算する（既定の設定）
-            Step::ZernikeField | Step::Cardinal | Step::Prescription => {
+            Step::ZernikeField | Step::Cardinal | Step::Prescription | Step::UniversalPlot => {
                 let cmd = match step {
                     Step::Cardinal => "cardinal",
                     Step::Prescription => "prescription",
+                    Step::UniversalPlot => "universal-plot",
                     _ => "zernike-field",
                 };
                 let cfg = AnaCfg::new(cmd);
