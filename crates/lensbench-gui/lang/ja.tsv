@@ -2326,6 +2326,30 @@ Tangential x	タンジェンシャル x
 Tangential y	タンジェンシャル y
 Polarization ray trace	偏光の光線追跡
 Global coordinates	グローバル座標
+Hammer	Hammer
+After the optimization (or the global search), repeatedly perturb the current solution strongly and optimize it locally, keeping the best solutions (OpticStudio's Hammer). The same seed and rounds give the same result. Uses the seed, solutions to keep and spread above	最適化（かグローバルサーチ）の後に、今の解を大きく振っては局所の最適化で詰めることを繰り返し、良い解を残します（OpticStudio の Hammer）。同じシードと回り数なら同じ結果になります。上の乱数シード・残す解の数・振り幅を使います
+Rounds	回り数
+Maximum number of rounds. 0: until stopped (or the time limit)	回りの上限。0: 止めるまで（か時間の上限まで）
+Time limit [s]	時間の上限 [s]
+Stop at the end of the round after this many seconds. 0: no limit	この秒数を過ぎた回りの終わりで止めます。0: 上限なし
+Trials per round	1 回りの試し数
+Perturbed solutions optimized in parallel in each round	回りごとに振って並列に最適化する解の数
+Hammer trial {}: best merit {}	Hammer の試し {}: 最良のメリットファンクション {}
+Hammer: {} rounds, {} trials ({} could not be traced), best from trial {}	Hammer: {} 回り、試し {}（追跡できなかったもの {}）、最良は試し {} から
+Stopped at the time limit	時間の上限で止めた
+Stopped at the round limit	回りの上限で止めた
+{} after {} s; moved {} times, went back to the best {} times	{}（{} 秒）。解を移した回数 {}、最良の解に戻った回数 {}
+Trial	試し
+Instead of all sets, start from the project's lenses and repeatedly try nearby choices (by focal length) per round, moving to better sets (sometimes a worse one) until the limit or until stopped. The same seed and rounds give the same result; may miss the best of the full search	全組の代わりに、プロジェクトのレンズから始めて、回りごとに近い選び方（焦点距離の順）を試し、良い組へ（ときには悪い組へも）移ることを上限か止めるまで繰り返します。同じシードと回り数なら同じ結果になります。全組の最良を見落とすことがあります
+Local curvature z'' / (1 + z'²)^(3/2) of the y section of surface surf from radius rmin to rmax (0 = clear semi-diameter) − target: q min, max, or inflection (min of κ times the sign of the largest |κ|: 0 or more means no inflection point; use min 0 to avoid one)	面 surf の y の断面の、半径 rmin から rmax（0 はクリア半径）の局所の曲率 z'' / (1 + z'²)^(3/2) − target: q は min・max か inflection（κ に |κ| の最も大きい所の符号を掛けた最小。0 以上なら変曲点なし。min 0 で変曲点を避ける）
+Find the best asphere	非球面にする面を探す
+After the optimization, make each candidate surface an even asphere in turn, optimize with its conic and even terms added level by level, and rank the surfaces (like OpticStudio's Find Best Asphere). The system is not changed	最適化の後に、候補の面を 1 つずつ偶数次非球面にし、コーニックと偶数次の係数を段ごとに足して最適化して、面を並べます（OpticStudio の Find Best Asphere）。システムは変えません
+Candidate surfaces (comma-separated). Empty: every refracting or reflecting standard or even asphere surface	候補の面（カンマ区切り）。空: 屈折か反射する標準面・偶数次非球面のすべて
+Even terms up to	偶数次の係数の数
+Highest number of even terms from r⁴ (1: r⁴, 2: up to r⁶ ...)	r⁴ からの偶数次の係数の数の最大（1: r⁴、2: r⁶ まで …）
+Best asphere: spherical merit {}	非球面にする面: 球面のままのメリットファンクション {}
+Added variables	足した変数
+Merit change	メリットファンクションの変化
 Universal plot	Universal Plot
 Universal plot: a merit function term against one or two system parameters	Universal Plot: メリットファンクションの項 1 つをシステムのパラメータ 1 つか 2 つに対して描く
 Quantity (term or operand)	量（項か演算子）

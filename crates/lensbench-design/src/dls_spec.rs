@@ -403,8 +403,73 @@ pub struct OptimizeParams {
     pub keep: usize,
     /// 大域の探索で範囲の無い変数を振る幅（目安の大きさ max(|値|, 種類ごとの目安) に対する比）
     pub spread: f64,
-    /// ガラスの置き換え（省けばしない）。最適化（大域の探索）の後に、面の硝材をカタログの硝材から選ぶ
+    /// Hammer（省けばしない）: 局所の最適化か大域の探索の後に、良い解の変数を大きく振っては詰めることを繰り返す
+    /// （[`lensbench_optim::hammer`]）。seed・keep・spread はこの設定と共通
+    pub hammer: Option<HammerParams>,
+    /// ガラスの置き換え（省けばしない）。最適化（大域の探索・Hammer）の後に、面の硝材をカタログの硝材から選ぶ
     pub glass: Option<GlassParams>,
+    /// どの面を非球面にするかの探索（省けばしない）。すべての最適化の後に、面ごとに偶数次非球面にして並べる
+    /// （[`lensbench_optim::asphere`]。結果の系は変えない）
+    pub best_asphere: Option<AsphereParams>,
+}
+
+/// どの面を非球面にするかの探索の設定（[`OptimizeParams::best_asphere`]、[`lensbench_optim::AsphereOpts`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct AsphereParams {
+    /// 候補の面（空なら、屈折するか反射する標準面・偶数次非球面のすべて）
+    pub surfaces: Vec<usize>,
+    /// 偶数次の係数の数の最大（1〜7。r⁴ から）。段ごとに 1 つずつ足して試す
+    #[schemars(extend("x-min" = 1, "x-max" = 7))]
+    pub terms: usize,
+    /// 円錐係数も変数にする（段 0 は円錐係数だけ）
+    pub conic: bool,
+}
+
+impl Default for AsphereParams {
+    fn default() -> Self {
+        let d = lensbench_optim::AsphereOpts::default();
+        AsphereParams {
+            surfaces: d.surfaces,
+            terms: d.terms,
+            conic: d.conic,
+        }
+    }
+}
+
+/// Hammer の設定（[`OptimizeParams::hammer`]、[`lensbench_optim::HammerOpts`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct HammerParams {
+    /// 回りの上限（0 は上限なし。時間の上限か中断で止める）
+    pub rounds: usize,
+    /// 時間の上限 [s]（0 は上限なし。回りの終わりで見る）
+    #[schemars(extend("x-min" = 0))]
+    #[serde(deserialize_with = "non_negative_de")]
+    pub seconds: f64,
+    /// 1 回りの試しの数
+    #[schemars(extend("x-min" = 1))]
+    pub batch: usize,
+    /// 悪くなる解を受け入れる温度の初め（評価関数の悪くなった比に対して。0 は良くなる解だけ）
+    #[schemars(extend("x-min" = 0))]
+    #[serde(deserialize_with = "non_negative_de")]
+    pub temperature: f64,
+    /// 最良の解が良くならない回りがこれだけ続いたら、最良の解へ戻って幅・温度を初めに戻す
+    #[schemars(extend("x-min" = 1))]
+    pub patience: usize,
+}
+
+impl Default for HammerParams {
+    fn default() -> Self {
+        let d = lensbench_optim::HammerOpts::default();
+        HammerParams {
+            rounds: d.rounds,
+            seconds: d.seconds,
+            batch: d.batch,
+            temperature: d.temperature,
+            patience: d.patience,
+        }
+    }
 }
 
 /// ガラスの置き換えの設定（[`OptimizeParams::glass`]、[`crate::glass_sub`]）
@@ -538,8 +603,12 @@ pub struct OptimizeRun {
     pub x: Vec<f64>,
     /// 大域の探索の結果（回したとき）
     pub global: Option<lensbench_optim::GlobalResult>,
+    /// Hammer の結果（回したとき。x0・merit0 は今の値のもの）
+    pub hammer: Option<lensbench_optim::HammerResult>,
     /// ガラスの置き換えの記録（回したとき）
     pub glass: Option<GlassRun>,
+    /// どの面を非球面にするかの探索の結果（回したとき。変数の値 x は最後の問題の変数の並び）
+    pub asphere: Option<lensbench_optim::AsphereResult>,
 }
 
 /// ガラスの置き換えの記録
@@ -578,7 +647,9 @@ impl Default for OptimizeParams {
             seed: 1,
             keep: 5,
             spread: 0.5,
+            hammer: None,
             glass: None,
+            best_asphere: None,
         }
     }
 }
@@ -595,8 +666,24 @@ impl OptimizeParams {
         })
     }
 
-    /// 最適化を回す: 局所の最適化か大域の探索（[`OptimizeParams::starts`]）、続けてガラスの置き換え（[`OptimizeParams::glass`]）。
-    /// 進み具合は、局所の最適化なら反復ごと、大域の探索なら始点ごとに知らせる（ガラスの置き換えは知らせない）
+    /// Hammer の設定（[`OptimizeParams::hammer`] があるとき）
+    pub fn hammer_opts(&self) -> Option<lensbench_optim::HammerOpts> {
+        self.hammer.as_ref().map(|h| lensbench_optim::HammerOpts {
+            rounds: h.rounds,
+            seconds: h.seconds,
+            batch: h.batch,
+            keep: self.keep,
+            seed: self.seed,
+            spread: self.spread,
+            temperature: h.temperature,
+            patience: h.patience,
+            local: self.dls_opts(),
+        })
+    }
+
+    /// 最適化を回す: 局所の最適化か大域の探索（[`OptimizeParams::starts`]）、Hammer（[`OptimizeParams::hammer`]、その解から）、
+    /// 続けてガラスの置き換え（[`OptimizeParams::glass`]）、どの面を非球面にするかの探索（[`OptimizeParams::best_asphere`]）。
+    /// 進み具合は、局所の最適化なら反復ごと、大域の探索なら始点ごと、Hammer なら試しごとに知らせる（ガラスの置き換えは知らせない）
     pub fn run(&self, p: &Problem) -> Result<OptimizeRun> {
         self.run_in(p, &[])
     }
@@ -604,12 +691,28 @@ impl OptimizeParams {
     /// [`OptimizeParams::run`]。ガラスの置き換えの候補のカタログを、フォルダ glass_dirs（の後に既定のフォルダ）から探す
     pub fn run_in(&self, p: &Problem, glass_dirs: &[std::path::PathBuf]) -> Result<OptimizeRun> {
         let o = self.dls_opts();
-        let (mut result, global) = match self.global_opts() {
-            Some(g) => {
+        let (mut result, global, hammer) = match (self.global_opts(), self.hammer_opts()) {
+            (Some(g), h) => {
                 let r = lensbench_optim::global_search(p, &g)?;
-                (r.best.clone(), Some(r))
+                let mut best = r.best.clone();
+                // 大域の探索の最良の解から Hammer（止めたら回さない）
+                let mut hr = None;
+                if let (Some(h), false) = (h, best.stop == lensbench_optim::Stop::Cancelled) {
+                    let q = p.with_configs(p.systems(&best.x)?);
+                    // Hammer の試し 0 は大域の探索の最良の解から詰め直すので、その最良はこれ以下
+                    let mut x = lensbench_optim::hammer(&q, &h)?;
+                    x.best.x0 = best.x0.clone();
+                    x.best.merit0 = best.merit0;
+                    best = x.best.clone();
+                    hr = Some(x);
+                }
+                (best, Some(r), hr)
             }
-            None => (lensbench_optim::dls(p, &o)?, None),
+            (None, Some(h)) => {
+                let x = lensbench_optim::hammer(p, &h)?;
+                (x.best.clone(), None, Some(x))
+            }
+            (None, None) => (lensbench_optim::dls(p, &o)?, None, None),
         };
         let mut problem = p.clone();
         let mut glass = None;
@@ -639,7 +742,9 @@ impl OptimizeParams {
                         result,
                         x,
                         global,
+                        hammer,
                         glass: None,
+                        asphere: None,
                     });
                 }
                 Err(e) => return Err(e),
@@ -708,12 +813,34 @@ impl OptimizeParams {
                     .map_or(0.0, |i| result.x[i])
             })
             .collect();
+        // どの面を非球面にするか（止めたなら回さない。止めたらそこまでの結果を返す）
+        let mut asphere = None;
+        if let (Some(ap), false) = (
+            &self.best_asphere,
+            result.stop == lensbench_optim::Stop::Cancelled,
+        ) {
+            let ao = lensbench_optim::AsphereOpts {
+                surfaces: ap.surfaces.clone(),
+                terms: ap.terms,
+                conic: ap.conic,
+                local: o,
+            };
+            match lensbench_core::par::with_progress(None, || {
+                lensbench_optim::best_asphere(&problem, &result.x, &ao)
+            }) {
+                Ok(a) => asphere = Some(a),
+                Err(Error::Cancelled) => result.stop = lensbench_optim::Stop::Cancelled,
+                Err(e) => return Err(e),
+            }
+        }
         Ok(OptimizeRun {
             problem,
             result,
             x,
             global,
+            hammer,
             glass,
+            asphere,
         })
     }
 

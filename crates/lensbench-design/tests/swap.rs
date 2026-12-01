@@ -924,3 +924,100 @@ fn paraxial_prescreen_errors() {
     assert!(SwapSearch::new(&p, &e, &c, sp).is_err());
     assert!(SwapSpec::from_json(r#"{"slots": [], "paraxial": {"tol": 1}}"#).is_err());
 }
+
+#[test]
+fn hammer_search_finds_the_best_and_is_reproducible() {
+    let (p, dir) = project();
+    let c = cat();
+    let mut a = slot("A");
+    a.flip = true;
+    let mut b = slot("B");
+    b.flip = true;
+    let full =
+        SwapSearch::new(&p, &env(dir.clone()), &c, spec(vec![a.clone(), b.clone()])).unwrap();
+    let rf = vals(full.run(None));
+    let n = full.count();
+    let mut sp = spec(vec![a.clone(), b.clone()]);
+    sp.hammer = Some(swap::SwapHammer {
+        rounds: 4,
+        batch: 4,
+        seed: 6,
+        ..Default::default()
+    });
+    let s = SwapSearch::new(&p, &env(dir.clone()), &c, sp.clone()).unwrap();
+    assert!(s.uses_beam() && s.uses_hammer());
+    let (r, run, stopped, why) = s.hammer_run(None);
+    assert!(why.is_none(), "{why:?}");
+    assert!(!stopped);
+    assert_eq!(run.end, "rounds");
+    assert_eq!(run.rounds, 4);
+    assert_eq!(run.tried, 1 + 4 * 4);
+    assert!(run.evaluated <= run.tried && run.evaluated == r.len());
+    assert!(run.history.windows(2).all(|w| w[1] <= w[0]));
+    let r = vals(r);
+    // 各組の結果は総当たりのその組の結果と同じ。この例（種 6）では 100 組のうち 17 組の評価で総当たりの最良に届く
+    // （種 1〜7 の 4 回り × 8 試しでは 7 つのうち 5 つが最良、残りは 2 位と 8 位）
+    for x in &r {
+        assert_eq!(x, rf.iter().find(|y| y["i"] == x["i"]).unwrap());
+    }
+    assert_eq!(r[0], rf[0], "evaluated {} of {n}", run.evaluated);
+    // スレッド数によらない。beam_run・run・run_to も Hammer
+    let (r1, run1, _, _) = s.hammer_run(Some(1));
+    assert_eq!(vals(r1), r);
+    assert_eq!(
+        run1,
+        SwapHammerRunCmp::from(&run).with_elapsed(run1.elapsed)
+    );
+    assert_eq!(vals(s.beam_run(Some(2)).0), r);
+    assert_eq!(vals(s.run(None)), r);
+    let tmp = std::env::temp_dir().join(format!("lb-swap-hammer-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let f = tmp.join("r.jsonl");
+    assert_eq!(s.run_to(Some(&f), true, None).map(vals).unwrap(), r);
+    let _ = std::fs::remove_dir_all(&tmp);
+    // 時間の上限（回りの上限なし）: 回りの終わりで止まる
+    let mut sp2 = sp.clone();
+    sp2.hammer = Some(swap::SwapHammer {
+        rounds: 0,
+        seconds: 1e-9,
+        ..Default::default()
+    });
+    let s2 = SwapSearch::new(&p, &env(dir.clone()), &c, sp2).unwrap();
+    let (r2, run2, stopped2, _) = s2.hammer_run(None);
+    assert_eq!(
+        (run2.end.as_str(), run2.rounds, r2.len(), stopped2),
+        ("time", 0, 1, false)
+    );
+    // 止める: 中断の印を立てて回すと、評価したところまでで止まる
+    let t = par::CancelToken::new();
+    t.cancel();
+    let (_, run3, stopped3, _) = par::with_cancel(Some(&t), || s.hammer_run(None));
+    assert!(stopped3);
+    assert_eq!(run3.end, "cancelled");
+    // ビーム探索・ふるいとは同時に使えない、batch 0 は誤り
+    let mut sp4 = sp.clone();
+    sp4.beam = Some(swap::Beam {
+        width: 2,
+        passes: 2,
+    });
+    assert!(SwapSearch::new(&p, &env(dir.clone()), &c, sp4).is_err());
+    let mut sp5 = sp.clone();
+    sp5.prescreen = Some(swap::Prescreen { rings: 2, keep: 3 });
+    assert!(SwapSearch::new(&p, &env(dir.clone()), &c, sp5).is_err());
+    let mut sp6 = sp;
+    sp6.hammer.as_mut().unwrap().batch = 0;
+    assert!(SwapSearch::new(&p, &env(dir), &c, sp6).is_err());
+}
+
+/// 経過の時間を除いて Hammer の記録を比べる
+struct SwapHammerRunCmp(swap::SwapHammerRun);
+
+impl SwapHammerRunCmp {
+    fn from(r: &swap::SwapHammerRun) -> Self {
+        SwapHammerRunCmp(r.clone())
+    }
+    fn with_elapsed(mut self, e: f64) -> swap::SwapHammerRun {
+        self.0.elapsed = e;
+        self.0
+    }
+}

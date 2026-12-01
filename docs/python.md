@@ -24,6 +24,8 @@
 
 ### 変更履歴
 
+- **2.14**: `System.optimize` にどの面を非球面にするかの探索（`best_asphere`）の引数と返り値の `best_asphere` を足した
+- **2.13**: `System.optimize` に Hammer（`hammer`、良い解を大きく振っては詰めることを繰り返す大域の探索）の引数と返り値の `hammer` を足した
 - **2.12**: `System.analyze_file(path, name, glass_dirs=None, lens_catalogs=None, threads=None, **settings)`（ファイルの系で登録簿の解析を走らせる。
   CLI の同じ名前のサブコマンドと同じで、プロジェクトのほかの光束・経路・構成も読む。例: 非順次の追跡 `nsc`）を追加
 - **2.11**: 機構部品で光線をけるかの設定 `System.mech_clip`（既定 True。プロジェクト・系ファイルの `mech_clip`）を追加。

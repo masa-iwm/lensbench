@@ -10,7 +10,7 @@ use lensbench_optim::{
 };
 use std::sync::Arc;
 
-fn load(name: &str) -> System {
+pub(crate) fn load(name: &str) -> System {
     zmx::load_with(
         &root().join("tests/refs").join(name).join("system.zmx"),
         &LoadOptions {
@@ -48,7 +48,7 @@ impl UserTerm for DoubleWell {
 }
 
 /// A0 の像面の前の厚さを x + 10 とした二つの谷の問題（始点 x = −1.5、範囲 x ∈ [−3, 3]）
-fn well_problem() -> Problem {
+pub(crate) fn well_problem() -> Problem {
     let mut s = load("A0");
     let j = s.image() - 1;
     let p = s.param(&format!("{j}.t")).unwrap();

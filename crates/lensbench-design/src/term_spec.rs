@@ -328,6 +328,21 @@ pub struct BfsSpec {
     pub target: Option<f64>,
 }
 
+/// local_curv の項（面 surf の y の向きの断面の局所の曲率。非球面の作りやすさ）
+#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct LocalCurvSpec {
+    pub surf: usize,
+    /// 量（min・max・inflection）。inflection は min κ·sgn（sgn は |κ| の最も大きい所の符号）で、0 以上なら変曲点が無い
+    pub q: String,
+    /// 見る半径の範囲の内側（既定 0）
+    pub rmin: Option<f64>,
+    /// 外側（既定 0 はクリア半径）
+    pub rmax: Option<f64>,
+    /// 目標（target・min・max のどれかが要る）
+    pub target: Option<f64>,
+}
+
 /// cardinal の項
 #[derive(Deserialize, JsonSchema, Debug, Clone)]
 #[serde(deny_unknown_fields)]
@@ -606,6 +621,7 @@ pub enum TermSpec {
     Volume(VolumeSpec),
     Tsag(TsagSpec),
     Bfs(BfsSpec),
+    LocalCurv(LocalCurvSpec),
     Cardinal(CardSpec),
     Fnum(FNumSpec),
     Seidel(SeidelSpec),

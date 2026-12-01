@@ -1,4 +1,4 @@
-//! 面の形の項（[`TermKind::Shape`]）: 傾けた向きの矢高と、削る体積が最小の最適球
+//! 面の形の項（[`TermKind::Shape`]）: 傾けた向きの矢高と、削る体積が最小の最適球、断面の局所の曲率
 
 use super::*;
 use lensbench_core::bfs::BfsMethod;
@@ -14,10 +14,14 @@ pub(super) fn check(i: usize, k: &TermKind, s: &System) -> Result<()> {
     if *surf == 0 || *surf >= s.image() {
         invalid!("term {i}: surface {surf} (1 to {})", s.image() - 1);
     }
-    if let ShapeQ::Bfs { rmin, rmax, .. } = q {
-        if *rmin < 0.0 || (*rmax != 0.0 && rmax <= rmin) {
+    match q {
+        ShapeQ::Bfs { rmin, rmax, .. } if *rmin < 0.0 || (*rmax != 0.0 && rmax <= rmin) => {
             invalid!("term {i}: best-fit sphere from radius {rmin} to {rmax}");
         }
+        ShapeQ::Curv { rmin, rmax, .. } if *rmin < 0.0 || (*rmax != 0.0 && rmax <= rmin) => {
+            invalid!("term {i}: local curvature from radius {rmin} to {rmax}");
+        }
+        _ => {}
     }
     term(s, k).map(|_| ())
 }
@@ -29,6 +33,7 @@ pub(super) fn term(s: &System, k: &TermKind) -> Result<TermOut> {
     let v = match *q {
         ShapeQ::Tsag { p, tilt, flat } => tsag(s, *surf, p, tilt, flat)?,
         ShapeQ::Bfs { data, rmin, rmax } => bfs(s, *surf, data, rmin, rmax)?,
+        ShapeQ::Curv { data, rmin, rmax } => local_curv(s, *surf, data, rmin, rmax)?,
     };
     if !v.is_finite() {
         invalid!("the shape value of surface {surf} is not finite");
@@ -149,5 +154,53 @@ fn bfs(s: &System, j: usize, data: BfsData, rmin: f64, rmax: f64) -> Result<f64>
         BfsData::Slope => slope.iter().copied().fold(0.0, f64::max),
         BfsData::DepthRms => rms(&dep),
         BfsData::SlopeRms => rms(&slope),
+    })
+}
+
+/// 局所の曲率を見る半径の向きの点の数
+const CURV_POINTS: usize = 2001;
+
+/// 面 j の y の向きの断面の、半径 rmin〜rmax の局所の曲率 κ = z'' / (1 + z'²)^(3/2) の量。z'' は傾き z' の中心差分
+pub(crate) fn local_curv(
+    s: &System,
+    j: usize,
+    data: CurvData,
+    rmin: f64,
+    rmax: f64,
+) -> Result<f64> {
+    let f = &s.surfaces[j];
+    let sh = f.shape();
+    let r1 = if rmax == 0.0 { f.semi } else { rmax };
+    if !(r1 > rmin) {
+        invalid!("local curvature of surface {j} from radius {rmin} to {r1}");
+    }
+    let n = CURV_POINTS;
+    let step = (r1 - rmin) / (n - 1) as f64;
+    // 差分の刻みは点の間隔の 1/10（中心差分。端の点では範囲の外へ刻みの分だけ出て測る）
+    let h = 0.1 * step;
+    let slope = |y: f64| sh.sag(0.0, y).2;
+    let mut kap = Vec::with_capacity(n);
+    for i in 0..n {
+        let y = rmin + step * i as f64;
+        let d2 = (slope(y + h) - slope(y - h)) / (2.0 * h);
+        let d1 = slope(y);
+        let k = d2 / (1.0 + d1 * d1).powf(1.5);
+        if !k.is_finite() {
+            invalid!("the sag of surface {j} is not finite up to radius {r1}");
+        }
+        kap.push(k);
+    }
+    let min = kap.iter().copied().fold(f64::INFINITY, f64::min);
+    let max = kap.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    Ok(match data {
+        CurvData::Min => min,
+        CurvData::Max => max,
+        CurvData::Inflection => {
+            if max.abs() >= min.abs() {
+                min
+            } else {
+                -max
+            }
+        }
     })
 }

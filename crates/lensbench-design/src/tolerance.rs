@@ -683,6 +683,10 @@ fn kind_name(k: &lensbench_optim::TermKind) -> &'static str {
             q: lensbench_optim::ShapeQ::Tsag { .. },
             ..
         } => "tsag",
+        K::Shape {
+            q: lensbench_optim::ShapeQ::Curv { .. },
+            ..
+        } => "local_curv",
         K::Shape { .. } => "bfs",
         K::Calc { .. } => "calc",
         K::User(_) => "user",

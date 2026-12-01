@@ -3256,6 +3256,38 @@ not a ZBF beam file (version {ver}, {nx} × {ny})	ZBF のビームファイル�
 ZBF beam file is truncated ({} of {need} bytes)	ZBF のビームファイルが途中で切れています（{need} バイトのうち {}）
 ZBF units {u}	ZBF の単位 {u}
 ZBF beam file has a bad grid or wavelength	ZBF のビームファイルのグリッドか波長が不正です
+batch must be 1 or more	batch は 1 以上
+patience must be 1 or more	patience は 1 以上
+seconds must be 0 or more ({})	seconds は 0 以上に（{}）
+temperature must be 0 or more ({})	temperature は 0 以上に（{}）
+hammer: rounds or seconds must be above 0 (it would never stop)	hammer: rounds か seconds を 0 より大きくしてください（止まらなくなります）
+hammer can't be used together with beam or prescreen	hammer は beam・prescreen と同時に使えません
+hammer batch and patience must be 1 or more	hammer の batch・patience は 1 以上
+hammer spread must be a positive number ({})	hammer の spread は正の数に（{}）
+hammer seconds must be 0 or more ({})	hammer の seconds は 0 以上に（{}）
+hammer temperature must be 0 or more ({})	hammer の temperature は 0 以上に（{}）
+hammer: no combination could be evaluated (first: {})	hammer: どの組も評価できません（最初の理由: {}）
+the --hammer-* settings need --hammer	--hammer-* の設定には --hammer が必要です
+--hammer needs --hammer-rounds or --hammer-seconds above 0 (it would never stop)	--hammer には 0 より大きい --hammer-rounds か --hammer-seconds が必要です（止まらなくなります）
+Hammer: after the local optimization (or the global search), repeatedly perturb the current solution strongly and optimize it locally, keeping the best solutions (OpticStudio's Hammer). Uses --seed, --keep and --spread. Needs --hammer-rounds or --hammer-seconds above 0	Hammer: ローカルの最適化（かグローバルサーチ）の後に、今の解を大きく振ってはローカルの最適化で詰めることを繰り返し、良い解を残す（OpticStudio の Hammer）。--seed・--keep・--spread を使う。0 より大きい --hammer-rounds か --hammer-seconds が要る
+Hammer: maximum number of rounds (0: no limit)	Hammer: 回りの上限（0 は上限なし）
+Hammer: time limit in seconds, checked at the end of each round (0: no limit). The result tells the rounds run; giving that as --hammer-rounds reproduces it	Hammer: 時間の上限 [s]。回りの終わりで見る（0 は上限なし）。結果に回した回りの数が出るので、それを --hammer-rounds に与えれば同じ結果になる
+Hammer: trials per round (each is optimized locally, in parallel)	Hammer: 1 回りの試しの数（それぞれをローカルに、並列に最適化）
+Hammer: starting temperature for accepting a worse solution (relative to how much worse the merit is; 0: only better ones)	Hammer: 悪くなる解を受け入れる温度の初め（メリットファンクションの悪くなった比に対して。0 は良くなる解だけ）
+Hammer: rounds without improvement before going back to the best solution with the starting spread	Hammer: 良くならない回りがこれだけ続いたら、最良の解へ戻って振る幅を初めに戻す
+term {i}: local curvature from radius {rmin} to {rmax}	項 {i}: 局所の曲率の半径 {rmin}〜{rmax}
+local curvature of surface {j} from radius {rmin} to {r1}	面 {j} の局所の曲率の半径 {rmin}〜{r1}
+local_curv q {} ({})	local_curv の q {}（{}）
+local_curv term has no target (or min and max)	local_curv の項に target（か min・max）がありません
+asphere terms must be 1 to 7 ({})	非球面の係数の数は 1〜7 に（{}）
+asphere surface {j} (1 to {})	非球面にする面 {j}（1〜{}）
+asphere surface {j} is not a standard or even asphere surface	非球面にする面 {j} が標準面でも偶数次非球面でもありません
+no surface to make aspheric	非球面にする面がありません
+the --best-asphere-* settings need --best-asphere	--best-asphere-* の設定には --best-asphere が必要です
+Find the best asphere: after all the optimization, make each candidate surface an even asphere in turn and optimize with its conic and even terms added level by level (conic only, up to r⁴, up to r⁶ ...), and rank the surfaces (like OpticStudio's Find Best Asphere). The result system is not changed	非球面にする面の探索: すべての最適化の後に、候補の面を 1 つずつ偶数次非球面にし、コーニックと偶数次の係数を段ごとに足して（コーニックだけ・r⁴ まで・r⁶ まで…）最適化して、面を並べる（OpticStudio の Find Best Asphere）。結果のシステムは変えない
+Find the best asphere: candidate surfaces (comma-separated). Default: every refracting or reflecting standard or even asphere surface	非球面にする面の探索: 候補の面（カンマ区切り）。省けば屈折か反射する標準面・偶数次非球面のすべて
+Find the best asphere: highest number of even terms from r⁴ (1 to 7)	非球面にする面の探索: r⁴ からの偶数次の係数の数の最大（1〜7）
+Find the best asphere: keep the conic fixed (only the even terms are added)	非球面にする面の探索: コーニックは変えない（偶数次の係数だけを足す）
 
 # universal-plot (Universal Plot)
 Universal plot: a merit function term against one or two system parameters	Universal Plot: メリットファンクションの項 1 つをシステムのパラメータ 1 つか 2 つに対して描く

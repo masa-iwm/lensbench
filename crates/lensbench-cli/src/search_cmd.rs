@@ -99,6 +99,36 @@ pub struct SearchArgs {
     /// Global search: spread of variables without bounds, relative to max(|value|, typical size of the kind)
     #[arg(long, default_value_t = OPT.spread)]
     pub spread: f64,
+    /// Hammer: after the local optimization (or the global search), repeatedly perturb the current solution strongly and optimize it locally, keeping the best solutions (OpticStudio's Hammer). Uses --seed, --keep and --spread. Needs --hammer-rounds or --hammer-seconds above 0
+    #[arg(long)]
+    pub hammer: bool,
+    /// Hammer: maximum number of rounds (0: no limit)
+    #[arg(long = "hammer-rounds", default_value_t = HAMMER.rounds)]
+    pub hammer_rounds: usize,
+    /// Hammer: time limit in seconds, checked at the end of each round (0: no limit). The result tells the rounds run; giving that as --hammer-rounds reproduces it
+    #[arg(long = "hammer-seconds", default_value_t = HAMMER.seconds)]
+    pub hammer_seconds: f64,
+    /// Hammer: trials per round (each is optimized locally, in parallel)
+    #[arg(long = "hammer-batch", default_value_t = HAMMER.batch)]
+    pub hammer_batch: usize,
+    /// Hammer: starting temperature for accepting a worse solution (relative to how much worse the merit is; 0: only better ones)
+    #[arg(long = "hammer-temperature", default_value_t = HAMMER.temperature)]
+    pub hammer_temperature: f64,
+    /// Hammer: rounds without improvement before going back to the best solution with the starting spread
+    #[arg(long = "hammer-patience", default_value_t = HAMMER.patience)]
+    pub hammer_patience: usize,
+    /// Find the best asphere: after all the optimization, make each candidate surface an even asphere in turn and optimize with its conic and even terms added level by level (conic only, up to r⁴, up to r⁶ ...), and rank the surfaces (like OpticStudio's Find Best Asphere). The result system is not changed
+    #[arg(long = "best-asphere")]
+    pub best_asphere: bool,
+    /// Find the best asphere: candidate surfaces (comma-separated). Default: every refracting or reflecting standard or even asphere surface
+    #[arg(long = "best-asphere-surfaces", value_delimiter = ',')]
+    pub best_asphere_surfaces: Vec<usize>,
+    /// Find the best asphere: highest number of even terms from r⁴ (1 to 7)
+    #[arg(long = "best-asphere-terms", default_value_t = ASPH.terms)]
+    pub best_asphere_terms: usize,
+    /// Find the best asphere: keep the conic fixed (only the even terms are added)
+    #[arg(long = "best-asphere-no-conic")]
+    pub best_asphere_no_conic: bool,
     /// Glass substitution: surfaces whose glass is chosen from catalog glasses after the optimization (comma-separated, e.g. "1,3,6"). Model glasses and surfaces with dn/disp are replaced by the nearest real glass; real glasses are swapped only when the merit improves
     #[arg(long = "glass-surfaces", value_delimiter = ',')]
     pub glass_surfaces: Vec<usize>,
@@ -151,11 +181,15 @@ pub struct SearchArgs {
 
 static OPT: std::sync::LazyLock<lensbench_design::dls_spec::OptimizeParams> =
     std::sync::LazyLock::new(Default::default);
+static HAMMER: std::sync::LazyLock<lensbench_design::dls_spec::HammerParams> =
+    std::sync::LazyLock::new(Default::default);
+static ASPH: std::sync::LazyLock<lensbench_design::dls_spec::AsphereParams> =
+    std::sync::LazyLock::new(Default::default);
 static GLASS: std::sync::LazyLock<lensbench_design::dls_spec::GlassParams> =
     std::sync::LazyLock::new(Default::default);
 
 impl SearchArgs {
-    /// 設定の型の欄（starts・seed・keep・spread・glass）に入れる
+    /// 設定の型の欄（starts・seed・keep・spread・hammer・glass・best_asphere）に入れる
     pub fn fill(&self, op: &mut lensbench_design::dls_spec::OptimizeParams) -> Result<(), String> {
         let filters = self.glass_max_cost.is_some()
             || [
@@ -179,6 +213,42 @@ impl SearchArgs {
                 "--glass-catalog needs --glass-surfaces (the surfaces to substitute glass on)"
                     .into(),
             );
+        }
+        let hammer_set = self.hammer_rounds != HAMMER.rounds
+            || self.hammer_seconds != HAMMER.seconds
+            || self.hammer_batch != HAMMER.batch
+            || self.hammer_temperature != HAMMER.temperature
+            || self.hammer_patience != HAMMER.patience;
+        if hammer_set && !self.hammer {
+            return Err("the --hammer-* settings need --hammer".into());
+        }
+        if self.hammer && self.hammer_rounds == 0 && self.hammer_seconds <= 0.0 {
+            return Err(
+                "--hammer needs --hammer-rounds or --hammer-seconds above 0 (it would never stop)"
+                    .into(),
+            );
+        }
+        if self.hammer {
+            op.hammer = Some(lensbench_design::dls_spec::HammerParams {
+                rounds: self.hammer_rounds,
+                seconds: self.hammer_seconds,
+                batch: self.hammer_batch,
+                temperature: self.hammer_temperature,
+                patience: self.hammer_patience,
+            });
+        }
+        let asph_set = !self.best_asphere_surfaces.is_empty()
+            || self.best_asphere_terms != ASPH.terms
+            || self.best_asphere_no_conic;
+        if asph_set && !self.best_asphere {
+            return Err("the --best-asphere-* settings need --best-asphere".into());
+        }
+        if self.best_asphere {
+            op.best_asphere = Some(lensbench_design::dls_spec::AsphereParams {
+                surfaces: self.best_asphere_surfaces.clone(),
+                terms: self.best_asphere_terms,
+                conic: !self.best_asphere_no_conic,
+            });
         }
         op.starts = self.starts;
         op.seed = self.seed;
@@ -226,14 +296,20 @@ pub fn vars_json(
         .collect()
 }
 
-/// optimize の結果に大域の探索（global_search）とガラスの置き換え（glass）を足す（回したときだけ）
+/// optimize の結果に大域の探索（global_search）・Hammer（hammer）・ガラスの置き換え（glass）・非球面にする面の探索（best_asphere）を足す（回したときだけ）
 pub fn add_search_json(run: &lensbench_design::dls_spec::OptimizeRun, out: &mut serde_json::Value) {
-    use lensbench_engine::session::views::{GlassView, GlobalView};
+    use lensbench_engine::session::views::{AsphereView, GlassView, GlobalView, HammerView};
     if let Some(g) = &run.global {
         out["global_search"] = serde_json::to_value(GlobalView::from_result(g)).unwrap_or_default();
     }
+    if let Some(h) = &run.hammer {
+        out["hammer"] = serde_json::to_value(HammerView::from_result(h)).unwrap_or_default();
+    }
     if let Some(g) = &run.glass {
         out["glass"] = serde_json::to_value(GlassView::from_run(g)).unwrap_or_default();
+    }
+    if let Some(a) = &run.asphere {
+        out["best_asphere"] = serde_json::to_value(AsphereView::from_result(a)).unwrap_or_default();
     }
 }
 

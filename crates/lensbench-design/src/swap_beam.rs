@@ -41,13 +41,18 @@ impl SwapSearch<'_> {
         sum.checked_mul(b.width)?.checked_mul(b.passes)
     }
 
-    /// ビーム探索か（[`SwapSpec::beam`]）
+    /// ビーム探索か Hammer か（[`SwapSpec::beam`]・[`SwapSpec::hammer`]。どちらも評価した組だけを [`Self::beam_run`] で返す）
     pub fn uses_beam(&self) -> bool {
-        self.spec.beam.is_some()
+        self.spec.beam.is_some() || self.spec.hammer.is_some()
+    }
+
+    /// Hammer か（[`SwapSpec::hammer`]）
+    pub fn uses_hammer(&self) -> bool {
+        self.spec.hammer.is_some()
     }
 
     /// 選び方（すべて Some）の組の番号（[`Self::combo`] の逆）
-    fn index_of(&self, a: &[Option<usize>]) -> Option<usize> {
+    pub(super) fn index_of(&self, a: &[Option<usize>]) -> Option<usize> {
         let mut i = 0usize;
         for (k, c) in a.iter().enumerate() {
             i = i * self.picks[k].len() + (*c)?;
@@ -55,7 +60,7 @@ impl SwapSearch<'_> {
         Some(i)
     }
 
-    /// ビーム探索（[`SwapSpec::beam`] がなければ全組の総当たり [`Self::run`]）:
+    /// ビーム探索（[`SwapSpec::beam`]。Hammer（[`SwapSpec::hammer`]）なら [`Self::hammer_run`]、どちらもなければ全組の総当たり [`Self::run`]）:
     /// (すべての所を選んだ組の結果（評価関数の小さい順）, 最適化した選び方の数, 止めたか, 結果が空のときの理由)。
     /// 進み具合は文脈の受け手（[`par::with_progress`]）へ段 `"main"` の [`par::Event::Count`] で知らせ、`total` は評価する数の
     /// 見込みの上限（[`Self::beam_estimate`]）。文脈の中断の印（[`par::with_cancel`]）が倒れたら新しい評価を始めない
@@ -63,6 +68,10 @@ impl SwapSearch<'_> {
         &self,
         threads: Option<usize>,
     ) -> (Vec<SwapResult>, usize, bool, Option<String>) {
+        if self.spec.hammer.is_some() {
+            let (v, run, stopped, why) = self.hammer_run(threads);
+            return (v, run.evaluated, stopped, why);
+        }
         let Some(b) = &self.spec.beam else {
             let v = self.run(threads);
             let n = v.len();

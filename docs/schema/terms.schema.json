@@ -1569,6 +1569,83 @@
         },
         {
           "additionalProperties": false,
+          "description": "local_curv の項（面 surf の y の向きの断面の局所の曲率。非球面の作りやすさ）",
+          "properties": {
+            "config": {
+              "description": "構成の番号（1 始まり、既定 1）",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "max": {
+              "description": "値 ≤ max なら残差 0（target の代わり、目標が 1 つの値の項だけ）",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "min": {
+              "description": "値 ≥ min なら残差 0（target の代わり、目標が 1 つの値の項だけ）",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "q": {
+              "description": "量（min・max・inflection）。inflection は min κ·sgn（sgn は |κ| の最も大きい所の符号）で、0 以上なら変曲点が無い",
+              "type": "string"
+            },
+            "rmax": {
+              "description": "外側（既定 0 はクリア半径）",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "rmin": {
+              "description": "見る半径の範囲の内側（既定 0）",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "surf": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "target": {
+              "description": "目標（target・min・max のどれかが要る）",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "localcurv",
+              "type": "string"
+            },
+            "weight": {
+              "description": "重み（既定 1）",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "surf",
+            "q"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "cardinal の項",
           "properties": {
             "config": {

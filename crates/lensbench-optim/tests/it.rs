@@ -5,9 +5,11 @@
 
 mod aber_figs;
 mod aber_os;
+mod asphere;
 mod common;
 mod dist_os;
 mod global;
+mod hammer;
 mod optim;
 mod optim_terms;
 mod zoom;

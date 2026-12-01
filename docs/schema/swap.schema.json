@@ -164,6 +164,59 @@
       ],
       "type": "object"
     },
+    "SwapHammer": {
+      "additionalProperties": false,
+      "description": "差し替え探索の Hammer の設定（[`SwapSpec::hammer`]）",
+      "properties": {
+        "batch": {
+          "default": 16,
+          "description": "1 回りの試しの数（組ごとの最適化は並列）",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "patience": {
+          "default": 6,
+          "description": "最良の組が良くならない回りがこれだけ続いたら、最良の組へ戻って幅・温度を初めに戻す",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rounds": {
+          "default": 20,
+          "description": "回りの上限（0 は上限なし。時間の上限か中断で止める）",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "seconds": {
+          "default": 0.0,
+          "description": "時間の上限 [s]（0 は上限なし。回りの終わりで見る）",
+          "format": "double",
+          "type": "number"
+        },
+        "seed": {
+          "default": 1,
+          "description": "乱数の種",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "spread": {
+          "default": 0.5,
+          "description": "選び直す幅の初め（候補の数に対する比）",
+          "format": "double",
+          "type": "number"
+        },
+        "temperature": {
+          "default": 0.05,
+          "description": "悪くなる組を受け入れる温度の初め（評価関数の悪くなった比に対して。0 は良くなる組だけ）",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
     "SwapJac": {
       "description": "ヤコビアンの求め方（[`SwapSpec::jac`]、`optimize --jac` と同じ名前）",
       "oneOf": [
@@ -288,6 +341,17 @@
         "number",
         "null"
       ]
+    },
+    "hammer": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SwapHammer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Hammer（省けばなし）: 総当たりの代わりに、品の選び方を振っては組ごとに最適化して良い組へ移ることを、回りの上限・\n時間の上限か中断まで繰り返す（[`SwapHammer`]）。`beam`・`prescreen` とは同時に使えない"
     },
     "iters": {
       "default": 30,

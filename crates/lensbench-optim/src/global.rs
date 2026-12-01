@@ -93,16 +93,18 @@ pub struct GlobalResult {
     pub cancelled: bool,
 }
 
-/// (種, 番号) で決まる乱数列（SplitMix64）
-struct Rng(u64);
+/// (種, 番号) で決まる乱数列（SplitMix64）。大域の探索・Hammer と、差し替え探索の Hammer が使う
+pub struct Rng(u64);
 
 impl Rng {
-    fn new(seed: u64, i: u64) -> Rng {
+    /// 種と番号から
+    pub fn new(seed: u64, i: u64) -> Rng {
         let mut r = Rng(seed ^ 0x9E37_79B9_7F4A_7C15u64.wrapping_mul(i.wrapping_add(1)));
-        r.next();
+        r.next_u64();
         r
     }
-    fn next(&mut self) -> u64 {
+    /// 次の 64 ビット
+    pub fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -110,8 +112,8 @@ impl Rng {
         z ^ (z >> 31)
     }
     /// [0, 1) の一様乱数
-    fn uniform(&mut self) -> f64 {
-        (self.next() >> 11) as f64 / (1u64 << 53) as f64
+    pub fn uniform(&mut self) -> f64 {
+        (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
     }
 }
 
@@ -142,7 +144,7 @@ pub fn start_point(p: &Problem, x0: &[f64], o: &GlobalOpts, i: usize) -> Vec<f64
 
 /// 2 つの解が同じか（変数の差がどれも目安の大きさ max(|値|, 種類ごとの目安) の 1e-4 倍以下。局所の最適化の止まり方で
 /// 末尾の桁が違う同じ谷の底を 1 つにする）
-fn same(p: &Problem, a: &Solution, b: &Solution) -> bool {
+pub(crate) fn same(p: &Problem, a: &Solution, b: &Solution) -> bool {
     a.x.iter().zip(&b.x).zip(&p.vars).all(|((u, v), var)| {
         (u - v).abs()
             <= 1e-4
@@ -258,6 +260,6 @@ pub fn global_search(p: &Problem, o: &GlobalOpts) -> Result<GlobalResult> {
 }
 
 /// 始点 xs から始める問題（構成の変数の値を xs にしたもの）
-fn start_problem(p: &Problem, xs: &[f64]) -> Result<Problem> {
+pub(crate) fn start_problem(p: &Problem, xs: &[f64]) -> Result<Problem> {
     Ok(p.with_configs(p.systems(xs)?))
 }

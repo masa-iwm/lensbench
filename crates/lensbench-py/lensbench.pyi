@@ -179,7 +179,9 @@ class _OptimizeResultBase(TypedDict):
 class _OptimizeResult(_OptimizeResultBase, total=False):
     """Keys present under conditions"""
     global_search: dict[str, Any]
+    hammer: dict[str, Any]
     glass: dict[str, Any]
+    best_asphere: dict[str, Any]
 
 
 class _Rms(TypedDict):
@@ -893,7 +895,7 @@ class System:
     def object_of(self, field: _Field) -> list[float]:
         """The object of a field (number or (hx, hy)): an object point (x, y) [mm] for a finite object, a direction (l, m, n) at infinity"""
 
-    def optimize(self, vars: Sequence[str | tuple[str, float, float]], merit: str | None = ..., reference: str = "centroid", rings: int = 3, iters: int = 50, jac: str = "auto", threads: int | None = None, terms: Any = None, qr: bool = False, gtol: float = 0.0, active_set: bool = False, stopped_as_vignetted: bool = False, starts: int = 0, seed: int = 1, keep: int = 5, spread: float = 0.5, glass: Any = None) -> _OptimizeResult:
+    def optimize(self, vars: Sequence[str | tuple[str, float, float]], merit: str | None = ..., reference: str = "centroid", rings: int = 3, iters: int = 50, jac: str = "auto", threads: int | None = None, terms: Any = None, qr: bool = False, gtol: float = 0.0, active_set: bool = False, stopped_as_vignetted: bool = False, starts: int = 0, seed: int = 1, keep: int = 5, spread: float = 0.5, hammer: Any = None, glass: Any = None, best_asphere: Any = None) -> _OptimizeResult:
         """Return the system optimized by damped least squares (DLS) (the original system is not changed). vars is a list of variables, each "7.t" or
         ("7.t", lower, upper) (None for no bound on that side). The default merit function merit is "spot" (RMS spot) or "wavefront" (RMS wavefront),
         over all fields (field weights) and wavelengths. None for only the terms. jac is "auto" (analytic for terms with 16 or more analytic columns, central differences for the others),
@@ -902,6 +904,13 @@ class System:
 
         starts of 2 or more runs a global search: the optimization is repeated from starts start points (the current values first; variables with both bounds drawn uniformly
         in their range, others within ±spread × max(|value|, typical size) of the value, by the random seed) in parallel, and the best keep distinct solutions are kept.
+        hammer is a dict {"rounds": 20, "seconds": 0, "batch": 16, "temperature": 0.05, "patience": 6} ({} for these defaults) for a Hammer search after the local optimization (or the global search):
+        each round perturbs the current solution strongly (by spread, narrowing while nothing improves) batch times, optimizes each locally in parallel and moves to the best of them
+        (a worse one with probability exp(−relative worsening / temperature)); after patience rounds without improvement it goes back to the best solution. It stops after rounds rounds or seconds seconds
+        (checked at the end of a round; 0 is no limit, at least one is needed) or when interrupted. The same seed and rounds give the same result with any number of threads.
+        best_asphere is a dict {"surfaces": [], "terms": 2, "conic": True} to find the best surface to make aspheric after all the optimization (like OpticStudio's Find Best Asphere):
+        each candidate surface (default: every refracting or reflecting standard or even asphere surface) is made an even asphere and optimized with its conic (level 0) and the even terms
+        from r⁴ added one per level up to terms; the returned system is not changed.
         glass is a dict {"surfaces": [1, 3], "catalogs": ["SCHOTT"], "candidates": 8, "passes": 2} for glass substitution after the optimization: the glass of each surface
         is chosen among the candidates nearest in nd and vd to its current medium, re-optimizing the variables for each (model glasses and surfaces with dn/disp are always
         replaced by a real glass, real glasses only when the merit improves; catalogs default to the glasses loaded for the system). The candidates can be narrowed like
@@ -921,9 +930,11 @@ class System:
         Returned dict: system (optimized system), x0, x (variable values), merit0, merit, history (merit per iteration),
         iterations, evals, stop ("converged", "small_step", "small_gradient", "no_progress", "max_iter", "jacobian_failed"), note (details of why it stopped),
         inactive (numbers of variables considered ineffective and not moved), term_values0, term_values (values per term of terms), term_value_kinds ("quantity": the value itself for terms with a target, "rms": √Σr² for the others),
-        global_search (with starts ≥ 2: ran, failed, skipped (starts not begun because it was stopped), best_start, solutions with start, merit and x, best first), glass (with glass: changes with surface, from, to, target_nd,
+        global_search (with starts ≥ 2: ran, failed, skipped (starts not begun because it was stopped), best_start, solutions with start, merit and x, best first), hammer (with hammer: rounds, tried, failed, accepted, restarts, best_trial,
+        history (best merit after trial 0 and each round), end ("rounds", "time", "cancelled", "no_vars"), elapsed, solutions as in global_search with start the trial number), glass (with glass: changes with surface, from, to, target_nd,
         target_vd, nd, vd, merit and configs (positions in the given configurations, from 1, only when not all); materials as (surface, name) of the first configuration; config_materials as (surface, names per configuration) where they differ;
-        reset as (parameter, value) of the fixed dn/disp set to 0; tried; merit_before)
+        reset as (parameter, value) of the fixed dn/disp set to 0; tried; merit_before),
+        best_asphere (with best_asphere: base_merit (spherical), surfaces, tries with surface, level, merit, added as (name, value) of the added variables and note, best first)
         """
 
     def pickups(self) -> list[_Pickup]:

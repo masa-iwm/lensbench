@@ -227,7 +227,7 @@ fn face_spans(
 /// 最適化。params は [`lensbench_design::dls_spec::OptimizeParams`]（CLI の optimize・Python の optimize と同じ設定の型）:
 /// vars・merit・terms・reference・rings・iters・jac と、configs（構成の番号か状態の名前の並び。省けば読み込んだ系だけ。
 /// 項・変数の構成の番号はこの並びの順）・apply（最適化した値を読み込んだ系に set する。読み込んだ系の構成に効く変数だけ）。
-/// starts（2 以上で大域の探索）・seed・keep・spread と glass（ガラスの置き換え）も。apply はガラスの置き換えの材料も当てる
+/// starts（2 以上で大域の探索）・seed・keep・spread、hammer（Hammer）、glass（ガラスの置き換え）と best_asphere（非球面にする面の探索）も。apply はガラスの置き換えの材料も当てる
 /// （選んだ硝材が読み込んだ系のガラスの表にあるときだけ。無ければ何も当てず notes に書く）
 ///
 /// 同じプロセスからは [`optimize_progress`] で進み具合を読み、[`optimize_cancel`] で止められる
@@ -477,6 +477,8 @@ pub(super) fn optimize(
         terms,
         notes,
         global_search: run.global.as_ref().map(views::GlobalView::from_result),
+        hammer: run.hammer.as_ref().map(views::HammerView::from_result),
+        best_asphere: run.asphere.as_ref().map(views::AsphereView::from_result),
         glass: run.glass.as_ref().map(views::GlassView::from_run),
     };
     Ok(v)

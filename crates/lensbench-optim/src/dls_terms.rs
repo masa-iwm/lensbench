@@ -481,7 +481,7 @@ pub enum TermKind {
         upper: bool,
         target: f64,
     },
-    /// 面 surf の形の量 − target（[`ShapeQ`]: 傾けた向きの矢高・最適球。OpticStudio の TSAG・BFSD）。微分は差分
+    /// 面 surf の形の量 − target（[`ShapeQ`]: 傾けた向きの矢高・最適球・断面の局所の曲率。OpticStudio の TSAG・BFSD）。微分は差分
     Shape { surf: usize, q: ShapeQ, target: f64 },
     /// 面 surf から to までの要素の体積 [cm³]（mass なら硝材の要素だけの質量 [g]、密度はカタログ）− target。面 i の要素は
     /// 面 i と i + 1 の間（空気の間も含む）。外径は 2 面の半径の大きい方（clear ならクリア半径、でなければ玉の半径
@@ -976,6 +976,39 @@ pub enum ShapeQ {
     },
     /// 半径 rmin から rmax（rmax 0 はクリア半径）の y の向きの断面に当てはめた、削る体積が最小の最適球の量
     Bfs { data: BfsData, rmin: f64, rmax: f64 },
+    /// 半径 rmin から rmax（rmax 0 はクリア半径）の y の向きの断面の局所の曲率 κ = z'' / (1 + z'²)^(3/2) の量
+    /// （非球面の作りやすさ: 変曲点の有無など）
+    Curv {
+        data: CurvData,
+        rmin: f64,
+        rmax: f64,
+    },
+}
+
+/// 断面の局所の曲率の量（[`ShapeQ::Curv`]）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CurvData {
+    /// 最小 [1/レンズ単位]
+    Min,
+    /// 最大
+    Max,
+    /// 変曲点の印: min κ·sgn（sgn は |κ| の最も大きい所の κ の符号）。0 以上なら範囲の中で曲率の符号が変わらない
+    /// （変曲点が無い）。`min: 0` の片側の条件で変曲点を避ける
+    Inflection,
+}
+
+impl CurvData {
+    pub const ALL: [CurvData; 3] = [CurvData::Min, CurvData::Max, CurvData::Inflection];
+    pub fn name(self) -> &'static str {
+        match self {
+            CurvData::Min => "min",
+            CurvData::Max => "max",
+            CurvData::Inflection => "inflection",
+        }
+    }
+    pub fn parse(s: &str) -> Option<CurvData> {
+        CurvData::ALL.into_iter().find(|d| d.name() == s)
+    }
 }
 
 /// 最適球（BFS）の量。球は面の空気の側（面の後がガラスなら前、でなければ後）に置き、面との差（削る深さ）は 0 以上

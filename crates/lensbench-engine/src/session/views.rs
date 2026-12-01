@@ -126,9 +126,62 @@ pub struct OptimizeView {
     /// 大域の探索（starts が 2 以上）の結果
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub global_search: Option<GlobalView>,
+    /// Hammer（hammer）の結果
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hammer: Option<HammerView>,
     /// ガラスの置き換え（glass）の結果
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub glass: Option<GlassView>,
+    /// どの面を非球面にするかの探索（best_asphere）の結果
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub best_asphere: Option<AsphereView>,
+}
+
+/// どの面を非球面にするかの探索の結果（[`OptimizeView::best_asphere`]）
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AsphereView {
+    /// 球面のままの評価関数
+    #[serde(deserialize_with = "nan_for_null_1")]
+    pub base_merit: f64,
+    /// 候補の面
+    pub surfaces: Vec<usize>,
+    /// (面, 段) ごとの結果（評価関数の良い順。追跡できなかったものは後ろで merit は null、note に理由）
+    pub tries: Vec<AsphereTryView>,
+}
+
+/// (面, 段) の結果
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AsphereTryView {
+    pub surface: usize,
+    /// 段（0 は円錐係数だけ、L は r⁴ から L 個の偶数次の係数まで）
+    pub level: usize,
+    #[serde(deserialize_with = "nan_for_null_1")]
+    pub merit: f64,
+    /// 足した変数の名前（"5.k"・"5.a4" …）と最適化の後の値
+    pub added: Vec<(String, f64)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+impl AsphereView {
+    /// 探索の結果から
+    pub fn from_result(a: &lensbench_optim::AsphereResult) -> AsphereView {
+        AsphereView {
+            base_merit: a.base_merit,
+            surfaces: a.surfaces.clone(),
+            tries: a
+                .tries
+                .iter()
+                .map(|t| AsphereTryView {
+                    surface: t.surface,
+                    level: t.level,
+                    merit: t.merit,
+                    added: t.added.clone(),
+                    note: t.note.clone(),
+                })
+                .collect(),
+        }
+    }
 }
 
 /// 大域の探索の結果（[`OptimizeView::global_search`]）
@@ -144,6 +197,57 @@ pub struct GlobalView {
     pub best_start: usize,
     /// 残した解（評価関数の良い順。x は変数の並び）
     pub solutions: Vec<SolutionView>,
+}
+
+/// Hammer の結果（[`OptimizeView::hammer`]）
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct HammerView {
+    /// 終えた回りの数
+    pub rounds: usize,
+    /// 回した試しの数（今の値からの試し 0 を含む）・追跡できずに捨てた数
+    pub tried: usize,
+    pub failed: usize,
+    /// 今の解を入れ替えた回りの数・最良の解へ戻った数
+    pub accepted: usize,
+    pub restarts: usize,
+    /// 最良の解の試しの番号（0 は今の値から）
+    pub best_trial: usize,
+    /// 最良の評価関数の値の移り（試し 0 と終えた回りごと）
+    #[serde(deserialize_with = "nan_for_null")]
+    pub history: Vec<f64>,
+    /// 止まった理由（rounds・time・cancelled・no_vars）
+    pub end: String,
+    /// 経過 [s]
+    #[serde(deserialize_with = "nan_for_null_1")]
+    pub elapsed: f64,
+    /// 残した解（評価関数の良い順。start は試しの番号、x は変数の並び）
+    pub solutions: Vec<SolutionView>,
+}
+
+impl HammerView {
+    /// Hammer の結果から
+    pub fn from_result(h: &lensbench_optim::HammerResult) -> HammerView {
+        HammerView {
+            rounds: h.rounds,
+            tried: h.tried,
+            failed: h.failed,
+            accepted: h.accepted,
+            restarts: h.restarts,
+            best_trial: h.best_trial,
+            history: h.history.clone(),
+            end: h.end.as_str().to_string(),
+            elapsed: h.elapsed,
+            solutions: h
+                .solutions
+                .iter()
+                .map(|s| SolutionView {
+                    start: s.start,
+                    merit: s.merit,
+                    x: s.x.clone(),
+                })
+                .collect(),
+        }
+    }
 }
 
 /// 大域の探索で残した解

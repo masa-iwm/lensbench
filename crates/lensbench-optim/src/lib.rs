@@ -45,17 +45,21 @@
 //!
 //! 複数の構成（[`Problem::configs`]、多重構成・ズームの各状態）を同時に扱える。変数ごとに効く構成を選べる
 //! （[`Var::configs`]。既定はすべて）。カタログの差し替え探索・ズーム軌跡・モンテカルロ・大域の探索（[`global`]、始点を
-//! 変えて回す）は、この [`dls`] を繰り返し呼ぶ形で使う。状態を持たないので、一括実行の各タスクの中から呼んでよい。
+//! 変えて回す）・Hammer（[`hammer`]、良い解を振っては詰める）は、この [`dls`] を繰り返し呼ぶ形で使う。状態を持たないので、一括実行の各タスクの中から呼んでよい。
 
 #![warn(unreachable_pub)]
 // NaN を弾く比較（!(x > 0.0)）を core と同じく使う
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+pub mod asphere;
 mod dls;
 pub mod global;
+pub mod hammer;
 mod pupil;
 pub mod zoom;
 pub mod zplm;
 
+pub use asphere::{best_asphere, AsphereOpts, AsphereResult, AsphereTry};
 pub use dls::*;
 pub use global::{global_search, GlobalOpts, GlobalResult, Solution};
+pub use hammer::{hammer, HammerEnd, HammerOpts, HammerResult};

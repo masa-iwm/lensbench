@@ -83,7 +83,37 @@ pub(crate) fn glass_arg(
         .map_err(|e| err(lensbench_core::Error::Invalid(format!("glass: {e}"))))
 }
 
-/// optimize の返り値の dict（"system" の他）: 変数・評価関数・項の値と、回したときの global_search・glass
+/// optimize の hammer（dict）を設定の型に（{} は既定の設定）
+pub(crate) fn hammer_arg(
+    g: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Option<lensbench_design::dls_spec::HammerParams>> {
+    let Some(g) = g else {
+        return Ok(None);
+    };
+    let h: lensbench_design::dls_spec::HammerParams =
+        serde_json::from_value(crate::pyjson::from_py(g)?)
+            .map_err(|e| err(lensbench_core::Error::Invalid(format!("hammer: {e}"))))?;
+    if h.rounds == 0 && h.seconds <= 0.0 {
+        return Err(err(lensbench_core::Error::Invalid(
+            "hammer: rounds or seconds must be above 0 (it would never stop)".into(),
+        )));
+    }
+    Ok(Some(h))
+}
+
+/// optimize の best_asphere（dict）を設定の型に（{} は既定の設定）
+pub(crate) fn asphere_arg(
+    g: Option<&Bound<'_, PyAny>>,
+) -> PyResult<Option<lensbench_design::dls_spec::AsphereParams>> {
+    let Some(g) = g else {
+        return Ok(None);
+    };
+    serde_json::from_value(crate::pyjson::from_py(g)?)
+        .map(Some)
+        .map_err(|e| err(lensbench_core::Error::Invalid(format!("best_asphere: {e}"))))
+}
+
+/// optimize の返り値の dict（"system" の他）: 変数・評価関数・項の値と、回したときの global_search・hammer・glass・best_asphere
 pub(crate) fn result_dict<'py>(
     py: Python<'py>,
     s: &System,
@@ -93,7 +123,7 @@ pub(crate) fn result_dict<'py>(
     users: &[Arc<userterm::PyUserTerm>],
     threads: Option<usize>,
 ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
-    use lensbench_engine::session::views::{GlassView, GlobalView};
+    use lensbench_engine::session::views::{AsphereView, GlassView, GlobalView, HammerView};
     use pyo3::types::PyDictMethods;
     let r = &run.result;
     let pair = |t: &optim::TermValue| (t.value(), t.kind_name());
@@ -135,9 +165,17 @@ pub(crate) fn result_dict<'py>(
         let v = serde_json::to_value(GlobalView::from_result(g)).unwrap_or_default();
         d.set_item("global_search", crate::pyjson::to_py(py, &v)?)?;
     }
+    if let Some(h) = &run.hammer {
+        let v = serde_json::to_value(HammerView::from_result(h)).unwrap_or_default();
+        d.set_item("hammer", crate::pyjson::to_py(py, &v)?)?;
+    }
     if let Some(g) = &run.glass {
         let v = serde_json::to_value(GlassView::from_run(g)).unwrap_or_default();
         d.set_item("glass", crate::pyjson::to_py(py, &v)?)?;
+    }
+    if let Some(a) = &run.asphere {
+        let v = serde_json::to_value(AsphereView::from_result(a)).unwrap_or_default();
+        d.set_item("best_asphere", crate::pyjson::to_py(py, &v)?)?;
     }
     Ok(d)
 }

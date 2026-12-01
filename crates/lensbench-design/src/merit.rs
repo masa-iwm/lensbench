@@ -205,7 +205,7 @@ pub fn term_from_json(v: &Value, configs: &[System]) -> lensbench_core::Result<T
     if ty.is_empty() {
         return Err("no type".into());
     }
-    const TYPES: [&str; 31] = [
+    const TYPES: [&str; 32] = [
         "spot",
         "wavefront",
         "mtf",
@@ -220,6 +220,7 @@ pub fn term_from_json(v: &Value, configs: &[System]) -> lensbench_core::Result<T
         "volume",
         "tsag",
         "bfs",
+        "local_curv",
         "cardinal",
         "fnum",
         "seidel",
@@ -586,6 +587,23 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
                 rmax: t.rmax.unwrap_or(0.0),
             },
             target: t.target.ok_or("bfs term has no target (or min and max)")?,
+        },
+        TermSpec::LocalCurv(t) => TermKind::Shape {
+            surf: t.surf,
+            q: lensbench_optim::ShapeQ::Curv {
+                data: lensbench_optim::CurvData::parse(&t.q).ok_or_else(|| {
+                    format!(
+                        "local_curv q {} ({})",
+                        t.q,
+                        lensbench_optim::CurvData::ALL.map(|d| d.name()).join(", ")
+                    )
+                })?,
+                rmin: t.rmin.unwrap_or(0.0),
+                rmax: t.rmax.unwrap_or(0.0),
+            },
+            target: t
+                .target
+                .ok_or("local_curv term has no target (or min and max)")?,
         },
         TermSpec::Cardinal(t) => {
             let last = (1..s.image())

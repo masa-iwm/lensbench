@@ -125,12 +125,85 @@ pub(super) fn load_glass_filter(n: &mut OptPanel, g: &Value) {
     n.glass_dpgf_step = txt(&g["dpgf_step"]);
 }
 
+/// Hammer の設定（入れていなければ None）。既定の値の欄は省く
+pub(super) fn hammer_params(p: &OptPanel) -> Option<Value> {
+    if !p.hammer_on {
+        return None;
+    }
+    let h = lensbench_design::dls_spec::HammerParams::default();
+    let mut o = json!({});
+    if p.hammer_rounds != h.rounds {
+        o["rounds"] = json!(p.hammer_rounds);
+    }
+    if p.hammer_seconds != h.seconds {
+        o["seconds"] = json!(p.hammer_seconds);
+    }
+    if p.hammer_batch != h.batch {
+        o["batch"] = json!(p.hammer_batch);
+    }
+    Some(o)
+}
+
+/// 保存した設定の hammer から
+pub(super) fn set_hammer(n: &mut OptPanel, p: &Value) {
+    let Some(h) = p.get("hammer").filter(|h| h.is_object()) else {
+        return;
+    };
+    n.hammer_on = true;
+    if let Some(x) = h["rounds"].as_u64() {
+        n.hammer_rounds = x as usize;
+    }
+    if let Some(x) = h["seconds"].as_f64() {
+        n.hammer_seconds = x;
+    }
+    if let Some(x) = h["batch"].as_u64() {
+        n.hammer_batch = x as usize;
+    }
+}
+
+/// どの面を非球面にするかの探索の設定（入れていなければ None）
+pub(super) fn asphere_params(p: &OptPanel) -> Result<Option<Value>, String> {
+    if !p.asph_on {
+        return Ok(None);
+    }
+    let surfaces = int_list(&p.asph_surfaces)?;
+    Ok(Some(json!({
+        "surfaces": surfaces,
+        "terms": p.asph_terms,
+        "conic": p.asph_conic,
+    })))
+}
+
+/// 保存した設定の best_asphere から
+pub(super) fn set_asphere(n: &mut OptPanel, p: &Value) {
+    let Some(a) = p.get("best_asphere").filter(|a| a.is_object()) else {
+        return;
+    };
+    n.asph_on = true;
+    n.asph_surfaces = a["surfaces"]
+        .as_array()
+        .map(|v| {
+            v.iter()
+                .filter_map(Value::as_u64)
+                .map(|x| x.to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .unwrap_or_default();
+    if let Some(x) = a["terms"].as_u64() {
+        n.asph_terms = x as usize;
+    }
+    if let Some(x) = a["conic"].as_bool() {
+        n.asph_conic = x;
+    }
+}
+
 pub(super) fn search_ui(ui: &mut Ui, p: &mut OptPanel, weak: egui::Color32) {
     ui.horizontal_wrapped(|ui| {
         let lbl = ui.label(tr("Start points"))
             .on_hover_text(tr("Global search: optimize from this many start points (the current values first) in parallel and keep the best solutions. Variables with both bounds are drawn in their range, others around their value. 0 or 1: local optimization only"));
         ui.add(crate::widgets::Num::new(&mut p.starts).range(0..=10000)).labelled_by(lbl.id);
-        ui.add_enabled_ui(p.starts >= 2, |ui| {
+        ui.add_enabled_ui(p.starts >= 2 || p.hammer_on, |ui| {
             let lbl = ui.label(tr("Random seed"));
             ui.add(crate::widgets::Num::new(&mut p.seed)).labelled_by(lbl.id);
             let lbl = ui.label(tr("Solutions to keep"))
@@ -143,6 +216,34 @@ pub(super) fn search_ui(ui: &mut Ui, p: &mut OptPanel, weak: egui::Color32) {
                     .range(1e-6..=100.0)
                     .max_decimals(4),
             ).labelled_by(lbl.id);
+        });
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut p.hammer_on, tr("Hammer"))
+            .on_hover_text(tr("After the optimization (or the global search), repeatedly perturb the current solution strongly and optimize it locally, keeping the best solutions (OpticStudio's Hammer). The same seed and rounds give the same result. Uses the seed, solutions to keep and spread above"));
+        ui.add_enabled_ui(p.hammer_on, |ui| {
+            let lbl = ui.label(tr("Rounds"))
+                .on_hover_text(tr("Maximum number of rounds. 0: until stopped (or the time limit)"));
+            ui.add(crate::widgets::Num::new(&mut p.hammer_rounds).range(0..=100000)).labelled_by(lbl.id);
+            let lbl = ui.label(tr("Time limit [s]"))
+                .on_hover_text(tr("Stop at the end of the round after this many seconds. 0: no limit"));
+            ui.add(crate::widgets::Num::new(&mut p.hammer_seconds).range(0.0..=1e6).max_decimals(1)).labelled_by(lbl.id);
+            let lbl = ui.label(tr("Trials per round"))
+                .on_hover_text(tr("Perturbed solutions optimized in parallel in each round"));
+            ui.add(crate::widgets::Num::new(&mut p.hammer_batch).range(1..=1000)).labelled_by(lbl.id);
+        });
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut p.asph_on, tr("Find the best asphere"))
+            .on_hover_text(tr("After the optimization, make each candidate surface an even asphere in turn, optimize with its conic and even terms added level by level, and rank the surfaces (like OpticStudio's Find Best Asphere). The system is not changed"));
+        ui.add_enabled_ui(p.asph_on, |ui| {
+            let lbl = ui.label(tr("Surfaces"))
+                .on_hover_text(tr("Candidate surfaces (comma-separated). Empty: every refracting or reflecting standard or even asphere surface"));
+            small_edit(ui, &mut p.asph_surfaces, 100.0, tr("All")).labelled_by(lbl.id);
+            let lbl = ui.label(tr("Even terms up to"))
+                .on_hover_text(tr("Highest number of even terms from r⁴ (1: r⁴, 2: up to r⁶ ...)"));
+            ui.add(crate::widgets::Num::new(&mut p.asph_terms).range(1..=7)).labelled_by(lbl.id);
+            ui.checkbox(&mut p.asph_conic, tr("Conic"));
         });
     });
     ui.checkbox(&mut p.glass_on, tr("Substitute glasses after optimizing"))
@@ -204,7 +305,7 @@ pub(super) fn search_ui(ui: &mut Ui, p: &mut OptPanel, weak: egui::Color32) {
     });
 }
 
-/// 結果の大域の探索（残した解）とガラスの置き換え（置き換えの表）。v は評価関数の値の書き方
+/// 結果の大域の探索・Hammer（残した解）とガラスの置き換え（置き換えの表）。v は評価関数の値の書き方
 pub(super) fn result_ui(
     ui: &mut Ui,
     r: &OptimizeView,
@@ -231,6 +332,42 @@ pub(super) fn result_ui(
                 ui.label(RichText::new(tr("Merit function")).small().color(weak));
                 ui.end_row();
                 for (i, s) in g.solutions.iter().enumerate() {
+                    ui.label(format!("{}", i + 1));
+                    ui.monospace(format!("{}", s.start));
+                    ui.monospace(v(s.merit));
+                    ui.end_row();
+                }
+            });
+    }
+    if let Some(a) = &r.best_asphere {
+        asphere_ui(ui, a, v, weak);
+    }
+    if let Some(h) = &r.hammer {
+        ui.label(trf(
+            "Hammer: {} rounds, {} trials ({} could not be traced), best from trial {}",
+            &[&h.rounds, &h.tried, &h.failed, &h.best_trial],
+        ));
+        let why = match h.end.as_str() {
+            "time" => tr("Stopped at the time limit"),
+            "cancelled" => tr("Stopped"),
+            _ => tr("Stopped at the round limit"),
+        };
+        ui.label(
+            RichText::new(trf(
+                "{} after {} s; moved {} times, went back to the best {} times",
+                &[&why, &format!("{:.1}", h.elapsed), &h.accepted, &h.restarts],
+            ))
+            .small()
+            .color(weak),
+        );
+        egui::Grid::new("opt_res_hammer")
+            .striped(true)
+            .show(ui, |ui| {
+                ui.label(RichText::new(tr("Solution")).small().color(weak));
+                ui.label(RichText::new(tr("Trial")).small().color(weak));
+                ui.label(RichText::new(tr("Merit function")).small().color(weak));
+                ui.end_row();
+                for (i, s) in h.solutions.iter().enumerate() {
                     ui.label(format!("{}", i + 1));
                     ui.monospace(format!("{}", s.start));
                     ui.monospace(v(s.merit));
@@ -456,4 +593,44 @@ pub(super) fn apply_ui(
                 .on_hover_text(tr("Writes the substituted glass only as overrides of the states, leaving the base system (no state open) as it is. Unchecked, the base system takes the new glass of the state for the base configuration"));
         }
     });
+}
+
+/// どの面を非球面にするかの探索の結果: 面ごとの最良（良い順）
+fn asphere_ui(
+    ui: &mut Ui,
+    a: &lensbench_engine::session::views::AsphereView,
+    v: &dyn Fn(f64) -> String,
+    weak: egui::Color32,
+) {
+    ui.label(trf("Best asphere: spherical merit {}", &[&v(a.base_merit)]));
+    let mut seen: Vec<usize> = Vec::new();
+    egui::Grid::new("opt_res_asphere")
+        .striped(true)
+        .show(ui, |ui| {
+            for h in [
+                tr("Surface"),
+                tr("Added variables"),
+                tr("Merit function"),
+                tr("Merit change"),
+            ] {
+                ui.label(RichText::new(h).small().color(weak));
+            }
+            ui.end_row();
+            for t in &a.tries {
+                if !t.merit.is_finite() || seen.contains(&t.surface) {
+                    continue;
+                }
+                seen.push(t.surface);
+                ui.monospace(format!("{}", t.surface));
+                let names: Vec<&str> = t
+                    .added
+                    .iter()
+                    .map(|(n, _)| n.rsplit('.').next().unwrap_or(n))
+                    .collect();
+                ui.monospace(names.join(" "));
+                ui.monospace(v(t.merit));
+                ui.monospace(format!("{:+.1} %", 100.0 * (t.merit / a.base_merit - 1.0)));
+                ui.end_row();
+            }
+        });
 }

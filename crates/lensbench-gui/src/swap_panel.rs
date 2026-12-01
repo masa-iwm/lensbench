@@ -132,6 +132,12 @@ pub(crate) struct SwapPanel {
     pub beam: bool,
     pub beam_width: usize,
     pub beam_passes: usize,
+    /// Hammer: するか・回りの上限（0 は止めるまで）・時間の上限 [s]（0 はなし）・1 回りの試しの数・乱数の種
+    pub hammer: bool,
+    pub hammer_rounds: usize,
+    pub hammer_seconds: f64,
+    pub hammer_batch: usize,
+    pub hammer_seed: u64,
     /// 近軸の前ふるい（paraxial）を使う、その焦点距離の許し [mm]（空は目標の 1 %）
     pub paraxial: bool,
     pub efl_tol: String,
@@ -194,6 +200,11 @@ impl Default for SwapPanel {
             beam: false,
             beam_width: 20,
             beam_passes: 2,
+            hammer: false,
+            hammer_rounds: 20,
+            hammer_seconds: 0.0,
+            hammer_batch: 16,
+            hammer_seed: 1,
             paraxial: false,
             efl_tol: String::new(),
             terms: Vec::new(),
@@ -266,6 +277,14 @@ impl SwapPanel {
         }
         if self.beam {
             p["beam"] = json!({ "width": self.beam_width, "passes": self.beam_passes });
+        }
+        if self.hammer {
+            p["hammer"] = json!({
+                "rounds": self.hammer_rounds,
+                "seconds": self.hammer_seconds,
+                "batch": self.hammer_batch,
+                "seed": self.hammer_seed,
+            });
         }
         if self.paraxial {
             p["paraxial"] =
@@ -343,6 +362,13 @@ impl SwapPanel {
                     n.beam = !v.is_null();
                     n.beam_width = v["width"].as_u64().unwrap_or(20) as usize;
                     n.beam_passes = v["passes"].as_u64().unwrap_or(2) as usize;
+                }
+                "hammer" => {
+                    n.hammer = !v.is_null();
+                    n.hammer_rounds = v["rounds"].as_u64().unwrap_or(20) as usize;
+                    n.hammer_seconds = v["seconds"].as_f64().unwrap_or(0.0);
+                    n.hammer_batch = v["batch"].as_u64().unwrap_or(16) as usize;
+                    n.hammer_seed = v["seed"].as_u64().unwrap_or(1);
                 }
                 "paraxial" => {
                     n.paraxial = !v.is_null();
@@ -969,6 +995,35 @@ fn settings_ui(ui: &mut Ui, p: &mut SwapPanel, weak: egui::Color32) {
             ui.add(crate::widgets::Num::new(&mut p.beam_passes).range(1..=100)).labelled_by(lbl.id);
         });
     });
+    // Hammer はビーム探索・粗いふるいと同時に使えない
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .checkbox(&mut p.hammer, tr("Hammer"))
+            .on_hover_text(tr(
+                "Instead of all sets, start from the project's lenses and repeatedly try nearby choices (by focal length) per round, moving to better sets (sometimes a worse one) until the limit or until stopped. The same seed and rounds give the same result; may miss the best of the full search",
+            ))
+            .changed()
+            && p.hammer
+        {
+            p.pre = false;
+            p.beam = false;
+        }
+        ui.add_enabled_ui(p.hammer, |ui| {
+            let lbl = ui.label(tr("Rounds"))
+                .on_hover_text(tr("Maximum number of rounds. 0: until stopped (or the time limit)"));
+            ui.add(crate::widgets::Num::new(&mut p.hammer_rounds).range(0..=100_000)).labelled_by(lbl.id);
+            let lbl = ui.label(tr("Time limit [s]"))
+                .on_hover_text(tr("Stop at the end of the round after this many seconds. 0: no limit"));
+            ui.add(crate::widgets::Num::new(&mut p.hammer_seconds).range(0.0..=1e6).max_decimals(1)).labelled_by(lbl.id);
+            let lbl = ui.label(tr("Trials per round"));
+            ui.add(crate::widgets::Num::new(&mut p.hammer_batch).range(1..=1000)).labelled_by(lbl.id);
+            let lbl = ui.label(tr("Random seed"));
+            ui.add(crate::widgets::Num::new(&mut p.hammer_seed)).labelled_by(lbl.id);
+        });
+    });
+    if p.pre || p.beam {
+        p.hammer = false;
+    }
     if p.pre {
         p.beam = false;
     }
@@ -1225,6 +1280,37 @@ mod tests {
         assert!(q.beam && q.paraxial);
         assert_eq!((q.beam_width, q.beam_passes), (8, 2));
         assert_eq!(q.efl_tol, "0.5");
+        assert_eq!(q.spec().unwrap(), s);
+    }
+
+    /// Hammer の設定も保存して読み戻せる（spec の hammer）
+    #[test]
+    fn spec_hammer() {
+        let mut p = SwapPanel::default();
+        assert!(p.spec().unwrap().get("hammer").is_none());
+        p.hammer = true;
+        p.hammer_rounds = 0;
+        p.hammer_seconds = 60.0;
+        p.hammer_seed = 4;
+        let s = p.spec().unwrap();
+        assert_eq!(
+            s["hammer"],
+            json!({"rounds": 0, "seconds": 60.0, "batch": 16, "seed": 4})
+        );
+        let d = serde_json::from_value::<lensbench_design::swap::SwapSpec>(s.clone()).unwrap();
+        assert_eq!(d.hammer.unwrap().seed, 4);
+        let mut q = SwapPanel::default();
+        q.set_spec(&s).unwrap();
+        assert!(q.hammer);
+        assert_eq!(
+            (
+                q.hammer_rounds,
+                q.hammer_seconds,
+                q.hammer_batch,
+                q.hammer_seed
+            ),
+            (0, 60.0, 16, 4)
+        );
         assert_eq!(q.spec().unwrap(), s);
     }
 

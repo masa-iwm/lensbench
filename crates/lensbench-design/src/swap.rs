@@ -138,6 +138,10 @@ pub struct SwapSpec {
     /// 総当たりの最良を見落とすことがある。`prescreen` とは同時に使えない
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beam: Option<Beam>,
+    /// Hammer（省けばなし）: 総当たりの代わりに、品の選び方を振っては組ごとに最適化して良い組へ移ることを、回りの上限・
+    /// 時間の上限か中断まで繰り返す（[`SwapHammer`]）。`beam`・`prescreen` とは同時に使えない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hammer: Option<SwapHammer>,
     /// 近軸の前ふるい（省けばなし、`efl` があるときだけ）: 変数（範囲つきの厚さだけ）の範囲の角で系の屈折力を求め、
     /// `efl` の目標に届かない組を光線を追わずに落とす（その組は誤り「…misses the target…」の結果になる）。
     /// 屈折力は厚さのそれぞれについて 1 次なので、範囲の中の最大・最小は角にあり、落とした組はどの値でも目標に届かない。
@@ -311,6 +315,9 @@ pub use paraxial::Paraxial;
 #[path = "swap_beam.rs"]
 mod beam;
 pub use beam::Beam;
+#[path = "swap_hammer.rs"]
+mod hammer;
+pub use hammer::{SwapHammer, SwapHammerRun};
 #[path = "swap_shape.rs"]
 mod shape;
 use shape::same_shapes;
@@ -523,6 +530,12 @@ impl<'a> SwapSearch<'a> {
                 return Err("beam width and passes must be 1 or more".into());
             }
         }
+        if let Some(h) = &spec.hammer {
+            if spec.beam.is_some() || spec.prescreen.is_some() {
+                return Err("hammer can't be used together with beam or prescreen".into());
+            }
+            h.check()?;
+        }
         // 候補の要約は所の間で使い回す（絞り込みの所が使うレンズをまとめて 1 回だけ、並列に作る）
         let slot_idx: Vec<Option<Vec<usize>>> = spec
             .slots
@@ -619,9 +632,11 @@ impl<'a> SwapSearch<'a> {
             spec,
         };
         // ビーム探索なら評価する組の数の見込み（組の番号は全組の積で数えるので、積もあふれてはいけない）
-        let n = match &s.spec.beam {
-            Some(_) => s.count_checked().and_then(|_| s.beam_estimate()),
-            None => s.count_checked(),
+        let n = match (&s.spec.beam, &s.spec.hammer) {
+            (Some(_), _) => s.count_checked().and_then(|_| s.beam_estimate()),
+            // Hammer は評価する組の数の見込み（回りの上限なしなら上限に当てない）
+            (None, Some(h)) => s.count_checked().map(|_| h.estimate().unwrap_or(0)),
+            (None, None) => s.count_checked(),
         };
         match n {
             Some(n) if n <= s.spec.max_count => Ok(s),
@@ -1188,7 +1203,7 @@ impl<'a> SwapSearch<'a> {
         resume: bool,
         threads: Option<usize>,
     ) -> lensbench_core::Result<Vec<SwapResult>> {
-        if self.spec.beam.is_some() {
+        if self.uses_beam() {
             return self.beam_to(out, threads);
         }
         let Some(path) = out else {
@@ -1246,7 +1261,7 @@ impl<'a> SwapSearch<'a> {
     /// すべての組（ビーム探索なら [`Self::beam_run`] で評価した組）を並列に評価し、評価関数の小さい順に並べる（評価できなかった組は後ろ、番号の順）。
     /// threads は [`par::with_threads`] と同じ（None は外の指定を引き継ぐ）
     pub fn run(&self, threads: Option<usize>) -> Vec<SwapResult> {
-        if self.spec.beam.is_some() {
+        if self.uses_beam() {
             return self.beam_run(threads).0;
         }
         let idx = self.screened(threads);

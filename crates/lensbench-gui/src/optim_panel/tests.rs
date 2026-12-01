@@ -176,9 +176,30 @@ fn combo_edits() {
 fn search_settings_round_trip() {
     let mut p = OptPanel::new();
     let v = p.params().unwrap();
-    for k in ["starts", "seed", "keep", "spread", "glass"] {
+    for k in ["starts", "seed", "keep", "spread", "hammer", "glass"] {
         assert!(v.get(k).is_none(), "{k}");
     }
+    // Hammer だけ: 種・解の数は書き、始点は書かない。既定の欄は省く
+    let mut h = OptPanel::new();
+    h.hammer_on = true;
+    h.hammer_rounds = 0;
+    h.hammer_seconds = 30.0;
+    let v = h.params().unwrap();
+    assert!(v.get("starts").is_none());
+    assert_eq!(
+        v["hammer"],
+        serde_json::json!({"rounds": 0, "seconds": 30.0})
+    );
+    let d: lensbench_design::dls_spec::OptimizeParams = serde_json::from_value(v.clone()).unwrap();
+    let dh = d.hammer.unwrap();
+    assert_eq!((dh.rounds, dh.seconds, dh.batch), (0, 30.0, 16));
+    let mut q = OptPanel::new();
+    q.set_params(&v).unwrap();
+    assert!(q.hammer_on);
+    assert_eq!(
+        (q.hammer_rounds, q.hammer_seconds, q.hammer_batch),
+        (0, 30.0, 16)
+    );
     p.starts = 12;
     p.seed = 7;
     p.keep = 3;

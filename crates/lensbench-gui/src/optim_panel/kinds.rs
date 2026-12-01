@@ -23,6 +23,7 @@ pub(super) fn type_hint(ty: &str) -> &'static str {
         "calc" => tr("op of args (numbers or terms with a single value, e.g. {\"type\": \"paraxial\", \"q\": \"efl\", \"target\": 0}, 5) − target (like SUMM, DIFF, PROD, DIVI, ABSO, SQRT and RECI)"),
         "tsag" => tr("Distance from point (x, y, z in the surface's local coordinates) to surface surf along the z axis turned by tilt (about x, y and z [deg]) − target (like TSAG). flat: the surface is flat outside the clear semi-diameter when the lens edge is larger (Mode 0)"),
         "bfs" => tr("Best-fit sphere of surface surf with the least material to remove, fitted from radius rmin to rmax (0 = clear semi-diameter) − target: q curv, radius, vertex, depth (largest), volume, slope (largest slope difference), depth_rms, slope_rms (like BFSD)"),
+        "local_curv" => tr("Local curvature z'' / (1 + z'²)^(3/2) of the y section of surface surf from radius rmin to rmax (0 = clear semi-diameter) − target: q min, max, or inflection (min of κ times the sign of the largest |κ|: 0 or more means no inflection point; use min 0 to avoid one)"),
         "spread" => tr("Largest − smallest value of term (a term with a single value, e.g. {\"type\": \"thickness\", \"surf\": 1, \"to\": 5}) over all the configurations − target (with max like ZTHI)"),
         "surface" => tr("Curvature, conic, sag, thickness at a point, total thickness, diameter, global vertex position or direction, glass data or parameter of surface surf − target (like CVVA, COVA, SSAG, SAGX, STHI, TTVA, DMVA, GLCX, GLCA, GCOS and PMVA; min or max for CVGT, DMLT etc.). x and y are the point for sag and thick and the direction for total. With to: compare each surface with min or max and sum the excess (MNSD, MNIN etc.)"),
         "volume" => tr("Volume [cm³] of the elements from surface surf to to, air spaces included, or with mass the mass [g] of the glass elements − target (like VOLU and TMAS). clear: outer radius from the clear semi-diameters instead of the lens edges. cylinder: the smallest cylinder around the surfaces surf to to + 1 instead (like CVOL)"),
@@ -66,6 +67,7 @@ pub(super) fn defaults(ty: &str) -> Vec<(&'static str, &'static str)> {
         "plugin" => vec![("name", "rms"), ("field", "1"), ("output", "wfe")],
         "tsag" => vec![("surf", "1"), ("point", "0, 10, 0"), ("target", "")],
         "bfs" => vec![("surf", "1"), ("q", "curv"), ("target", "")],
+        "local_curv" => vec![("surf", "1"), ("q", "inflection"), ("min", "0")],
         "spread" => vec![
             ("term", "{\"type\": \"thickness\", \"surf\": 1}"),
             ("max", "0"),

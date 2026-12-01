@@ -27,7 +27,9 @@ use names::warn_all;
 mod analyses;
 mod beams;
 mod optargs;
+mod pickle;
 use optargs::{opt_problem, VarArg};
+use pickle::Reduced;
 mod coatings;
 mod plugin;
 mod pyjson;
@@ -59,7 +61,7 @@ use lensbench_core::{with_threads, RecSel, System};
 use numpy::ndarray::Array;
 use numpy::{AllowTypeChange, IntoPyArray, PyArrayLike1, PyArrayLike2};
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict, PyTuple};
+use pyo3::types::{PyDict, PyTuple};
 
 /// Coating tables and models used when coatings= is omitted: the environment variable LENSBENCH_COATINGS (OS path separator, `lensbench run --coatings`)
 fn env_coatings() -> Vec<PathBuf> {
@@ -1898,6 +1900,13 @@ impl PySystem {
     ///
     /// starts of 2 or more runs a global search: the optimization is repeated from starts start points (the current values first; variables with both bounds drawn uniformly
     /// in their range, others within ±spread × max(|value|, typical size) of the value, by the random seed) in parallel, and the best keep distinct solutions are kept.
+    /// hammer is a dict {"rounds": 20, "seconds": 0, "batch": 16, "temperature": 0.05, "patience": 6} ({} for these defaults) for a Hammer search after the local optimization (or the global search):
+    /// each round perturbs the current solution strongly (by spread, narrowing while nothing improves) batch times, optimizes each locally in parallel and moves to the best of them
+    /// (a worse one with probability exp(−relative worsening / temperature)); after patience rounds without improvement it goes back to the best solution. It stops after rounds rounds or seconds seconds
+    /// (checked at the end of a round; 0 is no limit, at least one is needed) or when interrupted. The same seed and rounds give the same result with any number of threads.
+    /// best_asphere is a dict {"surfaces": [], "terms": 2, "conic": True} to find the best surface to make aspheric after all the optimization (like OpticStudio's Find Best Asphere):
+    /// each candidate surface (default: every refracting or reflecting standard or even asphere surface) is made an even asphere and optimized with its conic (level 0) and the even terms
+    /// from r⁴ added one per level up to terms; the returned system is not changed.
     /// glass is a dict {"surfaces": [1, 3], "catalogs": ["SCHOTT"], "candidates": 8, "passes": 2} for glass substitution after the optimization: the glass of each surface
     /// is chosen among the candidates nearest in nd and vd to its current medium, re-optimizing the variables for each (model glasses and surfaces with dn/disp are always
     /// replaced by a real glass, real glasses only when the merit improves; catalogs default to the glasses loaded for the system). The candidates can be narrowed like
@@ -1917,10 +1926,12 @@ impl PySystem {
     /// Returned dict: system (optimized system), x0, x (variable values), merit0, merit, history (merit per iteration),
     /// iterations, evals, stop ("converged", "small_step", "small_gradient", "no_progress", "max_iter", "jacobian_failed"), note (details of why it stopped),
     /// inactive (numbers of variables considered ineffective and not moved), term_values0, term_values (values per term of terms), term_value_kinds ("quantity": the value itself for terms with a target, "rms": √Σr² for the others),
-    /// global_search (with starts ≥ 2: ran, failed, skipped (starts not begun because it was stopped), best_start, solutions with start, merit and x, best first), glass (with glass: changes with surface, from, to, target_nd,
+    /// global_search (with starts ≥ 2: ran, failed, skipped (starts not begun because it was stopped), best_start, solutions with start, merit and x, best first), hammer (with hammer: rounds, tried, failed, accepted, restarts, best_trial,
+    /// history (best merit after trial 0 and each round), end ("rounds", "time", "cancelled", "no_vars"), elapsed, solutions as in global_search with start the trial number), glass (with glass: changes with surface, from, to, target_nd,
     /// target_vd, nd, vd, merit and configs (positions in the given configurations, from 1, only when not all); materials as (surface, name) of the first configuration; config_materials as (surface, names per configuration) where they differ;
-    /// reset as (parameter, value) of the fixed dn/disp set to 0; tried; merit_before)
-    #[pyo3(signature = (vars, merit=Some("spot"), reference="centroid", rings=3, iters=50, jac="auto", threads=None, terms=None, qr=false, gtol=0.0, active_set=false, stopped_as_vignetted=false, starts=0, seed=1, keep=5, spread=0.5, glass=None))]
+    /// reset as (parameter, value) of the fixed dn/disp set to 0; tried; merit_before),
+    /// best_asphere (with best_asphere: base_merit (spherical), surfaces, tries with surface, level, merit, added as (name, value) of the added variables and note, best first)
+    #[pyo3(signature = (vars, merit=Some("spot"), reference="centroid", rings=3, iters=50, jac="auto", threads=None, terms=None, qr=false, gtol=0.0, active_set=false, stopped_as_vignetted=false, starts=0, seed=1, keep=5, spread=0.5, hammer=None, glass=None, best_asphere=None))]
     #[allow(clippy::too_many_arguments)]
     fn optimize<'py>(
         &self,
@@ -1941,10 +1952,14 @@ impl PySystem {
         seed: u64,
         keep: usize,
         spread: f64,
+        hammer: Option<Bound<'py, PyAny>>,
         glass: Option<Bound<'py, PyAny>>,
+        best_asphere: Option<Bound<'py, PyAny>>,
     ) -> PyResult<Bound<'py, PyDict>> {
         let s = self.sys();
         let glass = optargs::glass_arg(glass.as_ref())?;
+        let hammer = optargs::hammer_arg(hammer.as_ref())?;
+        let best_asphere = optargs::asphere_arg(best_asphere.as_ref())?;
         let (mut p, users, n_default) = opt_problem(
             py,
             &s,
@@ -1966,7 +1981,9 @@ impl PySystem {
             seed,
             keep,
             spread,
+            hammer,
             glass,
+            best_asphere,
             ..Default::default()
         };
         let run = interruptible(py, || with_threads(threads, || op.run(&p)))?;
@@ -2372,19 +2389,7 @@ impl PySystem {
     /// (for another process on the same machine). With parameter changes, glasses, aiming and pickups, the round-tripped system traces bit
     /// for bit the same as the original
     fn __reduce__<'py>(&self, py: Python<'py>) -> PyResult<Reduced<'py>> {
-        let s = self.sys();
-        let b = lensbench_project::sysfile::to_string(&s, &self.coat_files).map_err(err)?;
-        let dirs: Vec<PathBuf> = lensbench_project::sysfile::catalog_files(&s)
-            .iter()
-            .filter_map(|p| p.parent().map(|d| std::path::Path::new(".").join(d)))
-            .collect();
-        let f = py.import("lensbench")?.getattr("_system_from_state")?;
-        let state = (
-            PyBytes::new(py, b.as_bytes()),
-            self.coat_files.clone(),
-            dirs,
-        );
-        Ok((f, state))
+        pickle::reduce(self, py)
     }
 
     fn __repr__(&self) -> String {
@@ -2399,30 +2404,9 @@ impl PySystem {
     }
 }
 
-/// The value returned by `__reduce__`: (function to rebuild, (system bytes, coating files, glass catalog folders))
-type Reduced<'py> = (
-    Bound<'py, PyAny>,
-    (Bound<'py, PyBytes>, Vec<PathBuf>, Vec<PathBuf>),
-);
-
-/// Rebuild a system from a pickle (the values of [`PySystem::__reduce__`])
-#[pyfunction]
-fn _system_from_state(
-    state: &[u8],
-    coatings: Vec<PathBuf>,
-    glass_dirs: Vec<PathBuf>,
-) -> PyResult<PySystem> {
-    let txt =
-        std::str::from_utf8(state).map_err(|e| value_err(format!("reloading the system: {e}")))?;
-    // 長さと系の約束は sysfile::check で確かめる（壊れたバイト列で追跡が panic しないよう）
-    let (sys, _, _) = lensbench_project::sysfile::from_str_with(txt, &glass_dirs)
-        .map_err(|e| value_err(format!("reloading the system: {e}")))?;
-    Ok(PySystem::new(sys, coatings, Default::default()))
-}
-
 /// Python API version (major, minor). major goes up with changes that break compatibility, minor with additions
 /// ("Versions and compatibility" in docs/python.md). Write changes in the change history of docs/python.md
-pub const API_VERSION: (u32, u32) = (2, 12);
+pub const API_VERSION: (u32, u32) = (2, 14);
 
 // 大きな配列を追跡ごとに確保し直しても OS からページを取り直さないように。別の拡張モジュールに
 // 組み込むとき（default-features = false）は、その側で global_allocator を決める
@@ -2446,7 +2430,7 @@ pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     errors::register(m)?;
     m.add_class::<PySystem>()?;
     m.add_function(wrap_pyfunction!(many::trace_many, m)?)?;
-    m.add_function(wrap_pyfunction!(_system_from_state, m)?)?;
+    m.add_function(wrap_pyfunction!(pickle::_system_from_state, m)?)?;
     runenv::register(m)?;
     interference::register(m)?;
     plugin::register(m)?;

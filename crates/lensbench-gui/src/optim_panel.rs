@@ -14,9 +14,12 @@ use crate::json_view::fmt_num;
 use crate::param_pick::{self as pp, Set};
 use crate::theme;
 
+mod keys;
 mod kinds;
 mod search;
 mod sheets;
+use keys::keys;
+pub(crate) use keys::TERM_TYPES;
 pub(crate) use kinds::merit_unit;
 use kinds::{defaults, type_hint};
 use lensbench_engine::session::views::{OptimizeView, TermValue};
@@ -44,351 +47,6 @@ enum KeyKind {
     Dirs,
     /// JSON のオブジェクト（プラグインの設定・入力）
     Json,
-}
-
-const PARAXIAL_Q: &[&str] = &[
-    "efl", "pmag", "enpp", "epd", "expp", "expd", "wfno", "pwfn", "isfn", "pimh", "totr", "obsn",
-    "isna", "amag", "linv", "petc", "petz", "wlen",
-];
-const RAY_Q: &[&str] = &[
-    "x", "y", "z", "l", "m", "n", "trax", "tray", "trar", "anax", "anay", "anar", "dxdx", "dxdy",
-    "dydx", "dydy", "fcgt", "fcgs", "opth", "gx", "gy", "gz", "gl", "gm", "gn", "r", "ang", "tanx",
-    "tany", "nl", "nm", "nn", "aoi", "aoe", "cosi", "cose",
-];
-const SURF_Q: &[&str] = &[
-    "curv",
-    "conic",
-    "sag",
-    "sagx",
-    "sagy",
-    "thick",
-    "diam",
-    "mech_diam",
-    "gx",
-    "gy",
-    "gz",
-    "power",
-    "ynip",
-    "index",
-    "ga",
-    "gb",
-    "gc",
-    "nd",
-    "vd",
-    "dpgf",
-    "cost",
-    "tce",
-    "total",
-    "total_clear",
-    "surf_tce",
-    "param",
-    "semi",
-];
-const CARD_Q: &[&str] = &[
-    "efl",
-    "f_object",
-    "f_image",
-    "focal_object",
-    "focal_image",
-    "principal_object",
-    "principal_image",
-    "anti_principal_object",
-    "anti_principal_image",
-    "nodal_object",
-    "nodal_image",
-    "anti_nodal_object",
-    "anti_nodal_image",
-];
-const BFS_Q: &[&str] = &[
-    "curv",
-    "radius",
-    "vertex",
-    "depth",
-    "volume",
-    "slope",
-    "depth_rms",
-    "slope_rms",
-];
-const REFERENCE: &[&str] = &["centroid", "chief"];
-/// スポット・波面の瞳の求積（arms は opticstudio、n は grid と使う）
-const QUADRATURE: &[&str] = &["lensbench", "opticstudio", "grid"];
-
-/// 項の種類
-pub(crate) const TERM_TYPES: &[&str] = &[
-    "spot",
-    "wavefront",
-    "mtf",
-    "energy",
-    "strehl",
-    "illum",
-    "param",
-    "paraxial",
-    "ray",
-    "centroid",
-    "opd",
-    "zernike",
-    "coupling",
-    "thickness",
-    "zplm",
-    "plugin",
-    "calc",
-    "spread",
-    "tsag",
-    "bfs",
-    "surface",
-    "cardinal",
-    "fnum",
-    "seidel",
-    "distortion",
-    "longitudinal",
-    "lateral_color",
-    "semi",
-    "volume",
-    "comment",
-];
-
-/// 種類ごとのキー（weight・config は共通）
-fn keys(ty: &str) -> &'static [(&'static str, KeyKind)] {
-    use KeyKind::*;
-    match ty {
-        "spot" => &[
-            ("field", Field),
-            ("wave", Int),
-            ("rings", Int),
-            ("reference", Choice(REFERENCE)),
-            ("quadrature", Choice(QUADRATURE)),
-            ("arms", Int),
-            ("n", Int),
-            ("axis", Choice(&["xy", "x", "y"])),
-        ],
-        "wavefront" => &[
-            ("field", Field),
-            ("wave", Int),
-            ("rings", Int),
-            ("reference", Choice(REFERENCE)),
-            ("quadrature", Choice(QUADRATURE)),
-            ("arms", Int),
-            ("n", Int),
-        ],
-        "mtf" => &[
-            ("field", Field),
-            ("wave", Int),
-            ("freq", Num),
-            ("dir", Choice(&["both", "tan", "sag", "avg"])),
-            (
-                "kind",
-                Choice(&["diffraction", "square", "geometric", "huygens"]),
-            ),
-            ("diff_limit", Bool),
-            ("n", Int),
-            ("target", Num),
-        ],
-        "energy" => &[
-            ("field", Field),
-            ("wave", Int),
-            ("method", Choice(&["geometric", "fft", "huygens"])),
-            ("airy", Bool),
-            ("shape", Choice(&["circle", "x", "y", "square"])),
-            ("center", Choice(&["chief", "centroid", "vertex", "middle"])),
-            ("size_at", Num),
-            ("fraction_at", Num),
-            ("n", Int),
-            ("target", Num),
-            ("min", Num),
-            ("max", Num),
-        ],
-        "strehl" => &[
-            ("field", Field),
-            ("wave", Int),
-            ("n", Int),
-            ("target", Num),
-            ("min", Num),
-            ("max", Num),
-        ],
-        "param" => &[("name", Text), ("target", Num), ("min", Num), ("max", Num)],
-        "illum" => &[
-            ("field", Field),
-            ("wave", Int),
-            ("q", Choice(&["relative", "fno"])),
-            ("n", Int),
-            ("target", Num),
-            ("min", Num),
-            ("max", Num),
-        ],
-        "paraxial" => &[("q", Choice(PARAXIAL_Q)), ("wave", Int), ("target", Num)],
-        "ray" => &[
-            ("field", Field),
-            ("wave", Int),
-            ("px", Num),
-            ("py", Num),
-            ("surf", Int),
-            ("to", Int),
-            ("paraxial", Bool),
-            ("q", Choice(RAY_Q)),
-            ("target", Num),
-        ],
-        "centroid" => &[
-            ("field", Field),
-            ("wave", Int),
-            ("rings", Int),
-            ("q", Choice(&["x", "y"])),
-            ("target", Num),
-        ],
-        "opd" => &[
-            ("field", Field),
-            ("wave", Int),
-            ("px", Num),
-            ("py", Num),
-            ("target", Num),
-        ],
-        "zernike" => &[
-            ("field", Field),
-            ("wave", Int),
-            ("term", Int),
-            ("kind", Choice(&["fringe", "standard"])),
-            ("fit", Int),
-            ("n", Int),
-            ("target", Num),
-        ],
-        "thickness" => &[
-            ("surf", Int),
-            ("to", Int),
-            ("target", Num),
-            ("min", Num),
-            ("max", Num),
-            ("edge", Bool),
-            ("zone", Num),
-            ("each", Choice(&["all", "air", "glass"])),
-            ("axis", Choice(&["+y", "+x", "-y", "-x"])),
-            ("clear", Bool),
-        ],
-        "zplm" => &[
-            ("macro", Macro),
-            ("data", Int),
-            ("hx", Num),
-            ("hy", Num),
-            ("px", Num),
-            ("py", Num),
-            ("target", Num),
-            ("file", Text),
-            ("macro_dirs", Dirs),
-            ("default_dirs", Bool),
-        ],
-        "calc" => &[
-            (
-                "op",
-                Choice(&[
-                    "sum", "diff", "prod", "div", "abs", "sqrt", "reci", "max", "min", "qsum",
-                    "sin", "cos", "tan", "asin", "acos", "atan",
-                ]),
-            ),
-            ("args", JsonList),
-            ("target", Num),
-        ],
-        "spread" => &[("term", Json), ("target", Num), ("min", Num), ("max", Num)],
-        "tsag" => &[
-            ("surf", Int),
-            ("point", JsonList),
-            ("tilt", JsonList),
-            ("flat", Bool),
-            ("target", Num),
-            ("min", Num),
-            ("max", Num),
-        ],
-        "bfs" => &[
-            ("surf", Int),
-            ("q", Choice(BFS_Q)),
-            ("rmin", Num),
-            ("rmax", Num),
-            ("target", Num),
-            ("min", Num),
-            ("max", Num),
-        ],
-        "surface" => &[
-            ("surf", Int),
-            ("q", Choice(SURF_Q)),
-            ("to", Int),
-            ("param", Int),
-            ("x", Num),
-            ("y", Num),
-            ("wave", Int),
-            ("target", Num),
-            ("min", Num),
-            ("max", Num),
-        ],
-        "volume" => &[
-            ("surf", Int),
-            ("to", Int),
-            ("mass", Bool),
-            ("clear", Bool),
-            ("cylinder", Bool),
-            ("target", Num),
-            ("min", Num),
-            ("max", Num),
-        ],
-        "seidel" => &[
-            ("q", Choice(&["spha", "coma", "asti", "fcur", "dist"])),
-            ("surf", Int),
-            ("wave", Int),
-            ("target", Num),
-        ],
-        "distortion" => &[
-            ("field", Field),
-            ("reference", Field),
-            ("wave", Int),
-            ("absolute", Bool),
-            ("peak", Bool),
-            ("ftheta", Bool),
-            ("coef", Choice(&["a", "b", "c", "d"])),
-            ("abcd", JsonList),
-            ("component", Choice(&["radial", "x", "y"])),
-            ("target", Num),
-        ],
-        "longitudinal" => &[
-            ("wave", Int),
-            ("wave2", Int),
-            ("zone", Num),
-            ("target", Num),
-        ],
-        "lateral_color" => &[("wave", Int), ("wave2", Int), ("target", Num)],
-        "comment" => &[("text", Text)],
-        "semi" => &[("surf", Int), ("to", Int), ("min", Num), ("max", Num)],
-        "fnum" => &[
-            ("field", Field),
-            ("wave", Int),
-            ("dir", Choice(&["tan", "sag"])),
-            ("target", Num),
-        ],
-        "cardinal" => &[
-            ("q", Choice(CARD_Q)),
-            ("from", Int),
-            ("to", Int),
-            ("wave", Int),
-            ("target", Num),
-        ],
-        "plugin" => &[
-            ("name", Text),
-            ("field", Field),
-            ("output", Text),
-            ("index", Int),
-            ("target", Num),
-            ("args", Json),
-            ("inputs", Json),
-        ],
-        "coupling" => &[
-            ("wave", Int),
-            ("na", Num),
-            ("source", Pair),
-            ("receiver", Pair),
-            ("grid", Int),
-            ("na_source", Num),
-            ("na_receiver", Num),
-            ("na_max", Num),
-            ("clip_stop", Bool),
-            ("target", Num),
-        ],
-        _ => &[],
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -475,6 +133,16 @@ pub(crate) struct OptPanel {
     pub seed: u64,
     pub keep: usize,
     pub spread: f64,
+    /// Hammer: するか・回りの上限（0 は止めるまで）・時間の上限 [s]（0 はなし）・1 回りの試しの数
+    pub hammer_on: bool,
+    pub hammer_rounds: usize,
+    pub hammer_seconds: f64,
+    pub hammer_batch: usize,
+    /// どの面を非球面にするかの探索: するか・候補の面（カンマ区切り、空は自動）・偶数次の係数の数の最大・円錐係数も
+    pub asph_on: bool,
+    pub asph_surfaces: String,
+    pub asph_terms: usize,
+    pub asph_conic: bool,
     /// ガラスの置き換え: するか・面の番号（カンマ区切り）・候補のカタログ（カンマ区切り、空は系のガラス）・候補の数・周の数
     pub glass_on: bool,
     pub glass_surfaces: String,
@@ -531,7 +199,13 @@ impl OptPanel {
         // 既定値は設定の型（CLI・serve・Python と同じ）
         let d = lensbench_design::dls_spec::OptimizeParams::default();
         let g = lensbench_design::dls_spec::GlassParams::default();
+        let h = lensbench_design::dls_spec::HammerParams::default();
         OptPanel {
+            hammer_rounds: h.rounds,
+            hammer_seconds: h.seconds,
+            hammer_batch: h.batch,
+            asph_terms: lensbench_design::dls_spec::AsphereParams::default().terms,
+            asph_conic: true,
             merit: d.merit.to_string(),
             rings: d.rings,
             reference: d.reference.to_string(),
@@ -652,17 +326,25 @@ impl OptPanel {
         if self.gtol != d.gtol {
             p["gtol"] = json!(self.gtol);
         }
-        // 大域の探索は始点が 2 以上のときだけ書く（種・解の数・幅も）
-        if self.starts >= 2 {
-            p["starts"] = json!(self.starts);
+        // 種・解の数・幅は大域の探索（始点が 2 以上）か Hammer のときだけ書く
+        if self.starts >= 2 || self.hammer_on {
             p["seed"] = json!(self.seed);
             p["keep"] = json!(self.keep);
             if self.spread != d.spread {
                 p["spread"] = json!(self.spread);
             }
         }
+        if self.starts >= 2 {
+            p["starts"] = json!(self.starts);
+        }
+        if let Some(h) = search::hammer_params(self) {
+            p["hammer"] = h;
+        }
         if let Some(g) = search::glass_params(self)? {
             p["glass"] = g;
+        }
+        if let Some(a) = search::asphere_params(self)? {
+            p["best_asphere"] = a;
         }
         Ok(p)
     }
@@ -711,6 +393,8 @@ impl OptPanel {
         if let Some(x) = p["spread"].as_f64() {
             n.spread = x;
         }
+        search::set_hammer(&mut n, p);
+        search::set_asphere(&mut n, p);
         if let Some(g) = p.get("glass").filter(|g| g.is_object()) {
             n.glass_on = true;
             n.glass_surfaces = g["surfaces"]
@@ -1036,18 +720,15 @@ pub(crate) fn ui(
                 ui.colored_label(ui.visuals().error_fg_color, lensbench_core::i18n::tr(e));
             }
             if let Some(h) = progress {
-                // 大域の探索は始点が終わるたびに、それまでの最良の値
-                let label = if p.starts >= 2 {
-                    "Start {} of {}: best merit {}"
-                } else {
-                    "Iteration {}: merit {}"
-                };
+                // 大域の探索は始点が、Hammer は試しが終わるたびに、それまでの最良の値
                 let n = h.len().saturating_sub(1);
                 let m = fmt_g(*h.last().unwrap_or(&f64::NAN));
-                ui.label(if p.starts >= 2 {
-                    trf(label, &[&n, &p.starts, &m])
+                ui.label(if p.hammer_on {
+                    trf("Hammer trial {}: best merit {}", &[&n, &m])
+                } else if p.starts >= 2 {
+                    trf("Start {} of {}: best merit {}", &[&n, &p.starts, &m])
                 } else {
-                    trf(label, &[&n, &m])
+                    trf("Iteration {}: merit {}", &[&n, &m])
                 });
                 history_plot(ui, h);
             } else if let Some(r) = p.result.clone() {
