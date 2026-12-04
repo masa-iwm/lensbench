@@ -22,7 +22,9 @@ pub use mtf::*;
 pub use mtf_frame::MtfAxes;
 use mtf_frame::MtfFrame;
 pub(crate) use spot::spot_of_with;
-pub use spot::{apodized, apodized_amplitude, spot, spot_arms, spot_pupil, Spot};
+pub use spot::{
+    apodized, apodized_amplitude, hexapolar, spot, spot_arms, spot_points, spot_pupil, Spot,
+};
 pub use zernike::*;
 
 /// 波面マップの格子 p_i = (i − n/2)/(n/2 − 1)（[`PupilGrid::WavefrontMap`]、OpticStudio の Wavefront Map と同じ）

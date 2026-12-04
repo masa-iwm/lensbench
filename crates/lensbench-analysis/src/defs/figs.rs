@@ -5,7 +5,7 @@
 use super::{
     CoatCurveOut, CoatVs, DistKind, EncircledOut, EnergyShapeSel, FanOut, FieldCurvOut, GaussOut,
     LatOut, LineSpreadOut, LongOut, MtfDiffLimit, MtfFieldOut, MtfFocusOut, MtfRow, OtfType,
-    PhaseUnit, RelIllumOut, RmsOut, RmsVs, ShiftOut, VignettingOut, ZernikeFieldOut,
+    PhaseUnit, RelIllumOut, RmsOut, RmsVs, ShiftOut, SpotOut, VignettingOut, ZernikeFieldOut,
 };
 use crate::figure::{
     distinct, sig, Axis, Cursor, Figure, FigureCx, Key, Panel, Rule, Series, Stroke, Text, Tone,
@@ -359,6 +359,83 @@ pub(super) fn line_spread(v: &LineSpreadOut, fx: &FigureCx) -> Option<Figure> {
         ..Default::default()
     };
     Some(Figure::new(Text::new("Line/edge spread"), fx, vec![view]).warnings(&v.warnings))
+}
+
+// ------------------------------------------------------------------------------------- スポット
+
+/// x 以上の 1・2・5 × 10^k の最小のもの（x > 0）
+fn ceil_125(x: f64) -> f64 {
+    let e = 10f64.powf(x.log10().floor());
+    [1.0, 2.0, 5.0, 10.0]
+        .into_iter()
+        .map(|m| m * e)
+        .find(|v| *v >= x * (1.0 - 1e-12))
+        .unwrap_or(10.0 * e)
+}
+
+/// スポットダイアグラム: 視野ごとに 1 枚（主波長の主光線から、縦横同じ縮尺、全部の視野で同じ範囲）、波長の色の点。
+/// 見出しに RMS（主光線から）と GEO の半径。点（`points`）の無い結果は図なし
+pub(super) fn spot(v: &SpotOut, fx: &FigureCx) -> Option<Figure> {
+    if v.spot.iter().all(|r| r.points.is_empty()) {
+        return None;
+    }
+    let (k, unit) = micro(&v.unit);
+    let half = v
+        .spot
+        .iter()
+        .flat_map(|r| r.points.iter().flat_map(|w| w.points.iter()))
+        .flat_map(|q| [q[0].abs(), q[1].abs()])
+        .filter(|x| x.is_finite())
+        .fold(0.0_f64, f64::max)
+        * k;
+    let half = if half > 0.0 {
+        ceil_125(half * 1.05)
+    } else {
+        1.0
+    };
+    let mut panels = Vec::new();
+    let mut waves = Vec::new();
+    for r in v.spot.iter().filter(|r| !r.points.is_empty()) {
+        let mut p = Panel::new(
+            Axis::new(Text::raw(format!("x [{unit}]")))
+                .unit(unit.clone())
+                .range(-half, half),
+            Axis::new(Text::raw(format!("y [{unit}]")))
+                .unit(unit.clone())
+                .range(-half, half),
+        );
+        p.equal = true;
+        p.legend = false;
+        p.title = Some(Text::of(
+            "{} · {}",
+            vec![
+                fx.field_name(r.field).into(),
+                format!(
+                    "RMS {} · GEO {} {unit}",
+                    sig(r.rms_chief * k, 4),
+                    sig(r.geo * k, 4)
+                )
+                .into(),
+            ],
+        ));
+        for w in &r.points {
+            if !waves.contains(&w.wave) {
+                waves.push(w.wave);
+            }
+            let pts = w.points.iter().map(|q| [q[0] * k, q[1] * k]).collect();
+            p.series
+                .push(Series::new(fx.wave_name(w.wave), Tone::Wave(w.wave), pts).dots());
+        }
+        panels.push(p);
+    }
+    waves.sort_unstable();
+    let view = View {
+        columns: panels.len().min(3),
+        panels,
+        key: wave_keys(fx, &waves),
+        ..Default::default()
+    };
+    Some(Figure::new(Text::new("Spot diagram"), fx, vec![view]))
 }
 
 // ------------------------------------------------------------------------------------- 収差図

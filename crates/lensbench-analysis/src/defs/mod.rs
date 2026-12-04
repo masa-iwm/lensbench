@@ -44,8 +44,8 @@ pub use aber::{
     LongWave, SeidelOut, SeidelRow, SeidelWaves, ShiftOut,
 };
 pub use basic::{
-    GhostOut, GhostRow, RayCountsOut, SpotOut, SpotRow, WavefrontOut, WavefrontRow, ZKind,
-    ZernikeFieldOut, ZernikeOut, ZernikeRow, ZernikeTerm,
+    GhostOut, GhostRow, RayCountsOut, SpotOut, SpotPoints, SpotRow, WavefrontOut, WavefrontRow,
+    ZKind, ZernikeFieldOut, ZernikeOut, ZernikeRow, ZernikeTerm,
 };
 pub use beam::{FiberOut, GaussOut, GaussRow, Orientation as GaussOrientation};
 pub use coat::{CoatCurveOut, CoatVs};

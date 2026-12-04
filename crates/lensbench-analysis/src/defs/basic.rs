@@ -26,6 +26,8 @@ pub(super) struct SpotParams {
     /// Number of rings of the Gaussian quadrature
     #[schemars(extend("x-min" = 1))]
     pub rings: usize,
+    /// Also output the spot diagram ("points": per wavelength, the unvignetted rays of a hexapolar pupil grid of 8 rings, relative to the chief ray of the primary wavelength; the figure of --plot and the report)
+    pub points: bool,
 }
 
 impl Default for SpotParams {
@@ -34,8 +36,21 @@ impl Default for SpotParams {
             field: None,
             wave: None,
             rings: 6,
+            points: false,
         }
     }
+}
+
+/// スポットダイアグラムの環の数（[`analysis::hexapolar`]。レポートと同じ）
+const DIAGRAM_RINGS: usize = 8;
+
+/// スポットダイアグラムの 1 波長の点
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct SpotPoints {
+    /// 波長の番号（1 始まり）
+    pub wave: usize,
+    /// 点 [x, y]（主波長の主光線から、unit）
+    pub points: Vec<[f64; 2]>,
 }
 
 /// スポットの 1 視野
@@ -54,6 +69,9 @@ pub struct SpotRow {
     pub chief: [f64; 2],
     /// Traced rays and why the excluded ones were dropped (summed over wavelengths, chief ray not counted)
     pub rays: RayCountsOut,
+    /// Spot diagram per wavelength (with points)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<SpotPoints>,
 }
 
 /// 追跡した光線の本数と、除いた光線の理由ごとの本数
@@ -96,6 +114,10 @@ pub(super) struct Spot;
 impl Analysis for Spot {
     type Params = SpotParams;
     type Output = SpotOut;
+    figure_fns!(SpotOut, figs::spot);
+    fn figure_params(&self, p: &mut serde_json::Map<String, serde_json::Value>) {
+        p.entry("points").or_insert(serde_json::Value::Bool(true));
+    }
     fn meta(&self) -> Meta {
         Meta {
             name: "spot",
@@ -109,6 +131,21 @@ impl Analysis for Spot {
         let mut v = Vec::new();
         for i in fields(s, p.field)? {
             let sp = analysis::spot(s, FieldSel::Index(i), Waves::all_or(w), p.rings)?;
+            let points = if p.points {
+                let ws: Vec<usize> = match w {
+                    Some(w) => vec![w],
+                    None => (0..s.wavelengths.len()).collect(),
+                };
+                analysis::spot_points(s, FieldSel::Index(i), &ws, DIAGRAM_RINGS)
+                    .into_iter()
+                    .map(|(w, points)| SpotPoints {
+                        wave: w + 1,
+                        points,
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
             v.push(SpotRow {
                 field: i + 1,
                 rms_centroid: sp.rms_centroid,
@@ -117,6 +154,7 @@ impl Analysis for Spot {
                 centroid: [sp.centroid.0, sp.centroid.1],
                 chief: [sp.chief.0, sp.chief.1],
                 rays: sp.rays.into(),
+                points,
             });
         }
         Ok(SpotOut {

@@ -1161,6 +1161,44 @@ fn psf_result_table_is_on_the_budget() {
     );
 }
 
+/// spot の points は既定で出さず、図（--plot）は points から視野ごとの点の図。範囲は全部の視野で同じ
+#[test]
+fn spot_points_and_figure() {
+    let s = a0();
+    let cx = crate::Cx::new(&s);
+    let def = Analyses::builtin().get("spot").unwrap();
+    let plain = def.run_json(&cx, &json!({})).unwrap();
+    assert!(plain["spot"][0].get("points").is_none());
+    let mut p = serde_json::Map::new();
+    def.figure_params(&mut p);
+    let t = def.run_typed(&cx, &serde_json::Value::Object(p)).unwrap();
+    let o: &super::SpotOut = t.get().unwrap();
+    assert_eq!(o.spot.len(), s.fields.len());
+    for r in &o.spot {
+        assert_eq!(r.points.len(), s.wavelengths.len());
+        // 主波長の軸上の視野は中心の光線が主光線（0, 0）
+        assert!(r.points.iter().all(|w| w.points.len() > 100));
+    }
+    let c = &o.spot[0].points[s.primary].points[0];
+    assert!(c[0].abs() < 1e-12 && c[1].abs() < 1e-12, "{c:?}");
+    let f = def.figure(&t, &crate::figure::FigureCx::of(&s)).unwrap();
+    let v = &f.views[0];
+    assert_eq!(v.panels.len(), s.fields.len());
+    assert_eq!(v.key.len(), s.wavelengths.len());
+    let r0 = v.panels[0].x.range;
+    assert!(v
+        .panels
+        .iter()
+        .all(|p| p.equal && p.x.range == r0 && p.y.range == r0));
+    // 点の無い結果は図なし
+    assert!(def
+        .figure(
+            &crate::Typed::json("spot", plain),
+            &crate::figure::FigureCx::of(&s)
+        )
+        .is_none());
+}
+
 /// 瞳の格子が自動のとき、結果の表の判定は最小の格子で見積もり、計算は表の分を引いた予算で格子を選ぶ（予算が小さくても
 /// 既定の psf が通る）
 #[test]

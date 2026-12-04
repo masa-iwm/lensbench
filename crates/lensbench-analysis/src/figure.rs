@@ -832,12 +832,16 @@ impl FigureCx {
     }
 }
 
-/// 数の文字（整数はそのまま、小さい・大きい数は指数、ほかは小数 6 桁まで）
+/// 数の文字（整数はそのまま、小さい・大きい数は指数、ほかは小数 6 桁まで。末尾の 0 は付けない）
 pub fn num(x: f64) -> String {
     if x == x.trunc() && x.abs() < 1e15 {
         format!("{}", x as i64)
     } else if x != 0.0 && (x.abs() < 1e-3 || x.abs() >= 1e6) {
-        format!("{x:.5e}")
+        // 仮数の末尾の 0 は落とす（1.27e-8、5e-10）
+        let s = format!("{x:.5e}");
+        let (m, e) = s.split_once('e').unwrap_or((&s, "0"));
+        let m = m.trim_end_matches('0').trim_end_matches('.');
+        format!("{m}e{e}")
     } else {
         let s = format!("{x:.6}");
         let s = s.trim_end_matches('0');
@@ -869,6 +873,18 @@ pub fn distinct<T: PartialEq + Copy>(v: impl IntoIterator<Item = T>) -> Vec<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_without_trailing_zeros() {
+        assert_eq!(num(1.27e-8), "1.27e-8");
+        assert_eq!(num(5e-10), "5e-10");
+        assert_eq!(num(-2.5e-7), "-2.5e-7");
+        assert_eq!(num(2.5e7 + 0.5), "2.5e7");
+        assert_eq!(num(1.234565e-4), "1.23457e-4");
+        assert_eq!(sig(1.270000001e-8, 6), "1.27e-8");
+        assert_eq!(sig(0.5, 6), "0.5");
+        assert_eq!(sig(52.534123, 6), "52.5341");
+    }
 
     #[test]
     fn text_fills_and_translates() {

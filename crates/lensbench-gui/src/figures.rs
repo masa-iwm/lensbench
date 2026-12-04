@@ -17,9 +17,12 @@ pub(crate) fn has_figure(cmd: &str) -> bool {
     if crate::figure_view::has_figure(cmd) {
         return true;
     }
-    // 光線を追う絵の図（図の記述にしない）
-    const OWN: &str = "spot nsc pst";
-    OWN.split_whitespace().any(|c| c == cmd)
+    own(cmd)
+}
+
+/// GUI が自分で描く光線の絵の図（図の記述を使わない。spot は記述もある（CLI の --plot）が、GUI は Airy 円・拡大のある絵）
+fn own(cmd: &str) -> bool {
+    matches!(cmd, "spot" | "nsc" | "pst")
 }
 
 /// 図に要る引数（figure のとき）と、省けない引数の既定を足す（利用者が与えた引数はそのまま）。
@@ -30,7 +33,7 @@ pub(crate) fn figure_params(
     cutoff: Option<f64>,
     figure: bool,
 ) {
-    if figure {
+    if figure && !own(cmd) {
         if let Some(d) = lensbench_engine::analyses().get(cmd) {
             d.figure_params(m);
         }

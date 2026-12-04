@@ -50,7 +50,15 @@ def test_text_fills_args():
     assert lensbench_plot.text({"key": "{}", "args": ["x"]}) == "x"
 
 
-@pytest.mark.parametrize("cmd", ["mtf", "wavefront", "psf", "seidel", "zernike", "system-summary"])
+def test_axis_label_has_the_unit_once():
+    import lensbench_plot
+
+    # label carries the unit; unit is for the GUI cursor
+    assert lensbench_plot._axis_label({"label": {"key": "Position [mm]"}, "unit": "mm"}, None) == "Position [mm]"
+    assert lensbench_plot._axis_label({"label": None, "unit": "mm"}, None) == "mm"
+
+
+@pytest.mark.parametrize("cmd", ["mtf", "wavefront", "psf", "seidel", "zernike", "system-summary", "spot"])
 def test_plot_figure(cmd):
     mpl = pytest.importorskip("matplotlib")
     mpl.use("Agg")

@@ -81,9 +81,8 @@ def _color(tone: Optional[Mapping[str, Any]], waves: Sequence[float]) -> tuple:
 
 
 def _axis_label(a: Mapping[str, Any], tr) -> str:
-    s = text(a.get("label"), tr)
-    u = a.get("unit", "")
-    return f"{s} [{u}]" if u and s else (s or u)
+    # label already carries the unit (``unit`` is the unit of the GUI cursor)
+    return text(a.get("label"), tr) or a.get("unit", "")
 
 
 def _num(v: Any) -> float:
@@ -143,7 +142,8 @@ def _panel(ax, p: Mapping[str, Any], fig, waves, tr, log: bool):
     for s in p.get("series", []):
         xs = [_num(q[0]) for q in s["points"]]
         ys = [_num(q[1]) for q in s["points"]]
-        kw = {"color": _color(s.get("tone"), waves)}
+        # above the frame (zorder 2.5): a line on the edge of the axes stays visible
+        kw = {"color": _color(s.get("tone"), waves), "zorder": 3}
         if s.get("legend", True):
             kw["label"] = text(s.get("name"), tr)
             shown = True

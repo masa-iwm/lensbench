@@ -2113,6 +2113,7 @@ Spot (RMS and GEO radius)	スポット（RMS・GEO 半径）
 Field number (from 1; all fields if omitted)	視野の番号（1 始まり、省略で全視野）
 Wavelength number (from 1; polychromatic if omitted)	波長の番号（1 始まり、省略で多色）
 Number of rings of the Gaussian quadrature	ガウス求積のリング数
+Also output the spot diagram ("points": per wavelength, the unvignetted rays of a hexapolar pupil grid of 8 rings, relative to the chief ray of the primary wavelength; the figure of --plot and the report)	スポットダイアグラムも出す（"points": 波長ごとに、8 環の六角の瞳の点のうちケラレずに届いた光線。主波長の主光線から。--plot とレポートの図）
 Wavefront aberration (OPD relative to the chief ray, P-V and RMS [waves])	波面収差（主光線基準の OPD、P-V・RMS [波]）
 Grid side	グリッドサイズ
 Also output the wavefront grid ("p": normalized pupil coordinates, "map": W[iy][ix], null outside the pupil or when vignetted; the GUI wavefront map)	波面のグリッドも出す（"p": 正規化瞳座標、"map": W[iy][ix]、瞳の外・ケラレは null。GUI の波面図）

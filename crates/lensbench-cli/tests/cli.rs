@@ -404,8 +404,15 @@ fn plot_writes_the_figure() {
     assert!(svg.contains("RMS wavefront [waves]") && svg.contains("Strehl"));
     let (ok, _, err) = run(&["rms", ZMX, "--glass-dir", "tests/glass", "--plot", "x.png"]);
     assert!(!ok && err.contains(".svg"), "{err}");
-    let (ok, _, err) = run(&["spot", ZMX, "--glass-dir", "tests/glass", "--plot", "x.svg"]);
+    let (ok, _, err) = run(&["info", ZMX, "--glass-dir", "tests/glass", "--plot", "x.svg"]);
     assert!(!ok && err.contains("--plot"), "{err}");
+    // スポットダイアグラム（視野 4 つ）
+    let f = dir.join("spot.svg").display().to_string();
+    let (ok, _, err) = run(&["spot", ZMX, "--glass-dir", "tests/glass", "--plot", &f]);
+    assert!(ok, "{err}");
+    let svg = std::fs::read_to_string(&f).unwrap();
+    assert!(svg.contains("Spot diagram") && svg.contains("x [µm]"));
+    assert_eq!(svg.matches("<clipPath").count(), 4);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -253,7 +253,13 @@ impl Spots {
                     .iter()
                     .map(|&u| {
                         let k = m.partition_point(|q| q.0 <= u);
-                        let val = if k == 0 || k >= m.len() {
+                        // 端の点（升の 1e-6 以内）はその点の値（位置と格子の点の丸めで 0 と値のどちらにも転ばない）
+                        let near = |q: &(f64, f64)| (u - q.0).abs() <= 1e-6 * w;
+                        let val = if let Some(q) = m.first().filter(|q| k <= 1 && near(q)) {
+                            q.1
+                        } else if let Some(q) = m.last().filter(|q| k + 1 >= m.len() && near(q)) {
+                            q.1
+                        } else if k == 0 || k >= m.len() {
                             0.0
                         } else {
                             let (a, b) = (m[k - 1], m[k]);
@@ -585,6 +591,30 @@ fn bessel01(x: f64) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn line_spread_edges_do_not_flip_on_rounding() {
+        // 3 列の升（幅 1）: 端の位置が最後の桁で格子の外・内のどちらに転んでも同じ値
+        let sp = Spots {
+            pts: vec![[-1.0, 0.0, 1.0], [0.0, 0.0, 2.0], [1.0, 0.0, 1.0]],
+            total: 4.0,
+            chief: (0.0, 0.0),
+            cell: Some((1.0, 1.0)),
+        };
+        let e = 1e-12;
+        let pos = [-1.0 - e, -1.0 + e, 0.0, 1.0 - e, 1.0 + e];
+        let (lsf, _) = sp.line_spread((0.0, 0.0), true, &pos);
+        for (a, b) in [(lsf[0], lsf[1]), (lsf[3], lsf[4])] {
+            assert!(
+                (a - 0.25).abs() < 1e-9 && (b - 0.25).abs() < 1e-9,
+                "{lsf:?}"
+            );
+        }
+        assert!((lsf[2] - 0.5).abs() < 1e-12);
+        // 升より外は 0
+        let (lsf, _) = sp.line_spread((0.0, 0.0), true, &[-1.5, 1.5]);
+        assert_eq!(lsf, vec![0.0, 0.0]);
+    }
 
     #[test]
     fn airy_energy_known_values() {

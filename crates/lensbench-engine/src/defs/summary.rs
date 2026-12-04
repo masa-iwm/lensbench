@@ -199,8 +199,8 @@ fn section(s: &System) -> Result<Section> {
 /// 図の記述: レイアウトの断面（縦横同じ縮尺）と要点の表
 fn figure(o: &SummaryOut, fx: &FigureCx) -> Option<Figure> {
     let mut lay = Panel::new(
-        Axis::new(Text::raw("z")).unit("mm"),
-        Axis::new(Text::raw("y")).unit("mm"),
+        Axis::new(Text::raw("z [mm]")).unit("mm"),
+        Axis::new(Text::raw("y [mm]")).unit("mm"),
     );
     lay.equal = true;
     lay.legend = false;

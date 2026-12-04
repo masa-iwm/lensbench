@@ -90,12 +90,22 @@ fn nice(r: (f64, f64)) -> (f64, f64, f64) {
 
 const W: f64 = 640.0;
 const H: f64 = 360.0;
+/// 列の多い見方の全体の幅の目安（文字が縮まないよう、グラフ 1 枚の幅を列の数で狭める）
+const ROW_W: f64 = 960.0;
+
+/// 列の数 cols の見方のグラフ 1 枚の幅と高さ（1 列は W × H、2 列は 480、3 列から 360 で下げ止め。高さは幅の 3/4 まで）
+fn cell(cols: usize) -> (f64, f64) {
+    let w = (ROW_W / cols.max(1) as f64).clamp(360.0, W);
+    (w, H.min(w * 0.75))
+}
 const L: f64 = 64.0;
 const R: f64 = 16.0;
 const T: f64 = 30.0;
 const B: f64 = 44.0;
 /// 文の 1 行の高さ
 const LINE: f64 = 16.0;
+/// 枠の外に残す線の幅（枠に乗る線が半分に切れない）
+const CLIP_PAD: f64 = 1.5;
 
 /// 色の意味（[`Tone`]）の色。白い紙の上で見える濃さ
 fn tone_rgb(t: Tone, waves: &[f64]) -> Rgb {
@@ -188,9 +198,10 @@ fn panel_svg(
     id: usize,
     title_row: bool,
     legend: bool,
+    (cw, ch): (f64, f64),
 ) -> (String, f64) {
     if !p.table.is_empty() {
-        return table_svg(p, tr, title_row);
+        return table_svg(p, tr, title_row, cw);
     }
     let pts = || p.series.iter().flat_map(|s| s.points.iter());
     let bar_x = || {
@@ -237,7 +248,7 @@ fn panel_svg(
     let per_row = 3;
     let rows = legend.len().div_ceil(per_row);
     let right = if im.is_some() { R + BAR_W } else { R };
-    let (mut pw, mut ph) = (W - L - right, H - T - B);
+    let (mut pw, mut ph) = (cw - L - right, ch - T - B);
     // 縦横の縮尺をそろえる: 枠を図の縦横比に縮める
     if p.equal && x1 > x0 && y1 > y0 {
         let k = (pw / (x1 - x0)).min(ph / (y1 - y0));
@@ -307,10 +318,20 @@ fn panel_svg(
         top + ph / 2.0,
         esc(&p.y.label.localize(tr))
     );
-    // 中身（枠の外は切る）
+    // 枠を先に描き、中身はその上に（軸の端にちょうど乗る線が枠に隠れない）。枠の外は線の太さの分だけ残して切る
+    let frame = format!(
+        r##"<rect x="{L}" y="{top}" width="{pw:.1}" height="{ph:.1}" fill="none" stroke="#333"/>"##
+    );
+    if im.is_none() {
+        o.push_str(&frame);
+    }
     let _ = write!(
         o,
-        r#"<clipPath id="lbc{id}"><rect x="{L}" y="{top}" width="{pw:.1}" height="{ph:.1}"/></clipPath><g clip-path="url(#lbc{id})">"#
+        r#"<clipPath id="lbc{id}"><rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}"/></clipPath><g clip-path="url(#lbc{id})">"#,
+        L - CLIP_PAD,
+        top - CLIP_PAD,
+        pw + 2.0 * CLIP_PAD,
+        ph + 2.0 * CLIP_PAD
     );
     if let Some(i) = im {
         let [lo, hi] = i.range;
@@ -391,10 +412,10 @@ fn panel_svg(
         );
     }
     o.push_str("</g>");
-    let _ = write!(
-        o,
-        r##"<rect x="{L}" y="{top}" width="{pw:.1}" height="{ph:.1}" fill="none" stroke="#333"/>"##
-    );
+    // 色の図は図の上に枠
+    if im.is_some() {
+        o.push_str(&frame);
+    }
     // 色の帯と上下の値・値の名前
     if let Some(i) = im {
         let [lo, hi] = i.range;
@@ -428,7 +449,7 @@ fn panel_svg(
     // 系列の凡例（グラフの下）
     for (i, (tone, stroke, swatch, name)) in legend.iter().enumerate() {
         let (col, row) = (i % per_row, i / per_row);
-        let x = L + col as f64 * (pw.max(W - L - R) / per_row as f64);
+        let x = L + col as f64 * (pw.max(cw - L - R) / per_row as f64);
         let y = top + ph + B + 4.0 + 18.0 * row as f64;
         let c = tone_rgb(*tone, waves).hex();
         if *swatch {
@@ -458,7 +479,7 @@ fn panel_svg(
 
 /// 色の帯の値の文字（有効数字 3 桁）
 /// 表のパネル: 名前（左）と値（右寄せ）の行。縞で行を分ける
-fn table_svg(p: &Panel, tr: &dyn Fn(&str) -> String, title_row: bool) -> (String, f64) {
+fn table_svg(p: &Panel, tr: &dyn Fn(&str) -> String, title_row: bool, cw: f64) -> (String, f64) {
     const ROW: f64 = 18.0;
     let mut o = String::new();
     let mut y = if title_row { T } else { 8.0 };
@@ -475,7 +496,7 @@ fn table_svg(p: &Panel, tr: &dyn Fn(&str) -> String, title_row: bool) -> (String
             let _ = write!(
                 o,
                 r##"<rect x="{L}" y="{y:.1}" width="{:.1}" height="{ROW}" fill="#f2f4f7"/>"##,
-                W - L - R
+                cw - L - R
             );
         }
         let _ = write!(
@@ -484,7 +505,7 @@ fn table_svg(p: &Panel, tr: &dyn Fn(&str) -> String, title_row: bool) -> (String
             L + 6.0,
             y + ROW - 5.0,
             esc(&r.label.localize(tr)),
-            W - R - 6.0,
+            cw - R - 6.0,
             y + ROW - 5.0,
             esc(&r.value.localize(tr))
         );
@@ -589,8 +610,14 @@ fn key_svg(key: &[Key], waves: &[f64], tr: &dyn Fn(&str) -> String, w: f64) -> (
 
 /// 図の記述（[`Figure`]）の SVG。見方は全部を縦に並べ、グラフは見方の列の数で並べる。文字は tr で訳す
 pub fn figure_svg(f: &Figure, tr: &dyn Fn(&str) -> String) -> String {
-    let cols_max = f.views.iter().map(|v| v.columns.max(1)).max().unwrap_or(1);
-    let w = W * cols_max as f64;
+    let w = f
+        .views
+        .iter()
+        .map(|v| {
+            let c = v.columns.max(1).min(v.panels.len().max(1));
+            cell(c).0 * c as f64
+        })
+        .fold(W, f64::max);
     let mut o = String::new();
     let mut y = 0.0;
     let text = |o: &mut String, y: &mut f64, s: &str, bold: bool| {
@@ -634,16 +661,18 @@ pub fn figure_svg(f: &Figure, tr: &dyn Fn(&str) -> String) -> String {
             }
         }
         let cols = v.columns.max(1);
+        let size = cell(cols.min(v.panels.len().max(1)));
         for row in v.panels.chunks(cols) {
             let mut rh: f64 = 0.0;
             let title_row = row.iter().any(|p| p.title.is_some());
             for (c, p) in row.iter().enumerate() {
-                let (body, h) = panel_svg(p, &f.wavelengths, tr, id, title_row, v.key.is_empty());
+                let (body, h) =
+                    panel_svg(p, &f.wavelengths, tr, id, title_row, v.key.is_empty(), size);
                 id += 1;
                 let _ = write!(
                     o,
                     r#"<g transform="translate({:.1} {y:.1})">{body}</g>"#,
-                    c as f64 * W
+                    c as f64 * size.0
                 );
                 rh = rh.max(h);
             }
@@ -657,7 +686,7 @@ pub fn figure_svg(f: &Figure, tr: &dyn Fn(&str) -> String) -> String {
     }
     let h = y + 8.0;
     format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h:.1}" class="chart" font-family="sans-serif" font-size="12"><rect width="{w}" height="{h:.1}" fill="white"/>{o}</svg>"#
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h:.0}" viewBox="0 0 {w} {h:.1}" class="chart" font-family="sans-serif" font-size="12"><rect width="{w}" height="{h:.1}" fill="white"/>{o}</svg>"#
     )
 }
 
@@ -752,6 +781,45 @@ mod tests {
         assert_eq!(tick_text(0.30000000000000004, 0.1), "0.3");
         assert_eq!(tick_text(-1e-17, 0.1), "0");
         assert_eq!(nice((0.03, 0.97)), (0.0, 1.0, 0.2));
+    }
+
+    #[test]
+    fn columns_narrow_the_graphs_and_lines_sit_on_the_frame() {
+        use lensbench_analysis::figure::{Series, Text, View};
+        assert_eq!(cell(1), (W, H));
+        assert_eq!(cell(2), (480.0, 360.0));
+        assert_eq!(cell(4), (360.0, 270.0));
+        // 値が軸の端にちょうど乗る線（けられの割合が全部 1）
+        let mut p = Panel::new(
+            Axis::new(Text::raw("x")),
+            Axis::new(Text::raw("y")).range(0.0, 1.0),
+        );
+        p.series.push(Series::xy(
+            Text::raw("a"),
+            Tone::Index(1),
+            &[0.0, 1.0],
+            &[1.0, 1.0],
+        ));
+        let one = |cols: usize, n: usize| Figure {
+            title: Text::raw("t"),
+            notes: vec![],
+            views: vec![View {
+                columns: cols,
+                panels: vec![p.clone(); n],
+                ..Default::default()
+            }],
+            wavelengths: vec![],
+        };
+        let s = figure_svg(&one(2, 4), &|k| k.to_string());
+        assert!(s.contains(r#"width="960""#), "{s}");
+        // 枠は線より先に描き（線が上）、切り抜きは枠より少し広い
+        let frame = s.find(r##"fill="none" stroke="#333""##).unwrap();
+        let line = s.find(r#"stroke-width="1.6""#).unwrap();
+        assert!(frame < line);
+        assert!(s.contains(&format!(r#"<rect x="{:.1}""#, L - CLIP_PAD)));
+        // 1 列は 640
+        let s = figure_svg(&one(1, 1), &|k| k.to_string());
+        assert!(s.contains(r#"width="640""#), "{s}");
     }
 
     #[test]

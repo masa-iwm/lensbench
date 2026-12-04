@@ -61,7 +61,12 @@ fn fmt_f64(f: f64) -> String {
             t
         }
     } else {
-        format!("{f:.5e}")
+        // 仮数の末尾の 0 は落とす（5.9952e-15）
+        let s = format!("{f:.5e}");
+        match s.split_once('e') {
+            Some((m, e)) => format!("{}e{e}", m.trim_end_matches('0').trim_end_matches('.')),
+            None => s,
+        }
     }
 }
 
@@ -177,5 +182,18 @@ pub(crate) fn print_catalog_table(v: &Value) {
                 .map(|e| lensbench_core::i18n::tr(&format!(" error: {e}")))
                 .unwrap_or_default(),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fmt_f64;
+
+    #[test]
+    fn exponents_without_trailing_zeros() {
+        assert_eq!(fmt_f64(5.9952e-15), "5.9952e-15");
+        assert_eq!(fmt_f64(1e-9), "1e-9");
+        assert_eq!(fmt_f64(1.234567e7), "1.23457e7");
+        assert_eq!(fmt_f64(0.0012500), "0.00125");
     }
 }

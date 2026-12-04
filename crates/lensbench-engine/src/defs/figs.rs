@@ -31,8 +31,8 @@ fn warnings(v: &Value) -> Vec<String> {
 }
 
 /// 色の図 1 枚の見方
-fn image_view(x: Text, y: Text, im: Image) -> View {
-    View::single(Panel::image(Axis::new(x), Axis::new(y), im))
+fn image_view(x: Axis, y: Axis, im: Image) -> View {
+    View::single(Panel::image(x, y, im))
 }
 
 /// 干渉の JSON（nx・ny・grid（番号 j·nx + i、j = 0 が下）・mode・pupil_min・pupil_step・
@@ -110,9 +110,13 @@ pub fn interference(v: &Value, fx: &FigureCx) -> Option<Figure> {
         )
     };
     Some(
-        Figure::new(Text::new("Interferogram"), fx, vec![image_view(xl, yl, im)])
-            .note(note)
-            .warnings(&warnings(v)),
+        Figure::new(
+            Text::new("Interferogram"),
+            fx,
+            vec![image_view(Axis::new(xl), Axis::new(yl), im)],
+        )
+        .note(note)
+        .warnings(&warnings(v)),
     )
 }
 
@@ -227,7 +231,11 @@ pub fn image_sim(
         Figure::new(
             Text::new("Image simulation"),
             fx,
-            vec![image_view(Text::raw("x"), Text::raw("y"), im)],
+            vec![image_view(
+                Axis::new(Text::raw("x [mm]")).unit("mm"),
+                Axis::new(Text::raw("y [mm]")).unit("mm"),
+                im,
+            )],
         )
         .warnings(warn),
     )

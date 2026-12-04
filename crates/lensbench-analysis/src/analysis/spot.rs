@@ -189,3 +189,51 @@ pub(crate) fn spot_of_with(
         weight: wt,
     }
 }
+
+/// 正規化瞳の六角の点（環 rings、中心を含む。k 番目の環に 6k 点）。スポットダイアグラムの瞳の点
+pub fn hexapolar(rings: usize) -> (Vec<f64>, Vec<f64>) {
+    let (mut px, mut py) = (vec![0.0], vec![0.0]);
+    for k in 1..=rings {
+        let r = k as f64 / rings as f64;
+        let n = 6 * k;
+        for i in 0..n {
+            let t = std::f64::consts::TAU * i as f64 / n as f64;
+            px.push(r * t.cos());
+            py.push(r * t.sin());
+        }
+    }
+    (px, py)
+}
+
+/// スポットダイアグラムの点: 波長 waves（0 始まり）ごとに正規化瞳の六角の点（[`hexapolar`]、環 rings）を追い、
+/// けられずに像面に届いた光線の点 [x, y] から主波長の主光線の点を引いたもの。追えない波長は除く。主光線が届かなければ空
+pub fn spot_points(
+    s: &System,
+    field: FieldSel,
+    waves: &[usize],
+    rings: usize,
+) -> Vec<(usize, Vec<[f64; 2]>)> {
+    let Ok(c) = s.try_trace(field, &[0.0], &[0.0], None, None, false) else {
+        return Vec::new();
+    };
+    let c = c.rays[0].xyz;
+    if !(c[0].is_finite() && c[1].is_finite()) {
+        return Vec::new();
+    }
+    let (px, py) = hexapolar(rings);
+    let mut o = Vec::new();
+    for &w in waves {
+        let Ok(r) = s.try_trace(field, &px, &py, Some(w), None, false) else {
+            continue;
+        };
+        let pts = r
+            .rays
+            .iter()
+            .filter(|x| x.status.is_ok() && x.vig == 0)
+            .map(|x| [x.xyz[0] - c[0], x.xyz[1] - c[1]])
+            .filter(|q| q[0].is_finite() && q[1].is_finite())
+            .collect();
+        o.push((w, pts));
+    }
+    o
+}

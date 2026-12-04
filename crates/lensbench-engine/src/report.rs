@@ -13,7 +13,6 @@ use lensbench_analysis::defs::{PrescriptionOut, SpotOut};
 use lensbench_analysis::figure::FigureCx;
 use lensbench_analysis::Cx;
 use lensbench_core::i18n::tr;
-use lensbench_core::system::FieldSel;
 use lensbench_core::{Result, System};
 use lensbench_export::{d2, palette, scene};
 use serde_json::{json, Value};
@@ -704,56 +703,27 @@ fn layout_svg(s: &System) -> Result<String> {
     Ok(t)
 }
 
-/// 正規化瞳の六角の点（環 rings、中心を含む）
-fn hexapolar(rings: usize) -> (Vec<f64>, Vec<f64>) {
-    let (mut px, mut py) = (vec![0.0], vec![0.0]);
-    for k in 1..=rings {
-        let r = k as f64 / rings as f64;
-        let n = 6 * k;
-        for i in 0..n {
-            let t = std::f64::consts::TAU * i as f64 / n as f64;
-            px.push(r * t.cos());
-            py.push(r * t.sin());
-        }
-    }
-    (px, py)
-}
-
-/// スポットの図（視野ごと、全波長、主波長の主光線から）と RMS の表
+/// スポットの図（視野ごと、全波長、主波長の主光線から。点は spot の points）と RMS の表
 fn spot_section(
     s: &System,
     run: &dyn Fn(&str, Value) -> Result<lensbench_analysis::Typed>,
 ) -> Result<String> {
-    let t = run("spot", json!({}))?;
+    let t = run("spot", json!({ "points": true }))?;
     let sp: &SpotOut = t.get().ok_or("the spot result has another type")?;
-    let (px, py) = hexapolar(8);
     let mut panels = Vec::new();
     let mut scale: f64 = 0.0;
     for f in 0..s.fields.len() {
-        let Ok(c) = s.try_trace(FieldSel::Index(f), &[0.0], &[0.0], None, None, false) else {
+        let row = sp.spot.iter().find(|x| x.field == f + 1);
+        let Some(pw) = row.map(|r| &r.points).filter(|p| !p.is_empty()) else {
             continue;
         };
-        let c = c.rays[0].xyz;
-        if !(c[0].is_finite() && c[1].is_finite()) {
-            continue;
-        }
         let mut waves = Vec::new();
-        for w in 0..s.wavelengths.len() {
-            let Ok(r) = s.try_trace(FieldSel::Index(f), &px, &py, Some(w), None, false) else {
-                continue;
-            };
-            let pts: Vec<[f64; 2]> = r
-                .rays
-                .iter()
-                .filter(|x| x.status.is_ok() && x.vig == 0)
-                .map(|x| [x.xyz[0] - c[0], x.xyz[1] - c[1]])
-                .collect();
-            for q in &pts {
+        for w in pw {
+            for q in &w.points {
                 scale = scale.max(q[0].abs()).max(q[1].abs());
             }
-            waves.push((palette(w), pts));
+            waves.push((palette(w.wave - 1), w.points.clone()));
         }
-        let row = sp.spot.iter().find(|x| x.field == f + 1);
         let fl = &s.fields[f];
         panels.push(SpotPanel {
             title: format!(
@@ -913,7 +883,10 @@ mod tests {
         assert_eq!(num(5.8e-15, 7), "0");
         assert_eq!(len(3.0), "3");
         assert_eq!(len(51.50000000000001), "51.5");
-        assert_eq!(hexapolar(2).0.len(), 1 + 6 + 12);
+        assert_eq!(
+            lensbench_analysis::analysis::hexapolar(2).0.len(),
+            1 + 6 + 12
+        );
     }
 
     fn a0() -> System {
