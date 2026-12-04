@@ -1,13 +1,11 @@
-//! 収差図の図: 横収差・OPD の扇、像面湾曲と歪曲、縦収差、倍率色収差、色の焦点ずれ、グリッド歪曲、ザイデル係数。
-//! フットプリント・相対照度・けられの図と、近軸ガウスビームの輪郭、Zernike 係数と視野も。
+//! 図の記述にまだ移していない収差の図: グリッド歪曲とフットプリント。
 //!
 //! グラフはどれも [`crate::plot_tools::show`] を通す（解析グラフの操作をそろえる）。色は波長の色（[`theme::wave_color`]、
 //! 波長は結果の画面が [`WAVES_UM`] に置く）。
 
 use egui::{Color32, Ui};
-use egui_plot::{Bar, BarChart, Legend, Line, LineStyle, Plot, PlotPoints};
-use egui_plot::{MarkerShape, PlotBounds, PlotPoint, Points, Text};
-use lensbench_analysis::defs::{FootprintOut, GridOut, SeidelOut, SeidelRow};
+use egui_plot::{Legend, Line, LineStyle, MarkerShape, Plot, PlotPoints, Points};
+use lensbench_analysis::defs::{FootprintOut, GridOut};
 
 use crate::figures::{weak, Out};
 use crate::i18n::{tr, trf};
@@ -19,7 +17,7 @@ use crate::theme;
 pub(crate) const WAVES_UM: &str = "lensbench-waves-um";
 
 /// 収差図の解析
-pub(crate) const CMDS: &[&str] = &["grid-distortion", "seidel", "footprint"];
+pub(crate) const CMDS: &[&str] = &["grid-distortion", "footprint"];
 
 /// 収差図を描く。cmd が収差図でなければ None、描けない結果なら Some(false)
 pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, cmd: &str, out: Out<'_>) -> Option<bool> {
@@ -30,7 +28,6 @@ pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, cmd: &str, out: Out<'_>) -> O
     }
     Some(match cmd {
         "grid-distortion" => get!(GridOut).is_some_and(|v| grid(ui, id, &v)),
-        "seidel" => get!(SeidelOut).is_some_and(|v| seidel(ui, id, &v)),
         "footprint" => get!(FootprintOut).is_some_and(|v| footprint(ui, id, &v)),
         _ => return None,
     })
@@ -165,142 +162,6 @@ fn grid(ui: &mut Ui, id: u64, v: &GridOut) -> bool {
     true
 }
 
-// ------------------------------------------------------------------------------- ザイデル係数
-
-/// ザイデル係数の棒（面ごとに SPHA・COMA・ASTI・FCUR・DIST・CLA・CTR、最後の組が和）
-fn seidel(ui: &mut Ui, id: u64, v: &SeidelOut) -> bool {
-    const NAMES: [&str; 7] = ["SPHA", "COMA", "ASTI", "FCUR", "DIST", "CLA", "CTR"];
-    let vals = |r: &SeidelRow| [r.spha, r.coma, r.asti, r.fcur, r.dist, r.cla, r.ctr];
-    let rows: Vec<&SeidelRow> = v.surfaces.iter().chain(std::iter::once(&v.sum)).collect();
-    let n = rows.len();
-    let wbar = 0.8 / NAMES.len() as f64;
-    let s = &v.sum;
-    ui.label(weak(
-        ui,
-        trf(
-            "Sum: SPHA {} · COMA {} · ASTI {} · FCUR {} · DIST {} · CLA {} · CTR {} [{}]",
-            &[
-                &fmt_sig(s.spha, 4),
-                &fmt_sig(s.coma, 4),
-                &fmt_sig(s.asti, 4),
-                &fmt_sig(s.fcur, 4),
-                &fmt_sig(s.dist, 4),
-                &fmt_sig(s.cla, 4),
-                &fmt_sig(s.ctr, 4),
-                &v.unit,
-            ],
-        ),
-    ));
-    // 選んだ棒の札（x、半分の幅、値、文字）。egui_plot の札は棒の上端の右に付くので、上端が図の外（高い棒・
-    // 拡大した時）や右端の棒でははみ出る。自前で図の中に描く
-    let mut hits: Vec<(f64, f64, f64, String)> = Vec::new();
-    let charts: Vec<BarChart> = NAMES
-        .iter()
-        .enumerate()
-        .map(|(k, name)| {
-            let off = (k as f64 - (NAMES.len() as f64 - 1.0) / 2.0) * wbar;
-            let bars: Vec<Bar> = rows
-                .iter()
-                .enumerate()
-                .map(|(i, r)| {
-                    let label = if i + 1 == n {
-                        tr("Sum").to_string()
-                    } else {
-                        trf("Surface {}", &[&r.surf])
-                    };
-                    let (x, y) = ((i + 1) as f64 + off, vals(r)[k]);
-                    let text = format!("{label} {name}  {}", fmt_sig(y, 4));
-                    hits.push((x, wbar / 2.0, y, text));
-                    Bar::new(x, y)
-                        .width(wbar * 0.95)
-                        .name(format!("{label} {name}"))
-                })
-                .collect();
-            BarChart::new(*name, bars)
-                .color(theme::series(k))
-                .element_formatter(Box::new(|_, _| String::new()))
-        })
-        .collect();
-    // 凡例はグラフの外（中に置くと右の面・和の棒に重なる）
-    ui.horizontal_wrapped(|ui| {
-        for (k, name) in NAMES.iter().enumerate() {
-            ui.label(
-                egui::RichText::new(format!("■ {name}"))
-                    .small()
-                    .color(theme::series(k)),
-            );
-        }
-    });
-    let h = row_height(ui, 1, 220.0);
-    let surfs: Vec<String> = v.surfaces.iter().map(|r| r.surf.to_string()).collect();
-    let sum = tr("Sum").to_string();
-    let all: Vec<f64> = rows
-        .iter()
-        .flat_map(|r| vals(r))
-        .filter(|x| x.is_finite())
-        .collect();
-    let (lo, hi) = all
-        .iter()
-        .fold((0.0_f64, 0.0_f64), |(a, b), &x| (a.min(x), b.max(x)));
-    let pad = (hi - lo).max(1e-12) * 0.12;
-    let plot = Plot::new(("seidel", id))
-        .height(h)
-        .include_y(hi + pad)
-        .include_y(lo - pad)
-        .x_axis_formatter(move |m, _| {
-            let i = m.value.round();
-            if (m.value - i).abs() > 1e-6 || i < 1.0 {
-                return String::new();
-            }
-            let i = i as usize;
-            if i <= surfs.len() {
-                surfs[i - 1].clone()
-            } else if i == surfs.len() + 1 {
-                sum.clone()
-            } else {
-                String::new()
-            }
-        })
-        .x_axis_label(tr("Surface"))
-        .y_axis_label(trf("Seidel sum [{}]", &[&v.unit]));
-    let color = ui.visuals().text_color();
-    plot_tools::show(ui, plot, "", |p, _| {
-        for c in charts {
-            p.bar_chart(c);
-        }
-        let at = p.pointer_coordinate().filter(|_| p.response().hovered());
-        let hit = at.and_then(|m| hits.iter().find(|h| (m.x - h.0).abs() <= h.1));
-        if let Some((x, _, y, text)) = hit {
-            let (pos, anchor) = bar_label_at(*x, *y, &p.plot_bounds());
-            p.text(Text::new("", pos, egui::RichText::new(text).color(color)).anchor(anchor));
-        }
-    });
-    true
-}
-
-/// 棒 (x, 値 y) の札の位置と向き。図の範囲 b の中に収める: 上向きの棒は上端の上（図の上端に近ければ
-/// 下）、下向きは逆。左半分の棒は右へ、右半分は左へ伸ばす。端から少し内側に置く（自動の範囲を広げない）
-fn bar_label_at(x: f64, y: f64, b: &PlotBounds) -> (PlotPoint, egui::Align2) {
-    use egui::Align2;
-    let ([x0, y0], [x1, y1]) = (b.min(), b.max());
-    let (rx, ry) = ((x1 - x0) * 0.08, (y1 - y0) * 0.08);
-    let yc = y.clamp(y0 + ry, (y1 - ry).max(y0 + ry));
-    let above = if y >= 0.0 {
-        y <= y1 - 2.0 * ry
-    } else {
-        y < y0 + 2.0 * ry
-    };
-    let right = x < (x0 + x1) / 2.0;
-    let xc = x.clamp(x0 + rx, (x1 - rx).max(x0 + rx));
-    let anchor = match (above, right) {
-        (true, true) => Align2::LEFT_BOTTOM,
-        (true, false) => Align2::RIGHT_BOTTOM,
-        (false, true) => Align2::LEFT_TOP,
-        (false, false) => Align2::RIGHT_TOP,
-    };
-    (PlotPoint::new(xc, yc), anchor)
-}
-
 // ------------------------------------------------------------------------------- フットプリント
 
 /// フットプリント: 面の開口の輪郭（薄い線）と、視野ごとの色の光線の交点・瞳の縁
@@ -383,25 +244,6 @@ pub(crate) fn warn_text(w: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
-    /// 棒の札は図の中: 上端が図の上より高い棒は上端の内側で下向きに、右半分の棒は左へ伸ばす
-    #[test]
-    fn bar_label_stays_inside() {
-        use egui::Align2;
-        let b = super::PlotBounds::from_min_max([2.0, 0.0], [5.5, 0.4]);
-        let (p, a) = super::bar_label_at(3.1, 0.9, &b);
-        assert!(p.y < 0.4 && p.y > 0.0, "{p:?}");
-        assert_eq!(a, Align2::LEFT_TOP);
-        let (p, a) = super::bar_label_at(5.4, 0.05, &b);
-        assert!(p.x < 5.5, "{p:?}");
-        assert_eq!(a, Align2::RIGHT_BOTTOM);
-        let (p, a) = super::bar_label_at(2.5, -0.3, &b);
-        assert!(p.y >= 0.0, "{p:?}");
-        assert_eq!(a, Align2::LEFT_BOTTOM);
-        // 図の外の右の棒も内側へ
-        let (p, _) = super::bar_label_at(9.0, 0.1, &b);
-        assert!(p.x < 5.5);
-    }
-
     use super::*;
 
     #[test]

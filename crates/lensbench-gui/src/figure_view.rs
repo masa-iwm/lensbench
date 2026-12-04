@@ -2,14 +2,19 @@
 //! 解析が作った記述をここで描くだけ（レポート・CLI の `--plot` の SVG と同じ記述）。
 //!
 //! 操作は [`crate::plot_tools`]（拡大・移動・カーソルの値）。前の結果（系を変える前）は薄い点線で重ねる。
+//! 色の図は [`crate::figures::heatmap_aspect`]（色の帯つき）で描き、PSF は対数、波面は干渉縞でも見せる。
 
 use egui::{Color32, RichText, Sense, Ui};
-use egui_plot::{HLine, Legend, Line, LineStyle, Plot, PlotPoints, VLine};
-use lensbench_analysis::figure::{Cursor, Figure, FigureCx, Key, Panel, Stroke, Tone};
+use egui_plot::{
+    Bar, BarChart, HLine, Legend, Line, LineStyle, MarkerShape, Plot, PlotBounds, PlotPoint,
+    PlotPoints, Points, VLine,
+};
+use lensbench_analysis::figure::{Cursor, Figure, FigureCx, Image, Key, Panel, Stroke, Tone};
 use lensbench_analysis::Typed;
 
-use crate::figures::{weak, Out};
+use crate::figures::{weak, Cmap, FigState, Grid, Out};
 use crate::i18n::tr;
+use crate::plots::fmt_sig;
 use crate::theme;
 
 /// 結果の画面が置く、図の記述に渡す系の情報（[`FigureCx`]、ui の一時データの鍵）
@@ -47,8 +52,8 @@ fn figure_of(
     (*m).clone()
 }
 
-/// 図を描く。図の記述を作れない結果なら false（呼び手は表で見せる）。view は選んだ見方、show_prev は前の結果を重ねるか
-#[allow(clippy::too_many_arguments)]
+/// 図を描く。図の記述を作れない結果なら false（呼び手は表で見せる）。st の選んだ見方・前の結果を重ねるか・
+/// 対数・干渉縞を使う
 pub(crate) fn show(
     ui: &mut Ui,
     id: u64,
@@ -56,13 +61,12 @@ pub(crate) fn show(
     cmd: &str,
     out: Out<'_>,
     prev: Option<Out<'_>>,
-    view: &mut usize,
-    show_prev: &mut bool,
+    st: &mut FigState,
 ) -> bool {
     let Some(f) = figure_of(ui, (id, cmd, "now"), gen, cmd, out) else {
         return false;
     };
-    if !f.has_lines() {
+    if !f.has_content() {
         return false;
     }
     let before = prev.and_then(|p| figure_of(ui, (id, cmd, "prev"), gen, cmd, p));
@@ -72,24 +76,30 @@ pub(crate) fn show(
     if f.views.len() > 1 {
         ui.horizontal_wrapped(|ui| {
             for (i, v) in f.views.iter().enumerate() {
-                ui.selectable_value(view, i, v.label.english());
+                ui.selectable_value(&mut st.view, i, v.label.english());
             }
         });
     }
-    if *view >= f.views.len() {
-        *view = 0;
+    if st.view >= f.views.len() {
+        st.view = 0;
     }
-    let Some(v) = f.views.get(*view) else {
+    let view = st.view;
+    let Some(v) = f.views.get(view) else {
         return false;
     };
     for n in &v.notes {
         ui.label(weak(ui, n.english()));
     }
+    // 色の図の見せ方（対数・干渉縞）
+    if let Some(im) = v.panels.iter().find_map(|p| p.image.as_ref()) {
+        image_controls(ui, im, st);
+    }
+    let (log, fringe, show_prev) = (st.psf_log, st.fringe, st.show_prev);
     // 前の結果は同じ見方・同じ位置のグラフに重ねる（見方の数が違えば重ねない）
     let pv = before
         .as_ref()
         .filter(|b| b.views.len() == f.views.len())
-        .and_then(|b| b.views.get(*view));
+        .and_then(|b| b.views.get(view));
     let cols = v.columns.max(1);
     let rows = v.panels.len().div_ceil(cols).max(1);
     // 凡例と前の結果の行の分を引いてから、残りを段に分ける（引かないと凡例がパネルの下に押し出されて見えない）
@@ -111,12 +121,15 @@ pub(crate) fn show(
                 ui.label(t.english());
             }
             let i = r * cols + k;
-            let old = if *show_prev {
+            let old = if show_prev {
                 pv.and_then(|v| v.panels.get(i))
             } else {
                 None
             };
-            panel(ui, (id, cmd, *view, i), p, old, waves, h, v.key.is_empty());
+            match &p.image {
+                Some(im) => image_panel(ui, (id, cmd, view, i), gen, p, im, h, log, fringe),
+                None => panel(ui, (id, cmd, view, i), p, old, waves, h, v.key.is_empty()),
+            }
         };
         if cols == 1 {
             draw_one(ui, 0, &row[0]);
@@ -131,16 +144,127 @@ pub(crate) fn show(
     if !v.key.is_empty() {
         key_row(ui, &v.key, waves);
     }
-    if before.is_some() {
+    if before.is_some()
+        && v.panels
+            .iter()
+            .any(|p| p.image.is_none() && !p.series.is_empty())
+    {
         ui.horizontal(|ui| {
             sample(ui, theme::weak_text(ui.visuals()), Stroke::Dotted);
             ui.checkbox(
-                show_prev,
+                &mut st.show_prev,
                 RichText::new(tr("Previous result (before the system change)")).small(),
             );
         });
     }
     true
+}
+
+/// 色の図の見せ方の選び: 対数（[`Image::log`]）・干渉縞（[`Image::fringes`]）
+fn image_controls(ui: &mut Ui, im: &Image, st: &mut FigState) {
+    if im.log {
+        ui.checkbox(&mut st.psf_log, tr("Log (log10)"));
+    }
+    if im.fringes {
+        let f = &mut st.fringe;
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut f.on, false, tr("Wavefront"));
+            ui.selectable_value(&mut f.on, true, tr("Fringes"))
+                .on_hover_text(tr(
+                "Interference with the reference sphere (I = (1 + cos 2πΔ)/2, Δ = scale·W + tilt)",
+            ));
+            if f.on {
+                let lbl = ui.label(RichText::new(tr("Scale")).small());
+                ui.add(crate::widgets::Num::new(&mut f.scale).range(0.0..=10.0))
+                    .on_hover_text(tr("Factor applied to the OPD (2 for double pass)"))
+                    .labelled_by(lbl.id);
+                let lbl = ui.label(RichText::new(tr("Tilt x")).small());
+                ui.add(crate::widgets::Num::new(&mut f.xtilt).range(-200.0..=200.0))
+                    .on_hover_text(tr("Fringes across the pupil diameter"))
+                    .labelled_by(lbl.id);
+                let lbl = ui.label(RichText::new(tr("Tilt y")).small());
+                ui.add(crate::widgets::Num::new(&mut f.ytilt).range(-200.0..=200.0))
+                    .labelled_by(lbl.id);
+            }
+        });
+    }
+}
+
+/// 色の図の格子
+fn grid_of(im: &Image) -> Grid {
+    Grid {
+        w: im.w,
+        h: im.h,
+        v: im.values.clone(),
+        extent: im.extent,
+    }
+}
+
+/// 色の図 1 枚（色の帯つき）。log・fringe は見せ方の選び（その図が許すときだけ当てる）
+#[allow(clippy::too_many_arguments)]
+fn image_panel(
+    ui: &mut Ui,
+    salt: impl std::hash::Hash + std::fmt::Debug + Copy,
+    gen: u64,
+    p: &Panel,
+    im: &Image,
+    h: f32,
+    log: bool,
+    fringe: crate::figures::FringeCfg,
+) {
+    let (xl, yl) = (p.x.label.english(), p.y.label.english());
+    if im.fringes && fringe.on {
+        // 縞の設定は鍵でなく世代に混ぜる（スライダーの値ごとに格子を残さない）
+        let stamp = {
+            use std::hash::{Hash, Hasher};
+            let mut hs = std::collections::hash_map::DefaultHasher::new();
+            (
+                gen,
+                [fringe.scale, fringe.xtilt, fringe.ytilt].map(f64::to_bits),
+            )
+                .hash(&mut hs);
+            hs.finish()
+        };
+        let ig = crate::figures::memo(ui, ("fig-ifg", salt), stamp, || {
+            let g = grid_of(im);
+            crate::figures::interferogram(&g.upsample((256 / g.w.max(1)).clamp(1, 8)), &fringe)
+        });
+        let vl = tr("Intensity");
+        crate::figures::heatmap_aspect(
+            ui,
+            ("fig-ifg", salt),
+            &ig,
+            Cmap::Gray,
+            0.0,
+            1.0,
+            (&xl, &yl, vl),
+            h,
+            p.equal,
+        );
+        return;
+    }
+    let use_log = im.log && log;
+    let ja = lensbench_core::i18n::is_ja();
+    let m = crate::figures::memo(ui, ("fig-grid", salt, use_log, ja), gen, || {
+        if use_log {
+            let l = im.to_log();
+            (grid_of(&l), l.range, l.value.english())
+        } else {
+            (grid_of(im), im.range, im.value.english())
+        }
+    });
+    let (g, [lo, hi], vl) = &*m;
+    crate::figures::heatmap_aspect(
+        ui,
+        ("fig-img", salt, use_log),
+        g,
+        im.colors,
+        *lo,
+        *hi,
+        (&xl, &yl, vl),
+        h,
+        p.equal,
+    );
 }
 
 /// 色の意味の色（参照の線は ref_col）
@@ -185,9 +309,54 @@ fn panel(
     for &y in p.y.include.iter().chain(p.y.range.iter().flatten()) {
         plot = plot.include_y(y);
     }
+    // 棒の図は上下に余白（札を棒に重ねない）
+    if !p.bars.is_empty() {
+        let (lo, hi) = p
+            .bars
+            .iter()
+            .flat_map(|b| b.bars.iter().map(|q| q[1]))
+            .filter(|y| y.is_finite())
+            .fold((0.0_f64, 0.0_f64), |(a, b), y| (a.min(y), b.max(y)));
+        let pad = (hi - lo).max(1e-12) * 0.12;
+        plot = plot.include_y(hi + pad).include_y(lo - pad);
+    }
     if legend && p.legend {
         plot = plot.legend(Legend::default());
     }
+    if p.equal {
+        plot = plot.data_aspect(1.0);
+    }
+    if !p.x.ticks.is_empty() {
+        let ticks: Vec<(f64, String)> =
+            p.x.ticks
+                .iter()
+                .map(|t| (t.at, t.label.english()))
+                .collect();
+        plot = plot.x_axis_formatter(move |m, _| {
+            ticks
+                .iter()
+                .find(|t| (t.0 - m.value).abs() < 1e-6)
+                .map(|t| t.1.clone())
+                .unwrap_or_default()
+        });
+    }
+    // 棒の札（x、半分の幅、値、文字）。egui_plot の札は棒の上端の右に付いて図の外にはみ出るので、自前で図の中に描く
+    let hits: Vec<(f64, f64, f64, String)> = p
+        .bars
+        .iter()
+        .flat_map(|b| {
+            let name = b.name.english();
+            b.bars.iter().enumerate().map(move |(i, q)| {
+                let label = b.labels.get(i).map(|l| l.english());
+                let text = match label {
+                    Some(l) => format!("{l} {name}  {}", fmt_sig(q[1], 4)),
+                    None => format!("{name}  {}", fmt_sig(q[1], 4)),
+                };
+                (q[0], b.width / 2.0, q[1], text)
+            })
+        })
+        .collect();
+    let text_col = ui.visuals().text_color();
     let xmax = p
         .series
         .iter()
@@ -230,9 +399,47 @@ fn panel(
                 }
             }
         }
+        for b in &p.bars {
+            let bars: Vec<Bar> = b
+                .bars
+                .iter()
+                .map(|q| Bar::new(q[0], q[1]).width(b.width))
+                .collect();
+            pu.bar_chart(
+                BarChart::new(b.name.english(), bars)
+                    .color(tone_color(b.tone, waves, ref_col))
+                    .element_formatter(Box::new(|_, _| String::new())),
+            );
+        }
+        if !hits.is_empty() {
+            let at = pu.pointer_coordinate().filter(|_| pu.response().hovered());
+            let hit = at.and_then(|m| hits.iter().find(|h| (m.x - h.0).abs() <= h.1));
+            if let Some((x, _, y, text)) = hit {
+                let (pos, anchor) = bar_label_at(*x, *y, &pu.plot_bounds());
+                pu.text(
+                    egui_plot::Text::new("", pos, RichText::new(text).color(text_col))
+                        .anchor(anchor),
+                );
+            }
+        }
         for (s, &c) in p.series.iter().zip(&colors) {
             let segs = s.segments();
             if segs.is_empty() {
+                continue;
+            }
+            if s.dots {
+                let pts: Vec<[f64; 2]> = segs.into_iter().flatten().collect();
+                let name = if s.legend {
+                    s.name.english()
+                } else {
+                    String::new()
+                };
+                pu.points(
+                    Points::new(name, PlotPoints::from(pts))
+                        .color(c)
+                        .radius(4.0)
+                        .shape(MarkerShape::Circle),
+                );
                 continue;
             }
             let name = if s.legend {
@@ -259,6 +466,29 @@ fn panel(
         Cursor::X => crate::plot_tools::show(ui, plot, &p.x.unit, body),
         Cursor::Y => crate::plot_tools::show_by_y(ui, plot, &p.y.unit, body),
     }
+}
+
+/// 棒 (x, 値 y) の札の位置と向き。図の範囲 b の中に収める: 上向きの棒は上端の上（図の上端に近ければ
+/// 下）、下向きは逆。左半分の棒は右へ、右半分は左へ伸ばす。端から少し内側に置く（自動の範囲を広げない）
+fn bar_label_at(x: f64, y: f64, b: &PlotBounds) -> (PlotPoint, egui::Align2) {
+    use egui::Align2;
+    let ([x0, y0], [x1, y1]) = (b.min(), b.max());
+    let (rx, ry) = ((x1 - x0) * 0.08, (y1 - y0) * 0.08);
+    let yc = y.clamp(y0 + ry, (y1 - ry).max(y0 + ry));
+    let above = if y >= 0.0 {
+        y <= y1 - 2.0 * ry
+    } else {
+        y < y0 + 2.0 * ry
+    };
+    let right = x < (x0 + x1) / 2.0;
+    let xc = x.clamp(x0 + rx, (x1 - rx).max(x0 + rx));
+    let anchor = match (above, right) {
+        (true, true) => Align2::LEFT_BOTTOM,
+        (true, false) => Align2::RIGHT_BOTTOM,
+        (false, true) => Align2::LEFT_TOP,
+        (false, false) => Align2::RIGHT_TOP,
+    };
+    (PlotPoint::new(xc, yc), anchor)
 }
 
 /// 線の見本
@@ -311,4 +541,26 @@ fn key_row(ui: &mut Ui, key: &[Key], waves: &[f64]) {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    /// 棒の札は図の中: 上端が図の上より高い棒は上端の内側で下向きに、右半分の棒は左へ伸ばす
+    #[test]
+    fn bar_label_stays_inside() {
+        use egui::Align2;
+        let b = super::PlotBounds::from_min_max([2.0, 0.0], [5.5, 0.4]);
+        let (p, a) = super::bar_label_at(3.1, 0.9, &b);
+        assert!(p.y < 0.4 && p.y > 0.0, "{p:?}");
+        assert_eq!(a, Align2::LEFT_TOP);
+        let (p, a) = super::bar_label_at(5.4, 0.05, &b);
+        assert!(p.x < 5.5, "{p:?}");
+        assert_eq!(a, Align2::RIGHT_BOTTOM);
+        let (p, a) = super::bar_label_at(2.5, -0.3, &b);
+        assert!(p.y >= 0.0, "{p:?}");
+        assert_eq!(a, Align2::LEFT_BOTTOM);
+        // 図の外の右の棒も内側へ
+        let (p, _) = super::bar_label_at(9.0, 0.1, &b);
+        assert!(p.x < 5.5);
+    }
 }

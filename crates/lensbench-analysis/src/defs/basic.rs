@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{fields, skip_vignetted, spot_unit, wave};
-use super::{figs, figure_fns};
+use super::{figs, figs_map, figure_fns};
 use crate::registry::{Analysis, Cx, Meta};
 
 // ---------------------------------------------------------------------------------------- spot
@@ -193,6 +193,10 @@ pub(super) struct Wavefront;
 impl Analysis for Wavefront {
     type Params = WavefrontParams;
     type Output = WavefrontOut;
+    figure_fns!(WavefrontOut, figs_map::wavefront);
+    fn figure_params(&self, p: &mut serde_json::Map<String, serde_json::Value>) {
+        p.entry("map").or_insert(serde_json::Value::Bool(true));
+    }
     fn meta(&self) -> Meta {
         Meta {
             name: "wavefront",
@@ -534,6 +538,7 @@ fn check_zernike(kind: ZKind, terms: usize, obscuration: f64) -> Result<()> {
 impl Analysis for Zernike {
     type Params = ZernikeParams;
     type Output = ZernikeOut;
+    figure_fns!(ZernikeOut, figs_map::zernike);
     fn meta(&self) -> Meta {
         Meta {
             name: "zernike",

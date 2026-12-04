@@ -3535,6 +3535,65 @@ sagittal	サジタル
 tangential	タンジェンシャル
 {} {} sagittal	{} {} サジタル
 {} {} tangential	{} {} タンジェンシャル
+Angle [deg]	角度 [deg]
+Astigmatism	非点収差
+Best-fit sphere radius {}	最適球の半径 {}
+Coefficient	係数
+Coma	コマ収差
+Current	今の値
+Current value {}	今の値 {}
+Curvature ({})	曲率（{}）
+Defocus	デフォーカス
+Depth to remove	削る深さ
+Deviation	差
+Deviation from the sphere	球との差
+FFT PSF	FFT PSF
+Field x	視野 x
+Field y	視野 y
+Frequency x	周波数 x
+Frequency y	周波数 y
+Full-field aberration	視野全体の収差
+Huygens PSF	Huygens PSF
+MTF map	MTF マップ
+Magnitude	大きさ
+Max depth {} · volume {} mm³ · max slope deviation {}	削る深さの最大 {} · 体積 {} mm³ · 勾配の差の最大 {}
+Min {} · max {}	最小 {} · 最大 {}
+P-V {} · RMS {}	P-V {} · RMS {}
+P-V {} · RMS {} {}	P-V {} · RMS {} {}
+Peak {} (aberration-free center = 1)	ピーク {}（収差のない瞳の中心 = 1）
+Phase slope ({})	位相の勾配（{}）
+Position along {} deg [mm]	{} deg の向きの位置 [mm]
+Pupil x	瞳 x
+Pupil y	瞳 y
+RMS field map	RMS フィールドマップ
+Relative intensity	相対強度
+Sag	矢高
+Sag table	Sag Table
+Seidel diagram	ザイデル係数
+Seidel sum [{}]	ザイデル和 [{}]
+Slope ({})	勾配（{}）
+Slope deviation	勾配の差
+Sphere	球
+Sphere removed, radius {}	球を引いた（半径 {}）
+Spot radius	スポット半径
+Sum	和
+Sum: SPHA {} · COMA {} · ASTI {} · FCUR {} · DIST {} · CLA {} · CTR {} [{}]	和: SPHA {} · COMA {} · ASTI {} · FCUR {} · DIST {} · CLA {} · CTR {} [{}]
+Surface MTF	Surface MTF
+Surface map	面の図
+Surface section	面の断面
+Surface {}	面 {}
+Surface {} · {}	面 {} · {}
+Term number	項の番号
+Term {}	項 {}
+Universal plot	Universal Plot
+Wavefront map	波面マップ
+Zernike {} coefficients	Zernike {} 係数
+log10 {}	log10 {}
+modulus	長さ
+waves	波
+{} · average {} {}	{} · 平均 {} {}
+{} [{}]	{} [{}]
+{}: fit residual RMS {} · Strehl {}	{}: フィッティング残差 RMS {} · Strehl {}
 {what} needs about {need} of memory (limit {limit}); reduce the sampling, or raise the limit (--max-memory)	{what} にメモリが約 {need} 要ります（上限 {limit}）。標本を減らすか、上限（--max-memory）を上げてください
 memory limit must be bytes, a size such as 8G or 512M, or a percentage such as 50% ({s})	メモリの上限はバイト数、8G・512M のような大きさ、50% のような割合で指定してください（{s}）
 memory limit {s}: the physical memory is unknown	メモリの上限 {s}: 実メモリの大きさが分かりません

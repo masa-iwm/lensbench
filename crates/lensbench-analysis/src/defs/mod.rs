@@ -8,6 +8,7 @@ mod beam;
 mod coat;
 mod energy;
 mod figs;
+mod figs_map;
 mod full_field;
 mod illum;
 mod image;

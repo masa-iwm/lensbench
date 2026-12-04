@@ -9,7 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{fields, spot_unit, wave, Axis};
-use super::{figs, figure_fns};
+use super::{figs, figs_map, figure_fns};
 use crate::aber;
 use crate::registry::{Analysis, Cx, Meta};
 use crate::sweep::steps01;
@@ -955,6 +955,7 @@ pub(super) struct SeidelCoef;
 impl Analysis for SeidelCoef {
     type Params = SeidelParams;
     type Output = SeidelOut;
+    figure_fns!(SeidelOut, figs_map::seidel);
     fn meta(&self) -> Meta {
         Meta {
             name: "seidel",

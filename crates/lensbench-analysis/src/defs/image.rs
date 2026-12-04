@@ -16,7 +16,7 @@ use super::{
 
 /// FFT PSF の自動の瞳の格子がこれ以上なら重いと知らせる（[`heavy_note`]）
 pub(super) const HEAVY_PSF_PUPIL: usize = 1024;
-use super::{figs, figure_fns};
+use super::{figs, figs_map, figure_fns};
 use crate::registry::{Analysis, Cx, Meta};
 
 // ----------------------------------------------------------------------------------------- rms
@@ -321,6 +321,7 @@ pub(super) struct RmsMap;
 impl Analysis for RmsMap {
     type Params = RmsMapParams;
     type Output = RmsMapOut;
+    figure_fns!(RmsMapOut, figs_map::rms_map);
     fn meta(&self) -> Meta {
         Meta {
             name: "rms-map",
@@ -496,6 +497,7 @@ const PSF_ROW_BYTES: u64 = 720;
 impl Analysis for Psf {
     type Params = PsfParams;
     type Output = PsfOut;
+    figure_fns!(PsfOut, figs_map::psf);
     fn meta(&self) -> Meta {
         Meta {
             name: "psf",
@@ -776,6 +778,7 @@ pub(super) struct SurfaceMtf;
 impl Analysis for SurfaceMtf {
     type Params = SurfaceMtfParams;
     type Output = SurfaceMtfOut;
+    figure_fns!(SurfaceMtfOut, figs_map::surface_mtf);
     fn meta(&self) -> Meta {
         Meta {
             name: "surface-mtf",

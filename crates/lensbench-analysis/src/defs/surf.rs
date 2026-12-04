@@ -3,6 +3,7 @@
 //! 値は面の局所座標 (x, y) の点で、形 [`lensbench_core::shape::Shape::sag`] の矢高と勾配（曲率は勾配の中心差分）、
 //! 位相は Binary 2・利用者定義の形の位相（[rad] を周期 = 2π rad にする）から求める。
 
+use super::{figs_map, figure_fns};
 use lensbench_core::bfs::{Bfs, BfsMethod};
 use lensbench_core::{Error, Result, System};
 use schemars::JsonSchema;
@@ -458,6 +459,7 @@ pub(super) struct SurfaceMap;
 impl Analysis for SurfaceMap {
     type Params = SurfaceMapParams;
     type Output = SurfaceMapOut;
+    figure_fns!(SurfaceMapOut, figs_map::surface_map);
     fn meta(&self) -> Meta {
         Meta {
             name: "surface-map",
@@ -521,6 +523,7 @@ pub(super) struct SurfaceSection;
 impl Analysis for SurfaceSection {
     type Params = SurfaceSectionParams;
     type Output = SurfaceSectionOut;
+    figure_fns!(SurfaceSectionOut, figs_map::surface_section);
     fn meta(&self) -> Meta {
         Meta {
             name: "surface-section",
@@ -632,6 +635,7 @@ pub(super) struct SagTable;
 impl Analysis for SagTable {
     type Params = SagTableParams;
     type Output = SagTableOut;
+    figure_fns!(SagTableOut, figs_map::sag_table);
     fn meta(&self) -> Meta {
         Meta {
             name: "sag-table",

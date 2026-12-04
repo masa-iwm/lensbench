@@ -493,26 +493,6 @@ pub(crate) fn field_namer(ui: &Ui) -> impl Fn(usize) -> String {
     }
 }
 
-/// MTF の図の縦軸（OTF の値の種類 part と位相の単位ごと）: (名前, 下限, 上限)。単位の無い出力は rad（0.14.0 まで）
-pub(crate) fn otf_axis(
-    part: lensbench_analysis::defs::OtfType,
-    unit: Option<lensbench_analysis::defs::PhaseUnit>,
-) -> (&'static str, f64, f64) {
-    use lensbench_analysis::defs::{OtfType, PhaseUnit};
-    match part {
-        OtfType::Modulus => ("MTF", 0.0, 1.0),
-        OtfType::Real => (tr("OTF real part"), -1.0, 1.0),
-        OtfType::Imaginary => (tr("OTF imaginary part"), -1.0, 1.0),
-        OtfType::Phase if unit == Some(PhaseUnit::Deg) => (tr("OTF phase [deg]"), -180.0, 180.0),
-        OtfType::Phase => (
-            tr("OTF phase [rad]"),
-            -std::f64::consts::PI,
-            std::f64::consts::PI,
-        ),
-        OtfType::Square => (tr("Square-wave MTF"), 0.0, 1.0),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #[test]

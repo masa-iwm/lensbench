@@ -804,10 +804,12 @@ fn figure_of(
     run: &dyn Fn(&str, Value) -> Result<lensbench_analysis::Typed>,
     cmd: &str,
 ) -> Result<(String, Vec<String>)> {
-    let t = run(cmd, json!({}))?;
     let def = Analyses::builtin()
         .get(cmd)
         .ok_or_else(|| format!("no analysis {cmd}"))?;
+    let mut params = serde_json::Map::new();
+    def.figure_params(&mut params);
+    let t = run(cmd, Value::Object(params))?;
     let mut f = def
         .figure(&t, &FigureCx::of(s))
         .ok_or_else(|| format!("the {cmd} result has no figure"))?;

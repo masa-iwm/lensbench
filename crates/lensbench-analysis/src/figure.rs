@@ -7,7 +7,8 @@
 //! - 色は意味（視野・波長・番号・参照の線: [`Tone`]）で書き、描く側が自分の色の表で塗る
 //! - 点の NaN は線の切れ目
 //!
-//! 今は折れ線の図だけ（画像・等高線は次の段）。
+//! 図の中身は折れ線（[`Series`]、点だけの印も）・色の図（[`Image`]、波面・PSF・視野の地図など）・棒（[`Bars`]）。
+//! 光線を追う絵の図（スポット・レイアウト・3D・非順次）は描く側の手書き。
 
 use lensbench_core::System;
 use serde::Serialize;
@@ -17,9 +18,44 @@ use serde::Serialize;
 pub struct Text {
     /// 英語の鍵（`{}` が穴）
     pub key: String,
-    /// 穴に順に入れる値（数・単位など訳さないもの）
+    /// 穴に順に入れる値（数・単位など訳さないものは文字、訳す語は [`Text`]）
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub args: Vec<String>,
+    pub args: Vec<Arg>,
+}
+
+/// 穴の値: 訳さない文字か、訳す文字
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum Arg {
+    Raw(String),
+    Text(Text),
+}
+
+impl From<Text> for Arg {
+    fn from(t: Text) -> Arg {
+        Arg::Text(t)
+    }
+}
+
+impl From<String> for Arg {
+    fn from(s: String) -> Arg {
+        Arg::Raw(s)
+    }
+}
+
+impl From<&str> for Arg {
+    fn from(s: &str) -> Arg {
+        Arg::Raw(s.to_string())
+    }
+}
+
+impl Arg {
+    fn localize(&self, tr: &dyn Fn(&str) -> String) -> String {
+        match self {
+            Arg::Raw(s) => s.clone(),
+            Arg::Text(t) => t.localize(tr),
+        }
+    }
 }
 
 impl Text {
@@ -31,30 +67,42 @@ impl Text {
         }
     }
 
-    /// 穴のある文字
+    /// 穴のある文字（値は訳さない）
     pub fn with(key: impl Into<String>, args: &[&dyn std::fmt::Display]) -> Text {
         Text {
             key: key.into(),
-            args: args.iter().map(|a| a.to_string()).collect(),
+            args: args.iter().map(|a| Arg::Raw(a.to_string())).collect(),
+        }
+    }
+
+    /// 穴に訳す語も入る文字（`Text::of("{} [{}]", vec![Text::new("Sag").into(), "mm".into()])`）
+    pub fn of(key: impl Into<String>, args: Vec<Arg>) -> Text {
+        Text {
+            key: key.into(),
+            args,
         }
     }
 
     /// 訳さない文字（数・名前だけのもの）
     pub fn raw(s: impl Into<String>) -> Text {
-        Text::with("{}", &[&s.into()])
+        Text {
+            key: "{}".into(),
+            args: vec![Arg::Raw(s.into())],
+        }
     }
 
     /// 空か
     pub fn is_empty(&self) -> bool {
-        self.key.is_empty() || (self.key == "{}" && self.args.iter().all(String::is_empty))
+        self.key.is_empty() || self.english().is_empty()
     }
 
     /// 鍵を tr で訳し、穴を埋めた文字
     pub fn localize(&self, tr: &dyn Fn(&str) -> String) -> String {
+        let args: Vec<String> = self.args.iter().map(|a| a.localize(tr)).collect();
         if self.key == "{}" {
-            return self.args.first().cloned().unwrap_or_default();
+            return args.into_iter().next().unwrap_or_default();
         }
-        fill(&tr(&self.key), &self.args)
+        fill(&tr(&self.key), &args)
     }
 
     /// 英語の文字（訳さない）
@@ -115,6 +163,9 @@ pub struct Series {
     pub points: Vec<[f64; 2]>,
     /// 凡例に出す（同じ名前の続きの線・鏡に映した線は false）
     pub legend: bool,
+    /// 線で結ばず点の印で描く（今の値の点・光線の交点など）
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dots: bool,
 }
 
 impl Series {
@@ -126,6 +177,7 @@ impl Series {
             stroke: Stroke::Solid,
             points,
             legend: true,
+            dots: false,
         }
     }
 
@@ -147,6 +199,12 @@ impl Series {
         } else {
             self
         }
+    }
+
+    /// 点の印で描く
+    pub fn dots(mut self) -> Series {
+        self.dots = true;
+        self
     }
 
     /// 凡例に出さない
@@ -184,6 +242,16 @@ pub struct Axis {
     /// 決まった範囲（None なら点と include から）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub range: Option<[f64; 2]>,
+    /// 名前の目盛り（面の番号など。空なら数の目盛り）。あれば目盛りはこの位置だけ
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ticks: Vec<Tick>,
+}
+
+/// 名前の目盛り 1 つ
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Tick {
+    pub at: f64,
+    pub label: Text,
 }
 
 impl Axis {
@@ -212,6 +280,230 @@ impl Axis {
         self.range = Some([lo, hi]);
         self
     }
+
+    /// 名前の目盛り
+    pub fn ticks(mut self, t: Vec<Tick>) -> Axis {
+        self.ticks = t;
+        self
+    }
+}
+
+/// 色の表
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Colormap {
+    /// 紺→緑→黄（強度・MTF など正の量）
+    #[default]
+    Viridis,
+    /// 青→白→赤（波面・位相など符号のある量。範囲は 0 を中心に）
+    CoolWarm,
+    /// 黒→白（干渉縞・像）
+    Gray,
+}
+
+impl Colormap {
+    /// t（0〜1、範囲の外は端）の色 [r, g, b]。GUI と SVG で同じ色
+    pub fn rgb(self, t: f64) -> [u8; 3] {
+        let t = if t.is_finite() {
+            t.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let stops: &[[u8; 3]] = match self {
+            Colormap::CoolWarm => &[
+                [0x3B, 0x4C, 0xC0],
+                [0x8D, 0xB0, 0xFE],
+                [0xDD, 0xDD, 0xDD],
+                [0xF4, 0x9A, 0x7B],
+                [0xB4, 0x04, 0x26],
+            ],
+            Colormap::Viridis => &[
+                [0x44, 0x01, 0x54],
+                [0x3B, 0x52, 0x8B],
+                [0x21, 0x91, 0x8C],
+                [0x5E, 0xC9, 0x62],
+                [0xFD, 0xE7, 0x25],
+            ],
+            Colormap::Gray => {
+                let g = (t * 255.0).round() as u8;
+                return [g, g, g];
+            }
+        };
+        let x = t * (stops.len() - 1) as f64;
+        let i = (x.floor() as usize).min(stops.len() - 2);
+        let f = x - i as f64;
+        let m = |a: u8, b: u8| (a as f64 + (b as f64 - a as f64) * f).round() as u8;
+        let (a, b) = (stops[i], stops[i + 1]);
+        [m(a[0], b[0]), m(a[1], b[1]), m(a[2], b[2])]
+    }
+}
+
+/// 色の図: 格子の値を色で塗る（色の帯を添える）
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Image {
+    pub w: usize,
+    pub h: usize,
+    /// 値（w × h、行 0 が上 = +y）。NaN は透明
+    pub values: Vec<f64>,
+    /// 図の座標の範囲 [x0, x1, y0, y1]（画素の端）
+    pub extent: [f64; 4],
+    pub colors: Colormap,
+    /// 色の範囲 [下, 上]
+    pub range: [f64; 2],
+    /// 値の名前（色の帯・カーソルの値）
+    pub value: Text,
+    /// 描く側が対数（log10、上の 6 桁）でも見せてよい（PSF）
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub log: bool,
+    /// 値が波面 [waves] で、描く側が参照球との干渉縞でも見せてよい
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fringes: bool,
+}
+
+impl Image {
+    /// 地図の行（rows[iy][ix]、iy は y の並びの順）から。x・y は画素の中心の座標（等間隔、減る向きも可）。
+    /// 足りない値は NaN。形が合わなければ None
+    pub fn from_rows(x: &[f64], y: &[f64], rows: &[Vec<f64>]) -> Option<Image> {
+        let (w, h) = (x.len(), y.len());
+        if w == 0 || h == 0 || rows.len() != h {
+            return None;
+        }
+        let x_up = w < 2 || x[w - 1] >= x[0];
+        let y_up = h < 2 || y[h - 1] >= y[0];
+        let mut values = Vec::with_capacity(w * h);
+        // 行 0 が +y（大きい y）、列 0 が小さい x
+        for k in 0..h {
+            let r = &rows[if y_up { h - 1 - k } else { k }];
+            values.extend((0..w).map(|i| {
+                let i = if x_up { i } else { w - 1 - i };
+                r.get(i).copied().unwrap_or(f64::NAN)
+            }));
+        }
+        let (x0, x1) = edges(x);
+        let (y0, y1) = edges(y);
+        Some(Image {
+            w,
+            h,
+            values,
+            extent: [x0, x1, y0, y1],
+            ..Default::default()
+        })
+    }
+
+    /// 色の表と範囲（範囲は値から: 青→赤は 0 を中心に、ほかは最小〜最大。幅が無ければ ±0.5）
+    pub fn auto(mut self, c: Colormap, value: Text) -> Image {
+        self.colors = c;
+        self.value = value;
+        let (lo, hi) = self.value_range().unwrap_or((0.0, 1.0));
+        self.range = match c {
+            Colormap::CoolWarm => {
+                let m = lo.abs().max(hi.abs()).max(1e-300);
+                [-m, m]
+            }
+            _ if hi > lo => [lo, hi],
+            _ => [lo - 0.5, hi + 0.5],
+        };
+        self
+    }
+
+    /// 色の範囲を決める
+    pub fn range(mut self, lo: f64, hi: f64) -> Image {
+        self.range = [lo, hi];
+        self
+    }
+
+    /// 有限な値の最小・最大
+    pub fn value_range(&self) -> Option<(f64, f64)> {
+        let mut r: Option<(f64, f64)> = None;
+        for &x in self.values.iter().filter(|x| x.is_finite()) {
+            r = Some(r.map_or((x, x), |(a, b)| (a.min(x), b.max(x))));
+        }
+        r
+    }
+
+    /// 図の座標 (x, y) の値（範囲の外・NaN は None）
+    pub fn at(&self, x: f64, y: f64) -> Option<f64> {
+        let [x0, x1, y0, y1] = self.extent;
+        let ix = ((x - x0) / (x1 - x0) * self.w as f64).floor();
+        let iy = ((y1 - y) / (y1 - y0) * self.h as f64).floor();
+        if !(ix >= 0.0 && iy >= 0.0 && ix < self.w as f64 && iy < self.h as f64) {
+            return None;
+        }
+        let v = *self.values.get(iy as usize * self.w + ix as usize)?;
+        v.is_finite().then_some(v)
+    }
+
+    /// 画素の色 [r, g, b, a]（行 0 = 上、NaN は透明）。lo・hi は色の範囲
+    pub fn pixels(&self, lo: f64, hi: f64) -> Vec<[u8; 4]> {
+        let span = if hi > lo { hi - lo } else { 1.0 };
+        self.values
+            .iter()
+            .map(|&x| {
+                if x.is_finite() {
+                    let [r, g, b] = self.colors.rgb((x - lo) / span);
+                    [r, g, b, 255]
+                } else {
+                    [0, 0, 0, 0]
+                }
+            })
+            .collect()
+    }
+
+    /// 対数（log10、上の 6 桁）にした図（[`Image::log`] の見せ方。PSF の裾を見る）
+    pub fn to_log(&self) -> Image {
+        let peak = self.range[1].max(1e-300);
+        let floor = peak * 1e-6;
+        let hi = peak.log10();
+        Image {
+            values: self
+                .values
+                .iter()
+                .map(|&x| {
+                    if x.is_finite() {
+                        x.max(floor).log10()
+                    } else {
+                        x
+                    }
+                })
+                .collect(),
+            range: [hi - 6.0, hi],
+            value: Text::of("log10 {}", vec![self.value.clone().into()]),
+            log: false,
+            ..self.clone()
+        }
+    }
+
+    /// 描ける値があるか
+    pub fn has_values(&self) -> bool {
+        self.w > 0 && self.values.len() == self.w * self.h && self.value_range().is_some()
+    }
+}
+
+/// 等間隔の中心の並びの画素の端（小さい側から）。1 点なら幅 1
+fn edges(a: &[f64]) -> (f64, f64) {
+    match a {
+        [] => (-0.5, 0.5),
+        [c] => (c - 0.5, c + 0.5),
+        _ => {
+            let (lo, hi) = (a[0].min(a[a.len() - 1]), a[0].max(a[a.len() - 1]));
+            let d = (hi - lo) / (a.len() - 1) as f64;
+            (lo - d / 2.0, hi + d / 2.0)
+        }
+    }
+}
+
+/// 棒の組 1 つ（同じ色の棒。凡例に 1 つ）
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Bars {
+    pub name: Text,
+    pub tone: Tone,
+    /// 棒 (中心の x, 値)
+    pub bars: Vec<[f64; 2]>,
+    /// 棒の幅（x の単位）
+    pub width: f64,
+    /// 棒ごとの名前（カーソルの札。空なら x）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<Text>,
 }
 
 /// 図の中の横線・縦線（エアリー半径・面の位置など）
@@ -249,6 +541,14 @@ pub struct Panel {
     pub cursor: Cursor,
     /// 系列の凡例を図の中に出す（[`View::key`] があれば出さない）
     pub legend: bool,
+    /// 色の図（線・棒の下に敷く）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<Image>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bars: Vec<Bars>,
+    /// 縦横の縮尺をそろえる（瞳・面・像の図）
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub equal: bool,
 }
 
 impl Panel {
@@ -259,6 +559,22 @@ impl Panel {
             legend: true,
             ..Default::default()
         }
+    }
+
+    /// 色の図 1 枚のグラフ（縦横の縮尺をそろえる）
+    pub fn image(x: Axis, y: Axis, im: Image) -> Panel {
+        Panel {
+            image: Some(im),
+            equal: true,
+            ..Panel::new(x, y)
+        }
+    }
+
+    /// 描くものがあるか
+    pub fn has_content(&self) -> bool {
+        self.series.iter().any(|s| !s.segments().is_empty())
+            || self.image.as_ref().is_some_and(Image::has_values)
+            || self.bars.iter().any(|b| !b.bars.is_empty())
     }
 }
 
@@ -363,6 +679,14 @@ impl Figure {
         let t = |x: &Text| Text::raw(x.localize(tr));
         let axis = |a: &Axis| Axis {
             label: t(&a.label),
+            ticks: a
+                .ticks
+                .iter()
+                .map(|k| Tick {
+                    at: k.at,
+                    label: t(&k.label),
+                })
+                .collect(),
             ..a.clone()
         };
         Figure {
@@ -390,6 +714,19 @@ impl Figure {
                                     ..s.clone()
                                 })
                                 .collect(),
+                            image: p.image.as_ref().map(|im| Image {
+                                value: t(&im.value),
+                                ..im.clone()
+                            }),
+                            bars: p
+                                .bars
+                                .iter()
+                                .map(|b| Bars {
+                                    name: t(&b.name),
+                                    labels: b.labels.iter().map(t).collect(),
+                                    ..b.clone()
+                                })
+                                .collect(),
                             ..p.clone()
                         })
                         .collect(),
@@ -407,13 +744,11 @@ impl Figure {
         }
     }
 
-    /// 描ける線があるか（無ければ呼び手は表で見せる）
-    pub fn has_lines(&self) -> bool {
-        self.views.iter().any(|v| {
-            v.panels
-                .iter()
-                .any(|p| p.series.iter().any(|s| !s.segments().is_empty()))
-        })
+    /// 描けるもの（線・色の図・棒）があるか（無ければ呼び手は表で見せる）
+    pub fn has_content(&self) -> bool {
+        self.views
+            .iter()
+            .any(|v| v.panels.iter().any(Panel::has_content))
     }
 }
 
@@ -508,6 +843,16 @@ mod tests {
             "0.5 µm"
         );
         assert_eq!(fill("a {} b {}", &["1".into()]), "a 1 b {}");
+        // 穴の訳す語も訳す
+        let n = Text::of("{} [{}]", vec![Text::new("Sag").into(), "mm".into()]);
+        assert_eq!(
+            n.localize(&|k| if k == "Sag" {
+                "サグ".into()
+            } else {
+                k.into()
+            }),
+            "サグ [mm]"
+        );
     }
 
     #[test]
@@ -522,6 +867,26 @@ mod tests {
             s.segments(),
             vec![vec![[0.0, 1.0]], vec![[2.0, 2.0], [3.0, 3.0]]]
         );
+    }
+
+    #[test]
+    fn image_rows_put_plus_y_on_top() {
+        // y が増える行の並び → 行 0 が大きい y。x が減る並びは左右を返す
+        let im = Image::from_rows(
+            &[1.0, 0.0],
+            &[0.0, 1.0],
+            &[vec![1.0, 2.0], vec![3.0, f64::NAN]],
+        )
+        .unwrap();
+        assert_eq!(im.extent, [-0.5, 1.5, -0.5, 1.5]);
+        assert!(im.values[0].is_nan());
+        assert_eq!(im.values[1..], [3.0, 2.0, 1.0]);
+        assert_eq!(im.at(1.0, 0.0), Some(1.0));
+        assert_eq!(im.at(0.0, 1.0), None);
+        let c = im.clone().auto(Colormap::CoolWarm, Text::raw("v"));
+        assert_eq!(c.range, [-3.0, 3.0]);
+        assert_eq!(im.auto(Colormap::Viridis, Text::raw("v")).range, [1.0, 3.0]);
+        assert!(Image::from_rows(&[0.0], &[0.0, 1.0], &[vec![1.0]]).is_none());
     }
 
     #[test]

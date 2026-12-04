@@ -22,7 +22,7 @@ fn micro(unit: &str) -> (f64, String) {
 }
 
 /// OTF の値の種類の縦軸: (名前, 下限, 上限)
-fn otf_axis(part: OtfType, unit: Option<PhaseUnit>) -> (Text, f64, f64) {
+pub(super) fn otf_axis(part: OtfType, unit: Option<PhaseUnit>) -> (Text, f64, f64) {
     match part {
         OtfType::Modulus => (Text::raw("MTF"), 0.0, 1.0),
         OtfType::Real => (Text::new("OTF real part"), -1.0, 1.0),

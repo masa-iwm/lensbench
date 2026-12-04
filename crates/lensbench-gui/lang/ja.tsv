@@ -362,10 +362,7 @@ Factor applied to the OPD (2 for double pass)	OPD にかける数（ダブルパ
 RMS spot	RMS スポット
 RMS spot [µm]	RMS スポット [µm]
 RMS wavefront [waves]	RMS 波面 [波]
-{} coefficients [waves]	{} の係数 [波]
 Through-focus MTF	スルーフォーカス MTF
-Peak {} (aberration-free center = 1)	ピーク {}（収差のない瞳の中心 = 1）
-Coefficient [waves]	係数 [波]
 Image plane shift [lens units]	像面シフト [レンズ単位]
 Interference with the reference sphere (I = (1 + cos 2πΔ)/2, Δ = scale·W + tilt)	参照球との干渉（I = (1 + cos 2πΔ)/2、Δ = 倍率·W + チルト）
 tangential	タンジェンシャル
@@ -374,14 +371,11 @@ Fringes	干渉縞
 Intensity	強度
 waves	波
 Wavefront	波面
-Cannot read the wavefront grid	波面のグリッドが読めません
 sagittal	サジタル
 Pupil x	瞳 x
 Pupil y	瞳 y
 Fringes across the pupil diameter	瞳の直径あたりの縞の数
-Field {}: fit residual RMS {} · Strehl {}	視野 {}: フィッティング残差 RMS {} · Strehl {}
 Field (normalized)	視野（正規化）
-Term (Noll / Fringe index)	項（Noll / Fringe の番号）
 Two-beam fringes	干渉縞（2 光束）
 {} · pupil · P-V {} · RMS {} waves	{} · 瞳上 · P-V {} · RMS {} 波
 {} · detector · mean visibility {}	{} · 像面上 · ビジビリティの平均 {}
@@ -1821,10 +1815,7 @@ Px (sagittal)	Px（サジタル）
 Py (tangential)	Py（タンジェンシャル）
 Ray error [{}]	横収差 [{}]
 Real chief rays	実主光線
-Seidel sum [{}]	ザイデル和 [{}]
 Solid: tangential, dashed: sagittal	実線はタンジェンシャル、破線はサジタル
-Sum	和
-Sum: SPHA {} · COMA {} · ASTI {} · FCUR {} · DIST {} · CLA {} · CTR {} [{}]	和: SPHA {} · COMA {} · ASTI {} · FCUR {} · DIST {} · CLA {} · CTR {} [{}]
 Wavelength [µm]	波長 [µm]
 Wavelength {}	波長 {}
 , cage rods {} mm apart	、ケージのロッドの間隔 {} mm
@@ -2208,7 +2199,6 @@ Max angle	最大の入射角
 Light from the back	後ろから入射
 Absorption	吸収
 Diattenuation	二色性
-Phase	位相
 Surface {} · {} · {}	面 {} · {} · {}
 Average	平均
 Incidence angle [deg]	入射角 [deg]
@@ -2262,9 +2252,6 @@ Still working with the cloud storage; try again in a moment	クラウドのス�
 Could not open from {}: {}	{} から開けませんでした: {}
 Could not save to {}: {}	{} に保存できませんでした: {}
 {} was changed elsewhere after it was opened; your version was saved as {} instead	{} は開いた後にほかで直されていたので、上書きせずにこの版を {} として保存しました
-Field x	視野 x
-Field y	視野 y
-Spot radius	スポット半径
 MTF map	MTF マップ
 RMS field map	RMS フィールドマップ
 MTF map: MTF on a grid of fields in x and y (diffraction, Huygens or geometric)	MTF マップ: x・y の視野のグリッドの上の MTF（回折・Huygens・幾何）
@@ -2279,41 +2266,21 @@ Set {}	{} を設定
 Edit surfaces (serve)	面の編集（serve）
 Reload {}	{} を再読み込み
 Undone through serve to a system that is not this combination; the window keeps the combination	serve で組合せでないシステムまで戻しました。ウィンドウは組合せのままです
-Frequency x	周波数 x
-Frequency y	周波数 y
 Surface MTF	Surface MTF
 Surface MTF: the two-dimensional OTF against the frequencies in x and y (from the FFT or Huygens PSF)	Surface MTF: x・y の周波数に対する 2 次元の OTF（FFT PSF か Huygens PSF から）
 OTF value	OTF の値
 Phase unit	位相の単位
-OTF real part	OTF の実部
-Square-wave MTF	矩形波の MTF
 Diffraction limit	回折限界
 Diffraction limit tangential	回折限界 タンジェンシャル
 Diffraction limit sagittal	回折限界 サジタル
-OTF imaginary part	OTF の虚部
-OTF phase [rad]	OTF の位相 [rad]
-OTF phase [deg]	OTF の位相 [deg]
 Full-field aberration	視野全体の収差
-Magnitude	大きさ
 Reference to vertex	頂点を基準
 Subaperture	部分開口
 Full-field aberration: Zernike defocus, astigmatism, coma or one term on a grid of fields in x and y	視野全体の収差: x・y の視野のグリッドの上の Zernike の焦点ずれ・非点・コマか 1 つの項
 Surface map	面の図
 Surface cross section	面の断面
 Sag table	Sag Table
-Sag	矢高
-Slope	勾配
-Phase slope	位相の勾配
-modulus	長さ
-Deviation	差
-Depth to remove	削る深さ
-Deviation from the sphere	球との差
 Slope deviation	勾配の差
-Sphere	球
-P-V {} · RMS {}	P-V {} · RMS {}
-sphere removed, radius {}	球を引いた（半径 {}）
-Position along {} deg [mm]	{} deg の向きの位置 [mm]
-Max depth {} · volume {} mm³ · max slope deviation {}	削る深さの最大 {} · 体積 {} mm³ · 勾配の差の最大 {}
 Polarization pupil map	偏光の瞳の図
 Transmission fan	透過の扇
 Polarization phase aberration	偏光の位相収差
@@ -2365,8 +2332,6 @@ Y variable (2-D)	縦軸の変数（2-D）
 Y start	y の始め
 Y end	y の終わり
 Y steps	y の点の数
-current value {}	今の値 {}
-min {} · max {}	最小 {} · 最大 {}
 Clone window	ウィンドウを複製
 Open another window of this analysis with the same settings	同じ設定でこの解析のウィンドウをもう 1 つ開く
 Print…	印刷…

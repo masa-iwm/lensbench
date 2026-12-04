@@ -1,12 +1,11 @@
-//! 解析の図の続き: 波面図と干渉縞・回折 PSF・Zernike 係数・フィールド MTF・スルーフォーカス MTF・RMS の掃引・
-//! 幾何 MTF。スポット図と回折 MTF は plots.rs。拡張の解析の図は登録した関数（[`crate::ext`]）で描く。
+//! 解析の図: 図の記述（[`crate::figure_view`]）を描く解析のほか、干渉・POP・像の模擬・非順次の手書きの図。
+//! スポット図は plots.rs。拡張の解析の図は登録した関数（[`crate::ext`]）で描く。
 //!
 //! 図はすべて serve の analyze の JSON から描く（波面は `map` を足して頼む: [`figure_params`]）。
 //! 干渉縞は波面の格子から GUI で求める（参照球との干渉、OpticStudio の Interferogram の式）。
 
 use egui::{Color32, ColorImage, RichText, TextureHandle, TextureOptions, Ui};
-use egui_plot::{Bar, BarChart, Legend, Plot, PlotImage, PlotPoint};
-use lensbench_analysis::defs::{PsfOut, WavefrontOut, WavefrontRow, ZernikeOut};
+use egui_plot::{Plot, PlotImage, PlotPoint};
 use lensbench_analysis::Typed;
 use serde_json::{json, Map, Value};
 
@@ -23,14 +22,8 @@ pub(crate) fn has_figure(cmd: &str) -> bool {
     if crate::figure_view::has_figure(cmd) {
         return true;
     }
-    const OWN: &str = "spot wavefront zernike psf interference pop pop-beam image-sim nsc pst";
-    let mods = [
-        crate::figures_aber::CMDS,
-        crate::figures_surf::CMDS,
-        crate::figures_univ::CMDS,
-        crate::figures_pol::CMDS,
-        crate::figures_maps::MAPS,
-    ];
+    const OWN: &str = "spot interference pop pop-beam image-sim nsc pst";
+    let mods = [crate::figures_aber::CMDS, crate::figures_pol::CMDS];
     OWN.split_whitespace().any(|c| c == cmd) || mods.iter().any(|c| c.contains(&cmd))
 }
 
@@ -46,10 +39,12 @@ pub(crate) fn figure_params(
         f(m, figure);
         return;
     }
-    match cmd {
-        "wavefront" if figure => {
-            m.entry("map").or_insert(json!(true));
+    if figure {
+        if let Some(d) = lensbench_engine::analyses().get(cmd) {
+            d.figure_params(m);
         }
+    }
+    match cmd {
         "interference" | "pop" | "pop-beam" | "image-sim" if figure => {
             m.entry("grid").or_insert(json!(true));
         }
@@ -154,50 +149,14 @@ pub(crate) fn show(
     }
     // 図の記述を作る解析（折れ線の図）は記述を描くだけ（レポート・CLI の --plot と同じ記述）
     if crate::figure_view::has_figure(cmd) {
-        return crate::figure_view::show(
-            ui,
-            id,
-            gen,
-            cmd,
-            out,
-            prev,
-            &mut st.view,
-            &mut st.show_prev,
-        );
+        return crate::figure_view::show(ui, id, gen, cmd, out, prev, st);
     }
     if let Some(shown) = crate::figures_aber::show(ui, id, gen, cmd, out)
         .or_else(|| crate::figures_pol::show(ui, id, gen, cmd, out))
     {
         return shown;
     }
-    // 前の結果は今の結果と同じ世代で読み直す（前の結果は今の結果が届いたときに決まる）
-    macro_rules! typed {
-        ($t:ty) => {{
-            let now = out.get::<$t>(ui, (id, cmd, "now"), gen);
-            let before = prev.and_then(|p| p.get::<$t>(ui, (id, cmd, "prev"), gen));
-            (now, before)
-        }};
-    }
     match cmd {
-        "wavefront" => match typed!(WavefrontOut).0 {
-            Some(w) => wavefront(ui, id, gen, &w, st),
-            None => false,
-        },
-        "psf" => match typed!(PsfOut).0 {
-            Some(p) => psf(ui, id, gen, &p, st),
-            None => false,
-        },
-        "zernike" => match typed!(ZernikeOut).0 {
-            Some(z) => zernike(ui, id, &z),
-            None => false,
-        },
-        c if crate::figures_maps::MAPS.contains(&c) => {
-            crate::figures_maps::show(ui, id, gen, cmd, out, st)
-        }
-        "surface-map" | "surface-section" | "sag-table" => {
-            crate::figures_surf::show(ui, id, gen, cmd, out)
-        }
-        "universal-plot" => crate::figures_univ::show(ui, id, gen, out),
         "mech-check" => crate::mech_table::show(ui, id, v),
         "interference" => interference(ui, id, v),
         "pop" | "pop-beam" => pop(ui, id, gen, v),
@@ -210,59 +169,13 @@ pub(crate) fn show(
 
 // ------------------------------------------------------------------------------------- 色の表
 
-/// 色の表
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Cmap {
-    /// 青→白→赤（波面）
-    CoolWarm,
-    /// 紺→緑→黄（PSF・強度）
-    Viridis,
-    /// 黒→白（干渉縞）
-    Gray,
-}
-
-fn lerp_stops(stops: &[[u8; 3]], t: f64) -> Color32 {
-    let t = if t.is_finite() {
-        t.clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let x = t * (stops.len() - 1) as f64;
-    let i = (x.floor() as usize).min(stops.len() - 2);
-    let f = x - i as f64;
-    let m = |a: u8, b: u8| (a as f64 + (b as f64 - a as f64) * f).round() as u8;
-    let (a, b) = (stops[i], stops[i + 1]);
-    Color32::from_rgb(m(a[0], b[0]), m(a[1], b[1]), m(a[2], b[2]))
-}
+/// 色の表（図の記述と同じ表: GUI・SVG で同じ色）
+pub use lensbench_analysis::figure::Colormap as Cmap;
 
 /// t（0〜1）の色
 pub fn cmap(c: Cmap, t: f64) -> Color32 {
-    match c {
-        Cmap::CoolWarm => lerp_stops(
-            &[
-                [0x3B, 0x4C, 0xC0],
-                [0x8D, 0xB0, 0xFE],
-                [0xDD, 0xDD, 0xDD],
-                [0xF4, 0x9A, 0x7B],
-                [0xB4, 0x04, 0x26],
-            ],
-            t,
-        ),
-        Cmap::Viridis => lerp_stops(
-            &[
-                [0x44, 0x01, 0x54],
-                [0x3B, 0x52, 0x8B],
-                [0x21, 0x91, 0x8C],
-                [0x5E, 0xC9, 0x62],
-                [0xFD, 0xE7, 0x25],
-            ],
-            t,
-        ),
-        Cmap::Gray => {
-            let g = (t.clamp(0.0, 1.0) * 255.0).round() as u8;
-            Color32::from_gray(g)
-        }
-    }
+    let [r, g, b] = c.rgb(t);
+    Color32::from_rgb(r, g, b)
 }
 
 /// 2 次元の値の格子（行 0 が上 = +y）。NaN は透明
@@ -498,13 +411,11 @@ pub fn f64s(v: &Value) -> Vec<f64> {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub(crate) struct FigState {
-    /// 全視野の結果で選んだ視野の位置（図の種類ごと: wavefront・psf）
-    pub pick: std::collections::BTreeMap<String, usize>,
     /// 波面の図の干渉縞
     pub fringe: FringeCfg,
     /// PSF を対数で
     pub psf_log: bool,
-    /// 図の記述の選んだ見方（スルーフォーカス MTF の周波数・RMS の量・膜の特性の量など）
+    /// 図の記述の選んだ見方（視野・周波数・量など）
     pub view: usize,
     /// 折れ線の図に前の結果（点線）を出す
     pub show_prev: bool,
@@ -520,7 +431,6 @@ pub(crate) struct FigState {
 impl Default for FigState {
     fn default() -> Self {
         FigState {
-            pick: Default::default(),
             fringe: FringeCfg::default(),
             psf_log: false,
             view: 0,
@@ -534,7 +444,7 @@ impl Default for FigState {
 }
 
 /// 視野の選び（全視野の結果のとき）。選んだ項目の位置を返す。選びは画面の一時データに持つ
-/// （拡張の解析の図から。内蔵の図は [`FigState::pick`]）
+/// （拡張の解析の図から）
 pub fn pick_field(ui: &mut Ui, id: u64, what: &str, items: &[Value]) -> usize {
     let key = ui.make_persistent_id(("fig-field", id, what));
     let mut k: usize = ui.ctx().data_mut(|d| *d.get_temp_mut_or(key, 0usize));
@@ -563,13 +473,6 @@ fn pick_in(ui: &mut Ui, k: &mut usize, fields: &[usize]) {
     }
 }
 
-/// 内蔵の図の視野の選び（[`FigState::pick`] に持つ）
-pub(crate) fn pick_state(ui: &mut Ui, st: &mut FigState, what: &str, fields: &[usize]) -> usize {
-    let k = st.pick.entry(what.to_string()).or_insert(0);
-    pick_in(ui, k, fields);
-    *k
-}
-
 /// 小さい薄い字
 pub fn weak(ui: &Ui, s: impl Into<String>) -> RichText {
     RichText::new(s.into())
@@ -577,37 +480,7 @@ pub fn weak(ui: &Ui, s: impl Into<String>) -> RichText {
         .color(theme::weak_text(ui.visuals()))
 }
 
-// ------------------------------------------------------------------------------------- 波面・干渉縞
-
-/// 波面の結果（1 視野）から格子を作る（行 0 = +y）
-pub(crate) fn wavefront_grid(item: &WavefrontRow) -> Option<Grid> {
-    let p = item.p.as_deref()?;
-    let rows = item.map.as_deref()?;
-    let n = p.len();
-    if n < 2 || rows.len() != n {
-        return None;
-    }
-    let mut v = Vec::with_capacity(n * n);
-    for iy in (0..n).rev() {
-        let r = &rows[iy];
-        if r.len() != n {
-            return None;
-        }
-        v.extend_from_slice(r);
-    }
-    let d = p[1] - p[0];
-    Some(Grid {
-        w: n,
-        h: n,
-        v,
-        extent: [
-            p[0] - d / 2.0,
-            p[n - 1] + d / 2.0,
-            p[0] - d / 2.0,
-            p[n - 1] + d / 2.0,
-        ],
-    })
-}
+// ------------------------------------------------------------------------------------- 干渉縞
 
 /// 干渉縞の設定（パネルごと。[`FigState`] に入れて並びと一緒に保存する）
 #[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
@@ -650,315 +523,6 @@ pub(crate) fn interferogram(g: &Grid, f: &FringeCfg) -> Grid {
         }
     }
     out
-}
-
-fn wavefront(ui: &mut Ui, id: u64, gen: u64, w: &WavefrontOut, st: &mut FigState) -> bool {
-    let items = &w.wavefront;
-    if items.is_empty() || items[0].map.is_none() {
-        return false;
-    }
-    let fields: Vec<usize> = items.iter().map(|it| it.field).collect();
-    let k = pick_state(ui, st, "wavefront", &fields);
-    let it = &items[k];
-    let Some(g) = &*memo(ui, ("wf-grid", id, k), gen, || wavefront_grid(it)) else {
-        ui.weak(tr("Cannot read the wavefront grid"));
-        return true;
-    };
-    let mut f = st.fringe;
-    ui.horizontal_wrapped(|ui| {
-        ui.selectable_value(&mut f.on, false, tr("Wavefront"));
-        ui.selectable_value(&mut f.on, true, tr("Fringes"))
-            .on_hover_text(tr(
-                "Interference with the reference sphere (I = (1 + cos 2πΔ)/2, Δ = scale·W + tilt)",
-            ));
-        if f.on {
-            let lbl = ui.label(RichText::new(tr("Scale")).small());
-            ui.add(crate::widgets::Num::new(&mut f.scale).range(0.0..=10.0))
-                .on_hover_text(tr("Factor applied to the OPD (2 for double pass)"))
-                .labelled_by(lbl.id);
-            let lbl = ui.label(RichText::new(tr("Tilt x")).small());
-            ui.add(crate::widgets::Num::new(&mut f.xtilt).range(-200.0..=200.0))
-                .on_hover_text(tr("Fringes across the pupil diameter"))
-                .labelled_by(lbl.id);
-            let lbl = ui.label(RichText::new(tr("Tilt y")).small());
-            ui.add(crate::widgets::Num::new(&mut f.ytilt).range(-200.0..=200.0))
-                .labelled_by(lbl.id);
-        }
-        ui.label(weak(
-            ui,
-            format!(
-                "P-V {} · RMS {} {}",
-                fmt_sig(it.pv, 4),
-                fmt_sig(it.rms, 4),
-                tr("waves")
-            ),
-        ));
-    });
-    st.fringe = f;
-    let h = fig_height(ui, 8.0);
-    let lab = (tr("Pupil x"), tr("Pupil y"));
-    if f.on {
-        // 縞の設定は鍵でなく世代に混ぜる（スライダーの値ごとに格子を残さない）
-        let fk = [f.scale, f.xtilt, f.ytilt].map(f64::to_bits);
-        let stamp = {
-            use std::hash::{Hash, Hasher};
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            (gen, fk).hash(&mut h);
-            h.finish()
-        };
-        let ig = memo(ui, ("wf-ifg", id, k), stamp, || {
-            interferogram(&g.upsample((256 / g.w.max(1)).clamp(1, 8)), &f)
-        });
-        heatmap(
-            ui,
-            ("ifg", id),
-            &ig,
-            Cmap::Gray,
-            0.0,
-            1.0,
-            (lab.0, lab.1, tr("Intensity")),
-            h,
-        );
-    } else {
-        let (lo, hi) = g.range().unwrap_or((0.0, 1.0));
-        heatmap(
-            ui,
-            ("wf", id),
-            g,
-            Cmap::CoolWarm,
-            lo,
-            hi,
-            (lab.0, lab.1, tr("waves")),
-            h,
-        );
-    }
-    true
-}
-
-// ------------------------------------------------------------------------------------- PSF
-
-/// PSF の結果（field・x・y・i の並び）から視野ごとの格子を作る。座標は µm
-pub(crate) fn psf_grids(v: &PsfOut) -> Vec<(u64, Grid)> {
-    type Pts = Vec<(f64, f64, f64)>;
-    let mut out: Vec<(u64, Pts)> = Vec::new();
-    for p in &v.psf {
-        let f = p.field as u64;
-        let q = (p.x, p.y, p.i);
-        match out.iter_mut().find(|(g, _)| *g == f) {
-            Some((_, pts)) => pts.push(q),
-            None => out.push((f, vec![q])),
-        }
-    }
-    // 単位: lens（mm）なら µm に。アフォーカル（角度）はそのまま
-    let k = if lens_mm(&v.unit) { 1e3 } else { 1.0 };
-    out.into_iter()
-        .filter_map(|(f, pts)| {
-            let uniq = |sel: fn(&(f64, f64, f64)) -> f64| {
-                let mut a: Vec<f64> = pts.iter().map(sel).filter(|x| x.is_finite()).collect();
-                a.sort_by(|p, q| p.total_cmp(q));
-                a.dedup_by(|p, q| (*p - *q).abs() <= 1e-12 * q.abs().max(1e-300));
-                a
-            };
-            let xs = uniq(|p| p.0);
-            let ys = uniq(|p| p.1);
-            let (w, h) = (xs.len(), ys.len());
-            if w < 2 || h < 2 {
-                return None;
-            }
-            let idx = |a: &[f64], x: f64| {
-                a.binary_search_by(|p| p.total_cmp(&x))
-                    .unwrap_or_else(|i| i.min(a.len() - 1))
-            };
-            let mut g = vec![f64::NAN; w * h];
-            for &(x, y, i) in &pts {
-                if x.is_finite() && y.is_finite() {
-                    let (ix, iy) = (idx(&xs, x), idx(&ys, y));
-                    g[(h - 1 - iy) * w + ix] = i;
-                }
-            }
-            let dx = (xs[w - 1] - xs[0]) / (w - 1) as f64;
-            let dy = (ys[h - 1] - ys[0]) / (h - 1) as f64;
-            Some((
-                f,
-                Grid {
-                    w,
-                    h,
-                    v: g,
-                    extent: [
-                        (xs[0] - dx / 2.0) * k,
-                        (xs[w - 1] + dx / 2.0) * k,
-                        (ys[0] - dy / 2.0) * k,
-                        (ys[h - 1] + dy / 2.0) * k,
-                    ],
-                },
-            ))
-        })
-        .collect()
-}
-
-/// 値がピークの rel 倍を超える所を 1.5 倍に広げた正方形に切り出す（PSF の像の格子は広いので）
-pub(crate) fn crop_to_signal(g: &Grid, rel: f64) -> Grid {
-    let Some((_, peak)) = g.range() else {
-        return g.clone();
-    };
-    let (mut x0, mut x1, mut y0, mut y1) = (usize::MAX, 0, usize::MAX, 0);
-    for iy in 0..g.h {
-        for ix in 0..g.w {
-            let v = g.v[iy * g.w + ix];
-            if v.is_finite() && v > peak * rel {
-                x0 = x0.min(ix);
-                x1 = x1.max(ix);
-                y0 = y0.min(iy);
-                y1 = y1.max(iy);
-            }
-        }
-    }
-    if x0 > x1 || y0 > y1 {
-        return g.clone();
-    }
-    // 中心と半幅（画素）。正方形にして 1.5 倍、最小 8 画素
-    let (cx, cy) = ((x0 + x1) as f64 / 2.0, (y0 + y1) as f64 / 2.0);
-    let half = (((x1 - x0).max(y1 - y0) as f64 + 1.0) * 0.75).max(4.0);
-    let lo = |c: f64, n: usize| ((c - half).floor().max(0.0) as usize).min(n - 1);
-    let hi = |c: f64, n: usize| ((c + half).ceil() as usize).min(n - 1);
-    let (ax, bx, ay, by) = (lo(cx, g.w), hi(cx, g.w), lo(cy, g.h), hi(cy, g.h));
-    let (w, h) = (bx - ax + 1, by - ay + 1);
-    let mut v = Vec::with_capacity(w * h);
-    for iy in ay..=by {
-        v.extend_from_slice(&g.v[iy * g.w + ax..=iy * g.w + bx]);
-    }
-    let [ex0, ex1, ey0, ey1] = g.extent;
-    let (dx, dy) = ((ex1 - ex0) / g.w as f64, (ey1 - ey0) / g.h as f64);
-    Grid {
-        w,
-        h,
-        v,
-        extent: [
-            ex0 + ax as f64 * dx,
-            ex0 + (bx + 1) as f64 * dx,
-            ey1 - (by + 1) as f64 * dy,
-            ey1 - ay as f64 * dy,
-        ],
-    }
-}
-
-fn psf(ui: &mut Ui, id: u64, gen: u64, v: &PsfOut, st: &mut FigState) -> bool {
-    let grids = memo(ui, ("psf-grids", id), gen, || psf_grids(v));
-    if grids.is_empty() {
-        return false;
-    }
-    let fields: Vec<usize> = grids.iter().map(|(f, _)| *f as usize).collect();
-    let k = pick_state(ui, st, "psf", &fields);
-    let g = &*memo(ui, ("psf-crop", id, k), gen, || {
-        crop_to_signal(&grids[k].1, 1e-2)
-    });
-    let mut log = st.psf_log;
-    let peak = g.range().map(|r| r.1).unwrap_or(1.0);
-    ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut log, tr("Log (log10)"));
-        ui.label(weak(
-            ui,
-            trf("Peak {} (aberration-free center = 1)", &[&fmt_sig(peak, 4)]),
-        ));
-    });
-    st.psf_log = log;
-    let unit = if lens_mm(&v.unit) {
-        "µm".to_string()
-    } else {
-        v.unit.clone()
-    };
-    let (xl, yl) = (format!("x [{unit}]"), format!("y [{unit}]"));
-    let h = fig_height(ui, 8.0);
-    if log {
-        let floor = (peak * 1e-6).max(1e-300);
-        let lg = memo(ui, ("psf-log", id, k), gen, || {
-            let mut lg = g.clone();
-            for x in lg.v.iter_mut() {
-                if x.is_finite() {
-                    *x = x.max(floor).log10();
-                }
-            }
-            lg
-        });
-        let hi = peak.max(floor).log10();
-        heatmap(
-            ui,
-            ("psf", id, true),
-            &lg,
-            Cmap::Viridis,
-            hi - 6.0,
-            hi,
-            (&xl, &yl, "log10 I"),
-            h,
-        );
-    } else {
-        heatmap(
-            ui,
-            ("psf", id, false),
-            g,
-            Cmap::Viridis,
-            0.0,
-            peak,
-            (&xl, &yl, "I"),
-            h,
-        );
-    }
-    true
-}
-
-// ------------------------------------------------------------------------------------- Zernike
-
-/// Zernike 係数の棒（視野ごとに色、項の番号は 1 始まり）
-fn zernike(ui: &mut Ui, id: u64, v: &ZernikeOut) -> bool {
-    let fname = crate::plots::field_namer(ui);
-    let items = &v.zernike;
-    let nf = items.len().max(1);
-    let wbar = 0.8 / nf as f64;
-    let kind = serde_json::to_value(v.kind)
-        .ok()
-        .and_then(|k| k.as_str().map(str::to_string))
-        .unwrap_or_else(|| "standard".into());
-    let detail: Vec<String> = items
-        .iter()
-        .map(|it| {
-            trf(
-                "Field {}: fit residual RMS {} · Strehl {}",
-                &[&it.field, &fmt_sig(it.rms_fit, 3), &fmt_sig(it.strehl, 3)],
-            )
-        })
-        .collect();
-    ui.label(weak(ui, trf("{} coefficients [waves]", &[&kind])))
-        .on_hover_text(detail.join("\n"));
-    let charts: Vec<BarChart> = items
-        .iter()
-        .enumerate()
-        .map(|(k, it)| {
-            let f = it.field as u64;
-            let off = (k as f64 - (nf as f64 - 1.0) / 2.0) * wbar;
-            let bars: Vec<Bar> = it
-                .coef
-                .iter()
-                .enumerate()
-                .map(|(j, &c)| {
-                    Bar::new((j + 1) as f64 + off, c)
-                        .width(wbar * 0.95)
-                        .name(format!("Z{}", j + 1))
-                })
-                .collect();
-            BarChart::new(fname(f as usize), bars)
-                .color(theme::series(f.saturating_sub(1) as usize))
-        })
-        .collect();
-    let plot = Plot::new(("zern", id))
-        .legend(Legend::default())
-        .x_axis_label(tr("Term (Noll / Fringe index)"))
-        .y_axis_label(tr("Coefficient [waves]"));
-    crate::plot_tools::nav(ui, plot, true, |p| {
-        for c in charts {
-            p.bar_chart(c);
-        }
-    });
-    true
 }
 
 // ------------------------------------------------------------------------------------- 干渉（interference・拡張の干渉の図）
@@ -1061,11 +625,6 @@ pub fn interference_view(
     let h = fig_height(ui, 8.0);
     heatmap(ui, ("ifr", salt), &g, c, lo, hi, (xl, yl, &q), h);
     true
-}
-
-/// 位置が mm か（アフォーカルの角度でない。前の結果は mm を "lens" と書いた）
-fn lens_mm(unit: &str) -> bool {
-    matches!(unit, "mm" | "lens")
 }
 
 #[cfg(test)]

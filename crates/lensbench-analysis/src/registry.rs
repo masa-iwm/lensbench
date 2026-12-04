@@ -142,6 +142,9 @@ pub trait Analysis: Send + Sync + 'static {
     fn read_output(&self, _v: &Value) -> Option<Self::Output> {
         None
     }
+    /// 図に要る設定を足す（波面の格子など。利用者が与えた鍵はそのまま）。図を描く呼び手（GUI・`--plot`・
+    /// レポート）が解析の前に呼ぶ
+    fn figure_params(&self, _p: &mut serde_json::Map<String, Value>) {}
 }
 
 /// 結果の JSON を型 T に読む（[`Analysis::read_output`] の中身）
@@ -311,6 +314,8 @@ pub trait DynAnalysis: Send + Sync {
     fn has_figure(&self) -> bool {
         false
     }
+    /// 図に要る設定を足す（[`Analysis::figure_params`]）
+    fn figure_params(&self, _p: &mut serde_json::Map<String, Value>) {}
 }
 
 /// 型のままの解析の結果（[`DynAnalysis::run_typed`]）。同じプロセスの呼び手は [`Typed::get`] で結果の型
@@ -424,6 +429,9 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
     }
     fn has_figure(&self) -> bool {
         self.0.has_figure()
+    }
+    fn figure_params(&self, p: &mut serde_json::Map<String, Value>) {
+        self.0.figure_params(p)
     }
     fn figure(&self, out: &Typed, fx: &FigureCx) -> Option<Figure> {
         match out.get::<A::Output>() {

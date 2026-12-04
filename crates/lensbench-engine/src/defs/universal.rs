@@ -17,6 +17,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use lensbench_analysis::figure::{
+    sig, Axis, Colormap, Figure, FigureCx, Image, Panel, Series, Text, Tone, View,
+};
 use lensbench_analysis::{Analysis, Cx, Meta};
 
 /// warnings に残す評価できなかった点の数（ほかは数だけ）
@@ -273,6 +276,15 @@ pub(super) struct UniversalPlot;
 impl Analysis for UniversalPlot {
     type Params = UniversalPlotParams;
     type Output = UniversalPlotOut;
+    fn figure(&self, o: &UniversalPlotOut, fx: &FigureCx) -> Option<Figure> {
+        figure(o, fx)
+    }
+    fn has_figure(&self) -> bool {
+        true
+    }
+    fn read_output(&self, v: &Value) -> Option<UniversalPlotOut> {
+        lensbench_analysis::read_json(v)
+    }
     fn meta(&self) -> Meta {
         Meta {
             name: "universal-plot",
@@ -392,6 +404,59 @@ impl Analysis for UniversalPlot {
             warnings,
         })
     }
+}
+
+/// 描いた量の名前（演算子の行ならその行、JSON の項なら種類と量）
+fn term_label(o: &UniversalPlotOut) -> String {
+    if !o.operand.is_empty() {
+        return o.operand.clone();
+    }
+    let t = &o.term;
+    let ty = t["type"].as_str().unwrap_or("term");
+    match t["q"].as_str() {
+        Some(q) => format!("{ty} {q}"),
+        None => ty.to_string(),
+    }
+}
+
+/// 図の記述: 1-D は折れ線と今の値の点、2-D は色の図（縦横の単位が違うので縮尺はそろえない）
+fn figure(o: &UniversalPlotOut, fx: &FigureCx) -> Option<Figure> {
+    let name = term_label(o);
+    let row =
+        |r: &Vec<Option<f64>>| -> Vec<f64> { r.iter().map(|v| v.unwrap_or(f64::NAN)).collect() };
+    let panel = if o.y.is_empty() {
+        let ys = row(o.values.first()?);
+        let mut p = Panel::new(Axis::new(Text::raw(&o.x)), Axis::new(Text::raw(&name)));
+        p.series.push(Series::xy(
+            Text::raw(&name),
+            Tone::Index(0),
+            &o.x_values,
+            &ys,
+        ));
+        if let (Some(x), Some(v)) = (o.x_now, o.now) {
+            p.series
+                .push(Series::new(Text::new("Current"), Tone::Index(1), vec![[x, v]]).dots());
+        }
+        p
+    } else {
+        if o.x_values.len() < 2 || o.y_values.len() < 2 {
+            return None;
+        }
+        let rows: Vec<Vec<f64>> = o.values.iter().map(row).collect();
+        let im = Image::from_rows(&o.x_values, &o.y_values, &rows)?
+            .auto(Colormap::Viridis, Text::raw(&name));
+        let mut p = Panel::image(Axis::new(Text::raw(&o.x)), Axis::new(Text::raw(&o.y)), im);
+        p.equal = false;
+        p
+    };
+    let mut f = Figure::new(Text::new("Universal plot"), fx, vec![View::single(panel)]);
+    if let Some(v) = o.now {
+        f = f.note(Text::with("Current value {}", &[&sig(v, 6)]));
+    }
+    if let (Some(a), Some(b)) = (o.min, o.max) {
+        f = f.note(Text::with("Min {} · max {}", &[&sig(a, 6), &sig(b, 6)]));
+    }
+    Some(f.warnings(&o.warnings))
 }
 
 #[cfg(test)]

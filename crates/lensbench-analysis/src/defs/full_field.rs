@@ -2,6 +2,7 @@
 
 use super::basic::zern_opts;
 use super::{field_unit, wave};
+use super::{figs_map, figure_fns};
 use crate::analysis::{self, ZernKind};
 use crate::registry::{Analysis, Cx, Meta};
 use lensbench_core::system::{FieldNorm, FieldSel};
@@ -154,6 +155,7 @@ fn steps(c: f64, w: f64, n: usize) -> Vec<f64> {
 impl Analysis for FullField {
     type Params = FullFieldParams;
     type Output = FullFieldOut;
+    figure_fns!(FullFieldOut, figs_map::full_field);
     fn meta(&self) -> Meta {
         Meta {
             name: "full-field-aberration",

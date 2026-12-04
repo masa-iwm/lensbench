@@ -211,6 +211,19 @@ pub fn write_png16(path: &Path, nx: usize, ny: usize, u: &[u16]) -> std::io::Res
     lensbench_core::vfs::write(path, buf)
 }
 
+/// 8 bit RGBA の PNG のバイト列（px は幅 nx × 高さ ny の [r, g, b, a]、行 0 = 上）。図の色の図を SVG に埋める
+pub fn png_rgba(nx: usize, ny: usize, px: &[[u8; 4]]) -> std::io::Result<Vec<u8>> {
+    let mut buf = Vec::new();
+    let mut e = png::Encoder::new(&mut buf, nx as u32, ny as u32);
+    e.set_color(png::ColorType::Rgba);
+    e.set_depth(png::BitDepth::Eight);
+    let mut w = e.write_header().map_err(std::io::Error::other)?;
+    w.write_image_data(px.as_flattened())
+        .map_err(std::io::Error::other)?;
+    w.finish().map_err(std::io::Error::other)?;
+    Ok(buf)
+}
+
 /// PNG を読む（グレー・RGB、8・16 bit、パレット・α 付きも。α は捨てる）: (幅, 高さ, チャンネル（1 か 3、行 0 = 上、0〜1）)
 pub fn read_png(path: &Path) -> std::io::Result<(usize, usize, Vec<Vec<f64>>)> {
     let b = lensbench_core::vfs::read(path)?;

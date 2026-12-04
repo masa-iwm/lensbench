@@ -25,18 +25,24 @@ fn params_and_freqs() {
 }
 
 #[test]
-fn wavefront_and_fringes() {
-    let item = json!({
-        "field": 1, "pv": 0.5, "rms": 0.1,
-        "p": [-1.0, 0.0, 1.0],
-        "map": [[null, 0.0, null], [0.0, 0.25, 0.0], [null, 0.5, null]],
-    });
-    let item: WavefrontRow = serde_json::from_value(item).unwrap();
-    let g = wavefront_grid(&item).unwrap();
-    // 行 0 は +y（map の最後の行）
-    assert_eq!(g.v[1], 0.5);
-    assert!(g.v[0].is_nan());
-    assert_eq!(g.extent, [-1.5, 1.5, -1.5, 1.5]);
+fn fringes() {
+    // 行 0 が +y の 3×3 の波面
+    let g = Grid {
+        w: 3,
+        h: 3,
+        v: vec![
+            f64::NAN,
+            0.5,
+            f64::NAN,
+            0.0,
+            0.25,
+            0.0,
+            f64::NAN,
+            0.0,
+            f64::NAN,
+        ],
+        extent: [-1.5, 1.5, -1.5, 1.5],
+    };
     assert_eq!(g.at(0.0, 1.0), Some(0.5));
     assert_eq!(g.range(), Some((0.0, 0.5)));
     let ig = interferogram(&g, &FringeCfg::default());
@@ -58,42 +64,6 @@ fn pop_grid_rows_top_first() {
     assert_eq!(g.v, vec![4.0, 5.0, 6.0, 1.0, 2.0, 3.0]);
     assert_eq!(g.extent, [-1.5, 1.5, -1.0, 1.0]);
     assert!(pop_grid(&json!({ "x": [0.0], "y": [0.0] })).is_none());
-}
-
-#[test]
-fn psf_grid() {
-    let mut pts = Vec::new();
-    for (iy, y) in [-1e-3, 0.0, 1e-3].iter().enumerate() {
-        for (ix, x) in [-1e-3, 0.0, 1e-3].iter().enumerate() {
-            pts.push(json!({ "field": 1, "x": x, "y": y, "i": (iy * 3 + ix) as f64 }));
-        }
-    }
-    let v = json!({ "unit": "lens", "method": "fft", "psf": pts, "axes": [], "sampling": [],
-                    "warnings": [] });
-    let g = psf_grids(&serde_json::from_value(v).unwrap());
-    assert_eq!(g.len(), 1);
-    let g = &g[0].1;
-    assert_eq!((g.w, g.h), (3, 3));
-    // 行 0 は +y（iy = 2）
-    assert_eq!(g.v[0], 6.0);
-    assert!((g.extent[1] - 1.5).abs() < 1e-9);
-}
-
-#[test]
-fn crop() {
-    let mut v = vec![0.0; 100];
-    v[5 * 10 + 5] = 1.0;
-    let g = Grid {
-        w: 10,
-        h: 10,
-        v,
-        extent: [0.0, 10.0, 0.0, 10.0],
-    };
-    let c = crop_to_signal(&g, 1e-3);
-    assert_eq!((c.w, c.h), (9, 9));
-    // 値の位置は切り出しても同じ座標
-    assert_eq!(c.at(5.5, 4.5), Some(1.0));
-    assert_eq!(g.at(5.5, 4.5), Some(1.0));
 }
 
 #[test]

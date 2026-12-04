@@ -40,10 +40,12 @@ mod tests {
             include_str!("../../lensbench-analysis/src/defs/figs.rs"),
             include_str!("../../lensbench-analysis/src/defs/mtfs.rs"),
             include_str!("../../lensbench-analysis/src/figure.rs"),
+            include_str!("../../lensbench-analysis/src/defs/figs_map.rs"),
+            include_str!("../../lensbench-engine/src/defs/universal.rs"),
         ];
         let mut n = 0;
         for s in src {
-            for pat in ["Text::new(", "Text::with("] {
+            for pat in ["Text::new(", "Text::with(", "Text::of("] {
                 for (i, _) in s.match_indices(pat) {
                     let rest = s[i + pat.len()..].trim_start();
                     let Some(rest) = rest.strip_prefix('"') else {

@@ -146,6 +146,38 @@ fn axis_range(a: &Axis, v: impl Iterator<Item = f64>) -> (f64, f64, f64) {
     nice(range_of(v.chain(a.include.iter().copied())))
 }
 
+/// 目盛りの位置（区切り st の倍数で lo〜hi の中）
+fn tick_values(lo: f64, hi: f64, st: f64) -> Vec<f64> {
+    let first = (lo / st - 1e-9).ceil();
+    let n = ((hi - lo) / st).floor() as i64 + 2;
+    (0..n.clamp(0, 200))
+        .map(|i| (first + i as f64) * st)
+        .filter(|v| *v <= hi + st * 1e-9)
+        .collect()
+}
+
+/// 色の図の範囲の帯の幅（色の帯と値の文字）
+const BAR_W: f64 = 64.0;
+
+/// base64（PNG を data URI に埋める）
+fn base64(b: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut o = String::with_capacity(b.len().div_ceil(3) * 4);
+    for c in b.chunks(3) {
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
+        for k in 0..4 {
+            if k <= c.len() {
+                o.push(T[(n >> (18 - 6 * k) & 63) as usize] as char);
+            } else {
+                o.push('=');
+            }
+        }
+    }
+    o
+}
+
 /// グラフ 1 枚の SVG の中身（左上が原点、幅 W）と高さ。id は切り抜きの名前（同じ SVG の中で重ならないもの）
 /// title_row は見出しの行を空けるか（同じ行のグラフのどれかに見出しがあればそろえる）、legend は系列の凡例を出すか
 fn panel_svg(
@@ -157,22 +189,57 @@ fn panel_svg(
     legend: bool,
 ) -> (String, f64) {
     let pts = || p.series.iter().flat_map(|s| s.points.iter());
+    let bar_x = || {
+        p.bars.iter().flat_map(|b| {
+            b.bars
+                .iter()
+                .flat_map(move |q| [q[0] - b.width / 2.0, q[0] + b.width / 2.0])
+        })
+    };
+    let bar_y = || {
+        p.bars
+            .iter()
+            .flat_map(|b| b.bars.iter().flat_map(|q| [0.0, q[1]]))
+    };
     let vx = p.rules.iter().filter(|r| r.vertical).map(|r| r.at);
     let hy = p.rules.iter().filter(|r| !r.vertical).map(|r| r.at);
-    let (x0, x1, xs) = axis_range(&p.x, pts().map(|q| q[0]).chain(vx));
-    let (y0, y1, ys) = axis_range(&p.y, pts().map(|q| q[1]).chain(hy));
+    let im = p.image.as_ref().filter(|i| i.has_values());
+    let ((x0, x1, xs), (y0, y1, ys)) = match im {
+        // 色の図は図の範囲そのもの（区切りに広げない）
+        Some(i) => {
+            let [a, b, c, d] = i.extent;
+            ((a, b, tick_step(b - a, 5)), (c, d, tick_step(d - c, 5)))
+        }
+        None => (
+            axis_range(&p.x, pts().map(|q| q[0]).chain(vx).chain(bar_x())),
+            axis_range(&p.y, pts().map(|q| q[1]).chain(hy).chain(bar_y())),
+        ),
+    };
     let top = if title_row { T + LINE } else { T };
-    let legend: Vec<_> = if legend && p.legend {
+    let legend: Vec<(Tone, Stroke, bool, String)> = if legend && p.legend {
         p.series
             .iter()
             .filter(|s| s.legend && !s.segments().is_empty())
+            .map(|s| (s.tone, s.stroke, s.dots, s.name.localize(tr)))
+            .chain(
+                p.bars
+                    .iter()
+                    .map(|b| (b.tone, Stroke::Solid, true, b.name.localize(tr))),
+            )
             .collect()
     } else {
         Vec::new()
     };
     let per_row = 3;
     let rows = legend.len().div_ceil(per_row);
-    let (pw, ph) = (W - L - R, H - T - B);
+    let right = if im.is_some() { R + BAR_W } else { R };
+    let (mut pw, mut ph) = (W - L - right, H - T - B);
+    // 縦横の縮尺をそろえる: 枠を図の縦横比に縮める
+    if p.equal && x1 > x0 && y1 > y0 {
+        let k = (pw / (x1 - x0)).min(ph / (y1 - y0));
+        pw = k * (x1 - x0);
+        ph = k * (y1 - y0);
+    }
     let h = top + ph + B + 18.0 * rows as f64;
     let px = |x: f64| L + (x - x0) / (x1 - x0) * pw;
     let py = |y: f64| top + (y1 - y) / (y1 - y0) * ph;
@@ -185,23 +252,31 @@ fn panel_svg(
             esc(&t.localize(tr))
         );
     }
-    // 格子と目盛り
+    // 格子と目盛り（名前の目盛りがあればその位置だけ）
     let mut g = String::new();
-    let nx = ((x1 - x0) / xs).round() as i64;
-    for i in 0..=nx {
-        let v = x0 + i as f64 * xs;
+    let xt: Vec<(f64, String)> = if p.x.ticks.is_empty() {
+        tick_values(x0, x1, xs)
+            .into_iter()
+            .map(|v| (v, tick_text(v, xs)))
+            .collect()
+    } else {
+        p.x.ticks
+            .iter()
+            .filter(|t| t.at >= x0 && t.at <= x1)
+            .map(|t| (t.at, t.label.localize(tr)))
+            .collect()
+    };
+    for (v, t) in xt {
         let x = px(v);
         let _ = write!(g, "M{x:.1} {top:.1}V{:.1}", top + ph);
         let _ = write!(
             o,
             r#"<text x="{x:.1}" y="{:.1}" text-anchor="middle">{}</text>"#,
             top + ph + 16.0,
-            tick_text(v, xs)
+            esc(&t)
         );
     }
-    let ny = ((y1 - y0) / ys).round() as i64;
-    for i in 0..=ny {
-        let v = y0 + i as f64 * ys;
+    for v in tick_values(y0, y1, ys) {
         let y = py(v);
         let _ = write!(g, "M{L:.1} {y:.1}H{:.1}", L + pw);
         let _ = write!(
@@ -212,11 +287,9 @@ fn panel_svg(
             tick_text(v, ys)
         );
     }
-    let _ = write!(o, r##"<path d="{g}" stroke="#ddd" fill="none"/>"##);
-    let _ = write!(
-        o,
-        r##"<rect x="{L}" y="{top}" width="{pw}" height="{ph}" fill="none" stroke="#333"/>"##
-    );
+    if im.is_none() {
+        let _ = write!(o, r##"<path d="{g}" stroke="#ddd" fill="none"/>"##);
+    }
     let _ = write!(
         o,
         r#"<text x="{:.1}" y="{:.1}" text-anchor="middle">{}</text>"#,
@@ -230,11 +303,38 @@ fn panel_svg(
         top + ph / 2.0,
         esc(&p.y.label.localize(tr))
     );
-    // 線（枠の外は切る）
+    // 中身（枠の外は切る）
     let _ = write!(
         o,
-        r#"<clipPath id="lbc{id}"><rect x="{L}" y="{top}" width="{pw}" height="{ph}"/></clipPath><g clip-path="url(#lbc{id})">"#
+        r#"<clipPath id="lbc{id}"><rect x="{L}" y="{top}" width="{pw:.1}" height="{ph:.1}"/></clipPath><g clip-path="url(#lbc{id})">"#
     );
+    if let Some(i) = im {
+        let [lo, hi] = i.range;
+        if let Ok(png) = lensbench_export::image::png_rgba(i.w, i.h, &i.pixels(lo, hi)) {
+            let _ = write!(
+                o,
+                r#"<image x="{L}" y="{top}" width="{pw:.1}" height="{ph:.1}" preserveAspectRatio="none" style="image-rendering:pixelated" href="data:image/png;base64,{}"/>"#,
+                base64(&png)
+            );
+        }
+    }
+    for b in &p.bars {
+        let c = tone_rgb(b.tone, waves).hex();
+        for q in b
+            .bars
+            .iter()
+            .filter(|q| q[0].is_finite() && q[1].is_finite())
+        {
+            let (xa, xb) = (px(q[0] - b.width / 2.0), px(q[0] + b.width / 2.0));
+            let (ya, yb) = (py(q[1].max(0.0)), py(q[1].min(0.0)));
+            let _ = write!(
+                o,
+                r#"<rect x="{xa:.2}" y="{ya:.2}" width="{:.2}" height="{:.2}" fill="{c}"/>"#,
+                (xb - xa).max(0.5),
+                yb - ya
+            );
+        }
+    }
     for r in &p.rules {
         let d = if r.vertical {
             format!("M{:.2} {top:.1}V{:.1}", px(r.at), top + ph)
@@ -249,6 +349,18 @@ fn panel_svg(
         );
     }
     for s in &p.series {
+        let c = tone_rgb(s.tone, waves).hex();
+        if s.dots {
+            for q in s.segments().iter().flatten() {
+                let _ = write!(
+                    o,
+                    r#"<circle cx="{:.2}" cy="{:.2}" r="3.5" fill="{c}"/>"#,
+                    px(q[0]),
+                    py(q[1])
+                );
+            }
+            continue;
+        }
         let mut d = String::new();
         for seg in s.segments() {
             for (k, q) in seg.iter().enumerate() {
@@ -266,28 +378,120 @@ fn panel_svg(
         }
         let _ = write!(
             o,
-            r#"<path d="{d}" stroke="{}" stroke-width="1.6" fill="none"{}/>"#,
-            tone_rgb(s.tone, waves).hex(),
+            r#"<path d="{d}" stroke="{c}" stroke-width="1.6" fill="none"{}/>"#,
             dash(s.stroke)
         );
     }
     o.push_str("</g>");
-    // 系列の凡例（グラフの下）
-    for (i, s) in legend.iter().enumerate() {
-        let (col, row) = (i % per_row, i / per_row);
-        let x = L + col as f64 * (pw / per_row as f64);
-        let y = top + ph + B + 4.0 + 18.0 * row as f64;
+    let _ = write!(
+        o,
+        r##"<rect x="{L}" y="{top}" width="{pw:.1}" height="{ph:.1}" fill="none" stroke="#333"/>"##
+    );
+    // 色の帯と上下の値・値の名前
+    if let Some(i) = im {
+        let [lo, hi] = i.range;
+        let bx = L + pw + 14.0;
+        let n = 32;
+        for k in 0..n {
+            let t0 = k as f64 / n as f64;
+            let [r, g, b] = i.colors.rgb(t0 + 0.5 / n as f64);
+            let _ = write!(
+                o,
+                r#"<rect x="{bx:.1}" y="{:.2}" width="12" height="{:.2}" fill="{}"/>"#,
+                top + ph * (1.0 - t0 - 1.0 / n as f64),
+                ph / n as f64 + 0.3,
+                Rgb(r, g, b).hex()
+            );
+        }
         let _ = write!(
             o,
-            r#"<path d="M{x:.1} {y:.1}h24" stroke="{}" stroke-width="2"{}/><text x="{:.1}" y="{:.1}">{}</text>"#,
-            tone_rgb(s.tone, waves).hex(),
-            dash(s.stroke),
+            r##"<rect x="{bx:.1}" y="{top}" width="12" height="{ph:.1}" fill="none" stroke="#333" stroke-width="0.5"/><text x="{:.1}" y="{:.1}">{}</text><text x="{:.1}" y="{:.1}">{}</text><text transform="translate({:.1} {:.1}) rotate(-90)" text-anchor="middle">{}</text>"##,
+            bx + 16.0,
+            top + 9.0,
+            esc(&sig_text(hi)),
+            bx + 16.0,
+            top + ph,
+            esc(&sig_text(lo)),
+            bx + 56.0,
+            top + ph / 2.0,
+            esc(&i.value.localize(tr))
+        );
+    }
+    // 系列の凡例（グラフの下）
+    for (i, (tone, stroke, swatch, name)) in legend.iter().enumerate() {
+        let (col, row) = (i % per_row, i / per_row);
+        let x = L + col as f64 * (pw.max(W - L - R) / per_row as f64);
+        let y = top + ph + B + 4.0 + 18.0 * row as f64;
+        let c = tone_rgb(*tone, waves).hex();
+        if *swatch {
+            let _ = write!(
+                o,
+                r#"<rect x="{:.1}" y="{:.1}" width="10" height="10" rx="2" fill="{c}"/>"#,
+                x + 7.0,
+                y - 5.0
+            );
+        } else {
+            let _ = write!(
+                o,
+                r#"<path d="M{x:.1} {y:.1}h24" stroke="{c}" stroke-width="2"{}/>"#,
+                dash(*stroke)
+            );
+        }
+        let _ = write!(
+            o,
+            r#"<text x="{:.1}" y="{:.1}">{}</text>"#,
             x + 30.0,
             y + 4.0,
-            esc(&s.name.localize(tr))
+            esc(name)
         );
     }
     (o, h)
+}
+
+/// 色の帯の値の文字（有効数字 3 桁）
+fn sig_text(v: f64) -> String {
+    if v != 0.0 && v.is_finite() && (v.abs() < 1e-3 || v.abs() >= 1e5) {
+        format!("{v:.2e}")
+    } else {
+        lensbench_analysis::figure::sig(v, 3)
+    }
+}
+
+/// 文を幅 w [px] で折り返す（全角は 1 字 12、半角は 6.5 の目安。空白で切れなければ字で切る）
+fn wrap(s: &str, w: f64) -> Vec<String> {
+    let cw = |c: char| if c.is_ascii() { 6.5 } else { 12.0 };
+    let mut out = Vec::new();
+    let (mut line, mut lw) = (String::new(), 0.0);
+    for c in s.chars() {
+        if lw + cw(c) > w && !line.is_empty() {
+            // 空白の所まで戻して切る
+            let cut = if c == ' ' {
+                None
+            } else {
+                line.rfind(' ').filter(|&i| i > 0)
+            };
+            let rest = match cut {
+                Some(i) => {
+                    let r = line[i + 1..].to_string();
+                    line.truncate(i);
+                    r
+                }
+                None => String::new(),
+            };
+            out.push(std::mem::take(&mut line));
+            lw = rest.chars().map(cw).sum();
+            line = rest;
+            if c == ' ' && line.is_empty() {
+                continue;
+            }
+        }
+        line.push(c);
+        lw += cw(c);
+    }
+    if !line.is_empty() || out.is_empty() {
+        out.push(line);
+    }
+    out
 }
 
 /// 図の外の凡例（[`View::key`]）の SVG の中身と高さ。幅 w に折り返して並べる
@@ -363,7 +567,9 @@ pub fn figure_svg(f: &Figure, tr: &dyn Fn(&str) -> String) -> String {
     text(&mut o, &mut y, &f.title.localize(tr), true);
     for n in &f.notes {
         for l in n.localize(tr).lines() {
-            text(&mut o, &mut y, l, false);
+            for l in wrap(l, w - L - R) {
+                text(&mut o, &mut y, &l, false);
+            }
         }
     }
     let mut id = 0;
@@ -379,7 +585,9 @@ pub fn figure_svg(f: &Figure, tr: &dyn Fn(&str) -> String) -> String {
             y += LINE;
         }
         for n in &v.notes {
-            text(&mut o, &mut y, &n.localize(tr), false);
+            for l in wrap(&n.localize(tr), w - L - R) {
+                text(&mut o, &mut y, &l, false);
+            }
         }
         let cols = v.columns.max(1);
         for row in v.panels.chunks(cols) {
@@ -529,5 +737,44 @@ mod tests {
             .unwrap();
         let d = &line[..line.find('"').unwrap()];
         assert_eq!(d.matches('M').count(), 2, "{d}");
+    }
+
+    #[test]
+    fn images_bars_and_named_ticks() {
+        use lensbench_analysis::figure::{Bars, Colormap, Image, Text, Tick, View};
+        let im = Image::from_rows(&[0.0, 1.0], &[0.0, 1.0], &[vec![0.0, 1.0], vec![2.0, 3.0]])
+            .unwrap()
+            .auto(Colormap::Viridis, Text::raw("v"));
+        let p = Panel::image(Axis::new(Text::raw("x")), Axis::new(Text::raw("y")), im);
+        let mut b = Panel::new(
+            Axis::new(Text::raw("s")).ticks(vec![Tick {
+                at: 1.0,
+                label: Text::raw("Sum&"),
+            }]),
+            Axis::new(Text::raw("v")),
+        );
+        b.bars.push(Bars {
+            name: Text::raw("A"),
+            tone: Tone::Index(0),
+            bars: vec![[1.0, -2.0]],
+            width: 0.5,
+            labels: vec![],
+        });
+        let f = Figure {
+            title: Text::raw("t"),
+            views: vec![View::single(p), View::single(b)],
+            ..Default::default()
+        };
+        let s = figure_svg(&f, &|k| k.to_string());
+        assert!(s.contains("data:image/png;base64,iVBORw0KGgo"), "{s}");
+        // 縦横の縮尺をそろえた枠（正方形）
+        assert!(s.contains(r#"width="286.0" height="286.0""#), "{s}");
+        assert!(s.contains("Sum&amp;"));
+        assert!(s.contains("<rect x=") && s.contains(r##"fill="#"##));
+        assert_eq!(base64(b"Man"), "TWFu");
+        assert_eq!(base64(b"Ma"), "TWE=");
+        assert_eq!(sig_text(2.38e-6), "2.38e-6");
+        assert_eq!(wrap("aaaa bbbb cccc", 60.0), ["aaaa bbbb", "cccc"]);
+        assert_eq!(wrap("aaaa bbbb cccc", 40.0), ["aaaa", "bbbb", "cccc"]);
     }
 }

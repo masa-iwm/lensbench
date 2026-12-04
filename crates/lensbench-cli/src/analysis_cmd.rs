@@ -265,6 +265,10 @@ pub fn parse(a: &dyn DynAnalysis, m: &ArgMatches) -> lensbench_core::Result<Anal
     } else {
         None
     };
+    if plot.is_some() {
+        // 図に要る設定（波面の格子など）
+        a.figure_params(&mut o);
+    }
     if let Some(p) = &plot {
         let svg = p.extension().is_some_and(|x| x.eq_ignore_ascii_case("svg"));
         if !svg {
@@ -291,9 +295,9 @@ pub fn write_plot(
     let fx = lensbench_analysis::figure::FigureCx::of(s);
     let f = def
         .figure(&t, &fx)
-        .filter(|f| f.has_lines())
+        .filter(|f| f.has_content())
         .ok_or_else(|| {
-            crate::AppError::from(format!("--plot: the {name} result has no lines to plot"))
+            crate::AppError::from(format!("--plot: the {name} result has nothing to plot"))
         })?;
     std::fs::write(path, lensbench_engine::report::figure_svg(&f))
         .map_err(crate::AppError::io_at(path))

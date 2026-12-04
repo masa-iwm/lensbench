@@ -16,7 +16,7 @@ use super::{
 
 /// 回折 MTF の自動の点数 n がこれ以上なら重いと知らせる（[`heavy_note`]。FFT の標本は直径に 2n 点）
 const HEAVY_MTF_N: usize = 512;
-use super::{figs, figure_fns};
+use super::{figs, figs_map, figure_fns};
 use crate::registry::{Analysis, Cx, Meta};
 use lensbench_core::pupil::PupilAmp;
 
@@ -997,6 +997,7 @@ pub(super) struct MtfMap;
 impl Analysis for MtfMap {
     type Params = MtfMapParams;
     type Output = MtfMapOut;
+    figure_fns!(MtfMapOut, figs_map::mtf_map);
     fn meta(&self) -> Meta {
         Meta {
             name: "mtf-map",
