@@ -61,6 +61,15 @@ impl FresnelBend<'_> {
             FresnelBend::Cyl(None) => None,
         }
     }
+
+    /// 近軸の曲率（XZ 面）。Cylinder Fresnel は y だけの面なので 0
+    pub fn paraxial_curv_x(&self) -> Option<f64> {
+        match *self {
+            FresnelBend::Radial { .. } => self.paraxial_curv(),
+            FresnelBend::Cyl(Some(_)) => Some(0.0),
+            FresnelBend::Cyl(None) => None,
+        }
+    }
 }
 
 /// 面の働き（[`Surface::action`]）。鏡（[`Surface::mirror`]）の Binary 2・Fresnel は Binary2・Fresnel のまま

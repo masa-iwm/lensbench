@@ -4,6 +4,16 @@ use super::*;
 use crate::action::Action;
 use crate::shape::Shape;
 
+/// 近軸の追跡の断面
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Section {
+    /// YZ 面（トロイダル面などは YZ 面の近軸の曲率。OpticStudio の近軸量と同じ）
+    #[default]
+    Y,
+    /// XZ 面（トロイダル面は回転の曲率 cx、円柱面・Cylinder Fresnel は 0、自由曲面は頂点の ∂²z/∂x²）
+    X,
+}
+
 impl System {
     /// 面 1 の頂点面で高さ y1、物体空間の傾き u0 の近軸光線 → 各面の頂点面での高さ y と面の後の傾き u（展開した向き）
     pub fn ptrace(&self, y1: f64, u0: f64, w: usize, upto: Option<usize>) -> (Vec<f64>, Vec<f64>) {
@@ -21,6 +31,21 @@ impl System {
         w: usize,
         upto: Option<usize>,
     ) -> (Vec<f64>, Vec<f64>) {
+        self.ptrace_section(Section::Y, from, y1, u0, w, upto)
+    }
+
+    /// 断面 `sec` の近軸光線（[`System::ptrace_from`] と同じ形。`Section::X` では高さ・傾きは x の成分で、面の
+    /// 曲率・位相の 2 階は XZ 面の値）。座標ブレーク・面の傾き偏心は見ない（YZ 面と同じ）
+    pub fn ptrace_section(
+        &self,
+        sec: Section,
+        from: usize,
+        y1: f64,
+        u0: f64,
+        w: usize,
+        upto: Option<usize>,
+    ) -> (Vec<f64>, Vec<f64>) {
+        let xs = sec == Section::X;
         let sf = &self.surfaces;
         let from = from.max(1);
         let upto = upto.unwrap_or(sf.len() - 1);
@@ -68,10 +93,18 @@ impl System {
                     // 形の近軸の曲率（トロイダル面は YZ 面の近軸。OpticStudio と同じ）。Fresnel の屈折は
                     // 屈折の面（YZ 面）で決まる
                     let bend = match action {
+                        Action::Fresnel(b) if xs => b.paraxial_curv_x(),
                         Action::Fresnel(b) => b.paraxial_curv(),
                         _ => None,
                     };
-                    let c = sgn * bend.unwrap_or_else(|| d.shape().paraxial_curv());
+                    let c = sgn
+                        * bend.unwrap_or_else(|| {
+                            if xs {
+                                d.shape().paraxial_curv_x()
+                            } else {
+                                d.shape().paraxial_curv()
+                            }
+                        });
                     // Binary 2 の位相の 2 次の項: n′u′ に (λ/2π) ∂Φ/∂y を足す（λ はレンズの単位 mm）
                     let dphi = match action {
                         Action::Binary2(Some(b)) => {
@@ -84,9 +117,12 @@ impl System {
                         _ => match d.user_shape().filter(|u| u.has_phase()) {
                             Some(u) => {
                                 let h = crate::usershape::paraxial_step(d.semi);
-                                self.wave(w).mm() / (2.0 * std::f64::consts::PI)
-                                    * u.paraxial_dphi(h)
-                                    * yy
+                                let dd = if xs {
+                                    u.paraxial_dphi_x(h)
+                                } else {
+                                    u.paraxial_dphi(h)
+                                };
+                                self.wave(w).mm() / (2.0 * std::f64::consts::PI) * dd * yy
                             }
                             None => 0.0,
                         },

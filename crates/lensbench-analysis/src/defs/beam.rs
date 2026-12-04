@@ -1,5 +1,6 @@
 //! 近軸ガウスビーム（Paraxial Gaussian Beam）
 
+use lensbench_core::system::Section;
 use lensbench_core::{Error, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -16,7 +17,7 @@ pub enum Orientation {
     /// YZ 面（トロイダル面などは YZ 面の近軸の曲率）
     #[default]
     Y,
-    /// XZ 面（今は回転対称の系だけ。YZ 面と同じ値）
+    /// XZ 面（トロイダル面は回転の曲率、円柱面は 0 で運ぶ）
     X,
 }
 
@@ -120,14 +121,12 @@ impl Analysis for Gauss {
     }
     fn run(&self, cx: &Cx<'_>, p: &GaussParams) -> Result<GaussOut> {
         let s = cx.system;
-        if p.orientation == Orientation::X && !s.symmetric() {
-            return Err(Error::Invalid(
-                "the x orientation of the Gaussian beam needs a rotationally symmetric system for now (use y)"
-                    .into(),
-            ));
-        }
         let w = wave(s, p.wave)?.unwrap_or(s.primary);
-        let g = gauss::gauss(
+        let sec = match p.orientation {
+            Orientation::Y => Section::Y,
+            Orientation::X => Section::X,
+        };
+        let g = gauss::gauss_section(
             s,
             &gauss::Beam {
                 wave: w,
@@ -135,6 +134,7 @@ impl Analysis for Gauss {
                 surf1_to_waist: p.surf1_to_waist,
                 m2: p.m2,
             },
+            sec,
         )?;
         let m = p.m2.sqrt();
         let mut warnings = Vec::new();

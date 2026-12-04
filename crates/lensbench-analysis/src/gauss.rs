@@ -9,6 +9,7 @@
 //! 位置（ウエストから面へ）・曲率半径は面の局所 z の向きで測る（奇数回の反射の後は符号が逆。OpticStudio と同じ）。
 //! 輪郭の位置 z は展開した向き（鏡の後も光の進む向きが正）。λ は系の波長（空気に対する相対、屈折率と同じ基準）。
 
+use lensbench_core::system::Section;
 use lensbench_core::{Error, Result, System};
 use rustfft::num_complex::Complex64;
 
@@ -95,8 +96,14 @@ fn index_after(s: &System, j: usize, w: usize) -> f64 {
     s.index_before(j + 1, w)
 }
 
-/// 近軸ガウスビームを面 1 から像面まで運ぶ
+/// 近軸ガウスビームを面 1 から像面まで運ぶ（YZ 面）
 pub fn gauss(s: &System, b: &Beam) -> Result<GaussOut> {
+    gauss_section(s, b, Section::Y)
+}
+
+/// 近軸ガウスビームを断面 `sec` の近軸の ABCD で運ぶ（[`gauss`]。`Section::X` は XZ 面の曲率で、トロイダル面・
+/// 円柱面の系の x の断面。OpticStudio の X-Direction に当たる）
+pub fn gauss_section(s: &System, b: &Beam, sec: Section) -> Result<GaussOut> {
     if b.wave >= s.wavelengths.len() {
         return Err(Error::Invalid(format!("no wavelength {}", b.wave + 1)));
     }
@@ -119,8 +126,8 @@ pub fn gauss(s: &System, b: &Beam) -> Result<GaussOut> {
     let lam = s.wave(w).mm();
     let n0 = s.index_before(1, w);
     // 換算傾き 1 は物体空間の傾き 1 / n0
-    let (ya, ua) = s.ptrace(1.0, 0.0, w, None);
-    let (yb, ub) = s.ptrace(0.0, 1.0 / n0, w, None);
+    let (ya, ua) = s.ptrace_section(sec, 1, 1.0, 0.0, w, None);
+    let (yb, ub) = s.ptrace_section(sec, 1, 0.0, 1.0 / n0, w, None);
     let pi = std::f64::consts::PI;
     // 面 1 の頂点（屈折の前）の q̂ = q / n0。面 1 はウエストから −surf1_to_waist の所
     let q1 = Complex64::new(-b.surf1_to_waist, pi * b.waist * b.waist * n0 / lam) / n0;

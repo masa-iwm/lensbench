@@ -571,6 +571,30 @@ impl Shape<'_> {
         }
     }
 
+    /// 近軸の曲率（XZ 面）。[`Shape::paraxial_curv`] の XZ 面の版:
+    /// - トロイダル面: 回転の曲率 cx（頂点の XZ 面の断面は半径 1/cx の円）
+    /// - Cylinder Fresnel の基板（y だけの面）: 0
+    /// - Grid Sag: 双三次なら頂点の ∂²z/∂x²（勾配 ∂z/∂x の中心差分）、利用者定義の形も頂点の ∂²z/∂x²
+    /// - 回転対称の面・Odd Asphere・Irregular・Zernike Sag（Z4 の分だけ）・Tilted は YZ 面と同じ
+    pub fn paraxial_curv_x(&self) -> f64 {
+        match *self {
+            Shape::Toroid { cx, .. } => cx,
+            Shape::Cylinder(_) => 0.0,
+            Shape::GridSag { base, terms, grid } => {
+                let mut c = zern_grid_curv(base, terms, None);
+                if let Some(g) = grid.filter(|g| !g.linear) {
+                    let h = 1e-5;
+                    let a = g.eval(h, 0.0).map_or(0.0, |v| v.1);
+                    let b = g.eval(-h, 0.0).map_or(0.0, |v| v.1);
+                    c += (a - b) / (2.0 * h);
+                }
+                c
+            }
+            Shape::User { c, shape, h, .. } => c + shape.paraxial_curv_x(h),
+            _ => self.paraxial_curv(),
+        }
+    }
+
     /// 近軸の曲率のうち c に依らない分 e（[`Shape::paraxial_curv`] が c + e のとき）: 二次曲面・Irregular 0、
     /// 偶数次非球面・トロイダル面・Cylinder Fresnel の基板 2 a₁、Odd Asphere 2 β₂。曲率のソルブ（c = 目標の近軸の
     /// 曲率 − e）を近軸の追跡と同じ規則にするためのもの。c だけで近軸の曲率が決まらない面（平面・Tilted・

@@ -723,6 +723,7 @@ mod field;
 mod launch;
 mod near;
 mod paraxial;
+pub use paraxial::Section;
 mod pol;
 pub use pol::PolIn;
 mod raybuf;

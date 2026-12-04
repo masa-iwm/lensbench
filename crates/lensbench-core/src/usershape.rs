@@ -257,6 +257,14 @@ impl UserShape {
         }
     }
 
+    /// 頂点での位相の 2 階 ∂²Φ/∂x² [rad/mm²]（XZ 面の近軸。[`UserShape::paraxial_dphi`]）
+    pub fn paraxial_dphi_x(&self, h: f64) -> f64 {
+        match (self.phase(h, 0.0), self.phase(-h, 0.0)) {
+            (Some(a), Some(b)) => (a.1 - b.1) / (2.0 * h),
+            _ => 0.0,
+        }
+    }
+
     /// 設定の数の項目 `key` の値（無い・数（`Num`）でなければ None。数の並びは変数にできない）
     pub fn value(&self, key: &str) -> Option<f64> {
         match self.config.get(key)? {
@@ -279,6 +287,13 @@ impl UserShape {
     pub fn paraxial_curv(&self, h: f64) -> f64 {
         let (_, _, a) = self.sag(0.0, h);
         let (_, _, b) = self.sag(0.0, -h);
+        (a - b) / (2.0 * h)
+    }
+
+    /// 頂点での矢高の 2 階 ∂²z/∂x²（XZ 面の近軸。[`UserShape::paraxial_curv`]）
+    pub fn paraxial_curv_x(&self, h: f64) -> f64 {
+        let (_, a, _) = self.sag(h, 0.0);
+        let (_, b, _) = self.sag(-h, 0.0);
         (a - b) / (2.0 * h)
     }
 }

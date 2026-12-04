@@ -211,3 +211,133 @@ fn matches_opticstudio_paraxial_gaussian_beam() {
         }
     }
 }
+
+/// 面 1 を `surf1`（屈折率 1.5 のガラスへ、厚さ 5）、面 2 を平面、その後 80 の空気と像面
+fn singlet(surf1: &str) -> System {
+    sys(&format!(
+        "{HEAD}SURF 1\n  STOP\n  {surf1}\n  DISZ 5\n  GLAS ___BLANK 1 0 1.5 0 0 0 0 0 0\n\
+         SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 80\n\
+         SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+    ))
+}
+
+fn same_rows(a: &lensbench_analysis::gauss::GaussOut, b: &lensbench_analysis::gauss::GaussOut) {
+    assert_eq!(a.rows.len(), b.rows.len());
+    for (x, y) in a.rows.iter().zip(&b.rows) {
+        for (k, (p, q)) in [
+            (x.size, y.size),
+            (x.waist, y.waist),
+            (x.position, y.position),
+            (x.radius, y.radius),
+            (x.rayleigh, y.rayleigh),
+            (x.z, y.z),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert!(
+                p == q || (p - q).abs() <= 1e-12 * q.abs().max(1.0),
+                "surface {} column {k}: {p} vs {q}",
+                x.surface
+            );
+        }
+    }
+}
+
+/// x の断面: トロイダル面（YZ 面の曲率 c・y² の係数、回転の半径 R）の XZ 面は曲率 1/R の球面と同じ、YZ 面は
+/// 曲率 c + 2 a₁ の球面と同じ。円柱面（R = 0）の XZ 面は平面
+#[test]
+fn x_section_uses_the_xz_curvature() {
+    use lensbench_analysis::gauss::gauss_section;
+    use lensbench_core::system::Section;
+    let b = Beam {
+        wave: 0,
+        waist: 0.3,
+        surf1_to_waist: -20.0,
+        m2: 1.2,
+    };
+    let tor = singlet("TYPE TOROIDAL\n  CURV 0.02\n  PARM 1 40\n  PARM 2 2e-3");
+    let gx = gauss_section(&tor, &b, Section::X).unwrap();
+    let gy = gauss_section(&tor, &b, Section::Y).unwrap();
+    same_rows(
+        &gx,
+        &gauss(&singlet("TYPE STANDARD\n  CURV 0.025"), &b).unwrap(),
+    );
+    same_rows(
+        &gy,
+        &gauss(&singlet("TYPE STANDARD\n  CURV 0.024"), &b).unwrap(),
+    );
+    same_rows(&gy, &gauss(&tor, &b).unwrap());
+    // 円柱面: x は平板と同じ
+    let cyl = singlet("TYPE TOROIDAL\n  CURV 0.02\n  PARM 1 0");
+    same_rows(
+        &gauss_section(&cyl, &b, Section::X).unwrap(),
+        &gauss(&singlet("TYPE STANDARD\n  CURV 0.0"), &b).unwrap(),
+    );
+    // 回転対称の面は x も y も同じ
+    let sph = singlet("TYPE EVENASPH\n  CURV 0.02\n  PARM 1 1e-3\n  PARM 2 1e-6");
+    same_rows(
+        &gauss_section(&sph, &b, Section::X).unwrap(),
+        &gauss(&sph, &b).unwrap(),
+    );
+}
+
+/// x の断面を OpticStudio の Paraxial Gaussian Beam（X-Direction・Y-Direction）と照合する（tests/gauss_x/gauss_os.json、
+/// 表示の 6 桁）: トロイダル面の単レンズ・直交の円柱面・トロイダル面の凹面鏡。座標ブレークで z の周りに 90° 回した
+/// 円柱面（cyl_rot90）も、OpticStudio は回転を近軸に入れず y で集光する（lensbench も同じ）
+#[test]
+fn x_section_matches_opticstudio() {
+    use lensbench_analysis::gauss::gauss_section;
+    use lensbench_core::system::Section;
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/gauss_x");
+    let doc: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(root.join("gauss_os.json")).unwrap())
+            .unwrap();
+    for name in ["tor_singlet", "crossed_cyl", "tor_mirror", "cyl_rot90"] {
+        let s = zmx::load_with(&root.join(format!("{name}.zmx")), &LoadOptions::default()).unwrap();
+        for case in doc["systems"][name].as_array().unwrap() {
+            let f = |k: &str| case[k].as_f64().unwrap();
+            let m2 = f("m2");
+            let b = Beam {
+                wave: case["wave"].as_u64().unwrap() as usize - 1,
+                waist: f("waist"),
+                surf1_to_waist: f("surf1_to_waist"),
+                m2,
+            };
+            for (ori, sec) in [("x", Section::X), ("y", Section::Y)] {
+                let g = gauss_section(&s, &b, sec).unwrap();
+                for (key, scale) in [("fundamental", 1.0), ("mixed", m2.sqrt())] {
+                    let Some(rows) = case[ori][key].as_array() else {
+                        continue;
+                    };
+                    assert_eq!(rows.len(), g.rows.len(), "{name} {ori} {key}");
+                    for (r, b) in rows.iter().zip(&g.rows) {
+                        let o: Vec<f64> = r
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|v| v.as_f64().unwrap_or(f64::INFINITY))
+                            .collect();
+                        let ours = [
+                            b.size * scale,
+                            b.waist * scale,
+                            b.position,
+                            b.radius,
+                            (scale * b.waist / b.rayleigh).atan(),
+                            b.rayleigh,
+                        ];
+                        for (k, (&a, &e)) in ours.iter().zip(&o).enumerate() {
+                            let tol = 6e-6 * e.abs() + 1e-6;
+                            assert!(
+                                a == e || (a - e).abs() <= tol,
+                                "{name} {ori} {key} surface {} column {}: {a} vs OpticStudio {e}",
+                                b.surface,
+                                doc["columns"][k]
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

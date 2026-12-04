@@ -306,8 +306,11 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
   （atan(√M² w₀ / z_R)）で、曲率半径・位置・レイリー長は基本モードと同じ（OpticStudio と同じ約束）。
 - `position`・`radius` の符号は面の局所 z の向き（奇数回の反射の後は逆。OpticStudio と同じ）。`profile` は光軸に沿った基本モードの半径
   （展開した面 1 からの位置。GRIN の媒質の中と無限の間隔は入れない）。
-- `--orientation x` は今は回転対称の系だけ（y と同じ値）。トロイダル面などの x の断面は未対応。
-- 照合: 薄いレンズ・平板・凹面鏡の解析解と、OpticStudio 26.1 の Paraxial Gaussian Beam（A0・C0（鏡）・D0（近軸レンズ）・E0（非球面）、
+- `--orientation x` は XZ 面の近軸の曲率で運ぶ（OpticStudio の X-Direction）。トロイダル面は回転の曲率 cx、円柱面・Cylinder Fresnel は 0、
+  Grid Sag（双三次）と利用者定義の形は頂点の ∂²z/∂x²、回転対称の面は y と同じ。座標ブレーク・傾き偏心は y と同じく見ない
+  （z の周りに回した円柱面も回す前の向きのまま。OpticStudio 26.1 も同じ）。
+- 照合: x の断面はトロイダル面の単レンズ・直交の円柱面・トロイダル面の凹面鏡で OpticStudio 26.1 の X-Direction・Y-Direction と
+  表示の 6 桁で一致する（`tests/gauss_x`）。y は薄いレンズ・平板・凹面鏡の解析解と、OpticStudio 26.1 の Paraxial Gaussian Beam（A0・C0（鏡）・D0（近軸レンズ）・E0（非球面）、
   ウエストが面 1 の前・上・後、M² 1 と 1.3、2 波長）と表示の 6 桁で一致する（`tests/refs/<系>/gauss_os.json`、
   `crates/lensbench-analysis/tests/gauss.rs`）。
 - GUI では解析の一覧の「干渉・伝搬」の群。光軸に沿ったビーム半径（±、M² > 1 なら混合モードを破線で）と面の位置の縦線。
