@@ -630,9 +630,22 @@ pub fn set_default_dirs(dirs: Vec<PathBuf>) {
     *DEFAULT_DIRS.write_ok() = dirs;
 }
 
-/// 既定のガラスのフォルダ（[`set_default_dirs`]）
+/// 既定のガラスのフォルダ: 計算の文脈で渡したもの（[`with_default_dirs`]）、無ければプロセスの既定（[`set_default_dirs`]）
 pub fn default_dirs() -> Vec<PathBuf> {
-    DEFAULT_DIRS.read_ok().clone()
+    match crate::par::current().glass_dirs {
+        Some(d) => d.to_vec(),
+        None => DEFAULT_DIRS.read_ok().clone(),
+    }
+}
+
+/// f を既定のガラスのフォルダ dirs の下で回す（プロセスの既定の代わり。文脈のほかの項目は引き継ぐ）。
+/// 同じプロセスの場（serve の場など）ごとにフォルダを分けるのに使う。引き継がれるのは `par` の並列の作業のスレッドまで
+pub fn with_default_dirs<R>(dirs: Vec<PathBuf>, f: impl FnOnce() -> R) -> R {
+    let c = crate::par::Ctx {
+        glass_dirs: Some(dirs.into()),
+        ..crate::par::current()
+    };
+    crate::par::with_ctx(&c, f)
 }
 
 /// ガラスの検索パス: 引数、既定のフォルダ（[`set_default_dirs`]、入口が LENSBENCH_GLASSCAT から決める）
@@ -655,6 +668,19 @@ mod tests {
         set_default_dirs(Vec::new());
         assert_eq!(v, [PathBuf::from("a"), none]);
         assert_eq!(catalog_dirs(&[]), Vec::<PathBuf>::new());
+    }
+    /// 文脈で渡したフォルダはその計算だけに効き、プロセスの既定より先に使う（外には漏れない）
+    #[test]
+    fn scoped_dirs_do_not_leak() {
+        let a = PathBuf::from("/lensbench-scoped-a");
+        let v = with_default_dirs(vec![a.clone()], || {
+            crate::par::map(&[0, 1], |_| catalog_dirs(&[PathBuf::from("x")]))
+        });
+        assert!(
+            v.iter().all(|d| d == &[PathBuf::from("x"), a.clone()]),
+            "{v:?}"
+        );
+        assert!(!catalog_dirs(&[]).contains(&a));
     }
     /// 名前@カタログ と、番号を付けた 名前@カタログ#2 は、表にあるそのカタログのガラスを引く
     #[test]

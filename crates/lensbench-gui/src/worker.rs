@@ -444,8 +444,12 @@ impl Done {
     }
 }
 
-/// 1 つの呼び出し（呼び出し・スレッド数）
-type CallFn = fn(&Call, Option<usize>) -> Result<(Answer, Arrays), CallErr>;
+/// 計算の場（serve の場。GUI の入口で作って Worker に渡す）
+pub(crate) type Engine = Arc<lensbench_engine::Session>;
+
+/// 1 つの呼び出し（場・呼び出し・スレッド数）
+type CallFn =
+    fn(&lensbench_engine::Session, &Call, Option<usize>) -> Result<(Answer, Arrays), CallErr>;
 
 /// 答えを JSON の結果と型の答えに分ける（型の答えなら JSON の値は null）
 #[cfg(not(target_arch = "wasm32"))]
@@ -505,22 +509,31 @@ impl Kind {
     }
 }
 
-fn main_call(c: &Call, t: Option<usize>) -> Result<(Answer, Arrays), CallErr> {
+fn main_call(
+    sess: &lensbench_engine::Session,
+    c: &Call,
+    t: Option<usize>,
+) -> Result<(Answer, Arrays), CallErr> {
     match c {
         // 型を付けていない method は JSON の口で（params を写さない）
-        Call::Json { method, params } => lensbench_engine::call_answer(method, params, t),
-        c => lensbench_engine::request(c.clone(), t),
+        Call::Json { method, params } => sess.call_answer(method, params, t),
+        c => sess.request(c.clone(), t),
     }
     .map_err(Into::into)
 }
 
-fn preview_call(c: &Call, t: Option<usize>) -> Result<(Answer, Arrays), CallErr> {
+fn preview_call(
+    sess: &lensbench_engine::Session,
+    c: &Call,
+    t: Option<usize>,
+) -> Result<(Answer, Arrays), CallErr> {
     match c {
         Call::Json { method, params } => {
             preview_json(method, params, t).map(|(v, a)| (Answer::Json(v), a))
         }
         // 組合せの図の下書き（系をファイルから読む。読み込んだ系は変えない）
-        Call::Preview { load, layout } => lensbench_engine::preview(load, layout)
+        Call::Preview { load, layout } => sess
+            .preview(load, layout)
             .map(|v| (Answer::Json(v), Vec::new()))
             .map_err(Into::into),
         // カタログの一覧・ユーザーカタログの一覧と変更（読み込んだ系は要らない）
@@ -529,7 +542,8 @@ fn preview_call(c: &Call, t: Option<usize>) -> Result<(Answer, Arrays), CallErr>
         | Call::CatalogSearch(_)
         | Call::CatalogItems { .. }
         | Call::CatalogEdit(_)
-        | Call::CatalogFill(_)) => lensbench_engine::catalog(c)
+        | Call::CatalogFill(_)) => sess
+            .catalog(c)
             .map(|v| (Answer::Json(v), Vec::new()))
             .map_err(Into::into),
         c => Err(format!("{} is not available for drafts", c.method()).into()),
@@ -633,6 +647,9 @@ pub(crate) struct Worker {
     cancels: bool,
     #[cfg(target_arch = "wasm32")]
     remote: remote::Remote,
+    /// 計算の場（ネイティブ。Web 版は計算の Web Worker の中の場）
+    #[cfg(not(target_arch = "wasm32"))]
+    engine: Engine,
 }
 
 /// 1 つの要求を回す（計算のスレッドで）
@@ -640,6 +657,7 @@ pub(crate) struct Worker {
 #[derive(Clone)]
 struct Runner {
     call: CallFn,
+    engine: Engine,
     threads: Option<usize>,
     cancels: bool,
     /// 今の世代
@@ -674,7 +692,7 @@ impl Runner {
         for call in j.calls {
             let (result, typed) =
                 split_answer(lensbench_core::par::with_cancel(token.as_ref(), || {
-                    let f = || (self.call)(&call, self.threads);
+                    let f = || (self.call)(&self.engine, &call, self.threads);
                     match ana {
                         Some(id) => progress::watch(Some(id), f),
                         None => f(),
@@ -708,19 +726,28 @@ impl Runner {
 impl Worker {
     /// `repaint` は結果が出たときに呼ぶ（GUI を描き直させる）
     pub(crate) fn new(
+        engine: Engine,
         threads: Option<usize>,
         repaint: impl Fn() + Send + Sync + 'static,
     ) -> Worker {
-        Self::with_call(threads, repaint, true, Kind::Main)
+        Self::with_call(engine, threads, repaint, true, Kind::Main)
+    }
+
+    /// 計算の場（ネイティブ）
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn engine(&self) -> &Engine {
+        &self.engine
     }
 
     /// レイアウト図の下書きとカタログの一覧用（`preview`・`glasses`・`lenses`・`catalog_items`・`catalog_edit`・`folders`・`cad_measure`・`doc_peek` だけを受ける。serve の系・順番待ちとは
     /// 別に回すので、解析を回している間も図とカタログが出る）
-    pub(crate) fn preview(repaint: impl Fn() + Send + Sync + 'static) -> Worker {
-        Self::with_call(None, repaint, false, Kind::Preview)
+    pub(crate) fn preview(engine: Engine, repaint: impl Fn() + Send + Sync + 'static) -> Worker {
+        Self::with_call(engine, None, repaint, false, Kind::Preview)
     }
 
+    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
     fn with_call(
+        engine: Engine,
         threads: Option<usize>,
         repaint: impl Fn() + Send + Sync + 'static,
         cancels: bool,
@@ -733,6 +760,7 @@ impl Worker {
         #[cfg(not(target_arch = "wasm32"))]
         let runner = Runner {
             call: kind.call(),
+            engine: engine.clone(),
             threads,
             cancels,
             cur: gen.clone(),
@@ -793,6 +821,8 @@ impl Worker {
             // ブラウザ（wasm）: Web Worker の中で回す
             #[cfg(target_arch = "wasm32")]
             remote: remote::Remote::new(kind, threads, jobs, done, Box::new(repaint)),
+            #[cfg(not(target_arch = "wasm32"))]
+            engine,
         }
     }
 
@@ -959,6 +989,11 @@ pub mod entry {
         CUR.lock_ok()
     }
 
+    /// この Web Worker の計算の場（Web 版の計算の入口。Web Worker ごとに 1 つ）
+    fn engine() -> &'static lensbench_engine::Session {
+        lensbench_engine::global()
+    }
+
     /// 見張りのスレッドから: 要求 id を回していれば、解析に途中でやめるよう頼む
     pub fn cancel(id: u32) {
         let c = cur();
@@ -977,9 +1012,9 @@ pub mod entry {
             return;
         }
         match what {
-            "optimize" => lensbench_engine::optimize_cancel(),
-            "tolerance" => lensbench_engine::tolerance_cancel(),
-            "swap" => lensbench_engine::swap_cancel(),
+            "optimize" => engine().optimize_cancel(),
+            "tolerance" => engine().tolerance_cancel(),
+            "swap" => engine().swap_cancel(),
             _ => {}
         }
     }
@@ -987,9 +1022,9 @@ pub mod entry {
     /// 見張りのスレッドから: 最適化・公差・差し替え探索の進み具合（[`super::progress`] の形の JSON）
     pub fn progress() -> String {
         serde_json::json!({
-            "optimize": lensbench_engine::optimize_progress(),
-            "tolerance": lensbench_engine::tolerance_progress(),
-            "swap": lensbench_engine::swap_progress(),
+            "optimize": engine().optimize_progress(),
+            "tolerance": engine().tolerance_progress(),
+            "swap": engine().swap_progress(),
             "analysis": super::progress::analysis_here(),
         })
         .to_string()
@@ -1027,7 +1062,7 @@ pub mod entry {
             // Web Worker の外へは JSON で渡す
             // 主の Worker の要求は解析の進み具合を見張りへ出す（[`super::progress::watch`]）
             let r = lensbench_core::par::with_cancel(token.as_ref(), || {
-                let f = || call(c, q.threads);
+                let f = || call(engine(), c, q.threads);
                 if main {
                     super::progress::watch(None, f)
                 } else {

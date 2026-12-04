@@ -992,11 +992,16 @@ fn preview_layout_matches_load_and_layout() {
         "glass_dirs": [Path::new(ROOT).join("tests/glass").display().to_string()],
         "lens_catalogs": [Path::new(ROOT).join("examples/lenses/LB").display().to_string()],
     });
-    let pre = lensbench_engine::preview_layout(&load, &json!({ "rays": 5 })).unwrap();
-    lensbench_engine::call("load", &load, None).unwrap();
-    let v = lensbench_engine::call("layout", &json!({ "rays": 5 }), None).unwrap();
+    let pre = lensbench_engine::Session::new()
+        .preview_layout(&load, &json!({ "rays": 5 }))
+        .unwrap();
+    let sv = lensbench_engine::Session::new();
+    sv.call("load", &load, None).unwrap();
+    let v = sv.call("layout", &json!({ "rays": 5 }), None).unwrap();
     assert_eq!(pre, v);
-    assert!(lensbench_engine::preview_layout(&json!({}), &json!({})).is_err());
+    assert!(lensbench_engine::Session::new()
+        .preview_layout(&json!({}), &json!({}))
+        .is_err());
 }
 
 /// layout の見る面: xz 面は [z, x]。回転対称な玉の断面は yz 面と同じで、光線の扇の既定は x
@@ -1007,8 +1012,12 @@ fn layout_plane_xz() {
         "glass_dirs": [Path::new(ROOT).join("tests/glass").display().to_string()],
         "lens_catalogs": [Path::new(ROOT).join("examples/lenses/LB").display().to_string()],
     });
-    let yz = lensbench_engine::preview_layout(&load, &json!({ "rays": 5 })).unwrap();
-    let xz = lensbench_engine::preview_layout(&load, &json!({ "rays": 5, "plane": "xz" })).unwrap();
+    let yz = lensbench_engine::Session::new()
+        .preview_layout(&load, &json!({ "rays": 5 }))
+        .unwrap();
+    let xz = lensbench_engine::Session::new()
+        .preview_layout(&load, &json!({ "rays": 5, "plane": "xz" }))
+        .unwrap();
     assert_eq!(yz["plane"], "yz");
     assert_eq!(xz["plane"], "xz");
     let close = |a: &Value, b: &Value| {
@@ -1042,7 +1051,9 @@ fn layout_plane_xz() {
             assert!(end_x(r).abs() < 1e-9, "{r}");
         }
     }
-    assert!(lensbench_engine::preview_layout(&load, &json!({ "plane": "xy" })).is_err());
+    assert!(lensbench_engine::Session::new()
+        .preview_layout(&load, &json!({ "plane": "xy" }))
+        .is_err());
 }
 
 /// layout の重ね描き: configs で BS の経路を知り、paths で重ねる。ずらすと構成 k の光線は k 倍ずれる
@@ -1116,7 +1127,8 @@ fn preview_layout_overlay() {
         "file": Path::new(ROOT).join("examples/projects/P16_twyman_green.json").display().to_string(),
         "glass_dirs": [Path::new(ROOT).join("tests/glass").display().to_string()],
     });
-    let v = lensbench_engine::preview_layout(&load, &json!({ "rays": 3, "beam_paths": "all" }))
+    let v = lensbench_engine::Session::new()
+        .preview_layout(&load, &json!({ "rays": 3, "beam_paths": "all" }))
         .unwrap();
     assert!(
         v["configs"].as_array().unwrap().len() >= 2,
@@ -1133,7 +1145,7 @@ fn layout_unfold_and_3d() {
         "file": Path::new(ROOT).join("examples/projects/P3_fold.json").display().to_string(),
         "glass_dirs": [Path::new(ROOT).join("tests/glass").display().to_string()],
     });
-    let call = |o: Value| lensbench_engine::preview_layout(&load, &o);
+    let call = |o: Value| lensbench_engine::Session::new().preview_layout(&load, &o);
     let yz = call(json!({ "rays": 5 })).unwrap();
     let un = call(json!({ "rays": 5, "unfold": true })).unwrap();
     assert_eq!(un["unfold"], true);
@@ -1216,7 +1228,11 @@ fn layout_has_mechanics() {
         "file": Path::new(ROOT).join("examples/projects/P19_tube_cage.json").display().to_string(),
         "glass_dirs": [Path::new(ROOT).join("tests/glass").display().to_string()],
     });
-    let call = |o: Value| lensbench_engine::preview_layout(&load, &o).unwrap();
+    let call = |o: Value| {
+        lensbench_engine::Session::new()
+            .preview_layout(&load, &o)
+            .unwrap()
+    };
     let v = call(json!({ "rays": 3 }));
     let ms = v["mechs"].as_array().unwrap();
     let names: Vec<&str> = ms.iter().map(|m| m["name"].as_str().unwrap()).collect();

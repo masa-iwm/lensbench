@@ -23,7 +23,7 @@ impl Core {
                     .collect();
                 self.calc(Tag::Optimize, p);
             }
-            Action::Stop => crate::worker::progress::stop("optimize"),
+            Action::Stop => crate::worker::progress::stop(&self.worker, "optimize"),
             Action::Apply => {
                 let Some(r) = self.p.opt.result.clone() else {
                     return;
@@ -89,7 +89,7 @@ impl Core {
                 self.p.tol.error = None;
                 self.calc(Tag::Tolerance, p);
             }
-            Action::Stop => crate::worker::progress::stop("tolerance"),
+            Action::Stop => crate::worker::progress::stop(&self.worker, "tolerance"),
             Action::Save(v) => {
                 let txt = lensbench_project::schema::pretty_with_schema(&v, "tolerance") + "\n";
                 self.save_text(tr("Tolerance settings"), "json", "tolerance.json", txt);
@@ -131,7 +131,7 @@ impl Core {
                 self.p.swap.error = None;
                 self.calc(Tag::Swap, v);
             }
-            Action::Stop => crate::worker::progress::stop("swap"),
+            Action::Stop => crate::worker::progress::stop(&self.worker, "swap"),
             Action::Insert(i) => {
                 let res = self.p.swap.result.as_ref().and_then(|r| r.results.as_ref());
                 let Some(row) = res.and_then(|r| r.get(i)).cloned() else {

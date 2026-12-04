@@ -23,11 +23,12 @@ fn tilted_mirror_preview_stop_before_mirror() {
     let f = dir.join("p.json");
     lensbench_core::vfs::write(&f, p.to_string()).unwrap();
     let lay = crate::combo::LayoutData::parse(
-        &lensbench_engine::preview_layout(
-            &json!({ "file": f.display().to_string(), "glass_dirs": [glass] }),
-            &json!({ "rays": 5 }),
-        )
-        .unwrap(),
+        &lensbench_engine::Session::new()
+            .preview_layout(
+                &json!({ "file": f.display().to_string(), "glass_dirs": [glass] }),
+                &json!({ "rays": 5 }),
+            )
+            .unwrap(),
     );
     std::fs::remove_dir_all(&dir).ok();
     assert!(!lay.rays.is_empty());
@@ -82,11 +83,12 @@ fn plate_splitter_preview_stop_before_plate() {
     let f = dir.join("p.json");
     lensbench_core::vfs::write(&f, p.to_string()).unwrap();
     let lay = crate::combo::LayoutData::parse(
-        &lensbench_engine::preview_layout(
-            &json!({ "file": f.display().to_string(), "glass_dirs": [glass] }),
-            &json!({ "rays": 5 }),
-        )
-        .unwrap(),
+        &lensbench_engine::Session::new()
+            .preview_layout(
+                &json!({ "file": f.display().to_string(), "glass_dirs": [glass] }),
+                &json!({ "rays": 5 }),
+            )
+            .unwrap(),
     );
     std::fs::remove_dir_all(&dir).ok();
     assert!(!lay.rays.is_empty());

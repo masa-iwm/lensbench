@@ -201,6 +201,30 @@ pub struct Session {
     gui: Mutex<Option<GuiOpen>>,
     /// プロセスの中の場の番号（組合せの作業のフォルダの名前。場は動かすとアドレスが変わるので番号で）
     pub(crate) id: u64,
+    /// 場の計算の既定（ガラス・マクロのフォルダ、拡張の表。[`Scope`]）
+    scope: Scope,
+}
+
+/// 場ごとの計算の既定。None の項目はプロセスの既定（入口が環境変数・登録で決めたもの）を使う。
+/// 同じプロセスに場を 2 つ以上置くとき、場ごとにガラスのフォルダ・拡張の表を分ける（[`Session::with_scope`]）
+#[derive(Clone, Default)]
+pub struct Scope {
+    /// 引数の後に探すガラスのフォルダ（[`lensbench_core::glass::with_default_dirs`]）
+    pub glass_dirs: Option<Vec<PathBuf>>,
+    /// 最後に探すマクロのフォルダ（[`lensbench_core::zpl_solve::with_default_dirs`]）
+    pub macro_dirs: Option<Vec<PathBuf>>,
+    /// 拡張の表（[`lensbench_core::ext::with`]）
+    pub ext: Option<Arc<lensbench_core::ext::Ext>>,
+}
+
+impl std::fmt::Debug for Scope {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Scope")
+            .field("glass_dirs", &self.glass_dirs)
+            .field("macro_dirs", &self.macro_dirs)
+            .field("ext", &self.ext.as_ref().map(|_| "..."))
+            .finish()
+    }
 }
 
 /// `gui_open` の params を受けて GUI の窓を出す関数（返す値は `gui_open` の結果）
@@ -227,18 +251,19 @@ impl Default for Session {
     }
 }
 
-static GLOBAL: std::sync::OnceLock<Session> = std::sync::OnceLock::new();
+static GLOBAL: std::sync::OnceLock<Arc<Session>> = std::sync::OnceLock::new();
 
-/// プロセスで共通の場（GUI・[`call`] など場を渡さない関数が使う）
-pub fn global() -> &'static Session {
-    GLOBAL.get_or_init(Session::default)
+/// プロセスで共通の場。入口（GUI の起動・serve・Web 版の計算の Worker）だけが呼び、場をそこから下へ渡す
+/// （計算・解析のクレートからは呼ばない。review/guard.py が見る）。複数の場を置くときは [`Session::with_scope`] で作る
+pub fn global() -> &'static Arc<Session> {
+    GLOBAL.get_or_init(|| Arc::new(Session::default()))
 }
 
 /// 要求で与えたパスの扱いを決めて、プロセスで共通の場を作る（serve が、同じプロセスの GUI と同じ場を使うように、
 /// 共通の場を使う前に呼ぶ）。もう作ってあれば誤り
-pub fn init_global(files: Files) -> lensbench_core::Result<&'static Session> {
+pub fn init_global(files: Files) -> lensbench_core::Result<&'static Arc<Session>> {
     GLOBAL
-        .set(Session::with_files(files))
+        .set(Arc::new(Session::with_files(files)))
         .map_err(|_| "the shared session was already created")?;
     Ok(global())
 }
@@ -251,6 +276,11 @@ impl Session {
 
     /// 要求で与えたパスの扱いを決めた空の場
     pub fn with_files(files: Files) -> Self {
+        Self::with_scope(files, Scope::default())
+    }
+
+    /// 要求で与えたパスの扱いと計算の既定（[`Scope`]）を決めた空の場
+    pub fn with_scope(files: Files, scope: Scope) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         Session {
             id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -265,7 +295,37 @@ impl Session {
             swap_run: Default::default(),
             rev: AtomicU64::new(0),
             gui: Mutex::new(None),
+            scope,
         }
+    }
+
+    /// 場の計算の既定
+    pub fn scope(&self) -> &Scope {
+        &self.scope
+    }
+
+    /// f を場の計算の既定（[`Scope`]）の下で回す（要求の処理はいつもこの中）
+    pub fn enter<R>(&self, f: impl FnOnce() -> R) -> R {
+        let sc = &self.scope;
+        if sc.glass_dirs.is_none() && sc.macro_dirs.is_none() && sc.ext.is_none() {
+            return f();
+        }
+        let cur = lensbench_core::par::current();
+        let c = lensbench_core::par::Ctx {
+            glass_dirs: sc
+                .glass_dirs
+                .clone()
+                .map(Into::into)
+                .or(cur.glass_dirs.clone()),
+            macro_dirs: sc
+                .macro_dirs
+                .clone()
+                .map(Into::into)
+                .or(cur.macro_dirs.clone()),
+            ext: sc.ext.clone().or(cur.ext.clone()),
+            ..cur
+        };
+        lensbench_core::par::with_ctx(&c, f)
     }
 
     /// 系・元に戻す段の版。読み込み・set・edit・元に戻す・やり直す・最適化の反映など、系か段を変えるたびに上がる
@@ -440,6 +500,8 @@ mod proto;
 mod replay;
 mod report_req;
 mod save_project;
+#[cfg(test)]
+mod scope_tests;
 mod trace;
 pub mod views;
 use args::{known_keys, opt_f64, opt_usize, str_list};
@@ -451,10 +513,6 @@ use hist::{change_label, config_only, history_json, snap_was_load, summary, CONF
 use layout::{configs, layout, layout_export, layout_with};
 pub use layout::{LayoutExportReq, LayoutReq};
 use optim::{apply_pending, optimize, swap, tolerance, zoom, PendingApply};
-pub use optim::{
-    optimize_cancel, optimize_progress, swap_cancel, swap_progress, tolerance_cancel,
-    tolerance_progress,
-};
 pub use optim::{SwapReq, TolReq};
 pub use proto::{Access, METHODS, PROTOCOL};
 use replay::replay;
@@ -810,7 +868,11 @@ fn dispatch_req(
     }
     let _d = Done(sess, tok.clone());
     let run = || {
-        catch_panic(|| lensbench_core::par::with_cancel(Some(&tok), || run::run(sess, req, bins)))
+        sess.enter(|| {
+            catch_panic(|| {
+                lensbench_core::par::with_cancel(Some(&tok), || run::run(sess, req, bins))
+            })
+        })
     };
     if access != Access::Long {
         return lensbench_core::with_threads(threads, run);
@@ -968,7 +1030,7 @@ impl Session {
 
     /// [`Session::preview_layout`] の型の口
     pub fn preview(&self, load: &LoadReq, opts: &LayoutReq) -> Result<Value, CallError> {
-        let f = || preview_of(self, load, opts);
+        let f = || self.enter(|| preview_of(self, load, opts));
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
             .unwrap_or_else(|_| Err(RpcErr::app("internal error (panic)")))
             .map_err(CallError::from)
@@ -993,7 +1055,7 @@ impl Session {
                 )))
             }
         };
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.enter(f)))
             .unwrap_or_else(|_| Err(RpcErr::app("internal error (panic)")))
             .map_err(CallError::from)
     }
@@ -1037,54 +1099,6 @@ fn arrays_of((v, bins): (Answer, Vec<Bin>)) -> (Answer, Arrays) {
         })
         .collect();
     (v, a)
-}
-
-/// [`global`] の場の [`Session::call`]
-pub fn call(method: &str, params: &Value, threads: Option<usize>) -> Result<Value, CallError> {
-    global().call(method, params, threads)
-}
-
-/// [`global`] の場の [`Session::call_arrays`]
-pub fn call_arrays(
-    method: &str,
-    params: &Value,
-    threads: Option<usize>,
-) -> Result<(Value, Arrays), CallError> {
-    global().call_arrays(method, params, threads)
-}
-
-/// [`global`] の場の [`Session::request`]
-pub fn request(req: Request, threads: Option<usize>) -> Result<(Answer, Arrays), CallError> {
-    global().request(req, threads)
-}
-
-/// [`global`] の場の [`Session::call_answer`]
-pub fn call_answer(
-    method: &str,
-    params: &Value,
-    threads: Option<usize>,
-) -> Result<(Answer, Arrays), CallError> {
-    global().call_answer(method, params, threads)
-}
-
-/// [`global`] の場の [`Session::preview_layout`]
-pub fn preview_layout(load: &Value, opts: &Value) -> Result<Value, CallError> {
-    global().preview_layout(load, opts)
-}
-
-/// [`global`] の場の [`Session::preview`]
-pub fn preview(load: &LoadReq, opts: &LayoutReq) -> Result<Value, CallError> {
-    global().preview(load, opts)
-}
-
-/// [`global`] の場の [`Session::catalog`]
-pub fn catalog(req: &Request) -> Result<Value, CallError> {
-    global().catalog(req)
-}
-
-/// [`global`] の場の [`Session::browse`]
-pub fn browse(method: &str, params: &Value) -> Result<Value, CallError> {
-    global().browse(method, params)
 }
 
 type Reply = (Value, Vec<Bin>);

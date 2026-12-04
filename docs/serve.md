@@ -355,14 +355,19 @@ lb.gui_open(panel="spot")      # 窓を前に出し、スポットのパネル�
 
 ### 同じプロセスから呼ぶ（GUI）
 
-`lensbench_engine::preview_layout(load, layout)` は `load` と同じ params のシステムを読んで `layout` の結果を返す（構成の重ね描きも同じ。読み込んだシステムは変えず、順番も待たない。GUI のレイアウト図の下書き）。
+`Session::preview_layout(load, layout)` は `load` と同じ params のシステムを読んで `layout` の結果を返す（構成の重ね描きも同じ。読み込んだシステムは変えず、順番も待たない。GUI のレイアウト図の下書き）。
 
-`lensbench_engine::Session::call(method, &params, threads)`（プロセスで共通の場は `lensbench_engine::call`）は TCP の要求と同じ method・params・result を同じプロセスの中で処理する
-（システムは場に 1 つ、システムを変える要求は場ごとに 1 つずつ順に。場は `Session::new()` でいくつでも作れる）。GUI（`crates/lensbench-gui`）は共通の場だけで計算する。bin の配列は使えない
+`lensbench_engine::Session::call(method, &params, threads)` は TCP の要求と同じ method・params・result を同じプロセスの中で処理する
+（システムは場に 1 つ、システムを変える要求は場ごとに 1 つずつ順に。場は `Session::new()` でいくつでも作れる）。bin の配列は使えない
 （`trace` の px・py は JSON の並びで渡す）。結果の配列は `call_arrays` で受け取る（名前と f64 の並び）。`shutdown` はプロセスを止めない。
-`optimize` を回している間は、別のスレッドから `optimize_progress()`（反復ごとの評価関数の値）で進み具合を読み、
-`optimize_cancel()` で止められる（`tolerance` も同じく `tolerance_progress()`・`tolerance_cancel()`）（その反復までの結果を返す）。TCP・パイプでは別の接続から `progress`・`stop` を送る。進み具合・中止は場ごと（`Session::optimize_progress` など。上の関数は共通の場のもの）。
+`optimize` を回している間は、別のスレッドから `Session::optimize_progress()`（反復ごとの評価関数の値）で進み具合を読み、
+`optimize_cancel()` で止められる（`tolerance` も同じく `tolerance_progress()`・`tolerance_cancel()`）（その反復までの結果を返す）。TCP・パイプでは別の接続から `progress`・`stop` を送る。進み具合・中止は場ごと。
 `swap` も同じく `swap_progress()`（終えた組と組の数）・`swap_cancel()`（走っている組は終わらせ、そこまでの結果を返す）。
+
+場ごとの計算の既定: `Session::with_scope(files, Scope { glass_dirs, macro_dirs, ext })` で作った場は、要求の処理の間だけ
+ガラス・マクロの既定のフォルダ（`LENSBENCH_GLASSCAT`・`LENSBENCH_MACROS` の代わり）と拡張の表をその値にする（`None` はプロセスの既定）。
+同じプロセスに置いた場どうしは互いに響かない。プロセスで共通の場 `lensbench_engine::global()` は入口（GUI の起動・`serve`・Web 版の
+計算の Worker）だけが使い、そこから場を下へ渡す（GUI は起動時に共通の場を取り、計算の順番待ちに渡す。`serve --gui` の serve と同じ場）。
 `cancel`（処理している要求の中断）でも、走っている最適化・公差・差し替え探索はそこまでの結果を返す。
 Rust から計算を直に呼ぶときの進み具合・中断の口は `lensbench_core::par` の `with_progress`（`Event` を受ける関数）と `with_cancel`（中断の印）。
 

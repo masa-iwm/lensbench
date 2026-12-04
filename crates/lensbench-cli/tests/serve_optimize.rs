@@ -82,7 +82,9 @@ fn optimize_serve() {
         json!({"vars": ["8.t"], "gtol": -1.0}),
     ] {
         assert!(
-            lensbench_engine::call("optimize", &bad, None).is_err(),
+            lensbench_engine::Session::new()
+                .call("optimize", &bad, None)
+                .is_err(),
             "{bad}"
         );
     }

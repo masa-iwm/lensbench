@@ -612,11 +612,12 @@ fn aperture_block_builds() {
     let f = std::env::temp_dir().join(format!("lensbench-ap-{}.json", std::process::id()));
     lensbench_core::vfs::write(&f, proj.to_string()).unwrap();
     let gd = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/glass");
-    let v = lensbench_engine::preview_layout(
-        &json!({ "file": f.display().to_string(), "glass_dirs": [gd.display().to_string()] }),
-        &json!({}),
-    )
-    .unwrap();
+    let v = lensbench_engine::Session::new()
+        .preview_layout(
+            &json!({ "file": f.display().to_string(), "glass_dirs": [gd.display().to_string()] }),
+            &json!({}),
+        )
+        .unwrap();
     lensbench_core::vfs::remove_file(&f).ok();
     let d = LayoutData::parse(&v);
     let spans = d.spans_for(&c.ids(), c.lead_stop());
@@ -741,11 +742,12 @@ fn multi_surface_blocks_build() {
     let f = std::env::temp_dir().join(format!("lensbench-multi-{}.json", std::process::id()));
     lensbench_core::vfs::write(&f, proj.to_string()).unwrap();
     let gd = root.join("tests/glass");
-    let v = lensbench_engine::preview_layout(
-        &json!({ "file": f.display().to_string(), "glass_dirs": [gd.display().to_string()] }),
-        &json!({}),
-    )
-    .unwrap();
+    let v = lensbench_engine::Session::new()
+        .preview_layout(
+            &json!({ "file": f.display().to_string(), "glass_dirs": [gd.display().to_string()] }),
+            &json!({}),
+        )
+        .unwrap();
     lensbench_core::vfs::remove_file(&f).ok();
     let d = LayoutData::parse(&v);
     let spans = d.spans_for(&c.ids(), c.lead_stop());
@@ -757,7 +759,7 @@ fn multi_surface_blocks_build() {
     let mut sp = short.project();
     sp["glass_catalogs"] = json!(["SCHOTT"]);
     lensbench_core::vfs::write(&f, sp.to_string()).unwrap();
-    let v2 = lensbench_engine::preview_layout(
+    let v2 = lensbench_engine::Session::new().preview_layout(
         &json!({ "file": f.display().to_string(), "glass_dirs": [gd.display().to_string()] }),
         &json!({}),
     );

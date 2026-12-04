@@ -322,6 +322,10 @@ pub struct Ctx {
     pub progress: Option<ProgressFn>,
     /// 段のある数の作業の数え手（[`with_steps`]）。None は数えない
     pub steps: Option<Arc<Steps>>,
+    /// 引数の後に探すガラスのフォルダ（[`crate::glass::with_default_dirs`]）。None はプロセスの既定
+    pub glass_dirs: Option<Arc<[std::path::PathBuf]>>,
+    /// 最後に探すマクロのフォルダ（[`crate::zpl_solve::with_default_dirs`]）。None はプロセスの既定
+    pub macro_dirs: Option<Arc<[std::path::PathBuf]>>,
     /// メモリの予算 [バイト]（[`crate::mem::with_budget`]）。None はプロセスの既定（[`crate::mem::default_budget`]）
     pub mem: Option<u64>,
 }
@@ -335,6 +339,8 @@ impl std::fmt::Debug for Ctx {
             .field("fs", &self.fs.as_ref().map(|_| "..."))
             .field("progress", &self.progress.as_ref().map(|_| "..."))
             .field("steps", &self.steps.as_ref().map(|s| s.stage))
+            .field("glass_dirs", &self.glass_dirs)
+            .field("macro_dirs", &self.macro_dirs)
             .field("mem", &self.mem)
             .finish()
     }

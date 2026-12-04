@@ -59,7 +59,7 @@ fn registered_source_and_plugin() {
     )
     .unwrap();
     let call = |m: &str| {
-        lensbench_engine::call(
+        lensbench_engine::Session::new().call(
             m,
             &serde_json::json!({ "lens_catalogs": [dir], "glass_dirs": [root.join("tests/glass")] }),
             Some(1),

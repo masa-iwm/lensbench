@@ -161,7 +161,7 @@ impl Fig {
             std::env::temp_dir().join(format!("lensbench-figtest-{}-{n}.json", std::process::id()));
         lensbench_core::vfs::write(&f, proj.to_string()).unwrap();
         let gd = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/glass");
-        let v = lensbench_engine::preview_layout(
+        let v = lensbench_engine::Session::new().preview_layout(
             &json!({ "file": f.display().to_string(), "glass_dirs": [gd.display().to_string()] }),
             &json!({}),
         )
@@ -640,7 +640,7 @@ fn click_selects_mechanical_part() {
 #[test]
 fn concave_body_fill_stays_inside() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let v = lensbench_engine::preview_layout(
+    let v = lensbench_engine::Session::new().preview_layout(
         &json!({
             "file": root.join("examples/projects/P17_zoom_three_groups.json").display().to_string(),
             "glass_dirs": [root.join("tests/glass").display().to_string()],

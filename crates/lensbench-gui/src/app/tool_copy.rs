@@ -233,9 +233,13 @@ impl Core {
             return self.popup_doc.copies.recv.tool.progress.clone();
         }
         let v = match kind {
-            Kind::Optimize if self.p.opt.running => serde_json::to_value(progress::optimize()),
-            Kind::Tolerance if self.p.tol.running => serde_json::to_value(progress::tolerance()),
-            Kind::Swap if self.p.swap.running => serde_json::to_value(progress::swap()),
+            Kind::Optimize if self.p.opt.running => {
+                serde_json::to_value(progress::optimize(&self.worker))
+            }
+            Kind::Tolerance if self.p.tol.running => {
+                serde_json::to_value(progress::tolerance(&self.worker))
+            }
+            Kind::Swap if self.p.swap.running => serde_json::to_value(progress::swap(&self.worker)),
             _ => return Value::Null,
         };
         v.unwrap_or_default()

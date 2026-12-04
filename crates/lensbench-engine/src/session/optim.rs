@@ -132,16 +132,6 @@ impl Session {
     }
 }
 
-/// [`global`] の場の [`Session::optimize_progress`]
-pub fn optimize_progress() -> Option<Vec<f64>> {
-    global().optimize_progress()
-}
-
-/// [`global`] の場の [`Session::optimize_cancel`]
-pub fn optimize_cancel() {
-    global().optimize_cancel()
-}
-
 /// 構成（.zmx の構成番号か、プロジェクトの状態の名前）の系。読み込んだ系と同じ構成なら読み込んだ系（set・edit の後）。
 /// .zmx で多重構成の表を読めていれば読み込んだ系の表から（変更が入ったまま）。ほかは読んだときのファイル src から読み、
 /// 読み込んだ後の変更を当てる
@@ -499,16 +489,6 @@ impl Session {
     }
 }
 
-/// [`global`] の場の [`Session::tolerance_progress`]
-pub fn tolerance_progress() -> Option<(usize, usize)> {
-    global().tolerance_progress()
-}
-
-/// [`global`] の場の [`Session::tolerance_cancel`]
-pub fn tolerance_cancel() {
-    global().tolerance_cancel()
-}
-
 /// モンテカルロ公差。params は `lensbench tolerance --spec` の JSON（`lensbench_design::tolerance`）に加えて
 /// configs（構成の番号か状態の名前の並び。optimize と同じ。省けば読み込んだ系だけ）。読み込んだ系（set・edit の後）を使う。
 /// 同じプロセスからは [`tolerance_progress`] で進み具合を読み、[`tolerance_cancel`] で止められる
@@ -648,16 +628,6 @@ fn count_of(slot: &JobSlot) -> Option<(usize, usize)> {
     slot.lock_ok()
         .as_ref()
         .map(|j| j.count.map_or((0, 0), |(_, d, n)| (d, n)))
-}
-
-/// [`global`] の場の [`Session::swap_progress`]
-pub fn swap_progress() -> Option<(usize, usize)> {
-    global().swap_progress()
-}
-
-/// [`global`] の場の [`Session::swap_cancel`]
-pub fn swap_cancel() {
-    global().swap_cancel()
 }
 
 /// カタログレンズの差し替え探索（GUI）。params は `lensbench swap --spec` の JSON（slots・vars・merit・

@@ -9,23 +9,25 @@ fn gui_follows_combination_changed_through_serve() {
     let mut h = harness(Args::default());
     click(&mut h, "+ Add a surface");
     let gap = h.state().c.doc.combo.stop_gap;
-    lensbench_engine::call(
-        "combo_edit",
-        &serde_json::json!({ "ops": [{ "path": ["stop_gap"], "value": gap + 3.0 }] }),
-        None,
-    )
-    .unwrap();
+    lensbench_engine::global()
+        .call(
+            "combo_edit",
+            &serde_json::json!({ "ops": [{ "path": ["stop_gap"], "value": gap + 3.0 }] }),
+            None,
+        )
+        .unwrap();
     settle(&mut h);
     let app = h.state();
     assert_eq!(app.c.doc.combo.stop_gap, gap + 3.0, "{}", app.test_state());
     assert_eq!(app.c.loc.built_combo.get(), Some(&app.c.doc.combo));
     // serve の set も組合せに当たり、GUI が追う（絞りの後の間隔）
-    lensbench_engine::call(
-        "set",
-        &serde_json::json!({ "values": { "1.t": gap + 4.0 } }),
-        None,
-    )
-    .unwrap();
+    lensbench_engine::global()
+        .call(
+            "set",
+            &serde_json::json!({ "values": { "1.t": gap + 4.0 } }),
+            None,
+        )
+        .unwrap();
     settle(&mut h);
     assert_eq!(h.state().c.doc.combo.stop_gap, gap + 4.0);
     // GUI の元に戻すで戻る
@@ -34,12 +36,13 @@ fn gui_follows_combination_changed_through_serve() {
     assert_eq!(h.state().c.doc.combo.stop_gap, gap + 3.0);
     // 外の変更の後、追う前に GUI の読むだけの要求の返事を受けても追う（返事で版を見たことにしない）
     let r = lensbench_engine::session::global().rev();
-    lensbench_engine::call(
-        "combo_edit",
-        &serde_json::json!({ "ops": [{ "path": ["stop_gap"], "value": gap + 6.0 }] }),
-        None,
-    )
-    .unwrap();
+    lensbench_engine::global()
+        .call(
+            "combo_edit",
+            &serde_json::json!({ "ops": [{ "path": ["stop_gap"], "value": gap + 6.0 }] }),
+            None,
+        )
+        .unwrap();
     assert!(lensbench_engine::session::global().rev() > r);
     h.state_mut()
         .c
@@ -62,7 +65,7 @@ fn gui_open_shows_the_asked_panel() {
         serve: true,
         ..Args::default()
     });
-    let open = |p: Value| lensbench_engine::call("gui_open", &json!({ "panel": p }), None);
+    let open = |p: Value| lensbench_engine::global().call("gui_open", &json!({ "panel": p }), None);
     let count = |h: &Harness<'static, App>, f: &dyn Fn(&Kind) -> bool| {
         h.state()
             .dock
@@ -89,7 +92,9 @@ fn gui_open_shows_the_asked_panel() {
     settle(&mut h);
     assert_eq!(count(&h, &spot), n.max(1));
     // 窓だけ
-    lensbench_engine::call("gui_open", &json!({}), None).unwrap();
+    lensbench_engine::global()
+        .call("gui_open", &json!({}), None)
+        .unwrap();
     let e = open(json!("nope")).unwrap_err();
     assert_eq!(e.code, -32602, "{}", e.message);
     assert!(e.message.contains("lens data"), "{}", e.message);
@@ -103,7 +108,11 @@ fn gui_changes_go_to_serve_history() {
     let mut h = harness(Args::default());
     click(&mut h, "+ Add a surface");
     settle(&mut h);
-    let call = |m: &str| lensbench_engine::call(m, &json!({}), None).unwrap();
+    let call = |m: &str| {
+        lensbench_engine::global()
+            .call(m, &json!({}), None)
+            .unwrap()
+    };
     let gap = h.state().c.doc.combo.stop_gap;
     h.state_mut().c.doc.combo.stop_gap = gap + 2.0;
     settle(&mut h);
@@ -138,7 +147,11 @@ fn gui_undo_moves_the_serve_history() {
     let mut h = harness(Args::default());
     click(&mut h, "+ Add a surface");
     settle(&mut h);
-    let call = |m: &str| lensbench_engine::call(m, &json!({}), None).unwrap();
+    let call = |m: &str| {
+        lensbench_engine::global()
+            .call(m, &json!({}), None)
+            .unwrap()
+    };
     let gap = h.state().c.doc.combo.stop_gap;
     for d in [2.0, 4.0] {
         h.state_mut().c.doc.combo.stop_gap = gap + d;
@@ -182,16 +195,17 @@ fn serve_changes_wake_the_window() {
     ctx.set_request_repaint_callback(move |_| {
         w.fetch_add(1, Ordering::SeqCst);
     });
-    App::wake_on_rev(&ctx);
+    App::wake_on_rev(&ctx, lensbench_engine::global().clone());
     std::thread::sleep(std::time::Duration::from_millis(200));
     let before = woke.load(Ordering::SeqCst);
     let gap = h.state().c.doc.combo.stop_gap;
-    lensbench_engine::call(
-        "combo_edit",
-        &json!({ "ops": [{ "path": ["stop_gap"], "value": gap + 1.0 }] }),
-        None,
-    )
-    .unwrap();
+    lensbench_engine::global()
+        .call(
+            "combo_edit",
+            &json!({ "ops": [{ "path": ["stop_gap"], "value": gap + 1.0 }] }),
+            None,
+        )
+        .unwrap();
     let t0 = std::time::Instant::now();
     while woke.load(Ordering::SeqCst) == before && t0.elapsed().as_secs() < 5 {
         std::thread::sleep(std::time::Duration::from_millis(10));

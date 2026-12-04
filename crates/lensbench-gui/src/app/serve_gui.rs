@@ -27,23 +27,22 @@ pub(super) fn ask_of(p: &Value) -> Result<Option<Kind>, lensbench_engine::GuiErr
 
 impl App {
     /// serve の `gui_open` を受ける（serve --gui の窓のとき、作ったときに 1 度）
-    pub(super) fn accept_gui_open(ctx: &egui::Context) {
+    pub(super) fn accept_gui_open(ctx: &egui::Context, engine: &crate::worker::Engine) {
         let c = ctx.clone();
-        lensbench_engine::session::global().set_gui(Some(Box::new(move |p: &Value| {
+        engine.set_gui(Some(Box::new(move |p: &Value| {
             let ask = ask_of(p)?;
             ASKS.lock().unwrap_or_else(|e| e.into_inner()).push(ask);
             c.request_repaint();
             Ok(json!(true))
         })));
-        Self::wake_on_rev(ctx);
+        Self::wake_on_rev(ctx, engine.clone());
     }
 
     /// serve の外（set・edit・combo_edit・undo など）で場の版が進んだら画面を起こす（追うのは画面ごとの
     /// follow_serve。入力の無い窓は次の画面まで追わない）
-    pub(super) fn wake_on_rev(ctx: &egui::Context) {
+    pub(super) fn wake_on_rev(ctx: &egui::Context, sess: crate::worker::Engine) {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let sess = lensbench_engine::session::global();
             let mut seen = sess.rev();
             loop {
                 std::thread::sleep(std::time::Duration::from_millis(REV_POLL_MS));

@@ -8,7 +8,7 @@ impl Core {
     pub(super) fn follow_serve(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let r = lensbench_engine::session::global().rev();
+            let r = self.worker.engine().rev();
             if r == self.follow_rev
                 || self.following
                 || self.busy_core()
@@ -26,7 +26,7 @@ impl Core {
     pub(super) fn absorb_rev(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.follow_rev = lensbench_engine::session::global().rev();
+            self.follow_rev = self.worker.engine().rev();
         }
     }
 

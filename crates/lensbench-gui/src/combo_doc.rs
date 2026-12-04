@@ -320,7 +320,7 @@ mod tests {
         let f = tmp.join("p.json");
         std::fs::write(&f, d.combo.project().to_string()).unwrap();
         let gd = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/glass");
-        let lay = lensbench_engine::preview_layout(
+        let lay = lensbench_engine::Session::new().preview_layout(
             &serde_json::json!({ "file": f.display().to_string(), "glass_dirs": [gd.display().to_string()] }),
             &serde_json::json!({}),
         )

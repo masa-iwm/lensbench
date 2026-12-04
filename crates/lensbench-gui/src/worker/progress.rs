@@ -1,27 +1,30 @@
 //! 最適化・公差・差し替え探索・解析の進み具合と停止。ネイティブは同じプロセスの serve
-//! （[`lensbench_engine::optimize_progress`] など）、Web 版は計算の Web Worker の見張りのスレッドに訊く
+//! （Worker の場の [`lensbench_engine::Session::optimize_progress`] など）、Web 版は計算の Web Worker の見張りのスレッドに訊く
 //! （スレッドありの版だけ。1 スレッドの版では進み具合は出ず、止められない）
 
 /// 最適化の反復ごとの評価関数の値（走っていなければ None）
-pub(crate) fn optimize() -> Option<Vec<f64>> {
+#[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
+pub(crate) fn optimize(w: &super::Worker) -> Option<Vec<f64>> {
     #[cfg(not(target_arch = "wasm32"))]
-    return lensbench_engine::optimize_progress();
+    return w.engine().optimize_progress();
     #[cfg(target_arch = "wasm32")]
     super::remote::PROGRESS.with(|p| serde_json::from_value(p.borrow()["optimize"].clone()).ok())
 }
 
 /// 公差の（終えた数、全体の数）
-pub(crate) fn tolerance() -> Option<(usize, usize)> {
+#[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
+pub(crate) fn tolerance(w: &super::Worker) -> Option<(usize, usize)> {
     #[cfg(not(target_arch = "wasm32"))]
-    return lensbench_engine::tolerance_progress();
+    return w.engine().tolerance_progress();
     #[cfg(target_arch = "wasm32")]
     super::remote::PROGRESS.with(|p| serde_json::from_value(p.borrow()["tolerance"].clone()).ok())
 }
 
 /// 差し替え探索の（終えた数、全体の数）
-pub(crate) fn swap() -> Option<(usize, usize)> {
+#[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
+pub(crate) fn swap(w: &super::Worker) -> Option<(usize, usize)> {
     #[cfg(not(target_arch = "wasm32"))]
-    return lensbench_engine::swap_progress();
+    return w.engine().swap_progress();
     #[cfg(target_arch = "wasm32")]
     super::remote::PROGRESS.with(|p| serde_json::from_value(p.borrow()["swap"].clone()).ok())
 }
@@ -109,12 +112,13 @@ pub(crate) fn analysis() -> Vec<Analysis> {
 }
 
 /// 最適化（"optimize"）・公差（"tolerance"）・差し替え探索（"swap"）を止める（そこまでの結果を返す）
-pub(crate) fn stop(what: &str) {
+#[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
+pub(crate) fn stop(w: &super::Worker, what: &str) {
     #[cfg(not(target_arch = "wasm32"))]
     match what {
-        "optimize" => lensbench_engine::optimize_cancel(),
-        "tolerance" => lensbench_engine::tolerance_cancel(),
-        "swap" => lensbench_engine::swap_cancel(),
+        "optimize" => w.engine().optimize_cancel(),
+        "tolerance" => w.engine().tolerance_cancel(),
+        "swap" => w.engine().swap_cancel(),
         _ => {}
     }
     #[cfg(target_arch = "wasm32")]

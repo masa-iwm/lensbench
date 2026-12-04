@@ -90,7 +90,10 @@ pub fn macro_dirs(extra: &[PathBuf], zmx_dir: Option<&Path>) -> Vec<PathBuf> {
             v.push(d);
         }
     }
-    v.extend(DEFAULT_DIRS.read_ok().iter().cloned());
+    match crate::par::current().macro_dirs {
+        Some(d) => v.extend(d.iter().cloned()),
+        None => v.extend(DEFAULT_DIRS.read_ok().iter().cloned()),
+    }
     v
 }
 
@@ -101,6 +104,16 @@ static DEFAULT_DIRS: std::sync::RwLock<Vec<PathBuf>> = std::sync::RwLock::new(Ve
 /// （core は環境変数を読まない）
 pub fn set_default_dirs(dirs: Vec<PathBuf>) {
     *DEFAULT_DIRS.write_ok() = dirs;
+}
+
+/// f を既定のマクロのフォルダ dirs の下で回す（プロセスの既定の代わり。文脈のほかの項目は引き継ぐ）。
+/// 同じプロセスの場ごとにフォルダを分けるのに使う
+pub fn with_default_dirs<R>(dirs: Vec<PathBuf>, f: impl FnOnce() -> R) -> R {
+    let c = crate::par::Ctx {
+        macro_dirs: Some(dirs.into()),
+        ..crate::par::current()
+    };
+    crate::par::with_ctx(&c, f)
 }
 
 /// 名前 name（拡張子なし、大文字・小文字は区別しない）のマクロを探して解釈する

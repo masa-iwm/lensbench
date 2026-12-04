@@ -167,7 +167,9 @@ fn examples_build_the_same() {
         if let Some(st) = st {
             load["state"] = json!(st);
         }
-        lensbench_engine::preview_layout(&load, &json!({})).map_err(|e| format!("{e:?}"))
+        lensbench_engine::Session::new()
+            .preview_layout(&load, &json!({}))
+            .map_err(|e| format!("{e:?}"))
     };
     let mut n = 0;
     for e in std::fs::read_dir(&dir).unwrap() {
@@ -228,7 +230,9 @@ fn raw_blocks_build_the_same() {
         lensbench_core::vfs::write(&f, x.to_string()).unwrap();
         let load = json!({ "file": f.display().to_string(),
             "glass_dirs": [r.join("tests/glass").display().to_string()] });
-        let mut v = lensbench_engine::preview_layout(&load, &json!({})).unwrap();
+        let mut v = lensbench_engine::Session::new()
+            .preview_layout(&load, &json!({}))
+            .unwrap();
         v.as_object_mut()
             .map(|o| (o.remove("units"), o.remove("blocks")));
         unname_solids(&mut v);

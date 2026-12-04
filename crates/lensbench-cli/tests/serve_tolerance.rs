@@ -54,7 +54,9 @@ fn tolerance_serve() {
         r3["terms"].as_array().unwrap().len(),
         2 * r2["terms"].as_array().unwrap().len()
     );
-    assert!(lensbench_engine::call("tolerance", &json!({"dist": "foo"}), None).is_err());
+    assert!(lensbench_engine::Session::new()
+        .call("tolerance", &json!({"dist": "foo"}), None)
+        .is_err());
 }
 
 /// 進み具合・停止・中断は、処理している要求を待たずに別のスレッド（TCP の別の接続）から答える

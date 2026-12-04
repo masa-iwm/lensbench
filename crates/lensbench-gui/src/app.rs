@@ -83,8 +83,8 @@ use crate::split;
 use crate::theme::{self, Look, Mode};
 use crate::tour::{Args, Step, Tour};
 use crate::worker::{
-    get_param, into_params, load_file, AnalyzeReq, Call, CatOp, Done, GetReq, LayoutReq, Tag,
-    TraceReq, Worker,
+    get_param, into_params, load_file, AnalyzeReq, Call, CatOp, Done, Engine, GetReq, LayoutReq,
+    Tag, TraceReq, Worker,
 };
 
 /// 覚えておく好み（次に開いたときも使う）。開いていた文書と画面の様子は [`Session`] に分ける
@@ -1502,7 +1502,7 @@ impl App {
         theme::apply(&cc.egui_ctx, &s.look);
         crate::widgets::a11y::install(&cc.egui_ctx);
         s.cad_store.apply();
-        let (worker, preview) = make_workers(cc);
+        let (worker, preview) = make_workers(cc, lensbench_engine::global());
         let lay = ses
             .layout
             .take()
@@ -1583,7 +1583,7 @@ impl App {
         // serve --gui の窓: 同じプロセスの serve の gui_open を受ける
         #[cfg(not(target_arch = "wasm32"))]
         if args.serve {
-            App::accept_gui_open(&cc.egui_ctx);
+            App::accept_gui_open(&cc.egui_ctx, app.c.worker.engine());
         }
         if let Some(p) = reopen
             .as_ref()
@@ -2394,13 +2394,13 @@ impl Core {
             ses,
             bundled_refresh: false,
             samples: menus::samples(args),
+            #[cfg(not(target_arch = "wasm32"))]
+            follow_rev: worker.engine().rev(),
+            #[cfg(target_arch = "wasm32")]
+            follow_rev: 0,
             worker,
             preview,
             load_stale: false,
-            #[cfg(not(target_arch = "wasm32"))]
-            follow_rev: lensbench_engine::session::global().rev(),
-            #[cfg(target_arch = "wasm32")]
-            follow_rev: 0,
             following: false,
             serve_hist: Default::default(),
             pending_undo: None,
@@ -2535,13 +2535,13 @@ fn load_settings(cc: &eframe::CreationContext<'_>, args: &Args) -> (Settings, Se
     (s, ses)
 }
 
-/// 計算の順番待ち（本体と下書き）
-fn make_workers(cc: &eframe::CreationContext<'_>) -> (Worker, Worker) {
+/// 計算の順番待ち（本体と下書き）。計算の場 e は入口が決めて渡す（1 文書なので serve --gui と同じプロセスで共通の場）
+fn make_workers(cc: &eframe::CreationContext<'_>, e: &Engine) -> (Worker, Worker) {
     let ctx = cc.egui_ctx.clone();
     let ctx2 = cc.egui_ctx.clone();
     (
-        Worker::new(None, move || ctx.request_repaint()),
-        Worker::preview(move || ctx2.request_repaint()),
+        Worker::new(e.clone(), None, move || ctx.request_repaint()),
+        Worker::preview(e.clone(), move || ctx2.request_repaint()),
     )
 }
 

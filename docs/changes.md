@@ -9,6 +9,11 @@
 - 非順次の追跡を `lensbench_project::nsc` から新しいクレート `lensbench-nsc`（`lensbench_nsc`）へ移した。`use lensbench_project::nsc::…` は
   `use lensbench_nsc::…` に書き換える（中身・結果は同じ）。物の場面（`lensbench_project::scene`）と出来事の列（`lensbench_project::raypath`）は
   元のまま
+- serve の場: プロセスで共通の場を使う関数（`lensbench_engine::call`・`call_arrays`・`call_answer`・`request`・`preview_layout`・`preview`・
+  `catalog`・`browse`・`optimize_progress`・`optimize_cancel`・`tolerance_*`・`swap_*`）を消した。場の値のメソッド（`Session::call` など）を使い、
+  場は `Session::new()` で作るか、入口で `lensbench_engine::global()`（`&'static Arc<Session>` を返すようにした）から取って渡す
+- `lensbench_core::par::Ctx` に `glass_dirs`・`macro_dirs` を足した（構造体の式で作るコードは `..par::current()` を足す）。
+  `glass::with_default_dirs`・`zpl_solve::with_default_dirs`・`lensbench_engine::Scope`・`Session::with_scope`・`Session::enter` を足した
 
 ## v0.15.0 の後・v0.16.0 まで
 
