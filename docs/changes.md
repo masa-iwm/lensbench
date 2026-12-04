@@ -17,6 +17,9 @@
 - serve の場: プロセスで共通の場を使う関数（`lensbench_engine::call`・`call_arrays`・`call_answer`・`request`・`preview_layout`・`preview`・
   `catalog`・`browse`・`optimize_progress`・`optimize_cancel`・`tolerance_*`・`swap_*`）を消した。場の値のメソッド（`Session::call` など）を使い、
   場は `Session::new()` で作るか、入口で `lensbench_engine::global()`（`&'static Arc<Session>` を返すようにした）から取って渡す
+- GUI の拡張の図の口（`lensbench_gui::ext::Analysis::figure`・`figure_params`、`ext::fig`・`Figure`・`FigureParams`、SDK の
+  `lensbench_sdk::gui::{fig, Figure, FigureParams}`）を消した。拡張の解析の図は解析の `Analysis::figure`（`lensbench_analysis::figure` の
+  図の記述）で返す。GUI・レポート・CLI の `--plot` が同じように描く
 - `lensbench_core::par::Ctx` に `glass_dirs`・`macro_dirs` を足した（構造体の式で作るコードは `..par::current()` を足す）。
   `glass::with_default_dirs`・`zpl_solve::with_default_dirs`・`lensbench_engine::Scope`・`Session::with_scope`・`Session::enter` を足した
 

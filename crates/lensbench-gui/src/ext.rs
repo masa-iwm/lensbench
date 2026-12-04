@@ -2,15 +2,9 @@
 //! 載せる。計算は解析の登録簿に足した拡張の解析（`lensbench_engine::register`）で、ここでは見せ方だけを登録する。
 //!
 //! 外のクレートは [`GuiExtensions`] で `lensbench_engine::Extensions` に見せ方を足し、[`crate::main_with`] に渡す
-//! （計算の登録と同じ値 1 つ）。図を描く部品は [`fig`]（色の図・色の表・視野の選び・干渉の図など）。
+//! （計算の登録と同じ値 1 つ）。図は計算の側の解析が作る図の記述（`Analysis::figure`）を描く。
 
-use serde_json::{Map, Value};
-
-/// 図を描く関数（ui、図の識別子、結果）。描けない結果なら false
-pub type Figure = fn(&mut egui::Ui, u64, &Value) -> bool;
-
-/// 図に要る引数を足す関数（引数の表、図で見せるか）
-pub type FigureParams = fn(&mut Map<String, Value>, bool);
+use serde_json::Value;
 
 /// 拡張の解析（[`Analysis::new`] から作る）
 #[derive(Clone, Copy)]
@@ -21,10 +15,6 @@ pub struct Analysis {
     pub(crate) label: &'static str,
     /// 視野・波長を選べるか（解析が `--field`・`--wave` を受けるか）
     pub(crate) select: bool,
-    /// 図を描く（描けない結果なら false。表で見せる）
-    pub(crate) figure: Option<Figure>,
-    /// 図に要る引数を足す（figure は図で見せるとき。利用者が与えた引数はそのまま残す）
-    pub(crate) figure_params: Option<FigureParams>,
     /// 設定のオブジェクトの欄（センサの設定など）
     pub(crate) object: Option<ObjectArg>,
 }
@@ -56,24 +46,12 @@ impl Analysis {
             cmd,
             label,
             select: false,
-            figure: None,
-            figure_params: None,
             object: None,
         }
     }
     /// 視野・波長を選べる（解析が `--field`・`--wave` を受ける）
     pub fn select(mut self, yes: bool) -> Self {
         self.select = yes;
-        self
-    }
-    /// 図を描く関数（描けない結果なら false。表で見せる）
-    pub fn figure(mut self, f: Figure) -> Self {
-        self.figure = Some(f);
-        self
-    }
-    /// 図に要る引数を足す関数
-    pub fn figure_params(mut self, f: FigureParams) -> Self {
-        self.figure_params = Some(f);
         self
     }
     /// 設定のオブジェクトの欄
@@ -310,48 +288,22 @@ pub fn get(cmd: &str) -> Option<Analysis> {
     with_table(|t| t.analyses.iter().find(|a| a.cmd == cmd).copied())
 }
 
-/// 図を描く部品（拡張の図に使う）
-pub mod fig {
-    pub use crate::figures::{
-        cmap, f64s, fig_height, heatmap, interference_grid, interference_view, pick_field, weak,
-        Cmap, Grid,
-    };
-    pub use crate::i18n::{tr, trf};
-    pub use crate::plot_tools::nav as plot_nav;
-    pub use crate::plots::fmt_sig;
-    pub use crate::theme::series;
-    pub use egui;
-    pub use egui_plot;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
 
-    fn fig(_: &mut egui::Ui, _: u64, v: &Value) -> bool {
-        v["ok"] == true
-    }
-
     #[test]
     fn registered_analysis_is_listed_and_drawn() {
         let a = Analysis::new("toy-camera", "試しのカメラ")
             .select(true)
-            .figure(fig)
-            .figure_params(|m, figure| {
-                if figure {
-                    m.entry("grid").or_insert(json!(true));
-                }
-            })
             .object(
-                ObjectArg::new("sensor", "センサ", || {
-                    vec![
-                        json!({"name": "a.b", "type": "num", "default": 1.0, "unit": "", "doc": ""}),
-                    ]
-                })
-                .groups(&[("a.", "A")])
-                .file_name("s.json"),
-            );
+            ObjectArg::new("sensor", "センサ", || {
+                vec![json!({"name": "a.b", "type": "num", "default": 1.0, "unit": "", "doc": ""})]
+            })
+            .groups(&[("a.", "A")])
+            .file_name("s.json"),
+        );
         lensbench_engine::Extensions::new()
             .gui_analysis(a)
             .gui_translations(&[("Toy camera", "試しのカメラ")])
@@ -361,10 +313,6 @@ mod tests {
             .iter()
             .any(|a| a.0 == "toy-camera"));
         assert!(crate::layout::takes_sel("toy-camera"));
-        assert!(crate::figures::has_figure("toy-camera"));
-        let mut m = Map::new();
-        crate::figures::figure_params("toy-camera", &mut m, None, true);
-        assert_eq!(m["grid"], json!(true));
         let o = get("toy-camera").unwrap().object.unwrap();
         assert_eq!(crate::argform::object_specs(&o, None)[0].name, "a.b");
         assert_eq!(

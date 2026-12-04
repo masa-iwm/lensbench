@@ -189,9 +189,7 @@ pub mod cli {
 #[cfg(feature = "gui")]
 pub mod gui {
     pub use egui;
-    pub use lensbench_gui::ext::{
-        fig, Analysis, Detector, Figure, FigureParams, GuiExtensions, ObjectArg,
-    };
+    pub use lensbench_gui::ext::{Analysis, Detector, GuiExtensions, ObjectArg};
 
     /// 拡張を入れて GUI を起動する
     #[cfg(not(target_arch = "wasm32"))]

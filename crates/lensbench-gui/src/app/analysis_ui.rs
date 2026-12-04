@@ -628,10 +628,7 @@ impl Core {
             || cfg.field != before.field
             || cfg.wave != before.wave
             || (cfg.view != before.view
-                && (matches!(
-                    &*cfg.cmd,
-                    "spot" | "wavefront" | "interference" | "pop" | "pop-beam"
-                ) || crate::ext::get(&cfg.cmd).is_some_and(|a| a.figure_params.is_some())))
+                && (cfg.cmd == "spot" || crate::figures::needs_figure_params(&cfg.cmd)))
         {
             self.msgs.push(Msg::Analyze(id));
         }

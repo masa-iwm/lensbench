@@ -92,7 +92,7 @@ fn delta_text(vis: &egui::Visuals, now: f64, prev: Option<f64>) -> Option<(Strin
 }
 
 /// 有効数字 n 桁
-pub fn fmt_sig(x: f64, n: i32) -> String {
+pub(crate) fn fmt_sig(x: f64, n: i32) -> String {
     if x == 0.0 || !x.is_finite() {
         return fmt_num(x);
     }

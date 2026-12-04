@@ -9,15 +9,11 @@ use egui_plot::{Plot, PlotImage, PlotPoint};
 use lensbench_analysis::Typed;
 use serde_json::{json, Map, Value};
 
-use crate::i18n::tr;
 use crate::plots::fmt_sig;
 use crate::theme;
 
 /// 図を描ける解析（スポット・回折 MTF を含む）
 pub(crate) fn has_figure(cmd: &str) -> bool {
-    if let Some(a) = crate::ext::get(cmd) {
-        return a.figure.is_some();
-    }
     if crate::figure_view::has_figure(cmd) {
         return true;
     }
@@ -34,10 +30,6 @@ pub(crate) fn figure_params(
     cutoff: Option<f64>,
     figure: bool,
 ) {
-    if let Some(f) = crate::ext::get(cmd).and_then(|a| a.figure_params) {
-        f(m, figure);
-        return;
-    }
     if figure {
         if let Some(d) = lensbench_engine::analyses().get(cmd) {
             d.figure_params(m);
@@ -60,6 +52,15 @@ pub(crate) fn figure_params(
         }
         _ => {}
     }
+}
+
+/// 図で見せるときに設定を足す解析か（図と表を切り替えたら計算し直す）
+pub(crate) fn needs_figure_params(cmd: &str) -> bool {
+    let mut m = Map::new();
+    figure_params(cmd, &mut m, Some(100.0), true);
+    let mut t = Map::new();
+    figure_params(cmd, &mut t, Some(100.0), false);
+    m != t
 }
 
 /// 非順次の図で、レイアウト図に枝を描くために追い直す光源の光線の数
@@ -140,9 +141,6 @@ pub(crate) fn show(
     st: &mut FigState,
 ) -> bool {
     let v = out.v;
-    if let Some(a) = crate::ext::get(cmd) {
-        return a.figure.is_some_and(|f| f(ui, id, v));
-    }
     // 図の記述を作る解析（折れ線の図）は記述を描くだけ（レポート・CLI の --plot と同じ記述）
     if crate::figure_view::has_figure(cmd) {
         return crate::figure_view::show(ui, id, gen, cmd, out, prev, st);
@@ -158,17 +156,17 @@ pub(crate) fn show(
 // ------------------------------------------------------------------------------------- 色の表
 
 /// 色の表（図の記述と同じ表: GUI・SVG で同じ色）
-pub use lensbench_analysis::figure::Colormap as Cmap;
+pub(crate) use lensbench_analysis::figure::Colormap as Cmap;
 
 /// t（0〜1）の色
-pub fn cmap(c: Cmap, t: f64) -> Color32 {
+pub(crate) fn cmap(c: Cmap, t: f64) -> Color32 {
     let [r, g, b] = c.rgb(t);
     Color32::from_rgb(r, g, b)
 }
 
 /// 2 次元の値の格子（行 0 が上 = +y）。NaN は透明
 #[derive(Clone, Debug, PartialEq)]
-pub struct Grid {
+pub(crate) struct Grid {
     pub w: usize,
     pub h: usize,
     pub v: Vec<f64>,
@@ -178,7 +176,7 @@ pub struct Grid {
 
 impl Grid {
     /// 有限な値の最小・最大
-    pub fn range(&self) -> Option<(f64, f64)> {
+    pub(crate) fn range(&self) -> Option<(f64, f64)> {
         let mut r: Option<(f64, f64)> = None;
         for &x in self.v.iter().filter(|x| x.is_finite()) {
             r = Some(r.map_or((x, x), |(a, b)| (a.min(x), b.max(x))));
@@ -187,7 +185,7 @@ impl Grid {
     }
 
     /// 図の座標 (x, y) の値
-    pub fn at(&self, x: f64, y: f64) -> Option<f64> {
+    pub(crate) fn at(&self, x: f64, y: f64) -> Option<f64> {
         let [x0, x1, y0, y1] = self.extent;
         let ix = ((x - x0) / (x1 - x0) * self.w as f64).floor();
         let iy = ((y1 - y) / (y1 - y0) * self.h as f64).floor();
@@ -215,7 +213,7 @@ impl Grid {
     }
 
     /// 値を k 倍の細かさに双一次で補間する（4 つの隣が有限な所だけ。干渉縞を滑らかに）
-    pub fn upsample(&self, k: usize) -> Grid {
+    pub(crate) fn upsample(&self, k: usize) -> Grid {
         if k <= 1 || self.w < 2 || self.h < 2 {
             return self.clone();
         }
@@ -258,7 +256,7 @@ impl Grid {
 
 /// 格子を色の図で描く（軸・拡大・ホバーで値）。lo・hi は色の範囲
 #[allow(clippy::too_many_arguments)]
-pub fn heatmap(
+pub(crate) fn heatmap(
     ui: &mut Ui,
     salt: impl std::hash::Hash + std::fmt::Debug,
     g: &Grid,
@@ -383,13 +381,8 @@ fn colorbar(ui: &mut Ui, c: Cmap, lo: f64, hi: f64, height: f32) {
     });
 }
 
-/// 図の高さ（パネルの残りから）
-pub fn fig_height(ui: &Ui, reserve: f32) -> f32 {
-    (ui.available_height() - reserve).clamp(160.0, 560.0)
-}
-
 /// 数の並び（数でない要素は NaN）
-pub fn f64s(v: &Value) -> Vec<f64> {
+pub(crate) fn f64s(v: &Value) -> Vec<f64> {
     v.as_array()
         .map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect())
         .unwrap_or_default()
@@ -431,38 +424,8 @@ impl Default for FigState {
     }
 }
 
-/// 視野の選び（全視野の結果のとき）。選んだ項目の位置を返す。選びは画面の一時データに持つ
-/// （拡張の解析の図から）
-pub fn pick_field(ui: &mut Ui, id: u64, what: &str, items: &[Value]) -> usize {
-    let key = ui.make_persistent_id(("fig-field", id, what));
-    let mut k: usize = ui.ctx().data_mut(|d| *d.get_temp_mut_or(key, 0usize));
-    let fields: Vec<usize> = items
-        .iter()
-        .enumerate()
-        .map(|(i, it)| it["field"].as_u64().map_or(i + 1, |f| f as usize))
-        .collect();
-    pick_in(ui, &mut k, &fields);
-    ui.ctx().data_mut(|d| d.insert_temp(key, k));
-    k
-}
-
-/// 視野の選び（k を書き換える。範囲の外なら 0 に戻す）。fields は項目ごとの視野の番号
-fn pick_in(ui: &mut Ui, k: &mut usize, fields: &[usize]) {
-    let fname = crate::plots::field_namer(ui);
-    if *k >= fields.len() {
-        *k = 0;
-    }
-    if fields.len() > 1 {
-        ui.horizontal_wrapped(|ui| {
-            for (i, &f) in fields.iter().enumerate() {
-                ui.selectable_value(k, i, fname(f));
-            }
-        });
-    }
-}
-
 /// 小さい薄い字
-pub fn weak(ui: &Ui, s: impl Into<String>) -> RichText {
+pub(crate) fn weak(ui: &Ui, s: impl Into<String>) -> RichText {
     RichText::new(s.into())
         .small()
         .color(theme::weak_text(ui.visuals()))
@@ -511,54 +474,6 @@ pub(crate) fn interferogram(g: &Grid, f: &FringeCfg) -> Grid {
         }
     }
     out
-}
-
-// ------------------------------------------------------------------------------------- 干渉（interference・拡張の干渉の図）
-
-/// 干渉の JSON（interference と同じ形: nx・ny・grid（番号 j·nx + i、j = 0 が下）・mode・pupil_min・pupil_step・
-/// top_left_pixel_center_mm・pixel_mm）から格子を作る（行 0 = 上）。座標は mm（瞳上の縞は正規化瞳座標）
-pub fn interference_grid(v: &Value) -> Option<Grid> {
-    let im = lensbench_engine::defs::figs::interference_image(v, true)?;
-    Some(Grid {
-        w: im.w,
-        h: im.h,
-        v: im.values,
-        extent: im.extent,
-    })
-}
-
-/// 干渉の図（[`interference_grid`] の形の JSON）。info は図の上の説明、gray_intensity は強度を白黒にするか。
-/// 格子が無ければ false
-pub fn interference_view(
-    ui: &mut Ui,
-    salt: impl std::hash::Hash + std::fmt::Debug,
-    v: &Value,
-    info: &str,
-    gray_intensity: bool,
-) -> bool {
-    let Some(im) = lensbench_engine::defs::figs::interference_image(v, gray_intensity) else {
-        return false;
-    };
-    let q = v["quantity"].as_str().unwrap_or("intensity").to_string();
-    ui.label(weak(ui, info)).on_hover_text(tr(
-        "Set the quantity, configurations, delay and so on in ⚙ Settings (same arguments as the CLI subcommand)",
-    ));
-    let pupil = v["mode"].as_str() == Some("pupil");
-    let (xl, yl) = if pupil {
-        (tr("Pupil x"), tr("Pupil y"))
-    } else {
-        ("x [mm]", "y [mm]")
-    };
-    let [lo, hi] = im.range;
-    let (c, h) = (im.colors, fig_height(ui, 8.0));
-    let g = Grid {
-        w: im.w,
-        h: im.h,
-        v: im.values,
-        extent: im.extent,
-    };
-    heatmap(ui, ("ifr", salt), &g, c, lo, hi, (xl, yl, &q), h);
-    true
 }
 
 #[cfg(test)]

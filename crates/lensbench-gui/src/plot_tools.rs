@@ -56,7 +56,7 @@ fn pending_id(resp: &egui::Response) -> egui::Id {
 /// 右クリック＝メニュー（軸の範囲を数で決めるなど）。
 /// `free_axes` なら横軸・縦軸の目盛りの上の Ctrl（⌘）＋ホイールでその軸だけ拡大縮小し、
 /// 目盛りの上のドラッグでその軸だけ動かす（縦横比を固定した図は false）。egui_plot の既定の操作は切る
-pub fn nav<R>(
+pub(crate) fn nav<R>(
     ui: &mut Ui,
     plot: Plot,
     free_axes: bool,

@@ -58,29 +58,6 @@ fn fringes() {
 }
 
 #[test]
-fn interference_grids() {
-    // 2×2、j = 0 が下（y の小さい側）
-    let v = json!({
-        "mode": "detector", "quantity": "intensity", "nx": 2, "ny": 2,
-        "top_left_pixel_center_mm": [-0.5, 0.5], "pixel_mm": 1.0,
-        "grid": [1.0, 2.0, 3.0, null],
-    });
-    let g = interference_grid(&v).unwrap();
-    assert_eq!(g.extent, [-1.0, 1.0, -1.0, 1.0]);
-    assert_eq!(g.at(-0.5, 0.5), Some(3.0));
-    assert_eq!(g.at(0.5, 0.5), None);
-    assert_eq!(g.at(0.5, -0.5), Some(2.0));
-    let p = json!({
-        "mode": "pupil", "nx": 2, "ny": 2, "pupil_min": -0.5, "pupil_step": 1.0,
-        "grid": [0.0, 0.0, 1.0, 1.0],
-    });
-    let g = interference_grid(&p).unwrap();
-    assert_eq!(g.v, vec![1.0, 1.0, 0.0, 0.0]);
-    assert_eq!(g.extent, [-1.0, 1.0, -1.0, 1.0]);
-    assert!(interference_grid(&json!({ "nx": 2, "ny": 2 })).is_none());
-}
-
-#[test]
 fn colors() {
     assert_eq!(cmap(Cmap::Gray, 1.0), Color32::from_gray(255));
     assert_eq!(

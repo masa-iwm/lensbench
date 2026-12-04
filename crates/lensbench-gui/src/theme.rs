@@ -41,7 +41,7 @@ fn rgb(c: u32) -> Color32 {
 }
 
 /// 波長・視野の色（短い波長から。デザイン案の F・d・C と光線の色）
-pub fn series(i: usize) -> Color32 {
+pub(crate) fn series(i: usize) -> Color32 {
     const C: [u32; 8] = [
         0x4DB6FF, 0x8FD19E, 0xFF9F43, 0xFF7A6B, 0xC792EA, 0xF2C94C, 0x5FD7D7, 0xE6E9EE,
     ];

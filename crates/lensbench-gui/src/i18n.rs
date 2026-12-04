@@ -131,7 +131,7 @@ thread_local! {
 }
 
 /// 今の言語の文字列
-pub fn tr(en: &'static str) -> &'static str {
+pub(crate) fn tr(en: &'static str) -> &'static str {
     if !is_ja() {
         return en;
     }
@@ -153,7 +153,7 @@ pub fn tr(en: &'static str) -> &'static str {
 
 /// 今の言語の文字列の穴を引数で埋める。英語（鍵）は `{}` を順に、訳は `{}`（順に）か `{0}`・`{1}`…（引数の位置。
 /// 語順の違う言語で入れ替える）で書く
-pub fn trf(en: &'static str, args: &[&dyn std::fmt::Display]) -> String {
+pub(crate) fn trf(en: &'static str, args: &[&dyn std::fmt::Display]) -> String {
     fill(tr(en), args)
 }
 
