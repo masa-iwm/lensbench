@@ -37,7 +37,11 @@ pub mod plugin {
 
 /// 解析（CLI のサブコマンド・serve の analyze・GUI の解析）
 pub mod analysis {
-    pub use lensbench_analysis::{Analysis, Cx, Meta, Param, ParamTy, Saved, Source, Variant};
+    /// 図の記述（`Analysis::figure` が返す。GUI・レポート・CLI の `--plot` が同じように描く）
+    pub use lensbench_analysis::figure;
+    pub use lensbench_analysis::{
+        read_json, Analysis, Cx, Meta, Param, ParamTy, Saved, Source, Variant,
+    };
 }
 
 /// 系（読むだけ）と、プロジェクトからの展開

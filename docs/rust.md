@@ -39,6 +39,8 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
 - 2 つの拡張を `merge` すると、同じ名前のもの（解析・検出器・プラグイン・面と形と光源のモデル・材料のカタログ・膜の一覧と中の膜・カタログと膜の拡張子）は誤りになる
   （置き換えるときは後の方に `.replacing()`）。`Extensions::named(..)` の名前は誤りの文にだけ使い、サブコマンドなど
   利用者に見える名前には入らない。
+- 解析の図は `Analysis::figure` で図の記述（`lensbench_sdk::analysis::figure` の `Figure`・`View`・`Panel`・`Series`・`Image`・`Bars`・`Text` など）を返す。
+  GUI の解析の窓・レポート（`report --analyses`）・CLI の `--plot`・serve と Python の `figure` が同じ図を描く（GUI 側に図を描くコードは要らない）。
 - 足し忘れは `lensbench_sdk::check(&ext)` で見つかる（GUI の見せ方の無い解析・欄の無い検出器・反転の約束を守らない面・勾配が矢高の差分と合わない形・約束を守らない材料）。
   試験で呼ぶ。
 - **約束の型** は `lensbench-sdk` が再輸出するものだけ（一覧は `crates/lensbench-sdk/API.txt`）。各クレートのほかの

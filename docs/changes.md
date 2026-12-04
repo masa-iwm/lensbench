@@ -14,6 +14,8 @@
   約 3.5 倍の時間がかかる
 
 ### Rust の API
+- SDK の `lensbench_sdk::analysis` に図の記述 `figure`（`lensbench_analysis::figure`）と `read_json` を足した（壊れる変更ではない）。拡張の解析は
+  `Analysis::figure` で図を返せる
 - `lensbench_core::par::Ctx` に `exact_pupil` を足した（`with_exact_pupil`）。構造体の式で作っているコードは `..current()` などで補う
 - 非順次の追跡を `lensbench_project::nsc` から新しいクレート `lensbench-nsc`（`lensbench_nsc`）へ移した。`use lensbench_project::nsc::…` は
   `use lensbench_nsc::…` に書き換える（中身・結果は同じ）。物の場面（`lensbench_project::scene`）と出来事の列（`lensbench_project::raypath`）は
