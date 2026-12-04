@@ -277,23 +277,48 @@ pub(crate) fn pupil_shift(j: &[[f64; 2]; 2], lam: f64, dir: usize) -> (f64, f64)
     }
 }
 
-/// 視野 field の回折 MTF の求積の点数（n、None なら波長 w（None は全波長）ごとの自動の値の最大）が
-/// `Tuning::auto_fft_n` を超えるか。超える点は求積・補間の格子で 1 点あたり数百 MB〜1.5 GB ほど使うので、掃引
-/// （[`crate::sweep`]）は点を並列にせず 1 点ずつ求める（1 点の中は並列）。傾きを見積もれない点は超えないとする
-pub(crate) fn heavy_points(
+/// 回折 MTF の 1 波長が使うメモリの見積もり [バイト]（求積の点数 n、FFT の道なら瞳の標本も）。
+/// 補間の格子は n まで育ち、格子と確かめの直接追跡で n² あたり約 [`WAVE_BYTES_PER_POINT`] バイト使う（O5 の視野 1 で
+/// n = 2048 が 0.34 GB、4096 が 1.2〜1.4 GB を測った）。FFT の道は加えて瞳の標本 ns²（ns = 2n を
+/// `Tuning::fft_min`〜`Tuning::fft_max` に収めたもの）の OPD・位相因子の行
+pub(crate) fn wave_bytes(n: usize, fft: bool) -> u64 {
+    use lensbench_core::mem::size;
+    let n2 = (n * n) as u64;
+    let ns = (2 * n).clamp(T.fft_min, T.fft_max) as u64;
+    WAVE_BYTES_PER_POINT * n2
+        + if fft {
+            ns * ns * (size::F64 + size::C64)
+        } else {
+            0
+        }
+}
+
+/// [`wave_bytes`] の n² あたりのバイト数（補間の格子・確かめの直接追跡の光線。実測から）
+const WAVE_BYTES_PER_POINT: u64 = 72;
+
+/// 視野 field の回折 MTF 1 点（掃引の 1 点）が使うメモリの見積もり [バイト]。波長（w None は全波長）は並列に
+/// 求めるので和をとる。求積の点数 n が None なら波長ごとに OPD の傾きから自動の値（[`mtf_points`]）を見積もり、
+/// 見積もれない波長は数えない。掃引（[`crate::sweep`]）はこれから同時に求める点の数を決める
+/// （[`lensbench_core::par::map_within`]）
+pub(crate) fn point_bytes(
     s: &System,
     field: FieldSel,
     w: Option<usize>,
     n: Option<usize>,
-) -> bool {
-    match n {
-        Some(n) => n > T.auto_fft_n,
-        None => {
-            let ws: Vec<usize> = w.map_or_else(|| (0..s.wavelengths.len()).collect(), |w| vec![w]);
-            ws.into_iter()
-                .any(|wi| opd_slope_max(s, field, wi).is_ok_and(|g| mtf_points(g) > T.auto_fft_n))
-        }
-    }
+    nfreq: usize,
+) -> u64 {
+    let ws: Vec<usize> = w.map_or_else(|| (0..s.wavelengths.len()).collect(), |w| vec![w]);
+    ws.into_iter()
+        .filter_map(|wi| {
+            let (n, auto) = match n {
+                Some(n) => (n, false),
+                None => (mtf_points(opd_slope_max(s, field, wi).ok()?), true),
+            };
+            // FFT に切り替わるかは [`wave_otf`] の Auto と同じ条件
+            let fft = auto && n > T.auto_fft_n && nfreq >= T.auto_fft_freqs;
+            Some(wave_bytes(n, fft))
+        })
+        .sum()
 }
 
 /// 求積の点の数の目安を OPD の傾きの最大 g [波 / 半径] から決める: n = `Tuning::points_fac`·g +
@@ -397,9 +422,11 @@ fn wave_otf(
     let amp = (!wa.a.is_uniform()).then_some(&wa);
     let auto = n.is_none();
     let (n, first) = pupil_points(s, field, wi, n, fr)?;
-    if method == MtfMethod::Fft && !freqs.is_empty()
-        || method == MtfMethod::Auto && auto && n > T.auto_fft_n && freqs.len() >= T.auto_fft_freqs
-    {
+    let fft = method == MtfMethod::Fft && !freqs.is_empty()
+        || method == MtfMethod::Auto && auto && n > T.auto_fft_n && freqs.len() >= T.auto_fft_freqs;
+    // 配列を取る前にメモリの予算と比べる（確保に失敗して落ちる代わりに誤りで返す）
+    lensbench_core::mem::need(wave_bytes(n, fft), &format!("MTF pupil sampling {n}"))?;
+    if fft {
         return Ok((wave_otf_fft(s, field, wi, n, first, freqs, amp, fr)?, n));
     }
     let jm = fr.jacobian(s, field, wi)?;

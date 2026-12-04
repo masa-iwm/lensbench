@@ -35,9 +35,11 @@ pub mod code {
     pub const PUPIL_VIGNETTED: &str = "system.pupil_vignetted";
     /// 視野の光線が全部けられ（止まり）、像面に届く光線が無い（MTF・PSF・波面など。種類 invalid）
     pub const ALL_VIGNETTED: &str = "system.all_vignetted";
+    /// 解析の配列がメモリの予算（[`crate::mem`]、`--max-memory`）を超える（種類 invalid）
+    pub const MEMORY: &str = "resource.memory";
 
     /// 符号の一覧（docs・試験で使う）
-    pub const ALL: [&str; 9] = [
+    pub const ALL: [&str; 10] = [
         FILE_NOT_FOUND,
         IS_FOLDER,
         GLASS_NOT_FOUND,
@@ -47,6 +49,7 @@ pub mod code {
         BAD_ARGUMENT,
         PUPIL_VIGNETTED,
         ALL_VIGNETTED,
+        MEMORY,
     ];
 }
 

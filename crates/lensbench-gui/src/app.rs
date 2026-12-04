@@ -30,10 +30,12 @@ mod status;
 mod sys_copy;
 mod thermal_ui;
 mod tick;
+mod view_plane;
 use doc_loc::DocLoc;
 use panels::Panels;
 use result::AnaRes;
 use sys_copy::SysCopy;
+pub(crate) use view_plane::ViewPlane;
 mod ana_menu;
 mod analysis_ui;
 mod calc_panel;
@@ -108,6 +110,8 @@ pub(crate) struct Settings {
     pub cad_store: crate::cad_store::CadStore,
     /// 名前を付けて保存した解析の窓の設定
     pub ana_presets: Vec<layout::AnaPreset>,
+    /// 解析が使ってよいメモリ（[`lensbench_core::mem::parse`] の形。空なら環境変数 LENSBENCH_MAX_MEMORY、無ければ実メモリの半分）
+    pub max_memory: String,
 }
 
 impl Settings {
@@ -146,55 +150,6 @@ impl Settings {
     }
 }
 
-/// レイアウト図の見る面（serve の layout の plane）
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum ViewPlane {
-    #[default]
-    Yz,
-    Xz,
-    /// 光路に沿って展開した YZ 面の図
-    Unfold,
-    /// 3D 表示
-    #[serde(rename = "3d")]
-    D3,
-}
-
-impl ViewPlane {
-    pub(crate) const ALL: [ViewPlane; 4] = [
-        ViewPlane::Yz,
-        ViewPlane::Xz,
-        ViewPlane::Unfold,
-        ViewPlane::D3,
-    ];
-
-    /// serve の layout の plane
-    pub(crate) fn view(self) -> lensbench_engine::layout::View {
-        use lensbench_engine::layout::View;
-        match self {
-            ViewPlane::Yz | ViewPlane::Unfold => View::YZ,
-            ViewPlane::Xz => View::XZ,
-            ViewPlane::D3 => View::D3,
-        }
-    }
-    /// 図の縦の軸の名前
-    pub(crate) fn vert(self) -> &'static str {
-        match self {
-            ViewPlane::Xz => "x",
-            _ => "y",
-        }
-    }
-    /// 見る面の選択の表示
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            ViewPlane::Yz => "YZ",
-            ViewPlane::Xz => "XZ",
-            ViewPlane::Unfold => tr("Unfolded"),
-            ViewPlane::D3 => "3D",
-        }
-    }
-}
-
 impl Default for Settings {
     fn default() -> Self {
         Settings {
@@ -210,6 +165,7 @@ impl Default for Settings {
             os_titlebar: false,
             cad_store: Default::default(),
             ana_presets: Vec::new(),
+            max_memory: String::new(),
         }
     }
 }
@@ -2562,6 +2518,7 @@ fn load_settings(cc: &eframe::CreationContext<'_>, args: &Args) -> (Settings, Se
             }
         }
     }
+    crate::mem_setting::apply(&s.max_memory);
     // Web 版: ブラウザに残したフォルダのうち、消えたもの（残したファイルを消した後など）は外す
     #[cfg(target_arch = "wasm32")]
     crate::web_store::prune_dirs(&mut s.glass_dirs, &mut s.lens_dirs);

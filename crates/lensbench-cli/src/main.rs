@@ -58,8 +58,16 @@ struct Cli {
     /// Number of threads for tracing and analysis (1 runs serially; if omitted, LENSBENCH_THREADS, otherwise RAYON_NUM_THREADS on all cores). Results do not depend on the thread count
     #[arg(long, global = true)]
     threads: Option<usize>,
+    /// Memory the analyses may use: bytes, a size such as 8G or 512M, or a percentage of the physical memory such as 50% (if omitted, LENSBENCH_MAX_MEMORY, otherwise half of the physical memory). An analysis whose arrays would exceed it fails with the code resource.memory, and sweeps run fewer points at a time
+    #[arg(long = "max-memory", global = true, value_name = "SIZE", value_parser = parse_max_memory)]
+    max_memory: Option<String>,
     #[command(subcommand)]
     cmd: Cmd,
+}
+
+/// `--max-memory` の値を確かめる（[`lensbench_core::mem::parse`] の形。値はそのまま持ち、run は Python に渡す）
+fn parse_max_memory(s: &str) -> Result<String, String> {
+    lensbench_core::mem::parse(s).map(|_| s.to_string())
 }
 
 /// 系を読む解析の共通の引数（拡張のサブコマンドも `#[command(flatten)]` で使う、[`ext`]）
@@ -1408,6 +1416,11 @@ where
     if let Some((name, sub)) = m.subcommand() {
         if let Some(a) = analyses().get(name).cloned() {
             let threads = m.try_get_one::<usize>("threads").ok().flatten().copied();
+            let max_memory = m
+                .try_get_one::<String>("max_memory")
+                .ok()
+                .flatten()
+                .cloned();
             let cmd = analysis_cmd::parse(a.as_ref(), sub).map_err(|x| {
                 // clap が「error: 」を付けるので、種類の前置きを付けない文（訳す）
                 let m = lensbench_core::i18n::tr(&String::from(x));
@@ -1415,6 +1428,7 @@ where
             })?;
             return Ok(Cli {
                 threads,
+                max_memory,
                 cmd: Cmd::Analysis(Box::new(cmd)),
             });
         }
@@ -1448,11 +1462,17 @@ pub fn main() -> ExitCode {
     let cli = parse_cli(argv).unwrap_or_else(|e| clap_ja::fail(e));
     #[cfg(not(target_arch = "wasm32"))]
     coat_remote::install();
-    // run はスレッド数を自分では使わず、起動する Python に渡す
+    // run はスレッド数・メモリの上限を自分では使わず、起動する Python に渡す
     if let Cmd::Run(a) = &cli.cmd {
+        if let Some(m) = &cli.max_memory {
+            std::env::set_var("LENSBENCH_MAX_MEMORY", m);
+        }
         return run::finish(a, cli.threads);
     }
     glass_dirs::init_from_env();
+    if let Some(m) = &cli.max_memory {
+        lensbench_core::mem::set_default_budget(lensbench_core::mem::parse(m).ok().flatten());
+    }
     match lensbench_core::with_threads(cli.threads, || run(cli)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

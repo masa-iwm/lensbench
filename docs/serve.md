@@ -31,7 +31,8 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 - 1 つの要求の配列の合計は `--max-request-bytes`（既定 2 GiB）まで。形の積があふれるもの・上限を超えるものは確保の前に断り、接続を閉じる
 - システムは 1 プロセスに 1 つ。システムを変える要求（`load`・`set`・`edit`・`undo` など）は 1 つずつ順に処理し、読むだけの要求（`get`・`surface`・`analyze`・`trace`・`layout` など）は複数の接続から並行に処理する。
   `optimize`・`tolerance`・`swap`・`zoom` は始めたときのシステムで回し、その間も他の要求を止めない（これらどうしは 1 つずつ）。`optimize` の `apply` は、回している間にシステムが変わっていれば当てない（`notes` に出る）。別のシステムを並べて回すときはプロセスを分ける。
-  `--threads 1` で 1 プロセス 1 スレッド（結果はスレッド数によらない）
+  `--threads 1` で 1 プロセス 1 スレッド（結果はスレッド数によらない）。`--max-memory 4G` で解析が使ってよいメモリの上限
+  （プロセスで 1 つ。省略で環境変数 `LENSBENCH_MAX_MEMORY`、無ければ実メモリの半分。超える解析は `resource.memory` のエラー）
 - `--cfg`・`--state`・`--beam-path`・`--lens-catalog` は CLI と同じ（システムの読み方。`load` でも選べる）
 
 ### 書式
@@ -58,7 +59,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 計算のエラーには `data.kind`（`invalid` 値・構成が不正、`not_implemented` 対応していない機能、`io` 読込、`cancelled` 中断した）が付く（Python のクライアントは `RpcError.kind`）。
 機械で見分けるときは `data.code` を使う（文は表示の言語で変わる）。今ある符号: `file.not_found`（ファイルが無い）・`file.is_folder`（フォルダを渡した）・`glass.not_found`（ガラス・ガラスカタログが無い）・
 `project.state_not_found`（無い状態の名前）・`project.block_not_found`（無いブロックの id）・`catalog.lens_not_found`（カタログに無い品）・
-`argument.invalid`（構成・状態・経路の指定のエラー）・`system.pupil_vignetted`（瞳の光線が像面に届かず、MTF などで瞳の大きさを決められない）・`system.all_vignetted`（視野の光線が全部けられ、像面に届く光線が無い。全視野の解析ではその視野を注意 `field N: …` にして飛ばす）。符号の無いエラーの `code` は種類と同じ。
+`argument.invalid`（構成・状態・経路の指定のエラー）・`system.pupil_vignetted`（瞳の光線が像面に届かず、MTF などで瞳の大きさを決められない）・`system.all_vignetted`（視野の光線が全部けられ、像面に届く光線が無い。全視野の解析ではその視野を注意 `field N: …` にして飛ばす）・`resource.memory`（解析の配列がメモリの上限を超える。上限は `--max-memory`・環境変数 `LENSBENCH_MAX_MEMORY`、既定は実メモリの半分）。符号の無いエラーの `code` は種類と同じ。
 
 ### method
 

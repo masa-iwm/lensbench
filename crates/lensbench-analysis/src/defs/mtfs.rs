@@ -444,9 +444,14 @@ impl<'a> One<'a> {
         }
     }
 
-    /// Huygens は 1 点の中で並列に和をとり記憶も多いので、点を並列にしない
-    fn heavy(&self) -> bool {
-        self.method == MtfSource::Huygens
+    /// 掃引の 1 点のメモリの見積もり: Huygens は 1 点の中で並列に和をとり記憶も多いので、点を並列にしない。
+    /// 幾何 MTF は小さい
+    fn bytes(&self) -> u64 {
+        if self.method == MtfSource::Huygens {
+            sweep::ONE_AT_A_TIME
+        } else {
+            0
+        }
     }
 
     fn mtf(&self, s: &lensbench_core::System, f: FieldSel) -> Result<analysis::Mtf> {
@@ -635,8 +640,8 @@ impl Analysis for MtfFocus {
                         f,
                         &p.freqs,
                         &dz,
-                        // 重さは元の系で見る（像面をずらしても瞳の標本の数はほぼ同じ）
-                        analysis::heavy_points(s, f, w, p.n),
+                        // 見積もりは元の系で見る（像面をずらしても瞳の標本の数はほぼ同じ）
+                        analysis::point_bytes(s, f, w, p.n, p.freqs.len()),
                         |d, f| {
                             fft_mtf_part(
                                 d,
@@ -671,7 +676,7 @@ impl Analysis for MtfFocus {
                         p.axes,
                         p.polarization,
                     );
-                    sweep::through_focus_with(s, f, &p.freqs, &dz, one.heavy(), |d, f| {
+                    sweep::through_focus_with(s, f, &p.freqs, &dz, one.bytes(), |d, f| {
                         one.mtf(d, f)
                     })
                 }
@@ -823,7 +828,7 @@ impl Analysis for MtfField {
                 ax,
                 &h,
                 &p.freqs,
-                |d, f| analysis::heavy_points(d, f, w, p.n),
+                |d, f| analysis::point_bytes(d, f, w, p.n, p.freqs.len()),
                 |d, f| {
                     fft_mtf_part(
                         d,
@@ -860,7 +865,7 @@ impl Analysis for MtfField {
                     ax,
                     &h,
                     &p.freqs,
-                    |_, _| one.heavy(),
+                    |_, _| one.bytes(),
                     |d, f| one.mtf(d, f),
                 )
             }
@@ -1001,7 +1006,7 @@ impl Analysis for MtfMap {
                 s,
                 &pts,
                 &p.freqs,
-                |d, f| analysis::heavy_points(d, f, w, p.n),
+                |d, f| analysis::point_bytes(d, f, w, p.n, p.freqs.len()),
                 |d, f| fft_mtf_part(d, f, w, p.n, &p.freqs, p.axes, true, psf::OtfPart::Modulus),
             ),
             MtfSource::Fft => sweep::map_mtf(s, &pts, ws, p.n, &p.freqs, p.axes.core()),
@@ -1022,7 +1027,7 @@ impl Analysis for MtfMap {
                     p.axes,
                     p.polarization,
                 );
-                sweep::map_mtf_with(s, &pts, &p.freqs, |_, _| one.heavy(), |d, f| one.mtf(d, f))
+                sweep::map_mtf_with(s, &pts, &p.freqs, |_, _| one.bytes(), |d, f| one.mtf(d, f))
             }
         };
         let (xs, ys) = map_axes(s, &pts, cols);

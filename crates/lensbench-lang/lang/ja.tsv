@@ -5,6 +5,7 @@
 cancelled	中断しました
 
 # words used inside other messages
+MTF pupil sampling {n}	MTF の瞳の標本 {n}
 surface {}	面 {}
 . Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
  (catalogs not found or unreadable: {e}). Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	（見つからない・読めなかったカタログ: {e}）。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
@@ -3444,3 +3445,7 @@ Elements to draw (names such as lens1 or a block id; more than one allowed; all 
 Title in the title block (if omitted, the system name)	表題欄の題（省略でシステムの名前）
 Date in the title block (if omitted, today in UTC)	表題欄の日付（省略で今日、UTC）
 drawing: {e}	drawing: {e}
+{what} needs about {need} of memory (limit {limit}); reduce the sampling, or raise the limit (--max-memory)	{what} にメモリが約 {need} 要ります（上限 {limit}）。標本を減らすか、上限（--max-memory）を上げてください
+memory limit must be bytes, a size such as 8G or 512M, or a percentage such as 50% ({s})	メモリの上限はバイト数、8G・512M のような大きさ、50% のような割合で指定してください（{s}）
+memory limit {s}: the physical memory is unknown	メモリの上限 {s}: 実メモリの大きさが分かりません
+Memory the analyses may use: bytes, a size such as 8G or 512M, or a percentage of the physical memory such as 50% (if omitted, LENSBENCH_MAX_MEMORY, otherwise half of the physical memory). An analysis whose arrays would exceed it fails with the code resource.memory, and sweeps run fewer points at a time	解析が使ってよいメモリ: バイト数、8G・512M のような大きさ、または実メモリの割合（50% など）。省略すると LENSBENCH_MAX_MEMORY、無ければ実メモリの半分。配列がこれを超える解析は符号 resource.memory のエラーになり、掃引は同時に回す点を減らす

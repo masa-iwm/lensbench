@@ -4,7 +4,7 @@
 //! 起動するだけの薄い入口（スクリプトは `import lensbench` で lensbench-py を使う）。Python がなくても
 //! lensbench の他のコマンドは動く。
 //!
-//! - 渡す環境変数: LENSBENCH_GLASSCAT・LENSBENCH_COATINGS（OS のパス区切り）、LENSBENCH_THREADS、
+//! - 渡す環境変数: LENSBENCH_GLASSCAT・LENSBENCH_COATINGS（OS のパス区切り）、LENSBENCH_THREADS、LENSBENCH_MAX_MEMORY（`--max-memory`）、
 //!   LENSBENCH_OUT、LENSBENCH_LOG、LENSBENCH_RUN=1。Python 側は `lensbench.run_settings()` で読める
 //! - スクリプトの標準出力・標準エラーはそのまま画面に出し、--log があれば経過時間つきでファイルにも書く
 //! - 終了コードはスクリプトのもの。Python を起動できなければ 127

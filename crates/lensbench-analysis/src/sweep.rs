@@ -125,7 +125,7 @@ fn mtf_sweep(
     x: &[f64],
     freqs: &[f64],
     label: impl Fn(f64) -> String,
-    heavy: impl Fn(f64) -> bool + Sync + Send,
+    bytes: impl Fn(f64) -> u64 + Sync + Send,
     one: impl Fn(f64) -> Result<analysis::Mtf> + Sync + Send,
 ) -> MtfSweep {
     let nf = freqs.len();
@@ -136,16 +136,16 @@ fn mtf_sweep(
     let mut warnings = Vec::new();
     // 点ごとに独立（周波数が少ないと 1 点の中の並列（周波数×向き）だけではコアが余るので、点でも並列にする。値は同じ）。
     // ただし求積の点数が大きい点（収差の大きい系・大きくずらした像面）は 1 点で数百 MB〜1.5 GB ほど使い、点を並列にすると
-    // コアの数だけ掛かる（4 コアで 13 GB を超えて落ちた）。そういう点が 1 つでもあれば 1 点ずつ求める（1 点の中は並列）
-    let serial = x.len() > 1
-        && lensbench_core::par::map(x, |&xi| heavy(xi))
+    // コアの数だけ掛かる（4 コアで 13 GB を超えて落ちた）。点ごとの見積もりの最大から、メモリの予算に収まる数ずつ求める
+    let per = if x.len() > 1 {
+        lensbench_core::par::map(x, |&xi| bytes(xi))
             .into_iter()
-            .any(|h| h);
-    let ms: Vec<Result<analysis::Mtf>> = if serial {
-        x.iter().map(|&xi| one(xi)).collect()
+            .max()
+            .unwrap_or(0)
     } else {
-        lensbench_core::par::map(x, |&xi| one(xi))
+        0
     };
+    let ms: Vec<Result<analysis::Mtf>> = lensbench_core::par::map_within(x, per, |&xi| one(xi));
     for ((i, &xi), m) in x.iter().enumerate().zip(ms) {
         match m {
             Ok(m) => {
@@ -178,7 +178,8 @@ pub fn through_focus_mtf(
         freqs,
         |z| format!("shift {z}"),
         |z| {
-            defocus_shared(s, z, fb.as_ref()).is_ok_and(|d| analysis::heavy_points(&d, field, w, n))
+            defocus_shared(s, z, fb.as_ref())
+                .map_or(0, |d| analysis::point_bytes(&d, field, w, n, freqs.len()))
         },
         |z| {
             let d = defocus_shared(s, z, fb.as_ref())?;
@@ -187,14 +188,19 @@ pub fn through_focus_mtf(
     )
 }
 
+/// 掃引の 1 点の見積もり（[`through_focus_with`] などの bytes）で、点を 1 つずつ求める（1 点の中で並列に和をとり、
+/// メモリを予算いっぱいまで使いうる求め方。Huygens MTF）
+pub const ONE_AT_A_TIME: u64 = u64::MAX;
+
 /// [`through_focus_mtf`] の 1 点の MTF の求め方を与えるもの（Huygens MTF・幾何 MTF の Through Focus）: 像面をずらした系と視野で
-/// one を呼ぶ。heavy なら点を並列にしない（求め方だけで決まるので、ずらした系は作らない）
+/// one を呼ぶ。bytes は 1 点が使うメモリの見積もり [バイト]（どの点も同じとする。ずらした系は作らない）で、予算に
+/// 収まる数ずつ点を並列に求める（[`lensbench_core::par::map_within`]。[`ONE_AT_A_TIME`] は 1 点ずつ）
 pub fn through_focus_with(
     s: &System,
     field: FieldSel,
     freqs: &[f64],
     dz: &[f64],
-    heavy: bool,
+    bytes: u64,
     one: impl Fn(&System, FieldSel) -> Result<analysis::Mtf> + Sync + Send,
 ) -> MtfSweep {
     let fb = FocusBase::new(s);
@@ -202,7 +208,7 @@ pub fn through_focus_with(
         dz,
         freqs,
         |z| format!("shift {z}"),
-        |_| heavy,
+        |_| bytes,
         |z| {
             let d = defocus_shared(s, z, fb.as_ref())?;
             one(&d, field)
@@ -216,7 +222,7 @@ pub fn field_mtf_with(
     axis: FieldAxis,
     h: &[f64],
     freqs: &[f64],
-    heavy: impl Fn(&System, FieldSel) -> bool + Sync + Send,
+    bytes: impl Fn(&System, FieldSel) -> u64 + Sync + Send,
     one: impl Fn(&System, FieldSel) -> Result<analysis::Mtf> + Sync + Send,
 ) -> MtfSweep {
     let (s, warn) = without_vig(s);
@@ -224,7 +230,7 @@ pub fn field_mtf_with(
         h,
         freqs,
         |h| format!("field {h}"),
-        |h| heavy(&s, axis.sel(h)),
+        |h| bytes(&s, axis.sel(h)),
         |h| one(&s, axis.sel(h)),
     );
     r.warnings.splice(0..0, warn);
@@ -277,7 +283,7 @@ pub fn field_mtf(
         h,
         freqs,
         |h| format!("field {h}"),
-        |h| analysis::heavy_points(&s, axis.sel(h), w, n),
+        |h| analysis::point_bytes(&s, axis.sel(h), w, n, freqs.len()),
         |h| mtf_axes(&s, axis.sel(h), Waves::all_or(w), n, freqs, axes),
     );
     r.warnings.splice(0..0, warn);
@@ -304,13 +310,13 @@ pub fn field_grid(s: &System, wx: f64, wy: f64, nx: usize, ny: usize) -> (Vec<(f
     (pts, xs.len())
 }
 
-/// MTF Map: 視野の格子の点 pts（正規化視野）ごとの MTF（点 one、重い点 heavy）。tan・sag の x は点の番号。
+/// MTF Map: 視野の格子の点 pts（正規化視野）ごとの MTF（点 one、1 点のメモリの見積もり bytes [バイト]）。tan・sag の x は点の番号。
 /// ケラレ係数は使わない（MTF vs Field と同じ）
 pub fn map_mtf_with(
     s: &System,
     pts: &[(f64, f64)],
     freqs: &[f64],
-    heavy: impl Fn(&System, FieldSel) -> bool + Sync + Send,
+    bytes: impl Fn(&System, FieldSel) -> u64 + Sync + Send,
     one: impl Fn(&System, FieldSel) -> Result<analysis::Mtf> + Sync + Send,
 ) -> MtfSweep {
     let (s, warn) = without_vig(s);
@@ -326,7 +332,7 @@ pub fn map_mtf_with(
             let (x, y) = pts[k as usize];
             format!("field ({x}, {y})")
         },
-        |k| heavy(&s, at(k)),
+        |k| bytes(&s, at(k)),
         |k| one(&s, at(k)),
     );
     r.warnings.splice(0..0, warn);
@@ -347,7 +353,7 @@ pub fn map_mtf(
         s,
         pts,
         freqs,
-        |s, f| analysis::heavy_points(s, f, w, n),
+        |s, f| analysis::point_bytes(s, f, w, n, freqs.len()),
         |s, f| mtf_axes(s, f, Waves::all_or(w), n, freqs, axes),
     )
 }
@@ -812,25 +818,51 @@ mod tests {
     }
 
     #[test]
-    fn heavy_points_picks_strongly_aberrated_systems() {
+    fn point_bytes_grow_for_strongly_aberrated_systems() {
         // O5 は MTF が 1e-5 台まで落ちる収差の大きい系で、自動の求積の点数が上限 4096 になる（掃引の点を並列に
         // すると 1 点 1.5 GB ほどがコアの数だけ掛かった）。A0 はふつうの系
         let o5 = load_zmx("tests/surftypes_os/O5/system.zmx");
-        assert!(analysis::heavy_points(
-            &o5,
-            FieldSel::Index(0),
-            Some(o5.primary),
-            None
-        ));
-        assert!(analysis::heavy_points(&o5, FieldSel::Index(0), None, None));
-        assert!(!analysis::heavy_points(
-            &o5,
-            FieldSel::Index(0),
-            None,
-            Some(200)
-        ));
+        let f = FieldSel::Index(0);
+        let one = analysis::point_bytes(&o5, f, Some(o5.primary), None, 20);
+        assert!(one > lensbench_core::mem::GIB, "{one}");
+        // 波長は並列に求めるので全波長は和（O5 は 1 波長）
+        assert_eq!(
+            analysis::point_bytes(&o5, f, None, None, 20),
+            one * o5.wavelengths.len() as u64
+        );
+        assert!(
+            analysis::point_bytes(&o5, f, None, Some(200), 20) < 100 * lensbench_core::mem::MIB
+        );
         let a0 = load_zmx("tests/refs/A0/system.zmx");
-        assert!(!analysis::heavy_points(&a0, FieldSel::Index(0), None, None));
+        assert!(analysis::point_bytes(&a0, f, None, None, 20) < 100 * lensbench_core::mem::MIB);
+        // 予算 4 GB なら O5 の 1 波長の点は同時に 2 点まで（13 GB を超えて落ちた 4 点並列にしない）
+        lensbench_core::mem::with_budget(Some(4 * lensbench_core::mem::GIB), || {
+            assert!(lensbench_core::mem::parallel(one) <= 3);
+        });
+    }
+
+    /// 予算を超える MTF は配列を取る前に符号 resource.memory の誤り。掃引ではその点が注意になる
+    #[test]
+    fn mtf_over_the_budget_fails_with_the_memory_code() {
+        use lensbench_core::mem;
+        let o5 = load_zmx("tests/surftypes_os/O5/system.zmx");
+        let f = FieldSel::Index(0);
+        mem::with_budget(Some(256 * mem::MIB), || {
+            let e = analysis::mtf(&o5, f, Waves::One(o5.primary), None, &[0.0, 10.0]).unwrap_err();
+            assert_eq!(e.code(), lensbench_core::error::code::MEMORY);
+            assert!(e.english().contains("MTF pupil sampling 4096"), "{e}");
+            let r = through_focus_mtf(
+                &o5,
+                f,
+                Waves::One(o5.primary),
+                None,
+                &[10.0],
+                &[0.0, 0.01],
+                MtfAxes::default(),
+            );
+            assert_eq!(r.warnings.len(), 2, "{:?}", r.warnings);
+            assert!(r.warnings[0].contains("--max-memory"), "{:?}", r.warnings);
+        });
     }
 
     #[test]

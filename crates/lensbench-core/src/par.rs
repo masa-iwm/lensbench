@@ -1,5 +1,5 @@
 //! 並列の制御: 呼び出しごとのスレッド数と、計算の文脈（[`Ctx`]: 中断の印 [`CancelToken`]・まとめ追跡の切り替え・
-//! 拡張の表・ファイルの口）。
+//! 拡張の表・ファイルの口・メモリの予算）。
 //!
 //! 文脈は呼び出したスレッドに置き（[`with_cancel`]・[`with_batch`]）、このモジュールの並列は作業のスレッドへ引き継ぐ。
 //! プロセスの大域には置かないので、同じプロセスで同時に回る別の計算（GUI の下書き・serve の別の接続）に響かない。
@@ -174,6 +174,28 @@ pub fn map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync + Send) -> 
     }
 }
 
+/// [`map`] で、同時に回す要素の数をメモリの予算（[`crate::mem::parallel`]）で抑える。per は要素 1 つが（中の並列も
+/// 含めて）使うバイト数の見積もりの最大。予算に全部収まれば [`map`]、1 つずつしか収まらなければ逐次、その間は
+/// 収まる数ずつ並列に回す（結果は入力の順で、[`map`] と同じ値）。掃引（像面・視野の点ごとの解析）に使う
+pub fn map_within<T: Sync, R: Send>(
+    items: &[T],
+    per: u64,
+    f: impl Fn(&T) -> R + Sync + Send,
+) -> Vec<R> {
+    let k = crate::mem::parallel(per);
+    if k >= items.len() {
+        return map(items, f);
+    }
+    if k <= 1 {
+        return items.iter().map(f).collect();
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for c in items.chunks(k) {
+        out.extend(map(c, &f));
+    }
+    out
+}
+
 /// [`map`] の誤りを返す形: 誤りが出たら新しい要素を始めず、入力の順で最初に見つかった誤りを返す
 /// （並列では、誤りの後に始めなかった要素より前の要素の誤りが返ることもある）
 pub fn try_map<T: Sync, R: Send, E: Send>(
@@ -300,6 +322,8 @@ pub struct Ctx {
     pub progress: Option<ProgressFn>,
     /// 段のある数の作業の数え手（[`with_steps`]）。None は数えない
     pub steps: Option<Arc<Steps>>,
+    /// メモリの予算 [バイト]（[`crate::mem::with_budget`]）。None はプロセスの既定（[`crate::mem::default_budget`]）
+    pub mem: Option<u64>,
 }
 
 impl std::fmt::Debug for Ctx {
@@ -311,6 +335,7 @@ impl std::fmt::Debug for Ctx {
             .field("fs", &self.fs.as_ref().map(|_| "..."))
             .field("progress", &self.progress.as_ref().map(|_| "..."))
             .field("steps", &self.steps.as_ref().map(|s| s.stage))
+            .field("mem", &self.mem)
             .finish()
     }
 }
@@ -445,6 +470,20 @@ pub(crate) fn with_ext<R>(e: Arc<crate::ext::Ext>, f: impl FnOnce() -> R) -> R {
 /// 文脈で渡した拡張の表
 pub(crate) fn current_ext() -> Option<Arc<crate::ext::Ext>> {
     CTX.with(|x| x.borrow().ext.clone())
+}
+
+/// f をメモリの予算 bytes の下で回す（[`crate::mem::with_budget`]）
+pub(crate) fn with_mem<R>(bytes: u64, f: impl FnOnce() -> R) -> R {
+    let c = Ctx {
+        mem: Some(bytes),
+        ..current()
+    };
+    with_ctx(&c, f)
+}
+
+/// 文脈で渡したメモリの予算
+pub(crate) fn current_mem() -> Option<u64> {
+    CTX.with(|x| x.borrow().mem)
 }
 
 /// f をファイルの口 fs の下で回す（[`crate::vfs::with`]）

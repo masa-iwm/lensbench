@@ -19,8 +19,10 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-/// 表に置く光線の本数の上限（1 本およそ 210 バイト、上限で 110 MB ほど）。超えた分は表に置かずに毎回追う
-const MAX_RAYS: usize = 1 << 19;
+/// 表に置く光線の本数の上限（予算の表の分 [`crate::mem::cache_bytes`] / 1 本 [`crate::mem::size::RAY`]）。超えた分は表に置かずに毎回追う
+fn max_rays() -> usize {
+    (crate::mem::cache_bytes() / crate::mem::size::RAY) as usize
+}
 
 /// ずらす前の系で追った 1 回分（瞳座標の並びごと）
 struct Entry {
@@ -132,7 +134,7 @@ impl FocusShift {
             Some(t) => t,
             None => {
                 let t = Arc::new(fb.base.try_trace(field, px, py, Some(w), None, false)?);
-                if fb.count.fetch_add(px.len(), Ordering::Relaxed) + px.len() <= MAX_RAYS {
+                if fb.count.fetch_add(px.len(), Ordering::Relaxed) + px.len() <= max_rays() {
                     fb.rays.lock_ok().entry(key).or_default().push(Entry {
                         px: px.to_vec(),
                         py: py.to_vec(),

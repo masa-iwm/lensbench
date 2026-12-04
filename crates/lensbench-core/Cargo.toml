@@ -29,6 +29,10 @@ web-time = "1"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sys-locale = "0.3"
 
+# 実メモリの大きさ（メモリの予算の既定、mem.rs）の宣言だけのクレート
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] }
+
 [dev-dependencies]
 lensbench-analysis = { path = "../lensbench-analysis" }
 ciborium = "0.2"

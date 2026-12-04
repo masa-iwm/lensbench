@@ -44,6 +44,7 @@ pub mod landing;
 pub mod linalg;
 pub mod mech;
 mod media;
+pub mod mem;
 mod newton2;
 pub mod opd;
 pub mod par;
@@ -102,11 +103,12 @@ pub use error::{Error, Result};
 pub use par::with_threads;
 
 /// 環境変数から決める既定（CLI・GUI の起動・Python の import で呼ぶ。core のほかの所は環境変数を読まない）:
-/// スレッド数（LENSBENCH_THREADS、[`par::default_threads_from_env`]）、ガラスのフォルダ（LENSBENCH_GLASSCAT、
+/// スレッド数（LENSBENCH_THREADS、[`par::default_threads_from_env`]）、メモリの予算（LENSBENCH_MAX_MEMORY、[`mem`]）、ガラスのフォルダ（LENSBENCH_GLASSCAT、
 /// [`glass::set_default_dirs`]）、マクロのフォルダ（LENSBENCH_MACROS、[`zpl_solve::set_default_dirs`]）。フォルダは OS の
 /// パス区切りで並べる。消した環境変数が設定されていれば標準エラーに 1 回注意を出す
 pub fn init_from_env() {
     par::default_threads_from_env();
+    mem::default_budget_from_env();
     let dirs = |k: &str| {
         std::env::var_os(k)
             .map(|e| std::env::split_paths(&e).collect::<Vec<_>>())

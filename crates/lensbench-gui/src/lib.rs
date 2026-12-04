@@ -43,6 +43,7 @@ mod layout_rays;
 mod lens_data;
 mod mech_pupil;
 mod mech_table;
+mod mem_setting;
 mod missing_glass;
 #[cfg(not(target_arch = "wasm32"))]
 mod nsc_ghosts;

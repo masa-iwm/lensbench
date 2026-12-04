@@ -785,6 +785,19 @@ impl App {
                         "When off, the top bar acts as the title bar (drag to move, double-click to maximize, drag edges to resize)",
                     ));
             }
+            ui.horizontal(|ui| {
+                ui.label(tr("Memory for analyses"));
+                let ok = crate::mem_setting::apply(&self.c.s.max_memory);
+                let mut e = egui::TextEdit::singleline(&mut self.c.s.max_memory)
+                    .hint_text(lensbench_core::mem::show(lensbench_core::mem::default_budget()))
+                    .desired_width(80.0);
+                if !ok {
+                    e = e.text_color(ui.visuals().error_fg_color);
+                }
+                ui.add(e).on_hover_text(tr(
+                    "Memory the analyses may use: a size such as 8G or 512M, or a percentage of the physical memory such as 50%. Empty uses half of the physical memory. An analysis that would need more stops with an error, and sweeps run fewer points at a time",
+                ));
+            });
             ui.separator();
             ui.label(RichText::new(tr("Language")).small().color(weak));
             for l in Lang::ALL {
