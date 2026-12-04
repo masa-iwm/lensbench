@@ -547,21 +547,27 @@ impl Analysis for Psf {
         };
         let fl = fields(s, p.field)?;
         // 結果の表は像の点ごとに 1 行（JSON にすると 1 行が数百バイト）。像の格子を大きく与えたときは計算の配列より
-        // 大きくなるので、求める前にメモリの予算と比べる（1 視野の計算の分も足す）
+        // 大きくなるので、求める前にメモリの予算と比べる（1 視野の計算の分も足す。瞳の格子が自動なら最小の 64 で
+        // 見積もる: 自動の格子は残りの予算に合わせて小さくなる）
         let rows_n = (fl.len() * p.image * p.image) as u64;
+        let table = rows_n * PSF_ROW_BYTES;
         lensbench_core::mem::need(
-            rows_n * PSF_ROW_BYTES + psf::field_bytes(p.pupil, p.image),
+            table + psf::psf_bytes(p.pupil.unwrap_or(64), p.image),
             &format!("PSF result table of {rows_n} points"),
         )?;
+        // 計算（自動の瞳の格子・同時に求める視野の数）は表の分を引いた予算で
+        let rest = lensbench_core::mem::budget().saturating_sub(table);
         // 進み具合は視野 × 波長ごと
-        let rows = lensbench_core::par::with_steps("psf", steps_total(s, fl.len(), w), || {
-            if p.huygens {
-                fl.iter().map(|&i| one(i)).collect::<Result<Vec<_>>>()
-            } else {
-                // 同時に求める視野の数はメモリの予算で抑える
-                let per = psf::field_bytes(p.pupil, p.image);
-                lensbench_core::par::try_map_within(&fl, per, |&i| one(i))
-            }
+        let rows = lensbench_core::mem::with_budget(Some(rest), || {
+            lensbench_core::par::with_steps("psf", steps_total(s, fl.len(), w), || {
+                if p.huygens {
+                    fl.iter().map(|&i| one(i)).collect::<Result<Vec<_>>>()
+                } else {
+                    // 同時に求める視野の数はメモリの予算で抑える
+                    let per = psf::field_bytes(p.pupil, p.image);
+                    lensbench_core::par::try_map_within(&fl, per, |&i| one(i))
+                }
+            })
         })?;
         for (i, r) in skip_vignetted(rows, &mut warn)? {
             crate::huygens::push_device(&mut dev, r.device.as_deref());

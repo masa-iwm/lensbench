@@ -1160,3 +1160,22 @@ fn psf_result_table_is_on_the_budget() {
         "{e}"
     );
 }
+
+/// 瞳の格子が自動のとき、結果の表の判定は最小の格子で見積もり、計算は表の分を引いた予算で格子を選ぶ（予算が小さくても
+/// 既定の psf が通る）
+#[test]
+fn psf_default_runs_on_a_small_budget() {
+    let s = a0();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin();
+    for mib in [100, 200] {
+        let v = lensbench_core::mem::with_budget(Some(mib * lensbench_core::mem::MIB), || {
+            a.get("psf").unwrap().run_json(&cx, &json!({ "field": 1 }))
+        })
+        .unwrap_or_else(|e| panic!("{mib} MiB: {e}"));
+        assert!(
+            v["psf"].as_array().is_some_and(|p| !p.is_empty()),
+            "{mib} MiB"
+        );
+    }
+}
