@@ -5,6 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::wave;
+use super::{figs, figure_fns};
 use crate::gauss;
 use crate::registry::{Analysis, Cx, Meta};
 
@@ -109,6 +110,7 @@ pub(super) struct Gauss;
 impl Analysis for Gauss {
     type Params = GaussParams;
     type Output = GaussOut;
+    figure_fns!(GaussOut, figs::gauss);
     fn meta(&self) -> Meta {
         Meta {
             name: "gaussian-beam",

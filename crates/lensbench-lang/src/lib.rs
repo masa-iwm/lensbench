@@ -27,6 +27,48 @@ mod tests {
         lensbench_core::i18n::check_table(JA).unwrap_or_else(|e| panic!("lang/ja.tsv {e}"));
     }
 
+    /// Every text of the figure descriptions (`Text::new("…")`・`Text::with("…", …)` of lensbench-analysis) has
+    /// a line, and the slots are filled in the Japanese
+    #[test]
+    fn figure_texts_are_translated() {
+        let keys: std::collections::HashSet<&str> = JA
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .filter_map(|l| l.split_once('\t').map(|x| x.0))
+            .collect();
+        let src = [
+            include_str!("../../lensbench-analysis/src/defs/figs.rs"),
+            include_str!("../../lensbench-analysis/src/defs/mtfs.rs"),
+            include_str!("../../lensbench-analysis/src/figure.rs"),
+        ];
+        let mut n = 0;
+        for s in src {
+            for pat in ["Text::new(", "Text::with("] {
+                for (i, _) in s.match_indices(pat) {
+                    let rest = s[i + pat.len()..].trim_start();
+                    let Some(rest) = rest.strip_prefix('"') else {
+                        continue;
+                    };
+                    let k = &rest[..rest.find('"').expect("closing quote")];
+                    if k == "{}" {
+                        continue;
+                    }
+                    assert!(
+                        keys.contains(k),
+                        "lang/ja.tsv has no line for the figure text {k:?}"
+                    );
+                    n += 1;
+                }
+            }
+        }
+        assert!(n > 50, "only {n} figure texts found");
+        register();
+        assert_eq!(
+            lensbench_core::i18n::translate("Field {} tangential").replace("{}", "2"),
+            "視野 2 タンジェンシャル"
+        );
+    }
+
     #[test]
     fn registered_messages_are_translated() {
         register();

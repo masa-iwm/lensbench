@@ -5,16 +5,13 @@
 //! 波長は結果の画面が [`WAVES_UM`] に置く）。
 
 use egui::{Color32, Ui};
-use egui_plot::{Bar, BarChart, HLine, Legend, Line, LineStyle, Plot, PlotPoints};
-use egui_plot::{MarkerShape, PlotBounds, PlotPoint, Points, Text, VLine};
-use lensbench_analysis::defs::{
-    CoatCurveOut, CoatVs, FanOut, FieldCurvOut, FootprintOut, GaussOut, GridOut, LatOut, LongOut,
-    RelIllumOut, SeidelOut, SeidelRow, ShiftOut, VignettingOut, ZernikeFieldOut,
-};
+use egui_plot::{Bar, BarChart, Legend, Line, LineStyle, Plot, PlotPoints};
+use egui_plot::{MarkerShape, PlotBounds, PlotPoint, Points, Text};
+use lensbench_analysis::defs::{FootprintOut, GridOut, SeidelOut, SeidelRow};
 
 use crate::figures::{weak, Out};
 use crate::i18n::{tr, trf};
-use crate::plot_tools::{self, Series};
+use crate::plot_tools::{self};
 use crate::plots::fmt_sig;
 use crate::theme;
 
@@ -22,23 +19,7 @@ use crate::theme;
 pub(crate) const WAVES_UM: &str = "lensbench-waves-um";
 
 /// 収差図の解析
-pub(crate) const CMDS: &[&str] = &[
-    "ray-fan",
-    "opd-fan",
-    "pupil-fan",
-    "field-curvature",
-    "longitudinal",
-    "lateral-color",
-    "focal-shift",
-    "grid-distortion",
-    "seidel",
-    "zernike-field",
-    "footprint",
-    "relative-illumination",
-    "vignetting",
-    "gaussian-beam",
-    "coating-curve",
-];
+pub(crate) const CMDS: &[&str] = &["grid-distortion", "seidel", "footprint"];
 
 /// 収差図を描く。cmd が収差図でなければ None、描けない結果なら Some(false)
 pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, cmd: &str, out: Out<'_>) -> Option<bool> {
@@ -48,19 +29,9 @@ pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, cmd: &str, out: Out<'_>) -> O
         };
     }
     Some(match cmd {
-        "ray-fan" | "opd-fan" | "pupil-fan" => get!(FanOut).is_some_and(|v| fans(ui, id, cmd, &v)),
-        "field-curvature" => get!(FieldCurvOut).is_some_and(|v| field_curv(ui, id, &v)),
-        "longitudinal" => get!(LongOut).is_some_and(|v| longitudinal(ui, id, &v)),
-        "lateral-color" => get!(LatOut).is_some_and(|v| lateral(ui, id, &v)),
-        "focal-shift" => get!(ShiftOut).is_some_and(|v| focal_shift(ui, id, &v)),
         "grid-distortion" => get!(GridOut).is_some_and(|v| grid(ui, id, &v)),
         "seidel" => get!(SeidelOut).is_some_and(|v| seidel(ui, id, &v)),
-        "zernike-field" => get!(ZernikeFieldOut).is_some_and(|v| zernike_field(ui, id, &v)),
         "footprint" => get!(FootprintOut).is_some_and(|v| footprint(ui, id, &v)),
-        "relative-illumination" => get!(RelIllumOut).is_some_and(|v| rel_illum(ui, id, &v)),
-        "vignetting" => get!(VignettingOut).is_some_and(|v| vignetting(ui, id, &v)),
-        "gaussian-beam" => get!(GaussOut).is_some_and(|v| gauss(ui, id, &v)),
-        "coating-curve" => get!(CoatCurveOut).is_some_and(|v| coat_curve(ui, id, &v)),
         _ => return None,
     })
 }
@@ -87,19 +58,6 @@ impl Waves {
     }
 }
 
-/// 波長の凡例の行（waves は 1 始まりの番号）。note は後ろに添える説明
-fn wave_legend(ui: &mut Ui, ws: &Waves, waves: &[usize], note: Option<String>) {
-    ui.horizontal_wrapped(|ui| {
-        for &w in waves {
-            let (c, name) = ws.style(w);
-            ui.label(egui::RichText::new(format!("● {name}")).small().color(c));
-        }
-        if let Some(n) = note {
-            ui.label(weak(ui, n).small());
-        }
-    });
-}
-
 /// 有限な点だけの折れ線（NaN で線を切る）
 pub(crate) fn segments(x: &[f64], y: &[f64]) -> Vec<Vec<[f64; 2]>> {
     let mut out = vec![Vec::new()];
@@ -112,11 +70,6 @@ pub(crate) fn segments(x: &[f64], y: &[f64]) -> Vec<Vec<[f64; 2]>> {
     }
     out.retain(|s| !s.is_empty());
     out
-}
-
-/// 切れた線をつないだ点（カーソルの値を読む曲線）
-fn flat(segs: &[Vec<[f64; 2]>]) -> Vec<[f64; 2]> {
-    segs.iter().flatten().copied().collect()
 }
 
 /// 折れ線を描く（NaN で切れた線は同じ名前の続き）
@@ -150,250 +103,6 @@ pub(crate) fn row_height(ui: &Ui, rows: usize, min: f32) -> f32 {
     } else {
         300.0
     }
-}
-
-// ------------------------------------------------------------------------------------- 扇
-
-/// 横収差・OPD の扇: 視野ごとに 1 段、左が子午（値 対 Py）・右が球欠（値 対 Px）。縦軸は全部の段でそろえる
-fn fans(ui: &mut Ui, id: u64, cmd: &str, v: &FanOut) -> bool {
-    let ws = Waves::of(ui);
-    if v.fans.is_empty() {
-        return false;
-    }
-    let fname = crate::plots::field_namer(ui);
-    let mut fields: Vec<usize> = v.fans.iter().map(|f| f.field).collect();
-    fields.dedup();
-    let ymax = v
-        .fans
-        .iter()
-        .flat_map(|f| f.tangential.iter().chain(&f.sagittal))
-        .filter(|x| x.is_finite())
-        .fold(0.0_f64, |m, x| m.max(x.abs()));
-    let ymax = if ymax > 0.0 { ymax } else { 1.0 };
-    let unit = v.unit.clone();
-    let ylab = if cmd == "opd-fan" {
-        trf("OPD [{}]", &[&unit])
-    } else if cmd == "pupil-fan" {
-        trf("Pupil aberration [{}]", &[&unit])
-    } else {
-        trf("Ray error [{}]", &[&unit])
-    };
-    if !v.warnings.is_empty() {
-        ui.label(weak(ui, warn_text(&v.warnings)));
-    }
-    let mut wl: Vec<usize> = v.fans.iter().map(|f| f.wave).collect();
-    wl.sort();
-    wl.dedup();
-    wave_legend(ui, &ws, &wl, None);
-    let h = row_height(ui, fields.len(), 150.0);
-    for f in fields {
-        ui.label(fname(f));
-        ui.columns(2, |cols| {
-            for (k, ui) in cols.iter_mut().enumerate() {
-                let tan = k == 0;
-                let plot = Plot::new((cmd, id, f, k))
-                    .height(h)
-                    .include_x(-1.0)
-                    .include_x(1.0)
-                    .include_y(-ymax)
-                    .include_y(ymax)
-                    .x_axis_label(if tan {
-                        tr("Py (tangential)")
-                    } else {
-                        tr("Px (sagittal)")
-                    })
-                    .y_axis_label(ylab.clone());
-                plot_tools::show(ui, plot, "", |p, reg| {
-                    for r in v.fans.iter().filter(|r| r.field == f) {
-                        let (col, name) = ws.style(r.wave);
-                        let y = if tan { &r.tangential } else { &r.sagittal };
-                        let segs = segments(&r.p, y);
-                        let all: Vec<[f64; 2]> = segs.iter().flatten().copied().collect();
-                        reg.push(Series::new(name.clone(), col, &all));
-                        draw(p, segs, col, false, &name);
-                    }
-                });
-            }
-        });
-    }
-    true
-}
-
-// --------------------------------------------------------------------------- 像面湾曲・歪曲
-
-/// 像面湾曲（左: 焦点の z 対 視野、子午は実線・球欠は破線）と歪曲（右: % 対 視野）
-fn field_curv(ui: &mut Ui, id: u64, v: &FieldCurvOut) -> bool {
-    let ws = Waves::of(ui);
-    let kind = match v.distortion_kind {
-        lensbench_analysis::defs::DistKind::FTan => "f tan θ",
-        lensbench_analysis::defs::DistKind::FTheta => "f θ",
-    };
-    ui.label(weak(
-        ui,
-        trf(
-            "Maximum distortion {} % ({})",
-            &[&fmt_sig(v.max_distortion, 4), &kind],
-        ),
-    ));
-    if !v.warnings.is_empty() {
-        ui.label(weak(ui, warn_text(&v.warnings)));
-    }
-    let wl: Vec<usize> = v.waves.iter().map(|w| w.wave).collect();
-    wave_legend(
-        ui,
-        &ws,
-        &wl,
-        Some(tr("Solid: tangential, dashed: sagittal").to_string()),
-    );
-    let h = row_height(ui, 1, 200.0);
-    let unit = v.unit.clone();
-    ui.columns(2, |cols| {
-        let plot = Plot::new(("field-curvature", id, 0))
-            .height(h)
-            .include_x(0.0)
-            .include_y(0.0)
-            .x_axis_label(trf("Focus from the image surface [{}]", &[&unit]))
-            .y_axis_label(tr("Field"));
-        plot_tools::show_by_y(&mut cols[0], plot, "", |p, reg| {
-            for w in &v.waves {
-                let (col, name) = ws.style(w.wave);
-                let t = segments(&w.tangential, &v.field_value);
-                let s = segments(&w.sagittal, &v.field_value);
-                reg.push(Series::new(format!("{name} T"), col, &flat(&t)));
-                reg.push(Series::new(format!("{name} S"), col, &flat(&s)));
-                draw(p, t, col, false, &format!("{name} T"));
-                draw(p, s, col, true, &format!("{name} S"));
-            }
-        });
-        let plot = Plot::new(("field-curvature", id, 1))
-            .height(h)
-            .include_x(0.0)
-            .include_y(0.0)
-            .x_axis_label(tr("Distortion [%]"))
-            .y_axis_label(tr("Field"));
-        plot_tools::show_by_y(&mut cols[1], plot, "", |p, reg| {
-            for w in &v.waves {
-                let (col, name) = ws.style(w.wave);
-                let segs = segments(&w.distortion, &v.field_value);
-                reg.push(Series::new(name.clone(), col, &flat(&segs)));
-                draw(p, segs, col, false, &name);
-            }
-        });
-    });
-    true
-}
-
-// ------------------------------------------------------------------------------------- 縦収差
-
-/// 縦収差: 横軸は像面からの距離、縦軸は正規化瞳の高さ
-fn longitudinal(ui: &mut Ui, id: u64, v: &LongOut) -> bool {
-    let ws = Waves::of(ui);
-    if !v.warnings.is_empty() {
-        ui.label(weak(ui, warn_text(&v.warnings)));
-    }
-    let wl: Vec<usize> = v.waves.iter().map(|w| w.wave).collect();
-    wave_legend(ui, &ws, &wl, None);
-    let h = row_height(ui, 1, 200.0);
-    let plot = Plot::new(("longitudinal", id))
-        .height(h)
-        .include_x(0.0)
-        .include_y(0.0)
-        .include_y(1.0)
-        .x_axis_label(trf("Longitudinal aberration [{}]", &[&v.unit]))
-        .y_axis_label(tr("Pupil height (normalized)"));
-    plot_tools::show_by_y(ui, plot, "", |p, reg| {
-        for w in &v.waves {
-            let (col, name) = ws.style(w.wave);
-            let segs = segments(&w.z, &v.zones);
-            reg.push(Series::new(name.clone(), col, &flat(&segs)));
-            draw(p, segs, col, false, &name);
-        }
-    });
-    true
-}
-
-// --------------------------------------------------------------------------------- 倍率色収差
-
-/// 倍率色収差: 横軸は視野、縦軸は主波長との像高の差。エアリー半径を破線で
-fn lateral(ui: &mut Ui, id: u64, v: &LatOut) -> bool {
-    let ws = Waves::of(ui);
-    if v.airy.is_finite() {
-        ui.label(weak(
-            ui,
-            trf(
-                "Dashed lines: Airy radius ±{} {}",
-                &[&fmt_sig(v.airy, 3), &v.unit],
-            ),
-        ));
-    }
-    if !v.warnings.is_empty() {
-        ui.label(weak(ui, warn_text(&v.warnings)));
-    }
-    let wl: Vec<usize> = v.waves.iter().map(|w| w.wave).collect();
-    wave_legend(ui, &ws, &wl, None);
-    let h = row_height(ui, 1, 200.0);
-    let weak_col = theme::weak_text(ui.visuals());
-    let plot = Plot::new(("lateral-color", id))
-        .height(h)
-        .include_x(0.0)
-        .include_y(0.0)
-        .x_axis_label(tr("Field"))
-        .y_axis_label(trf("Lateral color [{}]", &[&v.unit]));
-    plot_tools::show(ui, plot, "", |p, reg| {
-        if v.airy.is_finite() {
-            for s in [1.0, -1.0] {
-                p.hline(
-                    HLine::new("", s * v.airy)
-                        .color(weak_col)
-                        .style(LineStyle::Dashed { length: 4.0 }),
-                );
-            }
-        }
-        for w in &v.waves {
-            let (col, name) = ws.style(w.wave);
-            let segs = segments(&v.field_value, &w.d);
-            let all: Vec<[f64; 2]> = segs.iter().flatten().copied().collect();
-            reg.push(Series::new(name.clone(), col, &all));
-            draw(p, segs, col, false, &name);
-        }
-    });
-    true
-}
-
-// ------------------------------------------------------------------------------ 色の焦点ずれ
-
-/// 色の焦点ずれ: 横軸は波長、縦軸は主波長の近軸焦点からのずれ
-fn focal_shift(ui: &mut Ui, id: u64, v: &ShiftOut) -> bool {
-    ui.label(weak(
-        ui,
-        trf(
-            "Maximum focal shift range {} {} · diffraction-limited depth {} {}",
-            &[
-                &fmt_sig(v.range, 4),
-                &v.unit,
-                &fmt_sig(v.diffraction_depth, 4),
-                &v.unit,
-            ],
-        ),
-    ));
-    if !v.warnings.is_empty() {
-        ui.label(weak(ui, warn_text(&v.warnings)));
-    }
-    let h = row_height(ui, 1, 200.0);
-    let col = theme::series(0);
-    let plot = Plot::new(("focal-shift", id))
-        .height(h)
-        .include_y(0.0)
-        .x_axis_label(tr("Wavelength [µm]"))
-        .y_axis_label(trf("Focal shift [{}]", &[&v.unit]));
-    plot_tools::show(ui, plot, "µm", |p, reg| {
-        let segs = segments(&v.wavelengths, &v.shift);
-        let all: Vec<[f64; 2]> = segs.iter().flatten().copied().collect();
-        let name = tr("Focal shift").to_string();
-        reg.push(Series::new(name.clone(), col, &all));
-        draw(p, segs, col, false, &name);
-    });
-    true
 }
 
 // ------------------------------------------------------------------------------- グリッド歪曲
@@ -664,288 +373,12 @@ fn footprint(ui: &mut Ui, id: u64, v: &FootprintOut) -> bool {
     true
 }
 
-// --------------------------------------------------------------------------- 相対照度・けられ
-
-/// 相対照度（と実効 F 値をカーソルの値に）
-fn rel_illum(ui: &mut Ui, id: u64, v: &RelIllumOut) -> bool {
-    if !v.warnings.is_empty() {
-        ui.label(weak(ui, warn_text(&v.warnings)));
-    }
-    if v.transmission.is_some() {
-        ui.label(weak(
-            ui,
-            tr("Includes the coating and Fresnel transmission relative to the axis"),
-        ));
-    }
-    let h = row_height(ui, 1, 200.0);
-    let col = theme::series(0);
-    let plot = Plot::new(("relative-illumination", id))
-        .height(h)
-        .include_y(0.0)
-        .include_y(1.0)
-        .include_x(0.0)
-        .x_axis_label(tr("Field"))
-        .y_axis_label(tr("Relative illumination"));
-    plot_tools::show(ui, plot, "", |p, reg| {
-        let segs = segments(&v.field_value, &v.relative);
-        let all: Vec<[f64; 2]> = segs.iter().flatten().copied().collect();
-        let name = tr("Relative illumination").to_string();
-        reg.push(Series::new(name.clone(), col, &all));
-        draw(p, segs, col, false, &name);
-    });
-    true
-}
-
-/// けられずに通る光線の割合
-fn vignetting(ui: &mut Ui, id: u64, v: &VignettingOut) -> bool {
-    if !v.warnings.is_empty() {
-        ui.label(weak(ui, warn_text(&v.warnings)));
-    }
-    let h = row_height(ui, 1, 200.0);
-    let col = theme::series(1);
-    let plot = Plot::new(("vignetting", id))
-        .height(h)
-        .include_y(0.0)
-        .include_y(1.0)
-        .include_x(0.0)
-        .x_axis_label(tr("Field"))
-        .y_axis_label(tr("Unvignetted rays"));
-    plot_tools::show(ui, plot, "", |p, reg| {
-        let segs = segments(&v.field_value, &v.unvignetted);
-        let all: Vec<[f64; 2]> = segs.iter().flatten().copied().collect();
-        let name = tr("Unvignetted rays").to_string();
-        reg.push(Series::new(name.clone(), col, &all));
-        draw(p, segs, col, false, &name);
-    });
-    true
-}
-
-// ------------------------------------------------------------------------------ ガウスビーム
-
-/// 近軸ガウスビーム: 光軸に沿ったビームの半径（±）と、面の位置の縦線
-fn gauss(ui: &mut Ui, id: u64, v: &GaussOut) -> bool {
-    if let Some(last) = v.rows.last() {
-        ui.label(weak(
-            ui,
-            trf(
-                "Image: beam radius {} {} · waist {} {} · waist to image {} {} · divergence {} mrad",
-                &[
-                    &fmt_sig(last.size, 4),
-                    &v.unit,
-                    &fmt_sig(last.waist, 4),
-                    &v.unit,
-                    &fmt_sig(last.position, 4),
-                    &v.unit,
-                    &fmt_sig(last.divergence * 1e3, 4),
-                ],
-            ),
-        ));
-    }
-    if !v.warnings.is_empty() {
-        ui.label(weak(ui, warn_text(&v.warnings)));
-    }
-    let h = row_height(ui, 1, 200.0);
-    let col = theme::series(0);
-    let plot = Plot::new(("gaussian-beam", id))
-        .height(h)
-        .include_y(0.0)
-        .x_axis_label(trf("Position along the axis [{}]", &[&v.unit]))
-        .y_axis_label(trf("Beam radius [{}]", &[&v.unit]));
-    let weak_col = ui.visuals().weak_text_color().gamma_multiply(0.5);
-    plot_tools::show(ui, plot, &v.unit, |p, reg| {
-        for r in &v.rows {
-            if r.z.is_finite() {
-                p.vline(VLine::new("", r.z).color(weak_col).width(0.6_f32));
-            }
-        }
-        let up: Vec<Vec<[f64; 2]>> = v.profile.clone();
-        let down: Vec<Vec<[f64; 2]>> = v
-            .profile
-            .iter()
-            .map(|s| s.iter().map(|q| [q[0], -q[1]]).collect())
-            .collect();
-        // M² の混合モードは基本モードの √M² 倍（破線）
-        if v.m2 > 1.0 {
-            let m = v.m2.sqrt();
-            let mix = |sign: f64| -> Vec<Vec<[f64; 2]>> {
-                v.profile
-                    .iter()
-                    .map(|s| s.iter().map(|q| [q[0], sign * m * q[1]]).collect())
-                    .collect()
-            };
-            let name = tr("Mixed-mode beam radius").to_string();
-            let c2 = theme::series(1);
-            reg.push(Series::new(name.clone(), c2, &flat(&mix(1.0))));
-            draw(p, mix(1.0), c2, true, &name);
-            draw(p, mix(-1.0), c2, true, "");
-        }
-        let name = tr("Beam radius").to_string();
-        reg.push(Series::new(name.clone(), col, &flat(&up)));
-        draw(p, up, col, false, &name);
-        draw(p, down, col, false, "");
-    });
-    true
-}
-
-// ------------------------------------------------------------------------------ 膜の特性
-
-/// 膜の特性: 量（反射・透過・吸収・二色性・位相・リターデーション）を選び、s・p・平均を横軸（角度か波長）に対して
-fn coat_curve(ui: &mut Ui, id: u64, v: &CoatCurveOut) -> bool {
-    let key = egui::Id::unique(("coating-curve-q", id));
-    let mut q: usize = ui.ctx().data_mut(|d| *d.get_temp_mut_or(key, 0usize));
-    let names = [
-        tr("Reflection"),
-        tr("Transmission"),
-        tr("Absorption"),
-        tr("Diattenuation"),
-        tr("Phase"),
-        tr("Retardance"),
-    ];
-    ui.horizontal(|ui| {
-        for (i, n) in names.iter().enumerate() {
-            // 鏡は透過しない
-            if v.mirror && i == 1 {
-                continue;
-            }
-            ui.selectable_value(&mut q, i, n.to_string());
-        }
-    });
-    if v.mirror && q == 1 {
-        q = 0;
-    }
-    ui.ctx().data_mut(|d| d.insert_temp(key, q));
-    let coat = if v.coating.is_empty() {
-        tr("no coating").to_string()
-    } else {
-        v.coating.clone()
-    };
-    let at = match v.vs {
-        CoatVs::Angle => v
-            .wavelength
-            .map(|w| format!("{} µm", fmt_sig(w, 4)))
-            .unwrap_or_default(),
-        CoatVs::Wavelength => v
-            .angle
-            .map(|a| format!("{} deg", fmt_sig(a, 4)))
-            .unwrap_or_default(),
-    };
-    ui.label(weak(
-        ui,
-        trf("Surface {} · {} · {}", &[&v.surface, &coat, &at]),
-    ));
-    if !v.warnings.is_empty() {
-        ui.label(weak(ui, warn_text(&v.warnings)));
-    }
-    let (s_, p_, a_) = ("s".to_string(), "p".to_string(), tr("Average").to_string());
-    let rr = |x: &str| format!("R {x}");
-    let tt = |x: &str| format!("T {x}");
-    // (名前, 値, 破線)
-    let lines: Vec<(String, &Vec<f64>, bool)> = match q {
-        0 => vec![
-            (s_.clone(), &v.r_s, false),
-            (p_.clone(), &v.r_p, false),
-            (a_.clone(), &v.r_avg, true),
-        ],
-        1 => vec![
-            (s_.clone(), &v.t_s, false),
-            (p_.clone(), &v.t_p, false),
-            (a_.clone(), &v.t_avg, true),
-        ],
-        2 => vec![
-            (s_.clone(), &v.a_s, false),
-            (p_.clone(), &v.a_p, false),
-            (a_.clone(), &v.a_avg, true),
-        ],
-        3 => {
-            let mut l = vec![("R".to_string(), &v.d_r, false)];
-            if !v.mirror {
-                l.push(("T".to_string(), &v.d_t, false));
-            }
-            l
-        }
-        4 => {
-            let mut l = vec![
-                (rr(&s_), &v.phase_r_s, false),
-                (rr(&p_), &v.phase_r_p, false),
-            ];
-            if !v.mirror {
-                l.push((tt(&s_), &v.phase_t_s, true));
-                l.push((tt(&p_), &v.phase_t_p, true));
-            }
-            l
-        }
-        _ => {
-            let mut l = vec![("R".to_string(), &v.ret_r, false)];
-            if !v.mirror {
-                l.push(("T".to_string(), &v.ret_t, false));
-            }
-            l
-        }
-    };
-    let xl = match v.vs {
-        CoatVs::Angle => tr("Incidence angle [deg]").to_string(),
-        CoatVs::Wavelength => tr("Wavelength [µm]").to_string(),
-    };
-    let yl = match q {
-        0..=2 => names[q].to_string(),
-        3 => names[3].to_string(),
-        _ => format!("{} [deg]", names[q]),
-    };
-    let h = row_height(ui, 1, 200.0);
-    let mut plot = Plot::new(("coating-curve", id, q))
-        .height(h)
-        .x_axis_label(xl)
-        .y_axis_label(yl);
-    if q <= 2 {
-        plot = plot.include_y(0.0).include_y(1.0);
-    }
-    plot_tools::show(ui, plot, "", |p, reg| {
-        for (i, (name, y, dashed)) in lines.into_iter().enumerate() {
-            let col = theme::series(i);
-            let segs = segments(&v.x, y);
-            reg.push(Series::new(name.clone(), col, &flat(&segs)));
-            draw(p, segs, col, dashed, &name);
-        }
-    });
-    true
-}
-
 /// 解析の結果の注意（英語の文）を今の言語で 1 行ずつ
 pub(crate) fn warn_text(w: &[String]) -> String {
     w.iter()
         .map(|w| lensbench_core::i18n::tr(w))
         .collect::<Vec<_>>()
         .join("\n")
-}
-
-// ------------------------------------------------------------------------------- Zernike と視野
-
-/// Zernike 係数と視野: 項ごとの線（横軸は正規化視野）
-fn zernike_field(ui: &mut Ui, id: u64, v: &ZernikeFieldOut) -> bool {
-    if !v.warnings.is_empty() {
-        ui.label(weak(ui, warn_text(&v.warnings)));
-    }
-    let plot = Plot::new(("zernike-field", id))
-        .legend(Legend::default())
-        .include_y(0.0)
-        .x_axis_label(tr("Field (normalized)"))
-        .y_axis_label(trf("Coefficient [{}]", &[&v.unit]));
-    crate::plot_tools::show(ui, plot, "", |p, reg| {
-        for (k, t) in v.terms.iter().enumerate() {
-            // JSON に書けない値（NaN）は点にしない
-            let pts: Vec<[f64; 2]> =
-                v.h.iter()
-                    .zip(&t.coef)
-                    .filter(|(_, c)| c.is_finite())
-                    .map(|(&h, &c)| [h, c])
-                    .collect();
-            let name = format!("Z{}", t.term);
-            let col = theme::series(k);
-            reg.push(crate::plot_tools::Series::new(name.clone(), col, &pts));
-            p.line(Line::new(name, pts).color(col).width(1.6_f32));
-        }
-    });
-    true
 }
 
 #[cfg(test)]

@@ -10,6 +10,7 @@ use std::marker::PhantomData;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
+use crate::figure::{Figure, FigureCx};
 use lensbench_core::{Error, Result, System};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -128,6 +129,24 @@ pub trait Analysis: Send + Sync + 'static {
     fn run_to_file(&self, _cx: &Cx<'_>, _p: &Self::Params, _path: &Path) -> Option<Result<Saved>> {
         None
     }
+    /// 結果の図の記述（[`crate::figure`]）。GUI・レポート・CLI の `--plot` はこれを描く。None なら図なし
+    fn figure(&self, _out: &Self::Output, _fx: &FigureCx) -> Option<Figure> {
+        None
+    }
+    /// 図の記述を作る解析か（[`Analysis::figure`] を書いた解析は true。CLI の `--plot`・GUI の図の見方を出すか）
+    fn has_figure(&self) -> bool {
+        false
+    }
+    /// 結果の JSON を結果の型に読む（JSON だけの結果、Web 版・serve の結果からも図を作るため）。図を作る解析は
+    /// [`read_json`] で書く。None なら JSON の結果からは図を作らない
+    fn read_output(&self, _v: &Value) -> Option<Self::Output> {
+        None
+    }
+}
+
+/// 結果の JSON を型 T に読む（[`Analysis::read_output`] の中身）
+pub fn read_json<T: DeserializeOwned>(v: &Value) -> Option<T> {
+    <T as serde::Deserialize>::deserialize(v).ok()
 }
 
 /// 解析が自分で決めた書き出し（[`Analysis::save`]）
@@ -266,6 +285,14 @@ pub trait DynAnalysis: Send + Sync {
     fn run_typed(&self, cx: &Cx<'_>, params: &Value) -> Result<Typed> {
         Ok(Typed::json(self.meta().name, self.run_json(cx, params)?))
     }
+    /// 結果（型のまま、または JSON の結果）の図の記述（[`Analysis::figure`]）。図の無い解析・読めない結果は None
+    fn figure(&self, _out: &Typed, _fx: &FigureCx) -> Option<Figure> {
+        None
+    }
+    /// 図の記述を作る解析か（[`Analysis::has_figure`]）
+    fn has_figure(&self) -> bool {
+        false
+    }
 }
 
 /// 型のままの解析の結果（[`DynAnalysis::run_typed`]）。同じプロセスの呼び手は [`Typed::get`] で結果の型
@@ -376,6 +403,18 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
     fn run_typed(&self, cx: &Cx<'_>, params: &Value) -> Result<Typed> {
         let p = self.parse(params)?;
         Ok(Typed::new(self.0.meta().name, self.0.run(cx, &p)?))
+    }
+    fn has_figure(&self) -> bool {
+        self.0.has_figure()
+    }
+    fn figure(&self, out: &Typed, fx: &FigureCx) -> Option<Figure> {
+        match out.get::<A::Output>() {
+            Some(o) => self.0.figure(o, fx),
+            None => {
+                let o = self.0.read_output(out.get::<Value>()?)?;
+                self.0.figure(&o, fx)
+            }
+        }
     }
     fn run_save(
         &self,

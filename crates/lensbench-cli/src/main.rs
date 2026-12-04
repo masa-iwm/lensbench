@@ -742,6 +742,9 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             if let (Some(p), Some(v)) = (&a.c.save, &to_save) {
                 save_value(p, v).map_err(AppError::io)?;
             }
+            if let Some(p) = &a.plot {
+                analysis_cmd::write_plot(&*def, &s, &out, p)?;
+            }
             // 注意は結果の warnings・notes にも入る。コマンドラインでは標準エラーにも出す（serve は serve_analyze を通る）
             for k in ["warnings", "notes"] {
                 for w in out[k].as_array().into_iter().flatten() {

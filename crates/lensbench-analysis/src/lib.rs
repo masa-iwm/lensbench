@@ -5,6 +5,7 @@
 //! - [`footprint`] は フットプリント（面の上の光束の範囲）とけられずに通る光線の割合
 //! - [`analysis`]・[`psf`]・[`pop`]・[`sweep`]・[`fiber`]・[`raygrid`] は 実光線の解析（MTF・スポット・Zernike・波面・PSF・POP・
 //!   焦点の掃引・ファイバ結合・光線の格子。core から移した。OPD と瞳の標本は core の `opd`）
+//! - [`figure`] は 図の記述（解析の結果から作り、GUI・レポート・CLI が同じ記述から描く）
 //! - [`registry`] は 解析の約束（設定・結果の型と登録簿）。CLI・serve・GUI はここから作る
 //! - [`defs`] は 同梱の解析の定義
 //! - [`huygens`] は Huygens PSF・Huygens MTF の計算（core から外した解析の計算）
@@ -20,6 +21,7 @@ pub mod analysis;
 pub mod defs;
 pub mod energy;
 pub mod fiber;
+pub mod figure;
 pub mod footprint;
 pub mod gauss;
 pub mod ghost;
@@ -43,7 +45,8 @@ pub mod zbf;
 
 pub use plugins::{register, Analysis as PluginAnalysis, Prepared};
 pub use registry::{
-    Analyses, Analysis, Cx, DynAnalysis, Meta, Param, ParamTy, Saved, Source, Typed, Variant,
+    read_json, Analyses, Analysis, Cx, DynAnalysis, Meta, Param, ParamTy, Saved, Source, Typed,
+    Variant,
 };
 
 /// ライブラリとして使うときの主な口（`use lensbench_analysis::prelude::*;`）: .zmx の読込（lensbench-formats の prelude）と

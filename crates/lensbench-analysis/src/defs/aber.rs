@@ -9,6 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{fields, spot_unit, wave, Axis};
+use super::{figs, figure_fns};
 use crate::aber;
 use crate::registry::{Analysis, Cx, Meta};
 use crate::sweep::steps01;
@@ -132,6 +133,7 @@ pub(super) struct RayFan;
 impl Analysis for RayFan {
     type Params = FanParams;
     type Output = FanOut;
+    figure_fns!(FanOut, |o, fx| figs::fans("ray-fan", o, fx));
     fn meta(&self) -> Meta {
         Meta {
             name: "ray-fan",
@@ -150,6 +152,7 @@ pub(super) struct OpdFan;
 impl Analysis for OpdFan {
     type Params = FanParams;
     type Output = FanOut;
+    figure_fns!(FanOut, |o, fx| figs::fans("opd-fan", o, fx));
     fn meta(&self) -> Meta {
         Meta {
             name: "opd-fan",
@@ -167,6 +170,7 @@ pub(super) struct PupilFan;
 impl Analysis for PupilFan {
     type Params = FanParams;
     type Output = FanOut;
+    figure_fns!(FanOut, |o, fx| figs::fans("pupil-fan", o, fx));
     fn meta(&self) -> Meta {
         Meta {
             name: "pupil-fan",
@@ -266,6 +270,7 @@ pub(super) struct FieldCurv;
 impl Analysis for FieldCurv {
     type Params = FieldCurvParams;
     type Output = FieldCurvOut;
+    figure_fns!(FieldCurvOut, figs::field_curvature);
     fn meta(&self) -> Meta {
         Meta {
             name: "field-curvature",
@@ -432,6 +437,7 @@ pub(super) struct Longitudinal;
 impl Analysis for Longitudinal {
     type Params = LongParams;
     type Output = LongOut;
+    figure_fns!(LongOut, figs::longitudinal);
     fn meta(&self) -> Meta {
         Meta {
             name: "longitudinal",
@@ -523,6 +529,7 @@ pub(super) struct LateralColor;
 impl Analysis for LateralColor {
     type Params = LatParams;
     type Output = LatOut;
+    figure_fns!(LatOut, figs::lateral_color);
     fn meta(&self) -> Meta {
         Meta {
             name: "lateral-color",
@@ -630,6 +637,7 @@ pub(super) struct FocalShift;
 impl Analysis for FocalShift {
     type Params = ShiftParams;
     type Output = ShiftOut;
+    figure_fns!(ShiftOut, figs::focal_shift);
     fn meta(&self) -> Meta {
         Meta {
             name: "focal-shift",

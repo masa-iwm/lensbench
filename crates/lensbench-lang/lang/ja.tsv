@@ -3402,18 +3402,14 @@ RMS radius (chief)	RMS 半径（主光線）
 RMS radius (centroid)	RMS 半径（重心）
 GEO radius	GEO 半径
 Chief ray x, y	主光線 x, y
-Polychromatic MTF	多色の MTF
 Spatial frequency	空間周波数
 Modulus	MTF
 Field curvature	像面湾曲
-Focus shift	焦点のずれ
 Distortion	歪曲
 max	最大
 Notes	注意
 the prescription result has another type	prescription の結果の型が違います
 the spot result has another type	spot の結果の型が違います
-the mtf result has another type	mtf の結果の型が違います
-the field-curvature result has another type	field-curvature の結果の型が違います
 no analysis {name}	解析 {name} がありません
 
 # element drawings (drawing, #939)
@@ -3446,6 +3442,95 @@ Elements to draw (names such as lens1 or a block id; more than one allowed; all 
 Title in the title block (if omitted, the system name)	表題欄の題（省略でシステムの名前）
 Date in the title block (if omitted, today in UTC)	表題欄の日付（省略で今日、UTC）
 drawing: {e}	drawing: {e}
+# figure descriptions (figure)
+the {cmd} result has no figure	{cmd} の結果には図がありません
+Absorption	吸収
+Average	平均
+Beam radius	ビーム半径
+Beam radius [{}]	ビーム半径 [{}]
+Chromatic focal shift	色焦点シフト
+Coefficient [{}]	係数 [{}]
+Dashed lines: Airy radius ±{} {}	破線は Airy 半径 ±{} {}
+Diattenuation	二色性
+Diffraction limit	回折限界
+Diffraction limit (field {})	回折限界（視野 {}）
+Diffraction limit sagittal	回折限界 サジタル
+Diffraction limit tangential	回折限界 タンジェンシャル
+Distortion [%]	歪曲 [%]
+Edge spread	縁像
+Encircled energy	包囲エネルギー
+FFT MTF	FFT MTF
+FFT MTF vs. field	フィールド MTF
+Field (normalized)	視野（正規化）
+Field curvature / distortion	像面湾曲 / 歪曲
+Field {}	視野 {}
+Field {} sagittal	視野 {} サジタル
+Field {} tangential	視野 {} タンジェンシャル
+Field {} {}	視野 {} {}
+Focal shift	焦点シフト
+Focal shift [{}]	焦点シフト [{}]
+Focus from the image surface [{}]	像面からの焦点の位置 [{}]
+Fraction of enclosed energy	囲まれた光量の割合
+Half width [{}]	半幅 [{}]
+Huygens MTF	Huygens MTF
+Image plane shift [lens units]	像面シフト [レンズ単位]
+Image: beam radius {} {} · waist {} {} · waist to image {} {} · divergence {} mrad	像面: ビーム半径 {} {} · ウエスト {} {} · ウエストから像面まで {} {} · 広がり角 {} mrad
+Incidence angle [deg]	入射角 [deg]
+Includes the coating and Fresnel transmission relative to the axis	コーティングとフレネルの透過率（軸上との比）を含みます
+Lateral color	倍率色収差
+Lateral color [{}]	倍率色収差 [{}]
+Line spread (relative)	線像（相対）
+Line/edge spread	線像・縁像
+Longitudinal aberration	縦収差
+Longitudinal aberration [{}]	縦収差 [{}]
+Maximum distortion {} % ({})	最大歪曲 {} %（{}）
+Maximum focal shift range {} {} · diffraction-limited depth {} {}	焦点シフトの最大幅 {} {} · 回折限界の焦点深度 {} {}
+Mixed-mode beam radius	混合モードのビーム半径
+OPD [{}]	OPD [{}]
+OPD fan	OPD ファン
+OTF imaginary part	OTF の虚部
+OTF phase [deg]	OTF の位相 [deg]
+OTF phase [rad]	OTF の位相 [rad]
+OTF real part	OTF の実部
+Paraxial Gaussian beam	近軸ガウスビーム
+Phase	位相
+Phase [deg]	位相 [deg]
+Position [{}]	位置 [{}]
+Position along the axis [{}]	光軸に沿った位置 [{}]
+Pupil aberration [{}]	瞳の収差 [{}]
+Pupil aberration fan	瞳の収差の扇
+Pupil height (normalized)	瞳の高さ（正規化）
+Px (sagittal)	Px（サジタル）
+Py (tangential)	Py（タンジェンシャル）
+RMS	RMS
+RMS spot	RMS スポット
+RMS spot [µm]	RMS スポット [µm]
+RMS wavefront [waves]	RMS 波面 [波]
+Radius [{}]	半径 [{}]
+Ray error [{}]	横収差 [{}]
+Ray fan	光線収差図
+Reflection	反射
+Relative illumination	相対照度
+Retardance	リタデーション
+Retardance [deg]	リタデーション [deg]
+Spatial frequency [{}]	空間周波数 [{}]
+Spot	スポット
+Square-wave MTF	矩形波の MTF
+Surface {} · no coating · {}	面 {} · コーティングなし · {}
+Surface {} · {} · {}	面 {} · {} · {}
+Through-focus MTF	スルーフォーカス MTF
+Transmission	透過
+Unvignetted rays	ケラレずに通る光線の割合
+Vignetting plot	ケラレ図
+Wavefront	波面
+Wavelength [µm]	波長 [µm]
+Wavelength {}	波長 {}
+Wavelengths [µm]	波長 [µm]
+Zernike coefficients vs. field	視野ごとの Zernike 係数
+sagittal	サジタル
+tangential	タンジェンシャル
+{} {} sagittal	{} {} サジタル
+{} {} tangential	{} {} タンジェンシャル
 {what} needs about {need} of memory (limit {limit}); reduce the sampling, or raise the limit (--max-memory)	{what} にメモリが約 {need} 要ります（上限 {limit}）。標本を減らすか、上限（--max-memory）を上げてください
 memory limit must be bytes, a size such as 8G or 512M, or a percentage such as 50% ({s})	メモリの上限はバイト数、8G・512M のような大きさ、50% のような割合で指定してください（{s}）
 memory limit {s}: the physical memory is unknown	メモリの上限 {s}: 実メモリの大きさが分かりません

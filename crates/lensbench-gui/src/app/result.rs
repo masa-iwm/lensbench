@@ -196,6 +196,20 @@ impl Core {
         ui.data_mut(|d| d.insert_temp(egui::Id::unique(plots::FIELD_LABELS), coords));
         // 収差図の波長の色
         let waves = self.waves_um();
+        // 図の記述の波長・視野の名前
+        let fx = lensbench_analysis::figure::FigureCx {
+            wavelengths: waves.clone(),
+            fields: self
+                .sys
+                .summary
+                .as_ref()
+                .and_then(|s| s["fields"].as_array().cloned())
+                .unwrap_or_default()
+                .iter()
+                .map(|f| [f[0].as_f64().unwrap_or(0.0), f[1].as_f64().unwrap_or(0.0)])
+                .collect(),
+        };
+        ui.data_mut(|d| d.insert_temp(egui::Id::unique(crate::figure_view::FIGURE_CX), fx));
         ui.data_mut(|d| d.insert_temp(egui::Id::unique(crate::figures_aber::WAVES_UM), waves));
         // 図はパネルの残りに合わせるが最低の高さがあるので、パネルが低いときは縦にスクロールして見る
         let out = figures::Out::new(v, r.typed.as_ref());
@@ -203,18 +217,6 @@ impl Core {
             .prev
             .as_ref()
             .map(|p| figures::Out::new(p, r.prev_typed.as_ref()));
-        if fig && (r.cmd == "mtf" || r.cmd == "huygens-mtf") {
-            let shown = egui::ScrollArea::vertical()
-                .id_salt(("fig", id))
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    plots::mtf(ui, out, prev, id, r.gen, &mut cfg.fig.mtf_prev)
-                })
-                .inner;
-            if shown {
-                return;
-            }
-        }
         // スポット以外の図（描けない結果なら表）
         if fig && r.cmd != "spot" {
             let shown = egui::ScrollArea::vertical()

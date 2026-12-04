@@ -5,11 +5,12 @@
 //! CLI の `report`・serve の `report`・GUI のメニューから使う
 
 pub mod drawing;
-mod plot;
+pub mod plot;
 
 use std::fmt::Write as _;
 
-use lensbench_analysis::defs::{FieldCurvOut, MtfOut, PrescriptionOut, SpotOut};
+use lensbench_analysis::defs::{PrescriptionOut, SpotOut};
+use lensbench_analysis::figure::FigureCx;
 use lensbench_analysis::{Analyses, Cx};
 use lensbench_core::i18n::tr;
 use lensbench_core::system::FieldSel;
@@ -17,7 +18,7 @@ use lensbench_core::{Result, System};
 use lensbench_export::{d2, palette, scene};
 use serde_json::{json, Value};
 
-use plot::{esc, Chart, Series, SpotPanel};
+use plot::{esc, SpotPanel};
 
 /// プロジェクトのカタログの玉 1 つ（ブロック）
 #[derive(Debug, Clone, PartialEq)]
@@ -597,42 +598,14 @@ pub fn html(s: &System, parts: &[CatalogPart], o: &Options) -> Result<Report> {
             Err(e) => notes.push(format!("spot: {e}")),
         }
         h2(&mut body, "mtf", &tr("MTF"));
-        match run("mtf", json!({})).and_then(|t| {
-            t.get::<MtfOut>()
-                .map(mtf_svg)
-                .ok_or_else(|| "the mtf result has another type".into())
-        }) {
-            Ok(svg) => {
-                let _ = writeln!(body, "<figure>{svg}</figure>");
-            }
-            Err(e) => notes.push(format!("mtf: {e}")),
-        }
+        figure_section(&mut body, &mut notes, s, &run, "mtf");
         h2(
             &mut body,
             "curvature",
             &tr("Field curvature and distortion"),
         );
-        match run("field-curvature", json!({})).and_then(|t| {
-            t.get::<FieldCurvOut>()
-                .map(|f| (curvature_svgs(s, f), f.warnings.clone()))
-                .ok_or_else(|| "the field-curvature result has another type".into())
-        }) {
-            Ok((svgs, ws)) => {
-                // 歪曲を求められない系（回転対称でないなど）は図を出さず、理由をここに
-                for w in ws {
-                    let w = format!("field-curvature: {w}");
-                    if !notes.contains(&w) {
-                        notes.push(w);
-                    }
-                }
-                body.push_str(r#"<div class="pair">"#);
-                for svg in svgs {
-                    let _ = writeln!(body, "<figure>{svg}</figure>");
-                }
-                body.push_str("</div>\n");
-            }
-            Err(e) => notes.push(format!("field-curvature: {e}")),
-        }
+        // 歪曲を求められない系（回転対称でないなど）は歪曲のグラフを出さず、理由を注意に
+        figure_section(&mut body, &mut notes, s, &run, "field-curvature");
     }
 
     let mut warn: Vec<String> = pr.warnings.clone();
@@ -803,109 +776,58 @@ fn spot_section(
     Ok(o)
 }
 
-/// MTF の図（視野ごと、子午は実線・球欠は点線）
-fn mtf_svg(m: &MtfOut) -> String {
-    let mut series = Vec::new();
-    for r in &m.mtf {
-        let col = palette(r.field - 1);
-        let pts =
-            |v: &[f64]| -> Vec<[f64; 2]> { r.freqs.iter().zip(v).map(|(&f, &y)| [f, y]).collect() };
-        series.push(Series {
-            name: format!("{} {} T", tr("Field"), r.field),
-            color: col,
-            dash: false,
-            pts: pts(&r.tangential),
-        });
-        series.push(Series {
-            name: format!("{} {} S", tr("Field"), r.field),
-            color: col,
-            dash: true,
-            pts: pts(&r.sagittal),
-        });
+/// 解析 cmd（既定の設定）の図を body に書く。解析の注意は図から外して notes に（`cmd: 注意`）
+fn figure_section(
+    body: &mut String,
+    notes: &mut Vec<String>,
+    s: &System,
+    run: &dyn Fn(&str, Value) -> Result<lensbench_analysis::Typed>,
+    cmd: &str,
+) {
+    match figure_of(s, run, cmd) {
+        Ok((svg, ws)) => {
+            let _ = writeln!(body, "<figure>{svg}</figure>");
+            for w in ws {
+                let w = format!("{cmd}: {w}");
+                if !notes.contains(&w) {
+                    notes.push(w);
+                }
+            }
+        }
+        Err(e) => notes.push(format!("{cmd}: {e}")),
     }
-    let xmax = m
-        .mtf
-        .iter()
-        .flat_map(|r| r.freqs.iter().copied())
-        .fold(0.0, f64::max);
-    plot::line_chart(&Chart {
-        title: tr("Polychromatic MTF"),
-        x_label: format!("{} [{}]", tr("Spatial frequency"), m.unit),
-        y_label: tr("Modulus"),
-        series,
-        x_range: Some((0.0, if xmax > 0.0 { xmax } else { 1.0 })),
-        y_range: Some((0.0, 1.0)),
-    })
 }
 
-/// 像面湾曲と歪曲の図（波長ごと。像面湾曲の子午は実線・球欠は点線）
-fn curvature_svgs(s: &System, f: &FieldCurvOut) -> Vec<String> {
-    let mut cur = Vec::new();
-    let mut dis = Vec::new();
-    for w in &f.waves {
-        let col = palette(w.wave - 1);
-        let lam = s.wavelengths.get(w.wave - 1).copied().unwrap_or(f64::NAN);
-        let name = format!("{} µm", num(lam, 5));
-        // 縦は視野、横は焦点のずれ（OpticStudio の図と同じ向き）
-        let pts = |v: &[f64]| -> Vec<[f64; 2]> {
-            v.iter()
-                .zip(&f.field_value)
-                .map(|(&x, &y)| [x, y])
+/// 解析 cmd（既定の設定）の図の SVG（[`figure_svg`]）と解析の注意（図の上の文からは外す）
+fn figure_of(
+    s: &System,
+    run: &dyn Fn(&str, Value) -> Result<lensbench_analysis::Typed>,
+    cmd: &str,
+) -> Result<(String, Vec<String>)> {
+    let t = run(cmd, json!({}))?;
+    let def = Analyses::builtin()
+        .get(cmd)
+        .ok_or_else(|| format!("no analysis {cmd}"))?;
+    let mut f = def
+        .figure(&t, &FigureCx::of(s))
+        .ok_or_else(|| format!("the {cmd} result has no figure"))?;
+    let ws: Vec<String> = t
+        .to_json()?
+        .get("warnings")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|w| w.as_str().map(String::from))
                 .collect()
-        };
-        cur.push(Series {
-            name: format!("{name} T"),
-            color: col,
-            dash: false,
-            pts: pts(&w.tangential),
-        });
-        cur.push(Series {
-            name: format!("{name} S"),
-            color: col,
-            dash: true,
-            pts: pts(&w.sagittal),
-        });
-        dis.push(Series {
-            name,
-            color: col,
-            dash: false,
-            pts: pts(&w.distortion),
-        });
-    }
-    let fmax = f.field_value.iter().copied().fold(0.0, f64::max);
-    let yr = Some((0.0, if fmax > 0.0 { fmax } else { 1.0 }));
-    // 軸上（h = 0）は常に 0 なので、それ以外の視野で求められたかで見る
-    let has_dist = f.waves.iter().any(|w| {
-        w.distortion
-            .iter()
-            .zip(&f.h)
-            .any(|(d, &h)| h != 0.0 && d.is_finite())
-    });
-    let mut out = vec![plot::line_chart(&Chart {
-        title: tr("Field curvature"),
-        x_label: format!("{} [{}]", tr("Focus shift"), f.unit),
-        y_label: tr("Field"),
-        series: cur,
-        x_range: None,
-        y_range: yr,
-    })];
-    if !has_dist {
-        return out;
-    }
-    out.push(plot::line_chart(&Chart {
-        title: format!(
-            "{} ({} {} %)",
-            tr("Distortion"),
-            tr("max"),
-            num(f.max_distortion, 4)
-        ),
-        x_label: format!("{} [%]", tr("Distortion")),
-        y_label: tr("Field"),
-        series: dis,
-        x_range: None,
-        y_range: yr,
-    }));
-    out
+        })
+        .unwrap_or_default();
+    f.notes.retain(|n| !ws.contains(&n.key));
+    Ok((figure_svg(&f), ws))
+}
+
+/// 図の記述の SVG（文字は今の言語）。CLI の `--plot`・レポートが使う
+pub fn figure_svg(f: &lensbench_analysis::figure::Figure) -> String {
+    plot::figure_svg(f, &|k| tr(k))
 }
 
 #[cfg(test)]
@@ -969,9 +891,10 @@ mod tests {
         // 図は中に書いた SVG（XML の宣言は除く）
         assert_eq!(
             h.matches("<svg").count(),
-            5,
-            "layout, spot, mtf, curvature, distortion"
+            4,
+            "layout, spot, mtf, curvature and distortion"
         );
+        assert!(h.contains("Distortion [%]"));
         assert!(!h.contains("<?xml"));
         assert!(h.contains("2026-12-01") && h.starts_with("<!doctype html>"));
         let r = html(
@@ -1030,5 +953,6 @@ mod tests {
             4,
             "layout, spot, mtf, curvature"
         );
+        assert!(!r.html.contains("Distortion [%]"));
     }
 }

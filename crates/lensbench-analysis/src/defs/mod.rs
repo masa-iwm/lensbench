@@ -7,6 +7,7 @@ mod basic;
 mod beam;
 mod coat;
 mod energy;
+mod figs;
 mod full_field;
 mod illum;
 mod image;
@@ -16,6 +17,24 @@ mod pol_prt;
 mod presc;
 mod surf;
 mod system;
+
+/// 解析の定義（`impl Analysis`）に図の記述（[`crate::Analysis::figure`]）と JSON の結果の読み方を足す。
+/// f は `(&結果, &FigureCx) -> Option<Figure>`（[`figs`] の関数）
+macro_rules! figure_fns {
+    ($out:ty, $f:expr) => {
+        fn figure(&self, o: &$out, fx: &crate::figure::FigureCx) -> Option<crate::figure::Figure> {
+            let f: fn(&$out, &crate::figure::FigureCx) -> Option<crate::figure::Figure> = $f;
+            f(o, fx)
+        }
+        fn has_figure(&self) -> bool {
+            true
+        }
+        fn read_output(&self, v: &serde_json::Value) -> Option<$out> {
+            crate::registry::read_json(v)
+        }
+    };
+}
+use figure_fns;
 
 /// 同梱の解析の結果の型（同じプロセスの呼び手は [`crate::Typed::get`] で引く。JSON は同じ形）
 pub use aber::{

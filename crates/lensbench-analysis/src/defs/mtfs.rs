@@ -16,6 +16,7 @@ use super::{
 
 /// 回折 MTF の自動の点数 n がこれ以上なら重いと知らせる（[`heavy_note`]。FFT の標本は直径に 2n 点）
 const HEAVY_MTF_N: usize = 512;
+use super::{figs, figure_fns};
 use crate::registry::{Analysis, Cx, Meta};
 use lensbench_core::pupil::PupilAmp;
 
@@ -257,6 +258,16 @@ pub(super) struct Mtf;
 impl Analysis for Mtf {
     type Params = MtfParams;
     type Output = MtfOut;
+    figure_fns!(MtfOut, |o: &MtfOut, fx| figs::mtf(
+        crate::figure::Text::new("FFT MTF"),
+        &o.mtf,
+        &o.unit,
+        o.part,
+        o.phase_unit,
+        o.diffraction_limit.as_ref(),
+        &o.warnings,
+        fx
+    ));
     fn meta(&self) -> Meta {
         Meta {
             name: "mtf",
@@ -607,6 +618,7 @@ pub(super) struct MtfFocus;
 impl Analysis for MtfFocus {
     type Params = MtfFocusParams;
     type Output = MtfFocusOut;
+    figure_fns!(MtfFocusOut, figs::mtf_focus);
     fn meta(&self) -> Meta {
         Meta {
             name: "mtf-focus",
@@ -803,6 +815,7 @@ pub(super) struct MtfField;
 impl Analysis for MtfField {
     type Params = MtfFieldParams;
     type Output = MtfFieldOut;
+    figure_fns!(MtfFieldOut, figs::mtf_field);
     fn meta(&self) -> Meta {
         Meta {
             name: "mtf-field",
@@ -1111,6 +1124,16 @@ pub(super) struct GeoMtf;
 impl Analysis for GeoMtf {
     type Params = GeoMtfParams;
     type Output = GeoMtfOut;
+    figure_fns!(GeoMtfOut, |o: &GeoMtfOut, fx| figs::mtf(
+        crate::figure::Text::new("Geometric MTF"),
+        &o.geometric_mtf,
+        &o.unit,
+        OtfType::Modulus,
+        None,
+        None,
+        &o.warnings,
+        fx
+    ));
     fn meta(&self) -> Meta {
         Meta {
             name: "geo-mtf",
@@ -1212,6 +1235,16 @@ pub(super) struct HuygensMtf;
 impl Analysis for HuygensMtf {
     type Params = HuygensMtfParams;
     type Output = MtfOut;
+    figure_fns!(MtfOut, |o: &MtfOut, fx| figs::mtf(
+        crate::figure::Text::new("Huygens MTF"),
+        &o.mtf,
+        &o.unit,
+        o.part,
+        o.phase_unit,
+        o.diffraction_limit.as_ref(),
+        &o.warnings,
+        fx
+    ));
     fn meta(&self) -> Meta {
         Meta {
             name: "huygens-mtf",

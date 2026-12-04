@@ -17,6 +17,8 @@ pub struct AnalysisCmd {
     pub c: Common,
     /// 設定（JSON のオブジェクト。省いた鍵は既定値）
     pub params: Value,
+    /// 図を書き出すファイル（--plot、.svg）
+    pub plot: Option<PathBuf>,
 }
 
 fn leak(s: String) -> &'static str {
@@ -108,6 +110,19 @@ fn arg_of(p: &Param) -> Arg {
 /// 設定のファイルの旗の id（解析の設定の鍵と重ならないよう、鍵に使わない形）
 const PARAMS_FILE: &str = "--params-file";
 
+/// 図の書き出しの旗の id（[`PARAMS_FILE`] と同じく設定の鍵と重ならない形）
+const PLOT: &str = "--plot";
+
+/// 図を SVG に書く旗（図の記述を作る解析だけ）
+fn plot_arg() -> Arg {
+    Arg::new(PLOT)
+        .long("plot")
+        .value_name("SVG")
+        .value_parser(clap::value_parser!(PathBuf))
+        .action(ArgAction::Set)
+        .help("Write the figure of the result to an SVG file (the same figure as the GUI and the report)")
+}
+
 /// 設定を JSON のファイルから読む旗
 fn params_file_arg() -> Arg {
     Arg::new(PARAMS_FILE)
@@ -163,6 +178,9 @@ pub fn command(a: &dyn DynAnalysis) -> Command {
     }
     for p in a.params() {
         c = c.arg(arg_of(&p));
+    }
+    if a.has_figure() {
+        c = c.arg(plot_arg());
     }
     c.arg(params_file_arg())
 }
@@ -242,9 +260,41 @@ pub fn parse(a: &dyn DynAnalysis, m: &ArgMatches) -> lensbench_core::Result<Anal
             o.insert(p.name.clone(), v);
         }
     }
+    let plot = if a.has_figure() {
+        m.get_one::<PathBuf>(PLOT).cloned()
+    } else {
+        None
+    };
+    if let Some(p) = &plot {
+        let svg = p.extension().is_some_and(|x| x.eq_ignore_ascii_case("svg"));
+        if !svg {
+            return Err(format!("--plot {}: write a .svg file", p.display()).into());
+        }
+    }
     Ok(AnalysisCmd {
         name: a.meta().name.to_string(),
         c,
         params: Value::Object(o),
+        plot,
     })
+}
+
+/// 解析の結果 out の図（[`lensbench_analysis::DynAnalysis::figure`]）を SVG に書く（--plot）
+pub fn write_plot(
+    def: &dyn lensbench_analysis::DynAnalysis,
+    s: &lensbench_core::System,
+    out: &Value,
+    path: &std::path::Path,
+) -> Result<(), crate::AppError> {
+    let name = def.meta().name;
+    let t = lensbench_analysis::Typed::json(name, out.clone());
+    let fx = lensbench_analysis::figure::FigureCx::of(s);
+    let f = def
+        .figure(&t, &fx)
+        .filter(|f| f.has_lines())
+        .ok_or_else(|| {
+            crate::AppError::from(format!("--plot: the {name} result has no lines to plot"))
+        })?;
+    std::fs::write(path, lensbench_engine::report::figure_svg(&f))
+        .map_err(crate::AppError::io_at(path))
 }

@@ -11,6 +11,7 @@ use lensbench_core::{Error, Result, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::{figs, figure_fns};
 use crate::registry::{Analysis, Cx, Meta};
 
 /// 膜の特性の横軸
@@ -228,6 +229,7 @@ fn axis(lo: f64, hi: f64, n: usize) -> Vec<f64> {
 impl Analysis for CoatCurve {
     type Params = CoatCurveParams;
     type Output = CoatCurveOut;
+    figure_fns!(CoatCurveOut, figs::coat_curve);
     fn meta(&self) -> Meta {
         Meta {
             name: "coating-curve",

@@ -5,10 +5,8 @@
 //! 干渉縞は波面の格子から GUI で求める（参照球との干渉、OpticStudio の Interferogram の式）。
 
 use egui::{Color32, ColorImage, RichText, TextureHandle, TextureOptions, Ui};
-use egui_plot::{Bar, BarChart, Legend, Line, LineStyle, Plot, PlotImage, PlotPoint};
-use lensbench_analysis::defs::{
-    MtfFieldOut, MtfFocusOut, PsfOut, RmsOut, WavefrontOut, WavefrontRow, ZernikeOut,
-};
+use egui_plot::{Bar, BarChart, Legend, Plot, PlotImage, PlotPoint};
+use lensbench_analysis::defs::{PsfOut, WavefrontOut, WavefrontRow, ZernikeOut};
 use lensbench_analysis::Typed;
 use serde_json::{json, Map, Value};
 
@@ -22,11 +20,12 @@ pub(crate) fn has_figure(cmd: &str) -> bool {
     if let Some(a) = crate::ext::get(cmd) {
         return a.figure.is_some();
     }
-    const OWN: &str = "spot mtf huygens-mtf wavefront zernike psf geo-mtf mtf-field mtf-focus rms \
-        interference pop pop-beam image-sim nsc pst";
+    if crate::figure_view::has_figure(cmd) {
+        return true;
+    }
+    const OWN: &str = "spot wavefront zernike psf interference pop pop-beam image-sim nsc pst";
     let mods = [
         crate::figures_aber::CMDS,
-        crate::figures_energy::CMDS,
         crate::figures_surf::CMDS,
         crate::figures_univ::CMDS,
         crate::figures_pol::CMDS,
@@ -153,10 +152,20 @@ pub(crate) fn show(
     if let Some(a) = crate::ext::get(cmd) {
         return a.figure.is_some_and(|f| f(ui, id, v));
     }
-    if let Some(shown) = crate::figures_aber::show(ui, id, gen, cmd, out) {
-        return shown;
+    // 図の記述を作る解析（折れ線の図）は記述を描くだけ（レポート・CLI の --plot と同じ記述）
+    if crate::figure_view::has_figure(cmd) {
+        return crate::figure_view::show(
+            ui,
+            id,
+            gen,
+            cmd,
+            out,
+            prev,
+            &mut st.view,
+            &mut st.show_prev,
+        );
     }
-    if let Some(shown) = crate::figures_energy::show(ui, id, gen, cmd, out)
+    if let Some(shown) = crate::figures_aber::show(ui, id, gen, cmd, out)
         .or_else(|| crate::figures_pol::show(ui, id, gen, cmd, out))
     {
         return shown;
@@ -182,14 +191,6 @@ pub(crate) fn show(
             Some(z) => zernike(ui, id, &z),
             None => false,
         },
-        "mtf-field" => match typed!(MtfFieldOut) {
-            (Some(m), p) => mtf_field(ui, id, &m, p.as_deref()),
-            _ => false,
-        },
-        "mtf-focus" => match typed!(MtfFocusOut) {
-            (Some(m), p) => mtf_focus(ui, id, &m, p.as_deref(), st),
-            _ => false,
-        },
         c if crate::figures_maps::MAPS.contains(&c) => {
             crate::figures_maps::show(ui, id, gen, cmd, out, st)
         }
@@ -197,14 +198,6 @@ pub(crate) fn show(
             crate::figures_surf::show(ui, id, gen, cmd, out)
         }
         "universal-plot" => crate::figures_univ::show(ui, id, gen, out),
-        "rms" => match typed!(RmsOut) {
-            (Some(r), p) => rms(ui, id, &r, p.as_deref(), st),
-            _ => false,
-        },
-        "geo-mtf" => {
-            crate::plots::geo_mtf(ui, out, prev, id, gen, &mut st.mtf_prev);
-            true
-        }
         "mech-check" => crate::mech_table::show(ui, id, v),
         "interference" => interference(ui, id, v),
         "pop" | "pop-beam" => pop(ui, id, gen, v),
@@ -511,12 +504,10 @@ pub(crate) struct FigState {
     pub fringe: FringeCfg,
     /// PSF を対数で
     pub psf_log: bool,
-    /// through-focus の MTF で選んだ周波数の位置
-    pub tf_freq: usize,
-    /// RMS の図の量（0 スポット・1 波面・2 Strehl）
-    pub rms_q: usize,
-    /// MTF の図に前の結果（点線）を出す
-    pub mtf_prev: bool,
+    /// 図の記述の選んだ見方（スルーフォーカス MTF の周波数・RMS の量・膜の特性の量など）
+    pub view: usize,
+    /// 折れ線の図に前の結果（点線）を出す
+    pub show_prev: bool,
     /// スポット図の倍率と、中心のずれ [µm]
     pub spot_zoom: f32,
     pub spot_pan: [f32; 2],
@@ -532,9 +523,8 @@ impl Default for FigState {
             pick: Default::default(),
             fringe: FringeCfg::default(),
             psf_log: false,
-            tf_freq: 0,
-            rms_q: 0,
-            mtf_prev: true,
+            view: 0,
+            show_prev: true,
             spot_zoom: 1.0,
             spot_pan: [0.0; 2],
             spot_bar: 0.0,
@@ -966,271 +956,6 @@ fn zernike(ui: &mut Ui, id: u64, v: &ZernikeOut) -> bool {
     crate::plot_tools::nav(ui, plot, true, |p| {
         for c in charts {
             p.bar_chart(c);
-        }
-    });
-    true
-}
-
-// ------------------------------------------------------------------------------------- MTF の掃引・RMS
-
-/// フィールド MTF: 周波数ごとに色、子午は実線・球欠は破線
-fn mtf_field(ui: &mut Ui, id: u64, v: &MtfFieldOut, prev: Option<&MtfFieldOut>) -> bool {
-    let unit = v.unit.clone();
-    let series = |v: &MtfFieldOut| -> Vec<(f64, &'static str, Vec<[f64; 2]>)> {
-        let mut out: Vec<(f64, &'static str, Vec<[f64; 2]>)> = Vec::new();
-        for p in &v.field_mtf {
-            let (fr, x) = (p.freq, p.h);
-            for (k, y) in [("tangential", p.tangential), ("sagittal", p.sagittal)] {
-                // JSON に書けない値（NaN）は点にしない
-                if !y.is_finite() {
-                    continue;
-                }
-                match out.iter_mut().find(|(f, kk, _)| *f == fr && *kk == k) {
-                    Some((_, _, pts)) => pts.push([x, y]),
-                    None => out.push((fr, k, vec![[x, y]])),
-                }
-            }
-        }
-        out
-    };
-    let now = series(v);
-    let before = prev.map(series).unwrap_or_default();
-    let freqs: Vec<f64> = {
-        let mut f: Vec<f64> = now.iter().map(|s| s.0).collect();
-        f.dedup();
-        f
-    };
-    let col = |fr: f64| theme::series(freqs.iter().position(|&x| x == fr).unwrap_or(0));
-    let (yl, ylo, yhi) = crate::plots::otf_axis(v.part, v.phase_unit);
-    let plot = Plot::new(("mtf-field", id))
-        .legend(Legend::default())
-        .include_y(ylo)
-        .include_y(yhi)
-        .x_axis_label(tr("Field (normalized)"))
-        .y_axis_label(yl);
-    crate::plot_tools::show(ui, plot, "", |p, reg| {
-        for (fr, _, pts) in before {
-            p.line(
-                Line::new("", pts)
-                    .color(col(fr).gamma_multiply(0.35))
-                    .style(LineStyle::Dotted { spacing: 4.0 })
-                    .width(1.0_f32),
-            );
-        }
-        for (fr, k, pts) in now {
-            let t = k == "tangential";
-            let name = format!(
-                "{} {} {}",
-                fmt_sig(fr, 3),
-                unit,
-                if t { tr("tangential") } else { tr("sagittal") }
-            );
-            reg.push(crate::plot_tools::Series::new(name.clone(), col(fr), &pts));
-            p.line(
-                Line::new(name, pts)
-                    .color(col(fr))
-                    .style(if t {
-                        LineStyle::Solid
-                    } else {
-                        LineStyle::Dashed { length: 6.0 }
-                    })
-                    .width(1.6_f32),
-            );
-        }
-    });
-    true
-}
-
-/// スルーフォーカス MTF: 横軸は像面のずらし、（視野・周波数）ごとに色
-fn mtf_focus(
-    ui: &mut Ui,
-    id: u64,
-    v: &MtfFocusOut,
-    prev: Option<&MtfFocusOut>,
-    st: &mut FigState,
-) -> bool {
-    let unit = v.unit.clone();
-    type S = Vec<((u64, f64), &'static str, Vec<[f64; 2]>)>;
-    let series = |v: &MtfFocusOut| -> S {
-        let mut out: S = Vec::new();
-        for p in &v.through_focus {
-            let key = (p.field as u64, p.freq);
-            let x = p.dz;
-            for (k, y) in [("tangential", p.tangential), ("sagittal", p.sagittal)] {
-                if !y.is_finite() {
-                    continue;
-                }
-                match out.iter_mut().find(|(q, kk, _)| *q == key && *kk == k) {
-                    Some((_, _, pts)) => pts.push([x, y]),
-                    None => out.push((key, k, vec![[x, y]])),
-                }
-            }
-        }
-        out
-    };
-    // 周波数は 1 つずつ見る（色は視野、子午は実線・球欠は破線）
-    let mut freqs: Vec<f64> = Vec::new();
-    for p in &v.through_focus {
-        let f = p.freq;
-        if !freqs.contains(&f) {
-            freqs.push(f);
-        }
-    }
-    let mut sel = st.tf_freq;
-    if sel >= freqs.len() {
-        sel = 0;
-    }
-    if freqs.len() > 1 {
-        ui.horizontal_wrapped(|ui| {
-            for (i, f) in freqs.iter().enumerate() {
-                ui.selectable_value(&mut sel, i, format!("{} {}", fmt_sig(*f, 3), unit));
-            }
-        });
-    }
-    st.tf_freq = sel;
-    let fsel = freqs.get(sel).copied().unwrap_or(f64::NAN);
-    let keep = |s: S| -> S { s.into_iter().filter(|x| x.0 .1 == fsel).collect() };
-    let now = keep(series(v));
-    let before = keep(prev.map(series).unwrap_or_default());
-    let col = |q: (u64, f64)| theme::series(q.0.saturating_sub(1) as usize);
-    let (yl, ylo, yhi) = crate::plots::otf_axis(v.part, v.phase_unit);
-    let plot = Plot::new(("mtf-focus", id))
-        .legend(Legend::default())
-        .include_y(ylo)
-        .include_y(yhi)
-        .x_axis_label(tr("Image plane shift [lens units]"))
-        .y_axis_label(yl);
-    crate::plot_tools::show(ui, plot, "", |p, reg| {
-        for (q, _, pts) in before {
-            p.line(
-                Line::new("", pts)
-                    .color(col(q).gamma_multiply(0.35))
-                    .style(LineStyle::Dotted { spacing: 4.0 })
-                    .width(1.0_f32),
-            );
-        }
-        for (q, k, pts) in now {
-            let t = k == "tangential";
-            let name = if t {
-                trf("Field {} tangential", &[&q.0])
-            } else {
-                trf("Field {} sagittal", &[&q.0])
-            };
-            reg.push(crate::plot_tools::Series::new(name.clone(), col(q), &pts));
-            p.line(
-                Line::new(name, pts)
-                    .color(col(q))
-                    .style(if t {
-                        LineStyle::Solid
-                    } else {
-                        LineStyle::Dashed { length: 6.0 }
-                    })
-                    .width(1.6_f32),
-            );
-        }
-    });
-    true
-}
-
-/// RMS の掃引（視野・フォーカス・波長）。量はスポット [µm]・波面 [波]・Strehl から選ぶ
-fn rms(ui: &mut Ui, id: u64, v: &RmsOut, prev: Option<&RmsOut>, st: &mut FigState) -> bool {
-    let fname = crate::plots::field_namer(ui);
-    let vs_of = |v: &RmsOut| {
-        serde_json::to_value(v.vs)
-            .ok()
-            .and_then(|x| x.as_str().map(str::to_string))
-            .unwrap_or_else(|| "field".into())
-    };
-    let vs = vs_of(v);
-    let (xk, xl) = match vs.as_str() {
-        "focus" => ("dz", tr("Image plane shift [lens units]").to_string()),
-        "wavelength" => ("wavelength", tr("Wavelengths [µm]").to_string()),
-        _ => ("h", tr("Field (normalized)").to_string()),
-    };
-    let mut q = st.rms_q;
-    ui.horizontal(|ui| {
-        ui.selectable_value(&mut q, 0, tr("Spot"));
-        ui.selectable_value(&mut q, 1, tr("Wavefront"));
-        ui.selectable_value(&mut q, 2, "Strehl");
-    });
-    st.rms_q = q;
-    let lens_um = lens_mm(&v.unit);
-    let (yk, yl, k) = match q {
-        1 => ("wfe", tr("RMS wavefront [waves]").to_string(), 1.0),
-        2 => ("strehl", "Strehl".to_string(), 1.0),
-        _ => (
-            "spot",
-            if lens_um {
-                tr("RMS spot [µm]").to_string()
-            } else {
-                tr("RMS spot").to_string()
-            },
-            if lens_um { 1e3 } else { 1.0 },
-        ),
-    };
-    let series = |v: &RmsOut| -> Vec<(u64, Vec<[f64; 2]>)> {
-        let mut out: Vec<(u64, Vec<[f64; 2]>)> = Vec::new();
-        for p in &v.rms {
-            let f = p.field.unwrap_or(0) as u64;
-            let x = match xk {
-                "dz" => p.dz,
-                "wavelength" => p.wavelength,
-                _ => p.h,
-            }
-            .unwrap_or(f64::NAN);
-            let y = match yk {
-                "wfe" => p.wfe,
-                "strehl" => p.strehl,
-                _ => p.spot,
-            };
-            if !y.is_finite() {
-                continue;
-            }
-            match out.iter_mut().find(|(g, _)| *g == f) {
-                Some((_, pts)) => pts.push([x, y * k]),
-                None => out.push((f, vec![[x, y * k]])),
-            }
-        }
-        out
-    };
-    let now = series(v);
-    let before = prev
-        .filter(|p| vs_of(p) == vs)
-        .map(series)
-        .unwrap_or_default();
-    let plot = Plot::new(("rms", id))
-        .legend(Legend::default())
-        .include_y(0.0)
-        .x_axis_label(xl)
-        .y_axis_label(yl);
-    crate::plot_tools::show(ui, plot, "", |p, reg| {
-        for (f, pts) in before {
-            p.line(
-                Line::new("", pts)
-                    .color(theme::series(f.saturating_sub(1) as usize).gamma_multiply(0.35))
-                    .style(LineStyle::Dotted { spacing: 4.0 })
-                    .width(1.0_f32),
-            );
-        }
-        for (f, pts) in now {
-            reg.push(crate::plot_tools::Series::new(
-                if f > 0 {
-                    fname(f as usize)
-                } else {
-                    String::new()
-                },
-                theme::series(f.saturating_sub(1) as usize),
-                &pts,
-            ));
-            let name = if f > 0 {
-                fname(f as usize)
-            } else {
-                String::new()
-            };
-            let l = Line::new(name, pts)
-                .color(theme::series(f.saturating_sub(1) as usize))
-                .width(1.6_f32);
-            p.line(l);
         }
     });
     true

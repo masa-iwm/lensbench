@@ -5,6 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{coat_notes, fields, wave, Axis};
+use super::{figs, figure_fns};
 use crate::footprint;
 use crate::registry::{Analysis, Cx, Meta};
 use crate::sweep::steps01;
@@ -308,6 +309,7 @@ pub(super) struct RelIllum;
 impl Analysis for RelIllum {
     type Params = RelIllumParams;
     type Output = RelIllumOut;
+    figure_fns!(RelIllumOut, figs::rel_illum);
     fn meta(&self) -> Meta {
         Meta {
             name: "relative-illumination",
@@ -450,6 +452,7 @@ pub(super) struct Vignetting;
 impl Analysis for Vignetting {
     type Params = VignettingParams;
     type Output = VignettingOut;
+    figure_fns!(VignettingOut, figs::vignetting);
     fn meta(&self) -> Meta {
         Meta {
             name: "vignetting",

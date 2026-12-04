@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{fields, skip_vignetted, spot_unit, wave};
+use super::{figs, figure_fns};
 use crate::registry::{Analysis, Cx, Meta};
 
 // ---------------------------------------------------------------------------------------- spot
@@ -434,6 +435,7 @@ pub(super) struct ZernikeField;
 impl Analysis for ZernikeField {
     type Params = ZernikeFieldParams;
     type Output = ZernikeFieldOut;
+    figure_fns!(ZernikeFieldOut, figs::zernike_field);
     fn meta(&self) -> Meta {
         Meta {
             name: "zernike-field",

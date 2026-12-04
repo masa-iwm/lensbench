@@ -16,6 +16,7 @@ use super::{
 
 /// FFT PSF の自動の瞳の格子がこれ以上なら重いと知らせる（[`heavy_note`]）
 pub(super) const HEAVY_PSF_PUPIL: usize = 1024;
+use super::{figs, figure_fns};
 use crate::registry::{Analysis, Cx, Meta};
 
 // ----------------------------------------------------------------------------------------- rms
@@ -156,6 +157,7 @@ pub(super) struct Rms;
 impl Analysis for Rms {
     type Params = RmsParams;
     type Output = RmsOut;
+    figure_fns!(RmsOut, figs::rms);
     fn meta(&self) -> Meta {
         Meta {
             name: "rms",

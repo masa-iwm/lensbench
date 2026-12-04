@@ -385,6 +385,30 @@ fn layout_writes_every_format() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// --plot: 図の記述を作る解析は図を SVG に書く（見方が複数ならどれも）。図の無い解析には旗が無い、.svg 以外は誤り
+#[test]
+fn plot_writes_the_figure() {
+    let dir = std::env::temp_dir().join(format!("lensbench-plot-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("fan.svg").display().to_string();
+    let (ok, _, err) = run(&["ray-fan", ZMX, "--glass-dir", "tests/glass", "--plot", &f]);
+    assert!(ok, "{err}");
+    let svg = std::fs::read_to_string(&f).unwrap();
+    assert!(svg.starts_with("<svg") && svg.contains("Ray fan") && svg.contains("Py (tangential)"));
+    // 視野 4 つ × 子午・球欠
+    assert_eq!(svg.matches("<clipPath").count(), 8);
+    let f = dir.join("rms.svg").display().to_string();
+    let (ok, _, err) = run(&["rms", ZMX, "--glass-dir", "tests/glass", "--plot", &f]);
+    assert!(ok, "{err}");
+    let svg = std::fs::read_to_string(&f).unwrap();
+    assert!(svg.contains("RMS wavefront [waves]") && svg.contains("Strehl"));
+    let (ok, _, err) = run(&["rms", ZMX, "--glass-dir", "tests/glass", "--plot", "x.png"]);
+    assert!(!ok && err.contains(".svg"), "{err}");
+    let (ok, _, err) = run(&["spot", ZMX, "--glass-dir", "tests/glass", "--plot", "x.svg"]);
+    assert!(!ok && err.contains("--plot"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// report: カタログ品のプロジェクトのレポート（表紙・カタログ品の表・解析の図）
 #[test]
 fn report_writes_one_html() {
@@ -409,7 +433,7 @@ fn report_writes_one_html() {
     assert_eq!(v["catalog_parts"], 4);
     let h = std::fs::read_to_string(&f).unwrap();
     assert!(h.contains("examples/projects/P10_catalog_four.json · Date: 2026-12-01"));
-    assert_eq!(h.matches("<svg").count(), 5);
+    assert_eq!(h.matches("<svg").count(), 4);
     let (ok, _, _) = run(&[
         "report",
         ZMX,

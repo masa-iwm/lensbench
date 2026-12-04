@@ -9,6 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{coat_notes, fields, heavy_note, pol_amp, skip_vignetted, spot_unit, wave};
+use super::{figs, figure_fns};
 use crate::registry::{Analysis, Cx, Meta};
 
 /// 光量の分布の求め方
@@ -165,6 +166,7 @@ pub(super) struct Encircled;
 impl Analysis for Encircled {
     type Params = EncircledParams;
     type Output = EncircledOut;
+    figure_fns!(EncircledOut, figs::encircled);
     fn meta(&self) -> Meta {
         Meta {
             name: "encircled",
@@ -492,6 +494,7 @@ pub(super) struct LineSpread;
 impl Analysis for LineSpread {
     type Params = LineSpreadParams;
     type Output = LineSpreadOut;
+    figure_fns!(LineSpreadOut, figs::line_spread);
     fn meta(&self) -> Meta {
         Meta {
             name: "line-spread",
