@@ -612,7 +612,7 @@ impl Core {
             Tag::Lenses,
             Call::Lenses(lensbench_engine::BrowseReq {
                 glass_dirs,
-                lens_catalogs: paths(&self.s.lens_dirs),
+                lens_catalogs: paths(&self.s.lens_catalogs()),
             }),
         );
         self.browser.loaded = true;

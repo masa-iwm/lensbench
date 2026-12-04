@@ -202,8 +202,9 @@ impl App {
         };
         let paths = |v: &[String]| v.iter().map(std::path::PathBuf::from).collect::<Vec<_>>();
         let glass = paths(&self.c.s.glass_dirs);
-        let cat =
-            lensbench_core::catalog::LensCatalog::load_registered(&paths(&self.c.s.lens_dirs));
+        let cat = lensbench_core::catalog::LensCatalog::load_registered(&paths(
+            &self.c.s.lens_catalogs(),
+        ));
         let base = (self.c.loc.combo_path.as_ref())
             .and_then(|p| p.parent())
             .map(|p| p.to_path_buf())

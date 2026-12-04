@@ -212,3 +212,39 @@ fn serve_changes_wake_the_window() {
     }
     assert!(woke.load(Ordering::SeqCst) > before);
 }
+
+/// serve --gui: 設定のレンズのフォルダに無いフォルダがあっても、serve が開いたファイルを GUI が組み直す（無いフォルダを
+/// 渡すと系の読み込みが失敗し、serve は GUI を 30 秒待ってから空のまま始めていた）
+#[test]
+fn serve_gui_opens_the_served_file_with_a_missing_lens_folder() {
+    let _g = serial();
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let file = root.join("examples/projects/P8_catalog_two.json");
+    let r0 = lensbench_engine::global().rev();
+    let h = harness(Args {
+        open: Some(file.clone()),
+        glass_dirs: vec![root.join("tests/glass").display().to_string()],
+        lens_dirs: vec![
+            root.join("examples/lenses/LB").display().to_string(),
+            root.join("no/such/lens/dir").display().to_string(),
+        ],
+        serve: true,
+        ..Args::default()
+    });
+    let app = h.state();
+    assert!(
+        lensbench_engine::global().rev() > r0,
+        "the GUI did not rebuild the served file: {}",
+        app.test_state()
+    );
+    assert_eq!(app.c.loc.doc_path.as_deref(), Some(file.as_path()));
+    assert_eq!(
+        app.test_state()["status_error"],
+        false,
+        "{}",
+        app.test_state()
+    );
+    // 無いフォルダは設定に残す（カタログのフォルダの窓に ⚠ で出る）
+    assert_eq!(app.c.s.lens_dirs.len(), 2);
+    lensbench_engine::global().set_gui(None);
+}

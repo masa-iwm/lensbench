@@ -19,7 +19,7 @@ impl Core {
         let q = json!({
             "file": p.display().to_string(),
             "glass_dirs": dirs(&self.s.glass_dirs),
-            "lens_catalogs": dirs(&self.s.lens_dirs),
+            "lens_catalogs": dirs(&self.s.lens_catalogs()),
         });
         self.draft(Tag::OpenDoc, q);
     }
@@ -158,7 +158,7 @@ impl Core {
         lensbench_engine::LoadReq {
             file: p.to_path_buf(),
             glass_dirs: dirs(&self.s.glass_dirs),
-            lens_catalogs: dirs(&self.s.lens_dirs),
+            lens_catalogs: dirs(&self.s.lens_catalogs()),
             // 組合せの今の状態
             state: combo
                 .then(|| self.doc.combo.active_state().map(str::to_string))

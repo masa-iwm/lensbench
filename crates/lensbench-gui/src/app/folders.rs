@@ -21,6 +21,18 @@ impl Folders {
     }
 }
 
+impl Settings {
+    /// 系・カタログを読むときに渡すレンズのカタログ（[`Self::lens_dirs`] のうち、あるものだけ）。無いフォルダが
+    /// 1 つあると系もカタログも読めなくなるので外す（無いフォルダはカタログのフォルダの窓に ⚠ で出る）
+    pub(crate) fn lens_catalogs(&self) -> Vec<String> {
+        self.lens_dirs
+            .iter()
+            .filter(|d| lensbench_core::vfs::exists(d))
+            .cloned()
+            .collect()
+    }
+}
+
 impl Core {
     /// フォルダの並びが変わっていたら、下書きの Worker に調べ直しを頼む（使う画面を描くたびに呼ぶ）
     pub(super) fn ask_folders(&mut self) {
