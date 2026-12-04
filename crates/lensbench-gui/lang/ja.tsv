@@ -2427,4 +2427,4 @@ Macro solve	マクロのソルブ
 + Make macro solve	+ マクロのソルブにする
 macro {}	マクロ {}
 Memory for analyses	解析のメモリ
-Memory the analyses may use: a size such as 8G or 512M, or a percentage of the physical memory such as 50%. Empty uses half of the physical memory. An analysis that would need more stops with an error, and sweeps run fewer points at a time	解析が使ってよいメモリ: 8G・512M のような大きさ、または実メモリの割合（50% など）。空なら実メモリの半分。これより多く要る解析はエラーで止まり、掃引は同時に回す点を減らす
+Memory the analyses may use: a size such as 8G or 512M, or a percentage of the physical memory such as 50%. Empty uses the default (half of the physical memory; 1 GB in the web version). An analysis that would need more stops with an error, and sweeps run fewer points at a time	解析が使ってよいメモリ: 8G・512M のような大きさ、または実メモリの割合（50% など）。空ならデフォルト（実メモリの半分、Web 版は 1 GB）。これより多く要る解析はエラーで止まり、掃引は同時に回す点を減らす

@@ -215,6 +215,30 @@ pub fn map_within<T: Sync, R: Send>(
     out
 }
 
+/// [`map_within`] の誤りを返す形（[`try_map`] と同じく、誤りが出たら新しい要素を始めない）
+pub fn try_map_within<T: Sync, R: Send, E: Send>(
+    items: &[T],
+    per: u64,
+    f: impl Fn(&T) -> Result<R, E> + Sync + Send,
+) -> Result<Vec<R>, E> {
+    let failed = AtomicBool::new(false);
+    let out = map_within(items, per, |x| {
+        if failed.load(Ordering::Relaxed) {
+            return None;
+        }
+        let r = f(x);
+        if r.is_err() {
+            failed.store(true, Ordering::Relaxed);
+        }
+        Some(r)
+    });
+    let mut v = Vec::with_capacity(out.len());
+    for r in out.into_iter().flatten() {
+        v.push(r?);
+    }
+    Ok(v)
+}
+
 /// [`map`] の誤りを返す形: 誤りが出たら新しい要素を始めず、入力の順で最初に見つかった誤りを返す
 /// （並列では、誤りの後に始めなかった要素より前の要素の誤りが返ることもある）
 pub fn try_map<T: Sync, R: Send, E: Send>(

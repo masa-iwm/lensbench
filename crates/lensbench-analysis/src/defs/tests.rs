@@ -1119,7 +1119,7 @@ fn collimated_image_space_is_not_supported() {
     }
 }
 
-/// 自動の瞳の格子は、像の格子の幅から求める大きさが 4096 を超えるならメモリを使い切る前に誤りにする
+/// 自動の瞳の格子は、像の格子の幅から求める大きさがメモリの予算を超えるなら、使い切る前に符号 resource.memory の誤りにする
 #[test]
 fn psf_auto_pupil_needed_by_the_image_grid_is_bounded() {
     let s = a0();
@@ -1129,6 +1129,12 @@ fn psf_auto_pupil_needed_by_the_image_grid_is_bounded() {
     let d0 = psf(json!({ "field": 1, "wave": 1 })).unwrap()["sampling"][0]["pixel"][0]
         .as_f64()
         .unwrap();
-    let e = psf(json!({ "field": 1, "wave": 1, "image": 128, "pixel": 100.0 * d0 })).unwrap_err();
-    assert!(e.to_string().contains("(limit 4096)"), "{e}");
+    let e = lensbench_core::mem::with_budget(Some(4 * lensbench_core::mem::GIB), || {
+        psf(json!({ "field": 1, "wave": 1, "image": 128, "pixel": 100.0 * d0 })).unwrap_err()
+    });
+    assert_eq!(e.code(), lensbench_core::error::code::MEMORY, "{e}");
+    assert!(
+        e.to_string().contains("PSF pupil grid") && e.to_string().contains("limit 4.0 GB"),
+        "{e}"
+    );
 }

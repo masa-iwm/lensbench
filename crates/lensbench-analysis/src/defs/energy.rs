@@ -679,11 +679,17 @@ impl Dist {
                 // メモリを使い切る（例えば射出瞳が像面のすぐ近くで焦点の大きくずれた系で瞳 1 万超）ので、その視野は
                 // 幾何のスポットで数える（回折の寄与は小さい。像の格子を与えれば PSF で求める）
                 let need = (ni as f64 * d * 0.5 / d0).ceil() as usize;
-                let (m, cap) = if huy {
-                    ("Huygens", huygens::HUYGENS_PUPIL_CAP)
+                let (m, cap, bytes): (_, _, fn(usize, usize) -> u64) = if huy {
+                    (
+                        "Huygens",
+                        huygens::HUYGENS_PUPIL_CAP,
+                        huygens::huygens_bytes,
+                    )
                 } else {
-                    ("FFT", psf::PSF_PUPIL_CAP)
+                    ("FFT", psf::PSF_PUPIL_CAP, psf::psf_bytes)
                 };
+                // 上限はメモリの予算（[`lensbench_core::mem`]）に収まる大きさまで
+                let cap = lensbench_core::mem::largest(64, cap, |n| bytes(n, ni)).unwrap_or(0);
                 if need > cap {
                     let sp = Spots::geometric(s, f, ws, self.n)?;
                     return Ok((sp, vec![too_wide(m, need, cap, self.n)], None));

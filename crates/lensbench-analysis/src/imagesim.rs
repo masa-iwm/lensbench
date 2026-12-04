@@ -532,6 +532,10 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
                 }
             }
             // 格子点ごとの重みつきの理想の像
+            lensbench_core::mem::need(
+                lensbench_core::mem::size::F64 * (gx * gy * w1 * h1) as u64,
+                "image simulation: images per PSF grid point",
+            )?;
             let mut ideal = vec![vec![0.0; w1 * h1]; gx * gy];
             let ch = &src.channels[c];
             for j in 0..h0 {
@@ -815,10 +819,13 @@ fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Vec<f6
         }
         out
     };
-    // 足す順を番号の順に決める（スレッドの数で値が変わらない）。並列に求めるのは決まった数ずつ（使う記憶を抑える）
+    // 足す順を番号の順に決める（スレッドの数で値が変わらない）。並列に求めるのは決まった数ずつ（使う記憶を抑える。
+    // 1 つあたり複素数の配列 2 つで、メモリの予算に収まる数まで）
     const BATCH: usize = 8;
+    let per = 2 * lensbench_core::mem::size::C64 * (pw * ph) as u64;
+    let batch_len = BATCH.min(lensbench_core::mem::parallel(per));
     let mut acc = zero();
-    for batch in items.chunks(BATCH) {
+    for batch in items.chunks(batch_len) {
         let sp: Vec<Vec<Complex<f64>>> = if batch.len() > 1 && !lensbench_core::par::sequential() {
             batch
                 .par_iter()

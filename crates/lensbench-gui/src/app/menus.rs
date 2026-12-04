@@ -787,16 +787,20 @@ impl App {
             }
             ui.horizontal(|ui| {
                 ui.label(tr("Memory for analyses"));
-                let ok = crate::mem_setting::apply(&self.c.s.max_memory);
+                // 打っている途中の値（8G の 8 など）は当てず、Enter・フォーカスが外れたときに当てる
+                let ok = lensbench_core::mem::parse(&self.c.s.max_memory).is_ok();
                 let mut e = egui::TextEdit::singleline(&mut self.c.s.max_memory)
-                    .hint_text(lensbench_core::mem::show(lensbench_core::mem::default_budget()))
+                    .hint_text(lensbench_core::mem::show(crate::mem_setting::empty_value()))
                     .desired_width(80.0);
                 if !ok {
                     e = e.text_color(ui.visuals().error_fg_color);
                 }
-                ui.add(e).on_hover_text(tr(
-                    "Memory the analyses may use: a size such as 8G or 512M, or a percentage of the physical memory such as 50%. Empty uses half of the physical memory. An analysis that would need more stops with an error, and sweeps run fewer points at a time",
+                let r = ui.add(e).on_hover_text(tr(
+                    "Memory the analyses may use: a size such as 8G or 512M, or a percentage of the physical memory such as 50%. Empty uses the default (half of the physical memory; 1 GB in the web version). An analysis that would need more stops with an error, and sweeps run fewer points at a time",
                 ));
+                if r.lost_focus() {
+                    crate::mem_setting::apply(&self.c.s.max_memory);
+                }
             });
             ui.separator();
             ui.label(RichText::new(tr("Language")).small().color(weak));

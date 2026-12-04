@@ -545,7 +545,9 @@ impl Analysis for Psf {
             if p.huygens {
                 fl.iter().map(|&i| one(i)).collect::<Result<Vec<_>>>()
             } else {
-                lensbench_core::par::try_map(&fl, |&i| one(i))
+                // 同時に求める視野の数はメモリの予算で抑える
+                let per = psf::field_bytes(p.pupil, p.image);
+                lensbench_core::par::try_map_within(&fl, per, |&i| one(i))
             }
         })?;
         for (i, r) in skip_vignetted(rows, &mut warn)? {
@@ -857,7 +859,11 @@ impl Analysis for SurfaceMtf {
                 if huy {
                     fl.iter().map(|&i| one(i)).collect::<Result<Vec<_>>>()
                 } else {
-                    lensbench_core::par::try_map(&fl, |&i| one(i))
+                    // 同時に求める視野の数はメモリの予算で抑える（PSF と、像 2·瞳 の格子の複素数の OTF）
+                    let ni = 2 * p.pupil;
+                    let otf = 2 * lensbench_core::mem::size::C64 * (ni * ni) as u64;
+                    let per = psf::field_bytes(Some(p.pupil), ni) + otf;
+                    lensbench_core::par::try_map_within(&fl, per, |&i| one(i))
                 }
             })?;
         let mut warn = Vec::new();

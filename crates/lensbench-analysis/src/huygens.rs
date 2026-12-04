@@ -434,16 +434,28 @@ pub fn huygens_psf_with(
     // 進み具合は波長ごと（[`crate::psf::psf_with`] と同じ）
     let nw = w.map_or(s.wavelengths.len(), |_| 1);
     let first = std::sync::atomic::AtomicBool::new(true);
-    crate::psf::retry_auto(o.pupil, HUYGENS_PUPIL_CAP, |np| {
-        if !first.swap(false, std::sync::atomic::Ordering::Relaxed) {
-            lensbench_core::par::grow_steps(nw);
-        }
-        huygens_once(s, field, w, HuygensOpts { pupil: np, ..o }, extra)
-    })
+    crate::psf::retry_auto(
+        o.pupil,
+        HUYGENS_PUPIL_CAP,
+        &|n| huygens_bytes(n, o.image),
+        |np| {
+            if !first.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                lensbench_core::par::grow_steps(nw);
+            }
+            huygens_once(s, field, w, HuygensOpts { pupil: np, ..o }, extra)
+        },
+    )
 }
 
-/// 自動の瞳の格子の上限（Huygens PSF。計算量は瞳の格子² × 像の格子²）
+/// 自動の瞳の格子の上限（Huygens PSF。計算量は瞳の格子² × 像の格子²。メモリは別に予算で抑える）
 pub(crate) const HUYGENS_PUPIL_CAP: usize = 256;
+
+/// Huygens PSF の 1 視野が使うメモリの見積もり [バイト]（瞳の格子 np、像の格子 ni）: 瞳の標本ごとに瞳関数
+/// （[`lensbench_core::mem::size::PUPIL_SAMPLE`]）と光源の成分の配列（f64 を 16 個ほど）、像の点ごとに和と座標
+pub(crate) fn huygens_bytes(np: usize, ni: usize) -> u64 {
+    use lensbench_core::mem::size;
+    (size::PUPIL_SAMPLE + 16 * size::F64) * (np * np) as u64 + 6 * size::F64 * (ni * ni) as u64
+}
 
 fn huygens_once(
     s: &System,
@@ -543,9 +555,15 @@ fn huygens_once(
                 .filter(|&wi| ws.len() == 1 || s.weights[wi] > 0.0)
                 .collect();
             let need = (ni as f64 * (pixel.0 * cut.0).max(pixel.1 * cut.1)).ceil() as usize;
-            crate::psf::auto_pupil(s, field, &ws, need, HUYGENS_PUPIL_CAP)?
+            crate::psf::auto_pupil(s, field, &ws, need, HUYGENS_PUPIL_CAP, &|n| {
+                huygens_bytes(n, ni)
+            })?
         }
     };
+    lensbench_core::mem::need(
+        huygens_bytes(np, ni),
+        &format!("Huygens PSF pupil grid {np}"),
+    )?;
     // 瞳の格子（FFT PSF と同じ区間の中心）
     let grid = PupilGrid::Cells(np);
     let h = 2.0 / np as f64;

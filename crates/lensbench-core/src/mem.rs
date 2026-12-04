@@ -32,7 +32,7 @@ pub const MIN_BUDGET: u64 = 64 * MIB;
 /// 表にしまう物の上限は予算のこの分の 1（[`cache_bytes`]）
 pub const CACHE_SHARE: u64 = 64;
 /// 表にしまう物の上限の下限
-pub const CACHE_MIN: u64 = 16 * MIB;
+pub const CACHE_MIN: u64 = 32 * MIB;
 
 /// 見積もりに使う 1 要素の大きさ [バイト]
 pub mod size {

@@ -5,6 +5,10 @@
 cancelled	中断しました
 
 # words used inside other messages
+image simulation: images per PSF grid point	像の模擬: PSF のグリッド点ごとの像
+PSF pupil grid {need}	PSF の瞳のグリッド {need}
+PSF pupil grid {np}	PSF の瞳のグリッド {np}
+Huygens PSF pupil grid {np}	Huygens PSF の瞳のグリッド {np}
 MTF pupil sampling {n}	MTF の瞳の標本 {n}
 surface {}	面 {}
 . Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
@@ -718,7 +722,6 @@ the PSF pupil grid {:?} must be 4 or more and the image grid {ni} 2 or more	PSF 
 PSF: the chief ray is parallel to the image surface	PSF: 主光線が像面に平行
 PSF image grid spacing {d}	PSF の像のグリッドの間隔 {d}
 PSF: the image grid is wider than the period of the pupil sampling (wavelength {}; add pupil grid points or reduce the image grid or spacing)	PSF: 像のグリッドの幅が瞳の標本の周期を超えます（波長 {}、瞳のグリッドを増やすか、像のグリッド・間隔を減らしてください）
-PSF: the image grid needs a pupil grid of {need} (limit {NEED_MAX}); reduce the image grid or spacing, or give the pupil grid	PSF: 像のグリッドに {need} の瞳のグリッドが要ります（上限 {NEED_MAX}）。像のグリッド・間隔を減らすか、瞳のグリッドを与えてください
 PSF: no valid rays (all vignetted)	PSF: 有効な光線がありません（すべてケラレました）
 geometric MTF needs 4 or more quadrature points ({n})	幾何 MTF の求積の点の数 {n} は 4 以上
 geometric MTF: no valid rays (all vignetted)	幾何 MTF: 有効な光線がありません（すべてケラレました）

@@ -518,9 +518,9 @@ struct PupilKey {
 }
 
 /// 系にしまう瞳関数（[`PupilFunction::trace`]）。系を直すと系のほかのキャッシュと一緒に捨てる。同じ視野・波長・
-/// 格子で波面・Zernike・PSF などを続けて求めるときに、格子の光線を 1 度だけ追う。しまうのは標本が
-/// [`PupilCache::MAX_SAMPLES`] 以下の格子だけで、全部で [`PupilCache::MAX_TOTAL`] 標本・[`PupilCache::MAX_ENTRIES`] 個を超えたら
-/// 古いものから捨てる
+/// 格子で波面・Zernike・PSF などを続けて求めるときに、格子の光線を 1 度だけ追う。しまうのは 1 つが表の上限
+/// （[`crate::mem::cache_bytes`]、1 標本 [`crate::mem::size::PUPIL_SAMPLE`] バイトで数える）の 1/4 以下の格子だけで、
+/// 全部で上限・[`PupilCache::MAX_ENTRIES`] 個を超えたら古いものから捨てる
 #[derive(Default)]
 pub(crate) struct PupilCache {
     entries: Mutex<Vec<(PupilKey, Arc<PupilFunction>)>>,
@@ -534,13 +534,10 @@ impl std::fmt::Debug for PupilCache {
 }
 
 impl PupilCache {
-    /// しまう格子の標本の数の上限（512 × 512）
-    const MAX_SAMPLES: usize = 1 << 18;
-    /// しまう標本の合計の上限（1 標本 120 バイトほど。ネイティブで約 120 MB、Web 版はメモリが狭いので約 30 MB）
-    #[cfg(not(target_arch = "wasm32"))]
-    const MAX_TOTAL: usize = 1 << 20;
-    #[cfg(target_arch = "wasm32")]
-    const MAX_TOTAL: usize = 1 << 18;
+    /// 格子 p の大きさ [バイト]
+    fn bytes(p: &PupilFunction) -> u64 {
+        p.len() as u64 * crate::mem::size::PUPIL_SAMPLE
+    }
     /// しまう数の上限
     const MAX_ENTRIES: usize = 8;
 
@@ -555,7 +552,8 @@ impl PupilCache {
     }
 
     fn put(&self, k: PupilKey, p: &Arc<PupilFunction>) {
-        if p.len() > Self::MAX_SAMPLES {
+        let limit = crate::mem::cache_bytes();
+        if Self::bytes(p) > limit / 4 {
             return;
         }
         let Ok(mut e) = self.entries.lock() else {
@@ -564,7 +562,7 @@ impl PupilCache {
         e.retain(|(q, _)| *q != k);
         e.push((k, p.clone()));
         while e.len() > Self::MAX_ENTRIES
-            || e.iter().map(|(_, p)| p.len()).sum::<usize>() > Self::MAX_TOTAL
+            || e.iter().map(|(_, p)| Self::bytes(p)).sum::<u64>() > limit
         {
             e.remove(0);
         }

@@ -56,8 +56,25 @@ pub struct Psf {
     pub device: Option<String>,
 }
 
-/// 自動の瞳の格子で、像の格子の幅から求める大きさ（[`auto_pupil`] の need）の上限（4096² の複素数で 256 MB、作業の配列を含め 1 GB 前後）
-const NEED_MAX: usize = 4096;
+/// FFT PSF の 1 視野が使うメモリの見積もり [バイト]（瞳の格子 np、像の格子 ni）。波長は順に求めるので 1 波長分。
+/// 瞳の標本あたり [`PSF_BYTES_PER_SAMPLE`]（瞳関数・OPD・FFT の複素数の配列と作業の写し。C0 で np = 2048 が 0.76 GB、
+/// 4096 が 2.8 GB を測った）と、像の格子の和と 1 波長分
+pub(crate) fn psf_bytes(np: usize, ni: usize) -> u64 {
+    use lensbench_core::mem::size;
+    PSF_BYTES_PER_SAMPLE * (np * np) as u64 + 2 * size::F64 * (ni * ni) as u64
+}
+
+/// 視野ごとに並列に求めるときの 1 視野の見積もり [バイト]: 瞳の格子 pupil（None は自動。上限 [`PSF_PUPIL_CAP`] か
+/// 予算に収まる大きさの小さい方とみなす）・像の格子 image の [`psf_bytes`]
+pub(crate) fn field_bytes(pupil: Option<usize>, image: usize) -> u64 {
+    let np = pupil.unwrap_or_else(|| {
+        lensbench_core::mem::largest(64, PSF_PUPIL_CAP, |n| psf_bytes(n, image)).unwrap_or(64)
+    });
+    psf_bytes(np, image)
+}
+
+/// [`psf_bytes`] の瞳の標本あたりのバイト数（実測から）
+const PSF_BYTES_PER_SAMPLE: u64 = 168;
 
 /// 瞳の隣り合う標本の位相差の注意のしきい値 [rad]
 pub const PHASE_STEP_WARN: f64 = std::f64::consts::FRAC_PI_2;
@@ -74,14 +91,13 @@ pub fn auto_pupil(
     ws: &[usize],
     need: usize,
     cap: usize,
+    bytes: &dyn Fn(usize) -> u64,
 ) -> Result<usize> {
-    // 像の格子が求める瞳の格子は上限を超えてもよい（与えた像の格子を重ねずに求める）が、配列は瞳² × 16 バイトなので
-    // NEED_MAX を超えるならメモリを使い切る前に誤りにする
-    if need > NEED_MAX {
-        lensbench_core::invalid!(
-            "PSF: the image grid needs a pupil grid of {need} (limit {NEED_MAX}); reduce the image grid or spacing, or give the pupil grid"
-        );
-    }
+    // 像の格子が求める瞳の格子は上限を超えてもよい（与えた像の格子を重ねずに求める）が、メモリの予算
+    // （[`lensbench_core::mem`]）を超えるなら配列を取る前に誤りにする
+    lensbench_core::mem::need(bytes(need), &format!("PSF pupil grid {need}"))?;
+    // 傾きから決める大きさは cap と予算に収まる大きさまで（予算に当たって cap より小さくなったら、位相差の注意が出る）
+    let cap = lensbench_core::mem::largest(need.max(64), cap.max(need), bytes).unwrap_or(need);
     let mut g: f64 = 0.0;
     for &wi in ws {
         g = g.max(crate::analysis::opd_slope_max(s, field, wi)?);
@@ -91,7 +107,7 @@ pub fn auto_pupil(
     } else {
         cap
     };
-    Ok(n.max(need).clamp(64, cap.max(need)))
+    Ok(n.max(need).clamp(64.min(cap), cap))
 }
 
 /// 瞳の格子 (ix, iy) の OPD [波]（使えない標本は NaN）から、隣り合う標本の位相差の最大 [rad]
@@ -283,7 +299,7 @@ pub fn psf_with(
     let nw = w.map_or(s.wavelengths.len(), |_| 1);
     let first = std::sync::atomic::AtomicBool::new(true);
     let interps = Interps::default();
-    retry_auto(o.pupil, PSF_PUPIL_CAP, |np| {
+    retry_auto(o.pupil, PSF_PUPIL_CAP, &|n| psf_bytes(n, o.image), |np| {
         if !first.swap(false, std::sync::atomic::Ordering::Relaxed) {
             lensbench_core::par::grow_steps(nw);
         }
@@ -304,7 +320,7 @@ pub fn psf_with(
 pub fn psf_unaberrated(s: &System, field: FieldSel, w: Waves, o: PsfOpts) -> Result<Psf> {
     let w = w.one();
     let interps = Interps::default();
-    retry_auto(o.pupil, PSF_PUPIL_CAP, |np| {
+    retry_auto(o.pupil, PSF_PUPIL_CAP, &|n| psf_bytes(n, o.image), |np| {
         psf_once(
             s,
             field,
@@ -317,22 +333,24 @@ pub fn psf_unaberrated(s: &System, field: FieldSel, w: Waves, o: PsfOpts) -> Res
     })
 }
 
-/// 自動の瞳の格子の上限（FFT PSF）
+/// 自動の瞳の格子の上限（FFT PSF。時間と精度の兼ね合いの上限で、メモリは別に予算で抑える: [`auto_pupil`]）
 pub(crate) const PSF_PUPIL_CAP: usize = 2048;
 
 /// 瞳の格子が自動（pupil = None）なら、見積もりで求めた結果の位相差が [`PHASE_STEP_WARN`] を超えたとき、超えた比の
-/// 1.2 倍に格子を増やして求め直す（上限 cap まで、3 回まで）。見積もり（33×33 の OPD の傾き）は格子の上の差より少し
-/// 小さく出るため
+/// 1.2 倍に格子を増やして求め直す（上限 cap とメモリの予算に収まる大きさ（bytes が格子の大きさのバイト数）まで、
+/// 3 回まで）。見積もり（33×33 の OPD の傾き）は格子の上の差より少し小さく出るため
 #[doc(hidden)]
 pub fn retry_auto(
     pupil: Option<usize>,
     cap: usize,
+    bytes: &dyn Fn(usize) -> u64,
     run: impl Fn(Option<usize>) -> Result<Psf>,
 ) -> Result<Psf> {
     let mut r = run(pupil)?;
     if pupil.is_some() {
         return Ok(r);
     }
+    let cap = lensbench_core::mem::largest(r.pupil, cap.max(r.pupil), bytes).unwrap_or(r.pupil);
     for _ in 0..3 {
         if r.phase_step <= PHASE_STEP_WARN || r.pupil >= cap {
             break;
@@ -412,9 +430,11 @@ fn psf_once(
                 .collect();
             // 像の格子の幅が瞳の標本の周期を超えない大きさ（ni·Δ·|a|·h ≤ 1、h = 2/n）
             let need = (ni as f64 * (pixel.0 * cut.0).max(pixel.1 * cut.1)).ceil() as usize;
-            auto_pupil(s, field, &ws, need, PSF_PUPIL_CAP)?
+            auto_pupil(s, field, &ws, need, PSF_PUPIL_CAP, &|n| psf_bytes(n, ni))?
         }
     };
+    // 与えた瞳の格子も配列を取る前に予算と比べる
+    lensbench_core::mem::need(psf_bytes(np, ni), &format!("PSF pupil grid {np}"))?;
 
     // 瞳の格子（区間の中心、重みは円内の面積の割合）。像面の上で J に非対角の項があれば波長ごとに写す
     let h = 2.0 / np as f64;
