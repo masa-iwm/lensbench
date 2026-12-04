@@ -95,7 +95,7 @@ pub(super) struct EncircledParams {
     pub points: usize,
     /// fft and huygens: pupil grid side (automatic if omitted, as in psf)
     pub pupil: Option<usize>,
-    /// fft and huygens: image grid side. If image and pixel are both omitted, the grid is chosen: first the default PSF (128, spacing 1 / (2 × cutoff)) to see the extent, then a grid 4 times finer (2 for huygens) that covers max (or twice the radius holding 95 % of the light), 128 to 1024 points (256 for huygens). If the default grid holds less than 98 % of the light (large aberrations), the extent comes from the geometric spot (1.2 times the radius holding 99 % plus the diffraction tail) and the grid keeps the default spacing (if that grid would need a pupil grid above 256 for huygens or 2048 for fft, the spot is far wider than the diffraction and that field counts the geometric spot instead, with a warning)
+    /// fft and huygens: image grid side. If image and pixel are both omitted, the grid is chosen: first the default PSF (128, spacing 1 / (2 × cutoff)) to see the extent, then a grid 4 times finer (2 for huygens) that covers max (or twice the radius holding 95 % of the light; for the x and y strips and the line spread, also the extent of the PSF, since a strip runs across the whole grid), 128 to 1024 points (256 for huygens). If the default grid holds less than 98 % of the light (large aberrations), the extent comes from the geometric spot (1.2 times the radius holding 99 % plus the diffraction tail) and the grid keeps the default spacing (if that grid would need a pupil grid above 256 for huygens or 2048 for fft, the spot is far wider than the diffraction and that field counts the geometric spot instead, with a warning)
     #[schemars(extend("x-min" = 2))]
     pub image: Option<usize>,
     /// fft and huygens: image grid spacing [lens units] (1 / (2 × cutoff) if omitted and image is given)
@@ -329,7 +329,8 @@ fn curve(
         n: p.n,
         polarization: p.polarization,
     };
-    let (sp, notes, grid) = o.spots(s, i, w, p.max)?;
+    let strip = matches!(shape, EnergyShape::X | EnergyShape::Y);
+    let (sp, notes, grid) = o.spots(s, i, w, p.max, strip)?;
     let half = grid.map(|g| g.0);
     let at = sp.center(center);
     let airy = if p.airy {
@@ -426,7 +427,7 @@ pub(super) struct LineSpreadParams {
     pub points: usize,
     /// fft and huygens: pupil grid side (automatic if omitted, as in psf)
     pub pupil: Option<usize>,
-    /// fft and huygens: image grid side. If image and pixel are both omitted, the grid is chosen: first the default PSF (128, spacing 1 / (2 × cutoff)) to see the extent, then a grid 4 times finer (2 for huygens) that covers max (or twice the radius holding 95 % of the light), 128 to 1024 points (256 for huygens). If the default grid holds less than 98 % of the light (large aberrations), the extent comes from the geometric spot (1.2 times the radius holding 99 % plus the diffraction tail) and the grid keeps the default spacing (if that grid would need a pupil grid above 256 for huygens or 2048 for fft, the spot is far wider than the diffraction and that field counts the geometric spot instead, with a warning)
+    /// fft and huygens: image grid side. If image and pixel are both omitted, the grid is chosen: first the default PSF (128, spacing 1 / (2 × cutoff)) to see the extent, then a grid 4 times finer (2 for huygens) that covers max (or twice the radius holding 95 % of the light; for the x and y strips and the line spread, also the extent of the PSF, since a strip runs across the whole grid), 128 to 1024 points (256 for huygens). If the default grid holds less than 98 % of the light (large aberrations), the extent comes from the geometric spot (1.2 times the radius holding 99 % plus the diffraction tail) and the grid keeps the default spacing (if that grid would need a pupil grid above 256 for huygens or 2048 for fft, the spot is far wider than the diffraction and that field counts the geometric spot instead, with a warning)
     #[schemars(extend("x-min" = 2))]
     pub image: Option<usize>,
     /// fft and huygens: image grid spacing [lens units] (1 / (2 × cutoff) if omitted and image is given)
@@ -533,7 +534,7 @@ impl Analysis for LineSpread {
         let fl = fields(s, p.field)?;
         let rows = lensbench_core::par::map_within(&fl, FIELD_BYTES, |&i| {
             let r = (|| {
-                let (sp, notes, grid) = o.spots(s, i, w, p.max)?;
+                let (sp, notes, grid) = o.spots(s, i, w, p.max, true)?;
                 let half = grid.map(|g| g.0);
                 let at = sp.center(p.center.core());
                 let max = match (p.max, half) {
@@ -609,13 +610,16 @@ struct Dist {
 }
 
 impl Dist {
-    /// 視野 i の光量の分布、PSF の注意、PSF の格子の中心から縁までの距離と使った瞳の格子の一辺（幾何は None）
+    /// 視野 i の光量の分布、PSF の注意、PSF の格子の中心から縁までの距離と使った瞳の格子の一辺（幾何は None）。
+    /// `cover`: max を与えても格子を PSF の広がりまで広げる（x・y の帯と線像・縁像。帯はもう一方の向きに無限に
+    /// 延びるので、格子が max までしか無いと帯の中の光を格子の外で落とす）
     fn spots(
         &self,
         s: &System,
         i: usize,
         w: Option<usize>,
         max: Option<f64>,
+        cover: bool,
     ) -> Result<(Spots, Vec<String>, Option<PsfGrid>)> {
         let f = FieldSel::Index(i);
         let ws = Waves::all_or(w);
@@ -651,17 +655,22 @@ impl Dist {
                 let r0 = run(128, None)?;
                 let d0 = r0.pixel.0.min(r0.pixel.1);
                 let half0 = (r0.i.nx().min(r0.i.ny()) / 2) as f64 * d0;
-                let reach = match max {
-                    Some(m) => m,
-                    // 既定の格子に光がほぼ入っていれば、その中で 95 % を含む半径の 2 倍
-                    None if r0.enclosed >= COVERED => {
+                let extent = || -> Result<f64> {
+                    Ok(if r0.enclosed >= COVERED {
+                        // 既定の格子に光がほぼ入っていれば、その中で 95 % を含む半径の 2 倍
                         let sp = Spots::psf(&r0)?;
                         let at = sp.center(EnergyCenter::Chief);
                         sp.size(at, EnergyShape::Circle, 0.95)
                             .map_or(half0, |r| (2.0 * r).min(half0))
-                    }
-                    // 収差が大きく既定の格子からはみ出す: 幾何のスポットの広がりで決める
-                    None => geo_reach(s, f, ws, d0).max(1.5 * half0),
+                    } else {
+                        // 収差が大きく既定の格子からはみ出す: 幾何のスポットの広がりで決める
+                        geo_reach(s, f, ws, d0).max(1.5 * half0)
+                    })
+                };
+                let reach = match max {
+                    Some(m) if cover => m.max(extent()?),
+                    Some(m) => m,
+                    None => extent()?,
                 };
                 // PSF が既定の格子からはみ出すときは既定の間隔（強度の帯域の標本化の間隔 1 / (2 × 遮断周波数)）のまま広げる。
                 // 細かくするのは升の中を一様とみなす誤りを小さい半径で減らすため（広い PSF では効かず、FFT が重くなるだけ）

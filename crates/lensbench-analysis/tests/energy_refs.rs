@@ -1,6 +1,9 @@
 //! 包囲エネルギー（encircled）・線像と縁像（line-spread）を OpticStudio 26.1 と照合する
 //! （tests/refs/{A0,D0}/energy_os.json、tools/zos-cs の mtffamily --only diff_ee,huygens_ee,geo_ee,fft_lsf,geo_lsf。
-//! 包囲エネルギーの曲線は 4 点おき、値は有効数字 6 桁に丸めた）。
+//! 包囲エネルギーの曲線は 4 点おき、値は有効数字 6 桁に丸めた）。A6v・E0 の energy_os.json は FFT の sampling 512 で
+//! 取り直した回折の包囲エネルギーと FFT の線像・縁像だけ（A6v は全視野、E0 は OS が値を返した軸上の視野の線像・縁像だけ。
+//! 収差の大きい E0 の軸外・W2・C0 は OS が 512 で「Sampling too low」を出して値を返さない。W2・C0 は 2048 でも PSF が
+//! OS の格子に収まらない）。W2 は OS の幾何の包囲エネルギー（tests/aim_wide/W2/energy_os.json）と比べる。
 //!
 //! OS と違えた所（物理を優先、docs/analysis.md）と、照合での扱い:
 //! - OS の回折の包囲エネルギーは大きい半径で 1 に寄りすぎる: 回折限界の曲線（A0・D0 の軸上では遮蔽のない円形の瞳なので
@@ -81,6 +84,15 @@ fn wave_of(tag: &str) -> Option<usize> {
     tag.strip_prefix('w').map(|w| w.parse().unwrap())
 }
 
+/// OS の FFT の sampling（瞳の格子）: A0・D0 は 256、取り直した A6v・E0 は 512
+fn os_pupil(sys: &str) -> usize {
+    if matches!(sys, "A0" | "D0") {
+        256
+    } else {
+        512
+    }
+}
+
 const SHAPES: [(&str, &str); 4] = [
     ("encircled", "circle"),
     ("xonly", "x"),
@@ -91,14 +103,15 @@ const SHAPES: [(&str, &str); 4] = [
 /// 回折（FFT）の包囲エネルギーと回折限界の曲線: 軸上の視野（モジュールの説明）。回折限界の円は単色でエアリー像の式と 6e-3（λF/4 から先、OS もエアリー像の式と 4e-3 ほど違う）
 #[test]
 fn diffraction_encircled_matches_opticstudio() {
-    for sys in ["A0", "D0"] {
+    for sys in ["A0", "D0", "A6v"] {
         let (s, os) = load(sys);
+        let pupil = os_pupil(sys);
         for (t, shape) in SHAPES {
             for tag in ["poly", "w2"] {
                 let a = &os["analyses"]["diff_ee"][format!("{t}_{tag}")];
                 let (x, y) = series(a, Some("0.00, 0.00"), "");
                 let (_, dl) = series(a, Some("Diff"), "");
-                let mut p = json!({ "field": 1, "shape": shape, "pupil": 256, "diff_limit": true,
+                let mut p = json!({ "field": 1, "shape": shape, "pupil": pupil, "diff_limit": true,
                     "max": x[x.len() - 1], "points": x.len() });
                 if let Some(w) = wave_of(tag) {
                     p["wave"] = json!(w);
@@ -156,6 +169,98 @@ fn diffraction_encircled_matches_opticstudio() {
             }
         }
     }
+}
+
+/// x の帯の包囲エネルギーを y にだけ傾いた視野で（A6v の視野 2・3）。x の向きは主光線に垂直な面でも縮まないので
+/// OS の値とそのまま比べられる。帯は格子を横切るので、max を小さくしても格子は PSF の広がりまで要る
+/// （前は max までの格子で帯の光を格子の外で落とし、A6v の視野 3 の主波長で 0.038 低かった）。
+/// 差の大半は OS が格子の外の光を落として 1 に寄る分（モジュールの説明）なので、帯と同じ 2e-2
+#[test]
+fn strip_encircled_off_axis_matches_opticstudio() {
+    let (s, os) = load("A6v");
+    for tag in ["poly", "w2"] {
+        let a = &os["analyses"]["diff_ee"][format!("xonly_{tag}")];
+        for (field, want) in [(2, "0.00, 14.00"), (3, "0.00, 20.00")] {
+            assert!(chief_lm(&s, field - 1).0.abs() < 1e-12);
+            let (x, y) = series(a, Some(want), "");
+            let mut p = json!({ "field": field, "shape": "x", "pupil": 512,
+                "max": x[x.len() - 1], "points": x.len() });
+            if let Some(w) = wave_of(tag) {
+                p["wave"] = json!(w);
+            }
+            let f = nums(&run(&s, "encircled", p)["curves"][0]["fraction"]);
+            let e = (0..x.len())
+                .map(|i| (f[i] - y[i]).abs())
+                .fold(0.0, f64::max);
+            assert!(e < 2e-2, "{tag} field {field}: {e}");
+        }
+    }
+}
+
+/// 超広角の W2（tests/aim_wide/W2/energy_os.json、OS の幾何の包囲エネルギー sampling 1024）。W2 のスポットは
+/// 回折の大きさよりずっと広く（半径 0.3〜1.5 mm）、OS の FFT の PSF は sampling 2048 でも格子（±0.3 mm）に収まらず
+/// 値を返さない（Sampling too low）ので、基準は幾何。
+/// - 幾何: 視野 1〜3 を 7e-3（刻みの 2 つ目から。実際は多くが 2e-3 以下、軸上の円だけ焦線の鋭い縁（半径 0.34 mm）で
+///   5.1e-3。lensbench の n 512 と 1024 で同じなので OS の刻み 20 µm のならしの分）。視野 4（10°, 78°）は外す: OS が全反射などで止める
+///   縁の光線の一部を lensbench はエイミングの解き直しで通す（core の aim_wide、2 波長で 16 本）ので、スポットが広く 0.05 低い
+/// - 回折（FFT、自動の格子）: 軸上の主波長を 4e-2。回折は幾何のスポットの鋭い縁（焦線）をならすので縁の近くで 0.03 違うが、
+///   全体は幾何に従う（前の版の包囲エネルギーが 0.445 と出ていた系。像の目盛りを参照球で決めた後は幾何に合う）
+#[test]
+fn wide_angle_encircled_matches_opticstudio_geometric() {
+    let opt = LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let dir = root().join("tests/aim_wide/W2");
+    let s = zmx::load_with(&dir.join("system.zmx"), &opt).unwrap();
+    let os: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("energy_os.json")).unwrap())
+            .unwrap();
+    let g = &os["analyses"]["geo_ee"];
+    for (t, shape) in SHAPES {
+        for tag in ["poly", "w1"] {
+            let a = &g[format!("{t}_{tag}")];
+            let curves: Vec<&Value> = a["series"].as_array().unwrap().iter().collect();
+            for field in 1..=3 {
+                let x: Vec<f64> = nums(&curves[field - 1]["x"])
+                    .iter()
+                    .map(|x| x * 1e-3)
+                    .collect();
+                let y = nums(&curves[field - 1]["columns"]["Fraction"]);
+                let mut p = json!({ "field": field, "shape": shape, "method": "geometric", "n": 512,
+                    "max": x[x.len() - 1], "points": x.len() });
+                if let Some(w) = wave_of(tag) {
+                    p["wave"] = json!(w);
+                }
+                let f = nums(&run(&s, "encircled", p)["curves"][0]["fraction"]);
+                let e = (2..x.len())
+                    .map(|i| (f[i] - y[i]).abs())
+                    .fold(0.0, f64::max);
+                assert!(e < 7e-3, "{t} {tag} field {field}: {e}");
+            }
+        }
+    }
+    // 回折の円、軸上・主波長: lensbench の自動の範囲の中の OS の点で
+    let a = &g["encircled_w1"]["series"][0];
+    let (x, y): (Vec<f64>, Vec<f64>) = (
+        nums(&a["x"]).iter().map(|x| x * 1e-3).collect(),
+        nums(&a["columns"]["Fraction"]),
+    );
+    let r = run(
+        &s,
+        "encircled",
+        json!({ "field": 1, "wave": 1, "points": 401 }),
+    );
+    let c = &r["curves"][0];
+    let (sz, fr) = (nums(&c["size"]), nums(&c["fraction"]));
+    let e = x
+        .iter()
+        .zip(&y)
+        .filter(|(&xi, _)| xi <= sz[sz.len() - 1])
+        .map(|(&xi, &yi)| (at(&sz, &fr, xi) - yi).abs())
+        .fold(0.0, f64::max);
+    assert!(e < 4e-2, "FFT against the geometric: {e}");
 }
 
 /// Huygens の包囲エネルギー: D0 の軸上だけ 0.03（モジュールの説明）
@@ -241,9 +346,10 @@ fn at(pos: &[f64], v: &[f64], x: f64) -> f64 {
 /// FFT の線像・縁像: x か y の一方だけに傾いた視野と軸上、OS の位置を像面へ写して、線像（最大で 1）1e-2・縁像 6e-3
 #[test]
 fn fft_line_spread_matches_opticstudio() {
-    for sys in ["A0", "D0"] {
+    for sys in ["A0", "D0", "A6v", "E0"] {
         let (s, os) = load(sys);
         let l = &os["analyses"]["fft_lsf"];
+        let pupil = os_pupil(sys);
         for tag in ["poly", "w2"] {
             for field in 1..=s.fields.len() {
                 let (cl, cm) = chief_lm(&s, field - 1);
@@ -252,13 +358,17 @@ fn fft_line_spread_matches_opticstudio() {
                 if cl.abs() > 1e-9 && cm.abs() > 1e-9 {
                     continue;
                 }
-                let mut p = json!({ "field": field, "pupil": 256, "points": 2001 });
+                let mut p = json!({ "field": field, "pupil": pupil, "points": 2001 });
                 if let Some(w) = wave_of(tag) {
                     p["wave"] = json!(w);
                 }
                 for kind in ["line", "edge"] {
                     for ax in ["x", "y"] {
                         let a = &l[format!("{kind}_{ax}_{tag}_field{field}")];
+                        // OS が値を返さなかった視野（E0 の軸外）は json に無い
+                        if a.is_null() {
+                            continue;
+                        }
                         let (x, y) = series(a, None, "");
                         // OS の X は y の向きの断面
                         let (key, c) = match ax {
@@ -266,6 +376,13 @@ fn fft_line_spread_matches_opticstudio() {
                             _ => ("x", (1.0 - cl * cl).sqrt()),
                         };
                         p["max"] = json!(x[x.len() - 1] / c * 1.01);
+                        // 取り直した系（sampling 512）は OS と同じ間隔の像の格子で（OS の 2048 点を 4 点おきに間引いた）。
+                        // lensbench の既定の格子（間隔 1 / (2 × 遮断周波数)）では、E0 の多色の鋭い芯（幅 1 µm ほど）で
+                        // 格子の点の間の直線の補間が 0.016 低く出る（格子の点の上では合う）
+                        if pupil == 512 {
+                            p["image"] = json!(2048);
+                            p["pixel"] = json!((x[1] - x[0]) / 4.0);
+                        }
                         let r = run(&s, "line-spread", p.clone());
                         let row = &r["rows"][0];
                         let pos = nums(&row["position"]);
@@ -277,15 +394,33 @@ fn fft_line_spread_matches_opticstudio() {
                         } else {
                             1.0
                         };
+                        // PSF が OS の格子からはみ出す（同じ向きの線像が格子の端の 5 % でも 1e-2 を超える。E0 の多色）と、OS の線像は
+                        // 格子の端の 3 割で折り返しの分だけ上がり（端の点で 0.11・端から 1 割で 0.083、lensbench 0.03・0.068）、縁像は格子の中だけで 0〜1 に
+                        // なる（lensbench は格子の外の光も数えて端で 0.007）。そのときは内側の 7 割を比べる
+                        let (lx, ly) =
+                            series(&l[format!("line_{ax}_{tag}_field{field}")], None, "");
+                        let half = lx[0].abs().min(lx[lx.len() - 1].abs());
+                        let over = lx
+                            .iter()
+                            .zip(&ly)
+                            .any(|(&xi, &yi)| xi.abs() > 0.95 * half && yi > 1e-2);
+                        let reach = if over {
+                            0.7 * x[0].abs().min(x[x.len() - 1].abs())
+                        } else {
+                            f64::INFINITY
+                        };
                         let e = x
                             .iter()
                             .zip(&y)
+                            .filter(|(&xi, _)| xi.abs() <= reach)
                             .map(|(&xi, &yi)| (at(&pos, &v, xi / c) / top - yi).abs())
                             .fold(0.0, f64::max);
                         // FFT の像の目盛りを参照球の上の位置で決める（2026-12-01 の決定。OS は縁の光線の向きの差のようで、像の目盛りが収差の分だけ違う）ため、収差の大きい A0 の軸外（視野 2・3）だけ線像の許容を 1.5e-2 に
                         let tol = match kind {
-                            "line" if sys == "A0" && field > 1 => 1.5e-2,
+                            "line" if matches!(sys, "A0" | "A6v") && field > 1 => 1.5e-2,
                             "line" => 1e-2,
+                            // OS の格子の外の光（lensbench は数え、OS は落とす。E0 の多色で端 0.007）だけ縁像がずれる
+                            _ if over => 1e-2,
                             _ => 6e-3,
                         };
                         assert!(e < tol, "{sys} {kind} {ax} {tag} field {field}: {e}");
