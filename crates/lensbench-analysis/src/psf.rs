@@ -101,6 +101,11 @@ pub fn phase_step(np: usize, w: &[(usize, usize, f64)]) -> f64 {
     for &(ix, iy, v) in w {
         g[iy * np + ix] = v;
     }
+    phase_step_grid(np, &g)
+}
+
+/// [`phase_step`] の、OPD [波] の格子 g（行優先 [iy][ix]、使えない標本は NaN）から
+fn phase_step_grid(np: usize, g: &[f64]) -> f64 {
     // 行ごとの最大の最大（有限の値の max なので順によらず同じ。大きい格子は行を並列に）
     let row = |iy: &usize| -> f64 {
         let iy = *iy;
@@ -444,47 +449,60 @@ fn psf_once(
             );
         }
         let op = PupilVals::new(s, field, wi, grid, extra, interps.get(s, field, wi, np)?)?;
-        // 瞳の格子の複素振幅（面積の割合 × 振幅を重みに）。s1 = Σ f A（収差なしの中心の振幅）、s2 = Σ f A²（光量）
-        // 位相の cos・sin は標本ごとに独立なので塊に分けて並列に、和は標本の順に（値はスレッド数によらず同じ）
-        let mut ph = vec![C64::new(0.0, 0.0); op.len()];
-        let phasor = |q: usize| match op.get(q) {
-            Some(o) => {
-                let ph = if ideal {
-                    0.0
-                } else {
-                    2.0 * std::f64::consts::PI * o
-                };
-                C64::new(ph.cos(), ph.sin()) * (op.samples().wt[q] * op.amp(q))
-            }
-            None => C64::new(0.0, 0.0),
-        };
-        if op.len() >= 1 << 14 {
-            lensbench_core::par::for_each_chunk_mut(&mut ph, 1 << 12, |c, v| {
-                for (k, z) in v.iter_mut().enumerate() {
-                    *z = phasor((c << 12) + k);
-                }
-            });
-        } else {
-            ph.iter_mut().enumerate().for_each(|(q, z)| *z = phasor(q));
+        // 標本は行（iy）の順に並ぶ。瞳の格子の行ごとに、複素振幅（位相因子 × 面積の割合 × 振幅）・OPD・
+        // s1 = Σ f A（収差なしの中心の振幅）・s2 = Σ f A²（光量）を並列に求め、和は行の順に足す（値はスレッド数によらず同じ）
+        let cells = &op.samples().cell;
+        let mut start = vec![0usize; np + 1];
+        for &(_, iy) in cells {
+            start[iy + 1] += 1;
         }
-        let mut p = vec![vec![C64::new(0.0, 0.0); np]; np];
-        let (mut s1, mut s2) = (0.0, 0.0);
-        let mut w_ok: Vec<(usize, usize, f64)> = Vec::with_capacity(op.len());
-        for q in 0..op.len() {
-            if let Some(o) = op.get(q) {
-                let ((ix, iy), f) = (op.samples().cell[q], op.samples().wt[q]);
+        for iy in 0..np {
+            start[iy + 1] += start[iy];
+        }
+        let row = |iy: usize| -> (Vec<C64>, Vec<f64>, f64, f64) {
+            let mut pr = vec![C64::new(0.0, 0.0); np];
+            let mut wr = vec![f64::NAN; np];
+            let (mut a1, mut a2) = (0.0, 0.0);
+            for q in start[iy]..start[iy + 1] {
+                let Some(o) = op.get(q) else {
+                    continue;
+                };
+                let ix = cells[q].0;
                 let am = op.amp(q);
-                let fa = f * am;
-                p[iy][ix] = ph[q];
-                s1 += fa;
-                s2 += fa * am;
-                w_ok.push((ix, iy, if ideal { 0.0 } else { o }));
+                let fa = op.samples().wt[q] * am;
+                let (o, phi) = if ideal {
+                    (0.0, 0.0)
+                } else {
+                    (o, 2.0 * std::f64::consts::PI * o)
+                };
+                pr[ix] = C64::new(phi.cos(), phi.sin()) * fa;
+                wr[ix] = o;
+                a1 += fa;
+                a2 += fa * am;
             }
+            (pr, wr, a1, a2)
+        };
+        let rows: Vec<(Vec<C64>, Vec<f64>, f64, f64)> =
+            if op.len() >= 1 << 14 && !lensbench_core::par::sequential() {
+                use rayon::prelude::*;
+                (0..np).into_par_iter().map(scoped(row)).collect()
+            } else {
+                (0..np).map(row).collect()
+            };
+        let (mut s1, mut s2) = (0.0, 0.0);
+        let mut p = Vec::with_capacity(np);
+        let mut og = Vec::with_capacity(np * np);
+        for (pr, wr, a1, a2) in rows {
+            p.push(pr);
+            og.extend(wr);
+            s1 += a1;
+            s2 += a2;
         }
         if !(s2 > 0.0) {
             invalid!(code = lensbench_core::error::code::ALL_VIGNETTED; "PSF: no valid rays (all vignetted)");
         }
-        step = step.max(phase_step(np, &w_ok));
+        step = step.max(phase_step_grid(np, &og));
+        drop(og);
         // 行列の DFT: U[y][x] = Σ_iy e^{−2πi b py y} Σ_ix e^{−2πi a px x} P[iy][ix]。
         // 瞳の標本 px = h (ix + n0) も像の点 x = Δ (mx + m0) も等間隔なので、軸ごとにチャープ z 変換（FFT 3 回分）で
         // 計算する（直接の和との差は丸めの範囲）
@@ -753,8 +771,7 @@ impl Czt {
         for k in 1..n_in {
             kern[l - k] = chirp((k * k) as f64);
         }
-        let mut planner = rustfft::FftPlanner::<f64>::new();
-        let (fwd, inv) = (planner.plan_fft_forward(l), planner.plan_fft_inverse(l));
+        let (fwd, inv) = (crate::fft::plan(l, false), crate::fft::plan(l, true));
         fwd.process(&mut kern);
         Czt {
             l,
@@ -1097,24 +1114,9 @@ pub struct Otf2 {
 /// 瞳関数の自己相関（OpticStudio の FFT Surface MTF）と同じ
 pub fn otf_2d(p: &Psf, part: OtfPart) -> Otf2 {
     use rustfft::num_complex::Complex;
-    use rustfft::FftPlanner;
     let (nx, ny) = (p.i.nx(), p.i.ny());
     let mut a: Vec<Complex<f64>> = p.i.data().iter().map(|&v| Complex::new(v, 0.0)).collect();
-    let mut pl = FftPlanner::new();
-    let (fx, fy) = (pl.plan_fft_forward(nx), pl.plan_fft_forward(ny));
-    for r in a.chunks_mut(nx) {
-        fx.process(r);
-    }
-    let mut col = vec![Complex::new(0.0, 0.0); ny];
-    for ix in 0..nx {
-        for iy in 0..ny {
-            col[iy] = a[iy * nx + ix];
-        }
-        fy.process(&mut col);
-        for iy in 0..ny {
-            a[iy * nx + ix] = col[iy];
-        }
-    }
+    crate::fft::Fft2::new(nx, ny, false).process(&mut a);
     let dc = a[0].re;
     let dc = if dc != 0.0 { dc } else { 1.0 };
     // 座標の中心が M/2 なので、ずれ k の値に (−1)^k を掛ける

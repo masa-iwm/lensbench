@@ -20,6 +20,7 @@ pub mod aber;
 pub mod analysis;
 pub mod defs;
 pub mod energy;
+pub mod fft;
 pub mod fiber;
 pub mod figure;
 pub mod footprint;

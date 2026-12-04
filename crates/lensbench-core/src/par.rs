@@ -163,6 +163,25 @@ pub fn for_each_chunk_mut<T: Send>(
     }
 }
 
+/// 0..n を chunk 個ずつに区切った区間ごとの和 f(区間) を、区間の順に足す。区切り方は n と chunk だけで決まるので、
+/// 区間を並列に求めても結果はスレッド数によらず同じビット（逐次の指定の中では逐次）
+pub fn sum_chunks(
+    n: usize,
+    chunk: usize,
+    f: impl Fn(std::ops::Range<usize>) -> f64 + Sync + Send,
+) -> f64 {
+    use rayon::prelude::*;
+    let chunk = chunk.max(1);
+    let k = n.div_ceil(chunk);
+    let part = |c: usize| f(c * chunk..((c + 1) * chunk).min(n));
+    let parts: Vec<f64> = if sequential() || k < 2 {
+        (0..k).map(part).collect()
+    } else {
+        (0..k).into_par_iter().map(scoped(part)).collect()
+    };
+    parts.into_iter().sum()
+}
+
 /// items のそれぞれに f をかけ、結果を入力の順に返す（逐次の指定の中では逐次）。
 /// 要素ごとに独立に計算するので、スレッド数によらず結果は同じ
 pub fn map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync + Send) -> Vec<R> {

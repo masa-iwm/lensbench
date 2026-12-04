@@ -197,10 +197,11 @@ impl Analysis for Encircled {
         }
         let (shape, center) = (p.shape.core(), p.center.core());
         let mut warn = Vec::new();
-        let mut rows = Vec::new();
-        for i in fields(s, p.field)? {
-            rows.push((i, curve(s, i, w, p, shape, center).map(|c| (i, c))));
-        }
+        // 視野は互いに独立なので、メモリの予算に収まる数ずつ並べて求める（値は視野ごとに同じ）
+        let fl = fields(s, p.field)?;
+        let rows = lensbench_core::par::map_within(&fl, FIELD_BYTES, |&i| {
+            (i, curve(s, i, w, p, shape, center).map(|c| (i, c)))
+        });
         let mut curves = Vec::new();
         let mut used = Vec::new();
         for (i, (mut c, notes, pupil)) in skip_vignetted(rows, &mut warn)? {
@@ -529,8 +530,8 @@ impl Analysis for LineSpread {
             polarization: p.polarization,
         };
         let mut warn = Vec::new();
-        let mut rows = Vec::new();
-        for i in fields(s, p.field)? {
+        let fl = fields(s, p.field)?;
+        let rows = lensbench_core::par::map_within(&fl, FIELD_BYTES, |&i| {
             let r = (|| {
                 let (sp, notes, grid) = o.spots(s, i, w, p.max)?;
                 let half = grid.map(|g| g.0);
@@ -573,8 +574,8 @@ impl Analysis for LineSpread {
                     grid.map(|g| g.1),
                 ))
             })();
-            rows.push((i, r.map(|r| (i, r))));
-        }
+            (i, r.map(|r| (i, r)))
+        });
         let mut out = Vec::new();
         let mut used = Vec::new();
         for (i, (r, notes, pupil)) in skip_vignetted(rows, &mut warn)? {
@@ -696,6 +697,10 @@ impl Dist {
         Ok((Spots::psf(&r)?, r.warnings.clone(), Some((half, r.pupil))))
     }
 }
+
+/// 包囲エネルギー・線像の 1 視野が使うメモリの見積もりの上限（瞳の格子 2048・像の格子 1024 の FFT の PSF と光量の点。
+/// 視野を並べる数を予算で抑えるため）
+const FIELD_BYTES: u64 = 768 * lensbench_core::mem::MIB;
 
 /// 自動の瞳の格子が重いときの注意（psf と同じ形: FFT は 1024 以上、Huygens は上限に当たったとき）。
 /// pupil は設定の瞳の格子（与えていれば注意しない）、used は（視野の番号 0 始まり、使った瞳の格子の一辺）

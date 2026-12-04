@@ -441,55 +441,76 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
             j as f64 * (gy - 1) as f64 / (h0 as f64 - 1.0).max(1.0)
         }
     };
+    // 格子点ごとの PSF（検出器の画素に積分した核、奇数の一辺、中心が主波長の主光線の像点）。
+    // 全部けられる格子点の核は 0（光が来ない）
+    // 波長・格子点ごとに独立なので、全部の組をメモリの予算に収まる数ずつ並べて求める（注意の文は格子点の順に足す）
+    // 核（一辺と値）と注意の文
+    type Kernel = (Option<(usize, Vec<f64>)>, Vec<String>);
+    let kernel = |w: usize, k: usize| -> Result<Kernel> {
+        if o.aberrations == Aberrations::None {
+            return Ok((None, Vec::new()));
+        }
+        let h = grid_field(k % gx, k / gx, gx, gy);
+        if o.aberrations == Aberrations::Geometric {
+            let n = o.pupil.unwrap_or(GEO_PUPIL);
+            return geo_kernel(s, FieldSel::Norm(h.0, h.1), w, n, pixel)
+                .map(|k| (Some(k), Vec::new()));
+        }
+        let p = if o.aberrations == Aberrations::Huygens {
+            crate::huygens::huygens_psf(
+                s,
+                FieldSel::Norm(h.0, h.1),
+                Waves::One(w),
+                crate::huygens::HuygensOpts {
+                    pupil: o.pupil,
+                    image: o.psf_points,
+                    ..Default::default()
+                },
+            )?
+        } else {
+            psf(
+                s,
+                FieldSel::Norm(h.0, h.1),
+                Waves::One(w),
+                PsfOpts {
+                    pupil: o.pupil,
+                    image: o.psf_points,
+                    pixel: None,
+                    plane: PsfPlane::Image,
+                },
+            )?
+        };
+        Ok((Some(bin_kernel(&p, pixel)), p.warnings.clone()))
+    };
+    let mut wl: Vec<usize> = Vec::new();
+    for ws in &chans {
+        for &(w, _) in ws {
+            if !wl.contains(&w) {
+                wl.push(w);
+            }
+        }
+    }
+    let tasks: Vec<(usize, usize)> = wl
+        .iter()
+        .flat_map(|&w| (0..gx * gy).map(move |k| (w, k)))
+        .collect();
+    let all = lensbench_core::par::map_within(&tasks, KERNEL_BYTES, |&(w, k)| kernel(w, k));
     let mut out = vec![vec![0.0; w1 * h1]; src.channels.len()];
     for (c, ws) in chans.iter().enumerate() {
         for &(w, kw) in ws {
-            // 格子点ごとの PSF（検出器の画素に積分した核、奇数の一辺、中心が主波長の主光線の像点）。
-            // 全部けられる格子点の核は 0（光が来ない）
-            let mut kernel = |k: usize| -> Result<Option<(usize, Vec<f64>)>> {
-                if o.aberrations == Aberrations::None {
-                    return Ok(None);
-                }
-                let h = grid_field(k % gx, k / gx, gx, gy);
-                if o.aberrations == Aberrations::Geometric {
-                    let n = o.pupil.unwrap_or(GEO_PUPIL);
-                    return geo_kernel(s, FieldSel::Norm(h.0, h.1), w, n, pixel).map(Some);
-                }
-                let p = if o.aberrations == Aberrations::Huygens {
-                    crate::huygens::huygens_psf(
-                        s,
-                        FieldSel::Norm(h.0, h.1),
-                        Waves::One(w),
-                        crate::huygens::HuygensOpts {
-                            pupil: o.pupil,
-                            image: o.psf_points,
-                            ..Default::default()
-                        },
-                    )?
-                } else {
-                    psf(
-                        s,
-                        FieldSel::Norm(h.0, h.1),
-                        Waves::One(w),
-                        PsfOpts {
-                            pupil: o.pupil,
-                            image: o.psf_points,
-                            pixel: None,
-                            plane: PsfPlane::Image,
-                        },
-                    )?
-                };
-                for wn in &p.warnings {
-                    if !warnings.contains(wn) {
-                        warnings.push(wn.clone());
-                    }
-                }
-                Ok(Some(bin_kernel(&p, pixel)))
-            };
+            let at = wl.iter().position(|&x| x == w).unwrap_or(0) * gx * gy;
+            let got = all[at..at + gx * gy].to_vec();
             let (mut kernels, mut cut, mut cut_err) = (Vec::with_capacity(gx * gy), 0, None);
-            for k in 0..gx * gy {
-                kernels.push(match kernel(k) {
-                    Ok(x) => x,
+            for r in got {
+                kernels.push(match r {
+                    Ok((x, wns)) => {
+                        for wn in wns {
+                            if !warnings.contains(&wn) {
+                                warnings.push(wn);
+                            }
+                        }
+                        x
+                    }
                     Err(e) if crate::defs::field_vignetted(&e) => {
                         cut += 1;
                         cut_err.get_or_insert(e);
@@ -650,6 +671,9 @@ fn splat_box(img: &mut [f64], w: usize, h: usize, cx: f64, cy: f64, side: f64, e
 /// 幾何 PSF の瞳の格子の一辺の既定
 pub const GEO_PUPIL: usize = 64;
 
+/// PSF の格子点 1 つの核を求めるメモリの見積もりの上限（瞳の格子 2048 の FFT の PSF。格子点を並べる数を予算で抑えるため）
+const KERNEL_BYTES: u64 = 768 * lensbench_core::mem::MIB;
+
 /// 幾何 PSF の核（OpticStudio の Aberrations = Geometric）: 瞳の正方格子（一辺 n の各区間の中心、円の中）の波長 w の
 /// 光線が像面に当たる点を、主波長の主光線の像点を中心に検出器の画素へ配る（重みは系のアポダイゼーションの強度、
 /// けられた光線は除く）。和を 1 にした奇数の一辺の核
@@ -752,43 +776,6 @@ fn fast_len(m: usize) -> usize {
     }
 }
 
-/// 2 次元の FFT（行と列の変換の計画を持つ）
-struct Fft2 {
-    w: usize,
-    h: usize,
-    row: std::sync::Arc<dyn rustfft::Fft<f64>>,
-    col: std::sync::Arc<dyn rustfft::Fft<f64>>,
-}
-
-impl Fft2 {
-    fn new(w: usize, h: usize, inverse: bool) -> Fft2 {
-        let mut planner = rustfft::FftPlanner::<f64>::new();
-        let (row, col) = if inverse {
-            (planner.plan_fft_inverse(w), planner.plan_fft_inverse(h))
-        } else {
-            (planner.plan_fft_forward(w), planner.plan_fft_forward(h))
-        };
-        Fft2 { w, h, row, col }
-    }
-
-    fn process(&self, a: &mut [Complex<f64>]) {
-        let (w, h) = (self.w, self.h);
-        for r in a.chunks_exact_mut(w) {
-            self.row.process(r);
-        }
-        let mut col = vec![Complex::new(0.0, 0.0); h];
-        for x in 0..w {
-            for y in 0..h {
-                col[y] = a[y * w + x];
-            }
-            self.col.process(&mut col);
-            for y in 0..h {
-                a[y * w + x] = col[y];
-            }
-        }
-    }
-}
-
 /// 像 img（w × h）と核 ker（n × n、中心が原点）の組ごとの畳み込みの和（FFT、像の外は 0）。
 /// 像と核を 1 つの複素数の格子（実部と虚部）に入れて 1 回の変換で両方の変換を得て、積を周波数の上で足し、逆変換は 1 回。
 /// 格子の大きさは w + n − 1 以上の速い長さ（像の外へ回り込まない）
@@ -796,7 +783,10 @@ fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Vec<f6
     use rayon::prelude::*;
     let nmax = items.iter().map(|t| t.2).max().unwrap_or(1);
     let (pw, ph) = (fast_len(w + nmax - 1), fast_len(h + nmax - 1));
-    let (fwd, inv) = (Fft2::new(pw, ph, false), Fft2::new(pw, ph, true));
+    let (fwd, inv) = (
+        crate::fft::Fft2::new(pw, ph, false),
+        crate::fft::Fft2::new(pw, ph, true),
+    );
     let zero = || vec![Complex::new(0.0, 0.0); pw * ph];
     let spectrum = |&(img, ker, n): &(&[f64], &[f64], usize)| -> Vec<Complex<f64>> {
         let r = n / 2;

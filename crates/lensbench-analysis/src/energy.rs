@@ -186,37 +186,41 @@ impl Spots {
     fn fraction_cells(&self, at: (f64, f64), shape: EnergyShape, r: f64, cell: (f64, f64)) -> f64 {
         let (cx, cy) = at;
         let (hx, hy) = (cell.0 / 2.0, cell.1 / 2.0);
-        let mut acc = 0.0;
-        for p in &self.pts {
-            let (dx, dy) = ((p[0] - cx).abs(), (p[1] - cy).abs());
-            let (d, h) = match shape {
-                EnergyShape::X => (dx, hx),
-                EnergyShape::Y => (dy, hy),
-                EnergyShape::Square if dx >= dy => (dx, hx),
-                EnergyShape::Square => (dy, hy),
-                EnergyShape::Circle => {
-                    let d = dx.hypot(dy);
-                    if d > 0.0 {
-                        (d, (dx * hx + dy * hy) / d)
-                    } else {
-                        (0.0, hx.max(hy))
+        // 点ごとに独立なので決まった大きさの塊ごとに足し、塊の和を順に足す（値はスレッド数によらず同じ）
+        let part = |ix: std::ops::Range<usize>| -> f64 {
+            let mut acc = 0.0;
+            for p in &self.pts[ix] {
+                let (dx, dy) = ((p[0] - cx).abs(), (p[1] - cy).abs());
+                let (d, h) = match shape {
+                    EnergyShape::X => (dx, hx),
+                    EnergyShape::Y => (dy, hy),
+                    EnergyShape::Square if dx >= dy => (dx, hx),
+                    EnergyShape::Square => (dy, hy),
+                    EnergyShape::Circle => {
+                        let d = dx.hypot(dy);
+                        if d > 0.0 {
+                            (d, (dx * hx + dy * hy) / d)
+                        } else {
+                            (0.0, hx.max(hy))
+                        }
                     }
-                }
-            };
-            let (lo, hi) = (d - h, d + h);
-            let f = if r >= hi {
-                1.0
-            } else if lo < 0.0 {
-                // 中心をまたぐ升（距離は 0 から hi まで）
-                r.max(0.0) / hi
-            } else if r <= lo {
-                0.0
-            } else {
-                (r - lo) / (2.0 * h)
-            };
-            acc += p[2] * f;
-        }
-        acc / self.total
+                };
+                let (lo, hi) = (d - h, d + h);
+                let f = if r >= hi {
+                    1.0
+                } else if lo < 0.0 {
+                    // 中心をまたぐ升（距離は 0 から hi まで）
+                    r.max(0.0) / hi
+                } else if r <= lo {
+                    0.0
+                } else {
+                    (r - lo) / (2.0 * h)
+                };
+                acc += p[2] * f;
+            }
+            acc
+        };
+        lensbench_core::par::sum_chunks(self.pts.len(), FRACTION_CHUNK, part) / self.total
     }
 
     /// 中心 at から x（along_x）か y の向きの位置 pos での線像（線広がり関数、全光量で ∫ = 1 になる密度 [1/長さ]）と
@@ -330,6 +334,9 @@ impl Spots {
         Ok(bisect(lo, hi, |m| self.fraction(at, shape, m) >= frac))
     }
 }
+
+/// [`Spots::fraction`] の升の点を足す塊の大きさ
+const FRACTION_CHUNK: usize = 1 << 14;
 
 /// 形の大きさの向きの距離
 fn dist(shape: EnergyShape, dx: f64, dy: f64) -> f64 {

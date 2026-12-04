@@ -475,7 +475,7 @@ fn integral(b: &Beam, d: f64, method: PopMethod, out: OutGrid, dry: bool) -> Res
 /// κ = 0 なら近似なしの伝達関数 exp(−i 2π d (w(f + a/λ′) − w(a/λ′)))、w(f) = √(1/λ′² − f²)
 /// （出力の中心は x0 + d tan θ）。格子は 0 で広げて（回折で広がる幅、2〜8 倍）回り込みを防ぎ、広げた格子のまま返す
 fn angular(b: &Beam, d: f64, out: OutGrid) -> Result<Prop> {
-    use rustfft::FftPlanner;
+    use crate::fft::Fft2;
     let lam = b.wl / b.index;
     let k = b.k();
     let p = b.pilot;
@@ -498,14 +498,10 @@ fn angular(b: &Beam, d: f64, out: OutGrid) -> Result<Prop> {
     for j in 0..ny {
         a[(j + oy) * px + ox..(j + oy) * px + ox + nx].copy_from_slice(&b.u[j * nx..(j + 1) * nx]);
     }
-    let mut planner = FftPlanner::<f64>::new();
-    let fx = planner.plan_fft_forward(px);
-    let fy = planner.plan_fft_forward(py);
-    let ix = planner.plan_fft_inverse(px);
-    let iy = planner.plan_fft_inverse(py);
+    let (fwd, inv) = (Fft2::new(px, py, false), Fft2::new(px, py, true));
     let mut work = Vec::new();
     // exp(−ikL) の約束では平面波 exp(−i2π f·x) の成分を逆変換で取り出す（伝達関数は exp(−i·ph)）
-    fft2(&mut a, px, py, &*ix, &*iy, &mut work);
+    inv.process_with(&mut a, &mut work);
     // 出力の中心のずれ（入力の中心から）
     let (sx, sy) = if exact {
         let cz = (1.0 - p.ax * p.ax - p.ay * p.ay).max(1e-12).sqrt();
@@ -555,7 +551,7 @@ fn angular(b: &Beam, d: f64, out: OutGrid) -> Result<Prop> {
             *c *= C64::from_polar(1.0, -ph);
         }
     }
-    fft2(&mut a, px, py, &*fx, &*fy, &mut work);
+    fwd.process_with(&mut a, &mut work);
     let norm = 1.0 / (px * py) as f64 / m;
     // 伝達関数の位相の、隣り合う周波数の間の差の最大（π を超えると回り込み）
     let fmx = 0.5 / b.dx;
@@ -611,31 +607,6 @@ fn angular(b: &Beam, d: f64, out: OutGrid) -> Result<Prop> {
         fresnel_error: ferr,
         method: PopMethod::Angular,
     })
-}
-
-/// 2 次元の FFT（順・逆は fx・fy の向き）。行ごとに fx、列ごとに fy（転置して行で）。t は転置の作業域
-/// （順と逆で使い回す）
-fn fft2(
-    a: &mut [C64],
-    px: usize,
-    py: usize,
-    fx: &dyn rustfft::Fft<f64>,
-    fy: &dyn rustfft::Fft<f64>,
-    t: &mut Vec<C64>,
-) {
-    lensbench_core::par::for_each_chunk_mut(&mut a[..], px, |_, r| fx.process(r));
-    t.resize(px * py, C64::new(0.0, 0.0));
-    for j in 0..py {
-        for i in 0..px {
-            t[i * py + j] = a[j * px + i];
-        }
-    }
-    lensbench_core::par::for_each_chunk_mut(&mut t[..], py, |_, r| fy.process(r));
-    for j in 0..py {
-        for i in 0..px {
-            a[j * px + i] = t[i * py + j];
-        }
-    }
 }
 
 /// 場を別の格子へ双線形で補間する（パイロットの曲率は同じ、傾きは新しい中心でのもの）

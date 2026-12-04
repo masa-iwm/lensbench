@@ -162,12 +162,63 @@ impl PupilGrid {
                 let h = 2.0 / n as f64;
                 let g = self.axis().unwrap_or_default();
                 // 行ごとに独立に求めて行の順につなぐ（大きい格子は並列に。値はスレッド数によらず同じ）
+                // 区間の中心 c の写した点 p = q c が |p| ≤ R になる c_x の範囲（行 c_y ごとの 2 次式）。円から遠い区間
+                // （面積の割合 0）は見ず、円の十分内側の区間（割合 1、中心は p）は割合を数えない。境目の帯の区間だけ
+                // cell_frac・cell_frac_mapped で数える（範囲は 1 区間ずつ広げて丸めの誤りを避ける。値は全部数えるのと同じ）
+                let q = match *self {
+                    PupilGrid::Sheared { q, .. } => q,
+                    _ => [[1.0, 0.0], [0.0, 1.0]],
+                };
+                let a2 = q[0][0] * q[0][0] + q[1][0] * q[1][0];
+                let b2 = q[0][0] * q[0][1] + q[1][0] * q[1][1];
+                let c2 = q[0][1] * q[0][1] + q[1][1] * q[1][1];
+                let half = {
+                    let m = |x: f64, y: f64| {
+                        (q[0][0] * x + q[0][1] * y).hypot(q[1][0] * x + q[1][1] * y)
+                    };
+                    m(0.5 * h, 0.5 * h).max(m(0.5 * h, -0.5 * h))
+                };
+                // 行 cy で |q c| ≤ rr となる c_x の区間（無ければ None）
+                let span = |cy: f64, rr: f64| -> Option<(f64, f64)> {
+                    if !(rr > 0.0) || !(a2 > 0.0) {
+                        return None;
+                    }
+                    let d = (b2 * cy).powi(2) - a2 * (c2 * cy * cy - rr * rr);
+                    if !(d >= 0.0) {
+                        return None;
+                    }
+                    let sd = d.sqrt();
+                    Some(((-b2 * cy - sd) / a2, (-b2 * cy + sd) / a2))
+                };
+                let idx = |x: f64| ((x + 1.0) / h - 0.5).floor();
                 let row = |iy: &usize| -> PupilSamples {
                     let (iy, cy) = (*iy, g[*iy]);
                     let mut r = PupilSamples::default();
-                    for (ix, &cx) in g.iter().enumerate() {
-                        let (f, qx, qy) = match *self {
-                            PupilGrid::Sheared { q, .. } => cell_frac_mapped(q, cx, cy, h),
+                    let Some((lo, hi)) = span(cy, 1.0 + half) else {
+                        return r;
+                    };
+                    let clamp = |v: f64| v.max(-1.0).min(n as f64) as isize;
+                    let (o0, o1) = (clamp(idx(lo) - 1.0), clamp(idx(hi) + 1.0));
+                    // 十分内側（|p| ≤ 1 − half を 1 区間ずつ狭めた範囲）。無ければ空
+                    let (i0, i1) = match span(cy, 1.0 - half) {
+                        Some((a, b)) => (clamp(idx(a) + 2.0), clamp(idx(b) - 2.0)),
+                        None => (1, 0),
+                    };
+                    let (o0, o1) = (
+                        o0.max(0) as usize,
+                        (o1.max(-1) + 1).min(n as isize) as usize,
+                    );
+                    for ix in o0..o1 {
+                        let cx = g[ix];
+                        let inner = (ix as isize) >= i0 && (ix as isize) <= i1;
+                        let (f, qx, qy) = match (*self, inner) {
+                            (PupilGrid::Sheared { q, .. }, true) => (
+                                1.0,
+                                q[0][0] * cx + q[0][1] * cy,
+                                q[1][0] * cx + q[1][1] * cy,
+                            ),
+                            (PupilGrid::Sheared { q, .. }, false) => cell_frac_mapped(q, cx, cy, h),
+                            (_, true) => (1.0, cx, cy),
                             _ => cell_frac(cx, cy, h),
                         };
                         if f > 0.0 {
@@ -907,6 +958,66 @@ mod tests {
         .samples();
         assert_eq!(g.len(), 6 * 26);
         assert!((g.wt.iter().sum::<f64>() - 1.0).abs() < 1e-14);
+    }
+
+    #[test]
+    fn cell_samples_skip_only_cells_that_need_no_counting() {
+        // 円から遠い区間・十分内側の区間を数えずに決めても、全部の区間を cell_frac・cell_frac_mapped で数えるのと同じ
+        let brute = |g: PupilGrid| {
+            let (n, q) = match g {
+                PupilGrid::Cells(n) => (n, None),
+                PupilGrid::Sheared { n, q } => (n, Some(q)),
+                _ => unreachable!(),
+            };
+            let h = 2.0 / n as f64;
+            let ax = g.axis().unwrap();
+            let mut v = Vec::new();
+            for (iy, &cy) in ax.iter().enumerate() {
+                for (ix, &cx) in ax.iter().enumerate() {
+                    let (f, x, y) = match q {
+                        Some(q) => cell_frac_mapped(q, cx, cy, h),
+                        None => cell_frac(cx, cy, h),
+                    };
+                    if f > 0.0 {
+                        v.push((ix, iy, f.to_bits(), x.to_bits(), y.to_bits()));
+                    }
+                }
+            }
+            v
+        };
+        let grids = [
+            PupilGrid::Cells(7),
+            PupilGrid::Cells(64),
+            PupilGrid::Cells(301),
+            PupilGrid::Sheared {
+                n: 96,
+                q: [[1.0, 0.0], [0.0, 1.0]],
+            },
+            PupilGrid::Sheared {
+                n: 128,
+                q: [[0.97, 0.12], [-0.05, 1.03]],
+            },
+            PupilGrid::Sheared {
+                n: 257,
+                q: [[1.2, -0.4], [0.3, 0.8]],
+            },
+        ];
+        for g in grids {
+            let s = g.samples();
+            let got: Vec<_> = (0..s.len())
+                .map(|k| {
+                    let (ix, iy) = s.cell[k];
+                    (
+                        ix,
+                        iy,
+                        s.wt[k].to_bits(),
+                        s.px[k].to_bits(),
+                        s.py[k].to_bits(),
+                    )
+                })
+                .collect();
+            assert_eq!(got, brute(g), "{g:?}");
+        }
     }
 
     #[test]

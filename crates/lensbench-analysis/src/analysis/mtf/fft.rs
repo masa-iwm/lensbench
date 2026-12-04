@@ -123,7 +123,7 @@ pub(super) fn row_autocorr(
     l: usize,
     line: impl Fn(usize, &mut [C64]) + Sync,
 ) -> Vec<C64> {
-    let fft = rustfft::FftPlanner::<f64>::new().plan_fft_forward(l);
+    let fft = crate::fft::plan(l, false);
     let zero = C64::new(0.0, 0.0);
     // 行を決まった大きさの塊に分けて塊ごとに |F|² を足し、塊の順に足す（スレッド数によらず同じ値）
     const CH: usize = 16;
@@ -151,7 +151,7 @@ pub(super) fn row_autocorr(
             a.re += v;
         }
     }
-    let ifft = rustfft::FftPlanner::<f64>::new().plan_fft_inverse(l);
+    let ifft = crate::fft::plan(l, true);
     ifft.process(&mut sp);
     let k = 1.0 / l as f64;
     sp.iter().map(|c| c * k).collect()
