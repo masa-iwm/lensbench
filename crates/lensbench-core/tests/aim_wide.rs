@@ -147,3 +147,61 @@ fn a_single_ray_is_aimed_like_a_batch() {
         }
     }
 }
+
+/// 光線が通るかどうかは、一緒に追う光線（束）によらない。視野 (10°, 78°) の瞳の格子を 1 束で追うのと、行の順に
+/// 小さな束に分けて追うのとで比べる。前は束の大きさ・刻みが束の光線の座標の最大で決まり、瞳の下側だけの束は
+/// 1 本も解けずに全部落ちていた（51 本ずつで 3 割）。今は絞りの円の格子の解（系に持つ）を初期値と継続法の種に使う。
+/// 全反射の始まる縁で、解き直しの届き方の違いで入れ替わる光線は少し残る
+#[test]
+fn passing_rays_do_not_depend_on_the_bundle() {
+    let s = zmx::load_with(
+        &dir().join("system.zmx"),
+        &LoadOptions {
+            cfg: 1,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let ng = 160;
+    let (mut px, mut py) = (vec![], vec![]);
+    for iy in 0..ng {
+        for ix in 0..ng {
+            let x = -1.0 + (ix as f64 + 0.5) * 2.0 / ng as f64;
+            let y = -1.0 + (iy as f64 + 0.5) * 2.0 / ng as f64;
+            if x * x + y * y <= 1.0 {
+                px.push(x);
+                py.push(y);
+            }
+        }
+    }
+    let n = px.len();
+    let ok = |a: &[f64], b: &[f64]| -> Vec<bool> {
+        s.try_trace(FieldSel::Index(3), a, b, Some(0), None, false)
+            .unwrap()
+            .rays
+            .iter()
+            .map(|r| r.status.is_ok())
+            .collect()
+    };
+    let full = ok(&px, &py);
+    let nf = full.iter().filter(|&&v| v).count();
+    assert!(nf > n / 2, "{nf} / {n}");
+    for c in [n.div_ceil(4), 2000, 300, 40] {
+        let mut v = vec![];
+        let mut lost = 0;
+        for j in (0..n).step_by(c) {
+            let e = (j + c).min(n);
+            let r = ok(&px[j..e], &py[j..e]);
+            let g = r.iter().filter(|&&x| x).count();
+            let gf = full[j..e].iter().filter(|&&x| x).count();
+            if g == 0 && gf >= 10 {
+                lost += 1;
+            }
+            v.extend(r);
+        }
+        let d = v.iter().zip(&full).filter(|(a, b)| a != b).count();
+        println!("束 {c} 本ずつ: 入れ替わる光線 {d} / {n}、全部落ちる束 {lost}");
+        assert_eq!(lost, 0, "束 {c} 本ずつ");
+        assert!(d * 100 <= n, "束 {c} 本ずつ: {d} / {n}");
+    }
+}

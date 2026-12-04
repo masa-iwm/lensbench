@@ -162,6 +162,7 @@ pub(crate) fn aim_lanes<const N: usize>(
 }
 
 /// 正規化した絞りの座標 (qx, qy) → 入射瞳の座標 v の多項式（チェビシェフ多項式の積、全次数 DEG 以下）
+#[derive(Debug)]
 pub(crate) struct AimFit {
     c: [f64; 2],
     hw: [f64; 2],
@@ -172,6 +173,8 @@ pub(crate) struct AimFit {
 const DEG: usize = 8;
 /// 当てはめに使う格子の一辺の点数
 pub(crate) const GRID: usize = 16;
+/// 当てはめを初期値に使う |q| の上限
+const FIT_REACH: f64 = 1.05;
 
 fn terms() -> impl Iterator<Item = (usize, usize)> {
     (0..=DEG).flat_map(|d| (0..=d).map(move |a| (a, d - a)))
@@ -198,40 +201,30 @@ fn cheb(u: f64) -> ([f64; DEG + 1], [f64; DEG + 1]) {
 }
 
 impl AimFit {
-    /// 当てはめの範囲（入力の q の範囲）と格子の点。範囲が線や点に潰れていれば None
-    #[allow(clippy::type_complexity)]
-    pub(crate) fn grid(qx: &[f64], qy: &[f64]) -> Option<([f64; 2], [f64; 2], Vec<[f64; 2]>)> {
-        let mut lo = [f64::INFINITY; 2];
-        let mut hi = [f64::NEG_INFINITY; 2];
-        for (&x, &y) in qx.iter().zip(qy) {
-            if x.is_finite() && y.is_finite() {
-                lo = [lo[0].min(x), lo[1].min(y)];
-                hi = [hi[0].max(x), hi[1].max(y)];
-            }
-        }
-        let c = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
-        let hw = [(hi[0] - lo[0]) / 2.0, (hi[1] - lo[1]) / 2.0];
-        if !(hw[0] > 1e-6 && hw[1] > 1e-6) {
-            return None;
-        }
+    /// 当てはめる範囲（絞りの円 |q| ≤ 1）の格子の点。範囲は束によらず同じ（束の光線の範囲に合わせると、瞳の一部だけの
+    /// 束では格子の点が全部解けずに当てはめられず、同じ光線が束によって解けたり解けなかったりした）
+    pub(crate) fn unit_grid() -> Vec<[f64; 2]> {
         // チェビシェフ点（端を含む）
         let node = |i: usize| -(std::f64::consts::PI * i as f64 / (GRID - 1) as f64).cos();
-        let pts = (0..GRID)
+        (0..GRID)
             .flat_map(|j| (0..GRID).map(move |i| (i, j)))
-            // 範囲の矩形に内接する楕円の中だけ（瞳は円いので、角の点は絞り・面の外で解けず、反復の上限まで回っていた）
+            // 円の中だけ（角の点は絞り・面の外で解けず、反復の上限まで回っていた）
             .filter(|&(i, j)| node(i).hypot(node(j)) <= 1.0 + 1e-9)
-            .map(|(i, j)| [c[0] + hw[0] * node(i), c[1] + hw[1] * node(j)])
-            .collect();
-        Some((c, hw, pts))
+            .map(|(i, j)| [node(i), node(j)])
+            .collect()
     }
 
-    /// 格子の点 pts（正規化した q）で解いた v（解けなかった点は None）から当てはめる
-    pub(crate) fn new(
-        c: [f64; 2],
-        hw: [f64; 2],
-        pts: &[[f64; 2]],
-        v: &[Option<[f64; 2]>],
-    ) -> Option<Self> {
+    /// 当てはめを初期値に使う範囲か（円の少し外までは多項式の外挿で足りる）
+    pub(crate) fn covers(q: [f64; 2]) -> bool {
+        q[0].hypot(q[1]) <= FIT_REACH
+    }
+
+    /// 格子の点 pts（正規化した q、[`Self::unit_grid`]）で解いた v（解けなかった点は None）から当てはめる
+    pub(crate) fn new(pts: &[[f64; 2]], v: &[Option<[f64; 2]>]) -> Option<Self> {
+        Self::fit([0.0; 2], [1.0; 2], pts, v)
+    }
+
+    fn fit(c: [f64; 2], hw: [f64; 2], pts: &[[f64; 2]], v: &[Option<[f64; 2]>]) -> Option<Self> {
         let nt = terms().count();
         // 解けた点の行（項ごとの値）を列優先に並べ、最小二乗を QR で解く（正規方程式は条件数の 2 乗で効く）
         let ok: Vec<(&[f64; 2], [f64; 2])> = pts

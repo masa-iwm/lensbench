@@ -6,6 +6,27 @@ use crate::tol::{aim_scale, AIM_FAIL, AIM_LINE_MIN, AIM_STEP, AIM_TOL};
 
 /// 1 本も解けなかった束を主光線から継続法で解き直す本数の上限（[`System::aim`]。1 本・数本だけを追う光線のため）
 const LONE_MAX: usize = 16;
+/// 縁を広げても解けない光線が残る束で、絞りの円の格子の解から継続法で解く光線の本数の上限（束ごと）
+const SEED_TRIES: usize = 32;
+/// 種からの継続法の刻みの下限（種から光線までを 1 として。届かない光線に長くかけない）
+const SEED_DT_MIN: f64 = 1.0 / 128.0;
+
+/// 実光線エイミングの、絞りの円の格子の光線の解（[`System::aim_seeds`]）
+#[derive(Debug)]
+pub(super) struct AimSeeds {
+    /// 解から作る q → v の当てはめ（初期値に使う）
+    fit: Option<AimFit>,
+    /// 解けた格子の点 (q, v)（束の光線が 1 本も解けないときの継続法の始点）
+    solved: Vec<([f64; 2], [f64; 2])>,
+}
+
+/// 当てはめのしまい場所の鍵（物体の向き・点のビット）
+fn aim_key(spec: ObjSpec) -> [u64; 3] {
+    match spec {
+        ObjSpec::Dir(d) => d.map(f64::to_bits),
+        ObjSpec::Point(p) => [p[0].to_bits(), p[1].to_bits(), u64::MAX],
+    }
+}
 
 impl System {
     /// 光線の狙いで光線がたどる長さの目安 [mm]（[`crate::tol::aim_scale`] の丸めの下限）: 物体面（有限のとき）から
@@ -183,6 +204,51 @@ impl System {
         fail: &mut [bool],
         w: usize,
     ) {
+        self.aim_with(spec, px, py, ex, ey, fail, w, true)
+    }
+
+    /// 物体 spec・波長 w の、絞りの円の格子の光線の解と、それから作る q → v の当てはめ（系に持つ）。格子の光線は
+    /// 当てはめを使わずに [`Self::aim_with`] で解く（解けた隣からの継続法も含む。超広角の系では近軸の初期値から
+    /// 直接解ける光線が瞳の一部だけのことがある）
+    fn aim_seeds(&self, spec: ObjSpec, w: usize) -> Arc<AimSeeds> {
+        let key = (aim_key(spec), w);
+        if let Some(f) = self.cache.aim_fits.lock_ok().get(&key) {
+            return f.clone();
+        }
+        let pts = AimFit::unit_grid();
+        let (qx, qy): (Vec<f64>, Vec<f64>) = pts.iter().map(|p| (p[0], p[1])).unzip();
+        let epd = self.paraxial().epd;
+        let mut ex: Vec<f64> = qx.iter().map(|v| v * epd / 2.0).collect();
+        let mut ey: Vec<f64> = qy.iter().map(|v| v * epd / 2.0).collect();
+        let mut fail = vec![false; pts.len()];
+        self.aim_with(spec, &qx, &qy, &mut ex, &mut ey, &mut fail, w, false);
+        let v: Vec<_> = (0..pts.len())
+            .map(|i| (!fail[i] && ex[i].is_finite() && ey[i].is_finite()).then_some([ex[i], ey[i]]))
+            .collect();
+        let fit = AimFit::new(&pts, &v);
+        let solved = pts
+            .iter()
+            .zip(&v)
+            .filter_map(|(p, v)| v.map(|v| (*p, v)))
+            .collect();
+        let f = Arc::new(AimSeeds { fit, solved });
+        self.cache.aim_fits.lock_ok().insert(key, f.clone());
+        f
+    }
+
+    /// [`Self::aim`] の本体。use_fit が偽なら当てはめを使わない（当てはめの格子の光線を解くとき）
+    #[allow(clippy::too_many_arguments)]
+    fn aim_with(
+        &self,
+        spec: ObjSpec,
+        px: &[f64],
+        py: &[f64],
+        ex: &mut [f64],
+        ey: &mut [f64],
+        fail: &mut [bool],
+        w: usize,
+        use_fit: bool,
+    ) {
         let (rx, ry) = self.stop_radius();
         let s = self.stop();
         let fr = self.frames();
@@ -191,11 +257,8 @@ impl System {
         // 絞りの半径は符号つき（像が反転する向きなら負）なので大きさで
         let rmax = aim_scale([0.0; 2], (rx, ry), self.aim_len());
         let fail_tol = AIM_FAIL * rmax;
-        let scale_ = ex
-            .iter()
-            .chain(ey.iter())
-            .fold(1.0f64, |m, v| m.max(v.abs()));
-        let h = AIM_STEP * scale_;
+        // 差分の刻みは系で決まる大きさ（束の光線の座標の最大にすると、同じ光線の解が一緒に追う光線で変わった）
+        let h = AIM_STEP * (self.paraxial().epd / 2.0).abs().max(1.0);
         let lim = tol * rmax;
         let geom = StartGeom::new(self, spec);
         let at_stop = |v: [f64; 2]| -> [f64; 2] {
@@ -271,37 +334,53 @@ impl System {
             ey.iter_mut().for_each(|v| *v += c[1]);
         }
         let sh = shift.unwrap_or([0.0, 0.0]);
-        // 本数が多いときは、格子の光線を先に解いて q → v を多項式で当てはめ、初期値と固定の逆ヤコビアンに使う
-        let fit = if n >= AIM_FIT_MIN {
-            AimFit::grid(px, py).and_then(|(c, hw, pts)| {
-                let epd = self.paraxial().epd;
-                let init = |i: usize| {
-                    let p = pts[i];
-                    let v = [p[0] * epd / 2.0 + sh[0], p[1] * epd / 2.0 + sh[1]];
-                    AimStart::new(tgt(p), v, None, v)
-                };
-                let v: Vec<_> = solve(pts.len(), &init)
-                    .into_iter()
-                    .map(|(v, f, nan)| (!f && !nan).then_some(v))
-                    .collect();
-                AimFit::new(c, hw, &pts, &v)
-            })
-        } else {
-            None
+        // 絞りの円の格子の光線の解から q → v を多項式で当てはめ、初期値と固定の逆ヤコビアンに使う（[`Self::aim_fit`]。
+        // 束によらず同じ）。本数が多い束ははじめから、少ない束は近軸の初期値で解けなかった光線だけ
+        let seeds_cell = std::cell::OnceCell::new();
+        let seeds = || -> Option<Arc<AimSeeds>> {
+            seeds_cell
+                .get_or_init(|| use_fit.then(|| self.aim_seeds(spec, w)))
+                .clone()
         };
-        let init = |i: usize| {
+        let from_fit = |f: &AimFit, i: usize| -> Option<AimStart> {
             let q = [px[i], py[i]];
-            let v0 = [ex[i], ey[i]];
-            if let Some(f) = &fit {
-                let (v, d) = f.eval(q);
-                let m = [d[0] / rx, d[1] / ry, d[2] / rx, d[3] / ry];
-                if v.iter().chain(&m).all(|x| x.is_finite()) {
-                    return AimStart::new(tgt(q), v, Some(m), v0);
-                }
+            if !AimFit::covers(q) {
+                return None;
             }
-            AimStart::new(tgt(q), v0, None, v0)
+            let (v, d) = f.eval(q);
+            let m = [d[0] / rx, d[1] / ry, d[2] / rx, d[3] / ry];
+            v.iter()
+                .chain(&m)
+                .all(|x| x.is_finite())
+                .then(|| AimStart::new(tgt(q), v, Some(m), [ex[i], ey[i]]))
+        };
+        let first = if n >= AIM_FIT_MIN { seeds() } else { None };
+        let init = |i: usize| {
+            first
+                .as_ref()
+                .and_then(|s| s.fit.as_ref())
+                .and_then(|f| from_fit(f, i))
+                .unwrap_or_else(|| {
+                    let v0 = [ex[i], ey[i]];
+                    AimStart::new(tgt([px[i], py[i]]), v0, None, v0)
+                })
         };
         let mut out = solve(n, &init);
+        // 近軸の初期値で解けなかった光線は、当てはめの初期値から解き直す
+        if n < AIM_FIT_MIN && out.iter().any(|o| o.1 || o.2) {
+            if let Some(f) = seeds().as_ref().and_then(|s| s.fit.as_ref()) {
+                let redo: Vec<(usize, AimStart)> = (0..n)
+                    .filter(|&i| out[i].1 || out[i].2)
+                    .filter_map(|i| from_fit(f, i).map(|a| (i, a)))
+                    .collect();
+                let re = solve(redo.len(), &|k| redo[k].1);
+                for (&(i, _), r) in redo.iter().zip(re) {
+                    if !r.1 && !r.2 {
+                        out[i] = r;
+                    }
+                }
+            }
+        }
         // 解けなかった光線（絞りまで届かなかったものも）は、解けた光線のうち瞳座標の最も近いものから、目標を少しずつ
         // 動かす継続法で解き直す（近軸の初期値の光線が頂点面に平行になる折り曲げの系など）。継続法は 1 本で数百〜数千回の
         // 追跡になるので、解けた領域の縁に隣り合う光線（最も近い解けた光線が、どちらかの光線の最近接の光線の間隔の 1.5 倍
@@ -336,10 +415,69 @@ impl System {
                 bad.retain(|&i| out[i].1 || out[i].2);
             }
         }
+        // 解けなかった光線（絞りまで届かなかったものも）は、解けた光線から縁を広げて解き直す（下の説明）。縁を広げても
+        // 届かない光線が残る束（瞳の一部だけの束で、近軸・当てはめの初期値から解ける所を含まない・離れている）は、絞りの
+        // 円の格子の解けた光線（[`Self::aim_seeds`]、束によらない）のうち最も近いものから継続法で解き、そこからまた縁を
+        // 広げる。種から解く光線は、種に近いものから束ごとに SEED_TRIES 本まで（瞳の外を狙う光線は種から解かない。
+        // 届かないことが多く、継続法は 1 本で数百〜数千回の追跡）
+        // 種から 1 本解く: 候補 cands（解けなかった光線）を、最も近い格子の解けた点までの距離の順に、left 本まで試す
+        let seed_try = |cands: &mut dyn Iterator<Item = usize>,
+                        left: &mut usize|
+         -> Option<(usize, [f64; 2])> {
+            if *left == 0 {
+                return None;
+            }
+            let sd = seeds().filter(|s| !s.solved.is_empty())?;
+            let sp: Vec<[f64; 2]> = sd.solved.iter().map(|x| x.0).collect();
+            let g = NearGrid::new(&sp, &(0..sp.len()).collect::<Vec<_>>());
+            let mut order: Vec<(f64, usize, usize)> = cands
+                .filter(|&i| AimFit::covers([px[i], py[i]]))
+                .filter_map(|i| g.nearest(&sp, [px[i], py[i]], None).map(|(k, d)| (d, i, k)))
+                .collect();
+            order.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            for (_, i, k) in order {
+                if *left == 0 {
+                    break;
+                }
+                // 前に種から解けなかった光線は追い直さない（焦点の掃引などで同じ束を何度も追う）。枠は追ったときと同じに
+                // 減らす（減らさずに飛ばすと、前に何を追ったかで次の候補まで進み、通る光線が変わる）
+                *left -= 1;
+                let key = ((aim_key(spec), w), px[i].to_bits(), py[i].to_bits());
+                if self.cache.aim_seed_fail.lock_ok().contains(&key) {
+                    continue;
+                }
+                let (p, v) = sd.solved[k];
+                match self.aim_follow_to(
+                    spec,
+                    w,
+                    v,
+                    tgt(p),
+                    tgt([px[i], py[i]]),
+                    1.0 / 8.0,
+                    SEED_DT_MIN,
+                ) {
+                    Some(r) => return Some((i, r)),
+                    None => {
+                        self.cache.aim_seed_fail.lock_ok().insert(key);
+                    }
+                }
+            }
+            None
+        };
+        let mut seed_left = SEED_TRIES;
+        // 1 本も解けていない束は、種から 1 本解けたときだけ下の縁の解き直しをする（届かない視野・瞳の外の束で、
+        // 光線ごとの最近接の距離を求めない）
+        if good.is_empty() && !bad.is_empty() {
+            if let Some((i, r)) = seed_try(&mut bad.iter().copied(), &mut seed_left) {
+                out[i] = (r, false, false);
+                good.push(i);
+                bad.retain(|&j| j != i);
+            }
+        }
         if !bad.is_empty() && !good.is_empty() {
             let pts: Vec<[f64; 2]> = (0..n).map(|i| [px[i], py[i]]).collect();
             let all = NearGrid::new(&pts, &(0..n).collect::<Vec<_>>());
-            // 光線ごとの最近接の（別の）光線までの距離（解けた・解けなかった光線とも。2 本以上あるので有限）
+            // 光線ごとの最近接の（別の）光線までの距離（解けた・解けなかった光線とも。1 本だけなら 0）
             let gap_one = |i: usize| all.nearest(&pts, pts[i], Some(i)).map_or(0.0, |x| x.1);
             let gap: Vec<f64> = if n >= PAR_MIN_RAYS && !crate::par::sequential() {
                 (0..n)
@@ -356,21 +494,23 @@ impl System {
             // 光線から、あとは新しく解けた光線だけで更新する（縁かどうかは reach 以内の最近接で決まるので、毎回全部の
             // 解けた光線から最近接を引き直すのと同じ。以前は 1 周ごとに全部の光線の最近接を引き直し、瞳の格子の数百万本で
             // 届かない領域が広いと、遠い最近接の探索と周の数で数十分かかっていた）
-            let near0 = NearGrid::new(&pts, &good);
-            let first = |i: usize| near0.nearest_within(&pts, pts[i], reach);
             let mut cur: Vec<Option<(usize, f64)>> = vec![None; n];
-            let c0: Vec<Option<(usize, f64)>> =
-                if bad.len() >= PAR_MIN_RAYS && !crate::par::sequential() {
-                    bad.par_iter()
-                        .copied()
-                        .with_min_len(PAR_CHUNK)
-                        .map(scoped(first))
-                        .collect()
-                } else {
-                    bad.iter().map(|&i| first(i)).collect()
-                };
-            for (&i, c) in bad.iter().zip(c0) {
-                cur[i] = c;
+            if !good.is_empty() {
+                let near0 = NearGrid::new(&pts, &good);
+                let first = |i: usize| near0.nearest_within(&pts, pts[i], reach);
+                let c0: Vec<Option<(usize, f64)>> =
+                    if bad.len() >= PAR_MIN_RAYS && !crate::par::sequential() {
+                        bad.par_iter()
+                            .copied()
+                            .with_min_len(PAR_CHUNK)
+                            .map(scoped(first))
+                            .collect()
+                    } else {
+                        bad.iter().map(|&i| first(i)).collect()
+                    };
+                for (&i, c) in bad.iter().zip(c0) {
+                    cur[i] = c;
+                }
             }
             // 0: まだ試していない解けなかった光線、1: 解けた、2: 縁として解き直して失敗した（もう試さない）
             let mut state = vec![1u8; n];
@@ -389,10 +529,18 @@ impl System {
                         _ => None,
                     })
                     .collect();
-                if front.is_empty() {
-                    break;
-                }
-                let redo = |&(i, j): &(usize, usize)| {
+                // まず隣の解を初期値にニュートン法で（まとめて追う。隣は最近接の光線の間隔の 1.5 倍以内なので、
+                // ほとんどはこれで解ける）。解けなければ隣から目標を少しずつ動かす継続法で
+                let quick = solve(front.len(), &|k| {
+                    let (i, j) = front[k];
+                    AimStart::new(tgt(pts[i]), out[j].0, None, out[j].0)
+                });
+                let redo = |k: usize| -> Option<[f64; 2]> {
+                    let (i, j) = front[k];
+                    let (v, f, miss) = quick[k];
+                    if !f && !miss {
+                        return Some(v);
+                    }
                     self.aim_follow(
                         spec,
                         w,
@@ -404,9 +552,13 @@ impl System {
                 };
                 // 光線ごとに独立なので結果はスレッド数によらず同じビット
                 let re: Vec<Option<[f64; 2]>> = if front.len() > 1 && !crate::par::sequential() {
-                    front.par_iter().with_min_len(1).map(scoped(redo)).collect()
+                    (0..front.len())
+                        .into_par_iter()
+                        .with_min_len(1)
+                        .map(scoped(redo))
+                        .collect()
                 } else {
-                    front.iter().map(redo).collect()
+                    (0..front.len()).map(redo).collect()
                 };
                 let mut new = Vec::new();
                 for (&(i, _), r) in front.iter().zip(re) {
@@ -419,7 +571,15 @@ impl System {
                     }
                 }
                 if new.is_empty() {
-                    break;
+                    // 縁が尽きた: 種から 1 本解く
+                    match seed_try(&mut (0..n).filter(|&i| state[i] == 0), &mut seed_left) {
+                        Some((i, r)) => {
+                            out[i] = (r, false, false);
+                            state[i] = 1;
+                            new.push(i);
+                        }
+                        None => break,
+                    }
                 }
                 // 新しく解けた光線の reach 以内の、まだ試していない光線の最近接を更新し、次の縁の候補にする
                 let mut next = Vec::new();
@@ -651,6 +811,21 @@ impl System {
         t1: [f64; 2],
         dt0: f64,
     ) -> Option<[f64; 2]> {
+        self.aim_follow_to(spec, w, v0, t0, t1, dt0, 1e-4)
+    }
+
+    /// [`Self::aim_follow`] の刻みの下限 dt_min を決めるもの（刻みがそれより小さくなれば諦める）
+    #[allow(clippy::too_many_arguments)]
+    fn aim_follow_to(
+        &self,
+        spec: ObjSpec,
+        w: usize,
+        v0: [f64; 2],
+        t0: [f64; 2],
+        t1: [f64; 2],
+        dt0: f64,
+        dt_min: f64,
+    ) -> Option<[f64; 2]> {
         let s = self.stop();
         let fr = self.frames();
         let plan = batch::Plan::new(self, fr, w, s, false);
@@ -687,7 +862,7 @@ impl System {
                 }
                 None => {
                     dt *= 0.5;
-                    if dt < 1e-4 {
+                    if dt < dt_min {
                         return None;
                     }
                 }
