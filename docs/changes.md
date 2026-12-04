@@ -5,6 +5,11 @@
 
 ## 次の版（v0.16.0 の後）
 
+### Rust の API
+- 非順次の追跡を `lensbench_project::nsc` から新しいクレート `lensbench-nsc`（`lensbench_nsc`）へ移した。`use lensbench_project::nsc::…` は
+  `use lensbench_nsc::…` に書き換える（中身・結果は同じ）。物の場面（`lensbench_project::scene`）と出来事の列（`lensbench_project::raypath`）は
+  元のまま
+
 ## v0.15.0 の後・v0.16.0 まで
 
 ### 結果が変わる所

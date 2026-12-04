@@ -1,11 +1,11 @@
-//! 非順次の経路の表の行を順次の系に戻す（[`lensbench_project::nsc::seq`]）: 場面の系の主の経路、ゴーストの展開
+//! 非順次の経路の表の行を順次の系に戻す（[`lensbench_nsc::seq`]）: 場面の系の主の経路、ゴーストの展開
 //! （面 a・b）、プロジェクトに足す光束（BS の経路と玉の面での折り返し `turn` の並び）
 
 use std::path::Path;
 
 use lensbench_analysis::Cx;
 use lensbench_core::Result;
-use lensbench_project::nsc::seq;
+use lensbench_nsc::seq;
 use lensbench_project::raypath::EventKind;
 use lensbench_project::scene::{ObjectKind, Scene};
 use serde_json::{json, Value};

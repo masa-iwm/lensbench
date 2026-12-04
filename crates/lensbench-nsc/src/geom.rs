@@ -1,8 +1,8 @@
 //! 場面の面と光線の交点・法線・境界の箱
 
-use crate::scene::{Face, Shape};
 use lensbench_core::math::{add, mtv, mv, V3};
 use lensbench_core::surface::Aperture;
+use lensbench_project::scene::{Face, Shape};
 
 /// 自分の面に戻る交点として除く距離 [mm]（反射・屈折した直後の同じ面）
 pub(super) const SELF_EPS: f64 = 1e-7;

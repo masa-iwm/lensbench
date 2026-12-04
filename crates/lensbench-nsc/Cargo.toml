@@ -1,0 +1,29 @@
+[package]
+name = "lensbench-nsc"
+description = "Non-sequential ray tracing of lensbench on the object scene of a project (Fresnel splitting, scattering, detectors, paths)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+# 結合テストは下の [[test]]（tests/it.rs）にまとめる
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+lensbench-core = { path = "../lensbench-core" }
+# 物の場面（scene）と出来事の列（raypath）は文書の層に置く。追跡の核はこのクレート
+lensbench-project = { path = "../lensbench-project" }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+# 決まった経路の枝をゴーストの展開と比べる
+lensbench-analysis = { path = "../lensbench-analysis" }
+lensbench-formats = { path = "../lensbench-formats" }
+
+# 結合テストは tests/it.rs の 1 つの exe にまとめる
+[[test]]
+name = "it"
+path = "tests/it.rs"

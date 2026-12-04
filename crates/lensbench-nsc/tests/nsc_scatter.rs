@@ -5,7 +5,7 @@
 use lensbench_core::coating::Coatings;
 use lensbench_core::scatter::{Bsdf, Finish, Scatter};
 use lensbench_core::System;
-use lensbench_project::nsc::{system_source, Budget, DetectorSpec, NscOpts, Split, Tracer};
+use lensbench_nsc::{system_source, Budget, DetectorSpec, NscOpts, Split, Tracer};
 use lensbench_project::raypath::EventKind;
 use lensbench_project::scene::{expansions, Scene};
 use lensbench_project::{Env, Project};

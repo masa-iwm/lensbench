@@ -3096,6 +3096,7 @@ dependencies = [
  "lensbench-export",
  "lensbench-formats",
  "lensbench-lang",
+ "lensbench-nsc",
  "lensbench-optim",
  "lensbench-project",
  "lensbench-runs",
@@ -3184,6 +3185,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "lensbench-nsc"
+version = "0.17.0-dev"
+dependencies = [
+ "lensbench-analysis",
+ "lensbench-core",
+ "lensbench-formats",
+ "lensbench-project",
+ "serde_json",
+]
+
+[[package]]
 name = "lensbench-optim"
 version = "0.17.0-dev"
 dependencies = [
@@ -3206,7 +3218,6 @@ dependencies = [
  "lensbench-core",
  "lensbench-formats",
  "lensbench-lang",
- "rayon",
  "schemars",
  "serde",
  "serde_json",

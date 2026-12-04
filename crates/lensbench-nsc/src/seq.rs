@@ -1,9 +1,9 @@
 //! 非順次の経路を順次の系へ戻す: 経路の表の出来事の列が、場面の系（光束・BS の経路）・ゴーストの展開・足した光束の
 //! 系の順次の経路と同じかを確かめる（干渉・MTF などへ回すため）
 
-use crate::raypath::{EventKind, RayPath};
-use crate::scene::{ObjectKind, Scene};
 use lensbench_core::{Result, System};
+use lensbench_project::raypath::{EventKind, RayPath};
+use lensbench_project::scene::{ObjectKind, Scene};
 
 /// 非順次で出来事にならない面（絞り、ガラスの中の働きの無い面）か
 fn silent(sc: &Scene, f: usize) -> bool {

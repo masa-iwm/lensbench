@@ -17,6 +17,7 @@ lensbench-optim = { path = "../lensbench-optim" }
 lensbench-core = { path = "../lensbench-core" }
 lensbench-analysis = { path = "../lensbench-analysis" }
 lensbench-project = { path = "../lensbench-project" }
+lensbench-nsc = { path = "../lensbench-nsc" }
 lensbench-catalog = { path = "../lensbench-catalog" }
 lensbench-design = { path = "../lensbench-design" }
 lensbench-export = { path = "../lensbench-export" }

@@ -37,8 +37,6 @@ pub mod seq;
 
 pub use lines::{spread, Polyline};
 
-use crate::raypath::EventKind;
-use crate::scene::{ObjectKind, Scene, Shape};
 use geom::{Bound, LocalHit};
 use lensbench_core::coating::{Coatings, Iface, C64};
 use lensbench_core::math::{cross, dot, norm, normalize, scale, V3};
@@ -47,6 +45,8 @@ use lensbench_core::scatter::{Bsdf, FinishAt, Scatter, ScatterSide};
 use lensbench_core::surface::Aperture;
 use lensbench_core::system::{FieldSel, ObjSpec};
 use lensbench_core::{invalid, Result, System};
+use lensbench_project::raypath::EventKind;
+use lensbench_project::scene::{ObjectKind, Scene, Shape};
 use std::collections::HashMap;
 
 /// 複素の電場のベクトル（大域）
@@ -1078,7 +1078,7 @@ impl<'a> Tracer<'a> {
     }
 
     /// 絞りの面の交点 h が開口の中か
-    fn stop_open(&self, face: &crate::scene::Face, h: &LocalHit) -> bool {
+    fn stop_open(&self, face: &lensbench_project::scene::Face, h: &LocalHit) -> bool {
         match &face.shape {
             Shape::Optical { surface: d, .. } => match d.ap {
                 Aperture::None | Aperture::Floating { .. } => {

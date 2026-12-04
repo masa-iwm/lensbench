@@ -1,11 +1,11 @@
-//! 非順次の追跡（[`lensbench_project::nsc`]）: 系・プロジェクトの物の場面で、視野ごとの瞳のグリッドの光線を光源にして
+//! 非順次の追跡（[`lensbench_nsc`]）: 系・プロジェクトの物の場面で、視野ごとの瞳のグリッドの光線を光源にして
 //! 検出器（像面）の照度と経路ごとのパワーの表・エネルギーの収支を出す
 
 use std::path::PathBuf;
 
 use lensbench_core::coating::{Coatings, C64};
 use lensbench_core::{Error, Result, System};
-use lensbench_project::nsc::{
+use lensbench_nsc::{
     spread, system_source, DetectorSpec, NscOpts, PathFilter, Split, StartRay, Tracer,
 };
 use lensbench_project::scene::Scene;

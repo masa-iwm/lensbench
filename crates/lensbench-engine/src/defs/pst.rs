@@ -1,4 +1,4 @@
-//! 迷光の PST（点光源透過率）: 視野の外の平行光の角度ごとに、非順次の追跡（[`lensbench_project::nsc`]）で検出器
+//! 迷光の PST（点光源透過率）: 視野の外の平行光の角度ごとに、非順次の追跡（[`lensbench_nsc`]）で検出器
 //! （像面）へ届くパワーを数え、検出器の平均の照度を入射の照度で割った値と、効いている経路の表を出す
 
 use std::path::PathBuf;
@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use lensbench_core::coating::C64;
 use lensbench_core::math::{mv, normalize};
 use lensbench_core::{Error, Result, System};
-use lensbench_project::nsc::{disc_source, DetectorSpec, NscOpts, Split, Tracer};
+use lensbench_nsc::{disc_source, DetectorSpec, NscOpts, Split, Tracer};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

@@ -22,6 +22,7 @@ Zemax および OpticStudio は Ansys, Inc. の商標です。lensbench は Ansy
 | `crates/lensbench-step` | STEP（ISO 10303-21）の読み取り。依存なし |
 | `crates/lensbench-catalog` | カタログの検索・絞り込み・品の項目の補完、STEP からの寸法の測定（project の上） |
 | `crates/lensbench-project` | ブロックで組むプロジェクトファイルと面への展開 |
+| `crates/lensbench-nsc` | 非順次の追跡（物の場面の上で交点の距離で次の面を決め、Fresnel で分岐・散乱・検出器・経路の表。project の上） |
 | `crates/lensbench-runs` | 一括実行（公差・モンテカルロ・掃引を並列に回し、JSONL に書いて途中から再開）、共通の乱数と検出器の雑音 |
 | `crates/lensbench-optim` | 減衰最小二乗の最適化（評価関数の項・ZPL マクロの項 ZPLM）とズーム軌跡 |
 | `crates/lensbench-design` | 評価関数の項・モンテカルロ公差・差し替え探索（設定と結果の JSON、公差の計算）、コーティングのモデルの当てはめと設計 |

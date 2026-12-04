@@ -1,6 +1,6 @@
 //! プロジェクトの面の仕上げ（[`Project::finishes`]）: 散乱と、光を通さない物の反射率を、ブロックの面・玉の縁・機構部品に
 //! 付ける。展開で系の面の番号の仕上げ（[`lensbench_core::scatter::Finish`]、[`System::finishes`]）に直す。
-//! 非順次の追跡（[`crate::nsc`]）だけが使い、順次の追跡・解析には効かない。
+//! 非順次の追跡（lensbench-nsc）だけが使い、順次の追跡・解析には効かない。
 
 use crate::edit_ops::BlockFace;
 use crate::{block_id, Block, SurfOrigin};

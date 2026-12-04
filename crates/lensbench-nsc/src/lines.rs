@@ -1,8 +1,8 @@
 //! 図に描く光線の折れ線: 光源の一部の光線を追い直して、検出器に届いた枝の通った点を出す（レイアウト図への重ね描き）
 
 use super::{Branch, End, StartRay, Tracer};
-use crate::raypath::EventKind;
 use lensbench_core::math::V3;
+use lensbench_project::raypath::EventKind;
 
 /// 検出器に届いた枝の折れ線
 #[derive(Debug, Clone, PartialEq)]

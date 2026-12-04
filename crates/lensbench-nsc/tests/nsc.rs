@@ -6,9 +6,7 @@ use lensbench_core::coating::{Coatings, C64};
 use lensbench_core::math::V3;
 use lensbench_core::system::{FieldSel, Launch, PolIn, RecSel};
 use lensbench_core::System;
-use lensbench_project::nsc::{
-    system_source, Budget, DetectorSpec, End, NscOpts, Split, StartRay, Tracer,
-};
+use lensbench_nsc::{system_source, Budget, DetectorSpec, End, NscOpts, Split, StartRay, Tracer};
 use lensbench_project::raypath::{EventKind, RayPath};
 use lensbench_project::scene::{expansions, ObjectKind, Scene};
 use lensbench_project::{expand, Env, ExpandOpts, Project};
@@ -93,7 +91,7 @@ fn rays_of(s: &System) -> Vec<(V3, V3)> {
         for &(x, y) in &pts {
             if let Some(q) = s.aim_pupil(spec, [x, y], w) {
                 let (p, k) = s.pupil_ray(spec, q);
-                v.push((lensbench_project::nsc::back_off(s, spec, p, k), k));
+                v.push((lensbench_nsc::back_off(s, spec, p, k), k));
             }
         }
     }
@@ -304,7 +302,7 @@ fn placed_and_joined_bs_refract_oblique_rays() {
     for (s, port, r_loop) in [(1.0, "c", true), (-1.0, "d", false)] {
         cases.push((
             format!("ring {port}"),
-            crate::join::ring(s, port, r_loop),
+            crate::fixtures::ring(s, port, r_loop),
             self::env(),
         ));
     }
@@ -552,7 +550,7 @@ fn path_pixels_and_polylines_agree_with_the_table() {
     for (a, b) in sum.iter().zip(&d.power) {
         assert!((a - b).abs() <= 1e-12 * b.abs().max(1e-12), "{a} vs {b}");
     }
-    let ids = lensbench_project::nsc::spread(src.len(), 20);
+    let ids = lensbench_nsc::spread(src.len(), 20);
     assert!(!ids.is_empty() && ids.len() <= 20);
     let lines = tr.polylines(&src, &ids);
     assert!(!lines.is_empty());
@@ -604,7 +602,7 @@ fn rays_at_the_edge_of_a_face_are_not_trapped() {
             .run(&src)
             .unwrap();
         // 反射の無い経路（順次の光）は、像面の半直径ちょうどの既定の検出器でも全部数える。反射した枝は像面の外にも落ちる
-        let direct = |r: &lensbench_project::nsc::NscResult| -> f64 {
+        let direct = |r: &lensbench_nsc::NscResult| -> f64 {
             r.paths
                 .iter()
                 .filter(|p| p.reflections() == 0)
@@ -625,7 +623,7 @@ fn rays_at_the_edge_of_a_face_are_not_trapped() {
 #[test]
 fn ring_branches_match_the_ring_paths() {
     for (s, port, r_loop) in [(1.0, "c", true), (-1.0, "d", false)] {
-        let p = crate::join::ring(s, port, r_loop);
+        let p = crate::fixtures::ring(s, port, r_loop);
         project_paths(&format!("ring {port}"), &p, &env(), None);
     }
 }

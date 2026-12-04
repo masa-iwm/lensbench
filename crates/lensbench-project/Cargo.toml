@@ -16,7 +16,6 @@ workspace = true
 [dependencies]
 lensbench-formats = { path = "../lensbench-formats" }
 lensbench-core = { path = "../lensbench-core" }
-rayon = "1"
 ciborium = "0.2"
 sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
