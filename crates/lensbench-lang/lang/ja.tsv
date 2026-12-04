@@ -5,6 +5,7 @@
 cancelled	中断しました
 
 # words used inside other messages
+PSF result table of {rows_n} points	PSF の結果の表 {rows_n} 点
 image simulation: images per PSF grid point	像の模擬: PSF のグリッド点ごとの像
 PSF pupil grid {need}	PSF の瞳のグリッド {need}
 PSF pupil grid {np}	PSF の瞳のグリッド {np}

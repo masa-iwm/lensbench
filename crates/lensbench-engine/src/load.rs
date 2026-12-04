@@ -545,14 +545,33 @@ pub fn save_value(p: &std::path::Path, v: &Value) -> lensbench_core::Result<()> 
         .extension()
         .is_some_and(|x| x.eq_ignore_ascii_case("json"));
     if json {
-        let mut v = v.clone();
-        if let Some(o) = v.as_object_mut() {
-            o.insert("provenance".into(), crate::provenance::value());
+        // provenance を足した形で書く（大きな結果を写さない）
+        let prov = crate::provenance::value();
+        let s = match v.as_object() {
+            Some(o) => serde_json::to_string_pretty(&WithProvenance(o, &prov)),
+            None => serde_json::to_string_pretty(v),
         }
-        let s = serde_json::to_string_pretty(&v).expect("a JSON value serializes");
+        .expect("a JSON value serializes");
         Ok(lensbench_core::vfs::write(p, s + "\n").map_err(|x| format!("{}: {x}", p.display()))?)
     } else {
         Ok(table::from_json(v).save(p)?)
+    }
+}
+
+/// 結果のオブジェクトに provenance の鍵を足して（あれば置き換えて）書く
+struct WithProvenance<'a>(&'a serde_json::Map<String, Value>, &'a Value);
+
+impl serde::Serialize for WithProvenance<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        for (k, x) in self.0 {
+            if k != "provenance" {
+                m.serialize_entry(k, x)?;
+            }
+        }
+        m.serialize_entry("provenance", self.1)?;
+        m.end()
     }
 }
 

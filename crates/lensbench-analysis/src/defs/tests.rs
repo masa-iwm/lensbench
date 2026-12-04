@@ -1138,3 +1138,25 @@ fn psf_auto_pupil_needed_by_the_image_grid_is_bounded() {
         "{e}"
     );
 }
+
+/// 像の格子を大きく与えた psf は、結果の表（像の点ごとの行）の大きさも予算と比べ、求める前に符号 resource.memory の誤り
+#[test]
+fn psf_result_table_is_on_the_budget() {
+    let s = a0();
+    let cx = crate::registry::Cx::new(&s);
+    let a = Analyses::builtin();
+    let e = lensbench_core::mem::with_budget(Some(100 * lensbench_core::mem::MIB), || {
+        a.get("psf")
+            .unwrap()
+            .run_json(
+                &cx,
+                &json!({ "field": 1, "wave": 1, "image": 1024, "pupil": 64 }),
+            )
+            .unwrap_err()
+    });
+    assert_eq!(e.code(), lensbench_core::error::code::MEMORY, "{e}");
+    assert!(
+        e.to_string().contains("PSF result table of 1048576 points"),
+        "{e}"
+    );
+}

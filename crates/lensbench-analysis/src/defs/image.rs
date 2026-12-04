@@ -489,6 +489,10 @@ pub struct PsfOut {
 
 pub(super) struct Psf;
 
+/// psf の結果の 1 点（[`PsfPoint`]）が使うメモリ [バイト]: 型の値と、それを JSON の値（4 つの欄のオブジェクト）に
+/// したもの（O5 の像 1024² で 1 点あたり約 700 バイトを測った）
+const PSF_ROW_BYTES: u64 = 720;
+
 impl Analysis for Psf {
     type Params = PsfParams;
     type Output = PsfOut;
@@ -540,6 +544,13 @@ impl Analysis for Psf {
             Ok((i, r.map(|r| (i, r))))
         };
         let fl = fields(s, p.field)?;
+        // 結果の表は像の点ごとに 1 行（JSON にすると 1 行が数百バイト）。像の格子を大きく与えたときは計算の配列より
+        // 大きくなるので、求める前にメモリの予算と比べる（1 視野の計算の分も足す）
+        let rows_n = (fl.len() * p.image * p.image) as u64;
+        lensbench_core::mem::need(
+            rows_n * PSF_ROW_BYTES + psf::field_bytes(p.pupil, p.image),
+            &format!("PSF result table of {rows_n} points"),
+        )?;
         // 進み具合は視野 × 波長ごと
         let rows = lensbench_core::par::with_steps("psf", steps_total(s, fl.len(), w), || {
             if p.huygens {

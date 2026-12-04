@@ -80,15 +80,22 @@ fn fmt(v: &Value) -> String {
     }
 }
 
-/// 公差の結果（`merit_values` を持つ）を画面用に要点だけにする。--save・serve・GUI には全体を渡す
-pub(crate) fn tolerance_brief(out: &Value) -> Value {
+/// 結果の JSON を整えて書く（文字列にまとめずに書き、大きな結果を写さない）
+pub(crate) fn print_json(w: &mut impl std::io::Write, out: &Value) -> std::io::Result<()> {
+    serde_json::to_writer_pretty(&mut *w, out)?;
+    writeln!(w)
+}
+
+/// 公差の結果（`merit_values` を持つ）を画面用に要点だけにする。--save・serve・GUI には全体を渡す。
+/// 公差の結果でなければ写さずに返す（大きな結果を写さない）
+pub(crate) fn tolerance_brief(out: &Value) -> std::borrow::Cow<'_, Value> {
+    if out.get("merit_values").is_none() {
+        return std::borrow::Cow::Borrowed(out);
+    }
     let mut out = out.clone();
     let Some(o) = out.as_object_mut() else {
-        return out;
+        return std::borrow::Cow::Owned(out);
     };
-    if !o.contains_key("merit_values") {
-        return out;
-    }
     o.remove("cdf");
     o.remove("tolerances");
     o.remove("merit_values");
@@ -121,7 +128,7 @@ pub(crate) fn tolerance_brief(out: &Value) -> Value {
             }
         }
     }
-    out
+    std::borrow::Cow::Owned(out)
 }
 
 /// .zmx に書けなかったもの（[`lensbench_formats::zmx_write::write_notes`]）を標準エラーに出す

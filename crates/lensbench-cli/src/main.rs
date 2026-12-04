@@ -692,7 +692,7 @@ fn print_out(json_out: bool, out: &Value) {
     }
     let mut w = std::io::BufWriter::new(std::io::stdout().lock());
     let r = if json_out {
-        writeln!(w, "{}", serde_json::to_string_pretty(out).unwrap())
+        text_out::print_json(&mut w, out)
     } else {
         text_out::print_text(&mut w, &brief(&text_out::tolerance_brief(out)), 0)
     };
@@ -739,7 +739,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             // 長い解析は進み具合（視野 × 波長）を標準エラーの 1 行に出す（端末のときだけ）
             let run = || def.run_save(&cx, &a.params, a.c.save.as_deref());
             let (out, to_save) = progress::with_analysis(a.c.json, run).map_err(e)?;
-            if let (Some(p), Some(v)) = (&a.c.save, &to_save) {
+            if let (Some(p), Some(v)) = (&a.c.save, to_save.value(&out)) {
                 save_value(p, v).map_err(AppError::io)?;
             }
             if let Some(p) = &a.plot {

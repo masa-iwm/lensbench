@@ -72,7 +72,7 @@ pub(crate) fn run(
         def.run_save(&cx, &params, save.as_deref())
     })?
     .map_err(analysis_err)?;
-    if let (Some(p), Some(v)) = (&save, &to_save) {
+    if let (Some(p), Some(v)) = (&save, to_save.value(&out)) {
         // 書き出しの provenance には今の系（編集も入る）の hash を刻む
         crate::provenance::set(&sys);
         crate::load::save_value(p, v)?;

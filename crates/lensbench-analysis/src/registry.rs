@@ -149,6 +149,28 @@ pub fn read_json<T: DeserializeOwned>(v: &Value) -> Option<T> {
     <T as serde::Deserialize>::deserialize(v).ok()
 }
 
+/// [`DynAnalysis::run_save`] の呼び手が書くもの
+#[derive(Debug, Clone, PartialEq)]
+pub enum ToSave {
+    /// 書かない（書き終えた、または save なし）
+    Nothing,
+    /// 返した結果をそのまま書く（大きな結果を写さない）
+    Result,
+    /// この値を書く（返した結果は written を足したもの）
+    Value(Value),
+}
+
+impl ToSave {
+    /// 書く値（返した結果 out のとき out）。None なら書かない
+    pub fn value<'a>(&'a self, out: &'a Value) -> Option<&'a Value> {
+        match self {
+            ToSave::Nothing => None,
+            ToSave::Result => Some(out),
+            ToSave::Value(v) => Some(v),
+        }
+    }
+}
+
 /// 解析が自分で決めた書き出し（[`Analysis::save`]）
 pub enum Saved {
     /// 呼び手がこの値を JSON で書く（結果は書いた値に written を足したもの）
@@ -273,13 +295,9 @@ pub trait DynAnalysis: Send + Sync {
         Ok(self.run_save(cx, params, None)?.0)
     }
     /// [`DynAnalysis::run_json`] と同じに解析し、save があれば解析が決めた形で書き出す。
-    /// 返す組の 2 つ目は呼び手が書くもの（None なら書き終えた、または save なし）
-    fn run_save(
-        &self,
-        cx: &Cx<'_>,
-        params: &Value,
-        save: Option<&Path>,
-    ) -> Result<(Value, Option<Value>)>;
+    /// 返す組の 2 つ目は呼び手が書くもの（[`ToSave`]）
+    fn run_save(&self, cx: &Cx<'_>, params: &Value, save: Option<&Path>)
+        -> Result<(Value, ToSave)>;
     /// [`DynAnalysis::run_json`] と同じに解析し、結果を型のまま返す（同じプロセスの呼び手が JSON を通さずに読む）。
     /// 既定は JSON の結果（[`Typed::json`]）
     fn run_typed(&self, cx: &Cx<'_>, params: &Value) -> Result<Typed> {
@@ -421,15 +439,15 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
         cx: &Cx<'_>,
         params: &Value,
         save: Option<&Path>,
-    ) -> Result<(Value, Option<Value>)> {
+    ) -> Result<(Value, ToSave)> {
         let p = self.parse(params)?;
         if let Some(path) = save {
             match self.0.run_to_file(cx, &p, path).transpose()? {
-                Some(Saved::Written(v)) => return Ok((v, None)),
+                Some(Saved::Written(v)) => return Ok((v, ToSave::Nothing)),
                 Some(Saved::Json(v)) => {
                     let mut r = v.clone();
                     r["written"] = Value::from(path.display().to_string());
-                    return Ok((r, Some(v)));
+                    return Ok((r, ToSave::Value(v)));
                 }
                 None => {}
             }
@@ -440,17 +458,19 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
                 .map_err(|e| Error::Invalid(format!("results of {}: {e}", self.0.meta().name)))
         };
         match save {
-            None => Ok((json(&out)?, None)),
+            None => Ok((json(&out)?, ToSave::Nothing)),
             Some(path) => match self.0.save(&out, path).transpose()? {
-                Some(Saved::Written(v)) => Ok((v, None)),
+                Some(Saved::Written(v)) => Ok((v, ToSave::Nothing)),
                 Some(Saved::Json(v)) => {
                     let mut r = v.clone();
                     r["written"] = Value::from(path.display().to_string());
-                    Ok((r, Some(v)))
+                    Ok((r, ToSave::Value(v)))
                 }
+                // 結果の型を JSON にしたら型の結果は捨てる（大きな表を 2 つ持たない）
                 None => {
                     let v = json(&out)?;
-                    Ok((v.clone(), Some(v)))
+                    drop(out);
+                    Ok((v, ToSave::Result))
                 }
             },
         }

@@ -715,41 +715,45 @@ pub fn from_json(v: &Value) -> Table {
             }
         }
     }
-    let one = [v.clone()];
+    let one;
     let recs: &[Value] = match records {
         Some(a) => a,
         None => {
             meta.clear();
+            one = [v.clone()];
             &one
         }
     };
-    // 行ごとに平らにした (列名, 値)
-    let flat: Vec<Vec<(String, Value)>> = recs
-        .iter()
-        .map(|r| {
-            let mut out = Vec::new();
-            if let Value::Object(m) = r {
-                for (k, x) in m {
-                    flatten(k, x, &mut out);
-                }
-            }
-            out
-        })
-        .collect();
+    // 列ごとに値を集める（行ごとに (列名, 値) の写しを作らない。大きな表で値の写しと列名の文字列が行の数だけ
+    // できて、結果の JSON の何倍ものメモリを使っていた）。列の順は最初に出てきた順
     let mut names: Vec<String> = Vec::new();
-    for r in &flat {
-        for (k, _) in r {
-            if !names.contains(k) {
+    let mut index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut vals: Vec<Vec<Option<&Value>>> = Vec::new();
+    let mut row = Vec::new();
+    for (i, r) in recs.iter().enumerate() {
+        row.clear();
+        if let Value::Object(m) = r {
+            for (k, x) in m {
+                flatten(k, x, &mut row);
+            }
+        }
+        for (k, x) in row.drain(..) {
+            let j = *index.entry(k).or_insert_with_key(|k| {
                 names.push(k.clone());
+                vals.push(Vec::new());
+                names.len() - 1
+            });
+            let c = &mut vals[j];
+            // 同じ行に同じ列名が 2 度出たら最初の値（前と同じ）
+            if c.len() <= i {
+                c.resize(i, None);
+                c.push(Some(x));
             }
         }
     }
     let mut cols = Vec::new();
-    for n in names {
-        let vals: Vec<Option<&Value>> = flat
-            .iter()
-            .map(|r| r.iter().find(|(k, _)| *k == n).map(|x| &x.1))
-            .collect();
+    for (n, mut vals) in names.into_iter().zip(vals) {
+        vals.resize(recs.len(), None);
         // 整数の列は取り出しと同じ式で判定する
         let ints: Option<Vec<i64>> = vals.iter().map(|x| x.and_then(Value::as_i64)).collect();
         let all_num = vals
@@ -779,7 +783,7 @@ pub fn from_json(v: &Value) -> Table {
     Table { cols, meta }
 }
 
-fn flatten(k: &str, x: &Value, out: &mut Vec<(String, Value)>) {
+fn flatten<'a>(k: &str, x: &'a Value, out: &mut Vec<(String, &'a Value)>) {
     match x {
         Value::Array(a) => {
             for (i, y) in a.iter().enumerate() {
@@ -791,7 +795,7 @@ fn flatten(k: &str, x: &Value, out: &mut Vec<(String, Value)>) {
                 flatten(&format!("{k}_{kk}"), y, out);
             }
         }
-        _ => out.push((k.to_string(), x.clone())),
+        _ => out.push((k.to_string(), x)),
     }
 }
 
@@ -865,6 +869,31 @@ mod tests {
         assert_eq!(
             String::from_utf8(b).unwrap(),
             "field,coef_1,coef_2,pv\n1,0.1,0.2,0.5\n2,0.3,0.4,0.25\n"
+        );
+    }
+
+    /// 行によって無い列は空（数の列は NaN、文字の列は空の文字）。列の順は最初に出てきた順
+    #[test]
+    fn json_records_with_missing_columns() {
+        let v = json!({"rows": [
+            {"a": 1, "b": 0.5},
+            {"a": 2, "c": "x"},
+            {"b": 1.5}]});
+        let t = from_json(&v);
+        let names: Vec<&str> = t.cols.iter().map(|c| c.0.as_str()).collect();
+        assert_eq!(names, ["a", "b", "c"]);
+        assert_eq!(t.rows(), 3);
+        match t.get("a") {
+            Some(Col::F64(a)) => assert!(a[0] == 1.0 && a[1] == 2.0 && a[2].is_nan()),
+            c => panic!("{c:?}"),
+        }
+        match t.get("b") {
+            Some(Col::F64(b)) => assert!(b[0] == 0.5 && b[1].is_nan() && b[2] == 1.5),
+            c => panic!("{c:?}"),
+        }
+        assert_eq!(
+            t.get("c"),
+            Some(&Col::Str(vec![String::new(), "x".into(), String::new()]))
         );
     }
 }
