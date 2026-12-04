@@ -14,6 +14,7 @@
   約 3.5 倍の時間がかかる
 
 ### Rust の API
+- `lensbench_engine::report::Options` に `analyses`（載せる解析の図）を足した。構造体の式で作っているコードは `..Default::default()` を足す
 - SDK の `lensbench_sdk::analysis` に図の記述 `figure`（`lensbench_analysis::figure`）と `read_json` を足した（壊れる変更ではない）。拡張の解析は
   `Analysis::figure` で図を返せる
 - `lensbench_core::par::Ctx` に `exact_pupil` を足した（`with_exact_pupil`）。構造体の式で作っているコードは `..current()` などで補う

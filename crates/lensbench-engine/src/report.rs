@@ -88,14 +88,20 @@ pub struct Options {
 pub const DEFAULT_ANALYSES: [&str; 3] = ["spot", "mtf", "field-curvature"];
 
 impl Options {
-    /// 載せる解析の名前（no_analyses なら空）
+    /// 載せる解析の名前（no_analyses なら空）。同じ名前を重ねても 1 つ（最初の位置）だけ（節の id が重ならないように）
     pub fn analysis_names(&self) -> Vec<String> {
         if self.no_analyses {
             Vec::new()
         } else if self.analyses.is_empty() {
             DEFAULT_ANALYSES.iter().map(|s| s.to_string()).collect()
         } else {
-            self.analyses.clone()
+            let mut v: Vec<String> = Vec::new();
+            for a in &self.analyses {
+                if !v.contains(a) {
+                    v.push(a.clone());
+                }
+            }
+            v
         }
     }
 }
@@ -981,6 +987,12 @@ mod tests {
         };
         let h = html(&s, &[], &o).unwrap().html;
         let at = |id: &str| h.find(&format!(r#"<h2 id="{id}">"#)).unwrap();
+        // 同じ名前を重ねても節は 1 つ
+        let twice = Options {
+            analyses: vec!["mtf".into(), "seidel".into(), "mtf".into()],
+            ..Default::default()
+        };
+        assert_eq!(twice.analysis_names(), ["mtf", "seidel"]);
         assert!(at("wavefront") < at("seidel") && at("seidel") < at("mtf"));
         assert!(!h.contains(r#"id="spot""#) && !h.contains(r#"id="curvature""#));
         assert!(h.contains(r##"<a href="#seidel">"##));
