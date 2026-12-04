@@ -41,10 +41,38 @@ pub(super) fn mtf_interp(
     wi: usize,
     n: usize,
     fr: &MtfFrame,
-    mut first: Option<PupilInterp>,
+    first: Option<PupilInterp>,
 ) -> Result<PupilInterp> {
-    let n = n.max(T.points_min);
-    let mut g = n.min(T.interp_grid_start);
+    let tol = InterpTol {
+        start: T.interp_grid_start,
+        tol: T.interp_tol,
+        mask_tol: T.interp_mask_tol,
+    };
+    refine_interp(s, field, wi, n.max(T.points_min), fr, first, tol)
+}
+
+/// 補間の格子を細かくしていく決まり（[`refine_interp`]）
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct InterpTol {
+    /// 格子の一辺の区間数の初めの上限
+    pub start: usize,
+    /// 区間の中点の補間と直接追跡の差の許し [波]。超えれば格子を 2 倍にする
+    pub tol: f64,
+    /// 格子が上限 n に届いても差がこれを超える区間は直接追跡に回す [波]
+    pub mask_tol: f64,
+}
+
+/// [`mtf_interp`] の決まりを tol で与えたもの（一辺 min(n, tol.start) から、差が tol.tol 以下になるまで 2 倍、上限 n）
+pub(crate) fn refine_interp(
+    s: &System,
+    field: FieldSel,
+    wi: usize,
+    n: usize,
+    fr: &MtfFrame,
+    mut first: Option<PupilInterp>,
+    tol: InterpTol,
+) -> Result<PupilInterp> {
+    let mut g = n.min(tol.start);
     loop {
         let mut ip = match first.take() {
             Some(ip) if ip.cells == g => ip,
@@ -55,7 +83,7 @@ pub(super) fn mtf_interp(
             let e = interp_errors(s, field, wi, &ip, cells.div_ceil(48).max(1))?
                 .iter()
                 .fold(0.0_f64, |m, &(_, _, e)| m.max(e));
-            if e <= T.interp_tol {
+            if e <= tol.tol {
                 return Ok(ip);
             }
             g = (2 * g).min(n);
@@ -63,7 +91,7 @@ pub(super) fn mtf_interp(
         }
         // 格子 n: 段差・粗すぎる格子を一辺およそ 16 点の中点で探す（安く済ませる。見つからなければ従来と同じ）
         let errs = interp_errors(s, field, wi, &ip, cells.div_ceil(16).max(1))?;
-        let nb = errs.iter().filter(|x| x.2 > T.interp_mask_tol).count();
+        let nb = errs.iter().filter(|x| x.2 > tol.mask_tol).count();
         if 2 * nb >= errs.len() && nb > 0 {
             // 瞳の半分以上で補間が効かない（格子の面など、OPD が格子の線ごとに折れる系）:
             // 全区間の確かめを省き、すべて直接追跡にする
@@ -71,12 +99,135 @@ pub(super) fn mtf_interp(
         } else if nb > 0 {
             let bad: Vec<(usize, usize)> = interp_errors(s, field, wi, &ip, 1)?
                 .into_iter()
-                .filter(|&(_, _, e)| e > T.interp_mask_tol)
+                .filter(|&(_, _, e)| e > tol.mask_tol)
                 .map(|(ix, iy, _)| (ix, iy))
                 .collect();
             ip.mask_cells(&bad);
         }
         return Ok(ip);
+    }
+}
+
+/// FFT の PSF の瞳の OPD の補間: 一辺 [`PSF_INTERP_START`] 区間から、区間の中点の補間と直接追跡の差が tol [波] 以下に
+/// なるまで 2 倍にする（上限 n_max）。上限でも差が tol を超える区間は直接追跡に回し、半分以上の区間で超える系
+/// （格子の面など）は None（全部を直接追跡する）
+pub(crate) fn psf_interp(
+    s: &System,
+    field: FieldSel,
+    wi: usize,
+    n_max: usize,
+    tol: f64,
+) -> Result<Option<PupilInterp>> {
+    let t = InterpTol {
+        start: PSF_INTERP_START,
+        tol,
+        mask_tol: tol,
+    };
+    let mut ip = refine_interp(s, field, wi, n_max, &MtfFrame::IDENTITY, None, t)?;
+    if ip.w.iter().all(|v| v.is_nan()) {
+        return Ok(None);
+    }
+    // 格子を決める確かめは区間の中点を間引いて見るので、狭い所の OPD の段差（面の定義域の縁・全反射の縁など）を
+    // 見落としうる。粗い格子なので全区間の中点で確かめ直し（一辺 64 区間で 4 千本ほど）、差が tol を超える区間は
+    // 直接追跡に回す。半分以上の区間で超えるなら補間しない
+    // 補間できるのに直接追跡では光が通らない中点（区間の中の細いけられ・全反射の帯）の区間も直接追跡に回す
+    let cells = ((2.0 / ip.h).round() as usize).max(1);
+    let lim = (1.0 + ip.h).powi(2);
+    let (mut px, mut py, mut id) = (Vec::new(), Vec::new(), Vec::new());
+    for iy in 0..cells {
+        for ix in 0..cells {
+            let x = -1.0 + (ix as f64 + 0.5) * ip.h;
+            let y = -1.0 + (iy as f64 + 0.5) * ip.h;
+            if x * x + y * y < lim {
+                px.push(x);
+                py.push(y);
+                id.push((ix, iy));
+            }
+        }
+    }
+    let o = frame_opd(s, field, wi, &ip.fr, &px, &py)?;
+    let (mut bad, mut seen) = (Vec::new(), 0usize);
+    for k in 0..px.len() {
+        let Some(v) = ip.eval(px[k], py[k]) else {
+            continue;
+        };
+        seen += 1;
+        if !((v - o[k]).abs() <= tol) {
+            bad.push(id[k]);
+        }
+    }
+    if 2 * bad.len() >= seen && !bad.is_empty() {
+        return Ok(None);
+    }
+    ip.mask_cells(&bad);
+    Ok(Some(ip))
+}
+
+/// 正規化瞳の点 (x, y) の OPD [波]（[`psf_interp`] の補間 ip、組は恒等）。補間できない点（けられの縁・段差の区間）は
+/// 直接追跡する。そのとき補間の格子の追えた点も一緒に追う: 光線のエイミングは解けない光線を同じ束の解けた隣の光線から
+/// 解き直すので、縁の光線だけを束にすると隣が無く、全部を 1 束で追ったときに解ける光線まで落ちる（超広角の系）。
+/// けられ・止まった点は NaN。直接追跡した点にエイミングの解けない光線があれば None（解けるかが束の中身で変わるので、
+/// 全部を 1 束で追う経路と同じにならない。呼び手は全部を追う）
+pub(crate) fn psf_opd(
+    s: &System,
+    field: FieldSel,
+    w: usize,
+    ip: &PupilInterp,
+    x: &[f64],
+    y: &[f64],
+) -> Result<Option<Vec<f64>>> {
+    debug_assert!(ip.fr.is_identity());
+    let mut out = vec![f64::NAN; x.len()];
+    {
+        use rayon::prelude::*;
+        let f = |(i, o): (usize, &mut f64)| {
+            if let Some(v) = ip.eval(x[i], y[i]) {
+                *o = v;
+            }
+        };
+        if x.len() >= 4096 && !lensbench_core::par::sequential() {
+            out.par_iter_mut()
+                .enumerate()
+                .with_min_len(1024)
+                .for_each(scoped(f));
+        } else {
+            out.iter_mut().enumerate().for_each(f);
+        }
+    }
+    let miss: Vec<usize> = (0..x.len()).filter(|&i| out[i].is_nan()).collect();
+    if miss.is_empty() {
+        return Ok(Some(out));
+    }
+    let (mut mx, mut my): (Vec<f64>, Vec<f64>) = miss.iter().map(|&i| (x[i], y[i])).unzip();
+    for i in 0..ip.w.len() {
+        if ip.sampled(i) && ip.w[i].is_finite() {
+            let (a, b) = ip.node(i);
+            mx.push(a);
+            my.push(b);
+        }
+    }
+    let o = opd(s, field, &mx, &my, Some(w), true)?;
+    for (k, &i) in miss.iter().enumerate() {
+        if matches!(
+            o.rays.status[k],
+            lensbench_core::trace::RayStatus::AimFailed { .. }
+        ) {
+            return Ok(None);
+        }
+        if o.ok(k) && o.opd[k].is_finite() {
+            out[i] = o.opd[k];
+        }
+    }
+    Ok(Some(out))
+}
+
+/// [`psf_interp`] の格子の一辺の初めの区間数
+pub(crate) const PSF_INTERP_START: usize = 64;
+
+impl PupilInterp {
+    /// 格子の [-1, 1] の区間の数（一辺）
+    pub(crate) fn cells(&self) -> usize {
+        self.cells
     }
 }
 
@@ -150,7 +301,7 @@ const OPD_CHUNK: usize = 1 << 18;
 
 /// 組 fr の座標 (u, v) の正方格子で追跡した OPD の補間（各軸 6 点の Lagrange、5 次）。格子が子午・球欠の向きに
 /// 沿うので、どちらかの向きにずらした点の列は格子の線に乗る（[`PupilInterp::eval_lines`]）
-pub(super) struct PupilInterp {
+pub(crate) struct PupilInterp {
     /// 格子の点数（一辺）・[-1, 1] の区間の数・間隔・始点
     m: usize,
     cells: usize,
@@ -159,7 +310,7 @@ pub(super) struct PupilInterp {
     /// OPD [波]（けられ・止まった点と、追わない円の外の点（[`PupilInterp::sampled`]）は NaN）、行優先 [iy][ix]
     pub(super) w: Vec<f64>,
     /// 格子の向きの組
-    pub(super) fr: MtfFrame,
+    pub(crate) fr: MtfFrame,
 }
 
 pub(super) const LAG: usize = 6;

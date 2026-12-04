@@ -58,6 +58,9 @@ struct Cli {
     /// Number of threads for tracing and analysis (1 runs serially; if omitted, LENSBENCH_THREADS, otherwise RAYON_NUM_THREADS on all cores). Results do not depend on the thread count
     #[arg(long, global = true)]
     threads: Option<usize>,
+    /// Trace every pupil sample of the FFT PSF, encircled energy, line spread and image simulation instead of interpolating the OPD from a coarse grid (for verification; the interpolation differs by at most 1e-6 waves at the cell midpoints)
+    #[arg(long, global = true)]
+    exact_pupil: bool,
     /// Memory the analyses may use: bytes, a size such as 8G or 512M, or a percentage of the physical memory such as 50% (if omitted, LENSBENCH_MAX_MEMORY, otherwise half of the physical memory). An analysis whose arrays would exceed it fails with the code resource.memory, and sweeps run fewer points at a time
     #[arg(long = "max-memory", global = true, value_name = "SIZE", value_parser = parse_max_memory)]
     max_memory: Option<String>,
@@ -1426,8 +1429,15 @@ where
                 let m = lensbench_core::i18n::tr(&String::from(x));
                 cli_command_with(named).error(clap::error::ErrorKind::ValueValidation, m)
             })?;
+            let exact_pupil = m
+                .try_get_one::<bool>("exact_pupil")
+                .ok()
+                .flatten()
+                .copied()
+                .unwrap_or(false);
             return Ok(Cli {
                 threads,
+                exact_pupil,
                 max_memory,
                 cmd: Cmd::Analysis(Box::new(cmd)),
             });
@@ -1473,7 +1483,10 @@ pub fn main() -> ExitCode {
     if let Some(m) = &cli.max_memory {
         lensbench_core::mem::set_default_budget(lensbench_core::mem::parse(m).ok().flatten());
     }
-    match lensbench_core::with_threads(cli.threads, || run(cli)) {
+    let exact = cli.exact_pupil;
+    match lensbench_core::with_threads(cli.threads, || {
+        lensbench_core::par::with_exact_pupil(exact, || run(cli))
+    }) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             error::report("lensbench", &e);

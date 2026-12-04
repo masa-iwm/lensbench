@@ -314,6 +314,8 @@ pub struct Ctx {
     pub cancel: Option<CancelToken>,
     /// まとめ追跡（`batch`）を使わない（[`with_batch`]。結果は同じビットなので切り分け・比較のためだけ）
     pub no_batch: bool,
+    /// FFT の PSF 系の瞳の OPD を補間せず、標本ごとに全部追う（[`with_exact_pupil`]。照合・比較のため）
+    pub exact_pupil: bool,
     /// 拡張の表（[`crate::ext::with`]）。None はプロセスの既定
     pub ext: Option<Arc<crate::ext::Ext>>,
     /// ファイルの口（[`crate::vfs::with`]）。None はプロセスの既定
@@ -335,6 +337,7 @@ impl std::fmt::Debug for Ctx {
         f.debug_struct("Ctx")
             .field("cancel", &self.cancel)
             .field("no_batch", &self.no_batch)
+            .field("exact_pupil", &self.exact_pupil)
             .field("ext", &self.ext)
             .field("fs", &self.fs.as_ref().map(|_| "..."))
             .field("progress", &self.progress.as_ref().map(|_| "..."))
@@ -462,6 +465,21 @@ pub fn with_batch<R>(on: bool, f: impl FnOnce() -> R) -> R {
         ..current()
     };
     with_ctx(&c, f)
+}
+
+/// f を、FFT の PSF 系の瞳の OPD を全部追う（on）・粗い格子の補間を使ってよい（off、既定）で回す（文脈のほかの項目は
+/// 引き継ぐ）。補間との差は区間の中点で 1e-6 波以下なので、照合・比較のためだけ
+pub fn with_exact_pupil<R>(on: bool, f: impl FnOnce() -> R) -> R {
+    let c = Ctx {
+        exact_pupil: on,
+        ..current()
+    };
+    with_ctx(&c, f)
+}
+
+/// FFT の PSF 系の瞳の OPD を全部追うか（[`with_exact_pupil`]）
+pub fn exact_pupil() -> bool {
+    CTX.with(|x| x.borrow().exact_pupil)
 }
 
 /// f を拡張の表 e の下で回す（[`crate::ext::with`]）

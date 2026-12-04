@@ -13,13 +13,14 @@
 //! Gauss-Legendre の求積で光線を選ぶ）。球欠は x、子午は y の周波数。
 
 use crate::analysis::{lens_quad, mtf_cutoff_axes, pupil_jacobian, LensGl, MtfAxes};
+use crate::analysis::{psf_interp, psf_opd, PupilInterp};
 use lensbench_core::coating::C64;
 use lensbench_core::error::Result;
 use lensbench_core::grid::Grid2;
 use lensbench_core::invalid;
 use lensbench_core::par::scoped;
 pub use lensbench_core::pupil::{cell_frac, cell_frac_mapped};
-use lensbench_core::pupil::{PupilAmp, PupilFunction, PupilGrid};
+use lensbench_core::pupil::{PupilAmp, PupilFunction, PupilGrid, PupilSamples, WaveAmp};
 use lensbench_core::system::{FieldSel, System};
 use lensbench_core::{TanSag, Waves};
 
@@ -276,11 +277,20 @@ pub fn psf_with(
     // 進み具合（[`lensbench_core::par::step`]）は波長ごと。自動の格子で求め直すときは全体の数にその分を足す
     let nw = w.map_or(s.wavelengths.len(), |_| 1);
     let first = std::sync::atomic::AtomicBool::new(true);
+    let interps = Interps::default();
     retry_auto(o.pupil, PSF_PUPIL_CAP, |np| {
         if !first.swap(false, std::sync::atomic::Ordering::Relaxed) {
             lensbench_core::par::grow_steps(nw);
         }
-        psf_once(s, field, w, PsfOpts { pupil: np, ..o }, extra, false)
+        psf_once(
+            s,
+            field,
+            w,
+            PsfOpts { pupil: np, ..o },
+            extra,
+            false,
+            &interps,
+        )
     })
 }
 
@@ -288,8 +298,17 @@ pub fn psf_with(
 /// OpticStudio の Show Diffraction Limit と同じ考え方）。瞳の格子は与えたもの（None なら収差のある系と同じ自動の値）
 pub fn psf_unaberrated(s: &System, field: FieldSel, w: Waves, o: PsfOpts) -> Result<Psf> {
     let w = w.one();
+    let interps = Interps::default();
     retry_auto(o.pupil, PSF_PUPIL_CAP, |np| {
-        psf_once(s, field, w, PsfOpts { pupil: np, ..o }, None, true)
+        psf_once(
+            s,
+            field,
+            w,
+            PsfOpts { pupil: np, ..o },
+            None,
+            true,
+            &interps,
+        )
     })
 }
 
@@ -328,6 +347,7 @@ fn psf_once(
     o: PsfOpts,
     extra: Option<&dyn PupilAmp>,
     ideal: bool,
+    interps: &Interps,
 ) -> Result<Psf> {
     let ni = o.image;
     if o.pupil.is_some_and(|np| np < 4) || ni < 2 {
@@ -423,7 +443,7 @@ fn psf_once(
                 wi + 1
             );
         }
-        let op = PupilFunction::trace_amp(s, field, Some(wi), grid, true, extra)?;
+        let op = PupilVals::new(s, field, wi, grid, extra, interps.get(s, field, wi, np)?)?;
         // 瞳の格子の複素振幅（面積の割合 × 振幅を重みに）。s1 = Σ f A（収差なしの中心の振幅）、s2 = Σ f A²（光量）
         // 位相の cos・sin は標本ごとに独立なので塊に分けて並列に、和は標本の順に（値はスレッド数によらず同じ）
         let mut ph = vec![C64::new(0.0, 0.0); op.len()];
@@ -434,7 +454,7 @@ fn psf_once(
                 } else {
                     2.0 * std::f64::consts::PI * o
                 };
-                C64::new(ph.cos(), ph.sin()) * (op.samples.wt[q] * op.amp[q])
+                C64::new(ph.cos(), ph.sin()) * (op.samples().wt[q] * op.amp(q))
             }
             None => C64::new(0.0, 0.0),
         };
@@ -452,8 +472,9 @@ fn psf_once(
         let mut w_ok: Vec<(usize, usize, f64)> = Vec::with_capacity(op.len());
         for q in 0..op.len() {
             if let Some(o) = op.get(q) {
-                let ((ix, iy), f) = (op.samples.cell[q], op.samples.wt[q]);
-                let (fa, am) = (f * op.amp[q], op.amp[q]);
+                let ((ix, iy), f) = (op.samples().cell[q], op.samples().wt[q]);
+                let am = op.amp(q);
+                let fa = f * am;
                 p[iy][ix] = ph[q];
                 s1 += fa;
                 s2 += fa * am;
@@ -532,6 +553,160 @@ fn psf_once(
         warnings: sampling_warnings("PSF", np, step, enclosed),
         device: None,
     })
+}
+
+/// 瞳の OPD を粗い格子の補間で求めてよい瞳の格子の一辺の下限（これ以下は標本ごとに全部追う）
+pub const PUPIL_INTERP_MIN: usize = 256;
+/// 瞳の OPD の補間の許す誤差 [波]（区間の中点の補間と直接追跡の差の最大）
+pub const PUPIL_INTERP_TOL: f64 = 1e-6;
+/// 補間の格子の一辺の上限（瞳の格子の上限の半分。これでも収まらなければ全部追う）
+const PUPIL_INTERP_MAX: usize = PSF_PUPIL_CAP / 2;
+
+/// 瞳の OPD を補間してよい系か: OPD が滑らかでないか、粗い格子の間に細い遮りが隠れうる系は全部追う
+/// （格子の面・Fresnel・GRIN・利用者定義の面、円形遮蔽・スパイダーの開口）
+#[doc(hidden)]
+pub fn pupil_interp_ok(s: &System) -> bool {
+    use lensbench_core::surface::{Aperture, SurfType};
+    s.surfaces.iter().all(|f| {
+        !matches!(
+            f.form.typ(),
+            SurfType::GridSag
+                | SurfType::Fresnel
+                | SurfType::CylFresnel
+                | SurfType::Gradium
+                | SurfType::Gradient9
+                | SurfType::User
+                | SurfType::UserShape
+        ) && !matches!(f.ap, Aperture::Obsc { .. } | Aperture::Spider { .. })
+    })
+}
+
+/// 波長ごとの瞳の OPD の補間（[`crate::analysis::psf_interp`]）。自動の格子で求め直す間は作り直さない。None は全部追う
+#[derive(Default)]
+struct Interps {
+    m: std::sync::Mutex<Vec<(usize, Option<std::sync::Arc<PupilInterp>>)>>,
+}
+
+impl Interps {
+    /// 波長 wi・瞳の格子 np の補間（補間しないなら None）
+    fn get(
+        &self,
+        s: &System,
+        field: FieldSel,
+        wi: usize,
+        np: usize,
+    ) -> Result<Option<std::sync::Arc<PupilInterp>>> {
+        if np <= PUPIL_INTERP_MIN {
+            return Ok(None);
+        }
+        let ip = self.build(s, field, wi)?;
+        // 補間の格子が瞳の格子の半分より細かいなら、補間しても追う本数が減らない
+        Ok(ip.filter(|ip| 2 * ip.cells() <= np))
+    }
+
+    /// 波長 wi の補間（作ったものは使い回す。補間しない系・設定なら None）
+    fn build(
+        &self,
+        s: &System,
+        field: FieldSel,
+        wi: usize,
+    ) -> Result<Option<std::sync::Arc<PupilInterp>>> {
+        if lensbench_core::par::exact_pupil() || !pupil_interp_ok(s) {
+            return Ok(None);
+        }
+        let hit = {
+            let m = self.m.lock().unwrap_or_else(|e| e.into_inner());
+            m.iter().find(|(w, _)| *w == wi).map(|(_, ip)| ip.clone())
+        };
+        let ip = match hit {
+            Some(ip) => ip,
+            None => {
+                let ip = psf_interp(s, field, wi, PUPIL_INTERP_MAX, PUPIL_INTERP_TOL)?
+                    .map(std::sync::Arc::new);
+                let mut m = self.m.lock().unwrap_or_else(|e| e.into_inner());
+                m.push((wi, ip.clone()));
+                ip
+            }
+        };
+        Ok(ip)
+    }
+}
+
+/// 1 つの波長の瞳の標本の OPD と振幅。全部追う（[`PupilFunction`]）か、粗い格子の補間（けられの縁などの補間できない
+/// 標本だけ追う）
+enum PupilVals {
+    Full(std::sync::Arc<PupilFunction>),
+    Interp {
+        samples: PupilSamples,
+        /// OPD [波]（使えない標本は NaN）
+        opd: Vec<f64>,
+        amp: Vec<f64>,
+    },
+}
+
+impl PupilVals {
+    fn new(
+        s: &System,
+        field: FieldSel,
+        wi: usize,
+        grid: PupilGrid,
+        extra: Option<&dyn PupilAmp>,
+        ip: Option<std::sync::Arc<PupilInterp>>,
+    ) -> Result<PupilVals> {
+        let Some(ip) = ip else {
+            return Ok(PupilVals::Full(PupilFunction::trace_amp(
+                s,
+                field,
+                Some(wi),
+                grid,
+                true,
+                extra,
+            )?));
+        };
+        grid.check()?;
+        lensbench_core::pupil::check_opd_reference(s)?;
+        let samples = grid.samples();
+        let Some(opd) = psf_opd(s, field, wi, &ip, &samples.px, &samples.py)? else {
+            return Self::new(s, field, wi, grid, extra, None);
+        };
+        let wa = WaveAmp::new(s, field, wi, extra)?;
+        let amp = if wa.is_uniform() {
+            vec![1.0; samples.len()]
+        } else {
+            (0..samples.len())
+                .map(|q| wa.at(samples.px[q], samples.py[q]))
+                .collect()
+        };
+        Ok(PupilVals::Interp { samples, opd, amp })
+    }
+
+    fn samples(&self) -> &PupilSamples {
+        match self {
+            PupilVals::Full(p) => &p.samples,
+            PupilVals::Interp { samples, .. } => samples,
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.samples().len()
+    }
+
+    /// 使える標本の OPD（使えなければ None）
+    #[inline]
+    fn get(&self, q: usize) -> Option<f64> {
+        match self {
+            PupilVals::Full(p) => p.get(q),
+            PupilVals::Interp { opd, .. } => opd[q].is_finite().then_some(opd[q]),
+        }
+    }
+
+    #[inline]
+    fn amp(&self, q: usize) -> f64 {
+        match self {
+            PupilVals::Full(p) => p.amp[q],
+            PupilVals::Interp { amp, .. } => amp[q],
+        }
+    }
 }
 
 /// 等間隔の標本どうしの DFT y[m] = Σ_n x[n] exp(−2πi α (n + n0)(m + m0))（n は 0..n_in、m は 0..n_out）を、

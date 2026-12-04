@@ -5,7 +5,12 @@
 
 ## 次の版（v0.16.0 の後）
 
+### 結果が変わる所
+- FFT の `psf`・`encircled`・`line-spread`・`image-sim`: 瞳の格子が 256 を超えるとき、瞳の OPD を粗い格子の補間で求める。
+  OPD の差は区間の中点で 1e-6 波以下で、例の系の総当たりでは出力の最後の桁が変わる程度。前と同じ値は `--exact-pupil`
+
 ### Rust の API
+- `lensbench_core::par::Ctx` に `exact_pupil` を足した（`with_exact_pupil`）。構造体の式で作っているコードは `..current()` などで補う
 - 非順次の追跡を `lensbench_project::nsc` から新しいクレート `lensbench-nsc`（`lensbench_nsc`）へ移した。`use lensbench_project::nsc::…` は
   `use lensbench_nsc::…` に書き換える（中身・結果は同じ）。物の場面（`lensbench_project::scene`）と出来事の列（`lensbench_project::raypath`）は
   元のまま

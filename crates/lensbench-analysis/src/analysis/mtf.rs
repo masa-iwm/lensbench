@@ -13,6 +13,7 @@ use clipped::*;
 use fft::*;
 pub use interp::opd_slope_max;
 use interp::*;
+pub(crate) use interp::{psf_interp, psf_opd, PupilInterp};
 
 /// 回折 MTF の数値の設定（点数・許し・格子の大きさ）。どれも結果の精度と速さの釣り合いで決めた値で、
 /// 物理の量ではない。値を変えると結果のビットが変わる

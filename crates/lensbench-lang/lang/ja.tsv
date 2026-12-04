@@ -1874,6 +1874,7 @@ fiber coupling: the phase changes by {:.2} rad between neighboring grid points (
 {e} [{unit}]	{e} [{unit}]
 Sequential ray tracing and analysis	順次光線追跡と解析
 Number of threads for tracing and analysis (1 runs serially; if omitted, LENSBENCH_THREADS, otherwise RAYON_NUM_THREADS on all cores). Results do not depend on the thread count	追跡・解析のスレッド数（1 で逐次。省くと LENSBENCH_THREADS、なければ全コアで RAYON_NUM_THREADS が効く）。結果はスレッド数によらず同じ
+Trace every pupil sample of the FFT PSF, encircled energy, line spread and image simulation instead of interpolating the OPD from a coarse grid (for verification; the interpolation differs by at most 1e-6 waves at the cell midpoints)	FFT の PSF・包囲エネルギー・線像・像の模擬で、瞳の OPD を粗いグリッドから補間せず標本を全部追う（照合用。補間との差は区間の中点で 1e-6 波以下）
 Write the system	システムをエクスポート
 A .json extension writes a system file (the complete lensbench format), .zmx writes .zmx. Reads .zmx, projects and system files (with --state and --cfg applied)	拡張子 .json ならシステムファイル（欠けのない lensbench の形式）、.zmx なら .zmx。読むのは .zmx・プロジェクト・システムファイル（--state・--cfg を当てたシステム）
 A .zmx file, or a project file (.json) built from blocks	.zmx ファイル、またはブロックで組んだプロジェクトファイル（.json）

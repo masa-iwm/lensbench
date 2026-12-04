@@ -24,6 +24,7 @@ mod plugins;
 mod pol_analyses;
 mod pop_stats;
 mod pop_sys;
+mod pupil_interp;
 mod rim_illum;
 mod seidel_zernike_os;
 mod surf_shape;
