@@ -471,6 +471,7 @@ Area width	範囲の一辺
 Write rebuilt system	組み直したシステムを出力
 Frequencies	周波数
 Include wavefront grid	波面のグリッドも出す
+Include spot diagram points	スポットダイアグラムの点も出す
 Terms	項数
 Direct trace	直接追跡
 FFT	FFT

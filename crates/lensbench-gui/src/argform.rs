@@ -409,6 +409,7 @@ fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         (_, "max_freq") => "Max frequency",
         (_, "freq_steps") => "Frequency steps",
         (_, "rings") => "Rings",
+        ("spot", "points") => "Include spot diagram points",
         (_, "map") => "Include wavefront grid",
         (_, "kind") => "Type",
         (_, "terms") => "Terms",
