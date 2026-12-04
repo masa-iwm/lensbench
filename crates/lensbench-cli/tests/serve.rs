@@ -1283,6 +1283,18 @@ fn coatings_of_loaded_project() {
             "{r}"
         );
     }
+    // 表の行は table_rows を付けたときだけ（GUI の「系の表の膜を写す」）
+    assert!(r.get("tables").is_none());
+    let r = sv.call("analyze", json!({ "cmd": "coatings", "table_rows": true }));
+    let t = r["tables"].as_array().unwrap();
+    let bp = t.iter().find(|x| x["coat"] == "BP550").unwrap();
+    assert_eq!(bp["origin"], "system");
+    assert_eq!(bp["phase"], false);
+    let rows = bp["rows"].as_array().unwrap();
+    assert!(!rows.is_empty() && rows.iter().all(|x| x.as_array().unwrap().len() == 6));
+    assert!(sv
+        .error("analyze", json!({ "cmd": "coatings", "table_rows": 1 }))
+        .contains("table_rows"));
     assert!(sv
         .error("analyze", json!({ "cmd": "coatings", "field": 1 }))
         .contains("field"));

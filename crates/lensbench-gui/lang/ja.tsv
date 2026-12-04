@@ -2427,4 +2427,12 @@ Macro solve	マクロのソルブ
 + Make macro solve	+ マクロのソルブにする
 macro {}	マクロ {}
 Memory for analyses	解析のメモリ
+Copy a table coating from the system	システムの表のコーティングを写す
+Copy a TABLE coating of the system (the coating file of a .zmx, or coat_tables of a system file) into the definitions, to edit it here	システムの TABLE コーティング（.zmx のコーティングファイル、システムファイルの coat_tables）を定義に写し、ここで編集できるようにする
+Reading the system	システムを読んでいます
+The system has no table coatings	システムに表のコーティングはありません
+Copied	写し済み
+{} ({} rows)	{}（{} 行）
+This table has phases; the copy drops them (the table type has no phase)	この表には位相があります。写すと位相は落ちます（表の種類は位相を持たない）
+Overwrite	上書き
 Memory the analyses may use: a size such as 8G or 512M, or a percentage of the physical memory such as 50%. Empty uses the default (half of the physical memory; 1 GB in the web version). An analysis that would need more stops with an error, and sweeps run fewer points at a time	解析が使ってよいメモリ: 8G・512M のような大きさ、または実メモリの割合（50% など）。空ならデフォルト（実メモリの半分、Web 版は 1 GB）。これより多く要る解析はエラーで止まり、掃引は同時に回す点を減らす

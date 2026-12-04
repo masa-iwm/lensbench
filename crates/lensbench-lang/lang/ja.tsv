@@ -1310,7 +1310,8 @@ no mirror in the arm	腕にミラーがありません
 {k} can't be changed in analyze (choose it in load)	{k} は analyze では変えられません（load で選択）
 save must be a file path	save はファイルのパス
 table must be a list of paths	table はパスの並び
-no coatings argument {k} (only table)	coatings の引数 {k} はありません（table だけ）
+no coatings argument {k} (only table and table_rows)	coatings の引数 {k} はありません（table と table_rows だけ）
+table_rows must be true or false	table_rows は true か false
 no mirror surface	ミラーの面がありません
 no lenses	レンズがありません
 a system file can't draw overlaid configurations (--cfgs, --states and --beam-paths are only for .zmx and projects)	システムファイルは構成を重ねて描けません（--cfgs・--states・--beam-paths は .zmx・プロジェクトだけ）

@@ -92,7 +92,7 @@ fn analysis_err(e: lensbench_core::Error) -> RpcErr {
 }
 
 /// analyze の coatings: 読み込んだ系（今の構成・状態）の膜の境界（CLI の coatings の 1 構成分。.zmx でなくてもよい）。
-/// `table` で実測表・モデル（LBCT・LBCM）を足せる
+/// `table` で実測表・モデル（LBCT・LBCM）を足せる。`table_rows` が true なら系で使える表の膜の行も返す（`tables`）
 pub(crate) fn coatings_loaded(sess: &Session, m: &Map<String, Value>) -> Result<Value, RpcErr> {
     let s = sess.current_system()?;
     let mut tables = Vec::new();
@@ -111,14 +111,19 @@ pub(crate) fn coatings_loaded(sess: &Session, m: &Map<String, Value>) -> Result<
     }
     if let Some(k) = m
         .keys()
-        .find(|k| !["cmd", "table", "json"].contains(&k.as_str()))
+        .find(|k| !["cmd", "table", "table_rows", "json"].contains(&k.as_str()))
     {
         return Err(RpcErr::params(format!(
-            "no coatings argument {k} (only table)"
+            "no coatings argument {k} (only table and table_rows)"
         )));
     }
+    let rows = match m.get("table_rows") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err(RpcErr::params("table_rows must be true or false")),
+    };
     let c = crate::load::coat_interfaces(&s, &tables)?;
-    Ok(json!({
+    let mut v = json!({
         "coating_file_path": s.coating_file.as_ref().map(|p| p.display().to_string()),
         "wavelengths_um": s.wavelengths,
         "interfaces": c.list,
@@ -128,7 +133,15 @@ pub(crate) fn coatings_loaded(sess: &Session, m: &Map<String, Value>) -> Result<
         "notes": c.notes,
         // 系で使える膜の名前と由来（GUI の膜の欄の候補）
         "available": lensbench_core::coating::coat_choices(&s),
-    }))
+    });
+    if rows {
+        // 表の膜の行（GUI の「系の表の膜を写す」。プロジェクトの膜の定義の表の種類は位相を持たない）
+        v["tables"] = lensbench_core::coating::table_coats(&s)
+            .iter()
+            .map(|t| json!({ "coat": t.coat, "origin": t.origin, "rows": t.rows(), "phase": t.has_phase() }))
+            .collect();
+    }
+    Ok(v)
 }
 
 /// 設定の中のファイルのパス（書き出しか）。場所を確かめて置き換える

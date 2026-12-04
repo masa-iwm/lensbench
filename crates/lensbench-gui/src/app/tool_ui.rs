@@ -382,12 +382,19 @@ impl Core {
     pub(super) fn sysset_ui(&mut self, ui: &mut Ui) {
         self.ask_folders();
         let cats = &self.folders.agf;
+        let tables = &mut self.p.sys_tables;
         egui::ScrollArea::vertical()
             .id_salt("sysset_scroll")
             .show(ui, |ui| {
                 edit::stage(&mut self.doc.combo, &mut self.msgs, |c| {
-                    crate::sysset::ui(ui, c, cats)
+                    crate::sysset::ui(ui, c, cats, tables)
                 })
             });
+        if std::mem::take(&mut self.p.sys_tables.want) {
+            self.calc(
+                Tag::Coatings,
+                serde_json::json!({ "cmd": "coatings", "table_rows": true }),
+            );
+        }
     }
 }

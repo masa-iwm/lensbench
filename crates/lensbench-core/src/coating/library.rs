@@ -225,6 +225,69 @@ pub fn coat_choices(sys: &System) -> Vec<CoatChoice> {
     out
 }
 
+/// 系で使える表の膜（[`table_coats`]）の 1 つ
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableCoat {
+    /// 膜の名前
+    pub coat: String,
+    /// 由来（`system` は系に書いた表、ほかは膜ファイルの名前）
+    pub origin: String,
+    pub table: Table,
+}
+
+impl TableCoat {
+    /// 位相（rs rp ts tp）が 0 でない行があるか
+    pub fn has_phase(&self) -> bool {
+        self.table
+            .iter()
+            .any(|(_, rows)| rows.iter().any(|r| r[5..].iter().any(|p| *p != 0.0)))
+    }
+
+    /// 行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]（位相は落とす）
+    pub fn rows(&self) -> Vec<[f64; 6]> {
+        self.table
+            .iter()
+            .flat_map(|(a, rows)| rows.iter().map(|r| [*a, r[0], r[1], r[2], r[3], r[4]]))
+            .collect()
+    }
+}
+
+/// 系 sys で使える表の膜: 系に書いた表（[`System::coat_tables`]、名前の順）と膜ファイル（COFN）の `TABLE`。
+/// 同じ名前（大文字小文字は問わない）は先のものだけ（[`Coatings::for_system`] の優先と同じ）。膜ファイルが読めなければ
+/// 系の表だけ
+pub fn table_coats(sys: &System) -> Vec<TableCoat> {
+    let mut out: Vec<TableCoat> = Vec::new();
+    let mut push = |coat: &str, origin: &str, t: &Table| {
+        if out.iter().any(|c| c.coat.eq_ignore_ascii_case(coat)) {
+            return;
+        }
+        out.push(TableCoat {
+            coat: coat.to_string(),
+            origin: origin.to_string(),
+            table: t.clone(),
+        });
+    };
+    let mut keys: Vec<&String> = sys.coat_tables.keys().collect();
+    keys.sort();
+    for k in keys {
+        push(k, "system", &sys.coat_tables[k]);
+    }
+    if let Some(path) = sys.coating_file.as_ref() {
+        if let Ok(f) = CoatingFile::load(path) {
+            let origin = path
+                .file_name()
+                .map(|f| f.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let mut names: Vec<&String> = f.table.keys().collect();
+            names.sort();
+            for n in names {
+                push(n, &origin, &f.table[n]);
+            }
+        }
+    }
+    out
+}
+
 impl Coatings {
     /// 系の膜ファイル（zmx の COFN）。なければ空（膜なし・理想膜・実測表だけ）
     pub fn for_system(sys: &System) -> Result<Coatings> {

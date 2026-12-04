@@ -115,7 +115,10 @@ impl Core {
         }
         match &d.tag {
             // 系の膜ファイルが読めない: 前に開いた系の膜の候補を残さない
-            Tag::Coatings => self.p.ld.coats = Default::default(),
+            Tag::Coatings => {
+                self.p.ld.coats = Default::default();
+                self.p.sys_tables.failed(e);
+            }
             Tag::MechCheck => self
                 .sys
                 .took_mech_check(serde_json::json!({ "error": e.to_string() })),
@@ -210,6 +213,9 @@ impl Core {
             }
             Tag::Coatings => {
                 self.p.ld.coats = std::sync::Arc::new(coat_choices(&v));
+                if v.get("tables").is_some() {
+                    self.p.sys_tables.took(&v["tables"]);
+                }
                 return None;
             }
             Tag::MechCheck => {

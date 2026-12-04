@@ -331,6 +331,50 @@ fn coat_choices_list_every_source_in_order() {
     assert!(names(&s0).is_empty());
 }
 
+/// 系で使える表の膜（GUI の「系の表の膜を写す」）: 系に書いた表が先、膜ファイルの TABLE は同じ名前（大文字小文字は
+/// 問わない）を飛ばす。行は [入射角, 波長, Rs, Rp, Ts, Tp]、位相は有無だけ
+#[test]
+fn table_coats_from_the_system_and_the_coating_file() {
+    use lensbench_core::coating::{table_coats, CoatingFile};
+    let d = tmp("table_coats");
+    std::fs::write(
+        d.join("COATING.DAT"),
+        "TABLE PH\nANGL 0\nWAVE 0.55 0.1 0.2 0.9 0.8 10 0 0 0\nANGL 30\nWAVE 0.55 0.15 0.25 0.85 0.75\n\
+         TABLE SYS\nANGL 0\nWAVE 0.5 0 0 1 1\nCOAT EXT_AR\nMGF2 0.25\n",
+    )
+    .unwrap();
+    let (mut s, _, _) = with_coat("EXT_AR", Some(d.join("COATING.DAT")));
+    let own = CoatingFile::parse("TABLE sys\nANGL 0\nWAVE 0.6 0.5 0.5 0.5 0.5\n").unwrap();
+    s.edit_raw(|p| {
+        p.coat_tables.insert("sys".into(), own.table["sys"].clone());
+        Ok(())
+    })
+    .unwrap();
+    let v = table_coats(&s);
+    let names: Vec<(&str, &str)> = v
+        .iter()
+        .map(|t| (t.coat.as_str(), t.origin.as_str()))
+        .collect();
+    assert_eq!(names, [("sys", "system"), ("PH", "COATING.DAT")]);
+    assert!(!v[0].has_phase());
+    assert_eq!(v[0].rows(), [[0.0, 0.6, 0.5, 0.5, 0.5, 0.5]]);
+    assert!(v[1].has_phase());
+    assert_eq!(
+        v[1].rows(),
+        [
+            [0.0, 0.55, 0.1, 0.2, 0.9, 0.8],
+            [30.0, 0.55, 0.15, 0.25, 0.85, 0.75]
+        ]
+    );
+    // 膜ファイルの無い系は系の表だけ
+    s.edit_raw(|p| {
+        p.coating_file = None;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(table_coats(&s).len(), 1);
+}
+
 /// 膜なしのフレネルを計算で返す利用者の膜（同梱の膜なしと同じ約束: パワーで規格化、反射の p は反射の後で反転）。
 /// 鏡は理想膜 I.90 と同じ −√0.1
 #[derive(Debug)]

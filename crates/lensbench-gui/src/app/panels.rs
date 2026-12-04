@@ -22,6 +22,8 @@ pub(super) struct Panels {
     pub(super) tol: crate::tol_panel::TolPanel,
     /// ズームのパネル
     pub(super) zoom: crate::zoom_panel::ZoomPanel,
+    /// 系の設定の「系の表の膜を写す」の一覧
+    pub(super) sys_tables: crate::coat_defs::SysTables,
 }
 
 impl Default for Panels {
@@ -36,6 +38,7 @@ impl Default for Panels {
             swap: Default::default(),
             tol: Default::default(),
             zoom: Default::default(),
+            sys_tables: Default::default(),
         }
     }
 }

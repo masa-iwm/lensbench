@@ -514,6 +514,8 @@ pub(crate) fn analysis_specs(cmd: &str) -> std::sync::Arc<[ArgSpec]> {
             let mut v = lensbench_engine::params::analysis_args(cmd)
                 .map(|v| ArgSpec::parse_list(&Value::Array(v)))
                 .unwrap_or_default();
+            // 膜の境界の table_rows は系の設定の「系の表の膜を写す」が使う（膜の境界の欄には出さない）
+            v.retain(|s| !(cmd == "coatings" && s.name == "table_rows"));
             for s in &mut v {
                 s.label = analysis_label(cmd, &s.name);
             }

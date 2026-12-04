@@ -10,15 +10,24 @@ use serde_json::{json, Value};
 /// analyze の解析 `cmd`（解析の登録簿の解析と膜の境界 coatings）の設定の項目。`cmd` が無ければ None
 pub fn analysis_args(cmd: &str) -> Option<Vec<Value>> {
     if cmd == "coatings" {
-        // 膜の境界は登録簿の外（serve の analyze が読み込んだ系で直に求める）。受けるのは table だけ
-        return Some(vec![json!({
-            "name": "table",
-            "type": "path",
-            "default": null,
-            "unit": "",
-            "doc": "Measured coating tables (LBCT format, more than one allowed)",
-            "repeat": true,
-        })]);
+        // 膜の境界は登録簿の外（serve の analyze が読み込んだ系で直に求める）。受けるのは table と table_rows だけ
+        return Some(vec![
+            json!({
+                "name": "table",
+                "type": "path",
+                "default": null,
+                "unit": "",
+                "doc": "Measured coating tables (LBCT format, more than one allowed)",
+                "repeat": true,
+            }),
+            json!({
+                "name": "table_rows",
+                "type": "flag",
+                "default": false,
+                "unit": "",
+                "doc": "Also return the rows of the table coatings the system can use (tables)",
+            }),
+        ]);
     }
     let a = crate::analyses().get(cmd).cloned()?;
     Some(a.params().iter().map(|p| p.to_json()).collect())

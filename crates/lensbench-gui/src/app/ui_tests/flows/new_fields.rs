@@ -234,3 +234,30 @@ fn flow_zpl_macros() {
     assert!(src.starts_with("SOLVERETURN ("), "[zpl macros] {src:?}");
     d.expect("ZPL macros (1)", "the section closed");
 }
+
+/// 系の表の膜を写す: 系の設定の膜の定義を開く → 「系の表の膜を写す」で系の表の膜を読む → 先頭（BP550、
+/// 帯域フィルタで定義）を上書きすると表の種類になる。写した表は「写し済み」で押せない
+#[test]
+fn flow_copy_system_table_coating() {
+    let mut d = Drive::new(
+        "copy table coating",
+        open("tests/filter_os/curve_table.json"),
+    );
+    d.menu(&["Panels", "System settings"]);
+    d.press("Coating (filter) definitions (7)");
+    d.press("Copy a table coating from the system");
+    d.settle();
+    d.expect("Copied", "the table coating TB is not marked as copied");
+    let x = d.nth_rect("Overwrite", 0);
+    d.click_at(x.center());
+    let c = &d.app().c.doc.combo.coatings;
+    assert!(
+        matches!(&c["BP550"], lensbench_project::filter::CoatSpec::Table { rows } if !rows.is_empty()),
+        "[copy table coating] {:?}",
+        c["BP550"]
+    );
+    d.expect(
+        "Copy a table coating from the system",
+        "the list closed after copying",
+    );
+}

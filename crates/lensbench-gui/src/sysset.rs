@@ -5,6 +5,7 @@
 
 use egui::{Color32, RichText, Ui};
 
+use crate::coat_defs::SysTables;
 use crate::combo::Combo;
 use crate::i18n::{tr, trf};
 use crate::theme;
@@ -106,9 +107,9 @@ fn detector_ui(ui: &mut Ui, c: &mut Combo, id: egui::Id) {
         });
 }
 
-pub(crate) fn ui(ui: &mut Ui, c: &mut Combo, cats: &[String]) {
+pub(crate) fn ui(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
     let Some(n) = c.active_state().map(str::to_string) else {
-        base_body(ui, c, cats);
+        base_body(ui, c, cats, tables);
         return;
     };
     let weak = theme::weak_text(ui.visuals());
@@ -132,14 +133,14 @@ pub(crate) fn ui(ui: &mut Ui, c: &mut Combo, cats: &[String]) {
                 .color(weak),
         );
         ui.add_space(4.0);
-        base_body(ui, c, cats);
+        base_body(ui, c, cats, tables);
         return;
     };
     // 状態の値を当てた写しで編集し、状態の値と、ほかの（共通の）項目の変更を戻す
     let base = c.snap();
     let mut t = c.clone();
     t.apply_snap(&snap);
-    body(ui, &mut t, cats);
+    body(ui, &mut t, cats, tables);
     let edited = t.snap();
     t.apply_snap(&base);
     t.set_state_snap(&n, &edited);
@@ -149,9 +150,9 @@ pub(crate) fn ui(ui: &mut Ui, c: &mut Combo, cats: &[String]) {
 }
 
 /// 基本の値の欄。視野・波長を足す・消す・入れ替えたら、状態で変えた点を同じ点に付いていかせる
-fn base_body(ui: &mut Ui, c: &mut Combo, cats: &[String]) {
+fn base_body(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
     let before = (!c.state_sys.is_empty()).then(|| c.snap());
-    body(ui, c, cats);
+    body(ui, c, cats, tables);
     if let Some(b) = before {
         c.base_lists_changed(&b);
     }
@@ -279,7 +280,7 @@ impl form::Extra for ComboExtra<'_> {
     }
 }
 
-fn body(ui: &mut Ui, c: &mut Combo, cats: &[String]) {
+fn body(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
     let weak = theme::weak_text(ui.visuals());
     let id = ui.scope_id().with("sysset");
     let mut f = form::SysForm::of_combo(c);
@@ -312,7 +313,7 @@ fn body(ui: &mut Ui, c: &mut Combo, cats: &[String]) {
         .id_salt(id.with("coat_defs"))
         .open(focus.then_some(true))
         .show(ui, |ui| {
-            crate::coat_defs::ui(ui, &mut c.coatings);
+            crate::coat_defs::ui(ui, &mut c.coatings, tables);
         });
     if focus {
         r.header_response.scroll_to_me(Some(egui::Align::Min));
@@ -489,7 +490,8 @@ mod tests {
         let before = c.clone();
         let ctx = egui::Context::default();
         let _ = ctx.run_ui(Default::default(), |root| {
-            egui::CentralPanel::default().show(root, |ui| body(ui, &mut c, &[]));
+            egui::CentralPanel::default()
+                .show(root, |ui| body(ui, &mut c, &[], &mut SysTables::default()));
         });
         assert_eq!(c, before);
         let mut f = form::SysForm::of_combo(&c);

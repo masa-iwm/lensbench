@@ -121,8 +121,146 @@ fn with_kind(s: &CoatSpec, k: &str) -> CoatSpec {
     }
 }
 
+/// 系で使える表の膜の 1 つ（serve の coatings の `tables`）
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SysTable {
+    pub(crate) coat: String,
+    /// 由来（`system` は系に書いた表、ほかは膜ファイルの名前）
+    pub(crate) origin: String,
+    /// 行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]
+    pub(crate) rows: Vec<[f64; 6]>,
+    /// 元の表に位相がある（写すと落ちる）
+    pub(crate) phase: bool,
+}
+
+/// 「系の表の膜を写す」の一覧。開くたびに系から読み直す
+#[derive(Debug, Default)]
+pub(crate) struct SysTables {
+    pub(crate) open: bool,
+    /// 系から一覧を読む（App が serve の coatings に `table_rows` を付けて頼む）
+    pub(crate) want: bool,
+    /// 読んだ一覧（None は読込中）か、読めなかった訳
+    pub(crate) list: Option<Result<Vec<SysTable>, String>>,
+}
+
+impl SysTables {
+    /// serve の coatings の `tables` を受け取る
+    pub(crate) fn took(&mut self, v: &serde_json::Value) {
+        let list = v
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| {
+                Some(SysTable {
+                    coat: t["coat"].as_str()?.to_string(),
+                    origin: t["origin"].as_str().unwrap_or_default().to_string(),
+                    rows: serde_json::from_value(t["rows"].clone()).ok()?,
+                    phase: t["phase"].as_bool().unwrap_or(false),
+                })
+            })
+            .collect();
+        self.list = Some(Ok(list));
+    }
+
+    /// 読めなかった（開いて待っているときだけ）
+    pub(crate) fn failed(&mut self, e: &str) {
+        if self.open && self.list.is_none() {
+            self.list = Some(Err(e.to_string()));
+        }
+    }
+
+    /// 一覧の欄（写すと coatings の同じ名前を表の種類で置き換える）
+    fn ui(&mut self, ui: &mut Ui, coatings: &mut BTreeMap<String, CoatSpec>) {
+        let weak = theme::weak_text(ui.visuals());
+        let r = ui
+            .toggle_value(&mut self.open, tr("Copy a table coating from the system"))
+            .on_hover_text(tr(
+                "Copy a TABLE coating of the system (the coating file of a .zmx, or coat_tables of a system file) into the definitions, to edit it here",
+            ));
+        if r.clicked() && self.open {
+            self.want = true;
+            self.list = None;
+        }
+        if !self.open {
+            return;
+        }
+        match &self.list {
+            None => {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(RichText::new(tr("Reading the system")).small().color(weak));
+                });
+            }
+            Some(Err(e)) => {
+                ui.colored_label(ui.visuals().error_fg_color, lensbench_core::i18n::tr(e));
+            }
+            Some(Ok(l)) if l.is_empty() => {
+                ui.label(
+                    RichText::new(tr("The system has no table coatings"))
+                        .small()
+                        .color(weak),
+                );
+            }
+            Some(Ok(l)) => {
+                for t in l {
+                    ui.horizontal_wrapped(|ui| {
+                        let same = coatings.get(&t.coat).is_some_and(
+                            |c| matches!(c, CoatSpec::Table { rows } if *rows == t.rows),
+                        );
+                        let label = if same {
+                            tr("Copied")
+                        } else if coatings.contains_key(&t.coat) {
+                            tr("Overwrite")
+                        } else {
+                            tr("Copy")
+                        };
+                        if ui
+                            .add_enabled(!same, egui::Button::new(label).small())
+                            .clicked()
+                        {
+                            coatings.insert(
+                                t.coat.clone(),
+                                CoatSpec::Table {
+                                    rows: t.rows.clone(),
+                                },
+                            );
+                        }
+                        let origin = match t.origin.as_str() {
+                            "system" => tr("system settings").to_string(),
+                            o => o.to_string(),
+                        };
+                        ui.label(&t.coat);
+                        ui.label(
+                            RichText::new(trf(
+                                "{} ({} rows)",
+                                &[&origin, &t.rows.len().to_string()],
+                            ))
+                            .small()
+                            .color(weak),
+                        );
+                    });
+                    if t.phase {
+                        ui.label(
+                            RichText::new(format!(
+                                "⚠ {}",
+                                tr("This table has phases; the copy drops them (the table type has no phase)")
+                            ))
+                            .small()
+                            .color(ui.visuals().warn_fg_color),
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// 膜の定義の欄。変えたら true
-pub(crate) fn ui(ui: &mut Ui, coatings: &mut BTreeMap<String, CoatSpec>) -> bool {
+pub(crate) fn ui(
+    ui: &mut Ui,
+    coatings: &mut BTreeMap<String, CoatSpec>,
+    tables: &mut SysTables,
+) -> bool {
     let weak = theme::weak_text(ui.visuals());
     let before = coatings.clone();
     ui.label(
@@ -193,6 +331,7 @@ pub(crate) fn ui(ui: &mut Ui, coatings: &mut BTreeMap<String, CoatSpec>) -> bool
             },
         );
     }
+    tables.ui(ui, coatings);
     *coatings != before
 }
 
@@ -474,6 +613,24 @@ mod tests {
         let v = lensbench_core::ext::with(std::sync::Arc::new(e), || candidates(defined.iter()));
         // 定義した膜が先、同じ名前（大文字小文字は問わない）は 1 つ
         assert_eq!(v, ["BP", "REG_AR"]);
+    }
+
+    /// serve の coatings の tables を一覧に。読めなかったのは開いて待っているときだけ出す
+    #[test]
+    fn system_tables_from_serve() {
+        let mut t = SysTables::default();
+        t.failed("x");
+        assert!(t.list.is_none());
+        t.took(&serde_json::json!([
+            { "coat": "A", "origin": "system", "rows": [[0, 0.55, 0.1, 0.1, 0.9, 0.9]], "phase": true },
+            { "coat": "B", "rows": "bad" },
+        ]));
+        let l = t.list.clone().unwrap().unwrap();
+        assert_eq!(l.len(), 1);
+        assert!(l[0].phase && l[0].rows == [[0.0, 0.55, 0.1, 0.1, 0.9, 0.9]]);
+        (t.open, t.list) = (true, None);
+        t.failed("no system");
+        assert_eq!(t.list, Some(Err("no system".to_string())));
     }
 
     #[test]
