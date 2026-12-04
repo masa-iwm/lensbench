@@ -2,4 +2,4 @@
   （Web 版は 1 GB）。CLI は全コマンド共通の `--max-memory 8G`（`512M`・`50%` も可）か環境変数 `LENSBENCH_MAX_MEMORY`、
   GUI は設定のメニューの「解析のメモリ」、`lensbench run` はスクリプトの Python に渡す。回折 MTF は配列を取る前に見積もり、
   上限を超えるならエラーの符号 `resource.memory` で止まる（メモリを使い切って OS に止められる代わり）。ほかの FFT 系の解析は
-  順に同じ仕組みに載せる（#1462）
+  順に同じ仕組みに載せる
