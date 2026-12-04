@@ -12,5 +12,8 @@ dynamic = ["version"]
 
 [tool.maturin]
 module-name = "lensbench"
-# serve の Python クライアント（標準ライブラリだけの 1 ファイル、import lensbench_client）も同じ wheel に入れる
-include = [{ path = "lensbench_client.py", format = "wheel" }]
+# serve の Python クライアント（標準ライブラリだけの 1 ファイル、import lensbench_client）と図の記述を描く lensbench_plot も同じ wheel に入れる
+include = [
+    { path = "lensbench_client.py", format = "wheel" },
+    { path = "lensbench_plot.py", format = "wheel" },
+]

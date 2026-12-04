@@ -2041,14 +2041,20 @@ Number of radial divisions (3D)	半径方向の分割数（3D）
 Radius of the ray tubes [mm] (3D; for STL, 0.1% of the scene size if omitted)	光線を管にする半径 [mm]（3D。STL は省略時に場面の大きさの 0.1%）
 Draw mechanical parts with the detailed shape of their fetched STEP (3D glTF, OBJ, STL and STEP; parts with no STEP in the cache get the simple outline; fetch STEPs with lensbench cad-step)	機構部品を、取った製品の STEP の詳しい形で描く（3D の glTF・OBJ・STL と STEP。キャッシュに STEP の無い部品は簡易外形。STEP は lensbench cad-step で取る）
 Write a system report (HTML): prescription, lenses, catalog parts, cardinal points, layout and the main analyses	システムのレポート（HTML）をエクスポート: 処方・レンズ・カタログ品・基点・レイアウトと主な解析
-One self-contained HTML file (figures are SVG inside it) that prints to PDF from a browser (A4 portrait). The analyses are the spot diagram, the polychromatic MTF and the field curvature and distortion with their default settings	1 つで完結する HTML ファイル（図は中の SVG）で、ブラウザーの印刷で PDF にできる（A4 縦）。解析はスポットダイアグラム・多色の MTF・像面湾曲と歪曲で、どれもデフォルトの設定
+One self-contained HTML file (figures are SVG inside it) that prints to PDF from a browser (A4 portrait). The analyses are the spot diagram, the polychromatic MTF and the field curvature and distortion with their default settings, or those given with --analyses	1 つで完結する HTML ファイル（図は中の SVG）で、ブラウザーの印刷で PDF にできる（A4 縦）。解析はスポットダイアグラム・多色の MTF・像面湾曲と歪曲（--analyses で選べる）で、どれもデフォルトの設定
 HTML file to write	エクスポートする HTML ファイル
 Title (if omitted, the system name, otherwise the file name)	題（省略でシステムの名前、それも無ければファイルの名前）
 Date written on the report (if omitted, today in UTC)	レポートに書く日付（省略で今日、UTC）
-Leave out the analysis figures (spot, MTF, field curvature and distortion)	解析の図（スポット・MTF・像面湾曲と歪曲）を省く
+Leave out the analysis figures	解析の図を省く
 report needs file	report には file が要ります
 report {k} must be a string	report の {k} は文字列にしてください
 report no_analyses must be true or false	report の no_analyses は true か false にしてください
+report analyses must be a list of analysis names	report の analyses は解析の名前の並びにしてください
+{name} has no figure for the report	{name} にはレポートに載せる図がありません
+no analysis {name} (see plugins for the list)	解析 {name} はありません（解析の一覧は plugins）
+figure must be true or false	figure は true か false にしてください
+figure can't be used with save	figure は save と一緒に使えません
+Analysis figures to put in, in this order (analysis names with a figure, e.g. spot,mtf,wavefront,psf; default spot,mtf,field-curvature)	載せる解析の図（並べた順、図のある解析の名前。例 spot,mtf,wavefront,psf。デフォルトは spot,mtf,field-curvature）
 Fit a multilayer to a spectral curve (reflectance, transmittance) and write an approximate coating (`.lbcs`, the coating file format)	分光の曲線（反射率・透過率）に合う多層コーティングをフィッティング、近似のコーティング（`.lbcs`、コーティングファイルの形式）を書く
 The curves are CSV (columns wl_um or wl_nm, angle_deg, pol (s, p, avg), quantity (R, T), value or value_pct, weight; angle_deg, pol, quantity and weight default to 0, avg, R and 1). Put in a coating file folder, it is used by the coating name	曲線は CSV（列 wl_um か wl_nm、angle_deg、pol（s・p・avg）、quantity（R・T）、value か value_pct、weight。angle_deg・pol・quantity・weight は省けば 0・avg・R・1）。コーティングファイルのフォルダに置くとコーティングの名前で使われる
 Curve CSVs (more than one allowed)	曲線の CSV（複数可）

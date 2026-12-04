@@ -5,7 +5,7 @@ use super::*;
 // `report` の引数と説明（main.rs を大きくしないようここに置く）
 /// Write a system report (HTML): prescription, lenses, catalog parts, cardinal points, layout and the main analyses
 ///
-/// One self-contained HTML file (figures are SVG inside it) that prints to PDF from a browser (A4 portrait). The analyses are the spot diagram, the polychromatic MTF and the field curvature and distortion with their default settings
+/// One self-contained HTML file (figures are SVG inside it) that prints to PDF from a browser (A4 portrait). The analyses are the spot diagram, the polychromatic MTF and the field curvature and distortion with their default settings, or those given with --analyses
 #[derive(clap::Args)]
 pub(crate) struct ReportArgs {
     #[command(flatten)]
@@ -19,9 +19,12 @@ pub(crate) struct ReportArgs {
     /// Date written on the report (if omitted, today in UTC)
     #[arg(long)]
     date: Option<String>,
-    /// Leave out the analysis figures (spot, MTF, field curvature and distortion)
-    #[arg(long)]
+    /// Leave out the analysis figures
+    #[arg(long, conflicts_with = "analyses")]
     no_analyses: bool,
+    /// Analysis figures to put in, in this order (analysis names with a figure, e.g. spot,mtf,wavefront,psf; default spot,mtf,field-curvature)
+    #[arg(long, value_delimiter = ',')]
+    analyses: Vec<String>,
 }
 
 /// システムを読み、レポートを --out に書く。プロジェクトならカタログの玉の表も
@@ -41,6 +44,7 @@ pub(crate) fn report(a: ReportArgs) -> Result<Value, AppError> {
         source: c.file.display().to_string(),
         date: a.date.unwrap_or_else(lensbench_engine::report::today),
         no_analyses: a.no_analyses,
+        analyses: a.analyses,
     };
     let rep = lensbench_engine::report::html(&r.sys, &parts, &o)?;
     lensbench_core::vfs::write(&a.out, rep.html.as_bytes())

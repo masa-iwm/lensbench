@@ -106,7 +106,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `layout` | （下の節） | （下の節） |
 | `layout_export` | （下の節） | （下の節） |
 | `drawing` | `file`（`.html` は全部の図面を 1 つに、`.svg` は要素ごと）、`tolerance`（tolerance の JSON のオブジェクトか、そのファイル）・`catalog`（true でカタログ品も）・`elements`（描く要素の名前の並び）・`title`・`date` | `written`（書いたファイルの並び）・`elements`（`name`・`surfaces` [前, 後]・`part`）・`notes`。中身は CLI の `drawing`（[書き出し](export.md)）と同じ。GUI の「要素の図面（ISO 10110）…」 |
-| `report` | `file`（書き出す .html）、`title`（省略はシステムの名前）・`date`（省略は今日、UTC）・`no_analyses`（true で解析の図を省く） | `written`・`catalog_parts`（カタログ品の数）・`notes`（書けなかった節）。読み込んだシステム（`set`・`edit` の後）のレポート。中身は CLI の `report`（[書き出し](export.md)）と同じ。GUI の「システムのレポート（HTML）…」 |
+| `report` | `file`（書き出す .html）、`title`（省略はシステムの名前）・`date`（省略は今日、UTC）・`no_analyses`（true で解析の図を省く）・`analyses`（載せる図の解析の名前の並び、省略は `spot`・`mtf`・`field-curvature`） | `written`・`catalog_parts`（カタログ品の数）・`notes`（書けなかった節）。読み込んだシステム（`set`・`edit` の後）のレポート。中身は CLI の `report`（[書き出し](export.md)）と同じ。GUI の「システムのレポート（HTML）…」 |
 | `optimize` | （下の節） | （下の節） |
 | `tolerance` | （下の節） | （下の節） |
 | `zoom` | （下の節） | （下の節） |
@@ -173,8 +173,8 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 
 #### `analyze`
 
-- params: `cmd` と CLI と同じ引数
-- result: CLI の `--json` と同じ結果。干渉（`interference`）は下の「干渉の解析」。`coatings` は読み込んだシステム（今の構成・状態、.zmx でなくても）のコーティングの境界で、引数は `table`（実測表・モデルを足す）と `table_rows`（true で表のコーティングの行も返す）だけ: `coating_file_path`・`wavelengths_um`・`interfaces`（`surface`・`key`・`kind`・`note`）・`needs_table`（実測表が要る境界の KEY）・`auto_coatings`・`registered_coatings`・`notes`（同じ名前の膜の優先などの注意）・
+- params: `cmd` と CLI と同じ引数。`figure: true` で結果に図の記述を足す（`save` とは一緒に使えない）
+- result: CLI の `--json` と同じ結果。`figure: true` なら `figure`（GUI・レポート・CLI の `--plot` が描くのと同じ図の記述。形は下の「図の記述」、図の無い解析は null）を足す。干渉（`interference`）は下の「干渉の解析」。`coatings` は読み込んだシステム（今の構成・状態、.zmx でなくても）のコーティングの境界で、引数は `table`（実測表・モデルを足す）と `table_rows`（true で表のコーティングの行も返す）だけ: `coating_file_path`・`wavelengths_um`・`interfaces`（`surface`・`key`・`kind`・`note`）・`needs_table`（実測表が要る境界の KEY）・`auto_coatings`・`registered_coatings`・`notes`（同じ名前の膜の優先などの注意）・
   `available`（システムで使える膜の名前 `coat` と由来 `origin`: `system`（システムに書いた表）・登録した膜の一覧の名前・膜ファイルやフォルダのファイルの名前・`store`（フォルダの目録 `lbcb-remote.json` で共有の保管場所から取る膜）。
   使われる順に並び、同じ名前は先のものだけ。GUI のレンズデータのコーティングの列の候補）。
   `table_rows` が true なら `tables`（表のコーティング: `coat`・`origin`（`system` はシステムに書いた表で、プロジェクト・カタログのコーティングを表にしたものも含む。ほかは膜ファイルの名前）・`rows`（`[入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]`）・`phase`（元の表に位相があるか。`rows` には入らない）。GUI の「システムの表のコーティングを写す」）
@@ -278,6 +278,23 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 - `reload`・`load` で変更の記録も消える。変更がなければ CLI と同じ（ビット一致）
 - `"grid": true`（CLI の `--grid`）で結果に格子 `grid` も入れる（番号 j·nx + i、行 j は +y の向きで j = 0 が下、データの無い画素は null）。GUI の図はこれを使う
 - 拡張の解析（`lensbench_engine::register`）は、システムの読み方（`Cx::source`）で別に読んだシステムにも読み込んだ後の変更が当たる
+
+### 図の記述（figure）
+
+`analyze` に `figure: true` を渡すと、結果の `figure` に解析の図の記述が入る（GUI の解析の窓・レポート・CLI の `--plot` が描くのと同じもの。
+図に要る設定、たとえば波面の `map` や干渉の `grid` は与えなければ足す）。Python は `System.analyze(..., figure=True)` と
+`lensbench.plot_figure(fig)`（matplotlib で描く）。形:
+
+- `Figure`: `title`（文）・`notes`（文の並び、図の上の注意）・`views`（見方の並び。GUI は札で選び、書き出しは全部を縦に並べる）・`wavelengths`（系の波長 µm、波長の色に使う）
+- `View`: `label`（札の名前）・`notes`・`columns`（1 行に並べるグラフの数）・`panels`・`key`（図の下の凡例: `label`・`tone`・`stroke`）
+- `Panel`: `title`・`x`・`y`（軸: `label`・`unit`・`include`（必ず入れる値）・`range`（決めた範囲）・`ticks`（名前の目盛り `at`・`label`））・
+  `series`（折れ線: `name`・`tone`・`stroke`（`solid`・`dashed`・`dotted`）・`points`（[x, y]、NaN で線を切る）・`legend`・`dots`（線でなく点の印））・
+  `rules`（縦横の線: `vertical`・`at`・`tone`・`stroke`）・`cursor`（`x`・`y`、カーソルで読む軸）・`legend`・
+  `image`（色の図: `w`・`h`・`values`（w × h、行 0 が上 = +y、NaN は透明）・`extent` [x0, x1, y0, y1]・`colors`（`viridis`・`cool_warm`・`gray`）・
+  `range`（色の範囲）・`value`（値の名前）・`log`（対数でも見せてよい）・`fringes`（値が波面で、干渉縞でも見せてよい）・`rgb`（色そのもの、あれば values の代わり））・
+  `bars`（棒: `name`・`tone`・`bars`（[x, 高さ]）・`width`・`labels`）・`equal`（縦横の縮尺を同じに）
+- `tone`（色の意味）: `{"kind": "field", "n": 1}`（視野、1 始まり）・`{"kind": "wave", "n": 1}`（波長、1 始まり）・`{"kind": "index", "n": 0}`（並び、0 始まり）・`{"kind": "ref"}`（参照の弱い線）
+- 文: `{"key": "Field {}", "args": ["1"]}`。`key` の `{}` を `args`（文字、または入れ子の文）で順に埋める。`key` は英語（訳は描く側で）
 
 ### ブラウザに出す（--http）
 

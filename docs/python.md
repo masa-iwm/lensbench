@@ -24,6 +24,7 @@
 
 ### 変更履歴
 
+- **2.15**: `System.analyze`・`analyze_file` に `figure`（結果に図の記述を足す）、`lensbench.plot_figure`（図の記述を matplotlib で描く）を足した
 - **2.14**: `System.optimize` にどの面を非球面にするかの探索（`best_asphere`）の引数と返り値の `best_asphere` を足した
 - **2.13**: `System.optimize` に Hammer（`hammer`、良い解を大きく振っては詰めることを繰り返す大域の探索）の引数と返り値の `hammer` を足した
 - **2.12**: `System.analyze_file(path, name, glass_dirs=None, lens_catalogs=None, threads=None, **settings)`（ファイルの系で登録簿の解析を走らせる。
@@ -158,6 +159,20 @@ c = s.analyze("coating-curve", surface="3", vs="wavelength", angle=45)  # 面 3 
 m = s.analyze("surface-map", surface=2, data="sag", remove="bfs")  # 面 2 の最適球からのずれの図（m["values"][iy][ix]）
 t = s.analyze("transmission")             # 視野・波長ごとの透過率（t["fields"][i]["total"]）
 ```
+
+`figure=True` で、GUI の解析の窓・レポート・CLI の `--plot` と同じ図の記述（形は [serve の「図の記述」](serve.md)）が結果の
+`figure` に入ります（図の無い解析は None）。`lb.plot_figure` で matplotlib に描けます（matplotlib は別に入れる）。見方（GUI の札）ごとに
+1 枚の Figure を返し、`view=0` でその 1 枚だけ、`log=True` で PSF などを対数で描きます:
+
+```python
+import matplotlib.pyplot as plt
+r = s.analyze("wavefront", field=1, figure=True)  # 図に要る設定（波面の map など）は省けば足す
+lb.plot_figure(r, view=0)
+plt.show()
+```
+
+serve のクライアント（`lensbench_client.Client`）では `c.analyze("wavefront", field=1, figure=True)` の結果を `lensbench_plot.plot_figure` で描けます
+（wheel に入っている、標準ライブラリだけで読み込めるモジュール）。
 
 `System.psf`・`mtf`・`rms`・`optimize`・`lensbench.zoom` などの関数の引数の既定値も同じ定義の値です（`lb.defaults("optimize")`・
 `lb.defaults("zoom")`。試験で突き合わせています）。

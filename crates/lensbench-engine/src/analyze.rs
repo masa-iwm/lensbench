@@ -16,6 +16,7 @@ pub(crate) fn run(
     let sys = sess.current_system()?;
     let mut params = Map::new();
     let mut save = None;
+    let mut figure = false;
     for (k, v) in m {
         // 鍵はハイフンでも（CLI の旗と同じ書き方）
         let k = k.replace('-', "_");
@@ -26,6 +27,12 @@ pub(crate) fn run(
                 return Err(RpcErr::params(format!(
                     "{k} can't be changed in analyze (choose it in load)"
                 )))
+            }
+            // 結果に図の記述（figure）を足す
+            "figure" => {
+                figure = v
+                    .as_bool()
+                    .ok_or_else(|| RpcErr::params("figure must be true or false"))?;
             }
             "save" => {
                 let p = v
@@ -51,6 +58,20 @@ pub(crate) fn run(
                 .display()
                 .to_string(),
         );
+    }
+    if figure {
+        if save.is_some() {
+            return Err(RpcErr::params("figure can't be used with save"));
+        }
+        let v = crate::session::with_source(sess, |src| {
+            let cx = lensbench_analysis::Cx {
+                system: &sys,
+                source: Some(src),
+            };
+            lensbench_analysis::run_with_figure(def, &cx, &params)
+        })?
+        .map_err(analysis_err)?;
+        return Ok(Answer::Json(v));
     }
     // 書き出さないなら結果は型のまま（同じプロセスの呼び手は JSON を通さずに読む）
     if save.is_none() {
@@ -167,4 +188,51 @@ fn paths_mut<'a>(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::session::Session;
+    use serde_json::{json, Value};
+
+    #[test]
+    fn analyze_adds_the_figure_when_asked() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let s = Session::new();
+        s.call(
+            "load",
+            &json!({
+                "file": root.join("tests/refs/A0/system.zmx").display().to_string(),
+                "glass_dirs": [root.join("tests/glass").display().to_string()],
+            }),
+            Some(1),
+        )
+        .unwrap();
+        let plain = s
+            .call("analyze", &json!({ "cmd": "mtf", "field": 1 }), Some(1))
+            .unwrap();
+        assert!(plain.get("figure").is_none());
+        let r = s
+            .call(
+                "analyze",
+                &json!({ "cmd": "wavefront", "field": 1, "figure": true }),
+                Some(1),
+            )
+            .unwrap();
+        // 波面の図に要る格子（map）は足す
+        let im = &r["figure"]["views"][0]["panels"][0]["image"];
+        assert!(im["w"].as_u64().unwrap() > 1, "{im}");
+        let info = s
+            .call(
+                "analyze",
+                &json!({ "cmd": "info", "figure": true }),
+                Some(1),
+            )
+            .unwrap();
+        assert_eq!(info["figure"], Value::Null);
+        let e = s
+            .call("analyze", &json!({ "cmd": "mtf", "figure": 1 }), Some(1))
+            .unwrap_err();
+        assert!(format!("{e:?}").contains("figure"), "{e:?}");
+    }
 }

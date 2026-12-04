@@ -720,5 +720,11 @@ mod tests {
         assert_eq!(e.msg, "catalog_items needs catalog (the user catalog file)");
         let e = Request::parse("glasses", &json!({ "lens_catalogs": [] })).unwrap_err();
         assert!(e.msg.starts_with("unknown key lens_catalogs"), "{}", e.msg);
+        let e = Request::parse("report", &json!({ "file": "r.html", "analyses": ["info"] }))
+            .unwrap_err();
+        assert_eq!(e.msg, "info has no figure for the report");
+        let e =
+            Request::parse("report", &json!({ "file": "r.html", "analyses": "mtf" })).unwrap_err();
+        assert_eq!(e.msg, "report analyses must be a list of analysis names");
     }
 }

@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 
 use lensbench_analysis::defs::{PrescriptionOut, SpotOut};
 use lensbench_analysis::figure::FigureCx;
-use lensbench_analysis::{Analyses, Cx};
+use lensbench_analysis::Cx;
 use lensbench_core::i18n::tr;
 use lensbench_core::system::FieldSel;
 use lensbench_core::{Result, System};
@@ -78,8 +78,38 @@ pub struct Options {
     pub source: String,
     /// 作った日（表紙に書く。空なら書かない）
     pub date: String,
-    /// 解析の図（スポット・MTF・像面湾曲と歪曲）を省く
+    /// 解析の図を省く
     pub no_analyses: bool,
+    /// 載せる解析の図（解析の名前の順、`spot` も。拡張の解析も図の記述があれば）。空なら [`DEFAULT_ANALYSES`]
+    pub analyses: Vec<String>,
+}
+
+/// レポートに既定で載せる解析の図
+pub const DEFAULT_ANALYSES: [&str; 3] = ["spot", "mtf", "field-curvature"];
+
+impl Options {
+    /// 載せる解析の名前（no_analyses なら空）
+    pub fn analysis_names(&self) -> Vec<String> {
+        if self.no_analyses {
+            Vec::new()
+        } else if self.analyses.is_empty() {
+            DEFAULT_ANALYSES.iter().map(|s| s.to_string()).collect()
+        } else {
+            self.analyses.clone()
+        }
+    }
+}
+
+/// 解析 name をレポートに載せられるか（スポットか、図の記述を作る解析）。載せられなければ理由
+pub fn check_analysis(name: &str) -> std::result::Result<(), String> {
+    if name == "spot" {
+        return Ok(());
+    }
+    match crate::analyses().get(name) {
+        Some(d) if d.has_figure() => Ok(()),
+        Some(_) => Err(format!("{name} has no figure for the report")),
+        None => Err(format!("no analysis {name} (see plugins for the list)")),
+    }
 }
 
 /// できたレポート
@@ -218,8 +248,12 @@ nav ol { columns: 2; margin: 4px 0; }
 
 /// 系のレポートの HTML。parts はプロジェクトのカタログの玉（[`catalog_parts`]。.zmx などは空）
 pub fn html(s: &System, parts: &[CatalogPart], o: &Options) -> Result<Report> {
+    let names = o.analysis_names();
+    for n in &names {
+        check_analysis(n)?;
+    }
     let mut notes: Vec<String> = Vec::new();
-    let a = Analyses::builtin();
+    let a = crate::analyses();
     let cx = Cx::new(s);
     let run = |name: &str, p: Value| -> Result<lensbench_analysis::Typed> {
         let d = a.get(name).ok_or_else(|| format!("no analysis {name}"))?;
@@ -266,10 +300,13 @@ pub fn html(s: &System, parts: &[CatalogPart], o: &Options) -> Result<Report> {
         toc.push(("parts", tr("Catalog parts")));
     }
     toc.push(("cardinal", tr("Cardinal points")));
-    if !o.no_analyses {
-        toc.push(("spot", tr("Spot diagram")));
-        toc.push(("mtf", tr("MTF")));
-        toc.push(("curvature", tr("Field curvature and distortion")));
+    // 解析の図（目次に題が要るので先に作る）
+    let sections: Vec<(String, String, String)> = names
+        .iter()
+        .map(|n| analysis_section(&mut notes, s, &run, n))
+        .collect();
+    for (id, t, _) in &sections {
+        toc.push((id.as_str(), t.clone()));
     }
     body.push_str("<nav><ol>");
     for (id, t) in &toc {
@@ -591,21 +628,9 @@ pub fn html(s: &System, parts: &[CatalogPart], o: &Options) -> Result<Report> {
         );
     }
 
-    if !o.no_analyses {
-        h2(&mut body, "spot", &tr("Spot diagram"));
-        match spot_section(s, &run) {
-            Ok(x) => body.push_str(&x),
-            Err(e) => notes.push(format!("spot: {e}")),
-        }
-        h2(&mut body, "mtf", &tr("MTF"));
-        figure_section(&mut body, &mut notes, s, &run, "mtf");
-        h2(
-            &mut body,
-            "curvature",
-            &tr("Field curvature and distortion"),
-        );
-        // 歪曲を求められない系（回転対称でないなど）は歪曲のグラフを出さず、理由を注意に
-        figure_section(&mut body, &mut notes, s, &run, "field-curvature");
+    for (id, t, html) in &sections {
+        h2(&mut body, id, t);
+        body.push_str(html);
     }
 
     let mut warn: Vec<String> = pr.warnings.clone();
@@ -776,37 +801,57 @@ fn spot_section(
     Ok(o)
 }
 
-/// 解析 cmd（既定の設定）の図を body に書く。解析の注意は図から外して notes に（`cmd: 注意`）
-fn figure_section(
-    body: &mut String,
+/// 解析 cmd（既定の設定）の節: (目次の鍵, 見出し, 図の HTML)。解析の注意は図から外して notes に（`cmd: 注意`）。
+/// 歪曲を求められない系（回転対称でないなど）は歪曲のグラフを出さず、理由を注意に
+fn analysis_section(
     notes: &mut Vec<String>,
     s: &System,
     run: &dyn Fn(&str, Value) -> Result<lensbench_analysis::Typed>,
     cmd: &str,
-) {
+) -> (String, String, String) {
+    // 前からの見出しと目次の鍵（リンクを変えない）
+    let (id, head) = match cmd {
+        "spot" => ("spot", Some(tr("Spot diagram"))),
+        "mtf" => ("mtf", Some(tr("MTF"))),
+        "field-curvature" => ("curvature", Some(tr("Field curvature and distortion"))),
+        _ => (cmd, None),
+    };
+    let fallback = || head.clone().unwrap_or_else(|| cmd.to_string());
+    if cmd == "spot" {
+        return match spot_section(s, run) {
+            Ok(x) => (id.into(), fallback(), x),
+            Err(e) => {
+                notes.push(format!("spot: {e}"));
+                (id.into(), fallback(), String::new())
+            }
+        };
+    }
     match figure_of(s, run, cmd) {
-        Ok((svg, ws)) => {
-            let _ = writeln!(body, "<figure>{svg}</figure>");
+        Ok((svg, ws, title)) => {
             for w in ws {
                 let w = format!("{cmd}: {w}");
                 if !notes.contains(&w) {
                     notes.push(w);
                 }
             }
+            let t = head.clone().unwrap_or(title);
+            (id.into(), t, format!("<figure>{svg}</figure>\n"))
         }
-        Err(e) => notes.push(format!("{cmd}: {e}")),
+        Err(e) => {
+            notes.push(format!("{cmd}: {e}"));
+            (id.into(), fallback(), String::new())
+        }
     }
 }
 
-/// 解析 cmd（既定の設定）の図の SVG（[`figure_svg`]）と解析の注意（図の上の文からは外す）
+/// 解析 cmd（既定の設定）の図の SVG（[`figure_svg`]）と解析の注意（図の上の文からは外す）と図の題（今の言語）
 fn figure_of(
     s: &System,
     run: &dyn Fn(&str, Value) -> Result<lensbench_analysis::Typed>,
     cmd: &str,
-) -> Result<(String, Vec<String>)> {
-    let def = Analyses::builtin()
-        .get(cmd)
-        .ok_or_else(|| format!("no analysis {cmd}"))?;
+) -> Result<(String, Vec<String>, String)> {
+    let reg = crate::analyses();
+    let def = reg.get(cmd).ok_or_else(|| format!("no analysis {cmd}"))?;
     let mut params = serde_json::Map::new();
     def.figure_params(&mut params);
     let t = run(cmd, Value::Object(params))?;
@@ -824,7 +869,7 @@ fn figure_of(
         })
         .unwrap_or_default();
     f.notes.retain(|n| !ws.contains(&n.key));
-    Ok((figure_svg(&f), ws))
+    Ok((figure_svg(&f), ws, f.title.localize(&|k| tr(k))))
 }
 
 /// 図の記述の SVG（文字は今の言語）。CLI の `--plot`・レポートが使う
@@ -910,6 +955,32 @@ mod tests {
         .unwrap();
         assert_eq!(r.html.matches("<svg").count(), 1);
         assert!(!r.html.contains(r#"id="mtf""#));
+    }
+
+    /// 載せる図を選ぶ: 並べた順に、題は図の題（前からの 3 つは前の見出し）
+    #[test]
+    fn chosen_analyses_in_order() {
+        let s = a0();
+        let o = Options {
+            analyses: vec!["wavefront".into(), "seidel".into(), "mtf".into()],
+            ..Default::default()
+        };
+        let h = html(&s, &[], &o).unwrap().html;
+        let at = |id: &str| h.find(&format!(r#"<h2 id="{id}">"#)).unwrap();
+        assert!(at("wavefront") < at("seidel") && at("seidel") < at("mtf"));
+        assert!(!h.contains(r#"id="spot""#) && !h.contains(r#"id="curvature""#));
+        assert!(h.contains(r##"<a href="#seidel">"##));
+        // 色の図は PNG で中に
+        assert!(h.contains("data:image/png;base64,"));
+        assert_eq!(h.matches("<svg").count(), 4, "layout and three figures");
+        for bad in ["nope", "info"] {
+            let o = Options {
+                analyses: vec![bad.into()],
+                ..Default::default()
+            };
+            let e = html(&s, &[], &o).unwrap_err().to_string();
+            assert!(e.contains(bad), "{e}");
+        }
     }
 
     #[test]

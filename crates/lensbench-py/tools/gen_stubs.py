@@ -37,6 +37,7 @@ OVERRIDES: dict[str, dict[str, str]] = {
     "register_plugin": {"func": "Callable[..., Mapping[str, Any]]"},
     "coating_catalogs": {"return": "dict[str, list[str]]"},
     "source_models": {"return": "dict[str, str]"},
+    "plot_figure": {"figure": "Mapping[str, Any]", "view": "int | None", "log": "bool", "tr": "Callable[[str], str] | None"},
     "run_batch": {"func": "Callable[..., Any]", "progress": "Callable[[int, int], Any] | None"},
 }
 

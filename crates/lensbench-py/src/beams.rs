@@ -104,11 +104,13 @@ pub(crate) fn beam_table(
         a.glass_dirs,
         a.lens_catalogs,
         a.threads,
+        false,
     )
 }
 
 /// 登録簿の解析をファイルの系で走らせる（`System.beam_table`・`System.analyze_file`、CLI のサブコマンドと同じ）:
 /// プロジェクトはほかの光束・経路・構成も読める
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn run_file<'py>(
     py: Python<'py>,
     name: &str,
@@ -117,6 +119,7 @@ pub(crate) fn run_file<'py>(
     glass_dirs: Vec<PathBuf>,
     lens_catalogs: Vec<PathBuf>,
     threads: Option<usize>,
+    figure: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let reg = lensbench_engine::analyses();
     let an = reg.get(name).cloned().ok_or_else(|| {
@@ -141,7 +144,11 @@ pub(crate) fn run_file<'py>(
                     system: &s,
                     source: Some(&src),
                 };
-                an.run_json(&cx, params)
+                if figure {
+                    lensbench_analysis::run_with_figure(an.as_ref(), &cx, params)
+                } else {
+                    an.run_json(&cx, params)
+                }
             })
         })
         .map_err(err)?;

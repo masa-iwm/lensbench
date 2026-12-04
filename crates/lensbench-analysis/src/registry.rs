@@ -152,6 +152,31 @@ pub trait Analysis: Send + Sync + 'static {
     fn figure_params(&self, _p: &mut serde_json::Map<String, Value>) {}
 }
 
+/// 設定 params で解析し、結果の JSON に図の記述（`figure`、図の無い解析・読めない結果は null）を足す。
+/// 図に要る設定（[`DynAnalysis::figure_params`]）も足す（params に有る鍵はそのまま）。serve の analyze・
+/// Python の `analyze(..., figure=True)` が使う
+pub fn run_with_figure(def: &dyn DynAnalysis, cx: &Cx<'_>, params: &Value) -> Result<Value> {
+    let mut m = match params {
+        Value::Null => Map::new(),
+        Value::Object(m) => m.clone(),
+        _ => return def.run_json(cx, params),
+    };
+    def.figure_params(&mut m);
+    let t = def.run_typed(cx, &Value::Object(m))?;
+    let f = def.figure(&t, &FigureCx::of(cx.system));
+    let mut v = t.to_json()?;
+    let f = match f {
+        Some(f) => serde_json::to_value(f)
+            .map_err(|e| Error::Invalid(format!("figure of {}: {e}", def.meta().name)))?,
+        None => Value::Null,
+    };
+    // 結果はどの解析もオブジェクト（そうでない拡張の結果には足さない）
+    if let Value::Object(o) = &mut v {
+        o.insert("figure".into(), f);
+    }
+    Ok(v)
+}
+
 /// 結果の JSON を型 T に読む（[`Analysis::read_output`] の中身）
 pub fn read_json<T: DeserializeOwned>(v: &Value) -> Option<T> {
     <T as serde::Deserialize>::deserialize(v).ok()

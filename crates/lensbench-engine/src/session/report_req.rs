@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// `report` の params: 書き出すファイル（.html）と題・日付・解析の図を省くか
+/// `report` の params: 書き出すファイル（.html）と題・日付・解析の図を省くか・載せる解析の図
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReportReq {
@@ -16,11 +16,14 @@ pub struct ReportReq {
     /// 解析の図を省く
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_analyses: bool,
+    /// 載せる解析の図（解析の名前の順。省略は spot・mtf・field-curvature）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub analyses: Vec<String>,
 }
 
 impl ReportReq {
     pub(crate) fn parse(p: &Value) -> Result<ReportReq, RpcErr> {
-        known_keys(p, &["file", "title", "date", "no_analyses"])?;
+        known_keys(p, &["file", "title", "date", "no_analyses", "analyses"])?;
         let file = p["file"]
             .as_str()
             .ok_or_else(|| RpcErr::params("report needs file"))?
@@ -37,11 +40,30 @@ impl ReportReq {
             Value::Bool(b) => *b,
             _ => return Err(RpcErr::params("report no_analyses must be true or false")),
         };
+        let analyses = match &p["analyses"] {
+            Value::Null => Vec::new(),
+            Value::Array(a) => a
+                .iter()
+                .map(|x| x.as_str().map(String::from))
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| {
+                    RpcErr::params("report analyses must be a list of analysis names")
+                })?,
+            _ => {
+                return Err(RpcErr::params(
+                    "report analyses must be a list of analysis names",
+                ))
+            }
+        };
+        for n in &analyses {
+            crate::report::check_analysis(n).map_err(RpcErr::params)?;
+        }
         Ok(ReportReq {
             file,
             title: s("title")?.unwrap_or_default(),
             date: s("date")?,
             no_analyses,
+            analyses,
         })
     }
 }
@@ -65,6 +87,7 @@ pub(super) fn report(sess: &Session, r: &ReportReq) -> Result<Value, RpcErr> {
         source: c.src.path().display().to_string(),
         date: r.date.clone().unwrap_or_else(crate::report::today),
         no_analyses: r.no_analyses,
+        analyses: r.analyses.clone(),
     };
     let rep = crate::report::html(&c.sys, &parts, &o)?;
     lensbench_core::vfs::write(&path, rep.html.as_bytes())

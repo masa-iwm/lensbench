@@ -608,21 +608,23 @@ class System:
     def aiming(self) -> str:
         """Ray aiming ("off", "paraxial", "real")"""
 
-    def analyze(self, name: str, threads: int | None = None, **settings: Any) -> Any:
+    def analyze(self, name: str, threads: int | None = None, figure: bool = False, **settings: Any) -> Any:
         """Run an analysis of the registry by name, with the same settings and results as the CLI subcommand of that name and serve's
         analyze (lensbench.analyses() lists the names and settings). The settings are keyword arguments with the keys of the settings
         (field and wave are numbers from 1, e.g. max_freq=100); omitted ones take the defaults of the analysis definition
         (lensbench.defaults(name)). Analyses that read other configurations or the system file (interference, etc.) can't run here.
-        threads is the number of threads. Returns the result as a dict (lists, not NumPy arrays)
+        threads is the number of threads. Returns the result as a dict (lists, not NumPy arrays). With figure=True the dict also has
+        figure: the figure description that the GUI, the report and `--plot` draw (None if the analysis has none; draw it with
+        `lensbench.plot_figure`). Settings the figure needs (the wavefront map, the interference grid, ...) are added if omitted
         """
 
     @staticmethod
-    def analyze_file(path: _StrPath, name: str, glass_dirs: Sequence[_StrPath] | None = None, lens_catalogs: Sequence[_StrPath] | None = None, threads: int | None = None, **settings: Any) -> Any:
+    def analyze_file(path: _StrPath, name: str, glass_dirs: Sequence[_StrPath] | None = None, lens_catalogs: Sequence[_StrPath] | None = None, threads: int | None = None, figure: bool = False, **settings: Any) -> Any:
         """Run an analysis of the registry by name on a system file (.zmx, .json project, ...), with the same settings and results as
         the CLI subcommand of that name. Unlike `System.analyze`, the analysis can read the rest of the file: for a project, nsc
         builds its scene from all beams or beam splitter paths, and interference reads the other configurations. The settings are
         keyword arguments with the keys of the settings (lensbench.defaults(name)). threads is the number of threads. Returns the
-        result as a dict (lists, not NumPy arrays)
+        result as a dict (lists, not NumPy arrays). figure=True adds the figure description (as `System.analyze`)
         """
 
     @staticmethod
@@ -1188,6 +1190,14 @@ def interferogram(beam1: System, beam2: System | None = None, field: _Field = ..
     The grid is the same as OpticStudio's Interferogram (p_i = (i − n/2 + 1)/(n/2 − 1); the pupil is normalized entrance pupil coordinates = OS with
     Use Exit Pupil off). Returned dict: p (normalized pupil coordinates of the grid), delta and intensity ((n, n), rows = py, NaN outside),
     pv and rms (of scale·(W1 − W2) [waves], without the tilts)
+    """
+
+
+def plot_figure(figure: Mapping[str, Any], view: int | None = None, log: bool = False, tr: Callable[[str], str] | None = None) -> Any:
+    """Draw a figure description with matplotlib. ``figure`` is the ``figure`` of ``System.analyze(name, figure=True)``
+    (or the result itself). Each view (the tabs of the GUI) is drawn on its own matplotlib figure: returns the list of
+    figures, or only the figure of view ``view`` (from 0) if given. ``log`` shows images that allow it (PSF) in log10.
+    ``tr`` translates the English texts (the keys)
     """
 
 

@@ -742,9 +742,10 @@ impl PySystem {
     /// the CLI subcommand of that name. Unlike `System.analyze`, the analysis can read the rest of the file: for a project, nsc
     /// builds its scene from all beams or beam splitter paths, and interference reads the other configurations. The settings are
     /// keyword arguments with the keys of the settings (lensbench.defaults(name)). threads is the number of threads. Returns the
-    /// result as a dict (lists, not NumPy arrays)
+    /// result as a dict (lists, not NumPy arrays). figure=True adds the figure description (as `System.analyze`)
     #[staticmethod]
-    #[pyo3(signature = (path, name, glass_dirs=None, lens_catalogs=None, threads=None, **settings))]
+    #[pyo3(signature = (path, name, glass_dirs=None, lens_catalogs=None, threads=None, figure=false, **settings))]
+    #[allow(clippy::too_many_arguments)]
     fn analyze_file<'py>(
         py: Python<'py>,
         path: PathBuf,
@@ -752,6 +753,7 @@ impl PySystem {
         glass_dirs: Option<Vec<PathBuf>>,
         lens_catalogs: Option<Vec<PathBuf>>,
         threads: Option<usize>,
+        figure: bool,
         settings: Option<&Bound<'py, PyDict>>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let p = match settings {
@@ -766,6 +768,7 @@ impl PySystem {
             glass_dirs.unwrap_or_default(),
             lens_catalogs.unwrap_or_default(),
             threads,
+            figure,
         )
     }
 
@@ -2178,30 +2181,19 @@ impl PySystem {
     /// analyze (lensbench.analyses() lists the names and settings). The settings are keyword arguments with the keys of the settings
     /// (field and wave are numbers from 1, e.g. max_freq=100); omitted ones take the defaults of the analysis definition
     /// (lensbench.defaults(name)). Analyses that read other configurations or the system file (interference, etc.) can't run here.
-    /// threads is the number of threads. Returns the result as a dict (lists, not NumPy arrays)
-    #[pyo3(signature = (name, threads=None, **settings))]
+    /// threads is the number of threads. Returns the result as a dict (lists, not NumPy arrays). With figure=True the dict also has
+    /// figure: the figure description that the GUI, the report and `--plot` draw (None if the analysis has none; draw it with
+    /// `lensbench.plot_figure`). Settings the figure needs (the wavefront map, the interference grid, ...) are added if omitted
+    #[pyo3(signature = (name, threads=None, figure=false, **settings))]
     fn analyze<'py>(
         &self,
         py: Python<'py>,
         name: &str,
         threads: Option<usize>,
+        figure: bool,
         settings: Option<&Bound<'py, PyDict>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let reg = lensbench_engine::analyses();
-        let a = reg.get(name).cloned().ok_or_else(|| {
-            value_err(format!(
-                "no analysis {name} (lensbench.analyses() lists the names)"
-            ))
-        })?;
-        let p = match settings {
-            Some(d) => pyjson::from_py(d.as_any())?,
-            None => serde_json::Value::Null,
-        };
-        let s = self.sys();
-        let v = py
-            .detach(|| with_threads(threads, || a.run_json(&lensbench_analysis::Cx::new(&s), &p)))
-            .map_err(err)?;
-        pyjson::to_py(py, &v)
+        analyses::run(py, &self.sys(), name, threads, figure, settings)
     }
 
     /// Diffraction PSF: DFT of the pupil function (the same as MTF). The intensity i is a (y, x) array, normalized so that the center of the polychromatic PSF
@@ -2406,7 +2398,7 @@ impl PySystem {
 
 /// Python API version (major, minor). major goes up with changes that break compatibility, minor with additions
 /// ("Versions and compatibility" in docs/python.md). Write changes in the change history of docs/python.md
-pub const API_VERSION: (u32, u32) = (2, 14);
+pub const API_VERSION: (u32, u32) = (2, 15);
 
 // 大きな配列を追跡ごとに確保し直しても OS からページを取り直さないように。別の拡張モジュールに
 // 組み込むとき（default-features = false）は、その側で global_allocator を決める
