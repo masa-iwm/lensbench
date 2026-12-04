@@ -4,9 +4,110 @@
 互換が切れる変更の細かい書き方・移し方は [壊れる変更](docs/changes.md) にある。
 開発中の版の変更は、版上げまで [changelog.d](changelog.d) に 1 件 1 ファイルで置き、リリースのときにここへまとめる。
 
-## 0.17.0（開発中）
+## 0.17.0（2026-12-05）
 
 0.16.0 からの変更。
+
+### 互換が切れる所
+
+- **Rust API の非順次の追跡**: `lensbench_project::nsc` を新しいクレート `lensbench-nsc`（`lensbench_nsc`）へ移した。結果・CLI・Python・
+  ファイルの形は同じ。場面（`lensbench_project::scene`）と経路（`lensbench_project::raypath`）は元のまま
+- **Rust API の serve の場**: プロセスで共通の場を使う関数（`lensbench_engine::call`・`request`・`preview_layout`・`optimize_progress` など）を
+  消した。場の値のメソッド（`Session::call` など）を使う。`lensbench_engine::global()` は `&'static Arc<Session>` を返す。CLI・serve・GUI・Python の
+  動きは同じ
+- **GUI の拡張の図の口**: 拡張の解析が GUI に手描きの図を渡す口（`lensbench_gui::ext::Analysis::figure`・`figure_params`・
+  `ext::fig`）を消した。拡張の解析も図は解析の `Analysis::figure`（図の記述）で返し、GUI・レポート・CLI の `--plot` が同じように描く
+
+### 変えたもの
+
+- **FFT 系の解析もメモリの上限に載せた**: psf・Huygens PSF・encircled・line-spread・image-sim・surface-mtf の自動の瞳の格子は、
+  上限（`--max-memory`、既定は実メモリの半分）に収まる大きさまでにした。像の格子が求める瞳の格子が上限を超えるときは、前の
+  「瞳の格子 4096 まで」の固定の上限に代えて、エラーの符号 `resource.memory` で止まる。視野ごとに並列に求める解析
+  （psf・surface-mtf）は、上限に収まる数ずつ視野を並列に求める。瞳関数の表も上限の 1/64 までにした
+
+### 足したもの
+
+- **近軸ガウスビームの x の断面**: `gaussian-beam --orientation x` がトロイダル面・円柱面などの回転対称でない系でも XZ 面の近軸の
+  曲率で運ぶ（OpticStudio の Paraxial Gaussian Beam の X-Direction。以前は回転対称の系だけ）。Rust は
+  `lensbench_analysis::gauss::gauss_section`・`lensbench_core::System::ptrace_section`
+- **System Summary Graphic**: 解析 `system-summary` を足した。系の要点（焦点距離・F 値・NA・瞳・像高・全長・視野・波長など、数は
+  `prescription` と同じ）の表と yz のレイアウトの断面を 1 枚の図にする。GUI の解析の窓（「表・システム」）・`--plot`・レポートの先頭
+  （「レイアウト」の節を「システムの要約」に）に載る。図の記述に表（`Panel::table`）と文字の色（`Tone::Ink`）を足した
+- **システムの表のコーティングを写す**: GUI のシステムの設定の「コーティング（フィルタ）の定義」に「システムの表のコーティングを写す」。.zmx の
+  膜ファイル・システムファイルの `coat_tables` の表のコーティングをプロジェクトの定義（表の種類）に写して編集できる。位相の
+  ある表は写すと位相が落ちる旨を出す。serve の `analyze` の `coatings` に `table_rows`（表のコーティングの行を `tables` で返す）
+- **`--exact-pupil`**: FFT の PSF 系の瞳の OPD を補間せず標本を全部追う（照合用。CLI の全体の引数、Rust は
+  `lensbench_core::par::with_exact_pupil`）
+- **解析のメモリの上限（`--max-memory`）**: 解析が使ってよいメモリを 1 か所で決めるようにした。既定は実メモリの半分
+  （Web 版は 1 GB）。CLI は全コマンド共通の `--max-memory 8G`（`512M`・`50%` も可）か環境変数 `LENSBENCH_MAX_MEMORY`、
+  GUI は設定のメニューの「解析のメモリ」、`lensbench run` はスクリプトの Python に渡す。回折 MTF は配列を取る前に見積もり、
+  上限を超えるならエラーの符号 `resource.memory` で止まる（メモリを使い切って OS に止められる代わり）。ほかの FFT 系の解析は
+  順に同じ仕組みに載せる
+- **図の記述を 1 つに（1 段目）**: 折れ線の図の解析（MTF・Huygens MTF・幾何 MTF・フィールド MTF・スルーフォーカス MTF・
+  RMS・包囲エネルギー・線像・扇・像面湾曲と歪曲・縦収差・倍率色収差・色の焦点ずれ・相対照度・ケラレ図・Zernike と視野・
+  近軸ガウスビーム・膜の特性）は、解析が結果から作る図の記述（`lensbench_analysis::figure`、`Analysis::figure`）を GUI・
+  レポート・CLI が同じように描く。CLI に `--plot out.svg`（図を SVG に書く）。レポートの像面湾曲と歪曲は 1 つの図に、
+  GUI の折れ線の図はどれも前の結果（系を変える前）を点線で重ねられる
+- **場ごとのガラス・マクロのフォルダと拡張の表（Rust API）**: `Session::with_scope` で作った場は、要求の処理の間だけ既定のガラス・マクロの
+  フォルダと拡張の表をその値にする。同じプロセスの場どうしは互いに響かない（`lensbench_core::glass::with_default_dirs`・
+  `zpl_solve::with_default_dirs` も足した）
+- **図の記述を 1 つに（2 段目）**: 図の記述に色の図（色の表・色の帯、PSF は対数、波面は干渉縞でも見せる）と棒の図・
+  名前の目盛り・点の印を足し、波面・PSF・Zernike 係数・ザイデル係数・MTF Map・RMS Field Map・Surface MTF・
+  Full-Field Aberration・面の図・面の断面・Sag Table・Universal Plot・偏光の瞳の図・透過率・透過の扇・偏光の位相収差・
+  グリッド歪曲・フットプリント・干渉縞・POP・像の模擬も解析が作る記述を GUI・レポート・CLI の `--plot` が
+  同じように描く（視野・周波数・量の選びは図の見方の札）。解析が図に要る設定を足す口（`Analysis::figure_params`）も足した
+- **図の記述を Python・serve から**: serve の `analyze` に `figure: true`、Python の `System.analyze`・`analyze_file` に `figure=True` を
+  渡すと、GUI・レポート・CLI の `--plot` と同じ図の記述が結果の `figure` に入る（図に要る設定は省けば足す）。`lensbench.plot_figure`
+  （serve のクライアントからは `lensbench_plot.plot_figure`）で matplotlib に描ける。形は docs/serve.md の「図の記述」。Python API 2.15
+- **レポートの図を選ぶ**: `lensbench report --analyses spot,wavefront,psf,seidel`（serve の `report` の `analyses`）で、レポートに載せる解析の図を
+  並べた順に選べる。図の記述のある解析ならどれでも（拡張の解析も）、GUI の解析の窓・`--plot` と同じ図を載せる。Rust の
+  `report::Options` に `analyses` を足した
+- **SDK から図の記述**: `lensbench_sdk::analysis::figure`（図の記述の型）と `read_json` を再輸出した。外のクレートの拡張の解析も
+  `Analysis::figure` で図を返し、GUI・レポート・CLI の `--plot` が同じように描く
+- **`spot --plot`**: スポットダイアグラムを図の記述にした（視野ごとに 1 枚、縦横同じ縮尺・全部の視野で同じ範囲、波長の色の点、
+  見出しに RMS・GEO 半径）。`spot` に `--points`（結果に波長ごとの点 `points`: 8 環の六角の瞳の点のうちけられずに届いた光線、
+  主波長の主光線から）を足し、`--plot`・serve と Python の `figure` はこれを付けて回す。レポートのスポットの図も同じ点から描く
+
+### 速さ
+
+- **FFT の PSF 系の瞳を補間で**: `psf`・`encircled`・`line-spread`・`image-sim` の FFT で、瞳の格子が 256 を超えるときは瞳の OPD を
+  粗い格子の追跡と補間で求める（区間の中点で直接追った値との差 1e-6 波以下）。C0 の既定で `psf` の時間が約 1/2、ピークのメモリが
+  約 2/3（`encircled`・`line-spread`・`image-sim` は時間 0.7〜0.85 倍、メモリ約 2/3。残りは光量を数える所と FFT）
+- **FFT 系の解析の並列**: `encircled`・`line-spread` は視野を、`image-sim` は波長 × PSF の格子点を、メモリの予算に収まる数ずつ並べて
+  求める。光量を数える所（`encircled` の大きさの二分法）・PSF の瞳の行・瞳の区間の面積の割合も並列・省略にした。2 次元 FFT は
+  1 つの部品（行と列とも並列、計画を使い回す）にまとめた（`pop`・`image-sim`・2 次元の OTF）。C0 の既定（クラウド 4 コア）で
+  `encircled` 16.6 → 4 s・`line-spread` 10.1 → 3 s・`image-sim` 14.3 → 4.6 s・`psf` 2.9 → 1.1〜1.4 s（瞳の補間と合わせて）
+- **MTF の掃引の並列をメモリの上限から決める**: mtf-focus・mtf-field・mtf-map（FFT）が、点 1 つが使うメモリの見積もりから
+  上限に収まる数ずつ点を並列に求める（前は重い点が 1 つでもあれば 1 点ずつ）。収差の大きい系（tests/surftypes_os/O5）の
+  `mtf-focus --freqs 20` が 176 秒から 90 秒、`mtf-field --freqs 20` が 19.5 秒から 10.9 秒（4 コア・メモリ 15 GB）
+
+### 直した所
+
+- **serve --gui が空のまま 30 秒待つ**: 設定のレンズのカタログに無いフォルダがあると、GUI は系もカタログも読めず
+  （誤りも残らず）、serve は GUI を 30 秒待ってから系の無いまま始めていた。無いフォルダは読むときに外す（設定には残し、
+  カタログのフォルダの窓に ⚠ で出る）
+- **エイミングが一緒に追う光線で変わる**: 実光線エイミングで、同じ光線が束（一緒に追う光線）によって解けたり解けなかったりした。
+  差分の刻みを束の光線の座標の最大から系で決まる大きさ（入射瞳の半径）にし、初期値の当てはめを束の光線の範囲から絞りの円の
+  格子の解（物体・波長ごとに 1 度解いて系に持つ）にした。束の光線が近軸・当てはめの初期値から解けず、解けた隣も無いときは、
+  その格子の解けた光線から継続法で解く。超広角の系で瞳を小さな束に分けて追うと、瞳の一部が全部落ちていた（51 本ずつの束で約 3 割）
+- **x・y の帯の包囲エネルギーと線像・縁像が max を小さくすると低く出る**: FFT・Huygens の自動の像の格子を max までしか
+  広げず、帯（もう一方の向きに格子を横切る）の光のうち格子の外の分を落としていた（収差のある軸外の視野で 0.04 ほど低い）。
+  帯と線像・縁像では、max を与えても格子を PSF の広がりまで広げる。円・正方形は今までどおり max まで
+- **psf の大きい像の格子とメモリの上限**: 像の格子を大きく与えた psf が、結果の表（像の点ごとの行）の分だけメモリの上限を
+  超えていた。結果の表の大きさも求める前に上限と比べ、超えるならエラーの符号 `resource.memory` で止まる。あわせて結果の
+  書き出しで大きな結果を写さないようにした（表への変換を列ごとに、`--save`・文字の出力で結果の写しを作らない）。
+  像 1024² の 1 視野で、`--save` の npz が 3.3 GB から 0.84 GB、文字の出力が 1.7 GB から 0.72 GB
+- **レポートの図の選び**: `report --analyses` で同じ名前を重ねても節を 1 つにする（前は目次の id が重なった）
+- **小さいメモリの上限で既定の psf が失敗する**: 瞳のグリッドが自動のとき、結果の表の判定で瞳を予算いっぱいの大きさと
+  見積もっていたので、上限が小さいと上限を上げても必ず超えていた。判定は最小の瞳のグリッドで見積もり、自動の瞳のグリッドは
+  表の分を引いた残りの予算から選ぶ（上限 100 MB でも既定の psf が通る）
+- **図の見た目**: 値が軸の端にちょうど乗る線（ケラレ図が全部 1 など）が SVG で枠に隠れていたのを、枠の上に描くようにした。
+  列の多い図（像面湾曲・扇など）は、グラフ 1 枚の幅を列の数で狭めて文字が縮まないようにし、SVG に幅と高さを書く。
+  図の数の指数表記の末尾の 0 を落とした（`1.27000e-8` → `1.27e-8`。図の注記・ザイデルの合計・`system-summary` の表）。
+  `image-sim` と `system-summary` のレイアウトの軸に単位 [mm] を付けた。Python の `plot_figure` が軸の名前に単位を重ねて
+  付けていた（`Position [mm] [mm]`）のを直した
+- **`line-spread` の端の標本**: 位置が格子の最初・最後の点にちょうど乗ると、最後の桁の丸めで 0 になったり値が入ったりしていた。
+  端の点から升の 1e-6 以内ならその点の値にした。テキストの出力の指数表記も末尾の 0 を落とす（`5.99520e-15` → `5.9952e-15`）
 
 ## 0.16.0（2026-12-01）
 
