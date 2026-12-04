@@ -376,31 +376,14 @@ impl Analysis for Chief {
 
 #[cfg(feature = "gui")]
 mod gui {
-    use lensbench_sdk::gui::{egui, fig, Analysis, GuiExtensions};
-    use lensbench_sdk::serde_json::Value;
+    use lensbench_sdk::gui::{Analysis, GuiExtensions};
     use lensbench_sdk::Extensions;
-
-    fn figure(ui: &mut egui::Ui, _: u64, v: &Value) -> bool {
-        let (Some(x), Some(y)) = (v["x"].as_f64(), v["y"].as_f64()) else {
-            return false;
-        };
-        ui.label(fig::trf(
-            "Chief ray at ({}, {}) mm",
-            &[&fig::fmt_sig(x, 6), &fig::fmt_sig(y, 6)],
-        ));
-        true
-    }
 
     pub fn add(e: Extensions) -> Extensions {
         e.gui_analysis(
-            Analysis::new("example-chief", "Chief ray on the image (example)")
-                .select(true)
-                .figure(figure),
+            Analysis::new("example-chief", "Chief ray on the image (example)").select(true),
         )
-        .gui_translations(&[
-            ("Chief ray on the image (example)", "像面の主光線（例）"),
-            ("Chief ray at ({}, {}) mm", "主光線の位置 ({}, {}) mm"),
-        ])
+        .gui_translations(&[("Chief ray on the image (example)", "像面の主光線（例）")])
     }
 }
 
