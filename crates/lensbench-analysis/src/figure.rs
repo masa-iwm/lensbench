@@ -140,6 +140,8 @@ pub enum Tone {
     Index(usize),
     /// 参照の線（回折限界など、弱い色）
     Ref,
+    /// 文字と同じ色（レンズの外形など。紙なら黒）
+    Ink,
 }
 
 /// 線の種類
@@ -563,6 +565,22 @@ pub struct Panel {
     /// 縦横の縮尺をそろえる（瞳・面・像の図）
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub equal: bool,
+    /// 表（名前と値の行）。あればグラフの代わりに表を描く（軸・線は描かない）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub table: Vec<Row>,
+}
+
+/// 表の 1 行: 名前と値（数は [`Text::raw`]）
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Row {
+    pub label: Text,
+    pub value: Text,
+}
+
+impl Row {
+    pub fn new(label: Text, value: Text) -> Row {
+        Row { label, value }
+    }
 }
 
 impl Panel {
@@ -584,9 +602,19 @@ impl Panel {
         }
     }
 
+    /// 表 1 枚（[`Panel::table`]）
+    pub fn rows(rows: Vec<Row>) -> Panel {
+        Panel {
+            table: rows,
+            legend: false,
+            ..Default::default()
+        }
+    }
+
     /// 描くものがあるか
     pub fn has_content(&self) -> bool {
-        self.series.iter().any(|s| !s.segments().is_empty())
+        !self.table.is_empty()
+            || self.series.iter().any(|s| !s.segments().is_empty())
             || self.image.as_ref().is_some_and(Image::has_values)
             || self.bars.iter().any(|b| !b.bars.is_empty())
     }

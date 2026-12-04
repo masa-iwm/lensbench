@@ -340,6 +340,21 @@ fn flow_universal_plot() {
     d.expect("X variable", "the settings closed after a change");
 }
 
+/// System Summary Graphic: 足す → 要点の表と断面が計算される
+#[test]
+fn flow_system_summary() {
+    let mut d = Drive::new("system summary", open(P6));
+    d.add_analysis("System summary");
+    d.expect_result("system-summary");
+    let v = d.result("system-summary").and_then(|r| r.1).cloned();
+    let v = v.unwrap_or_default();
+    assert!(v["rows"].as_array().is_some_and(|r| !r.is_empty()), "{v}");
+    assert!(
+        v["outlines"].as_array().is_some_and(|r| !r.is_empty()),
+        "{v}"
+    );
+}
+
 /// 解析の窓のメニュー（☰）: 設定に名前を付けて保存 → 設定を変える → 呼び出すと戻る → 窓を複製すると同じ設定の窓が増える
 #[test]
 fn flow_window_menu() {

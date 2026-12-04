@@ -292,8 +292,9 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
   `rules`（縦横の線: `vertical`・`at`・`tone`・`stroke`）・`cursor`（`x`・`y`、カーソルで読む軸）・`legend`・
   `image`（色の図: `w`・`h`・`values`（w × h、行 0 が上 = +y、NaN は透明）・`extent` [x0, x1, y0, y1]・`colors`（`viridis`・`cool_warm`・`gray`）・
   `range`（色の範囲）・`value`（値の名前）・`log`（対数でも見せてよい）・`fringes`（値が波面で、干渉縞でも見せてよい）・`rgb`（色そのもの、あれば values の代わり））・
-  `bars`（棒: `name`・`tone`・`bars`（[x, 高さ]）・`width`・`labels`）・`equal`（縦横の縮尺を同じに）
-- `tone`（色の意味）: `{"kind": "field", "n": 1}`（視野、1 始まり）・`{"kind": "wave", "n": 1}`（波長、1 始まり）・`{"kind": "index", "n": 0}`（並び、0 始まり）・`{"kind": "ref"}`（参照の弱い線）
+  `bars`（棒: `name`・`tone`・`bars`（[x, 高さ]）・`width`・`labels`）・`equal`（縦横の縮尺を同じに）・
+  `table`（表の行 `label`・`value`（どちらも文）。あればグラフの代わりに表を描く）
+- `tone`（色の意味）: `{"kind": "field", "n": 1}`（視野、1 始まり）・`{"kind": "wave", "n": 1}`（波長、1 始まり）・`{"kind": "index", "n": 0}`（並び、0 始まり）・`{"kind": "ref"}`（参照の弱い線）・`{"kind": "ink"}`（文字と同じ色、レンズの外形など）
 - 文: `{"key": "Field {}", "args": ["1"]}`。`key` の `{}` を `args`（文字、または入れ子の文）で順に埋める。`key` は英語（訳は描く側で）
 
 ### ブラウザに出す（--http）

@@ -40,6 +40,7 @@ lensbench coating-curve system.zmx --surface 3 --vs wavelength --angle 45   # �
 lensbench surface-map system.zmx --surface 2 --data curvature --dir sagittal --remove bfs   # 面の形の図（矢高・曲率・傾き・位相）
 lensbench surface-section system.zmx --surface 2 --data sag --angle 90   # 面の形の断面
 lensbench sag-table system.zmx --surface 2 --step 0.5                 # Sag Table（矢高・最適球・削る深さ）
+lensbench system-summary system.zmx --plot summary.svg             # System Summary Graphic（要点の表とレイアウトを 1 枚に）
 lensbench universal-plot system.zmx --term "EFFL" --x 3.t             # Universal Plot（評価関数の項を変数に対して。--y で 2-D）
 lensbench universal-plot system.zmx --term '{"type":"mtf","field":1,"freq":30,"dir":"tan"}' --x @hy --y 5.t
 lensbench pol-pupil-map system.zmx --field 2 --jx 1 --jy 1 --phase-y 90   # 瞳の偏光の楕円（円偏光の入射）

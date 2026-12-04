@@ -391,6 +391,14 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
   - 奇数次非球面の頂点のように 2 次の微分が連続でない点の曲率は、差分の幅で値が少し違う（lensbench の方が片側の極限に近い）。
 - GUI では解析の一覧の「表・システム」の群（面の図は色の図、断面と Sag Table は線の図）。
 
+## System Summary Graphic
+
+- `system-summary`（OpticStudio の System Summary Graphic 相当）: 系の要点の表（有効焦点距離・バックフォーカス・全長・F 値・NA・
+  入射瞳と射出瞳の径と位置・近軸像高・倍率・視野の種類と最大の視野・波長・面の数・絞りの面・玉の質量。数は `prescription` と同じ）と、
+  yz のレイアウトの断面（`layout` の既定と同じ、視野ごとの y の扇）を 1 枚の図にする。設定は無い。
+- 結果は `rows`（`label`・`value`・`unit`）・`outlines`（玉・ミラー・機構部品の外形 [z, y]）・`surfaces`・`rays`（`field`・`points`）。
+- GUI では解析の一覧の「表・システム」の群。`--plot` で SVG、レポート（`report`）の先頭の「システムの要約」もこの図。
+
 ## Universal Plot
 
 - `universal-plot`（OpticStudio の Universal Plot 1-D・2-D 相当）: 評価関数の項 1 つの値を、変数を振って描く。

@@ -127,6 +127,7 @@ pub(crate) fn show(
                 None
             };
             match &p.image {
+                _ if !p.table.is_empty() => table_panel(ui, (id, view, i), p, h),
                 Some(im) => image_panel(ui, (id, cmd, view, i), gen, p, im, h, log, fringe),
                 None => panel(ui, (id, cmd, view, i), p, old, waves, h, v.key.is_empty()),
             }
@@ -158,6 +159,29 @@ pub(crate) fn show(
         });
     }
     true
+}
+
+/// 表のパネル（[`Panel::table`]）: 名前と値の 2 列（値は選んで写せる）
+fn table_panel(ui: &mut Ui, salt: (u64, usize, usize), p: &Panel, h: f32) {
+    egui::ScrollArea::vertical()
+        .id_salt(("figure-table-scroll", salt))
+        .max_height(h)
+        .show(ui, |ui| {
+            egui::Grid::new(("figure-table", salt))
+                .num_columns(2)
+                .striped(true)
+                .spacing([16.0, 2.0])
+                .show(ui, |ui| {
+                    for r in &p.table {
+                        ui.label(r.label.english());
+                        ui.add(
+                            egui::Label::new(RichText::new(r.value.english()).monospace())
+                                .selectable(true),
+                        );
+                        ui.end_row();
+                    }
+                });
+        });
 }
 
 /// 色の図の見せ方の選び: 対数（[`Image::log`]）・干渉縞（[`Image::fringes`]）
@@ -311,8 +335,8 @@ fn rgb_panel(
     });
 }
 
-/// 色の意味の色（参照の線は ref_col）
-fn tone_color(t: Tone, waves: &[f64], ref_col: Color32) -> Color32 {
+/// 色の意味の色（参照の線は ref_col、文字の色は ink）
+fn tone_color(t: Tone, waves: &[f64], (ref_col, ink): (Color32, Color32)) -> Color32 {
     match t {
         Tone::Field(n) => theme::series(n.saturating_sub(1)),
         Tone::Wave(n) => match n.checked_sub(1).and_then(|i| waves.get(i)) {
@@ -321,6 +345,7 @@ fn tone_color(t: Tone, waves: &[f64], ref_col: Color32) -> Color32 {
         },
         Tone::Index(i) => theme::series(i),
         Tone::Ref => ref_col,
+        Tone::Ink => ink,
     }
 }
 
@@ -407,7 +432,7 @@ fn panel(
         .flat_map(|s| s.points.iter().map(|q| q[0]))
         .filter(|x| x.is_finite())
         .fold(f64::NEG_INFINITY, f64::max);
-    let ref_col = theme::weak_text(ui.visuals());
+    let ref_col = (theme::weak_text(ui.visuals()), text_col);
     let colors: Vec<Color32> = p
         .series
         .iter()
@@ -574,7 +599,7 @@ fn key_row(ui: &mut Ui, key: &[Key], waves: &[f64]) {
         for k in key {
             let c = k
                 .tone
-                .map(|t| tone_color(t, waves, weak_col))
+                .map(|t| tone_color(t, waves, (weak_col, ui.visuals().text_color())))
                 .unwrap_or(weak_col);
             match k.stroke {
                 Some(s) => sample(ui, c, s),

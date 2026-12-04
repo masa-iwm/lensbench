@@ -290,7 +290,7 @@ pub fn html(s: &System, parts: &[CatalogPart], o: &Options) -> Result<Report> {
 
     // 目次
     let mut toc: Vec<(&str, String)> = vec![
-        ("layout", tr("Layout")),
+        ("summary", tr("System summary")),
         ("general", tr("System data")),
         ("fields", tr("Fields and wavelengths")),
         ("surfaces", tr("Surfaces")),
@@ -314,13 +314,27 @@ pub fn html(s: &System, parts: &[CatalogPart], o: &Options) -> Result<Report> {
     }
     body.push_str("</ol></nav>\n");
 
-    // レイアウト
-    h2(&mut body, "layout", &tr("Layout"));
-    match layout_svg(s) {
-        Ok(svg) => {
+    // 系の要約（要点の数とレイアウト。図が作れなければレイアウトだけ）
+    h2(&mut body, "summary", &tr("System summary"));
+    match figure_of(s, &run, "system-summary") {
+        Ok((svg, ws, _)) => {
             let _ = writeln!(body, "<figure>{svg}</figure>");
+            // 処方の注意（密度の無い硝材など）は下の注意の節に出すので重ねない
+            notes.extend(
+                ws.into_iter()
+                    .filter(|w| !pr.warnings.contains(w))
+                    .map(|w| format!("system-summary: {w}")),
+            );
         }
-        Err(e) => notes.push(format!("layout: {e}")),
+        Err(e) => {
+            notes.push(format!("system-summary: {e}"));
+            match layout_svg(s) {
+                Ok(svg) => {
+                    let _ = writeln!(body, "<figure>{svg}</figure>");
+                }
+                Err(e) => notes.push(format!("layout: {e}")),
+            }
+        }
     }
 
     // 系のデータ
@@ -921,7 +935,7 @@ mod tests {
         assert!(r.notes.is_empty(), "{:?}", r.notes);
         let h = &r.html;
         for id in [
-            "layout",
+            "summary",
             "general",
             "fields",
             "surfaces",
@@ -939,7 +953,7 @@ mod tests {
         assert_eq!(
             h.matches("<svg").count(),
             4,
-            "layout, spot, mtf, curvature and distortion"
+            "summary, spot, mtf, curvature and distortion"
         );
         assert!(h.contains("Distortion [%]"));
         assert!(!h.contains("<?xml"));
@@ -972,7 +986,7 @@ mod tests {
         assert!(h.contains(r##"<a href="#seidel">"##));
         // 色の図は PNG で中に
         assert!(h.contains("data:image/png;base64,"));
-        assert_eq!(h.matches("<svg").count(), 4, "layout and three figures");
+        assert_eq!(h.matches("<svg").count(), 4, "summary and three figures");
         for bad in ["nope", "info"] {
             let o = Options {
                 analyses: vec![bad.into()],
@@ -1024,7 +1038,7 @@ mod tests {
         assert_eq!(
             r.html.matches("<svg").count(),
             4,
-            "layout, spot, mtf, curvature"
+            "summary, spot, mtf, curvature"
         );
         assert!(!r.html.contains("Distortion [%]"));
     }

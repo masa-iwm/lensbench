@@ -2295,6 +2295,8 @@ Added variables	足した変数
 Merit change	メリットファンクションの変化
 Universal plot	Universal Plot
 Universal plot: a merit function term against one or two system parameters	Universal Plot: メリットファンクションの項 1 つをシステムのパラメータ 1 つか 2 つに対して描く
+System summary	システムの要約
+System summary graphic: the key numbers of the system and the layout in one figure	System Summary Graphic: システムの要点の数とレイアウトを 1 枚の図に
 Quantity (term or operand)	量（項か演算子）
 X variable	横軸の変数
 X start	x の始め

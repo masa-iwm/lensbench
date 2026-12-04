@@ -50,11 +50,11 @@ def test_text_fills_args():
     assert lensbench_plot.text({"key": "{}", "args": ["x"]}) == "x"
 
 
-@pytest.mark.parametrize("cmd", ["mtf", "wavefront", "psf", "seidel", "zernike"])
+@pytest.mark.parametrize("cmd", ["mtf", "wavefront", "psf", "seidel", "zernike", "system-summary"])
 def test_plot_figure(cmd):
     mpl = pytest.importorskip("matplotlib")
     mpl.use("Agg")
-    r = system().analyze(cmd, field=1, figure=True) if cmd != "seidel" else system().analyze(cmd, figure=True)
+    r = system().analyze(cmd, field=1, figure=True) if cmd not in ("seidel", "system-summary") else system().analyze(cmd, figure=True)
     figs = lb.plot_figure(r)
     assert len(figs) == len(r["figure"]["views"])
     one = lb.plot_figure(r["figure"], view=0, log=True)

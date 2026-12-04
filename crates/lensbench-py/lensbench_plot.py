@@ -75,6 +75,8 @@ def _color(tone: Optional[Mapping[str, Any]], waves: Sequence[float]) -> tuple:
         return _rgb(_PALETTE[max(n - 1, 0) % len(_PALETTE)])
     if kind == "index":
         return _rgb(_PALETTE[n % len(_PALETTE)])
+    if kind == "ink":
+        return (0.0, 0.0, 0.0)
     return (0.55, 0.55, 0.55)
 
 
@@ -111,7 +113,24 @@ def _image(ax, im: Mapping[str, Any], fig, tr, log: bool):
     fig.colorbar(m, ax=ax, label=label)
 
 
+def _table(ax, p: Mapping[str, Any], tr):
+    ax.axis("off")
+    rows = [[text(r["label"], tr), text(r["value"], tr)] for r in p["table"]]
+    t = ax.table(cellText=rows, loc="center", cellLoc="left", colWidths=[0.62, 0.38])
+    t.auto_set_font_size(False)
+    t.set_fontsize(8)
+    for (_, c), cell in t.get_celld().items():
+        cell.set_edgecolor("0.85")
+        if c == 1:
+            cell.set_text_props(ha="right")
+    if p.get("title"):
+        ax.set_title(text(p["title"], tr), fontsize="medium")
+
+
 def _panel(ax, p: Mapping[str, Any], fig, waves, tr, log: bool):
+    if p.get("table"):
+        _table(ax, p, tr)
+        return
     if p.get("image"):
         _image(ax, p["image"], fig, tr, log)
     for b in p.get("bars", []):

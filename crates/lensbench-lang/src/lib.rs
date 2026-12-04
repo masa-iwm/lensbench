@@ -44,6 +44,7 @@ mod tests {
             include_str!("../../lensbench-analysis/src/defs/figs_pol.rs"),
             include_str!("../../lensbench-engine/src/defs/figs.rs"),
             include_str!("../../lensbench-engine/src/defs/universal.rs"),
+            include_str!("../../lensbench-engine/src/defs/summary.rs"),
         ];
         let mut n = 0;
         for s in src {

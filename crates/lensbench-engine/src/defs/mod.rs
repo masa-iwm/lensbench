@@ -9,9 +9,11 @@ mod nsc;
 mod nsc_seq;
 mod pop_beam;
 mod pst;
+mod summary;
 mod trace;
 mod universal;
 
+pub use summary::SummaryOut;
 pub use universal::UniversalPlotOut;
 
 /// 登録簿に足す
@@ -28,6 +30,7 @@ pub fn register(a: &mut lensbench_analysis::Analyses) {
     a.add(nsc::Nsc);
     a.add(pst::Pst);
     a.add(universal::UniversalPlot);
+    a.add(summary::Summary);
 }
 
 #[cfg(test)]

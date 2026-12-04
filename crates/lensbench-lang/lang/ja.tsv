@@ -3308,6 +3308,8 @@ Find the best asphere: keep the conic fixed (only the even terms are added)	非�
 
 # universal-plot (Universal Plot)
 Universal plot: a merit function term against one or two system parameters	Universal Plot: メリットファンクションの項 1 つをシステムのパラメータ 1 つか 2 つに対して描く
+System summary graphic: the key numbers of the system and the layout in one figure	System Summary Graphic: システムの要点の数とレイアウトを 1 枚の図に
+OpticStudio's System Summary Graphic: a table of the effective focal length, back focal length, total track, F-numbers, NA, pupils, paraxial image height, magnification, field, wavelengths and surfaces (the same numbers as prescription) next to the yz layout (the default of layout: a y fan per field)	OpticStudio の System Summary Graphic: 有効焦点距離・バックフォーカス・全長・F 値・NA・瞳・近軸像高・倍率・視野・波長・面の表（prescription と同じ数）と yz のレイアウト（layout のデフォルト: 視野ごとの y の扇）
 OpticStudio's Universal Plot 1-D and 2-D: the value of one merit function term (as JSON, the same as optimize --term, or an OpticStudio operand row such as EFFL 0 1) while a system parameter (3.t, STOP.r, G1.shift, wave1, fy2, temp; the names of the Parameters of the System panel) or a key of the term (@px, @py, @hx, @hy, @freq) is swept. Give y for a 2-D plot. The value is the one the merit function editor shows: the quantity for terms with a target, the RMS for the others. The system is rebuilt at each point (solves are solved again); points that can't be evaluated are null with the reason in warnings	OpticStudio の Universal Plot 1-D・2-D: システムのパラメータ（3.t・STOP.r・G1.shift・wave1・fy2・temp など。システムのパネルの「パラメータ」と同じ名前）か項の鍵（@px・@py・@hx・@hy・@freq）を振ったときの、メリットファンクションの項 1 つ（optimize --term と同じ JSON か、EFFL 0 1 のような OpticStudio の演算子の行）の値。y を渡すと 2-D。値はメリットファンクションのエディタと同じ（目標のある項は量そのもの、ほかは RMS）。点ごとにシステムを作り直し（ソルブは解き直す）、評価できない点は null にして理由を warnings に書く
 Quantity to plot: a merit function term as JSON (the same as optimize --term, e.g. {"type": "paraxial", "q": "efl"}) or an OpticStudio operand row (EFFL 0 1, RSCE 3 0 0 1)	描く量: メリットファンクションの項の JSON（optimize --term と同じ。{"type": "paraxial", "q": "efl"} など）か OpticStudio の演算子の行（EFFL 0 1、RSCE 3 0 0 1）
 Variable of the horizontal axis: a system parameter (3.t, STOP.r, G1.shift, wave1, fy2, temp; the thickness before the image surface if omitted) or a key of the term with @ (@px, @py, @hx, @hy, @freq)	横軸の変数: システムのパラメータ（3.t・STOP.r・G1.shift・wave1・fy2・temp など。省くと像面の手前の厚み）か、@ を付けた項の鍵（@px・@py・@hx・@hy・@freq）
@@ -3541,6 +3543,9 @@ sagittal	サジタル
 tangential	タンジェンシャル
 {} {} sagittal	{} {} サジタル
 {} {} tangential	{} {} タンジェンシャル
+System summary	システムの要約
+Lens	レンズ
+Wavelengths	波長
 Aperture	開口
 After surface {}: {} mm · {} · power {} · RMS width {} mm	面 {} の後 {} mm · {} · パワー {} · RMS 幅 {} mm
 Brightness	明るさ

@@ -107,6 +107,7 @@ fn tone_rgb(t: Tone, waves: &[f64]) -> Rgb {
         },
         Tone::Index(i) => palette(i),
         Tone::Ref => Rgb(140, 140, 140),
+        Tone::Ink => Rgb(0, 0, 0),
     }
 }
 
@@ -188,6 +189,9 @@ fn panel_svg(
     title_row: bool,
     legend: bool,
 ) -> (String, f64) {
+    if !p.table.is_empty() {
+        return table_svg(p, tr, title_row);
+    }
     let pts = || p.series.iter().flat_map(|s| s.points.iter());
     let bar_x = || {
         p.bars.iter().flat_map(|b| {
@@ -453,6 +457,42 @@ fn panel_svg(
 }
 
 /// 色の帯の値の文字（有効数字 3 桁）
+/// 表のパネル: 名前（左）と値（右寄せ）の行。縞で行を分ける
+fn table_svg(p: &Panel, tr: &dyn Fn(&str) -> String, title_row: bool) -> (String, f64) {
+    const ROW: f64 = 18.0;
+    let mut o = String::new();
+    let mut y = if title_row { T } else { 8.0 };
+    if let Some(t) = &p.title {
+        let _ = write!(
+            o,
+            r#"<text x="{L}" y="{:.1}" font-weight="bold">{}</text>"#,
+            y - 10.0,
+            esc(&t.localize(tr))
+        );
+    }
+    for (i, r) in p.table.iter().enumerate() {
+        if i % 2 == 0 {
+            let _ = write!(
+                o,
+                r##"<rect x="{L}" y="{y:.1}" width="{:.1}" height="{ROW}" fill="#f2f4f7"/>"##,
+                W - L - R
+            );
+        }
+        let _ = write!(
+            o,
+            r#"<text x="{:.1}" y="{:.1}">{}</text><text x="{:.1}" y="{:.1}" text-anchor="end">{}</text>"#,
+            L + 6.0,
+            y + ROW - 5.0,
+            esc(&r.label.localize(tr)),
+            W - R - 6.0,
+            y + ROW - 5.0,
+            esc(&r.value.localize(tr))
+        );
+        y += ROW;
+    }
+    (o, y + 8.0)
+}
+
 fn sig_text(v: f64) -> String {
     if v != 0.0 && v.is_finite() && (v.abs() < 1e-3 || v.abs() >= 1e5) {
         format!("{v:.2e}")
