@@ -142,6 +142,11 @@ pub trait Analysis: Send + Sync + 'static {
     fn read_output(&self, _v: &Value) -> Option<Self::Output> {
         None
     }
+    /// JSON の結果の図の記述。既定は [`Analysis::read_output`] で読んで [`Analysis::figure`]。JSON から結果の型を
+    /// 作れない解析（書き出し用の場を持つ POP など）は JSON から直に作る
+    fn figure_json(&self, v: &Value, fx: &FigureCx) -> Option<Figure> {
+        self.figure(&self.read_output(v)?, fx)
+    }
     /// 図に要る設定を足す（波面の格子など。利用者が与えた鍵はそのまま）。図を描く呼び手（GUI・`--plot`・
     /// レポート）が解析の前に呼ぶ
     fn figure_params(&self, _p: &mut serde_json::Map<String, Value>) {}
@@ -436,10 +441,7 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
     fn figure(&self, out: &Typed, fx: &FigureCx) -> Option<Figure> {
         match out.get::<A::Output>() {
             Some(o) => self.0.figure(o, fx),
-            None => {
-                let o = self.0.read_output(out.get::<Value>()?)?;
-                self.0.figure(&o, fx)
-            }
+            None => self.0.figure_json(out.get::<Value>()?, fx),
         }
     }
     fn run_save(

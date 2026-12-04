@@ -358,6 +358,9 @@ pub struct Image {
     /// 値が波面 [waves] で、描く側が参照球との干渉縞でも見せてよい
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub fringes: bool,
+    /// 色そのもの（w × h の [r, g, b]、0〜1。像の模擬の RGB）。あれば values・色の表の代わりに塗る（色の帯なし）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rgb: Vec<[f64; 3]>,
 }
 
 impl Image {
@@ -435,6 +438,14 @@ impl Image {
 
     /// 画素の色 [r, g, b, a]（行 0 = 上、NaN は透明）。lo・hi は色の範囲
     pub fn pixels(&self, lo: f64, hi: f64) -> Vec<[u8; 4]> {
+        if !self.rgb.is_empty() {
+            let u = |x: f64| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
+            return self
+                .rgb
+                .iter()
+                .map(|c| [u(c[0]), u(c[1]), u(c[2]), 255])
+                .collect();
+        }
         let span = if hi > lo { hi - lo } else { 1.0 };
         self.values
             .iter()
@@ -475,6 +486,9 @@ impl Image {
 
     /// 描ける値があるか
     pub fn has_values(&self) -> bool {
+        if !self.rgb.is_empty() {
+            return self.w > 0 && self.rgb.len() == self.w * self.h;
+        }
         self.w > 0 && self.values.len() == self.w * self.h && self.value_range().is_some()
     }
 }

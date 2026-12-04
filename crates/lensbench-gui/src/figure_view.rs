@@ -213,6 +213,10 @@ fn image_panel(
     fringe: crate::figures::FringeCfg,
 ) {
     let (xl, yl) = (p.x.label.english(), p.y.label.english());
+    if !im.rgb.is_empty() {
+        rgb_panel(ui, salt, gen, p, im, h);
+        return;
+    }
     if im.fringes && fringe.on {
         // 縞の設定は鍵でなく世代に混ぜる（スライダーの値ごとに格子を残さない）
         let stamp = {
@@ -265,6 +269,46 @@ fn image_panel(
         h,
         p.equal,
     );
+}
+
+/// 色そのものの図（像の模擬の RGB。色の帯なし）
+fn rgb_panel(
+    ui: &mut Ui,
+    salt: impl std::hash::Hash + std::fmt::Debug + Copy,
+    gen: u64,
+    p: &Panel,
+    im: &Image,
+    h: f32,
+) {
+    let tex = crate::figures::memo(ui, ("fig-rgb", salt), gen, || {
+        let px: Vec<Color32> = im
+            .pixels(0.0, 1.0)
+            .into_iter()
+            .map(|[r, g, b, a]| Color32::from_rgba_unmultiplied(r, g, b, a))
+            .collect();
+        ui.ctx().load_texture(
+            format!("fig-rgb-{salt:?}"),
+            egui::ColorImage::new([im.w, im.h], px),
+            egui::TextureOptions::NEAREST,
+        )
+    });
+    let [x0, x1, y0, y1] = im.extent;
+    let mut plot = Plot::new(("fig-rgb-plot", salt))
+        .height(h)
+        .show_grid(false)
+        .x_axis_label(p.x.label.english())
+        .y_axis_label(p.y.label.english());
+    if p.equal {
+        plot = plot.data_aspect(1.0);
+    }
+    crate::plot_tools::nav(ui, plot, !p.equal, |pu| {
+        pu.image(egui_plot::PlotImage::new(
+            "",
+            tex.id(),
+            PlotPoint::new((x0 + x1) / 2.0, (y0 + y1) / 2.0),
+            [(x1 - x0) as f32, (y1 - y0) as f32],
+        ));
+    });
 }
 
 /// 色の意味の色（参照の線は ref_col）
@@ -429,6 +473,12 @@ fn panel(
             }
             if s.dots {
                 let pts: Vec<[f64; 2]> = segs.into_iter().flatten().collect();
+                // 点の雲（フットプリントなど）は小さく薄く
+                let (r, c) = if pts.len() > 50 {
+                    (1.5, c.gamma_multiply(0.8))
+                } else {
+                    (4.0, c)
+                };
                 let name = if s.legend {
                     s.name.english()
                 } else {
@@ -437,7 +487,7 @@ fn panel(
                 pu.points(
                     Points::new(name, PlotPoints::from(pts))
                         .color(c)
-                        .radius(4.0)
+                        .radius(r)
                         .shape(MarkerShape::Circle),
                 );
                 continue;

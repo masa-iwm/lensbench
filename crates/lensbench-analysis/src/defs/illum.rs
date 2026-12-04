@@ -1,5 +1,6 @@
 //! フットプリント図・相対照度・けられの図（Footprint Diagram・Relative Illumination・Vignetting Plot）
 
+use super::figs_pol;
 use lensbench_core::{Error, FieldSel, Result, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -96,6 +97,7 @@ pub(super) struct Footprint;
 impl Analysis for Footprint {
     type Params = FootprintParams;
     type Output = FootprintOut;
+    figure_fns!(FootprintOut, figs_pol::footprint);
     fn meta(&self) -> Meta {
         Meta {
             name: "footprint",

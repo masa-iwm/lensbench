@@ -7,7 +7,7 @@ use lensbench_analysis::{Analysis, Cx, Meta, Saved};
 use lensbench_core::{Error, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 
 /// 収差のかけ方
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -175,6 +175,33 @@ pub(super) struct ImageSim;
 impl Analysis for ImageSim {
     type Params = ImageSimParams;
     type Output = ImageSimResult;
+    fn figure(
+        &self,
+        o: &ImageSimResult,
+        fx: &lensbench_analysis::figure::FigureCx,
+    ) -> Option<lensbench_analysis::figure::Figure> {
+        super::figs::image_sim(
+            (o.width, o.height),
+            o.pixel,
+            o.center,
+            &o.full,
+            &o.warnings,
+            fx,
+        )
+    }
+    fn figure_json(
+        &self,
+        v: &Value,
+        fx: &lensbench_analysis::figure::FigureCx,
+    ) -> Option<lensbench_analysis::figure::Figure> {
+        super::figs::image_sim_json(v, fx)
+    }
+    fn has_figure(&self) -> bool {
+        true
+    }
+    fn figure_params(&self, p: &mut serde_json::Map<String, Value>) {
+        p.entry("grid").or_insert(Value::Bool(true));
+    }
     fn meta(&self) -> Meta {
         Meta {
             name: "image-sim",

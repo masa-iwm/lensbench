@@ -2,6 +2,7 @@
 //! 同梱の解析と並べて足す（lensbench-analysis は書き出しの lensbench-export より下の層なので、ここに置く。段階 2-3 の engine 層へ移す）
 
 mod beams;
+pub mod figs;
 mod imagesim;
 mod interference;
 mod nsc;

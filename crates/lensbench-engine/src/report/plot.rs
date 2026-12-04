@@ -351,10 +351,14 @@ fn panel_svg(
     for s in &p.series {
         let c = tone_rgb(s.tone, waves).hex();
         if s.dots {
-            for q in s.segments().iter().flatten() {
+            let segs = s.segments();
+            let n: usize = segs.iter().map(Vec::len).sum();
+            // 点の雲（フットプリントなど）は小さく
+            let r = if n > 50 { 1.2 } else { 3.5 };
+            for q in segs.iter().flatten() {
                 let _ = write!(
                     o,
-                    r#"<circle cx="{:.2}" cy="{:.2}" r="3.5" fill="{c}"/>"#,
+                    r#"<circle cx="{:.2}" cy="{:.2}" r="{r}" fill="{c}"/>"#,
                     px(q[0]),
                     py(q[1])
                 );

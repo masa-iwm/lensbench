@@ -96,7 +96,8 @@ GUI・`serve` の `analyze`・Python の設定と同じ名前）。コマンド�
 **図の書き出し**: 図の記述を作る解析（MTF の系統・スルーフォーカス・フィールド MTF・幾何 MTF・RMS・包囲エネルギー・
 線像・横収差と OPD と瞳収差の扇・像面湾曲と歪曲・縦収差・倍率色収差・色の焦点ずれ・相対照度・ケラレ図・Zernike と視野・
 近軸ガウスビーム・膜の特性の折れ線、波面・PSF・MTF Map・RMS Field Map・Surface MTF・Full-Field Aberration・面の図・
-2-D の Universal Plot の色の図、Zernike 係数・ザイデル係数の棒、面の断面・Sag Table・1-D の Universal Plot）は
+2-D の Universal Plot・干渉縞・POP・像の模擬の色の図、Zernike 係数・ザイデル係数の棒、面の断面・Sag Table・
+1-D の Universal Plot・偏光の瞳の図・透過率・透過の扇・偏光の位相収差・グリッド歪曲・フットプリント）は
 `--plot out.svg` で図を SVG に書く（`lensbench mtf sys.zmx --plot mtf.svg`）。GUI・レポートと同じ図の記述から描く。
 見方が複数ある図（視野ごとの波面・PSF、スルーフォーカスの周波数、RMS の量など）は全部を縦に並べる。色の図は色の帯つきで、
 画素は SVG に埋めた PNG。図に要る設定（波面の格子など）は `--plot` のときに足す。文字はエラーの文と同じ言語。

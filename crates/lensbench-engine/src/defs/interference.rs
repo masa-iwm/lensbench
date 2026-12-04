@@ -205,6 +205,22 @@ pub(super) struct Interference;
 impl Analysis for Interference {
     type Params = InterferenceParams;
     type Output = Value;
+    fn figure(
+        &self,
+        v: &Value,
+        fx: &lensbench_analysis::figure::FigureCx,
+    ) -> Option<lensbench_analysis::figure::Figure> {
+        super::figs::interference(v, fx)
+    }
+    fn read_output(&self, v: &Value) -> Option<Value> {
+        Some(v.clone())
+    }
+    fn has_figure(&self) -> bool {
+        true
+    }
+    fn figure_params(&self, p: &mut serde_json::Map<String, Value>) {
+        p.entry("grid").or_insert(Value::Bool(true));
+    }
     fn meta(&self) -> Meta {
         Meta {
             name: "interference",

@@ -9,6 +9,7 @@ mod coat;
 mod energy;
 mod figs;
 mod figs_map;
+mod figs_pol;
 mod full_field;
 mod illum;
 mod image;

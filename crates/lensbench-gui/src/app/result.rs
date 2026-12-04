@@ -194,11 +194,9 @@ impl Core {
             })
             .collect();
         ui.data_mut(|d| d.insert_temp(egui::Id::unique(plots::FIELD_LABELS), coords));
-        // 収差図の波長の色
-        let waves = self.waves_um();
         // 図の記述の波長・視野の名前
         let fx = lensbench_analysis::figure::FigureCx {
-            wavelengths: waves.clone(),
+            wavelengths: self.waves_um(),
             fields: self
                 .sys
                 .summary
@@ -210,7 +208,6 @@ impl Core {
                 .collect(),
         };
         ui.data_mut(|d| d.insert_temp(egui::Id::unique(crate::figure_view::FIGURE_CX), fx));
-        ui.data_mut(|d| d.insert_temp(egui::Id::unique(crate::figures_aber::WAVES_UM), waves));
         // 図はパネルの残りに合わせるが最低の高さがあるので、パネルが低いときは縦にスクロールして見る
         let out = figures::Out::new(v, r.typed.as_ref());
         let prev = r

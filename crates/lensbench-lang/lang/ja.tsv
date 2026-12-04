@@ -3535,6 +3535,41 @@ sagittal	サジタル
 tangential	タンジェンシャル
 {} {} sagittal	{} {} サジタル
 {} {} tangential	{} {} タンジェンシャル
+Aperture	開口
+After surface {}: {} mm · {} · power {} · RMS width {} mm	面 {} の後 {} mm · {} · パワー {} · RMS 幅 {} mm
+Brightness	明るさ
+D4σ {} mm · M² {} · waist {} mm at {} mm · 86% encircled radius {} mm	D4σ {} mm · M² {} · ウエスト {} mm（{} mm 先） · 86% 包囲半径 {} mm
+Field number	視野の番号
+Footprint	フットプリント
+Grid distortion	グリッド歪曲
+Ideal (paraxial)	理想（近軸）
+Image simulation	像の模擬
+Interferogram	干渉縞
+Irradiance	放射照度
+Irradiance [W/mm²]	放射照度 [W/mm²]
+Maximum distortion {} % at field ({}, {})	最大歪曲 {} %（視野 ({}, {})）
+Phase [waves]	位相 [波]
+Physical optics propagation	物理光学伝搬
+Polarization ellipse	偏光の楕円
+Polarization phase aberration	偏光の位相収差
+Polarization pupil map	偏光の瞳の図
+Position [mm]	位置 [mm]
+Pupil coordinate	瞳の座標
+Real chief rays	実主光線
+Sagittal x	サジタル x
+Sagittal y	サジタル y
+Surface {} · semi-diameter {} {} · largest beam radius {} {} ({} % of the semi-diameter)	面 {} · クリア半径 {} {} · 光束の最大半径 {} {}（クリア半径の {} %）
+Tangential x	タンジェンシャル x
+Tangential y	タンジェンシャル y
+Total	合計
+Transmission fan	透過の扇
+x section	x の断面
+y section	y の断面
+{} · detector · mean visibility {}	{} · 像面上 · ビジビリティの平均 {}
+{} · pupil · P-V {} · RMS {} waves	{} · 瞳上 · P-V {} · RMS {} 波
+{} · wavelength {}: radius {} · through {} % · clipped here {} %	{} · 波長 {}: 半径 {} · 通過 {} % · この面でケラレ {} %
+{} · {}	{} · {}
+{} · {} · surface {} · transmission {} %	{} · {} · 面 {} · 透過率 {} %
 Angle [deg]	角度 [deg]
 Astigmatism	非点収差
 Best-fit sphere radius {}	最適球の半径 {}

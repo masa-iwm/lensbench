@@ -166,6 +166,26 @@ pub(super) struct PopBeam;
 impl Analysis for PopBeam {
     type Params = PopBeamParams;
     type Output = PopBeamOut;
+    fn figure(
+        &self,
+        o: &PopBeamOut,
+        fx: &lensbench_analysis::figure::FigureCx,
+    ) -> Option<lensbench_analysis::figure::Figure> {
+        super::figs::pop(&o.v, fx)
+    }
+    fn figure_json(
+        &self,
+        v: &Value,
+        fx: &lensbench_analysis::figure::FigureCx,
+    ) -> Option<lensbench_analysis::figure::Figure> {
+        super::figs::pop(v, fx)
+    }
+    fn has_figure(&self) -> bool {
+        true
+    }
+    fn figure_params(&self, p: &mut serde_json::Map<String, Value>) {
+        p.entry("grid").or_insert(Value::Bool(true));
+    }
     fn meta(&self) -> Meta {
         Meta {
             name: "pop-beam",

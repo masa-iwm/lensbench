@@ -377,8 +377,6 @@ Pupil y	瞳 y
 Fringes across the pupil diameter	瞳の直径あたりの縞の数
 Field (normalized)	視野（正規化）
 Two-beam fringes	干渉縞（2 光束）
-{} · pupil · P-V {} · RMS {} waves	{} · 瞳上 · P-V {} · RMS {} 波
-{} · detector · mean visibility {}	{} · 像面上 · ビジビリティの平均 {}
 AR {}	AR {}
 T {}	T {}
 , 	、
@@ -941,16 +939,10 @@ x fan	x ファン
 Cross	十字
 Grid	グリッド
 Ring	リング
-x section	x の断面
-y section	y の断面
-Position [mm]	位置 [mm]
 Ray table	光線の表
-Irradiance	放射照度
 Irradiance [W/mm²]	放射照度 [W/mm²]
 Simple POP	簡易 POP
 POP through the system	システムをまたぐ POP
-After surface {}: {} mm · {} · power {} · RMS width {} mm	面 {} の後 {} mm · {} · パワー {} · RMS 幅 {} mm
-D4σ {} mm · M² {} · waist {} mm at {} mm · 86% encircled radius {} mm	D4σ {} mm · M² {} · くびれ {} mm（{} mm 先） · 86% 包囲半径 {} mm
 Columns…	列…
 Choose the columns shown in the list	一覧に出す列を選択します
 Coarse prescreen	粗い事前選別
@@ -1803,21 +1795,17 @@ Field	視野
 Focal shift	焦点シフト
 Focal shift [{}]	焦点シフト [{}]
 Focus from the image surface [{}]	像面からの焦点の位置 [{}]
-Ideal (paraxial)	理想（近軸）
 Lateral color [{}]	倍率色収差 [{}]
 Longitudinal aberration [{}]	縦収差 [{}]
 Maximum distortion {} % ({})	最大歪曲 {} %（{}）
-Maximum distortion {} % at field ({}, {})	最大歪曲 {} %（視野 ({}, {})）
 Maximum focal shift range {} {} · diffraction-limited depth {} {}	焦点シフトの最大幅 {} {} · 回折限界の焦点深度 {} {}
 OPD [{}]	OPD [{}]
 Pupil height (normalized)	瞳の高さ（正規化）
 Px (sagittal)	Px（サジタル）
 Py (tangential)	Py（タンジェンシャル）
 Ray error [{}]	横収差 [{}]
-Real chief rays	実主光線
 Solid: tangential, dashed: sagittal	実線はタンジェンシャル、破線はサジタル
 Wavelength [µm]	波長 [µm]
-Wavelength {}	波長 {}
 , cage rods {} mm apart	、ケージのロッドの間隔 {} mm
 male thread	オスねじ
 female thread	メスねじ
@@ -1826,12 +1814,9 @@ female thread	メスねじ
 , recessed {} mm	、引っ込み {} mm
 Footprint diagram	フットプリント図
 Includes the coating and Fresnel transmission relative to the axis	コーティングとフレネルの透過率（軸上との比）を含みます
-Per field (hover)	視野ごと（ポインタを重ねて表示）
 Relative illumination	相対照度
-Surface {} · semi-diameter {} {} · largest beam radius {} {} ({} % of the semi-diameter)	面 {} · クリア半径 {} {} · 光束の最大半径 {} {}（クリア半径の {} %）
 Unvignetted rays	ケラレずに通る光線の割合
 Vignetting plot	ケラレ図
-{} · wavelength {}: radius {} · through {} % · clipped here {} %	{} · 波長 {}: 半径 {} · 通過 {} % · この面でケラレ {} %
 Footprint diagram: where the beam of each field crosses a surface, against its aperture	フットプリント図: 各視野の光束が面を通る範囲と面の開口
 Relative illumination: image irradiance versus field relative to the axis	相対照度: 視野に対する像面照度（軸上との比）
 Vignetting plot: fraction of unvignetted rays versus field	ケラレ図: 視野に対するケラレずに通る光線の割合
@@ -1946,7 +1931,6 @@ M²	M²
 Mixed-mode beam radius	混合モードのビーム半径
 Image simulation	像の模擬
 Image simulation: a source image through the diffraction PSF, distortion and relative illumination	像の模擬: 元の画像に回折 PSF・歪曲・相対照度をかけた像
-Brightness	明るさ
 Source image	元の画像
 Field height	視野の高さ
 PSF grid x	PSF のグリッド x
@@ -2284,17 +2268,6 @@ Slope deviation	勾配の差
 Polarization pupil map	偏光の瞳の図
 Transmission fan	透過の扇
 Polarization phase aberration	偏光の位相収差
-Surface {} · transmission {} %	面 {} · 透過率 {} %
-Total	合計
-Tangential	タンジェンシャル
-Sagittal	サジタル
-Field {}, wavelength {}	視野 {}・波長 {}
-Pupil coordinate	瞳の座標
-Phase [waves]	位相 [waves]
-Sagittal x	サジタル x
-Sagittal y	サジタル y
-Tangential x	タンジェンシャル x
-Tangential y	タンジェンシャル y
 Polarization ray trace	偏光の光線追跡
 Global coordinates	グローバル座標
 Hammer	Hammer

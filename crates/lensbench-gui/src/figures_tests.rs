@@ -1,6 +1,5 @@
 //! figures の試験（figures.rs から分けた）
 use super::*;
-use crate::figures_pop::pop_grid;
 
 #[test]
 fn params_and_freqs() {
@@ -22,6 +21,9 @@ fn params_and_freqs() {
     let mut m = Map::new();
     figure_params("interference", &mut m, None, true);
     assert_eq!(m["grid"], json!(true));
+    let mut m = Map::new();
+    figure_params("wavefront", &mut m, None, true);
+    assert_eq!(m["map"], json!(true));
 }
 
 #[test]
@@ -53,17 +55,6 @@ fn fringes() {
     let up = g.upsample(2);
     assert_eq!((up.w, up.h), (6, 6));
     assert!(up.v.iter().any(|x| x.is_finite()));
-}
-
-#[test]
-fn pop_grid_rows_top_first() {
-    let v = json!({ "x": [-1.0, 0.0, 1.0], "y": [-0.5, 0.5],
-        "grid_irradiance": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0] });
-    let g = pop_grid(&v).unwrap();
-    assert_eq!((g.w, g.h), (3, 2));
-    assert_eq!(g.v, vec![4.0, 5.0, 6.0, 1.0, 2.0, 3.0]);
-    assert_eq!(g.extent, [-1.5, 1.5, -1.0, 1.0]);
-    assert!(pop_grid(&json!({ "x": [0.0], "y": [0.0] })).is_none());
 }
 
 #[test]

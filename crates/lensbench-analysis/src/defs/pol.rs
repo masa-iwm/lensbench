@@ -5,6 +5,7 @@
 //! （[`basis_coeffs`]、OpticStudio の系の偏光と同じ基底）。強度は |E|²（OpticStudio の偏光追跡と同じ約束で、入射の
 //! |J|² = 1 に対する比）。膜は系の膜（[`Coatings::for_system`]）。
 
+use super::{figs_pol, figure_fns};
 use lensbench_core::coating::{Coatings, C64};
 use lensbench_core::system::{FieldSel, PolIn, TraceOpts};
 use lensbench_core::{Error, Result, System};
@@ -241,6 +242,7 @@ pub(super) struct PolPupilMap;
 impl Analysis for PolPupilMap {
     type Params = PolPupilMapParams;
     type Output = PolPupilMapOut;
+    figure_fns!(PolPupilMapOut, figs_pol::pol_pupil_map);
     fn meta(&self) -> Meta {
         Meta {
             name: "pol-pupil-map",
@@ -396,6 +398,7 @@ pub(super) struct Transmission;
 impl Analysis for Transmission {
     type Params = TransmissionParams;
     type Output = TransmissionOut;
+    figure_fns!(TransmissionOut, figs_pol::transmission);
     fn meta(&self) -> Meta {
         Meta {
             name: "transmission",
@@ -575,6 +578,7 @@ pub(super) struct TransmissionFan;
 impl Analysis for TransmissionFan {
     type Params = TransFanParams;
     type Output = TransFanOut;
+    figure_fns!(TransFanOut, figs_pol::transmission_fan);
     fn meta(&self) -> Meta {
         Meta {
             name: "transmission-fan",
@@ -704,6 +708,7 @@ pub(super) struct PolPhase;
 impl Analysis for PolPhase {
     type Params = PolPhaseParams;
     type Output = PolPhaseOut;
+    figure_fns!(PolPhaseOut, figs_pol::pol_phase);
     fn meta(&self) -> Meta {
         Meta {
             name: "pol-phase",

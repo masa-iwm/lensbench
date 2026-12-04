@@ -9,8 +9,7 @@ use egui_plot::{Plot, PlotImage, PlotPoint};
 use lensbench_analysis::Typed;
 use serde_json::{json, Map, Value};
 
-use crate::figures_pop::pop;
-use crate::i18n::{tr, trf};
+use crate::i18n::tr;
 use crate::plots::fmt_sig;
 use crate::theme;
 
@@ -22,9 +21,9 @@ pub(crate) fn has_figure(cmd: &str) -> bool {
     if crate::figure_view::has_figure(cmd) {
         return true;
     }
-    const OWN: &str = "spot interference pop pop-beam image-sim nsc pst";
-    let mods = [crate::figures_aber::CMDS, crate::figures_pol::CMDS];
-    OWN.split_whitespace().any(|c| c == cmd) || mods.iter().any(|c| c.contains(&cmd))
+    // 光線を追う絵の図（図の記述にしない）
+    const OWN: &str = "spot nsc pst";
+    OWN.split_whitespace().any(|c| c == cmd)
 }
 
 /// 図に要る引数（figure のとき）と、省けない引数の既定を足す（利用者が与えた引数はそのまま）。
@@ -45,9 +44,6 @@ pub(crate) fn figure_params(
         }
     }
     match cmd {
-        "interference" | "pop" | "pop-beam" | "image-sim" if figure => {
-            m.entry("grid").or_insert(json!(true));
-        }
         // レイアウト図に重ねる枝
         "nsc" if figure => {
             m.entry("layout_rays").or_insert(json!(NSC_LAYOUT_RAYS));
@@ -151,16 +147,8 @@ pub(crate) fn show(
     if crate::figure_view::has_figure(cmd) {
         return crate::figure_view::show(ui, id, gen, cmd, out, prev, st);
     }
-    if let Some(shown) = crate::figures_aber::show(ui, id, gen, cmd, out)
-        .or_else(|| crate::figures_pol::show(ui, id, gen, cmd, out))
-    {
-        return shown;
-    }
     match cmd {
         "mech-check" => crate::mech_table::show(ui, id, v),
-        "interference" => interference(ui, id, v),
-        "pop" | "pop-beam" => pop(ui, id, gen, v),
-        "image-sim" => image_sim(ui, id, gen, v),
         "nsc" => crate::nsc_view::show(ui, id, gen, v, &mut st.nsc),
         "pst" => crate::pst_view::show(ui, id, v, &mut st.nsc.pst_angle),
         _ => false,
@@ -530,64 +518,13 @@ pub(crate) fn interferogram(g: &Grid, f: &FringeCfg) -> Grid {
 /// 干渉の JSON（interference と同じ形: nx・ny・grid（番号 j·nx + i、j = 0 が下）・mode・pupil_min・pupil_step・
 /// top_left_pixel_center_mm・pixel_mm）から格子を作る（行 0 = 上）。座標は mm（瞳上の縞は正規化瞳座標）
 pub fn interference_grid(v: &Value) -> Option<Grid> {
-    let nx = v["nx"].as_u64()? as usize;
-    let ny = v["ny"].as_u64()? as usize;
-    let g = f64s(&v["grid"]);
-    if nx == 0 || ny == 0 || g.len() != nx * ny {
-        return None;
-    }
-    let mut out = Vec::with_capacity(nx * ny);
-    for j in (0..ny).rev() {
-        out.extend_from_slice(&g[j * nx..(j + 1) * nx]);
-    }
-    // 左上の画素の中心と間隔
-    let (x0, ytop, d) = if v["mode"].as_str() == Some("pupil") {
-        let p0 = v["pupil_min"].as_f64()?;
-        let d = v["pupil_step"].as_f64()?;
-        (p0, p0 + (ny as f64 - 1.0) * d, d)
-    } else {
-        let tl = &v["top_left_pixel_center_mm"];
-        (tl[0].as_f64()?, tl[1].as_f64()?, v["pixel_mm"].as_f64()?)
-    };
+    let im = lensbench_engine::defs::figs::interference_image(v, true)?;
     Some(Grid {
-        w: nx,
-        h: ny,
-        v: out,
-        extent: [
-            x0 - d / 2.0,
-            x0 + (nx as f64 - 0.5) * d,
-            ytop - (ny as f64 - 0.5) * d,
-            ytop + d / 2.0,
-        ],
+        w: im.w,
+        h: im.h,
+        v: im.values,
+        extent: im.extent,
     })
-}
-
-/// 量の色の表（符号のある量は青→赤、縞の強度は白黒、ほかは紺→黄）。gray_intensity は quantity が intensity
-/// のとき白黒にするか（interference）。quantity を書かない結果は強度で白黒
-fn interference_cmap(v: &Value, gray_intensity: bool) -> Cmap {
-    let q = v["quantity"].as_str().unwrap_or("intensity");
-    match q {
-        "opd" | "gd" | "delta" | "aolp" | "chi" => Cmap::CoolWarm,
-        "intensity" if gray_intensity || v["quantity"].is_null() => Cmap::Gray,
-        _ => Cmap::Viridis,
-    }
-}
-
-fn interference(ui: &mut Ui, id: u64, v: &Value) -> bool {
-    let n = |k: &str| fmt_sig(v[k].as_f64().unwrap_or(f64::NAN), 3);
-    let q = v["quantity"].as_str().unwrap_or("intensity");
-    let info = if v["mode"].as_str() == Some("pupil") {
-        trf(
-            "{} · pupil · P-V {} · RMS {} waves",
-            &[&q, &n("pv_waves"), &n("rms_waves")],
-        )
-    } else {
-        trf(
-            "{} · detector · mean visibility {}",
-            &[&q, &n("visibility_mean")],
-        )
-    };
-    interference_view(ui, ("interference", id), v, &info, true)
 }
 
 /// 干渉の図（[`interference_grid`] の形の JSON）。info は図の上の説明、gray_intensity は強度を白黒にするか。
@@ -599,30 +536,27 @@ pub fn interference_view(
     info: &str,
     gray_intensity: bool,
 ) -> bool {
-    let Some(g) = interference_grid(v) else {
+    let Some(im) = lensbench_engine::defs::figs::interference_image(v, gray_intensity) else {
         return false;
     };
     let q = v["quantity"].as_str().unwrap_or("intensity").to_string();
     ui.label(weak(ui, info)).on_hover_text(tr(
         "Set the quantity, configurations, delay and so on in ⚙ Settings (same arguments as the CLI subcommand)",
     ));
-    let (lo, hi) = g.range().unwrap_or((0.0, 1.0));
-    let c = interference_cmap(v, gray_intensity);
-    let (lo, hi) = if c == Cmap::CoolWarm {
-        let m = lo.abs().max(hi.abs());
-        (-m, m)
-    } else if c == Cmap::Gray && lo >= 0.0 {
-        (0.0, hi.max(1e-300))
-    } else {
-        (lo, hi)
-    };
     let pupil = v["mode"].as_str() == Some("pupil");
     let (xl, yl) = if pupil {
         (tr("Pupil x"), tr("Pupil y"))
     } else {
         ("x [mm]", "y [mm]")
     };
-    let h = fig_height(ui, 8.0);
+    let [lo, hi] = im.range;
+    let (c, h) = (im.colors, fig_height(ui, 8.0));
+    let g = Grid {
+        w: im.w,
+        h: im.h,
+        v: im.values,
+        extent: im.extent,
+    };
     heatmap(ui, ("ifr", salt), &g, c, lo, hi, (xl, yl, &q), h);
     true
 }
@@ -630,70 +564,3 @@ pub fn interference_view(
 #[cfg(test)]
 #[path = "figures_tests.rs"]
 mod tests;
-
-/// 像の模擬の像（検出器の画素、1 で白。グレーは値も読める、RGB はそのまま色に）
-fn image_sim(ui: &mut Ui, id: u64, gen: u64, v: &Value) -> bool {
-    let (w, h) = (
-        v["width"].as_u64().unwrap_or(0) as usize,
-        v["height"].as_u64().unwrap_or(0) as usize,
-    );
-    let ch: Vec<Vec<f64>> = v["image"]
-        .as_array()
-        .map(|a| a.iter().map(f64s).collect())
-        .unwrap_or_default();
-    if w == 0 || ch.is_empty() || ch.iter().any(|c| c.len() != w * h) {
-        return false;
-    }
-    let px = v["pixel"].as_f64().unwrap_or(1.0);
-    let c = f64s(&v["center"]);
-    let (cx, cy) = (
-        c.first().copied().unwrap_or(0.0),
-        c.get(1).copied().unwrap_or(0.0),
-    );
-    let (hw, hh) = (w as f64 * px / 2.0, h as f64 * px / 2.0);
-    let extent = [cx - hw, cx + hw, cy - hh, cy + hh];
-    let height = (ui.available_height() * 0.8).clamp(200.0, 720.0);
-    if ch.len() == 1 {
-        let g = Grid {
-            w,
-            h,
-            v: ch[0].clone(),
-            extent,
-        };
-        heatmap(
-            ui,
-            ("image-sim", id),
-            &g,
-            Cmap::Gray,
-            0.0,
-            1.0,
-            ("x", "y", tr("Brightness")),
-            height,
-        );
-        return true;
-    }
-    let tex = memo(ui, ("image-sim-rgb", id), gen, || {
-        let u = |x: f64| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
-        let pixels = (0..w * h)
-            .map(|k| Color32::from_rgb(u(ch[0][k]), u(ch[1][k]), u(ch[2][k])))
-            .collect();
-        ui.ctx().load_texture(
-            format!("image-sim-{id}"),
-            ColorImage::new([w, h], pixels),
-            TextureOptions::NEAREST,
-        )
-    });
-    let plot = Plot::new(("image-sim-plot", id))
-        .data_aspect(1.0)
-        .height(height)
-        .show_grid(false);
-    crate::plot_tools::nav(ui, plot, false, |p| {
-        p.image(PlotImage::new(
-            "",
-            tex.id(),
-            PlotPoint::new(cx, cy),
-            [(2.0 * hw) as f32, (2.0 * hh) as f32],
-        ));
-    });
-    true
-}

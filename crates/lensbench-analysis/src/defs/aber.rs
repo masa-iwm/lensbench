@@ -2,6 +2,7 @@
 //!
 //! 計算は評価関数の演算子と同じ（[`crate::aber`]・`lensbench_core::seidel`）。波長を省くと波長ごとに（重み付きの多色ではない）。
 
+use super::figs_pol;
 use lensbench_core::seidel::{self, DistComp};
 use lensbench_core::system::FieldType;
 use lensbench_core::{Error, FieldSel, Result, System};
@@ -757,6 +758,7 @@ pub(super) struct GridDistortion;
 impl Analysis for GridDistortion {
     type Params = GridParams;
     type Output = GridOut;
+    figure_fns!(GridOut, figs_pol::grid_distortion);
     fn meta(&self) -> Meta {
         Meta {
             name: "grid-distortion",
