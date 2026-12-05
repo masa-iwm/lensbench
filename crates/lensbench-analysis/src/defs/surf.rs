@@ -457,6 +457,18 @@ fn zern_fit(ev: &Eval<'_>, p: &SurfShapeParams) -> [f64; 4] {
 pub(super) struct SurfaceMap;
 
 impl Analysis for SurfaceMap {
+    fn axes(&self) -> &'static [crate::compare::AxisKey] {
+        &[
+            crate::compare::AxisKey {
+                key: "x",
+                rerun: crate::compare::Rerun::No,
+            },
+            crate::compare::AxisKey {
+                key: "y",
+                rerun: crate::compare::Rerun::No,
+            },
+        ]
+    }
     type Params = SurfaceMapParams;
     type Output = SurfaceMapOut;
     figure_fns!(SurfaceMapOut, figs_map::surface_map);
@@ -521,6 +533,18 @@ impl Analysis for SurfaceMap {
 pub(super) struct SurfaceSection;
 
 impl Analysis for SurfaceSection {
+    fn axes(&self) -> &'static [crate::compare::AxisKey] {
+        &[
+            crate::compare::AxisKey {
+                key: "s",
+                rerun: crate::compare::Rerun::No,
+            },
+            crate::compare::AxisKey {
+                key: "x",
+                rerun: crate::compare::Rerun::No,
+            },
+        ]
+    }
     type Params = SurfaceSectionParams;
     type Output = SurfaceSectionOut;
     figure_fns!(SurfaceSectionOut, figs_map::surface_section);
@@ -633,6 +657,12 @@ pub struct SagTableOut {
 pub(super) struct SagTable;
 
 impl Analysis for SagTable {
+    fn axes(&self) -> &'static [crate::compare::AxisKey] {
+        &[crate::compare::AxisKey {
+            key: "y",
+            rerun: crate::compare::Rerun::No,
+        }]
+    }
     type Params = SagTableParams;
     type Output = SagTableOut;
     figure_fns!(SagTableOut, figs_map::sag_table);

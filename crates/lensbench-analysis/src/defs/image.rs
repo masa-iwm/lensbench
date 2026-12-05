@@ -782,6 +782,18 @@ pub struct SurfaceMtfOut {
 pub(super) struct SurfaceMtf;
 
 impl Analysis for SurfaceMtf {
+    fn axes(&self) -> &'static [crate::compare::AxisKey] {
+        &[
+            crate::compare::AxisKey {
+                key: "fx",
+                rerun: crate::compare::Rerun::No,
+            },
+            crate::compare::AxisKey {
+                key: "fy",
+                rerun: crate::compare::Rerun::No,
+            },
+        ]
+    }
     type Params = SurfaceMtfParams;
     type Output = SurfaceMtfOut;
     figure_fns!(SurfaceMtfOut, figs_map::surface_mtf);

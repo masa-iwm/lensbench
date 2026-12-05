@@ -374,7 +374,7 @@ pub fn run_other(
     let mut v = run(&a.params)?;
     // 横軸（周波数など）を自動で決める解析は、相手を今の横軸で計算し直す（差を補間でなく同じ点どうしで）
     let given = a.params.as_object().cloned().unwrap_or_default();
-    if let Some(extra) = lensbench_analysis::compare::align_params(now, &v, &def.params(), &given) {
+    if let Some(extra) = lensbench_analysis::compare::align_params(now, &v, def.axes(), &given) {
         let mut p = given;
         p.extend(extra);
         v = run(&Value::Object(p))?;
@@ -384,7 +384,11 @@ pub fn run_other(
 
 /// 結果の注意（warnings・notes）を標準エラーに出し（相手の注意は名前を付けて）、相手があれば相手の値と差を並べた結果
 /// （[`lensbench_analysis::compare::merge`]）
-pub fn say_and_merge(out: Value, other: Option<&(lensbench_core::System, Value, String)>) -> Value {
+pub fn say_and_merge(
+    out: Value,
+    other: Option<&(lensbench_core::System, Value, String)>,
+    axes: &[lensbench_analysis::compare::AxisKey],
+) -> Value {
     let say = |v: &Value, who: Option<&str>| {
         for k in ["warnings", "notes"] {
             for w in v[k]
@@ -405,7 +409,7 @@ pub fn say_and_merge(out: Value, other: Option<&(lensbench_core::System, Value, 
     match other {
         Some((_, v, n)) => {
             say(v, Some(n));
-            lensbench_analysis::compare::merge(&out, v, n)
+            lensbench_analysis::compare::merge(&out, v, n, axes)
         }
         None => out,
     }

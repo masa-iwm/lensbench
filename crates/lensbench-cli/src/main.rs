@@ -749,7 +749,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                 analysis_cmd::write_plot(&*def, &s, &out, o, p)?;
             }
             // 注意は結果の warnings・notes にも入る。コマンドラインでは標準エラーにも出す（serve は serve_analyze を通る）
-            let out = analysis_cmd::say_and_merge(out, other.as_ref());
+            let out = analysis_cmd::say_and_merge(out, other.as_ref(), def.axes());
             (a.c.json, out)
         }
         Cmd::Zoom(a) => (a.json, search_cmd::zoom(&a)?),

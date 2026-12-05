@@ -256,6 +256,12 @@ fn diff_limit_curve(
 pub(super) struct Mtf;
 
 impl Analysis for Mtf {
+    fn axes(&self) -> &'static [crate::compare::AxisKey] {
+        &[crate::compare::AxisKey {
+            key: "freqs",
+            rerun: crate::compare::Rerun::Points("freqs"),
+        }]
+    }
     type Params = MtfParams;
     type Output = MtfOut;
     figure_fns!(MtfOut, |o: &MtfOut, fx| figs::mtf(
@@ -1123,6 +1129,12 @@ pub struct GeoMtfOut {
 pub(super) struct GeoMtf;
 
 impl Analysis for GeoMtf {
+    fn axes(&self) -> &'static [crate::compare::AxisKey] {
+        &[crate::compare::AxisKey {
+            key: "freqs",
+            rerun: crate::compare::Rerun::Points("freqs"),
+        }]
+    }
     type Params = GeoMtfParams;
     type Output = GeoMtfOut;
     figure_fns!(GeoMtfOut, |o: &GeoMtfOut, fx| figs::mtf(
@@ -1234,6 +1246,12 @@ impl Default for HuygensMtfParams {
 pub(super) struct HuygensMtf;
 
 impl Analysis for HuygensMtf {
+    fn axes(&self) -> &'static [crate::compare::AxisKey] {
+        &[crate::compare::AxisKey {
+            key: "freqs",
+            rerun: crate::compare::Rerun::Points("freqs"),
+        }]
+    }
     type Params = HuygensMtfParams;
     type Output = MtfOut;
     figure_fns!(MtfOut, |o: &MtfOut, fx| figs::mtf(

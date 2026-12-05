@@ -164,6 +164,12 @@ pub struct EncircledOut {
 pub(super) struct Encircled;
 
 impl Analysis for Encircled {
+    fn axes(&self) -> &'static [crate::compare::AxisKey] {
+        &[crate::compare::AxisKey {
+            key: "size",
+            rerun: crate::compare::Rerun::Max("max"),
+        }]
+    }
     type Params = EncircledParams;
     type Output = EncircledOut;
     figure_fns!(EncircledOut, figs::encircled);
@@ -494,6 +500,12 @@ pub struct LineSpreadOut {
 pub(super) struct LineSpread;
 
 impl Analysis for LineSpread {
+    fn axes(&self) -> &'static [crate::compare::AxisKey] {
+        &[crate::compare::AxisKey {
+            key: "position",
+            rerun: crate::compare::Rerun::Max("max"),
+        }]
+    }
     type Params = LineSpreadParams;
     type Output = LineSpreadOut;
     figure_fns!(LineSpreadOut, figs::line_spread);

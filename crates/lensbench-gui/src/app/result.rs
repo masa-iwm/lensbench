@@ -147,7 +147,10 @@ impl Core {
                 h.finish()
             };
             Some(figures::memo(ui, ("cmp-json", id), key, || {
-                lensbench_analysis::compare::merge(v, cv, &cname)
+                let axes = lensbench_engine::analyses()
+                    .get(&cfg.cmd)
+                    .map_or(&[][..], |d| d.axes());
+                lensbench_analysis::compare::merge(v, cv, &cname, axes)
             }))
         });
         let shown: &Value = merged.as_deref().unwrap_or(v);

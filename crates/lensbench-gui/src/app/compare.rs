@@ -84,7 +84,7 @@ impl Core {
                     (Some(m), Some(def), Some(g))
                         if c.extra.as_ref().is_none_or(|e| e.0 != gen) =>
                     {
-                        lensbench_analysis::compare::align_params(m, &v, &def.params(), g)
+                        lensbench_analysis::compare::align_params(m, &v, def.axes(), g)
                     }
                     _ => None,
                 };

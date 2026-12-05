@@ -150,6 +150,11 @@ pub trait Analysis: Send + Sync + 'static {
     /// 図に要る設定を足す（波面の格子など。利用者が与えた鍵はそのまま）。図を描く呼び手（GUI・`--plot`・
     /// レポート）が解析の前に呼ぶ
     fn figure_params(&self, _p: &mut serde_json::Map<String, Value>) {}
+    /// 解析が自動で決める横軸の結果の鍵（MTF の周波数など）と、相手を今の横軸で計算し直す引数。比べる相手との差
+    /// （[`crate::compare::merge`]）は、ここに挙げた鍵だけを横軸とみなし、違えば相手を今の横軸で読んで引く
+    fn axes(&self) -> &'static [crate::compare::AxisKey] {
+        &[]
+    }
 }
 
 /// 設定 params で解析し、結果の JSON に図の記述（`figure`、図の無い解析・読めない結果は null）を足す。
@@ -346,6 +351,10 @@ pub trait DynAnalysis: Send + Sync {
     }
     /// 図に要る設定を足す（[`Analysis::figure_params`]）
     fn figure_params(&self, _p: &mut serde_json::Map<String, Value>) {}
+    /// 横軸の鍵（[`Analysis::axes`]）
+    fn axes(&self) -> &'static [crate::compare::AxisKey] {
+        &[]
+    }
 }
 
 /// 型のままの解析の結果（[`DynAnalysis::run_typed`]）。同じプロセスの呼び手は [`Typed::get`] で結果の型
@@ -462,6 +471,9 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
     }
     fn figure_params(&self, p: &mut serde_json::Map<String, Value>) {
         self.0.figure_params(p)
+    }
+    fn axes(&self) -> &'static [crate::compare::AxisKey] {
+        self.0.axes()
     }
     fn figure(&self, out: &Typed, fx: &FigureCx) -> Option<Figure> {
         match out.get::<A::Output>() {

@@ -477,7 +477,7 @@ fn compare_gives_difference_maps_and_table_columns() {
     let zk = add_compared(&mut h, "zernike", second);
     let theirs = wait_compare(&mut h, zk);
     let mine = h.state().c.d.results[&zk].value.clone().unwrap();
-    let m = lensbench_analysis::compare::merge(&mine, &theirs, "B");
+    let m = lensbench_analysis::compare::merge(&mine, &theirs, "B", &[]);
     let row = &m["zernike"][0];
     let (ca, cb, cd) = (
         row["coef"].as_array().unwrap(),
@@ -551,7 +551,8 @@ fn compare_asks_the_other_on_this_axis() {
     };
     let (a, b) = (f(&mine, 1), f(&theirs, 1));
     assert!(a.iter().all(|x| b.contains(x)), "{a:?} {b:?}");
-    let m = lensbench_analysis::compare::merge(&mine, &theirs, "B");
+    let axes = lensbench_engine::analyses().get("mtf").unwrap().axes();
+    let m = lensbench_analysis::compare::merge(&mine, &theirs, "B", axes);
     let d = m["mtf"][1]["tangential_diff"].as_array().unwrap();
     assert_eq!(d.len(), a.len());
     assert!(d.iter().all(Value::is_number));
