@@ -470,7 +470,7 @@ impl Sheet for McSheet<'_> {
             self.act(Act::Current(st.clone()));
         }
         let Some(n) = st else { return };
-        resp.context_menu(|ui| {
+        crate::widgets::menu::context_menu(resp, |ui| {
             let item = |ui: &mut Ui, label: &str, a: Act| {
                 if ui.button(label).clicked() {
                     self.act(a);

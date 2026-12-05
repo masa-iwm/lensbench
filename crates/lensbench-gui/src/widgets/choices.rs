@@ -63,7 +63,7 @@ impl<'a> Choices<'a> {
                     let row_h = row_height(ui);
                     let mut sa = egui::ScrollArea::vertical()
                         .id_salt("choices_scroll")
-                        .max_height(self.max_height)
+                        .max_height(self.max_height.min(super::menu::list_height(ui)))
                         .auto_shrink([false, true]);
                     if let Some(k) = self.scroll_to {
                         sa = sa.vertical_scroll_offset(scroll_offset(k, row_h, self.max_height));

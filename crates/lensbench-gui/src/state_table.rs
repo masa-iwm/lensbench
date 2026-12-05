@@ -986,7 +986,7 @@ fn remove_row(c: &mut Combo, view: &mut View, it: &Item, now: FaceNow) {
 fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bool {
     let add: std::cell::RefCell<Option<Item>> = Default::default();
     let comment = std::cell::Cell::new(false);
-    ui.menu_button(tr("+ Row"), |ui| {
+    crate::widgets::menu::menu_button(ui, tr("+ Row"), |ui| {
         // 表にある行（欄を開いているときだけ求める）
         let shown = items(c, false, &view.pinned);
         // まだ表に無い行の欄（押すとその行を足す）
@@ -1004,7 +1004,7 @@ fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bo
             tr("Other system values"),
         ];
         for (g, name) in groups.into_iter().enumerate() {
-            ui.menu_button(name, |ui| {
+            crate::widgets::menu::menu_button(ui, name, |ui| {
                 for q in sys.iter().filter(|q| q.group() == g) {
                     pick(ui, Item::Sys(*q), q.label());
                 }
@@ -1029,7 +1029,7 @@ fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bo
         }
         for l in &locs {
             let Some(p) = c.get(l) else { continue };
-            ui.menu_button(el_name(c, l), |ui| {
+            crate::widgets::menu::menu_button(ui, el_name(c, l), |ui| {
                 if p.kind.has_on() {
                     pick(ui, Item::On(l.clone()), tr("ON / OFF").into());
                 }
@@ -1120,14 +1120,14 @@ fn face_menu(ui: &mut Ui, l: &Loc, now: FaceNow, view: &mut View, add: &mut dyn 
             ),
             None => trf("Surface {}", &[&(i + 1)]),
         };
-        ui.menu_button(label, |ui| fields(ui, i, add));
+        crate::widgets::menu::menu_button(ui, label, |ui| fields(ui, i, add));
     }
     // 座標ブレーク（座標ブレークだけを数えた番号）: 無視と偏心・傾き
     let ncb = (0..999)
         .take_while(|&i| now(&face(i, &format!("{CB_FIELD}cb"), None)).is_some())
         .count();
     for i in 0..ncb {
-        ui.menu_button(trf("Coordinate break {}", &[&(i + 1)]), |ui| {
+        crate::widgets::menu::menu_button(ui, trf("Coordinate break {}", &[&(i + 1)]), |ui| {
             let ign = format!("{CB_FIELD}ignore");
             if ui.button(field_label(&ign, None)).clicked() {
                 add(face(i, &ign, None));
@@ -1419,9 +1419,9 @@ fn pick_menu(
             }
         }
     };
-    ui.menu_button(tr("Pick up from"), |ui| confs(ui, ""));
+    crate::widgets::menu::menu_button(ui, tr("Pick up from"), |ui| confs(ui, ""));
     if !rows.is_empty() {
-        ui.menu_button(tr("Pick up from another row"), |ui| {
+        crate::widgets::menu::menu_button(ui, tr("Pick up from another row"), |ui| {
             egui::ScrollArea::vertical()
                 .max_height(360.0)
                 .show(ui, |ui| {
@@ -1432,7 +1432,7 @@ fn pick_menu(
                         } else {
                             RichText::new(label)
                         };
-                        ui.menu_button(label, |ui| confs(ui, key));
+                        crate::widgets::menu::menu_button(ui, label, |ui| confs(ui, key));
                     }
                 });
         });

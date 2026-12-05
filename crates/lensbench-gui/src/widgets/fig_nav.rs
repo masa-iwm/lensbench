@@ -162,7 +162,7 @@ pub(super) fn paint_hint(ui: &Ui, resp: &Response) {
 
 /// 右クリックのメニュー。全体・戻る・進む・画像を写す・保存するはここで、軸の範囲とデータは描く側へ返す
 pub(super) fn context_menu(resp: &Response, opts: NavOpts, out: &mut PanZoom) {
-    resp.context_menu(|ui| {
+    crate::widgets::menu::context_menu(resp, |ui| {
         if ui.button(tr("Fit all")).clicked() {
             out.reset = true;
             ui.close();

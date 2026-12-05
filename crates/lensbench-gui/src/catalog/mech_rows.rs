@@ -276,7 +276,7 @@ pub(super) fn candidates(
 
 /// 「品を変える…」: 置く所・保持・座・つなぎ・反転は残し、カタログのファイルと品番だけ替える（Ctrl+Z で戻る）
 fn change_ui(ui: &mut Ui, m: &mut MechPick, lenses: &[LensRow], held: Option<f64>) {
-    ui.menu_button(tr("Change item…"), |ui| {
+    crate::widgets::menu::menu_button(ui, tr("Change item…"), |ui| {
         let cands = candidates(m, lenses, held);
         if cands.is_empty() {
             ui.weak(tr("No other part of the same kind in the catalogs"));

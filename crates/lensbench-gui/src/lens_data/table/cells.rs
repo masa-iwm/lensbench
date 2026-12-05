@@ -52,7 +52,7 @@ pub(super) fn num_cell(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
     if resp.double_clicked() {
         out.fx.detail = true;
     }
-    resp.context_menu(|ui| {
+    crate::widgets::menu::context_menu(&resp, |ui| {
         let m = v.row_menu(ui, &mut st.menu, c, j);
         out.fx.merge(m);
     });
@@ -83,7 +83,7 @@ pub(super) fn block_cell(
         click_to(st, j, col, v.shift_down, keep);
     }
     if fold.is_none() {
-        cell.context_menu(|ui| {
+        crate::widgets::menu::context_menu(&cell, |ui| {
             let m = v.row_menu(ui, &mut st.menu, c, j);
             out.fx.merge(m);
         });
@@ -131,7 +131,7 @@ pub(super) fn block_cell(
                 .on_hover_text(hint);
             // 群の名前の右クリック: 群を解除
             if c.groups.iter().any(|g| g.0 == b.name) {
-                r.context_menu(|ui| {
+                crate::widgets::menu::context_menu(&r, |ui| {
                     if ui.button(trf("Ungroup {}", &[&b.name])).clicked() {
                         out.acts.push(Act::Ungroup(b.name.clone()));
                         ui.close();
@@ -561,7 +561,7 @@ fn value_cell(
             None => out.start = Some((j, col, None)),
         }
     }
-    resp.context_menu(|ui| {
+    crate::widgets::menu::context_menu(&resp, |ui| {
         if ro.is_none() {
             out.fx.acts.extend(override_item(ui, c, j, col));
             out.fx.acts.extend(cell_menu(

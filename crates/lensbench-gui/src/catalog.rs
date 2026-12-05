@@ -264,7 +264,7 @@ fn link_button(ui: &mut Ui, url: &str) {
     if b.clicked() {
         ui.ctx().open_url(egui::OpenUrl::new_tab(url));
     }
-    b.context_menu(|ui| {
+    crate::widgets::menu::context_menu(&b, |ui| {
         if ui.button(tr("Copy link")).clicked() {
             ui.ctx().copy_text(url.to_string());
             ui.close();
@@ -1167,7 +1167,7 @@ impl Browser {
                     ui.set_min_height(24.0);
                     ui.label(trf("{} / {} lenses", &[&idx.len(), &self.lenses.len()]));
                     let hide = &mut self.lens_hide;
-                    ui.menu_button(tr("Columns…"), |ui| {
+                    crate::widgets::menu::menu_button(ui, tr("Columns…"), |ui| {
                         for c in LensCol::ALL {
                             let mut on = !hide.iter().any(|h| h == c.key());
                             let resp = ui.add_enabled(
@@ -1226,7 +1226,7 @@ impl Browser {
                     self.fit_ui(ui, doc, r);
                     let specs = r.specs();
                     if !specs.is_empty() || !r.description.is_empty() {
-                        ui.menu_button(tr("Specs…"), |ui| spec_table(ui, r));
+                        crate::widgets::menu::menu_button(ui, tr("Specs…"), |ui| spec_table(ui, r));
                     }
                     link_button(ui, &r.url);
                     self.cad.poll();
@@ -1412,7 +1412,7 @@ impl Browser {
         }
         let mut add = None;
         let mut filter = false;
-        ui.menu_button(trf("Fitting mechanical parts ({})…", &[&fit.len()]), |ui| {
+        crate::widgets::menu::menu_button(ui, trf("Fitting mechanical parts ({})…", &[&fit.len()]), |ui| {
             if ui
                 .button(tr("🔍 Show only these in the list"))
                 .on_hover_text(tr("Show only the mechanics this item fits (remove the filter with ✖ next to the fields)"))

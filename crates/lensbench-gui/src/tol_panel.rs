@@ -727,7 +727,7 @@ fn tol_ui(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands, weak: egui::Color32) {
         };
         sheet::show(ui, "tol_lenses", &mut p.lens_sheet, &mut ls);
     }
-    ui.menu_button(tr("Add lens"), |ui| {
+    crate::widgets::menu::menu_button(ui, tr("Add lens"), |ui| {
         for u in &c.units {
             if ui.button(u).clicked() {
                 p.lenses.push(LensRow {
@@ -752,7 +752,7 @@ fn tol_ui(ui: &mut Ui, p: &mut TolPanel, c: &op::Cands, weak: egui::Color32) {
         };
         sheet::show(ui, "tol_groups", &mut p.group_sheet, &mut gs);
     }
-    ui.menu_button(tr("Add group"), |ui| {
+    crate::widgets::menu::menu_button(ui, tr("Add group"), |ui| {
         for u in &c.units {
             if ui.button(u).clicked() {
                 p.groups.push(GroupRow {

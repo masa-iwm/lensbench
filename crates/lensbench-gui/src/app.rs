@@ -1449,15 +1449,15 @@ impl TabViewer for Viewer<'_> {
     }
 
     fn add_popup(&mut self, ui: &mut Ui, path: egui_dock::NodePath) {
-        let (surface, node) = (path.surface, path.node);
         ui.set_min_width(160.0);
         if let Some(k) = menus::add_list(ui) {
-            self.added.push((surface, node, k));
+            self.added.push((path.surface, path.node, k));
         }
     }
 
+    /// どのパネルも窓に入らなければ縦に送る（残りの高さを使う図・表は入る間は送りが出ない）
     fn scroll_bars(&self, _tab: &Pane) -> [bool; 2] {
-        [false, false]
+        [false, true]
     }
 }
 

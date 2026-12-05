@@ -17,7 +17,7 @@ pub(super) enum ResOut {
 pub(super) fn copy_menu(ui: &mut Ui, v: &Value, fig: bool) -> bool {
     use crate::export_table::{delimited, tables};
     let mut shot = false;
-    ui.menu_button(tr("Copy ▼"), |ui| {
+    crate::widgets::menu::menu_button(ui, tr("Copy ▼"), |ui| {
         if fig && ui.button(tr("Figure as image")).clicked() {
             shot = true;
             ui.close();
@@ -49,7 +49,7 @@ pub(super) fn copy_menu(ui: &mut Ui, v: &Value, fig: bool) -> bool {
 pub(super) fn result_export_menu(ui: &mut Ui, cmd: &str, v: &Value, fig: bool) -> Option<ResOut> {
     use crate::export_table::{delimited, tables};
     let mut out = copy_menu(ui, v, fig).then_some(ResOut::Shot(true));
-    ui.menu_button(tr("Save ▼"), |ui| {
+    crate::widgets::menu::menu_button(ui, tr("Save ▼"), |ui| {
         for (label, ext) in [(tr("JSON…"), "json"), (tr("CSV…"), "csv")] {
             if ui.button(label).clicked() {
                 ui.close();
@@ -101,7 +101,7 @@ pub(super) fn layout_export_menu(ui: &mut Ui) -> Option<Option<&'static str>> {
     #[cfg(target_arch = "wasm32")]
     {
         let mut pick = None;
-        ui.menu_button(tr("Export…"), |ui| {
+        crate::widgets::menu::menu_button(ui, tr("Export…"), |ui| {
             for (name, ext) in LAYOUT_EXPORT_FORMATS {
                 if ui.button(name).clicked() {
                     pick = Some(Some(ext));

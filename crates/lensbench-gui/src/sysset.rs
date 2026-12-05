@@ -381,7 +381,7 @@ fn glass_catalogs_ui(ui: &mut Ui, c: &mut Combo, cats: &[String], weak: Color32)
             .filter(|x| !c.glass_catalogs.iter().any(|y| y.eq_ignore_ascii_case(x)))
             .collect();
         if !rest.is_empty() {
-            ui.menu_button(tr("+ Add"), |ui| {
+            crate::widgets::menu::menu_button(ui, tr("+ Add"), |ui| {
                 for x in rest {
                     if ui.button(x.as_str()).clicked() {
                         c.glass_catalogs.push(x.clone());

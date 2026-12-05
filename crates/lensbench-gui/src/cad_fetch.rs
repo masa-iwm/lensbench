@@ -360,7 +360,7 @@ impl CadFetcher {
                             ],
                         ))
                         .on_hover_text(tr("Right-click to copy the path"));
-                    l.context_menu(|ui| {
+                    crate::widgets::menu::context_menu(&l, |ui| {
                         if ui.button(tr("Copy path")).clicked() {
                             ui.ctx().copy_text(path.to_string());
                             ui.close();

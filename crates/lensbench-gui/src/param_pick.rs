@@ -435,7 +435,7 @@ pub(crate) fn menu(ui: &mut Ui, sys: &Sys, set: Set) -> Option<String> {
     };
     if let Set::Swap { gaps } = set {
         if !gaps.is_empty() {
-            ui.menu_button(tr("Gap"), |ui| {
+            crate::widgets::menu::menu_button(ui, tr("Gap"), |ui| {
                 for (id, d) in gaps {
                     let n = format!("{id}.t");
                     pick(ui, &n, format!("{n}  {d}"));
@@ -451,7 +451,7 @@ pub(crate) fn menu(ui: &mut Ui, sys: &Sys, set: Set) -> Option<String> {
     }
     let any_surf = (0..sys.surfs.len()).any(|j| !surf_kinds(sys, j, set).is_empty());
     if any_surf {
-        ui.menu_button(tr("Surface"), |ui| {
+        crate::widgets::menu::menu_button(ui, tr("Surface"), |ui| {
             egui::ScrollArea::vertical()
                 .max_height(400.0)
                 .show(ui, |ui| {
@@ -465,7 +465,7 @@ pub(crate) fn menu(ui: &mut Ui, sys: &Sys, set: Set) -> Option<String> {
                         } else {
                             format!("{j}  {typ}  {comment}")
                         };
-                        ui.menu_button(label, |ui| {
+                        crate::widgets::menu::menu_button(ui, label, |ui| {
                             egui::ScrollArea::vertical()
                                 .max_height(400.0)
                                 .show(ui, |ui| {
@@ -482,9 +482,9 @@ pub(crate) fn menu(ui: &mut Ui, sys: &Sys, set: Set) -> Option<String> {
     let uk = unit_kinds(set);
     if !uk.is_empty() {
         ui.add_enabled_ui(!sys.units.is_empty(), |ui| {
-            ui.menu_button(tr("Lenses / groups"), |ui| {
+            crate::widgets::menu::menu_button(ui, tr("Lenses / groups"), |ui| {
                 for u in &sys.units {
-                    ui.menu_button(u, |ui| {
+                    crate::widgets::menu::menu_button(ui, u, |ui| {
                         for k in uk {
                             let n = format!("{u}.{k}");
                             pick(ui, &n, format!("{k}  {}", param_desc(&n)));
@@ -495,14 +495,14 @@ pub(crate) fn menu(ui: &mut Ui, sys: &Sys, set: Set) -> Option<String> {
         });
     }
     if matches!(set, Set::Any) {
-        ui.menu_button(tr("object position"), |ui| {
+        crate::widgets::menu::menu_button(ui, tr("object position"), |ui| {
             for n in ["objx", "objy"] {
                 pick(ui, n, format!("{n}  {}", param_desc(n)));
             }
         });
     }
     if matches!(set, Set::Any) && sys.waves > 0 {
-        ui.menu_button(tr("Wavelengths"), |ui| {
+        crate::widgets::menu::menu_button(ui, tr("Wavelengths"), |ui| {
             for i in 1..=sys.waves {
                 let n = format!("wave{i}");
                 pick(ui, &n, format!("{n}  {}", param_desc(&n)));
@@ -514,7 +514,7 @@ pub(crate) fn menu(ui: &mut Ui, sys: &Sys, set: Set) -> Option<String> {
 
 /// 階層で選ぶ […] ボタン。選んだ名前を返す
 pub(crate) fn menu_button(ui: &mut Ui, sys: &Sys, set: Set, hover: &str) -> Option<String> {
-    let r = ui.menu_button("…", |ui| menu(ui, sys, set));
+    let r = crate::widgets::menu::menu_button(ui, "…", |ui| menu(ui, sys, set));
     r.response.on_hover_text(hover);
     r.inner.flatten()
 }

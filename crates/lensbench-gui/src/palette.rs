@@ -126,7 +126,7 @@ impl Palette {
                     }
                     ui.separator();
                     egui::ScrollArea::vertical()
-                        .max_height(360.0)
+                        .max_height(360f32.min(crate::widgets::menu::list_height(ui)))
                         .show(ui, |ui| {
                             if hits.is_empty() {
                                 ui.weak(tr("Nothing found"));

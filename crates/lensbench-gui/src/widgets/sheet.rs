@@ -650,7 +650,9 @@ fn table(
                                 .flatten();
                             st.select_rows(r0, r, m);
                         }
-                        resp.context_menu(|ui| row_menu(ui, st, sh, out, r));
+                        crate::widgets::menu::context_menu(&resp, |ui| {
+                            row_menu(ui, st, sh, out, r)
+                        });
                     });
                     for c in 0..m {
                         row.col(|ui| cell_ui(ui, st, sh, out, r, c, weak, accent, shift));
@@ -895,7 +897,7 @@ fn cell_ui(
     if resp.double_clicked() || (resp.clicked() && on_arrow) {
         out.start = Some((r, c, None));
     }
-    resp.context_menu(|ui| {
+    crate::widgets::menu::context_menu(&resp, |ui| {
         sh.cell_menu(ui, r, c);
         if cell.ro.is_none() {
             if ui.button(tr("Edit")).clicked() {

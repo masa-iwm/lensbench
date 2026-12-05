@@ -360,7 +360,7 @@ impl App {
 
     /// 上の帯の「File」メニュー
     fn file_menu(&mut self, ctx: &egui::Context, ui: &mut Ui, cmd: &mut Option<Msg>) {
-        ui.menu_button(tr("File"), |ui| {
+        crate::widgets::menu::menu_button(ui, tr("File"), |ui| {
             if ui.button(tr("New (Ctrl+N)")).clicked() {
                 ui.close();
                 *cmd = Some(Msg::New);
@@ -370,48 +370,47 @@ impl App {
                 *cmd = Some(Msg::Open);
             }
             if !self.c.samples.is_empty() {
-                ui.menu_button(tr("Samples"), |ui| {
-                    // 見本が多く、窓の下を超えた分は送って選ぶ
-                    egui::ScrollArea::vertical()
-                        .max_height(menu_height(ui))
-                        .show(ui, |ui| {
-                    // 組合せ・プロジェクト・.zmx の系の間に区切り
-                    let group = |f: &str| {
-                        if f.contains("/examples/combos/") {
-                            0
-                        } else if f.ends_with(".json") {
-                            1
-                        } else {
-                            2
-                        }
-                    };
-                    let mut last = None;
-                    for f in &self.c.samples {
-                        let g = group(f);
-                        if last.is_some_and(|l| l != g) {
-                            ui.separator();
-                        }
-                        if last != Some(g) && g == 0 {
-                            ui.weak(tr("Combinations (open as a combination)"));
-                        }
-                        last = Some(g);
-                        let name = sample_name(f);
-                        if ui.button(name).on_hover_text(f).clicked() {
-                            ui.close();
-                            *cmd = Some(Msg::OpenFile(PathBuf::from(f)));
+                crate::widgets::menu::menu_button(ui, tr("Samples"), |ui| {
+                    // 見本が多く、窓の下を超えた分は送って選ぶ（menu_button が送る）
+                    {
+                        // 組合せ・プロジェクト・.zmx の系の間に区切り
+                        let group = |f: &str| {
+                            if f.contains("/examples/combos/") {
+                                0
+                            } else if f.ends_with(".json") {
+                                1
+                            } else {
+                                2
+                            }
+                        };
+                        let mut last = None;
+                        for f in &self.c.samples {
+                            let g = group(f);
+                            if last.is_some_and(|l| l != g) {
+                                ui.separator();
+                            }
+                            if last != Some(g) && g == 0 {
+                                ui.weak(tr("Combinations (open as a combination)"));
+                            }
+                            last = Some(g);
+                            let name = sample_name(f);
+                            if ui.button(name).on_hover_text(f).clicked() {
+                                ui.close();
+                                *cmd = Some(Msg::OpenFile(PathBuf::from(f)));
+                            }
                         }
                     }
-                        });
                 });
             }
-            ui.menu_button(tr("Recent files"), |ui| {
+            crate::widgets::menu::menu_button(ui, tr("Recent files"), |ui| {
                 if self.c.s.recent.is_empty() {
                     ui.label(tr("(none)"));
                 }
                 // 親のフォルダとファイルの名前だけを 1 行で出し、フルパスはホバーで（フルパスはメニューの幅で
                 // 区切りごとに折れて縦に長くなる）
                 for f in &self.c.s.recent {
-                    let b = egui::Button::new(recent_label(f)).wrap_mode(egui::TextWrapMode::Extend);
+                    let b =
+                        egui::Button::new(recent_label(f)).wrap_mode(egui::TextWrapMode::Extend);
                     if ui.add(b).on_hover_text(f).clicked() {
                         ui.close();
                         *cmd = Some(Msg::OpenFile(PathBuf::from(f)));
@@ -506,10 +505,7 @@ impl App {
                 *cmd = Some(Msg::Save(false));
             }
             if ui
-                .add_enabled(
-                    can_save,
-                    egui::Button::new(tr("Save As… (Ctrl+Shift+S)")),
-                )
+                .add_enabled(can_save, egui::Button::new(tr("Save As… (Ctrl+Shift+S)")))
                 .clicked()
             {
                 ui.close();
@@ -607,7 +603,7 @@ impl App {
 
     /// 上の帯の「Edit」メニュー
     fn edit_menu(&mut self, ui: &mut Ui, cmd: &mut Option<Msg>) {
-        ui.menu_button(tr("Edit"), |ui| {
+        crate::widgets::menu::menu_button(ui, tr("Edit"), |ui| {
             let (u, r) = (self.c.can_undo(true), self.c.can_undo(false));
             if ui
                 .add_enabled(u, egui::Button::new(tr("Undo (Ctrl+Z)")))
@@ -627,26 +623,28 @@ impl App {
             for (back, title) in [(true, tr("Undo up to")), (false, tr("Redo up to"))] {
                 let list = self.c.undo_list(back);
                 ui.add_enabled_ui(!list.is_empty(), |ui| {
-                    ui.menu_button(title, |ui| {
-                        egui::ScrollArea::vertical().max_height(400.0).show(ui, |ui| {
-                            for (i, l) in list.iter().enumerate() {
-                                // 文書を替えた段（新規・開く）の前で区切る（その先は前の文書）
-                                if l.doc && i > 0 {
-                                    ui.separator();
+                    crate::widgets::menu::menu_button(ui, title, |ui| {
+                        egui::ScrollArea::vertical()
+                            .max_height(400.0)
+                            .show(ui, |ui| {
+                                for (i, l) in list.iter().enumerate() {
+                                    // 文書を替えた段（新規・開く）の前で区切る（その先は前の文書）
+                                    if l.doc && i > 0 {
+                                        ui.separator();
+                                    }
+                                    let label = format!("{}. {}   {}", i + 1, l.title, l.age());
+                                    let r = ui.button(label);
+                                    let r = if l.details.len() > 1 {
+                                        r.on_hover_text(l.tip())
+                                    } else {
+                                        r
+                                    };
+                                    if r.clicked() {
+                                        ui.close();
+                                        *cmd = Some(Msg::Undo(back, i + 1));
+                                    }
                                 }
-                                let label = format!("{}. {}   {}", i + 1, l.title, l.age());
-                                let r = ui.button(label);
-                                let r = if l.details.len() > 1 {
-                                    r.on_hover_text(l.tip())
-                                } else {
-                                    r
-                                };
-                                if r.clicked() {
-                                    ui.close();
-                                    *cmd = Some(Msg::Undo(back, i + 1));
-                                }
-                            }
-                        });
+                            });
                     });
                 });
             }
@@ -663,7 +661,7 @@ impl App {
     /// 上の帯の「Panels」メニュー
     fn panels_menu(&mut self, ui: &mut Ui, cmd: &mut Option<Msg>) {
         // 1 枚だけのパネルは「出す」（あれば表に）、解析は「足す」を下の段に分ける
-        ui.menu_button(tr("Panels"), |ui| {
+        crate::widgets::menu::menu_button(ui, tr("Panels"), |ui| {
             let (single, many): (Vec<Kind>, Vec<Kind>) =
                 add_kinds().into_iter().partition(Kind::single);
             for k in single {
@@ -682,23 +680,21 @@ impl App {
                 }
             }
             ui.separator();
-            ui.menu_button(tr("Add analysis"), |ui| {
-                // 解析が多く、低い画面では下が切れるので送れるように
-                egui::ScrollArea::vertical()
-                    .max_height(menu_height(ui))
-                    .show(ui, |ui| {
-                        for k in many {
-                            let t = Pane {
-                                id: 0,
-                                kind: k.clone(),
-                            }
-                            .title();
-                            if ui.button(trf("+ {}", &[&t])).clicked() {
-                                ui.close();
-                                *cmd = Some(Msg::Add(k));
-                            }
+            crate::widgets::menu::menu_button(ui, tr("Add analysis"), |ui| {
+                // 解析が多く、低い画面では下が切れるので送れるように（menu_button が送る）
+                {
+                    for k in many {
+                        let t = Pane {
+                            id: 0,
+                            kind: k.clone(),
                         }
-                    });
+                        .title();
+                        if ui.button(trf("+ {}", &[&t])).clicked() {
+                            ui.close();
+                            *cmd = Some(Msg::Add(k));
+                        }
+                    }
+                }
             });
         });
     }
@@ -706,7 +702,7 @@ impl App {
     /// 上の帯の「Workspace」メニュー
     fn workspace_menu(&mut self, ui: &mut Ui, cmd: &mut Option<Msg>) {
         let weak = theme::weak_text(ui.visuals());
-        ui.menu_button(tr("Workspace"), |ui| {
+        crate::widgets::menu::menu_button(ui, tr("Workspace"), |ui| {
             ui.label(RichText::new(tr("Preset workspaces")).small().color(weak));
             for p in Preset::ALL {
                 if ui.button(p.label()).clicked() {
@@ -745,7 +741,7 @@ impl App {
     /// 上の帯の「View」メニュー
     fn view_menu(&mut self, ctx: &egui::Context, ui: &mut Ui, cmd: &mut Option<Msg>) {
         let weak = theme::weak_text(ui.visuals());
-        ui.menu_button(tr("View"), |ui| {
+        crate::widgets::menu::menu_button(ui, tr("View"), |ui| {
             ui.label(RichText::new(tr("Theme")).small().color(weak));
             for (m, l) in [
                 (Mode::Dark, tr("Dark")),
@@ -826,7 +822,7 @@ impl App {
     /// 上の帯の「Help」メニュー
     fn help_menu(&mut self, ctx: &egui::Context, ui: &mut Ui, cmd: &mut Option<Msg>) {
         let weak = theme::weak_text(ui.visuals());
-        ui.menu_button(tr("Help"), |ui| {
+        crate::widgets::menu::menu_button(ui, tr("Help"), |ui| {
             for (label, page, tip) in HELP_PAGES {
                 if ui.button(tr(label)).on_hover_text(tr(tip)).clicked() {
                     ui.close();
@@ -844,17 +840,10 @@ impl App {
     }
 }
 
-/// 項目の多い一覧を、開いた位置から窓の下までの高さで送れるように描く
-pub(super) fn scroll_list(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
-    egui::ScrollArea::vertical()
-        .max_height(menu_height(ui))
-        .show(ui, body);
-}
-
 /// パネルの「＋」の一覧（種類が多く、窓の下を超えた分は送って選ぶ）。選んだ種類
 pub(super) fn add_list(ui: &mut Ui) -> Option<Kind> {
     let mut picked = None;
-    scroll_list(ui, |ui| {
+    crate::widgets::menu::scroll(ui, |ui| {
         for k in add_kinds() {
             let label = Pane {
                 id: 0,
@@ -868,12 +857,6 @@ pub(super) fn add_list(ui: &mut Ui) -> Option<Kind> {
         }
     });
     picked
-}
-
-/// メニュー・一覧の窓の高さ: 開いた位置から窓の下まで（低すぎる位置でも 200）。項目の多い一覧を ScrollArea で送る
-pub(super) fn menu_height(ui: &Ui) -> f32 {
-    let top = ui.next_widget_position().y;
-    (ui.ctx().content_rect().bottom() - top - 16.0).max(200.0)
 }
 
 /// ファイルの「見本」の一覧: Web 版は置き場に入れたもの（引数）、アプリ版は exe に同梱したもの

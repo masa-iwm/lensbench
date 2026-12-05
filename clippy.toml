@@ -1,3 +1,9 @@
 # 試験の中の unwrap・panic! は許す（ワークスペースの lint は public/Cargo.toml）
 allow-unwrap-in-tests = true
 allow-panic-in-tests = true
+
+# GUI のメニューは窓に入らなければ送れる共通の部品（lensbench-gui の widgets::menu）を通す（Web 版の低い窓で下の項目が選べなかった）
+disallowed-methods = [
+  { path = "egui::Ui::menu_button", reason = "use crate::widgets::menu::menu_button (scrolls when the menu does not fit)" },
+  { path = "egui::Response::context_menu", reason = "use crate::widgets::menu::context_menu (scrolls when the menu does not fit)" },
+]

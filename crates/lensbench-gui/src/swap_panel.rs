@@ -892,7 +892,7 @@ fn vars_ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands, weak: egui::Color32) {
             });
             p.new_var.clear();
         }
-        ui.menu_button(tr("Add from gaps"), |ui| {
+        crate::widgets::menu::menu_button(ui, tr("Add from gaps"), |ui| {
             for (id, d) in &c.gaps {
                 let name = format!("{id}.t");
                 let have = p.vars.iter().any(|v| v.name == name);

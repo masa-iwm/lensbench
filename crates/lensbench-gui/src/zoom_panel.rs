@@ -421,7 +421,7 @@ fn vars_ui(ui: &mut Ui, p: &mut ZoomPanel, sys: &pp::Sys, weak: egui::Color32) {
             p.vars.push(VarRow::default());
         }
         if !units.is_empty() {
-            ui.menu_button(tr("Add group shift"), |ui| {
+            crate::widgets::menu::menu_button(ui, tr("Add group shift"), |ui| {
                 for u in units {
                     if ui.button(format!("{u}.shift")).clicked() {
                         p.vars.push(VarRow {

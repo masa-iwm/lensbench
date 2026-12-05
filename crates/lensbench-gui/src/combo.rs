@@ -426,7 +426,7 @@ pub(crate) fn ui(
     const ZMX: [ElemKind; 2] = [ElemKind::Zmx, ElemKind::ZmxRange];
     let mut zmx_start = [false; 2];
     ui.horizontal_wrapped(|ui| {
-        ui.menu_button(trf("+ {}", &[&tr("Add")]), |ui| {
+        crate::widgets::menu::menu_button(ui, trf("+ {}", &[&tr("Add")]), |ui| {
             if ui
                 .button(trf("{}…", &[&tr("Catalog element")]))
                 .on_hover_text(tr(
@@ -1731,7 +1731,7 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
                     del = Some((port, j));
                 }
             }
-            ui.menu_button("＋", |ui| join::add_menu(ui, &mut b.picks, &bs_ids))
+            crate::widgets::menu::menu_button(ui, "＋", |ui| join::add_menu(ui, &mut b.picks, &bs_ids))
             .response
             .on_hover_text(tr(
                 "Add an element at the end of this port's row (to select and edit it in the figure, set the path through this port)",

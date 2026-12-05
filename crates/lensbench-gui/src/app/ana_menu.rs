@@ -9,7 +9,7 @@ impl Core {
     /// 解析の窓の上の行の ☰ メニュー。設定を替えて計算し直すなら true
     pub(super) fn ana_menu(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) -> bool {
         let mut rerun = false;
-        ui.menu_button("☰", |ui| {
+        crate::widgets::menu::menu_button(ui, "☰", |ui| {
             ui.set_min_width(220.0);
             if ui
                 .button(tr("Clone window"))
@@ -42,7 +42,7 @@ impl Core {
             }
             let mut del = None;
             let mut load = None;
-            ui.menu_button(tr("Load settings"), |ui| {
+            crate::widgets::menu::menu_button(ui, tr("Load settings"), |ui| {
                 let mine: Vec<usize> = (0..self.s.ana_presets.len())
                     .filter(|&i| self.s.ana_presets[i].cfg.cmd == cfg.cmd)
                     .collect();
@@ -66,7 +66,7 @@ impl Core {
                     .collect();
                 if !others.is_empty() {
                     ui.separator();
-                    ui.menu_button(tr("Other analyses"), |ui| {
+                    crate::widgets::menu::menu_button(ui, tr("Other analyses"), |ui| {
                         for i in others {
                             let p = &self.s.ana_presets[i];
                             let label = format!(

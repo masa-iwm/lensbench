@@ -1279,7 +1279,7 @@ fn popup(ui: &mut Ui, r: &egui::Response, id: &str, add: impl FnOnce(&mut Ui)) {
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
             ui.set_min_width(220.0);
-            add(ui);
+            crate::widgets::menu::scroll(ui, add);
         });
 }
 
