@@ -499,8 +499,8 @@ pub(super) fn catalog_fill(sess: &Session, r: &CatalogFillReq) -> Result<Value, 
     } else {
         cat.vendor.clone()
     };
-    let today = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let today = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map(|d| cf::date_of_unix(d.as_secs()))
         .unwrap_or_default();
     let mut filled = cf::complete(
