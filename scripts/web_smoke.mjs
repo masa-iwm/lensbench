@@ -122,7 +122,9 @@ await page.evaluate(([n, text]) => {
 // 開いたファイルの名前が題に出て、その系の解析が回り終わるまで待つ
 await page.waitForFunction(n => document.title.includes(n), name, { timeout: 60000 })
   .catch(async () => errors.push(`落としたのに題が「${name}」にならない（題: ${await page.title()}）`));
-const s1 = await settle("開いたプロジェクトの解析", s => s.sys_gen > s0.sys_gen && (s.file === name || s.doc === name));
+// 開いたファイルは今の文書が空でなければ新しいタブ（別の文書）に入り、系の世代 sys_gen は文書ごとに 1 から数えるので、
+// 前の文書の世代とは比べず、開いたファイルの文書で系があり解析が回り終わったのを待つ
+const s1 = await settle("開いたプロジェクトの解析", s => s.system && (s.file === name || s.doc === name) && (s.analyses ?? []).some(a => a.ok || a.error));
 analysesOk("開いたプロジェクト", s1);
 const gap = await page.evaluate(() => window.__gap);
 // 別の窓: 解析のパネルを別の窓に出すと、その窓が自分の計算の Worker で解析を回し、ブラウザに何も残さない
