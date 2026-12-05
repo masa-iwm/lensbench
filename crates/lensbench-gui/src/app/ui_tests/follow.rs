@@ -73,6 +73,9 @@ fn gui_open_shows_the_asked_panel() {
     let open = |p: Value| lensbench_engine::global().call("gui_open", &json!({ "panel": p }), None);
     let count = |h: &Harness<'static, App>, f: &dyn Fn(&Kind) -> bool| {
         h.state()
+            .c
+            .d
+            .lay
             .dock
             .iter_all_tabs()
             .filter(|(_, p)| f(&p.kind))
@@ -80,6 +83,9 @@ fn gui_open_shows_the_asked_panel() {
     };
     let active = |h: &mut Harness<'static, App>| {
         h.state_mut()
+            .c
+            .d
+            .lay
             .dock
             .find_active_focused()
             .map(|(_, p)| p.kind.clone())

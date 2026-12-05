@@ -10,6 +10,8 @@ use super::*;
 #[derive(Clone, Debug)]
 pub(super) enum Msg {
     New,
+    /// 文書のタブの操作（新しいタブ・今のタブに開く・切り替え・閉じる）
+    Doc(super::doc::DocAct),
     /// 元に戻す（true）・やり直す、段の数
     Undo(bool, usize),
     Open,
@@ -369,6 +371,12 @@ impl App {
     pub(super) fn update_state(&mut self, msg: Msg) {
         match msg {
             Msg::New => self.c.new_system(),
+            // タブを替える・閉じるのは次のフレームの始め（この画面で頼んだ操作・計算を今の文書に当て終えてから）
+            Msg::Doc(super::doc::DocAct::OpenHere) => {
+                self.c.open_here = true;
+                self.c.pick_and_open();
+            }
+            Msg::Doc(a) => self.c.doc_req = Some(a),
             Msg::Undo(back, n) => self.c.undo(back, n),
             Msg::Open => self.c.pick_and_open(),
             // Web 版: 再読み込みの後の Google Drive・OneDrive のファイルは読み直してから開く

@@ -70,7 +70,7 @@ fn every_panel_scrolls_to_its_bottom_in_a_low_window() {
         }
         .title();
         let layout = k == Kind::Layout;
-        h.state_mut().dock = egui_dock::DockState::new(vec![Pane { id: 999, kind: k }]);
+        h.state_mut().c.d.lay.dock = egui_dock::DockState::new(vec![Pane { id: 999, kind: k }]);
         settle(&mut h);
         h.run_steps(6);
         // レイアウトは設定を開いて縦に長くする

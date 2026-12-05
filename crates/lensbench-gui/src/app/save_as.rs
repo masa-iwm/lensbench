@@ -6,17 +6,18 @@ use super::*;
 /// 選んだパスで呼ぶ仕事
 pub(super) type SaveThen = Box<dyn FnOnce(&mut Core, PathBuf)>;
 
-/// 選んでいる途中の保存（窓の id と、選んだ後の仕事）
+/// 選んでいる途中の保存（窓の id、頼んだ文書の番号と、選んだ後の仕事。仕事は頼んだ文書を今の文書にして呼ぶ）
 #[derive(Default)]
 pub(super) struct Saves {
     next: u64,
-    wait: Vec<(String, SaveThen)>,
+    wait: Vec<(String, u64, SaveThen)>,
 }
 
 impl Saves {
     /// 保存先を選ぶ窓の作用を返し、選んだら `then` を呼ぶ（やめたら呼ばない）。Core のほかの欄を借りている所から
     pub(super) fn push(
         &mut self,
+        doc: u64,
         d: crate::files::FileDialog,
         then: impl FnOnce(&mut Core, PathBuf) + 'static,
     ) -> Option<msg::Effect> {
@@ -26,12 +27,17 @@ impl Saves {
         }
         let id = format!("save-as-{}", self.next);
         self.next += 1;
-        self.wait.push((id.clone(), Box::new(then)));
+        self.wait.push((id.clone(), doc, Box::new(then)));
         Some(msg::Effect::Dialog {
             id,
             kind: crate::files::DialogKind::Save,
             dialog: d,
         })
+    }
+
+    /// 閉じた文書の保存を忘れる（選び終わっても書かない）
+    pub(super) fn forget_doc(&mut self, doc: u64) {
+        self.wait.retain(|w| w.1 != doc);
     }
 }
 
@@ -42,7 +48,10 @@ impl Core {
         d: crate::files::FileDialog,
         then: impl FnOnce(&mut Core, PathBuf) + 'static,
     ) {
-        match self.saves.push(d.or_directory(self.d.loc.dir()), then) {
+        match self
+            .saves
+            .push(self.d.id, d.or_directory(self.d.loc.dir()), then)
+        {
             Some(e) => self.fx.push(e),
             None => self.d.status = busy_status(),
         }
@@ -56,10 +65,13 @@ impl Core {
     /// 選び終わった保存の仕事を呼ぶ（毎フレーム）
     pub(super) fn poll_saves(&mut self) {
         let mut keep = Vec::new();
-        for (id, then) in std::mem::take(&mut self.saves.wait) {
+        for (id, doc, then) in std::mem::take(&mut self.saves.wait) {
             match crate::files::finished(&id) {
-                None => keep.push((id, then)),
-                Some(Some(p)) => then(self, p),
+                None => keep.push((id, doc, then)),
+                // 頼んだ文書に書く（ほかのタブに切り替えていても）
+                Some(Some(p)) => {
+                    self.with_doc(doc, |c| then(c, p));
+                }
                 Some(None) => {}
             }
         }

@@ -5,8 +5,18 @@ use super::*;
 
 /// 1 つの文書。計算の場は順番待ち（[`Worker`]）が持ち、入口が作って渡す
 pub(super) struct Doc {
+    /// 文書の番号（プロセスの中で一意。1 つ目は 0）
+    pub(super) id: u64,
+    /// パネルの並び（ドックと別の窓。文書ごとにパネル一式を持つ）
+    pub(super) lay: Layout,
     /// パネルの状態のうち文書に付く物（面の表・最適化など）
     pub(super) p: DocPanels,
+    /// 熱の構成を作って書き出す窓（開いていれば）
+    pub(super) thermal: Option<thermal_ui::ThermalDlg>,
+    /// 答えを待っている「はい・いいえ」の確かめ（[`Core::ask`]）
+    pub(super) ask: Option<ask::Ask>,
+    /// 開けなかった系の、カタログに無いガラス（案内の窓）
+    pub(super) missing_glass: Option<MissingGlass>,
     /// 系を変える要求の返事に付けた読み直しを受け取っている間（[`Core::refresh`] で頼み直さない）
     pub(super) bundled_refresh: bool,
     /// 開いていた文書と画面の様子のうち、画面で使い続けるもの（見るパラメータ・図の面・ロック）。組合せ・並び・
@@ -85,10 +95,20 @@ impl Doc {
     ) -> Doc {
         let (worker, preview) = make_workers(repaint, engine);
         let doc = crate::combo_doc::ComboDoc::new(std::mem::take(&mut ses.combo));
+        let mut lay = ses
+            .layout
+            .take()
+            .unwrap_or_else(|| Preset::Analysis.build());
+        translate_dock(&mut lay.dock);
         // 系のファイルを指定して開いたときは、前の組合せを作り直さない（指定が無ければ前の組合せで系を作る）
         let built_combo = open.then(|| doc.combo.clone());
         Doc {
+            id: 0,
+            lay,
             p: Default::default(),
+            thermal: None,
+            ask: None,
+            missing_glass: None,
             ses,
             bundled_refresh: false,
             #[cfg(not(target_arch = "wasm32"))]
@@ -141,28 +161,190 @@ fn make_workers(ctx: &egui::Context, e: &Engine) -> (Worker, Worker) {
     )
 }
 
+/// 文書のタブの操作
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum DocAct {
+    /// 空の文書を新しいタブに作る
+    New,
+    /// 系のファイルを今のタブに開く（今の文書を置き換える。元に戻せる）
+    OpenHere,
+    /// その番号の文書に切り替える
+    Switch(u64),
+    /// その番号の文書を閉じる（保存していない変更があれば確かめる）
+    Close(u64),
+    /// 次（false）・前（true）のタブへ
+    Cycle(bool),
+}
+
 impl Core {
-    /// 空の文書を計算の場 engine で作り、今でない文書に足して番号を返す（文書ごとに作業フォルダを分ける）。
-    /// 画面から足すのは次の段（文書のタブ）
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(super) fn add_doc(&mut self, engine: &Engine, repaint: &egui::Context) -> usize {
-        let work = doc_loc::work_dir().join(format!("doc{}", self.next_doc));
-        self.next_doc += 1;
-        let d = Doc::new(
-            engine,
-            repaint,
-            work,
-            Session::default(),
-            false,
-            Status::default(),
-        );
-        self.others.push(d);
-        self.others.len() - 1
+    /// 開いている文書の数
+    pub(super) fn doc_count(&self) -> usize {
+        1 + self.others.len()
+    }
+
+    /// 今でない文書の番号 id の位置
+    fn other_index(&self, id: u64) -> Option<usize> {
+        self.others.iter().position(|d| d.id == id)
+    }
+
+    /// 番号 id の文書（今の文書も）
+    pub(super) fn doc_by_id(&self, id: u64) -> Option<&Doc> {
+        if self.d.id == id {
+            return Some(&self.d);
+        }
+        self.others.iter().find(|d| d.id == id)
     }
 
     /// 今の文書と今でない文書 i を入れ替える（切り替え。パネルは次の描画から新しい今の文書を描く）
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) fn swap_doc(&mut self, i: usize) {
         std::mem::swap(&mut self.d, &mut self.others[i]);
+    }
+
+    /// 番号 id の文書を今の文書にして f を呼び、元に戻す（裏の文書の返事・保存の続きなど）。閉じた文書なら呼ばない
+    pub(super) fn with_doc<R>(&mut self, id: u64, f: impl FnOnce(&mut Core) -> R) -> Option<R> {
+        if self.d.id == id {
+            return Some(f(self));
+        }
+        let i = self.other_index(id)?;
+        self.swap_doc(i);
+        let r = f(self);
+        self.swap_doc(i);
+        Some(r)
+    }
+
+    /// 番号 id の文書を今の文書にする（タブの切り替え）
+    pub(super) fn switch_doc(&mut self, id: u64) {
+        if let Some(i) = self.other_index(id) {
+            self.swap_doc(i);
+            // 裏にいた間に動かなかった画面の値（レイアウト図の選択など）は、切り替えた文書のもの
+            self.d.rev += 1;
+        }
+    }
+
+    /// 次・前のタブの文書の番号
+    pub(super) fn cycle_doc(&self, back: bool) -> Option<u64> {
+        let n = self.order.len();
+        let k = self.order.iter().position(|&i| i == self.d.id)?;
+        (n > 1).then(|| self.order[if back { (k + n - 1) % n } else { (k + 1) % n }])
+    }
+
+    /// 新しい文書の計算の場: 今の文書の場と同じパスの扱い・計算の既定（Web 版は計算の Web Worker が持つ）
+    fn new_engine(&self) -> Engine {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let e = self.d.worker.engine();
+            std::sync::Arc::new(lensbench_engine::Session::with_scope(
+                e.files().clone(),
+                e.scope().clone(),
+            ))
+        }
+        #[cfg(target_arch = "wasm32")]
+        lensbench_engine::global().clone()
+    }
+
+    /// 並び l のパネルの id がほかの文書のパネルと重なれば、重ならないようにずらす（別の窓・図の矩形は id で引く）
+    pub(super) fn unique_ids(&self, l: &mut Layout) {
+        let mut used: Vec<u64> = self.others.iter().flat_map(|d| d.lay.ids()).collect();
+        if l.ids().iter().any(|i| used.contains(i)) {
+            used.extend(self.d.lay.ids());
+            let top = used.into_iter().max().unwrap_or(0).max(self.next_id);
+            l.shift_ids(top);
+        }
+    }
+
+    /// 開いていた様子 ses から文書を作り、タブの並びの今の文書の後ろに足して今の文書にする（番号を返す）
+    pub(super) fn add_doc(&mut self, ses: Session) -> u64 {
+        let id = self.next_doc;
+        self.next_doc += 1;
+        let work = doc_loc::work_dir().join(format!("doc{id}"));
+        let engine = self.new_engine();
+        let mut d = Doc::new(&engine, &self.repaint, work, ses, false, Status::default());
+        d.id = id;
+        // ほかの文書のパネルと id を分ける
+        let mut used: Vec<u64> = self.others.iter().flat_map(|d| d.lay.ids()).collect();
+        used.extend(self.d.lay.ids());
+        let top = used.into_iter().max().unwrap_or(0).max(self.next_id);
+        d.lay.shift_ids(top);
+        self.next_id = self.next_id.max(d.lay.max_id());
+        // 足した文書の設定（最適化・公差などのパネル）とレンズデータの見せ方
+        let at = self
+            .order
+            .iter()
+            .position(|&i| i == self.d.id)
+            .map_or(self.order.len(), |k| k + 1);
+        self.order.insert(at, id);
+        self.others.push(d);
+        let i = self.others.len() - 1;
+        self.swap_doc(i);
+        let panels = std::mem::take(&mut self.d.ses.panels);
+        self.set_panels(&panels);
+        self.d.p.ld.tree = self.d.ses.ld_tree;
+        self.d.p.ld.detail = self.d.ses.ld_detail;
+        self.d.p.ld.by_surface = self.d.ses.ld_by_surface;
+        self.d.rerun = Some(false);
+        id
+    }
+
+    /// 文書を閉じる（確かめた後）。今の文書なら隣のタブに切り替え、最後の 1 つなら空の文書にする。場と作業のファイルを消す
+    pub(super) fn close_doc_now(&mut self, id: u64) {
+        if self.doc_count() == 1 {
+            // 最後の文書: 空の文書を作ってから閉じる
+            self.add_doc(Session::default());
+        }
+        if self.d.id == id {
+            let next = self.cycle_doc(true).or_else(|| self.cycle_doc(false));
+            if let Some(n) = next {
+                self.switch_doc(n);
+            }
+        }
+        let Some(i) = self.other_index(id) else {
+            return;
+        };
+        let d = self.others.swap_remove(i);
+        self.order.retain(|&k| k != id);
+        self.saves.forget_doc(id);
+        // 回している計算を止め、作業のファイル（場の作業のファイルは場を捨てたときに消える）を消す
+        let work = d.work.clone();
+        drop(d);
+        if work != doc_loc::work_dir() {
+            crate::work_fs::with(|| {
+                for f in lensbench_core::vfs::read_dir(&work).unwrap_or_default() {
+                    let _ = lensbench_core::vfs::remove_file(f);
+                }
+            });
+        }
+    }
+
+    /// タブに出す文書の名前（保存先・開いた元のファイルの名前、無ければ「無題」）と変更の印
+    pub(super) fn doc_label(&self, id: u64) -> Option<(String, bool)> {
+        let dirty = if self.d.id == id {
+            self.dirty()
+        } else {
+            let d = self.doc_by_id(id)?;
+            if d.loc.saved_combo.is_none() {
+                !d.doc.combo.picks.is_empty()
+            } else {
+                !d.loc.saved_combo.same(&d.doc)
+            }
+        };
+        let d = self.doc_by_id(id)?;
+        let name = d
+            .loc
+            .shown()
+            .and_then(|f| f.file_name())
+            .map(|x| x.to_string_lossy().into_owned())
+            .unwrap_or_else(|| tr("Untitled").into());
+        Some((name, dirty))
+    }
+
+    /// 閉じると失う変更がある文書（今の文書を先に）
+    pub(super) fn losing_doc(&self) -> Option<u64> {
+        if self.close_loses() {
+            return Some(self.d.id);
+        }
+        self.others.iter().map(|d| d.id).find(|&id| {
+            let d = self.doc_by_id(id).expect("doc");
+            !d.loc.saved_combo.is_none() && !d.loc.saved_combo.same(&d.doc)
+        })
     }
 }

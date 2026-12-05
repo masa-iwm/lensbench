@@ -98,6 +98,7 @@ impl Rec {
             | Msg::Zoom(_)
             | Msg::Catalog(_)
             | Msg::New
+            | Msg::Doc(_)
             | Msg::Open
             | Msg::OpenFile(_)
             | Msg::Reload

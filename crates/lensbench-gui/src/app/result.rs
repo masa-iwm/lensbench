@@ -153,11 +153,11 @@ impl Core {
                     crate::image_util::request_screenshot(ui.ctx());
                 }
                 Some(ResOut::Save(d, text)) => {
-                    match self
-                        .saves
-                        .push(d.or_directory(self.d.loc.dir()), move |c, p| {
-                            c.write_reported(&p, text)
-                        }) {
+                    match self.saves.push(
+                        self.d.id,
+                        d.or_directory(self.d.loc.dir()),
+                        move |c, p| c.write_reported(&p, text),
+                    ) {
                         Some(e) => self.fx.push(e),
                         None => busy = true,
                     }

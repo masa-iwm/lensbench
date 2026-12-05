@@ -25,6 +25,33 @@ impl App {
             Msg::Open,
         );
         push(
+            tr("New tab (Ctrl+T)").into(),
+            "new tab document ctrl+t",
+            Msg::Doc(super::doc::DocAct::New),
+        );
+        push(
+            tr("Open in this tab…").into(),
+            "open file tab replace",
+            Msg::Doc(super::doc::DocAct::OpenHere),
+        );
+        if self.c.doc_count() > 1 {
+            push(
+                tr("Next tab").into(),
+                "next tab document",
+                Msg::Doc(super::doc::DocAct::Cycle(false)),
+            );
+            push(
+                tr("Previous tab").into(),
+                "previous tab document",
+                Msg::Doc(super::doc::DocAct::Cycle(true)),
+            );
+        }
+        push(
+            tr("Close tab (Ctrl+W)").into(),
+            "close tab document ctrl+w",
+            Msg::Doc(super::doc::DocAct::Close(self.c.d.id)),
+        );
+        push(
             tr("Undo (Ctrl+Z)").into(),
             "undo ctrl+z",
             Msg::Undo(true, 1),
@@ -116,7 +143,7 @@ impl App {
             };
             push(label, &hint, Msg::Add(k));
         }
-        for (_, p) in self.dock.iter_all_tabs() {
+        for (_, p) in self.c.d.lay.dock.iter_all_tabs() {
             let name = match (&p.kind, p.kind.tool()) {
                 (Kind::Analysis(a), _) => a.cmd.clone(),
                 (_, Some(t)) => t.name.to_string(),
@@ -374,6 +401,22 @@ impl App {
             if ui.button(tr("Open… (Ctrl+O)")).clicked() {
                 ui.close();
                 *cmd = Some(Msg::Open);
+            }
+            if ui
+                .button(tr("Open in this tab…"))
+                .on_hover_text(tr("Replace the document of this tab (Open uses a new tab unless this one is empty)"))
+                .clicked()
+            {
+                ui.close();
+                *cmd = Some(Msg::Doc(super::doc::DocAct::OpenHere));
+            }
+            if ui.button(tr("New tab (Ctrl+T)")).clicked() {
+                ui.close();
+                *cmd = Some(Msg::Doc(super::doc::DocAct::New));
+            }
+            if ui.button(tr("Close tab (Ctrl+W)")).clicked() {
+                ui.close();
+                *cmd = Some(Msg::Doc(super::doc::DocAct::Close(self.c.d.id)));
             }
             if !self.c.samples.is_empty() {
                 crate::widgets::menu::menu_button(ui, tr("Samples"), |ui| {

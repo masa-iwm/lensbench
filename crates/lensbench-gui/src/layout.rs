@@ -609,6 +609,25 @@ impl Layout {
             .max()
             .unwrap_or(0)
     }
+
+    /// パネルの id の一覧
+    pub(crate) fn ids(&self) -> Vec<u64> {
+        self.dock
+            .iter_all_tabs()
+            .map(|(_, p)| p.id)
+            .chain(self.windows.iter().map(|w| w.pane.id))
+            .collect()
+    }
+
+    /// パネルの id を `by` だけずらす（ほかの文書のパネルと id が重ならないように）
+    pub(crate) fn shift_ids(&mut self, by: u64) {
+        for (_, p) in self.dock.iter_all_tabs_mut() {
+            p.id += by;
+        }
+        for w in &mut self.windows {
+            w.pane.id += by;
+        }
+    }
 }
 
 /// 初期の並び

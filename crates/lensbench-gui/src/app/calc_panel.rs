@@ -362,14 +362,14 @@ impl App {
     pub(super) fn start_calc(&mut self, ctx: &egui::Context, id: u64, sid: String) {
         self.calc = Some(crate::web_tabs::Calc::new(ctx, id, sid));
         self.c.popup_doc.copies.follower = true;
-        self.dock = egui_dock::DockState::new(Vec::new());
+        self.c.d.lay.dock = egui_dock::DockState::new(Vec::new());
         // serve が配った埋め込みで解析を URL で指定したら、パネルは元から届くのを待たずに作る
         if let Some((_, Some(cmd))) = crate::web_tabs::embed_of_location() {
             let kind = Kind::Analysis(crate::layout::AnaCfg::new(&cmd));
-            self.dock = egui_dock::DockState::new(vec![Pane { id, kind }]);
+            self.c.d.lay.dock = egui_dock::DockState::new(vec![Pane { id, kind }]);
             self.c.d.rerun = Some(false);
         }
-        self.windows.clear();
+        self.c.d.lay.windows.clear();
         self.apply_dock_translations();
     }
 
@@ -387,7 +387,7 @@ impl App {
             match e {
                 CalcEv::Pane(v) => {
                     if let Ok(p) = serde_json::from_value::<Pane>(v) {
-                        self.dock = egui_dock::DockState::new(vec![p]);
+                        self.c.d.lay.dock = egui_dock::DockState::new(vec![p]);
                         self.apply_dock_translations();
                         self.c.d.rerun = Some(false);
                     }
@@ -433,6 +433,9 @@ impl App {
         }
         // 長い計算のパネル: 設定（揃っている設定として覚える）と走り
         let kind0 = self
+            .c
+            .d
+            .lay
             .dock
             .iter_all_tabs()
             .next()
@@ -468,6 +471,9 @@ impl App {
             }
         }
         let kind = self
+            .c
+            .d
+            .lay
             .dock
             .iter_all_tabs()
             .next()
@@ -494,6 +500,9 @@ impl App {
             .collect();
         self.c.msgs.extend(keys);
         let title = self
+            .c
+            .d
+            .lay
             .dock
             .iter_all_tabs()
             .next()
@@ -534,7 +543,9 @@ impl App {
                 }
             });
         });
-        let App { c, dock, .. } = self;
+        let c = &mut self.c;
+        // ドックは今の文書が持つ。描く間だけ取り出す
+        let mut dock = std::mem::replace(&mut c.d.lay.dock, egui_dock::DockState::new(Vec::new()));
         egui::CentralPanel::default().show(ui, |ui| {
             let pane = dock.iter_all_tabs_mut().next().map(|(_, p)| p);
             match pane {
@@ -544,7 +555,8 @@ impl App {
                 }
             }
         });
-        if c.ask.is_some() {
+        c.d.lay.dock = dock;
+        if c.d.ask.is_some() {
             c.ask_ui(ctx);
         }
         // この窓で当てるのは文書を変えない操作だけ。文書を変える操作は元のタブへ送り、当てた結果が写しで戻る
@@ -586,6 +598,9 @@ impl App {
         self.c.msgs.retain(super::copy_panel::local);
         self.dispatch_queued(ctx);
         let pane = self
+            .c
+            .d
+            .lay
             .dock
             .iter_all_tabs()
             .next()

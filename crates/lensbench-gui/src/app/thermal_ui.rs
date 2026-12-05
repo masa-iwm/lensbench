@@ -90,14 +90,14 @@ impl Core {
 
     /// 熱の構成の窓を開く
     pub(super) fn open_thermal(&mut self) {
-        if self.thermal.is_none() {
-            self.thermal = Some(ThermalDlg::default());
+        if self.d.thermal.is_none() {
+            self.d.thermal = Some(ThermalDlg::default());
         }
     }
 
     /// 熱の構成の窓
     pub(super) fn thermal_window(&mut self, ctx: &egui::Context) {
-        let Some(dlg) = &mut self.thermal else {
+        let Some(dlg) = &mut self.d.thermal else {
             return;
         };
         let mut open = true;
@@ -135,10 +135,10 @@ impl Core {
                 }
             });
         if !open {
-            self.thermal = None;
+            self.d.thermal = None;
         }
         if let Some(r) = go {
-            if let Some(d) = &mut self.thermal {
+            if let Some(d) = &mut self.d.thermal {
                 d.error = None;
             }
             let d = crate::files::FileDialog::new().add_filter("Zemax", &["zmx"]);

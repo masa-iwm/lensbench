@@ -28,14 +28,14 @@ impl Core {
         text: &str,
         then: impl FnOnce(&mut Core, bool) + 'static,
     ) {
-        if let Some(a) = self.ask.take() {
+        if let Some(a) = self.d.ask.take() {
             (a.then)(self, false);
         }
         if crate::files::unattended() {
             then(self, false);
             return;
         }
-        self.ask = Some(Ask {
+        self.d.ask = Some(Ask {
             title: title.to_string(),
             text: text.to_string(),
             then: Box::new(then),
@@ -47,12 +47,12 @@ impl Core {
     /// 答えを待っている確かめを出した別の窓のパネル
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(super) fn ask_from(&self) -> Option<u64> {
-        self.ask.as_ref().and_then(|a| a.from)
+        self.d.ask.as_ref().and_then(|a| a.from)
     }
 
     /// 確かめの窓（すべてのパネルを描いた後に呼ぶ）
     pub(super) fn ask_ui(&mut self, ctx: &egui::Context) {
-        let Some(a) = &self.ask else {
+        let Some(a) = &self.d.ask else {
             return;
         };
         let fresh = a.fresh;
@@ -77,11 +77,11 @@ impl Core {
         if answer.is_none() && r.should_close() {
             answer = Some(false);
         }
-        if let Some(a) = &mut self.ask {
+        if let Some(a) = &mut self.d.ask {
             a.fresh = false;
         }
         if let Some(yes) = answer {
-            if let Some(a) = self.ask.take() {
+            if let Some(a) = self.d.ask.take() {
                 (a.then)(self, yes);
             }
         }

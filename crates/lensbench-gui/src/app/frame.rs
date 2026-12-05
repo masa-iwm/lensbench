@@ -8,6 +8,10 @@ impl App {
         for m in input_msgs(ctx) {
             self.dispatch(ctx, m);
         }
+        // Ctrl+W: 今の文書を閉じる
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W)) {
+            self.c.doc_req = Some(super::doc::DocAct::Close(self.c.d.id));
+        }
     }
 
     /// パネルを描いた後のキー: パネルが使わなかったものだけ。Ctrl+A・Ctrl+Shift+A は多重構成の次・前の構成
@@ -83,8 +87,19 @@ impl App {
                     .inner_margin(egui::Margin::symmetric(10, 6)),
             )
             .show(ui, |ui| self.header(ctx, ui));
+        egui::Panel::top("doc-tabs")
+            .frame(
+                egui::Frame::side_top_panel(&ctx.global_style())
+                    .inner_margin(egui::Margin::symmetric(10, 2)),
+            )
+            .show(ui, |ui| self.doc_tabs(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui));
         crate::theme::follow_touch(ctx, &self.c.s.look);
+        // ドックは今の文書が持つ。描く間だけ取り出す（パネルは同じ文書の欄を Viewer から借りる）
+        let mut dock = std::mem::replace(
+            &mut self.c.d.lay.dock,
+            egui_dock::DockState::new(Vec::new()),
+        );
         let mut viewer = Viewer {
             c: &mut self.c,
             to_window: Vec::new(),
@@ -93,7 +108,7 @@ impl App {
         };
         // 狭い画面はドックの代わりにパネルを 1 枚ずつ（下のタブで切り替える）
         let pick = if narrow::narrow(ctx) {
-            narrow::show(ui, &mut self.dock, &mut viewer)
+            narrow::show(ui, &mut dock, &mut viewer)
         } else {
             let mut style = egui_dock::Style::from_egui(ctx.global_style().as_ref());
             style.tab_bar.corner_radius = egui::CornerRadius::same(6);
@@ -106,7 +121,7 @@ impl App {
                         .fill(egui::Color32::TRANSPARENT),
                 )
                 .show(ui, |ui| {
-                    DockArea::new(&mut self.dock)
+                    DockArea::new(&mut dock)
                         .style(style)
                         .show_add_buttons(true)
                         .show_add_popup(true)
@@ -123,6 +138,7 @@ impl App {
             dragging,
             ..
         } = viewer;
+        self.c.d.lay.dock = dock;
         if let Some(id) = pick {
             self.focus(id);
         }
@@ -164,11 +180,15 @@ impl App {
                 }
             }
             let id = self.c.new_id();
-            self.dock.set_focused_node_and_surface(egui_dock::NodePath {
-                surface: s,
-                node: n,
-            });
-            self.dock.push_to_focused_leaf(Pane { id, kind: k });
+            self.c
+                .d
+                .lay
+                .dock
+                .set_focused_node_and_surface(egui_dock::NodePath {
+                    surface: s,
+                    node: n,
+                });
+            self.c.d.lay.dock.push_to_focused_leaf(Pane { id, kind: k });
         }
     }
 
@@ -186,6 +206,7 @@ impl App {
             self.c.folders_window(ctx);
         }
         self.close_guard(ctx);
+        self.doc_close_guard(ctx);
         self.take_shot(ctx);
         self.c.missing_glass_window(ctx);
         if self.c.help_open {
@@ -201,7 +222,7 @@ impl App {
         // 別の窓で出た確かめはその窓に出す（窓が閉じていれば本体に）
         #[cfg(target_arch = "wasm32")]
         let elsewhere = self.c.ask_from().is_some_and(|id| {
-            self.windows.iter().any(|w| w.pane.id == id)
+            self.c.d.lay.windows.iter().any(|w| w.pane.id == id)
                 && self.tabs.as_ref().is_some_and(|t| t.is_open(id))
         });
         #[cfg(not(target_arch = "wasm32"))]
@@ -242,6 +263,11 @@ pub(super) fn input_msgs(ctx: &egui::Context) -> Vec<Msg> {
             Msg::CyclePanes(true),
         ),
         (Modifiers::COMMAND, Key::Tab, Msg::CyclePanes(false)),
+        (
+            Modifiers::COMMAND,
+            Key::T,
+            Msg::Doc(super::doc::DocAct::New),
+        ),
     ];
     ctx.input_mut(|i| {
         for (m, k, msg) in keys {

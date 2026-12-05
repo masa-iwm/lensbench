@@ -52,6 +52,72 @@ impl App {
                 }
             }
         }
+        self.take_replies(ctx);
+        // Web 版の別の窓: 組合せは元のタブの写し。手直し・作り直し・焦点合わせは元のタブがする
+        if self.c.popup_doc.copies.follower {
+            self.c.d.doc.sync();
+            return;
+        }
+        let mut focus = ctx.memory(|m| m.focused());
+        let mut busy = ctx.input(|i| i.pointer.any_down()) || focus.is_some();
+        // Web 版: 写しを持つ別の窓で欄を書き換えている間も、元に戻す段を区切らない
+        for (id, (b, f)) in &self.c.popup_doc.copies.busy {
+            busy |= *b;
+            if focus.is_none() {
+                focus = f.map(|f| egui::Id::unique(("copy-window", *id, f)));
+            }
+        }
+        let dropped = self.c.tidy_combo();
+        // 消す操作（要素・状態・面の上書き）の後は、戻し方を状態の行に出す（確認の窓は出さない）
+        let census = self.c.d.doc.combo.census();
+        if let Some(prev) = self.c.d.combo_census.replace(census) {
+            let lost: Vec<String> = [
+                (prev[0].saturating_sub(census[0]), tr("{} elements")),
+                (prev[1].saturating_sub(census[1]), tr("{} states")),
+                (
+                    prev[2].saturating_sub(census[2]),
+                    tr("{} surface overrides"),
+                ),
+            ]
+            .iter()
+            .filter(|(n, _)| *n > 0)
+            .map(|(n, f)| f.replace("{}", &n.to_string()))
+            .collect();
+            // 新規・開くで組合せごと入れ替えたときは出さない
+            if !lost.is_empty() && census[0] > 0 && dropped == 0 {
+                self.c.info(trf(
+                    "Removed {} (Ctrl+Z to undo)",
+                    &[&lost.join(crate::i18n::tr(", "))],
+                ));
+            }
+        }
+        // 組合せの版をここで進める（以下と次の画面の「写しと同じか」は版で見る）
+        self.c.d.doc.sync();
+        self.c
+            .d
+            .combo_hist
+            .track(&self.c.d.doc.combo, self.c.d.doc.rev, busy, focus);
+        // 最後に玉を足した組合せの系ができたら、像面を近軸の焦点へ
+        if self.c.d.doc.refocus
+            && self.c.d.loc.file.is_some()
+            && self.c.d.loc.built_combo.same(&self.c.d.doc)
+            && self.c.d.layout_data.is_some()
+            && !self.c.busy_short()
+        {
+            self.c.d.doc.refocus = false;
+            self.c.request_focus();
+        }
+        self.c.send_undo();
+        self.c.follow_serve();
+        self.c.auto_build();
+        self.sync_stray(ctx);
+        self.nsc_request(ctx);
+        self.bs_at_request(ctx);
+    }
+
+    /// 今の文書の順番待ちの返事を受け取り、系が変わった後の解析を回し、まとめた値の変更を送る（裏の文書も
+    /// [`App::background_docs`] が今の文書にして呼ぶ）
+    pub(super) fn take_replies(&mut self, ctx: &egui::Context) {
         let mut redo = Vec::new();
         while let Some(d) = self.c.d.worker.poll() {
             if let Tag::Analyze(id) = d.tag {
@@ -134,66 +200,6 @@ impl App {
             self.run_all(live);
         }
         self.c.flush_set();
-        // Web 版の別の窓: 組合せは元のタブの写し。手直し・作り直し・焦点合わせは元のタブがする
-        if self.c.popup_doc.copies.follower {
-            self.c.d.doc.sync();
-            return;
-        }
-        let mut focus = ctx.memory(|m| m.focused());
-        let mut busy = ctx.input(|i| i.pointer.any_down()) || focus.is_some();
-        // Web 版: 写しを持つ別の窓で欄を書き換えている間も、元に戻す段を区切らない
-        for (id, (b, f)) in &self.c.popup_doc.copies.busy {
-            busy |= *b;
-            if focus.is_none() {
-                focus = f.map(|f| egui::Id::unique(("copy-window", *id, f)));
-            }
-        }
-        let dropped = self.c.tidy_combo();
-        // 消す操作（要素・状態・面の上書き）の後は、戻し方を状態の行に出す（確認の窓は出さない）
-        let census = self.c.d.doc.combo.census();
-        if let Some(prev) = self.c.d.combo_census.replace(census) {
-            let lost: Vec<String> = [
-                (prev[0].saturating_sub(census[0]), tr("{} elements")),
-                (prev[1].saturating_sub(census[1]), tr("{} states")),
-                (
-                    prev[2].saturating_sub(census[2]),
-                    tr("{} surface overrides"),
-                ),
-            ]
-            .iter()
-            .filter(|(n, _)| *n > 0)
-            .map(|(n, f)| f.replace("{}", &n.to_string()))
-            .collect();
-            // 新規・開くで組合せごと入れ替えたときは出さない
-            if !lost.is_empty() && census[0] > 0 && dropped == 0 {
-                self.c.info(trf(
-                    "Removed {} (Ctrl+Z to undo)",
-                    &[&lost.join(crate::i18n::tr(", "))],
-                ));
-            }
-        }
-        // 組合せの版をここで進める（以下と次の画面の「写しと同じか」は版で見る）
-        self.c.d.doc.sync();
-        self.c
-            .d
-            .combo_hist
-            .track(&self.c.d.doc.combo, self.c.d.doc.rev, busy, focus);
-        // 最後に玉を足した組合せの系ができたら、像面を近軸の焦点へ
-        if self.c.d.doc.refocus
-            && self.c.d.loc.file.is_some()
-            && self.c.d.loc.built_combo.same(&self.c.d.doc)
-            && self.c.d.layout_data.is_some()
-            && !self.c.busy_short()
-        {
-            self.c.d.doc.refocus = false;
-            self.c.request_focus();
-        }
-        self.c.send_undo();
-        self.c.follow_serve();
-        self.c.auto_build();
-        self.sync_stray(ctx);
-        self.nsc_request(ctx);
-        self.bs_at_request(ctx);
     }
 
     /// BS の欄で「大域の座標に置く」を入れた: 組合せを展開して BS の今の置き方を求め、`at` に書く（元に戻せる書き換え）
@@ -254,10 +260,13 @@ impl App {
     /// レイアウト図に重ねる非順次の枝: 「レイアウト図に重ねる」を入れた最初の nsc の解析のパネルの、今の系の結果から
     fn sync_stray(&mut self, ctx: &egui::Context) {
         let found = self
+            .c
+            .d
+            .lay
             .dock
             .iter_all_tabs()
             .map(|(_, p)| p)
-            .chain(self.windows.iter().map(|w| &w.pane))
+            .chain(self.c.d.lay.windows.iter().map(|w| &w.pane))
             .find_map(|p| match &p.kind {
                 Kind::Analysis(a) if a.cmd == "nsc" && a.fig.nsc.layout => {
                     let r = self.c.d.results.get(&p.id)?;
@@ -300,8 +309,10 @@ impl App {
         let Some(t) = self.tabs.as_mut() else {
             return;
         };
-        t.retain(&self.windows.iter().map(|w| w.pane.id).collect::<Vec<_>>());
-        for w in &self.windows {
+        // 窓の一覧の写し（回しながら Core の操作を呼ぶ）
+        let wins = self.c.d.lay.windows.clone();
+        t.retain(&wins.iter().map(|w| w.pane.id).collect::<Vec<_>>());
+        for w in &wins {
             let id = w.pane.id;
             // 別の窓は元のタブの写しを持って自分で描く
             if !t.is_open(id) && !t.blocked.contains(&id) && !t.open(id, w.size) {
@@ -312,7 +323,7 @@ impl App {
             match e {
                 // 窓が始まった: パネルの設定を送り、写しを全部送り直す
                 Ev::Hello(id) => {
-                    if let Some(w) = self.windows.iter().find(|w| w.pane.id == id) {
+                    if let Some(w) = self.c.d.lay.windows.iter().find(|w| w.pane.id == id) {
                         if let Ok(v) = serde_json::to_value(&w.pane) {
                             t.send_pane(id, &v);
                         }
@@ -341,27 +352,30 @@ impl App {
                     let p = serde_json::from_value::<Pane>(v)
                         .ok()
                         .filter(|p| p.id == id);
-                    let w = self.windows.iter_mut().find(|w| w.pane.id == id);
+                    let w = self.c.d.lay.windows.iter_mut().find(|w| w.pane.id == id);
                     if let (Some(w), Some(p)) = (w, p) {
                         w.pane = p;
                     }
                 }
                 Ev::Gone(id) => {
                     self.c.popup_doc.copies.busy.remove(&id);
-                    if let Some(k) = self.windows.iter().position(|w| w.pane.id == id) {
-                        let w = self.windows.remove(k);
+                    if let Some(k) = self.c.d.lay.windows.iter().position(|w| w.pane.id == id) {
+                        let w = self.c.d.lay.windows.remove(k);
                         self.win_init.remove(&id);
                         // 別の窓で計算していた解析は、元のタブで回し直す
                         if let Kind::Analysis(cfg) = &w.pane.kind {
                             self.c.run(id, cfg);
                         }
-                        crate::layout::redock(&mut self.dock, w.pane, w.home.as_ref());
+                        crate::layout::redock(&mut self.c.d.lay.dock, w.pane, w.home.as_ref());
                     }
                 }
             }
         }
         // 解析のパネルの別の窓に今の系を送る
         let calc: Vec<u64> = self
+            .c
+            .d
+            .lay
             .windows
             .iter()
             .map(|w| w.pane.id)
@@ -369,14 +383,14 @@ impl App {
             .collect();
         self.c.send_popup_doc(t, &calc);
         // 文書のパネルの別の窓に、組合せ（と履歴のパネルには元に戻す段）の写しを送る
-        let open: Vec<u64> = self.windows.iter().map(|w| w.pane.id).collect();
+        let open: Vec<u64> = self.c.d.lay.windows.iter().map(|w| w.pane.id).collect();
         self.c.popup_doc.copies.sync.retain(&open);
         self.c
             .popup_doc
             .copies
             .busy
             .retain(|id, _| open.contains(id));
-        for w in &self.windows {
+        for w in &wins {
             let id = w.pane.id;
             if !t.is_open(id) {
                 continue;

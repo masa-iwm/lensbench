@@ -54,10 +54,10 @@ impl App {
             },
             // 狭い画面でパネルを 1 枚ずつ出しているか、ドックで選んでいるパネルの名前、パネルの数
             "narrow": narrow::LAST_NARROW.load(std::sync::atomic::Ordering::Relaxed),
-            "pane": narrow::shown_id(&self.dock)
-                .and_then(|id| self.dock.iter_all_tabs().find(|(_, p)| p.id == id))
+            "pane": narrow::shown_id(&self.c.d.lay.dock)
+                .and_then(|id| self.c.d.lay.dock.iter_all_tabs().find(|(_, p)| p.id == id))
                 .map(|(_, p)| p.title()),
-            "panes": self.dock.iter_all_tabs().count(),
+            "panes": self.c.d.lay.dock.iter_all_tabs().count(),
             "tabs": narrow::TAB_RECTS.lock().map(|t| json!(*t)).unwrap_or_default(),
             "layout_zoom": c.d.p.combo_view.zoom_pan().0,
             "layout_pan": [c.d.p.combo_view.zoom_pan().1.x, c.d.p.combo_view.zoom_pan().1.y],
@@ -110,6 +110,9 @@ impl App {
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) fn test_detach_analysis(&mut self) -> bool {
         let id = self
+            .c
+            .d
+            .lay
             .dock
             .iter_all_tabs()
             .find(|(_, p)| matches!(p.kind, Kind::Analysis(_)))

@@ -71,6 +71,12 @@ impl App {
                 self.c.undo(true, n);
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
             }
+            Step::TwoDocs => {
+                // 空でない文書の「開く」は新しいタブ: ズームの例を 2 つ目のタブに開く
+                let p = crate::tour::zoom_sample(dir);
+                self.c.open_doc(&p);
+                self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
+            }
             Step::Zoom => self.tour_zoom(ctx, dir),
             // ズームの例の状態（wide・mid・tele）を多重構成の表で見せる
             Step::MultiConfig => self.dispatch(ctx, Msg::FocusKind(Kind::MultiConfig)),
@@ -577,6 +583,9 @@ impl App {
     /// 解析 cmds のパネルをすべて閉じる（通し確認の途中で）
     fn tour_close_analyses(&mut self, cmds: &[&str]) {
         let ids: Vec<u64> = self
+            .c
+            .d
+            .lay
             .dock
             .iter_all_tabs()
             .filter(|(_, p)| matches!(&p.kind, Kind::Analysis(c) if cmds.contains(&c.cmd.as_str())))
@@ -587,8 +596,8 @@ impl App {
                 id,
                 kind: Kind::System,
             };
-            if let Some(path) = self.dock.find_tab(&probe) {
-                self.dock.remove_tab(path);
+            if let Some(path) = self.c.d.lay.dock.find_tab(&probe) {
+                self.c.d.lay.dock.remove_tab(path);
             }
             self.c.d.results.remove(&id);
         }

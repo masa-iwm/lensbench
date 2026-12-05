@@ -4,10 +4,14 @@
 use super::*;
 
 impl Core {
-    /// 利用者が選んだ系のファイルを開く（最近のファイルに足す）。組合せを同梱したプロジェクト（`gui.combo`）は
+    /// 利用者が選んだ系のファイルを開く（最近のファイルに足す）。今の文書が空でなければ新しいタブに開く。組合せを同梱したプロジェクト（`gui.combo`）は
     /// 組合せに戻して系を作る。同梱していないブロックのプロジェクトも、組合せで書ければ組合せにする
     /// 開く前の文書は元に戻す段に積む（確かめずに替え、元に戻せる）
     pub(super) fn open_doc(&mut self, p: &Path) {
+        // 今の文書が空でなければ新しいタブに開く（「今のタブに開く」を選んだときは置き換える）
+        if !std::mem::take(&mut self.open_here) && !self.doc_empty() {
+            self.add_doc(Session::default());
+        }
         self.push_recent(&p.display().to_string());
         self.open_doc_unlisted(p);
     }

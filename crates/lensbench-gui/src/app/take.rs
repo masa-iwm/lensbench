@@ -141,7 +141,7 @@ impl Core {
                     let f = f.display().to_string();
                     self.s.recent.retain(|x| x != &f);
                     if let Some(name) = missing_glass_of(e) {
-                        let m = self.missing_glass.get_or_insert_with(Default::default);
+                        let m = self.d.missing_glass.get_or_insert_with(Default::default);
                         let same = m
                             .model
                             .as_ref()
@@ -394,7 +394,7 @@ impl Core {
                     );
                     self.note_history(notes);
                 }
-                if let Some(m) = self.missing_glass.take() {
+                if let Some(m) = self.d.missing_glass.take() {
                     if m.model.is_some() {
                         text = trf(
                             "Opened with model glasses (nd, νd) in place of {} (the original file is unchanged; use Save As)",

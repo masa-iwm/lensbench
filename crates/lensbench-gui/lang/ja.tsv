@@ -2376,3 +2376,13 @@ Copied	写し済み
 This table has phases; the copy drops them (the table type has no phase)	この表には位相があります。写すと位相は落ちます（表の種類は位相を持たない）
 Overwrite	上書き
 Memory the analyses may use: a size such as 8G or 512M, or a percentage of the physical memory such as 50%. Empty uses the default (half of the physical memory; 1 GB in the web version). An analysis that would need more stops with an error, and sweeps run fewer points at a time	解析が使ってよいメモリ: 8G・512M のような大きさ、または実メモリの割合（50% など）。空ならデフォルト（実メモリの半分、Web 版は 1 GB）。これより多く要る解析はエラーで止まり、掃引は同時に回す点を減らす
+Untitled	無題
+Close this document (Ctrl+W)	この文書を閉じる（Ctrl+W）
+New document tab (Ctrl+T)	新しい文書のタブ（Ctrl+T）
+{} has unsaved changes. Save before closing it?	{} に保存していない変更があります。閉じる前に保存しますか？
+Open in this tab…	このタブに開く…
+Replace the document of this tab (Open uses a new tab unless this one is empty)	このタブの文書を置き換えます（「開く」は、このタブが空でなければ新しいタブに開きます）
+New tab (Ctrl+T)	新しいタブ（Ctrl+T）
+Close tab (Ctrl+W)	タブを閉じる（Ctrl+W）
+Next tab	次のタブ
+Previous tab	前のタブ

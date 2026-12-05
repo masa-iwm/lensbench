@@ -9,6 +9,7 @@ use export_menu::{copy_menu, layout_export_menu, result_export_menu, ResOut};
 mod doc;
 mod doc_file;
 mod doc_loc;
+mod doc_tabs;
 mod edit;
 mod export_menu;
 mod folders;
@@ -192,6 +193,16 @@ pub(crate) struct Session {
     pub ld_by_surface: bool,
     /// 最適化・公差・差し替え・ズームのパネルの設定（serve と同じ形。次に開いたときも残す）
     pub panels: Value,
+    /// ほかのタブの文書の様子（タブの並び。前の版の設定には無い）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<Session>,
+    /// 今のタブの位置（ほかのタブの間の。0 は先頭）
+    #[serde(skip_serializing_if = "is_zero")]
+    pub at: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 impl Default for Session {
@@ -206,6 +217,8 @@ impl Default for Session {
             ld_detail: false,
             ld_by_surface: false,
             panels: Value::Null,
+            others: Vec::new(),
+            at: 0,
         }
     }
 }
@@ -214,8 +227,15 @@ impl Session {
     /// 読んだ組合せの相対パスを、設定のフォルダから戻す（ポータブル・--settings のとき）
     fn resolve_paths(&mut self) {
         if let Some(b) = crate::portable::base() {
-            self.combo
-                .map_paths(&|p: &str| crate::portable::from_stored(p, b));
+            self.map_combo_paths(&|p: &str| crate::portable::from_stored(p, b));
+        }
+    }
+
+    /// 組合せのパスを書き換える（ほかのタブの文書も）
+    fn map_combo_paths(&mut self, f: &dyn Fn(&str) -> String) {
+        self.combo.map_paths(&|p: &str| f(p));
+        for o in &mut self.others {
+            o.map_combo_paths(f);
         }
     }
 }
@@ -309,12 +329,8 @@ struct Core {
     preview_req: Option<usize>,
     browser: Browser,
     folders_open: bool,
-    /// 熱の構成を作って書き出す窓（開いていれば）
-    thermal: Option<thermal_ui::ThermalDlg>,
     help_open: bool,
     save_layout_open: bool,
-    /// 答えを待っている「はい・いいえ」の確かめ（[`Core::ask`]）
-    ask: Option<ask::Ask>,
     /// Web 版: 今描いている別の窓のパネル（確かめをその窓に出す）
     drawing_in: Option<u64>,
     layout_name: String,
@@ -349,8 +365,6 @@ struct Core {
     /// 状態の行の履歴（文、誤りか、誤りの案内）と、その窓を開いているか
     status_log: Vec<(String, bool, Option<String>)>,
     status_log_open: bool,
-    /// 開けなかった系の、カタログに無いガラス（案内の窓）
-    missing_glass: Option<MissingGlass>,
     /// 未保存の確認の後に閉じる（もう聞かない）
     close_ok: bool,
     /// 保存が終わったら閉じる
@@ -360,18 +374,27 @@ struct Core {
     saves: save_as::Saves,
     /// 今の文書（開いている系とその結果・組合せ・元に戻す段・パネルの状態）。パネルはこれを描く
     d: Doc,
-    /// 今でない文書（今の文書と入れ替えて切り替える。この段では画面から足さないので空）
+    /// 今でない文書（今の文書と入れ替えて切り替える。並びは順不同、タブの並びは `order`）
     others: Vec<Doc>,
+    /// タブの並び（文書の番号）
+    order: Vec<u64>,
     /// 次に作る文書の番号（作業フォルダの名前）
     next_doc: u64,
+    /// 計算が終わったときに画面を描き直す口（文書を足すときの順番待ちに渡す）
+    repaint: egui::Context,
+    /// 次のフレームの始めに当てるタブの操作（[`App::doc_frame_start`]）
+    doc_req: Option<doc::DocAct>,
+    /// 次に選ぶ系のファイルは今のタブに開く（今の文書を置き換える）
+    open_here: bool,
+    /// 閉じる前に「保存しますか」を聞いている文書と、保存してから閉じるのを待っている文書
+    closing_doc: Option<u64>,
+    closing_pending: Option<u64>,
     /// 作業フォルダの根（プロセスごと。閉じるときに消す）
     _work: doc_loc::WorkDir,
 }
 
 pub(crate) struct App {
     c: Core,
-    dock: egui_dock::DockState<Pane>,
-    windows: Vec<OsWin>,
     palette: Palette,
     /// 別の窓を開いたときの大きさ・位置（毎フレーム同じ値を渡す。今の値を渡し直すと、DPI の違うモニターへ
     /// 移したときに大きさの変換が往復して窓が暴れる）
@@ -1051,7 +1074,7 @@ impl Core {
 
     /// 組合せが変わっていて系の読み込みが空いていれば、系を作り直す。待っている解析は捨てる
     /// （作り直した後にまとめて回す）
-    fn auto_build(&mut self) {
+    pub(super) fn auto_build(&mut self) {
         if self.d.load_stale && !self.busy_core() {
             self.d.load_stale = false;
             if let Some(p) = self.d.loc.combo_path.clone() {
@@ -1451,17 +1474,12 @@ impl App {
         crate::files::set_ctx(&cc.egui_ctx);
         #[cfg(not(target_arch = "wasm32"))]
         crate::files::set_owner(cc);
-        let (s, mut ses) = load_settings(cc, &args);
+        let (s, ses) = load_settings(cc, &args);
         i18n::set(s.lang);
         crate::fonts::follow_lang(&cc.egui_ctx);
         theme::apply(&cc.egui_ctx, &s.look);
         crate::widgets::a11y::install(&cc.egui_ctx);
         s.cad_store.apply();
-        let lay = ses
-            .layout
-            .take()
-            .unwrap_or_else(|| Preset::Analysis.build());
-        let next_id = lay.max_id();
         // 計算の場は入口で決める（1 つ目の文書は serve --gui と同じプロセスで共通の場）
         let c = Core::new(
             &args,
@@ -1469,12 +1487,9 @@ impl App {
             ses,
             (lensbench_engine::global(), &cc.egui_ctx),
             font,
-            next_id,
         );
         let mut app = App {
             c,
-            dock: lay.dock,
-            windows: lay.windows,
             palette: Palette::default(),
             win_init: HashMap::new(),
             dragging_tab: None,
@@ -1517,8 +1532,20 @@ impl App {
         #[cfg(target_arch = "wasm32")]
         if args.tour.is_none() {
             app.tabs = Some(crate::web_tabs::Tabs::new(&cc.egui_ctx));
-            for w in std::mem::take(&mut app.windows) {
-                crate::layout::redock(&mut app.dock, w.pane, w.home.as_ref());
+            for w in std::mem::take(&mut app.c.d.lay.windows) {
+                crate::layout::redock(&mut app.c.d.lay.dock, w.pane, w.home.as_ref());
+            }
+        }
+        // ほかのタブの文書を開き直す（作業の保存。組合せから系を作る）
+        let others = std::mem::take(&mut app.c.d.ses.others);
+        let at = app.c.d.ses.at;
+        app.c.restore_docs(others, at);
+        #[cfg(target_arch = "wasm32")]
+        if args.tour.is_none() {
+            for d in &mut app.c.others {
+                for w in std::mem::take(&mut d.lay.windows) {
+                    crate::layout::redock(&mut d.lay.dock, w.pane, w.home.as_ref());
+                }
             }
         }
         // 通し確認で系のファイルを渡さなければ、exe に埋めた例の系（ズームの例）を開く（配る版の確認）
@@ -1552,42 +1579,50 @@ impl App {
             .or(args.open.as_ref())
             .or(tour_open.as_ref())
         {
+            // 起動で開くファイルは今のタブに（前の組合せは元に戻す段に残る。今までと同じ）
+            app.c.open_here = true;
             app.c.open_doc(p);
         }
     }
 
+    /// ドックの文言を今の言語に（すべての文書のドック）
     fn apply_dock_translations(&mut self) {
-        let mut t = egui_dock::Translations::english();
-        t.tab_context_menu.close_button = tr("Close").into();
-        t.tab_context_menu.eject_button = tr("Float").into();
-        t.leaf.close_all_button = tr("Close window").into();
-        t.leaf.minimize_button = tr("Collapse").into();
-        self.dock.translations = t;
+        translate_dock(&mut self.c.d.lay.dock);
+        for d in &mut self.c.others {
+            translate_dock(&mut d.lay.dock);
+        }
     }
 
-    fn set_layout(&mut self, l: Layout) {
+    fn set_layout(&mut self, mut l: Layout) {
         self.c.d.results.clear();
+        self.c.unique_ids(&mut l);
         self.c.next_id = self.c.next_id.max(l.max_id());
-        self.dock = l.dock;
-        self.windows = l.windows;
+        self.c.d.lay.dock = l.dock;
+        self.c.d.lay.windows = l.windows;
         self.apply_dock_translations();
         self.c.d.rerun = Some(false);
     }
 
     fn layout(&self) -> Layout {
         Layout {
-            dock: self.dock.clone(),
-            windows: self.windows.clone(),
+            dock: self.c.d.lay.dock.clone(),
+            windows: self.c.d.lay.windows.clone(),
         }
     }
 
     /// 解析のパネル（id と設定）
     fn analyses(&self) -> Vec<(u64, AnaCfg)> {
-        self.dock
+        self.c
+            .d
+            .lay
+            .dock
             .iter_all_tabs()
             .map(|(_, p)| p)
             .chain(
-                self.windows
+                self.c
+                    .d
+                    .lay
+                    .windows
                     .iter()
                     .map(|w| &w.pane)
                     .filter(|p| !self.calc_window(p.id)),
@@ -1611,6 +1646,9 @@ impl App {
         let id = self.c.new_id();
         // いちばん広い葉にタブで足す（フォーカスのある小さな所に入って図が潰れない）
         let big = self
+            .c
+            .d
+            .lay
             .dock
             .main_surface()
             .iter()
@@ -1621,12 +1659,16 @@ impl App {
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(i, _)| NodeIndex(i));
         if let Some(n) = big {
-            self.dock.set_focused_node_and_surface(egui_dock::NodePath {
-                surface: SurfaceIndex::main(),
-                node: n,
-            });
+            self.c
+                .d
+                .lay
+                .dock
+                .set_focused_node_and_surface(egui_dock::NodePath {
+                    surface: SurfaceIndex::main(),
+                    node: n,
+                });
         }
-        self.dock.push_to_focused_leaf(Pane { id, kind });
+        self.c.d.lay.dock.push_to_focused_leaf(Pane { id, kind });
         id
     }
 
@@ -1636,20 +1678,34 @@ impl App {
             id,
             kind: Kind::System,
         };
-        if let Some(path) = self.dock.find_tab(&probe) {
+        if let Some(path) = self.c.d.lay.dock.find_tab(&probe) {
             // 見つけたばかりの所なので失敗しない
-            let _ = self.dock.set_active_tab(path);
-            self.dock.set_focused_node_and_surface(path.node_path());
+            let _ = self.c.d.lay.dock.set_active_tab(path);
+            self.c
+                .d
+                .lay
+                .dock
+                .set_focused_node_and_surface(path.node_path());
         }
     }
 
     /// 次（前）のパネルへ
     fn cycle(&mut self, back: bool) {
-        let ids: Vec<u64> = self.dock.iter_all_tabs().map(|(_, p)| p.id).collect();
+        let ids: Vec<u64> = self
+            .c
+            .d
+            .lay
+            .dock
+            .iter_all_tabs()
+            .map(|(_, p)| p.id)
+            .collect();
         if ids.is_empty() {
             return;
         }
         let cur = self
+            .c
+            .d
+            .lay
             .dock
             .find_active_focused()
             .map(|(_, p)| p.id)
@@ -1708,10 +1764,10 @@ impl App {
             id,
             kind: Kind::System,
         };
-        if let Some(path) = self.dock.find_tab(&probe) {
-            let home = crate::layout::home_of(&self.dock, path);
-            if let Some(p) = self.dock.remove_tab(path) {
-                self.windows.push(OsWin {
+        if let Some(path) = self.c.d.lay.dock.find_tab(&probe) {
+            let home = crate::layout::home_of(&self.c.d.lay.dock, path);
+            if let Some(p) = self.c.d.lay.dock.remove_tab(path) {
+                self.c.d.lay.windows.push(OsWin {
                     pane: p,
                     pos,
                     size: [720.0, 520.0],
@@ -1762,9 +1818,9 @@ impl App {
         let outer = ctx.input(|i| i.viewport().inner_rect);
         let dragging = ctx.input(|i| i.pointer.any_down());
         let mut out = Vec::new();
-        for k in 1..self.dock.surfaces_count() {
+        for k in 1..self.c.d.lay.dock.surfaces_count() {
             let si = egui_dock::SurfaceIndex(k);
-            let Some(ws) = self.dock.get_window_state(si) else {
+            let Some(ws) = self.c.d.lay.dock.get_window_state(si) else {
                 continue;
             };
             let r = ws.rect();
@@ -1774,7 +1830,7 @@ impl App {
             out.push((si, r));
         }
         for (si, r) in out.into_iter().rev() {
-            let Some(surface) = self.dock.remove_surface(si) else {
+            let Some(surface) = self.c.d.lay.dock.remove_surface(si) else {
                 continue;
             };
             let egui_dock::Surface::Window(tree, _) = surface else {
@@ -1784,7 +1840,7 @@ impl App {
             let base = outer.map(|o| o.min).unwrap_or(egui::Pos2::ZERO);
             for (i, p) in tree.tabs().cloned().enumerate() {
                 let off = 24.0 * i as f32;
-                self.windows.push(OsWin {
+                self.c.d.lay.windows.push(OsWin {
                     pane: p,
                     pos: Some([base.x + r.min.x + off, base.y + r.min.y + off]),
                     size: [r.width().max(360.0), r.height().max(280.0)],
@@ -1795,9 +1851,13 @@ impl App {
     }
 
     /// 別の OS の窓に出したパネル。閉じると本体に戻す
-    fn os_windows(&mut self, ctx: &egui::Context) {
-        let mut wins = std::mem::take(&mut self.windows);
+    pub(super) fn os_windows(&mut self, ctx: &egui::Context) {
+        let mut wins = std::mem::take(&mut self.c.d.lay.windows);
         let mut back = Vec::new();
+        // 文書が 2 つ以上なら、窓の題に出した文書の名前
+        let doc = (self.c.doc_count() > 1)
+            .then(|| self.c.doc_label(self.c.d.id).map(|l| l.0))
+            .flatten();
         for (k, w) in wins.iter_mut().enumerate() {
             // Web 版: 別のタブに出したパネルは描かない
             #[cfg(target_arch = "wasm32")]
@@ -1807,7 +1867,10 @@ impl App {
             let vid = egui::ViewportId::from_hash_of(("lensbench-pane", w.pane.id));
             let (isize, ipos) = *self.win_init.entry(w.pane.id).or_insert((w.size, w.pos));
             let mut b = egui::ViewportBuilder::default()
-                .with_title(format!("lensbench — {}", w.pane.title()))
+                .with_title(match &doc {
+                    Some(d) => format!("lensbench — {} — {d}", w.pane.title()),
+                    None => format!("lensbench — {}", w.pane.title()),
+                })
                 .with_icon(icon())
                 .with_inner_size(isize);
             if let Some(p) = ipos {
@@ -1815,7 +1878,10 @@ impl App {
             }
             let c = &mut self.c;
             let mut ret = false;
-            let title = w.pane.title();
+            let title = match &doc {
+                Some(d) => format!("{} — {d}", w.pane.title()),
+                None => w.pane.title(),
+            };
             let (pane, pos, wsize) = (&mut w.pane, &mut w.pos, &mut w.size);
             ctx.show_viewport_immediate(vid, b, |ui, class| {
                 let ctx = &ui.ctx().clone();
@@ -1858,15 +1924,18 @@ impl App {
                 t.blocked.remove(&w.pane.id);
             }
             self.win_init.remove(&w.pane.id);
-            crate::layout::redock(&mut self.dock, w.pane, w.home.as_ref());
+            crate::layout::redock(&mut self.c.d.lay.dock, w.pane, w.home.as_ref());
         }
         // 窓を出している間に足された窓（パネルの右クリックなど）
-        wins.append(&mut self.windows);
-        self.windows = wins;
+        wins.append(&mut self.c.d.lay.windows);
+        self.c.d.lay.windows = wins;
     }
 
     fn pane_of(&self, f: impl Fn(&Kind) -> bool) -> Option<u64> {
-        self.dock
+        self.c
+            .d
+            .lay
+            .dock
             .iter_all_tabs()
             .find(|(_, p)| f(&p.kind))
             .map(|(_, p)| p.id)
@@ -1943,81 +2012,6 @@ impl App {
         }
         true
     }
-
-    /// 窓を閉じる前に、保存していない変更があれば「保存 / 保存しない / やめる」を聞く
-    fn close_guard(&mut self, ctx: &egui::Context) {
-        if cfg!(target_arch = "wasm32") || self.tour.is_some() {
-            return;
-        }
-        // 未保存の変更は版で見るので、この画面で変えた分も数える
-        self.c.d.doc.sync();
-        if ctx.input(|i| i.viewport().close_requested()) && !self.c.close_ok && self.c.close_loses()
-        {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.c.close_ask = true;
-        }
-        // 保存してから閉じる: 保存が終わって変更が無くなったら閉じる（失敗したらやめる）
-        if self.c.close_pending {
-            if self.c.d.status.error {
-                self.c.close_pending = false;
-            } else if !self.c.dirty() && !self.c.busy() {
-                self.c.close_pending = false;
-                self.c.close_ok = true;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            } else if !self.c.busy() && !self.c.saving() {
-                // 保存の窓をやめた
-                self.c.close_pending = false;
-            }
-        }
-        if !self.c.close_ask {
-            return;
-        }
-        let mut choice = None;
-        egui::Window::new(tr("Unsaved changes"))
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .show(ctx, |ui| {
-                ui.label(tr("There are unsaved changes. Save before closing?"));
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if ui
-                        .button(RichText::new(tr("Save and close")).strong())
-                        .clicked()
-                    {
-                        choice = Some(0);
-                    }
-                    if ui.button(tr("Close without saving")).clicked() {
-                        choice = Some(1);
-                    }
-                    if ui.button(tr("Cancel")).clicked()
-                        || ui.input(|i| i.key_pressed(egui::Key::Escape))
-                    {
-                        choice = Some(2);
-                    }
-                });
-            });
-        match choice {
-            Some(0) => {
-                self.c.close_ask = false;
-                self.c.d.status.error = false;
-                self.c.save(false);
-                // 保存の窓を選び終わるのと、開いた系の保存が計算のスレッドで終わるのを待つ（窓をやめたら閉じない）
-                self.c.close_pending = true;
-            }
-            Some(1) => {
-                self.c.close_ask = false;
-                self.c.close_ok = true;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            }
-            Some(2) => {
-                // 保存して閉じるのを待っている間にやめた: 保存が終わっても閉じない
-                self.c.close_ask = false;
-                self.c.close_pending = false;
-            }
-            _ => {}
-        }
-    }
 }
 
 impl eframe::App for App {
@@ -2028,6 +2022,7 @@ impl eframe::App for App {
             self.calc_frame(ui);
             return self.flush_fx(ctx);
         }
+        self.doc_frame_start(ctx);
         self.logic(ctx);
         #[cfg(not(target_arch = "wasm32"))]
         self.serve_asks(ctx);
@@ -2035,6 +2030,7 @@ impl eframe::App for App {
         self.handle_input(ctx);
         self.sync_window_chrome(ctx);
         self.show_panels(ui);
+        self.background_docs(ctx);
         self.handle_late_input(ctx);
         self.show_dialogs(ctx);
         self.tour_frame(ctx);
@@ -2063,25 +2059,15 @@ impl eframe::App for App {
         if self.calc.is_some() {
             return;
         }
-        // 好み（設定）と、開いていた文書と画面の様子（Session）を別の鍵に書く
-        let mut ses = Session {
-            combo: self.c.d.doc.combo.clone(),
-            layout: Some(self.layout()),
-            params: self.c.d.ses.params.clone(),
-            view_plane: self.c.d.ses.view_plane,
-            ld_tree: self.c.d.p.ld.tree,
-            ld_detail: self.c.d.p.ld.detail,
-            ld_by_surface: self.c.d.p.ld.by_surface,
-            panels: self.c.panels_value(),
-        };
+        // 好み（設定）と、開いていた文書と画面の様子（Session。ほかのタブの文書も）を別の鍵に書く
+        let mut ses = self.c.all_sessions();
         // ポータブル: 設定のフォルダの中のパスは相対で書く
         if let Some(b) = crate::portable::base() {
             let keep = self.c.s.paths();
             self.c.s.map_paths(|p| crate::portable::to_stored(p, b));
             eframe::set_value(storage, eframe::APP_KEY, &self.c.s);
             self.c.s.set_paths(keep);
-            ses.combo
-                .map_paths(&|p: &str| crate::portable::to_stored(p, b));
+            ses.map_combo_paths(&|p: &str| crate::portable::to_stored(p, b));
         } else {
             eframe::set_value(storage, eframe::APP_KEY, &self.c.s);
         }
@@ -2345,31 +2331,36 @@ impl Core {
         ses: Session,
         (engine, repaint): (&Engine, &egui::Context),
         font: Option<String>,
-        next_id: u64,
     ) -> Core {
-        let status = Status {
-            text: args.notice.as_ref().map(|n| n.text()).unwrap_or_default(),
-            error: false,
-        };
+        let d = Doc::new(
+            engine,
+            repaint,
+            doc_loc::work_dir(),
+            ses,
+            args.open.is_some(),
+            Status {
+                text: args.notice.as_ref().map(|n| n.text()).unwrap_or_default(),
+                error: false,
+            },
+        );
+        let next_id = d.lay.max_id();
         Core {
             _work: doc_loc::WorkDir::new(),
-            d: Doc::new(
-                engine,
-                repaint,
-                doc_loc::work_dir(),
-                ses,
-                args.open.is_some(),
-                status,
-            ),
+            d,
             others: Vec::new(),
+            order: vec![0],
             next_doc: 1,
+            repaint: repaint.clone(),
+            doc_req: None,
+            open_here: false,
+            closing_doc: None,
+            closing_pending: None,
             s,
             samples: menus::samples(args),
             preview_req: None,
             p: Panels::default(),
             ld_glasses: Default::default(),
             close_ask: false,
-            missing_glass: None,
             status_log: Vec::new(),
             shot: None,
             print_shot: None,
@@ -2382,10 +2373,8 @@ impl Core {
             saves: Default::default(),
             browser: Browser::default(),
             folders_open: false,
-            thermal: None,
             help_open: false,
             save_layout_open: false,
-            ask: None,
             drawing_in: None,
             layout_name: String::new(),
             rays_open: false,
@@ -2400,6 +2389,16 @@ impl Core {
             popup_doc: Default::default(),
         }
     }
+}
+
+/// ドックの文言（閉じる・フロートなど）を今の言語に
+fn translate_dock(d: &mut egui_dock::DockState<Pane>) {
+    let mut t = egui_dock::Translations::english();
+    t.tab_context_menu.close_button = tr("Close").into();
+    t.tab_context_menu.eject_button = tr("Float").into();
+    t.leaf.close_all_button = tr("Close window").into();
+    t.leaf.minimize_button = tr("Collapse").into();
+    d.translations = t;
 }
 
 /// 保存した好みと開いていた文書（通し確認では使わない）に、引数のカタログのフォルダを足す

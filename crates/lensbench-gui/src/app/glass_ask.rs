@@ -10,7 +10,7 @@ use crate::i18n::{tr, trf};
 impl Core {
     /// カタログに無いガラスで開けなかったときの案内
     pub(super) fn missing_glass_window(&mut self, ctx: &egui::Context) {
-        let Some(m) = self.missing_glass.clone() else {
+        let Some(m) = self.d.missing_glass.clone() else {
             return;
         };
         if m.model.is_some() {
@@ -63,17 +63,17 @@ impl Core {
         match act {
             Some(0) => {
                 self.folders_open = true;
-                self.missing_glass = None;
+                self.d.missing_glass = None;
             }
             Some(1) => self.open_model_glass(),
-            _ if !open => self.missing_glass = None,
+            _ if !open => self.d.missing_glass = None,
             _ => {}
         }
     }
 
     /// カタログに無いガラスをモデルガラスにした写しを一時フォルダに作って開く
     pub(super) fn open_model_glass(&mut self) {
-        let Some(m) = self.missing_glass.as_mut() else {
+        let Some(m) = self.d.missing_glass.as_mut() else {
             return;
         };
         m.tries += 1;
@@ -82,7 +82,7 @@ impl Core {
             Ok(b) => lensbench_core::glass::decode_text(&b),
             Err(e) => {
                 self.fail(format!("{}: {e}", src.display()));
-                self.missing_glass = None;
+                self.d.missing_glass = None;
                 return;
             }
         };
@@ -93,7 +93,7 @@ impl Core {
                 &[&m.names.join(crate::i18n::tr(", "))],
             );
             self.fail(text);
-            self.missing_glass = None;
+            self.d.missing_glass = None;
             return;
         }
         let dir = if cfg!(target_arch = "wasm32") {
@@ -110,7 +110,7 @@ impl Core {
         let dst = dir.join(name);
         if let Err(e) = lensbench_core::vfs::write(&dst, out.as_bytes()) {
             self.fail(format!("{}: {e}", dst.display()));
-            self.missing_glass = None;
+            self.d.missing_glass = None;
             return;
         }
         m.model = Some(dst.clone());

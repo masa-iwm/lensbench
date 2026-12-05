@@ -460,8 +460,15 @@ fn update_applies_a_message_and_returns_effects() {
 fn ctrl_shift_tab_cycles_backwards() {
     let _g = serial();
     let mut h = harness(Args::default());
-    let focused =
-        |h: &mut Harness<'static, App>| h.state_mut().dock.find_active_focused().map(|(_, p)| p.id);
+    let focused = |h: &mut Harness<'static, App>| {
+        h.state_mut()
+            .c
+            .d
+            .lay
+            .dock
+            .find_active_focused()
+            .map(|(_, p)| p.id)
+    };
     h.key_press_modifiers(Modifiers::COMMAND, Key::Tab);
     h.run_steps(2);
     let a = focused(&mut h);
@@ -1460,6 +1467,9 @@ fn narrow_screen_shows_one_panel() {
     let shown = st["pane"].as_str().expect("pane").to_owned();
     let titles: Vec<String> = h
         .state()
+        .c
+        .d
+        .lay
         .dock
         .iter_all_tabs()
         .map(|(_, p)| p.title())

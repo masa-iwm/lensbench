@@ -128,6 +128,8 @@ pub(crate) enum Step {
     /// ズームの例（3 状態）の多重構成の表
     MultiConfig,
     UndoOpen,
+    /// 2 つ目の文書をタブに開く（ズームの例。前の段の組合せは 1 つ目のタブに残る）
+    TwoDocs,
     Catalog,
     Combo,
     Build,
@@ -175,7 +177,7 @@ pub(crate) enum Step {
 }
 
 impl Step {
-    const ORDER: [Step; 43] = [
+    const ORDER: [Step; 44] = [
         Step::Open,
         Step::Analysis,
         Step::ZernikeField,
@@ -218,6 +220,7 @@ impl Step {
         Step::Zoom,
         Step::MultiConfig,
         Step::UndoOpen,
+        Step::TwoDocs,
         Step::Done,
     ];
 
@@ -265,6 +268,7 @@ impl Step {
             Step::Zoom => "18_zoom",
             Step::MultiConfig => "19_multiconfig",
             Step::UndoOpen => "20_undo_open",
+            Step::TwoDocs => "21_two_docs",
             Step::Done => "done",
         }
     }
@@ -434,6 +438,6 @@ mod tests {
             s = s.next();
             n += 1;
         }
-        assert_eq!(n, 42);
+        assert_eq!(n, 43);
     }
 }

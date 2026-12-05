@@ -1,6 +1,8 @@
-//! 文書を 2 つ持つ: 別々の計算の場で別々の系を読み、片方の系・結果がもう片方に混ざらない（画面にはまだ出さない）
+//! 文書のタブ: 別々の計算の場で別々の系を開き、片方の系・結果・編集がもう片方に混ざらない。裏の文書も返事を受け取り、
+//! 閉じると場が消え、作業の保存で開き直せる
 
 use super::*;
+use crate::app::doc::DocAct;
 
 /// 系の目印（load の概要の面の数・視野・ブロック）
 fn sig(s: Option<&Value>) -> Value {
@@ -13,61 +15,188 @@ fn sys(app: &App) -> Value {
 }
 
 /// 開いている解析の結果（パネルの番号と値）
-fn results(app: &App) -> Vec<(u64, Value)> {
-    let mut v: Vec<_> = (app.c.d.results.iter())
+fn results(d: &Doc) -> Vec<(u64, Value)> {
+    let mut v: Vec<_> = (d.results.iter())
         .filter_map(|(id, r)| Some((*id, r.value.clone()?)))
         .collect();
     v.sort_by_key(|x| x.0);
     v
 }
 
+fn c0() -> PathBuf {
+    root().join("tests/refs/C0/system.zmx")
+}
+
+/// タブの操作を頼んで、次のフレームで当てる
+fn doc_act(h: &mut Harness<'static, App>, a: DocAct) {
+    h.state_mut().c.msgs.push(Msg::Doc(a));
+    settle(h);
+}
+
+/// 裏の文書が系を読み終わるまで回す
+fn settle_doc(h: &mut Harness<'static, App>, id: u64) {
+    let t0 = Instant::now();
+    loop {
+        settle(h);
+        let d = h.state().c.doc_by_id(id).expect("doc");
+        if d.sys.summary.is_some() && !d.worker.busy() && !results(d).is_empty() {
+            return;
+        }
+        assert!(
+            t0.elapsed() < Duration::from_secs(30),
+            "doc {id} not loaded: cur {} summary {} busy {} results {} status {:?} {}",
+            h.state().c.d.id,
+            d.sys.summary.is_some(),
+            d.worker.busy(),
+            results(d).len(),
+            d.status.text,
+            h.state().test_state()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 #[test]
-fn two_docs_keep_their_own_system_and_results() {
+fn two_tabs_keep_their_own_system_results_and_edits() {
     let _g = serial();
-    let r = root();
-    let glass = r.join("tests/glass").to_string_lossy().into_owned();
-    let mut h = harness(Args {
-        open: Some(r.join("tests/refs/A0/system.zmx")),
-        glass_dirs: vec![glass],
-        ..Args::default()
-    });
-    let (sys_a, res_a, path_a) = {
+    let mut h = harness(a0());
+    let first = h.state().c.d.id;
+    let (sys_a, res_a, combo_a) = {
         let app = h.state();
-        let path = app.c.d.loc.doc_from.clone().or(app.c.d.loc.file.clone());
-        (sys(app), results(app), path)
+        (sys(app), results(&app.c.d), app.c.d.doc.combo.clone())
     };
     assert!(!res_a.is_empty(), "{}", h.state().test_state());
 
-    // 2 つ目の文書は別の場。切り替えて別の系を開く
-    let engine: Engine = std::sync::Arc::new(lensbench_engine::Session::new());
-    let ctx = h.ctx.clone();
-    let i = h.state_mut().c.add_doc(&engine, &ctx);
-    h.state_mut().c.swap_doc(i);
-    assert!(h.state().c.d.sys.summary.is_none());
-    h.state_mut()
-        .c
-        .open_doc(&r.join("tests/refs/C0/system.zmx"));
+    // 空でない文書の「開く」は新しいタブ（別の場）
+    h.state_mut().c.msgs.push(Msg::OpenFile(c0()));
     settle(&mut h);
-    let (sys_b, res_b) = (sys(h.state()), results(h.state()));
+    let second = h.state().c.d.id;
+    assert_ne!(first, second);
+    assert_eq!(h.state().c.doc_count(), 2);
+    assert_eq!(h.state().c.order, vec![first, second]);
+    settle_doc(&mut h, second);
+    let sys_b = sys(h.state());
     assert_ne!(sys_a, sys_b);
-    assert!(!res_b.is_empty(), "{}", h.state().test_state());
-    assert_ne!(res_a, res_b);
-    // 場も別: 1 つ目の場の系はそのまま
-    let a_engine = h.state().c.others[i].worker.engine().clone();
-    assert!(!std::sync::Arc::ptr_eq(&a_engine, &engine));
+    assert_ne!(results(&h.state().c.d), res_a);
+    {
+        let c = &h.state().c;
+        let a = c.doc_by_id(first).unwrap().worker.engine();
+        assert!(!std::sync::Arc::ptr_eq(a, c.d.worker.engine()));
+        assert_ne!(c.d.work, c.doc_by_id(first).unwrap().work);
+        // パネルの id も文書ごとに別（別の窓・図の矩形は id で引く）
+        let ids_a = c.doc_by_id(first).unwrap().lay.ids();
+        assert!(c.d.lay.ids().iter().all(|i| !ids_a.contains(i)));
+    }
 
-    // 戻すと 1 つ目の文書の系・結果・所在は前のまま（2 つ目の結果は入らない）
-    h.state_mut().c.swap_doc(i);
+    // 2 つ目の文書を編集しても、1 つ目の文書の組合せ・結果は変わらない
+    let app = h.state_mut();
+    let mut want = app.c.d.doc.combo.clone();
+    want.epd += 1.0;
+    if let Some(e) = edit::Edit::between(&app.c.d.doc.combo, &want) {
+        app.c.msgs.push(Msg::Edit(e));
+    }
     settle(&mut h);
-    let app = h.state();
-    assert_eq!(sys(app), sys_a);
-    assert_eq!(results(app), res_a);
+    let a = h.state().c.doc_by_id(first).unwrap();
+    assert_eq!(results(a), res_a);
+    assert_eq!(a.doc.combo, combo_a);
+
+    // 切り替えると 1 つ目の文書の系・結果のまま
+    doc_act(&mut h, DocAct::Switch(first));
+    assert_eq!(h.state().c.d.id, first);
+    assert_eq!(sys(h.state()), sys_a);
+    assert_eq!(results(&h.state().c.d), res_a);
     assert_eq!(
-        app.c.d.loc.doc_from.clone().or(app.c.d.loc.file.clone()),
-        path_a
+        sig(h.state().c.doc_by_id(second).unwrap().sys.summary.as_ref()),
+        sys_b
     );
-    // 2 つ目の文書は 2 つ目の系のまま
-    assert_eq!(sig(app.c.others[i].sys.summary.as_ref()), sys_b);
-    // 作業フォルダは文書ごと
-    assert_ne!(app.c.d.work, app.c.others[i].work);
+}
+
+/// 開いてすぐ別のタブに切り替えても、裏の文書は返事を受け取って系を読み、解析を回す
+#[test]
+fn background_tab_receives_its_replies() {
+    let _g = serial();
+    let mut h = harness(a0());
+    let first = h.state().c.d.id;
+    h.state_mut().c.msgs.push(Msg::OpenFile(c0()));
+    h.run_steps(1);
+    let second = h.state().c.d.id;
+    assert_ne!(first, second);
+    doc_act(&mut h, DocAct::Switch(first));
+    settle_doc(&mut h, second);
+    // 裏で読んだ C0 の組合せの系（1 つ目の A0 と別）
+    let b = h.state().c.doc_by_id(second).unwrap();
+    assert_ne!(sig(b.sys.summary.as_ref()), sys(h.state()));
+    assert!(b.sys.summary.as_ref().unwrap()["file"]
+        .as_str()
+        .is_some_and(|f| f.contains("doc")));
+    // 今の文書は 1 つ目のまま
+    assert_eq!(h.state().c.d.id, first);
+}
+
+/// タブを閉じると場が消え、隣のタブに切り替わる。最後のタブを閉じると空の文書が 1 つ残る
+#[test]
+fn closing_a_tab_drops_its_session() {
+    let _g = serial();
+    let mut h = harness(a0());
+    let first = h.state().c.d.id;
+    h.state_mut().c.msgs.push(Msg::OpenFile(c0()));
+    settle(&mut h);
+    let second = h.state().c.d.id;
+    settle_doc(&mut h, second);
+    let weak = std::sync::Arc::downgrade(h.state().c.d.worker.engine());
+    doc_act(&mut h, DocAct::Close(second));
+    assert_eq!(h.state().c.doc_count(), 1);
+    assert_eq!(h.state().c.d.id, first);
+    assert_eq!(h.state().c.order, vec![first]);
+    // 計算のスレッドが終わると場も消える
+    let t0 = Instant::now();
+    while weak.upgrade().is_some() {
+        assert!(
+            t0.elapsed() < Duration::from_secs(10),
+            "session still alive"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // 最後のタブ: 閉じると空の文書
+    doc_act(&mut h, DocAct::Close(first));
+    let c = &h.state().c;
+    assert_eq!(c.doc_count(), 1);
+    assert_ne!(c.d.id, first);
+    assert!(c.d.doc.combo.picks.is_empty());
+}
+
+/// 作業の保存にほかのタブの文書が入り、前の版の書式（ほかのタブが無い）も読める。開き直すと同じ並び
+#[test]
+fn tabs_are_kept_in_the_session() {
+    let _g = serial();
+    let mut h = harness(a0());
+    h.state_mut().c.msgs.push(Msg::OpenFile(c0()));
+    settle(&mut h);
+    let second = h.state().c.d.id;
+    settle_doc(&mut h, second);
+    let ses = h.state_mut().c.all_sessions();
+    assert_eq!(ses.others.len(), 1);
+    assert_eq!(ses.at, 1);
+    let text = ron::to_string(&ses).unwrap();
+    let back: Session = ron::from_str(&text).unwrap();
+    assert_eq!(back.others.len(), 1);
+    assert_eq!(
+        back.others[0].combo,
+        h.state().c.doc_by_id(0).unwrap().doc.combo
+    );
+    // タブが 1 つなら書式は前の版と同じ（others・at を書かない）
+    let one = ron::to_string(&Session::default()).unwrap();
+    assert!(!one.contains("others") && !one.contains("at:"), "{one}");
+
+    // 開き直す: 保存の並びで、今のタブは 2 つ目
+    let mut h2 = harness(Args::default());
+    let at = back.at;
+    h2.state_mut().c.restore_docs(back.others, at);
+    settle(&mut h2);
+    let c = &h2.state().c;
+    assert_eq!(c.doc_count(), 2);
+    assert_eq!(c.order.iter().position(|&i| i == c.d.id), Some(1));
+    let other = c.order[0];
+    settle_doc(&mut h2, other);
+    assert!(h2.state().c.doc_by_id(other).unwrap().sys.summary.is_some());
 }
