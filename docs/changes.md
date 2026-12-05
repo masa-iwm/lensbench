@@ -3,7 +3,24 @@
 版を上げるときに読むための、使い方が変わる変更の一覧（新しい順）。細かい経緯は各 PR。版ごとのまとめは
 [CHANGELOG](https://github.com/masa-iwm/lensbench/blob/main/CHANGELOG.md)、版の付け方は [版の付け方](versioning.md)。
 
-## 次の版（v0.17.0 の後）
+## v0.17.0 の後・v0.18.0 まで
+
+### 結果が変わる所
+- 解析の値は変わらない（例の系の総当たりで v0.17.1 と同じ出力）
+
+### Rust の API
+- 図の記述（`lensbench_analysis::figure`）に欄を足した: `Series::layer`（線の出どころ `Layer::{Now, Prev, Other}`）、`Panel::head` と
+  `Row::more`（図の表の足した列）、`Figure::fields`（系の波長・視野）。構造体の式で作っているコードは `..Default::default()` を足す。
+  線の種類に `Stroke::DashDot` を足した（`match` で全部の種類を並べているコードは枝を足す）
+- 2 つ目の結果を重ねる `Figure::overlay(&other, &Overlay::…)` と、結果の JSON に相手の値と差を並べる `lensbench_analysis::compare::merge`
+  を足した。解析は `Analysis::axes()` で横軸の鍵（`compare::AxisKey`）を名指しできる（既定は無し。壊れる変更ではない）
+
+### serve・CLI
+- serve: params の `doc` はどの method でも文書の id として読む（省けば今までどおり既定の文書）。`doc` という名前の鍵を別の意味で
+  送っていたクライアントは無いはずだが、文字列でない `doc` は誤り（-32602）になる
+- serve の `--root`・`--allow-remote`: 差し替え探索の項と spread・diff の中の zplm の項のファイルも確かめ、読めない zplm の項は誤りにする
+  （前は確かめずに読んでいた）
+- CLI: どの解析にも `--compare <FILE>` を足した（壊れる変更ではない）
 
 ## v0.16.0 の後・v0.17.0 まで
 
