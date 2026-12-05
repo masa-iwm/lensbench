@@ -1829,3 +1829,58 @@ fn compare_puts_the_other_and_the_difference() {
     assert!(!ok && err.contains("nope.zmx"), "{err}");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// --compare の横軸: 焦点距離の違う系どうしの mtf（周波数は遮断周波数から自動）は、相手を今の周波数で計算し直して引く。
+/// 両方を今の周波数で回して引いた値と合う（番号どうしの差にしない）
+#[test]
+fn compare_interpolates_a_different_axis() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let dir = std::env::temp_dir().join(format!("lensbench-compare-axis-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let b = std::fs::read(format!("{root}/{ZMX}")).unwrap();
+    let u: Vec<u16> = b[2..]
+        .chunks(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    // 1 面の曲率を 5% 強く（焦点距離・F 値が変わる）
+    let text = String::from_utf16_lossy(&u).replace(
+        "CURV 4.237288135593220151E-02",
+        "CURV 4.449152542372881E-02",
+    );
+    let other = dir.join("b.zmx");
+    std::fs::write(&other, text).unwrap();
+    let other = other.display().to_string();
+    let g = ["--glass-dir", "tests/glass", "--json"];
+    let get = |args: &[&str]| -> serde_json::Value {
+        let (ok, out, err) = run(&[args, &g[..]].concat());
+        assert!(ok, "{err}");
+        serde_json::from_str(&out).unwrap()
+    };
+    let m = get(&["mtf", ZMX, "--compare", &other]);
+    // 視野ごとに周波数が違う（2 つ目の視野で見る）。周波数そのものの差は出さない
+    let r = &m["mtf"][1];
+    assert!(r.get("freqs_diff").is_none());
+    let freqs: Vec<String> = r["freqs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_f64().unwrap().to_string())
+        .collect();
+    let fl = freqs.join(",");
+    let a = get(&["mtf", ZMX, "--freqs", &fl]);
+    let o = get(&["mtf", &other, "--freqs", &fl]);
+    let (d, ta, tb) = (
+        r["tangential_diff"].as_array().unwrap(),
+        a["mtf"][1]["tangential"].as_array().unwrap(),
+        o["mtf"][1]["tangential"].as_array().unwrap(),
+    );
+    let mut n = 0;
+    for k in 0..d.len() {
+        let Some(dk) = d[k].as_f64() else { continue };
+        let want = ta[k].as_f64().unwrap() - tb[k].as_f64().unwrap();
+        assert!((dk - want).abs() < 1e-9, "{k}: {dk} {want}");
+        n += 1;
+    }
+    assert_eq!(n, d.len());
+    std::fs::remove_dir_all(&dir).ok();
+}

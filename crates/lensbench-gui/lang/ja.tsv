@@ -1505,8 +1505,8 @@ The stored file is not STEP: {}	保管場所のファイルが STEP ではあり
 ⚠ {} (Esc to cancel)	⚠ {}（Esc で取り消し）
 All wavelengths	全波長
 Radial	半径方向
-Computation stopped (reopen the system): {}	計算が止まりました（システムを開き直してください）: {}
-Computation stopped (reopen the system)	計算が止まりました（システムを開き直してください）
+The computation stopped (internal error) and the system was lost. Reopen the system or reload the page: {}	計算が止まり（内部エラー）、システムが失われました。システムを開き直すか、ページを読み直してください: {}
+The computation stopped (internal error) and the system was lost. Reopen the system or reload the page	計算が止まり（内部エラー）、システムが失われました。システムを開き直すか、ページを読み直してください
 Cannot start the Web Worker: {}	Web Worker を開始できません: {}
 Web Worker error	Web Worker のエラー
 Cannot send to the Web Worker: {}	Web Worker に渡せません: {}

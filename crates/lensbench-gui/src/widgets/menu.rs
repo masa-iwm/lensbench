@@ -1,6 +1,6 @@
 //! メニュー・右クリックの欄・浮かせた一覧の共通の部品。どれも窓に入らなければ縦に送る（Web 版の低い窓で下の項目が
 //! 選べなかった）。GUI のメニューは `ui.menu_button`・`Response::context_menu` を直に呼ばず、ここの [`menu_button`]・
-//! [`context_menu`]・[`scroll`] を使う（review/guard.py の検査 12）。
+//! [`context_menu`]・[`scroll`] を使う（`public/clippy.toml`・根の `clippy.toml` の `disallowed-methods` で止める）。
 //! キーボード（Shift+F10）で開く右クリックの欄（レンズデータ・多重構成で共通）もここ。中身は右クリックと同じ関数で描き、
 //! 選んだ・Esc・外のクリックで閉じる
 
@@ -13,7 +13,7 @@ pub(crate) fn list_height(ui: &Ui) -> f32 {
 }
 
 /// 中身を、開いた位置から窓の下までの高さで縦に送れるように描く（入る間は送りを出さない）
-pub(crate) fn scroll<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+pub fn scroll<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
     egui::ScrollArea::vertical()
         .max_height(list_height(ui))
         .show(ui, body)
@@ -21,7 +21,7 @@ pub(crate) fn scroll<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
 }
 
 /// `ui.menu_button` の中身を [`scroll`] で描く（下の項目まで届くメニュー）
-pub(crate) fn menu_button<'a, R>(
+pub fn menu_button<'a, R>(
     ui: &mut Ui,
     atoms: impl IntoAtoms<'a>,
     add: impl FnOnce(&mut Ui) -> R,
@@ -31,7 +31,7 @@ pub(crate) fn menu_button<'a, R>(
 }
 
 /// `Response::context_menu` の中身を [`scroll`] で描く
-pub(crate) fn context_menu(r: &Response, add: impl FnOnce(&mut Ui)) -> Option<InnerResponse<()>> {
+pub fn context_menu(r: &Response, add: impl FnOnce(&mut Ui)) -> Option<InnerResponse<()>> {
     #[allow(clippy::disallowed_methods)]
     r.context_menu(|ui| scroll(ui, add))
 }

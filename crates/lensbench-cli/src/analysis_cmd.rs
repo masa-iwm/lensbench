@@ -342,10 +342,12 @@ pub fn write_plot(
         .map_err(crate::AppError::io_at(path))
 }
 
-/// 比べる相手（--compare）の系・結果・名前: 同じ読み方（系のファイルだけ替える）・同じ設定で計算する
+/// 比べる相手（--compare）の系・結果・名前: 同じ読み方（系のファイルだけ替える）・同じ設定で計算する。横軸が今の結果 now と
+/// 違えば、解析が受けられるなら今の横軸で計算し直す
 pub fn run_other(
     def: &dyn DynAnalysis,
     a: &AnalysisCmd,
+    now: &Value,
     load: impl Fn(&Common) -> Result<lensbench_core::System, crate::AppError>,
 ) -> Result<Option<(lensbench_core::System, Value, String)>, crate::AppError> {
     let Some(f) = &a.compare else {
@@ -362,9 +364,21 @@ pub fn run_other(
         system: &s,
         source: Some(&src),
     };
-    let run = || def.run_save(&cx, &a.params, None);
-    let (v, _) = crate::progress::with_analysis(a.c.json, run)
-        .map_err(|x| crate::AppError::from(format!("--compare {}: {x}", f.display())))?;
+    let err =
+        |x: lensbench_core::Error| crate::AppError::from(format!("--compare {}: {x}", f.display()));
+    let run = |p: &Value| {
+        crate::progress::with_analysis(a.c.json, || def.run_save(&cx, p, None))
+            .map(|r| r.0)
+            .map_err(err)
+    };
+    let mut v = run(&a.params)?;
+    // 横軸（周波数など）を自動で決める解析は、相手を今の横軸で計算し直す（差を補間でなく同じ点どうしで）
+    let given = a.params.as_object().cloned().unwrap_or_default();
+    if let Some(extra) = lensbench_analysis::compare::align_params(now, &v, &def.params(), &given) {
+        let mut p = given;
+        p.extend(extra);
+        v = run(&Value::Object(p))?;
+    }
     Ok(Some((s, v, compare_name(f))))
 }
 

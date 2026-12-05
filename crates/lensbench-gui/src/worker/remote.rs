@@ -348,7 +348,7 @@ impl Shared {
                 if j.calls.iter().any(|c| load_file(c).is_some()) {
                     slot.lost = false;
                 } else {
-                    let e = crate::i18n::tr("Computation stopped (reopen the system)");
+                    let e = crate::i18n::tr(STOPPED);
                     let _ = slot.done.send(error_done(j, e.into(), 0.0));
                     continue;
                 }
@@ -432,7 +432,7 @@ impl Shared {
             // 要求を待っていないときのエラー（起動の失敗など）: 止めて、次の要求で作り直す
             if let Err(e) = resp {
                 web_sys::console::error_1(&e.into());
-                self.stop(None);
+                self.stop();
             }
             return;
         };
@@ -463,8 +463,8 @@ impl Shared {
             }
             Err(e) => {
                 // 計算の側が止まった（panic など）。系は失われるので、次の要求で作り直す
-                self.stop(Some(doc));
-                let e = crate::i18n::trf("Computation stopped (reopen the system): {}", &[&e]);
+                self.stop();
+                let e = crate::i18n::trf(STOPPED_WHY, &[&e]);
                 error_done(j, e.into(), 0.0)
             }
         };
@@ -474,9 +474,10 @@ impl Shared {
         }
     }
 
-    /// Web Worker を止める（次の要求で作り直し、置き場は全部写し直す）。中の場はすべて失われるので、
-    /// 誤りを返した文書 `told` のほかの文書は次の要求で知らせる
-    fn stop(&mut self, told: Option<u64>) {
+    /// Web Worker を止める（次の要求で作り直し、置き場は全部写し直す）。中の場はすべて失われるので、どの文書も
+    /// 系を読み込む要求までは [`STOPPED`] で返す（誤りを返した文書 `told` も。読み込まないまま新しい Web Worker に
+    /// 渡すと「no system」になり、原因が分からない）
+    fn stop(&mut self) {
         if matches!(self.kind, Kind::Main) {
             MONITOR.with(|m| *m.borrow_mut() = None);
             RUNNING.with(|r| r.set((0, 0)));
@@ -487,10 +488,16 @@ impl Shared {
         // 中の場が無くなったので、閉じた文書を知らせる要らない
         self.closed.clear();
         for s in &mut self.slots {
-            s.lost = told != Some(s.doc);
+            s.lost = true;
         }
     }
 }
+
+/// 計算の Web Worker が止まった後の誤り（系は失われた）
+const STOPPED: &str =
+    "The computation stopped (internal error) and the system was lost. Reopen the system or reload the page";
+/// 止まったときに回していた要求の誤り（{} は panic の文など）
+const STOPPED_WHY: &str = "The computation stopped (internal error) and the system was lost. Reopen the system or reload the page: {}";
 
 /// 要求 j の最初の呼び出しの誤りとして返す
 fn error_done(j: Job, e: CallErr, ms: f64) -> Done {

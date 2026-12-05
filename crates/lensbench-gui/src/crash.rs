@@ -6,7 +6,7 @@
 use std::panic::PanicHookInfo;
 
 /// panic の文と場所（`文（file:line）`）
-fn text(info: &PanicHookInfo<'_>) -> String {
+pub(crate) fn text(info: &PanicHookInfo<'_>) -> String {
     let msg = info
         .payload()
         .downcast_ref::<&str>()

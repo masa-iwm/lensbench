@@ -20,6 +20,9 @@ pub(super) struct CmpRes {
     pub inflight: bool,
     /// 頼んだときの相手の系の波長・視野（相手の図の色・名前と、視野・波長が違うかの注意に）
     pub fx: lensbench_analysis::figure::FigureCx,
+    /// 横軸が違ったときに相手へ足す引数（今の横軸。[`lensbench_analysis::compare::align_params`]）と、そのときの
+    /// 自分の結果の世代
+    pub extra: Option<(u64, serde_json::Map<String, Value>)>,
 }
 
 /// 届いた返事ごとに進む世代（パネル・相手をまたいで重ならない。図を作り直す目安）
@@ -59,7 +62,11 @@ impl Core {
     }
 
     fn took_compare(&mut self, panel: u64, mut d: Done) {
-        let Some(c) = self.d.results.get_mut(&panel).and_then(|r| r.cmp.as_mut()) else {
+        let Some(r) = self.d.results.get_mut(&panel) else {
+            return;
+        };
+        let (gen, cmd, mine, given) = (r.gen, r.cmd.clone(), r.value.clone(), r.params.clone());
+        let Some(c) = r.cmp.as_mut() else {
             return;
         };
         c.inflight = false;
@@ -71,6 +78,20 @@ impl Core {
         let typed = d.take_typed();
         match d.replies.into_iter().next().map(|r| r.result) {
             Some(Ok((v, _))) => {
+                // 横軸（周波数など）が今の結果と違えば、今の横軸で頼み直す（差を同じ点どうしで。1 度だけ）
+                let def = lensbench_engine::analyses().get(&cmd).cloned();
+                let extra = match (&mine, def, given.as_object()) {
+                    (Some(m), Some(def), Some(g))
+                        if c.extra.as_ref().is_none_or(|e| e.0 != gen) =>
+                    {
+                        lensbench_analysis::compare::align_params(m, &v, &def.params(), g)
+                    }
+                    _ => None,
+                };
+                if let Some(x) = extra {
+                    c.extra = Some((gen, x));
+                    c.key = None;
+                }
                 c.value = Some(v);
                 c.typed = match typed {
                     Some(Answer::Analysis(t)) => Some(*t),
@@ -152,6 +173,14 @@ impl App {
             }
             c.key = Some(want);
             c.inflight = true;
+            // 横軸を今の結果に合わせる引数（自分の結果が同じ世代のとき）
+            let params = match (&c.extra, params) {
+                (Some((g, x)), Value::Object(mut p)) if *g == gen => {
+                    p.extend(x.clone());
+                    Value::Object(p)
+                }
+                (_, p) => p,
+            };
             let fx = self.c.doc_by_id(o).map(figure_cx).unwrap_or_default();
             if let Some(c) = self.c.d.results.get_mut(&id).and_then(|r| r.cmp.as_mut()) {
                 c.fx = fx;

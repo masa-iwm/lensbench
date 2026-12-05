@@ -348,13 +348,18 @@ fn compare_overlays_the_other_document() {
 
 /// A0 と、A0 の 1 面の厚さを変えた系（2 つ目の文書）を開いて 1 つ目に戻る（番号は 1 つ目、2 つ目）
 fn two_docs(h: &mut Harness<'static, App>, tag: &str) -> (u64, u64) {
+    two_docs_with(h, tag, ("DISZ 5.7999999999999998", "DISZ 4.5"))
+}
+
+/// [`two_docs`] の 2 つ目の系を、A0 の .zmx の文字 from を to に替えて作る
+fn two_docs_with(h: &mut Harness<'static, App>, tag: &str, (from, to): (&str, &str)) -> (u64, u64) {
     let first = h.state().c.d.id;
     let b = std::fs::read(root().join("tests/refs/A0/system.zmx")).unwrap();
     let u: Vec<u16> = b[2..]
         .chunks(2)
         .map(|c| u16::from_le_bytes([c[0], c[1]]))
         .collect();
-    let text = String::from_utf16_lossy(&u).replace("DISZ 5.7999999999999998", "DISZ 4.5");
+    let text = String::from_utf16_lossy(&u).replace(from, to);
     let dir = std::env::temp_dir().join(format!("lensbench-cmp-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let other = dir.join("system.zmx");
@@ -502,4 +507,52 @@ fn compare_gives_difference_maps_and_table_columns() {
     assert!(s
         .iter()
         .any(|x| x.layer == lensbench_analysis::figure::Layer::Other && x.dots));
+}
+
+/// 横軸が違う相手（焦点距離の違う系の MTF、周波数は自動）は、今の周波数を足して頼み直し、差は同じ周波数どうし
+#[test]
+fn compare_asks_the_other_on_this_axis() {
+    let _g = serial();
+    let mut h = harness(a0());
+    let (_, second) = two_docs_with(
+        &mut h,
+        "axis",
+        (
+            "CURV 4.237288135593220151E-02",
+            "CURV 4.449152542372881E-02",
+        ),
+    );
+    let mtf = add_compared(&mut h, "mtf", second);
+    let t0 = Instant::now();
+    let theirs = loop {
+        let got = h.state().c.d.results.get(&mtf).and_then(|r| {
+            let c = r.cmp.as_ref()?;
+            (c.extra.is_some() && !c.inflight).then(|| c.value.clone())?
+        });
+        if let Some(v) = got {
+            break v;
+        }
+        assert!(
+            t0.elapsed() < Duration::from_secs(60),
+            "{}",
+            h.state().test_state()
+        );
+        settle(&mut h);
+    };
+    let mine = h.state().c.d.results[&mtf].value.clone().unwrap();
+    // 相手の周波数に今の周波数が全部ある
+    let f = |v: &Value, k: usize| -> Vec<f64> {
+        v["mtf"][k]["freqs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_f64().unwrap())
+            .collect()
+    };
+    let (a, b) = (f(&mine, 1), f(&theirs, 1));
+    assert!(a.iter().all(|x| b.contains(x)), "{a:?} {b:?}");
+    let m = lensbench_analysis::compare::merge(&mine, &theirs, "B");
+    let d = m["mtf"][1]["tangential_diff"].as_array().unwrap();
+    assert_eq!(d.len(), a.len());
+    assert!(d.iter().all(Value::is_number));
 }

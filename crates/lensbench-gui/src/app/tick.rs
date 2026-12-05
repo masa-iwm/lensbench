@@ -132,6 +132,12 @@ impl App {
                 self.c.take(d);
             } else if let Tag::Analyze(id) | Tag::Rays(id) = d.tag {
                 redo.push(id);
+            } else if d.tag == Tag::Coatings {
+                // 「システムの表のコーティングを写す」の一覧を待っている間に系が変わって捨てた: 頼み直す（待ちの印が残らない）
+                let t = &mut self.c.d.p.sys_tables;
+                if t.open && t.list.is_none() {
+                    t.want = true;
+                }
             }
         }
         self.sync_compares();

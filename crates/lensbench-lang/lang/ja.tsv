@@ -3659,3 +3659,6 @@ Difference from {}	{} との差
 Difference	差
 {} has different wavelengths; curves are matched by wavelength number	{} は波長が違います。曲線は波長の番号で合わせています
 {} has different fields; curves are matched by field number	{} は視野が違います。曲線は視野の番号で合わせています
+Write the figure of the result to an SVG file (the same figure as the GUI and the report)	結果の図を SVG ファイルに書く（GUI・レポートと同じ図）
+Also run the same analysis on another system file (read with the same --glass-dir, --cfg and so on) and put its values (key_other) and the difference (key_diff = this - other) next to each value of the result. With --plot the other result is overlaid on the figure. --save writes this system's result only	同じ解析を別のシステムのファイルでも計算し（--glass-dir・--cfg などは同じ読み方）、結果の各値の隣に相手の値（鍵_other）と差（鍵_diff = 今 - 相手）を並べる。--plot と一緒なら相手の結果を図に重ねる。--save は今のシステムの結果だけを書く
+Settings from a JSON file: an object with the same keys as the flags (underscores, as in the GUI and Python). Flags given on the command line take precedence; relative paths in the file are relative to the file	設定を JSON ファイルから読む: 旗と同じ鍵のオブジェクト（GUI・Python と同じく下線）。コマンド行で与えた旗が優先し、ファイルの中の相対パスはファイルの場所から

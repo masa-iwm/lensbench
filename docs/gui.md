@@ -47,6 +47,12 @@ Windows の exe は CI（windows-latest）の成果物 `lensbench-gui-windows` �
 | 棒 | seidel・zernike（係数の棒）・grid-distortion の棒など | 図には重ねない（表・JSON の差の列で見る） |
 | 図の無い解析・表の見方 | zernike・rays・cardinal・prescription・surface-data・elements など | 表・JSON に相手の値（`_other`）と差（`_diff`）を並べる |
 
+**横軸が自動の解析**（mtf・geo-mtf・huygens-mtf の周波数、mtf-focus の焦点、encircled の半径、line-spread の位置、収差図の瞳・視野の高さ、
+波面・PSF の格子など）: 2 つの系で横軸が違う（F 値・焦点距離が違う）と、同じ番号の点どうしは違う横軸の値になる。差は同じ横軸の点どうしで取る:
+解析が横軸を引数で受けられれば（`freqs`）相手を今の横軸の点で計算し直し、範囲の `max` だけ受けられれば今の端で計算し直す。どちらも無ければ
+相手を今の横軸へ線形に補間する（範囲の外は null。JSON の `compare.interpolated` に横軸の鍵）。横軸そのものの差（`freqs_diff` など）は出さない。
+色の図の差は格子が同じときだけ
+
 ## システムのパネルと値の変更
 
 - システムのパネル: 焦点距離・F 値・NA・全長などと、見るパラメータ（名前は Python・serve と同じ `3.t`・`G1.shift` など）。

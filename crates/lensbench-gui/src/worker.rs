@@ -990,6 +990,7 @@ pub mod entry {
     /// 何を受けるか（[`Kind::code`]、上の位 [`LANG_JA`] は誤りの文の言語）
     pub fn init(code: u8) {
         crate::crash::install();
+        tell_panics();
         // 誤りの文の訳の表（この Web Worker の wasm は画面と別のメモリ）
         lensbench_lang::register();
         lensbench_core::i18n::set_lang(if code & LANG_JA != 0 {
@@ -998,6 +999,34 @@ pub mod entry {
             lensbench_core::i18n::Lang::En
         });
         KIND.with(|k| k.set(code & !LANG_JA));
+    }
+
+    thread_local! {
+        /// 計算の Web Worker のスレッドか（[`init`] を呼んだスレッド。rayon のスレッドは別）
+        static COMPUTE: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// panic の文を画面に渡す（`{error: "panic: …"}`）。この後 Web Worker は止まり、画面は文を添えて「計算が止まった」と
+    /// 出す（渡さないと wasm の「unreachable」しか届かない）。rayon のスレッドの panic は渡さない（親が画面でない）
+    fn tell_panics() {
+        COMPUTE.with(|c| c.set(true));
+        let prev = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            prev(info);
+            if !COMPUTE.with(Cell::get) {
+                return;
+            }
+            let g = js_sys::global();
+            let msg = js_sys::Object::new();
+            let t = format!("panic: {}", crate::crash::text(info));
+            let _ = js_sys::Reflect::set(&msg, &"error".into(), &t.into());
+            if let Some(f) = js_sys::Reflect::get(&g, &"postMessage".into())
+                .ok()
+                .and_then(|f| wasm_bindgen::JsCast::dyn_into::<js_sys::Function>(f).ok())
+            {
+                let _ = f.call1(&g, &msg);
+            }
+        }));
     }
 
     /// 回している要求の番号（0 は無し）・その要求の中断の印・文書。計算のスレッドと見張りのスレッド（[`cancel`]・

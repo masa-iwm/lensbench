@@ -18,6 +18,7 @@ mod os_p0;
 mod pickups;
 mod raypath;
 mod retarder;
+mod ring;
 mod scene;
 mod schema;
 mod solve;

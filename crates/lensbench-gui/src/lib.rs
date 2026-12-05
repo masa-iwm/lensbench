@@ -87,6 +87,11 @@ mod zoom_panel;
 
 pub use fonts::WEB_FONT;
 pub use tour::Args;
+/// 窓に入らなければ縦に送れるメニュー・右クリックの欄（拡張・非公開のクレートの GUI も `egui::Ui::menu_button`・
+/// `egui::Response::context_menu` を直に呼ばずにこれを使う。clippy の disallowed-methods で止める）
+pub mod menu {
+    pub use crate::widgets::menu::{context_menu, menu_button, scroll};
+}
 /// Web Worker の中の入口（lensbench-web が使う）
 #[cfg(target_arch = "wasm32")]
 pub use worker::entry as web_worker;
