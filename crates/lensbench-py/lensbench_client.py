@@ -120,6 +120,8 @@ class Client:
         self._shm = None
         #: 直前の要求のサーバー内の処理時間 [ms]（通信を除く）
         self.elapsed_ms: float | None = None
+        #: 要求を送る文書の id（None は既定の文書。open_doc・with_doc の接続で決まる）
+        self.doc: str | None = None
 
     # ---- 起動 ----
 
@@ -211,7 +213,10 @@ class Client:
     def call(self, method: str, params: dict | None = None, arrays: dict | None = None):
         """要求を送り (result, 配列の dict) を返す。arrays は {名前: 配列}（バイナリで送る）"""
         self._id += 1
-        head = {"jsonrpc": "2.0", "id": self._id, "method": method, "params": params or {}}
+        params = dict(params or {})
+        if self.doc is not None and method not in ("doc_open", "doc_list"):
+            params.setdefault("doc", self.doc)
+        head = {"jsonrpc": "2.0", "id": self._id, "method": method, "params": params}
         chunks = []
         if arrays:
             bins = []
@@ -408,9 +413,43 @@ class Client:
     # ---- 進み具合・中断（処理している要求を待たずに答える。回している接続とは別の接続から送る） ----
 
     def another(self) -> "Client":
-        """同じサーバーへの別の接続（長い要求を回している間に progress・cancel・stop を送るため）。閉じてもサーバーは止めない"""
+        """同じサーバー・同じ文書への別の接続（長い要求を回している間に progress・cancel・stop を送るため）。閉じてもサーバーは止めない"""
         a = self._addr
-        return Client(a["host"], a["port"], a["timeout"], pipe=a["pipe"])
+        c = Client(a["host"], a["port"], a["timeout"], pipe=a["pipe"])
+        c.doc = self.doc
+        return c
+
+    # ---- 文書（1 つの serve で複数の系） ----
+
+    def with_doc(self, doc: str | None) -> "Client":
+        """文書 doc（open_doc の id、None は既定の文書）へ要求を送る別の接続。閉じてもサーバー・文書は残る"""
+        c = self.another()
+        c.doc = doc
+        return c
+
+    def open_doc(self, file=None, **load) -> "Client":
+        """新しい文書を作り、その文書へ要求を送る別の接続を返す（id は ``.doc``）。file を与えれば読み込む
+        （キーワードは load と同じ）。別の接続なので、この接続の要求と並行に回る"""
+        p = {}
+        if file is not None:
+            p = {"file": os.fspath(file)}
+            for k in ("glass_dirs", "lens_catalogs"):
+                if k in load:
+                    p[k] = _paths(load.pop(k))
+            p.update({k: v for k, v in load.items() if v is not None})
+        doc = self.call("doc_open", p)[0]["doc"]
+        return self.with_doc(doc)
+
+    def close_doc(self, doc: str | None = None):
+        """文書を閉じる（省くとこの接続の文書）。閉じた文書への要求は誤りになる"""
+        d = doc if doc is not None else self.doc
+        if d is None:
+            raise ValueError("the default document can't be closed")
+        self.call("doc_close", {"doc": d})
+
+    def doc_list(self) -> list:
+        """開いている文書（doc・default・file・rev・running）"""
+        return self.call("doc_list")[0]["docs"]
 
     def progress(self) -> dict:
         """running（要求を処理しているか）・optimize（反復ごとの評価関数の値）・tolerance・swap（(終えた数, 全体の数)、走っていなければ None）"""

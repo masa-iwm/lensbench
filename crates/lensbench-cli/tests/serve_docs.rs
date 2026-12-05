@@ -1,0 +1,129 @@
+//! serve の文書の表（`doc_open`・`doc_close`・`doc_list` と params の `doc`）: 2 つの系を同じプロセスで開き、
+//! 片方の変更・元に戻す・中断・長い要求がもう片方に効かないこと。`doc` を省けば既定の文書
+
+use lensbench_combo::combo::Combo;
+use lensbench_engine::serve::docs::{Docs, DEFAULT_DOC};
+use lensbench_engine::Session;
+use serde_json::{json, Value};
+use std::path::Path;
+use std::sync::Arc;
+
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+
+fn path(f: &str) -> String {
+    Path::new(ROOT).join(f).display().to_string()
+}
+
+fn call(d: &Docs, m: &str, p: Value) -> Value {
+    d.handle(m, &p, Vec::new(), Some(1))
+        .unwrap_or_else(|e| panic!("{m}: {}", e.message))
+        .0
+}
+
+fn load_args(file: &str) -> Value {
+    json!({ "file": path(file), "glass_dirs": [path("tests/glass")] })
+}
+
+fn get(d: &Docs, doc: Option<&str>, k: &str) -> f64 {
+    call(d, "get", json!({ "doc": doc, "param": k }))["value"]
+        .as_f64()
+        .unwrap()
+}
+
+#[test]
+fn two_documents_are_separate() {
+    let d = Docs::new(Arc::new(Session::new()));
+    call(&d, "load", load_args("tests/refs/A0/system.zmx"));
+    // doc_open に load の引数を与えると読み込む
+    let o = call(&d, "doc_open", load_args("tests/refs/A0/system.zmx"));
+    let id = o["doc"].as_str().unwrap().to_string();
+    assert!(o["loaded"]["surfaces"].as_u64().unwrap() > 3, "{o}");
+    let b = Some(id.as_str());
+    let t0 = get(&d, None, "3.t");
+    assert_eq!(get(&d, b, "3.t"), t0);
+    // 片方の set・元に戻すはもう片方に効かない
+    call(
+        &d,
+        "set",
+        json!({ "doc": b, "values": { "3.t": t0 + 1.0 } }),
+    );
+    assert_eq!(get(&d, b, "3.t"), t0 + 1.0);
+    assert_eq!(get(&d, None, "3.t"), t0);
+    call(&d, "set", json!({ "values": { "3.t": t0 + 2.0 } }));
+    call(&d, "undo", json!({ "doc": b }));
+    assert_eq!(get(&d, b, "3.t"), t0);
+    assert_eq!(get(&d, None, "3.t"), t0 + 2.0);
+    assert!(d
+        .handle("undo", &json!({ "doc": b }), Vec::new(), None)
+        .is_err());
+    // doc を省いた要求と既定の文書の id は同じ文書
+    assert_eq!(get(&d, Some(DEFAULT_DOC), "3.t"), t0 + 2.0);
+    // 一覧
+    let l = call(&d, "doc_list", json!({}));
+    let docs = l["docs"].as_array().unwrap();
+    assert_eq!(docs.len(), 2);
+    assert_eq!(docs[0]["default"], json!(true));
+    assert_eq!(docs[1]["doc"], json!(id));
+    assert!(docs[1]["file"].as_str().unwrap().ends_with("system.zmx"));
+    // 片方で最適化を回している間に、もう片方の解析が返り、中断はもう片方に効かない
+    let opt = json!({
+        "doc": b,
+        "vars": ["8.t", {"name": "6.c", "lo": 0.0, "hi": 0.05}],
+        "merit": "spot",
+        "terms": [{"type": "ray", "field": 1, "py": 0.7, "q": "y"}],
+    });
+    let r = std::thread::scope(|s| {
+        let h = s.spawn(|| call(&d, "optimize", opt.clone()));
+        let a = call(&d, "analyze", json!({ "cmd": "spot" }));
+        assert!(a.is_object());
+        // 既定の文書には走っている要求が無い（b の最適化を倒さない）
+        assert_eq!(call(&d, "cancel", json!({})), json!(false));
+        h.join().unwrap()
+    });
+    assert!(
+        r["merit"].as_f64().unwrap() < r["merit0"].as_f64().unwrap(),
+        "{r}"
+    );
+}
+
+#[test]
+fn closing_a_document_removes_its_work_files() {
+    let d = Docs::new(Arc::new(Session::new()));
+    let id = call(&d, "doc_open", json!({}))["doc"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mut c = Combo::default();
+    c.insert_plane(0);
+    c.insert_plane(1);
+    call(
+        &d,
+        "combo_set",
+        json!({ "doc": id, "combo": c, "glass_dirs": [path("tests/glass")] }),
+    );
+    let dir = d.get(Some(&id)).unwrap().work_dir();
+    assert!(dir.is_dir(), "{}", dir.display());
+    // 既定の文書には組合せが無い
+    assert_eq!(call(&d, "combo_get", json!({}))["combo"], Value::Null);
+    assert_eq!(
+        call(&d, "doc_close", json!({ "doc": id }))["closed"],
+        json!(id)
+    );
+    assert!(!dir.exists());
+    // 閉じた id への要求は誤り
+    let e = d
+        .handle("system", &json!({ "doc": id }), Vec::new(), None)
+        .unwrap_err();
+    assert_eq!(e.code, -32602, "{}", e.message);
+    // 読めない系の doc_open は文書を作らない
+    assert!(d
+        .handle("doc_open", &load_args("no/such.zmx"), Vec::new(), None)
+        .is_err());
+    assert_eq!(
+        call(&d, "doc_list", json!({}))["docs"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}

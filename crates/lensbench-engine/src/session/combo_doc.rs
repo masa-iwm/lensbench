@@ -396,7 +396,8 @@ impl lensbench_core::vfs::Fs for RootFs {
 /// 組合せの作業のフォルダを消す（場を捨てるとき・プロセスを終えるとき。無ければ何もしない）
 pub(super) fn remove_work_dir(sess: &Session) {
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(d) = work_file(sess).parent() {
+    {
+        let d = work_dir(sess);
         if d.is_dir() {
             let _ = std::fs::remove_dir_all(d);
         }
@@ -407,12 +408,17 @@ pub(super) fn remove_work_dir(sess: &Session) {
 
 /// 場の組合せのプロジェクトを書くファイル（場ごと・プロセスごと）
 fn work_file(sess: &Session) -> PathBuf {
+    work_dir(sess).join("combo.json")
+}
+
+/// 場の作業のフォルダ（[`work_file`] のフォルダ）
+pub(super) fn work_dir(sess: &Session) -> PathBuf {
     let id = sess.id;
-    #[cfg(target_arch = "wasm32")]
-    let dir = PathBuf::from(format!("/lensbench-serve-{id}"));
-    #[cfg(not(target_arch = "wasm32"))]
-    let dir = std::env::temp_dir().join(format!("lensbench-serve-{}-{id}", std::process::id()));
-    dir.join("combo.json")
+    if cfg!(target_arch = "wasm32") {
+        PathBuf::from(format!("/lensbench-serve-{id}"))
+    } else {
+        std::env::temp_dir().join(format!("lensbench-serve-{}-{id}", std::process::id()))
+    }
 }
 
 /// 作業のフォルダの名前の頭（`lensbench-serve-<PID>-<場の番号>`）

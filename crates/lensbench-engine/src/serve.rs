@@ -6,10 +6,11 @@
 //! - TCP で 1 行 1 要求の JSON-RPC 2.0（改行で終わる JSON）。既定は 127.0.0.1 だけで待ち受ける
 //! - 配列は JSON に入れず、ヘッダの `"bin": [{"name", "dtype", "shape"}, ...]` に並べ、改行の直後に
 //!   その順で生のバイト列（リトルエンディアン、C 順）を続ける。要求・応答とも同じ形
-//! - 要求を処理する場（系・変更の記録）は lensbench-engine の [`Session`]。系は 1 プロセスに 1 つ。要求は 1 つずつ順に処理する（複数の接続も順番待ち）。別の系を並べて回すときは
-//!   プロセスを分ける（`--threads 1` で 1 プロセス 1 スレッドにできる）
+//! - 要求を処理する場（系・変更の記録）は lensbench-engine の [`Session`]。1 プロセスに文書（場）を複数開ける
+//!   （[`docs::Docs`]。params の `doc` で選び、省けば既定の文書）。系を変える要求は文書ごとに 1 つずつ、読むだけの要求は並行に
 //! - 解析（`analyze`）は CLI のサブコマンドと同じ引数・同じ結果。系はファイルを読まず、読み込んだ系を使う
 
+pub mod docs;
 pub mod gui;
 mod http;
 mod ipc;
@@ -332,6 +333,8 @@ pub fn serve(
     crate::session::sweep_work_dirs();
     // プロセスで共通の場（同じプロセスの GUI（serve --gui）も同じ系を見る）
     let sess: &'static Session = crate::init_global(files)?;
+    // 文書の表（既定の文書は共通の場。doc_open の文書はこの表だけが持つ）
+    let docs: &'static docs::Docs = Box::leak(Box::new(docs::Docs::new(crate::global().clone())));
     let _ = SHM_OK.set(!a.allow_remote);
     let limit = a.max_request_bytes;
     if let Some(f) = &a.file {
@@ -377,7 +380,7 @@ pub fn serve(
         return ipc::listen_pipe(&path, ready, move |r, w, f| {
             let r = BufReader::with_capacity(1 << 16, r);
             let w = BufWriter::with_capacity(1 << 16, w);
-            if let Err(e) = connection(sess, r, w, &*f, threads, limit) {
+            if let Err(e) = connection(docs, r, w, &*f, threads, limit) {
                 eprintln!(
                     "{}",
                     lensbench_core::i18n::tr(&format!("lensbench serve: connection: {e}"))
@@ -403,7 +406,7 @@ pub fn serve(
         match c {
             Ok(c) => {
                 std::thread::spawn(move || {
-                    if let Err(e) = tcp_connection(sess, c, threads, limit) {
+                    if let Err(e) = tcp_connection(docs, c, threads, limit) {
                         eprintln!(
                             "{}",
                             lensbench_core::i18n::tr(&format!("lensbench serve: connection: {e}"))
@@ -418,7 +421,7 @@ pub fn serve(
 }
 
 fn tcp_connection(
-    sess: &Session,
+    docs: &docs::Docs,
     c: TcpStream,
     threads: Option<usize>,
     limit: u64,
@@ -426,12 +429,12 @@ fn tcp_connection(
     c.set_nodelay(true).ok();
     let r = BufReader::with_capacity(1 << 16, c.try_clone()?);
     let w = BufWriter::with_capacity(1 << 16, c.try_clone()?);
-    connection(sess, r, w, &c, threads, limit)
+    connection(docs, r, w, &c, threads, limit)
 }
 
 /// 1 本の接続の要求を順に処理する（TCP・パイプで共通）
 fn connection(
-    sess: &Session,
+    docs: &docs::Docs,
     mut r: impl BufRead,
     mut w: impl Write,
     flush: &dyn ipc::HardFlush,
@@ -468,7 +471,7 @@ fn connection(
                         kind: None,
                         data_code: None,
                     }),
-                None => sess.handle(&method, &params, m.bins, threads),
+                None => docs.handle(&method, &params, m.bins, threads),
             };
         let ms = t0.elapsed().as_secs_f64() * 1e3;
         match res {
@@ -500,7 +503,7 @@ fn connection(
         if method == "shutdown" {
             w.flush()?;
             flush.hard_flush();
-            sess.remove_work_files();
+            docs.remove_work_files();
             gui::exit(0);
         }
     }

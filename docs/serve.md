@@ -29,8 +29,8 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
   - `--allow-remote` で `--root` なし: 要求ではファイルを読み書きしない。起動時に与えたシステムと、その読み方での `reload`・ファイルを書かない解析だけ
   - プロジェクトファイル（.json）が中で参照するファイル（.zmx のブロックなど）は検査しない。遠隔から使うときは、信頼できるファイルだけを DIR に置く
 - 1 つの要求の配列の合計は `--max-request-bytes`（既定 2 GiB）まで。形の積があふれるもの・上限を超えるものは確保の前に断り、接続を閉じる
-- システムは 1 プロセスに 1 つ。システムを変える要求（`load`・`set`・`edit`・`undo` など）は 1 つずつ順に処理し、読むだけの要求（`get`・`surface`・`analyze`・`trace`・`layout` など）は複数の接続から並行に処理する。
-  `optimize`・`tolerance`・`swap`・`zoom` は始めたときのシステムで回し、その間も他の要求を止めない（これらどうしは 1 つずつ）。`optimize` の `apply` は、回している間にシステムが変わっていれば当てない（`notes` に出る）。別のシステムを並べて回すときはプロセスを分ける。
+- 1 プロセスに文書（システムと元に戻す段の組）を複数開ける（下の「文書を複数開く」）。`doc` を省いた要求は既定の文書に行く。システムを変える要求（`load`・`set`・`edit`・`undo` など）は文書ごとに 1 つずつ順に処理し、読むだけの要求（`get`・`surface`・`analyze`・`trace`・`layout` など）は複数の接続から並行に処理する。
+  `optimize`・`tolerance`・`swap`・`zoom` は始めたときのシステムで回し、その間も他の要求を止めない（同じ文書のこれらどうしは 1 つずつ）。`optimize` の `apply` は、回している間にシステムが変わっていれば当てない（`notes` に出る）。
   `--threads 1` で 1 プロセス 1 スレッド（結果はスレッド数によらない）。`--max-memory 4G` で解析が使ってよいメモリの上限
   （プロセスで 1 つ。省略で環境変数 `LENSBENCH_MAX_MEMORY`、無ければ実メモリの半分。超える解析は `resource.memory` のエラー）
 - `--cfg`・`--state`・`--beam-path`・`--lens-catalog` は CLI と同じ（システムの読み方。`load` でも選べる）
@@ -71,6 +71,9 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `cancel` | | 処理している要求（読むだけの要求が並行に回っていれば、その全部）に途中でやめるよう頼む（待たずに答える。頼んだ要求があれば true）。解析は「中断した」のエラーで返る。最適化・公差・差し替え探索は止まらないことがあるので `stop` で止める |
 | `stop` | `what`（`optimize`・`tolerance`・`swap`） | 最適化・公差・差し替え探索を止め、そこまでの結果を返させる（待たずに答える） |
 | `gui_open` | `panel`（任意。パネルの名前） | `serve --gui` の GUI の窓を前に出す（`panel` を与えればそのパネルも）。待たずに答える（true）。下の「GUI の窓に出す（--gui）」。知らないパネルはエラー（-32602）、GUI が無いとき（ふつうの `lensbench serve`）もエラー |
+| `doc_open` | 任意で `load` と同じ params | 新しい文書を作って id（`doc`）を返す。`load` の params を与えれば読み込み、その結果が `loaded`（無ければ null）。読めなければ文書は作らない。下の「文書を複数開く」 |
+| `doc_close` | `doc` | 文書を閉じる（処理している要求に中断を頼み、作業のファイルを消す）。`closed`。既定の文書・閉じた id はエラー（-32602） |
+| `doc_list` | | 開いている文書 `docs`（`doc`・`default`（既定の文書か）・`file`（読み込んだファイル、無ければ null）・`rev`（版）・`running`（要求を処理しているか）） |
 | `gui_url` | `panel`（任意。解析のサブコマンドの名前、既定 `layout`） | `--http` で配っている Web 版の画面で、その解析のパネルを開く URL（`url`）。別アプリがブラウザ（埋め込みのブラウザ部品でもよい）で開く。下の「ブラウザに出す（--http）」。`--http` なしではエラー |
 | `load` | （下の節） | （下の節） |
 | `reload` | `history`（`load` と同じ） | 同じ読み方でファイルを読み直す（`set` で変えた値は捨てる）。別アプリがシステムのファイルを書き換えた後に |
@@ -347,6 +350,27 @@ lb.gui_open(panel="spot")      # 窓を前に出し、スポットのパネル�
   元に戻す段は serve の 1 本だけ: 窓の元に戻す・やり直す（Ctrl+Z・Ctrl+Y、履歴のパネル）は serve の `undo`・`redo` を送り、窓の履歴の一覧は serve の `undo_list`・`redo_list`。
   serve の外から戻しても窓から戻しても同じ段が動く。窓で別のファイルを開くと serve の段は空から（開く・新規の段は窓が持ち、戻すと前の文書を開き直す）
 
+### 文書を複数開く
+
+1 つの serve で複数のシステムを開いて並べて回す（比べる・片方を最適化しながらもう片方を解析する）。
+
+```json
+{"jsonrpc": "2.0", "id": 1, "method": "doc_open", "params": {"file": "b.zmx", "glass_dirs": ["catalogs"]}}
+{"jsonrpc": "2.0", "id": 1, "result": {"doc": "d1", "loaded": {"surfaces": 9, ...}}, "elapsed_ms": 3.1}
+{"jsonrpc": "2.0", "id": 2, "method": "analyze", "params": {"doc": "d1", "cmd": "spot"}}
+```
+
+- どの method も params の `doc`（`doc_open` の id）でその文書に行く。`doc` を省くか `"default"` なら既定の文書（起動の引数で読んだシステム。
+  `doc` の無い今までの要求・結果は変わらない）。閉じた・無い id はエラー（-32602）
+- 文書ごとの物: システム・元に戻す段・版 `rev`・組合せと作業のファイル・長い要求の順番待ち・`progress`・`cancel`・`stop`（`doc` の文書の要求だけに効く）。
+  別の文書の要求は互いに待たない（片方の `optimize` の間も、もう片方の `set`・`analyze` が返る）
+- 全体で分け合う物: スレッド（`--threads` の数のプールを全部の文書で使う。文書を開いてもスレッドは増えない）と、メモリの上限（`--max-memory`）。
+  長い要求（`optimize`・`tolerance`・`swap`・`zoom`）が別の文書で同時に回るときは、始めたときに回っている長い要求の数で上限を割った分をその要求の上限にする
+  （2 つなら半分ずつ。先に始めた要求の上限は変えない）
+- 要求で与えたパスの扱い（`--root`・`--allow-remote`）と計算の既定は既定の文書と同じ
+- `gui_open`（`--gui`）・`--http` の窓が見るのは既定の文書だけ（`gui_open` に既定でない `doc` を与えるとエラー）
+- `shutdown` は全部の文書の作業のファイルを消す
+
 ### パイプ
 
 `--pipe NAME` で TCP の代わりにパイプで待ち受ける。書式・method は TCP と同じ。
@@ -410,6 +434,8 @@ with Client.spawn("system.zmx", glass_dirs=["catalogs"], threads=1) as lb:   # s
 長い要求（`optimize`・`tolerance`・`swap`）を回している間は、`o = lb.another()` で別の接続を開いて `o.progress()`・`o.stop("tolerance")`・`o.cancel()` を送る（別のスレッドから）。
 表にない method も `lb.history()`・`lb.undo(steps=1)` のように名前で呼べる（キーワード引数が params、結果は `result`。名前は `describe` の `methods` で確かめる）。
 `lb.gui_url("spot")` は `--http` で起動した serve の解析のパネルの URL（上の「ブラウザに出す」）。
+文書を複数開くときは `b = lb.open_doc("b.zmx", glass_dirs=["catalogs"])` で新しい文書の接続を受け取る（`b.doc` が id。`b` の要求は全部その文書に行き、
+別の接続なので `lb` の要求と並行に回る）。`b.close_doc()` で閉じる。既にある文書は `lb.with_doc("d1")`、一覧は `lb.doc_list()`。
 `lb.interference(...)` は `analyze("interference", ...)` と同じ。`lb.plugin("spot", field=np.array(2.0))` でプラグインを呼ぶ
 （numpy の float64・complex128・bool はそのまま送る）。例: `examples/loop/serve_loop.py`（間隔を変えて再解析を繰り返し、往復の時間を出す。CI で回す）。
 

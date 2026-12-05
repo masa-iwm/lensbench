@@ -7,6 +7,9 @@ pub const METHODS: &[&str] = &[
     "cancel",
     "stop",
     "gui_open",
+    "doc_open",
+    "doc_close",
+    "doc_list",
     "describe",
     "shutdown",
     "echo",
@@ -77,7 +80,7 @@ impl Access {
             "ping" | "describe" | "echo" | "system" | "history" | "get" | "surface"
             | "surface_data" | "system_data" | "config_table" | "configs" | "analyze" | "trace"
             | "plugin" | "plugins" | "analysis_args" | "layout" | "glasses" | "lenses"
-            | "catalog_search" | "preview" | "combo_get" => Access::Read,
+            | "catalog_search" | "preview" | "combo_get" | "doc_list" => Access::Read,
             "optimize" | "tolerance" | "swap" | "zoom" => Access::Long,
             _ => Access::Write,
         }

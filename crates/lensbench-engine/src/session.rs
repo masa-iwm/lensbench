@@ -28,6 +28,7 @@ use lensbench_project::retarget::Retarget;
 use lensbench_project::{BlockSpans, FaceId};
 
 /// 要求で与えたパスの扱い
+#[derive(Clone, Debug)]
 pub enum Files {
     /// そのまま読み書きする（localhost だけで待ち受け、--root なし）
     Any,
@@ -47,33 +48,12 @@ impl Files {
 
     pub(crate) fn check_term_paths(&self, t: &mut Value) -> Result<(), RpcErr> {
         let limited = !matches!(self, Files::Any);
-        let items: Vec<&mut Value> = match t {
-            Value::Array(a) => a.iter_mut().collect(),
-            x => vec![x],
-        };
-        for x in items {
-            let Some(o) = x.as_object_mut() else { continue };
-            let ty = o.get("type").and_then(Value::as_str).unwrap_or_default();
-            if !ty.eq_ignore_ascii_case("zplm") {
-                continue;
-            }
-            if let Some(f) = o.get_mut("file") {
-                if let Some(p) = f.as_str() {
-                    *f = json!(self.check_path(Path::new(p), false)?.to_string_lossy());
-                }
-            }
-            if let Some(Value::Array(ds)) = o.get_mut("macro_dirs") {
-                for d in ds.iter_mut() {
-                    if let Some(p) = d.as_str() {
-                        *d = json!(self.check_path(Path::new(p), false)?.to_string_lossy());
-                    }
-                }
-            }
-            if limited {
-                o.insert("default_dirs".into(), json!(false));
-            }
-        }
-        Ok(())
+        lensbench_design::term_spec::map_zplm_paths(t, limited, &mut |p| {
+            Ok(self
+                .check_path(Path::new(p), false)?
+                .to_string_lossy()
+                .into_owned())
+        })
     }
 
     /// 要求で与えたパスを確かめて、使うパスを返す（write は書き出し）
@@ -356,6 +336,11 @@ impl Session {
         combo_doc::remove_work_dir(self);
     }
 
+    /// 組合せの作業のファイルを書くフォルダ（場ごと・プロセスごと。`combo_set` まで無い）
+    pub fn work_dir(&self) -> PathBuf {
+        combo_doc::work_dir(self)
+    }
+
     /// `gui_open` を受ける GUI を決める（`serve --gui` の GUI が起動したときに。None で外す）
     pub fn set_gui(&self, f: Option<GuiOpen>) {
         *self.gui.lock_ok() = f;
@@ -371,6 +356,24 @@ impl Session {
     /// 要求で与えたパスの扱い
     pub fn files(&self) -> &Files {
         &self.files
+    }
+
+    /// 読み込んだ系のファイル（系が無ければ None。serve の `doc_list`）
+    pub fn file(&self) -> Option<PathBuf> {
+        self.served().as_ref().map(|x| x.spec.file.clone())
+    }
+
+    /// 要求を処理しているか（`progress` の `running`）
+    pub fn busy(&self) -> bool {
+        !self.running.lock_ok().is_empty()
+    }
+
+    /// 処理している要求に中断を頼み、走っている最適化・公差・差し替え探索を止める（serve の `doc_close`）
+    pub fn cancel_all(&self) {
+        self.running.lock_ok().iter().for_each(|t| t.cancel());
+        self.optimize_cancel();
+        self.tolerance_cancel();
+        self.swap_cancel();
     }
 
     /// 要求を 1 つ処理する（要求を運ぶ道から。配列は bin で受け渡す）。panic は誤りにする
@@ -846,13 +849,16 @@ fn dispatch_req(
     bins: Vec<Bin>,
     threads: Option<usize>,
 ) -> Result<(Answer, Vec<Bin>), RpcErr> {
-    let (_r, _w, _l);
+    let (_r, _w, _l, _n);
     let access = Access::of(req.method());
     match access {
         Access::Read => _r = sess.request.read_ok(),
         Access::Write => _w = sess.request.write_ok(),
         // 長い要求は鍵を持たずに回す（系は始めに写しを取る。結果を当てるのは計算の後、プールの外で）
-        Access::Long => _l = sess.long.lock_ok(),
+        Access::Long => {
+            _l = sess.long.lock_ok();
+            _n = LongCount::enter();
+        }
     }
     // 中断の印: 呼び出し側（GUI の Worker）が置いた印があればそれを使う
     let tok = lensbench_core::par::current().cancel.unwrap_or_default();
@@ -877,8 +883,13 @@ fn dispatch_req(
     if access != Access::Long {
         return lensbench_core::with_threads(threads, run);
     }
-    // 長い要求は別のプールで（読む要求のプールの盗みに載せない）。場の鍵はプールのスレッドでは待たない
-    let r = lensbench_core::par::with_threads_apart(threads, run);
+    // 長い要求は別のプールで（読む要求のプールの盗みに載せない）。場の鍵はプールのスレッドでは待たない。
+    // プールは数ごとにプロセスで 1 つなので、別の場の長い要求と同じスレッドを分け合う（スレッドは増えない）。
+    // メモリの予算は、始めたときに回っている長い要求の数で割る（[`LongCount`]）
+    let share = LongCount::share();
+    let r = lensbench_core::mem::with_budget(share, || {
+        lensbench_core::par::with_threads_apart(threads, run)
+    });
     let p = sess.pending_apply.lock_ok().take();
     match (r, p) {
         (Ok((mut v, b)), Some(p)) => {
@@ -886,6 +897,33 @@ fn dispatch_req(
             Ok((v, b))
         }
         (r, _) => r,
+    }
+}
+
+/// プロセスの中で回っている長い要求（[`Access::Long`]）の数。場（serve の文書）が複数あると、別の場の長い要求が
+/// 同時に回る。メモリの予算はプロセスで 1 つなので、始めるときに回っている数で割った分をその要求の予算にする
+struct LongCount;
+
+static LONG_NOW: AtomicU64 = AtomicU64::new(0);
+
+impl LongCount {
+    fn enter() -> LongCount {
+        LONG_NOW.fetch_add(1, Ordering::AcqRel);
+        LongCount
+    }
+
+    /// 長い要求の予算（1 つだけ回っていれば None: 外の予算のまま）
+    fn share() -> Option<u64> {
+        match LONG_NOW.load(Ordering::Acquire) {
+            0 | 1 => None,
+            n => Some(lensbench_core::mem::budget() / n),
+        }
+    }
+}
+
+impl Drop for LongCount {
+    fn drop(&mut self) {
+        LONG_NOW.fetch_sub(1, Ordering::AcqRel);
     }
 }
 

@@ -501,17 +501,20 @@ pub struct TolReq {
 
 impl TolReq {
     pub(crate) fn parse(p: &Value) -> Result<TolReq, RpcErr> {
-        let configs = p
-            .get("configs")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let mut spec = p.clone();
-        if let Some(o) = spec.as_object_mut() {
-            o.remove("configs");
+        #[derive(Deserialize)]
+        struct Raw {
+            configs: Option<Vec<Value>>,
+            #[serde(flatten)]
+            spec: serde_json::Map<String, Value>,
         }
+        let r: Raw = serde_json::from_value(p.clone())
+            .map_err(|e| RpcErr::params(format!("tolerance: {e}")))?;
+        let spec = Value::Object(r.spec);
         lensbench_design::tolerance::read_spec(&spec).map_err(RpcErr::params)?;
-        Ok(TolReq { configs, spec })
+        Ok(TolReq {
+            configs: r.configs.unwrap_or_default(),
+            spec,
+        })
     }
 }
 
@@ -652,20 +655,24 @@ pub struct SwapReq {
 
 impl SwapReq {
     pub(crate) fn parse(p: &Value) -> Result<SwapReq, RpcErr> {
-        // プロジェクトは処理するときに読む（要求のファイルを制限するときは、読む前に断る）
-        let project = p.get("project").filter(|v| !v.is_null()).cloned();
-        let mut spec = p.clone();
-        if let Some(o) = spec.as_object_mut() {
-            for k in ["project", "top", "threads", "count_only"] {
-                o.remove(k);
-            }
+        #[derive(Deserialize)]
+        struct Raw {
+            // プロジェクトは処理するときに読む（要求のファイルを制限するときは、読む前に断る）
+            project: Option<Value>,
+            top: Option<usize>,
+            threads: Option<usize>,
+            count_only: Option<bool>,
+            #[serde(flatten)]
+            spec: serde_json::Map<String, Value>,
         }
+        let r: Raw =
+            serde_json::from_value(p.clone()).map_err(|e| RpcErr::params(format!("swap: {e}")))?;
         Ok(SwapReq {
-            project,
-            top: opt_usize(p, "top")?,
-            threads: opt_usize(p, "threads")?,
-            count_only: p["count_only"].as_bool() == Some(true),
-            spec,
+            project: r.project.filter(|v| !v.is_null()),
+            top: r.top,
+            threads: r.threads,
+            count_only: r.count_only == Some(true),
+            spec: Value::Object(r.spec),
         })
     }
 }
@@ -691,20 +698,15 @@ pub(super) fn swap(
             .cloned()
             .ok_or_else(|| RpcErr::app("the loaded system is not a project"))?,
     };
-    let mut sp = r.spec.clone();
-    if let Some(o) = sp.as_object_mut() {
-        let multi = o
-            .get("states")
-            .and_then(Value::as_array)
-            .is_some_and(|a| !a.is_empty());
-        if !multi && !o.contains_key("state") && r.project.is_none() {
-            if let Some(s) = &ls.state {
-                o.insert("state".into(), json!(s));
-            }
-        }
-    }
-    let spec: SwapSpec = serde_json::from_value(sp)
+    let mut spec: SwapSpec = serde_json::from_value(r.spec.clone())
         .map_err(|e| RpcErr::params(format!("swap search settings: {e}")))?;
+    // 状態を選んでいなければ読み込んだ系の状態（プロジェクトを与えたときは与えたものの既定）
+    if spec.states.is_empty() && spec.state.is_none() && r.project.is_none() {
+        spec.state = ls.state.clone();
+    }
+    for t in spec.terms.iter_mut() {
+        sess.files.check_term_paths(t)?;
+    }
     let cat = lensbench_core::catalog::LensCatalog::load_registered(&ls.lens_catalog)?;
     let env = lensbench_project::Env {
         step_files: None,

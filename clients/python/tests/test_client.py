@@ -264,3 +264,31 @@ def test_describe_and_unwrapped_methods(lb):
     assert lb.get("3.t") == t0
     with pytest.raises(AttributeError):
         lb.no_such_method()
+
+
+def test_two_documents(lb):
+    """1 つの serve に 2 つの文書: 片方の変更・元に戻すがもう片方に効かない。閉じた文書への要求は誤り"""
+    t0 = lb.get("3.t")
+    b = lb.open_doc(ZMX, glass_dirs=[GLASS])
+    try:
+        assert b.doc and b.doc != "default"
+        b.set({"3.t": t0 + 1.0})
+        assert b.get("3.t") == t0 + 1.0
+        assert lb.get("3.t") == t0
+        lb.set({"3.t": t0 + 2.0})
+        b.undo()
+        assert b.get("3.t") == t0
+        assert lb.get("3.t") == t0 + 2.0
+        docs = lb.doc_list()
+        assert [d["doc"] for d in docs] == ["default", b.doc]
+        assert docs[1]["file"].endswith("system.zmx")
+        # 別の接続から既にある文書へ
+        with lb.with_doc(b.doc) as c:
+            assert c.get("3.t") == t0
+    finally:
+        b.close_doc()
+    with pytest.raises(RpcError) as e:
+        b.get("3.t")
+    assert e.value.code == -32602
+    b.close()
+    assert len(lb.doc_list()) == 1

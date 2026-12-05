@@ -763,3 +763,91 @@ pub fn schema() -> Value {
     }
     out
 }
+
+/// zplm の項のファイルのパス（[`ZplmSpec`] の `file`・`macro_dirs`・`default_dirs`。ほかのキーはそのまま）
+#[derive(Deserialize, serde::Serialize)]
+struct ZplmFiles {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    macro_dirs: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    default_dirs: Option<bool>,
+    #[serde(flatten)]
+    rest: serde_json::Map<String, Value>,
+}
+
+/// 項（1 つか並び）の zplm の項（spread・diff の中の項も）のファイルのパスを f で置き換える。fixed なら既定の場所
+/// （LENSBENCH_MACROS・今のフォルダ）を探さない（`default_dirs: false`）。serve が要求のファイルを限るときに使う。
+/// 読めない形の項は触らない（項を読むときに誤りになる）
+pub fn map_zplm_paths<E>(
+    terms: &mut Value,
+    fixed: bool,
+    f: &mut dyn FnMut(&str) -> Result<String, E>,
+) -> Result<(), E> {
+    match terms {
+        Value::Array(a) => a.iter_mut().try_for_each(|t| map_zplm_paths(t, fixed, f)),
+        Value::Object(o) => {
+            let ty = o.get("type").and_then(Value::as_str).unwrap_or_default();
+            if ty.eq_ignore_ascii_case("spread") || ty.eq_ignore_ascii_case("diff") {
+                return match o.get_mut("term") {
+                    Some(t) => map_zplm_paths(t, fixed, f),
+                    None => Ok(()),
+                };
+            }
+            if !ty.eq_ignore_ascii_case("zplm") {
+                return Ok(());
+            }
+            let Ok(mut z) = serde_json::from_value::<ZplmFiles>(Value::Object(o.clone())) else {
+                return Ok(());
+            };
+            if let Some(p) = &z.file {
+                z.file = Some(f(p)?);
+            }
+            if let Some(ds) = &mut z.macro_dirs {
+                for d in ds.iter_mut() {
+                    *d = f(d)?;
+                }
+            }
+            if fixed {
+                z.default_dirs = Some(false);
+            }
+            if let Ok(v) = serde_json::to_value(z) {
+                *terms = v;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod zplm_paths_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn zplm_paths_are_mapped_inside_spread_and_diff() {
+        let mut t = json!([
+            {"type": "zplm", "file": "a.zpl", "macro_dirs": ["m"], "weight": 2},
+            {"type": "spread", "term": {"type": "zplm", "macro": 7}, "target": 0},
+            {"type": "diff", "a": 1, "b": 2, "term": {"type": "ZPLM", "file": "b.zpl"}},
+            {"type": "spot"}
+        ]);
+        let mut f = |p: &str| Ok::<_, String>(format!("/r/{p}"));
+        map_zplm_paths(&mut t, true, &mut f).unwrap();
+        assert_eq!(
+            t[0],
+            json!({"type": "zplm", "file": "/r/a.zpl", "macro_dirs": ["/r/m"], "default_dirs": false, "weight": 2})
+        );
+        assert_eq!(
+            t[1]["term"],
+            json!({"type": "zplm", "macro": 7, "default_dirs": false})
+        );
+        assert_eq!(t[2]["term"]["file"], json!("/r/b.zpl"));
+        assert_eq!(t[3], json!({"type": "spot"}));
+        // 断れば止まる
+        let mut no = |_: &str| Err::<String, _>("outside".to_string());
+        assert!(map_zplm_paths(&mut t, false, &mut no).is_err());
+    }
+}
