@@ -36,12 +36,16 @@ fn figure_of(
     key: (u64, &str, &str),
     gen: u64,
     cmd: &str,
-    out: Out<'_>,
+    (out, theirs): (Out<'_>, Option<&FigureCx>),
 ) -> Option<std::sync::Arc<Figure>> {
     let ja = lensbench_core::i18n::is_ja();
-    let fx: FigureCx = ui
-        .data(|d| d.get_temp(egui::Id::unique(FIGURE_CX)))
-        .unwrap_or_default();
+    // 系の情報は結果の文書のもの（比べる相手の結果は相手の系から）
+    let fx: FigureCx = match theirs {
+        Some(f) => f.clone(),
+        None => ui
+            .data(|d| d.get_temp(egui::Id::unique(FIGURE_CX)))
+            .unwrap_or_default(),
+    };
     let m = crate::figures::memo(ui, ("figure", key, ja), gen, || {
         let def = lensbench_engine::analyses().get(cmd).cloned()?;
         let f = match out.t {
@@ -65,16 +69,19 @@ pub(crate) fn show(
     (out, prev, cmp): (Out<'_>, Option<Out<'_>>, Option<Cmp<'_>>),
     st: &mut FigState,
 ) -> bool {
-    let Some(now) = figure_of(ui, (id, cmd, "now"), gen, cmd, out) else {
+    let Some(now) = figure_of(ui, (id, cmd, "now"), gen, cmd, (out, None)) else {
         return false;
     };
     if !now.has_content() {
         return false;
     }
-    let other = cmp.and_then(|c| Some((figure_of(ui, (id, cmd, "cmp"), c.gen, cmd, c.out)?, c)));
+    let other = cmp.and_then(|c| {
+        let f = figure_of(ui, (id, cmd, "cmp"), c.gen, cmd, (c.out, Some(c.fx)))?;
+        Some((f, c))
+    });
     let before = match other {
         Some(_) => None,
-        None => prev.and_then(|p| figure_of(ui, (id, cmd, "prev"), gen, cmd, p)),
+        None => prev.and_then(|p| figure_of(ui, (id, cmd, "prev"), gen, cmd, (p, None))),
     };
     // 重ねた図（結果・相手・前の結果を重ねるかが変わったときだけ作る）
     let show_prev = st.show_prev;
@@ -176,23 +183,33 @@ pub(crate) fn show(
     true
 }
 
-/// 表のパネル（[`Panel::table`]）: 名前と値の 2 列（値は選んで写せる）
+/// 表のパネル（[`Panel::table`]）: 名前と値の列（比べる相手の値と差の列も。値は選んで写せる）
 fn table_panel(ui: &mut Ui, salt: (u64, usize, usize), p: &Panel, h: f32) {
     egui::ScrollArea::vertical()
         .id_salt(("figure-table-scroll", salt))
         .max_height(h)
         .show(ui, |ui| {
+            let cols = 2 + p.table.iter().map(|r| r.more.len()).max().unwrap_or(0);
             egui::Grid::new(("figure-table", salt))
-                .num_columns(2)
+                .num_columns(cols)
                 .striped(true)
                 .spacing([16.0, 2.0])
                 .show(ui, |ui| {
+                    // 見出し（比べる相手の値と差の列があるとき）
+                    if !p.head.is_empty() {
+                        for h in &p.head {
+                            ui.label(RichText::new(h.english()).strong());
+                        }
+                        ui.end_row();
+                    }
                     for r in &p.table {
                         ui.label(r.label.english());
-                        ui.add(
-                            egui::Label::new(RichText::new(r.value.english()).monospace())
-                                .selectable(true),
-                        );
+                        for v in std::iter::once(&r.value).chain(&r.more) {
+                            ui.add(
+                                egui::Label::new(RichText::new(v.english()).monospace())
+                                    .selectable(true),
+                            );
+                        }
                         ui.end_row();
                     }
                 });
@@ -525,10 +542,13 @@ fn panel(
                 } else {
                     String::new()
                 };
+                // 比べる相手の点は白抜き（今の点と見分ける）
+                let other = s.layer == Layer::Other;
                 pu.points(
                     Points::new(name, PlotPoints::from(pts))
                         .color(c)
-                        .radius(r)
+                        .radius(if other { r + 0.5 } else { r })
+                        .filled(!other)
                         .shape(MarkerShape::Circle),
                 );
                 continue;

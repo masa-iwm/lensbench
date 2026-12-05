@@ -714,6 +714,10 @@ impl Core {
             }
         }
         figures::figure_params(&cfg.cmd, &mut m, cutoff, cfg.view == View::Figure);
+        // 比べる相手のあるスポット図は図の記述で重ねる（点が要る）
+        if cfg.cmd == "spot" && cfg.view == View::Figure && cfg.compare.is_some() {
+            m.entry("points").or_insert(Value::Bool(true));
+        }
         Ok(Value::Object(m))
     }
 

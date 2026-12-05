@@ -290,24 +290,7 @@ fn compare_overlays_the_other_document() {
     use lensbench_analysis::figure::{Layer, Overlay, Text};
     let _g = serial();
     let mut h = harness(a0());
-    let first = h.state().c.d.id;
-    // A0 の 1 面の厚さを変えた系（2 つ目の文書）
-    let b = std::fs::read(root().join("tests/refs/A0/system.zmx")).unwrap();
-    let u: Vec<u16> = b[2..]
-        .chunks(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
-        .collect();
-    let text = String::from_utf16_lossy(&u).replace("DISZ 5.7999999999999998", "DISZ 4.5");
-    let dir = std::env::temp_dir().join(format!("lensbench-cmp-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let other = dir.join("system.zmx");
-    std::fs::write(&other, text).unwrap();
-    h.state_mut().c.msgs.push(Msg::OpenFile(other));
-    settle(&mut h);
-    let second = h.state().c.d.id;
-    settle_doc(&mut h, second);
-    doc_act(&mut h, DocAct::Switch(first));
-    settle_doc(&mut h, first);
+    let (_, second) = two_docs(&mut h, "mtf");
     // MTF のパネルで相手を選ぶ
     let mtf = {
         let c = &mut h.state_mut().c;
@@ -323,22 +306,9 @@ fn compare_overlays_the_other_document() {
         a.compare = Some(second);
         p.id
     };
-    let cmp = |h: &Harness<'static, App>| {
-        let r = &h.state().c.d.results[&mtf];
-        r.cmp.as_ref().and_then(|c| c.value.clone())
-    };
-    let t0 = Instant::now();
-    while cmp(&h).is_none() {
-        assert!(
-            t0.elapsed() < Duration::from_secs(30),
-            "{}",
-            h.state().test_state()
-        );
-        settle(&mut h);
-    }
+    let theirs = wait_compare(&mut h, mtf);
     let r = &h.state().c.d.results[&mtf];
     let mine = r.value.clone().unwrap();
-    let theirs = cmp(&h).unwrap();
     assert!(mine != theirs, "the other document's MTF is the same");
     // 図に重ねると相手の曲線が足される（合う曲線だけ。同じ視野・波長なので全部）
     let def = lensbench_engine::analyses().get("mtf").cloned().unwrap();
@@ -374,4 +344,162 @@ fn compare_overlays_the_other_document() {
             _ => None,
         });
     assert_eq!(compare, Some(None));
+}
+
+/// A0 と、A0 の 1 面の厚さを変えた系（2 つ目の文書）を開いて 1 つ目に戻る（番号は 1 つ目、2 つ目）
+fn two_docs(h: &mut Harness<'static, App>, tag: &str) -> (u64, u64) {
+    let first = h.state().c.d.id;
+    let b = std::fs::read(root().join("tests/refs/A0/system.zmx")).unwrap();
+    let u: Vec<u16> = b[2..]
+        .chunks(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    let text = String::from_utf16_lossy(&u).replace("DISZ 5.7999999999999998", "DISZ 4.5");
+    let dir = std::env::temp_dir().join(format!("lensbench-cmp-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let other = dir.join("system.zmx");
+    std::fs::write(&other, text).unwrap();
+    h.state_mut().c.msgs.push(Msg::OpenFile(other));
+    settle(h);
+    let second = h.state().c.d.id;
+    settle_doc(h, second);
+    doc_act(h, DocAct::Switch(first));
+    settle_doc(h, first);
+    (first, second)
+}
+
+/// パネル id の比べる相手の結果が届くまで回す
+fn wait_compare(h: &mut Harness<'static, App>, id: u64) -> Value {
+    let t0 = Instant::now();
+    loop {
+        let got = h.state().c.d.results.get(&id).and_then(|r| {
+            r.value.as_ref()?;
+            r.cmp.as_ref().and_then(|c| c.value.clone())
+        });
+        if let Some(v) = got {
+            return v;
+        }
+        assert!(
+            t0.elapsed() < Duration::from_secs(60),
+            "{}",
+            h.state().test_state()
+        );
+        settle(h);
+    }
+}
+
+/// 比べる相手を選んだ解析のパネルを足す
+fn add_compared(h: &mut Harness<'static, App>, cmd: &str, other: u64) -> u64 {
+    let mut a = AnaCfg::new(cmd);
+    a.compare = Some(other);
+    h.state_mut().c.msgs.push(Msg::Add(Kind::Analysis(a)));
+    settle(h);
+    h.state()
+        .analyses()
+        .into_iter()
+        .find(|x| x.1.cmd == cmd)
+        .expect("panel")
+        .0
+}
+
+#[test]
+fn compare_gives_difference_maps_and_table_columns() {
+    use lensbench_analysis::figure::{Image, Overlay, Text};
+    let _g = serial();
+    let mut h = harness(a0());
+    let (_, second) = two_docs(&mut h, "map");
+    // 波面図: 相手と差の見方。差は 2 つの結果の地図から直に引いた値と同じ
+    let wf = add_compared(&mut h, "wavefront", second);
+    let theirs = wait_compare(&mut h, wf);
+    let mine = h.state().c.d.results[&wf].value.clone().unwrap();
+    assert!(mine != theirs);
+    let def = lensbench_engine::analyses()
+        .get("wavefront")
+        .cloned()
+        .unwrap();
+    let fx = Default::default();
+    let fig = |v: &Value| {
+        def.figure(
+            &lensbench_analysis::Typed::json("wavefront", v.clone()),
+            &fx,
+        )
+        .unwrap()
+    };
+    let (a, b) = (fig(&mine), fig(&theirs));
+    let o = a.overlay(&b, &Overlay::Other(Text::raw("B")));
+    assert_eq!(o.views.len(), 3 * a.views.len());
+    let got = o.views[2].panels[0].image.clone().expect("difference map");
+    let rows = |v: &Value| -> Vec<Vec<f64>> {
+        v["wavefront"][0]["map"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| {
+                r.as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|x| x.as_f64().unwrap_or(f64::NAN))
+                    .collect()
+            })
+            .collect()
+    };
+    let (ra, rb) = (rows(&mine), rows(&theirs));
+    let direct: Vec<Vec<f64>> = ra
+        .iter()
+        .zip(&rb)
+        .map(|(p, q)| p.iter().zip(q).map(|(x, y)| x - y).collect())
+        .collect();
+    let p: Vec<f64> = mine["wavefront"][0]["p"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_f64().unwrap())
+        .collect();
+    let want = Image::from_rows(&p, &p, &direct).unwrap();
+    assert_eq!(got.values.len(), want.values.len());
+    let mut n = 0;
+    for (x, y) in got.values.iter().zip(&want.values) {
+        if y.is_finite() {
+            assert!((x - y).abs() < 1e-12, "{x} {y}");
+            n += 1;
+        } else {
+            assert!(!x.is_finite());
+        }
+    }
+    assert!(n > 0);
+    assert!(want.values.iter().any(|x| x.abs() > 1e-6), "no difference");
+    // Zernike の表: 相手の係数と差の列
+    let zk = add_compared(&mut h, "zernike", second);
+    let theirs = wait_compare(&mut h, zk);
+    let mine = h.state().c.d.results[&zk].value.clone().unwrap();
+    let m = lensbench_analysis::compare::merge(&mine, &theirs, "B");
+    let row = &m["zernike"][0];
+    let (ca, cb, cd) = (
+        row["coef"].as_array().unwrap(),
+        row["coef_other"].as_array().unwrap(),
+        row["coef_diff"].as_array().unwrap(),
+    );
+    assert_eq!(ca.len(), cd.len());
+    for k in 0..ca.len() {
+        let (x, y) = (ca[k].as_f64().unwrap(), cb[k].as_f64().unwrap());
+        assert!((cd[k].as_f64().unwrap() - (x - y)).abs() < 1e-12);
+    }
+    assert!(row.get("rms_fit_diff").is_some());
+    // スポット図: 相手があれば点も頼み、図の記述で相手の点（白抜き）を重ねる
+    let sp = add_compared(&mut h, "spot", second);
+    let theirs = wait_compare(&mut h, sp);
+    let mine = h.state().c.d.results[&sp].value.clone().unwrap();
+    assert!(mine["spot"][0]["points"]
+        .as_array()
+        .is_some_and(|a| !a.is_empty()));
+    let def = lensbench_engine::analyses().get("spot").cloned().unwrap();
+    let fig = |v: &Value| {
+        def.figure(&lensbench_analysis::Typed::json("spot", v.clone()), &fx)
+            .unwrap()
+    };
+    let o = fig(&mine).overlay(&fig(&theirs), &Overlay::Other(Text::raw("B")));
+    let s = &o.views[0].panels[0].series;
+    assert!(s
+        .iter()
+        .any(|x| x.layer == lensbench_analysis::figure::Layer::Other && x.dots));
 }

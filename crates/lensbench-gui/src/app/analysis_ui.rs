@@ -654,6 +654,7 @@ impl Core {
             || cfg.wave != before.wave
             || (cfg.view != before.view
                 && (cfg.cmd == "spot" || crate::figures::needs_figure_params(&cfg.cmd)))
+            || (cfg.cmd == "spot" && cfg.compare.is_some() != before.compare.is_some())
         {
             self.msgs.push(Msg::Analyze(id));
         }

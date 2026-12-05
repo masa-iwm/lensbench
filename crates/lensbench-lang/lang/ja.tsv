@@ -3649,3 +3649,13 @@ Memory the analyses may use: bytes, a size such as 8G or 512M, or a percentage o
 Can't overlay {}: the figures have different views	{} を重ねられません: 図の見方が違います
 Can't overlay {}: the figures have different graphs	{} を重ねられません: 図のグラフの数が違います
 {} curves of {} have no match here (different fields, wavelengths or settings)	{} 本の曲線（{}）はこちらに合うものがありません（視野・波長・設定が違う）
+Can't take the difference with {}: {}	{} との差を出せません: {}
+Color images have no difference	色そのものの図は差を出しません
+The grids differ ({} × {} and {} × {}, or a different extent)	グリッドが違います（{} × {} と {} × {}、または範囲が違う）
+Δ {}	Δ {}
+This document	この文書
+{}: difference from {}	{}: {} との差
+Difference from {}	{} との差
+Difference	差
+{} has different wavelengths; curves are matched by wavelength number	{} は波長が違います。曲線は波長の番号で合わせています
+{} has different fields; curves are matched by field number	{} は視野が違います。曲線は視野の番号で合わせています

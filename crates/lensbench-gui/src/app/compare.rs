@@ -18,6 +18,31 @@ pub(super) struct CmpRes {
     pub key: Option<(u64, u64)>,
     /// 返事を待っている
     pub inflight: bool,
+    /// 頼んだときの相手の系の波長・視野（相手の図の色・名前と、視野・波長が違うかの注意に）
+    pub fx: lensbench_analysis::figure::FigureCx,
+}
+
+/// 届いた返事ごとに進む世代（パネル・相手をまたいで重ならない。図を作り直す目安）
+fn next_gen() -> u64 {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// 文書の系の図の記述の情報（波長と視野の座標）
+pub(super) fn figure_cx(d: &Doc) -> lensbench_analysis::figure::FigureCx {
+    let s = d.sys.summary.as_ref();
+    let nums =
+        |k: &str| -> Vec<Value> { s.and_then(|s| s[k].as_array().cloned()).unwrap_or_default() };
+    lensbench_analysis::figure::FigureCx {
+        wavelengths: nums("wavelengths_um")
+            .iter()
+            .filter_map(Value::as_f64)
+            .collect(),
+        fields: nums("fields")
+            .iter()
+            .map(|f| [f[0].as_f64().unwrap_or(0.0), f[1].as_f64().unwrap_or(0.0)])
+            .collect(),
+    }
 }
 
 impl Core {
@@ -34,7 +59,6 @@ impl Core {
     }
 
     fn took_compare(&mut self, panel: u64, mut d: Done) {
-        let rev = self.d.rev;
         let Some(c) = self.d.results.get_mut(&panel).and_then(|r| r.cmp.as_mut()) else {
             return;
         };
@@ -61,7 +85,7 @@ impl Core {
             }
             None => {}
         }
-        c.gen = rev.wrapping_add(c.gen).wrapping_add(1);
+        c.gen = next_gen();
     }
 
     /// 比べる相手として選べる文書（今の文書のほか。番号と名前）
@@ -128,6 +152,10 @@ impl App {
             }
             c.key = Some(want);
             c.inflight = true;
+            let fx = self.c.doc_by_id(o).map(figure_cx).unwrap_or_default();
+            if let Some(c) = self.c.d.results.get_mut(&id).and_then(|r| r.cmp.as_mut()) {
+                c.fx = fx;
+            }
             let call = Tag::Compare(id, me).call(params);
             // 作用の列はアプリで 1 つ（当てるのは今の文書）なので、相手の順番待ちへ直に渡す
             self.c

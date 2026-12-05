@@ -139,6 +139,8 @@ pub(crate) struct Cmp<'a> {
     pub out: Out<'a>,
     pub name: &'a str,
     pub gen: u64,
+    /// 相手の系の波長・視野
+    pub fx: &'a lensbench_analysis::figure::FigureCx,
 }
 
 /// 図を描く。描けない結果なら false（呼び手が表で見せる）。gen は結果の世代（届くたびに変わる）。比べる相手 cmp が

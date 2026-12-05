@@ -381,10 +381,16 @@ fn panel_svg(
             let n: usize = segs.iter().map(Vec::len).sum();
             // 点の雲（フットプリントなど）は小さく
             let r = if n > 50 { 1.2 } else { 3.5 };
+            // 比べる相手の点は白抜き
+            let paint = if s.layer == lensbench_analysis::figure::Layer::Other {
+                format!(r#"fill="none" stroke="{c}" stroke-width="0.8""#)
+            } else {
+                format!(r#"fill="{c}""#)
+            };
             for q in segs.iter().flatten() {
                 let _ = write!(
                     o,
-                    r#"<circle cx="{:.2}" cy="{:.2}" r="{r}" fill="{c}"/>"#,
+                    r#"<circle cx="{:.2}" cy="{:.2}" r="{r}" {paint}/>"#,
                     px(q[0]),
                     py(q[1])
                 );
@@ -492,24 +498,49 @@ fn table_svg(p: &Panel, tr: &dyn Fn(&str) -> String, title_row: bool, cw: f64) -
             esc(&t.localize(tr))
         );
     }
+    // 値の列（値と、比べる相手の値・差など）は右の 6 割に等しく並べる（右寄せ）
+    let ncol = 1 + p.table.iter().map(|r| r.more.len()).max().unwrap_or(0);
+    let w = cw - L - R;
+    let right = |j: usize| L + 0.4 * w + (j + 1) as f64 * 0.6 * w / ncol as f64 - 6.0;
+    let row = |o: &mut String, y: f64, cells: Vec<String>, bold: bool| {
+        let fw = if bold { r#" font-weight="bold""# } else { "" };
+        for (j, c) in cells.iter().enumerate() {
+            let (x, anchor) = if j == 0 {
+                (L + 6.0, "")
+            } else {
+                (right(j - 1), r#" text-anchor="end""#)
+            };
+            let _ = write!(
+                o,
+                r#"<text x="{x:.1}" y="{:.1}"{anchor}{fw}>{}</text>"#,
+                y + ROW - 5.0,
+                esc(c)
+            );
+        }
+    };
+    if !p.head.is_empty() {
+        row(
+            &mut o,
+            y,
+            p.head.iter().map(|t| t.localize(tr)).collect(),
+            true,
+        );
+        y += ROW;
+    }
     for (i, r) in p.table.iter().enumerate() {
         if i % 2 == 0 {
             let _ = write!(
                 o,
                 r##"<rect x="{L}" y="{y:.1}" width="{:.1}" height="{ROW}" fill="#f2f4f7"/>"##,
-                cw - L - R
+                w
             );
         }
-        let _ = write!(
-            o,
-            r#"<text x="{:.1}" y="{:.1}">{}</text><text x="{:.1}" y="{:.1}" text-anchor="end">{}</text>"#,
-            L + 6.0,
-            y + ROW - 5.0,
-            esc(&r.label.localize(tr)),
-            cw - R - 6.0,
-            y + ROW - 5.0,
-            esc(&r.value.localize(tr))
-        );
+        let cells = [&r.label, &r.value]
+            .into_iter()
+            .chain(&r.more)
+            .map(|t| t.localize(tr))
+            .collect();
+        row(&mut o, y, cells, false);
         y += ROW;
     }
     (o, y + 8.0)
@@ -810,6 +841,7 @@ mod tests {
                 ..Default::default()
             }],
             wavelengths: vec![],
+            fields: vec![],
         };
         let s = figure_svg(&one(2, 4), &|k| k.to_string());
         assert!(s.contains(r#"width="960""#), "{s}");

@@ -126,6 +126,31 @@ impl Core {
             });
             return;
         };
+        // 比べる相手（開いている文書の結果があるときだけ）。表・JSON・保存とコピーは相手の値と差を並べた JSON
+        // （[`lensbench_analysis::compare::merge`]）
+        let cname = cfg
+            .compare
+            .and_then(|o| self.doc_label(o))
+            .map(|l| l.0)
+            .unwrap_or_default();
+        let cres = cfg
+            .compare
+            .filter(|o| self.doc_by_id(*o).is_some())
+            .and_then(|o| r.cmp.as_ref().filter(|c| c.doc == o));
+        let cgen = cres.map_or(0, |c| c.gen);
+        let merged = cres.and_then(|c| {
+            let cv = c.value.as_ref()?;
+            let key = {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                (r.gen, c.gen, &cname).hash(&mut h);
+                h.finish()
+            };
+            Some(figures::memo(ui, ("cmp-json", id), key, || {
+                lensbench_analysis::compare::merge(v, cv, &cname)
+            }))
+        });
+        let shown: &Value = merged.as_deref().unwrap_or(v);
         // 狭いパネルでは折り返す
         let mut busy = false;
         ui.horizontal_wrapped(|ui| {
@@ -149,7 +174,7 @@ impl Core {
                 );
             }
             let fig_now = cfg.view == View::Figure && figures::has_figure(&r.cmd);
-            match result_export_menu(ui, &r.cmd, v, fig_now) {
+            match result_export_menu(ui, &r.cmd, shown, fig_now) {
                 Some(ResOut::Shot(copy)) => {
                     self.shot = Some((id, copy, r.cmd.clone()));
                     crate::image_util::request_screenshot(ui.ctx());
@@ -198,19 +223,7 @@ impl Core {
             .collect();
         ui.data_mut(|d| d.insert_temp(egui::Id::unique(plots::FIELD_LABELS), coords));
         // 図の記述の波長・視野の名前
-        let fx = lensbench_analysis::figure::FigureCx {
-            wavelengths: self.waves_um(),
-            fields: self
-                .d
-                .sys
-                .summary
-                .as_ref()
-                .and_then(|s| s["fields"].as_array().cloned())
-                .unwrap_or_default()
-                .iter()
-                .map(|f| [f[0].as_f64().unwrap_or(0.0), f[1].as_f64().unwrap_or(0.0)])
-                .collect(),
-        };
+        let fx = super::compare::figure_cx(&self.d);
         ui.data_mut(|d| d.insert_temp(egui::Id::unique(crate::figure_view::FIGURE_CX), fx));
         // 図はパネルの残りに合わせるが最低の高さがあるので、パネルが低いときは縦にスクロールして見る
         let out = figures::Out::new(v, r.typed.as_ref());
@@ -218,33 +231,31 @@ impl Core {
             .prev
             .as_ref()
             .map(|p| figures::Out::new(p, r.prev_typed.as_ref()));
-        // 比べる相手（開いている文書の結果があるときだけ）
-        let cname = cfg
-            .compare
-            .and_then(|o| self.doc_label(o))
-            .map(|l| l.0)
-            .unwrap_or_default();
-        let cmp = cfg
-            .compare
-            .filter(|o| self.doc_by_id(*o).is_some())
-            .and_then(|o| r.cmp.as_ref().filter(|c| c.doc == o))
-            .and_then(|c| {
-                Some(figures::Cmp {
-                    out: figures::Out::new(c.value.as_ref()?, c.typed.as_ref()),
-                    name: &cname,
-                    gen: c.gen,
-                })
-            });
-        // スポット以外の図（描けない結果なら表）
-        if fig && r.cmd != "spot" {
-            let shown = egui::ScrollArea::vertical()
+        if let Some(e) = cres.and_then(|c| c.error.as_ref()) {
+            ui.label(
+                RichText::new(format!("{cname}: {e}"))
+                    .small()
+                    .color(ui.visuals().error_fg_color),
+            );
+        }
+        let cmp = cres.and_then(|c| {
+            Some(figures::Cmp {
+                out: figures::Out::new(c.value.as_ref()?, c.typed.as_ref()),
+                name: &cname,
+                gen: c.gen,
+                fx: &c.fx,
+            })
+        });
+        // スポット以外の図（描けない結果なら表）。スポットも比べる相手があれば図の記述で重ねる
+        if fig && (r.cmd != "spot" || cmp.is_some()) {
+            let drawn = egui::ScrollArea::vertical()
                 .id_salt(("fig", id))
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     figures::show(ui, id, r.gen, &r.cmd, out, prev, cmp, &mut cfg.fig)
                 })
                 .inner;
-            if shown {
+            if drawn {
                 return;
             }
         }
@@ -270,14 +281,17 @@ impl Core {
                         &mut cfg.fig,
                     );
                     ui.separator();
-                    json_view::show(ui, v);
+                    json_view::show(ui, shown);
                 } else if cfg.view == View::Json {
                     // 文字列は結果が変わったときだけ作る。大きい結果は頭だけ見せる（全文はコピー・保存で）
                     let key = egui::Id::unique(("res-json", id));
-                    let t = match ui.data(|d| d.get_temp::<(u64, std::sync::Arc<String>)>(key)) {
-                        Some((r, t)) if r == self.d.rev => t,
+                    let at = (self.d.rev, cgen);
+                    let t = match ui
+                        .data(|d| d.get_temp::<((u64, u64), std::sync::Arc<String>)>(key))
+                    {
+                        Some((r, t)) if r == at => t,
                         _ => {
-                            let mut s = serde_json::to_string_pretty(v).unwrap_or_default();
+                            let mut s = serde_json::to_string_pretty(shown).unwrap_or_default();
                             if s.len() > JSON_VIEW_MAX {
                                 let mut cut = JSON_VIEW_MAX;
                                 while !s.is_char_boundary(cut) {
@@ -291,7 +305,7 @@ impl Core {
                                 ));
                             }
                             let t = std::sync::Arc::new(s);
-                            ui.data_mut(|d| d.insert_temp(key, (self.d.rev, t.clone())));
+                            ui.data_mut(|d| d.insert_temp(key, (at, t.clone())));
                             t
                         }
                     };
@@ -301,7 +315,7 @@ impl Core {
                             .desired_width(f32::INFINITY),
                     );
                 } else {
-                    json_view::show(ui, v);
+                    json_view::show(ui, shown);
                 }
             });
     }

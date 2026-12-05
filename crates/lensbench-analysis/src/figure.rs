@@ -594,6 +594,9 @@ pub struct Panel {
     /// 表（名前と値の行）。あればグラフの代わりに表を描く（軸・線は描かない）
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub table: Vec<Row>,
+    /// 表の列の見出し（名前・値・[`Row::more`] の列。空なら見出しの行なし）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub head: Vec<Text>,
 }
 
 /// 表の 1 行: 名前と値（数は [`Text::raw`]）
@@ -601,11 +604,18 @@ pub struct Panel {
 pub struct Row {
     pub label: Text,
     pub value: Text,
+    /// 値の右の列（比べる相手の値と差など）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub more: Vec<Text>,
 }
 
 impl Row {
     pub fn new(label: Text, value: Text) -> Row {
-        Row { label, value }
+        Row {
+            label,
+            value,
+            more: Vec::new(),
+        }
     }
 }
 
@@ -717,6 +727,9 @@ pub struct Figure {
     /// 系の波長 [µm]（[`Tone::Wave`] の色）
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub wavelengths: Vec<f64>,
+    /// 系の視野の座標（比べる相手と視野が違うかを見る。図には描かない）
+    #[serde(skip)]
+    pub fields: Vec<[f64; 2]>,
 }
 
 impl Figure {
@@ -727,6 +740,7 @@ impl Figure {
             notes: Vec::new(),
             views,
             wavelengths: fx.wavelengths.clone(),
+            fields: fx.fields.clone(),
         }
     }
 
@@ -782,6 +796,16 @@ impl Figure {
                                     ..s.clone()
                                 })
                                 .collect(),
+                            table: p
+                                .table
+                                .iter()
+                                .map(|r| Row {
+                                    label: t(&r.label),
+                                    value: t(&r.value),
+                                    more: r.more.iter().map(t).collect(),
+                                })
+                                .collect(),
+                            head: p.head.iter().map(t).collect(),
                             image: p.image.as_ref().map(|im| Image {
                                 value: t(&im.value),
                                 ..im.clone()
@@ -809,6 +833,7 @@ impl Figure {
                 })
                 .collect(),
             wavelengths: self.wavelengths.clone(),
+            fields: self.fields.clone(),
         }
     }
 

@@ -34,11 +34,24 @@ const COLS: &[(&str, &str, bool)] = &[
 #[derive(Clone, Copy)]
 struct Units<'a> {
     unit: Option<&'a str>,
+    /// 比べる相手の名前（相手の値と差を並べた結果。[`lensbench_analysis::compare`]）
+    with: Option<&'a str>,
 }
 
 impl Units<'_> {
-    /// 鍵の名前・単位・倍率。単位を持たない鍵は倍率 1
+    /// 鍵の名前・単位・倍率。単位を持たない鍵は倍率 1。比べる相手の値・差の鍵はもとの鍵の名前に相手の名前・Δ を添える
     fn of(&self, key: &str) -> (String, f64) {
+        if let (Some(w), Some((base, diff))) =
+            (self.with, lensbench_analysis::compare::split_key(key))
+        {
+            let (name, f) = self.of(base);
+            let name = if diff {
+                format!("Δ {name}")
+            } else {
+                format!("{name} — {w}")
+            };
+            return (name, f);
+        }
         let Some(&(_, name, in_unit)) = COLS.iter().find(|c| c.0 == key) else {
             return (key.to_string(), 1.0);
         };
@@ -110,6 +123,7 @@ fn table_columns(a: &[Value]) -> Option<Vec<String>> {
 pub(crate) fn show(ui: &mut Ui, v: &Value) {
     let u = Units {
         unit: v["unit"].as_str(),
+        with: v["compare"]["with"].as_str(),
     };
     show_value(ui, u, tr("Result"), v, 0);
 }
@@ -274,7 +288,10 @@ mod tests {
 
     #[test]
     fn spot_columns_in_um() {
-        let u = Units { unit: Some("mm") };
+        let u = Units {
+            unit: Some("mm"),
+            with: None,
+        };
         let (name, f) = u.of("rms_centroid");
         assert!(name.ends_with("[µm]"), "{name}");
         assert_eq!(f, 1e3);
@@ -286,8 +303,18 @@ mod tests {
         assert_eq!(inline(&json!(4e-13)), Some("4.00000e-13".into()));
         let w = Units {
             unit: Some("waves"),
+            with: None,
         };
         assert_eq!(w.of("rms").1, 1.0);
+        // 比べる相手の値と差の列
+        let c = Units {
+            unit: Some("mm"),
+            with: Some("B"),
+        };
+        assert_eq!(c.of("rms_centroid_other").1, 1e3);
+        assert!(c.of("rms_centroid_other").0.ends_with("[µm] — B"));
+        assert!(c.of("rms_centroid_diff").0.starts_with("Δ "));
+        assert_eq!(w.of("rms_diff").0, "rms_diff");
     }
 
     #[test]

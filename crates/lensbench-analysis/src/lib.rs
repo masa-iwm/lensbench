@@ -18,6 +18,7 @@
 
 pub mod aber;
 pub mod analysis;
+pub mod compare;
 pub mod defs;
 pub mod energy;
 pub mod fft;
