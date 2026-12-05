@@ -7,7 +7,7 @@ impl Core {
     /// 面の表と要約を 1 つの要求で読み直す（途中の状態を見せない）。系を変える要求に
     /// 付けて読み直す途中（[`Core::call_refreshing`]）なら頼まない
     pub(super) fn refresh(&mut self) {
-        if self.bundled_refresh {
+        if self.d.bundled_refresh {
             return;
         }
         self.calc_refreshing(Tag::Refresh, Value::Null);
@@ -46,7 +46,7 @@ impl Core {
             d.tag = Tag::Get;
             d.split_same().into_iter().for_each(|d| self.take(d));
             if stopped {
-                for p in self.ses.params.clone() {
+                for p in self.d.ses.params.clone() {
                     if !asked.contains(&p) {
                         self.call(Tag::Get, Call::Get(GetReq::One(p)));
                     }
@@ -59,18 +59,18 @@ impl Core {
         if matches!(d.tag, Tag::Set) && d.replies.len() > 1 {
             let (d, rest) = d.split_change();
             let ok = d.error().is_none() && !d.skipped;
-            self.bundled_refresh = ok;
+            self.d.bundled_refresh = ok;
             self.take(d);
-            self.bundled_refresh = false;
+            self.d.bundled_refresh = false;
             if ok {
                 self.take(rest);
             }
             return;
         }
-        self.rev += 1;
+        self.d.rev += 1;
         let changes = matches!(d.tag, Tag::Load | Tag::Set);
         if changes {
-            self.sys_gen += 1;
+            self.d.sys_gen += 1;
         }
         let ms = d.ms;
         // 解析のパネルの別の窓に写すため、読んだ文書とその後の変更を覚える。系を変えたかは最初の呼び出しで
@@ -116,18 +116,19 @@ impl Core {
         match &d.tag {
             // 系の膜ファイルが読めない: 前に開いた系の膜の候補を残さない
             Tag::Coatings => {
-                self.p.ld.coats = Default::default();
-                self.p.sys_tables.failed(e);
+                self.d.p.ld.coats = Default::default();
+                self.d.p.sys_tables.failed(e);
             }
             Tag::MechCheck => self
+                .d
                 .sys
                 .took_mech_check(serde_json::json!({ "error": e.to_string() })),
             Tag::Analyze(id) | Tag::Rays(id) => {
-                self.results.entry(*id).or_default().error = Some(e.to_string());
+                self.d.results.entry(*id).or_default().error = Some(e.to_string());
             }
             Tag::Get => {
                 if let Some(p) = get_param(&d.replies[0].call) {
-                    self.sys.param_vals.remove(p);
+                    self.d.sys.param_vals.remove(p);
                 }
             }
             // 開けなかったファイルは最近のファイルから外す。ガラスが無いなら案内を出す。ほかの理由で
@@ -162,17 +163,17 @@ impl Core {
                     }
                 }
             }
-            Tag::Follow => self.following = false,
+            Tag::Follow => self.d.following = false,
             Tag::UserCatalog(_) => self.p.cat_save.note = Some((e.to_string(), true)),
             Tag::CatalogFill => self.p.fill.failed(e),
             _ => {}
         }
-        self.status_err = Some((d.tag.clone(), text.clone()));
+        self.d.status_err = Some((d.tag.clone(), text.clone()));
         let hint = super::status::error_hint(e);
         self.fail(text);
         // 案内と符号は、訳した後の文に結びつける（文が変われば出さない）
-        let shown = self.status.text.clone();
-        self.status_hint = hint.filter(|h| !shown.contains(h.as_str())).map(|h| {
+        let shown = self.d.status.text.clone();
+        self.d.status_hint = hint.filter(|h| !shown.contains(h.as_str())).map(|h| {
             let c = e.code.as_deref().unwrap_or_default();
             (shown.clone(), format!("{h}\n[{c}]"))
         });
@@ -190,7 +191,7 @@ impl Core {
         let got = get_param(&call).map(str::to_string);
         let params = into_params(call);
         // serve の元に戻す段の写し（段の一覧が付いた返事はどれも）
-        self.serve_hist.absorb(&v, &self.combo_hist.sent);
+        self.d.serve_hist.absorb(&v, &self.d.combo_hist.sent);
         match d.tag {
             Tag::Optimize | Tag::Swap | Tag::Tolerance | Tag::Zoom => {
                 return Some(self.job_done(&d.tag, (v, typed), ms, text));
@@ -201,7 +202,7 @@ impl Core {
             Tag::Load | Tag::Set | Tag::Surfaces => {
                 return self.system_done(d, (v, typed), text);
             }
-            Tag::Info => self.sys.info = Some(v),
+            Tag::Info => self.d.sys.info = Some(v),
             Tag::Follow => {
                 self.followed(&v);
                 return None;
@@ -212,20 +213,20 @@ impl Core {
                 return None;
             }
             Tag::Coatings => {
-                self.p.ld.coats = std::sync::Arc::new(coat_choices(&v));
+                self.d.p.ld.coats = std::sync::Arc::new(coat_choices(&v));
                 if v.get("tables").is_some() {
-                    self.p.sys_tables.took(&v["tables"]);
+                    self.d.p.sys_tables.took(&v["tables"]);
                 }
                 return None;
             }
             Tag::MechCheck => {
-                self.sys.took_mech_check(v);
+                self.d.sys.took_mech_check(v);
                 return None;
             }
             Tag::Analyze(id) => {
                 let cmd = params["cmd"].as_str().unwrap_or_default().to_string();
-                let gen = self.rev;
-                let r = self.results.entry(id).or_default();
+                let gen = self.d.rev;
+                let r = self.d.results.entry(id).or_default();
                 // 前の結果は同じ解析・同じ設定のとき（系を変えたときの差）だけ。設定を変えたら出さない
                 (r.prev, r.prev_typed) = if r.cmd == cmd && r.params == params {
                     (r.value.take(), r.typed.take())
@@ -242,7 +243,7 @@ impl Core {
                 r.ms = ms;
                 r.error = None;
                 r.gen = gen;
-                r.sys_gen = self.sys_gen;
+                r.sys_gen = self.d.sys_gen;
             }
             Tag::Rays(id) => {
                 let rays = d
@@ -257,17 +258,17 @@ impl Core {
                         Some(plots::rays_from(f, w, a))
                     })
                     .collect();
-                let r = self.results.entry(id).or_default();
+                let r = self.d.results.entry(id).or_default();
                 r.rays = rays;
                 // 要求ごとに進む rev（パネルの結果を消した後も前の世代と重ならない）
-                r.rays_gen = self.rev;
+                r.rays_gen = self.d.rev;
                 return None;
             }
             Tag::Get => {
                 if let (Some(p), Some(x)) = (got.as_deref(), v["value"].as_f64()) {
-                    self.sys.param_vals.insert(p.to_string(), x);
-                    if !self.ses.params.iter().any(|q| q == p) {
-                        self.ses.params.push(p.to_string());
+                    self.d.sys.param_vals.insert(p.to_string(), x);
+                    if !self.d.ses.params.iter().any(|q| q == p) {
+                        self.d.ses.params.push(p.to_string());
                     }
                 }
                 return None;
@@ -309,12 +310,12 @@ impl Core {
                 );
             }
             Tag::SurfData(j) => {
-                self.p.ld.insp.set(j, v);
+                self.d.p.ld.insp.set(j, v);
                 return None;
             }
             Tag::WriteBack => {
                 match self.take_write_back(&v) {
-                    Ok(true) if !self.s.auto_build => self.build_combo(self.doc.combo.project()),
+                    Ok(true) if !self.s.auto_build => self.build_combo(self.d.doc.combo.project()),
                     Ok(_) => {}
                     Err(e) => self.fail(e),
                 }
@@ -336,7 +337,7 @@ impl Core {
                 );
             }
             Tag::Layout => {
-                self.layout_data = Some(combo::LayoutData::from_value(v));
+                self.d.layout_data = Some(combo::LayoutData::from_value(v));
                 // 前の図の誤り（別の系で残った重ねる経路など）は、図が描けたら消す
                 self.set_done_status(&d.tag, String::new());
                 return None;
@@ -354,7 +355,7 @@ impl Core {
             Tag::Configs => {
                 // 別の系を開いて、重ねていた構成・状態・BS の経路が無くなった: 開いたときのレイアウトは
                 // 前の選択で頼んで誤りになっているので、選択を外して頼み直す（誤りは同じ要求の成功で消える）
-                if self.overlay.update(&v) {
+                if self.d.overlay.update(&v) {
                     self.request_layout();
                 }
                 return None;
@@ -372,7 +373,7 @@ impl Core {
     ) -> Option<String> {
         match d.tag {
             Tag::Load => {
-                self.docs.opening = false;
+                self.d.docs.opening = false;
                 if d.replies[0].method == "reload" {
                     text = tr("Reloaded").into();
                 }
@@ -404,11 +405,11 @@ impl Core {
                 self.on_loaded(v);
             }
             Tag::Set => {
-                self.docs.edited();
+                self.d.docs.edited();
                 // 値を変えたら面の表・要約と、開いている解析を計算し直す
                 self.refresh();
                 self.call(Tag::Layout, Call::Layout(Box::new(self.layout_params())));
-                self.rerun = Some(true);
+                self.d.rerun = Some(true);
             }
             Tag::Surfaces => {
                 // 同じプロセスの計算は型のまま、Web 版は JSON を型に読む
@@ -419,7 +420,7 @@ impl Core {
                     }
                 };
                 // 要約の面の数も今の系に（読み込み時のままにしない）
-                if let (Some(sum), Ok(t)) = (self.sys.summary.as_mut(), &view) {
+                if let (Some(sum), Ok(t)) = (self.d.sys.summary.as_mut(), &view) {
                     sum["surfaces"] = json!(t.surfaces.len());
                 }
                 let (rows, units) = match view.map(lens_data::parse_view) {
@@ -429,21 +430,22 @@ impl Core {
                         return None;
                     }
                 };
-                self.sys.ld_blocks = lens_data::tree(&units);
-                self.p.ld.insp.stale();
-                self.sys.ld_rows = rows;
-                self.sys.ld_units = units;
+                self.d.sys.ld_blocks = lens_data::tree(&units);
+                self.d.p.ld.insp.stale();
+                self.d.sys.ld_rows = rows;
+                self.d.sys.ld_units = units;
                 // 面の基本の値が変わっていれば多重構成のピックアップの先も変え、組み直す
                 // （当て直しで組み直すのは 1 回まで）
-                if std::mem::take(&mut self.p.states.picks_rebuilt) {
+                if std::mem::take(&mut self.d.p.states.picks_rebuilt) {
                 } else if self.apply_mc_picks() {
-                    self.p.states.picks_rebuilt = true;
-                    self.build_combo(self.doc.combo.project());
+                    self.d.p.states.picks_rebuilt = true;
+                    self.build_combo(self.d.doc.combo.project());
                 }
                 // 同梱のカタログ（屈折率だけ）から取ったガラスがあれば知らせる
                 #[cfg(not(target_arch = "wasm32"))]
                 {
                     let mats: Vec<&str> = self
+                        .d
                         .sys
                         .ld_rows
                         .iter()
@@ -453,7 +455,7 @@ impl Core {
                         &mats,
                         &crate::worker::agf_names(&self.s.glass_dirs),
                     );
-                    if !used.is_empty() && !self.status.error {
+                    if !used.is_empty() && !self.d.status.error {
                         self.info(trf(
                                 "Glass {} came from the built-in catalog (index only; no internal transmittance or thermal expansion). Add the maker catalogs in File > Catalog folders…",
                                 &[&used.join(crate::i18n::tr(", "))],
@@ -563,7 +565,7 @@ impl Core {
 
     /// 長い計算のパネル（最適化・差し替え・公差・ズーム）の動いている印と誤りの欄
     fn job(&mut self, tag: &Tag) -> Option<(&mut bool, &mut Option<String>)> {
-        let p = &mut self.p;
+        let p = &mut self.d.p;
         Some(match tag {
             Tag::Optimize => (&mut p.opt.running, &mut p.opt.error),
             Tag::Swap => (&mut p.swap.running, &mut p.swap.error),
@@ -587,7 +589,7 @@ impl Core {
         }
         match tag {
             Tag::Optimize => {
-                self.p.opt.undo = None;
+                self.d.p.opt.undo = None;
                 text = trf(
                     "Optimization done ({} ms)",
                     &[&fmt_num((ms * 10.0).round() / 10.0)],
@@ -596,13 +598,13 @@ impl Core {
                     Some(Answer::Optimize(r)) => Ok(*r),
                     _ => views::read::<views::OptimizeView>(&v),
                 };
-                (self.p.opt.result, self.p.opt.error) = r.map_or_else(
+                (self.d.p.opt.result, self.d.p.opt.error) = r.map_or_else(
                     |e| (None, Some(String::from(e))),
                     |r| (Some(std::sync::Arc::new(r)), None),
                 );
             }
             Tag::Swap => {
-                self.p.swap.inserted = None;
+                self.d.p.swap.inserted = None;
                 let r = match typed {
                     Some(Answer::Swap(r)) => Ok(*r),
                     _ => views::read::<lensbench_design::swap::SwapReply>(&v),
@@ -613,7 +615,7 @@ impl Core {
                         &[&fmt_num((ms * 10.0).round() / 10.0)],
                     );
                 }
-                (self.p.swap.result, self.p.swap.error) = r.map_or_else(
+                (self.d.p.swap.result, self.d.p.swap.error) = r.map_or_else(
                     |e| (None, Some(String::from(e))),
                     |r| (Some(std::sync::Arc::new(r)), None),
                 );
@@ -627,7 +629,7 @@ impl Core {
                     Some(Answer::Tolerance(r)) => Ok(*r),
                     _ => views::read::<lensbench_design::tolerance::ToleranceReport>(&v),
                 };
-                (self.p.tol.result, self.p.tol.error) = match r {
+                (self.d.p.tol.result, self.d.p.tol.error) = match r {
                     Ok(r) => (Some(std::sync::Arc::new(r)), None),
                     Err(e) => (None, Some(format!("tolerance: {e}"))),
                 };
@@ -641,7 +643,7 @@ impl Core {
                     Some(Answer::Zoom(r)) => Ok(*r),
                     _ => views::read::<views::ZoomView>(&v),
                 };
-                (self.p.zoom.result, self.p.zoom.error) = r.map_or_else(
+                (self.d.p.zoom.result, self.d.p.zoom.error) = r.map_or_else(
                     |e| (None, Some(String::from(e))),
                     |r| (Some(std::sync::Arc::new(r)), None),
                 );
@@ -655,14 +657,14 @@ impl Core {
     /// 消すだけで、利用者の操作の結果（元に戻した・保存したなど）を上書きしない
     pub(super) fn set_done_status(&mut self, tag: &Tag, text: String) {
         if !tag.quiet() {
-            self.status_err = None;
+            self.d.status_err = None;
             self.info(text);
             return;
         }
-        if self.status_err.as_ref().is_some_and(|(t, _)| t == tag) {
-            if let Some((_, e)) = self.status_err.take() {
-                if self.status.error && self.status.text == e {
-                    self.status = Status::default();
+        if self.d.status_err.as_ref().is_some_and(|(t, _)| t == tag) {
+            if let Some((_, e)) = self.d.status_err.take() {
+                if self.d.status.error && self.d.status.text == e {
+                    self.d.status = Status::default();
                 }
             }
         }

@@ -114,9 +114,9 @@ impl Core {
             return;
         }
         m.model = Some(dst.clone());
-        (self.loc.doc_path, self.loc.doc_from) = (None, None);
+        (self.d.loc.doc_path, self.d.loc.doc_from) = (None, None);
         // 組合せとして開く（まだ無いガラスがあれば、系として読んだ誤りでもう一度ここへ来る）
-        self.reopen_same = true;
+        self.d.reopen_same = true;
         self.open_doc_unlisted(&dst);
     }
 }

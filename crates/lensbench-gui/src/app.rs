@@ -6,6 +6,7 @@
 
 mod ask;
 use export_menu::{copy_menu, layout_export_menu, result_export_menu, ResOut};
+mod doc;
 mod doc_file;
 mod doc_loc;
 mod edit;
@@ -31,8 +32,9 @@ mod sys_copy;
 mod thermal_ui;
 mod tick;
 mod view_plane;
+use doc::Doc;
 use doc_loc::DocLoc;
-use panels::Panels;
+use panels::{DocPanels, Panels};
 use result::AnaRes;
 use sys_copy::SysCopy;
 pub(crate) use view_plane::ViewPlane;
@@ -240,7 +242,7 @@ impl Core {
 
     /// 下の行に知らせを出す（利用者の操作の結果）
     fn info(&mut self, text: impl Into<String>) {
-        self.status = Status {
+        self.d.status = Status {
             text: text.into(),
             error: false,
         };
@@ -249,7 +251,7 @@ impl Core {
     /// 下の行に誤りを出す
     fn fail(&mut self, text: impl Into<String>) {
         self.fails += 1;
-        self.status = Status {
+        self.d.status = Status {
             text: lensbench_core::i18n::tr(&text.into()), // 計算側の英語の文を訳す
             error: true,
         };
@@ -299,46 +301,13 @@ struct Core {
     /// パネルの状態
     p: Panels,
     s: Settings,
-    /// 系を変える要求の返事に付けた読み直しを受け取っている間（[`Core::refresh`] で頼み直さない）
-    bundled_refresh: bool,
-    /// 開いていた文書と画面の様子のうち、画面で使い続けるもの（見るパラメータ・図の面・ロック）。組合せ・並び・
-    /// パネルの設定・表の見せ方は開いたときに取り出し、保存するときだけ今のものを入れる
-    ses: Session,
     /// ファイルメニューの「見本」（Web 版の同梱の系）
     samples: Vec<String>,
     /// カタログのフォルダの様子（AGF の名前・見つからないフォルダ）
     folders: folders::Folders,
-    worker: Worker,
-    /// 組合せのレイアウト図だけを先に作る（解析の順番を待たない）
-    preview: Worker,
-    /// 系の読み込みを待っている間に組合せが変わった（読み込みが空いたら最新を読む）
-    load_stale: bool,
-    /// serve の場の版を見た値と、場の組合せを頼んでいる間（serve の外から組合せが変わったら追う、[`Core::follow_serve`]）
-    follow_rev: u64,
-    following: bool,
-    /// serve の元に戻す段（組合せの文書の段は serve の 1 本。返事の history の写し）
-    serve_hist: history::ServeHist,
-    /// 頼んだ元に戻す・やり直す（back, 段の数）。前の組み直しを読み終えてから serve に送る（[`Core::send_undo`]）
-    pending_undo: Option<(bool, usize)>,
     /// カタログの玉の断面を頼んだ行
     preview_req: Option<usize>,
-    status: Status,
-    /// 下の行の誤りを出した要求とその文（同じ要求がうまくいったら消す）
-    status_err: Option<(Tag, String)>,
-    /// 文書の所在（開いた系のファイル・保存先・最後に作った組合せ）
-    loc: DocLoc,
-    _work: doc_loc::WorkDir,
-    /// serve の系の写し（概要・面の表・元に戻す段など）
-    sys: SysCopy,
-    results: HashMap<u64, AnaRes>,
-    new_param: String,
-    /// まだ送っていない値の変更（計算中に動かした分はまとめて送る）
-    pending_set: std::collections::BTreeMap<String, f64>,
-    /// 開いている解析をすべて計算し直す（true は live の解析だけ）
-    rerun: Option<bool>,
     browser: Browser,
-    /// 組合せ（GUI が持つ文書）と、カタログから足す位置
-    doc: crate::combo_doc::ComboDoc,
     folders_open: bool,
     /// 熱の構成を作って書き出す窓（開いていれば）
     thermal: Option<thermal_ui::ThermalDlg>,
@@ -349,14 +318,8 @@ struct Core {
     /// Web 版: 今描いている別の窓のパネル（確かめをその窓に出す）
     drawing_in: Option<u64>,
     layout_name: String,
-    /// 組合せのレイアウト図（serve の layout）
-    layout_data: Option<combo::LayoutData>,
-    /// レイアウト図に重ねる構成
-    overlay: Overlay,
     /// レイアウトの光線・書き出しの設定の欄を次の描画で開く（通し確認）
     rays_open: bool,
-    /// 次の [`Core::open_doc_unlisted`] は、開いている段（元のファイルを開いたとき）を使う（モデルガラスの写し）
-    reopen_same: bool,
     font: Option<String>,
     next_id: u64,
     /// パネルの中から頼まれた操作（パネルを描いた後に当てる）
@@ -371,18 +334,10 @@ struct Core {
     fx: msg::Fx,
     /// Web 版: 写しを持つ別の窓に写す系・組合せ（元のタブ）と、受けた写し（別の窓）
     popup_doc: calc_panel::PopupDoc,
-    /// 最後に組合せを変えて系を作り直した時刻（動かしている間は解析を待たせる）
-    combo_edit: Option<web_time::Instant>,
-    /// 組合せの元に戻す・やり直す
-    combo_hist: ComboHist,
-    /// 文書を替えた段（新規・開く）の元に戻す・やり直す
-    docs: DocHist,
     /// レンズデータの硝材の候補（ガラスカタログを読んだときに作る）
     ld_glasses: std::sync::Arc<Vec<lens_data::GlassChoice>>,
     /// 閉じる前に「保存しますか」を聞いている
     close_ask: bool,
-    /// 前の画面の組合せの要素・状態・面の上書きの数
-    combo_census: Option<[usize; 3]>,
     /// 図を画像にする（パネル、写すか、解析の名前）。画面の写しが届いたら切り出す
     shot: Option<(u64, bool, String)>,
     /// 印刷する図（パネル、解析の名前、見出し）。画面の写しが届いたら切り出して印刷のページを開く
@@ -391,12 +346,8 @@ struct Core {
     preset_save: Option<(AnaCfg, String)>,
     /// 解析パネルの図の矩形
     fig_rects: HashMap<u64, egui::Rect>,
-    /// 最後に値の変更を送った時刻（解析を中断して送る間隔）
-    last_set: Option<web_time::Instant>,
     /// 状態の行の履歴（文、誤りか、誤りの案内）と、その窓を開いているか
     status_log: Vec<(String, bool, Option<String>)>,
-    /// 今の誤りの文への案内（誤りの文、案内と符号）。文が変われば出さない
-    status_hint: Option<(String, String)>,
     status_log_open: bool,
     /// 開けなかった系の、カタログに無いガラス（案内の窓）
     missing_glass: Option<MissingGlass>,
@@ -406,16 +357,15 @@ struct Core {
     close_pending: bool,
     /// 未完のカタログ品を、行を選んだら裏で補う
     auto_fill: crate::fill::AutoFill,
-    swap_ids: Vec<String>,
-    /// 結果・系の概要を受け取った回数（Web 版の別のタブに送り直す目安）
-    rev: u64,
-    /// [`Core::param_sys`] の写し（rev が変わったときだけ作り直す）
-    param_sys_cache: std::cell::RefCell<Option<(u64, std::rc::Rc<crate::param_pick::Sys>)>>,
-    /// [`Core::field_labels`] の写し
-    field_labels_cache: std::cell::RefCell<analysis_ui::FieldLabels>,
-    /// 系を変える要求（読込・値の変更・編集・元に戻す）の返事を受け取った回数（最適化の結果を当ててよいか）
-    sys_gen: u64,
     saves: save_as::Saves,
+    /// 今の文書（開いている系とその結果・組合せ・元に戻す段・パネルの状態）。パネルはこれを描く
+    d: Doc,
+    /// 今でない文書（今の文書と入れ替えて切り替える。この段では画面から足さないので空）
+    others: Vec<Doc>,
+    /// 次に作る文書の番号（作業フォルダの名前）
+    next_doc: u64,
+    /// 作業フォルダの根（プロセスごと。閉じるときに消す）
+    _work: doc_loc::WorkDir,
 }
 
 pub(crate) struct App {
@@ -507,13 +457,14 @@ impl Core {
     /// 空のパネルは入れない
     fn panels_value(&self) -> Value {
         let mut v = serde_json::Map::new();
-        if self.p.opt.vars.iter().any(|x| !x.name.trim().is_empty()) || !self.p.opt.terms.is_empty()
+        if self.d.p.opt.vars.iter().any(|x| !x.name.trim().is_empty())
+            || !self.d.p.opt.terms.is_empty()
         {
-            if let Ok(p) = self.p.opt.params() {
+            if let Ok(p) = self.d.p.opt.params() {
                 v.insert("optimize".into(), p);
             }
         }
-        if let Ok(p) = self.p.tol.spec() {
+        if let Ok(p) = self.d.p.tol.spec() {
             if p != crate::tol_panel::TolPanel::default()
                 .spec()
                 .unwrap_or(Value::Null)
@@ -521,7 +472,7 @@ impl Core {
                 v.insert("tolerance".into(), p);
             }
         }
-        if let Ok(p) = self.p.swap.spec() {
+        if let Ok(p) = self.d.p.swap.spec() {
             if p != crate::swap_panel::SwapPanel::default()
                 .spec()
                 .unwrap_or(Value::Null)
@@ -529,7 +480,7 @@ impl Core {
                 v.insert("swap".into(), p);
             }
         }
-        if let Some(p) = self.p.zoom.saved() {
+        if let Some(p) = self.d.p.zoom.saved() {
             v.insert("zoom".into(), p);
         }
         if v.is_empty() {
@@ -542,32 +493,32 @@ impl Core {
     /// [`Core::panels_value`] をパネルに戻す（読めない項目は飛ばす）
     fn set_panels(&mut self, v: &Value) {
         if let Some(p) = v.get("optimize") {
-            let _ = self.p.opt.set_params(p);
+            let _ = self.d.p.opt.set_params(p);
         }
         if let Some(p) = v.get("tolerance") {
-            let _ = self.p.tol.set_spec(p);
+            let _ = self.d.p.tol.set_spec(p);
         }
         if let Some(p) = v.get("swap") {
-            let _ = self.p.swap.set_spec(p);
+            let _ = self.d.p.swap.set_spec(p);
         }
         if let Some(p) = v.get("zoom") {
-            self.p.zoom.restore(p);
+            self.d.p.zoom.restore(p);
         }
     }
 
     /// 保存していない変更がある（組合せが最後に保存・開いたものと違う）
     fn dirty(&self) -> bool {
-        if self.loc.saved_combo.is_none() {
-            !self.doc.combo.picks.is_empty()
+        if self.d.loc.saved_combo.is_none() {
+            !self.d.doc.combo.picks.is_empty()
         } else {
-            !self.loc.saved_combo.same(&self.doc)
+            !self.d.loc.saved_combo.same(&self.d.doc)
         }
     }
 
     /// 閉じると失う変更がある。一度もファイルに保存・ファイルから開いていない組合せは設定に残り、次に起動したときに
     /// 戻るので失わない（毎回の閉じる確認を出さない）
     fn close_loses(&self) -> bool {
-        if self.loc.saved_combo.is_none() {
+        if self.d.loc.saved_combo.is_none() {
             return false;
         }
         self.dirty()
@@ -591,7 +542,7 @@ impl Core {
 
     /// 読み直す（組合せから作り直す）
     fn reload(&mut self) {
-        if let Some(f) = self.loc.file.clone() {
+        if let Some(f) = self.d.loc.file.clone() {
             self.open(&f);
         }
     }
@@ -622,7 +573,7 @@ impl Core {
 
     /// serve の layout の params（重ねる構成・見る面と光線の設定）
     fn layout_params(&self) -> LayoutReq {
-        let mut r = self.overlay.req_in(self.ses.view_plane);
+        let mut r = self.d.overlay.req_in(self.d.ses.view_plane);
         self.s
             .rays
             .apply(&mut r, self.n_fields(), self.waves_um().len());
@@ -630,7 +581,8 @@ impl Core {
     }
 
     fn n_fields(&self) -> usize {
-        self.sys
+        self.d
+            .sys
             .summary
             .as_ref()
             .and_then(|s| s["fields"].as_array().map(Vec::len))
@@ -640,19 +592,20 @@ impl Core {
     /// パラメータの名前の欄の補完・階層選択の候補（面・玉・群・波長の数）
     /// 変数名の補完の候補を作る系の面・玉・群（6 つのパネルが毎フレーム呼ぶので rev ごとに 1 回だけ作る）
     fn param_sys(&self) -> std::rc::Rc<crate::param_pick::Sys> {
-        if let Some((r, s)) = &*self.param_sys_cache.borrow() {
-            if *r == self.rev {
+        if let Some((r, s)) = &*self.d.param_sys_cache.borrow() {
+            if *r == self.d.rev {
                 return s.clone();
             }
         }
         let s = std::rc::Rc::new(self.build_param_sys());
-        *self.param_sys_cache.borrow_mut() = Some((self.rev, s.clone()));
+        *self.d.param_sys_cache.borrow_mut() = Some((self.d.rev, s.clone()));
         s
     }
 
     fn build_param_sys(&self) -> crate::param_pick::Sys {
         crate::param_pick::Sys {
             surfs: self
+                .d
                 .sys
                 .ld_rows
                 .iter()
@@ -664,14 +617,15 @@ impl Core {
                     )
                 })
                 .collect(),
-            units: self.sys.ld_units.iter().map(|u| u.name.clone()).collect(),
+            units: self.d.sys.ld_units.iter().map(|u| u.name.clone()).collect(),
             waves: self.waves_um().len(),
         }
     }
 
     fn waves_um(&self) -> Vec<f64> {
         // 配列を複製せずに読む
-        self.sys
+        self.d
+            .sys
             .summary
             .as_ref()
             .and_then(|s| s["wavelengths_um"].as_array())
@@ -680,7 +634,8 @@ impl Core {
     }
 
     fn primary(&self) -> usize {
-        self.sys
+        self.d
+            .sys
             .summary
             .as_ref()
             .and_then(|s| s["primary"].as_u64())
@@ -750,7 +705,7 @@ impl Core {
 
     /// 解析パネルを計算する（スポットの図なら光線も追跡する）
     fn run(&mut self, id: u64, cfg: &AnaCfg) {
-        if self.sys.summary.is_none() {
+        if self.d.sys.summary.is_none() {
             return;
         }
         match Self::analysis_params(cfg, self.cutoff()) {
@@ -763,7 +718,7 @@ impl Core {
                 self.ana_sent(id);
             }
             Err(e) => {
-                self.results.entry(id).or_default().error = Some(e.clone());
+                self.d.results.entry(id).or_default().error = Some(e.clone());
                 self.fail(e);
                 return;
             }
@@ -800,6 +755,7 @@ impl Core {
     /// 見るパラメータの値を 1 つの要求でまとめて読む（途中の誤りで止まれば残りは take が 1 つずつ頼み直す）
     fn read_params(&mut self) {
         let calls = self
+            .d
             .ses
             .params
             .iter()
@@ -810,8 +766,9 @@ impl Core {
 
     /// 組合せのプロジェクトを一時フォルダに書いて開く
     fn build_combo(&mut self, project: Value) {
-        let dir = doc_loc::work_dir();
+        let dir = self.d.work.clone();
         let name: String = self
+            .d
             .doc
             .combo
             .name
@@ -833,7 +790,7 @@ impl Core {
             }
         ));
         // 失敗しても同じ組合せを毎フレーム書き直さない
-        self.loc.built_combo = Snap::new(Some(self.doc.combo.clone()));
+        self.d.loc.built_combo = Snap::new(Some(self.d.doc.combo.clone()));
         // 作業フォルダはメモリ（work_fs）: 書きかけを読まれることも、読み中で置き換えられないことも無い
         let res = crate::work_fs::with(|| {
             lensbench_core::vfs::create_dir_all(&dir).and_then(|_| {
@@ -845,8 +802,8 @@ impl Core {
         });
         match res {
             Ok(()) => {
-                self.loc.built = Some(project);
-                self.loc.combo_path = Some(path.clone());
+                self.d.loc.built = Some(project);
+                self.d.loc.combo_path = Some(path.clone());
                 // 図は下書きで先に。系の読み込みは、前の読み込みが終わってから最新のファイルを読む
                 self.draft_call(
                     Tag::Preview,
@@ -856,7 +813,7 @@ impl Core {
                     },
                 );
                 if self.busy_core() {
-                    self.load_stale = true;
+                    self.d.load_stale = true;
                 } else {
                     self.drop_queued();
                     self.open(&path);
@@ -869,23 +826,23 @@ impl Core {
     /// 保存（Ctrl+S）・名前を付けて保存（Ctrl+Shift+S）。組合せをプロジェクトの .json に書く。書き先は開いた・
     /// 前に保存した .json（.zmx から開いた組合せ・as_new は書き先を選ぶ。Web 版は Drive・OneDrive のファイルだけ書き戻す）
     fn save(&mut self, as_new: bool) {
-        if self.loc.file.is_none() && self.doc.combo.picks.is_empty() {
+        if self.d.loc.file.is_none() && self.d.doc.combo.picks.is_empty() {
             return;
         }
         let keep = (!as_new)
-            .then(|| self.loc.doc_path.clone())
+            .then(|| self.d.loc.doc_path.clone())
             .flatten()
             .filter(|p| crate::files::writes_back(p));
         let path = match keep {
             Some(p) => p,
             None => {
-                let name = (self.loc.doc_path.as_ref())
-                    .or(self.loc.shown())
+                let name = (self.d.loc.doc_path.as_ref())
+                    .or(self.d.loc.shown())
                     .and_then(|f| f.file_stem())
                     .map(|x| x.to_string_lossy().into_owned())
                     .filter(|x| !x.is_empty())
                     .or_else(|| {
-                        let n = self.doc.combo.name.trim();
+                        let n = self.d.doc.combo.name.trim();
                         (!n.is_empty()).then(|| n.to_string())
                     })
                     .unwrap_or_else(|| "project".into());
@@ -902,13 +859,14 @@ impl Core {
     /// レイアウトを書き出す（形式は拡張子 `ext`。None なら見る面から）。今の見る面・重ねた構成で。2D は断面、3D は立体
     fn export_layout(&mut self, ext: Option<&str>) {
         let base = self
+            .d
             .loc
             .file
             .as_ref()
             .and_then(|f| f.file_stem())
             .map(|x| x.to_string_lossy().into_owned())
             .unwrap_or_else(|| "layout".into());
-        let ext = ext.unwrap_or(if self.ses.view_plane == ViewPlane::D3 {
+        let ext = ext.unwrap_or(if self.d.ses.view_plane == ViewPlane::D3 {
             "step"
         } else {
             "svg"
@@ -921,7 +879,7 @@ impl Core {
             )
             .set_file_name(format!("{base}.{ext}"));
         self.save_as(d, |c, p| {
-            let mut layout = c.overlay.req_in(c.ses.view_plane);
+            let mut layout = c.d.overlay.req_in(c.d.ses.view_plane);
             c.s.rays
                 .apply(&mut layout, c.n_fields(), c.waves_um().len());
             let r = c.s.rays.export_req(layout, p.display().to_string());
@@ -933,23 +891,26 @@ impl Core {
     /// 値の変更を送る。解析でない要求（読み込み・前の値の変更）を待っている間だけ待つ。解析が回っている間は
     /// 送れば中断する（Set は系を変える）が、動かし続けると解析が 1 つも出ないので 250 ms に 1 回まで
     fn flush_set(&mut self) {
-        if self.pending_set.is_empty() || self.busy_core() {
+        if self.d.pending_set.is_empty() || self.busy_core() {
             return;
         }
         if self.busy_short()
             && self
+                .d
                 .last_set
                 .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(250))
         {
             return;
         }
-        let values = std::mem::take(&mut self.pending_set).into_iter().collect();
+        let values = std::mem::take(&mut self.d.pending_set)
+            .into_iter()
+            .collect();
         self.call_refreshing(Tag::Set, Some(Call::Set { values }));
-        self.last_set = Some(web_time::Instant::now());
+        self.d.last_set = Some(web_time::Instant::now());
     }
 
     fn info_num(&self, k: &str) -> Option<f64> {
-        self.sys.info.as_ref().and_then(|i| i[k].as_f64())
+        self.d.sys.info.as_ref().and_then(|i| i[k].as_f64())
     }
 
     // ---- パネル ----
@@ -973,7 +934,7 @@ impl Core {
 
     /// レイアウト図を描き直す（重ねる構成を変えたとき）。組合せの系は下書きで
     fn request_layout(&mut self) {
-        match &self.loc.combo_path {
+        match &self.d.loc.combo_path {
             Some(path) => {
                 let load = Box::new(self.load_req(path));
                 let layout = Box::new(self.layout_params());
@@ -986,9 +947,9 @@ impl Core {
     /// 系を読んだ（開いた・読み直した・それを戻した）後: ファイル名・概要を置き、面の表・解析を読み直す
     fn on_loaded(&mut self, v: Value) {
         let new_file = v["file"].as_str().map(PathBuf::from);
-        if new_file != self.loc.file {
+        if new_file != self.d.loc.file {
             // 別の系: 前との差は出さない
-            for r in self.results.values_mut() {
+            for r in self.d.results.values_mut() {
                 r.value = None;
                 r.prev = None;
                 r.typed = None;
@@ -996,35 +957,35 @@ impl Core {
             }
         }
         // 別の系なら階層・選択も戻す（組合せの作り直しは同じ系）
-        if new_file != self.loc.file {
-            self.p.ld.reset();
+        if new_file != self.d.loc.file {
+            self.d.p.ld.reset();
         }
-        self.loc.file = new_file;
-        self.sys.elem_blocks = crate::combo::block_spans(&v);
-        self.sys.elem_back = crate::combo::block_back_spans(&v);
-        self.sys.summary = Some(v);
-        self.sys.info = None;
+        self.d.loc.file = new_file;
+        self.d.sys.elem_blocks = crate::combo::block_spans(&v);
+        self.d.sys.elem_back = crate::combo::block_back_spans(&v);
+        self.d.sys.summary = Some(v);
+        self.d.sys.info = None;
         self.refresh();
         self.read_params();
         // 組合せの図は下書きで作る（ここで作ると、動かしている途中の古い図に戻ることがある）。組合せの無い系（Web 版の
         // 解析のパネルの別の窓が受けた写し）だけここで
-        if self.loc.combo_path.is_none() {
+        if self.d.loc.combo_path.is_none() {
             self.call(Tag::Layout, Call::Layout(Box::new(self.layout_params())));
         }
         self.call(Tag::Configs, Call::Configs);
-        self.rerun = Some(false);
+        self.d.rerun = Some(false);
     }
 
     /// 組合せのレイアウト図と要素の操作（id はパネル。図を画像でコピーするときの切り出しに使う）
     fn layout_ui(&mut self, ui: &mut Ui, id: u64) {
         let accent = theme::accent(&self.s.look);
-        if self.loc.file.is_some() {
+        if self.d.loc.file.is_some() {
             let mut changed = false;
             // 狭いパネル（スマートフォンの縦）では折り返す（パネルより広い行があると図もはみ出す）
             ui.horizontal_wrapped(|ui| {
                 ui.label(tr("View plane"));
                 for p in ViewPlane::ALL {
-                    let r = ui.selectable_value(&mut self.ses.view_plane, p, p.label());
+                    let r = ui.selectable_value(&mut self.d.ses.view_plane, p, p.label());
                     let r = match p {
                         ViewPlane::Unfold => r.on_hover_text(tr(
                             "Sections after mirror/BS folds laid out along the original axis (moves along the axis only)",
@@ -1041,14 +1002,14 @@ impl Core {
                     self.export_layout(ext);
                 }
                 // 解析のグラフと同じコピーメニュー（図の画像と、図の元の数値）
-                if let Some(d) = &self.layout_data {
+                if let Some(d) = &self.d.layout_data {
                     if copy_menu(ui, &d.json, true) {
                         self.shot = Some((id, true, "layout".into()));
                         crate::image_util::request_screenshot(ui.ctx());
                     }
                 }
             });
-            changed |= self.overlay.ui(ui, self.ses.view_plane.vert());
+            changed |= self.d.overlay.ui(ui, self.d.ses.view_plane.vert());
             let (nf, nw) = (self.n_fields(), self.waves_um().len());
             let open = std::mem::take(&mut self.rays_open);
             changed |= self.s.rays.header_ui(ui, open, nf, nw);
@@ -1056,8 +1017,9 @@ impl Core {
                 self.request_layout();
             }
         }
-        let data = self.layout_data.as_ref();
+        let data = self.d.layout_data.as_ref();
         let paths: Vec<String> = self
+            .d
             .overlay
             .items
             .iter()
@@ -1065,21 +1027,21 @@ impl Core {
             .map(|x| x.1.clone())
             .collect();
         // 面の表で選んだ面を図で目立たせる
-        self.p.combo_view.hl_surf = self.p.ld.cur.map(|x| x.0);
+        self.d.p.combo_view.hl_surf = self.d.p.ld.cur.map(|x| x.0);
         let busy = self.busy_short();
-        let act = edit::stage(&mut self.doc.combo, &mut self.msgs, |c| {
+        let act = edit::stage(&mut self.d.doc.combo, &mut self.msgs, |c| {
             combo::ui(
                 ui,
                 c,
                 data,
-                &mut self.p.combo_view,
+                &mut self.d.p.combo_view,
                 &mut self.s.auto_build,
                 busy,
                 accent,
                 &paths,
             )
         });
-        if let Some(r) = self.p.combo_view.fig_rect {
+        if let Some(r) = self.d.p.combo_view.fig_rect {
             self.fig_rects.insert(id, r);
         }
         if let Some(a) = act {
@@ -1090,28 +1052,28 @@ impl Core {
     /// 組合せが変わっていて系の読み込みが空いていれば、系を作り直す。待っている解析は捨てる
     /// （作り直した後にまとめて回す）
     fn auto_build(&mut self) {
-        if self.load_stale && !self.busy_core() {
-            self.load_stale = false;
-            if let Some(p) = self.loc.combo_path.clone() {
+        if self.d.load_stale && !self.busy_core() {
+            self.d.load_stale = false;
+            if let Some(p) = self.d.loc.combo_path.clone() {
                 self.drop_queued();
                 self.open(&p);
             }
         }
         if !self.s.auto_build
             || self.preview_busy()
-            || self.doc.combo.picks.is_empty()
-            || self.loc.built_combo.same(&self.doc)
-            || !self.doc.combo.settings_problems().is_empty()
+            || self.d.doc.combo.picks.is_empty()
+            || self.d.loc.built_combo.same(&self.d.doc)
+            || !self.d.doc.combo.settings_problems().is_empty()
         {
             return;
         }
-        self.combo_edit = Some(web_time::Instant::now());
-        self.build_combo(self.doc.combo.project());
+        self.d.combo_edit = Some(web_time::Instant::now());
+        self.build_combo(self.d.doc.combo.project());
     }
 
     /// 像面の前の面まで、軸上の細い光線を追う
     fn request_focus(&mut self) {
-        let Some(img) = self.layout_data.as_ref().and_then(|d| d.image_surface()) else {
+        let Some(img) = self.d.layout_data.as_ref().and_then(|d| d.image_surface()) else {
             return;
         };
         if img < 2 {
@@ -1150,7 +1112,7 @@ impl Core {
         }
         match combo::paraxial_focus(y, z, m, n) {
             Some(t) => {
-                if let Some(v) = self.doc.combo.image_gap() {
+                if let Some(v) = self.d.doc.combo.image_gap() {
                     *v = t;
                 }
                 self.info(trf(
@@ -1158,7 +1120,7 @@ impl Core {
                     &[&fmt_num((t * 1e4).round() / 1e4)],
                 ));
                 if !self.s.auto_build {
-                    self.build_combo(self.doc.combo.project());
+                    self.build_combo(self.d.doc.combo.project());
                 }
             }
             None => self.fail(tr("The on-axis ray does not cross the axis (no focus)")),
@@ -1170,24 +1132,25 @@ impl Core {
             self.refresh_catalog();
         }
         // ダブルクリックで足す玉は、組合せで選んでいる要素の直後へ
-        self.doc.insert_after = self
+        self.d.doc.insert_after = self
+            .d
             .p
             .combo_view
             .sel()
-            .filter(|&k| k < self.doc.combo.len());
+            .filter(|&k| k < self.d.doc.combo.len());
         self.browser.lens_hide.clone_from(&self.s.lens_hide);
         // カタログから足した玉も欄の書き換えとして当てる（足した番号・像面合わせの印は文書の外の印なのでそのまま）
-        let before = self.doc.combo.clone();
+        let before = self.d.doc.combo.clone();
         let act = self.browser.ui(
             ui,
-            &mut self.doc,
+            &mut self.d.doc,
             self.s.glass_dirs.len(),
             self.s.lens_dirs.len(),
         );
-        edit::unstage(before, &mut self.doc.combo, &mut self.msgs);
+        edit::unstage(before, &mut self.d.doc.combo, &mut self.msgs);
         self.s.lens_hide.clone_from(&self.browser.lens_hide);
-        if let Some(k) = self.doc.added.take() {
-            self.p.combo_view.select(k);
+        if let Some(k) = self.d.doc.added.take() {
+            self.d.p.combo_view.select(k);
         }
         self.lens_preview();
         if let Some(a) = act {
@@ -1286,11 +1249,11 @@ impl Core {
 
     /// ユーザーカタログに保存する窓。保存は読み込んだ組合せの系から（解析と同じ worker）、一覧・変更は下書きの worker
     fn cat_save_window(&mut self, ctx: &egui::Context) {
-        let ready = self.loc.file.is_some() && self.loc.built_combo.same(&self.doc);
+        let ready = self.d.loc.file.is_some() && self.d.loc.built_combo.same(&self.d.doc);
         let req = self
             .p
             .cat_save
-            .window(ctx, &self.doc.combo, &self.browser.lenses, ready);
+            .window(ctx, &self.d.doc.combo, &self.browser.lenses, ready);
         if let Some((op, p)) = req {
             if op == CatOp::Add {
                 self.call(Tag::UserCatalog(op), p);
@@ -1444,7 +1407,7 @@ impl TabViewer for Viewer<'_> {
     }
 
     fn on_close(&mut self, tab: &mut Pane) -> egui_dock::tab_viewer::OnCloseResponse {
-        self.c.results.remove(&tab.id);
+        self.c.d.results.remove(&tab.id);
         egui_dock::tab_viewer::OnCloseResponse::Close
     }
 
@@ -1494,13 +1457,20 @@ impl App {
         theme::apply(&cc.egui_ctx, &s.look);
         crate::widgets::a11y::install(&cc.egui_ctx);
         s.cad_store.apply();
-        let (worker, preview) = make_workers(cc, lensbench_engine::global());
         let lay = ses
             .layout
             .take()
             .unwrap_or_else(|| Preset::Analysis.build());
         let next_id = lay.max_id();
-        let c = Core::new(&args, s, ses, (worker, preview), font, next_id);
+        // 計算の場は入口で決める（1 つ目の文書は serve --gui と同じプロセスで共通の場）
+        let c = Core::new(
+            &args,
+            s,
+            ses,
+            (lensbench_engine::global(), &cc.egui_ctx),
+            font,
+            next_id,
+        );
         let mut app = App {
             c,
             dock: lay.dock,
@@ -1530,12 +1500,12 @@ impl App {
         #[cfg(target_arch = "wasm32")]
         let panel = crate::web_tabs::panel_of_location();
         // 前に閉じたときの最適化・公差・差し替えの設定
-        let panels = std::mem::take(&mut app.c.ses.panels);
+        let panels = std::mem::take(&mut app.c.d.ses.panels);
         app.c.set_panels(&panels);
         // レンズデータの見せ方は表の状態が持ち、保存するときだけ写す
-        app.c.p.ld.tree = app.c.ses.ld_tree;
-        app.c.p.ld.detail = app.c.ses.ld_detail;
-        app.c.p.ld.by_surface = app.c.ses.ld_by_surface;
+        app.c.d.p.ld.tree = app.c.d.ses.ld_tree;
+        app.c.d.p.ld.detail = app.c.d.ses.ld_detail;
+        app.c.d.p.ld.by_surface = app.c.d.ses.ld_by_surface;
         app.apply_dock_translations();
         // Web 版: 別の窓のパネルなら、元のタブから写しを受けて自分で描く
         #[cfg(target_arch = "wasm32")]
@@ -1575,7 +1545,7 @@ impl App {
         // serve --gui の窓: 同じプロセスの serve の gui_open を受ける
         #[cfg(not(target_arch = "wasm32"))]
         if args.serve {
-            App::accept_gui_open(&cc.egui_ctx, app.c.worker.engine());
+            App::accept_gui_open(&cc.egui_ctx, app.c.d.worker.engine());
         }
         if let Some(p) = reopen
             .as_ref()
@@ -1596,12 +1566,12 @@ impl App {
     }
 
     fn set_layout(&mut self, l: Layout) {
-        self.c.results.clear();
+        self.c.d.results.clear();
         self.c.next_id = self.c.next_id.max(l.max_id());
         self.dock = l.dock;
         self.windows = l.windows;
         self.apply_dock_translations();
-        self.c.rerun = Some(false);
+        self.c.d.rerun = Some(false);
     }
 
     fn layout(&self) -> Layout {
@@ -1980,7 +1950,7 @@ impl App {
             return;
         }
         // 未保存の変更は版で見るので、この画面で変えた分も数える
-        self.c.doc.sync();
+        self.c.d.doc.sync();
         if ctx.input(|i| i.viewport().close_requested()) && !self.c.close_ok && self.c.close_loses()
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -1988,7 +1958,7 @@ impl App {
         }
         // 保存してから閉じる: 保存が終わって変更が無くなったら閉じる（失敗したらやめる）
         if self.c.close_pending {
-            if self.c.status.error {
+            if self.c.d.status.error {
                 self.c.close_pending = false;
             } else if !self.c.dirty() && !self.c.busy() {
                 self.c.close_pending = false;
@@ -2030,7 +2000,7 @@ impl App {
         match choice {
             Some(0) => {
                 self.c.close_ask = false;
-                self.c.status.error = false;
+                self.c.d.status.error = false;
                 self.c.save(false);
                 // 保存の窓を選び終わるのと、開いた系の保存が計算のスレッドで終わるのを待つ（窓をやめたら閉じない）
                 self.c.close_pending = true;
@@ -2095,13 +2065,13 @@ impl eframe::App for App {
         }
         // 好み（設定）と、開いていた文書と画面の様子（Session）を別の鍵に書く
         let mut ses = Session {
-            combo: self.c.doc.combo.clone(),
+            combo: self.c.d.doc.combo.clone(),
             layout: Some(self.layout()),
-            params: self.c.ses.params.clone(),
-            view_plane: self.c.ses.view_plane,
-            ld_tree: self.c.p.ld.tree,
-            ld_detail: self.c.p.ld.detail,
-            ld_by_surface: self.c.p.ld.by_surface,
+            params: self.c.d.ses.params.clone(),
+            view_plane: self.c.d.ses.view_plane,
+            ld_tree: self.c.d.p.ld.tree,
+            ld_detail: self.c.d.p.ld.detail,
+            ld_by_surface: self.c.d.p.ld.by_surface,
             panels: self.c.panels_value(),
         };
         // ポータブル: 設定のフォルダの中のパスは相対で書く
@@ -2372,52 +2342,35 @@ impl Core {
     fn new(
         args: &Args,
         s: Settings,
-        mut ses: Session,
-        (worker, preview): (Worker, Worker),
+        ses: Session,
+        (engine, repaint): (&Engine, &egui::Context),
         font: Option<String>,
         next_id: u64,
     ) -> Core {
-        let browser = Browser::default();
-        let doc = crate::combo_doc::ComboDoc::new(std::mem::take(&mut ses.combo));
-        // 系のファイルを指定して開いたときは、前の組合せを作り直さない（指定が無ければ前の組合せで系を作る）
-        let built_combo = args.open.is_some().then(|| doc.combo.clone());
+        let status = Status {
+            text: args.notice.as_ref().map(|n| n.text()).unwrap_or_default(),
+            error: false,
+        };
         Core {
+            _work: doc_loc::WorkDir::new(),
+            d: Doc::new(
+                engine,
+                repaint,
+                doc_loc::work_dir(),
+                ses,
+                args.open.is_some(),
+                status,
+            ),
+            others: Vec::new(),
+            next_doc: 1,
             s,
-            ses,
-            bundled_refresh: false,
             samples: menus::samples(args),
-            #[cfg(not(target_arch = "wasm32"))]
-            follow_rev: worker.engine().rev(),
-            #[cfg(target_arch = "wasm32")]
-            follow_rev: 0,
-            worker,
-            preview,
-            load_stale: false,
-            following: false,
-            serve_hist: Default::default(),
-            pending_undo: None,
             preview_req: None,
-            status: Status {
-                text: args.notice.as_ref().map(|n| n.text()).unwrap_or_default(),
-                error: false,
-            },
-            status_err: None,
-            sys: Default::default(),
             p: Panels::default(),
-            results: HashMap::new(),
-            new_param: String::new(),
-            pending_set: Default::default(),
-            rerun: None,
-            combo_edit: None,
-            combo_hist: Default::default(),
-            docs: Default::default(),
             ld_glasses: Default::default(),
             close_ask: false,
-            combo_census: None,
             missing_glass: None,
             status_log: Vec::new(),
-            status_hint: None,
-            last_set: None,
             shot: None,
             print_shot: None,
             preset_save: None,
@@ -2426,14 +2379,8 @@ impl Core {
             close_ok: false,
             close_pending: false,
             auto_fill: Default::default(),
-            swap_ids: Vec::new(),
-            rev: 0,
-            param_sys_cache: Default::default(),
-            field_labels_cache: Default::default(),
-            sys_gen: 0,
             saves: Default::default(),
-            browser,
-            doc,
+            browser: Browser::default(),
             folders_open: false,
             thermal: None,
             help_open: false,
@@ -2441,16 +2388,8 @@ impl Core {
             ask: None,
             drawing_in: None,
             layout_name: String::new(),
-            loc: DocLoc {
-                built_combo: Snap::new(built_combo),
-                ..Default::default()
-            },
-            _work: doc_loc::WorkDir::new(),
-            layout_data: None,
-            overlay: Overlay::default(),
             rays_open: false,
             folders: Default::default(),
-            reopen_same: false,
             font,
             next_id,
             msgs: Vec::new(),
@@ -2525,16 +2464,6 @@ fn load_settings(cc: &eframe::CreationContext<'_>, args: &Args) -> (Settings, Se
         }
     }
     (s, ses)
-}
-
-/// 計算の順番待ち（本体と下書き）。計算の場 e は入口が決めて渡す（1 文書なので serve --gui と同じプロセスで共通の場）
-fn make_workers(cc: &eframe::CreationContext<'_>, e: &Engine) -> (Worker, Worker) {
-    let ctx = cc.egui_ctx.clone();
-    let ctx2 = cc.egui_ctx.clone();
-    (
-        Worker::new(e.clone(), None, move || ctx.request_repaint()),
-        Worker::preview(e.clone(), move || ctx2.request_repaint()),
-    )
 }
 
 #[cfg(test)]

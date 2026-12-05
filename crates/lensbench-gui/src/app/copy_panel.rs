@@ -124,18 +124,18 @@ pub(super) struct ViewCopy {
 impl ViewCopy {
     pub(super) fn of(c: &Core) -> ViewCopy {
         ViewCopy {
-            sel: c.p.combo_view.sel(),
-            cur: c.p.ld.cur,
+            sel: c.d.p.combo_view.sel(),
+            cur: c.d.p.ld.cur,
             auto: c.s.auto_build,
         }
     }
 
     /// 見え方を当てる（選んだ要素が変われば図と表に知らせる）
     pub(super) fn apply(&self, c: &mut Core) {
-        if c.p.combo_view.sel() != self.sel {
-            c.p.combo_view.set_sel(self.sel);
+        if c.d.p.combo_view.sel() != self.sel {
+            c.d.p.combo_view.set_sel(self.sel);
         }
-        c.p.ld.cur = self.cur;
+        c.d.p.ld.cur = self.cur;
         c.s.auto_build = self.auto;
     }
 }
@@ -217,14 +217,14 @@ impl Core {
     /// 元のタブ: 別の窓 id から届いた操作を当てる（操作の列に入れるか、見え方・印はここで当てる）
     pub(super) fn take_fwd(&mut self, id: u64, f: Fwd) {
         match f {
-            Fwd::Refocus => self.doc.refocus = true,
+            Fwd::Refocus => self.d.doc.refocus = true,
             Fwd::View { view } => {
                 view.apply(self);
                 // 送ってきた窓には送り返さない（ほかの窓には送る）
                 self.popup_doc.copies.sync.view.insert(id, view);
             }
             Fwd::Tool { kind, set } => {
-                self.p.set_tool_set(&kind, &set);
+                self.d.p.set_tool_set(&kind, &set);
                 // 送ってきた窓には送り返さない
                 self.popup_doc.copies.sync.tool.got(id, set);
             }

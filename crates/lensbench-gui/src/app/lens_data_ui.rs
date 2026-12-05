@@ -15,13 +15,13 @@ impl Core {
     /// 面の表: 組合せ（要素の後の空気・面の上書き）を変えて作り直す
     pub(super) fn lens_data_ui(&mut self, ui: &mut Ui) {
         use lens_data::Col;
-        if self.sys.summary.is_none() || self.sys.ld_rows.is_empty() {
+        if self.d.sys.summary.is_none() || self.d.sys.ld_rows.is_empty() {
             ui.add_space(8.0);
             ui.label(tr(
                 "Open a system or build one from the combination to see its surfaces here.",
             ));
             // 空の文書: 平面 1 枚から面を足していける（11/16 masa 決定: 表から自由に面を足す）
-            if self.doc.combo.picks.is_empty() {
+            if self.d.doc.combo.picks.is_empty() {
                 ui.add_space(4.0);
                 if ui
                     .button(tr("+ Add a surface"))
@@ -30,60 +30,63 @@ impl Core {
                     ))
                     .clicked()
                 {
-                    edit::stage(&mut self.doc.combo, &mut self.msgs, |c| c.insert_plane(0));
+                    edit::stage(&mut self.d.doc.combo, &mut self.msgs, |c| c.insert_plane(0));
                 }
             }
             return;
         }
-        let ids = self.doc.combo.ids();
+        let ids = self.d.doc.combo.ids();
         // 図で選んだ要素を表でも選ぶ（最上位のとき）
-        if self.p.ld.scope.is_empty() {
-            if let Some(k) = self.p.combo_view.sel() {
-                self.p.ld.sel = ids.get(k).cloned();
+        if self.d.p.ld.scope.is_empty() {
+            if let Some(k) = self.d.p.combo_view.sel() {
+                self.d.p.ld.sel = ids.get(k).cloned();
             }
         }
         // 今の経路に沿った要素（分岐の無い組合せは並びそのもの）
-        let picks = &self.doc.combo.chain_view().picks;
+        let picks = &self.d.doc.combo.chain_view().picks;
         let locked: BTreeSet<String> = ids
             .iter()
             .zip(picks)
             .filter(|(_, p)| p.locked)
             .map(|(i, _)| i.clone())
             .collect();
-        let lead = self.doc.combo.lead_stop();
-        let live = self.doc.combo.span_ids();
-        let spans = lens_data::elem_spans(&live, &self.sys.elem_blocks, lead, &self.sys.ld_rows);
+        let lead = self.d.doc.combo.lead_stop();
+        let live = self.d.doc.combo.span_ids();
+        let spans =
+            lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
         // 図で別の要素を選んだら、その要素の外の今の面は外す（図の目立たせと表を合わせる）
-        if self.p.combo_view.take_moved() {
-            if let (Some(k), Some((j, _))) = (self.p.combo_view.sel(), self.p.ld.cur) {
+        if self.d.p.combo_view.take_moved() {
+            if let (Some(k), Some((j, _))) = (self.d.p.combo_view.sel(), self.d.p.ld.cur) {
                 let inside = spans
                     .get(k)
                     .copied()
                     .flatten()
                     .is_some_and(|s| s[0] <= j && j <= s[1]);
                 if !inside {
-                    self.p.ld.cur = None;
+                    self.d.p.ld.cur = None;
                 }
             }
             // 先頭に自動で置く絞りを選んだ: 絞りの面の行に印（今の面は外す）
-            if self.p.combo_view.lead() {
-                self.p.ld.cur = None;
+            if self.d.p.combo_view.lead() {
+                self.d.p.ld.cur = None;
             }
         }
         // 表のブロックで選べない要素（BS の面・先頭に自動で置く絞りの面は表のブロックの名前を持たない）は、
         // 要素の面の行を選んだ印にする。表で範囲の外の行を選んだら外す
-        self.p.ld.hl = if !self.p.ld.scope.is_empty() {
+        self.d.p.ld.hl = if !self.d.p.ld.scope.is_empty() {
             Vec::new()
-        } else if self.p.combo_view.lead() && lead {
-            self.sys
+        } else if self.d.p.combo_view.lead() && lead {
+            self.d
+                .sys
                 .ld_rows
                 .iter()
                 .position(|r| r.stop)
                 .map(|j| vec![[j, j]])
                 .unwrap_or_default()
         } else {
-            match self.p.combo_view.sel().and_then(|k| ids.get(k)) {
-                Some(id) if !self.sys.ld_blocks.iter().any(|b| &b.name == id) => self
+            match self.d.p.combo_view.sel().and_then(|k| ids.get(k)) {
+                Some(id) if !self.d.sys.ld_blocks.iter().any(|b| &b.name == id) => self
+                    .d
                     .sys
                     .elem_blocks
                     .iter()
@@ -93,12 +96,12 @@ impl Core {
                 _ => Vec::new(),
             }
         };
-        if let Some((j, _)) = self.p.ld.cur {
-            if !self.p.ld.hl.iter().any(|r| r[0] <= j && j <= r[1]) {
-                self.p.ld.hl.clear();
+        if let Some((j, _)) = self.d.p.ld.cur {
+            if !self.d.p.ld.hl.iter().any(|r| r[0] <= j && j <= r[1]) {
+                self.d.p.ld.hl.clear();
             }
         }
-        let rows = &self.sys.ld_rows;
+        let rows = &self.d.sys.ld_rows;
         // 往路の 2 回目以降・復路の行は、同じ面の往路の行で決める
         let fm = self.face_map(&spans);
         let passes: HashMap<usize, ld_combo::PassRow> = (0..rows.len())
@@ -127,18 +130,20 @@ impl Core {
         };
         // 群（要素の名前と同じ名前は群にしない）と、解除で消える役割・移動
         let groups: Vec<(String, Option<String>)> = self
+            .d
             .doc
             .combo
             .group_names()
             .into_iter()
             .filter(|g| !ids.contains(g))
             .map(|g| {
-                let lost = self.doc.combo.group_settings(&g);
+                let lost = self.d.doc.combo.group_settings(&g);
                 (g, lost)
             })
             .collect();
-        let coats = self.p.ld.coats.clone();
+        let coats = self.d.p.ld.coats.clone();
         let macros: Vec<String> = self
+            .d
             .doc
             .combo
             .macros
@@ -152,7 +157,7 @@ impl Core {
             glasses_loaded: self.browser.loaded && !self.browser.glasses_pending,
             coats: &coats,
             rows,
-            blocks: &self.sys.ld_blocks,
+            blocks: &self.d.sys.ld_blocks,
             locked: &locked,
             read_only: &read_only,
             overridden: &overridden,
@@ -160,12 +165,12 @@ impl Core {
                 "Combination system: changes go into the combination elements (the trailing air is the element spacing). Catalog lenses and imported elements keep them as surface overrides, marked in the cell (right-click to remove). Set decenter, tilt and BS in the element settings.",
             )),
         };
-        let (acts, mut bottom) = lens_data::ui(ui, &mut self.p.ld, &ctx);
+        let (acts, mut bottom) = lens_data::ui(ui, &mut self.d.p.ld, &ctx);
         for a in acts {
             self.msgs.push(Msg::LensData(a));
         }
         // ブロックの設定（組合せの要素の設定）
-        let view = self.p.ld.block_view.clone();
+        let view = self.d.p.ld.block_view.clone();
         if view.is_some() {
             egui::ScrollArea::vertical()
                 .id_salt("block_edit")
@@ -173,7 +178,7 @@ impl Core {
                 .show(&mut bottom, |ui| {
                     if let Some(name) = &view {
                         match ids.iter().position(|i| i == name) {
-                            Some(k) => edit::stage(&mut self.doc.combo, &mut self.msgs, |c| {
+                            Some(k) => edit::stage(&mut self.d.doc.combo, &mut self.msgs, |c| {
                                 combo::block_settings(ui, c, k)
                             }),
                             None => {
@@ -190,7 +195,7 @@ impl Core {
 
     /// 組合せの次（back なら前）の状態にする（Ctrl+A・Ctrl+Shift+A、最後の次は最初）
     pub(super) fn cycle_config(&mut self, back: bool) {
-        let c = &mut self.doc.combo;
+        let c = &mut self.d.doc.combo;
         let n = c.states.len();
         if n < 2 {
             return;
@@ -212,7 +217,7 @@ impl Core {
     /// 状態の表（変えた値は組合せの変更として組み直す）
     pub(super) fn config_ui(&mut self, ui: &mut Ui) {
         let (faces, cbs) = (self.face_index(), self.face_index_of(true));
-        let rows = &self.sys.ld_rows;
+        let rows = &self.d.sys.ld_rows;
         let now =
             |f: &crate::state_table::Face| -> Option<Value> { face_now(rows, &faces, &cbs, f) };
         // 絞りにできる面: 今の系の要素の面（経路の順、面の順）
@@ -223,21 +228,21 @@ impl Core {
             let map = if cb { &cbs } else { &faces };
             map.get(&(l.clone(), i)).copied()
         };
-        edit::stage(&mut self.doc.combo, &mut self.msgs, |c| {
-            crate::state_table::ui(ui, c, &mut self.p.states, &now, &stops, &surf_no)
+        edit::stage(&mut self.d.doc.combo, &mut self.msgs, |c| {
+            crate::state_table::ui(ui, c, &mut self.d.p.states, &now, &stops, &surf_no)
         });
     }
 
     /// 多重構成のピックアップを当てる（組合せを変えたあと・面の表を受け取ったあと）。変えたか
     pub(super) fn apply_mc_picks(&mut self) -> bool {
-        if self.doc.combo.states.is_empty() {
+        if self.d.doc.combo.states.is_empty() {
             return false;
         }
         let (faces, cbs) = (self.face_index(), self.face_index_of(true));
-        let rows = &self.sys.ld_rows;
+        let rows = &self.d.sys.ld_rows;
         let now =
             |f: &crate::state_table::Face| -> Option<Value> { face_now(rows, &faces, &cbs, f) };
-        crate::state_table::apply_picks(&mut self.doc.combo, &self.p.states.base_cache, &now)
+        crate::state_table::apply_picks(&mut self.d.doc.combo, &self.d.p.states.base_cache, &now)
     }
 
     /// 組合せの要素の面（場所・要素の面の番号）→ 今の系の面の番号（今の経路の要素だけ）
@@ -248,14 +253,14 @@ impl Core {
     /// 今の系の要素の面（cb なら座標ブレークだけを数えた番号、でなければ座標ブレークを除いた番号）→ 系の面
     fn face_index_of(&self, cb: bool) -> HashMap<(crate::combo_tree::Loc, usize), usize> {
         let mut out = HashMap::new();
-        let rows = &self.sys.ld_rows;
+        let rows = &self.d.sys.ld_rows;
         if rows.is_empty() {
             return out;
         }
-        let lead = self.doc.combo.lead_stop();
-        let live = self.doc.combo.span_ids();
-        let spans = lens_data::elem_spans(&live, &self.sys.elem_blocks, lead, rows);
-        let c = &self.doc.combo;
+        let lead = self.d.doc.combo.lead_stop();
+        let live = self.d.doc.combo.span_ids();
+        let spans = lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, rows);
+        let c = &self.d.doc.combo;
         for (step, span) in c.chain().iter().zip(spans) {
             let Some([a, b]) = span else { continue };
             let mut js: Vec<usize> = (a..=b)
@@ -293,9 +298,9 @@ impl Core {
         fields: Map<String, Value>,
     ) {
         let m = self.face_map(spans);
-        let rows = &self.sys.ld_rows;
+        let rows = &self.d.sys.ld_rows;
         let solved = |row: usize, k: &str| ld_combo::solved_reason(rows.get(row)?, k);
-        match self.doc.combo.surface_fields(&m, j, fields, &solved) {
+        match self.d.doc.combo.surface_fields(&m, j, fields, &solved) {
             Ok(r) => {
                 for n in r.notes {
                     self.info(n);
@@ -307,13 +312,14 @@ impl Core {
             }
         }
         if !self.s.auto_build {
-            self.build_combo(self.doc.combo.project());
+            self.build_combo(self.d.doc.combo.project());
         }
     }
 
     /// 今の系の面と組合せの要素の対応（spans は要素ごとの面の範囲、[`lens_data::elem_spans`]）
     pub(super) fn face_map(&self, spans: &[Option<[usize; 2]>]) -> FaceMap {
         let rows = self
+            .d
             .sys
             .ld_rows
             .iter()
@@ -324,11 +330,11 @@ impl Core {
             })
             .collect();
         FaceMap::with_spans(
-            &self.doc.combo,
+            &self.d.doc.combo,
             rows,
             spans.to_vec(),
-            self.sys.elem_blocks.clone(),
-            self.sys.elem_back.clone(),
+            self.d.sys.elem_blocks.clone(),
+            self.d.sys.elem_back.clone(),
         )
     }
 
@@ -338,7 +344,7 @@ impl Core {
         spans: &[Option<[usize; 2]>],
         j: usize,
     ) -> Option<(usize, usize)> {
-        ld_combo::face_of(&self.sys.ld_rows, spans, j)
+        ld_combo::face_of(&self.d.sys.ld_rows, spans, j)
     }
 
     /// 組合せの系の面 j の値 key を、組合せの要素に当てる（[`lensbench_combo::combo::Combo::system_face`]）。当てられなければ知らせて false
@@ -350,7 +356,7 @@ impl Core {
         value: Value,
     ) -> bool {
         let m = self.face_map(spans);
-        match self.doc.combo.system_face(&m, j, key, value) {
+        match self.d.doc.combo.system_face(&m, j, key, value) {
             Ok(()) => true,
             Err(e) => {
                 self.fail(e);

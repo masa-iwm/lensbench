@@ -37,21 +37,22 @@ impl Core {
     /// 機構部品を選んでいる間、今の系の mech-check を（無ければ）頼み、結果を図の札へ渡す（[`crate::combo::mech::check`]）
     pub(super) fn mech_check_tick(&mut self, ctx: &egui::Context) {
         let want = crate::combo::mech::selected(ctx).is_some()
-            && !self.doc.combo.mechanics.is_empty()
-            && self.sys.summary.is_some();
+            && !self.d.doc.combo.mechanics.is_empty()
+            && self.d.sys.summary.is_some();
         if !want {
             return;
         }
         if self
+            .d
             .sys
             .mech_check
             .as_ref()
-            .is_none_or(|(g, _)| *g != self.sys_gen)
+            .is_none_or(|(g, _)| *g != self.d.sys_gen)
         {
-            self.sys.mech_check = Some((self.sys_gen, None));
+            self.d.sys.mech_check = Some((self.d.sys_gen, None));
             self.calc(Tag::MechCheck, serde_json::json!({ "cmd": "mech-check" }));
         }
-        let r = self.sys.mech_check.as_ref().and_then(|(_, r)| r.clone());
+        let r = self.d.sys.mech_check.as_ref().and_then(|(_, r)| r.clone());
         crate::combo::mech::put_check(ctx, r);
     }
 }

@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 // ガラスの置き換えの反映（多重構成の材料の行）
 mod glass;
 mod mech_card;
+// 文書を 2 つ持つ（画面には出さない）
+mod docs;
 // 長い一覧の送り
 mod long_lists;
 // serve で変えた組合せを GUI が追う
@@ -88,18 +90,18 @@ fn click_icon(h: &mut Harness<'static, App>, sym: &str, word: &str) {
 fn empty_doc_add_surface() {
     let _g = serial();
     let mut h = harness(Args::default());
-    assert!(h.state().c.doc.combo.picks.is_empty());
-    assert!(h.state().c.sys.ld_rows.is_empty());
+    assert!(h.state().c.d.doc.combo.picks.is_empty());
+    assert!(h.state().c.d.sys.ld_rows.is_empty());
     click(&mut h, "+ Add a surface");
     let app = h.state();
     assert_eq!(
-        app.c.doc.combo.picks.len(),
+        app.c.d.doc.combo.picks.len(),
         1,
         "{:?}",
-        app.c.doc.combo.picks
+        app.c.d.doc.combo.picks
     );
-    assert!(app.c.sys.summary.is_some(), "{}", app.test_state());
-    assert!(!app.c.sys.ld_rows.is_empty(), "{}", app.test_state());
+    assert!(app.c.d.sys.summary.is_some(), "{}", app.test_state());
+    assert!(!app.c.d.sys.ld_rows.is_empty(), "{}", app.test_state());
     // 表が出たら空の文書の案内は消える
     assert!(h.query_by_label("+ Add a surface").is_none());
 }
@@ -118,13 +120,13 @@ fn open_zmx_shows_system() {
     let st = h.state().test_state();
     assert_eq!(st["system"], true, "{st}");
     assert_eq!(st["status_error"], false, "{st}");
-    assert!(!h.state().c.sys.ld_rows.is_empty());
+    assert!(!h.state().c.d.sys.ld_rows.is_empty());
     // 書ける .zmx は要素に分けて開く
     assert!(
-        h.state().c.loc.file.is_some() && h.state().c.loc.file == h.state().c.loc.combo_path,
+        h.state().c.d.loc.file.is_some() && h.state().c.d.loc.file == h.state().c.d.loc.combo_path,
         "{st}"
     );
-    assert!(!h.state().c.doc.combo.picks.is_empty());
+    assert!(!h.state().c.d.doc.combo.picks.is_empty());
 }
 
 fn a0() -> Args {
@@ -156,19 +158,19 @@ fn free_edit_insert_delete() {
     let _g = serial();
     let mut h = harness(Args::default());
     click(&mut h, "+ Add a surface");
-    let rows0 = h.state().c.sys.ld_rows.len();
+    let rows0 = h.state().c.d.sys.ld_rows.len();
     // 帯のアイコンの名前は字形・帯の幅に依らず字だけ
     assert!(h.query_by_label("Insert").is_some());
     click_icon(&mut h, "＋", "Insert");
     assert_eq!(
-        h.state().c.sys.ld_rows.len(),
+        h.state().c.d.sys.ld_rows.len(),
         rows0 + 1,
         "{}",
         h.state().test_state()
     );
     click_icon(&mut h, "－", "Delete");
     assert_eq!(
-        h.state().c.sys.ld_rows.len(),
+        h.state().c.d.sys.ld_rows.len(),
         rows0,
         "{}",
         h.state().test_state()
@@ -181,18 +183,18 @@ fn undo_redo_add_surface() {
     let _g = serial();
     let mut h = harness(Args::default());
     click(&mut h, "+ Add a surface");
-    assert_eq!(h.state().c.doc.combo.picks.len(), 1);
+    assert_eq!(h.state().c.d.doc.combo.picks.len(), 1);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     settle(&mut h);
     assert!(
-        h.state().c.doc.combo.picks.is_empty(),
+        h.state().c.d.doc.combo.picks.is_empty(),
         "{}",
         h.state().test_state()
     );
     h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
     settle(&mut h);
     assert_eq!(
-        h.state().c.doc.combo.picks.len(),
+        h.state().c.d.doc.combo.picks.len(),
         1,
         "{}",
         h.state().test_state()
@@ -208,6 +210,7 @@ fn remove_thickness_solve() {
     let solved = |h: &Harness<'static, App>| -> Vec<usize> {
         h.state()
             .c
+            .d
             .sys
             .ld_rows
             .iter()
@@ -217,7 +220,7 @@ fn remove_thickness_solve() {
             .collect()
     };
     let solve_ops = |h: &Harness<'static, App>| -> usize {
-        let c = &h.state().c.doc.combo;
+        let c = &h.state().c.d.doc.combo;
         c.all()
             .iter()
             .filter_map(|l| c.get(l))
@@ -227,19 +230,19 @@ fn remove_thickness_solve() {
     };
     let n_ops = solve_ops(&h);
     let j = *solved(&h).last().expect("A0 has a thickness solve");
-    let t = h.state().c.sys.ld_rows[j].t;
+    let t = h.state().c.d.sys.ld_rows[j].t;
     // セルは AccessKit の木に「Surface 面 列」の名前で出る
     h.get_by_label(&format!("Surface {j} Thickness"))
         .click_accesskit();
     h.run_steps(2);
-    assert_eq!(h.state().c.p.ld.cur, Some((j, lens_data::Col::T)));
+    assert_eq!(h.state().c.d.p.ld.cur, Some((j, lens_data::Col::T)));
     h.key_press_modifiers(Modifiers::SHIFT, Key::F10);
     h.run_steps(2);
     click(&mut h, "Remove");
     let st = h.state().test_state();
     assert!(!solved(&h).contains(&j), "{st}");
     assert_eq!(st["status_error"], false, "{st}");
-    assert!((h.state().c.sys.ld_rows[j].t - t).abs() < 1e-9 * t.abs().max(1.0));
+    assert!((h.state().c.d.sys.ld_rows[j].t - t).abs() < 1e-9 * t.abs().max(1.0));
     // 外す操作は serve の書き戻し（write_back）で要素の面の操作になる（要素に分けたときのソルブを外す）
     assert_eq!(solve_ops(&h), n_ops - 1, "{st}");
     // 元に戻すとソルブも戻る
@@ -256,28 +259,28 @@ fn layout_solved_gap_is_read_only() {
     let mut h = harness(a0());
     settle(&mut h);
     let c = &h.state().c;
-    let j = c
-        .sys
-        .ld_rows
-        .iter()
-        .rposition(|r| r.solves.iter().any(|s| s.0 == "t"))
-        .expect("A0 has a thickness solve");
-    let sv = c.p.combo_view.solved.clone();
+    let j =
+        c.d.sys
+            .ld_rows
+            .iter()
+            .rposition(|r| r.solves.iter().any(|s| s.0 == "t"))
+            .expect("A0 has a thickness solve");
+    let sv = c.d.p.combo_view.solved.clone();
     let g = sv
         .iter()
-        .find(|x| (x.value - c.sys.ld_rows[j].t).abs() < 1e-12)
+        .find(|x| (x.value - c.d.sys.ld_rows[j].t).abs() < 1e-12)
         .map(|x| x.gap)
         .unwrap_or_else(|| panic!("{sv:?}"));
     assert_eq!(sv.iter().find(|x| x.gap == g).unwrap().mark, 'S');
     // 選ぶと欄は今の値と理由だけ（数の欄・スライダーは出さない）
-    h.state_mut().c.p.combo_view.dim = Some(g);
+    h.state_mut().c.d.p.combo_view.dim = Some(g);
     h.run_steps(2);
     let why = sv.iter().find(|x| x.gap == g).unwrap().reason();
     h.get_by_label(&why);
     // 要素を選んだときの欄の「後の空気」（最後の要素は「像まで」）も、数の欄ではなく今の値（S 付き）だけ
     let x = sv.iter().find(|x| x.gap == g).unwrap().clone();
-    let chain = h.state().c.doc.combo.chain_view().picks.len();
-    h.state_mut().c.p.combo_view.select(g);
+    let chain = h.state().c.d.doc.combo.chain_view().picks.len();
+    h.state_mut().c.d.p.combo_view.select(g);
     h.run_steps(2);
     h.get_by_label(if g + 1 == chain {
         "To image"
@@ -328,11 +331,11 @@ fn bundled_gets_survive_first_error() {
     let _g = serial();
     let mut h = harness(a0());
     for params in [["99.t", "1.t", "2.t"], ["1.t", "99.t", "2.t"]] {
-        h.state_mut().c.ses.params = params.iter().map(|s| s.to_string()).collect();
-        h.state_mut().c.sys.param_vals.clear();
+        h.state_mut().c.d.ses.params = params.iter().map(|s| s.to_string()).collect();
+        h.state_mut().c.d.sys.param_vals.clear();
         h.state_mut().c.read_params();
         settle(&mut h);
-        let vals = &h.state().c.sys.param_vals;
+        let vals = &h.state().c.d.sys.param_vals;
         assert!(
             vals.contains_key("1.t") && vals.contains_key("2.t"),
             "{params:?}: {vals:?}"
@@ -366,7 +369,7 @@ fn file_not_writable_as_combo_is_refused() {
     let st = h.state().test_state();
     assert_eq!(st["status_error"], true, "{st}");
     assert_eq!(st["system"], false, "{st}");
-    assert!(h.state().c.loc.file.is_none(), "{st}");
+    assert!(h.state().c.d.loc.file.is_none(), "{st}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -381,9 +384,9 @@ fn ctrl_a_selects_rows_in_the_table() {
         ..Args::default()
     });
     let state =
-        |h: &Harness<'static, App>| h.state().c.doc.combo.active_state().map(str::to_string);
+        |h: &Harness<'static, App>| h.state().c.d.doc.combo.active_state().map(str::to_string);
     assert!(
-        h.state().c.doc.combo.states.len() >= 2,
+        h.state().c.d.doc.combo.states.len() >= 2,
         "{}",
         h.state().test_state()
     );
@@ -401,7 +404,7 @@ fn ctrl_a_selects_rows_in_the_table() {
     assert_eq!(state(&h), s1, "{}", h.state().test_state());
     // 今のセルは最後の行へ（初めの行から最後の行までを選ぶ）
     assert!(
-        h.state().c.p.ld.cur.is_some_and(|c| c.0 > 1),
+        h.state().c.d.p.ld.cur.is_some_and(|c| c.0 > 1),
         "{}",
         h.state().test_state()
     );
@@ -426,7 +429,7 @@ fn update_applies_a_message_and_returns_effects() {
     // 公差: パネルを表に出し、公差の計算を頼む
     let fx = app.update(Msg::RunTol);
     assert!(app.pane_of(|k| matches!(k, Kind::Tolerance)).is_some());
-    assert!(app.c.p.tol.running);
+    assert!(app.c.d.p.tol.running);
     assert!(
         fx.iter().any(|e| matches!(
             e,
@@ -439,9 +442,9 @@ fn update_applies_a_message_and_returns_effects() {
         "{fx:?}"
     );
     // 多重構成の次の構成: 状態はすぐ替わる（系の作り直しは次のフレームで組合せの変更として）
-    let s0 = app.c.doc.combo.active_state().map(str::to_string);
+    let s0 = app.c.d.doc.combo.active_state().map(str::to_string);
     app.update(Msg::CycleConfig(false));
-    assert_ne!(app.c.doc.combo.active_state().map(str::to_string), s0);
+    assert_ne!(app.c.d.doc.combo.active_state().map(str::to_string), s0);
     // まだ当てていない作用も待っている数に入る
     app.c.calc(Tag::Configs, json!({}));
     assert!(app.c.busy() && app.c.busy_core());
@@ -484,7 +487,7 @@ fn panel_messages_apply_without_a_frame() {
     let app = h.state_mut();
     let fx = app.update(Msg::LensData(lens_data::Act::OptVar("T3".into())));
     assert!(fx.is_empty(), "{fx:?}");
-    assert!(app.c.p.opt.vars.iter().any(|v| v.name == "T3"));
+    assert!(app.c.d.p.opt.vars.iter().any(|v| v.name == "T3"));
     assert!(app.pane_of(|k| matches!(k, Kind::Optimize)).is_none());
     assert!(matches!(
         app.c.msgs.as_slice(),
@@ -494,12 +497,12 @@ fn panel_messages_apply_without_a_frame() {
     assert!(h.state().pane_of(|k| matches!(k, Kind::Optimize)).is_some());
     // ズームのパネル: 軌跡を解く要求を出す
     let fx = h.state_mut().update(Msg::Zoom(json!({})));
-    assert!(h.state().c.p.zoom.running);
+    assert!(h.state().c.d.p.zoom.running);
     assert!(matches!(
         fx.as_slice(),
         [msg::Effect::Calc { tag: Tag::Zoom, .. }]
     ));
-    h.state_mut().c.p.zoom.running = false;
+    h.state_mut().c.d.p.zoom.running = false;
 }
 
 /// ファイルの窓・解析の計算・見るパラメータも操作で当てる: 開く・名前を付けて保存は窓を出す作用を返し、解析の
@@ -550,10 +553,10 @@ fn dialogs_and_analyses_are_effects() {
         "{fx:?}"
     );
     app.update(Msg::SetParam("1.t".into(), 2.5));
-    assert_eq!(app.c.pending_set.get("1.t"), Some(&2.5));
+    assert_eq!(app.c.d.pending_set.get("1.t"), Some(&2.5));
     let ctx = h.ctx.clone();
     h.state_mut().apply(&ctx, fx);
-    h.state_mut().c.pending_set.clear();
+    h.state_mut().c.d.pending_set.clear();
     settle(&mut h);
 }
 
@@ -570,7 +573,7 @@ fn last_row_of_the_table_is_above_the_details_bar() {
         .build_eframe(move |cc| App::new(cc, a0()));
     i18n::set(i18n::Lang::En);
     settle(&mut h);
-    let n = h.state().c.sys.ld_rows.len() - 1;
+    let n = h.state().c.d.sys.ld_rows.len() - 1;
     h.get_by_label("Surface 1 Thickness").click_accesskit();
     h.run_steps(2);
     for _ in 0..n {
@@ -609,25 +612,26 @@ fn nested_group_rows_keep_their_height() {
     i18n::set(i18n::Lang::En);
     settle(&mut h);
     let app = h.state_mut();
-    let mut want = app.c.doc.combo.clone();
+    let mut want = app.c.d.doc.combo.clone();
     assert!(want.picks.len() >= 3, "{}", want.picks.len());
     for p in want.picks.iter_mut().take(3) {
         p.group = vec!["G1".into()];
     }
-    let e = edit::Edit::between(&app.c.doc.combo, &want).expect("changed");
+    let e = edit::Edit::between(&app.c.d.doc.combo, &want).expect("changed");
     app.update(Msg::Edit(e));
     settle(&mut h);
     h.run_steps(4);
     let blocks: Vec<String> = h
         .state()
         .c
+        .d
         .sys
         .ld_blocks
         .iter()
         .map(|b| b.name.clone())
         .collect();
     assert!(blocks.iter().any(|n| n == "G1"), "{blocks:?}");
-    let n = h.state().c.sys.ld_rows.len() - 1;
+    let n = h.state().c.d.sys.ld_rows.len() - 1;
     // 見えている行の間隔はそろう（ブロックの列が 2 段に折れた行だけ高くならない）
     let ys: Vec<f64> = (0..=n)
         .filter_map(|k| {
@@ -670,12 +674,13 @@ fn nested_group_rows_keep_their_height() {
 fn make_and_remove_groups_from_the_table() {
     let _g = serial();
     let mut h = harness(a0());
-    let ids = h.state().c.doc.combo.ids();
+    let ids = h.state().c.d.doc.combo.ids();
     assert!(ids.len() >= 3, "{ids:?}");
     let span = |h: &Harness<'static, App>, id: &str| {
         let b = h
             .state()
             .c
+            .d
             .sys
             .ld_blocks
             .iter()
@@ -690,6 +695,7 @@ fn make_and_remove_groups_from_the_table() {
     let paths = |h: &Harness<'static, App>| -> Vec<String> {
         h.state()
             .c
+            .d
             .doc
             .combo
             .picks
@@ -719,6 +725,7 @@ fn make_and_remove_groups_from_the_table() {
     let g1 = h
         .state()
         .c
+        .d
         .sys
         .ld_blocks
         .iter()
@@ -733,7 +740,7 @@ fn make_and_remove_groups_from_the_table() {
         }));
     settle(&mut h);
     assert_eq!(paths(&h)[1..3], ["G1", "G1/G2"]);
-    let blocks = &h.state().c.sys.ld_blocks;
+    let blocks = &h.state().c.d.sys.ld_blocks;
     let g2 = blocks.iter().find(|b| b.name == "G2").expect("G2 block");
     let mut up = g2.parent;
     while let Some(i) = up.filter(|&i| i != g1) {
@@ -749,7 +756,7 @@ fn make_and_remove_groups_from_the_table() {
                 name: "X".into(),
             }));
         settle(&mut h);
-        assert!(h.state().c.status.error, "{}", h.state().test_state());
+        assert!(h.state().c.d.status.error, "{}", h.state().test_state());
         assert!(paths(&h).iter().all(|p| !p.contains('X')));
     }
     // 元に戻すで入れ子の前へ
@@ -757,13 +764,13 @@ fn make_and_remove_groups_from_the_table() {
     settle(&mut h);
     assert_eq!(paths(&h)[1..3], ["G1", "G1"], "{}", h.state().test_state());
     // 群を解除: 中の要素は残り、群のブロックは消える
-    let n = h.state().c.doc.combo.picks.len();
+    let n = h.state().c.d.doc.combo.picks.len();
     h.state_mut()
         .update(Msg::LensData(lens_data::Act::Ungroup("G1".into())));
     settle(&mut h);
     assert!(paths(&h).iter().all(|p| p.is_empty()));
-    assert_eq!(h.state().c.doc.combo.picks.len(), n);
-    assert!(!h.state().c.sys.ld_blocks.iter().any(|b| b.name == "G1"));
+    assert_eq!(h.state().c.d.doc.combo.picks.len(), n);
+    assert!(!h.state().c.d.sys.ld_blocks.iter().any(|b| b.name == "G1"));
 }
 
 /// ファイル > 最近のファイル: 長いパスでも 1 件 1 行（親のフォルダとファイルの名前）で、フルパスはホバーで
@@ -808,34 +815,35 @@ fn layout_selection_marks_bs_and_lead_stop_rows() {
         glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
         ..Args::default()
     });
-    assert_eq!(h.state().c.doc.combo.ids(), ["BS", "TEST", "M_TEST"]);
+    assert_eq!(h.state().c.d.doc.combo.ids(), ["BS", "TEST", "M_TEST"]);
     let comments = |h: &Harness<'static, App>| -> Vec<String> {
         let c = &h.state().c;
-        c.p.ld
+        c.d.p
+            .ld
             .hl
             .iter()
             .flat_map(|r| r[0]..=r[1])
-            .map(|j| c.sys.ld_rows[j].comment.clone())
+            .map(|j| c.d.sys.ld_rows[j].comment.clone())
             .collect()
     };
-    h.state_mut().c.p.combo_view.select(0);
+    h.state_mut().c.d.p.combo_view.select(0);
     settle(&mut h);
     assert_eq!(
         comments(&h),
         ["BS face", "", "BS split", "", "BS face", "BS face", "", "BS split", "", "BS face"],
         "{:?}",
-        h.state().c.p.ld.hl
+        h.state().c.d.p.ld.hl
     );
-    h.state_mut().c.p.combo_view.select_lead();
+    h.state_mut().c.d.p.combo_view.select_lead();
     settle(&mut h);
     let c = &h.state().c;
-    assert!(c.p.ld.hl.len() == 1 && c.sys.ld_rows[c.p.ld.hl[0][0]].stop);
+    assert!(c.d.p.ld.hl.len() == 1 && c.d.sys.ld_rows[c.d.p.ld.hl[0][0]].stop);
     // 表のブロックのある要素はブロックで選ぶ（印は付けない）
-    h.state_mut().c.p.combo_view.select(1);
+    h.state_mut().c.d.p.combo_view.select(1);
     settle(&mut h);
     let c = &h.state().c;
-    assert!(c.p.ld.hl.is_empty());
-    assert_eq!(c.p.ld.sel.as_deref(), Some("TEST"));
+    assert!(c.d.p.ld.hl.is_empty());
+    assert_eq!(c.d.p.ld.sel.as_deref(), Some("TEST"));
 }
 
 /// 欄の値の書き換えも操作で当てる: 組合せを変えた所だけが書き換えになり、当てると文書が変わって描き直しを
@@ -850,35 +858,35 @@ fn field_edits_are_messages() {
         ..Args::default()
     });
     // 何も触らずに描き続けても、ウィジェットは書き換えを出さない（文書の版が進まない）
-    let rev = h.state().c.doc.rev;
+    let rev = h.state().c.d.doc.rev;
     h.run_steps(4);
-    assert_eq!(h.state().c.doc.rev, rev);
+    assert_eq!(h.state().c.d.doc.rev, rev);
     let app = h.state_mut();
-    let epd0 = app.c.doc.combo.epd;
-    let mut want = app.c.doc.combo.clone();
+    let epd0 = app.c.d.doc.combo.epd;
+    let mut want = app.c.d.doc.combo.clone();
     want.epd = epd0 + 1.0;
-    let e = edit::Edit::between(&app.c.doc.combo, &want).expect("changed");
+    let e = edit::Edit::between(&app.c.d.doc.combo, &want).expect("changed");
     assert_eq!(e.ops.len(), 1, "{e:?}");
     let fx = app.update(Msg::Edit(e.clone()));
     assert_eq!(fx, vec![msg::Effect::Repaint]);
-    assert_eq!(app.c.doc.combo, want);
+    assert_eq!(app.c.d.doc.combo, want);
     // 2 つ目の書き換えも同じ段（入力の途中）
     let mut want2 = want.clone();
     want2.epd = epd0 + 2.0;
     app.update(Msg::Edit(edit::Edit::between(&want, &want2).unwrap()));
     h.run_steps(2);
-    assert_eq!(h.state().c.doc.combo.epd, epd0 + 2.0);
+    assert_eq!(h.state().c.d.doc.combo.epd, epd0 + 2.0);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     settle(&mut h);
     assert_eq!(
-        h.state().c.doc.combo.epd,
+        h.state().c.d.doc.combo.epd,
         epd0,
         "{}",
         h.state().test_state()
     );
     // 場所の無い書き換えは誤りを出し、文書を変えない
     let app = h.state_mut();
-    let before = app.c.doc.combo.clone();
+    let before = app.c.d.doc.combo.clone();
     let bad = edit::Edit {
         ops: vec![edit::Op {
             path: vec![edit::Seg::Key("picks".into()), edit::Seg::Index(999)],
@@ -887,8 +895,8 @@ fn field_edits_are_messages() {
     };
     let fx = app.update(Msg::Edit(bad));
     assert!(fx.is_empty(), "{fx:?}");
-    assert_eq!(app.c.doc.combo, before);
-    assert!(app.c.status.error, "{}", app.test_state());
+    assert_eq!(app.c.d.doc.combo, before);
+    assert!(app.c.d.status.error, "{}", app.test_state());
 }
 
 /// 操作の記録: 欄の書き換え・元に戻す・構成の切り替えを記録してファイルの形にし、開き直した App で流し直すと同じ
@@ -904,13 +912,13 @@ fn recorded_operations_replay_to_the_same_combination() {
     };
     let mut h = harness(args());
     let app = h.state_mut();
-    let start = app.c.doc.combo.clone();
+    let start = app.c.d.doc.combo.clone();
     assert!(app.update(Msg::Record).is_empty());
     assert!(app.c.rec.is_some());
     let edit = |app: &mut App, f: &dyn Fn(&mut Combo)| {
-        let mut b = app.c.doc.combo.clone();
+        let mut b = app.c.d.doc.combo.clone();
         f(&mut b);
-        let e = edit::Edit::between(&app.c.doc.combo, &b).expect("changed");
+        let e = edit::Edit::between(&app.c.d.doc.combo, &b).expect("changed");
         app.update(Msg::Edit(e));
     };
     edit(app, &|c| c.picks[0].air += 1.5);
@@ -920,16 +928,16 @@ fn recorded_operations_replay_to_the_same_combination() {
     app.update(Msg::CycleConfig(false));
     // 返事を待って当たる変更（像面を焦点へ・差し替えの挿入など）は操作の外で組合せを変える: 次の操作の前に
     // 変わった所として残り、その後の書き換えより先に当たる
-    app.c.doc.combo.picks[1].air += 3.0;
+    app.c.d.doc.combo.picks[1].air += 3.0;
     edit(app, &|c| c.picks[1].semi += 0.5);
     // 文書を変えない操作は残らない
     app.update(Msg::Theme(Mode::Light));
-    app.c.doc.combo.picks[0].air += 0.125;
-    let end = app.c.doc.combo.clone();
+    app.c.d.doc.combo.picks[0].air += 0.125;
+    let end = app.c.d.doc.combo.clone();
     assert_ne!(end, start);
     // やめるときに最後の変更も残る（保存の窓は出さずに中身を取る）
     let mut rec = app.c.rec.take().expect("recording");
-    rec.note(&app.c.doc.combo);
+    rec.note(&app.c.d.doc.combo);
     let rec = rec.file;
     assert_eq!(rec.ops.len(), 8, "{:?}", rec.ops);
     assert!(rec
@@ -947,7 +955,7 @@ fn recorded_operations_replay_to_the_same_combination() {
     app.c.replay(rec);
     let ctx = h.ctx.clone();
     h.state_mut().dispatch_queued(&ctx);
-    assert_eq!(h.state().c.doc.combo, end);
+    assert_eq!(h.state().c.d.doc.combo, end);
     // 記録を始めた所より前へ戻す操作で止まり、残りは当てない
     let mut bad = record::Record::new(&Combo::default());
     bad.ops = vec![
@@ -957,14 +965,14 @@ fn recorded_operations_replay_to_the_same_combination() {
         },
         record::Rec::CycleConfig { back: false },
     ];
-    let state = h.state().c.doc.combo.state.clone();
+    let state = h.state().c.d.doc.combo.state.clone();
     h.state_mut().c.replay(bad);
     h.state_mut().dispatch_queued(&ctx);
     let app = h.state();
-    assert!(app.c.status.error, "{}", app.c.status.text);
-    assert!(app.c.status.text.contains('1'), "{}", app.c.status.text);
-    assert_eq!(app.c.doc.combo, end);
-    assert_eq!(app.c.doc.combo.state, state);
+    assert!(app.c.d.status.error, "{}", app.c.d.status.text);
+    assert!(app.c.d.status.text.contains('1'), "{}", app.c.d.status.text);
+    assert_eq!(app.c.d.doc.combo, end);
+    assert_eq!(app.c.d.doc.combo.state, state);
     // 何も変えない書き換え（当たっていない）でも止まる
     let mut moved = end.clone();
     moved.picks[0].air += 1.0;
@@ -977,9 +985,9 @@ fn recorded_operations_replay_to_the_same_combination() {
     h.state_mut().c.replay(noop);
     h.state_mut().dispatch_queued(&ctx);
     let app = h.state();
-    assert!(app.c.status.error, "{}", app.c.status.text);
-    assert_eq!(app.c.doc.combo, moved);
-    assert_eq!(app.c.doc.combo.state, state);
+    assert!(app.c.d.status.error, "{}", app.c.d.status.text);
+    assert_eq!(app.c.d.doc.combo, moved);
+    assert_eq!(app.c.d.doc.combo.state, state);
     settle(&mut h);
 }
 
@@ -990,9 +998,9 @@ fn surface_type_change_undoes_in_one_step() {
     let _g = serial();
     let mut h = harness(a0());
     let j = 3;
-    let typ0 = h.state().c.sys.ld_rows[j].typ.clone();
+    let typ0 = h.state().c.d.sys.ld_rows[j].typ.clone();
     assert_ne!(typ0, "EVENASPH");
-    let c0 = h.state().c.doc.combo.clone();
+    let c0 = h.state().c.d.doc.combo.clone();
     let depth0 = h.state().c.undo_list(true).len();
     h.state_mut().update(Msg::LensData(lens_data::Act::Edit {
         j,
@@ -1000,8 +1008,8 @@ fn surface_type_change_undoes_in_one_step() {
         value: json!("EVENASPH"),
     }));
     settle(&mut h);
-    assert_eq!(h.state().c.sys.ld_rows[j].typ, "EVENASPH");
-    let c1 = h.state().c.doc.combo.clone();
+    assert_eq!(h.state().c.d.sys.ld_rows[j].typ, "EVENASPH");
+    let c1 = h.state().c.d.doc.combo.clone();
     assert_eq!(
         h.state().c.undo_list(true).len(),
         depth0 + 1,
@@ -1014,12 +1022,12 @@ fn surface_type_change_undoes_in_one_step() {
     assert!(top.tip().contains("EVENASPH"), "{top:?}");
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     settle(&mut h);
-    assert_eq!(h.state().c.doc.combo, c0, "{}", h.state().test_state());
-    assert_eq!(h.state().c.sys.ld_rows[j].typ, typ0);
+    assert_eq!(h.state().c.d.doc.combo, c0, "{}", h.state().test_state());
+    assert_eq!(h.state().c.d.sys.ld_rows[j].typ, typ0);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
     settle(&mut h);
-    assert_eq!(h.state().c.doc.combo, c1, "{}", h.state().test_state());
-    assert_eq!(h.state().c.sys.ld_rows[j].typ, "EVENASPH");
+    assert_eq!(h.state().c.d.doc.combo, c1, "{}", h.state().test_state());
+    assert_eq!(h.state().c.d.sys.ld_rows[j].typ, "EVENASPH");
 }
 
 /// レイアウト図にも解析のグラフと同じ「コピー ▼」: 図の元の layout の返事を表にでき（面の表を含む）、図の矩形を
@@ -1039,7 +1047,7 @@ fn layout_copy_menu() {
         .pane_of(|k| matches!(k, Kind::Layout))
         .expect("layout pane");
     let c = &h.state().c;
-    let v = c.layout_data.as_ref().expect("layout").json.clone();
+    let v = c.d.layout_data.as_ref().expect("layout").json.clone();
     assert!(
         v["surfaces"].as_array().is_some_and(|a| !a.is_empty()),
         "{v}"
@@ -1062,7 +1070,7 @@ fn layout_copy_menu() {
     assert!(c.fig_rects.get(&id).is_some_and(|r| r.area() > 0.0));
     // 図があればレイアウトのパネルにも「コピー ▼」が出る（解析のパネルの分と数で見分ける）
     let n = h.get_all_by_label("Copy ▼").count();
-    h.state_mut().c.layout_data = None;
+    h.state_mut().c.d.layout_data = None;
     h.run_steps(1);
     assert_eq!(h.get_all_by_label("Copy ▼").count() + 1, n);
 }
@@ -1119,12 +1127,12 @@ fn sysset_wave_and_field_cells_edit() {
     press(&mut h, p);
     let p = center(&h, 1, "Wavelength");
     edit(&mut h, p, "0.5");
-    let w = h.state().c.doc.combo.waves.clone();
+    let w = h.state().c.d.doc.combo.waves.clone();
     assert!((w[0].um - 0.5).abs() < 1e-9, "{w:?}");
     // 視野の表（2 行目の y）
     let p = center(&h, 2, "y [");
     edit(&mut h, p, "3");
-    let f = h.state().c.doc.combo.fields.clone();
+    let f = h.state().c.d.doc.combo.fields.clone();
     assert!(format!("{f:?}").contains("3.0"), "{f:?}");
 }
 
@@ -1138,13 +1146,13 @@ fn coating_column_gets_the_coatings_of_the_system() {
         glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
         ..Args::default()
     });
-    assert!(h.state().c.p.ld.coats.is_empty());
+    assert!(h.state().c.d.p.ld.coats.is_empty());
     h.state_mut()
         .c
         .msgs
         .push(Msg::LensData(lens_data::Act::NeedCoatings));
     settle(&mut h);
-    let coats = h.state().c.p.ld.coats.clone();
+    let coats = h.state().c.d.p.ld.coats.clone();
     for c in ["BP550", "ND05"] {
         assert!(
             coats
@@ -1157,8 +1165,8 @@ fn coating_column_gets_the_coatings_of_the_system() {
     let bad = std::env::temp_dir().join(format!("lb_gui_bad_coat_{}", std::process::id()));
     std::fs::create_dir_all(&bad).unwrap();
     let cof = bad.join("NO_SUCH.DAT").to_string_lossy().into_owned();
-    h.state_mut().c.doc.combo.coating_file = Some(cof);
-    let p = h.state().c.doc.combo.project();
+    h.state_mut().c.d.doc.combo.coating_file = Some(cof);
+    let p = h.state().c.d.doc.combo.project();
     h.state_mut().c.build_combo(p);
     settle(&mut h);
     h.state_mut()
@@ -1168,9 +1176,9 @@ fn coating_column_gets_the_coatings_of_the_system() {
     settle(&mut h);
     std::fs::remove_dir_all(&bad).ok();
     assert!(
-        h.state().c.p.ld.coats.is_empty(),
+        h.state().c.d.p.ld.coats.is_empty(),
         "{:?}",
-        h.state().c.p.ld.coats
+        h.state().c.d.p.ld.coats
     );
 }
 
@@ -1180,17 +1188,18 @@ fn coating_column_gets_the_coatings_of_the_system() {
 fn selecting_cells_changes_nothing() {
     let _g = serial();
     let mut h = harness(a0());
-    let ids = h.state().c.doc.combo.ids();
+    let ids = h.state().c.d.doc.combo.ids();
     let first = h
         .state()
         .c
+        .d
         .sys
         .ld_blocks
         .iter()
         .find(|b| b.name == ids[2])
         .and_then(|b| b.surfs.iter().min().copied())
         .expect("element 2 surfaces");
-    let before = h.state().c.doc.combo.clone();
+    let before = h.state().c.d.doc.combo.clone();
     h.get_by_label(&format!("Surface {first} Thickness"))
         .click_accesskit();
     h.run_steps(2);
@@ -1208,7 +1217,7 @@ fn selecting_cells_changes_nothing() {
         .collect();
     assert!(steps.is_empty(), "{steps:?}");
     assert_eq!(
-        format!("{:?}", h.state().c.doc.combo),
+        format!("{:?}", h.state().c.d.doc.combo),
         format!("{before:?}")
     );
 }
@@ -1239,12 +1248,12 @@ fn history_panel_jumps_to_a_step() {
     let mut h = harness(a0());
     h.state_mut().c.msgs.push(Msg::FocusKind(Kind::History));
     settle(&mut h);
-    let epd0 = h.state().c.doc.combo.epd;
+    let epd0 = h.state().c.d.doc.combo.epd;
     for d in [1.0, 2.0, 3.0] {
         let app = h.state_mut();
-        let mut want = app.c.doc.combo.clone();
+        let mut want = app.c.d.doc.combo.clone();
         want.epd = epd0 + d;
-        let e = edit::Edit::between(&app.c.doc.combo, &want).expect("changed");
+        let e = edit::Edit::between(&app.c.d.doc.combo, &want).expect("changed");
         app.c.msgs.push(Msg::Edit(e));
         settle(&mut h);
     }
@@ -1271,7 +1280,7 @@ fn history_panel_jumps_to_a_step() {
     .click_accesskit();
     settle(&mut h);
     assert_eq!(
-        h.state().c.doc.combo.epd,
+        h.state().c.d.doc.combo.epd,
         epd0,
         "{}",
         h.state().test_state()
@@ -1286,7 +1295,7 @@ fn history_panel_jumps_to_a_step() {
     )
     .click_accesskit();
     settle(&mut h);
-    assert_eq!(h.state().c.doc.combo.epd, epd0 + 2.0);
+    assert_eq!(h.state().c.d.doc.combo.epd, epd0 + 2.0);
 }
 
 /// 往路を戻る鏡のある組合せで、復路の面にピックアップを置ける（serve の書き戻しがブロックの面の back で要素の操作に
@@ -1304,7 +1313,7 @@ fn pickup_on_a_return_face_of_a_double_pass() {
     });
     let st = h.state().test_state();
     assert_eq!(st["status_error"], false, "{st}");
-    let rows = h.state().c.sys.ld_rows.clone();
+    let rows = h.state().c.d.sys.ld_rows.clone();
     let near = |x: f64, y: f64| (x - y).abs() < 1e-9;
     // 玉 L の面 0 は R 40、面 1 は R −60。復路の面 0 は最後の R 40 の面
     let back0 = rows.iter().rposition(|w| near(w.r, 40.0)).unwrap();
@@ -1319,7 +1328,7 @@ fn pickup_on_a_return_face_of_a_double_pass() {
     settle(&mut h);
     let st = h.state().test_state();
     assert_eq!(st["status_error"], false, "{st}");
-    let c = &h.state().c.doc.combo;
+    let c = &h.state().c.d.doc.combo;
     let l = c
         .all()
         .into_iter()
@@ -1333,9 +1342,9 @@ fn pickup_on_a_return_face_of_a_double_pass() {
         l.ops
     );
     assert!(
-        near(h.state().c.sys.ld_rows[back0].r, -60.0),
+        near(h.state().c.d.sys.ld_rows[back0].r, -60.0),
         "{:?}",
-        h.state().c.sys.ld_rows[back0]
+        h.state().c.d.sys.ld_rows[back0]
     );
 }
 
@@ -1384,18 +1393,18 @@ fn bs_place_in_global_coordinates_keeps_the_system() {
             .unwrap();
         (t.rays[0].p, t.rays[0].k)
     };
-    let before = h.state().c.doc.combo.project();
-    let ids = h.state().c.doc.combo.ids();
+    let before = h.state().c.d.doc.combo.project();
+    let ids = h.state().c.d.doc.combo.ids();
     let k = ids
         .iter()
         .position(|x| x == "BS2")
         .expect("BS2 on the path");
-    h.state_mut().c.p.combo_view.select(k);
+    h.state_mut().c.d.p.combo_view.select(k);
     settle(&mut h);
     h.get_by_label("Place in global coordinates")
         .click_accesskit();
     settle(&mut h);
-    let after = h.state().c.doc.combo.project();
+    let after = h.state().c.d.doc.combo.project();
     let bs2 = &after["blocks"][2]["t"];
     let bs2 = bs2
         .as_array()
@@ -1422,7 +1431,7 @@ fn bs_place_in_global_coordinates_keeps_the_system() {
     }
     // 合流の要素の名前
     let names: Vec<String> = {
-        let c = &h.state().c.doc.combo;
+        let c = &h.state().c.d.doc.combo;
         c.ids_all()
             .into_iter()
             .filter_map(|(l, _)| c.get(&l).map(|p| p.label()))
@@ -1432,7 +1441,7 @@ fn bs_place_in_global_coordinates_keeps_the_system() {
     // 元に戻す
     h.state_mut().update(Msg::Undo(true, 1));
     settle(&mut h);
-    let back = h.state().c.doc.combo.project();
+    let back = h.state().c.d.doc.combo.project();
     assert_eq!(back, before);
     let _ = std::fs::remove_dir_all(&dir);
 }

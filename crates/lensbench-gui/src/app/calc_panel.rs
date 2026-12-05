@@ -254,10 +254,10 @@ impl Core {
         let pd = &mut self.popup_doc;
         pd.sent.retain(|id, _| ids.contains(id));
         pd.flat_only.retain(|id| ids.contains(id));
-        if ids.is_empty() || self.loc.file.is_none() {
+        if ids.is_empty() || self.d.loc.file.is_none() {
             return;
         }
-        let gen = self.sys_gen;
+        let gen = self.d.sys_gen;
         let todo: Vec<u64> = ids
             .iter()
             .copied()
@@ -339,7 +339,7 @@ impl Core {
             }
         }
         self.popup_doc.failed = false;
-        self.popup_doc.since = self.worker.gen();
+        self.popup_doc.since = self.d.worker.gen();
         self.drop_queued();
         self.call(Tag::Load, Call::Load(l));
         self.apply_popup_ops(how);
@@ -367,7 +367,7 @@ impl App {
         if let Some((_, Some(cmd))) = crate::web_tabs::embed_of_location() {
             let kind = Kind::Analysis(crate::layout::AnaCfg::new(&cmd));
             self.dock = egui_dock::DockState::new(vec![Pane { id, kind }]);
-            self.c.rerun = Some(false);
+            self.c.d.rerun = Some(false);
         }
         self.windows.clear();
         self.apply_dock_translations();
@@ -389,7 +389,7 @@ impl App {
                     if let Ok(p) = serde_json::from_value::<Pane>(v) {
                         self.dock = egui_dock::DockState::new(vec![p]);
                         self.apply_dock_translations();
-                        self.c.rerun = Some(false);
+                        self.c.d.rerun = Some(false);
                     }
                 }
                 CalcEv::Doc(how, b) => {
@@ -401,7 +401,11 @@ impl App {
                 CalcEv::Copy(v) => {
                     let c = &mut self.c;
                     if v["combo"].is_object()
-                        && !c.popup_doc.copies.recv.combo(&mut c.doc.combo, &v["combo"])
+                        && !c
+                            .popup_doc
+                            .copies
+                            .recv
+                            .combo(&mut c.d.doc.combo, &v["combo"])
                     {
                         recopy = true;
                     }
@@ -437,13 +441,13 @@ impl App {
             let c = &mut self.c;
             for tool in std::mem::take(&mut c.popup_doc.copies.recv.tool.pending) {
                 if tool["set"].is_object() {
-                    c.p.set_tool_set(&kind, &tool["set"]);
-                    c.popup_doc.copies.recv.tool.set = c.p.tool_set(&kind);
+                    c.d.p.set_tool_set(&kind, &tool["set"]);
+                    c.popup_doc.copies.recv.tool.set = c.d.p.tool_set(&kind);
                 }
                 if let Ok(r) =
                     serde_json::from_value::<super::tool_copy::ToolRun>(tool["run"].clone())
                 {
-                    c.p.set_tool_run(&kind, &r);
+                    c.d.p.set_tool_run(&kind, &r);
                     c.popup_doc.copies.recv.tool.progress = r.progress;
                 }
             }
@@ -477,7 +481,7 @@ impl App {
                     || (super::copy_panel::needs_combo(k) && !self.c.popup_doc.copies.recv.ready())
             }
             Some(k) if super::copy_panel::needs_combo(k) => !self.c.popup_doc.copies.recv.ready(),
-            Some(_) => self.c.sys.summary.is_none(),
+            Some(_) => self.c.d.sys.summary.is_none(),
         };
         let closed = match &self.calc {
             Some(k) => k.closed,
@@ -521,9 +525,9 @@ impl App {
                         .small()
                         .color(theme::warn(ui.visuals())),
                     );
-                } else if self.c.status.error {
+                } else if self.c.d.status.error {
                     ui.label(
-                        RichText::new(&self.c.status.text)
+                        RichText::new(&self.c.d.status.text)
                             .small()
                             .color(theme::warn(ui.visuals())),
                     );
@@ -548,12 +552,12 @@ impl App {
         let mut fwd: Vec<Fwd> = Vec::new();
         // 長い計算のパネルの設定が変わった: 操作（「解く」など）より先に送る（元のタブは同じ設定で走らせる）
         if let Some(k) = kind.as_ref() {
-            let now = self.c.p.tool_set(k);
+            let now = self.c.d.p.tool_set(k);
             fwd.extend(self.c.popup_doc.copies.recv.tool.changed(k, now));
         }
         fwd.extend(self.c.msgs.iter().filter_map(Fwd::from_msg));
         // カタログから足した玉の像面合わせの印・見え方（選んだ要素・今のセル・自動の作り直し）も元のタブへ
-        if std::mem::take(&mut self.c.doc.refocus) {
+        if std::mem::take(&mut self.c.d.doc.refocus) {
             fwd.push(Fwd::Refocus);
         }
         let view = ViewCopy::of(&self.c);
@@ -593,7 +597,7 @@ impl App {
             // 知らせを受けて動く）
             k.fast = kind
                 .as_ref()
-                .and_then(|kd| self.c.p.tool_run(kd, Value::Null))
+                .and_then(|kd| self.c.d.p.tool_run(kd, Value::Null))
                 .is_some_and(|(r, _)| r.running);
         }
     }

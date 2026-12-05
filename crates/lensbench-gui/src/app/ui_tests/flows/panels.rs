@@ -156,10 +156,10 @@ fn flow_system_settings() {
     let mut d = Drive::new("system settings", open(P6));
     d.menu(&["Panels", "System settings"]);
     d.press("F d C");
-    let w = &d.app().c.doc.combo.waves;
+    let w = &d.app().c.d.doc.combo.waves;
     assert_eq!(w.len(), 3, "[system settings] {w:?}");
     d.type_into("Entrance pupil diameter [mm]", 0, "4.5");
-    let c = &d.app().c.doc.combo;
+    let c = &d.app().c.d.doc.combo;
     assert!(
         c.ap_value == 4.5 || c.epd == 4.5,
         "[system settings] {:?} {} {}",
@@ -177,20 +177,20 @@ fn flow_optimize() {
     d.menu(&["Panels", "Optimize"]);
     d.press("RMS spot");
     assert_eq!(
-        d.app().c.p.opt.merit,
+        d.app().c.d.p.opt.merit,
         "spot",
         "[optimize] the merit was not set"
     );
     d.press("Evaluate");
     assert!(
-        d.app().c.p.opt.result.is_some(),
+        d.app().c.d.p.opt.result.is_some(),
         "[optimize] no evaluation: {:?}",
-        d.app().c.p.opt.error
+        d.app().c.d.p.opt.error
     );
-    let n = d.app().c.p.opt.terms.len();
+    let n = d.app().c.d.p.opt.terms.len();
     d.press("Add term");
     assert_eq!(
-        d.app().c.p.opt.terms.len(),
+        d.app().c.d.p.opt.terms.len(),
         n + 1,
         "[optimize] the term was not added"
     );
@@ -202,8 +202,8 @@ fn flow_optimize() {
 fn flow_tolerance() {
     let mut d = Drive::new("tolerance", open(P6));
     d.menu(&["Panels", "Tolerance"]);
-    let spec = |d: &Drive| d.app().c.p.tol.spec().expect("tolerance spec");
-    let n = d.app().c.p.tol.tols.len();
+    let spec = |d: &Drive| d.app().c.d.p.tol.spec().expect("tolerance spec");
+    let n = d.app().c.d.p.tol.tols.len();
     d.type_into("Trials", 0, "7");
     assert!(
         spec(&d).to_string().contains("\"trials\":7"),
@@ -212,7 +212,7 @@ fn flow_tolerance() {
     );
     d.press("Add a tolerance");
     assert_eq!(
-        d.app().c.p.tol.tols.len(),
+        d.app().c.d.p.tol.tols.len(),
         n + 1,
         "[tolerance] the row was not added"
     );
@@ -225,9 +225,16 @@ fn flow_zoom() {
     let mut d = Drive::new("zoom", open(P6));
     d.menu(&["Panels", "Zoom track"]);
     d.press("Paraxial magnification");
-    assert!(d.app().c.p.zoom.pmag, "[zoom] the target kind was not set");
+    assert!(
+        d.app().c.d.p.zoom.pmag,
+        "[zoom] the target kind was not set"
+    );
     d.type_into("Points between states", 0, "3");
-    assert_eq!(d.app().c.p.zoom.steps, 3, "[zoom] the points were not set");
+    assert_eq!(
+        d.app().c.d.p.zoom.steps,
+        3,
+        "[zoom] the points were not set"
+    );
     d.expect("Solve track", "the panel closed");
 }
 
@@ -389,6 +396,7 @@ fn flow_window_menu() {
     let spots = d
         .app()
         .c
+        .d
         .results
         .values()
         .filter(|r| r.cmd == "spot" && r.value.is_some())

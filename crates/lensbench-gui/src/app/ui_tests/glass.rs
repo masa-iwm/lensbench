@@ -38,7 +38,7 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
     let st = h.state().test_state();
     assert_eq!(st["status_error"], false, "{st}");
     let lens = |h: &Harness<'static, App>| {
-        let c = &h.state().c.doc.combo;
+        let c = &h.state().c.d.doc.combo;
         let k = c
             .picks
             .iter()
@@ -77,9 +77,9 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
     };
     let apply = |h: &mut Harness<'static, App>, r: OptimizeView, cfgs: &[&str]| {
         let c = &mut h.state_mut().c;
-        c.p.opt.result = Some(std::sync::Arc::new(r));
-        c.p.opt.run_configs = cfgs.iter().map(|x| x.to_string()).collect();
-        c.p.opt.gen = c.sys_gen;
+        c.d.p.opt.result = Some(std::sync::Arc::new(r));
+        c.d.p.opt.run_configs = cfgs.iter().map(|x| x.to_string()).collect();
+        c.d.p.opt.gen = c.d.sys_gen;
         c.on_opt(crate::optim_panel::Action::Apply);
         settle(h);
     };
@@ -91,15 +91,15 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
     let st = h.state().test_state();
     assert_eq!(st["status_error"], false, "{st}");
     assert!(
-        h.state().c.p.opt.error.is_none(),
+        h.state().c.d.p.opt.error.is_none(),
         "{:?}",
-        h.state().c.p.opt.error
+        h.state().c.d.p.opt.error
     );
     let l = lens(&h);
     assert_eq!(l.state_edit("Tele", 0, "material"), Some(&json!("N-LAK9")));
     assert_eq!(l.state_edit("Wide", 0, "material"), None);
     // 開いている系（基本 = 構成 1）の面 4 は N-SK16
-    assert_eq!(h.state().c.sys.ld_rows[4].material, "N-SK16");
+    assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-SK16");
     // 元に戻す
     h.state_mut().c.on_opt(crate::optim_panel::Action::Undo);
     settle(&mut h);
@@ -107,13 +107,13 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
         lens(&h).state_edit("Tele", 0, "material"),
         Some(&json!("F2"))
     );
-    assert_eq!(h.state().c.sys.ld_rows[4].material, "N-BK7");
+    assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
     // 状態 Tele を開いて構成を並べずに置き換えた: Tele の上書きだけ替え、面の材料（Wide）はそのまま
-    h.state_mut().c.doc.combo.state = Some("Tele".into());
-    let p = h.state().c.doc.combo.project();
+    h.state_mut().c.d.doc.combo.state = Some("Tele".into());
+    let p = h.state().c.d.doc.combo.project();
     h.state_mut().c.build_combo(p);
     settle(&mut h);
-    assert_eq!(h.state().c.sys.ld_rows[4].material, "F2");
+    assert_eq!(h.state().c.d.sys.ld_rows[4].material, "F2");
     let mut one = result(None, vec!["N-LAK9"]);
     if let Some(g) = one.glass.as_mut() {
         g.changes.truncate(1);
@@ -126,12 +126,12 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
         lens(&h).state_edit("Tele", 0, "material"),
         Some(&json!("N-LAK9"))
     );
-    assert_eq!(h.state().c.sys.ld_rows[4].material, "N-LAK9");
-    h.state_mut().c.doc.combo.state = None;
-    let p = h.state().c.doc.combo.project();
+    assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-LAK9");
+    h.state_mut().c.d.doc.combo.state = None;
+    let p = h.state().c.d.doc.combo.project();
     h.state_mut().c.build_combo(p);
     settle(&mut h);
-    assert_eq!(h.state().c.sys.ld_rows[4].material, "N-BK7");
+    assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
     std::fs::remove_dir_all(&tmp).ok();
 }
 
@@ -170,7 +170,7 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Mid 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 
     let st = h.state().test_state();
     assert_eq!(st["status_error"], false, "{st}");
     let lens = |h: &Harness<'static, App>| {
-        let c = &h.state().c.doc.combo;
+        let c = &h.state().c.d.doc.combo;
         let k = c
             .picks
             .iter()
@@ -199,16 +199,16 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Mid 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 
     };
     let apply = |h: &mut Harness<'static, App>, only: bool| {
         let c = &mut h.state_mut().c;
-        c.p.opt.result = Some(std::sync::Arc::new(r.clone()));
-        c.p.opt.run_configs = ["Wide", "Mid", "Tele"].map(String::from).to_vec();
-        c.p.opt.glass_states_only = only;
-        c.p.opt.gen = c.sys_gen;
+        c.d.p.opt.result = Some(std::sync::Arc::new(r.clone()));
+        c.d.p.opt.run_configs = ["Wide", "Mid", "Tele"].map(String::from).to_vec();
+        c.d.p.opt.glass_states_only = only;
+        c.d.p.opt.gen = c.d.sys_gen;
         c.on_opt(crate::optim_panel::Action::Apply);
         settle(h);
         assert!(
-            h.state().c.p.opt.error.is_none(),
+            h.state().c.d.p.opt.error.is_none(),
             "{:?}",
-            h.state().c.p.opt.error
+            h.state().c.d.p.opt.error
         );
     };
     apply(&mut h, false);
@@ -217,12 +217,12 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Mid 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 
     assert_eq!(l.state_edit("Mid", 0, "material"), Some(&json!("N-LAK9")));
     assert_eq!(l.state_edit("Tele", 0, "material"), Some(&json!("F2")));
     // 面の材料（状態を開かない系）は Wide の新しい硝材
-    assert_eq!(h.state().c.sys.ld_rows[4].material, "N-SK16");
+    assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-SK16");
     h.state_mut().c.on_opt(crate::optim_panel::Action::Undo);
     settle(&mut h);
     let l = lens(&h);
     assert_eq!(l.state_edit("Mid", 0, "material"), None);
-    assert_eq!(h.state().c.sys.ld_rows[4].material, "N-BK7");
+    assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
     // 状態だけに書く
     apply(&mut h, true);
     let l = lens(&h);
@@ -230,13 +230,13 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Mid 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 
     assert_eq!(l.state_edit("Mid", 0, "material"), Some(&json!("N-LAK9")));
     assert_eq!(l.state_edit("Tele", 0, "material"), Some(&json!("F2")));
     // 面の材料（状態を開かない系）は N-BK7 のまま
-    assert_eq!(h.state().c.sys.ld_rows[4].material, "N-BK7");
+    assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
     h.state_mut().c.on_opt(crate::optim_panel::Action::Undo);
     settle(&mut h);
     let l = lens(&h);
     assert_eq!(l.state_edit("Wide", 0, "material"), None);
     assert_eq!(l.state_edit("Mid", 0, "material"), None);
-    assert_eq!(h.state().c.sys.ld_rows[4].material, "N-BK7");
+    assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
     std::fs::remove_dir_all(&tmp).ok();
 }
 
@@ -282,7 +282,7 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
         ..Default::default()
     };
     let lens_states = |h: &Harness<'static, App>| {
-        let c = &h.state().c.doc.combo;
+        let c = &h.state().c.d.doc.combo;
         let p = c
             .picks
             .iter()
@@ -299,7 +299,16 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
         });
         let st = h.state().test_state();
         assert_eq!(st["status_error"], false, "{st}");
-        let kinds: Vec<_> = h.state().c.doc.combo.picks.iter().map(|p| p.kind).collect();
+        let kinds: Vec<_> = h
+            .state()
+            .c
+            .d
+            .doc
+            .combo
+            .picks
+            .iter()
+            .map(|p| p.kind)
+            .collect();
         assert!(kinds.contains(&combo::ElemKind::ZmxRange), "{kinds:?}");
         let res = OptimizeView {
             glass: Some(GlassView {
@@ -312,16 +321,16 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
         };
         {
             let c = &mut h.state_mut().c;
-            c.p.opt.result = Some(std::sync::Arc::new(res));
-            c.p.opt.run_configs = cfgs.iter().map(|x| x.to_string()).collect();
-            c.p.opt.gen = c.sys_gen;
+            c.d.p.opt.result = Some(std::sync::Arc::new(res));
+            c.d.p.opt.run_configs = cfgs.iter().map(|x| x.to_string()).collect();
+            c.d.p.opt.gen = c.d.sys_gen;
             c.on_opt(crate::optim_panel::Action::Apply);
         }
         settle(&mut h);
         assert!(
-            h.state().c.p.opt.error.is_none(),
+            h.state().c.d.p.opt.error.is_none(),
             "{:?}",
-            h.state().c.p.opt.error
+            h.state().c.d.p.opt.error
         );
         let (states, base) = lens_states(&h).expect("written");
         let mat = |n: &str| {
@@ -335,13 +344,13 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
             // 基本の系（構成 1）も N-SK16、Wide は面の材料に従う
             assert_eq!(mat("Wide"), None, "{states:?}");
             assert!(base.iter().any(|e| e.field == "material"), "{base:?}");
-            assert_eq!(h.state().c.sys.ld_rows[4].material, "N-SK16");
+            assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-SK16");
         } else {
             // 構成 3（Far）の前の硝材が分からないので、基本の系は替えず状態の上書きだけ
             assert_eq!(mat("Wide"), Some(json!("N-SK16")), "{states:?}");
             assert_eq!(mat("Far"), None, "{states:?}");
             assert!(!base.iter().any(|e| e.field == "material"), "{base:?}");
-            assert_eq!(h.state().c.sys.ld_rows[4].material, "N-BK7");
+            assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
             let log = &h.state().c.status_log;
             assert!(
                 log.iter().any(|x| x.0.contains("only to the states")),

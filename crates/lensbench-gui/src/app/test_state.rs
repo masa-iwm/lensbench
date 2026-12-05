@@ -13,43 +13,43 @@ impl App {
                 .and_then(|p| p.file_name())
                 .map(|x| x.to_string_lossy().into_owned())
         };
-        let mut analyses: Vec<Value> = c
-            .results
-            .iter()
-            .map(|(id, r)| {
-                json!({
-                    "panel": id,
-                    "cmd": r.cmd,
-                    "ok": r.value.is_some() && r.error.is_none(),
-                    "error": r.error,
-                    "inflight": r.inflight,
+        let mut analyses: Vec<Value> =
+            c.d.results
+                .iter()
+                .map(|(id, r)| {
+                    json!({
+                        "panel": id,
+                        "cmd": r.cmd,
+                        "ok": r.value.is_some() && r.error.is_none(),
+                        "error": r.error,
+                        "inflight": r.inflight,
+                    })
                 })
-            })
-            .collect();
+                .collect();
         analyses.sort_by_key(|a| a["panel"].as_u64());
         json!({
             "busy": c.busy() || c.preview_busy(),
-            "pending": c.pending() + c.preview.pending(),
-            "file": name(&c.loc.file),
-            "doc": name(&c.loc.doc_path),
-            "system": c.sys.summary.is_some(),
-            "sys_gen": c.sys_gen,
-            "status": c.status.text,
-            "status_error": c.status.error,
+            "pending": c.pending() + c.d.preview.pending(),
+            "file": name(&c.d.loc.file),
+            "doc": name(&c.d.loc.doc_path),
+            "system": c.d.sys.summary.is_some(),
+            "sys_gen": c.d.sys_gen,
+            "status": c.d.status.text,
+            "status_error": c.d.status.error,
             "analyses": analyses,
             "calc_window": self.is_calc_window(),
             // 組合せ（写しを持つ別の窓は元のタブの写し）: 要素の数・前の絞りの間隔・版
-            "combo": { "picks": c.doc.combo.picks.len(), "stop_gap": c.doc.combo.stop_gap },
+            "combo": { "picks": c.d.doc.combo.picks.len(), "stop_gap": c.d.doc.combo.stop_gap },
             "copy_ready": c.popup_doc.copies.recv.ready(),
-            "sel": c.p.combo_view.sel(),
+            "sel": c.d.p.combo_view.sel(),
             "lenses": c.browser.lenses.len(),
             "hist": c.undo_list(true).len(),
             // 長い計算のパネル（別の窓は元のタブの写し）: 設定の 1 つと走り
             "zoom": {
-                "steps": c.p.zoom.steps,
-                "running": c.p.zoom.running,
-                "result": c.p.zoom.result.is_some(),
-                "error": c.p.zoom.error,
+                "steps": c.d.p.zoom.steps,
+                "running": c.d.p.zoom.running,
+                "result": c.d.p.zoom.result.is_some(),
+                "error": c.d.p.zoom.error,
                 "ready": c.popup_doc.copies.recv.tool.set.is_some(),
             },
             // 狭い画面でパネルを 1 枚ずつ出しているか、ドックで選んでいるパネルの名前、パネルの数
@@ -59,14 +59,14 @@ impl App {
                 .map(|(_, p)| p.title()),
             "panes": self.dock.iter_all_tabs().count(),
             "tabs": narrow::TAB_RECTS.lock().map(|t| json!(*t)).unwrap_or_default(),
-            "layout_zoom": c.p.combo_view.zoom_pan().0,
-            "layout_pan": [c.p.combo_view.zoom_pan().1.x, c.p.combo_view.zoom_pan().1.y],
-            "layout_rect": c.p.combo_view.fig_rect.map(|r| [r.min.x, r.min.y, r.max.x, r.max.y]),
+            "layout_zoom": c.d.p.combo_view.zoom_pan().0,
+            "layout_pan": [c.d.p.combo_view.zoom_pan().1.x, c.d.p.combo_view.zoom_pan().1.y],
+            "layout_rect": c.d.p.combo_view.fig_rect.map(|r| [r.min.x, r.min.y, r.max.x, r.max.y]),
             "opt": {
-                "iters": c.p.opt.iters,
-                "running": c.p.opt.running,
-                "result": c.p.opt.result.is_some(),
-                "error": c.p.opt.error,
+                "iters": c.d.p.opt.iters,
+                "running": c.d.p.opt.running,
+                "result": c.d.p.opt.result.is_some(),
+                "error": c.d.p.opt.error,
             },
         })
     }

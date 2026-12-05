@@ -18,7 +18,7 @@ fn flow_open_and_save_as() {
     d.menu(&["File", "Open… (Ctrl+O)"]);
     let st = d.app().test_state();
     assert_eq!(st["system"], true, "[open] {st}");
-    assert!(!d.app().c.doc.combo.picks.is_empty(), "[open] {st}");
+    assert!(!d.app().c.d.doc.combo.picks.is_empty(), "[open] {st}");
     d.type_into("State name", 0, "flows");
     let dir = std::env::temp_dir().join(format!("lensbench-flows-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

@@ -12,7 +12,7 @@ impl App {
             let busy = self.c.busy();
             let (dot, col) = if busy {
                 ("●", theme::warn(ui.visuals()))
-            } else if self.c.status.error {
+            } else if self.c.d.status.error {
                 ("●", theme::error(ui.visuals()))
             } else {
                 ("●", theme::ok(ui.visuals()))
@@ -22,17 +22,18 @@ impl App {
                 ui.spinner();
                 ui.label(RichText::new(trf("Computing ({})", &[&self.c.pending()])).color(weak));
             }
-            let text = if self.c.status.text.is_empty() {
+            let text = if self.c.d.status.text.is_empty() {
                 tr("Ready").to_string()
             } else {
-                self.c.status.text.clone()
+                self.c.d.status.text.clone()
             };
             // 今の誤りへの案内と符号（文が変わっていれば出さない）
             let hint = self
                 .c
+                .d
                 .status_hint
                 .as_ref()
-                .filter(|(t, _)| self.c.status.error && t == &self.c.status.text)
+                .filter(|(t, _)| self.c.d.status.error && t == &self.c.d.status.text)
                 .map(|(_, h)| h.clone());
             self.c.log_status(hint.clone());
             // 左の文は右の数値に重ねない: 前のフレームの右の幅を引いた所で切る
@@ -41,7 +42,7 @@ impl App {
                 .unwrap_or(320.0);
             // 右の数値との間は 16 px 空ける（前は 180 px 引いていて、右に空きがあっても短く切れた）
             let room = (ui.available_width() - right_w - 16.0).max(80.0);
-            let rich = if self.c.status.error {
+            let rich = if self.c.d.status.error {
                 RichText::new(text.clone()).color(theme::error(ui.visuals()))
             } else {
                 RichText::new(text.clone()).color(weak)
@@ -57,7 +58,7 @@ impl App {
                 })
                 .inner;
             // 誤りの全文と案内を浮かべる（下の行では切れるので）
-            let r = if self.c.status.error {
+            let r = if self.c.d.status.error {
                 let mut t = text.clone();
                 if let Some(h) = &hint {
                     t = format!("{t}\n\n{h}");
@@ -105,7 +106,7 @@ impl App {
         // 系の数値と面・視野・波長の数。左の状態の文に 260 px を残し、入らない分は大事でない方から出さない
         // （系のパネルと同じ名前にして長くなったので、狭い窓で重ならないように）
         let mut parts: Vec<(String, String)> = Vec::new();
-        if self.c.sys.info.is_some() {
+        if self.c.d.sys.info.is_some() {
             let n = |k: &str, d: f64| {
                 self.c
                     .info_num(k)
@@ -127,7 +128,7 @@ impl App {
                 parts.push((k.to_string(), format!("{v}{u}")));
             }
         }
-        if let Some(s) = &self.c.sys.summary {
+        if let Some(s) = &self.c.d.sys.summary {
             parts.push((
                 trf(
                     "{} surfaces · {} fields · {} wavelengths",
@@ -200,7 +201,7 @@ impl App {
                     }
                 });
                 if ui.button(tr("Copy full text")).clicked() {
-                    ui.ctx().copy_text(self.c.status.text.clone());
+                    ui.ctx().copy_text(self.c.d.status.text.clone());
                 }
             });
         self.c.status_log_open = open;
@@ -257,11 +258,11 @@ pub(super) fn plain_error(e: &str) -> String {
 impl Core {
     /// 状態の文が変わっていれば履歴に足す（直近 20 件。下の行のクリックで全文と履歴を開く）
     fn log_status(&mut self, hint: Option<String>) {
-        if !self.status.text.is_empty()
-            && self.status_log.last().map(|x| &x.0) != Some(&self.status.text)
+        if !self.d.status.text.is_empty()
+            && self.status_log.last().map(|x| &x.0) != Some(&self.d.status.text)
         {
             self.status_log
-                .push((self.status.text.clone(), self.status.error, hint));
+                .push((self.d.status.text.clone(), self.d.status.error, hint));
             if self.status_log.len() > 20 {
                 self.status_log.remove(0);
             }

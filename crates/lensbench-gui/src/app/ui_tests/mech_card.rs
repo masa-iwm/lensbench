@@ -16,7 +16,7 @@ fn selected_part_card_shows_mech_vignetting() {
     // 開いた系（20° の光線が部品で全部切れるので、解析の一部は「光線なし」の誤りになる）
     assert_eq!(h.state().test_state()["system"], true);
     // 選ぶ前は頼まない
-    assert!(h.state().c.sys.mech_check.is_none());
+    assert!(h.state().c.d.sys.mech_check.is_none());
     let ctx = h.ctx.clone();
     crate::combo::mech::select(&ctx, Some("cage"));
     settle(&mut h);
@@ -42,8 +42,8 @@ fn selected_part_card_shows_mech_vignetting() {
         Vec::<String>::new()
     );
     // 同じ系では頼み直さない
-    let gen = h.state().c.sys.mech_check.as_ref().unwrap().0;
-    assert_eq!(gen, h.state().c.sys_gen);
+    let gen = h.state().c.d.sys.mech_check.as_ref().unwrap().0;
+    assert_eq!(gen, h.state().c.d.sys_gen);
 }
 
 /// 計算中・誤りの札の行

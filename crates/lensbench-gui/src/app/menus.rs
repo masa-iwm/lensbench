@@ -36,7 +36,7 @@ impl App {
         );
         push(tr("Reload the system").into(), "reload", Msg::Reload);
         // 実行系。設定はそれぞれのパネルのまま
-        if self.c.sys.summary.is_some() {
+        if self.c.d.sys.summary.is_some() {
             push(
                 tr("Optimize (current settings)").into(),
                 "run optimize opt",
@@ -48,7 +48,7 @@ impl App {
                 Msg::RunTol,
             );
         }
-        if self.c.loc.file.is_some() && self.c.layout_data.is_some() {
+        if self.c.d.loc.file.is_some() && self.c.d.layout_data.is_some() {
             push(
                 tr("Image at paraxial focus").into(),
                 "focus image paraxial",
@@ -213,7 +213,10 @@ impl App {
                             .color(Color32::from_rgb(6, 18, 28)),
                     )
                     .fill(accent);
-                    if ui.add_enabled(self.c.sys.summary.is_some(), run).clicked() {
+                    if ui
+                        .add_enabled(self.c.d.sys.summary.is_some(), run)
+                        .clicked()
+                    {
                         *cmd = Some(Msg::RunAll);
                     }
                     for (back, icon) in [(true, ["↶", "<"]), (false, ["↷", ">"])] {
@@ -263,7 +266,7 @@ impl App {
                 self.view_menu(ctx, ui, &mut cmd);
                 self.help_menu(ctx, ui, &mut cmd);
             }
-            let shown = self.c.loc.shown().cloned();
+            let shown = self.c.d.loc.shown().cloned();
             let dirty = self.c.dirty();
             if shown.is_some() || dirty {
                 let name = shown
@@ -295,7 +298,10 @@ impl App {
                 )
                 .fill(accent)
                 .min_size(egui::vec2(0.0, 28.0));
-                if ui.add_enabled(self.c.sys.summary.is_some(), run).clicked() {
+                if ui
+                    .add_enabled(self.c.d.sys.summary.is_some(), run)
+                    .clicked()
+                {
                     cmd = Some(Msg::RunAll);
                 }
                 // 1 段の元に戻す・やり直す（読み直すはファイルのメニュー）。押すと何を戻すかをホバーで
@@ -426,7 +432,7 @@ impl App {
             });
             if ui
                 .add_enabled(
-                    self.c.loc.file.is_some(),
+                    self.c.d.loc.file.is_some(),
                     egui::Button::new(tr("Reload (Ctrl+R)")),
                 )
                 .clicked()
@@ -437,7 +443,7 @@ impl App {
             ui.separator();
             if ui
                 .add_enabled(
-                    self.c.sys.summary.is_some(),
+                    self.c.d.sys.summary.is_some(),
                     egui::Button::new(tr("Export to .zmx…")),
                 )
                 .clicked()
@@ -447,7 +453,7 @@ impl App {
             }
             if ui
                 .add_enabled(
-                    self.c.sys.summary.is_some(),
+                    self.c.d.sys.summary.is_some(),
                     egui::Button::new(tr("System report (HTML)…")),
                 )
                 .on_hover_text(tr(
@@ -460,7 +466,7 @@ impl App {
             }
             if ui
                 .add_enabled(
-                    self.c.sys.summary.is_some(),
+                    self.c.d.sys.summary.is_some(),
                     egui::Button::new(tr("Element drawings (ISO 10110)…")),
                 )
                 .on_hover_text(tr(
@@ -473,7 +479,7 @@ impl App {
             }
             if ui
                 .add_enabled(
-                    self.c.sys.summary.is_some(),
+                    self.c.d.sys.summary.is_some(),
                     egui::Button::new(tr("Make thermal configurations…")),
                 )
                 .on_hover_text(tr(
@@ -484,10 +490,10 @@ impl App {
                 ui.close();
                 *cmd = Some(Msg::MakeThermal);
             }
-            let can_save = self.c.loc.file.is_some() || !self.c.doc.combo.picks.is_empty();
+            let can_save = self.c.d.loc.file.is_some() || !self.c.d.doc.combo.picks.is_empty();
             // Web 版で Drive・OneDrive から開いたプロジェクトは、保存でそこへ書き戻す（ほかはダウンロード）
             #[cfg(target_arch = "wasm32")]
-            let to = (self.c.loc.doc_path.as_deref()).and_then(crate::web_cloud::linked_to);
+            let to = (self.c.d.loc.doc_path.as_deref()).and_then(crate::web_cloud::linked_to);
             #[cfg(not(target_arch = "wasm32"))]
             let to: Option<&str> = None;
             let save_label = match to {

@@ -104,11 +104,12 @@ pub(super) fn solved_gaps(
 impl Core {
     /// 今の組合せの系で、ソルブ・ピックアップで厚みが決まる寸法（[`solved_gaps`]）
     pub(super) fn solved_gaps(&self) -> Vec<combo::SolvedGap> {
-        let lead = self.doc.combo.lead_stop();
-        let live = self.doc.combo.span_ids();
-        let spans = lens_data::elem_spans(&live, &self.sys.elem_blocks, lead, &self.sys.ld_rows);
-        let picks = self.doc.combo.chain_view().picks;
-        solved_gaps(&self.sys.ld_rows, &spans, &picks, lead)
+        let lead = self.d.doc.combo.lead_stop();
+        let live = self.d.doc.combo.span_ids();
+        let spans =
+            lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
+        let picks = self.d.doc.combo.chain_view().picks;
+        solved_gaps(&self.d.sys.ld_rows, &spans, &picks, lead)
     }
 }
 

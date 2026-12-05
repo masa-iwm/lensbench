@@ -324,6 +324,7 @@ impl Drive {
     fn result(&self, cmd: &str) -> Option<(&Value, Option<&Value>, Option<&String>)> {
         self.app()
             .c
+            .d
             .results
             .values()
             .find(|r| r.cmd == cmd)

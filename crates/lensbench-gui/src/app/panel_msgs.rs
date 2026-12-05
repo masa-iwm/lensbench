@@ -11,42 +11,42 @@ impl Core {
         use op::Action;
         match a {
             Action::Run(p) => {
-                self.p.opt.running = true;
-                self.p.opt.result = None;
+                self.d.p.opt.running = true;
+                self.d.p.opt.result = None;
                 // 窓（Web 版の別の窓）から届いた「始める」でも、元のタブのパネルに同じ表を出す
-                self.p.opt.error = None;
-                self.p.opt.run_unit = op::merit_unit(&self.p.opt);
-                self.p.opt.gen = self.sys_gen;
+                self.d.p.opt.error = None;
+                self.d.p.opt.run_unit = op::merit_unit(&self.d.p.opt);
+                self.d.p.opt.gen = self.d.sys_gen;
                 // 構成の並び（問題の構成 i の状態。置き換えた材料を状態に当てる）
-                self.p.opt.run_configs = (p["configs"].as_array().into_iter().flatten())
+                self.d.p.opt.run_configs = (p["configs"].as_array().into_iter().flatten())
                     .map(|x| x.as_str().map_or_else(|| x.to_string(), str::to_string))
                     .collect();
                 self.calc(Tag::Optimize, p);
             }
-            Action::Stop => crate::worker::progress::stop(&self.worker, "optimize"),
+            Action::Stop => crate::worker::progress::stop(&self.d.worker, "optimize"),
             Action::Apply => {
-                let Some(r) = self.p.opt.result.clone() else {
+                let Some(r) = self.d.p.opt.result.clone() else {
                     return;
                 };
                 // 最適化の間・後に系が変わっていれば、古い系の値なので当てない
-                if self.p.opt.gen != self.sys_gen || self.busy_core() {
-                    self.p.opt.error = Some(
+                if self.d.p.opt.gen != self.d.sys_gen || self.busy_core() {
+                    self.d.p.opt.error = Some(
                         tr("The system changed after the optimization started, so the result was not applied (optimize again)")
                             .to_string(),
                     );
                     return;
                 }
                 // 置き換えた硝材を先に（値の変更が面の並びを作り直す前に）
-                let cfgs = self.p.opt.run_configs.clone();
+                let cfgs = self.d.p.opt.run_configs.clone();
                 let glasses = op::result_glass_configs(&r, cfgs.len());
                 if !glasses.is_empty() {
                     // 材料を当てられなければ値も当てない（硝材を替えずに、替えた前提の値だけ入るのを防ぐ）
                     let Some(undo) =
-                        self.apply_glass(&glasses, &cfgs, self.p.opt.glass_states_only)
+                        self.apply_glass(&glasses, &cfgs, self.d.p.opt.glass_states_only)
                     else {
                         return;
                     };
-                    self.p.opt.undo_glass = Some(undo);
+                    self.d.p.opt.undo_glass = Some(undo);
                 }
                 // 置き換えた面の固定の dn・disp は 0 に（serve の apply と同じ）
                 let mut vals = op::result_values(&r, false);
@@ -54,14 +54,14 @@ impl Core {
                 if self.apply_values(&vals) {
                     let mut undo = op::result_values(&r, true);
                     undo.extend(op::result_resets(&r, true));
-                    self.p.opt.undo = Some(undo);
+                    self.d.p.opt.undo = Some(undo);
                 }
             }
             Action::Undo => {
-                if let Some(g) = self.p.opt.undo_glass.take() {
+                if let Some(g) = self.d.p.opt.undo_glass.take() {
                     self.undo_glass(&g);
                 }
-                if let Some(u) = self.p.opt.undo.take() {
+                if let Some(u) = self.d.p.opt.undo.take() {
                     self.apply_values(&u);
                 }
             }
@@ -84,12 +84,12 @@ impl Core {
         use tp::Action;
         match a {
             Action::Run(p) => {
-                self.p.tol.running = true;
-                self.p.tol.result = None;
-                self.p.tol.error = None;
+                self.d.p.tol.running = true;
+                self.d.p.tol.result = None;
+                self.d.p.tol.error = None;
                 self.calc(Tag::Tolerance, p);
             }
-            Action::Stop => crate::worker::progress::stop(&self.worker, "tolerance"),
+            Action::Stop => crate::worker::progress::stop(&self.d.worker, "tolerance"),
             Action::Save(v) => {
                 let txt = lensbench_project::schema::pretty_with_schema(&v, "tolerance") + "\n";
                 self.save_text(tr("Tolerance settings"), "json", "tolerance.json", txt);
@@ -118,45 +118,51 @@ impl Core {
         use sp::Action;
         let count = matches!(a, Action::Count(_));
         match a {
-            Action::Run(_) | Action::Count(_) if self.p.swap.running => {}
+            Action::Run(_) | Action::Count(_) if self.d.p.swap.running => {}
             Action::Run(mut v) | Action::Count(mut v) => {
                 if count {
                     v["count_only"] = json!(true);
                 }
-                v["project"] = sp::combo_project(&self.doc.combo).0;
-                v["top"] = json!(self.p.swap.top);
-                self.swap_ids = self.doc.combo.ids();
-                self.p.swap.running = true;
-                self.p.swap.result = None;
-                self.p.swap.error = None;
+                v["project"] = sp::combo_project(&self.d.doc.combo).0;
+                v["top"] = json!(self.d.p.swap.top);
+                self.d.swap_ids = self.d.doc.combo.ids();
+                self.d.p.swap.running = true;
+                self.d.p.swap.result = None;
+                self.d.p.swap.error = None;
                 self.calc(Tag::Swap, v);
             }
-            Action::Stop => crate::worker::progress::stop(&self.worker, "swap"),
+            Action::Stop => crate::worker::progress::stop(&self.d.worker, "swap"),
             Action::Insert(i) => {
-                let res = self.p.swap.result.as_ref().and_then(|r| r.results.as_ref());
+                let res = self
+                    .d
+                    .p
+                    .swap
+                    .result
+                    .as_ref()
+                    .and_then(|r| r.results.as_ref());
                 let Some(row) = res.and_then(|r| r.get(i)).cloned() else {
                     return;
                 };
-                let before = self.doc.combo.clone();
-                match sp::insert_row(&mut self.doc.combo, &self.swap_ids, &row) {
+                let before = self.d.doc.combo.clone();
+                match sp::insert_row(&mut self.d.doc.combo, &self.d.swap_ids, &row) {
                     Ok(()) => {
-                        if self.p.swap.undo.is_none() {
-                            self.p.swap.undo = Some(before);
+                        if self.d.p.swap.undo.is_none() {
+                            self.d.p.swap.undo = Some(before);
                         }
-                        self.p.swap.inserted = Some(i);
+                        self.d.p.swap.inserted = Some(i);
                         if !self.s.auto_build {
-                            self.build_combo(self.doc.combo.project());
+                            self.build_combo(self.d.doc.combo.project());
                         }
                     }
                     Err(e) => self.fail(e),
                 }
             }
             Action::Undo => {
-                if let Some(c) = self.p.swap.undo.take() {
-                    self.doc.combo = c;
-                    self.p.swap.inserted = None;
+                if let Some(c) = self.d.p.swap.undo.take() {
+                    self.d.doc.combo = c;
+                    self.d.p.swap.inserted = None;
                     if !self.s.auto_build {
-                        self.build_combo(self.doc.combo.project());
+                        self.build_combo(self.d.doc.combo.project());
                     }
                 }
             }
@@ -176,8 +182,8 @@ impl Core {
 
     /// ズームのパネル: 軌跡を解く
     pub(super) fn on_zoom(&mut self, p: Value) {
-        self.p.zoom.running = true;
-        self.p.zoom.result = None;
+        self.d.p.zoom.running = true;
+        self.d.p.zoom.result = None;
         self.calc(Tag::Zoom, p);
     }
 
@@ -185,10 +191,10 @@ impl Core {
     pub(super) fn on_combo(&mut self, act: combo::Act) {
         match act {
             combo::Act::Catalog => self.msgs.push(Msg::FocusKind(Kind::Catalog)),
-            combo::Act::Build => self.build_combo(self.doc.combo.project()),
+            combo::Act::Build => self.build_combo(self.d.doc.combo.project()),
             combo::Act::Focus => self.request_focus(),
             combo::Act::SaveToCatalog(k) => {
-                self.p.cat_save.open_for(k, &self.doc.combo);
+                self.p.cat_save.open_for(k, &self.d.doc.combo);
                 let c = self.p.cat_save.catalog.trim().to_string();
                 if !c.is_empty() && self.p.cat_save.listed != c {
                     self.draft_call(
@@ -198,12 +204,12 @@ impl Core {
                 }
             }
             combo::Act::Open(k) => {
-                if let Some(id) = self.doc.combo.ids().get(k) {
+                if let Some(id) = self.d.doc.combo.ids().get(k) {
                     // 面の表がまだ前の系なら、木に無い名前は入れない（最上位で選ぶ）
-                    self.p.ld.scope.clear();
-                    self.p.ld.enter(&self.sys.ld_blocks, id);
-                    if self.p.ld.scope.is_empty() {
-                        self.p.ld.sel = Some(id.clone());
+                    self.d.p.ld.scope.clear();
+                    self.d.p.ld.enter(&self.d.sys.ld_blocks, id);
+                    if self.d.p.ld.scope.is_empty() {
+                        self.d.p.ld.sel = Some(id.clone());
                     }
                 }
                 self.msgs.push(Msg::FocusKind(Kind::LensData));
@@ -227,23 +233,24 @@ impl Core {
     /// レンズデータの表の操作
     pub(super) fn on_ld(&mut self, a: lens_data::Act) {
         use lens_data::Act;
-        let ids = self.doc.combo.ids();
-        let lead = self.doc.combo.lead_stop();
-        let live = self.doc.combo.span_ids();
-        let spans = lens_data::elem_spans(&live, &self.sys.elem_blocks, lead, &self.sys.ld_rows);
+        let ids = self.d.doc.combo.ids();
+        let lead = self.d.doc.combo.lead_stop();
+        let live = self.d.doc.combo.span_ids();
+        let spans =
+            lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
         match a {
             Act::Select(name) => {
                 // 選ばないとき（面単位の選択など）は図の要素も外す。残すと次のフレームで表に戻る
-                if self.p.ld.scope.is_empty() {
+                if self.d.p.ld.scope.is_empty() {
                     match name.and_then(|n| ids.iter().position(|i| *i == n)) {
-                        Some(k) => self.p.combo_view.select(k),
-                        None => self.p.combo_view.set_sel(None),
+                        Some(k) => self.d.p.combo_view.select(k),
+                        None => self.d.p.combo_view.set_sel(None),
                     }
                 }
             }
             Act::Lock(name, on) => match ids.iter().position(|i| *i == name) {
                 Some(k) => {
-                    if let Some(p) = self.doc.combo.el_mut(k) {
+                    if let Some(p) = self.d.doc.combo.el_mut(k) {
                         p.locked = on;
                     }
                 }
@@ -251,6 +258,7 @@ impl Core {
             },
             Act::ExportRange([a, b]) => {
                 let stem = self
+                    .d
                     .loc
                     .file
                     .as_ref()
@@ -284,13 +292,14 @@ impl Core {
                 Ok(true) => {}
                 Ok(false) => {
                     if !self.s.auto_build {
-                        self.build_combo(self.doc.combo.project());
+                        self.build_combo(self.d.doc.combo.project());
                     }
                 }
                 Err(e) => self.fail(e),
             },
             Act::ConfigRow { j, col } => {
                 let field = self
+                    .d
                     .sys
                     .ld_rows
                     .get(j)
@@ -301,16 +310,16 @@ impl Core {
                     ));
                     return;
                 };
-                let Some(loc) = self.doc.combo.chain().get(k).map(|s| s.loc.clone()) else {
+                let Some(loc) = self.d.doc.combo.chain().get(k).map(|s| s.loc.clone()) else {
                     return;
                 };
                 // ロックした要素の面の値は構成で変えない（add_row も足さない）
-                if self.doc.combo.get(&loc).is_some_and(|p| p.locked) {
+                if self.d.doc.combo.get(&loc).is_some_and(|p| p.locked) {
                     self.fail(tr("A locked element cannot be changed"));
                     return;
                 }
                 let faces = self.face_index();
-                let rows = self.sys.ld_rows.clone();
+                let rows = self.d.sys.ld_rows.clone();
                 let now = |f: &crate::state_table::Face| -> Option<Value> {
                     let j = *faces.get(&(f.loc.clone(), f.surf))?;
                     ld_combo::face_value(rows.get(j)?, &f.field)
@@ -321,25 +330,25 @@ impl Core {
                     field: field.to_string(),
                     idx,
                 });
-                crate::state_table::add_row(&mut self.doc.combo, &mut self.p.states, it, &now);
+                crate::state_table::add_row(&mut self.d.doc.combo, &mut self.d.p.states, it, &now);
                 self.msgs.push(Msg::FocusKind(Kind::MultiConfig));
                 if !self.s.auto_build {
-                    self.build_combo(self.doc.combo.project());
+                    self.build_combo(self.d.doc.combo.project());
                 }
             }
             Act::DropOverride { j, col } => {
                 if let Some((k, i)) = self.combo_face(&spans, j) {
                     let names = ld_combo::override_fields(col);
-                    if self.doc.combo.el(k).is_some_and(|p| p.locked) {
+                    if self.d.doc.combo.el(k).is_some_and(|p| p.locked) {
                         self.fail(tr("A locked element cannot be changed"));
                         return;
                     }
-                    if let Some(p) = self.doc.combo.el_mut(k) {
+                    if let Some(p) = self.d.doc.combo.el_mut(k) {
                         p.edits
                             .retain(|e| !(e.surface == i && names.contains(&e.field.as_str())));
                     }
                     if !self.s.auto_build {
-                        self.build_combo(self.doc.combo.project());
+                        self.build_combo(self.d.doc.combo.project());
                     }
                 }
             }
@@ -362,24 +371,24 @@ impl Core {
                         ks.push(k);
                     }
                 }
-                let chain = self.doc.combo.chain();
+                let chain = self.d.doc.combo.chain();
                 let locs: Vec<_> = match (ks.first(), ks.last()) {
                     (Some(&a), Some(&b)) => (a..=b)
                         .filter_map(|k| chain.get(k).map(|s| s.loc.clone()))
                         .collect(),
                     _ => Vec::new(),
                 };
-                if let Err(e) = self.doc.combo.make_group(&locs, &name) {
+                if let Err(e) = self.d.doc.combo.make_group(&locs, &name) {
                     self.fail(e);
                 } else if !self.s.auto_build {
-                    self.build_combo(self.doc.combo.project());
+                    self.build_combo(self.d.doc.combo.project());
                 }
             }
             Act::Ungroup(name) => {
-                if let Err(e) = self.doc.combo.ungroup(&name) {
+                if let Err(e) = self.d.doc.combo.ungroup(&name) {
                     self.fail(e);
                 } else if !self.s.auto_build {
-                    self.build_combo(self.doc.combo.project());
+                    self.build_combo(self.d.doc.combo.project());
                 }
             }
             Act::DropPick { after, pick } => {
@@ -388,8 +397,8 @@ impl Core {
                     .iter()
                     .rposition(|s| s.is_some_and(|s| s[0] <= after))
                     .map_or(0, |k| k + 1);
-                let k = combo::insert_pick(&mut self.doc.combo, at, *pick);
-                self.p.combo_view.select(k);
+                let k = combo::insert_pick(&mut self.d.doc.combo, at, *pick);
+                self.d.p.combo_view.select(k);
             }
             Act::NeedGlasses => {
                 if !self.browser.glasses_pending {
@@ -401,9 +410,10 @@ impl Core {
                 self.calc(Tag::Coatings, serde_json::json!({ "cmd": "coatings" }));
             }
             Act::OptVar(name) => {
-                if !self.p.opt.vars.iter().any(|v| v.name.trim() == name) {
+                if !self.d.p.opt.vars.iter().any(|v| v.name.trim() == name) {
                     // 空の行があればそこに入れる
                     match self
+                        .d
                         .p
                         .opt
                         .vars
@@ -411,7 +421,7 @@ impl Core {
                         .find(|v| v.name.trim().is_empty())
                     {
                         Some(v) => v.name = name.clone(),
-                        None => self.p.opt.vars.push(crate::optim_panel::VarRow {
+                        None => self.d.p.opt.vars.push(crate::optim_panel::VarRow {
                             name: name.clone(),
                             ..Default::default()
                         }),

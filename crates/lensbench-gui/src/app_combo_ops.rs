@@ -14,13 +14,13 @@ impl Core {
         ids: &[String],
         ops: &[Value],
     ) -> Result<bool, String> {
-        let lead0 = self.doc.combo.lead_stop();
+        let lead0 = self.d.doc.combo.lead_stop();
         let r = self.combo_ops_inner(spans, ids, ops);
         // 前の絞りが出入りすると面の番号がずれるので、選んだ面も合わせる
-        let lead1 = self.doc.combo.lead_stop();
+        let lead1 = self.d.doc.combo.lead_stop();
         if lead0 != lead1 {
-            if let Some((j, c)) = self.p.ld.cur {
-                self.p.ld.cur = Some(if lead1 {
+            if let Some((j, c)) = self.d.p.ld.cur {
+                self.d.p.ld.cur = Some(if lead1 {
                     (j + 1, c)
                 } else {
                     (j.saturating_sub(1), c)
@@ -41,7 +41,7 @@ impl Core {
         for op in ops {
             // 絞りをやめる（GUI だけの操作）
             if op["op"] == "unset_stop" {
-                self.doc.combo.set_stop_face(None);
+                self.d.doc.combo.set_stop_face(None);
                 continue;
             }
             // 面の挿入・削除: 自作の玉・面の並びの中身の面を足し引きする。"after" は面 at−1 の後に足す
@@ -62,7 +62,7 @@ impl Core {
                     })
                 };
                 let (k, i) = match self.combo_face(spans, at) {
-                    Some((k, i)) if editable(&self.doc.combo, k) => (k, i),
+                    Some((k, i)) if editable(&self.d.doc.combo, k) => (k, i),
                     // 要素の外（前の絞り・像面の前・要素の間の空気）や、面を足せない要素の端: 平面 1 枚の面の並びを
                     // 置く（11/16 masa 決定: 表から自由に面を足す）
                     found if ins && j > 0 => {
@@ -87,12 +87,12 @@ impl Core {
                                 let row = spans[pos..]
                                     .iter()
                                     .find_map(|s| s.map(|s| s[0]))
-                                    .unwrap_or(self.sys.ld_rows.len().saturating_sub(1));
-                                self.p.ld.insert_lands_at(row);
+                                    .unwrap_or(self.d.sys.ld_rows.len().saturating_sub(1));
+                                self.d.p.ld.insert_lands_at(row);
                                 pos
                             }
                         };
-                        self.doc.combo.insert_plane(pos);
+                        self.d.doc.combo.insert_plane(pos);
                         continue;
                     }
                     _ => return Err(tr(
@@ -102,14 +102,14 @@ impl Core {
                 };
                 // 面の並びの最後の 1 面を消すと、要素ごと外す（後の空気は前の要素の後の空気に足す）
                 if !ins
-                    && self.doc.combo.el(k).is_some_and(|p| {
+                    && self.d.doc.combo.el(k).is_some_and(|p| {
                         p.kind == crate::combo::ElemKind::Surfaces && p.surfs.len() == 1
                     })
                 {
-                    self.doc.combo.remove_plane(k)?;
+                    self.d.doc.combo.remove_plane(k)?;
                     continue;
                 }
-                let p = self.doc.combo.el_mut(k).ok_or_else(outside)?;
+                let p = self.d.doc.combo.el_mut(k).ok_or_else(outside)?;
                 if p.locked {
                     return Err(tr("A locked element cannot be changed").into());
                 }
@@ -117,12 +117,14 @@ impl Core {
                 if ins {
                     let pos = i + usize::from(after);
                     p.insert_face(pos)?;
-                    self.doc
+                    self.d
+                        .doc
                         .combo
                         .shift_block_refs(&ids[k], &|x| Some(if x >= pos { x + 1 } else { x }));
                 } else {
                     p.delete_face(i)?;
-                    self.doc
+                    self.d
+                        .doc
                         .combo
                         .shift_block_refs(&ids[k], &|x| (x != i).then(|| x - usize::from(x > i)));
                 }
@@ -136,14 +138,14 @@ impl Core {
                         Ref::Index(j) => j,
                         Ref::Name(_) => return Err(outside()),
                     };
-                    let c = &self.doc.combo;
+                    let c = &self.d.doc.combo;
                     let lead = c
                         .all()
                         .iter()
                         .all(|l| !c.get(l).is_some_and(|p| p.kind == combo::ElemKind::Stop));
                     match self.combo_face(spans, j) {
                         Some((k, i)) => {
-                            let c = &mut self.doc.combo;
+                            let c = &mut self.d.doc.combo;
                             if c.el(k).is_some_and(|p| p.kind == combo::ElemKind::Stop) {
                                 // 絞りの要素そのもの
                                 c.set_stop_face(None);
@@ -154,9 +156,14 @@ impl Core {
                         }
                         // 前の絞り（要素の外）に戻す
                         None if lead
-                            && self.sys.ld_rows.get(j).is_some_and(|r| r.comment == "STOP") =>
+                            && self
+                                .d
+                                .sys
+                                .ld_rows
+                                .get(j)
+                                .is_some_and(|r| r.comment == "STOP") =>
                         {
-                            self.doc.combo.set_stop_face(None)
+                            self.d.doc.combo.set_stop_face(None)
                         }
                         None => return Err(outside()),
                     }
@@ -181,7 +188,7 @@ impl Core {
     /// serve の write_back の返事: 面の操作が変わったブロックを、同じ id の要素の edits・ops にする。固定した要素は
     /// 変えない
     pub(super) fn take_write_back(&mut self, v: &Value) -> Result<bool, String> {
-        let ids = self.doc.combo.ids_all();
+        let ids = self.d.doc.combo.ids_all();
         let mut changed = false;
         let mut locked = false;
         for b in v["blocks"].as_array().into_iter().flatten() {
@@ -192,7 +199,7 @@ impl Core {
             else {
                 continue;
             };
-            let Some(p) = self.doc.combo.get_mut(&loc) else {
+            let Some(p) = self.d.doc.combo.get_mut(&loc) else {
                 continue;
             };
             if p.locked {

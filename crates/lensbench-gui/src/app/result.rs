@@ -36,7 +36,7 @@ pub(super) struct AnaRes {
 impl Core {
     /// 解析を頼んだ（返事が来るまで「計算中」）
     pub(super) fn ana_sent(&mut self, id: u64) {
-        let r = self.results.entry(id).or_default();
+        let r = self.d.results.entry(id).or_default();
         if r.inflight == 0 {
             r.since = Some(web_time::Instant::now());
         }
@@ -45,7 +45,7 @@ impl Core {
 
     /// 解析の返事が来た（捨てられた分も）
     pub(super) fn ana_back(&mut self, id: u64) {
-        if let Some(r) = self.results.get_mut(&id) {
+        if let Some(r) = self.d.results.get_mut(&id) {
             r.inflight = r.inflight.saturating_sub(1);
             if r.inflight == 0 {
                 r.since = None;
@@ -55,14 +55,14 @@ impl Core {
 
     /// 解析の結果。前の結果を見せている間に計算し直しているなら、薄くしてスピナーを重ねる
     pub(super) fn result_ui(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
-        let busy = self.results.get(&id).is_some_and(|r| {
+        let busy = self.d.results.get(&id).is_some_and(|r| {
             r.value.is_some()
                 && r.since
                     .is_some_and(|t| t.elapsed().as_secs_f64() > BUSY_AFTER)
         });
         let top = ui.cursor().min;
         self.result_body(ui, id, cfg);
-        if self.results.get(&id).is_some_and(|r| r.inflight > 0) {
+        if self.d.results.get(&id).is_some_and(|r| r.inflight > 0) {
             // 時間がたったら重ねるので、返事を待つ間も描き直す
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(100));
@@ -103,7 +103,7 @@ impl Core {
             ui.selectable_value(&mut cfg.view, View::Json, "JSON")
                 .on_hover_text(tr("Show the raw result JSON (same as the CLI --json)"));
         };
-        let Some(r) = self.results.get(&id) else {
+        let Some(r) = self.d.results.get(&id) else {
             ui.horizontal(|ui| view_row(ui, cfg));
             if !self.busy_short() {
                 self.run(id, cfg);
@@ -155,7 +155,7 @@ impl Core {
                 Some(ResOut::Save(d, text)) => {
                     match self
                         .saves
-                        .push(d.or_directory(self.loc.dir()), move |c, p| {
+                        .push(d.or_directory(self.d.loc.dir()), move |c, p| {
                             c.write_reported(&p, text)
                         }) {
                         Some(e) => self.fx.push(e),
@@ -166,7 +166,7 @@ impl Core {
             }
         });
         if busy {
-            self.status = save_as::busy_status();
+            self.d.status = save_as::busy_status();
         }
         // 系の膜の注意（同じ名前の膜のどれを使ったかなど。偏光・ゴーストなど膜を使う解析の warnings のうち膜のもの。
         // ほかの注意は図・表がそれぞれ出す）
@@ -179,6 +179,7 @@ impl Core {
         let fig = cfg.view == View::Figure && figures::has_figure(&r.cmd);
         // MTF の凡例に出す視野の座標
         let coords: Vec<String> = self
+            .d
             .sys
             .summary
             .as_ref()
@@ -198,6 +199,7 @@ impl Core {
         let fx = lensbench_analysis::figure::FigureCx {
             wavelengths: self.waves_um(),
             fields: self
+                .d
                 .sys
                 .summary
                 .as_ref()
@@ -254,7 +256,7 @@ impl Core {
                     // 文字列は結果が変わったときだけ作る。大きい結果は頭だけ見せる（全文はコピー・保存で）
                     let key = egui::Id::unique(("res-json", id));
                     let t = match ui.data(|d| d.get_temp::<(u64, std::sync::Arc<String>)>(key)) {
-                        Some((r, t)) if r == self.rev => t,
+                        Some((r, t)) if r == self.d.rev => t,
                         _ => {
                             let mut s = serde_json::to_string_pretty(v).unwrap_or_default();
                             if s.len() > JSON_VIEW_MAX {
@@ -270,7 +272,7 @@ impl Core {
                                 ));
                             }
                             let t = std::sync::Arc::new(s);
-                            ui.data_mut(|d| d.insert_temp(key, (self.rev, t.clone())));
+                            ui.data_mut(|d| d.insert_temp(key, (self.d.rev, t.clone())));
                             t
                         }
                     };

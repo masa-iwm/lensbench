@@ -19,10 +19,10 @@ impl App {
             if t.take_shot(ctx) {
                 // 撮れた。次の段へ
             } else if t.ready(busy) {
-                if self.c.status.error {
+                if self.c.d.status.error {
                     t.errors
-                        .push(format!("{}: {}", t.step.name(), self.c.status.text));
-                    self.c.status.error = false;
+                        .push(format!("{}: {}", t.step.name(), self.c.d.status.text));
+                    self.c.d.status.error = false;
                 }
                 if !t.acted {
                     t.acted = true;
@@ -110,10 +110,10 @@ impl App {
             }
             Step::ComboBeams => {
                 // 光束（試験・参照の腕）と仕上げ（縁・面）の行を入れ、道具の列の「光束」の窓を開く
-                combo::beams::tour_sample(&mut self.c.doc.combo);
-                combo::beams::finishes::tour_sample(&mut self.c.doc.combo);
+                combo::beams::tour_sample(&mut self.c.d.doc.combo);
+                combo::beams::finishes::tour_sample(&mut self.c.d.doc.combo);
                 combo::beams::set_tool_window(ctx, "combo-beams", true);
-                self.c.overlay.items.clear();
+                self.c.d.overlay.items.clear();
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
             }
             Step::ComboFinishes => {
@@ -142,19 +142,19 @@ impl App {
             }
             Step::Combo => self.tour_combo(),
             Step::Build => {
-                let p = self.c.doc.combo.project();
+                let p = self.c.d.doc.combo.project();
                 self.c.build_combo(p);
             }
             Step::Layout => {
                 // レイアウト図: 2 枚目を選び、1 枚目の後の空気の寸法を選ぶ
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
                 // 1 枚目の後の空気の寸法を、その場で書き換えるところ
-                self.c.p.combo_view.start_edit(&mut self.c.doc.combo, 0);
+                self.c.d.p.combo_view.start_edit(&mut self.c.d.doc.combo, 0);
             }
             Step::Layout3d => {
                 // 3D 表示: 2 枚目を選んだまま
-                self.c.p.combo_view.select(1);
-                self.c.ses.view_plane = ViewPlane::D3;
+                self.c.d.p.combo_view.select(1);
+                self.c.d.ses.view_plane = ViewPlane::D3;
                 self.c.request_layout();
             }
             Step::LensData => self.tour_lens_data(ctx),
@@ -167,9 +167,9 @@ impl App {
             Step::Tolerance => self.tour_tolerance(ctx),
             Step::Param => {
                 // 1 枚目の後の空気を少し動かす（解析は自動で計算し直し、前との差が出る）
-                self.c.ses.params = vec!["1.t".into()];
+                self.c.d.ses.params = vec!["1.t".into()];
                 self.c.read_params();
-                self.c.pending_set.insert("1.t".into(), 2.5);
+                self.c.d.pending_set.insert("1.t".into(), 2.5);
             }
             Step::Glasses => self.tour_glasses(),
             Step::Window => self.tour_window(),
@@ -194,7 +194,7 @@ impl App {
             }
             Step::NscLayout => {
                 // 重ねた構成と光線の設定の欄を閉じ、非順次の枝だけを重ねて見せる
-                self.c.overlay.items.clear();
+                self.c.d.overlay.items.clear();
                 self.c.rays_open = false;
                 self.c.request_layout();
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
@@ -206,7 +206,7 @@ impl App {
     /// 通し確認の段 States
     fn tour_states(&mut self, ctx: &egui::Context) {
         // 干渉計の組合せに状態を足し、状態だけの系の値（物体距離）と経路（参照の腕）にする
-        let c = &mut self.c.doc.combo;
+        let c = &mut self.c.d.doc.combo;
         c.states = vec!["参照".into()];
         c.state = Some("参照".into());
         let mut s = c.snap();
@@ -221,7 +221,7 @@ impl App {
     /// 通し確認の段 Coatings
     fn tour_coatings(&mut self, ctx: &egui::Context) {
         // 膜（フィルタ）の定義: バンドパスを定義して BS の膜にし、系の設定の膜の欄を開いて見せる
-        let c = &mut self.c.doc.combo;
+        let c = &mut self.c.d.doc.combo;
         c.coatings.insert(
             "BP633".into(),
             lensbench_project::filter::CoatSpec::Bandpass {
@@ -252,7 +252,7 @@ impl App {
         if let Err(e) = self.c.open_combo_now(&p) {
             self.c.fail(e);
         }
-        let z = &mut self.c.p.zoom;
+        let z = &mut self.c.d.p.zoom;
         z.vars = ["G2.shift", "G3.shift"]
             .map(|n| crate::zoom_panel::VarRow {
                 name: n.into(),
@@ -303,7 +303,7 @@ impl App {
             .cloned()
             .collect();
         pos.sort_by(|a, b| a.efl.total_cmp(&b.efl));
-        let d = &mut self.c.doc;
+        let d = &mut self.c.d.doc;
         d.combo.picks.clear();
         for l in pos.iter().take(2) {
             b.add_pick(d, l);
@@ -317,27 +317,27 @@ impl App {
     /// 通し確認の段 LensData
     fn tour_lens_data(&mut self, ctx: &egui::Context) {
         // 面の表: 1 枚目の玉の前の面の半径を表から変え（組合せの面の上書きで作り直す）、その玉に入る
-        self.c.p.combo_view.select(0);
-        let ids = self.c.doc.combo.span_ids();
+        self.c.d.p.combo_view.select(0);
+        let ids = self.c.d.doc.combo.span_ids();
         let spans = lens_data::elem_spans(
             &ids,
-            &self.c.sys.elem_blocks,
-            self.c.doc.combo.lead_stop(),
-            &self.c.sys.ld_rows,
+            &self.c.d.sys.elem_blocks,
+            self.c.d.doc.combo.lead_stop(),
+            &self.c.d.sys.ld_rows,
         );
         if let Some(Some([a, _])) = spans.first().copied() {
             self.c.combo_surface_edit(&spans, a, "semi", json!(6.0));
             if !self.c.s.auto_build {
-                let p = self.c.doc.combo.project();
+                let p = self.c.d.doc.combo.project();
                 self.c.build_combo(p);
             }
         }
         // 最上位で 1 枚目の玉（ブロック）を選び、ブロックの設定（要素の設定）を出す
-        self.c.p.ld.detail = true;
+        self.c.d.p.ld.detail = true;
         if let Some(id) = ids.first() {
-            self.c.p.ld.scope.clear();
-            self.c.p.ld.sel = Some(id.clone());
-            self.c.p.ld.cur = None;
+            self.c.d.p.ld.scope.clear();
+            self.c.d.p.ld.sel = Some(id.clone());
+            self.c.d.p.ld.cur = None;
         }
         self.dispatch(ctx, Msg::FocusKind(Kind::LensData));
     }
@@ -345,20 +345,21 @@ impl App {
     /// 通し確認の段 LensDataTree
     fn tour_lens_data_tree(&mut self, ctx: &egui::Context) {
         // 折りたたみ表示: 1 枚目の玉をその場で開き、中の面を選ぶ
-        let ids = self.c.doc.combo.span_ids();
-        self.c.p.ld.tree = true;
-        self.c.p.ld.scope.clear();
+        let ids = self.c.d.doc.combo.span_ids();
+        self.c.d.p.ld.tree = true;
+        self.c.d.p.ld.scope.clear();
         if let Some(id) = ids.first() {
-            self.c.p.ld.open.insert(id.clone());
-            self.c.p.ld.sel = Some(id.clone());
+            self.c.d.p.ld.open.insert(id.clone());
+            self.c.d.p.ld.sel = Some(id.clone());
             let first = self
                 .c
+                .d
                 .sys
                 .ld_blocks
                 .iter()
                 .find(|b| &b.name == id)
                 .and_then(|b| b.surfs.first().copied());
-            self.c.p.ld.cur = first.map(|j| (j, lens_data::Col::R));
+            self.c.d.p.ld.cur = first.map(|j| (j, lens_data::Col::R));
         }
         self.dispatch(ctx, Msg::FocusKind(Kind::LensData));
     }
@@ -367,10 +368,10 @@ impl App {
     fn tour_combo_spot(&mut self) {
         let spot = |k: &Kind| matches!(k, Kind::Analysis(a) if a.cmd == "spot");
         // 面の表の表示・見る面を戻す
-        self.c.p.ld.tree = false;
-        self.c.p.ld.detail = false;
-        self.c.p.ld.open.clear();
-        self.c.ses.view_plane = ViewPlane::Yz;
+        self.c.d.p.ld.tree = false;
+        self.c.d.p.ld.detail = false;
+        self.c.d.p.ld.open.clear();
+        self.c.d.ses.view_plane = ViewPlane::Yz;
         self.c.request_layout();
         if let Some(id) = self.pane_of(spot) {
             self.focus(id);
@@ -381,8 +382,8 @@ impl App {
     fn tour_optimize(&mut self, ctx: &egui::Context) {
         // 最適化: 像面の前の間隔を変数に、既定の RMS スポットと縁の光線の項で回す
         self.dispatch(ctx, Msg::FocusKind(Kind::Optimize));
-        let img = self.c.sys.ld_rows.len().saturating_sub(1);
-        let o = &mut self.c.p.opt;
+        let img = self.c.d.sys.ld_rows.len().saturating_sub(1);
+        let o = &mut self.c.d.p.opt;
         o.vars = vec![crate::optim_panel::VarRow {
             name: format!("{}.t", img.saturating_sub(1)),
             lo: "0".into(),
@@ -393,7 +394,7 @@ impl App {
         o.terms = vec![t];
         if let Ok(p) = o.params() {
             o.running = true;
-            o.gen = self.c.sys_gen;
+            o.gen = self.c.d.sys_gen;
             self.c.calc(Tag::Optimize, p);
         }
     }
@@ -401,11 +402,11 @@ impl App {
     /// 通し確認の段 OptApply
     fn tour_opt_apply(&mut self) {
         // 結果を組合せに当てる（後の空気が変わり、系を作り直して解析も計算し直す）
-        match self.c.p.opt.result.clone() {
+        match self.c.d.p.opt.result.clone() {
             Some(r) => {
                 let v = crate::optim_panel::result_values(&r, false);
                 if self.c.apply_values(&v) {
-                    self.c.p.opt.undo = Some(crate::optim_panel::result_values(&r, true));
+                    self.c.d.p.opt.undo = Some(crate::optim_panel::result_values(&r, true));
                 }
             }
             None => self.c.fail("最適化の結果がない"),
@@ -416,8 +417,8 @@ impl App {
     fn tour_swap(&mut self, ctx: &egui::Context) {
         // 差し替え探索: 2 枚目をカタログの全部（裏返しも）で差し替え、間の空気と像面までを最適化
         self.dispatch(ctx, Msg::FocusKind(Kind::Swap));
-        let (proj, cands) = crate::swap_panel::combo_project(&self.c.doc.combo);
-        let sw = &mut self.c.p.swap;
+        let (proj, cands) = crate::swap_panel::combo_project(&self.c.d.doc.combo);
+        let sw = &mut self.c.d.p.swap;
         sw.slots = cands
             .blocks
             .iter()
@@ -429,7 +430,7 @@ impl App {
                 ..Default::default()
             })
             .collect();
-        let n = self.c.doc.combo.picks.len();
+        let n = self.c.d.doc.combo.picks.len();
         sw.vars = [(1, "0.5"), (n, "1")]
             .iter()
             .map(|(k, lo)| crate::swap_panel::VarRow {
@@ -442,7 +443,7 @@ impl App {
             v["project"] = proj;
             v["top"] = json!(sw.top);
             sw.running = true;
-            self.c.swap_ids = self.c.doc.combo.ids();
+            self.c.d.swap_ids = self.c.d.doc.combo.ids();
             self.c.calc(Tag::Swap, v);
         }
     }
@@ -452,23 +453,24 @@ impl App {
         // 1 位の組を組合せに入れる（系を作り直して解析も計算し直す）
         let row = self
             .c
+            .d
             .p
             .swap
             .result
             .as_ref()
             .and_then(|r| r.results.as_ref()?.first())
             .cloned();
-        let before = self.c.doc.combo.clone();
+        let before = self.c.d.doc.combo.clone();
         let r = row
             .ok_or_else(|| "差し替え探索の結果がない".to_string())
             .and_then(|row| {
-                crate::swap_panel::insert_row(&mut self.c.doc.combo, &self.c.swap_ids, &row)
+                crate::swap_panel::insert_row(&mut self.c.d.doc.combo, &self.c.d.swap_ids, &row)
             });
         match r {
             Ok(()) => {
-                self.c.p.swap.undo = Some(before);
-                self.c.p.swap.inserted = Some(0);
-                let p = self.c.doc.combo.project();
+                self.c.d.p.swap.undo = Some(before);
+                self.c.d.p.swap.inserted = Some(0);
+                let p = self.c.d.doc.combo.project();
                 self.c.build_combo(p);
             }
             Err(e) => self.c.fail(e),
@@ -479,8 +481,8 @@ impl App {
     fn tour_tolerance(&mut self, ctx: &egui::Context) {
         // モンテカルロ公差: 精密の組、像面の前の間隔を補償子に、30 回
         self.dispatch(ctx, Msg::FocusKind(Kind::Tolerance));
-        let img = self.c.sys.ld_rows.len().saturating_sub(1);
-        let t = &mut self.c.p.tol;
+        let img = self.c.d.sys.ld_rows.len().saturating_sub(1);
+        let t = &mut self.c.d.p.tol;
         t.trials = 30;
         t.preset = "precision".into();
         // カタログの玉の公差: どのメーカーも中心厚 ±0.05 mm、外径 10 mm 未満は焦点距離 ±1%
@@ -538,7 +540,7 @@ impl App {
         self.dispatch(ctx, Msg::Lang(Lang::Ja));
         self.dispatch(ctx, Msg::Theme(Mode::Dark));
         self.dispatch(ctx, Msg::FocusKind(Kind::SysSettings));
-        let c = &mut self.c.doc.combo;
+        let c = &mut self.c.d.doc.combo;
         if let Some(f) = c.fields.last_mut() {
             f.w = 0.5;
         }
@@ -558,17 +560,17 @@ impl App {
         c.ap_value = 0.02;
         c.waves = vec![crate::sysset::WavePt::um(0.6328)];
         c.primary = 1;
-        self.c.doc.combo = c;
+        self.c.d.doc.combo = c;
         // 参照の腕（RR）も重ねて描く。光線は視野 1 の十字で、光線・書き出しの設定の欄も開いて見せる
-        self.c.overlay.items = ["TR", "RR"]
+        self.c.d.overlay.items = ["TR", "RR"]
             .map(|x| ("paths", x.to_string(), true))
             .to_vec();
         self.c.s.rays.fields = vec![1];
         self.c.s.rays.fan = "cross".into();
         self.c.rays_open = true;
-        let p = self.c.doc.combo.project();
+        let p = self.c.d.doc.combo.project();
         self.c.build_combo(p);
-        self.c.p.combo_view.select(1);
+        self.c.d.p.combo_view.select(1);
         self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
     }
 
@@ -588,7 +590,7 @@ impl App {
             if let Some(path) = self.dock.find_tab(&probe) {
                 self.dock.remove_tab(path);
             }
-            self.c.results.remove(&id);
+            self.c.d.results.remove(&id);
         }
     }
 
@@ -609,11 +611,11 @@ impl App {
             *v = 40.0;
         }
         c.insert_plane(1);
-        self.c.doc.combo = c;
-        self.c.overlay.items.clear();
-        let p = self.c.doc.combo.project();
+        self.c.d.doc.combo = c;
+        self.c.d.overlay.items.clear();
+        let p = self.c.d.doc.combo.project();
         self.c.build_combo(p);
-        self.c.p.combo_view.select(0);
+        self.c.d.p.combo_view.select(0);
         self.dispatch(ctx, Msg::FocusKind(Kind::LensData));
     }
 }

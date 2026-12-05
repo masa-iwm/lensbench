@@ -6,7 +6,7 @@ impl Core {
     /// 最適化
     pub(super) fn optimize_ui(&mut self, ui: &mut Ui) {
         use crate::optim_panel as op;
-        if self.sys.summary.is_none() {
+        if self.d.sys.summary.is_none() {
             ui.add_space(8.0);
             ui.label(tr(
                 "Open a system or build one from a combination to optimize.",
@@ -14,19 +14,19 @@ impl Core {
             return;
         }
         let cands = op::Cands {
-            units: self.sys.ld_units.iter().map(|u| u.name.clone()).collect(),
+            units: self.d.sys.ld_units.iter().map(|u| u.name.clone()).collect(),
             combo: true,
             sys: self.param_sys(),
-            rows: &self.sys.ld_rows,
+            rows: &self.d.sys.ld_rows,
         };
-        let progress = if self.p.opt.running {
+        let progress = if self.d.p.opt.running {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(150));
             self.tool_progress_as::<Vec<f64>>(&Kind::Optimize)
         } else {
             None
         };
-        let acts = op::ui(ui, &mut self.p.opt, &cands, progress.as_deref());
+        let acts = op::ui(ui, &mut self.d.p.opt, &cands, progress.as_deref());
         for a in acts {
             self.msgs.push(Msg::Opt(a));
         }
@@ -35,7 +35,7 @@ impl Core {
             let r = lensbench_core::vfs::read_to_string(&path)
                 .map_err(|e| e.to_string())
                 .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()))
-                .and_then(|v| self.p.opt.set_params(&v));
+                .and_then(|v| self.d.p.opt.set_params(&v));
             if let Err(e) = r {
                 self.fail(format!("{}: {e}", path.display()));
             }
@@ -45,7 +45,8 @@ impl Core {
     /// モンテカルロ公差
     /// ズーム軌跡を解ける状態（.zmx の構成か、プロジェクトの状態）
     pub(super) fn zoom_cands(&self) -> Vec<crate::zoom_panel::Cand> {
-        self.overlay
+        self.d
+            .overlay
             .items
             .iter()
             .filter(|x| x.0 == "cfgs" || x.0 == "states")
@@ -54,14 +55,14 @@ impl Core {
     }
 
     pub(super) fn zoom_ui(&mut self, ui: &mut Ui) {
-        if self.sys.summary.is_none() {
+        if self.d.sys.summary.is_none() {
             ui.add_space(8.0);
             ui.label(tr("Open a system to solve a zoom track."));
             return;
         }
         let cands = self.zoom_cands();
         let sys = self.param_sys();
-        if let Some(p) = crate::zoom_panel::ui(ui, &mut self.p.zoom, &cands, &sys) {
+        if let Some(p) = crate::zoom_panel::ui(ui, &mut self.d.p.zoom, &cands, &sys) {
             self.msgs.push(Msg::Zoom(p));
         }
     }
@@ -76,7 +77,7 @@ impl Core {
 
     pub(super) fn tolerance_ui(&mut self, ui: &mut Ui) {
         use crate::tol_panel as tp;
-        if self.sys.summary.is_none() {
+        if self.d.sys.summary.is_none() {
             ui.add_space(8.0);
             ui.label(tr(
                 "Open a system or build one from a combination to run tolerancing.",
@@ -84,20 +85,20 @@ impl Core {
             return;
         }
         let cands = crate::optim_panel::Cands {
-            units: self.sys.ld_units.iter().map(|u| u.name.clone()).collect(),
+            units: self.d.sys.ld_units.iter().map(|u| u.name.clone()).collect(),
             // 補償子は系の中で動かすだけ（組合せに当てない）ので、面の値の種類を絞らない
             combo: false,
             sys: self.param_sys(),
-            rows: &self.sys.ld_rows,
+            rows: &self.d.sys.ld_rows,
         };
-        let progress = if self.p.tol.running {
+        let progress = if self.d.p.tol.running {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(200));
             Some(self.tool_progress_as(&Kind::Tolerance).unwrap_or((0, 0)))
         } else {
             None
         };
-        let acts = tp::ui(ui, &mut self.p.tol, &cands, progress);
+        let acts = tp::ui(ui, &mut self.d.p.tol, &cands, progress);
         for a in acts {
             self.msgs.push(Msg::Tol(a));
         }
@@ -106,7 +107,7 @@ impl Core {
             let r = lensbench_core::vfs::read_to_string(&path)
                 .map_err(|e| e.to_string())
                 .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()))
-                .and_then(|v| self.p.tol.set_spec(&v));
+                .and_then(|v| self.d.p.tol.set_spec(&v));
             if let Err(e) = r {
                 self.fail(format!("{}: {e}", path.display()));
             }
@@ -116,17 +117,17 @@ impl Core {
     /// 差し替え探索
     pub(super) fn swap_ui(&mut self, ui: &mut Ui) {
         use crate::swap_panel as sp;
-        if self.sys.summary.is_none() {
+        if self.d.sys.summary.is_none() {
             ui.add_space(8.0);
             ui.label(tr(
                 "Build a system from a combination to run a swap search.",
             ));
             return;
         }
-        let (_, mut cands) = sp::combo_project(&self.doc.combo);
+        let (_, mut cands) = sp::combo_project(&self.d.doc.combo);
         // 同時に評価できる状態
-        cands.states = self.doc.combo.states.clone();
-        let progress = if self.p.swap.running {
+        cands.states = self.d.doc.combo.states.clone();
+        let progress = if self.d.p.swap.running {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(150));
             self.tool_progress_as::<(usize, usize)>(&Kind::Swap)
@@ -134,7 +135,7 @@ impl Core {
             None
         };
         cands.sys = self.param_sys();
-        let acts = sp::ui(ui, &mut self.p.swap, &cands, progress);
+        let acts = sp::ui(ui, &mut self.d.p.swap, &cands, progress);
         for a in acts {
             self.msgs.push(Msg::Swap(a));
         }
@@ -143,7 +144,7 @@ impl Core {
             let r = lensbench_core::vfs::read_to_string(&path)
                 .map_err(|e| e.to_string())
                 .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()))
-                .and_then(|v| self.p.swap.set_spec(&v));
+                .and_then(|v| self.d.p.swap.set_spec(&v));
             if let Err(e) = r {
                 self.fail(format!("{}: {e}", path.display()));
             }
@@ -174,16 +175,16 @@ impl Core {
             self.call(Tag::WriteBack, Call::WriteBack { ops });
             return true;
         };
-        let ids = self.doc.combo.span_ids();
-        let lead = self.doc.combo.lead_stop();
-        let spans = lens_data::elem_spans(&ids, &self.sys.elem_blocks, lead, &self.sys.ld_rows);
+        let ids = self.d.doc.combo.span_ids();
+        let lead = self.d.doc.combo.lead_stop();
+        let spans = lens_data::elem_spans(&ids, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
         for (j, key, value) in edits {
             if !self.combo_surface_edit(&spans, j, key, value) {
                 return false;
             }
         }
         if !self.s.auto_build {
-            self.build_combo(self.doc.combo.project());
+            self.build_combo(self.d.doc.combo.project());
         }
         true
     }
@@ -193,16 +194,16 @@ impl Core {
         if mats.is_empty() {
             return false;
         }
-        let ids = self.doc.combo.span_ids();
-        let lead = self.doc.combo.lead_stop();
-        let spans = lens_data::elem_spans(&ids, &self.sys.elem_blocks, lead, &self.sys.ld_rows);
+        let ids = self.d.doc.combo.span_ids();
+        let lead = self.d.doc.combo.lead_stop();
+        let spans = lens_data::elem_spans(&ids, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
         for (j, m) in mats {
             if !self.combo_surface_edit(&spans, *j, "material", json!(m)) {
                 return false;
             }
         }
         if !self.s.auto_build {
-            self.build_combo(self.doc.combo.project());
+            self.build_combo(self.d.doc.combo.project());
         }
         true
     }
@@ -239,7 +240,7 @@ impl Core {
         undo: &mut Vec<crate::optim_panel::GlassUndo>,
     ) -> Option<()> {
         use crate::optim_panel::GlassUndo;
-        let c = &self.doc.combo;
+        let c = &self.d.doc.combo;
         // 問題の構成の状態（状態の無い組合せ・基本を開いて構成を並べなかったときは面の材料だけ）
         let probs: Vec<String> = match (states, &c.state) {
             _ if c.states.is_empty() => Vec::new(),
@@ -250,9 +251,9 @@ impl Core {
         let ids = c.span_ids();
         let spans = lens_data::elem_spans(
             &ids,
-            &self.sys.elem_blocks,
+            &self.d.sys.elem_blocks,
             c.lead_stop(),
-            &self.sys.ld_rows,
+            &self.d.sys.ld_rows,
         );
         let mut base: Vec<(usize, String)> = Vec::new();
         let mut base_old: Vec<(usize, String)> = Vec::new();
@@ -272,7 +273,7 @@ impl Core {
                 .iter()
                 .zip(&g.per)
                 .filter_map(|(n, x)| x.as_ref().map(|(a, b)| (n, a, b)))
-                .filter(|(n, _, _)| self.doc.combo.states.contains(n))
+                .filter(|(n, _, _)| self.d.doc.combo.states.contains(n))
                 .collect();
             if hits.is_empty() {
                 continue;
@@ -281,11 +282,12 @@ impl Core {
                 self.fail(tr("This value cannot be changed here"));
                 return None;
             };
-            let loc = self.doc.combo.chain().get(k)?.loc.clone();
-            let p = self.doc.combo.get(&loc)?;
+            let loc = self.d.doc.combo.chain().get(k)?.loc.clone();
+            let p = self.d.doc.combo.get(&loc)?;
             let own = |n: &str| p.state_edit(n, face, "material").cloned();
             // 面の材料に従う状態と、その .zmx の構成
             let users: Vec<(String, usize)> = self
+                .d
                 .doc
                 .combo
                 .states
@@ -314,7 +316,7 @@ impl Core {
                 base.push((j, m));
                 base_old.push((j, from));
             }
-            let p = self.doc.combo.get_mut(&loc)?;
+            let p = self.d.doc.combo.get_mut(&loc)?;
             for (n, m) in writes {
                 p.set_state_edit(&n, face, "material", json!(m));
             }
@@ -336,7 +338,7 @@ impl Core {
             }
             undo.extend(base_old.into_iter().map(|(j, m)| GlassUndo::Base(j, m)));
         } else if !undo.is_empty() && !self.s.auto_build {
-            self.build_combo(self.doc.combo.project());
+            self.build_combo(self.d.doc.combo.project());
         }
         Some(())
     }
@@ -354,7 +356,7 @@ impl Core {
                     state,
                     old,
                 } => {
-                    let Some(p) = self.doc.combo.get_mut(loc) else {
+                    let Some(p) = self.d.doc.combo.get_mut(loc) else {
                         continue;
                     };
                     match old {
@@ -374,7 +376,7 @@ impl Core {
         if !base.is_empty() {
             self.apply_materials(&base);
         } else if !undo.is_empty() && !self.s.auto_build {
-            self.build_combo(self.doc.combo.project());
+            self.build_combo(self.d.doc.combo.project());
         }
     }
 
@@ -382,15 +384,15 @@ impl Core {
     pub(super) fn sysset_ui(&mut self, ui: &mut Ui) {
         self.ask_folders();
         let cats = &self.folders.agf;
-        let tables = &mut self.p.sys_tables;
+        let tables = &mut self.d.p.sys_tables;
         egui::ScrollArea::vertical()
             .id_salt("sysset_scroll")
             .show(ui, |ui| {
-                edit::stage(&mut self.doc.combo, &mut self.msgs, |c| {
+                edit::stage(&mut self.d.doc.combo, &mut self.msgs, |c| {
                     crate::sysset::ui(ui, c, cats, tables)
                 })
             });
-        if std::mem::take(&mut self.p.sys_tables.want) {
+        if std::mem::take(&mut self.d.p.sys_tables.want) {
             self.calc(
                 Tag::Coatings,
                 serde_json::json!({ "cmd": "coatings", "table_rows": true }),

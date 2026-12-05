@@ -233,13 +233,13 @@ impl Core {
     pub(super) fn toggle_record(&mut self) {
         match self.rec.take() {
             None => {
-                self.rec = Some(Recording::new(&self.doc.combo));
+                self.rec = Some(Recording::new(&self.d.doc.combo));
                 self.info(tr(
                     "Recording operations (run the command again to stop and save)",
                 ));
             }
             Some(mut r) => {
-                r.note(&self.doc.combo);
+                r.note(&self.d.doc.combo);
                 let n = r.file.ops.len();
                 let text = r.file.text();
                 let d = crate::files::FileDialog::new()
@@ -287,7 +287,7 @@ impl Core {
         if let Some(start) = r.start {
             match serde_json::from_value::<Combo>(start) {
                 Ok(c) => {
-                    if let Some(e) = super::edit::Edit::between(&self.doc.combo, &c) {
+                    if let Some(e) = super::edit::Edit::between(&self.d.doc.combo, &c) {
                         self.msgs.push(Msg::Edit(e));
                     }
                 }
@@ -346,7 +346,7 @@ impl Core {
         let total = r.total;
         if failed {
             r.stopped = true;
-            let why = self.status.text.clone();
+            let why = self.d.status.text.clone();
             self.fail(trf(
                 "Replay stopped at operation {} of {}: {}",
                 &[&i.to_string(), &total.to_string(), &why],
@@ -364,7 +364,7 @@ impl Core {
 impl App {
     /// 記録中なら、操作を当てる前の変更（返事を待って当たった変更など）を残す
     pub(super) fn record_before(&mut self) {
-        let combo = &self.c.doc.combo;
+        let combo = &self.c.d.doc.combo;
         if let Some(r) = self.c.rec.as_mut() {
             r.note(combo);
         }
@@ -372,7 +372,7 @@ impl App {
 
     /// 当てた操作を記録する（記録中だけ）: 組合せが変わったら変わった所を、変わらなければ操作を残す
     pub(super) fn record(&mut self, rec: Option<Rec>) {
-        let combo = &self.c.doc.combo;
+        let combo = &self.c.d.doc.combo;
         let Some(r) = self.c.rec.as_mut() else {
             return;
         };

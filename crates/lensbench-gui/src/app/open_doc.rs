@@ -14,7 +14,7 @@ impl Core {
 
     /// [`Self::open_doc`] で、最近のファイルに足さない（モデルガラスにした写しなど一時のファイル）
     pub(super) fn open_doc_unlisted(&mut self, p: &Path) {
-        self.combo_census = None;
+        self.d.combo_census = None;
         // 続きは答え（{gui, blocks}。.zmx・系ファイルは組合せにできたら combo）を受けて [`Self::open_doc_peeked`]
         let q = json!({
             "file": p.display().to_string(),
@@ -34,8 +34,8 @@ impl Core {
             .map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into());
         self.flush_set();
         // モデルガラスの写しを開き直すときは、元のファイルを開いたときの段を使う
-        if !std::mem::take(&mut self.reopen_same) || !self.docs.opening {
-            self.docs.opening = self.push_doc(trf("Open {}", &[&name]));
+        if !std::mem::take(&mut self.d.reopen_same) || !self.d.docs.opening {
+            self.d.docs.opening = self.push_doc(trf("Open {}", &[&name]));
         }
         if let Some(mut c) = v.and_then(made) {
             // ブロックから作った組合せに見る状態（ロック・今の状態）を戻し、面の上書きを中身へ入れてから
@@ -43,22 +43,23 @@ impl Core {
             doc_file::apply_view(&mut c, v.and_then(|v| v.get("gui")));
             c.drop_stale_edits();
             c.bake_edits();
-            self.loc.saved_combo = crate::combo_doc::Snap::new(Some(c.clone()));
+            self.d.loc.saved_combo = crate::combo_doc::Snap::new(Some(c.clone()));
             if let Some(g) = v.and_then(|v| v.get("gui")) {
                 self.set_panels(g);
             }
-            self.doc.combo = c;
+            self.d.doc.combo = c;
             // 別の組合せ: 元に戻す段は空から
-            self.combo_hist = Default::default();
-            self.p.combo_view = combo::View::default();
+            self.d.combo_hist = Default::default();
+            self.d.p.combo_view = combo::View::default();
             // .zmx・系ファイルから作った組合せは元のファイルに上書きしない（保存でプロジェクトの書き先を選ばせる）
             let from_zmx = v.is_some_and(|v| v["zmx"] == json!(true));
-            self.loc.doc_path = (!from_zmx).then(|| p.to_path_buf());
-            self.loc.doc_from = from_zmx.then(|| p.to_path_buf());
-            self.build_combo(self.doc.combo.project());
+            self.d.loc.doc_path = (!from_zmx).then(|| p.to_path_buf());
+            self.d.loc.doc_from = from_zmx.then(|| p.to_path_buf());
+            self.build_combo(self.d.doc.combo.project());
             // 要素に分けられなかった .zmx は、.zmx を読む要素 1 つで開く。保存したプロジェクトはその .zmx を使う
             if from_zmx
                 && self
+                    .d
                     .doc
                     .combo
                     .picks
@@ -83,8 +84,8 @@ impl Core {
             ));
             return;
         }
-        self.loc.doc_path = None;
-        self.loc.doc_from = None;
+        self.d.loc.doc_path = None;
+        self.d.loc.doc_from = None;
         self.open(p);
     }
 }
@@ -117,13 +118,13 @@ impl Core {
         let mut c = combo::Combo::from_project(&v, base)?;
         c.drop_stale_edits();
         c.bake_edits();
-        self.loc.saved_combo = crate::combo_doc::Snap::new(Some(c.clone()));
-        self.doc.combo = c;
-        self.combo_hist = Default::default();
-        self.p.combo_view = combo::View::default();
-        self.loc.doc_path = Some(p.to_path_buf());
-        self.loc.doc_from = None;
-        self.build_combo(self.doc.combo.project());
+        self.d.loc.saved_combo = crate::combo_doc::Snap::new(Some(c.clone()));
+        self.d.doc.combo = c;
+        self.d.combo_hist = Default::default();
+        self.d.p.combo_view = combo::View::default();
+        self.d.loc.doc_path = Some(p.to_path_buf());
+        self.d.loc.doc_from = None;
+        self.build_combo(self.d.doc.combo.project());
         Ok(())
     }
 
@@ -131,21 +132,22 @@ impl Core {
     pub(super) fn open(&mut self, p: &Path) {
         let file = p.display().to_string();
         // 別のファイルを開いたら、待たせていた組合せの読み直しはやめる（後から組合せで上書きしない）
-        self.load_stale &= self.loc.combo_path.as_deref() == Some(p);
+        self.d.load_stale &= self.d.loc.combo_path.as_deref() == Some(p);
         // 組合せの段は serve の段: 組合せを変えて組み直すと serve の段に積む（load_req）。まだ積んでいない GUI の段は
         // 積んだら消し、serve の段を空から読むなら serve の段より前の段に移す
         let req = self.load_req(p);
         if req.combo.is_some() {
-            self.combo_hist.serve_step = None;
-            self.combo_hist
+            self.d.combo_hist.serve_step = None;
+            self.d
+                .combo_hist
                 .sent_to_serve(req.history != lensbench_engine::LoadHistory::Clear);
             // 開いた・作った・文書の段で戻した組合せは serve の段を空から（その後の組み直しは段を残す）
-            if !std::mem::replace(&mut self.combo_hist.serve_keep, true) {
-                self.serve_hist.clear();
+            if !std::mem::replace(&mut self.d.combo_hist.serve_keep, true) {
+                self.d.serve_hist.clear();
             }
         } else {
-            self.combo_hist.serve_keep = false;
-            self.serve_hist.clear();
+            self.d.combo_hist.serve_keep = false;
+            self.d.serve_hist.clear();
         }
         self.call(Tag::Load, Call::Load(Box::new(req)));
         self.info(trf("Reading {}…", &[&file]));
@@ -154,31 +156,33 @@ impl Core {
     /// 系のファイル p の読み方（ガラス・レンズのフォルダ、組合せの今の状態）
     pub(super) fn load_req(&self, p: &Path) -> lensbench_engine::LoadReq {
         let dirs = |v: &[String]| v.iter().map(PathBuf::from).collect();
-        let combo = self.loc.combo_path.as_deref() == Some(p);
+        let combo = self.d.loc.combo_path.as_deref() == Some(p);
         lensbench_engine::LoadReq {
             file: p.to_path_buf(),
             glass_dirs: dirs(&self.s.glass_dirs),
             lens_catalogs: dirs(&self.s.lens_catalogs()),
             // 組合せの今の状態
             state: combo
-                .then(|| self.doc.combo.active_state().map(str::to_string))
+                .then(|| self.d.doc.combo.active_state().map(str::to_string))
                 .flatten(),
             // 組合せは serve の場の文書にもする（serve の外からの set・edit・combo_edit が組合せに当たり、GUI はそれを追う）
             // （書いたファイルの組合せ。組んだ後に変えた今の組合せではない）
             combo: combo
-                .then(|| self.loc.built_combo.get().cloned().map(Box::new))
+                .then(|| self.d.loc.built_combo.get().cloned().map(Box::new))
                 .flatten(),
             // serve の段: 開いた・作ったばかりの組合せは空から、GUI で変えた・戻した組み直しはその名前で積む、
             // ほか（設定のフォルダが変わった・serve から追ったなど）は段をそのまま
             history: match (
-                &self.combo_hist.serve_step,
-                combo && self.combo_hist.serve_keep,
+                &self.d.combo_hist.serve_step,
+                combo && self.d.combo_hist.serve_keep,
             ) {
                 (_, false) => lensbench_engine::LoadHistory::Clear,
                 (Some(_), true) => lensbench_engine::LoadHistory::Push,
                 (None, true) => lensbench_engine::LoadHistory::Keep,
             },
-            step: combo.then(|| self.combo_hist.serve_step.clone()).flatten(),
+            step: combo
+                .then(|| self.d.combo_hist.serve_step.clone())
+                .flatten(),
             ..Default::default()
         }
     }

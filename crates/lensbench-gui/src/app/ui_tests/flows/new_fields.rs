@@ -9,7 +9,7 @@ const P20: &str = "examples/projects/P20_mach_zehnder.json";
 impl Drive {
     /// 組合せの図で、今の経路の要素 id をポインタで押して選ぶ
     fn select_element(&mut self, id: &str) {
-        let ids = self.app().c.doc.combo.ids();
+        let ids = self.app().c.d.doc.combo.ids();
         let k = ids
             .iter()
             .position(|x| x == id)
@@ -17,13 +17,14 @@ impl Drive {
         let p = self
             .app()
             .c
+            .d
             .p
             .combo_view
             .mid(k)
             .unwrap_or_else(|| panic!("[{}] {id} is not drawn in the figure", self.flow));
         self.click_at(p);
         assert_eq!(
-            self.app().c.p.combo_view.sel(),
+            self.app().c.d.p.combo_view.sel(),
             Some(k),
             "[{}] {id} was not selected",
             self.flow
@@ -55,6 +56,7 @@ impl Drive {
     fn extra_at(&self, loc: &[usize]) -> serde_json::Value {
         self.app()
             .c
+            .d
             .doc
             .combo
             .get(loc)
@@ -68,10 +70,10 @@ impl Drive {
 #[test]
 fn flow_combo_join() {
     let mut d = Drive::new("join", open(P20));
-    let before = d.app().c.doc.combo.project();
+    let before = d.app().c.d.doc.combo.project();
     d.choose("Path", 0, "RT");
     assert_eq!(
-        d.app().c.doc.combo.path,
+        d.app().c.d.doc.combo.path,
         "RT",
         "[join] the path was not set"
     );
@@ -90,7 +92,7 @@ fn flow_combo_join() {
     d.choose("Join BS", 0, "BS2");
     d.choose("Port", 0, "D");
     d.choose("Path", 0, "Default");
-    assert_eq!(d.app().c.doc.combo.project(), before, "[join] not back");
+    assert_eq!(d.app().c.d.doc.combo.project(), before, "[join] not back");
 }
 
 /// 合流を足す: BS1 の反射の腕の合流を ✖ で外し、腕の「＋」のメニューの「Join a BS」で足し直す
@@ -99,7 +101,7 @@ fn flow_combo_join_add() {
     let mut d = Drive::new("join add", open(P20));
     d.select_element("BS1");
     let arm = |d: &Drive| {
-        d.app().c.doc.combo.get(&[0]).expect("BS1").ports[1]
+        d.app().c.d.doc.combo.get(&[0]).expect("BS1").ports[1]
             .picks
             .clone()
     };
@@ -158,13 +160,13 @@ fn flow_combo_bs_global() {
 #[test]
 fn flow_combo_beam_turns() {
     let mut d = Drive::new("beam turns", open("examples/projects/P18_swap_two.json"));
-    let lenses = beams::lens_ids(&d.app().c.doc.combo);
+    let lenses = beams::lens_ids(&d.app().c.d.doc.combo);
     assert!(lenses.len() >= 2, "{lenses:?}");
     d.press("Beams");
     d.press("+ Add a beam");
     d.choose("Turn back at", 0, &lenses[1]);
     let turn = |d: &Drive| {
-        beams::beams_of(&d.app().c.doc.combo).expect("beams")[0]
+        beams::beams_of(&d.app().c.d.doc.combo).expect("beams")[0]
             .turn
             .clone()
     };
@@ -196,7 +198,7 @@ fn flow_glass_template() {
     d.press("Glass substitution template");
     d.press("Use the template");
     d.type_into("Max", 0, "2.5");
-    let g = d.app().c.doc.combo.extra.glass_template;
+    let g = d.app().c.d.doc.combo.extra.glass_template;
     let g = g.expect("[glass template] not set");
     assert!(
         g.enabled && g.check[0] && g.max[0] == 2.5,
@@ -216,7 +218,7 @@ fn flow_zpl_macros() {
         open("examples/projects/P6_states_focus_group.json"),
     );
     // 見本にマクロのソルブは無いので、組合せにマクロを 1 つ置いてから（欄はマクロがあるときだけ出る）
-    d.h.state_mut().c.doc.combo.macros = vec![serde_json::json!({
+    d.h.state_mut().c.d.doc.combo.macros = vec![serde_json::json!({
         "name": "M1",
         "source": "x = 1\nSOLVERETURN x",
     })];
@@ -227,7 +229,7 @@ fn flow_zpl_macros() {
     let r = d.find("1. M1", Some(egui::accesskit::Role::MultilineTextInput));
     d.click_at(r.center());
     d.type_enter("SOLVERETURN (");
-    let src = d.app().c.doc.combo.macros[0]["source"]
+    let src = d.app().c.d.doc.combo.macros[0]["source"]
         .as_str()
         .unwrap_or_default()
         .to_string();
@@ -250,7 +252,7 @@ fn flow_copy_system_table_coating() {
     d.expect("Copied", "the table coating TB is not marked as copied");
     let x = d.nth_rect("Overwrite", 0);
     d.click_at(x.center());
-    let c = &d.app().c.doc.combo.coatings;
+    let c = &d.app().c.d.doc.combo.coatings;
     assert!(
         matches!(&c["BP550"], lensbench_project::filter::CoatSpec::Table { rows } if !rows.is_empty()),
         "[copy table coating] {:?}",

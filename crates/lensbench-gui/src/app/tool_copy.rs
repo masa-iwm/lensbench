@@ -114,7 +114,7 @@ fn keep_swap(n: &mut crate::swap_panel::SwapPanel, o: &mut crate::swap_panel::Sw
     n.terms_sheet = take(&mut o.terms_sheet);
 }
 
-impl Panels {
+impl DocPanels {
     /// 長い計算のパネル kind の設定（写す形）
     pub(super) fn tool_set(&self, kind: &Kind) -> Option<Value> {
         match kind {
@@ -233,13 +233,15 @@ impl Core {
             return self.popup_doc.copies.recv.tool.progress.clone();
         }
         let v = match kind {
-            Kind::Optimize if self.p.opt.running => {
-                serde_json::to_value(progress::optimize(&self.worker))
+            Kind::Optimize if self.d.p.opt.running => {
+                serde_json::to_value(progress::optimize(&self.d.worker))
             }
-            Kind::Tolerance if self.p.tol.running => {
-                serde_json::to_value(progress::tolerance(&self.worker))
+            Kind::Tolerance if self.d.p.tol.running => {
+                serde_json::to_value(progress::tolerance(&self.d.worker))
             }
-            Kind::Swap if self.p.swap.running => serde_json::to_value(progress::swap(&self.worker)),
+            Kind::Swap if self.d.p.swap.running => {
+                serde_json::to_value(progress::swap(&self.d.worker))
+            }
             _ => return Value::Null,
         };
         v.unwrap_or_default()
@@ -283,7 +285,7 @@ impl ToolSync {
     pub(super) fn copy_for(
         &mut self,
         id: u64,
-        p: &Panels,
+        p: &DocPanels,
         kind: &Kind,
         progress: Value,
     ) -> Option<Value> {
@@ -358,8 +360,8 @@ impl ToolRecv {
 mod tests {
     use super::*;
 
-    fn panels() -> Panels {
-        let mut p = Panels::default();
+    fn panels() -> DocPanels {
+        let mut p = DocPanels::default();
         p.zoom.steps = 4;
         p
     }
@@ -373,7 +375,7 @@ mod tests {
         assert!(v["set"].is_object() && v["run"].is_object());
         assert_eq!(sync.copy_for(3, &main, &Kind::Zoom, Value::Null), None);
         // 窓: 受けた設定を当て、表を書き換えたら送る
-        let mut win = Panels::default();
+        let mut win = DocPanels::default();
         win.zoom.running = true;
         win.set_tool_set(&Kind::Zoom, &v["set"]);
         assert_eq!(win.zoom.steps, 4);
@@ -423,7 +425,7 @@ mod tests {
         main.zoom.result = Some(std::sync::Arc::new(Default::default()));
         let v = sync.copy_for(1, &main, &Kind::Zoom, Value::Null).unwrap();
         assert!(v["run"]["result"].is_object());
-        let mut win = Panels::default();
+        let mut win = DocPanels::default();
         let r: ToolRun = serde_json::from_value(v["run"].clone()).unwrap();
         win.set_tool_run(&Kind::Zoom, &r);
         assert!(win.zoom.result.is_some() && !win.zoom.running);

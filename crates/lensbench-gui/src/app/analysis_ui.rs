@@ -8,13 +8,14 @@ impl Core {
     pub(super) fn field_labels(&self) -> std::rc::Rc<[String]> {
         let xy = |f: &Value| [f[0].as_f64().unwrap_or(0.0), f[1].as_f64().unwrap_or(0.0)];
         let src: &[Value] = self
+            .d
             .sys
             .summary
             .as_ref()
             .and_then(|s| s["fields"].as_array())
             .map_or(&[], Vec::as_slice);
         {
-            let c = self.field_labels_cache.borrow();
+            let c = self.d.field_labels_cache.borrow();
             if c.0.len() == src.len() && c.0.iter().zip(src).all(|(a, f)| *a == xy(f)) {
                 return c.1.clone();
             }
@@ -24,14 +25,14 @@ impl Core {
             .iter()
             .map(|p| format!("({}, {})", fmt_num(p[0]), fmt_num(p[1])))
             .collect();
-        *self.field_labels_cache.borrow_mut() = (pts, labels.clone());
+        *self.d.field_labels_cache.borrow_mut() = (pts, labels.clone());
         labels
     }
 
     /// 系の要約（大きな数）とパラメータ
     pub(super) fn system_ui(&mut self, ui: &mut Ui) {
         let weak = theme::weak_text(ui.visuals());
-        let Some(sum) = self.sys.summary.as_ref().map(|s| {
+        let Some(sum) = self.d.sys.summary.as_ref().map(|s| {
             (
                 s["name"].as_str().unwrap_or_default().to_string(),
                 s["surfaces"].to_string(),
@@ -167,10 +168,10 @@ impl Core {
             .color(weak),
         );
         let mut remove = None;
-        for (i, p) in self.ses.params.iter().enumerate() {
+        for (i, p) in self.d.ses.params.iter().enumerate() {
             ui.horizontal(|ui| {
                 let lbl = ui.label(RichText::new(p).monospace());
-                match self.sys.param_vals.get(p).copied() {
+                match self.d.sys.param_vals.get(p).copied() {
                     Some(mut x) => {
                         let r = ui
                             .add(crate::widgets::Num::new(&mut x).max_decimals(8))
@@ -195,18 +196,18 @@ impl Core {
             let sys = self.param_sys();
             let (_, enter) = crate::param_pick::edit_pick(
                 ui,
-                &mut self.new_param,
+                &mut self.d.new_param,
                 120.0,
                 "3.t · STOP.r · G1.shift",
                 &sys,
                 crate::param_pick::Set::Any,
             );
             if (ui.button(tr("+ Add parameter")).clicked() || enter)
-                && !self.new_param.trim().is_empty()
+                && !self.d.new_param.trim().is_empty()
             {
-                let p = self.new_param.trim().to_string();
+                let p = self.d.new_param.trim().to_string();
                 self.msgs.push(Msg::AddParam(p));
-                self.new_param.clear();
+                self.d.new_param.clear();
             }
         });
         ui.label(
@@ -533,7 +534,7 @@ impl Core {
     }
 
     pub(super) fn analysis_ui(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
-        if self.sys.summary.is_none() {
+        if self.d.sys.summary.is_none() {
             ui.weak(tr("Open a system to analyze it."));
             return;
         }

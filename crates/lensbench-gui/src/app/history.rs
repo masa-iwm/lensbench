@@ -341,54 +341,54 @@ impl Core {
     /// 操作の中（[`App::update`] の段を積む前）と画面ごと（[`ComboHist::track`] の前）に呼ぶ。操作の段を積んだ後に
     /// 印だけが変わると、1 回の操作で段が 2 つ積まれ、1 段戻しても印を付け直して戻らなかった
     pub(super) fn tidy_combo(&mut self) -> usize {
-        let dropped = self.doc.combo.drop_stale_edits();
+        let dropped = self.d.doc.combo.drop_stale_edits();
         if dropped > 0 {
             self.info(trf(
                 "The element's surfaces changed, so the values changed in Lens Data ({}) were dropped (Ctrl+Z to undo)",
                 &[&dropped],
             ));
             // 外した数は上の文で伝えた（画面ごとの「外した」の文で重ねて出さない）
-            self.combo_census = Some(self.doc.combo.census());
+            self.d.combo_census = Some(self.d.doc.combo.census());
         }
         dropped
     }
 
     /// 文書が空（組合せも開いた系も無い）
     fn doc_empty(&self) -> bool {
-        self.sys.summary.is_none() && self.doc.combo.picks.is_empty()
+        self.d.sys.summary.is_none() && self.d.doc.combo.picks.is_empty()
     }
 
     /// 今の文書を写しに移す（文書の欄は空になる）
     fn take_snap(&mut self) -> NewSnap {
         NewSnap {
-            combo: std::mem::take(&mut self.doc.combo),
-            combo_hist: std::mem::take(&mut self.combo_hist),
-            file: self.loc.file.take(),
-            summary: self.sys.summary.take(),
-            built: self.loc.built.take(),
-            built_combo: std::mem::take(&mut self.loc.built_combo),
-            combo_path: self.loc.combo_path.take(),
-            doc_path: self.loc.doc_path.take(),
-            doc_from: self.loc.doc_from.take(),
-            saved_combo: std::mem::take(&mut self.loc.saved_combo),
+            combo: std::mem::take(&mut self.d.doc.combo),
+            combo_hist: std::mem::take(&mut self.d.combo_hist),
+            file: self.d.loc.file.take(),
+            summary: self.d.sys.summary.take(),
+            built: self.d.loc.built.take(),
+            built_combo: std::mem::take(&mut self.d.loc.built_combo),
+            combo_path: self.d.loc.combo_path.take(),
+            doc_path: self.d.loc.doc_path.take(),
+            doc_from: self.d.loc.doc_from.take(),
+            saved_combo: std::mem::take(&mut self.d.loc.saved_combo),
         }
     }
 
     /// 画面の表・図・解析を空の文書に合わせる
     fn clear_doc_views(&mut self) {
-        self.p.combo_view = combo::View::default();
-        self.sys.info = None;
-        self.rev += 1;
-        self.layout_data = None;
-        self.overlay = Overlay::default();
-        self.load_stale = false;
-        self.p.ld.reset();
-        self.sys.ld_rows.clear();
-        self.sys.ld_units.clear();
-        self.sys.ld_blocks.clear();
-        self.sys.param_vals.clear();
-        self.pending_set.clear();
-        for r in self.results.values_mut() {
+        self.d.p.combo_view = combo::View::default();
+        self.d.sys.info = None;
+        self.d.rev += 1;
+        self.d.layout_data = None;
+        self.d.overlay = Overlay::default();
+        self.d.load_stale = false;
+        self.d.p.ld.reset();
+        self.d.sys.ld_rows.clear();
+        self.d.sys.ld_units.clear();
+        self.d.sys.ld_blocks.clear();
+        self.d.sys.param_vals.clear();
+        self.d.pending_set.clear();
+        for r in self.d.results.values_mut() {
             r.value = None;
             r.prev = None;
             r.typed = None;
@@ -399,33 +399,33 @@ impl Core {
 
     /// 文書を替える前に、今の文書を「元に戻す」の段に積む（空なら積まない）。label は段の名前。積んだか
     pub(super) fn push_doc(&mut self, label: String) -> bool {
-        self.docs.opening = false;
+        self.d.docs.opening = false;
         if self.doc_empty() {
             return false;
         }
         let snap = self.take_snap();
         // 段の時刻は積んだとき（一覧を開くたびに作ると、いつも「0 秒前」になる）
-        self.docs.hist.record(snap, Step::doc(&label));
-        self.docs.at = None;
+        self.d.docs.hist.record(snap, Step::doc(&label));
+        self.d.docs.at = None;
         true
     }
 
     /// 開こうとしたファイルが読めなかった: 開く前に積んだ文書に戻す（serve の系は前のまま）
     pub(super) fn revert_open(&mut self) {
-        if !std::mem::take(&mut self.docs.opening) {
+        if !std::mem::take(&mut self.d.docs.opening) {
             return;
         }
         // 画面の表・図・解析は開く前のまま（写しを取っただけ）なので、欄を戻すだけ（読み直さず、誤りの表示も残す）
-        if let Some((snap, _)) = self.docs.hist.pop(true) {
+        if let Some((snap, _)) = self.d.docs.hist.pop(true) {
             let (sum, file) = self.apply_snap(snap);
-            (self.sys.summary, self.loc.file) = (sum, file);
+            (self.d.sys.summary, self.d.loc.file) = (sum, file);
         }
     }
 
     /// 戻した組合せを組み直す（組合せの段は写しのまま）
     fn rebuild_kept(&mut self) {
-        self.loc.file = self.loc.combo_path.clone();
-        self.build_combo(self.doc.combo.project());
+        self.d.loc.file = self.d.loc.combo_path.clone();
+        self.build_combo(self.d.doc.combo.project());
     }
 
     /// 新規: 組合せと開いている系を空にする（前の文書は元に戻す段に。確かめずに空にし、元に戻せる）
@@ -441,17 +441,17 @@ impl Core {
 
     /// 写しの文書の欄（系の要約・ファイルを除く）を戻す
     fn apply_snap(&mut self, n: NewSnap) -> (Option<Value>, Option<PathBuf>) {
-        self.doc.combo = n.combo;
-        self.combo_hist = n.combo_hist;
+        self.d.doc.combo = n.combo;
+        self.d.combo_hist = n.combo_hist;
         // serve の段は今の文書のもの: 戻した文書は serve の段を空から
-        self.combo_hist.serve_keep = false;
-        self.serve_hist.clear();
-        self.loc.built = n.built;
-        self.loc.built_combo = n.built_combo;
-        self.loc.combo_path = n.combo_path;
-        self.loc.doc_path = n.doc_path;
-        self.loc.doc_from = n.doc_from;
-        self.loc.saved_combo = n.saved_combo;
+        self.d.combo_hist.serve_keep = false;
+        self.d.serve_hist.clear();
+        self.d.loc.built = n.built;
+        self.d.loc.built_combo = n.built_combo;
+        self.d.loc.combo_path = n.combo_path;
+        self.d.loc.doc_path = n.doc_path;
+        self.d.loc.doc_from = n.doc_from;
+        self.d.loc.saved_combo = n.saved_combo;
         (n.summary, n.file)
     }
 
@@ -468,7 +468,7 @@ impl Core {
             // 新規を戻した: 読み直さずに表・解析を出し直す
             (Some(sum), file) if was_empty => {
                 self.on_loaded(sum);
-                self.loc.file = file;
+                self.d.loc.file = file;
             }
             // 開いていた系はファイルを読み直す
             (Some(_), Some(f)) => self.open(&f),
@@ -480,7 +480,7 @@ impl Core {
     /// 文書を替えた段を戻す（back）・やり直す
     fn step_doc(&mut self, back: bool) -> bool {
         let top = if back || self.doc_redo_ok() {
-            self.docs.hist.pop(back)
+            self.d.docs.hist.pop(back)
         } else {
             None
         };
@@ -491,17 +491,22 @@ impl Core {
         let was_empty = self.doc_empty();
         // 今の文書を反対の段に（空の文書も: 新規をやり直せる）
         let cur = self.take_snap();
-        self.docs.hist.pass(back, (cur, label));
+        self.d.docs.hist.pass(back, (cur, label));
         self.restore_doc(snap, was_empty);
-        self.docs.at = Some(self.doc.combo.clone());
+        self.d.docs.at = Some(self.d.doc.combo.clone());
         self.info(tr(if back { "Undone" } else { "Redone" }));
         true
     }
 
     /// 文書を替えた段をやり直せるか（戻した後に組合せを変えていない）
     fn doc_redo_ok(&self) -> bool {
-        !self.docs.hist.is_empty(false)
-            && self.docs.at.as_ref().is_none_or(|c| *c == self.doc.combo)
+        !self.d.docs.hist.is_empty(false)
+            && self
+                .d
+                .docs
+                .at
+                .as_ref()
+                .is_none_or(|c| *c == self.d.doc.combo)
     }
 
     /// 元に戻す（back）・やり直すことができるか
@@ -510,12 +515,15 @@ impl Core {
         if let Some((h, _)) = &self.popup_doc.copies.recv.hist {
             return h.can[usize::from(!back)];
         }
-        let inner = self.combo_hist.can(&self.doc.combo, self.doc.rev, back)
+        let inner = self
+            .d
+            .combo_hist
+            .can(&self.d.doc.combo, self.d.doc.rev, back)
             || !self.serve_list(back).is_empty()
-            || !self.combo_hist.base_list(back).is_empty();
+            || !self.d.combo_hist.base_list(back).is_empty();
         inner
             || if back {
-                !self.docs.hist.is_empty(true)
+                !self.d.docs.hist.is_empty(true)
             } else {
                 self.doc_redo_ok()
             }
@@ -523,19 +531,19 @@ impl Core {
 
     /// 文書の中の元に戻せる段の数（まだ serve に積んでいない段・serve の段・serve の段より前の段）
     pub(super) fn combo_depth(&self) -> usize {
-        self.combo_hist.list(true).len()
+        self.d.combo_hist.list(true).len()
             + self.serve_list(true).len()
-            + self.combo_hist.base_list(true).len()
+            + self.d.combo_hist.base_list(true).len()
     }
 
     /// 今使える serve の段（serve の場の組合せのとき。やり直すは、まだ serve に積んでいない変更が無いときだけ）
     fn serve_list(&self, back: bool) -> &[Step] {
         let ok = self.serve_doc()
             && (back
-                || !self.combo_hist.unsent(&self.doc.combo)
-                    && self.loc.built_combo.get() == Some(&self.doc.combo));
+                || !self.d.combo_hist.unsent(&self.d.doc.combo)
+                    && self.d.loc.built_combo.get() == Some(&self.d.doc.combo));
         if ok {
-            self.serve_hist.list(back)
+            self.d.serve_hist.list(back)
         } else {
             &[]
         }
@@ -548,14 +556,17 @@ impl Core {
             return h.steps(back, *got);
         }
         let serve = self.serve_list(back).to_vec();
-        let (local, base) = (self.combo_hist.list(back), self.combo_hist.base_list(back));
+        let (local, base) = (
+            self.d.combo_hist.list(back),
+            self.d.combo_hist.base_list(back),
+        );
         let mut out: Vec<Step> = if back {
             [local, serve, base].concat()
         } else {
             [base, serve, local].concat()
         };
         let doc = if back || self.doc_redo_ok() {
-            self.docs.hist.top(back)
+            self.d.docs.hist.top(back)
         } else {
             None
         };
@@ -568,13 +579,13 @@ impl Core {
     /// もう一度選ぶ）。まだ積んでいない段と serve より前の段はその場で戻し、serve の段は serve の undo・redo を送る
     pub(super) fn undo(&mut self, back: bool, n: usize) {
         // 戻して要素が減っても「外しました」は出さない
-        self.combo_census = None;
-        self.combo_hist.commit(&self.doc.combo);
+        self.d.combo_census = None;
+        self.d.combo_hist.commit(&self.d.doc.combo);
         let n = n.max(1);
         let (local, serve, base) = (
-            self.combo_hist.list(back).len(),
+            self.d.combo_hist.list(back).len(),
             self.serve_list(back).len(),
-            self.combo_hist.base_list(back).len(),
+            self.d.combo_hist.base_list(back).len(),
         );
         // 元に戻すは まだ積んでいない段 → serve → それより前、やり直すはその逆
         let order: [u8; 3] = if back { [0, 1, 2] } else { [2, 1, 0] };
@@ -594,19 +605,21 @@ impl Core {
         let k = [local, serve, base][usize::from(layer)];
         if layer == 1 {
             // 組み直しを読み終えてから送る（[`Core::send_undo`]）
-            self.pending_undo = Some((back, n.min(k)));
+            self.d.pending_undo = Some((back, n.min(k)));
             return;
         }
         let c = if layer == 0 {
-            self.combo_hist.step(&self.doc.combo, back, n.min(k))
+            self.d.combo_hist.step(&self.d.doc.combo, back, n.min(k))
         } else {
-            self.serve_hist.clear();
-            self.combo_hist.step_base(&self.doc.combo, back, n.min(k))
+            self.d.serve_hist.clear();
+            self.d
+                .combo_hist
+                .step_base(&self.d.doc.combo, back, n.min(k))
         };
         if let Some(c) = c {
-            self.doc.combo = c;
+            self.d.doc.combo = c;
             if !self.s.auto_build {
-                self.build_combo(self.doc.combo.project());
+                self.build_combo(self.d.doc.combo.project());
             }
             self.info(tr(if back { "Undone" } else { "Redone" }));
         }
@@ -614,25 +627,25 @@ impl Core {
 
     /// 今の文書が serve の場の組合せ（読み込んだ系が組合せのファイル）。中の段は serve の段
     pub(super) fn serve_doc(&self) -> bool {
-        self.loc.combo_path.is_some() && self.loc.file == self.loc.combo_path
+        self.d.loc.combo_path.is_some() && self.d.loc.file == self.d.loc.combo_path
     }
 
     /// 頼んだ元に戻す・やり直すを、前の組み直しを読み終えてから serve に送る（画面ごと）
     pub(super) fn send_undo(&mut self) {
-        let Some((back, n)) = self.pending_undo else {
+        let Some((back, n)) = self.d.pending_undo else {
             return;
         };
         if !self.serve_doc() {
-            self.pending_undo = None;
+            self.d.pending_undo = None;
             return;
         }
         if self.busy_core()
-            || self.load_stale
-            || self.loc.built_combo.get() != Some(&self.doc.combo)
+            || self.d.load_stale
+            || self.d.loc.built_combo.get() != Some(&self.d.doc.combo)
         {
             return;
         }
-        self.pending_undo = None;
+        self.d.pending_undo = None;
         let m = if back { "undo" } else { "redo" };
         self.call(Tag::Undo, Call::json(m, json!({ "steps": n })));
     }
@@ -647,9 +660,9 @@ impl Core {
             ));
             return;
         };
-        self.combo_hist.adopt(&c);
-        self.doc.combo = c;
-        self.build_combo(self.doc.combo.project());
+        self.d.combo_hist.adopt(&c);
+        self.d.doc.combo = c;
+        self.build_combo(self.d.doc.combo.project());
         self.info(tr(if back { "Undone" } else { "Redone" }));
     }
 }

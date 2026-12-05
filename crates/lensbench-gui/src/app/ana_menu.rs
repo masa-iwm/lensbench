@@ -172,7 +172,7 @@ impl Core {
 
     /// 印刷: 図なら図の所の画面の写しを待って画像にし、表・JSON の見せ方なら結果の表で、ブラウザの印刷の窓を出す
     fn print(&mut self, ctx: &egui::Context, id: u64, cfg: &AnaCfg) {
-        let Some(r) = self.results.get(&id) else {
+        let Some(r) = self.d.results.get(&id) else {
             return self.fail(tr("Nothing to print yet (compute the analysis first)"));
         };
         let Some(v) = r.value.clone() else {
@@ -193,6 +193,7 @@ impl Core {
     fn print_doc(&self, cfg: &AnaCfg) -> PrintDoc {
         let mut lines = Vec::new();
         let name = self
+            .d
             .sys
             .summary
             .as_ref()
@@ -200,6 +201,7 @@ impl Core {
             .filter(|s| !s.is_empty())
             .map(str::to_string);
         let file = self
+            .d
             .loc
             .shown()
             .and_then(|p| p.file_name())

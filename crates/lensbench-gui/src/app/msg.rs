@@ -237,7 +237,7 @@ impl Core {
         self.fx.push(Effect::Dialog {
             id: id.to_string(),
             kind: crate::files::DialogKind::Open,
-            dialog: d.or_directory(self.loc.dir()),
+            dialog: d.or_directory(self.d.loc.dir()),
         });
     }
 
@@ -248,28 +248,28 @@ impl Core {
 
     /// 何か待っている（まだ出していない要求も）
     pub(super) fn busy(&self) -> bool {
-        self.worker.busy() || self.fx.queued().0 > 0
+        self.d.worker.busy() || self.fx.queued().0 > 0
     }
 
     /// 待っている要求の数
     pub(super) fn pending(&self) -> usize {
-        self.worker.pending() + self.fx.queued().0
+        self.d.worker.pending() + self.fx.queued().0
     }
 
     /// 長い要求（最適化など）のほかに待っている
     pub(super) fn busy_short(&self) -> bool {
         let q = self.fx.queued();
-        self.worker.busy_short() || q.0 > q.2
+        self.d.worker.busy_short() || q.0 > q.2
     }
 
     /// 解析でない要求（系の読み込み・レイアウトなど）を待っている
     pub(super) fn busy_core(&self) -> bool {
-        self.worker.busy_core() || self.fx.queued().1 > 0
+        self.d.worker.busy_core() || self.fx.queued().1 > 0
     }
 
     /// 下書きの順番待ちに何かある
     pub(super) fn preview_busy(&self) -> bool {
-        self.preview.busy() || self.fx.preview_queued()
+        self.d.preview.busy() || self.fx.preview_queued()
     }
 
     /// 計算の作用を順番待ちに渡す（画面に当てる作用は返す）
@@ -279,8 +279,8 @@ impl Core {
             match e {
                 Effect::Calc { pool, tag, calls } => {
                     let w = match pool {
-                        Pool::Main => &mut self.worker,
-                        Pool::Preview => &mut self.preview,
+                        Pool::Main => &mut self.d.worker,
+                        Pool::Preview => &mut self.d.preview,
                     };
                     match calls {
                         Calls::One(c) => w.send(tag, c),
@@ -288,7 +288,7 @@ impl Core {
                         Calls::Refreshing(c) => w.send_refreshing(tag, c),
                     }
                 }
-                Effect::DropQueued => self.worker.drop_queued(),
+                Effect::DropQueued => self.d.worker.drop_queued(),
                 e => rest.push(e),
             }
         }
@@ -304,9 +304,9 @@ impl App {
         let step = !matches!(&msg, Msg::Edit(_))
             && !matches!(&msg, Msg::Replayed(_, m) if matches!(**m, Msg::Edit(_)));
         if step {
-            self.c.combo_hist.commit(&self.c.doc.combo);
+            self.c.d.combo_hist.commit(&self.c.d.doc.combo);
             // この操作の段の名前の頭（最適化の反映・差し替えなど）
-            self.c.combo_hist.kind = super::history::hist_names::msg_kind(&msg);
+            self.c.d.combo_hist.kind = super::history::hist_names::msg_kind(&msg);
         }
         self.record_before();
         let rec = self
@@ -318,11 +318,11 @@ impl App {
             || matches!(&msg, Msg::Replayed(_, m) if matches!(**m, Msg::Undo(..)));
         self.update_state(msg);
         // serve の段の元に戻すは返事を待って当たる: 操作としては残さず、当たった変更を次の操作の前に残す
-        let rec = rec.filter(|_| !(undo && self.c.pending_undo.is_some()));
+        let rec = rec.filter(|_| !(undo && self.c.d.pending_undo.is_some()));
         if step {
             // 面の上書きの印も、この操作の段に含める（後の画面で付けると別の段になる）
             self.c.tidy_combo();
-            self.c.combo_hist.commit(&self.c.doc.combo);
+            self.c.d.combo_hist.commit(&self.c.d.doc.combo);
         }
         self.record(rec);
         self.c.fx.take()
@@ -463,20 +463,20 @@ impl App {
             }
             Msg::AddParam(p) => self.c.call(Tag::Get, Call::Get(GetReq::One(p))),
             Msg::RemoveParam(i) => {
-                if i < self.c.ses.params.len() {
-                    let p = self.c.ses.params.remove(i);
-                    self.c.sys.param_vals.remove(&p);
+                if i < self.c.d.ses.params.len() {
+                    let p = self.c.d.ses.params.remove(i);
+                    self.c.d.sys.param_vals.remove(&p);
                 }
             }
             Msg::SetParam(p, x) => {
-                self.c.sys.param_vals.insert(p.clone(), x);
-                self.c.pending_set.insert(p, x);
+                self.c.d.sys.param_vals.insert(p.clone(), x);
+                self.c.d.pending_set.insert(p, x);
             }
-            Msg::Edit(e) => match e.apply(&mut self.c.doc.combo) {
+            Msg::Edit(e) => match e.apply(&mut self.c.d.doc.combo) {
                 Ok(()) => {
                     // 変えた値を多重構成のピックアップの先にも
                     // 組合せを変えたので、面の表からの当て直しもまたできる（組み直しが失敗したままにしない）
-                    self.c.p.states.picks_rebuilt = false;
+                    self.c.d.p.states.picks_rebuilt = false;
                     self.c.apply_mc_picks();
                     self.c.fx.push(Effect::Repaint)
                 }
@@ -492,9 +492,9 @@ impl App {
                 }
                 let fails = self.c.fails;
                 // 記録した書き換えは記録を始めた組合せから順に当てるので、必ず何かを変える（変えなければ当たっていない）
-                let before = matches!(*m, Msg::Edit(_)).then(|| self.c.doc.combo.clone());
+                let before = matches!(*m, Msg::Edit(_)).then(|| self.c.d.doc.combo.clone());
                 self.update_state(*m);
-                if self.c.fails == fails && before.is_some_and(|b| b == self.c.doc.combo) {
+                if self.c.fails == fails && before.is_some_and(|b| b == self.c.d.doc.combo) {
                     self.c
                         .fail(tr("The recorded change did not change the document"));
                 }
@@ -507,34 +507,34 @@ impl App {
 impl Core {
     /// 最適化を今の設定で回す（回していれば何もしない）
     pub(super) fn start_optimize(&mut self) {
-        if self.p.opt.running {
+        if self.d.p.opt.running {
             return;
         }
-        match self.p.opt.params() {
+        match self.d.p.opt.params() {
             Ok(p) => {
-                self.p.opt.error = None;
-                self.p.opt.running = true;
-                self.p.opt.result = None;
-                self.p.opt.gen = self.sys_gen;
+                self.d.p.opt.error = None;
+                self.d.p.opt.running = true;
+                self.d.p.opt.result = None;
+                self.d.p.opt.gen = self.d.sys_gen;
                 self.calc(Tag::Optimize, p);
             }
-            Err(e) => self.p.opt.error = Some(e),
+            Err(e) => self.d.p.opt.error = Some(e),
         }
     }
 
     /// 公差を今の設定で回す（回していれば何もしない）
     pub(super) fn start_tolerance(&mut self) {
-        if self.p.tol.running {
+        if self.d.p.tol.running {
             return;
         }
-        match self.p.tol.spec() {
+        match self.d.p.tol.spec() {
             Ok(p) => {
-                self.p.tol.error = None;
-                self.p.tol.running = true;
-                self.p.tol.result = None;
+                self.d.p.tol.error = None;
+                self.d.p.tol.running = true;
+                self.d.p.tol.result = None;
                 self.calc(Tag::Tolerance, p);
             }
-            Err(e) => self.p.tol.error = Some(e),
+            Err(e) => self.d.p.tol.error = Some(e),
         }
     }
 }

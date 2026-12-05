@@ -7,7 +7,7 @@ use crate::combo::beams::{self, finishes};
 #[test]
 fn flow_combo_beams() {
     let mut d = Drive::new("beams", open("examples/projects/P5_triplet_blocks.json"));
-    let beams = |d: &Drive| beams::beams_of(&d.app().c.doc.combo).expect("beams");
+    let beams = |d: &Drive| beams::beams_of(&d.app().c.d.doc.combo).expect("beams");
     assert!(beams(&d).is_empty());
     d.press("Beams");
     d.press("+ Add a beam");
@@ -57,7 +57,7 @@ fn flow_combo_beams() {
 #[test]
 fn flow_combo_finishes() {
     let mut d = Drive::new("finishes", open("examples/projects/P5_triplet_blocks.json"));
-    let fin = |d: &Drive| finishes::finishes_of(&d.app().c.doc.combo).expect("finishes");
+    let fin = |d: &Drive| finishes::finishes_of(&d.app().c.d.doc.combo).expect("finishes");
     assert!(fin(&d).is_empty());
     d.press("Finishes");
     d.press("+ Add a finish");
@@ -87,7 +87,7 @@ fn flow_combo_finishes() {
 fn flow_combo_states() {
     let mut d = Drive::new("states", open("examples/projects/P5_triplet_blocks.json"));
     d.type_into("State name", 0, "wide");
-    let c = &d.app().c.doc.combo;
+    let c = &d.app().c.d.doc.combo;
     assert!(
         c.states.iter().any(|s| s == "wide"),
         "[states] {:?}",
@@ -96,7 +96,7 @@ fn flow_combo_states() {
     assert_eq!(c.state.as_deref(), Some("wide"), "[states] not selected");
     d.choose("State", 0, "Base");
     assert_eq!(
-        d.app().c.doc.combo.state,
+        d.app().c.d.doc.combo.state,
         None,
         "[states] Base was not chosen"
     );
@@ -110,20 +110,20 @@ fn flow_mech_parts() {
         open("examples/projects/P19_tube_cage.json"),
     );
     d.press_role("Catalog", egui::accesskit::Role::Tab);
-    let name = d.app().c.doc.combo.mechanics[0].name.clone();
-    let item = d.app().c.doc.combo.mechanics[0].item.clone();
+    let name = d.app().c.d.doc.combo.mechanics[0].name.clone();
+    let item = d.app().c.d.doc.combo.mechanics[0].item.clone();
     d.press(&item);
     assert_eq!(
         crate::combo::mech::selected(&d.h.ctx).as_deref(),
         Some(name.as_str()),
         "[mechanical parts] the part was not selected"
     );
-    let gen = d.app().c.sys_gen;
+    let gen = d.app().c.d.sys_gen;
     d.type_into("z", 0, "1.5");
-    let m = &d.app().c.doc.combo.mechanics[0];
+    let m = &d.app().c.d.doc.combo.mechanics[0];
     assert_eq!(m.offset[2], 1.5, "[mechanical parts] {:?}", m.offset);
     assert!(
-        d.app().c.sys_gen > gen,
+        d.app().c.d.sys_gen > gen,
         "[mechanical parts] the system was not rebuilt"
     );
 }

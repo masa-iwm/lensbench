@@ -1,19 +1,25 @@
-//! パネルの状態（文書モデルの 3 段目）。各パネルの型はそれぞれのファイルにあり、ここはその置き場だけ
+//! パネルの状態（文書モデルの 3 段目）。各パネルの型はそれぞれのファイルにあり、ここはその置き場だけ。
+//! 文書に付く物（[`DocPanels`]、文書ごとに 1 つ）とアプリに付く物（[`Panels`]）に分ける
 
 use super::*;
 
-/// パネルの状態
+/// パネルの状態のうちアプリに付く物（カタログの品を扱う窓。開いている文書によらない）
+#[derive(Default)]
 pub(super) struct Panels {
+    /// 組合せの要素をユーザーカタログに保存する窓
+    pub(super) cat_save: CatSave,
+    /// 未完のカタログ品を補う窓
+    pub(super) fill: crate::fill::FillWin,
+}
+
+/// パネルの状態のうち文書に付く物（面の表の選択・図の見方・最適化などの設定と結果）
+pub(super) struct DocPanels {
     /// 面の表: 状態、面の値、玉・群、木
     pub(super) ld: lens_data::LensData,
     /// 組合せのレイアウト図の選択・拡大・ドラッグ
     pub(super) combo_view: combo::View,
     /// 組合せの状態の表（組合せでは多重構成の表の代わり）
     pub(super) states: crate::state_table::View,
-    /// 組合せの要素をユーザーカタログに保存する窓
-    pub(super) cat_save: CatSave,
-    /// 未完のカタログ品を補う窓
-    pub(super) fill: crate::fill::FillWin,
     /// 最適化のパネル
     pub(super) opt: crate::optim_panel::OptPanel,
     /// 差し替え探索のパネル
@@ -26,14 +32,12 @@ pub(super) struct Panels {
     pub(super) sys_tables: crate::coat_defs::SysTables,
 }
 
-impl Default for Panels {
+impl Default for DocPanels {
     fn default() -> Self {
         Self {
             ld: Default::default(),
             combo_view: Default::default(),
             states: Default::default(),
-            cat_save: CatSave::default(),
-            fill: Default::default(),
             opt: crate::optim_panel::OptPanel::new(),
             swap: Default::default(),
             tol: Default::default(),

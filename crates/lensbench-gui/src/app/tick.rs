@@ -10,7 +10,7 @@ impl App {
         // ソルブ・ピックアップで厚みが決まる間隔は、図・要素の欄・システムの設定で変えない（レンズデータの表と同じ）
         let solved = self.c.solved_gaps();
         combo::SolvedGap::store(ctx, solved.clone());
-        self.c.p.combo_view.solved = solved;
+        self.c.d.p.combo_view.solved = solved;
         self.c.mech_check_tick(ctx);
         // Web 版: 選び終わったファイルを開く・書かれたファイルをダウンロードにする
         self.c.poll_open();
@@ -53,7 +53,7 @@ impl App {
             }
         }
         let mut redo = Vec::new();
-        while let Some(d) = self.c.worker.poll() {
+        while let Some(d) = self.c.d.worker.poll() {
             if let Tag::Analyze(id) = d.tag {
                 self.c.ana_back(id);
             }
@@ -74,7 +74,7 @@ impl App {
                 }
             }
         }
-        while let Some(mut d) = self.c.preview.poll() {
+        while let Some(mut d) = self.c.d.preview.poll() {
             // カタログの一覧は系の要求と同じに扱う（状態の行・失敗の表示も）
             if matches!(
                 d.tag,
@@ -93,7 +93,7 @@ impl App {
             if d.tag == Tag::Preview {
                 if d.error().is_none() && !d.skipped && !d.replies.is_empty() {
                     let (_, v) = d.take_first();
-                    self.c.layout_data = Some(combo::LayoutData::from_value(v));
+                    self.c.d.layout_data = Some(combo::LayoutData::from_value(v));
                 }
                 continue;
             }
@@ -126,17 +126,17 @@ impl App {
         }
         // 組合せを動かしている間は解析を待たせ、系の作り直しとレイアウト図を先に回す
         let settle = std::time::Duration::from_millis(350);
-        let moving =
-            self.c.loc.file.is_some() && self.c.combo_edit.is_some_and(|t| t.elapsed() < settle);
-        if moving && self.c.rerun.is_some() {
+        let moving = self.c.d.loc.file.is_some()
+            && self.c.d.combo_edit.is_some_and(|t| t.elapsed() < settle);
+        if moving && self.c.d.rerun.is_some() {
             ctx.request_repaint_after(settle);
-        } else if let Some(live) = self.c.rerun.take() {
+        } else if let Some(live) = self.c.d.rerun.take() {
             self.run_all(live);
         }
         self.c.flush_set();
         // Web 版の別の窓: 組合せは元のタブの写し。手直し・作り直し・焦点合わせは元のタブがする
         if self.c.popup_doc.copies.follower {
-            self.c.doc.sync();
+            self.c.d.doc.sync();
             return;
         }
         let mut focus = ctx.memory(|m| m.focused());
@@ -150,8 +150,8 @@ impl App {
         }
         let dropped = self.c.tidy_combo();
         // 消す操作（要素・状態・面の上書き）の後は、戻し方を状態の行に出す（確認の窓は出さない）
-        let census = self.c.doc.combo.census();
-        if let Some(prev) = self.c.combo_census.replace(census) {
+        let census = self.c.d.doc.combo.census();
+        if let Some(prev) = self.c.d.combo_census.replace(census) {
             let lost: Vec<String> = [
                 (prev[0].saturating_sub(census[0]), tr("{} elements")),
                 (prev[1].saturating_sub(census[1]), tr("{} states")),
@@ -173,18 +173,19 @@ impl App {
             }
         }
         // 組合せの版をここで進める（以下と次の画面の「写しと同じか」は版で見る）
-        self.c.doc.sync();
+        self.c.d.doc.sync();
         self.c
+            .d
             .combo_hist
-            .track(&self.c.doc.combo, self.c.doc.rev, busy, focus);
+            .track(&self.c.d.doc.combo, self.c.d.doc.rev, busy, focus);
         // 最後に玉を足した組合せの系ができたら、像面を近軸の焦点へ
-        if self.c.doc.refocus
-            && self.c.loc.file.is_some()
-            && self.c.loc.built_combo.same(&self.c.doc)
-            && self.c.layout_data.is_some()
+        if self.c.d.doc.refocus
+            && self.c.d.loc.file.is_some()
+            && self.c.d.loc.built_combo.same(&self.c.d.doc)
+            && self.c.d.layout_data.is_some()
             && !self.c.busy_short()
         {
-            self.c.doc.refocus = false;
+            self.c.d.doc.refocus = false;
             self.c.request_focus();
         }
         self.c.send_undo();
@@ -205,11 +206,11 @@ impl App {
         let cat = lensbench_core::catalog::LensCatalog::load_registered(&paths(
             &self.c.s.lens_catalogs(),
         ));
-        let base = (self.c.loc.combo_path.as_ref())
+        let base = (self.c.d.loc.combo_path.as_ref())
             .and_then(|p| p.parent())
             .map(|p| p.to_path_buf())
-            .unwrap_or_else(doc_loc::work_dir);
-        let project = self.c.doc.combo.project().to_string();
+            .unwrap_or_else(|| self.c.d.work.clone());
+        let project = self.c.d.doc.combo.project().to_string();
         let frames = crate::work_fs::with(|| {
             let cat = cat.map_err(|e| e.to_string())?;
             let look = |v: &str, q: &str| cat.zmx(v, q);
@@ -221,7 +222,7 @@ impl App {
             lensbench_project::splitter_frames(&p, &env, None).map_err(|e| e.to_string())
         });
         let r = frames.and_then(|f| {
-            edit::stage(&mut self.c.doc.combo, &mut self.c.msgs, |c| {
+            edit::stage(&mut self.c.d.doc.combo, &mut self.c.msgs, |c| {
                 combo::join::place_at(c, &loc, &f)
             })
         });
@@ -234,7 +235,7 @@ impl App {
     fn nsc_request(&mut self, ctx: &egui::Context) {
         match crate::nsc_view::take_request(ctx) {
             Some(crate::nsc_view::NscAct::AddBeam { path, turn }) => {
-                let r = edit::stage(&mut self.c.doc.combo, &mut self.c.msgs, |c| {
+                let r = edit::stage(&mut self.c.d.doc.combo, &mut self.c.msgs, |c| {
                     combo::beams::add_stray(c, path, turn)
                 });
                 match r {
@@ -259,16 +260,16 @@ impl App {
             .chain(self.windows.iter().map(|w| &w.pane))
             .find_map(|p| match &p.kind {
                 Kind::Analysis(a) if a.cmd == "nsc" && a.fig.nsc.layout => {
-                    let r = self.c.results.get(&p.id)?;
+                    let r = self.c.d.results.get(&p.id)?;
                     r.value.as_ref()?;
                     // 前の系の結果の枝は今のレイアウト図とずれるので重ねない
-                    (r.sys_gen == self.c.sys_gen).then_some(())?;
+                    (r.sys_gen == self.c.d.sys_gen).then_some(())?;
                     Some((p.id, r.gen, a.fig.nsc.clone()))
                 }
                 _ => None,
             });
         crate::nsc_view::set_stray(ctx, found, |id| {
-            self.c.results.get(&id).and_then(|r| r.value.as_ref())
+            self.c.d.results.get(&id).and_then(|r| r.value.as_ref())
         });
     }
 
@@ -389,7 +390,7 @@ impl App {
                         .copies
                         .sync
                         .tool
-                        .copy_for(id, &c.p, &w.pane.kind, progress)
+                        .copy_for(id, &c.d.p, &w.pane.kind, progress)
                 {
                     t.send_copy(id, &json!({ "tool": v }));
                 }
@@ -402,7 +403,7 @@ impl App {
                 .popup_doc
                 .copies
                 .sync
-                .combo_for(id, c.doc.rev, &c.doc.combo)
+                .combo_for(id, c.d.doc.rev, &c.d.doc.combo)
             {
                 t.send_copy(id, &json!({ "combo": v }));
             }
