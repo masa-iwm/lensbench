@@ -120,6 +120,11 @@ impl App {
     pub(super) fn take_replies(&mut self, ctx: &egui::Context) {
         let mut redo = Vec::new();
         while let Some(d) = self.c.d.worker.poll() {
+            // ほかの文書のパネルが比べる相手としてこの文書で回した解析
+            if let Tag::Compare(..) = d.tag {
+                self.c.take_compare(d);
+                continue;
+            }
             if let Tag::Analyze(id) = d.tag {
                 self.c.ana_back(id);
             }
@@ -129,6 +134,7 @@ impl App {
                 redo.push(id);
             }
         }
+        self.sync_compares();
         // 系が変わって捨てた解析: 自動のパネルは系の変更のあとにまとめて回し直すので、自動でないパネル
         // （頼まれて回していたもの）だけ新しい系で頼み直す
         if !redo.is_empty() {

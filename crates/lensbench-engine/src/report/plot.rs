@@ -144,6 +144,7 @@ fn dash(s: Stroke) -> &'static str {
         Stroke::Solid => "",
         Stroke::Dashed => r#" stroke-dasharray="6 4""#,
         Stroke::Dotted => r#" stroke-dasharray="1.5 3""#,
+        Stroke::DashDot => r#" stroke-dasharray="7 3 1.5 3""#,
     }
 }
 

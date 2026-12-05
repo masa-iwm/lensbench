@@ -40,6 +40,7 @@ mod tests {
             include_str!("../../lensbench-analysis/src/defs/figs.rs"),
             include_str!("../../lensbench-analysis/src/defs/mtfs.rs"),
             include_str!("../../lensbench-analysis/src/figure.rs"),
+            include_str!("../../lensbench-analysis/src/figure/overlay.rs"),
             include_str!("../../lensbench-analysis/src/defs/figs_map.rs"),
             include_str!("../../lensbench-analysis/src/defs/figs_pol.rs"),
             include_str!("../../lensbench-engine/src/defs/figs.rs"),

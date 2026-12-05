@@ -31,6 +31,8 @@ pub(super) struct AnaRes {
     /// 返事を待っている要求の数と、待ち始めた時刻
     pub(super) inflight: u32,
     pub(super) since: Option<web_time::Instant>,
+    /// 比べる相手の文書の同じ解析の結果（[`super::compare`]）
+    pub(super) cmp: Option<super::compare::CmpRes>,
 }
 
 impl Core {
@@ -216,13 +218,30 @@ impl Core {
             .prev
             .as_ref()
             .map(|p| figures::Out::new(p, r.prev_typed.as_ref()));
+        // 比べる相手（開いている文書の結果があるときだけ）
+        let cname = cfg
+            .compare
+            .and_then(|o| self.doc_label(o))
+            .map(|l| l.0)
+            .unwrap_or_default();
+        let cmp = cfg
+            .compare
+            .filter(|o| self.doc_by_id(*o).is_some())
+            .and_then(|o| r.cmp.as_ref().filter(|c| c.doc == o))
+            .and_then(|c| {
+                Some(figures::Cmp {
+                    out: figures::Out::new(c.value.as_ref()?, c.typed.as_ref()),
+                    name: &cname,
+                    gen: c.gen,
+                })
+            });
         // スポット以外の図（描けない結果なら表）
         if fig && r.cmd != "spot" {
             let shown = egui::ScrollArea::vertical()
                 .id_salt(("fig", id))
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    figures::show(ui, id, r.gen, &r.cmd, out, prev, &mut cfg.fig)
+                    figures::show(ui, id, r.gen, &r.cmd, out, prev, cmp, &mut cfg.fig)
                 })
                 .inner;
             if shown {

@@ -42,6 +42,7 @@ pub(crate) use view_plane::ViewPlane;
 mod ana_menu;
 mod analysis_ui;
 mod calc_panel;
+mod compare;
 mod copy_panel;
 mod follow;
 mod glass_ask;
@@ -376,6 +377,8 @@ struct Core {
     others: Vec<Doc>,
     /// タブの並び（文書の番号）
     order: Vec<u64>,
+    /// 比べる相手の文書から届いた、ほかの文書のパネルの結果（持ち主の文書・パネル・返事）
+    cmp_box: Vec<(u64, u64, Done)>,
     /// 次に作る文書の番号（作業フォルダの名前）
     next_doc: u64,
     /// 計算が終わったときに画面を描き直す口（文書を足すときの順番待ちに渡す）
@@ -2341,6 +2344,7 @@ impl Core {
             d,
             others: Vec::new(),
             order: vec![0],
+            cmp_box: Vec::new(),
             next_doc: 1,
             repaint: repaint.clone(),
             doc_req: None,

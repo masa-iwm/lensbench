@@ -2387,3 +2387,6 @@ New tab (Ctrl+T)	新しいタブ（Ctrl+T）
 Close tab (Ctrl+W)	タブを閉じる（Ctrl+W）
 Next tab	次のタブ
 Previous tab	前のタブ
+Compare: {}	比べる相手: {}
+Overlay the same analysis of another open document (its curves are dotted)	開いているほかの文書の同じ解析を重ねる（相手の曲線は点線）
+Compare with	比べる相手

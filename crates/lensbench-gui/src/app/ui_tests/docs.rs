@@ -282,3 +282,96 @@ fn closing_an_untitled_tab_with_a_combination_asks() {
     assert_eq!(app.c.closing_doc, Some(id), "{}", app.test_state());
     assert!(app.c.doc_by_id(id).is_some());
 }
+
+/// 比べる相手: A0 の MTF のパネルで、A0 の入射瞳を変えた文書を選ぶと、その文書でも同じ引数で計算して図に重ねる
+/// （相手の曲線は Layer::Other）。相手が変われば計算し直し、相手を閉じると無しに戻る
+#[test]
+fn compare_overlays_the_other_document() {
+    use lensbench_analysis::figure::{Layer, Overlay, Text};
+    let _g = serial();
+    let mut h = harness(a0());
+    let first = h.state().c.d.id;
+    // A0 の 1 面の厚さを変えた系（2 つ目の文書）
+    let b = std::fs::read(root().join("tests/refs/A0/system.zmx")).unwrap();
+    let u: Vec<u16> = b[2..]
+        .chunks(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    let text = String::from_utf16_lossy(&u).replace("DISZ 5.7999999999999998", "DISZ 4.5");
+    let dir = std::env::temp_dir().join(format!("lensbench-cmp-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let other = dir.join("system.zmx");
+    std::fs::write(&other, text).unwrap();
+    h.state_mut().c.msgs.push(Msg::OpenFile(other));
+    settle(&mut h);
+    let second = h.state().c.d.id;
+    settle_doc(&mut h, second);
+    doc_act(&mut h, DocAct::Switch(first));
+    settle_doc(&mut h, first);
+    // MTF のパネルで相手を選ぶ
+    let mtf = {
+        let c = &mut h.state_mut().c;
+        let (_, p) =
+            c.d.lay
+                .dock
+                .iter_all_tabs_mut()
+                .find(|(_, p)| matches!(&p.kind, Kind::Analysis(a) if a.cmd == "mtf"))
+                .expect("mtf panel");
+        let Kind::Analysis(a) = &mut p.kind else {
+            unreachable!()
+        };
+        a.compare = Some(second);
+        p.id
+    };
+    let cmp = |h: &Harness<'static, App>| {
+        let r = &h.state().c.d.results[&mtf];
+        r.cmp.as_ref().and_then(|c| c.value.clone())
+    };
+    let t0 = Instant::now();
+    while cmp(&h).is_none() {
+        assert!(
+            t0.elapsed() < Duration::from_secs(30),
+            "{}",
+            h.state().test_state()
+        );
+        settle(&mut h);
+    }
+    let r = &h.state().c.d.results[&mtf];
+    let mine = r.value.clone().unwrap();
+    let theirs = cmp(&h).unwrap();
+    assert!(mine != theirs, "the other document's MTF is the same");
+    // 図に重ねると相手の曲線が足される（合う曲線だけ。同じ視野・波長なので全部）
+    let def = lensbench_engine::analyses().get("mtf").cloned().unwrap();
+    let fx = Default::default();
+    let fig = |v: &Value| {
+        def.figure(&lensbench_analysis::Typed::json("mtf", v.clone()), &fx)
+            .unwrap()
+    };
+    let (a, b) = (fig(&mine), fig(&theirs));
+    let o = a.overlay(&b, &Overlay::Other(Text::raw("B")));
+    let n = |f: &lensbench_analysis::figure::Figure, l: Layer| {
+        f.views[0].panels[0]
+            .series
+            .iter()
+            .filter(|s| s.layer == l)
+            .count()
+    };
+    assert!(n(&o, Layer::Other) > 0);
+    assert_eq!(n(&o, Layer::Other), n(&a, Layer::Now));
+    assert!(o.notes.is_empty(), "{:?}", o.notes);
+    // 相手を閉じると無しに戻る（選びの欄を描いたときに）
+    h.state_mut().c.close_doc_now(second);
+    settle(&mut h);
+    let compare = h
+        .state()
+        .c
+        .d
+        .lay
+        .dock
+        .iter_all_tabs()
+        .find_map(|(_, p)| match &p.kind {
+            Kind::Analysis(a) if p.id == mtf => Some(a.compare),
+            _ => None,
+        });
+    assert_eq!(compare, Some(None));
+}

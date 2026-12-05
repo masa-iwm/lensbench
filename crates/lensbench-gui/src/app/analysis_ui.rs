@@ -589,6 +589,30 @@ impl Core {
             });
             ui.checkbox(&mut cfg.live, tr("Auto"))
                 .on_hover_text(tr("Recompute when the system changes"));
+            // 比べる相手（ほかの文書が開いているときだけ。相手を閉じたら無しに戻す）
+            let choices = self.compare_choices();
+            if cfg.compare.is_some_and(|o| !choices.iter().any(|c| c.0 == o)) {
+                cfg.compare = None;
+            }
+            if !choices.is_empty() {
+                let name = cfg
+                    .compare
+                    .and_then(|o| choices.iter().find(|c| c.0 == o))
+                    .map_or_else(|| tr("None").to_string(), |c| c.1.clone());
+                egui::ComboBox::from_id_salt(("compare", id))
+                    .selected_text(trf("Compare: {}", &[&name]))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut cfg.compare, None, tr("None"));
+                        for (o, n) in &choices {
+                            ui.selectable_value(&mut cfg.compare, Some(*o), n);
+                        }
+                    })
+                    .response
+                    .on_hover_text(tr(
+                        "Overlay the same analysis of another open document (its curves are dotted)",
+                    ))
+                    .accessible_name(tr("Compare with"));
+            }
             if ui
                 .button(tr("▶ Compute"))
                 .on_hover_text(tr(

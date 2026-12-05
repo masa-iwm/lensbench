@@ -193,6 +193,8 @@ impl Core {
         // serve の元に戻す段の写し（段の一覧が付いた返事はどれも）
         self.d.serve_hist.absorb(&v, &self.d.combo_hist.sent);
         match d.tag {
+            // 比べる相手の解析は take_replies が先に受け取る（ここへは来ない）
+            Tag::Compare(..) => return None,
             Tag::Optimize | Tag::Swap | Tag::Tolerance | Tag::Zoom => {
                 return Some(self.job_done(&d.tag, (v, typed), ms, text));
             }

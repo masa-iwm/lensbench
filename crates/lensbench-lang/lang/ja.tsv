@@ -3645,3 +3645,7 @@ waves	波
 memory limit must be bytes, a size such as 8G or 512M, or a percentage such as 50% ({s})	メモリの上限はバイト数、8G・512M のような大きさ、50% のような割合で指定してください（{s}）
 memory limit {s}: the physical memory is unknown	メモリの上限 {s}: 実メモリの大きさが分かりません
 Memory the analyses may use: bytes, a size such as 8G or 512M, or a percentage of the physical memory such as 50% (if omitted, LENSBENCH_MAX_MEMORY, otherwise half of the physical memory). An analysis whose arrays would exceed it fails with the code resource.memory, and sweeps run fewer points at a time	解析が使ってよいメモリ: バイト数、8G・512M のような大きさ、または実メモリの割合（50% など）。省略すると LENSBENCH_MAX_MEMORY、無ければ実メモリの半分。配列がこれを超える解析は符号 resource.memory のエラーになり、掃引は同時に回す点を減らす
+{} — {}	{} — {}
+Can't overlay {}: the figures have different views	{} を重ねられません: 図の見方が違います
+Can't overlay {}: the figures have different graphs	{} を重ねられません: 図のグラフの数が違います
+{} curves of {} have no match here (different fields, wavelengths or settings)	{} 本の曲線（{}）はこちらに合うものがありません（視野・波長・設定が違う）

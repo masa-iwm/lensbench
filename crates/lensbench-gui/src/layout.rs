@@ -246,6 +246,9 @@ pub(crate) struct AnaCfg {
     pub live: bool,
     /// 図の見せ方（干渉縞・対数・選んだ視野・拡大など。大きいので箱に）
     pub fig: Box<crate::figures::FigState>,
+    /// 比べる相手の文書（GUI の文書の番号。開いている間だけの選び。保存しない）
+    #[serde(skip)]
+    pub compare: Option<u64>,
 }
 
 impl Default for AnaCfg {
@@ -261,6 +264,7 @@ impl Default for AnaCfg {
             view: View::Figure,
             live: true,
             fig: Default::default(),
+            compare: None,
         }
     }
 }

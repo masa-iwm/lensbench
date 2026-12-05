@@ -1,7 +1,8 @@
 //! 図の記述（[`lensbench_analysis::figure`]）を egui で描く。折れ線の図の解析（MTF の系統・包囲エネルギー・収差図など）は
 //! 解析が作った記述をここで描くだけ（レポート・CLI の `--plot` の SVG と同じ記述）。
 //!
-//! 操作は [`crate::plot_tools`]（拡大・移動・カーソルの値）。前の結果（系を変える前）は薄い点線で重ねる。
+//! 操作は [`crate::plot_tools`]（拡大・移動・カーソルの値）。前の結果（系を変える前）は薄い点線で、比べる相手の文書の
+//! 結果は点線・一点鎖線で重ねる（どちらも [`Figure::overlay`]）。
 //! 色の図は [`crate::figures::heatmap_aspect`]（色の帯つき）で描き、PSF は対数、波面は干渉縞でも見せる。
 
 use egui::{Color32, RichText, Sense, Ui};
@@ -9,10 +10,12 @@ use egui_plot::{
     Bar, BarChart, HLine, Legend, Line, LineStyle, MarkerShape, Plot, PlotBounds, PlotPoint,
     PlotPoints, Points, VLine,
 };
-use lensbench_analysis::figure::{Cursor, Figure, FigureCx, Image, Key, Panel, Stroke, Tone};
+use lensbench_analysis::figure::{
+    Cursor, Figure, FigureCx, Image, Key, Layer, Overlay, Panel, Stroke, Text, Tone,
+};
 use lensbench_analysis::Typed;
 
-use crate::figures::{weak, Cmap, FigState, Grid, Out};
+use crate::figures::{weak, Cmap, Cmp, FigState, Grid, Out};
 use crate::i18n::tr;
 use crate::plots::fmt_sig;
 use crate::theme;
@@ -53,23 +56,45 @@ fn figure_of(
 }
 
 /// 図を描く。図の記述を作れない結果なら false（呼び手は表で見せる）。st の選んだ見方・前の結果を重ねるか・
-/// 対数・干渉縞を使う
+/// 対数・干渉縞を使う。比べる相手があれば前の結果の代わりにそれを重ねる
 pub(crate) fn show(
     ui: &mut Ui,
     id: u64,
     gen: u64,
     cmd: &str,
-    out: Out<'_>,
-    prev: Option<Out<'_>>,
+    (out, prev, cmp): (Out<'_>, Option<Out<'_>>, Option<Cmp<'_>>),
     st: &mut FigState,
 ) -> bool {
-    let Some(f) = figure_of(ui, (id, cmd, "now"), gen, cmd, out) else {
+    let Some(now) = figure_of(ui, (id, cmd, "now"), gen, cmd, out) else {
         return false;
     };
-    if !f.has_content() {
+    if !now.has_content() {
         return false;
     }
-    let before = prev.and_then(|p| figure_of(ui, (id, cmd, "prev"), gen, cmd, p));
+    let other = cmp.and_then(|c| Some((figure_of(ui, (id, cmd, "cmp"), c.gen, cmd, c.out)?, c)));
+    let before = match other {
+        Some(_) => None,
+        None => prev.and_then(|p| figure_of(ui, (id, cmd, "prev"), gen, cmd, p)),
+    };
+    // 重ねた図（結果・相手・前の結果を重ねるかが変わったときだけ作る）
+    let show_prev = st.show_prev;
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (
+            gen,
+            other.as_ref().map(|o| (o.1.gen, o.1.name)),
+            show_prev && before.is_some(),
+        )
+            .hash(&mut h);
+        lensbench_core::i18n::is_ja().hash(&mut h);
+        h.finish()
+    };
+    let f = crate::figures::memo(ui, ("overlay", id, cmd), key, || match (&other, &before) {
+        (Some((o, c)), _) => now.overlay(o, &Overlay::Other(Text::raw(c.name))),
+        (None, Some(b)) if show_prev => now.overlay(b, &Overlay::Prev),
+        _ => (*now).clone(),
+    });
     for n in &f.notes {
         ui.label(weak(ui, n.english()));
     }
@@ -94,12 +119,7 @@ pub(crate) fn show(
     if let Some(im) = v.panels.iter().find_map(|p| p.image.as_ref()) {
         image_controls(ui, im, st);
     }
-    let (log, fringe, show_prev) = (st.psf_log, st.fringe, st.show_prev);
-    // 前の結果は同じ見方・同じ位置のグラフに重ねる（見方の数が違えば重ねない）
-    let pv = before
-        .as_ref()
-        .filter(|b| b.views.len() == f.views.len())
-        .and_then(|b| b.views.get(view));
+    let (log, fringe) = (st.psf_log, st.fringe);
     let cols = v.columns.max(1);
     let rows = v.panels.len().div_ceil(cols).max(1);
     // 凡例と前の結果の行の分を引いてから、残りを段に分ける（引かないと凡例がパネルの下に押し出されて見えない）
@@ -121,15 +141,10 @@ pub(crate) fn show(
                 ui.label(t.english());
             }
             let i = r * cols + k;
-            let old = if show_prev {
-                pv.and_then(|v| v.panels.get(i))
-            } else {
-                None
-            };
             match &p.image {
                 _ if !p.table.is_empty() => table_panel(ui, (id, view, i), p, h),
                 Some(im) => image_panel(ui, (id, cmd, view, i), gen, p, im, h, log, fringe),
-                None => panel(ui, (id, cmd, view, i), p, old, waves, h, v.key.is_empty()),
+                None => panel(ui, (id, cmd, view, i), p, waves, h, v.key.is_empty()),
             }
         };
         if cols == 1 {
@@ -354,16 +369,16 @@ fn line_style(s: Stroke) -> LineStyle {
         Stroke::Solid => LineStyle::Solid,
         Stroke::Dashed => LineStyle::Dashed { length: 6.0 },
         Stroke::Dotted => LineStyle::Dotted { spacing: 4.0 },
+        // egui_plot に一点鎖線は無いので長い破線で
+        Stroke::DashDot => LineStyle::Dashed { length: 12.0 },
     }
 }
 
-/// グラフ 1 枚。old は前の結果の同じグラフ（薄い点線、今の結果の横軸の範囲で切る）
-#[allow(clippy::too_many_arguments)]
+/// グラフ 1 枚。前の結果の線（[`Layer::Prev`]）は薄く、今の結果の横軸の範囲で切る
 fn panel(
     ui: &mut Ui,
     salt: impl std::hash::Hash + std::fmt::Debug,
     p: &Panel,
-    old: Option<&Panel>,
     waves: &[f64],
     h: f32,
     legend: bool,
@@ -429,6 +444,7 @@ fn panel(
     let xmax = p
         .series
         .iter()
+        .filter(|s| s.layer != Layer::Prev)
         .flat_map(|s| s.points.iter().map(|q| q[0]))
         .filter(|x| x.is_finite())
         .fold(f64::NEG_INFINITY, f64::max);
@@ -446,26 +462,6 @@ fn panel(
                 pu.vline(VLine::new("", r.at).color(c).style(st).width(0.6_f32));
             } else {
                 pu.hline(HLine::new("", r.at).color(c).style(st).width(1.0_f32));
-            }
-        }
-        if let Some(o) = old {
-            for s in &o.series {
-                let c = tone_color(s.tone, waves, ref_col).gamma_multiply(0.35);
-                for seg in s.segments() {
-                    let seg: Vec<[f64; 2]> = match p.cursor {
-                        Cursor::X => seg
-                            .into_iter()
-                            .filter(|q| q[0] <= xmax * (1.0 + 1e-9))
-                            .collect(),
-                        Cursor::Y => seg,
-                    };
-                    pu.line(
-                        Line::new("", PlotPoints::from(seg))
-                            .color(c)
-                            .style(LineStyle::Dotted { spacing: 4.0 })
-                            .width(1.0_f32),
-                    );
-                }
             }
         }
         for b in &p.bars {
@@ -494,6 +490,26 @@ fn panel(
         for (s, &c) in p.series.iter().zip(&colors) {
             let segs = s.segments();
             if segs.is_empty() {
+                continue;
+            }
+            // 前の結果: 薄い点線、今の結果の横軸の範囲で切る
+            if s.layer == Layer::Prev {
+                let c = c.gamma_multiply(0.35);
+                for seg in segs {
+                    let seg: Vec<[f64; 2]> = match p.cursor {
+                        Cursor::X => seg
+                            .into_iter()
+                            .filter(|q| q[0] <= xmax * (1.0 + 1e-9))
+                            .collect(),
+                        Cursor::Y => seg,
+                    };
+                    pu.line(
+                        Line::new("", PlotPoints::from(seg))
+                            .color(c)
+                            .style(line_style(s.stroke))
+                            .width(1.0_f32),
+                    );
+                }
                 continue;
             }
             if s.dots {
@@ -577,10 +593,10 @@ fn sample(ui: &mut Ui, color: Color32, s: Stroke) {
             p.line_segment([egui::pos2(r.left(), y), egui::pos2(r.right(), y)], st);
         }
         _ => {
-            let (on, off) = if s == Stroke::Dotted {
-                (1.5, 3.0)
-            } else {
-                (5.0, 3.0)
+            let (on, off) = match s {
+                Stroke::Dotted => (1.5, 3.0),
+                Stroke::DashDot => (9.0, 3.0),
+                _ => (5.0, 3.0),
             };
             let mut x = r.left();
             while x < r.right() {

@@ -22,6 +22,9 @@ thread_local! {
     static PROGRESS: RefCell<Value> = const { RefCell::new(Value::Null) };
     /// 回している要求の番号（0 は無し）と文書
     static RUNNING: std::cell::Cell<(u32, u64)> = const { std::cell::Cell::new((0, 0)) };
+    /// 閉じた文書（種類の番号と文書）。落とすときに分け合う中身を借りずに積み、次の pump で列を外して
+    /// Web Worker へ渡す（借りられずに落とすことが無い）
+    static CLOSED: RefCell<Vec<(u8, u64)>> = const { RefCell::new(Vec::new()) };
     /// 種類ごとの分け合う Web Worker（[`Kind::code`] → 中身）
     static SHARED: RefCell<Vec<(u8, Rc<RefCell<Shared>>)>> = const { RefCell::new(Vec::new()) };
 }
@@ -113,6 +116,7 @@ struct Slot {
 /// 文書で分け合う Web Worker
 struct Shared {
     kind: Kind,
+    /// スレッドの数と描き直す口は最初の文書のもの（文書はどれも同じ画面・同じスレッドの設定で作る）
     threads: Option<usize>,
     repaint: Rc<dyn Fn()>,
     live: Option<Live>,
@@ -135,6 +139,8 @@ struct Shared {
 /// 文書 doc の Worker の、分け合う Web Worker への口
 pub(super) struct Remote {
     doc: u64,
+    /// 種類の番号（[`Kind::code`]）
+    code: u8,
     s: Rc<RefCell<Shared>>,
 }
 
@@ -186,7 +192,11 @@ impl Remote {
                 lost: false,
             });
         }
-        Remote { doc, s }
+        Remote {
+            doc,
+            code: kind.code(),
+            s,
+        }
     }
 
     /// 次のフレームを描かせる（そこで pump が待っている要求を Web Worker に渡す）
@@ -214,13 +224,8 @@ impl Remote {
 
 impl Drop for Remote {
     fn drop(&mut self) {
-        // 文書を閉じた: 列を外し、Web Worker の中の場を次の要求で捨てる（回している要求の結果は捨てる）
-        if let Ok(mut s) = self.s.try_borrow_mut() {
-            s.slots.retain(|x| x.doc != self.doc);
-            if self.doc != 0 {
-                s.closed.push(self.doc);
-            }
-        }
+        // 文書を閉じた: 次の pump で列を外し、Web Worker の中の場を次の要求で捨てる（回している要求の結果は捨てる）
+        CLOSED.with(|c| c.borrow_mut().push((self.code, self.doc)));
     }
 }
 
@@ -294,6 +299,20 @@ impl Shared {
     }
 
     fn pump(&mut self) {
+        // 閉じた文書の列を外す
+        let code = self.kind.code();
+        let gone: Vec<u64> = CLOSED.with(|c| {
+            let mut c = c.borrow_mut();
+            let (mine, rest) = c.drain(..).partition(|x| x.0 == code);
+            *c = rest;
+            mine.into_iter().map(|x: (u8, u64)| x.1).collect()
+        });
+        for doc in gone {
+            self.slots.retain(|x| x.doc != doc);
+            if doc != 0 {
+                self.closed.push(doc);
+            }
+        }
         // 今ある分だけ（作り直しのエラーは次のフレームで）
         let msgs: Vec<_> = self.inbox.borrow_mut().drain(..).collect();
         for m in msgs {

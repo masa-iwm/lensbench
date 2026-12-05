@@ -13,6 +13,9 @@
 use lensbench_core::System;
 use serde::Serialize;
 
+mod overlay;
+pub use overlay::Overlay;
+
 /// 訳す文字（英語の鍵と穴の値）。鍵は `lensbench-lang` の訳の表に載せる
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Text {
@@ -152,6 +155,21 @@ pub enum Stroke {
     Solid,
     Dashed,
     Dotted,
+    /// 一点鎖線（比べる相手の、元が破線・点線の線。[`Figure::overlay`]）
+    DashDot,
+}
+
+/// 線がどの結果のものか（[`Figure::overlay`] で重ねた線を描く側が見分ける）
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Layer {
+    /// 今の結果
+    #[default]
+    Now,
+    /// 値を変える前の結果（薄く描き、今の結果の横軸の範囲で切る）
+    Prev,
+    /// 比べる相手の結果
+    Other,
 }
 
 /// 折れ線 1 本
@@ -168,6 +186,13 @@ pub struct Series {
     /// 線で結ばず点の印で描く（今の値の点・光線の交点など）
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dots: bool,
+    /// どの結果の線か（重ねた線だけ Now でない）
+    #[serde(skip_serializing_if = "is_now")]
+    pub layer: Layer,
+}
+
+fn is_now(l: &Layer) -> bool {
+    *l == Layer::Now
 }
 
 impl Series {
@@ -180,6 +205,7 @@ impl Series {
             points,
             legend: true,
             dots: false,
+            layer: Layer::Now,
         }
     }
 

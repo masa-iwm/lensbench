@@ -133,7 +133,17 @@ impl<'a> Out<'a> {
     }
 }
 
-/// 図を描く。描けない結果なら false（呼び手が表で見せる）。gen は結果の世代（届くたびに変わる）
+/// 比べる相手の文書の同じ解析の結果（名前は凡例に出す文書の名前、gen は届くたびに変わる世代）
+#[derive(Clone, Copy)]
+pub(crate) struct Cmp<'a> {
+    pub out: Out<'a>,
+    pub name: &'a str,
+    pub gen: u64,
+}
+
+/// 図を描く。描けない結果なら false（呼び手が表で見せる）。gen は結果の世代（届くたびに変わる）。比べる相手 cmp が
+/// あれば前の結果の代わりにそれを重ねる
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn show(
     ui: &mut Ui,
     id: u64,
@@ -141,12 +151,13 @@ pub(crate) fn show(
     cmd: &str,
     out: Out<'_>,
     prev: Option<Out<'_>>,
+    cmp: Option<Cmp<'_>>,
     st: &mut FigState,
 ) -> bool {
     let v = out.v;
     // 図の記述を作る解析（折れ線の図）は記述を描くだけ（レポート・CLI の --plot と同じ記述）
     if crate::figure_view::has_figure(cmd) {
-        return crate::figure_view::show(ui, id, gen, cmd, out, prev, st);
+        return crate::figure_view::show(ui, id, gen, cmd, (out, prev, cmp), st);
     }
     match cmd {
         "mech-check" => crate::mech_table::show(ui, id, v),

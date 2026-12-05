@@ -32,6 +32,8 @@ pub(crate) enum Tag {
     Load,
     Info,
     Analyze(u64),
+    /// 比べる相手の文書で回す、ほかの文書のパネルの解析（パネルの番号と、パネルを持つ文書の番号）
+    Compare(u64, u64),
     /// スポット図の光線（視野・波長ごとの trace）
     Rays(u64),
     Glasses,
@@ -114,7 +116,9 @@ impl Tag {
     pub(crate) fn method(&self) -> Option<&'static str> {
         Some(match self {
             Tag::Load => "load",
-            Tag::Info | Tag::Analyze(_) | Tag::Coatings | Tag::MechCheck => "analyze",
+            Tag::Info | Tag::Analyze(_) | Tag::Compare(..) | Tag::Coatings | Tag::MechCheck => {
+                "analyze"
+            }
             Tag::Rays(_) | Tag::Focus => "trace",
             Tag::Glasses => "glasses",
             Tag::Lenses => "lenses",
@@ -151,7 +155,7 @@ impl Tag {
 
     /// 解析（系が変われば、待っている分は捨ててよい）
     pub(crate) fn skippable(&self) -> bool {
-        matches!(self, Tag::Analyze(_) | Tag::Rays(_))
+        matches!(self, Tag::Analyze(_) | Tag::Compare(..) | Tag::Rays(_))
     }
 
     /// 利用者の操作でなく、画面が自分で頼む要求（解析・一覧・表の読み直し）。うまくいっても下の行の文を
@@ -162,6 +166,7 @@ impl Tag {
             Tag::Info
                 | Tag::Follow
                 | Tag::Analyze(_)
+                | Tag::Compare(..)
                 | Tag::Rays(_)
                 | Tag::Glasses
                 | Tag::Lenses
@@ -1027,6 +1032,17 @@ pub mod entry {
         e
     }
 
+    /// 文書 doc の場があれば（作らない。見張りが訊く文書は閉じたばかりのことがある）
+    fn existing(doc: u64) -> Option<Engine> {
+        if doc == 0 {
+            return Some(lensbench_engine::global().clone());
+        }
+        DOCS.lock_ok()
+            .iter()
+            .find(|x| x.0 == doc)
+            .map(|x| x.1.clone())
+    }
+
     /// 閉じた文書の場を捨てる（共通の場は残る）
     fn close(docs: &[u64]) {
         DOCS.lock_ok().retain(|x| !docs.contains(&x.0));
@@ -1049,7 +1065,9 @@ pub mod entry {
         if c.0 != id || id == 0 {
             return;
         }
-        let e = engine(c.2);
+        let Some(e) = existing(c.2) else {
+            return;
+        };
         match what {
             "optimize" => e.optimize_cancel(),
             "tolerance" => e.tolerance_cancel(),
@@ -1062,12 +1080,13 @@ pub mod entry {
     /// JSON に、どの文書かの "doc"）
     pub fn progress() -> String {
         let doc = cur().2;
-        let e = engine(doc);
+        let e = existing(doc);
+        let e = e.as_deref();
         serde_json::json!({
             "doc": doc,
-            "optimize": e.optimize_progress(),
-            "tolerance": e.tolerance_progress(),
-            "swap": e.swap_progress(),
+            "optimize": e.and_then(|e| e.optimize_progress()),
+            "tolerance": e.and_then(|e| e.tolerance_progress()),
+            "swap": e.and_then(|e| e.swap_progress()),
             "analysis": super::progress::analysis_here(),
         })
         .to_string()
