@@ -849,16 +849,13 @@ fn dispatch_req(
     bins: Vec<Bin>,
     threads: Option<usize>,
 ) -> Result<(Answer, Vec<Bin>), RpcErr> {
-    let (_r, _w, _l, _n);
+    let (_r, _w, _l);
     let access = Access::of(req.method());
     match access {
         Access::Read => _r = sess.request.read_ok(),
         Access::Write => _w = sess.request.write_ok(),
         // 長い要求は鍵を持たずに回す（系は始めに写しを取る。結果を当てるのは計算の後、プールの外で）
-        Access::Long => {
-            _l = sess.long.lock_ok();
-            _n = LongCount::enter();
-        }
+        Access::Long => _l = sess.long.lock_ok(),
     }
     // 中断の印: 呼び出し側（GUI の Worker）が置いた印があればそれを使う
     let tok = lensbench_core::par::current().cancel.unwrap_or_default();
@@ -885,11 +882,8 @@ fn dispatch_req(
     }
     // 長い要求は別のプールで（読む要求のプールの盗みに載せない）。場の鍵はプールのスレッドでは待たない。
     // プールは数ごとにプロセスで 1 つなので、別の場の長い要求と同じスレッドを分け合う（スレッドは増えない）。
-    // メモリの予算は、始めたときに回っている長い要求の数で割る（[`LongCount`]）
-    let share = LongCount::share();
-    let r = lensbench_core::mem::with_budget(share, || {
-        lensbench_core::par::with_threads_apart(threads, run)
-    });
+    // メモリの予算は、同時に回っている長い要求の数で割る（見積もるたびに。[`lensbench_core::mem::shared`]）
+    let r = lensbench_core::mem::shared(|| lensbench_core::par::with_threads_apart(threads, run));
     let p = sess.pending_apply.lock_ok().take();
     match (r, p) {
         (Ok((mut v, b)), Some(p)) => {
@@ -897,33 +891,6 @@ fn dispatch_req(
             Ok((v, b))
         }
         (r, _) => r,
-    }
-}
-
-/// プロセスの中で回っている長い要求（[`Access::Long`]）の数。場（serve の文書）が複数あると、別の場の長い要求が
-/// 同時に回る。メモリの予算はプロセスで 1 つなので、始めるときに回っている数で割った分をその要求の予算にする
-struct LongCount;
-
-static LONG_NOW: AtomicU64 = AtomicU64::new(0);
-
-impl LongCount {
-    fn enter() -> LongCount {
-        LONG_NOW.fetch_add(1, Ordering::AcqRel);
-        LongCount
-    }
-
-    /// 長い要求の予算（1 つだけ回っていれば None: 外の予算のまま）
-    fn share() -> Option<u64> {
-        match LONG_NOW.load(Ordering::Acquire) {
-            0 | 1 => None,
-            n => Some(lensbench_core::mem::budget() / n),
-        }
-    }
-}
-
-impl Drop for LongCount {
-    fn drop(&mut self) {
-        LONG_NOW.fetch_sub(1, Ordering::AcqRel);
     }
 }
 

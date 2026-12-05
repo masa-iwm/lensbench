@@ -145,7 +145,8 @@ impl Docs {
         Ok((json!({ "doc": id, "loaded": loaded }), Vec::new()))
     }
 
-    /// 文書を閉じる: 処理している要求に中断を頼み、表から外し、作業のファイルを消す（既定の文書は閉じられない）
+    /// 文書を閉じる: 処理している要求に中断を頼み、表から外す（既定の文書は閉じられない）。作業のファイルは場を捨てるとき
+    /// （[`Session`] の Drop）に消える: 回っている要求が無ければすぐ、あれば最後の要求が抜けたとき（途中でファイルを消さない）
     fn doc_close(&self, doc: Option<&str>) -> Result<(Value, Vec<Bin>), CallError> {
         let id = match doc {
             None => return Err(bad("doc_close needs doc (the id from doc_open)")),
@@ -159,7 +160,7 @@ impl Docs {
         })?;
         self.rev.fetch_add(1, Ordering::Relaxed);
         sess.cancel_all();
-        sess.remove_work_files();
+        drop(sess);
         Ok((json!({ "closed": id }), Vec::new()))
     }
 

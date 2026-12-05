@@ -75,9 +75,33 @@ pub fn auto_budget() -> u64 {
     })
 }
 
-/// 呼び出し中の計算の予算 [バイト]（文脈の [`with_budget`]、無ければ [`default_budget`]）
+/// 呼び出し中の計算の予算 [バイト]（文脈の [`with_budget`]、無ければ [`default_budget`]）。[`shared`] の中では、
+/// そのとき同時に回っている [`shared`] の計算の数で割る
 pub fn budget() -> u64 {
-    par::current_mem().unwrap_or_else(default_budget)
+    let b = par::current_mem().unwrap_or_else(default_budget);
+    if par::current_mem_shared() {
+        b / SHARED.load(Ordering::Acquire).max(1)
+    } else {
+        b
+    }
+}
+
+/// 同時に回っている [`shared`] の計算の数
+static SHARED: AtomicU64 = AtomicU64::new(0);
+
+/// f を、プロセスで予算を分け合う長い計算として回す（serve の別々の文書の最適化・公差など）。f の中の [`budget`] は、
+/// 見積もるたびにそのとき回っている数で割った値になる（先に始めた計算も、後の計算が始まった後の配列は割った予算で
+/// 見積もる）。1 つだけなら予算は変わらない
+pub fn shared<R>(f: impl FnOnce() -> R) -> R {
+    struct Leave;
+    impl Drop for Leave {
+        fn drop(&mut self) {
+            SHARED.fetch_sub(1, Ordering::AcqRel);
+        }
+    }
+    SHARED.fetch_add(1, Ordering::AcqRel);
+    let _l = Leave;
+    par::with_mem_shared(f)
 }
 
 /// f を予算 bytes の下で回す（None は外の予算を引き継ぐ。文脈のほかの項目は引き継ぐ）。serve の接続・GUI の
@@ -251,6 +275,19 @@ pub(crate) fn default_budget_from_env() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_budget_is_split_while_others_run() {
+        with_budget(Some(GIB), || {
+            assert_eq!(budget(), GIB);
+            shared(|| {
+                assert_eq!(budget(), GIB);
+                // 2 つ目が回っている間は、先の計算の見積もりも半分
+                shared(|| assert_eq!(budget(), GIB / 2));
+                assert_eq!(budget(), GIB);
+            });
+        });
+    }
 
     #[test]
     fn parse_sizes() {

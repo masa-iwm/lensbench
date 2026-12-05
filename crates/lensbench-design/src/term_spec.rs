@@ -779,8 +779,8 @@ struct ZplmFiles {
 
 /// 項（1 つか並び）の zplm の項（spread・diff の中の項も）のファイルのパスを f で置き換える。fixed なら既定の場所
 /// （LENSBENCH_MACROS・今のフォルダ）を探さない（`default_dirs: false`）。serve が要求のファイルを限るときに使う。
-/// 読めない形の項は触らない（項を読むときに誤りになる）
-pub fn map_zplm_paths<E>(
+/// 読めない形の zplm の項は、fixed なら誤り（パスを確かめられない）、そうでなければ触らない（項を読むときに誤りになる）
+pub fn map_zplm_paths<E: From<String>>(
     terms: &mut Value,
     fixed: bool,
     f: &mut dyn FnMut(&str) -> Result<String, E>,
@@ -798,8 +798,14 @@ pub fn map_zplm_paths<E>(
             if !ty.eq_ignore_ascii_case("zplm") {
                 return Ok(());
             }
-            let Ok(mut z) = serde_json::from_value::<ZplmFiles>(Value::Object(o.clone())) else {
-                return Ok(());
+            let mut z = match serde_json::from_value::<ZplmFiles>(Value::Object(o.clone())) {
+                Ok(z) => z,
+                Err(e) if fixed => {
+                    return Err(E::from(format!(
+                        "zplm term can't be read, so its files can't be checked: {e}"
+                    )))
+                }
+                Err(_) => return Ok(()),
             };
             if let Some(p) = &z.file {
                 z.file = Some(f(p)?);
@@ -849,5 +855,12 @@ mod zplm_paths_tests {
         // 断れば止まる
         let mut no = |_: &str| Err::<String, _>("outside".to_string());
         assert!(map_zplm_paths(&mut t, false, &mut no).is_err());
+        // 読めない zplm の項は、限るときは誤り、限らないときは触らない
+        let bad = json!({"type": "zplm", "file": 3});
+        let mut same = |p: &str| Ok::<_, String>(p.to_string());
+        assert!(map_zplm_paths(&mut bad.clone(), true, &mut same).is_err());
+        let mut b = bad.clone();
+        map_zplm_paths(&mut b, false, &mut same).unwrap();
+        assert_eq!(b, bad);
     }
 }

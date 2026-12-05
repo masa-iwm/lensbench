@@ -373,6 +373,8 @@ pub struct Ctx {
     pub macro_dirs: Option<Arc<[std::path::PathBuf]>>,
     /// メモリの予算 [バイト]（[`crate::mem::with_budget`]）。None はプロセスの既定（[`crate::mem::default_budget`]）
     pub mem: Option<u64>,
+    /// 同時に回る長い計算の 1 つ（[`crate::mem::shared`]。予算は回っている数で割る）
+    pub mem_shared: bool,
 }
 
 impl std::fmt::Debug for Ctx {
@@ -388,6 +390,7 @@ impl std::fmt::Debug for Ctx {
             .field("glass_dirs", &self.glass_dirs)
             .field("macro_dirs", &self.macro_dirs)
             .field("mem", &self.mem)
+            .field("mem_shared", &self.mem_shared)
             .finish()
     }
 }
@@ -551,6 +554,20 @@ pub(crate) fn with_mem<R>(bytes: u64, f: impl FnOnce() -> R) -> R {
 /// 文脈で渡したメモリの予算
 pub(crate) fn current_mem() -> Option<u64> {
     CTX.with(|x| x.borrow().mem)
+}
+
+/// f を、予算を分け合う長い計算として回す（[`crate::mem::shared`]）
+pub(crate) fn with_mem_shared<R>(f: impl FnOnce() -> R) -> R {
+    let c = Ctx {
+        mem_shared: true,
+        ..current()
+    };
+    with_ctx(&c, f)
+}
+
+/// 予算を分け合う長い計算の中か
+pub(crate) fn current_mem_shared() -> bool {
+    CTX.with(|x| x.borrow().mem_shared)
 }
 
 /// f をファイルの口 fs の下で回す（[`crate::vfs::with`]）

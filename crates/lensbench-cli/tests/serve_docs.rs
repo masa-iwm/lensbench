@@ -105,10 +105,14 @@ fn closing_a_document_removes_its_work_files() {
     assert!(dir.is_dir(), "{}", dir.display());
     // 既定の文書には組合せが無い
     assert_eq!(call(&d, "combo_get", json!({}))["combo"], Value::Null);
+    // 回っている要求（場を持っている者）があれば、作業のファイルはそれが抜けてから消える
+    let running = d.get(Some(&id)).unwrap();
     assert_eq!(
         call(&d, "doc_close", json!({ "doc": id }))["closed"],
         json!(id)
     );
+    assert!(dir.is_dir());
+    drop(running);
     assert!(!dir.exists());
     // 閉じた id への要求は誤り
     let e = d
