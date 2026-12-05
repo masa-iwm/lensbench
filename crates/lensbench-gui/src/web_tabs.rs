@@ -359,6 +359,16 @@ pub(crate) enum Ev {
     Busy(u64, bool, Option<u64>),
 }
 
+impl Ev {
+    /// どの窓（パネルの番号）から届いたか
+    pub(crate) fn id(&self) -> u64 {
+        match self {
+            Ev::Gone(i) | Ev::Hello(i) | Ev::Flat(i) | Ev::Resend(i) | Ev::Recopy(i) => *i,
+            Ev::Pane(i, _) | Ev::Ops(i, _) | Ev::Busy(i, ..) => *i,
+        }
+    }
+}
+
 struct Open {
     win: web_sys::Window,
     /// 最後に知らせが届いた時刻 [ms]（開いた時刻から）
@@ -374,6 +384,10 @@ pub(crate) struct Tabs {
     origin: String,
     /// 開けなかった（ポップアップを止められた）パネル。本体の中の窓にする
     pub blocked: std::collections::HashSet<u64>,
+    /// 今でない文書の窓から届いたこと（その文書を裏で回すときに当てる）
+    pub later: Vec<Ev>,
+    /// 窓ごとに送った文書の名前（文書が 2 つ以上のとき、窓の題に出す）
+    pub names: HashMap<u64, String>,
 }
 
 impl Tabs {
@@ -385,6 +399,8 @@ impl Tabs {
             open: HashMap::new(),
             origin: origin().unwrap_or_default(),
             blocked: Default::default(),
+            later: Vec::new(),
+            names: HashMap::new(),
         }
     }
 
@@ -583,6 +599,8 @@ pub(crate) struct Calc {
     pane: Option<Value>,
     /// ブラウザのタブの題に出したパネルの名前
     title: String,
+    /// 元のタブで出した文書の名前（文書が 2 つ以上のときだけ届く。題に添える）
+    pub doc_name: String,
     /// 最後に送った、ポインタを押しているか・入力を受けている欄
     busy: (bool, Option<u64>),
     /// 長い計算が走っている（知らせを 0.2 秒ごとにし、元のタブに進み具合を送らせる）
@@ -605,16 +623,22 @@ impl Calc {
             hello: f64::NEG_INFINITY,
             pane: None,
             title: String::new(),
+            doc_name: String::new(),
             busy: (false, None),
             fast: false,
         }
     }
 
-    /// ブラウザのタブの題をパネルの名前 t に（変わったときだけ）
+    /// ブラウザのタブの題をパネルの名前 t に（変わったときだけ。文書の名前が届いていれば添える）
     pub(crate) fn set_title(&mut self, t: &str) {
+        let t = if self.doc_name.is_empty() {
+            t.to_string()
+        } else {
+            format!("{t} — {}", self.doc_name)
+        };
         if t != self.title {
-            self.title = t.to_string();
             set_title(&format!("lensbench — {t}"));
+            self.title = t;
         }
     }
 

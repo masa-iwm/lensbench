@@ -251,7 +251,7 @@ impl Core {
     /// 元のタブ: 解析のパネルの別の窓 ids に今の系を送る（まだその世代を受けていない窓に）。文書が分からないか、
     /// 文書を読めなかった窓には、計算が空いてから書き出した平たい系ファイルを送る
     pub(super) fn send_popup_doc(&mut self, t: &mut crate::web_tabs::Tabs, ids: &[u64]) {
-        let pd = &mut self.popup_doc;
+        let pd = &mut self.d.popup_doc;
         pd.sent.retain(|id, _| ids.contains(id));
         pd.flat_only.retain(|id| ids.contains(id));
         if ids.is_empty() || self.d.loc.file.is_none() {
@@ -279,8 +279,8 @@ impl Core {
         }
         let fresh = pd.flat.clone().filter(|(g, _)| *g == gen);
         let Some((_, bytes)) = fresh else {
-            if self.popup_doc.asked != Some(gen) && !self.busy_core() {
-                self.popup_doc.asked = Some(gen);
+            if self.d.popup_doc.asked != Some(gen) && !self.busy_core() {
+                self.d.popup_doc.asked = Some(gen);
                 let path = flat_path().display().to_string();
                 self.call(Tag::PopupDoc, Call::Save { path: path.into() });
             }
@@ -292,26 +292,26 @@ impl Core {
         let how = json!({ "load": load, "ops": [], "flat": true });
         for id in flat {
             t.send_doc(id, &how, &bytes);
-            self.popup_doc.sent.insert(id, Sent { gen, doc: None });
+            self.d.popup_doc.sent.insert(id, Sent { gen, doc: None });
         }
     }
 
     /// 元のタブ: 別の窓 id が始まった（受けた系を持っていない）。次に系を送り直す
     pub(super) fn popup_restarted(&mut self, id: u64) {
-        self.popup_doc.sent.remove(&id);
+        self.d.popup_doc.sent.remove(&id);
     }
 
     /// 元のタブ: 別の窓 id が写した文書を読めなかった。平たい系ファイルで送り直す
     pub(super) fn popup_wants_flat(&mut self, id: u64) {
-        self.popup_doc.sent.remove(&id);
-        self.popup_doc.flat_only.insert(id);
+        self.d.popup_doc.sent.remove(&id);
+        self.d.popup_doc.flat_only.insert(id);
     }
 
     /// 別の窓: 元のタブの系の写しを読む（how は読み方と変更、bytes は読むファイルの中身）。前の系の待っている解析は
     /// 要らない。段は積まない（元に戻すのは元のタブ）。前の写しと続かない増えた分だけの写しなら false
     /// （全部を送り直してもらう）
     fn open_popup_doc(&mut self, how: &Value, bytes: Vec<u8>) -> bool {
-        match self.popup_doc.accept(how) {
+        match self.d.popup_doc.accept(how) {
             Accept::Resend => return false,
             Accept::Append => {
                 self.apply_popup_ops(how);
@@ -338,8 +338,8 @@ impl Core {
                 return true;
             }
         }
-        self.popup_doc.failed = false;
-        self.popup_doc.since = self.d.worker.gen();
+        self.d.popup_doc.failed = false;
+        self.d.popup_doc.since = self.d.worker.gen();
         self.drop_queued();
         self.call(Tag::Load, Call::Load(l));
         self.apply_popup_ops(how);
@@ -361,7 +361,7 @@ impl App {
     /// 別の窓（解析のパネル）として始める。パネルと系は元のタブから届く
     pub(super) fn start_calc(&mut self, ctx: &egui::Context, id: u64, sid: String) {
         self.calc = Some(crate::web_tabs::Calc::new(ctx, id, sid));
-        self.c.popup_doc.copies.follower = true;
+        self.c.d.popup_doc.copies.follower = true;
         self.c.d.lay.dock = egui_dock::DockState::new(Vec::new());
         // serve が配った埋め込みで解析を URL で指定したら、パネルは元から届くのを待たずに作る
         if let Some((_, Some(cmd))) = crate::web_tabs::embed_of_location() {
@@ -383,6 +383,7 @@ impl App {
         let mut flat = None;
         let mut resend = false;
         let mut recopy = false;
+        let mut doc_name = None;
         for e in k.events(ctx) {
             match e {
                 CalcEv::Pane(v) => {
@@ -402,6 +403,7 @@ impl App {
                     let c = &mut self.c;
                     if v["combo"].is_object()
                         && !c
+                            .d
                             .popup_doc
                             .copies
                             .recv
@@ -413,20 +415,32 @@ impl App {
                         serde_json::from_value::<super::copy_panel::ViewCopy>(v["view"].clone())
                     {
                         w.apply(c);
-                        c.popup_doc.copies.recv.view = Some(w);
+                        c.d.popup_doc.copies.recv.view = Some(w);
                     }
                     if let Ok(h) =
                         serde_json::from_value::<super::copy_panel::HistCopy>(v["hist"].clone())
                     {
-                        c.popup_doc.copies.recv.hist = Some((h, web_time::Instant::now()));
+                        c.d.popup_doc.copies.recv.hist = Some((h, web_time::Instant::now()));
                     }
                     // 長い計算のパネルの写し: パネルが届いてから当てる（パネルの設定と写しは別の運びで来るので、
                     // 写しが先に着くことがある）
                     if v["tool"].is_object() {
-                        c.popup_doc.copies.recv.tool.pending.push(v["tool"].clone());
+                        c.d.popup_doc
+                            .copies
+                            .recv
+                            .tool
+                            .pending
+                            .push(v["tool"].clone());
+                    }
+                    // 元のタブの文書の名前（窓の題に添える）
+                    if let Some(n) = v["doc_name"].as_str() {
+                        doc_name = Some(n.to_string());
                     }
                 }
             }
+        }
+        if let (Some(n), Some(k)) = (doc_name, self.calc.as_mut()) {
+            k.doc_name = n;
         }
         if let Some(f) = flat {
             self.calc_flat = f;
@@ -442,16 +456,16 @@ impl App {
             .map(|(_, p)| p.kind.clone());
         if let Some(kind) = kind0 {
             let c = &mut self.c;
-            for tool in std::mem::take(&mut c.popup_doc.copies.recv.tool.pending) {
+            for tool in std::mem::take(&mut c.d.popup_doc.copies.recv.tool.pending) {
                 if tool["set"].is_object() {
                     c.d.p.set_tool_set(&kind, &tool["set"]);
-                    c.popup_doc.copies.recv.tool.set = c.d.p.tool_set(&kind);
+                    c.d.popup_doc.copies.recv.tool.set = c.d.p.tool_set(&kind);
                 }
                 if let Ok(r) =
                     serde_json::from_value::<super::tool_copy::ToolRun>(tool["run"].clone())
                 {
                     c.d.p.set_tool_run(&kind, &r);
-                    c.popup_doc.copies.recv.tool.progress = r.progress;
+                    c.d.popup_doc.copies.recv.tool.progress = r.progress;
                 }
             }
         }
@@ -465,7 +479,7 @@ impl App {
         }
         self.logic(ctx);
         // 写した文書を読めなかった（元のタブにしか無いファイルを指すなど）: 平たい系ファイルで送り直してもらう
-        if std::mem::take(&mut self.c.popup_doc.failed) && !self.calc_flat {
+        if std::mem::take(&mut self.c.d.popup_doc.failed) && !self.calc_flat {
             if let Some(k) = &self.calc {
                 k.ask_flat();
             }
@@ -481,12 +495,13 @@ impl App {
         // 解析のパネルは系の写しを、文書のパネルは組合せの写し（履歴のパネルは段の一覧）を受けるまで待つ
         let waiting = match &kind {
             None => true,
-            Some(Kind::History) => self.c.popup_doc.copies.recv.hist.is_none(),
+            Some(Kind::History) => self.c.d.popup_doc.copies.recv.hist.is_none(),
             Some(k) if super::tool_copy::is_tool(k) => {
-                self.c.popup_doc.copies.recv.tool.set.is_none()
-                    || (super::copy_panel::needs_combo(k) && !self.c.popup_doc.copies.recv.ready())
+                self.c.d.popup_doc.copies.recv.tool.set.is_none()
+                    || (super::copy_panel::needs_combo(k)
+                        && !self.c.d.popup_doc.copies.recv.ready())
             }
-            Some(k) if super::copy_panel::needs_combo(k) => !self.c.popup_doc.copies.recv.ready(),
+            Some(k) if super::copy_panel::needs_combo(k) => !self.c.d.popup_doc.copies.recv.ready(),
             Some(_) => self.c.d.sys.summary.is_none(),
         };
         let closed = match &self.calc {
@@ -565,7 +580,7 @@ impl App {
         // 長い計算のパネルの設定が変わった: 操作（「解く」など）より先に送る（元のタブは同じ設定で走らせる）
         if let Some(k) = kind.as_ref() {
             let now = self.c.d.p.tool_set(k);
-            fwd.extend(self.c.popup_doc.copies.recv.tool.changed(k, now));
+            fwd.extend(self.c.d.popup_doc.copies.recv.tool.changed(k, now));
         }
         fwd.extend(self.c.msgs.iter().filter_map(Fwd::from_msg));
         // カタログから足した玉の像面合わせの印・見え方（選んだ要素・今のセル・自動の作り直し）も元のタブへ
@@ -576,6 +591,7 @@ impl App {
         // 元のタブの見え方を受けてから（受ける前の窓の既定で元のタブの選択を消さない）
         if self
             .c
+            .d
             .popup_doc
             .copies
             .recv
@@ -583,7 +599,7 @@ impl App {
             .as_ref()
             .is_some_and(|v| *v != view)
         {
-            self.c.popup_doc.copies.recv.view = Some(view.clone());
+            self.c.d.popup_doc.copies.recv.view = Some(view.clone());
             fwd.push(Fwd::View { view });
         }
         let ops: Vec<Value> = fwd

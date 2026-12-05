@@ -25,6 +25,21 @@ pub struct Docs {
     open: Mutex<BTreeMap<String, Arc<Session>>>,
     /// 次の id の番号
     next: AtomicU64,
+    /// 表の版（文書を開く・閉じるたびに 1 上がる。同じプロセスの GUI がタブを追う）
+    rev: AtomicU64,
+}
+
+/// プロセスの文書の表（[`install`]。serve が作り、同じプロセスの GUI（serve --gui）も見る）
+static TABLE: std::sync::OnceLock<Docs> = std::sync::OnceLock::new();
+
+/// プロセスの文書の表を、既定の文書 default で作る（2 度目からは前に作った表を返す）
+pub fn install(default: Arc<Session>) -> &'static Docs {
+    TABLE.get_or_init(|| Docs::new(default))
+}
+
+/// プロセスの文書の表（まだ作っていなければ None）
+pub fn table() -> Option<&'static Docs> {
+    TABLE.get()
 }
 
 /// params の誤り（-32602）
@@ -44,7 +59,22 @@ impl Docs {
             default,
             open: Mutex::new(BTreeMap::new()),
             next: AtomicU64::new(1),
+            rev: AtomicU64::new(0),
         }
+    }
+
+    /// 表の版（文書を開く・閉じるたびに 1 上がる）
+    pub fn rev(&self) -> u64 {
+        self.rev.load(Ordering::Relaxed)
+    }
+
+    /// `doc_open` で開いた文書（id の順）
+    pub fn list(&self) -> Vec<(String, Arc<Session>)> {
+        self.open
+            .lock_ok()
+            .iter()
+            .map(|(id, s)| (id.clone(), s.clone()))
+            .collect()
     }
 
     /// 既定の文書
@@ -80,14 +110,9 @@ impl Docs {
             "doc_list" => Ok(self.doc_list()),
             _ => {
                 let sess = self.get(doc.as_deref())?;
-                // gui_open の窓が見るのは既定の文書だけ（GUI が文書を選べるようになるまで）
+                // gui_open は同じプロセスの GUI に頼む（GUI はその文書のタブを出す。doc はそのまま渡す）
                 if method == "gui_open" {
-                    if doc.as_deref().is_some_and(|d| d != DEFAULT_DOC) {
-                        return Err(bad(
-                            "gui_open shows only the default document for now (omit doc)",
-                        ));
-                    }
-                    return self.default.handle(method, p, bins, threads);
+                    return self.default.handle(method, params, bins, threads);
                 }
                 sess.handle(method, p, bins, threads)
             }
@@ -116,6 +141,7 @@ impl Docs {
         };
         let id = format!("d{}", self.next.fetch_add(1, Ordering::Relaxed));
         self.open.lock_ok().insert(id.clone(), sess);
+        self.rev.fetch_add(1, Ordering::Relaxed);
         Ok((json!({ "doc": id, "loaded": loaded }), Vec::new()))
     }
 
@@ -131,6 +157,7 @@ impl Docs {
                 "no document {id:?} (closed, or not opened with doc_open)"
             ))
         })?;
+        self.rev.fetch_add(1, Ordering::Relaxed);
         sess.cancel_all();
         sess.remove_work_files();
         Ok((json!({ "closed": id }), Vec::new()))

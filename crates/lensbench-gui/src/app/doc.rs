@@ -79,6 +79,11 @@ pub(super) struct Doc {
     pub(super) field_labels_cache: std::cell::RefCell<analysis_ui::FieldLabels>,
     /// 系を変える要求（読込・値の変更・編集・元に戻す）の返事を受け取った回数（最適化の結果を当ててよいか）
     pub(super) sys_gen: u64,
+    /// Web 版: 写しを持つ別の窓に写す系・組合せ（元のタブ）と、受けた写し（別の窓）
+    pub(super) popup_doc: super::calc_panel::PopupDoc,
+    /// serve --gui: この文書が出している serve の文書の id（"default"・"d1" など。serve の外から開いた文書は None）
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(super) serve_id: Option<String>,
 }
 
 impl Doc {
@@ -86,14 +91,14 @@ impl Doc {
     /// フォルダ、`open` は系のファイルを指定して開くとき（前の組合せを作り直さない）、`repaint` は計算が終わったときに
     /// 画面を描き直す口
     pub(super) fn new(
-        engine: &Engine,
+        (engine, id): (&Engine, u64),
         repaint: &egui::Context,
         work: PathBuf,
         mut ses: Session,
         open: bool,
         status: Status,
     ) -> Doc {
-        let (worker, preview) = make_workers(repaint, engine);
+        let (worker, preview) = make_workers(repaint, engine, id);
         let doc = crate::combo_doc::ComboDoc::new(std::mem::take(&mut ses.combo));
         let mut lay = ses
             .layout
@@ -103,7 +108,7 @@ impl Doc {
         // 系のファイルを指定して開いたときは、前の組合せを作り直さない（指定が無ければ前の組合せで系を作る）
         let built_combo = open.then(|| doc.combo.clone());
         Doc {
-            id: 0,
+            id,
             lay,
             p: Default::default(),
             thermal: None,
@@ -148,16 +153,35 @@ impl Doc {
             param_sys_cache: Default::default(),
             field_labels_cache: Default::default(),
             sys_gen: 0,
+            popup_doc: Default::default(),
+            serve_id: None,
         }
     }
 }
 
+impl Doc {
+    /// 保存していない変更がある（タブの印。保存先の無い文書は組合せに要素があれば）
+    pub(super) fn dirty(&self) -> bool {
+        if self.loc.saved_combo.is_none() {
+            !self.doc.combo.picks.is_empty()
+        } else {
+            !self.loc.saved_combo.same(&self.doc)
+        }
+    }
+
+    /// 窓を閉じると失う変更がある。一度もファイルに保存・ファイルから開いていない組合せは設定（作業の保存）に残り、
+    /// 次に起動したときに戻るので失わない（毎回の閉じる確認を出さない）。タブを閉じるときは戻せないので [`Doc::dirty`] で聞く
+    pub(super) fn close_loses(&self) -> bool {
+        !self.loc.saved_combo.is_none() && self.dirty()
+    }
+}
+
 /// 計算の順番待ち（本体と下書き）。計算の場 e は入口が決めて渡す
-fn make_workers(ctx: &egui::Context, e: &Engine) -> (Worker, Worker) {
+fn make_workers(ctx: &egui::Context, e: &Engine, doc: u64) -> (Worker, Worker) {
     let (ctx, ctx2) = (ctx.clone(), ctx.clone());
     (
-        Worker::new(e.clone(), None, move || ctx.request_repaint()),
-        Worker::preview(e.clone(), move || ctx2.request_repaint()),
+        Worker::new((e.clone(), doc), None, move || ctx.request_repaint()),
+        Worker::preview((e.clone(), doc), move || ctx2.request_repaint()),
     )
 }
 
@@ -254,12 +278,23 @@ impl Core {
 
     /// 開いていた様子 ses から文書を作り、タブの並びの今の文書の後ろに足して今の文書にする（番号を返す）
     pub(super) fn add_doc(&mut self, ses: Session) -> u64 {
+        self.add_doc_on(ses, None)
+    }
+
+    /// 文書を足す（[`Core::add_doc`]）。計算の場 engine を与えればその場で（serve --gui の serve の文書）、無ければ新しい場で
+    pub(super) fn add_doc_on(&mut self, ses: Session, engine: Option<Engine>) -> u64 {
         let id = self.next_doc;
         self.next_doc += 1;
         let work = doc_loc::work_dir().join(format!("doc{id}"));
-        let engine = self.new_engine();
-        let mut d = Doc::new(&engine, &self.repaint, work, ses, false, Status::default());
-        d.id = id;
+        let engine = engine.unwrap_or_else(|| self.new_engine());
+        let mut d = Doc::new(
+            (&engine, id),
+            &self.repaint,
+            work,
+            ses,
+            false,
+            Status::default(),
+        );
         // ほかの文書のパネルと id を分ける
         let mut used: Vec<u64> = self.others.iter().flat_map(|d| d.lay.ids()).collect();
         used.extend(self.d.lay.ids());
@@ -317,17 +352,8 @@ impl Core {
 
     /// タブに出す文書の名前（保存先・開いた元のファイルの名前、無ければ「無題」）と変更の印
     pub(super) fn doc_label(&self, id: u64) -> Option<(String, bool)> {
-        let dirty = if self.d.id == id {
-            self.dirty()
-        } else {
-            let d = self.doc_by_id(id)?;
-            if d.loc.saved_combo.is_none() {
-                !d.doc.combo.picks.is_empty()
-            } else {
-                !d.loc.saved_combo.same(&d.doc)
-            }
-        };
         let d = self.doc_by_id(id)?;
+        let dirty = d.dirty();
         let name = d
             .loc
             .shown()
@@ -339,12 +365,9 @@ impl Core {
 
     /// 閉じると失う変更がある文書（今の文書を先に）
     pub(super) fn losing_doc(&self) -> Option<u64> {
-        if self.close_loses() {
-            return Some(self.d.id);
-        }
-        self.others.iter().map(|d| d.id).find(|&id| {
-            let d = self.doc_by_id(id).expect("doc");
-            !d.loc.saved_combo.is_none() && !d.loc.saved_combo.same(&d.doc)
-        })
+        std::iter::once(&self.d)
+            .chain(&self.others)
+            .find(|d| d.close_loses())
+            .map(|d| d.id)
     }
 }

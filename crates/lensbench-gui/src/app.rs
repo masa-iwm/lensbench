@@ -348,8 +348,6 @@ struct Core {
     fails: u64,
     /// まだ当てていない外への作用（計算の要求など）
     fx: msg::Fx,
-    /// Web 版: 写しを持つ別の窓に写す系・組合せ（元のタブ）と、受けた写し（別の窓）
-    popup_doc: calc_panel::PopupDoc,
     /// レンズデータの硝材の候補（ガラスカタログを読んだときに作る）
     ld_glasses: std::sync::Arc<Vec<lens_data::GlassChoice>>,
     /// 閉じる前に「保存しますか」を聞いている
@@ -409,6 +407,9 @@ pub(crate) struct App {
     /// Web 版: 別の窓に出したパネル（元のタブ）
     #[cfg(target_arch = "wasm32")]
     tabs: Option<crate::web_tabs::Tabs>,
+    /// serve --gui の窓: serve の文書の表を追う
+    #[cfg(not(target_arch = "wasm32"))]
+    served: Option<serve_gui::Served>,
     /// Web 版: このタブが別の窓に出したパネルなら、元のタブから写しを受けて自分で描く口
     #[cfg(target_arch = "wasm32")]
     calc: Option<crate::web_tabs::Calc>,
@@ -531,20 +532,7 @@ impl Core {
 
     /// 保存していない変更がある（組合せが最後に保存・開いたものと違う）
     fn dirty(&self) -> bool {
-        if self.d.loc.saved_combo.is_none() {
-            !self.d.doc.combo.picks.is_empty()
-        } else {
-            !self.d.loc.saved_combo.same(&self.d.doc)
-        }
-    }
-
-    /// 閉じると失う変更がある。一度もファイルに保存・ファイルから開いていない組合せは設定に残り、次に起動したときに
-    /// 戻るので失わない（毎回の閉じる確認を出さない）
-    fn close_loses(&self) -> bool {
-        if self.d.loc.saved_combo.is_none() {
-            return false;
-        }
-        self.dirty()
+        self.d.dirty()
     }
 
     /// 最近のファイルの先頭に足す。Web 版の保存先（`/downloads/`、ダウンロードにして置き場から消える）は
@@ -1490,6 +1478,8 @@ impl App {
         );
         let mut app = App {
             c,
+            #[cfg(not(target_arch = "wasm32"))]
+            served: None,
             palette: Palette::default(),
             win_init: HashMap::new(),
             dragging_tab: None,
@@ -1573,6 +1563,8 @@ impl App {
         #[cfg(not(target_arch = "wasm32"))]
         if args.serve {
             App::accept_gui_open(&cc.egui_ctx, app.c.d.worker.engine());
+            app.served = Some(Default::default());
+            app.c.d.serve_id = Some(lensbench_engine::serve::docs::DEFAULT_DOC.into());
         }
         if let Some(p) = reopen
             .as_ref()
@@ -2333,7 +2325,7 @@ impl Core {
         font: Option<String>,
     ) -> Core {
         let d = Doc::new(
-            engine,
+            (engine, 0),
             repaint,
             doc_loc::work_dir(),
             ses,
@@ -2386,7 +2378,6 @@ impl Core {
             replay: None,
             fails: 0,
             fx: Default::default(),
-            popup_doc: Default::default(),
         }
     }
 }

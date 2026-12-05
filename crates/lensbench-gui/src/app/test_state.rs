@@ -40,7 +40,7 @@ impl App {
             "calc_window": self.is_calc_window(),
             // 組合せ（写しを持つ別の窓は元のタブの写し）: 要素の数・前の絞りの間隔・版
             "combo": { "picks": c.d.doc.combo.picks.len(), "stop_gap": c.d.doc.combo.stop_gap },
-            "copy_ready": c.popup_doc.copies.recv.ready(),
+            "copy_ready": c.d.popup_doc.copies.recv.ready(),
             "sel": c.d.p.combo_view.sel(),
             "lenses": c.browser.lenses.len(),
             "hist": c.undo_list(true).len(),
@@ -50,7 +50,7 @@ impl App {
                 "running": c.d.p.zoom.running,
                 "result": c.d.p.zoom.result.is_some(),
                 "error": c.d.p.zoom.error,
-                "ready": c.popup_doc.copies.recv.tool.set.is_some(),
+                "ready": c.d.popup_doc.copies.recv.tool.set.is_some(),
             },
             // 狭い画面でパネルを 1 枚ずつ出しているか、ドックで選んでいるパネルの名前、パネルの数
             "narrow": narrow::LAST_NARROW.load(std::sync::atomic::Ordering::Relaxed),

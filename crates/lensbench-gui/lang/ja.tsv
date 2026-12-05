@@ -1506,6 +1506,7 @@ The stored file is not STEP: {}	保管場所のファイルが STEP ではあり
 All wavelengths	全波長
 Radial	半径方向
 Computation stopped (reopen the system): {}	計算が止まりました（システムを開き直してください）: {}
+Computation stopped (reopen the system)	計算が止まりました（システムを開き直してください）
 Cannot start the Web Worker: {}	Web Worker を開始できません: {}
 Web Worker error	Web Worker のエラー
 Cannot send to the Web Worker: {}	Web Worker に渡せません: {}

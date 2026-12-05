@@ -32,9 +32,10 @@ impl App {
 
     /// 文書を閉じる。保存していない変更があれば、その文書に切り替えて確かめる
     fn ask_close_doc(&mut self, id: u64) {
+        // タブは閉じると戻せないので、保存先の無い文書も中身があれば聞く（タブの印と同じ基準）
         let loses = self.c.with_doc(id, |c| {
             c.d.doc.sync();
-            c.close_loses()
+            c.d.dirty()
         });
         match loses {
             None => {}
@@ -61,6 +62,9 @@ impl App {
             self.c.follow_serve();
             self.c.auto_build();
             self.os_windows(ctx);
+            // Web 版: この文書の別の窓から届いたことを当て、写しを送る
+            #[cfg(target_arch = "wasm32")]
+            self.web_tabs_later(ctx);
             self.dispatch_queued(ctx);
             self.flush_fx(ctx);
             self.c.swap_doc(i);

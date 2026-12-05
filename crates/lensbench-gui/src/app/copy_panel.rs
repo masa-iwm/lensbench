@@ -221,12 +221,12 @@ impl Core {
             Fwd::View { view } => {
                 view.apply(self);
                 // 送ってきた窓には送り返さない（ほかの窓には送る）
-                self.popup_doc.copies.sync.view.insert(id, view);
+                self.d.popup_doc.copies.sync.view.insert(id, view);
             }
             Fwd::Tool { kind, set } => {
                 self.d.p.set_tool_set(&kind, &set);
                 // 送ってきた窓には送り返さない
-                self.popup_doc.copies.sync.tool.got(id, set);
+                self.d.popup_doc.copies.sync.tool.got(id, set);
             }
             f => {
                 if let Some(m) = f.into_msg() {

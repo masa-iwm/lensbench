@@ -54,14 +54,14 @@ impl App {
         }
         self.take_replies(ctx);
         // Web 版の別の窓: 組合せは元のタブの写し。手直し・作り直し・焦点合わせは元のタブがする
-        if self.c.popup_doc.copies.follower {
+        if self.c.d.popup_doc.copies.follower {
             self.c.d.doc.sync();
             return;
         }
         let mut focus = ctx.memory(|m| m.focused());
         let mut busy = ctx.input(|i| i.pointer.any_down()) || focus.is_some();
         // Web 版: 写しを持つ別の窓で欄を書き換えている間も、元に戻す段を区切らない
-        for (id, (b, f)) in &self.c.popup_doc.copies.busy {
+        for (id, (b, f)) in &self.c.d.popup_doc.copies.busy {
             busy |= *b;
             if focus.is_none() {
                 focus = f.map(|f| egui::Id::unique(("copy-window", *id, f)));
@@ -298,20 +298,65 @@ impl App {
             self.flush_fx(ctx);
             self.web_tabs(ctx);
         }
+        // 今でない文書（の窓）も
+        self.background_docs(ctx);
     }
 
     /// Web 版（元のタブ）: 別の窓に出したパネルを別の窓で開き、系・組合せ・履歴・長い計算のパネルの写しを送る。
     /// 窓でした操作は、ここで操作の列に入れて元のタブで当てる。
     /// 窓を閉じたらドックに戻す
+    /// 窓はそれぞれの文書に付く。今でない文書の窓から届いたことは、その文書を裏で回すときに当てる
+    /// （[`App::web_tabs_doc`]、[`App::background_docs`]）
     #[cfg(target_arch = "wasm32")]
     pub(super) fn web_tabs(&mut self, ctx: &egui::Context) {
+        let Some(t) = self.tabs.as_mut() else {
+            return;
+        };
+        let all: Vec<u64> = std::iter::once(&self.c.d)
+            .chain(&self.c.others)
+            .flat_map(|d| d.lay.windows.iter().map(|w| w.pane.id))
+            .collect();
+        t.retain(&all);
+        t.names.retain(|id, _| all.contains(id));
+        let mine: Vec<u64> = self.c.d.lay.windows.iter().map(|w| w.pane.id).collect();
+        let mut now = Vec::new();
+        for e in std::mem::take(&mut t.later).into_iter().chain(t.events()) {
+            let id = e.id();
+            if mine.contains(&id) {
+                now.push(e);
+            } else if all.contains(&id) {
+                t.later.push(e);
+            }
+        }
+        self.web_tabs_doc(ctx, now);
+    }
+
+    /// Web 版（元のタブ）: 裏の文書の窓から届いたことを当て、写しを送る（その文書を今に入れ替えて呼ぶ）
+    #[cfg(target_arch = "wasm32")]
+    pub(super) fn web_tabs_later(&mut self, ctx: &egui::Context) {
+        let Some(t) = self.tabs.as_mut() else {
+            return;
+        };
+        let mine: Vec<u64> = self.c.d.lay.windows.iter().map(|w| w.pane.id).collect();
+        let (now, later) = std::mem::take(&mut t.later)
+            .into_iter()
+            .partition(|e| mine.contains(&e.id()));
+        t.later = later;
+        self.web_tabs_doc(ctx, now);
+    }
+
+    /// 今の文書の窓: 開き、届いたこと evs を当て、写しを送る
+    #[cfg(target_arch = "wasm32")]
+    fn web_tabs_doc(&mut self, ctx: &egui::Context, evs: Vec<crate::web_tabs::Ev>) {
         use crate::web_tabs::Ev;
+        let name = (self.c.doc_count() > 1)
+            .then(|| self.c.doc_label(self.c.d.id).map(|l| l.0))
+            .flatten();
         let Some(t) = self.tabs.as_mut() else {
             return;
         };
         // 窓の一覧の写し（回しながら Core の操作を呼ぶ）
         let wins = self.c.d.lay.windows.clone();
-        t.retain(&wins.iter().map(|w| w.pane.id).collect::<Vec<_>>());
         for w in &wins {
             let id = w.pane.id;
             // 別の窓は元のタブの写しを持って自分で描く
@@ -319,7 +364,7 @@ impl App {
                 self.c.fail(tr("The browser blocked opening another tab or window (allow pop-ups to move panels to another tab or window). Showing it as a window inside the page"));
             }
         }
-        for e in t.events() {
+        for e in evs {
             match e {
                 // 窓が始まった: パネルの設定を送り、写しを全部送り直す
                 Ev::Hello(id) => {
@@ -329,13 +374,14 @@ impl App {
                         }
                     }
                     self.c.popup_restarted(id);
-                    self.c.popup_doc.copies.sync.restart(id);
+                    self.c.d.popup_doc.copies.sync.restart(id);
+                    t.names.remove(&id);
                 }
                 Ev::Flat(id) => self.c.popup_wants_flat(id),
                 Ev::Resend(id) => self.c.popup_restarted(id),
-                Ev::Recopy(id) => self.c.popup_doc.copies.sync.restart(id),
+                Ev::Recopy(id) => self.c.d.popup_doc.copies.sync.restart(id),
                 Ev::Busy(id, busy, focus) => {
-                    self.c.popup_doc.copies.busy.insert(id, (busy, focus));
+                    self.c.d.popup_doc.copies.busy.insert(id, (busy, focus));
                 }
                 Ev::Ops(id, ops) => {
                     for op in ops {
@@ -358,7 +404,7 @@ impl App {
                     }
                 }
                 Ev::Gone(id) => {
-                    self.c.popup_doc.copies.busy.remove(&id);
+                    self.c.d.popup_doc.copies.busy.remove(&id);
                     if let Some(k) = self.c.d.lay.windows.iter().position(|w| w.pane.id == id) {
                         let w = self.c.d.lay.windows.remove(k);
                         self.win_init.remove(&id);
@@ -384,8 +430,9 @@ impl App {
         self.c.send_popup_doc(t, &calc);
         // 文書のパネルの別の窓に、組合せ（と履歴のパネルには元に戻す段）の写しを送る
         let open: Vec<u64> = self.c.d.lay.windows.iter().map(|w| w.pane.id).collect();
-        self.c.popup_doc.copies.sync.retain(&open);
+        self.c.d.popup_doc.copies.sync.retain(&open);
         self.c
+            .d
             .popup_doc
             .copies
             .busy
@@ -395,12 +442,18 @@ impl App {
             if !t.is_open(id) {
                 continue;
             }
+            // 文書が 2 つ以上なら、窓の題に添える文書の名前（変わったときだけ）
+            let n = name.clone().unwrap_or_default();
+            if t.names.get(&id) != Some(&n) {
+                t.send_copy(id, &json!({ "doc_name": n }));
+                t.names.insert(id, n);
+            }
             // 長い計算のパネル: 設定と走り（進み具合・結果）
             if super::tool_copy::is_tool(&w.pane.kind) {
                 let c = &mut self.c;
                 let progress = c.tool_progress(&w.pane.kind);
                 if let Some(v) =
-                    c.popup_doc
+                    c.d.popup_doc
                         .copies
                         .sync
                         .tool
@@ -413,25 +466,25 @@ impl App {
                 continue;
             }
             let c = &mut self.c;
-            if let Some(v) = c
-                .popup_doc
-                .copies
-                .sync
-                .combo_for(id, c.d.doc.rev, &c.d.doc.combo)
+            if let Some(v) =
+                c.d.popup_doc
+                    .copies
+                    .sync
+                    .combo_for(id, c.d.doc.rev, &c.d.doc.combo)
             {
                 t.send_copy(id, &json!({ "combo": v }));
             }
-            if let Some(v) = c
-                .popup_doc
-                .copies
-                .sync
-                .view_for(id, copy_panel::ViewCopy::of(c))
+            if let Some(v) =
+                c.d.popup_doc
+                    .copies
+                    .sync
+                    .view_for(id, copy_panel::ViewCopy::of(c))
             {
                 t.send_copy(id, &json!({ "view": v }));
             }
             if w.pane.kind == Kind::History {
                 let h = copy_panel::HistCopy::of(c);
-                if let Some(v) = c.popup_doc.copies.sync.hist_for(id, h) {
+                if let Some(v) = c.d.popup_doc.copies.sync.hist_for(id, h) {
                     t.send_copy(id, &json!({ "hist": v }));
                 }
             }

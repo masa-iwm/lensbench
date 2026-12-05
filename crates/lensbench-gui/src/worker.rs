@@ -725,8 +725,9 @@ impl Runner {
 
 impl Worker {
     /// `repaint` は結果が出たときに呼ぶ（GUI を描き直させる）
+    /// `doc` は GUI の文書の番号（Web 版は計算の Web Worker を文書で分け合い、場を文書ごとに持つ）
     pub(crate) fn new(
-        engine: Engine,
+        engine: (Engine, u64),
         threads: Option<usize>,
         repaint: impl Fn() + Send + Sync + 'static,
     ) -> Worker {
@@ -741,18 +742,24 @@ impl Worker {
 
     /// レイアウト図の下書きとカタログの一覧用（`preview`・`glasses`・`lenses`・`catalog_items`・`catalog_edit`・`folders`・`cad_measure`・`doc_peek` だけを受ける。serve の系・順番待ちとは
     /// 別に回すので、解析を回している間も図とカタログが出る）
-    pub(crate) fn preview(engine: Engine, repaint: impl Fn() + Send + Sync + 'static) -> Worker {
+    pub(crate) fn preview(
+        engine: (Engine, u64),
+        repaint: impl Fn() + Send + Sync + 'static,
+    ) -> Worker {
         Self::with_call(engine, None, repaint, false, Kind::Preview)
     }
 
     #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
     fn with_call(
-        engine: Engine,
+        (engine, doc): (Engine, u64),
         threads: Option<usize>,
         repaint: impl Fn() + Send + Sync + 'static,
         cancels: bool,
         kind: Kind,
     ) -> Worker {
+        // 文書の番号は Web 版の分け合う Web Worker で使う（ネイティブは場 engine が文書ごと）
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = doc;
         let (tx, jobs) = channel::<Job>();
         let (done, rx) = channel::<Done>();
         let gen = Arc::new(AtomicU64::new(0));
@@ -806,6 +813,15 @@ impl Worker {
         };
         #[cfg(target_arch = "wasm32")]
         let tx_long = None;
+        // ブラウザ（wasm）: Web Worker の中で回す（同じ種類の Worker は文書で分け合う）
+        #[cfg(target_arch = "wasm32")]
+        let remote = remote::Remote::new(
+            kind,
+            doc,
+            threads,
+            (jobs, done, gen.clone()),
+            Box::new(repaint),
+        );
         Worker {
             tx,
             tx_long,
@@ -818,9 +834,8 @@ impl Worker {
             running,
             #[cfg(target_arch = "wasm32")]
             cancels,
-            // ブラウザ（wasm）: Web Worker の中で回す
             #[cfg(target_arch = "wasm32")]
-            remote: remote::Remote::new(kind, threads, jobs, done, Box::new(repaint)),
+            remote,
             #[cfg(not(target_arch = "wasm32"))]
             engine,
         }
@@ -980,18 +995,41 @@ pub mod entry {
         KIND.with(|k| k.set(code & !LANG_JA));
     }
 
-    /// 回している要求の番号（0 は無し）。計算のスレッドと見張りのスレッド（[`cancel`]・[`stop`]、
-    /// スレッドありの版だけ。メモリを共有する）で、この鍵を取って「回している要求だけを止める」を確かにする
-    /// 番号とその要求の中断の印
-    static CUR: std::sync::Mutex<(u32, Option<CancelToken>)> = std::sync::Mutex::new((0, None));
+    /// 回している要求の番号（0 は無し）・その要求の中断の印・文書。計算のスレッドと見張りのスレッド（[`cancel`]・
+    /// [`stop`]、スレッドありの版だけ。メモリを共有する）で、この鍵を取って「回している要求だけを止める」を確かにする
+    #[allow(clippy::type_complexity)]
+    static CUR: std::sync::Mutex<(u32, Option<CancelToken>, u64)> =
+        std::sync::Mutex::new((0, None, 0));
 
-    fn cur() -> std::sync::MutexGuard<'static, (u32, Option<CancelToken>)> {
+    fn cur() -> std::sync::MutexGuard<'static, (u32, Option<CancelToken>, u64)> {
         CUR.lock_ok()
     }
 
-    /// この Web Worker の計算の場（Web 版の計算の入口。Web Worker ごとに 1 つ）
-    fn engine() -> &'static lensbench_engine::Session {
-        lensbench_engine::global()
+    /// 文書ごとの計算の場（文書 0 は共通の場 [`lensbench_engine::global`]。ほかは初めての要求で作る）。
+    /// 計算の Web Worker は GUI の文書で分け合う（wasm のメモリを文書の数だけ持たない）
+    static DOCS: std::sync::Mutex<Vec<(u64, Engine)>> = std::sync::Mutex::new(Vec::new());
+
+    /// 文書 doc の計算の場
+    fn engine(doc: u64) -> Engine {
+        let g = lensbench_engine::global();
+        if doc == 0 {
+            return g.clone();
+        }
+        let mut d = DOCS.lock_ok();
+        if let Some((_, e)) = d.iter().find(|x| x.0 == doc) {
+            return e.clone();
+        }
+        let e = Arc::new(lensbench_engine::Session::with_scope(
+            g.files().clone(),
+            g.scope().clone(),
+        ));
+        d.push((doc, e.clone()));
+        e
+    }
+
+    /// 閉じた文書の場を捨てる（共通の場は残る）
+    fn close(docs: &[u64]) {
+        DOCS.lock_ok().retain(|x| !docs.contains(&x.0));
     }
 
     /// 見張りのスレッドから: 要求 id を回していれば、解析に途中でやめるよう頼む
@@ -1005,26 +1043,31 @@ pub mod entry {
     }
 
     /// 見張りのスレッドから: 要求 id を回していれば、最適化（what = "optimize"）・公差（"tolerance"）・
-    /// 差し替え探索（"swap"）を止める（そこまでの結果を返す）
+    /// 差し替え探索（"swap"）を止める（そこまでの結果を返す）。止めるのはその要求の文書の場のものだけ
     pub fn stop(id: u32, what: &str) {
         let c = cur();
         if c.0 != id || id == 0 {
             return;
         }
+        let e = engine(c.2);
         match what {
-            "optimize" => engine().optimize_cancel(),
-            "tolerance" => engine().tolerance_cancel(),
-            "swap" => engine().swap_cancel(),
+            "optimize" => e.optimize_cancel(),
+            "tolerance" => e.tolerance_cancel(),
+            "swap" => e.swap_cancel(),
             _ => {}
         }
     }
 
-    /// 見張りのスレッドから: 最適化・公差・差し替え探索の進み具合（[`super::progress`] の形の JSON）
+    /// 見張りのスレッドから: 回している要求の文書の、最適化・公差・差し替え探索の進み具合（[`super::progress`] の形の
+    /// JSON に、どの文書かの "doc"）
     pub fn progress() -> String {
+        let doc = cur().2;
+        let e = engine(doc);
         serde_json::json!({
-            "optimize": engine().optimize_progress(),
-            "tolerance": engine().tolerance_progress(),
-            "swap": engine().swap_progress(),
+            "doc": doc,
+            "optimize": e.optimize_progress(),
+            "tolerance": e.tolerance_progress(),
+            "swap": e.swap_progress(),
             "analysis": super::progress::analysis_here(),
         })
         .to_string()
@@ -1045,10 +1088,12 @@ pub mod entry {
             }
         };
         let main = KIND.with(Cell::get) == Kind::Main.code();
+        close(&q.close);
+        let e = engine(q.doc);
         // この要求の中断の印（見張りは番号が合うときだけ印を立てる）
         let token = main.then(CancelToken::new);
         if main {
-            *cur() = (q.id, token.clone());
+            *cur() = (q.id, token.clone(), q.doc);
         }
         // 画面の側で変わったファイルを当ててから回す（当てた分は返さない）
         for (p, b) in q.files {
@@ -1062,7 +1107,7 @@ pub mod entry {
             // Web Worker の外へは JSON で渡す
             // 主の Worker の要求は解析の進み具合を見張りへ出す（[`super::progress::watch`]）
             let r = lensbench_core::par::with_cancel(token.as_ref(), || {
-                let f = || call(engine(), c, q.threads);
+                let f = || call(&e, c, q.threads);
                 if main {
                     super::progress::watch(None, f)
                 } else {
@@ -1078,7 +1123,7 @@ pub mod entry {
         }
         let ms = t0.elapsed().as_secs_f64() * 1e3;
         if main {
-            *cur() = (0, None);
+            *cur() = (0, None, 0);
         }
         let files = sync::changes_since(seq)
             .into_iter()
@@ -1101,375 +1146,11 @@ pub(crate) fn set_sync_base(seq: u64) {
     remote::BASE.with(|b| b.set(Some(seq)));
 }
 
-/// 画面の側: Web Worker（`worker.js`、中は同じ wasm）に要求を 1 つずつ渡す
+/// 画面の側: Web Worker（`worker.js`、中は同じ wasm）に要求を 1 つずつ渡す。同じ種類（[`Kind`]）の Worker は
+/// GUI の文書で 1 つの Web Worker を分け合い、文書ごとの要求の列から順番に渡す（中は文書ごとに場を持つ、
+/// [`super::entry`]。Web Worker を文書ごとに増やすと wasm のメモリが文書の数だけ要る）
 #[cfg(target_arch = "wasm32")]
-mod remote {
-    use super::*;
-    use crate::wire::{Request, Response};
-    use lensbench_core::vfs::sync;
-    use std::cell::RefCell;
-    use std::collections::{HashMap, VecDeque};
-    use std::rc::Rc;
-    use wasm_bindgen::prelude::*;
-    use wasm_bindgen::JsCast;
-
-    type Inbox = Rc<RefCell<VecDeque<Result<Vec<u8>, String>>>>;
-
-    thread_local! {
-        /// [`super::set_sync_base`]
-        pub static BASE: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
-        /// 計算の Web Worker（serve と同じ要求を受ける方）の見張りのスレッドへの口（スレッドありの版だけ）
-        pub static MONITOR: RefCell<Option<Monitor>> = const { RefCell::new(None) };
-        /// 見張りから受け取った進み具合（{"optimize", "tolerance", "swap"}）
-        pub static PROGRESS: RefCell<Value> = const { RefCell::new(Value::Null) };
-        /// 回している要求の番号（0 は無し）
-        static RUNNING: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-    }
-
-    /// 見張りのスレッド（`monitor.js`）への口
-    pub(super) struct Monitor {
-        port: web_sys::MessagePort,
-        _on_message: Closure<dyn FnMut(web_sys::MessageEvent)>,
-        /// 最後に進み具合を訊いた時刻 [ms]
-        asked: f64,
-    }
-
-    fn now_ms() -> f64 {
-        js_sys::Date::now()
-    }
-
-    /// 見張りに渡す（{"cancel": id} など）
-    fn tell(v: Value) {
-        MONITOR.with(|m| {
-            if let Some(m) = &*m.borrow() {
-                let o = js_sys::JSON::parse(&v.to_string()).unwrap_or(JsValue::NULL);
-                let _ = m.port.post_message(&o);
-            }
-        });
-    }
-
-    /// [`super::progress::stop`]
-    pub(super) fn stop(what: &str) {
-        let id = RUNNING.with(|r| r.get());
-        if id != 0 {
-            tell(serde_json::json!({ "stop": what, "id": id }));
-        }
-    }
-
-    /// 見張りの口を受け取る（計算の Web Worker が {monitor: MessagePort} を送ってくる）
-    fn set_monitor(port: web_sys::MessagePort, repaint: Rc<dyn Fn()>) {
-        let on_message = Closure::<dyn FnMut(_)>::new(move |e: web_sys::MessageEvent| {
-            if let Some(s) = e.data().as_string() {
-                let v: Value = serde_json::from_str(&s).unwrap_or(Value::Null);
-                // 要求が終わった後に届いた古い進み具合は捨てる
-                if RUNNING.with(|r| r.get()) != 0 {
-                    PROGRESS.with(|p| *p.borrow_mut() = v);
-                    repaint();
-                }
-            }
-        });
-        port.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
-        MONITOR.with(|m| {
-            *m.borrow_mut() = Some(Monitor {
-                port,
-                _on_message: on_message,
-                asked: 0.0,
-            })
-        });
-    }
-
-    /// 動いている Web Worker
-    struct Live {
-        w: web_sys::Worker,
-        _on_message: Closure<dyn FnMut(web_sys::MessageEvent)>,
-        _on_error: Closure<dyn FnMut(web_sys::Event)>,
-    }
-
-    impl Drop for Live {
-        fn drop(&mut self) {
-            self.w.terminate();
-        }
-    }
-
-    pub(super) struct Remote {
-        kind: Kind,
-        threads: Option<usize>,
-        jobs: Receiver<Job>,
-        done: Sender<Done>,
-        repaint: Rc<dyn Fn()>,
-        live: Option<Live>,
-        inbox: Inbox,
-        /// 渡して、結果を待っている要求とその番号
-        inflight: Option<Job>,
-        inflight_id: u32,
-        next_id: u32,
-        /// この版より後の置き場の変更を、次の要求と一緒に渡す
-        seq: u64,
-        /// Web Worker から受け取って当てたファイル（パス → 当てた版）。送り返さない
-        echo: HashMap<String, u64>,
-    }
-
-    impl Remote {
-        pub(super) fn new(
-            kind: Kind,
-            threads: Option<usize>,
-            jobs: Receiver<Job>,
-            done: Sender<Done>,
-            repaint: Box<dyn Fn()>,
-        ) -> Remote {
-            let mut r = Remote {
-                kind,
-                threads,
-                jobs,
-                done,
-                // 元のタブが裏に回っていても、結果を受けて別の窓のパネルを描き直す
-                repaint: Rc::new(move || {
-                    repaint();
-                    crate::web_bg::kick();
-                }),
-                live: None,
-                inbox: Rc::default(),
-                inflight: None,
-                inflight_id: 0,
-                next_id: 0,
-                seq: BASE.with(|b| b.get()).unwrap_or_else(sync::seq),
-                echo: HashMap::new(),
-            };
-            r.spawn();
-            r
-        }
-
-        /// 次のフレームを描かせる（そこで pump が待っている要求を Web Worker に渡す）
-        pub(super) fn wake(&self) {
-            (self.repaint)();
-        }
-
-        /// Web Worker を作る（中の wasm は見本のファイルだけを持って始まる）
-        fn spawn(&mut self) {
-            self.live = None;
-            self.inbox.borrow_mut().clear();
-            let opts = web_sys::WorkerOptions::new();
-            opts.set_type(web_sys::WorkerType::Module);
-            // ページ（index.html）が globalThis.lensbenchWorker に URL を置く（スレッドありの版は worker.js?mt）
-            let url = js_sys::Reflect::get(&js_sys::global(), &"lensbenchWorker".into())
-                .ok()
-                .and_then(|v| v.as_string())
-                .unwrap_or_else(|| "worker.js".into());
-            let w = match web_sys::Worker::new_with_options(&url, &opts) {
-                Ok(w) => w,
-                Err(e) => {
-                    self.inbox.borrow_mut().push_back(Err(crate::i18n::trf(
-                        "Cannot start the Web Worker: {}",
-                        &[&format!("{e:?}")],
-                    )));
-                    return;
-                }
-            };
-            let (inbox, repaint) = (self.inbox.clone(), self.repaint.clone());
-            let rp = self.repaint.clone();
-            let on_message = Closure::<dyn FnMut(_)>::new(move |e: web_sys::MessageEvent| {
-                let d = e.data();
-                // 見張りのスレッドの口（スレッドありの版の、serve と同じ要求を受ける Worker だけが送る）
-                if let Some(p) = js_sys::Reflect::get(&d, &"monitor".into())
-                    .ok()
-                    .and_then(|p| p.dyn_into::<web_sys::MessagePort>().ok())
-                {
-                    set_monitor(p, rp.clone());
-                    return;
-                }
-                let x = match d.dyn_ref::<js_sys::Uint8Array>() {
-                    Some(a) => Ok(a.to_vec()),
-                    None => Err(js_sys::Reflect::get(&d, &"error".into())
-                        .ok()
-                        .and_then(|v| v.as_string())
-                        .unwrap_or_else(|| format!("{d:?}"))),
-                };
-                inbox.borrow_mut().push_back(x);
-                repaint();
-            });
-            let (inbox, repaint) = (self.inbox.clone(), self.repaint.clone());
-            let on_error = Closure::<dyn FnMut(_)>::new(move |e: web_sys::Event| {
-                let m = e
-                    .dyn_ref::<web_sys::ErrorEvent>()
-                    .map(|e| e.message())
-                    .unwrap_or_else(|| crate::i18n::tr("Web Worker error").into());
-                inbox.borrow_mut().push_back(Err(m));
-                repaint();
-            });
-            w.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
-            w.set_onerror(Some(on_error.as_ref().unchecked_ref()));
-            // 誤りの文の言語も渡す（Worker は GUI の言語の設定を知らない）
-            let lang = if lensbench_core::i18n::is_ja() {
-                LANG_JA
-            } else {
-                0
-            };
-            let _ = w.post_message(&JsValue::from(self.kind.code() | lang));
-            self.live = Some(Live {
-                w,
-                _on_message: on_message,
-                _on_error: on_error,
-            });
-        }
-
-        /// 結果を受け取り、空いていれば次の要求を渡す。`gen` は今の世代（古い解析は渡さない）
-        pub(super) fn pump(&mut self, gen: u64) {
-            // 今ある分だけ（作り直しのエラーは次のフレームで）
-            let msgs: Vec<_> = self.inbox.borrow_mut().drain(..).collect();
-            for m in msgs {
-                self.receive(m);
-            }
-            // 回している間は見張りに進み具合を訊く（0.2 秒ごと）
-            if matches!(self.kind, Kind::Main) && self.inflight.is_some() {
-                let ask = MONITOR.with(|m| {
-                    let mut m = m.borrow_mut();
-                    let m = m.as_mut()?;
-                    let t = now_ms();
-                    (t - m.asked >= 200.0).then(|| m.asked = t)
-                });
-                if ask.is_some() {
-                    tell(serde_json::json!({ "progress": 1 }));
-                }
-            }
-            while self.inflight.is_none() {
-                let Ok(j) = self.jobs.try_recv() else { break };
-                if j.tag.skippable() && j.gen != gen {
-                    let _ = self.done.send(Done {
-                        tag: j.tag,
-                        replies: Vec::new(),
-                        ms: 0.0,
-                        skipped: true,
-                        gen: j.gen,
-                    });
-                    continue;
-                }
-                self.post(j);
-            }
-        }
-
-        fn post(&mut self, j: Job) {
-            // 止まった後は、次の要求のときに作り直す（要求ごとに 1 回だけ。作れ続けなくても回り続けない）
-            if self.live.is_none() {
-                self.spawn();
-            }
-            let Some(live) = &self.live else {
-                // 作れなかった（エラーは inbox にある）
-                self.inflight = Some(j);
-                return;
-            };
-            let now = sync::seq();
-            let files = sync::changes_since(self.seq)
-                .into_iter()
-                .filter(|(p, _, v)| self.echo.get(p) != Some(v))
-                .map(|(p, b, _)| (p, b))
-                .collect();
-            self.seq = now;
-            self.echo.clear();
-            self.next_id = self.next_id.wrapping_add(1).max(1);
-            self.inflight_id = self.next_id;
-            if matches!(self.kind, Kind::Main) {
-                RUNNING.with(|r| r.set(self.next_id));
-            }
-            let b = Request {
-                id: self.next_id,
-                threads: self.threads,
-                calls: j.calls.clone(),
-                files,
-            }
-            .encode();
-            let a = js_sys::Uint8Array::from(&b[..]);
-            if let Err(e) = live
-                .w
-                .post_message_with_transfer(&a, &js_sys::Array::of1(&a.buffer()))
-            {
-                self.inbox.borrow_mut().push_back(Err(crate::i18n::trf(
-                    "Cannot send to the Web Worker: {}",
-                    &[&format!("{e:?}")],
-                )));
-            }
-            self.inflight = Some(j);
-        }
-
-        /// 回している解析に途中でやめるよう、見張りに頼む（解析でない要求は止めない）
-        pub(super) fn cancel_running(&self) {
-            if self.inflight.as_ref().is_some_and(|j| j.tag.skippable()) {
-                tell(serde_json::json!({ "cancel": self.inflight_id }));
-            }
-        }
-
-        fn receive(&mut self, msg: Result<Vec<u8>, String>) {
-            let resp = msg.and_then(|b| Response::decode(&b));
-            // 待っている要求の返事でないもの（エラーで先に片づけた要求の遅れた返事など）は捨てる
-            if let Ok(r) = &resp {
-                if r.id != 0 && (self.inflight.is_none() || r.id != self.inflight_id) {
-                    return;
-                }
-            }
-            if matches!(self.kind, Kind::Main) {
-                RUNNING.with(|r| r.set(0));
-                PROGRESS.with(|p| *p.borrow_mut() = Value::Null);
-            }
-            let Some(j) = self.inflight.take() else {
-                // 要求を待っていないときのエラー（起動の失敗など）: 止めて、次の要求で作り直す
-                if let Err(e) = resp {
-                    web_sys::console::error_1(&e.into());
-                    self.stop();
-                }
-                return;
-            };
-            let (results, ms) = match resp {
-                Ok(r) => {
-                    for (p, b) in r.files {
-                        let v = sync::apply(&p, b);
-                        self.echo.insert(p, v);
-                    }
-                    (r.results, r.ms)
-                }
-                Err(e) => {
-                    // 計算の側が止まった（panic など）。系は失われるので、次の要求で作り直す
-                    self.stop();
-                    (
-                        vec![Err(crate::i18n::trf(
-                            "Computation stopped (reopen the system): {}",
-                            &[&e],
-                        )
-                        .into())],
-                        0.0,
-                    )
-                }
-            };
-            let replies = j
-                .calls
-                .into_iter()
-                .zip(results)
-                .map(|(call, result)| Reply {
-                    method: call.method().to_string(),
-                    call,
-                    result,
-                    typed: None,
-                })
-                .collect();
-            let _ = self.done.send(Done {
-                tag: j.tag,
-                replies,
-                ms,
-                skipped: false,
-                gen: j.gen,
-            });
-        }
-
-        /// Web Worker を止める（次の要求で作り直し、置き場は全部写し直す）
-        fn stop(&mut self) {
-            if matches!(self.kind, Kind::Main) {
-                MONITOR.with(|m| *m.borrow_mut() = None);
-                RUNNING.with(|r| r.set(0));
-            }
-            self.live = None;
-            self.seq = 0;
-            self.echo.clear();
-        }
-    }
-}
+mod remote;
 
 #[cfg(test)]
 #[path = "worker_tests.rs"]

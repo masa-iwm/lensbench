@@ -229,8 +229,8 @@ impl Core {
     /// 長い計算のパネル kind の今の進み具合（[`crate::worker::progress`] の値の JSON。窓では写し）
     pub(super) fn tool_progress(&self, kind: &Kind) -> Value {
         use crate::worker::progress;
-        if self.popup_doc.copies.follower {
-            return self.popup_doc.copies.recv.tool.progress.clone();
+        if self.d.popup_doc.copies.follower {
+            return self.d.popup_doc.copies.recv.tool.progress.clone();
         }
         let v = match kind {
             Kind::Optimize if self.d.p.opt.running => {

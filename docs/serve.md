@@ -70,7 +70,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `progress` | | 処理している要求を待たずに答える。`running`（要求を処理しているか）・`optimize`（反復ごとの評価関数の値）・`tolerance`・`swap`（(終えた数, 全体の数)）。走っていなければ null |
 | `cancel` | | 処理している要求（読むだけの要求が並行に回っていれば、その全部）に途中でやめるよう頼む（待たずに答える。頼んだ要求があれば true）。解析は「中断した」のエラーで返る。最適化・公差・差し替え探索は止まらないことがあるので `stop` で止める |
 | `stop` | `what`（`optimize`・`tolerance`・`swap`） | 最適化・公差・差し替え探索を止め、そこまでの結果を返させる（待たずに答える） |
-| `gui_open` | `panel`（任意。パネルの名前） | `serve --gui` の GUI の窓を前に出す（`panel` を与えればそのパネルも）。待たずに答える（true）。下の「GUI の窓に出す（--gui）」。知らないパネルはエラー（-32602）、GUI が無いとき（ふつうの `lensbench serve`）もエラー |
+| `gui_open` | `panel`（任意。パネルの名前）・`doc`（任意。文書） | `serve --gui` の GUI の窓を前に出す（`doc` を与えればその文書のタブに、`panel` を与えればそのパネルも）。待たずに答える（true）。下の「GUI の窓に出す（--gui）」。知らないパネルはエラー（-32602）、GUI が無いとき（ふつうの `lensbench serve`）もエラー |
 | `doc_open` | 任意で `load` と同じ params | 新しい文書を作って id（`doc`）を返す。`load` の params を与えれば読み込み、その結果が `loaded`（無ければ null）。読めなければ文書は作らない。下の「文書を複数開く」 |
 | `doc_close` | `doc` | 文書を閉じる（処理している要求に中断を頼み、作業のファイルを消す）。`closed`。既定の文書・閉じた id はエラー（-32602） |
 | `doc_list` | | 開いている文書 `docs`（`doc`・`default`（既定の文書か）・`file`（読み込んだファイル、無ければ null）・`rev`（版）・`running`（要求を処理しているか）） |
@@ -344,6 +344,9 @@ lb.gui_open(panel="spot")      # 窓を前に出し、スポットのパネル�
 - `gui_open` の `panel` は解析でないパネルの名前（`system`・`catalog`・`layout`・`settings`・`lens data`・`multi configuration`・
   `optimize`・`swap`・`tolerance`・`zoom`・`history`。大文字小文字は問わない）か、解析の名前（`spot` など、拡張の解析も）。
   1 枚だけのパネルはあれば表に出し、解析は同じ解析のパネルがあればそれを、無ければ足す
+- 文書（`doc_open`）を開くと窓にその文書のタブが増えて同じシステムを開き、`doc_close` で閉じるとタブも閉じる。`gui_open` の `doc`
+  （`"default"` は既定の文書）でそのタブにする（窓で閉じたタブも出し直す）。窓で閉じたタブは serve の文書を閉じない。
+  窓で新しく作ったタブは serve の文書の表に入らない
 - 窓を閉じると serve も終わる。serve が誤りで終わると窓も閉じる。`lensbench serve --gui` を止めると窓も閉じる
 - `--allow-remote`・`--root` とは使えない（窓は利用者のファイルを読み書きするので、要求のファイルを制限できない）
 - 窓で組合せを変えて組み直すと、serve の段にも `{"gui": 段の名前}` で積む。serve の `undo` で戻すと窓が追う（窓の段には「serve から」で積む）。
@@ -368,7 +371,7 @@ lb.gui_open(panel="spot")      # 窓を前に出し、スポットのパネル�
   長い要求（`optimize`・`tolerance`・`swap`・`zoom`）が別の文書で同時に回るときは、始めたときに回っている長い要求の数で上限を割った分をその要求の上限にする
   （2 つなら半分ずつ。先に始めた要求の上限は変えない）
 - 要求で与えたパスの扱い（`--root`・`--allow-remote`）と計算の既定は既定の文書と同じ
-- `gui_open`（`--gui`）・`--http` の窓が見るのは既定の文書だけ（`gui_open` に既定でない `doc` を与えるとエラー）
+- `--gui` の窓は文書ごとにタブを出す（下の「GUI の窓に出す（--gui）」）。`--http` の窓が見るのは既定の文書だけ
 - `shutdown` は全部の文書の作業のファイルを消す
 
 ### パイプ

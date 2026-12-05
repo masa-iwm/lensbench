@@ -8,7 +8,7 @@ pub(crate) fn optimize(w: &super::Worker) -> Option<Vec<f64>> {
     #[cfg(not(target_arch = "wasm32"))]
     return w.engine().optimize_progress();
     #[cfg(target_arch = "wasm32")]
-    super::remote::PROGRESS.with(|p| serde_json::from_value(p.borrow()["optimize"].clone()).ok())
+    super::remote::progress(w, "optimize").and_then(|v| serde_json::from_value(v).ok())
 }
 
 /// 公差の（終えた数、全体の数）
@@ -17,7 +17,7 @@ pub(crate) fn tolerance(w: &super::Worker) -> Option<(usize, usize)> {
     #[cfg(not(target_arch = "wasm32"))]
     return w.engine().tolerance_progress();
     #[cfg(target_arch = "wasm32")]
-    super::remote::PROGRESS.with(|p| serde_json::from_value(p.borrow()["tolerance"].clone()).ok())
+    super::remote::progress(w, "tolerance").and_then(|v| serde_json::from_value(v).ok())
 }
 
 /// 差し替え探索の（終えた数、全体の数）
@@ -26,7 +26,7 @@ pub(crate) fn swap(w: &super::Worker) -> Option<(usize, usize)> {
     #[cfg(not(target_arch = "wasm32"))]
     return w.engine().swap_progress();
     #[cfg(target_arch = "wasm32")]
-    super::remote::PROGRESS.with(|p| serde_json::from_value(p.borrow()["swap"].clone()).ok())
+    super::remote::progress(w, "swap").and_then(|v| serde_json::from_value(v).ok())
 }
 
 /// 回している解析の進み具合（解析が知らせる段: 視野 × 波長など。[`lensbench_core::par::with_steps`]）
@@ -102,13 +102,15 @@ pub(crate) fn analysis_here() -> Vec<Analysis> {
         .collect()
 }
 
-/// 回している解析の進み具合（走っていない・まだ知らせが無ければ空）
-pub(crate) fn analysis() -> Vec<Analysis> {
+/// 回している解析の進み具合（走っていない・まだ知らせが無ければ空）。Web 版は w の文書で回しているものだけ
+#[cfg_attr(not(target_arch = "wasm32"), allow(unused_variables))]
+pub(crate) fn analysis(w: &super::Worker) -> Vec<Analysis> {
     #[cfg(not(target_arch = "wasm32"))]
     return analysis_here();
     #[cfg(target_arch = "wasm32")]
-    super::remote::PROGRESS
-        .with(|p| serde_json::from_value(p.borrow()["analysis"].clone()).unwrap_or_default())
+    super::remote::progress(w, "analysis")
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default()
 }
 
 /// 最適化（"optimize"）・公差（"tolerance"）・差し替え探索（"swap"）を止める（そこまでの結果を返す）
@@ -122,7 +124,7 @@ pub(crate) fn stop(w: &super::Worker, what: &str) {
         _ => {}
     }
     #[cfg(target_arch = "wasm32")]
-    super::remote::stop(what);
+    super::remote::stop(w, what);
 }
 
 #[cfg(test)]
@@ -148,7 +150,7 @@ mod tests {
         const A: u64 = u64::MAX - 1;
         const B: u64 = u64::MAX - 2;
         let mine = || -> Vec<Analysis> {
-            analysis()
+            analysis_here()
                 .into_iter()
                 .filter(|p| matches!(p.id, Some(A | B)))
                 .collect()

@@ -78,7 +78,7 @@ impl Core {
             )
             .on_hover_text(tr("Computing…"));
             // 解析の知らせる進み具合（視野 × 波長と残りの見込み）
-            if let Some(t) = progress_text(id) {
+            if let Some(t) = progress_text(&self.d.worker, id) {
                 ui.put(
                     egui::Rect::from_center_size(
                         c + egui::vec2(0.0, 30.0),
@@ -118,7 +118,7 @@ impl Core {
             ui.horizontal(|ui| {
                 ui.spinner();
                 // 解析の知らせる進み具合（視野 × 波長と残りの見込み）
-                if let Some(t) = progress_text(id) {
+                if let Some(t) = progress_text(&self.d.worker, id) {
                     ui.label(RichText::new(t).small().color(weak));
                 }
             });
@@ -300,9 +300,9 @@ pub(super) fn coat_notes(v: &serde_json::Value) -> Vec<String> {
         .collect()
 }
 
-/// パネル id の解析の進み具合の文（Web 版はパネルが分からないので、回している解析のもの）
-fn progress_text(id: u64) -> Option<String> {
-    crate::worker::progress::analysis()
+/// パネル id の解析の進み具合の文（Web 版はパネルが分からないので、文書 w で回している解析のもの）
+fn progress_text(w: &crate::worker::Worker, id: u64) -> Option<String> {
+    crate::worker::progress::analysis(w)
         .into_iter()
         .rfind(|p| p.id.is_none_or(|i| i == id))
         .map(|p| p.text())

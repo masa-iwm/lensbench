@@ -69,7 +69,13 @@ fn refresh_calls_come_back_to_their_tags() {
 
 #[test]
 fn changing_the_system_cancels_and_drops_analyses_but_not_other_jobs() {
-    let mut w = Worker::with_call(Default::default(), Some(1), || {}, true, Kind::Test(fake));
+    let mut w = Worker::with_call(
+        (Default::default(), 0),
+        Some(1),
+        || {},
+        true,
+        Kind::Test(fake),
+    );
     // 回っている解析は中断され、待っていた解析は回らず、どちらも捨てた扱い。系の変更は回る
     w.send_batch(Tag::Analyze(1), vec![Call::json("spin", Value::Null)]);
     w.send_batch(Tag::Analyze(2), vec![Call::json("info", Value::Null)]);

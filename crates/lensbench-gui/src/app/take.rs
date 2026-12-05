@@ -22,7 +22,7 @@ impl Core {
         }
         // 別の窓に写す系（下の行・解析の印は変えない）
         if d.tag == Tag::PopupDoc {
-            return self.popup_doc.take(d);
+            return self.d.popup_doc.take(d);
         }
         if d.tag == Tag::Refresh {
             let n = d.replies.len();
@@ -77,9 +77,9 @@ impl Core {
         // 決める（後ろに付けた読み直しの誤りでは、系は変わっている）
         if changes {
             if d.replies.first().is_some_and(|r| r.result.is_ok()) {
-                self.popup_doc.track(&d);
+                self.d.popup_doc.track(&d);
             } else {
-                self.popup_doc.failed(d.gen());
+                self.d.popup_doc.failed(d.gen());
             }
         }
         if d.error().is_some() {

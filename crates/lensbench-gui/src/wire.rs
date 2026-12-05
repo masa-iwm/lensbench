@@ -16,6 +16,10 @@ pub(crate) struct Request {
     /// 要求の番号（1 から。中断・停止をこの要求に限る、[`crate::worker::entry`]）
     pub id: u32,
     pub threads: Option<usize>,
+    /// どの文書の場で回すか（GUI の文書の番号。計算の Web Worker は文書ごとに場を持つ）
+    pub doc: u64,
+    /// 閉じた文書（回す前にその場を捨てる）
+    pub close: Vec<u64>,
     /// 呼び出し（型の要求は serde の JSON で渡す）
     pub calls: Vec<Call>,
     pub files: Files,
@@ -47,6 +51,9 @@ impl W {
         self.bytes(s.as_bytes());
     }
     fn f64(&mut self, v: f64) {
+        self.0.extend_from_slice(&v.to_le_bytes());
+    }
+    fn u64(&mut self, v: u64) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
     fn files(&mut self, f: &Files) {
@@ -89,6 +96,11 @@ impl<'a> R<'a> {
     fn str(&mut self) -> Result<String, String> {
         String::from_utf8(self.bytes()?).map_err(|e| e.to_string())
     }
+    fn u64(&mut self) -> Result<u64, String> {
+        let mut a = [0u8; 8];
+        a.copy_from_slice(self.take(8)?);
+        Ok(u64::from_le_bytes(a))
+    }
     fn f64(&mut self) -> Result<f64, String> {
         let b = self.take(8)?;
         let mut a = [0u8; 8];
@@ -118,6 +130,11 @@ impl Request {
         let mut w = W::default();
         w.u32(self.id as usize);
         w.u32(self.threads.map_or(0, |t| t + 1));
+        w.u64(self.doc);
+        w.u32(self.close.len());
+        for d in &self.close {
+            w.u64(*d);
+        }
         w.u32(self.calls.len());
         for c in &self.calls {
             w.str(&serde_json::to_string(c).unwrap_or_default());
@@ -130,6 +147,12 @@ impl Request {
         let mut r = R(b);
         let id = r.u32()? as u32;
         let threads = r.u32()?.checked_sub(1);
+        let doc = r.u64()?;
+        let n = r.u32()?;
+        let mut close = Vec::with_capacity(n.min(1 << 16));
+        for _ in 0..n {
+            close.push(r.u64()?);
+        }
         let n = r.u32()?;
         let mut calls = Vec::with_capacity(n.min(1 << 16));
         for _ in 0..n {
@@ -139,6 +162,8 @@ impl Request {
         Ok(Request {
             id,
             threads,
+            doc,
+            close,
             calls,
             files,
         })
@@ -223,6 +248,8 @@ mod tests {
         let q = Request {
             id: 7,
             threads: Some(0),
+            doc: 3,
+            close: vec![1, u64::MAX],
             calls: vec![
                 Call::json("analyze", json!({"cmd": "spot", "x": [1.5, null]})),
                 Call::json("info", Value::Null),
@@ -245,6 +272,8 @@ mod tests {
         let q2 = Request {
             id: 0,
             threads: None,
+            doc: 0,
+            close: vec![],
             calls: vec![],
             files: vec![],
         };

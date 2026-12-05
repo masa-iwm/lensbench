@@ -200,3 +200,85 @@ fn tabs_are_kept_in_the_session() {
     settle_doc(&mut h2, other);
     assert!(h2.state().c.doc_by_id(other).unwrap().sys.summary.is_some());
 }
+
+/// serve --gui: serve の doc_open にタブが追ってそのシステムを開き、gui_open の doc でそのタブにし、doc_close でタブを閉じる
+#[test]
+fn serve_documents_follow_as_tabs() {
+    let _g = serial();
+    let t = lensbench_engine::serve::docs::install(lensbench_engine::global().clone());
+    let mut h = harness(Args {
+        serve: true,
+        ..Args::default()
+    });
+    settle(&mut h);
+    let call = |m: &str, p: Value| t.handle(m, &p, Vec::new(), Some(1));
+    let d1 = call("doc_open", json!({ "file": c0().display().to_string() }))
+        .unwrap()
+        .0["doc"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    settle(&mut h);
+    let app = h.state();
+    assert_eq!(app.c.doc_count(), 2, "{}", app.test_state());
+    assert_eq!(app.c.d.serve_id.as_deref(), Some(d1.as_str()));
+    let id1 = app.c.d.id;
+    settle_doc(&mut h, id1);
+    let app = h.state();
+    assert_eq!(
+        app.c.doc_label(id1).map(|l| l.0).as_deref(),
+        Some("system.zmx")
+    );
+    // gui_open の doc でタブを選ぶ（既定の文書・開いた文書）。無い文書は誤り
+    call("gui_open", json!({ "doc": "default" })).unwrap();
+    settle(&mut h);
+    assert_eq!(h.state().c.d.serve_id.as_deref(), Some("default"));
+    call("gui_open", json!({ "doc": d1, "panel": "History" })).unwrap();
+    settle(&mut h);
+    assert_eq!(h.state().c.d.id, id1);
+    let e = call("gui_open", json!({ "doc": "d999" })).unwrap_err();
+    assert_eq!(e.code, -32602, "{}", e.message);
+    // 利用者が閉じたタブは表が変わっても出し直さず、gui_open の doc で出し直す
+    h.state_mut().c.close_doc_now(id1);
+    let d2 = call("doc_open", json!({})).unwrap().0["doc"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    settle(&mut h);
+    let ids = |h: &Harness<'static, App>| -> Vec<Option<String>> {
+        let c = &h.state().c;
+        std::iter::once(&c.d)
+            .chain(&c.others)
+            .map(|d| d.serve_id.clone())
+            .collect()
+    };
+    assert!(!ids(&h).contains(&Some(d1.clone())), "{:?}", ids(&h));
+    assert!(ids(&h).contains(&Some(d2.clone())), "{:?}", ids(&h));
+    call("gui_open", json!({ "doc": d1 })).unwrap();
+    settle(&mut h);
+    assert_eq!(h.state().c.d.serve_id.as_deref(), Some(d1.as_str()));
+    // serve で閉じた文書のタブは閉じる
+    call("doc_close", json!({ "doc": d1 })).unwrap();
+    call("doc_close", json!({ "doc": d2 })).unwrap();
+    settle(&mut h);
+    assert_eq!(ids(&h), vec![Some("default".to_string())]);
+    lensbench_engine::session::global().set_gui(None);
+}
+
+/// 保存先の無い（無題の）タブでも、組合せを作ってから閉じるときは確かめる（タブは閉じると戻せない）
+#[test]
+fn closing_an_untitled_tab_with_a_combination_asks() {
+    let _g = serial();
+    let mut h = harness(Args::default());
+    doc_act(&mut h, DocAct::New);
+    let id = h.state().c.d.id;
+    click(&mut h, "+ Add a surface");
+    settle(&mut h);
+    let app = h.state();
+    assert!(app.c.d.loc.saved_combo.is_none());
+    assert!(app.c.doc_label(id).is_some_and(|l| l.1));
+    doc_act(&mut h, DocAct::Close(id));
+    let app = h.state();
+    assert_eq!(app.c.closing_doc, Some(id), "{}", app.test_state());
+    assert!(app.c.doc_by_id(id).is_some());
+}

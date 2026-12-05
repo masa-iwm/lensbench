@@ -334,7 +334,7 @@ pub fn serve(
     // プロセスで共通の場（同じプロセスの GUI（serve --gui）も同じ系を見る）
     let sess: &'static Session = crate::init_global(files)?;
     // 文書の表（既定の文書は共通の場。doc_open の文書はこの表だけが持つ）
-    let docs: &'static docs::Docs = Box::leak(Box::new(docs::Docs::new(crate::global().clone())));
+    let docs: &'static docs::Docs = docs::install(crate::global().clone());
     let _ = SHM_OK.set(!a.allow_remote);
     let limit = a.max_request_bytes;
     if let Some(f) = &a.file {
