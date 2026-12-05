@@ -742,17 +742,14 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             if let (Some(p), Some(v)) = (&a.c.save, to_save.value(&out)) {
                 save_value(p, v).map_err(AppError::io)?;
             }
+            // 比べる相手: 同じ読み方・同じ設定で相手の系でも計算する
+            let other = analysis_cmd::run_other(&*def, &a, load)?;
             if let Some(p) = &a.plot {
-                analysis_cmd::write_plot(&*def, &s, &out, p)?;
+                let o = other.as_ref().map(|(s, v, n)| (s, v, n.as_str()));
+                analysis_cmd::write_plot(&*def, &s, &out, o, p)?;
             }
             // 注意は結果の warnings・notes にも入る。コマンドラインでは標準エラーにも出す（serve は serve_analyze を通る）
-            for k in ["warnings", "notes"] {
-                for w in out[k].as_array().into_iter().flatten() {
-                    if let Some(w) = w.as_str() {
-                        eprintln!("{}", lensbench_core::i18n::warning(w));
-                    }
-                }
-            }
+            let out = analysis_cmd::say_and_merge(out, other.as_ref());
             (a.c.json, out)
         }
         Cmd::Zoom(a) => (a.json, search_cmd::zoom(&a)?),

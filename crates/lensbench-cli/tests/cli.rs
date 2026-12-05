@@ -1774,3 +1774,58 @@ fn tolerance_zmx_rows() {
     ]);
     assert!(!ok && err.contains("--zmx-tol needs a .zmx file"), "{err}");
 }
+
+/// --compare: 相手の系でも同じ設定で計算し、結果の JSON に相手の値（_other）と差（_diff = 今 − 相手）を並べる。--plot は
+/// 相手を重ね、色の図は相手と差の見方を足す
+#[test]
+fn compare_puts_the_other_and_the_difference() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let dir = std::env::temp_dir().join(format!("lensbench-compare-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // A0 の 1 面の厚さを変えた系（.zmx は UTF-16LE）
+    let b = std::fs::read(format!("{root}/{ZMX}")).unwrap();
+    let u: Vec<u16> = b[2..]
+        .chunks(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    let text = String::from_utf16_lossy(&u).replace("DISZ 5.7999999999999998", "DISZ 4.5");
+    let other = dir.join("b.zmx");
+    std::fs::write(&other, text).unwrap();
+    let other = other.display().to_string();
+    let g = ["--glass-dir", "tests/glass"];
+    let (ok, out, err) = run(&[&["zernike", ZMX, "--json", "--compare", &other], &g[..]].concat());
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["compare"]["with"], "b.zmx");
+    let r = &v["zernike"][0];
+    let (a, o, d) = (&r["coef"], &r["coef_other"], &r["coef_diff"]);
+    let n = a.as_array().unwrap().len();
+    assert!(n > 0);
+    for k in 0..n {
+        let want = a[k].as_f64().unwrap() - o[k].as_f64().unwrap();
+        assert!((d[k].as_f64().unwrap() - want).abs() < 1e-12);
+    }
+    assert!(r["rms_fit_diff"].as_f64().unwrap().abs() > 0.0);
+    // 相手が無ければ今まで通り
+    let (ok, plain, _) = run(&[&["zernike", ZMX, "--json"], &g[..]].concat());
+    assert!(ok);
+    let p: serde_json::Value = serde_json::from_str(&plain).unwrap();
+    assert!(p.get("compare").is_none() && p["zernike"][0].get("coef_diff").is_none());
+    // 図: 波面は視野ごとに今・相手・差
+    let f = dir.join("wf.svg").display().to_string();
+    let (ok, _, err) = run(&[
+        &["wavefront", ZMX, "--compare", &other, "--plot", &f],
+        &g[..],
+    ]
+    .concat());
+    assert!(ok, "{err}");
+    let svg = std::fs::read_to_string(&f).unwrap();
+    assert!(
+        svg.contains("difference from b.zmx") && svg.contains("Δ Wavefront"),
+        "{svg}"
+    );
+    // 読めない相手は誤り
+    let (ok, _, err) = run(&[&["zernike", ZMX, "--compare", "nope.zmx"], &g[..]].concat());
+    assert!(!ok && err.contains("nope.zmx"), "{err}");
+    std::fs::remove_dir_all(&dir).ok();
+}

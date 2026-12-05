@@ -19,6 +19,8 @@ pub struct AnalysisCmd {
     pub params: Value,
     /// 図を書き出すファイル（--plot、.svg）
     pub plot: Option<PathBuf>,
+    /// 比べる相手の系のファイル（--compare。同じ設定で計算し、結果の JSON に相手の値と差を並べ、図に重ねる）
+    pub compare: Option<PathBuf>,
 }
 
 fn leak(s: String) -> &'static str {
@@ -113,6 +115,24 @@ const PARAMS_FILE: &str = "--params-file";
 /// 図の書き出しの旗の id（[`PARAMS_FILE`] と同じく設定の鍵と重ならない形）
 const PLOT: &str = "--plot";
 
+/// 比べる相手の旗の id
+const COMPARE: &str = "--compare";
+
+/// 比べる相手の系を与える旗（どの解析にも）
+fn compare_arg() -> Arg {
+    Arg::new(COMPARE)
+        .long("compare")
+        .value_name("FILE")
+        .value_parser(clap::value_parser!(PathBuf))
+        .action(ArgAction::Set)
+        .help(
+            "Also run the same analysis on another system file (read with the same --glass-dir, --cfg and so on) \
+             and put its values (key_other) and the difference (key_diff = this - other) next to each value of \
+             the result. With --plot the other result is overlaid on the figure. --save writes this system's \
+             result only",
+        )
+}
+
 /// 図を SVG に書く旗（図の記述を作る解析だけ）
 fn plot_arg() -> Arg {
     Arg::new(PLOT)
@@ -182,7 +202,7 @@ pub fn command(a: &dyn DynAnalysis) -> Command {
     if a.has_figure() {
         c = c.arg(plot_arg());
     }
-    c.arg(params_file_arg())
+    c.arg(compare_arg()).arg(params_file_arg())
 }
 
 fn nums(s: &str, p: &Param) -> lensbench_core::Result<Value> {
@@ -280,25 +300,99 @@ pub fn parse(a: &dyn DynAnalysis, m: &ArgMatches) -> lensbench_core::Result<Anal
         c,
         params: Value::Object(o),
         plot,
+        compare: m.get_one::<PathBuf>(COMPARE).cloned(),
     })
 }
 
-/// 解析の結果 out の図（[`lensbench_analysis::DynAnalysis::figure`]）を SVG に書く（--plot）
+/// 比べる相手の名前（ファイルの名前。凡例・JSON の `compare.with`）
+pub fn compare_name(p: &std::path::Path) -> String {
+    p.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| p.display().to_string())
+}
+
+/// 解析の結果 out の図（[`lensbench_analysis::DynAnalysis::figure`]）を SVG に書く（--plot）。比べる相手
+/// （系・結果・名前）があれば重ねる（[`lensbench_analysis::figure::Figure::overlay`]）
 pub fn write_plot(
     def: &dyn lensbench_analysis::DynAnalysis,
     s: &lensbench_core::System,
     out: &Value,
+    other: Option<(&lensbench_core::System, &Value, &str)>,
     path: &std::path::Path,
 ) -> Result<(), crate::AppError> {
     let name = def.meta().name;
-    let t = lensbench_analysis::Typed::json(name, out.clone());
-    let fx = lensbench_analysis::figure::FigureCx::of(s);
-    let f = def
-        .figure(&t, &fx)
-        .filter(|f| f.has_content())
-        .ok_or_else(|| {
-            crate::AppError::from(format!("--plot: the {name} result has nothing to plot"))
-        })?;
+    let fig = |s: &lensbench_core::System, v: &Value| {
+        let t = lensbench_analysis::Typed::json(name, v.clone());
+        def.figure(&t, &lensbench_analysis::figure::FigureCx::of(s))
+    };
+    let mut f = fig(s, out).filter(|f| f.has_content()).ok_or_else(|| {
+        crate::AppError::from(format!("--plot: the {name} result has nothing to plot"))
+    })?;
+    if let Some((os, ov, with)) = other {
+        if let Some(g) = fig(os, ov) {
+            f = f.overlay(
+                &g,
+                &lensbench_analysis::figure::Overlay::Other(lensbench_analysis::figure::Text::raw(
+                    with,
+                )),
+            );
+        }
+    }
     std::fs::write(path, lensbench_engine::report::figure_svg(&f))
         .map_err(crate::AppError::io_at(path))
+}
+
+/// 比べる相手（--compare）の系・結果・名前: 同じ読み方（系のファイルだけ替える）・同じ設定で計算する
+pub fn run_other(
+    def: &dyn DynAnalysis,
+    a: &AnalysisCmd,
+    load: impl Fn(&Common) -> Result<lensbench_core::System, crate::AppError>,
+) -> Result<Option<(lensbench_core::System, Value, String)>, crate::AppError> {
+    let Some(f) = &a.compare else {
+        return Ok(None);
+    };
+    let c = Common {
+        file: f.clone(),
+        ..a.c.clone()
+    };
+    let s = load(&c)?;
+    let spec = c.spec();
+    let src = lensbench_engine::source::FileSource::new(&spec, None);
+    let cx = lensbench_analysis::Cx {
+        system: &s,
+        source: Some(&src),
+    };
+    let run = || def.run_save(&cx, &a.params, None);
+    let (v, _) = crate::progress::with_analysis(a.c.json, run)
+        .map_err(|x| crate::AppError::from(format!("--compare {}: {x}", f.display())))?;
+    Ok(Some((s, v, compare_name(f))))
+}
+
+/// 結果の注意（warnings・notes）を標準エラーに出し（相手の注意は名前を付けて）、相手があれば相手の値と差を並べた結果
+/// （[`lensbench_analysis::compare::merge`]）
+pub fn say_and_merge(out: Value, other: Option<&(lensbench_core::System, Value, String)>) -> Value {
+    let say = |v: &Value, who: Option<&str>| {
+        for k in ["warnings", "notes"] {
+            for w in v[k]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
+                let w = lensbench_core::i18n::warning(w);
+                match who {
+                    Some(n) => eprintln!("{n}: {w}"),
+                    None => eprintln!("{w}"),
+                }
+            }
+        }
+    };
+    say(&out, None);
+    match other {
+        Some((_, v, n)) => {
+            say(v, Some(n));
+            lensbench_analysis::compare::merge(&out, v, n)
+        }
+        None => out,
+    }
 }

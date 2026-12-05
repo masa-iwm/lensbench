@@ -34,6 +34,18 @@ Windows の exe は CI（windows-latest）の成果物 `lensbench-gui-windows` �
   - スポット図: 図の記述（点の図）に切り替え、相手の点を白抜きで重ねる
   - 表（システムの概要など）と、表・JSON の見方（Zernike 係数など）: 相手の値と差の列を足す（JSON は鍵 `k` の隣に `k_other`・`k_diff`）。
     「写す」「保存」の JSON・CSV にも相手の値と差が入る（図の画像は見えている図）
+- CLI では解析のコマンドの `--compare <FILE>` で同じことができる（[コマンドライン](cli.md)）
+
+**比べる表示に対応した解析**（GUI の比べる相手と CLI の `--compare` で同じ。解析ごとではなく図の種類で決まる）
+
+| 図の種類 | 解析 | 比べる表示 |
+|---|---|---|
+| 折れ線 | mtf・geo-mtf・huygens-mtf・mtf-field・mtf-focus・encircled・line-spread・ray-fan・opd-fan・pupil-fan・field-curvature・longitudinal・lateral-color・focal-shift・rms・relative-illumination・vignetting・zernike-field・gaussian-beam・coating-curve・transmission・transmission-fan・surface-section・1-D の universal-plot など | 相手の曲線を点線・一点鎖線で重ねる（合う曲線だけ） |
+| 色の図 | wavefront・psf・mtf-map・rms-map・surface-mtf・full-field-aberration・surface-map・2-D の universal-plot・interference・pop・pol-pupil-map など | 「相手」と「相手との差」の見方を足す（格子が同じとき）。image-sim（色そのもの）は差なし |
+| 点の図 | spot・footprint | 相手の点を白抜きで重ねる |
+| 表の図 | system-summary の表 | 相手の値と差の列 |
+| 棒 | seidel・zernike（係数の棒）・grid-distortion の棒など | 図には重ねない（表・JSON の差の列で見る） |
+| 図の無い解析・表の見方 | zernike・rays・cardinal・prescription・surface-data・elements など | 表・JSON に相手の値（`_other`）と差（`_diff`）を並べる |
 
 ## システムのパネルと値の変更
 
