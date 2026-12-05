@@ -371,6 +371,10 @@ impl App {
             }
             if !self.c.samples.is_empty() {
                 ui.menu_button(tr("Samples"), |ui| {
+                    // 見本が多く、窓の下を超えた分は送って選ぶ
+                    egui::ScrollArea::vertical()
+                        .max_height(menu_height(ui))
+                        .show(ui, |ui| {
                     // 組合せ・プロジェクト・.zmx の系の間に区切り
                     let group = |f: &str| {
                         if f.contains("/examples/combos/") {
@@ -397,6 +401,7 @@ impl App {
                             *cmd = Some(Msg::OpenFile(PathBuf::from(f)));
                         }
                     }
+                        });
                 });
             }
             ui.menu_button(tr("Recent files"), |ui| {
@@ -679,20 +684,21 @@ impl App {
             ui.separator();
             ui.menu_button(tr("Add analysis"), |ui| {
                 // 解析が多く、低い画面では下が切れるので送れるように
-                let h = (ui.ctx().content_rect().height() - 80.0).max(200.0);
-                egui::ScrollArea::vertical().max_height(h).show(ui, |ui| {
-                    for k in many {
-                        let t = Pane {
-                            id: 0,
-                            kind: k.clone(),
+                egui::ScrollArea::vertical()
+                    .max_height(menu_height(ui))
+                    .show(ui, |ui| {
+                        for k in many {
+                            let t = Pane {
+                                id: 0,
+                                kind: k.clone(),
+                            }
+                            .title();
+                            if ui.button(trf("+ {}", &[&t])).clicked() {
+                                ui.close();
+                                *cmd = Some(Msg::Add(k));
+                            }
                         }
-                        .title();
-                        if ui.button(trf("+ {}", &[&t])).clicked() {
-                            ui.close();
-                            *cmd = Some(Msg::Add(k));
-                        }
-                    }
-                });
+                    });
             });
         });
     }
@@ -836,6 +842,38 @@ impl App {
             ui.label(RichText::new(version()).small().color(weak));
         });
     }
+}
+
+/// 項目の多い一覧を、開いた位置から窓の下までの高さで送れるように描く
+pub(super) fn scroll_list(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
+    egui::ScrollArea::vertical()
+        .max_height(menu_height(ui))
+        .show(ui, body);
+}
+
+/// パネルの「＋」の一覧（種類が多く、窓の下を超えた分は送って選ぶ）。選んだ種類
+pub(super) fn add_list(ui: &mut Ui) -> Option<Kind> {
+    let mut picked = None;
+    scroll_list(ui, |ui| {
+        for k in add_kinds() {
+            let label = Pane {
+                id: 0,
+                kind: k.clone(),
+            }
+            .title();
+            if ui.button(label).clicked() {
+                picked = Some(k);
+                ui.close();
+            }
+        }
+    });
+    picked
+}
+
+/// メニュー・一覧の窓の高さ: 開いた位置から窓の下まで（低すぎる位置でも 200）。項目の多い一覧を ScrollArea で送る
+pub(super) fn menu_height(ui: &Ui) -> f32 {
+    let top = ui.next_widget_position().y;
+    (ui.ctx().content_rect().bottom() - top - 16.0).max(200.0)
 }
 
 /// ファイルの「見本」の一覧: Web 版は置き場に入れたもの（引数）、アプリ版は exe に同梱したもの

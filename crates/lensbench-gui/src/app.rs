@@ -1451,16 +1451,8 @@ impl TabViewer for Viewer<'_> {
     fn add_popup(&mut self, ui: &mut Ui, path: egui_dock::NodePath) {
         let (surface, node) = (path.surface, path.node);
         ui.set_min_width(160.0);
-        for k in add_kinds() {
-            let label = Pane {
-                id: 0,
-                kind: k.clone(),
-            }
-            .title();
-            if ui.button(label).clicked() {
-                self.added.push((surface, node, k));
-                ui.close();
-            }
+        if let Some(k) = menus::add_list(ui) {
+            self.added.push((surface, node, k));
         }
     }
 

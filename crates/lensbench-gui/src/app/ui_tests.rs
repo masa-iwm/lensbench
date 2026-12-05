@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 // ガラスの置き換えの反映（多重構成の材料の行）
 mod glass;
 mod mech_card;
+// 長い一覧の送り
+mod long_lists;
 // serve で変えた組合せを GUI が追う
 mod follow;
 // 操作の通し確認（ポインタとキーだけで押す筋書き）
