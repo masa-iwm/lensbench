@@ -621,3 +621,70 @@ fn focus_moves_the_image_to_the_paraxial_focus() {
     let t = focus(r.join("tests/refs/A0/system.zmx"));
     assert!(t.abs() < 1e-6, "{t}");
 }
+
+/// 組合せを動かしている間は、前回の計算が軽い解析だけを系の世代ごとに 1 回回し、重い解析は止まってから回す
+/// （止まったときに軽い解析をもう一度回さない）
+#[test]
+fn light_analyses_run_while_moving() {
+    let _g = serial();
+    let mut h = harness(a0());
+    settle(&mut h);
+    let app = h.state_mut();
+    let ids: Vec<u64> = app.analyses().into_iter().map(|x| x.0).collect();
+    assert!(ids.len() >= 2, "{ids:?}");
+    // 1 つ目は軽い（1 ms）、ほかは重い（500 ms）ことにする
+    for (k, id) in ids.iter().enumerate() {
+        app.c.d.results.get_mut(id).unwrap().ms = if k == 0 { 1.0 } else { 500.0 };
+    }
+    let sent = |fx: &[msg::Effect]| -> Vec<u64> {
+        fx.iter()
+            .filter_map(|e| match e {
+                msg::Effect::Calc {
+                    tag: Tag::Analyze(x),
+                    ..
+                } => Some(*x),
+                _ => None,
+            })
+            .collect()
+    };
+    app.c.d.sys_gen += 1;
+    app.run_light(false);
+    assert_eq!(sent(&app.c.fx.take()), vec![ids[0]]);
+    // 同じ系では 2 度回さない
+    app.c.d.results.get_mut(&ids[0]).unwrap().inflight = 0;
+    app.run_light(false);
+    assert!(sent(&app.c.fx.take()).is_empty());
+    // 止まったら残り（重いもの）だけ
+    app.run_rest(false);
+    let rest = sent(&app.c.fx.take());
+    assert!(
+        !rest.contains(&ids[0]) && rest.contains(&ids[1]),
+        "{rest:?}"
+    );
+    for id in &ids {
+        app.c.d.results.get_mut(id).unwrap().inflight = 0;
+    }
+}
+
+/// 計測の表示: 系を変えてから届いた結果は、変更から結果までの時間を持つ
+#[test]
+fn results_keep_the_time_after_a_change() {
+    let _g = serial();
+    let mut h = harness(a0());
+    settle(&mut h);
+    h.state_mut().c.s.show_timing = true;
+    h.state_mut().update(Msg::SetParam("1.t".into(), 2.5));
+    settle(&mut h);
+    let app = h.state();
+    let r = app
+        .c
+        .d
+        .results
+        .values()
+        .find(|r| r.value.is_some())
+        .unwrap();
+    let l = r.latency.expect("latency after the change");
+    assert!(l >= r.ms * 0.5 && l < 30_000.0, "{l} {}", r.ms);
+    assert!(super::super::timing::result_line(r).contains("after the change"));
+    assert!(super::super::timing::frame_ms(&h.ctx).is_some());
+}

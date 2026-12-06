@@ -219,7 +219,7 @@ impl Tag {
     }
 
     /// serve の系を変える要求（出す前に、待っている・回っている解析をやめる）
-    fn changes_system(&self) -> bool {
+    pub(crate) fn changes_system(&self) -> bool {
         matches!(self, Tag::Load | Tag::Set | Tag::Undo)
     }
 }

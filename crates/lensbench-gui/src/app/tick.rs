@@ -202,14 +202,20 @@ impl App {
         for p in self.c.browser.cad.take_measure() {
             self.c.draft(Tag::CadMeasure, p);
         }
-        // 組合せを動かしている間は解析を待たせ、系の作り直しとレイアウト図を先に回す
-        let settle = std::time::Duration::from_millis(350);
+        // 組合せを動かしている間は、系の作り直しとレイアウト図と軽い解析を先に回し、重い解析は止まってから
+        let settle = super::timing::SETTLE;
         let moving = self.c.d.loc.file.is_some()
             && self.c.d.combo_edit.is_some_and(|t| t.elapsed() < settle);
-        if moving && self.c.d.rerun.is_some() {
-            ctx.request_repaint_after(settle);
-        } else if let Some(live) = self.c.d.rerun.take() {
-            self.run_all(live);
+        match self.c.d.rerun {
+            Some(live) if moving => {
+                self.run_light(live);
+                ctx.request_repaint_after(settle);
+            }
+            Some(live) => {
+                self.c.d.rerun = None;
+                self.run_rest(live);
+            }
+            None => {}
         }
         self.c.flush_set();
     }

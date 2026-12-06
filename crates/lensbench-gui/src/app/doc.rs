@@ -84,6 +84,8 @@ pub(super) struct Doc {
     /// serve --gui: この文書が出している serve の文書の id（"default"・"d1" など。serve の外から開いた文書は None）
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(super) serve_id: Option<String>,
+    /// 計測と、操作中に先に回した軽い解析
+    pub(super) tm: super::timing::DocTiming,
 }
 
 impl Doc {
@@ -162,6 +164,7 @@ impl Doc {
             sys_gen: 0,
             popup_doc: Default::default(),
             serve_id: None,
+            tm: Default::default(),
         }
     }
 }

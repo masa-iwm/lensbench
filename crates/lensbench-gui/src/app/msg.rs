@@ -280,6 +280,10 @@ impl Core {
         for e in fx {
             match e {
                 Effect::Calc { pool, tag, calls } => {
+                    // 値を変えてから結果までの時間（計測の表示）の起点
+                    if matches!(pool, Pool::Main) && tag.changes_system() {
+                        self.d.tm.edited_at = Some(web_time::Instant::now());
+                    }
                     let w = match pool {
                         Pool::Main => &mut self.d.worker,
                         Pool::Preview => &mut self.d.preview,

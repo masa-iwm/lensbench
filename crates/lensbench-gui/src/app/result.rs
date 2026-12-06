@@ -33,14 +33,24 @@ pub(super) struct AnaRes {
     pub(super) since: Option<web_time::Instant>,
     /// 比べる相手の文書の同じ解析の結果（[`super::compare`]）
     pub(super) cmp: Option<super::compare::CmpRes>,
+    /// 頼んだときより前の系の変更の時刻（結果が来たら [`AnaRes::latency`] に）と、変更から結果までの時間 [ms]
+    pub(super) edit: Option<web_time::Instant>,
+    pub(super) latency: Option<f64>,
+    /// 最後に結果が来た時刻
+    pub(super) done_at: Option<web_time::Instant>,
 }
 
 impl Core {
     /// 解析を頼んだ（返事が来るまで「計算中」）
     pub(super) fn ana_sent(&mut self, id: u64) {
+        let edited = self.d.tm.edited_at;
         let r = self.d.results.entry(id).or_default();
         if r.inflight == 0 {
             r.since = Some(web_time::Instant::now());
+        }
+        // 前の結果の後に系を変えていれば、その変更から測る
+        if r.edit.is_none() {
+            r.edit = edited.filter(|t| r.done_at.is_none_or(|d| *t > d));
         }
         r.inflight += 1;
     }
@@ -125,6 +135,10 @@ impl Core {
                 );
                 ui.set_opacity(0.45);
             }
+        }
+        if self.s.show_timing && r.value.is_some() && r.cmd == cfg.cmd {
+            let t = super::timing::result_line(r);
+            ui.label(RichText::new(t).small().color(weak));
         }
         // 別の解析に切り替えた直後は、前の解析の結果を出さずに計算中だけ（種類の違う表・図は紛れる）
         let Some(v) = r.value.as_ref().filter(|_| r.cmd == cfg.cmd) else {

@@ -853,6 +853,9 @@ impl App {
                     crate::mem_setting::apply(&self.c.s.max_memory);
                 }
             });
+            ui.checkbox(&mut self.c.s.show_timing, tr("Show timings")).on_hover_text(tr(
+                "Show the time to build one frame in the status bar, and on each analysis the computation time and the time from the last change to its result",
+            ));
             ui.separator();
             ui.label(RichText::new(tr("Language")).small().color(weak));
             for l in Lang::ALL {

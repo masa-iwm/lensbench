@@ -96,6 +96,13 @@ impl App {
         {
             ui.ctx().copy_text(version());
         }
+        // 計測の表示: 1 フレームの時間（画面を組む時間。描画は含まない）
+        if self.c.s.show_timing {
+            if let Some(ms) = super::timing::frame_ms(ui.ctx()) {
+                let t = trf("{} ms/frame", &[&format!("{ms:.1}")]);
+                ui.label(RichText::new(t).small().color(weak));
+            }
+        }
         if self.c.font.is_none() && i18n::is_ja() {
             ui.label(
                 RichText::new(tr("No Japanese font found"))

@@ -2389,3 +2389,8 @@ Compare: {}	比べる相手: {}
 Overlay the same analysis of another open document (its curves are dotted)	開いているほかの文書の同じ解析を重ねる（相手の曲線は点線）
 Compare with	比べる相手
 Previous result (this run failed)	前の結果（今回の計算はエラー）
+Show timings	計測を表示
+Show the time to build one frame in the status bar, and on each analysis the computation time and the time from the last change to its result	下の行に 1 フレームを組む時間を、解析のパネルに計算の時間と、最後の変更から結果までの時間を出します
+Computed in {} ms, {} ms after the change	計算 {} ms、変更から {} ms
+Computed in {} ms	計算 {} ms
+{} ms/frame	{} ms/フレーム

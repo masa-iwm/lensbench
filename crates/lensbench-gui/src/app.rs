@@ -32,6 +32,7 @@ mod status;
 mod sys_copy;
 mod thermal_ui;
 mod tick;
+mod timing;
 mod view_plane;
 use doc::Doc;
 use doc_loc::DocLoc;
@@ -116,6 +117,8 @@ pub(crate) struct Settings {
     pub ana_presets: Vec<layout::AnaPreset>,
     /// 解析が使ってよいメモリ（[`lensbench_core::mem::parse`] の形。空なら環境変数 LENSBENCH_MAX_MEMORY、無ければ実メモリの半分）
     pub max_memory: String,
+    /// 計測を表示する（下の行に 1 フレームの時間、解析のパネルに計算と変更から結果までの時間）
+    pub show_timing: bool,
 }
 
 impl Settings {
@@ -170,6 +173,7 @@ impl Default for Settings {
             cad_store: Default::default(),
             ana_presets: Vec::new(),
             max_memory: String::new(),
+            show_timing: false,
         }
     }
 }
@@ -2018,7 +2022,7 @@ impl App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let ctx = &ui.ctx().clone();
+        let (ctx, t0) = (&ui.ctx().clone(), web_time::Instant::now());
         #[cfg(target_arch = "wasm32")]
         if self.calc.is_some() {
             self.calc_frame(ui);
@@ -2038,6 +2042,7 @@ impl eframe::App for App {
         self.tour_frame(ctx);
         self.flush_fx(ctx);
         crate::widgets::soft_kbd::end_frame(ctx);
+        timing::frame_done(ctx, t0);
     }
 
     /// Web 版は設定（最近のファイル・並びなど）をこまめに残す。eframe の Web 版は（0.37 でも）ページを閉じるときに

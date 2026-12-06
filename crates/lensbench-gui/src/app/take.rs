@@ -243,6 +243,8 @@ impl Core {
                     _ => None,
                 };
                 r.ms = ms;
+                r.latency = r.edit.take().map(|t| t.elapsed().as_secs_f64() * 1e3);
+                r.done_at = Some(web_time::Instant::now());
                 r.error = None;
                 r.gen = gen;
                 r.sys_gen = self.d.sys_gen;
