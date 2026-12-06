@@ -243,10 +243,21 @@ fn xform(
     if !lo[0].is_finite() {
         return None;
     }
-    let inner = rect.shrink2(egui::vec2(24.0, 16.0));
-    // 寸法線の分（要素が無ければ要らない）
-    let dim_room = if combo.is_empty() { 0.0 } else { 44.0 };
-    let inner = Rect::from_min_max(inner.min, inner.max - egui::vec2(0.0, dim_room));
+    // 余白と寸法線の分（要素が無ければ 0）。低い図では図に比べて小さく（固定だと内側が無くなり縮尺が極端に小さかった）
+    let pad = egui::vec2(
+        24.0_f32.min(rect.width() * 0.05),
+        16.0_f32.min(rect.height() * 0.08),
+    );
+    let inner = rect.shrink2(pad);
+    let dim_room = if combo.is_empty() {
+        0.0
+    } else {
+        44.0_f32.min(rect.height() * 0.25)
+    };
+    let inner = Rect::from_min_max(
+        inner.min,
+        egui::pos2(inner.max.x, (inner.max.y - dim_room).max(inner.min.y + 1.0)),
+    );
     let w = (hi[0] - lo[0]).max(1e-6);
     let h = (hi[1] - lo[1]).max(1e-6);
     let fit = (inner.width() as f64 / w).min(inner.height() as f64 / h);
@@ -279,6 +290,9 @@ pub(super) struct Body {
 }
 
 /// 要素の印: 名前と、開口・絞りの当たり
+/// これより低い図では要素の名前を選んだ・指した要素だけにする [pt]
+const LOW_FIGURE: f32 = 120.0;
+
 pub(super) struct Mark {
     pub(super) k: usize,
     kind: ElemKind,
@@ -1073,7 +1087,8 @@ fn paint(
             painter.circle_stroke(c, 6.0, Stroke::new(2.0_f32, accent));
         }
     }
-    // 要素: 開口・遮蔽の光を遮る所の太線、名前、選んだ鏡・絞り・開口の丸
+    // 要素: 開口・遮蔽の光を遮る所の太線、名前（低い図では重なるので選んだ・指した要素だけ）、選んだ鏡・絞り・開口の丸
+    let crowded = rect.height() < LOW_FIGURE;
     for m in &sc.marks {
         let col = if m.sel { accent } else { weak };
         for (a, b) in &m.ap {
@@ -1082,7 +1097,9 @@ fn paint(
                 Stroke::new(if m.sel { 3.0_f32 } else { 2.5 }, col),
             );
         }
-        painter.galley(m.label.min, m.galley.clone(), col);
+        if !crowded || m.sel || h.el == Some(m.k) {
+            painter.galley(m.label.min, m.galley.clone(), col);
+        }
         if matches!(
             m.kind,
             ElemKind::Stop | ElemKind::Mirror | ElemKind::Aperture

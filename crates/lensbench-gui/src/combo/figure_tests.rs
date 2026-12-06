@@ -129,6 +129,10 @@ struct Fig {
     view: View,
     d: LayoutData,
     t: f64,
+    /// 画面の大きさ
+    size: egui::Vec2,
+    /// 最後のフレームの縮尺（画素 / mm）と図の内側
+    fit: Option<(f64, Rect)>,
 }
 
 /// 1 フレームの後の画面の上の形（寸法の数字の位置を知るため）
@@ -173,6 +177,8 @@ impl Fig {
             view: View::default(),
             d: LayoutData::parse(&v),
             t: 0.0,
+            size: egui::vec2(900.0, 500.0),
+            fit: None,
         };
         f.frame(Vec::new());
         f
@@ -189,7 +195,7 @@ impl Fig {
             })
             .unwrap_or_default();
         let raw = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(900.0, 500.0))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             time: Some(self.t),
             // egui 0.37 から修飾キーは RawInput の欄でなく出来事で渡す
             events: std::iter::once(egui::Event::ModifiersChanged(modifiers))
@@ -199,6 +205,7 @@ impl Fig {
         };
         let (combo, view, d) = (&mut self.combo, &mut self.view, &self.d);
         let mut shot = None;
+        let mut fit = None;
         let _ = self.ctx.run_ui(raw, |root| {
             egui::CentralPanel::default().show(root, |ui| {
                 let (rect, resp) =
@@ -226,11 +233,13 @@ impl Fig {
                 }
                 let painter = ui.painter_at(rect);
                 let (xf, inner) = xform(ui, rect, &resp, combo, d, view).unwrap();
+                fit = Some((xf.s, inner));
                 shot = Some(Shot {
                     sc: scene(&painter, rect, inner, xf, combo, d, view, accent, accent),
                 });
             });
         });
+        self.fit = fit;
         shot.unwrap()
     }
 
@@ -711,4 +720,19 @@ fn close_labels_do_not_stack() {
     // 重ならなければそのまま
     let far = b.translate(egui::vec2(100.0, 0.0));
     assert_eq!(unstack(far, [a].into_iter(), -14.0, Some(area)), far);
+}
+
+/// 低い図（窓が小さいときのレイアウトのパネル）でも、縮尺は図の大きさに合う（余白と寸法線の分で内側が無くなり、
+/// 縮尺が極端に小さくなっていた）
+#[test]
+fn low_figure_keeps_a_sensible_scale() {
+    let mut f = Fig::new();
+    let (s_big, in_big) = f.fit.unwrap();
+    f.size = egui::vec2(900.0, 70.0);
+    f.frame(Vec::new());
+    let (s, inner) = f.fit.unwrap();
+    assert!(inner.height() >= 20.0, "{inner:?}");
+    // 高さに合わせた縮尺（どちらも高さで決まるので、内側の高さに比例）
+    let want = s_big * f64::from(inner.height() / in_big.height());
+    assert!(s > 0.0 && (s - want).abs() < 0.05 * want, "{s} vs {want}");
 }
