@@ -421,7 +421,7 @@ pub(super) fn work_dir(sess: &Session) -> PathBuf {
     }
 }
 
-/// 作業のフォルダの名前の頭（`lensbench-serve-<PID>-<場の番号>`）
+/// 作業のフォルダの名前の頭（`lensbench-serve-<PID>-<場の番号>`。0.17 までは場の番号の代わりに場のアドレスの 16 進）
 #[cfg(not(target_arch = "wasm32"))]
 const WORK_PREFIX: &str = "lensbench-serve-";
 
@@ -444,7 +444,8 @@ fn sweep_in(root: &std::path::Path) {
             .to_str()
             .and_then(|n| n.strip_prefix(WORK_PREFIX))
             .and_then(|n| n.split_once('-'))
-            .filter(|(_, id)| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+            // 場の番号（10 進）か、前の版の場のアドレス（16 進）
+            .filter(|(_, id)| !id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit()))
             .and_then(|(p, _)| p.parse::<u32>().ok())
         else {
             continue;
@@ -505,13 +506,16 @@ mod sweep_tests {
         let own = root.join(format!("{WORK_PREFIX}{}-0", std::process::id()));
         let alive = root.join(format!("{WORK_PREFIX}1-3"));
         let other = root.join(format!("{WORK_PREFIX}4294967295-x"));
-        for d in [&gone, &own, &alive, &other] {
+        // 前の版の名前（場のアドレスの 16 進）
+        let old = root.join(format!("{WORK_PREFIX}4294967295-7ff60de5cbe0"));
+        let old_alive = root.join(format!("{WORK_PREFIX}1-7ff60de5cbe0"));
+        for d in [&gone, &own, &alive, &other, &old, &old_alive] {
             std::fs::create_dir_all(d).unwrap();
             std::fs::write(d.join("combo.json"), "{}").unwrap();
         }
         sweep_in(&root);
-        assert!(!gone.exists());
-        assert!(own.exists() && alive.exists() && other.exists());
+        assert!(!gone.exists() && !old.exists());
+        assert!(own.exists() && alive.exists() && other.exists() && old_alive.exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 }
