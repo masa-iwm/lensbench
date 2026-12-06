@@ -163,6 +163,30 @@ pub(crate) fn psf_interp(
     Ok(Some(ip))
 }
 
+/// 補間の値を点ごとに out へ（補間できない点は触らない）。点ごとに独立なので並列でも値は同じ。
+/// 文脈（[`scoped`]）は点ごとでなく 1024 点の塊ごとに引き継ぐ（点ごとに引き継ぐと、文脈の Arc の数え直しが
+/// スレッドの間で取り合いになり、補間の計算より重くなって並列にしても速くならなかった）
+fn eval_into(ip: &PupilInterp, x: &[f64], y: &[f64], out: &mut [f64]) {
+    const CHUNK: usize = 1024;
+    let f = |i: usize, o: &mut f64| {
+        if let Some(v) = ip.eval(x[i], y[i]) {
+            *o = v;
+        }
+    };
+    if x.len() >= 4 * CHUNK && !lensbench_core::par::sequential() {
+        use rayon::prelude::*;
+        out.par_chunks_mut(CHUNK)
+            .enumerate()
+            .for_each(scoped(|(c, ch): (usize, &mut [f64])| {
+                for (j, o) in ch.iter_mut().enumerate() {
+                    f(c * CHUNK + j, o);
+                }
+            }));
+    } else {
+        out.iter_mut().enumerate().for_each(|(i, o)| f(i, o));
+    }
+}
+
 /// 正規化瞳の点 (x, y) の OPD [波]（[`psf_interp`] の補間 ip、組は恒等）。補間できない点（けられの縁・段差の区間）は
 /// 直接追跡する。そのとき補間の格子の追えた点も一緒に追う: 光線のエイミングは解けない光線を同じ束の解けた隣の光線から
 /// 解き直すので、縁の光線だけを束にすると隣が無く、全部を 1 束で追ったときに解ける光線まで落ちる（超広角の系）。
@@ -178,22 +202,7 @@ pub(crate) fn psf_opd(
 ) -> Result<Option<Vec<f64>>> {
     debug_assert!(ip.fr.is_identity());
     let mut out = vec![f64::NAN; x.len()];
-    {
-        use rayon::prelude::*;
-        let f = |(i, o): (usize, &mut f64)| {
-            if let Some(v) = ip.eval(x[i], y[i]) {
-                *o = v;
-            }
-        };
-        if x.len() >= 4096 && !lensbench_core::par::sequential() {
-            out.par_iter_mut()
-                .enumerate()
-                .with_min_len(1024)
-                .for_each(scoped(f));
-        } else {
-            out.iter_mut().enumerate().for_each(f);
-        }
-    }
+    eval_into(ip, x, y, &mut out);
     let miss: Vec<usize> = (0..x.len()).filter(|&i| out[i].is_nan()).collect();
     if miss.is_empty() {
         return Ok(Some(out));
@@ -455,21 +464,7 @@ pub(super) fn opd_at(
     let mut miss = Vec::new();
     match ip {
         Some(ip) => {
-            // 点ごとに独立（並列でも値は同じ）
-            use rayon::prelude::*;
-            let f = |(i, o): (usize, &mut f64)| {
-                if let Some(v) = ip.eval(x[i], y[i]) {
-                    *o = v;
-                }
-            };
-            if x.len() >= 4096 && !lensbench_core::par::sequential() {
-                out.par_iter_mut()
-                    .enumerate()
-                    .with_min_len(1024)
-                    .for_each(scoped(f));
-            } else {
-                out.iter_mut().enumerate().for_each(f);
-            }
+            eval_into(ip, x, y, &mut out);
             miss.extend((0..x.len()).filter(|&i| out[i].is_nan()));
         }
         None => miss.extend(0..x.len()),

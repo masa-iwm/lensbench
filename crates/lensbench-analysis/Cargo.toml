@@ -29,6 +29,10 @@ rustfft = "6"
 # Huygens の和を GPU で（gpu 機能。配る CLI・GUI・Python は既定で有効）
 lensbench-gpu = { path = "../lensbench-gpu", optional = true }
 
+# wasm では FFT を simd128 の命令で（rustfft の既定は x86 と ARM の SIMD だけ。Web 版は +simd128 で組む）
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+rustfft = { version = "6", features = ["wasm_simd"] }
+
 [features]
 gpu = ["dep:lensbench-gpu"]
 
