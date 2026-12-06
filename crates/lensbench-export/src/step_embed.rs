@@ -20,7 +20,8 @@ pub struct StepSource {
 }
 
 /// 長さの引数の位置（単位の倍率を掛ける）
-fn length_args(ty: &str) -> &'static [usize] {
+#[doc(hidden)]
+pub fn length_args(ty: &str) -> &'static [usize] {
     match ty {
         "CIRCLE"
         | "CYLINDRICAL_SURFACE"
@@ -37,7 +38,8 @@ fn length_args(ty: &str) -> &'static [usize] {
 
 /// 複合の実体（`(A(…) B(…))`）の部分の長さの引数の位置。部分はその型が自分で足した引数だけを持つ
 /// （CIRCLE の部分は半径だけ、など。継いだ名前・位置は上の型の部分にある）
-fn own_length_args(ty: &str) -> &'static [usize] {
+#[doc(hidden)]
+pub fn own_length_args(ty: &str) -> &'static [usize] {
     match ty {
         "CIRCLE" | "PARABOLA" | "CYLINDRICAL_SURFACE" | "CONICAL_SURFACE" | "SPHERICAL_SURFACE" => {
             &[0]
@@ -101,7 +103,8 @@ fn has_real(args: &str) -> bool {
 }
 
 /// 単位を直す表に無く、実数を持つ型（長さの引数かもしれないのに直さなかった）なら Some(型の名前)
-fn unscaled_type<'a>(ty: &'a str, args: &[&str], own: bool) -> Option<&'a str> {
+#[doc(hidden)]
+pub fn unscaled_type<'a>(ty: &'a str, args: &[&str], own: bool) -> Option<&'a str> {
     let known = if own {
         !own_length_args(ty).is_empty()
     } else {
@@ -111,7 +114,8 @@ fn unscaled_type<'a>(ty: &'a str, args: &[&str], own: bool) -> Option<&'a str> {
 }
 
 /// 複合の実体の本体（`(A(…) B(…))`）を部分 `A(…)` の並びに分ける。複合でなければ None
-fn complex_parts(body: &str) -> Option<Vec<&str>> {
+#[doc(hidden)]
+pub fn complex_parts(body: &str) -> Option<Vec<&str>> {
     let inner = body.trim().strip_prefix('(')?.strip_suffix(')')?;
     let b = inner.as_bytes();
     let mut parts = Vec::new();
@@ -135,7 +139,8 @@ fn complex_parts(body: &str) -> Option<Vec<&str>> {
 }
 
 /// 長さの引数 `idx` に単位の倍率 k を掛けた `ty(args)`
-fn scaled(ty: &str, args: &[&str], idx: &[usize], k: f64, real: fn(f64) -> String) -> String {
+#[doc(hidden)]
+pub fn scaled(ty: &str, args: &[&str], idx: &[usize], k: f64, real: fn(f64) -> String) -> String {
     let mut a: Vec<String> = args.iter().map(|s| s.to_string()).collect();
     for &i in idx {
         if let Some(x) = a.get(i).and_then(|s| s.parse::<f64>().ok()) {
@@ -313,64 +318,4 @@ pub fn embed_shell(
     }
     let sh = newid.get(&alias(shell))?;
     Some(sink.push(format!("MANIFOLD_SOLID_BREP('{name}',#{sh})")))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn real(x: f64) -> String {
-        format!("{x:?}")
-    }
-
-    /// 双曲線・放物線と、複合の実体の部分の長さにも単位の倍率を掛ける
-    #[test]
-    fn lengths_in_conics_and_complex_entities_are_scaled() {
-        let (ty, a) = split("HYPERBOLA('',#5,2.,1.5)").unwrap();
-        assert_eq!(
-            scaled(ty, &a, length_args(ty), 25.4, real),
-            "HYPERBOLA('',#5,50.8,38.099999999999994)"
-        );
-        let (ty, a) = split("PARABOLA('',#5,1.)").unwrap();
-        assert_eq!(
-            scaled(ty, &a, length_args(ty), 25.4, real),
-            "PARABOLA('',#5,25.4)"
-        );
-        let body = "( CONIC() CIRCLE(2.) CURVE() GEOMETRIC_REPRESENTATION_ITEM() REPRESENTATION_ITEM('') )";
-        let parts = complex_parts(body).unwrap();
-        assert_eq!(parts.len(), 5);
-        let (ty, a) = split(parts[1]).unwrap();
-        assert_eq!(
-            scaled(ty, &a, own_length_args(ty), 25.4, real),
-            "CIRCLE(50.8)"
-        );
-        assert!(complex_parts("CIRCLE('',#1,2.)").is_none());
-        assert_eq!(
-            complex_parts("(A('x)y') B(1,(2,3)))").unwrap(),
-            ["A('x)y')", "B(1,(2,3))"]
-        );
-    }
-
-    /// 長さを直す表に無く実数を持つ型を拾う。B スプラインの節点・参照の番号・文字列の中の数は数えない
-    #[test]
-    fn unknown_types_with_reals_are_reported() {
-        let t = |b: &str, own: bool| {
-            let (ty, a) = split(b).unwrap();
-            unscaled_type(ty, &a, own).map(String::from)
-        };
-        assert_eq!(
-            t(
-                "TRIMMED_CURVE('',#4,(PARAMETER_VALUE(0.)),(PARAMETER_VALUE(2.5)),.T.,.PARAMETER.)",
-                false
-            )
-            .as_deref(),
-            Some("TRIMMED_CURVE")
-        );
-        assert_eq!(t("B_SPLINE_CURVE_WITH_KNOTS('',3,(#1,#2,#3,#4),.UNSPECIFIED.,.F.,.F.,(4,4),(0.,1.),.UNSPECIFIED.)", false), None);
-        assert_eq!(t("CIRCLE('',#5,2.)", false), None);
-        assert_eq!(t("EDGE_CURVE('1.5',#12,#13,#14,.T.)", false), None);
-        assert_eq!(t("SURFACE_OF_REVOLUTION('',#3,#4)", false), None);
-        assert_eq!(t("CIRCLE(2.)", true), None);
-        assert_eq!(t("MYSTERY(1.5)", true).as_deref(), Some("MYSTERY"));
-    }
 }

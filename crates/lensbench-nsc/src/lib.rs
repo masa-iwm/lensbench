@@ -26,13 +26,15 @@
 
 mod bvh;
 mod geom;
-mod scatter;
+#[doc(hidden)]
+pub mod scatter;
 mod source;
 
 use scatter::{basis, branch_key, ScatterCx};
 pub use scatter::{face_finishes, FaceFinish};
 pub use source::{back_off, disc_source, system_source};
-mod lines;
+#[doc(hidden)]
+pub mod lines;
 pub mod seq;
 
 pub use lines::{spread, Polyline};
@@ -185,7 +187,8 @@ impl StartRay {
     }
 }
 
-fn power_of(e: &CV3) -> f64 {
+#[doc(hidden)]
+pub fn power_of(e: &CV3) -> f64 {
     e.iter().map(|z| z.norm_sqr()).sum()
 }
 

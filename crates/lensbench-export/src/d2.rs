@@ -241,7 +241,8 @@ fn framed(v: &[Shape]) -> ([f64; 2], [f64; 2]) {
     ([lo[0] - m, lo[1] - m], [hi[0] + m, hi[1] + m])
 }
 
-fn num(v: f64) -> String {
+#[doc(hidden)]
+pub fn num(v: f64) -> String {
     // 0.1 µm より細かい桁は書かない
     let s = format!("{:.5}", v);
     let s = s.trim_end_matches('0').trim_end_matches('.');
@@ -427,7 +428,8 @@ impl Raster {
     }
 
     /// 多角形の塗りつぶし（偶奇規則、縦 4 段の副走査線で縁をなめらかに）
-    fn fill(&mut self, pts: &[[f64; 2]], c: Rgb) {
+    #[doc(hidden)]
+    pub fn fill(&mut self, pts: &[[f64; 2]], c: Rgb) {
         const SUB: usize = 4;
         let n = pts.len();
         if n < 3 {
@@ -492,7 +494,8 @@ impl Raster {
     }
 
     /// 太さ w [px] の線分（端は丸めない、縁は距離でなめらかに）
-    fn line(&mut self, a: [f64; 2], b: [f64; 2], c: Rgb, w: f64) {
+    #[doc(hidden)]
+    pub fn line(&mut self, a: [f64; 2], b: [f64; 2], c: Rgb, w: f64) {
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
         let len = dx.hypot(dy);
         let hw = w / 2.0;
@@ -606,37 +609,4 @@ pub fn write_png<W: Write>(w: W, sc: &Scene, o: &Options2D) -> std::io::Result<(
     wr.write_image_data(&r.rgb8())
         .map_err(std::io::Error::other)?;
     wr.finish().map_err(std::io::Error::other)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn raster_fill_and_line() {
-        let mut r = Raster {
-            w: 20,
-            h: 20,
-            px: vec![[1.0; 3]; 400],
-        };
-        r.fill(
-            &[[2.0, 2.0], [10.0, 2.0], [10.0, 10.0], [2.0, 10.0]],
-            Rgb(0, 0, 0),
-        );
-        // 内側は黒、外側は白、縁の画素はちょうど覆われる
-        assert_eq!(r.px[5 * 20 + 5], [0.0; 3]);
-        assert_eq!(r.px[15 * 20 + 15], [1.0; 3]);
-        assert_eq!(r.px[2 * 20 + 2], [0.0; 3]);
-        assert_eq!(r.px[20 + 1], [1.0; 3]);
-        r.line([12.0, 15.5], [19.0, 15.5], Rgb(0, 0, 0), 1.0);
-        assert_eq!(r.px[15 * 20 + 15], [0.0; 3]);
-        assert_eq!(r.px[14 * 20 + 15], [1.0; 3]);
-    }
-
-    #[test]
-    fn numbers_are_short() {
-        assert_eq!(num(1.0), "1");
-        assert_eq!(num(-0.0000001), "0");
-        assert_eq!(num(2.5), "2.5");
-    }
 }

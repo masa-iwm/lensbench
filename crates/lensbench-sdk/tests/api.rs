@@ -1,5 +1,5 @@
 //! 約束の型の一覧（API.txt）が src/lib.rs の再輸出と合う。約束を変える PR では差分に必ず出る。
-//! 直すときは `LB_UPDATE_API=1 cargo test -p lensbench-sdk --test api` で書き直す
+//! 直すときは `LB_UPDATE_API=1 cargo test -p lensbench-sdk --test it api::` で書き直す
 
 use std::path::Path;
 
@@ -90,6 +90,6 @@ fn api_list_matches_the_reexports() {
     assert_eq!(
         want, got,
         "API.txt differs from the re-exports in src/lib.rs. If the change is intended, run \
-         LB_UPDATE_API=1 cargo test -p lensbench-sdk --test api and note it in docs/changes.md"
+         LB_UPDATE_API=1 cargo test -p lensbench-sdk --test it api:: and note it in docs/changes.md"
     );
 }

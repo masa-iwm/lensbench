@@ -6,6 +6,12 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
+# 結合テストは下の [[test]]（tests/it.rs）にまとめる
+autotests = false
+
+# ソースの中に単体試験を置かない（試験のためにライブラリをもう 1 度ビルドしない）。tests/unit/ が元の単体試験
+[lib]
+test = false
 
 [lints]
 workspace = true
@@ -44,3 +50,8 @@ lensbench-web = { path = "../lensbench-web", optional = true, default-features =
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = { version = "0.2", optional = true }
+
+# 結合テストは tests/it.rs の 1 つの exe にまとめる（ファイルごとの exe を作らない）
+[[test]]
+name = "it"
+path = "tests/it.rs"

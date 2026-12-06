@@ -280,7 +280,8 @@ pub fn through_focus(refs: &Path, glass: &[PathBuf], only: Option<&str>) -> Vec<
 }
 
 /// 自然 3 次スプライン（節 x の値 y）の点 t の値
-fn natural_spline(x: &[f64], y: &[f64], t: f64) -> f64 {
+#[doc(hidden)]
+pub fn natural_spline(x: &[f64], y: &[f64], t: f64) -> f64 {
     let n = x.len();
     // 2 次の係数 m（m0 = m_{n-1} = 0）を三重対角で解く
     let mut a = vec![0.0; n];
@@ -547,20 +548,4 @@ pub fn fft_psf(refs: &Path, glass: &[PathBuf], only: Option<&str>) -> Vec<String
         eprintln!("{name}: FFT PSF の差 / 許容差 最大 {worst:.2}");
     }
     tag("FFT PSF", bad)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::natural_spline;
-
-    #[test]
-    fn natural_spline_reproduces_a_line_and_its_nodes() {
-        let x = [0.0, 0.3, 0.5, 1.0];
-        let y: Vec<f64> = x.iter().map(|v| 2.0 * v + 1.0).collect();
-        assert!((natural_spline(&x, &y, 0.77) - 2.54).abs() < 1e-12);
-        let y2 = [0.0, 1.0, -1.0, 0.5];
-        for (xi, yi) in x.iter().zip(y2) {
-            assert!((natural_spline(&x, &y2, *xi) - yi).abs() < 1e-12);
-        }
-    }
 }
