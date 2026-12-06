@@ -48,22 +48,3 @@ pub fn index(n: usize, nw: usize) -> crate::Result<usize> {
 pub fn index_opt(n: Option<usize>, nw: usize) -> crate::Result<Option<usize>> {
     n.map(|n| index(n, nw)).transpose()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn wave_numbers_are_one_based() {
-        assert_eq!(index(1, 3).unwrap(), 0);
-        assert_eq!(index(3, 3).unwrap(), 2);
-        for n in [0, 4] {
-            let e = index(n, 3).unwrap_err();
-            assert_eq!(
-                e.message(),
-                Some(format!("no wavelength {n} (1 to 3)").as_str())
-            );
-        }
-        assert_eq!(index_opt(None, 1).unwrap(), None);
-    }
-}

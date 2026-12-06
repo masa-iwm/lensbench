@@ -287,7 +287,8 @@ impl System {
     }
 
     /// 解くソルブ（無視する面のものを除く、解く順）
-    pub(crate) fn active_solves(&self) -> Vec<Solve> {
+    #[doc(hidden)]
+    pub fn active_solves(&self) -> Vec<Solve> {
         self.solves
             .iter()
             .filter(|q| !self.surfaces[q.surf].ignore)
@@ -329,7 +330,8 @@ impl System {
     /// [`System::solve_residual`]）。偏微分は、ソルブを解き直さない系の R の中心差分（R は滑らかなので、
     /// 解き直した系の差分と違ってソルブの許容差の分の誤差が乗らない。解き直しの反復もない）。
     /// ps はソルブで決まる量・ピックアップの先・玉や群・物点でない面のパラメータ
-    pub(crate) fn solve_sensitivity(&self, ps: &[Param]) -> Result<Vec<Vec<f64>>> {
+    #[doc(hidden)]
+    pub fn solve_sensitivity(&self, ps: &[Param]) -> Result<Vec<Vec<f64>>> {
         let qs = self.active_solves();
         let ns = qs.len();
         if ns == 0 {

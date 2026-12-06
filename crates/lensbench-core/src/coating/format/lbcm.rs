@@ -69,11 +69,12 @@ pub struct MirrorModel {
     /// [波長][β] → (r_s, r_p)
     pub r: Vec<Vec<[C64; 2]>>,
     /// 波長ごとの β² 方向の分岐点（[`mirror_branch`]、初めて使うときに求める）
-    pub(crate) branches: std::sync::OnceLock<Vec<Option<MirrorBranch>>>,
+    pub branches: std::sync::OnceLock<Vec<Option<MirrorBranch>>>,
 }
 
 impl MirrorModel {
-    pub(in crate::coating) fn branches(&self, b2: &[f64]) -> &[Option<MirrorBranch>] {
+    #[doc(hidden)]
+    pub fn branches(&self, b2: &[f64]) -> &[Option<MirrorBranch>] {
         self.branches
             .get_or_init(|| self.r.iter().map(|rw| mirror_branch(b2, rw)).collect())
     }

@@ -11,7 +11,8 @@
 use std::ops::{Add, AddAssign, BitAnd, BitOr, Div, Index, IndexMut, Mul, Neg, Not, Sub};
 
 /// 光線の値の組。四則は組どうしと、右が数のもの（左が数の式は `V::splat(a) - x` の形で書く）
-pub(crate) trait Lanes:
+#[doc(hidden)]
+pub trait Lanes:
     Copy
     + Add<Output = Self>
     + Sub<Output = Self>
@@ -68,9 +69,8 @@ pub(crate) trait Lanes:
 }
 
 /// 真偽の組
-pub(crate) trait Mask:
-    Copy + BitAnd<Output = Self> + BitOr<Output = Self> + Not<Output = Self>
-{
+#[doc(hidden)]
+pub trait Mask: Copy + BitAnd<Output = Self> + BitOr<Output = Self> + Not<Output = Self> {
     const N: usize;
     fn splat(b: bool) -> Self;
     fn at(self, i: usize) -> bool;
@@ -88,7 +88,8 @@ pub(crate) trait Mask:
 }
 
 /// 比較の右辺（組か数）
-pub(crate) trait Rhs<V>: Copy {
+#[doc(hidden)]
+pub trait Rhs<V>: Copy {
     fn lanes(self) -> V;
 }
 impl<V: Lanes> Rhs<V> for f64 {
@@ -100,7 +101,8 @@ impl<V: Lanes> Rhs<V> for f64 {
 
 /// 光線ごとに m なら a、でなければ b
 #[inline(always)]
-pub(crate) fn sel<V: Lanes>(m: V::B, a: V, b: V) -> V {
+#[doc(hidden)]
+pub fn sel<V: Lanes>(m: V::B, a: V, b: V) -> V {
     V::select(m, a, b)
 }
 
@@ -109,21 +111,26 @@ pub(crate) type One = plain::F<1>;
 
 /// まとめ追跡の L 本
 #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
-pub(crate) type Wide = plain::F<{ super::L }>;
+#[doc(hidden)]
+pub type Wide = plain::F<{ super::L }>;
 #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
-pub(crate) type Wide = simd::F;
+#[doc(hidden)]
+pub type Wide = simd::F;
 
-pub(crate) mod plain {
+#[doc(hidden)]
+pub mod plain {
     use super::*;
 
     /// N 本の光線の値
     #[derive(Clone, Copy)]
     #[repr(C, align(32))]
-    pub(crate) struct F<const N: usize>([f64; N]);
+    #[doc(hidden)]
+    pub struct F<const N: usize>([f64; N]);
 
     /// N 本の光線の真偽
     #[derive(Clone, Copy)]
-    pub(crate) struct B<const N: usize>([bool; N]);
+    #[doc(hidden)]
+    pub struct B<const N: usize>([bool; N]);
 
     impl<const N: usize> Rhs<F<N>> for F<N> {
         #[inline(always)]
@@ -288,7 +295,8 @@ pub(crate) mod plain {
 }
 
 #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
-pub(crate) mod simd {
+#[doc(hidden)]
+pub mod simd {
     use super::*;
     use crate::batch::L;
     use std::arch::wasm32::*;
@@ -299,11 +307,13 @@ pub(crate) mod simd {
 
     /// L 本の光線の値（2 本ずつ f64x2）
     #[derive(Clone, Copy)]
-    pub(crate) struct F([v128; NW]);
+    #[doc(hidden)]
+    pub struct F([v128; NW]);
 
     /// L 本の光線の真偽（2 本ずつ、各 64 ビットが全部 1 か 0）
     #[derive(Clone, Copy)]
-    pub(crate) struct B([v128; NW]);
+    #[doc(hidden)]
+    pub struct B([v128; NW]);
 
     impl Rhs<F> for F {
         #[inline(always)]

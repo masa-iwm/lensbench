@@ -16,7 +16,8 @@ pub(super) enum Starts {
 /// [`System::start_ray`] のうち瞳の点によらない量（物体の座標系、入射瞳の位置、平行光の方向・物点）。
 /// 光線ごとに座標系・近軸量を引き直さないよう、1 回の追跡で 1 度だけ求める。値は同じ式・同じ順なので同じビット
 #[derive(Clone, Copy)]
-pub(super) struct StartGeom {
+#[doc(hidden)]
+pub struct StartGeom {
     pub(super) o1: V3,
     pub(super) r0: M3,
     pub(super) z: f64,

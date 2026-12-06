@@ -236,7 +236,8 @@ pub(super) fn pol_surface_l<V: Lanes, const N: usize>(
 /// 開口の外か（光線ごと）。円・遮蔽は半径の 2 乗で十分に離れていればそれで決め、
 /// 境界の近く（と NaN・無限大）だけ [`trace::aperture_out`]（hypot）で決める
 #[inline(always)]
-pub(super) fn aperture_out_l<V: Lanes>(a: Aperture, pl: &VL<V>) -> V::B {
+#[doc(hidden)]
+pub fn aperture_out_l<V: Lanes>(a: Aperture, pl: &VL<V>) -> V::B {
     const M: f64 = crate::tol::RADIUS2_MARGIN;
     #[inline(always)]
     fn ring<V: Lanes>(
@@ -298,56 +299,5 @@ pub(super) fn aperture_out_l<V: Lanes>(a: Aperture, pl: &VL<V>) -> V::B {
             (pl[0] - dx).abs().gt(bx) | (pl[1] - dy).abs().gt(by)
         }
         _ => V::B::from_fn(|i| trace::aperture_out(a, get(pl, i))),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::lanes::Wide;
-    use super::*;
-
-    /// まとめた開口の判定は、光線ごとの判定（trace::aperture_out）と同じ（境界のすぐ内外・NaN・無限大も）
-    #[test]
-    fn lane_aperture_matches_scalar_for_floating_and_circular() {
-        let semi = 3.7;
-        let edge = semi + crate::tol::aperture_edge(semi);
-        let rs = [
-            0.0,
-            1.0,
-            edge * (1.0 - 1e-15),
-            edge,
-            edge * (1.0 + 1e-15),
-            edge * (1.0 + 1e-12),
-            edge * (1.0 + 1e-9),
-            10.0,
-            f64::NAN,
-            f64::INFINITY,
-            -edge,
-            edge * 0.999_999_999_999,
-        ];
-        let aps = [
-            Aperture::Floating { semi },
-            Aperture::Circular {
-                min: 0.0,
-                max: semi,
-                dx: 0.0,
-                dy: 0.0,
-            },
-        ];
-        for a in aps {
-            for ang in [0.0f64, 0.3, 1.1, 2.5] {
-                let mut pl: VL<Wide> = [Wide::splat(0.0); 3];
-                for i in 0..Wide::N {
-                    let r = rs[i % rs.len()];
-                    let t = ang + i as f64 * 0.7;
-                    pl[0][i] = r * t.cos();
-                    pl[1][i] = r * t.sin();
-                }
-                let out = aperture_out_l(a, &pl);
-                for i in 0..Wide::N {
-                    assert_eq!(out.at(i), trace::aperture_out(a, get(&pl, i)), "{a:?} {i}");
-                }
-            }
-        }
     }
 }

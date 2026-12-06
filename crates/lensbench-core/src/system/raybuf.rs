@@ -147,7 +147,8 @@ impl RayBuf {
 }
 
 /// [`System::trace_launch_core`] の結果のうち列でないもの
-pub(super) struct Done {
+#[doc(hidden)]
+pub struct Done {
     pub(super) parity: f64,
     pub(super) rec: Vec<RecSurf>,
     pub(super) last: usize,
@@ -258,7 +259,8 @@ impl OutPtrs<'_> {
 }
 
 /// 結果の行き先: [`Trace`]（光線ごとの [`RayOut`]）か、列の入れ物
-pub(super) enum Dst<'a> {
+#[doc(hidden)]
+pub enum Dst<'a> {
     Trace {
         rays: Vec<RayOut>,
         p0: Vec<V3>,

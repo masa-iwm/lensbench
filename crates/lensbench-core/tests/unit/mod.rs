@@ -1,0 +1,42 @@
+//! ソースの中にあった単体試験（ライブラリを試験用に二重にビルドしないよう結合試験へ移した。各ファイルは元のモジュール 1 つ分）。
+//! ファイルを足したら下の一覧にも足す（足し忘れは it.rs の `every_test_file_is_listed` が落とす）
+
+mod batch_pol;
+mod bfs;
+mod catalog;
+mod coating;
+mod elements;
+mod error;
+mod ext;
+mod fermat;
+mod freeform;
+mod glass;
+mod glass_builtin;
+mod grid;
+mod grin;
+mod history;
+mod i18n;
+mod interp;
+mod landing;
+mod linalg;
+mod material;
+mod mech;
+mod mem;
+mod newton2;
+mod par;
+mod pickup;
+mod plugin;
+mod pupil;
+mod quantity;
+mod rng;
+mod scatter;
+mod solve;
+mod system;
+mod system_near;
+mod trace_aperture;
+mod trace_uniaxial;
+mod trig;
+mod usersurf;
+mod vfs;
+mod waves;
+mod zpl;

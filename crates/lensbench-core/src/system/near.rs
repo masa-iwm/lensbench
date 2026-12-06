@@ -1,19 +1,22 @@
 //! 平面の点の最近傍を引く格子（エイミングの継続法）
 
 /// 格子の 1 軸の箱の数の上限（これを超える軸では、範囲の外の点を最後の箱に詰める）
-const MAX_CELLS: usize = 4096;
+#[doc(hidden)]
+pub const MAX_CELLS: usize = 4096;
 
 /// 平面の点の部分集合の最近傍を引く格子（エイミングの継続法の、解けた光線の探索）
-pub(super) struct NearGrid {
+#[doc(hidden)]
+pub struct NearGrid {
     pub(super) lo: [f64; 2],
     pub(super) cell: f64,
-    pub(super) nx: usize,
+    pub nx: usize,
     pub(super) ny: usize,
     pub(super) cells: Vec<Vec<usize>>,
 }
 
 impl NearGrid {
-    pub(super) fn new(pts: &[[f64; 2]], idx: &[usize]) -> NearGrid {
+    #[doc(hidden)]
+    pub fn new(pts: &[[f64; 2]], idx: &[usize]) -> NearGrid {
         let mut lo = [f64::INFINITY; 2];
         let mut hi = [f64::NEG_INFINITY; 2];
         for &i in idx {
@@ -51,7 +54,8 @@ impl NearGrid {
     }
 
     /// q に最も近い点（except を除く）と距離。同じ距離なら番号の小さい方（結果は順によらない）
-    pub(super) fn nearest(
+    #[doc(hidden)]
+    pub fn nearest(
         &self,
         pts: &[[f64; 2]],
         q: [f64; 2],
@@ -157,37 +161,5 @@ impl NearGrid {
             }
         });
         best
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 細長い点の集まり（x の箱の数が頭打ち）でも、範囲の外・最後の箱に詰められた所の q の最近接が総当たりと同じ
-    #[test]
-    fn nearest_matches_brute_force_on_a_capped_grid() {
-        // 決まった擬似乱数（xorshift）
-        let mut st = 0x9e37_79b9_7f4a_7c15u64;
-        let mut rnd = || {
-            st ^= st << 13;
-            st ^= st >> 7;
-            st ^= st << 17;
-            (st >> 11) as f64 / (1u64 << 53) as f64
-        };
-        let pts: Vec<[f64; 2]> = (0..100_000).map(|_| [1000.0 * rnd(), rnd()]).collect();
-        let idx: Vec<usize> = (0..pts.len()).collect();
-        let g = NearGrid::new(&pts, &idx);
-        assert_eq!(g.nx, MAX_CELLS);
-        for _ in 0..2000 {
-            let q = [600.0 + 400.0 * rnd(), 1.0 + 0.3 * rnd()];
-            let brute = pts
-                .iter()
-                .enumerate()
-                .map(|(j, p)| (j, ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2)).sqrt()))
-                .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
-                .unwrap();
-            assert_eq!(g.nearest(&pts, q, None), Some(brute), "q {q:?}");
-        }
     }
 }

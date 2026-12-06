@@ -39,7 +39,8 @@ fn madd(a: &M3, b: &M3) -> M3 {
 
 /// 座標系と、その 1 つのパラメータによる微分
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct DFrame {
+#[doc(hidden)]
+pub struct DFrame {
     pub(crate) o: V3,
     pub(crate) r: M3,
     pub(crate) d_o: V3,
@@ -91,7 +92,8 @@ fn apply_cb_d(f: DFrame, t: &Tilt, dt: &[f64; 5]) -> DFrame {
 }
 
 /// 物体に固定した座標系での面ごとの座標系と、パラメータ p による微分（system::frames と同じ組み立て）
-pub(crate) fn raw_frames_d(sys: &System, p: Param) -> Vec<Option<DFrame>> {
+#[doc(hidden)]
+pub fn raw_frames_d(sys: &System, p: Param) -> Vec<Option<DFrame>> {
     let sf = &sys.surfaces;
     let mut out = vec![None; sf.len()];
     let t0 = sf[0].t;
@@ -245,7 +247,8 @@ pub(crate) fn shape_dz(d: &crate::surface::Surface, kind: Kind, x: f64, y: f64) 
 }
 
 /// 1 つのパラメータの、面ごとの交点の動き δ = a + b x（局所座標）と、媒質の屈折率の微分
-pub(crate) struct PrepParam {
+#[doc(hidden)]
+pub struct PrepParam {
     pub(crate) kind: Kind,
     pub(crate) surf: usize,
     /// 面ごとの交点の動き（物体に固定した座標系で δ = A + Ω X、X は交点の位置。None は動かない）
@@ -352,7 +355,8 @@ impl System {
     }
 
     /// p がソルブで決まる量を動かしうるか（ソルブの微分を足す面のパラメータか）
-    fn moves_solves(&self, p: Param) -> bool {
+    #[doc(hidden)]
+    pub fn moves_solves(&self, p: Param) -> bool {
         !(self.solves.is_empty()
             || p.kind.is_global()
             || p.kind.is_unit()
@@ -427,7 +431,8 @@ impl System {
     }
 
     /// ソルブで決まる量（qs の順）の p への微分を、ソルブを解き直した系の中心差分で
-    fn solve_sensitivity_resolved(&self, p: Param, qs: &[Solve]) -> Result<Vec<f64>> {
+    #[doc(hidden)]
+    pub fn solve_sensitivity_resolved(&self, p: Param, qs: &[Solve]) -> Result<Vec<f64>> {
         let v = self.get_param(p)?;
         let h = 1e-6 * (1.0 + v.abs());
         let (a, b) = (
@@ -742,111 +747,5 @@ impl System {
         let t = self.try_trace(field, px, py, Some(w), last, true)?;
         let g = self.opl_grad(&t, w, params)?;
         Ok((t, g))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::param::Param;
-    use crate::System;
-
-    const HEAD: &str =
-        "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 3 1 0 0 0\n\
-XFLN 0 0 0\nYFLN 0 14 20\nFWGN 1 1 1\nWAVM 1 0.5876 1\nPWAV 1\n\
-SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n";
-
-    /// 三枚玉（絞りは面 5、tests/zmx_solves2.rs と同じ）。curv は CURV 行の置き換え、extra は足す行
-    fn triplet(curv: &[(usize, &str)], extra: &[(usize, &str)]) -> System {
-        let g1 = "  GLAS ___BLANK 1 0 1.6204 60.3 0 0 0 0 0\n";
-        let g2 = "  GLAS ___BLANK 1 0 1.62 36.4 0 0 0 0 0\n";
-        let base: [(f64, &str, &str); 7] = [
-            (1.0 / 23.6, "3.5", g1),
-            (-1.0 / 360.0, "5.8", ""),
-            (-1.0 / 23.4, "1.2", g2),
-            (1.0 / 21.5, "2.3", ""),
-            (0.0, "2.6", ""),
-            (1.0 / 88.0, "3.2", g1),
-            (-1.0 / 19.1, "45.4", ""),
-        ];
-        let mut t = HEAD.to_string();
-        for (i, (c, d, g)) in base.iter().enumerate() {
-            let k = i + 1;
-            t += &format!("SURF {k}\n");
-            if k == 5 {
-                t += "  STOP\n";
-            }
-            t += "  TYPE STANDARD\n";
-            match curv.iter().find(|x| x.0 == k) {
-                Some((_, l)) => t += &format!("  {l}\n"),
-                None => t += &format!("  CURV {c:e}\n"),
-            }
-            t += &format!("  DISZ {d}\n{g}  DIAM 5 1 0 0 1 \"\"\n");
-            for (_, l) in extra.iter().filter(|x| x.0 == k) {
-                t += &format!("  {l}\n");
-            }
-        }
-        t += "SURF 8\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
-        let raw = crate::test_zmx::parse_text(&t).unwrap();
-        crate::test_zmx::build(&raw, &Default::default(), &[], None).unwrap()
-    }
-
-    /// 陰関数の式による ds/dpが、ソルブを解き直した系の中心差分（従来の求め方）と合う。
-    /// 曲率・厚さのソルブの種類ごとと、ソルブが連なる系で
-    #[test]
-    fn solve_sensitivity_matches_resolved_differences() {
-        let curv: [&str; 9] = [
-            "2 -0.1", "3 -0.1", "5 0", "6 0", "7 0", "8 0.02", "9 3", "10 6", "11 4.5",
-        ];
-        let thick: [(usize, &str); 8] = [
-            (6, "CHZH 0.5 0"),
-            (7, "TPUP 0 0"),
-            (6, "EDGE 1.5 4"),
-            (6, "TOLE 5 10"),
-            (4, "TCOM 2 8"),
-            (6, "TCOC 6 0"),
-            (7, "MAZH 0.2 0.7"),
-            (7, "MAZH 0 0"),
-        ];
-        let mut systems: Vec<(String, System)> = Vec::new();
-        for (i, code) in curv.iter().enumerate() {
-            let k = if i == 1 || i == 5 || i == 7 { 7 } else { 6 };
-            let line = format!("CURV 0.5 {code} 0 0 \"\"");
-            systems.push((
-                format!("CURV {code}"),
-                triplet(&[(k, &line)], &[(7, "MAZH 0 0")]),
-            ));
-        }
-        for (k, line) in thick {
-            systems.push((line.to_string(), triplet(&[], &[(k, line)])));
-        }
-        // 位置・補償・曲率の F/#・像面の厚さが連なる系（面 4 の補償は位置のソルブで決まる面 2 の厚さを使う）
-        systems.push((
-            "連なる".into(),
-            triplet(
-                &[(6, "CURV 0.5 11 4.5 0 0 \"\"")],
-                &[(2, "TOLE 1 10"), (4, "TCOM 2 8"), (7, "MAZH 0 0")],
-            ),
-        ));
-        let mut worst = 0.0f64;
-        for (name, s) in &systems {
-            let qs = s.active_solves();
-            let ps: Vec<Param> = (1..s.image())
-                .flat_map(|j| ["c", "t", "dn", "k"].map(|k| format!("{j}.{k}")))
-                .filter_map(|n| s.param(&n).ok())
-                .filter(|&p| s.moves_solves(p))
-                .collect();
-            let a = s
-                .solve_sensitivity(&ps)
-                .unwrap_or_else(|e| panic!("{name}: {e}"));
-            for (p, ai) in ps.iter().zip(&a) {
-                let b = s.solve_sensitivity_resolved(*p, &qs).unwrap();
-                for (x, y) in ai.iter().zip(&b) {
-                    let e = (x - y).abs() / (1.0 + y.abs());
-                    worst = worst.max(e);
-                    assert!(e < 1e-6, "{name} {}: {x} {y}", p.name());
-                }
-            }
-        }
-        eprintln!("ds/dp の最大の差（相対）: {worst:.2e}");
     }
 }

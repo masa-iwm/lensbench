@@ -174,7 +174,8 @@ impl System {
     /// 物体 spec・瞳座標 pupil の光線（波長 w、ケラレ係数なし）の量 c: Position なら面 surf での位置 (x, y)（局所座標）、
     /// DirSum・DirDiff なら面 s1・s2 での方向余弦 (l, m) の和・差。止まった光線は NaN。
     /// 実像高・条件で定める視野（cond_spec）と [`System::solve_ray`] の残差はこれから作る
-    pub(crate) fn ray_quantity(
+    #[doc(hidden)]
+    pub fn ray_quantity(
         &self,
         spec: ObjSpec,
         pupil: [f64; 2],
@@ -223,37 +224,5 @@ impl System {
             }
         };
         (t, q.unwrap_or([f64::NAN; 2]))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 途中の面で止まった光線の量は NaN（収束の判定・ヤコビアンに有限の値として混ざらない）
-    #[test]
-    fn ray_quantity_of_a_stopped_ray_is_nan() {
-        // 半径 5 mm の凸面（入射瞳径 10 mm）。瞳座標 3 の光線は高さ 15 mm で面に当たらない
-        let txt =
-            "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 1 1 0 0 0\n\
-                   XFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.55 1\nPWAV 1\n\
-                   SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
-                   SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.2\n  DISZ 10\n\
-                   SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
-        let raw = crate::test_zmx::parse_text(txt).unwrap();
-        let s = crate::test_zmx::build(&raw, &Default::default(), &[], None).unwrap();
-        let spec = ObjSpec::Dir([0.0, 0.0, 1.0]);
-        for c in [
-            FieldCond::Position { surf: 2 },
-            FieldCond::DirSum { s1: 1, s2: 2 },
-            FieldCond::DirDiff { s1: 1, s2: 2 },
-        ] {
-            let (t, q) = s.ray_quantity(spec, [3.0, 0.0], 0, c, false);
-            assert!(t.rays[0].status.surf().is_some(), "{c:?}");
-            assert!(q[0].is_nan() && q[1].is_nan(), "{c:?}: {q:?}");
-            // 届く光線は有限
-            let (_, q) = s.ray_quantity(spec, [0.3, 0.0], 0, c, false);
-            assert!(q[0].is_finite() && q[1].is_finite(), "{c:?}: {q:?}");
-        }
     }
 }

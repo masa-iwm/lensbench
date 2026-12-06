@@ -1,6 +1,10 @@
 //! 膜のファイルの形式（読みと書きを同じファイルに）
 
-pub(super) mod dat;
-pub(super) mod lbcb;
-pub(super) mod lbcm;
-pub(super) mod lbct;
+#[doc(hidden)]
+pub mod dat;
+#[doc(hidden)]
+pub mod lbcb;
+#[doc(hidden)]
+pub mod lbcm;
+#[doc(hidden)]
+pub mod lbct;

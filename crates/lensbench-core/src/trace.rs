@@ -2,14 +2,19 @@
 //! trace/pol.rs、開口の判定は trace/aperture.rs、面の形・交点・法線は [`crate::shape`]、面の働きは [`crate::action`]。
 //! 追跡のカーネル本体は [`crate::batch`]（1 本ずつとまとめ追跡を 1 つのジェネリックな実装で）。
 
-mod aperture;
-mod pol;
-pub(crate) mod uniaxial;
+#[doc(hidden)]
+pub mod aperture;
+#[doc(hidden)]
+pub mod pol;
+#[doc(hidden)]
+pub mod uniaxial;
 
 #[doc(hidden)]
 pub use aperture::{aperture_margin, aperture_out};
 pub use pol::{apply_jones, CryKind, PolKind, PolSurf, UserJones};
-pub(crate) use pol::{cmv, pol_step, rotate_min, CryState, CNAN3, CV3};
+pub(crate) use pol::{cmv, pol_step, rotate_min, CNAN3};
+#[doc(hidden)]
+pub use pol::{CryState, CV3};
 
 use crate::math::*;
 use crate::system::System;
@@ -294,7 +299,8 @@ pub(crate) fn space_signs(sys: &System) -> Vec<f64> {
 }
 
 /// 理想レンズ（焦点距離 f の薄肉、z = 0 面）: 新しい方向と OPD 用の位相
-pub(crate) fn paraxial(f: f64, pl: V3, kl: V3, z_obj: f64) -> (V3, f64) {
+#[doc(hidden)]
+pub fn paraxial(f: f64, pl: V3, kl: V3, z_obj: f64) -> (V3, f64) {
     let sz = kl[2].signum();
     let t = [kl[0] / kl[2].abs(), kl[1] / kl[2].abs()];
     let r = [pl[0], pl[1]];

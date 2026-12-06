@@ -4,14 +4,16 @@ use super::*;
 
 /// 境界の鍵（`膜|前の媒質|後の媒質`、鏡は後が `MIRROR`、屈折面での反射は `膜|入射側|反対側|R`）を分けたもの
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::coating) struct IfaceKey<'a> {
+#[doc(hidden)]
+pub struct IfaceKey<'a> {
     pub(in crate::coating) coat: &'a str,
-    pub(in crate::coating) after: After<'a>,
+    pub after: After<'a>,
 }
 
 /// 境界の後ろ
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::coating) enum After<'a> {
+#[doc(hidden)]
+pub enum After<'a> {
     /// 透過: 後ろの媒質の名前
     Medium(&'a str),
     /// 鏡
@@ -21,7 +23,8 @@ pub(in crate::coating) enum After<'a> {
 }
 
 impl<'a> IfaceKey<'a> {
-    pub(in crate::coating) fn parse(key: &'a str) -> IfaceKey<'a> {
+    #[doc(hidden)]
+    pub fn parse(key: &'a str) -> IfaceKey<'a> {
         let mut it = key.splitn(4, '|');
         let coat = it.next().unwrap_or("");
         let _before = it.next();
@@ -36,12 +39,14 @@ impl<'a> IfaceKey<'a> {
         IfaceKey { coat, after }
     }
 
-    pub(in crate::coating) fn is_reflect(&self) -> bool {
+    #[doc(hidden)]
+    pub fn is_reflect(&self) -> bool {
         matches!(self.after, After::Reflect(_))
     }
 
     /// 後ろ（反射では反対側）が空気
-    pub(in crate::coating) fn after_is_air(&self) -> bool {
+    #[doc(hidden)]
+    pub fn after_is_air(&self) -> bool {
         matches!(self.after, After::Medium("AIR") | After::Reflect("AIR"))
     }
 }

@@ -18,10 +18,12 @@ struct ExtLane {
 }
 
 /// 3 成分の組
-pub(super) type VL<V> = [V; 3];
+#[doc(hidden)]
+pub type VL<V> = [V; 3];
 
 #[inline(always)]
-pub(super) fn sel3<V: Lanes>(m: V::B, a: VL<V>, b: VL<V>) -> VL<V> {
+#[doc(hidden)]
+pub fn sel3<V: Lanes>(m: V::B, a: VL<V>, b: VL<V>) -> VL<V> {
     [sel(m, a[0], b[0]), sel(m, a[1], b[1]), sel(m, a[2], b[2])]
 }
 
@@ -33,26 +35,30 @@ fn axpy<V: Lanes>(a: VL<V>, b: VL<V>, s: V) -> VL<V> {
 
 /// M v（[`mv`] と同じ順）
 #[inline(always)]
-pub(super) fn mv_l<V: Lanes>(m: &M3, v: &VL<V>) -> VL<V> {
+#[doc(hidden)]
+pub fn mv_l<V: Lanes>(m: &M3, v: &VL<V>) -> VL<V> {
     let row = |r: usize| v[0] * m[r][0] + v[1] * m[r][1] + v[2] * m[r][2];
     [row(0), row(1), row(2)]
 }
 
 /// Mᵀ v（[`mtv`] と同じ順）
 #[inline(always)]
-pub(super) fn mtv_l<V: Lanes>(m: &M3, v: &VL<V>) -> VL<V> {
+#[doc(hidden)]
+pub fn mtv_l<V: Lanes>(m: &M3, v: &VL<V>) -> VL<V> {
     let col = |r: usize| v[0] * m[0][r] + v[1] * m[1][r] + v[2] * m[2][r];
     [col(0), col(1), col(2)]
 }
 
 /// a · b（[`dot`] と同じ順）
 #[inline(always)]
-pub(super) fn dot_l<V: Lanes>(a: &VL<V>, b: &VL<V>) -> V {
+#[doc(hidden)]
+pub fn dot_l<V: Lanes>(a: &VL<V>, b: &VL<V>) -> V {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 #[inline(always)]
-pub(super) fn get<V: Lanes>(v: &VL<V>, i: usize) -> V3 {
+#[doc(hidden)]
+pub fn get<V: Lanes>(v: &VL<V>, i: usize) -> V3 {
     [v[0][i], v[1][i], v[2][i]]
 }
 
@@ -93,7 +99,8 @@ fn conic_root_l<V: Lanes>(ff: V, gg: V, aa: V, disc: V, sig: f64) -> V {
 impl Sag {
     /// [`trace::sag`] の光線ごと版
     #[inline(always)]
-    fn eval<V: Lanes>(&self, r2: V) -> (V, V) {
+    #[doc(hidden)]
+    pub(super) fn eval<V: Lanes>(&self, r2: V) -> (V, V) {
         let c = self.c;
         let arg = V::splat(1.0) - r2 * self.kcc;
         let root = if c != 0.0 {

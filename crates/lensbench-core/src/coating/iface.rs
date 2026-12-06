@@ -216,7 +216,8 @@ impl Coatings {
 }
 
 /// 実測表の横軸: −cos(屈折角)（増加）
-pub(in crate::coating) fn xcos(r: f64, th: f64) -> f64 {
+#[doc(hidden)]
+pub fn xcos(r: f64, th: f64) -> f64 {
     xcos_s(r, th.sin())
 }
 
@@ -253,7 +254,8 @@ pub(crate) fn ideal_t(coat: &str) -> Result<[f64; 2]> {
 }
 
 #[derive(Debug, Clone)]
-pub(in crate::coating) enum Kind {
+#[doc(hidden)]
+pub enum Kind {
     Fresnel {
         ns: C64,
     },
@@ -329,7 +331,8 @@ pub(in crate::coating) enum Kind {
 
 /// モデルの透過の β² 方向の補間（ある波長で、偏光ごとに M̃ の実部・虚部 8 本と ψ）
 #[derive(Debug, Clone)]
-pub(in crate::coating) enum BetaInterp {
+#[doc(hidden)]
+pub enum BetaInterp {
     /// 従来（[`CoatModel::order`] が 0）: not-a-knot スプライン。ψ は BMAX までの節
     Spline(Box<[[Spline; 9]; 2]>),
     /// 近い p 点の β² の多項式。ψ は BMAX までの npsi 点だけで
@@ -343,7 +346,8 @@ pub(in crate::coating) enum BetaInterp {
 
 impl BetaInterp {
     /// β² = x での偏光ごとの M̃（M00 M10 M01 M11）。psi なら ψ も（BMAX の内側だけで呼ぶ）
-    pub(in crate::coating) fn eval(&self, x: f64, psi: bool) -> [([C64; 4], f64); 2] {
+    #[doc(hidden)]
+    pub(super) fn eval(&self, x: f64, psi: bool) -> [([C64; 4], f64); 2] {
         match self {
             BetaInterp::Spline(sp) => {
                 // 18 本のスプラインは同じ β² の節（ψ はその前の部分）なので、区間は 1 回だけ探す
@@ -409,7 +413,8 @@ impl CoatModel {
 
 /// 膜のモデルを波長 wl で用意する
 #[allow(clippy::too_many_arguments)]
-pub(in crate::coating) fn prepare_model(
+#[doc(hidden)]
+pub fn prepare_model(
     name: &str,
     md: &CoatModel,
     mirror: bool,
@@ -614,10 +619,10 @@ pub(in crate::coating) fn prepare_model(
 /// ある波長で用意した境界の係数
 #[derive(Debug, Clone)]
 pub struct Iface {
-    pub(in crate::coating) kind: Kind,
-    pub(in crate::coating) mirror: bool,
-    pub(in crate::coating) n1: f64,
-    pub(in crate::coating) wl: f64,
+    pub kind: Kind,
+    pub mirror: bool,
+    pub n1: f64,
+    pub wl: f64,
 }
 
 impl Iface {

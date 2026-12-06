@@ -37,9 +37,12 @@ pub(crate) fn use_for(n: usize) -> bool {
     n >= L / 4 && crate::par::batch_enabled()
 }
 
-mod kernel;
-pub(crate) mod lanes;
-mod pol;
+#[doc(hidden)]
+pub mod kernel;
+#[doc(hidden)]
+pub mod lanes;
+#[doc(hidden)]
+pub mod pol;
 
 pub(crate) use pol::PolLanes;
 

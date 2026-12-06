@@ -438,7 +438,8 @@ fn wall_points(p: &MechPart, n: usize) -> Vec<V3> {
 }
 
 /// 部品の座標の 2 点 a・b を結ぶ線分が穴の外に出るか
-pub(crate) fn segment_clipped(a: V3, b: V3, bore: &Bore) -> bool {
+#[doc(hidden)]
+pub fn segment_clipped(a: V3, b: V3, bore: &Bore) -> bool {
     let (z0, z1) = (bore.z0.min(bore.z1), bore.z0.max(bore.z1));
     let dz = b[2] - a[2];
     // z の範囲に入る助変数の区間 [t0, t1]
@@ -961,31 +962,4 @@ pub fn as_apertures(s: &System) -> Result<(System, Vec<String>)> {
         Ok(())
     })?;
     Ok((out, notes))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn segment_clipped_checks_the_ends_inside_the_range() {
-        let b = Bore {
-            z0: 0.0,
-            z1: 10.0,
-            radius: 5.0,
-        };
-        // 範囲の中で半径 4 → 通る
-        assert!(!segment_clipped([0.0, 4.0, -5.0], [0.0, 4.0, 15.0], &b));
-        // 範囲の外では半径 6 でも、範囲の中では 4〜5 → 通る
-        assert!(!segment_clipped([0.0, 6.0, -10.0], [0.0, 4.0, 10.0], &b));
-        // 範囲の中で半径 5.5 → 切れる
-        assert!(segment_clipped([0.0, 4.0, 0.0], [0.0, 5.5, 10.0], &b));
-        // 範囲に入らない
-        assert!(!segment_clipped([0.0, 9.0, 11.0], [0.0, 9.0, 20.0], &b));
-        // 斜めに横切る（端の 2 点は範囲の外、範囲の端で半径 > 5）
-        assert!(segment_clipped([0.0, -20.0, -10.0], [0.0, 20.0, 20.0], &b));
-        assert!(!segment_clipped([0.0, -10.0, -10.0], [0.0, 10.0, 20.0], &b));
-        // 軸に垂直な区間
-        assert!(segment_clipped([0.0, 0.0, 5.0], [6.0, 0.0, 5.0], &b));
-    }
 }

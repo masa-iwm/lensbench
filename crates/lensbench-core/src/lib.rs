@@ -17,7 +17,8 @@ pub mod material;
 pub mod math;
 
 pub mod action;
-mod aim;
+#[doc(hidden)]
+pub mod aim;
 pub mod batch;
 pub mod bfs;
 pub mod catalog;
@@ -39,13 +40,15 @@ pub mod history;
 pub mod i18n;
 pub mod import;
 pub mod interp;
-mod interp2d;
+#[doc(hidden)]
+pub mod interp2d;
 pub mod landing;
 pub mod linalg;
 pub mod mech;
 mod media;
 pub mod mem;
-mod newton2;
+#[doc(hidden)]
+pub mod newton2;
 pub mod opd;
 pub mod par;
 pub mod param;
@@ -60,15 +63,14 @@ pub mod scatter;
 pub mod seidel;
 pub mod semi;
 pub mod shape;
-mod shape_param;
+#[doc(hidden)]
+pub mod shape_param;
 pub mod solve;
 pub mod solves;
 pub mod surface;
 pub mod sync;
 pub mod system;
 pub mod tansag;
-#[cfg(test)]
-mod test_zmx;
 pub mod thermal;
 pub mod tol;
 pub mod trace;

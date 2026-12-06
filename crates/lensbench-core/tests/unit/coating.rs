@@ -1,4 +1,18 @@
-use super::*;
+//! `lensbench_core::coating` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
+
+use lensbench_core::coating::format::dat::*;
+use lensbench_core::coating::format::lbcb::*;
+use lensbench_core::coating::format::lbcm::*;
+use lensbench_core::coating::format::lbct::*;
+use lensbench_core::coating::from_layers::*;
+use lensbench_core::coating::iface::*;
+use lensbench_core::coating::interpolate::*;
+use lensbench_core::coating::library::*;
+use lensbench_core::coating::thin_film::*;
+use lensbench_core::interp::Spline;
+use lensbench_core::Result;
+use num_complex::Complex64 as C64;
+use std::collections::HashMap;
 
 #[test]
 fn eval_cos_matches_eval_for_bare_interfaces() {

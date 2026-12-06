@@ -34,7 +34,8 @@ pub(crate) fn dsag(c: f64, k: f64, kind: Kind, r2: f64) -> f64 {
 }
 
 /// 回転対称の矢高の dz/du の、形のパラメータによる微分 ∂²z/∂u∂p
-pub(crate) fn dsag_u(c: f64, k: f64, kind: Kind, u: f64) -> f64 {
+#[doc(hidden)]
+pub fn dsag_u(c: f64, k: f64, kind: Kind, u: f64) -> f64 {
     let root = (1.0 - (1.0 + k) * c * c * u).max(0.0).sqrt();
     match kind {
         Kind::Curv | Kind::Radius => {
@@ -52,7 +53,8 @@ pub(crate) fn dsag_u(c: f64, k: f64, kind: Kind, u: f64) -> f64 {
 }
 
 /// 回転対称の矢高の d²z/du²（偶数次非球面）
-pub(crate) fn sag_uu(c: f64, k: f64, asph: &[f64], u: f64) -> f64 {
+#[doc(hidden)]
+pub fn sag_uu(c: f64, k: f64, asph: &[f64], u: f64) -> f64 {
     let a = (1.0 + k) * c * c;
     let root = (1.0 - a * u).max(0.0).sqrt();
     let mut v = if c != 0.0 {

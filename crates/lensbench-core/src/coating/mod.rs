@@ -21,15 +21,20 @@ use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::path::{Path, PathBuf};
 
-mod format;
-mod from_layers;
-mod iface;
-mod interpolate;
-mod library;
-mod remote;
-#[cfg(test)]
-mod tests;
-mod thin_film;
+#[doc(hidden)]
+pub mod format;
+#[doc(hidden)]
+pub mod from_layers;
+#[doc(hidden)]
+pub mod iface;
+#[doc(hidden)]
+pub mod interpolate;
+#[doc(hidden)]
+pub mod library;
+#[doc(hidden)]
+pub mod remote;
+#[doc(hidden)]
+pub mod thin_film;
 
 pub(crate) use crate::interp::Spline;
 pub use format::dat::*;

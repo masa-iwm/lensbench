@@ -36,12 +36,8 @@ pub(in crate::coating) fn wave_segment(
 
 /// 波長 wl での値: 近い p 点（少なければ全点）を 1/λ の多項式で補間する（範囲外は None）。
 /// 重みは点 i から p 点（区間の端では内側へ寄せる）
-pub(in crate::coating) fn wave_weights(
-    wls: &[f64],
-    wl: f64,
-    kinks: &[f64],
-    p: usize,
-) -> Option<(usize, Vec<f64>)> {
+#[doc(hidden)]
+pub fn wave_weights(wls: &[f64], wl: f64, kinks: &[f64], p: usize) -> Option<(usize, Vec<f64>)> {
     let (s, e) = wave_segment(wls, wl, kinks)?;
     let seg = &wls[s..e];
     let n = seg.len();
@@ -84,13 +80,14 @@ pub(in crate::coating) fn local_weights(
 
 /// 鏡の 1 つの波長の分岐点（[`mirror_branch`]）
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct MirrorBranch {
+#[doc(hidden)]
+pub struct MirrorBranch {
     /// 分岐点の β²
-    pub(in crate::coating) xb: f64,
+    pub xb: f64,
     /// 全反射が最後まで続く最初の点。分岐点は点 k − 1 と k の間にある
     pub(in crate::coating) k: usize,
     /// 分岐点が測った点の上にある（[`MIRROR_BRANCH_SNAP`] で寄せた）
-    pub(in crate::coating) on_grid: bool,
+    pub on_grid: bool,
 }
 
 /// 鏡の分岐点として扱う、全反射の手前の 2 点での |r| の 1 からのずれの下限。これより小さい sqrt の項は、
@@ -114,13 +111,8 @@ pub(in crate::coating) const RATIONAL_N: usize = 8;
 /// 昇順の点 xs[s..e] のうち q に近い m 点（[`RATIONAL_N`] から始めて、解けなければ 2 点ずつ減らす）を通る
 /// 有理関数（分子 m/2 − 1 次・分母 m/2 次）の q での値。4 点でも解けなければ近い 4 点の多項式にする。
 /// 連立方程式が退化する（データがもっと低い次数の有理関数で表せる）ときは、ピボットが相対的に小さくなるので次の m にする
-pub(in crate::coating) fn rational_at(
-    xs: &[f64],
-    s: usize,
-    e: usize,
-    q: f64,
-    f: &dyn Fn(usize) -> C64,
-) -> C64 {
+#[doc(hidden)]
+pub fn rational_at(xs: &[f64], s: usize, e: usize, q: f64, f: &dyn Fn(usize) -> C64) -> C64 {
     let n = e - s;
     let start = |m: usize| {
         s + xs[s..e]
@@ -203,7 +195,8 @@ pub(in crate::coating) fn rational_solve(
 /// |r| = 1（[`MIRROR_TIR_TOL`] 以内）が最後まで続く最初の点を k として、位置 xb は k とその手前の点の間で、両側から t = 0 へ外挿した r が一致する点。
 /// 推定が k か k − 1 の点にごく近ければ（[`MIRROR_BRANCH_SNAP`]）、その点にする。
 /// 層が吸収して |r| < 1 のままなら None（分岐点は扱わない）
-pub(in crate::coating) fn mirror_branch(b2: &[f64], r: &[[C64; 2]]) -> Option<MirrorBranch> {
+#[doc(hidden)]
+pub fn mirror_branch(b2: &[f64], r: &[[C64; 2]]) -> Option<MirrorBranch> {
     let dev = |j: usize| {
         r[j].iter()
             .map(|v| (v.norm() - 1.0).abs())
@@ -283,7 +276,8 @@ pub(in crate::coating) fn beta_spline(name: &str, b2: &[f64], ys: &[f64]) -> Res
 
 /// 線形補間（xs は昇順。範囲外は端の値、numpy の interp と同じ）
 /// 度の位相の列の ±180° の飛びをほどく（隣との差が 180° を超えれば 360° ずらす）
-pub(in crate::coating) fn unwrap_deg(v: &mut [f64]) {
+#[doc(hidden)]
+pub fn unwrap_deg(v: &mut [f64]) {
     for i in 1..v.len() {
         let d = v[i] - v[i - 1];
         v[i] -= 360.0 * (d / 360.0).round();
@@ -309,7 +303,8 @@ pub fn interp(x: f64, xs: &[f64], ys: &[f64]) -> f64 {
 /// 鏡の β² 方向の分岐点 xb と、その両側の点の座標 t = sqrt(|β² − xb|)（どちらも t の昇順）。
 /// r は分岐点の両側それぞれで t の滑らかな関数なので、t で補間する
 #[derive(Debug, Clone)]
-pub(in crate::coating) struct Branch {
+#[doc(hidden)]
+pub struct Branch {
     pub(in crate::coating) xb: f64,
     /// 下側: 点 lo_end − 1 − i の t
     pub(in crate::coating) lo_end: usize,
@@ -339,7 +334,8 @@ impl Branch {
     }
 
     /// β² = x での値（f(j) は点 j の値）
-    pub(in crate::coating) fn eval(&self, x: f64, f: &dyn Fn(usize) -> C64) -> C64 {
+    #[doc(hidden)]
+    pub(super) fn eval(&self, x: f64, f: &dyn Fn(usize) -> C64) -> C64 {
         if x <= self.xb {
             let q = (self.xb - x).sqrt();
             rational_at(&self.t_lo, 0, self.t_lo.len(), q, &|i| {
