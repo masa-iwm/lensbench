@@ -180,19 +180,39 @@ pub(super) fn context_menu(resp: &Response, opts: NavOpts, out: &mut PanZoom) {
             ui.close();
         }
         ui.separator();
-        if ui.button(tr("Copy image")).clicked() {
+        // 書き出しを止めた図（解析の粗い格子の下書き。[`set_exports`]）は画像・データを写さない
+        let on = exports(ui.ctx());
+        let why = tr("Coarse grid while editing: copy, save and print wait for the full result");
+        let item = |ui: &mut Ui, t: &str| {
+            ui.add_enabled(on, egui::Button::new(t))
+                .on_disabled_hover_text(why)
+        };
+        if item(ui, tr("Copy image")).clicked() {
             request_shot(ui.ctx(), resp, true);
             ui.close();
         }
-        if ui.button(tr("Save image…")).clicked() {
+        if item(ui, tr("Save image…")).clicked() {
             request_shot(ui.ctx(), resp, false);
             ui.close();
         }
-        if opts.graph && ui.button(tr("Copy data (CSV)")).clicked() {
+        if opts.graph && item(ui, tr("Copy data (CSV)")).clicked() {
             out.menu = Some(FigMenu::CopyData);
             ui.close();
         }
     });
+}
+
+fn exports_id() -> egui::Id {
+    egui::Id::unique("lensbench-fig-exports-off")
+}
+
+/// これから描く図の右クリックで画像・データを写せるか（描く前に false、描いた後に true に戻す）
+pub(crate) fn set_exports(ctx: &egui::Context, on: bool) {
+    ctx.data_mut(|d| d.insert_temp(exports_id(), !on));
+}
+
+fn exports(ctx: &egui::Context) -> bool {
+    !ctx.data(|d| d.get_temp::<bool>(exports_id()).unwrap_or(false))
 }
 
 // ---- 戻る・進む ----
@@ -358,6 +378,17 @@ pub(crate) fn clear_shot(ctx: &egui::Context, used_fig: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 書き出しを止めるのは描く間だけ（既定は写せる）
+    #[test]
+    fn exports_are_on_unless_turned_off() {
+        let ctx = egui::Context::default();
+        assert!(exports(&ctx));
+        set_exports(&ctx, false);
+        assert!(!exports(&ctx));
+        set_exports(&ctx, true);
+        assert!(exports(&ctx));
+    }
 
     fn requested(ctx: &egui::Context) {
         let s = FigShot {

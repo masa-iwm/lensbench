@@ -292,6 +292,8 @@ impl Core {
         });
         // スポット以外の図（描けない結果なら表）。スポットも比べる相手があれば図の記述で重ねる
         if fig && (r.cmd != "spot" || cmp.is_some()) {
+            // 粗い格子の下書きの間は図の右クリックの画像・データの写しも止める
+            crate::widgets::fig_nav::set_exports(ui.ctx(), r.coarse.shown.is_none());
             let drawn = egui::ScrollArea::vertical()
                 .id_salt(("fig", id))
                 .auto_shrink([false, false])
@@ -299,6 +301,7 @@ impl Core {
                     figures::show(ui, id, r.gen, &r.cmd, out, prev, cmp, &mut cfg.fig)
                 })
                 .inner;
+            crate::widgets::fig_nav::set_exports(ui.ctx(), true);
             if drawn {
                 return;
             }
