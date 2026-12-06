@@ -178,7 +178,7 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
-    ap.add_argument("--base", required=True, help="base の lensbench の実行ファイル")
+    ap.add_argument("--base", help="base の lensbench の実行ファイル（--scaling では要らない）")
     ap.add_argument("--head", required=True, help="head の lensbench の実行ファイル")
     ap.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent,
                     help="系・ガラス（tests/refs・tests/glass・examples）のあるリポジトリ")
@@ -188,6 +188,8 @@ def main():
     ap.add_argument("--base-label", default="base")
     ap.add_argument("--head-label", default="head")
     ap.add_argument("--list", action="store_true", help="項目を並べて終わる")
+    ap.add_argument("--scaling", action="store_true",
+                    help="head の 1 つの exe で、スレッド数ごとの時間と最初のスレッド数からの伸び（コア数の伸び）を測る")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
 
@@ -203,12 +205,20 @@ def main():
         if not tasks:
             sys.exit(f"項目がありません: {a.tasks}（--list で一覧）")
     threads = [int(t) for t in a.threads.split(",")]
-    exes = {"base": str(Path(a.base).resolve()), "head": str(Path(a.head).resolve())}
     root = a.root.resolve()
     work = Path(tempfile.mkdtemp(prefix="lb-bench-"))
     cat, spec = make_catalog(root, work)
     subst = {"{cat}": str(cat), "{spec}": str(spec)}
     subst.update(make_systems(root, work, tasks))
+    if a.scaling:
+        try:
+            scaling(a, tasks, threads, root, subst)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        return
+    if not a.base:
+        sys.exit("--base が要る（--scaling のときだけ省ける）")
+    exes = {"base": str(Path(a.base).resolve()), "head": str(Path(a.head).resolve())}
 
     # 起動は 1 スレッドでも同じなので 1 つだけ（先頭のスレッド数）
     # 重い項目は最後のスレッド数（ふつうは一番多い）だけ
@@ -290,6 +300,49 @@ def main():
         a.out.write_text(json.dumps({"base": a.base_label, "head": a.head_label, "rounds": a.rounds,
                                      "rows": rows, "skipped": skipped}, ensure_ascii=False, indent=1),
                          encoding="utf-8")
+
+
+def scaling(a, tasks, threads, root, subst):
+    """1 つの exe で、項目ごと・スレッド数ごとの時間（ラウンドの中央値）と、最初のスレッド数からの伸びを出す。
+    起動の項目・1 スレッドだけの項目（one）は外す。0 は全コア"""
+    exe = str(Path(a.head).resolve())
+    tasks = [t for t in tasks if t["group"] != "起動" and not t.get("one")]
+    samples, skipped = {}, {}
+    for r in range(a.rounds):
+        for t in tasks:
+            if t["name"] in skipped:
+                continue
+            args = [subst.get(x, x) for x in t["args"]]
+            for th in threads:
+                sec, _, err = run(exe, args, th, t.get("reps", 1), root)
+                if sec is None:
+                    skipped[t["name"]] = err
+                    break
+                samples.setdefault(t["name"], {}).setdefault(th, []).append(sec)
+            print(f"round {r + 1}: {t['name']} done", file=sys.stderr, flush=True)
+    head = " | ".join(str(th or "全") for th in threads)
+    out = [f"## CLI のコア数の伸び（{a.head_label}、{os.cpu_count()} コア）\n",
+           f"{a.rounds} ラウンドの中央値（1 回あたりの壁時計）。下の段は {threads[0] or '全'} スレッドの時間 ÷ その時間"
+           "（伸び。スレッド数と同じなら比例して速い）。\n",
+           f"| 項目 | {head} |", "|---|" + "---|" * len(threads)]
+    rows = []
+    for t in tasks:
+        s = samples.get(t["name"])
+        if not s or t["name"] in skipped:
+            continue
+        med = {th: statistics.median(v) for th, v in s.items()}
+        t0 = med[threads[0]]
+        out.append(f"| {t['name']} | " + " | ".join(fmt_t(med[th]) for th in threads) + " |")
+        out.append("| 　伸び | " + " | ".join(f"{t0 / med[th]:.2f}" for th in threads) + " |")
+        rows.append({"name": t["name"], "group": t["group"], "seconds": {str(th): med[th] for th in threads}})
+    if skipped:
+        out.append("\n飛ばした項目:\n")
+        out += [f"- {k}: {v}" for k, v in skipped.items()]
+    print("\n".join(out))
+    if a.out:
+        a.out.write_text(json.dumps({"head": a.head_label, "cpus": os.cpu_count(), "threads": threads,
+                                     "rounds": a.rounds, "rows": rows, "skipped": skipped},
+                                    ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":
