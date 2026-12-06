@@ -48,6 +48,7 @@ mod copy_panel;
 mod follow;
 mod glass_ask;
 mod lens_data_ui;
+mod perf_probe;
 #[cfg(not(target_arch = "wasm32"))]
 mod serve_gui;
 mod take;
@@ -429,6 +430,8 @@ pub(crate) struct App {
     dragging_tab: Option<(u64, egui::Pos2)>,
     /// 画面の通し確認（--tour）
     tour: Option<Tour>,
+    /// 速さの計測（--perf）
+    perf: Option<perf_probe::Probe>,
     /// 窓に送った OS のタイトルバーの有無（設定と違えば送り直す）
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     decorations: Option<bool>,
@@ -1508,6 +1511,7 @@ impl App {
             win_init: HashMap::new(),
             dragging_tab: None,
             tour: None,
+            perf: args.perf.clone().map(|f| perf_probe::Probe::new(f, cc)),
             decorations: None,
             #[cfg(target_arch = "wasm32")]
             tabs: None,
@@ -2053,6 +2057,13 @@ impl eframe::App for App {
         self.flush_fx(ctx);
         crate::widgets::soft_kbd::end_frame(ctx);
         timing::frame_done(ctx, t0);
+        self.perf_frame(ctx, t0);
+    }
+
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if let Some(p) = &mut self.perf {
+            p.input(raw);
+        }
     }
 
     /// Web 版は設定（最近のファイル・並びなど）をこまめに残す。eframe の Web 版は（0.37 でも）ページを閉じるときに
@@ -2068,7 +2079,7 @@ impl eframe::App for App {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
-        if self.tour.is_some() {
+        if self.unattended() {
             return;
         }
         // 別のタブのパネルは元のタブの設定を上書きしない
@@ -2430,7 +2441,7 @@ fn get_value<T: serde::de::DeserializeOwned>(st: &dyn eframe::Storage, key: &str
 
 fn load_settings(cc: &eframe::CreationContext<'_>, args: &Args) -> (Settings, Session) {
     // 通し確認では保存した設定を使わない（引数のフォルダだけ）
-    let mut s: Settings = if args.tour.is_some() {
+    let mut s: Settings = if args.unattended() {
         Settings::default()
     } else {
         cc.storage
@@ -2439,7 +2450,7 @@ fn load_settings(cc: &eframe::CreationContext<'_>, args: &Args) -> (Settings, Se
     };
     // 開いていた文書と画面の様子。前の版は好みと同じ値に入れていたので、鍵が無ければそこから一度だけ読む
     // （同じ欄の名前。次に保存すると分かれる。この読み替えはほかの移行と一緒に消す）
-    let mut ses: Session = if args.tour.is_some() {
+    let mut ses: Session = if args.unattended() {
         Session::default()
     } else {
         cc.storage
@@ -2451,7 +2462,7 @@ fn load_settings(cc: &eframe::CreationContext<'_>, args: &Args) -> (Settings, Se
     if crate::web_tabs::calc_panel() {
         ses = Session::default();
     }
-    if args.tour.is_some() {
+    if args.unattended() {
         crate::tour::prepare(args, &mut s);
     } else {
         s.resolve_paths();

@@ -12,8 +12,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use web_time::Instant;
 
-/// 通し確認が失敗したか（main が終了コードにする）
+/// 通し確認・速さの計測が失敗したか（main が終了コードにする）
 pub(crate) static FAILED: AtomicBool = AtomicBool::new(false);
+
+/// プロセスが動き出した時刻（main が最初に置く。速さの計測 `--perf` が起動からの時間に使う）
+pub(crate) static STARTED: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 
 /// 通し確認の間だけ設定・データのフォルダの代わりに使う一時フォルダ（プロセスごと。終われば main が消す）
 #[cfg(not(target_arch = "wasm32"))]
@@ -31,6 +34,8 @@ const SETTLE: u32 = 6;
 pub struct Args {
     pub open: Option<PathBuf>,
     pub tour: Option<PathBuf>,
+    /// 速さの計測（`--perf FILE`）: 結果の JSON の書き先
+    pub perf: Option<PathBuf>,
     pub glass_dirs: Vec<String>,
     pub lens_dirs: Vec<String>,
     /// ファイルメニューの「見本」に出す系のファイル（Web 版の同梱の系）
@@ -51,7 +56,7 @@ pub struct Args {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) const USAGE: &str =
     "usage: lensbench-gui [FILE] [--glass-dir DIR]... [--lens-catalog DIR]... [--settings FILE]
-                     [--tour DIR [--tour-timeout SECONDS]]
+                     [--tour DIR [--tour-timeout SECONDS]] [--perf OUT]
        lensbench-gui --serve-json SETTINGS   (started by lensbench serve --gui)
 
   FILE              system file to open (.json project, .zmx)
@@ -60,6 +65,7 @@ pub(crate) const USAGE: &str =
   --settings FILE   settings file (default: portable file next to the exe, else the OS location)
   --tour DIR        run the screen tour and write screenshots to DIR (development)
   --tour-timeout S  time limit of the tour in seconds (default 240)
+  --perf OUT        measure the startup and frame times of the system in FILE, write them to OUT (JSON) and close (development)
   -h, --help        show this help";
 
 impl Args {
@@ -72,6 +78,7 @@ impl Args {
             match x.as_str() {
                 "--help" | "-h" => a.help = true,
                 "--tour" => a.tour = Some(PathBuf::from(val("--tour")?)),
+                "--perf" => a.perf = Some(PathBuf::from(val("--perf")?)),
                 "--glass-dir" => a.glass_dirs.push(val("--glass-dir")?),
                 "--lens-catalog" => a.lens_dirs.push(val("--lens-catalog")?),
                 "--settings" => a.settings = Some(PathBuf::from(val("--settings")?)),
@@ -87,6 +94,13 @@ impl Args {
             }
         }
         Ok(a)
+    }
+}
+
+impl Args {
+    /// 人の答えを待たない運転（通し確認・速さの計測）か。利用者の設定・データのフォルダを読まず、書き換えない
+    pub(crate) fn unattended(&self) -> bool {
+        self.tour.is_some() || self.perf.is_some()
     }
 }
 
@@ -428,6 +442,11 @@ mod tests {
         );
         assert!(Args::parse(v("--tour")).is_err());
         assert!(Args::parse(v("--what")).is_err());
+        let a = Args::parse(v("--perf r.json sys.zmx")).unwrap();
+        assert_eq!(a.perf, Some(PathBuf::from("r.json")));
+        assert!(a.unattended() && a.tour.is_none());
+        assert!(!Args::parse(v("sys.zmx")).unwrap().unattended());
+        assert!(Args::parse(v("--perf")).is_err());
     }
 
     #[test]

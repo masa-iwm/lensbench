@@ -39,7 +39,7 @@ impl App {
         });
         match loses {
             None => {}
-            Some(true) if self.tour.is_none() => {
+            Some(true) if !self.unattended() => {
                 self.c.switch_doc(id);
                 self.c.closing_doc = Some(id);
             }
@@ -201,7 +201,7 @@ impl App {
 impl App {
     /// 窓を閉じる前に、保存していない変更があれば「保存 / 保存しない / やめる」を聞く
     pub(super) fn close_guard(&mut self, ctx: &egui::Context) {
-        if cfg!(target_arch = "wasm32") || self.tour.is_some() {
+        if cfg!(target_arch = "wasm32") || self.unattended() {
             return;
         }
         // 未保存の変更は版で見るので、この画面で変えた分も数える

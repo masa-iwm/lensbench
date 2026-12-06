@@ -1,0 +1,242 @@
+//! 速さの計測（`--perf FILE`、開発用）: 引数の系を開いて落ち着くまで待ち、何もしないフレーム、ポインタを動かす
+//! フレーム、値を変えてから結果が出るまでを測って FILE に JSON で書き、窓を閉じる。
+//!
+//! 窓と描画を含む実際の exe の値を、画面を触らずに取る（GPU のある PC・無い PC、版の前後の比較）。画面の更新の周期は
+//! 待たない（main が vsync を切る）。`ui_ms` は画面を組む時間（[`timing::frame_done`] と同じ範囲）、`frame_ms` は
+//! フレームの始まりから次のフレームの始まりまで（組む・三角形に分ける・描く・画面に出す）
+
+use super::*;
+use web_time::Instant;
+
+/// 落ち着いたと見るまでの、何も待っていないフレームの数
+const QUIET: u32 = 10;
+/// 何もしないフレーム・ポインタを動かすフレームの数（はじめの [`SKIP`] は数えない）
+const FRAMES: usize = 220;
+const SKIP: usize = 20;
+/// 値を変える回数
+const EDITS: usize = 5;
+/// 全体の時間の上限
+const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Settle,
+    Idle,
+    Hover,
+    Edit,
+}
+
+/// 1 つの段の、フレームごとの時間 [ms]
+#[derive(Default)]
+struct Frames {
+    ui: Vec<f64>,
+    frame: Vec<f64>,
+}
+
+impl Frames {
+    fn json(&self, skip: usize) -> Value {
+        json!({
+            "n": self.ui.len().saturating_sub(skip),
+            "ui_ms": stats(self.ui.get(skip..).unwrap_or_default()),
+            "frame_ms": stats(self.frame.get(skip..).unwrap_or_default()),
+        })
+    }
+}
+
+/// 小数 3 桁に丸める
+fn r3(x: f64) -> f64 {
+    (x * 1e3).round() / 1e3
+}
+
+/// 中央値・95 % 点・最大
+fn stats(v: &[f64]) -> Value {
+    if v.is_empty() {
+        return Value::Null;
+    }
+    let mut v = v.to_vec();
+    v.sort_by(f64::total_cmp);
+    json!({ "med": r3(v[v.len() / 2]), "p95": r3(v[v.len() * 95 / 100]), "max": r3(v[v.len() - 1]) })
+}
+
+pub(super) struct Probe {
+    out: PathBuf,
+    phase: Phase,
+    /// 何も待っていないフレームが続いた数
+    quiet: u32,
+    /// 前のフレームの始まり
+    last: Option<Instant>,
+    /// 起動から最初のフレームの終わりまで・落ち着くまで [s]
+    first_frame_s: Option<f64>,
+    settled_s: Option<f64>,
+    cur: Frames,
+    idle: Option<Value>,
+    hover: Option<Value>,
+    /// 値を変える直前の時刻と、その後のフレームの数
+    edit: Option<(Instant, u32)>,
+    /// 値を変えるごとの、組合せを作り直す時間と、変えてから落ち着くまで [ms]
+    builds: Vec<f64>,
+    edits: Vec<f64>,
+    /// 描画に使っている OpenGL の実装の名前（GPU かソフトウェア描画か）
+    gl: String,
+}
+
+impl Probe {
+    pub(super) fn new(out: PathBuf, cc: &eframe::CreationContext<'_>) -> Probe {
+        Probe {
+            out,
+            phase: Phase::Settle,
+            quiet: 0,
+            last: None,
+            first_frame_s: None,
+            settled_s: None,
+            cur: Frames::default(),
+            idle: None,
+            hover: None,
+            edit: None,
+            builds: Vec::new(),
+            edits: Vec::new(),
+            gl: gl_name(cc),
+        }
+    }
+
+    /// ポインタを動かす段: 窓の中を斜めに巡る位置へ動かす（フレームごとに 1 つ）
+    pub(super) fn input(&mut self, raw: &mut egui::RawInput) {
+        if self.phase != Phase::Hover {
+            return;
+        }
+        let k = self.cur.ui.len() as f32;
+        let size = raw
+            .screen_rect
+            .map_or(egui::vec2(1600.0, 1000.0), |r| r.size());
+        let p = egui::pos2(
+            0.06 * size.x + (k * 5.3) % (0.65 * size.x),
+            0.12 * size.y + (k * 3.1) % (0.6 * size.y),
+        );
+        raw.events.push(egui::Event::PointerMoved(p));
+    }
+}
+
+/// OpenGL の実装の名前（"NVIDIA GeForce …"、"llvmpipe …" など。取れなければ空）
+fn gl_name(cc: &eframe::CreationContext<'_>) -> String {
+    use eframe::glow::HasContext as _;
+    let Some(gl) = &cc.gl else {
+        return String::new();
+    };
+    // 描画のコンテキストはこのスレッドで今のもの（eframe が作って渡す）。名前の文字列を読むだけ
+    let (vendor, renderer) = unsafe {
+        (
+            gl.get_parameter_string(eframe::glow::VENDOR),
+            gl.get_parameter_string(eframe::glow::RENDERER),
+        )
+    };
+    format!("{vendor} / {renderer}")
+}
+
+impl App {
+    /// 人の答えを待たない運転（通し確認・速さの計測）か
+    pub(super) fn unattended(&self) -> bool {
+        self.tour.is_some() || self.perf.is_some()
+    }
+
+    /// 速さの計測を 1 フレーム進める（フレームの最後に呼ぶ。t0 はこのフレームの始まり）
+    pub(super) fn perf_frame(&mut self, ctx: &egui::Context, t0: Instant) {
+        let Some(mut p) = self.perf.take() else {
+            return;
+        };
+        ctx.request_repaint();
+        let started = *crate::tour::STARTED.get_or_init(Instant::now);
+        let ui = t0.elapsed().as_secs_f64() * 1e3;
+        let frame = p.last.map(|l| (t0 - l).as_secs_f64() * 1e3);
+        p.last = Some(t0);
+        p.first_frame_s
+            .get_or_insert(started.elapsed().as_secs_f64());
+        let busy = self.c.busy()
+            || self.c.preview_busy()
+            || self.c.browser.lenses_pending
+            || self.c.browser.glasses_pending;
+        p.quiet = if busy { 0 } else { p.quiet + 1 };
+        if p.phase != Phase::Settle {
+            p.cur.ui.push(ui);
+            p.cur.frame.push(frame.unwrap_or(ui));
+        }
+        let mut done = started.elapsed() > TIMEOUT;
+        let timed_out = done;
+        match p.phase {
+            Phase::Settle if p.quiet >= QUIET => {
+                p.settled_s = Some(started.elapsed().as_secs_f64());
+                p.phase = Phase::Idle;
+            }
+            Phase::Idle if p.cur.ui.len() >= FRAMES => {
+                p.idle = Some(std::mem::take(&mut p.cur).json(SKIP));
+                p.phase = Phase::Hover;
+            }
+            Phase::Hover if p.cur.ui.len() >= FRAMES => {
+                p.hover = Some(std::mem::take(&mut p.cur).json(SKIP));
+                p.phase = Phase::Edit;
+            }
+            Phase::Edit => match &mut p.edit {
+                // 変えた後、3 フレーム以上たって何も待っていなければ結果が出ている
+                Some((at, n)) => {
+                    *n += 1;
+                    if !busy && *n > 2 {
+                        p.edits.push(at.elapsed().as_secs_f64() * 1e3);
+                        p.edit = None;
+                        done |= p.edits.len() >= EDITS;
+                    }
+                }
+                None => {
+                    let k = p.edits.len() as f64 + 1.0;
+                    let at = Instant::now();
+                    // 像面までの空気を少し変えて組合せを作り直す（値の欄を書き換えたときと同じ道）
+                    match self.c.d.doc.combo.image_gap() {
+                        Some(v) => {
+                            *v += 0.001 * k;
+                            let project = self.c.d.doc.combo.project();
+                            self.c.build_combo(project);
+                            p.builds.push(at.elapsed().as_secs_f64() * 1e3);
+                            p.edit = Some((at, 0));
+                        }
+                        None => done = true,
+                    }
+                }
+            },
+            _ => {}
+        }
+        if !done {
+            self.perf = Some(p);
+            return;
+        }
+        let c = &self.c;
+        let v = json!({
+            "ok": !timed_out && p.edits.len() >= EDITS,
+            "stopped_in": format!("{:?}", p.phase),
+            "version": env!("CARGO_PKG_VERSION"),
+            "file": c.d.loc.shown().or(c.d.loc.file.as_ref()).and_then(|f| f.file_name()).map(|f| f.to_string_lossy().into_owned()),
+            "gl": p.gl,
+            "threads": std::thread::available_parallelism().map_or(0, usize::from),
+            "window": ctx.content_rect().size().to_string(),
+            "pixels_per_point": ctx.pixels_per_point(),
+            "panes": c.d.lay.dock.iter_all_tabs().count(),
+            "analyses": c.d.results.values().filter(|r| r.value.is_some()).count(),
+            "status": c.d.status.text,
+            "status_error": c.d.status.error,
+            "first_frame_s": p.first_frame_s.map(r3),
+            "settled_s": p.settled_s.map(r3),
+            "idle": p.idle,
+            "hover": p.hover,
+            "edit": {
+                "build_ms": p.builds.iter().map(|x| r3(*x)).collect::<Vec<_>>(),
+                "settled_ms": p.edits.iter().map(|x| r3(*x)).collect::<Vec<_>>(),
+                "frames": p.cur.json(0),
+            },
+        });
+        let text = serde_json::to_string_pretty(&v).unwrap_or_default();
+        if lensbench_core::vfs::write(&p.out, &text).is_err() || v["ok"] != json!(true) {
+            crate::tour::FAILED.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        println!("{text}");
+        // 保存していない変更（計測で変えた値）があっても聞かずに閉じる
+        self.c.close_ok = true;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+}

@@ -123,6 +123,7 @@ fn serve_exit_cleanup() {
 /// GUI を起動する（引数はプロセスの引数から読む）
 #[cfg(not(target_arch = "wasm32"))]
 pub fn main() -> std::process::ExitCode {
+    let _ = tour::STARTED.set(web_time::Instant::now());
     // 品ページを開くアプリ内のブラウザ（未完のカタログ品を補う窓が、この exe を --webview で起こす）
     #[cfg(all(windows, feature = "webview"))]
     {
@@ -188,9 +189,9 @@ pub fn main() -> std::process::ExitCode {
     // 取った CAD、見本）を読まず、書き換えもしない。一時フォルダを作ってそこへ向け、終わったら消す（eframe は
     // persistence_path が None だと OS の場所の設定を使うので、None にはできない。前は設定だけを一時ファイルに
     // していて、カタログの一覧の控え lens-list-cache.json は利用者のフォルダに書いていた）
+    // 速さの計測（--perf）も同じ（どの PC でも同じ既定の画面で測る）
     let tour_dir = args
-        .tour
-        .is_some()
+        .unattended()
         .then(|| tour::scratch_dir(std::process::id()));
     if let Some(d) = &tour_dir {
         let _ = std::fs::remove_dir_all(d);
@@ -216,13 +217,18 @@ pub fn main() -> std::process::ExitCode {
         viewport: egui::ViewportBuilder::default()
             .with_title("lensbench")
             .with_icon(app::icon())
-            .with_inner_size(if args.tour.is_some() {
+            .with_inner_size(if args.unattended() {
                 tour::window_size()
             } else {
                 [1280.0, 820.0]
             })
             .with_min_inner_size([640.0, 400.0])
             .with_drag_and_drop(true),
+        // 速さの計測は画面の更新の周期を待たずに描く（1 フレームの時間が周期で頭打ちにならない）
+        glow_options: eframe::egui_glow::GlowConfiguration {
+            vsync: args.perf.is_none(),
+            ..Default::default()
+        },
         ..Default::default()
     };
     // 非順次の追跡がゴーストの系を書く一時フォルダ（落ちて残った前のものを消す。終わったら自分のものも消す）
