@@ -289,10 +289,9 @@ pub(super) struct Body {
     pub(super) surfaces: [usize; 2],
 }
 
-/// 要素の印: 名前と、開口・絞りの当たり
-/// これより低い図では要素の名前を選んだ・指した要素だけにする [pt]
+/// これより低い図では要素の名前・寸法の数字を選んだ・指したものだけにする [pt]
 const LOW_FIGURE: f32 = 120.0;
-
+/// 要素の印: 名前と、開口・絞りの当たり
 pub(super) struct Mark {
     pub(super) k: usize,
     kind: ElemKind,
@@ -1108,7 +1107,7 @@ fn paint(
             painter.circle_stroke(m.pos, 6.0, Stroke::new(2.0_f32, accent));
         }
     }
-    // 寸法線
+    // 寸法線（低い図では数字は選んだ・指した寸法だけ）
     for dm in &sc.dims {
         let col = if dm.sel { accent } else { weak };
         let st = Stroke::new(if dm.sel { 1.5_f32 } else { 1.0 }, col);
@@ -1128,7 +1127,9 @@ fn paint(
             arrow(dm.seg[0], dm.dir);
             arrow(dm.seg[1], -dm.dir);
         }
-        painter.galley(dm.text.min, dm.galley.clone(), col);
+        if !crowded || dm.sel || h.dim == Some(dm.g) {
+            painter.galley(dm.text.min, dm.galley.clone(), col);
+        }
     }
 }
 
