@@ -40,7 +40,8 @@ impl<T: Clone + PartialEq> ListDiff<T> {
     }
 
     /// 基本の並びの番号が map（前の番号 → 今の番号）で変わった（old 個から new 個へ）。状態の点を付いていかせる
-    fn remap(&mut self, map: &[Option<usize>], old: usize, new: usize) {
+    #[doc(hidden)]
+    pub fn remap(&mut self, map: &[Option<usize>], old: usize, new: usize) {
         let at = std::mem::take(&mut self.at);
         self.at = at
             .into_iter()
@@ -72,7 +73,8 @@ impl<T: Clone + PartialEq> ListDiff<T> {
 
 /// 基本の並び old が new になったときの番号の対応（old の番号 → new の番号、消えた点は None）。
 /// 隣の 2 点の入れ替えと、点を足す・消す（同じ値の点を前から合わせる）を見分ける。値を変えただけなら None
-fn list_map<T: PartialEq>(old: &[T], new: &[T]) -> Option<Vec<Option<usize>>> {
+#[doc(hidden)]
+pub fn list_map<T: PartialEq>(old: &[T], new: &[T]) -> Option<Vec<Option<usize>>> {
     if old.len() == new.len() {
         let a = old.iter().zip(new).position(|(x, y)| x != y)?;
         let swapped = a + 1 < old.len()
@@ -215,64 +217,5 @@ impl SysDiff {
     /// 何も変えていないか
     pub fn is_empty(&self) -> bool {
         *self == SysDiff::default()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 基本の点を消す・足す・入れ替えると、状態で変えた点は同じ点に付いていく
-    #[test]
-    fn state_points_follow_base_points() {
-        let w = |v: &[f64]| v.iter().map(|&u| WavePt::um(u)).collect::<Vec<_>>();
-        let mut base = SysSnap {
-            waves: w(&[0.4, 0.5, 0.6]),
-            ..Default::default()
-        };
-        let mut st = base.clone();
-        st.waves[2].um = 0.65;
-        let mut d = SysDiff::of(&base, &st);
-        // 基本の 2 番目を消す
-        let before = base.clone();
-        base.waves.remove(1);
-        let m = list_map(&before.waves, &base.waves).unwrap();
-        assert_eq!(m, [Some(0), None, Some(1)]);
-        d.waves.remap(&m, 3, 2);
-        let um: Vec<f64> = d.apply(&base).waves.iter().map(|x| x.um).collect();
-        assert_eq!(um, [0.4, 0.65]);
-        // 前に足す
-        let before = base.clone();
-        base.waves.insert(0, WavePt::um(0.3));
-        d.waves
-            .remap(&list_map(&before.waves, &base.waves).unwrap(), 2, 3);
-        let um: Vec<f64> = d.apply(&base).waves.iter().map(|x| x.um).collect();
-        assert_eq!(um, [0.3, 0.4, 0.65]);
-        // 入れ替える
-        let before = base.clone();
-        base.waves.swap(1, 2);
-        d.waves
-            .remap(&list_map(&before.waves, &base.waves).unwrap(), 3, 3);
-        let um: Vec<f64> = d.apply(&base).waves.iter().map(|x| x.um).collect();
-        assert_eq!(um, [0.3, 0.65, 0.4]);
-        // 値を変えただけなら対応は無い（番号のまま）
-        let mut b2 = base.clone();
-        b2.waves[0].um = 0.35;
-        assert!(list_map(&base.waves, &b2.waves).is_none());
-    }
-
-    /// 状態で無限遠にした物体距離は、JSON に書いて読んでも（元に戻す・記録の書き換えの形）残る
-    #[test]
-    fn infinite_object_distance_round_trips() {
-        let d = SysDiff {
-            object_distance: Some(None),
-            ..Default::default()
-        };
-        let v = serde_json::to_value(&d).unwrap();
-        assert_eq!(v["object_distance"], serde_json::Value::Null);
-        let back: SysDiff = serde_json::from_value(v).unwrap();
-        assert_eq!(back, d);
-        let e: SysDiff = serde_json::from_value(serde_json::json!({})).unwrap();
-        assert_eq!(e.object_distance, None);
     }
 }

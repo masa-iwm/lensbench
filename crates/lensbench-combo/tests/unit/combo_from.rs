@@ -1,4 +1,8 @@
-use super::*;
+//! `lensbench_combo::combo_from` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
+
+use lensbench_combo::combo::{Combo, ElemKind};
+use serde_json::{json, Value};
+use std::path::Path;
 
 fn root() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -196,7 +200,7 @@ fn examples_build_the_same() {
                 a == b,
                 "{} {st:?}: {}",
                 f.display(),
-                super::first_diff(&a, &b, "")
+                lensbench_combo::combo_from::first_diff(&a, &b, "")
             );
         }
         n += 1;
@@ -239,7 +243,11 @@ fn raw_blocks_build_the_same() {
         v
     };
     let (a, b) = (build("a.json", &v), build("b.json", &c.project()));
-    assert!(a == b, "{}", super::first_diff(&a, &b, ""));
+    assert!(
+        a == b,
+        "{}",
+        lensbench_combo::combo_from::first_diff(&a, &b, "")
+    );
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
@@ -386,7 +394,12 @@ fn blocks_are_the_saved_form() {
                 serde_json::to_value(&c1).unwrap(),
                 serde_json::to_value(&c2).unwrap(),
             );
-            assert!(a == b, "{}: {}", f.display(), super::first_diff(&a, &b, ""));
+            assert!(
+                a == b,
+                "{}: {}",
+                f.display(),
+                lensbench_combo::combo_from::first_diff(&a, &b, "")
+            );
             n += 1;
         }
     }
@@ -446,7 +459,7 @@ fn multi_config_zmx_opens_with_states() {
                 p.state_edits
                     .values()
                     .flatten()
-                    .any(|e| e.field.starts_with(crate::combo_tree::CB_FIELD))
+                    .any(|e| e.field.starts_with(lensbench_combo::combo_tree::CB_FIELD))
             });
             assert!(cb, "{name}");
         }

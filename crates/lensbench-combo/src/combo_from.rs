@@ -1379,10 +1379,6 @@ pub fn first_diff(a: &Value, b: &Value, at: &str) -> String {
     format!("not the same at {at}: {a} / {b}")
 }
 
-#[cfg(test)]
-#[path = "combo_from_tests.rs"]
-mod tests;
-
 /// 作業フォルダからの相対パスを絶対パスにする（Web 版などで作業フォルダが無ければそのまま）
 pub fn absolute(p: &Path) -> PathBuf {
     if p.is_absolute() {

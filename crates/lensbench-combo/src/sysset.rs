@@ -11,7 +11,8 @@ use crate::combo::{Combo, ElemKind, Pick};
 use crate::fmt_num;
 use crate::i18n::{tr, trf};
 
-mod diff;
+#[doc(hidden)]
+pub mod diff;
 mod pts;
 pub use diff::SysDiff;
 pub use pts::{FieldPt, WavePt};

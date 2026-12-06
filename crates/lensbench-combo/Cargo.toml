@@ -6,6 +6,12 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
+# 試験は tests/it.rs の 1 つの exe にまとめる（tests/unit/ が元の単体試験）
+autotests = false
+
+# ソースの中に単体試験を置かない（試験のためにライブラリをもう 1 度ビルドしない）
+[lib]
+test = false
 
 [lints]
 workspace = true
@@ -23,3 +29,7 @@ web-time = "1"
 # 試験で組合せのプロジェクトを展開・下書きのレイアウトにする
 lensbench-design = { path = "../lensbench-design" }
 lensbench-engine = { path = "../lensbench-engine" }
+
+[[test]]
+name = "it"
+path = "tests/it.rs"

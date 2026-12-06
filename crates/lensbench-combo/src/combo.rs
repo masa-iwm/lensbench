@@ -22,11 +22,14 @@ mod detector;
 mod element;
 pub mod join;
 mod kind_data;
-mod layout_json;
+#[doc(hidden)]
+pub mod layout_json;
 pub mod mech;
 mod mirror;
-mod raw;
-mod states;
+#[doc(hidden)]
+pub mod raw;
+#[doc(hidden)]
+pub mod states;
 mod sys_extra;
 pub mod write_face;
 mod zgroup;
