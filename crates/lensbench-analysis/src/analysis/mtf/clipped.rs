@@ -472,7 +472,7 @@ fn opd_on_lines(
 /// 不連続をまたぐので、ずらす向きの縁で値が跳び、求積の誤差が周波数ごとにばらつく（周波数 0 でも 1 から
 /// 1e-2 ずれ、点を増やしても収束が遅い）。ここでは瞳をずらす向きの線で切り、各線で光線が通る区間
 /// （[`pupil_segments`]）を ±δ/2 ずらした共通部分を Gauss-Legendre で積分する。線の位置は [`line_nodes`]。
-/// 光量は同じ線の区間の長さの和（周波数 0 で 1 になる）。shift_n なら、線に沿う点の数を周波数・向きごとに
+/// 光量は同じ線・同じ点の周波数 0 の和（周波数 0 で 1 になる）。shift_n なら、線に沿う点の数を周波数・向きごとに
 /// ずらしの位相差の傾きで減らす（[`shift_points_at`]。上限 n）
 #[allow(clippy::too_many_arguments)]
 pub(super) fn clipped_otf(
@@ -493,7 +493,6 @@ pub(super) fn clipped_otf(
     let dirs: &[usize] = if sym { &[0] } else { &[0, 1] };
     let mut segs = [Vec::new(), Vec::new()];
     let mut lines = [(Vec::new(), Vec::new()), (Vec::new(), Vec::new())];
-    let mut e0 = [0.0; 2];
     let mut tabs: [Vec<Vec<(f64, f64, LineTab)>>; 2] = [Vec::new(), Vec::new()];
     for &dir in dirs {
         let (vs, wv, near) = line_nodes(s, field, wi, dir, n.max(T.lines_min), fr)?;
@@ -501,45 +500,20 @@ pub(super) fn clipped_otf(
         if let Some(ip) = ip {
             tabs[dir] = line_tabs(s, field, wi, dir, fr, ip, &vs, &segs[dir])?;
         }
-        lines[dir] = (vs, wv);
-        let (vs, wv) = &lines[dir];
-        e0[dir] = match amp {
-            None => segs[dir]
-                .iter()
-                .zip(wv)
-                .map(|(sg, &w)| w * sg.iter().map(|(a, b)| b - a).sum::<f64>())
-                .sum(),
-            // 振幅つき: 区間ごとに振幅の 2 乗を Gauss-Legendre で
-            Some(am) => {
-                let xy = |a: f64, v: f64| line_xy(dir, a, v);
-                let mut e = 0.0;
-                for (i, sg) in segs[dir].iter().enumerate() {
-                    for &(a, b) in sg {
-                        let (c, r) = (0.5 * (a + b), 0.5 * (b - a));
-                        for (&g, &wg) in gz.iter().zip(&gw) {
-                            let (x, y) = xy(c + r * g, vs[i]);
-                            e += wv[i] * r * wg * am.at(x, y).powi(2);
-                        }
-                    }
-                }
-                e
-            }
-        };
-        if !(e0[dir] > 0.0) {
+        if segs[dir].iter().all(|sg| sg.is_empty()) {
             invalid!(code = lensbench_core::error::code::ALL_VIGNETTED; "MTF: no valid rays (all vignetted)");
         }
+        lines[dir] = (vs, wv);
     }
-    if sym {
-        e0[1] = e0[0];
-    }
-    let one = |(k, dir): (usize, usize)| -> Result<C64> {
+    // 周波数 f・向き dir の和
+    let quad = |f: f64, dir: usize| -> Result<C64> {
         // GUI で系が変わったら途中でやめる（周波数・向きごとに確かめる）
         lensbench_core::par::check_cancel()?;
         let (sx, sy) = pupil_shift(jm, lam, dir);
-        let dl = if dir == 0 { sx } else { sy } * freqs[k];
+        let dl = if dir == 0 { sx } else { sy } * f;
         let h = 0.5 * dl.abs();
         let nk = if shift_n {
-            shift_points_at(s, field, wi, fr, ip, sx * freqs[k], sy * freqs[k])?.min(n)
+            shift_points_at(s, field, wi, fr, ip, sx * f, sy * f)?.min(n)
         } else {
             n
         };
@@ -587,6 +561,19 @@ pub(super) fn clipped_otf(
         acc += phasor_sum(&oa, &ob, &w);
         Ok(acc)
     };
+    // 光量は周波数 0 の和（同じ線・同じ点の求め方。区間の中に二分法の走査で見えない細いけられ・全反射の帯が
+    // あると、区間の長さの和は通らない点の分だけ大きく、周波数 0 が 1 にならない）
+    let mut e0 = [0.0; 2];
+    for &dir in dirs {
+        e0[dir] = quad(0.0, dir)?.re;
+        if !(e0[dir] > 0.0) {
+            invalid!(code = lensbench_core::error::code::ALL_VIGNETTED; "MTF: no valid rays (all vignetted)");
+        }
+    }
+    if sym {
+        e0[1] = e0[0];
+    }
+    let one = |(k, dir): (usize, usize)| quad(freqs[k], dir);
     let jobs: Vec<(usize, usize)> = (0..freqs.len())
         .flat_map(|k| dirs.iter().map(move |&d| (k, d)))
         .collect();

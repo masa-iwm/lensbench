@@ -361,3 +361,26 @@ fn clipped_pupil_mtf_interp_matches_direct() {
     // 補間の誤差（1e-6 波以下、なめらかな OPD ではずっと小さい）の分だけ
     assert!(d < 1e-9, "{d:e}");
 }
+
+/// 超広角の系（tests/aim_wide/W2）の視野 4 は瞳が切れていて、区間の中にも通らない点がある。補間・直接追跡とも周波数 0 の
+/// MTF が 1（前は光量を区間の長さの和にしていて、補間で 0.994 だった）
+#[test]
+fn wide_angle_clipped_mtf_is_one_at_zero() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let opt = LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let s = zmx::load_with(&root.join("tests/aim_wide/W2/system.zmx"), &opt).unwrap();
+    // 視野 4（番号は 0 から）
+    let f = FieldSel::Index(3);
+    let w = Waves::One(s.primary);
+    for m in [analysis::MtfMethod::Interp, analysis::MtfMethod::Direct] {
+        let r = analysis::mtf_with(&s, f, w, Some(256), &[0.0, 10.0], m).unwrap();
+        assert!(
+            (r.tan[0] - 1.0).abs() < 1e-12 && (r.sag[0] - 1.0).abs() < 1e-12,
+            "{r:?}"
+        );
+    }
+}
