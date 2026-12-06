@@ -12,7 +12,8 @@
 読めない・失敗する項目（古い版に無い旗など）は飛ばして表に書く。
 
 系は tests/refs と examples の公開のもの、swap の候補は examples/lenses/LB（架空のメーカー）の玉を
-曲率だけ変えて焦点距離を振った玉を作業用のフォルダに作って使う。
+曲率だけ変えて焦点距離を振った玉を作業用のフォルダに作って使う。面数の多い系（249 面・多重構成 16）・
+機構部品 20 個のプロジェクト・面の種類ごとの系は scripts/bench_systems.py が作業用のフォルダに作る。
 """
 import argparse
 import hashlib
@@ -33,10 +34,19 @@ GLASS = ["--glass-dir", "tests/glass"]
 # 広角（画角の大きい系）: 実光線のエイミングの下ごしらえが重い（解析ごとに数十秒）
 W2 = "tests/aim_wide/W2/system.zmx"
 C0_VARS = [a for v in ["1.c", "2.c", "3.c", "4.c", "6.c", "7.c", "2.t", "4.t", "7.t"] for a in ("--var", v)]
+# 重い系（scripts/bench_systems.py が作業用のフォルダに作る）。{p80}: 249 面、{ps16}: 多重構成 16（450 面）、
+# {mech}・{mech0}: 機構部品 20 個（mech_clip あり・なし）、{kind:X}: 板 40 枚の表を面の種類 X にした系
+# 249 面の変数 88: 貼り合わせ 80 組の内側の曲率、トリプレットの曲率 6 つ、厚さ 2 つ
+P80_VARS = [a for v in [f"{3 * k + 2}.c" for k in range(80)] + [f"{s}.c" for s in (241, 242, 243, 244, 246, 247)]
+            + ["242.t", "247.t"] for a in ("--var", v)]
+# 多重構成 16 の変数 96: 各ブロック（28 面）のトリプレットの曲率 6 つ
+PS16_VARS = [a for b in range(16) for i in (1, 2, 3, 4, 6, 7) for a in ("--var", f"{b * 28 + 21 + i}.c")]
+SURF_KINDS = ["sphere", "evenasph", "toroidal", "zernstd37", "gridsag129", "fresnel", "cylfresnel", "binary2",
+              "tilted", "irregular", "paraxial"]
 
 # name: 表の名前、args: サブコマンドから（{cat} は swap の候補のフォルダ、{spec} は swap の設定）、
 # reps: 1 回の測定で続けて回す回数、group: 表の見出し、per: 1 回の中の試行の数（表に 1 試行あたりの時間も出す）、
-# heavy: 重い項目。スレッド数は最後の 1 つだけ、ラウンドは 3 まで
+# heavy: 重い項目。スレッド数は最後の 1 つだけ、ラウンドは 3 まで。one: スレッド数は最初の 1 つだけ（1 本ずつの追跡の時間）
 TASKS = [
     {"name": "version", "group": "起動", "args": ["--version"], "reps": 50},
     {"name": "info A0", "group": "起動", "args": ["info", "tests/refs/A0/system.zmx", *GLASS], "reps": 50},
@@ -56,6 +66,20 @@ TASKS = [
     {"name": "psf W2", "group": "広角", "args": ["psf", W2, *GLASS], "heavy": True},
     {"name": "relative-illumination W2", "group": "広角", "args": ["relative-illumination", W2, *GLASS], "heavy": True},
     {"name": "mtf-focus W2", "group": "広角", "args": ["mtf-focus", W2, *GLASS, "--freqs", "20,50"], "heavy": True},
+    {"name": "optimize P80", "group": "面数",
+     "args": ["optimize", "{p80}", *GLASS, *P80_VARS, "--iters", "20"], "heavy": True},
+    {"name": "optimize PS16 cfgs", "group": "面数",
+     "args": ["optimize", "{ps16}", *GLASS, *PS16_VARS, "--cfgs", "all", "--iters", "20"], "heavy": True},
+    # 249 面の公差は補償子つきで 1 試行 1 秒強（12/06）なので試行は 30
+    {"name": "tolerance P80", "group": "面数",
+     "args": ["tolerance", "{p80}", *GLASS, "--trials", "30", "--seed", "1", "--set",
+              '{"preset":"precision","compensators":["247.t","246.c"],"rings":8,"comp_iters":20}'],
+     "per": 30, "heavy": True},
+    {"name": "spot P80", "group": "面数", "args": ["spot", "{p80}", *GLASS]},
+    {"name": "spot mech20", "group": "機構", "args": ["spot", "{mech}", "--rings", "200"], "one": True},
+    {"name": "spot mech20 noclip", "group": "機構", "args": ["spot", "{mech0}", "--rings", "200"], "one": True},
+    *[{"name": f"spot kind {k}", "group": "面の種類", "args": ["spot", f"{{kind:{k}}}", *GLASS, "--rings", "100"],
+       "one": True, "heavy": k in ("fresnel", "cylfresnel", "irregular")} for k in SURF_KINDS],
     {"name": "swap P18", "group": "設計",
      "args": ["swap", "examples/projects/P18_swap_two.json", *GLASS, "--lens-catalog", "{cat}",
               "--spec", "{spec}", "--top", "3"]},
@@ -90,6 +114,33 @@ def make_catalog(root, work):
     spec = work / "swap.json"
     spec.write_text(json.dumps(SWAP_SPEC), encoding="utf-8")
     return dst, spec
+
+
+def make_systems(root, work, tasks):
+    """使う項目の重い系を作業用のフォルダに作る。戻り値は {置き換える文字列: パス}"""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import bench_systems as bs
+
+    used = {x for t in tasks for x in t["args"] if x.startswith("{") and x.endswith("}")}
+    out = {}
+    for key in sorted(used):
+        name = key[1:-1]
+        if name == "p80":
+            path = work / "p80.zmx"
+            bs.make_plates(root, 80, path)
+        elif name == "ps16":
+            path = work / "ps16.zmx"
+            bs.make_pswitch(root, 16, path)
+        elif name in ("mech", "mech0"):
+            path = work / f"{name}.json"
+            bs.make_mech(root, 10, path, clip=name == "mech")
+        elif name.startswith("kind:"):
+            path = work / f"kind_{name[5:]}.zmx"
+            bs.make_kind(root, name[5:], path)
+        else:
+            continue
+        out[key] = str(path)
+    return out
 
 
 # 出力の比べから外す行（かかった時間）
@@ -157,11 +208,12 @@ def main():
     work = Path(tempfile.mkdtemp(prefix="lb-bench-"))
     cat, spec = make_catalog(root, work)
     subst = {"{cat}": str(cat), "{spec}": str(spec)}
+    subst.update(make_systems(root, work, tasks))
 
     # 起動は 1 スレッドでも同じなので 1 つだけ（先頭のスレッド数）
     # 重い項目は最後のスレッド数（ふつうは一番多い）だけ
     def threads_of(t):
-        if t["group"] == "起動":
+        if t["group"] == "起動" or t.get("one"):
             return threads[:1]
         return threads[-1:] if t.get("heavy") else threads
 
