@@ -18,6 +18,10 @@ pub(super) struct AimSeeds {
     fit: Option<AimFit>,
     /// 解けた格子の点 (q, v)（束の光線が 1 本も解けないときの継続法の始点）
     solved: Vec<([f64; 2], [f64; 2])>,
+    /// solved の q の最近傍を引く木
+    grid: NearGrid,
+    /// solved の q
+    qs: Vec<[f64; 2]>,
 }
 
 /// 当てはめのしまい場所の鍵（物体の向き・点のビット）
@@ -226,12 +230,19 @@ impl System {
             .map(|i| (!fail[i] && ex[i].is_finite() && ey[i].is_finite()).then_some([ex[i], ey[i]]))
             .collect();
         let fit = AimFit::new(&pts, &v);
-        let solved = pts
+        let solved: Vec<([f64; 2], [f64; 2])> = pts
             .iter()
             .zip(&v)
             .filter_map(|(p, v)| v.map(|v| (*p, v)))
             .collect();
-        let f = Arc::new(AimSeeds { fit, solved });
+        let qs: Vec<[f64; 2]> = solved.iter().map(|x| x.0).collect();
+        let grid = NearGrid::new(&qs, &(0..qs.len()).collect::<Vec<_>>());
+        let f = Arc::new(AimSeeds {
+            fit,
+            solved,
+            grid,
+            qs,
+        });
         self.cache.aim_fits.lock_ok().insert(key, f.clone());
         f
     }
@@ -420,22 +431,35 @@ impl System {
         // 円の格子の解けた光線（[`Self::aim_seeds`]、束によらない）のうち最も近いものから継続法で解き、そこからまた縁を
         // 広げる。種から解く光線は、種に近いものから束ごとに SEED_TRIES 本まで（瞳の外を狙う光線は種から解かない。
         // 届かないことが多く、継続法は 1 本で数百〜数千回の追跡）
-        // 種から 1 本解く: 候補 cands（解けなかった光線）を、最も近い格子の解けた点までの距離の順に、left 本まで試す
+        // 種から 1 本解く: 候補（解けなかった光線のうち alive のもの）を、最も近い格子の解けた点までの距離の順に、left 本
+        // まで試す。順は初めに呼んだときの候補 cands で 1 度だけ決める（種は束によらず決まっていて、あとの候補はその部分
+        // 集合なので、毎回並べ直しても同じ順。以前は縁が尽きるたびに種の格子を作り直して全部の候補の最近接を引き、
+        // 並べ直していて、焦点の掃引のエイミングの半分近くの時間だった）
+        let seed_order = std::cell::OnceCell::new();
         let seed_try = |cands: &mut dyn Iterator<Item = usize>,
+                        alive: &dyn Fn(usize) -> bool,
                         left: &mut usize|
          -> Option<(usize, [f64; 2])> {
             if *left == 0 {
                 return None;
             }
             let sd = seeds().filter(|s| !s.solved.is_empty())?;
-            let sp: Vec<[f64; 2]> = sd.solved.iter().map(|x| x.0).collect();
-            let g = NearGrid::new(&sp, &(0..sp.len()).collect::<Vec<_>>());
-            let mut order: Vec<(f64, usize, usize)> = cands
-                .filter(|&i| AimFit::covers([px[i], py[i]]))
-                .filter_map(|i| g.nearest(&sp, [px[i], py[i]], None).map(|(k, d)| (d, i, k)))
-                .collect();
-            order.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-            for (_, i, k) in order {
+            let order: &Vec<(f64, usize, usize)> = seed_order.get_or_init(|| {
+                let mut order: Vec<(f64, usize, usize)> = cands
+                    .filter(|&i| AimFit::covers([px[i], py[i]]))
+                    .filter_map(|i| {
+                        sd.grid
+                            .nearest(&sd.qs, [px[i], py[i]], None)
+                            .map(|(k, d)| (d, i, k))
+                    })
+                    .collect();
+                order.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+                order
+            });
+            for &(_, i, k) in order {
+                if !alive(i) {
+                    continue;
+                }
                 if *left == 0 {
                     break;
                 }
@@ -468,7 +492,7 @@ impl System {
         // 1 本も解けていない束は、種から 1 本解けたときだけ下の縁の解き直しをする（届かない視野・瞳の外の束で、
         // 光線ごとの最近接の距離を求めない）
         if good.is_empty() && !bad.is_empty() {
-            if let Some((i, r)) = seed_try(&mut bad.iter().copied(), &mut seed_left) {
+            if let Some((i, r)) = seed_try(&mut bad.iter().copied(), &|_| true, &mut seed_left) {
                 out[i] = (r, false, false);
                 good.push(i);
                 bad.retain(|&j| j != i);
@@ -568,7 +592,11 @@ impl System {
                 }
                 if new.is_empty() {
                     // 縁が尽きた: 種から 1 本解く
-                    match seed_try(&mut (0..n).filter(|&i| state[i] == 0), &mut seed_left) {
+                    match seed_try(
+                        &mut (0..n).filter(|&i| state[i] == 0),
+                        &|i| state[i] == 0,
+                        &mut seed_left,
+                    ) {
                         Some((i, r)) => {
                             out[i] = (r, false, false);
                             state[i] = 1;

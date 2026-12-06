@@ -123,6 +123,7 @@ impl MtfSweep {
 
 fn mtf_sweep(
     x: &[f64],
+    first: bool,
     freqs: &[f64],
     label: impl Fn(f64) -> String,
     bytes: impl Fn(f64) -> u64 + Sync + Send,
@@ -137,6 +138,9 @@ fn mtf_sweep(
     // 点ごとに独立（周波数が少ないと 1 点の中の並列（周波数×向き）だけではコアが余るので、点でも並列にする。値は同じ）。
     // ただし求積の点数が大きい点（収差の大きい系・大きくずらした像面）は 1 点で数百 MB〜1.5 GB ほど使い、点を並列にすると
     // コアの数だけ掛かる（4 コアで 13 GB を超えて落ちた）。点ごとの見積もりの最大から、メモリの予算に収まる数ずつ求める
+    // first なら初めの点を先に 1 点だけ求め（1 点の中は並列）、残りをそのあと並列に。焦点の掃引で、ずらす前の系の
+    // 光線の表（[`FocusBase`]）に初めの点が追った光線を置き、残りの点がそれを引けるように（はじめから点を並列にすると
+    // 同じ瞳の点を同時に追い、表が役に立たない。全部を順にすると、1 点の中の並列が足りない重い系が遅くなる）
     let per = if x.len() > 1 {
         lensbench_core::par::map(x, |&xi| bytes(xi))
             .into_iter()
@@ -145,7 +149,11 @@ fn mtf_sweep(
     } else {
         0
     };
-    let ms: Vec<Result<analysis::Mtf>> = lensbench_core::par::map_within(x, per, |&xi| one(xi));
+    let k0 = usize::from(first && x.len() > 1);
+    let mut ms: Vec<Result<analysis::Mtf>> = x[..k0].iter().map(|&xi| one(xi)).collect();
+    ms.extend(lensbench_core::par::map_within(&x[k0..], per, |&xi| {
+        one(xi)
+    }));
     for ((i, &xi), m) in x.iter().enumerate().zip(ms) {
         match m {
             Ok(m) => {
@@ -173,8 +181,30 @@ pub fn through_focus_mtf(
 ) -> MtfSweep {
     let w = w.one();
     let fb = FocusBase::new(s);
+    // 光線の表が使えれば、自動の点数を波長ごとに掃引の点の最大にそろえる（点数が点ごとに変わると瞳の点の並びが全部
+    // 変わり、表に当たらない。像面だけをずらすので瞳の点の光線はどの点でも同じ）。点数が増える点は求積が細かくなるだけ
+    let ws: Vec<usize> = w.map_or_else(|| (0..s.wavelengths.len()).collect(), |w| vec![w]);
+    let auto_n: Vec<Option<usize>> = match (&fb, n) {
+        (Some(_), None) => (0..s.wavelengths.len())
+            .map(|wi| {
+                if !ws.contains(&wi) {
+                    return None;
+                }
+                dz.iter()
+                    .filter_map(|&z| {
+                        let d = defocus_shared(s, z, fb.as_ref()).ok()?;
+                        Some(analysis::mtf_points(
+                            analysis::opd_slope_max(&d, field, wi).ok()?,
+                        ))
+                    })
+                    .max()
+            })
+            .collect(),
+        _ => vec![None; s.wavelengths.len()],
+    };
     mtf_sweep(
         dz,
+        fb.is_some(),
         freqs,
         |z| format!("shift {z}"),
         |z| {
@@ -183,7 +213,18 @@ pub fn through_focus_mtf(
         },
         |z| {
             let d = defocus_shared(s, z, fb.as_ref())?;
-            mtf_axes(&d, field, Waves::all_or(w), n, freqs, axes)
+            analysis::mtf_amp_auto(
+                &d,
+                field,
+                Waves::all_or(w),
+                n,
+                freqs,
+                Default::default(),
+                None,
+                None,
+                axes,
+                &|wi| auto_n.get(wi).copied().flatten(),
+            )
         },
     )
 }
@@ -206,6 +247,7 @@ pub fn through_focus_with(
     let fb = FocusBase::new(s);
     mtf_sweep(
         dz,
+        false,
         freqs,
         |z| format!("shift {z}"),
         |_| bytes,
@@ -228,6 +270,7 @@ pub fn field_mtf_with(
     let (s, warn) = without_vig(s);
     let mut r = mtf_sweep(
         h,
+        false,
         freqs,
         |h| format!("field {h}"),
         |h| bytes(&s, axis.sel(h)),
@@ -281,6 +324,7 @@ pub fn field_mtf(
     let (s, warn) = without_vig(s);
     let mut r = mtf_sweep(
         h,
+        false,
         freqs,
         |h| format!("field {h}"),
         |h| analysis::point_bytes(&s, axis.sel(h), w, n, freqs.len()),
@@ -327,6 +371,7 @@ pub fn map_mtf_with(
     };
     let mut r = mtf_sweep(
         &idx,
+        false,
         freqs,
         |k| {
             let (x, y) = pts[k as usize];

@@ -10,7 +10,18 @@
 use lensbench_core::error::Result;
 use lensbench_core::invalid;
 use lensbench_core::math::*;
-use lensbench_core::system::{FieldSel, Launch, System};
+use lensbench_core::system::{FieldSel, System};
+use lensbench_core::trace::RayOut;
+
+/// 1 本ずつ像面まで追う関数（[`System::ray_tracer`]）
+type Tracer<'a> = dyn Fn(V3, V3) -> RayOut + Sync + 'a;
+
+/// 縁の光線を解く系・波長・追う関数
+struct Ctx<'a> {
+    s: &'a System,
+    w: usize,
+    tr: &'a Tracer<'a>,
+}
 
 /// 縁の点の数の既定（面積はリチャードソン外挿で 1/n⁴ の誤差、照合の系で 128 と 512 の差が 1e-7 以下）
 pub const RIM_POINTS: usize = 128;
@@ -72,12 +83,12 @@ fn aim_from(
 /// とする。届いた光線は絞りの点 p を通る実光線（収束の幅はエイミングと同じ）。near が無いとき（主光線）は
 /// [`System::aim_pupil`] で解く。near は縁の点ごとに持つので、結果はスレッド数によらない
 fn ray(
-    s: &System,
+    cx: &Ctx,
     h: (f64, f64),
     p: (f64, f64),
-    w: usize,
     near: &mut Option<Near>,
 ) -> Result<Option<(f64, f64, V3)>> {
+    let (s, w) = (cx.s, cx.w);
     // 視野の範囲の外（ニュートン法の途中）は届かない光線として扱い、呼ぶ側の二分法に回す
     let Ok(spec) = s.object_spec(h.0, h.1) else {
         return Ok(None);
@@ -91,8 +102,7 @@ fn ray(
         return Ok(None);
     };
     let (p0, k0) = s.pupil_ray(spec, v);
-    let t = s.trace_launch(&Launch::Rays { p: &[p0], k: &[k0] }, w, None, false);
-    let r = &t.rays[0];
+    let r = (cx.tr)(p0, k0);
     if r.status.surf().is_some() || r.vig != 0 || !r.xyz[0].is_finite() {
         return Ok(None);
     }
@@ -106,24 +116,24 @@ fn ray(
 /// 近くでは、解があっても全幅の 1 歩が外へ出る。そこで止めると、届く縁の光線をけられたものと見て縁を内側に取っていた）。
 /// 微分の刻みの先が届かなければ逆向きの刻みで差分を取る。
 ///
-/// stall_ok なら、誤差が丸めの大きさ（1e-9）で縮まなくなった点も着いたものとする。近くの解けた光線から少し動かす
-/// 継続法・二分法でだけ使う: 主光線から縁へ 1 歩で跳ぶと、同じ像点に着く別の枝の解（二回通過の系で視野が何十倍も
-/// 外れた光線）に入ることがあり、そこは条件が悪くて丸めで止まる（そのまま受け入れて相対照度が 1 点だけ 0.7 % 跳ねた）
+/// start が [`Start::Far`] でなければ、誤差が丸めの大きさ（1e-9）で縮まなくなった点も着いたものとする。近くの解けた
+/// 光線から少し動かす継続法・二分法でだけ使う: 主光線から縁へ 1 歩で跳ぶと、同じ像点に着く別の枝の解（二回通過の系で
+/// 視野が何十倍も外れた光線）に入ることがあり、そこは条件が悪くて丸めで止まる（そのまま受け入れて相対照度が 1 点だけ
+/// 0.7 % 跳ねた）
 fn ray_to(
-    s: &System,
+    cx: &Ctx,
     x0: (f64, f64),
     h: &mut (f64, f64),
     p: (f64, f64),
-    w: usize,
     near: &mut Option<Near>,
-    stall_ok: bool,
+    start: Start,
 ) -> Result<Option<V3>> {
     // 正規化視野の刻み（像面の位置の視野での微分）
     const D: f64 = 1e-6;
     let tol = 1e-13 * (1.0 + x0.0.abs().max(x0.1.abs()));
     // 収束しなくても、誤差がこれ以内で縮まなくなったら（丸めとエイミングの残差の大きさ）着いたものとする
     let accept = 1e-9 * (1.0 + x0.0.abs().max(x0.1.abs()));
-    let Some(mut r) = ray(s, *h, p, w, near)? else {
+    let Some(mut r) = ray(cx, *h, p, near)? else {
         return Ok(None);
     };
     // 今までで誤差の最も小さい点（誤差、視野、向き）
@@ -136,7 +146,7 @@ fn ray_to(
         }
         // 前の誤差の半分まで縮まなかった: 誤差が丸めの大きさで止まった（以前は tol に届くまで上限の 40 回回して
         // 届かない光線としていた。超広角の系の縁の光線の多くがそうで、相対照度の縁の探索の大半の時間だった）
-        if let Some((nb, hb, kb)) = best.filter(|_| stall_ok) {
+        if let Some((nb, hb, kb)) = best.filter(|_| start != Start::Far) {
             if !(ne <= 0.5 * nb) && nb.min(ne) <= accept {
                 if ne < nb {
                     return Ok(Some(r.2));
@@ -151,16 +161,16 @@ fn ray_to(
         // 前進差分、届かなければ後退差分
         let mut col = |dh: (f64, f64)| -> Result<Option<(f64, f64)>> {
             for sgn in [1.0, -1.0] {
-                if let Some(q) = ray(s, (h.0 + sgn * dh.0, h.1 + sgn * dh.1), p, w, near)? {
+                if let Some(q) = ray(cx, (h.0 + sgn * dh.0, h.1 + sgn * dh.1), p, near)? {
                     return Ok(Some(((q.0 - r.0) / (sgn * D), (q.1 - r.1) / (sgn * D))));
                 }
             }
             Ok(None)
         };
-        let (Some(cx), Some(cy)) = (col((D, 0.0))?, col((0.0, D))?) else {
+        let (Some(jx), Some(jy)) = (col((D, 0.0))?, col((0.0, D))?) else {
             return Ok(None);
         };
-        let j = [[cx.0, cy.0], [cx.1, cy.1]];
+        let j = [[jx.0, jy.0], [jx.1, jy.1]];
         let det = j[0][0] * j[1][1] - j[0][1] * j[1][0];
         if det == 0.0 || !det.is_finite() {
             return Ok(None);
@@ -176,11 +186,11 @@ fn ray_to(
         let mut t = 1.0;
         let next = loop {
             let hn = (h.0 - t * dh.0, h.1 - t * dh.1);
-            if let Some(q) = ray(s, hn, p, w, near)? {
+            if let Some(q) = ray(cx, hn, p, near)? {
                 break Some((hn, q));
             }
             t *= 0.5;
-            if t < 1.0 / 256.0 {
+            if t < start.min_step() {
                 break None;
             }
         };
@@ -200,27 +210,27 @@ fn ray_to(
 /// その先の 1 刻みの中を二分法で詰める。像面が焦点から大きく外れた系（二回通過で像面が瞳の近くにある系など）では、
 /// 縁の光線を像点に着けるには視野を何倍も動かす必要があり、中心から 1 歩で跳ぶとニュートン法が収束しないことがある。
 /// 前は解けなかった最初の半径を境目と決めていたので、けられの無い系でも縁を内側に取り、相対照度が所々 0.2〜3 % 落ちた
-fn rim_dir(s: &System, x0: (f64, f64), h0: (f64, f64), c0: Near, a: f64, w: usize) -> Result<V3> {
+fn rim_dir(cx: &Ctx, x0: (f64, f64), h0: (f64, f64), c0: Near, a: f64) -> Result<V3> {
     let (c, sn) = (a.cos(), a.sin());
     let mut h = h0;
     // 近くの届いた光線（[`ray`]）。初めは主光線、継続法・二分法では届いた半径の下端の光線から
     let mut near = Some(c0);
-    if let Some(k) = ray_to(s, x0, &mut h, (c, sn), w, &mut near, false)? {
+    if let Some(k) = ray_to(cx, x0, &mut h, (c, sn), &mut near, Start::Far)? {
         return Ok(k);
     }
     let mut best = None;
     let (mut lo, mut hl, mut near_lo) = (0.0, h0, c0);
     // 解けた半径の下端 lo から、刻み step 先を解く
-    let try_at = |m: f64, hl: (f64, f64), near_lo: Near| -> Result<Option<Solved>> {
+    let try_at = |m: f64, hl: (f64, f64), near_lo: Near, start| -> Result<Option<Solved>> {
         let mut hm = hl;
         let mut near = Some(near_lo);
-        Ok(ray_to(s, x0, &mut hm, (m * c, m * sn), w, &mut near, true)?
+        Ok(ray_to(cx, x0, &mut hm, (m * c, m * sn), &mut near, start)?
             .map(|k| (k, hm, near.expect("届いた光線"))))
     };
     let mut step: f64 = 0.25;
     while lo < 1.0 && step >= RIM_STEP_MIN {
         let m = (lo + step).min(1.0);
-        match try_at(m, hl, near_lo)? {
+        match try_at(m, hl, near_lo, Start::Step)? {
             Some((k, hm, nm)) => {
                 (lo, hl, near_lo, best) = (m, hm, nm, Some(k));
                 step *= 2.0;
@@ -233,7 +243,7 @@ fn rim_dir(s: &System, x0: (f64, f64), h0: (f64, f64), c0: Near, a: f64, w: usiz
         let mut hi = (lo + 2.0 * step).min(1.0);
         while hi - lo > RIM_TOL {
             let m = 0.5 * (lo + hi);
-            match try_at(m, hl, near_lo)? {
+            match try_at(m, hl, near_lo, Start::Bisect)? {
                 Some((k, hm, nm)) => (lo, hl, near_lo, best) = (m, hm, nm, Some(k)),
                 None => hi = m,
             }
@@ -244,6 +254,29 @@ fn rim_dir(s: &System, x0: (f64, f64), h0: (f64, f64), c0: Near, a: f64, w: usiz
         None => invalid!(
             "no ray of the field reaches its image point through the pupil (direction {a:.3} rad)"
         ),
+    }
+}
+
+/// [`ray_to`] の始めの点
+#[derive(Clone, Copy, PartialEq)]
+enum Start {
+    /// 主光線から縁へ 1 歩で跳ぶ
+    Far,
+    /// 継続法: 解けた半径から刻み（1/1024 以上）先へ
+    Step,
+    /// 二分法: 解けた半径からすぐ近く（境目の区間の中）へ
+    Bisect,
+}
+
+impl Start {
+    /// ニュートン法の 1 歩が届かない光線に入ったとき、歩幅を半分にして戻る下限。二分法では戻らず、届かないとする:
+    /// 境目のすぐ近くでは、全幅の 1 歩が届かなければ解もほぼ必ず境目の外にある（戻って探すと 1 回 8 本追い、
+    /// 超広角の系の相対照度の追跡の 6 割がそれだった。戻らなくても値の差は W2 で 5e-8、縁の点の数による誤差より小さい）
+    fn min_step(self) -> f64 {
+        match self {
+            Start::Bisect => 1.0,
+            _ => 1.0 / 256.0,
+        }
     }
 }
 
@@ -270,8 +303,10 @@ pub fn exit_cone(s: &System, field: FieldSel, w: usize, n: usize) -> Result<f64>
         invalid!("wavelength {w} (of {})", s.wavelengths.len());
     }
     let h0 = s.field_sel_norm(field, w)?;
+    let tr = s.ray_tracer(w);
     let mut v0 = None;
-    let Some(c) = ray(s, h0, (0.0, 0.0), w, &mut v0)? else {
+    let cx = Ctx { s, w, tr: &tr };
+    let Some(c) = ray(&cx, h0, (0.0, 0.0), &mut v0)? else {
         invalid!(code = lensbench_core::error::code::PUPIL_VIGNETTED; "the chief ray doesn't reach the image");
     };
     let v0 = v0.expect("届いた光線の入射瞳の座標");
@@ -291,7 +326,7 @@ pub fn exit_cone(s: &System, field: FieldSel, w: usize, n: usize) -> Result<f64>
     let ks: Vec<usize> = (0..n).collect();
     let pts = lensbench_core::par::try_map(&ks, |&k| -> Result<(f64, f64)> {
         let a = 2.0 * std::f64::consts::PI * k as f64 / n as f64;
-        let d = rim_dir(s, x0, h0, v0, a, w)?;
+        let d = rim_dir(&cx, x0, h0, v0, a)?;
         Ok((dot(d, e1), dot(d, e2)))
     })?;
     let area = |step: usize| -> f64 {

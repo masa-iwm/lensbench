@@ -151,6 +151,27 @@ impl System {
         (st, fail)
     }
 
+    /// 波長 w で、大域の位置・方向 (p, k) の光線を 1 本ずつ像面まで追う関数（記録なし。値は 1 本の [`Launch::Rays`] の
+    /// 追跡と同じビット）。追跡の準備を 1 回だけ作るので、近くの光線を 1 本ずつ続けて追う解析（相対照度の縁の探索）で
+    /// 1 本ごとの [`Self::trace_launch`] の準備と結果の入れ物の確保を省ける
+    pub fn ray_tracer(&self, w: usize) -> impl Fn(V3, V3) -> crate::trace::RayOut + Sync + '_ {
+        let fr = self.frames();
+        let mut plan = batch::Plan::new(self, fr, w, self.image(), self.floating_clip);
+        if self.mech_clip && !self.mechanics.is_empty() {
+            plan = plan.with_mech(fr);
+        }
+        move |p, k| {
+            // 方向は Launch::Rays と同じく正規化して
+            let nk = norm(k);
+            let k = if nk > 0.0 {
+                scale(k, 1.0 / nk)
+            } else {
+                [f64::NAN; 3]
+            };
+            batch::trace_one_plain(&plan, p, k)
+        }
+    }
+
     /// 物体 spec・入射瞳の座標 v（光線エイミングの未知数と同じ: 近軸の入射瞳の面の上の点 [mm]、物体の座標系）の光線の
     /// 開始位置・方向（大域。[`Launch::Rays`] で追う）。[`Launch::Pupil`] の光線は、瞳座標を [`Self::aim_pupil`] で
     /// v に直したもの

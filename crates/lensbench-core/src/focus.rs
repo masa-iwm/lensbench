@@ -19,10 +19,17 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-/// 表に置く光線の本数の上限（予算の表の分 [`crate::mem::cache_bytes`] / 1 本 [`crate::mem::size::RAY`]）。超えた分は表に置かずに毎回追う
+/// 表に置く光線の本数の上限（予算 [`crate::mem::budget`] の 1/[`FOCUS_SHARE`] / 1 本 [`crate::mem::size::RAY`]）。超えた分は表に
+/// 置かずに毎回追う
 fn max_rays() -> usize {
-    (crate::mem::cache_bytes() / crate::mem::size::RAY) as usize
+    ((crate::mem::budget() / FOCUS_SHARE).max(crate::mem::CACHE_MIN) / crate::mem::size::RAY)
+        as usize
 }
+
+/// 表に使う予算の割合の逆数。ほかの表（[`crate::mem::cache_bytes`]、予算の 1/64）より大きく取る: 掃引の 1 点が追う
+/// 光線（超広角の系の MTF で、補間の格子・縁の二分法・求積の点を合わせて波長あたり 200 万本ほど）を次の点が全部
+/// 引けないと、点ごとにエイミングから追い直す（1/64 では W2 の mtf-focus で溢れ、表がほとんど効かなかった）
+const FOCUS_SHARE: u64 = 8;
 
 /// ずらす前の系で追った 1 回分（瞳座標の並びごと）
 struct Entry {

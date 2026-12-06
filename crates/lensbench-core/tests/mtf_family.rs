@@ -38,8 +38,22 @@ fn through_focus_at_zero_is_the_mtf() {
     for name in ["A0", "B0", "D4"] {
         let s = load(name);
         let f = FieldSel::Index(s.fields.len() - 1);
-        let m = analysis::mtf(&s, f, Waves::All, None, &FREQS).unwrap();
+        // 点数を決めて比べる（自動の点数なら、掃引は波長ごとに掃引の点の最大にそろえるので、1 点の MTF と点数が違う）
+        let n = Some(128);
+        let m = analysis::mtf(&s, f, Waves::All, n, &FREQS).unwrap();
         let t = sweep::through_focus_mtf(
+            &s,
+            f,
+            Waves::All,
+            n,
+            &FREQS,
+            &[-0.01, 0.0, 0.01],
+            Default::default(),
+        );
+        assert!(t.warnings.is_empty(), "{name}: {:?}", t.warnings);
+        // 自動の点数でも、0 の点は 1 点の MTF と求積の差（点数が増えた分）だけ違う
+        let ma = analysis::mtf(&s, f, Waves::All, None, &FREQS).unwrap();
+        let ta = sweep::through_focus_mtf(
             &s,
             f,
             Waves::All,
@@ -48,14 +62,17 @@ fn through_focus_at_zero_is_the_mtf() {
             &[-0.01, 0.0, 0.01],
             Default::default(),
         );
-        assert!(t.warnings.is_empty(), "{name}: {:?}", t.warnings);
+        for k in 0..FREQS.len() {
+            assert!((ta.tan[k][1] - ma.tan[k]).abs() < 2e-3, "{name}");
+            assert!((ta.sag[k][1] - ma.sag[k]).abs() < 2e-3, "{name}");
+        }
         for k in 0..FREQS.len() {
             assert_eq!(t.tan[k][1], m.tan[k], "{name}");
             assert_eq!(t.sag[k][1], m.sag[k], "{name}");
         }
         // ずらしは像面の手前の厚さを変えたのと同じ（ずらす前の光線を像面まで進めるので丸めの差だけ）
         let d = sweep::defocus(&s, 0.01).unwrap();
-        let md = analysis::mtf(&d, f, Waves::All, None, &FREQS).unwrap();
+        let md = analysis::mtf(&d, f, Waves::All, n, &FREQS).unwrap();
         for k in 0..FREQS.len() {
             assert!((t.tan[k][2] - md.tan[k]).abs() < 1e-10, "{name}");
             assert!((t.sag[k][2] - md.sag[k]).abs() < 1e-10, "{name}");

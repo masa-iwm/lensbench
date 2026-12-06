@@ -420,6 +420,7 @@ fn wave_otf(
     only: Option<usize>,
     extra: Option<&dyn PupilAmp>,
     fr: &MtfFrame,
+    auto_n: Option<usize>,
 ) -> Result<(WaveOtf, usize)> {
     // 瞳の振幅（アポダイゼーション・膜・偏光）。どこでも 1 なら None（前と同じ計算）
     let wa = FrameAmp {
@@ -428,7 +429,12 @@ fn wave_otf(
     };
     let amp = (!wa.a.is_uniform()).then_some(&wa);
     let auto = n.is_none();
-    let (n, first) = pupil_points(s, field, wi, n, fr)?;
+    // auto_n: 自動の点数を呼ぶ側が決めたもの（焦点の掃引で、点ごとに点数が変わって瞳の点の並びが変わらないよう、
+    // 掃引の点の最大にそろえる。[`crate::sweep::through_focus_mtf`]）
+    let (n, first) = match (n, auto_n) {
+        (None, Some(m)) => (m, None),
+        _ => pupil_points(s, field, wi, n, fr)?,
+    };
     let fft = method == MtfMethod::Fft && !freqs.is_empty()
         || method == MtfMethod::Auto && auto && n > T.auto_fft_n && freqs.len() >= T.auto_fft_freqs;
     // 配列を取る前にメモリの予算と比べる（確保に失敗して落ちる代わりに誤りで返す）
@@ -754,6 +760,23 @@ pub fn mtf_amp(
     extra: Option<&dyn PupilAmp>,
     axes: MtfAxes,
 ) -> Result<Mtf> {
+    mtf_amp_auto(s, field, w, n, freqs, method, only, extra, axes, &|_| None)
+}
+
+/// [`mtf_amp`] で、n が None のときの波長 wi の自動の点数を auto_n(wi) で決める（None なら OPD の傾きから）
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn mtf_amp_auto(
+    s: &System,
+    field: FieldSel,
+    w: Waves,
+    n: Option<usize>,
+    freqs: &[f64],
+    method: MtfMethod,
+    only: Option<usize>,
+    extra: Option<&dyn PupilAmp>,
+    axes: MtfAxes,
+    auto_n: &(dyn Fn(usize) -> Option<usize> + Sync),
+) -> Result<Mtf> {
     let w = w.one();
     check_n(n)?;
     let fr = MtfFrame::new(s, field, w.unwrap_or(s.primary), axes)?;
@@ -771,7 +794,7 @@ pub fn mtf_amp(
         lensbench_core::par::step();
     }
     let otfs = lensbench_core::par::try_map(&wts, |&(wi, wt)| -> Result<_> {
-        let r = wave_otf(s, field, wi, n, freqs, method, only, extra, &fr)?;
+        let r = wave_otf(s, field, wi, n, freqs, method, only, extra, &fr, auto_n(wi))?;
         lensbench_core::par::step();
         Ok((wt, r))
     })?;
@@ -822,7 +845,7 @@ pub fn mtf_waves_amp(
     let wis: Vec<usize> = (0..s.wavelengths.len()).collect();
     let (otfs, cuts): (Vec<_>, Vec<_>) = lensbench_core::par::try_map(&wis, |&wi| -> Result<_> {
         let r = (
-            wave_otf(s, field, wi, n, freqs, method, None, extra, &fr)?,
+            wave_otf(s, field, wi, n, freqs, method, None, extra, &fr, None)?,
             mtf_cutoff_in(s, field, wi, &fr)?,
         );
         lensbench_core::par::step();
