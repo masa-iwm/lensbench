@@ -40,8 +40,7 @@ pub mod history;
 pub mod i18n;
 pub mod import;
 pub mod interp;
-#[doc(hidden)]
-pub mod interp2d;
+mod interp2d;
 pub mod landing;
 pub mod linalg;
 pub mod mech;

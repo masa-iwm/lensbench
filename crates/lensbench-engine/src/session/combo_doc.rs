@@ -423,7 +423,8 @@ pub(super) fn work_dir(sess: &Session) -> PathBuf {
 
 /// 作業のフォルダの名前の頭（`lensbench-serve-<PID>-<場の番号>`。0.17 までは場の番号の代わりに場のアドレスの 16 進）
 #[cfg(not(target_arch = "wasm32"))]
-const WORK_PREFIX: &str = "lensbench-serve-";
+#[doc(hidden)]
+pub const WORK_PREFIX: &str = "lensbench-serve-";
 
 /// 落ちた・止められた serve が残した作業のフォルダ（そのプロセスがもう居ないもの）を一時フォルダから消す。
 /// serve を始めるときに呼ぶ（窓を閉じる・`shutdown` では自分で消すが、kill されると残る）
@@ -433,7 +434,8 @@ pub(crate) fn sweep_work_dirs() {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn sweep_in(root: &std::path::Path) {
+#[doc(hidden)]
+pub fn sweep_in(root: &std::path::Path) {
     let Ok(entries) = std::fs::read_dir(root) else {
         return;
     };
@@ -488,34 +490,5 @@ fn gone(pid: u32) -> bool {
     {
         let _ = pid;
         false
-    }
-}
-
-#[cfg(all(test, target_os = "linux"))]
-mod sweep_tests {
-    use super::*;
-
-    /// 居ないプロセスの作業のフォルダは消え、居るプロセス・自分・名前の違うフォルダは残る
-    #[test]
-    fn sweep_removes_work_dirs_of_gone_processes() {
-        let root =
-            std::env::temp_dir().join(format!("lensbench-sweep-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        // PID の上限（4194304）より大きいので居ない
-        let gone = root.join(format!("{WORK_PREFIX}4294967295-0"));
-        let own = root.join(format!("{WORK_PREFIX}{}-0", std::process::id()));
-        let alive = root.join(format!("{WORK_PREFIX}1-3"));
-        let other = root.join(format!("{WORK_PREFIX}4294967295-x"));
-        // 前の版の名前（場のアドレスの 16 進）
-        let old = root.join(format!("{WORK_PREFIX}4294967295-7ff60de5cbe0"));
-        let old_alive = root.join(format!("{WORK_PREFIX}1-7ff60de5cbe0"));
-        for d in [&gone, &own, &alive, &other, &old, &old_alive] {
-            std::fs::create_dir_all(d).unwrap();
-            std::fs::write(d.join("combo.json"), "{}").unwrap();
-        }
-        sweep_in(&root);
-        assert!(!gone.exists() && !old.exists());
-        assert!(own.exists() && alive.exists() && other.exists() && old_alive.exists());
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

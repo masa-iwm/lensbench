@@ -12,7 +12,8 @@
 
 pub mod docs;
 pub mod gui;
-mod http;
+#[doc(hidden)]
+pub mod http;
 mod ipc;
 
 use std::io::{BufRead, BufReader, BufWriter, Write};
@@ -77,7 +78,8 @@ static SHM_OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 /// 配列の名前・dtype・形・バイト数・共有メモリの位置
 type Layout = Vec<(String, String, Vec<usize>, usize, Option<u64>)>;
 
-fn bin_layout(h: &Value, limit: u64) -> lensbench_core::Result<Layout> {
+#[doc(hidden)]
+pub fn bin_layout(h: &Value, limit: u64) -> lensbench_core::Result<Layout> {
     let Some(list) = h.get("bin") else {
         return Ok(Vec::new());
     };
@@ -166,7 +168,8 @@ fn decode(dtype: &str, b: &[u8]) -> Data {
 }
 
 /// 1 つのメッセージ（ヘッダの JSON と配列）
-pub(crate) struct Msg {
+#[doc(hidden)]
+pub struct Msg {
     pub head: Value,
     pub bins: Vec<Bin>,
     /// 共有メモリの配列が読めなかった（ストリームは続けられる）
@@ -193,7 +196,8 @@ fn open_shm(head: &Value) -> lensbench_core::Result<ipc::Shm> {
 const HEAD_MAX: u64 = 1 << 20;
 
 /// メッセージを読む（接続が閉じたら None）。JSON が読めないときは Err（配列の長さが分からないので続けられない）
-pub(crate) fn read_msg(
+#[doc(hidden)]
+pub fn read_msg(
     r: &mut impl BufRead,
     limit: u64,
 ) -> std::io::Result<Option<lensbench_core::Result<Msg>>> {
@@ -295,7 +299,8 @@ fn write_shm(head: &mut Value, bins: &[Bin], shm: &ipc::Shm, out: u64) -> bool {
 }
 
 /// メッセージを書く（ヘッダに "bin" を足す）
-pub(crate) fn write_msg(w: &mut impl Write, mut head: Value, bins: &[Bin]) -> std::io::Result<()> {
+#[doc(hidden)]
+pub fn write_msg(w: &mut impl Write, mut head: Value, bins: &[Bin]) -> std::io::Result<()> {
     if !bins.is_empty() {
         head["bin"] = Value::Array(bins.iter().map(Bin::header).collect());
     }
@@ -508,63 +513,4 @@ fn connection(
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn msg_roundtrip() {
-        let bins = vec![
-            Bin::f64("a", vec![1.0, -2.5, f64::NAN]),
-            Bin::i32("b", vec![3, -4]),
-        ];
-        let mut buf = Vec::new();
-        write_msg(&mut buf, json!({ "id": 1, "method": "echo" }), &bins).unwrap();
-        // 空行は飛ばす
-        let mut all = b"\n".to_vec();
-        all.extend(&buf);
-        all.extend(&buf);
-        let mut r = std::io::Cursor::new(all);
-        for _ in 0..2 {
-            let m = read_msg(&mut r, 1 << 20).unwrap().unwrap().unwrap();
-            assert_eq!(m.head["method"], "echo");
-            assert_eq!(m.bins.len(), 2);
-            assert_eq!(m.bins[1], bins[1]);
-            match &m.bins[0].data {
-                Data::F64(v) => {
-                    assert_eq!(v[..2], [1.0, -2.5]);
-                    assert!(v[2].is_nan());
-                }
-                _ => panic!(),
-            }
-        }
-        assert!(read_msg(&mut r, 1 << 20).unwrap().is_none());
-    }
-
-    #[test]
-    fn bin_size_is_limited() {
-        let h = |shape: Value| json!({ "bin": [{ "name": "a", "dtype": "<f8", "shape": shape }] });
-        assert_eq!(bin_layout(&h(json!([10, 3])), 240).unwrap()[0].3, 240);
-        assert!(bin_layout(&h(json!([10, 3])), 239).is_err());
-        // 積があふれる形
-        assert!(bin_layout(&h(json!([1u64 << 40, 1u64 << 40])), u64::MAX).is_err());
-        // 合計で上限を超える
-        let two = json!({ "bin": [
-            { "name": "a", "dtype": "|u1", "shape": [100] },
-            { "name": "b", "dtype": "|u1", "shape": [100] }
-        ] });
-        assert!(bin_layout(&two, 150).is_err());
-        assert!(bin_layout(&two, 200).is_ok());
-        // 読むときは確保の前に断る
-        let mut r = std::io::Cursor::new(
-            serde_json::to_vec(&h(json!([1u64 << 40])))
-                .unwrap()
-                .into_iter()
-                .chain(*b"\n")
-                .collect::<Vec<u8>>(),
-        );
-        assert!(read_msg(&mut r, 1 << 20).unwrap().unwrap().is_err());
-    }
 }

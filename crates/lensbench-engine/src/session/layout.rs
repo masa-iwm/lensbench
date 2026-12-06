@@ -211,7 +211,8 @@ impl LayoutExportReq {
 /// 重ねる。構成 k は `offset` [dx, dy, dz] の k 倍ずらす。.zmx の多重構成は読み込んだ系の表から（読み込んだ後の変更
 /// set・edit が入る）。プロジェクトの別の状態・経路は読んだときのファイルから展開し、読み込んだ後の変更を当てる
 /// （構成で値の違うパラメータの set は当てずに `notes` に書く）。`surfaces`・`units` は読み込んだ系のもの
-pub(super) fn layout(sess: &Session, r: &LayoutReq) -> Result<Value, RpcErr> {
+#[doc(hidden)]
+pub fn layout(sess: &Session, r: &LayoutReq) -> Result<Value, RpcErr> {
     let c = sess.current_full()?;
     let mut v = layout_with(&c.sys, &c.spec, r, Some(&c))?;
     // ブロックごとの面の範囲（読んだときのもの。面を足す・消す edit の後は空。GUI の組合せの図）
@@ -242,7 +243,8 @@ pub(super) fn layout_with(
 
 /// layout_export: 2D（svg・png・dxf）は plane の面（"3d" なら yz）、3D（gltf・glb・obj・stl・step）は 3D の場面
 /// （unfold は無視）
-pub(super) fn layout_export(sess: &Session, r: &LayoutExportReq) -> Result<Value, RpcErr> {
+#[doc(hidden)]
+pub fn layout_export(sess: &Session, r: &LayoutExportReq) -> Result<Value, RpcErr> {
     let file = r.file.as_str();
     let path = sess.files.check_path(Path::new(file), true)?;
     let f = lensbench_export::LayoutFormat::from_path(&path).ok_or_else(|| {
@@ -343,7 +345,8 @@ pub(super) fn layout_scene(
 }
 
 /// 重ねて描ける構成: .zmx は構成の数、プロジェクトは状態の名前と BS の経路（今の状態で）
-pub(super) fn configs(sess: &Session) -> Result<Value, RpcErr> {
+#[doc(hidden)]
+pub fn configs(sess: &Session) -> Result<Value, RpcErr> {
     let Current { sys, spec, src, .. } = sess.current_full()?;
     let kind = src.kind();
     if kind != lensbench_project::open::FileKind::Project {

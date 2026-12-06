@@ -1,6 +1,12 @@
-//! 場ごとの計算の既定（[`Scope`]）: 同じプロセスの 2 つの場が、別々のガラスのフォルダで系を読み、互いに響かない
+//! `lensbench_engine::session` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
-use super::*;
+use serde_json::json;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+// 場ごとの計算の既定（[`Scope`]）: 同じプロセスの 2 つの場が、別々のガラスのフォルダで系を読み、互いに響かない
+
+use lensbench_engine::session::*;
 
 /// ガラス LBSCOPE1（同梱のカタログに無い名前）を持つカタログ LBSCOPE のフォルダと、それを使う系
 fn fixture(dir: &Path) -> PathBuf {

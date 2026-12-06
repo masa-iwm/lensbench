@@ -9,9 +9,12 @@ mod nsc;
 mod nsc_seq;
 mod pop_beam;
 mod pst;
-mod summary;
-mod trace;
-mod universal;
+#[doc(hidden)]
+pub mod summary;
+#[doc(hidden)]
+pub mod trace;
+#[doc(hidden)]
+pub mod universal;
 
 pub use summary::SummaryOut;
 pub use universal::UniversalPlotOut;
@@ -31,53 +34,4 @@ pub fn register(a: &mut lensbench_analysis::Analyses) {
     a.add(pst::Pst);
     a.add(universal::UniversalPlot);
     a.add(summary::Summary);
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    /// ここの解析はどれも既定の設定で動く（機構部品の無い系の mech-check、系の読み方の無い interference は誤り）。
-    /// info は系の読み方が無くても系の値を出す
-    #[test]
-    fn each_runs_with_defaults() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let opt = lensbench_formats::zmx::LoadOptions {
-            catalog_dirs: vec![root.join("tests/glass")],
-            ..Default::default()
-        };
-        let s = lensbench_formats::zmx::load_with(&root.join("tests/refs/A0/system.zmx"), &opt)
-            .unwrap();
-        let cx = lensbench_analysis::Cx::new(&s);
-        let mut a = lensbench_analysis::Analyses::default();
-        super::register(&mut a);
-        for d in a.iter() {
-            let name = d.meta().name;
-            let p = match name {
-                "pop" => json!({ "n": 32, "rays": 11 }),
-                "pop-beam" => json!({ "n": 32 }),
-                "image-sim" => {
-                    json!({ "psf_x": 1, "psf_y": 1, "map_grid": 3, "aberrations": "none" })
-                }
-                _ => json!({}),
-            };
-            let r = d.run_json(&cx, &p);
-            match name {
-                "mech-check" => assert!(r
-                    .unwrap_err()
-                    .message()
-                    .unwrap_or_default()
-                    .contains("no mechanical parts")),
-                "interference" | "beams" => assert!(r
-                    .unwrap_err()
-                    .message()
-                    .unwrap_or_default()
-                    .contains("system file")),
-                _ => {
-                    let v = r.unwrap_or_else(|e| panic!("{name}: {e}"));
-                    assert!(v.is_object(), "{name}");
-                }
-            }
-        }
-    }
 }

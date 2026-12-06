@@ -181,7 +181,8 @@ fn read_head(r: &mut impl BufRead) -> std::io::Result<Option<Head>> {
 }
 
 /// Host（と Origin）の名前が受けてよいものか: --allow-remote でなければ localhost の名前だけ
-fn host_ok(host: &str, allow_remote: bool) -> bool {
+#[doc(hidden)]
+pub fn host_ok(host: &str, allow_remote: bool) -> bool {
     if allow_remote {
         return true;
     }
@@ -230,7 +231,8 @@ fn respond(w: &mut impl Write, code: u16, ty: &str, body: &[u8]) -> std::io::Res
 }
 
 /// 答えを書く。with_body が false（HEAD）なら見出しだけ（Content-Length は本体の長さ）
-fn send(
+#[doc(hidden)]
+pub fn send(
     w: &mut impl Write,
     code: u16,
     ty: &str,
@@ -259,7 +261,8 @@ fn send(
 
 /// Windows の予約名（`CON`・`NUL`・`COM1` など。拡張子があっても装置を開く）。どの OS でも断る（段は ASCII の英数字と
 /// `-` `_` `.` だけなので、`CONIN$`・上付き数字の `COM¹` は先に断っている）
-fn windows_device(seg: &str) -> bool {
+#[doc(hidden)]
+pub fn windows_device(seg: &str) -> bool {
     let stem = seg
         .split('.')
         .next()
@@ -280,7 +283,8 @@ fn windows_device(seg: &str) -> bool {
 }
 
 /// 置き場の中のファイル（`..`・隠しファイルは断る）と、その Content-Type
-fn static_file(dir: &Path, path: &str) -> Option<(Vec<u8>, &'static str)> {
+#[doc(hidden)]
+pub fn static_file(dir: &Path, path: &str) -> Option<(Vec<u8>, &'static str)> {
     let rel = path.trim_start_matches('/');
     let rel = if rel.is_empty() || rel.ends_with('/') {
         format!("{rel}index.html")
@@ -443,13 +447,15 @@ fn doc_frame(sess: &Session, token: &str, to: u64) -> Option<Vec<u8>> {
 }
 
 /// 窓から受けたもの
-enum In {
+#[doc(hidden)]
+pub enum In {
     Text(String),
     Close,
 }
 
 /// 窓からのメッセージを 1 つ読む（分けて送られたものはつなぐ。バイナリは使わないので捨てる）
-fn read_frame(r: &mut impl Read) -> std::io::Result<In> {
+#[doc(hidden)]
+pub fn read_frame(r: &mut impl Read) -> std::io::Result<In> {
     let mut msg = Vec::new();
     let mut kind = None;
     loop {
@@ -497,7 +503,8 @@ fn read_frame(r: &mut impl Read) -> std::io::Result<In> {
 }
 
 /// 1 つのフレームを送る（serve から窓へはマスクしない）
-fn write_frame(w: &mut impl Write, op: u8, data: &[u8]) -> std::io::Result<()> {
+#[doc(hidden)]
+pub fn write_frame(w: &mut impl Write, op: u8, data: &[u8]) -> std::io::Result<()> {
     let mut h = vec![0x80 | op];
     match data.len() {
         n if n < 126 => h.push(n as u8),
@@ -516,7 +523,8 @@ fn write_frame(w: &mut impl Write, op: u8, data: &[u8]) -> std::io::Result<()> {
 }
 
 /// SHA-1（WebSocket の握手の Sec-WebSocket-Accept だけに使う。安全のための hash ではない）
-fn sha1(data: &[u8]) -> [u8; 20] {
+#[doc(hidden)]
+pub fn sha1(data: &[u8]) -> [u8; 20] {
     let mut h: [u32; 5] = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0];
     let mut m = data.to_vec();
     m.push(0x80);
@@ -563,7 +571,8 @@ fn sha1(data: &[u8]) -> [u8; 20] {
     out
 }
 
-fn base64(b: &[u8]) -> String {
+#[doc(hidden)]
+pub fn base64(b: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut s = String::new();
     for c in b.chunks(3) {
@@ -579,87 +588,4 @@ fn base64(b: &[u8]) -> String {
         }
     }
     s
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn handshake_accept() {
-        // RFC 6455 の例
-        let k = "dGhlIHNhbXBsZSBub25jZQ==258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-        assert_eq!(base64(&sha1(k.as_bytes())), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
-        assert_eq!(base64(b"ab"), "YWI=");
-        assert_eq!(base64(b"a"), "YQ==");
-    }
-
-    #[test]
-    fn frames_roundtrip() {
-        let mut out = Vec::new();
-        write_frame(&mut out, 0x2, &vec![7u8; 70000]).unwrap();
-        assert_eq!(out[1], 127);
-        assert_eq!(out.len(), 10 + 70000);
-        // ブラウザの形（マスクつき・2 つに分けたテキスト）
-        let masked = |op: u8, fin: bool, d: &[u8]| {
-            let mask = [1u8, 2, 3, 4];
-            let mut f = vec![if fin { 0x80 } else { 0 } | op, 0x80 | d.len() as u8];
-            f.extend(mask);
-            f.extend(d.iter().enumerate().map(|(i, b)| b ^ mask[i % 4]));
-            f
-        };
-        let mut b = masked(0x1, false, b"{\"a\":");
-        b.extend(masked(0x9, true, b"p"));
-        b.extend(masked(0x0, true, b"1}"));
-        let mut r = std::io::Cursor::new(b);
-        assert!(matches!(read_frame(&mut r).unwrap(), In::Text(t) if t == "{\"a\":1}"));
-        // マスクの無いものは閉じる
-        let mut r = std::io::Cursor::new(vec![0x81, 0x01, b'x']);
-        assert!(matches!(read_frame(&mut r).unwrap(), In::Close));
-    }
-
-    #[test]
-    fn hosts_and_files() {
-        assert!(host_ok("127.0.0.1:7011", false));
-        assert!(host_ok("localhost:7011", false));
-        assert!(host_ok("[::1]:7011", false));
-        assert!(!host_ok("evil.example:7011", false));
-        assert!(host_ok("evil.example:7011", true));
-        let d = std::env::temp_dir();
-        assert!(static_file(&d, "/../etc/passwd").is_none());
-        assert!(static_file(&d, "/.hidden").is_none());
-        assert!(static_file(&d, "/a//b").is_none());
-        // Windows のドライブ・UNC・区切りの \\ は置き場の外を指せるので断る
-        assert!(static_file(&d, "/C:/Windows/win.ini").is_none());
-        assert!(static_file(&d, "/C:").is_none());
-        assert!(static_file(&d, "/a\\..\\b").is_none());
-        assert!(static_file(&d, "/%2e%2e/x").is_none());
-        for dev in [
-            "CON",
-            "nul",
-            "con.txt",
-            "a/Com1.js",
-            "LPT9.html",
-            "aux.tar.gz",
-        ] {
-            assert!(windows_device(dev.rsplit('/').next().unwrap()), "{dev}");
-            assert!(static_file(&d, &format!("/{dev}")).is_none(), "{dev}");
-        }
-        for ok in ["console.js", "com10.js", "index.html", "lpt.css", "COM.js"] {
-            assert!(!windows_device(ok), "{ok}");
-        }
-    }
-
-    /// HEAD の答えは本体を送らず、Content-Length は本体の長さ
-    #[test]
-    fn head_sends_the_length_without_the_body() {
-        let mut out = Vec::new();
-        send(&mut out, 200, "text/plain", b"hello", false).unwrap();
-        let t = String::from_utf8(out).unwrap();
-        assert!(t.contains("Content-Length: 5\r\n"), "{t}");
-        assert!(t.ends_with("\r\n\r\n"), "{t}");
-        let mut out = Vec::new();
-        send(&mut out, 200, "text/plain", b"hello", true).unwrap();
-        assert!(String::from_utf8(out).unwrap().ends_with("\r\n\r\nhello"));
-    }
 }

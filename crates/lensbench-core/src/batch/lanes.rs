@@ -295,8 +295,7 @@ pub mod plain {
 }
 
 #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
-#[doc(hidden)]
-pub mod simd {
+pub(crate) mod simd {
     use super::*;
     use crate::batch::L;
     use std::arch::wasm32::*;

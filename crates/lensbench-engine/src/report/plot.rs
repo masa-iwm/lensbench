@@ -23,7 +23,8 @@ pub(crate) fn esc(s: &str) -> String {
 }
 
 /// 区切りのよい目盛り（1・2・5 × 10^k）の間隔
-pub(crate) fn tick_step(span: f64, target: usize) -> f64 {
+#[doc(hidden)]
+pub fn tick_step(span: f64, target: usize) -> f64 {
     if span.is_nan() || span <= 0.0 || !span.is_finite() {
         return 1.0;
     }
@@ -43,7 +44,8 @@ pub(crate) fn tick_step(span: f64, target: usize) -> f64 {
 }
 
 /// 目盛りの数の文字（間隔 step の桁まで）
-pub(crate) fn tick_text(v: f64, step: f64) -> String {
+#[doc(hidden)]
+pub fn tick_text(v: f64, step: f64) -> String {
     let d = (-step.log10().floor()).max(0.0) as usize;
     let s = format!("{v:.d$}");
     if s.trim_start_matches('-')
@@ -78,7 +80,8 @@ fn range_of(v: impl Iterator<Item = f64>) -> (f64, f64) {
 }
 
 /// 範囲を目盛りの区切りに広げる
-fn nice(r: (f64, f64)) -> (f64, f64, f64) {
+#[doc(hidden)]
+pub fn nice(r: (f64, f64)) -> (f64, f64, f64) {
     let st = tick_step(r.1 - r.0, 5);
     // 区切りちょうどの値（1.0000000001 など）で一区切り広げない
     (
@@ -88,24 +91,29 @@ fn nice(r: (f64, f64)) -> (f64, f64, f64) {
     )
 }
 
-const W: f64 = 640.0;
-const H: f64 = 360.0;
+#[doc(hidden)]
+pub const W: f64 = 640.0;
+#[doc(hidden)]
+pub const H: f64 = 360.0;
 /// 列の多い見方の全体の幅の目安（文字が縮まないよう、グラフ 1 枚の幅を列の数で狭める）
 const ROW_W: f64 = 960.0;
 
 /// 列の数 cols の見方のグラフ 1 枚の幅と高さ（1 列は W × H、2 列は 480、3 列から 360 で下げ止め。高さは幅の 3/4 まで）
-fn cell(cols: usize) -> (f64, f64) {
+#[doc(hidden)]
+pub fn cell(cols: usize) -> (f64, f64) {
     let w = (ROW_W / cols.max(1) as f64).clamp(360.0, W);
     (w, H.min(w * 0.75))
 }
-const L: f64 = 64.0;
+#[doc(hidden)]
+pub const L: f64 = 64.0;
 const R: f64 = 16.0;
 const T: f64 = 30.0;
 const B: f64 = 44.0;
 /// 文の 1 行の高さ
 const LINE: f64 = 16.0;
 /// 枠の外に残す線の幅（枠に乗る線が半分に切れない）
-const CLIP_PAD: f64 = 1.5;
+#[doc(hidden)]
+pub const CLIP_PAD: f64 = 1.5;
 
 /// 色の意味（[`Tone`]）の色。白い紙の上で見える濃さ
 fn tone_rgb(t: Tone, waves: &[f64]) -> Rgb {
@@ -172,7 +180,8 @@ fn tick_values(lo: f64, hi: f64, st: f64) -> Vec<f64> {
 const BAR_W: f64 = 64.0;
 
 /// base64（PNG を data URI に埋める）
-fn base64(b: &[u8]) -> String {
+#[doc(hidden)]
+pub fn base64(b: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut o = String::with_capacity(b.len().div_ceil(3) * 4);
     for c in b.chunks(3) {
@@ -546,7 +555,8 @@ fn table_svg(p: &Panel, tr: &dyn Fn(&str) -> String, title_row: bool, cw: f64) -
     (o, y + 8.0)
 }
 
-fn sig_text(v: f64) -> String {
+#[doc(hidden)]
+pub fn sig_text(v: f64) -> String {
     if v != 0.0 && v.is_finite() && (v.abs() < 1e-3 || v.abs() >= 1e5) {
         format!("{v:.2e}")
     } else {
@@ -555,7 +565,8 @@ fn sig_text(v: f64) -> String {
 }
 
 /// 文を幅 w [px] で折り返す（全角は 1 字 12、半角は 6.5 の目安。空白で切れなければ字で切る）
-fn wrap(s: &str, w: f64) -> Vec<String> {
+#[doc(hidden)]
+pub fn wrap(s: &str, w: f64) -> Vec<String> {
     let cw = |c: char| if c.is_ascii() { 6.5 } else { 12.0 };
     let mut out = Vec::new();
     let (mut line, mut lw) = (String::new(), 0.0);
@@ -799,127 +810,4 @@ pub(crate) fn spot_chart(title: &str, unit: &str, panels: &[SpotPanel], scale: f
     );
     o.push_str("</svg>");
     o
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ticks_are_round() {
-        assert_eq!(tick_step(10.0, 5), 2.0);
-        assert_eq!(tick_step(0.3, 5), 0.1);
-        assert_eq!(tick_step(7.0, 5), 2.0);
-        assert_eq!(tick_text(0.30000000000000004, 0.1), "0.3");
-        assert_eq!(tick_text(-1e-17, 0.1), "0");
-        assert_eq!(nice((0.03, 0.97)), (0.0, 1.0, 0.2));
-    }
-
-    #[test]
-    fn columns_narrow_the_graphs_and_lines_sit_on_the_frame() {
-        use lensbench_analysis::figure::{Series, Text, View};
-        assert_eq!(cell(1), (W, H));
-        assert_eq!(cell(2), (480.0, 360.0));
-        assert_eq!(cell(4), (360.0, 270.0));
-        // 値が軸の端にちょうど乗る線（けられの割合が全部 1）
-        let mut p = Panel::new(
-            Axis::new(Text::raw("x")),
-            Axis::new(Text::raw("y")).range(0.0, 1.0),
-        );
-        p.series.push(Series::xy(
-            Text::raw("a"),
-            Tone::Index(1),
-            &[0.0, 1.0],
-            &[1.0, 1.0],
-        ));
-        let one = |cols: usize, n: usize| Figure {
-            title: Text::raw("t"),
-            notes: vec![],
-            views: vec![View {
-                columns: cols,
-                panels: vec![p.clone(); n],
-                ..Default::default()
-            }],
-            wavelengths: vec![],
-            fields: vec![],
-        };
-        let s = figure_svg(&one(2, 4), &|k| k.to_string());
-        assert!(s.contains(r#"width="960""#), "{s}");
-        // 枠は線より先に描き（線が上）、切り抜きは枠より少し広い
-        let frame = s.find(r##"fill="none" stroke="#333""##).unwrap();
-        let line = s.find(r#"stroke-width="1.6""#).unwrap();
-        assert!(frame < line);
-        assert!(s.contains(&format!(r#"<rect x="{:.1}""#, L - CLIP_PAD)));
-        // 1 列は 640
-        let s = figure_svg(&one(1, 1), &|k| k.to_string());
-        assert!(s.contains(r#"width="640""#), "{s}");
-    }
-
-    #[test]
-    fn figure_escapes_and_cuts_lines() {
-        use lensbench_analysis::figure::{Series, Text, View};
-        let mut p = Panel::new(Axis::new(Text::raw("x")), Axis::new(Text::raw("y")));
-        p.series.push(
-            Series::xy(
-                Text::raw("s&t"),
-                Tone::Field(1),
-                &[0.0, 1.0, 2.0, 3.0],
-                &[0.0, f64::NAN, 1.0, 2.0],
-            )
-            .stroke(Stroke::Dashed),
-        );
-        let f = Figure {
-            title: Text::raw("a<b"),
-            views: vec![View::single(p)],
-            ..Default::default()
-        };
-        let s = figure_svg(&f, &|k| k.to_string());
-        assert!(s.contains("a&lt;b") && s.contains("s&amp;t"), "{s}");
-        // NaN で線が切れて M が 2 つ（線は破線）
-        let line = s
-            .split("<path d=\"")
-            .find(|p| p.contains("stroke-dasharray=\"6 4\"") && p.contains('L'))
-            .unwrap();
-        let d = &line[..line.find('"').unwrap()];
-        assert_eq!(d.matches('M').count(), 2, "{d}");
-    }
-
-    #[test]
-    fn images_bars_and_named_ticks() {
-        use lensbench_analysis::figure::{Bars, Colormap, Image, Text, Tick, View};
-        let im = Image::from_rows(&[0.0, 1.0], &[0.0, 1.0], &[vec![0.0, 1.0], vec![2.0, 3.0]])
-            .unwrap()
-            .auto(Colormap::Viridis, Text::raw("v"));
-        let p = Panel::image(Axis::new(Text::raw("x")), Axis::new(Text::raw("y")), im);
-        let mut b = Panel::new(
-            Axis::new(Text::raw("s")).ticks(vec![Tick {
-                at: 1.0,
-                label: Text::raw("Sum&"),
-            }]),
-            Axis::new(Text::raw("v")),
-        );
-        b.bars.push(Bars {
-            name: Text::raw("A"),
-            tone: Tone::Index(0),
-            bars: vec![[1.0, -2.0]],
-            width: 0.5,
-            labels: vec![],
-        });
-        let f = Figure {
-            title: Text::raw("t"),
-            views: vec![View::single(p), View::single(b)],
-            ..Default::default()
-        };
-        let s = figure_svg(&f, &|k| k.to_string());
-        assert!(s.contains("data:image/png;base64,iVBORw0KGgo"), "{s}");
-        // 縦横の縮尺をそろえた枠（正方形）
-        assert!(s.contains(r#"width="286.0" height="286.0""#), "{s}");
-        assert!(s.contains("Sum&amp;"));
-        assert!(s.contains("<rect x=") && s.contains(r##"fill="#"##));
-        assert_eq!(base64(b"Man"), "TWFu");
-        assert_eq!(base64(b"Ma"), "TWE=");
-        assert_eq!(sig_text(2.38e-6), "2.38e-6");
-        assert_eq!(wrap("aaaa bbbb cccc", 60.0), ["aaaa bbbb", "cccc"]);
-        assert_eq!(wrap("aaaa bbbb cccc", 40.0), ["aaaa", "bbbb", "cccc"]);
-    }
 }

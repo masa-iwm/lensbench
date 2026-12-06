@@ -13,8 +13,7 @@ pub(crate) const MAX_IT: usize = 40;
 /// 1 本の光線の解き始め: 目標 tgt、初期値 v、固定の逆ヤコビアン dv/dq m（行優先。None ならはじめからニュートン法）、
 /// 当てはめの初期値で追跡できなかったときに戻る初期値 v0（近軸）
 #[derive(Clone, Copy)]
-#[doc(hidden)]
-pub struct AimStart {
+pub(crate) struct AimStart {
     pub tgt: [f64; 2],
     pub v: [f64; 2],
     pub m: Option<[f64; 4]>,
@@ -29,8 +28,7 @@ impl AimStart {
 
 /// 解いた結果: 入射瞳の座標 v と、その点の残差 r = q(v) − tgt
 #[derive(Clone, Copy)]
-#[doc(hidden)]
-pub struct AimSol {
+pub(crate) struct AimSol {
     pub v: [f64; 2],
     pub r: [f64; 2],
 }
@@ -62,8 +60,7 @@ enum Phase {
 /// 届かなければ近軸の初期値 v0 から、縮みが半分に満たなければ前の点から、差分のヤコビアン（刻み h の前進差分）の
 /// ニュートン法（[`Newton2`]）に切り替える。収束は max(|q − tgt|) ≤ lim、反復は 2 つを合わせて [`MAX_IT`] 回まで。
 /// 光線ごとの手順・結果は N によらず同じビット
-#[doc(hidden)]
-pub fn aim_lanes<const N: usize>(
+pub(crate) fn aim_lanes<const N: usize>(
     st: [AimStart; N],
     mut f: impl FnMut(&[[f64; 2]; N]) -> [[f64; 2]; N],
     lim: f64,
@@ -166,8 +163,7 @@ pub fn aim_lanes<const N: usize>(
 
 /// 正規化した絞りの座標 (qx, qy) → 入射瞳の座標 v の多項式（チェビシェフ多項式の積、全次数 DEG 以下）
 #[derive(Debug)]
-#[doc(hidden)]
-pub struct AimFit {
+pub(crate) struct AimFit {
     c: [f64; 2],
     hw: [f64; 2],
     /// 係数（項ごとに vx, vy）
@@ -268,8 +264,7 @@ impl AimFit {
     }
 
     /// 正規化した q での v と dv/dq（行優先、q は正規化した座標）
-    #[doc(hidden)]
-    pub fn eval(&self, q: [f64; 2]) -> ([f64; 2], [f64; 4]) {
+    pub(crate) fn eval(&self, q: [f64; 2]) -> ([f64; 2], [f64; 4]) {
         let u = [
             (q[0] - self.c[0]) / self.hw[0],
             (q[1] - self.c[1]) / self.hw[1],

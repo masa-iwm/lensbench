@@ -750,8 +750,7 @@ use raybuf::{Done, Dst};
 pub use rays::*;
 pub use types::*;
 
-#[doc(hidden)]
-pub mod frame_calc;
+mod frame_calc;
 pub use frame_calc::{apply_cb, frames, step_frame};
 
 mod field_cond;

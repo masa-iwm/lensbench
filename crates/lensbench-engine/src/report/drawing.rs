@@ -130,7 +130,8 @@ fn is_asphere(s: &System, j: usize) -> bool {
 }
 
 /// 曲率半径の文字（凸・凹は光の進む向きの面の向き: 前の面は R > 0 が凸、後ろの面は R < 0 が凸）
-fn radius_text(r: f64, front: bool) -> String {
+#[doc(hidden)]
+pub fn radius_text(r: f64, front: bool) -> String {
     if !r.is_finite() || r == 0.0 {
         return "R ∞".into();
     }
@@ -244,7 +245,8 @@ fn grid(sh: &mut Sheet, x: f64, y: f64, ws: &[f64], h: f64, rows: &[Vec<String>]
 }
 
 /// 縮尺（図の倍率。1:1・2:1・1:2 などの区切りのよい値）の文字
-fn scale_text(k: f64) -> String {
+#[doc(hidden)]
+pub fn scale_text(k: f64) -> String {
     if k >= 1.0 {
         format!("{}:1", num(k, 3))
     } else {
@@ -253,7 +255,8 @@ fn scale_text(k: f64) -> String {
 }
 
 /// 図に入る区切りのよい縮尺（1・2・2.5・5 × 10^n の中で、幅 w・高さ h の箱に寸法の余白をとって入る最大）
-fn fit_scale(len_z: f64, dia: f64, w: f64, h: f64) -> f64 {
+#[doc(hidden)]
+pub fn fit_scale(len_z: f64, dia: f64, w: f64, h: f64) -> f64 {
     let k = (w / len_z.max(1e-6)).min(h / dia.max(1e-6));
     let p = 10f64.powf(k.log10().floor());
     [10.0, 5.0, 2.5, 2.0, 1.0]
@@ -711,95 +714,5 @@ pub fn write_drawings(
             Ok(out)
         }
         _ => Err(format!("{}: the extension must be html or svg", path.display()).into()),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn scales_are_round() {
-        assert_eq!(fit_scale(10.0, 20.0, 100.0, 70.0), 2.5);
-        assert_eq!(fit_scale(100.0, 200.0, 100.0, 70.0), 0.25);
-        assert_eq!(scale_text(2.5), "2.5:1");
-        assert_eq!(scale_text(0.25), "1:4");
-        assert_eq!(radius_text(23.6, true), "R 23.6 CX");
-        assert_eq!(radius_text(-19.1, false), "R 19.1 CX");
-        assert_eq!(radius_text(-360.0, true), "R 360 CC");
-        assert_eq!(radius_text(f64::INFINITY, true), "R ∞");
-    }
-
-    fn a0() -> System {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let opt = lensbench_formats::zmx::LoadOptions {
-            catalog_dirs: vec![root.join("tests/glass")],
-            ..Default::default()
-        };
-        lensbench_formats::zmx::load_with(&root.join("tests/refs/A0/system.zmx"), &opt).unwrap()
-    }
-
-    #[test]
-    fn asphere_gets_the_equation_and_the_sag_table() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let opt = lensbench_formats::zmx::LoadOptions {
-            catalog_dirs: vec![root.join("tests/glass")],
-            ..Default::default()
-        };
-        let s =
-            lensbench_formats::zmx::load_with(&root.join("tests/projects/P0/template.zmx"), &opt)
-                .unwrap();
-        let (v, notes) = drawings(&s, &[], &DrawingOptions::default()).unwrap();
-        assert!(notes.is_empty(), "{notes:?}");
-        let d = v
-            .iter()
-            .find(|d| d.svg.contains("EVENASPH"))
-            .expect("an asphere sheet");
-        assert!(
-            d.svg.contains("A4") && d.svg.contains("1.000000e-6"),
-            "coefficients"
-        );
-        assert!(d.svg.contains("BFS R"), "best-fit sphere");
-        // 貼り合わせ（面 3–4 の F2 と前の N-BK7 は空気をはさむ）でない単玉は a・b を付けない
-        assert!(
-            v.iter().all(|d| !d.name.ends_with('a')),
-            "{:?}",
-            v.iter().map(|d| &d.name).collect::<Vec<_>>()
-        );
-    }
-
-    #[test]
-    fn one_sheet_per_element_with_tolerances() {
-        let s = a0();
-        let (v, notes) = drawings(&s, &[], &DrawingOptions::default()).unwrap();
-        assert!(notes.is_empty(), "{notes:?}");
-        assert_eq!(v.len(), 3);
-        assert_eq!((v[0].first, v[0].last), (1, 2));
-        assert!(v[0].svg.contains("R 23.6 CX") && v[0].svg.contains("N-SK16"));
-        assert!(
-            !v[0].svg.contains(" ± "),
-            "no tolerance fields without a spec"
-        );
-        let o = DrawingOptions {
-            tolerance: Some(json!({ "preset": "precision" })),
-            ..Default::default()
-        };
-        let (v, _) = drawings(&s, &[], &o).unwrap();
-        // 精密の組: 曲率半径 ±0.1%、中心厚 ±0.05 mm、くさび 1′
-        assert!(v[0].svg.contains("R 23.6 CX ± 0.0236"), "radius");
-        assert!(v[0].svg.contains("3.5 ± 0.05"), "thickness");
-        assert!(v[0].svg.contains("4/ 1′"), "wedge on the back surface");
-        // カタログ品は既定で描かない
-        let parts = vec![CatalogPart {
-            id: "L1".into(),
-            vendor: "LB".into(),
-            part: "X".into(),
-            reversed: false,
-            spans: vec![[1, 2]],
-        }];
-        let (v, _) = drawings(&s, &parts, &DrawingOptions::default()).unwrap();
-        assert_eq!(v.len(), 2);
-        let h = drawings_html("t", &v);
-        assert_eq!(h.matches("<section").count(), 2);
     }
 }

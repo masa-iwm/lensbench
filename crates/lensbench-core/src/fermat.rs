@@ -39,8 +39,7 @@ fn madd(a: &M3, b: &M3) -> M3 {
 
 /// 座標系と、その 1 つのパラメータによる微分
 #[derive(Debug, Clone, Copy)]
-#[doc(hidden)]
-pub struct DFrame {
+pub(crate) struct DFrame {
     pub(crate) o: V3,
     pub(crate) r: M3,
     pub(crate) d_o: V3,
@@ -92,8 +91,7 @@ fn apply_cb_d(f: DFrame, t: &Tilt, dt: &[f64; 5]) -> DFrame {
 }
 
 /// 物体に固定した座標系での面ごとの座標系と、パラメータ p による微分（system::frames と同じ組み立て）
-#[doc(hidden)]
-pub fn raw_frames_d(sys: &System, p: Param) -> Vec<Option<DFrame>> {
+pub(crate) fn raw_frames_d(sys: &System, p: Param) -> Vec<Option<DFrame>> {
     let sf = &sys.surfaces;
     let mut out = vec![None; sf.len()];
     let t0 = sf[0].t;
@@ -247,8 +245,7 @@ pub(crate) fn shape_dz(d: &crate::surface::Surface, kind: Kind, x: f64, y: f64) 
 }
 
 /// 1 つのパラメータの、面ごとの交点の動き δ = a + b x（局所座標）と、媒質の屈折率の微分
-#[doc(hidden)]
-pub struct PrepParam {
+pub(crate) struct PrepParam {
     pub(crate) kind: Kind,
     pub(crate) surf: usize,
     /// 面ごとの交点の動き（物体に固定した座標系で δ = A + Ω X、X は交点の位置。None は動かない）

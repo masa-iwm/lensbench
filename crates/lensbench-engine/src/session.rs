@@ -485,27 +485,36 @@ fn store_loaded(
 
 mod answer;
 use answer::surfaces_view;
-mod combo_doc;
+#[doc(hidden)]
+pub mod combo_doc;
 pub use answer::Answer;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use combo_doc::sweep_work_dirs;
-mod request;
+#[doc(hidden)]
+pub mod request;
 mod run;
 pub use request::{AnalyzeReq, GetReq, LoadHistory, LoadReq, Request, ThermalReq};
 #[path = "session_hist.rs"]
 mod hist;
 
-mod args;
-mod catalog;
-mod layout;
-mod optim;
-mod proto;
-mod replay;
-mod report_req;
-mod save_project;
-#[cfg(test)]
-mod scope_tests;
-mod trace;
+#[doc(hidden)]
+pub mod args;
+#[doc(hidden)]
+pub mod catalog;
+#[doc(hidden)]
+pub mod layout;
+#[doc(hidden)]
+pub mod optim;
+#[doc(hidden)]
+pub mod proto;
+#[doc(hidden)]
+pub mod replay;
+#[doc(hidden)]
+pub mod report_req;
+#[doc(hidden)]
+pub mod save_project;
+#[doc(hidden)]
+pub mod trace;
 pub mod views;
 use args::{known_keys, opt_f64, opt_usize, str_list};
 pub use catalog::range_system;
@@ -657,9 +666,10 @@ fn step_history_n(sess: &Session, back: bool, n: usize) -> Result<Value, RpcErr>
 }
 
 /// JSON-RPC のエラー
-pub(crate) struct RpcErr {
+#[doc(hidden)]
+pub struct RpcErr {
     code: i64,
-    pub(crate) msg: String,
+    pub msg: String,
     /// core の誤りの種類（[`lensbench_core::Error::kind`]。返す誤りの `data.kind`）
     kind: Option<&'static str>,
     /// core の誤りの符号（[`lensbench_core::Error::code`]。返す誤りの `data.code`）

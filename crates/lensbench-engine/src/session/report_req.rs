@@ -69,7 +69,8 @@ impl ReportReq {
 }
 
 /// report: 読み込んだ系（読み込んだ後の変更の入ったもの）のレポートを HTML で書く。プロジェクトならカタログの玉の表も
-pub(super) fn report(sess: &Session, r: &ReportReq) -> Result<Value, RpcErr> {
+#[doc(hidden)]
+pub fn report(sess: &Session, r: &ReportReq) -> Result<Value, RpcErr> {
     let path = sess.files.check_path(Path::new(&r.file), true)?;
     let c = sess.current_full()?;
     let blocks = sess
@@ -128,7 +129,8 @@ impl DrawingReq {
 }
 
 /// drawing: 読み込んだ系の要素の図面（ISO 10110）を書く
-pub(super) fn drawing(sess: &Session, r: &DrawingReq) -> Result<Value, RpcErr> {
+#[doc(hidden)]
+pub fn drawing(sess: &Session, r: &DrawingReq) -> Result<Value, RpcErr> {
     use crate::report::drawing as dr;
     let path = sess.files.check_path(Path::new(&r.file), true)?;
     let c = sess.current_full()?;

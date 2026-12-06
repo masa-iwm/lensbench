@@ -22,8 +22,7 @@ struct ExtLane {
 pub type VL<V> = [V; 3];
 
 #[inline(always)]
-#[doc(hidden)]
-pub fn sel3<V: Lanes>(m: V::B, a: VL<V>, b: VL<V>) -> VL<V> {
+pub(super) fn sel3<V: Lanes>(m: V::B, a: VL<V>, b: VL<V>) -> VL<V> {
     [sel(m, a[0], b[0]), sel(m, a[1], b[1]), sel(m, a[2], b[2])]
 }
 
@@ -35,24 +34,21 @@ fn axpy<V: Lanes>(a: VL<V>, b: VL<V>, s: V) -> VL<V> {
 
 /// M v（[`mv`] と同じ順）
 #[inline(always)]
-#[doc(hidden)]
-pub fn mv_l<V: Lanes>(m: &M3, v: &VL<V>) -> VL<V> {
+pub(super) fn mv_l<V: Lanes>(m: &M3, v: &VL<V>) -> VL<V> {
     let row = |r: usize| v[0] * m[r][0] + v[1] * m[r][1] + v[2] * m[r][2];
     [row(0), row(1), row(2)]
 }
 
 /// Mᵀ v（[`mtv`] と同じ順）
 #[inline(always)]
-#[doc(hidden)]
-pub fn mtv_l<V: Lanes>(m: &M3, v: &VL<V>) -> VL<V> {
+pub(super) fn mtv_l<V: Lanes>(m: &M3, v: &VL<V>) -> VL<V> {
     let col = |r: usize| v[0] * m[0][r] + v[1] * m[1][r] + v[2] * m[2][r];
     [col(0), col(1), col(2)]
 }
 
 /// a · b（[`dot`] と同じ順）
 #[inline(always)]
-#[doc(hidden)]
-pub fn dot_l<V: Lanes>(a: &VL<V>, b: &VL<V>) -> V {
+pub(super) fn dot_l<V: Lanes>(a: &VL<V>, b: &VL<V>) -> V {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 

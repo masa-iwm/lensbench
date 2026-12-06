@@ -83,7 +83,8 @@ impl PluginReq {
 
 /// 解析・検出器のプラグインを 1 回呼ぶ。系の要るプラグインには読み込んだ系（set・edit の後）と膜を渡す。
 /// 結果は bin（<f8・<c16・|b1）、数 1 つの出力は values にも入れる。膜を読んだときは膜の注意を warnings に入れる
-pub(super) fn plugin(sess: &Session, r: &PluginReq, bins: Vec<Bin>) -> Result<Reply, RpcErr> {
+#[doc(hidden)]
+pub fn plugin(sess: &Session, r: &PluginReq, bins: Vec<Bin>) -> Result<Reply, RpcErr> {
     use lensbench_core::plugin::{self as pl, Array};
     let name = r.name.as_str();
     let mut config = pl::Config::new();
@@ -195,7 +196,8 @@ impl TraceReq {
 }
 
 /// 正規化瞳座標 (px, py) の光線を追う。結果の配列は最後の面の局所座標（global なら大域）
-pub(super) fn trace(sess: &Session, r: &TraceReq, bins: Vec<Bin>) -> Result<Reply, RpcErr> {
+#[doc(hidden)]
+pub fn trace(sess: &Session, r: &TraceReq, bins: Vec<Bin>) -> Result<Reply, RpcErr> {
     let (s, _) = sess.current()?;
     let mut bins: HashMap<String, Bin> = bins.into_iter().map(|b| (b.name.clone(), b)).collect();
     // bin で来た並びは params より先

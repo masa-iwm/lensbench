@@ -8,8 +8,7 @@ use crate::tol::PARALLEL_SIN;
 use crate::Error;
 
 /// 複素の 3 次元ベクトル（電場）
-#[doc(hidden)]
-pub type CV3 = [C64; 3];
+pub(crate) type CV3 = [C64; 3];
 
 /// 偏光追跡での面ごとの処理（波長ごとに用意する）
 #[derive(Debug, Clone)]
@@ -118,8 +117,7 @@ pub enum CryKind {
 
 /// 板の中を進む光線の結晶軸（今の面の局所座標）と、板の中の長さ
 #[derive(Debug, Clone, Copy)]
-#[doc(hidden)]
-pub struct CryState {
+pub(crate) struct CryState {
     pub mode: u8,
     pub axis: V3,
     pub no: f64,

@@ -6,7 +6,8 @@ pub use lensbench_design::dls_spec::{DlsChoice, ZoomParams};
 use lensbench_optim::zoom;
 use serde_json::{json, Value};
 
-fn num(x: f64) -> Value {
+#[doc(hidden)]
+pub fn num(x: f64) -> Value {
     if x.is_finite() {
         json!(x)
     } else {

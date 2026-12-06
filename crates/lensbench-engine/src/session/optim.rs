@@ -221,7 +221,8 @@ fn face_spans(
 /// （選んだ硝材が読み込んだ系のガラスの表にあるときだけ。無ければ何も当てず notes に書く）
 ///
 /// 同じプロセスからは [`optimize_progress`] で進み具合を読み、[`optimize_cancel`] で止められる
-pub(super) fn optimize(
+#[doc(hidden)]
+pub fn optimize(
     sess: &Session,
     mut op: lensbench_design::dls_spec::OptimizeParams,
 ) -> Result<views::OptimizeView, RpcErr> {
@@ -518,7 +519,8 @@ impl TolReq {
     }
 }
 
-pub(super) fn tolerance(
+#[doc(hidden)]
+pub fn tolerance(
     sess: &Session,
     r: &TolReq,
 ) -> Result<lensbench_design::tolerance::ToleranceReport, RpcErr> {
@@ -573,7 +575,8 @@ pub(super) fn tolerance(
 /// - steps（0）・merit（"spot"）・reference（"centroid"）・rings（3）・iters（50）・tol（1e-8）
 ///
 /// 読み込んだ後の値の変更（set・edit）は各状態の系にも当てる
-pub(super) fn zoom(
+#[doc(hidden)]
+pub fn zoom(
     sess: &Session,
     zp: &lensbench_design::dls_spec::ZoomParams,
 ) -> Result<views::ZoomView, RpcErr> {
@@ -677,10 +680,8 @@ impl SwapReq {
     }
 }
 
-pub(super) fn swap(
-    sess: &Session,
-    r: &SwapReq,
-) -> Result<lensbench_design::swap::SwapReply, RpcErr> {
+#[doc(hidden)]
+pub fn swap(sess: &Session, r: &SwapReq) -> Result<lensbench_design::swap::SwapReply, RpcErr> {
     use lensbench_design::swap::{SwapReply, SwapSearch, SwapSpec};
     let super::Current { spec: ls, src, .. } = sess.current_full()?;
     let proj = match &r.project {

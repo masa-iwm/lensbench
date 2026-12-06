@@ -7,7 +7,8 @@ use lensbench_project::edit_spec::{Num, Ref};
 
 /// set のパラメータ名（`3.t` など）を、面の値の編集に。面の値で書けないもの（玉・群・系のパラメータ、名前の面）は
 /// SetParam のまま（書き戻せない注意になる）
-fn set_op(name: &str, value: f64) -> EditOp {
+#[doc(hidden)]
+pub fn set_op(name: &str, value: f64) -> EditOp {
     let plain = || EditOp::SetParam {
         param: name.to_string(),
         value: Num(value),
@@ -155,30 +156,4 @@ pub(super) fn write_back(sess: &Session, ops: Vec<EditOp>) -> Result<Value, RpcE
         .map(|(id, f)| json!({ "id": id, "faces": f }))
         .collect();
     Ok(json!({ "blocks": blocks, "notes": notes }))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn set_names_take_the_param_aliases() {
-        for (n, k) in [
-            ("3.radius", "r"),
-            ("surf:3.thickness", "t"),
-            ("3.curv", "c"),
-            ("3.K", "k"),
-        ] {
-            match set_op(n, 1.0) {
-                EditOp::SetSurface {
-                    surface: Ref::Index(3),
-                    fields,
-                } => {
-                    assert!(fields.contains_key(k), "{n}")
-                }
-                o => panic!("{n}: {o:?}"),
-            }
-        }
-        assert!(matches!(set_op("3.dx", 1.0), EditOp::SetParam { .. }));
-    }
 }
