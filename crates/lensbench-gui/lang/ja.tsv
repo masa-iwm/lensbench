@@ -216,11 +216,10 @@ Stop → first element	絞り → 最初の要素
 Custom lens	カスタムレンズ
 Add elements to see the layout here (light travels left to right).	要素を追加すると、ここにレイアウト図が出ます（光は左から右へ）。
 Add	追加
-The on-axis ray does not cross the axis (no focus)	軸上の光線が軸と交わりません（焦点がありません）
+No paraxial focus (the system is afocal)	近軸の焦点がありません（アフォーカルなシステム）
 Mirror	ミラー
 Gap	間隔
 + {}…	＋ {}…
-The on-axis ray does not reach the surface before the image	軸上の光線が像面の前の面まで届きません
 Lock	ロック
 A locked element keeps its contents (surfaces, glass, flip); position and the air after can still change (toggle with Ctrl+L)	ロックした要素は中身（面・硝材・反転など）を変えられません。位置・後の空気は変えられます（Ctrl+L でも切り替え）
 Press "▶ Build system" to see the layout	「▶ システムを作る」でレイアウト図が出ます
@@ -2390,3 +2389,4 @@ Previous tab	前のタブ
 Compare: {}	比べる相手: {}
 Overlay the same analysis of another open document (its curves are dotted)	開いているほかの文書の同じ解析を重ねる（相手の曲線は点線）
 Compare with	比べる相手
+Previous result (this run failed)	前の結果（今回の計算はエラー）

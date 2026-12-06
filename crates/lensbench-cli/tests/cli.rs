@@ -1884,3 +1884,28 @@ fn compare_interpolates_a_different_axis() {
     assert_eq!(n, d.len());
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// --compare: 同じファイル名の相手は親のフォルダで見分け（compare.with）、横軸そのものは同じでも差を出さない
+#[test]
+fn compare_names_and_axis_without_difference() {
+    let g = ["--glass-dir", "tests/glass", "--json"];
+    let get = |args: &[&str]| -> serde_json::Value {
+        let (ok, out, err) = run(&[args, &g[..]].concat());
+        assert!(ok, "{err}");
+        serde_json::from_str(&out).unwrap()
+    };
+    let v = get(&[
+        "zernike",
+        ZMX,
+        "--field",
+        "1",
+        "--compare",
+        "tests/refs/C0/system.zmx",
+    ]);
+    assert_eq!(v["compare"]["with"], "C0/system.zmx");
+    let v = get(&["mtf", ZMX, "--field", "1", "--compare", ZMX]);
+    assert_eq!(v["compare"]["with"], "system.zmx");
+    let r = &v["mtf"][0];
+    assert!(r.get("freqs_diff").is_none(), "{r}");
+    assert!(r.get("tangential_diff").is_some(), "{r}");
+}

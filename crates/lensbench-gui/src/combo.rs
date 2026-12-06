@@ -204,14 +204,12 @@ impl LayoutData {
     }
 }
 
-/// 像面の前の面の座標での、軸上の細い光線（位置 y・z、方向 m・n）が軸と交わる所までの距離（光の進む向きに正）
-pub(crate) fn paraxial_focus(y: f64, z: f64, m: f64, n: f64) -> Option<f64> {
-    if m.abs() < 1e-15 || !(y.is_finite() && z.is_finite() && m.is_finite() && n.is_finite()) {
-        return None;
-    }
-    let t = z - y * n / m;
-    // 鏡の後ろ（n < 0）は面の座標の z が逆向き
-    Some(if n < 0.0 { -t } else { t })
+/// 像面の前の面から近軸の焦点までの空気（光の進む向きに正）。v は像面の前の面までの cardinal の結果: 後側焦点距離
+/// `bfl` は面の局所の z（鏡が奇数枚なら像の空間の屈折率が負で、z は光の進む向きと逆）。無限（アフォーカル）なら None
+pub(crate) fn paraxial_focus(v: &Value) -> Option<f64> {
+    let bfl = v.get("bfl")?.as_f64()?;
+    let n = v.pointer("/index/image")?.as_f64()?;
+    (bfl.is_finite() && n != 0.0).then(|| if n < 0.0 { -bfl } else { bfl })
 }
 
 /// レイアウト図の画面の状態（選んだ要素・寸法）

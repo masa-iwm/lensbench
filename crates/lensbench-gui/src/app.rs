@@ -200,6 +200,15 @@ pub(crate) struct Session {
     /// 今のタブの位置（ほかのタブの間の。0 は先頭）
     #[serde(skip_serializing_if = "is_zero")]
     pub at: usize,
+    /// 文書の保存先（Ctrl+S の書き先。タブの名前）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doc_path: Option<String>,
+    /// 保存先の無い組合せを作った元のファイル（.zmx。タブの名前）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doc_from: Option<String>,
+    /// 最後に保存した・開いた組合せ（戻した文書の変更の印。今の組合せと同じなら印なし）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saved: Option<Combo>,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -220,6 +229,9 @@ impl Default for Session {
             panels: Value::Null,
             others: Vec::new(),
             at: 0,
+            doc_path: None,
+            doc_from: None,
+            saved: None,
         }
     }
 }
@@ -235,6 +247,15 @@ impl Session {
     /// 組合せのパスを書き換える（ほかのタブの文書も）
     fn map_combo_paths(&mut self, f: &dyn Fn(&str) -> String) {
         self.combo.map_paths(&|p: &str| f(p));
+        if let Some(c) = &mut self.saved {
+            c.map_paths(&|p: &str| f(p));
+        }
+        for p in [&mut self.doc_path, &mut self.doc_from]
+            .into_iter()
+            .flatten()
+        {
+            *p = f(p);
+        }
         for o in &mut self.others {
             o.map_combo_paths(f);
         }
@@ -1097,41 +1118,23 @@ impl Core {
         if img < 2 {
             return;
         }
-        let r = TraceReq {
-            px: Some(vec![0.0]),
-            py: Some(vec![1e-3]),
-            hx: Some(0.0),
-            hy: Some(0.0),
-            last: Some(img - 1),
-            ..Default::default()
-        };
-        self.call(Tag::Focus, Call::Trace(Box::new(r)));
+        // 近軸の焦点（厚さのソルブ「周辺光線の高さ 0」と同じ近軸の系）: 像面の前の面からの後側焦点距離
+        let mut args = Map::new();
+        args.insert("last".into(), json!(img - 1));
+        self.call(
+            Tag::Focus,
+            Call::Analyze(Box::new(lensbench_engine::AnalyzeReq::new(
+                "cardinal", args,
+            ))),
+        );
     }
 
-    /// 細い光線が軸と交わる所までを、最後の空気にする
-    fn focus_from(&mut self, d: &Done) {
-        let Some(Ok((_, a))) = d.replies.first().map(|r| r.result.as_ref()) else {
-            return;
-        };
-        let get = |k: &str| {
-            a.iter()
-                .find(|x| x.0 == k)
-                .and_then(|x| x.1.first().copied())
-        };
-        let (Some(y), Some(z), Some(m), Some(n)) = (get("y"), get("z"), get("m"), get("n")) else {
-            return;
-        };
-        // 止まった・けられた光線の値は使わない
-        if get("err").unwrap_or(1.0) != 0.0 || get("vig").unwrap_or(1.0) != 0.0 {
-            self.fail(tr(
-                "The on-axis ray does not reach the surface before the image",
-            ));
-            return;
-        }
-        match combo::paraxial_focus(y, z, m, n) {
+    /// 像面の前の面から近軸の焦点までを、最後の空気にする（cardinal の結果 v）
+    fn focus_from(&mut self, v: &Value) {
+        match combo::paraxial_focus(v) {
             Some(t) => {
-                if let Some(v) = self.d.doc.combo.image_gap() {
-                    *v = t;
+                if let Some(g) = self.d.doc.combo.image_gap() {
+                    *g = t;
                 }
                 self.info(trf(
                     "Image at paraxial focus (last air {} mm)",
@@ -1141,7 +1144,7 @@ impl Core {
                     self.build_combo(self.d.doc.combo.project());
                 }
             }
-            None => self.fail(tr("The on-axis ray does not cross the axis (no focus)")),
+            None => self.fail(tr("No paraxial focus (the system is afocal)")),
         }
     }
 

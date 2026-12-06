@@ -116,10 +116,13 @@ impl Tag {
     pub(crate) fn method(&self) -> Option<&'static str> {
         Some(match self {
             Tag::Load => "load",
-            Tag::Info | Tag::Analyze(_) | Tag::Compare(..) | Tag::Coatings | Tag::MechCheck => {
-                "analyze"
-            }
-            Tag::Rays(_) | Tag::Focus => "trace",
+            Tag::Info
+            | Tag::Analyze(_)
+            | Tag::Compare(..)
+            | Tag::Coatings
+            | Tag::MechCheck
+            | Tag::Focus => "analyze",
+            Tag::Rays(_) => "trace",
             Tag::Glasses => "glasses",
             Tag::Lenses => "lenses",
             Tag::Get | Tag::Gets => "get",
@@ -379,10 +382,10 @@ impl Done {
 
     /// 最初の呼び出しと結果を取り出す（深い複製をしない）。エラーなら結果は null。
     /// 取り出した後の replies[0] の呼び出しは中身の無いもの、結果の値は null（method と配列は残る）。
-    /// 光線（Rays・Focus）は返事ごとの params・配列を見るので取り出さず、中身の無いものを返す
+    /// 光線（Rays）は返事ごとの params・配列を見るので取り出さず、中身の無いものを返す
     pub(crate) fn take_first(&mut self) -> (Call, Value) {
         let empty = || Call::json("", Value::Null);
-        if matches!(self.tag, Tag::Rays(_) | Tag::Focus) {
+        if matches!(self.tag, Tag::Rays(_)) {
             return (empty(), Value::Null);
         }
         let r = &mut self.replies[0];

@@ -174,6 +174,16 @@ fn tabs_are_kept_in_the_session() {
     settle(&mut h);
     let second = h.state().c.d.id;
     settle_doc(&mut h, second);
+    // 同じファイル名（A0・C0 の system.zmx）は親のフォルダで見分ける
+    assert_eq!(
+        h.state().c.doc_label(0).map(|l| l.0).as_deref(),
+        Some("A0/system.zmx")
+    );
+    assert_eq!(
+        h.state().c.doc_label(second).map(|l| l.0).as_deref(),
+        Some("C0/system.zmx")
+    );
+    assert!(!h.state().c.doc_label(0).unwrap().1);
     let ses = h.state_mut().c.all_sessions();
     assert_eq!(ses.others.len(), 1);
     assert_eq!(ses.at, 1);
@@ -199,6 +209,11 @@ fn tabs_are_kept_in_the_session() {
     let other = c.order[0];
     settle_doc(&mut h2, other);
     assert!(h2.state().c.doc_by_id(other).unwrap().sys.summary.is_some());
+    // 戻したタブは元のファイルの名前で、変えていなければ変更の印なし
+    assert_eq!(
+        h2.state().c.doc_label(other),
+        Some(("system.zmx".to_string(), false))
+    );
 }
 
 /// serve --gui: serve の doc_open にタブが追ってそのシステムを開き、gui_open の doc でそのタブにし、doc_close でタブを閉じる
@@ -556,4 +571,48 @@ fn compare_asks_the_other_on_this_axis() {
     let d = m["mtf"][1]["tangential_diff"].as_array().unwrap();
     assert_eq!(d.len(), a.len());
     assert!(d.iter().all(Value::is_number));
+}
+
+/// 解析がエラーになった後の前の結果は、古いと分かる見せ方（知らせの行と薄い表示）
+#[test]
+fn a_failed_run_marks_the_previous_result() {
+    let _g = serial();
+    let mut h = harness(a0());
+    let id = results(&h.state().c.d)
+        .first()
+        .map(|r| r.0)
+        .expect("a result");
+    assert!(h
+        .query_by_label("Previous result (this run failed)")
+        .is_none());
+    h.state_mut().c.d.results.get_mut(&id).unwrap().error = Some("boom".into());
+    h.run_steps(2);
+    assert!(h
+        .query_by_label("Previous result (this run failed)")
+        .is_some());
+}
+
+/// 「像面を近軸の焦点へ」は厚さのソルブ（周辺光線の高さ 0）と同じ近軸の焦点へ動かす。C0 は偏心・傾きのあるレンズと
+/// 傾いた鏡の後に厚み 0 の面がある系（近軸の焦点は面 9 から 3.621 mm）、A0 は普通の系
+#[test]
+fn focus_moves_the_image_to_the_paraxial_focus() {
+    let _g = serial();
+    let r = root();
+    let glass = vec![r.join("tests/glass").to_string_lossy().into_owned()];
+    let focus = |file: PathBuf| -> f64 {
+        let mut h = harness(Args {
+            open: Some(file),
+            glass_dirs: glass.clone(),
+            ..Args::default()
+        });
+        settle(&mut h);
+        h.state_mut().c.msgs.push(Msg::FocusImage);
+        settle(&mut h);
+        h.state_mut().c.d.doc.combo.image_gap().copied().unwrap()
+    };
+    let t = focus(c0());
+    assert!((t - 3.6210503856779552).abs() < 1e-6, "{t}");
+    // A0 は面 9 から 0（像面は近軸の焦点にある）
+    let t = focus(r.join("tests/refs/A0/system.zmx"));
+    assert!(t.abs() < 1e-6, "{t}");
 }

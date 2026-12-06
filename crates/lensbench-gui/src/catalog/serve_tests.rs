@@ -56,8 +56,8 @@ fn combo_loads_through_serve_api() {
         let g = |k: &str| a.iter().find(|x| x.0 == k).unwrap().1[0];
         (g("y"), g("z"), g("m"), g("n"))
     };
-    let (y, z, m, n) = ray(img - 1);
-    let t = crate::combo::paraxial_focus(y, z, m, n).unwrap();
+    let card = call("analyze", json!({ "cmd": "cardinal", "last": img - 1 }));
+    let t = crate::combo::paraxial_focus(&card).unwrap();
     // 平凸の後ろの焦点はほぼ焦点距離（主点のずれの分だけ短い）
     assert!(t > 0.9 * pcx.efl && t < pcx.efl, "{t}");
     d.combo.picks[0].air = t;
@@ -67,7 +67,7 @@ fn combo_loads_through_serve_api() {
         json!({ "file": f.display().to_string(), "glass_dirs": [glass], "lens_catalogs": [lb] }),
     );
     let (y_img, ..) = ray(img);
-    assert!(y_img.abs() < 1e-9, "{y_img} (入射 {y})");
+    assert!(y_img.abs() < 1e-9, "{y_img}");
     std::fs::remove_dir_all(&dir).ok();
 }
 /// lensbench 形式のカタログの BS・鏡・玉を組合せに足し、serve で系にできる

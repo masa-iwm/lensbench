@@ -107,6 +107,10 @@ impl Doc {
         translate_dock(&mut lay.dock);
         // 系のファイルを指定して開いたときは、前の組合せを作り直さない（指定が無ければ前の組合せで系を作る）
         let built_combo = open.then(|| doc.combo.clone());
+        // 戻した文書の保存先・元のファイルと保存した形（タブの名前と変更の印）
+        let doc_path = ses.doc_path.take().map(PathBuf::from);
+        let doc_from = ses.doc_from.take().map(PathBuf::from);
+        let saved = ses.saved.take();
         Doc {
             id,
             lay,
@@ -131,6 +135,9 @@ impl Doc {
             status_hint: None,
             loc: DocLoc {
                 built_combo: Snap::new(built_combo),
+                doc_path,
+                doc_from,
+                saved_combo: Snap::new(saved),
                 ..Default::default()
             },
             work,
@@ -354,11 +361,16 @@ impl Core {
     pub(super) fn doc_label(&self, id: u64) -> Option<(String, bool)> {
         let d = self.doc_by_id(id)?;
         let dirty = d.dirty();
+        // 同じファイル名のほかの文書があれば親のフォルダの名前も（`A0/system.zmx`）
+        let others = std::iter::once(&self.d)
+            .chain(&self.others)
+            .filter(|o| o.id != id)
+            .filter_map(|o| o.loc.shown().map(|p| p.as_path()));
         let name = d
             .loc
             .shown()
-            .and_then(|f| f.file_name())
-            .map(|x| x.to_string_lossy().into_owned())
+            .filter(|f| f.file_name().is_some())
+            .map(|f| lensbench_analysis::compare::distinct_name(f, others))
             .unwrap_or_else(|| tr("Untitled").into());
         Some((name, dirty))
     }

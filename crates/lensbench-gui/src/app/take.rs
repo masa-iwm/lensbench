@@ -351,7 +351,12 @@ impl Core {
             // 先頭で受け取る（ここには来ない）
             Tag::PopupDoc => return None,
             Tag::Focus => {
-                self.focus_from(d);
+                // 同じプロセスの計算は型の答え（JSON は null）
+                let v = match typed {
+                    Some(Answer::Analysis(t)) => t.to_json().unwrap_or(Value::Null),
+                    _ => v,
+                };
+                self.focus_from(&v);
                 return None;
             }
             Tag::Configs => {

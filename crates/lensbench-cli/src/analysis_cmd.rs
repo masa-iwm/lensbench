@@ -304,13 +304,6 @@ pub fn parse(a: &dyn DynAnalysis, m: &ArgMatches) -> lensbench_core::Result<Anal
     })
 }
 
-/// 比べる相手の名前（ファイルの名前。凡例・JSON の `compare.with`）
-pub fn compare_name(p: &std::path::Path) -> String {
-    p.file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| p.display().to_string())
-}
-
 /// 解析の結果 out の図（[`lensbench_analysis::DynAnalysis::figure`]）を SVG に書く（--plot）。比べる相手
 /// （系・結果・名前）があれば重ねる（[`lensbench_analysis::figure::Figure::overlay`]）
 pub fn write_plot(
@@ -379,7 +372,9 @@ pub fn run_other(
         p.extend(extra);
         v = run(&Value::Object(p))?;
     }
-    Ok(Some((s, v, compare_name(f))))
+    // 名前はファイル名（今のファイルと同じ名前なら親のフォルダも）
+    let name = lensbench_analysis::compare::distinct_name(f, [a.c.file.as_path()]);
+    Ok(Some((s, v, name)))
 }
 
 /// 結果の注意（warnings・notes）を標準エラーに出し（相手の注意は名前を付けて）、相手があれば相手の値と差を並べた結果

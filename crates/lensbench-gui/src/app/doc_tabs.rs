@@ -302,6 +302,19 @@ impl Core {
             panels: self.panels_value(),
             others: Vec::new(),
             at: 0,
+            doc_path: self
+                .d
+                .loc
+                .doc_path
+                .as_ref()
+                .map(|p| p.display().to_string()),
+            doc_from: self
+                .d
+                .loc
+                .doc_from
+                .as_ref()
+                .map(|p| p.display().to_string()),
+            saved: self.d.loc.saved_combo.get().cloned(),
         }
     }
 

@@ -96,10 +96,14 @@ fn old_pick_is_read() {
 
 #[test]
 fn focus_distance() {
-    // 軸から 1 の高さで、傾き -0.1 の光線は 10 先で軸に届く
-    let t = paraxial_focus(1.0, 0.0, -0.1, (1.0f64 - 0.01).sqrt()).unwrap();
-    assert!((t - 9.9498743710662).abs() < 1e-9, "{t}");
-    assert!(paraxial_focus(1.0, 0.0, 0.0, 1.0).is_none());
+    // 鏡が奇数枚の後（像の空間の屈折率が負）は局所の z が逆向き
+    let v = serde_json::json!({"bfl": -3.5, "index": {"object": 1.0, "image": -1.0}});
+    assert_eq!(paraxial_focus(&v), Some(3.5));
+    let v = serde_json::json!({"bfl": 12.0, "index": {"object": 1.0, "image": 1.0}});
+    assert_eq!(paraxial_focus(&v), Some(12.0));
+    // アフォーカル（無限は JSON で null）
+    let v = serde_json::json!({"bfl": null, "index": {"object": 1.0, "image": 1.0}});
+    assert_eq!(paraxial_focus(&v), None);
 }
 
 #[test]

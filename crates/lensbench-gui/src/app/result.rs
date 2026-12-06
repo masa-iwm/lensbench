@@ -114,6 +114,15 @@ impl Core {
         };
         if let Some(e) = &r.error {
             ui.colored_label(ui.visuals().error_fg_color, e);
+            // 前の結果は薄く出し、古いと分かるように（表の値を今の結果と取り違えない）
+            if r.value.is_some() {
+                ui.label(
+                    RichText::new(tr("Previous result (this run failed)"))
+                        .small()
+                        .color(weak),
+                );
+                ui.set_opacity(0.45);
+            }
         }
         let Some(v) = &r.value else {
             ui.horizontal(|ui| view_row(ui, cfg));

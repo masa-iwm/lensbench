@@ -212,13 +212,11 @@ fn merge_value(a: &Value, b: &Value, cx: &mut Cx) -> Value {
         (Value::Object(ao), Value::Object(bo)) => {
             // このオブジェクトの違う横軸（中のオブジェクトにも効く）
             let outer = cx.axes.len();
-            let mut moved: Vec<&String> = Vec::new();
             for (k, x) in ao.iter().filter(|(k, _)| is_axis(cx.keys, k)) {
                 if let (Some(p), Some(q)) = (mono(x), bo.get(k).and_then(mono)) {
                     if !same_axis(&p, &q) {
                         cx.axes.push(Axis { now: p, other: q });
                         cx.interpolated.push(k.clone());
-                        moved.push(k);
                     }
                 }
             }
@@ -239,8 +237,8 @@ fn merge_value(a: &Value, b: &Value, cx: &mut Cx) -> Value {
                     continue;
                 }
                 out.insert(format!("{k}{OTHER}"), y.clone());
-                // 違う横軸そのものは差を出さない
-                if !cx.diff || moved.contains(&k) {
+                // 横軸そのものは（同じでも違っても）差を出さない
+                if !cx.diff || is_axis(cx.keys, k) {
                     continue;
                 }
                 let d = if cx.axes.is_empty() {
@@ -339,6 +337,33 @@ pub fn align_params(
     (!extra.is_empty()).then_some(extra)
 }
 
+/// 文書・ファイルの見せる名前: ファイル名。同じファイル名のほかのファイル（others）があれば親のフォルダの名前を
+/// 前に足し（`A0/system.zmx`）、それでも重なれば全部のパス
+pub fn distinct_name<'a>(
+    p: &std::path::Path,
+    others: impl IntoIterator<Item = &'a std::path::Path>,
+) -> String {
+    let file = |q: &std::path::Path| q.file_name().map(|n| n.to_string_lossy().into_owned());
+    let two = |q: &std::path::Path| match (q.parent().and_then(|d| d.file_name()), file(q)) {
+        (Some(d), Some(f)) => Some(format!("{}/{f}", d.to_string_lossy())),
+        _ => None,
+    };
+    let Some(name) = file(p) else {
+        return p.display().to_string();
+    };
+    let same: Vec<&std::path::Path> = others
+        .into_iter()
+        .filter(|q| *q != p && file(q).as_deref() == Some(name.as_str()))
+        .collect();
+    if same.is_empty() {
+        return name;
+    }
+    match two(p) {
+        Some(t) if same.iter().all(|q| two(q).as_deref() != Some(t.as_str())) => t,
+        _ => p.display().to_string(),
+    }
+}
+
 /// 鍵 k が相手の値・差の鍵なら、もとの鍵と、差なら true
 pub fn split_key(k: &str) -> Option<(&str, bool)> {
     if let Some(b) = k.strip_suffix(DIFF) {
@@ -409,9 +434,10 @@ mod tests {
         assert_eq!(m["rows"][0]["t_diff"][3], Value::Null);
         assert!(m["rows"][0]["t_diff"][1].is_number());
         assert_eq!(m["rows"][0]["t_diff"][2], Value::Null);
-        // 同じ横軸なら番号どうし
+        // 同じ横軸なら番号どうし。横軸そのものの差は同じでも出さない
         let m = merge(&a, &a, "B", F);
         assert!(m["rows"][0].get("t_diff").is_some());
+        assert!(m["rows"][0].get("freqs_diff").is_none());
         assert!(m["compare"].get("interpolated").is_none());
         // 名指しの無い鍵は等間隔でも横軸にしない（値がたまたま等間隔の並び）: 番号どうしの差
         let m = merge(&a, &b, "B", &[]);
@@ -452,6 +478,16 @@ mod tests {
         ];
         assert!(align_params(&a, &b, &keys, &given).is_none());
         assert!(align_params(&a, &b, &[], &Map::new()).is_none());
+    }
+
+    #[test]
+    fn names_tell_the_same_file_name_apart() {
+        use std::path::Path;
+        let (a, c) = (Path::new("/r/A0/system.zmx"), Path::new("/r/C0/system.zmx"));
+        assert_eq!(distinct_name(a, [c]), "A0/system.zmx");
+        assert_eq!(distinct_name(a, [a, Path::new("/r/b.zmx")]), "system.zmx");
+        let d = Path::new("/s/A0/system.zmx");
+        assert_eq!(distinct_name(a, [d]), "/r/A0/system.zmx");
     }
 
     #[test]
