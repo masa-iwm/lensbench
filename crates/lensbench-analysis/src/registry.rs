@@ -120,6 +120,12 @@ pub trait Analysis: Send + Sync + 'static {
     type Output: Serialize + JsonSchema + Send + Sync + 'static;
     fn meta(&self) -> Meta;
     fn run(&self, cx: &Cx<'_>, p: &Self::Params) -> Result<Self::Output>;
+    /// 結果の JSON（serve・CLI の `--json` と保存の元）。既定は serde の写し。像の点ごとの表のように大きい結果は、
+    /// 写しが 1 スレッドで計算より長くかかることがあるので、表を塊に分けて並列に写してよい（値は同じに）
+    fn to_json(&self, out: &Self::Output) -> Result<Value> {
+        serde_json::to_value(out)
+            .map_err(|e| Error::Invalid(format!("results of {}: {e}", self.meta().name)))
+    }
     /// 結果を書き出す（拡張子で形式を自分で決める解析だけ。None なら呼び手が結果の JSON か表で書く）
     fn save(&self, _out: &Self::Output, _path: &Path) -> Option<Result<Saved>> {
         None
@@ -500,10 +506,7 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
             }
         }
         let out = self.0.run(cx, &p)?;
-        let json = |o: &A::Output| {
-            serde_json::to_value(o)
-                .map_err(|e| Error::Invalid(format!("results of {}: {e}", self.0.meta().name)))
-        };
+        let json = |o: &A::Output| self.0.to_json(o);
         match save {
             None => Ok((json(&out)?, ToSave::Nothing)),
             Some(path) => match self.0.save(&out, path).transpose()? {

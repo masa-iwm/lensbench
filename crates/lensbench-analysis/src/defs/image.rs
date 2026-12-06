@@ -490,6 +490,24 @@ pub struct PsfOut {
 
 pub(super) struct Psf;
 
+/// PSF の点の表を JSON に写す塊の行の数（[`Analysis::to_json`]）
+const PSF_JSON_CHUNK: usize = 1 << 14;
+
+impl PsfOut {
+    /// 点の表の無い写し（表は [`Analysis::to_json`] が並列に写す）
+    fn clone_without_points(&self) -> PsfOut {
+        PsfOut {
+            unit: self.unit.clone(),
+            method: self.method.clone(),
+            psf: Vec::new(),
+            axes: self.axes.clone(),
+            sampling: self.sampling.clone(),
+            warnings: self.warnings.clone(),
+            device: self.device.clone(),
+        }
+    }
+}
+
 /// psf の結果の 1 点（[`PsfPoint`]）が使うメモリ [バイト]: 型の値と、それを JSON の値（4 つの欄のオブジェクト）に
 /// したもの（O5 の像 1024² で 1 点あたり約 700 バイトを測った）
 const PSF_ROW_BYTES: u64 = 720;
@@ -505,6 +523,24 @@ impl Analysis for Psf {
             help: "Diffraction PSF (DFT of the pupil function). Intensity is 1 at the center of the same pupil without aberrations. Polychromatic if wave is omitted. huygens gives the Huygens PSF (secondary waves from each point of the reference sphere summed on the image surface). x and y are local image surface coordinates relative to the chief ray; with plane chief, coordinates in the plane perpendicular to the chief ray (along e1 and e2, as in OpticStudio's FFT PSF)",
         }
     }
+    /// 像の点の表（像 1024² で 1 視野 100 万行）は、1 スレッドで写すと計算より長くかかるので塊ごとに並列に写す
+    fn to_json(&self, out: &PsfOut) -> Result<serde_json::Value> {
+        let bad = |e: serde_json::Error| Error::Invalid(format!("results of psf: {e}"));
+        let mut v = serde_json::to_value(out.clone_without_points()).map_err(bad)?;
+        let chunks: Vec<&[PsfPoint]> = out.psf.chunks(PSF_JSON_CHUNK).collect();
+        let rows = lensbench_core::par::map(&chunks, |c| {
+            c.iter().map(serde_json::to_value).collect::<Vec<_>>()
+        });
+        let mut all = Vec::with_capacity(out.psf.len());
+        for c in rows {
+            for r in c {
+                all.push(r.map_err(bad)?);
+            }
+        }
+        v["psf"] = serde_json::Value::Array(all);
+        Ok(v)
+    }
+
     fn run(&self, cx: &Cx<'_>, p: &PsfParams) -> Result<PsfOut> {
         let s = cx.system;
         let w = wave(s, p.wave)?;

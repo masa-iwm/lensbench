@@ -555,7 +555,7 @@ fn compare_asks_the_other_on_this_axis() {
         settle(&mut h);
     };
     let mine = h.state().c.d.results[&mtf].value.clone().unwrap();
-    // 相手の周波数に今の周波数が全部ある
+    // 今の周波数のそれぞれに、相手の周波数の近い点（丸めの差だけ違う点は 1 つにまとめるので、横軸の幅の NEAR 以内）がある
     let f = |v: &Value, k: usize| -> Vec<f64> {
         v["mtf"][k]["freqs"]
             .as_array()
@@ -565,7 +565,12 @@ fn compare_asks_the_other_on_this_axis() {
             .collect()
     };
     let (a, b) = (f(&mine, 1), f(&theirs, 1));
-    assert!(a.iter().all(|x| b.contains(x)), "{a:?} {b:?}");
+    let span = a.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+    let near = lensbench_analysis::compare::NEAR * span;
+    assert!(
+        a.iter().all(|x| b.iter().any(|y| (x - y).abs() <= near)),
+        "{a:?} {b:?}"
+    );
     let axes = lensbench_engine::analyses().get("mtf").unwrap().axes();
     let m = lensbench_analysis::compare::merge(&mine, &theirs, "B", axes);
     let d = m["mtf"][1]["tangential_diff"].as_array().unwrap();

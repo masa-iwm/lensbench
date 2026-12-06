@@ -147,7 +147,6 @@ Recompute all open analyses	開いている解析をすべて再計算
 Open… (Ctrl+O)	開く…（Ctrl+O）
 Number of surfaces	面の数
 (none)	（なし）
-(result of the previous analysis)	（前の解析の結果）
 + {}	＋ {}
 + Add parameter	＋ パラメータを追加
 f = {} mm, diameter {} mm, thickness {} mm, {} element(s), glass {}	f = {} mm、径 {} mm、厚み {} mm、{} 枚、硝材 {}

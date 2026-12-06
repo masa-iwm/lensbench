@@ -59,6 +59,7 @@ impl Core {
     pub(super) fn result_ui(&mut self, ui: &mut Ui, id: u64, cfg: &mut AnaCfg) {
         let busy = self.d.results.get(&id).is_some_and(|r| {
             r.value.is_some()
+                && r.cmd == cfg.cmd
                 && r.since
                     .is_some_and(|t| t.elapsed().as_secs_f64() > BUSY_AFTER)
         });
@@ -115,7 +116,8 @@ impl Core {
         if let Some(e) = &r.error {
             ui.colored_label(ui.visuals().error_fg_color, e);
             // 前の結果は薄く出し、古いと分かるように（表の値を今の結果と取り違えない）
-            if r.value.is_some() {
+            // 別の解析の値は下で出さないので、同じ解析の前の結果があるときだけ
+            if r.value.is_some() && r.cmd == cfg.cmd {
                 ui.label(
                     RichText::new(tr("Previous result (this run failed)"))
                         .small()
@@ -124,8 +126,13 @@ impl Core {
                 ui.set_opacity(0.45);
             }
         }
-        let Some(v) = &r.value else {
+        // 別の解析に切り替えた直後は、前の解析の結果を出さずに計算中だけ（種類の違う表・図は紛れる）
+        let Some(v) = r.value.as_ref().filter(|_| r.cmd == cfg.cmd) else {
             ui.horizontal(|ui| view_row(ui, cfg));
+            // 切り替えた解析が失敗して何も待っていなければ、誤り（上）だけ
+            if r.error.is_some() && r.inflight == 0 {
+                return;
+            }
             ui.horizontal(|ui| {
                 ui.spinner();
                 // 解析の知らせる進み具合（視野 × 波長と残りの見込み）
@@ -177,13 +184,6 @@ impl Core {
             if let Some(d) = v["device"].as_str() {
                 ui.label(RichText::new(d).small().color(weak))
                     .on_hover_text(tr("Where the Huygens sum was computed (CPU or GPU)"));
-            }
-            if r.cmd != cfg.cmd {
-                ui.label(
-                    RichText::new(tr("(result of the previous analysis)"))
-                        .small()
-                        .color(weak),
-                );
             }
             let fig_now = cfg.view == View::Figure && figures::has_figure(&r.cmd);
             match result_export_menu(ui, &r.cmd, shown, fig_now) {

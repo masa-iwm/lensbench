@@ -305,14 +305,20 @@ pub fn differing_axes(now: &Value, other: &Value, keys: &[AxisKey]) -> Vec<(Stri
     walk(now, other, keys, &mut out);
     for o in &mut out {
         o.1.sort_by(f64::total_cmp);
-        o.1.dedup();
+        // 視野ごとの横軸で丸めだけ違う点（14.137667 と 14.138）は 1 つにする（間は横軸の幅の [`NEAR`] 以下なので、
+        // 補間しても値はほとんど変わらない。相手の計算を増やさない）
+        let span = o.1.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+        o.1.dedup_by(|b, a| (*b - *a).abs() <= NEAR * span);
     }
     out
 }
 
+/// 視野ごとの横軸を合わせるとき、同じ点とみなす間隔（横軸の幅に対して）
+pub const NEAR: f64 = 1e-4;
+
 /// 相手を今の横軸で計算し直すための引数（横軸が違うとき。補間の誤差を無くす）。横軸ごとの [`Rerun`] に従い、
-/// 点の引数（MTF の `freqs` など）には今の横軸（視野ごとに違えば全部の点。近い点も別に残すので、どの視野の点も
-/// 補間でなく同じ点の値になる）、端の引数（`max`）には今の横軸の端を渡す。given（頼んだ引数）に既にある鍵は
+/// 点の引数（MTF の `freqs` など）には今の横軸（視野ごとに違えば全部の点。横軸の幅の [`NEAR`] より近い点は 1 つにし、
+/// それ以外はどの視野の点も補間でなく同じ点の値になる）、端の引数（`max`）には今の横軸の端を渡す。given（頼んだ引数）に既にある鍵は
 /// 変えない。渡すものが無ければ None（差は補間で）
 pub fn align_params(
     now: &Value,
@@ -463,6 +469,11 @@ mod tests {
         let e = align_params(&a, &b, &keys, &Map::new()).unwrap();
         assert_eq!(e["freqs"], json!([0.0, 10.0, 15.0, 20.0, 30.0]));
         assert_eq!(e["max"], json!(2.0));
+        // 丸めだけ違う点は 1 つ
+        let n =
+            json!({"rows": [{"freqs": [0.0, 14.137667, 30.0]}, {"freqs": [0.0, 14.138, 30.0]}]});
+        let e = align_params(&n, &b, &keys, &Map::new()).unwrap();
+        assert_eq!(e["freqs"], json!([0.0, 14.137667, 30.0]));
         // 頼んだ引数は変えない・補間だけの横軸は渡さない・名指しの無い鍵は見ない
         let mut given = Map::new();
         given.insert("max".into(), json!(5.0));
