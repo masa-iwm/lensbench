@@ -47,7 +47,7 @@ fn is_flat_pair(v: &Value) -> bool {
 }
 
 /// 数の表示: 有効 6 桁。ふつうの大きさ（1e-4 〜 1e6）は小数で、ほかは指数で
-fn fmt_f64(f: f64) -> String {
+pub fn fmt_f64(f: f64) -> String {
     if f == 0.0 || !f.is_finite() {
         return format!("{f}");
     }
@@ -182,18 +182,5 @@ pub(crate) fn print_catalog_table(v: &Value) {
                 .map(|e| lensbench_core::i18n::tr(&format!(" error: {e}")))
                 .unwrap_or_default(),
         );
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::fmt_f64;
-
-    #[test]
-    fn exponents_without_trailing_zeros() {
-        assert_eq!(fmt_f64(5.9952e-15), "5.9952e-15");
-        assert_eq!(fmt_f64(1e-9), "1e-9");
-        assert_eq!(fmt_f64(1.234567e7), "1.23457e7");
-        assert_eq!(fmt_f64(0.0012500), "0.00125");
     }
 }

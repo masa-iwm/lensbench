@@ -24,6 +24,8 @@ gpu = ["lensbench-analysis/gpu"]
 [lib]
 name = "lensbench_cli"
 path = "src/main.rs"
+# 試験は tests/ だけ（lib を試験用にもう 1 回組まない）。中の関数は testing から呼ぶ
+test = false
 
 [[bin]]
 name = "lensbench"

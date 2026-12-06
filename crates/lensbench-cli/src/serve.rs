@@ -119,11 +119,3 @@ fn launch_gui(g: gui::GuiServe) -> lensbench_core::Result<()> {
         c => std::process::exit(c.unwrap_or(1)),
     }
 }
-
-#[test]
-fn gui_is_only_for_local_unrestricted_serve() {
-    let p = |a: &[&str]| crate::parse_cli(std::iter::once("lensbench").chain(a.iter().copied()));
-    assert!(p(&["serve", "--gui", "--port", "0"]).is_ok());
-    assert!(p(&["serve", "--gui", "--allow-remote"]).is_err());
-    assert!(p(&["serve", "--gui", "--root", "."]).is_err());
-}

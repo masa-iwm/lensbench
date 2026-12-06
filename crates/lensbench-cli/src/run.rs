@@ -503,27 +503,3 @@ pub fn run(a: &RunArgs, threads: Option<usize>) -> lensbench_core::Result<i32> {
     })?;
     Ok(code)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::split_command;
-
-    #[test]
-    fn python_command_with_spaces() {
-        assert_eq!(split_command("py -3"), ["py", "-3"]);
-        assert_eq!(
-            split_command(r#""C:\Program Files\Python312\python.exe" -X utf8"#),
-            [r"C:\Program Files\Python312\python.exe", "-X", "utf8"]
-        );
-        assert_eq!(split_command("  python3  "), ["python3"]);
-        assert!(split_command("  ").is_empty());
-        // 全体が在るファイルなら空白を含んでも 1 つのパス
-        let dir = std::env::temp_dir().join(format!("lb run {}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let exe = dir.join("my python");
-        std::fs::write(&exe, "").unwrap();
-        let p = exe.display().to_string();
-        assert_eq!(split_command(&p), std::slice::from_ref(&p));
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-}

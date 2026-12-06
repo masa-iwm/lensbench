@@ -33,6 +33,9 @@ mod config_sel;
 pub mod ext;
 mod run;
 mod serve;
+/// 試験用の口（結合試験 tests/ から中の関数を呼ぶ。利用者向けの API ではない）
+#[doc(hidden)]
+pub mod testing;
 mod watch;
 mod zmx_merit;
 pub(crate) use config_sel::{overlay_systems, ConfigSel};
