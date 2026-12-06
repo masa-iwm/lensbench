@@ -164,6 +164,16 @@ pub fn field_vignetted(e: &Error) -> bool {
     matches!(e.code(), code::ALL_VIGNETTED | code::PUPIL_VIGNETTED)
 }
 
+/// 視野 i の結果 r を [`skip_vignetted`] の行にする。けられ（[`field_vignetted`]）は行として残し、それ以外の誤りは
+/// 誤りとして返す。視野の繰り返しの中で `?` を付けるか [`lensbench_core::par::try_map`] の中で使うと、誤りが出た
+/// 時点でほかの視野の計算をやめる（[`skip_vignetted`] はどのみち最初のその誤りを返すので、待っても結果は同じ）
+pub(super) fn keep_vignetted<T>(i: usize, r: Result<T>) -> Result<(usize, Result<T>)> {
+    match r {
+        Err(e) if !field_vignetted(&e) => Err(e),
+        r => Ok((i, r)),
+    }
+}
+
 /// 視野ごとの結果を集める。視野全体がけられた視野（[`field_vignetted`]）は飛ばして注意「field N: …」を `warn` に足し、
 /// ほかの視野の結果を返す（spot が全部けられた視野を空にするのと同じく、1 つの視野で解析全体を止めない）。
 /// どの視野も残らないときと、ほかの誤りはそのまま誤り

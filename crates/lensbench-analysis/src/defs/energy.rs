@@ -8,7 +8,9 @@ use lensbench_core::{Error, FieldSel, Result, System, Waves};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{coat_notes, fields, heavy_note, pol_amp, skip_vignetted, spot_unit, wave};
+use super::{
+    coat_notes, fields, heavy_note, keep_vignetted, pol_amp, skip_vignetted, spot_unit, wave,
+};
 use super::{figs, figure_fns};
 use crate::registry::{Analysis, Cx, Meta};
 
@@ -205,9 +207,9 @@ impl Analysis for Encircled {
         let mut warn = Vec::new();
         // 視野は互いに独立なので、メモリの予算に収まる数ずつ並べて求める（値は視野ごとに同じ）
         let fl = fields(s, p.field)?;
-        let rows = lensbench_core::par::map_within(&fl, FIELD_BYTES, |&i| {
-            (i, curve(s, i, w, p, shape, center).map(|c| (i, c)))
-        });
+        let rows = lensbench_core::par::try_map_within(&fl, FIELD_BYTES, |&i| {
+            keep_vignetted(i, curve(s, i, w, p, shape, center).map(|c| (i, c)))
+        })?;
         let mut curves = Vec::new();
         let mut used = Vec::new();
         for (i, (mut c, notes, pupil)) in skip_vignetted(rows, &mut warn)? {
@@ -544,7 +546,7 @@ impl Analysis for LineSpread {
         };
         let mut warn = Vec::new();
         let fl = fields(s, p.field)?;
-        let rows = lensbench_core::par::map_within(&fl, FIELD_BYTES, |&i| {
+        let rows = lensbench_core::par::try_map_within(&fl, FIELD_BYTES, |&i| {
             let r = (|| {
                 let (sp, notes, grid) = o.spots(s, i, w, p.max, true)?;
                 let half = grid.map(|g| g.0);
@@ -587,8 +589,8 @@ impl Analysis for LineSpread {
                     grid.map(|g| g.1),
                 ))
             })();
-            (i, r.map(|r| (i, r)))
-        });
+            keep_vignetted(i, r.map(|r| (i, r)))
+        })?;
         let mut out = Vec::new();
         let mut used = Vec::new();
         for (i, (r, notes, pupil)) in skip_vignetted(rows, &mut warn)? {

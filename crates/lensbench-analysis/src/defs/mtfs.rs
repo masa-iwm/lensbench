@@ -10,8 +10,9 @@ use serde::{Deserialize, Serialize};
 
 use super::image::{OtfType, PhaseUnit};
 use super::{
-    coat_notes, field_unit, fields, freq_unit, freqs_for, heavy_note, map_axes, map_widths,
-    pol_amp, pol_amp_at, skip_vignetted, steps_total, wave, Axis, MtfDirs, MtfRow, WaveMtf,
+    coat_notes, field_unit, fields, freq_unit, freqs_for, heavy_note, keep_vignetted, map_axes,
+    map_widths, pol_amp, pol_amp_at, skip_vignetted, steps_total, wave, Axis, MtfDirs, MtfRow,
+    WaveMtf,
 };
 
 /// 回折 MTF の自動の点数 n がこれ以上なら重いと知らせる（[`heavy_note`]。FFT の標本は直径に 2n 点）
@@ -363,9 +364,7 @@ impl Analysis for Mtf {
         };
         // 進み具合は視野 × 波長ごと（each_wave も波長ごと）
         let rows = lensbench_core::par::with_steps("mtf", steps_total(s, fl.len(), w), || {
-            lensbench_core::par::try_map(&fl, |&i| -> Result<(usize, Result<MtfRow>)> {
-                Ok((i, mtf_row(i)))
-            })
+            lensbench_core::par::try_map(&fl, |&i| keep_vignetted(i, mtf_row(i)))
         })?;
         let mut warnings = coat_notes(s, p.polarization)?;
         let v = skip_vignetted(rows, &mut warnings)?;
@@ -1172,7 +1171,7 @@ impl Analysis for GeoMtf {
                     pa.as_ref().map(|a| a as &dyn PupilAmp),
                 )
             });
-            rows.push((i, r.map(|m| MtfRow::of(i, m))));
+            rows.push(keep_vignetted(i, r.map(|m| MtfRow::of(i, m)))?);
         }
         let mut warnings = coat_notes(s, p.polarization)?;
         let v = skip_vignetted(rows, &mut warnings)?;
@@ -1304,9 +1303,10 @@ impl Analysis for HuygensMtf {
                     huygens::push_device(&mut dev, Some(&d));
                     Ok(MtfRow::of(i, m.part(p.part.core(p.phase_unit))?))
                 })();
-                rows.push((i, r));
+                rows.push(keep_vignetted(i, r)?);
             }
-        });
+            Ok::<(), Error>(())
+        })?;
         let mut warnings = coat_notes(s, p.polarization)?;
         let v = skip_vignetted(rows, &mut warnings)?;
         let used: Vec<(usize, usize)> = v

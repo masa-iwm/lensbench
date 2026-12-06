@@ -10,8 +10,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    coat_notes, field_unit, fields, heavy_note, map_axes, map_widths, pol_amp, skip_vignetted,
-    spot_unit, steps_total, wave, Axis,
+    coat_notes, field_unit, fields, heavy_note, keep_vignetted, map_axes, map_widths, pol_amp,
+    skip_vignetted, spot_unit, steps_total, wave, Axis,
 };
 
 /// FFT PSF の自動の瞳の格子がこれ以上なら重いと知らせる（[`heavy_note`]）
@@ -579,7 +579,7 @@ impl Analysis for Psf {
                 };
                 psf::psf_with(s, FieldSel::Index(i), Waves::all_or(w), o, pa)
             };
-            Ok((i, r.map(|r| (i, r))))
+            keep_vignetted(i, r.map(|r| (i, r)))
         };
         let fl = fields(s, p.field)?;
         // 結果の表は像の点ごとに 1 行（JSON にすると 1 行が数百バイト）。像の格子を大きく与えたときは計算の配列より
@@ -918,7 +918,7 @@ impl Analysis for SurfaceMtf {
                         .collect(),
                 }
             });
-            Ok((i, r))
+            keep_vignetted(i, r)
         };
         let fl = fields(s, p.field)?;
         // Huygens は 1 視野の中で並列に和をとり GPU も使うので、視野は順に

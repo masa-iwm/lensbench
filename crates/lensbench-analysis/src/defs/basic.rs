@@ -9,7 +9,7 @@ use lensbench_core::{FieldSel, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{fields, skip_vignetted, spot_unit, wave};
+use super::{fields, keep_vignetted, skip_vignetted, spot_unit, wave};
 use super::{figs, figs_map, figure_fns};
 use crate::registry::{Analysis, Cx, Meta};
 
@@ -256,7 +256,7 @@ impl Analysis for Wavefront {
                     p: p.map.then(|| wf.w.x().to_vec()),
                     map: p.map.then(|| wf.w.to_rows()),
                 });
-            rows.push((i, r));
+            rows.push(keep_vignetted(i, r)?);
         }
         let mut warnings = Vec::new();
         let v = skip_vignetted(rows, &mut warnings)?;
@@ -603,7 +603,7 @@ impl Analysis for Zernike {
                     rms_fit: z.rms_fit,
                     strehl: z.strehl,
                 });
-            rows.push((i, r));
+            rows.push(keep_vignetted(i, r)?);
         }
         let mut warnings = Vec::new();
         let v = skip_vignetted(rows, &mut warnings)?;

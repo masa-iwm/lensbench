@@ -101,6 +101,47 @@ fn try_map_order_and_error() {
     assert_eq!(r, Err(7));
 }
 
+/// try_map: 誤りが出たら、回っている要素にも中断を頼み（check_cancel が誤りになる）、中断した要素の Cancelled では
+/// なく最初の誤りを返す。印は呼び出しごとの子なので、外の計算は止めない
+#[test]
+fn try_map_cancels_running_items_on_error() {
+    use lensbench_core::error::Error;
+    let ended = std::sync::atomic::AtomicUsize::new(0);
+    let outer = CancelToken::new();
+    let r = with_cancel(Some(&outer), || {
+        with_threads(Some(2), || {
+            try_map(&[0, 1], |&x| -> lensbench_core::Result<usize> {
+                if x == 0 {
+                    // もう一方が回り始めるのを待ってから誤りにする
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    return Err(Error::Invalid("first".into()));
+                }
+                // 中断を頼まれるまで回る（頼まれなければ 10 秒で終わり、試験は落ちる）
+                for _ in 0..10_000 {
+                    check_cancel()?;
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                ended.fetch_add(1, Ordering::Relaxed);
+                Ok(x)
+            })
+        })
+    });
+    assert!(
+        matches!(r, Err(Error::Invalid(ref m)) if m == "first"),
+        "{r:?}"
+    );
+    assert_eq!(ended.load(Ordering::Relaxed), 0);
+    assert!(!outer.is_cancelled());
+    // 外の印が倒れたときは Cancelled
+    outer.cancel();
+    let r = with_cancel(Some(&outer), || {
+        try_map(&[0, 1], |_| -> lensbench_core::Result<()> {
+            check_cancel()
+        })
+    });
+    assert!(matches!(r, Err(Error::Cancelled)), "{r:?}");
+}
+
 /// まとめ追跡の切り替えも文脈で、作業のスレッドに引き継ぎ、外では既定（使う）に戻る
 #[test]
 fn batch_switch_is_scoped() {
