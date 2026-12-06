@@ -61,9 +61,15 @@ mod state_table;
 mod surf_edit;
 mod swap_panel;
 mod sysset;
-/// 試験用の口（結合試験 tests/ から中の関数を呼ぶ。利用者向けの API ではない）
+/// 試験用の口（非公開 CI の lensbench-pubtest-gui が tests/argform_titles.rs から呼ぶ。利用者向けの API ではない）
 #[doc(hidden)]
 pub mod testing;
+// tests/argform_titles.rs を lib の試験として回す（ファイルの中の `lensbench_gui::` をこのクレートとして読む）
+#[cfg(test)]
+extern crate self as lensbench_gui;
+#[cfg(test)]
+#[path = "../tests/argform_titles.rs"]
+mod argform_titles;
 mod theme;
 mod tol_catalog;
 mod tol_panel;

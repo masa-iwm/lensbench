@@ -276,8 +276,8 @@ jobs:
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83  # v2.90.11
         with:
           tool: wasmtime@29.0.1
-      # gram_block_simd128 が gram_tiles とビットまで同じこと（試験 1 本を WASI で）
-      - run: cargo test -p lensbench-core --lib --target wasm32-wasip1 column_basis_and_gram_match_the_row_forms
+      # simd128 の gram_block が gram_tiles とビットまで同じこと（試験 1 本を WASI で。試験は analysis の結合試験 it にある）
+      - run: cargo test -p lensbench-analysis --test it --target wasm32-wasip1 column_basis_and_gram_match_the_row_forms
         env:
           RUSTFLAGS: -C target-feature=+simd128
           CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime run --dir . --dir ${{ github.workspace }}::${{ github.workspace }}

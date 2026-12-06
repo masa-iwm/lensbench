@@ -7,7 +7,9 @@ license.workspace = true
 repository.workspace = true
 # eframe 0.37 が 1.95 を要る
 rust-version.workspace = true
-# 結合テストは下の [[test]]（tests/it.rs）にまとめる
+# 試験は lib の中だけ（結合試験の exe を作らない）。GUI は葉のクレートなので、結合試験を置くと試験のために lib を
+# 普通のビルドと試験のビルドの 2 回組むことになる（#1576）。tests/argform_titles.rs は lib の試験が #[path] で取り込み、
+# 非公開 CI は lensbench-pubtest-gui が同じファイルを結合試験として回す
 autotests = false
 
 
@@ -25,10 +27,14 @@ gpu = ["lensbench-analysis/gpu"]
 [lib]
 name = "lensbench_gui"
 path = "src/lib.rs"
+# 文書の中の試験は無い（cargo test で lib を普通にもう 1 度組まない）
+doctest = false
 
 [[bin]]
 name = "lensbench-gui"
 path = "src/main.rs"
+# exe に試験は無い（cargo test で exe を組まない）
+test = false
 
 [dependencies]
 lensbench-formats = { path = "../lensbench-formats" }
@@ -131,8 +137,3 @@ winresource = "0.1"
 egui_kittest = { version = "0.37", features = ["eframe"] }
 # Web 版の書き出しのメニューの形式を書き出しの側と突き合わせる
 lensbench-export = { path = "../lensbench-export" }
-
-# 結合テストは tests/it.rs の 1 つの exe にまとめる（画面の振る舞いの試験は lib の中）
-[[test]]
-name = "it"
-path = "tests/it.rs"
