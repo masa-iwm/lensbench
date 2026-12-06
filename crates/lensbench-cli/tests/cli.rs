@@ -1878,7 +1878,9 @@ fn compare_interpolates_a_different_axis() {
     for k in 0..d.len() {
         let Some(dk) = d[k].as_f64() else { continue };
         let want = ta[k].as_f64().unwrap() - tb[k].as_f64().unwrap();
-        assert!((dk - want).abs() < 1e-9, "{k}: {dk} {want}");
+        // 視野ごとの横軸で丸めだけ違う点（横軸の幅の compare::NEAR 以内）は 1 つにまとめて相手を計算するので、
+        // その点の相手の値は補間になる（ずれ × MTF の傾きの分だけ違う。数 1e-8）
+        assert!((dk - want).abs() < 1e-6, "{k}: {dk} {want}");
         n += 1;
     }
     assert_eq!(n, d.len());
