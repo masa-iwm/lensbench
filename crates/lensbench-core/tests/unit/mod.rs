@@ -10,6 +10,7 @@ mod error;
 mod ext;
 mod fermat;
 mod freeform;
+mod fresnel;
 mod glass;
 mod glass_builtin;
 mod grid;

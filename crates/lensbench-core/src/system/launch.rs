@@ -529,7 +529,13 @@ impl System {
             Launch::Rays { .. } => (None, None),
         };
         let last = last.unwrap_or(self.image());
-        let fres_ref = self.fresnel_refs(l, w, last);
+        // 光路長を書かない追跡（位置・方向だけ）は Fresnel の面の光路長の積分と、その基準点の主光線を省く
+        let need_opl = dst.needs_opl() || !matches!(rec, RecSel::Off) || pol.is_some();
+        let fres_ref = if need_opl {
+            self.fresnel_refs(l, w, last)
+        } else {
+            None
+        };
         let fr = self.frames();
         let clip = self.floating_clip;
         let st = self.stop();
@@ -599,6 +605,9 @@ impl System {
         }
         if let Some(r) = fres_ref {
             plan = plan.with_fresnel_ref(r);
+        }
+        if !need_opl {
+            plan = plan.without_opl();
         }
         // 結果の書き先（無限遠物体の opl_os は面 1 の原点を通り軸に垂直な面から測る。面 1 が無視（IGNR）なら、
         // その次の有効な面（大域座標の基準と同じ））

@@ -50,6 +50,10 @@ pub struct Irregular {
     pub angle: f64,
     /// 正規化半径（面の半直径）
     pub radius: f64,
+    /// 前計算: 傾きの行列 Rx(tx) Ry(ty)（[`Irregular::rot`] の 0 番目）と、項を回す角度の (sin, cos)。
+    /// 光線ごとの矢高で三角関数を毎回呼ばない（[`Irregular::new`] で作る）
+    m: M3,
+    sca: (f64, f64),
 }
 
 /// 面の形（[`Surface::shape`]）
@@ -171,17 +175,15 @@ impl Surface {
                 },
                 None => Shape::Conic { c, k },
             },
-            SurfType::Irregular => Shape::Irregular(Irregular {
+            SurfType::Irregular => Shape::Irregular(Irregular::new(
                 c,
                 k,
-                decenter: [p(0), p(1)],
-                tilt: [p(2), p(3)],
-                zs: p(4),
-                za: p(5),
-                zc: p(6),
-                angle: p(7),
-                radius: self.semi,
-            }),
+                [p(0), p(1)],
+                [p(2), p(3)],
+                [p(4), p(5), p(6)],
+                p(7),
+                self.semi,
+            )),
             SurfType::Fresnel
             | SurfType::Jones
             | SurfType::Paraxial
@@ -339,6 +341,34 @@ fn r2_curv(c: f64, a: &[f64]) -> f64 {
 }
 
 impl Irregular {
+    /// 形（項は [Zs, Za, Zc]、傾き・角度は deg）
+    pub fn new(
+        c: f64,
+        k: f64,
+        decenter: [f64; 2],
+        tilt: [f64; 2],
+        z: [f64; 3],
+        angle: f64,
+        radius: f64,
+    ) -> Irregular {
+        let mut ir = Irregular {
+            c,
+            k,
+            decenter,
+            tilt,
+            zs: z[0],
+            za: z[1],
+            zc: z[2],
+            angle,
+            radius,
+            m: [[0.0; 3]; 3],
+            sca: (0.0, 1.0),
+        };
+        ir.m = ir.rot()[0];
+        ir.sca = angle.to_radians().sin_cos();
+        ir
+    }
+
     /// 傾きの行列 M = Rx(tx) Ry(ty)（行優先）と、その tx・ty [rad] による微分
     pub(crate) fn rot(&self) -> [[[f64; 3]; 3]; 3] {
         let (tx, ty) = (self.tilt[0].to_radians(), self.tilt[1].to_radians());
@@ -366,12 +396,12 @@ impl Irregular {
     /// 偏心・傾ける前の座標の矢高と勾配: 標準面 + Zs ρ⁴ + Za ρ_y² + Zc ρ² ρ_y。OpticStudio 26.1 と照合
     /// （自作の系で面の交点 1e-15 mm）
     pub(crate) fn local(&self, x: f64, y: f64) -> (f64, f64, f64) {
-        let (zs, za, zc, ang) = (self.zs, self.za, self.zc, self.angle.to_radians());
+        let (zs, za, zc) = (self.zs, self.za, self.zc);
         let (z0, dz) = sag(self.c, self.k, &[], x * x + y * y);
         let (mut z, mut zx, mut zy) = (z0, 2.0 * dz * x, 2.0 * dz * y);
         let r = self.radius;
         if r > 0.0 && (zs != 0.0 || za != 0.0 || zc != 0.0) {
-            let (sa, ca) = ang.sin_cos();
+            let (sa, ca) = self.sca;
             let v = (-x * sa + y * ca) / r;
             let rho2 = (x * x + y * y) / (r * r);
             let (r2x, r2y) = (2.0 * x / (r * r), 2.0 * y / (r * r));
@@ -383,12 +413,46 @@ impl Irregular {
         (z, zx, zy)
     }
 
+    /// 前計算の傾きの行列と、項を回す角度の (sin, cos)（光線の組の版で使う）
+    pub(crate) fn pre(&self) -> (&M3, (f64, f64)) {
+        (&self.m, self.sca)
+    }
+
+    /// 面の上の点 p（面の座標）での法線（規格化前、z 成分 1）: (−∂z/∂x, −∂z/∂y, 1)。[`Irregular::sag`] の勾配と同じ式を、
+    /// 矢高のニュートン法を解き直さずに p から求める
+    pub fn normal_at(&self, p: V3) -> V3 {
+        let m = self.m;
+        let (px, py, pz) = (p[0] - self.decenter[0], p[1] - self.decenter[1], p[2]);
+        let qx = m[0][0] * px + m[1][0] * py + m[2][0] * pz;
+        let qy = m[0][1] * px + m[1][1] * py + m[2][1] * pz;
+        let (_, fx, fy) = self.local(qx, qy);
+        let gz = m[2][2] - fx * m[2][0] - fy * m[2][1];
+        let gx = m[0][2] - fx * m[0][0] - fy * m[0][1];
+        let gy = m[1][2] - fx * m[1][0] - fy * m[1][1];
+        [gx / gz, gy / gz, 1.0]
+    }
+
+    /// 交点までの距離（頂点面上の pl から方向 kl に）。光線を形の座標 Q = Mᵀ (P − d) に写して、その座標の
+    /// 標準面 + 項（[`Irregular::local`]）との交点をニュートン法で求める（回転は長さを変えないので距離は同じ）。
+    /// 収束しなければ true も返す
+    pub(crate) fn isect(&self, pl: V3, kl: V3, sig: f64) -> (f64, bool) {
+        let m = self.m;
+        let d = [pl[0] - self.decenter[0], pl[1] - self.decenter[1], pl[2]];
+        let q0 = mtv(&m, d);
+        let kq = mtv(&m, kl);
+        // 形の座標の頂点面 Q_z = 0 へ
+        let s0 = -q0[2] / kq[2];
+        let q1 = add(q0, scale(kq, s0));
+        let (s1, bad) = isect_with(self.c, self.k, q1, kq, sig, |x, y| self.local(x, y));
+        (s0 + s1, bad || !s0.is_finite())
+    }
+
     /// 面の座標の矢高と勾配。形は偏心 (dx, dy) の後に Rx(tx) Ry(ty) で傾けたもの: 点 P = d + Rx(tx) Ry(ty) Q
     /// （Q は [`Irregular::local`] の座標）。z を Q_z = f(Q_x, Q_y) のニュートン法で解く
     pub fn sag(&self, x: f64, y: f64) -> (f64, f64, f64) {
         let (dx, dy) = (self.decenter[0], self.decenter[1]);
         // M = Rx(tx) Ry(ty)（行優先）、Q = Mᵀ (P − d)
-        let m = self.rot()[0];
+        let m = self.m;
         let q = |px: f64, py: f64, pz: f64| -> [f64; 3] {
             [
                 m[0][0] * px + m[1][0] * py + m[2][0] * pz,
@@ -512,8 +576,9 @@ impl Shape<'_> {
                 for (i, &bi) in b.iter().enumerate() {
                     if bi != 0.0 {
                         let n = (i + 1) as i32;
-                        a += bi * r.powi(n);
-                        ar += n as f64 * bi * r.powi(n - 1);
+                        // f64::powi と同じ手順・同じ値（compiler-rt の __powidf2 を呼ばない）
+                        a += bi * powi(r, n);
+                        ar += n as f64 * bi * powi(r, n - 1);
                     }
                 }
                 z += a;
@@ -699,6 +764,7 @@ impl Shape<'_> {
                 let (_, dz) = sag(b.c, b.k, b.a, p[0] * p[0] + p[1] * p[1]);
                 [-2.0 * dz * p[0], -2.0 * dz * p[1], 1.0]
             }
+            (_, Shape::Irregular(ir)) => ir.normal_at(p),
             _ => {
                 let (_, zx, zy) = self.sag(p[0], p[1]);
                 [-zx, -zy, 1.0]
@@ -729,8 +795,8 @@ impl Shape<'_> {
             | Shape::ConicTilted { c, k, .. }
             | Shape::OddAsphere { c, k, .. }
             | Shape::EvenAsphere(Base { c, k, .. })
-            | Shape::Irregular(Irregular { c, k, .. })
             | Shape::User { c, k, .. } => isect_with(c, k, pl, kl, sig, |x, y| self.sag(x, y)),
+            Shape::Irregular(ir) => ir.isect(pl, kl, sig),
         }
     }
 }

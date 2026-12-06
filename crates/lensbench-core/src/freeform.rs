@@ -592,24 +592,21 @@ impl GridSag {
         let (hx, gx, dhx, dgx) = herm(t);
         let (hy, gy, dhy, dgy) = herm(s);
         let (dx, dy) = (self.dx, self.dy);
+        // 格子点の傾きは間隔を掛けて t・s の微分にする。間隔は基底の方に掛けておく（テンソル積の形で、行ごとに
+        // x の方向を先に足す）
+        let (gx, dgx) = ([gx[0] * dx, gx[1] * dx], [dgx[0] * dx, dgx[1] * dx]);
+        let (gy, dgy) = ([gy[0] * dy, gy[1] * dy], [dgy[0] * dy, dgy[1] * dy]);
         let (mut z, mut zt, mut zs) = (0.0, 0.0, 0.0);
         for b in 0..2 {
-            for a in 0..2 {
-                let q = p[b * 2 + a];
-                let (f, fx, fy, fxy) = (q[0], q[1] * dx, q[2] * dy, q[3] * dx * dy);
-                z += f * hx[a] * hy[b]
-                    + fx * gx[a] * hy[b]
-                    + fy * hx[a] * gy[b]
-                    + fxy * gx[a] * gy[b];
-                zt += f * dhx[a] * hy[b]
-                    + fx * dgx[a] * hy[b]
-                    + fy * dhx[a] * gy[b]
-                    + fxy * dgx[a] * gy[b];
-                zs += f * hx[a] * dhy[b]
-                    + fx * gx[a] * dhy[b]
-                    + fy * hx[a] * dgy[b]
-                    + fxy * gx[a] * dgy[b];
-            }
+            let (q0, q1) = (p[b * 2], p[b * 2 + 1]);
+            // 行 b の x の方向の補間: 値・∂/∂y の項と、その t による微分
+            let a = q0[0] * hx[0] + q1[0] * hx[1] + q0[1] * gx[0] + q1[1] * gx[1];
+            let c = q0[2] * hx[0] + q1[2] * hx[1] + q0[3] * gx[0] + q1[3] * gx[1];
+            let at = q0[0] * dhx[0] + q1[0] * dhx[1] + q0[1] * dgx[0] + q1[1] * dgx[1];
+            let ct = q0[2] * dhx[0] + q1[2] * dhx[1] + q0[3] * dgx[0] + q1[3] * dgx[1];
+            z += a * hy[b] + c * gy[b];
+            zt += at * hy[b] + ct * gy[b];
+            zs += a * dhy[b] + c * dgy[b];
         }
         Some((z, zt / dx, zs / dy))
     }

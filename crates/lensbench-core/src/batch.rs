@@ -66,6 +66,15 @@ struct Sag {
 }
 
 impl Sag {
+    /// 円錐の部分だけ（係数なし）
+    pub(crate) fn cone(c: f64, k: f64) -> Sag {
+        Sag {
+            c,
+            kcc: (1.0 + k) * c * c,
+            terms: Vec::new(),
+        }
+    }
+
     fn new(d: &Surface) -> Sag {
         Sag {
             c: d.c,
@@ -161,6 +170,8 @@ pub struct Plan<'a> {
     /// Fresnel・Cylinder Fresnel の面の光路長の基準点（面の番号ごとの局所座標 (x, y)。空か範囲外なら頂点）。
     /// 追跡ごとに違う（同じ視野・波長の主光線の交点）ので、面ごとの準備とは別に持つ（[`Plan::with_fresnel_ref`]）
     fres_ref: Vec<[f64; 2]>,
+    /// 光路長を求める（false なら Fresnel の面の光路長の積分を省き、光路長は使えない。[`Plan::without_opl`]）
+    opl: bool,
     /// 光線をける機構部品。空なら見ない（[`Plan::with_mech`]）
     pub(crate) mech: MechSet,
 }
@@ -300,6 +311,7 @@ impl<'a> Plan<'a> {
             ext_any: steps.iter().any(|s| s.ext != ExtStep::None),
             steps,
             fres_ref: Vec::new(),
+            opl: true,
             mech: MechSet::default(),
         }
     }
@@ -345,6 +357,12 @@ impl<'a> Plan<'a> {
     /// Fresnel の面の光路長の基準点を与える（面の番号ごと）
     pub(crate) fn with_fresnel_ref(mut self, r: Vec<[f64; 2]>) -> Self {
         self.fres_ref = r;
+        self
+    }
+
+    /// 光路長を使わない追跡（位置・方向だけ）: Fresnel の面の光路長の積分を省く。光路長の値は使えない
+    pub(crate) fn without_opl(mut self) -> Self {
+        self.opl = false;
         self
     }
 

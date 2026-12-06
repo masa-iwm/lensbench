@@ -186,7 +186,8 @@ impl RecEntry {
 
 /// 方向 k を単位法線 nv の面で屈折する（屈折率 n1 → n2、mirror なら反射）。全反射なら None
 #[inline]
-fn bend(k: V3, nv: V3, n1: f64, n2: f64, mirror: bool) -> Option<V3> {
+#[doc(hidden)]
+pub fn bend(k: V3, nv: V3, n1: f64, n2: f64, mirror: bool) -> Option<V3> {
     let cosi = dot(k, nv);
     if mirror {
         return Some(sub(k, scale(nv, 2.0 * cosi)));
@@ -205,43 +206,65 @@ fn bend(k: V3, nv: V3, n1: f64, n2: f64, mirror: bool) -> Option<V3> {
     ))
 }
 
-/// [`fresnel_opl`] の線分上の積分の点: 5 点 Gauss–Legendre を 16 区間（被積分関数は滑らか。区間を倍にしても
-/// 1e-13 以下しか変わらない）。(線分上の位置 0..1, 重みの半分)。和を区間の数で割るのは足した後
-const FRESNEL_NP: usize = 16;
-const FRESNEL_NODES: [(f64, f64); 5 * FRESNEL_NP] = {
-    const GX: [f64; 5] = [
-        -0.906_179_845_938_664,
-        -0.538_469_310_105_683,
-        0.0,
-        0.538_469_310_105_683,
-        0.906_179_845_938_664,
-    ];
-    const GW: [f64; 5] = [
-        0.236_926_885_056_189,
-        0.478_628_670_499_366,
-        0.568_888_888_888_889,
-        0.478_628_670_499_366,
-        0.236_926_885_056_189,
-    ];
-    const NP: usize = FRESNEL_NP;
-    let mut out = [(0.0, 0.0); 5 * NP];
-    let mut i = 0;
-    while i < NP {
-        let mut g = 0;
-        while g < 5 {
-            out[i * 5 + g] = ((i as f64 + 0.5 + 0.5 * GX[g]) / NP as f64, 0.5 * GW[g]);
-            g += 1;
-        }
-        i += 1;
-    }
-    out
-};
+/// [`fresnel_opl`] の積分の Gauss–Kronrod 15 点（G7・K15）: [-1, 1] の 0 以上の節点と K15 の重み
+/// （0 は最後）。G7 の節点は奇数番目
+const GK_X: [f64; 8] = [
+    0.9914553711208126,
+    0.9491079123427585,
+    0.8648644233597691,
+    0.7415311855993945,
+    0.5860872354676911,
+    0.4058451513773972,
+    0.20778495500789848,
+    0.0,
+];
+const GK_WK: [f64; 8] = [
+    0.022935322010529224,
+    0.06309209262997856,
+    0.10479001032225019,
+    0.14065325971552592,
+    0.1690047266392679,
+    0.19035057806478542,
+    0.20443294007529889,
+    0.20948214108472782,
+];
+/// G7 の重み（GK_X の 1・3・5・7 番目の節点）
+const GK_WG: [f64; 4] = [
+    0.1294849661688697,
+    0.27970539148927664,
+    0.3818300505051189,
+    0.4179591836734694,
+];
+
+/// 始めに試す Gauss–Kronrod 7 点（G3・K7）: 0 以上の節点と K7 の重み（0 は最後）。G3 の節点は 1 番目と 0
+const GK7_X: [f64; 4] = [
+    0.9604912687080203,
+    0.7745966692414834,
+    0.43424374934680254,
+    0.0,
+];
+const GK7_WK: [f64; 4] = [
+    0.10465622602646726,
+    0.26848808986833345,
+    0.40139741477596225,
+    0.45091653865847414,
+];
+/// G3 の重み（±0.7746…、0）
+const GK7_WG: [f64; 2] = [5.0 / 9.0, 8.0 / 9.0];
+
+/// [`fresnel_opl`] の積分の許す誤差 [mm]（線分の長さ 1 mm あたり。半分に分けた区間には長さの割合で）
+const FRESNEL_TOL: f64 = 1e-14;
+/// [`fresnel_opl`] の区間を半分に分ける深さの上限（2^12 区間）
+const FRESNEL_DEPTH: u32 = 12;
 
 /// Fresnel・Cylinder Fresnel の面の光路長の足し分。基準点 a から交点 b への線分上の
 /// ∫ (n2 k2 − n1 k1)·dr（k1 は入射の方向で一定、k2 は線分上の各点の傾きでの屈折の方向）。
 /// 平面の上の段差の高さを位相に置き換えたもので、OpticStudio 26.1 と一致する（合成系 F1・C1 で 1e-10。
-/// 基準点は同じ視野・波長の主光線の交点）。途中で全反射すれば None
-pub(crate) fn fresnel_opl(
+/// 基準点は同じ視野・波長の主光線の交点）。途中で全反射すれば None。
+/// 積分は Gauss–Kronrod 15 点（G7 との差が許す誤差を超える区間だけ半分に分ける）。被積分関数は滑らかなので、
+/// ふつうは線分全体の 15 点で足りる
+#[doc(hidden)]
+pub fn fresnel_opl(
     fb: &crate::action::FresnelBend,
     mirror: bool,
     k1: V3,
@@ -254,15 +277,64 @@ pub(crate) fn fresnel_opl(
     if ux == 0.0 && uy == 0.0 {
         return Some(0.0);
     }
-    let mut t = 0.0;
-    for &(f, w) in FRESNEL_NODES.iter() {
+    // 線分上の位置 f（0..1）での被積分関数（線分の長さを掛けた形）
+    let g = |f: f64| -> Option<f64> {
         let (x, y) = (a[0] + ux * f, a[1] + uy * f);
         let nv = normalize(fb.normal(x, y));
         let k2 = bend(k1, nv, n1, n2, mirror)?;
-        t += w * ((n2 * k2[0] - n1 * k1[0]) * ux + (n2 * k2[1] - n1 * k1[1]) * uy);
-    }
-    let t = t / FRESNEL_NP as f64;
+        Some((n2 * k2[0] - n1 * k1[0]) * ux + (n2 * k2[1] - n1 * k1[1]) * uy)
+    };
+    let tol = FRESNEL_TOL * (ux.hypot(uy)).max(1.0);
+    // 線分全体の 7 点で足りればそれで（ゆるい形の面のふつうの場合）、足りなければ 15 点から分けていく
+    let t = match gk7(&g)? {
+        (k, e) if e <= tol => k,
+        _ => gk_adapt(&g, 0.0, 1.0, tol, FRESNEL_DEPTH)?,
+    };
     t.is_finite().then_some(t)
+}
+
+/// [0, 1] の ∫ g を Gauss–Kronrod 7 点で: (K7, |K7 − G3|)
+fn gk7(g: &impl Fn(f64) -> Option<f64>) -> Option<(f64, f64)> {
+    let fc = g(0.5)?;
+    let mut k = GK7_WK[3] * fc;
+    let mut gs = GK7_WG[1] * fc;
+    for i in 0..3 {
+        let d = 0.5 * GK7_X[i];
+        let s = g(0.5 - d)? + g(0.5 + d)?;
+        k += GK7_WK[i] * s;
+        if i == 1 {
+            gs += GK7_WG[0] * s;
+        }
+    }
+    let (k, gs) = (0.5 * k, 0.5 * gs);
+    Some((k, (k - gs).abs()))
+}
+
+/// [lo, hi] の ∫ g を Gauss–Kronrod 15 点で。K15 と G7 の差が tol を超えれば半分に分ける（深さ depth まで）
+fn gk_adapt(
+    g: &impl Fn(f64) -> Option<f64>,
+    lo: f64,
+    hi: f64,
+    tol: f64,
+    depth: u32,
+) -> Option<f64> {
+    let (c, h) = (0.5 * (lo + hi), 0.5 * (hi - lo));
+    let fc = g(c)?;
+    let mut k = GK_WK[7] * fc;
+    let mut gs = GK_WG[3] * fc;
+    for i in 0..7 {
+        let d = h * GK_X[i];
+        let s = g(c - d)? + g(c + d)?;
+        k += GK_WK[i] * s;
+        if i % 2 == 1 {
+            gs += GK_WG[i / 2] * s;
+        }
+    }
+    let (k, gs) = (k * h, gs * h);
+    if (k - gs).abs() <= tol || depth == 0 {
+        return Some(k);
+    }
+    Some(gk_adapt(g, lo, c, 0.5 * tol, depth - 1)? + gk_adapt(g, c, hi, 0.5 * tol, depth - 1)?)
 }
 
 /// 回折面（Binary 2）の方向の変化: 屈折の後の方向 k（屈折率 n）の接線成分に、位相の勾配 g = (λ/2π)∇Φ の
@@ -298,6 +370,7 @@ pub(crate) fn space_signs(sys: &System) -> Vec<f64> {
 
 /// 理想レンズ（焦点距離 f の薄肉、z = 0 面）: 新しい方向と OPD 用の位相
 #[doc(hidden)]
+#[inline(always)]
 pub fn paraxial(f: f64, pl: V3, kl: V3, z_obj: f64) -> (V3, f64) {
     let sz = kl[2].signum();
     let t = [kl[0] / kl[2].abs(), kl[1] / kl[2].abs()];

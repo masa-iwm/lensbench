@@ -278,6 +278,14 @@ impl Dst<'_> {
         }
     }
 
+    /// 光路長を書くか（列の書き先で光路長の列がなければ、Fresnel の面の光路長の積分を省ける）
+    pub(super) fn needs_opl(&self) -> bool {
+        match self {
+            Dst::Trace { .. } => true,
+            Dst::Buf(b) => b.cols().has(Cols::OPL) || b.cols().has(Cols::OPL_OS),
+        }
+    }
+
     /// n 本ぶんの書き先を用意する
     pub(super) fn prepare(&mut self, n: usize, os: Option<(V3, V3, f64)>) -> OutPtrs<'_> {
         match self {
