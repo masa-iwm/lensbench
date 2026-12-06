@@ -30,10 +30,13 @@ from pathlib import Path
 
 C0 = "tests/refs/C0/system.zmx"  # トリプレット＋折り返し。視野 4 は x・y とも 10°（x の成分がある視野）
 GLASS = ["--glass-dir", "tests/glass"]
+# 広角（画角の大きい系）: 実光線のエイミングの下ごしらえが重い（解析ごとに数十秒）
+W2 = "tests/aim_wide/W2/system.zmx"
 C0_VARS = [a for v in ["1.c", "2.c", "3.c", "4.c", "6.c", "7.c", "2.t", "4.t", "7.t"] for a in ("--var", v)]
 
 # name: 表の名前、args: サブコマンドから（{cat} は swap の候補のフォルダ、{spec} は swap の設定）、
-# reps: 1 回の測定で続けて回す回数、group: 表の見出し
+# reps: 1 回の測定で続けて回す回数、group: 表の見出し、per: 1 回の中の試行の数（表に 1 試行あたりの時間も出す）、
+# heavy: 重い項目。スレッド数は最後の 1 つだけ、ラウンドは 3 まで
 TASKS = [
     {"name": "version", "group": "起動", "args": ["--version"], "reps": 50},
     {"name": "info A0", "group": "起動", "args": ["info", "tests/refs/A0/system.zmx", *GLASS], "reps": 50},
@@ -49,7 +52,10 @@ TASKS = [
      "args": ["optimize", C0, *GLASS, *C0_VARS, "--merit", "wavefront", "--rings", "12", "--iters", "300"]},
     {"name": "tolerance C0", "group": "設計",
      "args": ["tolerance", C0, *GLASS, "--trials", "150", "--seed", "1", "--set",
-              '{"preset":"precision","compensators":["7.t","6.c"],"rings":8,"comp_iters":20}']},
+              '{"preset":"precision","compensators":["7.t","6.c"],"rings":8,"comp_iters":20}'], "per": 150},
+    {"name": "psf W2", "group": "広角", "args": ["psf", W2, *GLASS], "heavy": True},
+    {"name": "relative-illumination W2", "group": "広角", "args": ["relative-illumination", W2, *GLASS], "heavy": True},
+    {"name": "mtf-focus W2", "group": "広角", "args": ["mtf-focus", W2, *GLASS, "--freqs", "20,50"], "heavy": True},
     {"name": "swap P18", "group": "設計",
      "args": ["swap", "examples/projects/P18_swap_two.json", *GLASS, "--lens-catalog", "{cat}",
               "--spec", "{spec}", "--top", "3"]},
@@ -153,8 +159,13 @@ def main():
     subst = {"{cat}": str(cat), "{spec}": str(spec)}
 
     # 起動は 1 スレッドでも同じなので 1 つだけ（先頭のスレッド数）
+    # 重い項目は最後のスレッド数（ふつうは一番多い）だけ
     def threads_of(t):
-        return threads[:1] if t["group"] == "起動" else threads
+        if t["group"] == "起動":
+            return threads[:1]
+        return threads[-1:] if t.get("heavy") else threads
+
+    HEAVY_ROUNDS = 3
 
     samples, digests, skipped = {}, {}, {}
     try:
@@ -162,7 +173,7 @@ def main():
             order = ["base", "head"] if r % 2 == 0 else ["head", "base"]
             for t in tasks:
                 name = t["name"]
-                if name in skipped:
+                if name in skipped or (t.get("heavy") and r >= HEAVY_ROUNDS):
                     continue
                 args = [subst.get(x, x) for x in t["args"]]
                 for th in threads_of(t):
@@ -193,7 +204,7 @@ def main():
                 "base_s": mb, "head_s": mh, "ratio": mh / mb,
                 "base_spread": (max(s["base"]) - min(s["base"])) / mb,
                 "head_spread": (max(s["head"]) - min(s["head"])) / mh,
-                "same_output": same,
+                "same_output": same, "per": t.get("per"),
             })
 
     out = [f"## CLI の時間: {a.head_label} ÷ {a.base_label}\n",
@@ -210,6 +221,13 @@ def main():
         out.append(
             f"| {x['name']} | {x['threads'] or '全'} | {fmt_t(x['base_s'])} | {fmt_t(x['head_s'])} | {x['ratio']:.3f} | "
             f"{x['base_spread']:.0%}/{x['head_spread']:.0%} | {'同じ' if x['same_output'] else '違う'} |")
+    per = [x for x in rows if x["per"]]
+    if per:
+        out += ["", "1 試行あたり（上の時間 ÷ 試行の数。系の読み込み・公称の計算を含む）:", "",
+                "| 項目 | T | 試行 | base | head |", "|---|---|---|---|---|"]
+        for x in per:
+            out.append(f"| {x['name']} | {x['threads'] or '全'} | {x['per']} | {fmt_t(x['base_s'] / x['per'])} | "
+                       f"{fmt_t(x['head_s'] / x['per'])} |")
     if skipped:
         out.append("\n飛ばした項目:\n")
         for k, v in skipped.items():

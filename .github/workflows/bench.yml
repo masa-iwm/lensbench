@@ -31,7 +31,7 @@ on:
         description: スレッド数（カンマ区切り）
         default: "1,4"
       tasks:
-        description: CLI で測る項目（all か、名前の頭・種類 起動/解析/設計 のカンマ区切り）
+        description: CLI で測る項目（all か、名前の頭・種類 起動/解析/設計/広角 のカンマ区切り。広角は重いので最後のスレッド数・3 ラウンドだけ）
         default: all
       rounds:
         description: ラウンド数（中央値を取る）
