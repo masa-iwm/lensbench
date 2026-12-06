@@ -632,7 +632,8 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
 }
 
 /// 値 e を検出器の格子の座標 (cx, cy)（列、行）に双線形に置く
-fn splat(img: &mut [f64], w: usize, h: usize, cx: f64, cy: f64, e: f64) {
+#[doc(hidden)]
+pub fn splat(img: &mut [f64], w: usize, h: usize, cx: f64, cy: f64, e: f64) {
     let (x0, y0) = (cx.floor(), cy.floor());
     let (fx, fy) = (cx - x0, cy - y0);
     for (dx, wx) in [(0i64, 1.0 - fx), (1, fx)] {
@@ -783,7 +784,8 @@ fn fast_len(m: usize) -> usize {
 /// 像 img（w × h）と核 ker（n × n、中心が原点）の組ごとの畳み込みの和（FFT、像の外は 0）。
 /// 像と核を 1 つの複素数の格子（実部と虚部）に入れて 1 回の変換で両方の変換を得て、積を周波数の上で足し、逆変換は 1 回。
 /// 格子の大きさは w + n − 1 以上の速い長さ（像の外へ回り込まない）
-fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Vec<f64> {
+#[doc(hidden)]
+pub fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Vec<f64> {
     use rayon::prelude::*;
     let nmax = items.iter().map(|t| t.2).max().unwrap_or(1);
     let (pw, ph) = (fast_len(w + nmax - 1), fast_len(h + nmax - 1));
@@ -852,88 +854,7 @@ fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Vec<f6
 }
 
 /// 像 img（w × h）と核 ker（n × n、中心が原点）の畳み込み（FFT、像の外は 0）
-#[cfg(test)]
-fn convolve(img: &[f64], w: usize, h: usize, ker: &[f64], n: usize) -> Vec<f64> {
+#[doc(hidden)]
+pub fn convolve(img: &[f64], w: usize, h: usize, ker: &[f64], n: usize) -> Vec<f64> {
     convolve_sum(&[(img, ker, n)], w, h)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn convolve_with_a_delta_is_identity() {
-        let img: Vec<f64> = (0..12).map(|v| v as f64).collect();
-        let ker = vec![0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0];
-        let out = convolve(&img, 4, 3, &ker, 3);
-        for (a, b) in img.iter().zip(&out) {
-            assert!((a - b).abs() < 1e-12);
-        }
-    }
-
-    #[test]
-    fn convolve_shifts_by_the_kernel_offset() {
-        let mut img = vec![0.0; 25];
-        img[12] = 1.0;
-        // 核の中心から +x に 1
-        let mut ker = vec![0.0; 9];
-        ker[5] = 1.0;
-        let out = convolve(&img, 5, 5, &ker, 3);
-        assert!((out[13] - 1.0).abs() < 1e-12);
-    }
-
-    /// 組ごとの畳み込みの和が、直接の畳み込み（像の外は 0）の和と同じ（大きさの違う核、奇数と偶数の像）
-    #[test]
-    fn convolve_sum_matches_direct_convolution() {
-        let mut st = 0x2545_f491_4f6c_dd1du64;
-        let mut rnd = || {
-            st ^= st << 13;
-            st ^= st >> 7;
-            st ^= st << 17;
-            (st >> 11) as f64 / (1u64 << 53) as f64
-        };
-        let (w, h) = (13, 8);
-        let imgs: Vec<Vec<f64>> = (0..3)
-            .map(|_| (0..w * h).map(|_| rnd()).collect())
-            .collect();
-        let kers: Vec<(usize, Vec<f64>)> = [3usize, 7, 5]
-            .iter()
-            .map(|&n| (n, (0..n * n).map(|_| rnd()).collect()))
-            .collect();
-        let items: Vec<(&[f64], &[f64], usize)> = imgs
-            .iter()
-            .zip(&kers)
-            .map(|(i, (n, k))| (i.as_slice(), k.as_slice(), *n))
-            .collect();
-        let got = convolve_sum(&items, w, h);
-        let mut want = vec![0.0; w * h];
-        for (img, ker, n) in &items {
-            let r = (*n / 2) as i64;
-            for y in 0..h as i64 {
-                for x in 0..w as i64 {
-                    let mut v = 0.0;
-                    for ky in 0..*n as i64 {
-                        for kx in 0..*n as i64 {
-                            let (sx, sy) = (x - (kx - r), y - (ky - r));
-                            if sx >= 0 && sy >= 0 && sx < w as i64 && sy < h as i64 {
-                                v += ker[(ky * *n as i64 + kx) as usize]
-                                    * img[(sy * w as i64 + sx) as usize];
-                            }
-                        }
-                    }
-                    want[(y * w as i64 + x) as usize] += v;
-                }
-            }
-        }
-        for (a, b) in got.iter().zip(&want) {
-            assert!((a - b).abs() < 1e-12, "{a} vs {b}");
-        }
-    }
-
-    #[test]
-    fn splat_conserves_energy_inside() {
-        let mut img = vec![0.0; 16];
-        splat(&mut img, 4, 4, 1.3, 2.6, 2.0);
-        assert!((img.iter().sum::<f64>() - 2.0).abs() < 1e-12);
-    }
 }

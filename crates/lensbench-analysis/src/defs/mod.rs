@@ -2,23 +2,40 @@
 //!
 //! 結果の JSON の形は GUI・Python のクライアントが鍵で読む約束（変えるときは壊れる変更として docs/changes.md に書く）。
 
-mod aber;
-mod basic;
-mod beam;
-mod coat;
-mod energy;
-mod figs;
-mod figs_map;
-mod figs_pol;
-mod full_field;
-mod illum;
-mod image;
-mod mtfs;
-mod pol;
-mod pol_prt;
-mod presc;
-mod surf;
-mod system;
+#[doc(hidden)]
+pub mod aber;
+#[doc(hidden)]
+pub mod basic;
+#[doc(hidden)]
+pub mod beam;
+#[doc(hidden)]
+pub mod coat;
+#[doc(hidden)]
+pub mod energy;
+#[doc(hidden)]
+pub mod figs;
+#[doc(hidden)]
+pub mod figs_map;
+#[doc(hidden)]
+pub mod figs_pol;
+#[doc(hidden)]
+pub mod full_field;
+#[doc(hidden)]
+pub mod illum;
+#[doc(hidden)]
+pub mod image;
+#[doc(hidden)]
+pub mod mtfs;
+#[doc(hidden)]
+pub mod pol;
+#[doc(hidden)]
+pub mod pol_prt;
+#[doc(hidden)]
+pub mod presc;
+#[doc(hidden)]
+pub mod surf;
+#[doc(hidden)]
+pub mod system;
 
 /// 解析の定義（`impl Analysis`）に図の記述（[`crate::Analysis::figure`]）と JSON の結果の読み方を足す。
 /// f は `(&結果, &FigureCx) -> Option<Figure>`（[`figs`] の関数）
@@ -173,7 +190,13 @@ pub(super) fn skip_vignetted<T>(
 
 /// 自動で選んだ瞳の標本が重いときの注意（1 行）。auto は標本を自動で選んだか、used は（視野の番号 0 始まり、選んだ数）、
 /// limit はこれ以上を重いとみなす数、param は小さくするときの設定の名前（pupil・n）
-fn heavy_note(auto: bool, used: &[(usize, usize)], limit: usize, param: &str) -> Option<String> {
+#[doc(hidden)]
+pub fn heavy_note(
+    auto: bool,
+    used: &[(usize, usize)],
+    limit: usize,
+    param: &str,
+) -> Option<String> {
     if !auto {
         return None;
     }
@@ -433,6 +456,3 @@ impl MtfRow {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -731,7 +731,8 @@ const FIELD_BYTES: u64 = 768 * lensbench_core::mem::MIB;
 
 /// 自動の瞳の格子が重いときの注意（psf と同じ形: FFT は 1024 以上、Huygens は上限に当たったとき）。
 /// pupil は設定の瞳の格子（与えていれば注意しない）、used は（視野の番号 0 始まり、使った瞳の格子の一辺）
-fn dist_heavy_note(
+#[doc(hidden)]
+pub fn dist_heavy_note(
     method: EnergyMethod,
     pupil: Option<usize>,
     used: &[(usize, usize)],
@@ -742,23 +743,4 @@ fn dist_heavy_note(
         EnergyMethod::Fft => super::image::HEAVY_PSF_PUPIL,
     };
     heavy_note(pupil.is_none(), used, limit, "pupil")
-}
-
-#[cfg(test)]
-mod heavy_tests {
-    use super::*;
-
-    /// 自動の瞳の格子が上限に当たったときだけ注意する（Huygens は上限 256、FFT は 1024 以上、幾何と瞳を与えたときはなし）
-    #[test]
-    fn heavy_pupil_note_follows_psf() {
-        let cap = huygens::HUYGENS_PUPIL_CAP;
-        let n = dist_heavy_note(EnergyMethod::Huygens, None, &[(0, 64), (2, cap)]).unwrap();
-        assert!(n.contains(&format!("up to {cap} at field 3")), "{n}");
-        assert!(n.contains("smaller pupil"), "{n}");
-        assert!(dist_heavy_note(EnergyMethod::Huygens, None, &[(0, cap - 2)]).is_none());
-        assert!(dist_heavy_note(EnergyMethod::Huygens, Some(cap), &[(0, cap)]).is_none());
-        assert!(dist_heavy_note(EnergyMethod::Fft, None, &[(0, cap)]).is_none());
-        assert!(dist_heavy_note(EnergyMethod::Fft, None, &[(1, 1024)]).is_some());
-        assert!(dist_heavy_note(EnergyMethod::Geometric, None, &[(0, 4096)]).is_none());
-    }
 }

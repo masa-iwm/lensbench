@@ -448,7 +448,8 @@ pub fn huygens_psf_with(
 }
 
 /// 自動の瞳の格子の上限（Huygens PSF。計算量は瞳の格子² × 像の格子²。メモリは別に予算で抑える）
-pub(crate) const HUYGENS_PUPIL_CAP: usize = 256;
+#[doc(hidden)]
+pub const HUYGENS_PUPIL_CAP: usize = 256;
 
 /// Huygens PSF の 1 視野が使うメモリの見積もり [バイト]（瞳の格子 np、像の格子 ni）: 瞳の標本ごとに瞳関数
 /// （[`lensbench_core::mem::size::PUPIL_SAMPLE`]）と光源の成分の配列（f64 を 16 個ほど）、像の点ごとに和と座標

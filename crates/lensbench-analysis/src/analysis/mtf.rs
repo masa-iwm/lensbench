@@ -6,9 +6,12 @@
 
 use super::*;
 
-mod clipped;
-mod fft;
-mod interp;
+#[doc(hidden)]
+pub mod clipped;
+#[doc(hidden)]
+pub mod fft;
+#[doc(hidden)]
+pub mod interp;
 use clipped::*;
 use fft::*;
 pub use interp::opd_slope_max;
@@ -17,7 +20,8 @@ pub(crate) use interp::{psf_interp, psf_opd, PupilInterp};
 
 /// 回折 MTF の数値の設定（点数・許し・格子の大きさ）。どれも結果の精度と速さの釣り合いで決めた値で、
 /// 物理の量ではない。値を変えると結果のビットが変わる
-pub(crate) struct Tuning {
+#[doc(hidden)]
+pub struct Tuning {
     /// 自動の求積の点数 n の、OPD の傾きの最大 g [波 / 半径] あたりの点数。ずらした 2 点の位相差は半径あたり最大 2g の
     /// 速さで回り、Gauss-Legendre は 1 周期あたり 1.5 点ほどで収束しはじめる（2g × 1.5 = 3g）。
     /// 確かめ: g = 38 で n = 96 が 1e-10 に収束
@@ -77,7 +81,8 @@ pub(crate) struct Tuning {
 }
 
 /// 回折 MTF の数値の設定（[`Tuning`]）
-pub(crate) const T: Tuning = Tuning {
+#[doc(hidden)]
+pub const T: Tuning = Tuning {
     points_fac: 3.0,
     points_pad: 16,
     points_min: 32,
@@ -301,7 +306,8 @@ const WAVE_BYTES_PER_POINT: u64 = 72;
 /// 求めるので和をとる。求積の点数 n が None なら波長ごとに OPD の傾きから自動の値（[`mtf_points`]）を見積もり、
 /// 見積もれない波長は数えない。掃引（[`crate::sweep`]）はこれから同時に求める点の数を決める
 /// （[`lensbench_core::par::map_within`]）
-pub(crate) fn point_bytes(
+#[doc(hidden)]
+pub fn point_bytes(
     s: &System,
     field: FieldSel,
     w: Option<usize>,
@@ -836,78 +842,4 @@ pub fn mtf_waves_amp(
             .map(|(o, c)| with_n(mtf_sum(freqs, &[(1.0, o)], c)))
             .collect(),
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn mtf_of_a_perfect_lens_is_the_diffraction_limit() {
-        // 無限遠の物体、絞り径 10 mm、焦点距離 100 mm の理想レンズ（F/10）、像は焦点
-        let txt = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 1 1 0 0 0\n\
-                   XFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.55 1\nPWAV 1\n\
-                   SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
-                   SURF 1\n  STOP\n  TYPE PARAXIAL\n  CURV 0.0\n  PARM 1 100\n  PARM 2 1\n  DISZ 100\n\
-                   SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
-        let raw = lensbench_formats::zmx::parse_text(txt).unwrap();
-        let s = lensbench_formats::zmx::build(&raw, &Default::default(), &[], None).unwrap();
-        let nc = 1.0 / (0.55e-3 * 10.0);
-        let freqs: Vec<f64> = (0..10).map(|i| nc * i as f64 / 10.0).collect();
-        let m = mtf(&s, FieldSel::Index(0), Waves::All, Some(128), &freqs).unwrap();
-        // 遮断周波数は 2 sinθ / λ（sinθ = 5/√(100² + 5²)、F/# からの 1/(λF) より 0.12 % 低い）
-        let sin = 5.0 / (100.0f64 * 100.0 + 25.0).sqrt();
-        let c = 2.0 * sin / 0.55e-3;
-        assert!(
-            (m.cutoff.sag - c).abs() / c < 1e-9 && (m.cutoff.tan - c).abs() / c < 1e-9,
-            "{:?}",
-            m.cutoff
-        );
-        for (k, &f) in freqs.iter().enumerate() {
-            let v: f64 = f / c;
-            let ideal = 2.0 / std::f64::consts::PI * (v.acos() - v * (1.0 - v * v).sqrt());
-            assert!((m.tan[k] - ideal).abs() < 1e-4, "{v} {} {ideal}", m.tan[k]);
-            assert!((m.sag[k] - ideal).abs() < 1e-4, "{v} {} {ideal}", m.sag[k]);
-        }
-    }
-
-    #[test]
-    fn mtf_points_per_shift_match_the_full_count() {
-        // 理想レンズ（F/10）の像面を 20 mm ずらす（焦点ずれ約 45 波、自動の n ≈ 290）。周波数ごとに点数を減らした
-        // 自動の値と、同じ n で減らさない値は同じ。片方の向きだけ求めても値は同じ
-        let txt = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 2 1 0 0 0\n\
-                   XFLN 0 0\nYFLN 0 1\nFWGN 1 1\nWAVM 1 0.55 1\nPWAV 1\n\
-                   SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
-                   SURF 1\n  STOP\n  TYPE PARAXIAL\n  CURV 0.0\n  PARM 1 100\n  PARM 2 1\n  DISZ 100\n\
-                   SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
-        let raw = lensbench_formats::zmx::parse_text(txt).unwrap();
-        let s = lensbench_formats::zmx::build(&raw, &Default::default(), &[], None).unwrap();
-        let s = crate::sweep::defocus(&s, 20.0).unwrap();
-        let freqs = [2.0, 10.0, 60.0];
-        for f in 0..2 {
-            let fs = FieldSel::Index(f);
-            let n = mtf_points(opd_slope_max(&s, fs, 0).unwrap());
-            assert!(n >= T.shift_min_n, "{n}");
-            let a = mtf(&s, fs, Waves::All, None, &freqs).unwrap();
-            let b = mtf(&s, fs, Waves::All, Some(n), &freqs).unwrap();
-            let t = mtf_only(&s, fs, Waves::All, None, &freqs, MtfMethod::Auto, Some(1)).unwrap();
-            let g = mtf_only(&s, fs, Waves::All, None, &freqs, MtfMethod::Auto, Some(0)).unwrap();
-            for k in 0..freqs.len() {
-                assert!(
-                    (a.tan[k] - b.tan[k]).abs() < 1e-8,
-                    "{f} {k} {} {}",
-                    a.tan[k],
-                    b.tan[k]
-                );
-                assert!(
-                    (a.sag[k] - b.sag[k]).abs() < 1e-8,
-                    "{f} {k} {} {}",
-                    a.sag[k],
-                    b.sag[k]
-                );
-                assert_eq!(t.tan[k], a.tan[k]);
-                assert_eq!(g.sag[k], a.sag[k]);
-            }
-        }
-    }
 }

@@ -47,7 +47,8 @@ fn field_axes(unit: &str) -> (Text, Text) {
 // ------------------------------------------------------------------------------------- 波面・PSF
 
 /// 波面図: 視野ごとの見方。値は波（描く側は干渉縞でも見せられる）
-pub(super) fn wavefront(o: &WavefrontOut, fx: &FigureCx) -> Option<Figure> {
+#[doc(hidden)]
+pub fn wavefront(o: &WavefrontOut, fx: &FigureCx) -> Option<Figure> {
     let views: Vec<View> = o
         .wavefront
         .iter()
@@ -79,7 +80,8 @@ pub(super) fn wavefront(o: &WavefrontOut, fx: &FigureCx) -> Option<Figure> {
 }
 
 /// PSF の結果（field・x・y・i の並び）から視野ごとの色の図（座標は mm なら µm、強度の格子）
-pub(crate) fn psf_images(v: &PsfOut) -> Vec<(usize, Image)> {
+#[doc(hidden)]
+pub fn psf_images(v: &PsfOut) -> Vec<(usize, Image)> {
     type Pts = Vec<(f64, f64, f64)>;
     let mut out: Vec<(usize, Pts)> = Vec::new();
     for p in &v.psf {
@@ -140,7 +142,8 @@ pub(crate) fn psf_images(v: &PsfOut) -> Vec<(usize, Image)> {
 }
 
 /// 値がピークの rel 倍を超える所を 1.5 倍に広げた正方形に切り出す（PSF の像の格子は広いので）
-pub(crate) fn crop_to_signal(g: &Image, rel: f64) -> Image {
+#[doc(hidden)]
+pub fn crop_to_signal(g: &Image, rel: f64) -> Image {
     let Some((_, peak)) = g.value_range() else {
         return g.clone();
     };
@@ -187,7 +190,8 @@ pub(crate) fn crop_to_signal(g: &Image, rel: f64) -> Image {
 }
 
 /// 回折 PSF: 視野ごとの見方、光のある所に切り出す（描く側は対数でも見せられる）
-pub(super) fn psf(o: &PsfOut, fx: &FigureCx) -> Option<Figure> {
+#[doc(hidden)]
+pub fn psf(o: &PsfOut, fx: &FigureCx) -> Option<Figure> {
     let unit = if matches!(o.unit.as_str(), "mm" | "lens") {
         "µm"
     } else {
@@ -287,7 +291,8 @@ pub(super) fn zernike(o: &ZernikeOut, fx: &FigureCx) -> Option<Figure> {
 }
 
 /// ザイデル係数: 面ごとに 7 つの係数の棒、最後の組が和
-pub(super) fn seidel(o: &SeidelOut, fx: &FigureCx) -> Option<Figure> {
+#[doc(hidden)]
+pub fn seidel(o: &SeidelOut, fx: &FigureCx) -> Option<Figure> {
     const NAMES: [&str; 7] = ["SPHA", "COMA", "ASTI", "FCUR", "DIST", "CLA", "CTR"];
     let vals = |r: &SeidelRow| [r.spha, r.coma, r.asti, r.fcur, r.dist, r.cla, r.ctr];
     let rows: Vec<&SeidelRow> = o.surfaces.iter().chain(std::iter::once(&o.sum)).collect();
@@ -474,7 +479,8 @@ pub(super) fn full_field(o: &FullFieldOut, fx: &FigureCx) -> Option<Figure> {
 // ------------------------------------------------------------------------------------- 面の形
 
 /// 面の量の名前（単位つき）
-fn qty_label(q: SurfQty, d: SurfDir, unit: &str) -> Text {
+#[doc(hidden)]
+pub fn qty_label(q: SurfQty, d: SurfDir, unit: &str) -> Text {
     let dir = match d {
         SurfDir::Tangential => Text::new("tangential"),
         SurfDir::Sagittal => Text::new("sagittal"),
@@ -602,99 +608,4 @@ pub(super) fn sag_table(o: &SagTableOut, fx: &FigureCx) -> Option<Figure> {
         ],
     ));
     Some(f.warnings(&o.warnings))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn psf_image_and_crop() {
-        let mut pts = Vec::new();
-        for (iy, y) in [-1e-3, 0.0, 1e-3].iter().enumerate() {
-            for (ix, x) in [-1e-3, 0.0, 1e-3].iter().enumerate() {
-                pts.push(json!({ "field": 1, "x": x, "y": y, "i": (iy * 3 + ix) as f64 }));
-            }
-        }
-        let v = json!({ "unit": "lens", "method": "fft", "psf": pts, "axes": [], "sampling": [],
-                        "warnings": [] });
-        let o: PsfOut = serde_json::from_value(v).unwrap();
-        let g = psf_images(&o);
-        assert_eq!(g.len(), 1);
-        let g = &g[0].1;
-        assert_eq!((g.w, g.h), (3, 3));
-        // 行 0 は +y（iy = 2）、座標は µm
-        assert_eq!(g.values[0], 6.0);
-        assert!((g.extent[1] - 1.5).abs() < 1e-9);
-        let f = psf(&o, &FigureCx::default()).unwrap();
-        let im = f.views[0].panels[0].image.as_ref().unwrap();
-        assert!(im.log && im.range == [0.0, 8.0]);
-        let mut v = vec![0.0; 100];
-        v[5 * 10 + 5] = 1.0;
-        let g = Image {
-            w: 10,
-            h: 10,
-            values: v,
-            extent: [0.0, 10.0, 0.0, 10.0],
-            ..Default::default()
-        };
-        let c = crop_to_signal(&g, 1e-3);
-        assert_eq!((c.w, c.h), (9, 9));
-        // 値の位置は切り出しても同じ座標
-        assert_eq!(c.at(5.5, 4.5), Some(1.0));
-        assert_eq!(g.at(5.5, 4.5), Some(1.0));
-    }
-
-    #[test]
-    fn wavefront_views_per_field() {
-        let v = json!({ "unit": "waves", "wavefront": [
-            { "field": 1, "pv": 0.5, "rms": 0.1, "p": [-1.0, 0.0, 1.0],
-              "map": [[null, 0.0, null], [0.0, 0.25, 0.0], [null, 0.5, null]] },
-            { "field": 2, "pv": 0.0, "rms": 0.0 } ] });
-        let o: WavefrontOut = serde_json::from_value(v).unwrap();
-        let f = wavefront(&o, &FigureCx::default()).unwrap();
-        // 格子の無い視野は見方を作らない
-        assert_eq!(f.views.len(), 1);
-        let im = f.views[0].panels[0].image.as_ref().unwrap();
-        assert!(im.fringes && im.colors == Colormap::CoolWarm);
-        assert_eq!(im.range, [-0.5, 0.5]);
-        assert_eq!(im.at(0.0, 1.0), Some(0.5));
-        assert_eq!(
-            f.views[0].notes[0].localize(&|k| if k == "waves" { "波".into() } else { k.into() }),
-            "P-V 0.5 · RMS 0.1 波"
-        );
-    }
-
-    #[test]
-    fn seidel_bars_and_ticks() {
-        let row = |s: usize, k: f64| {
-            json!({ "surf": s, "spha": k, "coma": 0.0, "asti": 0.0, "fcur": 0.0, "dist": 0.0,
-                    "cla": 0.0, "ctr": 0.0 })
-        };
-        let v = json!({ "unit": "mm", "wave": 1, "surfaces": [row(1, 0.1), row(2, -0.2)],
-            "sum": row(0, -0.1), "waves": [], "transverse": [], "longitudinal": [],
-            "chief_slope": [0.0, 0.0], "marginal_slope": [0.0, 0.0], "petzval_radius": 1.0,
-            "invariant": 1.0 });
-        let o: SeidelOut = serde_json::from_value(v).unwrap();
-        let f = seidel(&o, &FigureCx::default()).unwrap();
-        let p = &f.views[0].panels[0];
-        assert_eq!(p.bars.len(), 7);
-        assert_eq!(p.bars[0].bars.len(), 3);
-        assert_eq!(p.bars[0].labels[2].english(), "Sum");
-        let ticks: Vec<String> = p.x.ticks.iter().map(|t| t.label.english()).collect();
-        assert_eq!(ticks, ["1", "2", "Sum"]);
-        assert!(f.has_content());
-    }
-
-    #[test]
-    fn surface_labels_translate_the_direction() {
-        let t = qty_label(SurfQty::Curvature, SurfDir::Sagittal, "1/mm");
-        let ja = t.localize(&|k| match k {
-            "Curvature ({})" => "曲率（{}）".into(),
-            "sagittal" => "サジタル".into(),
-            _ => k.into(),
-        });
-        assert_eq!(ja, "曲率（サジタル） [1/mm]");
-    }
 }

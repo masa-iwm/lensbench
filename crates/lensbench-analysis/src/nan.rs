@@ -11,12 +11,14 @@ fn nums(v: Vec<Option<f64>>) -> Vec<f64> {
 }
 
 /// 数（null は NaN）
-pub(crate) fn f<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+#[doc(hidden)]
+pub fn f<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
     Ok(num(Option::deserialize(d)?))
 }
 
 /// 数の並び
-pub(crate) fn v<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<f64>, D::Error> {
+#[doc(hidden)]
+pub fn v<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<f64>, D::Error> {
     Ok(nums(Vec::deserialize(d)?))
 }
 
@@ -48,17 +50,4 @@ pub(crate) fn vv<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Vec<f64>>, D::Er
 /// 省ける数の並びの並び
 pub(crate) fn ovv<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<Vec<f64>>>, D::Error> {
     Ok(Option::<Vec<Vec<Option<f64>>>>::deserialize(d)?.map(|v| v.into_iter().map(nums).collect()))
-}
-
-#[test]
-fn nulls_read_as_nan() {
-    #[derive(Deserialize)]
-    struct T {
-        #[serde(deserialize_with = "f")]
-        x: f64,
-        #[serde(deserialize_with = "v")]
-        y: Vec<f64>,
-    }
-    let t: T = serde_json::from_str(r#"{"x": null, "y": [1, null]}"#).unwrap();
-    assert!(t.x.is_nan() && t.y[0] == 1.0 && t.y[1].is_nan());
 }

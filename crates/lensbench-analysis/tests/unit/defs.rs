@@ -1,7 +1,9 @@
+//! `lensbench_analysis::defs` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
+
 use lensbench_core::Waves;
 use serde_json::json;
 
-use crate::registry::{Analyses, ParamTy};
+use lensbench_analysis::registry::{Analyses, ParamTy};
 
 #[test]
 fn params_from_schema() {
@@ -48,7 +50,7 @@ fn a0() -> lensbench_core::System {
 #[test]
 fn every_builtin_runs_with_defaults() {
     let s = a0();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     for a in Analyses::builtin().iter() {
         let name = a.meta().name;
         let p = match name {
@@ -75,7 +77,7 @@ fn every_builtin_runs_with_defaults() {
         let t = a.run_typed(&cx, &p).unwrap();
         assert_eq!(t.to_json().unwrap(), v, "{name}");
         fn back<T: serde::de::DeserializeOwned + serde::Serialize + 'static>(
-            t: &crate::Typed,
+            t: &lensbench_analysis::Typed,
             v: &serde_json::Value,
         ) {
             assert!(t.get::<T>().is_some(), "{}", t.name());
@@ -83,7 +85,7 @@ fn every_builtin_runs_with_defaults() {
                 serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{}: {e}", t.name()));
             assert_eq!(&serde_json::to_value(&x).unwrap(), v, "{}", t.name());
         }
-        use super::*;
+        use lensbench_analysis::defs::*;
         match name {
             "spot" => back::<SpotOut>(&t, &v),
             "wavefront" => back::<WavefrontOut>(&t, &v),
@@ -134,8 +136,13 @@ fn every_builtin_runs_with_defaults() {
         .unwrap()
         .run_json(&cx, &json!({ "field": 2, "wave": 1 }))
         .unwrap();
-    let sp =
-        crate::analysis::spot(&s, lensbench_core::FieldSel::Index(1), Waves::One(0), 6).unwrap();
+    let sp = lensbench_analysis::analysis::spot(
+        &s,
+        lensbench_core::FieldSel::Index(1),
+        Waves::One(0),
+        6,
+    )
+    .unwrap();
     assert_eq!(
         v["spot"][0]["rms_centroid"].as_f64().unwrap().to_bits(),
         sp.rms_centroid.to_bits()
@@ -146,7 +153,7 @@ fn every_builtin_runs_with_defaults() {
 #[test]
 fn unknown_keys_and_types_are_errors() {
     let s = a0();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin().get("spot").unwrap();
     let e = a
         .run_json(&cx, &json!({ "ringz": 3 }))
@@ -164,7 +171,7 @@ fn unknown_keys_and_types_are_errors() {
 #[test]
 fn polarization_option_changes_the_pupil_amplitude() {
     let s = a0();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     for (name, p) in [
         ("psf", json!({ "field": 1, "image": 32 })),
@@ -206,7 +213,7 @@ fn field_sweeps_need_a_field_off_the_axis() {
         Ok(())
     })
     .unwrap();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     for name in ["relative-illumination", "vignetting", "grid-distortion"] {
         let a = Analyses::builtin().get(name).unwrap();
         let e = a.run_json(&cx, &json!({})).unwrap_err().to_string();
@@ -222,7 +229,7 @@ fn field_sweeps_need_a_field_off_the_axis() {
         Ok(())
     })
     .unwrap();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin().get("relative-illumination").unwrap();
     assert!(a
         .run_json(&cx, &json!({ "axis": "x", "points": 3 }))
@@ -235,7 +242,7 @@ fn field_sweeps_need_a_field_off_the_axis() {
         Ok(())
     })
     .unwrap();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     assert!(a
         .run_json(&cx, &json!({ "axis": "x", "points": 3 }))
         .is_ok());
@@ -268,7 +275,7 @@ fn coating_analyses_carry_the_coating_notes() {
             .unwrap(),
     );
     lensbench_core::ext::with(std::sync::Arc::new(e), || {
-        let cx = crate::registry::Cx::new(&s);
+        let cx = lensbench_analysis::registry::Cx::new(&s);
         let a = Analyses::builtin();
         let noted = |v: &serde_json::Value| {
             v["warnings"].as_array().is_some_and(|w| {
@@ -320,7 +327,7 @@ fn system_input_polarization_is_used() {
     };
     let a = Analyses::builtin();
     let run = |s: &lensbench_core::System, name: &str, p: serde_json::Value| {
-        let cx = crate::registry::Cx::new(s);
+        let cx = lensbench_analysis::registry::Cx::new(s);
         a.get(name).unwrap().run_json(&cx, &p).unwrap()
     };
     for (name, p) in [
@@ -346,7 +353,7 @@ fn system_input_polarization_is_used() {
         .get("mtf")
         .unwrap()
         .run_json(
-            &crate::registry::Cx::new(&with(false, 0.0, 0.0)),
+            &lensbench_analysis::registry::Cx::new(&with(false, 0.0, 0.0)),
             &json!({ "field": 2, "polarization": true }),
         )
         .unwrap_err()
@@ -358,7 +365,7 @@ fn system_input_polarization_is_used() {
 #[test]
 fn focus_and_field_mtf_by_method() {
     let s = a0();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     let run = |n: &str, p: serde_json::Value| a.get(n).unwrap().run_json(&cx, &p).unwrap();
     for (m, single, key, extra) in [
@@ -411,10 +418,14 @@ fn focus_and_field_mtf_by_method() {
 #[test]
 fn encircled_curves() {
     let s = a0();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin().get("encircled").unwrap();
     let run = |p: serde_json::Value| a.run_typed(&cx, &p).unwrap();
-    let get = |t: &crate::Typed| t.get::<super::EncircledOut>().unwrap().clone();
+    let get = |t: &lensbench_analysis::Typed| {
+        t.get::<lensbench_analysis::defs::EncircledOut>()
+            .unwrap()
+            .clone()
+    };
     let g = get(&run(
         json!({ "field": 2, "method": "geometric", "points": 21 }),
     ));
@@ -455,13 +466,16 @@ fn encircled_curves() {
 #[test]
 fn line_spread_matches_edge_spread() {
     let s = a0();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin().get("line-spread").unwrap();
     for m in ["fft", "geometric"] {
         let t = a
             .run_typed(&cx, &json!({ "field": 2, "method": m, "points": 201 }))
             .unwrap();
-        let r = &t.get::<super::LineSpreadOut>().unwrap().rows[0];
+        let r = &t
+            .get::<lensbench_analysis::defs::LineSpreadOut>()
+            .unwrap()
+            .rows[0];
         for (l, e) in [(&r.lsf_x, &r.esf_x), (&r.lsf_y, &r.esf_y)] {
             assert!(e.windows(2).all(|w| w[1] >= w[0] - 1e-12), "{m}");
             assert!(e[0] < 0.05 && e[200] > 0.95, "{m}: {} {}", e[0], e[200]);
@@ -507,7 +521,7 @@ fn sampled_analyses_report_steps_and_pupil() {
             }
         });
         let v = par::with_threads(Some(3), || {
-            let cx = crate::registry::Cx::new(&s);
+            let cx = lensbench_analysis::registry::Cx::new(&s);
             par::with_progress(Some(rx), || a.get(name).unwrap().run_json(&cx, &p))
         })
         .unwrap();
@@ -532,7 +546,7 @@ fn sampled_analyses_report_steps_and_pupil() {
         assert!(!used.is_empty() && used.iter().all(|&n| n > 0), "{name}");
     }
     // 受け手が無ければ数えない（何も起きない）
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     a.get("mtf")
         .unwrap()
         .run_json(&cx, &json!({ "field": 2 }))
@@ -542,7 +556,7 @@ fn sampled_analyses_report_steps_and_pupil() {
 /// 重い標本化の注意: 自動で、選んだ数がしきい値以上のときだけ、最大の視野（同じなら番号の小さい方）を 1 行で
 #[test]
 fn heavy_sampling_note() {
-    use super::heavy_note;
+    use lensbench_analysis::defs::heavy_note;
     let used = [(0, 900), (1, 1300), (2, 1300), (3, 800)];
     let n = heavy_note(true, &used, 1024, "pupil").unwrap();
     assert!(
@@ -558,7 +572,7 @@ fn heavy_sampling_note() {
 #[test]
 fn maps_match_field_sweeps_at_center() {
     let s = a0();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     let run = |n: &str, p: serde_json::Value| a.get(n).unwrap().run_json(&cx, &p).unwrap();
     let m = run(
@@ -599,7 +613,7 @@ fn maps_match_field_sweeps_at_center() {
 #[test]
 fn polarization_minus_axis_and_surface_mtf() {
     let s = a0();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     let run = |n: &str, p: serde_json::Value| a.get(n).unwrap().run_json(&cx, &p).unwrap();
     let tf = run(
@@ -708,15 +722,15 @@ fn polarization_minus_axis_and_surface_mtf() {
 /// （格子の外の光の注意が出ず、包囲エネルギーは最後にほぼ 1、縁像は 0 から 1 へ）
 #[test]
 fn auto_grid_covers_a_wide_psf() {
-    let s = crate::sweep::defocus(&a0(), 3.0).unwrap();
-    let cx = crate::registry::Cx::new(&s);
+    let s = lensbench_analysis::sweep::defocus(&a0(), 3.0).unwrap();
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     let e = a
         .get("encircled")
         .unwrap()
         .run_typed(&cx, &json!({ "field": 1, "wave": 1 }))
         .unwrap();
-    let e = e.get::<super::EncircledOut>().unwrap();
+    let e = e.get::<lensbench_analysis::defs::EncircledOut>().unwrap();
     assert!(
         e.warnings.iter().all(|w| !w.contains("does not cover")),
         "{:?}",
@@ -730,7 +744,10 @@ fn auto_grid_covers_a_wide_psf() {
         .unwrap()
         .run_typed(&cx, &json!({ "field": 1, "wave": 1, "diff_limit": true }))
         .unwrap();
-    let c = &e.get::<super::EncircledOut>().unwrap().curves[0];
+    let c = &e
+        .get::<lensbench_analysis::defs::EncircledOut>()
+        .unwrap()
+        .curves[0];
     let dl = c.diff_limit.as_ref().unwrap();
     assert!(dl.windows(2).all(|w| w[1] >= w[0] - 1e-12), "{dl:?}");
     let (l, f) = (*dl.last().unwrap(), *c.fraction.last().unwrap());
@@ -740,7 +757,7 @@ fn auto_grid_covers_a_wide_psf() {
         .unwrap()
         .run_typed(&cx, &json!({ "field": 1, "wave": 1 }))
         .unwrap();
-    let l = l.get::<super::LineSpreadOut>().unwrap();
+    let l = l.get::<lensbench_analysis::defs::LineSpreadOut>().unwrap();
     assert!(
         l.warnings.iter().all(|w| !w.contains("does not cover")),
         "{:?}",
@@ -758,8 +775,8 @@ fn auto_grid_covers_a_wide_psf() {
 /// 幾何のスポットで数えて注意を出す（瞳の格子を上限より大きくして何分もかけない）。値は method geometric と同じ
 #[test]
 fn huygens_too_wide_spot_counts_geometric() {
-    let s = crate::sweep::defocus(&a0(), 20.0).unwrap();
-    let cx = crate::registry::Cx::new(&s);
+    let s = lensbench_analysis::sweep::defocus(&a0(), 20.0).unwrap();
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     for name in ["encircled", "line-spread"] {
         let run = |m: &str| {
@@ -787,8 +804,8 @@ fn huygens_too_wide_spot_counts_geometric() {
 /// fft の包囲エネルギーの 50 %・80 % の半径が幾何と合う（光線の向きの差で決めると (R − δ) / R に縮んで 1 割ずれた）
 #[test]
 fn fft_scale_follows_the_reference_sphere() {
-    let s = crate::sweep::defocus(&a0(), 5.0).unwrap();
-    let cx = crate::registry::Cx::new(&s);
+    let s = lensbench_analysis::sweep::defocus(&a0(), 5.0).unwrap();
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     let radius = |m: &str, frac: f64| -> f64 {
         let e = a
@@ -796,7 +813,10 @@ fn fft_scale_follows_the_reference_sphere() {
             .unwrap()
             .run_typed(&cx, &json!({ "field": 1, "wave": 2, "method": m }))
             .unwrap();
-        let c = &e.get::<super::EncircledOut>().unwrap().curves[0];
+        let c = &e
+            .get::<lensbench_analysis::defs::EncircledOut>()
+            .unwrap()
+            .curves[0];
         let k = c.fraction.iter().position(|&v| v >= frac).unwrap();
         c.size[k]
     };
@@ -811,7 +831,7 @@ fn fft_scale_follows_the_reference_sphere() {
 #[test]
 fn mtf_part_real_imaginary_phase() {
     let s = a0();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     let run = |n: &str, p: serde_json::Value| a.get(n).unwrap().run_json(&cx, &p).unwrap();
     let col = |v: &serde_json::Value, k: &str| -> Vec<f64> {
@@ -905,7 +925,7 @@ fn mtf_part_real_imaginary_phase() {
 #[test]
 fn huygens_surface_mtf() {
     let s = a0();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     let run = |n: &str, p: serde_json::Value| a.get(n).unwrap().run_json(&cx, &p).unwrap();
     let sm = run(
@@ -952,7 +972,7 @@ fn huygens_surface_mtf() {
 #[test]
 fn rms_polarization() {
     let s = a0();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     let run = |n: &str, p: serde_json::Value| a.get(n).unwrap().run_json(&cx, &p).unwrap();
     let p1 = run("rms", json!({ "points": 3, "polarization": true }));
@@ -977,7 +997,7 @@ fn rms_polarization() {
 #[test]
 fn zernike_options_and_full_field_checks() {
     let s = a0();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let run =
         |name: &str, p: serde_json::Value| Analyses::builtin().get(name).unwrap().run_json(&cx, &p);
     for bad in [
@@ -1040,15 +1060,15 @@ fn fiber_coupling_runs_on_a_finite_object() {
         SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
     let raw = lensbench_formats::zmx::parse_text(txt).unwrap();
     let s = lensbench_formats::zmx::build(&raw, &Default::default(), &[], None).unwrap();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     let f = a.get("fiber-coupling").unwrap();
     let p = json!({ "na_source": 0.02, "grid": 41 });
     let v = f.run_json(&cx, &p).unwrap();
-    let c = crate::fiber::fiber_coupling(
+    let c = lensbench_analysis::fiber::fiber_coupling(
         &s,
         0,
-        &crate::fiber::FiberOpts {
+        &lensbench_analysis::fiber::FiberOpts {
             na_source: 0.02,
             na_receiver: 0.02,
             grid: 41,
@@ -1060,15 +1080,15 @@ fn fiber_coupling_runs_on_a_finite_object() {
     assert_eq!(v["eta"].as_f64().unwrap().to_bits(), c.eta.to_bits());
     assert!(c.eta > 0.99, "{}", c.eta);
     let t = f.run_typed(&cx, &p).unwrap();
-    assert!(t.get::<super::FiberOut>().is_some());
+    assert!(t.get::<lensbench_analysis::defs::FiberOut>().is_some());
 }
 
 /// encircled・line-spread の fft: 自動の格子に上限 2048 を超える瞳の格子が要る視野（射出瞳の近くで焦点の大きくずれた
 /// 系など、回折よりずっと広いスポット）は、瞳² の配列でメモリを使い切らずに幾何のスポットで数えて注意を出す
 #[test]
 fn fft_too_wide_spot_counts_geometric() {
-    let s = crate::sweep::defocus(&a0(), 200.0).unwrap();
-    let cx = crate::registry::Cx::new(&s);
+    let s = lensbench_analysis::sweep::defocus(&a0(), 200.0).unwrap();
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     for name in ["encircled", "line-spread"] {
         let run = |m: &str| {
@@ -1107,7 +1127,7 @@ fn collimated_image_space_is_not_supported() {
         lensbench_formats::zmx::load_with(&root.join("tests/pop_refs/aperture/system.zmx"), &opt)
             .unwrap();
     assert!(!s.afocal);
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     for name in ["mtf", "psf", "surface-mtf", "encircled", "line-spread"] {
         let e = a
@@ -1123,7 +1143,7 @@ fn collimated_image_space_is_not_supported() {
 #[test]
 fn psf_auto_pupil_needed_by_the_image_grid_is_bounded() {
     let s = a0();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     let psf = |p: serde_json::Value| a.get("psf").unwrap().run_json(&cx, &p);
     let d0 = psf(json!({ "field": 1, "wave": 1 })).unwrap()["sampling"][0]["pixel"][0]
@@ -1143,7 +1163,7 @@ fn psf_auto_pupil_needed_by_the_image_grid_is_bounded() {
 #[test]
 fn psf_result_table_is_on_the_budget() {
     let s = a0();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     let e = lensbench_core::mem::with_budget(Some(100 * lensbench_core::mem::MIB), || {
         a.get("psf")
@@ -1165,14 +1185,14 @@ fn psf_result_table_is_on_the_budget() {
 #[test]
 fn spot_points_and_figure() {
     let s = a0();
-    let cx = crate::Cx::new(&s);
+    let cx = lensbench_analysis::Cx::new(&s);
     let def = Analyses::builtin().get("spot").unwrap();
     let plain = def.run_json(&cx, &json!({})).unwrap();
     assert!(plain["spot"][0].get("points").is_none());
     let mut p = serde_json::Map::new();
     def.figure_params(&mut p);
     let t = def.run_typed(&cx, &serde_json::Value::Object(p)).unwrap();
-    let o: &super::SpotOut = t.get().unwrap();
+    let o: &lensbench_analysis::defs::SpotOut = t.get().unwrap();
     assert_eq!(o.spot.len(), s.fields.len());
     for r in &o.spot {
         assert_eq!(r.points.len(), s.wavelengths.len());
@@ -1181,7 +1201,9 @@ fn spot_points_and_figure() {
     }
     let c = &o.spot[0].points[s.primary].points[0];
     assert!(c[0].abs() < 1e-12 && c[1].abs() < 1e-12, "{c:?}");
-    let f = def.figure(&t, &crate::figure::FigureCx::of(&s)).unwrap();
+    let f = def
+        .figure(&t, &lensbench_analysis::figure::FigureCx::of(&s))
+        .unwrap();
     let v = &f.views[0];
     assert_eq!(v.panels.len(), s.fields.len());
     assert_eq!(v.key.len(), s.wavelengths.len());
@@ -1193,8 +1215,8 @@ fn spot_points_and_figure() {
     // 点の無い結果は図なし
     assert!(def
         .figure(
-            &crate::Typed::json("spot", plain),
-            &crate::figure::FigureCx::of(&s)
+            &lensbench_analysis::Typed::json("spot", plain),
+            &lensbench_analysis::figure::FigureCx::of(&s)
         )
         .is_none());
 }
@@ -1204,7 +1226,7 @@ fn spot_points_and_figure() {
 #[test]
 fn psf_default_runs_on_a_small_budget() {
     let s = a0();
-    let cx = crate::registry::Cx::new(&s);
+    let cx = lensbench_analysis::registry::Cx::new(&s);
     let a = Analyses::builtin();
     for mib in [100, 200] {
         let v = lensbench_core::mem::with_budget(Some(mib * lensbench_core::mem::MIB), || {

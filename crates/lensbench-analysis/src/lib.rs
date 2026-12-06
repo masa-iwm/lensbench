@@ -32,7 +32,8 @@ pub mod illum;
 pub mod imagesim;
 pub mod interference;
 pub mod irradiance;
-mod nan;
+#[doc(hidden)]
+pub mod nan;
 pub mod plugins;
 pub mod polgrid;
 pub mod pop;

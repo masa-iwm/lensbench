@@ -24,14 +24,16 @@ pub enum MtfAxes {
 /// MTF を求める瞳の向きの組: 球欠の向き s と子午の向き t（正規化瞳の単位ベクトル、t = 視野の向き、s ⟂ t）。
 /// 恒等（s = x、t = y）なら、どの計算も向きを足す前と同じビット
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct MtfFrame {
-    s: [f64; 2],
-    t: [f64; 2],
-    id: bool,
+#[doc(hidden)]
+pub struct MtfFrame {
+    pub s: [f64; 2],
+    pub t: [f64; 2],
+    pub id: bool,
 }
 
 impl MtfFrame {
-    pub(crate) const IDENTITY: MtfFrame = MtfFrame {
+    #[doc(hidden)]
+    pub const IDENTITY: MtfFrame = MtfFrame {
         s: [1.0, 0.0],
         t: [0.0, 1.0],
         id: true,
@@ -80,7 +82,8 @@ impl MtfFrame {
 
     /// 組の座標 (u, v)（u は s、v は t の向き）を正規化瞳の座標に
     #[inline]
-    pub(crate) fn pupil_xy(&self, u: f64, v: f64) -> (f64, f64) {
+    #[doc(hidden)]
+    pub fn pupil_xy(&self, u: f64, v: f64) -> (f64, f64) {
         if self.id {
             return (u, v);
         }
@@ -137,25 +140,5 @@ impl MtfFrame {
             lensbench_core::notimpl!("MTF: the image space aperture is 0 (afocal?)");
         }
         Ok(jp)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn identity_and_rotated_pupil_points() {
-        assert_eq!(MtfFrame::IDENTITY.pupil_xy(0.3, -0.2), (0.3, -0.2));
-        let t = [0.6, 0.8];
-        let f = MtfFrame {
-            s: [t[1], -t[0]],
-            t,
-            id: false,
-        };
-        // 子午の 1 は t、球欠の 1 は s
-        assert_eq!(f.pupil_xy(0.0, 1.0), (0.6, 0.8));
-        let (x, y) = f.pupil_xy(1.0, 0.5);
-        assert!((x - (0.8 + 0.3)).abs() < 1e-15 && (y - (-0.6 + 0.4)).abs() < 1e-15);
     }
 }

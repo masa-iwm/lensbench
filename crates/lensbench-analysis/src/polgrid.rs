@@ -24,7 +24,8 @@ use lensbench_core::system::{Launch, PolIn, RecSel, System};
 use lensbench_core::{invalid, Result};
 
 /// 格子点ごとの値の数（Jones 4 + z 成分 2 + 物体空間の向き 2）
-pub(crate) const NV: usize = 8;
+#[doc(hidden)]
+pub const NV: usize = 8;
 
 /// 大域座標の向き d（物体空間の光線）を、物体の座標系（面 1 の変換の前、入射の偏光 (Ex, Ey) を測る座標系）の単位ベクトルに
 /// したときの x・y 成分
@@ -56,15 +57,15 @@ pub const MIN_POINTS: usize = 4;
 #[derive(Debug, Clone)]
 pub struct PolGrid {
     /// 格子点の値（座標は正規化瞳座標 px・py の [`axis`]、行 = py。欠けた点は最も近い有効な点の値）
-    f: Grid2<[C64; NV]>,
+    pub f: Grid2<[C64; NV]>,
     /// ∂f/∂px・∂f/∂py・∂²f/∂px∂py（スプラインの節点での微分）
-    fx: Vec<[C64; NV]>,
-    fy: Vec<[C64; NV]>,
-    fxy: Vec<[C64; NV]>,
+    pub fx: Vec<[C64; NV]>,
+    pub fy: Vec<[C64; NV]>,
+    pub fxy: Vec<[C64; NV]>,
     /// 瞳の内側で欠けた格子点（j * nx + i）
-    missing: Vec<usize>,
+    pub missing: Vec<usize>,
     /// 補間に使えない格子点（欠けた点。missing と同じ集合を引きやすい形で）
-    bad: Vec<bool>,
+    pub bad: Vec<bool>,
 }
 
 /// 1 軸の格子の座標（[−1, 1] を n − 1 等分、[`PupilGrid::Linear`] の座標）
@@ -240,7 +241,8 @@ impl PolGrid {
 }
 
 /// 有効でない点を、格子の上で最も近い（添字の距離の 2 乗が最小、同じなら添字の小さい）有効な点の値で埋める
-fn fill_nearest(v: &mut [[C64; NV]], good: &[bool], nx: usize, ny: usize) {
+#[doc(hidden)]
+pub fn fill_nearest(v: &mut [[C64; NV]], good: &[bool], nx: usize, ny: usize) {
     let gk: Vec<usize> = (0..nx * ny).filter(|&k| good[k]).collect();
     for k in 0..nx * ny {
         if good[k] {
@@ -260,13 +262,15 @@ fn fill_nearest(v: &mut [[C64; NV]], good: &[bool], nx: usize, ny: usize) {
 }
 
 /// 等間隔 n 点の値から not-a-knot の 3 次スプラインの節点の傾きを出す線形の演算子（n × n の行列）
-struct SlopeOp {
+#[doc(hidden)]
+pub struct SlopeOp {
     n: usize,
-    m: Vec<f64>,
+    pub m: Vec<f64>,
 }
 
 impl SlopeOp {
-    fn new(n: usize, h: f64) -> SlopeOp {
+    #[doc(hidden)]
+    pub fn new(n: usize, h: f64) -> SlopeOp {
         // 傾きは値について線形なので、単位の値 e_c のスプラインの傾きが演算子の列 c（膜の表と同じスプライン）
         let x: Vec<f64> = (0..n).map(|i| i as f64 * h).collect();
         let mut m = vec![0.0; n * n];
@@ -300,7 +304,8 @@ impl SlopeOp {
     }
 
     /// 各行（py 一定）に沿った傾き
-    fn along_x(&self, v: &[[C64; NV]], nx: usize, ny: usize) -> Vec<[C64; NV]> {
+    #[doc(hidden)]
+    pub fn along_x(&self, v: &[[C64; NV]], nx: usize, ny: usize) -> Vec<[C64; NV]> {
         let mut d = vec![[C64::new(0.0, 0.0); NV]; nx * ny];
         for j in 0..ny {
             self.apply(v, &mut d, |i| j * nx + i);
@@ -309,86 +314,12 @@ impl SlopeOp {
     }
 
     /// 各列（px 一定）に沿った傾き
-    fn along_y(&self, v: &[[C64; NV]], nx: usize, ny: usize) -> Vec<[C64; NV]> {
+    #[doc(hidden)]
+    pub fn along_y(&self, v: &[[C64; NV]], nx: usize, ny: usize) -> Vec<[C64; NV]> {
         let mut d = vec![[C64::new(0.0, 0.0); NV]; nx * ny];
         for i in 0..nx {
             self.apply(v, &mut d, |j| j * nx + i);
         }
         d
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 3 次の多項式は not-a-knot のスプラインで厳密に再現する
-    #[test]
-    fn slope_exact_for_cubic() {
-        let n = 7;
-        let h = 2.0 / (n - 1) as f64;
-        let op = SlopeOp::new(n, h);
-        let xs = axis(n);
-        let f = |x: f64| 0.3 - 1.2 * x + 0.7 * x * x + 2.1 * x * x * x;
-        let df = |x: f64| -1.2 + 1.4 * x + 6.3 * x * x;
-        for i in 0..n {
-            let d: f64 = (0..n).map(|c| op.m[i * n + c] * f(xs[c])).sum();
-            assert!((d - df(xs[i])).abs() < 1e-12, "{i}: {d} {}", df(xs[i]));
-        }
-    }
-
-    /// 双 3 次の多項式は補間で厳密に再現する（格子点の間・格子の外の延長でも）
-    #[test]
-    fn eval_exact_for_bicubic() {
-        let (nx, ny) = (6, 5);
-        let g = |x: f64, y: f64| {
-            C64::new(
-                1.0 + x - 0.5 * y + 0.3 * x * y * y + 0.8 * x * x * x * y,
-                0.2 * y * y * y - x * x,
-            )
-        };
-        let (ax, ay) = (axis(nx), axis(ny));
-        let mut f = Vec::new();
-        for &y in &ay {
-            for &x in &ax {
-                f.push([g(x, y); NV]);
-            }
-        }
-        let (hx, hy) = (2.0 / (nx - 1) as f64, 2.0 / (ny - 1) as f64);
-        let (sx, sy) = (SlopeOp::new(nx, hx), SlopeOp::new(ny, hy));
-        let fy = sy.along_y(&f, nx, ny);
-        let pg = PolGrid {
-            fx: sx.along_x(&f, nx, ny),
-            fxy: sx.along_x(&fy, nx, ny),
-            fy,
-            f: Grid2::new(ax, ay, f),
-            missing: vec![],
-            bad: vec![false; nx * ny],
-        };
-        for &(x, y) in &[
-            (0.13, -0.77),
-            (-0.99, 0.5),
-            (1.0, 1.0),
-            (0.0, 0.0),
-            (1.02, -1.01),
-        ] {
-            let v = pg.eval(x, y).unwrap()[3];
-            assert!((v - g(x, y)).norm() < 1e-12, "({x}, {y}): {v} {}", g(x, y));
-        }
-    }
-
-    #[test]
-    fn fill_nearest_picks_closest() {
-        let (nx, ny) = (4, 4);
-        let mut v = vec![[C64::new(0.0, 0.0); NV]; 16];
-        let mut good = vec![false; 16];
-        v[5][0] = C64::new(1.0, 0.0);
-        good[5] = true;
-        v[15][0] = C64::new(2.0, 0.0);
-        good[15] = true;
-        fill_nearest(&mut v, &good, nx, ny);
-        assert_eq!(v[0][0].re, 1.0);
-        assert_eq!(v[14][0].re, 2.0);
-        assert_eq!(v[10][0].re, 1.0); // (2, 2) は 5 にも 15 にも距離² 2 → 添字の小さい 5
     }
 }

@@ -54,7 +54,8 @@ pub fn zern_nm(kind: ZernKind, nterms: usize) -> Vec<(usize, usize, bool)> {
     out
 }
 
-pub(super) fn fact(n: usize) -> f64 {
+#[doc(hidden)]
+pub fn fact(n: usize) -> f64 {
     (1..=n).map(|v| v as f64).product()
 }
 
@@ -66,6 +67,12 @@ fn radial_coef(n: usize, m: usize) -> Vec<f64> {
             sgn * fact(n - k) / (fact(k) * fact((n + m) / 2 - k) * fact((n - m) / 2 - k))
         })
         .collect()
+}
+
+/// 試験用: 区間 [a, b] の Gauss–Legendre の点と重み（core の opd::gauss_legendre と名前が重ならないように別の名前）
+#[doc(hidden)]
+pub fn gauss_legendre_ab(n: usize, a: f64, b: f64) -> (Vec<f64>, Vec<f64>) {
+    gauss_legendre(n, a, b)
 }
 
 /// [a, b] の Gauss–Legendre の点と重み（n 点、次数 2n − 1 までの多項式で厳密）
@@ -323,7 +330,8 @@ const ZCH: usize = 256;
 /// (s0 + s1) + (s2 + s3) で足す（和の順は列の組の大きさや CPU によらず同じ）。列の組（TU 列 × TW 列）ごとに
 /// 足すので、読み込み 1 回あたりの積和が多い
 #[inline(always)]
-pub(super) fn gram_tiles<const TU: usize, const TW: usize>(
+#[doc(hidden)]
+pub fn gram_tiles<const TU: usize, const TW: usize>(
     a: &[f64],
     ld: usize,
     np: usize,
@@ -371,7 +379,8 @@ pub(super) fn gram_tiles<const TU: usize, const TW: usize>(
 /// [`gram_tiles`]。x86_64 で AVX があれば、同じ関数を AVX を使ってよいとしてコンパイルしたもの（4 列 × 2 列の組。
 /// コンパイラが 256 ビットのレジスタに並べる。wasm の simd128 はビルドの設定で同じく並ぶ）。積と和は別の命令で
 /// 順も同じなので、値はどれでも同じ
-pub(super) fn gram_block(a: &[f64], ld: usize, np: usize, n: usize, g: &mut [f64]) {
+#[doc(hidden)]
+pub fn gram_block(a: &[f64], ld: usize, np: usize, n: usize, g: &mut [f64]) {
     #[cfg(target_arch = "x86_64")]
     {
         if std::arch::is_x86_feature_detected!("avx") {
@@ -715,66 +724,4 @@ fn zern_points(
         }
     }
     Ok((qx, qy, v))
-}
-
-#[cfg(test)]
-mod annular_tests {
-    use super::*;
-
-    /// 遮蔽比 0 の円環の項は Standard と同じ
-    #[test]
-    fn annular_zero_is_standard() {
-        let nm = zern_nm(ZernKind::Standard, 66);
-        let (a, b) = (
-            ZernBasis::annular(&nm, 0.0),
-            ZernBasis::new(ZernKind::Standard, &nm),
-        );
-        let (mut va, mut vb) = (vec![0.0; nm.len()], vec![0.0; nm.len()]);
-        for &(x, y) in &[(0.1, 0.2), (-0.5, 0.3), (0.7, -0.6), (0.0, 1.0)] {
-            a.eval(x, y, &mut va, 1);
-            b.eval(x, y, &mut vb, 1);
-            for (p, q) in va.iter().zip(&vb) {
-                assert!((p - q).abs() < 1e-9 * q.abs().max(1.0), "{p} vs {q}");
-            }
-        }
-    }
-
-    /// 円環の上で正規直交（面積で平均した積が単位行列）。極座標の格子で積分する
-    #[test]
-    fn annular_is_orthonormal() {
-        let eps = 0.4;
-        let nm = zern_nm(ZernKind::Annular, 45);
-        let b = ZernBasis::annular(&nm, eps);
-        let n = nm.len();
-        let (x, w) = gauss_legendre(40, eps, 1.0);
-        let nt = 96;
-        let mut g = vec![0.0; n * n];
-        let mut v = vec![0.0; n];
-        for (&r, &wr) in x.iter().zip(&w) {
-            for k in 0..nt {
-                let t = 2.0 * std::f64::consts::PI * k as f64 / nt as f64;
-                b.eval(r * t.cos(), r * t.sin(), &mut v, 1);
-                let a = wr * r * 2.0 * std::f64::consts::PI / nt as f64;
-                for i in 0..n {
-                    for j in 0..n {
-                        g[i * n + j] += a * v[i] * v[j];
-                    }
-                }
-            }
-        }
-        let area = std::f64::consts::PI * (1.0 - eps * eps);
-        for i in 0..n {
-            for j in 0..n {
-                let e = if i == j { 1.0 } else { 0.0 };
-                assert!(
-                    (g[i * n + j] / area - e).abs() < 1e-9,
-                    "{i} {j} {}",
-                    g[i * n + j] / area
-                );
-            }
-        }
-        // 動径は r = 1 で正（Standard と同じ向き）
-        b.eval(0.0, 1.0, &mut v, 1);
-        assert!(v[3] > 0.0 && v[10] > 0.0);
-    }
 }

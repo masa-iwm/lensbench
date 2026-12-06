@@ -1,0 +1,148 @@
+//! `lensbench_analysis::figure::overlay` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
+
+use lensbench_analysis::figure::overlay::Overlay;
+use lensbench_analysis::figure::{Figure, Image, Layer, Row, Series, Stroke, Text};
+
+use lensbench_analysis::figure::overlay::*;
+use lensbench_analysis::figure::{Axis, Colormap, FigureCx, Panel, Tone, View};
+
+fn fig(curves: &[(&str, Stroke)]) -> Figure {
+    let mut p = Panel::new(Axis::new(Text::raw("x")), Axis::new(Text::raw("y")));
+    for (n, s) in curves {
+        p.series
+            .push(Series::xy(Text::raw(*n), Tone::Field(1), &[0.0, 1.0], &[1.0, 0.5]).stroke(*s));
+    }
+    Figure::new(Text::raw("t"), &FigureCx::default(), vec![View::single(p)])
+}
+
+#[test]
+fn other_overlays_matching_curves_only() {
+    let a = fig(&[("F1", Stroke::Solid), ("F1", Stroke::Dashed)]);
+    let b = fig(&[
+        ("F1", Stroke::Solid),
+        ("F1", Stroke::Dashed),
+        ("F2", Stroke::Solid),
+    ]);
+    let o = a.overlay(&b, &Overlay::Other(Text::raw("B")));
+    let s = &o.views[0].panels[0].series;
+    assert_eq!(s.len(), 4);
+    assert_eq!(s[2].layer, Layer::Other);
+    assert_eq!(s[2].stroke, Stroke::Dotted);
+    assert_eq!(s[3].stroke, Stroke::DashDot);
+    assert_eq!(s[2].name.english(), "F1 — B");
+    assert_eq!(o.notes.len(), 1, "{:?}", o.notes);
+    assert!(o.notes[0].english().starts_with("1 curves of B"));
+    // 前の結果は全部を点線で
+    let p = a.overlay(&b, &Overlay::Prev);
+    let s = &p.views[0].panels[0].series;
+    assert_eq!(s.len(), 5);
+    assert!(s[2..]
+        .iter()
+        .all(|x| x.layer == Layer::Prev && x.stroke == Stroke::Dotted && !x.legend));
+    // 見方の数が違えば重ねない
+    let mut c = b.clone();
+    c.views.push(View::default());
+    let o = a.overlay(&c, &Overlay::Other(Text::raw("B")));
+    assert_eq!(o.views[0].panels[0].series.len(), 2);
+    assert_eq!(o.notes.len(), 1);
+}
+
+#[test]
+fn other_widens_fixed_axes_and_notes_different_fields() {
+    let mut a = fig(&[("F1", Stroke::Solid)]);
+    a.views[0].panels[0].y.range = Some([0.0, 1.0]);
+    a.fields = vec![[0.0, 0.0], [0.0, 10.0]];
+    let mut b = fig(&[("F1", Stroke::Solid)]);
+    b.views[0].panels[0].series[0].points[0][1] = 1.5;
+    b.fields = vec![[0.0, 0.0], [0.0, 12.0]];
+    let o = a.overlay(&b, &Overlay::Other(Text::raw("B")));
+    assert_eq!(o.views[0].panels[0].y.range, Some([0.0, 1.5]));
+    assert!(
+        o.notes
+            .iter()
+            .any(|n| n.english().contains("different fields")),
+        "{:?}",
+        o.notes
+    );
+    // 前の結果は軸を変えない（範囲の外は切る）
+    let p = a.overlay(&b, &Overlay::Prev);
+    assert_eq!(p.views[0].panels[0].y.range, Some([0.0, 1.0]));
+}
+
+fn map(values: Vec<f64>, w: usize) -> Figure {
+    let h = values.len() / w;
+    let x: Vec<f64> = (0..w).map(|i| i as f64).collect();
+    let y: Vec<f64> = (0..h).map(|i| i as f64).collect();
+    let rows: Vec<Vec<f64>> = values.chunks(w).map(|r| r.to_vec()).collect();
+    let im = Image::from_rows(&x, &y, &rows)
+        .unwrap()
+        .auto(Colormap::CoolWarm, Text::raw("W"));
+    let p = Panel::image(Axis::new(Text::raw("x")), Axis::new(Text::raw("y")), im);
+    Figure::new(Text::raw("t"), &FigureCx::default(), vec![View::single(p)])
+}
+
+#[test]
+fn other_adds_partner_and_difference_maps() {
+    let a = map(vec![0.0, 0.5, 1.0, f64::NAN], 2);
+    let b = map(vec![0.25, 0.5, -1.0, 2.0], 2);
+    let o = a.overlay(&b, &Overlay::Other(Text::raw("B")));
+    assert_eq!(o.views.len(), 3);
+    assert_eq!(o.views[0].label.english(), "This document");
+    assert_eq!(o.views[1].label.english(), "B");
+    assert_eq!(o.views[2].label.english(), "Difference from B");
+    let im = |k: usize| o.views[k].panels[0].image.clone().unwrap();
+    // 今と相手は同じ色の範囲
+    assert_eq!(im(0).range, im(1).range);
+    assert_eq!(im(0).range, [-2.0, 2.0]);
+    // 差は今 − 相手（同じ画素の並び）
+    let d = im(2);
+    let (ia, ib) = (im(0), im(1));
+    for k in 0..4 {
+        let want = ia.values[k] - ib.values[k];
+        assert!(
+            (d.values[k] - want).abs() < 1e-15 || (want.is_nan() && d.values[k].is_nan()),
+            "{k}"
+        );
+    }
+    assert_eq!(d.value.english(), "Δ W");
+    // 格子が違えば差は出さず理由を出す
+    let c = map(vec![0.0; 6], 3);
+    let o = a.overlay(&c, &Overlay::Other(Text::raw("B")));
+    assert!(o.views[2].panels[0].image.is_none());
+    assert!(o.views[2].notes[0].english().contains("grids differ"));
+    // 前の結果は色の図に何もしない
+    assert_eq!(a.overlay(&b, &Overlay::Prev).views.len(), 1);
+}
+
+#[test]
+fn other_adds_table_columns() {
+    let rows = |v: &[(&str, &str)]| {
+        Panel::rows(
+            v.iter()
+                .map(|(l, x)| Row::new(Text::raw(*l), Text::raw(*x)))
+                .collect(),
+        )
+    };
+    let f = |p: Panel| Figure::new(Text::raw("t"), &FigureCx::default(), vec![View::single(p)]);
+    let a = f(rows(&[
+        ("EFL", "50.000 mm"),
+        ("F/#", "2.8"),
+        ("Glass", "N-BK7"),
+    ]));
+    let b = f(rows(&[("EFL", "49.250 mm"), ("Glass", "N-SF6")]));
+    let o = a.overlay(&b, &Overlay::Other(Text::raw("B")));
+    let p = &o.views[0].panels[0];
+    let more = |k: usize| {
+        p.table[k]
+            .more
+            .iter()
+            .map(Text::english)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(more(0), ["49.250 mm", "+0.750 mm"]);
+    assert_eq!(more(1), ["—", "—"]);
+    assert_eq!(more(2), ["N-SF6", "—"]);
+    assert_eq!(p.head.len(), 4);
+    assert_eq!(text_diff("1.5e-3", "1.0e-3").as_deref(), Some("+5.0e-4"));
+    assert_eq!(text_diff("1 mm", "2 µm"), None);
+}

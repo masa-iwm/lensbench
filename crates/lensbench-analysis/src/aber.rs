@@ -255,14 +255,3 @@ fn paraxial_diopters(s: &System, w: usize) -> Result<f64> {
     }
     Ok(d)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fan_points_are_symmetric() {
-        assert_eq!(fan_points(2), vec![-1.0, -0.5, 0.0, 0.5, 1.0]);
-        assert_eq!(fan_points(0), vec![-1.0, 0.0, 1.0]);
-    }
-}
