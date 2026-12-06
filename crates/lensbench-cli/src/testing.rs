@@ -6,7 +6,7 @@ pub use crate::help_json::{help_json, wants as wants_help_json};
 pub use crate::run::split_command;
 pub use crate::text_out::fmt_f64;
 
-/// [`crate::cli_command`]（登録簿の解析も足した `lensbench` の定義）
+/// 本体の `cli_command`（登録簿の解析も足した `lensbench` の定義）
 pub fn cli_command() -> clap::Command {
     crate::cli_command()
 }
