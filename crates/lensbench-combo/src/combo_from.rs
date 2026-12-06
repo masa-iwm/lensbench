@@ -130,6 +130,12 @@ fn load_each_config(
     let n = lensbench_formats::zmx::parse_text(&txt)
         .map_err(load_err)?
         .configurations();
+    // 構成をまとめて 1 回で読む（構成ごとに読むと文の解析を構成の数だけ繰り返す）。読めない構成があれば、どれかを
+    // 1 つずつ読んで確かめる
+    let all: Vec<usize> = (1..=n).collect();
+    if let Ok(v) = lensbench_formats::zmx::load_configs_text(&txt, f, lo, &all) {
+        return Ok(v);
+    }
     (1..=n)
         .map(|k| {
             lensbench_formats::zmx::load_configs_text(&txt, f, lo, &[k])
@@ -228,12 +234,24 @@ impl Combo {
                 .map(|n| Some(n.to_string()))
                 .collect()
         };
+        // 構成ごとの展開で同じ .zmx の同じ構成を読み直さない（多重構成の .zmx は構成の数の 2 乗の読み直しになっていた）
+        let cache = lensbench_project::SourceCache::default();
+        if cfgs.len() > 1 {
+            // 構成ごとの系はもう読んである（[`load_each_config`]、同じ構成・同じガラスのフォルダ）
+            for (k, sk) in cfgs.iter().enumerate() {
+                cache.put_file(f, k + 1, sk);
+            }
+        }
+        let opts = lensbench_project::ExpandOpts {
+            cache: Some(&cache),
+            ..Default::default()
+        };
         for (sk, n) in cfgs.iter().zip(&names) {
             let qk = match n {
                 Some(n) => q.with_state(n)?,
                 None => q.clone(),
             };
-            let t = lensbench_project::expand(&qk, &env, &Default::default())
+            let t = lensbench_project::expand(&qk, &env, &opts)
                 .map_err(|e| e.to_string())?
                 .system;
             lensbench_project::same_system(sk, &t).map_err(|e| match n {

@@ -621,7 +621,7 @@ fn scene(
         .map(|&(g, a, b)| {
             // ソルブ・ピックアップで決まる寸法は系の今の値に「S」・「P」（レンズデータの表の印と同じ）
             let solved = super::SolvedGap::find(&view.solved, g);
-            let val = solved.map_or_else(|| gap_get(combo, g).unwrap_or(0.0), |x| x.value);
+            let val = solved.map_or(super::solved_gap::gap_in(combo, &chain, g), |x| x.value);
             let sel = view.dim == Some(g);
             let col = if sel { accent } else { weak };
             let num = fmt_num((val * 1e3).round() / 1e3);

@@ -299,8 +299,9 @@ impl ComboHist {
     }
 
     /// まだ serve に積んでいない変更がある（段・段にしていない変更）
-    pub(super) fn unsent(&self, cur: &Combo) -> bool {
-        !self.hist.is_empty(true) || self.pending(cur)
+    /// 画面ごとに何度も読むので、組合せの版 rev で段の後に変わっていないと分かれば丸ごと比べない
+    pub(super) fn unsent(&self, cur: &Combo, rev: u64) -> bool {
+        !self.hist.is_empty(true) || (self.last_at.get() != Some(rev) && self.pending(cur))
     }
 }
 
@@ -540,8 +541,8 @@ impl Core {
     fn serve_list(&self, back: bool) -> &[Step] {
         let ok = self.serve_doc()
             && (back
-                || !self.d.combo_hist.unsent(&self.d.doc.combo)
-                    && self.d.loc.built_combo.get() == Some(&self.d.doc.combo));
+                || !self.d.combo_hist.unsent(&self.d.doc.combo, self.d.doc.rev)
+                    && self.d.loc.built_combo.same(&self.d.doc));
         if ok {
             self.d.serve_hist.list(back)
         } else {

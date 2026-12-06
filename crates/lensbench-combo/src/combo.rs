@@ -1061,11 +1061,12 @@ impl Combo {
 
     /// 前に絞りを置くか（絞りの要素が分岐の先にも無いとき）
     pub fn lead_stop(&self) -> bool {
-        !self
-            .all()
-            .iter()
-            .any(|l| self.get(l).is_some_and(Pick::is_stop))
-            && self.stop_face().is_none()
+        // 絞りの要素も、絞りにした面（[`Combo::stop_face`]）も無い。経路を作るたびに呼ぶので木を 1 回だけ回す
+        let mut any = false;
+        self.each_pick(&mut |p| {
+            any |= p.is_stop() || p.ops.iter().any(|o| o.stop_index().is_some());
+        });
+        !any
     }
 
     /// 絞りにした要素の面（要素の場所、要素の面の番号）

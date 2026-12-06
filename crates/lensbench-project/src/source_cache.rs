@@ -43,6 +43,15 @@ impl SourceCache {
         self.files.lock_ok().len()
     }
 
+    /// .zmx の構成 cfg を読んだ系 s を覚えさせる（呼び手がもう読んだ系。展開がそのファイルのその構成を読み直さない）。
+    /// 読み方は展開と同じ（構成と、環境のガラスのフォルダ）であること
+    pub fn put_file(&self, path: &std::path::Path, cfg: usize, s: &System) {
+        let file = lensbench_core::vfs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        if let Ok(st) = lensbench_core::vfs::stamp(path) {
+            self.files.lock_ok().insert((file, cfg), (st, s.clone()));
+        }
+    }
+
     /// 環境（ガラスのフォルダ・レンズカタログなど）を表す文字列 key が前と違えば、覚えたものを捨てる。
     /// 環境を変えうる呼び手（[`crate::open::Source`]）が展開の前に呼ぶ
     pub fn scope(&self, key: &str) {

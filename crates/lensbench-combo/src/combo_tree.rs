@@ -190,6 +190,21 @@ impl Combo {
         self.list_at_mut(prefix)?.get_mut(*last)
     }
 
+    /// 全部の要素を [`Combo::all`] と同じ順に（場所を作らない。毎フレーム読む所で使う）
+    pub fn each_pick<'a>(&'a self, f: &mut impl FnMut(&'a Pick)) {
+        fn go<'a>(list: &'a [Pick], f: &mut impl FnMut(&'a Pick)) {
+            for p in list {
+                f(p);
+                if p.is_branched() {
+                    for b in &p.ports {
+                        go(&b.picks, f);
+                    }
+                }
+            }
+        }
+        go(&self.picks, f);
+    }
+
     /// 全部の要素の場所（木を深さ優先で。BS の後に口 B・C・D の先）
     pub fn all(&self) -> Vec<Loc> {
         fn go(list: &[Pick], prefix: &[usize], out: &mut Vec<Loc>) {

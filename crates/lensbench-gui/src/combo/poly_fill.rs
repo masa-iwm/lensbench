@@ -9,10 +9,42 @@ pub(crate) fn filled(poly: &[Pos2], color: Color32) -> Shape {
     for &p in poly {
         mesh.colored_vertex(p, color);
     }
-    for [a, b, c] in triangulate(poly) {
+    for &[a, b, c] in triangulate_cached(poly).iter() {
         mesh.add_triangle(a as u32, b as u32, c as u32);
     }
     Shape::mesh(mesh)
+}
+
+/// 前のフレームと同じ点の多角形は分け方を覚えておく（耳切りは点の数の 2 乗。数百の要素の図では毎フレームの
+/// 3 割近くを占めていた）。覚える数が増えすぎたら（図を動かしている間など）捨てる
+fn triangulate_cached(poly: &[Pos2]) -> std::rc::Rc<Vec<[usize; 3]>> {
+    thread_local! {
+        static MEMO: std::cell::RefCell<std::collections::HashMap<u64, std::rc::Rc<Vec<[usize; 3]>>>> =
+            Default::default();
+    }
+    // 点の座標のビットの FNV-1a（SipHash は数百の多角形で目立った）。点の数も混ぜる
+    let mut key = 0xcbf2_9ce4_8422_2325_u64 ^ poly.len() as u64;
+    for p in poly {
+        for b in [p.x.to_bits(), p.y.to_bits()] {
+            key = (key ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    MEMO.with(|m| {
+        let mut m = m.borrow_mut();
+        // 万一ほかの多角形と重なっても、点の番号が範囲を越える分け方は使わない
+        if let Some(t) = m
+            .get(&key)
+            .filter(|t| t.iter().flatten().all(|&i| i < poly.len()))
+        {
+            return t.clone();
+        }
+        if m.len() >= 4096 {
+            m.clear();
+        }
+        let t = std::rc::Rc::new(triangulate(poly));
+        m.insert(key, t.clone());
+        t
+    })
 }
 
 fn cross(o: Pos2, a: Pos2, b: Pos2) -> f32 {

@@ -77,3 +77,17 @@ impl super::View {
         (self.zoom_log, self.pan)
     }
 }
+
+/// 寸法 g の今の値（[`super::gap_get`] と同じ。経路 chain は呼び手が作ったもの: 寸法ごとに経路を作り直すと要素の数の
+/// 2 乗になり、数百の要素の図で毎フレーム目立った）。無ければ 0
+pub(super) fn gap_in(c: &super::Combo, chain: &[crate::combo_tree::Step], g: usize) -> f64 {
+    let v = if g == super::STOP_GAP {
+        Some(c.stop_gap)
+    } else {
+        chain
+            .get(g)
+            .and_then(|s| s.after.as_ref())
+            .and_then(|x| c.gap_val(x))
+    };
+    v.unwrap_or(0.0)
+}

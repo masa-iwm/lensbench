@@ -24,6 +24,13 @@ pub(super) fn config_table(
     let mut rows: Vec<Row> = Vec::new();
     // 別の行からのピックアップ（先の行の鍵, ピックアップ, 元の行の鍵）。表の行ができてから元の行のパラメータにする
     let mut cross: Vec<(Key, ConfigPick, Key)> = Vec::new();
+    // 行の鍵 → rows の番号と、.zmx の行の鍵 → 行の番号（1 始まり）。表の値ごとに探すと行の数 × 値の数になる
+    // （面ごとに行のある多重構成の .zmx で目立った）
+    let mut at: HashMap<Key, usize> = HashMap::new();
+    let mut row_no: HashMap<&Key, usize> = HashMap::new();
+    for (i, k) in raw.mce_rows.iter().enumerate() {
+        row_no.entry(k).or_insert(i + 1);
+    }
     for (op, p1, c, v, rest) in &raw.mce {
         let parm = if op == "PRAM" || op.starts_with("PSP") {
             rest.get(1)
@@ -32,16 +39,10 @@ pub(super) fn config_table(
         } else {
             0
         };
-        let i = match rows
-            .iter()
-            .position(|r| r.0 == *op && r.1 == *p1 && r.2 == parm)
-        {
-            Some(i) => i,
-            None => {
-                rows.push((op.clone(), *p1, parm, vec![None; n], Vec::new()));
-                rows.len() - 1
-            }
-        };
+        let i = *at.entry((op.clone(), *p1, parm)).or_insert_with(|| {
+            rows.push((op.clone(), *p1, parm, vec![None; n], Vec::new()));
+            rows.len() - 1
+        });
         if (1..=n as i64).contains(c) {
             rows[i].3[*c as usize - 1] = Some(v.clone());
             rows[i].4.retain(|q| q.k != *c as usize);
@@ -54,7 +55,7 @@ pub(super) fn config_table(
                 .and_then(|r| raw.mce_rows.get(r.wrapping_sub(1)))
                 .filter(|k| **k != own)
                 .cloned();
-            let own_no = raw.mce_rows.iter().position(|k| *k == own).map(|i| i + 1);
+            let own_no = row_no.get(&own).copied();
             // 元の構成は種類の欄（元の構成 + 1）で決まる（元の構成の欄より種類が勝つ、OpticStudio 2026 R1.01）
             let kind = rest
                 .first()

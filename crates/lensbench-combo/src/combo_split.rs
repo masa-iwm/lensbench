@@ -110,10 +110,14 @@ fn finish(
     }
     let q = lensbench_project::Project::from_json(&c.project().to_string()).ok()?;
     let env = lensbench_project::Env::in_dir(base, glass_dirs, None);
+    // 構成ごとの展開で同じファイルを読み直さない（多重構成で構成の数の 2 乗になっていた）
+    let cache = lensbench_project::SourceCache::default();
+    let opts = lensbench_project::ExpandOpts {
+        cache: Some(&cache),
+        ..Default::default()
+    };
     let same = |q: &lensbench_project::Project, s: &System| -> Option<()> {
-        let t = lensbench_project::expand(q, &env, &Default::default())
-            .ok()?
-            .system;
+        let t = lensbench_project::expand(q, &env, &opts).ok()?.system;
         // 往路を戻る鏡にまとめた戻りの面の名前（コメント）は展開が付ける（.zmx の名前は比べない）
         let mut s = s.clone();
         if !loose.is_empty() {
