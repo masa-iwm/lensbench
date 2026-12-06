@@ -748,17 +748,27 @@ impl Core {
 
     /// 解析パネルを計算する（スポットの図なら光線も追跡する）
     fn run(&mut self, id: u64, cfg: &AnaCfg) {
+        self.run_with(id, cfg, false);
+    }
+
+    /// 解析パネルを計算する。coarse なら操作中の下書きとして格子を粗くする（[`timing::coarse_args`]）
+    fn run_with(&mut self, id: u64, cfg: &AnaCfg, coarse: bool) {
         if self.d.sys.summary.is_none() {
             return;
         }
         match Self::analysis_params(cfg, self.cutoff()) {
             Ok(mut p) => {
-                let args = p.as_object_mut().map(std::mem::take).unwrap_or_default();
+                let mut args = p.as_object_mut().map(std::mem::take).unwrap_or_default();
+                let coarse = coarse
+                    && timing::coarse_args(&cfg.cmd, &args).is_some_and(|a| {
+                        args = a;
+                        true
+                    });
                 let mut r = AnalyzeReq::new(cfg.cmd.clone(), args);
                 r.args.remove("cmd");
                 self.call(Tag::Analyze(id), Call::Analyze(Box::new(r)));
                 // 下の行は操作の結果だけ。計算中は要求の数を横に出す
-                self.ana_sent(id);
+                self.ana_sent(id, coarse);
             }
             Err(e) => {
                 self.d.results.entry(id).or_default().error = Some(e.clone());

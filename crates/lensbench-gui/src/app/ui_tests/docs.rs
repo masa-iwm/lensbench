@@ -647,11 +647,27 @@ fn light_analyses_run_while_moving() {
             })
             .collect()
     };
+    // 重い FFT 系の解析は粗い格子で回る（下の試験）
+    let fft: Vec<u64> = (app.analyses().into_iter())
+        .filter(|(id, c)| {
+            *id != ids[0]
+                && super::super::timing::coarse_args(&c.cmd, &Default::default()).is_some()
+        })
+        .map(|x| x.0)
+        .collect();
+    assert!(fft.len() < ids.len() - 1, "{ids:?} {fft:?}");
     app.c.d.sys_gen += 1;
     app.run_light(false);
-    assert_eq!(sent(&app.c.fx.take()), vec![ids[0]]);
+    let mut want = vec![ids[0]];
+    want.extend(&fft);
+    let mut got = sent(&app.c.fx.take());
+    got.sort();
+    want.sort();
+    assert_eq!(got, want);
     // 同じ系では 2 度回さない
-    app.c.d.results.get_mut(&ids[0]).unwrap().inflight = 0;
+    for id in &want {
+        app.c.d.results.get_mut(id).unwrap().inflight = 0;
+    }
     app.run_light(false);
     assert!(sent(&app.c.fx.take()).is_empty());
     // 止まったら残り（重いもの）だけ
@@ -664,6 +680,62 @@ fn light_analyses_run_while_moving() {
     for id in &ids {
         app.c.d.results.get_mut(id).unwrap().inflight = 0;
     }
+}
+
+/// 操作中の重い FFT 系の解析は粗い格子の下書きを先に出し、止まってから本来の格子の結果に置き換える。下書きの間も
+/// 前の結果（変更前の本来の結果）を残す
+#[test]
+fn heavy_fft_analyses_show_a_coarse_grid_first() {
+    let _g = serial();
+    let mut h = harness(a0());
+    h.state_mut().update(Msg::SetParam("1.t".into(), 2.5));
+    settle(&mut h);
+    let app = h.state_mut();
+    let (mtf, _) = (app.analyses().into_iter())
+        .find(|(_, c)| c.cmd == "mtf")
+        .expect("mtf panel");
+    // ほかは軽い、MTF は重い（500 ms）ことにする
+    for (id, r) in app.c.d.results.iter_mut() {
+        r.ms = if *id == mtf { 500.0 } else { 1.0 };
+    }
+    let full = app.c.d.results[&mtf].value.clone().unwrap();
+    let full_params = app.c.d.results[&mtf].params.clone();
+    // 組合せを動かしている間（系の世代が進んだ）
+    app.c.d.sys_gen += 1;
+    app.run_light(false);
+    let fx = app.c.fx.take();
+    let n = fx.iter().find_map(|e| match e {
+        msg::Effect::Calc {
+            tag: Tag::Analyze(x),
+            calls: msg::Calls::One(Call::Analyze(r)),
+            ..
+        } if x == &mtf => Some(r.args.get("n").cloned()),
+        _ => None,
+    });
+    assert_eq!(n, Some(Some(serde_json::json!(64))));
+    for e in fx {
+        app.c.fx.push(e);
+    }
+    settle(&mut h);
+    let r = &h.state().c.d.results[&mtf];
+    assert!(r.coarse.shown.is_some(), "{}", h.state().test_state());
+    assert_eq!(r.ms, 500.0, "the coarse time is not the panel's time");
+    assert_ne!(r.value.as_ref(), Some(&full), "the coarse result is shown");
+    assert_eq!(
+        r.prev.as_ref(),
+        Some(&full),
+        "the full result stays as the previous one"
+    );
+    assert_eq!(r.params, full_params);
+    assert!(super::super::timing::result_line(r).contains("Coarse"));
+    // 止まったら本来の格子で回し直し、下書きの印は消える
+    h.state_mut().run_rest(false);
+    settle(&mut h);
+    let r = &h.state().c.d.results[&mtf];
+    assert!(r.coarse.shown.is_none());
+    assert_eq!(r.value.as_ref(), Some(&full));
+    assert_eq!(r.prev.as_ref(), Some(&full));
+    assert!(r.ms < 500.0);
 }
 
 /// 計測の表示: 系を変えてから届いた結果は、変更から結果までの時間を持つ

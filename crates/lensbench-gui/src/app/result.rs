@@ -38,13 +38,16 @@ pub(super) struct AnaRes {
     pub(super) latency: Option<f64>,
     /// 最後に結果が来た時刻
     pub(super) done_at: Option<web_time::Instant>,
+    /// 操作中の粗い格子の下書き（[`super::timing::Coarse`]）
+    pub(super) coarse: super::timing::Coarse,
 }
 
 impl Core {
     /// 解析を頼んだ（返事が来るまで「計算中」）
-    pub(super) fn ana_sent(&mut self, id: u64) {
+    pub(super) fn ana_sent(&mut self, id: u64, coarse: bool) {
         let edited = self.d.tm.edited_at;
         let r = self.d.results.entry(id).or_default();
+        r.coarse.sent(coarse);
         if r.inflight == 0 {
             r.since = Some(web_time::Instant::now());
         }
@@ -58,6 +61,7 @@ impl Core {
     /// 解析の返事が来た（捨てられた分も）
     pub(super) fn ana_back(&mut self, id: u64) {
         if let Some(r) = self.d.results.get_mut(&id) {
+            r.coarse.back();
             r.inflight = r.inflight.saturating_sub(1);
             if r.inflight == 0 {
                 r.since = None;
@@ -136,9 +140,15 @@ impl Core {
                 ui.set_opacity(0.45);
             }
         }
-        if self.s.show_timing && r.value.is_some() && r.cmd == cfg.cmd {
-            let t = super::timing::result_line(r);
-            ui.label(RichText::new(t).small().color(weak));
+        if r.value.is_some() && r.cmd == cfg.cmd {
+            if r.coarse.shown.is_some() {
+                let t = tr("Coarse grid while editing (the full result follows)");
+                ui.label(RichText::new(t).small().color(weak));
+            }
+            if self.s.show_timing {
+                let t = super::timing::result_line(r);
+                ui.label(RichText::new(t).small().color(weak));
+            }
         }
         // 別の解析に切り替えた直後は、前の解析の結果を出さずに計算中だけ（種類の違う表・図は紛れる）
         let Some(v) = r.value.as_ref().filter(|_| r.cmd == cfg.cmd) else {

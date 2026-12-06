@@ -2393,4 +2393,6 @@ Show timings	計測を表示
 Show the time to build one frame in the status bar, and on each analysis the computation time and the time from the last change to its result	下の行に 1 フレームを組む時間を、解析のパネルに計算の時間と、最後の変更から結果までの時間を出します
 Computed in {} ms, {} ms after the change	計算 {} ms、変更から {} ms
 Computed in {} ms	計算 {} ms
+Coarse grid in {} ms	粗いグリッドで {} ms
+Coarse grid while editing (the full result follows)	操作中は粗いグリッドの下書き（止まると本来の結果に置き換わる）
 {} ms/frame	{} ms/フレーム

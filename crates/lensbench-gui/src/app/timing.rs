@@ -1,7 +1,8 @@
 //! 操作中の解析の回し方と計測の表示。組合せを動かしている間、前回の計算が軽かった解析（[`LIGHT_MS`] 以下）は
 //! 待たずに回し、重い解析は止まってから（[`SETTLE`]）回す。新しい系の要求は回っている古い解析を中断する
 //! （[`crate::worker::Worker::drop_queued`]）。設定の「計測を表示」で、1 フレームの時間（画面を組む時間）と、
-//! 値を変えてから各解析の結果までの時間を出す
+//! 値を変えてから各解析の結果までの時間を出す。前回の計算が重かった FFT 系の解析は、操作中は粗い格子（[`coarse_args`]）
+//! で先に回して下書きとして出し、止まってから本来の格子の結果に置き換える
 
 use super::*;
 
@@ -18,6 +19,55 @@ pub(super) struct DocTiming {
     pub(super) edited_at: Option<web_time::Instant>,
     /// 操作中に先に回した軽い解析（系の世代と、パネルの番号）
     light: (u64, Vec<u64>),
+    /// 操作中に粗い格子で回した重い解析（系の世代と、パネルの番号。止まってから本来の格子で回す）
+    coarse: (u64, Vec<u64>),
+}
+
+/// 粗い格子の下書きの印（解析パネルの結果 [`AnaRes`] ごと）
+#[derive(Default)]
+pub(super) struct Coarse {
+    /// 返事を待っている解析の要求が粗い格子か（頼んだ順。worker は順に返す）
+    queue: std::collections::VecDeque<bool>,
+    /// いま届いた返事が粗い格子か（[`Core::ana_back`] が取り出し、take が読む）
+    pub(super) arriving: bool,
+    /// 出している結果が粗い格子の下書きなら、その計算の時間 [ms]
+    pub(super) shown: Option<f64>,
+}
+
+impl Coarse {
+    pub(super) fn sent(&mut self, coarse: bool) {
+        self.queue.push_back(coarse);
+    }
+
+    pub(super) fn back(&mut self) {
+        self.arriving = self.queue.pop_front().unwrap_or(false);
+    }
+}
+
+/// 粗い格子の上限（瞳・像の格子の一辺、重なりの積分の点 n）
+const COARSE_GRID: u64 = 64;
+
+/// 操作中の下書き用に格子を粗くした引数（FFT 系の解析だけ。ほかは None）。指定がないか上限より大きい格子の
+/// 引数を [`COARSE_GRID`] にする。像の格子は既定の間隔のまま狭くなる（下書きは中心の形を見る用）
+pub(super) fn coarse_args(cmd: &str, args: &Map<String, Value>) -> Option<Map<String, Value>> {
+    let keys: &[&str] = match cmd {
+        "mtf" => &["n"],
+        "mtf-field" | "mtf-focus" | "mtf-map" => &["n", "pupil", "image"],
+        "psf" => &["pupil"],
+        "encircled" | "line-spread" => &["pupil", "image", "n"],
+        "huygens-mtf" => &["pupil", "image"],
+        _ => return None,
+    };
+    let mut a = args.clone();
+    for k in keys {
+        if a.get(*k)
+            .and_then(Value::as_u64)
+            .is_none_or(|v| v > COARSE_GRID)
+        {
+            a.insert((*k).into(), json!(COARSE_GRID));
+        }
+    }
+    Some(a)
 }
 
 impl DocTiming {
@@ -27,6 +77,14 @@ impl DocTiming {
             self.light = (gen, Vec::new());
         }
         self.light.1.contains(&id)
+    }
+
+    /// 系の世代 gen で、パネル id を粗い格子でもう回したか
+    fn coarse_ran(&mut self, gen: u64, id: u64) -> bool {
+        if self.coarse.0 != gen {
+            self.coarse = (gen, Vec::new());
+        }
+        self.coarse.1.contains(&id)
     }
 }
 
@@ -38,22 +96,38 @@ impl Core {
             .get(&id)
             .is_some_and(|r| r.cmd == cfg.cmd && r.value.is_some() && r.ms <= LIGHT_MS)
     }
+
+    /// 前回の本来の格子の計算が重かった FFT 系の解析か（粗い格子の下書きを先に出す）
+    pub(super) fn heavy_fft(&self, id: u64, cfg: &AnaCfg) -> bool {
+        coarse_args(&cfg.cmd, &Map::new()).is_some()
+            && self
+                .d
+                .results
+                .get(&id)
+                .is_some_and(|r| r.cmd == cfg.cmd && r.value.is_some() && r.ms > LIGHT_MS)
+    }
 }
 
 impl App {
-    /// 組合せを動かしている間: 開いている解析（live なら自動の解析だけ）のうち軽いものを、系の世代ごとに 1 回回す
+    /// 組合せを動かしている間: 開いている解析（live なら自動の解析だけ）のうち軽いものを、系の世代ごとに 1 回回す。
+    /// 重い FFT 系の解析は粗い格子で回す（[`coarse_args`]）
     pub(super) fn run_light(&mut self, live_only: bool) {
         let gen = self.c.d.sys_gen;
         for (id, cfg) in self.analyses() {
-            if (live_only && !cfg.live) || !self.c.light(id, &cfg) {
+            if live_only && !cfg.live {
                 continue;
             }
             let busy = self.c.d.results.get(&id).is_some_and(|r| r.inflight > 0);
             if busy || self.c.d.tm.ran(gen, id) {
                 continue;
             }
-            self.c.d.tm.light.1.push(id);
-            self.c.run(id, &cfg);
+            if self.c.light(id, &cfg) {
+                self.c.d.tm.light.1.push(id);
+                self.c.run(id, &cfg);
+            } else if self.c.heavy_fft(id, &cfg) && !self.c.d.tm.coarse_ran(gen, id) {
+                self.c.d.tm.coarse.1.push(id);
+                self.c.run_with(id, &cfg, true);
+            }
         }
     }
 
@@ -66,6 +140,7 @@ impl App {
             }
         }
         self.c.d.tm.light = (gen, Vec::new());
+        self.c.d.tm.coarse = (gen, Vec::new());
     }
 }
 
@@ -86,6 +161,9 @@ pub(super) fn frame_ms(ctx: &egui::Context) -> Option<f32> {
 
 /// 解析の計測の 1 行（計算の時間と、値を変えてから結果までの時間）
 pub(super) fn result_line(r: &AnaRes) -> String {
+    if let Some(ms) = r.coarse.shown {
+        return trf("Coarse grid in {} ms", &[&fmt_num(ms.round())]);
+    }
     match r.latency {
         Some(l) => trf(
             "Computed in {} ms, {} ms after the change",
