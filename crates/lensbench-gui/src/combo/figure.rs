@@ -959,7 +959,7 @@ fn paint(
     }
     // 光線（視野ごとの色）
     for (f, p) in &d.rays {
-        let line: Vec<Pos2> = p.iter().map(|&q| xf.to(q)).collect();
+        let line = poly_fill::thin(p.iter().map(|&q| xf.to(q)).collect(), 0.2);
         // 機構部品に切られた後ろ（部品で切らない設定のとき）は薄く
         let (f, faint) = crate::layout_rays::class_of(*f);
         let a = if faint { 0.25 } else { 0.85 };
@@ -1009,15 +1009,13 @@ fn paint(
         painter.line_segment(c.diag, Stroke::new(1.5_f32, mirror_fill));
     }
     for b in &sc.bodies {
-        // 凹面のある玉（両凹・メニスカス）の断面は凸でないので、三角形に分けて塗る
+        // 縁は見分けられない点を間引く。凹面のある玉（両凹・メニスカス）の断面は凸でないので、三角形に分けて塗る
+        let closed = poly_fill::thin(b.poly.iter().chain(b.poly.first()).copied().collect(), 0.2);
+        let fill = if b.mirror { mirror_fill } else { glass_fill };
         painter.add(poly_fill::filled(
-            &b.poly,
-            if b.mirror { mirror_fill } else { glass_fill },
+            &closed[..closed.len().saturating_sub(1)],
+            fill,
         ));
-        let mut closed = b.poly.clone();
-        if let Some(f) = b.poly.first() {
-            closed.push(*f);
-        }
         painter.add(egui::Shape::line(closed, outline(sel(b.k))));
     }
     // 面の表で選んだ面: その面を持つ玉の縁と、面の頂点の印

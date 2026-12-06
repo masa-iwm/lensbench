@@ -1,5 +1,7 @@
-//! 凸でない多角形（凹面のある玉の断面など）の塗り。egui の `convex_polygon` は先頭の点からの扇で
-//! 埋めるので、両凹・メニスカスの断面では面の外まで塗ってしまう。耳切りで三角形に分けて塗る
+//! 図の形の下ごしらえ。
+//! - 凸でない多角形（凹面のある玉の断面など）の塗り。egui の `convex_polygon` は先頭の点からの扇で
+//!   埋めるので、両凹・メニスカスの断面では面の外まで塗ってしまう。耳切りで三角形に分けて塗る
+//! - 折れ線の間引き（[`thin`]）
 
 use egui::{Color32, Pos2, Shape};
 
@@ -52,6 +54,45 @@ fn same_points(a: &[Pos2], b: &[Pos2]) -> bool {
         && a.iter()
             .zip(b)
             .all(|(p, q)| p.x.to_bits() == q.x.to_bits() && p.y.to_bits() == q.y.to_bits())
+}
+
+/// 折れ線から、画面で見分けられない点（前後の点を結ぶ線から tol 以内）を除く（Douglas–Peucker）。両端は残す。
+/// 面の多い系の光線は面ごとに点を持ち、数百の点がほぼ一直線に 1 画素足らずの間隔で並ぶ。線は点ごとに
+/// 三角形に分けて描くので、GPU の無い PC ではその数がそのまま 1 フレームの時間になっていた
+pub(crate) fn thin(pts: Vec<Pos2>, tol: f32) -> Vec<Pos2> {
+    let n = pts.len();
+    if n < 3 {
+        return pts;
+    }
+    let mut keep = vec![false; n];
+    keep[0] = true;
+    keep[n - 1] = true;
+    let mut stack = vec![(0, n - 1)];
+    while let Some((a, b)) = stack.pop() {
+        let (pa, d) = (pts[a], pts[b] - pts[a]);
+        let len = d.length();
+        // 区間の中で線から最も離れた点（両端が重なれば端からの距離）
+        let far = (a + 1..b)
+            .map(|i| {
+                let v = pts[i] - pa;
+                let e = if len > 0.0 {
+                    (d.x * v.y - d.y * v.x).abs() / len
+                } else {
+                    v.length()
+                };
+                (i, e)
+            })
+            .max_by(|x, y| x.1.total_cmp(&y.1));
+        if let Some((i, _)) = far.filter(|&(_, e)| e > tol || e.is_nan()) {
+            keep[i] = true;
+            stack.push((a, i));
+            stack.push((i, b));
+        }
+    }
+    pts.into_iter()
+        .zip(keep)
+        .filter_map(|(p, k)| k.then_some(p))
+        .collect()
 }
 
 fn cross(o: Pos2, a: Pos2, b: Pos2) -> f32 {
@@ -208,5 +249,23 @@ mod tests {
         assert!(std::rc::Rc::ptr_eq(&ta, &triangulate_cached(&a)));
         assert_eq!(*triangulate_cached(&b), triangulate(&b));
         assert!(same_points(&a, &a) && !same_points(&a, &b));
+    }
+
+    /// 間引き: 一直線に並んだ点は両端だけ、折れた所は残す。tol より外れた点は残す
+    #[test]
+    fn thin_keeps_only_visible_bends() {
+        let mut v: Vec<Pos2> = (0..=100)
+            .map(|i| Pos2::new(i as f32, 0.01 * (i % 2) as f32))
+            .collect();
+        v.extend((1..=50).map(|i| Pos2::new(100.0, i as f32)));
+        let t = thin(v.clone(), 0.2);
+        assert_eq!(t, vec![v[0], v[100], v[150]]);
+        let w = vec![
+            Pos2::new(0.0, 0.0),
+            Pos2::new(5.0, 0.5),
+            Pos2::new(10.0, 0.0),
+        ];
+        assert_eq!(thin(w.clone(), 0.2), w);
+        assert_eq!(thin(w[..2].to_vec(), 0.2).len(), 2);
     }
 }
