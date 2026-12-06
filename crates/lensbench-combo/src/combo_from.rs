@@ -237,9 +237,10 @@ impl Combo {
         // 構成ごとの展開で同じ .zmx の同じ構成を読み直さない（多重構成の .zmx は構成の数の 2 乗の読み直しになっていた）
         let cache = lensbench_project::SourceCache::default();
         if cfgs.len() > 1 {
-            // 構成ごとの系はもう読んである（[`load_each_config`]、同じ構成・同じガラスのフォルダ）
+            // 構成ごとの系はもう読んである（[`load_each_config`]）。展開のガラスのフォルダが読んだときと違えば
+            // 展開は読み直すので、下の検査はガラスの解決の違いも拾う
             for (k, sk) in cfgs.iter().enumerate() {
-                cache.put_file(f, k + 1, sk);
+                cache.put_file(f, k + 1, glass_dirs, sk);
             }
         }
         let opts = lensbench_project::ExpandOpts {

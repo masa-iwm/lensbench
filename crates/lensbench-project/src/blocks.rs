@@ -765,7 +765,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
         let key = (file.clone(), cfg);
         let stamp = self.cache.and_then(|_| lensbench_core::vfs::stamp(&p).ok());
         if let (Some(c), Some(st), false) = (self.cache, &stamp, picked) {
-            if let Some(s) = c.file(&key, st) {
+            if let Some(s) = c.file(&key, st, &self.env.glass_dirs) {
                 // 読まずに使い回しても、読んだファイルとして記録する（BS の置き方を覚えるときの読み直しの判定）
                 lensbench_core::vfs::record(std::slice::from_ref(&p));
                 let mut s = s;
@@ -773,9 +773,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 return Ok(s);
             }
         }
-        let keep = |c: &Self, s: &System| {
-            if let (Some(c), Some(st)) = (c.cache, stamp) {
-                c.files.lock_ok().insert(key, (st, s.clone()));
+        let keep = |me: &Self, s: &System| {
+            if let (Some(c), Some(st)) = (me.cache, stamp) {
+                let v = (st, me.env.glass_dirs.clone(), s.clone());
+                c.files.lock_ok().insert(key, v);
             }
         };
         // lensbench の系（系ファイル・プロジェクトの .json）も同じように取り込む

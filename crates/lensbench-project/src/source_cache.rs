@@ -5,15 +5,15 @@ use lensbench_core::sync::LockExt;
 
 /// 展開でファイル・カタログから読んだものの使い回し（[`ExpandOpts::cache`]）。
 /// - カタログの玉: (メーカー, 型番) → (玉, 玉の .zmx のガラス)
-/// - `.zmx`・系ファイルのブロック: (正規化したパス, 構成番号) → 系。ファイルの更新時刻と大きさが変われば読み直す
+/// - `.zmx`・系ファイルのブロック: (正規化したパス, 構成番号) → (読んだときのガラスのフォルダ, 系)。ファイルの
+///   更新時刻と大きさ、またはガラスのフォルダが変われば読み直す
 ///
 /// 同じ環境（ガラスのフォルダ・カタログ）の展開の間だけで使う。状態・経路・差し替えの組・GUI の編集ごとの展開が、
 /// 同じファイルを読んで解析し直さないため（入れ子のプロジェクトは中の葉だけ覚える）
 #[derive(Default)]
 pub struct SourceCache {
     pub(crate) lenses: std::sync::Mutex<HashMap<(String, String), CachedLens>>,
-    pub(crate) files:
-        std::sync::Mutex<HashMap<(PathBuf, usize), (lensbench_core::vfs::Stamp, System)>>,
+    pub(crate) files: std::sync::Mutex<HashMap<(PathBuf, usize), FileEntry>>,
     scope: std::sync::Mutex<String>,
     /// 合流の先の BS の置き方（[`crate::splitter::splitter_places_cached`]）: 鍵 → (集める間に読んだファイルと
     /// その更新の印, 置き方)
@@ -25,6 +25,9 @@ type PlacesEntry = (
     Vec<(PathBuf, Option<lensbench_core::vfs::Stamp>)>,
     PlacesArc,
 );
+
+/// 覚えた系: (ファイルの更新の印, 読んだときのガラスのフォルダ, 系)
+pub(crate) type FileEntry = (lensbench_core::vfs::Stamp, Vec<PathBuf>, System);
 
 type CachedLens = std::sync::Arc<(Element, std::sync::Arc<HashMap<String, Glass>>)>;
 
@@ -43,12 +46,13 @@ impl SourceCache {
         self.files.lock_ok().len()
     }
 
-    /// .zmx の構成 cfg を読んだ系 s を覚えさせる（呼び手がもう読んだ系。展開がそのファイルのその構成を読み直さない）。
-    /// 読み方は展開と同じ（構成と、環境のガラスのフォルダ）であること
-    pub fn put_file(&self, path: &std::path::Path, cfg: usize, s: &System) {
+    /// .zmx の構成 cfg をガラスのフォルダ glass_dirs で読んだ系 s を覚えさせる（呼び手がもう読んだ系）。展開は
+    /// 環境のガラスのフォルダが glass_dirs と同じときだけ使い、違えば読み直す
+    pub fn put_file(&self, path: &std::path::Path, cfg: usize, glass_dirs: &[PathBuf], s: &System) {
         let file = lensbench_core::vfs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         if let Ok(st) = lensbench_core::vfs::stamp(path) {
-            self.files.lock_ok().insert((file, cfg), (st, s.clone()));
+            let v = (st, glass_dirs.to_vec(), s.clone());
+            self.files.lock_ok().insert((file, cfg), v);
         }
     }
 
@@ -92,13 +96,15 @@ impl SourceCache {
         m.insert(key, (read, got));
     }
 
+    /// 覚えた系（ファイルが変わらず、同じガラスのフォルダで読んだもの）
     pub(crate) fn file(
         &self,
         k: &(PathBuf, usize),
         st: &lensbench_core::vfs::Stamp,
+        glass_dirs: &[PathBuf],
     ) -> Option<System> {
         match self.files.lock_ok().get(k) {
-            Some((s, sys)) if s == st => Some(sys.clone()),
+            Some((s, d, sys)) if s == st && d == glass_dirs => Some(sys.clone()),
             _ => None,
         }
     }

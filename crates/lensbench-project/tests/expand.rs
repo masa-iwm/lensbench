@@ -1016,6 +1016,42 @@ fn source_cache_reuses_files_until_they_change() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// 呼び手が覚えさせた系（put_file）は、同じガラスのフォルダで展開するときだけ使い、違えば読み直す
+#[test]
+fn source_cache_put_file_needs_same_glass_dirs() {
+    let f = root().join("tests/refs/A0/system.zmx");
+    let txt = format!(
+        "{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": {}}}] }}",
+        serde_json::to_string(&f.display().to_string()).unwrap()
+    );
+    let p = Project::from_json(&txt).unwrap();
+    let a = a0();
+    // 目印に面を 1 つ減らした系を覚えさせる
+    let mut fewer = a.clone();
+    fewer
+        .edit(|r| {
+            r.surfaces.remove(2);
+            Ok(())
+        })
+        .unwrap();
+    let cache = lensbench_project::SourceCache::default();
+    let o = ExpandOpts {
+        cache: Some(&cache),
+        ..Default::default()
+    };
+    let at = |dirs: Vec<std::path::PathBuf>| {
+        let e = Env {
+            glass_dirs: dirs,
+            ..env()
+        };
+        expand(&p, &e, &o).unwrap().system.surfaces.len()
+    };
+    cache.put_file(&f, 1, &env().glass_dirs, &fewer);
+    assert_eq!(at(env().glass_dirs), fewer.surfaces.len());
+    cache.put_file(&f, 1, &[root().join("tests")], &fewer);
+    assert_eq!(at(env().glass_dirs), a.surfaces.len());
+}
+
 /// 展開の結果は面ごとの出どころ（ブロック・群、往路・復路、裏返した玉）を持つ
 #[test]
 fn the_expansion_maps_each_surface_to_its_blocks() {
