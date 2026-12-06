@@ -23,6 +23,8 @@ impl App {
                         "ok": r.value.is_some() && r.error.is_none(),
                         "error": r.error,
                         "inflight": r.inflight,
+                        // 計算の時間（設定の「計測を表示」と同じ値。Web 版とデスクトップ版の速さを比べるのに使う）
+                        "ms": r.ms,
                     })
                 })
                 .collect();

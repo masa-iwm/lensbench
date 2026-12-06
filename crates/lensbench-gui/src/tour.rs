@@ -34,7 +34,7 @@ const SETTLE: u32 = 6;
 pub struct Args {
     pub open: Option<PathBuf>,
     pub tour: Option<PathBuf>,
-    /// 速さの計測（`--perf FILE`）: 結果の JSON の書き先
+    /// 速さの計測（`--perf OUT`）: 結果の JSON の書き先
     pub perf: Option<PathBuf>,
     pub glass_dirs: Vec<String>,
     pub lens_dirs: Vec<String>,

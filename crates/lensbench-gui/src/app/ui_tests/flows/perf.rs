@@ -22,9 +22,10 @@ fn flow_perf_probe_writes_the_report() {
     let _ = std::fs::remove_file(&out);
     assert_eq!(v["ok"], json!(true), "{v}");
     assert_eq!(v["file"], json!("system.zmx"), "{v}");
-    // 何もしないフレームとポインタを動かすフレームを 200 ずつ、値を 5 回変えて結果まで
+    // 何もしないフレームとポインタを動かすフレームを 200 ずつ（遅い機械では時間で切り上げて 20 以上）、値を 5 回変えて結果まで
     for k in ["idle", "hover"] {
-        assert_eq!(v[k]["n"], json!(200), "{v}");
+        let n = v[k]["n"].as_u64().unwrap();
+        assert!((20..=200).contains(&n), "{v}");
         let (ui, frame) = (&v[k]["ui_ms"], &v[k]["frame_ms"]);
         assert!(
             ui["med"].as_f64().unwrap() > 0.0 && ui["med"].as_f64() <= ui["max"].as_f64(),
@@ -34,6 +35,14 @@ fn flow_perf_probe_writes_the_report() {
         assert!(frame["med"].as_f64() >= ui["med"].as_f64(), "{v}");
     }
     assert_eq!(v["edit"]["settled_ms"].as_array().unwrap().len(), 5, "{v}");
+    // 解析ごとの計算の時間
+    let ana = v["analysis"].as_array().unwrap();
+    assert_eq!(ana.len() as u64, v["analyses"].as_u64().unwrap(), "{v}");
+    assert!(
+        ana.iter()
+            .all(|a| a["cmd"].is_string() && a["ms"].as_f64() >= Some(0.0)),
+        "{v}"
+    );
     assert!(
         v["settled_s"].as_f64() >= v["first_frame_s"].as_f64(),
         "{v}"

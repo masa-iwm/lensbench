@@ -1,5 +1,5 @@
-//! 速さの計測（`--perf FILE`、開発用）: 引数の系を開いて落ち着くまで待ち、何もしないフレーム、ポインタを動かす
-//! フレーム、値を変えてから結果が出るまでを測って FILE に JSON で書き、窓を閉じる。
+//! 速さの計測（`--perf OUT`、開発用）: 引数の系を開いて落ち着くまで待ち、何もしないフレーム、ポインタを動かす
+//! フレーム、値を変えてから結果が出るまでを測って OUT に JSON で書き、窓を閉じる。
 //!
 //! 窓と描画を含む実際の exe の値を、画面を触らずに取る（GPU のある PC・無い PC、版の前後の比較）。画面の更新の周期は
 //! 待たない（main が vsync を切る）。`ui_ms` は画面を組む時間（[`timing::frame_done`] と同じ範囲）、`frame_ms` は
@@ -10,13 +10,16 @@ use web_time::Instant;
 
 /// 落ち着いたと見るまでの、何も待っていないフレームの数
 const QUIET: u32 = 10;
-/// 何もしないフレーム・ポインタを動かすフレームの数（はじめの [`SKIP`] は数えない）
+/// 何もしないフレーム・ポインタを動かすフレームの数（はじめの [`SKIP`] は数えない）。描画の遅い PC では
+/// [`PHASE_LIMIT`] を過ぎたら [`MIN_FRAMES`] で切り上げる（ソフトウェア描画で 1 フレーム 0.5 秒かかっても終わるように）
 const FRAMES: usize = 220;
 const SKIP: usize = 20;
+const MIN_FRAMES: usize = 40;
+const PHASE_LIMIT: std::time::Duration = std::time::Duration::from_secs(15);
 /// 値を変える回数
 const EDITS: usize = 5;
 /// 全体の時間の上限
-const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
+const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -69,6 +72,8 @@ pub(super) struct Probe {
     first_frame_s: Option<f64>,
     settled_s: Option<f64>,
     cur: Frames,
+    /// 今の段（何もしない・ポインタを動かす）が始まった時刻
+    since: Option<Instant>,
     idle: Option<Value>,
     hover: Option<Value>,
     /// 値を変える直前の時刻と、その後のフレームの数
@@ -81,6 +86,12 @@ pub(super) struct Probe {
 }
 
 impl Probe {
+    /// 今の段のフレームがそろったか（数がそろうか、時間の上限を過ぎて最小の数がある）
+    fn phase_full(&self) -> bool {
+        let n = self.cur.ui.len();
+        n >= FRAMES || (n >= MIN_FRAMES && self.since.is_some_and(|t| t.elapsed() > PHASE_LIMIT))
+    }
+
     pub(super) fn new(out: PathBuf, cc: &eframe::CreationContext<'_>) -> Probe {
         Probe {
             out,
@@ -90,6 +101,7 @@ impl Probe {
             first_frame_s: None,
             settled_s: None,
             cur: Frames::default(),
+            since: None,
             idle: None,
             hover: None,
             edit: None,
@@ -165,12 +177,14 @@ impl App {
             Phase::Settle if p.quiet >= QUIET => {
                 p.settled_s = Some(started.elapsed().as_secs_f64());
                 p.phase = Phase::Idle;
+                p.since = Some(Instant::now());
             }
-            Phase::Idle if p.cur.ui.len() >= FRAMES => {
+            Phase::Idle if p.phase_full() => {
                 p.idle = Some(std::mem::take(&mut p.cur).json(SKIP));
                 p.phase = Phase::Hover;
+                p.since = Some(Instant::now());
             }
-            Phase::Hover if p.cur.ui.len() >= FRAMES => {
+            Phase::Hover if p.phase_full() => {
                 p.hover = Some(std::mem::take(&mut p.cur).json(SKIP));
                 p.phase = Phase::Edit;
             }
@@ -207,6 +221,15 @@ impl App {
             return;
         }
         let c = &self.c;
+        // 解析ごとの計算の時間（最後の変更の後の値。設定の「計測を表示」と同じ）
+        let mut analysis: Vec<(u64, Value)> =
+            c.d.results
+                .iter()
+                .filter(|(_, r)| r.value.is_some())
+                .map(|(id, r)| (*id, json!({ "cmd": r.cmd, "ms": r3(r.ms) })))
+                .collect();
+        analysis.sort_by_key(|a| a.0);
+        let analysis: Vec<Value> = analysis.into_iter().map(|a| a.1).collect();
         let v = json!({
             "ok": !timed_out && p.edits.len() >= EDITS,
             "stopped_in": format!("{:?}", p.phase),
@@ -217,7 +240,8 @@ impl App {
             "window": ctx.content_rect().size().to_string(),
             "pixels_per_point": ctx.pixels_per_point(),
             "panes": c.d.lay.dock.iter_all_tabs().count(),
-            "analyses": c.d.results.values().filter(|r| r.value.is_some()).count(),
+            "analyses": analysis.len(),
+            "analysis": analysis,
             "status": c.d.status.text,
             "status_error": c.d.status.error,
             "first_frame_s": p.first_frame_s.map(r3),
