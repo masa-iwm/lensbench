@@ -474,6 +474,19 @@ fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
     })
 }
 
+/// 同梱の解析の引数で、短い名前も短い説明の頭も無いもの（「解析 引数: 説明」の一覧。空が正しい。結合試験 tests/argform_titles.rs）
+pub(crate) fn args_without_titles() -> Vec<String> {
+    let mut v = Vec::new();
+    for (cmd, _, _) in crate::layout::ANALYSES {
+        for s in analysis_specs(cmd).iter() {
+            if s.name != "save" && s.label.is_none() && doc_head(&s.doc).is_none() {
+                v.push(format!("{cmd} {}: {}", s.name, s.doc));
+            }
+        }
+    }
+    v
+}
+
 /// 一緒に使えない旗の組（2 つ以上。並びは一覧の順）。組は 1 つの選択で見せる
 pub(crate) fn exclusive_groups(specs: &[&ArgSpec]) -> Vec<Vec<usize>> {
     let flag = |i: usize| specs[i].ty == "flag";
@@ -1063,24 +1076,6 @@ mod tests {
             Some("レンズ単位")
         );
         assert_eq!(doc_unit("説明"), None);
-    }
-
-    /// 同梱の解析の引数はどれも短い名前があるか、説明の頭が短い
-    #[test]
-    fn analysis_args_have_titles() {
-        for (cmd, _, _) in crate::layout::ANALYSES {
-            for s in analysis_specs(cmd).iter() {
-                if s.name == "save" {
-                    continue;
-                }
-                assert!(
-                    s.label.is_some() || doc_head(&s.doc).is_some(),
-                    "{cmd} {}: {}",
-                    s.name,
-                    s.doc
-                );
-            }
-        }
     }
 
     #[test]

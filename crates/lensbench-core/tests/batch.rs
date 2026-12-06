@@ -16,8 +16,14 @@ use lensbench_core::{FieldSel, System};
 use lensbench_formats::zmx::{self, LoadOptions};
 use std::sync::Arc;
 
+/// 公開の木の根（tests/refs・tests/glass のある所）。このクレートの外のパッケージから組んだときは、その上の public/ も探す
 fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+    let r = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    if r.join("tests/refs").is_dir() {
+        r
+    } else {
+        r.join("public")
+    }
 }
 
 fn load(name: &str) -> System {

@@ -7,6 +7,8 @@ license.workspace = true
 repository.workspace = true
 # eframe 0.37 が 1.95 を要る
 rust-version.workspace = true
+# 結合テストは下の [[test]]（tests/it.rs）にまとめる
+autotests = false
 
 
 [lints]
@@ -129,3 +131,8 @@ winresource = "0.1"
 egui_kittest = { version = "0.37", features = ["eframe"] }
 # Web 版の書き出しのメニューの形式を書き出しの側と突き合わせる
 lensbench-export = { path = "../lensbench-export" }
+
+# 結合テストは tests/it.rs の 1 つの exe にまとめる（画面の振る舞いの試験は lib の中）
+[[test]]
+name = "it"
+path = "tests/it.rs"

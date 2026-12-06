@@ -61,6 +61,9 @@ mod state_table;
 mod surf_edit;
 mod swap_panel;
 mod sysset;
+/// 試験用の口（結合試験 tests/ から中の関数を呼ぶ。利用者向けの API ではない）
+#[doc(hidden)]
+pub mod testing;
 mod theme;
 mod tol_catalog;
 mod tol_panel;
