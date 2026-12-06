@@ -179,6 +179,10 @@ impl System {
     /// [`Self::aim_pupil`] で、近くの光線（物体 from・入射瞳の座標 v0。隣の視野・瞳の点）から解く（近くの光線を 1 本ずつ
     /// 続けて追う解析で、光線ごとに主光線の継続法から解き直さないため）。解けなければ None（そのときは
     /// [`Self::aim_pupil`] で解き直す）。エイミングの無い系は近軸の入射瞳の点
+    ///
+    /// jac は近くの光線の絞りの点の入射瞳の座標での微分 ∂(x, y)/∂v（行優先、前の呼び出しが返したもの）で、あれば
+    /// それを固定した反復から解く（1 回 1 本の追跡）。返すのは入射瞳の座標と、その光線の近くの微分（エイミングの
+    /// 無い系は NaN）
     pub fn aim_pupil_near(
         &self,
         from: ObjSpec,
@@ -186,13 +190,14 @@ impl System {
         spec: ObjSpec,
         p: [f64; 2],
         w: usize,
-    ) -> Option<[f64; 2]> {
+        jac: Option<[f64; 4]>,
+    ) -> Option<([f64; 2], [f64; 4])> {
         if self.aiming == Aiming::Off {
             let epd = self.paraxial().epd;
-            return Some([p[0] * epd / 2.0, p[1] * epd / 2.0]);
+            return Some(([p[0] * epd / 2.0, p[1] * epd / 2.0], [f64::NAN; 4]));
         }
         let (rx, ry) = self.stop_radius();
-        self.aim_near(from, v0, spec, [p[0] * rx, p[1] * ry], w)
+        self.aim_near(from, v0, spec, [p[0] * rx, p[1] * ry], w, jac)
     }
 
     /// [`Self::launch_rays`] で、瞳座標の光線は開始位置・方向をまだ求めない（追跡の組の中で求める）

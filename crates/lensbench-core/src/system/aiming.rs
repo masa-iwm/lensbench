@@ -488,16 +488,14 @@ impl System {
             } else {
                 (0..n).map(gap_one).collect()
             };
-            // 縁とみなす距離の上限（下の 1.5 · max(間隔) の最大）
-            let reach = 1.5 * gap.iter().fold(0.0f64, |m, &g| m.max(g));
-            // 解けなかった光線ごとの、reach 以内で最も近い解けた光線（同じ距離なら番号の小さい方）。初めは全部の解けた
-            // 光線から、あとは新しく解けた光線だけで更新する（縁かどうかは reach 以内の最近接で決まるので、毎回全部の
-            // 解けた光線から最近接を引き直すのと同じ。以前は 1 周ごとに全部の光線の最近接を引き直し、瞳の格子の数百万本で
-            // 届かない領域が広いと、遠い最近接の探索と周の数で数十分かかっていた）
+            // 解けなかった光線 i ごとの、縁として隣り合う（距離が 1.5 · max(i の間隔, j の間隔) 以内の）解けた光線 j の
+            // うち最も近いもの（同じ距離なら番号の小さい方）。初めは全部の解けた光線から、あとは新しく解けた光線だけで
+            // 更新する。探す半径は点ごとの間隔で決める（点の間隔は場所で桁で違う: けられの縁の細かい点と粗い補間の格子の
+            // 点。以前は全体の最大の間隔で探し、1 回に数千点を見て、W2 の PSF で数億回になっていた）
             let mut cur: Vec<Option<(usize, f64)>> = vec![None; n];
-            if !good.is_empty() {
-                let near0 = NearGrid::new(&pts, &good);
-                let first = |i: usize| near0.nearest_within(&pts, pts[i], reach);
+            {
+                let near0 = GapGrids::new(&pts, &good, &gap);
+                let first = |i: usize| near0.nearest_reach(&pts, &gap, pts[i], gap[i]);
                 let c0: Vec<Option<(usize, f64)>> =
                     if bad.len() >= PAR_MIN_RAYS && !crate::par::sequential() {
                         bad.par_iter()
@@ -517,15 +515,13 @@ impl System {
             for &i in &bad {
                 state[i] = 0;
             }
-            let bad_grid = NearGrid::new(&pts, &bad);
+            let bad_grid = GapGrids::new(&pts, &bad, &gap);
             let mut cand = bad;
             loop {
                 let front: Vec<(usize, usize)> = cand
                     .iter()
                     .filter_map(|&i| match cur[i] {
-                        Some((j, d)) if state[i] == 0 && d <= 1.5 * gap[i].max(gap[j]) => {
-                            Some((i, j))
-                        }
+                        Some((j, _)) if state[i] == 0 => Some((i, j)),
                         _ => None,
                     })
                     .collect();
@@ -581,10 +577,10 @@ impl System {
                         None => break,
                     }
                 }
-                // 新しく解けた光線の reach 以内の、まだ試していない光線の最近接を更新し、次の縁の候補にする
+                // 新しく解けた光線と縁として隣り合う、まだ試していない光線の最近接を更新し、次の縁の候補にする
                 let mut next = Vec::new();
                 for &g in &new {
-                    bad_grid.within(&pts, pts[g], reach, |i, d| {
+                    bad_grid.within_reach(&pts, &gap, pts[g], gap[g], |i, d| {
                         if state[i] != 0 {
                             return;
                         }
@@ -621,7 +617,8 @@ impl System {
         spec: ObjSpec,
         t: [f64; 2],
         w: usize,
-    ) -> Option<[f64; 2]> {
+        jac: Option<[f64; 4]>,
+    ) -> Option<([f64; 2], [f64; 4])> {
         let (rx, ry) = self.stop_radius();
         let plan = batch::Plan::new(self, self.frames(), w, self.stop(), false);
         let rmax = aim_scale([0.0; 2], (rx, ry), self.aim_len());
@@ -654,18 +651,76 @@ impl System {
             }
             [r.xyz[0], r.xyz[1]]
         };
-        // 1 歩が絞りまで届かなければ歩幅を半分に（届く範囲の縁の近くの光線）
+        let tol = AIM_TOL * rmax;
+        let fail_tol = AIM_FAIL * rmax;
+        // 1 歩が絞りまで届かなければ歩幅を半分に（届く範囲の縁の近くの光線）。反復は NEAR_ROUND 回ずつ区切り、
+        // 区切りで残差が半分に縮んでいなければ止める（そのとき残差が fail_tol 以内なら届いたものとする。残差が丸めの
+        // 大きさで止まって tol に届かない光線（超広角の系の縁の近く）を上限の 40 回まで回し、1 本に 100 回以上
+        // 追跡していた）。近くの光線から始めるので、区切り 3 つ（12 回）で解けなければ届かないとし、歩幅も 1/1024
+        // までしか縮めない（呼ぶ側が近くの光線との間を刻んで解き直す。届かない光線が呼び出しの大半だった）
+        const NEAR_ROUND: usize = 4;
+        const NEAR_ROUNDS: usize = 3;
+        const NEAR_LINE_MIN: f64 = 1.0 / 1024.0;
         let nw = newton2::Newton2 {
-            tol: AIM_TOL * rmax,
-            max_it: crate::aim::MAX_IT,
+            tol,
+            max_it: NEAR_ROUND,
             diff: newton2::Diff::fwd(h),
-            line: newton2::Line::Finite { min: AIM_LINE_MIN },
+            line: newton2::Line::FiniteGrow { min: NEAR_LINE_MIN },
         };
-        let solve = |v: [f64; 2]| {
-            let a = nw.solve(at_stop, v, t);
-            (a.err() <= AIM_FAIL * rmax).then_some(a.v)
+        let solve = |v: [f64; 2], j: [f64; 4]| -> Option<([f64; 2], [f64; 4])> {
+            let (mut v, mut j, mut ne) = (v, j, f64::INFINITY);
+            for _ in 0..NEAR_ROUNDS {
+                let a = nw.solve(at_stop, v, t);
+                if a.jac.iter().all(|x| x.is_finite()) {
+                    j = a.jac;
+                }
+                let e = a.err();
+                if a.ok() {
+                    return Some((a.v, j));
+                }
+                if !(e <= 0.5 * ne) || !matches!(a.end, newton2::End::MaxIter) {
+                    let best = if e <= ne { a.v } else { v };
+                    return (e.min(ne) <= fail_tol).then_some((best, j));
+                }
+                (v, ne) = (a.v, e);
+            }
+            (ne <= fail_tol).then_some((v, j))
         };
-        solve(v1).or_else(|| if v1 != v0 { solve(v0) } else { None })
+        // 近くの光線のヤコビアン jac があれば、それを固定した反復（1 回 1 本の追跡）で。残差が半分に縮まなければ
+        // 差分のヤコビアンのニュートン法（1 回 3 本）に切り替える（近くの光線を 1 本ずつ続けて追う解析では、たいてい
+        // 1〜2 回で収束する）
+        // 固定の反復で残差の最も小さかった点（v1 より小さくなったものだけ）
+        let mut best: Option<([f64; 2], f64)> = None;
+        if let Some(j) = jac.filter(|j| j.iter().all(|x| x.is_finite())) {
+            let mut v = v1;
+            let mut q = at_stop(v);
+            let mut ne = f64::INFINITY;
+            for k in 0..8 {
+                let e = [q[0] - t[0], q[1] - t[1]];
+                let n = e[0].abs().max(e[1].abs());
+                if n <= tol {
+                    return Some((v, j));
+                }
+                if !(n <= 0.5 * ne) {
+                    break;
+                }
+                if k > 0 {
+                    best = Some((v, n));
+                }
+                ne = n;
+                let d = solve2(j, e);
+                v = [v[0] - d[0], v[1] - d[1]];
+                q = at_stop(v);
+            }
+            // 縮まなくなった所の残差が丸めの大きさなら届いたものとする
+            if let Some((vb, _)) = best.filter(|b| b.1 <= fail_tol) {
+                return Some((vb, j));
+            }
+        }
+        let j0 = jac.unwrap_or([f64::NAN; 4]);
+        // 解けなければ v0 から（固定の反復の点と v1 の両方からは解き直さない: 届かない光線に 3 回分かけていた）
+        let start = best.map_or(v1, |b| b.0);
+        solve(start, j0).or_else(|| if v1 != v0 { solve(v0, j0) } else { None })
     }
 
     /// 主光線（絞りの中心を通る光線）の入射瞳の座標を、物体（視野の角度・物点）を軸上から少しずつ動かす継続法で解く。

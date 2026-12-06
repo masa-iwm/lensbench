@@ -36,6 +36,9 @@ pub enum Line {
     Full,
     /// 残差が有限になるまで半分に（min より小さくなったら止める）
     Finite { min: f64 },
+    /// [`Line::Finite`] で、次の歩幅の始めを 1 からでなく前の歩幅の 2 倍から（1 まで）。届く範囲の縁の近くの解では
+    /// 全幅の 1 歩が毎回外へ出て、1 回ごとに十数回半分にしていた
+    FiniteGrow { min: f64 },
     /// 残差が減るまで半分に（min より小さくなったら、有限ならその点を採って止める）
     Decrease { min: f64 },
 }
@@ -66,7 +69,7 @@ pub enum End {
     Stalled,
 }
 
-/// 解（v は最後の点、r はその残差、it は反復の回数）
+/// 解（v は最後の点、r はその残差、it は反復の回数、jac は最後に求めたヤコビアン ∂f/∂v（行優先。求めなかったら NaN））
 #[derive(Debug, Clone, Copy)]
 #[doc(hidden)]
 pub struct Sol {
@@ -74,6 +77,7 @@ pub struct Sol {
     pub r: [f64; 2],
     pub it: usize,
     pub end: End,
+    pub jac: [f64; 4],
 }
 
 impl Sol {
@@ -149,6 +153,8 @@ impl Newton2 {
         let mut r = res(q);
         let mut it = [0usize; N];
         let mut end: [Option<End>; N] = [None; N];
+        let mut last_jac = [[f64::NAN; 4]; N];
+        let mut t0 = [1.0f64; N];
         loop {
             for l in 0..N {
                 if end[l].is_some() {
@@ -213,6 +219,7 @@ impl Newton2 {
                 if end[l].is_some() {
                     continue;
                 }
+                last_jac[l] = jac[l];
                 it[l] += 1;
                 dv[l] = solve2(jac[l], r[l]);
                 if !finite(dv[l]) {
@@ -220,7 +227,7 @@ impl Newton2 {
                 }
             }
             // 歩幅 t を光線ごとに縮めながら次の点を探す（決まった光線は done）
-            let mut t = [1.0f64; N];
+            let mut t = t0;
             let mut done: [bool; N] = std::array::from_fn(|l| end[l].is_some());
             while !done.iter().all(|&d| d) {
                 let vn: [[f64; 2]; N] =
@@ -233,7 +240,7 @@ impl Newton2 {
                     }
                     let accept = match self.line {
                         Line::Full => true,
-                        Line::Finite { .. } => finite(rn[l]),
+                        Line::Finite { .. } | Line::FiniteGrow { .. } => finite(rn[l]),
                         Line::Decrease { min } => norm(rn[l]) < norm(r[l]) || t[l] < min,
                     };
                     if accept {
@@ -253,12 +260,15 @@ impl Newton2 {
                                 v[l] = vn[l];
                                 q[l] = qn[l];
                                 r[l] = rn[l];
+                                if let Line::FiniteGrow { .. } = self.line {
+                                    t0[l] = (2.0 * t[l]).min(1.0);
+                                }
                             }
                         }
                         continue;
                     }
                     t[l] *= 0.5;
-                    if let Line::Finite { min } = self.line {
+                    if let Line::Finite { min } | Line::FiniteGrow { min } = self.line {
                         if t[l] < min {
                             done[l] = true;
                             end[l] = Some(End::Stalled);
@@ -282,6 +292,7 @@ impl Newton2 {
                 r: r[l],
                 it: it[l],
                 end: e,
+                jac: last_jac[l],
             }
         })
     }

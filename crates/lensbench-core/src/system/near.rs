@@ -1,56 +1,49 @@
 //! 平面の点の最近傍を引く格子（エイミングの継続法）
 
-/// 格子の 1 軸の箱の数の上限（これを超える軸では、範囲の外の点を最後の箱に詰める）
-#[doc(hidden)]
-pub const MAX_CELLS: usize = 4096;
+/// 葉の点の数の上限
+const LEAF: usize = 8;
 
-/// 平面の点の部分集合の最近傍を引く格子（エイミングの継続法の、解けた光線の探索）
+/// 平面の点の部分集合の最近傍を引く k-d 木（エイミングの継続法の、解けた光線の探索）。点の密度が場所で桁で違っても
+/// （けられの縁の細かい点と粗い補間の格子の点）探索の手間が変わらない（以前の一様な格子は、密な所の箱に数千点が入った）
+#[derive(Debug)]
 #[doc(hidden)]
 pub struct NearGrid {
-    pub(super) lo: [f64; 2],
-    pub(super) cell: f64,
-    pub nx: usize,
-    pub(super) ny: usize,
-    pub(super) cells: Vec<Vec<usize>>,
+    /// 点の番号。範囲 [lo, hi) の節は中央 mid の点で分け、左は分ける軸の座標が mid の点以下、右は以上
+    idx: Vec<usize>,
+    /// 節の分ける軸（mid の位置に）
+    dim: Vec<u8>,
 }
 
 impl NearGrid {
     #[doc(hidden)]
     pub fn new(pts: &[[f64; 2]], idx: &[usize]) -> NearGrid {
-        let mut lo = [f64::INFINITY; 2];
-        let mut hi = [f64::NEG_INFINITY; 2];
-        for &i in idx {
-            for c in 0..2 {
-                lo[c] = lo[c].min(pts[i][c]);
-                hi[c] = hi[c].max(pts[i][c]);
-            }
-        }
-        let m = idx.len().max(1) as f64;
-        let (w, h) = ((hi[0] - lo[0]).max(0.0), (hi[1] - lo[1]).max(0.0));
-        // 1 つの箱に平均 2 点ほど
-        let mut cell = ((w * h).max(w.max(h).powi(2) / m) * 2.0 / m).sqrt();
-        if !(cell > 0.0 && cell.is_finite()) {
-            cell = 1.0;
-        }
-        let nx = ((w / cell) as usize + 1).min(MAX_CELLS);
-        let ny = ((h / cell) as usize + 1).min(MAX_CELLS);
         let mut g = NearGrid {
-            lo: if idx.is_empty() { [0.0; 2] } else { lo },
-            cell,
-            nx,
-            ny,
-            cells: vec![Vec::new(); nx * ny],
+            idx: idx.to_vec(),
+            dim: vec![0; idx.len()],
         };
-        for &i in idx {
-            let (cx, cy) = g.at(pts[i]);
-            g.cells[cy * nx + cx].push(i);
-        }
+        g.build(pts, 0, idx.len());
         g
     }
 
-    pub(super) fn at(&self, q: [f64; 2]) -> (usize, usize) {
-        let f = |v: f64, lo: f64, n: usize| (((v - lo) / self.cell).max(0.0) as usize).min(n - 1);
-        (f(q[0], self.lo[0], self.nx), f(q[1], self.lo[1], self.ny))
+    fn build(&mut self, pts: &[[f64; 2]], lo: usize, hi: usize) {
+        if hi - lo <= LEAF {
+            return;
+        }
+        let mut b = [[f64::INFINITY, f64::NEG_INFINITY]; 2];
+        for &i in &self.idx[lo..hi] {
+            for c in 0..2 {
+                b[c][0] = b[c][0].min(pts[i][c]);
+                b[c][1] = b[c][1].max(pts[i][c]);
+            }
+        }
+        let c = usize::from(b[1][1] - b[1][0] > b[0][1] - b[0][0]);
+        let mid = (lo + hi) / 2;
+        self.idx[lo..hi].select_nth_unstable_by(mid - lo, |&i, &j| {
+            pts[i][c].total_cmp(&pts[j][c]).then(i.cmp(&j))
+        });
+        self.dim[mid] = c as u8;
+        self.build(pts, lo, mid);
+        self.build(pts, mid + 1, hi);
     }
 
     /// q に最も近い点（except を除く）と距離。同じ距離なら番号の小さい方（結果は順によらない）
@@ -61,102 +54,163 @@ impl NearGrid {
         q: [f64; 2],
         except: Option<usize>,
     ) -> Option<(usize, f64)> {
-        let (cx, cy) = self.at(q);
-        let mut best: Option<(usize, f64)> = None;
-        let rmax = self.nx.max(self.ny);
-        // q が格子の範囲の外にある分（軸ごと）。箱の数が頭打ちの軸は最後の箱が lo + n·cell より先まで続くので、上側の外の
-        // 分は数えない
-        let out = |v: f64, lo: f64, n: usize| {
-            let hi = if n >= MAX_CELLS {
-                f64::INFINITY
-            } else {
-                lo + n as f64 * self.cell
-            };
-            (lo - v).max(v - hi).max(0.0)
-        };
-        let (ox, oy) = (
-            out(q[0], self.lo[0], self.nx),
-            out(q[1], self.lo[1], self.ny),
-        );
-        for r in 0..=rmax {
-            // 輪 r の箱は、どれも x か y の一方で q の箱から (r − 1)·cell 以上離れ、範囲の外の q からはその外の分も
-            // 離れている（q が範囲の外で遠いと (r − 1)·cell だけでは止まらず、毎回格子を全部見ていた）
-            if let Some((_, d)) = best {
-                let a = (r as f64 - 1.0).max(0.0) * self.cell;
-                let lb = (ox + a).hypot(oy).min(ox.hypot(oy + a));
-                if lb > d {
-                    break;
-                }
-            }
-            // 輪が格子を全部覆った後の輪には箱が無い
-            if r > 0 && cx < r && cy < r && cx + r >= self.nx && cy + r >= self.ny {
-                break;
-            }
-            let (x0, x1) = (cx as i64 - r as i64, cx as i64 + r as i64);
-            let (y0, y1) = (cy as i64 - r as i64, cy as i64 + r as i64);
-            for y in y0..=y1 {
-                if y < 0 || y >= self.ny as i64 {
-                    continue;
-                }
-                for x in x0..=x1 {
-                    if x < 0 || x >= self.nx as i64 || (y != y0 && y != y1 && x != x0 && x != x1) {
-                        continue;
-                    }
-                    for &j in &self.cells[y as usize * self.nx + x as usize] {
-                        if Some(j) == except {
-                            continue;
-                        }
-                        let d = ((pts[j][0] - q[0]).powi(2) + (pts[j][1] - q[1]).powi(2)).sqrt();
-                        let better = match best {
-                            None => true,
-                            Some((bj, bd)) => d < bd || (d == bd && j < bj),
-                        };
-                        if better {
-                            best = Some((j, d));
-                        }
-                    }
-                }
-            }
-        }
+        let mut best = None;
+        self.nearest_in(pts, q, except, 0, self.idx.len(), &mut best);
         best
     }
 
-    /// q から距離 r 以内の点ごとに f(番号, 距離)（距離は [`Self::nearest`] と同じ式）
-    pub(super) fn within(
+    fn nearest_in(
         &self,
         pts: &[[f64; 2]],
         q: [f64; 2],
-        r: f64,
-        mut f: impl FnMut(usize, f64),
+        except: Option<usize>,
+        lo: usize,
+        hi: usize,
+        best: &mut Option<(usize, f64)>,
     ) {
-        let (x0, y0) = self.at([q[0] - r, q[1] - r]);
-        let (x1, y1) = self.at([q[0] + r, q[1] + r]);
-        for y in y0..=y1 {
-            for x in x0..=x1 {
-                for &j in &self.cells[y * self.nx + x] {
-                    let d = ((pts[j][0] - q[0]).powi(2) + (pts[j][1] - q[1]).powi(2)).sqrt();
-                    if d <= r {
-                        f(j, d);
-                    }
-                }
+        let mut see = |j: usize| {
+            if Some(j) == except {
+                return;
             }
+            let d = dist(pts[j], q);
+            if best.is_none_or(|(bj, bd)| d < bd || (d == bd && j < bj)) {
+                *best = Some((j, d));
+            }
+        };
+        if hi - lo <= LEAF {
+            self.idx[lo..hi].iter().for_each(|&j| see(j));
+            return;
+        }
+        let mid = (lo + hi) / 2;
+        let m = self.idx[mid];
+        see(m);
+        let c = self.dim[mid] as usize;
+        let off = q[c] - pts[m][c];
+        let (near, far) = if off <= 0.0 {
+            ((lo, mid), (mid + 1, hi))
+        } else {
+            ((mid + 1, hi), (lo, mid))
+        };
+        self.nearest_in(pts, q, except, near.0, near.1, best);
+        // 分ける線までの距離が今の最近接以下なら向こう側も（同じ距離の番号の小さい点を落とさない）
+        if best.is_none_or(|(_, bd)| off.abs() <= bd) {
+            self.nearest_in(pts, q, except, far.0, far.1, best);
         }
     }
 
-    /// q から距離 r 以内で最も近い点と距離（同じ距離なら番号の小さい方。[`Self::nearest`] がその距離を返すなら同じ点）
-    pub(super) fn nearest_within(
+    /// q から距離 r 以内の点ごとに f(番号, 距離)（距離は [`Self::nearest`] と同じ式。順は決まっているが番号順ではない）
+    #[doc(hidden)]
+    pub fn within(&self, pts: &[[f64; 2]], q: [f64; 2], r: f64, mut f: impl FnMut(usize, f64)) {
+        self.within_in(pts, q, r, 0, self.idx.len(), &mut f);
+    }
+
+    fn within_in(
         &self,
         pts: &[[f64; 2]],
         q: [f64; 2],
         r: f64,
+        lo: usize,
+        hi: usize,
+        f: &mut impl FnMut(usize, f64),
+    ) {
+        let mut see = |j: usize| {
+            let d = dist(pts[j], q);
+            if d <= r {
+                f(j, d);
+            }
+        };
+        if hi - lo <= LEAF {
+            self.idx[lo..hi].iter().for_each(|&j| see(j));
+            return;
+        }
+        let mid = (lo + hi) / 2;
+        let m = self.idx[mid];
+        see(m);
+        let c = self.dim[mid] as usize;
+        if q[c] - r <= pts[m][c] {
+            self.within_in(pts, q, r, lo, mid, f);
+        }
+        if q[c] + r >= pts[m][c] {
+            self.within_in(pts, q, r, mid + 1, hi, f);
+        }
+    }
+}
+
+#[doc(hidden)]
+pub fn dist(p: [f64; 2], q: [f64; 2]) -> f64 {
+    ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2)).sqrt()
+}
+
+/// 点の集まりを、最近接の間隔（gap）の大きさで 2 倍ごとの組に分けた格子（[`Self::within_reach`]）。間隔が場所で
+/// 桁で違う点の集まり（けられの縁の細かい点と粗い補間の格子の点など）で、全体の最大の間隔で探すと 1 回に数千点を見る
+pub(super) struct GapGrids {
+    /// 組ごとの、間隔の最大と格子
+    grids: Vec<(f64, NearGrid)>,
+}
+
+impl GapGrids {
+    pub(super) fn new(pts: &[[f64; 2]], idx: &[usize], gap: &[f64]) -> GapGrids {
+        let g0 = idx
+            .iter()
+            .map(|&i| gap[i])
+            .filter(|&g| g > 0.0)
+            .fold(f64::INFINITY, f64::min);
+        let class = |g: f64| -> usize {
+            if g > 0.0 && g0.is_finite() {
+                ((g / g0).log2().ceil().max(0.0) as usize).min(64)
+            } else {
+                0
+            }
+        };
+        let mut by: Vec<Vec<usize>> = Vec::new();
+        for &i in idx {
+            let k = class(gap[i]);
+            if by.len() <= k {
+                by.resize(k + 1, Vec::new());
+            }
+            by[k].push(i);
+        }
+        let grids = by
+            .into_iter()
+            .filter(|v| !v.is_empty())
+            .map(|v| {
+                let m = v.iter().map(|&i| gap[i]).fold(0.0f64, f64::max);
+                (m, NearGrid::new(pts, &v))
+            })
+            .collect();
+        GapGrids { grids }
+    }
+
+    /// q（最近接の間隔 gq）との距離 d が 1.5 · max(gq, 点の間隔) 以内の点ごとに f(番号, 距離)（距離は
+    /// [`NearGrid::nearest`] と同じ式）
+    pub(super) fn within_reach(
+        &self,
+        pts: &[[f64; 2]],
+        gap: &[f64],
+        q: [f64; 2],
+        gq: f64,
+        mut f: impl FnMut(usize, f64),
+    ) {
+        for (m, g) in &self.grids {
+            g.within(pts, q, 1.5 * gq.max(*m), |j, d| {
+                if d <= 1.5 * gq.max(gap[j]) {
+                    f(j, d)
+                }
+            });
+        }
+    }
+
+    /// [`Self::within_reach`] の点のうち最も近いもの（同じ距離なら番号の小さい方）
+    pub(super) fn nearest_reach(
+        &self,
+        pts: &[[f64; 2]],
+        gap: &[f64],
+        q: [f64; 2],
+        gq: f64,
     ) -> Option<(usize, f64)> {
         let mut best: Option<(usize, f64)> = None;
-        self.within(pts, q, r, |j, d| {
-            let better = match best {
-                None => true,
-                Some((bj, bd)) => d < bd || (d == bd && j < bj),
-            };
-            if better {
+        self.within_reach(pts, gap, q, gq, |j, d| {
+            if best.is_none_or(|(bj, bd)| d < bd || (d == bd && j < bj)) {
                 best = Some((j, d));
             }
         });

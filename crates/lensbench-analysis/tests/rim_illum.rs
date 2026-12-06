@@ -20,8 +20,8 @@ fn double_pass_relative_illumination_is_smooth() {
     )
     .unwrap();
     let w = s.primary;
-    // 前に落ちた視野（0.1・0.3・0.55・0.8・0.95・1）を含む
-    let hs = [0.1, 0.3, 0.55, 0.8, 0.95, 1.0];
+    // 前に落ちた視野（0.1・0.3・0.55・0.8・0.95・1）と、主光線から縁へ 1 歩で別の枝の解に跳んだ視野（0.65）を含む
+    let hs = [0.1, 0.3, 0.55, 0.65, 0.8, 0.95, 1.0];
     let ri: Vec<f64> = hs
         .iter()
         .map(|&h| relative_illumination(&s, FieldSel::Norm(0.0, h), w, RIM_POINTS).unwrap())

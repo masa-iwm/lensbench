@@ -744,7 +744,7 @@ pub mod rays;
 #[doc(hidden)]
 pub mod types;
 use launch::StartGeom;
-use near::NearGrid;
+use near::{GapGrids, NearGrid};
 pub use raybuf::{Cols, RayBuf};
 use raybuf::{Done, Dst};
 pub use rays::*;
