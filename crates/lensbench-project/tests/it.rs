@@ -27,6 +27,7 @@ mod states;
 mod surface_edits;
 mod surface_ops;
 mod sysfile;
+mod unit;
 mod units;
 mod usermaterial;
 mod usershape;
@@ -49,6 +50,20 @@ fn every_test_file_is_listed() {
                 // 行ごとに見る（Windows の checkout は改行が CRLF になる）
                 me.lines().any(|l| l.trim() == format!("mod {stem};")),
                 "tests/{stem}.rs が tests/it.rs の一覧に無い"
+            );
+        }
+    }
+    let unit = include_str!("unit/mod.rs");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/unit");
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        let p = e.path();
+        let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if p.extension().is_some_and(|x| x == "rs") && stem != "mod" {
+            assert!(
+                unit.lines().any(|l| l.trim() == format!("mod {stem};")),
+                "tests/unit/{stem}.rs が tests/unit/mod.rs の一覧に無い"
             );
         }
     }

@@ -68,7 +68,8 @@ pub(crate) fn surf_of(s: &System, v: &Ref, what: &str) -> lensbench_core::Result
     surf(s, v, what)
 }
 
-fn surf(s: &System, v: &Ref, what: &str) -> lensbench_core::Result<usize> {
+#[doc(hidden)]
+pub fn surf(s: &System, v: &Ref, what: &str) -> lensbench_core::Result<usize> {
     match v {
         Ref::Index(j) => Ok(Some(*j)
             .filter(|&j| j < s.surfaces.len())

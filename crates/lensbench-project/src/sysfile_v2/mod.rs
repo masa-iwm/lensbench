@@ -10,7 +10,8 @@
 //! - 書かないもの: 求めた屈折率、自動の半直径の値、ガラスの式（名前で引き、`catalogs` に使ったカタログの
 //!   名前とファイルの hash を残す）、`field_wave`・`import_notes`・`macro_notes`。
 
-pub(crate) mod catalogs;
+#[doc(hidden)]
+pub mod catalogs;
 pub(crate) mod read;
 pub(crate) mod write;
 

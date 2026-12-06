@@ -68,7 +68,8 @@ pub(crate) fn surf_ap(ap: Option<SurfAperture>, semi: f64) -> Aperture {
     }
 }
 
-pub(crate) fn surf(q: &SurfSpec) -> lensbench_core::Result<Surface> {
+#[doc(hidden)]
+pub fn surf(q: &SurfSpec) -> lensbench_core::Result<Surface> {
     if let Some(r) = &q.row {
         let alone = SurfSpec {
             row: None,

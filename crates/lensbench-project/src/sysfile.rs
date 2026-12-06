@@ -107,7 +107,8 @@ pub(crate) fn to_json(v: ciborium::value::Value) -> lensbench_core::Result<Value
     })
 }
 
-pub(crate) fn from_json(v: Value) -> lensbench_core::Result<ciborium::value::Value> {
+#[doc(hidden)]
+pub fn from_json(v: Value) -> lensbench_core::Result<ciborium::value::Value> {
     use ciborium::value::Value as C;
     Ok(match v {
         Value::Null => C::Null,
