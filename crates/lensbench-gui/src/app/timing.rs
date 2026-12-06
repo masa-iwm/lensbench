@@ -9,7 +9,7 @@ use super::*;
 /// 組合せを動かしている間、重い解析を待たせる時間（最後の操作から）
 pub(super) const SETTLE: std::time::Duration = std::time::Duration::from_millis(350);
 
-/// 操作中も待たずに回す解析の、前回の計算時間の上限 [ms]
+/// 操作中も待たずに回す解析の、前回の計算時間の上限 [ms]（Web 版は Web Worker との往復を含む。[`AnaRes::ms`]）
 pub(super) const LIGHT_MS: f64 = 30.0;
 
 /// 文書の計測と、操作中に先に回した軽い解析
@@ -47,7 +47,7 @@ impl Coarse {
 /// 粗い格子の上限（瞳・像の格子の一辺、重なりの積分の点 n）
 const COARSE_GRID: u64 = 64;
 
-/// 操作中の下書き用に格子を粗くした引数（FFT 系の解析だけ。ほかは None）。指定がないか上限より大きい格子の
+/// 操作中の下書き用に格子を粗くした引数（FFT 系の解析だけ。ほかと、粗くする格子が無いときは None）。指定がないか上限より大きい格子の
 /// 引数を [`COARSE_GRID`] にする。像の格子は既定の間隔のまま狭くなる（下書きは中心の形を見る用）
 pub(super) fn coarse_args(cmd: &str, args: &Map<String, Value>) -> Option<Map<String, Value>> {
     let keys: &[&str] = match cmd {
@@ -59,15 +59,23 @@ pub(super) fn coarse_args(cmd: &str, args: &Map<String, Value>) -> Option<Map<St
         _ => return None,
     };
     let mut a = args.clone();
+    let mut changed = false;
     for k in keys {
         if a.get(*k)
             .and_then(Value::as_u64)
             .is_none_or(|v| v > COARSE_GRID)
         {
             a.insert((*k).into(), json!(COARSE_GRID));
+            changed = true;
         }
     }
-    Some(a)
+    // 格子がもう粗い（利用者の指定が上限以下）なら下書きにしない（本来と同じ計算を二度回さない）
+    changed.then_some(a)
+}
+
+/// 粗い格子の下書きを作れる解析か（格子の引数を持つ FFT 系）
+pub(super) fn has_coarse(cmd: &str) -> bool {
+    coarse_args(cmd, &Map::new()).is_some()
 }
 
 impl DocTiming {
@@ -99,12 +107,20 @@ impl Core {
 
     /// 前回の本来の格子の計算が重かった FFT 系の解析か（粗い格子の下書きを先に出す）
     pub(super) fn heavy_fft(&self, id: u64, cfg: &AnaCfg) -> bool {
-        coarse_args(&cfg.cmd, &Map::new()).is_some()
+        // 利用者の格子がもう粗ければ下書きは作らない（普通の重い解析として止まってから回す）
+        let coarsens = || {
+            Self::analysis_params(cfg, self.cutoff())
+                .ok()
+                .and_then(|p| coarse_args(&cfg.cmd, p.as_object()?))
+                .is_some()
+        };
+        has_coarse(&cfg.cmd)
             && self
                 .d
                 .results
                 .get(&id)
                 .is_some_and(|r| r.cmd == cfg.cmd && r.value.is_some() && r.ms > LIGHT_MS)
+            && coarsens()
     }
 }
 
@@ -170,5 +186,27 @@ pub(super) fn result_line(r: &AnaRes) -> String {
             &[&fmt_num(r.ms.round()), &fmt_num(l.round())],
         ),
         None => trf("Computed in {} ms", &[&fmt_num(r.ms.round())]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 指定のない格子・上限より大きい格子だけ粗くし、何も粗くしなければ下書きにしない
+    #[test]
+    fn coarse_args_only_when_it_coarsens() {
+        let m = |v: Value| v.as_object().unwrap().clone();
+        let a = coarse_args("psf", &m(json!({ "field": 1 }))).unwrap();
+        assert_eq!(a["pupil"], json!(COARSE_GRID));
+        let a = coarse_args("huygens-mtf", &m(json!({ "pupil": 32, "image": 256 }))).unwrap();
+        assert_eq!(
+            (a["pupil"].clone(), a["image"].clone()),
+            (json!(32), json!(64))
+        );
+        assert!(coarse_args("mtf", &m(json!({ "n": 32 }))).is_none());
+        assert!(coarse_args("psf", &m(json!({ "pupil": 64 }))).is_none());
+        assert!(coarse_args("spot", &Map::new()).is_none());
+        assert!(has_coarse("encircled") && !has_coarse("wavefront"));
     }
 }

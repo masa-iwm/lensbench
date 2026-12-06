@@ -217,6 +217,8 @@ pub(crate) fn paraxial_focus(v: &Value) -> Option<f64> {
 pub(crate) struct View {
     /// 選んだ要素（[`View::sel`]・[`View::set_sel`]。変えると [`View::take_moved`] が知らせる）
     sel: Option<usize>,
+    /// 最後に描いた図が低い（[`figure::LOW_FIGURE`] 未満。寸法の数字は選んだ・指した要素だけなので案内を替える）
+    low: bool,
     /// 選んだ要素を変えた（面の表が受け取るまで）
     moved: bool,
     /// 先頭に自動で置く絞り（要素ではない）を選んだ（[`View::select_lead`]。要素を選ぶと外れる）
@@ -525,8 +527,7 @@ pub(crate) fn ui(
         }
         return act;
     }
-    // 図の下に、選んだ要素・寸法の設定
-    // 欄の高さは選んだ要素ではなく組合せ全体で決める（選ぶたびに図の高さ＝全体表示の縮尺が変わらないように。
+    // 図の下に、選んだ要素・寸法の設定。欄の高さは選んだ要素ではなく組合せ全体で決める（選ぶたびに図の高さ＝全体表示の縮尺が変わらないように。
     // 欄に収まらなければスクロール）
     let editor_h = editor_height(combo);
     // 図と設定に残りを分ける（パネルが低くても設定が押し出されないように。横に広く低いと左右に並べる）
@@ -1564,11 +1565,12 @@ fn editor(ui: &mut Ui, combo: &mut Combo, view: &mut View) -> Option<usize> {
         }
     }
     let Some(k) = view.sel.filter(|&k| k < n) else {
-        ui.label(
-            RichText::new(tr("Click an element to select it, drag sideways to move it along the axis (Shift: decenter vertically). Click a dimension's value (or select it and press Enter) to type a new value; click the line to just select it. Keys: [ ] select, ← → move, ↑ ↓ decenter, Shift+↑ ↓ tilt, R reverse, F flip the BS reflection, Delete remove, Ctrl+L lock."))
-                .small()
-                .color(weak),
-        );
+        let t = if view.low {
+            tr("Click an element to select it, drag sideways to move it along the axis (Shift: decenter vertically). The figure is low: point at a dimension line to show its value, then click the value (or select it and press Enter) to type a new value. Keys: [ ] select, ← → move, ↑ ↓ decenter, Shift+↑ ↓ tilt, R reverse, F flip the BS reflection, Delete remove, Ctrl+L lock.")
+        } else {
+            tr("Click an element to select it, drag sideways to move it along the axis (Shift: decenter vertically). Click a dimension's value (or select it and press Enter) to type a new value; click the line to just select it. Keys: [ ] select, ← → move, ↑ ↓ decenter, Shift+↑ ↓ tilt, R reverse, F flip the BS reflection, Delete remove, Ctrl+L lock.")
+        };
+        ui.label(RichText::new(t).small().color(weak));
         return None;
     };
     let where_ = combo

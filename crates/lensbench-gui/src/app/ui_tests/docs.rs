@@ -649,10 +649,7 @@ fn light_analyses_run_while_moving() {
     };
     // 重い FFT 系の解析は粗い格子で回る（下の試験）
     let fft: Vec<u64> = (app.analyses().into_iter())
-        .filter(|(id, c)| {
-            *id != ids[0]
-                && super::super::timing::coarse_args(&c.cmd, &Default::default()).is_some()
-        })
+        .filter(|(id, c)| *id != ids[0] && super::super::timing::has_coarse(&c.cmd))
         .map(|x| x.0)
         .collect();
     assert!(fft.len() < ids.len() - 1, "{ids:?} {fft:?}");

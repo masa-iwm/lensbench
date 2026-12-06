@@ -124,6 +124,8 @@ struct Shared {
     /// 渡して、結果を待っている要求（文書と要求）とその番号
     inflight: Option<(u64, Job)>,
     inflight_id: u32,
+    /// 渡した時刻（返事の ms は渡してから届くまで。Web Worker との往復を含め、操作中に回す軽い解析の目安にする）
+    posted: Option<web_time::Instant>,
     next_id: u32,
     /// この版より後の置き場の変更を、次の要求と一緒に渡す
     seq: u64,
@@ -169,6 +171,7 @@ impl Remote {
                 inbox: Rc::default(),
                 inflight: None,
                 inflight_id: 0,
+                posted: None,
                 next_id: 0,
                 seq: BASE.with(|b| b.get()).unwrap_or_else(sync::seq),
                 echo: HashMap::new(),
@@ -391,6 +394,7 @@ impl Shared {
         self.echo.clear();
         self.next_id = self.next_id.wrapping_add(1).max(1);
         self.inflight_id = self.next_id;
+        self.posted = Some(web_time::Instant::now());
         if matches!(self.kind, Kind::Main) {
             RUNNING.with(|r| r.set((self.next_id, doc)));
         }
@@ -453,10 +457,15 @@ impl Shared {
                         typed: None,
                     })
                     .collect();
+                // 計算の時間と、渡してから届くまで（往復）の長い方
+                let trip = self
+                    .posted
+                    .take()
+                    .map_or(0.0, |t| t.elapsed().as_secs_f64() * 1e3);
                 Done {
                     tag: j.tag,
                     replies,
-                    ms: r.ms,
+                    ms: r.ms.max(trip),
                     skipped: false,
                     gen: j.gen,
                 }

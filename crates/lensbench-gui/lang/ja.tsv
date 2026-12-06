@@ -205,6 +205,7 @@ Earlier	前へ
 Semi-diameter	クリア半径
 Follow reflected arm	反射側へ進む
 Click an element to select it, drag sideways to move it along the axis (Shift: decenter vertically). Click a dimension's value (or select it and press Enter) to type a new value; click the line to just select it. Keys: [ ] select, ← → move, ↑ ↓ decenter, Shift+↑ ↓ tilt, R reverse, F flip the BS reflection, Delete remove, Ctrl+L lock.	図の要素をクリックで選択し、横にドラッグで光軸に沿って動かします（Shift で縦に偏心）。寸法の数字をクリック（または寸法を選択して Enter）でその場で入力、寸法線のクリックは選択するだけ。キーは [ ] で選択、← → で動かす、↑ ↓ で偏心、Shift+↑ ↓ でチルト、R で反転、F で BS の反射を逆向きに、Delete で削除、Ctrl+L でロック。
+Click an element to select it, drag sideways to move it along the axis (Shift: decenter vertically). The figure is low: point at a dimension line to show its value, then click the value (or select it and press Enter) to type a new value. Keys: [ ] select, ← → move, ↑ ↓ decenter, Shift+↑ ↓ tilt, R reverse, F flip the BS reflection, Delete remove, Ctrl+L lock.	図の要素をクリックで選択し、横にドラッグで光軸に沿って動かします（Shift で縦に偏心）。図が低いので寸法の数字は寸法線を指すと出ます。その数字をクリック（または寸法を選択して Enter）でその場で入力。キーは [ ] で選択、← → で動かす、↑ ↓ で偏心、Shift+↑ ↓ でチルト、R で反転、F で BS の反射を逆向きに、Delete で削除、Ctrl+L でロック。
 Rebuild on every change	変えたらすぐ作り直す
 Plate	平板
 Later	後へ
@@ -2395,4 +2396,5 @@ Computed in {} ms, {} ms after the change	計算 {} ms、変更から {} ms
 Computed in {} ms	計算 {} ms
 Coarse grid in {} ms	粗いグリッドで {} ms
 Coarse grid while editing (the full result follows)	操作中は粗いグリッドの下書き（止まると本来の結果に置き換わる）
+Coarse grid while editing: copy, save and print wait for the full result	操作中は粗いグリッドの下書き: 写す・保存・印刷は本来の結果を待つ
 {} ms/frame	{} ms/フレーム

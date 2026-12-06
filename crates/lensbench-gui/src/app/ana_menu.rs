@@ -178,6 +178,11 @@ impl Core {
         let Some(v) = r.value.clone() else {
             return self.fail(tr("Nothing to print yet (compute the analysis first)"));
         };
+        if r.coarse.shown.is_some() {
+            return self.fail(tr(
+                "Coarse grid while editing: copy, save and print wait for the full result",
+            ));
+        }
         let doc = self.print_doc(cfg);
         if cfg.view == View::Figure && figures::has_figure(&r.cmd) {
             self.print_shot = Some((id, cfg.cmd.clone(), doc));

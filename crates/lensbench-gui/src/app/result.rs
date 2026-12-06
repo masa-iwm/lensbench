@@ -19,6 +19,7 @@ pub(super) struct AnaRes {
     pub(super) typed: Option<lensbench_analysis::Typed>,
     /// 値を変える前の結果の型
     pub(super) prev_typed: Option<lensbench_analysis::Typed>,
+    /// 計算の時間 [ms]（Web 版は Web Worker に渡してから届くまで）
     pub(super) ms: f64,
     pub(super) rays: Vec<SpotRays>,
     /// 光線の世代（届いたときの rev。スポット図の中心・縮尺を作り直す目安）
@@ -210,7 +211,14 @@ impl Core {
                     .on_hover_text(tr("Where the Huygens sum was computed (CPU or GPU)"));
             }
             let fig_now = cfg.view == View::Figure && figures::has_figure(&r.cmd);
-            match result_export_menu(ui, &r.cmd, shown, fig_now) {
+            // 粗い格子の下書きの間は写さない・保存しない（止まると本来の結果になる）
+            let out = ui.add_enabled_ui(r.coarse.shown.is_none(), |ui| {
+                result_export_menu(ui, &r.cmd, shown, fig_now)
+            });
+            out.response.on_disabled_hover_text(tr(
+                "Coarse grid while editing: copy, save and print wait for the full result",
+            ));
+            match out.inner {
                 Some(ResOut::Shot(copy)) => {
                     self.shot = Some((id, copy, r.cmd.clone()));
                     crate::image_util::request_screenshot(ui.ctx());

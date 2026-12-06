@@ -136,6 +136,7 @@ pub(super) fn figure(
     };
     view.surf_pos = d.vertices.iter().map(|v| v.map(|p| xf.to(p))).collect();
     view.xz = d.xz;
+    view.low = rect.height() < LOW_FIGURE;
     let sc = scene(&painter, rect, inner, xf, ro, d, view, accent, weak);
     view.axes = sc.axes.clone();
     view.mids = sc.mids.clone();
@@ -290,7 +291,7 @@ pub(super) struct Body {
 }
 
 /// これより低い図では要素の名前・寸法の数字を選んだ・指したものだけにする [pt]
-const LOW_FIGURE: f32 = 120.0;
+pub(super) const LOW_FIGURE: f32 = 120.0;
 /// 要素の印: 名前と、開口・絞りの当たり
 pub(super) struct Mark {
     pub(super) k: usize,
@@ -563,8 +564,7 @@ fn scene(
         } else {
             label
         };
-        // 前の要素の名前と重なれば 1 行ずつずらす（近い 2 枚の札の字が重なっていた）。図の中へ寄せた後で比べる
-        // （前は寄せる前に比べていて、2 枚とも図の端へ寄せると同じ行に重なった）
+        // 前の要素の名前と重なれば 1 行ずつずらす（近い 2 枚の札の字が重なっていた）。図の中へ寄せた後で比べる（前は寄せる前に比べていて、2 枚とも図の端へ寄せると同じ行に重なった）
         let away = if across_y && n.y >= 0.0 { 1.0 } else { -1.0 };
         let label = unstack(
             label,
