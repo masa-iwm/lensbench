@@ -1,4 +1,11 @@
-use super::*;
+//! `lensbench_design::tol_zmx` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
+
+use lensbench_core::surface::SurfType;
+use lensbench_core::System;
+use lensbench_formats::zmx::tol::TolData;
+use serde_json::json;
+
+use lensbench_design::tol_zmx::*;
 use lensbench_formats::zmx::tol::tolerance_data_text;
 
 /// 3 枚の面（1-2 が玉）の系と TOL の行

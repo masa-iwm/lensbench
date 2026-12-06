@@ -629,6 +629,3 @@ fn unit_for(configs: &mut [System], a: usize, b: usize, pivot: Pivot) -> Result<
     }
     Ok(name)
 }
-
-#[cfg(test)]
-mod tests;

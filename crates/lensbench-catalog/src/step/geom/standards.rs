@@ -10,16 +10,17 @@ use std::sync::OnceLock;
 /// 端のねじで、奥にねじの逃げの溝（外径より太い短い穴）のあるときだけ））
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Thread {
-    pub(super) name: String,
+#[doc(hidden)]
+pub struct Thread {
+    pub name: String,
     #[serde(rename = "major_mm")]
-    pub(super) major: f64,
+    pub major: f64,
     #[serde(rename = "pitch_mm")]
-    pub(super) pitch: f64,
+    pub pitch: f64,
     #[serde(rename = "holds_mm", default)]
-    pub(super) holds: f64,
+    pub holds: f64,
     #[serde(default = "yes")]
-    pub(super) female_major: bool,
+    pub female_major: bool,
 }
 
 fn yes() -> bool {
@@ -29,17 +30,19 @@ fn yes() -> bool {
 /// 規格の表
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Standards {
+#[doc(hidden)]
+pub struct Standards {
     /// ケージのロッドの間隔 [mm]（16・30・60 は Thorlabs、26.87 は Edmund の 25・30 mm のケージ（ロッドの円の
     /// 直径 38 mm））
     #[serde(default)]
-    pub(super) rod_spacings_mm: Vec<f64>,
+    pub rod_spacings_mm: Vec<f64>,
     #[serde(default)]
-    pub(super) threads: Vec<Thread>,
+    pub threads: Vec<Thread>,
 }
 
 impl Standards {
-    fn parse(txt: &str, what: &str) -> Result<Standards, String> {
+    #[doc(hidden)]
+    pub fn parse(txt: &str, what: &str) -> Result<Standards, String> {
         let s: Standards = serde_json::from_str(txt).map_err(|e| format!("{what}: {e}"))?;
         for t in &s.threads {
             if !(t.major > 0.0 && t.pitch > 0.0 && t.holds >= 0.0) {
@@ -56,7 +59,8 @@ impl Standards {
     }
 
     /// 足す表を重ねる（同じ名前のねじは置き換え）
-    fn extend(&mut self, o: Standards) {
+    #[doc(hidden)]
+    pub fn extend(&mut self, o: Standards) {
         for t in o.threads {
             match self.threads.iter_mut().find(|x| x.name == t.name) {
                 Some(x) => *x = t,
@@ -90,41 +94,4 @@ pub(super) fn standards() -> lensbench_core::Result<&'static Standards> {
     })
     .as_ref()
     .map_err(|e| lensbench_core::Error::Invalid(e.clone()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 同梱の表は前の定数と同じ値。足す表は同じ名前を置き換え、新しいねじ・間隔を足す
-    #[test]
-    fn built_in_table_and_extension() {
-        let mut s = Standards::parse(include_str!("standards.json"), "t").unwrap();
-        let sm1 = s.threads.iter().find(|t| t.name == "SM1").unwrap();
-        assert!(
-            (sm1.major - 1.035 * 25.4).abs() < 1e-12 && (sm1.pitch - 25.4 / 40.0).abs() < 1e-12
-        );
-        let c = s.threads.iter().find(|t| t.name == "C-Mount").unwrap();
-        assert!((c.pitch - 25.4 / 32.0).abs() < 1e-12 && !c.female_major && c.holds == 0.0);
-        assert_eq!(s.rod_spacings_mm, [16.0, 26.87, 30.0, 60.0]);
-        let add = Standards::parse(
-            r#"{"threads":[{"name":"SM1","major_mm":26.3,"pitch_mm":0.635,"holds_mm":25.4},
-                {"name":"M27","major_mm":27,"pitch_mm":0.75}],"rod_spacings_mm":[30,40]}"#,
-            "t",
-        )
-        .unwrap();
-        s.extend(add);
-        assert_eq!(s.threads.len(), 6);
-        assert_eq!(
-            s.threads.iter().find(|t| t.name == "SM1").unwrap().major,
-            26.3
-        );
-        assert_eq!(s.rod_spacings_mm, [16.0, 26.87, 30.0, 60.0, 40.0]);
-        assert!(Standards::parse(
-            r#"{"threads":[{"name":"x","major_mm":0,"pitch_mm":1}]}"#,
-            "t"
-        )
-        .is_err());
-        assert!(Standards::parse(r#"{"thread":[]}"#, "t").is_err());
-    }
 }

@@ -71,7 +71,8 @@ fn relief_next_to(bores: &[lensbench_project::BoreSpec], major: f64) -> bool {
 /// 3. 最も長い穴（同じ径の区間の長さの和）
 ///
 /// 2・3 で選んだ穴が素子を入れないねじ（C マウントなど）なら、そのねじの名前も返す
-pub(super) fn pick_hold(bores: &[lensbench_project::BoreSpec]) -> (String, f64) {
+#[doc(hidden)]
+pub fn pick_hold(bores: &[lensbench_project::BoreSpec]) -> (String, f64) {
     let len = |b: &lensbench_project::BoreSpec| b.z1 - b.z0;
     let by_len = |a: &&(f64, f64), b: &&(f64, f64)| {
         a.1.partial_cmp(&b.1)
@@ -175,7 +176,8 @@ impl Ctx {
 }
 
 /// 測る。長さは `k` 倍し `round` で丸める（mm にする）
-pub(crate) fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64) -> Res<Measure> {
+#[doc(hidden)]
+pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64) -> Res<Measure> {
     // 規格の表（同梱と LENSBENCH_STEP_STANDARDS）が読めなければ誤り
     standards()?;
     let st = Step::new(f);

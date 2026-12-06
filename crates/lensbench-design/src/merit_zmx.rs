@@ -17,7 +17,8 @@ use std::collections::BTreeMap;
 mod calc;
 mod shape;
 mod wizard;
-mod write;
+#[doc(hidden)]
+pub mod write;
 
 pub use write::rows_from_terms;
 
@@ -1472,6 +1473,3 @@ fn zern_standard_fit(rows: &[MeritRow], k: usize) -> usize {
         .unwrap_or(0)
         .max(11)
 }
-
-#[cfg(test)]
-mod tests;

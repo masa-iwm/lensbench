@@ -9,6 +9,10 @@ rust-version.workspace = true
 # 結合テストは下の [[test]]（tests/it.rs）にまとめる
 autotests = false
 
+# ソースの中に単体試験を置かない（試験のためにライブラリをもう 1 度ビルドしない）。tests/unit/ が元の単体試験
+[lib]
+test = false
+
 [lints]
 workspace = true
 

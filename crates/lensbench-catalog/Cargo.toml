@@ -6,6 +6,12 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
+# 試験は tests/it.rs の 1 つの exe にまとめる（tests/unit/ が元の単体試験）
+autotests = false
+
+# ソースの中に単体試験を置かない（試験のためにライブラリをもう 1 度ビルドしない）
+[lib]
+test = false
 
 [lints]
 workspace = true
@@ -16,3 +22,7 @@ lensbench-project = { path = "../lensbench-project" }
 lensbench-step = { path = "../lensbench-step" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+
+[[test]]
+name = "it"
+path = "tests/it.rs"

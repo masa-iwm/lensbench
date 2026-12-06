@@ -1,6 +1,12 @@
-//! .zmx の評価関数の行と項の読み書きの試験
+//! `lensbench_design::merit_zmx` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
-use super::*;
+use lensbench_design::merit_zmx::write::rows_from_terms;
+use lensbench_formats::zmx::merit::MeritRow;
+use serde_json::{json, Value};
+
+// .zmx の評価関数の行と項の読み書きの試験
+
+use lensbench_design::merit_zmx::*;
 use lensbench_formats::zmx::merit::merit_function_text;
 
 /// 面の後に評価関数を置いた .zmx（OpticStudio 26.1 の書き方、Double Gauss 28 で作った行を A0 に合わせたもの）
@@ -299,7 +305,8 @@ fn calc_rows_become_terms() {
     )
     .unwrap();
     let t =
-        crate::merit::terms_from_json(&Value::Array(z.terms), std::slice::from_ref(&s)).unwrap();
+        lensbench_design::merit::terms_from_json(&Value::Array(z.terms), std::slice::from_ref(&s))
+            .unwrap();
     let mut p = lensbench_optim::Problem::single(s.clone());
     p.terms = t;
     p.check().unwrap();
@@ -344,7 +351,8 @@ fn terms_can_be_read() {
     assert!(z.notes.is_empty(), "{:?}", z.notes);
     assert_eq!(z.terms[11]["type"], "calc");
     let t =
-        crate::merit::terms_from_json(&Value::Array(z.terms), std::slice::from_ref(&s)).unwrap();
+        lensbench_design::merit::terms_from_json(&Value::Array(z.terms), std::slice::from_ref(&s))
+            .unwrap();
     let mut p = lensbench_optim::Problem::single(s.clone());
     p.terms = t;
     p.check().unwrap();
@@ -369,7 +377,8 @@ fn terms_can_be_read() {
     let z = terms_from_zmx(&mf, s.primary + 1, s.image(), &ZmxSys::of(&s));
     assert!(z.notes.is_empty(), "{:?}", z.notes);
     let t =
-        crate::merit::terms_from_json(&Value::Array(z.terms), std::slice::from_ref(&s)).unwrap();
+        lensbench_design::merit::terms_from_json(&Value::Array(z.terms), std::slice::from_ref(&s))
+            .unwrap();
     p.terms = t;
     p.check().unwrap();
     let v = p.term_values(&[]).unwrap();
@@ -381,7 +390,7 @@ fn terms_can_be_read() {
             j["axis"] = json!(a);
         }
         let mut p = lensbench_optim::Problem::single(s.clone());
-        p.terms = crate::merit::terms_from_json(&j, std::slice::from_ref(&s)).unwrap();
+        p.terms = lensbench_design::merit::terms_from_json(&j, std::slice::from_ref(&s)).unwrap();
         p.term_values(&[]).unwrap()[0].value()
     };
     let (x, y, xy) = (r(Some("x")), r(Some("y")), r(None));
