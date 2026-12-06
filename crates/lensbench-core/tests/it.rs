@@ -24,6 +24,7 @@ mod invariants;
 mod landing;
 mod launch;
 mod material_pickup;
+mod mech_clip;
 mod mtf_axes;
 mod mtf_family;
 mod obsc_mtf;

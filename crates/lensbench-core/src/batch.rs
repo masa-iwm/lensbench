@@ -161,8 +161,97 @@ pub struct Plan<'a> {
     /// Fresnel・Cylinder Fresnel の面の光路長の基準点（面の番号ごとの局所座標 (x, y)。空か範囲外なら頂点）。
     /// 追跡ごとに違う（同じ視野・波長の主光線の交点）ので、面ごとの準備とは別に持つ（[`Plan::with_fresnel_ref`]）
     fres_ref: Vec<[f64; 2]>,
-    /// 光線をける機構部品（大域座標の部品の原点・列が軸の回転、穴）。空なら見ない（[`Plan::with_mech`]）
-    mech: Vec<(V3, M3, Vec<crate::mech::Bore>)>,
+    /// 光線をける機構部品。空なら見ない（[`Plan::with_mech`]）
+    pub(crate) mech: MechSet,
+}
+
+/// 光線をける機構部品（大域座標の部品の原点・列が軸の回転、穴）を、軸の向きごとに軸上の範囲の順に並べたもの。
+/// 部品の穴は軸の方向の範囲 [z0, z1] の外では光線をけらないので、面と面の間の線分の軸上の範囲と重なる部品だけを
+/// 調べればよい（部品の数によらず、区間ごとに 0〜数個）
+#[derive(Default)]
+pub(crate) struct MechSet {
+    pub(crate) parts: Vec<(V3, M3, Vec<crate::mech::Bore>)>,
+    /// 部品ごとの一番細い穴の半径の 2 乗（少し内側に）。線分の両端がこの内側なら穴の外に出ない
+    pub(crate) inner2: Vec<f64>,
+    /// 部品の回転が単位行列（部品の座標は大域座標のずらしだけ）
+    pub(crate) plain: Vec<bool>,
+    pub(crate) groups: Vec<MechGroup>,
+}
+
+/// 軸の向きが同じ部品: 軸上の範囲 (下, 上, 部品の番号) を下の順に
+pub(crate) struct MechGroup {
+    pub(crate) axis: V3,
+    pub(crate) items: Vec<(f64, f64, usize)>,
+    /// 範囲の長さの最大
+    pub(crate) span: f64,
+}
+
+impl MechSet {
+    fn new(parts: Vec<(V3, M3, Vec<crate::mech::Bore>)>) -> MechSet {
+        let mut groups: Vec<MechGroup> = Vec::new();
+        for (k, (o, m, bores)) in parts.iter().enumerate() {
+            // 部品の座標の z は 軸・(p − o)（mtv の 3 つ目）
+            let axis = col(m, 2);
+            let z = dot(axis, *o);
+            let lo = bores
+                .iter()
+                .map(|b| b.z0.min(b.z1))
+                .fold(f64::INFINITY, f64::min);
+            let hi = bores
+                .iter()
+                .map(|b| b.z0.max(b.z1))
+                .fold(f64::NEG_INFINITY, f64::max);
+            // 丸めの違い（a·p − a·o と a·(p − o)）の分だけ広げる（広げても判定は segment_clipped で行う）
+            let pad = 1e-9 * (1.0 + z.abs() + lo.abs().max(hi.abs()) + norm(*o));
+            let it = (z + lo - pad, z + hi + pad, k);
+            match groups.iter_mut().find(|g| g.axis == axis) {
+                Some(g) => g.items.push(it),
+                None => groups.push(MechGroup {
+                    axis,
+                    items: vec![it],
+                    span: 0.0,
+                }),
+            }
+        }
+        for g in &mut groups {
+            g.items.sort_by(|a, b| a.0.total_cmp(&b.0));
+            g.span = g.items.iter().map(|it| it.1 - it.0).fold(0.0, f64::max);
+        }
+        let inner2 = parts
+            .iter()
+            .map(|(_, _, bores)| {
+                let r = bores.iter().map(|b| b.radius).fold(f64::INFINITY, f64::min);
+                r * r * (1.0 - 1e-9)
+            })
+            .collect();
+        let plain = parts.iter().map(|(_, m, _)| *m == I3).collect();
+        MechSet {
+            parts,
+            inner2,
+            plain,
+            groups,
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.parts.is_empty()
+    }
+}
+
+impl MechGroup {
+    /// 軸上の範囲 [lo, hi] と重なり得る部品 (部品の範囲の下, 上, 番号)
+    pub(crate) fn overlapping(
+        &self,
+        lo: f64,
+        hi: f64,
+    ) -> impl Iterator<Item = (f64, f64, usize)> + '_ {
+        let a = self.items.partition_point(|it| it.0 < lo - self.span);
+        let b = self.items.partition_point(|it| it.0 <= hi);
+        self.items[a..b.max(a)]
+            .iter()
+            .filter(move |it| it.1 >= lo)
+            .copied()
+    }
 }
 
 /// 系に持つ追跡の準備（(波長, 最後の面, Floating 開口でけるか), 面ごとの準備）の並び
@@ -211,7 +300,7 @@ impl<'a> Plan<'a> {
             ext_any: steps.iter().any(|s| s.ext != ExtStep::None),
             steps,
             fres_ref: Vec::new(),
-            mech: Vec::new(),
+            mech: MechSet::default(),
         }
     }
 
@@ -242,13 +331,14 @@ impl<'a> Plan<'a> {
     /// 系の機構部品の穴の外に出た光線をける（面と面の間の線分を [`crate::mech::segment_clipped`] で見る。
     /// 物体面から最初の面までの区間は見ない）。座標の決まらない部品は飛ばす
     pub(crate) fn with_mech(mut self, fr: &Frames) -> Self {
-        self.mech = self
-            .sys
-            .mechanics
-            .iter()
-            .filter(|p| !p.bores.is_empty())
-            .filter_map(|p| p.frame_in(fr).ok().map(|(o, r)| (o, r, p.bores.clone())))
-            .collect();
+        self.mech = MechSet::new(
+            self.sys
+                .mechanics
+                .iter()
+                .filter(|p| !p.bores.is_empty())
+                .filter_map(|p| p.frame_in(fr).ok().map(|(o, r)| (o, r, p.bores.clone())))
+                .collect(),
+        );
         self
     }
 

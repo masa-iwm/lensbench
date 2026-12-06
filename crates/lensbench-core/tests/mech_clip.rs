@@ -1,0 +1,235 @@
+//! 機構部品で光線をける追跡（mech_clip）が、面と面の間の線分を全部の部品の全部の穴で調べた結果と同じかを見る。
+//! 追跡では軸上の範囲で部品を絞り、組の光線がまとめて穴の内側なら飛ばすので、傾け・ずらした部品、
+//! 細い穴・太い穴を混ぜて、1 本ずつの追跡とまとめ追跡の両方で比べる。
+
+use lensbench_core::math::*;
+use lensbench_core::mech::{Bore, MechPart};
+use lensbench_core::system::FieldSel;
+use lensbench_core::System;
+use lensbench_formats::zmx::{self, LoadOptions};
+use std::path::PathBuf;
+
+fn a0() -> System {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let opt = LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    zmx::load_with(&root.join("tests/refs/A0/system.zmx"), &opt).unwrap()
+}
+
+/// 部品の座標の 2 点を結ぶ線分が穴の外に出るか（追跡の判定の元の形をそのまま写したもの）
+fn clipped_ref(a: V3, b: V3, bore: &Bore) -> bool {
+    let (z0, z1) = (bore.z0.min(bore.z1), bore.z0.max(bore.z1));
+    let dz = b[2] - a[2];
+    let (t0, t1) = if dz.abs() < 1e-300 {
+        if a[2] < z0 || a[2] > z1 {
+            return false;
+        }
+        (0.0, 1.0)
+    } else {
+        let (ta, tb) = ((z0 - a[2]) / dz, (z1 - a[2]) / dz);
+        let (lo, hi) = (ta.min(tb).max(0.0), ta.max(tb).min(1.0));
+        if lo > hi {
+            return false;
+        }
+        (lo, hi)
+    };
+    let r2 = bore.radius * bore.radius;
+    [t0, t1].iter().any(|&t| {
+        let x = a[0] + t * (b[0] - a[0]);
+        let y = a[1] + t * (b[1] - a[1]);
+        x * x + y * y > r2 * (1.0 + 1e-12)
+    })
+}
+
+/// 決まった並びの乱数（0〜1）
+struct Lcg(u64);
+impl Lcg {
+    fn next(&mut self) -> f64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+    }
+    fn range(&mut self, a: f64, b: f64) -> f64 {
+        a + (b - a) * self.next()
+    }
+}
+
+/// 部品を n 個置いた A0（半分は傾け・ずらし、半分は軸の上で回転なし）
+fn with_parts(n: usize, seed: u64) -> System {
+    let mut s = a0();
+    let img = s.image();
+    let mut rng = Lcg(seed);
+    let semis: Vec<f64> = (0..s.surfaces.len()).map(|j| s.surfaces[j].semi).collect();
+    let mut parts = Vec::new();
+    for k in 0..n {
+        let j = 1 + (rng.next() * (img - 1) as f64) as usize;
+        let plain = k % 2 == 0;
+        let semi = semis[j].max(1.0);
+        let nb = 1 + (rng.next() * 3.0) as usize;
+        let bores = (0..nb)
+            .map(|_| {
+                let z0 = rng.range(-6.0, 6.0);
+                Bore {
+                    z0,
+                    z1: z0 + rng.range(0.5, 8.0),
+                    radius: semi * rng.range(0.7, 1.6),
+                }
+            })
+            .collect();
+        parts.push(MechPart {
+            name: format!("p{k}"),
+            surface: j,
+            offset: if plain {
+                [0.0, 0.0, rng.range(-3.0, 3.0)]
+            } else {
+                [
+                    rng.range(-0.5, 0.5),
+                    rng.range(-0.5, 0.5),
+                    rng.range(-3.0, 3.0),
+                ]
+            },
+            tilt: if plain {
+                [0.0, 0.0]
+            } else {
+                [rng.range(-4.0, 4.0), rng.range(-4.0, 4.0)]
+            },
+            bores,
+            length: 0.0,
+            outer_radius: 0.0,
+            hold_radius: 0.0,
+            rod_spacing: 0.0,
+            square: false,
+            step: String::new(),
+            step_flip: false,
+            holds: Vec::new(),
+        });
+    }
+    s.edit(|p| {
+        p.mechanics = parts;
+        p.mech_clip = true;
+        Ok(())
+    })
+    .unwrap();
+    s
+}
+
+/// 部品で切らない追跡の記録から求めた、光線ごとのけられた面（0 はけられていない）と止まった面
+fn expected(s: &System, fi: usize, px: &[f64], py: &[f64]) -> Vec<(usize, Option<usize>)> {
+    let mut off = s.clone();
+    off.edit(|p| {
+        p.mech_clip = false;
+        Ok(())
+    })
+    .unwrap();
+    let img = off.image();
+    let frames: Vec<(V3, M3)> = off
+        .mechanics
+        .iter()
+        .map(|p| p.frame(&off).unwrap())
+        .collect();
+    let t = off
+        .try_trace(FieldSel::Index(fi), px, py, None, Some(img), true)
+        .unwrap();
+    t.rays
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            if let Some(j) = r.status.surf() {
+                return (0, Some(j));
+            }
+            let last = if r.vig != 0 { r.vig } else { img };
+            let pts: Vec<(usize, V3)> = (1..=last)
+                .filter_map(|j| t.rec_at(j).map(|q| (j, q.entry(i).p)))
+                .collect();
+            for seg in pts.windows(2) {
+                let hit = off.mechanics.iter().zip(&frames).any(|(p, (o, m))| {
+                    let (u, w) = (mtv(m, sub(seg[0].1, *o)), mtv(m, sub(seg[1].1, *o)));
+                    p.bores.iter().any(|bo| clipped_ref(u, w, bo))
+                });
+                if hit {
+                    return (seg[1].0, None);
+                }
+            }
+            (r.vig, None)
+        })
+        .collect()
+}
+
+#[test]
+fn mech_clip_matches_checking_every_part() {
+    let s = with_parts(60, 7);
+    // 瞳の格子（まとめ追跡）
+    let mut px = Vec::new();
+    let mut py = Vec::new();
+    let n = 41;
+    for a in 0..n {
+        for b in 0..n {
+            let (x, y) = (
+                -1.0 + 2.0 * a as f64 / (n - 1) as f64,
+                -1.0 + 2.0 * b as f64 / (n - 1) as f64,
+            );
+            if x * x + y * y <= 1.0 {
+                px.push(x);
+                py.push(y);
+            }
+        }
+    }
+    let (mut mech, mut passed) = (0, 0);
+    for fi in 0..s.fields.len() {
+        let want = expected(&s, fi, &px, &py);
+        let got = s
+            .try_trace(FieldSel::Index(fi), &px, &py, None, None, false)
+            .unwrap();
+        for (i, (r, &(vig, stop))) in got.rays.iter().zip(&want).enumerate() {
+            assert_eq!(r.status.surf(), stop, "field {fi} ray {i}");
+            if stop.is_none() {
+                assert_eq!(r.vig, vig, "field {fi} ray {i} ({}, {})", px[i], py[i]);
+            }
+        }
+        // 1 本ずつの追跡（組の幅 1）も同じ
+        for i in (0..px.len()).step_by(37) {
+            let one = s
+                .try_trace(
+                    FieldSel::Index(fi),
+                    &px[i..=i],
+                    &py[i..=i],
+                    None,
+                    None,
+                    false,
+                )
+                .unwrap();
+            assert_eq!(one.rays[0].vig, got.rays[i].vig, "field {fi} ray {i} alone");
+        }
+        let optical = expected_optical(&s, fi, &px, &py);
+        for (r, o) in got.rays.iter().zip(&optical) {
+            if r.vig == 0 {
+                passed += 1;
+            } else if r.vig != *o {
+                mech += 1;
+            }
+        }
+    }
+    // 部品で切れる光線も、通る光線もある
+    assert!(mech > 100 && passed > 100, "mech {mech} passed {passed}");
+}
+
+/// 部品で切らないときのけられた面
+fn expected_optical(s: &System, fi: usize, px: &[f64], py: &[f64]) -> Vec<usize> {
+    let mut off = s.clone();
+    off.edit(|p| {
+        p.mech_clip = false;
+        Ok(())
+    })
+    .unwrap();
+    off.try_trace(FieldSel::Index(fi), px, py, None, None, false)
+        .unwrap()
+        .rays
+        .iter()
+        .map(|r| r.vig)
+        .collect()
+}

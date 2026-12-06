@@ -217,6 +217,138 @@ fn grin_lane<V: Lanes, const N: usize>(
     Some((add(mv(&rr, e.p), tt), mv(&rr, e.k), e.opl, e.n))
 }
 
+/// 機構部品の段: この面の交点（局所座標 pl）を大域座標にして、前の面の交点からの線分で穴の外に出る光線を返す
+/// （check でなければ見ない）。交点は mprev に残す
+#[inline(always)]
+fn mech_step<V: Lanes, const N: usize>(
+    ms: &super::MechSet,
+    f: &crate::system::Frame,
+    pl: &VL<V>,
+    mprev: &mut VL<V>,
+    live: V::B,
+    check: bool,
+) -> V::B {
+    let q = mv_l(&f.r, pl);
+    let b: VL<V> = [q[0] + f.o[0], q[1] + f.o[1], q[2] + f.o[2]];
+    let out = if check && live.any() {
+        mech_out::<V, N>(ms, mprev, &b, live)
+    } else {
+        V::B::splat(false)
+    };
+    *mprev = b;
+    out
+}
+
+/// 線分の軸上の範囲が [plo, phi] と重なる光線
+#[inline(always)]
+fn mech_z_in<V: Lanes>(g: &super::MechGroup, a: &VL<V>, b: &VL<V>, plo: f64, phi: f64) -> V::B {
+    let ax = [
+        V::splat(g.axis[0]),
+        V::splat(g.axis[1]),
+        V::splat(g.axis[2]),
+    ];
+    let (za, zb) = (dot_l(&ax, a), dot_l(&ax, b));
+    // 軸上の範囲の下・上
+    let zlo = sel(za.lt(zb), za, zb);
+    let zhi = sel(za.lt(zb), zb, za);
+    zhi.ge(plo) & zlo.le(phi)
+}
+
+/// 機構部品の穴の外に出る光線（前の面の交点 a からこの面の交点 b までの線分、大域座標）。live の光線だけ見る。
+/// 線分と軸上の範囲が重なる部品だけを調べ、両端が一番細い穴の内側なら穴の外に出ない（軸からの距離の 2 乗は
+/// 線分の上で下に凸）。残りを [`crate::mech::segment_clipped`] で
+#[inline(always)]
+fn mech_out<V: Lanes, const N: usize>(
+    ms: &super::MechSet,
+    a: &VL<V>,
+    b: &VL<V>,
+    live: V::B,
+) -> V::B {
+    let mut out = V::B::splat(false);
+    // 光線の組の両端の x・y・z の範囲（下・上）。回転のない部品で、組の光線がまとめて穴の内側かを見るのにも使う。
+    // NaN（止まった光線）は外し、けられた光線などが入っても範囲が広がるだけ（判定は live の光線だけ）。
+    // 組の演算になるよう、比較と選択だけの素のループで（f64::min や閉包では組の演算にならず数倍遅い）
+    let mut r = [[0.0; 2]; 3];
+    for c in 0..3 {
+        let mut l = [0.0; N];
+        let mut h = [0.0; N];
+        for i in 0..N {
+            let (u, w) = (a[c][i], b[c][i]);
+            let (x, y) = if u < w { (u, w) } else { (w, u) };
+            l[i] = if !x.is_nan() { x } else { f64::INFINITY };
+            h[i] = if !y.is_nan() { y } else { f64::NEG_INFINITY };
+        }
+        let mut n = N;
+        while n > 1 {
+            let m = n / 2;
+            for i in 0..m {
+                let (x, y) = (l[i + n - m], h[i + n - m]);
+                l[i] = if x < l[i] { x } else { l[i] };
+                h[i] = if y > h[i] { y } else { h[i] };
+            }
+            n -= m;
+        }
+        r[c] = [l[0], h[0]];
+    }
+    let bx = [r[0][0], r[0][1], r[1][0], r[1][1]];
+    for g in &ms.groups {
+        // 線分の軸上の範囲の、生きている光線の下と上。軸が z（ふつうの部品）なら軸上の位置は z そのもの（dot と同じ値）
+        let (lo, hi) = if g.axis == [0.0, 0.0, 1.0] {
+            (r[2][0], r[2][1])
+        } else {
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            for i in (0..N).filter(|&i| live.at(i)) {
+                let (za, zb) = (dot(g.axis, get(a, i)), dot(g.axis, get(b, i)));
+                lo = lo.min(za).min(zb);
+                hi = hi.max(za).max(zb);
+            }
+            (lo, hi)
+        };
+        if !(lo <= hi) {
+            continue;
+        }
+        for (plo, phi, k) in g.overlapping(lo, hi) {
+            let (o, m, bores) = &ms.parts[k];
+            let clipped = |u: V3, w: V3| {
+                bores
+                    .iter()
+                    .any(|bo| crate::mech::segment_clipped(u, w, bo))
+            };
+            if ms.plain[k] {
+                // 回転のない部品（ふつうの鏡筒・ケージ）はずらしだけ（mtv(I3, v) と同じ値）。
+                // 組の両端の x・y の範囲の一番遠い角が一番細い穴の内側なら、どの光線も外に出ない
+                let fx = (bx[0] - o[0]).abs().max((bx[1] - o[0]).abs());
+                let fy = (bx[2] - o[1]).abs().max((bx[3] - o[1]).abs());
+                if fx * fx + fy * fy <= ms.inner2[k] {
+                    continue;
+                }
+                let u: VL<V> = [a[0] - o[0], a[1] - o[1], a[2] - o[2]];
+                let w: VL<V> = [b[0] - o[0], b[1] - o[1], b[2] - o[2]];
+                let r2 = ms.inner2[k];
+                let inside =
+                    (u[0] * u[0] + u[1] * u[1]).le(r2) & (w[0] * w[0] + w[1] * w[1]).le(r2);
+                let need = live & !out & !inside & mech_z_in::<V>(g, a, b, plo, phi);
+                if need.any() {
+                    for i in (0..N).filter(|&i| need.at(i)) {
+                        if clipped(get(&u, i), get(&w, i)) {
+                            out.set(i, true);
+                        }
+                    }
+                }
+            } else {
+                let m_in = live & !out & mech_z_in::<V>(g, a, b, plo, phi);
+                for i in (0..N).filter(|&i| m_in.at(i)) {
+                    let (u, w) = (mtv(m, sub(get(a, i), *o)), mtv(m, sub(get(b, i), *o)));
+                    if clipped(u, w) {
+                        out.set(i, true);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 /// N 本の光線（大域の位置 p0・方向 k0、光路長 0）を plan のとおりに追跡する（N は組の幅 V の光線の数）
 #[inline(always)]
 pub(super) fn run<V: Lanes, const N: usize, R: LaneSink>(
@@ -251,7 +383,7 @@ pub(super) fn run<V: Lanes, const N: usize, R: LaneSink>(
     // 異常光の道を進む板の中の光線（光線の向きは kl、光路長を数える屈折率 nprev は m·kl）
     let mut ext: [Option<ExtLane>; N] = [None; N];
     // 機構部品を見るときの、前の面の交点（大域座標）
-    let mut mprev: [V3; N] = [[f64::NAN; 3]; N];
+    let mut mprev: VL<V> = nan3;
     for (ri, st) in plan.steps.iter().enumerate() {
         let j = st.j;
         let d = &sys.surfaces[j];
@@ -479,21 +611,9 @@ pub(super) fn run<V: Lanes, const N: usize, R: LaneSink>(
         }
         // 機構部品の穴: 前の面の交点からこの面の交点までの線分（大域座標）。面の開口より手前で切る
         if !plan.mech.is_empty() {
-            let mut out = [false; N];
-            for i in 0..N {
-                let b = add(st.f.o, mv(&st.f.r, get(&pl, i)));
-                out[i] = ri > 0
-                    && err[i] == 0.0
-                    && vig[i] == 0.0
-                    && plan.mech.iter().any(|(o, m, bores)| {
-                        let (u, w) = (mtv(m, sub(mprev[i], *o)), mtv(m, sub(b, *o)));
-                        bores
-                            .iter()
-                            .any(|bo| crate::mech::segment_clipped(u, w, bo))
-                    });
-                mprev[i] = b;
-            }
-            vig = mark(vig, V::B::from_fn(|i| out[i]), jf);
+            let live = err.eq(0.0) & vig.eq(0.0);
+            let out = mech_step::<V, N>(&plan.mech, &st.f, &pl, &mut mprev, live, ri > 0);
+            vig = mark(vig, out, jf);
         }
         // 開口
         let clip = match d.ap {
