@@ -277,11 +277,203 @@ pub(super) fn intersect_segs(a: &[(f64, f64)], b: &[(f64, f64)], out: &mut Vec<(
     }
 }
 
+/// [`line_tabs`] の表の端を区間の端から内側に寄せる幅（正規化瞳の単位。表は格子の間隔の 1/32 より細かく
+/// しないので、それに比べて十分小さい）
+const EDGE_IN: f64 = 1e-9;
+
+/// 線（向き dir、位置 v）に沿う OPD の 1 次元の表: [t0, t0 + h·(len − 1)] の等間隔の点の値を 6 点の Lagrange で
+/// 補間する（足は表の中に寄せる。端では片側の足になる）
+struct LineTab {
+    t0: f64,
+    h: f64,
+    w: Vec<f64>,
+}
+
+impl LineTab {
+    fn eval(&self, t: f64) -> Option<f64> {
+        let last = (self.w.len() - 1) as f64;
+        let u = (t - self.t0) / self.h;
+        // 区間の端（二分法の縁）と表の端の丸めの分だけ外も許す
+        if !(u >= -1e-3 && u <= last + 1e-3) {
+            return None;
+        }
+        let i0 = ((u.floor() as isize) - (LAG as isize / 2 - 1))
+            .clamp(0, (self.w.len() - LAG) as isize) as usize;
+        let wt = lensbench_core::interp::lagrange::<LAG>(u - i0 as f64);
+        let v: f64 = (0..LAG).map(|k| wt[k] * self.w[i0 + k]).sum();
+        v.is_finite().then_some(v)
+    }
+}
+
+/// 区間の端の近くで補間の格子が使えない（足がけられた格子点や、補間の差の大きい区間にかかる）帯を、線に沿う
+/// 1 次元の表（[`LineTab`]）で補う。線の位置は周波数によらないので、表は向きごとに 1 度作れば全部の周波数で使える
+/// （ずらした 2 点はどちらも同じ線の上）。帯は格子の間隔の 1/4 の走査で、端から格子で補間できる点が 2 区間続く所
+/// まで。表の間隔は格子の 1/4 から半分ずつ細かくし、1 つおきの点で残りの点を補間した差が
+/// [`Tuning::interp_mask_tol`] 以下になれば使う（使う表の誤差はその 1/64 ほど）。格子の 1/32 でも足りない帯は表を
+/// 作らず、点を直接追跡する。戻り値は線ごとの (帯の始め, 帯の終わり, 表)
+#[allow(clippy::too_many_arguments)]
+fn line_tabs(
+    s: &System,
+    field: FieldSel,
+    wi: usize,
+    dir: usize,
+    fr: &MtfFrame,
+    ip: &PupilInterp,
+    vs: &[f64],
+    segs: &[Vec<(f64, f64)>],
+) -> Result<Vec<Vec<(f64, f64, LineTab)>>> {
+    let xy = |a: f64, v: f64| line_xy(dir, a, v);
+    let g = ip.h;
+    let step = 0.25 * g;
+    let run = 8;
+    // 帯 (線, 始め, 終わり)
+    let mut bands: Vec<(usize, f64, f64)> = Vec::new();
+    for (i, sg) in segs.iter().enumerate() {
+        for &(a, b) in sg {
+            let n = (((b - a) / step).ceil() as usize).max(1);
+            let ok: Vec<bool> = (0..=n)
+                .map(|j| {
+                    let t = a + (b - a) * j as f64 / n as f64;
+                    let (x, y) = xy(t, vs[i]);
+                    ip.eval(x, y).is_some()
+                })
+                .collect();
+            // 端から、run 点続けて補間できる所の始め
+            let first_run = |it: &mut dyn Iterator<Item = usize>| -> Option<usize> {
+                let mut c = 0;
+                for j in it {
+                    if ok[j] {
+                        c += 1;
+                        if c == run {
+                            return Some(j);
+                        }
+                    } else {
+                        c = 0;
+                    }
+                }
+                None
+            };
+            let at = |j: usize| a + (b - a) * j as f64 / n as f64;
+            match (first_run(&mut (0..=n)), first_run(&mut (0..=n).rev())) {
+                (Some(l), Some(r)) if at(l) < at(r) => {
+                    // l は左から run 点目、r は右から run 点目
+                    let le = at(l + 1 - run);
+                    let rs = at(r + run - 1);
+                    if le > a {
+                        bands.push((i, a, (le + 2.0 * g).min(b)));
+                    }
+                    if rs < b {
+                        bands.push((i, (rs - 2.0 * g).max(a), b));
+                    }
+                }
+                // 補間できる所が続かない区間は全体を表に
+                _ => bands.push((i, a, b)),
+            }
+        }
+    }
+    let mut out: Vec<Vec<(f64, f64, LineTab)>> = (0..segs.len()).map(|_| Vec::new()).collect();
+    let mut todo: Vec<usize> = (0..bands.len()).collect();
+    let mut hf = 0.25 * g;
+    while !todo.is_empty() && hf >= g / 32.0 * (1.0 - 1e-9) {
+        // 帯ごとの表の点（2m + 1 点、間隔は帯を等分して hf 以下）
+        let mut px = Vec::new();
+        let mut py = Vec::new();
+        let mut spec = Vec::with_capacity(todo.len());
+        for &k in &todo {
+            // 区間の端は二分法の縁で、丸めでけられた側に落ちうるので、表の端はわずかに内側に
+            let (i, lo, hi) = bands[k];
+            let (lo, hi) = (lo + EDGE_IN, hi - EDGE_IN);
+            let m = (((hi - lo) / (2.0 * hf)).ceil() as usize).max(LAG);
+            let h = (hi - lo) / (2 * m) as f64;
+            spec.push((k, lo, h, px.len(), 2 * m + 1));
+            for j in 0..=2 * m {
+                let (x, y) = xy(lo + h * j as f64, vs[i]);
+                px.push(x);
+                py.push(y);
+            }
+        }
+        let o = frame_opd(s, field, wi, fr, &px, &py)?;
+        let mut next = Vec::new();
+        for (k, lo, h, off, len) in spec {
+            let w = o[off..off + len].to_vec();
+            let good = w.iter().all(|v| v.is_finite()) && {
+                let coarse = LineTab {
+                    t0: lo,
+                    h: 2.0 * h,
+                    w: w.iter().step_by(2).copied().collect(),
+                };
+                (1..len).step_by(2).all(|j| {
+                    coarse
+                        .eval(lo + h * j as f64)
+                        .is_some_and(|v| (v - w[j]).abs() <= T.interp_mask_tol)
+                })
+            };
+            if good {
+                let (i, a, b) = bands[k];
+                out[i].push((a, b, LineTab { t0: lo, h, w }));
+            } else {
+                next.push(k);
+            }
+        }
+        todo = next;
+        hf *= 0.5;
+    }
+    Ok(out)
+}
+
+/// 点（線 li の上の、線に沿う座標 t、組の座標 (x, y)）の OPD [波]。格子で補間し、できない点は線の表
+/// （[`line_tabs`]）、それでも無ければ直接追跡する
+#[allow(clippy::too_many_arguments)]
+fn opd_on_lines(
+    s: &System,
+    field: FieldSel,
+    wi: usize,
+    fr: &MtfFrame,
+    ip: Option<&PupilInterp>,
+    tabs: &[Vec<(f64, f64, LineTab)>],
+    li: &[usize],
+    t: &[f64],
+    x: &[f64],
+    y: &[f64],
+) -> Result<Vec<f64>> {
+    let Some(ipr) = ip else {
+        return opd_at(s, field, wi, fr, None, x, y);
+    };
+    let mut out: Vec<f64> = (0..x.len())
+        .map(|k| ipr.eval(x[k], y[k]).unwrap_or(f64::NAN))
+        .collect();
+    let mut miss = Vec::new();
+    for k in 0..x.len() {
+        if out[k].is_nan() {
+            let v = tabs
+                .get(li[k])
+                .and_then(|tb| tb.iter().find(|(a, b, _)| t[k] >= *a && t[k] <= *b))
+                .and_then(|(_, _, tab)| tab.eval(t[k]));
+            match v {
+                Some(v) => out[k] = v,
+                None => miss.push(k),
+            }
+        }
+    }
+    if !miss.is_empty() {
+        let mx: Vec<f64> = miss.iter().map(|&k| x[k]).collect();
+        let my: Vec<f64> = miss.iter().map(|&k| y[k]).collect();
+        let o = frame_opd(s, field, wi, fr, &mx, &my)?;
+        for (j, &k) in miss.iter().enumerate() {
+            if o[j].is_finite() {
+                out[k] = o[j];
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// 瞳が開口・遮蔽で切れているときの 1 波長の複素 OTF（[`WaveOtf`]）。[`lens_quad`] の点は瞳の縁の
 /// 不連続をまたぐので、ずらす向きの縁で値が跳び、求積の誤差が周波数ごとにばらつく（周波数 0 でも 1 から
 /// 1e-2 ずれ、点を増やしても収束が遅い）。ここでは瞳をずらす向きの線で切り、各線で光線が通る区間
 /// （[`pupil_segments`]）を ±δ/2 ずらした共通部分を Gauss-Legendre で積分する。線の位置は [`line_nodes`]。
-/// 光量は同じ線の区間の長さの和（周波数 0 で 1 になる）
+/// 光量は同じ線の区間の長さの和（周波数 0 で 1 になる）。shift_n なら、線に沿う点の数を周波数・向きごとに
+/// ずらしの位相差の傾きで減らす（[`shift_points_at`]。上限 n）
 #[allow(clippy::too_many_arguments)]
 pub(super) fn clipped_otf(
     s: &System,
@@ -295,15 +487,20 @@ pub(super) fn clipped_otf(
     sym: bool,
     amp: Option<&FrameAmp>,
     fr: &MtfFrame,
+    shift_n: bool,
 ) -> Result<WaveOtf> {
     let (gz, gw) = gauss_legendre(n.max(8));
     let dirs: &[usize] = if sym { &[0] } else { &[0, 1] };
     let mut segs = [Vec::new(), Vec::new()];
     let mut lines = [(Vec::new(), Vec::new()), (Vec::new(), Vec::new())];
     let mut e0 = [0.0; 2];
+    let mut tabs: [Vec<Vec<(f64, f64, LineTab)>>; 2] = [Vec::new(), Vec::new()];
     for &dir in dirs {
         let (vs, wv, near) = line_nodes(s, field, wi, dir, n.max(T.lines_min), fr)?;
         segs[dir] = pupil_segments(s, field, wi, dir, &vs, &near, fr)?;
+        if let Some(ip) = ip {
+            tabs[dir] = line_tabs(s, field, wi, dir, fr, ip, &vs, &segs[dir])?;
+        }
         lines[dir] = (vs, wv);
         let (vs, wv) = &lines[dir];
         e0[dir] = match amp {
@@ -341,10 +538,23 @@ pub(super) fn clipped_otf(
         let (sx, sy) = pupil_shift(jm, lam, dir);
         let dl = if dir == 0 { sx } else { sy } * freqs[k];
         let h = 0.5 * dl.abs();
+        let nk = if shift_n {
+            shift_points_at(s, field, wi, fr, ip, sx * freqs[k], sy * freqs[k])?.min(n)
+        } else {
+            n
+        };
+        let own;
+        let (gz, gw) = if nk == n {
+            (&gz, &gw)
+        } else {
+            own = gauss_legendre(nk.max(8));
+            (&own.0, &own.1)
+        };
         let xy = |a: f64, v: f64| line_xy(dir, a, v);
         let (vs, wv) = &lines[dir];
         let (mut xa, mut ya, mut xb, mut yb, mut w) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let (mut li, mut ta, mut tb) = (Vec::new(), Vec::new(), Vec::new());
         let mut ov = Vec::new();
         for (i, sg) in segs[dir].iter().enumerate() {
             let lo: Vec<(f64, f64)> = sg.iter().map(|&(a, b)| (a - h, b - h)).collect();
@@ -352,7 +562,7 @@ pub(super) fn clipped_otf(
             intersect_segs(&lo, &hi, &mut ov);
             for &(a, b) in &ov {
                 let (c, r) = (0.5 * (a + b), 0.5 * (b - a));
-                for (&g, &wg) in gz.iter().zip(&gw) {
+                for (&g, &wg) in gz.iter().zip(gw) {
                     let t = c + r * g;
                     let (x1, y1) = xy(t + 0.5 * dl, vs[i]);
                     let (x2, y2) = xy(t - 0.5 * dl, vs[i]);
@@ -360,6 +570,9 @@ pub(super) fn clipped_otf(
                     ya.push(y1);
                     xb.push(x2);
                     yb.push(y2);
+                    li.push(i);
+                    ta.push(t + 0.5 * dl);
+                    tb.push(t - 0.5 * dl);
                     w.push(wv[i] * r * wg);
                 }
             }
@@ -368,8 +581,8 @@ pub(super) fn clipped_otf(
         if w.is_empty() {
             return Ok(acc);
         }
-        let oa = opd_at(s, field, wi, fr, ip, &xa, &ya)?;
-        let ob = opd_at(s, field, wi, fr, ip, &xb, &yb)?;
+        let oa = opd_on_lines(s, field, wi, fr, ip, &tabs[dir], &li, &ta, &xa, &ya)?;
+        let ob = opd_on_lines(s, field, wi, fr, ip, &tabs[dir], &li, &tb, &xb, &yb)?;
         weigh(amp, &mut w, &xa, &ya, &xb, &yb);
         acc += phasor_sum(&oa, &ob, &w);
         Ok(acc)

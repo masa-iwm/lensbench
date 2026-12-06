@@ -327,3 +327,37 @@ fn geometric_encircled_of_a_perfect_lens() {
         .unwrap_err();
     assert!(e.to_string().contains("image"), "{e}");
 }
+
+/// 瞳が開口で切れた系（理想レンズの後ろ 50 mm の円形の開口が斜めの光束の上側を切る、像面は焦点から 2 mm ずらす）の
+/// 回折 MTF は、補間（瞳の縁の近くは線に沿う 1 次元の表）と全部の点の直接追跡で同じ
+#[test]
+fn clipped_pupil_mtf_interp_matches_direct() {
+    let txt = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 2 1 0 0 0\n\
+               XFLN 0 0\nYFLN 0 3\nFWGN 1 1\nWAVM 1 0.55 1\nPWAV 1\n\
+               SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+               SURF 1\n  STOP\n  TYPE PARAXIAL\n  CURV 0.0\n  PARM 1 100\n  PARM 2 1\n  DISZ 50\n\
+               SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 52\n\
+               SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
+    let raw = lensbench_formats::zmx::parse_text(txt).unwrap();
+    let mut s = lensbench_formats::zmx::build(&raw, &Default::default(), &[], None).unwrap();
+    s.edit_raw(|rx| {
+        rx.surfaces[2].ap = Aperture::Circular {
+            min: 0.0,
+            max: 4.0,
+            dx: 0.0,
+            dy: 0.0,
+        };
+        Ok(())
+    })
+    .unwrap();
+    let f = FieldSel::Index(1);
+    let freqs = [0.0, 10.0, 30.0, 60.0, 100.0];
+    let w = Waves::One(0);
+    let a = analysis::mtf_with(&s, f, w, Some(128), &freqs, analysis::MtfMethod::Interp).unwrap();
+    let b = analysis::mtf_with(&s, f, w, Some(128), &freqs, analysis::MtfMethod::Direct).unwrap();
+    let d = (0..freqs.len())
+        .map(|k| (a.tan[k] - b.tan[k]).abs().max((a.sag[k] - b.sag[k]).abs()))
+        .fold(0.0f64, f64::max);
+    // 補間の誤差（1e-6 波以下、なめらかな OPD ではずっと小さい）の分だけ
+    assert!(d < 1e-9, "{d:e}");
+}

@@ -520,7 +520,20 @@ fn wave_otf(
             && clipped_area(s, field, wi, fr, &gl, &ok0)? > T.clip_area * std::f64::consts::PI
         {
             return Ok((
-                clipped_otf(s, field, wi, ip.as_ref(), n, &jm, lam, freqs, sym, amp, fr)?,
+                clipped_otf(
+                    s,
+                    field,
+                    wi,
+                    ip.as_ref(),
+                    n,
+                    &jm,
+                    lam,
+                    freqs,
+                    sym,
+                    amp,
+                    fr,
+                    auto && n >= T.shift_min_n,
+                )?,
                 n,
             ));
         }

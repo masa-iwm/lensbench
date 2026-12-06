@@ -393,7 +393,7 @@ impl PupilInterp {
     }
 
     /// 1 点の補間。足の 36 点のどれかが NaN（けられ）なら None
-    fn eval(&self, x: f64, y: f64) -> Option<f64> {
+    pub(super) fn eval(&self, x: f64, y: f64) -> Option<f64> {
         let (wx, ix) = self.weights(x)?;
         let (wy, iy) = self.weights(y)?;
         let mut acc = 0.0;
@@ -629,11 +629,51 @@ pub(super) fn fill_direct(
 /// 傾きの上限 2g を見込むが、低い周波数（ずらしが小さい）では D ≈ s·∇W で傾きはずっと小さい（OPD の傾きが
 /// 600 波 / 半径を超える系の低い周波数で、g_D は g の 1/15 ほど）。補間の格子がすべて有限（けられなし）のときだけ呼ぶ
 pub(super) fn shift_points(ip: &PupilInterp, dx: f64, dy: f64) -> usize {
+    shift_points_with(dx, dy, |pa, pb| {
+        Ok(pa
+            .iter()
+            .zip(pb)
+            .map(|(a, b)| match (ip.eval(a.0, a.1), ip.eval(b.0, b.1)) {
+                (Some(va), Some(vb)) => va - vb,
+                _ => f64::NAN,
+            })
+            .collect())
+    })
+    .expect("interpolation does not fail")
+}
+
+/// [`shift_points`] の D を opd_at（補間できない点は直接追跡）で求めるもの。瞳が切れている系（[`clipped_otf`]）で
+/// 使う: けられた点の D は NaN で、隣り合う点の差から外れる
+#[allow(clippy::too_many_arguments)]
+pub(super) fn shift_points_at(
+    s: &System,
+    field: FieldSel,
+    w: usize,
+    fr: &MtfFrame,
+    ip: Option<&PupilInterp>,
+    dx: f64,
+    dy: f64,
+) -> Result<usize> {
+    shift_points_with(dx, dy, |pa, pb| {
+        let (xa, ya): (Vec<f64>, Vec<f64>) = pa.iter().copied().unzip();
+        let (xb, yb): (Vec<f64>, Vec<f64>) = pb.iter().copied().unzip();
+        let oa = opd_at(s, field, w, fr, ip, &xa, &ya)?;
+        let ob = opd_at(s, field, w, fr, ip, &xb, &yb)?;
+        Ok(oa.iter().zip(&ob).map(|(a, b)| a - b).collect())
+    })
+}
+
+/// [`shift_points`] の本体。d(点の組 +s/2, −s/2) が D の値（求められない点は NaN）
+fn shift_points_with(
+    dx: f64,
+    dy: f64,
+    d_of: impl FnOnce(&[(f64, f64)], &[(f64, f64)]) -> Result<Vec<f64>>,
+) -> Result<usize> {
     let m = T.shift_grid;
     let d = dx.hypot(dy);
     let a = 1.0 - 0.5 * d;
     if a <= 0.0 {
-        return T.points_min;
+        return Ok(T.points_min);
     }
     let (ex, ey) = if d > 0.0 {
         (dx / d, dy / d)
@@ -642,23 +682,24 @@ pub(super) fn shift_points(ip: &PupilInterp, dx: f64, dy: f64) -> usize {
     };
     // 重なり（レンズ形）の中の m×m 点: ずらす向きの座標 t は区間の中心、直交する座標 u は各 t の弦を m 等分した
     // 区間の中心（[`lens_quad`] と同じ形の領域を覆う。周波数が高いと領域が細く、正方格子では点が足りない）
-    let mut dv = vec![f64::NAN; m * m];
     let mut pt = vec![(0.0, 0.0); m * m];
     for i in 0..m {
         let t = a * (-1.0 + (2 * i + 1) as f64 / m as f64);
         let x = (1.0 - (t.abs() + 0.5 * d).powi(2)).max(0.0).sqrt();
         for j in 0..m {
             let u = x * (-1.0 + (2 * j + 1) as f64 / m as f64);
-            let (px, py) = (t * ex - u * ey, t * ey + u * ex);
-            pt[i * m + j] = (px, py);
-            if let (Some(va), Some(vb)) = (
-                ip.eval(px + 0.5 * dx, py + 0.5 * dy),
-                ip.eval(px - 0.5 * dx, py - 0.5 * dy),
-            ) {
-                dv[i * m + j] = va - vb;
-            }
+            pt[i * m + j] = (t * ex - u * ey, t * ey + u * ex);
         }
     }
+    let pa: Vec<(f64, f64)> = pt
+        .iter()
+        .map(|p| (p.0 + 0.5 * dx, p.1 + 0.5 * dy))
+        .collect();
+    let pb: Vec<(f64, f64)> = pt
+        .iter()
+        .map(|p| (p.0 - 0.5 * dx, p.1 - 0.5 * dy))
+        .collect();
+    let dv = d_of(&pa, &pb)?;
     let mut g: f64 = 0.0;
     let mut slope = |k: usize, k2: usize| {
         let (v, v2) = (dv[k], dv[k2]);
@@ -678,5 +719,5 @@ pub(super) fn shift_points(ip: &PupilInterp, dx: f64, dy: f64) -> usize {
             }
         }
     }
-    ((T.shift_fac * g).ceil() as usize + T.points_pad).clamp(T.points_min, T.points_max)
+    Ok(((T.shift_fac * g).ceil() as usize + T.points_pad).clamp(T.points_min, T.points_max))
 }
