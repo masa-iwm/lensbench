@@ -119,15 +119,17 @@ pub(super) fn wfe_term(
     let nu = nw + nt;
     // 有効な光線ごと: (波長 k, 光線 i, OPD, L − Lc, M − Mc, 波長の中の重み q)
     let mut rows: Vec<(usize, usize, f64, f64, f64, f64)> = Vec::with_capacity(m);
-    // 微分（rows と同じ順）: dOPD・d(L − Lc)・d(M − Mc) [パラメータ]
-    let mut drows: Vec<(Vec<f64>, Vec<f64>, Vec<f64>)> = Vec::new();
+    // 微分（rows と同じ順、行ごとに np 個を 1 本の配列に）: dOPD・d(L − Lc)・d(M − Mc)。光線ごとに Vec を作らない
+    // （確保が多いと、wasm のスレッドでは確保の鍵の取り合いで並列が効かない）
+    let (mut d0, mut d1, mut d2): (Vec<f64>, Vec<f64>, Vec<f64>) =
+        (Vec::new(), Vec::new(), Vec::new());
     // 波長ごとに並列（結果は波長の順に並べる）
     let kws: Vec<(usize, usize)> = ws.iter().copied().enumerate().collect();
     type Row = (usize, usize, f64, f64, f64, f64);
-    type DRow = (Vec<f64>, Vec<f64>, Vec<f64>);
-    let per: Vec<(Vec<Row>, Vec<DRow>)> = par::try_map(&kws, |&(k, w)| -> Result<_> {
+    type DRows = (Vec<f64>, Vec<f64>, Vec<f64>);
+    let per: Vec<(Vec<Row>, DRows)> = par::try_map(&kws, |&(k, w)| -> Result<_> {
         let mut rows: Vec<Row> = Vec::with_capacity(n);
-        let mut drows: Vec<DRow> = Vec::new();
+        let mut drows: DRows = (Vec::new(), Vec::new(), Vec::new());
         // 値は列（位置・方向・光路長・理想レンズの位相）で読む。微分が要るときだけ記録つきの Trace も持つ
         let wr = if poly { s.primary } else { w };
         let (b, bc, bp, tr) = if rec {
@@ -191,8 +193,8 @@ pub(super) fn wfe_term(
                 dp.land_opl(s, tp, field, z, wr, true, Sel::All)?
             };
             let nr = s.image_index(wr);
-            let mut d: Vec<(Vec<f64>, Vec<f64>, Vec<f64>)> =
-                vec![(vec![0.0; np], vec![0.0; np], vec![0.0; np]); idx.len()];
+            let nd = idx.len() * np;
+            let mut d: DRows = (vec![0.0; nd], vec![0.0; nd], vec![0.0; nd]);
             // 光線ごとの to_ref_d は微分について線形: 光線の (dx, dy, dl, dm, dOPL) の係数 5 個と、変数ごとの量
             // (dpc 3, dkc 3, dni, dexpp) の係数 8 個を先に求め、変数ごとには内積だけ
             let lin = |x: &lensbench_core::trace::RayOut| -> [f64; 13] {
@@ -276,20 +278,22 @@ pub(super) fn wfe_term(
                             (dpc, dkc, dq, dk, dop, dn[k], de),
                         )
                     };
-                    d[j].0[q] = (dlc - dl) / wl;
+                    d.0[j * np + q] = (dlc - dl) / wl;
                     if !s.afocal {
-                        d[j].1[q] = gi[2] - dkc[0];
-                        d[j].2[q] = gi[3] - dkc[1];
+                        d.1[j * np + q] = gi[2] - dkc[0];
+                        d.2[j * np + q] = gi[3] - dkc[1];
                     }
                 }
             }
-            drows.extend(d);
+            drows = d;
         }
         Ok((rows, drows))
     })?;
     for (r, d) in per {
         rows.extend(r);
-        drows.extend(d);
+        d0.extend(d.0);
+        d1.extend(d.1);
+        d2.extend(d.2);
     }
     // 当てはめの基底（未知数: 波長ごとのピストン nw 個 + 傾き nt 個）。光線ごとの nu 個を 1 本の配列に並べる
     // 区切りの長さ（未知数がない = 波長が 0 個のときは光線もなく、配列は空。長さ 0 では区切れないので 1 に）
@@ -336,20 +340,20 @@ pub(super) fn wfe_term(
         for q in 0..np {
             let dbc = |j: usize| -> f64 {
                 if nt == 2 {
-                    drows[j].1[q] * cf[nw] + drows[j].2[q] * cf[nw + 1]
+                    d1[j * np + q] * cf[nw] + d2[j * np + q] * cf[nw + 1]
                 } else {
                     0.0
                 }
             };
-            let u: Vec<f64> = (0..rows.len()).map(|j| drows[j].0[q] - dbc(j)).collect();
+            let u: Vec<f64> = (0..rows.len()).map(|j| d0[j * np + q] - dbc(j)).collect();
             let mut rhs = vec![0.0; nu];
             for (j, row) in rows.iter().enumerate() {
                 for a in 0..nu {
                     rhs[a] += row.5 * basis(j)[a] * u[j];
                 }
                 if nt == 2 {
-                    rhs[nw] += row.5 * drows[j].1[q] * e[j];
-                    rhs[nw + 1] += row.5 * drows[j].2[q] * e[j];
+                    rhs[nw] += row.5 * d1[j * np + q] * e[j];
+                    rhs[nw + 1] += row.5 * d2[j * np + q] * e[j];
                 }
             }
             let dc = lensbench_core::linalg::solve_or_zero(g.clone(), rhs);
