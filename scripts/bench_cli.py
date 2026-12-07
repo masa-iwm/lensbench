@@ -241,6 +241,9 @@ def main():
 
     samples, digests, skipped = {}, {}, {}
     try:
+        # 作ったばかりの実行ファイルは最初の 1 回の起動に秒単位で乗ることがある（ウイルス対策の検査など）ので、測る前に 1 回捨てる
+        for w in ("base", "head"):
+            subprocess.run([exes[w], "--version"], cwd=root, capture_output=True, env=ENV)
         for r in range(a.rounds):
             order = ["base", "head"] if r % 2 == 0 else ["head", "base"]
             for t in tasks:
@@ -282,6 +285,8 @@ def main():
     out = [f"## CLI の時間: {a.head_label} ÷ {a.base_label}\n",
            f"{a.rounds} ラウンドの中央値（1 回あたりの壁時計、base と head を交互）。比は 1 より小さいと head が速い。"
            "ばらつきは (最大−最小)/中央値。出力は標準出力が同じか。\n",
+           *([f"重い項目（{'・'.join(t['name'] for t in tasks if t.get('heavy'))}）は {HEAVY_ROUNDS} ラウンドまで。\n"]
+             if a.rounds > HEAVY_ROUNDS and any(t.get("heavy") for t in tasks) else []),
            "| 種類 | スレッド | 幾何平均 | 最小 | 最大 |", "|---|---|---|---|---|"]
     for g in dict.fromkeys(t["group"] for t in tasks):
         for th in threads:

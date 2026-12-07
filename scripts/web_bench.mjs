@@ -1,9 +1,10 @@
 // Web 版とネイティブの解析の速さを同じマシンで比べる。docs/web.md の「速さ」
 //
 //   node scripts/web_bench.mjs [target/web] [--exe target/release/lensbench] [--systems A0,C0,A2,C1]
-//        [--cmds spot,wavefront,mtf,psf] [--rounds 3] [--json out.json]
+//        [--cmds spot,wavefront,mtf,psf] [--design] [--rounds 3] [--json out.json]
 //
 // 解析に引数を付けるときは「解析:名前=値:…」（例 spot:rings=60 は光線の多いスポット。値は数のまま渡す）
+// --design は、下の DESIGN に設定のある系で最適化（serve の optimize）も測る（結果は系に当てないので、毎回同じ出発点）
 //
 // ネイティブは `lensbench serve`（--threads 1 と全コア）、Web 版は配る形のフォルダ（scripts/build_web.sh の出力）を
 // Chromium で開き、計算の Web Worker（worker.js。1 スレッドの版と mt/ の版）に同じ要求（load・analyze）を渡す。
@@ -28,6 +29,7 @@ const exe = opt("exe", "target/release/lensbench" + (process.platform === "win32
 const systems = opt("systems", "A0,C0,A2,C1").split(",");
 const cmds = opt("cmds", "spot,wavefront,mtf,psf").split(",");
 const rounds = Number(opt("rounds", "3"));
+const design = argv.includes("--design") && argv.splice(argv.indexOf("--design"), 1).length > 0;
 const jsonOut = opt("json", null);
 const [dir = "target/web"] = argv;
 const cores = os.availableParallelism ? os.availableParallelism() : os.cpus().length;
@@ -36,9 +38,14 @@ const median = xs => {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : NaN;
 };
+// 最適化の設定（scripts/bench_cli.py の「optimize C0」と同じ: 曲率 6 つと間隔 3 つ、波面、12 輪、300 反復まで）
+const DESIGN = {
+  C0: { vars: ["1.c", "2.c", "3.c", "4.c", "6.c", "7.c", "2.t", "4.t", "7.t"], merit: "wavefront", rings: 12, iters: 300 },
+};
+const rowsOf = s => [...cmds, ...(design && DESIGN[s] ? ["optimize"] : [])];
 // 系ごとに load してから、解析ごとに rounds + 1 回（最初は捨てる）
-function plan(file, glassDir) {
-  const reqs = [{ method: "load", params: { file, glass_dir: [glassDir] } }];
+function plan(file, glassDir, s) {
+  const reqs = [{ method: "load", params: { file, glass_dirs: [glassDir] } }];
   for (const cmd of cmds) {
     const [name, ...kv] = cmd.split(":");
     const params = { cmd: name };
@@ -47,6 +54,9 @@ function plan(file, glassDir) {
       params[k] = v === undefined ? true : isNaN(Number(v)) ? v : Number(v);
     }
     for (let r = 0; r <= rounds; r++) reqs.push({ method: "analyze", params, cmd, warm: r === 0 });
+  }
+  if (design && DESIGN[s]) {
+    for (let r = 0; r <= rounds; r++) reqs.push({ method: "optimize", params: DESIGN[s], cmd: "optimize", warm: r === 0 });
   }
   return reqs;
 }
@@ -90,7 +100,7 @@ async function native(threads) {
   });
   const res = {};
   for (const s of systems) {
-    const reqs = plan(path.resolve(`tests/refs/${s}/system.zmx`), path.resolve("tests/glass"));
+    const reqs = plan(path.resolve(`tests/refs/${s}/system.zmx`), path.resolve("tests/glass"), s);
     const ms = [];
     for (const q of reqs) {
       const a = await rpc(q.method, q.params);
@@ -126,31 +136,33 @@ const server = http.createServer((req, res) => {
 async function web(page, mt) {
   const res = {};
   for (const s of systems) {
-    const reqs = plan(`/lensbench/tests/refs/${s}/system.zmx`, "/lensbench/tests/glass");
+    const reqs = plan(`/lensbench/tests/refs/${s}/system.zmx`, "/lensbench/tests/glass", s);
     const ms = await page.evaluate(async ({ reqs, mt }) => {
-      // 受け渡しの形は lensbench-gui の wire.rs（u32 の長さ＋中身、リトルエンディアン）
+      // 受け渡しの形は lensbench-gui の wire.rs（u32 の長さ＋中身、リトルエンディアン）。呼び出しは型の要求の JSON で、
+      // serve と同じ method・params は型の無い口（{"method": "json", "params": {method, params}}）で渡す
       const te = new TextEncoder(), td = new TextDecoder();
       const enc = (method, params) => {
-        const m = te.encode(method), p = te.encode(JSON.stringify(params));
-        const b = new Uint8Array(4 * 6 + m.length + p.length);
+        const c = te.encode(JSON.stringify({ method: "json", params: { method, params } }));
+        const b = new Uint8Array(4 + 4 + 8 + 4 + 4 + 4 + c.length + 4);
         const v = new DataView(b.buffer);
         v.setUint32(0, 1, true); // 要求の番号
         v.setUint32(4, 0, true); // スレッド数: 既定
-        v.setUint32(8, 1, true); // 呼び出しの数
-        v.setUint32(12, m.length, true);
-        b.set(m, 16);
-        v.setUint32(16 + m.length, p.length, true);
-        b.set(p, 20 + m.length);
-        v.setUint32(20 + m.length + p.length, 0, true); // ファイル: なし
+        v.setBigUint64(8, 1n, true); // 文書の番号
+        v.setUint32(16, 0, true); // 閉じた文書: なし
+        v.setUint32(20, 1, true); // 呼び出しの数
+        v.setUint32(24, c.length, true);
+        b.set(c, 28);
+        v.setUint32(28 + c.length, 0, true); // ファイル: なし
         return b;
       };
       const dec = b => {
         const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
-        const ms = v.getFloat64(0, true);
+        const ms = v.getFloat64(4, true); // 番号（u32）の次
+        if (v.getUint32(12, true) < 1) return { ms, err: "結果が無い（要求を読めなかった）" };
         let err = null;
-        if (v.getUint32(8, true) > 0 && b[12] === 0) {
-          const n = v.getUint32(13, true);
-          err = td.decode(b.subarray(17, 17 + n));
+        if (b[16] === 0) {
+          const n = v.getUint32(17, true);
+          err = td.decode(b.subarray(21, 21 + n));
         }
         return { ms, err };
       };
@@ -207,12 +219,12 @@ if (warns.length) console.error(warns.join("\n"));
 
 const fmt = x => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
 const names = cols.map(c => c[0]);
-console.log(`${os.cpus()[0].model.trim()}、${cores} コア、解析 1 回の時間 [ms]（${rounds} 回の中央値）と比`);
+console.log(`${os.cpus()[0].model.trim()}、${cores} コア、解析・最適化 1 回の時間 [ms]（${rounds} 回の中央値）と比`);
 console.log();
 console.log(`| 系 | 解析 | ${names.join(" | ")} | web 1T ÷ native 1T | web mt ÷ native ${cores}T |`);
 console.log(`| --- | --- | ${names.map(() => "---:").join(" | ")} | ---: | ---: |`);
 for (const s of systems) {
-  for (const c of cmds) {
+  for (const c of rowsOf(s)) {
     const v = names.map(n => result[n][s][c]);
     console.log(`| ${s} | ${c} | ${v.map(fmt).join(" | ")} | ${(v[2] / v[0]).toFixed(2)} | ${(v[3] / v[1]).toFixed(2)} |`);
   }
