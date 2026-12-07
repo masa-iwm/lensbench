@@ -26,6 +26,7 @@
 - [ライブラリ（Rust）](rust.md)
 - [Web 版](web.md)
 - [番号・単位・省いたときの約束](conventions.md)
+- [数値の再現性の約束](numerics.md)
 - [OpticStudio との違い](os-diff.md)
 - [パラメータの名前](params.md)
 - [壊れる変更](changes.md)

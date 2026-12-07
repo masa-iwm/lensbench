@@ -1,7 +1,8 @@
 # 使い方（CLI）
 
 視野・波長・コンフィグの番号は 1 始まり。`--json` で JSON 出力。`--threads N` で追跡・解析のスレッド数（1 で逐次。
-外側でプロセス並列にするとき用。結果はスレッド数によらず同じビット。Rust からは `lensbench_core::with_threads`）。
+外側でプロセス並列にするとき用。結果はスレッド数によらず同じビット（CPU の種類による末尾の桁の違いは
+[数値の再現性の約束](numerics.md)）。Rust からは `lensbench_core::with_threads`）。
 `--max-memory SIZE`（`8G`・`512M`・`50%` など。省略で環境変数 `LENSBENCH_MAX_MEMORY`、無ければ実メモリの半分）で解析が使ってよい
 メモリの上限。配列が上限を超える解析はエラーの符号 `resource.memory` で止まり、掃引は上限に収まる数ずつ点を並列に求める
 （Rust からは `lensbench_core::mem::with_budget`）。

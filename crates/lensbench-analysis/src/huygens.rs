@@ -262,12 +262,16 @@ fn sweep(
 ) {
     #[cfg(target_arch = "x86_64")]
     {
+        if lensbench_core::fma::enabled() {
+            // 安全: AVX2・FMA があることを確かめた（積和を融合する。lensbench_core::fma）
+            return unsafe { sweep_fma(e, a, bx, by, acc) };
+        }
         if std::arch::is_x86_feature_detected!("avx2") {
             // 安全: AVX2 があることを上で確かめた（演算は同じなので結果は同じビット）
             return unsafe { sweep_avx2(e, a, bx, by, acc) };
         }
     }
-    sweep_impl(e, a, bx, by, acc)
+    sweep_impl::<false>(e, a, bx, by, acc)
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -279,22 +283,39 @@ unsafe fn sweep_avx2(
     by: usize,
     acc: &mut [[[f64; LANES]; 2]],
 ) {
-    sweep_impl(e, a, bx, by, acc)
+    sweep_impl::<false>(e, a, bx, by, acc)
 }
 
-#[inline(always)]
-fn sweep_impl(
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn sweep_fma(
     e: &[Vec<C64>; 6],
     a: &[Vec<f64>; 6],
     bx: usize,
     by: usize,
     acc: &mut [[[f64; LANES]; 2]],
 ) {
+    sweep_impl::<true>(e, a, bx, by, acc)
+}
+
+/// F なら積和を融合する（呼ぶのは FMA を有効にした関数の中だけ）
+#[inline(always)]
+fn sweep_impl<const F: bool>(
+    e: &[Vec<C64>; 6],
+    a: &[Vec<f64>; 6],
+    bx: usize,
+    by: usize,
+    acc: &mut [[[f64; LANES]; 2]],
+) {
+    use lensbench_core::fma::madd;
     type V = [f64; LANES];
     #[inline(always)]
-    fn mul(ar: &mut V, ai: &mut V, br: &V, bi: &V) {
+    fn mul<const F: bool>(ar: &mut V, ai: &mut V, br: &V, bi: &V) {
         for l in 0..LANES {
-            let (r, i) = (ar[l] * br[l] - ai[l] * bi[l], ar[l] * bi[l] + ai[l] * br[l]);
+            let (r, i) = (
+                madd::<F>(ar[l], br[l], -(ai[l] * bi[l])),
+                madd::<F>(ar[l], bi[l], ai[l] * br[l]),
+            );
             ar[l] = r;
             ai[l] = i;
         }
@@ -315,17 +336,17 @@ fn sweep_impl(
             for u in row.iter_mut() {
                 let [ur, ui] = u;
                 for l in 0..LANES {
-                    ur[l] += av[l] * wr[l];
-                    ui[l] += av[l] * wi[l];
+                    ur[l] = madd::<F>(av[l], wr[l], ur[l]);
+                    ui[l] = madd::<F>(av[l], wi[l], ui[l]);
                     av[l] += dv[l];
                     dv[l] += axx[l];
                 }
-                mul(&mut wr, &mut wi, &qr, &qi);
-                mul(&mut qr, &mut qi, &exxr, &exxi);
+                mul::<F>(&mut wr, &mut wi, &qr, &qi);
+                mul::<F>(&mut qr, &mut qi, &exxr, &exxi);
             }
-            mul(&mut zr, &mut zi, &ryr, &ryi);
-            mul(&mut ryr, &mut ryi, &eyyr, &eyyi);
-            mul(&mut rxr, &mut rxi, &exyr, &exyi);
+            mul::<F>(&mut zr, &mut zi, &ryr, &ryi);
+            mul::<F>(&mut ryr, &mut ryi, &eyyr, &eyyi);
+            mul::<F>(&mut rxr, &mut rxi, &exyr, &exyi);
             for l in 0..LANES {
                 a0[l] += day[l];
                 day[l] += ayy[l];

@@ -2,6 +2,7 @@
 
 use num_complex::Complex64;
 
+use lensbench_core::par::with_fma;
 use lensbench_core::trig::*;
 
 fn check(xs: &[f64], tol: f64) {
@@ -83,6 +84,15 @@ fn medium_range_matches_libm() {
     }
 }
 
+/// スカラーの版。融合するかはこの CPU で cis_scaled が選ぶ版に合わせる（融合する版をソフトの FMA で）
+fn scalar(xs: &[f64], amp: &[f64], out: &mut [Complex64]) {
+    if lensbench_core::fma::enabled() {
+        cis_impl::<true>(xs, amp, out)
+    } else {
+        cis_impl::<false>(xs, amp, out)
+    }
+}
+
 #[test]
 fn same_bits_with_and_without_avx2() {
     let mut xs: Vec<f64> = (0..1003)
@@ -93,11 +103,35 @@ fn same_bits_with_and_without_avx2() {
     let mut a = vec![Complex64::new(0.0, 0.0); xs.len()];
     let mut b = a.clone();
     cis_scaled(&xs, &amp, &mut a);
-    cis_impl(&xs, &amp, &mut b);
+    scalar(&xs, &amp, &mut b);
+    assert_eq!(a, b);
+    // 融合しない版どうし（FMA のない CPU・Web 版）
+    with_fma(false, || cis_scaled(&xs, &amp, &mut a));
+    cis_impl::<false>(&xs, &amp, &mut b);
     assert_eq!(a, b);
 }
 
-/// AVX2 版（x86_64 だけにある）と cis_impl のビット一致を、いろいろな組・端数で
+/// 積和を融合する版としない版の差は最下位の数ビット（数値の約束の相対 1e-12 に十分入る）
+#[test]
+fn fused_and_unfused_agree_to_a_few_ulps() {
+    let mut xs: Vec<f64> = (0..4003)
+        .map(|i| (i as f64 * 0.618_034).fract() * 2e3 - 1e3)
+        .collect();
+    xs.extend((0..1003).map(|i| (i as f64 * 0.618_034).fract() * 4e8 - 2e8));
+    let amp = vec![1.0; xs.len()];
+    let mut a = vec![Complex64::new(0.0, 0.0); xs.len()];
+    let mut b = a.clone();
+    cis_impl::<true>(&xs, &amp, &mut a);
+    cis_impl::<false>(&xs, &amp, &mut b);
+    let worst = a
+        .iter()
+        .zip(&b)
+        .map(|(x, y)| (x - y).norm())
+        .fold(0.0, f64::max);
+    assert!(worst < 2e-15, "最大の差 {worst}");
+}
+
+/// AVX2 版（x86_64 だけにある）と cis_impl のビット一致（融合する・しないが同じ版どうし）を、いろいろな組・端数で
 #[cfg(target_arch = "x86_64")]
 #[test]
 fn avx2_groups_match_scalar_bits() {
@@ -125,14 +159,18 @@ fn avx2_groups_match_scalar_bits() {
     for len in [0, 1, 7, 8, 9, 63, 64, 65, ys.len()] {
         let mut a = vec![Complex64::new(0.0, 0.0); len];
         let mut b = a.clone();
-        cis_scaled(&ys[..len], &amp[..len], &mut a);
-        cis_impl(&ys[..len], &amp[..len], &mut b);
-        for (x, y) in a.iter().zip(&b) {
-            assert!(
-                x.re.to_bits() == y.re.to_bits() && x.im.to_bits() == y.im.to_bits()
-                    || (x.re.is_nan() && y.re.is_nan()),
-                "{x} vs {y}"
-            );
+        for fma in [true, false] {
+            with_fma(fma, || {
+                cis_scaled(&ys[..len], &amp[..len], &mut a);
+                scalar(&ys[..len], &amp[..len], &mut b);
+            });
+            for (x, y) in a.iter().zip(&b) {
+                assert!(
+                    x.re.to_bits() == y.re.to_bits() && x.im.to_bits() == y.im.to_bits()
+                        || (x.re.is_nan() && y.re.is_nan()),
+                    "{x} vs {y}"
+                );
+            }
         }
     }
 }

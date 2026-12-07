@@ -369,6 +369,8 @@ pub struct Ctx {
     pub cancel: Option<CancelToken>,
     /// まとめ追跡（`batch`）を使わない（[`with_batch`]。結果は同じビットなので切り分け・比較のためだけ）
     pub no_batch: bool,
+    /// 積和を融合しない（[`with_fma`]。FMA のない CPU・Web 版と同じ計算で比べるためだけ）
+    pub no_fma: bool,
     /// FFT の PSF 系の瞳の OPD を補間せず、標本ごとに全部追う（[`with_exact_pupil`]。照合・比較のため）
     pub exact_pupil: bool,
     /// 拡張の表（[`crate::ext::with`]）。None はプロセスの既定
@@ -394,6 +396,7 @@ impl std::fmt::Debug for Ctx {
         f.debug_struct("Ctx")
             .field("cancel", &self.cancel)
             .field("no_batch", &self.no_batch)
+            .field("no_fma", &self.no_fma)
             .field("exact_pupil", &self.exact_pupil)
             .field("ext", &self.ext)
             .field("fs", &self.fs.as_ref().map(|_| "..."))
@@ -523,6 +526,22 @@ pub fn with_batch<R>(on: bool, f: impl FnOnce() -> R) -> R {
         ..current()
     };
     with_ctx(&c, f)
+}
+
+/// f を積和の融合あり（on、CPU が FMA を持てば使う。既定）・なし（FMA のない CPU・Web 版と同じ計算）で回す
+/// （文脈のほかの項目は引き継ぐ）。差は相対 1e-12 程度で、比較・試験のためだけ（[`crate::fma`]）
+pub fn with_fma<R>(on: bool, f: impl FnOnce() -> R) -> R {
+    let c = Ctx {
+        no_fma: !on,
+        ..current()
+    };
+    with_ctx(&c, f)
+}
+
+/// 積和を融合してよいか（[`with_fma`]。CPU が持つかは [`crate::fma::enabled`]）
+#[doc(hidden)]
+pub fn fma_allowed() -> bool {
+    CTX.with(|x| !x.borrow().no_fma)
 }
 
 /// f を、FFT の PSF 系の瞳の OPD を全部追う（on）・粗い格子の補間を使ってよい（off、既定）で回す（文脈のほかの項目は

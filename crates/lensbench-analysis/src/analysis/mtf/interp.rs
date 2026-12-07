@@ -485,7 +485,8 @@ pub(super) fn opd_at(
 impl PupilInterp {
     /// 1 軸が一定の点の列の補間（行ごとに固定の軸を先に縮約するので [`PupilInterp::eval`] より速い）。
     /// fixed_x なら点は (c, v[i])、そうでなければ (v[i], c)。2 本の列 ca・cb を同じ v で求め、補間できない点は
-    /// NaN のまま。fixed_x の値は [`PupilInterp::eval`] とビットまで同じ（足し算の順が同じ）
+    /// NaN のまま。AVX2・FMA のある CPU では積和を融合する（lensbench_core::fma）。融合しないときの fixed_x の値は
+    /// [`PupilInterp::eval`] とビットまで同じ（足し算の順が同じ）
     #[allow(clippy::too_many_arguments)]
     pub(super) fn eval_lines(
         &self,
@@ -497,6 +498,46 @@ impl PupilInterp {
         ob: &mut [f64],
         col: &mut [Vec<f64>; 2],
     ) {
+        #[cfg(target_arch = "x86_64")]
+        {
+            if lensbench_core::fma::enabled() {
+                // 安全: AVX2・FMA があることを確かめた
+                return unsafe { self.eval_lines_fma(fixed_x, ca, cb, v, oa, ob, col) };
+            }
+        }
+        self.eval_lines_impl::<false>(fixed_x, ca, cb, v, oa, ob, col)
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2,fma")]
+    #[allow(clippy::too_many_arguments)]
+    unsafe fn eval_lines_fma(
+        &self,
+        fixed_x: bool,
+        ca: f64,
+        cb: f64,
+        v: &[f64],
+        oa: &mut [f64],
+        ob: &mut [f64],
+        col: &mut [Vec<f64>; 2],
+    ) {
+        self.eval_lines_impl::<true>(fixed_x, ca, cb, v, oa, ob, col)
+    }
+
+    /// F なら積和を融合する（呼ぶのは FMA を有効にした関数の中だけ）
+    #[inline(always)]
+    #[allow(clippy::too_many_arguments)]
+    fn eval_lines_impl<const F: bool>(
+        &self,
+        fixed_x: bool,
+        ca: f64,
+        cb: f64,
+        v: &[f64],
+        oa: &mut [f64],
+        ob: &mut [f64],
+        col: &mut [Vec<f64>; 2],
+    ) {
+        use lensbench_core::fma::madd;
         let m = self.m;
         let mut have = [false; 2];
         for (j, c) in [ca, cb].into_iter().enumerate() {
@@ -507,21 +548,23 @@ impl PupilInterp {
             let cj = &mut col[j];
             cj.clear();
             if fixed_x {
-                cj.extend((0..m).map(|iy| {
+                // 閉包にしない（閉包は FMA を有効にした関数の外でコンパイルされ、融合がソフトの計算になる）
+                cj.reserve(m);
+                for iy in 0..m {
                     let o = iy * m + ic;
                     let row: &[f64; LAG] = self.w[o..o + LAG].try_into().expect("slice of LAG");
                     let mut r = 0.0;
                     for k in 0..LAG {
-                        r += row[k] * wc[k];
+                        r = madd::<F>(row[k], wc[k], r);
                     }
-                    r
-                }));
+                    cj.push(r);
+                }
             } else {
                 cj.resize(m, 0.0);
                 for (a, &wa) in wc.iter().enumerate() {
                     let row = &self.w[(ic + a) * m..(ic + a + 1) * m];
                     for (o, &r) in cj.iter_mut().zip(row) {
-                        *o += r * wa;
+                        *o = madd::<F>(r, wa, *o);
                     }
                 }
             }
@@ -540,8 +583,8 @@ impl PupilInterp {
                 let a1: &[f64; LAG] = c1[iv..iv + LAG].try_into().expect("slice of LAG");
                 let mut acc = [0.0f64; 2];
                 for a in 0..LAG {
-                    acc[0] += a0[a] * wv[a];
-                    acc[1] += a1[a] * wv[a];
+                    acc[0] = madd::<F>(a0[a], wv[a], acc[0]);
+                    acc[1] = madd::<F>(a1[a], wv[a], acc[1]);
                 }
                 if acc[0].is_finite() {
                     oa[i] = acc[0];
@@ -563,7 +606,7 @@ impl PupilInterp {
                 let c: &[f64; LAG] = col[j][iv..iv + LAG].try_into().expect("slice of LAG");
                 let mut acc = 0.0;
                 for a in 0..LAG {
-                    acc += c[a] * wv[a];
+                    acc = madd::<F>(c[a], wv[a], acc);
                 }
                 if acc.is_finite() {
                     *o = acc;

@@ -16,6 +16,7 @@ mod energy;
 mod fft;
 mod figure;
 mod figure_overlay;
+mod fma;
 mod imagesim;
 mod interference;
 mod nan;

@@ -30,6 +30,7 @@ pub mod elements;
 pub mod ext;
 pub mod fermat;
 #[doc(hidden)]
+pub mod fma;
 pub mod focus;
 pub mod form;
 pub mod freeform;
