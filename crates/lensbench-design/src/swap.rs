@@ -104,8 +104,9 @@ pub struct SwapSpec {
     pub max_count: usize,
     /// 評価関数に足す項（`optimize --term` と同じ JSON。片側の条件 `min`・`max` も）。
     /// 例: `{"type": "paraxial", "q": "efl", "min": 351}`
-    #[serde(default)]
-    pub terms: Vec<Value>,
+    #[serde(default, deserialize_with = "crate::merit_term::seq")]
+    #[schemars(with = "Vec<serde_json::Value>")]
+    pub terms: Vec<crate::merit_term::MeritTerm>,
     /// 出発点（変数の名前 → 初期値。書かない変数はプロジェクトの値）。組ごとにすべての出発点から最適化し、
     /// 評価関数の最も小さい解を採る（空なら プロジェクトの値から 1 回）
     #[serde(default)]
@@ -822,8 +823,7 @@ impl<'a> SwapSearch<'a> {
             }
         }
         if !self.spec.terms.is_empty() {
-            let ts =
-                crate::merit::terms_from_json(&Value::Array(self.spec.terms.clone()), &pr.configs)?;
+            let ts = crate::merit::terms_of(&self.spec.terms, &pr.configs)?;
             pr.terms.extend(ts);
         }
         if self.spec.clear_aperture {

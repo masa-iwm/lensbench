@@ -70,7 +70,7 @@ fn targets_text_and_list() {
     assert_eq!(z.efl.unwrap().values().unwrap(), vec![Some(50.0), None]);
     // null は空、項 1 つのオブジェクトは 1 つの並び
     let o: OptimizeParams = serde_json::from_value(
-        json!({"vars": null, "configs": null, "terms": {"op": "efl", "target": 50.0}}),
+        json!({"vars": null, "configs": null, "terms": {"type": "paraxial", "q": "efl", "target": 50.0}}),
     )
     .unwrap();
     assert!(o.vars.is_empty() && o.configs.is_empty() && o.terms.len() == 1);

@@ -350,7 +350,12 @@ pub fn read<T: serde::de::DeserializeOwned>(v: &Value) -> lensbench_core::Result
             .map(|(k, _)| k.clone())
     });
     Err(match bad {
-        Some(k) if !e.starts_with(&format!("{k}:")) && !e.contains(&format!("`{k}`")) => {
+        // 項の並びの誤りは何番目の項かを言う（"term 2: …"）ので鍵の名前は付けない
+        Some(k)
+            if !e.starts_with(&format!("{k}:"))
+                && !e.contains(&format!("`{k}`"))
+                && !(k == "terms" && e.starts_with("term ")) =>
+        {
             format!("{k}: {e}").into()
         }
         _ => e.into(),
@@ -367,9 +372,10 @@ pub struct OptimizeParams {
     /// 既定の評価関数: spot・wavefront・none（null も none）
     #[serde(deserialize_with = "merit_or_null")]
     pub merit: Merit,
-    /// 足す項（評価関数の項の JSON の並び）
-    #[serde(deserialize_with = "seq")]
-    pub terms: Vec<Value>,
+    /// 足す項（評価関数の項の並び。読む段で型にする）
+    #[serde(deserialize_with = "crate::merit_term::seq")]
+    #[schemars(with = "Vec<serde_json::Value>")]
+    pub terms: Vec<crate::merit_term::MeritTerm>,
     /// 基準
     pub reference: Reference,
     /// 瞳のガウス求積のリング数
@@ -911,10 +917,10 @@ impl OptimizeParams {
         }
         let n_default = p.terms.len();
         for (i, t) in self.terms.iter().enumerate() {
-            if crate::merit::is_comment(t) {
+            if t.is_comment() {
                 continue;
             }
-            let t = crate::merit::term_from_json(t, &p.configs)
+            let t = crate::merit::term_of(t, &p.configs)
                 .map_err(|e| Error::Invalid(format!("term {}: {e}", i + 1)))?;
             p.terms.push(t);
         }

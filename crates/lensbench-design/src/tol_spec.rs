@@ -85,7 +85,9 @@ pub struct TolSpec {
     pub rings: Option<usize>,
     pub reference: Option<RefName>,
     /// 足す評価関数の項（terms.schema.json の形）
-    pub terms: Option<Value>,
+    #[serde(default, deserialize_with = "crate::merit_term::opt_seq")]
+    #[schemars(with = "serde_json::Value")]
+    pub terms: Option<Vec<crate::merit_term::MeritTerm>>,
     /// 公差ごとの感度も求める（true）
     pub sensitivity: Option<bool>,
     /// 出す百分位（[50, 80, 90, 95, 98]）

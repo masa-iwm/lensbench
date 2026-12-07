@@ -416,7 +416,17 @@ pub fn spec_from_json_with(
     vendors: &HashMap<String, String>,
     reversed: &HashSet<String>,
 ) -> lensbench_core::Result<McSpec> {
-    let m = read_spec(v)?;
+    spec_from_read(read_spec(v)?, configs, vendors, reversed)
+}
+
+/// 読んだ設定（[`read_spec`]）から [`McSpec`] を作る（[`spec_from_json_with`] と同じ。serve が項のファイルを
+/// 確かめてから渡す）
+pub fn spec_from_read(
+    m: TolSpec,
+    configs: Vec<System>,
+    vendors: &HashMap<String, String>,
+    reversed: &HashSet<String>,
+) -> lensbench_core::Result<McSpec> {
     let s0 = configs.first().ok_or("no configurations")?.clone();
     let dist = m.dist.unwrap_or(Dist::Normal { cut: 2.0 });
     let mut base = LensTol::preset(m.preset.as_deref().unwrap_or("commercial"))?;
@@ -529,7 +539,7 @@ pub fn spec_from_json_with(
         MeritName::None => {}
     }
     if let Some(t) = &m.terms {
-        let ts = crate::merit::terms_from_json(t, &p.configs)?;
+        let ts = crate::merit::terms_of(t, &p.configs)?;
         p.terms.extend(ts);
     }
     match &m.radial {

@@ -572,9 +572,9 @@ fn terms_with_bounds_and_starts() {
     let efl0 = free["efl"].as_f64().unwrap();
     // 満たしている片側の条件は効かない（同じ解）
     let mut sp = base.clone();
-    sp.terms = vec![
+    sp.terms = vec![mt(
         serde_json::json!({"type": "paraxial", "q": "efl", "max": efl0 + 50.0, "weight": 1e4}),
-    ];
+    )];
     let r = run(sp, 0);
     assert!(
         (r["efl"].as_f64().unwrap() - efl0).abs() < 1e-6,
@@ -585,8 +585,9 @@ fn terms_with_bounds_and_starts() {
     );
     // 破っている条件は境界まで押し戻す（目標の等号と違い、内側へは引かない）
     let mut sp = base.clone();
-    sp.terms =
-        vec![serde_json::json!({"type": "paraxial", "q": "efl", "min": efl0 + 3.0, "weight": 1e6})];
+    sp.terms = vec![mt(
+        serde_json::json!({"type": "paraxial", "q": "efl", "min": efl0 + 3.0, "weight": 1e6}),
+    )];
     let r = run(sp, 0);
     let e = r["efl"].as_f64().unwrap();
     assert!(e > efl0 + 3.0 - 1e-3 && e < efl0 + 3.0 + 0.05, "{r}");
@@ -610,12 +611,12 @@ fn terms_with_bounds_and_starts() {
     bad.starts = vec![[("nope.t".to_string(), 1.0)].into_iter().collect()];
     assert!(run(bad, 0)["error"].as_str().unwrap().contains("nope.t"));
     // 目標のない項に min は書けない
-    let mut bad = base;
-    bad.terms = vec![serde_json::json!({"type": "spot", "min": 0.1})];
-    assert!(
-        SwapSearch::new(&p, &env(dir.clone()), &c, bad.clone()).is_err()
-            || run(bad, 0)["error"].is_string()
-    );
+    let _ = base;
+    let e = lensbench_design::merit_term::MeritTerm::from_value(
+        &serde_json::json!({"type": "spot", "min": 0.1}),
+    )
+    .unwrap_err();
+    assert!(e.contains("can't use min or max"), "{e}");
 }
 
 /// 状態をまたいだ探索: 状態ごとの変数と、状態ごとの結果
@@ -1032,4 +1033,9 @@ impl SwapHammerRunCmp {
         self.0.elapsed = e;
         self.0
     }
+}
+
+/// 項の JSON を読む（試験用）
+fn mt(v: serde_json::Value) -> lensbench_design::merit_term::MeritTerm {
+    lensbench_design::merit_term::MeritTerm::from_value(&v).unwrap()
 }

@@ -894,6 +894,7 @@
       ]
     },
     "terms": {
+      "default": null,
       "description": "足す評価関数の項（terms.schema.json の形）"
     },
     "threads": {

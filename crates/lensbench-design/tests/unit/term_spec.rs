@@ -1,36 +1,50 @@
-//! `lensbench_design::term_spec` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
+//! `lensbench_design::merit_term` の試験（項を読む段の型。元は term_spec の zplm のパスの試験）
 
-use lensbench_design::term_spec::*;
+use lensbench_design::merit_term::MeritTerm;
 use serde_json::json;
 
 #[test]
 fn zplm_paths_are_mapped_inside_spread_and_diff() {
-    let mut t = json!([
+    let mut ts = MeritTerm::list(&json!([
         {"type": "zplm", "file": "a.zpl", "macro_dirs": ["m"], "weight": 2},
         {"type": "spread", "term": {"type": "zplm", "macro": 7}, "target": 0},
-        {"type": "diff", "a": 1, "b": 2, "term": {"type": "ZPLM", "file": "b.zpl"}},
-        {"type": "spot"}
-    ]);
+        {"type": "diff", "a": 1, "b": 2, "term": {"type": "zplm", "file": "b.zpl"}},
+        {"type": "spot", "field": 1}
+    ]))
+    .unwrap();
     let mut f = |p: &str| Ok::<_, String>(format!("/r/{p}"));
-    map_zplm_paths(&mut t, true, &mut f).unwrap();
+    for t in &mut ts {
+        t.map_zplm_paths(true, &mut f).unwrap();
+    }
     assert_eq!(
-        t[0],
-        json!({"type": "zplm", "file": "/r/a.zpl", "macro_dirs": ["/r/m"], "default_dirs": false, "weight": 2})
+        ts[0].to_value(),
+        json!({"type": "zplm", "file": "/r/a.zpl", "macro_dirs": ["/r/m"], "default_dirs": false, "weight": 2.0})
     );
     assert_eq!(
-        t[1]["term"],
+        ts[1].to_value()["term"],
         json!({"type": "zplm", "macro": 7, "default_dirs": false})
     );
-    assert_eq!(t[2]["term"]["file"], json!("/r/b.zpl"));
-    assert_eq!(t[3], json!({"type": "spot"}));
+    assert_eq!(ts[2].to_value()["term"]["file"], json!("/r/b.zpl"));
+    assert_eq!(ts[3].to_value(), json!({"type": "spot", "field": 1}));
     // 断れば止まる
     let mut no = |_: &str| Err::<String, _>("outside".to_string());
-    assert!(map_zplm_paths(&mut t, false, &mut no).is_err());
-    // 読めない zplm の項は、限るときは誤り、限らないときは触らない
-    let bad = json!({"type": "zplm", "file": 3});
-    let mut same = |p: &str| Ok::<_, String>(p.to_string());
-    assert!(map_zplm_paths(&mut bad.clone(), true, &mut same).is_err());
-    let mut b = bad.clone();
-    map_zplm_paths(&mut b, false, &mut same).unwrap();
-    assert_eq!(b, bad);
+    assert!(ts[0].map_zplm_paths(false, &mut no).is_err());
+}
+
+/// 項は読む段で型にする: 読めない項はそこで誤り（何番目の項か付き）、書き出すと同じ形（片側の条件は min・max のまま）
+#[test]
+fn terms_are_typed_when_read_and_written_back_the_same() {
+    let e = MeritTerm::list(&json!([{"type": "spot", "field": 1}, {"type": "zplm", "file": 3}]))
+        .unwrap_err();
+    assert!(e.starts_with("term 2: zplm term: "), "{e}");
+    let e = MeritTerm::list(&json!([{"type": "spot", "field": 1, "min": 1}])).unwrap_err();
+    assert!(e.contains("spot terms can't use min or max"), "{e}");
+    let v = json!({"type": "paraxial", "q": "efl", "min": 351.0, "config": 2});
+    let t = MeritTerm::from_value(&v).unwrap();
+    assert_eq!(t.config, Some(2));
+    assert_eq!(MeritTerm::from_value(&t.to_value()).unwrap(), t);
+    assert_eq!(t.to_value()["min"], json!(351.0));
+    // コメントの行は中を確かめない
+    let c = MeritTerm::from_value(&json!({"type": "Comment", "text": "x", "weight": 0})).unwrap();
+    assert!(c.is_comment());
 }

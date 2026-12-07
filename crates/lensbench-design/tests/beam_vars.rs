@@ -63,7 +63,9 @@ fn a_block_face_variable_moves_every_pass_of_every_beam() {
     let (sys, spans) = beams(&project(60.0));
     let op = OptimizeParams {
         vars: vec![VarSpec::Name("TEST:0.r".into())],
-        terms: vec![json!({"type": "paraxial", "q": "efl", "target": 0, "weight": 0})],
+        terms: vec![mt(
+            json!({"type": "paraxial", "q": "efl", "target": 0, "weight": 0}),
+        )],
         merit: lensbench_design::dls_spec::Merit::None,
         ..OptimizeParams::default()
     };
@@ -120,7 +122,9 @@ fn a_difference_term_matches_the_path_lengths_of_two_beams() {
             hi: None,
             configs: Some(vec![2]),
         }],
-        terms: vec![json!({"type": "diff", "a": 1, "b": 2, "term": opth, "target": 0.0})],
+        terms: vec![mt(
+            json!({"type": "diff", "a": 1, "b": 2, "term": opth, "target": 0.0}),
+        )],
         merit: lensbench_design::dls_spec::Merit::None,
         ..OptimizeParams::default()
     };
@@ -152,4 +156,9 @@ fn a_difference_term_matches_the_path_lengths_of_two_beams() {
         "{:?} {x0:?} {d0}",
         run.result.x
     );
+}
+
+/// 項の JSON を読む（試験用）
+fn mt(v: serde_json::Value) -> lensbench_design::merit_term::MeritTerm {
+    lensbench_design::merit_term::MeritTerm::from_value(&v).unwrap()
 }

@@ -38,17 +38,15 @@ pub enum Files {
     Deny,
 }
 
-/// 評価関数の項（1 つか並び）の zplm のファイル・フォルダを [`Files::check_path`] で確かめる。ファイルを限っているとき
-/// （--root・--allow-remote）は、既定の場所（LENSBENCH_MACROS・今のフォルダ）を探さない
 impl Files {
-    /// 評価関数の項の zplm のファイル・フォルダを確かめる（CLI の optimize・tolerance の項のファイルにも）
-    pub fn check_terms(&self, t: &mut Value) -> lensbench_core::Result<()> {
-        Ok(self.check_term_paths(t).map_err(|e| e.msg)?)
-    }
-
-    pub(crate) fn check_term_paths(&self, t: &mut Value) -> Result<(), RpcErr> {
+    /// 評価関数の項の zplm のファイル・フォルダ（spread・diff の中の項も）を [`Files::check_path`] で確かめる。
+    /// ファイルを限っているとき（--root・--allow-remote）は、既定の場所（LENSBENCH_MACROS・今のフォルダ）を探さない
+    pub(crate) fn check_term_paths(
+        &self,
+        t: &mut lensbench_design::merit_term::MeritTerm,
+    ) -> Result<(), RpcErr> {
         let limited = !matches!(self, Files::Any);
-        lensbench_design::term_spec::map_zplm_paths(t, limited, &mut |p| {
+        t.map_zplm_paths(limited, &mut |p| {
             Ok(self
                 .check_path(Path::new(p), false)?
                 .to_string_lossy()

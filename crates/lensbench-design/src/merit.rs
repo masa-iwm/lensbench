@@ -49,27 +49,26 @@ use crate::term_spec::{
     MtfKindName, Nums, QuadName, RefName, RmsSpec, TermSpec, Xy, ZernName, ZplmSpec,
 };
 
-/// コメントの行（`{"type": "comment", "text": ...}`）か。項の並びを読むときに飛ばす（番号は飛ばさずに数える）
-pub fn is_comment(v: &Value) -> bool {
-    v.get("type")
-        .and_then(Value::as_str)
-        .is_some_and(|t| t.eq_ignore_ascii_case("comment"))
-}
+pub use crate::merit_term::{is_comment, MeritTerm};
 
 /// 項の並び（配列か 1 つのオブジェクト）。コメントの行は飛ばす
 pub fn terms_from_json(v: &Value, configs: &[System]) -> lensbench_core::Result<Vec<Term>> {
-    match v {
-        Value::Array(a) => a
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| !is_comment(t))
-            .map(|(i, t)| {
-                term_from_json(t, configs)
-                    .map_err(|e| e.map_message(|e| format!("term {}: {e}", i + 1)))
-            })
-            .collect(),
-        _ => Ok(vec![term_from_json(v, configs)?]),
-    }
+    let ts = match v {
+        Value::Array(_) => MeritTerm::list(v)?,
+        _ => vec![MeritTerm::from_value(v)?],
+    };
+    terms_of(&ts, configs)
+}
+
+/// 読んだ項の並びを項にする（コメントの行は飛ばす。誤りには何番目の項か（1 始まり、コメントの行も数える）を付ける）
+pub fn terms_of(ts: &[MeritTerm], configs: &[System]) -> lensbench_core::Result<Vec<Term>> {
+    ts.iter()
+        .enumerate()
+        .filter(|(_, t)| !t.is_comment())
+        .map(|(i, t)| {
+            term_of(t, configs).map_err(|e| e.map_message(|e| format!("term {}: {e}", i + 1)))
+        })
+        .collect()
 }
 
 fn field(f: FieldRef, s: &System) -> lensbench_core::Result<FieldSel> {
@@ -164,92 +163,20 @@ fn calc_kind(c: crate::term_spec::CalcSpec, s: &System) -> lensbench_core::Resul
     Ok(k)
 }
 
-fn num(k: &str, v: &Value) -> lensbench_core::Result<f64> {
-    Ok(v.as_f64()
-        .ok_or_else(|| format!("{k} must be a number ({v})"))?)
+/// 1 つの項の JSON を読んで項にする
+pub fn term_from_json(v: &Value, configs: &[System]) -> lensbench_core::Result<Term> {
+    term_of(&MeritTerm::from_value(v)?, configs)
 }
 
-/// 1 つの項。共通のキー（weight・config・min・max）を外し、残りを [`TermSpec`] で読む
-pub fn term_from_json(v: &Value, configs: &[System]) -> lensbench_core::Result<Term> {
-    let mut m = v
-        .as_object()
-        .ok_or_else(|| format!("a term is an object {{\"type\": ...}} ({v})"))?
-        .clone();
-    m.retain(|_, x| !x.is_null());
-    // 片側の条件: "min"（値 ≥ min）・"max"（値 ≤ max）は target の代わりに書く
-    let mut side = Side::Eq;
-    for (k, sd) in [("min", Side::Min), ("max", Side::Max)] {
-        if let Some(b) = m.remove(k) {
-            if side != Side::Eq || m.contains_key("target") {
-                return Err("exactly one of target, min and max".into());
-            }
-            m.insert("target".into(), b);
-            side = sd;
-        }
-    }
-    let weight = m.remove("weight").map_or(Ok(1.0), |x| num("weight", &x))?;
-    let config = match m.remove("config").map(|c| c.as_u64().ok_or(c)) {
+/// 読んだ項を項にする（構成の番号の範囲、目標が 1 つの値の項か、マクロ・プラグインの準備）
+pub fn term_of(t: &MeritTerm, configs: &[System]) -> lensbench_core::Result<Term> {
+    let (side, weight, ty) = (t.side, t.weight, t.ty.as_str());
+    let config = match t.config {
         None => 0,
-        Some(Ok(c)) if c >= 1 && c as usize <= configs.len() => c as usize - 1,
-        Some(Ok(c)) => return Err(format!("no configuration {c} (1 to {})", configs.len()).into()),
-        Some(Err(c)) => return Err(format!("config must be an integer 1 or more ({c})").into()),
+        Some(c) if c >= 1 && c as usize <= configs.len() => c as usize - 1,
+        Some(c) => return Err(format!("no configuration {c} (1 to {})", configs.len()).into()),
     };
-    if let Some(Value::String(t)) = m.get_mut("type") {
-        *t = t.to_ascii_lowercase();
-    }
-    let ty = m
-        .get("type")
-        .and_then(|t| t.as_str())
-        .unwrap_or("")
-        .to_string();
-    if ty.is_empty() {
-        return Err("no type".into());
-    }
-    const TYPES: [&str; 32] = [
-        "spot",
-        "wavefront",
-        "mtf",
-        "paraxial",
-        "ray",
-        "centroid",
-        "opd",
-        "zernike",
-        "coupling",
-        "thickness",
-        "surface",
-        "volume",
-        "tsag",
-        "bfs",
-        "local_curv",
-        "cardinal",
-        "fnum",
-        "seidel",
-        "distortion",
-        "energy",
-        "strehl",
-        "param",
-        "illum",
-        "longitudinal",
-        "lateral_color",
-        "semi",
-        "zplm",
-        "plugin",
-        "calc",
-        "spread",
-        "diff",
-        "comment",
-    ];
-    if !TYPES.contains(&ty.as_str()) {
-        return Err(format!("type {ty} (one of {})", TYPES.join(", ")).into());
-    }
-    if side != Side::Eq && ["spot", "wavefront", "zplm", "plugin"].contains(&ty.as_str()) {
-        return Err(format!(
-            "{ty} terms can't use min or max (only terms with a single target value)"
-        )
-        .into());
-    }
-    let spec: TermSpec =
-        serde_json::from_value(Value::Object(m)).map_err(|e| format!("{ty} term: {e}"))?;
+    let spec = t.spec.clone();
     let s = configs.get(config).ok_or("no configurations")?;
     let kind = kind_of(spec, s)?;
     let single = matches!(

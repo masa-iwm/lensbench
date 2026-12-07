@@ -541,15 +541,13 @@ pub fn tolerance(
             .collect::<Result<Vec<_>, _>>()?
     };
     let (vendors, reversed) = crate::load::tolerance_vendors_in(&src);
-    let mut v = r.spec.clone();
-    if let Some(o) = v.as_object_mut() {
-        if let Some(t) = o.get_mut("terms") {
-            sess.files.check_term_paths(t)?;
-        }
+    let mut m = lensbench_design::tolerance::read_spec(&r.spec).map_err(RpcErr::params)?;
+    for t in m.terms.iter_mut().flatten() {
+        sess.files.check_term_paths(t)?;
     }
-    let ms = lensbench_design::tolerance::spec_from_json_with(&v, systems, &vendors, &reversed)
+    let ms = lensbench_design::tolerance::spec_from_read(m, systems, &vendors, &reversed)
         .map_err(RpcErr::params)?;
-    let oo = lensbench_design::tolerance::out_opts(&v).map_err(RpcErr::params)?;
+    let oo = lensbench_design::tolerance::out_opts(&r.spec).map_err(RpcErr::params)?;
     let job = Job {
         count: Some(("", 0, 0)),
         ..Default::default()

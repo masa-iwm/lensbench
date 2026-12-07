@@ -14,6 +14,7 @@ pub mod coat_fit;
 pub mod dls_spec;
 pub mod glass_sub;
 pub mod merit;
+pub mod merit_term;
 pub mod merit_zmx;
 pub mod montecarlo;
 pub mod plugin_term;

@@ -964,10 +964,8 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                     v => specs.push(v),
                 }
             }
-            // serve の中（--root・--allow-remote）なら zplm の file・macro_dirs の場所を確かめる
-            for v in specs.iter_mut() {
-                lensbench_engine::Files::Any.check_terms(v)?;
-            }
+            let specs = lensbench_design::merit_term::MeritTerm::list(&Value::Array(specs))
+                .map_err(lensbench_core::Error::Invalid)?;
             let mut op = OptimizeParams {
                 vars: VarSpec::parse_all(&vars).map_err(AppError::usage_of)?,
                 merit,
@@ -988,7 +986,8 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             let run = progress::with(c.json, || op.run_in(&p, &c.glass_dir)).map_err(e)?;
             let r = &run.result;
             if let Some(path) = &out {
-                let rows = zmx_merit::rows_to_write(zmx_rows, &op.terms[n_zmx..], &r.systems);
+                let extra: Vec<Value> = op.terms[n_zmx..].iter().map(|t| t.to_value()).collect();
+                let rows = zmx_merit::rows_to_write(zmx_rows, &extra, &r.systems);
                 warn_notes(zmx_write::save_with_merit(path, &r.systems[0], &rows).map_err(e)?);
             }
             let stop = r.stop.as_str();
@@ -1025,11 +1024,8 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             zmx,
         } => {
             let s = load(&c)?;
-            let (mut v, configs) =
+            let (v, configs) =
                 zmx_merit::tolerance_settings(&c, spec.as_deref(), &set, (trials, seed), &zmx, s)?;
-            if let Some(t) = v.get_mut("terms") {
-                lensbench_engine::Files::Any.check_terms(t)?;
-            }
             let (vendors, reversed) = lensbench_engine::load::tolerance_vendors(&c.spec());
             let ms =
                 lensbench_design::tolerance::spec_from_json_with(&v, configs, &vendors, &reversed)?;

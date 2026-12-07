@@ -1,13 +1,13 @@
 //! 評価関数の項の JSON の型。`type` で種類を選び、種類ごとに使えるキーだけを受ける（知らないキーは誤り）。
-//! 共通のキー `weight`・`config`・`min`・`max` は [`crate::merit::term_from_json`] が先に外し、ここには種類の
+//! 共通のキー `weight`・`config`・`min`・`max` は [`crate::merit_term::MeritTerm`] が先に外し、ここには種類の
 //! キーだけが来る。番号・面・目標の意味は [`crate::merit`] の表。`docs/schema/terms.schema.json` はこの型から作る。
 
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// 視野: 番号（1 始まり）か正規化視野 [hx, hy]
-#[derive(Deserialize, JsonSchema, Debug, Clone, Copy)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
 #[serde(untagged)]
 pub enum FieldRef {
     /// 視野の番号（1 始まり）
@@ -17,7 +17,7 @@ pub enum FieldRef {
 }
 
 /// RMS の基準
-#[derive(Deserialize, JsonSchema, Debug, Clone, Copy, Default)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, Default, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum RefName {
     /// 重心（既定）
@@ -28,7 +28,7 @@ pub enum RefName {
 }
 
 /// スポット・波面の瞳の求積の点の置き方
-#[derive(Deserialize, JsonSchema, Debug, Clone, Copy, Default)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, Default, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum QuadName {
     /// 腕 4 rings + 2 本（既定）
@@ -42,7 +42,7 @@ pub enum QuadName {
 }
 
 /// スポットの項が測る向き
-#[derive(Deserialize, JsonSchema, Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, Default, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum AxisName {
     /// x と y（スポットの半径、既定）
@@ -53,7 +53,7 @@ pub enum AxisName {
 }
 
 /// MTF の向き
-#[derive(Deserialize, JsonSchema, Debug, Clone, Copy, Default)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, Default, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum DirName {
     /// タンジェンシャル
@@ -68,7 +68,7 @@ pub enum DirName {
 }
 
 /// MTF の求め方
-#[derive(Deserialize, JsonSchema, Debug, Clone, Copy, Default)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, Default, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum MtfKindName {
     /// 回折 MTF（既定）
@@ -83,7 +83,7 @@ pub enum MtfKindName {
 }
 
 /// 重心の向き
-#[derive(Deserialize, JsonSchema, Debug, Clone, Copy)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Xy {
     X,
@@ -91,7 +91,7 @@ pub enum Xy {
 }
 
 /// Zernike の並び
-#[derive(Deserialize, JsonSchema, Debug, Clone, Copy, Default)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, Default, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum ZernName {
     /// Fringe（既定）
@@ -102,7 +102,7 @@ pub enum ZernName {
 }
 
 /// zplm のマクロ: 番号 nn（ZPLnn.ZPL）か名前
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(untagged)]
 pub enum MacroRef {
     /// 番号（0〜99）
@@ -112,7 +112,7 @@ pub enum MacroRef {
 }
 
 /// 数か数の並び
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(untagged)]
 pub enum Nums {
     One(f64),
@@ -120,7 +120,7 @@ pub enum Nums {
 }
 
 /// spot・wavefront の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct RmsSpec {
     pub field: FieldRef,
@@ -140,7 +140,7 @@ pub struct RmsSpec {
 }
 
 /// mtf の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct MtfSpec {
     pub field: FieldRef,
@@ -159,7 +159,7 @@ pub struct MtfSpec {
 }
 
 /// paraxial の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ParaxSpec {
     /// 量（efl・pmag・enpp・epd・expp・expd・wfno・pwfn・isfn・pimh・totr・obsn・isna・amag・linv・petc・petz、OpticStudio の名前も可）
@@ -171,7 +171,7 @@ pub struct ParaxSpec {
 }
 
 /// ray の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct RaySpec {
     pub field: FieldRef,
@@ -194,7 +194,7 @@ pub struct RaySpec {
 }
 
 /// centroid の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct CentroidSpec {
     pub field: FieldRef,
@@ -206,7 +206,7 @@ pub struct CentroidSpec {
 }
 
 /// opd の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct OpdSpec {
     pub field: FieldRef,
@@ -218,7 +218,7 @@ pub struct OpdSpec {
 }
 
 /// zernike の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ZernSpec {
     pub field: FieldRef,
@@ -235,7 +235,7 @@ pub struct ZernSpec {
 }
 
 /// thickness の項（中心の厚み。to を書くと surf から to までの和）
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ThickSpec {
     /// 面の番号（物体面 0）
@@ -257,7 +257,7 @@ pub struct ThickSpec {
 }
 
 /// surface の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct SurfSpec {
     /// 面の番号（物体面 0）
@@ -280,7 +280,7 @@ pub struct SurfSpec {
 }
 
 /// volume の項（面 surf から to までの要素の体積 [cm³] か質量 [g]）
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct VolumeSpec {
     /// 最初の面の番号（面 i の要素は面 i と i + 1 の間、空気の間も含む）
@@ -299,7 +299,7 @@ pub struct VolumeSpec {
 }
 
 /// tsag の項（面 surf の、点から傾けた向きに測った矢高）
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct TsagSpec {
     pub surf: usize,
@@ -314,7 +314,7 @@ pub struct TsagSpec {
 }
 
 /// bfs の項（面 surf の、削る体積が最小の最適球の量）
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct BfsSpec {
     pub surf: usize,
@@ -329,7 +329,7 @@ pub struct BfsSpec {
 }
 
 /// local_curv の項（面 surf の y の向きの断面の局所の曲率。非球面の作りやすさ）
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct LocalCurvSpec {
     pub surf: usize,
@@ -344,7 +344,7 @@ pub struct LocalCurvSpec {
 }
 
 /// cardinal の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct CardSpec {
     /// 量（efl・f_object・f_image・focal_object・focal_image・principal_object・principal_image・anti_principal_object・
@@ -361,7 +361,7 @@ pub struct CardSpec {
 }
 
 /// fnum の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct FNumSpec {
     pub field: FieldRef,
@@ -374,7 +374,7 @@ pub struct FNumSpec {
 }
 
 /// seidel の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct SeidelSpec {
     /// 量（spha・coma・asti・fcur・dist、波面収差の係数 W040・W131・W222・W220・W311 [波]）
@@ -388,7 +388,7 @@ pub struct SeidelSpec {
 }
 
 /// distortion の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct DistortionSpec {
     /// 波長の番号。null・省略は主波長
@@ -416,7 +416,7 @@ pub struct DistortionSpec {
 }
 
 /// energy の項（包囲エネルギー）
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct EnergySpec {
     pub field: FieldRef,
@@ -441,7 +441,7 @@ pub struct EnergySpec {
 }
 
 /// param の項（系のパラメータの値）
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ParamSpec {
     /// パラメータの名前（変数と同じ書き方: "6.t"・"3.c"・"wave1"・"aper" など）。項の構成の系の値で、多重構成の値は
@@ -452,7 +452,7 @@ pub struct ParamSpec {
 }
 
 /// strehl の項（ストレール比）
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct StrehlSpec {
     pub field: FieldRef,
@@ -465,7 +465,7 @@ pub struct StrehlSpec {
 }
 
 /// illum の項（像点の照度）
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct IllumSpec {
     pub field: FieldRef,
@@ -480,7 +480,7 @@ pub struct IllumSpec {
 }
 
 /// longitudinal の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct LongSpec {
     /// 波長の番号。null・省略は主波長
@@ -494,7 +494,7 @@ pub struct LongSpec {
 }
 
 /// lateral_color の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct LatColorSpec {
     /// 波長の番号（値は wave2 の高さ − wave の高さ）。wave の null・省略は主波長
@@ -505,7 +505,7 @@ pub struct LatColorSpec {
 }
 
 /// semi の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct SemiSpec {
     /// 面の範囲（to の既定は surf）
@@ -516,7 +516,7 @@ pub struct SemiSpec {
 }
 
 /// 縁の厚みを測る向き
-#[derive(Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
 pub enum EdgeAxisName {
     #[serde(rename = "+y")]
     PosY,
@@ -529,7 +529,7 @@ pub enum EdgeAxisName {
 }
 
 /// 厚みの項で面ごとに比べる面の媒質
-#[derive(Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum EachName {
     /// すべての面
@@ -541,7 +541,7 @@ pub enum EachName {
 }
 
 /// coupling の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct CouplingSpec {
     pub wave: Option<usize>,
@@ -561,7 +561,7 @@ pub struct CouplingSpec {
 }
 
 /// zplm の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ZplmSpec {
     /// マクロの番号か名前（file とどちらか一方）
@@ -584,7 +584,7 @@ pub struct ZplmSpec {
 }
 
 /// plugin の項
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct PluginSpec {
     /// 登録の名前
@@ -604,7 +604,7 @@ pub struct PluginSpec {
 }
 
 /// 評価関数の 1 つの項（共通のキー weight・config・min・max を除いた形）
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum TermSpec {
     Spot(RmsSpec),
@@ -645,7 +645,7 @@ pub enum TermSpec {
 
 /// spread の項: 1 つの値の項 term の、すべての構成での値の最大 − 最小 − target（OpticStudio の ZTHI は厚みの項の
 /// spread の max）。term には weight・config・min・max を書かず、target は省いてよい
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct SpreadSpec {
     pub term: Box<TermSpec>,
@@ -655,7 +655,7 @@ pub struct SpreadSpec {
 
 /// diff の項: 1 つの値の項 term の、構成 a の値 − 構成 b の値 − target（光束の間の光路長の差など）。a・b は構成の
 /// 番号（1 始まり）。term には weight・config・min・max を書かない
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct DiffSpec {
     /// 引かれる側の構成（1 始まり）
@@ -668,7 +668,7 @@ pub struct DiffSpec {
 }
 
 /// コメントの行
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct CommentSpec {
     /// コメントの文
@@ -676,7 +676,7 @@ pub struct CommentSpec {
 }
 
 /// calc の項: 引数（数か、1 つの値の項。項には weight・config・min・max を書かない）の op − target
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct CalcSpec {
     pub op: CalcName,
@@ -686,7 +686,7 @@ pub struct CalcSpec {
 }
 
 /// calc の演算（OpticStudio の SUMM・OSUM は sum、DIFF は diff、PROD は prod、DIVI は div、ABSO は abs、SQRT は sqrt（√|a|）、RECI は reci、MAXX・MINN は max・min、QSUM は qsum（√Σa²）、SINE〜ATAN は sin〜atan（ラジアン））
-#[derive(Deserialize, JsonSchema, Debug, Clone, Copy)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum CalcName {
     Sum,
@@ -708,7 +708,7 @@ pub enum CalcName {
 }
 
 /// calc の引数
-#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(untagged)]
 pub enum CalcArgSpec {
     Num(f64),
@@ -762,67 +762,4 @@ pub fn schema() -> Value {
         out["$schema"] = s;
     }
     out
-}
-
-/// zplm の項のファイルのパス（[`ZplmSpec`] の `file`・`macro_dirs`・`default_dirs`。ほかのキーはそのまま）
-#[derive(Deserialize, serde::Serialize)]
-struct ZplmFiles {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    file: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    macro_dirs: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    default_dirs: Option<bool>,
-    #[serde(flatten)]
-    rest: serde_json::Map<String, Value>,
-}
-
-/// 項（1 つか並び）の zplm の項（spread・diff の中の項も）のファイルのパスを f で置き換える。fixed なら既定の場所
-/// （LENSBENCH_MACROS・今のフォルダ）を探さない（`default_dirs: false`）。serve が要求のファイルを限るときに使う。
-/// 読めない形の zplm の項は、fixed なら誤り（パスを確かめられない）、そうでなければ触らない（項を読むときに誤りになる）
-pub fn map_zplm_paths<E: From<String>>(
-    terms: &mut Value,
-    fixed: bool,
-    f: &mut dyn FnMut(&str) -> Result<String, E>,
-) -> Result<(), E> {
-    match terms {
-        Value::Array(a) => a.iter_mut().try_for_each(|t| map_zplm_paths(t, fixed, f)),
-        Value::Object(o) => {
-            let ty = o.get("type").and_then(Value::as_str).unwrap_or_default();
-            if ty.eq_ignore_ascii_case("spread") || ty.eq_ignore_ascii_case("diff") {
-                return match o.get_mut("term") {
-                    Some(t) => map_zplm_paths(t, fixed, f),
-                    None => Ok(()),
-                };
-            }
-            if !ty.eq_ignore_ascii_case("zplm") {
-                return Ok(());
-            }
-            let mut z = match serde_json::from_value::<ZplmFiles>(Value::Object(o.clone())) {
-                Ok(z) => z,
-                Err(e) if fixed => {
-                    return Err(E::from(format!(
-                        "zplm term can't be read, so its files can't be checked: {e}"
-                    )))
-                }
-                Err(_) => return Ok(()),
-            };
-            if let Some(p) = &z.file {
-                z.file = Some(f(p)?);
-            }
-            if let Some(ds) = &mut z.macro_dirs {
-                for d in ds.iter_mut() {
-                    *d = f(d)?;
-                }
-            }
-            if fixed {
-                z.default_dirs = Some(false);
-            }
-            if let Ok(v) = serde_json::to_value(z) {
-                *terms = v;
-            }
-            Ok(())
-        }
-        _ => Ok(()),
-    }
 }
