@@ -427,3 +427,61 @@ fn huygens_psf_matches_fft_on_a_perfect_lens() {
         max(&f)
     );
 }
+
+/// 像面が焦点から大きく外れた二回通過の系（tests/double_pass/P4）: 回折の PSF は瞳の格子の上限でも位相の標本が足りず、
+/// その格子点は幾何 PSF になる（注意つき。幾何 PSF を選んだときと同じ像）。光束は検出器の何十倍にも広がるが、核は
+/// 検出器に届く範囲で切るのでメモリを使い切らず（前は核が一辺 3 万画素を超えて落ちた）、届かない光は失われる
+#[test]
+fn far_out_of_focus_uses_the_geometric_psf() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let opt = LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let s = zmx::load_with(&root.join("tests/double_pass/P4_double_pass.zmx"), &opt).unwrap();
+    let src = gray(32, 32, |_, _| 1.0);
+    let base = ImageSimOpts {
+        field_height: lensbench_analysis::imagesim::default_field_height(&s),
+        psf_grid: (2, 2),
+        map_grid: 3,
+        relative_illumination: false,
+        wave: Some(s.primary),
+        ..Default::default()
+    };
+    let diff = image_sim(&s, &src, &base).unwrap();
+    assert!(
+        diff.warnings
+            .iter()
+            .any(|w| w.contains("geometric PSF is used")),
+        "{:?}",
+        diff.warnings
+    );
+    let geo = image_sim(
+        &s,
+        &src,
+        &ImageSimOpts {
+            aberrations: Aberrations::Geometric,
+            ..base.clone()
+        },
+    )
+    .unwrap();
+    assert_eq!(diff.image.channels, geo.image.channels);
+    let none = image_sim(
+        &s,
+        &src,
+        &ImageSimOpts {
+            aberrations: Aberrations::None,
+            ..base
+        },
+    )
+    .unwrap();
+    let sum =
+        |r: &lensbench_analysis::imagesim::ImageSimOut| r.image.channels[0].iter().sum::<f64>();
+    assert!(
+        sum(&geo) < 0.1 * sum(&none),
+        "{} vs {}",
+        sum(&geo),
+        sum(&none)
+    );
+}

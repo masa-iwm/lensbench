@@ -15,7 +15,7 @@
 //! グレーの画像は重みのある全波長（波長の重みで足す）か 1 波長、RGB はチャンネルごとに 1 波長。
 
 use crate::illum::exit_cone;
-use crate::psf::{psf, PsfOpts, PsfPlane};
+use crate::psf::{psf_unless_undersampled, PsfOpts, PsfPlane};
 use lensbench_core::error::Result;
 use lensbench_core::invalid;
 use lensbench_core::system::{FieldSel, System};
@@ -451,9 +451,10 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
             return Ok((None, Vec::new()));
         }
         let h = grid_field(k % gx, k / gx, gx, gy);
+        let reach = w1.max(h1);
         if o.aberrations == Aberrations::Geometric {
             let n = o.pupil.unwrap_or(GEO_PUPIL);
-            return geo_kernel(s, FieldSel::Norm(h.0, h.1), w, n, pixel)
+            return geo_kernel(s, FieldSel::Norm(h.0, h.1), w, n, pixel, reach)
                 .map(|k| (Some(k), Vec::new()));
         }
         let p = if o.aberrations == Aberrations::Huygens {
@@ -468,17 +469,21 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
                 },
             )?
         } else {
-            psf(
-                s,
-                FieldSel::Norm(h.0, h.1),
-                Waves::One(w),
-                PsfOpts {
-                    pupil: o.pupil,
-                    image: o.psf_points,
-                    pixel: None,
-                    plane: PsfPlane::Image,
-                },
-            )?
+            let po = PsfOpts {
+                pupil: o.pupil,
+                image: o.psf_points,
+                pixel: None,
+                plane: PsfPlane::Image,
+            };
+            // 自動の瞳の格子が上限でも位相の標本が足りない点は幾何 PSF にする: 回折の PSF はその格子で値が決まらず、
+            // 像の格子にも光がほとんど入らない（像面が焦点から大きく外れた系）
+            match psf_unless_undersampled(s, FieldSel::Norm(h.0, h.1), w, po)? {
+                Some(p) => p,
+                None => {
+                    return geo_kernel(s, FieldSel::Norm(h.0, h.1), w, GEO_PUPIL, pixel, reach)
+                        .map(|k| (Some(k), vec![GEO_FALLBACK.to_string()]))
+                }
+            }
         };
         Ok((Some(bin_kernel(&p, pixel)), p.warnings.clone()))
     };
@@ -611,6 +616,16 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
                     }
                 }
             }
+            // 0 でない値の少ない大きな核（幾何 PSF で光線の多くが検出器の外へ行く点）は、ずらして足す方が FFT より速い
+            // （FFT の大きさは核の一辺で決まる）
+            let (sparse, items): (Vec<_>, Vec<_>) = items.into_iter().partition(|t| {
+                let nnz = t.1.iter().filter(|v| **v != 0.0).count() as f64;
+                let (pw, ph) = (fast_len(w1 + t.2 - 1) as f64, fast_len(h1 + t.2 - 1) as f64);
+                8.0 * nnz * (w1 * h1) as f64 <= pw * ph * (pw * ph).log2()
+            });
+            for (img, ker, n) in sparse {
+                shift_add(&mut out[c], img, w1, h1, ker, n, kw);
+            }
             if !items.is_empty() {
                 let conv = convolve_sum(&items, w1, h1);
                 for (a, b) in out[c].iter_mut().zip(&conv) {
@@ -676,6 +691,9 @@ fn splat_box(img: &mut [f64], w: usize, h: usize, cx: f64, cy: f64, side: f64, e
 /// 幾何 PSF の瞳の格子の一辺の既定
 pub const GEO_PUPIL: usize = 64;
 
+/// 回折の PSF の代わりに幾何 PSF を使った格子点があるときの注意
+const GEO_FALLBACK: &str = "image simulation: at some PSF grid points the diffraction PSF would need a pupil grid above 2048 (the wavefront changes faster than the sampling; the image is far out of focus); the geometric PSF is used there";
+
 /// PSF の格子点 1 つの核を求めるメモリの見積もりの上限（瞳の格子 2048 の FFT の PSF。格子点を並べる数を予算で抑えるため）
 const KERNEL_BYTES: u64 = 768 * lensbench_core::mem::MIB;
 
@@ -688,6 +706,7 @@ fn geo_kernel(
     w: usize,
     n: usize,
     pixel: f64,
+    reach: usize,
 ) -> Result<(usize, Vec<f64>)> {
     if n < 2 {
         invalid!("image simulation: geometric PSF pupil grid {n}");
@@ -708,6 +727,15 @@ fn geo_kernel(
     if pts.is_empty() {
         invalid!(code = lensbench_core::error::code::ALL_VIGNETTED; "image simulation: no ray of the pupil reaches the image (geometric PSF)");
     }
+    // 核は検出器の端から端まで（reach 画素）で切る: 元の画像は検出器の上に置くので、それより遠くへ行く光は検出器に
+    // 届かない。和は切る前の全部の光線の重みで割る（切った光は失われる）。前は光束の広がりで核を取り、像面が焦点から
+    // 大きく外れた系（光束が検出器の 70 倍）で核が一辺 3 万画素を超えてメモリを使い切っていた
+    let tot: f64 = pts.iter().map(|p| p.2).sum();
+    let lim = reach as f64 + 1.0;
+    let pts: Vec<(f64, f64, f64)> = pts
+        .into_iter()
+        .filter(|p| (p.0 / pixel).abs() <= lim && (p.1 / pixel).abs() <= lim)
+        .collect();
     let half = pts
         .iter()
         .fold(0.0f64, |a, p| a.max(p.0.abs()).max(p.1.abs()));
@@ -717,7 +745,6 @@ fn geo_kernel(
     for &(x, y, wt) in &pts {
         splat(&mut k, m, m, x / pixel + r as f64, r as f64 - y / pixel, wt);
     }
-    let tot: f64 = k.iter().sum();
     for v in &mut k {
         *v /= tot;
     }
@@ -851,6 +878,34 @@ pub fn convolve_sum(items: &[(&[f64], &[f64], usize)], w: usize, h: usize) -> Ve
         }
     }
     out
+}
+
+/// acc += k ×（像 img（w × h）と核 ker（n × n、中心が原点）の畳み込み）を、核の 0 でない値ごとに像をずらして足す
+/// （[`convolve_sum`] と同じ向き。像の外は 0）
+fn shift_add(acc: &mut [f64], img: &[f64], w: usize, h: usize, ker: &[f64], n: usize, k: f64) {
+    let r = (n / 2) as i64;
+    for ky in 0..n {
+        for kx in 0..n {
+            let v = ker[ky * n + kx];
+            if v == 0.0 {
+                continue;
+            }
+            let (dx, dy) = (kx as i64 - r, ky as i64 - r);
+            for y in 0..h as i64 {
+                let sy = y - dy;
+                if sy < 0 || sy >= h as i64 {
+                    continue;
+                }
+                for x in 0..w as i64 {
+                    let sx = x - dx;
+                    if sx < 0 || sx >= w as i64 {
+                        continue;
+                    }
+                    acc[(y * w as i64 + x) as usize] += k * v * img[(sy * w as i64 + sx) as usize];
+                }
+            }
+        }
+    }
 }
 
 /// 像 img（w × h）と核 ker（n × n、中心が原点）の畳み込み（FFT、像の外は 0）

@@ -93,15 +93,34 @@ pub fn auto_pupil(
     cap: usize,
     bytes: &dyn Fn(usize) -> u64,
 ) -> Result<usize> {
+    auto_pupil_slope(s, field, ws, need, cap, bytes, None)
+}
+
+/// [`auto_pupil`] で、OPD の傾きの最大（[`crate::analysis::opd_slope_max`] の ws の最大）を求めてあれば slope に
+fn auto_pupil_slope(
+    s: &System,
+    field: FieldSel,
+    ws: &[usize],
+    need: usize,
+    cap: usize,
+    bytes: &dyn Fn(usize) -> u64,
+    slope: Option<f64>,
+) -> Result<usize> {
     // 像の格子が求める瞳の格子は上限を超えてもよい（与えた像の格子を重ねずに求める）が、メモリの予算
     // （[`lensbench_core::mem`]）を超えるなら配列を取る前に誤りにする
     lensbench_core::mem::need(bytes(need), &format!("PSF pupil grid {need}"))?;
     // 傾きから決める大きさは cap と予算に収まる大きさまで（予算に当たって cap より小さくなったら、位相差の注意が出る）
     let cap = lensbench_core::mem::largest(need.max(64), cap.max(need), bytes).unwrap_or(need);
-    let mut g: f64 = 0.0;
-    for &wi in ws {
-        g = g.max(crate::analysis::opd_slope_max(s, field, wi)?);
-    }
+    let g = match slope {
+        Some(g) => g,
+        None => {
+            let mut g: f64 = 0.0;
+            for &wi in ws {
+                g = g.max(crate::analysis::opd_slope_max(s, field, wi)?);
+            }
+            g
+        }
+    };
     let n = if g.is_finite() {
         ((8.0 * g).ceil() as usize).next_multiple_of(16)
     } else {
@@ -296,6 +315,36 @@ pub fn psf_with(
     o: PsfOpts,
     extra: Option<&dyn PupilAmp>,
 ) -> Result<Psf> {
+    psf_slope(s, field, w, o, extra, None)
+}
+
+/// 1 波長 w の [`psf`]。瞳の格子が自動で、上限 [`PSF_PUPIL_CAP`] でも隣り合う標本の位相差が π/2 を超える（自動の格子が
+/// 上限を超える）なら、PSF を求めずに None（像の模擬はそこを幾何 PSF にする）
+pub(crate) fn psf_unless_undersampled(
+    s: &System,
+    field: FieldSel,
+    w: usize,
+    o: PsfOpts,
+) -> Result<Option<Psf>> {
+    if o.pupil.is_some() {
+        return psf(s, field, Waves::One(w), o).map(Some);
+    }
+    let g = crate::analysis::opd_slope_max(s, field, w)?;
+    if g.is_finite() && 8.0 * g > PSF_PUPIL_CAP as f64 {
+        return Ok(None);
+    }
+    psf_slope(s, field, Waves::One(w), o, None, Some(g)).map(Some)
+}
+
+/// [`psf_with`] で、自動の瞳の格子の OPD の傾き（[`auto_pupil_slope`]）を求めてあれば slope に
+fn psf_slope(
+    s: &System,
+    field: FieldSel,
+    w: Waves,
+    o: PsfOpts,
+    extra: Option<&dyn PupilAmp>,
+    slope: Option<f64>,
+) -> Result<Psf> {
     let w = w.one();
     // 進み具合（[`lensbench_core::par::step`]）は波長ごと。自動の格子で求め直すときは全体の数にその分を足す
     let nw = w.map_or(s.wavelengths.len(), |_| 1);
@@ -313,6 +362,7 @@ pub fn psf_with(
             extra,
             false,
             &interps,
+            slope,
         )
     })
 }
@@ -331,6 +381,7 @@ pub fn psf_unaberrated(s: &System, field: FieldSel, w: Waves, o: PsfOpts) -> Res
             None,
             true,
             &interps,
+            None,
         )
     })
 }
@@ -365,6 +416,7 @@ pub fn retry_auto(
     Ok(r)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn psf_once(
     s: &System,
     field: FieldSel,
@@ -373,6 +425,7 @@ fn psf_once(
     extra: Option<&dyn PupilAmp>,
     ideal: bool,
     interps: &Interps,
+    slope: Option<f64>,
 ) -> Result<Psf> {
     let ni = o.image;
     if o.pupil.is_some_and(|np| np < 4) || ni < 2 {
@@ -432,7 +485,15 @@ fn psf_once(
                 .collect();
             // 像の格子の幅が瞳の標本の周期を超えない大きさ（ni·Δ·|a|·h ≤ 1、h = 2/n）
             let need = (ni as f64 * (pixel.0 * cut.0).max(pixel.1 * cut.1)).ceil() as usize;
-            auto_pupil(s, field, &ws, need, PSF_PUPIL_CAP, &|n| psf_bytes(n, ni))?
+            auto_pupil_slope(
+                s,
+                field,
+                &ws,
+                need,
+                PSF_PUPIL_CAP,
+                &|n| psf_bytes(n, ni),
+                slope,
+            )?
         }
     };
     // 与えた瞳の格子も配列を取る前に予算と比べる

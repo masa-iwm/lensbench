@@ -133,12 +133,14 @@ fn ray_to(
     let tol = 1e-13 * (1.0 + x0.0.abs().max(x0.1.abs()));
     // 収束しなくても、誤差がこれ以内で縮まなくなったら（丸めとエイミングの残差の大きさ）着いたものとする
     let accept = 1e-9 * (1.0 + x0.0.abs().max(x0.1.abs()));
+    let floor = STALL_FLOOR * (1.0 + x0.0.abs().max(x0.1.abs()));
     let Some(mut r) = ray(cx, *h, p, near)? else {
         return Ok(None);
     };
     // 今までで誤差の最も小さい点（誤差、視野、向き）
     let mut best: Option<(f64, (f64, f64), V3)> = None;
-    for _ in 0..40 {
+    let mut mark: Option<(f64, usize)> = None;
+    for it in 0..40 {
         let e = (r.0 - x0.0, r.1 - x0.1);
         let ne = e.0.abs().max(e.1.abs());
         if ne < tol {
@@ -157,6 +159,15 @@ fn ray_to(
         }
         if best.is_none_or(|b| ne < b.0) {
             best = Some((ne, *h, r.2));
+        }
+        // 誤差の最小が小さく（floor 以下）なってから STALL 回続けて半分に縮まない: 解が無いとする（像点に届く範囲の
+        // 折り返しの外。誤差は折り返しまでの距離で止まって上下する。以前は上限の 40 回まで回し、折り返しの系の
+        // 相対照度の追跡の 7 割がそれだった）。誤差の大きいうち（主光線から縁へ跳んだ直後）は、上下しながら十数回の
+        // 後に収束する本物の解があるので止めない
+        if mark.is_none_or(|(m, _)| ne < 0.5 * m) {
+            mark = Some((ne, it));
+        } else if mark.is_some_and(|(m, i)| m <= floor && it - i >= STALL) {
+            return Ok(None);
         }
         // 前進差分、届かなければ後退差分
         let mut col = |dh: (f64, f64)| -> Result<Option<(f64, f64)>> {
@@ -282,6 +293,13 @@ impl Start {
 
 /// [`rim_dir`] で解けた縁の光線: 像空間の向き、そのときの視野、届いた光線
 type Solved = (V3, (f64, f64), Near);
+
+/// [`ray_to`] のニュートン法で、誤差の最小が半分に縮まないまま続いたら解が無いとする回数（誤差が
+/// [`STALL_FLOOR`] 以下になってから。収束する点はそこから 1 回ごとにおよそ半分以下に縮む）
+const STALL: usize = 8;
+
+/// [`STALL`] で打ち切る誤差の大きさ（像面の位置の、1 + |x0| に対する比）
+const STALL_FLOOR: f64 = 1e-2;
 
 /// [`rim_dir`] の二分法で境目を詰める幅（正規化瞳の半径。面積の誤差はこの程度の比で、縁の点の数による誤差
 /// （照合の系で 1e-7）より十分小さい。以前は 30 回で 1e-12 まで詰めていた）
