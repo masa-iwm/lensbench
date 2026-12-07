@@ -184,6 +184,11 @@ fn tabs_are_kept_in_the_session() {
         Some("C0/system.zmx")
     );
     assert!(!h.state().c.doc_label(0).unwrap().1);
+    // 窓の題もタブと同じ名前
+    let title = h
+        .ctx
+        .data(|d| d.get_temp::<String>(egui::Id::unique("lensbench-title")));
+    assert_eq!(title.as_deref(), Some("lensbench — C0/system.zmx"));
     let ses = h.state_mut().c.all_sessions();
     assert_eq!(ses.others.len(), 1);
     assert_eq!(ses.at, 1);
@@ -647,12 +652,14 @@ fn light_analyses_run_while_moving() {
             })
             .collect()
     };
-    // 重い FFT 系の解析は粗い格子で回る（下の試験）
+    // 重い FFT 系の解析は粗い格子で回る（下の試験）。A0 の MTF は自動の点数が 64 以下なので下書きにしない
     let fft: Vec<u64> = (app.analyses().into_iter())
-        .filter(|(id, c)| *id != ids[0] && super::super::timing::has_coarse(&c.cmd))
+        .filter(|(id, c)| *id != ids[0] && app.c.heavy_fft(*id, c))
         .map(|x| x.0)
         .collect();
     assert!(fft.len() < ids.len() - 1, "{ids:?} {fft:?}");
+    let mtf = app.analyses().into_iter().find(|(_, c)| c.cmd == "mtf");
+    assert!(mtf.is_some_and(|(id, c)| id == ids[0] || !app.c.heavy_fft(id, &c)));
     app.c.d.sys_gen += 1;
     app.run_light(false);
     let mut want = vec![ids[0]];
@@ -704,6 +711,14 @@ fn settle_rest(h: &mut Harness<'static, App>) {
 fn heavy_fft_analyses_show_a_coarse_grid_first() {
     let _g = serial();
     let mut h = harness(a0());
+    // A0 の MTF の自動の点数（32〜49）は下書きの格子より粗いので、点数を細かく指定する
+    for (_, p) in h.state_mut().c.d.lay.dock.iter_all_tabs_mut() {
+        if let Kind::Analysis(a) = &mut p.kind {
+            if a.cmd == "mtf" {
+                a.args.insert("n".into(), "128".into());
+            }
+        }
+    }
     h.state_mut().update(Msg::SetParam("1.t".into(), 2.5));
     // 本来の格子の結果まで待つ（遅い機械では MTF が重い側に入り、settle だけだと下書きを本来の結果として覚えてしまう）
     settle_rest(&mut h);

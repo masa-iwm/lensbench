@@ -763,10 +763,12 @@ impl Core {
             Ok(mut p) => {
                 let mut args = p.as_object_mut().map(std::mem::take).unwrap_or_default();
                 let coarse = coarse
-                    && timing::coarse_args(&cfg.cmd, &args).is_some_and(|a| {
-                        args = a;
-                        true
-                    });
+                    && timing::coarse_args(&cfg.cmd, &args, self.full_result(id)).is_some_and(
+                        |a| {
+                            args = a;
+                            true
+                        },
+                    );
                 let mut r = AnalyzeReq::new(cfg.cmd.clone(), args);
                 r.args.remove("cmd");
                 self.call(Tag::Analyze(id), Call::Analyze(Box::new(r)));

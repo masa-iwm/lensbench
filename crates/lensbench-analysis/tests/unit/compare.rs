@@ -33,6 +33,18 @@ fn rows_get_other_and_difference() {
     assert_eq!(m["compare"]["with"], json!("B"));
     assert_eq!(split_key("rms_diff"), Some(("rms", true)));
     assert_eq!(split_key("coef_other"), Some(("coef", false)));
+    // 整数（自動の瞳の格子の点数など）は違っても差を出さず、相手の値だけ
+    let m = merge(
+        &json!({"pupil": 32, "n": [1, 2]}),
+        &json!({"pupil": 301, "n": [1, 3]}),
+        "B",
+        &[],
+    );
+    assert_eq!(
+        (m["pupil_other"].clone(), m["n_other"].clone()),
+        (json!(301), json!([1, 3]))
+    );
+    assert!(m.get("pupil_diff").is_none() && m.get("n_diff").is_none());
 }
 
 #[test]

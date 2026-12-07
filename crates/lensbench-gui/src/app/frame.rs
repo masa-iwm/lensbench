@@ -24,16 +24,12 @@ impl App {
 
     /// 窓の題（開いている文書と変更の印）と、OS の枠を使うか
     pub(super) fn sync_window_chrome(&mut self, ctx: &egui::Context) {
-        // 組合せの系は保存したプロジェクトの名前（一時ファイルの名前は出さない）
-        let shown = self.c.d.loc.shown();
+        // 組合せの系は保存したプロジェクトの名前（一時ファイルの名前は出さない）。タブと同じく、同じファイル名の
+        // ほかの文書があれば親のフォルダの名前も
+        let shown = self.c.d.loc.shown().filter(|f| f.file_name().is_some());
         let mark = if self.c.dirty() { "● " } else { "" };
-        let title = match shown {
-            Some(f) => format!(
-                "lensbench — {mark}{}",
-                f.file_name()
-                    .map(|x| x.to_string_lossy().into_owned())
-                    .unwrap_or_default()
-            ),
+        let title = match shown.and(self.c.doc_label(self.c.d.id)) {
+            Some((name, _)) => format!("lensbench — {mark}{name}"),
             None if !mark.is_empty() => format!("lensbench — {mark}{}", tr("(unsaved)")),
             None => "lensbench".into(),
         };

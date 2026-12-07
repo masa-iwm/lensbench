@@ -48,8 +48,14 @@ impl Coarse {
 const COARSE_GRID: u64 = 64;
 
 /// 操作中の下書き用に格子を粗くした引数（FFT 系の解析だけ。ほかと、粗くする格子が無いときは None）。指定がないか上限より大きい格子の
-/// 引数を [`COARSE_GRID`] にする。像の格子は既定の間隔のまま狭くなる（下書きは中心の形を見る用）
-pub(super) fn coarse_args(cmd: &str, args: &Map<String, Value>) -> Option<Map<String, Value>> {
+/// 引数を [`COARSE_GRID`] にする。像の格子は既定の間隔のまま狭くなる（下書きは中心の形を見る用）。
+/// full は前回の本来の格子の結果。自動の点数を結果に書く解析（[`auto_key`]）は、その点数が上限以下なら粗くしない
+/// （下書きのほうが本来より細かくなり、下書きにする意味がない）
+pub(super) fn coarse_args(
+    cmd: &str,
+    args: &Map<String, Value>,
+    full: Option<&Value>,
+) -> Option<Map<String, Value>> {
     let keys: &[&str] = match cmd {
         "mtf" => &["n"],
         "mtf-field" | "mtf-focus" | "mtf-map" => &["n", "pupil", "image"],
@@ -61,21 +67,50 @@ pub(super) fn coarse_args(cmd: &str, args: &Map<String, Value>) -> Option<Map<St
     let mut a = args.clone();
     let mut changed = false;
     for k in keys {
-        if a.get(*k)
-            .and_then(Value::as_u64)
-            .is_none_or(|v| v > COARSE_GRID)
-        {
+        let given = a.get(*k).and_then(Value::as_u64);
+        let auto = || {
+            let r = auto_key(cmd, k)?;
+            max_int(full?, r)
+        };
+        let fine = match given {
+            Some(v) => v > COARSE_GRID,
+            None => auto().is_none_or(|v| v > COARSE_GRID),
+        };
+        if fine {
             a.insert((*k).into(), json!(COARSE_GRID));
             changed = true;
         }
     }
-    // 格子がもう粗い（利用者の指定が上限以下）なら下書きにしない（本来と同じ計算を二度回さない）
+    // 格子がもう粗い（利用者の指定・自動の点数が上限以下）なら下書きにしない（本来と同じ計算を二度回さない）
     changed.then_some(a)
+}
+
+/// 自動で決まった格子の点数を結果に書く鍵（解析 cmd の引数 k。視野ごとに書くので、どの深さでも最大を見る）
+fn auto_key(cmd: &str, k: &str) -> Option<&'static str> {
+    match (cmd, k) {
+        ("mtf", "n") | ("psf" | "huygens-mtf", "pupil") => Some("pupil"),
+        _ => None,
+    }
+}
+
+/// 結果 v の中の、鍵 key の整数の最大（どの深さでも）
+fn max_int(v: &Value, key: &str) -> Option<u64> {
+    match v {
+        Value::Object(o) => o
+            .iter()
+            .filter_map(|(k, x)| match k == key {
+                true => x.as_u64(),
+                false => max_int(x, key),
+            })
+            .max(),
+        Value::Array(a) => a.iter().filter_map(|x| max_int(x, key)).max(),
+        _ => None,
+    }
 }
 
 /// 粗い格子の下書きを作れる解析か（格子の引数を持つ FFT 系）
 pub(super) fn has_coarse(cmd: &str) -> bool {
-    coarse_args(cmd, &Map::new()).is_some()
+    coarse_args(cmd, &Map::new(), None).is_some()
 }
 
 impl DocTiming {
@@ -105,13 +140,22 @@ impl Core {
             .is_some_and(|r| r.cmd == cfg.cmd && r.value.is_some() && r.ms <= LIGHT_MS)
     }
 
+    /// 前回の本来の格子の結果（下書きを出している間は、その前の本来の結果）
+    pub(super) fn full_result(&self, id: u64) -> Option<&Value> {
+        let r = self.d.results.get(&id)?;
+        match r.coarse.shown {
+            Some(_) => r.prev.as_ref(),
+            None => r.value.as_ref(),
+        }
+    }
+
     /// 前回の本来の格子の計算が重かった FFT 系の解析か（粗い格子の下書きを先に出す）
     pub(super) fn heavy_fft(&self, id: u64, cfg: &AnaCfg) -> bool {
         // 利用者の格子がもう粗ければ下書きは作らない（普通の重い解析として止まってから回す）
         let coarsens = || {
             Self::analysis_params(cfg, self.cutoff())
                 .ok()
-                .and_then(|p| coarse_args(&cfg.cmd, p.as_object()?))
+                .and_then(|p| coarse_args(&cfg.cmd, p.as_object()?, self.full_result(id)))
                 .is_some()
         };
         has_coarse(&cfg.cmd)
@@ -197,16 +241,31 @@ mod tests {
     #[test]
     fn coarse_args_only_when_it_coarsens() {
         let m = |v: Value| v.as_object().unwrap().clone();
-        let a = coarse_args("psf", &m(json!({ "field": 1 }))).unwrap();
+        let a = coarse_args("psf", &m(json!({ "field": 1 })), None).unwrap();
         assert_eq!(a["pupil"], json!(COARSE_GRID));
-        let a = coarse_args("huygens-mtf", &m(json!({ "pupil": 32, "image": 256 }))).unwrap();
+        let a = coarse_args(
+            "huygens-mtf",
+            &m(json!({ "pupil": 32, "image": 256 })),
+            None,
+        )
+        .unwrap();
         assert_eq!(
             (a["pupil"].clone(), a["image"].clone()),
             (json!(32), json!(64))
         );
-        assert!(coarse_args("mtf", &m(json!({ "n": 32 }))).is_none());
-        assert!(coarse_args("psf", &m(json!({ "pupil": 64 }))).is_none());
-        assert!(coarse_args("spot", &Map::new()).is_none());
+        assert!(coarse_args("mtf", &m(json!({ "n": 32 })), None).is_none());
+        assert!(coarse_args("psf", &m(json!({ "pupil": 64 })), None).is_none());
+        assert!(coarse_args("spot", &Map::new(), None).is_none());
         assert!(has_coarse("encircled") && !has_coarse("wavefront"));
+        // 前回の自動の点数が上限以下なら粗くしない（A0 の mtf は視野ごとに 32〜49）。上限より大きければ粗くする
+        let auto =
+            |n: u64| json!({ "mtf": [{ "field": 1, "pupil": 32 }, { "field": 2, "pupil": n }] });
+        assert!(coarse_args("mtf", &Map::new(), Some(&auto(49))).is_none());
+        let a = coarse_args("mtf", &Map::new(), Some(&auto(301))).unwrap();
+        assert_eq!(a["n"], json!(COARSE_GRID));
+        let psf = json!({ "sampling": [{ "field": 1, "pupil": 48 }] });
+        assert!(coarse_args("psf", &Map::new(), Some(&psf)).is_none());
+        // 自動の点数を書かない解析は今までどおり
+        assert!(coarse_args("encircled", &Map::new(), Some(&psf)).is_some());
     }
 }

@@ -3,7 +3,8 @@
 //! 解析ごとには書かない
 //!
 //! - 数・数の並び（地図の行の並びも）: `k`・`k_other`・`k_diff`。並びの長さが違えば差は出さない
-//! - 同じ整数（視野の番号・数など）はそのまま 1 つ（差の列を増やさない）
+//! - 整数（視野の番号・格子の点数・数など）は差を出さない。同じならそのまま 1 つ、違えば `k_other` だけ
+//!   （自動で決まる瞳の格子の点数の差などは、系の違いを表す値ではない）
 //! - オブジェクト・同じ長さのオブジェクトの並び（表の行）: 中で同じように
 //! - 文字列など: 違えば `k_other` だけ
 //! - 頭の `compare`: 相手の名前（`with`）と差の向き
@@ -237,8 +238,8 @@ fn merge_value(a: &Value, b: &Value, cx: &mut Cx) -> Value {
                     continue;
                 }
                 out.insert(format!("{k}{OTHER}"), y.clone());
-                // 横軸そのものは（同じでも違っても）差を出さない
-                if !cx.diff || is_axis(cx.keys, k) {
+                // 横軸そのもの（同じでも違っても）と、整数どうし（番号・点数）は差を出さない
+                if !cx.diff || is_axis(cx.keys, k) || (integers(x) && integers(y)) {
                     continue;
                 }
                 let d = if cx.axes.is_empty() {
