@@ -72,6 +72,13 @@ pub struct TolSpec {
     pub comp_mode: Option<CompModeName>,
     /// 逆感度（範囲を締める）。{"limit": 評価関数の上限} か {"increment": 公称からの変化の上限}
     pub inverse: Option<InverseSpec>,
+    /// 試行・感度の評価のしかた（"surrogate"）: "surrogate"（公称での 1 次の感度の代理モデル。抜き取りを全追跡で
+    /// 確かめ、差が surrogate_tol を超えたら全追跡に戻す）・"full"（試行ごとに全部を追跡する）。逆感度・近軸の焦点の
+    /// 補償・一括実行の結果ファイルでは全追跡
+    pub method: Option<MethodName>,
+    /// 代理モデルの確かめで許す差（0.2）: 代理と全追跡の評価関数の差を、全追跡の公称からの増え方と、代理の試行の
+    /// 評価関数の標準偏差の半分の大きい方で割ったもの
+    pub surrogate_tol: Option<f64>,
     /// 評価関数（"wavefront"）
     pub merit: Option<MeritName>,
     /// 既定の評価関数の瞳のリング数（3）
@@ -99,6 +106,16 @@ pub enum CompModeName {
     Paraxial,
     /// 補償しない
     None,
+}
+
+/// 試行・感度の評価のしかた
+#[derive(Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum MethodName {
+    /// 公称での 1 次の感度の代理モデル（抜き取りを全追跡で確かめる）
+    Surrogate,
+    /// 試行ごとに全部を追跡する
+    Full,
 }
 
 /// 逆感度の設定（limit か increment のどちらか 1 つ）

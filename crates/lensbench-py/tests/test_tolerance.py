@@ -92,7 +92,7 @@ def test_tolerance_ctrl_c_interrupts():
         f"s = lb.System.load({zmx('C0')!r}, glass_dirs={GLASS!r})\n"
         "print('start', flush=True)\n"
         "try:\n"
-        "    s.tolerance({'trials': 200000, 'seed': 1, 'preset': 'precision', 'compensators': ['6.t']}, threads=1)\n"
+        "    s.tolerance({'trials': 200000, 'seed': 1, 'preset': 'precision', 'compensators': ['6.t'], 'method': 'full'}, threads=1)\n"
         "except KeyboardInterrupt:\n"
         "    print('interrupted', flush=True)\n"
         "    sys.exit(3)\n"

@@ -1,4 +1,4 @@
-//! モンテカルロ公差: 乱数・分布・統計、スレッド数によらない結果、補償、簡易設定。
+//! モンテカルロ公差: 乱数・分布・統計、スレッド数によらない結果、補償、簡易設定、代理モデル。
 
 fn root() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -6,7 +6,7 @@ fn root() -> std::path::PathBuf {
 use lensbench_analysis::sweep::RmsRef;
 use lensbench_core::param::{Kind, Param};
 use lensbench_core::System;
-use lensbench_design::montecarlo::{self as tolerance, Dist, LensTol, McSpec, Tol};
+use lensbench_design::montecarlo::{self as tolerance, Dist, LensTol, McMethod, McSpec, Tol};
 use lensbench_formats::zmx::{self, LoadOptions};
 use lensbench_optim::{DefaultMerit, Problem, Var};
 use lensbench_runs::{Draws, Joint, Rng};
@@ -474,4 +474,63 @@ fn wavelength_tolerance_with_focus() {
     assert!(hi.merit <= unc + 1e-12, "{} {}", hi.merit, unc);
     assert!(r.trials.iter().all(|t| t.eval.is_some()));
     assert!(r.trials.iter().all(|t| t.deltas[0].abs() <= 0.02));
+}
+
+/// A0 に市販の公差と最後の間隔の補償子
+fn a0_spec(trials: usize) -> McSpec {
+    let s = load("A0");
+    let lt = LensTol::preset("commercial").unwrap();
+    let tols = tolerance::simple(&s, &|_| Some(lt), &|_| None, Dist::Normal { cut: 2.0 });
+    let mut p = problem(&s);
+    p.vars
+        .push(Var::new(Param::new(s.image() - 1, Kind::Thick)));
+    let mut spec = McSpec::new(p, tols);
+    spec.trials = trials;
+    spec.seed = 5;
+    spec
+}
+
+#[test]
+fn surrogate_matches_full() {
+    let mut spec = a0_spec(40);
+    let a = tolerance::run(&spec).unwrap();
+    spec.method = McMethod::Full;
+    let b = tolerance::run(&spec).unwrap();
+    assert!(b.surrogate.is_none());
+    let info = a.surrogate.as_ref().unwrap();
+    assert!(!info.fell_back, "{info:?}");
+    assert!(info.max_err <= spec.surrogate_tol);
+    assert!(info.checks.iter().any(|c| c.kind == "trial"));
+    assert_eq!(a.nominal, b.nominal);
+    let m0 = b.nominal.merit;
+    for (x, y) in a.trials.iter().zip(&b.trials) {
+        assert_eq!(x.deltas, y.deltas);
+        let (mx, my) = (
+            x.eval.as_ref().unwrap().merit,
+            y.eval.as_ref().unwrap().merit,
+        );
+        // 公称からの増え方が全追跡の 3 割以内（または公称の 5 % 以内）
+        assert!(
+            ((mx - m0) - (my - m0)).abs() <= 0.3 * (my - m0).abs().max(0.05 * m0),
+            "{mx} {my} {m0}"
+        );
+    }
+    // 確かめた試行は全追跡の値そのもの
+    for c in info.checks.iter().filter(|c| c.kind == "trial") {
+        assert_eq!(a.trials[c.index].eval, b.trials[c.index].eval);
+        assert_eq!(c.full, b.trials[c.index].eval.as_ref().unwrap().merit);
+    }
+    assert_eq!(a.sensitivity.len(), b.sensitivity.len());
+}
+
+#[test]
+fn surrogate_falls_back_to_full() {
+    let mut spec = a0_spec(8);
+    spec.surrogate_tol = 1e-12;
+    let a = tolerance::run(&spec).unwrap();
+    assert!(a.surrogate.as_ref().unwrap().fell_back);
+    spec.method = McMethod::Full;
+    let b = tolerance::run(&spec).unwrap();
+    assert_eq!(a.trials, b.trials);
+    assert_eq!(a.sensitivity, b.sensitivity);
 }

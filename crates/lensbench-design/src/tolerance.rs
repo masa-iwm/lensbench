@@ -49,7 +49,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::montecarlo::{
     self as tolerance, CompMode, Dist, GlassShift, GroupTol, Inverse, InverseTarget, LensTol,
-    McResult, McSpec, Tol,
+    McMethod, McResult, McSpec, Tol,
 };
 use lensbench_analysis::sweep::RmsRef;
 use lensbench_core::catalog::VendorKey;
@@ -65,7 +65,7 @@ use crate::tol_report::{
     TiltStats, TolInfo,
 };
 use crate::tol_spec::{
-    self, CatEntry, CompModeName, Face, MeritName, Radial, TolItem, TolSpec, VarSpec,
+    self, CatEntry, CompModeName, Face, MeritName, MethodName, Radial, TolItem, TolSpec, VarSpec,
 };
 use lensbench_project::lenient;
 
@@ -562,6 +562,18 @@ pub fn spec_from_json_with(
     }
     spec.sensitivity = m.sensitivity.unwrap_or(spec.sensitivity);
     spec.comp_mode = comp_mode;
+    if let Some(x) = m.method {
+        spec.method = match x {
+            MethodName::Surrogate => McMethod::Surrogate,
+            MethodName::Full => McMethod::Full,
+        };
+    }
+    if let Some(x) = m.surrogate_tol {
+        if !(x.is_finite() && x > 0.0) {
+            return Err(format!("surrogate_tol must be positive ({x})").into());
+        }
+        spec.surrogate_tol = x;
+    }
     if let Some(x) = &m.inverse {
         let target = match (x.limit, x.increment) {
             (Some(l), None) => InverseTarget::Limit(l),
@@ -995,6 +1007,7 @@ pub fn report(spec: &McSpec, r: &McResult, o: &OutOpts) -> ToleranceReport {
             tolerance::CompMode::None => "none",
         }
         .into(),
+        surrogate: r.surrogate.clone(),
         inverse: match (&spec.inverse, &r.inverse) {
             (Some(inv), Some(v)) => Some(InverseInfo {
                 mode: match inv.target {

@@ -76,7 +76,7 @@ fn progress_and_stop_while_running() {
     assert_eq!(p["tolerance"], Value::Null);
     assert_eq!(call(&sv, "cancel", json!({})), false);
     assert!(sv.call("stop", &json!({"what": "foo"}), None).is_err());
-    let spec = json!({"trials": 100000, "seed": 2, "preset": "precision", "sensitivity": false});
+    let spec = json!({"trials": 100000, "seed": 2, "preset": "precision", "sensitivity": false, "method": "full"});
     std::thread::scope(|s| {
         let h = s.spawn(|| call(&sv, "tolerance", spec.clone()));
         let t0 = std::time::Instant::now();

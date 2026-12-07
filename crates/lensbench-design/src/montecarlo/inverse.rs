@@ -79,6 +79,7 @@ pub(super) fn run_inverse(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> 
         sensitivity,
         tols,
         inverse: None,
+        method: McMethod::Full,
         ..spec.clone()
     };
     let sens = run_to(&plain(0, true, spec.tols.clone()), o)?;
@@ -162,6 +163,7 @@ pub(super) fn run_inverse(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> 
             sensitivity,
             cancelled: true,
             inverse: Some(out),
+            surrogate: None,
         });
     }
     let mc = run_to(&plain(spec.trials, false, tols), o)?;
@@ -171,6 +173,7 @@ pub(super) fn run_inverse(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> 
         sensitivity,
         cancelled: mc.cancelled,
         inverse: Some(out),
+        surrogate: None,
     })
 }
 

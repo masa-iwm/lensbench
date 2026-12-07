@@ -440,6 +440,38 @@ impl Problem {
         Ok(parts.concat())
     }
 
+    /// 重みを掛けず、不等式の項も切らない残差（項の順に並べる）。[`Self::values_from_raw`] で評価関数と項の値に
+    pub fn raw_residuals(&self, x: &[f64]) -> Result<Vec<f64>> {
+        let sys = self.systems(x)?;
+        Ok(map_maybe_par(&self.terms, |t| self.eval_plain(&sys, t))?.concat())
+    }
+
+    /// 重みを掛けない残差（[`Self::raw_residuals`] の並び）から、評価関数の値と項ごとの値（[`Self::merit_and_terms`]
+    /// と同じ）
+    pub fn values_from_raw(&self, raw: &[f64]) -> Result<(f64, Vec<TermValue>)> {
+        let rows = self.term_rows();
+        if rows.iter().sum::<usize>() != raw.len() {
+            invalid!(
+                "{} residuals (the terms have {})",
+                raw.len(),
+                rows.iter().sum::<usize>()
+            );
+        }
+        let mut r = Vec::with_capacity(raw.len());
+        let mut vals = Vec::with_capacity(rows.len());
+        let mut i0 = 0;
+        for (t, &n) in self.terms.iter().zip(&rows) {
+            let r0 = &raw[i0..i0 + n];
+            i0 += n;
+            vals.push(term_value(&t.kind, r0));
+            let mut rr = r0.to_vec();
+            t.clamp(&mut rr, None);
+            let a = t.weight.sqrt();
+            r.extend(rr.iter().map(|v| v * a));
+        }
+        Ok((self.merit_of(&r), vals))
+    }
+
     /// 評価関数の値 √(Σ r² / Σ 重み)
     pub fn merit(&self, x: &[f64]) -> Result<f64> {
         let r = self.residuals(x)?;
@@ -516,6 +548,18 @@ impl Problem {
     /// [`Self::jacobian`] で、[`Self::check`] を済ませた問題（[`dls`] は入口で 1 回だけ確かめる）。0 でありうる
     /// 列（項ごと）も返す。buf は J の置き場の使い回し（前の J。大きさが同じなら 0 で埋め直す確保をしない）
     pub(crate) fn jacobian_checked(&self, x: &[f64], buf: Vec<f64>) -> Result<Jac> {
+        self.jacobian_opt(x, buf, false)
+    }
+
+    /// 重みを掛けず、不等式の項も切らない残差（項ごとの [`Self::raw_residuals`]）とそのヤコビアン（行優先
+    /// [残差][変数]）。公差の代理モデルの材料
+    pub fn jacobian_raw(&self, x: &[f64]) -> Result<(Vec<f64>, Vec<f64>)> {
+        self.check()?;
+        let j = self.jacobian_opt(x, Vec::new(), true)?;
+        Ok((j.r, j.j))
+    }
+
+    fn jacobian_opt(&self, x: &[f64], buf: Vec<f64>, raw: bool) -> Result<Jac> {
         let nv = self.vars.len();
         if x.len() != nv {
             invalid!("{} values for {nv} variables", x.len());
@@ -748,8 +792,12 @@ impl Problem {
         let mut r = Vec::with_capacity(rows.iter().sum());
         let mut row_of: Vec<(u32, u32)> = Vec::with_capacity(r.capacity());
         for (ti, (p, t)) in parts.iter_mut().zip(&self.terms).enumerate() {
-            t.clamp(&mut p.r, Some(&mut p.j));
-            let a = t.weight.sqrt();
+            let a = if raw {
+                1.0
+            } else {
+                t.clamp(&mut p.r, Some(&mut p.j));
+                t.weight.sqrt()
+            };
             r.extend(p.r.iter().map(|v| v * a));
             row_of.extend((0..p.r.len() as u32).map(|i| (ti as u32, i)));
         }
@@ -762,7 +810,12 @@ impl Problem {
                 for (k, row) in rows.chunks_mut(nv).enumerate() {
                     let (ti, k) = row_of[b * per + k];
                     let (ti, k) = (ti as usize, k as usize);
-                    let (p, a) = (&parts[ti], self.terms[ti].weight.sqrt());
+                    let p = &parts[ti];
+                    let a = if raw {
+                        1.0
+                    } else {
+                        self.terms[ti].weight.sqrt()
+                    };
                     let nc = p.cols.len();
                     row.fill(0.0);
                     for (c, &q) in p.cols.iter().enumerate() {

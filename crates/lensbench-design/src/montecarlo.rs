@@ -48,6 +48,8 @@ use lensbench_runs::{self as runs, Draws, Joint};
 use std::sync::Mutex;
 
 mod inverse;
+mod surrogate;
+pub use crate::tol_report::{SurrogateCheck, SurrogateInfo};
 use inverse::run_inverse;
 pub use inverse::{GlassShift, Inverse, InverseTarget, InverseTol};
 
@@ -231,6 +233,21 @@ pub struct McSpec {
     pub comp_mode: CompMode,
     /// 逆感度（None ならしない）。感度も求める
     pub inverse: Option<Inverse>,
+    /// 試行と感度の評価のしかた
+    pub method: McMethod,
+    /// 代理モデルの確かめで許す差（[`SurrogateInfo::max_err`]）。超えたら全追跡で回し直す
+    pub surrogate_tol: f64,
+}
+
+/// モンテカルロの試行・感度の評価のしかた
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum McMethod {
+    /// 公称の系の感度（残差の 1 次の微分）の代理モデルで評価し、抜き取りと最も悪いものを全追跡で確かめる
+    /// （[`SurrogateInfo`]）。差が許容を超えたら全追跡に戻す。逆感度・一括実行のファイル・近軸の焦点の補償では全追跡
+    #[default]
+    Surrogate,
+    /// すべて全追跡（試行ごとに系を作り直し、補償子を DLS で合わせる）
+    Full,
 }
 
 /// 補償のしかた（OpticStudio の公差解析の Comp）
@@ -260,6 +277,8 @@ impl McSpec {
             sensitivity: true,
             comp_mode: CompMode::Optimize,
             inverse: None,
+            method: McMethod::Surrogate,
+            surrogate_tol: 0.2,
         }
     }
 
@@ -512,6 +531,8 @@ pub struct McResult {
     pub cancelled: bool,
     /// 逆感度で締めた範囲（逆感度をしたときだけ、公差の順）。sensitivity の lo・hi の評価は締めた範囲の端のもの
     pub inverse: Option<Vec<InverseTol>>,
+    /// 代理モデルで回したときの確かめ（[`McMethod::Surrogate`]）
+    pub surrogate: Option<SurrogateInfo>,
 }
 
 impl McResult {
@@ -644,6 +665,76 @@ impl McSpec {
 
 // ------------------------------------------------------------------------------------------ 実行
 
+/// パラメータのずれ（パラメータ, ずれ）
+pub(crate) type ParamChange = (Param, f64);
+
+/// ガラスの nd・vd のずれ（面, nd, vd）
+pub(crate) type GlassChange = (usize, f64, f64);
+
+/// 構成 s にずれ deltas を与えるときの、パラメータのずれ（公差の順。同じパラメータが何度も出ることがある）と、
+/// ガラスの nd・vd のずれ（面, nd, vd）
+pub(crate) fn changes(
+    spec: &McSpec,
+    s: &System,
+    deltas: &[f64],
+) -> Result<(Vec<ParamChange>, Vec<GlassChange>)> {
+    let mut ch: Vec<(Param, f64)> = Vec::new();
+    let mut gl: Vec<(usize, f64, f64)> = Vec::new();
+    for (i, (t, &d)) in spec.tols.iter().zip(deltas).enumerate() {
+        if d == 0.0 || (t.is_aux() && t.params.is_empty()) {
+            continue;
+        }
+        if let Some(g) = &t.glass {
+            let (a, b) = if g.abbe { (0.0, d) } else { (d, 0.0) };
+            match gl.iter_mut().find(|x| x.0 == g.surf) {
+                Some(x) => (x.1, x.2) = (x.1 + a, x.2 + b),
+                None => gl.push((g.surf, a, b)),
+            }
+            continue;
+        }
+        let dir = direction(spec, i, deltas);
+        for (k, &p) in t.params.iter().enumerate() {
+            let dv = match &dir {
+                Some(u) => u[k],
+                None => t.scale_of(k) * if t.relative { s.get_param(p)? * d } else { d },
+            };
+            ch.push((p, dv));
+        }
+    }
+    Ok((ch, gl))
+}
+
+/// 系 s にパラメータのずれ ch とガラスのずれ gl を与えた系
+pub(crate) fn apply_changes(
+    s: &System,
+    ch: &[(Param, f64)],
+    gl: &[(usize, f64, f64)],
+) -> Result<System> {
+    let mut s = s.clone();
+    if !gl.is_empty() {
+        s.edit(|rx| {
+            for &(j, a, b) in gl {
+                let d = &mut rx.surfaces[j];
+                d.dnd += a;
+                d.dvd += b;
+            }
+            Ok(())
+        })?;
+    }
+    if ch.is_empty() {
+        return Ok(s);
+    }
+    // 同じパラメータの公差は今の値に順に足す
+    let mut abs: Vec<(Param, f64)> = Vec::new();
+    for &(p, dv) in ch {
+        match abs.iter_mut().find(|x| x.0 == p) {
+            Some(x) => x.1 += dv,
+            None => abs.push((p, s.get_param(p)? + dv)),
+        }
+    }
+    s.with_params_fast(&abs)
+}
+
 /// ずれ deltas を与えた構成
 pub fn perturbed(spec: &McSpec, deltas: &[f64]) -> Result<Vec<System>> {
     if deltas.len() != spec.tols.len() {
@@ -657,51 +748,8 @@ pub fn perturbed(spec: &McSpec, deltas: &[f64]) -> Result<Vec<System>> {
         .configs
         .iter()
         .map(|s| {
-            // 同じパラメータに 2 つの公差があれば足し合わせる
-            let mut ch: Vec<(Param, f64)> = Vec::new();
-            // ガラスの nd・vd のずれ（面, nd, vd）
-            let mut gl: Vec<(usize, f64, f64)> = Vec::new();
-            for (i, (t, &d)) in spec.tols.iter().zip(deltas).enumerate() {
-                if d == 0.0 || (t.is_aux() && t.params.is_empty()) {
-                    continue;
-                }
-                if let Some(g) = &t.glass {
-                    let (a, b) = if g.abbe { (0.0, d) } else { (d, 0.0) };
-                    match gl.iter_mut().find(|x| x.0 == g.surf) {
-                        Some(x) => (x.1, x.2) = (x.1 + a, x.2 + b),
-                        None => gl.push((g.surf, a, b)),
-                    }
-                    continue;
-                }
-                let dir = direction(spec, i, deltas);
-                for (k, &p) in t.params.iter().enumerate() {
-                    let v0 = s.get_param(p)?;
-                    let dv = match &dir {
-                        Some(u) => u[k],
-                        None => t.scale_of(k) * if t.relative { v0 * d } else { d },
-                    };
-                    match ch.iter_mut().find(|x| x.0 == p) {
-                        Some(x) => x.1 += dv,
-                        None => ch.push((p, v0 + dv)),
-                    }
-                }
-            }
-            let mut s = s.clone();
-            if !gl.is_empty() {
-                s.edit(|rx| {
-                    for &(j, a, b) in &gl {
-                        let d = &mut rx.surfaces[j];
-                        d.dnd += a;
-                        d.dvd += b;
-                    }
-                    Ok(())
-                })?;
-            }
-            if ch.is_empty() {
-                Ok(s)
-            } else {
-                s.with_params_fast(&ch)
-            }
+            let (ch, gl) = changes(spec, s, deltas)?;
+            apply_changes(s, &ch, &gl)
         })
         .collect()
 }
@@ -865,6 +913,18 @@ pub fn run_to(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
     if spec.inverse.is_some() {
         return run_inverse(spec, o);
     }
+    if spec.method == McMethod::Surrogate
+        && o.out.is_none()
+        && spec.comp_mode != CompMode::Paraxial
+        && spec.trials + usize::from(spec.sensitivity) > 0
+    {
+        return surrogate::run_surrogate(spec, o);
+    }
+    run_full(spec, o)
+}
+
+/// すべて全追跡で回す（[`McMethod::Full`]）
+fn run_full(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
     let draws = spec.draws()?;
     let nominal = match spec.comp_mode {
         CompMode::Optimize => eval_problem(&spec.problem, &spec.comp, true)?,
@@ -977,6 +1037,7 @@ pub fn run_to(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
         sensitivity,
         cancelled: par::cancelled(),
         inverse: None,
+        surrogate: None,
     })
 }
 

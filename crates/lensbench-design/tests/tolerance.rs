@@ -627,7 +627,7 @@ fn results_are_written_and_resumed_with_more_trials() {
     let (_, s) = sys();
     let v = |n: usize| {
         json!({
-            "preset": "none", "trials": n, "seed": 11, "dist": "normal",
+            "preset": "none", "trials": n, "seed": 11, "dist": "normal", "method": "full",
             "tols": [{"param": "L1.dy", "pm": 0.05}, {"params": ["1.r", "2.r"], "pm": 0.01, "relative": true}],
             "groups": {"G": {"decenter": 0.0}},
             "compensators": ["G.shift=-2:2"],

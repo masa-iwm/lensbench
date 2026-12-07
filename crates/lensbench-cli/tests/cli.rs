@@ -1154,7 +1154,7 @@ fn tolerance_monte_carlo() {
             "--seed",
             seed,
             "--set",
-            r#"{"preset":"precision","compensators":["6.t"]}"#,
+            r#"{"preset":"precision","compensators":["6.t"],"method":"full"}"#,
             "--out",
             worst.to_str().unwrap(),
             "--comp-csv",
@@ -1747,6 +1747,8 @@ fn tolerance_zmx_rows() {
         "--zmx-merit",
         "--trials",
         "0",
+        "--set",
+        r#"{"method":"full"}"#,
         "--json",
     ]);
     assert!(ok, "{err}");

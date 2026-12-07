@@ -226,7 +226,7 @@ def test_progress_and_stop_from_another_connection(lb):
         assert o.cancel() is False
         out = {}
         t = threading.Thread(
-            target=lambda: out.setdefault("r", lb.call("tolerance", {"trials": 100000, "seed": 2, "sensitivity": False})[0])
+            target=lambda: out.setdefault("r", lb.call("tolerance", {"trials": 100000, "seed": 2, "sensitivity": False, "method": "full"})[0])
         )
         t.start()
         t0 = time.time()

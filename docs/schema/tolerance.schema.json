@@ -346,6 +346,21 @@
         }
       ]
     },
+    "MethodName": {
+      "description": "試行・感度の評価のしかた",
+      "oneOf": [
+        {
+          "const": "surrogate",
+          "description": "公称での 1 次の感度の代理モデル（抜き取りを全追跡で確かめる）",
+          "type": "string"
+        },
+        {
+          "const": "full",
+          "description": "試行ごとに全部を追跡する",
+          "type": "string"
+        }
+      ]
+    },
     "Radial": {
       "anyOf": [
         {
@@ -788,6 +803,17 @@
       ],
       "description": "評価関数（\"wavefront\"）"
     },
+    "method": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MethodName"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "試行・感度の評価のしかた（\"surrogate\"）: \"surrogate\"（公称での 1 次の感度の代理モデル。抜き取りを全追跡で\n確かめ、差が surrogate_tol を超えたら全追跡に戻す）・\"full\"（試行ごとに全部を追跡する）。逆感度・近軸の焦点の\n補償・一括実行の結果ファイルでは全追跡"
+    },
     "percentiles": {
       "description": "出す百分位（[50, 80, 90, 95, 98]）",
       "items": {
@@ -856,6 +882,14 @@
       "description": "公差ごとの感度も求める（true）",
       "type": [
         "boolean",
+        "null"
+      ]
+    },
+    "surrogate_tol": {
+      "description": "代理モデルの確かめで許す差（0.2）: 代理と全追跡の評価関数の差を、全追跡の公称からの増え方と、代理の試行の\n評価関数の標準偏差の半分の大きい方で割ったもの",
+      "format": "double",
+      "type": [
+        "number",
         "null"
       ]
     },

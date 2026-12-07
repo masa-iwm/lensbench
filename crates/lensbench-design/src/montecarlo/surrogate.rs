@@ -1,0 +1,530 @@
+//! 感度の代理モデルで回すモンテカルロ（[`McMethod::Surrogate`]）
+//!
+//! 公称の系（補償子を合わせた後）で、重みを掛けない残差 r の、補償子と公差のパラメータについての 1 次の微分 J を
+//! 1 回だけ求める（解析的なヤコビアン。ガラスの nd・vd は公差の大きさの割線）。試行・感度は r ≈ r0 + J_p Δp で
+//! 残差を作り、補償子は重みつきの線形最小二乗 min ‖W (r + J_c Δc)‖² で合わせて評価する（試行 1 回が行列の計算だけ）。
+//! 抜き取った試行と、代理で最も悪い試行・感度は全追跡でも評価して比べ、評価関数の差（[`SurrogateInfo::max_err`]）が
+//! [`McSpec::surrogate_tol`] を超えたら、全部を全追跡で回し直す。J・Δk は試行を [`BLOCK`] 個ずつまとめた行列の積。
+
+use super::*;
+use std::collections::HashMap;
+
+/// 代理モデル
+struct Model {
+    /// 補償子の数
+    nc: usize,
+    /// 公差のパラメータ（補償子と同じものは補償子の列を使う）: パラメータ → 列
+    cols: HashMap<Param, usize>,
+    /// ガラスの nd・vd のずれの列: (面, abbe) → 列
+    glass: HashMap<(usize, bool), usize>,
+    /// 列の数
+    nk: usize,
+    m: usize,
+    r0: Vec<f64>,
+    /// 行優先 [残差][列]（列は補償子、パラメータ、ガラスの順）
+    j: Vec<f64>,
+    /// 行ごとの重みの 2 乗（項の重み）
+    w2: Vec<f64>,
+    /// 補償子の正規方程式 J_cᵀ W² J_c（減衰つき）の LU
+    lu: Option<lensbench_core::linalg::Lu>,
+    x_nom: Vec<f64>,
+}
+
+impl Model {
+    fn new(spec: &McSpec, x_nom: &[f64]) -> Result<Model> {
+        let p = &spec.problem;
+        let s0 = &p.configs[0];
+        // 比で与える公差は、構成ごとの今の値が同じでないと 1 つの列にできない
+        for t in &spec.tols {
+            if t.relative {
+                for &q in &t.params {
+                    let v = s0.get_param(q)?;
+                    for s in &p.configs[1..] {
+                        if s.get_param(q)? != v {
+                            invalid!("surrogate: a relative tolerance of a parameter that differs between configurations");
+                        }
+                    }
+                }
+            }
+        }
+        let cfgs = p.systems(x_nom)?;
+        let mut q = p.with_configs(cfgs.clone());
+        let nc = q.vars.len();
+        let mut cols: Vec<(Param, usize)> = Vec::new();
+        let mut glass: Vec<((usize, bool), usize)> = Vec::new();
+        for t in &spec.tols {
+            if let Some(g) = &t.glass {
+                if !glass.iter().any(|x| x.0 == (g.surf, g.abbe)) {
+                    glass.push(((g.surf, g.abbe), 0));
+                }
+                continue;
+            }
+            for &pp in &t.params {
+                if cols.iter().any(|x| x.0 == pp) {
+                    continue;
+                }
+                let c = match q.vars[..nc].iter().position(|v| v.param == pp) {
+                    Some(c) => c,
+                    None => {
+                        q.vars.push(lensbench_optim::Var::new(pp));
+                        q.vars.len() - 1
+                    }
+                };
+                cols.push((pp, c));
+            }
+        }
+        let nv = q.vars.len();
+        let ng = glass.len();
+        for (k, g) in glass.iter_mut().enumerate() {
+            g.1 = nv + k;
+        }
+        let nk = nv + ng;
+        let x0 = q.x0()?;
+        let (r0, jv) = q.jacobian_raw(&x0)?;
+        let m = r0.len();
+        let mut j = vec![0.0; m * nk];
+        for i in 0..m {
+            j[i * nk..i * nk + nv].copy_from_slice(&jv[i * nv..(i + 1) * nv]);
+        }
+        // ガラス: 公差の大きさの割線（中心差分）
+        let gcols = par::try_map(&glass, |&((surf, abbe), _)| -> Result<Vec<f64>> {
+            let h = spec
+                .tols
+                .iter()
+                .filter(|t| {
+                    t.glass
+                        .as_ref()
+                        .is_some_and(|g| g.surf == surf && g.abbe == abbe)
+                })
+                .map(|t| t.lo.abs().max(t.hi.abs()))
+                .fold(0.0, f64::max);
+            let h = if h > 0.0 {
+                h
+            } else if abbe {
+                0.1
+            } else {
+                1e-4
+            };
+            let at = |d: f64| -> Result<Vec<f64>> {
+                let gl = [if abbe { (surf, 0.0, d) } else { (surf, d, 0.0) }];
+                let cs: Vec<System> = cfgs
+                    .iter()
+                    .map(|s| apply_changes(s, &[], &gl))
+                    .collect::<Result<_>>()?;
+                q.with_configs(cs).raw_residuals(&x0)
+            };
+            let (a, b) = (at(h)?, at(-h)?);
+            Ok(a.iter().zip(&b).map(|(x, y)| (x - y) / (2.0 * h)).collect())
+        })?;
+        for (k, g) in gcols.iter().enumerate() {
+            if g.len() != m {
+                invalid!("surrogate: the glass offset changes the number of residuals");
+            }
+            for i in 0..m {
+                j[i * nk + nv + k] = g[i];
+            }
+        }
+        if r0.iter().chain(&j).any(|v| !v.is_finite()) {
+            invalid!("surrogate: derivatives are not finite");
+        }
+        let rows = p.term_rows();
+        let mut w2 = Vec::with_capacity(m);
+        for (t, &n) in p.terms.iter().zip(&rows) {
+            w2.extend(std::iter::repeat_n(t.weight, n));
+        }
+        let lu = if nc > 0 && spec.comp_mode == CompMode::Optimize {
+            let mut a = vec![0.0; nc * nc];
+            for i in 0..m {
+                let row = &j[i * nk..i * nk + nc];
+                for a1 in 0..nc {
+                    for b1 in 0..nc {
+                        a[a1 * nc + b1] += w2[i] * row[a1] * row[b1];
+                    }
+                }
+            }
+            // ほとんど効かない補償子で解が暴れないように、対角に相対 1e-9 の減衰
+            let dmax = (0..nc).map(|k| a[k * nc + k]).fold(0.0, f64::max);
+            for k in 0..nc {
+                a[k * nc + k] += 1e-9 * dmax.max(f64::MIN_POSITIVE);
+            }
+            lensbench_core::linalg::Lu::new(a, nc)
+        } else {
+            None
+        };
+        Ok(Model {
+            nc,
+            cols: cols.into_iter().collect(),
+            glass: glass.into_iter().collect(),
+            nk,
+            m,
+            r0,
+            j,
+            w2,
+            lu,
+            x_nom: x_nom.to_vec(),
+        })
+    }
+
+    /// ずれ deltas の、列ごとのずれ（補償子・パラメータ・ガラスの順）
+    fn dk(&self, spec: &McSpec, deltas: &[f64]) -> Result<Vec<f64>> {
+        let (ch, gl) = changes(spec, &spec.problem.configs[0], deltas)?;
+        let mut dk = vec![0.0; self.nk];
+        for (pp, dv) in ch {
+            let c = *self
+                .cols
+                .get(&pp)
+                .expect("a column for every tolerance parameter");
+            dk[c] += dv;
+        }
+        for (surf, a, b) in gl {
+            for (abbe, d) in [(false, a), (true, b)] {
+                if d != 0.0 {
+                    let c = *self
+                        .glass
+                        .get(&(surf, abbe))
+                        .expect("a column for every glass tolerance");
+                    dk[c] += d;
+                }
+            }
+        }
+        Ok(dk)
+    }
+
+    /// ずれの組の代理の評価。J・Δk は BLOCK 個ずつまとめて行列の積にする（J を 1 回読むだけで済む）。
+    /// 試行ごとの和の順は列の順で、まとめ方によらない
+    fn eval_many(&self, spec: &McSpec, deltas: &[&[f64]]) -> Vec<Result<Eval>> {
+        let (m, nk) = (self.m, self.nk);
+        let mut out = Vec::with_capacity(deltas.len());
+        for blk in deltas.chunks(BLOCK) {
+            let mut dks: Vec<Result<Vec<f64>>> = blk.iter().map(|d| self.dk(spec, d)).collect();
+            // 列 k ごとに試行を BLOCK 個並べる（足りない分は 0。内側の回りが試行でベクトルになる）
+            let mut dt = vec![0.0; nk * BLOCK];
+            for (t, d) in dks.iter().enumerate() {
+                if let Ok(d) = d {
+                    for k in 0..nk {
+                        dt[k * BLOCK + t] = d[k];
+                    }
+                }
+            }
+            let mut rs = vec![0.0; m * BLOCK];
+            jd(&self.j, nk, &dt, &mut rs);
+            for (i, &r0) in self.r0.iter().enumerate() {
+                for v in &mut rs[i * BLOCK..(i + 1) * BLOCK] {
+                    *v += r0;
+                }
+            }
+            for (t, d) in dks.iter_mut().enumerate() {
+                out.push(match std::mem::replace(d, Ok(Vec::new())) {
+                    Ok(dk) => {
+                        let r = (0..m).map(|i| rs[i * BLOCK + t]).collect();
+                        self.finish(spec, &dk, r)
+                    }
+                    Err(e) => Err(e),
+                });
+            }
+        }
+        out
+    }
+
+    /// 残差 r = r0 + J Δk から補償子を合わせて評価する
+    fn finish(&self, spec: &McSpec, dk: &[f64], mut r: Vec<f64>) -> Result<Eval> {
+        let (m, nk, nc) = (self.m, self.nk, self.nc);
+        let mut x = self.x_nom.clone();
+        // 補償子が公差のパラメータでもあれば、そのずれは補償子の値に入る
+        for k in 0..nc {
+            x[k] += dk[k];
+        }
+        if let Some(lu) = &self.lu {
+            let mut g = vec![0.0; nc];
+            for i in 0..m {
+                let row = &self.j[i * nk..i * nk + nc];
+                for k in 0..nc {
+                    g[k] -= self.w2[i] * row[k] * r[i];
+                }
+            }
+            let mut dc = lu.solve(&g);
+            for k in 0..nc {
+                let v = &spec.problem.vars[k];
+                let xn = (x[k] + dc[k]).clamp(v.lo, v.hi);
+                dc[k] = xn - x[k];
+                x[k] = xn;
+            }
+            for (i, ri) in r.iter_mut().enumerate() {
+                let row = &self.j[i * nk..i * nk + nc];
+                for k in 0..nc {
+                    *ri += row[k] * dc[k];
+                }
+            }
+        }
+        let (merit, terms) = spec.problem.values_from_raw(&r)?;
+        Ok(Eval {
+            merit,
+            terms: terms.into_iter().map(|t| t.value()).collect(),
+            comp: x,
+        })
+    }
+}
+
+/// [`Model::eval_many`] でまとめる試行の数
+const BLOCK: usize = 16;
+
+/// out[i][t] = Σ_k j[i][k] dt[k][t]（j は行優先で行の長さ nk、dt・out は BLOCK 列）。和は k の順で、試行 t ごとの
+/// 値はまとめ方によらない。AVX2・FMA のある CPU では積和を融合する版（[`lensbench_core::fma`]）
+fn jd(j: &[f64], nk: usize, dt: &[f64], out: &mut [f64]) {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if lensbench_core::fma::enabled() {
+            // 安全: AVX2・FMA があることを上で確かめた
+            return unsafe { jd_fma(j, nk, dt, out) };
+        }
+        if std::arch::is_x86_feature_detected!("avx") {
+            // 安全: AVX があることを上で確かめた
+            return unsafe { jd_avx(j, nk, dt, out) };
+        }
+    }
+    jd_gen::<false>(j, nk, dt, out)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+fn jd_fma(j: &[f64], nk: usize, dt: &[f64], out: &mut [f64]) {
+    jd_gen::<true>(j, nk, dt, out)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx")]
+fn jd_avx(j: &[f64], nk: usize, dt: &[f64], out: &mut [f64]) {
+    jd_gen::<false>(j, nk, dt, out)
+}
+
+/// [`jd`] の本体。行を 2 本ずつ（dt の 1 行を 2 回使う）
+#[inline(always)]
+fn jd_gen<const F: bool>(j: &[f64], nk: usize, dt: &[f64], out: &mut [f64]) {
+    use lensbench_core::fma::madd;
+    let m = out.len() / BLOCK;
+    let mut i = 0;
+    while i + 2 <= m {
+        let (r0, r1) = (&j[i * nk..(i + 1) * nk], &j[(i + 1) * nk..(i + 2) * nk]);
+        let mut a0 = [0.0; BLOCK];
+        let mut a1 = [0.0; BLOCK];
+        for k in 0..nk {
+            let col = &dt[k * BLOCK..(k + 1) * BLOCK];
+            let (x0, x1) = (r0[k], r1[k]);
+            for t in 0..BLOCK {
+                a0[t] = madd::<F>(x0, col[t], a0[t]);
+                a1[t] = madd::<F>(x1, col[t], a1[t]);
+            }
+        }
+        out[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&a0);
+        out[(i + 1) * BLOCK..(i + 2) * BLOCK].copy_from_slice(&a1);
+        i += 2;
+    }
+    if i < m {
+        let r0 = &j[i * nk..(i + 1) * nk];
+        let mut a0 = [0.0; BLOCK];
+        for k in 0..nk {
+            let col = &dt[k * BLOCK..(k + 1) * BLOCK];
+            for t in 0..BLOCK {
+                a0[t] = madd::<F>(r0[k], col[t], a0[t]);
+            }
+        }
+        out[i * BLOCK..(i + 1) * BLOCK].copy_from_slice(&a0);
+    }
+}
+
+/// 代理モデルで回す。モデルが作れない系（比の公差の値が構成で違うなど）や、確かめの差が許容を超えたときは
+/// 全追跡（[`run_full`]）の結果を返す
+pub(super) fn run_surrogate(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
+    let nominal = match spec.comp_mode {
+        CompMode::Optimize => eval_problem(&spec.problem, &spec.comp, true)?,
+        _ => eval_fixed(&spec.problem)?,
+    };
+    let model = match Model::new(spec, &nominal.comp) {
+        Ok(m) => m,
+        Err(lensbench_core::Error::Cancelled) => return Err(lensbench_core::Error::Cancelled),
+        Err(_) => return run_full(spec, o),
+    };
+    let draws = spec.draws()?;
+    let nt = spec.tols.len();
+    let sens_tols: Vec<usize> = (0..nt).filter(|&i| !spec.tols[i].is_aux()).collect();
+    let sens_deltas = |k: usize| -> Vec<f64> {
+        let (i, hi) = (sens_tols[k / 2], k % 2 == 1);
+        let mut d = vec![0.0; nt];
+        d[i] = if hi { spec.tols[i].hi } else { spec.tols[i].lo };
+        d
+    };
+    let ns = if spec.sensitivity {
+        2 * sens_tols.len()
+    } else {
+        0
+    };
+    let wrap = |r: Result<Eval>| -> Outcome {
+        match r {
+            Ok(e) if e.merit.is_finite() => Ok(e),
+            Ok(_) => Err("the merit function is not finite".into()),
+            Err(e) => Err(e.to_string()),
+        }
+    };
+    let idx: Vec<usize> = (0..ns + spec.trials).collect();
+    let chunks: Vec<&[usize]> = idx.chunks(BLOCK).collect();
+    let (t0, ran) = (
+        web_time::Instant::now(),
+        std::sync::atomic::AtomicUsize::new(0),
+    );
+    let total = idx.len();
+    let evals: Vec<(Vec<f64>, Outcome)> = par::map(&chunks, |ks| {
+        if par::cancelled() {
+            return Vec::new();
+        }
+        let ds: Vec<Vec<f64>> = ks
+            .iter()
+            .map(|&k| {
+                if k < ns {
+                    sens_deltas(k)
+                } else {
+                    draws.draw(k - ns)
+                }
+            })
+            .collect();
+        let refs: Vec<&[f64]> = ds.iter().map(Vec::as_slice).collect();
+        let rs = model.eval_many(spec, &refs);
+        let k = ran.fetch_add(ks.len(), std::sync::atomic::Ordering::Relaxed) + ks.len();
+        if par::reporting() {
+            let el = t0.elapsed().as_secs_f64();
+            par::report(&par::Event::Count(par::Count {
+                stage: "",
+                done: k,
+                total,
+                ran: k,
+                elapsed: el,
+                eta: Some(el / k as f64 * (total - k.min(total)) as f64),
+            }));
+        }
+        ds.into_iter()
+            .zip(rs.into_iter().map(wrap))
+            .collect::<Vec<_>>()
+    })
+    .into_iter()
+    .flatten()
+    .collect();
+    if par::cancelled() {
+        return Ok(McResult {
+            nominal,
+            trials: Vec::new(),
+            sensitivity: Vec::new(),
+            cancelled: true,
+            inverse: None,
+            surrogate: None,
+        });
+    }
+    // 確かめる評価: 試行の 5 %（少なくとも 2 回、多くても 50 回、等間隔）と、代理で最も悪い試行・感度を 2 つずつ
+    let mut picks: Vec<usize> = Vec::new();
+    let nt_ = spec.trials;
+    if nt_ > 0 {
+        let n = (nt_ / 20).clamp(2.min(nt_), 50);
+        for a in 0..n {
+            picks.push(ns + a * nt_ / n);
+        }
+    }
+    let merit_of = |k: usize| evals[k].1.as_ref().map_or(f64::INFINITY, |e| e.merit);
+    for range in [ns..ns + nt_, 0..ns] {
+        let mut v: Vec<usize> = range.collect();
+        v.sort_by(|&a, &b| merit_of(b).total_cmp(&merit_of(a)));
+        picks.extend(v.into_iter().take(2));
+    }
+    picks.sort_unstable();
+    picks.dedup();
+    let full: Vec<Outcome> = par::map(&picks, |&k| wrap(evaluate(spec, &evals[k].0)));
+    let m0 = nominal.merit;
+    // 差を比べる尺度の下限: 代理の試行の評価関数の標準偏差の半分（公称の近くの試行の小さな差で戻さない。分布の
+    // 百分位がずれるのは標準偏差の 1 割まで）。公称の大きさは使わない（公称が大きくばらつきが小さい系で誤りを隠す）。
+    // 試行が 2 つ未満（感度だけ）なら、感度の公称からの変化の二乗平均の平方根
+    let tm: Vec<f64> = (ns..ns + nt_)
+        .map(merit_of)
+        .filter(|m| m.is_finite())
+        .collect();
+    let spread = if tm.len() >= 2 {
+        stats(&tm, &[]).std
+    } else {
+        let d: Vec<f64> = (0..ns)
+            .map(|k| merit_of(k) - m0)
+            .filter(|d| d.is_finite())
+            .collect();
+        (d.iter().map(|d| d * d).sum::<f64>() / d.len().max(1) as f64).sqrt()
+    };
+    let floor = (0.5 * spread).max(1e-9 * m0.abs()).max(f64::MIN_POSITIVE);
+    let mut checks = Vec::new();
+    let mut max_err: f64 = 0.0;
+    let mut bad = false;
+    for (&k, f) in picks.iter().zip(&full) {
+        let (kind, n) = if k >= ns {
+            ("trial", k - ns)
+        } else if k % 2 == 1 {
+            ("sens_hi", sens_tols[k / 2])
+        } else {
+            ("sens_lo", sens_tols[k / 2])
+        };
+        match (&evals[k].1, f) {
+            (Ok(a), Ok(b)) => {
+                let e = (a.merit - b.merit).abs() / (b.merit - m0).abs().max(floor);
+                max_err = max_err.max(e);
+                checks.push(SurrogateCheck {
+                    kind: kind.into(),
+                    index: n,
+                    model: a.merit,
+                    full: b.merit,
+                });
+            }
+            // 全追跡で追えない試行を代理が評価した（または逆）: 代理は使えない
+            _ => bad = true,
+        }
+    }
+    if bad || max_err > spec.surrogate_tol {
+        let mut r = run_full(spec, o)?;
+        r.surrogate = Some(SurrogateInfo {
+            checks,
+            max_err,
+            fell_back: true,
+        });
+        return Ok(r);
+    }
+    let mut evals = evals;
+    // 確かめた評価は全追跡の値に
+    for (&k, f) in picks.iter().zip(full) {
+        evals[k].1 = f;
+    }
+    let trials_out = evals.split_off(ns);
+    let sensitivity = (0..ns / 2)
+        .map(|i| Sens {
+            tol: sens_tols[i],
+            lo: evals[2 * i].1.as_ref().ok().cloned(),
+            hi: evals[2 * i + 1].1.as_ref().ok().cloned(),
+        })
+        .collect();
+    let trials = trials_out
+        .into_iter()
+        .map(|(deltas, r)| {
+            let (eval, error) = match r {
+                Ok(e) => (Some(e), None),
+                Err(e) => (None, Some(e)),
+            };
+            Trial {
+                deltas,
+                eval,
+                error,
+            }
+        })
+        .collect();
+    Ok(McResult {
+        nominal,
+        trials,
+        sensitivity,
+        cancelled: par::cancelled(),
+        inverse: None,
+        surrogate: Some(SurrogateInfo {
+            checks,
+            max_err,
+            fell_back: false,
+        }),
+    })
+}

@@ -99,7 +99,7 @@ fn spec_for(s: &System, run: &Value) -> Value {
         x => panic!("{x}"),
     };
     let mut v = json!({
-        "preset": "none", "merit": "none", "terms": terms(s), "tols": tols,
+        "preset": "none", "merit": "none", "method": "full", "terms": terms(s), "tols": tols,
         "compensators": z.compensators, "comp_mode": comp_mode, "trials": 0,
         "comp_iters": 30,
     });
@@ -255,7 +255,7 @@ fn paraxial_focus_cancels_the_last_thickness() {
     let s = load();
     let sens = |mode: &str| {
         let v = json!({
-            "preset": "none", "merit": "none", "terms": terms(&s),
+            "preset": "none", "merit": "none", "method": "full", "terms": terms(&s),
             "tols": [
                 {"label": "TTHI 8 8", "param": "8.t", "lo": -0.05, "hi": 0.05},
                 {"label": "TTHI 2 2", "param": "2.t", "lo": -0.05, "hi": 0.05},
@@ -323,7 +323,7 @@ fn load_1334() -> (System, Vec<Value>, Value) {
         &lensbench_design::merit_zmx::ZmxSys::of(&s),
     );
     let v = json!({
-        "preset": "none", "merit": "none", "terms": t.terms, "tols": z.tols,
+        "preset": "none", "merit": "none", "method": "full", "terms": t.terms, "tols": z.tols,
         "comp_mode": "none", "trials": 0,
     });
     let o: Value =
@@ -437,7 +437,7 @@ fn load_1334_rows(rows: &[&str]) -> (System, Value, Vec<String>) {
         &lensbench_design::merit_zmx::ZmxSys::of(&s),
     );
     let v = json!({
-        "preset": "none", "merit": "none", "terms": t.terms, "tols": z.tols,
+        "preset": "none", "merit": "none", "method": "full", "terms": t.terms, "tols": z.tols,
         "comp_mode": "none", "trials": 0,
     });
     (s, v, z.notes)
