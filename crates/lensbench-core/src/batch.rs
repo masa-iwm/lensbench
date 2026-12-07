@@ -252,19 +252,49 @@ impl MechSet {
 }
 
 impl MechGroup {
-    /// 軸上の範囲 [lo, hi] と重なり得る部品 (部品の範囲の下, 上, 番号)
+    /// 軸上の範囲 [lo, hi] と重なり得る部品 (部品の範囲の下, 上, 番号)。hint は前の呼び出しの範囲の端の
+    /// 位置（面の順に進むと近いので、二分探索より手前から歩くほうが速い。値は二分探索と同じ）
+    #[inline(always)]
     pub(crate) fn overlapping(
         &self,
         lo: f64,
         hi: f64,
+        hint: &mut [usize; 2],
     ) -> impl Iterator<Item = (f64, f64, usize)> + '_ {
-        let a = self.items.partition_point(|it| it.0 < lo - self.span);
-        let b = self.items.partition_point(|it| it.0 <= hi);
+        let x = lo - self.span;
+        let a = seek(&self.items, hint[0], |v| v < x);
+        let b = seek(&self.items, hint[1], |v| v <= hi);
+        *hint = [a, b];
         self.items[a..b.max(a)]
             .iter()
             .filter(move |it| it.1 >= lo)
             .copied()
     }
+}
+
+/// 下の端で並んだ items のうち below(下の端) が真の個数（partition_point と同じ値）を、位置 h から歩いて
+/// 求める（遠ければ二分探索）
+#[inline(always)]
+fn seek(items: &[(f64, f64, usize)], h: usize, below: impl Fn(f64) -> bool) -> usize {
+    const WALK: usize = 8;
+    let n = items.len();
+    let mut i = h.min(n);
+    if i < n && below(items[i].0) {
+        for _ in 0..WALK {
+            i += 1;
+            if i == n || !below(items[i].0) {
+                return i;
+            }
+        }
+    } else {
+        for _ in 0..WALK {
+            if i == 0 || below(items[i - 1].0) {
+                return i;
+            }
+            i -= 1;
+        }
+    }
+    items.partition_point(|it| below(it.0))
 }
 
 /// 系に持つ追跡の準備（(波長, 最後の面, Floating 開口でけるか), 面ごとの準備）の並び
