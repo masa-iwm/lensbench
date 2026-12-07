@@ -31,6 +31,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use web_time::Instant;
 
+mod block;
+pub use block::NOISE_BLOCK;
+
 // ------------------------------------------------------------------------------------------ 乱数
 /// SplitMix64 の 1 段（種の混ぜ合わせと乱数列）
 fn mix(mut z: u64) -> u64 {
