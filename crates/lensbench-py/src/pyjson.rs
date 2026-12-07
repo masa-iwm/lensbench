@@ -159,3 +159,142 @@ pub(crate) fn sorted(v: Value) -> Value {
         x => x,
     }
 }
+
+/// An analysis result: as it is ([`to_py`]) with raw, otherwise [`to_py_arrays`] (but the figure description as it is)
+pub(crate) fn result<'py>(py: Python<'py>, v: &Value, raw: bool) -> PyResult<Bound<'py, PyAny>> {
+    match v {
+        _ if raw => to_py(py, v),
+        // 図の記述（figure=True）は serve・GUI と同じ形のまま（lensbench.plot_figure が読む）
+        Value::Object(o) if o.contains_key("figure") => {
+            let d = PyDict::new(py);
+            for (k, x) in o {
+                let x = if k == "figure" {
+                    to_py(py, x)?
+                } else {
+                    to_py_arrays(py, x)?
+                };
+                d.set_item(k, x)?;
+            }
+            Ok(d.into_any())
+        }
+        _ => to_py_arrays(py, v),
+    }
+}
+
+/// JSON value → Python value for analysis results ([`to_py`] with arrays): a list of numbers (or of equal-length lists of
+/// numbers, any depth) becomes a NumPy array (int64 when every number is an integer, otherwise float64 with null as NaN),
+/// and a list of objects with the same keys whose values are all scalars (number, bool, string, null), such as the points of
+/// psf or spot, becomes a dict of columns (each converted the same way). Other values are as [`to_py`]
+pub(crate) fn to_py_arrays<'py>(py: Python<'py>, v: &Value) -> PyResult<Bound<'py, PyAny>> {
+    match v {
+        Value::Array(a) if !a.is_empty() => {
+            if let Some(arr) = numeric_array(py, a)? {
+                return Ok(arr);
+            }
+            if let Some(cols) = columns(a) {
+                let d = PyDict::new(py);
+                for (k, c) in cols {
+                    d.set_item(k, to_py_arrays(py, &Value::Array(c))?)?;
+                }
+                return Ok(d.into_any());
+            }
+            let l = PyList::empty(py);
+            for x in a {
+                l.append(to_py_arrays(py, x)?)?;
+            }
+            Ok(l.into_any())
+        }
+        Value::Object(o) => {
+            let d = PyDict::new(py);
+            for (k, x) in o {
+                d.set_item(k, to_py_arrays(py, x)?)?;
+            }
+            Ok(d.into_any())
+        }
+        x => to_py(py, x),
+    }
+}
+
+/// Collect the numbers of a rectangular nested list of numbers (and nulls) into out and its shape into shape (false if it is
+/// not one: mixed lists and numbers, ragged lengths, other values)
+fn flatten<'a>(
+    a: &'a [Value],
+    depth: usize,
+    shape: &mut Vec<usize>,
+    leaf: &mut Option<usize>,
+    out: &mut Vec<&'a Value>,
+) -> bool {
+    if shape.len() == depth {
+        shape.push(a.len());
+    } else if shape[depth] != a.len() {
+        return false;
+    }
+    for x in a {
+        match x {
+            Value::Array(b) => {
+                if !flatten(b, depth + 1, shape, leaf, out) {
+                    return false;
+                }
+            }
+            Value::Number(_) | Value::Null => {
+                if leaf.is_some_and(|d| d != depth) {
+                    return false;
+                }
+                *leaf = Some(depth);
+                out.push(x);
+            }
+            _ => return false,
+        }
+    }
+    true
+}
+
+fn numeric_array<'py>(py: Python<'py>, a: &[Value]) -> PyResult<Option<Bound<'py, PyAny>>> {
+    use numpy::{IntoPyArray, PyArrayMethods};
+    let (mut shape, mut leaf, mut xs) = (Vec::new(), None, Vec::new());
+    if !flatten(a, 0, &mut shape, &mut leaf, &mut xs)
+        || xs.is_empty()
+        || xs.iter().all(|x| x.is_null())
+    {
+        return Ok(None);
+    }
+    if leaf != Some(shape.len() - 1) || shape.iter().product::<usize>() != xs.len() {
+        return Ok(None);
+    }
+    let ints: Option<Vec<i64>> = xs.iter().map(|x| x.as_i64()).collect();
+    let arr = match ints {
+        Some(v) => v.into_pyarray(py).reshape(shape)?.into_any(),
+        None => xs
+            .iter()
+            .map(|x| x.as_f64().unwrap_or(f64::NAN))
+            .collect::<Vec<f64>>()
+            .into_pyarray(py)
+            .reshape(shape)?
+            .into_any(),
+    };
+    Ok(Some(arr))
+}
+
+/// The columns of a list of objects with the same keys and only scalar values, or None
+fn columns(a: &[Value]) -> Option<Vec<(String, Vec<Value>)>> {
+    let first = a[0].as_object()?;
+    let scalar = |x: &Value| !matches!(x, Value::Array(_) | Value::Object(_));
+    let mut cols: Vec<(String, Vec<Value>)> = first
+        .iter()
+        .map(|(k, _)| (k.clone(), Vec::with_capacity(a.len())))
+        .collect();
+    for r in a {
+        let o = r.as_object()?;
+        if o.len() != cols.len() {
+            return None;
+        }
+        for (k, c) in cols.iter_mut() {
+            let x = o.get(k)?;
+            if !scalar(x) {
+                return None;
+            }
+            c.push(x.clone());
+        }
+    }
+    Some(cols)
+}

@@ -6,6 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import lensbench as lb
@@ -26,7 +27,7 @@ def cli():
 
 def test_p19_matches_cli():
     s = lb.System.load(str(P19), glass_dirs=GLASS)
-    r = s.mech_check()
+    r = s.mech_check(raw=True)
     assert r["pupil_rays"] > 300
     assert [p["name"] for p in r["parts"]] == ["tube", "cage"]
     assert len(r["results"]) == 3
@@ -63,9 +64,9 @@ def test_p19_matches_cli():
 
 def test_errors():
     s = lb.System.load(str(P19), glass_dirs=GLASS)
-    with pytest.raises(IndexError):
+    with pytest.raises(ValueError):
         s.mech_check(fields=[4])
-    with pytest.raises(IndexError):
+    with pytest.raises(ValueError):
         s.mech_check(waves=[2])
     with pytest.raises(ValueError):
         s.mech_check(grid=1)
@@ -83,5 +84,6 @@ def test_fit():
                        "at": {"block": "stop"}}]
     s = lb.System.from_project(p, base=str(P19.parent), glass_dirs=GLASS)
     fit = s.mech_check(grid=5)["fit"]
-    assert [f["kind"] for f in fit] == ["collision", "collision"]
-    assert all(f["error"] and f["part"] == "narrow" and abs(f["value"] - 2.7) < 1e-9 for f in fit)
+    # 行（数・文字列だけの dict の並び）は鍵ごとの列になる
+    assert fit["kind"] == ["collision", "collision"] and fit["part"] == ["narrow", "narrow"]
+    assert all(fit["error"]) and np.allclose(fit["value"], 2.7, atol=1e-9)

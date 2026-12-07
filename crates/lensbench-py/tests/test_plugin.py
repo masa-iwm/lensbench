@@ -124,16 +124,16 @@ def test_builtin_analysis_plugins_match_methods():
     names = [n for n, k in lb.plugins() if k == "analysis"]
     assert {"mtf", "psf", "spot", "wavefront", "zernike", "rms", "geo_mtf", "pop", "ghost"} <= set(names)
     fs = [0.0, 10.0, 30.0]
-    want = s.mtf(2, fs, method="fft")
+    want = s.mtf(2, freqs=fs, method="fft")["mtf"][0]
     p = lb.Plugin("mtf", freqs=fs, method="fft")
     got = p.run(system=s, field=2)
     np.testing.assert_array_equal(got["tan"], want["tangential"])
     np.testing.assert_array_equal(got["sag"], want["sagittal"])
     outs = p.run_many([dict(field=1), dict(field=2), dict(field=[0.0, 0.5])], system=s, threads=3)
     np.testing.assert_array_equal(outs[1]["tan"], want["tangential"])
-    want = s.psf(1, pupil=32, image=64)
+    want = s.psf(1, pupil=32, image=64)["psf"]["i"]
     got = lb.Plugin("psf", pupil=32, image=64).run(system=s, field=1)
-    np.testing.assert_array_equal(got["i"], want["i"])
+    np.testing.assert_array_equal(got["i"].ravel(), want)
     # ゴーストは視野を使わない（入力なし）
     g = lb.Plugin("ghost").run(system=s)
     assert g["a"].shape == g["intensity"].shape and len(g["a"]) > 0

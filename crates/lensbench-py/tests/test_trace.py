@@ -571,15 +571,16 @@ def test_cardinal_and_system_data():
     assert c["efl"] == pytest.approx(sd["effl"], rel=1e-14)
     assert sd["effl"] == pytest.approx(52.53408803355001, rel=1e-9)  # OpticStudio の EFFL
     # 空気中: f′ = efl、F′ = P′ + f′、節点 = 主点
-    assert c["f_image"] == pytest.approx(c["efl"] * c["n_image"], rel=1e-14)
-    assert c["focal_image"] == pytest.approx(c["principal_image"] + c["f_image"], abs=1e-9)
-    assert c["focal_object"] == pytest.approx(c["principal_object"] + c["f_object"], abs=1e-9)
-    if c["n_image"] == c["n_object"]:
-        assert c["nodal_image"] == pytest.approx(c["principal_image"], abs=1e-9)
+    f, n = c["focal_length"], c["index"]
+    assert f["image"] == pytest.approx(c["efl"] * n["image"], rel=1e-14)
+    assert c["focal"]["image"] == pytest.approx(c["principal"]["image"] + f["image"], abs=1e-9)
+    assert c["focal"]["object"] == pytest.approx(c["principal"]["object"] + f["object"], abs=1e-9)
+    if n["image"] == n["object"]:
+        assert c["nodal"]["image"] == pytest.approx(c["principal"]["image"], abs=1e-9)
     # 波長ごと
     c1 = s.cardinal(wave=1)
     assert c1["efl"] != c["efl"]
-    with pytest.raises(IndexError):
+    with pytest.raises(ValueError):
         s.cardinal(wave=9)
     # パラメータ変更後
     t = s.with_params({"1.c": s.get_param("1.c") * 1.01})

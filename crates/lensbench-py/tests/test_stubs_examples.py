@@ -143,8 +143,6 @@ def test_result_typed_dicts_match_the_results(tmp_path):
     b0 = lb.System.load(str(ROOT / "tests" / "refs" / "B0" / "system.zmx"), glass_dirs=[str(ROOT / "tests" / "glass")])
     (tmp_path / "relay.zmx").write_text(RELAY_ZMX)
     relay = lb.System.load(str(tmp_path / "relay.zmx"))
-    p19 = ROOT / "examples" / "projects" / "P19_tube_cage.json"
-    mech = lb.System.load(str(p19), glass_dirs=[str(ROOT / "tests" / "glass")]).mech_check(grid=5)
     zoom = lb.zoom([s], ["8.t"], iters=1)
     cases = [
         ("_TraceResult", s.trace(1, [0.0], [0.0])),
@@ -153,30 +151,12 @@ def test_result_typed_dicts_match_the_results(tmp_path):
         ("_TraceResult", s.trace(None, [0.0], [0.0], object=(0.0, 0.0, 1.0))),
         ("_TraceResult", s.trace(1, [0.0, 0.5], [0.0, 0.2], pol=True, pol_grid=25)),
         ("_TraceResult", s.trace_rays([[0.0, 0.0, 0.0]], [[0.0, 0.0, 1.0]], globals=True, dz=0.1)),
-        ("_MtfResult", s.mtf(1, [10, 20])),
-        ("_MtfResult", s.mtf(1, [10], each_wave=True)),
-        ("_MtfResult", s.geo_mtf(1, [10])),
-        ("_MtfResult", s.huygens_mtf(1, [10])),
-        ("_ThroughFocusMtf", s.mtf_focus(1, [10], [0.0, 0.01])),
-        ("_FieldMtf", s.mtf_field([10], [0.0, 1.0])),
-        ("_PsfResult", s.psf(1)),
-        ("_PsfResult", s.huygens_psf(1)),
-        ("_Cardinal", s.cardinal()),
         ("_OptimizeResult", s.optimize(["8.t"], iters=2)),
-        ("_TanSag", s.mtf(1, [10])["cutoff"]),
-        ("_Rms", s.rms(1)),
-        ("_RmsSweep", s.rms(1, vs="focus", x=[0.0, 0.01])),
-        ("_RmsSweep", s.rms(vs="field", x=[0.0, 1.0])),
         ("_SystemData", s.system_data()),
         ("_Surface", s.surface(1)),
         ("_SolveRay", b0.solve_ray("object", ("position", b0.image, (0.0, -1.0)), field=2)),
         ("_FiberCoupling", relay.fiber_coupling(0.1)),
         ("_FiberCoupling", relay.fiber_coupling(0.1, pol=True)),
-        ("_MechCheck", mech),
-        ("_MechPart", mech["parts"][0]),
-        ("_MechBore", mech["parts"][0]["bores"][0]),
-        ("_MechResult", mech["results"][0]),
-        ("_MechResultPart", mech["results"][0]["parts"][0]),
         ("_Interferogram", lb.interferogram(s, n=8)),
         ("_InterferenceDetector", lb.interference_detector(s, s, pupil=9, npx=8)),
         ("_PluginSpec", lb.plugin_spec("rms")),
@@ -193,13 +173,6 @@ def test_result_typed_dicts_match_the_results(tmp_path):
     cases += [("_TraceResult", r) for r in lb.trace_many([s, e], 1, [0.0], [0.0])]
     assert e.pickups() and e.solves() and e.units()
     cases += [("_PluginParam", q) for name in lb.plugins() for q in lb.plugin_spec(name[0])["config"]]
-    # 筒の内径を細くして収まりの検査の行を出す（test_mech.py の test_fit と同じ）
-    pj = json.loads(p19.read_text())
-    pj["mechanics"] = [{"name": "narrow", "mech": {"bores": [{"z0": 0, "z1": 40, "diameter": 20}], "outer_diameter": 30},
-                        "at": {"block": "stop"}}]
-    fit = lb.System.from_project(pj, base=str(p19.parent), glass_dirs=[str(ROOT / "tests" / "glass")]).mech_check(grid=5)
-    assert fit["fit"]
-    cases += [("_MechFit", f) for f in fit["fit"]]
     # 光束の一覧・光束の表（P16 に光束を足したもの）
     tg = json.loads((ROOT / "examples" / "projects" / "P16_twyman_green.json").read_text(encoding="utf-8"))
     tg["beams"] = [{"name": "t", "path": "TR"}, {"name": "r", "path": "RT", "role": "reference"},
@@ -221,7 +194,7 @@ def test_builtin_errors_are_translated_in_japanese():
     code = (
         "import lensbench as lb\n"
         f"s = lb.System.load({str(ROOT / 'tests' / 'refs' / 'A0' / 'system.zmx')!r}, glass_dirs=[{str(ROOT / 'tests' / 'glass')!r}])\n"
-        "for f in (lambda: s.mtf(99, [10.0]), lambda: lb.Sampler(s, {'3.t': ('nosuch', 1)})):\n"
+        "for f in (lambda: s.trace(99, [0.0], [0.0]), lambda: lb.Sampler(s, {'3.t': ('nosuch', 1)})):\n"
         "    try:\n"
         "        f()\n"
         "    except (IndexError, ValueError) as e:\n"

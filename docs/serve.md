@@ -285,7 +285,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 ### 図の記述（figure）
 
 `analyze` に `figure: true` を渡すと、結果の `figure` に解析の図の記述が入る（GUI の解析の窓・レポート・CLI の `--plot` が描くのと同じもの。
-図に要る設定、たとえば波面の `map` や干渉の `grid` は与えなければ足す）。Python は `System.analyze(..., figure=True)` と
+図に要る設定、たとえば波面の `map` や干渉の `grid` は与えなければ足す）。Python は `System.run(..., figure=True)`（解析ごとのメソッドも同じ）と
 `lensbench.plot_figure(fig)`（matplotlib で描く）。形:
 
 - `Figure`: `title`（文）・`notes`（文の並び、図の上の注意）・`views`（見方の並び。GUI は札で選び、書き出しは全部を縦に並べる）・`wavelengths`（系の波長 µm、波長の色に使う）

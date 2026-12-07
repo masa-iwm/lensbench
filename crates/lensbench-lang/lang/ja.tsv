@@ -1495,7 +1495,6 @@ a finite object takes a point (x, y)	有限物体では object は物点 (x, y)
 direction (l, m, n) needs n > 0	方向 (l, m, n) は n > 0
 a field is a number (1-based) or (hx, hy); a bool ({b}) can't be used	視野は番号（1 始まり）か (hx, hy)。bool（{b}）は使えません
 no field {i} (1 to {n})	視野 {i} はありません（1〜{n}）
-axis must be "x" or "y" ({a})	axis は "x" か "y"（{a}）
 reference must be "centroid" or "chief" ({reference})	reference は "centroid" か "chief"（{reference}）
 no surface {l} (1 to {img})	面 {l} はありません（1〜{img}）
 pol only when last is left out (up to the image)	pol は last を省いたとき（像面まで）だけ
@@ -1505,8 +1504,6 @@ dz and pol_phase=True can't be used together (the propagation phase of the shift
 project: a JSON string or dict	project は JSON の文字列か dict
 load_configs is only for .zmx (load project files per state with load(state=...))	load_configs は .zmx だけ（プロジェクトファイルは load(state=...) で状態ごとに）
 configs is empty (leave configs out for all configurations)	configs が空（全部の構成なら configs を省きます）
-no mechanical parts (write them in the project mechanics)	機構部品がありません（プロジェクトの mechanics に書いてください）
-no field {f} (1 to {nf})	視野 {f} はありません（1〜{nf}）
 no lens or group {name}	レンズ・群 {name} がありません
 what: t or c ({what})	what は t か c（{what}）
 solve needs cond	solve には cond が必要です
@@ -1522,12 +1519,6 @@ frame must be "object" or "global" ({f})	frame は "object" か "global"（{f}�
 unknown must be object or pupil ({u})	unknown は object か pupil（{u}）
 residual must be ("position", surface, (x, y)), ("dirsum", surface1, surface2) or ("dirdiff", surface1, surface2)	residual は ("position", 面, (x, y))、("dirsum", 面1, 面2)、("dirdiff", 面1, 面2)
 not both object and field	object と field は一緒に与えません
-method must be "auto", "interp", "fft" or "direct" ({m})	method は "auto"・"interp"・"fft"・"direct"（{m}）
-vs needs x (the axis values)	vs を使うときは x（横軸の値の列）が必要です
-field is needed	field が必要です
-field is not used with vs="field"	vs="field" では field は使いません
-wave is not used with vs="wavelength"	vs="wavelength" では wave は使いません
-vs must be "field", "focus" or "wavelength" ({v})	vs は "field"・"focus"・"wavelength"（{v}）
 reloading the system: {e}	システムの再読み込み: {e}
 setting {k} must be a number, bool, string or list of numbers	設定 {k} は数・真偽・文字列・数の並びに
 input {k} type (dtype.kind {kind}) can't be used	入力 {k} の型（dtype.kind {kind}）は使えません

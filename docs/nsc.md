@@ -14,7 +14,7 @@
   表の行をクリックするとその経路だけの照度を出す。「レイアウト図に重ねる」で、光源の光線の一部（`layout_rays`、図では既定 100 本）の
   検出された枝をレイアウト図（2D・3D）に重ねる。色は経路の表の行ごと（灰色は表に無い経路）、薄いほどパワーが小さい。反射の回数で
   絞るか、表の行を選んでその経路だけを描く（展開した図には描かない）
-- Python: `System.analyze_file(path, "nsc", glass_dirs=..., grid=31)`（読み込んだ 1 つのシステムなら `s.analyze("nsc")`）
+- Python: `System.run_file(path, "nsc", glass_dirs=..., grid=31)`（読み込んだ 1 つのシステムなら `s.nsc()`）
 - serve: `analyze` の `nsc`
 
 設定（CLI の旗は `_` を `-` に）:
@@ -132,7 +132,7 @@ PST = 検出器の平均の照度 / 光源の照度（光線に垂直）。角�
 
 - CLI: `lensbench pst project.json --angles 0,5,10,20,40 --grid 201`
 - GUI: 解析の一覧の「干渉・伝搬」の「迷光の PST」（角度ごとの PST の対数のグラフと、選んだ角度の経路の表）。仕上げは組合せの道具の列の「仕上げ」で編集する
-- Python: `System.analyze_file(path, "pst", glass_dirs=..., angles=[0, 10, 30])`
+- Python: `System.run_file(path, "pst", glass_dirs=..., angles=[0, 10, 30])`
 
 | 設定 | 既定 | 意味 |
 |---|---|---|

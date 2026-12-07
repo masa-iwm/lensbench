@@ -47,7 +47,7 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
 - 多数のシステムをまとめて: `lb.trace_many([s1, s2, ...], 1, px, py, grad=[...])` → システムごとの dict の list。
   引数は `trace` と同じで、結果はシステムごとの `trace` とビット一致。システムの単位でも並列にするので、システムごとの光線が少なくても
   コアを使い切る（4 コア・256 本・32〜1716 本で、システムごとの 1 スレッドの 2.2〜4.1 倍、システムごとに 4 スレッドで呼ぶときの 3.3〜5.9 倍）
-- 近軸量: `s.cardinal(wave=None)` で基点（OpticStudio の Cardinal Points 相当: 焦点・主点・反主点・節点・反節点、物体空間は面 1 から・像空間は像面から、媒質の中の焦点距離 `f_object`・`f_image`、空気換算の `efl`、`bfl`・`ffl`）、`s.system_data()` でシステムデータ（`effl`・`enpp`・`expp`・`wfno` など OpticStudio のオペランド名の小文字）。変更後のシステムの値
+- 近軸量: `s.cardinal(wave=None)` で基点（OpticStudio の Cardinal Points 相当: 焦点・主点・反主点・節点・反節点、物体空間は面 1 から・像空間は像面から、媒質の中の焦点距離 `focal_length`、空気換算の `efl`、`bfl`・`ffl`。CLI の `cardinal` と同じ dict）、`s.system_data()` でシステムデータ（`effl`・`enpp`・`expp`・`wfno` など OpticStudio のオペランド名の小文字）。変更後のシステムの値
 - ファイバ結合: `s.fiber_coupling(na_source, na_receiver=None, wave=None, source=(0, 0), receiver=(0, 0), grid=101, pol=False, clip_stop=True)` → `eta`・`system`・`receiver`・`phase_step`（格子の隣り合う点の位相の差の最大 [rad]、π/2 を超えたら警告を出すので grid を増やす）（pol=True ならコーティング込みの `jones` (2, 2)、入射偏光 e の結合は |jones @ e|²）。送り側は物点、受け側は像面の点の、遠視野 1/e² の NA のガウスモードで、受け側の方向空間で重なり積分をとる（有限物体のシステム）。システムの絞りの外を通る光は既定でシステムの損失 `system` に数える（`clip_stop=False` で無視）
 - システムファイル: `s.save("x.json")` で lensbench 独自の JSON（版 2）に、書いた値を欠けなく保存し（面・ガラスの名前・パラメータの変更・
   ピックアップ・ソルブ・玉と群・多重構成の表・dn と disp・`coatings=` のパス）、`lb.System.load("x.json")` で読み直す（追跡はビット一致）。
@@ -62,7 +62,7 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
   plan = lb.Sampler(s, {"3.t": 0.02, "5.dx": ("uniform", -0.01, 0.01), "G.tx": ("trunc", 0.05, 2.0)}, corr=None, seed=1)
   # 掃引なら lb.Grid(s, {"3.t": [10, 11, 12], "5.t": [3, 4]})（直積）
   def f(i, sys, seed):                    # sys は i 番目の組の値を入れたシステム、seed はタスクごとの種
-      return {"rms": float(sys.rms(field=1)["rms"][0])}
+      return {"rms": float(sys.rms(vs="focus", field=1, points=1)["rms"]["spot"][0])}
   res = lb.run_batch(f, plan, n=1000, out="mc.jsonl", threads=8)   # 進み具合と残り時間を標準エラーに
   head, rows = lb.read_batch("mc.jsonl")  # 頭（版・システムの hash・種・組の作り方）と {"i", "seed", "result"}
   ```

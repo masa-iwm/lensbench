@@ -39,12 +39,15 @@ OVERRIDES: dict[str, dict[str, str]] = {
     "source_models": {"return": "dict[str, str]"},
     "plot_figure": {"figure": "Mapping[str, Any]", "view": "int | None", "log": "bool", "tr": "Callable[[str], str] | None"},
     "run_batch": {"func": "Callable[..., Any]", "progress": "Callable[[int, int], Any] | None"},
+    "System.run": {"return": "dict[str, Any]"},
+    "System.analyze": {"name": "str", "kw": "Any", "return": "dict[str, Any]"},
+    "System.analyze_file": {"path": "StrPath", "name": "str", "kw": "Any", "return": "dict[str, Any]"},
+    "System.run_file": {"return": "dict[str, Any]"},
 }
 
 F64 = "NDArray[np.float64]"
 # 結果の dict の形（TypedDict）。名前: (説明, 必ずある鍵, 条件で付く鍵)。鍵の一致は tests/test_stubs_examples.py で確かめる
 RESULTS: dict[str, tuple[str, dict[str, str], dict[str, str]]] = {
-    "_TanSag": ("A tangential and sagittal pair", {"tangential": "float", "sagittal": "float"}, {}),
     "_TraceResult": (
         "Result of System.trace and trace_rays (columns per ray)",
         {**{k: F64 for k in ("x", "y", "z", "l", "m", "n", "opl", "opl_os", "lens_opd")},
@@ -58,27 +61,6 @@ RESULTS: dict[str, tuple[str, dict[str, str], dict[str, str]]] = {
          "object": "list[float]", "pol_grid": "tuple[int, int]", "pol_grid_missing": F64,
          "pol_grid_bad": "NDArray[np.bool_]"},
     ),
-    "_MtfResult": (
-        "Diffraction MTF (mtf, geo_mtf, huygens_mtf). tangential and sagittal are [wavelength][frequency] (each_wave) or [frequency]",
-        {"freqs": F64, "tangential": F64, "sagittal": F64, "cutoff": "_TanSag"},
-        {"waves": "list[int]", "warnings": "list[str]", "device": "str"},
-    ),
-    "_ThroughFocusMtf": ("Through-focus MTF ([frequency][dz])",
-                         {"freqs": F64, "dz": F64, "tangential": F64, "sagittal": F64, "warnings": "list[str]"}, {}),
-    "_FieldMtf": ("MTF vs field ([frequency][field])",
-                  {"freqs": F64, "h": F64, "tangential": F64, "sagittal": F64, "warnings": "list[str]",
-                   "field_value": F64}, {}),
-    "_PsfResult": (
-        "PSF (psf, huygens_psf). i is [y][x]; intensity is 1 at the center for the same pupil without aberrations",
-        {"x": F64, "y": F64, "i": F64, "center": "tuple[float, float]", "plane": "str", "axes": "list[list[float]]",
-         "pixel": "tuple[float, float]", "peak": "float", "pupil": "int", "phase_step": "float",
-         "enclosed": "float", "warnings": "list[str]"},
-        {"device": "str"},
-    ),
-    "_Cardinal": ("Cardinal points (distances in mm)", {k: "float" for k in (
-        "n_object", "n_image", "efl", "f_object", "f_image", "focal_object", "principal_object",
-        "anti_principal_object", "nodal_object", "anti_nodal_object", "focal_image", "principal_image",
-        "anti_principal_image", "nodal_image", "anti_nodal_image", "bfl", "ffl")}, {}),
     "_OptimizeResult": (
         "Result of System.optimize",
         {"system": "System", "names": "list[str]", "x0": "list[float]", "x": "list[float]", "merit0": "float",
@@ -87,10 +69,6 @@ RESULTS: dict[str, tuple[str, dict[str, str], dict[str, str]]] = {
          "term_value_kinds": "list[str]"},
         {"global_search": "dict[str, Any]", "hammer": "dict[str, Any]", "glass": "dict[str, Any]", "best_asphere": "dict[str, Any]"},
     ),
-    "_Rms": ("Result of System.rms at one point (without vs)", {k: "float" for k in ("spot", "spot_x", "spot_y", "wfe", "strehl")}, {}),
-    "_RmsSweep": ("Result of System.rms with vs (field, focus, wavelength) (per point of x)",
-                  {"x": F64, **{k: F64 for k in ("spot", "spot_x", "spot_y", "wfe", "strehl")}, "warnings": "list[str]"},
-                  {}),
     "_SystemData": ("Paraxial system data (abbreviations of OpticStudio's System Data)", {k: "float" for k in (
         "effl", "epdi", "enpp", "expd", "expp", "wfno", "pwfn", "isfn", "pimh", "pmag", "totr", "obsn", "isna")}, {}),
     "_Surface": (
@@ -104,22 +82,6 @@ RESULTS: dict[str, tuple[str, dict[str, str], dict[str, str]]] = {
     "_FiberCoupling": ("Result of System.fiber_coupling (jones only with pol=True)",
                        {k: "float" for k in ("eta", "system", "receiver", "phase_step")},
                        {"jones": "NDArray[np.complex128]"}),
-    "_MechBore": ("A bore of a mechanical part (mm)", {"z0": "float", "z1": "float", "diameter": "float"}, {}),
-    "_MechPart": ("Largest vignetting per mechanical part (%)",
-                  {"name": "str", "surface": "int", "clipped_max_pct": "float", "first_max_pct": "float",
-                   "bores": "list[_MechBore]"}, {}),
-    "_MechResultPart": ("Vignetting of a part per field and wavelength (%)",
-                        {"name": "str", "clipped_pct": "float", "first_pct": "float"}, {}),
-    "_MechResult": ("Vignetting per field and wavelength (field and wave from 1)",
-                    {"field": "int", "wave": "int", "rays": "int", "failed": "int", "failed_pct": "float", "optical_pct": "float",
-                     "passed_pct": "float", "state": "list[int]", "parts": "list[_MechResultPart]"}, {}),
-    "_MechFit": ("A placement check of mechanical parts (a note if error is False)",
-                 {"kind": "str", "error": "bool", "part": "str", "other": "str | None", "surface": "int | None",
-                  "value": "float", "message": "str"}, {}),
-    "_MechPupil": ("Pupil points of System.mech_check (normalized)", {"px": "list[float]", "py": "list[float]"}, {}),
-    "_MechCheck": ("Result of System.mech_check",
-                   {"pupil_rays": "int", "mech_clip": "bool", "pupil": "_MechPupil", "parts": "list[_MechPart]", "results": "list[_MechResult]",
-                    "fit": "list[_MechFit]"}, {}),
     "_SolveRay": ("Result of System.solve_ray",
                   {"object": "list[float]", "pupil": "tuple[float, float]", "residual": "tuple[float, float]",
                    "iterations": "int"}, {}),
@@ -170,12 +132,9 @@ RESULTS: dict[str, tuple[str, dict[str, str], dict[str, str]]] = {
                "warnings": "list[str]"}, {}),
 }
 RESULT_OF = {
-    "System.trace": "_TraceResult", "System.trace_rays": "_TraceResult", "System.mtf": "_MtfResult",
-    "System.geo_mtf": "_MtfResult", "System.huygens_mtf": "_MtfResult",
-    "System.mtf_focus": "_ThroughFocusMtf", "System.mtf_field": "_FieldMtf", "System.psf": "_PsfResult",
-    "System.huygens_psf": "_PsfResult", "System.cardinal": "_Cardinal", "System.optimize": "_OptimizeResult",
-    "System.rms": "_Rms | _RmsSweep", "System.system_data": "_SystemData", "System.surface": "_Surface",
-    "System.fiber_coupling": "_FiberCoupling", "System.mech_check": "_MechCheck", "System.solve_ray": "_SolveRay",
+    "System.trace": "_TraceResult", "System.trace_rays": "_TraceResult", "System.optimize": "_OptimizeResult",
+    "System.system_data": "_SystemData", "System.surface": "_Surface",
+    "System.fiber_coupling": "_FiberCoupling", "System.solve_ray": "_SolveRay",
     "interferogram": "_Interferogram", "interference_detector": "_InterferenceDetector",
     "plugin_spec": "_PluginSpec", "run_settings": "_RunSettings", "zoom": "_Zoom",
     "System.units": "list[_Unit]", "System.pickups": "list[_Pickup]", "System.solves": "list[_Solve]",
@@ -422,6 +381,44 @@ def render_fn(name: str, obj, key: str, fns, classes, indent: str, kind: str = "
     return lines
 
 
+def render_analysis(name: str, fn, indent: str) -> list[str]:
+    """登録簿の解析から作ったメソッド（lensbench_methods.py）: signature の注釈をそのまま書く"""
+    parts, star = [], False
+    for p in inspect.signature(fn).parameters.values():
+        if p.name == "self":
+            parts.append("self")
+            continue
+        if p.kind == p.KEYWORD_ONLY and not star:
+            parts.append("*")
+            star = True
+        d = default_repr(repr(p.default).replace("'", '"'))
+        parts.append(f"{p.name}: {p.annotation} = {d}")
+    lines = [f"{indent}def {name}({', '.join(parts)}) -> dict[str, Any]:"]
+    return lines + doc_block(fn.__doc__, indent + "    ")
+
+
+def render_pyfn(name: str, fn, key: str, indent: str, static: bool) -> list[str]:
+    """Python で書いた関数: 実行時の signature と OVERRIDES の型"""
+    ov = OVERRIDES.get(key, {})
+    parts = [] if static else ["self"]
+    for p in inspect.signature(fn).parameters.values():
+        if p.name == "self":
+            continue
+        ty = ov.get(p.name, "Any")
+        if p.kind == p.VAR_KEYWORD:
+            parts.append(f"**{p.name}: {ty}")
+        elif p.default is not p.empty:
+            parts.append(f"{p.name}: {ty} = {default_repr(repr(p.default))}")
+        else:
+            parts.append(f"{p.name}: {ty}")
+    lines = [f"{indent}@staticmethod"] if static else []
+    lines.append(f"{indent}def {name}({', '.join(parts)}) -> {ov.get('return', 'Any')}:")
+    body = doc_block(fn.__doc__, indent + "    ")
+    if not body:
+        lines[-1] += " ..."
+    return lines + body
+
+
 def render(lb) -> str:
     fns, classes = rust_fns()
     py2rs = {v: k for k, v in classes.items()}
@@ -430,8 +427,9 @@ def render(lb) -> str:
         '"""' + inspect.cleandoc(lb.__doc__ or "lensbench").splitlines()[0] + '"""',
         "",
         "import os",
+        "from os import PathLike",
         "from collections.abc import Callable, Mapping, Sequence",
-        "from typing import Any, TypedDict, final",
+        "from typing import Any, Literal, TypedDict, final",
         "",
         "import numpy as np",
         "from numpy.typing import ArrayLike, NDArray",
@@ -485,6 +483,11 @@ def render(lb) -> str:
                     # #[setter] の fn set_<名前>（Python のメソッドには出ない）があれば書ける属性
                     if f"{rs}.set_{m}" in fns and not hasattr(o, f"set_{m}"):
                         out += ["", f"    @{m}.setter", f"    def {m}(self, value: {ty}) -> None: ..."]
+                elif hasattr(raw, "__lensbench_analysis__"):
+                    out += [""] + render_analysis(m, raw, "    ")
+                elif inspect.isfunction(raw) or inspect.isfunction(getattr(raw, "__func__", None)):
+                    # lensbench_methods.py の Python の関数（非推奨の analyze・analyze_file）
+                    out += [""] + render_pyfn(m, getattr(o, m), f"{n}.{m}", "    ", isinstance(raw, staticmethod))
                 elif isinstance(raw, staticmethod) or type(raw).__name__ == "staticmethod":
                     out += [""] + render_fn(m, getattr(o, m), key, fns, classes, "    ", "static")
                 elif m == "__new__":

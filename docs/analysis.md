@@ -45,7 +45,7 @@ FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳の格子が 
 - `mtf-focus`・`mtf-field` の `--method`: `fft`（既定、上の回折 MTF）・`huygens`（各点で `huygens-mtf` と同じ計算。`--pupil`・`--image`・`--pixel`。
   Huygens Through Focus MTF・Huygens MTF vs Field 相当）・`geometric`（各点で `geo-mtf` と同じ計算。`--n` は瞳の求積の点の数の目安で既定 128、
   `--diff-limit` で回折限界をかける。Geometric Through Focus MTF・Geometric MTF vs Field 相当）。ずらし 0・視野 0 の点の値はそれぞれの解析と同じ。
-  Python は `System.analyze("mtf-focus", method="geometric", ...)`。
+  Python は `System.mtf_focus(method="geometric", ...)`。
   OpticStudio との照合（`crates/lensbench-analysis/tests/mtf_combo_refs.rs`、幾何だけ）: OpticStudio の幾何 MTF の子午・球欠は瞳の y・x の向き
   （`--axes pupil` で合う）。MTF vs Field は FieldDensity 点で求めて 3 次スプラインで補った曲線なので、同じ点（`--points`）で比べると 2e-3。
   ピントを大きく外して光線の点がほぼ一様な円板になると、幾何 MTF は 0 を通るが OpticStudio は 0 まで下がらない（lensbench は瞳のガウス求積で n によらない）。
@@ -111,7 +111,7 @@ FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳の格子が 
   `--device auto` で使う GPU は `lensbench devices` で確かめられる（`gpu` が null なら CPU で計算する）。
 - 横軸のある点で計算できない（瞳の縁がけられるなど）ときはその点を空（NaN）にして `warnings` に理由を残す。
 - OpticStudio 26.1 との照合は `tests/refs/<システム>/mtf_family.json`・`psf_os.npz`（24 本、許容差と理由は `crates/lensbench-verify/src/mtf_refs.rs`）。
-- Python は `System.mtf`（`method="fft"`・`each_wave=True`・`axes=`・`polarization=`）・`mtf_focus`・`mtf_field`・`rms`（`vs=`）・`psf`・`geo_mtf`・`huygens_psf`・`huygens_mtf`。
+- Python は `System.mtf`（`method="fft"`・`each_wave=True`・`axes=`・`polarization=`）・`mtf_focus`・`mtf_field`・`rms`（`vs=`）・`psf`（`huygens=True`）・`geo_mtf`・`huygens_mtf`（設定と結果は CLI と同じ）。
 
 ## 包囲エネルギー・線像と縁像
 
@@ -145,7 +145,7 @@ FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳の格子が 
   単位は 1/レンズ単位）と縁像（`esf_x`・`esf_y`、各位置より − の側の光量の割合）を、原点（`--center`）から ±`--max` の `--points` 点で。
   fft・huygens は PSF のグリッドの列（行）の和を升の間で直線に補い（縁像は升の中に一様に広げる）、グリッドの外の光は縁像の両側に半分ずつ。
   geometric は位置の間の箱に入る光線の数（線像）と位置以下の光線の数（縁像）。GUI は線像を視野ごとの最大で 1 にして描く。
-- Python は `System.analyze("encircled", ...)`・`System.analyze("line-spread", ...)`（設定と結果は CLI と同じ）。
+- Python は `System.encircled(...)`・`System.line_spread(...)`（設定と結果は CLI と同じ）。
 
 ## 収差図
 
@@ -190,7 +190,7 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
   +C/(n′u′) で、自身のマニュアルの表とも T = −u′L の関係とも逆なので、lensbench はマニュアルどおり。主波長でない波長の FCUR・DIST に効く量は
   不変量の取り方で少し違う（下の評価関数と同じ）。
 - GUI では解析の一覧の「収差」の群。扇は視野ごとに子午・球欠の 2 枚（縦軸は全部の視野でそろえる）、像面湾曲は焦点（実線が子午・破線が球欠）と
-  歪曲の 2 枚、ザイデル係数は面ごとの棒（最後の組が和）。Python は `System.analyze("ray-fan", field=1)` など。
+  歪曲の 2 枚、ザイデル係数は面ごとの棒（最後の組が和）。Python は `System.ray_fan(field=1)` など。
 
 ## Zernike 係数と視野・円環の Zernike・基点
 
@@ -219,7 +219,7 @@ OpticStudio の収差図に当たる解析。どれも評価関数の演算子�
   表の桁（大きさ 4e-7 波、向き 5e-5°）まで合う。OpticStudio の出力の見出しの「Width of Y-Field」は X の幅を出す（グリッドは Y の幅どおり）。
   GUI では「画質」の群で、地図（非点・コマは大きさと向きを選ぶ）。
 - `cardinal`（Cardinal Points 相当）: 面 `first`〜`last`（既定は面 1〜像面）の近軸の系の焦点・主点・反主点・節点・反節点と焦点距離（媒質の中・空気換算）。
-  物体空間の点は面 `first` の頂点から、像空間の点は面 `last` の頂点から、それぞれの局所 z で測る。値は Python の `System.cardinal()`・
+  物体空間の点は面 `first` の頂点から、像空間の点は面 `last` の頂点から、それぞれの局所 z で測る。値は Python の `System.cardinal()`（CLI の `cardinal` と同じ）・
   評価関数の CARD と同じ（OpticStudio との照合は `crates/lensbench-core/tests/cardinal.rs`）。鏡 2 枚の M1 では、OpticStudio の物体空間の
   前側焦点・主点（−675.7・−3.2 mm）はそこへ向かう光線が平行に出ない点で、lensbench の値（+675.7・+1348.3 mm、向かう光線が平行に出る）と
   違う（像空間は一致）。GUI では「表・システム」の群。

@@ -24,6 +24,17 @@
 
 ### 変更履歴
 
+- **3.0**: 解析の登録簿の解析は全部 `System` のメソッドになった（名前の `-` を `_` に。引数・既定値・説明は登録簿の定義から作る）。
+  名前で回すのは `System.run(name, **settings)`・`System.run_file(path, name, **settings)`。結果は CLI の `--json` と同じ形で、数の並びは
+  NumPy の配列、数だけの点の並び（psf の点など）は列の dict（`raw=True` で CLI の JSON のままのリスト）。互換を壊すもの:
+  - 手書きだった `mtf`・`mtf_focus`・`mtf_field`・`geo_mtf`・`huygens_mtf`・`psf`・`huygens_psf`・`rms`・`cardinal`・`mech_check` は、
+    登録簿のメソッドに置き換えた。引数は CLI と同じ名前（例 `mtf(field=1, freqs=[10, 20])`、`mtf_focus` の焦点は `range`・`points`、
+    `mtf_field`・`rms` の視野・焦点の点は `points`、1 点の RMS は `rms(vs="focus", field=1, points=1)`、`huygens_psf(...)` は `psf(..., huygens=True)`）。視野は番号だけ（正規化の視野 (hx, hy) は
+    受けない）。結果は CLI の形（例 `mtf(...)["mtf"][0]["tangential"]`、`psf(...)["psf"]["i"]` は平らな並び、`cardinal()["focal"]["image"]`）。
+    結果の `TypedDict`（`_MtfResult`・`_PsfResult`・`_Cardinal`・`_Rms`・`_MechCheck` など）は消した（返り値の型は `dict[str, Any]`）
+  - `System.analyze`・`analyze_file` は `run`・`run_file` の別名（`raw=True` の前と同じリスト）として残し、呼ぶと `DeprecationWarning`。
+    次の major で消す
+  - 今までの非推奨の期間（1 つの minor 版・30 日）を置かずに置き換えた（Issue #1582 の決定。手書きと登録簿で 2 つの定義を持たない）
 - **2.15**: `System.analyze`・`analyze_file` に `figure`（結果に図の記述を足す）、`lensbench.plot_figure`（図の記述を matplotlib で描く）を足した
 - **2.14**: `System.optimize` にどの面を非球面にするかの探索（`best_asphere`）の引数と返り値の `best_asphere` を足した
 - **2.13**: `System.optimize` に Hammer（`hammer`、良い解を大きく振っては詰めることを繰り返す大域の探索）の引数と返り値の `hammer` を足した
@@ -107,8 +118,7 @@ CLI では単数形の旗を繰り返します。
 
 旧名（`split_path`・`--path`・`path`、`--paths`・`paths`（layout）、`wavelengths=`（番号）・`wavelength=`、
 `glass_dir`・`lens_catalog`（serve）、`--ref`・`ref`（rms・公差の設定））は受けません（2.0 で変えた）。
-解析のメソッドの名前は CLI のサブコマンド・登録簿の名前の `-` を `_` にしたもの（`geo_mtf`・`mtf_focus`・`mtf_field`。
-旧名 `geometric_mtf`・`through_focus_mtf`・`field_mtf` は受けません）。`trace` の結果の波長の番号は `waves`（引数と同じ名前）。
+解析のメソッドの名前は CLI のサブコマンド・登録簿の名前の `-` を `_` にしたもの（`geo_mtf`・`mtf_focus`・`mtf_field`）。`trace` の結果の波長の番号は `waves`（引数と同じ名前）。
 
 ### 座標
 
@@ -154,19 +164,32 @@ import lensbench as lb
 s = lb.System.load("system.zmx", glass_dirs=["glass"])
 [a["name"] for a in lb.analyses()]        # 解析の名前（各要素の params は設定の項目: name・type・default・unit・doc）
 lb.defaults("psf")                         # 既定の設定 {"image": 128, ...}
-r = s.analyze("mtf", field=1, max_freq=100)  # 結果は CLI の --json と同じ dict（配列は NumPy でなくリスト）
-c = s.analyze("coating-curve", surface="3", vs="wavelength", angle=45)  # 面 3 の膜の反射率・透過率など（波長に対して）
-m = s.analyze("surface-map", surface=2, data="sag", remove="bfs")  # 面 2 の最適球からのずれの図（m["values"][iy][ix]）
-t = s.analyze("transmission")             # 視野・波長ごとの透過率（t["fields"][i]["total"]）
+r = s.mtf(field=1, max_freq=100)           # s.run("mtf", field=1, max_freq=100) と同じ。r["mtf"][0]["tangential"] は NumPy の配列
+p = s.psf(1, image=64)                     # 位置引数は定義の順（psf は field, wave, ...）。p["psf"]["i"] は点ごとの強度（列）
+c = s.coating_curve(surface="3", vs="wavelength", angle=45)  # 面 3 の膜の反射率・透過率など（波長に対して）
+m = s.surface_map(surface=2, data="sag", remove="bfs")       # 面 2 の最適球からのずれの図（m["values"][iy, ix]、外は NaN）
+t = s.run("transmission", raw=True)        # CLI の --json と同じリストのまま
+help(lb.System.mtf)                        # 設定の説明・単位・既定値（型スタブにも同じものが入る）
 ```
 
+解析ごとのメソッドは、登録簿の定義（CLI のサブコマンド・serve・GUI と同じ）から import のときに作ります。引数は解析の設定を定義の順に並べたもの
+（位置でも名前でも渡せる）と、名前だけの `threads`（スレッド数）・`figure`・`raw` です。渡した設定だけを解析に渡し、省いた設定は定義の既定値です。
+設定の名前が Python の予約語のものは後ろに `_` を付けます（`pol_ray_trace(global_=True)`）。`System` に同じ名前の手書きのメソッドがある解析
+（`ghost`・`image_sim`・`fiber_coupling`・`beams` など。引数に配列やファイルを取るもの）は手書きのままで、登録簿の解析は `s.run(name)` で回せます。
+解析を足すと（プラグインも）、Python にも同じ名前のメソッドが出ます。
+
+結果は CLI の `--json` と同じ形の dict で、次の 2 つだけ変えます（`raw=True` で変えない）:
+
+- 数の並び（入れ子でも、長さがそろっていれば）は NumPy の配列。全部が整数なら int64、そうでなければ float64（null は NaN）
+- 数・文字列・真偽だけの dict の並び（psf・spot の点など）は、鍵ごとの列の dict（`{"x": 配列, "y": 配列, "i": 配列, ...}`）
+
 `figure=True` で、GUI の解析の窓・レポート・CLI の `--plot` と同じ図の記述（形は [serve の「図の記述」](serve.md)）が結果の
-`figure` に入ります（図の無い解析は None）。`lb.plot_figure` で matplotlib に描けます（matplotlib は別に入れる）。見方（GUI の札）ごとに
-1 枚の Figure を返し、`view=0` でその 1 枚だけ、`log=True` で PSF などを対数で描きます:
+`figure` に入ります（図の無い解析は None。図の記述は serve と同じリストのまま）。`lb.plot_figure` で matplotlib に描けます（matplotlib は別に入れる）。
+見方（GUI の札）ごとに 1 枚の Figure を返し、`view=0` でその 1 枚だけ、`log=True` で PSF などを対数で描きます:
 
 ```python
 import matplotlib.pyplot as plt
-r = s.analyze("wavefront", field=1, figure=True)  # 図に要る設定（波面の map など）は省けば足す
+r = s.wavefront(field=1, figure=True)  # 図に要る設定（波面の map など）は省けば足す
 lb.plot_figure(r, view=0)
 plt.show()
 ```
@@ -174,15 +197,16 @@ plt.show()
 serve のクライアント（`lensbench_client.Client`）では `c.analyze("wavefront", field=1, figure=True)` の結果を `lensbench_plot.plot_figure` で描けます
 （wheel に入っている、標準ライブラリだけで読み込めるモジュール）。
 
-`System.psf`・`mtf`・`rms`・`optimize`・`lensbench.zoom` などの関数の引数の既定値も同じ定義の値です（`lb.defaults("optimize")`・
-`lb.defaults("zoom")`。試験で突き合わせています）。
+ファイルの系で回す `System.run_file(path, name, glass_dirs=None, lens_catalogs=None, threads=None, figure=False, raw=False, **settings)` は、
+プロジェクトのほかの光束・経路・構成も読めます（nsc・interference など）。
+
+`System.optimize`・`lensbench.zoom` などの関数の引数の既定値も同じ定義の値です（`lb.defaults("optimize")`・`lb.defaults("zoom")`。試験で突き合わせています）。
 
 ## 結果の型
 
-結果は dict です。主な結果（`trace`・`trace_rays`・`mtf`・`geo_mtf`・`huygens_mtf`・`mtf_focus`・`mtf_field`・`psf`・
-`huygens_psf`・`cardinal`・`optimize`）は型スタブに鍵と型を書いてあり（`lensbench.pyi` の `_TraceResult` などの `TypedDict`）、
-エディタの補完と mypy の検査が効きます。実行時の型は dict のままです。オプションで付く鍵（`record=True` の `rec_x` など）は
-`total=False` の側にあります。
+結果は dict です。`trace`・`trace_rays`・`optimize`・`system_data` などの手書きの関数の結果は型スタブに鍵と型を書いてあり（`lensbench.pyi` の
+`_TraceResult` などの `TypedDict`）、エディタの補完と mypy の検査が効きます。実行時の型は dict のままです。オプションで付く鍵（`record=True` の
+`rec_x` など）は `total=False` の側にあります。登録簿の解析のメソッドの結果は `dict[str, Any]`（鍵は CLI の `--json` と同じ）。
 
 ## 例題
 

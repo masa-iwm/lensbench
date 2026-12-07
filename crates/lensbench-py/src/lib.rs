@@ -18,9 +18,6 @@ pub mod ext;
 mod imagesim;
 mod interference;
 mod many;
-mod mech;
-mod mtfs;
-use mtfs::{field_axis, mtf_dict, sweep_dict};
 mod names;
 use crate::errors::{index_err, runtime_err, type_err, value_err};
 use names::warn_all;
@@ -47,16 +44,14 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 
-use lensbench_analysis::huygens;
 use lensbench_analysis::polgrid::{self, PolGrid};
-use lensbench_analysis::{analysis, psf, sweep};
 use lensbench_core::catalog::LensCatalog;
 use lensbench_core::coating::{Coatings, C64};
 use lensbench_core::solve::{RayProblem, Residual, Unknown};
 use lensbench_core::system::{
     Aiming, Cols, Field, FieldCond, FieldSel, FieldType, Launch, ObjSpec, PolIn, RayBuf,
 };
-use lensbench_core::{param::Param, RwLockExt, Waves};
+use lensbench_core::{param::Param, RwLockExt};
 use lensbench_core::{with_threads, RecSel, System};
 use numpy::ndarray::Array;
 use numpy::{AllowTypeChange, IntoPyArray, PyArrayLike1, PyArrayLike2};
@@ -347,21 +342,6 @@ pub fn field_sel(s: &System, f: FieldArg) -> PyResult<FieldSel> {
         }
         FieldArg::Norm((x, y)) => Ok(FieldSel::Norm(x, y)),
     }
-}
-
-/// The RMS values into a dict (lists of values; Python values are made by put)
-fn rms_items<'py>(
-    d: &Bound<'py, PyDict>,
-    r: &[sweep::Rms],
-    put: impl Fn(Vec<f64>) -> PyResult<Bound<'py, PyAny>>,
-) -> PyResult<()> {
-    let col = |f: fn(&sweep::Rms) -> f64| r.iter().map(f).collect::<Vec<f64>>();
-    d.set_item("spot", put(col(|v| v.spot))?)?;
-    d.set_item("spot_x", put(col(|v| v.spot_x))?)?;
-    d.set_item("spot_y", put(col(|v| v.spot_y))?)?;
-    d.set_item("wfe", put(col(|v| v.wfe))?)?;
-    d.set_item("strehl", put(col(|v| v.strehl))?)?;
-    Ok(())
 }
 
 pub fn wave_index(s: &System, w: usize) -> PyResult<usize> {
@@ -739,14 +719,14 @@ impl PySystem {
     }
 
     /// Run an analysis of the registry by name on a system file (.zmx, .json project, ...), with the same settings and results as
-    /// the CLI subcommand of that name. Unlike `System.analyze`, the analysis can read the rest of the file: for a project, nsc
+    /// the CLI subcommand of that name. Unlike `System.run`, the analysis can read the rest of the file: for a project, nsc
     /// builds its scene from all beams or beam splitter paths, and interference reads the other configurations. The settings are
     /// keyword arguments with the keys of the settings (lensbench.defaults(name)). threads is the number of threads. Returns the
-    /// result as a dict (lists, not NumPy arrays). figure=True adds the figure description (as `System.analyze`)
+    /// result as `System.run` does (NumPy arrays, or lists with raw=True). figure=True adds the figure description
     #[staticmethod]
-    #[pyo3(signature = (path, name, glass_dirs=None, lens_catalogs=None, threads=None, figure=false, **settings))]
+    #[pyo3(signature = (path, name, glass_dirs=None, lens_catalogs=None, threads=None, figure=false, raw=false, **settings))]
     #[allow(clippy::too_many_arguments)]
-    fn analyze_file<'py>(
+    fn run_file<'py>(
         py: Python<'py>,
         path: PathBuf,
         name: &str,
@@ -754,6 +734,7 @@ impl PySystem {
         lens_catalogs: Option<Vec<PathBuf>>,
         threads: Option<usize>,
         figure: bool,
+        raw: bool,
         settings: Option<&Bound<'py, PyDict>>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let p = match settings {
@@ -769,6 +750,7 @@ impl PySystem {
             lens_catalogs.unwrap_or_default(),
             threads,
             figure,
+            raw,
         )
     }
 
@@ -893,68 +875,6 @@ impl PySystem {
                 Ok(())
             })
         })
-    }
-
-    /// Cardinal points (like OpticStudio's Cardinal Points). wave is a wavelength number (from 1; primary wavelength if omitted).
-    ///
-    /// The paraxial system from surface 1 to the surface before the image (Y-Z plane). Object-space positions are from the vertex of surface 1 and image-space positions from the
-    /// vertex of the image surface, each along its local z [mm] (as in OpticStudio; with an odd number of mirrors n_image and f_image are negative).
-    /// `efl` is in air (the same as EFFL), `f_object` and `f_image` are focal lengths in the media (negative in object space).
-    /// `bfl` is from the last surface and `ffl` from surface 1 to the focus.
-    /// inf for an afocal system. Returns the values of the system after changes such as `set_param`.
-    #[pyo3(signature = (wave=None))]
-    fn cardinal<'py>(&self, py: Python<'py>, wave: Option<usize>) -> PyResult<Bound<'py, PyDict>> {
-        let s = self.sys();
-        let w = match wave {
-            Some(w) => wave_index(&s, w)?,
-            None => s.primary,
-        };
-        let c = lensbench_core::report::cardinal(&s, w);
-        let d = PyDict::new(py);
-        for (k, v) in [
-            ("n_object", c.n_object),
-            ("n_image", c.n_image),
-            ("efl", c.efl),
-            ("f_object", c.f_object),
-            ("f_image", c.f_image),
-            ("focal_object", c.focal_object),
-            ("principal_object", c.principal_object),
-            ("anti_principal_object", c.anti_principal_object),
-            ("nodal_object", c.nodal_object),
-            ("anti_nodal_object", c.anti_nodal_object),
-            ("focal_image", c.focal_image),
-            ("principal_image", c.principal_image),
-            ("anti_principal_image", c.anti_principal_image),
-            ("nodal_image", c.nodal_image),
-            ("anti_nodal_image", c.anti_nodal_image),
-            ("bfl", c.bfl),
-            ("ffl", c.ffl),
-        ] {
-            d.set_item(k, v)?;
-        }
-        Ok(d)
-    }
-
-    /// Vignetting by the mechanical parts (mechanics of the project). The same as the CLI's `mech-check`.
-    ///
-    /// Traces the rays inside the unit circle of a square pupil grid (grid rays on a side) for each field in fields and wavelength in waves (both from 1; all if omitted)
-    /// and counts the fraction [%] that leaves the bores of the parts. Returns a dict:
-    /// `pupil_rays` (rays per field and wavelength), `mech_clip` (whether the other analyses also vignette at the parts), `pupil` (px, py: the pupil
-    /// points), `parts` (name, surface, clipped_max_pct, first_max_pct and bores of each part), `results` (field, wave, rays, failed, failed_pct,
-    /// optical_pct, passed_pct, state and parts=[{name, clipped_pct, first_pct}] per field and wavelength; state gives per pupil point 0 passes,
-    /// -1 aperture, -2 stopped, k >= 1 first cut by part k). clipped counts the rays that leave a part's bore (also those cut earlier),
-    /// first the rays first cut by that part in the order the light passes, optical the rays cut by an aperture of the system before the parts.
-    /// `fit` checks the placement: a list of dicts of kind (collision, protrude, loose, overlap, rod, rod_mismatch), error,
-    /// part, other, surface, value [mm] and message.
-    #[pyo3(signature = (fields=None, waves=None, grid=21))]
-    fn mech_check<'py>(
-        &self,
-        py: Python<'py>,
-        fields: Option<Vec<usize>>,
-        waves: Option<Vec<usize>>,
-        grid: usize,
-    ) -> PyResult<Bound<'py, PyDict>> {
-        mech::mech_check(py, &self.sys(), fields, waves, grid)
     }
 
     /// Coupling efficiency into a single-mode fiber (like OpticStudio's FICL). The source is the object point source (local [mm] on the object surface), the receiver the local point receiver on the image surface,
@@ -1783,118 +1703,6 @@ impl PySystem {
         Ok(d)
     }
 
-    /// Diffraction MTF (the same as the CLI's mtf). field is a number (from 1) or a normalized field (hx, hy), wave a wavelength number (polychromatic
-    /// if omitted), n a guide for the number of quadrature points of the pupil overlap (automatic if omitted). method is "auto" (default; "interp", or "fft" when n is omitted,
-    /// the quadrature has more than 1024 points and there are 8 or more frequencies), "interp" (interpolated quadrature), "fft" (autocorrelation of the pupil function by FFT, all frequencies at once;
-    /// fast with many frequencies, about 1e-4 from the quadrature) or "direct" (for checking).
-    /// Returned dict: freqs, tangential, sagittal (numpy), cutoff (tangential and sagittal cutoff frequencies [cycles/mm] at the calculated wavelength; the primary wavelength for polychromatic).
-    /// each_wave=True also returns waves (a list of dicts per wavelength, faster than computing them separately) besides the polychromatic one (can't be used with wave).
-    /// axes is "field" (default; tangential along the field direction) or "pupil" (tangential along the pupil y, as in OpticStudio's FFT MTF); they differ only for fields with an x component.
-    #[pyo3(signature = (field, freqs, wave=None, n=None, threads=None, method="auto", each_wave=false, axes="field"))]
-    #[allow(clippy::too_many_arguments)]
-    fn mtf<'py>(
-        &self,
-        py: Python<'py>,
-        field: FieldArg,
-        freqs: PyArrayLike1<'_, f64, AllowTypeChange>,
-        wave: Option<usize>,
-        n: Option<usize>,
-        threads: Option<usize>,
-        method: &str,
-        each_wave: bool,
-        axes: &str,
-    ) -> PyResult<Bound<'py, PyDict>> {
-        let s = self.sys();
-        let f = field_sel(&s, field)?;
-        let w = Waves::all_or(wave.map(|w| wave_index(&s, w)).transpose()?);
-        let fs = floats(&freqs);
-        let (method, axes) = (mtfs::method(method)?, mtfs::axes(axes)?);
-        if each_wave {
-            if w != Waves::All {
-                return Err(value_err("each_wave can't be used with wave"));
-            }
-            let mw = py
-                .detach(|| {
-                    with_threads(threads, || {
-                        analysis::mtf_waves_amp(&s, f, n, &fs, method, None, axes)
-                    })
-                })
-                .map_err(err)?;
-            let d = mtf_dict(py, &mw.poly)?;
-            let waves = mw
-                .waves
-                .iter()
-                .map(|m| mtf_dict(py, m))
-                .collect::<PyResult<Vec<_>>>()?;
-            d.set_item("waves", waves)?;
-            return Ok(d);
-        }
-        let m = py
-            .detach(|| {
-                with_threads(threads, || {
-                    analysis::mtf_amp(&s, f, w, n, &fs, method, None, None, axes)
-                })
-            })
-            .map_err(err)?;
-        mtf_dict(py, &m)
-    }
-
-    /// Through-focus MTF: the diffraction MTF with the image surface shifted by dz [lens units] (changes the thickness before the image surface;
-    /// thickness solves are not solved again). tangential and sagittal are (frequency, dz) arrays. Points that can't be calculated are NaN, with
-    /// the reasons in warnings. axes is "field" (default; tangential along the field direction) or "pupil" (tangential along the pupil y, as in OpticStudio's FFT MTF); they differ only for fields with an x component.
-    #[pyo3(signature = (field, freqs, dz, wave=None, n=None, threads=None, axes="field"))]
-    #[allow(clippy::too_many_arguments)]
-    fn mtf_focus<'py>(
-        &self,
-        py: Python<'py>,
-        field: FieldArg,
-        freqs: PyArrayLike1<'_, f64, AllowTypeChange>,
-        dz: PyArrayLike1<'_, f64, AllowTypeChange>,
-        wave: Option<usize>,
-        n: Option<usize>,
-        threads: Option<usize>,
-        axes: &str,
-    ) -> PyResult<Bound<'py, PyDict>> {
-        let (s, ax) = (self.sys(), mtfs::axes(axes)?);
-        let f = field_sel(&s, field)?;
-        let w = Waves::all_or(wave.map(|w| wave_index(&s, w)).transpose()?).weighted(&s);
-        let (w, fs, z) = (w.map_err(err)?, floats(&freqs), floats(&dz));
-        let m = py.detach(|| {
-            with_threads(threads, || {
-                sweep::through_focus_mtf(&s, f, w, n, &fs, &z, ax)
-            })
-        });
-        sweep_dict(py, "dz", &m)
-    }
-
-    /// Field MTF: the diffraction MTF for each normalized field h (0 to 1, in the direction axis "y" or "x").
-    /// tangential and sagittal are (frequency, h) arrays, field_value the field values (system units).
-    /// axes is "field" (default; tangential along the field direction) or "pupil" (tangential along the pupil y, as in OpticStudio's FFT MTF); they differ only for fields with an x component.
-    #[pyo3(signature = (freqs, h, axis="y", wave=None, n=None, threads=None, axes="field"))]
-    #[allow(clippy::too_many_arguments)]
-    fn mtf_field<'py>(
-        &self,
-        py: Python<'py>,
-        freqs: PyArrayLike1<'_, f64, AllowTypeChange>,
-        h: PyArrayLike1<'_, f64, AllowTypeChange>,
-        axis: &str,
-        wave: Option<usize>,
-        n: Option<usize>,
-        threads: Option<usize>,
-        axes: &str,
-    ) -> PyResult<Bound<'py, PyDict>> {
-        let (s, dirs) = (self.sys(), mtfs::axes(axes)?);
-        let ax = field_axis(axis)?;
-        let w = Waves::all_or(wave.map(|w| wave_index(&s, w)).transpose()?).weighted(&s);
-        let (w, fs, hs) = (w.map_err(err)?, floats(&freqs), floats(&h));
-        let m =
-            py.detach(|| with_threads(threads, || sweep::field_mtf(&s, ax, &hs, w, n, &fs, dirs)));
-        let d = sweep_dict(py, "h", &m)?;
-        let fv: Vec<f64> = hs.iter().map(|&x| ax.value(&s, x)).collect();
-        d.set_item("field_value", fv.into_pyarray(py))?;
-        Ok(d)
-    }
-
     /// Return the system optimized by damped least squares (DLS) (the original system is not changed). vars is a list of variables, each "7.t" or
     /// ("7.t", lower, upper) (None for no bound on that side). The default merit function merit is "spot" (RMS spot) or "wavefront" (RMS wavefront),
     /// over all fields (field weights) and wavelengths. None for only the terms. jac is "auto" (analytic for terms with 16 or more analytic columns, central differences for the others),
@@ -2094,234 +1902,28 @@ impl PySystem {
         Ok((r.into_pyarray(py).into_any(), a2(py, j, (m, n))))
     }
 
-    /// RMS: spot radius (spot, spot_x, spot_y [lens units]), wavefront error wfe [waves], and the Strehl ratio approximation
-    /// strehl = exp(−(2π wfe)²). The abscissa vs is "field" (x is the normalized field along axis), "focus" (x is the image surface shift),
-    /// "wavelength" (x is the wavelength [µm], monochromatic) or None (one point at field). reference is "centroid" or "chief",
-    /// rings the number of rings of the Gaussian quadrature of the pupil. field is used when vs is focus, wavelength or None. With field_wave=True,
-    /// the fields of real image height (and fields given by conditions) of monochromatic field and wavelength sweeps are solved with the chief ray at the analysis wavelength (as in OpticStudio)
-    #[pyo3(signature = (field=None, vs=None, x=None, wave=None, axis="y", reference="centroid", rings=6, threads=None, field_wave=false))]
-    #[allow(clippy::too_many_arguments)]
-    fn rms<'py>(
-        &self,
-        py: Python<'py>,
-        field: Option<FieldArg>,
-        vs: Option<&str>,
-        x: Option<PyArrayLike1<'_, f64, AllowTypeChange>>,
-        wave: Option<usize>,
-        axis: &str,
-        reference: &str,
-        rings: usize,
-        threads: Option<usize>,
-        field_wave: bool,
-    ) -> PyResult<Bound<'py, PyDict>> {
-        let s = self.sys();
-        let o = sweep::RmsOpts {
-            rings,
-            field_wave,
-            reference: reference.parse().map_err(value_err)?,
-            ..Default::default()
-        };
-        let w = Waves::all_or(wave.map(|w| wave_index(&s, w)).transpose()?);
-        let xs = x.map(|a| floats(&a));
-        let need_x = || {
-            xs.clone()
-                .ok_or_else(|| value_err("vs needs x (the axis values)"))
-        };
-        let fsel = |f: Option<FieldArg>| -> PyResult<FieldSel> {
-            match f {
-                Some(f) => field_sel(&s, f),
-                None => Err(value_err("field is needed")),
-            }
-        };
-        let r = match vs {
-            None => {
-                let f = fsel(field)?;
-                let v = py
-                    .detach(|| with_threads(threads, || sweep::rms(&s, f, w, o)))
-                    .map_err(err)?;
-                let d = PyDict::new(py);
-                rms_items(&d, &[v], |v| Ok(v[0].into_pyobject(py)?.into_any()))?;
-                return Ok(d);
-            }
-            Some("field") => {
-                if field.is_some() {
-                    return Err(value_err("field is not used with vs=\"field\""));
-                }
-                let ax = field_axis(axis)?;
-                let h = need_x()?;
-                py.detach(|| with_threads(threads, || sweep::rms_vs_field(&s, ax, &h, w, o)))
-            }
-            Some("focus") => {
-                let f = fsel(field)?;
-                let z = need_x()?;
-                py.detach(|| with_threads(threads, || sweep::rms_vs_focus(&s, f, &z, w, o)))
-            }
-            Some("wavelength") => {
-                if wave.is_some() {
-                    return Err(value_err("wave is not used with vs=\"wavelength\""));
-                }
-                let f = fsel(field)?;
-                let l = need_x()?;
-                py.detach(|| with_threads(threads, || sweep::rms_vs_wavelength(&s, f, &l, o)))
-            }
-            Some(v) => {
-                return Err(value_err(format!(
-                    "vs must be \"field\", \"focus\" or \"wavelength\" ({v})"
-                )))
-            }
-        };
-        let d = PyDict::new(py);
-        d.set_item("x", r.x.clone().into_pyarray(py))?;
-        rms_items(&d, &r.rms, |v| Ok(v.into_pyarray(py).into_any()))?;
-        d.set_item("warnings", r.warnings)?;
-        Ok(d)
-    }
-
     /// Run an analysis of the registry by name, with the same settings and results as the CLI subcommand of that name and serve's
-    /// analyze (lensbench.analyses() lists the names and settings). The settings are keyword arguments with the keys of the settings
-    /// (field and wave are numbers from 1, e.g. max_freq=100); omitted ones take the defaults of the analysis definition
-    /// (lensbench.defaults(name)). Analyses that read other configurations or the system file (interference, etc.) can't run here.
-    /// threads is the number of threads. Returns the result as a dict (lists, not NumPy arrays). With figure=True the dict also has
-    /// figure: the figure description that the GUI, the report and `--plot` draw (None if the analysis has none; draw it with
-    /// `lensbench.plot_figure`). Settings the figure needs (the wavefront map, the interference grid, ...) are added if omitted
-    #[pyo3(signature = (name, threads=None, figure=false, **settings))]
-    fn analyze<'py>(
+    /// analyze (lensbench.analyses() lists the names and settings). Each analysis is also a method of its own with the name's
+    /// hyphens as underscores (s.mtf(field=1) is s.run("mtf", field=1)), unless System already has a method of that name.
+    /// The settings are keyword arguments with the keys of the settings (field and wave are numbers from 1, e.g. max_freq=100);
+    /// omitted ones take the defaults of the analysis definition (lensbench.defaults(name)). Analyses that read other
+    /// configurations or the system file (interference, etc.) can't run here (System.run_file). threads is the number of
+    /// threads. Returns the result of the CLI's --json as a dict, with lists of numbers as NumPy arrays and lists of points
+    /// (objects of numbers only, such as the psf points) as a dict of NumPy columns; raw=True returns it as it is (lists).
+    /// With figure=True the dict also has figure: the figure description that the GUI, the report and `--plot` draw (None if
+    /// the analysis has none; draw it with `lensbench.plot_figure`). Settings the figure needs (the wavefront map, the
+    /// interference grid, ...) are added if omitted
+    #[pyo3(signature = (name, threads=None, figure=false, raw=false, **settings))]
+    fn run<'py>(
         &self,
         py: Python<'py>,
         name: &str,
         threads: Option<usize>,
         figure: bool,
+        raw: bool,
         settings: Option<&Bound<'py, PyDict>>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        analyses::run(py, &self.sys(), name, threads, figure, settings)
-    }
-
-    /// Diffraction PSF: DFT of the pupil function (the same as MTF). The intensity i is a (y, x) array, normalized so that the center of the polychromatic PSF
-    /// of the same pupil without aberrations is 1 (peak is a guide to the Strehl ratio). x and y are coordinates from the image point center of the chief ray at the primary
-    /// wavelength [lens units] on the plane given by plane: "image" (default) the image surface (local x, y; the same frequencies as mtf), "chief" the plane perpendicular to the
-    /// chief ray (as OpticStudio's FFT PSF; finer by 1/cos in oblique fields). axes are the grid directions (unit vectors in image space).
-    /// pupil is the side of the pupil grid (automatic if omitted: phase difference between neighboring samples at most π/2), image the side of the image grid, pixel the spacing
-    /// of the image grid (1 / (2 × cutoff frequency) on that plane if omitted). Also returns plane, pupil (the value used), phase_step (largest phase difference between neighboring pupil samples [rad]),
-    /// enclosed (fraction of the light inside the image grid) and warnings (notes such as undersampling)
-    #[pyo3(signature = (field, wave=None, pupil=None, image=128, pixel=None, plane="image", threads=None))]
-    #[allow(clippy::too_many_arguments)]
-    fn psf<'py>(
-        &self,
-        py: Python<'py>,
-        field: FieldArg,
-        wave: Option<usize>,
-        pupil: Option<usize>,
-        image: usize,
-        pixel: Option<f64>,
-        plane: &str,
-        threads: Option<usize>,
-    ) -> PyResult<Bound<'py, PyDict>> {
-        let s = self.sys();
-        let f = field_sel(&s, field)?;
-        let w = Waves::all_or(wave.map(|w| wave_index(&s, w)).transpose()?);
-        let o = psf::PsfOpts {
-            pupil,
-            image,
-            pixel,
-            plane: interference::psf_plane(plane)?,
-        };
-        let p = py
-            .detach(|| with_threads(threads, || psf::psf(&s, f, w, o)))
-            .map_err(err)?;
-        interference::psf_dict(py, p)
-    }
-
-    /// Geometric MTF: from the distribution of ray positions. n is a guide for the number of pupil quadrature points; diff_limit applies the diffraction-limited MTF.
-    /// The returned dict has the same form as mtf. axes is "field" (default; tangential along the field direction) or "pupil" (tangential along the pupil y, as in OpticStudio's FFT MTF); they differ only for fields with an x component.
-    #[pyo3(signature = (field, freqs, wave=None, n=128, diff_limit=false, threads=None, axes="field"))]
-    #[allow(clippy::too_many_arguments)]
-    fn geo_mtf<'py>(
-        &self,
-        py: Python<'py>,
-        field: FieldArg,
-        freqs: PyArrayLike1<'_, f64, AllowTypeChange>,
-        wave: Option<usize>,
-        n: usize,
-        diff_limit: bool,
-        threads: Option<usize>,
-        axes: &str,
-    ) -> PyResult<Bound<'py, PyDict>> {
-        let (s, ax) = (self.sys(), mtfs::axes(axes)?);
-        let f = field_sel(&s, field)?;
-        let w = Waves::all_or(wave.map(|w| wave_index(&s, w)).transpose()?);
-        let fs = floats(&freqs);
-        let m = py
-            .detach(|| {
-                with_threads(threads, || {
-                    psf::geometric_mtf_axes(&s, f, w, n, &fs, diff_limit, ax)
-                })
-            })
-            .map_err(err)?;
-        mtf_dict(py, &m)
-    }
-
-    /// Huygens PSF: sums the secondary waves from each point of the reference sphere of the exit pupil on the image surface (for tilted image surfaces and strongly aberrated systems).
-    /// The returned dict has the same form as psf, plus device (where the sum was computed: "cpu", or "gpu: " and the adapter name); x and y are local image surface coordinates relative to center (axes are x̂, ŷ)
-    /// By default each pupil sample's phase and amplitude are approximated by a quadratic over small blocks of the image grid (the block size is chosen so that the phase differs from the exact value by at most 1e-6 rad, checked on the corner and center blocks of the grid; the intensity typically agrees with the exact sum to 1e-7 of the unaberrated peak); exact=True sums every sample exactly at every image point (several times slower).
-    /// device is where the sum is computed when exact is False: "auto" (default; a GPU if one is present, otherwise the CPU), "cpu", or "gpu" (the GPU path even on a software adapter; falls back to the CPU with a warning). The GPU sums in single precision (the intensity agrees with the exact sum to about 5e-7 of the unaberrated peak).
-    #[pyo3(signature = (field, wave=None, pupil=None, image=128, pixel=None, threads=None, exact=false, device="auto"))]
-    #[allow(clippy::too_many_arguments)]
-    fn huygens_psf<'py>(
-        &self,
-        py: Python<'py>,
-        field: FieldArg,
-        wave: Option<usize>,
-        pupil: Option<usize>,
-        image: usize,
-        pixel: Option<f64>,
-        threads: Option<usize>,
-        exact: bool,
-        device: &str,
-    ) -> PyResult<Bound<'py, PyDict>> {
-        let s = self.sys();
-        let f = field_sel(&s, field)?;
-        let w = Waves::all_or(wave.map(|w| wave_index(&s, w)).transpose()?);
-        let o = mtfs::huygens_opts(pupil, image, pixel, exact, device)?;
-        let p = py
-            .detach(|| with_threads(threads, || huygens::huygens_psf(&s, f, w, o)))
-            .map_err(err)?;
-        interference::psf_dict(py, p)
-    }
-
-    /// Huygens MTF: Fourier transform of the Huygens PSF (frequencies on the image surface). The returned dict has the same form as mtf, plus device as in huygens_psf.
-    /// axes is "field" (default; tangential along the field direction) or "pupil" (tangential along the pupil y, as in OpticStudio's FFT MTF); they differ only for fields with an x component.
-    /// exact=True uses the exact sum of huygens_psf (several times slower); device is as in huygens_psf.
-    #[pyo3(signature = (field, freqs, wave=None, pupil=None, image=128, pixel=None, threads=None, axes="field", exact=false, device="auto"))]
-    #[allow(clippy::too_many_arguments)]
-    fn huygens_mtf<'py>(
-        &self,
-        py: Python<'py>,
-        field: FieldArg,
-        freqs: PyArrayLike1<'_, f64, AllowTypeChange>,
-        wave: Option<usize>,
-        pupil: Option<usize>,
-        image: usize,
-        pixel: Option<f64>,
-        threads: Option<usize>,
-        axes: &str,
-        exact: bool,
-        device: &str,
-    ) -> PyResult<Bound<'py, PyDict>> {
-        let (s, ax) = (self.sys(), mtfs::axes(axes)?);
-        let f = field_sel(&s, field)?;
-        let w = Waves::all_or(wave.map(|w| wave_index(&s, w)).transpose()?);
-        let fs = floats(&freqs);
-        let o = mtfs::huygens_opts(pupil, image, pixel, exact, device)?;
-        let (m, dev) = py
-            .detach(|| {
-                with_threads(threads, || {
-                    huygens::huygens_mtf_device(&s, f, w, o, &fs, None, ax)
-                })
-            })
-            .map_err(err)?;
-        let d = mtf_dict(py, &m)?;
-        d.set_item("device", dev)?;
-        Ok(d)
+        analyses::run(py, &self.sys(), name, threads, figure, raw, settings)
     }
 
     /// Image simulation (as OpticStudio's Image Simulation): places image ((height, width) gray or (height, width, 3) RGB, row 0 at the top = field +y)
@@ -2398,7 +2000,7 @@ impl PySystem {
 
 /// Python API version (major, minor). major goes up with changes that break compatibility, minor with additions
 /// ("Versions and compatibility" in docs/python.md). Write changes in the change history of docs/python.md
-pub const API_VERSION: (u32, u32) = (2, 15);
+pub const API_VERSION: (u32, u32) = (3, 0);
 
 // 大きな配列を追跡ごとに確保し直しても OS からページを取り直さないように。別の拡張モジュールに
 // 組み込むとき（default-features = false）は、その側で global_allocator を決める

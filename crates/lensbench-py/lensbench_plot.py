@@ -1,6 +1,6 @@
 """Draw lensbench figure descriptions with matplotlib.
 
-A figure description is what ``System.analyze(name, figure=True)["figure"]`` (or serve's ``analyze`` with
+A figure description is what ``System.run(name, figure=True)["figure"]`` (or serve's ``analyze`` with
 ``figure: true``) returns: the same figure the GUI, the report and ``lensbench <analysis> --plot`` draw. The format is
 described in docs/serve.md ("figure descriptions"). ``lensbench.plot_figure`` is this module's ``plot_figure``.
 
@@ -218,7 +218,7 @@ def _view(f: Mapping[str, Any], v: Mapping[str, Any], tr, log: bool, multi: bool
 
 def plot_figure(figure: Mapping[str, Any], view: Optional[int] = None, log: bool = False,
                 tr: Optional[Callable[[str], str]] = None):
-    """Draw a figure description with matplotlib. ``figure`` is the ``figure`` of ``System.analyze(name, figure=True)``
+    """Draw a figure description with matplotlib. ``figure`` is the ``figure`` of ``System.run(name, figure=True)``
     (or the result itself). Each view (the tabs of the GUI) is drawn on its own matplotlib figure: returns the list of
     figures, or only the figure of view ``view`` (from 0) if given. ``log`` shows images that allow it (PSF) in log10.
     ``tr`` translates the English texts (the keys)"""

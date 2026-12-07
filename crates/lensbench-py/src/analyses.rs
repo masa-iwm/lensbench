@@ -1,6 +1,6 @@
 //! The analysis registry from Python: `lensbench.analyses()` and `lensbench.defaults()` (the settings come from the one
 //! definition of each analysis, the same as the CLI subcommands, serve's analyze and the GUI).
-//! Running one is `System.analyze(name, **settings)` ([`run`]); `lensbench.plot_figure` draws its figure description.
+//! Running one is `System.run(name, **settings)` or the method of the same name ([`run`]); `lensbench.plot_figure` draws its figure description.
 
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
@@ -10,7 +10,7 @@ use crate::errors::value_err;
 use crate::pyjson;
 
 /// The analyses of the registry: a list of dicts {name, about, help, params}. params lists the settings
-/// (name, type, default, unit, doc, and choices, min, len where they apply), the same as the keyword arguments of System.analyze
+/// (name, type, default, unit, doc, and choices, min, len where they apply), the same as the keyword arguments of System.run
 #[pyfunction]
 fn analyses(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
     let l = PyList::empty(py);
@@ -63,16 +63,25 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
         c"lensbench._plot",
     )?;
     m.add("plot_figure", plot.getattr("plot_figure")?)?;
+    // 登録簿の解析ごとの System のメソッド（lensbench_methods.py。手書きのメソッドがある名前は足さない）
+    let methods = PyModule::from_code(
+        m.py(),
+        pyo3::ffi::c_str!(include_str!("../lensbench_methods.py")),
+        c"lensbench_methods.py",
+        c"lensbench._methods",
+    )?;
+    methods.call_method1("attach", (m.getattr("System")?, analyses(m.py())?))?;
     Ok(())
 }
 
-/// `System.analyze`: 登録簿の解析 name を系 s で（figure なら結果に図の記述を足す）
+/// `System.run`: 登録簿の解析 name を系 s で（figure なら結果に図の記述を足す）
 pub(crate) fn run<'py>(
     py: Python<'py>,
     s: &lensbench_core::System,
     name: &str,
     threads: Option<usize>,
     figure: bool,
+    raw: bool,
     settings: Option<&Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let reg = lensbench_engine::analyses();
@@ -97,5 +106,5 @@ pub(crate) fn run<'py>(
             })
         })
         .map_err(crate::errors::err)?;
-    pyjson::to_py(py, &v)
+    pyjson::result(py, &v, raw)
 }

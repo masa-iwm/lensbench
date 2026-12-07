@@ -2,8 +2,9 @@
 """lensbench: sequential ray tracing (Python bindings)"""
 
 import os
+from os import PathLike
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any, TypedDict, final
+from typing import Any, Literal, TypedDict, final
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -19,12 +20,6 @@ _ObjectPoint = tuple[float, float] | Sequence[float]
 __version__: str
 #: Python API version (goes up with changes that break compatibility; docs/python.md)
 API_VERSION: tuple[int, int]
-
-
-class _TanSag(TypedDict):
-    """A tangential and sagittal pair"""
-    tangential: float
-    sagittal: float
 
 
 class _TraceResultBase(TypedDict):
@@ -81,82 +76,6 @@ class _TraceResult(_TraceResultBase, total=False):
     pol_grid_bad: NDArray[np.bool_]
 
 
-class _MtfResultBase(TypedDict):
-    """Diffraction MTF (mtf, geo_mtf, huygens_mtf). tangential and sagittal are [wavelength][frequency] (each_wave) or [frequency]"""
-    freqs: NDArray[np.float64]
-    tangential: NDArray[np.float64]
-    sagittal: NDArray[np.float64]
-    cutoff: _TanSag
-
-
-class _MtfResult(_MtfResultBase, total=False):
-    """Keys present under conditions"""
-    waves: list[int]
-    warnings: list[str]
-    device: str
-
-
-class _ThroughFocusMtf(TypedDict):
-    """Through-focus MTF ([frequency][dz])"""
-    freqs: NDArray[np.float64]
-    dz: NDArray[np.float64]
-    tangential: NDArray[np.float64]
-    sagittal: NDArray[np.float64]
-    warnings: list[str]
-
-
-class _FieldMtf(TypedDict):
-    """MTF vs field ([frequency][field])"""
-    freqs: NDArray[np.float64]
-    h: NDArray[np.float64]
-    tangential: NDArray[np.float64]
-    sagittal: NDArray[np.float64]
-    warnings: list[str]
-    field_value: NDArray[np.float64]
-
-
-class _PsfResultBase(TypedDict):
-    """PSF (psf, huygens_psf). i is [y][x]; intensity is 1 at the center for the same pupil without aberrations"""
-    x: NDArray[np.float64]
-    y: NDArray[np.float64]
-    i: NDArray[np.float64]
-    center: tuple[float, float]
-    plane: str
-    axes: list[list[float]]
-    pixel: tuple[float, float]
-    peak: float
-    pupil: int
-    phase_step: float
-    enclosed: float
-    warnings: list[str]
-
-
-class _PsfResult(_PsfResultBase, total=False):
-    """Keys present under conditions"""
-    device: str
-
-
-class _Cardinal(TypedDict):
-    """Cardinal points (distances in mm)"""
-    n_object: float
-    n_image: float
-    efl: float
-    f_object: float
-    f_image: float
-    focal_object: float
-    principal_object: float
-    anti_principal_object: float
-    nodal_object: float
-    anti_nodal_object: float
-    focal_image: float
-    principal_image: float
-    anti_principal_image: float
-    nodal_image: float
-    anti_nodal_image: float
-    bfl: float
-    ffl: float
-
-
 class _OptimizeResultBase(TypedDict):
     """Result of System.optimize"""
     system: System
@@ -182,26 +101,6 @@ class _OptimizeResult(_OptimizeResultBase, total=False):
     hammer: dict[str, Any]
     glass: dict[str, Any]
     best_asphere: dict[str, Any]
-
-
-class _Rms(TypedDict):
-    """Result of System.rms at one point (without vs)"""
-    spot: float
-    spot_x: float
-    spot_y: float
-    wfe: float
-    strehl: float
-
-
-class _RmsSweep(TypedDict):
-    """Result of System.rms with vs (field, focus, wavelength) (per point of x)"""
-    x: NDArray[np.float64]
-    spot: NDArray[np.float64]
-    spot_x: NDArray[np.float64]
-    spot_y: NDArray[np.float64]
-    wfe: NDArray[np.float64]
-    strehl: NDArray[np.float64]
-    warnings: list[str]
 
 
 class _SystemData(TypedDict):
@@ -263,69 +162,6 @@ class _FiberCouplingBase(TypedDict):
 class _FiberCoupling(_FiberCouplingBase, total=False):
     """Keys present under conditions"""
     jones: NDArray[np.complex128]
-
-
-class _MechBore(TypedDict):
-    """A bore of a mechanical part (mm)"""
-    z0: float
-    z1: float
-    diameter: float
-
-
-class _MechPart(TypedDict):
-    """Largest vignetting per mechanical part (%)"""
-    name: str
-    surface: int
-    clipped_max_pct: float
-    first_max_pct: float
-    bores: list[_MechBore]
-
-
-class _MechResultPart(TypedDict):
-    """Vignetting of a part per field and wavelength (%)"""
-    name: str
-    clipped_pct: float
-    first_pct: float
-
-
-class _MechResult(TypedDict):
-    """Vignetting per field and wavelength (field and wave from 1)"""
-    field: int
-    wave: int
-    rays: int
-    failed: int
-    failed_pct: float
-    optical_pct: float
-    passed_pct: float
-    state: list[int]
-    parts: list[_MechResultPart]
-
-
-class _MechFit(TypedDict):
-    """A placement check of mechanical parts (a note if error is False)"""
-    kind: str
-    error: bool
-    part: str
-    other: str | None
-    surface: int | None
-    value: float
-    message: str
-
-
-class _MechPupil(TypedDict):
-    """Pupil points of System.mech_check (normalized)"""
-    px: list[float]
-    py: list[float]
-
-
-class _MechCheck(TypedDict):
-    """Result of System.mech_check"""
-    pupil_rays: int
-    mech_clip: bool
-    pupil: _MechPupil
-    parts: list[_MechPart]
-    results: list[_MechResult]
-    fit: list[_MechFit]
 
 
 class _SolveRay(TypedDict):
@@ -608,24 +444,12 @@ class System:
     def aiming(self) -> str:
         """Ray aiming ("off", "paraxial", "real")"""
 
-    def analyze(self, name: str, threads: int | None = None, figure: bool = False, **settings: Any) -> Any:
-        """Run an analysis of the registry by name, with the same settings and results as the CLI subcommand of that name and serve's
-        analyze (lensbench.analyses() lists the names and settings). The settings are keyword arguments with the keys of the settings
-        (field and wave are numbers from 1, e.g. max_freq=100); omitted ones take the defaults of the analysis definition
-        (lensbench.defaults(name)). Analyses that read other configurations or the system file (interference, etc.) can't run here.
-        threads is the number of threads. Returns the result as a dict (lists, not NumPy arrays). With figure=True the dict also has
-        figure: the figure description that the GUI, the report and `--plot` draw (None if the analysis has none; draw it with
-        `lensbench.plot_figure`). Settings the figure needs (the wavefront map, the interference grid, ...) are added if omitted
-        """
+    def analyze(self, name: str, **kw: Any) -> dict[str, Any]:
+        """Deprecated (API 3.0): System.run(name, raw=True, ...), the same lists as before."""
 
     @staticmethod
-    def analyze_file(path: _StrPath, name: str, glass_dirs: Sequence[_StrPath] | None = None, lens_catalogs: Sequence[_StrPath] | None = None, threads: int | None = None, figure: bool = False, **settings: Any) -> Any:
-        """Run an analysis of the registry by name on a system file (.zmx, .json project, ...), with the same settings and results as
-        the CLI subcommand of that name. Unlike `System.analyze`, the analysis can read the rest of the file: for a project, nsc
-        builds its scene from all beams or beam splitter paths, and interference reads the other configurations. The settings are
-        keyword arguments with the keys of the settings (lensbench.defaults(name)). threads is the number of threads. Returns the
-        result as a dict (lists, not NumPy arrays). figure=True adds the figure description (as `System.analyze`)
-        """
+    def analyze_file(path: _StrPath, name: str, **kw: Any) -> dict[str, Any]:
+        """Deprecated (API 3.0): System.run_file(path, name, raw=True, ...), the same lists as before."""
 
     @staticmethod
     def beam_paths(path: _StrPath, glass_dirs: Sequence[_StrPath] | None = None, state: str | None = None, lens_catalogs: Sequence[_StrPath] | None = None) -> list[str]:
@@ -652,14 +476,40 @@ class System:
         `load(path, state=name)` or several with `load_beams`
         """
 
-    def cardinal(self, wave: int | None = None) -> _Cardinal:
-        """Cardinal points (like OpticStudio's Cardinal Points). wave is a wavelength number (from 1; primary wavelength if omitted).
+    def cardinal(self, wave: int | None = None, first: int | None = None, last: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Cardinal points: focal, principal, anti-principal, nodal and anti-nodal planes, and focal lengths
 
-        The paraxial system from surface 1 to the surface before the image (Y-Z plane). Object-space positions are from the vertex of surface 1 and image-space positions from the
-        vertex of the image surface, each along its local z [mm] (as in OpticStudio; with an odd number of mirrors n_image and f_image are negative).
-        `efl` is in air (the same as EFFL), `f_object` and `f_image` are focal lengths in the media (negative in object space).
-        `bfl` is from the last surface and `ffl` from surface 1 to the focus.
-        inf for an afocal system. Returns the values of the system after changes such as `set_param`.
+        Cardinal points (OpticStudio's Cardinal Points) of the paraxial system from surface first to surface last (Y-Z plane): the focal lengths in the media (negative in object space) and in air (EFFL), and the focal, principal, anti-principal, nodal and anti-nodal planes. Object-space points are measured from the vertex of surface first and image-space points from the vertex of surface last, each along its local z in lens units (with an odd number of mirrors the image-space index and focal length are negative, as in OpticStudio). Infinite for an afocal system
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            wave: Wavelength number (from 1; the primary wavelength if omitted)
+            first: First surface (from 1; 1 if omitted)
+            last: Last surface (the image surface if omitted). Image-space points are measured from its vertex
+
+        The same as System.run("cardinal", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def coating_curve(self, surface: str | None = None, vs: Literal["angle", "wavelength"] = "angle", wavelength: float | None = None, angle: float = 0.0, min_angle: float = 0.0, max_angle: float = 90.0, min_wavelength: float | None = None, max_wavelength: float | None = None, points: int = 91, reverse: bool = False, coatings: Sequence[str | PathLike[str]] = ..., *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Coating curves: reflectance, transmittance, absorption, diattenuation, phase and retardance of a surface versus angle or wavelength
+
+        Coating curves of one surface (OpticStudio's Reflection, Transmission, Absorption, Diattenuation, Phase and Retardance vs Angle and vs Wavelength): s, p and their average versus the incidence angle (in the medium the light comes from) at one wavelength, or versus the wavelength at one angle. The coefficients are those of the polarization ray trace (COATING.DAT layers, TABLE, ideal I.xx coatings, measured tables and models); the reflection of a refracting surface is the one ghost paths use. The phases are those of the thin-film characteristic matrix, referred to the outer face of the coating (as in OpticStudio's coating analyses; coatings whose layers are not known use the ray trace's). Absorption is 1 − R − T, diattenuation |Rs − Rp|/(Rs + Rp) and |Ts − Tp|/(Ts + Tp), retardance the phase of p minus the phase of s (plus 180° in reflection, the thin-film convention). On a mirror T is the light that enters the mirror, 1 − R. Points that can't be computed (outside a table or a model) are null with a warning
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            surface: Surface (number or comment; the first surface with a coating if omitted, else the first boundary)
+            vs: Horizontal axis: angle (incidence angle in the medium the light comes from) or wavelength
+            wavelength [µm]: Wavelength for vs angle (the primary wavelength if omitted)
+            angle [deg]: Incidence angle for vs wavelength
+            min_angle [deg]: Smallest incidence angle for vs angle
+            max_angle [deg]: Largest incidence angle for vs angle
+            min_wavelength [µm]: Shortest wavelength for vs wavelength (the shortest system wavelength if omitted)
+            max_wavelength [µm]: Longest wavelength for vs wavelength (the longest system wavelength if omitted)
+            points: Number of points on the horizontal axis
+            reverse: Light comes from the back (from the medium after the surface); not for mirrors
+            coatings: Measured coating tables (LBCT) and models (LBCM) (more than one allowed)
+
+        The same as System.run("coating-curve", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
     def config(self, k: int) -> System:
@@ -688,12 +538,65 @@ class System:
     def dispersion_warnings(self) -> list[str]:
         """Warnings for materials whose index is computed at wavelengths outside the valid range of the dispersion formula (LD of the AGF; the formula is extended)"""
 
+    def elements(self, reverse: Sequence[float] | None = None, out: str | PathLike[str] | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Lens mode: show the system split into lenses, mirrors, coordinate breaks, other surfaces and air spaces
+
+        Lens mode: show the system split into lenses, mirrors, coordinate breaks, other surfaces and air spaces. reverse flips lenses and out writes .zmx
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            reverse: Lens numbers to flip (from 1, comma-separated)
+            out: .zmx to write the rebuilt system to
+
+        The same as System.run("elements", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def encircled(self, field: int | None = None, wave: int | None = None, method: Literal["fft", "huygens", "geometric"] = "fft", shape: Literal["circle", "x", "y", "square"] = "circle", center: Literal["chief", "centroid", "vertex"] = "chief", max: float | None = None, points: int = 101, pupil: int | None = None, image: int | None = None, pixel: float | None = None, n: int = 128, airy: bool = False, diff_limit: bool = False, polarization: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Encircled energy: fraction of the light within a circle, strip or square against its size (diffraction or geometric). Polychromatic if wave is omitted
+
+        Encircled energy: fraction of the light within a circle, strip or square against its size. Polychromatic if wave is omitted. method fft and huygens count the diffraction PSF on the image surface (each grid cell spread evenly over its area; the light outside the grid counts in the total), geometric the image points of a pupil grid of rays (wavelengths by weight). Sizes are from the center chosen by center
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            method: Light distribution: fft (FFT diffraction PSF on the image surface), huygens (Huygens PSF) or geometric (image points of a pupil grid of rays)
+            shape: Region: circle (encircled; size is the radius), x or y (a strip |dx| or |dy| ≤ size, as OpticStudio's X Only and Y Only) or square (ensquared; size is the half width)
+            center: Center of the region: chief (the chief ray at the primary wavelength), centroid (of the light) or vertex (origin of the image surface)
+            max: Largest size [lens units; angle units in afocal image space]. If omitted: geometric, the farthest ray; fft and huygens, twice the size holding 90 % of the light, within the PSF grid
+            points: Number of sizes from 0 to max
+            pupil: fft and huygens: pupil grid side (automatic if omitted, as in psf)
+            image: fft and huygens: image grid side. If image and pixel are both omitted, the grid is chosen: first the default PSF (128, spacing 1 / (2 × cutoff)) to see the extent, then a grid 4 times finer (2 for huygens) that covers max (or twice the radius holding 95 % of the light; for the x and y strips and the line spread, also the extent of the PSF, since a strip runs across the whole grid), 128 to 1024 points (256 for huygens). If the default grid holds less than 98 % of the light (large aberrations), the extent comes from the geometric spot (1.2 times the radius holding 99 % plus the diffraction tail) and the grid keeps the default spacing (if that grid would need a pupil grid above 256 for huygens or 2048 for fft, the spot is far wider than the diffraction and that field counts the geometric spot instead, with a warning)
+            pixel: fft and huygens: image grid spacing [lens units] (1 / (2 × cutoff) if omitted and image is given)
+            n: geometric: side of the square pupil grid of rays (the cells inside the pupil; about 0.79 n² rays per wavelength)
+            airy: geometric: multiply by the diffraction limit (for each wavelength, the fraction of an Airy pattern in the same region, as OpticStudio's Multiply by Diffraction Limit)
+            diff_limit: Add the diffraction-limited curve as diff_limit: the FFT PSF of the same pupil without aberrations (the field's own pupil shape, vignetting, apodization and obscuration kept, OPD set to 0), centered on its chief ray
+            polarization: fft and huygens: include coating transmission and Fresnel losses in the pupil amplitude (as in psf)
+
+        The same as System.run("encircled", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def fiber_coupling(self, na_source: float, na_receiver: float | None = None, wave: int | None = None, source: tuple[float, float] = ..., receiver: tuple[float, float] = ..., grid: int = 101, na_max: float | None = None, pol: bool = False, clip_stop: bool = True) -> _FiberCoupling:
         """Coupling efficiency into a single-mode fiber (like OpticStudio's FICL). The source is the object point source (local [mm] on the object surface), the receiver the local point receiver on the image surface,
         both Gaussian modes with a far-field 1/e² NA (na_receiver defaults to na_source). Directions with sin θ ≤ na_max in object space (min(3·NA/n, 0.999) if omitted) are
         sampled on a grid × grid and the overlap integral is taken in the direction space of the receiver. dict: eta (coupling efficiency), system (fraction of the source power reaching the receiver), receiver (eta/system),
         phase_step (largest phase difference between neighboring grid points [rad]; a warning above π/2, increase grid). With pol=True also the polarized overlap with coatings jones ((2, 2) complex, [exit x/y, input x/y];
         the coupling of input polarization e is |jones @ e|²). With clip_stop=True (default) light passing outside the system stop (a circle of the stop radius without an aperture) counts as system loss (as FICL). Finite-object systems only
+        """
+
+    def field_curvature(self, wave: int | None = None, points: int = 21, axis: Literal["y", "x", "-y", "-x"] = "y", distortion: Literal["f-tan", "f-theta"] = "f-tan", *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Field curvature and distortion versus field (tangential and sagittal focus, distortion %)
+
+        Field curvature and distortion (OpticStudio's Field Curvature/Distortion): for points steps of the normalized field 0 to 1, the z of the tangential and sagittal focus of the rays near the chief ray measured from the image surface (the FCGT and FCGS operands), and the distortion of the real chief ray against the paraxial ideal height f tan θ (or f θ). Every wavelength if wave is omitted. Vignetting factors are not used, as in OpticStudio. In afocal image space the focus is in diopters (the inverse of the distance in meters along the chief ray, negative for a virtual focus before the image surface) and the distortion compares the direction tangents of the chief ray with the paraxial angular magnification, as in OpticStudio
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            wave: Wavelength number (from 1; every wavelength if omitted)
+            points: Number of field points (normalized field 0 to 1)
+            axis: Field direction (y, x, -y or -x)
+            distortion: Ideal image height of the distortion: f-tan (f tan θ) or f-theta (f θ, angle fields only)
+
+        The same as System.run("field-curvature", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
     @property
@@ -718,6 +621,36 @@ class System:
     @floating_clip.setter
     def floating_clip(self, value: bool) -> None: ...
 
+    def focal_shift(self, min: float | None = None, max: float | None = None, points: int = 41, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Chromatic focal shift versus wavelength (paraxial focus relative to the primary wavelength)
+
+        Chromatic focal shift (OpticStudio's Chromatic Focal Shift): for points wavelengths from min to max, the shift of the paraxial focus from the paraxial focus of the primary wavelength (the difference of the LONA zone 0 operand, as AXCL), with the diffraction-limited depth 4 λ (F/#)². In afocal image space the shift is in diopters (the difference of the inverse distances of the paraxial focus from the image surface in meters) and the depth is 0, as in OpticStudio
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            min: Shortest wavelength [µm] (the shortest system wavelength if omitted)
+            max: Longest wavelength [µm] (the longest system wavelength if omitted)
+            points: Number of wavelength points
+
+        The same as System.run("focal-shift", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def footprint(self, surface: int | None = None, field: int | None = None, wave: int | None = None, rays: int = 21, no_vignetting_factors: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Footprint diagram: where the beam of each field and wavelength crosses a surface, against its aperture
+
+        Footprint diagram (OpticStudio's Footprint Diagram): the local intersections on a surface of a grid of pupil rays for each field and wavelength, with the outline of the surface aperture, the largest radius and its fraction of the semi-diameter, the fraction of rays that reach the image unvignetted and the fraction clipped at this surface. Rays clipped before the surface are not drawn. The vignetting factors of the fields are used unless no_vignetting_factors
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            surface: Surface number (the stop surface if omitted)
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; every wavelength if omitted)
+            rays: Pupil ray grid (rays across the pupil diameter)
+            no_vignetting_factors: Ignore the vignetting factors of the fields (only the surface apertures clip the full pupil)
+
+        The same as System.run("footprint", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     @staticmethod
     def from_json(text: str, glass_dirs: Sequence[_StrPath] | None = None) -> System:
         """Make a system from the JSON string of a system file (the coatings paths are used as they are).
@@ -734,9 +667,64 @@ class System:
           fixed at their values and reported in warnings
         """
 
-    def geo_mtf(self, field: _Field, freqs: ArrayLike, wave: int | None = None, n: int = 128, diff_limit: bool = False, threads: int | None = None, axes: str = "field") -> _MtfResult:
-        """Geometric MTF: from the distribution of ray positions. n is a guide for the number of pupil quadrature points; diff_limit applies the diffraction-limited MTF.
-        The returned dict has the same form as mtf. axes is "field" (default; tangential along the field direction) or "pupil" (tangential along the pupil y, as in OpticStudio's FFT MTF); they differ only for fields with an x component.
+    def full_field_aberration(self, field: int = 1, wave: int | None = None, shape: Literal["rectangular", "elliptical"] = "elliptical", half_x: float | None = None, half_y: float | None = None, nx: int = 11, ny: int = 11, aberration: Literal["defocus", "astigmatism", "coma", "term"] = "defocus", term: int | None = None, display: Literal["absolute", "relative", "average"] = "absolute", terms: int = 37, n: int = 32, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Zernike aberration over a grid of fields [waves]
+
+        Full-field aberration (OpticStudio's Full-Field Aberration): the Zernike Standard fit of the wavefront (as zernike) at an nx × ny grid of fields centered on field, and the defocus (Z4), the astigmatism (Z5, Z6) or coma (Z7, Z8) magnitude and angle, or one term. Points outside the grid shape or the field normalization are null
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number the grid is centered on (from 1)
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            shape: Grid shape: elliptical (points outside the ellipse of the half widths are not computed) or rectangular
+            half_x: Half width of the grid in x [field units]. The largest |x| of the fields if omitted
+            half_y: Half width of the grid in y [field units]. The largest |y| of the fields if omitted
+            nx: Number of field points in x
+            ny: Number of field points in y
+            aberration: Aberration: defocus (Z4), astigmatism (Z5, Z6), coma (Z7, Z8) or term
+            term: Zernike Standard term for aberration term
+            display: absolute, relative (minus the average over the points) or average
+            terms: Number of Zernike Standard terms of the fit
+            n: Pupil grid side of the fit
+            subaperture: Subaperture [Sx, Sy, Sr] of each fit (as zernike)
+            vertex: Reference the OPD to the image surface vertex (as zernike)
+            surface: Surface to evaluate at (as zernike; the image if omitted)
+
+        The same as System.run("full-field-aberration", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def gaussian_beam(self, wave: int | None = None, waist: float = 0.5, surf1_to_waist: float = 0.0, m2: float = 1.0, orientation: Literal["y", "x"] = "y", *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Paraxial Gaussian beam: beam size, waist, waist position, wavefront radius, divergence and Rayleigh range after each surface
+
+        Paraxial Gaussian beam (OpticStudio's Paraxial Gaussian Beam): the input beam given by the waist radius of its embedded Gaussian, the distance from surface 1 to the waist and M² is carried through the paraxial ABCD matrix of the system (from two paraxial rays), and for the space after each surface it reports the 1/e² beam radius at the vertex, the waist radius, the distance from the waist to the vertex (negative if the waist is downstream), the wavefront radius, the far-field half-angle divergence and the Rayleigh range in that medium, for the embedded Gaussian and for the mixed-mode beam (√M² times the radius and waist; divergence atan(√M² w₀ / z_R), √M² times at small angles). The position and the radius are signed along the local z of the surface (reversed after an odd number of mirrors, as in OpticStudio). The beam radius along the axis is in profile
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            wave: Wavelength number (from 1; the primary wavelength if omitted)
+            waist: Waist radius of the embedded Gaussian beam (1/e² intensity, in object space; the mixed-mode beam is √M² times larger)
+            surf1_to_waist: Distance from surface 1 to the waist (positive if the waist is after surface 1)
+            m2: M² factor of the beam (1 for a pure Gaussian)
+            orientation: Cross section to trace (y or x)
+
+        The same as System.run("gaussian-beam", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def geo_mtf(self, field: int | None = None, wave: int | None = None, freqs: Sequence[float] | None = None, max_freq: float | None = None, freq_steps: int = 20, n: int = 128, diff_limit: bool = False, axes: Literal["field", "pupil"] = "field", polarization: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Geometric MTF (from the distribution of ray positions). Polychromatic if wave is omitted
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            freqs: Frequencies [cycles/mm; cycles per angle unit in afocal image space]. If omitted, freq_steps equal steps from 0 to the limit (max_freq, 0.95 times the cutoff by default)
+            max_freq: Upper limit when frequencies are omitted. 0.95 times the cutoff if omitted
+            freq_steps: Number of steps when frequencies are omitted (equal steps from 0 to the limit; steps + 1 points)
+            n: Approximate number of pupil quadrature points (about n² points)
+            diff_limit: Multiply by the diffraction-limited MTF
+            axes: Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
+            polarization: Weight the rays by the coating transmission and Fresnel losses (with the system's input polarization, unpolarized by default, and coatings; like OpticStudio's Use Polarization): each ray by its transmitted intensity and each wavelength by its transmitted fraction
+
+        The same as System.run("geo-mtf", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
     def get_param(self, spec: str) -> float:
@@ -755,21 +743,44 @@ class System:
     def ghost_pairs(self, first: int = 1, last: int | None = None) -> list[tuple[int, int]]:
         """Pairs of double reflections [(a, b), ...] (a > b, a reflects first). Surfaces first..=last (1 to the image surface if omitted; the image surface only with a coating)"""
 
+    def grid_distortion(self, wave: int | None = None, grid: int = 9, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Grid distortion: real chief ray image points of a square grid of fields against the paraxial ideal grid
+
+        Grid distortion (OpticStudio's Grid Distortion): for a grid × grid square inscribed in the circle of the largest field (evenly spaced in tan θ for angle fields), the real chief ray image point and the ideal point from the paraxial magnification, with the distortion % (the DISG operand against the axis). In afocal image space the points are the direction tangents (l/n, m/n) of the image space ray and the ideal points come from the paraxial angular magnification, as in OpticStudio. Needs a rotationally symmetric system
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            wave: Wavelength number (from 1; the primary wavelength if omitted)
+            grid: Grid size (points on a side of the square of normalized fields -1 to 1)
+
+        The same as System.run("grid-distortion", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     @property
     def hash(self) -> str:
         """The hash of the system ("sha256:…", the same as the system file). Stamp it on analysis results to check later that the system is the same"""
 
-    def huygens_mtf(self, field: _Field, freqs: ArrayLike, wave: int | None = None, pupil: int | None = None, image: int = 128, pixel: float | None = None, threads: int | None = None, axes: str = "field", exact: bool = False, device: str = "auto") -> _MtfResult:
-        """Huygens MTF: Fourier transform of the Huygens PSF (frequencies on the image surface). The returned dict has the same form as mtf, plus device as in huygens_psf.
-        axes is "field" (default; tangential along the field direction) or "pupil" (tangential along the pupil y, as in OpticStudio's FFT MTF); they differ only for fields with an x component.
-        exact=True uses the exact sum of huygens_psf (several times slower); device is as in huygens_psf.
-        """
+    def huygens_mtf(self, field: int | None = None, wave: int | None = None, freqs: Sequence[float] | None = None, max_freq: float | None = None, freq_steps: int = 20, pupil: int | None = None, image: int = 128, pixel: float | None = None, exact: bool = False, device: Literal["auto", "cpu", "gpu"] = "auto", polarization: bool = False, axes: Literal["field", "pupil"] = "field", part: Literal["modulus", "real", "imaginary", "phase", "square"] = "modulus", phase_unit: Literal["deg", "rad"] = "deg", *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Huygens MTF (Fourier transform of the Huygens PSF, frequencies on the image surface). Polychromatic if wave is omitted. The output has the same form as mtf
 
-    def huygens_psf(self, field: _Field, wave: int | None = None, pupil: int | None = None, image: int = 128, pixel: float | None = None, threads: int | None = None, exact: bool = False, device: str = "auto") -> _PsfResult:
-        """Huygens PSF: sums the secondary waves from each point of the reference sphere of the exit pupil on the image surface (for tilted image surfaces and strongly aberrated systems).
-        The returned dict has the same form as psf, plus device (where the sum was computed: "cpu", or "gpu: " and the adapter name); x and y are local image surface coordinates relative to center (axes are x̂, ŷ)
-        By default each pupil sample's phase and amplitude are approximated by a quadratic over small blocks of the image grid (the block size is chosen so that the phase differs from the exact value by at most 1e-6 rad, checked on the corner and center blocks of the grid; the intensity typically agrees with the exact sum to 1e-7 of the unaberrated peak); exact=True sums every sample exactly at every image point (several times slower).
-        device is where the sum is computed when exact is False: "auto" (default; a GPU if one is present, otherwise the CPU), "cpu", or "gpu" (the GPU path even on a software adapter; falls back to the CPU with a warning). The GPU sums in single precision (the intensity agrees with the exact sum to about 5e-7 of the unaberrated peak).
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            freqs: Frequencies [cycles/mm]. If omitted, freq_steps equal steps from 0 to the limit (max_freq, 0.95 times the cutoff by default)
+            max_freq: Upper limit when frequencies are omitted [cycles/mm]. 0.95 times the cutoff if omitted
+            freq_steps: Number of steps when frequencies are omitted (equal steps from 0 to the limit; steps + 1 points)
+            pupil: Pupil grid side (automatic if omitted: large enough that neighboring samples differ by π/2 or less in phase)
+            image: Image grid side (up to twice the pupil grid at the default spacing). If it doesn't cover the PSF, the low-frequency MTF drops
+            pixel: Image grid spacing [mm] (1 / (2 × cutoff) if omitted)
+            exact: Sum every pupil sample exactly at every image point (several times slower). By default each pupil sample's phase and amplitude are approximated by a quadratic over small blocks of the image grid; the block size is chosen so that the phase differs from the exact value by at most 1e-6 rad, checked on the corner and center blocks of the grid (the intensity typically agrees with the exact sum to 1e-7 of the unaberrated peak)
+            device: Where to compute the Huygens sum: auto (default; a GPU if one is present, otherwise the CPU), cpu, or gpu (use the GPU path even on a software adapter; falls back to the CPU with a warning). The GPU sums in single precision (the intensity agrees with the exact sum to about 5e-7 of the unaberrated peak). Not used with exact
+            polarization: Include coating transmission and Fresnel losses in the pupil amplitude (with the system's input polarization, unpolarized by default, and coatings; like OpticStudio's Use Polarization). The system's pupil apodization is always included
+            axes: Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
+            part: Value: modulus (MTF, default), real, imaginary or phase of the OTF of the Huygens PSF (OpticStudio's Huygens MTF type). The phase is relative to the chief ray image point of the primary wavelength (the center of the image grid)
+            phase_unit: Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
+
+        The same as System.run("huygens-mtf", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
     def hxhy(self, i: int) -> tuple[float, float]:
@@ -794,9 +805,86 @@ class System:
     def infinite(self) -> bool:
         """Whether the object is at infinity"""
 
+    def info(self, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """System data (EFL, F-number, pupils, etc.)
+
+        The same as System.run("info", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def insert_surface(self, at: int, **kw: Any) -> None:
         """Insert a surface before surface at (at is 1 to the image surface). Values as keywords (the names of surface(): type material r t and so on).
         The medium after the inserted surface is its material (air if omitted)
+        """
+
+    def interference(self, beam1: str = "1", beam2: str = "2", mode: Literal["pupil", "detector"] = "pupil", field: int = 1, wave: int | None = None, n: int = 64, scale: float = 1.0, xtilt: float = 0.0, ytilt: float = 0.0, pupil: int = 65, npx: int = 256, center: Sequence[float] | None = None, width: float | None = None, sample_power: float = 1.0, reference_power: float = 1.0, delay: float = 0.0, polarized: bool = False, sample_input: str = "x", reference_input: str = "x", quantity: Literal["intensity", "delta", "opd", "visibility", "sample", "reference"] = "intensity", out: str | PathLike[str] | None = None, float: bool = False, grid: bool = False, beams: str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Monochromatic interferogram: overlay the light of two configurations or states
+
+        Monochromatic interferogram: overlay the light of two configurations (.zmx) or states (project file). mode pupil is on the pupil (like OpticStudio's Interferogram: Δ = scale·(W1 − W2) + (xtilt·px + ytilt·py)/2, I = (1 + cos 2πΔ)/2), detector is on the image surface (rays interpolated to pixels and fields summed). The out extension gives csv (grid, row = +y), json (summary and grid), tif (16 bit; 32-bit float with float) or png (16 bit)
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            beam1: Beam 1 (sample): a configuration number (from 1) for .zmx, a state or beam name for a project file
+            beam2: Beam 2 (reference): the same; 0 or ref for the reference sphere (mode pupil only)
+            mode: On the pupil or on the image surface
+            field: Field number (from 1)
+            wave: Wavelength number (from 1; the primary wavelength if omitted)
+            n: Pupil: grid side (an even number 4 or more)
+            scale: Pupil: factor on the OPD difference (2 for a double pass)
+            xtilt: Pupil: number of x tilt fringes (per pupil diameter)
+            ytilt: Pupil: number of y tilt fringes (per pupil diameter)
+            pupil: Image: side of the pupil ray grid
+            npx: Image: number of pixels (on a side)
+            center [mm]: Image: center x,y of the area (the center of the area reached by both beams if omitted)
+            width [mm]: Image: side of the area (covers the area reached by both beams if omitted)
+            sample_power: Image: factor on the sample intensity
+            reference_power: Image: factor on the reference intensity
+            delay [mm]: Image: optical path added to the reference path
+            polarized: Image: overlay the fields of a polarization trace (input polarizations sample_input and reference_input; coatings from the system's coating files)
+            sample_input: Image: input polarization of the sample (x, y, 45, rcp, lcp, etc.)
+            reference_input: Image: input polarization of the reference
+            quantity: Quantity to write: intensity or delta on the pupil; intensity, opd, visibility, sample or reference on the image
+            out: File to write (csv, json, tif or png)
+            float: Write tif as 32-bit float
+            grid: Also include the grid in the result (grid, index j·nx + i, row j along +y (j = 0 at the bottom), null for pixels without data)
+            beams: Image: overlay these beams of a project instead of beam1 and beam2 (names separated by commas, or all for the beams not marked off). Each beam has power 1; polarized uses sample_input for all
+
+        The same as System.run("interference", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def lateral_color(self, points: int = 21, axis: Literal["y", "x", "-y", "-x"] = "y", *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Lateral color versus field (real chief ray height of each wavelength minus the primary wavelength)
+
+        Lateral color (OpticStudio's Lateral Color): for points steps of the normalized field 0 to 1, the difference of the real chief ray image height (the component along the field direction) of each wavelength from the primary wavelength, with the Airy radius of the primary wavelength. In afocal image space the values are direction angles
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            points: Number of field points (normalized field 0 to 1)
+            axis: Field direction (y, x, -y or -x)
+
+        The same as System.run("lateral-color", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def line_spread(self, field: int | None = None, wave: int | None = None, method: Literal["fft", "huygens", "geometric"] = "fft", center: Literal["chief", "centroid", "vertex"] = "chief", max: float | None = None, points: int = 101, pupil: int | None = None, image: int | None = None, pixel: float | None = None, n: int = 128, polarization: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Line spread and edge spread functions in x and y (diffraction or geometric). Polychromatic if wave is omitted
+
+        Line spread and edge spread functions in x and y. Polychromatic if wave is omitted. The line spread in x is the light integrated over y as a density in x (integral 1 over the total light); the edge spread is the fraction of the light on the −x side of each position. method fft and huygens use the diffraction PSF on the image surface (the light outside the grid counts half on each side of the edge spread), geometric the image points of a pupil grid of rays (the line spread counts rays in bins between the positions)
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            method: Light distribution: fft (FFT diffraction PSF on the image surface), huygens (Huygens PSF) or geometric (image points of a pupil grid of rays)
+            center: Origin of the positions: chief (the chief ray at the primary wavelength), centroid (of the light) or vertex (origin of the image surface)
+            max: Positions from −max to +max [lens units; angle units in afocal image space]. If omitted: geometric, the farthest ray; fft and huygens, twice the half width of the strip holding 90 % of the light (the larger of x and y), within the PSF grid
+            points: Number of positions from −max to +max
+            pupil: fft and huygens: pupil grid side (automatic if omitted, as in psf)
+            image: fft and huygens: image grid side. If image and pixel are both omitted, the grid is chosen: first the default PSF (128, spacing 1 / (2 × cutoff)) to see the extent, then a grid 4 times finer (2 for huygens) that covers max (or twice the radius holding 95 % of the light; for the x and y strips and the line spread, also the extent of the PSF, since a strip runs across the whole grid), 128 to 1024 points (256 for huygens). If the default grid holds less than 98 % of the light (large aberrations), the extent comes from the geometric spot (1.2 times the radius holding 99 % plus the diffraction tail) and the grid keeps the default spacing (if that grid would need a pupil grid above 256 for huygens or 2048 for fft, the spot is far wider than the diffraction and that field counts the geometric spot instead, with a warning)
+            pixel: fft and huygens: image grid spacing [lens units] (1 / (2 × cutoff) if omitted and image is given)
+            n: geometric: side of the square pupil grid of rays (the cells inside the pupil; about 0.79 n² rays per wavelength)
+            polarization: fft and huygens: include coating transmission and Fresnel losses in the pupil amplitude (as in psf)
+
+        The same as System.run("line-spread", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
     @staticmethod
@@ -830,6 +918,19 @@ class System:
         `trace_many(..., object=point)` on the same object point and pupil grid
         """
 
+    def longitudinal(self, wave: int | None = None, points: int = 21, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Longitudinal aberration versus pupil height (where on-axis rays cross the axis)
+
+        Longitudinal aberration (OpticStudio's Longitudinal Aberration): for points zones of the normalized pupil height 0 to 1, the distance from the image surface vertex to where the on-axis ray crosses the optical axis (the LONA operand; zone 0 is the paraxial marginal ray). Every wavelength if wave is omitted. In afocal image space the value is in diopters (the inverse of that distance in meters, 0 for rays leaving parallel to the axis), the same convention as focal-shift and field-curvature
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            wave: Wavelength number (from 1; every wavelength if omitted)
+            points: Number of pupil zones (normalized pupil height 0 to 1; zone 0 is paraxial)
+
+        The same as System.run("longitudinal", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def macro_warnings(self) -> list[str]:
         """ZPL Macro Solves fixed at their saved values without solving (no macro, unsupported commands and so on), with the reasons"""
 
@@ -840,18 +941,18 @@ class System:
         (the TCE column of the surface). Returns (system, warnings)
         """
 
-    def mech_check(self, fields: Sequence[int] | None = None, waves: Sequence[int] | None = None, grid: int = 21) -> _MechCheck:
-        """Vignetting by the mechanical parts (mechanics of the project). The same as the CLI's `mech-check`.
+    def mech_check(self, fields: Sequence[float] | None = None, waves: Sequence[float] | None = None, grid: int = 21, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Mechanical part vignetting: fraction of rays outside the part bores
 
-        Traces the rays inside the unit circle of a square pupil grid (grid rays on a side) for each field in fields and wavelength in waves (both from 1; all if omitted)
-        and counts the fraction [%] that leaves the bores of the parts. Returns a dict:
-        `pupil_rays` (rays per field and wavelength), `mech_clip` (whether the other analyses also vignette at the parts), `pupil` (px, py: the pupil
-        points), `parts` (name, surface, clipped_max_pct, first_max_pct and bores of each part), `results` (field, wave, rays, failed, failed_pct,
-        optical_pct, passed_pct, state and parts=[{name, clipped_pct, first_pct}] per field and wavelength; state gives per pupil point 0 passes,
-        -1 aperture, -2 stopped, k >= 1 first cut by part k). clipped counts the rays that leave a part's bore (also those cut earlier),
-        first the rays first cut by that part in the order the light passes, optical the rays cut by an aperture of the system before the parts.
-        `fit` checks the placement: a list of dicts of kind (collision, protrude, loose, overlap, rod, rod_mismatch), error,
-        part, other, surface, value [mm] and message.
+        Vignetting by mechanical parts (the project's mechanics): trace the rays of the pupil grid and give the fraction outside the part bores (tube inner diameter, clear aperture of cage plates and mounts) per part, field and wavelength. Per field and wavelength, passed + optical + failed + the first clip of each part add up to 100 %. Each row's state gives the result per pupil point (pupil.px, pupil.py): 0 passes, -1 aperture, -2 stopped, k >= 1 first clipped by part k
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            fields: Field numbers (from 1, comma-separated; all fields if omitted)
+            waves: Wavelength numbers (from 1, comma-separated; all wavelengths if omitted)
+            grid: Rays on a side of the pupil grid (points inside the unit circle are used)
+
+        The same as System.run("mech-check", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
     @property
@@ -869,33 +970,147 @@ class System:
         (terms of the default merit, then terms in order), each multiplied by the square root of its weight
         """
 
-    def mtf(self, field: _Field, freqs: ArrayLike, wave: int | None = None, n: int | None = None, threads: int | None = None, method: str = "auto", each_wave: bool = False, axes: str = "field") -> _MtfResult:
-        """Diffraction MTF (the same as the CLI's mtf). field is a number (from 1) or a normalized field (hx, hy), wave a wavelength number (polychromatic
-        if omitted), n a guide for the number of quadrature points of the pupil overlap (automatic if omitted). method is "auto" (default; "interp", or "fft" when n is omitted,
-        the quadrature has more than 1024 points and there are 8 or more frequencies), "interp" (interpolated quadrature), "fft" (autocorrelation of the pupil function by FFT, all frequencies at once;
-        fast with many frequencies, about 1e-4 from the quadrature) or "direct" (for checking).
-        Returned dict: freqs, tangential, sagittal (numpy), cutoff (tangential and sagittal cutoff frequencies [cycles/mm] at the calculated wavelength; the primary wavelength for polychromatic).
-        each_wave=True also returns waves (a list of dicts per wavelength, faster than computing them separately) besides the polychromatic one (can't be used with wave).
-        axes is "field" (default; tangential along the field direction) or "pupil" (tangential along the pupil y, as in OpticStudio's FFT MTF); they differ only for fields with an x component.
+    def mtf(self, field: int | None = None, wave: int | None = None, freqs: Sequence[float] | None = None, max_freq: float | None = None, freq_steps: int = 20, n: int | None = None, method: Literal["auto", "interp", "direct", "fft"] = "auto", each_wave: bool = False, polarization: bool = False, axes: Literal["field", "pupil"] = "field", part: Literal["modulus", "real", "imaginary", "phase", "square"] = "modulus", phase_unit: Literal["deg", "rad"] = "deg", show_diff_limit: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Diffraction MTF (modulation, tangential and sagittal). Polychromatic if wave is omitted
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            freqs: Frequencies [cycles/mm; cycles per angle unit in afocal image space]. If omitted, freq_steps equal steps from 0 to the limit (max_freq, 0.95 times the cutoff by default)
+            max_freq: Upper limit when frequencies are omitted [cycles/mm; cycles per angle unit in afocal image space]. 0.95 times the cutoff if omitted
+            freq_steps: Number of steps when frequencies are omitted (equal steps from 0 to the limit; steps + 1 points)
+            n: Approximate number of quadrature points for the pupil overlap (about n² points). Chosen automatically from the OPD slope if omitted
+            method: Method: auto, interp, direct or fft
+            each_wave: Also output the MTF of each wavelength besides the polychromatic one ("waves"; faster than separate runs because the per-wavelength computation is reused). Can't be used with wave
+            polarization: Include coating transmission and Fresnel losses in the pupil amplitude (with the system's input polarization, unpolarized by default, and coatings; like OpticStudio's Use Polarization). The system's pupil apodization is always included
+            axes: Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
+            part: Value: modulus (MTF, default), real, imaginary or phase of the OTF (OpticStudio's MTF type). The phase is relative to the chief ray image point of each wavelength. square: the square-wave MTF (response to a bar target, from the series 4/π Σ (−1)^((k−1)/2) MTF(k f)/k over odd k up to the cutoff, as in OpticStudio's Square Wave type)
+            phase_unit: Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
+            show_diff_limit: Also output the diffraction-limited MTF ("diffraction_limit": an aberration-free circular pupil with the on-axis cutoff of each wavelength, weighted by the wavelength weights when polychromatic; the square-wave MTF of it with part square), as OpticStudio's Show Diffraction Limit. Only with part modulus or square
+
+        The same as System.run("mtf", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def mtf_field(self, freqs: ArrayLike, h: ArrayLike, axis: str = "y", wave: int | None = None, n: int | None = None, threads: int | None = None, axes: str = "field") -> _FieldMtf:
-        """Field MTF: the diffraction MTF for each normalized field h (0 to 1, in the direction axis "y" or "x").
-        tangential and sagittal are (frequency, h) arrays, field_value the field values (system units).
-        axes is "field" (default; tangential along the field direction) or "pupil" (tangential along the pupil y, as in OpticStudio's FFT MTF); they differ only for fields with an x component.
+    def mtf_field(self, wave: int | None = None, freqs: Sequence[float] = ..., points: int = 11, axis: Literal["y", "x", "-y", "-x"] = "y", method: Literal["fft", "huygens", "geometric"] = "fft", n: int | None = None, diff_limit: bool = False, pupil: int | None = None, image: int = 128, pixel: float | None = None, axes: Literal["field", "pupil"] = "field", polarization: bool = False, part: Literal["modulus", "real", "imaginary", "phase", "square"] = "modulus", phase_unit: Literal["deg", "rad"] = "deg", *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Field MTF (diffraction, Huygens or geometric MTF at points steps of the normalized field 0 to 1). Polychromatic if wave is omitted
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            freqs: Frequency [cycles/mm; cycles per angle unit in afocal image space] (required)
+            points: Number of field points (normalized field 0 to 1)
+            axis: Field direction (y, x, -y or -x)
+            method: How the MTF at each point is computed: fft (default; the diffraction MTF of mtf), huygens (the Huygens MTF of huygens-mtf) or geometric (the geometric MTF of geo-mtf)
+            n: Approximate number of quadrature points: fft, for the pupil overlap (as in mtf; automatic if omitted); geometric, for the pupil (about n² points; 128 if omitted)
+            diff_limit: geometric: multiply by the diffraction-limited MTF (as in geo-mtf)
+            pupil: huygens: pupil grid side (automatic if omitted, as in huygens-mtf)
+            image: huygens: image grid side (as in huygens-mtf)
+            pixel: huygens: image grid spacing [mm] (1 / (2 × cutoff) if omitted)
+            axes: Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
+            polarization: Include coating transmission and Fresnel losses (as in mtf, huygens-mtf and geo-mtf for each method)
+            part: fft: value: modulus (MTF, default), real, imaginary or phase of the OTF (as in mtf)
+            phase_unit: Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
+
+        The same as System.run("mtf-field", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def mtf_focus(self, field: _Field, freqs: ArrayLike, dz: ArrayLike, wave: int | None = None, n: int | None = None, threads: int | None = None, axes: str = "field") -> _ThroughFocusMtf:
-        """Through-focus MTF: the diffraction MTF with the image surface shifted by dz [lens units] (changes the thickness before the image surface;
-        thickness solves are not solved again). tangential and sagittal are (frequency, dz) arrays. Points that can't be calculated are NaN, with
-        the reasons in warnings. axes is "field" (default; tangential along the field direction) or "pupil" (tangential along the pupil y, as in OpticStudio's FFT MTF); they differ only for fields with an x component.
+    def mtf_focus(self, field: int | None = None, wave: int | None = None, freqs: Sequence[float] = ..., range: float = 0.1, points: int = 11, method: Literal["fft", "huygens", "geometric"] = "fft", n: int | None = None, diff_limit: bool = False, pupil: int | None = None, image: int = 128, pixel: float | None = None, axes: Literal["field", "pupil"] = "field", polarization: bool = False, part: Literal["modulus", "real", "imaginary", "phase", "square"] = "modulus", phase_unit: Literal["deg", "rad"] = "deg", *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Through-focus MTF (diffraction, Huygens or geometric MTF with the image shifted over ±range in points steps). Polychromatic if wave is omitted
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            freqs: Frequency [cycles/mm; cycles per angle unit in afocal image space] (required)
+            range: Image shift range ±range [lens units]
+            points: Number of shift points (from −range to +range)
+            method: How the MTF at each point is computed: fft (default; the diffraction MTF of mtf), huygens (the Huygens MTF of huygens-mtf) or geometric (the geometric MTF of geo-mtf)
+            n: Approximate number of quadrature points: fft, for the pupil overlap (as in mtf; automatic if omitted); geometric, for the pupil (about n² points; 128 if omitted)
+            diff_limit: geometric: multiply by the diffraction-limited MTF (as in geo-mtf)
+            pupil: huygens: pupil grid side (automatic if omitted, as in huygens-mtf)
+            image: huygens: image grid side (as in huygens-mtf)
+            pixel: huygens: image grid spacing [mm] (1 / (2 × cutoff) if omitted)
+            axes: Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
+            polarization: Include coating transmission and Fresnel losses (as in mtf, huygens-mtf and geo-mtf for each method)
+            part: fft: value: modulus (MTF, default), real, imaginary or phase of the OTF (as in mtf)
+            phase_unit: Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
+
+        The same as System.run("mtf-focus", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def mtf_map(self, wave: int | None = None, freqs: Sequence[float] = ..., nx: int = 11, ny: int = 11, width_x: float | None = None, width_y: float | None = None, method: Literal["fft", "huygens", "geometric"] = "fft", n: int | None = None, diff_limit: bool = False, pupil: int | None = None, image: int = 128, pixel: float | None = None, axes: Literal["field", "pupil"] = "field", polarization: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """MTF map: diffraction, Huygens or geometric MTF on an nx × ny grid of fields (field values centered on 0). Polychromatic if wave is omitted
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            freqs: Frequency [cycles/mm; cycles per angle unit in afocal image space] (required)
+            nx: Number of field points in x
+            ny: Number of field points in y
+            width_x: Full width of the field grid in x [field units, degrees or lens units], centered on 0. 0.7 times the largest radial field if omitted (as OpticStudio's MTF Map)
+            width_y: Full width of the field grid in y [field units]. Same as width_x if omitted
+            method: How the MTF at each point is computed: fft (default; the diffraction MTF of mtf), huygens (the Huygens MTF of huygens-mtf) or geometric (the geometric MTF of geo-mtf)
+            n: Approximate number of quadrature points: fft, for the pupil overlap (as in mtf; automatic if omitted); geometric, for the pupil (about n² points; 128 if omitted)
+            diff_limit: geometric: multiply by the diffraction-limited MTF (as in geo-mtf)
+            pupil: huygens: pupil grid side (automatic if omitted, as in huygens-mtf)
+            image: huygens: image grid side (as in huygens-mtf)
+            pixel: huygens: image grid spacing [mm] (1 / (2 × cutoff) if omitted)
+            axes: Tangential and sagittal directions: field (default; tangential along the field direction, the physical tangential plane) or pupil (tangential along the pupil y and sagittal along x, as in OpticStudio's FFT MTF). They differ only for fields with an x component
+            polarization: Include coating transmission and Fresnel losses (as in mtf, huygens-mtf and geo-mtf for each method)
+
+        The same as System.run("mtf-map", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
     @property
     def name(self) -> str: ...
 
+    def nsc(self, field: int | None = None, wave: int | None = None, grid: int = 21, power: float = 1.0, polarization: Literal["unpolarized", "x", "y"] = "unpolarized", split: Literal["auto", "deterministic", "monte-carlo"] = "auto", seed: int = 1, threshold: float = 1e-06, max_events: int | None = None, half: Sequence[float] | None = None, pixels: int = 64, reflections: Sequence[float] | None = None, paths: int = 20, scatter_rays: int = 1, layout_rays: int = 0, sequential: bool = False, out: str | PathLike[str] | None = None, coatings: Sequence[str | PathLike[str]] = ..., finishes: str | PathLike[str] | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Non-sequential trace: detector irradiance and power by ray path (reflections, ghosts)
+
+        Non-sequential ray trace in the scene of the objects of the system (lenses closed by their edges, mirrors, stops, mechanical parts and the image surface as a detector; for a project, the objects of all beams or beam splitter paths): the next surface is the nearest one, and the rays split into reflected and transmitted rays at each boundary (Fresnel with coatings, polarization, glass absorption). Surfaces, lens edges and mechanical parts can scatter (Lambert, Gauss, ABg) and opaque ones can reflect, by the finishes of the project or of the finishes file. The source is the pupil ray grid of each field with the total power shared equally. Returns the detector irradiance [W/mm²], the table of ray paths (events in order) by detected power with the irradiance of each path, the energy budget and the detected branches of some source rays to draw on the layout
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number of the source (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; the primary wavelength if omitted)
+            grid: Side of the pupil ray grid of the source for each field
+            power: Total source power [W] (shared equally by the source rays)
+            polarization: Source polarization
+            split: Ray splitting at boundaries: deterministic (follow both the reflected and the transmitted rays), monte-carlo (choose one by the power ratio) or auto (deterministic unless a sample of the source rays shows that the branches would be too many, as in systems with many surfaces)
+            seed: Random seed (monte-carlo, and scatter directions)
+            threshold: Branches weaker than this fraction of their source ray are dropped (deterministic) or go to Russian roulette (monte-carlo)
+            max_events: Maximum number of events of a ray (if omitted, 10 per face of the scene and at least 256: a ray that crosses many surfaces back and forth needs more events)
+            half: Half widths of the detector rectangle [mm] (x, y; one value for a square; the image semi-diameter if omitted)
+            pixels: Pixels on a side of the detector
+            reflections: Count in the detector image only the paths with this number of reflections (one value, or the least and the most)
+            paths: Rows of the path table (largest power first)
+            scatter_rays: Scattered rays made at each scattering event (deterministic split; monte-carlo scatters one ray)
+            layout_rays: Source rays traced again to draw their detected branches on the layout (0 for none)
+            sequential: Find the sequential system of each row of the path table: a system of the scene (beam, beam splitter path), a ghost (reflected at surfaces a and b) or a beam to add to the project (beam splitter path and turns at lens surfaces)
+            out: Folder to write the ghost systems of the rows to (ghost_a_b.zmx; with sequential)
+            coatings: Measured coating tables (LBCT) and models (LBCM) (more than one allowed)
+            finishes: Surface finishes file (JSON list of scatter and reflectance of surfaces, lens edges and mechanical parts by system surface number; added to those of the project)
+
+        The same as System.run("nsc", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def object_of(self, field: _Field) -> list[float]:
         """The object of a field (number or (hx, hy)): an object point (x, y) [mm] for a finite object, a direction (l, m, n) at infinity"""
+
+    def opd_fan(self, field: int | None = None, wave: int | None = None, rays: int = 20, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """OPD fans: optical path difference [waves] versus pupil coordinate (tangential and sagittal)
+
+        OPD fans (OpticStudio's OPD Fan): for each field and wavelength, the optical path difference in waves along the pupil y axis (tangential) and x axis (sagittal). The reference sphere is centered on the chief ray of the primary wavelength and the path is referenced to the chief ray of each wavelength (the OPDC operand). Vignetted rays are null
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; every wavelength if omitted)
+            rays: Number of rays on each side of the pupil center (2 rays + 1 points from -1 to 1, as OpticStudio's Number of Rays)
+
+        The same as System.run("opd-fan", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
 
     def optimize(self, vars: Sequence[str | tuple[str, float, float]], merit: str | None = ..., reference: str = "centroid", rings: int = 3, iters: int = 50, jac: str = "auto", threads: int | None = None, terms: Any = None, qr: bool = False, gtol: float = 0.0, active_set: bool = False, stopped_as_vignetted: bool = False, starts: int = 0, seed: int = 1, keep: int = 5, spread: float = 0.5, hammer: Any = None, glass: Any = None, best_asphere: Any = None) -> _OptimizeResult:
         """Return the system optimized by damped least squares (DLS) (the original system is not changed). vars is a list of variables, each "7.t" or
@@ -942,23 +1157,248 @@ class System:
     def pickups(self) -> list[_Pickup]:
         """Pickups: dicts of dst, src, what (c t k p1… before0–4 after0–4 and so on), scale and offset, with src_what when the source quantity differs from what"""
 
+    def pol_phase(self, field: int = 1, wave: int | None = None, points: int = 200, jx: float = 0.0, jy: float = 1.0, phase_x: float = 0.0, phase_y: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Polarization phase aberration: phase of Ex and Ey at the image across the pupil fans, relative to the chief ray
+
+        Polarization-induced phase aberration (OpticStudio's Phase Aberration): the phase of the x and y components of the electric field at the image (local coordinates; coatings, Fresnel and mirror phases only, without the optical path) along the sagittal (Px) and tangential (Py) pupil fans, relative to the chief ray, in waves. As in OpticStudio the chief ray's phase is the mean of the phases of the two neighbouring rays of each fan, so that a component that is zero on the chief ray still has a reference; the chief ray itself is 0
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1)
+            wave: Wavelength number (from 1; the primary wavelength if omitted)
+            points: Number of points on each side of the pupil center (2 n + 1 points from -1 to 1)
+            jx: Electric field amplitude in x of the input polarization (Jones vector; normalized with jy)
+            jy: Electric field amplitude in y of the input polarization
+            phase_x [deg]: Phase of the x component of the input polarization
+            phase_y [deg]: Phase of the y component of the input polarization
+
+        The same as System.run("pol-phase", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def pol_pupil_map(self, field: int = 1, wave: int | None = None, surface: str | None = None, sampling: int = 17, jx: float = 0.0, jy: float = 1.0, phase_x: float = 0.0, phase_y: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Polarization pupil map: the polarization ellipse of the field after a surface across the pupil
+
+        Electric field after a surface (the image if omitted) for an input polarization (jx, jy, phase_x, phase_y) on a grid of pupil points (OpticStudio's Polarization Pupil Map): the x and y amplitudes in the surface's local coordinates, the intensity |Ex|² + |Ey|², the phase of Ex minus the phase of Ey, and the orientation and semi-axes of the polarization ellipse. The transmission is the mean of |Ex|² + |Ey|² + |Ez|² over the pupil points (vignetted rays count 0). The coatings are the system's
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1)
+            wave: Wavelength number (from 1; the primary wavelength if omitted)
+            surface: Surface after which the field is shown (number or comment; the image surface if omitted)
+            sampling: Points across the pupil diameter (odd, up to 1025; the points inside the pupil are traced)
+            jx: Electric field amplitude in x of the input polarization (Jones vector; normalized with jy)
+            jy: Electric field amplitude in y of the input polarization
+            phase_x [deg]: Phase of the x component of the input polarization
+            phase_y [deg]: Phase of the y component of the input polarization
+
+        The same as System.run("pol-pupil-map", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def pol_ray_trace(self, hx: float = 0.0, hy: float = 0.0, px: float = 0.0, py: float = 0.0, wave: int | None = None, global_: bool = False, jx: float = 0.0, jy: float = 1.0, phase_x: float = 0.0, phase_y: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Polarization ray trace: the field, s and p vectors and coating coefficients of one ray at each surface
+
+        Polarization ray trace of one ray (normalized field hx, hy and pupil px, py) for an input polarization (jx, jy, phase_x, phase_y), surface by surface (OpticStudio's Polarization Ray Trace): the path length, internal transmittance and propagation phase factor exp(−i 2π n τ / λ) from the previous surface, the intersection, directions, normal (the z component negative) and s and p vectors (S = normal × incident direction, P = direction × S), the electric field before and after the boundary in x, y, z and in s and p, the intensity reflection, transmission and absorption, the amplitude coefficients both as in the coating analysis (field_r, field_t) and as applied by the polarization trace (ray_r, ray_t, with the layer phases), and the polarization ellipse of the x and y components. Coordinates are local to each surface unless global. The coatings are the system's. Birefringent and user-defined Jones surfaces are not supported
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            hx: Normalized field x coordinate
+            hy: Normalized field y coordinate
+            px: Normalized pupil x coordinate
+            py: Normalized pupil y coordinate
+            wave: Wavelength number (from 1; the primary wavelength if omitted)
+            global_: Positions and vectors in global coordinates (relative to the global reference surface) instead of each surface's local coordinates
+            jx: Electric field amplitude in x of the input polarization (Jones vector; normalized with jy)
+            jy: Electric field amplitude in y of the input polarization
+            phase_x [deg]: Phase of the x component of the input polarization
+            phase_y [deg]: Phase of the y component of the input polarization
+
+        The same as System.run("pol-ray-trace", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def pop(self, surf: int | None = None, field: int = 1, wave: int | None = None, dist: float | None = None, to: int | None = None, method: Literal["auto", "fresnel", "angular", "direct"] = "auto", rays: int = 65, n: int = 256, half: float | None = None, no_aperture: bool = False, out_n: int | None = None, out_half: float | None = None, center: Sequence[float] | None = None, grid: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Simple POP: irradiance of a field built from rays, propagated in a uniform medium
+
+        Simple POP: build a field from rays on the tangent plane of a surface (with the surface aperture applied) and propagate it in a uniform medium over the distance dist (to the vertex plane of the next surface if omitted); the irradiance. --save writes the grid (csv, npz) or everything (json)
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            surf: Surface to build the field at (from 1; in the medium after it, on the tangent plane). If omitted, with only plane dummy surfaces in between
+        The last surface that can be propagated to the image (propagates to the image if neither dist nor to is given)
+            field: Field number (from 1)
+            wave: Wavelength number (from 1; the primary wavelength if omitted)
+            dist [mm]: Distance to propagate (measured along the propagation direction)
+            to: Surface to propagate to (only plane dummy surfaces in between). The next surface if neither dist nor to is given
+            method: Method
+            rays: Number of rays on a side of the pupil grid
+            n: Number of samples on a side of the input grid
+            half [mm]: Half width of the input grid (the extent of the rays and aperture if omitted)
+            no_aperture: Don't apply the surface aperture
+            out_n: Number of samples on a side of the output grid (same as the input if omitted)
+            out_half [mm]: Half width of the output grid (automatic if omitted)
+            center [mm]: Center x,y of the output grid (the point advanced along the chief ray if omitted)
+            grid: Also include the output irradiance grid in the result (grid_irradiance, index j·nx + i, j along +y)
+
+        The same as System.run("pop", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def pop_beam(self, start: int = 1, end: int | None = None, beam: Literal["gauss", "top-hat", "top-hat-rect", "rays", "file"] = "gauss", waist: Sequence[float] = ..., waist_z: Sequence[float] = ..., decenter: Sequence[float] = ..., field: int | None = None, wave: int | None = None, power: float = 1.0, n: int = 256, half: float | None = None, method: Literal["auto", "fresnel", "angular", "direct"] = "auto", stop_clip: bool = False, end_plane: Literal["normal", "tangent"] = "normal", thin: bool = False, fiber: Sequence[float] | None = None, fiber_decenter: Sequence[float] = ..., fiber_tilt: Sequence[float] = ..., beam_file: str | PathLike[str] | None = None, rays: int = 65, grid: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """POP through the system: a beam propagated surface by surface
+
+        Physical optics propagation through the system: place an initial beam (gauss, top-hat, a field from rays, or a beam file) on the start surface and propagate it through the start surface to the end surface, with free-space diffraction between surfaces and a ray-traced phase at each surface (apertures, mirrors and coordinate breaks included); the irradiance on the end surface and a record per surface. --save writes the grid (csv, npz), everything (json) or the field as an OpticStudio beam file (zbf)
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            start: Surface the initial beam starts at (in the medium before it, normal to the chief ray of the field; the beam passes this surface first)
+            end: Surface to propagate to (the image if omitted)
+            beam: Initial beam
+            waist [mm]: Waist radius x[,y] (gauss), radius x[,y] (top-hat) or half width x[,y] (top-hat-rect)
+            waist_z [mm]: Distance from the start surface to the waist x[,y] (positive along the propagation; gauss only)
+            decenter [mm]: Decenter x,y of the beam on the start surface
+            field: Field number (from 1) whose chief ray centers and tilts the beam (on the local z axis of the start surface if omitted; the field of the rays for beam rays, field 1 if omitted)
+            wave: Wavelength number (from 1; the primary wavelength if omitted)
+            power [W]: Total power of the initial beam
+            n: Number of samples on a side of the grid
+            half [mm]: Half width of the initial grid (from the beam size if omitted)
+            method: Free-space propagation method
+            stop_clip: Clip with the stop radius on a stop surface without an aperture (only explicit apertures by default, as in OpticStudio)
+            end_plane: Plane of the result on the end surface
+            thin: Treat each surface as a thin phase plate (the field stays in place and only takes the ray phase; closer to OpticStudio). Off: the field moves to where the rays land, including the shift across the surface sag
+            fiber [mm]: Fiber mode radius x[,y] (1/e² intensity) to compute the coupling into a single-mode fiber on the end plane (none if omitted)
+            fiber_decenter [mm]: Center x,y of the fiber mode on the end plane
+            fiber_tilt: Tilt of the fiber axis x,y (direction cosines)
+            beam_file: Beam file (ZBF) for beam file
+            rays: Number of rays on a side of the pupil grid (beam rays)
+            grid: Also include the irradiance grid in the result (grid_irradiance, index j·nx + i, j along +y)
+
+        The same as System.run("pop-beam", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def prescription(self, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Prescription data: system data, surfaces, edge thicknesses, indices, global coordinates, element volumes, F-numbers and cardinal points
+
+        Prescription data (OpticStudio's Prescription Data): the general data of the system (focal lengths, F-numbers, NA, pupils, total track and the like at the primary wavelength), the fields and wavelengths, the surface table (type, radius, thickness, glass, clear and mechanical diameters, conic), the edge thickness to the next surface (thickness + sag of the next surface at its clear semi-diameter − sag of this surface at its clear semi-diameter, along x and y), the index of each medium at each wavelength and its thermal expansion, the global vertex, rotation matrix and tilts and the center of curvature of each surface (relative to the global reference surface), the volume, density and mass of each glass element (the edge of the smaller face is squared up to the larger clear semi-diameter), the working F-number of each field and wavelength (tangential and sagittal) and the cardinal points of each wavelength. Densities and thermal expansions come from the glass catalogs (none for the built-in catalog or model glasses)
+
+        The same as System.run("prescription", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     @property
     def primary(self) -> int:
         """Primary wavelength number (from 1)"""
 
-    def psf(self, field: _Field, wave: int | None = None, pupil: int | None = None, image: int = 128, pixel: float | None = None, plane: str = "image", threads: int | None = None) -> _PsfResult:
-        """Diffraction PSF: DFT of the pupil function (the same as MTF). The intensity i is a (y, x) array, normalized so that the center of the polychromatic PSF
-        of the same pupil without aberrations is 1 (peak is a guide to the Strehl ratio). x and y are coordinates from the image point center of the chief ray at the primary
-        wavelength [lens units] on the plane given by plane: "image" (default) the image surface (local x, y; the same frequencies as mtf), "chief" the plane perpendicular to the
-        chief ray (as OpticStudio's FFT PSF; finer by 1/cos in oblique fields). axes are the grid directions (unit vectors in image space).
-        pupil is the side of the pupil grid (automatic if omitted: phase difference between neighboring samples at most π/2), image the side of the image grid, pixel the spacing
-        of the image grid (1 / (2 × cutoff frequency) on that plane if omitted). Also returns plane, pupil (the value used), phase_step (largest phase difference between neighboring pupil samples [rad]),
-        enclosed (fraction of the light inside the image grid) and warnings (notes such as undersampling)
+    def psf(self, field: int | None = None, wave: int | None = None, huygens: bool = False, pupil: int | None = None, image: int = 128, pixel: float | None = None, exact: bool = False, device: Literal["auto", "cpu", "gpu"] = "auto", plane: Literal["image", "chief"] = "image", polarization: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Diffraction PSF (DFT of the pupil function). Intensity is 1 at the center of the same pupil without aberrations. Polychromatic if wave is omitted
+
+        Diffraction PSF (DFT of the pupil function). Intensity is 1 at the center of the same pupil without aberrations. Polychromatic if wave is omitted. huygens gives the Huygens PSF (secondary waves from each point of the reference sphere summed on the image surface). x and y are local image surface coordinates relative to the chief ray; with plane chief, coordinates in the plane perpendicular to the chief ray (along e1 and e2, as in OpticStudio's FFT PSF)
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            huygens: Huygens PSF (on the image surface; for tilted image surfaces and strongly aberrated systems; slower than FFT)
+            pupil: Pupil grid side (automatic if omitted: large enough that neighboring samples differ by π/2 or less in phase)
+            image: Image grid side (up to twice the pupil grid at the default spacing)
+            pixel: Image grid spacing [lens units; angle units in afocal image space] (1 / (2 × cutoff) if omitted)
+            exact: Huygens PSF only: sum every pupil sample exactly at every image point (several times slower). By default each pupil sample's phase and amplitude are approximated by a quadratic over small blocks of the image grid; the block size is chosen so that the phase differs from the exact value by at most 1e-6 rad, checked on the corner and center blocks of the grid (the intensity typically agrees with the exact sum to 1e-7 of the unaberrated peak)
+            device: Huygens PSF only: where to compute the Huygens sum: auto (default; a GPU if one is present, otherwise the CPU), cpu, or gpu (use the GPU path even on a software adapter; falls back to the CPU with a warning). The GPU sums in single precision (the intensity agrees with the exact sum to about 5e-7 of the unaberrated peak). Not used with exact
+            plane: Plane of the FFT PSF grid (image: the image surface; chief: perpendicular to the chief ray, as in OpticStudio's FFT PSF)
+            polarization: Include coating transmission and Fresnel losses in the pupil amplitude (with the system's input polarization, unpolarized by default, and coatings; like OpticStudio's Use Polarization). The system's pupil apodization is always included
+
+        The same as System.run("psf", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def pst(self, angles: Sequence[float] = ..., azimuth: float = 0.0, radius: float | None = None, grid: int = 101, wave: int | None = None, polarization: Literal["unpolarized", "x", "y"] = "unpolarized", split: Literal["deterministic", "monte-carlo"] = "monte-carlo", seed: int = 1, threshold: float = 1e-06, max_events: int | None = None, half: Sequence[float] | None = None, paths: int = 5, scatter_rays: int = 1, coatings: Sequence[str | PathLike[str]] = ..., finishes: str | PathLike[str] | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Stray light: point source transmittance (PST) by source angle, with the paths that bring the light
+
+        Stray light analysis with the non-sequential trace (see nsc): for each source angle, a collimated source disc covering the entrance of the system shines on the scene of the objects (lenses with their edges, mirrors, stops, mechanical parts; scatter and reflectance by the finishes), and the power reaching the detector (the image surface) is counted. PST is the mean detector irradiance divided by the source irradiance (normal to the beam). Returns the PST, the detected power and its fraction of the source, and the strongest ray paths for each angle
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            angles: Source angles from the optical axis [deg] (below 90)
+            azimuth: Azimuth of the source direction [deg] (0: the source is tilted toward +y like a y field, 90: toward +x)
+            radius: Radius of the collimated source disc [mm] (covers the entrance of the system; 1.1 times the largest semi-diameter, mechanical radius and mechanical part if omitted)
+            grid: Rays on a side of the source disc grid
+            wave: Wavelength number (from 1; the primary wavelength if omitted)
+            polarization: Source polarization
+            split: Ray splitting at boundaries: monte-carlo (choose one by the power ratio) or deterministic (follow both)
+            seed: Random seed (monte-carlo, and scatter directions)
+            threshold: Branches weaker than this fraction of their source ray are dropped (deterministic) or go to Russian roulette (monte-carlo)
+            max_events: Maximum number of events of a ray (if omitted, 10 per face of the scene and at least 256)
+            half: Half widths of the detector rectangle [mm] (x, y; one value for a square; the image semi-diameter if omitted)
+            paths: Rows of the path table for each angle (largest power first)
+            scatter_rays: Scattered rays made at each scattering event (deterministic split; monte-carlo scatters one ray)
+            coatings: Measured coating tables (LBCT) and models (LBCM) (more than one allowed)
+            finishes: Surface finishes file (JSON list of scatter and reflectance of surfaces, lens edges and mechanical parts by system surface number; added to those of the project)
+
+        The same as System.run("pst", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def pupil_fan(self, field: int | None = None, wave: int | None = None, rays: int = 20, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Pupil aberration fans: where real rays cross the stop against the paraxial point [% of the stop radius]
+
+        Pupil aberration fans (OpticStudio's Pupil Aberration Fan): for each field and wavelength, real rays aimed at the paraxial entrance pupil coordinates along the pupil y axis (tangential) and x axis (sagittal) without ray aiming, and the y (tangential) or x (sagittal) of the point where they cross the stop surface, as the paraxial point (pupil coordinate × paraxial stop radius of the primary wavelength) minus the real point in percent of the stop radius. Rays vignetted before the stop are null
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; every wavelength if omitted)
+            rays: Number of rays on each side of the pupil center (2 rays + 1 points from -1 to 1, as OpticStudio's Number of Rays)
+
+        The same as System.run("pupil-fan", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
     @property
     def pupil_reversed(self) -> bool:
         """Whether the entrance pupil of a finite object is before the object (systems where pupil="normalized" is reversed from "signed")"""
+
+    def ray_fan(self, field: int | None = None, wave: int | None = None, rays: int = 20, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Ray aberration fans: transverse ray error versus pupil coordinate (tangential ey vs Py, sagittal ex vs Px)
+
+        Ray aberration fans (OpticStudio's Ray Fan): for each field and wavelength, the image position of the rays along the pupil y axis (tangential) and x axis (sagittal), relative to the chief ray of the primary wavelength (the TRAY and TRAX operands). Vignetted rays are null. In afocal image space the values are direction angles
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; every wavelength if omitted)
+            rays: Number of rays on each side of the pupil center (2 rays + 1 points from -1 to 1, as OpticStudio's Number of Rays)
+
+        The same as System.run("ray-fan", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def rays(self, fields: Sequence[float] | None = None, waves: Sequence[float] | None = None, all_waves: bool = False, fan: Literal["y", "x", "cross", "grid", "ring"] = "grid", rays: int = 5, pupil: Sequence[float] | None = None, surface: Sequence[float] | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Intersections, directions and optical path lengths of rays at each surface (1 row = 1 ray × 1 surface)
+
+        Intersections, directions and optical path lengths of rays at each surface (1 row = 1 ray × 1 surface). --save writes csv, json or npz
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            fields: Field numbers (from 1, comma-separated; all fields if omitted)
+            waves: Wavelength numbers (from 1, comma-separated; the primary wavelength if omitted)
+            all_waves: All wavelengths (takes precedence over waves)
+            fan: Ray pattern
+            rays: Number of rays (rays per direction for a fan or cross, the side for grid, the rays around for ring, plus the chief ray: n+1)
+            pupil: Pupil coordinates directly (px,py,px,py,…). Takes precedence over fan and rays
+            surface: Surfaces to write (comma-separated; all if omitted)
+
+        The same as System.run("rays", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def relative_illumination(self, wave: int | None = None, points: int = 21, axis: Literal["y", "x", "-y", "-x"] = "y", rim: int = 128, polarization: bool = False, remove_vignetting_factors: bool = True, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Relative illumination versus field (image irradiance relative to the axis) and effective F-number
+
+        Relative illumination (OpticStudio's Relative Illumination): for points steps of the normalized field 0 to 1, the irradiance at the image point of the chief ray relative to the axis, from the projected solid angle of the beam that reaches that image point (the RELI operand), and the effective F-number (EFNO). By default the vignetting factors are replaced with floating apertures at the current semi-diameters on the surfaces where the medium changes (OpticStudio's Remove Vignetting Factors); with remove_vignetting_factors off the vignetting factors are ignored and the surface apertures are kept as they are. With polarization the ratio of the pupil-averaged coating and Fresnel transmission to the axis is multiplied in, and the effective F-number includes the transmission (F/√T)
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            wave: Wavelength number (from 1; the primary wavelength if omitted)
+            points: Number of field points (normalized field 0 to 1)
+            axis: Field direction (y, x, -y or -x)
+            rim: Number of points on the rim of the beam (even, 8 or more)
+            polarization: Include the coating transmission and Fresnel losses (the system input polarization, unpolarized by default, and coatings; the pupil-averaged transmission relative to the axis)
+            remove_vignetting_factors: Replace the vignetting factors with floating apertures at the current semi-diameters (OpticStudio's default Remove Vignetting Factors); off ignores the vignetting factors and keeps the surface apertures as they are
+
+        The same as System.run("relative-illumination", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
 
     def remove_config_row(self, spec: str) -> None:
         """Remove a row of the table (the system's value stays as it is)"""
@@ -969,12 +1409,81 @@ class System:
     def remove_solve(self, surf: _Surf, what: str = "t") -> None:
         """Remove the solve of what ("t" thickness / "c" curvature) on surface surf (the value stays as it is)"""
 
-    def rms(self, field: _Field | None = None, vs: str | None = None, x: ArrayLike | None = None, wave: int | None = None, axis: str = "y", reference: str = "centroid", rings: int = 6, threads: int | None = None, field_wave: bool = False) -> _Rms | _RmsSweep:
-        """RMS: spot radius (spot, spot_x, spot_y [lens units]), wavefront error wfe [waves], and the Strehl ratio approximation
-        strehl = exp(−(2π wfe)²). The abscissa vs is "field" (x is the normalized field along axis), "focus" (x is the image surface shift),
-        "wavelength" (x is the wavelength [µm], monochromatic) or None (one point at field). reference is "centroid" or "chief",
-        rings the number of rings of the Gaussian quadrature of the pupil. field is used when vs is focus, wavelength or None. With field_wave=True,
-        the fields of real image height (and fields given by conditions) of monochromatic field and wavelength sweeps are solved with the chief ray at the analysis wavelength (as in OpticStudio)
+    def rms(self, field: int | None = None, wave: int | None = None, vs: Literal["field", "focus", "wavelength"] = "field", points: int = 11, range: float = 0.1, axis: Literal["y", "x", "-y", "-x"] = "y", reference: Literal["centroid", "chief"] = "centroid", rings: int = 6, field_wave: bool = False, polarization: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """RMS (spot radius, x, y, wavefront, approximate Strehl ratio) against field, focus or wavelength
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted; not used with vs field)
+            wave: Wavelength number (from 1; polychromatic if omitted; not used with vs wavelength)
+            vs: Horizontal axis: field (normalized field 0 to 1), focus (image shift ±range), wavelength (system wavelength minimum to maximum, monochromatic)
+            points: Number of points on the horizontal axis
+            range: Shift range of focus ±range [lens units]
+            axis: Field direction for field (y, x, -y or -x)
+            reference: Reference: centroid or chief (chief ray)
+            rings: Number of rings of the Gaussian pupil quadrature
+            field_wave: In monochromatic field and wavelength sweeps, solve fields given by real image height (and fields defined by conditions) with the chief ray of the analysis wavelength
+        (Same as OpticStudio's monochromatic RMS vs Field and vs Wavelength; solved at the primary wavelength if omitted)
+            polarization: Weight the rays by the coating transmission and Fresnel losses (with the system's input polarization, unpolarized by default, and coatings; like OpticStudio's Use Polarization): the spot by the transmitted intensity, the wavefront by the pupil amplitude, and each wavelength by its transmitted fraction
+
+        The same as System.run("rms", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def rms_map(self, wave: int | None = None, nx: int = 11, ny: int = 11, width_x: float | None = None, width_y: float | None = None, reference: Literal["centroid", "chief"] = "centroid", rings: int = 6, field_wave: bool = False, polarization: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """RMS field map: RMS spot radius, wavefront and approximate Strehl ratio on an nx × ny grid of fields (field values centered on 0)
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            nx: Number of field points in x
+            ny: Number of field points in y
+            width_x: Full width of the field grid in x [field units, degrees or lens units], centered on 0. √2 times the largest radial field if omitted (the square in the field circle, as OpticStudio's RMS Field Map)
+            width_y: Full width of the field grid in y [field units]. Same as width_x if omitted
+            reference: Reference: centroid or chief (chief ray)
+            rings: Number of rings of the Gaussian pupil quadrature
+            field_wave: Monochromatic: solve fields given by real image height (and fields defined by conditions) with the chief ray of the analysis wavelength (as in rms)
+            polarization: Weight the rays by the coating transmission and Fresnel losses (as in rms)
+
+        The same as System.run("rms-map", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def run(self, name: str, threads: int | None = None, figure: bool = False, raw: bool = False, **settings: Any) -> dict[str, Any]:
+        """Run an analysis of the registry by name, with the same settings and results as the CLI subcommand of that name and serve's
+        analyze (lensbench.analyses() lists the names and settings). Each analysis is also a method of its own with the name's
+        hyphens as underscores (s.mtf(field=1) is s.run("mtf", field=1)), unless System already has a method of that name.
+        The settings are keyword arguments with the keys of the settings (field and wave are numbers from 1, e.g. max_freq=100);
+        omitted ones take the defaults of the analysis definition (lensbench.defaults(name)). Analyses that read other
+        configurations or the system file (interference, etc.) can't run here (System.run_file). threads is the number of
+        threads. Returns the result of the CLI's --json as a dict, with lists of numbers as NumPy arrays and lists of points
+        (objects of numbers only, such as the psf points) as a dict of NumPy columns; raw=True returns it as it is (lists).
+        With figure=True the dict also has figure: the figure description that the GUI, the report and `--plot` draw (None if
+        the analysis has none; draw it with `lensbench.plot_figure`). Settings the figure needs (the wavefront map, the
+        interference grid, ...) are added if omitted
+        """
+
+    @staticmethod
+    def run_file(path: _StrPath, name: str, glass_dirs: Sequence[_StrPath] | None = None, lens_catalogs: Sequence[_StrPath] | None = None, threads: int | None = None, figure: bool = False, raw: bool = False, **settings: Any) -> dict[str, Any]:
+        """Run an analysis of the registry by name on a system file (.zmx, .json project, ...), with the same settings and results as
+        the CLI subcommand of that name. Unlike `System.run`, the analysis can read the rest of the file: for a project, nsc
+        builds its scene from all beams or beam splitter paths, and interference reads the other configurations. The settings are
+        keyword arguments with the keys of the settings (lensbench.defaults(name)). threads is the number of threads. Returns the
+        result as `System.run` does (NumPy arrays, or lists with raw=True). figure=True adds the figure description
+        """
+
+    def sag_table(self, surface: str | None = None, step: float = 0.0, max_y: float = 0.0, bfs: Literal["min-volume", "min-rms", "min-rms-offset"] = "min-volume", reverse: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Sag table: sag, best-fit sphere, depth to remove and slopes of a surface along y
+
+        Manufacturing data of one surface along y from the vertex to the clear semi-diameter (OpticStudio's Sag Table): sag, the best-fit sphere sag, their difference, the depth of material to remove from the sphere, the slopes of the surface and the sphere and their difference, and the summary (sphere radius and vertex offset, maximum and RMS depth and slope deviation, volume to remove). The sphere is fitted along y; with min-volume it lies on the air side (the side the material is removed from)
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            surface: Surface (number or comment)
+            step [mm]: Step in y (0: a thirtieth of max_y)
+            max_y [mm]: Largest y (0: the clear semi-diameter); the sphere is fitted up to it
+            bfs: Best-fit sphere: min-volume, min-rms or min-rms-offset
+            reverse: The material is on the other side (min-volume puts the sphere on the side of the medium after the surface)
+
+        The same as System.run("sag-table", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
     def save(self, path: _StrPath) -> None:
@@ -983,6 +1492,18 @@ class System:
         Glasses are written by name with the name and hash of their catalogs (the catalogs are searched again when reading).
         The paths of the coating tables and models (coatings=) are written too
         A warning is given for a catalog with no file whose values match the system's glasses (its hash is left empty and can't be checked on reading)
+        """
+
+    def seidel(self, wave: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Seidel coefficients per surface (S_I to S_V, axial and lateral color) and wavefront coefficients [waves]
+
+        Seidel coefficients (OpticStudio's Seidel Coefficients and Seidel Diagram): the third-order sums S_I to S_V per surface in lens units (Welford), the first-order axial color C_L and lateral color C_T between the shortest and longest wavelengths, the wavefront coefficients W040, W131, W222, W220 (Petzval), W311, W020, W111 and W220 sagittal, medial and tangential in waves (W040 to W311 are the SPHA, COMA, ASTI, FCUR and DIST operands), the transverse and longitudinal aberration coefficients in lens units (from n'u' of image space), the Petzval radius and the Lagrange invariant. Needs a rotationally symmetric system; mirrors take a negative index after them
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            wave: Wavelength number (from 1; the primary wavelength if omitted)
+
+        The same as System.run("seidel", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
     def set_config(self, k: int) -> None:
@@ -1045,6 +1566,19 @@ class System:
     def solves(self) -> list[_Solve]:
         """Solves: dicts of surf, what ("t" thickness / "c" curvature), kind (name of the kind), value, param and other"""
 
+    def spot(self, field: int | None = None, wave: int | None = None, rings: int = 6, points: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Spot (RMS and GEO radius)
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            rings: Number of rings of the Gaussian quadrature
+            points: Also output the spot diagram ("points": per wavelength, the unvignetted rays of a hexapolar pupil grid of 8 rings, relative to the chief ray of the primary wavelength; the figure of --plot and the report)
+
+        The same as System.run("spot", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     @property
     def stop(self) -> int:
         """Surface number of the stop"""
@@ -1058,9 +1592,95 @@ class System:
     def surface_count(self) -> int:
         """Number of surfaces (including the object and image surfaces)"""
 
+    def surface_data(self, surf: int = 1, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Surface data: thickness, diameter, edge thickness, index, and surface and element powers of one surface
+
+        Surface data (OpticStudio's Surface Data) of surface surf at the primary wavelength: thickness, clear diameter, edge thickness to the next surface (x and y), the index of the medium after it at each wavelength, the power of the surface (n′ − n)·c as situated (the index after a mirror is negative), and when the surface is a face of a glass element (the glass after it, or the glass before it) the powers of both faces and of the element, its focal length and F-number (focal length / mechanical diameter), the same with the element in air, and the shape factor (R2 + R1)/(R2 − R1)
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            surf: Surface number (from 1 to the image surface)
+
+        The same as System.run("surface-data", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def surface_map(self, surface: str | None = None, data: Literal["sag", "curvature", "slope", "phase", "phase-slope"] = "sag", dir: Literal["x", "y", "tangential", "sagittal", "modulus"] = "tangential", remove: Literal["none", "base-roc", "bfs"] = "none", bfs: Literal["min-volume", "min-rms", "min-rms-offset"] = "min-volume", reverse: bool = False, remove_piston: bool = False, remove_tilt_x: bool = False, remove_tilt_y: bool = False, remove_power: bool = False, sampling: int = 65, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Surface map: sag, curvature, slope, phase or phase slope of a surface on a grid across its clear aperture
+
+        Sag, curvature, slope, phase or phase slope of one surface on an n × n grid across the clear diameter (OpticStudio's Surface Sag, Surface Curvature, Surface Slope, Surface Phase and Phase Slope). Points outside the clear semi-diameter are null. Curvature is the normal curvature of the surface in the direction (tangential: radial from the vertex; sagittal: perpendicular to it), modulus the length of the vector of the x and y curvatures; slope is dz/ds in the direction, modulus the length of the gradient. remove subtracts the sphere of the vertex curvature (base-roc) or a best-fit sphere (bfs) from the sag before the curvature and slope are taken. The phase is in periods (2π rad); remove_piston etc. subtract Zernike terms fitted over the clear aperture
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            surface: Surface (number or comment)
+            data: Quantity: sag, curvature, slope, phase or phase-slope
+            dir: Direction of the curvature or slope: tangential (radial), sagittal, x, y or modulus
+            remove: Remove from the sag (sag, curvature, slope): none, base-roc (the sphere of the vertex curvature) or bfs
+            bfs: Best-fit sphere: min-volume, min-rms (vertex on the surface) or min-rms-offset
+            reverse: Best-fit sphere on the other side (min-volume only)
+            remove_piston: Remove the Zernike piston from the phase
+            remove_tilt_x: Remove the Zernike x tilt from the phase
+            remove_tilt_y: Remove the Zernike y tilt from the phase
+            remove_power: Remove the Zernike power (defocus) from the phase
+            sampling: Points across the diameter (odd, up to 1025)
+
+        The same as System.run("surface-map", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def surface_mtf(self, field: int | None = None, wave: int | None = None, method: Literal["fft", "huygens"] = "fft", pupil: int = 64, image: int | None = None, pixel: float | None = None, part: Literal["modulus", "real", "imaginary", "phase", "square"] = "modulus", phase_unit: Literal["deg", "rad"] = "deg", plane: Literal["image", "chief"] = "image", max_freq: float | None = None, polarization: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Surface MTF: the two-dimensional OTF (modulus, real or imaginary part, or phase) from the FFT PSF or the Huygens PSF, against the frequencies in x and y. Polychromatic if wave is omitted
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            method: PSF the OTF is taken from: fft (default; OpticStudio's FFT Surface MTF) or huygens (the Huygens PSF on the image surface; OpticStudio's Huygens Surface MTF)
+            pupil: Pupil grid side. For fft the image grid is twice as large with the default spacing, so the OTF is the full pupil autocorrelation (as OpticStudio's FFT Surface MTF with the same sampling)
+            image: Method huygens only: image grid side (128 if omitted). The frequency step is 1 / (image × pixel)
+            pixel: Method huygens only: image grid spacing [lens units] (1 / (2 × cutoff) on the image surface if omitted, so the frequencies reach the cutoff)
+            part: Value: modulus (MTF), real, imaginary or phase of the OTF (OpticStudio's MTF type)
+            phase_unit: Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
+            plane: Method fft only: plane of the PSF: image (on the image surface) or chief (perpendicular to the chief ray, as in OpticStudio)
+            max_freq: Largest frequency kept in x and y [cycles/mm; cycles per angle unit in afocal image space] (all if omitted, up to the cutoff of the shortest wavelength)
+            polarization: Include coating transmission and Fresnel losses in the pupil amplitude (as in psf)
+
+        The same as System.run("surface-mtf", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def surface_section(self, surface: str | None = None, data: Literal["sag", "curvature", "slope", "phase", "phase-slope"] = "sag", dir: Literal["x", "y", "tangential", "sagittal", "modulus"] = "tangential", remove: Literal["none", "base-roc", "bfs"] = "none", bfs: Literal["min-volume", "min-rms", "min-rms-offset"] = "min-volume", reverse: bool = False, remove_piston: bool = False, remove_tilt_x: bool = False, remove_tilt_y: bool = False, remove_power: bool = False, sampling: int = 65, angle: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Surface cross section: sag, curvature, slope, phase or phase slope of a surface along a line through the vertex
+
+        The quantities of surface-map along a line through the vertex at angle (from the local x axis) across the clear diameter (OpticStudio's Surface Sag, Curvature, Slope, Phase and Phase Slope Cross Section)
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            surface: Surface (number or comment)
+            data: Quantity: sag, curvature, slope, phase or phase-slope
+            dir: Direction of the curvature or slope: tangential (radial), sagittal, x, y or modulus
+            remove: Remove from the sag (sag, curvature, slope): none, base-roc (the sphere of the vertex curvature) or bfs
+            bfs: Best-fit sphere: min-volume, min-rms (vertex on the surface) or min-rms-offset
+            reverse: Best-fit sphere on the other side (min-volume only)
+            remove_piston: Remove the Zernike piston from the phase
+            remove_tilt_x: Remove the Zernike x tilt from the phase
+            remove_tilt_y: Remove the Zernike y tilt from the phase
+            remove_power: Remove the Zernike power (defocus) from the phase
+            sampling: Points across the diameter (odd, up to 1025)
+            angle [deg]: Direction of the section from the local x axis (0: x-z plane, 90: y-z plane)
+
+        The same as System.run("surface-section", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def system_data(self) -> _SystemData:
         """System data (lowercase OpticStudio operand names: effl, epdi, enpp, expd, expp, wfno, pwfn, isfn,
         pimh, pmag, totr, obsn, isna). At the primary wavelength, values of the system after changes
+        """
+
+    def system_summary(self, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """System summary graphic: the key numbers of the system and the layout in one figure
+
+        OpticStudio's System Summary Graphic: a table of the effective focal length, back focal length, total track, F-numbers, NA, pupils, paraxial image height, magnification, field, wavelengths and surfaces (the same numbers as prescription) next to the yz layout (the default of layout: a y fan per field)
+
+        The same as System.run("system-summary", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
     def to_json(self) -> str:
@@ -1136,8 +1756,94 @@ class System:
         - the other arguments are as in trace. objx and objy of grad are derivatives with the start positions moving with the object surface
         """
 
+    def transmission(self, sampling: int = 32, unpolarized: bool = True, jx: float = 0.0, jy: float = 1.0, phase_x: float = 0.0, phase_y: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Transmission: integrated transmission of each field and wavelength, and the chief ray's surface by surface
+
+        Transmission of the system considering the coatings, Fresnel losses, internal transmittance, apertures and vignetting (OpticStudio's polarization Transmission): for each field and wavelength the mean intensity |E|² of the rays of an n × n pupil grid (vignetted rays count 0), the mean over the wavelengths with their weights, and for the chief ray the cumulative transmission after each surface and the relative transmission of each surface (the internal transmittance of the medium before it and its boundary). Unpolarized light is the mean of x and y input polarizations
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            sampling: Pupil grid side, up to 1024 (the points of an n × n grid inside the pupil are traced)
+            unpolarized: Unpolarized light (the mean of x and y input polarizations); false uses jx, jy, phase_x and phase_y
+            jx: Electric field amplitude in x of the input polarization (Jones vector; normalized with jy)
+            jy: Electric field amplitude in y of the input polarization
+            phase_x [deg]: Phase of the x component of the input polarization
+            phase_y [deg]: Phase of the y component of the input polarization
+
+        The same as System.run("transmission", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def transmission_fan(self, field: int | None = None, wave: int | None = None, points: int = 100, unpolarized: bool = True, jx: float = 0.0, jy: float = 1.0, phase_x: float = 0.0, phase_y: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Transmission fans: transmitted intensity across the tangential and sagittal pupil fans
+
+        Transmitted intensity |E|² at the image of the rays along the pupil y axis (tangential) and x axis (sagittal) for each field and wavelength (OpticStudio's Transmission Fan), considering the coatings, Fresnel losses and internal transmittance. Vignetted rays are null. Unpolarized light is the mean of x and y input polarizations
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; every wavelength if omitted)
+            points: Number of points on each side of the pupil center (2 n + 1 points from -1 to 1)
+            unpolarized: Unpolarized light (the mean of x and y input polarizations); false uses jx, jy, phase_x and phase_y
+            jx: Electric field amplitude in x of the input polarization (Jones vector; normalized with jy)
+            jy: Electric field amplitude in y of the input polarization
+            phase_x [deg]: Phase of the x component of the input polarization
+            phase_y [deg]: Phase of the y component of the input polarization
+
+        The same as System.run("transmission-fan", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def units(self) -> list[_Unit]:
         """Lenses and groups: dicts of name, spans (list of surface ranges [first, last]), pivot, motion (dx dy tx ty tz), shift and auto"""
+
+    def universal_plot(self, term: str = ..., x: str = "", x_min: float | None = None, x_max: float | None = None, x_steps: int = 21, y: str | None = None, y_min: float | None = None, y_max: float | None = None, y_steps: int = 11, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Universal plot: a merit function term against one or two system parameters
+
+        OpticStudio's Universal Plot 1-D and 2-D: the value of one merit function term (as JSON, the same as optimize --term, or an OpticStudio operand row such as EFFL 0 1) while a system parameter (3.t, STOP.r, G1.shift, wave1, fy2, temp; the names of the Parameters of the System panel) or a key of the term (@px, @py, @hx, @hy, @freq) is swept. Give y for a 2-D plot. The value is the one the merit function editor shows: the quantity for terms with a target, the RMS for the others. The system is rebuilt at each point (solves are solved again); points that can't be evaluated are null with the reason in warnings
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            term: Quantity to plot: a merit function term as JSON (the same as optimize --term, e.g. {"type": "paraxial", "q": "efl"}) or an OpticStudio operand row (EFFL 0 1, RSCE 3 0 0 1)
+            x: Variable of the horizontal axis: a system parameter (3.t, STOP.r, G1.shift, wave1, fy2, temp; the thickness before the image surface if omitted) or a key of the term with @ (@px, @py, @hx, @hy, @freq)
+            x_min: Start of x (the current value minus 10% if omitted; -1 for @px, @py, @hx, @hy)
+            x_max: End of x (the current value plus 10% if omitted; 1 for @px, @py, @hx, @hy)
+            x_steps: Number of x values
+            y: Variable of the vertical axis for a 2-D plot (the same names as x; a 1-D plot if omitted)
+            y_min: Start of y
+            y_max: End of y
+            y_steps: Number of y values
+
+        The same as System.run("universal-plot", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def vignetting(self, wave: int | None = None, points: int = 21, axis: Literal["y", "x", "-y", "-x"] = "y", rays: int = 64, no_vignetting_factors: bool = False, remove_vignetting_factors: bool = True, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Vignetting plot: fraction of unvignetted rays versus field
+
+        Vignetting plot (OpticStudio's Vignetting Plot): for points steps of the normalized field 0 to 1, the fraction of a grid of pupil rays (rays across the diameter) that reach the image unvignetted. By default the vignetting factors are replaced with floating apertures at the current semi-diameters on the surfaces where the medium changes (OpticStudio's Remove Vignetting Factors). With remove_vignetting_factors off, the vignetting factors of the fields are used unless no_vignetting_factors (then the full pupil is clipped only by the surface apertures)
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            wave: Wavelength number (from 1; the primary wavelength if omitted)
+            points: Number of field points (normalized field 0 to 1)
+            axis: Field direction (y, x, -y or -x)
+            rays: Pupil ray grid (rays across the pupil diameter)
+            no_vignetting_factors: Ignore the vignetting factors of the fields (only the surface apertures clip the full pupil; when remove_vignetting_factors is off)
+            remove_vignetting_factors: Replace the vignetting factors with floating apertures at the current semi-diameters (OpticStudio's default Remove Vignetting Factors)
+
+        The same as System.run("vignetting", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def wavefront(self, field: int | None = None, wave: int | None = None, n: int = 64, map: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Wavefront aberration (OPD relative to the chief ray, P-V and RMS [waves])
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            n: Grid side
+            map: Also output the wavefront grid ("p": normalized pupil coordinates, "map": W[iy][ix], null outside the pupil or when vignetted; the GUI wavefront map)
+
+        The same as System.run("wavefront", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
 
     @property
     def wavelengths(self) -> list[float]:
@@ -1148,6 +1854,46 @@ class System:
 
     def with_params(self, changes: Mapping[str, float] | Sequence[tuple[str, float]]) -> System:
         """Return a new changed system (the original system is not changed; a light copy)"""
+
+    def zernike(self, field: int | None = None, wave: int | None = None, kind: Literal["standard", "fringe", "annular"] = "standard", obscuration: float = 0.0, terms: int = 37, n: int = 64, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Zernike coefficients [waves]
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1; all fields if omitted)
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            kind: standard, fringe or annular
+            obscuration: Obscuration ratio of the annular pupil (annular only; 0 or more and below 1, rays inside it are not used)
+            terms: Number of terms
+            n: Grid side
+            subaperture: Subaperture [Sx, Sy, Sr]: fit only over the circle of normalized radius Sr centered at (Sx, Sy) of the normalized pupil, with the grid and terms in that circle's coordinates (OpticStudio's Sx, Sy, Sr). The OPD is referenced to the ray at the subaperture center
+            vertex: Reference the OPD to the image surface vertex instead of the chief ray: adds the tilt of the chief ray's offset from the vertex (OpticStudio's Ref OPD To Vertex)
+            surface: Surface to evaluate at (the image if omitted): the surfaces after it are removed and a flat image is put at its paraxial focus (OpticStudio's Surface; for a surface before the stop, the stop is moved to the entrance pupil). Fields by angle or object height only
+
+        The same as System.run("zernike", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
+    def zernike_field(self, wave: int | None = None, kind: Literal["standard", "fringe", "annular"] = "standard", obscuration: float = 0.0, terms: int = 37, coefs: Sequence[float] = ..., points: int = 21, axis: Literal["y", "x", "-y", "-x"] = "y", n: int = 64, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Zernike coefficients versus field [waves]
+
+        Zernike coefficients versus field (OpticStudio's Zernike Coefficients vs. Field): the Zernike fit of the wavefront (the same as zernike) at points steps of the normalized field 0 to 1 along axis, and the coefficients of the terms coefs. Polychromatic if wave is omitted. A point whose fit fails is null with a warning
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            wave: Wavelength number (from 1; polychromatic if omitted)
+            kind: standard, fringe or annular
+            obscuration: Obscuration ratio of the annular pupil (annular only)
+            terms: Number of terms of the fit
+            coefs: Term numbers to show (from 1; every fitted term if empty)
+            points: Number of field points (normalized field 0 to 1)
+            axis: Field direction (y or x)
+            n: Grid side
+            subaperture: Subaperture [Sx, Sy, Sr] (as zernike)
+            vertex: Reference the OPD to the image surface vertex (as zernike)
+            surface: Surface to evaluate at (as zernike; the image if omitted)
+
+        The same as System.run("zernike-field", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
 
 
 class UnsupportedError(Error):
@@ -1160,7 +1906,7 @@ def _system_from_state(state: Any, coatings: Sequence[_StrPath], glass_dirs: Seq
 
 def analyses() -> list[Any]:
     """The analyses of the registry: a list of dicts {name, about, help, params}. params lists the settings
-    (name, type, default, unit, doc, and choices, min, len where they apply), the same as the keyword arguments of System.analyze
+    (name, type, default, unit, doc, and choices, min, len where they apply), the same as the keyword arguments of System.run
     """
 
 
@@ -1194,7 +1940,7 @@ def interferogram(beam1: System, beam2: System | None = None, field: _Field = ..
 
 
 def plot_figure(figure: Mapping[str, Any], view: int | None = None, log: bool = False, tr: Callable[[str], str] | None = None) -> Any:
-    """Draw a figure description with matplotlib. ``figure`` is the ``figure`` of ``System.analyze(name, figure=True)``
+    """Draw a figure description with matplotlib. ``figure`` is the ``figure`` of ``System.run(name, figure=True)``
     (or the result itself). Each view (the tabs of the GUI) is drawn on its own matplotlib figure: returns the list of
     figures, or only the figure of view ``view`` (from 0) if given. ``log`` shows images that allow it (PSF) in log10.
     ``tr`` translates the English texts (the keys)
