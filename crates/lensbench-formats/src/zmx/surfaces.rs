@@ -647,6 +647,7 @@ fn freeform_surface(
             z,
             nodata,
             linear: interp == 1.0,
+            cells: Default::default(),
         }));
         let zern = d.zern_mut().and_then(|z| z.take());
         d.form = Form::GridSag {

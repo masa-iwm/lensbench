@@ -283,6 +283,7 @@ fn apertures_and_toroidal_match_scalar() {
         // 数が変わる）
         nodata: (0..nx * ny).map(|k| k % 17 == 5).collect(),
         linear: false,
+        cells: Default::default(),
     }));
     let s = rx.build_raw().unwrap();
     let v = check("A0+Grid Sag", &s, &px, &py);

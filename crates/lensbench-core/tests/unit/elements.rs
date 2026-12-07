@@ -123,6 +123,7 @@ fn freeform_surfaces() -> Vec<Surface> {
         z: Vec::new(),
         nodata: vec![false; nx * ny],
         linear: false,
+        cells: Default::default(),
     };
     for iy in 0..ny {
         for ix in 0..nx {

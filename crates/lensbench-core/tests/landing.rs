@@ -405,6 +405,7 @@ fn freeform_surfaces() {
             .collect(),
         nodata: vec![false; nx * ny],
         linear: false,
+        cells: Default::default(),
     }));
     // 面を直接書き換えたので、像面の厚さのソルブを解き直す
     let mut s = rx.build_raw().unwrap();

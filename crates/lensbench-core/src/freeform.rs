@@ -11,7 +11,7 @@
 //! - ρ = r / 正規化半径、φ は +x から +y へ測る角。外挿しないときは ρ > 1 で Zernike の項を 0 にする。
 //! - Grid Sag: 長方形の格子の値（矢高と ∂z/∂x・∂z/∂y・∂²z/∂x∂y）を双三次（または双一次）で補間する。
 
-use crate::batch::lanes::Lanes;
+use crate::batch::lanes::{sel, Lanes, Mask};
 use crate::math::*;
 use crate::surface::{SurfType, Surface};
 
@@ -512,11 +512,166 @@ pub struct GridSag {
     pub nodata: Vec<bool>,
     /// 双一次で補間する（false は双三次）。双一次では傾きも格子点の傾きの双一次補間
     pub linear: bool,
+    /// 双三次の升目ごとの多項式の係数（[`GridSag::cells`]、初めて評価するときに作る）。値・微分・nodata を
+    /// 書き換えたら [`GridCells::default`] に戻す（negate・mirror_x・fill_derivs は自分で戻す）
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub cells: GridCells,
+}
+
+/// [`GridSag::cells`] の入れ物（比べる・写す・表示するときは中身を見ない）
+#[derive(Clone, Default)]
+pub struct GridCells(std::sync::OnceLock<std::sync::Arc<Vec<[f64; 16]>>>);
+
+impl std::fmt::Debug for GridCells {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("GridCells")
+    }
+}
+
+impl PartialEq for GridCells {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+/// [`GridSag::eval`] の光線の組の版（光線ごとの値は同じビット）。同じ光線の組で何度も呼ぶとき（ニュートン法の
+/// 反復）のために光線ごとの升目の係数を控え、升目が前の呼び出しと同じ光線は係数を読み直さない
+pub(crate) struct GridLanes<'a, V: Lanes> {
+    g: &'a GridSag,
+    /// 光線ごとの控えの升目の番号（−1 は未設定、−2 は格子の外）
+    key: V,
+    a: [V; 16],
+}
+
+impl<'a, V: Lanes> GridLanes<'a, V> {
+    pub(crate) fn new(g: &'a GridSag) -> Self {
+        GridLanes {
+            g,
+            key: V::splat(-1.0),
+            a: [V::splat(0.0); 16],
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn eval(&mut self, x: V, y: V) -> (V, V, V) {
+        let g = self.g;
+        let nan = V::splat(f64::NAN);
+        if g.nx < 2 || g.ny < 2 {
+            return (nan, nan, nan);
+        }
+        if g.linear {
+            let (mut z, mut zx, mut zy) = (nan, nan, nan);
+            for i in 0..V::N {
+                if let Some((a, ax, ay)) = g.eval(x[i], y[i]) {
+                    z[i] = a;
+                    zx[i] = ax;
+                    zy[i] = ay;
+                }
+            }
+            return (z, zx, zy);
+        }
+        let cells = g.cells();
+        let zero = V::splat(0.0);
+        // grid_cell と同じ演算を光線の組で（切り捨ては 0 以上で 2^52 を足して引く丸めと 1 の戻しで、floor と同じ値）
+        let (nx, ny) = (g.nx, g.ny);
+        let fx = (x - V::splat(g.xdec)) / V::splat(g.dx) + V::splat((nx - 1) as f64 / 2.0);
+        let fy = (y - V::splat(g.ydec)) / V::splat(g.dy) + V::splat((ny - 1) as f64 / 2.0);
+        let lim = |f: V, n: usize| f.ge(-1e-12) & f.le((n - 1) as f64 + 1e-12);
+        let inside = lim(fx, nx) & lim(fy, ny);
+        let cell = |f: V, n: usize| {
+            let f = f.max0();
+            let big = V::splat(4503599627370496.0);
+            let r = (f + big) - big;
+            let r = sel(r.gt(f), r - V::splat(1.0), r);
+            let top = V::splat((n - 2) as f64);
+            sel(r.gt(top), top, r)
+        };
+        let (ix, iy) = (cell(fx, nx), cell(fy, ny));
+        let t = sel(inside, fx - ix, zero);
+        let s = sel(inside, fy - iy, zero);
+        let key = sel(inside, iy * V::splat((nx - 1) as f64) + ix, V::splat(-2.0));
+        if key.ne(self.key).any() {
+            for i in 0..V::N {
+                let k = key[i];
+                if k != self.key[i] {
+                    if k >= 0.0 {
+                        let c = &cells[k as usize];
+                        for m in 0..16 {
+                            self.a[m][i] = c[m];
+                        }
+                    } else {
+                        // 格子の外は係数 0（値・傾き 0）
+                        for m in 0..16 {
+                            self.a[m][i] = 0.0;
+                        }
+                    }
+                }
+            }
+            self.key = key;
+        }
+        let (z, zt, zs) = cell_poly(&self.a, t, s, V::splat(2.0), V::splat(3.0));
+        (z, zt / V::splat(g.dx), zs / V::splat(g.dy))
+    }
+}
+
+/// 升目の左下の格子点と升目の中の位置 (t, s)。格子の外なら None
+#[inline(always)]
+fn grid_cell(g: &GridSag, x: f64, y: f64) -> Option<(usize, usize, f64, f64)> {
+    let (nx, ny) = (g.nx, g.ny);
+    let fx = (x - g.xdec) / g.dx + (nx - 1) as f64 / 2.0;
+    let fy = (y - g.ydec) / g.dy + (ny - 1) as f64 / 2.0;
+    let lim = |f: f64, n: usize| f >= -1e-12 && f <= (n - 1) as f64 + 1e-12;
+    if !(lim(fx, nx) && lim(fy, ny)) {
+        return None;
+    }
+    // f ≥ −1e-12 なので、0 に向かう切り捨て（負は 0 に飽和）が floor して 0 以上にしたものと同じ
+    // （floor は SSE2 だけの組み立てでは libm の呼び出しになり、光線ごとの評価で重い）
+    let ix = (fx as usize).min(nx - 2);
+    let iy = (fy as usize).min(ny - 2);
+    Some((ix, iy, fx - ix as f64, fy - iy as f64))
+}
+
+/// 升目の係数の行 j（s^j の係数）の t の多項式と t の微分
+#[inline(always)]
+fn cell_row<V: Copy + std::ops::Add<Output = V> + std::ops::Mul<Output = V>>(
+    a: &[V; 16],
+    j: usize,
+    t: V,
+    two: V,
+    three: V,
+) -> (V, V) {
+    let (a0, a1, a2, a3) = (a[j], a[4 + j], a[8 + j], a[12 + j]);
+    (
+        ((a3 * t + a2) * t + a1) * t + a0,
+        (three * a3 * t + two * a2) * t + a1,
+    )
+}
+
+/// 升目の係数 a（t^i s^j の係数が a[4 i + j]）の多項式の値と (∂/∂t, ∂/∂s)。足す順を決めておき、光線の組の版
+/// （[`GridLanes::eval`]）と同じビットにする
+#[inline(always)]
+fn cell_poly<V: Copy + std::ops::Add<Output = V> + std::ops::Mul<Output = V>>(
+    a: &[V; 16],
+    t: V,
+    s: V,
+    two: V,
+    three: V,
+) -> (V, V, V) {
+    let (r0, d0) = cell_row(a, 0, t, two, three);
+    let (r1, d1) = cell_row(a, 1, t, two, three);
+    let (r2, d2) = cell_row(a, 2, t, two, three);
+    let (r3, d3) = cell_row(a, 3, t, two, three);
+    let z = ((r3 * s + r2) * s + r1) * s + r0;
+    let zt = ((d3 * s + d2) * s + d1) * s + d0;
+    let zs = (three * r3 * s + two * r2) * s + r1;
+    (z, zt, zs)
 }
 
 impl GridSag {
     /// 面を z について裏返す（z → −z）: 値と微分の符号を全部変える
     pub fn negate(&mut self) {
+        self.cells = GridCells::default();
         for p in &mut self.z {
             p.iter_mut().for_each(|a| *a = -*a);
         }
@@ -525,6 +680,7 @@ impl GridSag {
     /// 面を x について裏返す（z(x, y) → z(−x, y)）: 各行の点の並びを逆にし、∂z/∂x・∂²z/∂x∂y の符号を変える。
     /// 中心の偏心 x も符号を変える
     pub fn mirror_x(&mut self) {
+        self.cells = GridCells::default();
         let nx = self.nx;
         if nx > 0 {
             for row in self.z.chunks_mut(nx) {
@@ -540,35 +696,86 @@ impl GridSag {
         }
         self.xdec = -self.xdec;
     }
+    /// 双三次の升目ごとの多項式の係数（t^i s^j の係数が [4 i + j]、t・s は升目の中の 0〜1 の位置）。格子点の値と
+    /// 微分（間隔を掛けて t・s の微分にしたもの）から、3 次のエルミート補間をテンソル積の形で展開する。
+    /// 値のない点に掛かる升目は NaN
+    pub fn cells(&self) -> &[[f64; 16]] {
+        self.cells.0.get_or_init(|| {
+            let (nx, ny) = (self.nx, self.ny);
+            if nx < 2 || ny < 2 {
+                return std::sync::Arc::new(Vec::new());
+            }
+            // エルミートの基底を t の冪に直す行列（[f(0), f(1), f'(0), f'(1)] → [1, t, t², t³] の係数）
+            const M: [[f64; 4]; 4] = [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+                [-3.0, 3.0, -2.0, -1.0],
+                [2.0, -2.0, 1.0, 1.0],
+            ];
+            let mut out = Vec::with_capacity((nx - 1) * (ny - 1));
+            for iy in 0..ny - 1 {
+                for ix in 0..nx - 1 {
+                    let at = |a: usize, b: usize| (iy + b) * nx + ix + a;
+                    if [at(0, 0), at(1, 0), at(0, 1), at(1, 1)]
+                        .iter()
+                        .any(|&k| self.nodata[k])
+                    {
+                        out.push([f64::NAN; 16]);
+                        continue;
+                    }
+                    let p = |a: usize, b: usize| self.z[at(a, b)];
+                    // F[r][c]: r は t の向きの [f(0), f(1), f'(0), f'(1)]、c は s の向きの同じ並び
+                    let mut f = [[0.0; 4]; 4];
+                    for a in 0..2 {
+                        for b in 0..2 {
+                            let q = p(a, b);
+                            f[a][b] = q[0];
+                            f[a][2 + b] = q[2] * self.dy;
+                            f[2 + a][b] = q[1] * self.dx;
+                            f[2 + a][2 + b] = q[3] * self.dx * self.dy;
+                        }
+                    }
+                    // A = M F Mᵀ
+                    let mut mf = [[0.0; 4]; 4];
+                    for i in 0..4 {
+                        for c in 0..4 {
+                            mf[i][c] = (0..4).map(|r| M[i][r] * f[r][c]).sum();
+                        }
+                    }
+                    let mut a = [0.0; 16];
+                    for i in 0..4 {
+                        for j in 0..4 {
+                            a[4 * i + j] = (0..4).map(|c| mf[i][c] * M[j][c]).sum();
+                        }
+                    }
+                    out.push(a);
+                }
+            }
+            std::sync::Arc::new(out)
+        })
+    }
+
     /// 格子の値と (∂/∂x, ∂/∂y)。格子の外は 0（OpticStudio と同じ）、値のない点に掛かる升目は None
     pub fn eval(&self, x: f64, y: f64) -> Option<(f64, f64, f64)> {
         let (nx, ny) = (self.nx, self.ny);
         if nx < 2 || ny < 2 {
             return None;
         }
-        let fx = (x - self.xdec) / self.dx + (nx - 1) as f64 / 2.0;
-        let fy = (y - self.ydec) / self.dy + (ny - 1) as f64 / 2.0;
-        let lim = |f: f64, n: usize| f >= -1e-12 && f <= (n - 1) as f64 + 1e-12;
-        if !(lim(fx, nx) && lim(fy, ny)) {
+        let Some((ix, iy, t, s)) = grid_cell(self, x, y) else {
             return Some((0.0, 0.0, 0.0));
-        }
-        // 左下の格子点。f ≥ −1e-12 なので、0 に向かう切り捨て（負は 0 に飽和）が floor して 0 以上にしたものと同じ
-        // （floor は SSE2 だけの組み立てでは libm の呼び出しになり、光線ごとの評価で重い）
-        let ix = (fx as usize).min(nx - 2);
-        let iy = (fy as usize).min(ny - 2);
-        let (t, s) = (fx - ix as f64, fy - iy as f64);
-        let at = |i: usize, j: usize| j * nx + i;
-        let idx = [
-            at(ix, iy),
-            at(ix + 1, iy),
-            at(ix, iy + 1),
-            at(ix + 1, iy + 1),
-        ];
-        if idx.iter().any(|&k| self.nodata[k]) {
-            return None;
-        }
-        let p = idx.map(|k| self.z[k]);
+        };
         if self.linear {
+            let at = |i: usize, j: usize| j * nx + i;
+            let idx = [
+                at(ix, iy),
+                at(ix + 1, iy),
+                at(ix, iy + 1),
+                at(ix + 1, iy + 1),
+            ];
+            if idx.iter().any(|&k| self.nodata[k]) {
+                return None;
+            }
+            let p = idx.map(|k| self.z[k]);
             // 双一次: 矢高は z の、傾きは格子点の ∂z/∂x・∂z/∂y の双一次補間（OpticStudio 26.1 と同じ。矢高の
             // 微分ではないので、矢高と傾きは厳密には合わない。OpticStudio との照合で G2 の方向が 3e-13 で一致）
             let bl = |c: usize| {
@@ -579,36 +786,12 @@ impl GridSag {
             };
             return Some((bl(0), bl(1), bl(2)));
         }
-        // 3 次のエルミート基底 h0(0)=1, h1(1)=1, g0'(0)=1, g1'(1)=1 と微分
-        let herm = |t: f64| {
-            let (t2, t3) = (t * t, t * t * t);
-            (
-                [2.0 * t3 - 3.0 * t2 + 1.0, -2.0 * t3 + 3.0 * t2],
-                [t3 - 2.0 * t2 + t, t3 - t2],
-                [6.0 * t2 - 6.0 * t, -6.0 * t2 + 6.0 * t],
-                [3.0 * t2 - 4.0 * t + 1.0, 3.0 * t2 - 2.0 * t],
-            )
-        };
-        let (hx, gx, dhx, dgx) = herm(t);
-        let (hy, gy, dhy, dgy) = herm(s);
-        let (dx, dy) = (self.dx, self.dy);
-        // 格子点の傾きは間隔を掛けて t・s の微分にする。間隔は基底の方に掛けておく（テンソル積の形で、行ごとに
-        // x の方向を先に足す）
-        let (gx, dgx) = ([gx[0] * dx, gx[1] * dx], [dgx[0] * dx, dgx[1] * dx]);
-        let (gy, dgy) = ([gy[0] * dy, gy[1] * dy], [dgy[0] * dy, dgy[1] * dy]);
-        let (mut z, mut zt, mut zs) = (0.0, 0.0, 0.0);
-        for b in 0..2 {
-            let (q0, q1) = (p[b * 2], p[b * 2 + 1]);
-            // 行 b の x の方向の補間: 値・∂/∂y の項と、その t による微分
-            let a = q0[0] * hx[0] + q1[0] * hx[1] + q0[1] * gx[0] + q1[1] * gx[1];
-            let c = q0[2] * hx[0] + q1[2] * hx[1] + q0[3] * gx[0] + q1[3] * gx[1];
-            let at = q0[0] * dhx[0] + q1[0] * dhx[1] + q0[1] * dgx[0] + q1[1] * dgx[1];
-            let ct = q0[2] * dhx[0] + q1[2] * dhx[1] + q0[3] * dgx[0] + q1[3] * dgx[1];
-            z += a * hy[b] + c * gy[b];
-            zt += at * hy[b] + ct * gy[b];
-            zs += a * dhy[b] + c * dgy[b];
+        let a = &self.cells()[iy * (nx - 1) + ix];
+        if a[0].is_nan() {
+            return None;
         }
-        Some((z, zt / dx, zs / dy))
+        let (z, zt, zs) = cell_poly(a, t, s, 2.0, 3.0);
+        Some((z, zt / self.dx, zs / self.dy))
     }
 
     /// OpticStudio の .DAT（1 行目 `nx ny delx dely unitflag xdec ydec`、続いて点ごとに
@@ -674,6 +857,7 @@ impl GridSag {
             z,
             nodata,
             linear: false,
+            cells: GridCells::default(),
         };
         if g.z
             .iter()
@@ -687,6 +871,7 @@ impl GridSag {
     /// 微分を矢高の差分で求める（.DAT に微分がないとき。OpticStudio と同じく numpy.gradient の形:
     /// 内側は中心差分、端は片側の 1 次差分。∂²z/∂x∂y は ∂z/∂x の y 方向の差分）
     pub fn fill_derivs(&mut self) {
+        self.cells = GridCells::default();
         let (nx, ny) = (self.nx, self.ny);
         let grad = |f: &dyn Fn(usize) -> f64, n: usize, h: f64, i: usize| -> f64 {
             if n < 2 {

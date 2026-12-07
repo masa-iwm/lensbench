@@ -192,57 +192,49 @@ fn irr_local_l<V: Lanes>(cone: &Sag, ir: &crate::shape::Irregular, x: V, y: V) -
 fn grid_sag_l<V: Lanes>(
     sag: &Sag,
     terms: Option<&ZernSag>,
-    grid: Option<&crate::freeform::GridSag>,
+    grid: Option<&mut crate::freeform::GridLanes<V>>,
     x: V,
     y: V,
 ) -> (V, V, V) {
     let (mut z, mut zx, mut zy) = zern_sag_l(sag, terms, x, y);
     if let Some(g) = grid {
-        for i in 0..V::N {
-            match g.eval(x[i], y[i]) {
-                Some((a, ax, ay)) => {
-                    z[i] += a;
-                    zx[i] += ax;
-                    zy[i] += ay;
-                }
-                None => {
-                    z[i] = f64::NAN;
-                    zx[i] = f64::NAN;
-                    zy[i] = f64::NAN;
-                }
-            }
-        }
+        let (a, ax, ay) = g.eval(x, y);
+        z += a;
+        zx += ax;
+        zy += ay;
     }
     (z, zx, zy)
 }
 
 /// 面 f(x, y) = (z, ∂z/∂x, ∂z/∂y) との交点までの距離のニュートン法の光線の組の版（[`crate::freeform::isect_with`]・
 /// トロイダル面の交点と同じ演算を同じ順に）。s は初期値、go は反復する光線。(s, 求まらない光線)
-#[inline(always)]
-fn newton_l<V: Lanes>(
-    pl: &VL<V>,
-    kl: &VL<V>,
-    mut s: V,
-    go: V::B,
-    f: impl Fn(V, V) -> (V, V, V),
-) -> (V, V::B) {
-    let mut act = go;
-    let mut ds = V::splat(f64::NAN);
-    for _ in 0..60 {
-        if !act.any() {
-            break;
+macro_rules! newton_l {
+    ($pl:expr, $kl:expr, $s:expr, $go:expr, |$x:ident, $y:ident| $f:expr) => {{
+        // 関数とクロージャで渡すと、クロージャが avx2 の版の外に組まれて遅くなる（面の式はここに展開する）
+        let (pl, kl): (&VL<V>, &VL<V>) = ($pl, $kl);
+        let go: <V as Lanes>::B = $go;
+        let mut s: V = $s;
+        let mut act = go;
+        let mut ds = V::splat(f64::NAN);
+        for _ in 0..60 {
+            if !act.any() {
+                break;
+            }
+            let q = axpy(*pl, *kl, s);
+            let (z, zx, zy): (V, V, V) = {
+                let ($x, $y) = (q[0], q[1]);
+                $f
+            };
+            let dn = (q[2] - z) / (kl[2] - zx * kl[0] - zy * kl[1]);
+            ds = sel(act, dn, ds);
+            s = sel(act, s - dn, s);
+            let t = (s.abs() + z.abs()) * (8.0 * f64::EPSILON);
+            let tm = crate::tol::NEWTON_STEP_MIN;
+            let tol = sel(t.gt(tm), t, V::splat(tm));
+            act = act & dn.abs().gt(tol);
         }
-        let q = axpy(*pl, *kl, s);
-        let (z, zx, zy) = f(q[0], q[1]);
-        let dn = (q[2] - z) / (kl[2] - zx * kl[0] - zy * kl[1]);
-        ds = sel(act, dn, ds);
-        s = sel(act, s - dn, s);
-        let t = (s.abs() + z.abs()) * (8.0 * f64::EPSILON);
-        let tm = crate::tol::NEWTON_STEP_MIN;
-        let tol = sel(t.gt(tm), t, V::splat(tm));
-        act = act & dn.abs().gt(tol);
-    }
-    (s, go & !ds.abs().le(1e-10))
+        (s, go & !ds.abs().le(1e-10))
+    }};
 }
 
 /// 二次曲面（c・k）との交点（交わらなければ 0。[`crate::freeform`] の conic_isect と同じ演算）
@@ -273,6 +265,15 @@ fn zern_sag_l<V: Lanes>(sag: &Sag, terms: Option<&ZernSag>, x: V, y: V) -> (V, V
         zy += ay;
     }
     (z, zx, zy)
+}
+
+/// 面の形（Irregular は計画に前もって作ったもの）
+#[inline(always)]
+fn step_shape<'s>(st: &Step, d: &'s crate::surface::Surface) -> Shape<'s> {
+    match st.irr {
+        Some(ir) => Shape::Irregular(ir),
+        None => d.shape(),
+    }
 }
 
 /// 光線ごとの面の番号（止まった面・けられた面。f64 で持つと比較・選択がまとめてできる）
@@ -528,6 +529,12 @@ pub(super) fn run<V: Lanes, const N: usize, R: LaneSink>(
         let j = st.j;
         let d = &sys.surfaces[j];
         let jf = j as f64;
+        // 面の形（交点・法線を形の式で求める面だけ。面ごとに 1 回）
+        let sh = if matches!(st.kind.isect, Isect::Newton) || matches!(st.kind.norm, Norm::Grad) {
+            step_shape(st, d)
+        } else {
+            Shape::Plane
+        };
         // ここまでに止まった光線（以後は NaN）
         let es: V::B = err.ne(0.0);
         // 複屈折材の板の中の光線があるか（その面の偏光は光線ごとのスカラーで）
@@ -643,8 +650,8 @@ pub(super) fn run<V: Lanes, const N: usize, R: LaneSink>(
                 Isect::Plane => {}
                 // Zernike の面は光線の組のまま（[`Shape::isect`] の Zernike の枝・[`crate::freeform::isect_with`] と
                 // 同じ演算を同じ順に。光線ごとの反復の回数も同じ）
-                Isect::Newton if matches!(d.shape(), Shape::Zernike { .. }) => {
-                    let Shape::Zernike { base, terms } = d.shape() else {
+                Isect::Newton if matches!(sh, Shape::Zernike { .. }) => {
+                    let Shape::Zernike { base, terms } = sh else {
                         unreachable!("matched above")
                     };
                     let m: V::B = err.eq(0.0);
@@ -660,24 +667,10 @@ pub(super) fn run<V: Lanes, const N: usize, R: LaneSink>(
                         let r = conic_root_l(ff, gg, aa, disc, st.sig);
                         s = sel(disc.ge(0.0) & r.is_finite(), r, zero);
                     }
-                    let mut act = m;
-                    let mut ds = V::splat(f64::NAN);
-                    for _ in 0..60 {
-                        if !act.any() {
-                            break;
-                        }
-                        let q = axpy(pl, kl, s);
-                        let (z, zx, zy) = zern_sag_l(&st.sag, terms, q[0], q[1]);
-                        let dn = (q[2] - z) / (kl[2] - zx * kl[0] - zy * kl[1]);
-                        ds = sel(act, dn, ds);
-                        s = sel(act, s - dn, s);
-                        let t = (s.abs() + z.abs()) * (8.0 * f64::EPSILON);
-                        let tm = crate::tol::NEWTON_STEP_MIN;
-                        let tol = sel(t.gt(tm), t, V::splat(tm));
-                        act = act & dn.abs().gt(tol);
-                    }
+                    let (s, bad) =
+                        newton_l!(&pl, &kl, s, m, |x, y| zern_sag_l(&st.sag, terms, x, y));
                     // !(|ds| <= 1e-10)（NaN も）は求まらない。位置・光路長は求まらなくても進める（光線ごとの版と同じ）
-                    err = mark(err, m & !ds.abs().le(1e-10), jf);
+                    err = mark(err, bad, jf);
                     pl = sel3(m, axpy(pl, kl, s), pl);
                     opl = sel(m, opl + nprev * s, opl);
                     s_tot = sel(m, s_tot + s, s_tot);
@@ -685,7 +678,7 @@ pub(super) fn run<V: Lanes, const N: usize, R: LaneSink>(
                 // 奇数次非球面・トロイダル面も光線の組のまま（光線ごとの版と同じ演算を同じ順に）
                 Isect::Newton
                     if matches!(
-                        d.shape(),
+                        sh,
                         Shape::OddAsphere { .. }
                             | Shape::Toroid { .. }
                             | Shape::Irregular(_)
@@ -693,11 +686,11 @@ pub(super) fn run<V: Lanes, const N: usize, R: LaneSink>(
                     ) =>
                 {
                     let m: V::B = err.eq(0.0);
-                    let (s, bad) = match d.shape() {
+                    let (s, bad) = match sh {
                         Shape::OddAsphere { c, k, b } => {
                             let cone = Sag::cone(c, k);
                             let s0 = conic_isect_l(c, k, &pl, &kl, st.sig);
-                            newton_l(&pl, &kl, s0, m, |x, y| odd_sag_l(&cone, b, x, y))
+                            newton_l!(&pl, &kl, s0, m, |x, y| odd_sag_l(&cone, b, x, y))
                         }
                         Shape::Toroid { c, k, a, cx } => {
                             // 初期値は y だけの二次曲面（円柱面）との交点
@@ -717,15 +710,17 @@ pub(super) fn run<V: Lanes, const N: usize, R: LaneSink>(
                             } else {
                                 m & s0.eq(0.0) & V::B::splat(c != 0.0)
                             };
-                            let (s1, bad) = newton_l(&pl, &kl, s0, go, |x, y| {
+                            let (s1, bad) = newton_l!(&pl, &kl, s0, go, |x, y| {
                                 toroidal_sag_l(&st.sag, cx, x, y)
                             });
                             (sel(go, s1, s0), bad)
                         }
                         Shape::GridSag { base, terms, grid } => {
                             let s0 = conic_isect_l(base.c, base.k, &pl, &kl, st.sig);
-                            newton_l(&pl, &kl, s0, m, |x, y| {
-                                grid_sag_l(&st.sag, terms, grid, x, y)
+                            // 反復の間は光線ごとの升目の係数を控えて使い回す
+                            let mut gl = grid.map(crate::freeform::GridLanes::new);
+                            newton_l!(&pl, &kl, s0, m, |x, y| {
+                                grid_sag_l(&st.sag, terms, gl.as_mut(), x, y)
                             })
                         }
                         // 光線を形の座標 Q = Mᵀ (P − d) に写し、その頂点面から（[`crate::shape::Irregular`] の isect と同じ）
@@ -739,7 +734,7 @@ pub(super) fn run<V: Lanes, const N: usize, R: LaneSink>(
                             let cone = Sag::cone(ir.c, ir.k);
                             let s1 = conic_isect_l(ir.c, ir.k, &q1, &kq, st.sig);
                             let (s1, bad) =
-                                newton_l(&q1, &kq, s1, m, |x, y| irr_local_l(&cone, &ir, x, y));
+                                newton_l!(&q1, &kq, s1, m, |x, y| irr_local_l(&cone, &ir, x, y));
                             (s0 + s1, bad | (m & !s0.is_finite()))
                         }
                         _ => unreachable!("matched above"),
@@ -749,10 +744,7 @@ pub(super) fn run<V: Lanes, const N: usize, R: LaneSink>(
                     opl = sel(m, opl + nprev * s, opl);
                     s_tot = sel(m, s_tot + s, s_tot);
                 }
-                Isect::Newton => {
-                    let sh = d.shape();
-                    lane_isect(&|pi, ki| sh.isect(pi, ki, st.sig))
-                }
+                Isect::Newton => lane_isect(&|pi, ki| sh.isect(pi, ki, st.sig)),
                 Isect::Std { asph } => {
                     let m: V::B = err.eq(0.0);
                     let c = d.c;
@@ -940,8 +932,8 @@ pub(super) fn run<V: Lanes, const N: usize, R: LaneSink>(
                     nv
                 };
                 let nvec: VL<V> = match st.kind.norm {
-                    Norm::Grad if matches!(d.shape(), Shape::Zernike { .. }) => {
-                        let Shape::Zernike { terms, .. } = d.shape() else {
+                    Norm::Grad if matches!(sh, Shape::Zernike { .. }) => {
+                        let Shape::Zernike { terms, .. } = sh else {
                             unreachable!("matched above")
                         };
                         let (_, zx, zy) = zern_sag_l(&st.sag, terms, pl[0], pl[1]);
@@ -950,13 +942,15 @@ pub(super) fn run<V: Lanes, const N: usize, R: LaneSink>(
                     }
                     Norm::Grad
                         if matches!(
-                            d.shape(),
+                            sh,
                             Shape::OddAsphere { .. } | Shape::Toroid { .. } | Shape::GridSag { .. }
                         ) =>
                     {
-                        let (zx, zy) = match d.shape() {
+                        let (zx, zy) = match sh {
                             Shape::GridSag { terms, grid, .. } => {
-                                let (_, zx, zy) = grid_sag_l(&st.sag, terms, grid, pl[0], pl[1]);
+                                let mut gl = grid.map(crate::freeform::GridLanes::new);
+                                let (_, zx, zy) =
+                                    grid_sag_l(&st.sag, terms, gl.as_mut(), pl[0], pl[1]);
                                 (zx, zy)
                             }
                             Shape::OddAsphere { c, k, b } => {
@@ -973,8 +967,8 @@ pub(super) fn run<V: Lanes, const N: usize, R: LaneSink>(
                         [-zx, -zy, one]
                     }
                     // Irregular は交点の 3 次元の位置から（矢高のニュートン法を解き直さない）
-                    Norm::Grad if matches!(d.shape(), Shape::Irregular(_)) => {
-                        let Shape::Irregular(ir) = d.shape() else {
+                    Norm::Grad if matches!(sh, Shape::Irregular(_)) => {
+                        let Shape::Irregular(ir) = sh else {
                             unreachable!("matched above")
                         };
                         // [`crate::shape::Irregular`] の normal_at と同じ演算を同じ順に
@@ -990,13 +984,10 @@ pub(super) fn run<V: Lanes, const N: usize, R: LaneSink>(
                         err = mark(err, !(nx.is_finite() & ny.is_finite()) & err.eq(0.0), jf);
                         [nx, ny, one]
                     }
-                    Norm::Grad => {
-                        let sh = d.shape();
-                        lane_normal(&mut err, &|x, y| {
-                            let (_, zx, zy) = sh.sag(x, y);
-                            [-zx, -zy, 1.0]
-                        })
-                    }
+                    Norm::Grad => lane_normal(&mut err, &|x, y| {
+                        let (_, zx, zy) = sh.sag(x, y);
+                        [-zx, -zy, 1.0]
+                    }),
                     Norm::Fresnel => match d.action() {
                         Action::Fresnel(b) => lane_normal(&mut err, &|x, y| b.normal(x, y)),
                         _ => unreachable!("Fresnel の法線は Fresnel の面だけ"),

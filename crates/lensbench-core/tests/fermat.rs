@@ -239,6 +239,7 @@ fn freeform_surfaces() {
             .collect(),
         nodata: vec![false; nx * ny],
         linear: false,
+        cells: Default::default(),
     }));
     let s = rx.build_raw().unwrap();
     let p = ps(

@@ -132,6 +132,8 @@ struct Step {
     grin_eval: bool,
     /// 異常光の道（複屈折材の板の Mode 1・3）の入口・中・出口
     ext: ExtStep,
+    /// Irregular の面の形（傾きの行列と項の角度の三角関数を前もって。光線の組ごとに作り直さない）
+    irr: Option<crate::shape::Irregular>,
 }
 
 /// 異常光の道を進む板（複屈折材の板の Mode 1・3）での面の役目。板の中では光線の向きと波面法線が違い、
@@ -473,6 +475,10 @@ impl<'a> Plan<'a> {
                 grin,
                 grin_eval,
                 ext,
+                irr: match d.shape() {
+                    crate::shape::Shape::Irregular(ir) => Some(ir),
+                    _ => None,
+                },
             });
             // 座標ブレークの後ろも同じ GRIN の媒質
             if let Some(g) = steps.last().expect("at least one step").grin {
