@@ -939,9 +939,12 @@ fn transfer(
             let mut fj = jc + ainv[2] * ddx + ainv[3] * ddy;
             // ニュートン法（双線形の写像）
             for _ in 0..4 {
-                if !(fi >= 0.0 && fj >= 0.0 && fi <= (nx - 1) as f64 && fj <= (ny - 1) as f64) {
+                // 縁から丸めの分だけ外れた点は縁の点として続ける（pop::snap_index）
+                let (Some(si), Some(sj)) = (pop::snap_index(fi, nx), pop::snap_index(fj, ny))
+                else {
                     break;
-                }
+                };
+                (fi, fj) = (si, sj);
                 let (mx, my, jm) = bilinear_map(&lx, &ly, nx, ny, fi, fj);
                 let dt = jm[0] * jm[3] - jm[1] * jm[2];
                 if dt.abs() < 1e-30 {
@@ -951,9 +954,9 @@ fn transfer(
                 fi += (jm[3] * ex - jm[1] * ey) / dt;
                 fj += (-jm[2] * ex + jm[0] * ey) / dt;
             }
-            if !(fi >= 0.0 && fj >= 0.0 && fi <= (nx - 1) as f64 && fj <= (ny - 1) as f64) {
+            let (Some(fi), Some(fj)) = (pop::snap_index(fi, nx), pop::snap_index(fj, ny)) else {
                 continue;
-            }
+            };
             let t = bicubic_r(&tt, nx, ny, fi, fj);
             *cell = bicubic_c(&v, nx, ny, fi, fj) * C64::from_polar(1.0, -k0 * t);
         }

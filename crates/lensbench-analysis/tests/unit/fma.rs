@@ -79,3 +79,46 @@ fn huygens_with_and_without_fma_agree() {
         1e-12,
     );
 }
+
+#[test]
+fn pop_beam_with_and_without_fma_agree() {
+    // f/25 の焦点の近くの平面 3 枚（tests/pop_refs/lens25）。面を通しても格子が変わらないので、場を写し直すときに
+    // 出力の縁の行・列が入力の縁にちょうど重なる。縁から丸めの分だけ外れた点を落としていたとき、融合の有無で縁の
+    // 行がまるごと落ちたり残ったりして、照度の最大が相対 5e-5 違った
+    use lensbench_analysis::pop_sys::{pop_system, PopSysOpts, StartBeam};
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let s = zmx::load_with(
+        &root.join("tests/pop_refs/lens25/system.zmx"),
+        &Default::default(),
+    )
+    .unwrap();
+    let go = || {
+        pop_system(
+            &s,
+            &StartBeam::Gauss {
+                waist: (1.0, 1.0),
+                waist_z: (0.0, 0.0),
+                decenter: (0.0, 0.0),
+            },
+            &PopSysOpts {
+                start: 1,
+                end: s.image(),
+                n: 256,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
+    let a = go();
+    let b = with_fma(false, go);
+    let irr = |p: &lensbench_analysis::pop_sys::PopSys| -> Vec<f64> {
+        p.beam.u.iter().map(|c| c.norm_sqr()).collect()
+    };
+    check("pop-beam", &irr(&a), &irr(&b), 1e-12);
+    // 開口の無い平面（面 2〜4）を通す段では何も失わない（縁の行・列が落ちると 1e-7 ほど失う）
+    for p in [&a, &b] {
+        for st in &p.steps[1..] {
+            assert!(st.lost < 1e-12, "面 {}: lost {:e}", st.surface, st.lost);
+        }
+    }
+}

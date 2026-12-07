@@ -638,9 +638,9 @@ fn resample(b: &Beam, out: OutGrid) -> Beam {
             let (x, y) = (o.x(i), o.y(j));
             let fi = (x - b.x0) / b.dx + (b.nx as f64 - 1.0) / 2.0;
             let fj = (y - b.y0) / b.dy + (b.ny as f64 - 1.0) / 2.0;
-            if fi < 0.0 || fj < 0.0 || fi > (b.nx - 1) as f64 || fj > (b.ny - 1) as f64 {
+            let (Some(fi), Some(fj)) = (snap_index(fi, b.nx), snap_index(fj, b.ny)) else {
                 continue;
-            }
+            };
             let (i0, j0) = ((fi as usize).min(b.nx - 2), (fj as usize).min(b.ny - 2));
             let (tx, ty) = (fi - i0 as f64, fj - j0 as f64);
             let g = |ii: usize, jj: usize| b.u[jj * b.nx + ii];
@@ -655,6 +655,18 @@ fn resample(b: &Beam, out: OutGrid) -> Beam {
     }
     o.w = o.rms_width();
     o
+}
+
+/// 格子の縁から標本の間隔の何倍まで外の点を、縁の点として扱うか（[`snap_index`]）
+const EDGE_SNAP: f64 = 1e-6;
+
+/// 格子の番号（小数）f が格子 [0, n − 1] の中なら、その番号。縁から丸めの分だけ外れた番号は縁に寄せる。
+/// 窓が変わらない写し直し（平面を通す・同じ窓への取り直し）では、出力の縁の行・列が入力の縁にちょうど重なり、
+/// 番号が丸めで 0 より小さく（n − 1 より大きく）なると縁の行・列がまるごと落ちる。落ちるかどうかが末尾の桁で
+/// 決まるので、CPU の種類（積和の融合の有無）で結果が変わる
+pub(crate) fn snap_index(f: f64, n: usize) -> Option<f64> {
+    let hi = (n - 1) as f64;
+    (f >= -EDGE_SNAP && f <= hi + EDGE_SNAP).then(|| f.clamp(0.0, hi))
 }
 
 /// 場のある範囲（照度が最大の 1e-6 倍以上の標本）の x・y の [最小, 最大]
