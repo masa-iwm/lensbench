@@ -9,7 +9,7 @@ use egui::{RichText, Ui};
 use serde_json::Value;
 
 use crate::catalog::LensRow;
-use crate::combo::Combo;
+use crate::combo_doc::ComboDoc;
 use crate::i18n::{tr, trf};
 use crate::theme;
 use crate::worker::{Call, CatOp};
@@ -53,13 +53,14 @@ pub(crate) type Req = (CatOp, Call);
 
 impl CatSave {
     /// 要素 k を選んで開く
-    pub(crate) fn open_for(&mut self, k: usize, combo: &Combo) {
+    pub(crate) fn open_for(&mut self, k: usize, doc: &ComboDoc) {
         self.open = true;
         self.from = k;
         self.to = k;
         self.confirm_delete = None;
-        if let Some(p) = combo.picks.get(k) {
-            self.name = p.label();
+        let v = doc.view();
+        if k < v.len() {
+            self.name = v.label(k);
         }
     }
 
@@ -93,7 +94,7 @@ impl CatSave {
     pub(crate) fn window(
         &mut self,
         ctx: &egui::Context,
-        combo: &Combo,
+        doc: &ComboDoc,
         rows: &[LensRow],
         ready: bool,
     ) -> Option<Req> {
@@ -102,21 +103,23 @@ impl CatSave {
         egui::Window::new(tr("Save to a user catalog"))
             .open(&mut open)
             .default_width(480.0)
-            .show(ctx, |ui| req = self.ui(ui, combo, rows, ready));
+            .show(ctx, |ui| req = self.ui(ui, doc, rows, ready));
         self.open = open;
         req
     }
 
-    fn ui(&mut self, ui: &mut Ui, combo: &Combo, rows: &[LensRow], ready: bool) -> Option<Req> {
+    fn ui(&mut self, ui: &mut Ui, doc: &ComboDoc, rows: &[LensRow], ready: bool) -> Option<Req> {
         let weak = theme::weak_text(ui.visuals());
-        let n = combo.picks.len();
+        let view = doc.view();
+        // 保存できるのは最上位の並び（BS の口の先は除く）
+        let n = view.top_len();
         if n == 0 {
             ui.weak(tr("The combination has no elements"));
             return None;
         }
         self.from = self.from.min(n - 1);
         self.to = self.to.clamp(self.from, n - 1);
-        let label = |k: usize| format!("{}. {}", k + 1, combo.picks[k].label());
+        let label = |k: usize| format!("{}. {}", k + 1, view.label(k));
         let mut req = None;
         egui::Grid::new("catsave")
             .num_columns(2)
@@ -235,7 +238,7 @@ impl CatSave {
                 && !cat.is_empty()
                 && !self.name.trim().is_empty()
                 && (!exists || self.replace);
-            let ids = combo.ids();
+            let ids = view.ids();
             let blocks: Vec<&String> = if self.from == self.to {
                 vec![&ids[self.from]]
             } else {
@@ -283,8 +286,8 @@ impl CatSave {
                 tr("Rebuild the system of the combination before saving (automatic rebuild or ▶ Build system)"),
             );
         }
-        let edits: usize = combo.picks[self.from..=self.to]
-            .iter()
+        let edits: usize = (self.from..=self.to)
+            .filter_map(|k| doc.combo.el(k))
             .map(|p| p.edits.len())
             .sum();
         if edits > 0 {

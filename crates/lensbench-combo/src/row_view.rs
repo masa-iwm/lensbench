@@ -1,0 +1,129 @@
+//! 文書の行（[`lensbench_project::rows`]）の見え方: 要素の種類と、一覧・図に出す名前。ブロックだけから決める
+//! （組合せの要素を作らない）
+
+use crate::combo::{ApShape, ElemKind};
+use crate::i18n::trf;
+use lensbench_project::rows::Row;
+use lensbench_project::{Block, LensSource, SurfAperture, SurfShape, SurfSpec};
+
+/// 空気中の面 1 つの開口・遮蔽（厚さ 0 の面に開口だけ）なら、その形
+pub fn ap_shape(b: &Block) -> Option<ApShape> {
+    let Block::Surfaces { surfaces, .. } = b else {
+        return None;
+    };
+    let [s] = surfaces.as_slice() else {
+        return None;
+    };
+    if s.t != 0.0 || s.radius.is_some_and(|r| r != 0.0) || s.glass.is_some() {
+        return None;
+    }
+    Some(match s.aperture.as_ref()? {
+        SurfAperture::Circular { .. } => ApShape::Circle,
+        SurfAperture::Rect { .. } => ApShape::Rect,
+        SurfAperture::Ellipse { .. } => ApShape::Ellipse,
+        SurfAperture::Obscuration { .. } => ApShape::Obscuration,
+        SurfAperture::Spider { .. } => ApShape::Spider,
+        SurfAperture::Floating => return None,
+    })
+}
+
+/// ブロックの要素の種類（合流・検出器・群は [`ElemKind::Raw`]）
+pub fn kind(b: &Block) -> ElemKind {
+    match b {
+        Block::Lens { source, .. } => match source {
+            LensSource::Catalog { .. } => ElemKind::Catalog,
+            LensSource::Zmx { .. } => ElemKind::Zmx,
+            LensSource::Surfaces { surfaces } => {
+                // 欄の玉（2 面で半径・ガラスがそろう）のうち、両面が平らなもの
+                let plain = |s: &SurfSpec| {
+                    s.conic == 0.0
+                        && s.asph.is_empty()
+                        && s.coat.is_empty()
+                        && s.comment.is_empty()
+                        && s.aperture.is_none()
+                        && !s.ignore
+                        && s.tilt.is_none()
+                        && s.birefringent.is_none()
+                        && s.shape == SurfShape::default()
+                        && s.radius_x.is_none()
+                        && s.row.is_none()
+                        && s.radius.is_none_or(|r| r == 0.0)
+                };
+                let plate = match surfaces.as_slice() {
+                    [a, b] => plain(a) && plain(b) && a.glass.is_some() && a.semi == b.semi,
+                    _ => false,
+                };
+                if plate {
+                    ElemKind::Plate
+                } else {
+                    ElemKind::Lens
+                }
+            }
+        },
+        Block::User { .. } => ElemKind::Catalog,
+        Block::Stop { .. } => ElemKind::Stop,
+        Block::Mirror { .. } => ElemKind::Mirror,
+        Block::Surfaces { .. } if ap_shape(b).is_some() => ElemKind::Aperture,
+        Block::Surfaces { .. } => ElemKind::Surfaces,
+        Block::Zmx { .. } => ElemKind::ZmxRange,
+        Block::Splitter { .. } => ElemKind::Splitter,
+        Block::Air { .. } | Block::Group { .. } | Block::Join { .. } | Block::Detector(_) => {
+            ElemKind::Raw
+        }
+    }
+}
+
+fn file_name(p: &str) -> String {
+    std::path::Path::new(p)
+        .file_name()
+        .map(|x| x.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// 一覧・図に出す名前。part はブロックに書かないカタログの品名（鏡・BS など。保存の `gui.view.parts`）
+pub fn label(r: &Row, part: Option<(&str, &str)>) -> String {
+    let named = |k: ElemKind| match part {
+        Some((v, p)) if !p.is_empty() => format!("{v} {p}"),
+        _ => k.label().to_string(),
+    };
+    match &r.block {
+        Block::Lens { source, .. } => match source {
+            LensSource::Catalog { vendor, part } => format!("{vendor} {part}"),
+            LensSource::Zmx { zmx, lens, .. } => format!("{} #{lens}", file_name(zmx)),
+            LensSource::Surfaces { .. } => kind(&r.block).label().to_string(),
+        },
+        Block::User { item, .. } => match part {
+            Some((v, _)) if !v.is_empty() => format!("{v} {item}"),
+            _ => item.clone(),
+        },
+        Block::Mirror { .. } => named(ElemKind::Mirror),
+        Block::Splitter { .. } => named(ElemKind::Splitter),
+        b @ Block::Surfaces { .. } => match ap_shape(b) {
+            Some(s) => s.label().to_string(),
+            None => ElemKind::Surfaces.label().to_string(),
+        },
+        Block::Zmx { path, from, to, .. } => {
+            let f = file_name(path);
+            match (from.unwrap_or(0), to.unwrap_or(0)) {
+                (0, 0) => f,
+                (a, b) => format!(
+                    "{f} {}〜{}",
+                    if a == 0 { "1".into() } else { a.to_string() },
+                    if b == 0 { "".into() } else { b.to_string() }
+                ),
+            }
+        }
+        Block::Join { splitter, port, .. } => {
+            let port = format!("{port:?}").to_uppercase();
+            trf("Join {} port {}", &[splitter, &port])
+        }
+        Block::Stop { .. } => ElemKind::Stop.label().to_string(),
+        b => trf(
+            "Block ({})",
+            &[&serde_json::to_value(b)
+                .ok()
+                .and_then(|v| v["type"].as_str().map(str::to_string))
+                .unwrap_or_else(|| "?".into())],
+        ),
+    }
+}

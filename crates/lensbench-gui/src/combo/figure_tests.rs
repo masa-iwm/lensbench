@@ -204,6 +204,7 @@ impl Fig {
             ..Default::default()
         };
         let (combo, view, d) = (&mut self.combo, &mut self.view, &self.d);
+        let views = crate::doc_view::ViewCache::default();
         let mut shot = None;
         let mut fit = None;
         let _ = self.ctx.run_ui(raw, |root| {
@@ -216,7 +217,15 @@ impl Fig {
                     resp.request_focus();
                 }
                 let focused = resp.has_focus();
-                figure(ui, rect, &resp, Some(combo), d, view, accent);
+                figure(
+                    ui,
+                    rect,
+                    &resp,
+                    Some((&mut *combo, &views)),
+                    d,
+                    view,
+                    accent,
+                );
                 if focused {
                     ui.memory_mut(|m| {
                         m.set_focus_lock_filter(
@@ -235,7 +244,18 @@ impl Fig {
                 let (xf, inner) = xform(ui, rect, &resp, combo, d, view).unwrap();
                 fit = Some((xf.s, inner));
                 shot = Some(Shot {
-                    sc: scene(&painter, rect, inner, xf, combo, d, view, accent, accent),
+                    sc: scene(
+                        &painter,
+                        rect,
+                        inner,
+                        xf,
+                        combo,
+                        &views.get(combo),
+                        d,
+                        view,
+                        accent,
+                        accent,
+                    ),
                 });
             });
         });

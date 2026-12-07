@@ -5,7 +5,7 @@
 use super::*;
 
 /// 組合せを書くプロジェクト（ブロックと `gui.view`）
-pub(super) fn project_file(c: &Combo) -> Value {
+pub(crate) fn project_file(c: &Combo) -> Value {
     let mut v = c.project();
     let mut view = Map::new();
     let (mut locked, mut place, mut parts) = (Vec::new(), Vec::new(), Map::new());

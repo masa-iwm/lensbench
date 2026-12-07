@@ -15,11 +15,12 @@ pub(super) fn replace_ui(
     let res = match r.kind {
         RowKind::Lens => {
             let k = doc.insert_after?;
-            let p = doc.combo.el(k).filter(|p| p.is_lens_like())?;
-            let name = if p.id.is_empty() {
-                p.label()
+            let v = doc.view();
+            let el = v.rows.get(k).filter(|_| v.lens_like(k))?;
+            let name = if el.id.is_empty() {
+                v.label(k)
             } else {
-                p.id.clone()
+                el.id.clone()
             };
             let b = ui
                 .button(trf("⇄ Replace {}", &[&name]))
@@ -40,7 +41,7 @@ pub(super) fn replace_ui(
             }
             doc.replace_mech(&name, r).map(|mut t| {
                 // 保持する要素が新しい品の保持径に入らなければ一言（欄の「品を変える…」の ⚠ と同じ判定）
-                let ids = doc.combo.ids();
+                let ids = doc.view().ids();
                 let held = mech_rows::held_diameters(&doc.combo, &ids, lenses);
                 let k = doc.combo.mechanics.iter().position(|m| m.name == name);
                 let d = k.and_then(|k| held.get(k).copied().flatten());

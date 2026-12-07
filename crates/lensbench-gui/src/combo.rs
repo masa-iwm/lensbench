@@ -6,6 +6,7 @@
 use egui::{Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 use serde_json::Value;
 
+use crate::doc_view::ViewCache;
 use crate::i18n::{n_, tr, trf};
 use crate::json_view::fmt_num;
 use crate::theme;
@@ -418,6 +419,7 @@ pub(crate) fn ui(
     building: bool,
     accent: Color32,
     paths: &[String],
+    views: &ViewCache,
 ) -> Option<Act> {
     let mut act = None;
     let weak = theme::weak_text(ui.visuals());
@@ -504,7 +506,7 @@ pub(crate) fn ui(
         }
     }
     if !combo.picks.is_empty() {
-        ui.horizontal_wrapped(|ui| states_ui(ui, combo, view, weak));
+        ui.horizontal_wrapped(|ui| states_ui(ui, combo, views, view, weak));
         ui.horizontal_wrapped(|ui| groups_ui(ui, combo, weak, None));
     }
     ui.separator();
@@ -555,7 +557,7 @@ pub(crate) fn ui(
     let focused = resp.has_focus();
     if let Some(d) = data {
         view.nav = true;
-        figure(ui, rect, &resp, Some(combo), d, view, accent);
+        figure(ui, rect, &resp, Some((combo, views)), d, view, accent);
     } else {
         ui.painter().text(
             rect.center(),
@@ -606,7 +608,7 @@ pub(crate) fn ui(
         .id_salt("combo_editor")
         .auto_shrink([false, false])
         .show(&mut bottom, |ui| {
-            let opened = editor(ui, combo, view);
+            let opened = editor(ui, combo, views, view);
             // 横のスクロールバーが最後の要素に重ならない
             crate::widgets::scroll_gap(ui);
             opened
@@ -1046,7 +1048,7 @@ fn groups_ui(ui: &mut Ui, combo: &mut Combo, weak: Color32, only: Option<&[Strin
 
 /// 状態（多重構成に当たるプロジェクトの states）を選ぶ・足す・消す。状態を選ぶと、要素の ON/OFF と
 /// 後の空気（図の寸法・要素の設定）はその状態の値を変える
-fn states_ui(ui: &mut Ui, combo: &mut Combo, view: &mut View, weak: Color32) {
+fn states_ui(ui: &mut Ui, combo: &mut Combo, views: &ViewCache, view: &mut View, weak: Color32) {
     let lbl = ui.label(RichText::new(tr("State")).small().color(weak));
     let cur = combo.active_state().map(str::to_string);
     egui::ComboBox::from_id_salt("combo_state")
@@ -1090,16 +1092,14 @@ fn states_ui(ui: &mut Ui, combo: &mut Combo, view: &mut View, weak: Color32) {
         }
     }
     // OFF の要素は図に出ないので、ここから選ぶ（ON に戻すなど）
-    let st = combo.active_state().map(str::to_string);
-    let off: Vec<usize> = (0..combo.picks.len())
-        .filter(|&k| !combo.picks[k].on_in(st.as_deref()))
-        .collect();
+    let dv = views.get(combo);
+    let off: Vec<usize> = (0..dv.len()).filter(|&k| !dv.rows[k].on()).collect();
     if !off.is_empty() {
         ui.separator();
         ui.label(RichText::new(tr("OFF")).small().color(weak));
         for k in off {
             if ui
-                .selectable_label(view.sel == Some(k), combo.picks[k].label())
+                .selectable_label(view.sel == Some(k), dv.label(k))
                 .on_hover_text(tr(
                     "Select an OFF element (turn it back ON in the settings below)",
                 ))
@@ -1498,11 +1498,11 @@ fn kind_fields(
 }
 
 /// 選んだ寸法（入力欄とスライダー）・要素の設定。面の表で見る要素を返す
-fn editor(ui: &mut Ui, combo: &mut Combo, view: &mut View) -> Option<usize> {
+fn editor(ui: &mut Ui, combo: &mut Combo, views: &ViewCache, view: &mut View) -> Option<usize> {
     let weak = theme::weak_text(ui.visuals());
     ui.add_space(4.0);
-    let els = combo.chain_view().picks;
-    let n = els.len();
+    let dv = views.get(combo);
+    let n = dv.len();
     if let Some(g) = view.dim {
         if g != STOP_GAP && g >= n {
             view.dim = None;
@@ -1511,9 +1511,9 @@ fn editor(ui: &mut Ui, combo: &mut Combo, view: &mut View) -> Option<usize> {
         let name = if g == STOP_GAP {
             tr("Stop → first element").to_string()
         } else if g + 1 == n {
-            trf("{} → image", &[&els[g].label()])
+            trf("{} → image", &[&dv.label(g)])
         } else {
-            trf("{} → {}", &[&els[g].label(), &els[g + 1].label()])
+            trf("{} → {}", &[&dv.label(g), &dv.label(g + 1)])
         };
         let Some(v0) = gap_get(combo, g) else {
             view.dim = None;

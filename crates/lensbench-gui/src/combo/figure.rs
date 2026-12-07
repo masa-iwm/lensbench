@@ -9,6 +9,9 @@
 //! 3D の図は [`crate::view3d::show`] が描き、要素の選択だけを返す。
 
 use super::*;
+use crate::doc_view::{DocView, ViewCache};
+use ap_seg::ap_segments;
+mod ap_seg;
 use egui::{Align2, FontId, Galley, Painter};
 use std::sync::Arc;
 
@@ -54,11 +57,12 @@ pub(super) fn figure(
     ui: &mut Ui,
     rect: Rect,
     resp: &egui::Response,
-    mut combo: Option<&mut Combo>,
+    combo: Option<(&mut Combo, &ViewCache)>,
     d: &LayoutData,
     view: &mut View,
     accent: Color32,
 ) {
+    let (mut combo, views) = combo.map_or((None, None), |(c, v)| (Some(c), Some(v)));
     // 開いた系・カタログのプレビュー（combo なし）は描くだけ。読むのは空の組合せ（毎フレーム作らない）
     static EMPTY: std::sync::LazyLock<Combo> = std::sync::LazyLock::new(|| Combo {
         picks: Vec::new(),
@@ -67,9 +71,11 @@ pub(super) fn figure(
     view.d3 = d.d3.is_some();
     view.fixed = d.unfold || view.d3;
     let ro: &Combo = combo.as_deref().unwrap_or(&EMPTY);
+    // 文書の行（読むだけの所はこちら）
+    let dv = views.map_or_else(|| std::rc::Rc::new(DocView::default()), |v| v.get(ro));
     if let Some(sc) = &d.d3 {
         // 3D: 要素の選択だけ（寸法線・ドラッグでの移動はなし）
-        let spans = d.spans_for(&ro.ids(), ro.lead_stop());
+        let spans = d.spans_for(&dv.ids(), dv.lead_stop);
         let owner = |sf: [usize; 2]| {
             spans
                 .iter()
@@ -137,7 +143,7 @@ pub(super) fn figure(
     view.surf_pos = d.vertices.iter().map(|v| v.map(|p| xf.to(p))).collect();
     view.xz = d.xz;
     view.low = rect.height() < LOW_FIGURE;
-    let sc = scene(&painter, rect, inner, xf, ro, d, view, accent, weak);
+    let sc = scene(&painter, rect, inner, xf, ro, &dv, d, view, accent, weak);
     view.axes = sc.axes.clone();
     view.mids = sc.mids.clone();
     let h = hits(&sc, resp.interact_pointer_pos().or(resp.hover_pos()));
@@ -184,7 +190,7 @@ pub(super) fn figure(
         crate::widgets::paint_zoom_tools(ui, resp);
     }
     // 組合せを変える操作（寸法の書き換え・ドラッグで動かす）は組合せの図だけ
-    interact(ui, resp, combo.as_deref_mut(), view, &h, xf.s);
+    interact(ui, resp, combo.as_deref_mut(), &dv, view, &h, xf.s);
     let editable = combo.is_some();
     if let Some(combo) = combo {
         dim_edit(ui, resp, combo, view, &sc.dims);
@@ -357,6 +363,7 @@ fn scene(
     inner: Rect,
     xf: Xform,
     combo: &Combo,
+    dv: &DocView,
     d: &LayoutData,
     view: &View,
     accent: Color32,
@@ -367,12 +374,12 @@ fn scene(
     // 名前・寸法を寄せる、図の見える範囲
     let view_area = rect.shrink(6.0);
     // 要素（今の経路に沿った並び）と玉の対応
-    let ids = combo.span_ids();
+    let ids = dv.span_ids();
     let crate::combo_tree::ChainView {
         steps: chain,
         picks: els,
     } = combo.chain_view();
-    let spans = d.spans_for(&ids, combo.lead_stop());
+    let spans = d.spans_for(&ids, dv.lead_stop);
     // 要素ごとの、画面の上での光軸の向き（矢印キー・ドラッグを画面の向きに合わせる）
     let vtx = |j: usize| d.vertices.get(j).copied().flatten().map(to);
     // 面 j へ入ってくる向き（前の面の頂点から）
@@ -385,11 +392,11 @@ fn scene(
     };
     let axes: Vec<Vec2> = spans
         .iter()
-        .zip(&els)
-        .map(|(sp, p)| {
+        .enumerate()
+        .map(|(k, sp)| {
             let sp = (*sp)?;
             // BS は入ってくる向き（反射側へ進むと、前後の面の差は光軸の向きにならない）
-            if p.kind == ElemKind::Splitter {
+            if dv.kind(k) == ElemKind::Splitter {
                 return incoming(sp[0]);
             }
             let (a, b) = (vtx(sp[0])?, vtx(sp[1])?);
@@ -409,11 +416,11 @@ fn scene(
     };
     // BS: serve の断面（キューブの半分の直角プリズム = 直角三角形）から正方形と分ける面を作る。
     // 反射側へ進むと、通るのは片方の半分だけなので、もう半分は直角の頂点を斜辺の中点で折り返して補う
-    let is_bs = |k: Option<usize>| k.is_some_and(|k| els[k].kind == ElemKind::Splitter);
+    let is_bs = |k: Option<usize>| k.is_some_and(|k| dv.kind(k) == ElemKind::Splitter);
     let mut cubes = Vec::new();
     let mut bs_center: Vec<Option<Pos2>> = vec![None; els.len()];
-    for (k, p) in els.iter().enumerate() {
-        if p.kind != ElemKind::Splitter {
+    for k in 0..els.len() {
+        if dv.kind(k) != ElemKind::Splitter {
             continue;
         }
         let Some([sq, diag]) = d
@@ -545,10 +552,10 @@ fn scene(
         } else {
             (Pos2::new(pos.x + r + 10.0, pos.y), Align2::LEFT_CENTER)
         };
-        let text = if p.locked {
-            format!("{} [{}]", p.label(), tr("Lock"))
+        let text = if dv.locked(k) {
+            format!("{} [{}]", dv.label(k), tr("Lock"))
         } else {
-            p.label()
+            dv.label(k)
         };
         let galley = painter.layout_no_wrap(
             text,
@@ -574,7 +581,7 @@ fn scene(
         );
         marks.push(Mark {
             k,
-            kind: p.kind,
+            kind: dv.kind(k),
             pos,
             u,
             n,
@@ -789,54 +796,6 @@ pub(super) fn fit_along(m: Pos2, n: Vec2, t: f32, area: Rect) -> f32 {
         t.clamp(lo, hi)
     } else {
         t
-    }
-}
-
-/// 開口・遮蔽が断面（縦 iv: 0 = x, 1 = y）で光を遮る区間 [mm]（要素の真ん中から縦の向き）。
-/// 開口は縁から外へ 14 pt（s は図の 1 mm の画面の長さ）
-fn ap_segments(p: &Pick, iv: usize, s: f64) -> Vec<(f64, f64)> {
-    let dy = p.decenter[iv];
-    match p.ap().shape {
-        ApShape::Obscuration => {
-            let (lo, hi) = (p.ap().min.max(0.0), p.semi);
-            if lo <= 0.0 {
-                vec![(dy - hi, dy + hi)]
-            } else {
-                vec![(dy + lo, dy + hi), (dy - hi, dy - lo)]
-            }
-        }
-        ApShape::Spider => {
-            // 中心の腕の幅と、断面の向きに沿う腕（半径 semi まで）
-            let hw = p.ap().spider_width.max(0.0) / 2.0;
-            let mut v = vec![(dy - hw, dy + hw)];
-            let n = p.ap().spider_arms.max(1);
-            for k in 0..n {
-                let a = 2.0 * std::f64::consts::PI * k as f64 / n as f64;
-                let (c, s) = (a.cos(), a.sin());
-                let (along, across) = if iv == 0 { (c, s) } else { (s, c) };
-                if across.abs() < 1e-9 {
-                    v.push(if along > 0.0 {
-                        (dy, dy + p.semi)
-                    } else {
-                        (dy - p.semi, dy)
-                    });
-                }
-            }
-            v
-        }
-        _ => {
-            let h = match p.ap().shape {
-                ApShape::Circle => p.semi,
-                _ => p.ap().half[iv],
-            };
-            let edge = 14.0 / s;
-            let mut v = vec![(dy + h, dy + h + edge), (dy - h - edge, dy - h)];
-            // 輪帯（内径）は真ん中を遮る
-            if p.ap().shape == ApShape::Circle && p.ap().min > 0.0 {
-                v.push((dy - p.ap().min, dy + p.ap().min));
-            }
-            v
-        }
     }
 }
 
@@ -1137,6 +1096,7 @@ fn interact(
     ui: &mut Ui,
     resp: &egui::Response,
     mut combo: Option<&mut Combo>,
+    dv: &DocView,
     view: &mut View,
     h: &Hits,
     s: f64,
@@ -1262,8 +1222,7 @@ fn interact(
     };
     if resp.dragged_by(egui::PointerButton::Primary) && !pan_drag {
         if let (Some(k), Some((p0, c0)), Some(p)) = (
-            view.sel
-                .filter(|&k| combo.el(k).is_some_and(|p| !p.fixed())),
+            view.sel.filter(|&k| k < dv.len() && !dv.fixed(k)),
             view.drag0.as_ref(),
             resp.interact_pointer_pos(),
         ) {

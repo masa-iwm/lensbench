@@ -5,7 +5,7 @@ use super::*;
 pub(super) fn read_only(
     rows: &[lens_data::Row],
     spans: &[Option<[usize; 2]>],
-    picks: &[&combo::Pick],
+    view: &crate::doc_view::DocView,
     lead: bool,
     j: usize,
     col: lens_data::Col,
@@ -24,16 +24,10 @@ pub(super) fn read_only(
         }
         return Some(tr("Surface outside the combination elements (only the thickness of the leading stop can be changed)").into());
     };
-    if picks.get(k).is_some_and(|p| p.fixed())
-        && col == Col::T
-        && spans[k].is_some_and(|s| s[1] == j)
-    {
+    if view.fixed(k) && col == Col::T && spans[k].is_some_and(|s| s[1] == j) {
         return Some(tr("The gap after an element locked with its position cannot change").into());
     }
-    if picks
-        .get(k)
-        .is_some_and(|p| p.kind == combo::ElemKind::Splitter)
-    {
+    if view.kind(k) == combo::ElemKind::Splitter {
         return Some(tr("Set the BS in the element settings").into());
     }
     let end = spans[k].map(|s| s[1]).unwrap_or(j);
@@ -69,7 +63,7 @@ pub(super) fn override_fields(col: lens_data::Col) -> &'static [&'static str] {
 pub(super) fn solved_gaps(
     rows: &[lens_data::Row],
     spans: &[Option<[usize; 2]>],
-    picks: &[&combo::Pick],
+    view: &crate::doc_view::DocView,
     lead: bool,
 ) -> Vec<combo::SolvedGap> {
     let at = |gap: usize, j: usize| {
@@ -85,11 +79,7 @@ pub(super) fn solved_gaps(
     let mut out: Vec<combo::SolvedGap> = spans
         .iter()
         .enumerate()
-        .filter(|(k, _)| {
-            picks
-                .get(*k)
-                .is_some_and(|p| p.kind != combo::ElemKind::Splitter)
-        })
+        .filter(|(k, _)| *k < view.len() && view.kind(*k) != combo::ElemKind::Splitter)
         .filter_map(|(k, sp)| at(k, (*sp)?[1]))
         .collect();
     if lead {
@@ -104,12 +94,15 @@ pub(super) fn solved_gaps(
 impl Core {
     /// 今の組合せの系で、ソルブ・ピックアップで厚みが決まる寸法（[`solved_gaps`]）
     pub(super) fn solved_gaps(&self) -> Vec<combo::SolvedGap> {
-        let lead = self.d.doc.combo.lead_stop();
-        let live = self.d.doc.combo.span_ids();
-        let spans =
-            lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
-        let picks = self.d.doc.combo.chain_view().picks;
-        solved_gaps(&self.d.sys.ld_rows, &spans, &picks, lead)
+        let view = self.d.doc.view();
+        let live = view.span_ids();
+        let spans = lens_data::elem_spans(
+            &live,
+            &self.d.sys.elem_blocks,
+            view.lead_stop,
+            &self.d.sys.ld_rows,
+        );
+        solved_gaps(&self.d.sys.ld_rows, &spans, &view, view.lead_stop)
     }
 }
 

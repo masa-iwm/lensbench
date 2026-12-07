@@ -19,6 +19,8 @@ mod long_lists;
 mod follow;
 // 操作の通し確認（ポインタとキーだけで押す筋書き）
 mod flows;
+// 文書の行の写しの古さ
+mod doc_view;
 
 /// リポジトリの根（public/）
 fn root() -> PathBuf {

@@ -533,7 +533,7 @@ impl App {
                 ui.close();
                 *cmd = Some(Msg::MakeThermal);
             }
-            let can_save = self.c.d.loc.file.is_some() || !self.c.d.doc.combo.picks.is_empty();
+            let can_save = self.c.d.loc.file.is_some() || !self.c.d.doc.view().is_empty();
             // Web 版で Drive・OneDrive から開いたプロジェクトは、保存でそこへ書き戻す（ほかはダウンロード）
             #[cfg(target_arch = "wasm32")]
             let to = (self.c.d.loc.doc_path.as_deref()).and_then(crate::web_cloud::linked_to);

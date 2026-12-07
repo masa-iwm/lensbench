@@ -8,6 +8,7 @@ mod ask;
 use export_menu::{copy_menu, layout_export_menu, result_export_menu, ResOut};
 mod doc;
 mod doc_file;
+pub(crate) use doc_file::project_file;
 mod doc_loc;
 mod doc_tabs;
 mod edit;
@@ -884,7 +885,7 @@ impl Core {
     /// 保存（Ctrl+S）・名前を付けて保存（Ctrl+Shift+S）。組合せをプロジェクトの .json に書く。書き先は開いた・
     /// 前に保存した .json（.zmx から開いた組合せ・as_new は書き先を選ぶ。Web 版は Drive・OneDrive のファイルだけ書き戻す）
     fn save(&mut self, as_new: bool) {
-        if self.d.loc.file.is_none() && self.d.doc.combo.picks.is_empty() {
+        if self.d.loc.file.is_none() && self.d.doc.view().is_empty() {
             return;
         }
         let keep = (!as_new)
@@ -1097,6 +1098,7 @@ impl Core {
                 busy,
                 accent,
                 &paths,
+                &self.d.doc.views,
             )
         });
         if let Some(r) = self.d.p.combo_view.fig_rect {
@@ -1119,7 +1121,7 @@ impl Core {
         }
         if !self.s.auto_build
             || self.preview_busy()
-            || self.d.doc.combo.picks.is_empty()
+            || self.d.doc.view().is_empty()
             || self.d.loc.built_combo.same(&self.d.doc)
             || !self.d.doc.combo.settings_problems().is_empty()
         {
@@ -1293,7 +1295,7 @@ impl Core {
         let req = self
             .p
             .cat_save
-            .window(ctx, &self.d.doc.combo, &self.browser.lenses, ready);
+            .window(ctx, &self.d.doc, &self.browser.lenses, ready);
         if let Some((op, p)) = req {
             if op == CatOp::Add {
                 self.call(Tag::UserCatalog(op), p);

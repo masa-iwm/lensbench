@@ -31,6 +31,7 @@ pub mod lenient;
 pub mod open;
 pub mod raypath;
 pub mod retarget;
+pub mod rows;
 pub mod scene;
 pub mod schema;
 #[doc(hidden)]

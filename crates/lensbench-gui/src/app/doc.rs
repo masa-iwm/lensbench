@@ -173,7 +173,7 @@ impl Doc {
     /// 保存していない変更がある（タブの印。保存先の無い文書は組合せに要素があれば）
     pub(super) fn dirty(&self) -> bool {
         if self.loc.saved_combo.is_none() {
-            !self.doc.combo.picks.is_empty()
+            !self.doc.view().is_empty()
         } else {
             !self.loc.saved_combo.same(&self.doc)
         }

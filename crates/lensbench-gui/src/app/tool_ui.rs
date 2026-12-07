@@ -175,8 +175,8 @@ impl Core {
             self.call(Tag::WriteBack, Call::WriteBack { ops });
             return true;
         };
-        let ids = self.d.doc.combo.span_ids();
-        let lead = self.d.doc.combo.lead_stop();
+        let ids = self.d.doc.view().span_ids();
+        let lead = self.d.doc.view().lead_stop;
         let spans = lens_data::elem_spans(&ids, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
         for (j, key, value) in edits {
             if !self.combo_surface_edit(&spans, j, key, value) {
@@ -194,8 +194,8 @@ impl Core {
         if mats.is_empty() {
             return false;
         }
-        let ids = self.d.doc.combo.span_ids();
-        let lead = self.d.doc.combo.lead_stop();
+        let ids = self.d.doc.view().span_ids();
+        let lead = self.d.doc.view().lead_stop;
         let spans = lens_data::elem_spans(&ids, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
         for (j, m) in mats {
             if !self.combo_surface_edit(&spans, *j, "material", json!(m)) {
@@ -248,11 +248,12 @@ impl Core {
             ([], Some(n)) => vec![n.clone()],
             _ => states.to_vec(),
         };
-        let ids = c.span_ids();
+        let view = self.d.doc.view();
+        let ids = view.span_ids();
         let spans = lens_data::elem_spans(
             &ids,
             &self.d.sys.elem_blocks,
-            c.lead_stop(),
+            view.lead_stop,
             &self.d.sys.ld_rows,
         );
         let mut base: Vec<(usize, String)> = Vec::new();

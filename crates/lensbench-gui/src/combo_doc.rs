@@ -3,6 +3,7 @@
 
 use crate::catalog::{pick_from, LensRow, RowKind};
 use crate::combo::Combo;
+use crate::doc_view::{DocView, ViewCache};
 use crate::i18n::{tr, trf};
 
 /// 組合せと、カタログから足すときの位置
@@ -20,6 +21,8 @@ pub(crate) struct ComboDoc {
     pub rev: u64,
     /// 版を進めたときの組合せ
     seen: Option<Combo>,
+    /// 文書の行（組合せが変わったら作り直す、[`ComboDoc::view`]）
+    pub views: ViewCache,
 }
 
 /// 組合せの写し（最後に系を作った・保存した組合せ）と、今の組合せと比べた版とその答え。版が同じ間は比べ直さない
@@ -69,27 +72,29 @@ impl ComboDoc {
         }
     }
 
+    /// 文書の行（今の組合せの保存の形から作る。組合せが前に作ったときと同じなら作り直さない）
+    pub(crate) fn view(&self) -> std::rc::Rc<DocView> {
+        self.views.get(&self.combo)
+    }
+
     /// 画面ごとに 1 回呼ぶ: 組合せが前の版と違えば版を進める（組合せを比べるのはここだけ）
     pub(crate) fn sync(&mut self) {
         if self.seen.as_ref() != Some(&self.combo) {
             self.seen = Some(self.combo.clone());
             self.rev += 1;
         }
+        self.views.set_rev(self.rev);
     }
 
     /// 素子 `lens` に合わせて機構部品を足す: 組合せにその素子があれば、そこに置いて保持する
     pub(crate) fn add_mech_for(&mut self, mech: &LensRow, lens: &LensRow, lenses: &[LensRow]) {
-        let chain = self.combo.chain_view().picks;
-        let same = |p: &crate::combo::Pick| {
-            p.kind == crate::combo::ElemKind::Catalog
-                && p.vendor == lens.vendor
-                && p.part == lens.part
-        };
+        let view = self.view();
+        let same = |k: usize| view.catalog_part(k) == Some((&lens.vendor, &lens.part));
         // 同じ玉が 2 つ以上あれば、選んでいる方を優先
         let k = self
             .insert_after
-            .filter(|&k| chain.get(k).is_some_and(|p| same(p)))
-            .or_else(|| chain.iter().position(|p| same(p)));
+            .filter(|&k| same(k))
+            .or_else(|| (0..view.len()).find(|&k| same(k)));
         let keep = self.insert_after;
         if k.is_some() {
             self.insert_after = k;
@@ -102,7 +107,7 @@ impl ComboDoc {
     pub(crate) fn add_row(&mut self, r: &LensRow, lenses: &[LensRow]) {
         // 機構部品は要素の並びでなく「機構部品」へ（選んでいる要素に置く）
         if r.kind == RowKind::Mech {
-            let ids = self.combo.ids();
+            let ids = self.view().ids();
             let at = self
                 .insert_after
                 .and_then(|k| ids.get(k).cloned())

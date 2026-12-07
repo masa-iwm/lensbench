@@ -125,7 +125,7 @@ impl Core {
                 }
                 v["project"] = sp::combo_project(&self.d.doc.combo).0;
                 v["top"] = json!(self.d.p.swap.top);
-                self.d.swap_ids = self.d.doc.combo.ids();
+                self.d.swap_ids = self.d.doc.view().ids();
                 self.d.p.swap.running = true;
                 self.d.p.swap.result = None;
                 self.d.p.swap.error = None;
@@ -194,7 +194,7 @@ impl Core {
             combo::Act::Build => self.build_combo(self.d.doc.combo.project()),
             combo::Act::Focus => self.request_focus(),
             combo::Act::SaveToCatalog(k) => {
-                self.p.cat_save.open_for(k, &self.d.doc.combo);
+                self.p.cat_save.open_for(k, &self.d.doc);
                 let c = self.p.cat_save.catalog.trim().to_string();
                 if !c.is_empty() && self.p.cat_save.listed != c {
                     self.draft_call(
@@ -204,7 +204,7 @@ impl Core {
                 }
             }
             combo::Act::Open(k) => {
-                if let Some(id) = self.d.doc.combo.ids().get(k) {
+                if let Some(id) = self.d.doc.view().ids().get(k) {
                     // 面の表がまだ前の系なら、木に無い名前は入れない（最上位で選ぶ）
                     self.d.p.ld.scope.clear();
                     self.d.p.ld.enter(&self.d.sys.ld_blocks, id);
@@ -233,9 +233,9 @@ impl Core {
     /// レンズデータの表の操作
     pub(super) fn on_ld(&mut self, a: lens_data::Act) {
         use lens_data::Act;
-        let ids = self.d.doc.combo.ids();
-        let lead = self.d.doc.combo.lead_stop();
-        let live = self.d.doc.combo.span_ids();
+        let ids = self.d.doc.view().ids();
+        let lead = self.d.doc.view().lead_stop;
+        let live = self.d.doc.view().span_ids();
         let spans =
             lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
         match a {
@@ -339,7 +339,7 @@ impl Core {
             Act::DropOverride { j, col } => {
                 if let Some((k, i)) = self.combo_face(&spans, j) {
                     let names = ld_combo::override_fields(col);
-                    if self.d.doc.combo.el(k).is_some_and(|p| p.locked) {
+                    if self.d.doc.view().locked(k) {
                         self.fail(tr("A locked element cannot be changed"));
                         return;
                     }

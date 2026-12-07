@@ -324,11 +324,11 @@ impl App {
     fn tour_lens_data(&mut self, ctx: &egui::Context) {
         // 面の表: 1 枚目の玉の前の面の半径を表から変え（組合せの面の上書きで作り直す）、その玉に入る
         self.c.d.p.combo_view.select(0);
-        let ids = self.c.d.doc.combo.span_ids();
+        let ids = self.c.d.doc.view().span_ids();
         let spans = lens_data::elem_spans(
             &ids,
             &self.c.d.sys.elem_blocks,
-            self.c.d.doc.combo.lead_stop(),
+            self.c.d.doc.view().lead_stop,
             &self.c.d.sys.ld_rows,
         );
         if let Some(Some([a, _])) = spans.first().copied() {
@@ -351,7 +351,7 @@ impl App {
     /// 通し確認の段 LensDataTree
     fn tour_lens_data_tree(&mut self, ctx: &egui::Context) {
         // 折りたたみ表示: 1 枚目の玉をその場で開き、中の面を選ぶ
-        let ids = self.c.d.doc.combo.span_ids();
+        let ids = self.c.d.doc.view().span_ids();
         self.c.d.p.ld.tree = true;
         self.c.d.p.ld.scope.clear();
         if let Some(id) = ids.first() {
@@ -449,7 +449,7 @@ impl App {
             v["project"] = proj;
             v["top"] = json!(sw.top);
             sw.running = true;
-            self.c.d.swap_ids = self.c.d.doc.combo.ids();
+            self.c.d.swap_ids = self.c.d.doc.view().ids();
             self.c.calc(Tag::Swap, v);
         }
     }

@@ -356,7 +356,7 @@ impl Core {
 
     /// 文書が空（組合せも開いた系も無い）
     pub(super) fn doc_empty(&self) -> bool {
-        self.d.sys.summary.is_none() && self.d.doc.combo.picks.is_empty()
+        self.d.sys.summary.is_none() && self.d.doc.view().is_empty()
     }
 
     /// 今の文書を写しに移す（文書の欄は空になる）

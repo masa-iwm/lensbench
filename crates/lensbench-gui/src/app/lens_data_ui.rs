@@ -21,7 +21,7 @@ impl Core {
                 "Open a system or build one from the combination to see its surfaces here.",
             ));
             // 空の文書: 平面 1 枚から面を足していける（11/16 masa 決定: 表から自由に面を足す）
-            if self.d.doc.combo.picks.is_empty() {
+            if self.d.doc.view().is_empty() {
                 ui.add_space(4.0);
                 if ui
                     .button(tr("+ Add a surface"))
@@ -35,7 +35,8 @@ impl Core {
             }
             return;
         }
-        let ids = self.d.doc.combo.ids();
+        let view = self.d.doc.view();
+        let ids = view.ids();
         // 図で選んだ要素を表でも選ぶ（最上位のとき）
         if self.d.p.ld.scope.is_empty() {
             if let Some(k) = self.d.p.combo_view.sel() {
@@ -43,15 +44,16 @@ impl Core {
             }
         }
         // 今の経路に沿った要素（分岐の無い組合せは並びそのもの）
-        let picks = &self.d.doc.combo.chain_view().picks;
         let locked: BTreeSet<String> = ids
             .iter()
-            .zip(picks)
-            .filter(|(_, p)| p.locked)
-            .map(|(i, _)| i.clone())
+            .enumerate()
+            .filter(|&(k, _)| view.locked(k))
+            .map(|(_, i)| i.clone())
             .collect();
-        let lead = self.d.doc.combo.lead_stop();
-        let live = self.d.doc.combo.span_ids();
+        let lead = view.lead_stop;
+        let live = view.span_ids();
+        // 面の上書きの印は要素の基本の上書き（状態の上書きは多重構成の表）
+        let picks = &self.d.doc.combo.chain_view().picks;
         let spans =
             lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
         // 図で別の要素を選んだら、その要素の外の今の面は外す（図の目立たせと表を合わせる）
@@ -121,7 +123,7 @@ impl Core {
                 {
                     Some(tr("Change the spacing after an element on its first pass").into())
                 }
-                Ok(r) => ld_combo::read_only(rows, &spans, picks, lead, r, col),
+                Ok(r) => ld_combo::read_only(rows, &spans, &view, lead, r, col),
                 Err(()) => Some(tr("On the return pass, the medium and spacing after the first surface of an element are those in front of it (change them there)").into()),
             }
         };
@@ -257,8 +259,9 @@ impl Core {
         if rows.is_empty() {
             return out;
         }
-        let lead = self.d.doc.combo.lead_stop();
-        let live = self.d.doc.combo.span_ids();
+        let view = self.d.doc.view();
+        let lead = view.lead_stop;
+        let live = view.span_ids();
         let spans = lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, rows);
         let c = &self.d.doc.combo;
         for (step, span) in c.chain().iter().zip(spans) {
