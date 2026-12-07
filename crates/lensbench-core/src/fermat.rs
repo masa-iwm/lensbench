@@ -18,7 +18,6 @@
 
 use crate::error::Result;
 use crate::math::*;
-use crate::par::scoped;
 use crate::param::{Kind, Param};
 use crate::solves::Solve;
 use crate::surface::{After, SurfType, Tilt};
@@ -446,6 +445,47 @@ impl System {
 
     /// パラメータごとの微分（行優先 [行][パラメータ]）を求める関数 raw に、ピックアップ・厚さのソルブで一緒に動く
     /// パラメータを足した微分を返す（ピックアップ元の微分 = Σ 倍率 × 先の微分）。微分を返すほかの関数でも使う
+    /// 記録の面ごとの、前の媒質の屈折率・後の媒質の屈折率・前の媒質を決める面（[`System::index_before`] と同じ規則を
+    /// 面の順に 1 回で。鏡・座標ブレークの後は前の媒質）
+    pub(crate) fn rec_media(&self, t: &Trace, w: usize) -> (Vec<f64>, Vec<f64>, Vec<usize>) {
+        let sf = &self.surfaces;
+        let ns = t.rec.len();
+        let mut n_in = vec![0.0; ns];
+        let mut n_out = vec![0.0; ns];
+        let mut own_in = vec![0usize; ns];
+        let mut owner = 0usize;
+        let mut next = 1usize;
+        for (k, rs) in t.rec.iter().enumerate() {
+            let j = rs.surf;
+            while next < j {
+                let d = &sf[next];
+                if !d.ignore && !d.is_coord_break() {
+                    owner = next;
+                }
+                next += 1;
+            }
+            own_in[k] = owner;
+            n_in[k] = self.n(owner)[w];
+            let d = &sf[j];
+            n_out[k] = if d.is_mirror() || d.is_coord_break() {
+                n_in[k]
+            } else {
+                self.n(j)[w]
+            };
+        }
+        (n_in, n_out, own_in)
+    }
+
+    /// params の微分にピックアップ・ソルブ・玉や群の組合せの分を足す必要がない（[`System::grad_with_pickups`] が
+    /// raw をそのまま返す。ZPL マクロのソルブがある系は誤りになるので false）
+    pub(crate) fn grads_plain(&self, params: &[Param]) -> bool {
+        let linear_unit = |p: &Param| p.kind.is_unit() && !p.kind.is_unit_motion();
+        self.macro_parms.is_empty()
+            && self.pickups.is_empty()
+            && self.solves.is_empty()
+            && !params.iter().any(linear_unit)
+    }
+
     pub(crate) fn grad_with_pickups(
         &self,
         params: &[Param],
@@ -529,25 +569,7 @@ impl System {
         let sf = &self.surfaces;
         // 面ごとの前後の屈折率と、前の媒質を決める面
         let ns = t.rec.len();
-        let mut n_in = vec![0.0; ns];
-        let mut n_out = vec![0.0; ns];
-        let mut own_in = vec![0usize; ns];
-        for (k, rs) in t.rec.iter().enumerate() {
-            let j = rs.surf;
-            n_in[k] = self.index_before(j, w);
-            let d = &sf[j];
-            n_out[k] = if d.is_mirror() || d.is_coord_break() {
-                n_in[k]
-            } else {
-                self.n(j)[w]
-            };
-            // index_before と同じ: 直前の無視しない・座標ブレークでない面
-            let prev = (0..j)
-                .rev()
-                .find(|&i| i == 0 || (!sf[i].ignore && !sf[i].is_coord_break()))
-                .unwrap_or(0);
-            own_in[k] = prev;
-        }
+        let (n_in, n_out, own_in) = self.rec_media(t, w);
         let f0 = fr.surf[0];
         // 物体に固定した座標系での各面の座標系（パラメータの動き glob と同じ座標）
         let base = raw_frames_d(self, Param::new(0, Kind::Dn));
@@ -629,20 +651,30 @@ impl System {
             })
             .collect();
         let any_rot = runs.iter().flatten().any(|r| r.rot);
-        let one = |i: usize| -> Vec<f64> {
-            let mut g = vec![0.0; np];
-            if t.rays[i].status.surf().is_some() {
-                return vec![f64::NAN; np];
-            }
-            // 面ごとの gv（局所）と区間の長さ、G = R gv と G Xᵀ の後ろからの累積和
-            let mut gvl = vec![[0.0; 3]; ns];
-            let mut seg = vec![0.0; ns];
-            let mut sg = vec![[0.0; 3]; ns + 1];
-            let mut sgx = if any_rot {
+        // 光線ごとの作業の配列（スレッドごとに使い回す。どれも読む前にその光線で書く。sg・sgx の [ns] は 0 のまま）
+        struct Scr {
+            gvl: Vec<V3>,
+            seg: Vec<f64>,
+            sg: Vec<V3>,
+            sgx: Vec<M3>,
+        }
+        let new_scr = || Scr {
+            gvl: vec![[0.0; 3]; ns],
+            seg: vec![0.0; ns],
+            sg: vec![[0.0; 3]; ns + 1],
+            sgx: if any_rot {
                 vec![[[0.0; 3]; 3]; ns + 1]
             } else {
                 Vec::new()
-            };
+            },
+        };
+        let one = |scr: &mut Scr, i: usize, g: &mut [f64]| {
+            if t.rays[i].status.surf().is_some() {
+                g.fill(f64::NAN);
+                return;
+            }
+            // 面ごとの gv（局所）と区間の長さ、G = R gv と G Xᵀ の後ろからの累積和
+            let Scr { gvl, seg, sg, sgx } = scr;
             let mut kprev: V3 = t.k0[i];
             let mut opl_prev = 0.0;
             for (k, rs) in t.rec.iter().enumerate() {
@@ -715,18 +747,26 @@ impl System {
                     }
                 }
             }
-            g
         };
-        let rows: Vec<Vec<f64>> = if n >= 256 && !crate::par::sequential() {
-            (0..n)
-                .into_par_iter()
+        let mut out = vec![0.0; n * np];
+        if np == 0 {
+            return Ok(out);
+        }
+        if n >= 256 && !crate::par::sequential() {
+            let c = crate::par::current();
+            out.par_chunks_mut(np)
+                .enumerate()
                 .with_min_len(64)
-                .map(scoped(one))
-                .collect()
+                .for_each_init(new_scr, |scr, (i, g)| {
+                    crate::par::with_ctx(&c, || one(scr, i, g))
+                });
         } else {
-            (0..n).map(one).collect()
-        };
-        Ok(rows.concat())
+            let mut scr = new_scr();
+            for (i, g) in out.chunks_mut(np).enumerate() {
+                one(&mut scr, i, g);
+            }
+        }
+        Ok(out)
     }
 
     /// 視野の光線を追跡し、光線ごとの dOPL/dp も返す（[`System::opl_grad`]）

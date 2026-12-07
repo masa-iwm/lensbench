@@ -193,6 +193,7 @@ can't compute the MTF	MTF を計算できません
 can't compute the Zernike coefficients	Zernike 係数を計算できません
 can't compute the coupling efficiency	結合効率を計算できません
 the ray stopped (wavelength {w}, pupil ({px:.3}, {py:.3}), surface {})	光線が止まりました（波長 {w}、瞳 ({px:.3}, {py:.3})、面 {}）
+the launch of a ray can't be differentiated	光線の始め方を微分できません
 can't find the ray derivatives	光線の微分を求められません
 {} of a ray is by differences	光線の {} は差分
 OPD reference {} (exit pupil or infinity only)	OPD の基準 {}（射出瞳・無限遠のみ）
@@ -1942,7 +1943,7 @@ pivot {i1} (0 front vertex, 1 back vertex and 4 midpoint are supported; using th
 Reference: centroid or chief (chief ray)	基準: centroid（重心）か chief（主光線）
 Number of rings of the Gaussian pupil quadrature	瞳のガウス求積のリング数
 Maximum number of iterations	反復の上限
-Jacobian: auto (analytic for terms with 16 or more analytic columns, central differences for fewer), fd (all central differences) or forward (all forward differences)	ヤコビアン: auto（解析的に求められる列が 16 個以上の項は解析的に、少ない項は中心差分）・fd（すべて中心差分）・forward（すべて前進差分）
+Jacobian: auto (analytic for terms with 2 or more analytic columns, central differences for fewer), fd (all central differences) or forward (all forward differences)	ヤコビアン: auto（解析的に求められる列が 2 個以上の項は解析的に、少ない項は中心差分）・fd（すべて中心差分）・forward（すべて前進差分）
 .zmx to write the optimized system to	最適化したシステムをエクスポート .zmx
 Monte Carlo tolerance simulation	モンテカルロ公差シミュレーション
 Perturb the system with per-lens tolerance sets (commercial by default; makers' tolerances for catalog lenses) and individual tolerances, re-adjust the compensators, and give the distribution and sensitivity of the merit function (RMS wavefront, spot, MTF, etc.). Settings are JSON (tolerance settings in the docs; the --spec file and --set overrides)	レンズごとの公差の組（デフォルトは一般の組、カタログのレンズはメーカーの公差）と個別の公差でシステムをずらし、コンペンセータを合わせ直してメリットファンクション（RMS 波面・スポット・MTF など）の分布と感度を出す。設定は JSON（docs の公差の設定、 --spec のファイルと --set の上書き）

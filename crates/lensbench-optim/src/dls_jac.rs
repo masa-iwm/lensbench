@@ -4,6 +4,7 @@ use super::{launch_of, waves, TermKind};
 use lensbench_core::error::Result;
 use lensbench_core::param::Kind;
 use lensbench_core::param::Param;
+use lensbench_core::solves::SolveKind;
 use lensbench_core::system::{FieldSel, System};
 use lensbench_core::LockExt;
 use std::collections::HashMap;
@@ -15,6 +16,8 @@ pub(super) struct JacCache {
     nv: usize,
     /// (構成, 変数) ごとの、変数を刻みだけずらした系（作れなければ None）
     shifted: Vec<OnceLock<Option<System>>>,
+    /// (構成, 変数) ごとの、変数を −刻みだけずらした系（光線の始め方の微分の中心差分、[`JacCache::pair`]）
+    shifted_m: Vec<OnceLock<Option<System>>>,
     /// (構成, 視野, 波長) ごとの元の系の開始の光線（求まらなければ None）
     launch: Mutex<Vec<(LaunchKey, Launch)>>,
     /// (構成, 変数, 視野, 波長の指定) ごとの [`JacCache::launch_moves`] の答え
@@ -33,6 +36,7 @@ impl JacCache {
         JacCache {
             nv,
             shifted: (0..nc * nv).map(|_| OnceLock::new()).collect(),
+            shifted_m: (0..nc * nv).map(|_| OnceLock::new()).collect(),
             launch: Mutex::new(Vec::new()),
             moves: Mutex::new(Vec::new()),
             pupil: (0..nc).map(|_| Mutex::new(HashMap::new())).collect(),
@@ -53,6 +57,25 @@ impl JacCache {
         let v = launch_of(s, field, w).ok().map(Arc::new);
         self.launch.lock_ok().push((key, v.clone()));
         v
+    }
+
+    /// 構成 c の系 s の変数 q（パラメータ p、値 v）を ±h ずらした系（どちらかが作れなければ None）
+    pub(super) fn pair(
+        &self,
+        c: usize,
+        s: &System,
+        q: usize,
+        p: Param,
+        v: f64,
+        h: f64,
+    ) -> Option<(&System, &System)> {
+        let a = self.shifted[c * self.nv + q]
+            .get_or_init(|| s.with_params_fast(&[(p, v + h)]).ok())
+            .as_ref()?;
+        let b = self.shifted_m[c * self.nv + q]
+            .get_or_init(|| s.with_params_fast(&[(p, v - h)]).ok())
+            .as_ref()?;
+        Some((a, b))
     }
 
     /// 構成 c の系 s で、変数 q（パラメータ p、値 v）を h ずらすと、項 k の光線の始め方が変わるか。求まらなければ
@@ -189,4 +212,30 @@ pub(super) fn typical(k: Kind) -> f64 {
         Kind::Disp => 1e-2,
         _ => 1.0,
     }
+}
+
+/// パラメータ p がこの系では何も変えないか: 無視している面（IGNR）のパラメータで、ほかの面がピックアップせず、
+/// ソルブも参照しない（多重構成で、ほかの構成でだけ使う面の変数。無視している面は厚さも座標系に効かない）
+pub(super) fn inert(s: &System, p: Param) -> bool {
+    let Some(j) = p.surface() else {
+        return false;
+    };
+    if j == 0 || j >= s.surfaces.len() || !s.surfaces[j].ignore || !s.macro_parms.is_empty() {
+        return false;
+    }
+    if s.pickups.iter().any(|q| q.src == j) {
+        return false;
+    }
+    !s.solves.iter().any(|q| match q.kind {
+        SolveKind::Position { other, .. } => {
+            let (a, b) = (other.min(q.surf), other.max(q.surf));
+            (a..=b).contains(&j)
+        }
+        SolveKind::Compensator { other, .. }
+        | SolveKind::CenterOfCurvature { other }
+        | SolveKind::ConcentricSurface { other }
+        | SolveKind::ConcentricRadius { other } => other == j,
+        SolveKind::MacroCurv { .. } | SolveKind::MacroThick { .. } => true,
+        _ => false,
+    })
 }

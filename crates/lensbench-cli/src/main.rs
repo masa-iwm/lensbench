@@ -191,7 +191,7 @@ enum Cmd {
         /// Maximum number of iterations
         #[arg(long, default_value_t = OPT.iters)]
         iters: usize,
-        /// Jacobian: auto (analytic for terms with 16 or more analytic columns, central differences for fewer), fd (all central differences) or forward (all forward differences)
+        /// Jacobian: auto (analytic for terms with 2 or more analytic columns, central differences for fewer), fd (all central differences) or forward (all forward differences)
         #[arg(long, default_value_t = OPT.jac)]
         jac: Jac,
         #[command(flatten)]

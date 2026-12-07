@@ -1705,7 +1705,7 @@ impl PySystem {
 
     /// Return the system optimized by damped least squares (DLS) (the original system is not changed). vars is a list of variables, each "7.t" or
     /// ("7.t", lower, upper) (None for no bound on that side). The default merit function merit is "spot" (RMS spot) or "wavefront" (RMS wavefront),
-    /// over all fields (field weights) and wavelengths. None for only the terms. jac is "auto" (analytic for terms with 16 or more analytic columns, central differences for the others),
+    /// over all fields (field weights) and wavelengths. None for only the terms. jac is "auto" (analytic for terms with 2 or more analytic columns, central differences for the others),
     /// "fd" (all central differences) or "forward" (all forward differences, half the traces of central differences). qr solves each step by QR instead of the normal equations, gtol stops when the largest cosine between the residuals and a variable's column is below it (0: no test), active_set fixes variables a step would take out of range at the bound.
     /// stopped_as_vignetted drops stopped rays (total internal reflection, missing a surface) like vignetted rays instead of failing the evaluation.
     ///

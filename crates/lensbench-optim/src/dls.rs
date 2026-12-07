@@ -4,6 +4,7 @@ use lensbench_analysis::analysis::{mtf_only, ref_opl, to_ref, zernike, MtfMethod
 use lensbench_analysis::fiber::{fiber_coupling, FiberOpts};
 use lensbench_analysis::sweep::RmsRef;
 use lensbench_core::error::{Error, Result};
+use lensbench_core::landing::Sel;
 use lensbench_core::math::*;
 use lensbench_core::par;
 use lensbench_core::param::{Kind, Param};
@@ -114,9 +115,15 @@ pub use surf::SurfQ;
 mod cross;
 #[path = "dls_fd.rs"]
 mod fd;
+#[path = "dls_launch.rs"]
+mod launch;
 #[path = "dls_trace.rs"]
 mod trace;
+#[path = "dls_wfe.rs"]
+mod wfe;
+use launch::Dp;
 use trace::{launch_of, trace_ok, trace_pupil_cols, trace_pupil_rec};
+use wfe::{ray_d, to_ref_d, wfe_term};
 
 /// 種類ごとの変数の目安の大きさ（大域の探索の振り幅・同じ解の判定）
 pub(crate) fn typical_of(k: Kind) -> f64 {
@@ -130,8 +137,8 @@ type FdSystems = (Option<System>, Option<System>);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum JacMode {
     /// 解析的に求められる列は解析的に、ほかは中心差分。ただし項ごとに、解析的に求められる列が
-    /// [`Problem::analytic_min`] 個より少なければ中心差分（解析的な微分は列の数によらない手間が大きく、
-    /// 列が少ないと差分の方が速い）
+    /// [`Problem::analytic_min`] 個より少なければ中心差分（解析的な微分は列の数によらない手間があり、
+    /// 列が 1 つなら差分の方が速い）
     #[default]
     Auto,
     /// すべて中心差分
@@ -208,7 +215,7 @@ impl Problem {
             jac: JacMode::Auto,
             fd_rel: 1e-6,
             fd_rel_noisy: 1e-3,
-            analytic_min: 16,
+            analytic_min: 2,
             stopped_as_vignetted: false,
         }
     }
@@ -502,11 +509,13 @@ impl Problem {
     /// 残差とヤコビアン（行優先 [残差][変数]）
     pub fn jacobian(&self, x: &[f64]) -> Result<(Vec<f64>, Vec<f64>)> {
         self.check()?;
-        self.jacobian_checked(x)
+        let j = self.jacobian_checked(x, Vec::new())?;
+        Ok((j.r, j.j))
     }
 
-    /// [`Self::jacobian`] で、[`Self::check`] を済ませた問題（[`dls`] は入口で 1 回だけ確かめる）
-    pub(crate) fn jacobian_checked(&self, x: &[f64]) -> Result<(Vec<f64>, Vec<f64>)> {
+    /// [`Self::jacobian`] で、[`Self::check`] を済ませた問題（[`dls`] は入口で 1 回だけ確かめる）。0 でありうる
+    /// 列（項ごと）も返す。buf は J の置き場の使い回し（前の J。大きさが同じなら 0 で埋め直す確保をしない）
+    pub(crate) fn jacobian_checked(&self, x: &[f64], buf: Vec<f64>) -> Result<Jac> {
         let nv = self.vars.len();
         if x.len() != nv {
             invalid!("{} values for {nv} variables", x.len());
@@ -520,28 +529,46 @@ impl Problem {
             .map(|(v, &xv)| self.fd_rel * xv.abs().max(typical(v.param.kind)))
             .collect();
         let cache = JacCache::new(self.configs.len(), nv);
-        // 項ごと: 残差・解析的な列・差分が要る変数
+        // 項ごと: 残差・0 でありうる列 cols（昇順）とその列だけの J（[残差][cols]）・差分が要る変数
         struct Part {
             r: Vec<f64>,
+            cols: Vec<usize>,
             j: Vec<f64>,
             fd: Vec<usize>,
         }
+        impl Part {
+            fn set(&mut self, i: usize, q: usize, v: f64) {
+                let c = self
+                    .cols
+                    .binary_search(&q)
+                    .expect("a column the term can move");
+                self.j[i * self.cols.len() + c] = v;
+            }
+        }
         let parts: Vec<Part> = map_maybe_par(&self.terms, |t| {
             let s = &sys[t.config];
-            let act: Vec<usize> = (0..nv).filter(|&q| self.vars[q].acts(t.config)).collect();
+            // 構成で無視している面だけを動かす変数は効かない（列は 0。追い直さない）
+            let act: Vec<usize> = (0..nv)
+                .filter(|&q| {
+                    let v = &self.vars[q];
+                    v.acts(t.config)
+                        && !(traced_only(&t.kind) && v.plain_in(t.config) && jac::inert(s, v.param))
+                })
+                .collect();
             if let Some(r) = cross::value(&sys, &t.kind, self.stopped_as_vignetted) {
                 let r = r?;
-                let fd = (0..nv).filter(|&q| cross::moves(self, q)).collect();
+                let fd: Vec<usize> = (0..nv).filter(|&q| cross::moves(self, q)).collect();
                 return Ok(Part {
-                    j: vec![0.0; r.len() * nv],
+                    j: vec![0.0; r.len() * fd.len()],
                     r,
+                    cols: fd.clone(),
                     fd,
                 });
             }
             if let TermKind::User(u) = &t.kind {
                 let r = u.eval_checked(&[s])?.remove(0);
                 let m = r.len();
-                let mut j = vec![0.0; m * nv];
+                let mut j = vec![0.0; m * act.len()];
                 let ps: Vec<Param> = act.iter().map(|&q| self.vars[q].param).collect();
                 let plain = act.iter().all(|&q| self.vars[q].plain_in(t.config));
                 let g = if self.jac == JacMode::Auto && !ps.is_empty() && plain {
@@ -559,34 +586,37 @@ impl Problem {
                                 ps.len()
                             );
                         }
-                        for (k, &q) in act.iter().enumerate() {
-                            for i in 0..m {
-                                j[i * nv + q] = g[i * ps.len() + k];
-                            }
-                        }
+                        j.copy_from_slice(&g);
                         Vec::new()
                     }
-                    None => act,
+                    None => act.clone(),
                 };
-                return Ok(Part { r, j, fd });
+                return Ok(Part {
+                    r,
+                    cols: act,
+                    j,
+                    fd,
+                });
             }
-            let mut analytic: Vec<usize> = if self.jac == JacMode::Auto
+            // 光線の始め方（入射瞳・エイミング）を動かす変数は、始め方の動きを連鎖律で足す（launch::Dp）。
+            // 足せない変数（物点を動かすものなど・ずらした系が作れないもの）は差分に
+            let mut analytic: Vec<(usize, Option<Shift>)> = if self.jac == JacMode::Auto
                 && act.len() >= self.analytic_min
                 && supports_analytic(s, &t.kind)
             {
                 act.iter()
                     .copied()
                     .filter(|&q| self.vars[q].plain_in(t.config))
-                    .filter(|&q| {
-                        !cache.launch_moves(
-                            t.config,
-                            s,
-                            &t.kind,
-                            q,
-                            self.vars[q].param,
-                            x[q],
-                            steps[q],
-                        )
+                    .filter_map(|q| {
+                        let p = self.vars[q].param;
+                        if !cache.launch_moves(t.config, s, &t.kind, q, p, x[q], steps[q]) {
+                            return Some((q, None));
+                        }
+                        if !launch::chainable(p) {
+                            return None;
+                        }
+                        let (a, b) = cache.pair(t.config, s, q, p, x[q], steps[q])?;
+                        Some((q, Some((a, b, steps[q]))))
                     })
                     .collect()
             } else {
@@ -595,7 +625,12 @@ impl Problem {
             if analytic.len() < self.analytic_min {
                 analytic.clear();
             }
-            let ps: Vec<Param> = analytic.iter().map(|&q| self.vars[q].param).collect();
+            let ps: Vec<Param> = analytic.iter().map(|&(q, _)| self.vars[q].param).collect();
+            let dp = Dp {
+                ps: &ps,
+                shift: analytic.iter().map(|a| a.1).collect(),
+            };
+            let analytic: Vec<usize> = analytic.iter().map(|a| a.0).collect();
             let (r, ja, ok) = if ps.is_empty() {
                 (
                     eval_term(s, &t.kind, None, None, self.stopped_as_vignetted)?.0,
@@ -606,7 +641,7 @@ impl Problem {
                 match eval_term(
                     s,
                     &t.kind,
-                    Some(&ps),
+                    Some(&dp),
                     Some(&cache.pupil[t.config]),
                     self.stopped_as_vignetted,
                 ) {
@@ -620,18 +655,27 @@ impl Problem {
                 }
             };
             let m = r.len();
-            let mut j = vec![0.0; m * nv];
+            let na = act.len();
+            let mut j = vec![0.0; m * na];
             let mut fd: Vec<usize> = act.clone();
             if ok {
                 let ja = ja.expect("ok means the analytic Jacobian was computed");
                 for (k, &q) in analytic.iter().enumerate() {
+                    let c = act
+                        .binary_search(&q)
+                        .expect("analytic variables are active");
                     for i in 0..m {
-                        j[i * nv + q] = ja[i * ps.len() + k];
+                        j[i * na + c] = ja[i * ps.len() + k];
                     }
                 }
                 fd.retain(|q| !analytic.contains(q));
             }
-            Ok(Part { r, j, fd })
+            Ok(Part {
+                r,
+                cols: act,
+                j,
+                fd,
+            })
         })?;
         // 差分の列: 変数ごとに ±h の系を作り、その変数を差分で求める項をまとめて評価
         let fd_vars: Vec<usize> = (0..nv)
@@ -645,7 +689,7 @@ impl Problem {
         for (k, &q) in fd_vars.iter().enumerate() {
             for (ti, d) in &cols[k] {
                 for (i, v) in d.iter().enumerate() {
-                    parts[*ti].j[i * nv + q] = *v;
+                    parts[*ti].set(i, q, *v);
                 }
             }
         }
@@ -655,7 +699,7 @@ impl Problem {
                 for (q, d) in cross::columns(self, x, &steps, t, &parts[ti].fd)? {
                     d.iter()
                         .enumerate()
-                        .for_each(|(i, v)| parts[ti].j[i * nv + q] = *v);
+                        .for_each(|(i, v)| parts[ti].set(i, q, *v));
                 }
             }
         }
@@ -678,7 +722,8 @@ impl Problem {
                 let v = u.eval_checked(&refs)?;
                 for (k, &q) in fd.iter().enumerate() {
                     for i in 0..v[k].len() {
-                        parts[ti].j[i * nv + q] = (v[k][i] - parts[ti].r[i]) / steps[q];
+                        let d = (v[k][i] - parts[ti].r[i]) / steps[q];
+                        parts[ti].set(i, q, d);
                     }
                 }
                 continue;
@@ -695,20 +740,67 @@ impl Problem {
             for (k, &q) in fd.iter().enumerate() {
                 let (rp, rm) = (&v[2 * k], &v[2 * k + 1]);
                 for i in 0..rp.len() {
-                    parts[ti].j[i * nv + q] = (rp[i] - rm[i]) / (2.0 * steps[q]);
+                    parts[ti].set(i, q, (rp[i] - rm[i]) / (2.0 * steps[q]));
                 }
             }
         }
+        // 密な J に並べる（行の塊ごとに並列。置き場は使い回し、行ごとに 0 で埋めてから書く）
         let mut r = Vec::with_capacity(rows.iter().sum());
-        let mut j = Vec::with_capacity(r.capacity() * nv);
-        for (mut p, t) in parts.into_iter().zip(&self.terms) {
+        let mut row_of: Vec<(u32, u32)> = Vec::with_capacity(r.capacity());
+        for (ti, (p, t)) in parts.iter_mut().zip(&self.terms).enumerate() {
             t.clamp(&mut p.r, Some(&mut p.j));
             let a = t.weight.sqrt();
             r.extend(p.r.iter().map(|v| v * a));
-            j.extend(p.j.iter().map(|v| v * a));
+            row_of.extend((0..p.r.len() as u32).map(|i| (ti as u32, i)));
         }
-        Ok((r, j))
+        let m = r.len();
+        let mut j = buf;
+        j.resize(m * nv, 0.0);
+        if let Some(per) = 16384usize.checked_div(nv) {
+            let per = per.max(1);
+            let fill = |b: usize, rows: &mut [f64]| {
+                for (k, row) in rows.chunks_mut(nv).enumerate() {
+                    let (ti, k) = row_of[b * per + k];
+                    let (ti, k) = (ti as usize, k as usize);
+                    let (p, a) = (&parts[ti], self.terms[ti].weight.sqrt());
+                    let nc = p.cols.len();
+                    row.fill(0.0);
+                    for (c, &q) in p.cols.iter().enumerate() {
+                        row[q] = p.j[k * nc + c] * a;
+                    }
+                }
+            };
+            if m * nv >= 1 << 16 {
+                par::for_each_chunk_mut(&mut j, per * nv, fill);
+            } else {
+                j.chunks_mut(per * nv)
+                    .enumerate()
+                    .for_each(|(b, rows)| fill(b, rows));
+            }
+        }
+        let term_of: Vec<u32> = row_of.iter().map(|x| x.0).collect();
+        let cols = parts.into_iter().map(|p| p.cols).collect();
+        Ok(Jac {
+            r,
+            j,
+            term_of,
+            cols,
+        })
     }
+}
+
+/// 変数を ±h ずらした系と h（光線の始め方の連鎖律）
+type Shift<'a> = (&'a System, &'a System, f64);
+
+/// 残差とヤコビアン（[`Problem::jacobian_checked`]）
+pub(crate) struct Jac {
+    pub(crate) r: Vec<f64>,
+    /// 行優先 [残差][変数]
+    pub(crate) j: Vec<f64>,
+    /// 行ごとの項の番号
+    pub(crate) term_of: Vec<u32>,
+    /// 項ごとの 0 でありうる列（昇順。ほかの列は 0）
+    pub(crate) cols: Vec<Vec<usize>>,
 }
 
 fn overlap(a: &Var, b: &Var) -> bool {
@@ -967,6 +1059,19 @@ fn supports_analytic(s: &System, k: &TermKind) -> bool {
     }
 }
 
+/// 光線を追うだけの項（無視した面は追跡に入らないので、その面だけを動かす変数は効かない）。面の量・パラメータを
+/// そのまま読む項（surface・param など）は無視した面のパラメータも読むので含めない
+fn traced_only(k: &TermKind) -> bool {
+    matches!(
+        k,
+        TermKind::Spot { .. }
+            | TermKind::Centroid { .. }
+            | TermKind::Wavefront { .. }
+            | TermKind::Opd { .. }
+            | TermKind::Ray { .. }
+    )
+}
+
 /// 開始の光線を比べる瞳の点
 const PROBE: [(f64, f64); 4] = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (-0.7, -0.7)];
 
@@ -974,7 +1079,7 @@ const PROBE: [(f64, f64); 4] = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (-0.7, -0.7)
 fn eval_term(
     s: &System,
     k: &TermKind,
-    ps: Option<&[Param]>,
+    ps: Option<&Dp>,
     pc: Option<&PupilCache>,
     keep: bool,
 ) -> Result<TermOut> {
@@ -1121,10 +1226,11 @@ fn opd_term(
     px: f64,
     py: f64,
     target: f64,
-    ps: Option<&[Param]>,
+    dp: Option<&Dp>,
     pcache: Option<&PupilCache>,
 ) -> Result<TermOut> {
     lensbench_core::pupil::check_ropd(s)?;
+    let ps = dp.map(|d| d.ps);
     let w = wave.unwrap_or(s.primary);
     let rec = ps.is_some();
     let t = trace_ok(s, field, &[px], &[py], w, rec)?;
@@ -1144,7 +1250,7 @@ fn opd_term(
     if !v.is_finite() {
         invalid!("can't compute the OPD");
     }
-    let Some(ps) = ps else {
+    let (Some(ps), Some(dp)) = (ps, dp) else {
         return Ok((vec![v - target], None));
     };
     if [x, c, &tp.rays[0]].iter().any(|r| r.lens_opd != 0.0) {
@@ -1152,14 +1258,13 @@ fn opd_term(
     }
     let ni = s.image_index(w);
     let nr = s.image_index(wr);
-    let gl = s.land_grad(&t, w, ps, None)?;
-    let go = s.opl_grad(&t, w, ps)?;
-    let glc = s.land_grad(&tc, w, ps, None)?;
-    let goc = s.opl_grad(&tc, w, ps)?;
+    let z: (&[f64], &[f64]) = (&[0.0], &[0.0]);
+    let (gl, go) = dp.land_opl(s, &t, field, (&[px], &[py]), w, true, Sel::All)?;
+    let (glc, goc) = dp.land_opl(s, &tc, field, z, w, true, Sel::All)?;
     let (glp, gop) = if wr == w {
         (glc.clone(), goc.clone())
     } else {
-        (s.land_grad(&tp, wr, ps, None)?, s.opl_grad(&tp, wr, ps)?)
+        dp.land_opl(s, &tp, field, z, wr, true, Sel::All)?
     };
     let mut d = Vec::with_capacity(ps.len());
     for (q, &p) in ps.iter().enumerate() {
@@ -1184,300 +1289,4 @@ fn opd_term(
         invalid!("can't find the OPD derivatives");
     }
     Ok((vec![v - target], Some(d)))
-}
-
-/// to_ref（[`lensbench_analysis::analysis`]）の値の微分。ni は像空間の屈折率（波長 w の [`System::image_index`]）、d は (dpc, dkc, dq, dk, dopl, dni, dexpp)
-#[allow(clippy::too_many_arguments)]
-fn to_ref_d(
-    s: &System,
-    ni: f64,
-    pc: V3,
-    kc: V3,
-    q: V3,
-    k: V3,
-    d: (V3, V3, V3, V3, f64, f64, f64),
-) -> f64 {
-    let (dpc, dkc, dq, dk, dopl, dni, dexpp) = d;
-    let expp = s.exit_pupil();
-    let dd = sub(q, pc);
-    let ddd = sub(dq, dpc);
-    if s.afocal && s.ropd == 3 {
-        return dopl;
-    }
-    if s.afocal {
-        // opl + ni a / b、a = (pe − q)·kc、pe = 射出瞳の位置で主光線の上の点（無限遠・ROPD 0 なら pc）
-        let (pe, dpe) = if exit_pupil_near(expp) && s.ropd != 0 {
-            let u = (expp - pc[2]) / kc[2];
-            let du = (dexpp - dpc[2]) / kc[2] - u * dkc[2] / kc[2];
-            (
-                add(pc, scale(kc, u)),
-                add(add(dpc, scale(dkc, u)), scale(kc, du)),
-            )
-        } else {
-            (pc, dpc)
-        };
-        let a = dot(sub(pe, q), kc);
-        let da = dot(sub(dpe, dq), kc) + dot(sub(pe, q), dkc);
-        let b = dot(k, kc);
-        let db = dot(dk, kc) + dot(k, dkc);
-        return dopl + dni * a / b + ni * (da / b - a * db / (b * b));
-    }
-    if RefSurface::far_for(s) {
-        // opl − ni (q − pc)·k
-        let b = dot(dd, k);
-        return dopl - dni * b - ni * (dot(ddd, k) + dot(dd, dk));
-    }
-    let sc = (expp - pc[2]) / kc[2];
-    let dsc = (dexpp - dpc[2]) / kc[2] - sc * dkc[2] / kc[2];
-    let rr = sc.abs();
-    let drr = if sc < 0.0 { -dsc } else { dsc };
-    let b = dot(dd, k);
-    let db = dot(ddd, k) + dot(dd, dk);
-    let c = dot(dd, dd) - rr * rr;
-    let dc = 2.0 * dot(dd, ddd) - 2.0 * rr * drr;
-    let e = b * b - c;
-    let (disc, ddisc) = if e > 0.0 {
-        let disc = e.sqrt();
-        (disc, (2.0 * b * db - dc) / (2.0 * disc))
-    } else {
-        (0.0, 0.0)
-    };
-    let t = if sc < 0.0 { -b - disc } else { -b + disc };
-    let dt = if sc < 0.0 { -db - ddisc } else { -db + ddisc };
-    dopl + dni * t + ni * dt
-}
-
-/// 着地点の微分 g（[x, y, l, m]）と光路長の微分 go から、平面の像面での (dq, dk, dopl)。
-/// 光路長は開始を固定した微分: 端点を固定した微分 + n (l dx + m dy)
-fn ray_d(ni: f64, lmn: V3, g: &[f64], go: f64) -> (V3, V3, f64) {
-    let dq = [g[0], g[1], 0.0];
-    let dn = -(lmn[0] * g[2] + lmn[1] * g[3]) / lmn[2];
-    let dk = [g[2], g[3], dn];
-    (dq, dk, go + ni * (lmn[0] * g[0] + lmn[1] * g[1]))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn wfe_term(
-    s: &System,
-    field: FieldSel,
-    wave: Option<usize>,
-    (rings, quad): (usize, Quad),
-    reference: RmsRef,
-    ps: Option<&[Param]>,
-    pc: Option<&PupilCache>,
-    keep: bool,
-) -> Result<TermOut> {
-    let (pg, wts) = apodized_gauss(s, field, rings, quad, true)?;
-    let (px, py, wts) = (&pg.0, &pg.1, &wts);
-    let n = px.len();
-    let ws = waves(s, wave);
-    let rec = ps.is_some();
-    let np = ps.map_or(0, |p| p.len());
-    // 波長の重み（rms() と同じ: 単色は 1、多色は波長の重みで平均）
-    let kw: Vec<f64> = ws
-        .iter()
-        .map(|&w| if ws.len() == 1 { 1.0 } else { s.weights[w] })
-        .collect();
-    let ksum: f64 = kw.iter().sum();
-    // 近軸の量の微分（射出瞳の位置・像空間の屈折率）
-    let par_d: Vec<(f64, Vec<f64>)> = match ps {
-        Some(ps) => ps
-            .iter()
-            .map(|&p| {
-                let pd = pupil_d(s, p, pc)?;
-                Ok((pd.de, ws.iter().map(|&w| pd.dn(w)).collect()))
-            })
-            .collect::<Result<_>>()?,
-        None => Vec::new(),
-    };
-    let m = ws.len() * n;
-    let mut r = vec![0.0; m];
-    let mut jac = ps.map(|_| vec![0.0; m * np]);
-    // sweep::rms と同じ定義（OpticStudio の RMS 波面）: 単色は自波長の主光線、多色は主波長の主光線を参照球の中心に。
-    // chief は波長ごとのピストンを、centroid はそれに加えて方向余弦の差 (L − Lc, M − Mc) の係数（多色は全波長で共通、
-    // Lc は参照の主光線）を重み付き最小二乗で除く
-    let poly = wave.is_none();
-    let nw = ws.len();
-    let nt = if reference == RmsRef::Centroid { 2 } else { 0 };
-    let nu = nw + nt;
-    // 有効な光線ごと: (波長 k, 光線 i, OPD, L − Lc, M − Mc, 波長の中の重み q)
-    let mut rows: Vec<(usize, usize, f64, f64, f64, f64)> = Vec::with_capacity(m);
-    // 微分（rows と同じ順）: dOPD・d(L − Lc)・d(M − Mc) [パラメータ]
-    let mut drows: Vec<(Vec<f64>, Vec<f64>, Vec<f64>)> = Vec::new();
-    for (k, &w) in ws.iter().enumerate() {
-        // 値は列（位置・方向・光路長・理想レンズの位相）で読む。微分が要るときだけ記録つきの Trace も持つ
-        let wr = if poly { s.primary } else { w };
-        let (b, bc, bp, tr) = if rec {
-            let (t, b) = trace_pupil_rec(s, field, px, py, w, keep, Cols::WAVE)?;
-            let (tc, bc) = trace_pupil_rec(s, field, &[0.0], &[0.0], w, false, Cols::WAVE)?;
-            let (tp, bp) = if wr == w {
-                (tc.clone(), bc.clone())
-            } else {
-                trace_pupil_rec(s, field, &[0.0], &[0.0], wr, false, Cols::WAVE)?
-            };
-            (b, bc, bp, Some((t, tc, tp)))
-        } else {
-            let b = trace_pupil_cols(s, field, px, py, w, keep, Cols::WAVE)?;
-            let bc = trace_pupil_cols(s, field, &[0.0], &[0.0], w, false, Cols::WAVE)?;
-            let bp = if wr == w {
-                bc.clone()
-            } else {
-                trace_pupil_cols(s, field, &[0.0], &[0.0], wr, false, Cols::WAVE)?
-            };
-            (b, bc, bp, None)
-        };
-        let (cxyz, clmn) = (bc.xyz[0], bc.lmn[0]);
-        let (pc, kc) = (bp.xyz[0], bp.lmn[0]);
-        let to = ref_opl(s, w, pc, kc);
-        let lc = to(cxyz, clmn, bc.opl[0]) + bc.lens_opd[0];
-        let wl = s.wave(w).mm();
-        let opd: Vec<f64> = (0..b.len())
-            .map(|i| (lc - (to(b.xyz[i], b.lmn[i], b.opl[i]) + b.lens_opd[i])) / wl)
-            .collect();
-        let idx: Vec<usize> = (0..n).filter(|&i| b.ok(i) && opd[i].is_finite()).collect();
-        let sw: f64 = idx.iter().map(|&i| wts[i]).sum();
-        if idx.is_empty() || !(sw > 0.0) {
-            invalid!("no valid rays (all vignetted)");
-        }
-        for &i in &idx {
-            // アフォーカルの傾きの基底は瞳座標（sweep::rms と同じ）
-            let (bl, bm) = if s.afocal {
-                (px[i], py[i])
-            } else {
-                (b.lmn[i][0] - kc[0], b.lmn[i][1] - kc[1])
-            };
-            rows.push((k, i, opd[i], bl, bm, wts[i] / sw));
-        }
-        if let (Some(ps), Some((t, tc, tp))) = (ps, tr.as_ref()) {
-            let c = &tc.rays[0];
-            if t.rays
-                .iter()
-                .chain(&tc.rays)
-                .chain(&tp.rays)
-                .any(|x| x.lens_opd != 0.0)
-            {
-                invalid!("a system with an ideal lens");
-            }
-            let ni = s.image_index(w);
-            let gl = s.land_grad(t, w, ps, None)?;
-            let go = s.opl_grad(t, w, ps)?;
-            let glc = s.land_grad(tc, w, ps, None)?;
-            let goc = s.opl_grad(tc, w, ps)?;
-            let (glp, gop) = if wr == w {
-                (glc.clone(), goc.clone())
-            } else {
-                (s.land_grad(tp, wr, ps, None)?, s.opl_grad(tp, wr, ps)?)
-            };
-            let nr = s.image_index(wr);
-            let mut d: Vec<(Vec<f64>, Vec<f64>, Vec<f64>)> =
-                vec![(vec![0.0; np], vec![0.0; np], vec![0.0; np]); idx.len()];
-            for q in 0..np {
-                let (de, ref dn) = par_d[q];
-                // 参照の主光線（参照球の中心）と、この波長の主光線
-                let (dpc, dkc, _) = ray_d(nr, kc, &glp[q * 4..q * 4 + 4], gop[q]);
-                let (dqc, dkc_w, doc) = ray_d(ni, c.lmn, &glc[q * 4..q * 4 + 4], goc[q]);
-                let dlc = to_ref_d(
-                    s,
-                    ni,
-                    pc,
-                    kc,
-                    c.xyz,
-                    c.lmn,
-                    (dpc, dkc, dqc, dkc_w, doc, dn[k], de),
-                );
-                for (j, &i) in idx.iter().enumerate() {
-                    let x = &t.rays[i];
-                    let (dq, dk, dop) = ray_d(
-                        ni,
-                        x.lmn,
-                        &gl[(i * np + q) * 4..(i * np + q) * 4 + 4],
-                        go[i * np + q],
-                    );
-                    let dl = to_ref_d(
-                        s,
-                        ni,
-                        pc,
-                        kc,
-                        x.xyz,
-                        x.lmn,
-                        (dpc, dkc, dq, dk, dop, dn[k], de),
-                    );
-                    d[j].0[q] = (dlc - dl) / wl;
-                    if !s.afocal {
-                        d[j].1[q] = dk[0] - dkc[0];
-                        d[j].2[q] = dk[1] - dkc[1];
-                    }
-                }
-            }
-            drows.extend(d);
-        }
-    }
-    // 当てはめの基底（未知数: 波長ごとのピストン nw 個 + 傾き nt 個）。光線ごとの nu 個を 1 本の配列に並べる
-    // 区切りの長さ（未知数がない = 波長が 0 個のときは光線もなく、配列は空。長さ 0 では区切れないので 1 に）
-    let nc = nu.max(1);
-    let mut bs = vec![0.0; rows.len() * nu];
-    for (row, b) in rows.iter().zip(bs.chunks_exact_mut(nc)) {
-        b[row.0] = 1.0;
-        if nt == 2 {
-            b[nw] = row.3;
-            b[nw + 1] = row.4;
-        }
-    }
-    let basis = |j: usize| -> &[f64] { &bs[j * nu..(j + 1) * nu] };
-    // 正規方程式（g は nu × nu を行ごとに並べる。足す順・積の順は光線ごと・a ごと・c ごとのまま）
-    let mut gf = vec![0.0; nu * nu];
-    let mut v = vec![0.0; nu];
-    for (row, b) in rows.iter().zip(bs.chunks_exact(nc)) {
-        for ((va, ga), &ba) in v.iter_mut().zip(gf.chunks_exact_mut(nc)).zip(b) {
-            let qa = row.5 * ba;
-            *va += qa * row.2;
-            for (gc, &bc) in ga.iter_mut().zip(b) {
-                *gc += qa * bc;
-            }
-        }
-    }
-    let g: Vec<Vec<f64>> = gf.chunks_exact(nc).map(<[f64]>::to_vec).collect();
-    let cf = lensbench_core::linalg::solve_or_zero(g.clone(), v);
-    let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
-    let e: Vec<f64> = rows
-        .iter()
-        .zip(bs.chunks_exact(nc))
-        .map(|(row, b)| row.2 - dot(b, &cf))
-        .collect();
-    let amp: Vec<f64> = rows
-        .iter()
-        .map(|row| (kw[row.0] / ksum * row.5).sqrt())
-        .collect();
-    for (j, row) in rows.iter().enumerate() {
-        r[row.0 * n + row.1] = amp[j] * e[j];
-    }
-    if let Some(jm) = jac.as_mut() {
-        // e = y − B c、c = G⁻¹ Bᵀ Q y の微分:
-        // de = (dy − dB c) − B dc、dc = G⁻¹ (dBᵀ Q e + Bᵀ Q (dy − dB c))
-        for q in 0..np {
-            let dbc = |j: usize| -> f64 {
-                if nt == 2 {
-                    drows[j].1[q] * cf[nw] + drows[j].2[q] * cf[nw + 1]
-                } else {
-                    0.0
-                }
-            };
-            let u: Vec<f64> = (0..rows.len()).map(|j| drows[j].0[q] - dbc(j)).collect();
-            let mut rhs = vec![0.0; nu];
-            for (j, row) in rows.iter().enumerate() {
-                for a in 0..nu {
-                    rhs[a] += row.5 * basis(j)[a] * u[j];
-                }
-                if nt == 2 {
-                    rhs[nw] += row.5 * drows[j].1[q] * e[j];
-                    rhs[nw + 1] += row.5 * drows[j].2[q] * e[j];
-                }
-            }
-            let dc = lensbench_core::linalg::solve_or_zero(g.clone(), rhs);
-            for (j, row) in rows.iter().enumerate() {
-                jm[(row.0 * n + row.1) * np + q] = amp[j] * (u[j] - dot(basis(j), &dc));
-            }
-        }
-    }
-    Ok((r, jac))
 }

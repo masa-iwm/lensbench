@@ -55,6 +55,64 @@ fn launch(s: &System, p: &[V3], k: &[V3], w: usize, last: usize, dz: Option<f64>
     t
 }
 
+/// 成分を選んだ着地点の微分（land_grad_sel）は全成分の同じ成分とビットまで同じ、開始の光線についての微分つき
+/// （land_grad_start）も同じ。光路長も一緒に求めたもの（land_opl_grad）は着地点がビットまで同じで、光路長は
+/// opl_grad と丸めの差（相対 1e-12）まで同じ
+#[allow(clippy::too_many_arguments)]
+fn combined_matches(
+    label: &str,
+    s: &System,
+    t: &Trace,
+    w: usize,
+    params: &[Param],
+    dz: Option<f64>,
+    lg: &[f64],
+    og: &[f64],
+) {
+    use lensbench_core::landing::Sel;
+    let same = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits());
+    for (sel, cs) in [(Sel::Pos, [0, 1]), (Sel::Dir, [2, 3])] {
+        let g = s.land_grad_sel(t, w, params, dz, sel).unwrap();
+        for (i, (a, b)) in g.chunks(4).zip(lg.chunks(4)).enumerate() {
+            for c in 0..4 {
+                if cs.contains(&c) {
+                    assert!(
+                        same(&a[c..c + 1], &b[c..c + 1]),
+                        "{label} {sel:?} 行 {i} 成分 {c}"
+                    );
+                } else {
+                    assert_eq!(a[c], 0.0, "{label} {sel:?} 求めない成分");
+                }
+            }
+        }
+    }
+    let (gs, b0) = s.land_grad_start(t, w, params, dz, Sel::All).unwrap();
+    assert!(same(&gs, lg), "{label} land_grad_start");
+    assert_eq!(b0.len(), t.rays.len() * 24);
+    if dz.is_some() {
+        return;
+    }
+    for want_b0 in [false, true] {
+        let (g, go, b) = s.land_opl_grad(t, w, params, want_b0, Sel::All).unwrap();
+        assert!(same(&g, lg), "{label} land_opl_grad の着地点");
+        if want_b0 {
+            assert!(
+                same(&b, &b0),
+                "{label} land_opl_grad の開始の光線についての微分"
+            );
+        } else {
+            assert!(b.is_empty());
+        }
+        let sc = og.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        for (k, (a, b)) in go.iter().zip(og).enumerate() {
+            assert!(
+                (a - b).abs() <= 1e-12 * sc + 1e-15,
+                "{label} land_opl_grad の光路長 {k}: {a:e} と {b:e}"
+            );
+        }
+    }
+}
+
 /// 系 s の視野 fi の数本の光線で、着地点の微分と dz つき dOPL/dp を差分と比べる。最大の相対誤差を返す
 pub(crate) fn check(
     label: &str,
@@ -83,6 +141,7 @@ pub(crate) fn check(
     let np = params.len();
     let lg = s.land_grad(&t, w, params, dz).unwrap();
     let mut og = s.opl_grad(&t, w, params).unwrap();
+    combined_matches(label, s, &t, w, params, dz, &lg, &og);
     if let Some(z) = dz {
         s.opl_grad_shift(&t, w, params, z, &mut og).unwrap();
     }

@@ -800,6 +800,42 @@ impl System {
         )
     }
 
+    /// [`Self::try_trace`] と同じ視野・瞳座標の光線の開始の位置・方向（追跡はしない）を、物体に固定した座標系
+    /// （面 1 の変換の前の座標系、[`Frames::obj`]）で並べたもの（[光線][X 3, K 3]、エイミングに失敗した光線は NaN）。
+    /// パラメータをずらした系どうしで比べられる（着地点の微分の座標系、[`System::start_rays_fixed`] と同じ）
+    pub fn launch_rays_fixed(
+        &self,
+        field: FieldSel,
+        px: &[f64],
+        py: &[f64],
+        w: usize,
+    ) -> Result<Vec<f64>> {
+        let (hx, hy) = self.field_sel_norm(field, w)?;
+        let spec = self.object_spec(hx, hy)?;
+        let vig = self.vig_factors(hx, hy)?;
+        let l = Launch::Pupil {
+            spec,
+            signed: false,
+            px,
+            py,
+            vig: Some(vig),
+            hxy: Some((hx, hy)),
+        };
+        let (starts, fail) = self.launch_starts(&l, w);
+        let ob = self.frames().obj;
+        let mut out = Vec::with_capacity(starts.len() * 6);
+        for (i, &f) in fail.iter().enumerate() {
+            if f {
+                out.extend([f64::NAN; 6]);
+                continue;
+            }
+            let (p, k) = starts.get(i);
+            out.extend(mtv(&ob.r, sub(p, ob.o)));
+            out.extend(mtv(&ob.r, k));
+        }
+        Ok(out)
+    }
+
     /// 視野の光線を瞳座標 (px, py) で波長 w（既定は主波長）、面 last（既定は像面）まで追跡する。
     /// rec は記録する面（[`RecSel`]、bool なら全部か無し）
     pub fn try_trace<'r>(

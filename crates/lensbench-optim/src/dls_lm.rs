@@ -206,7 +206,8 @@ fn dls_report(p: &Problem, o: &DlsOpts) -> Result<DlsResult> {
             systems: p.final_systems(&x)?,
         });
     }
-    let (mut r, mut j) = p.jacobian_checked(&x)?;
+    let jac = p.jacobian_checked(&x, Vec::new())?;
+    let (mut r, mut j, mut term_of, mut cols) = (jac.r, jac.j, jac.term_of, jac.cols);
     let mut f = dot_n(&r, &r);
     let merit0 = p.merit_of(&r);
     let mut history = vec![merit0];
@@ -225,16 +226,69 @@ fn dls_report(p: &Problem, o: &DlsOpts) -> Result<DlsResult> {
     for it in 0..o.max_iter {
         iterations = it + 1;
         let m = r.len();
-        // A = JᵀJ, g = Jᵀr
+        // A = JᵀJ, g = Jᵀr。項ごとの 0 でありうる列（cols）だけを足す（ほかの列の 0 の積を足しても和のビットは
+        // 変わらない。多重構成で変数が 1 つの構成だけに効くときに桁で軽い）。A は行 q ごとに並列（どの要素も残差の
+        // 行 i の順に足すので、スレッド数によらず同じビット）
         let mut a = vec![0.0; nv * nv];
         let mut g = vec![0.0; nv];
         for i in 0..m {
             let row = &j[i * nv..(i + 1) * nv];
-            for q in 0..nv {
+            for &q in &cols[term_of[i] as usize] {
                 g[q] += row[q] * r[i];
-                for s in 0..=q {
-                    a[q * nv + s] += row[q] * row[s];
+            }
+        }
+        // 項の行の範囲と、列 q が 0 でありうる項
+        let nt = cols.len();
+        let mut start = vec![m; nt + 1];
+        for i in (0..m).rev() {
+            start[term_of[i] as usize] = i;
+        }
+        for t in (0..nt).rev() {
+            start[t] = start[t].min(start[t + 1]);
+        }
+        let mut terms_of: Vec<Vec<usize>> = vec![Vec::new(); nv];
+        for (t, c) in cols.iter().enumerate() {
+            if start[t] < start[t + 1] {
+                for &q in c {
+                    terms_of[q].push(t);
                 }
+            }
+        }
+        let work: usize = (0..nt)
+            .map(|t| (start[t + 1] - start[t]) * cols[t].len() * cols[t].len())
+            .sum();
+        let fill = |q: usize, aq: &mut [f64]| {
+            for &t in &terms_of[q] {
+                let c = &cols[t];
+                // 列が連続なら区間で（ベクトルになる。足す順は同じ）
+                if c[c.len() - 1] - c[0] + 1 == c.len() {
+                    let (lo, hi) = (c[0], q.min(c[c.len() - 1]));
+                    for i in start[t]..start[t + 1] {
+                        let row = &j[i * nv..(i + 1) * nv];
+                        let v = row[q];
+                        for (x, &y) in aq[lo..=hi].iter_mut().zip(&row[lo..=hi]) {
+                            *x += v * y;
+                        }
+                    }
+                    continue;
+                }
+                for i in start[t]..start[t + 1] {
+                    let row = &j[i * nv..(i + 1) * nv];
+                    let v = row[q];
+                    for &s in c {
+                        if s > q {
+                            break;
+                        }
+                        aq[s] += v * row[s];
+                    }
+                }
+            }
+        };
+        if nv > 0 && work >= 1 << 21 {
+            lensbench_core::par::for_each_chunk_mut(&mut a, nv, fill);
+        } else {
+            for (q, aq) in a.chunks_mut(nv.max(1)).enumerate() {
+                fill(q, aq);
             }
         }
         for q in 0..nv {
@@ -370,8 +424,8 @@ fn dls_report(p: &Problem, o: &DlsOpts) -> Result<DlsResult> {
         }
         if it + 1 < o.max_iter {
             // 途中のヤコビアンの失敗は、それまでの改善を捨てずに止める
-            match p.jacobian_checked(&x) {
-                Ok(v) => (r, j) = v,
+            match p.jacobian_checked(&x, std::mem::take(&mut j)) {
+                Ok(v) => (r, j, term_of, cols) = (v.r, v.j, v.term_of, v.cols),
                 Err(Error::Cancelled) => {
                     stop = Stop::Cancelled;
                     break;

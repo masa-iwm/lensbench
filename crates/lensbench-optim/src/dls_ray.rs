@@ -1,6 +1,7 @@
 //! 光線の項（[`TermKind::Ray`]）の、面ごとの記録から求める量: 大域の位置・方向、面の法線、入射角・射出角など
 
 use super::*;
+use lensbench_core::landing::Sel;
 use lensbench_core::system::{FieldType, Trace};
 
 /// 光線 t（面 1..=j を記録したもの）の、面 j での量 q
@@ -68,7 +69,7 @@ pub(super) fn ray_term(
     surf: Option<usize>,
     q: RayQ,
     target: f64,
-    ps: Option<&[Param]>,
+    ps: Option<&Dp>,
 ) -> Result<TermOut> {
     let w = wave.unwrap_or(s.primary);
     let j = surf.unwrap_or(s.image());
@@ -151,9 +152,9 @@ pub(super) fn ray_term(
     };
     let jac = match ps {
         Some(ps) if !q.by_diff() => {
-            let g = s.land_grad(&t, w, ps, None)?;
+            let g = ps.land(s, &t, field, (&[px], &[py]), w, Sel::All)?;
             let gc = match &tc {
-                Some(tc) => s.land_grad(tc, s.primary, ps, None)?,
+                Some(tc) => ps.land(s, tc, field, (&[0.0], &[0.0]), s.primary, Sel::All)?,
                 None => vec![0.0; g.len()],
             };
             let d: Vec<f64> = (0..ps.len())

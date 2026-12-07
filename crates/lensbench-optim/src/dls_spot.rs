@@ -1,12 +1,12 @@
 //! スポットの項（RMS スポット半径）と光束の重心の項の値と解析的な微分（dls.rs から分けた）
 
 use super::trace::{trace_ok, trace_pupil, trace_pupil_cols};
-use super::{waves, Quad, SpotAxis, TermOut};
+use super::{waves, Dp, Quad, SpotAxis, TermOut};
 use crate::pupil::apodized_gauss;
 use lensbench_analysis::sweep::RmsRef;
 use lensbench_core::error::Result;
 use lensbench_core::invalid;
-use lensbench_core::param::Param;
+use lensbench_core::landing::Sel;
 use lensbench_core::system::{Cols, FieldSel, RayBuf, System};
 
 /// 像の点を求める光線の列（アフォーカル像空間は向きから角度）
@@ -29,6 +29,15 @@ fn img_pt(s: &System, b: &RayBuf, i: usize) -> [f64; 2] {
 }
 
 /// 像の点の微分。g は land_grad の 1 つのパラメータの (dx, dy, dl, dm)、lmn は光線の向き
+/// 像面の位置の微分（[`img_d`]）に要る着地点の微分の成分（アフォーカルは方向、ほかは位置）
+fn spot_sel(s: &System) -> Sel {
+    if s.afocal {
+        Sel::Dir
+    } else {
+        Sel::Pos
+    }
+}
+
 fn img_d(s: &System, lmn: [f64; 3], g: &[f64]) -> [f64; 2] {
     if !s.afocal {
         return [g[0], g[1]];
@@ -49,7 +58,7 @@ pub(super) fn spot_term(
     wave: Option<usize>,
     (rings, quad, axis): (usize, Quad, SpotAxis),
     reference: RmsRef,
-    ps: Option<&[Param]>,
+    ps: Option<&Dp>,
     keep: bool,
 ) -> Result<TermOut> {
     let (pg, wts) = apodized_gauss(s, field, rings, quad, false)?;
@@ -69,7 +78,7 @@ pub(super) fn spot_term(
     for &w in &ws {
         if let Some(ps) = ps {
             let t = trace_pupil(s, field, px, py, w, rec, keep)?;
-            grads.push(s.land_grad(&t, w, ps, None)?);
+            grads.push(ps.land(s, &t, field, (px, py), w, spot_sel(s))?);
             let mut b = RayBuf::with_cols(img_cols(s));
             b.fill_from(&t);
             traces.push(b);
@@ -139,7 +148,7 @@ pub(super) fn spot_term(
             let mut dc = vec![[0.0; 2]; np];
             let c = &t.rays[0];
             if let Some(ps) = ps {
-                let g = s.land_grad(&t, wc, ps, None)?;
+                let g = ps.land(s, &t, field, (&[0.0], &[0.0]), wc, spot_sel(s))?;
                 for (q, d) in dc.iter_mut().enumerate() {
                     *d = img_d(s, c.lmn, &g[q * 4..]);
                 }
@@ -183,7 +192,7 @@ pub(super) fn centroid_term(
     rings: usize,
     y: bool,
     target: f64,
-    ps: Option<&[Param]>,
+    ps: Option<&Dp>,
     keep: bool,
 ) -> Result<TermOut> {
     let (pg, wts) = apodized_gauss(s, field, rings, Quad::Lensbench, false)?;
@@ -198,7 +207,7 @@ pub(super) fn centroid_term(
         let (t, g) = match ps {
             Some(ps) => {
                 let tr = trace_pupil(s, field, px, py, w, true, keep)?;
-                let g = s.land_grad(&tr, w, ps, None)?;
+                let g = ps.land(s, &tr, field, (px, py), w, spot_sel(s))?;
                 let mut b = RayBuf::with_cols(img_cols(s));
                 b.fill_from(&tr);
                 (b, Some(g))

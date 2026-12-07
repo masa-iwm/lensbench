@@ -577,7 +577,7 @@ fn auto_uses_fd_for_few_columns() {
     }
     p.add_default(DefaultMerit::Spot, 4, RmsRef::Centroid);
     let x = p.x0().unwrap();
-    assert!(p.vars.len() < p.analytic_min);
+    p.analytic_min = p.vars.len() + 1;
     let (ra, ja) = p.jacobian(&x).unwrap();
     p.jac = JacMode::FiniteDiff;
     let (rf, jf) = p.jacobian(&x).unwrap();
@@ -769,4 +769,37 @@ fn a_configuration_with_an_extraordinary_plate_is_named() {
     p.add_default(DefaultMerit::Spot, 3, RmsRef::Centroid);
     let e = p.check().unwrap_err().to_string();
     assert!(e.contains("configuration 2") && e.contains("Mode 1"), "{e}");
+}
+
+/// 無視した面の変数でも、その面の量をそのまま読む項（surface）の列は 0 にしない（光線の項だけが無視した面を
+/// 追わない）。変数は目標まで動く
+#[test]
+fn ignored_surface_variable_in_a_surface_term() {
+    let s = load("A0");
+    let mut rx = s.into_prescription();
+    rx.surfaces[3].ignore = true;
+    let c0 = rx.surfaces[3].c;
+    let mut s = rx.build_raw().unwrap();
+    s.resolve_links().unwrap();
+    let mut p = Problem::single(s);
+    p.add_var("3.c").unwrap();
+    p.terms.push(Term {
+        side: Default::default(),
+        config: 0,
+        weight: 1.0,
+        kind: TermKind::Surface {
+            surf: 3,
+            q: lensbench_optim::SurfQ::Curv,
+            x: 0.0,
+            y: 0.0,
+            wave: None,
+            target: c0 + 0.02,
+        },
+    });
+    let x = p.x0().unwrap();
+    let (_, j) = p.jacobian(&x).unwrap();
+    assert!(j.iter().any(|v| *v != 0.0), "列が 0");
+    let r = dls(&p, &DlsOpts::default()).unwrap();
+    assert!(r.inactive.is_empty());
+    assert!((r.x[0] - (c0 + 0.02)).abs() < 1e-9, "{} → {}", c0, r.x[0]);
 }
