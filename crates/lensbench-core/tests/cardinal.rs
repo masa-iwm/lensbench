@@ -157,3 +157,61 @@ fn opticstudio() {
     }
     assert!(n >= 28, "{n}");
 }
+
+/// Binary 2 の位相の近軸の屈折力は鏡の前後・反射でも実光線と同じ向き。位相 a ρ² の平面（正規化半径 1、1 次）は
+/// 焦点距離 f = −π / (λ a)。鏡の後ろの透過・反射の位相板とも、実光線は同じ f の近軸レンズ・凹面鏡と同じに曲がる
+/// （透過は PARAXIAL、反射は曲率 ∓1/(2f) の鏡。実光線が 1e-9 まで同じなのは作ったときに確かめた）ので、EFL も同じ f になる
+#[test]
+fn binary2_phase_after_a_mirror() {
+    let (f, lam) = (100.0, 0.5876e-3);
+    let a = -std::f64::consts::PI / (lam * f);
+    let plate = |glas: &str, t: f64| {
+        format!(
+            "  TYPE BINARY_2\n  CURV 0.0\n  PARM 0 1\n  XDAT 1 1\n  XDAT 2 1\n  XDAT 3 {a}\n  DISZ {t}\n{glas}"
+        )
+    };
+    let mirror = "SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ -20\n  GLAS MIRROR 0 0 1.5 40 0 0 0 0 0 0\n";
+    let img = |k: usize| format!("SURF {k}\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n");
+    let m = "  GLAS MIRROR 0 0 1.5 40 0 0 0 0 0 0\n";
+    let cases = [
+        (
+            "透過",
+            format!("SURF 1\n  STOP\n{}{}", plate("", 50.0), img(2)),
+        ),
+        (
+            "鏡の後の透過",
+            format!("{mirror}SURF 2\n{}{}", plate("", -50.0), img(3)),
+        ),
+        (
+            "反射",
+            format!("SURF 1\n  STOP\n{}{}", plate(m, -50.0), img(2)),
+        ),
+        (
+            "鏡の後の反射",
+            format!("{mirror}SURF 2\n{}{}", plate(m, 50.0), img(3)),
+        ),
+    ];
+    for (what, body) in cases {
+        close(cardinal(&sys(&body), 0).efl, f, what);
+    }
+    // 同じ曲がりの比べる相手: 鏡の後の PARAXIAL、凹面鏡（R = −2f）、鏡の後の鏡（R = +2f）
+    let refs = [
+        format!(
+            "{mirror}SURF 2\n  TYPE PARAXIAL\n  PARM 1 {f}\n  DISZ -50\n{}",
+            img(3)
+        ),
+        format!(
+            "SURF 1\n  STOP\n  TYPE STANDARD\n  CURV {}\n  DISZ -50\n{m}{}",
+            -0.5 / f,
+            img(2)
+        ),
+        format!(
+            "{mirror}SURF 2\n  TYPE STANDARD\n  CURV {}\n  DISZ 50\n{m}{}",
+            0.5 / f,
+            img(3)
+        ),
+    ];
+    for body in refs {
+        close(cardinal(&sys(&body), 0).efl, f, "比べる相手");
+    }
+}

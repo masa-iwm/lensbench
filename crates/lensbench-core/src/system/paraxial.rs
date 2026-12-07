@@ -169,8 +169,9 @@ impl System {
                             None => 0.0,
                         },
                     };
+                    // 位相の勾配は面内の量で、進む向き（sgn）によらず接線の n·k に足す（実光線の回折と同じ）
                     if d.is_mirror() {
-                        uu += 2.0 * c * yy - sgn * dphi / n;
+                        uu += 2.0 * c * yy + dphi / n;
                         sgn = -sgn;
                     } else {
                         // GRIN の媒質へは頂点の屈折率で
@@ -178,7 +179,7 @@ impl System {
                             .grin()
                             .and_then(|g| g.vertex_index(self.wavelengths[w]))
                             .unwrap_or(self.n(j)[w]);
-                        uu = (n * uu - yy * c * (n2 - n) + sgn * dphi) / n2;
+                        uu = (n * uu - yy * c * (n2 - n) + dphi) / n2;
                         n = n2;
                     }
                 }
