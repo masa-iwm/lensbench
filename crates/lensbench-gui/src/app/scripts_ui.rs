@@ -186,9 +186,16 @@ impl Core {
             };
             ui.label(RichText::new(st).color(weak));
         });
+        if let Some((f, text)) = r.progress() {
+            let bar = match f {
+                Some(f) => egui::ProgressBar::new(f).show_percentage(),
+                None => egui::ProgressBar::new(0.0).animate(true),
+            };
+            ui.add(if text.is_empty() { bar } else { bar.text(text) });
+        }
         ui.label(
             RichText::new(tr(
-                "In the script, lensbench_client.Client.from_env() connects to this window (the first tab is the default document)",
+                "In the script, lensbench_client.Client.from_env() connects to this window (the first tab is the default document); lensbench_client.show(system, name) shows a system in a tab and lensbench_client.progress(fraction, text) the progress here",
             ))
             .small()
             .color(weak),

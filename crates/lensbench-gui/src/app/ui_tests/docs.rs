@@ -793,3 +793,86 @@ fn results_keep_the_time_after_a_change() {
     assert!(super::super::timing::result_line(r).contains("after the change"));
     assert!(super::super::timing::frame_ms(&h.ctx).is_some());
 }
+
+/// スクリプトのパネル: ふつうに起こした窓から流したスクリプトの show がタブに出て（同じ名前は置き換え）、進み具合は
+/// ログに出ない。PC に Python が無ければ飛ばす
+#[test]
+fn script_show_opens_a_tab_in_a_plain_window() {
+    let _g = serial();
+    let mut h = harness(Args::default());
+    let ctx = h.ctx.clone();
+    let found = loop {
+        if let Some(f) = h.state_mut().c.p.scripts.python("", &ctx) {
+            break f;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let Ok((py, _)) = found else {
+        eprintln!("no Python; skipped");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("lb-show-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("show.py"),
+        "import sys, lensbench_client as lc\nlc.progress(0.3, 'loading')\n\
+         lc.show(sys.argv[1], 'c0')\nlc.show(sys.argv[1], 'c0')\nprint('done')\n",
+    )
+    .unwrap();
+    let args = format!("\"{}\"", c0().display());
+    h.state_mut()
+        .c
+        .p
+        .scripts
+        .run(&py, dir.to_str().unwrap(), "show.py", &args, &ctx);
+    let served = |h: &Harness<'static, App>| -> Vec<String> {
+        let c = &h.state().c;
+        std::iter::once(&c.d)
+            .chain(&c.others)
+            .filter_map(|d| d.serve_id.clone())
+            .collect()
+    };
+    let t0 = Instant::now();
+    loop {
+        settle(&mut h);
+        h.state_mut().c.p.scripts.poll();
+        if !h.state().c.p.scripts.running() && served(&h).len() == 2 {
+            break;
+        }
+        assert!(
+            t0.elapsed() < Duration::from_secs(60),
+            "served {:?} log {:?}",
+            served(&h),
+            h.state()
+                .c
+                .p
+                .scripts
+                .with_log(|l| l.iter().map(|x| x.text.clone()).collect::<Vec<_>>())
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let log = h.state().c.p.scripts.with_log(|l| {
+        l.iter()
+            .map(|x| x.text.clone())
+            .collect::<Vec<_>>()
+            .join("\n")
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(log.contains("done") && !log.contains("loading"), "{log}");
+    // 窓の 1 つ目の文書が既定の文書、show の文書は 1 つ（2 度目は置き換え）で、そのタブが今のタブ
+    let ids = served(&h);
+    assert!(ids.contains(&"default".to_string()), "{ids:?}");
+    let id = h.state().c.d.id;
+    settle_doc(&mut h, id);
+    assert_eq!(
+        h.state().c.doc_label(id).map(|l| l.0).as_deref(),
+        Some("system.zmx")
+    );
+    let t = lensbench_engine::serve::docs::table().expect("docs");
+    for (d, _) in t.list() {
+        t.handle("doc_close", &json!({ "doc": d }), Vec::new(), Some(1))
+            .unwrap();
+    }
+    settle(&mut h);
+    lensbench_engine::session::global().set_gui(None);
+}

@@ -406,6 +406,21 @@ print(lb.analyze("spot", field=1)["spot"][0]["rms_centroid"])
 d = Client.connect("other.zmx")    # 窓から流せば新しいタブに開く
 ```
 
+- **系をタブに出す・進み具合**: `lensbench_client.show(system, name)` はスクリプトの中で組んだ系（`lensbench.System`、か系のファイルの
+  パス）を窓のタブに出し、そのタブを前に出す（同じ name は前のタブを置き換える。System は `to_json()` の系のファイルにして開くので、
+  既定でないフォルダのガラスは `glass_dirs=` で渡す）。`lensbench_client.progress(割合, 文)` はパネルに進み具合の棒を出す（割合 None は
+  割合なし）。どちらも窓の外では何もしないので、同じスクリプトをそのまま窓の外でも流せる
+
+```python
+import lensbench as lb, lensbench_client as lc
+
+s = lb.System.load("base.zmx")
+for i, t in enumerate(thicknesses):
+    lc.progress(i / len(thicknesses), f"t = {t}")
+    s.set({"3.t": t})
+    lc.show(s, "trial")                # 窓の「trial」のタブが最新の系になる
+```
+
 - `Client.from_env()` は窓にだけつなぐ（窓の外では誤り）。`Client.connect(file, ...)` は窓の外では `Client.spawn(file, ...)`
   と同じなので、同じスクリプトを窓の外（バッチ）でも流せる
 - 要求は serve と同じ（[serve](serve.md)）。スクリプトからの `shutdown` は断る（窓は利用者が閉じる）

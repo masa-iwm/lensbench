@@ -36,7 +36,7 @@ try:  # numpy は無くてもよい
 except ImportError:  # pragma: no cover
     _np = None
 
-__all__ = ["Client", "RpcError"]
+__all__ = ["Client", "RpcError", "show", "progress"]
 
 _ITEM = {"<f8": ("d", 8), "<i4": ("i", 4), "|u1": ("B", 1), "|b1": ("B", 1), "<c16": ("d", 16)}
 _WIN = sys.platform == "win32"
@@ -536,6 +536,66 @@ class Client:
 
     def __exit__(self, *exc):
         self.close()
+
+
+# ---- GUI のスクリプトのパネルから流したときだけ効く（窓の外では何もしない） ----
+
+_GUI: "Client | None" = None
+_SHOWN: dict = {}
+#: 進み具合の行の頭（パネルがこの行をログに出さずに進み具合として読む）
+PROGRESS_MARK = "\x1elensbench-progress "
+
+
+def _in_gui() -> bool:
+    return bool(os.environ.get("LENSBENCH_GUI"))
+
+
+def show(system, name: str = "script", *, glass_dirs=None) -> str | None:
+    """スクリプトの中の系（``lensbench.System``、か系のファイルのパス）を窓のタブに出す。同じ name は前のタブを置き換える。
+
+    GUI のスクリプトのパネルから流したときだけ効き、窓の外では何もしない（None を返す）ので、同じスクリプトが窓の外でも動く。
+    System は ``to_json()`` の系のファイルにして窓が開く（ガラスはカタログの名前で探し直すので、既定でないフォルダの
+    カタログは glass_dirs に）。返すのは窓の文書の id
+    """
+    global _GUI
+    if not _in_gui():
+        return None
+    if _GUI is None:
+        _GUI = Client.from_env()
+    if isinstance(system, (str, os.PathLike)):
+        path = os.fspath(system)
+    else:
+        d = os.environ.get("LENSBENCH_GUI_TMP") or os.path.join(
+            __import__("tempfile").gettempdir(), f"lensbench-show-{os.getpid()}"
+        )
+        os.makedirs(d, exist_ok=True)
+        safe = "".join(ch if ch.isalnum() or ch in "-_ ." else "_" for ch in name).strip() or "script"
+        path = os.path.join(d, safe + ".json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(system.to_json())
+    old = _SHOWN.pop(name, None)
+    if old is not None and any(x.get("doc") == old for x in _GUI.doc_list()):
+        _GUI.close_doc(old)
+    kw = {"glass_dirs": glass_dirs} if glass_dirs is not None else {}
+    c = _GUI.open_doc(path, **kw)
+    doc = c.doc
+    c.close()
+    _SHOWN[name] = doc
+    try:  # 窓を前に出す（タブは文書を開いたときに窓が足す。窓が追い始める前の最初の一瞬は断られることがある）
+        _GUI.gui_open(doc=doc)
+    except RpcError:
+        pass
+    return doc
+
+
+def progress(fraction: float | None, text: str = "") -> None:
+    """GUI のスクリプトのパネルに進み具合（0〜1、None は割合なし）と短い文を出す。窓の外では何もしない"""
+    if not _in_gui():
+        return
+    f = "-" if fraction is None else f"{max(0.0, min(1.0, float(fraction))):.4f}"
+    t = " ".join(str(text).split())
+    sys.stdout.write(f"{PROGRESS_MARK}{f} {t}\n")
+    sys.stdout.flush()
 
 
 def _open_win_pipe(name: str, timeout: float):

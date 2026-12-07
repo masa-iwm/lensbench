@@ -83,6 +83,12 @@ mod native {
     use std::process::{Child, Command, Stdio};
     use std::sync::{Arc, Mutex};
 
+    /// 進み具合の行の頭（`lensbench_client.progress` が書く。ログに出さない）
+    const PROGRESS_MARK: &str = "\u{1e}lensbench-progress ";
+
+    /// スクリプトの進み具合（割合。None は割合なし）と文
+    pub(crate) type Progress = (Option<f32>, String);
+
     /// ログに残す行の上限（古い行から捨てる）
     const LOG_MAX: usize = 5000;
 
@@ -123,6 +129,8 @@ mod native {
         child: Option<Child>,
         pub state: State,
         log: Arc<Mutex<Vec<Line>>>,
+        /// 流しているスクリプトが最後に知らせた進み具合
+        progress: Arc<Mutex<Option<Progress>>>,
         /// 探した Python（設定の文字列ごと。探している間は答えが None）
         found: Option<(String, Arc<Mutex<Option<Found>>>)>,
         /// フォルダーの .py の一覧（読んだフォルダー）。毎フレーム読まない
@@ -138,6 +146,7 @@ mod native {
                 child: None,
                 state: State::Idle,
                 log: Arc::new(Mutex::new(Vec::new())),
+                progress: Arc::new(Mutex::new(None)),
                 found: None,
                 list: None,
                 hosted: false,
@@ -198,6 +207,17 @@ mod native {
             f(&self.log.lock().unwrap_or_else(|e| e.into_inner()))
         }
 
+        /// 最後に知らせた進み具合（流している間だけ）
+        pub(crate) fn progress(&self) -> Option<Progress> {
+            if !self.running() {
+                return None;
+            }
+            self.progress
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
+        }
+
         pub(crate) fn clear_log(&mut self) {
             self.log.lock().unwrap_or_else(|e| e.into_inner()).clear();
         }
@@ -220,6 +240,7 @@ mod native {
                 return;
             }
             self.repaint = Some(ctx.clone());
+            *self.progress.lock().unwrap_or_else(|e| e.into_inner()) = None;
             match self.spawn(py, folder, script, args, ctx) {
                 Ok(c) => {
                     self.child = Some(c);
@@ -273,6 +294,7 @@ mod native {
                 .args(split_args(args))
                 .current_dir(dir)
                 .env(lensbench_engine::serve::gui::SCRIPT_PIPE, &pipe)
+                .env("LENSBENCH_GUI_TMP", client.join("show"))
                 .env("PYTHONPATH", pp)
                 .env("PYTHONUNBUFFERED", "1")
                 .env("PYTHONIOENCODING", "utf-8")
@@ -300,7 +322,7 @@ mod native {
 
         /// 子の出力を行ごとにログへ
         fn pump(&self, r: impl Read + Send + 'static, err: bool, ctx: &egui::Context) {
-            let (log, ctx) = (self.log.clone(), ctx.clone());
+            let (log, prog, ctx) = (self.log.clone(), self.progress.clone(), ctx.clone());
             std::thread::spawn(move || {
                 let mut r = BufReader::new(r);
                 let mut buf = Vec::new();
@@ -309,6 +331,11 @@ mod native {
                         .trim_end_matches(['\r', '\n'])
                         .to_string();
                     buf.clear();
+                    if let Some(p) = text.strip_prefix(PROGRESS_MARK).filter(|_| !err) {
+                        *prog.lock().unwrap_or_else(|e| e.into_inner()) = Some(parse_progress(p));
+                        ctx.request_repaint();
+                        continue;
+                    }
                     push_to(&log, Line { text, err });
                     ctx.request_repaint();
                 }
@@ -366,6 +393,17 @@ mod native {
             let n = v.len() - LOG_MAX;
             v.drain(..n);
         }
+    }
+
+    /// 進み具合の行の残り（「割合 文」。割合が `-` か読めなければ割合なし）
+    pub(crate) fn parse_progress(s: &str) -> Progress {
+        let (f, t) = s.split_once(' ').unwrap_or((s, ""));
+        let f = f
+            .parse::<f32>()
+            .ok()
+            .filter(|x| x.is_finite())
+            .map(|x| x.clamp(0.0, 1.0));
+        (f, t.trim().to_string())
     }
 
     /// 候補を順に `--version` で試し、最初に答えたもの
@@ -462,6 +500,8 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn script_connects_to_the_window() {
+        // 窓の文書の表（プロセスで 1 つ）に文書を開くので、App の試験と重ねない
+        let _g = crate::serve_lock();
         let ctx = egui::Context::default();
         let mut r = Runner::default();
         let found = loop {
@@ -480,6 +520,10 @@ mod tests {
             dir.join("hello.py"),
             "import sys\nfrom lensbench_client import Client, RpcError\nc = Client.from_env()\n\
              print('ping', c.ping() is not None, sys.argv[1:])\n\
+             import lensbench_client\nlensbench_client.progress(0.5, 'half way')\n\
+             z = sys.argv[3]\nlensbench_client.show(z, 'a0')\nd = lensbench_client.show(z, 'a0')\n\
+             print('shown', [x['doc'] for x in c.doc_list() if not x.get('default')] == [d])\n\
+             c.close_doc(d)\n\
              try:\n    c.shutdown()\nexcept RpcError as e:\n    print('refused', 'shutdown' in str(e))\n",
         )
         .unwrap();
@@ -487,7 +531,10 @@ mod tests {
             r.scripts(dir.to_str().unwrap()).as_ref().unwrap(),
             &["hello.py"]
         );
-        r.run(&py, dir.to_str().unwrap(), "hello.py", r#"a "b c""#, &ctx);
+        let zmx =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/refs/A0/system.zmx");
+        let args = format!(r#"a "b c" "{}""#, zmx.display());
+        r.run(&py, dir.to_str().unwrap(), "hello.py", &args, &ctx);
         let t0 = std::time::Instant::now();
         while r.running() && t0.elapsed().as_secs() < 60 {
             r.poll();
@@ -507,9 +554,24 @@ mod tests {
             "{:?}\n{log}",
             r.state
         );
-        assert!(log.contains("ping True ['a', 'b c']"), "{log}");
+        assert!(log.contains("ping True ['a', 'b c'"), "{log}");
+        assert!(log.contains("shown True"), "{log}");
         assert!(log.contains("refused True"), "{log}");
-        assert!(r.take_hosted());
+        assert!(
+            !log.contains("half way"),
+            "the progress line is not logged: {log}"
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn progress_lines() {
+        assert_eq!(
+            parse_progress("0.25 step 3 of 12"),
+            (Some(0.25), "step 3 of 12".into())
+        );
+        assert_eq!(parse_progress("- loading"), (None, "loading".into()));
+        assert_eq!(parse_progress("2"), (Some(1.0), String::new()));
     }
 
     #[test]

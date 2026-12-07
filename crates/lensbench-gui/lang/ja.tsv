@@ -2433,7 +2433,7 @@ finished	終了
 failed	失敗
 stopped	停止しました
 (stopped)	（停止しました）
-In the script, lensbench_client.Client.from_env() connects to this window (the first tab is the default document)	スクリプトの中で lensbench_client.Client.from_env() を呼ぶとこのウィンドウにつながります（最初のタブがデフォルトの文書）
+In the script, lensbench_client.Client.from_env() connects to this window (the first tab is the default document); lensbench_client.show(system, name) shows a system in a tab and lensbench_client.progress(fraction, text) the progress here	スクリプトの中で lensbench_client.Client.from_env() を呼ぶとこのウィンドウにつながります（最初のタブがデフォルトの文書）。lensbench_client.show(system, name) はシステムをタブに出し、lensbench_client.progress(割合, 文) は進み具合をここに出します
 Script not found	スクリプトがありません
 Can't write the client for the script	スクリプト用のクライアントを書き込めません
 Can't start	起動できません
