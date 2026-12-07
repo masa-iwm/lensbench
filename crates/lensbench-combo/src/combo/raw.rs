@@ -6,27 +6,66 @@ use serde_json::{json, Value};
 use super::{ElemKind, Pick};
 use crate::i18n::trf;
 
+/// ブロックの JSON をそのまま [`Pick::extra`] に持つ種類（文書モデル 3 段目で移した種類。欄はブロックの項目を
+/// 直接書き、組合せの欄から書き直さない）
+pub fn holds_block(kind: ElemKind) -> bool {
+    matches!(kind, ElemKind::Raw | ElemKind::Stop)
+}
+
 impl Pick {
     /// ブロックの JSON をそのまま持つ要素
     pub fn raw(block: &Value) -> Pick {
+        Pick::held(ElemKind::Raw, block)
+    }
+
+    /// 種類 kind の要素で、ブロックの JSON（id を除く）をそのまま持つもの
+    pub fn held(kind: ElemKind, block: &Value) -> Pick {
         let mut extra = block.clone();
         if let Some(o) = extra.as_object_mut() {
             o.remove("id");
         }
         Pick {
             extra,
-            ..Pick::new(ElemKind::Raw)
+            ..Pick::new(kind)
+        }
+    }
+
+    /// 持っているブロックの数の項目（無ければ 0）
+    pub fn num(&self, k: &str) -> f64 {
+        self.extra[k].as_f64().unwrap_or(0.0)
+    }
+
+    /// 持っているブロックの数の項目を書く
+    pub fn set_num(&mut self, k: &str, v: f64) {
+        if !self.extra.is_object() {
+            self.extra = json!({});
+        }
+        self.extra[k] = json!(v);
+    }
+
+    /// 図に描く半径（ブロックを持つ種類はブロックの semi）
+    pub fn drawn_semi(&self) -> f64 {
+        if holds_block(self.kind) && self.kind != ElemKind::Raw {
+            self.num("semi")
+        } else {
+            self.semi
         }
     }
 
     /// そのまま持つブロック（id 付き）
     pub fn raw_block(&self, id: &str) -> Value {
-        let mut b = self.extra.clone();
-        if !b.is_object() {
-            b = json!({});
+        // 書く順は type・id・ほかの項目（ファイルで読みやすいように）
+        let mut b = serde_json::Map::new();
+        if let Some(t) = self.extra.get("type") {
+            b.insert("type".into(), t.clone());
         }
-        b["id"] = json!(id);
-        b
+        b.insert("id".into(), json!(id));
+        for (k, v) in self.extra.as_object().into_iter().flatten() {
+            if k != "type" && k != "id" {
+                b.insert(k.clone(), v.clone());
+            }
+        }
+        Value::Object(b)
     }
 
     /// そのまま持つ合流のブロック（並びの最後に置き、後に空気を置かない）

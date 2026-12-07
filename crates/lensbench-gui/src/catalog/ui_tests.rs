@@ -419,3 +419,24 @@ fn replace_mech_from_list_warns_when_held_element_does_not_fit() {
         }
     }
 }
+
+#[test]
+fn held_diameter_of_a_stop_is_its_block_semi() {
+    use crate::combo::{Combo, ElemKind, MechPick, Pick};
+    let mut c = Combo::default();
+    let mut st = Pick::new(ElemKind::Stop);
+    st.set_num("semi", 4.0);
+    c.picks.push(st);
+    let ids = c.ids();
+    let id = c
+        .ids_all()
+        .into_iter()
+        .map(|x| x.1)
+        .find(|i| ids.contains(i))
+        .unwrap();
+    c.mechanics.push(MechPick {
+        holds: vec![id],
+        ..Default::default()
+    });
+    assert_eq!(mech_rows::held_diameters(&c, &ids, &[]), [Some(8.0)]);
+}

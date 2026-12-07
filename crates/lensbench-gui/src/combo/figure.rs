@@ -512,7 +512,7 @@ fn scene(
         let r = (if p.kind == ElemKind::Aperture {
             p.ap_extent() + 14.0 / s
         } else {
-            p.semi
+            p.drawn_semi()
         }
         .max(1.0)
             * s) as f32;
@@ -620,7 +620,12 @@ fn scene(
     }
     let dim_y = inner.bottom() + 26.0;
     // 縦の寸法線を光軸からどれだけ離すか（要素の半径の最大 + 余白）
-    let vr = (els.iter().map(|p| p.semi).fold(combo.epd / 2.0, f64::max) * s) as f32 + 24.0;
+    let vr = (els
+        .iter()
+        .map(|p| p.drawn_semi())
+        .fold(combo.epd / 2.0, f64::max)
+        * s) as f32
+        + 24.0;
     // 寸法線は、間隔の両側の要素（光軸の区間を要素の半径の最大だけ広げた所）が少しでも見えている間だけ描く
     let dims = gaps
         .iter()

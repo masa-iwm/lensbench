@@ -698,8 +698,7 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
             return Ok(p);
         }
         Some("stop") => {
-            let mut p = Pick::new(ElemKind::Stop);
-            p.semi = f(&b["semi"], 0.0);
+            let mut p = Pick::held(ElemKind::Stop, b);
             p.id = s(&b["id"]);
             return Ok(p);
         }

@@ -540,7 +540,7 @@ impl Pick {
                 p.zmx_mut();
             }
             ElemKind::Stop => {
-                p.semi = 2.5;
+                p.extra = json!({ "type": "stop", "semi": 2.5 });
                 p.air = 2.0;
             }
             ElemKind::Splitter => {
@@ -645,7 +645,7 @@ impl Pick {
     /// ブロック（id 付き）
     pub fn block(&self, id: &str) -> Value {
         let mut b = match self.kind {
-            ElemKind::Raw => return self.raw_block(id),
+            ElemKind::Raw | ElemKind::Stop => return self.raw_block(id),
             // lensbench 形式のカタログの玉（ユーザーカタログの項目）
             ElemKind::Catalog if !self.path.is_empty() => json!({
                 "type": "user", "id": id, "catalog": self.path, "item": self.part,
@@ -736,7 +736,6 @@ impl Pick {
                     "conic": self.mirror().conic, "tilt": [self.tilt[0], self.tilt[1]], "semi": self.semi,
                 }),
             },
-            ElemKind::Stop => json!({ "type": "stop", "id": id, "semi": self.semi }),
             ElemKind::Aperture => json!({
                 "type": "surfaces", "id": id,
                 "surfaces": [{ "t": 0.0, "semi": self.ap_extent(), "aperture": self.aperture() }],

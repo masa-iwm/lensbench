@@ -726,3 +726,26 @@ fn a_typed_round_trip_gives_the_same_combination() {
     let back = Combo::from_project(&v, std::path::Path::new("/")).unwrap();
     assert_eq!(back.project(), c.project());
 }
+
+/// 絞りの要素はブロックをそのまま持つ: 欄はブロックの項目を書き、開き直しても同じ要素
+#[test]
+fn the_stop_element_holds_its_block() {
+    let mut c = Combo::default();
+    c.insert_plane(0);
+    let mut st = lensbench_combo::combo::Pick::new(ElemKind::Stop);
+    st.set_num("semi", 4.5);
+    c.picks.insert(0, st);
+    let v = c.project();
+    let b = v["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["type"] == "stop" && b["id"].as_str().is_some_and(|i| !i.is_empty()))
+        .unwrap()
+        .clone();
+    assert_eq!(b["semi"], json!(4.5), "{b}");
+    let back = Combo::from_project(&v, Path::new("/")).unwrap();
+    assert_eq!(back.picks[0].kind, ElemKind::Stop);
+    assert_eq!(back.picks[0].extra, json!({ "type": "stop", "semi": 4.5 }));
+    assert_eq!(back.project(), v);
+}

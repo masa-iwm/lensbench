@@ -2307,7 +2307,7 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
         ..Default::default()
     };
     let mut st = Pick::new(ElemKind::Stop);
-    st.semi = 5.0;
+    st.set_num("semi", 5.0);
     st.air = 4.0;
     c3.picks = vec![
         cat("BCX-50", 6.0, false),

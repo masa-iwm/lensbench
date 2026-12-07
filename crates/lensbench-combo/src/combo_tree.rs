@@ -605,7 +605,7 @@ impl Combo {
         }];
         bs.ports[2].air = 50.0;
         let mut stop = Pick::new(ElemKind::Stop);
-        stop.semi = 3.0;
+        stop.set_num("semi", 3.0);
         stop.air = 20.0;
         c.picks.push(stop);
         c.picks.push(bs);

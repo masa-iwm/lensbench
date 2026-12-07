@@ -1334,7 +1334,7 @@ fn kind_fields(
                 "Light reflected by the mirror returns along its path (double pass, end of an interferometer arm). Inside a BS branch, the returning light splits again at the BS",
             ));
         }
-        ElemKind::Stop => num_in(ui, tr("Semi-diameter"), &mut p.semi, " mm", 0.001),
+        ElemKind::Stop => raw::block_num(ui, tr("Semi-diameter"), p, "semi", " mm", 0.001),
         ElemKind::Aperture => {
             egui::ComboBox::from_id_salt(("ap_shape", k))
                 .selected_text(p.ap_mut().shape.label())

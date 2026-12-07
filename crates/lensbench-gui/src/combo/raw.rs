@@ -6,6 +6,15 @@ use serde_json::Value;
 use super::Pick;
 use crate::i18n::tr;
 
+/// ブロックを持つ要素の、ブロックの数の項目 key の欄（変えたときだけ書く）
+pub(super) fn block_num(ui: &mut Ui, label: &str, p: &mut Pick, key: &str, unit: &str, min: f64) {
+    let mut v = p.num(key);
+    super::num_in(ui, label, &mut v, unit, min);
+    if v != p.num(key) {
+        p.set_num(key, v);
+    }
+}
+
 /// そのまま持つブロックの欄: JSON を書き換える（読めない JSON は当てずに印を出す）
 pub(super) fn raw_fields(ui: &mut Ui, p: &mut Pick, k: usize) {
     let id = ui.scope_id().with(("raw", k));

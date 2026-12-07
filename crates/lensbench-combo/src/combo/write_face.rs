@@ -260,7 +260,7 @@ impl Pick {
                 (0, "semi") => v
                     .as_f64()
                     .filter(|s| *s > 0.0)
-                    .map(|s| self.semi = s)
+                    .map(|s| self.set_num("semi", s))
                     .is_some(),
                 _ => false,
             },

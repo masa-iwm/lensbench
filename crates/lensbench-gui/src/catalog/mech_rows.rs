@@ -217,7 +217,7 @@ pub(super) fn held_diameters(
                         })?
                         .diameter
                 }
-                _ => 2.0 * p.semi,
+                _ => 2.0 * p.drawn_semi(),
             };
             (d.is_finite() && d > 0.0).then_some(d)
         })
