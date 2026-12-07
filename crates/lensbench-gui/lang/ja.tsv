@@ -2440,3 +2440,14 @@ Can't write the client for the script	スクリプト用のクライアントを
 Can't start	起動できません
 Can't read the result	結果を読めません
 The figure is empty	図が空です
+Run	実行
+The results of the current (or last) run	今の（か最後の）実行の結果
+No results yet	まだ結果がありません
+Save run…	実行を保存…
+Open run…	実行を開く…
+Saves the results, the systems shown and the log of the run you are looking at to a folder	見ている実行の結果・出したシステム・ログをフォルダに保存します
+Opens a saved run (also one written by lensbench_client.record outside the window)	保存した実行を開きます（ウィンドウの外で lensbench_client.record が書いたものも）
+Opened the run	実行を開きました
+Saved the run	実行を保存しました
+No run to save	保存する実行がありません
+Systems	システム

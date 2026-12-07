@@ -57,6 +57,8 @@ mod pst_view;
 mod remote_plan;
 #[cfg(not(target_arch = "wasm32"))]
 mod samples;
+#[cfg(not(target_arch = "wasm32"))]
+mod script_results;
 mod scripts;
 mod split;
 mod state_table;

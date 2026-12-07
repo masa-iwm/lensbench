@@ -302,3 +302,25 @@ def test_connect_outside_the_gui_spawns(monkeypatch):
     with Client.connect(ZMX, exe=_exe(), glass_dirs=[GLASS], threads=1) as c:
         assert c.doc is None
         assert c.surface()["surfaces"]
+
+
+def test_record_writes_a_run_outside_the_gui(tmp_path, monkeypatch, capsys):
+    """窓の外でも record の束に表・図・系を書き、表は標準出力にも出す（窓が無いので show は None）"""
+    import json
+
+    import lensbench_client as lc
+
+    monkeypatch.delenv("LENSBENCH_GUI", raising=False)
+    d = lc.record(tmp_path / "run1", script="mc.py", args=["--seed", "3"])
+    lc.table([{"a": 1, "b": float("nan")}], "t/1")
+    lc.figure({"title": "F", "views": [{"panels": [{"series": [{"name": "s", "points": [[0, float("nan")]]}]}]}]}, "fig")
+    assert lc.show(ZMX, "true") is None
+    m = json.loads((tmp_path / "run1" / "run.json").read_text(encoding="utf-8"))
+    assert d == str(tmp_path / "run1")
+    assert (m["script"], m["args"]) == ("mc.py", ["--seed", "3"])
+    assert [x["name"] for x in m["results"]] == ["t/1", "fig"]
+    assert m["systems"] == [{"name": "true", "file": "systems/true.json"}]
+    fig = json.loads((tmp_path / "run1" / m["results"][1]["file"]).read_text(encoding="utf-8"))
+    assert fig["figure"]["views"][0]["panels"][0]["series"][0]["points"] == [[0, None]]
+    assert "a\tb" in capsys.readouterr().out
+    lc._REC.clear()

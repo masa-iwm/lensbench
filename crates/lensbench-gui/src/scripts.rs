@@ -53,10 +53,14 @@ pub(crate) fn split_args(s: &str) -> Vec<String> {
     out
 }
 
-/// スクリプトの頭の引数の記述 1 つ（`# lensbench-arg: --name 既定値  説明`）
+/// スクリプトの頭の引数の記述 1 つ（`# lensbench-arg: --name 既定値  説明`）か、環境変数の記述
+/// （`# lensbench-env: NAME 既定値  説明`）
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ArgSpec {
+    /// 引数の名前か環境変数の名前
     pub flag: String,
+    /// 環境変数（false は引数）
+    pub env: bool,
     pub default: String,
     pub help: String,
 }
@@ -68,7 +72,11 @@ pub(crate) fn arg_specs(text: &str) -> Vec<ArgSpec> {
         .take(60)
         .filter_map(|l| {
             let rest = l.trim_start().strip_prefix('#')?.trim_start();
-            let rest = rest.strip_prefix("lensbench-arg:")?.trim();
+            let (env, rest) = match rest.strip_prefix("lensbench-arg:") {
+                Some(r) => (false, r),
+                None => (true, rest.strip_prefix("lensbench-env:")?),
+            };
+            let rest = rest.trim();
             let (spec, help) = match rest.find("  ") {
                 Some(i) => (&rest[..i], rest[i..].trim()),
                 None => (rest, ""),
@@ -77,6 +85,7 @@ pub(crate) fn arg_specs(text: &str) -> Vec<ArgSpec> {
             let flag = parts.next()?;
             Some(ArgSpec {
                 flag,
+                env,
                 default: parts.collect::<Vec<_>>().join(" "),
                 help: help.to_string(),
             })
@@ -109,6 +118,9 @@ pub(crate) use native::*;
 mod native {
     use super::*;
     use crate::i18n::tr;
+    pub(crate) use crate::script_results::{
+        parse_result, put_result, Item, Result1, Run, Shown, RESULT_MARK,
+    };
     use std::io::{BufRead, BufReader, Read};
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};
@@ -116,56 +128,6 @@ mod native {
 
     /// 進み具合の行の頭（`lensbench_client.progress` が書く。ログに出さない）
     const PROGRESS_MARK: &str = "\u{1e}lensbench-progress ";
-
-    /// 結果の行の頭（`lensbench_client.table`・`figure` が書く。ログに出さず、パネルの結果に出す）
-    const RESULT_MARK: &str = "\u{1e}lensbench-result ";
-
-    /// スクリプトが出した結果の中身
-    #[derive(Debug, Clone)]
-    pub(crate) enum Shown {
-        /// 表（列の名前と、文字の行）
-        Table {
-            columns: Vec<String>,
-            rows: Vec<Vec<String>>,
-        },
-        /// 図の記述（serve の `figure` と同じ形）
-        Figure(Box<lensbench_analysis::figure::Figure>),
-    }
-
-    /// スクリプトが出した結果 1 つ（同じ名前は置き換える）
-    #[derive(Debug, Clone)]
-    pub(crate) struct Result1 {
-        pub name: String,
-        /// 置き換えるたびに増える（図の訳し直し）
-        pub gen: u64,
-        pub shown: Shown,
-    }
-
-    /// 結果の行の JSON を読む
-    pub(crate) fn parse_result(s: &str) -> std::result::Result<(String, Shown), String> {
-        #[derive(serde::Deserialize)]
-        #[serde(tag = "kind", rename_all = "snake_case")]
-        enum Wire {
-            Table {
-                name: String,
-                #[serde(default)]
-                columns: Vec<String>,
-                rows: Vec<Vec<String>>,
-            },
-            Figure {
-                name: String,
-                figure: Box<lensbench_analysis::figure::Figure>,
-            },
-        }
-        match serde_json::from_str::<Wire>(s).map_err(|e| e.to_string())? {
-            Wire::Table {
-                name,
-                columns,
-                rows,
-            } => Ok((name, Shown::Table { columns, rows })),
-            Wire::Figure { name, figure } => Ok((name, Shown::Figure(figure))),
-        }
-    }
 
     /// スクリプトの進み具合（割合。None は割合なし）と文
     pub(crate) type Progress = (Option<f32>, String);
@@ -214,6 +176,18 @@ mod native {
         progress: Arc<Mutex<Option<Progress>>>,
         /// スクリプトが出した表・図（出た順、同じ名前は置き換え）
         pub(crate) results: Arc<Mutex<Vec<Result1>>>,
+        /// 今の実行が `show` で出した系（名前と系のファイル）
+        pub(crate) systems: Arc<Mutex<Vec<(String, PathBuf)>>>,
+        /// 前の実行の結果（新しい順）と、今の実行の番号・スクリプト
+        pub(crate) runs: Vec<Run>,
+        pub(crate) run_no: u64,
+        pub(crate) run_script: String,
+        /// 見ている実行（None は今の実行）
+        pub(crate) view_run: Option<u64>,
+        /// 開いた束の数（開いた束の番号）
+        opened_no: u64,
+        /// 結果の図を描いた矩形（図を画像にするとき切り出す）
+        pub(crate) fig_rect: Option<egui::Rect>,
         /// 結果のパネルで選んでいる名前と、図ごとの見せ方
         pub(crate) pick: String,
         pub(crate) figs: std::collections::HashMap<String, crate::figures::FigState>,
@@ -236,6 +210,13 @@ mod native {
                 log: Arc::new(Mutex::new(Vec::new())),
                 progress: Arc::new(Mutex::new(None)),
                 results: Arc::new(Mutex::new(Vec::new())),
+                systems: Arc::new(Mutex::new(Vec::new())),
+                runs: Vec::new(),
+                run_no: 0,
+                run_script: String::new(),
+                view_run: None,
+                opened_no: 0,
+                fig_rect: None,
                 pick: String::new(),
                 figs: Default::default(),
                 form: None,
@@ -309,8 +290,19 @@ mod native {
                 return Vec::new();
             };
             v.iter()
-                .filter(|(_, val)| !val.trim().is_empty())
+                .filter(|(s, val)| !s.env && !val.trim().is_empty())
                 .flat_map(|(s, val)| [s.flag.clone(), val.clone()])
+                .collect()
+        }
+
+        /// 環境変数の欄の値（空の欄は渡さない）
+        pub(crate) fn form_envs(&self) -> Vec<(String, String)> {
+            let Some((_, v)) = &self.form else {
+                return Vec::new();
+            };
+            v.iter()
+                .filter(|(s, val)| s.env && !val.trim().is_empty())
+                .map(|(s, val)| (s.flag.clone(), val.clone()))
                 .collect()
         }
 
@@ -327,6 +319,49 @@ mod native {
         /// ログ（f に渡す間だけ握る）
         pub(crate) fn with_log<R>(&self, f: impl FnOnce(&[Line]) -> R) -> R {
             f(&self.log.lock().unwrap_or_else(|e| e.into_inner()))
+        }
+
+        /// 今の（か最後の）実行の結果・系・ログの写し（束に保存するとき・控えに回すとき）
+        pub(crate) fn current_run(&self) -> Run {
+            Run {
+                n: self.run_no,
+                script: self.run_script.clone(),
+                results: self
+                    .results
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone(),
+                systems: self
+                    .systems
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone(),
+                log: self.with_log(|l| l.iter().map(|x| x.text.clone()).collect()),
+                opened: None,
+            }
+        }
+
+        fn clear_current(&mut self) {
+            self.results
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clear();
+            self.systems
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clear();
+            self.clear_log();
+        }
+
+        /// 束のフォルダを開いて控えの先頭に足し、それを見る
+        pub(crate) fn open_run(&mut self, dir: &Path) -> Result<(), String> {
+            self.opened_no += 1;
+            // 開いた束の番号は実行の番号と重ならないように大きい側から
+            let n = u64::MAX / 2 + self.opened_no;
+            let run = crate::script_results::open_run(dir, n)?;
+            crate::script_results::keep_run(&mut self.runs, run);
+            self.view_run = Some(n);
+            Ok(())
         }
 
         /// 最後に知らせた進み具合（流している間だけ）
@@ -363,10 +398,13 @@ mod native {
             }
             self.repaint = Some(ctx.clone());
             *self.progress.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            self.results
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .clear();
+            // 今の実行（結果・系・ログ）は前の実行の控えに回す（札で見られる）。ログは実行ごと
+            let done = self.current_run();
+            self.clear_current();
+            crate::script_results::keep_run(&mut self.runs, done);
+            self.run_no += 1;
+            self.run_script = script.to_string();
+            self.view_run = None;
             match self.spawn(py, folder, script, args, ctx) {
                 Ok(c) => {
                     self.child = Some(c);
@@ -403,9 +441,8 @@ mod native {
                 None,
             )
             .map_err(|e| lensbench_core::i18n::translate(&e.to_string()))?;
-            if !self.hosted_once() {
-                self.hosted = true;
-            }
+            // 窓が serve の文書の表を追い始める（2 度目からは窓の側で何もしない）
+            self.hosted = true;
             let client = client_dir()
                 .map_err(|e| format!("{}: {e}", tr("Can't write the client for the script")))?;
             let mut pp = std::ffi::OsString::from(client.as_os_str());
@@ -418,6 +455,7 @@ mod native {
                 .arg("-u")
                 .arg(&path)
                 .args(self.form_args())
+                .envs(self.form_envs())
                 .args(split_args(args))
                 .current_dir(dir)
                 .env(lensbench_engine::serve::gui::SCRIPT_PIPE, &pipe)
@@ -433,24 +471,28 @@ mod native {
             let mut c = cmd
                 .spawn()
                 .map_err(|e| format!("{} {exe}: {e}", tr("Can't start")))?;
+            // show の系は実行ごとのフォルダに写して控える
+            let keep = client.join("runs").join(self.run_no.to_string());
             if let Some(o) = c.stdout.take() {
-                self.pump(o, false, ctx);
+                self.pump(o, false, keep.clone(), ctx);
             }
             if let Some(o) = c.stderr.take() {
-                self.pump(o, true, ctx);
+                self.pump(o, true, keep, ctx);
             }
             Ok(c)
         }
 
-        /// 窓の待ち受けは 1 度だけ始める（2 度目の実行で表を追い直さない）
-        fn hosted_once(&self) -> bool {
-            HOSTED.swap(true, std::sync::atomic::Ordering::SeqCst)
-        }
-
         /// 子の出力を行ごとにログへ
-        fn pump(&self, r: impl Read + Send + 'static, err: bool, ctx: &egui::Context) {
+        fn pump(
+            &self,
+            r: impl Read + Send + 'static,
+            err: bool,
+            keep: PathBuf,
+            ctx: &egui::Context,
+        ) {
             let (log, prog, ctx) = (self.log.clone(), self.progress.clone(), ctx.clone());
             let res = self.results.clone();
+            let sys = self.systems.clone();
             std::thread::spawn(move || {
                 let mut r = BufReader::new(r);
                 let mut buf = Vec::new();
@@ -466,7 +508,13 @@ mod native {
                     }
                     if let Some(j) = text.strip_prefix(RESULT_MARK).filter(|_| !err) {
                         match parse_result(j) {
-                            Ok((name, shown)) => put_result(&res, name, shown),
+                            Ok(Item::Result(name, shown)) => put_result(&res, name, shown),
+                            Ok(Item::System(name, path)) => {
+                                let path = crate::script_results::keep_system(&keep, &name, path);
+                                let mut v = sys.lock().unwrap_or_else(|e| e.into_inner());
+                                v.retain(|x| x.0 != name);
+                                v.push((name, path));
+                            }
                             Err(e) => push_to(
                                 &log,
                                 Line {
@@ -523,22 +571,6 @@ mod native {
                     self.state = State::Failed(e.to_string());
                 }
             }
-        }
-    }
-
-    static HOSTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-    /// 結果を足す（同じ名前は置き換え、版を進める）
-    fn put_result(res: &Mutex<Vec<Result1>>, name: String, shown: Shown) {
-        static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let gen = GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut v = res.lock().unwrap_or_else(|e| e.into_inner());
-        match v.iter_mut().find(|r| r.name == name) {
-            Some(r) => {
-                r.gen = gen;
-                r.shown = shown;
-            }
-            None => v.push(Result1 { name, gen, shown }),
         }
     }
 
@@ -674,10 +706,11 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("hello.py"),
-            "# lensbench-arg: --n 3  how many\nimport sys\nfrom lensbench_client import Client, RpcError\nc = Client.from_env()\n\
-             print('ping', c.ping() is not None, sys.argv[1:])\n\
+            "# lensbench-arg: --n 3  how many\n# lensbench-env: LB_TEST_ENV yes\nimport sys, os\nfrom lensbench_client import Client, RpcError\nc = Client.from_env()\n\
+             print('ping', c.ping() is not None, os.environ.get('LB_TEST_ENV'), sys.argv[1:])\n\
              import lensbench_client\nlensbench_client.progress(0.5, 'half way')\n\
              lensbench_client.table([{'t': 1.0, 'rms': 0.123456789}], 'tab')\n\
+             lensbench_client.table([[i, i * 0.5] for i in range(60000)], 'big', ['i', 'h'])\n\
              lensbench_client.figure({'title': 'Merit', 'views': [{'panels': [{'series': \
              [{'name': 'rms', 'points': [[0, 1], [1, float('nan')]]}]}]}]}, 'fig')\n\
              z = sys.argv[-1]\nc.load(z, glass_dirs=[sys.argv[-1] + '/../../../glass'])\n\
@@ -691,7 +724,7 @@ mod tests {
             r.scripts(dir.to_str().unwrap()).as_ref().unwrap(),
             &["hello.py"]
         );
-        assert_eq!(r.form(&dir.join("hello.py")).len(), 1);
+        assert_eq!(r.form(&dir.join("hello.py")).len(), 2);
         let zmx =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/refs/A0/system.zmx");
         let args = format!(r#"a "b c" "{}""#, zmx.display());
@@ -715,13 +748,21 @@ mod tests {
             "{:?}\n{log}",
             r.state
         );
-        assert!(log.contains("ping True ['--n', '3', 'a', 'b c'"), "{log}");
-        let res = r.results.lock().unwrap().clone();
-        assert_eq!(res.len(), 3, "{log}");
         assert!(
-            matches!(&res[2].shown, Shown::Figure(f) if f.has_content()),
+            log.contains("ping True yes ['--n', '3', 'a', 'b c'"),
+            "{log}"
+        );
+        let res = r.results.lock().unwrap().clone();
+        assert_eq!(res.len(), 4, "{log}");
+        assert!(
+            matches!(&res[1].shown, Shown::Table { rows, .. } if rows.len() == 60000),
+            "{}",
+            res[1].name
+        );
+        assert!(
+            matches!(&res[3].shown, Shown::Figure(f) if f.has_content()),
             "{:?}",
-            res[2].name
+            res[3].name
         );
         assert!(
             matches!(&res[0].shown, Shown::Table { columns, rows } if columns == &["t", "rms"] && rows[0] == ["1", "0.123457"]),
@@ -729,9 +770,9 @@ mod tests {
             res[0]
         );
         assert!(
-            matches!(&res[1].shown, Shown::Figure(f) if f.views[0].panels[0].series[0].points[1][1].is_nan()),
+            matches!(&res[2].shown, Shown::Figure(f) if f.views[0].panels[0].series[0].points[1][1].is_nan()),
             "{:?}",
-            res[1]
+            res[2]
         );
         assert!(log.contains("shown True"), "{log}");
         assert!(log.contains("refused True"), "{log}");
@@ -756,13 +797,20 @@ mod tests {
     fn arg_specs_from_the_head() {
         let s = arg_specs(
             "#!/usr/bin/env python3\n# lensbench-arg: --trials 100  Number of trials\n\
+             # lensbench-env: LB_MODE fast  Mode\n\
              #lensbench-arg: --name \"a b\"\n# lensbench-arg: --flag\nimport sys\n",
         );
-        assert_eq!(s.len(), 3);
+        assert_eq!(s.len(), 4);
+        assert_eq!(
+            (s[1].flag.as_str(), s[1].env, s[1].default.as_str()),
+            ("LB_MODE", true, "fast")
+        );
+        let s: Vec<_> = s.into_iter().filter(|x| !x.env).collect();
         assert_eq!(
             s[0],
             ArgSpec {
                 flag: "--trials".into(),
+                env: false,
                 default: "100".into(),
                 help: "Number of trials".into()
             }

@@ -50,6 +50,7 @@ mod follow;
 mod glass_ask;
 mod lens_data_ui;
 mod perf_probe;
+mod script_results_ui;
 mod scripts_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod serve_gui;
@@ -990,7 +991,7 @@ impl Core {
             Kind::Tolerance => self.tolerance_ui(ui),
             Kind::Zoom => self.zoom_ui(ui),
             Kind::History => self.history_ui(ui),
-            Kind::Scripts => self.scripts_ui(ui),
+            Kind::Scripts => self.scripts_ui(ui, id),
             Kind::SysSettings => self.sysset_ui(ui),
             Kind::Analysis(cfg) => self.analysis_ui(ui, id, cfg),
         }

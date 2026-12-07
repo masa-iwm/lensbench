@@ -5,12 +5,12 @@ use super::*;
 
 impl Core {
     #[cfg(target_arch = "wasm32")]
-    pub(in crate::app) fn scripts_ui(&mut self, ui: &mut Ui) {
+    pub(in crate::app) fn scripts_ui(&mut self, ui: &mut Ui, _id: u64) {
         ui.label(tr("Scripts run only in the desktop app"));
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    pub(in crate::app) fn scripts_ui(&mut self, ui: &mut Ui) {
+    pub(in crate::app) fn scripts_ui(&mut self, ui: &mut Ui, id: u64) {
         use crate::scripts::State;
         let weak = crate::theme::weak_text(ui.visuals());
         let ctx = ui.ctx().clone();
@@ -132,7 +132,11 @@ impl Core {
                     .spacing([8.0, 2.0])
                     .show(ui, |ui| {
                         for (spec, val) in form.iter_mut() {
-                            let l = ui.label(&spec.flag);
+                            let l = if spec.env {
+                                ui.label(format!("${}", spec.flag))
+                            } else {
+                                ui.label(&spec.flag)
+                            };
                             if !spec.help.is_empty() {
                                 l.on_hover_text(&spec.help);
                             }
@@ -227,44 +231,26 @@ impl Core {
         );
         ui.separator();
 
-        // スクリプトが出した表・図（あれば残りの高さの 6 割）
-        let res = r.results.clone();
-        let res = res.lock().unwrap_or_else(|e| e.into_inner());
-        if !res.is_empty() {
-            if !res.iter().any(|x| x.name == r.pick) {
-                r.pick = res[res.len() - 1].name.clone();
-            }
-            ui.horizontal_wrapped(|ui| {
-                for x in res.iter() {
-                    if ui.selectable_label(r.pick == x.name, &x.name).clicked() {
-                        r.pick = x.name.clone();
-                    }
-                }
-            });
-            let h = (ui.available_height() * 0.6).max(120.0);
-            if let Some(x) = res.iter().find(|x| x.name == r.pick) {
-                ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
-                    ui.set_min_height(h);
-                    match &x.shown {
-                        crate::scripts::Shown::Table { columns, rows } => {
-                            result_table(ui, &x.name, columns, rows)
-                        }
-                        crate::scripts::Shown::Figure(f) => {
-                            let st = r.figs.entry(x.name.clone()).or_default();
-                            if !crate::figure_view::show_given(ui, (0, &x.name), x.gen, f, st) {
-                                ui.label(RichText::new(tr("The figure is empty")).color(weak));
-                            }
-                        }
-                    }
-                });
-            }
-            ui.separator();
+        // スクリプトが出した表・図と前の実行の控え（あれば残りの高さの 6 割）
+        if let Some(act) = super::script_results_ui::results_ui(ui, r, weak) {
+            self.script_result_act(ui, id, act);
         }
-        drop(res);
+        let r = &mut self.p.scripts;
 
-        // ログ（見える行だけ描く）
+        // ログ（見える行だけ描く）。前の実行を見ているときはその実行のログ
         let err_col = ui.visuals().error_fg_color;
         let row_h = ui.text_style_height(&egui::TextStyle::Monospace);
+        if let Some(run) = r.view_run.and_then(|n| r.runs.iter().find(|x| x.n == n)) {
+            egui::ScrollArea::both()
+                .id_salt(("scripts_log_run", run.n))
+                .auto_shrink([false, false])
+                .show_rows(ui, row_h, run.log.len(), |ui, range| {
+                    for l in &run.log[range] {
+                        ui.label(RichText::new(l).monospace());
+                    }
+                });
+            return;
+        }
         r.with_log(|lines| {
             egui::ScrollArea::both()
                 .id_salt("scripts_log")
@@ -278,42 +264,4 @@ impl Core {
                 });
         });
     }
-}
-
-/// スクリプトが出した表（見出しの行と文字の行。行が多くても見える行だけ描く）
-#[cfg(not(target_arch = "wasm32"))]
-fn result_table(ui: &mut Ui, name: &str, columns: &[String], rows: &[Vec<String>]) {
-    let n = columns
-        .len()
-        .max(rows.iter().map(Vec::len).max().unwrap_or(0));
-    let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
-    egui::ScrollArea::both()
-        .id_salt(("scripts_table", name))
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            egui_extras::TableBuilder::new(ui)
-                .id_salt(("scripts_table_rows", name))
-                .striped(true)
-                .columns(
-                    egui_extras::Column::auto().at_least(60.0).resizable(true),
-                    n,
-                )
-                .header(row_h, |mut h| {
-                    for i in 0..n {
-                        h.col(|ui| {
-                            ui.strong(columns.get(i).map(String::as_str).unwrap_or(""));
-                        });
-                    }
-                })
-                .body(|body| {
-                    body.rows(row_h, rows.len(), |mut row| {
-                        let r = &rows[row.index()];
-                        for i in 0..n {
-                            row.col(|ui| {
-                                ui.label(r.get(i).map(String::as_str).unwrap_or(""));
-                            });
-                        }
-                    });
-                });
-        });
 }

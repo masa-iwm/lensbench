@@ -876,3 +876,98 @@ fn script_show_opens_a_tab_in_a_plain_window() {
     settle(&mut h);
     lensbench_engine::session::global().set_gui(None);
 }
+
+/// スクリプトのパネル: 表・図は前の実行の札に残り、パネルは今と前の実行の表・図を描く。PC に Python が無ければ飛ばす
+#[test]
+fn script_results_are_kept_across_runs() {
+    let _g = serial();
+    let mut h = harness(Args::default());
+    let ctx = h.ctx.clone();
+    let found = loop {
+        if let Some(f) = h.state_mut().c.p.scripts.python("", &ctx) {
+            break f;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let Ok((py, _)) = found else {
+        eprintln!("no Python; skipped");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("lb-results-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("res.py"),
+        "import sys, lensbench_client as lc\nlc.record(sys.argv[2])\nlc.table([{'a': 1, 'b': 2.5}], 'tab')\n\
+         lc.show(sys.argv[1], 'sys')\n\
+         lc.figure({'title': 'F', 'views': [{'panels': [{'series': [{'name': 's', 'points': [[0, 0], [1, 1]]}]}]}]}, 'fig')\n",
+    )
+    .unwrap();
+    h.state_mut().update_state(Msg::FocusKind(Kind::Scripts));
+    let bundle = dir.join("bundle");
+    let args = format!("\"{}\" \"{}\"", c0().display(), bundle.display());
+    for _ in 0..2 {
+        h.state_mut()
+            .c
+            .p
+            .scripts
+            .run(&py, dir.to_str().unwrap(), "res.py", &args, &ctx);
+        let t0 = Instant::now();
+        while h.state().c.p.scripts.running()
+            || h.state().c.p.scripts.results.lock().unwrap().len() < 2
+        {
+            h.state_mut().c.p.scripts.poll();
+            settle(&mut h);
+            assert!(
+                t0.elapsed() < Duration::from_secs(60),
+                "the script did not finish"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    let r = &h.state().c.p.scripts;
+    assert_eq!(r.runs.len(), 1);
+    assert_eq!(r.runs[0].results.len(), 2);
+    // show の系は実行ごとに覚え、ログも実行ごと
+    assert_eq!(r.runs[0].systems.len(), 1, "{:?}", r.runs[0].log);
+    assert_eq!(r.systems.lock().unwrap().len(), 1);
+    // 同じ名前の show でも、前の実行の系は実行ごとの写しを指す（次の実行に上書きされない）
+    let (before, now) = (
+        r.runs[0].systems[0].1.clone(),
+        r.systems.lock().unwrap()[0].1.clone(),
+    );
+    assert_ne!(before, now);
+    assert!(before.is_file() && now.is_file());
+    // スクリプトが record で書いた束を開くと、控えの先頭に結果と系が戻る
+    h.state_mut().c.p.scripts.open_run(&bundle).unwrap();
+    let r = &h.state().c.p.scripts;
+    assert_eq!(r.runs.len(), 2);
+    assert_eq!(r.runs[0].results.len(), 2);
+    assert!(r.runs[0].systems[0].1.is_file());
+    assert_eq!(r.view_run, Some(r.runs[0].n));
+    let n = r.runs[0].n;
+    settle(&mut h);
+    // パネルで束に保存して開き直せる
+    let again = dir.join("again");
+    let run = h.state().c.p.scripts.current_run();
+    crate::script_results::save_run(&again, &run).unwrap();
+    assert!(again.join("systems/sys.json").is_file() && again.join("log.txt").is_file());
+    let _ = std::fs::remove_dir_all(&dir);
+    // 前の実行の図と、今の実行の表を描く（描けて矩形が残る）。show が系のタブを前に出したので、パネルを前に戻す
+    h.state_mut().update_state(Msg::FocusKind(Kind::Scripts));
+    h.state_mut().c.p.scripts.fig_rect = None;
+    h.state_mut().c.p.scripts.view_run = Some(n);
+    h.state_mut().c.p.scripts.pick = "fig".into();
+    settle(&mut h);
+    assert!(h.state().c.p.scripts.fig_rect.is_some());
+    h.state_mut().c.p.scripts.view_run = None;
+    h.state_mut().c.p.scripts.pick = "tab".into();
+    settle(&mut h);
+    h.get_by_label("b");
+    let t = lensbench_engine::serve::docs::table().expect("docs");
+    for (d, _) in t.list() {
+        t.handle("doc_close", &json!({ "doc": d }), Vec::new(), Some(1))
+            .unwrap();
+    }
+    settle(&mut h);
+    lensbench_engine::session::global().set_gui(None);
+}

@@ -36,7 +36,7 @@ try:  # numpy は無くてもよい
 except ImportError:  # pragma: no cover
     _np = None
 
-__all__ = ["Client", "RpcError", "show", "progress", "table", "figure"]
+__all__ = ["Client", "RpcError", "show", "progress", "table", "figure", "record"]
 
 _ITEM = {"<f8": ("d", 8), "<i4": ("i", 4), "|u1": ("B", 1), "|b1": ("B", 1), "<c16": ("d", 16)}
 _WIN = sys.platform == "win32"
@@ -550,29 +550,44 @@ def _in_gui() -> bool:
     return bool(os.environ.get("LENSBENCH_GUI"))
 
 
+def _safe(name: str) -> str:
+    return "".join(ch if ch.isalnum() or ch in "-_ ." else "_" for ch in name).strip() or "script"
+
+
 def show(system, name: str = "script", *, glass_dirs=None) -> str | None:
     """スクリプトの中の系（``lensbench.System``、か系のファイルのパス）を窓のタブに出す。同じ name は前のタブを置き換える。
 
-    GUI のスクリプトのパネルから流したときだけ効き、窓の外では何もしない（None を返す）ので、同じスクリプトが窓の外でも動く。
+    GUI のスクリプトのパネルから流したときだけ窓に出し、窓の外では出さない（None を返す）ので、同じスクリプトが窓の外でも動く。
     System は ``to_json()`` の系のファイルにして窓が開く（ガラスはカタログの名前で探し直すので、既定でないフォルダの
-    カタログは glass_dirs に）。返すのは窓の文書の id
+    カタログは glass_dirs に）。record() で残しているときは、窓の外でも系のファイルを束に書く。返すのは窓の文書の id
     """
     global _GUI
+    text = None if isinstance(system, (str, os.PathLike)) else system.to_json()
+    if _REC:
+        dst = os.path.join(_REC["dir"], "systems", _safe(name) + ".json")
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if text is None:
+            import shutil
+
+            shutil.copyfile(os.fspath(system), dst)
+        else:
+            with open(dst, "w", encoding="utf-8") as f:
+                f.write(text)
+        _rec_put("systems", name, os.path.relpath(dst, _REC["dir"]))
     if not _in_gui():
         return None
     if _GUI is None:
         _GUI = Client.from_env()
-    if isinstance(system, (str, os.PathLike)):
-        path = os.fspath(system)
+    if text is None:
+        path = os.path.abspath(os.fspath(system))
     else:
         d = os.environ.get("LENSBENCH_GUI_TMP") or os.path.join(
             __import__("tempfile").gettempdir(), f"lensbench-show-{os.getpid()}"
         )
         os.makedirs(d, exist_ok=True)
-        safe = "".join(ch if ch.isalnum() or ch in "-_ ." else "_" for ch in name).strip() or "script"
-        path = os.path.join(d, safe + ".json")
+        path = os.path.join(d, _safe(name) + ".json")
         with open(path, "w", encoding="utf-8") as f:
-            f.write(system.to_json())
+            f.write(text)
     old = _SHOWN.pop(name, None)
     if old is not None and any(x.get("doc") == old for x in _GUI.doc_list()):
         _GUI.close_doc(old)
@@ -581,6 +596,9 @@ def show(system, name: str = "script", *, glass_dirs=None) -> str | None:
     doc = c.doc
     c.close()
     _SHOWN[name] = doc
+    # パネルは実行ごとに出した系を覚える（実行を束に保存するとき・前の実行の系を開き直すとき）
+    sys.stdout.write(RESULT_MARK + json.dumps({"kind": "system", "name": name, "path": path}) + "\n")
+    sys.stdout.flush()
     try:  # 窓を前に出す（タブは文書を開いたときに窓が足す。窓が追い始める前の最初の一瞬は断られることがある）
         _GUI.gui_open(doc=doc)
     except RpcError:
@@ -596,6 +614,61 @@ def progress(fraction: float | None, text: str = "") -> None:
     t = " ".join(str(text).split())
     sys.stdout.write(f"{PROGRESS_MARK}{f} {t}\n")
     sys.stdout.flush()
+
+
+# ---- 実行の束（結果と系を 1 つのフォルダに残し、後で GUI のスクリプトのパネルで開く） ----
+
+_REC: dict = {}
+
+
+def record(folder, *, script: str | None = None, args=None) -> str:
+    """この実行の結果（table・figure）と系（show）を、フォルダ folder に実行の束として書く（GUI の有無によらない。MC の抽選
+    ごとに別のフォルダにすれば、後で GUI のスクリプトのパネルの「実行を開く…」で 1 抽選ずつ系ごと開ける）。
+
+    中身は run.json（スクリプト・引数・結果と系の名前とファイル）、results/<名前>.json（表・図）、systems/<名前>.json（系の
+    ファイル）。返すのはフォルダの絶対パス
+    """
+    import time
+
+    d = os.path.abspath(os.fspath(folder))
+    os.makedirs(d, exist_ok=True)
+    _REC.clear()
+    _REC.update(
+        {
+            "dir": d,
+            "manifest": {
+                "lensbench_run": 1,
+                "script": script if script is not None else os.path.basename(sys.argv[0] or ""),
+                "args": list(sys.argv[1:] if args is None else args),
+                "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                "results": [],
+                "systems": [],
+            },
+        }
+    )
+    _rec_write()
+    return d
+
+
+def _rec_put(kind: str, name: str, rel: str) -> None:
+    items = _REC["manifest"][kind]
+    items[:] = [x for x in items if x["name"] != name] + [{"name": name, "file": rel.replace(os.sep, "/")}]
+    _rec_write()
+
+
+def _rec_write() -> None:
+    with open(os.path.join(_REC["dir"], "run.json"), "w", encoding="utf-8") as f:
+        json.dump(_REC["manifest"], f, ensure_ascii=False, indent=1)
+
+
+def _rec_result(obj: dict) -> None:
+    if not _REC:
+        return
+    dst = os.path.join(_REC["dir"], "results", _safe(obj["name"]) + ".json")
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    with open(dst, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, allow_nan=False)
+    _rec_put("results", obj["name"], os.path.relpath(dst, _REC["dir"]))
 
 
 #: 結果の行の頭（パネルがこの行をログに出さずに表・図として読む）
@@ -623,8 +696,22 @@ def _finite(v):
     return v
 
 
+#: これより大きい結果は一時フォルダのファイルに書き、行にはそのパスだけを書く（パネルが読んで消す）
+_BIG = 1 << 20
+_SEQ = [0]
+
+
 def _emit(obj: dict) -> None:
-    sys.stdout.write(RESULT_MARK + json.dumps(obj, ensure_ascii=False, allow_nan=False) + "\n")
+    text = json.dumps(obj, ensure_ascii=False, allow_nan=False)
+    d = os.environ.get("LENSBENCH_GUI_TMP")
+    if len(text) > _BIG and d:
+        os.makedirs(d, exist_ok=True)
+        _SEQ[0] += 1
+        path = os.path.join(d, f"result-{os.getpid()}-{_SEQ[0]}.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        text = json.dumps({"kind": "file", "path": path})
+    sys.stdout.write(RESULT_MARK + text + "\n")
     sys.stdout.flush()
 
 
@@ -640,21 +727,25 @@ def table(rows, name: str = "table", columns=None) -> None:
                 columns += [k for k in r if k not in columns]
     columns = [str(c) for c in columns]
     body = [[_cell(r.get(c, "")) for c in columns] if isinstance(r, dict) else [_cell(x) for x in r] for r in rows]
+    obj = {"kind": "table", "name": name, "columns": columns, "rows": body}
+    _rec_result(obj)
     if not _in_gui():
         print("\t".join(columns))
         for r in body:
             print("\t".join(r))
         return
-    _emit({"kind": "table", "name": name, "columns": columns, "rows": body})
+    _emit(obj)
 
 
 def figure(fig: dict, name: str = "figure") -> None:
     """図の記述（``System.run(..., figure=True)["figure"]`` か同じ形の dict。書式は docs/serve.md の「図の記述」）を GUI の
-    スクリプトのパネルに出す（同じ name は置き換え）。文は文字だけでもよく、NaN は線の切れ目。窓の外では何もしない
+    スクリプトのパネルに出す（同じ name は置き換え）。文は文字だけでもよく、NaN は線の切れ目。窓の外では出さない（record() の束には書く）
     """
+    obj = {"kind": "figure", "name": name, "figure": _finite(fig)}
+    _rec_result(obj)
     if not _in_gui():
         return
-    _emit({"kind": "figure", "name": name, "figure": _finite(fig)})
+    _emit(obj)
 
 
 def _open_win_pipe(name: str, timeout: float):

@@ -1,0 +1,375 @@
+//! スクリプトのパネルの結果（`lensbench_client.table`・`figure` の表・図）: 読み方と、前の実行の結果の控え（アプリ版だけ）
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+/// 結果の行の頭（`lensbench_client.table`・`figure` が書く。ログに出さず、パネルの結果に出す）
+pub(crate) const RESULT_MARK: &str = "\u{1e}lensbench-result ";
+
+/// 前の実行の結果を残す数（古いものから捨てる）
+pub(crate) const RUNS_KEPT: usize = 5;
+
+/// スクリプトが出した結果の中身
+#[derive(Debug, Clone)]
+pub(crate) enum Shown {
+    /// 表（列の名前と、文字の行）
+    Table {
+        columns: Vec<String>,
+        rows: Vec<Vec<String>>,
+    },
+    /// 図の記述（serve の `figure` と同じ形）
+    Figure(Box<lensbench_analysis::figure::Figure>),
+}
+
+/// スクリプトが出した結果 1 つ（同じ名前は置き換える）
+#[derive(Debug, Clone)]
+pub(crate) struct Result1 {
+    pub name: String,
+    /// 置き換えるたびに増える（図の訳し直し）
+    pub gen: u64,
+    pub shown: Shown,
+}
+
+/// 終わった実行の結果の控え（実行の番号・スクリプト・結果・`show` の系・ログ）。開いた束も同じ形
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Run {
+    pub n: u64,
+    pub script: String,
+    pub results: Vec<Result1>,
+    /// `show` で出した系（名前と系のファイル）
+    pub systems: Vec<(String, std::path::PathBuf)>,
+    /// ログの行
+    pub log: Vec<String>,
+    /// 開いた束のフォルダ（パネルの実行でなければ）
+    pub opened: Option<std::path::PathBuf>,
+}
+
+/// 結果の行の中身: 表・図か、`show` で出した系
+pub(crate) enum Item {
+    Result(String, Shown),
+    System(String, std::path::PathBuf),
+}
+
+/// 結果の行の JSON を読む。大きい結果はスクリプトがファイルに書き、行はそのパスだけ（`{"kind": "file", "path"}`。
+/// 読んだら消す）
+pub(crate) fn parse_result(s: &str) -> Result<Item, String> {
+    #[derive(serde::Deserialize)]
+    #[serde(tag = "kind", rename_all = "snake_case")]
+    enum Wire {
+        Table {
+            name: String,
+            #[serde(default)]
+            columns: Vec<String>,
+            rows: Vec<Vec<String>>,
+        },
+        Figure {
+            name: String,
+            figure: Box<lensbench_analysis::figure::Figure>,
+        },
+        File {
+            path: String,
+        },
+        System {
+            name: String,
+            path: std::path::PathBuf,
+        },
+    }
+    match serde_json::from_str::<Wire>(s).map_err(|e| e.to_string())? {
+        Wire::Table {
+            name,
+            columns,
+            rows,
+        } => Ok(Item::Result(name, Shown::Table { columns, rows })),
+        Wire::Figure { name, figure } => Ok(Item::Result(name, Shown::Figure(figure))),
+        Wire::System { name, path } => Ok(Item::System(name, path)),
+        Wire::File { path } => {
+            let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+            let _ = std::fs::remove_file(&path);
+            if text.trim_start().contains("\"kind\":\"file\"") {
+                return Err("a result file points to another file".into());
+            }
+            parse_result(&text)
+        }
+    }
+}
+
+/// 結果を足す（同じ名前は置き換え、版を進める）
+pub(crate) fn put_result(res: &Mutex<Vec<Result1>>, name: String, shown: Shown) {
+    static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let gen = GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut v = res.lock().unwrap_or_else(|e| e.into_inner());
+    match v.iter_mut().find(|r| r.name == name) {
+        Some(r) => {
+            r.gen = gen;
+            r.shown = shown;
+        }
+        None => v.push(Result1 { name, gen, shown }),
+    }
+}
+
+/// 表を区切りの文字 sep の文字に（見出しの行と行。区切りか引用符・改行を含む欄は "…" で囲む）
+pub(crate) fn table_text(columns: &[String], rows: &[Vec<String>], sep: char) -> String {
+    let cell = |c: &str| {
+        if c.contains(sep) || c.contains('"') || c.contains('\n') {
+            format!("\"{}\"", c.replace('"', "\"\""))
+        } else {
+            c.to_string()
+        }
+    };
+    let line = |r: &[String]| {
+        r.iter()
+            .map(|c| cell(c))
+            .collect::<Vec<_>>()
+            .join(&sep.to_string())
+    };
+    let mut out = Vec::with_capacity(rows.len() + 1);
+    if !columns.is_empty() {
+        out.push(line(columns));
+    }
+    out.extend(rows.iter().map(|r| line(r)));
+    out.join("\n") + "\n"
+}
+
+/// 実行を始めるときに、今の実行を控えに回す（結果も系も無ければ回さない。控えは新しい順に RUNS_KEPT まで）
+pub(crate) fn keep_run(runs: &mut Vec<Run>, run: Run) {
+    if run.results.is_empty() && run.systems.is_empty() {
+        return;
+    }
+    runs.insert(0, run);
+    runs.truncate(RUNS_KEPT);
+}
+
+/// 束の目録（run.json。`lensbench_client.record` が書く形と同じ）
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+#[serde(default)]
+struct Manifest {
+    lensbench_run: u32,
+    script: String,
+    args: Vec<String>,
+    started: String,
+    results: Vec<Entry>,
+    systems: Vec<Entry>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+#[serde(default)]
+struct Entry {
+    name: String,
+    file: String,
+}
+
+/// 名前をファイル名に使える形に（`lensbench_client._safe` と同じ）
+/// 窓の中の show が書いた系のファイルを、その実行のフォルダに写す（窓の一時フォルダの系は同じ名前の次の show で
+/// 上書きされるので、前の実行の札・束はこの写しを指す）。写せないときは元のパスのまま
+pub(crate) fn keep_system(dir: &Path, name: &str, path: PathBuf) -> PathBuf {
+    let dst = dir.join(format!("{}.json", safe(name)));
+    match std::fs::create_dir_all(dir).and_then(|_| std::fs::copy(&path, &dst)) {
+        Ok(_) => dst,
+        Err(_) => path,
+    }
+}
+
+pub(crate) fn safe(name: &str) -> String {
+    let s: String = name
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || "-_ .".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let s = s.trim().to_string();
+    if s.is_empty() {
+        "script".into()
+    } else {
+        s
+    }
+}
+
+/// 結果を束のファイルの形（結果の行と同じ JSON）に
+fn result_json(r: &Result1) -> serde_json::Value {
+    match &r.shown {
+        Shown::Table { columns, rows } => {
+            serde_json::json!({ "kind": "table", "name": r.name, "columns": columns, "rows": rows })
+        }
+        Shown::Figure(f) => serde_json::json!({ "kind": "figure", "name": r.name, "figure": f }),
+    }
+}
+
+/// 実行を束としてフォルダ dir に書く（run.json・results/・systems/・log.txt）
+pub(crate) fn save_run(dir: &std::path::Path, run: &Run) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir.join("results"))?;
+    let mut m = Manifest {
+        lensbench_run: 1,
+        script: run.script.clone(),
+        ..Default::default()
+    };
+    for r in &run.results {
+        let rel = format!("results/{}.json", safe(&r.name));
+        std::fs::write(dir.join(&rel), result_json(r).to_string())?;
+        m.results.push(Entry {
+            name: r.name.clone(),
+            file: rel,
+        });
+    }
+    if !run.systems.is_empty() {
+        std::fs::create_dir_all(dir.join("systems"))?;
+    }
+    for (name, p) in &run.systems {
+        let rel = format!("systems/{}.json", safe(name));
+        std::fs::copy(p, dir.join(&rel))?;
+        m.systems.push(Entry {
+            name: name.clone(),
+            file: rel,
+        });
+    }
+    std::fs::write(dir.join("log.txt"), run.log.join("\n"))?;
+    let text = serde_json::to_string_pretty(&m).map_err(std::io::Error::other)?;
+    std::fs::write(dir.join("run.json"), text)
+}
+
+/// 束のフォルダ dir を読む（番号 n を付ける）。読めない結果はログに理由を残して飛ばす
+pub(crate) fn open_run(dir: &std::path::Path, n: u64) -> Result<Run, String> {
+    let text = std::fs::read_to_string(dir.join("run.json"))
+        .map_err(|e| format!("{}: {e}", dir.join("run.json").display()))?;
+    let m: Manifest = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let mut run = Run {
+        n,
+        script: m.script,
+        opened: Some(dir.to_path_buf()),
+        ..Default::default()
+    };
+    let log = std::fs::read_to_string(dir.join("log.txt")).unwrap_or_default();
+    run.log = log.lines().map(str::to_string).collect();
+    for e in m.results {
+        let item = std::fs::read_to_string(dir.join(&e.file))
+            .map_err(|x| x.to_string())
+            .and_then(|t| parse_result(&t));
+        match item {
+            Ok(Item::Result(name, shown)) => run.results.push(Result1 {
+                name,
+                gen: n,
+                shown,
+            }),
+            Ok(Item::System(..)) => {}
+            Err(x) => run.log.push(format!("{}: {x}", e.file)),
+        }
+    }
+    for e in m.systems {
+        run.systems.push((e.name, dir.join(e.file)));
+    }
+    Ok(run)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn csv_quotes_only_when_needed() {
+        let t = table_text(
+            &["a".into(), "b".into()],
+            &[
+                vec!["1".into(), "x,y".into()],
+                vec!["q\"".into(), "2".into()],
+            ],
+            ',',
+        );
+        assert_eq!(t, "a,b\n1,\"x,y\"\n\"q\"\"\",2\n");
+    }
+
+    fn table(n: &str) -> Result1 {
+        Result1 {
+            name: n.into(),
+            gen: 0,
+            shown: Shown::Table {
+                columns: vec!["a".into()],
+                rows: vec![vec!["1".into()]],
+            },
+        }
+    }
+
+    #[test]
+    fn kept_runs_are_newest_first_and_capped() {
+        let mut runs = Vec::new();
+        keep_run(&mut runs, Run::default());
+        assert!(runs.is_empty());
+        for n in 1..=7 {
+            keep_run(
+                &mut runs,
+                Run {
+                    n,
+                    results: vec![table("t")],
+                    ..Default::default()
+                },
+            );
+        }
+        assert_eq!(runs.len(), RUNS_KEPT);
+        assert_eq!(runs[0].n, 7);
+    }
+
+    #[test]
+    fn big_results_come_through_a_file() {
+        let p = std::env::temp_dir().join(format!("lb-result-{}.json", std::process::id()));
+        std::fs::write(
+            &p,
+            r#"{"kind":"table","name":"t","columns":["a"],"rows":[["1"]]}"#,
+        )
+        .unwrap();
+        let line = serde_json::json!({ "kind": "file", "path": p }).to_string();
+        let Ok(Item::Result(name, shown)) = parse_result(&line) else {
+            panic!("not a result")
+        };
+        assert_eq!(name, "t");
+        assert!(matches!(shown, Shown::Table { rows, .. } if rows == vec![vec!["1".to_string()]]));
+        assert!(!p.exists());
+    }
+
+    /// show の系の写しは、元のファイルが次の実行で書き換わっても前の系のまま
+    #[test]
+    fn kept_system_survives_the_next_show() {
+        let dir = std::env::temp_dir().join(format!("lb-keep-sys-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let shown = dir.join("trial.json");
+        std::fs::write(&shown, "first").unwrap();
+        let a = keep_system(&dir.join("runs/1"), "trial", shown.clone());
+        std::fs::write(&shown, "second").unwrap();
+        let b = keep_system(&dir.join("runs/2"), "trial", shown.clone());
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "first");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "second");
+        // 写せないとき（元が無い）は元のパスのまま
+        let gone = dir.join("gone.json");
+        assert_eq!(keep_system(&dir.join("runs/3"), "x", gone.clone()), gone);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 束に書いた実行は読み戻せる（結果・系・ログ）
+    #[test]
+    fn saved_run_opens_again() {
+        let base = std::env::temp_dir().join(format!("lb-bundle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let sys = base.join("a.json");
+        std::fs::write(&sys, "{}").unwrap();
+        let run = Run {
+            n: 3,
+            script: "s.py".into(),
+            results: vec![table("t/1")],
+            systems: vec![("true".into(), sys)],
+            log: vec!["hello".into()],
+            opened: None,
+        };
+        let dir = base.join("run");
+        save_run(&dir, &run).unwrap();
+        let back = open_run(&dir, 9).unwrap();
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!((back.n, back.script.as_str()), (9, "s.py"));
+        assert_eq!(back.results[0].name, "t/1");
+        assert_eq!(back.systems[0].0, "true");
+        assert!(back.systems[0].1.ends_with("systems/true.json"));
+        assert_eq!(back.log, vec!["hello"]);
+    }
+}
