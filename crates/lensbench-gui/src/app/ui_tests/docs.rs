@@ -679,6 +679,25 @@ fn light_analyses_run_while_moving() {
     }
 }
 
+/// 値を変えた後、止まってから回る解析（`timing::SETTLE` の後の、本来の格子の結果）まで待つ。[`settle`] は計算中が無くなると
+/// 返るので、解析が `timing::LIGHT_MS` を超える遅い機械では、操作中の粗い格子の下書きが出た所で返り、後からアプリが
+/// 本来の格子で回し直す。結果の中身や計測を見る試験はこちらで待つ
+fn settle_rest(h: &mut Harness<'static, App>) {
+    let t0 = Instant::now();
+    loop {
+        settle(h);
+        if h.state().c.d.rerun.is_none() {
+            return;
+        }
+        assert!(
+            t0.elapsed() < Duration::from_secs(30),
+            "the analyses after the edit never ran: {}",
+            h.state().test_state()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// 操作中の重い FFT 系の解析は粗い格子の下書きを先に出し、止まってから本来の格子の結果に置き換える。下書きの間も
 /// 前の結果（変更前の本来の結果）を残す
 #[test]
@@ -686,7 +705,8 @@ fn heavy_fft_analyses_show_a_coarse_grid_first() {
     let _g = serial();
     let mut h = harness(a0());
     h.state_mut().update(Msg::SetParam("1.t".into(), 2.5));
-    settle(&mut h);
+    // 本来の格子の結果まで待つ（遅い機械では MTF が重い側に入り、settle だけだと下書きを本来の結果として覚えてしまう）
+    settle_rest(&mut h);
     let app = h.state_mut();
     let (mtf, _) = (app.analyses().into_iter())
         .find(|(_, c)| c.cmd == "mtf")
@@ -743,7 +763,8 @@ fn results_keep_the_time_after_a_change() {
     settle(&mut h);
     h.state_mut().c.s.show_timing = true;
     h.state_mut().update(Msg::SetParam("1.t".into(), 2.5));
-    settle(&mut h);
+    // 止まってからの解析まで待つ（遅い機械では、下書きの出た解析の行が「Coarse grid」になる）
+    settle_rest(&mut h);
     let app = h.state();
     let r = app
         .c
