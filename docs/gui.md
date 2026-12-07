@@ -421,6 +421,25 @@ for i, t in enumerate(thicknesses):
     lc.show(s, "trial")                # 窓の「trial」のタブが最新の系になる
 ```
 
+- **結果の表・図**: `lensbench_client.table(rows, name, columns=None)`（dict の並びか、並びの並びと列の名前）と
+  `lensbench_client.figure(fig, name)`（図の記述。`System.run(..., figure=True)["figure"]` か、[serve](serve.md) の「図の記述」と同じ形の
+  dict。文は文字だけでもよく、省いた項目は既定、NaN は線の切れ目）がパネルのログの上に出る（名前の札で選ぶ。同じ name は置き換え、
+  次の実行で空に）。窓の外では、表は標準出力にタブ区切りで書き、図は何もしない
+- **引数の欄**: スクリプトの頭（最初の 60 行）に `# lensbench-arg: --trials 100  試行の数` のように書くと、パネルにその引数の欄が出る
+  （既定値は欄の薄い字、説明は名前のツールチップ。空の欄は渡さない。空白を含む既定値は `"…"` で囲む）。欄の値は引数の欄の前に渡す
+
+```python
+# lensbench-arg: --trials 20  Number of trials
+import argparse, lensbench_client as lc
+
+a = argparse.ArgumentParser(); a.add_argument("--trials", type=int, default=20)
+n = a.parse_args().trials
+rows = [{"trial": i, "rms": 0.01 * i} for i in range(n)]
+lc.table(rows, "merit")
+lc.figure({"title": "Merit", "views": [{"panels": [{"x": {"label": "trial"}, "y": {"label": "rms"},
+          "series": [{"name": "rms", "points": [[r["trial"], r["rms"]] for r in rows]}]}]}]}, "merit plot")
+```
+
 - `Client.from_env()` は窓にだけつなぐ（窓の外では誤り）。`Client.connect(file, ...)` は窓の外では `Client.spawn(file, ...)`
   と同じなので、同じスクリプトを窓の外（バッチ）でも流せる
 - 要求は serve と同じ（[serve](serve.md)）。スクリプトからの `shutdown` は断る（窓は利用者が閉じる）

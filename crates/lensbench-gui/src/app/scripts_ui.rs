@@ -122,6 +122,31 @@ impl Core {
                 }
             }
         }
+        // スクリプトの頭の引数の記述（# lensbench-arg: --name 既定値  説明）の欄
+        if !folder.is_empty() && !set.script.is_empty() {
+            let path = std::path::Path::new(&folder).join(&set.script);
+            let form = r.form(&path);
+            if !form.is_empty() {
+                egui::Grid::new("scripts_form")
+                    .num_columns(2)
+                    .spacing([8.0, 2.0])
+                    .show(ui, |ui| {
+                        for (spec, val) in form.iter_mut() {
+                            let l = ui.label(&spec.flag);
+                            if !spec.help.is_empty() {
+                                l.on_hover_text(&spec.help);
+                            }
+                            let resp = ui.add(
+                                egui::TextEdit::singleline(val)
+                                    .hint_text(&spec.default)
+                                    .desired_width(200.0),
+                            );
+                            crate::widgets::name_field(&resp, &spec.flag, val);
+                            ui.end_row();
+                        }
+                    });
+            }
+        }
         ui.horizontal(|ui| {
             ui.label(tr("Arguments"));
             let resp = ui.add(
@@ -202,6 +227,41 @@ impl Core {
         );
         ui.separator();
 
+        // スクリプトが出した表・図（あれば残りの高さの 6 割）
+        let res = r.results.clone();
+        let res = res.lock().unwrap_or_else(|e| e.into_inner());
+        if !res.is_empty() {
+            if !res.iter().any(|x| x.name == r.pick) {
+                r.pick = res[res.len() - 1].name.clone();
+            }
+            ui.horizontal_wrapped(|ui| {
+                for x in res.iter() {
+                    if ui.selectable_label(r.pick == x.name, &x.name).clicked() {
+                        r.pick = x.name.clone();
+                    }
+                }
+            });
+            let h = (ui.available_height() * 0.6).max(120.0);
+            if let Some(x) = res.iter().find(|x| x.name == r.pick) {
+                ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
+                    ui.set_min_height(h);
+                    match &x.shown {
+                        crate::scripts::Shown::Table { columns, rows } => {
+                            result_table(ui, &x.name, columns, rows)
+                        }
+                        crate::scripts::Shown::Figure(f) => {
+                            let st = r.figs.entry(x.name.clone()).or_default();
+                            if !crate::figure_view::show_given(ui, (0, &x.name), x.gen, f, st) {
+                                ui.label(RichText::new(tr("The figure is empty")).color(weak));
+                            }
+                        }
+                    }
+                });
+            }
+            ui.separator();
+        }
+        drop(res);
+
         // ログ（見える行だけ描く）
         let err_col = ui.visuals().error_fg_color;
         let row_h = ui.text_style_height(&egui::TextStyle::Monospace);
@@ -218,4 +278,42 @@ impl Core {
                 });
         });
     }
+}
+
+/// スクリプトが出した表（見出しの行と文字の行。行が多くても見える行だけ描く）
+#[cfg(not(target_arch = "wasm32"))]
+fn result_table(ui: &mut Ui, name: &str, columns: &[String], rows: &[Vec<String>]) {
+    let n = columns
+        .len()
+        .max(rows.iter().map(Vec::len).max().unwrap_or(0));
+    let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
+    egui::ScrollArea::both()
+        .id_salt(("scripts_table", name))
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            egui_extras::TableBuilder::new(ui)
+                .id_salt(("scripts_table_rows", name))
+                .striped(true)
+                .columns(
+                    egui_extras::Column::auto().at_least(60.0).resizable(true),
+                    n,
+                )
+                .header(row_h, |mut h| {
+                    for i in 0..n {
+                        h.col(|ui| {
+                            ui.strong(columns.get(i).map(String::as_str).unwrap_or(""));
+                        });
+                    }
+                })
+                .body(|body| {
+                    body.rows(row_h, rows.len(), |mut row| {
+                        let r = &rows[row.index()];
+                        for i in 0..n {
+                            row.col(|ui| {
+                                ui.label(r.get(i).map(String::as_str).unwrap_or(""));
+                            });
+                        }
+                    });
+                });
+        });
 }

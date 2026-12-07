@@ -53,6 +53,37 @@ pub(crate) fn split_args(s: &str) -> Vec<String> {
     out
 }
 
+/// スクリプトの頭の引数の記述 1 つ（`# lensbench-arg: --name 既定値  説明`）
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ArgSpec {
+    pub flag: String,
+    pub default: String,
+    pub help: String,
+}
+
+/// スクリプトの頭（最初の 60 行）から引数の記述を読む。既定値は `"…"` で囲めば空白を含められ、説明は 2 つ以上の空白の後
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(crate) fn arg_specs(text: &str) -> Vec<ArgSpec> {
+    text.lines()
+        .take(60)
+        .filter_map(|l| {
+            let rest = l.trim_start().strip_prefix('#')?.trim_start();
+            let rest = rest.strip_prefix("lensbench-arg:")?.trim();
+            let (spec, help) = match rest.find("  ") {
+                Some(i) => (&rest[..i], rest[i..].trim()),
+                None => (rest, ""),
+            };
+            let mut parts = split_args(spec).into_iter();
+            let flag = parts.next()?;
+            Some(ArgSpec {
+                flag,
+                default: parts.collect::<Vec<_>>().join(" "),
+                help: help.to_string(),
+            })
+        })
+        .collect()
+}
+
 /// Python の起こし方の候補（設定の文字列、空なら OS ごとの既定の並び）。ファイルとしてあれば空白を含んでもそのまま
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn python_candidates(set: &str) -> Vec<Vec<String>> {
@@ -85,6 +116,56 @@ mod native {
 
     /// 進み具合の行の頭（`lensbench_client.progress` が書く。ログに出さない）
     const PROGRESS_MARK: &str = "\u{1e}lensbench-progress ";
+
+    /// 結果の行の頭（`lensbench_client.table`・`figure` が書く。ログに出さず、パネルの結果に出す）
+    const RESULT_MARK: &str = "\u{1e}lensbench-result ";
+
+    /// スクリプトが出した結果の中身
+    #[derive(Debug, Clone)]
+    pub(crate) enum Shown {
+        /// 表（列の名前と、文字の行）
+        Table {
+            columns: Vec<String>,
+            rows: Vec<Vec<String>>,
+        },
+        /// 図の記述（serve の `figure` と同じ形）
+        Figure(Box<lensbench_analysis::figure::Figure>),
+    }
+
+    /// スクリプトが出した結果 1 つ（同じ名前は置き換える）
+    #[derive(Debug, Clone)]
+    pub(crate) struct Result1 {
+        pub name: String,
+        /// 置き換えるたびに増える（図の訳し直し）
+        pub gen: u64,
+        pub shown: Shown,
+    }
+
+    /// 結果の行の JSON を読む
+    pub(crate) fn parse_result(s: &str) -> std::result::Result<(String, Shown), String> {
+        #[derive(serde::Deserialize)]
+        #[serde(tag = "kind", rename_all = "snake_case")]
+        enum Wire {
+            Table {
+                name: String,
+                #[serde(default)]
+                columns: Vec<String>,
+                rows: Vec<Vec<String>>,
+            },
+            Figure {
+                name: String,
+                figure: Box<lensbench_analysis::figure::Figure>,
+            },
+        }
+        match serde_json::from_str::<Wire>(s).map_err(|e| e.to_string())? {
+            Wire::Table {
+                name,
+                columns,
+                rows,
+            } => Ok((name, Shown::Table { columns, rows })),
+            Wire::Figure { name, figure } => Ok((name, Shown::Figure(figure))),
+        }
+    }
 
     /// スクリプトの進み具合（割合。None は割合なし）と文
     pub(crate) type Progress = (Option<f32>, String);
@@ -131,10 +212,17 @@ mod native {
         log: Arc<Mutex<Vec<Line>>>,
         /// 流しているスクリプトが最後に知らせた進み具合
         progress: Arc<Mutex<Option<Progress>>>,
+        /// スクリプトが出した表・図（出た順、同じ名前は置き換え）
+        pub(crate) results: Arc<Mutex<Vec<Result1>>>,
+        /// 結果のパネルで選んでいる名前と、図ごとの見せ方
+        pub(crate) pick: String,
+        pub(crate) figs: std::collections::HashMap<String, crate::figures::FigState>,
         /// 探した Python（設定の文字列ごと。探している間は答えが None）
         found: Option<(String, Arc<Mutex<Option<Found>>>)>,
         /// フォルダーの .py の一覧（読んだフォルダー）。毎フレーム読まない
         list: Option<(String, Result<Vec<String>, String>)>,
+        /// 選んだスクリプトの引数の記述と、欄の値（スクリプトのパスごと。選びを変えたときに読む）
+        pub(crate) form: Option<(PathBuf, Vec<(ArgSpec, String)>)>,
         /// 窓が待ち受けを始めた（窓が serve の文書の表を追い始める。[`Runner::take_hosted`]）
         hosted: bool,
         repaint: Option<egui::Context>,
@@ -147,6 +235,10 @@ mod native {
                 state: State::Idle,
                 log: Arc::new(Mutex::new(Vec::new())),
                 progress: Arc::new(Mutex::new(None)),
+                results: Arc::new(Mutex::new(Vec::new())),
+                pick: String::new(),
+                figs: Default::default(),
+                form: None,
                 found: None,
                 list: None,
                 hosted: false,
@@ -193,9 +285,39 @@ mod native {
             &self.list.as_ref().expect("set above").1
         }
 
-        /// 一覧を読み直す
+        /// スクリプト path の引数の欄（パスが変わったら頭を読み直す。値は既定値から）
+        pub(crate) fn form(&mut self, path: &Path) -> &mut Vec<(ArgSpec, String)> {
+            if self.form.as_ref().is_none_or(|(p, _)| p != path) {
+                let specs = std::fs::read_to_string(path)
+                    .map(|t| arg_specs(&t))
+                    .unwrap_or_default();
+                let v = specs
+                    .into_iter()
+                    .map(|s| {
+                        let d = s.default.clone();
+                        (s, d)
+                    })
+                    .collect();
+                self.form = Some((path.to_path_buf(), v));
+            }
+            &mut self.form.as_mut().expect("set above").1
+        }
+
+        /// 引数の欄の値をスクリプトの引数に（空の欄は渡さない）
+        pub(crate) fn form_args(&self) -> Vec<String> {
+            let Some((_, v)) = &self.form else {
+                return Vec::new();
+            };
+            v.iter()
+                .filter(|(_, val)| !val.trim().is_empty())
+                .flat_map(|(s, val)| [s.flag.clone(), val.clone()])
+                .collect()
+        }
+
+        /// 一覧を読み直す（引数の記述も）
         pub(crate) fn rescan(&mut self) {
             self.list = None;
+            self.form = None;
         }
 
         pub(crate) fn running(&self) -> bool {
@@ -241,6 +363,10 @@ mod native {
             }
             self.repaint = Some(ctx.clone());
             *self.progress.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            self.results
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clear();
             match self.spawn(py, folder, script, args, ctx) {
                 Ok(c) => {
                     self.child = Some(c);
@@ -291,6 +417,7 @@ mod native {
             cmd.args(pre)
                 .arg("-u")
                 .arg(&path)
+                .args(self.form_args())
                 .args(split_args(args))
                 .current_dir(dir)
                 .env(lensbench_engine::serve::gui::SCRIPT_PIPE, &pipe)
@@ -323,6 +450,7 @@ mod native {
         /// 子の出力を行ごとにログへ
         fn pump(&self, r: impl Read + Send + 'static, err: bool, ctx: &egui::Context) {
             let (log, prog, ctx) = (self.log.clone(), self.progress.clone(), ctx.clone());
+            let res = self.results.clone();
             std::thread::spawn(move || {
                 let mut r = BufReader::new(r);
                 let mut buf = Vec::new();
@@ -333,6 +461,20 @@ mod native {
                     buf.clear();
                     if let Some(p) = text.strip_prefix(PROGRESS_MARK).filter(|_| !err) {
                         *prog.lock().unwrap_or_else(|e| e.into_inner()) = Some(parse_progress(p));
+                        ctx.request_repaint();
+                        continue;
+                    }
+                    if let Some(j) = text.strip_prefix(RESULT_MARK).filter(|_| !err) {
+                        match parse_result(j) {
+                            Ok((name, shown)) => put_result(&res, name, shown),
+                            Err(e) => push_to(
+                                &log,
+                                Line {
+                                    text: format!("{}: {e}", tr("Can't read the result")),
+                                    err: true,
+                                },
+                            ),
+                        }
                         ctx.request_repaint();
                         continue;
                     }
@@ -385,6 +527,20 @@ mod native {
     }
 
     static HOSTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    /// 結果を足す（同じ名前は置き換え、版を進める）
+    fn put_result(res: &Mutex<Vec<Result1>>, name: String, shown: Shown) {
+        static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let gen = GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let mut v = res.lock().unwrap_or_else(|e| e.into_inner());
+        match v.iter_mut().find(|r| r.name == name) {
+            Some(r) => {
+                r.gen = gen;
+                r.shown = shown;
+            }
+            None => v.push(Result1 { name, gen, shown }),
+        }
+    }
 
     fn push_to(log: &Mutex<Vec<Line>>, l: Line) {
         let mut v = log.lock().unwrap_or_else(|e| e.into_inner());
@@ -518,10 +674,14 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("hello.py"),
-            "import sys\nfrom lensbench_client import Client, RpcError\nc = Client.from_env()\n\
+            "# lensbench-arg: --n 3  how many\nimport sys\nfrom lensbench_client import Client, RpcError\nc = Client.from_env()\n\
              print('ping', c.ping() is not None, sys.argv[1:])\n\
              import lensbench_client\nlensbench_client.progress(0.5, 'half way')\n\
-             z = sys.argv[3]\nlensbench_client.show(z, 'a0')\nd = lensbench_client.show(z, 'a0')\n\
+             lensbench_client.table([{'t': 1.0, 'rms': 0.123456789}], 'tab')\n\
+             lensbench_client.figure({'title': 'Merit', 'views': [{'panels': [{'series': \
+             [{'name': 'rms', 'points': [[0, 1], [1, float('nan')]]}]}]}]}, 'fig')\n\
+             z = sys.argv[-1]\nc.load(z, glass_dirs=[sys.argv[-1] + '/../../../glass'])\n\
+             lensbench_client.figure(c.analyze('mtf', figure=True)['figure'], 'mtf')\nlensbench_client.show(z, 'a0')\nd = lensbench_client.show(z, 'a0')\n\
              print('shown', [x['doc'] for x in c.doc_list() if not x.get('default')] == [d])\n\
              c.close_doc(d)\n\
              try:\n    c.shutdown()\nexcept RpcError as e:\n    print('refused', 'shutdown' in str(e))\n",
@@ -531,6 +691,7 @@ mod tests {
             r.scripts(dir.to_str().unwrap()).as_ref().unwrap(),
             &["hello.py"]
         );
+        assert_eq!(r.form(&dir.join("hello.py")).len(), 1);
         let zmx =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/refs/A0/system.zmx");
         let args = format!(r#"a "b c" "{}""#, zmx.display());
@@ -554,7 +715,24 @@ mod tests {
             "{:?}\n{log}",
             r.state
         );
-        assert!(log.contains("ping True ['a', 'b c'"), "{log}");
+        assert!(log.contains("ping True ['--n', '3', 'a', 'b c'"), "{log}");
+        let res = r.results.lock().unwrap().clone();
+        assert_eq!(res.len(), 3, "{log}");
+        assert!(
+            matches!(&res[2].shown, Shown::Figure(f) if f.has_content()),
+            "{:?}",
+            res[2].name
+        );
+        assert!(
+            matches!(&res[0].shown, Shown::Table { columns, rows } if columns == &["t", "rms"] && rows[0] == ["1", "0.123457"]),
+            "{:?}",
+            res[0]
+        );
+        assert!(
+            matches!(&res[1].shown, Shown::Figure(f) if f.views[0].panels[0].series[0].points[1][1].is_nan()),
+            "{:?}",
+            res[1]
+        );
         assert!(log.contains("shown True"), "{log}");
         assert!(log.contains("refused True"), "{log}");
         assert!(
@@ -572,6 +750,25 @@ mod tests {
         );
         assert_eq!(parse_progress("- loading"), (None, "loading".into()));
         assert_eq!(parse_progress("2"), (Some(1.0), String::new()));
+    }
+
+    #[test]
+    fn arg_specs_from_the_head() {
+        let s = arg_specs(
+            "#!/usr/bin/env python3\n# lensbench-arg: --trials 100  Number of trials\n\
+             #lensbench-arg: --name \"a b\"\n# lensbench-arg: --flag\nimport sys\n",
+        );
+        assert_eq!(s.len(), 3);
+        assert_eq!(
+            s[0],
+            ArgSpec {
+                flag: "--trials".into(),
+                default: "100".into(),
+                help: "Number of trials".into()
+            }
+        );
+        assert_eq!(s[1].default, "a b");
+        assert_eq!((s[2].flag.as_str(), s[2].default.as_str()), ("--flag", ""));
     }
 
     #[test]

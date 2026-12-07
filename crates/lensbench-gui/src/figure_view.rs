@@ -102,6 +102,36 @@ pub(crate) fn show(
         (None, Some(b)) if show_prev => now.overlay(b, &Overlay::Prev),
         _ => (*now).clone(),
     });
+    draw(ui, (id, cmd, gen), &f, before.is_some(), st)
+}
+
+/// スクリプトが渡した図の記述（[`Figure`]、英語の鍵）を描く。gen が変わったら訳し直す。名前 name は図の状態の鍵
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(crate) fn show_given(
+    ui: &mut Ui,
+    (id, name): (u64, &str),
+    gen: u64,
+    f: &Figure,
+    st: &mut FigState,
+) -> bool {
+    let ja = lensbench_core::i18n::is_ja();
+    let f = crate::figures::memo(ui, ("given", id, name, ja), gen, || {
+        f.localized(&|k| lensbench_core::i18n::tr(k))
+    });
+    if !f.has_content() {
+        return false;
+    }
+    draw(ui, (id, name, gen), &f, false, st)
+}
+
+/// 訳した図の記述を描く（before は前の結果を重ねたか: 重ねる・重ねないの欄を出す）
+fn draw(
+    ui: &mut Ui,
+    (id, cmd, gen): (u64, &str, u64),
+    f: &Figure,
+    before: bool,
+    st: &mut FigState,
+) -> bool {
     for n in &f.notes {
         ui.label(weak(ui, n.english()));
     }
@@ -131,7 +161,7 @@ pub(crate) fn show(
     let rows = v.panels.len().div_ceil(cols).max(1);
     // 凡例と前の結果の行の分を引いてから、残りを段に分ける（引かないと凡例がパネルの下に押し出されて見えない）
     let line = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-    let extra = line * (f32::from(!v.key.is_empty()) + f32::from(before.is_some()))
+    let extra = line * (f32::from(!v.key.is_empty()) + f32::from(before))
         + line * rows as f32 * f32::from(v.panels.iter().any(|p| p.title.is_some()));
     let h = {
         let h = (ui.available_height() - extra) / rows as f32 - ui.spacing().item_spacing.y;
@@ -167,7 +197,7 @@ pub(crate) fn show(
     if !v.key.is_empty() {
         key_row(ui, &v.key, waves);
     }
-    if before.is_some()
+    if before
         && v.panels
             .iter()
             .any(|p| p.image.is_none() && !p.series.is_empty())

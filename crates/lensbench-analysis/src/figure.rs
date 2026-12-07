@@ -11,7 +11,7 @@
 //! 光線を追う絵の図（スポット・レイアウト・3D・非順次）は描く側の手書き。
 
 use lensbench_core::System;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[doc(hidden)]
 pub mod overlay;
@@ -27,8 +27,31 @@ pub struct Text {
     pub args: Vec<Arg>,
 }
 
+/// 読む図の記述（スクリプトが作ったもの）の文は、`{"key", "args"}` のほかに文字だけでもよい（穴の無い鍵）
+impl<'de> Deserialize<'de> for Text {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Text, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Form {
+            Key(String),
+            Full {
+                key: String,
+                #[serde(default)]
+                args: Vec<Arg>,
+            },
+        }
+        Ok(match Form::deserialize(d)? {
+            Form::Key(key) => Text {
+                key,
+                args: Vec::new(),
+            },
+            Form::Full { key, args } => Text { key, args },
+        })
+    }
+}
+
 /// 穴の値: 訳さない文字か、訳す文字
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Arg {
     Raw(String),
@@ -134,7 +157,7 @@ pub fn fill(t: &str, args: &[String]) -> String {
 }
 
 /// 色の意味。描く側が自分の色の表で塗る
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "kind", content = "n")]
 pub enum Tone {
     /// 視野の色（番号は 1 始まり）
@@ -149,8 +172,38 @@ pub enum Tone {
     Ink,
 }
 
+/// 読む図の記述で省いた色は並びの最初の色
+impl Default for Tone {
+    fn default() -> Tone {
+        Tone::Index(0)
+    }
+}
+
+/// 読む図の記述の数の並び: JSON の null（NaN を書けない）は NaN（点の並びの切れ目・透明な画素）
+mod nan {
+    use serde::{Deserialize, Deserializer};
+
+    fn f(x: Option<f64>) -> f64 {
+        x.unwrap_or(f64::NAN)
+    }
+
+    pub(super) fn vec<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<f64>, D::Error> {
+        Ok(Vec::<Option<f64>>::deserialize(d)?
+            .into_iter()
+            .map(f)
+            .collect())
+    }
+
+    pub(super) fn pairs<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<[f64; 2]>, D::Error> {
+        Ok(Vec::<[Option<f64>; 2]>::deserialize(d)?
+            .into_iter()
+            .map(|[a, b]| [f(a), f(b)])
+            .collect())
+    }
+}
+
 /// 線の種類
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stroke {
     #[default]
@@ -162,7 +215,7 @@ pub enum Stroke {
 }
 
 /// 線がどの結果のものか（[`Figure::overlay`] で重ねた線を描く側が見分ける）
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Layer {
     /// 今の結果
@@ -175,13 +228,15 @@ pub enum Layer {
 }
 
 /// 折れ線 1 本
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Series {
     /// 名前（凡例・カーソルの値）
     pub name: Text,
     pub tone: Tone,
     pub stroke: Stroke,
     /// 点 (x, y)。NaN の点で線を切る
+    #[serde(deserialize_with = "nan::pairs")]
     pub points: Vec<[f64; 2]>,
     /// 凡例に出す（同じ名前の続きの線・鏡に映した線は false）
     pub legend: bool,
@@ -191,6 +246,21 @@ pub struct Series {
     /// どの結果の線か（重ねた線だけ Now でない）
     #[serde(skip_serializing_if = "is_now")]
     pub layer: Layer,
+}
+
+/// 読む図の記述で省いた項目（凡例には出す）
+impl Default for Series {
+    fn default() -> Series {
+        Series {
+            name: Text::default(),
+            tone: Tone::default(),
+            stroke: Stroke::default(),
+            points: Vec::new(),
+            legend: true,
+            dots: false,
+            layer: Layer::default(),
+        }
+    }
 }
 
 fn is_now(l: &Layer) -> bool {
@@ -259,7 +329,8 @@ impl Series {
 }
 
 /// 軸
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Axis {
     /// 軸の名前（単位を含む）
     pub label: Text,
@@ -278,7 +349,8 @@ pub struct Axis {
 }
 
 /// 名前の目盛り 1 つ
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Tick {
     pub at: f64,
     pub label: Text,
@@ -319,7 +391,7 @@ impl Axis {
 }
 
 /// 色の表
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Colormap {
     /// 紺→緑→黄（強度・MTF など正の量）
@@ -369,11 +441,13 @@ impl Colormap {
 }
 
 /// 色の図: 格子の値を色で塗る（色の帯を添える）
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Image {
     pub w: usize,
     pub h: usize,
     /// 値（w × h、行 0 が上 = +y）。NaN は透明
+    #[serde(deserialize_with = "nan::vec")]
     pub values: Vec<f64>,
     /// 図の座標の範囲 [x0, x1, y0, y1]（画素の端）
     pub extent: [f64; 4],
@@ -537,11 +611,13 @@ fn edges(a: &[f64]) -> (f64, f64) {
 }
 
 /// 棒の組 1 つ（同じ色の棒。凡例に 1 つ）
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Bars {
     pub name: Text,
     pub tone: Tone,
     /// 棒 (中心の x, 値)
+    #[serde(deserialize_with = "nan::pairs")]
     pub bars: Vec<[f64; 2]>,
     /// 棒の幅（x の単位）
     pub width: f64,
@@ -551,7 +627,8 @@ pub struct Bars {
 }
 
 /// 図の中の横線・縦線（エアリー半径・面の位置など）
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Rule {
     /// true なら縦線（x = at）、false なら横線（y = at）
     pub vertical: bool,
@@ -561,7 +638,7 @@ pub struct Rule {
 }
 
 /// カーソルの値を読む軸
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Cursor {
     /// 横軸の値で各曲線の縦の値
@@ -572,7 +649,8 @@ pub enum Cursor {
 }
 
 /// グラフ 1 枚
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Panel {
     /// 上の見出し（扇の視野など）
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -602,7 +680,8 @@ pub struct Panel {
 }
 
 /// 表の 1 行: 名前と値（数は [`Text::raw`]）
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Row {
     pub label: Text,
     pub value: Text,
@@ -659,7 +738,8 @@ impl Panel {
 }
 
 /// 凡例の見本 1 つ（色の四角か線の見本と名前）
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Key {
     /// 色（None なら弱い色の線の見本）
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -691,7 +771,8 @@ impl Key {
 }
 
 /// 図の見方 1 つ（GUI は札で選び、書き出しは全部を縦に並べる）
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct View {
     /// 札の名前（見方が 1 つなら使わない）
     pub label: Text,
@@ -718,7 +799,8 @@ impl View {
 }
 
 /// 図
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Figure {
     /// 題（書き出しの見出し）
     pub title: Text,

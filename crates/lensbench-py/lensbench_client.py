@@ -36,7 +36,7 @@ try:  # numpy は無くてもよい
 except ImportError:  # pragma: no cover
     _np = None
 
-__all__ = ["Client", "RpcError", "show", "progress"]
+__all__ = ["Client", "RpcError", "show", "progress", "table", "figure"]
 
 _ITEM = {"<f8": ("d", 8), "<i4": ("i", 4), "|u1": ("B", 1), "|b1": ("B", 1), "<c16": ("d", 16)}
 _WIN = sys.platform == "win32"
@@ -596,6 +596,65 @@ def progress(fraction: float | None, text: str = "") -> None:
     t = " ".join(str(text).split())
     sys.stdout.write(f"{PROGRESS_MARK}{f} {t}\n")
     sys.stdout.flush()
+
+
+#: 結果の行の頭（パネルがこの行をログに出さずに表・図として読む）
+RESULT_MARK = "\x1elensbench-result "
+
+
+def _cell(v) -> str:
+    if isinstance(v, float):
+        return f"{v:.6g}"
+    return str(v)
+
+
+def _finite(v):
+    """JSON に書けない NaN・無限大を null に（図の点の切れ目・透明な画素として読まれる）"""
+    if isinstance(v, float):
+        return v if v == v and v not in (float("inf"), float("-inf")) else None
+    if isinstance(v, dict):
+        return {k: _finite(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_finite(x) for x in v]
+    if _np is not None and isinstance(v, _np.ndarray):
+        return _finite(v.tolist())
+    if _np is not None and isinstance(v, _np.generic):
+        return _finite(v.item())
+    return v
+
+
+def _emit(obj: dict) -> None:
+    sys.stdout.write(RESULT_MARK + json.dumps(obj, ensure_ascii=False, allow_nan=False) + "\n")
+    sys.stdout.flush()
+
+
+def table(rows, name: str = "table", columns=None) -> None:
+    """表を GUI のスクリプトのパネルに出す（同じ name は置き換え）。rows は dict の並び（鍵が列）か並びの並び（columns で列の名前）。
+    数は有効数字 6 桁の文字にする。窓の外では標準出力にタブ区切りで書く
+    """
+    rows = list(rows)
+    if columns is None:
+        columns = []
+        for r in rows:
+            if isinstance(r, dict):
+                columns += [k for k in r if k not in columns]
+    columns = [str(c) for c in columns]
+    body = [[_cell(r.get(c, "")) for c in columns] if isinstance(r, dict) else [_cell(x) for x in r] for r in rows]
+    if not _in_gui():
+        print("\t".join(columns))
+        for r in body:
+            print("\t".join(r))
+        return
+    _emit({"kind": "table", "name": name, "columns": columns, "rows": body})
+
+
+def figure(fig: dict, name: str = "figure") -> None:
+    """図の記述（``System.run(..., figure=True)["figure"]`` か同じ形の dict。書式は docs/serve.md の「図の記述」）を GUI の
+    スクリプトのパネルに出す（同じ name は置き換え）。文は文字だけでもよく、NaN は線の切れ目。窓の外では何もしない
+    """
+    if not _in_gui():
+        return
+    _emit({"kind": "figure", "name": name, "figure": _finite(fig)})
 
 
 def _open_win_pipe(name: str, timeout: float):

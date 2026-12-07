@@ -87,3 +87,47 @@ fn names() {
     assert_eq!(fx.wave_name(2).english(), "Wavelength 2");
     assert_eq!(sig(-1234.5, 2), "-1200");
 }
+
+/// 書いた図の記述は読み戻せる（スクリプトが作る図も同じ形で読む）
+#[test]
+fn written_figure_reads_back() {
+    let mut p = Panel {
+        title: Some(Text::of(
+            "Field {}",
+            vec!["1".into(), Text::raw("x").into()],
+        )),
+        x: Axis::new(Text::raw("x")).range(0.0, 1.0),
+        y: Axis::new(Text::raw("y")),
+        ..Default::default()
+    };
+    p.series.push(Series::new(
+        Text::raw("a"),
+        Tone::Wave(2),
+        vec![[0.0, 1.0], [1.0, 2.0]],
+    ));
+    p.table.push(Row::new(Text::raw("k"), Text::raw("v")));
+    let f = Figure {
+        title: Text::raw("Script"),
+        views: vec![View {
+            panels: vec![p],
+            ..Default::default()
+        }],
+        wavelengths: vec![0.55],
+        ..Default::default()
+    };
+    let back: Figure = serde_json::from_value(serde_json::to_value(&f).unwrap()).unwrap();
+    assert_eq!(back, f);
+}
+
+/// 手で書く短い形: 文は文字だけ、省いた項目は既定、null は NaN
+#[test]
+fn short_form_reads() {
+    let f: Figure = serde_json::from_str(
+        r#"{"title": "Merit", "views": [{"panels": [{"x": {"label": "trial"},
+            "series": [{"name": "rms", "points": [[0, 1], [1, null], [2, 3]]}]}]}]}"#,
+    )
+    .unwrap();
+    assert_eq!(f.title.key, "Merit");
+    let s = &f.views[0].panels[0].series[0];
+    assert!(s.legend && s.tone == Tone::Index(0) && s.points[1][1].is_nan());
+}

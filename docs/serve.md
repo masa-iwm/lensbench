@@ -300,6 +300,9 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 - `tone`（色の意味）: `{"kind": "field", "n": 1}`（視野、1 始まり）・`{"kind": "wave", "n": 1}`（波長、1 始まり）・`{"kind": "index", "n": 0}`（並び、0 始まり）・`{"kind": "ref"}`（参照の弱い線）・`{"kind": "ink"}`（文字と同じ色、レンズの外形など）
 - 文: `{"key": "Field {}", "args": ["1"]}`。`key` の `{}` を `args`（文字、または入れ子の文）で順に埋める。`key` は英語（訳は描く側で）
 
+GUI のスクリプトのパネル（`lensbench_client.figure`）はこの形を読む。読むときは、文は文字だけ（穴の無い `key`）でもよく、省いた項目は
+既定（線の `tone` は並びの最初、`legend` は true）、数の並びの null は NaN。
+
 ### ブラウザに出す（--http）
 
 `--http PORT` で、Web 版の画面（`scripts/build_web.sh` の出力。`--web-dir`、既定は exe の隣の `web/`）も配る。

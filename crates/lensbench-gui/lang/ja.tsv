@@ -2438,3 +2438,5 @@ In the script, lensbench_client.Client.from_env() connects to this window (the f
 Script not found	スクリプトがありません
 Can't write the client for the script	スクリプト用のクライアントを書き込めません
 Can't start	起動できません
+Can't read the result	結果を読めません
+The figure is empty	図が空です
