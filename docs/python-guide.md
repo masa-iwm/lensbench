@@ -72,6 +72,14 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
 - pickle: `pickle.dumps(s)` でシステムをシステムファイルの JSON のバイト列にし、別プロセスで作り直せる（パラメータ変更・ピックアップ・ガラス・エイミング・視野の種類を含め、追跡はビット一致）。コーティングファイルと `coatings=` の表とガラスのカタログは同じパスから読み直す（同じ計算機向け）
 - 多重構成をまとめて: `cs = lb.System.load_configs("x.zmx", configs=None)`（省くと全構成、ファイルは 1 回だけ読む）→
   `lb.trace_many(cs, None, px, py, object=物点)` で同じ物点・同じ瞳の格子で全構成を一度に追跡（絞りの径の切替 APMX・APER なども構成どおり）
+- システムの値: `s.surface_count`（物体面・像面を含む面の数）、`s.infinite`（物体が無限遠か）、`s.hxhy(i)`（視野 i の正規化視野 (hx, hy)）、
+  `s.weights`（波長のウェイト）、`s.aiming`（光線のエイミング `"off"`・`"paraxial"`・`"real"`）、`s.floating_clip`（半径を固定した面の外の光線をけるか。
+  既定は True で、代入で変えられる）、`s.config_count`・`s.active_config`（構成の数と今の構成、1 始まり）。
+  警告は `s.dispersion_warnings()`（分散式の有効な範囲の外の波長で屈折率を求めた材料）と `s.macro_warnings()`（解かずに保存の値のままにした ZPL マクロのソルブと、その理由）
+- 編集の続き: `s.remove_config_row("5.t")`（多重構成の表の行を外す。システムの値はそのまま）、`s.set_unit_pivot("G", (0, 0, 1))`（玉・群の回転の中心を変える）
+- 最適化の反復を自分で回す: `r, J = s.merit_jacobian(["3.c", "5.t"], merit=None)` で、今の変数の値でのメリットの残差 r と
+  Jacobian J（[残差][変数]）。引数は optimize と同じ（terms も使える）
+- 一括実行の組の値: `plan.draw(i)`（`Sampler`・`Grid` の i 番目の組の {名前: 値}。`Sampler` は設計値＋ずれ）
 - 視野の種類: `s.field_type`、`s.set_field_type(kind, cond=None, fields=None)`（条件で定める視野はプロジェクトファイルの節を参照）
 - 物点・瞳座標の解き: `s.solve_ray("object", ("dirsum", 12, 30), object=(0.1, 0.0))`、
   `s.solve_ray("pupil", ("position", 40, (0.0, 0.0)), field=1)` → object・pupil・residual・iterations

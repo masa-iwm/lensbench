@@ -6,6 +6,10 @@ cargo test --workspace --release        # CI は --profile ci（同じ最適化�
 python3 scripts/check_public.py --history
 ```
 
+試験は `--release` か `--profile ci` で回す。既定の debug（最適化なし）では追跡の核の関数のスタックの枠が約 1.5 MB になり、
+光線を追跡する試験がスタックあふれで落ちる（`has overflowed its stack`）。debug で回すときはスレッドのスタックを広げる:
+`RUST_MIN_STACK=16777216 cargo test -p lensbench-design --test it`（核だけ最適化する案は、核の debug のビルドが 30 秒から 12 分になるので採らない）
+
 速さ: `cargo bench -p lensbench-core --bench trace`（criterion。tests/refs の A0・C0・A2・C1 を 2 万本、1 スレッドと全コア）。
 ほかの実装と同じシステム・光線数で比べるときは `cargo run --release -p lensbench-core --example bench -- system.zmx --rays 200000 --threads 4 --json`
 （瞳の点列は `examples/bench.rs` の xorshift64 で再現できる）。

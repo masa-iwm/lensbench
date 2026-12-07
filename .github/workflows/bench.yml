@@ -4,7 +4,7 @@
 # suite: trace は追跡（examples/bench、scripts/bench_compare.py）、cli は CLI の解析・最適化・公差・swap・起動
 # （lensbench の exe、scripts/bench_cli.py。項目は `python3 scripts/bench_cli.py --base x --head x --list`）、
 # gui は GUI の起動・1 フレーム・値を変えてから結果まで（lensbench-gui --perf、scripts/bench_gui.py。9・249・489 面の系。
-# Linux のランナーだけ、仮の画面とソフトウェア描画で測る。both には入らない）
+# Linux のランナーだけ、仮の画面とソフトウェア描画で測る。both には入らない。os の選択によらず ubuntu で回す）
 name: Bench
 
 on:
@@ -47,7 +47,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.os == 'both' && '["windows-latest","ubuntu-24.04"]' || format('["{0}"]', inputs.os)) }}
+        # gui は Linux だけで測るので、os によらず ubuntu だけ（Windows のランナーを空で回さない）
+        os: ${{ fromJSON(inputs.suite == 'gui' && '["ubuntu-24.04"]' || (inputs.os == 'both' && '["windows-latest","ubuntu-24.04"]' || format('["{0}"]', inputs.os))) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:

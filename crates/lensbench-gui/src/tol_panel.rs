@@ -117,6 +117,9 @@ pub(crate) struct TolPanel {
     pub comp_iters: usize,
     /// 補償のしかた（optimize・paraxial・none）
     pub comp_mode: String,
+    /// 試行・感度の評価のしかた（surrogate・full）と、代理モデルの確かめで許す差（surrogate_tol）
+    pub method: String,
+    pub surrogate_tol: f64,
     /// 逆感度（none・limit・increment）と、その評価の値（limit は評価の値そのもの、increment は公称からの変化）
     pub inverse: String,
     pub inverse_value: String,
@@ -171,6 +174,8 @@ impl Default for TolPanel {
             sensitivity: true,
             comp_iters: 10,
             comp_mode: "optimize".into(),
+            method: "surrogate".into(),
+            surrogate_tol: inverse::SURROGATE_TOL,
             inverse: "none".into(),
             inverse_value: String::new(),
             inverse_skip: String::new(),
@@ -227,6 +232,7 @@ impl TolPanel {
         } else {
             m.insert("comp_mode".into(), json!(self.comp_mode));
         }
+        inverse::put_method(self, &mut m);
         // なし: 欄で表せない読んだ値（extra）があればそれを使う
         if self.inverse != "none" {
             let v: f64 = self
@@ -435,6 +441,10 @@ impl TolPanel {
                 "sensitivity" => n.sensitivity = x.as_bool().unwrap_or(true),
                 "comp_iters" => n.comp_iters = x.as_u64().unwrap_or(10) as usize,
                 "comp_mode" => n.comp_mode = x.as_str().unwrap_or("optimize").into(),
+                "method" if x.is_string() => n.method = x.as_str().unwrap_or_default().into(),
+                "surrogate_tol" if x.is_number() => {
+                    n.surrogate_tol = x.as_f64().unwrap_or_default()
+                }
                 // 欄で表せる形（limit か increment の一方と skip だけ）なら欄に、ほかはそのまま残す
                 "inverse" if inverse::fields(x).is_some() => {
                     (n.inverse, n.inverse_value, n.inverse_skip) = inverse::fields(x).unwrap();
@@ -1120,6 +1130,7 @@ fn result_ui(
                 .color(weak),
         );
     }
+    inverse::surrogate_note(ui, r, weak);
     if let Some(inv) = &r.inverse {
         inverse::table(ui, inv, weak);
     }
@@ -1245,6 +1256,36 @@ mod tests {
         assert_eq!(term_unit("wavefront #2 (config 1)"), tr("waves"));
         assert_eq!(term_unit("mtf #3"), "");
         assert_eq!(term_unit("ray #4"), "");
+    }
+
+    #[test]
+    fn method_and_surrogate_tol_round_trip() {
+        // 既定（代理モデル・許す差 0.2）は書かない。全追跡なら許す差は書かない
+        let d = TolPanel::default().spec().unwrap();
+        assert!(d.get("method").is_none() && d.get("surrogate_tol").is_none());
+        let p = TolPanel {
+            surrogate_tol: 0.05,
+            ..Default::default()
+        };
+        let v = p.spec().unwrap();
+        assert!(v.get("method").is_none());
+        assert_eq!(v["surrogate_tol"], json!(0.05));
+        let mut q = TolPanel::default();
+        q.set_spec(&v).unwrap();
+        assert_eq!((q.method.as_str(), q.surrogate_tol), ("surrogate", 0.05));
+        assert!(q.extra.is_empty(), "{:?}", q.extra);
+        let full = TolPanel {
+            method: "full".into(),
+            surrogate_tol: 0.05,
+            ..Default::default()
+        };
+        let v = full.spec().unwrap();
+        assert_eq!(v["method"], json!("full"));
+        assert!(v.get("surrogate_tol").is_none());
+        let mut q = TolPanel::default();
+        q.set_spec(&v).unwrap();
+        assert_eq!(q.method, "full");
+        assert_eq!(q.spec().unwrap(), v);
     }
 
     #[test]

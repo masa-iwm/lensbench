@@ -2398,3 +2398,11 @@ Coarse grid in {} ms	粗いグリッドで {} ms
 Coarse grid while editing (the full result follows)	操作中は粗いグリッドの下書き（止まると本来の結果に置き換わる）
 Coarse grid while editing: copy, save and print wait for the full result	操作中は粗いグリッドの下書き: 写す・保存・印刷は本来の結果を待つ
 {} ms/frame	{} ms/フレーム
+Evaluation	評価のしかた
+Surrogate model	代理モデル
+Full trace of each trial	試行ごとに全追跡
+The surrogate model evaluates the trials and sensitivities from first-order sensitivities at the nominal system, checks some of them by full traces, and traces every trial fully when the difference exceeds the allowed value	代理モデルは、公称のシステムでの 1 次の感度から試行と感度を評価し、一部を全追跡で確かめ、差が許す値を超えたら全部の試行を全追跡する
+Allowed difference	許す差
+Largest difference between the surrogate model and full traces, relative to the increase of the merit function (surrogate_tol)	代理モデルと全追跡の差の最大（メリットファンクションの増え方に対する比、surrogate_tol）
+Surrogate model: largest difference {} in {} full-trace checks	代理モデル: 差の最大 {}（全追跡での確かめ {} 回）
+The surrogate model differed by more than the allowed value, so every trial was traced fully	代理モデルの差が許す値を超えたので、全部の試行を全追跡した
