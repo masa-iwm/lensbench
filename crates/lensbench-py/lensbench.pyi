@@ -2001,6 +2001,19 @@ def register_source(name: str, func: Any) -> None:
     """
 
 
+def register_surface(name: str, func: Any, params: Any = None) -> None:
+    """Register a Python function as a user-defined surface (surface type USER: the vertex plane with a phase and a Jones matrix; replaces one with the
+    same name; for prototypes: only inside this Python process, not from the CLI or GUI). `func(config: dict, x: ndarray, y: ndarray) -> dict`
+    returns opd (the optical path added to the OPD [mm], as the phase of a thin element) with its gradient opd_x and opd_y, and/or jones
+    ((points, 2, 2) or (2, 2) complex, [[A, B], [C, D]]: Ex' = A·Ex + B·Ey, Ey' = C·Ex + D·Ey in the Jones-surface basis); a missing opd is 0.
+    The ray is bent by the gradient of the phase (n'·k'_t = n·k_t + ∇opd, dropped past grazing). params is {name: default} of its numeric settings.
+    When a surface is prepared the function is called once on a grid of `grid` × `grid` points (setting, default 129) from −`radius` to `radius` mm
+    (setting, default 10): the phase is interpolated by bicubic Hermite interpolation of the values and gradients, the Jones matrix bilinearly. The
+    paraxial power is the curvature of the phase at the vertex (opd ≈ −P r² / 2). The surface can be placed after a mirror and reversed (the
+    setting mirror_x is set for a reversed element; the function always sees the unmirrored coordinates). The phase does not depend on the wavelength
+    """
+
+
 def run_batch(func: Callable[..., Any], plan: Any, n: int | None = None, out: _StrPath | None = None, threads: int | None = None, resume: bool = True, progress: Callable[[int, int], Any] | None = None, header: Any = None) -> list[Any]:
     """Batch run: calls func(i, system, seed) for each set of plan. Passing an extension's Rust simulation (`crate::ext::NativeTask`) as func
     runs it on the set's system in Rust (without the GIL).
@@ -2079,6 +2092,10 @@ def unregister_shape(name: str) -> bool:
 
 def unregister_source(name: str) -> bool:
     """Remove a registered source (True if there was one)"""
+
+
+def unregister_surface(name: str) -> bool:
+    """Remove a registered surface model (True if there was one)"""
 
 
 def verify(paths: Any, ci: bool = False) -> Any:

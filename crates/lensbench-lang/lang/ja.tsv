@@ -827,6 +827,8 @@ nsc: no source ray can be aimed	非順次: 光源の光線を 1 本もエイミ�
 the source gave no rays at {wl} µm	光源が {wl} µm で光線を返しません
 the source gave different rays for the same setting at {wl} µm	光源が {wl} µm で同じ設定に違う光線を返しました
 Python shape {} gave a value that is not finite on its grid	Python の形 {} がグリッドの上で有限でない値を返しました
+Python surface {} gave a value that is not finite on its grid	Python の面 {} がグリッドの上で有限でない値を返しました
+Python surface {} gave a Jones matrix that is not finite on its grid	Python の面 {} がグリッドの上で有限でない Jones 行列を返しました
 material model {name}: the range [{lo}, {hi}] µm is not a valid interval	材料のモデル {name}: 範囲 [{lo}, {hi}] µm が正しい区間ではありません
 material model {name}: the index at {wl} µm, {t} °C, {p} atm is {n} (not a positive number)	材料のモデル {name}: {wl} µm・{t} °C・{p} atm での屈折率が {n} です（正の数ではありません）
 material model {name}: the transmittance row ({wl} µm, {tr}, {th} mm) is out of range	材料のモデル {name}: 内部透過率の行（{wl} µm、{tr}、{th} mm）が範囲の外です

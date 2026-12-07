@@ -105,8 +105,20 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
       a = config["a"]
       return a * x * y, a * y, a * x
   lb.register_shape("bump", bump, params={"a": 1e-4})   # システムファイルの "shape": {"user": {"model": "bump", "config": {"a": …, "radius": 10, "grid": 65}}}
+
+  def vortex(config, x, y):                      # 試作用: 位相板・位置で変わる波長板（USER の面。格子でまとめて呼び、補間する）
+      wl, m = 0.55e-3, config["charge"]          # opd は mm。光線は局所の回折格子の式で opd の勾配だけ曲がる
+      r2 = x * x + y * y + 1e-12
+      return {"opd": m * wl / (2 * np.pi) * np.arctan2(y, x),
+              "opd_x": -m * wl / (2 * np.pi) * y / r2, "opd_y": m * wl / (2 * np.pi) * x / r2}
+  def radial_hwp(config, x, y):                  # jones は (…, 2, 2) の複素数。opd を返さなければ曲げない
+      t = np.arctan2(y, x)
+      c, s = np.cos(2 * t), np.sin(2 * t)
+      return {"jones": np.stack([np.stack([c, s], -1), np.stack([s, -c], -1)], -2).astype(complex)}
+  lb.register_surface("vortex", vortex, params={"charge": 1})
+  lb.register_surface("rhwp", radial_hwp)       # 面の行は {"action": {"user": {"model": "rhwp", "config": {"radius": 10, "grid": 129}}}}
   ```
-  Python の関数の光源・膜・形は Python のプロセスの中だけで使え、CLI・GUI からは使えない
+  Python の関数の光源・膜・形・面は Python のプロセスの中だけで使え、CLI・GUI からは使えない
 - px・py は list・float32・飛び飛びの配列も受け付ける（float64 に直す）
 - ゴースト: `s.ghost_pairs()` → [(a, b), ...]、`g = s.ghost(a, b)` で 2 回反射の経路を展開したシステム（`trace`・`pol` など
   そのまま）。`s.ghost_origin(a, b)` で展開したシステムの面ごとの元の面と反射の面の番号
