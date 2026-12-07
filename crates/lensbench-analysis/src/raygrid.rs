@@ -496,7 +496,7 @@ pub fn trace_jones_edge(
 
 /// 瞳の格子 g × g の値 `m`（値のない点は NaN）を、差分の勾配の大きさで割った値（縁までの距離の 1 次の近似、
 /// [瞳の半径の単位]）と、その勾配の大きさ。勾配を求められない点（隣に値がない）は、符号だけを残して半間隔
-/// （勾配は NaN）
+/// （勾配は NaN）。勾配が 0 の中の点は無限大（この開口では距離を決めない）
 fn distance_by_gradient(g: usize, m: &[f64]) -> Vec<(f64, f64)> {
     let h = 2.0 / (g - 1) as f64;
     let at = |i: i64, j: i64| -> Option<f64> {
@@ -522,8 +522,20 @@ fn distance_by_gradient(g: usize, m: &[f64]) -> Vec<(f64, f64)> {
             let gx = diff(c, at(i - 1, j), at(i + 1, j));
             let gy = diff(c, at(i, j - 1), at(i, j + 1));
             let n = gx.unwrap_or(0.0).hypot(gy.unwrap_or(0.0));
-            if (gx.is_none() && gy.is_none()) || !(n > 0.0) {
+            if gx.is_none() && gy.is_none() {
                 (0.5 * h * c.signum(), f64::NAN)
+            } else if !(n > 0.0) {
+                // 隣はあるが差分の勾配が 0（対称な光束の中心が矩形の開口の縁と平行な尾根に乗るなど）: 中の光線なら
+                // この開口は 1 次では縁に近づかない（勾配が小さいほど遠い極限）ので距離を決めない。丸めで勾配が 0 か
+                // ごく小さいかが変わっても（大域座標の基準面を変えたときなど）同じ答えにする
+                (
+                    if c > 0.0 {
+                        f64::INFINITY
+                    } else {
+                        0.5 * h * c.signum()
+                    },
+                    f64::NAN,
+                )
             } else {
                 (c / n, n)
             }
