@@ -87,9 +87,11 @@ def test_pst_by_angle():
         lb.System.analyze_file(P19, "pst", glass_dirs=GLASS, angles=[95])
 
 
-def test_a_large_truncated_power_is_warned():
-    r = lb.System.analyze_file(A0, "nsc", glass_dirs=GLASS, grid=5, pixels=8, max_events=2)
-    assert r["budget"]["truncated_w"] > 1e-3
-    assert any("max_events" in w for w in r["warnings"])
+def test_a_large_truncated_power_is_an_error():
+    # 出来事の数の上限で光源のパワーの 1 % を超えて止まれば誤り
+    with pytest.raises(ValueError, match="event limit"):
+        lb.System.analyze_file(A0, "nsc", glass_dirs=GLASS, grid=5, pixels=8, max_events=2)
     ok = lb.System.analyze_file(A0, "nsc", glass_dirs=GLASS, grid=5, pixels=8)
+    assert ok["budget"]["truncated_w"] == 0
+    assert ok["split"] == "deterministic"
     assert not any("max_events" in w for w in ok["warnings"])

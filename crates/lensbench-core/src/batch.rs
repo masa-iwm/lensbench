@@ -325,8 +325,14 @@ impl<'a> Plan<'a> {
         last: usize,
         floating_clip: bool,
     ) -> Result<Plan<'a>, crate::Error> {
-        let mut p = Plan::new(sys, sys.frames(), w, last, floating_clip);
-        let mut steps: Vec<Step> = p.steps.iter().filter(|s| s.j >= from).cloned().collect();
+        // 面ごとの準備はそれより前の面だけで決まるので、像面までの準備（系に持つ）から切り出す
+        let mut p = Plan::new(sys, sys.frames(), w, sys.image(), floating_clip);
+        let mut steps: Vec<Step> = p
+            .steps
+            .iter()
+            .filter(|s| s.j >= from && s.j <= last)
+            .cloned()
+            .collect();
         if let Some(st) = steps.first_mut() {
             if st.grin.is_some() || matches!(st.ext, ExtStep::Inside | ExtStep::Out) {
                 return Err(crate::Error::NotImplemented(format!(
@@ -373,7 +379,7 @@ impl<'a> Plan<'a> {
     }
 
     fn steps(sys: &System, fr: &Frames, w: usize, last: usize) -> Vec<Step> {
-        let mut steps: Vec<Step> = Vec::new();
+        let mut steps: Vec<Step> = Vec::with_capacity(last);
         let sigs = sys.space_signs();
         let kinds = sys.surf_kinds();
         let mut nprev = sys.index_before(1, w);

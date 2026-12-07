@@ -26,10 +26,12 @@
 
 mod bvh;
 mod geom;
+mod probe;
 #[doc(hidden)]
 pub mod scatter;
 mod source;
 
+pub use probe::Probe;
 use scatter::{basis, branch_key, ScatterCx};
 pub use scatter::{face_finishes, FaceFinish};
 pub use source::{back_off, disc_source, system_source};
@@ -760,7 +762,7 @@ impl<'a> Tracer<'a> {
         id: u64,
         sink: &mut dyn FnMut(Branch, &mut Budget),
         bud: &mut Budget,
-    ) {
+    ) -> usize {
         let p0 = start.power();
         bud.source += p0;
         let keep = self.opts.threshold * p0;
@@ -1078,6 +1080,7 @@ impl<'a> Tracer<'a> {
                 }
             }
         }
+        steps
     }
 
     /// 絞りの面の交点 h が開口の中か
@@ -1275,6 +1278,8 @@ struct PathAcc {
 
 /// 1 本の光源の光線を追う出来事の数の上限（全部の枝の和）
 const MAX_STEPS: usize = 200_000;
+/// 光源の光線 1 本を追う区間の数の上限（全部の枝の和。超えた分は出来事の数の上限で止めた分）
+pub const MAX_STEPS_PER_RAY: usize = MAX_STEPS;
 
 /// 1 つの組の光線の数（スレッド数に依らない足し方の単位）
 const BLOCK: usize = 64;
@@ -1351,10 +1356,20 @@ impl Tracer<'_> {
     pub fn run(&self, starts: &[StartRay]) -> Result<NscResult> {
         let mut tot = self.acc();
         let blocks: Vec<usize> = (0..starts.len()).step_by(BLOCK).collect();
+        // 進み具合は組ごと（[`lensbench_core::par::step`]）
+        lensbench_core::par::with_steps("", blocks.len(), || {
+            self.run_blocks(starts, &blocks, &mut tot)
+        })?;
+        self.finish_run(tot, starts)
+    }
+
+    fn run_blocks(&self, starts: &[StartRay], blocks: &[usize], tot: &mut Acc) -> Result<()> {
         for g in blocks.chunks(GROUP) {
             let parts = lensbench_core::par::map(g, |&b0| {
                 let b1 = (b0 + BLOCK).min(starts.len());
-                self.block(&starts[b0..b1], b0)
+                let a = self.block(&starts[b0..b1], b0);
+                lensbench_core::par::step();
+                a
             });
             for a in parts {
                 for (d, p) in a.power.iter().enumerate() {
@@ -1380,6 +1395,10 @@ impl Tracer<'_> {
             }
             lensbench_core::par::check_cancel()?;
         }
+        Ok(())
+    }
+
+    fn finish_run(&self, mut tot: Acc, starts: &[StartRay]) -> Result<NscResult> {
         let b = &tot.budget;
         if ![
             b.source,

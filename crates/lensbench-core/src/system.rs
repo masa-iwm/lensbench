@@ -23,7 +23,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
-pub(crate) const ENPP_MAX: f64 = 1e10;
+/// 入射瞳の位置の上限（これより遠ければ無限遠、物体側テレセントリック）
+pub const ENPP_MAX: f64 = 1e10;
 
 /// 実光線エイミングのしまい場所の鍵（物体の向き・点のビットと波長）
 type AimKey = ([u64; 3], usize);

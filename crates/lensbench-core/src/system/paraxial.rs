@@ -14,6 +14,16 @@ pub enum Section {
     X,
 }
 
+/// 近軸光線の途中の状態（[`System::ptrace_resume`]）: 頂点面での高さ y、面の前の傾き u、面の前の屈折率 n、
+/// それまでの鏡の数の偶奇 sgn（偶数で 1、奇数で −1）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PState {
+    pub y: f64,
+    pub u: f64,
+    pub n: f64,
+    pub sgn: f64,
+}
+
 impl System {
     /// 面 1 の頂点面で高さ y1、物体空間の傾き u0 の近軸光線 → 各面の頂点面での高さ y と面の後の傾き u（展開した向き）
     pub fn ptrace(&self, y1: f64, u0: f64, w: usize, upto: Option<usize>) -> (Vec<f64>, Vec<f64>) {
@@ -45,16 +55,14 @@ impl System {
         w: usize,
         upto: Option<usize>,
     ) -> (Vec<f64>, Vec<f64>) {
-        let xs = sec == Section::X;
         let sf = &self.surfaces;
         let from = from.max(1);
         let upto = upto.unwrap_or(sf.len() - 1);
         let mut y = vec![f64::NAN; sf.len()];
         let mut u = vec![f64::NAN; sf.len()];
-        let (mut uu, mut yy) = (u0, y1);
-        let (mut n, mut sgn) = if from == 1 {
-            y[0] = yy - uu * if sf[0].t.is_finite() { sf[0].t } else { 0.0 };
-            u[0] = uu;
+        let (n, sgn) = if from == 1 {
+            y[0] = y1 - u0 * if sf[0].t.is_finite() { sf[0].t } else { 0.0 };
+            u[0] = u0;
             (self.n(0)[w], 1.0)
         } else {
             let mirrors = sf[1..from]
@@ -64,6 +72,40 @@ impl System {
             let sgn = if mirrors % 2 == 1 { -1.0 } else { 1.0 };
             (self.index_before(from, w), sgn)
         };
+        let st = PState {
+            y: y1,
+            u: u0,
+            n,
+            sgn,
+        };
+        self.ptrace_resume(sec, from, st, w, upto, false, &mut y, &mut u);
+        (y, u)
+    }
+
+    /// 近軸光線を面 `from` の頂点面の状態 st（高さ・面の前の傾き・屈折率・鏡の偶奇）から面 upto まで追い、
+    /// y・u（[`System::ptrace_section`] と同じ形）に書く。戻り値は面 upto の後の状態（transfer なら upto の厚さを
+    /// 進めた、次の面の頂点面での状態）。ゴーストの一覧が、展開した系を区切って追うのに使う。GRIN の媒質は
+    /// from より前から続くものを見ない
+    #[allow(clippy::too_many_arguments)]
+    pub fn ptrace_resume(
+        &self,
+        sec: Section,
+        from: usize,
+        st: PState,
+        w: usize,
+        upto: usize,
+        transfer: bool,
+        y: &mut [f64],
+        u: &mut [f64],
+    ) -> PState {
+        let xs = sec == Section::X;
+        let sf = &self.surfaces;
+        let PState {
+            y: mut yy,
+            u: mut uu,
+            mut n,
+            mut sgn,
+        } = st;
         let mut gmed: Option<(&crate::grin::Grin, f64)> = None;
         for j in from..=upto {
             let d = &sf[j];
@@ -148,7 +190,7 @@ impl System {
                 None if d.is_coord_break() => gmed,
                 None => None,
             };
-            if j < upto {
+            if j < upto || transfer {
                 match gmed {
                     // GRIN の媒質の中は分布の近軸の受け渡し（出口の屈折率が次の面の前の屈折率）
                     Some((g, z0)) => {
@@ -169,7 +211,12 @@ impl System {
                 }
             }
         }
-        (y, u)
+        PState {
+            y: yy,
+            u: uu,
+            n,
+            sgn,
+        }
     }
 
     pub(super) fn stop_lin(&self) -> (f64, f64) {

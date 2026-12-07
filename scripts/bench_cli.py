@@ -34,7 +34,7 @@ GLASS = ["--glass-dir", "tests/glass"]
 # 広角（画角の大きい系）: 実光線のエイミングの下ごしらえが重い（解析ごとに数十秒）
 W2 = "tests/aim_wide/W2/system.zmx"
 C0_VARS = [a for v in ["1.c", "2.c", "3.c", "4.c", "6.c", "7.c", "2.t", "4.t", "7.t"] for a in ("--var", v)]
-# 重い系（scripts/bench_systems.py が作業用のフォルダに作る）。{p80}: 249 面、{ps16}: 多重構成 16（450 面）、
+# 重い系（scripts/bench_systems.py が作業用のフォルダに作る）。{p40}: 129 面、{p80}: 249 面、{ps16}: 多重構成 16（450 面）、
 # {mech}・{mech0}: 機構部品 20 個（mech_clip あり・なし）、{kind:X}: 板 40 枚の表を面の種類 X にした系
 # 249 面の変数 88: 貼り合わせ 80 組の内側の曲率、トリプレットの曲率 6 つ、厚さ 2 つ
 P80_VARS = [a for v in [f"{3 * k + 2}.c" for k in range(80)] + [f"{s}.c" for s in (241, 242, 243, 244, 246, 247)]
@@ -46,7 +46,8 @@ SURF_KINDS = ["sphere", "evenasph", "toroidal", "zernstd37", "gridsag129", "fres
 
 # name: 表の名前、args: サブコマンドから（{cat} は swap の候補のフォルダ、{spec} は swap の設定）、
 # reps: 1 回の測定で続けて回す回数、group: 表の見出し、per: 1 回の中の試行の数（表に 1 試行あたりの時間も出す）、
-# heavy: 重い項目。スレッド数は最後の 1 つだけ、ラウンドは 3 まで。one: スレッド数は最初の 1 つだけ（1 本ずつの追跡の時間）
+# heavy: 重い項目。スレッド数は最後の 1 つだけ、ラウンドは 3 まで。one: スレッド数は最初の 1 つだけ（1 本ずつの追跡の時間）、
+# timeout: 1 回の時間切れ（秒。切れたら失敗の項目として表に書く）
 TASKS = [
     {"name": "version", "group": "起動", "args": ["--version"], "reps": 50},
     {"name": "info A0", "group": "起動", "args": ["info", "tests/refs/A0/system.zmx", *GLASS], "reps": 50},
@@ -76,6 +77,12 @@ TASKS = [
               '{"preset":"precision","compensators":["247.t","246.c"],"rings":8,"comp_iters":20}'],
      "per": 30, "heavy": True},
     {"name": "spot P80", "group": "面数", "args": ["spot", "{p80}", *GLASS]},
+    # ゴースト・非順次は面数で急に伸びていた（ghost は面数の 3 乗、nsc の決まった分岐は枝が面数の何乗にも）
+    {"name": "ghost P40", "group": "面数", "args": ["ghost", "{p40}", *GLASS]},
+    {"name": "ghost P80", "group": "面数", "args": ["ghost", "{p80}", *GLASS]},
+    # 0.20.0 より前の nsc は決まった分岐で終わらないので時間切れを付ける
+    {"name": "nsc P40", "group": "面数", "args": ["nsc", "{p40}", *GLASS], "heavy": True, "timeout": 120},
+    {"name": "nsc P80", "group": "面数", "args": ["nsc", "{p80}", *GLASS], "heavy": True, "timeout": 120},
     {"name": "spot mech20", "group": "機構", "args": ["spot", "{mech}", "--rings", "200"], "one": True},
     {"name": "spot mech20 noclip", "group": "機構", "args": ["spot", "{mech0}", "--rings", "200"], "one": True},
     *[{"name": f"spot kind {k}", "group": "面の種類", "args": ["spot", f"{{kind:{k}}}", *GLASS, "--rings", "100"],
@@ -125,9 +132,9 @@ def make_systems(root, work, tasks):
     out = {}
     for key in sorted(used):
         name = key[1:-1]
-        if name == "p80":
-            path = work / "p80.zmx"
-            bs.make_plates(root, 80, path)
+        if name in ("p40", "p80"):
+            path = work / f"{name}.zmx"
+            bs.make_plates(root, int(name[1:]), path)
         elif name == "ps16":
             path = work / "ps16.zmx"
             bs.make_pswitch(root, 16, path)
@@ -147,12 +154,15 @@ def make_systems(root, work, tasks):
 TIMING = re.compile(rb'^\s*"?(seconds|elapsed\w*|time_s)"?\s*[:=].*$', re.M)
 
 
-def run(exe, args, threads, reps, root):
+def run(exe, args, threads, reps, root, timeout=None):
     cmd = [exe] + (["--threads", str(threads)] if threads and args[0] != "--version" else []) + args
     digest = None
     t0 = time.perf_counter()
     for _ in range(reps):
-        p = subprocess.run(cmd, cwd=root, capture_output=True, env=ENV)
+        try:
+            p = subprocess.run(cmd, cwd=root, capture_output=True, env=ENV, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return None, None, f"timeout {timeout} s"
         if p.returncode != 0:
             err = p.stderr.decode("utf-8", "replace").strip().splitlines() or ["?"]
             return None, None, f"exit {p.returncode}: {err[-1]}"
@@ -240,7 +250,7 @@ def main():
                 args = [subst.get(x, x) for x in t["args"]]
                 for th in threads_of(t):
                     for w in order:
-                        sec, dig, err = run(exes[w], args, th, t.get("reps", 1), root)
+                        sec, dig, err = run(exes[w], args, th, t.get("reps", 1), root, t.get("timeout"))
                         if sec is None:
                             skipped[name] = f"{w}: {err}"
                             break
@@ -314,7 +324,7 @@ def scaling(a, tasks, threads, root, subst):
                 continue
             args = [subst.get(x, x) for x in t["args"]]
             for th in threads:
-                sec, _, err = run(exe, args, th, t.get("reps", 1), root)
+                sec, _, err = run(exe, args, th, t.get("reps", 1), root, t.get("timeout"))
                 if sec is None:
                     skipped[t["name"]] = err
                     break

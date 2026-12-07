@@ -40,6 +40,31 @@ pub(super) enum SplitKind {
     MonteCarlo,
 }
 
+/// 非順次の追跡の分け方（auto は決まった分岐で追い切れる見込みのときだけ決まった分岐）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub(super) enum NscSplit {
+    /// 光源の光線の一部を先に追って作業の量を見積もり、多すぎれば（枝が面数とともに急に増える系）モンテカルロ
+    #[default]
+    Auto,
+    /// 決まった分岐（R と T の両方を追う）
+    Deterministic,
+    /// モンテカルロ（R か T を確率で選ぶ）
+    MonteCarlo,
+}
+
+/// split auto で先に追う光源の光線の数
+const PROBE_RAYS: usize = 8;
+/// split auto で決まった分岐を選ぶ、追う枝の区間の数（交点を探す回数）の見込みの上限（4 コアで 10 秒ほど）。
+/// 見込みは区間の数で決め、マシンの速さに依らない（同じ系・設定なら同じ分け方）
+const AUTO_MAX_STEPS: f64 = AUTO_STEPS_PER_S * 10.0;
+/// 交点を探す速さの目安（回/秒、クラウドの 4 コア。12/07 の実測で 3.8〜5.5 × 10⁶）
+const AUTO_STEPS_PER_S: f64 = 4.0e6;
+/// max_events を省いたときの、場面の面 1 つあたりの出来事の数
+const EVENTS_PER_FACE: usize = 10;
+/// 出来事の数の上限で止めたパワーがこの割合を超えたら誤り（結果に足りない光が多すぎる）
+const TRUNCATED_ERROR: f64 = 0.01;
+
 /// 非順次の追跡の設定
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -55,15 +80,15 @@ pub(super) struct NscParams {
     pub power: f64,
     /// Source polarization
     pub polarization: Polarization,
-    /// Ray splitting at boundaries: deterministic (follow both the reflected and the transmitted rays) or monte-carlo (choose one by the power ratio)
-    pub split: SplitKind,
+    /// Ray splitting at boundaries: deterministic (follow both the reflected and the transmitted rays), monte-carlo (choose one by the power ratio) or auto (deterministic unless a sample of the source rays shows that the branches would be too many, as in systems with many surfaces)
+    pub split: NscSplit,
     /// Random seed (monte-carlo, and scatter directions)
     pub seed: u64,
     /// Branches weaker than this fraction of their source ray are dropped (deterministic) or go to Russian roulette (monte-carlo)
     pub threshold: f64,
-    /// Maximum number of events of a ray
+    /// Maximum number of events of a ray (if omitted, 10 per face of the scene and at least 256: a ray that crosses many surfaces back and forth needs more events)
     #[schemars(extend("x-min" = 1))]
-    pub max_events: usize,
+    pub max_events: Option<usize>,
     /// Half widths of the detector rectangle [mm] (x, y; one value for a square; the image semi-diameter if omitted)
     pub half: Option<Vec<f64>>,
     /// Pixels on a side of the detector
@@ -99,10 +124,10 @@ impl Default for NscParams {
             grid: 21,
             power: 1.0,
             polarization: Polarization::Unpolarized,
-            split: SplitKind::Deterministic,
+            split: NscSplit::Auto,
             seed: 1,
             threshold: 1e-6,
-            max_events: 256,
+            max_events: None,
             half: None,
             pixels: 64,
             reflections: None,
@@ -216,6 +241,12 @@ pub(super) fn prepare(
     })
 }
 
+/// 出来事の数の上限: 省けば場面の面 1 つあたり [`EVENTS_PER_FACE`]・256 以上（多くの面を行き来する光線が
+/// 端まで届くように）
+pub(super) fn max_events(given: Option<usize>, sc: &Scene) -> usize {
+    given.unwrap_or_else(|| (EVENTS_PER_FACE * sc.faces.len()).max(256))
+}
+
 /// 経路の出来事の列を「面の名前 種類」の ` > ` でつないだ文字列に
 pub(super) fn events_text(
     labels: &[String],
@@ -269,14 +300,14 @@ impl Analysis for Nsc {
             coat: co,
             mut notes,
         } = prepare(cx, &a.coatings, a.finishes.as_deref())?;
-        let opts = NscOpts {
+        let mut opts = NscOpts {
             wave: Some(w),
             split: match a.split {
-                SplitKind::Deterministic => Split::Deterministic,
-                SplitKind::MonteCarlo => Split::MonteCarlo { seed: a.seed },
+                NscSplit::Auto | NscSplit::Deterministic => Split::Deterministic,
+                NscSplit::MonteCarlo => Split::MonteCarlo { seed: a.seed },
             },
             threshold: a.threshold,
-            max_events: a.max_events,
+            max_events: max_events(a.max_events, &sc),
             detector: DetectorSpec {
                 half,
                 pixels: [a.pixels, a.pixels],
@@ -289,16 +320,54 @@ impl Analysis for Nsc {
             seed: a.seed,
         };
         let refs: Vec<&System> = systems.iter().map(|x| &x.1).collect();
-        let tr = Tracer::new(&sc, &refs, &co, &opts)?;
         let pol = match a.polarization {
             Polarization::Unpolarized => None,
             Polarization::X => Some([C64::new(1.0, 0.0), C64::new(0.0, 0.0)]),
             Polarization::Y => Some([C64::new(0.0, 0.0), C64::new(1.0, 0.0)]),
         };
         let src: Vec<StartRay> = system_source(s0, &fs, a.grid, w, a.power, pol)?;
+        let mut tr = Tracer::new(&sc, &refs, &co, &opts)?;
+        if a.split == NscSplit::Auto {
+            // 決まった分岐の枝は、反射の多い経路が残るほど面数の何乗にも増える（膜の無い面の 4 % の反射が 4 回で
+            // 閾値 1e-6 を超える）。光源の一部を先に追い、追い切れない見込みならモンテカルロに
+            let pr = tr.probe(&src, &spread(src.len(), PROBE_RAYS));
+            let steps = pr.steps_per_ray * src.len() as f64;
+            if steps > AUTO_MAX_STEPS || pr.truncated > 1e-3 {
+                notes.push(if pr.capped {
+                    let max = lensbench_nsc::MAX_STEPS_PER_RAY;
+                    format!(
+                        "nsc: in a sample, the deterministic split reached the limit of {max} ray segments per source ray and can't follow every branch, so split auto used monte-carlo"
+                    )
+                } else {
+                    let secs = format!("{:.0}", steps / AUTO_STEPS_PER_S);
+                    let per = format!("{:.0}", pr.steps_per_ray);
+                    format!(
+                        "nsc: the deterministic split would follow about {per} ray segments per source ray (about {secs} s on 4 cores), so split auto used monte-carlo; set split to deterministic to follow every branch"
+                    )
+                });
+                opts.split = Split::MonteCarlo { seed: a.seed };
+                tr = Tracer::new(&sc, &refs, &co, &opts)?;
+            }
+        }
+        let used = match opts.split {
+            Split::Deterministic => SplitKind::Deterministic,
+            Split::MonteCarlo { .. } => SplitKind::MonteCarlo,
+        };
         let r = tr.run(&src)?;
-        let labels = tr.labels();
         let b = &r.budget;
+        if b.truncated > TRUNCATED_ERROR * b.source {
+            let pct = format!("{:.2}", 100.0 * b.truncated / b.source);
+            return Err(Error::Invalid(if used == SplitKind::MonteCarlo {
+                format!(
+                    "nsc: {pct} % of the source power stopped at the event limit (max_events) without reaching an end; use a larger max_events"
+                )
+            } else {
+                format!(
+                    "nsc: {pct} % of the source power stopped at the event limit (max_events) without reaching an end; use split monte-carlo, a larger threshold or a larger max_events"
+                )
+            }));
+        }
+        let labels = tr.labels();
         let detectors: Vec<Value> = r
             .detectors
             .iter()
@@ -401,7 +470,7 @@ impl Analysis for Nsc {
                 r.budget.scatter_fallback
             ));
         }
-        if a.split == SplitKind::MonteCarlo {
+        if used == SplitKind::MonteCarlo {
             notes.push(
                 "monte-carlo: the energy budget closes only on average (Russian roulette), so residual_w is not 0"
                     .to_string(),
@@ -409,7 +478,7 @@ impl Analysis for Nsc {
         }
         Ok(json!({
             "wavelength_um": r.wavelength,
-            "split": a.split,
+            "split": used,
             "source_rays": r.launched,
             "scene": { "systems": sc.systems, "objects": sc.objects.len(), "faces": sc.faces.len() },
             "budget": {

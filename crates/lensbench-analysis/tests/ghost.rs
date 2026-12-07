@@ -447,3 +447,79 @@ fn ghost_rays_match_opticstudio_operands() {
         }
     }
 }
+
+/// 一覧（a ごと・b ごとの系に区切って追う）が、1 組ずつ展開した系で求めた値と同じ: 近軸の量は同じビット、
+/// 強度は丸めの差まで、誤りの文は同じ。例題の系の全部と、エイミング・開口・物体の距離を変えたもの
+#[test]
+fn survey_matches_one_unfolded_system_per_pair() {
+    use lensbench_core::system::types::Aiming;
+    use lensbench_core::system::ApertureKind;
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/refs");
+    let mut names: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| root.join(n).join("system.zmx").exists())
+        .collect();
+    names.sort();
+    let mut checked = 0;
+    for name in &names {
+        let s0 = load(name);
+        let mut variants = vec![("as is", s0.clone())];
+        let mut v = |label: &'static str, f: &dyn Fn(&mut lensbench_core::system::Prescription)| {
+            let mut p = s0.prescription().clone();
+            f(&mut p);
+            if let Ok(s) = p.build_raw() {
+                variants.push((label, s));
+            }
+        };
+        v("real aiming", &|p| p.aiming = Aiming::Real);
+        v("float aperture", &|p| {
+            p.aperture = (ApertureKind::Float, 0.0)
+        });
+        v("object NA", &|p| {
+            p.surfaces[0].t = 200.0;
+            p.aperture = (ApertureKind::Na, 0.02);
+        });
+        for (label, s) in &variants {
+            let co = Coatings::for_system(s).unwrap();
+            let last = s.image();
+            let (Ok(fast), Ok(slow)) = (
+                ghost::survey(s, 1, last, &co),
+                ghost::survey_unfolded(s, 1, last, &co),
+            ) else {
+                // 展開できない系（GRIN）は両方とも同じ誤り
+                let a = ghost::survey(s, 1, last, &co).map(|_| ());
+                let b = ghost::survey_unfolded(s, 1, last, &co).map(|_| ());
+                assert_eq!(format!("{a:?}"), format!("{b:?}"), "{name} {label}");
+                continue;
+            };
+            assert_eq!(fast.len(), slow.len(), "{name} {label}");
+            for (f, g) in fast.iter().zip(&slow) {
+                let (p, q) = (&f.par, &g.par);
+                let at = format!("{name} {label} ghost {}-{}", q.a, q.b);
+                assert_eq!((p.a, p.b), (q.a, q.b), "{at}");
+                for (x, y) in [
+                    (p.marginal_y, q.marginal_y),
+                    (p.marginal_u, q.marginal_u),
+                    (p.focus, q.focus),
+                    (p.wfno, q.wfno),
+                ] {
+                    assert!(
+                        x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan()),
+                        "{at}: {x} {y}"
+                    );
+                }
+                match (&f.intensity, &g.intensity) {
+                    (Ok(x), Ok(y)) => assert!(
+                        (x - y).abs() <= 1e-12 * y.abs() + 1e-300,
+                        "{at}: intensity {x} {y}"
+                    ),
+                    (x, y) => assert_eq!(x, y, "{at}"),
+                }
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 1000, "{checked} pairs");
+}

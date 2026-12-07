@@ -38,9 +38,9 @@ pub(super) struct PstParams {
     pub seed: u64,
     /// Branches weaker than this fraction of their source ray are dropped (deterministic) or go to Russian roulette (monte-carlo)
     pub threshold: f64,
-    /// Maximum number of events of a ray
+    /// Maximum number of events of a ray (if omitted, 10 per face of the scene and at least 256)
     #[schemars(extend("x-min" = 1))]
-    pub max_events: usize,
+    pub max_events: Option<usize>,
     /// Half widths of the detector rectangle [mm] (x, y; one value for a square; the image semi-diameter if omitted)
     pub half: Option<Vec<f64>>,
     /// Rows of the path table for each angle (largest power first)
@@ -68,7 +68,7 @@ impl Default for PstParams {
             split: SplitKind::MonteCarlo,
             seed: 1,
             threshold: 1e-6,
-            max_events: 256,
+            max_events: None,
             half: None,
             paths: 5,
             scatter_rays: 1,
@@ -143,7 +143,7 @@ impl Analysis for Pst {
                 SplitKind::MonteCarlo => Split::MonteCarlo { seed: a.seed },
             },
             threshold: a.threshold,
-            max_events: a.max_events,
+            max_events: super::nsc::max_events(a.max_events, &sc),
             detector: DetectorSpec {
                 half,
                 pixels: [1, 1],

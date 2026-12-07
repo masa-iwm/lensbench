@@ -11,6 +11,7 @@ mod cli;
 mod config_table;
 mod extend;
 mod load_notes;
+mod nsc_auto;
 mod nsc_seq;
 mod run;
 mod search;

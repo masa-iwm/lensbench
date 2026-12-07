@@ -10,7 +10,13 @@ impl System {
         let (keys, before) = coating::media_keys(self);
         let wl = self.wavelengths[w];
         let mut out = Vec::with_capacity(self.surfaces.len());
+        // 面の前の媒質の屈折率（[`System::index_before`] と同じ値を、面ごとに数え直さずに）
+        let mut nb = self.n(0)[w];
         for (j, d) in self.surfaces.iter().enumerate() {
+            let n_before = nb;
+            if j > 0 && !d.ignore && !d.is_coord_break() {
+                nb = self.n(j)[w];
+            }
             let it = self
                 .glasses
                 .get(&before[j])
@@ -35,7 +41,7 @@ impl System {
                                 self,
                                 k,
                                 wl,
-                                self.index_before(j, w),
+                                n_before,
                                 match &d.reflect {
                                     Some(r) if d.is_mirror() => r.n[w],
                                     _ => self.n(j)[w],
@@ -194,5 +200,145 @@ impl<'a> PolIn<'a> {
     pub fn phase(mut self, phase: bool) -> Self {
         self.phase = phase;
         self
+    }
+}
+
+/// 偏光で追う区間の準備（[`System::pol_path`]）
+pub struct PolPath<'a> {
+    plan: batch::Plan<'a>,
+    last: usize,
+}
+
+/// 偏光の光線 1 本の状態（大域の位置・方向・電場）。経路を区切って追うのに使う（[`System::pol_ray_launch`]・
+/// [`System::pol_ray_from`]。ゴーストの一覧が、組ごとに系を作らずに往路・戻りを使い回すため）
+#[derive(Debug, Clone)]
+pub struct PolRay {
+    /// 最後の面の上の大域の位置
+    pub p: V3,
+    /// 最後の面の後の大域の方向
+    pub k: V3,
+    /// 偏光の入力ごとの電場（大域の座標、伝搬の位相なし）
+    pub e: Vec<[C64; 3]>,
+    pub status: RayStatus,
+    /// けられた面（0 = けられていない）
+    pub vig: usize,
+    /// 係数を求められなかったときの誤り（膜の表の範囲外など。電場は NaN）
+    pub err: Option<Error>,
+}
+
+impl System {
+    /// 視野 field の主光線（瞳の中心）を偏光 pols（物体の座標系の (Ex, Ey)）で出し、面 last まで追う
+    /// （[`System::try_trace_pol`] の 1 本と同じ光線。ps は [`System::pol_surfaces`]、伝搬の位相はかけない）
+    pub fn pol_ray_launch(
+        &self,
+        field: FieldSel,
+        w: usize,
+        last: usize,
+        pols: &[[C64; 2]],
+        ps: &[PolSurf],
+    ) -> Result<PolRay> {
+        let (hx, hy) = self.field_sel_norm(field, w)?;
+        let spec = self.object_spec(hx, hy)?;
+        let vig = self.vig_factors(hx, hy)?;
+        let l = Launch::Pupil {
+            spec,
+            signed: false,
+            px: &[0.0],
+            py: &[0.0],
+            vig: Some(vig),
+            hxy: Some((hx, hy)),
+        };
+        let (st, fail) = self.launch_rays(&l, w);
+        let fr = self.frames();
+        if fail[0] {
+            return Ok(PolRay {
+                p: [f64::NAN; 3],
+                k: [f64::NAN; 3],
+                e: vec![[C64::new(f64::NAN, f64::NAN); 3]; pols.len()],
+                status: RayStatus::AimFailed { stop: self.stop() },
+                vig: 0,
+                err: None,
+            });
+        }
+        let (p, k) = st[0];
+        // 物体の座標系の (Ex, Ey, 0) を光線に垂直な面へ射影する（trace_launch_core と同じ）
+        let e = pols
+            .iter()
+            .map(|a| {
+                let j: CV3 = [0, 1, 2].map(|c| a[0] * fr.obj.r[c][0] + a[1] * fr.obj.r[c][1]);
+                let jk = j[0] * k[0] + j[1] * k[1] + j[2] * k[2];
+                [0, 1, 2].map(|c| j[c] - jk * k[c])
+            })
+            .collect();
+        let path = self.pol_path(1, last, w)?;
+        Ok(self.pol_ray_along(
+            &path,
+            &PolRay {
+                p,
+                k,
+                e,
+                status: RayStatus::Ok,
+                vig: 0,
+                err: None,
+            },
+            ps,
+        ))
+    }
+
+    /// 面 from から last までを偏光で追う準備（[`System::pol_ray_along`]。同じ区間を何本も追うときに使い回す）
+    pub fn pol_path(&self, from: usize, last: usize, w: usize) -> Result<PolPath<'_>> {
+        if from == 0 || from > last || last > self.image() {
+            invalid!("surfaces {from} to {last} (1 to the image)");
+        }
+        let mut plan = batch::Plan::new_range(self, w, from, last, self.floating_clip)?;
+        if self.mech_clip && !self.mechanics.is_empty() {
+            plan = plan.with_mech(self.frames());
+        }
+        // 光路長（位相）は使わない
+        Ok(PolPath {
+            plan: plan.without_opl(),
+            last,
+        })
+    }
+
+    /// 面 from の前の媒質の中の状態 r（大域、[`PolRay`]）から面 last まで偏光追跡する（from より前の面は通らない。
+    /// ps は [`System::pol_surfaces`]）。GRIN の媒質・異常光の板の中からは始められない
+    pub fn pol_ray_from(
+        &self,
+        from: usize,
+        last: usize,
+        r: &PolRay,
+        w: usize,
+        ps: &[PolSurf],
+    ) -> Result<PolRay> {
+        Ok(self.pol_ray_along(&self.pol_path(from, last, w)?, r, ps))
+    }
+
+    /// 状態 r（面 path の始めの面の前の媒質の中、大域）から path の区間を偏光追跡する
+    pub fn pol_ray_along(&self, path: &PolPath, r: &PolRay, ps: &[PolSurf]) -> PolRay {
+        let fr = self.frames();
+        let (plan, last, p, k, e) = (&path.plan, path.last, r.p, r.k, r.e.clone());
+        let np = e.len();
+        let mut lanes = batch::PolLanes::<1>::new(e, np, ps);
+        let r = batch::trace_one_pol::<[RecEntry]>(plan, p, k, None, &mut lanes);
+        // 電場は最後の面の局所座標 → 大域へ
+        let rot = fr.surf[last].map(|f| f.r);
+        let e = lanes
+            .e
+            .iter()
+            .map(|x| match rot {
+                Some(m) => [0, 1, 2].map(|c| m[c][0] * x[0] + m[c][1] * x[1] + m[c][2] * x[2]),
+                None => [C64::new(f64::NAN, f64::NAN); 3],
+            })
+            .collect();
+        let [err] = lanes.err;
+        PolRay {
+            p: r.p,
+            k: r.k,
+            e,
+            status: r.status,
+            vig: r.vig,
+            err,
+        }
     }
 }

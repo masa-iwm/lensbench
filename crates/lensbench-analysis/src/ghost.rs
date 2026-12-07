@@ -13,9 +13,16 @@
 //! - 元の面に戻せる対応 [`GhostSystem::origin`] を持つ（挟んだ座標ブレークは None）。
 
 use lensbench_core::coating;
+use lensbench_core::coating::{Coatings, C64};
 use lensbench_core::math::*;
 use lensbench_core::surface::{After, Form, Material, Reflect, SurfType, Surface, Tilt};
-use lensbench_core::system::{apply_cb, step_frame, ApertureKind, PolIn, System};
+use lensbench_core::system::paraxial::{PState, Section};
+use lensbench_core::system::pol::{PolPath, PolRay};
+use lensbench_core::system::types::Aiming;
+use lensbench_core::system::{
+    apply_cb, step_frame, ApertureKind, FieldSel, PolIn, System, ENPP_MAX,
+};
+use lensbench_core::trace::PolSurf;
 use lensbench_core::{invalid, Result};
 
 /// 展開したゴーストの系
@@ -85,55 +92,31 @@ fn plain(d: &Surface) -> bool {
 
 /// 面 a で反射し、面 b で反射するゴーストの経路を展開した系
 pub fn ghost_system(sys: &System, a: usize, b: usize) -> Result<GhostSystem> {
-    let ok = reflecting_surfaces(sys);
-    if !(b < a) {
-        invalid!("ghost: the first reflecting surface {a} is after the second one {b} (b < a)");
-    }
-    if let Some(j) = (1..sys.surfaces.len())
-        .find(|&j| !sys.surfaces[j].ignore && sys.surfaces[j].grin().is_some())
-    {
-        lensbench_core::notimpl!("ghost: a system with a GRIN medium (surface {j})");
-    }
-    let img = sys.image();
-    if b == img {
-        invalid!("ghost: the image surface can only be the first reflecting surface a");
-    }
-    // 像面は膜がなくても a にできる（反射の係数は膜なしの境界のもの）
-    let image_ok = |k: usize| {
-        k == img
-            && !sys.surfaces[k].is_mirror()
-            && matches!(
-                sys.surfaces[k].typ(),
-                SurfType::Standard
-                    | SurfType::EvenAsph
-                    | SurfType::Toroidal
-                    | SurfType::ZernikeStd
-                    | SurfType::ZernikeFringe
-                    | SurfType::GridSag
-            )
-    };
-    for k in [a, b] {
-        if !ok.contains(&k) && !image_ok(k) {
-            invalid!(
-                "ghost: surface {k} can't be a reflecting surface (no interface, mirror, coordinate break, etc.)"
-            );
+    Unfolder::new(sys).system(a, b)
+}
+
+/// 系ごとに 1 回だけ求めればよい量（組ごとに数え直すと面数の 2 乗になる）
+pub struct Unfolder<'a> {
+    sys: &'a System,
+    /// 反射する面になれる面（[`reflecting_surfaces`]）
+    ok: Vec<bool>,
+    /// 各面の前の媒質の名前
+    before_name: Vec<String>,
+    /// 面ごとの「面に入る前の座標系」（面の傾き・座標ブレークをかける前）
+    pre: Vec<(V3, M3)>,
+    /// 先頭から面 k までが傾き・偏心のない面だけか（`plain_to[k]` は 1..k の全部が [`plain`]）
+    plain_to: Vec<usize>,
+}
+
+impl<'a> Unfolder<'a> {
+    pub fn new(sys: &'a System) -> Self {
+        let sf = &sys.surfaces;
+        let mut ok = vec![false; sf.len()];
+        for k in reflecting_surfaces(sys) {
+            ok[k] = true;
         }
-    }
-    let sf = &sys.surfaces;
-    let nw = sys.wavelengths.len();
-    let (_, before_name) = coating::media_keys(sys);
-    let idx_before = |m: usize| -> Vec<f64> { (0..nw).map(|w| sys.index_before(m, w)).collect() };
-    // 面 m の前の媒質を持つ面（無視する面・鏡・座標ブレークは前の媒質を通す）
-    let owner = |m: usize| -> usize {
-        let mut k = m - 1;
-        while k > 0 && (sf[k].ignore || sf[k].is_mirror() || sf[k].is_coord_break()) {
-            k -= 1;
-        }
-        k
-    };
-    // 元の系の、面ごとの「面に入る前の座標系」（面の傾き・座標ブレークをかける前）
-    let mut pre = Vec::with_capacity(sf.len());
-    {
+        let (_, before_name) = coating::media_keys(sys);
+        let mut pre = Vec::with_capacity(sf.len());
         let (mut o, mut r) = ([0.0; 3], I3);
         for (j, d) in sf.iter().enumerate() {
             pre.push((o, r));
@@ -142,158 +125,238 @@ pub fn ghost_system(sys: &System, a: usize, b: usize) -> Result<GhostSystem> {
             }
             (_, (o, r)) = step_frame(o, r, d);
         }
-    }
-    // 元の a の後ろの媒質
-    let after_a = {
-        let mut m = before_name[a].clone();
-        let d = &sf[a];
-        if !d.is_mirror() {
-            m = d.mat.label();
+        // plain_to[k]: k 以下で plain でない最後の面の番号 + 1（なければ 0）
+        let mut plain_to = Vec::with_capacity(sf.len());
+        let mut last = 0;
+        for (k, d) in sf.iter().enumerate() {
+            if !plain(d) {
+                last = k + 1;
+            }
+            plain_to.push(last);
         }
-        m
-    };
+        Unfolder {
+            sys,
+            ok,
+            before_name,
+            pre,
+            plain_to,
+        }
+    }
 
-    let mut out: Vec<Surface> = Vec::new();
-    let mut origin: Vec<Option<usize>> = Vec::new();
-    let mut stop_done = false;
-    let mut push = |out: &mut Vec<Surface>,
-                    origin: &mut Vec<Option<usize>>,
-                    mut d: Surface,
-                    o: Option<usize>| {
-        if d.stop {
-            if stop_done {
-                d.stop = false;
-            }
-            stop_done = true;
+    /// 展開できない系（GRIN の媒質）なら誤り
+    fn check(&self) -> Result<()> {
+        let sf = &self.sys.surfaces;
+        if let Some(j) = (1..sf.len()).find(|&j| !sf[j].ignore && sf[j].grin().is_some()) {
+            lensbench_core::notimpl!("ghost: a system with a GRIN medium (surface {j})");
         }
-        out.push(d);
-        origin.push(o);
-    };
-    // 0〜a−1: そのまま
-    for (j, d) in sf.iter().enumerate().take(a) {
-        push(&mut out, &mut origin, d.clone(), Some(j));
+        Ok(())
     }
-    // a: 反射（入射側は a の前の媒質、反対側は a の後ろの媒質）
-    {
-        let d = &sf[a];
-        let mut g = d.clone();
-        g.mat = Material::Mirror;
-        g.reflect = Some(Reflect {
-            mat: after_a.clone(),
-            n: sys.n(a).to_vec(),
-        });
-        // 鏡の後ろは前の媒質（媒質を解くときに決まる）
-        g.dn = 0.0;
-        g.disp = 0.0;
-        g.dnd = 0.0;
-        g.dvd = 0.0;
-        g.after = After::None;
-        g.t = 0.0;
-        push(&mut out, &mut origin, g, Some(a));
+
+    /// m..=n の面が全部 [`plain`] か
+    fn all_plain(&self, m: usize, n: usize) -> bool {
+        self.plain_to[n] <= m
     }
-    let at_a = out.len() - 1;
-    // 今の座標系（展開した系で、次の面へ渡す座標系）。a の座標系から始める
-    let (mut o, mut r) = {
-        let (o0, r0) = pre[a];
-        step_frame(o0, r0, &out[at_a]).1
-    };
-    // 直前に置いた面（厚さで z を進める面）と、その元の番号
-    let mut last_src = a;
-    // a−1〜b を逆に
-    let mut at_b = 0;
-    for m in (b..a).rev() {
-        let d = &sf[m];
-        if d.ignore || d.is_coord_break() {
-            continue;
+
+    /// 面 a で反射し、面 b で反射するゴーストの経路を展開した系
+    pub fn system(&self, a: usize, b: usize) -> Result<GhostSystem> {
+        let sys = self.sys;
+        if !(b < a) {
+            invalid!("ghost: the first reflecting surface {a} is after the second one {b} (b < a)");
         }
-        let lp = out.len() - 1;
-        if (m..=last_src).all(|k| plain(&sf[k])) {
-            // 共軸: 元の厚さの符号を変える（座標ブレークの厚さも含む。無視する面の厚さは数えない）
-            out[lp].t = -(m..last_src)
-                .filter(|&k| !sf[k].ignore)
-                .map(|k| sf[k].t)
-                .sum::<f64>();
-            (o, r) = pre[m];
-        } else {
-            // 元の面に入る前の座標系へ: 直前の面の厚さで z を、座標ブレーク（順序 0）で x・y と向きを合わせる
-            let (ot, rt) = pre[m];
-            let dv = mtv(&r, sub(ot, o));
-            out[lp].t = dv[2];
-            o = add(o, scale(col(&r, 2), dv[2]));
-            let [tx, ty, tz] = xyz_angles(&mm(&transpose(&r), &rt));
-            let cb = Tilt {
-                d: [dv[0], dv[1], tx, ty, tz],
-                order: 0,
-            };
-            if cb.d.iter().any(|&v| v != 0.0) {
-                (o, r) = apply_cb(o, r, &cb);
-                let c = Surface {
-                    form: Form::CoordBrk { cb: cb.d, order: 0 },
-                    mat: Material::Inherit,
-                    ..Default::default()
-                };
-                push(&mut out, &mut origin, c, None);
+        self.check()?;
+        let img = sys.image();
+        if b == img {
+            invalid!("ghost: the image surface can only be the first reflecting surface a");
+        }
+        // 像面は膜がなくても a にできる（反射の係数は膜なしの境界のもの）
+        let image_ok = |k: usize| {
+            k == img
+                && !sys.surfaces[k].is_mirror()
+                && matches!(
+                    sys.surfaces[k].typ(),
+                    SurfType::Standard
+                        | SurfType::EvenAsph
+                        | SurfType::Toroidal
+                        | SurfType::ZernikeStd
+                        | SurfType::ZernikeFringe
+                        | SurfType::GridSag
+                )
+        };
+        for k in [a, b] {
+            if !self.ok.get(k).copied().unwrap_or(false) && !image_ok(k) {
+                invalid!(
+                "ghost: surface {k} can't be a reflecting surface (no interface, mirror, coordinate break, etc.)"
+            );
             }
         }
-        // 写し: 形はそのまま、後ろの媒質は元の面の前の媒質
-        let mut g = d.clone();
-        if m == b {
+        let sf = &sys.surfaces;
+        let nw = sys.wavelengths.len();
+        let before_name = &self.before_name;
+        let pre = &self.pre;
+        let idx_before =
+            |m: usize| -> Vec<f64> { (0..nw).map(|w| sys.index_before(m, w)).collect() };
+        // 面 m の前の媒質を持つ面（無視する面・鏡・座標ブレークは前の媒質を通す）
+        let owner = |m: usize| -> usize {
+            let mut k = m - 1;
+            while k > 0 && (sf[k].ignore || sf[k].is_mirror() || sf[k].is_coord_break()) {
+                k -= 1;
+            }
+            k
+        };
+        // 元の a の後ろの媒質
+        let after_a = {
+            let mut m = before_name[a].clone();
+            let d = &sf[a];
+            if !d.is_mirror() {
+                m = d.mat.label();
+            }
+            m
+        };
+
+        // 挟む座標ブレークの分も見込む
+        let cap = 2 * (sf.len() + a - b);
+        let mut out: Vec<Surface> = Vec::with_capacity(cap);
+        let mut origin: Vec<Option<usize>> = Vec::with_capacity(cap);
+        let mut stop_done = false;
+        let mut push = |out: &mut Vec<Surface>,
+                        origin: &mut Vec<Option<usize>>,
+                        mut d: Surface,
+                        o: Option<usize>| {
+            if d.stop {
+                if stop_done {
+                    d.stop = false;
+                }
+                stop_done = true;
+            }
+            out.push(d);
+            origin.push(o);
+        };
+        // 0〜a−1: そのまま
+        for (j, d) in sf.iter().enumerate().take(a) {
+            push(&mut out, &mut origin, d.clone(), Some(j));
+        }
+        // a: 反射（入射側は a の前の媒質、反対側は a の後ろの媒質）
+        {
+            let d = &sf[a];
+            let mut g = d.clone();
             g.mat = Material::Mirror;
             g.reflect = Some(Reflect {
-                mat: before_name[b].clone(),
-                n: idx_before(b),
+                mat: after_a.clone(),
+                n: sys.n(a).to_vec(),
             });
-            // 反射のあとは元の b の後ろの媒質のまま、元の b と同じ厚さ・傾きで b+1 へ
+            // 鏡の後ろは前の媒質（媒質を解くときに決まる）
             g.dn = 0.0;
             g.disp = 0.0;
             g.dnd = 0.0;
             g.dvd = 0.0;
-        } else {
-            if !d.is_mirror() {
-                // 媒質は元の前の媒質（それを持つ面の材料・屈折率・ずれを写す）
-                let k = owner(m);
-                g.mat = sf[k].mat.clone();
-                g.dn = sf[k].dn;
-                g.disp = sf[k].disp;
-                g.dnd = sf[k].dnd;
-                g.dvd = sf[k].dvd;
-            }
             g.after = After::None;
             g.t = 0.0;
-            (_, (o, r)) = step_frame(o, r, &g);
+            push(&mut out, &mut origin, g, Some(a));
         }
-        push(&mut out, &mut origin, g, Some(m));
-        if m == b {
-            at_b = out.len() - 1;
+        let at_a = out.len() - 1;
+        // 今の座標系（展開した系で、次の面へ渡す座標系）。a の座標系から始める
+        let (mut o, mut r) = {
+            let (o0, r0) = pre[a];
+            step_frame(o0, r0, &out[at_a]).1
+        };
+        // 直前に置いた面（厚さで z を進める面）と、その元の番号
+        let mut last_src = a;
+        // a−1〜b を逆に
+        let mut at_b = 0;
+        for m in (b..a).rev() {
+            let d = &sf[m];
+            if d.ignore || d.is_coord_break() {
+                continue;
+            }
+            let lp = out.len() - 1;
+            if self.all_plain(m, last_src) {
+                // 共軸: 元の厚さの符号を変える（座標ブレークの厚さも含む。無視する面の厚さは数えない）
+                out[lp].t = -(m..last_src)
+                    .filter(|&k| !sf[k].ignore)
+                    .map(|k| sf[k].t)
+                    .sum::<f64>();
+                (o, r) = pre[m];
+            } else {
+                // 元の面に入る前の座標系へ: 直前の面の厚さで z を、座標ブレーク（順序 0）で x・y と向きを合わせる
+                let (ot, rt) = pre[m];
+                let dv = mtv(&r, sub(ot, o));
+                out[lp].t = dv[2];
+                o = add(o, scale(col(&r, 2), dv[2]));
+                let [tx, ty, tz] = xyz_angles(&mm(&transpose(&r), &rt));
+                let cb = Tilt {
+                    d: [dv[0], dv[1], tx, ty, tz],
+                    order: 0,
+                };
+                if cb.d.iter().any(|&v| v != 0.0) {
+                    (o, r) = apply_cb(o, r, &cb);
+                    let c = Surface {
+                        form: Form::CoordBrk { cb: cb.d, order: 0 },
+                        mat: Material::Inherit,
+                        ..Default::default()
+                    };
+                    push(&mut out, &mut origin, c, None);
+                }
+            }
+            // 写し: 形はそのまま、後ろの媒質は元の面の前の媒質
+            let mut g = d.clone();
+            if m == b {
+                g.mat = Material::Mirror;
+                g.reflect = Some(Reflect {
+                    mat: before_name[b].clone(),
+                    n: idx_before(b),
+                });
+                // 反射のあとは元の b の後ろの媒質のまま、元の b と同じ厚さ・傾きで b+1 へ
+                g.dn = 0.0;
+                g.disp = 0.0;
+                g.dnd = 0.0;
+                g.dvd = 0.0;
+            } else {
+                if !d.is_mirror() {
+                    // 媒質は元の前の媒質（それを持つ面の材料・屈折率・ずれを写す）
+                    let k = owner(m);
+                    g.mat = sf[k].mat.clone();
+                    g.dn = sf[k].dn;
+                    g.disp = sf[k].disp;
+                    g.dnd = sf[k].dnd;
+                    g.dvd = sf[k].dvd;
+                }
+                g.after = After::None;
+                g.t = 0.0;
+                (_, (o, r)) = step_frame(o, r, &g);
+            }
+            push(&mut out, &mut origin, g, Some(m));
+            if m == b {
+                at_b = out.len() - 1;
+            }
+            last_src = m;
         }
-        last_src = m;
-    }
-    // b+1〜像面: そのまま
-    for (j, d) in sf.iter().enumerate().skip(b + 1) {
-        push(&mut out, &mut origin, d.clone(), Some(j));
-    }
+        // b+1〜像面: そのまま
+        for (j, d) in sf.iter().enumerate().skip(b + 1) {
+            push(&mut out, &mut origin, d.clone(), Some(j));
+        }
 
-    let mut g = sys.prescription().clone();
-    g.surfaces = out;
-    g.pickups.clear();
-    g.units.clear();
-    g.name = format!("{} ghost {a}-{b}", sys.name);
-    // 大域の座標の基準の面: 最初に通る写し
-    g.glrs = origin
-        .iter()
-        .position(|&x| x == Some(sys.glrs))
-        .unwrap_or(1);
-    if matches!(g.aperture.0, ApertureKind::FNum | ApertureKind::Pwfn) {
-        g.aperture = (ApertureKind::Epd, sys.paraxial().epd);
+        let mut g = sys.prescription().clone();
+        g.surfaces = out;
+        g.pickups.clear();
+        g.units.clear();
+        g.name = format!("{} ghost {a}-{b}", sys.name);
+        // 大域の座標の基準の面: 最初に通る写し
+        g.glrs = origin
+            .iter()
+            .position(|&x| x == Some(sys.glrs))
+            .unwrap_or(1);
+        if matches!(g.aperture.0, ApertureKind::FNum | ApertureKind::Pwfn) {
+            g.aperture = (ApertureKind::Epd, sys.paraxial().epd);
+        }
+        let g = g.build_raw()?;
+        Ok(GhostSystem {
+            sys: g,
+            a,
+            b,
+            origin,
+            at: (at_a, at_b),
+        })
     }
-    let g = g.build_raw()?;
-    Ok(GhostSystem {
-        sys: g,
-        a,
-        b,
-        origin,
-        at: (at_a, at_b),
-    })
 }
 
 /// ゴーストの近軸の量（主波長）
@@ -337,59 +400,456 @@ pub struct GhostInfo {
     pub intensity: std::result::Result<f64, String>,
 }
 
-/// first..=last の面の全部の組の近軸の量と強度の比
-pub fn survey(
+/// 偏光の入力（x・y の直線偏光）
+fn pols() -> [[C64; 2]; 2] {
+    [
+        [C64::new(1.0, 0.0), C64::new(0.0, 0.0)],
+        [C64::new(0.0, 0.0), C64::new(1.0, 0.0)],
+    ]
+}
+
+/// 電場の強度（偏光の入力の平均）
+fn power_of(e: &[[C64; 3]]) -> f64 {
+    e.iter()
+        .map(|e| e.iter().map(|z| z.norm_sqr()).sum::<f64>())
+        .sum::<f64>()
+        / 2.0
+}
+
+/// 系の軸上の視野の主光線の強度（主波長、x・y の偏光の平均）
+fn chief_power(s: &System, coat: &Coatings) -> std::result::Result<f64, String> {
+    let pols = pols();
+    let t = s.try_trace_pol(
+        FieldSel::Norm(0.0, 0.0),
+        &[0.0],
+        &[0.0],
+        None,
+        PolIn::new(&pols, coat),
+    )?;
+    let r = &t.trace.rays[0];
+    if r.status.surf().is_some() {
+        return Err(stops_at(r.status.code()));
+    }
+    let p = power_of(&t.e[0]);
+    if !p.is_finite() {
+        return Err(NO_COEF.into());
+    }
+    Ok(p)
+}
+
+fn stops_at(j: usize) -> String {
+    format!("the chief ray stops at surface {j}")
+}
+
+const NO_COEF: &str = "the polarization coefficients can't be found";
+
+/// 1 組を展開した系で求める（[`survey`] の使い回しができない組と、照合用）
+fn survey_one(
+    u: &Unfolder,
+    a: usize,
+    b: usize,
+    main: &std::result::Result<f64, String>,
+    coat: &Coatings,
+) -> Result<GhostInfo> {
+    let g = u.system(a, b)?;
+    let intensity = match (main, chief_power(&g.sys, coat)) {
+        (Ok(m), Ok(p)) => Ok(p / m),
+        (Err(e), _) => Err(format!("the original system: {e}")),
+        (_, Err(e)) => Err(e),
+    };
+    Ok(GhostInfo {
+        par: paraxial(&g),
+        intensity,
+    })
+}
+
+/// first..=last の面の全部の組を、1 組ずつ展開した系で求める（[`survey`] と同じ値になることの照合用）
+#[doc(hidden)]
+pub fn survey_unfolded(
     sys: &System,
     first: usize,
     last: usize,
-    coat: &lensbench_core::coating::Coatings,
+    coat: &Coatings,
 ) -> Result<Vec<GhostInfo>> {
-    use lensbench_core::coating::C64;
-    use lensbench_core::system::FieldSel;
-    let pols = [
-        [C64::new(1.0, 0.0), C64::new(0.0, 0.0)],
-        [C64::new(0.0, 0.0), C64::new(1.0, 0.0)],
-    ];
-    let power = |s: &System| -> std::result::Result<f64, String> {
-        let t = s.try_trace_pol(
-            FieldSel::Norm(0.0, 0.0),
-            &[0.0],
-            &[0.0],
-            None,
-            PolIn::new(&pols, coat),
-        )?;
-        let r = &t.trace.rays[0];
-        if r.status.surf().is_some() {
-            return Err(format!(
-                "the chief ray stops at surface {}",
-                r.status.code()
-            ));
-        }
-        let p: f64 = t.e[0]
-            .iter()
-            .map(|e| e.iter().map(|z| z.norm_sqr()).sum::<f64>())
-            .sum::<f64>()
-            / 2.0;
-        if !p.is_finite() {
-            return Err("the polarization coefficients can't be found".into());
-        }
-        Ok(p)
-    };
-    let main = power(sys);
-    // 組どうしは独立なので並列に（順と、最初の誤りは逐次と同じ）
+    let main = chief_power(sys, coat);
+    let u = Unfolder::new(sys);
     let ps = pairs(sys, first, last);
-    lensbench_core::par::map(&ps, |&(a, b)| {
-        let g = ghost_system(sys, a, b)?;
-        let intensity = match (&main, power(&g.sys)) {
-            (Ok(m), Ok(p)) => Ok(p / m),
-            (Err(e), _) => Err(format!("the original system: {e}")),
-            (_, Err(e)) => Err(e),
+    lensbench_core::par::map(&ps, |&(a, b)| survey_one(&u, a, b, &main, coat))
+        .into_iter()
+        .collect()
+}
+
+/// 組 (a, b) を、a ごとの系 ga（a で反射し、いちばん前の b まで戻る系）と b ごとの系 tb（b で反射して像面へ進む系）
+/// に区切ったもの。展開した系 (a, b) の面の並びは、ga の 0..kb と tb の at.1.. をつないだものと同じ
+struct Split<'s> {
+    ga: &'s GhostSystem,
+    /// ga での b の写しの番号（展開した系 (a, b) での b の反射の面の番号と同じ）
+    kb: usize,
+    tb: &'s GhostSystem,
+}
+
+impl Split<'_> {
+    /// 展開した系の番号 i を (ga か tb, その系での番号) に
+    fn img(&self) -> usize {
+        self.kb + self.tb.sys.image() - self.tb.at.1
+    }
+
+    /// 展開した系の近軸光線（[`System::ptrace`] と同じ値）の、展開した系の面 sg での高さ、像面での高さ、像面の前の
+    /// 傾き。ga の部分は (y1, u0) ごとに前の組の続きから追う（区切っても同じビット）
+    fn ptrace(&self, y1: f64, u0: f64, w: usize, sg: usize, c: &mut ParCache) -> [f64; 3] {
+        let (ga, tb) = (&self.ga.sys, &self.tb.sys);
+        let key = (y1.to_bits(), u0.to_bits());
+        let i = match c.runs.iter().position(|r| r.key == key) {
+            Some(i) => i,
+            None => {
+                let na = ga.surfaces.len();
+                let (mut y, mut u) = (vec![f64::NAN; na], vec![f64::NAN; na]);
+                let t0 = ga.surfaces[0].t;
+                y[0] = y1 - u0 * if t0.is_finite() { t0 } else { 0.0 };
+                u[0] = u0;
+                c.runs.push(Run {
+                    key,
+                    next: 1,
+                    st: PState {
+                        y: y1,
+                        u: u0,
+                        n: ga.n(0)[w],
+                        sgn: 1.0,
+                    },
+                    y,
+                    u,
+                });
+                c.runs.len() - 1
+            }
         };
-        Ok(GhostInfo {
-            par: paraxial(&g),
-            intensity,
+        let r = &mut c.runs[i];
+        if r.next < self.kb {
+            r.st = ga.ptrace_resume(
+                Section::Y,
+                r.next,
+                r.st,
+                w,
+                self.kb - 1,
+                true,
+                &mut r.y,
+                &mut r.u,
+            );
+            r.next = self.kb;
+        }
+        let nt = tb.surfaces.len();
+        c.yt.clear();
+        c.yt.resize(nt, f64::NAN);
+        c.ut.clear();
+        c.ut.resize(nt, f64::NAN);
+        let at = self.tb.at.1;
+        tb.ptrace_resume(
+            Section::Y,
+            at,
+            r.st,
+            w,
+            tb.image(),
+            false,
+            &mut c.yt,
+            &mut c.ut,
+        );
+        let get = |v: &[f64], vt: &[f64], i: usize| {
+            if i < self.kb {
+                v[i]
+            } else {
+                vt[i - self.kb + at]
+            }
+        };
+        let img = self.img();
+        [
+            get(&r.y, &c.yt, sg),
+            get(&r.y, &c.yt, img),
+            get(&r.u, &c.ut, img - 1),
+        ]
+    }
+
+    /// 展開した系 (a, b) の近軸の量（[`paraxial`] と同じ値: [`System::paraxial`] の求め方のうち、ゴーストの系で
+    /// 使うところ）
+    fn paraxial(&self, sys: &System, c: &mut ParCache) -> GhostParaxial {
+        let (a, b) = (self.ga.a, self.tb.b);
+        let pw = sys.primary;
+        let s = sys.stop();
+        // 展開した系の絞り: 最初に通る写し
+        let sg = if s <= a {
+            s
+        } else {
+            let at = self.tb.at.1;
+            let q = (at..self.tb.origin.len())
+                .find(|&i| self.tb.origin[i] == Some(s))
+                .expect("stop after the reflections");
+            self.kb + q - at
+        };
+        let t0 = sys.surfaces[0].t;
+        let la = self.ptrace(1.0, 0.0, pw, sg, c)[0];
+        let lb = self.ptrace(0.0, 1.0, pw, sg, c)[0];
+        let enpp = if sys.telecentric || la.abs() < 1e-300 {
+            ENPP_MAX
+        } else {
+            let e = lb / la;
+            if e.abs() >= ENPP_MAX {
+                ENPP_MAX
+            } else {
+                e
+            }
+        };
+        let (kind, val) = match sys.aperture.0 {
+            ApertureKind::FNum | ApertureKind::Pwfn => (ApertureKind::Epd, sys.paraxial().epd),
+            _ => sys.aperture,
+        };
+        let mut u_obj: Option<f64> = None;
+        let epd = match kind {
+            ApertureKind::Float => {
+                let semi = sys.surfaces[s].semi;
+                if sys.infinite() {
+                    2.0 * semi / la.abs()
+                } else {
+                    let u = semi / (lb + la * t0).abs();
+                    u_obj = Some(u);
+                    2.0 * u * (enpp + t0).abs()
+                }
+            }
+            ApertureKind::Na | ApertureKind::Cone => {
+                let n0 = sys.n(0)[pw];
+                let th = if kind == ApertureKind::Na {
+                    (val / n0).asin()
+                } else {
+                    val.to_radians()
+                };
+                let u = th.tan();
+                u_obj = Some(u);
+                2.0 * u * (enpp + t0).abs()
+            }
+            _ => val,
+        };
+        let [_, y, u] = if sys.infinite() {
+            self.ptrace(epd / 2.0, 0.0, pw, sg, c)
+        } else {
+            let u = *u_obj.get_or_insert(epd / 2.0 / (enpp + t0));
+            self.ptrace(u * t0, u, pw, sg, c)
+        };
+        let n_i = self.tb.sys.image_index(pw);
+        GhostParaxial {
+            a,
+            b,
+            marginal_y: y,
+            marginal_u: u,
+            focus: if u != 0.0 { -y / u } else { f64::INFINITY },
+            wfno: if u != 0.0 {
+                1.0 / (2.0 * n_i * u.abs())
+            } else {
+                f64::INFINITY
+            },
+        }
+    }
+}
+
+/// a ごとの近軸光線の途中（[`Split::ptrace`]）
+#[derive(Default)]
+struct ParCache {
+    runs: Vec<Run>,
+    yt: Vec<f64>,
+    ut: Vec<f64>,
+}
+
+/// 始めの (y1, u0) ごとの、ga の面 next の前までの近軸光線
+struct Run {
+    key: (u64, u64),
+    next: usize,
+    st: PState,
+    y: Vec<f64>,
+    u: Vec<f64>,
+}
+
+/// 主光線を区切って追えるか（系ごと）。視野・開口の決め方がゴーストの系ごとに変わらず、偏光の状態を面の間で
+/// 渡せること。できなければ 1 組ずつ展開した系で求める
+fn split_ok(sys: &System) -> bool {
+    use lensbench_core::system::types::FieldType;
+    let vig0 = sys
+        .vig_factors(0.0, 0.0)
+        .is_ok_and(|v| v[0] == 0.0 && v[1] == 0.0);
+    matches!(sys.field_type, FieldType::Angle | FieldType::ObjH)
+        && vig0
+        && !sys.surfaces.iter().any(|d| d.bire.is_some())
+        && !(sys.mech_clip && !sys.mechanics.is_empty())
+}
+
+/// first..=last の面の全部の組の近軸の量と強度の比
+///
+/// 組ごとに展開した系を作ると面数の 3 乗になるので、a ごとの系（a で反射し、いちばん前の b まで戻る）と
+/// b ごとの系（b で反射して像面へ進む）を 1 回ずつ作り、主光線と近軸光線を区切って追う: a ごとに往路と戻りを
+/// 1 回だけ追い、組ごとには b から像面までだけを追う。値は展開した系で求めたもの（[`survey_unfolded`]）と
+/// 丸めの差（区切りで大域の座標を通す分）まで同じ。区切れない系・組は展開した系で求める
+pub fn survey(sys: &System, first: usize, last: usize, coat: &Coatings) -> Result<Vec<GhostInfo>> {
+    let ps = pairs(sys, first, last);
+    let main = chief_power(sys, coat);
+    let u = Unfolder::new(sys);
+    if ps.is_empty() {
+        return Ok(Vec::new());
+    }
+    // GRIN などで展開できない系は最初の組の誤り（1 組ずつ求めるときと同じ）
+    u.check()?;
+    let split = split_ok(sys);
+    let aim = sys.aiming != Aiming::Off;
+    let s = sys.stop();
+    let pw = sys.primary;
+    // b ごとの系: b の次に反射する面（組の中でいちばん前の a）で作る
+    let mut bs: Vec<(usize, usize)> = Vec::new();
+    for &(a, b) in &ps {
+        match bs.last_mut() {
+            Some((bb, aa)) if *bb == b => *aa = (*aa).min(a),
+            _ => bs.push((b, a)),
+        }
+    }
+    let tbs = lensbench_core::par::map(&bs, |&(b, a)| {
+        let g = u.system(a, b).ok()?;
+        let ps = g.sys.pol_surfaces(pw, coat).ok();
+        Some((g, ps))
+    });
+    // b から像面までの追跡の準備（組ごとに使い回す）
+    let paths: Vec<Option<PolPath>> = tbs
+        .iter()
+        .map(|t| {
+            let (g, _) = t.as_ref()?;
+            g.sys.pol_path(g.at.1, g.sys.image(), pw).ok()
         })
+        .collect();
+    let tb_of = |b: usize| {
+        let i = bs.binary_search_by_key(&b, |x| x.0).ok()?;
+        let (g, ps) = tbs[i].as_ref()?;
+        Some((g, ps, paths[i].as_ref()))
+    };
+    // a ごとに: 組の b を大きい順に
+    let mut as_: Vec<(usize, Vec<usize>)> = Vec::new();
+    {
+        let mut v = ps.clone();
+        v.sort_by_key(|&(a, b)| (a, std::cmp::Reverse(b)));
+        for (a, b) in v {
+            match as_.last_mut() {
+                Some((aa, bv)) if *aa == a => bv.push(b),
+                _ => as_.push((a, vec![b])),
+            }
+        }
+    }
+    let pols = pols();
+    let rows = lensbench_core::par::map(&as_, |(a, bv)| -> Vec<Result<GhostInfo>> {
+        let a = *a;
+        let bmin = *bv.last().expect("pairs of a");
+        let ga = u.system(a, bmin).ok();
+        let ps_a = ga.as_ref().and_then(|g| g.sys.pol_surfaces(pw, coat).ok());
+        // 主光線を区切って追えるか（実光線のエイミングは絞りまでを追うので、絞りが a より後ろなら組ごとに違う）
+        let split_a = split && !(aim && s > a) && ps_a.is_some();
+        // ga での主光線の今の状態
+        let mut pre = Pre::Start;
+        let mut pcache = ParCache::default();
+        let mut out = Vec::with_capacity(bv.len());
+        for &b in bv {
+            let (Some(ga), Some((tbg, ps_b, path_b))) = (ga.as_ref(), tb_of(b)) else {
+                out.push(survey_one(&u, a, b, &main, coat));
+                continue;
+            };
+            let kb = (ga.at.0 + 1..ga.origin.len())
+                .find(|&i| ga.origin[i] == Some(b))
+                .expect("copy of b in the system of a");
+            let sp = Split { ga, kb, tb: tbg };
+            let par = sp.paraxial(sys, &mut pcache);
+            let p = match (ps_a.as_ref(), ps_b.as_ref(), path_b) {
+                (Some(ps_a), Some(ps_b), Some(path_b)) if split_a => {
+                    chief_split(&mut pre, ga, kb, tbg, ps_a, ps_b, path_b, &pols, pw)
+                }
+                _ => None,
+            };
+            out.push(match p {
+                Some(p) => Ok(GhostInfo {
+                    par,
+                    intensity: match (&main, p) {
+                        (Ok(m), Ok(p)) => Ok(p / m),
+                        (Err(e), _) => Err(format!("the original system: {e}")),
+                        (_, Err(e)) => Err(e),
+                    },
+                }),
+                None => survey_one(&u, a, b, &main, coat).map(|g| GhostInfo {
+                    par,
+                    intensity: g.intensity,
+                }),
+            });
+        }
+        out
+    });
+    // 並びを (b, a) の順に戻す（誤りは 1 組ずつ求めるときと同じく、その順で最初のもの）
+    let mut all: Vec<((usize, usize), Result<GhostInfo>)> = Vec::with_capacity(ps.len());
+    for ((a, bv), r) in as_.iter().zip(rows) {
+        all.extend(bv.iter().map(|&b| (b, *a)).zip(r));
+    }
+    all.sort_by_key(|x| x.0);
+    all.into_iter().map(|x| x.1).collect()
+}
+
+/// a ごとの系の主光線の状態（[`chief_split`]）
+enum Pre {
+    /// まだ追っていない
+    Start,
+    /// 面 next より前まで追った（vig: それまでにけられた）
+    At { next: usize, r: PolRay, vig: bool },
+    /// 往路・戻りの面で止まった（この a の残りの組も同じ面で止まる）
+    Stopped(usize),
+    /// 区切って追えない（残りの組は展開した系で）
+    Bad,
+}
+
+/// 組 (a, b) の主光線の強度を、ga の面 kb − 1 まで（前の組の続きから）と tb の b から像面までに区切って追う。
+/// None は区切って求められない（展開した系で求める）
+#[allow(clippy::too_many_arguments)]
+fn chief_split(
+    pre: &mut Pre,
+    ga: &GhostSystem,
+    kb: usize,
+    tb: &GhostSystem,
+    ps_a: &[PolSurf],
+    ps_b: &[PolSurf],
+    path_b: &PolPath,
+    pols: &[[C64; 2]],
+    pw: usize,
+) -> Option<std::result::Result<f64, String>> {
+    let (r, vig_before) = match std::mem::replace(pre, Pre::Bad) {
+        Pre::Bad => return None,
+        Pre::Stopped(j) => {
+            *pre = Pre::Stopped(j);
+            return Some(Err(stops_at(j)));
+        }
+        Pre::Start => (
+            ga.sys
+                .pol_ray_launch(FieldSel::Norm(0.0, 0.0), pw, kb - 1, pols, ps_a)
+                .ok()?,
+            false,
+        ),
+        Pre::At { next, r, vig } => (ga.sys.pol_ray_from(next, kb - 1, &r, pw, ps_a).ok()?, vig),
+    };
+    if let Some(j) = r.status.surf() {
+        *pre = Pre::Stopped(j);
+        return Some(Err(stops_at(j)));
+    }
+    if r.err.is_some() {
+        // 係数の誤りの文は展開した系の面の名前を持つので、展開した系で
+        return None;
+    }
+    let vig = vig_before || r.vig != 0;
+    let at = tb.at.1;
+    let t = tb.sys.pol_ray_along(path_b, &r, ps_b);
+    *pre = Pre::At { next: kb, r, vig };
+    if let Some(j) = t.status.surf() {
+        return Some(Err(stops_at(j - at + kb)));
+    }
+    if t.err.is_some() && !vig && t.vig == 0 {
+        return None;
+    }
+    let p = power_of(&t.e);
+    Some(if p.is_finite() {
+        Ok(p)
+    } else {
+        Err(NO_COEF.into())
     })
-    .into_iter()
-    .collect()
 }

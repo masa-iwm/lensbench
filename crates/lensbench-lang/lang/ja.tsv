@@ -903,7 +903,7 @@ line 1 must be nx ny delx dely unitflag xdec ydec	1 行目は nx ny delx dely un
 too many points {nx}×{ny} (up to 16777216)	点の数 {nx}×{ny} が多すぎます（16777216 まで）
 unit number {u}	単位の番号 {u}
 too few points ({r} / {})	点が足りません（{r} / {}）
-the chief ray stops at surface {}	主光線が面 {} で止まります
+the chief ray stops at surface {j}	主光線が面 {j} で止まります
 the polarization coefficients can't be found	偏光の係数が求められません
 the original system: {e}	元のシステム: {e}
 {cat}.AGF line {} ({what})	{cat}.AGF の {} 行目（{what}）
@@ -2977,10 +2977,12 @@ Field number of the source (from 1; all fields if omitted)	光源の視野の番
 Side of the pupil ray grid of the source for each field	視野ごとの光源の瞳の光線のグリッドの一辺
 Total source power [W] (shared equally by the source rays)	光源の全体のパワー [W]（光源の光線で等しく分ける）
 Source polarization	光源の偏光
-Ray splitting at boundaries: deterministic (follow both the reflected and the transmitted rays) or monte-carlo (choose one by the power ratio)	境界での光線の分け方: deterministic（反射と透過の両方を追う）か monte-carlo（パワーの比で一方を選ぶ）
+Ray splitting at boundaries: deterministic (follow both the reflected and the transmitted rays), monte-carlo (choose one by the power ratio) or auto (deterministic unless a sample of the source rays shows that the branches would be too many, as in systems with many surfaces)	境界での光線の分け方: deterministic（反射と透過の両方を追う）、monte-carlo（パワーの比で一方を選ぶ）か auto（光源の光線の一部を先に追い、枝が多くなりすぎる見込み（面の多いシステムなど）でなければ deterministic）
 Random seed (monte-carlo, and scatter directions)	乱数シード（monte-carlo と散乱の方向）
 Branches weaker than this fraction of their source ray are dropped (deterministic) or go to Russian roulette (monte-carlo)	元の光線に対してこの割合より弱い枝は捨てる（deterministic）かロシアンルーレットにかける（monte-carlo）
 Maximum number of events of a ray	1 本の光線のイベントの数の上限
+Maximum number of events of a ray (if omitted, 10 per face of the scene and at least 256: a ray that crosses many surfaces back and forth needs more events)	1 本の光線のイベントの数の上限（省くと場面の面 1 つあたり 10、256 以上。多くの面を行き来する光線にはイベントが多く要ります）
+Maximum number of events of a ray (if omitted, 10 per face of the scene and at least 256)	1 本の光線のイベントの数の上限（省くと場面の面 1 つあたり 10、256 以上）
 Half widths of the detector rectangle [mm] (x, y; one value for a square; the image semi-diameter if omitted)	検出器の矩形の半幅 [mm]（x、y。1 つなら正方形、省略で像面の半径）
 Pixels on a side of the detector	検出器の一辺の画素の数
 Count in the detector image only the paths with this number of reflections (one value, or the least and the most)	検出器の像にこの反射の回数の経路だけを数える（1 つか、最小と最大）
@@ -3033,6 +3035,10 @@ Rows of the path table for each angle (largest power first)	角度ごとの経�
 nsc: the image surface has no semi-diameter, so give the detector half widths (half) ({lab})	非順次: 像面にクリア半径が無いので、検出器の半幅（half）を指定してください（{lab}）
 nsc: {lab} borders a birefringent material, which the non-sequential trace doesn't handle	非順次: {lab} は複屈折材の面で、非順次の追跡では扱いません
 nsc: {pct} % of the source power stopped at the event limit (max_events) without reaching an end; the result may miss light	非順次: 光源のパワーの {pct} % が出来事の数の上限（max_events）で止まり、行き先が決まりませんでした。結果に入らない光があります
+nsc: {pct} % of the source power stopped at the event limit (max_events) without reaching an end; use split monte-carlo, a larger threshold or a larger max_events	非順次: 光源のパワーの {pct} % が出来事の数の上限（max_events）で止まり、行き先が決まりませんでした。split を monte-carlo にするか、threshold か max_events を大きくしてください
+nsc: the deterministic split would follow about {per} ray segments per source ray (about {secs} s on 4 cores), so split auto used monte-carlo; set split to deterministic to follow every branch	非順次: 決まった分岐では光源の光線 1 本あたり約 {per} 区間を追う見込み（4 コアで約 {secs} 秒）なので、split auto はモンテカルロにしました。全部の枝を追うには split を deterministic にしてください
+nsc: in a sample, the deterministic split reached the limit of {max} ray segments per source ray and can't follow every branch, so split auto used monte-carlo	非順次: 光源の一部を決まった分岐で追うと光線 1 本あたりの区間の上限 {max} に当たり、全部の枝を追い切れないので、split auto はモンテカルロにしました
+nsc: {pct} % of the source power stopped at the event limit (max_events) without reaching an end; use a larger max_events	非順次: 光源のパワーの {pct} % が出来事の数の上限（max_events）で止まり、行き先が決まりませんでした。max_events を大きくしてください
 Coating curves: reflectance, transmittance, absorption, diattenuation, phase and retardance of a surface versus angle or wavelength	コーティングの特性: 面の反射率・透過率・吸収・二色性・位相・リタデーションの入射角・波長に対する変化
 Surface (number or comment; the first surface with a coating if omitted, else the first boundary)	面（番号かコメント。省くとコーティングのある最初の面、無ければ最初の境界）
 Horizontal axis: angle (incidence angle in the medium the light comes from) or wavelength	横軸: angle（光が来る側の媒質の中の入射角）か wavelength（波長）
