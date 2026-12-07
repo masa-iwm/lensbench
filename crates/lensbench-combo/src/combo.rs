@@ -16,6 +16,7 @@ use lensbench_project::edit_ops::{BlockRef, Ref, StopOp, SurfaceOp};
 pub use layout_json::pts;
 pub use layout_json::{block_after, block_back_spans, block_spans, spans_in};
 mod ap_shape;
+pub mod aperture;
 mod bs;
 pub mod custom_lens;
 mod detector;
@@ -548,9 +549,8 @@ impl Pick {
                 p.bs_mut().glass = "N-BK7".into();
             }
             ElemKind::Aperture => {
-                p.semi = 5.0;
                 p.air = 10.0;
-                p.ap_mut();
+                aperture::new_aperture(&mut p);
             }
             _ => {}
         }
@@ -592,39 +592,6 @@ impl Pick {
         }
     }
 
-    /// 開口・遮蔽の面の開口（project の SurfAperture）
-    fn aperture(&self) -> Value {
-        let [dx, dy] = self.decenter;
-        match self.ap().shape {
-            ApShape::Circle => json!({
-                "type": "circular", "min": self.ap().min.max(0.0), "max": self.semi, "dx": dx, "dy": dy,
-            }),
-            ApShape::Rect => json!({
-                "type": "rect", "hx": self.ap().half[0], "hy": self.ap().half[1], "dx": dx, "dy": dy,
-            }),
-            ApShape::Ellipse => json!({
-                "type": "ellipse", "hx": self.ap().half[0], "hy": self.ap().half[1], "dx": dx, "dy": dy,
-            }),
-            ApShape::Obscuration => json!({
-                "type": "obscuration", "min": self.ap().min.max(0.0), "max": self.semi, "dx": dx, "dy": dy,
-            }),
-            ApShape::Spider => json!({
-                "type": "spider", "width": self.ap().spider_width.max(0.0), "arms": self.ap().spider_arms.max(1),
-                "dx": dx, "dy": dy,
-            }),
-        }
-    }
-
-    /// 開口・遮蔽の、図の縦の広がり（光軸から）。外の縁
-    pub fn ap_extent(&self) -> f64 {
-        let h = match self.ap().shape {
-            ApShape::Rect | ApShape::Ellipse => self.ap().half[0].hypot(self.ap().half[1]),
-            // スパイダーの腕は無限に伸びるので、図では半径（semi）まで
-            ApShape::Circle | ApShape::Obscuration | ApShape::Spider => self.semi,
-        };
-        h + self.decenter[0].hypot(self.decenter[1])
-    }
-
     fn place(&self, b: &mut Value) {
         if self.decenter != [0.0; 2] {
             b["decenter"] = json!(self.decenter);
@@ -645,7 +612,9 @@ impl Pick {
     /// ブロック（id 付き）
     pub fn block(&self, id: &str) -> Value {
         let mut b = match self.kind {
-            ElemKind::Raw | ElemKind::Stop => return self.raw_block(id),
+            ElemKind::Raw => return self.raw_block(id),
+            // ブロックを持つ種類（ON/OFF などの要素の値は後で足す。raw::holds_block）
+            ElemKind::Stop | ElemKind::Aperture => self.raw_block(id),
             // lensbench 形式のカタログの玉（ユーザーカタログの項目）
             ElemKind::Catalog if !self.path.is_empty() => json!({
                 "type": "user", "id": id, "catalog": self.path, "item": self.part,
@@ -736,10 +705,6 @@ impl Pick {
                     "conic": self.mirror().conic, "tilt": [self.tilt[0], self.tilt[1]], "semi": self.semi,
                 }),
             },
-            ElemKind::Aperture => json!({
-                "type": "surfaces", "id": id,
-                "surfaces": [{ "t": 0.0, "semi": self.ap_extent(), "aperture": self.aperture() }],
-            }),
             ElemKind::Splitter => self.splitter_block(id),
         };
         if self.kind == ElemKind::Mirror {

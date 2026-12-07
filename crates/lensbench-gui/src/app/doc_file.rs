@@ -160,24 +160,25 @@ mod tests {
         {
             // 形ごとに使う欄だけ変える（ほかの形の欄はブロックに書かない）
             let mut p = Pick::new(ElemKind::Aperture);
-            p.ap_mut().shape = ap;
+            let mut a = combo::ApData {
+                shape: ap,
+                ..combo::ApData::DEFAULT
+            };
+            let mut semi = 0.0;
             match ap {
-                ApShape::Circle | ApShape::Obscuration => {
-                    (p.semi, p.ap_mut().min) = (3.0 + i as f64, 1.0)
-                }
-                ApShape::Rect | ApShape::Ellipse => p.ap_mut().half = [2.0 + i as f64, 1.5],
-                ApShape::Spider => {
-                    (p.semi, p.ap_mut().spider_width, p.ap_mut().spider_arms) = (6.0, 0.4, 3)
-                }
+                ApShape::Circle | ApShape::Obscuration => (semi, a.min) = (3.0 + i as f64, 1.0),
+                ApShape::Rect | ApShape::Ellipse => a.half = [2.0 + i as f64, 1.5],
+                ApShape::Spider => (semi, a.spider_width, a.spider_arms) = (6.0, 0.4, 3),
             }
-            p.decenter = [0.5, -0.25];
+            p.set_ap(a, semi, [0.5, -0.25]);
             p.air = 2.0;
             picks.push(p);
         }
         // OFF の開口（詰める・空気で残す）
         for off_air in [false, true] {
             let mut p = Pick::new(ElemKind::Aperture);
-            (p.on, p.off_air, p.decenter) = (false, off_air, [0.3, 0.0]);
+            (p.on, p.off_air) = (false, off_air);
+            p.set_ap(p.ap(), p.ap_semi(), [0.3, 0.0]);
             picks.push(p);
         }
         let mut cat = Pick::new(ElemKind::Mirror);

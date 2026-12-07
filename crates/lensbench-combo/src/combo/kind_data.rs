@@ -2,9 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{ApData, Bs, CustomLens, MirrorData, Pick, ZmxSrc};
+use super::{Bs, CustomLens, MirrorData, Pick, ZmxSrc};
 
-/// 要素の種類だけが持つ欄（[`Pick::data`]）。書き出すと `data` の下の種類の鍵（`custom`・`mirror`・`bs`・`ap`・`zmx`）
+/// 要素の種類だけが持つ欄（[`Pick::data`]）。書き出すと `data` の下の種類の鍵（`custom`・`mirror`・`bs`・`zmx`）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KindData {
@@ -14,8 +14,6 @@ pub enum KindData {
     Mirror(MirrorData),
     /// ビームスプリッター
     Bs(Bs),
-    /// 開口・遮蔽
-    Ap(ApData),
     /// .zmx の玉・取り込み
     Zmx(ZmxSrc),
 }
@@ -67,15 +65,6 @@ kind_access!(
     "鏡"
 );
 kind_access!(bs, bs_mut, Bs, Bs, Bs::DEFAULT, Bs::DEFAULT, "BS");
-kind_access!(
-    ap,
-    ap_mut,
-    Ap,
-    ApData,
-    ApData::DEFAULT,
-    ApData::DEFAULT,
-    "開口"
-);
 kind_access!(
     zmx,
     zmx_mut,

@@ -298,12 +298,14 @@ impl View {
         if self.fixed || (d == 0.0 && a == 0.0) {
             return;
         }
-        // 開口・遮蔽の偏心は面の開口の値（状態ごとには変えない）
-        let (dec, tilt) = if p.kind == ElemKind::Aperture {
-            (&mut p.decenter, &mut p.tilt)
-        } else {
-            p.place_mut(st)
-        };
+        // 開口・遮蔽の偏心は面の開口の値（状態ごとには変えない。傾きは無い）
+        if p.kind == ElemKind::Aperture {
+            let mut dec = p.ap_dec();
+            dec[self.vert()] += d;
+            p.set_ap(p.ap(), p.ap_semi(), dec);
+            return;
+        }
+        let (dec, tilt) = p.place_mut(st);
         if a != 0.0 {
             if self.xz {
                 tilt[1] -= a;
@@ -1335,61 +1337,7 @@ fn kind_fields(
             ));
         }
         ElemKind::Stop => raw::block_num(ui, tr("Semi-diameter"), p, "semi", " mm", 0.001),
-        ElemKind::Aperture => {
-            egui::ComboBox::from_id_salt(("ap_shape", k))
-                .selected_text(p.ap_mut().shape.label())
-                .show_ui(ui, |ui| {
-                    for a in [
-                        ApShape::Circle,
-                        ApShape::Rect,
-                        ApShape::Ellipse,
-                        ApShape::Obscuration,
-                        ApShape::Spider,
-                    ] {
-                        ui.selectable_value(&mut p.ap_mut().shape, a, a.label());
-                    }
-                })
-                .response
-                .accessible_name(tr("Aperture shape"));
-            match p.ap_mut().shape {
-                ApShape::Circle | ApShape::Obscuration => {
-                    num_in(ui, tr("Inner radius"), &mut p.ap_mut().min, " mm", 0.0);
-                    num_in(ui, tr("Outer radius"), &mut p.semi, " mm", 0.001);
-                }
-                ApShape::Rect | ApShape::Ellipse => {
-                    num_in(
-                        ui,
-                        tr("Half width x"),
-                        &mut p.ap_mut().half[0],
-                        " mm",
-                        0.001,
-                    );
-                    num_in(
-                        ui,
-                        tr("Half width y"),
-                        &mut p.ap_mut().half[1],
-                        " mm",
-                        0.001,
-                    );
-                }
-                ApShape::Spider => {
-                    num_in(
-                        ui,
-                        tr("Arm width (full)"),
-                        &mut p.ap_mut().spider_width,
-                        " mm",
-                        0.0,
-                    );
-                    let mut n = p.ap_mut().spider_arms as f64;
-                    num(ui, tr("Number of arms"), &mut n, "");
-                    p.ap_mut().spider_arms = n.round().clamp(1.0, 360.0) as u32;
-                    // 腕は無限に伸びる。図ではこの半径まで描く
-                    num_in(ui, tr("Drawn radius"), &mut p.semi, " mm", 0.001);
-                }
-            }
-            num(ui, tr("Decenter x"), &mut p.decenter[0], " mm");
-            num(ui, tr("Decenter y"), &mut p.decenter[1], " mm");
-        }
+        ElemKind::Aperture => raw::ap_fields(ui, p, k),
         ElemKind::Splitter => {
             let was = p.bs_mut().form;
             egui::ComboBox::from_id_salt(("bs_form", k))

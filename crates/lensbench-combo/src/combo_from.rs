@@ -9,8 +9,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use crate::combo::{
-    ApShape, Combo, ElemKind, GroupDef, MechPick, Pick, SurfEdit, SurfKind, SurfRow, ZGroup,
-    SURF_MORE,
+    Combo, ElemKind, GroupDef, MechPick, Pick, SurfEdit, SurfKind, SurfRow, ZGroup, SURF_MORE,
 };
 use crate::sysset::{Aiming, ApertureKind, FieldPt, FieldSolve, SolveCond, WavePt};
 use lensbench_project::edit_ops::SurfaceOp;
@@ -702,7 +701,9 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
             p.id = s(&b["id"]);
             return Ok(p);
         }
-        Some("surfaces") if aperture_of(b).is_some() => aperture_of(b).unwrap_or_default(),
+        Some("surfaces") if crate::combo::aperture::is_aperture_block(b) => {
+            Pick::held(ElemKind::Aperture, b)
+        }
         Some("surfaces") => {
             let mut p = Pick::new(ElemKind::Surfaces);
             p.surfs = b["surfaces"]
@@ -1342,52 +1343,4 @@ pub fn absolute(p: &Path) -> PathBuf {
         return p.to_path_buf();
     }
     std::env::current_dir().map_or_else(|_| p.to_path_buf(), |d| d.join(p))
-}
-
-/// 開口・遮蔽の要素が書くブロック（厚さ 0 の面 1 つに開口だけ、[`Pick::block`]）なら、その要素
-fn aperture_of(b: &Value) -> Option<Pick> {
-    let [sf] = b["surfaces"].as_array()?.as_slice() else {
-        return None;
-    };
-    let o = sf.as_object()?;
-    if o.keys()
-        .any(|k| !matches!(k.as_str(), "t" | "semi" | "aperture"))
-        || f(&sf["t"], 0.0) != 0.0
-    {
-        return None;
-    }
-    let a = &sf["aperture"];
-    let mut p = Pick::new(ElemKind::Aperture);
-    p.decenter = [f(&a["dx"], 0.0), f(&a["dy"], 0.0)];
-    let off = p.decenter[0].hypot(p.decenter[1]);
-    match a["type"].as_str()? {
-        "circular" | "obscuration" => {
-            p.ap_mut().shape = if a["type"] == "circular" {
-                ApShape::Circle
-            } else {
-                ApShape::Obscuration
-            };
-            p.ap_mut().min = f(&a["min"], 0.0);
-            p.semi = f(&a["max"], 0.0);
-        }
-        "rect" | "ellipse" => {
-            p.ap_mut().shape = if a["type"] == "rect" {
-                ApShape::Rect
-            } else {
-                ApShape::Ellipse
-            };
-            p.ap_mut().half = [f(&a["hx"], 0.0), f(&a["hy"], 0.0)];
-        }
-        "spider" => {
-            p.ap_mut().shape = ApShape::Spider;
-            p.ap_mut().spider_width = f(&a["width"], 0.0);
-            p.ap_mut().spider_arms = a["arms"].as_u64().unwrap_or(1) as u32;
-            p.semi = f(&sf["semi"], 0.0) - off;
-        }
-        _ => return None,
-    }
-    // 書いたブロックと同じでなければ（手で書いた面など）面の並びのまま
-    let mut q = p.clone();
-    q.id = s(&b["id"]);
-    (q.block(&q.id.clone())["surfaces"] == b["surfaces"]).then_some(p)
 }

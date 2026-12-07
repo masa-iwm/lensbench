@@ -15,6 +15,55 @@ pub(super) fn block_num(ui: &mut Ui, label: &str, p: &mut Pick, key: &str, unit:
     }
 }
 
+/// 開口・遮蔽の欄: 形・寸法・偏心をブロックの面の開口へ書く（変えたときだけ）
+pub(super) fn ap_fields(ui: &mut Ui, p: &mut Pick, k: usize) {
+    use super::{num, num_in, ApShape};
+    let (ap0, semi0, dec0) = (p.ap(), p.ap_semi(), p.ap_dec());
+    let (mut ap, mut semi, mut dec) = (ap0, semi0, dec0);
+    egui::ComboBox::from_id_salt(("ap_shape", k))
+        .selected_text(ap.shape.label())
+        .show_ui(ui, |ui| {
+            for a in [
+                ApShape::Circle,
+                ApShape::Rect,
+                ApShape::Ellipse,
+                ApShape::Obscuration,
+                ApShape::Spider,
+            ] {
+                ui.selectable_value(&mut ap.shape, a, a.label());
+            }
+        })
+        .response
+        .accessible_name(tr("Aperture shape"));
+    match ap.shape {
+        ApShape::Circle | ApShape::Obscuration => {
+            num_in(ui, tr("Inner radius"), &mut ap.min, " mm", 0.0);
+            num_in(ui, tr("Outer radius"), &mut semi, " mm", 0.001);
+        }
+        ApShape::Rect | ApShape::Ellipse => {
+            num_in(ui, tr("Half width x"), &mut ap.half[0], " mm", 0.001);
+            num_in(ui, tr("Half width y"), &mut ap.half[1], " mm", 0.001);
+        }
+        ApShape::Spider => {
+            num_in(ui, tr("Arm width (full)"), &mut ap.spider_width, " mm", 0.0);
+            let mut n = ap.spider_arms as f64;
+            num(ui, tr("Number of arms"), &mut n, "");
+            ap.spider_arms = n.round().clamp(1.0, 360.0) as u32;
+            // 腕は無限に伸びる。図ではこの半径まで描く
+            num_in(ui, tr("Drawn radius"), &mut semi, " mm", 0.001);
+        }
+    }
+    num(ui, tr("Decenter x"), &mut dec[0], " mm");
+    num(ui, tr("Decenter y"), &mut dec[1], " mm");
+    // 形を変えたら、円・遮蔽・スパイダーの径は前の外の縁から
+    if ap.shape != ap0.shape && semi <= 0.0 {
+        semi = p.ap_extent().max(1.0);
+    }
+    if (ap, semi, dec) != (ap0, semi0, dec0) {
+        p.set_ap(ap, semi, dec);
+    }
+}
+
 /// そのまま持つブロックの欄: JSON を書き換える（読めない JSON は当てずに印を出す）
 pub(super) fn raw_fields(ui: &mut Ui, p: &mut Pick, k: usize) {
     let id = ui.scope_id().with(("raw", k));

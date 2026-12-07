@@ -749,3 +749,38 @@ fn the_stop_element_holds_its_block() {
     assert_eq!(back.picks[0].extra, json!({ "type": "stop", "semi": 4.5 }));
     assert_eq!(back.project(), v);
 }
+
+#[test]
+fn the_aperture_element_holds_its_block() {
+    use lensbench_combo::combo::{ApData, ApShape, Pick};
+    let mut c = Combo::default();
+    c.insert_plane(0);
+    let mut a = Pick::new(ElemKind::Aperture);
+    let ap = ApData {
+        shape: ApShape::Rect,
+        half: [3.0, 1.5],
+        ..ApData::DEFAULT
+    };
+    a.set_ap(ap, 1.0, [0.5, -0.25]);
+    a.on = false;
+    c.picks.insert(0, a);
+    let v = c.project();
+    let b = v["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["surfaces"][0]["aperture"]["type"] == "rect")
+        .unwrap()
+        .clone();
+    assert_eq!(b["surfaces"][0]["aperture"]["hx"], json!(3.0), "{b}");
+    assert_eq!(b["surfaces"][0]["aperture"]["dx"], json!(0.5), "{b}");
+    assert_eq!(b["on"], json!(false), "{b}");
+    let back = Combo::from_project(&v, Path::new("/")).unwrap();
+    let p = &back.picks[0];
+    assert_eq!(p.kind, ElemKind::Aperture);
+    assert!(!p.on);
+    assert_eq!(p.ap().shape, ApShape::Rect);
+    assert_eq!(p.ap_dec(), [0.5, -0.25]);
+    assert!(p.extra.get("on").is_none(), "{}", p.extra);
+    assert_eq!(back.project(), v);
+}

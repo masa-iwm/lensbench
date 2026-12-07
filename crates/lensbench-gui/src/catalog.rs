@@ -734,8 +734,8 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
         [p.tilt[0], p.tilt[1]]
     };
     let tilt = a[0].abs().max(a[1].abs()).min(89.0).to_radians();
-    let half = if p.semi.is_finite() {
-        p.semi.max(0.0)
+    let half = if p.drawn_semi().is_finite() {
+        p.drawn_semi().max(0.0)
     } else {
         0.0
     };

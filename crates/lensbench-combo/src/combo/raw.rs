@@ -9,7 +9,7 @@ use crate::i18n::trf;
 /// ブロックの JSON をそのまま [`Pick::extra`] に持つ種類（文書モデル 3 段目で移した種類。欄はブロックの項目を
 /// 直接書き、組合せの欄から書き直さない）
 pub fn holds_block(kind: ElemKind) -> bool {
-    matches!(kind, ElemKind::Raw | ElemKind::Stop)
+    matches!(kind, ElemKind::Raw | ElemKind::Stop | ElemKind::Aperture)
 }
 
 impl Pick {
@@ -23,6 +23,11 @@ impl Pick {
         let mut extra = block.clone();
         if let Some(o) = extra.as_object_mut() {
             o.remove("id");
+            // ON/OFF は要素の値（on・off_air。状態ごとの ON/OFF と同じ所）
+            if kind.has_on() {
+                o.remove("on");
+                o.remove("off");
+            }
         }
         Pick {
             extra,
@@ -45,10 +50,10 @@ impl Pick {
 
     /// 図に描く半径（ブロックを持つ種類はブロックの semi）
     pub fn drawn_semi(&self) -> f64 {
-        if holds_block(self.kind) && self.kind != ElemKind::Raw {
-            self.num("semi")
-        } else {
-            self.semi
+        match self.kind {
+            ElemKind::Aperture => self.ap_semi(),
+            ElemKind::Stop => self.num("semi"),
+            _ => self.semi,
         }
     }
 

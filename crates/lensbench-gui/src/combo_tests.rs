@@ -592,10 +592,12 @@ fn aperture_block_builds() {
         (ApShape::Spider, 0.0),
     ] {
         let mut a = Pick::new(ElemKind::Aperture);
-        a.ap_mut().shape = shape;
-        a.semi = 1.0;
-        a.ap_mut().half = [3.0, 1.5];
-        a.decenter[1] = dy;
+        let ap = ApData {
+            shape,
+            half: [3.0, 1.5],
+            ..ApData::DEFAULT
+        };
+        a.set_ap(ap, 1.0, [0.0, dy]);
         a.air = 5.0;
         c.picks.push(a);
     }
