@@ -8,6 +8,16 @@ use crate::tol::{aim_scale, AIM_FAIL, AIM_LINE_MIN, AIM_STEP, AIM_TOL};
 const LONE_MAX: usize = 16;
 /// 縁を広げても解けない光線が残る束で、絞りの円の格子の解から継続法で解く光線の本数の上限（束ごと）
 const SEED_TRIES: usize = 32;
+/// 縁を広げるときの光線の間隔に数えない近さ（正規化した瞳座標。ずらした線の点などで丸めの差だけ違う同じ点が
+/// 束に入ると、最近接の間隔がほぼ 0 になり、隣り合う光線が見つからずに縁が広がらなかった）
+const DUP_GAP: f64 = 1e-9;
+/// 解けなかった光線の初期値に使う、瞳の細かい正方格子の一辺の点数（[`System::aim_dense`]）
+const DENSE_GRID: usize = 65;
+/// 細かい格子の解けた点を初期値に使う距離の上限（格子の間隔に対して）
+const DENSE_REACH: f64 = 1.5;
+/// 縁を広げる継続法の刻みの下限（隣から光線までを 1 として。届かない光線に長くかけない。解ける光線はほとんど
+/// 1/64 より粗い刻みで解ける）
+const FRONT_DT_MIN: f64 = 1.0 / 128.0;
 /// 種からの継続法の刻みの下限（種から光線までを 1 として。届かない光線に長くかけない）
 const SEED_DT_MIN: f64 = 1.0 / 128.0;
 
@@ -22,6 +32,28 @@ pub(super) struct AimSeeds {
     grid: NearGrid,
     /// solved の q
     qs: Vec<[f64; 2]>,
+    /// 細かい格子の解（[`System::aim_dense`]。初めに要ったときに作る。系のしまい場所と一緒に消える）
+    dense: std::sync::OnceLock<Option<AimDense>>,
+}
+
+/// 瞳の細かい正方格子の光線の解（束によらない、解けなかった光線の初期値。束に解けた隣が無い光線（瞳の帯だけの
+/// 束など）も、束の中身によらずに解ける）
+#[derive(Debug)]
+pub(super) struct AimDense {
+    qs: Vec<[f64; 2]>,
+    vs: Vec<[f64; 2]>,
+    grid: NearGrid,
+}
+
+/// [`System::aim_with`] の初期値の使い方
+#[derive(Clone, Copy, PartialEq)]
+enum AimUse {
+    /// 当てはめを使わない（当てはめの格子の光線を解くとき）
+    NoFit,
+    /// 当てはめを使い、細かい格子は使わない（細かい格子の光線を解くとき）
+    Fit,
+    /// 当てはめと、解けなかった光線に細かい格子の解も
+    Dense,
 }
 
 /// 当てはめのしまい場所の鍵（物体の向き・点のビット）
@@ -208,7 +240,7 @@ impl System {
         fail: &mut [bool],
         w: usize,
     ) {
-        self.aim_with(spec, px, py, ex, ey, fail, w, true)
+        self.aim_with(spec, px, py, ex, ey, fail, w, AimUse::Dense)
     }
 
     /// 物体 spec・波長 w の、絞りの円の格子の光線の解と、それから作る q → v の当てはめ（系に持つ）。格子の光線は
@@ -225,7 +257,16 @@ impl System {
         let mut ex: Vec<f64> = qx.iter().map(|v| v * epd / 2.0).collect();
         let mut ey: Vec<f64> = qy.iter().map(|v| v * epd / 2.0).collect();
         let mut fail = vec![false; pts.len()];
-        self.aim_with(spec, &qx, &qy, &mut ex, &mut ey, &mut fail, w, false);
+        self.aim_with(
+            spec,
+            &qx,
+            &qy,
+            &mut ex,
+            &mut ey,
+            &mut fail,
+            w,
+            AimUse::NoFit,
+        );
         let v: Vec<_> = (0..pts.len())
             .map(|i| (!fail[i] && ex[i].is_finite() && ey[i].is_finite()).then_some([ex[i], ey[i]]))
             .collect();
@@ -242,12 +283,44 @@ impl System {
             solved,
             grid,
             qs,
+            dense: std::sync::OnceLock::new(),
         });
         self.cache.aim_fits.lock_ok().insert(key, f.clone());
         f
     }
 
-    /// [`Self::aim`] の本体。use_fit が偽なら当てはめを使わない（当てはめの格子の光線を解くとき）
+    /// 物体 spec・波長 w の、瞳の細かい正方格子（DENSE_GRID 点四方の円の中）の光線の解（[`Self::aim_with`] で、
+    /// 当てはめの初期値・縁を広げる解き直しも含む）。系に持つ
+    fn aim_dense<'a>(&self, spec: ObjSpec, w: usize, sd: &'a AimSeeds) -> Option<&'a AimDense> {
+        sd.dense
+            .get_or_init(|| {
+                let m = DENSE_GRID;
+                let node = |i: usize| -1.0 + 2.0 * i as f64 / (m - 1) as f64;
+                let pts: Vec<[f64; 2]> = (0..m)
+                    .flat_map(|j| (0..m).map(move |i| [node(i), node(j)]))
+                    .filter(|p| p[0].hypot(p[1]) <= 1.0 + 1e-9)
+                    .collect();
+                let (qx, qy): (Vec<f64>, Vec<f64>) = pts.iter().map(|p| (p[0], p[1])).unzip();
+                let epd = self.paraxial().epd;
+                let mut ex: Vec<f64> = qx.iter().map(|v| v * epd / 2.0).collect();
+                let mut ey: Vec<f64> = qy.iter().map(|v| v * epd / 2.0).collect();
+                let mut fail = vec![false; pts.len()];
+                self.aim_with(spec, &qx, &qy, &mut ex, &mut ey, &mut fail, w, AimUse::Fit);
+                let ok: Vec<usize> = (0..pts.len())
+                    .filter(|&i| !fail[i] && ex[i].is_finite() && ey[i].is_finite())
+                    .collect();
+                if ok.is_empty() {
+                    return None;
+                }
+                let qs: Vec<[f64; 2]> = ok.iter().map(|&i| pts[i]).collect();
+                let vs: Vec<[f64; 2]> = ok.iter().map(|&i| [ex[i], ey[i]]).collect();
+                let grid = NearGrid::new(&qs, &(0..qs.len()).collect::<Vec<_>>());
+                Some(AimDense { qs, vs, grid })
+            })
+            .as_ref()
+    }
+
+    /// [`Self::aim`] の本体。how は初期値の使い方
     #[allow(clippy::too_many_arguments)]
     fn aim_with(
         &self,
@@ -258,8 +331,9 @@ impl System {
         ey: &mut [f64],
         fail: &mut [bool],
         w: usize,
-        use_fit: bool,
+        how: AimUse,
     ) {
+        let use_fit = how != AimUse::NoFit;
         let (rx, ry) = self.stop_radius();
         let s = self.stop();
         let fr = self.frames();
@@ -377,6 +451,32 @@ impl System {
                 })
         };
         let mut out = solve(n, &init);
+        // 解けなかった光線は、細かい格子の解けた光線のうち DENSE_REACH 区間以内で最も近いものを初期値に
+        // ニュートン法で解き直す（束によらない初期値。瞳の帯だけの束などで、束の中に解けた隣が無い光線）
+        if how == AimUse::Dense && out.iter().any(|o| o.1 || o.2) {
+            let sd = seeds();
+            if let Some(d) = sd.as_deref().and_then(|sd| self.aim_dense(spec, w, sd)) {
+                let hd = 2.0 / (DENSE_GRID - 1) as f64;
+                let redo: Vec<(usize, [f64; 2])> = (0..n)
+                    .filter(|&i| out[i].1 || out[i].2)
+                    .filter_map(|i| {
+                        d.grid
+                            .nearest(&d.qs, [px[i], py[i]], None)
+                            .filter(|&(_, dd)| dd <= DENSE_REACH * hd)
+                            .map(|(k, _)| (i, d.vs[k]))
+                    })
+                    .collect();
+                let re = solve(redo.len(), &|k| {
+                    let (i, v) = redo[k];
+                    AimStart::new(tgt([px[i], py[i]]), v, None, v)
+                });
+                for (&(i, _), r) in redo.iter().zip(re) {
+                    if !r.1 && !r.2 {
+                        out[i] = r;
+                    }
+                }
+            }
+        }
         // 近軸の初期値で解けなかった光線は、当てはめの初期値から解き直す
         if n < AIM_FIT_MIN && out.iter().any(|o| o.1 || o.2) {
             if let Some(f) = seeds().as_ref().and_then(|s| s.fit.as_ref()) {
@@ -436,6 +536,9 @@ impl System {
         // 集合なので、毎回並べ直しても同じ順。以前は縁が尽きるたびに種の格子を作り直して全部の候補の最近接を引き、
         // 並べ直していて、焦点の掃引のエイミングの半分近くの時間だった）
         let seed_order = std::cell::OnceCell::new();
+        // 束の中で、継続法が失敗した種（同じ種の隣の候補はたいてい同じ届かない所にあるので、ほかの種の候補へ進む。
+        // 以前は枠の全部を 1 つの種のすぐ隣の届かない光線に使い切り、束の光線が 1 本も解けなかった）
+        let seed_dead = std::cell::RefCell::new(std::collections::HashSet::new());
         let seed_try = |cands: &mut dyn Iterator<Item = usize>,
                         alive: &dyn Fn(usize) -> bool,
                         left: &mut usize|
@@ -457,7 +560,7 @@ impl System {
                 order
             });
             for &(_, i, k) in order {
-                if !alive(i) {
+                if !alive(i) || seed_dead.borrow().contains(&k) {
                     continue;
                 }
                 if *left == 0 {
@@ -468,6 +571,7 @@ impl System {
                 *left -= 1;
                 let key = ((aim_key(spec), w), px[i].to_bits(), py[i].to_bits());
                 if self.cache.aim_seed_fail.lock_ok().contains(&key) {
+                    seed_dead.borrow_mut().insert(k);
                     continue;
                 }
                 let (p, v) = sd.solved[k];
@@ -483,6 +587,7 @@ impl System {
                     Some(r) => return Some((i, r)),
                     None => {
                         self.cache.aim_seed_fail.lock_ok().insert(key);
+                        seed_dead.borrow_mut().insert(k);
                     }
                 }
             }
@@ -502,7 +607,10 @@ impl System {
             let pts: Vec<[f64; 2]> = (0..n).map(|i| [px[i], py[i]]).collect();
             let all = NearGrid::new(&pts, &(0..n).collect::<Vec<_>>());
             // 光線ごとの最近接の（別の）光線までの距離（解けた・解けなかった光線とも。1 本だけなら 0）
-            let gap_one = |i: usize| all.nearest(&pts, pts[i], Some(i)).map_or(0.0, |x| x.1);
+            let gap_one = |i: usize| {
+                all.nearest_beyond(&pts, pts[i], Some(i), DUP_GAP)
+                    .map_or(0.0, |x| x.1)
+            };
             let gap: Vec<f64> = if n >= PAR_MIN_RAYS && !crate::par::sequential() {
                 (0..n)
                     .into_par_iter()
@@ -540,12 +648,15 @@ impl System {
                 state[i] = 0;
             }
             let bad_grid = GapGrids::new(&pts, &bad, &gap);
+            // 縁として失敗した光線の、そのときの隣までの距離（隣が半分より近くなったらニュートン法だけで試し直す）
+            let mut tried = vec![f64::INFINITY; n];
             let mut cand = bad;
             loop {
                 let front: Vec<(usize, usize)> = cand
                     .iter()
                     .filter_map(|&i| match cur[i] {
                         Some((j, _)) if state[i] == 0 => Some((i, j)),
+                        Some((j, d)) if state[i] == 2 && d < 0.5 * tried[i] => Some((i, j)),
                         _ => None,
                     })
                     .collect();
@@ -561,13 +672,17 @@ impl System {
                     if !f && !miss {
                         return Some(v);
                     }
-                    self.aim_follow(
+                    if state[i] == 2 {
+                        return None;
+                    }
+                    self.aim_follow_to(
                         spec,
                         w,
                         out[j].0,
                         tgt([px[j], py[j]]),
                         tgt([px[i], py[i]]),
                         1.0 / 8.0,
+                        FRONT_DT_MIN,
                     )
                 };
                 // 光線ごとに独立なので結果はスレッド数によらず同じビット
@@ -582,8 +697,9 @@ impl System {
                 };
                 let mut new = Vec::new();
                 for (&(i, _), r) in front.iter().zip(re) {
-                    // 失敗した縁の光線はもう試さない（次の縁は新しく解けた光線の隣）
+                    // 失敗した縁の光線は、隣が半分より近くなるまで試さない（次の縁は新しく解けた光線の隣）
                     state[i] = 2;
+                    tried[i] = cur[i].map_or(f64::INFINITY, |c| c.1);
                     if let Some(v) = r {
                         out[i] = (v, false, false);
                         state[i] = 1;
@@ -609,7 +725,7 @@ impl System {
                 let mut next = Vec::new();
                 for &g in &new {
                     bad_grid.within_reach(&pts, &gap, pts[g], gap[g], |i, d| {
-                        if state[i] != 0 {
+                        if state[i] == 1 {
                             return;
                         }
                         let better = match cur[i] {

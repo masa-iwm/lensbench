@@ -205,3 +205,67 @@ fn passing_rays_do_not_depend_on_the_bundle() {
         assert!(d * 100 <= n, "束 {c} 本ずつ: {d} / {n}");
     }
 }
+
+/// 瞳の帯だけの束も、瞳の全体と一緒に追うときと同じに解ける。視野 (10°, 78°) の瞳の下側の、全反射の始まる縁に
+/// 近い帯（瞳が切れた系の MTF が線ごとに直接追跡する点）を、線に沿う細かい点と、丸めの差だけ違う同じ点を混ぜて
+/// 追う。前は束に解けた隣が無く、種から解く枠を 1 つの種のすぐ隣の届かない点に使い切り、重なった点で隣の間隔が
+/// ほぼ 0 になって縁も広がらず、帯の点がほとんど全部落ちていた
+#[test]
+fn a_pupil_band_is_aimed_like_the_whole_pupil() {
+    let s = zmx::load_with(
+        &dir().join("system.zmx"),
+        &LoadOptions {
+            cfg: 1,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let (mut bx, mut by) = (vec![], vec![]);
+    for iy in 0..12 {
+        let y = -0.54 + 0.01 * iy as f64;
+        for ix in 0..300 {
+            let x = -0.9 + 1.8 * ix as f64 / 299.0;
+            if x * x + y * y <= 1.0 {
+                bx.push(x);
+                by.push(y);
+                bx.push(x + 1e-17);
+                by.push(y);
+            }
+        }
+    }
+    let nb = bx.len();
+    let (mut px, mut py) = (bx.clone(), by.clone());
+    let ng = 160;
+    for iy in 0..ng {
+        for ix in 0..ng {
+            let x = -1.0 + (ix as f64 + 0.5) * 2.0 / ng as f64;
+            let y = -1.0 + (iy as f64 + 0.5) * 2.0 / ng as f64;
+            if x * x + y * y <= 1.0 {
+                px.push(x);
+                py.push(y);
+            }
+        }
+    }
+    let trace = |a: &[f64], b: &[f64]| {
+        s.try_trace(FieldSel::Index(3), a, b, Some(0), None, false)
+            .unwrap()
+    };
+    let band = trace(&bx, &by);
+    let whole = trace(&px, &py);
+    let ok_b: Vec<bool> = band.rays.iter().map(|r| r.status.is_ok()).collect();
+    let ok_w: Vec<bool> = whole.rays[..nb].iter().map(|r| r.status.is_ok()).collect();
+    let (gb, gw) = (
+        ok_b.iter().filter(|&&v| v).count(),
+        ok_w.iter().filter(|&&v| v).count(),
+    );
+    let d = ok_b.iter().zip(&ok_w).filter(|(a, b)| a != b).count();
+    println!("帯だけ {gb}、全体と一緒 {gw}、入れ替わる光線 {d} / {nb}");
+    assert!(gw * 2 > nb, "{gw} / {nb}");
+    assert!(d * 50 <= nb, "{d} / {nb}");
+    for k in (0..nb).filter(|&k| ok_b[k] && ok_w[k]) {
+        for j in 0..3 {
+            let (a, b) = (band.rays[k].xyz[j], whole.rays[k].xyz[j]);
+            assert!((a - b).abs() < 1e-7, "{} {}: {a} {b}", bx[k], by[k]);
+        }
+    }
+}

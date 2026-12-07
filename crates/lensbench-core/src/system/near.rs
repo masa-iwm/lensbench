@@ -54,8 +54,20 @@ impl NearGrid {
         q: [f64; 2],
         except: Option<usize>,
     ) -> Option<(usize, f64)> {
+        self.nearest_beyond(pts, q, except, -1.0)
+    }
+
+    /// [`Self::nearest`] のうち、q からの距離が dmin を超える点だけから
+    #[doc(hidden)]
+    pub fn nearest_beyond(
+        &self,
+        pts: &[[f64; 2]],
+        q: [f64; 2],
+        except: Option<usize>,
+        dmin: f64,
+    ) -> Option<(usize, f64)> {
         let mut best = None;
-        self.nearest_in(pts, q, except, 0, self.idx.len(), &mut best);
+        self.nearest_in(pts, q, (except, dmin), 0, self.idx.len(), &mut best);
         best
     }
 
@@ -63,7 +75,7 @@ impl NearGrid {
         &self,
         pts: &[[f64; 2]],
         q: [f64; 2],
-        except: Option<usize>,
+        (except, dmin): (Option<usize>, f64),
         lo: usize,
         hi: usize,
         best: &mut Option<(usize, f64)>,
@@ -73,6 +85,9 @@ impl NearGrid {
                 return;
             }
             let d = dist(pts[j], q);
+            if d <= dmin {
+                return;
+            }
             if best.is_none_or(|(bj, bd)| d < bd || (d == bd && j < bj)) {
                 *best = Some((j, d));
             }
@@ -91,10 +106,10 @@ impl NearGrid {
         } else {
             ((mid + 1, hi), (lo, mid))
         };
-        self.nearest_in(pts, q, except, near.0, near.1, best);
+        self.nearest_in(pts, q, (except, dmin), near.0, near.1, best);
         // 分ける線までの距離が今の最近接以下なら向こう側も（同じ距離の番号の小さい点を落とさない）
         if best.is_none_or(|(_, bd)| off.abs() <= bd) {
-            self.nearest_in(pts, q, except, far.0, far.1, best);
+            self.nearest_in(pts, q, (except, dmin), far.0, far.1, best);
         }
     }
 
