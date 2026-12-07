@@ -186,6 +186,9 @@ impl App {
     /// serve の文書の表にタブを合わせ、頼まれた `gui_open` を当てる: 窓を前に出し、doc の文書のタブにし、パネルを出す
     /// （1 枚だけのパネルはあれば表に、解析は同じ解析のパネルがあればそれを、無ければ足す）
     pub(super) fn serve_asks(&mut self, ctx: &egui::Context) {
+        if self.c.p.scripts.take_hosted() {
+            self.serve_for_scripts(ctx);
+        }
         self.sync_served(ctx);
         let asks = std::mem::take(&mut *ASKS.lock().unwrap_or_else(|e| e.into_inner()));
         if asks.is_empty() {
@@ -209,6 +212,22 @@ impl App {
                 (Some(id), _) => self.focus(id),
                 (None, k @ Kind::Analysis(_)) => self.update_state(Msg::Add(k)),
                 (None, k) => self.update_state(Msg::FocusKind(k)),
+            }
+        }
+    }
+
+    /// スクリプトのパネルが窓の待ち受けを始めた（ふつうに起こした GUI）: serve --gui の窓と同じく、serve の文書の表と
+    /// `gui_open` を追い始める。共通の場の文書が serve の既定の文書
+    fn serve_for_scripts(&mut self, ctx: &egui::Context) {
+        if self.served.is_some() {
+            return;
+        }
+        let g = lensbench_engine::global();
+        Self::accept_gui_open(ctx, g);
+        self.served = Some(Default::default());
+        for d in std::iter::once(&mut self.c.d).chain(self.c.others.iter_mut()) {
+            if std::sync::Arc::ptr_eq(d.worker.engine(), g) {
+                d.serve_id = Some(DEFAULT_DOC.into());
             }
         }
     }

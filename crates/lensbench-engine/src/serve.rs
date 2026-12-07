@@ -382,16 +382,7 @@ pub fn serve(
             std::io::stdout().flush().ok();
             Ok(())
         };
-        return ipc::listen_pipe(&path, ready, move |r, w, f| {
-            let r = BufReader::with_capacity(1 << 16, r);
-            let w = BufWriter::with_capacity(1 << 16, w);
-            if let Err(e) = connection(docs, r, w, &*f, threads, limit) {
-                eprintln!(
-                    "{}",
-                    lensbench_core::i18n::tr(&format!("lensbench serve: connection: {e}"))
-                );
-            }
-        });
+        return pipe_loop(docs, &path, threads, limit, false, ready);
     }
     let l = TcpListener::bind((a.host.as_str(), a.port)).map_err(lensbench_core::Error::io_at(
         format!("can't listen on {}:{}", a.host, a.port),
@@ -425,6 +416,27 @@ pub fn serve(
     Ok(())
 }
 
+/// パイプで待ち受け、接続ごとに要求を処理する（scripts は GUI が流すスクリプト向けの待ち受け: shutdown を受けない）
+fn pipe_loop(
+    docs: &'static docs::Docs,
+    path: &str,
+    threads: Option<usize>,
+    limit: u64,
+    scripts: bool,
+    ready: impl FnOnce() -> lensbench_core::Result<()>,
+) -> lensbench_core::Result<()> {
+    ipc::listen_pipe(path, ready, move |r, w, f| {
+        let r = BufReader::with_capacity(1 << 16, r);
+        let w = BufWriter::with_capacity(1 << 16, w);
+        if let Err(e) = connection(docs, r, w, &*f, threads, limit, scripts) {
+            eprintln!(
+                "{}",
+                lensbench_core::i18n::tr(&format!("lensbench serve: connection: {e}"))
+            );
+        }
+    })
+}
+
 fn tcp_connection(
     docs: &docs::Docs,
     c: TcpStream,
@@ -434,7 +446,7 @@ fn tcp_connection(
     c.set_nodelay(true).ok();
     let r = BufReader::with_capacity(1 << 16, c.try_clone()?);
     let w = BufWriter::with_capacity(1 << 16, c.try_clone()?);
-    connection(docs, r, w, &c, threads, limit)
+    connection(docs, r, w, &c, threads, limit, false)
 }
 
 /// 1 本の接続の要求を順に処理する（TCP・パイプで共通）
@@ -445,6 +457,7 @@ fn connection(
     flush: &dyn ipc::HardFlush,
     threads: Option<usize>,
     limit: u64,
+    scripts: bool,
 ) -> std::io::Result<()> {
     while let Some(m) = read_msg(&mut r, limit)? {
         let m = match m {
@@ -459,25 +472,35 @@ fn connection(
         let method = m.head["method"].as_str().unwrap_or("").to_string();
         let params = m.head.get("params").cloned().unwrap_or(json!({}));
         let t0 = Instant::now();
-        let res =
-            match m.shm_err {
-                Some(e) => Err(CallError {
-                    code: -32602,
-                    message: String::from(e),
-                    kind: None,
-                    data_code: None,
-                }),
-                // --http の窓の URL は serve が答える（場は知らない）
-                None if method == "gui_url" => http::gui_url(&params)
+        let res = match m.shm_err {
+            Some(e) => Err(CallError {
+                code: -32602,
+                message: String::from(e),
+                kind: None,
+                data_code: None,
+            }),
+            // GUI が流すスクリプトは窓のプロセスを終えない（窓は利用者が閉じる）
+            None if scripts && method == "shutdown" => Err(CallError {
+                code: -32000,
+                message:
+                    "shutdown can't be used from a script run by the GUI (close the window instead)"
+                        .into(),
+                kind: None,
+                data_code: None,
+            }),
+            // --http の窓の URL は serve が答える（場は知らない）
+            None if method == "gui_url" => {
+                http::gui_url(&params)
                     .map(|v| (v, Vec::new()))
                     .map_err(|message| CallError {
                         code: -32000,
                         message,
                         kind: None,
                         data_code: None,
-                    }),
-                None => docs.handle(&method, &params, m.bins, threads),
-            };
+                    })
+            }
+            None => docs.handle(&method, &params, m.bins, threads),
+        };
         let ms = t0.elapsed().as_secs_f64() * 1e3;
         match res {
             Ok((v, bins)) => {
@@ -505,7 +528,7 @@ fn connection(
                 write_msg(&mut w, h, &[])?;
             }
         }
-        if method == "shutdown" {
+        if method == "shutdown" && !scripts {
             w.flush()?;
             flush.hard_flush();
             docs.remove_work_files();

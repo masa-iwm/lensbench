@@ -292,3 +292,13 @@ def test_two_documents(lb):
     assert e.value.code == -32602
     b.close()
     assert len(lb.doc_list()) == 1
+
+
+def test_connect_outside_the_gui_spawns(monkeypatch):
+    """GUI の外（LENSBENCH_GUI が無い）では connect が serve を起こす。from_env は誤り"""
+    monkeypatch.delenv("LENSBENCH_GUI", raising=False)
+    with pytest.raises(RuntimeError, match="LENSBENCH_GUI"):
+        Client.from_env()
+    with Client.connect(ZMX, exe=_exe(), glass_dirs=[GLASS], threads=1) as c:
+        assert c.doc is None
+        assert c.surface()["surfaces"]

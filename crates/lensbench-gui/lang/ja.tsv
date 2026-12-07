@@ -2406,3 +2406,34 @@ Allowed difference	許す差
 Largest difference between the surrogate model and full traces, relative to the increase of the merit function (surrogate_tol)	代理モデルと全追跡の差の最大（メリットファンクションの増え方に対する比、surrogate_tol）
 Surrogate model: largest difference {} in {} full-trace checks	代理モデル: 差の最大 {}（全追跡での確かめ {} 回）
 The surrogate model differed by more than the allowed value, so every trial was traced fully	代理モデルの差が許す値を超えたので、全部の試行を全追跡した
+
+# scripts panel
+Scripts	スクリプト
+Scripts run only in the desktop app	スクリプトはアプリ版だけで実行できます
+Python	Python
+Python command	Python のコマンド
+Look for Python again	Python を探し直す
+Looking for Python…	Python を探しています…
+Python was not found	Python が見つかりません
+Install Python or enter its command above (e.g. the path of python.exe). Everything else works without it	Python をインストールするか、上の欄にコマンド（python.exe のパスなど）を入力してください。ほかの機能は Python が無くても使えます
+Folder	フォルダ
+Folder of the scripts	スクリプトのフォルダ
+Script folder	スクリプトのフォルダ
+Browse…	参照…
+Read the folder again	フォルダを読み直す
+Choose the folder of your scripts. Only the .py files in it are run	スクリプトのフォルダを選んでください。実行するのはその中の .py だけです
+No .py files in this folder	このフォルダに .py がありません
+Arguments	引数
+passed to the script	スクリプトに渡す
+Script arguments	スクリプトの引数
+▶ Run	▶ 実行
+■ Stop	■ 停止
+running	実行中
+finished	終了
+failed	失敗
+stopped	停止しました
+(stopped)	（停止しました）
+In the script, lensbench_client.Client.from_env() connects to this window (the first tab is the default document)	スクリプトの中で lensbench_client.Client.from_env() を呼ぶとこのウィンドウにつながります（最初のタブがデフォルトの文書）
+Script not found	スクリプトがありません
+Can't write the client for the script	スクリプト用のクライアントを書き込めません
+Can't start	起動できません

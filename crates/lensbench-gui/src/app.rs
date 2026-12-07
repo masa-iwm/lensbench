@@ -50,6 +50,7 @@ mod follow;
 mod glass_ask;
 mod lens_data_ui;
 mod perf_probe;
+mod scripts_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod serve_gui;
 mod take;
@@ -121,6 +122,7 @@ pub(crate) struct Settings {
     pub max_memory: String,
     /// 計測を表示する（下の行に 1 フレームの時間、解析のパネルに計算と変更から結果までの時間）
     pub show_timing: bool,
+    pub scripts: crate::scripts::ScriptSet,
 }
 
 impl Settings {
@@ -176,6 +178,7 @@ impl Default for Settings {
             ana_presets: Vec::new(),
             max_memory: String::new(),
             show_timing: false,
+            scripts: Default::default(),
         }
     }
 }
@@ -986,6 +989,7 @@ impl Core {
             Kind::Tolerance => self.tolerance_ui(ui),
             Kind::Zoom => self.zoom_ui(ui),
             Kind::History => self.history_ui(ui),
+            Kind::Scripts => self.scripts_ui(ui),
             Kind::SysSettings => self.sysset_ui(ui),
             Kind::Analysis(cfg) => self.analysis_ui(ui, id, cfg),
         }

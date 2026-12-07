@@ -117,3 +117,66 @@ pub(super) fn gate(sess: &Session, tx: Option<&mpsc::Sender<()>>, has_file: bool
         std::thread::sleep(Duration::from_millis(20));
     }
 }
+
+/// GUI が流すスクリプトに渡すパイプの名前の環境変数（`lensbench_client.Client.from_env()` が読む）
+pub const SCRIPT_PIPE: &str = "LENSBENCH_GUI";
+
+/// [`host_scripts`] で始めた待ち受けのパイプ（プロセスで 1 つ）
+static SCRIPT_HOST: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// ふつうに起こした GUI の exe から: GUI が流すスクリプト向けに、場 sess（GUI の 1 つ目の文書の共通の場）でパイプの serve を
+/// 別のスレッドで始め、そのパスを返す（serve --gui と同じ場、親子が逆）。プロセスで 1 度だけ始め、2 度目からは同じパス。
+/// スクリプトからの `shutdown` は受けない
+pub fn host_scripts(
+    sess: std::sync::Arc<Session>,
+    threads: Option<usize>,
+) -> lensbench_core::Result<String> {
+    let mut held = SCRIPT_HOST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(p) = held.as_ref() {
+        return Ok(p.clone());
+    }
+    let path = super::ipc::pipe_path(&script_pipe_name());
+    let docs = super::docs::install(sess);
+    let _ = super::SHM_OK.set(true);
+    let (tx, rx) = mpsc::channel::<lensbench_core::Result<()>>();
+    let p = path.clone();
+    let tx2 = tx.clone();
+    std::thread::spawn(move || {
+        let ready = move || {
+            let _ = tx.send(Ok(()));
+            Ok(())
+        };
+        if let Err(e) = super::pipe_loop(docs, &p, threads, 2 << 30, true, ready) {
+            let _ = tx2.send(Err(e));
+        }
+    });
+    match rx.recv() {
+        Ok(Ok(())) => {
+            *held = Some(path.clone());
+            Ok(path)
+        }
+        Ok(Err(e)) => Err(e),
+        Err(_) => Err("the script pipe stopped before it was ready".into()),
+    }
+}
+
+/// [`host_scripts`] のパイプ（始めていなければ None）。窓を閉じるときに Unix のソケットのファイルを消すのに使う
+pub fn script_pipe() -> Option<String> {
+    SCRIPT_HOST
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+/// プロセスごとのパイプの名前（Windows は名前付きパイプの名前、ほかは一時フォルダの Unix ドメインソケットのパス）
+fn script_pipe_name() -> String {
+    let name = format!("lensbench-gui-{}", std::process::id());
+    if cfg!(windows) {
+        name
+    } else {
+        std::env::temp_dir()
+            .join(format!("{name}.sock"))
+            .display()
+            .to_string()
+    }
+}

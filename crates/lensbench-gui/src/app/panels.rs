@@ -10,6 +10,9 @@ pub(super) struct Panels {
     pub(super) cat_save: CatSave,
     /// 未完のカタログ品を補う窓
     pub(super) fill: crate::fill::FillWin,
+    /// スクリプトのパネル（流しているスクリプトとログ）
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) scripts: crate::scripts::Runner,
 }
 
 /// パネルの状態のうち文書に付く物（面の表の選択・図の見方・最適化などの設定と結果）

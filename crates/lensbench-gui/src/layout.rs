@@ -310,6 +310,8 @@ pub(crate) enum Kind {
     Zoom,
     /// 操作の履歴（元に戻す・やり直す段の一覧）
     History,
+    /// Python のスクリプトを流す（アプリ版だけ）
+    Scripts,
 }
 
 impl Kind {
@@ -402,6 +404,13 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: n_("History"),
         keywords: "history undo redo steps",
         name: "history",
+    },
+    #[cfg(not(target_arch = "wasm32"))]
+    Tool {
+        kind: Kind::Scripts,
+        title: n_("Scripts"),
+        keywords: "scripts python run macro",
+        name: "scripts",
     },
 ];
 

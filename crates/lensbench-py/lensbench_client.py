@@ -13,6 +13,9 @@
 TCP の代わりにパイプ（Windows は名前付きパイプ、ほかは Unix ドメインソケット）でつなぐなら spawn(..., pipe=True)、
 大きい配列を共有メモリで渡すなら use_shm(バイト数)（numpy が要る）。
 
+GUI のスクリプトのパネルから流すスクリプトは Client.from_env() で窓につなぐ。Client.connect(file, ...) は GUI から
+流せば窓（file は新しいタブ）に、窓の外なら spawn でつなぐので、同じスクリプトがどちらでも動く。
+
 プロセスの中で速く呼ぶなら Python バインディング（import lensbench）を使う。書式は docs/serve.md。
 """
 
@@ -184,6 +187,36 @@ class Client:
         if pipe_name and not _WIN:
             c._pipe_path = head["pipe"]
         return c
+
+    @classmethod
+    def from_env(cls, timeout: float | None = None) -> "Client":
+        """GUI のスクリプトのパネルから流したスクリプトで、その窓の serve につなぐ（環境変数 LENSBENCH_GUI のパイプ）。
+
+        窓の 1 つ目の文書が既定の文書（set・edit・analyze は窓の系に効き、open_doc の文書は窓のタブに出る）。
+        閉じても窓は残る。窓の外で流したとき（環境変数が無い）は RuntimeError
+        """
+        pipe = os.environ.get("LENSBENCH_GUI")
+        if not pipe:
+            raise RuntimeError("LENSBENCH_GUI is not set (run the script from the Scripts panel of lensbench-gui)")
+        return cls(pipe=pipe, timeout=timeout)
+
+    @classmethod
+    def connect(cls, file: str | os.PathLike | None = None, **kw) -> "Client":
+        """同じスクリプトを GUI からでも窓の外からでも流せるようにつなぐ。
+
+        GUI のスクリプトのパネルから流したとき（LENSBENCH_GUI がある）は窓につなぎ、file を与えれば新しい文書
+        （窓のタブ）に読み込む（キーワードは glass_dirs・lens_catalogs・cfg・state・beam_path を使う）。窓の外では
+        spawn(file, **kw) で serve を起こす（閉じると止まる）
+        """
+        if not os.environ.get("LENSBENCH_GUI"):
+            return cls.spawn(file, **kw)
+        c = cls.from_env()
+        if file is None:
+            return c
+        keys = ("glass_dirs", "lens_catalogs", "cfg", "state", "beam_path")
+        d = c.open_doc(file, **{k: kw[k] for k in keys if k in kw})
+        c.close()
+        return d
 
     # ---- 共有メモリ ----
 

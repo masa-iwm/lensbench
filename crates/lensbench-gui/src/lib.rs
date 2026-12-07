@@ -57,6 +57,7 @@ mod pst_view;
 mod remote_plan;
 #[cfg(not(target_arch = "wasm32"))]
 mod samples;
+mod scripts;
 mod split;
 mod state_table;
 mod surf_edit;
@@ -259,6 +260,7 @@ pub fn main() -> std::process::ExitCode {
     }
     // tour の一時フォルダを消した後に（同じ親のフォルダが空になれば親も消す）
     nsc_ghosts::finish();
+    scripts::cleanup();
     // serve の組合せの作業のファイル（serve --gui で外から combo_set・combo_edit したとき）
     lensbench_engine::session::global().remove_work_files();
     if let Err(e) = r {

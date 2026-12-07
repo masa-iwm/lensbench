@@ -3665,3 +3665,5 @@ Settings from a JSON file: an object with the same keys as the flags (underscore
 surrogate_tol must be positive ({x})	surrogate_tol は正の数（{x}）
 {} residuals (the terms have {})	残差が {} 個（項は {} 個）
 surrogate: the glass offset changes the number of residuals	代理モデル: 硝材のずれで残差の数が変わる
+shutdown can't be used from a script run by the GUI (close the window instead)	GUI から実行したスクリプトでは shutdown を使えません（代わりにウィンドウを閉じてください）
+the script pipe stopped before it was ready	スクリプト用のパイプが準備の前に止まりました

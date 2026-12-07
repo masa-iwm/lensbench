@@ -1,0 +1,214 @@
+//! スクリプトのパネル: 利用者が選んだフォルダーの Python スクリプトを PC の Python で流し、止め、出力を見る。
+//! スクリプトは `lensbench_client.Client.from_env()` で窓の系につなぐ（裏は [`crate::scripts`]）。アプリ版だけ
+
+use super::*;
+
+impl Core {
+    #[cfg(target_arch = "wasm32")]
+    pub(in crate::app) fn scripts_ui(&mut self, ui: &mut Ui) {
+        ui.label(tr("Scripts run only in the desktop app"));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(in crate::app) fn scripts_ui(&mut self, ui: &mut Ui) {
+        use crate::scripts::State;
+        let weak = crate::theme::weak_text(ui.visuals());
+        let ctx = ui.ctx().clone();
+        let r = &mut self.p.scripts;
+        r.poll();
+        let set = &mut self.s.scripts;
+
+        // Python
+        let found = r.python(&set.python, &ctx);
+        ui.horizontal(|ui| {
+            ui.label(tr("Python"));
+            let hint = if cfg!(windows) {
+                "py -3 / python"
+            } else {
+                "python3 / python"
+            };
+            let resp = ui.add(
+                egui::TextEdit::singleline(&mut set.python)
+                    .hint_text(hint)
+                    .desired_width(220.0),
+            );
+            crate::widgets::name_field(&resp, tr("Python command"), &set.python);
+            if ui
+                .button("⟳")
+                .on_hover_text(tr("Look for Python again"))
+                .clicked()
+            {
+                r.reprobe();
+            }
+        });
+        let py = match &found {
+            None => {
+                ui.label(RichText::new(tr("Looking for Python…")).color(weak));
+                None
+            }
+            Some(Ok((cmd, v))) => {
+                ui.label(RichText::new(format!("{v} ({})", cmd.join(" "))).color(weak));
+                Some(cmd.clone())
+            }
+            Some(Err(tried)) => {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    format!("{} ({tried})", tr("Python was not found")),
+                );
+                ui.label(
+                    RichText::new(tr(
+                        "Install Python or enter its command above (e.g. the path of python.exe). Everything else works without it",
+                    ))
+                    .small()
+                    .color(weak),
+                );
+                None
+            }
+        };
+        ui.separator();
+
+        // フォルダーとスクリプト
+        let mut browse = false;
+        ui.horizontal(|ui| {
+            ui.label(tr("Folder"));
+            let resp = ui.add(
+                egui::TextEdit::singleline(&mut set.folder)
+                    .hint_text(tr("Folder of the scripts"))
+                    .desired_width(260.0),
+            );
+            crate::widgets::name_field(&resp, tr("Script folder"), &set.folder);
+            browse = ui.button(tr("Browse…")).clicked();
+            if ui
+                .button("⟳")
+                .on_hover_text(tr("Read the folder again"))
+                .clicked()
+            {
+                r.rescan();
+            }
+        });
+        if let Some(p) =
+            crate::files::open_folder("scripts-folder", browse, crate::files::FileDialog::new)
+        {
+            set.folder = p.display().to_string();
+        }
+        let folder = set.folder.trim().trim_matches('"').to_string();
+        if folder.is_empty() {
+            ui.label(
+                RichText::new(tr(
+                    "Choose the folder of your scripts. Only the .py files in it are run",
+                ))
+                .color(weak),
+            );
+        } else {
+            match r.scripts(&folder) {
+                Err(e) => {
+                    ui.colored_label(ui.visuals().warn_fg_color, e.clone());
+                }
+                Ok(list) if list.is_empty() => {
+                    ui.label(RichText::new(tr("No .py files in this folder")).color(weak));
+                }
+                Ok(list) => {
+                    let list = list.clone();
+                    egui::ScrollArea::vertical()
+                        .id_salt("scripts_list")
+                        .max_height(120.0)
+                        .show(ui, |ui| {
+                            for n in &list {
+                                if ui.selectable_label(set.script == *n, n).clicked() {
+                                    set.script = n.clone();
+                                }
+                            }
+                        });
+                }
+            }
+        }
+        ui.horizontal(|ui| {
+            ui.label(tr("Arguments"));
+            let resp = ui.add(
+                egui::TextEdit::singleline(&mut set.args)
+                    .hint_text(tr("passed to the script"))
+                    .desired_width(260.0),
+            );
+            crate::widgets::name_field(&resp, tr("Script arguments"), &set.args);
+        });
+
+        // 実行・停止
+        let running = r.running();
+        let can_run = !running && py.is_some() && !folder.is_empty() && !set.script.is_empty();
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(can_run, egui::Button::new(tr("▶ Run")))
+                .clicked()
+            {
+                if let Some(py) = &py {
+                    r.run(py, &folder, &set.script, &set.args, &ctx);
+                }
+            }
+            if ui
+                .add_enabled(running, egui::Button::new(tr("■ Stop")))
+                .clicked()
+            {
+                r.stop();
+            }
+            if ui.button(tr("Clear")).clicked() {
+                r.clear_log();
+            }
+            if ui.button(tr("Copy")).clicked() {
+                let text = r.with_log(|l| {
+                    l.iter()
+                        .map(|x| x.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                });
+                ui.ctx().copy_text(text);
+            }
+            let st = match &r.state {
+                State::Idle => String::new(),
+                State::Running { script, since } => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(500));
+                    format!(
+                        "{script}: {} {:.0} s",
+                        tr("running"),
+                        since.elapsed().as_secs_f64()
+                    )
+                }
+                State::Done {
+                    script,
+                    code: Some(0),
+                } => format!("{script}: {}", tr("finished")),
+                State::Done { script, code } => format!(
+                    "{script}: {} ({})",
+                    tr("failed"),
+                    code.map(|c| c.to_string()).unwrap_or_else(|| "-".into())
+                ),
+                State::Stopped { script } => format!("{script}: {}", tr("stopped")),
+                State::Failed(e) => e.clone(),
+            };
+            ui.label(RichText::new(st).color(weak));
+        });
+        ui.label(
+            RichText::new(tr(
+                "In the script, lensbench_client.Client.from_env() connects to this window (the first tab is the default document)",
+            ))
+            .small()
+            .color(weak),
+        );
+        ui.separator();
+
+        // ログ（見える行だけ描く）
+        let err_col = ui.visuals().error_fg_color;
+        let row_h = ui.text_style_height(&egui::TextStyle::Monospace);
+        r.with_log(|lines| {
+            egui::ScrollArea::both()
+                .id_salt("scripts_log")
+                .auto_shrink([false, false])
+                .stick_to_bottom(true)
+                .show_rows(ui, row_h, lines.len(), |ui, range| {
+                    for l in &lines[range] {
+                        let t = RichText::new(&l.text).monospace();
+                        ui.label(if l.err { t.color(err_col) } else { t });
+                    }
+                });
+        });
+    }
+}

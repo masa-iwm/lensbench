@@ -384,6 +384,32 @@ Windows の exe は CI（windows-latest）の成果物 `lensbench-gui-windows` �
 ![ズーム軌跡（P17 の 3 状態を 140・160・175 mm に合わせ、間を 2 点ずつ）](gen/gui/18_zoom.png)
 *ズーム軌跡（P17 の 3 状態を 140・160・175 mm に合わせ、間を 2 点ずつ）*
 
+## スクリプト
+
+スクリプトのパネル（アプリ版だけ。Web 版には無い）で、PC に入っている Python のスクリプトを窓から流し、止め、出力を見る。
+
+- **Python**: 欄が空なら Windows は `py -3`・`python`、ほかは `python3`・`python` の順に探す。別の Python は欄にコマンド
+  （`C:\Python312\python.exe` など）を書く。見つからなければパネルにそう出すだけで、ほかの機能は Python が無くても使える
+- **フォルダ**: 流すのは選んだフォルダの `.py` だけ（開いたファイルからスクリプトを自動で流すことはない）。引数の欄は空白で区切り、
+  空白を含む引数は `"…"` で囲む。スクリプトはそのフォルダで動く
+- **実行・停止**: 標準出力と標準エラー（赤）をログに出す。停止は子のプロセスを終わらせる。ログは写す・空にするができる
+- **窓へのつなぎ方**: 流している間、窓は自分のプロセスでパイプの serve を待ち受け（`serve --gui` と同じ場で、親子が逆）、
+  スクリプトに環境変数 `LENSBENCH_GUI` で渡す。スクリプトは `lensbench_client` でつなぐ（窓と同じ版のクライアントを
+  PYTHONPATH の先頭に置くので、wheel を入れていない Python でもつなげる。NumPy は無くてもよい）
+
+```python
+from lensbench_client import Client
+
+lb = Client.connect()              # 窓から流せば窓の最初のタブ（既定の文書）、窓の外なら serve を起こす
+lb.set({"3.t": 12.0})              # 窓の系が変わる（窓が追う）
+print(lb.analyze("spot", field=1)["spot"][0]["rms_centroid"])
+d = Client.connect("other.zmx")    # 窓から流せば新しいタブに開く
+```
+
+- `Client.from_env()` は窓にだけつなぐ（窓の外では誤り）。`Client.connect(file, ...)` は窓の外では `Client.spawn(file, ...)`
+  と同じなので、同じスクリプトを窓の外（バッチ）でも流せる
+- 要求は serve と同じ（[serve](serve.md)）。スクリプトからの `shutdown` は断る（窓は利用者が閉じる）
+
 ## キーボード・表示・設定
 
 ### 数の変え方

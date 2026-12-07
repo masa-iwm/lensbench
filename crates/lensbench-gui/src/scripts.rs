@@ -1,0 +1,520 @@
+//! スクリプトのパネルの裏（アプリ版だけ）: 利用者が選んだフォルダーの Python スクリプトを、PC に入っている Python で
+//! 別のプロセスに流し、標準出力・標準エラーをログに集める。
+//!
+//! 流す間、窓は自分のプロセスでパイプの serve を待ち受け（[`lensbench_engine::serve::gui::host_scripts`]。
+//! serve --gui と同じ場で親子が逆）、子のプロセスに環境変数 `LENSBENCH_GUI` でパイプを渡す。スクリプトは
+//! `lensbench_client.Client.from_env()` で窓の系につなぐ。窓と同じ版の `lensbench_client.py` を一時フォルダーに置いて
+//! PYTHONPATH の先頭に足すので、wheel を入れていない Python でもつなげる。Python が無くても、ほかの機能は今までどおり
+
+use serde::{Deserialize, Serialize};
+
+/// スクリプトのパネルの好み（[`crate::app::Settings`] に持つ）
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct ScriptSet {
+    /// Python の起こし方（例 `py -3`、`C:\Python312\python.exe`）。空なら Windows は `py -3`・`python`、ほかは
+    /// `python3`・`python` の順に探す
+    pub python: String,
+    /// スクリプトのフォルダー（流すのはここの .py だけ）
+    pub folder: String,
+    /// 選んでいるスクリプト（フォルダーの中の名前）
+    pub script: String,
+    /// スクリプトに渡す引数（空白で区切る。空白を含む引数は "…" で囲む）
+    pub args: String,
+}
+
+/// 引数の文字列を空白で区切る（"…" の中の空白は区切らない）
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(crate) fn split_args(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let (mut quoted, mut any) = (false, false);
+    for ch in s.chars() {
+        match ch {
+            '"' => {
+                quoted = !quoted;
+                any = true;
+            }
+            c if c.is_whitespace() && !quoted => {
+                if any {
+                    out.push(std::mem::take(&mut cur));
+                    any = false;
+                }
+            }
+            c => {
+                cur.push(c);
+                any = true;
+            }
+        }
+    }
+    if any {
+        out.push(cur);
+    }
+    out
+}
+
+/// Python の起こし方の候補（設定の文字列、空なら OS ごとの既定の並び）。ファイルとしてあれば空白を含んでもそのまま
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(crate) fn python_candidates(set: &str) -> Vec<Vec<String>> {
+    let set = set.trim();
+    if set.is_empty() {
+        return if cfg!(windows) {
+            vec![vec!["py".into(), "-3".into()], vec!["python".into()]]
+        } else {
+            vec![vec!["python3".into()], vec!["python".into()]]
+        };
+    }
+    let unq = set.trim_matches('"');
+    if std::path::Path::new(unq).is_file() {
+        return vec![vec![unq.to_string()]];
+    }
+    vec![split_args(set)]
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use native::*;
+
+#[cfg(not(target_arch = "wasm32"))]
+mod native {
+    use super::*;
+    use crate::i18n::tr;
+    use std::io::{BufRead, BufReader, Read};
+    use std::path::{Path, PathBuf};
+    use std::process::{Child, Command, Stdio};
+    use std::sync::{Arc, Mutex};
+
+    /// ログに残す行の上限（古い行から捨てる）
+    const LOG_MAX: usize = 5000;
+
+    /// 窓と同じ版のクライアント（スクリプトの PYTHONPATH の先頭に置く）
+    const CLIENT_PY: &str = include_str!("../../lensbench-py/lensbench_client.py");
+
+    /// 探した Python（起こし方と `--version` の答え）か、見つからない理由
+    pub(crate) type Found = Result<(Vec<String>, String), String>;
+
+    /// 流したスクリプトの様子
+    #[derive(Debug, Clone, PartialEq)]
+    pub(crate) enum State {
+        Idle,
+        Running {
+            script: String,
+            since: web_time::Instant,
+        },
+        /// 終わった（終了コード。None はシグナルなどで止まった）
+        Done {
+            script: String,
+            code: Option<i32>,
+        },
+        Stopped {
+            script: String,
+        },
+        Failed(String),
+    }
+
+    /// ログの 1 行（標準エラーか）
+    #[derive(Debug, Clone)]
+    pub(crate) struct Line {
+        pub text: String,
+        pub err: bool,
+    }
+
+    /// スクリプトのパネルの裏（窓で 1 つ）
+    pub(crate) struct Runner {
+        child: Option<Child>,
+        pub state: State,
+        log: Arc<Mutex<Vec<Line>>>,
+        /// 探した Python（設定の文字列ごと。探している間は答えが None）
+        found: Option<(String, Arc<Mutex<Option<Found>>>)>,
+        /// フォルダーの .py の一覧（読んだフォルダー）。毎フレーム読まない
+        list: Option<(String, Result<Vec<String>, String>)>,
+        /// 窓が待ち受けを始めた（窓が serve の文書の表を追い始める。[`Runner::take_hosted`]）
+        hosted: bool,
+        repaint: Option<egui::Context>,
+    }
+
+    impl Default for Runner {
+        fn default() -> Self {
+            Runner {
+                child: None,
+                state: State::Idle,
+                log: Arc::new(Mutex::new(Vec::new())),
+                found: None,
+                list: None,
+                hosted: false,
+                repaint: None,
+            }
+        }
+    }
+
+    impl Drop for Runner {
+        fn drop(&mut self) {
+            if let Some(c) = self.child.as_mut() {
+                let _ = c.kill();
+            }
+        }
+    }
+
+    impl Runner {
+        /// 設定の文字列 set の Python を探す（裏で `--version` を流す。同じ文字列は 1 度だけ）。探している間は None
+        pub(crate) fn python(&mut self, set: &str, ctx: &egui::Context) -> Option<Found> {
+            if self.found.as_ref().is_none_or(|(s, _)| s != set) {
+                let slot = Arc::new(Mutex::new(None));
+                let (out, cands, ctx) = (slot.clone(), python_candidates(set), ctx.clone());
+                std::thread::spawn(move || {
+                    let r = probe(&cands);
+                    *out.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
+                    ctx.request_repaint();
+                });
+                self.found = Some((set.to_string(), slot));
+            }
+            let (_, slot) = self.found.as_ref()?;
+            slot.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        }
+
+        /// 探し直す（Python を入れた後など）
+        pub(crate) fn reprobe(&mut self) {
+            self.found = None;
+        }
+
+        /// フォルダーの .py の一覧（名前の順。読んだものを使い、フォルダーが変わったら読み直す）
+        pub(crate) fn scripts(&mut self, folder: &str) -> &Result<Vec<String>, String> {
+            if self.list.as_ref().is_none_or(|(f, _)| f != folder) {
+                self.list = Some((folder.to_string(), list_py(Path::new(folder))));
+            }
+            &self.list.as_ref().expect("set above").1
+        }
+
+        /// 一覧を読み直す
+        pub(crate) fn rescan(&mut self) {
+            self.list = None;
+        }
+
+        pub(crate) fn running(&self) -> bool {
+            self.child.is_some()
+        }
+
+        /// ログ（f に渡す間だけ握る）
+        pub(crate) fn with_log<R>(&self, f: impl FnOnce(&[Line]) -> R) -> R {
+            f(&self.log.lock().unwrap_or_else(|e| e.into_inner()))
+        }
+
+        pub(crate) fn clear_log(&mut self) {
+            self.log.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        }
+
+        /// 窓が待ち受けを始めたら 1 度だけ true（窓が serve の文書の表を追い始める）
+        pub(crate) fn take_hosted(&mut self) -> bool {
+            std::mem::take(&mut self.hosted)
+        }
+
+        /// フォルダー folder のスクリプト script を、Python py で引数 args を付けて流す
+        pub(crate) fn run(
+            &mut self,
+            py: &[String],
+            folder: &str,
+            script: &str,
+            args: &str,
+            ctx: &egui::Context,
+        ) {
+            if self.running() {
+                return;
+            }
+            self.repaint = Some(ctx.clone());
+            match self.spawn(py, folder, script, args, ctx) {
+                Ok(c) => {
+                    self.child = Some(c);
+                    self.state = State::Running {
+                        script: script.to_string(),
+                        since: web_time::Instant::now(),
+                    };
+                }
+                Err(e) => {
+                    self.push(e.clone(), true);
+                    self.state = State::Failed(e);
+                }
+            }
+        }
+
+        fn spawn(
+            &mut self,
+            py: &[String],
+            folder: &str,
+            script: &str,
+            args: &str,
+            ctx: &egui::Context,
+        ) -> Result<Child, String> {
+            let dir = Path::new(folder);
+            let path = dir.join(script);
+            if !path.is_file() {
+                return Err(format!("{}: {}", tr("Script not found"), path.display()));
+            }
+            let (exe, pre) = py
+                .split_first()
+                .ok_or_else(|| tr("Python was not found").to_string())?;
+            let pipe = lensbench_engine::serve::gui::host_scripts(
+                lensbench_engine::global().clone(),
+                None,
+            )
+            .map_err(|e| lensbench_core::i18n::translate(&e.to_string()))?;
+            if !self.hosted_once() {
+                self.hosted = true;
+            }
+            let client = client_dir()
+                .map_err(|e| format!("{}: {e}", tr("Can't write the client for the script")))?;
+            let mut pp = std::ffi::OsString::from(client.as_os_str());
+            if let Some(old) = std::env::var_os("PYTHONPATH").filter(|o| !o.is_empty()) {
+                pp.push(if cfg!(windows) { ";" } else { ":" });
+                pp.push(old);
+            }
+            let mut cmd = Command::new(exe);
+            cmd.args(pre)
+                .arg("-u")
+                .arg(&path)
+                .args(split_args(args))
+                .current_dir(dir)
+                .env(lensbench_engine::serve::gui::SCRIPT_PIPE, &pipe)
+                .env("PYTHONPATH", pp)
+                .env("PYTHONUNBUFFERED", "1")
+                .env("PYTHONIOENCODING", "utf-8")
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            no_console(&mut cmd);
+            self.push(format!("> {} {}", py.join(" "), path.display()), false);
+            let mut c = cmd
+                .spawn()
+                .map_err(|e| format!("{} {exe}: {e}", tr("Can't start")))?;
+            if let Some(o) = c.stdout.take() {
+                self.pump(o, false, ctx);
+            }
+            if let Some(o) = c.stderr.take() {
+                self.pump(o, true, ctx);
+            }
+            Ok(c)
+        }
+
+        /// 窓の待ち受けは 1 度だけ始める（2 度目の実行で表を追い直さない）
+        fn hosted_once(&self) -> bool {
+            HOSTED.swap(true, std::sync::atomic::Ordering::SeqCst)
+        }
+
+        /// 子の出力を行ごとにログへ
+        fn pump(&self, r: impl Read + Send + 'static, err: bool, ctx: &egui::Context) {
+            let (log, ctx) = (self.log.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                let mut r = BufReader::new(r);
+                let mut buf = Vec::new();
+                while r.read_until(b'\n', &mut buf).is_ok_and(|n| n > 0) {
+                    let text = String::from_utf8_lossy(&buf)
+                        .trim_end_matches(['\r', '\n'])
+                        .to_string();
+                    buf.clear();
+                    push_to(&log, Line { text, err });
+                    ctx.request_repaint();
+                }
+            });
+        }
+
+        fn push(&self, text: String, err: bool) {
+            push_to(&self.log, Line { text, err });
+        }
+
+        /// 止める（子のプロセスを終わらせる）
+        pub(crate) fn stop(&mut self) {
+            if let Some(mut c) = self.child.take() {
+                let _ = c.kill();
+                let _ = c.wait();
+                let script = match &self.state {
+                    State::Running { script, .. } => script.clone(),
+                    _ => String::new(),
+                };
+                self.push(tr("(stopped)").into(), true);
+                self.state = State::Stopped { script };
+            }
+        }
+
+        /// 子が終わったかを見る（毎フレーム。待たない）
+        pub(crate) fn poll(&mut self) {
+            let Some(c) = self.child.as_mut() else { return };
+            match c.try_wait() {
+                Ok(None) => {}
+                Ok(Some(st)) => {
+                    self.child = None;
+                    let script = match &self.state {
+                        State::Running { script, .. } => script.clone(),
+                        _ => String::new(),
+                    };
+                    self.state = State::Done {
+                        script,
+                        code: st.code(),
+                    };
+                }
+                Err(e) => {
+                    self.child = None;
+                    self.state = State::Failed(e.to_string());
+                }
+            }
+        }
+    }
+
+    static HOSTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    fn push_to(log: &Mutex<Vec<Line>>, l: Line) {
+        let mut v = log.lock().unwrap_or_else(|e| e.into_inner());
+        v.push(l);
+        if v.len() > LOG_MAX {
+            let n = v.len() - LOG_MAX;
+            v.drain(..n);
+        }
+    }
+
+    /// 候補を順に `--version` で試し、最初に答えたもの
+    fn probe(cands: &[Vec<String>]) -> Found {
+        let mut tried = Vec::new();
+        for c in cands {
+            let Some((exe, pre)) = c.split_first() else {
+                continue;
+            };
+            tried.push(c.join(" "));
+            let mut cmd = Command::new(exe);
+            cmd.args(pre)
+                .arg("--version")
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            no_console(&mut cmd);
+            let Ok(o) = cmd.output() else { continue };
+            if !o.status.success() {
+                continue;
+            }
+            let v = String::from_utf8_lossy(if o.stdout.is_empty() {
+                &o.stderr
+            } else {
+                &o.stdout
+            })
+            .trim()
+            .to_string();
+            return Ok((c.clone(), v));
+        }
+        Err(tried.join(", "))
+    }
+
+    /// フォルダーの .py（名前の順）
+    fn list_py(dir: &Path) -> Result<Vec<String>, String> {
+        let rd = std::fs::read_dir(dir).map_err(|e| e.to_string())?;
+        let mut v: Vec<String> = rd
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().is_file())
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| n.to_ascii_lowercase().ends_with(".py"))
+            .collect();
+        v.sort_by_key(|n| n.to_lowercase());
+        Ok(v)
+    }
+
+    /// 窓と同じ版のクライアントを置いた一時フォルダー（プロセスごと。窓を閉じるときに [`cleanup`] が消す）
+    fn client_dir() -> std::io::Result<PathBuf> {
+        let d = std::env::temp_dir().join(format!("lensbench-gui-py-{}", std::process::id()));
+        std::fs::create_dir_all(&d)?;
+        std::fs::write(d.join("lensbench_client.py"), CLIENT_PY)?;
+        Ok(d)
+    }
+
+    /// 窓を閉じるときの片付け: クライアントの一時フォルダーと、Unix のソケットのファイルを消す
+    pub(crate) fn cleanup() {
+        let _ = std::fs::remove_dir_all(
+            std::env::temp_dir().join(format!("lensbench-gui-py-{}", std::process::id())),
+        );
+        #[cfg(unix)]
+        if let Some(p) = lensbench_engine::serve::gui::script_pipe() {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    /// Windows: 子のプロセスに黒い窓を出さない
+    fn no_console(cmd: &mut Command) {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        #[cfg(not(windows))]
+        let _ = cmd;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn args_split_on_spaces_outside_quotes() {
+        assert_eq!(
+            split_args(r#"--n 3  "a b" "" x"#),
+            vec!["--n", "3", "a b", "", "x"]
+        );
+        assert!(split_args("   ").is_empty());
+    }
+
+    /// PC の Python があれば: パネルの裏で流したスクリプトが Client.from_env() で窓の待ち受けにつながり、
+    /// shutdown は断られる（窓は残る）
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn script_connects_to_the_window() {
+        let ctx = egui::Context::default();
+        let mut r = Runner::default();
+        let found = loop {
+            if let Some(f) = r.python("", &ctx) {
+                break f;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        let Ok((py, _)) = found else {
+            eprintln!("no Python; skipped");
+            return;
+        };
+        let dir = std::env::temp_dir().join(format!("lb-scripts-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("hello.py"),
+            "import sys\nfrom lensbench_client import Client, RpcError\nc = Client.from_env()\n\
+             print('ping', c.ping() is not None, sys.argv[1:])\n\
+             try:\n    c.shutdown()\nexcept RpcError as e:\n    print('refused', 'shutdown' in str(e))\n",
+        )
+        .unwrap();
+        assert_eq!(
+            r.scripts(dir.to_str().unwrap()).as_ref().unwrap(),
+            &["hello.py"]
+        );
+        r.run(&py, dir.to_str().unwrap(), "hello.py", r#"a "b c""#, &ctx);
+        let t0 = std::time::Instant::now();
+        while r.running() && t0.elapsed().as_secs() < 60 {
+            r.poll();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        // 出力を読み終えるまで少し待つ
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let log = r.with_log(|l| {
+            l.iter()
+                .map(|x| x.text.clone())
+                .collect::<Vec<_>>()
+                .join("\n")
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            matches!(r.state, State::Done { code: Some(0), .. }),
+            "{:?}\n{log}",
+            r.state
+        );
+        assert!(log.contains("ping True ['a', 'b c']"), "{log}");
+        assert!(log.contains("refused True"), "{log}");
+        assert!(r.take_hosted());
+    }
+
+    #[test]
+    fn python_default_and_set() {
+        assert_eq!(python_candidates("").len(), 2);
+        assert_eq!(python_candidates("py -3"), vec![vec!["py", "-3"]]);
+    }
+}
