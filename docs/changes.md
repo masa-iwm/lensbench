@@ -3,7 +3,35 @@
 版を上げるときに読むための、使い方が変わる変更の一覧（新しい順）。細かい経緯は各 PR。版ごとのまとめは
 [CHANGELOG](https://github.com/masa-iwm/lensbench/blob/main/CHANGELOG.md)、版の付け方は [版の付け方](versioning.md)。
 
-## 次の版（v0.19.0 の後）
+## v0.19.0 の後・v0.20.0 まで
+
+### 結果が変わる所
+- 数値の約束を変えた（[数値の再現性の約束](numerics.md)）: 同じ実行ファイル・同じ CPU ではスレッド数によらず同じビット。CPU の
+  種類（FMA の有無）・Web 版の違いは相対 1e-12 程度まで。AVX2・FMA のある CPU では、sin・cos・Huygens の和・MTF の瞳の補間を
+  通る値（Huygens の `psf`・`huygens-mtf`・`mtf`・`pol-phase` など）の末尾の桁が前の版と変わる
+- `optimize` の `--jac auto`: 解析的に求められる列が 2 個以上の項は解析的な微分（今までは 16 個以上）。反復の道筋と終わりの値が
+  変わることがある（C0 の例で評価関数 0.1289 → 0.1263）。`--jac fd`・`forward` は前と同じ値
+- `tolerance`: 試行・感度の値が既定で代理モデル（1 次の感度）の値。今までと同じ値は `"method": "full"`
+- `nsc`: 分け方の既定が `auto`。作業の量の見積もりが大きい系はモンテカルロで追う（`warnings` に出る）。小さい系は前と同じ値
+- `image-sim`: 回折 PSF が標本不足の点は幾何 PSF を使う（像面が焦点から大きく外れた系。前は明るすぎる像）
+- `pop-beam`・`pop`: 面を通しても格子が変わらない段で、落ちていた縁の行・列の光が残る。光が格子の縁まで届く系では値が変わる
+  （例と試験の系で M² が最大 2.7 %）。対称な系の重心・傾きは 0 に近づく
+- 超広角の系（W2）の外側の視野: 瞳の縁で解ける光線が増える分、`mtf` のほか `rms`・`wavefront`・`zernike`・`psf`・`encircled`・
+  `transmission` なども変わる（視野 4 で RMS スポット 0.6959 → 0.7005、波面の RMS 43.640 → 43.624 波）
+- Grid Sag 面のある系: 矢高の計算をまとめた分、値が丸めの大きさ（相対 1e-11 以下）で変わる。Grid Sag 面の後ろにソルブのある系は
+  `info` の `system_hash` が前の版と違う値になる
+- 折り返しの系（P4・P14）の `relative-illumination`: 表示の末尾の桁（1e-5）
+- ほかの系・ほかの解析の値は変わらない（例と試験の 153 系の総当たりで v0.19.0 と同じ出力。スレッド数によらず同じ）
+
+### Python の API（3.0）
+- 登録簿の解析は全部 `System` のメソッド（名前の `-` を `_` に）。名前で回すのは `System.run`・`run_file`
+- 手書きだった `mtf`・`mtf_focus`・`mtf_field`・`geo_mtf`・`huygens_mtf`・`psf`・`rms`・`cardinal`・`mech_check` は引数と結果が CLI と
+  同じ名前・形になった。`huygens_psf` は `psf(huygens=True)`。読み替えは [Python](python.md) の 3.0
+- `System.analyze`・`analyze_file` は非推奨の別名（`run`・`run_file` を使う）
+
+### serve・CLI・GUI
+- CLI・serve の引数と名前は変わらない。公差の設定に `method`・`surrogate_tol` を足した
+- GUI: 操作中の下書きは、自動の格子が 64 点以下の解析では作らない。比べる相手の結果で整数の差（`pupil_diff` など）を出さない
 
 ## v0.18.0 の後・v0.19.0 まで
 
