@@ -1075,7 +1075,7 @@
       ]
     }
   },
-  "$id": "https://masa-iwm.github.io/lensbench/schema/v0.20/edit-ops.schema.json",
+  "$id": "https://masa-iwm.github.io/lensbench/schema/v0.21/edit-ops.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "items": {
     "$ref": "#/$defs/EditOp"
