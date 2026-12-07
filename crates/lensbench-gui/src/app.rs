@@ -864,6 +864,7 @@ impl Core {
         });
         match res {
             Ok(()) => {
+                self.d.loc.remember(&project, &self.d.doc.combo);
                 self.d.loc.built = Some(project);
                 self.d.loc.combo_path = Some(path.clone());
                 // 図は下書きで先に。系の読み込みは、前の読み込みが終わってから最新のファイルを読む

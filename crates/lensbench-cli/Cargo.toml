@@ -61,8 +61,6 @@ web-time = "1"
 mimalloc = { version = "0.1", default-features = false }
 
 [dev-dependencies]
-# serve の場の組合せの試験で組合せを作る
-lensbench-combo = { path = "../lensbench-combo" }
 # 試験で置き場の gzip・zip を作る
 flate2 = "1"
 zip = { version = "2", default-features = false, features = ["deflate"] }

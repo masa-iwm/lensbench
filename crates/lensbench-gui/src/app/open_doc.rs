@@ -140,7 +140,7 @@ impl Core {
         // 組合せの段は serve の段: 組合せを変えて組み直すと serve の段に積む（load_req）。まだ積んでいない GUI の段は
         // 積んだら消し、serve の段を空から読むなら serve の段より前の段に移す
         let req = self.load_req(p);
-        if req.combo.is_some() {
+        if self.d.loc.combo_path.as_deref() == Some(p) && self.d.loc.built_combo.get().is_some() {
             self.d.combo_hist.serve_step = None;
             self.d
                 .combo_hist
@@ -168,11 +168,6 @@ impl Core {
             // 組合せの今の状態
             state: combo
                 .then(|| self.d.doc.combo.active_state().map(str::to_string))
-                .flatten(),
-            // 組合せは serve の場の文書にもする（serve の外からの set・edit・combo_edit が組合せに当たり、GUI はそれを追う）
-            // （書いたファイルの組合せ。組んだ後に変えた今の組合せではない）
-            combo: combo
-                .then(|| self.d.loc.built_combo.get().cloned().map(Box::new))
                 .flatten(),
             // serve の段: 開いた・作ったばかりの組合せは空から、GUI で変えた・戻した組み直しはその名前で積む、
             // ほか（設定のフォルダが変わった・serve から追ったなど）は段をそのまま

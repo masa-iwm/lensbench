@@ -1,7 +1,6 @@
 //! serve の文書の表（`doc_open`・`doc_close`・`doc_list` と params の `doc`）: 2 つの系を同じプロセスで開き、
 //! 片方の変更・元に戻す・中断・長い要求がもう片方に効かないこと。`doc` を省けば既定の文書
 
-use lensbench_combo::combo::Combo;
 use lensbench_engine::serve::docs::{Docs, DEFAULT_DOC};
 use lensbench_engine::Session;
 use serde_json::{json, Value};
@@ -93,18 +92,22 @@ fn closing_a_document_removes_its_work_files() {
         .as_str()
         .unwrap()
         .to_string();
-    let mut c = Combo::default();
-    c.insert_plane(0);
-    c.insert_plane(1);
+    let project = json!({
+        "name": "doc",
+        "wavelengths": [{ "um": 0.5875618 }],
+        "aperture": { "type": "epd", "value": 8 },
+        "fields": { "type": "angle", "points": [[0, 0]] },
+        "blocks": [{ "type": "stop", "semi": 4 }, { "type": "air", "t": 20 }]
+    });
     call(
         &d,
-        "combo_set",
-        json!({ "doc": id, "combo": c, "glass_dirs": [path("tests/glass")] }),
+        "doc_set",
+        json!({ "doc": id, "project": project, "glass_dirs": [path("tests/glass")] }),
     );
     let dir = d.get(Some(&id)).unwrap().work_dir();
     assert!(dir.is_dir(), "{}", dir.display());
-    // 既定の文書には組合せが無い
-    assert_eq!(call(&d, "combo_get", json!({}))["combo"], Value::Null);
+    // 既定の文書には場の文書が無い
+    assert_eq!(call(&d, "doc_get", json!({}))["project"], Value::Null);
     // 回っている要求（場を持っている者）があれば、作業のファイルはそれが抜けてから消える
     let running = d.get(Some(&id)).unwrap();
     assert_eq!(

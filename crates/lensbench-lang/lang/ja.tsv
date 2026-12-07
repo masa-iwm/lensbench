@@ -3112,12 +3112,22 @@ no point inside the grid	グリッドの中に点がありません
 the automatic pupil sampling is large (up to {n} at field {f1}, chosen from the wavefront slope) and takes long; setting a smaller {param} is faster but undersamples the wavefront phase	自動で選んだ瞳の標本が多く（最大 {n}、視野 {f1}。波面の勾配から選んだ値）、計算に時間がかかります。{param} を小さく指定すると速くなりますが、波面の位相の標本が足りなくなります
 the shared session was already created	共通の場はもう作られています
 gui_open needs a GUI in the same process (start with lensbench serve --gui)	gui_open には同じプロセスの GUI が要ります（lensbench serve --gui で起動）
-combo_set needs combo	combo_set には combo が要ります
-no combination (combo_set first)	組合せがありません（先に combo_set）
-with --allow-remote, combinations can't be used (limit the place with --root to allow it)	--allow-remote では組合せを使えません（--root で場所を絞れば使えます）
-{}: this value of a combination can't be changed with set (change the combination with combo_edit)	{}: 組合せのこの値は set では変えられません（組合せを combo_edit で変えます）
-edit: operation {} can't be applied to a combination (change the combination with combo_edit)	edit: 操作 {} は組合せに当てられません（組合せを combo_edit で変えます）
-the system is a combination and the result could not be applied to it: {e}	システムは組合せで、結果を当てられませんでした: {e}
+the air block is not in the project	空気のブロックがプロジェクトにありません
+the project has no blocks	プロジェクトにブロックがありません
+set_block can't change {k}	set_block では {k} を変えられません
+block {block} is not an object	ブロック {block} がオブジェクトではありません
+block {block}: {e}	ブロック {block}: {e}
+block id {id} is already used	ブロックの id {id} はもう使われています
+block {g} is not a group	ブロック {g} は群ではありません
+give at most one of after, before and into	after・before・into はどれか 1 つだけにしてください
+set_air can't change type	set_air では type を変えられません
+the project has no lead stop (give after)	プロジェクトに前の絞りがありません（after を指定してください）
+air after {}: {e}	{} の後の空気: {e}
+set_project can't change blocks (use the block operations)	set_project では blocks を変えられません（ブロックの操作を使います）
+doc_set needs project	doc_set には project が要ります
+no document (load a project or doc_set first)	文書がありません（先にプロジェクトを読むか doc_set）
+with --allow-remote, documents can't be set (limit the place with --root to allow it)	--allow-remote では文書を置けません（--root で場所を絞れば置けます）
+the document can't hold the changes made since loading ({}); save or undo them first	読み込んだ後の変更（{}）を文書に書き戻せません。先に保存するか元に戻してください
 Prescription data: system data, surfaces, edge thicknesses, indices, global coordinates, element volumes, F-numbers and cardinal points	処方のまとめ: システムのデータ、面、縁の厚み、屈折率、グローバル座標、要素の体積、F 値と基点
 Prescription data (OpticStudio's Prescription Data): the general data of the system (focal lengths, F-numbers, NA, pupils, total track and the like at the primary wavelength), the fields and wavelengths, the surface table (type, radius, thickness, glass, clear and mechanical diameters, conic), the edge thickness to the next surface (thickness + sag of the next surface at its clear semi-diameter − sag of this surface at its clear semi-diameter, along x and y), the index of each medium at each wavelength and its thermal expansion, the global vertex, rotation matrix and tilts and the center of curvature of each surface (relative to the global reference surface), the volume, density and mass of each glass element (the edge of the smaller face is squared up to the larger clear semi-diameter), the working F-number of each field and wavelength (tangential and sagittal) and the cardinal points of each wavelength. Densities and thermal expansions come from the glass catalogs (none for the built-in catalog or model glasses)	処方のまとめ（OpticStudio の Prescription Data）: システムの一般のデータ（主波長の焦点距離・F 値・NA・瞳・全長など）、視野と波長、面の表（種類・半径・厚み・硝材・有効径とレンズの径・コーニック）、次の面までの縁の厚み（厚み + 次の面のクリア半径での矢高 − この面のクリア半径での矢高、x と y の向き）、各媒質の波長ごとの屈折率と熱膨張係数、各面のグローバル座標の頂点・回転行列・チルトと曲率中心（グローバル座標の基準の面に対して）、硝材の要素ごとの体積・密度・質量（小さい方の面の縁を大きい方のクリア半径まで平らに延ばす）、視野・波長ごとの作動 F 値（タンジェンシャルとサジタル）、波長ごとの基点。密度と熱膨張係数は硝材のカタログから（同梱のカタログとモデル硝材には無い）
 Surface data: thickness, diameter, edge thickness, index, and surface and element powers of one surface	面のデータ: 1 つの面の厚み・径・縁の厚み・屈折率と、面・要素のパワー

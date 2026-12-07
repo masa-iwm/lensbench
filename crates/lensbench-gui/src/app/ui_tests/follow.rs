@@ -1,4 +1,4 @@
-//! serve の要求で変えた組合せを GUI が追う
+//! serve の要求で変えた場の文書を GUI が追う
 
 use super::*;
 
@@ -11,8 +11,8 @@ fn gui_follows_combination_changed_through_serve() {
     let gap = h.state().c.d.doc.combo.stop_gap;
     lensbench_engine::global()
         .call(
-            "combo_edit",
-            &serde_json::json!({ "ops": [{ "path": ["stop_gap"], "value": gap + 3.0 }] }),
+            "doc_edit",
+            &serde_json::json!({ "ops": [{ "op": "set_air", "fields": { "t": gap + 3.0 } }] }),
             None,
         )
         .unwrap();
@@ -25,7 +25,7 @@ fn gui_follows_combination_changed_through_serve() {
         app.test_state()
     );
     assert_eq!(app.c.d.loc.built_combo.get(), Some(&app.c.d.doc.combo));
-    // serve の set も組合せに当たり、GUI が追う（絞りの後の間隔）
+    // serve の set も文書に書き戻り、GUI が追う（絞りの後の間隔）
     lensbench_engine::global()
         .call(
             "set",
@@ -43,8 +43,8 @@ fn gui_follows_combination_changed_through_serve() {
     let r = lensbench_engine::session::global().rev();
     lensbench_engine::global()
         .call(
-            "combo_edit",
-            &serde_json::json!({ "ops": [{ "path": ["stop_gap"], "value": gap + 6.0 }] }),
+            "doc_edit",
+            &serde_json::json!({ "ops": [{ "op": "set_air", "fields": { "t": gap + 6.0 } }] }),
             None,
         )
         .unwrap();
@@ -137,7 +137,7 @@ fn gui_changes_go_to_serve_history() {
     let hist = call("history");
     let top = &hist["undo_list"][0];
     assert!(top["gui"].is_string(), "{hist}");
-    assert_eq!(call("combo_get")["combo"]["stop_gap"], gap + 2.0);
+    assert_eq!(call("doc_get")["project"]["blocks"][1]["t"], gap + 2.0);
     // serve の undo で GUI の変更が戻り、GUI が追う（追った組み直しは serve の段に積まない）
     let n = hist["undo"].as_u64().unwrap();
     call("undo");
@@ -181,7 +181,7 @@ fn gui_undo_moves_the_serve_history() {
     let hist = call("history");
     assert_eq!(hist["undo"].as_u64().unwrap(), n - 1, "{hist}");
     assert_eq!(hist["redo"].as_u64().unwrap(), 1, "{hist}");
-    assert_eq!(call("combo_get")["combo"]["stop_gap"], gap + 2.0);
+    assert_eq!(call("doc_get")["project"]["blocks"][1]["t"], gap + 2.0);
     assert_eq!(h.state().c.d.serve_hist.list(false).len(), 1);
     // やり直すも serve の段で
     h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
@@ -191,7 +191,7 @@ fn gui_undo_moves_the_serve_history() {
 }
 
 /// serve --gui の窓は、serve の外で場の版が進むと入力が無くても画面を起こす（起こさないと次の入力まで追わない。
-/// 11/29 Windows 実機で combo_edit が窓に出なかった）
+/// 11/29 Windows 実機で serve の外の変更が窓に出なかった）
 #[test]
 fn serve_changes_wake_the_window() {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -212,8 +212,8 @@ fn serve_changes_wake_the_window() {
     let gap = h.state().c.d.doc.combo.stop_gap;
     lensbench_engine::global()
         .call(
-            "combo_edit",
-            &json!({ "ops": [{ "path": ["stop_gap"], "value": gap + 1.0 }] }),
+            "doc_edit",
+            &json!({ "ops": [{ "op": "set_air", "fields": { "t": gap + 1.0 } }] }),
             None,
         )
         .unwrap();

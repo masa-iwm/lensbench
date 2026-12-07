@@ -1,0 +1,257 @@
+//! 文書の操作（serve の `doc_edit` の ops）: プロジェクトのブロックを id で指して変える・足す・消す、系の値を変える。
+//! どれかが失敗すればプロジェクトは変えない。当てた後のプロジェクトは型で読み直して確かめる（スキーマ
+//! `docs/schema/doc-ops.schema.json`）
+
+use crate::{Block, Project};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+/// 文書の操作 1 つ
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum DocOp {
+    /// ブロック `block`（id）の項目を変える（ブロックの JSON の項目名と値。null はその項目を消して既定に戻す）。
+    /// `type` と `id` は変えられない（別の種類にするときは remove_block と insert_block）
+    SetBlock {
+        block: String,
+        fields: Map<String, Value>,
+    },
+    /// ブロックを足す。`after`・`before` は同じ並びのブロックの id（どちらも無ければ最上位の並びの最後、
+    /// `into` があればその群の並びの最後）。id は文書の中で別々に
+    InsertBlock {
+        block: Box<Block>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<String>,
+        /// 群の id
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        into: Option<String>,
+    },
+    /// ブロック `after`（id）のすぐ後の空気（id の無い間隔）の項目を変える（`t`・`medium` など。null は項目を消す）。
+    /// 空気が無ければ足す。`after` が無ければ前の絞り（先頭の id の無い絞り）の後の空気
+    SetAir {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
+        fields: Map<String, Value>,
+    },
+    /// ブロック `block`（id）を消す（群・BS は中のブロックごと）
+    RemoveBlock { block: String },
+    /// 系の値を変える（プロジェクトの JSON の最上位の項目名と値。null は項目を消して既定に戻す）。`blocks` は変えられない
+    SetProject { fields: Map<String, Value> },
+}
+
+/// 並び v（JSON）の中で id のブロックの道（群・BS の口の先も）: 途中の (番号, 鍵) と最後の番号
+fn locate(v: &[Value], id: &str) -> Option<(Vec<(usize, &'static str)>, usize)> {
+    if let Some(i) = v.iter().position(|b| b["id"] == id) {
+        return Some((Vec::new(), i));
+    }
+    for (i, b) in v.iter().enumerate() {
+        for k in ["blocks", "t", "r", "d"] {
+            if let Some(Value::Array(sub)) = b.get(k) {
+                if let Some((mut path, j)) = locate(sub, id) {
+                    path.insert(0, (i, k));
+                    return Some((path, j));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// id の無い（空の）ブロック
+fn no_id(b: &Value) -> bool {
+    b["id"].as_str().unwrap_or_default().is_empty()
+}
+
+/// id のブロックのある並びと番号
+fn find<'v>(v: &'v mut Vec<Value>, id: &str) -> Option<(&'v mut Vec<Value>, usize)> {
+    if id.is_empty() {
+        return None;
+    }
+    let (path, i) = locate(v, id)?;
+    let mut list = v;
+    for (j, k) in path {
+        list = list[j].get_mut(k)?.as_array_mut()?;
+    }
+    Some((list, i))
+}
+
+/// 文書の中の id の数（id の無いブロックは数えない）
+fn count_id(v: &[Value], id: &str) -> usize {
+    v.iter()
+        .map(|b| {
+            let mut n = usize::from(!id.is_empty() && b["id"] == id);
+            for k in ["blocks", "t", "r", "d"] {
+                if let Some(Value::Array(sub)) = b.get(k) {
+                    n += count_id(sub, id);
+                }
+            }
+            n
+        })
+        .sum()
+}
+
+fn merge(o: &mut Map<String, Value>, fields: &Map<String, Value>) {
+    for (k, x) in fields {
+        if x.is_null() {
+            o.remove(k);
+        } else {
+            o.insert(k.clone(), x.clone());
+        }
+    }
+}
+
+/// ops を順に当てたプロジェクト（どれかが失敗すれば誤り。何番目の操作かを頭に付ける）
+pub fn apply(p: &Project, ops: &[DocOp]) -> Result<Project, String> {
+    let mut v = serde_json::to_value(p).map_err(|e| e.to_string())?;
+    for (n, op) in ops.iter().enumerate() {
+        one(&mut v, op).map_err(|e| format!("operation {}: {e}", n + 1))?;
+    }
+    let q: Project = serde_json::from_value(v).map_err(|e| e.to_string())?;
+    crate::model::check_detectors(&q.blocks).map_err(|e| e.to_string())?;
+    Ok(q)
+}
+
+fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
+    let Value::Array(blocks) = &mut v["blocks"] else {
+        return Err("the project has no blocks".into());
+    };
+    match op {
+        DocOp::SetBlock { block, fields } => {
+            if let Some(k) = ["type", "id"].iter().find(|k| fields.contains_key(**k)) {
+                return Err(format!("set_block can't change {k}"));
+            }
+            let (list, i) = find(blocks, block).ok_or_else(|| format!("no block {block}"))?;
+            let o = list[i]
+                .as_object_mut()
+                .ok_or_else(|| format!("block {block} is not an object"))?;
+            merge(o, fields);
+            // 型で読めるか（項目の名前・値の形）
+            serde_json::from_value::<Block>(list[i].clone())
+                .map_err(|e| format!("block {block}: {e}"))?;
+        }
+        DocOp::InsertBlock {
+            block,
+            after,
+            before,
+            into,
+        } => {
+            let b = serde_json::to_value(block).map_err(|e| e.to_string())?;
+            let id = b["id"].as_str().unwrap_or_default().to_string();
+            if count_id(blocks, &id) > 0 {
+                return Err(format!("block id {id} is already used"));
+            }
+            match (after, before, into) {
+                (Some(a), None, None) => {
+                    let (list, i) = find(blocks, a).ok_or_else(|| format!("no block {a}"))?;
+                    list.insert(i + 1, b);
+                }
+                (None, Some(a), None) => {
+                    let (list, i) = find(blocks, a).ok_or_else(|| format!("no block {a}"))?;
+                    list.insert(i, b);
+                }
+                (None, None, Some(g)) => {
+                    let (list, i) = find(blocks, g).ok_or_else(|| format!("no block {g}"))?;
+                    let group = list[i]["type"] == "group";
+                    match list[i].get_mut("blocks") {
+                        Some(Value::Array(sub)) if group => sub.push(b),
+                        _ => return Err(format!("block {g} is not a group")),
+                    }
+                }
+                (None, None, None) => blocks.push(b),
+                _ => return Err("give at most one of after, before and into".into()),
+            }
+        }
+        DocOp::SetAir { after, fields } => {
+            if fields.contains_key("type") {
+                return Err("set_air can't change type".into());
+            }
+            let (list, i) = match after {
+                Some(a) => find(blocks, a).ok_or_else(|| format!("no block {a}"))?,
+                None => {
+                    let lead = blocks
+                        .first()
+                        .is_some_and(|b| b["type"] == "stop" && no_id(b));
+                    if !lead {
+                        return Err("the project has no lead stop (give after)".into());
+                    }
+                    (blocks, 0)
+                }
+            };
+            let has_air = list
+                .get(i + 1)
+                .is_some_and(|b| b["type"] == "air" && no_id(b));
+            if !has_air {
+                list.insert(i + 1, serde_json::json!({ "type": "air", "t": 0.0 }));
+            }
+            let o = list[i + 1]
+                .as_object_mut()
+                .ok_or("the air is not an object")?;
+            merge(o, fields);
+            serde_json::from_value::<Block>(list[i + 1].clone()).map_err(|e| {
+                format!("air after {}: {e}", after.as_deref().unwrap_or("the stop"))
+            })?;
+        }
+        DocOp::RemoveBlock { block } => {
+            let (list, i) = find(blocks, block).ok_or_else(|| format!("no block {block}"))?;
+            list.remove(i);
+        }
+        DocOp::SetProject { fields } => {
+            if fields.contains_key("blocks") {
+                return Err("set_project can't change blocks (use the block operations)".into());
+            }
+            let o = v.as_object_mut().ok_or("the project is not an object")?;
+            merge(o, fields);
+        }
+    }
+    Ok(())
+}
+
+/// プロジェクトの JSON の中のファイルのパス（.zmx の玉・取り込み、ユーザーカタログ、機構部品のカタログ。膜ファイルは探す
+/// フォルダからも引くのでそのまま）の
+/// 相対パスを base からの絶対パスにする（別のフォルダに書き直して読むとき。`%`・`$` で始まる名前はそのまま）
+pub fn absolutize(v: &mut Value, base: &std::path::Path) {
+    let abs = |x: &mut Value| {
+        if let Some(p) = x.as_str() {
+            if std::path::Path::new(p).is_relative() && !p.starts_with(['%', '$']) && !p.is_empty()
+            {
+                *x = Value::from(base.join(p).display().to_string());
+            }
+        }
+    };
+    fn walk(bs: &mut Value, abs: &dyn Fn(&mut Value)) {
+        for b in bs.as_array_mut().into_iter().flatten() {
+            match b["type"].as_str() {
+                Some("lens") => {
+                    if b["source"].get("zmx").is_some() {
+                        abs(&mut b["source"]["zmx"]);
+                    }
+                }
+                Some("zmx") => abs(&mut b["path"]),
+                Some("user") => abs(&mut b["catalog"]),
+                Some("group") => walk(&mut b["blocks"], abs),
+                Some("splitter") => {
+                    for k in ["t", "r", "d"] {
+                        if b.get(k).is_some() {
+                            walk(&mut b[k], abs);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    walk(&mut v["blocks"], &abs);
+    for m in v
+        .get_mut("mechanics")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        if m.get("catalog").is_some() {
+            abs(&mut m["catalog"]);
+        }
+    }
+}

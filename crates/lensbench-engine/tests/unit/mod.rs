@@ -19,7 +19,7 @@ mod serve;
 mod serve_docs;
 mod serve_http;
 mod session;
-mod session_combo_doc;
+mod session_doc;
 mod session_request;
 mod session_save_project;
 mod session_views;

@@ -13,7 +13,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use web_time::Instant;
 
-use lensbench_combo::combo::Combo;
 use lensbench_core::coating::C64;
 use lensbench_core::history::History;
 use lensbench_core::system::Launch;
@@ -117,8 +116,6 @@ struct Served {
     hist: History<Snap, Value>,
     /// 最後に記録した set の名前と時刻（同じ名前の set が続けば 1 段にまとめる。スライダーのドラッグなど）
     last_set: Option<(Vec<String>, Instant)>,
-    /// 系の元の組合せ（`combo_set`・`combo_edit` で置いたとき。系は組合せのプロジェクトを読んだもの）
-    combo: Option<Arc<Combo>>,
 }
 
 /// 読み込んだ系（[`Session::current_full`]）
@@ -149,7 +146,6 @@ struct Snap {
     faces: Arc<Faces>,
     notes: Vec<String>,
     log: Vec<Change>,
-    combo: Option<Arc<Combo>>,
 }
 /// 同じ名前の set をまとめる間隔 [s]
 const SET_MERGE_S: f64 = 1.0;
@@ -328,15 +324,15 @@ impl Session {
         Ok(Some((txt, lensbench_project::sysfile::catalog_files(&s))))
     }
 
-    /// 組合せの作業のファイル（`combo_set`・`combo_edit` で書く）を消す。場を捨てるときは自動で、プロセスで共通の場は
+    /// 文書の作業のファイル（`doc_set`・`doc_edit` で書く）を消す。場を捨てるときは自動で、プロセスで共通の場は
     /// 終える前に呼ぶ（serve の `shutdown`・serve --gui の窓を閉じたとき）
     pub fn remove_work_files(&self) {
-        combo_doc::remove_work_dir(self);
+        doc::remove_work_dir(self);
     }
 
-    /// 組合せの作業のファイルを書くフォルダ（場ごと・プロセスごと。`combo_set` まで無い）
+    /// 文書の作業のファイルを書くフォルダ（場ごと・プロセスごと。`doc_set` まで無い）
     pub fn work_dir(&self) -> PathBuf {
-        combo_doc::work_dir(self)
+        doc::work_dir(self)
     }
 
     /// `gui_open` を受ける GUI を決める（`serve --gui` の GUI が起動したときに。None で外す）
@@ -347,7 +343,7 @@ impl Session {
     /// 系を読んで場に置く（起動の引数で与えた系。要求で与えたパスの扱いは当てない）
     pub fn open(&self, spec: LoadSpec, threads: Option<usize>) -> lensbench_core::Result<()> {
         let r = lensbench_core::with_threads(threads, || read_file_notes(&spec))?;
-        store(self, r, spec, None);
+        store(self, r, spec);
         Ok(())
     }
 
@@ -418,8 +414,8 @@ impl Session {
     }
 }
 
-/// 読み込んだ系を置く（変更の記録・元に戻す段は空にする）。combo は系の元の組合せ
-fn store(sess: &Session, r: ReadFile, spec: LoadSpec, combo: Option<Arc<Combo>>) {
+/// 読み込んだ系を置く（変更の記録・元に戻す段は空にする）
+fn store(sess: &Session, r: ReadFile, spec: LoadSpec) {
     *sess.served() = Some(Served {
         sys: Arc::new(r.sys),
         spec,
@@ -430,26 +426,24 @@ fn store(sess: &Session, r: ReadFile, spec: LoadSpec, combo: Option<Arc<Combo>>)
         log: Vec::new(),
         hist: History::default(),
         last_set: None,
-        combo,
     });
     sess.bump();
 }
 
 /// 読み込んだ系を置く。h が Push なら前の系を段に積み（段の名前は label、無ければ開く・読み直すとファイルの名前）、
-/// Keep なら段はそのまま。combo は系の元の組合せ
+/// Keep なら段はそのまま
 fn store_loaded(
     sess: &Session,
     r: ReadFile,
     spec: LoadSpec,
     h: LoadHistory,
     reload: bool,
-    combo: Option<Arc<Combo>>,
     label: Option<Value>,
 ) {
     let mut g = sess.served();
     let Some(mut x) = g.take().filter(|_| h != LoadHistory::Clear) else {
         drop(g);
-        store(sess, r, spec, combo);
+        store(sess, r, spec);
         return;
     };
     if h == LoadHistory::Push {
@@ -475,7 +469,6 @@ fn store_loaded(
     x.notes = r.notes;
     x.log = Vec::new();
     x.last_set = None;
-    x.combo = combo;
     *g = Some(x);
     drop(g);
     sess.bump();
@@ -484,10 +477,10 @@ fn store_loaded(
 mod answer;
 use answer::surfaces_view;
 #[doc(hidden)]
-pub mod combo_doc;
+pub mod doc;
 pub use answer::Answer;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use combo_doc::sweep_work_dirs;
+pub(crate) use doc::sweep_work_dirs;
 #[doc(hidden)]
 pub mod request;
 mod run;
@@ -541,7 +534,6 @@ fn snap(x: &Served) -> Snap {
         faces: x.faces.clone(),
         notes: x.notes.clone(),
         log: x.log.clone(),
-        combo: x.combo.clone(),
     }
 }
 
@@ -608,17 +600,12 @@ fn step_history(sess: &Session, back: bool) -> Result<Value, RpcErr> {
     x.faces = snap.faces;
     x.notes = snap.notes;
     x.log = snap.log;
-    x.combo = snap.combo;
     x.last_set = None;
     sess.bump();
     let hash = lensbench_project::sysfile::system_hash(&x.sys).map_err(RpcErr::app)?;
     let mut v = history_json(x);
     v["surfaces"] = json!(x.sys.surfaces.len());
     v["system_hash"] = json!(hash);
-    // 戻した後の組合せ（場の文書が組合せのとき。GUI はこれを今の組合せにする）
-    if let Some(c) = &x.combo {
-        v["combo"] = serde_json::to_value(&**c).map_err(|e| RpcErr::app(e.to_string()))?;
-    }
     v["rev"] = json!(sess.rev());
     // 開く・読み直すを戻したら、戻した系の概要（ファイルが変わる）
     if x.spec.file != file0 || snap_was_load(&v, back) {
@@ -659,6 +646,11 @@ fn step_history_n(sess: &Session, back: bool, n: usize) -> Result<Value, RpcErr>
         if let Some(x) = sess.served().as_ref() {
             v["loaded"] = summary(&x.sys, &x.spec, &x.notes, &x.blocks);
         }
+    }
+    // 戻した後の場の文書（プロジェクトを読んだ場。GUI はこれを今の組合せにする）
+    if let Some((p, notes, _)) = doc::current_doc(sess)? {
+        v["project"] = serde_json::to_value(&p).map_err(|e| RpcErr::app(e.to_string()))?;
+        v["doc_notes"] = json!(notes);
     }
     Ok(v)
 }

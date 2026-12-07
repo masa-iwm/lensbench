@@ -15,6 +15,7 @@ lensbench が読み書きする JSON ファイルのスキーマです。ファ�
 | [terms](../schema/terms.schema.json) | 評価関数の項（`optimize --terms`、1 つか並び） |
 | [tolerance](../schema/tolerance.schema.json) | モンテカルロ公差の `--spec` |
 | [edit-ops](../schema/edit-ops.schema.json) | システムの編集の操作の並び（serve の `edit` の `ops`。プロジェクトのブロックの `surface_ops` は project の中） |
+| [doc-ops](../schema/doc-ops.schema.json) | 文書の操作の並び（serve の `doc_edit` の `ops`。ブロックを id で指して変える・足す・消す） |
 
 serde の型から作っているので、型を変えたら `LENSBENCH_UPDATE_SCHEMA=1 cargo test -p lensbench-project -p lensbench-design --test it schema::` で作り直す（swap・terms・tolerance は lensbench-design）。
 

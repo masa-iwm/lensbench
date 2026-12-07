@@ -880,3 +880,65 @@ fn project_files_carry_format_and_version() {
     let other = out.replace("lensbench-project", "lensbench-system");
     assert!(Project::from_json(&other).is_err());
 }
+
+/// 書き戻し: ブロックの最後の面の厚さは後ろの空気に増分で書く。ブロック自身の後ろの厚さがあっても、鏡の後（向きが
+/// 逆で厚さが負）でも、書き戻したプロジェクトを展開した面の厚さが書いた値になる
+#[test]
+fn last_thickness_goes_to_the_air_as_an_increment() {
+    use lensbench_project::edit_spec::EditOp;
+    for (blocks, id) in [
+        // ブロック自身の後ろの厚さ 5.8 と空気 10
+        (
+            r#"[{"type": "stop"}, {"type": "air", "t": 5},
+              {"type": "lens", "id": "S", "source": {"surfaces": [{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "t": 5.8, "semi": 8}]}},
+              {"type": "air", "t": 10}, {"type": "surfaces", "id": "E", "surfaces": [{"radius": 0, "semi": 8}]}, {"type": "air", "t": 30}]"#,
+            "S",
+        ),
+        // 折り曲げの鏡の後（厚さは負）
+        (
+            r#"[{"type": "stop"}, {"type": "air", "t": 5}, {"type": "mirror", "tilt": [5, 0], "semi": 20}, {"type": "air", "t": 20},
+              {"type": "lens", "id": "L", "source": {"surfaces": [{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]}},
+              {"type": "air", "t": 30}]"#,
+            "L",
+        ),
+    ] {
+        let mut p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 4}}, "blocks": {blocks}}}"#
+        ))
+        .unwrap();
+        let x = expand(&p, &env(), &ExpandOpts::default()).unwrap();
+        let j = (0..x.map.len())
+            .filter(|&j| x.map[j].is_in(id) && !x.system.surfaces[j].is_coord_break())
+            .last()
+            .unwrap();
+        let t0 = x.system.surfaces[j].t;
+        let want = t0 + 3.0 * t0.signum();
+        let ops: Vec<EditOp> = serde_json::from_value(serde_json::json!([
+            { "op": "set_surface", "surface": j, "fields": { "t": want } },
+        ]))
+        .unwrap();
+        let faces: Vec<_> = x.map.iter().map(|o| o.face.clone()).collect();
+        let ed = lensbench_project::writeback::Edited {
+            system: &x.system,
+            faces: &faces,
+            before: &x.system,
+        };
+        let notes = lensbench_project::writeback::write_back(&mut p, ed, &ops, &|_| Ok(()));
+        assert!(notes.is_empty(), "{id}: {notes:?}");
+        let y = expand(&p, &env(), &ExpandOpts::default()).unwrap();
+        assert!(
+            (y.system.surfaces[j].t - want).abs() < 1e-12,
+            "{id}: {} / {want}",
+            y.system.surfaces[j].t
+        );
+        // 空気は増える（負の値を書かない）
+        let air = serde_json::to_value(&p.blocks).unwrap();
+        assert!(
+            air.as_array()
+                .unwrap()
+                .iter()
+                .all(|b| b["type"] != "air" || b["t"].as_f64().unwrap() >= 0.0),
+            "{air}"
+        );
+    }
+}

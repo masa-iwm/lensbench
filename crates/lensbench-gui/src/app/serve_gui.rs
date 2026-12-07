@@ -166,7 +166,7 @@ impl App {
         }
     }
 
-    /// serve の外（set・edit・combo_edit・undo など）で場の版が進んだら画面を起こす（追うのは画面ごとの
+    /// serve の外（set・edit・doc_edit・undo など）で場の版が進んだら画面を起こす（追うのは画面ごとの
     /// follow_serve。入力の無い窓は次の画面まで追わない）
     pub(super) fn wake_on_rev(ctx: &egui::Context, sess: crate::worker::Engine) {
         let ctx = ctx.clone();

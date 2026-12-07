@@ -1,0 +1,295 @@
+//! serve の場の文書（`doc_get`・`doc_set`・`doc_edit`）: 場の文書は読み込んだプロジェクトに、その後の変更を書き戻した
+//! もの。文書を置く・操作で変えると作業のファイルに書いて読み直し、元に戻す段に積む
+
+use lensbench_engine::Session;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+
+fn call(sv: &Session, m: &str, p: Value) -> Value {
+    sv.call(m, &p, None)
+        .unwrap_or_else(|e| panic!("{m}: {}", e.message))
+}
+
+fn path(f: &str) -> String {
+    Path::new(ROOT).join(f).display().to_string()
+}
+
+/// 絞り・間隔・玉 1 枚・間隔のプロジェクト
+fn sample() -> Value {
+    json!({
+        "name": "doc",
+        "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{ "um": 0.5875618 }],
+        "aperture": { "type": "epd", "value": 8 },
+        "fields": { "type": "angle", "points": [[0, 0], [0, 3]] },
+        "blocks": [
+            { "type": "stop", "semi": 4 },
+            { "type": "air", "t": 20 },
+            { "type": "lens", "id": "L", "source": { "surfaces": [
+                { "radius": 40, "t": 4, "glass": "N-BK7", "semi": 6 },
+                { "radius": -60, "semi": 6 }] } },
+            { "type": "air", "t": 60 }
+        ]
+    })
+}
+
+fn doc(sv: &Session) -> Value {
+    call(sv, "doc_get", json!({}))["project"].clone()
+}
+
+/// 絞り（面 1）の後の間隔
+fn gap(sv: &Session) -> f64 {
+    call(sv, "get", json!({ "param": "1.t" }))["value"]
+        .as_f64()
+        .unwrap()
+}
+
+#[test]
+fn doc_is_the_loaded_project_with_its_changes() {
+    let sv = Session::new();
+    assert_eq!(doc(&sv), Value::Null);
+    // 文書が無ければ doc_edit は誤り
+    assert!(sv.call("doc_edit", &json!({ "ops": [] }), None).is_err());
+    // .zmx を読んだ場には文書が無い
+    call(
+        &sv,
+        "load",
+        json!({ "file": path("tests/refs/A0/system.zmx"), "glass_dirs": [path("tests/glass")] }),
+    );
+    assert_eq!(doc(&sv), Value::Null);
+    let r0 = sv.rev();
+    let v = call(
+        &sv,
+        "doc_set",
+        json!({ "project": sample(), "glass_dirs": [path("tests/glass")] }),
+    );
+    assert!(v["surfaces"].as_u64().unwrap() >= 4, "{v}");
+    assert!(sv.rev() > r0);
+    assert_eq!(doc(&sv)["blocks"][2]["id"], "L");
+    assert_eq!(gap(&sv), 20.0);
+    // 操作: 絞りの後の空気・玉の項目
+    let r1 = sv.rev();
+    call(
+        &sv,
+        "doc_edit",
+        json!({ "ops": [
+            { "op": "set_air", "fields": { "t": 25.0 } },
+            { "op": "set_block", "block": "L", "fields": { "decenter": [0.1, 0.0] } },
+        ] }),
+    );
+    assert!(sv.rev() > r1);
+    assert_eq!(doc(&sv)["blocks"][1]["t"], json!(25.0));
+    assert_eq!(doc(&sv)["blocks"][2]["decenter"], json!([0.1, 0.0]));
+    assert_eq!(gap(&sv), 25.0);
+    // 同じ値への操作は読み直さない
+    let r2 = sv.rev();
+    let v = call(
+        &sv,
+        "doc_edit",
+        json!({ "ops": [{ "op": "set_air", "fields": { "t": 25.0 } }] }),
+    );
+    assert_eq!(v["changed"], json!(false));
+    assert_eq!(sv.rev(), r2);
+    // 無いブロック・読めない値・知らない操作は誤りで、何も変えない
+    for ops in [
+        json!([{ "op": "set_block", "block": "nope", "fields": { "decenter": [0, 0] } }]),
+        json!([{ "op": "set_block", "block": "L", "fields": { "decenter": "x" } }]),
+        json!([{ "op": "set_block", "block": "L", "fields": { "type": "mirror" } }]),
+        json!([{ "op": "set_air", "fields": { "t": 1.0 } }, { "op": "remove_block", "block": "nope" }]),
+        json!([{ "op": "rename" }]),
+    ] {
+        assert!(
+            sv.call("doc_edit", &json!({ "ops": ops }), None).is_err(),
+            "{ops}"
+        );
+        assert_eq!(sv.rev(), r2);
+    }
+    assert_eq!(gap(&sv), 25.0);
+    // 足す・消す
+    call(
+        &sv,
+        "doc_edit",
+        json!({ "ops": [
+            { "op": "insert_block", "after": "L", "block": { "type": "lens", "id": "L2", "source": { "surfaces": [
+                { "radius": 50, "t": 3, "glass": "N-BK7", "semi": 6 }, { "radius": -50, "semi": 6 }] } } },
+            { "op": "set_air", "after": "L", "fields": { "t": 2.0 } },
+        ] }),
+    );
+    let ids = |sv: &Session| -> Vec<Value> {
+        doc(sv)["blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| b["id"].clone())
+            .collect()
+    };
+    assert!(ids(&sv).contains(&json!("L2")), "{}", doc(&sv));
+    let e = sv
+        .call(
+            "doc_edit",
+            &json!({ "ops": [{ "op": "insert_block", "block": { "type": "air", "id": "L2", "t": 1 } }] }),
+            None,
+        )
+        .unwrap_err();
+    assert!(e.message.contains("already used"), "{}", e.message);
+    call(
+        &sv,
+        "doc_edit",
+        json!({ "ops": [{ "op": "remove_block", "block": "L2" }] }),
+    );
+    assert!(!ids(&sv).contains(&json!("L2")));
+    // 系の値
+    call(
+        &sv,
+        "doc_edit",
+        json!({ "ops": [{ "op": "set_project", "fields": { "name": "renamed" } }] }),
+    );
+    assert_eq!(doc(&sv)["name"], "renamed");
+    // 元に戻すと文書も戻り（返事に文書）、やり直すと進む
+    let u = call(&sv, "undo", json!({}));
+    assert_eq!(u["project"]["name"], "doc", "{u}");
+    call(&sv, "undo", json!({}));
+    assert!(ids(&sv).contains(&json!("L2")));
+    call(&sv, "redo", json!({}));
+    assert!(!ids(&sv).contains(&json!("L2")));
+    // 読み直しは今の段の文書を読む（段を戻した後でも）
+    call(&sv, "undo", json!({}));
+    call(&sv, "reload", json!({ "history": "keep" }));
+    assert!(ids(&sv).contains(&json!("L2")));
+    // set・edit の面の値は文書に書き戻る（絞りの後の間隔）
+    call(&sv, "set", json!({ "values": { "1.t": 30.0 } }));
+    assert_eq!(
+        doc(&sv)["blocks"][1]["t"],
+        json!(30.0),
+        "{}",
+        call(&sv, "doc_get", json!({}))["notes"]
+    );
+    // 書き戻した文書に操作を当てる
+    call(
+        &sv,
+        "doc_edit",
+        json!({ "ops": [{ "op": "set_block", "block": "L", "fields": { "decenter": [0.2, 0.0] } }] }),
+    );
+    assert_eq!(gap(&sv), 30.0);
+    assert_eq!(doc(&sv)["blocks"][2]["decenter"], json!([0.2, 0.0]));
+    // 書き戻せない変更（波長）の後は doc_get の notes に出し、doc_edit は誤り
+    call(&sv, "set", json!({ "values": { "wave1": 0.6 } }));
+    let g = call(&sv, "doc_get", json!({}));
+    assert!(!g["notes"].as_array().unwrap().is_empty(), "{g}");
+    let e = sv
+        .call(
+            "doc_edit",
+            &json!({ "ops": [{ "op": "set_air", "fields": { "t": 1.0 } }] }),
+            None,
+        )
+        .unwrap_err();
+    assert!(e.message.contains("save or undo"), "{}", e.message);
+}
+
+/// 読み込んだプロジェクトの相対パス（機構部品のカタログ）は、doc_edit の後も元のフォルダから
+#[test]
+fn doc_edit_keeps_relative_paths_of_the_loaded_file() {
+    let sv = Session::new();
+    call(
+        &sv,
+        "load",
+        json!({ "file": path("examples/projects/P19_tube_cage.json"), "glass_dirs": [path("tests/glass")] }),
+    );
+    let d = doc(&sv);
+    assert_eq!(d["mechanics"][0]["catalog"], "../lenses/LBP/parts.json");
+    call(
+        &sv,
+        "doc_edit",
+        json!({ "ops": [{ "op": "set_air", "after": "L1", "fields": { "t": 45.0 } }] }),
+    );
+    let d = doc(&sv);
+    assert!(
+        Path::new(d["mechanics"][0]["catalog"].as_str().unwrap()).is_absolute(),
+        "{d}"
+    );
+    assert_eq!(d["blocks"][3]["t"], json!(45.0));
+}
+
+#[test]
+fn doc_set_checks_its_input() {
+    let sv = Session::new();
+    let e = sv.call("doc_set", &json!({}), None).unwrap_err();
+    assert_eq!(e.code, -32602);
+    let e = sv
+        .call("doc_set", &json!({ "project": { "blocks": 3 } }), None)
+        .unwrap_err();
+    assert_eq!(e.code, -32602, "{}", e.message);
+    let e = sv
+        .call("doc_edit", &json!({ "ops": [{ "op": "nope" }] }), None)
+        .unwrap_err();
+    assert_eq!(e.code, -32602, "{}", e.message);
+    // ファイルを読み書きしない場（--allow-remote）では使えない
+    let sv = Session::with_files(lensbench_engine::Files::Deny);
+    let e = sv
+        .call("doc_set", &json!({ "project": sample() }), None)
+        .unwrap_err();
+    assert!(e.message.contains("--allow-remote"), "{}", e.message);
+}
+
+/// --root の場では、文書の中のパス（.zmx の玉など）も root の下だけ（外なら読まずに誤り）
+#[test]
+fn doc_paths_stay_under_root() {
+    let canon = |f: &str| Path::new(&path(f)).canonicalize().unwrap();
+    let mut p = sample();
+    p["blocks"][2] = json!({ "type": "lens", "id": "Z", "source": {
+        "zmx": canon("examples/lenses/LB/BCX-50.zmx").display().to_string() } });
+    let glass = json!([canon("tests/glass").display().to_string()]);
+    // root の下なら読める
+    let sv = Session::with_files(lensbench_engine::Files::Root(canon(".")));
+    let v = call(&sv, "doc_set", json!({ "project": p, "glass_dirs": glass }));
+    assert!(v["surfaces"].as_u64().unwrap() >= 4, "{v}");
+    // root の外の .zmx は読まない。作業のファイルのパスは誤りの文に出さない
+    let sv = Session::with_files(lensbench_engine::Files::Root(canon("tests/glass")));
+    let e = sv
+        .call(
+            "doc_set",
+            &json!({ "project": p, "glass_dirs": glass }),
+            None,
+        )
+        .unwrap_err();
+    assert!(e.message.contains("outside --root"), "{}", e.message);
+    assert!(!e.message.contains("doc-"), "{}", e.message);
+    // 置いた文書を変えて外を指すのも同じ
+    call(
+        &sv,
+        "doc_set",
+        json!({ "project": sample(), "glass_dirs": glass }),
+    );
+    let r = sv.rev();
+    let e = sv
+        .call(
+            "doc_edit",
+            &json!({ "ops": [{ "op": "remove_block", "block": "L" },
+                             { "op": "insert_block", "block": p["blocks"][2] }] }),
+            None,
+        )
+        .unwrap_err();
+    assert!(e.message.contains("outside --root"), "{}", e.message);
+    assert_eq!(sv.rev(), r);
+}
+
+#[test]
+fn work_file_goes_with_the_session() {
+    let sv = Session::new();
+    let v = call(
+        &sv,
+        "doc_set",
+        json!({ "project": sample(), "glass_dirs": [path("tests/glass")] }),
+    );
+    let dir = PathBuf::from(v["file"].as_str().unwrap())
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    assert!(dir.is_dir());
+    // 場を動かしてから捨てても同じフォルダ
+    let moved = vec![sv];
+    drop(moved);
+    assert!(!dir.exists());
+}

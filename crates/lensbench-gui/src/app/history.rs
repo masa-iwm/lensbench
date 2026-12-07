@@ -123,7 +123,7 @@ pub(super) fn serve_step_title(l: &Value) -> String {
     if l.get("edit").is_some() {
         return tr("Edit surfaces (serve)").into();
     }
-    if l.get("combo").is_some() {
+    if l.get("doc").is_some() {
         return tr("From serve").into();
     }
     if let Some(f) = l["open"].as_str() {
@@ -654,7 +654,7 @@ impl Core {
     /// serve の undo・redo の返事: 戻した組合せを今の組合せにして（段にしない）、表・図・解析を読み直す（serve の段は
     /// そのまま）
     pub(super) fn undone(&mut self, v: &Value, back: bool) {
-        let Ok(Some(c)) = serde_json::from_value::<Option<Combo>>(v["combo"].clone()) else {
+        let Some(c) = self.doc_combo(&v["project"], false) else {
             // 組合せでない段（serve の外から開いたシステムなど）まで戻した: 窓の組合せは追えない
             self.info(tr(
                 "Undone through serve to a system that is not this combination; the window keeps the combination",

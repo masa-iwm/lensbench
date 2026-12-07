@@ -1967,6 +1967,7 @@ Change the spacing after an element on its first pass	要素の後ろの間隔�
 A glass change that splits an element must be made alone (change the other values separately)	要素を分け直す硝材の変更は、ほかの値と一緒には変えられません（ほかの値は別に変えます）
 From serve	serve から
 The combination was changed through serve	serve から組合せが変わりました
+Changed through serve in a way the combination can't hold; the window keeps the combination	serve から組合せに書けない変更がありました。ウィンドウは組合せのままです
 The value also applies to the other passes through the element	値は要素を通るほかの回にも当たります
 Beam	光束
 Add a beam	光束を追加

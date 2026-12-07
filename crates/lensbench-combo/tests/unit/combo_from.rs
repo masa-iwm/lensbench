@@ -714,3 +714,15 @@ fn keeps_glass_template_and_macros() {
     assert!(c.extra.glass_template.is_none());
     assert!(c.project().get("glass_template").is_none());
 }
+
+/// 型で読み直したプロジェクト（空気・絞りにも空の id、既定の値も書く。serve の場の文書の形）からも同じ組合せになる
+#[test]
+fn a_typed_round_trip_gives_the_same_combination() {
+    let mut c = Combo::default();
+    c.insert_plane(0);
+    c.insert_plane(1);
+    let p = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
+    let v = serde_json::to_value(&p).unwrap();
+    let back = Combo::from_project(&v, std::path::Path::new("/")).unwrap();
+    assert_eq!(back.project(), c.project());
+}

@@ -261,7 +261,7 @@ pub fn main() -> std::process::ExitCode {
     // tour の一時フォルダを消した後に（同じ親のフォルダが空になれば親も消す）
     nsc_ghosts::finish();
     scripts::cleanup();
-    // serve の組合せの作業のファイル（serve --gui で外から combo_set・combo_edit したとき）
+    // serve の文書の作業のファイル（serve --gui で外から doc_set・doc_edit したとき）
     lensbench_engine::session::global().remove_work_files();
     if let Err(e) = r {
         eprintln!("lensbench-gui: {e}");

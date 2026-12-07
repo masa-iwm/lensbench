@@ -88,9 +88,9 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `write_back` | （下の節） | （下の節） |
 | `save_range` | `path`・`from`・`to` | 今のシステムの面 from〜to と物体面・像面だけをシステムファイルに書く（範囲の外を参照するピックアップ・ソルブは外れ、絞りが外なら from を絞りに）。`written`・`surfaces`・`notes`（`save` と同じ） |
 | `edit` | `ops`: 操作の並び（下） | システムを編集する。`notes`（外したピックアップなど）・`surfaces`（面の数）・`system_hash`。どれかが失敗すればシステムは変えない |
-| `combo_get` | | 今の組合せ（`combo`。組合せを置いていなければ null）と場の版 `rev`、元に戻す段の数と一覧（`history` と同じ） |
-| `combo_set` | `combo`（GUI の組合せの JSON）・`glass_dirs`・`lens_catalogs`（任意、`load` と同じ） | 組合せを場の文書にしてシステムを組む（元に戻す段に積む）。`system`（概要）・`history`・`rev`。組合せを置いている間の `set`・`edit`・最適化の反映は、面の値（曲率・曲率半径・円錐係数・厚さ、`edit` の `set_surface`・`set_material`）を GUI の面の表と同じく組合せの要素に当てて組み直す（要素の最後の面の厚さは後の間隔、絞りの後は絞りから最初の要素まで）。当てられない変更（面を足す・消す、系の設定など）は理由のエラーで、`combo_edit` で変える。`--allow-remote` で場所を絞っていないときは使えない。組合せの中のパス（.zmx の玉・カタログ・機構部品・膜のファイル）は絶対パスで、`--root` のときは root の下だけ（外を指せばエラー） |
-| `combo_edit` | `ops`: 組合せの JSON への書き換えの並び（`[{"path": ["picks", 0, "air"], "value": 1.5}]`。`value` を省くとその鍵を消す） | 組合せを変えてシステムを組み直す。何も変わらなければ `changed: false` と `rev` |
+| `doc_get` | | 場の文書（`project`: 読み込んだプロジェクトに、その後の `set`・`edit`・最適化の反映をブロックの面の上書きとして書き戻したもの。ブロックの最後の面の厚さは後ろの空気のブロックの間隔に。.zmx・系ファイルを読んだ場は null）、書き戻せなかった変更の説明 `notes`、場の版 `rev`、元に戻す段の数と一覧（`history` と同じ） |
+| `doc_set` | `project`（プロジェクトの JSON）・`glass_dirs`・`lens_catalogs`・`state`（任意、`load` と同じ） | プロジェクトを場の文書にしてシステムを組む（元に戻す段に積む）。`system`（概要）・`history`・`rev`。`--allow-remote` で場所を絞っていないときは使えない。中のパス（.zmx の玉・カタログ・機構部品のファイル）は絶対パスで、`--root` のときは root の下だけ（外を指せばエラー） |
+| `doc_edit` | `ops`: 文書の操作の並び（[スキーマ](schema/doc-ops.schema.json)）。`{"op": "set_block", "block": id, "fields": {…}}`（ブロックの項目を変える。null は消す）、`{"op": "set_air", "after": id, "fields": {"t": 5}}`（ブロックのすぐ後の空気。`after` を省くと前の絞りの後）、`{"op": "insert_block", "block": {…}, "after"\|"before"\|"into": id}`、`{"op": "remove_block", "block": id}`、`{"op": "set_project", "fields": {…}}`（系の値） | 場の文書に操作を当ててシステムを組み直す（どれかが失敗すれば何も変えない）。何も変わらなければ `changed: false` と `rev`。書き戻せない変更（`doc_get` の `notes`）が残っているときはエラー（先に保存するか元に戻す）。読み込んだファイルの相対パスはそのフォルダからの絶対パスにする |
 | `surface` | `surface`（番号か名前、省くと全部） | 面の値（`fields`、全部なら `surfaces` の並びと、玉・群の面の範囲 `units`（name・spans・auto、偏心・傾き `motion`（dx dy tx ty tz）・移動 `shift`・媒質の `dn`・`disp`（面ごとに違えば null））） |
 | `surface_data` | `surface`（番号か名前） | 面のデータを全部の項目で（`data`。core の面の serde の形、屈折率 n は除く）と、その面のソルブ `solves`・ピックアップ `pickups` |
 | `system_data` | （下の節） | （下の節） |
@@ -146,18 +146,18 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 
 #### `load`
 
-- params: `file`、`cfg`・`state`・`beam_path`・`glass_dirs`・`lens_catalogs`・`history`・`step`（省略可。`history: "push"` の段の名前。`{"gui": 名前}` で積む。GUI が組合せを変えて組み直すとき）・`strict_macros`（省略可。true で .zmx のマクロのソルブを解けなければエラー、CLI の `--strict-macros`）・`combo`（省略可。`file` が組合せのプロジェクトなら、その組合せの JSON。場の文書にする（`combo_get` で読め、`set`・`edit` は組合せに当たる）。GUI が組合せを組んで読むとき）
+- params: `file`、`cfg`・`state`・`beam_path`・`glass_dirs`・`lens_catalogs`・`history`・`step`（省略可。`history: "push"` の段の名前。`{"gui": 名前}` で積む。GUI が組合せを変えて組み直すとき）・`strict_macros`（省略可。true で .zmx のマクロのソルブを解けなければエラー、CLI の `--strict-macros`）
 - result: システムの概要（面の数・視野・波長など）と `notes`（読んだときの注意: プロジェクトの展開・分散式・マクロ・.zmx の読めなかった行など。CLI では標準エラーに出るもの）、`blocks`（プロジェクトの id のあるブロック・群ごとのシステムの面の範囲 `{id, forward: [[最初, 最後], …], back}`。群が中のブロックより先、`back` はミラーの復路の範囲。BS はミラーで戻って BS を通る面も BS の範囲（口の先の面は入らない）。面を足す・消す `edit` の後は空。`system` の結果にも）。`history` は元に戻す段の扱い: `clear`（既定、段を空に）・`push`（前のシステムを 1 段積み、開くを `undo` で戻せる）・`keep`（段はそのまま）。`push`・`keep` は結果に `undo`・`redo`・`undo_list`・`redo_list`
 
 #### `undo`・`redo`
 
 - params: `steps`（まとめて戻す段の数、省略で 1）
-- result: 読み込んだ後の `set`・`edit`（最適化の結果を当てたものも）を 1 段ずつ元に戻す・やり直す（100 段まで、同じパラメータの `set` が 1 秒以内に続けば 1 段、戻した後に変えるとやり直す段は消える、`load`・`reload` で空。`history: "push"` で読んだときは読む前のシステムも 1 段）。`surfaces`・`system_hash`・残りの段の数 `undo`・`redo`。開く・読み直すを越えて戻した・やり直したときは `loaded`（そのシステムの概要、`load` の結果と同じ）。戻した後の場の版 `rev`、場の文書が組合せのときは戻した後の組合せ `combo`。`set`・`edit` の結果にも `undo`・`redo`
+- result: 読み込んだ後の `set`・`edit`（最適化の結果を当てたものも）を 1 段ずつ元に戻す・やり直す（100 段まで、同じパラメータの `set` が 1 秒以内に続けば 1 段、戻した後に変えるとやり直す段は消える、`load`・`reload` で空。`history: "push"` で読んだときは読む前のシステムも 1 段）。`surfaces`・`system_hash`・残りの段の数 `undo`・`redo`。開く・読み直すを越えて戻した・やり直したときは `loaded`（そのシステムの概要、`load` の結果と同じ）。戻した後の場の版 `rev`、プロジェクトを読んだ場は戻した後の場の文書 `project`（`doc_get` と同じ）と書き戻せなかった変更の説明 `doc_notes`。`set`・`edit` の結果にも `undo`・`redo`
 
 #### `history`
 
 - params: なし
-- result: 元に戻せる段・やり直せる段の数 `undo`・`redo` と、その変更 `undo_list`（新しい順）・`redo_list`（次にやり直す順）。set は `{"set": [名前]}`、開く・読み直すは `{"open": ファイル名}`・`{"reload": ファイル名}`、GUI（serve --gui）で組合せを変えた・戻したは `{"gui": 段の名前}`、`combo_set`・`combo_edit` は `{"combo": "set"}`・`{"combo": "edit"}`、edit は `{"edit": [{op, surface, param, fields（項目の名前）…}]}`。`set`・`edit`・`undo`・`redo` の結果にも
+- result: 元に戻せる段・やり直せる段の数 `undo`・`redo` と、その変更 `undo_list`（新しい順）・`redo_list`（次にやり直す順）。set は `{"set": [名前]}`、開く・読み直すは `{"open": ファイル名}`・`{"reload": ファイル名}`、GUI（serve --gui）で組合せを変えた・戻したは `{"gui": 段の名前}`、`doc_set`・`doc_edit` は `{"doc": "set"}`・`{"doc": "edit"}`、edit は `{"edit": [{op, surface, param, fields（項目の名前）…}]}`。`set`・`edit`・`undo`・`redo` の結果にも
 
 #### `save_project`
 
@@ -328,7 +328,7 @@ webbrowser.open(url)
 ### GUI の窓に出す（--gui）
 
 `--gui` で、serve と同じプロセスに GUI の窓も出す（実行ファイルの隣の `lensbench-gui` を起こし、その中で待ち受ける）。
-窓と serve は同じ場を見る: 外からの `set`・`edit`・`combo_edit` は窓の組合せに出て（GUI が組み直す）、窓での変更は serve の要求にも見える。
+窓と serve は同じ場を見る: 外からの `set`・`edit`・`doc_edit` は窓の組合せに出て（GUI が場の文書を組合せにして組み直す。組合せに書き戻せない変更は窓の組合せに出さない）、窓での変更は serve の要求にも見える。
 
 ```sh
 lensbench serve system.zmx --gui --port 0     # 窓が系を開いてから、最初の行（準備ができた知らせ）を出す
@@ -339,7 +339,7 @@ lb = Client.spawn("system.zmx", args=["--gui"])
 lb.gui_open(panel="spot")      # 窓を前に出し、スポットのパネルを出す
 ```
 
-- 系のファイルを与えると、serve が読んだ後に窓も同じファイルを組合せとして開き、それを serve の文書にする（`combo_get` で読める）。
+- 系のファイルを与えると、serve が読んだ後に窓も同じファイルを組合せとして開き、それを serve の文書にする（`doc_get` で読める）。
   準備ができた知らせは窓が読み終えてから（30 秒で打ち切る）
 - `gui_open` の `panel` は解析でないパネルの名前（`system`・`catalog`・`layout`・`settings`・`lens data`・`multi configuration`・
   `optimize`・`swap`・`tolerance`・`zoom`・`history`。大文字小文字は問わない）か、解析の名前（`spot` など、拡張の解析も）。

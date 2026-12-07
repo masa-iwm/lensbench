@@ -15,7 +15,7 @@ use schemars::{JsonSchema, Schema};
 use serde_json::{json, Map, Value};
 
 /// スキーマの名前（`docs/schema/<名前>.schema.json`）
-pub const NAMES: [&str; 4] = ["project", "system", "user-catalog", "edit-ops"];
+pub const NAMES: [&str; 5] = ["project", "system", "user-catalog", "edit-ops", "doc-ops"];
 
 /// スキーマの置き場（ドキュメントのサイト）。版ごとに `v<版>/<名前>.schema.json`（[`url`]）
 pub const BASE_URL: &str = "https://masa-iwm.github.io/lensbench/schema/";
@@ -93,6 +93,10 @@ pub fn schema_with(name: &str, kinds: &[detectors::DetectorKind]) -> Option<Valu
         "edit-ops" => (
             gen::<Vec<crate::edit_spec::EditOp>>(),
             "lensbench 系の編集の操作の列（serve の edit の ops）",
+        ),
+        "doc-ops" => (
+            gen::<Vec<crate::doc_ops::DocOp>>(),
+            "lensbench 文書の操作の列（serve の doc_edit の ops）",
         ),
         _ => return None,
     };

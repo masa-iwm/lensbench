@@ -20,38 +20,15 @@ pub(super) fn apply_pending(sess: &Session, p: PendingApply, a: &mut Answer) {
     let same = sess
         .current_system()
         .is_ok_and(|now| Arc::ptr_eq(&now, &p.base));
-    // 組合せを置いている系は、変えた値を組合せの要素に当てて組み直す（set・edit と同じ）
-    let combo = super::combo_doc::current_combo(sess);
-    let note = match (same, combo) {
-        (true, None) => {
-            store_changed(sess, p.sys, p.spec, p.change);
-            return;
-        }
-        (true, Some(c)) => {
-            let r = match &p.change {
-                Change::Set(rec) => {
-                    let values: Vec<(String, f64)> =
-                        rec.iter().map(|(n, _, v)| (n.clone(), *v)).collect();
-                    super::combo_doc::combo_set_values(sess, &c, &values)
-                }
-                Change::Edit(ops) => super::combo_doc::combo_edit_ops(sess, &c, ops),
-            };
-            match r {
-                Ok(_) => return,
-                Err(e) => format!(
-                    "the system is a combination and the result could not be applied to it: {e}",
-                    e = e.msg
-                ),
-            }
-        }
-        (false, _) => {
-            "the system changed during the optimization, so the result was not applied to it".into()
-        }
-    };
+    if same {
+        store_changed(sess, p.sys, p.spec, p.change);
+        return;
+    }
+    let note = "the system changed during the optimization, so the result was not applied to it";
     match a {
         Answer::Optimize(v) => {
             v.applied = false;
-            v.notes.push(note);
+            v.notes.push(note.to_string());
         }
         Answer::Json(v) => {
             v["applied"] = json!(false);

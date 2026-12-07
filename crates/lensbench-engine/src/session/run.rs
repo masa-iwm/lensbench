@@ -10,11 +10,11 @@ pub(super) fn run(
     bins: Vec<Bin>,
 ) -> Result<(Answer, Vec<Bin>), RpcErr> {
     let v = match req {
-        // 場の組合せ
+        // 場の文書
         Request::Json { method, params } => match method.as_str() {
-            "combo_get" => combo_doc::combo_get(sess)?,
-            "combo_set" => combo_doc::combo_set(sess, &params)?,
-            "combo_edit" => combo_doc::combo_edit(sess, &params)?,
+            "doc_get" => doc::doc_get(sess)?,
+            "doc_set" => doc::doc_set(sess, &params)?,
+            "doc_edit" => doc::doc_edit(sess, &params)?,
             _ => return answer(&method, &params, bins),
         },
         // 減衰最小二乗の最適化（GUI の最適化パネル）
@@ -36,23 +36,18 @@ pub(super) fn run(
             let spec = r.spec(sess)?;
             let l = read_file_notes(&spec)?;
             let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
-            let combo = r.combo.map(|c| Arc::new(*c));
             // GUI の変更の段は GUI が付けた名前で
             let label = r.step.map(|s| json!({ "gui": s }));
-            store_loaded(sess, l, spec, r.history, false, combo, label);
+            store_loaded(sess, l, spec, r.history, false, label);
             add_history(sess, &mut v);
             v
         }
         // 同じ読み方でファイルを読み直す（set で変えた値は捨てる）。別アプリが系のファイルを書き換えた後に使う
         Request::Reload { history: h } => {
-            // 組合せを置いていれば組合せを組み直す（作業のファイルは段を戻すと今の組合せと違う）
-            if let Some(c) = combo_doc::current_combo(sess) {
-                return Ok((Answer::Json(combo_doc::rebuild(sess, c, h)?), Vec::new()));
-            }
             let (_, spec) = sess.current()?;
             let l = read_file_notes(&spec)?;
             let mut v = summary(&l.sys, &spec, &l.notes, &l.blocks);
-            store_loaded(sess, l, spec, h, true, None, None);
+            store_loaded(sess, l, spec, h, true, None);
             add_history(sess, &mut v);
             v
         }
@@ -82,12 +77,6 @@ pub(super) fn run(
             }
         }
         Request::Set { values } => {
-            if let Some(c) = combo_doc::current_combo(sess) {
-                return Ok((
-                    Answer::Json(combo_doc::combo_set_values(sess, &c, &values)?),
-                    Vec::new(),
-                ));
-            }
             let (s, spec) = sess.current()?;
             let changes = parse_changes(&s, &values)?;
             let mut n = s.with_params(&changes)?;
@@ -127,12 +116,6 @@ pub(super) fn run(
         }
         // 系の編集: ops の操作の列を順に当てる（どれかが失敗すれば系は変えない）
         Request::Edit { ops } => {
-            if let Some(c) = combo_doc::current_combo(sess) {
-                return Ok((
-                    Answer::Json(combo_doc::combo_edit_ops(sess, &c, &ops)?),
-                    Vec::new(),
-                ));
-            }
             let (s, spec) = sess.current()?;
             let mut n = (*s).clone();
             let notes = lensbench_project::edit_ops::apply(&mut n, &ops).map_err(RpcErr::app)?;

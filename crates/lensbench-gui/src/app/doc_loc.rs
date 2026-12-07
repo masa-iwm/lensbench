@@ -16,13 +16,30 @@ pub(super) struct DocLoc {
     pub(super) combo_path: Option<PathBuf>,
     /// 最後に組合せから作ったプロジェクト
     pub(super) built: Option<Value>,
+    /// 組合せから作ったプロジェクト（型で読み直した形）とその組合せ（新しい順、[`MADE_MAX`] まで）。serve の段から
+    /// 戻った・追った文書が前に作ったものなら、その組合せに戻す（プロジェクトから組合せを作り直すと、組合せだけが
+    /// 持つ値（面の上書きの印など）が落ちる）
+    pub(super) made: std::collections::VecDeque<(Value, Combo)>,
     /// 最後に系を作った組合せ（今の組合せと違えば作り直す）
     pub(super) built_combo: crate::combo_doc::Snap,
     /// 最後に保存した・開いた組合せ（今の組合せと違えば未保存の変更あり）
     pub(super) saved_combo: crate::combo_doc::Snap,
 }
 
+/// [`DocLoc::made`] に残す数（serve の元に戻す段の数と同じ）
+pub(super) const MADE_MAX: usize = 100;
+
 impl DocLoc {
+    /// 組合せ c から作ったプロジェクト project を覚える
+    pub(super) fn remember(&mut self, project: &Value, c: &Combo) {
+        let Some(k) = super::follow::norm(project) else {
+            return;
+        };
+        self.made.retain(|(x, _)| *x != k);
+        self.made.push_front((k, c.clone()));
+        self.made.truncate(MADE_MAX);
+    }
+
     /// 保存の窓を始めるフォルダ: 保存先・元のファイル・読み込んだ系のフォルダ（下書きの置き場は除く）
     pub(super) fn dir(&self) -> Option<PathBuf> {
         let work = work_dir();

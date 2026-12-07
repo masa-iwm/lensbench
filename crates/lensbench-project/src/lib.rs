@@ -23,6 +23,7 @@
 
 pub mod catalog_spec;
 pub mod detectors;
+pub mod doc_ops;
 pub mod edit_ops;
 pub mod edit_spec;
 pub mod filter;

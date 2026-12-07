@@ -148,6 +148,28 @@ fn faces<'p>(p: &'p mut Project, n: &NodePath) -> Result<&'p mut FaceMods, Strin
 enum Mod {
     Edit(SurfaceEdit),
     Op(SurfaceOp, bool),
+    /// 空気のブロックの間隔: 系の面 `j`（ブロックの最後の面）の厚さを `t` にする。面の厚さはブロック自身の後ろの
+    /// 厚さ + 空気の間隔 × 向き（鏡の後は −1）なので、空気には書き戻す前のプロジェクトの空気からの増分で書く
+    Air {
+        t: f64,
+        j: usize,
+    },
+}
+
+/// 木の位置 n のブロックのすぐ後の空気のブロック（同じ並びの次。どの状態でも間隔を変えないもの）の位置
+fn air_after(p: &Project, n: &NodePath) -> Option<NodePath> {
+    let mut next = n.clone();
+    match next.0.last_mut()? {
+        NodeStep::Block(i) | NodeStep::Arm(_, i) => *i += 1,
+    }
+    let Some(Block::Air { id, .. }) = node(&p.blocks, &next) else {
+        return None;
+    };
+    let in_state = !id.is_empty()
+        && p.states
+            .iter()
+            .any(|s| s.set.get(id).is_some_and(|m| m.contains_key("t")));
+    (!in_state).then_some(next)
 }
 
 /// 面の番号（名前の面は系で引く）
@@ -209,6 +231,20 @@ fn to_mod(p: &Project, x: Edited, op: &EditOp) -> Result<Vec<(NodePath, Mod)>, S
             .iter()
             .flatten()
             .any(|g| g.node == f.node && !g.cb && !g.back && g.pass == 0 && g.index > i);
+        // 往路の 1 回目の最後の面の厚さだけなら、後ろの空気のブロックの間隔に（座標ブレークで包んだブロック・往復する
+        // ブロックは、最後の面の厚さが空気と同じとは限らないので書かない）
+        let plain =
+            !x.faces.iter().flatten().any(|g| g.node == f.node && g.cb) && !round_trip(x, f);
+        if last && plain && !f.back && f.pass == 0 && fields.len() == 1 {
+            let j = x.faces.iter().position(|g| g.as_ref() == Some(f));
+            if let (Some(t), Some(n), Some(j)) = (
+                fields.get("t").and_then(Value::as_f64),
+                air_after(p, &f.node),
+                j,
+            ) {
+                return Ok((n, Mod::Air { t, j }));
+            }
+        }
         if last && fields.contains_key("t") {
             return Err(
                 "the thickness after the last surface of a block includes the following air (change the air block)"
@@ -531,6 +567,8 @@ pub fn write_back(
 ) -> Vec<String> {
     let mut notes = Vec::new();
     let mut run = None;
+    // 書き戻す前のプロジェクト（空気の間隔を増分で書く元）
+    let orig = p.clone();
     for (k, op) in ops.iter().enumerate() {
         if matches!(
             op,
@@ -558,25 +596,46 @@ pub fn write_back(
         let r = to_mod(p, x, &op2).and_then(|mods| {
             // 面の値を変えるブロックを何回通るか（往路の範囲の数と復路があるか）。値はどの回にも当たる
             let mut rt = (false, false);
-            let mut saved: Vec<(NodePath, FaceMods)> = Vec::new();
+            let mut saved: Vec<(NodePath, Block)> = Vec::new();
             for (n, m) in mods {
                 if matches!(m, Mod::Edit(_)) {
                     let g = x.faces.iter().flatten().filter(|g| g.node == n);
                     rt.0 |= g.clone().any(|g| g.back);
                     rt.1 |= g.clone().any(|g| !g.back && g.pass > 0);
                 }
-                let f = faces(p, &n)?;
                 if !saved.iter().any(|(s, _)| *s == n) {
-                    saved.push((n.clone(), f.clone()));
+                    let b = node(&p.blocks, &n).ok_or("the block is not in the project")?;
+                    saved.push((n.clone(), b.clone()));
                 }
+                if let Mod::Air { t: want, j } = m {
+                    let air0 = match node(&orig.blocks, &n) {
+                        Some(Block::Air { t, .. }) => *t,
+                        _ => return Err("the air block is not in the project".into()),
+                    };
+                    // 面 j の後ろの向き（鏡を通るたびに反転。鏡自身の厚さも反転した後の向き）
+                    let mirrors = x.before.surfaces[..=j]
+                        .iter()
+                        .filter(|s| s.is_mirror())
+                        .count();
+                    let par = if mirrors % 2 == 1 { -1.0 } else { 1.0 };
+                    let own = x.before.surfaces[j].t - air0 * par;
+                    if let Some(Block::Air { t, .. }) = node_mut(&mut p.blocks, &n) {
+                        *t = (want - own) * par;
+                    }
+                    continue;
+                }
+                let f = faces(p, &n)?;
                 match m {
                     Mod::Edit(e) => put_edit(&mut f.surface_edits, e),
                     Mod::Op(o, shown) => put_op(&mut f.surface_ops, o, shown),
+                    Mod::Air { .. } => {}
                 }
             }
             if let Err(e) = check(p) {
                 for (n, before) in saved.into_iter().rev() {
-                    *faces(p, &n)? = before;
+                    if let Some(b) = node_mut(&mut p.blocks, &n) {
+                        *b = before;
+                    }
                 }
                 return Err(format!("the project would not expand: {e}"));
             }

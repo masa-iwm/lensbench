@@ -1670,8 +1670,8 @@ fn save_project_writes_surface_edits_to_blocks() {
     );
     let out = dir.join("saved.json");
     let r = sv.call("save_project", json!({ "path": out.display().to_string() }));
-    let notes = r["notes"].to_string();
-    assert!(notes.contains("edit 4") && notes.contains("air"), "{notes}");
+    // 最後の面の厚さは後ろの空気のブロックに書き戻す
+    assert!(r["notes"].as_array().is_none_or(Vec::is_empty), "{r}");
     let edited = sv.call("surface", json!({}));
     // edit で置いたピックアップは置く操作だけ（ブロックの元に無いので外す操作は置かない）
     let saved: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
@@ -1691,15 +1691,9 @@ fn save_project_writes_surface_edits_to_blocks() {
     let again = sv2.call("surface", json!({}));
     sv2.stop();
     sv.stop();
-    // 書き戻せなかった最後の面の厚さだけが違う
     let s = |v: &Value| v["surfaces"].as_array().unwrap().clone();
     let (a, b) = (s(&edited), s(&again));
-    assert_eq!(a.len(), b.len());
-    for j in 0..a.len() {
-        if j != 5 {
-            assert_eq!(a[j], b[j], "surface {j}");
-        }
-    }
+    assert_eq!(a, b);
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -1808,7 +1802,7 @@ fn write_back_set_param_of_aspheric() {
     sv.call("set", json!({ "values": { "2.a4": 2e-6, "2.a6": 5e-9 } }));
     let out = dir.join("saved.json");
     let r = sv.call("save_project", json!({ "path": out.display().to_string() }));
-    assert_eq!(r["notes"], json!([]), "{r}");
+    assert!(r["notes"].as_array().is_none_or(Vec::is_empty), "{r}");
     let saved = std::fs::read_to_string(&out).unwrap();
     assert!(saved.contains("2e-6") && saved.contains("5e-9"), "{saved}");
     // 同じ面の同じ項目を先に別の操作で変えていても、その値を残す（write_back・edit → set → save_project）
@@ -1822,7 +1816,7 @@ fn write_back_set_param_of_aspheric() {
         "write_back",
         json!({ "ops": [asph, { "op": "set_param", "param": "2.a6", "value": 3e-9 }] }),
     );
-    assert_eq!(r["notes"], json!([]), "{r}");
+    assert!(r["notes"].as_array().is_none_or(Vec::is_empty), "{r}");
     let edits = r["blocks"][0]["faces"]["surface_edits"].to_string();
     assert!(edits.contains("2e-6") && edits.contains("3e-9"), "{r}");
     // 今と同じ値は書くものが無い（注意も出さない）
@@ -1830,7 +1824,7 @@ fn write_back_set_param_of_aspheric() {
         "write_back",
         json!({ "ops": [{ "op": "set_param", "param": "2.a4", "value": 1e-6 }] }),
     );
-    assert_eq!(r["notes"], json!([]), "{r}");
+    assert!(r["notes"].as_array().is_none_or(Vec::is_empty), "{r}");
     assert!(
         r["blocks"][0]["faces"].get("surface_edits").is_none(),
         "{r}"
@@ -1839,7 +1833,7 @@ fn write_back_set_param_of_aspheric() {
     sv.call("edit", json!({ "ops": [asph] }));
     sv.call("set", json!({ "values": { "2.a6": 3e-9 } }));
     let r = sv.call("save_project", json!({ "path": out.display().to_string() }));
-    assert_eq!(r["notes"], json!([]), "{r}");
+    assert!(r["notes"].as_array().is_none_or(Vec::is_empty), "{r}");
     let saved = std::fs::read_to_string(&out).unwrap();
     assert!(saved.contains("2e-6") && saved.contains("3e-9"), "{saved}");
     sv.stop();

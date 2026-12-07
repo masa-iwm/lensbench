@@ -269,7 +269,8 @@ impl Combo {
         if let Some(o) = v.as_object_mut() {
             o.remove("gui");
         }
-        absolutize(&mut v, base);
+        // 組合せは作業用のフォルダで系を作るので、相対パスは絶対パスに
+        lensbench_project::doc_ops::absolutize(&mut v, base);
         fill_air(&mut v["blocks"]);
         move_state_off(&mut v);
         // ふつうの読込と同じ検査（知らないキー・検出器）。黙って落とさない
@@ -336,50 +337,6 @@ fn f(v: &Value, d: f64) -> f64 {
 
 fn arr<const N: usize>(v: &Value) -> [f64; N] {
     std::array::from_fn(|i| f(&v[i], 0.0))
-}
-
-/// ブロック・機構部品の相対パスを base からの絶対パスにする（組合せは作業用のフォルダで系を作るため）
-fn absolutize(v: &mut Value, base: &Path) {
-    let abs = |x: &mut Value| {
-        if let Some(p) = x.as_str() {
-            if Path::new(p).is_relative() && !p.starts_with(['%', '$']) && !p.is_empty() {
-                *x = json!(base.join(p).display().to_string());
-            }
-        }
-    };
-    fn walk(bs: &mut Value, abs: &dyn Fn(&mut Value)) {
-        for b in bs.as_array_mut().into_iter().flatten() {
-            match b["type"].as_str() {
-                Some("lens") => {
-                    if b["source"].get("zmx").is_some() {
-                        abs(&mut b["source"]["zmx"]);
-                    }
-                }
-                Some("zmx") => abs(&mut b["path"]),
-                Some("user") => abs(&mut b["catalog"]),
-                Some("group") => walk(&mut b["blocks"], abs),
-                Some("splitter") => {
-                    for k in ["t", "r", "d"] {
-                        if b.get(k).is_some() {
-                            walk(&mut b[k], abs);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    walk(&mut v["blocks"], &abs);
-    for m in v
-        .get_mut("mechanics")
-        .and_then(Value::as_array_mut)
-        .into_iter()
-        .flatten()
-    {
-        if m.get("catalog").is_some() {
-            abs(&mut m["catalog"]);
-        }
-    }
 }
 
 /// 状態で OFF にするときの残し方（`off`）を、ブロックの `off` へ移す。基本で ON のブロックで、OFF にする状態が
@@ -1193,7 +1150,8 @@ fn canon(v: &Value) -> R<Value> {
     }
     fn strip_ids(bs: &mut Value) {
         for b in bs.as_array_mut().into_iter().flatten() {
-            if !matches!(b["type"].as_str(), Some("air" | "group")) {
+            // 空気・群の id は空なら書かないのと同じ（型で読み直したプロジェクトは空の id も書く）
+            if !matches!(b["type"].as_str(), Some("air" | "group")) || no_id(b) {
                 b.as_object_mut().map(|o| o.remove("id"));
             }
             for k in ["blocks", "t", "r", "d"] {

@@ -38,7 +38,7 @@ pub fn set_op(name: &str, value: f64) -> EditOp {
 
 /// 読み込んだプロジェクトに ops を書き戻したもの（書き戻す前のもの、notes、読み込みの指定）。ops が None なら
 /// 読み込んだ後の変更（set・edit の記録）
-fn written(
+pub(super) fn written(
     sess: &Session,
     ops: Option<Vec<EditOp>>,
 ) -> Result<

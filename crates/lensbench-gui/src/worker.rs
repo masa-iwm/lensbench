@@ -93,7 +93,7 @@ pub(crate) enum Tag {
     Coatings,
     /// 選んだ機構部品の札のケラレと収まり（serve の analyze の mech-check）
     MechCheck,
-    /// serve の外から変わった場の組合せを追う（serve の combo_get。Web 版は serve が同じプロセスに無いので使わない）
+    /// serve の外から変わった場の文書を追う（serve の doc_get。Web 版は serve が同じプロセスに無いので使わない）
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Follow,
     /// 組合せの元に戻す・やり直す（serve の undo・redo。段は serve の 1 本、[`crate::app`] の Core::undo）
@@ -150,7 +150,7 @@ impl Tag {
             Tag::CadMeasure => "cad_measure",
             Tag::OpenDoc => "doc_peek",
             Tag::PopupDoc => "save",
-            Tag::Follow => "combo_get",
+            Tag::Follow => "doc_get",
             Tag::Undo => "undo",
             Tag::Refresh => return None,
         })
