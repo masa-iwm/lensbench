@@ -54,6 +54,9 @@ impl System {
                 }
             };
             let mut ps = PolSurf::new(kind, it);
+            if let PolKind::Iface(f) = &ps.kind {
+                ps.tab = coat.stack_table(f);
+            }
             // 利用者定義の面・形の位置ごとの Jones
             if !d.ignore && j > 0 && !d.is_coord_break() {
                 ps.user_jones = match d.action() {

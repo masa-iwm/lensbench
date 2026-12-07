@@ -217,7 +217,7 @@ pub(super) fn pol_surface_l<V: Lanes, const N: usize>(
             let (mut t0, mut t1) = ((zero, zero), (zero, zero));
             for i in 0..N {
                 if act.at(i) {
-                    match f.eval_cos(cosi[i].abs().clamp(0.0, 1.0)) {
+                    match pr.surf[j].coef(f, cosi[i].abs().clamp(0.0, 1.0)) {
                         Ok(t) => {
                             (t0.0[i], t0.1[i]) = (t[0].re, t[0].im);
                             (t1.0[i], t1.1[i]) = (t[1].re, t[1].im);

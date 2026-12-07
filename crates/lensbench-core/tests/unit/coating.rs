@@ -527,6 +527,7 @@ fn kinds() {
         auto_stacks: Vec::new(),
         user: HashMap::new(),
         notes: Vec::new(),
+        cos_tables: Default::default(),
     };
     assert_eq!(c.kind("-|AIR|N-BK7"), CoatKind::Bare);
     assert_eq!(c.kind("I.98|AIR|N-BK7"), CoatKind::Ideal);
@@ -806,5 +807,43 @@ fn lbcm4_keeps_huge_values() {
             .zip(back.m.iter().flatten().flatten().flatten())
     {
         assert!((a - b).norm() <= 1e-9 * a.norm().max(1.0), "{a} {b}");
+    }
+}
+
+#[test]
+fn cos_table_matches_the_exact_coefficients() {
+    // 厚い多層膜の透過（両向き・両方の位相の約束）・鏡・屈折面の反射（両側）で、表の値が正確な値と 1e-10 以内（区分の検査は 3 点で 1e-12）
+    let c = Coatings::default();
+    let cases = [
+        ("X|AIR|1.5,0.0", 1.0, 1.5, PhaseConvention::OpticStudio),
+        ("X|1.5,0.0|AIR", 1.5, 1.0, PhaseConvention::OpticStudio),
+        ("X|AIR|1.5,0.0", 1.0, 1.5, PhaseConvention::default()),
+        ("X|1.6,0.0|1.5,0.0", 1.6, 1.5, PhaseConvention::OpticStudio),
+        ("X|AIR|MIRROR", 1.0, 1.0, PhaseConvention::OpticStudio),
+        ("X|AIR|1.5,0.0|R", 1.0, 1.5, PhaseConvention::OpticStudio),
+        ("X|1.5,0.0|AIR|R", 1.5, 1.0, PhaseConvention::OpticStudio),
+    ];
+    for (key, n1, n2, phase) in cases {
+        let f = stack_iface(key, 0.55, n1, n2, phase);
+        let tab = c.stack_table(&f).expect("a table for a layer stack");
+        let mut worst: f64 = 0.0;
+        for i in 0..=1999 {
+            let c0 = i as f64 / 1999.0;
+            match (f.eval_cos(c0), tab.eval(&f, c0)) {
+                (Ok(a), Ok(b)) => {
+                    for p in 0..2 {
+                        worst = worst.max((a[p] - b[p]).norm());
+                    }
+                }
+                (Err(_), Err(_)) => {}
+                (a, b) => panic!("{key} cos {c0}: exact {a:?}, table {b:?}"),
+            }
+        }
+        assert!(worst < 1e-10, "{key}: {worst}");
+        // 同じ中身の境界は同じ表
+        let again = c
+            .stack_table(&stack_iface(key, 0.55, n1, n2, phase))
+            .unwrap();
+        assert!(std::sync::Arc::ptr_eq(&tab, &again));
     }
 }

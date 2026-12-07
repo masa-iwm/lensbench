@@ -22,6 +22,8 @@ use std::f64::consts::PI;
 use std::path::{Path, PathBuf};
 
 #[doc(hidden)]
+pub mod cos_table;
+#[doc(hidden)]
 pub mod format;
 #[doc(hidden)]
 pub mod from_layers;
@@ -37,6 +39,7 @@ pub mod remote;
 pub mod thin_film;
 
 pub(crate) use crate::interp::Spline;
+pub use cos_table::*;
 pub use format::dat::*;
 pub use format::lbcb::*;
 pub use format::lbcm::*;

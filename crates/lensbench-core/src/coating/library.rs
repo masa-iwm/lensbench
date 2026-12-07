@@ -142,6 +142,8 @@ pub struct Coatings {
     pub auto_stacks: Vec<String>,
     /// 注意（同じ名前の膜が 2 か所にあり、先のものを使ったときなど）
     pub notes: Vec<String>,
+    /// 偏光追跡の層の並びの境界の表（[`Coatings::stack_table`]）
+    pub cos_tables: CosTables,
 }
 
 /// 系で使える膜の名前と由来（GUI の膜の欄の候補など）。[`Coatings::for_system`] の優先の順と同じ並び:
@@ -316,6 +318,7 @@ impl Coatings {
             registered: Vec::new(),
             auto_stacks: Vec::new(),
             notes: Vec::new(),
+            cos_tables: CosTables::default(),
         };
         c.apply_registered(sys);
         if let Some(dir) = sys.coating_file.as_ref().and_then(|p| p.parent()) {

@@ -36,6 +36,8 @@ pub struct PolSurf {
     pub la: f64,
     /// 利用者定義の面・形の位置ごとの Jones 行列（面の処理の後に光線ごとにかける）
     pub user_jones: Option<UserJones>,
+    /// 境界の係数の cos の表（層の並びの膜。[`crate::coating::CosTable`]）
+    pub tab: Option<std::sync::Arc<crate::coating::CosTable>>,
 }
 
 /// 利用者定義の面・形の位置ごとの Jones 行列（波長ごとに用意する）
@@ -99,6 +101,16 @@ impl PolSurf {
             it,
             la: it.map_or(0.0, |t| 0.5 * t.ln()),
             user_jones: None,
+            tab: None,
+        }
+    }
+
+    /// 境界 f（この面の [`PolKind::Iface`]）の入射角の cos での (s, p)。層の並びの膜は表から
+    #[inline]
+    pub fn coef(&self, f: &Iface, c0: f64) -> Result<[C64; 2], Error> {
+        match &self.tab {
+            Some(t) => t.eval(f, c0),
+            None => f.eval_cos(c0),
         }
     }
 }
@@ -254,7 +266,7 @@ fn pol_surface(
             if mirror {
                 pout = scale(pout, -1.0);
             }
-            let tc = f.eval_cos(cosi.abs().clamp(0.0, 1.0))?;
+            let tc = ps.coef(f, cosi.abs().clamp(0.0, 1.0))?;
             for x in e.iter_mut() {
                 let (es, ep) = (cdot(*x, sv), cdot(*x, pin));
                 *x = comb(tc[0] * es, sv, tc[1] * ep, pout);

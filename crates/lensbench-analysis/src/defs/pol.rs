@@ -434,12 +434,15 @@ impl Analysis for Transmission {
                 let rays = trace(s, &co, hxy, w, &px, &py, None, false)?;
                 let t: f64 = rays.iter().flatten().map(|r| r.intensity(j)).sum();
                 tw.push(t / px.len() as f64);
+                // 主光線が像面まで届いたか（透過率が小さすぎて 0 になったのとは分ける）
+                let mut reached = true;
                 let tot = match chief_table(s, &co, w, hxy, j, last) {
                     Some(t) => t,
                     // 面ごとに追えない光線（像面まで届かない・複屈折材など）は、面ごとに止めた偏光追跡で
                     None => (1..=last)
                         .map(|k| {
                             let c = trace(s, &co, hxy, w, &[0.0], &[0.0], Some(k), false)?;
+                            reached = c[0].is_some();
                             Ok(c[0].map_or(0.0, |r| r.intensity(j)))
                         })
                         .collect::<Result<Vec<f64>>>()?,
@@ -450,7 +453,7 @@ impl Analysis for Transmission {
                     rel.push(if prev > 0.0 { v / prev } else { 0.0 });
                     prev = v;
                 }
-                if c_missing(&tot) {
+                if !reached && c_missing(&tot) {
                     warnings.push(format!(
                         "field {}, wavelength {}: the chief ray doesn't reach the image",
                         f + 1,
@@ -516,7 +519,7 @@ fn chief_table(
     }
 }
 
-/// 主光線が像面まで届かなかったか（最後の面の透過率が 0）
+/// 最後の面の透過率が 0（面ごとに止めた追跡で、主光線が像面まで届かなかったときの値）
 fn c_missing(tot: &[f64]) -> bool {
     tot.last().is_some_and(|&v| v == 0.0)
 }
