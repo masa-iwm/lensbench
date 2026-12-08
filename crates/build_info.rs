@@ -4,7 +4,8 @@
 //
 // コミットは LENSBENCH_BUILD_COMMIT があればその値（git の無い所で組むとき。未コミットの変更は「不明」）、無ければ
 // build.rs のある作業フォルダの git の HEAD（非公開リポジトリで組めば非公開のコミット）。git も無ければ不明（null）。
-// 組み直しの条件: HEAD・指す ref、と組まれるソース（作業フォルダの crates・public/crates・py と Cargo.lock）。ソースを見るのは
+// 組み直しの条件: HEAD・指す ref、と組まれるソース（作業フォルダの crates・public/crates・py の各クレートの src・lang・
+// Cargo.toml・build.rs と Cargo.lock）。ソースを見るのは
 // 未コミットの変更の印を古いままにしないため（HEAD だけ見ると、コミットの後に手で変えて組み直した版が「変更なし」になる）。
 // ソースが変わればどのみちこのクレートは組み直しになるので、余計に組み直すのは試験に関わらない所（GUI など）を変えたときだけ。
 
@@ -41,10 +42,24 @@ fn build_info_json() -> String {
         if let Some(r) = git(&["symbolic-ref", "-q", "HEAD"]) {
             watch.push(dir.join(r));
         }
+        // クレートごとに組まれる中身（src・lang・Cargo.toml・build.rs）だけを見る。フォルダを丸ごと見ると、試験の
+        // __pycache__ や wheel の前に py/ へ写す .py でも組み直しになる
         let top = std::path::Path::new(&top);
-        for p in ["crates", "public/crates", "py", "Cargo.lock", "public/Cargo.lock"] {
-            watch.push(top.join(p));
+        let mut crates = vec![top.join("py")];
+        for d in ["crates", "public/crates"] {
+            if let Ok(rd) = std::fs::read_dir(top.join(d)) {
+                let mut v: Vec<_> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+                v.sort();
+                crates.extend(v);
+            }
         }
+        for c in &crates {
+            for f in ["src", "lang", "Cargo.toml", "build.rs"] {
+                watch.push(c.join(f));
+            }
+        }
+        watch.push(top.join("Cargo.lock"));
+        watch.push(top.join("public/Cargo.lock"));
         for p in watch.iter().filter(|p| p.exists()) {
             println!("cargo:rerun-if-changed={}", p.display());
         }
