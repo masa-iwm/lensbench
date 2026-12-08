@@ -488,7 +488,11 @@ impl Ctx<'_, '_> {
             return Err("turn: the return path leaves a BS without branches (write the arms as the BS branches t, r and d)".into());
         }
         self.split.stopped = false;
-        self.split.done = true;
+        // 群の前へ出たときは、群のブロックの展開が群の前を戻って経路を終える（ここで終えると、群が BS の腕の中に
+        // あるとき BS の後の口の並びをたどらない）
+        if !self.turn.exit {
+            self.split.done = true;
+        }
         Ok(())
     }
 }

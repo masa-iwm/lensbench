@@ -38,7 +38,7 @@ struct Case {
     make: fn(&str) -> (String, Option<&'static str>),
 }
 
-const CASES: [Case; 6] = [
+const CASES: [Case; 8] = [
     Case {
         name: "mirror back through a tilted lens",
         make: |e| {
@@ -127,7 +127,47 @@ const CASES: [Case; 6] = [
             )
         },
     },
+    Case {
+        name: "turn in a lens of a BS arm",
+        make: |e| {
+            let l = lens("", e);
+            (
+                bs_arm(&format!(
+                    r#"{{"type": "air", "t": 10}}, {l}, {{"type": "air", "t": 2}}"#
+                )),
+                Some("g"),
+            )
+        },
+    },
+    Case {
+        name: "turn in a lens of a group in a BS arm",
+        make: |e| {
+            let l = lens("", e);
+            (
+                bs_arm(&format!(
+                    r#"{{"type": "air", "t": 10}}, {{"type": "group", "id": "G", "decenter": [0.1, 0], "tilt": [0.3, 0, 0],
+                      "blocks": [{l}, {{"type": "air", "t": 2}}]}}"#
+                )),
+                Some("g"),
+            )
+        },
+    },
 ];
+
+/// BS の反射の腕 r に arm を置き、L の面 1 で折り返して d の腕（カメラの玉 CAM）へ出る系
+fn bs_arm(arm: &str) -> String {
+    format!(
+        r#"{{ {HEAD} "path": "R",
+          "beams": [{{"name": "g", "turn": {{"block": "L", "surface": 1}}, "path": "RT"}}],
+          "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 5}},
+            {{"type": "splitter", "id": "BS", "form": "cube", "size": 10, "glass": "N-BK7", "ratio": 0.5,
+              "r": [{arm}],
+              "d": [{{"type": "air", "t": 7}},
+                    {{"type": "lens", "id": "CAM", "source": {{"surfaces": [
+                      {{"radius": 30, "glass": "N-BK7", "t": 2, "semi": 8}}, {{"radius": -30, "semi": 8}}]}}}},
+                    {{"type": "air", "t": 25}}]}}]}}"#
+    )
+}
 
 fn try_build(c: &Case, edits: &str) -> Result<Expansion, String> {
     let (txt, state) = (c.make)(edits);
@@ -247,6 +287,12 @@ fn a_parameter_of_a_face_moves_every_pass_of_it() {
         for (k, kind, v, fields, face, to) in edits {
             let what = format!("{}: face {k} {kind}", c.name);
             let j = first(&x, k);
+            // 鏡の後（BS の反射の腕）の厚さは符号が逆
+            let v = if kind == "t" {
+                v * x.system.surfaces[j].t.signum()
+            } else {
+                v
+            };
             let by_param = x
                 .system
                 .with_params(&[(Param::new(j, Kind::parse(kind).unwrap()), v)])
@@ -478,4 +524,23 @@ fn a_mirror_in_a_bs_arm_is_a_parameter_by_id() {
         &s.with_params(&[(p, 0.4)]).unwrap(),
         &s.with_params(&[(q, 0.4)]).unwrap(),
     );
+}
+
+/// BS の腕の中の群で折り返しても、BS へ戻った後に d の腕（CAM）をたどる。BS を 2 回目に通る面は BS の面
+#[test]
+fn a_turn_in_a_group_of_a_bs_arm_goes_on_to_the_d_arm() {
+    let plain = build(&CASES[6], "[]");
+    let grouped = build(&CASES[7], "[]");
+    for x in [&plain, &grouped] {
+        assert_eq!(x.map.iter().filter(|o| o.is_in("CAM")).count(), 2);
+        let bs: Vec<usize> = x
+            .map
+            .iter()
+            .filter_map(|o| o.face.as_ref())
+            .filter(|f| f.node.0.len() == 1 && !f.cb)
+            .filter(|f| f.node.0[0] == lensbench_project::NodeStep::Block(2))
+            .map(|f| f.pass)
+            .collect();
+        assert_eq!(bs, [0, 0, 0, 1, 1, 1], "{bs:?}");
+    }
 }

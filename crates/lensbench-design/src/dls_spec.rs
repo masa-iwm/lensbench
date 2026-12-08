@@ -964,7 +964,16 @@ fn face_variable(
         for j in lensbench_project::face_surfaces(s, sp, block, k)
             .map_err(|e| Error::Invalid(format!("variable {name}: {e}")))?
         {
+            // 往復の 2 回目からの面は最初の面のピックアップ（展開がつなぐ）なので、最初の面に当てれば従う
             let q = s.param(&format!("{j}.{kind}"))?;
+            let pk = if q.kind == Kind::Radius {
+                Kind::Curv
+            } else {
+                q.kind
+            };
+            if s.pickups.iter().any(|x| x.dst == j && x.what == pk) {
+                continue;
+            }
             if !matches!(
                 q.kind,
                 Kind::Curv | Kind::Radius | Kind::Conic | Kind::Asph(_) | Kind::Zern(_)

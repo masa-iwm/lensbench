@@ -317,6 +317,26 @@ impl<'a, 'b> Ctx<'a, 'b> {
         r
     }
 
+    /// 写したブロックの並び copy（from の写し）の各ブロックを、元と同じ木の位置にする（入れ子の群・BS の腕も）
+    pub(crate) fn alias_nodes(&mut self, from: &[Block], copy: &[Block]) {
+        for (a, b) in from.iter().zip(copy) {
+            if let Some(n) = self.nodes.get(&(a as *const Block as usize)).cloned() {
+                self.nodes.insert(b as *const Block as usize, n);
+            }
+            match (a, b) {
+                (Block::Group { blocks: x, .. }, Block::Group { blocks: y, .. }) => {
+                    self.alias_nodes(x, y)
+                }
+                (Block::Splitter { spec: x, .. }, Block::Splitter { spec: y, .. }) => {
+                    for (l, m) in [(&x.t, &y.t), (&x.r, &y.r), (&x.d, &y.d)] {
+                        self.alias_nodes(l, m);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// id の空気が入る面（gap の前に呼ぶ）
     pub(crate) fn note_gap(&mut self, id: &str) {
         if !id.is_empty() {

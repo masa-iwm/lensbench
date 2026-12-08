@@ -560,10 +560,10 @@ pub(crate) fn name_faces(
     sf: &[Surface],
     nodes: &std::collections::HashMap<usize, crate::NodePath>,
 ) {
-    // (ブロック, 向き) ごとのたどった範囲の数
-    let mut passes: std::collections::HashMap<(usize, bool), usize> =
+    // (ブロック, 向き) ごとのたどった範囲の数。BS の腕などを写してたどったブロックは、アドレスが違っても木の位置で数える
+    let mut passes: std::collections::HashMap<(crate::NodePath, bool), usize> =
         std::collections::HashMap::new();
-    let mut prev: Option<(usize, bool)> = None;
+    let mut prev: Option<(crate::NodePath, bool)> = None;
     // 範囲の中の面・座標ブレークの数
     let mut k = [0usize; 2];
     for (j, o) in map.iter_mut().enumerate() {
@@ -572,9 +572,9 @@ pub(crate) fn name_faces(
             prev = None;
             continue;
         };
-        let key = (leaf, o.back);
-        let n = passes.entry(key).or_insert(0);
-        if prev != Some(key) {
+        let key = (node.clone(), o.back);
+        let n = passes.entry(key.clone()).or_insert(0);
+        if prev.as_ref() != Some(&key) {
             *n += 1;
             k = [0, 0];
         }

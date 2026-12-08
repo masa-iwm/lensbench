@@ -745,17 +745,28 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 },
             )
         };
+        // 写した並び・腕のブロックも、元のブロックと同じ木の位置を出どころにする（腕の中の面がそのブロックの面になる）
+        let parent = Arc::new(siblings.to_vec());
+        let spec_copy = Arc::new(spec.clone());
+        self.alias_nodes(siblings, &parent);
+        for (a, b) in [
+            (&spec.t, &spec_copy.t),
+            (&spec.r, &spec_copy.r),
+            (&spec.d, &spec_copy.d),
+        ] {
+            self.alias_nodes(a, b);
+        }
         self.split.info.insert(
             key.clone(),
             SplitInfo {
                 s,
                 fwd: B,
                 off: !place.on,
-                parent: Arc::new(siblings.to_vec()),
+                parent,
                 pidx: idx,
                 plevel: level,
                 plevels: self.split.levels.clone(),
-                spec: Arc::new(spec.clone()),
+                spec: spec_copy,
                 id: id.to_string(),
             },
         );
@@ -929,7 +940,9 @@ impl<'a, 'b> Ctx<'a, 'b> {
         } else {
             let t = self.letter(info.spec.arm)?;
             let start = self.sf.len();
-            let out = self.split_pass(&key, port, t)?;
+            // BS を通る面は BS のブロックの面（腕の中の群から戻ったときも）
+            let bs = info.parent.clone();
+            let out = self.in_node(&bs[info.pidx], |c| c.split_pass(&key, port, t))?;
             self.tag_split(&info.id, start);
             if out != A {
                 if !info.spec.branch(out).is_empty() {
