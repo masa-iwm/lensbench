@@ -371,6 +371,10 @@ pub struct Pick {
     /// 状態ごとの絞りの面（状態の名前 → この要素の面の番号。どの状態も絞りは 1 つの要素だけ。多重構成の STPS）
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub state_stop: BTreeMap<String, usize>,
+    /// ブロックをそのまま持つ要素の、状態ごとのブロックの項目（状態の名前 → 項目 → 値。欄の無い状態の値をそのまま
+    /// 状態の set に書く）
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub state_raw: BTreeMap<String, serde_json::Map<String, Value>>,
     /// 多重構成のピックアップ（この要素の行。[`McPick`]）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mc_picks: Vec<McPick>,
@@ -436,6 +440,7 @@ impl Default for Pick {
             state_place: BTreeMap::new(),
             state_edits: BTreeMap::new(),
             state_stop: BTreeMap::new(),
+            state_raw: BTreeMap::new(),
             mc_picks: Vec::new(),
             mc_rank: BTreeMap::new(),
             group: Vec::new(),
@@ -1042,6 +1047,17 @@ impl Combo {
                 }
                 if faces {
                     self.state_faces(p, n, &id, set);
+                }
+                if let Some(m) = p.state_raw.get(n) {
+                    let e = set.entry(id.clone()).or_insert_with(|| json!({}));
+                    for (k, x) in m {
+                        e[k] = x.clone();
+                    }
+                }
+                for port in p.ports.iter().filter(|_| p.is_branched()) {
+                    if let Some(&t) = port.state_air.get(n).filter(|_| !port.air_id.is_empty()) {
+                        set.insert(port.air_id.clone(), json!({ "t": t }));
+                    }
                 }
                 if let Some(pl) = p.state_place.get(n).filter(|_| p.has_state_place()) {
                     let e = set.entry(id.clone()).or_insert_with(|| json!({}));

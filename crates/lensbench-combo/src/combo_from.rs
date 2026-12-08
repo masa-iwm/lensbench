@@ -950,6 +950,21 @@ fn find_air<'a>(ps: &'a mut [Pick], id: &str) -> Option<&'a mut Pick> {
     None
 }
 
+/// 口の最初の空気が id の BS の口
+fn find_port_air<'a>(ps: &'a mut [Pick], id: &str) -> Option<&'a mut crate::combo::Branch> {
+    for p in ps {
+        for b in p.ports.iter_mut() {
+            if b.air_id == id {
+                return Some(b);
+            }
+            if let Some(x) = find_port_air(&mut b.picks, id) {
+                return Some(x);
+            }
+        }
+    }
+    None
+}
+
 /// 状態（要素の ON/OFF・置き方、空気、群の移動、系の値、BS の経路）
 fn states(c: &mut Combo, p: &Project) -> R<()> {
     let base = c.clone();
@@ -1019,6 +1034,17 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                 }
                 continue;
             }
+            if let Some(b) = find_port_air(&mut c.picks, id) {
+                for (k, x) in set {
+                    match k.as_str() {
+                        "t" => {
+                            b.state_air.insert(n.clone(), f(x, 0.0));
+                        }
+                        _ => return Err(format!("state {n} {id} {k}")),
+                    }
+                }
+                continue;
+            }
             if let Some(q) = find_air(&mut c.picks, id) {
                 for (k, x) in set {
                     match k.as_str() {
@@ -1035,6 +1061,18 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                 match k.as_str() {
                     "on" => {
                         q.state_on.insert(n.clone(), x == true);
+                    }
+                    // ブロックをそのまま持つ要素は、置き方のほかの状態の値もそのまま持つ
+                    _ if crate::combo::raw::holds_block(q.kind)
+                        && !matches!(
+                            k.as_str(),
+                            "decenter" | "tilt" | "surface_ops" | "surface_edits"
+                        ) =>
+                    {
+                        q.state_raw
+                            .entry(n.clone())
+                            .or_default()
+                            .insert(k.clone(), x.clone());
                     }
                     "config" if q.kind == ElemKind::ZmxRange => {
                         let k = x.as_u64().filter(|&k| k >= 1).ok_or("state config")?;
@@ -1145,6 +1183,19 @@ fn mechanics(c: &mut Combo, v: &Value) -> R<()> {
 /// 要素に残すので同じになる。元で重なった id は組合せが付け直す）。状態・面の上書きなどが指す id は残る
 fn canon(v: &Value) -> R<Value> {
     let mut v = v.clone();
+    // ブロックの基本の面の上書き（id を外す前に集める）
+    fn base_edits(bs: &Value, out: &mut BTreeMap<String, Vec<Value>>) {
+        for b in bs.as_array().into_iter().flatten() {
+            if let (Some(id), Some(es)) = (b["id"].as_str(), b["surface_edits"].as_array()) {
+                out.insert(id.to_string(), es.clone());
+            }
+            for k in ["blocks", "t", "r", "d"] {
+                base_edits(&b[k], out);
+            }
+        }
+    }
+    let mut base = BTreeMap::new();
+    base_edits(&v["blocks"], &mut base);
     // 形式の印と版は読むときに確かめ済みで、書くときはいつも付ける
     if let Some(o) = v.as_object_mut() {
         for k in ["gui", "format", "format_version"] {
@@ -1281,6 +1332,35 @@ fn canon(v: &Value) -> R<Value> {
         }
     }
     norm(&mut v);
+    // 状態の面の上書きで、ブロックの基本の上書きと同じものは書かないのと同じ
+    // 同じ形（1 項目ずつ・数は f64）にしてから比べる
+    let base: BTreeMap<String, Vec<Value>> = base
+        .into_iter()
+        .map(|(id, es)| {
+            let mut one = json!([{ "surface_edits": es }]);
+            one_by_one(&mut one);
+            norm(&mut one);
+            let es = one[0]["surface_edits"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            (id, es)
+        })
+        .collect();
+    for st in v["states"].as_array_mut().into_iter().flatten() {
+        if let Some(set) = st.get_mut("set").and_then(Value::as_object_mut) {
+            for (id, x) in set.iter_mut() {
+                let Some(es) = x.get_mut("surface_edits").and_then(Value::as_array_mut) else {
+                    continue;
+                };
+                es.retain(|e| !base.get(id).is_some_and(|b| b.contains(e)));
+                if es.is_empty() {
+                    x.as_object_mut().map(|o| o.remove("surface_edits"));
+                }
+            }
+            set.retain(|_, x| x.as_object().is_none_or(|o| !o.is_empty()));
+        }
+    }
     // 状態の系の値で基本と同じものは書かないのと同じ
     let top = v.clone();
     for st in v["states"].as_array_mut().into_iter().flatten() {

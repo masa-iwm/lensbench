@@ -194,6 +194,8 @@ impl Pick {
             || self.zmx().state_config.contains_key(n)
             || self.state_edits.contains_key(n)
             || self.state_stop.contains_key(n)
+            || self.state_raw.contains_key(n)
+            || self.ports.iter().any(|b| b.state_air.contains_key(n))
             || self.mc_picks.iter().any(|m| m.to == n)
     }
 
@@ -204,6 +206,10 @@ impl Pick {
         self.state_place.remove(n);
         self.state_edits.remove(n);
         self.state_stop.remove(n);
+        self.state_raw.remove(n);
+        for b in &mut self.ports {
+            b.state_air.remove(n);
+        }
         self.mc_picks.retain(|m| m.to != n);
         if let Some(KindData::Zmx(z)) = self.data.as_deref_mut() {
             z.state_config.remove(n);
@@ -231,6 +237,10 @@ impl Combo {
                 f(&mut p.state_place);
                 f(&mut p.state_edits);
                 f(&mut p.state_stop);
+                f(&mut p.state_raw);
+                for b in &mut p.ports {
+                    f(&mut b.state_air);
+                }
                 if let Some(KindData::Zmx(z)) = p.data.as_deref_mut() {
                     f(&mut z.state_config);
                     for g in &mut z.zgroups {

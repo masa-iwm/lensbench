@@ -914,3 +914,45 @@ fn a_port_keeps_its_first_air() {
         json!({ "type": "air", "t": 5.0, "id": "X", "medium": "1.5" })
     );
 }
+
+/// ブロックを持つ要素（絞り）の状態の値（semi など）はそのまま持ち、書き戻すと残る。基本と同じ面の上書きを
+/// 状態に書いたものも開ける
+#[test]
+fn a_held_block_keeps_its_state_values() {
+    let ap = json!({ "ap": { "Circular": { "min": 0.0, "max": 2.0, "dx": 0.0, "dy": 0.0 } } });
+    let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 3 },
+        "fields": { "points": [[0, 0]] }, "blocks": [
+        { "type": "stop", "id": "S", "semi": 2, "surface_edits": [{ "surface": 0, "fields": ap }] },
+        { "type": "air", "t": 10 }],
+        "states": [
+          { "name": "A", "set": { "S": { "semi": 1.5, "surface_edits": [{ "surface": 0, "fields": ap }] } } },
+          { "name": "B", "set": { "S": { "semi": 1.0 } } }] });
+    let c = Combo::from_project(&v, Path::new("/")).unwrap();
+    let p = &c.picks[0];
+    assert_eq!(p.kind, ElemKind::Stop);
+    assert_eq!(p.state_raw["A"]["semi"], json!(1.5));
+    assert_eq!(p.state_raw["B"]["semi"], json!(1.0));
+    let out = c.project();
+    assert_eq!(out["states"][0]["set"]["S"]["semi"], json!(1.5), "{out}");
+    assert_eq!(out["states"][1]["set"]["S"]["semi"], json!(1.0), "{out}");
+    let mut d = c.clone();
+    d.remove_state("B");
+    assert!(!d.picks[0].state_raw.contains_key("B"));
+}
+
+/// BS の口の最初の空気（id のあるもの）の状態の厚さは口の値で、書き戻すと残る
+#[test]
+fn a_port_air_keeps_its_state_thickness() {
+    let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
+        "fields": { "points": [[0, 0]] }, "blocks": [
+        { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
+        { "type": "splitter", "id": "BS", "form": "ideal", "semi": 10, "ratio": 0.5,
+          "t": [{ "type": "air", "id": "X", "t": 5 },
+                { "type": "mirror", "id": "M", "back": true, "semi": 8 }],
+          "r": [{ "type": "air", "t": 7 }], "d": [{ "type": "air", "t": 9 }] }],
+        "states": [{ "name": "A", "set": { "X": { "t": 6.5 } } }] });
+    let c = Combo::from_project(&v, Path::new("/")).unwrap();
+    assert_eq!(c.picks[0].ports[0].state_air["A"], 6.5);
+    let out = c.project();
+    assert_eq!(out["states"][0]["set"]["X"], json!({ "t": 6.5 }), "{out}");
+}

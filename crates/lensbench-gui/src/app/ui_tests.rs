@@ -346,7 +346,7 @@ fn bundled_gets_survive_first_error() {
     }
 }
 
-/// 読めるが組合せで同じ系を書けないプロジェクト（状態で玉を反転する）は開かず、理由を出す（開いた系にしない）
+/// 読めるが組合せで同じ系を書けないプロジェクト（状態で空気の媒質を変える）は開かず、理由を出す（開いた系にしない）
 #[test]
 fn file_not_writable_as_combo_is_refused() {
     let _g = serial();
@@ -359,8 +359,8 @@ fn file_not_writable_as_combo_is_refused() {
         r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 6},
         "blocks": [{"type": "stop"}, {"type": "air", "t": 5},
           {"type": "lens", "id": "L", "source": {"surfaces": [{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]}},
-          {"type": "air", "t": 30}],
-        "states": [{"name": "flip", "set": {"L": {"reversed": true}}}]}"#,
+          {"type": "air", "id": "G", "t": 30}],
+        "states": [{"name": "wet", "set": {"G": {"medium": "1.33"}}}]}"#,
     )
     .unwrap();
     let h = harness(Args {

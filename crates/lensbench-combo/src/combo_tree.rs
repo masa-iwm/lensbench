@@ -20,6 +20,9 @@ pub struct Branch {
     /// 口の先の最初の空気の id（パラメータ `id.t`・状態の値で指す）と媒質（空なら空気）
     pub air_id: String,
     pub air_medium: String,
+    /// 状態ごとの最初の空気（状態の名前 → mm。id のある空気だけ）
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub state_air: std::collections::BTreeMap<String, f64>,
     pub picks: Vec<Pick>,
 }
 
@@ -29,6 +32,7 @@ impl Default for Branch {
             air: 20.0,
             air_id: String::new(),
             air_medium: String::new(),
+            state_air: Default::default(),
             picks: Vec::new(),
         }
     }
@@ -436,6 +440,7 @@ impl Combo {
                 air: bs.air,
                 air_id: std::mem::take(&mut bs.air_id),
                 air_medium: std::mem::take(&mut bs.air_medium),
+                state_air: std::mem::take(&mut bs.state_air),
                 picks: rest,
             };
         } else {
@@ -445,6 +450,7 @@ impl Combo {
             bs.air = b.air;
             bs.air_id = b.air_id;
             bs.air_medium = b.air_medium;
+            bs.state_air = b.state_air;
             for x in bs.ports.iter_mut() {
                 *x = Branch::default();
             }
