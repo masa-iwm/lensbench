@@ -313,9 +313,9 @@ fn michelson_arms_meet_at_port_d() {
         format!(
             r#"[{{"type": "stop", "semi": 3}}, {{"type": "air", "t": 10}},
            {{"type": "splitter", "id": "BS", "form": "cube", "size": 30, "glass": "N-BK7", "ratio": 0.4,
-             "t": [{{"type": "air", "t": 40}}, {{"type": "mirror", "back": true, "surface": {{ "coating": "I.s=0,p=0" }} }}],
-             "r": [{{"type": "air", "t": {}}}, {{"type": "mirror", "back": true, "surface": {{ "coating": "I.s=0,p=0" }} }}],
-             "d": [{{"type": "air", "t": 30}}]}}]"#,
+             "ports": {{"b": [{{"type": "air", "t": 40}}, {{"type": "mirror", "back": true, "surface": {{ "coating": "I.s=0,p=0" }} }}],
+             "c": [{{"type": "air", "t": {}}}, {{"type": "mirror", "back": true, "surface": {{ "coating": "I.s=0,p=0" }} }}],
+             "d": [{{"type": "air", "t": 30}}]}}}}]"#,
             40.0 + dl
         )
     };
@@ -722,8 +722,8 @@ fn faces_of_blocks_in_arms() {
     let blocks = format!(
         r#"[{{"type": "stop", "semi": 3}}, {{"type": "air", "t": 10}},
            {{"type": "splitter", "id": "BS", "form": "ideal", "angle": [45, 0],
-             "t": [{{"type": "air", "t": 5}}, {lens}, {{"type": "air", "t": 20}}],
-             "r": [{{"type": "air", "t": 25}}]}}]"#
+             "ports": {{"b": [{{"type": "air", "t": 5}}, {lens}, {{"type": "air", "t": 20}}],
+             "c": [{{"type": "air", "t": 25}}]}}}}]"#
     );
     let t = sys(&blocks, Some("T"));
     let j = t.surfaces.iter().position(|s| s.semi == 3.5).unwrap();

@@ -24,7 +24,7 @@ fn project(r0: f64) -> Project {
     let txt =
         std::fs::read_to_string(root().join("examples/projects/P16_twyman_green.json")).unwrap();
     let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
-    v["blocks"][2]["t"][1]["source"]["surfaces"][0]["radius"] = json!(r0);
+    v["blocks"][2]["ports"]["b"][1]["source"]["surfaces"][0]["radius"] = json!(r0);
     v["beams"] = json!([
         {"name": "test", "path": "TR"},
         {"name": "refb", "path": "RT"},

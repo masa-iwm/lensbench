@@ -761,7 +761,7 @@ fn go(
             b["stop"] = json!(i);
         }
         if p.is_branched() {
-            for (k, key) in ["t", "r", "d"].into_iter().enumerate() {
+            for (k, key) in ["b", "c", "d"].into_iter().enumerate() {
                 let mut sub = loc.clone();
                 sub.push(k);
                 let port = &p.ports[k];
@@ -774,7 +774,7 @@ fn go(
                 }
                 let mut v = vec![air];
                 go(&p.ports[k].picks, &sub, cx, used, &mut v);
-                b[key] = Value::Array(v);
+                b["ports"][key] = Value::Array(v);
             }
             // 分岐のある BS は並びの最後
             parts.push((Vec::new(), b, None));

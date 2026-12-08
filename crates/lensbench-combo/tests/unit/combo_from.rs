@@ -101,7 +101,7 @@ fn refuses_what_it_cannot_write() {
         serde_json::from_str(&std::fs::read_to_string(dir.join("P16_twyman_green.json")).unwrap())
             .unwrap();
     assert!(Combo::from_project(&tg, &dir).is_ok());
-    tg["blocks"][2]["t"][0]["id"] = json!("arm");
+    tg["blocks"][2]["ports"]["b"][0]["id"] = json!("arm");
     let c = Combo::from_project(&tg, &dir).unwrap();
     assert!(c.picks.iter().any(|p| p.ports[0].air_id == "arm"));
     // 入れ子の群は外から内の群の道に（偏心・傾けた群は組合せにしない）
@@ -135,7 +135,7 @@ fn refuses_what_it_cannot_write() {
     );
     // 口の先の往路を戻る鏡の後の空気も、空気のブロックをそのまま持つ要素
     let mut tg2 = tg.clone();
-    tg2["blocks"][2]["t"]
+    tg2["blocks"][2]["ports"]["b"]
         .as_array_mut()
         .unwrap()
         .push(json!({ "type": "air", "t": 2 }));
@@ -935,9 +935,9 @@ fn a_port_keeps_its_first_air() {
         "fields": { "points": [[0, 0]] }, "blocks": [
         { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
         { "type": "splitter", "id": "BS", "form": "ideal", "semi": 10, "ratio": 0.5,
-          "t": [{ "type": "air", "id": "X", "t": 5, "medium": "1.5" },
+          "ports": { "b": [{ "type": "air", "id": "X", "t": 5, "medium": "1.5" },
                 {"type": "mirror", "id": "M", "back": true, "surface": { "semi": 8 } }],
-          "r": [{ "type": "air", "t": 7 }], "d": [{ "type": "air", "t": 9 }] }] });
+          "c": [{ "type": "air", "t": 7 }], "d": [{ "type": "air", "t": 9 }] } }] });
     let c = Combo::from_project(&v, Path::new("/")).unwrap();
     let bs = &c.picks[0];
     assert_eq!(
@@ -956,7 +956,7 @@ fn a_port_keeps_its_first_air() {
         .find(|b| b["type"] == "splitter")
         .unwrap();
     assert_eq!(
-        bs["t"][0],
+        bs["ports"]["b"][0],
         json!({ "type": "air", "t": 5.0, "id": "X", "medium": "1.5" })
     );
 }
@@ -993,9 +993,9 @@ fn a_port_air_keeps_its_state_thickness() {
         "fields": { "points": [[0, 0]] }, "blocks": [
         { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
         { "type": "splitter", "id": "BS", "form": "ideal", "semi": 10, "ratio": 0.5,
-          "t": [{ "type": "air", "id": "X", "t": 5 },
+          "ports": { "b": [{ "type": "air", "id": "X", "t": 5 },
                 {"type": "mirror", "id": "M", "back": true, "surface": { "semi": 8 } }],
-          "r": [{ "type": "air", "t": 7 }], "d": [{ "type": "air", "t": 9 }] }],
+          "c": [{ "type": "air", "t": 7 }], "d": [{ "type": "air", "t": 9 }] } }],
         "states": [{ "name": "A", "set": { "X": { "t": 6.5 } } }] });
     let c = Combo::from_project(&v, Path::new("/")).unwrap();
     assert_eq!(c.picks[0].ports[0].state_air["A"], 6.5);

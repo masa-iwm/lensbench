@@ -753,13 +753,6 @@
               "description": "分ける面の膜（膜ファイル・LBCM の名前）",
               "type": "string"
             },
-            "d": {
-              "description": "口 D（B から戻る光の反射）の先のブロック",
-              "items": {
-                "$ref": "#/$defs/Block"
-              },
-              "type": "array"
-            },
             "decenter": {
               "default": [
                 0.0,
@@ -813,12 +806,9 @@
               ],
               "description": "理想の偏光ビームスプリッター"
             },
-            "r": {
-              "description": "口 C（反射）の先のブロック",
-              "items": {
-                "$ref": "#/$defs/Block"
-              },
-              "type": "array"
+            "ports": {
+              "$ref": "#/$defs/Ports",
+              "description": "口 B・C・D の先のブロック（分岐）"
             },
             "ratio": {
               "description": "分岐比（偏光によらない理想膜の強度の透過率）。ratio・coat・pbs のどれもなければ 0.5",
@@ -844,13 +834,6 @@
               "$ref": "#/$defs/SplitFace",
               "default": "front",
               "description": "平板で分ける面（front: 表、back: 裏）"
-            },
-            "t": {
-              "description": "口 B（透過）の先のブロック",
-              "items": {
-                "$ref": "#/$defs/Block"
-              },
-              "type": "array"
             },
             "thickness": {
               "default": 0.0,
@@ -2229,6 +2212,34 @@
           "description": "透過軸の向きの強度透過率",
           "format": "double",
           "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "Ports": {
+      "additionalProperties": false,
+      "description": "BS の口の先のブロック（口の名前は合流の `port` と同じ）",
+      "properties": {
+        "b": {
+          "description": "口 B（透過）の先",
+          "items": {
+            "$ref": "#/$defs/Block"
+          },
+          "type": "array"
+        },
+        "c": {
+          "description": "口 C（反射）の先",
+          "items": {
+            "$ref": "#/$defs/Block"
+          },
+          "type": "array"
+        },
+        "d": {
+          "description": "口 D（B から戻る光の反射）の先",
+          "items": {
+            "$ref": "#/$defs/Block"
+          },
+          "type": "array"
         }
       },
       "type": "object"

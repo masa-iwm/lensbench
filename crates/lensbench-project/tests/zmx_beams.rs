@@ -79,13 +79,13 @@ fn beam_path_configs_read_back_as_beams() {
       "fields": {"type": "object_height", "points": [[0, 0], [0, 1.5]]},
       "object_distance": 50, "blocks": [{"type": "stop", "semi": 3}, {"type": "air", "t": 10},
       {"type": "splitter", "id": "BS", "form": "cube", "size": 12, "glass": "N-BK7",
-        "t": [{"type": "air", "t": 10},
+        "ports": {"b": [{"type": "air", "t": 10},
               {"type": "lens", "id": "L", "source": {"surfaces": [
                 ROW,
                 {"radius": -80, "semi": 8}]}},
               {"type": "air", "t": 20}, {"type": "mirror", "back": true, "surface": { "semi": 12 } }],
-        "r": [{"type": "air", "t": 33}, {"type": "mirror", "back": true, "surface": { "radius": -200, "semi": 12 } }],
-        "d": [{"type": "air", "t": 25}, {"type": "lens", "source": {"surfaces": [{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]}}, {"type": "air", "t": 50}]}] }"#
+        "c": [{"type": "air", "t": 33}, {"type": "mirror", "back": true, "surface": { "radius": -200, "semi": 12 } }],
+        "d": [{"type": "air", "t": 25}, {"type": "lens", "source": {"surfaces": [{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]}}, {"type": "air", "t": 50}]}}] }"#
         .replace("ROW", &row);
     let p = Project::from_json(txt).unwrap();
     let paths = ["TR", "RT"];
@@ -144,8 +144,8 @@ fn beam_path_configs_read_back_as_beams() {
     let q = Project::from_json(&v.to_string()).unwrap();
     // 腕は往路を戻るミラー（戻りの面は書かない）
     let arms = &v["blocks"].as_array().unwrap().last().unwrap();
-    for key in ["t", "r"] {
-        let last = arms[key].as_array().unwrap().last().unwrap();
+    for key in ["b", "c"] {
+        let last = arms["ports"][key].as_array().unwrap().last().unwrap();
         assert_eq!(
             (last["type"].as_str(), last["back"].as_bool()),
             (Some("mirror"), Some(true))

@@ -72,9 +72,9 @@ fn has_block(blocks: &[Block], id: &str) -> bool {
         block_id(b) == id
             || match b {
                 Block::Group { blocks, .. } => has_block(blocks, id),
-                Block::Splitter { spec, .. } => {
-                    [&spec.t, &spec.r, &spec.d].iter().any(|k| has_block(k, id))
-                }
+                Block::Splitter { spec, .. } => [&spec.ports.b, &spec.ports.c, &spec.ports.d]
+                    .iter()
+                    .any(|k| has_block(k, id)),
                 _ => false,
             }
     })

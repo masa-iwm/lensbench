@@ -674,7 +674,7 @@ fn user_item_row(
                 SplitForm::Ideal => (2.0 * spec.semi, 0.0, 0),
             };
             let mut sp = serde_json::to_value(spec).unwrap_or_default();
-            for k in ["t", "r", "d", "arm", "angle"] {
+            for k in ["ports", "arm", "angle"] {
                 sp.as_object_mut().map(|m| m.remove(k));
             }
             Ok(json!({

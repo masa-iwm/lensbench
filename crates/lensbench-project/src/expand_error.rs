@@ -9,7 +9,7 @@ pub struct ExpandError {
     pub block: Option<BlockAt>,
 }
 
-/// 誤りの起きたブロック: 木の中の位置と、表示の名前（各段の id、id の無いブロックは「#番号」、BS の腕は t・r・d）
+/// 誤りの起きたブロック: 木の中の位置と、表示の名前（各段の id、id の無いブロックは「#番号」、BS の腕は口の名前 b・c・d）
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlockAt {
     pub node: NodePath,
@@ -26,7 +26,7 @@ impl BlockAt {
                 NodeStep::Arm(a, i) => (Some(a), i),
             };
             if let Some(a) = arm {
-                parts.push(["t", "r", "d"][usize::from(a).min(2)].to_string());
+                parts.push(["b", "c", "d"][usize::from(a).min(2)].to_string());
             }
             let Some(b) = v.get(i) else { break };
             let id = block_id(b);
@@ -38,9 +38,9 @@ impl BlockAt {
             v = match (b, arm) {
                 (Block::Group { blocks, .. }, _) => blocks,
                 (Block::Splitter { spec, .. }, _) => match node.0.get(k + 1) {
-                    Some(NodeStep::Arm(0, _)) => &spec.t,
-                    Some(NodeStep::Arm(1, _)) => &spec.r,
-                    Some(NodeStep::Arm(_, _)) => &spec.d,
+                    Some(NodeStep::Arm(0, _)) => &spec.ports.b,
+                    Some(NodeStep::Arm(1, _)) => &spec.ports.c,
+                    Some(NodeStep::Arm(_, _)) => &spec.ports.d,
                     _ => &[],
                 },
                 _ => &[],

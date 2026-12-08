@@ -100,6 +100,27 @@ pub(crate) fn default_angle() -> [f64; 2] {
     [45.0, 0.0]
 }
 
+/// BS の口の先のブロック（口の名前は合流の `port` と同じ）
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Ports {
+    /// 口 B（透過）の先
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub b: Vec<Block>,
+    /// 口 C（反射）の先
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub c: Vec<Block>,
+    /// 口 D（B から戻る光の反射）の先
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub d: Vec<Block>,
+}
+
+impl Ports {
+    pub fn is_empty(&self) -> bool {
+        self.b.is_empty() && self.c.is_empty() && self.d.is_empty()
+    }
+}
+
 /// splitter ブロックの中身（[`Block::Splitter`]）
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 pub struct SplitterSpec {
@@ -144,15 +165,9 @@ pub struct SplitterSpec {
     /// 経路の文字がないときに選ぶ口
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub arm: Arm,
-    /// 口 B（透過）の先のブロック
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub t: Vec<Block>,
-    /// 口 C（反射）の先のブロック
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub r: Vec<Block>,
-    /// 口 D（B から戻る光の反射）の先のブロック
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub d: Vec<Block>,
+    /// 口 B・C・D の先のブロック（分岐）
+    #[serde(default, skip_serializing_if = "Ports::is_empty")]
+    pub ports: Ports,
     /// 大域の座標に置く（省くと、ブロックの並びで前のブロックの後に置く）。前のブロックから BS の口 A までは
     /// 座標ブレークで移す（前の air の長さは位置に効かない）
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -195,14 +210,14 @@ struct Face {
 impl SplitterSpec {
     pub(crate) fn branch(&self, port: usize) -> &[Block] {
         match port {
-            1 => &self.t,
-            2 => &self.r,
-            3 => &self.d,
+            1 => &self.ports.b,
+            2 => &self.ports.c,
+            3 => &self.ports.d,
             _ => &[],
         }
     }
     pub(crate) fn has_branches(&self) -> bool {
-        !(self.t.is_empty() && self.r.is_empty() && self.d.is_empty())
+        !(self.ports.b.is_empty() && self.ports.c.is_empty() && self.ports.d.is_empty())
     }
 
     /// 分ける面の膜の名前
@@ -750,9 +765,9 @@ impl<'a, 'b> Ctx<'a, 'b> {
         let spec_copy = Arc::new(spec.clone());
         self.alias_nodes(siblings, &parent);
         for (a, b) in [
-            (&spec.t, &spec_copy.t),
-            (&spec.r, &spec_copy.r),
-            (&spec.d, &spec_copy.d),
+            (&spec.ports.b, &spec_copy.ports.b),
+            (&spec.ports.c, &spec_copy.ports.c),
+            (&spec.ports.d, &spec_copy.ports.d),
         ] {
             self.alias_nodes(a, b);
         }
@@ -1132,7 +1147,7 @@ fn join_targets(blocks: &[Block], out: &mut Vec<String>) {
             }
             Block::Group { blocks, .. } => join_targets(blocks, out),
             Block::Splitter { spec, .. } => {
-                for l in [&spec.t, &spec.r, &spec.d] {
+                for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
                     join_targets(l, out);
                 }
             }
@@ -1146,7 +1161,9 @@ pub(crate) fn has_join(blocks: &[Block]) -> bool {
     blocks.iter().any(|b| match b {
         Block::Join { .. } => true,
         Block::Group { blocks, .. } => has_join(blocks),
-        Block::Splitter { spec, .. } => [&spec.t, &spec.r, &spec.d].iter().any(|l| has_join(l)),
+        Block::Splitter { spec, .. } => [&spec.ports.b, &spec.ports.c, &spec.ports.d]
+            .iter()
+            .any(|l| has_join(l)),
         _ => false,
     })
 }

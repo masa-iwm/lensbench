@@ -41,7 +41,7 @@ pub(crate) fn ring(s: f64, port_t: &str, with_r_loop: bool) -> Project {
         r#"{{"wavelengths": [{{"um": 0.6328}}], "glass_catalogs": ["SCHOTT"], "aperture": {{"type": "epd", "value": 4}},
           "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 20}},
             {{"type": "splitter", "id": "BS1", "form": "cube", "size": 10, "thickness": 3, "glass": "N-BK7", "semi": 12,
-              "t": [{t}], "r": [{r}], "d": [{}]}}]}}"#,
+              "ports": {{"b": [{t}], "c": [{r}], "d": [{}]}}}}]}}"#,
         air(20.0)
     );
     Project::from_json(&txt).unwrap()

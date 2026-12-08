@@ -161,11 +161,11 @@ fn bs_arm(arm: &str) -> String {
           "beams": [{{"name": "g", "turn": {{"block": "L", "surface": 1}}, "path": "RT"}}],
           "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 5}},
             {{"type": "splitter", "id": "BS", "form": "cube", "size": 10, "glass": "N-BK7", "ratio": 0.5,
-              "r": [{arm}],
+              "ports": {{"c": [{arm}],
               "d": [{{"type": "air", "t": 7}},
                     {{"type": "lens", "id": "CAM", "source": {{"surfaces": [
                       {{ "radius": 30, "medium": "N-BK7", "t": 2, "semi": 8 }}, {{"radius": -30, "semi": 8}}]}}}},
-                    {{"type": "air", "t": 25}}]}}]}}"#
+                    {{"type": "air", "t": 25}}]}}}}]}}"#
     )
 }
 
@@ -496,7 +496,7 @@ fn a_mirror_in_a_bs_arm_is_a_parameter_by_id() {
     let make = |r: f64| {
         let txt = std::fs::read_to_string(root().join("tests/splitter/mich_RT.json")).unwrap();
         let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
-        v["blocks"][2]["t"] = serde_json::json!([
+        v["blocks"][2]["ports"]["b"] = serde_json::json!([
             {"type": "air", "id": "G", "t": 10},
             {"type": "mirror", "id": "M", "back": true, "surface": { "radius": r, "semi": 12 } }
         ]);

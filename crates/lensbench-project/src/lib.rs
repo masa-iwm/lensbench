@@ -21,6 +21,11 @@
 #![warn(unreachable_pub)]
 // 入力次第で panic しないように、ライブラリでは unwrap・panic を使わない。前に確かめた形は expect に理由を書く（試験は対象外）
 
+/// ブロックの JSON の中のブロックの並び（群の `blocks`、BS の口の先 `ports.b`・`ports.c`・`ports.d`）の JSON ポインター
+pub const BLOCK_LISTS: [&str; 4] = ["/blocks", "/ports/b", "/ports/c", "/ports/d"];
+/// BS の口 B・C・D の先の並びの JSON ポインター
+pub const PORT_LISTS: [&str; 3] = ["/ports/b", "/ports/c", "/ports/d"];
+
 pub mod catalog_spec;
 pub mod detectors;
 pub mod doc_ops;
@@ -49,8 +54,8 @@ pub mod writeback;
 pub use edit_spec::SurfaceOp;
 use edit_spec::{BlockRef, EditOp, Ref};
 pub use splitter::{
-    paths, paths_cached, splitter_frames, Arm, At, PbsSpec, SplitFace, SplitForm, SplitterSpec,
-    RING_TRIPS,
+    paths, paths_cached, splitter_frames, Arm, At, PbsSpec, Ports, SplitFace, SplitForm,
+    SplitterSpec, RING_TRIPS,
 };
 use splitter::{Level, SplitState};
 

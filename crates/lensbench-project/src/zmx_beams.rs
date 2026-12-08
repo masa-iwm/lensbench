@@ -218,7 +218,7 @@ pub fn zmx_beams(cfgs: &[System], path: &str, env: &Env) -> lensbench_core::Resu
         "angle": m0.angle,
         "coat": m0.coat,
     });
-    for (key, face, arm) in [("t", "b", arm_t), ("r", "c", arm_r)] {
+    for (face, arm) in [("b", arm_t), ("c", arm_r)] {
         let Some(m) = arm else { continue };
         faces.insert(face.into(), json!(face_coat(m.port)));
         let mut v = Vec::new();
@@ -238,7 +238,7 @@ pub fn zmx_beams(cfgs: &[System], path: &str, env: &Env) -> lensbench_core::Resu
         let mut jj = vec![m.port];
         jj.extend(js);
         // 口の面はキューブの面（BS が書く）。その後ろの媒質と厚さだけを最初の間隔にする
-        let id = if key == "t" { "T" } else { "R" };
+        let id = if face == "b" { "T" } else { "R" };
         arm_runs(&mut v, &mut at, id, &first, &jj, neg)?;
         let mut mi = s0.surfaces[m.mirror].clone();
         mi.ignore = false;
@@ -256,7 +256,7 @@ pub fn zmx_beams(cfgs: &[System], path: &str, env: &Env) -> lensbench_core::Resu
             "back": true,
             "surface": serde_json::to_value(&row).map_err(|e| e.to_string())?,
         }));
-        bs[key] = json!(v);
+        bs["ports"][face] = json!(v);
     }
     bs["faces"] = Value::Object(faces);
     // 後ろ（出口の面の後から像面の前まで）
@@ -273,7 +273,7 @@ pub fn zmx_beams(cfgs: &[System], path: &str, env: &Env) -> lensbench_core::Resu
     let mut d = Vec::new();
     arm_runs(&mut d, &mut at, "D", &tail_s, &tail_j, false)?;
     let tail_j = &tail_j[1..];
-    bs["d"] = json!(d);
+    bs["ports"]["d"] = json!(d);
     blocks.push(bs);
 
     for (k, s) in cfgs.iter().enumerate() {
@@ -650,9 +650,9 @@ fn blocks_with_ids(v: &Value) -> Vec<String> {
                     out.push(id.to_string());
                 }
             }
-            for key in ["t", "r", "d", "blocks"] {
-                if b[key].is_array() {
-                    walk(&b[key], out);
+            for k in crate::BLOCK_LISTS {
+                if let Some(x) = b.pointer(k) {
+                    walk(x, out);
                 }
             }
         }
@@ -667,9 +667,9 @@ fn set_block_stop(v: &mut Value, id: &str, face: usize) {
         if b["id"] == id {
             b["stop"] = json!(face);
         }
-        for key in ["t", "r", "d", "blocks"] {
-            if b[key].is_array() {
-                set_block_stop(&mut b[key], id, face);
+        for k in crate::BLOCK_LISTS {
+            if let Some(x) = b.pointer_mut(k) {
+                set_block_stop(x, id, face);
             }
         }
     }

@@ -78,17 +78,17 @@ mod tests {
             "分岐のある BS の後に空気は無い"
         );
         let bs = &b[2];
-        assert_eq!(bs["t"][0], json!({ "type": "air", "t": 30.0 }));
-        assert_eq!(bs["t"][1]["type"], "lens");
-        assert_eq!(bs["t"][3]["type"], "mirror");
-        assert_eq!(bs["t"][3]["back"], true);
+        assert_eq!(bs["ports"]["b"][0], json!({ "type": "air", "t": 30.0 }));
+        assert_eq!(bs["ports"]["b"][1]["type"], "lens");
+        assert_eq!(bs["ports"]["b"][3]["type"], "mirror");
+        assert_eq!(bs["ports"]["b"][3]["back"], true);
         assert_eq!(
-            bs["t"].as_array().unwrap().len(),
+            bs["ports"]["b"].as_array().unwrap().len(),
             4,
             "戻る鏡の後に空気は無い"
         );
-        assert_eq!(bs["r"][0]["t"], 75.0);
-        assert_eq!(bs["d"], json!([{ "type": "air", "t": 50.0 }]));
+        assert_eq!(bs["ports"]["c"][0]["t"], 75.0);
+        assert_eq!(bs["ports"]["d"], json!([{ "type": "air", "t": 50.0 }]));
         // id は木の全部で重ならない
         let ids: Vec<String> = c.ids_all().into_iter().map(|x| x.1).collect();
         assert_eq!(ids, ["STO1", "BS1", "L1", "M1", "M2"]);

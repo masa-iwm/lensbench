@@ -406,9 +406,9 @@ fn fill_air(bs: &mut Value) {
 fn find_block<'a>(bs: &'a mut Value, id: &str) -> Option<&'a mut Value> {
     fn has(b: &Value, id: &str) -> bool {
         b["id"] == id
-            || ["blocks", "t", "r", "d"].iter().any(|k| {
-                b[*k]
-                    .as_array()
+            || lensbench_project::BLOCK_LISTS.iter().any(|k| {
+                b.pointer(k)
+                    .and_then(Value::as_array)
                     .is_some_and(|a| a.iter().any(|x| has(x, id)))
             })
     }
@@ -416,12 +416,12 @@ fn find_block<'a>(bs: &'a mut Value, id: &str) -> Option<&'a mut Value> {
     if b["id"] == id {
         return Some(b);
     }
-    let k = ["blocks", "t", "r", "d"].into_iter().find(|k| {
-        b[*k]
-            .as_array()
+    let k = lensbench_project::BLOCK_LISTS.into_iter().find(|k| {
+        b.pointer(k)
+            .and_then(Value::as_array)
             .is_some_and(|a| a.iter().any(|x| has(x, id)))
     })?;
-    find_block(&mut b[k], id)
+    find_block(b.pointer_mut(k)?, id)
 }
 
 /// 系の値（波長・開口・視野・物体距離など）を v から c へ
@@ -617,9 +617,9 @@ fn items(bs: &[Value], groups: &mut Vec<GroupDef>, group: &[String]) -> R<Vec<It
     Ok(out)
 }
 
-/// 分岐のある BS のブロック（口の先 t・r・d を持つ）
+/// 分岐のある BS のブロック（口の先 ports を持つ）
 pub fn is_branched_bs(b: &Value) -> bool {
-    b["type"] == "splitter" && ["t", "r", "d"].iter().any(|k| b.get(*k).is_some())
+    b["type"] == "splitter" && b.get("ports").is_some()
 }
 
 /// 要素のブロック 1 つ。組合せの欄で同じブロックを書けなければ、ブロックをそのまま持つ要素に
@@ -747,16 +747,18 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
             // 口の先は並びで持つ（ON/OFF・置き方は held が要素の値へ）
             let mut p = Pick::held(ElemKind::Splitter, b)?;
             if let lensbench_project::Block::Splitter { spec, .. } = &mut p.block {
-                spec.t.clear();
-                spec.r.clear();
-                spec.d.clear();
+                spec.ports.b.clear();
+                spec.ports.c.clear();
+                spec.ports.d.clear();
             }
-            for (k, key) in ["t", "r", "d"].into_iter().enumerate() {
-                let Some(a) = b[key].as_array() else { continue };
+            for (k, key) in ["b", "c", "d"].into_iter().enumerate() {
+                let Some(a) = b["ports"][key].as_array() else {
+                    continue;
+                };
                 p.branched = true;
                 let (air, rest) = match a.split_first() {
                     Some((x, rest)) if x["type"] == "air" => (x, rest),
-                    _ => return Err(format!("splitter {key} starts without air")),
+                    _ => return Err(format!("splitter port {key} starts without air")),
                 };
                 p.ports[k].air = f(&air["t"], 0.0);
                 p.ports[k].air_id = s(&air["id"]);
@@ -1173,8 +1175,10 @@ fn canon(v: &Value) -> R<Value> {
             if let (Some(id), Some(es)) = (b["id"].as_str(), b["surface_edits"].as_array()) {
                 out.insert(id.to_string(), es.clone());
             }
-            for k in ["blocks", "t", "r", "d"] {
-                base_edits(&b[k], out);
+            for k in lensbench_project::BLOCK_LISTS {
+                if let Some(x) = b.pointer(k) {
+                    base_edits(x, out);
+                }
             }
         }
     }
@@ -1192,9 +1196,9 @@ fn canon(v: &Value) -> R<Value> {
             if !matches!(b["type"].as_str(), Some("air" | "group")) || no_id(b) {
                 b.as_object_mut().map(|o| o.remove("id"));
             }
-            for k in ["blocks", "t", "r", "d"] {
-                if b.get(k).is_some_and(Value::is_array) {
-                    strip_ids(&mut b[k]);
+            for k in lensbench_project::BLOCK_LISTS {
+                if let Some(x) = b.pointer_mut(k).filter(|x| x.is_array()) {
+                    strip_ids(x);
                 }
             }
         }
@@ -1212,9 +1216,9 @@ fn canon(v: &Value) -> R<Value> {
                 && b.as_object().is_some_and(|o| o.len() == 2))
         });
         for b in a.iter_mut() {
-            for k in ["blocks", "t", "r", "d"] {
-                if b.get(k).is_some_and(Value::is_array) {
-                    drop_zero_air(&mut b[k]);
+            for k in lensbench_project::BLOCK_LISTS {
+                if let Some(x) = b.pointer_mut(k).filter(|x| x.is_array()) {
+                    drop_zero_air(x);
                 }
             }
         }
@@ -1308,9 +1312,9 @@ fn canon(v: &Value) -> R<Value> {
                 });
                 b["surface_edits"] = Value::Array(one);
             }
-            for k in ["blocks", "t", "r", "d"] {
-                if b.get(k).is_some_and(Value::is_array) {
-                    one_by_one(&mut b[k]);
+            for k in lensbench_project::BLOCK_LISTS {
+                if let Some(x) = b.pointer_mut(k).filter(|x| x.is_array()) {
+                    one_by_one(x);
                 }
             }
         }

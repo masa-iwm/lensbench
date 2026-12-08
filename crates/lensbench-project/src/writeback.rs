@@ -28,9 +28,9 @@ fn node_mut<'p>(blocks: &'p mut [Block], path: &NodePath) -> Option<&'p mut Bloc
         cur = match (cur, *st) {
             (Block::Group { blocks, .. }, NodeStep::Block(i)) => blocks.get_mut(i)?,
             (Block::Splitter { spec, .. }, NodeStep::Arm(a, i)) => match a {
-                0 => spec.t.get_mut(i)?,
-                1 => spec.r.get_mut(i)?,
-                2 => spec.d.get_mut(i)?,
+                0 => spec.ports.b.get_mut(i)?,
+                1 => spec.ports.c.get_mut(i)?,
+                2 => spec.ports.d.get_mut(i)?,
                 _ => return None,
             },
             _ => return None,
@@ -49,9 +49,9 @@ pub(crate) fn node<'p>(blocks: &'p [Block], path: &NodePath) -> Option<&'p Block
         cur = match (cur, *st) {
             (Block::Group { blocks, .. }, NodeStep::Block(i)) => blocks.get(i)?,
             (Block::Splitter { spec, .. }, NodeStep::Arm(a, i)) => match a {
-                0 => spec.t.get(i)?,
-                1 => spec.r.get(i)?,
-                2 => spec.d.get(i)?,
+                0 => spec.ports.b.get(i)?,
+                1 => spec.ports.c.get(i)?,
+                2 => spec.ports.d.get(i)?,
                 _ => return None,
             },
             _ => return None,
@@ -206,9 +206,9 @@ fn clear_stops(blocks: &mut [Block]) {
         match b {
             Block::Group { blocks, .. } => clear_stops(blocks),
             Block::Splitter { spec, .. } => {
-                clear_stops(&mut spec.t);
-                clear_stops(&mut spec.r);
-                clear_stops(&mut spec.d);
+                clear_stops(&mut spec.ports.b);
+                clear_stops(&mut spec.ports.c);
+                clear_stops(&mut spec.ports.d);
             }
             _ => {}
         }
@@ -511,7 +511,7 @@ pub fn face_mods(p: &Project) -> Vec<(&str, &FaceMods)> {
             match b {
                 Block::Group { blocks, .. } => walk(blocks, out),
                 Block::Splitter { spec, .. } => {
-                    for arm in [&spec.t, &spec.r, &spec.d] {
+                    for arm in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
                         walk(arm, out);
                     }
                 }

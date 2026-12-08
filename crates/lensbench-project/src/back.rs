@@ -83,7 +83,7 @@ pub fn block_item(
                 find(blocks, id, out);
             }
             if let Block::Splitter { spec, .. } = b {
-                for l in [&spec.t, &spec.r, &spec.d] {
+                for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
                     find(l, id, out);
                 }
             }
@@ -495,7 +495,7 @@ pub(crate) fn portable(
         },
         Block::Splitter { id, spec, place } => {
             let mut spec = spec;
-            for l in [&mut spec.t, &mut spec.r, &mut spec.d] {
+            for l in [&mut spec.ports.b, &mut spec.ports.c, &mut spec.ports.d] {
                 *l = std::mem::take(l)
                     .into_iter()
                     .map(|x| portable(c, x, cats))

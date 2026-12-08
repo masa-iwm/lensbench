@@ -34,7 +34,7 @@ pub(crate) fn face_sites<'p>(blocks: &'p [Block], out: &mut Vec<(String, &'p Fac
                 }
             }
             Block::Splitter { spec, .. } => {
-                for l in [&spec.t, &spec.r, &spec.d] {
+                for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
                     face_sites(l, out);
                 }
             }
@@ -61,7 +61,7 @@ pub(crate) fn number_sites(p: &Project) -> Option<Project> {
                     }
                 }
                 Block::Splitter { spec, .. } => {
-                    for l in [&mut spec.t, &mut spec.r, &mut spec.d] {
+                    for l in [&mut spec.ports.b, &mut spec.ports.c, &mut spec.ports.d] {
                         walk(l, n);
                     }
                 }

@@ -46,64 +46,66 @@
    "glass": "N-BK7",
    "ratio": 0.5,
    "ar": "I.s=1,p=1",
-   "t": [
-    {
-     "type": "air",
-     "t": 30
-    },
-    {
-     "type": "lens",
-     "id": "TEST",
-     "source": {
-      "surfaces": [
-       {
-        "radius": 60.0,
-        "semi": 10.0,
-        "t": 5.0,
-        "medium": "N-BK7"
-       },
-       {
-        "radius": -60.0,
-        "semi": 10.0
-       }
-      ]
+   "ports": {
+    "b": [
+     {
+      "type": "air",
+      "t": 30
+     },
+     {
+      "type": "lens",
+      "id": "TEST",
+      "source": {
+       "surfaces": [
+        {
+         "radius": 60.0,
+         "semi": 10.0,
+         "t": 5.0,
+         "medium": "N-BK7"
+        },
+        {
+         "radius": -60.0,
+         "semi": 10.0
+        }
+       ]
+      }
+     },
+     {
+      "type": "air",
+      "t": 40
+     },
+     {
+      "type": "mirror",
+      "id": "M_TEST",
+      "back": true,
+      "surface": {
+       "semi": 15,
+       "coating": "I.s=0,p=0"
+      }
      }
-    },
-    {
-     "type": "air",
-     "t": 40
-    },
-    {
-     "type": "mirror",
-     "id": "M_TEST",
-     "back": true,
-     "surface": {
-      "semi": 15,
-      "coating": "I.s=0,p=0"
+    ],
+    "c": [
+     {
+      "type": "air",
+      "t": 75
+     },
+     {
+      "type": "mirror",
+      "id": "M_REF",
+      "back": true,
+      "surface": {
+       "semi": 15,
+       "coating": "I.s=0,p=0"
+      }
      }
-    }
-   ],
-   "r": [
-    {
-     "type": "air",
-     "t": 75
-    },
-    {
-     "type": "mirror",
-     "id": "M_REF",
-     "back": true,
-     "surface": {
-      "semi": 15,
-      "coating": "I.s=0,p=0"
+    ],
+    "d": [
+     {
+      "type": "air",
+      "t": 50
      }
-    }
-   ],
-   "d": [
-    {
-     "type": "air",
-     "t": 50
-    }
-   ]
+    ]
+   }
   }
  ],
  "path": "TR",

@@ -180,3 +180,21 @@ fn stops_become_block_faces() {
         .unwrap_err()
         .contains("another block"));
 }
+
+/// 状態の set の .zmx の取り込みの stop: true は、その .zmx の絞りの面（範囲の from は状態の値も見る）
+#[test]
+fn a_state_zmx_stop_true_takes_the_zmx_stop_face() {
+    let mut v = json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 6},
+        "blocks": [{"type": "stop"}, {"type": "air", "t": 5},
+                   {"type": "zmx", "id": "Z", "path": "A0/system.zmx", "stop": false}],
+        "states": [{"name": "a", "set": {"Z": {"stop": true}}},
+                   {"name": "b", "set": {"Z": {"stop": true, "from": 2}}}]
+    });
+    let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/refs");
+    let (_, notes) = lensbench_project::upgrade::upgrade_at(&mut v, Some(&base)).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    assert_eq!(v["states"][0]["set"]["Z"]["stop"], 4);
+    assert_eq!(v["states"][1]["set"]["Z"]["stop"], 3);
+}

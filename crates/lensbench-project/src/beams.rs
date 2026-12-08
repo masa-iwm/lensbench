@@ -214,7 +214,9 @@ pub fn turn_points(
             }
             let kids: Vec<&Vec<crate::Block>> = match b {
                 crate::Block::Group { blocks, .. } => vec![blocks],
-                crate::Block::Splitter { spec, .. } => vec![&spec.t, &spec.r, &spec.d],
+                crate::Block::Splitter { spec, .. } => {
+                    vec![&spec.ports.b, &spec.ports.c, &spec.ports.d]
+                }
                 _ => Vec::new(),
             };
             if let Some(x) = kids.into_iter().find_map(|k| find(k, id)) {
@@ -292,9 +294,11 @@ fn has_id(v: &[crate::Block], id: &str) -> bool {
         crate::model::block_id(b) == id
             || match b {
                 crate::Block::Group { blocks, .. } => has_id(blocks, id),
-                crate::Block::Splitter { spec, .. } => [&spec.t, &spec.r, &spec.d]
-                    .into_iter()
-                    .any(|l| has_id(l, id)),
+                crate::Block::Splitter { spec, .. } => {
+                    [&spec.ports.b, &spec.ports.c, &spec.ports.d]
+                        .into_iter()
+                        .any(|l| has_id(l, id))
+                }
                 _ => false,
             }
     })

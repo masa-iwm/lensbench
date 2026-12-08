@@ -193,7 +193,7 @@ impl Walker {
                 self.open = None;
                 self.push(b, node, groups, Some(port));
                 let k = self.out.len() - 1;
-                let arms = [&spec.t, &spec.r, &spec.d];
+                let arms = [&spec.ports.b, &spec.ports.c, &spec.ports.d];
                 if arms.iter().all(|a| a.is_empty()) {
                     *passed += 1;
                     self.open = Some(k);

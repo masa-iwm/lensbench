@@ -31,97 +31,101 @@
    "size": 10,
    "glass": "N-BK7",
    "ratio": 0.5,
-   "t": [
-    {
-     "type": "air",
-     "t": 50
-    },
-    {
-     "type": "mirror",
-     "id": "M1",
-     "surface": {
-      "semi": 15
+   "ports": {
+    "b": [
+     {
+      "type": "air",
+      "t": 50
      },
-     "fold": [
-      45,
-      0
-     ]
-    },
-    {
-     "type": "air",
-     "t": 50
-    },
-    {
-     "type": "splitter",
-     "id": "BS2",
-     "form": "cube",
-     "size": 10,
-     "glass": "N-BK7",
-     "ratio": 0.5,
-     "at": {
-      "o": [
-       0,
-       50,
-       80
-      ],
-      "tilt": [
-       -90,
-       0,
-       180
+     {
+      "type": "mirror",
+      "id": "M1",
+      "surface": {
+       "semi": 15
+      },
+      "fold": [
+       45,
+       0
       ]
      },
-     "t": [
-      {
-       "type": "air",
-       "t": 30
-      }
-     ],
-     "r": [
-      {
-       "type": "air",
-       "t": 30
-      }
-     ],
-     "d": [
-      {
-       "type": "air",
-       "t": 20
-      }
-     ]
-    }
-   ],
-   "r": [
-    {
-     "type": "air",
-     "t": 50
-    },
-    {
-     "type": "mirror",
-     "id": "M2",
-     "surface": {
-      "semi": 15
+     {
+      "type": "air",
+      "t": 50
      },
-     "fold": [
-      -45,
-      0
-     ]
-    },
-    {
-     "type": "air",
-     "t": 50
-    },
-    {
-     "type": "join",
-     "splitter": "BS2",
-     "port": "d"
-    }
-   ],
-   "d": [
-    {
-     "type": "air",
-     "t": 20
-    }
-   ]
+     {
+      "type": "splitter",
+      "id": "BS2",
+      "form": "cube",
+      "size": 10,
+      "glass": "N-BK7",
+      "ratio": 0.5,
+      "at": {
+       "o": [
+        0,
+        50,
+        80
+       ],
+       "tilt": [
+        -90,
+        0,
+        180
+       ]
+      },
+      "ports": {
+       "b": [
+        {
+         "type": "air",
+         "t": 30
+        }
+       ],
+       "c": [
+        {
+         "type": "air",
+         "t": 30
+        }
+       ],
+       "d": [
+        {
+         "type": "air",
+         "t": 20
+        }
+       ]
+      }
+     }
+    ],
+    "c": [
+     {
+      "type": "air",
+      "t": 50
+     },
+     {
+      "type": "mirror",
+      "id": "M2",
+      "surface": {
+       "semi": 15
+      },
+      "fold": [
+       -45,
+       0
+      ]
+     },
+     {
+      "type": "air",
+      "t": 50
+     },
+     {
+      "type": "join",
+      "splitter": "BS2",
+      "port": "d"
+     }
+    ],
+    "d": [
+     {
+      "type": "air",
+      "t": 20
+     }
+    ]
+   }
   }
  ],
  "beams": [

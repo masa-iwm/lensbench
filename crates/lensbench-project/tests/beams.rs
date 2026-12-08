@@ -402,7 +402,7 @@ fn turn_errors() {
 fn turn_returns_through_a_bs() {
     let txt = std::fs::read_to_string(root().join("tests/splitter/mich_RT.json")).unwrap();
     let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
-    v["blocks"][2]["t"] = serde_json::json!([
+    v["blocks"][2]["ports"]["b"] = serde_json::json!([
         {"type": "air", "t": 10},
         {"type": "lens", "id": "W", "source": {"surfaces": [
             { "radius": 0, "t": 2, "medium": "N-BK7", "semi": 8 }, {"radius": 0, "semi": 8}]}},
@@ -419,7 +419,7 @@ fn turn_returns_through_a_bs() {
         !ps.is_empty() && ps.iter().all(|q| q.starts_with('T')),
         "{ps:?}"
     );
-    v["blocks"][2]["t"] = serde_json::json!([
+    v["blocks"][2]["ports"]["b"] = serde_json::json!([
         {"type": "air", "t": 10},
         {"type": "mirror", "back": true, "surface": { "semi": 12 } }
     ]);

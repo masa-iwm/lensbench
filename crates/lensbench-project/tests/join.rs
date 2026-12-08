@@ -34,13 +34,15 @@ fn mz_at(m1: f64, m2: f64, form: &str, at: &str) -> Project {
     };
     let bs2 = bs(
         "BS2",
-        &format!(r#", "t": [{{"type": "air", "t": 30}}], "r": [{{"type": "air", "t": 30}}] {at}"#),
+        &format!(
+            r#", "ports": {{"b": [{{"type": "air", "t": 30}}], "c": [{{"type": "air", "t": 30}}]}} {at}"#
+        ),
     );
     let arms = format!(
-        r#", "t": [{{"type": "air", "t": 50}}, {{"type": "mirror", "id": "M1", "fold": [{m1}, 0], "surface": {{ "semi": 15 }} }},
+        r#", "ports": {{"b": [{{"type": "air", "t": 50}}, {{"type": "mirror", "id": "M1", "fold": [{m1}, 0], "surface": {{ "semi": 15 }} }},
                   {{"type": "air", "t": 50}}, {bs2}],
-            "r": [{{"type": "air", "t": 50}}, {{"type": "mirror", "id": "M2", "fold": [{m2}, 0], "surface": {{ "semi": 15 }} }},
-                  {{"type": "air", "t": 50}}, {{"type": "join", "splitter": "BS2", "port": "d"}}]"#
+            "c": [{{"type": "air", "t": 50}}, {{"type": "mirror", "id": "M2", "fold": [{m2}, 0], "surface": {{ "semi": 15 }} }},
+                  {{"type": "air", "t": 50}}, {{"type": "join", "splitter": "BS2", "port": "d"}}]}}"#
     );
     let txt = format!(
         r#"{{"wavelengths": [{{"um": 0.6328}}], "glass_catalogs": ["SCHOTT"],
@@ -267,7 +269,7 @@ fn join_places_follow_a_changed_file() {
     ))
     .unwrap();
     match &mut p.blocks[2] {
-        lensbench_project::Block::Splitter { spec, .. } => spec.t.insert(3, gap),
+        lensbench_project::Block::Splitter { spec, .. } => spec.ports.b.insert(3, gap),
         _ => panic!("BS1 is the third block"),
     }
     let cache = lensbench_project::SourceCache::default();
@@ -313,7 +315,7 @@ fn a_turned_beam_does_not_hide_the_join_target() {
     )
     .unwrap();
     match &mut p.blocks[2] {
-        lensbench_project::Block::Splitter { spec, .. } => spec.t.insert(1, lens),
+        lensbench_project::Block::Splitter { spec, .. } => spec.ports.b.insert(1, lens),
         _ => panic!("BS1 is the third block"),
     }
     p.beams = serde_json::from_str(

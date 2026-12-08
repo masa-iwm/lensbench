@@ -1189,7 +1189,7 @@ turn: surface {k} ({n} surfaces in the block)	turn: 面 {k}（ブロックの面
 turn: a lens with a mirror or a coordinate break can't be turned in	turn: ミラー・座標ブレークを含むレンズでは折り返せません
 turn: a lens in a BS branch inside a group can't be turned in	turn: 群の中の BS の分岐のレンズでは折り返せません
 turn: going out again from a lens in a group (put the turns outside the group, or turn once in it)	turn: 群の中のレンズからもう一度往路へは折り返せません（折り返しを群の外に置くか、群の中では 1 回だけにしてください）
-turn: the return path leaves a BS without branches (write the arms as the BS branches t, r and d)	turn: 戻りの道が分岐の無い BS から出ます（腕を BS の分岐 t・r・d に書いてください）
+turn: the return path leaves a BS without branches (write the arms as the BS ports b, c and d)	turn: 戻りの道が分岐の無い BS から出ます（腕を BS の口の先 b・c・d に書いてください）
 turn: the block is OFF	turn: ブロックが OFF です
 turn: block {} (pass {}) is not on the path	turn: ブロック {}（{} 回目）は経路にありません
 turn {}: block {} surface {} (pass {}) is not on the way back	turn {}: ブロック {} の面 {}（{} 回目）は復路にありません

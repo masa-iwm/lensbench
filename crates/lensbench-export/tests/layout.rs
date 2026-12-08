@@ -645,7 +645,7 @@ fn splitter_reflect_only_draws_whole_cube() {
             {"type": "stop", "semi": 3},
             {"type": "air", "t": 20},
             {"type": "splitter", "id": "BS", "form": "cube", "size": 20, "glass": "N-BK7",
-             "ratio": 0.5, "arm": "r", "r": [{"type": "air", "t": 30}]}
+             "ratio": 0.5, "arm": "r", "ports": {"c": [{"type": "air", "t": 30}]}}
         ]
     });
     for flip in [false, true] {

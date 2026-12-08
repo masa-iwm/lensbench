@@ -265,7 +265,7 @@ fn mirror_ids(v: &[Block], out: &mut Vec<String>) {
             Block::Mirror { id, .. } if !id.is_empty() => out.push(id.clone()),
             Block::Group { blocks, .. } => mirror_ids(blocks, out),
             Block::Splitter { spec, .. } => {
-                for l in [&spec.t, &spec.r, &spec.d] {
+                for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
                     mirror_ids(l, out);
                 }
             }
@@ -281,7 +281,7 @@ fn stop_ids(v: &[Block], out: &mut Vec<String>) {
             Block::Stop { id, .. } if !id.is_empty() => out.push(id.clone()),
             Block::Group { blocks, .. } => stop_ids(blocks, out),
             Block::Splitter { spec, .. } => {
-                for l in [&spec.t, &spec.r, &spec.d] {
+                for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
                     stop_ids(l, out);
                 }
             }

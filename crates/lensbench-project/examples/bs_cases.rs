@@ -16,9 +16,9 @@ pub fn cases() -> Vec<(&'static str, String, &'static str)> {
     let arm = r#"{"type": "air", "t": 15}, {"type": "lens", "source": {"surfaces": [{ "radius": 30, "t": 3, "medium": "N-BK7", "semi": 8 }, {"radius": -30, "semi": 8}]}}, {"type": "air", "t": 25}, {"type": "mirror", "back": true, "surface": { "radius": -60, "semi": 12 } }"#;
     let mich = format!(
         r#"{{"type": "splitter", "id": "BS", "form": "cube", "size": 12, "glass": "N-BK7", "coat": "BS3", "ar": "AR2",
-      "t": [{{"type": "air", "t": 30}}, {{"type": "mirror", "back": true, "tilt": [0.3, 0, 0], "surface": {{ "semi": 12 }} }}],
-      "r": [{{"type": "air", "t": 33}}, {{"type": "mirror", "back": true, "surface": {{ "semi": 12 }} }}],
-      "d": [{{"type": "air", "t": 25}}, {lens}, {{"type": "air", "t": 50}}]}}"#
+      "ports": {{"b": [{{"type": "air", "t": 30}}, {{"type": "mirror", "back": true, "tilt": [0.3, 0, 0], "surface": {{ "semi": 12 }} }}],
+      "c": [{{"type": "air", "t": 33}}, {{"type": "mirror", "back": true, "surface": {{ "semi": 12 }} }}],
+      "d": [{{"type": "air", "t": 25}}, {lens}, {{"type": "air", "t": 50}}]}}}}"#
     );
     let one = |bs: &str| {
         format!(

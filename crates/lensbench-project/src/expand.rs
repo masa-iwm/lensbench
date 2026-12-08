@@ -207,7 +207,10 @@ pub(crate) fn node_paths(blocks: &[Block]) -> HashMap<usize, NodePath> {
             match b {
                 Block::Group { blocks, .. } => walk(blocks, pre, None, out),
                 Block::Splitter { spec, .. } => {
-                    for (a, l) in [&spec.t, &spec.r, &spec.d].into_iter().enumerate() {
+                    for (a, l) in [&spec.ports.b, &spec.ports.c, &spec.ports.d]
+                        .into_iter()
+                        .enumerate()
+                    {
                         walk(l, pre, Some(a as u8), out);
                     }
                 }
@@ -357,7 +360,7 @@ pub(crate) fn splitter_ids<'x>(v: &'x [Block], out: &mut Vec<&'x str>) {
         match b {
             Block::Splitter { id, spec, .. } => {
                 out.push(id);
-                for l in [&spec.t, &spec.r, &spec.d] {
+                for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
                     splitter_ids(l, out);
                 }
             }
@@ -1139,7 +1142,7 @@ pub(crate) fn group_shift(blocks: &[Block], id: &str) -> Option<f64> {
                 }
             }
             Block::Splitter { spec, .. } => {
-                for arm in [&spec.t, &spec.r, &spec.d] {
+                for arm in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
                     if let Some(v) = group_shift(arm, id) {
                         return Some(v);
                     }

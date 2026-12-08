@@ -26,9 +26,43 @@ pub fn upgrade(v: &mut Value) -> Result<bool, String> {
 /// 書き直したかと、確かめてほしいことの注意を返す
 pub fn upgrade_at(v: &mut Value, base: Option<&Path>) -> Result<(bool, Vec<String>), String> {
     let mut notes = Vec::new();
+    let ports = ports_v1(v);
     let done = upgrade_inner(v)?;
     let st = stops_v1(v, base, &mut notes)?;
-    Ok((done | st, notes))
+    Ok((ports | done | st, notes))
+}
+
+/// BS の口の先 `t`・`r`・`d` を `ports: {b, c, d}` に（口の名前は合流の `port` と同じ）。書き直したら true
+fn ports_v1(v: &mut Value) -> bool {
+    let mut changed = false;
+    match v {
+        Value::Object(o) => {
+            if o.get("type").and_then(Value::as_str) == Some("splitter") {
+                let mut ports = Map::new();
+                for (old, new) in [("t", "b"), ("r", "c"), ("d", "d")] {
+                    if o.get(old).is_some_and(Value::is_array) {
+                        if let Some(x) = o.remove(old) {
+                            ports.insert(new.into(), x);
+                        }
+                    }
+                }
+                if !ports.is_empty() {
+                    o.insert("ports".into(), Value::Object(ports));
+                    changed = true;
+                }
+            }
+            for x in o.values_mut() {
+                changed |= ports_v1(x);
+            }
+        }
+        Value::Array(a) => {
+            for x in a {
+                changed |= ports_v1(x);
+            }
+        }
+        _ => {}
+    }
+    changed
 }
 
 fn upgrade_inner(v: &mut Value) -> Result<bool, String> {
@@ -500,14 +534,42 @@ fn stops_v1(v: &mut Value, base: Option<&Path>, notes: &mut Vec<String>) -> Resu
     let mut changed = false;
     let mut zmx: Vec<String> = Vec::new();
     let mut other = false;
+    // 状態の set の .zmx の取り込みの stop: true は、その .zmx の絞りの面に（stops_walk の前の形で集める）
+    let mut zmx_ids: Vec<(String, Map<String, Value>)> = Vec::new();
+    zmx_blocks(v, &mut zmx_ids);
     stops_walk(v, "", &mut changed, &mut other, &mut zmx)?;
     if let Some(Value::Array(states)) = v.get_mut("states") {
         for st in states {
             if let Some(Value::Object(set)) = st.get_mut("set") {
-                for part in set.values_mut() {
-                    if let Value::Object(o) = part {
-                        changed |= stop_keys(o, true)?;
+                for (id, part) in set.iter_mut() {
+                    let Value::Object(o) = part else { continue };
+                    if o.get("stop") == Some(&Value::Bool(true)) {
+                        if let Some((_, zb)) = zmx_ids.iter().find(|(x, _)| x == id) {
+                            let mut zb = zb.clone();
+                            for k in ["path", "from", "to"] {
+                                if let Some(x) = o.get(k) {
+                                    zb.insert(k.into(), x.clone());
+                                }
+                            }
+                            let path = zb.get("path").and_then(Value::as_str).unwrap_or_default();
+                            let face = base
+                                .ok_or_else(|| "the folder of the file is not known".to_string())
+                                .and_then(|b| zmx_stop_face(&b.join(path), &zb));
+                            let face = match face {
+                                Ok(Some(i)) => json!(i),
+                                Ok(None) => Value::Null,
+                                Err(e) => {
+                                    notes.push(format!(
+                                        "state set {id}: the stop of the .zmx was not found ({e}); write stop: i (the surface of the block) by hand"
+                                    ));
+                                    Value::Null
+                                }
+                            };
+                            o.insert("stop".into(), face);
+                            changed = true;
+                        }
                     }
+                    changed |= stop_keys(o, true)?;
                 }
             }
         }
@@ -543,6 +605,26 @@ fn stops_v1(v: &mut Value, base: Option<&Path>, notes: &mut Vec<String>) -> Resu
         }
     }
     Ok(changed)
+}
+
+/// 木の id のある .zmx の取り込みのブロック
+fn zmx_blocks(v: &Value, out: &mut Vec<(String, Map<String, Value>)>) {
+    match v {
+        Value::Object(o) => {
+            if o.get("type").and_then(Value::as_str) == Some("zmx") {
+                if let Some(id) = o.get("id").and_then(Value::as_str) {
+                    out.push((id.to_string(), o.clone()));
+                }
+            }
+            for (k, x) in o {
+                if k != "states" {
+                    zmx_blocks(x, out);
+                }
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| zmx_blocks(x, out)),
+        _ => {}
+    }
 }
 
 /// 木をたどって絞りの書き方を直し、ほかの絞り（絞りのブロック・stop）があるかと、stop の無い .zmx の取り込みを集める

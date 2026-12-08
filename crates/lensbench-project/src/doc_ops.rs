@@ -48,8 +48,8 @@ fn locate(v: &[Value], id: &str) -> Option<(Vec<(usize, &'static str)>, usize)> 
         return Some((Vec::new(), i));
     }
     for (i, b) in v.iter().enumerate() {
-        for k in ["blocks", "t", "r", "d"] {
-            if let Some(Value::Array(sub)) = b.get(k) {
+        for k in crate::BLOCK_LISTS {
+            if let Some(Value::Array(sub)) = b.pointer(k) {
                 if let Some((mut path, j)) = locate(sub, id) {
                     path.insert(0, (i, k));
                     return Some((path, j));
@@ -73,7 +73,7 @@ fn find<'v>(v: &'v mut Vec<Value>, id: &str) -> Option<(&'v mut Vec<Value>, usiz
     let (path, i) = locate(v, id)?;
     let mut list = v;
     for (j, k) in path {
-        list = list[j].get_mut(k)?.as_array_mut()?;
+        list = list[j].pointer_mut(k)?.as_array_mut()?;
     }
     Some((list, i))
 }
@@ -83,8 +83,8 @@ fn count_id(v: &[Value], id: &str) -> usize {
     v.iter()
         .map(|b| {
             let mut n = usize::from(!id.is_empty() && b["id"] == id);
-            for k in ["blocks", "t", "r", "d"] {
-                if let Some(Value::Array(sub)) = b.get(k) {
+            for k in crate::BLOCK_LISTS {
+                if let Some(Value::Array(sub)) = b.pointer(k) {
                     n += count_id(sub, id);
                 }
             }
@@ -233,9 +233,9 @@ pub fn absolutize(v: &mut Value, base: &std::path::Path) {
                 Some("user") => abs(&mut b["catalog"]),
                 Some("group") => walk(&mut b["blocks"], abs),
                 Some("splitter") => {
-                    for k in ["t", "r", "d"] {
-                        if b.get(k).is_some() {
-                            walk(&mut b[k], abs);
+                    for k in crate::PORT_LISTS {
+                        if let Some(x) = b.pointer_mut(k) {
+                            walk(x, abs);
                         }
                     }
                 }

@@ -1229,7 +1229,7 @@ pub(crate) fn zmx_dirs(blocks: &[Block], base: &Path, out: &mut Vec<PathBuf>) {
 fn kids(b: &Block) -> Vec<&Vec<Block>> {
     match b {
         Block::Group { blocks, .. } => vec![blocks],
-        Block::Splitter { spec, .. } => vec![&spec.t, &spec.r, &spec.d],
+        Block::Splitter { spec, .. } => vec![&spec.ports.b, &spec.ports.c, &spec.ports.d],
         _ => Vec::new(),
     }
 }
@@ -1271,7 +1271,7 @@ pub(crate) fn find_node_mut<'x>(blocks: &'x mut [Block], id: &str) -> Option<Nod
                 }
             }
             Block::Splitter { spec, .. } => {
-                for k in [&mut spec.t, &mut spec.r, &mut spec.d] {
+                for k in [&mut spec.ports.b, &mut spec.ports.c, &mut spec.ports.d] {
                     if let Some(x) = find_node_mut(k, id) {
                         return Some(x);
                     }
@@ -1304,7 +1304,9 @@ pub fn find_block_mut<'x>(blocks: &'x mut [Block], id: &str) -> Option<&'x mut B
         }
         let kids: Vec<&mut Vec<Block>> = match b {
             Block::Group { blocks, .. } => vec![blocks],
-            Block::Splitter { spec, .. } => vec![&mut spec.t, &mut spec.r, &mut spec.d],
+            Block::Splitter { spec, .. } => {
+                vec![&mut spec.ports.b, &mut spec.ports.c, &mut spec.ports.d]
+            }
             _ => Vec::new(),
         };
         for k in kids {
@@ -1324,9 +1326,9 @@ pub(crate) fn find_id(v: &Value, path: &str, id: &str, out: &mut Vec<String>) {
         if x.get("id").and_then(Value::as_str) == Some(id) {
             out.push(p.clone());
         }
-        for key in ["blocks", "groups", "t", "r", "d"] {
-            if let Some(y) = x.get(key) {
-                find_id(y, &format!("{p}/{key}"), id, out);
+        for key in ["/blocks", "/groups", "/ports/b", "/ports/c", "/ports/d"] {
+            if let Some(y) = x.pointer(key) {
+                find_id(y, &format!("{p}{key}"), id, out);
             }
         }
     }

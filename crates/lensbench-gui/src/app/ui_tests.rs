@@ -1374,7 +1374,8 @@ fn bs_place_in_global_coordinates_keeps_the_system() {
         &std::fs::read_to_string(r.join("examples/projects/P20_mach_zehnder.json")).unwrap(),
     )
     .unwrap();
-    v["blocks"][2]["t"][3].as_object_mut().unwrap().remove("at");
+    let b3 = &mut v["blocks"][2]["ports"]["b"][3];
+    b3.as_object_mut().unwrap().remove("at");
     let dir = std::env::temp_dir().join(format!("lb_bs_at_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("mz.json");
@@ -1420,7 +1421,7 @@ fn bs_place_in_global_coordinates_keeps_the_system() {
         .click_accesskit();
     settle(&mut h);
     let after = h.state().c.d.doc.combo.project();
-    let bs2 = &after["blocks"][2]["t"];
+    let bs2 = &after["blocks"][2]["ports"]["b"];
     let bs2 = bs2
         .as_array()
         .unwrap()

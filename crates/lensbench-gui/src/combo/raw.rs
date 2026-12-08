@@ -206,7 +206,11 @@ mod tests {
         // 読めない JSON・分岐のある BS は入れない
         frame(&mut p, typed(r#"{"semi": 3}"#), &mut base);
         assert_eq!(p.block_json()["semi"], 2.5);
-        frame(&mut p, typed(r#"{"type": "splitter", "t": []}"#), &mut base);
+        frame(
+            &mut p,
+            typed(r#"{"type": "splitter", "ports": {"b": []}}"#),
+            &mut base,
+        );
         assert_eq!(p.block_json()["type"], "stop");
         // 外で変わった（元に戻す）: 欄を離れていれば書き直す
         frame(&mut p, typed(r#"{"type": "stop", "semi": 2.5}"#), &mut base);

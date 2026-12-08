@@ -309,7 +309,11 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     self.alias_nodes(x, y)
                 }
                 (Block::Splitter { spec: x, .. }, Block::Splitter { spec: y, .. }) => {
-                    for (l, m) in [(&x.t, &y.t), (&x.r, &y.r), (&x.d, &y.d)] {
+                    for (l, m) in [
+                        (&x.ports.b, &y.ports.b),
+                        (&x.ports.c, &y.ports.c),
+                        (&x.ports.d, &y.ports.d),
+                    ] {
                         self.alias_nodes(l, m);
                     }
                 }
