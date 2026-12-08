@@ -182,6 +182,9 @@ mod native {
         pub(crate) runs: Vec<Run>,
         pub(crate) run_no: u64,
         pub(crate) run_script: String,
+        /// 今の実行の引数と始めた時刻（束に残す）
+        run_args: Vec<String>,
+        run_started: String,
         /// 見ている実行（None は今の実行）
         pub(crate) view_run: Option<u64>,
         /// 開いた束の数（開いた束の番号）
@@ -214,6 +217,8 @@ mod native {
                 runs: Vec::new(),
                 run_no: 0,
                 run_script: String::new(),
+                run_args: Vec::new(),
+                run_started: String::new(),
                 view_run: None,
                 opened_no: 0,
                 fig_rect: None,
@@ -326,6 +331,8 @@ mod native {
             Run {
                 n: self.run_no,
                 script: self.run_script.clone(),
+                args: self.run_args.clone(),
+                started: self.run_started.clone(),
                 results: self
                     .results
                     .lock()
@@ -404,6 +411,9 @@ mod native {
             crate::script_results::keep_run(&mut self.runs, done);
             self.run_no += 1;
             self.run_script = script.to_string();
+            self.run_args = self.form_args();
+            self.run_args.extend(split_args(args));
+            self.run_started = crate::script_results::utc_now();
             self.view_run = None;
             match self.spawn(py, folder, script, args, ctx) {
                 Ok(c) => {
@@ -534,6 +544,11 @@ mod native {
 
         fn push(&self, text: String, err: bool) {
             push_to(&self.log, Line { text, err });
+        }
+
+        /// 窓の側の誤りをログに出す（スクリプトの show で開いた系を窓が開けなかったときなど）
+        pub(crate) fn note_error(&self, text: String) {
+            self.push(text, true);
         }
 
         /// 止める（子のプロセスを終わらせる）

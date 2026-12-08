@@ -35,6 +35,10 @@ pub(crate) struct Result1 {
 pub(crate) struct Run {
     pub n: u64,
     pub script: String,
+    /// スクリプトに渡した引数（欄の値と引数の欄）
+    pub args: Vec<String>,
+    /// 始めた時刻（ISO 8601。パネルの実行は UTC）
+    pub started: String,
     pub results: Vec<Result1>,
     /// `show` で出した系
     pub systems: Vec<SysShown>,
@@ -147,6 +151,30 @@ pub(crate) fn keep_run(runs: &mut Vec<Run>, run: Run) {
     runs.truncate(RUNS_KEPT);
 }
 
+/// 今の時刻（UTC、ISO 8601 の秒まで。例 2026-12-08T01:02:03Z）
+pub(crate) fn utc_now() -> String {
+    let t = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    let (days, sec) = (t.div_euclid(86_400), t.rem_euclid(86_400));
+    // 日数から年月日（Howard Hinnant の civil_from_days）
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        sec / 3600,
+        sec / 60 % 60,
+        sec % 60
+    )
+}
+
 /// 束の目録（run.json。`lensbench_client.record` が書く形と同じ）
 #[derive(serde::Serialize, serde::Deserialize, Default)]
 #[serde(default)]
@@ -220,6 +248,8 @@ pub(crate) fn save_run(dir: &std::path::Path, run: &Run) -> std::io::Result<()> 
     let mut m = Manifest {
         lensbench_run: 1,
         script: run.script.clone(),
+        args: run.args.clone(),
+        started: run.started.clone(),
         ..Default::default()
     };
     for r in &run.results {
@@ -257,6 +287,8 @@ pub(crate) fn open_run(dir: &std::path::Path, n: u64) -> Result<Run, String> {
     let mut run = Run {
         n,
         script: m.script,
+        args: m.args,
+        started: m.started,
         opened: Some(dir.to_path_buf()),
         ..Default::default()
     };
@@ -386,6 +418,8 @@ mod tests {
         let run = Run {
             n: 3,
             script: "s.py".into(),
+            args: vec!["--n".into(), "3".into()],
+            started: utc_now(),
             results: vec![table("t/1")],
             systems: vec![SysShown {
                 name: "true".into(),
@@ -401,6 +435,13 @@ mod tests {
         let back = open_run(&dir, 9).unwrap();
         let _ = std::fs::remove_dir_all(&base);
         assert_eq!((back.n, back.script.as_str()), (9, "s.py"));
+        // 引数と始めた時刻も束に残る（パネルで保存した束も record の束と同じ形）
+        assert_eq!((&back.args, &back.started), (&run.args, &run.started));
+        assert!(
+            run.started.len() == 20 && run.started.ends_with('Z'),
+            "{}",
+            run.started
+        );
         assert_eq!(back.results[0].name, "t/1");
         assert_eq!(back.systems[0].name, "true");
         assert!(back.systems[0].path.ends_with("systems/true.json"));

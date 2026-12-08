@@ -82,10 +82,17 @@ impl Core {
         let why = v.and_then(refusal);
         if let Some(why) = why {
             self.revert_open();
-            self.fail(trf(
+            let msg = trf(
                 "{} can't be opened (it can't be written as a combination: {})",
                 &[&name, &why],
-            ));
+            );
+            // スクリプトの show で開いた系（serve の文書のタブ）は、スクリプトのパネルのログにも出す（スクリプトは
+            // 窓が開き終わるのを待たないので、ここで知らせないと気づけない）
+            #[cfg(not(target_arch = "wasm32"))]
+            if self.d.serve_id.is_some() {
+                self.p.scripts.note_error(msg.clone());
+            }
+            self.fail(msg);
             return;
         }
         self.d.loc.doc_path = None;
