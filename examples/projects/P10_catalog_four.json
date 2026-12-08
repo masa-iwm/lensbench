@@ -49,8 +49,10 @@
    "type": "lens",
    "id": "PCX-100",
    "source": {
-    "vendor": "LB",
-    "part": "PCX-100"
+    "catalog": {
+     "vendor": "LB",
+     "part": "PCX-100"
+    }
    },
    "reversed": true
   },
@@ -62,8 +64,10 @@
    "type": "lens",
    "id": "ACH-45",
    "source": {
-    "vendor": "LB",
-    "part": "ACH-45"
+    "catalog": {
+     "vendor": "LB",
+     "part": "ACH-45"
+    }
    }
   },
   {
@@ -82,8 +86,10 @@
    "type": "lens",
    "id": "ACH-45",
    "source": {
-    "vendor": "LB",
-    "part": "ACH-45"
+    "catalog": {
+     "vendor": "LB",
+     "part": "ACH-45"
+    }
    },
    "reversed": true
   },
@@ -95,8 +101,10 @@
    "type": "lens",
    "id": "BCX-50",
    "source": {
-    "vendor": "LB",
-    "part": "BCX-50"
+    "catalog": {
+     "vendor": "LB",
+     "part": "BCX-50"
+    }
    }
   },
   {

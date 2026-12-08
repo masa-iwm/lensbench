@@ -503,9 +503,10 @@ impl Pick {
                 p.air = 20.0;
             }
             ElemKind::Zmx => {
-                p.block =
-                    raw::read_block(&json!({ "type": "lens", "source": { "zmx": "", "lens": 1 } }))
-                        .expect("zmx lens block");
+                p.block = raw::read_block(
+                    &json!({ "type": "lens", "source": {"file": { "path": "", "lens": 1 }} }),
+                )
+                .expect("zmx lens block");
             }
             ElemKind::Surfaces => {
                 p.set_surf_rows(&[SurfRow::default()]);

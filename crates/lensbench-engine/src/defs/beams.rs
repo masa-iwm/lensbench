@@ -22,7 +22,7 @@ pub(super) struct BeamsParams {
     pub grid: usize,
     /// Reference beam for the optical path difference (the first beam with role reference if omitted, else the first beam)
     pub reference: Option<String>,
-    /// Include the beams marked off
+    /// Include the beams marked analyze: false
     pub all: bool,
 }
 
@@ -74,7 +74,7 @@ impl Analysis for Beams {
         Meta {
             name: "beams",
             about: "Beam table: transmission, vignetting and chief-ray optical path of each beam of a project",
-            help: "Beam table for the beams of a project file (beams: named beam splitter paths): for each beam, the pupil-averaged coating and Fresnel transmission (unpolarized, including the splitting ratio), the fraction of vignetted rays of the pupil grid, the chief-ray optical path to the image surface and its difference from the reference beam. Beams marked off are left out unless all",
+            help: "Beam table for the beams of a project file (beams: named beam splitter paths): for each beam, the pupil-averaged coating and Fresnel transmission (unpolarized, including the splitting ratio), the fraction of vignetted rays of the pupil grid, the chief-ray optical path to the image surface and its difference from the reference beam. Beams marked analyze: false are left out unless all",
         }
     }
     fn run(&self, cx: &Cx<'_>, a: &BeamsParams) -> Result<Value> {
@@ -92,10 +92,10 @@ impl Analysis for Beams {
             return Err(Error::Invalid(format!("grid {} (3 or more)", a.grid)));
         }
         let beams: Vec<&lensbench_project::Beam> =
-            p.beams.iter().filter(|b| a.all || !b.off).collect();
+            p.beams.iter().filter(|b| a.all || b.analyze).collect();
         if beams.is_empty() {
             return Err(Error::Invalid(
-                "every beam is off (give all to include them)".into(),
+                "every beam is analyze: false (give all to include them)".into(),
             ));
         }
         let reference = match &a.reference {
@@ -128,7 +128,7 @@ impl Analysis for Beams {
                 ref_opl = chief;
             }
             rows.push(json!({
-                "name": b.name, "path": b.path, "state": b.state, "role": b.role, "off": b.off,
+                "name": b.name, "path": b.path, "state": b.state, "role": b.role, "analyze": b.analyze,
                 "surfaces": s.surfaces.len(), "transmission": tr, "vignetted": vignetted,
                 "chief_opl_mm": chief,
             }));

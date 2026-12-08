@@ -158,7 +158,7 @@ pub(super) struct InterferenceParams {
     pub float: bool,
     /// Also include the grid in the result (grid, index j·nx + i, row j along +y (j = 0 at the bottom), null for pixels without data)
     pub grid: bool,
-    /// Image: overlay these beams of a project instead of beam1 and beam2 (names separated by commas, or all for the beams not marked off). Each beam has power 1; polarized uses sample_input for all
+    /// Image: overlay these beams of a project instead of beam1 and beam2 (names separated by commas, or all for the beams not marked analyze: false). Each beam has power 1; polarized uses sample_input for all
     pub beams: Option<String>,
 }
 
@@ -370,7 +370,7 @@ fn beam_list(src: &dyn lensbench_analysis::Source, spec: &str) -> Result<Vec<Str
     let names: Vec<String> = if spec.trim().eq_ignore_ascii_case("all") {
         p.beams
             .iter()
-            .filter(|b| !b.off)
+            .filter(|b| b.analyze)
             .map(|b| b.name.clone())
             .collect()
     } else {

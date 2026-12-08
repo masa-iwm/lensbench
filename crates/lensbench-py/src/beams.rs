@@ -31,14 +31,14 @@ pub(crate) fn beams_of(py: Python<'_>, path: PathBuf) -> PyResult<Bound<'_, PyAn
             };
             json!({
                 "name": b.name, "path": b.path, "state": b.state, "role": b.role,
-                "turn": turn, "off": b.off,
+                "turn": turn, "analyze": b.analyze,
             })
         })
         .collect();
     crate::pyjson::to_py(py, &Value::from(v))
 }
 
-/// 読む光束の名前: names を与えればその順（無い名前は誤り）、なければ off でない光束（all なら全部）
+/// 読む光束の名前: names を与えればその順（無い名前は誤り）、なければ analyze: false でない光束（all なら全部）
 pub(crate) fn beam_names(
     path: &Path,
     names: Option<Vec<String>>,
@@ -69,7 +69,7 @@ pub(crate) fn beam_names(
         None => Ok(p
             .beams
             .iter()
-            .filter(|b| all || !b.off)
+            .filter(|b| all || b.analyze)
             .map(|b| b.name.clone())
             .collect()),
     }

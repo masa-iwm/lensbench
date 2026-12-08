@@ -46,9 +46,12 @@ pub struct Beam {
     )]
     #[schemars(with = "crate::beams::TurnsSchema")]
     pub turn: Vec<crate::edit_spec::BlockFace>,
-    /// 解析の既定の組から外す
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub off: bool,
+    /// 解析の既定の組に入れる（false で外す）
+    #[serde(
+        default = "crate::defaults::yes",
+        skip_serializing_if = "crate::defaults::is_yes"
+    )]
+    pub analyze: bool,
 }
 
 impl Project {

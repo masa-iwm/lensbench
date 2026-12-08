@@ -15,7 +15,7 @@ TG = ROOT / "examples" / "projects" / "P16_twyman_green.json"
 BEAMS = [
     {"name": "test", "path": "TR", "role": "sample"},
     {"name": "refb", "path": "RT", "role": "reference"},
-    {"name": "g0", "path": "TR", "turn": {"block": "TEST", "surface": 0}, "role": "stray", "off": True},
+    {"name": "g0", "path": "TR", "turn": {"block": "TEST", "surface": 0}, "role": "stray", "analyze": False},
 ]
 
 
@@ -31,8 +31,8 @@ def project(tmp_path):
 def test_beams_lists_the_beams_as_written(project):
     b = lb.System.beams(project)
     assert [x["name"] for x in b] == ["test", "refb", "g0"]
-    assert b[0] == {"name": "test", "path": "TR", "state": None, "role": "sample", "turn": None, "off": False}
-    assert b[2]["turn"] == {"block": "TEST", "surface": 0} and b[2]["off"] is True
+    assert b[0] == {"name": "test", "path": "TR", "state": None, "role": "sample", "turn": None, "analyze": True}
+    assert b[2]["turn"] == {"block": "TEST", "surface": 0} and b[2]["analyze"] is False
     assert lb.System.beams(str(TG)) == []
 
 

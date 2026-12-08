@@ -202,13 +202,14 @@
       "additionalProperties": false,
       "description": "光束（[`Project::beams`]）: ビームスプリッターの経路 1 本に名前を付けたもの。経路を選ぶだけで、分岐比・膜・偏光は\n追跡で決まる。名前は状態の名前と同じ所（`--state`、干渉の光束など）で引ける",
       "properties": {
+        "analyze": {
+          "default": true,
+          "description": "解析の既定の組に入れる（false で外す）",
+          "type": "boolean"
+        },
         "name": {
           "description": "光束の名前（状態の名前と重ならない）",
           "type": "string"
-        },
-        "off": {
-          "description": "解析の既定の組から外す",
-          "type": "boolean"
         },
         "path": {
           "description": "ビームスプリッターの経路（BS を通る順の T・R）。省略で状態・プロジェクトの path",
@@ -1319,6 +1320,23 @@
       ],
       "type": "object"
     },
+    "CatalogRef": {
+      "additionalProperties": false,
+      "description": "カタログの品（メーカーと型番）",
+      "properties": {
+        "part": {
+          "type": "string"
+        },
+        "vendor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "vendor",
+        "part"
+      ],
+      "type": "object"
+    },
     "CoatSpec": {
       "description": "プロジェクト・カタログの `coatings` の 1 つ",
       "oneOf": [
@@ -1849,6 +1867,33 @@
       },
       "required": [
         "points"
+      ],
+      "type": "object"
+    },
+    "FileLens": {
+      "additionalProperties": false,
+      "description": "ファイル（.zmx・系の .json）の玉",
+      "properties": {
+        "config": {
+          "default": 1,
+          "description": "マルチコンフィグの番号（1 始まり）",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lens": {
+          "default": 1,
+          "description": "玉だけを数えた番号（1 始まり）",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
       ],
       "type": "object"
     },
@@ -2395,50 +2440,10 @@
       "type": "string"
     },
     "LensSource": {
-      "anyOf": [
+      "description": "[`LensSource`] の JSON の形",
+      "oneOf": [
         {
-          "description": ".zmx の k 番目の玉（玉だけを数える、1 始まり）。lensbench の系の .json でもよい",
-          "properties": {
-            "config": {
-              "default": 1,
-              "description": ".zmx のマルチコンフィグの番号（1 始まり）",
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "lens": {
-              "default": 1,
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "zmx": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "zmx"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "レンズカタログ（メーカーと型番）",
-          "properties": {
-            "part": {
-              "type": "string"
-            },
-            "vendor": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "vendor",
-            "part"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "面を直接",
+          "additionalProperties": false,
           "properties": {
             "surfaces": {
               "items": {
@@ -2451,9 +2456,32 @@
             "surfaces"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "catalog": {
+              "$ref": "#/$defs/CatalogRef"
+            }
+          },
+          "required": [
+            "catalog"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "$ref": "#/$defs/FileLens"
+            }
+          },
+          "required": [
+            "file"
+          ],
+          "type": "object"
         }
-      ],
-      "description": "玉の出どころ（読むときは鍵で見分ける: `surfaces`・`zmx`・`vendor`。誤りは中身の誤りのまま出す）"
+      ]
     },
     "Macro": {
       "description": "系に付けたマクロ（名前と文）。系ファイル（JSON）には文をそのまま入れ、戻すときにファイルは読まない",

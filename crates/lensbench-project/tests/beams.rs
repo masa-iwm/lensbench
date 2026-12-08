@@ -78,7 +78,7 @@ fn beams_select_the_checked_paths() {
             name,
             &format!(
                 r#"{{"beams": [{{"name": "a", "path": "{}", "role": "sample"}},
-                              {{"name": "b", "path": "{}", "role": "reference", "off": true}}]}}"#,
+                              {{"name": "b", "path": "{}", "role": "reference", "analyze": false}}]}}"#,
                 paths[0], paths[1]
             ),
         );

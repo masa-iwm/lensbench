@@ -43,12 +43,12 @@ fn a0_blocks(a: f64, b: f64, group: &str) -> String {
     let s = a0();
     let t: Vec<f64> = s.surfaces.iter().map(|d| d.t).collect();
     format!(
-        r#"[{{"type": "lens", "id": "L1", "source": {{"zmx": "A0/system.zmx", "lens": 1}}}}, {{"type": "air", "id": "d1", "t": {a}}},
+        r#"[{{"type": "lens", "id": "L1", "source": {{"file": {{"path": "A0/system.zmx", "lens": 1}}}}}}, {{"type": "air", "id": "d1", "t": {a}}},
             {{"type": "group", "id": "g2", "blocks": [
-               {{"type": "lens", "id": "L2", "source": {{"zmx": "A0/system.zmx", "lens": 2}}}}]{group}}},
+               {{"type": "lens", "id": "L2", "source": {{"file": {{"path": "A0/system.zmx", "lens": 2}}}}}}]{group}}},
             {{"type": "air", "id": "d2", "t": {b}}},
             {{"type": "stop", "semi": {}}}, {{"type": "air", "t": {}}},
-            {{"type": "lens", "id": "L3", "source": {{"zmx": "A0/system.zmx", "lens": 3}}}}, {{"type": "air", "t": {}}},
+            {{"type": "lens", "id": "L3", "source": {{"file": {{"path": "A0/system.zmx", "lens": 3}}}}}}, {{"type": "air", "t": {}}},
             {{"type": "surfaces", "surfaces": [{{"t": {}}}]}}]"#,
         s.surfaces[5].semi, t[5], t[7], t[8]
     )

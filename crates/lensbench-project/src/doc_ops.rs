@@ -225,8 +225,8 @@ pub fn absolutize(v: &mut Value, base: &std::path::Path) {
         for b in bs.as_array_mut().into_iter().flatten() {
             match b["type"].as_str() {
                 Some("lens") => {
-                    if b["source"].get("zmx").is_some() {
-                        abs(&mut b["source"]["zmx"]);
+                    if b["source"].pointer("/file/path").is_some() {
+                        abs(&mut b["source"]["file"]["path"]);
                     }
                 }
                 Some("zmx") => abs(&mut b["path"]),

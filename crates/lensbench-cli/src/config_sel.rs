@@ -17,7 +17,7 @@ pub(crate) struct ConfigSel {
     /// Beam splitter paths (comma-separated strings of T and R, all for every possible path)
     #[arg(long = "beam-paths")]
     pub(crate) paths: Option<String>,
-    /// Project beams (comma-separated names, all for every beam not marked off)
+    /// Project beams (comma-separated names, all for every beam not marked analyze: false)
     #[arg(long)]
     pub(crate) beams: Option<String>,
 }

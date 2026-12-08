@@ -1421,7 +1421,10 @@ mod tests {
         assert_eq!((p.decenter(), p.tilt()), ([0.5, 0.0], [1.0, 0.0, 0.0]));
         assert!(!p.on() && p.off_air());
         let b = p.block("x");
-        assert_eq!(b["source"], json!({"vendor": "LB", "part": "BCX-50"}));
+        assert_eq!(
+            b["source"],
+            json!({"catalog": {"vendor": "LB", "part": "BCX-50"}})
+        );
     }
 
     #[test]

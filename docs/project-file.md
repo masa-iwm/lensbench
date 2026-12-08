@@ -20,6 +20,9 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   読める版より新しい版のファイルは誤りにする（知らない項目を落として黙って計算しないため）。版 1 のファイル（v0.20 までの面の書き方）は
   読めないので、一度だけ `lensbench project upgrade <ファイル>…` で書き換える（プロジェクト・ユーザーカタログ・システムファイル（版 2 → 3）を
   その場で書き換え、字下げは元のまま。この変換は次の版で無くなる）
+- 玉（`"type": "lens"`）の出どころ `source` は鍵 1 つで種類を書く: 面を直接 `{"surfaces": […]}`、メーカーのカタログの品
+  `{"catalog": {"vendor": "THORLABS", "part": "LA1131"}}`、ファイル（.zmx・系の .json）の玉 `{"file": {"path": "a.zmx", "lens": 2, "config": 1}}`
+  （`lens` は玉だけを数えた番号、`lens`・`config` の既定は 1）
 - 検出器のブロック（`"type"` が組み込みのブロックでない名前）は、この lensbench を組み込んだ版が登録した種類
   （`lensbench_project::detectors`）だけ読める。最後のブロックだけに置け、面は足さない（像面に置く。前の空気のブロックが距離）
 - .zmx のインポート（`"type": "zmx"`）は面 `from`〜`to`（既定は面 1〜像面の手前）・構成 `config`。インポートした面の絞りは使わない。.zmx の絞りを
@@ -164,7 +167,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
     省くと各 BS の `arm`（既定 t）。`info` が経路の一覧（`paths`）を出す。Python は `load(..., beam_path="TR")`・`System.beam_paths(path)`
   - 光束の組（`beams`）: 経路に名前を付けて並べる。`{"name": "test", "path": "TR", "role": "sample"}` のように、`name`（状態の名前と
     重ならない。干渉で参照球を表す `0`・`ref`・`reference`、`+` を含む名前、ブロックの id と同じ名前は使えない）・`path`（省略は状態・プロジェクトの `path`）・`state`（この光束に当てる状態の名前。経路ごとに物体距離・開口などを変える）・
-    `role`（`sample`・`reference`・`stray`。表示と既定の組だけに使う）・`off`（解析の既定の組から外す）。光束の名前は状態の名前と同じ所
+    `role`（`sample`・`reference`・`stray`。表示と既定の組だけに使う）・`analyze`（false で解析の既定の組から外す）。光束の名前は状態の名前と同じ所
     （CLI の `--state`、干渉の 2 つの光束など）で選べ、光束の状態を当てて経路を選んだシステムになる。経路を持つ光束に `--beam-path` は
     一緒に渡せない。`状態+光束`（`wide+test` など）と書くと、状態を当ててから光束の経路・`turn` を選ぶ（状態を持つ光束には書けない）。
     状態の `project` で `beams` は変えられない。`info` が光束の一覧（`beams`）を出す。

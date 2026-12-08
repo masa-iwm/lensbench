@@ -47,8 +47,10 @@
   {
    "type": "lens",
    "source": {
-    "zmx": "../../tests/refs/A0/system.zmx",
-    "lens": 1
+    "file": {
+     "lens": 1,
+     "path": "../../tests/refs/A0/system.zmx"
+    }
    }
   },
   {
@@ -64,8 +66,10 @@
     0
    ],
    "source": {
-    "zmx": "../../tests/refs/A0/system.zmx",
-    "lens": 2
+    "file": {
+     "lens": 2,
+     "path": "../../tests/refs/A0/system.zmx"
+    }
    },
    "id": "L2",
    "surface_edits": [
@@ -92,8 +96,10 @@
   {
    "type": "lens",
    "source": {
-    "zmx": "../../tests/refs/A0/system.zmx",
-    "lens": 3
+    "file": {
+     "lens": 3,
+     "path": "../../tests/refs/A0/system.zmx"
+    }
    }
   },
   {

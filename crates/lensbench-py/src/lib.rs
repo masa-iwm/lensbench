@@ -653,7 +653,7 @@ impl PySystem {
     /// The beams of a project file (.json): named beam splitter paths, as written in the file. Each is a dict with name, path
     /// (T and R in the order the BSs are passed, None for the project's path), state (the state applied to the beam), role
     /// ("sample", "reference", "stray" or None), turn (the lens surfaces where the beam is partly reflected back: a dict of block,
-    /// surface and pass, a list of them in order for two or more turns, or None) and off (left out of the default set). Empty without beams. Read a beam with
+    /// surface and pass, a list of them in order for two or more turns, or None) and analyze (false: left out of the default set). Empty without beams. Read a beam with
     /// `load(path, state=name)` or several with `load_beams`
     #[staticmethod]
     fn beams(py: Python<'_>, path: PathBuf) -> PyResult<Bound<'_, PyAny>> {
@@ -662,7 +662,7 @@ impl PySystem {
 
     /// Read the systems of the beams of a project file (.json) at once. Returns a dict from the beam name to its System, each the
     /// same as `load(path, state=name)` (the beam's path, state and turn applied), in the order of beams (the order of the file if
-    /// omitted). beams are names; the beams not marked off if omitted (all of them with all=True). Use it to trace the beams
+    /// omitted). beams are names; the beams not marked analyze: false if omitted (all of them with all=True). Use it to trace the beams
     /// together, e.g. `trace_many(list(d.values()), ...)`. glass_dirs, lens_catalogs, coatings and coating_file as in load
     #[staticmethod]
     #[pyo3(signature = (path, beams=None, all=false, glass_dirs=None, lens_catalogs=None, coatings=None, coating_file=None))]
@@ -685,7 +685,7 @@ impl PySystem {
     /// pupil-averaged coating and Fresnel transmission (unpolarized, including the splitting ratio), the fraction of vignetted rays
     /// of the pupil grid (side grid), the chief-ray optical path to the image surface [mm] and its difference from the reference
     /// beam (reference: a beam name; the first beam with role "reference" if omitted, else the first beam). field and wave are
-    /// numbers from 1 (the primary wavelength if wave is omitted). Beams marked off are left out unless all. Returns a dict with
+    /// numbers from 1 (the primary wavelength if wave is omitted). Beams marked analyze: false are left out unless all. Returns a dict with
     /// field, wavelength_um, reference, beams (a list of rows) and notes
     #[staticmethod]
     #[pyo3(signature = (path, field=1, wave=None, grid=21, reference=None, all=false, glass_dirs=None, lens_catalogs=None, threads=None))]

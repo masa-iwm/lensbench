@@ -238,8 +238,8 @@ fn doc_set_checks_its_input() {
 fn doc_paths_stay_under_root() {
     let canon = |f: &str| Path::new(&path(f)).canonicalize().unwrap();
     let mut p = sample();
-    p["blocks"][2] = json!({ "type": "lens", "id": "Z", "source": {
-        "zmx": canon("examples/lenses/LB/BCX-50.zmx").display().to_string() } });
+    p["blocks"][2] = json!({ "type": "lens", "id": "Z", "source": { "file": {
+        "path": canon("examples/lenses/LB/BCX-50.zmx").display().to_string() } } });
     let glass = json!([canon("tests/glass").display().to_string()]);
     // root の下なら読める
     let sv = Session::with_files(lensbench_engine::Files::Root(canon(".")));

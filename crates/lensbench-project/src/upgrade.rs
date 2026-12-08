@@ -26,10 +26,65 @@ pub fn upgrade(v: &mut Value) -> Result<bool, String> {
 /// 書き直したかと、確かめてほしいことの注意を返す
 pub fn upgrade_at(v: &mut Value, base: Option<&Path>) -> Result<(bool, Vec<String>), String> {
     let mut notes = Vec::new();
-    let ports = ports_v1(v);
+    let ports = ports_v1(v) | beams_v1(v) | sources_v1(v);
     let done = upgrade_inner(v)?;
     let st = stops_v1(v, base, &mut notes)?;
     Ok((ports | done | st, notes))
+}
+
+/// 玉の出どころの前の書き方（`{"surfaces"}` はそのまま、`{"zmx", "lens", "config"}`・`{"vendor", "part"}`）を
+/// `{"file": {"path", "lens", "config"}}`・`{"catalog": {"vendor", "part"}}` に。書き直したら true
+fn sources_v1(v: &mut Value) -> bool {
+    let mut changed = false;
+    match v {
+        Value::Object(o) => {
+            if let Some(Value::Object(src)) = o.get_mut("source") {
+                let keys: Vec<&str> = src.keys().map(String::as_str).collect();
+                let old_file = keys.contains(&"zmx")
+                    && keys.iter().all(|k| matches!(*k, "zmx" | "lens" | "config"));
+                let old_cat = keys.contains(&"vendor")
+                    && keys.iter().all(|k| matches!(*k, "vendor" | "part"));
+                if old_file {
+                    let mut f = std::mem::take(src);
+                    if let Some(p) = f.remove("zmx") {
+                        f.insert("path".into(), p);
+                    }
+                    src.insert("file".into(), Value::Object(f));
+                    changed = true;
+                } else if old_cat {
+                    let c = std::mem::take(src);
+                    src.insert("catalog".into(), Value::Object(c));
+                    changed = true;
+                }
+            }
+            for x in o.values_mut() {
+                changed |= sources_v1(x);
+            }
+        }
+        Value::Array(a) => {
+            for x in a {
+                changed |= sources_v1(x);
+            }
+        }
+        _ => {}
+    }
+    changed
+}
+
+/// 光束の `off`（解析の既定の組から外す）を `analyze: false` に。書き直したら true
+fn beams_v1(v: &mut Value) -> bool {
+    let mut changed = false;
+    if let Some(Value::Array(bs)) = v.get_mut("beams") {
+        for b in bs.iter_mut().filter_map(Value::as_object_mut) {
+            if let Some(off) = b.remove("off") {
+                if off == Value::Bool(true) {
+                    b.insert("analyze".into(), Value::Bool(false));
+                }
+                changed = true;
+            }
+        }
+    }
+    changed
 }
 
 /// BS の口の先 `t`・`r`・`d` を `ports: {b, c, d}` に（口の名前は合流の `port` と同じ）。書き直したら true

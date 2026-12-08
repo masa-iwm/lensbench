@@ -572,9 +572,9 @@ mod tests {
         assert!(!u.is_stop() && u.block("U")["stop"].is_null());
         // .zmx の玉の構成番号
         let mut z = Pick::new_zmx_lens("a.zmx", 1);
-        assert!(z.block("Z")["source"]["config"].is_null());
+        assert!(z.block("Z")["source"]["file"]["config"].is_null());
         z.set_zmx_config(2);
-        assert_eq!(z.block("Z")["source"]["config"], 2);
+        assert_eq!(z.block("Z")["source"]["file"]["config"], 2);
         std::fs::remove_dir_all(&dir).ok();
     }
 

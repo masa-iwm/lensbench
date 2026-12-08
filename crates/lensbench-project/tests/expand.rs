@@ -107,10 +107,10 @@ fn lens_blocks_rebuild_the_triplet() {
     let a = a0();
     let t: Vec<f64> = a.surfaces.iter().map(|s| s.t).collect();
     let blocks = format!(
-        r#"[{{"type": "lens", "source": {{"zmx": "A0/system.zmx", "lens": 1}}}}, {{"type": "air", "t": {}}},
-            {{"type": "lens", "source": {{"zmx": "A0/system.zmx", "lens": 2}}}}, {{"type": "air", "t": {}}},
+        r#"[{{"type": "lens", "source": {{"file": {{"path": "A0/system.zmx", "lens": 1}}}}}}, {{"type": "air", "t": {}}},
+            {{"type": "lens", "source": {{"file": {{"path": "A0/system.zmx", "lens": 2}}}}}}, {{"type": "air", "t": {}}},
             {{"type": "stop", "semi": {}}}, {{"type": "air", "t": {}}},
-            {{"type": "lens", "source": {{"zmx": "A0/system.zmx", "lens": 3}}}}, {{"type": "air", "t": {}}},
+            {{"type": "lens", "source": {{"file": {{"path": "A0/system.zmx", "lens": 3}}}}}}, {{"type": "air", "t": {}}},
             {{"type": "surfaces", "surfaces": [{{"t": {}}}]}}]"#,
         t[2], t[4], a.surfaces[5].semi, t[5], t[7], t[8]
     );
@@ -305,9 +305,9 @@ fn catalog_lenses_are_the_lenses_of_their_files() {
                 let src = if by_catalog {
                     // 大文字・小文字は区別しない
                     let v = if k % 2 == 0 { "LB" } else { "lb" };
-                    format!(r#"{{"vendor": "{v}", "part": "{part}"}}"#)
+                    format!(r#"{{"catalog": {{"vendor": "{v}", "part": "{part}"}}}}"#)
                 } else {
-                    format!(r#"{{"zmx": "{part}.zmx", "lens": 1}}"#)
+                    format!(r#"{{"file": {{"path": "{part}.zmx", "lens": 1}}}}"#)
                 };
                 b.push(format!(
                     r#"{{"type": "lens", "source": {src}, "reversed": {rev}}}"#
@@ -323,7 +323,7 @@ fn catalog_lenses_are_the_lenses_of_their_files() {
     }
     // 無い型番はエラー
     let e = project_with(
-        r#"[{"type": "stop"}, {"type": "air", "t": 1}, {"type": "lens", "source": {"vendor": "LB", "part": "NONE"}}, {"type": "air", "t": 1}]"#,
+        r#"[{"type": "stop"}, {"type": "air", "t": 1}, {"type": "lens", "source": {"catalog": {"vendor": "LB", "part": "NONE"}}}, {"type": "air", "t": 1}]"#,
         &cat,
     )
     .unwrap_err();
@@ -698,7 +698,7 @@ fn semi_auto_lens_surfaces_follow_the_rays() {
     let cat = lb_catalog();
     let c = project_with(
         r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 5},
-            {"type": "lens", "source": {"vendor": "LB", "part": "BCC-32"}}, {"type": "air", "t": 40}]"#,
+            {"type": "lens", "source": {"catalog": {"vendor": "LB", "part": "BCC-32"}}}, {"type": "air", "t": 40}]"#,
         &cat,
     )
     .unwrap();

@@ -67,8 +67,10 @@
    "type": "lens",
    "id": "MEN-75",
    "source": {
-    "vendor": "LB",
-    "part": "MEN-75"
+    "catalog": {
+     "vendor": "LB",
+     "part": "MEN-75"
+    }
    }
   },
   {

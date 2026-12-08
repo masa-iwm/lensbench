@@ -48,8 +48,10 @@
    "type": "lens",
    "id": "ACH-45",
    "source": {
-    "vendor": "LB",
-    "part": "ACH-45"
+    "catalog": {
+     "vendor": "LB",
+     "part": "ACH-45"
+    }
    },
    "stop": 0
   },

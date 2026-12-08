@@ -409,17 +409,16 @@ pub enum SurfAperture {
     },
 }
 
-/// 玉の出どころ（読むときは鍵で見分ける: `surfaces`・`zmx`・`vendor`。誤りは中身の誤りのまま出す）
-#[derive(Debug, Clone, Serialize, JsonSchema, PartialEq)]
-#[serde(untagged)]
+/// 玉の出どころ。JSON は鍵 1 つで種類を書く: `{"surfaces": […]}`・`{"catalog": {"vendor", "part"}}`・
+/// `{"file": {"path", "lens", "config"}}`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(into = "LensSourceRepr", from = "LensSourceRepr")]
 pub enum LensSource {
     /// .zmx の k 番目の玉（玉だけを数える、1 始まり）。lensbench の系の .json でもよい
     Zmx {
         zmx: String,
-        #[serde(default = "one", skip_serializing_if = "crate::defaults::is_first")]
         lens: usize,
         /// .zmx のマルチコンフィグの番号（1 始まり）
-        #[serde(default = "one", skip_serializing_if = "crate::defaults::is_first")]
         config: usize,
     },
     /// レンズカタログ（メーカーと型番）
@@ -428,54 +427,75 @@ pub enum LensSource {
     Surfaces { surfaces: Vec<SurfSpec> },
 }
 
-impl<'de> Deserialize<'de> for LensSource {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        use serde::de::Error as _;
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Surfaces {
-            surfaces: Vec<SurfSpec>,
-        }
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Zmx {
-            zmx: String,
-            #[serde(default = "one")]
-            lens: usize,
-            #[serde(default = "one")]
-            config: usize,
-        }
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Catalog {
-            vendor: String,
-            part: String,
-        }
-        let v = Value::deserialize(d)?;
-        let e = D::Error::custom;
-        if v.get("surfaces").is_some() {
-            let s: Surfaces = serde_json::from_value(v).map_err(e)?;
-            Ok(LensSource::Surfaces {
-                surfaces: s.surfaces,
-            })
-        } else if v.get("zmx").is_some() {
-            let z: Zmx = serde_json::from_value(v).map_err(e)?;
-            Ok(LensSource::Zmx {
-                zmx: z.zmx,
-                lens: z.lens,
-                config: z.config,
-            })
-        } else if v.get("vendor").is_some() {
-            let c: Catalog = serde_json::from_value(v).map_err(e)?;
-            Ok(LensSource::Catalog {
+/// [`LensSource`] の JSON の形
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+enum LensSourceRepr {
+    Surfaces(Vec<SurfSpec>),
+    Catalog(CatalogRef),
+    File(FileLens),
+}
+
+/// カタログの品（メーカーと型番）
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CatalogRef {
+    vendor: String,
+    part: String,
+}
+
+/// ファイル（.zmx・系の .json）の玉
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct FileLens {
+    path: String,
+    /// 玉だけを数えた番号（1 始まり）
+    #[serde(default = "one", skip_serializing_if = "crate::defaults::is_first")]
+    lens: usize,
+    /// マルチコンフィグの番号（1 始まり）
+    #[serde(default = "one", skip_serializing_if = "crate::defaults::is_first")]
+    config: usize,
+}
+
+impl From<LensSourceRepr> for LensSource {
+    fn from(r: LensSourceRepr) -> Self {
+        match r {
+            LensSourceRepr::Surfaces(surfaces) => LensSource::Surfaces { surfaces },
+            LensSourceRepr::Catalog(c) => LensSource::Catalog {
                 vendor: c.vendor,
                 part: c.part,
-            })
-        } else {
-            Err(D::Error::custom(
-                "a lens source has surfaces, zmx or vendor and part",
-            ))
+            },
+            LensSourceRepr::File(f) => LensSource::Zmx {
+                zmx: f.path,
+                lens: f.lens,
+                config: f.config,
+            },
         }
+    }
+}
+
+impl From<LensSource> for LensSourceRepr {
+    fn from(s: LensSource) -> Self {
+        match s {
+            LensSource::Surfaces { surfaces } => LensSourceRepr::Surfaces(surfaces),
+            LensSource::Catalog { vendor, part } => {
+                LensSourceRepr::Catalog(CatalogRef { vendor, part })
+            }
+            LensSource::Zmx { zmx, lens, config } => LensSourceRepr::File(FileLens {
+                path: zmx,
+                lens,
+                config,
+            }),
+        }
+    }
+}
+
+impl JsonSchema for LensSource {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "LensSource".into()
+    }
+    fn json_schema(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        LensSourceRepr::json_schema(g)
     }
 }
 

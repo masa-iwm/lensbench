@@ -653,7 +653,7 @@ fn remote_does_not_touch_files() {
     // 差し替え探索のプロジェクトは中のパスを確かめられないので受けない
     deny(sv.error(
         "swap",
-        json!({ "slots": [{"block": "A"}], "project": {"blocks": [{"type": "lens", "id": "A", "source": {"zmx": "/etc/x.zmx"}}]} }),
+        json!({ "slots": [{"block": "A"}], "project": {"blocks": [{"type": "lens", "id": "A", "source": {"file": {"path": "/etc/x.zmx"}}}]} }),
     ));
     assert!(!Path::new(ROOT).join("x.zmx").exists());
     // ファイルを使わない解析と、起動時の読み方での reload はできる

@@ -619,7 +619,7 @@ fn project_beams() {
     v["beams"] = serde_json::json!([
         {"name": "test", "path": "TR", "role": "sample"},
         {"name": "refb", "path": "RT", "role": "reference"},
-        {"name": "g0", "path": "TR", "turn": {"block": "TEST", "surface": 0}, "role": "stray", "off": true}
+        {"name": "g0", "path": "TR", "turn": {"block": "TEST", "surface": 0}, "role": "stray", "analyze": false}
     ]);
     let dir = std::env::temp_dir().join(format!("lensbench-beams-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

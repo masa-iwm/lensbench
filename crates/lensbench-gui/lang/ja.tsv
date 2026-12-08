@@ -1977,7 +1977,7 @@ Beam {}: choose the lens to turn back at	光束 {}: 折り返すレンズを選�
 Beam {}: no state {}	光束 {}: 状態 {} はありません
 Beam {}: the name is empty	光束 {}: 名前が空です
 Beams	光束
-Leave the beam out of the default set of the analyses	解析のデフォルトの組から外します
+Include the beam in the default set of the analyses	解析のデフォルトの組に入れます
 Named beam splitter paths. Choose a beam by name like a state (analyses, interference, overlays in the layout). Turn back makes the beam return by the partial reflection at a lens surface	名前を付けたビームスプリッターの経路です。状態と同じように名前で選べます（解析・干渉・レイアウトの重ね描き）。折り返しはレンズの面の部分反射で光束を戻します
 Reference beam	参照光
 Remove the beam	光束を削除
@@ -2454,3 +2454,4 @@ Systems	システム
 Panel	パネル
 Make automatic	自動にする
 Same as typing auto in the cell	セルに auto と入力するのと同じです
+Analyze	解析

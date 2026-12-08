@@ -118,7 +118,7 @@ fn names_and_catalog_defaults() {
     assert!(catalog_vendors(&p).is_empty());
     let q = Project::from_json(&P.replace(
         r#"{"surfaces": [{ "radius": 40, "t": 4, "medium": "N-BK7" }, {"radius": -60}]}"#,
-        r#"{"vendor": "Acme Optics", "part": "P-1"}"#,
+        r#"{"catalog": {"vendor": "Acme Optics", "part": "P-1"}}"#,
     ))
     .unwrap();
     assert_eq!(

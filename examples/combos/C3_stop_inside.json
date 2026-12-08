@@ -45,8 +45,10 @@
       "type": "lens",
       "id": "BCX-50",
       "source": {
-        "vendor": "LB",
-        "part": "BCX-50"
+        "catalog": {
+          "vendor": "LB",
+          "part": "BCX-50"
+        }
       }
     },
     {
@@ -57,8 +59,10 @@
       "type": "lens",
       "id": "BCC-32",
       "source": {
-        "vendor": "LB",
-        "part": "BCC-32"
+        "catalog": {
+          "vendor": "LB",
+          "part": "BCC-32"
+        }
       },
       "reversed": true
     },
@@ -79,8 +83,10 @@
       "type": "lens",
       "id": "MEN-75",
       "source": {
-        "vendor": "LB",
-        "part": "MEN-75"
+        "catalog": {
+          "vendor": "LB",
+          "part": "MEN-75"
+        }
       }
     },
     {

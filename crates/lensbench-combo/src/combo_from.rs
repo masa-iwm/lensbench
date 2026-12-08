@@ -681,8 +681,8 @@ fn elem_or_raw_inner(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
 fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
     let src = &b["source"];
     let mut p = match b["type"].as_str() {
-        Some("lens") if src.get("vendor").is_some() => Pick::held(ElemKind::Catalog, b)?,
-        Some("lens") if src.get("zmx").is_some() => Pick::held(ElemKind::Zmx, b)?,
+        Some("lens") if src.get("catalog").is_some() => Pick::held(ElemKind::Catalog, b)?,
+        Some("lens") if src.get("file").is_some() => Pick::held(ElemKind::Zmx, b)?,
         Some("lens") => {
             let ss = src["surfaces"].as_array().map_or(&[][..], |a| &a[..]);
             if ss.len() < 2 {

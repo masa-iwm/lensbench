@@ -393,7 +393,7 @@ fn json_item_refers_to_catalog_lens() {
     lensbench_core::vfs::write(
         dir.join("r.json"),
         r#"{"vendor": "LB", "items": {
-            "PCX-100-AR": {"description": "PCX-100 に AR", "blocks": [{"type": "lens", "source": {"vendor": "LB", "part": "PCX-100"}}]}
+            "PCX-100-AR": {"description": "PCX-100 に AR", "blocks": [{"type": "lens", "source": {"catalog": {"vendor": "LB", "part": "PCX-100"}}}]}
         }}"#,
     )
     .unwrap();

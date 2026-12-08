@@ -113,7 +113,7 @@ pub(crate) fn add_stray(
         state: None,
         role: Some(BeamRole::Stray),
         turn,
-        off: false,
+        analyze: true,
     });
     set_beams(c, &v);
     Ok((name, true))
@@ -173,7 +173,7 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
                     tr("State"),
                     tr("Role"),
                     tr("Turn back at"),
-                    tr("Off"),
+                    tr("Analyze"),
                     "",
                 ] {
                     ui.label(RichText::new(h).small().strong());
@@ -225,8 +225,8 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
                             }
                         }).response.accessible_name(tr("Role"));
                     turn_cell(ui, i, b, &lenses);
-                    ui.checkbox(&mut b.off, "")
-                        .on_hover_text(tr("Leave the beam out of the default set of the analyses"));
+                    ui.checkbox(&mut b.analyze, "")
+                        .on_hover_text(tr("Include the beam in the default set of the analyses"));
                     if ui
                         .small_button("✖")
                         .on_hover_text(tr("Remove the beam"))
@@ -248,7 +248,7 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
                 state: None,
                 role: None,
                 turn: Vec::new(),
-                off: false,
+                analyze: true,
             });
         }
         for p in problems(c, &v) {
@@ -270,7 +270,7 @@ pub(crate) fn tour_sample(c: &mut Combo) {
         state: None,
         role: Some(role),
         turn: Vec::new(),
-        off: false,
+        analyze: true,
     };
     set_beams(
         c,
@@ -459,7 +459,7 @@ mod tests {
                 state: None,
                 role: Some(BeamRole::Sample),
                 turn: Vec::new(),
-                off: false,
+                analyze: true,
             },
             Beam {
                 name: "ghost".into(),
@@ -473,7 +473,7 @@ mod tests {
                     back: false,
                     pass: 0,
                 }],
-                off: true,
+                analyze: false,
             },
         ];
         set_beams(&mut c, &v);

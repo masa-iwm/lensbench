@@ -67,8 +67,10 @@
       "type": "lens",
       "id": "BCX-50",
       "source": {
-        "vendor": "LB",
-        "part": "BCX-50"
+        "catalog": {
+          "vendor": "LB",
+          "part": "BCX-50"
+        }
       }
     },
     {

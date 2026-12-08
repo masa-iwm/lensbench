@@ -298,7 +298,7 @@ class _Beam(TypedDict):
     state: str | None
     role: str | None
     turn: dict[str, Any] | list[dict[str, Any]] | None
-    off: bool
+    analyze: bool
 
 
 class _BeamRow(TypedDict):
@@ -307,7 +307,7 @@ class _BeamRow(TypedDict):
     path: str | None
     state: str | None
     role: str | None
-    off: bool
+    analyze: bool
     surfaces: int
     transmission: float | dict[str, str]
     vignetted: float
@@ -465,7 +465,7 @@ class System:
         pupil-averaged coating and Fresnel transmission (unpolarized, including the splitting ratio), the fraction of vignetted rays
         of the pupil grid (side grid), the chief-ray optical path to the image surface [mm] and its difference from the reference
         beam (reference: a beam name; the first beam with role "reference" if omitted, else the first beam). field and wave are
-        numbers from 1 (the primary wavelength if wave is omitted). Beams marked off are left out unless all. Returns a dict with
+        numbers from 1 (the primary wavelength if wave is omitted). Beams marked analyze: false are left out unless all. Returns a dict with
         field, wavelength_um, reference, beams (a list of rows) and notes
         """
 
@@ -474,7 +474,7 @@ class System:
         """The beams of a project file (.json): named beam splitter paths, as written in the file. Each is a dict with name, path
         (T and R in the order the BSs are passed, None for the project's path), state (the state applied to the beam), role
         ("sample", "reference", "stray" or None), turn (the lens surfaces where the beam is partly reflected back: a dict of block,
-        surface and pass, a list of them in order for two or more turns, or None) and off (left out of the default set). Empty without beams. Read a beam with
+        surface and pass, a list of them in order for two or more turns, or None) and analyze (false: left out of the default set). Empty without beams. Read a beam with
         `load(path, state=name)` or several with `load_beams`
         """
 
@@ -848,7 +848,7 @@ class System:
             out: File to write (csv, json, tif or png)
             float: Write tif as 32-bit float
             grid: Also include the grid in the result (grid, index j·nx + i, row j along +y (j = 0 at the bottom), null for pixels without data)
-            beams: Image: overlay these beams of a project instead of beam1 and beam2 (names separated by commas, or all for the beams not marked off). Each beam has power 1; polarized uses sample_input for all
+            beams: Image: overlay these beams of a project instead of beam1 and beam2 (names separated by commas, or all for the beams not marked analyze: false). Each beam has power 1; polarized uses sample_input for all
 
         The same as System.run("interference", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
@@ -908,7 +908,7 @@ class System:
     def load_beams(path: _StrPath, beams: Sequence[str] | None = None, all: bool = False, glass_dirs: Sequence[_StrPath] | None = None, lens_catalogs: Sequence[_StrPath] | None = None, coatings: Sequence[_StrPath] | None = None, coating_file: _StrPath | None = None) -> dict[str, System]:
         """Read the systems of the beams of a project file (.json) at once. Returns a dict from the beam name to its System, each the
         same as `load(path, state=name)` (the beam's path, state and turn applied), in the order of beams (the order of the file if
-        omitted). beams are names; the beams not marked off if omitted (all of them with all=True). Use it to trace the beams
+        omitted). beams are names; the beams not marked analyze: false if omitted (all of them with all=True). Use it to trace the beams
         together, e.g. `trace_many(list(d.values()), ...)`. glass_dirs, lens_catalogs, coatings and coating_file as in load
         """
 

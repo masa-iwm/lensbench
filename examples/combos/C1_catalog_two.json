@@ -52,8 +52,10 @@
       "type": "lens",
       "id": "PCX-100",
       "source": {
-        "vendor": "LB",
-        "part": "PCX-100"
+        "catalog": {
+          "vendor": "LB",
+          "part": "PCX-100"
+        }
       }
     },
     {
@@ -64,8 +66,10 @@
       "type": "lens",
       "id": "ACH-45",
       "source": {
-        "vendor": "LB",
-        "part": "ACH-45"
+        "catalog": {
+          "vendor": "LB",
+          "part": "ACH-45"
+        }
       },
       "reversed": true
     },

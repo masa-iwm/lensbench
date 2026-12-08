@@ -400,11 +400,11 @@ pub(crate) fn overlay_in(
             let n: Vec<Option<String>> = p
                 .beams
                 .iter()
-                .filter(|b| !b.off)
+                .filter(|b| b.analyze)
                 .map(|b| Some(b.name.clone()))
                 .collect();
             if n.is_empty() {
-                return Err("the project has no beams (or every beam is off)".into());
+                return Err("the project has no beams (or every beam is analyze: false)".into());
             }
             n
         }

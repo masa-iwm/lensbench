@@ -1897,9 +1897,9 @@ With --beam-paths, --states or --cfgs, put one configuration per item into a mul
 .zmx multi-configurations (from 1, comma-separated, all for every one)	.zmx の多重構成（1 始まり、カンマ区切り、all で全部）
 Project states (comma-separated names, all for every one)	プロジェクトの状態（名前のカンマ区切り、all で全部）
 Beam splitter paths (comma-separated strings of T and R, all for every possible path)	ビームスプリッターの経路（T・R の文字列のカンマ区切り、all でとれる経路の全部）
-Project beams (comma-separated names, all for every beam not marked off)	プロジェクトの光束（名前のカンマ区切り、all で off でない光束の全部）
+Project beams (comma-separated names, all for every beam not marked analyze: false)	プロジェクトの光束（名前のカンマ区切り、all で analyze: false でない光束の全部）
 --beams can't be combined with --states or --beam-paths	--beams は --states・--beam-paths と一緒に使えません
-the project has no beams (or every beam is off)	プロジェクトに光束がありません（またはすべて off です）
+the project has no beams (or every beam is analyze: false)	プロジェクトに光束がありません（またはすべて analyze: false です）
 no beam {x} ({})	光束 {x} はありません（{}）
 grid {} (3 or more)	grid {}（3 以上）
 .zmx to write	エクスポート .zmx
@@ -2241,13 +2241,13 @@ Lens numbers to flip (from 1, comma-separated)	反転するレンズの番号（
 .zmx to write the rebuilt system to	組み直したシステムをエクスポート .zmx
 Monochromatic interferogram: overlay the light of two configurations or states	単色の干渉縞: 2 つの構成か状態の光を重ねる
 Beam table: transmission, vignetting and chief-ray optical path of each beam of a project	光束の表: プロジェクトの光束ごとの透過・ケラレ・主光線の光路長
-Beam table for the beams of a project file (beams: named beam splitter paths): for each beam, the pupil-averaged coating and Fresnel transmission (unpolarized, including the splitting ratio), the fraction of vignetted rays of the pupil grid, the chief-ray optical path to the image surface and its difference from the reference beam. Beams marked off are left out unless all	プロジェクトファイルの光束（beams: 名前を付けたビームスプリッターの経路）の表: 光束ごとに、瞳で平均したコーティング・フレネルの透過率（偏光なし、分岐比を含む）、瞳のグリッドのうちケラレた光線の割合、像面までの主光線の光路長と参照の光束との差。off の光束は all でなければ除く
+Beam table for the beams of a project file (beams: named beam splitter paths): for each beam, the pupil-averaged coating and Fresnel transmission (unpolarized, including the splitting ratio), the fraction of vignetted rays of the pupil grid, the chief-ray optical path to the image surface and its difference from the reference beam. Beams marked analyze: false are left out unless all	プロジェクトファイルの光束（beams: 名前を付けたビームスプリッターの経路）の表: 光束ごとに、瞳で平均したコーティング・フレネルの透過率（偏光なし、分岐比を含む）、瞳のグリッドのうちケラレた光線の割合、像面までの主光線の光路長と参照の光束との差。off の光束は all でなければ除く
 Side of the pupil ray grid for the transmission and the vignetting	透過率とケラレを求める瞳の光線のグリッドの一辺
 Reference beam for the optical path difference (the first beam with role reference if omitted, else the first beam)	光路長の差の基準の光束（省略は role が reference の最初の光束、無ければ最初の光束）
-Include the beams marked off	off の光束も含める
+Include the beams marked analyze: false	analyze: false の光束も含める
 beams are only for project files (.json)	光束はプロジェクトファイル（.json）だけです
 the project has no beams	プロジェクトに光束がありません
-every beam is off (give all to include them)	光束がすべて off です（含めるには all を渡してください）
+every beam is analyze: false (give all to include them)	光束がすべて analyze: false です（含めるには all を渡してください）
 no beam {n} ({names})	光束 {n} はありません（{names}）
 Beam 1 (sample): a configuration number (from 1) for .zmx, a state or beam name for a project file	光束 1（試料）: .zmx は構成の番号（1 始まり）、プロジェクトファイルは状態か光束の名前
 Beam 2 (reference): the same; 0 or ref for the reference sphere (mode pupil only)	光束 2（参照）: 同上。0 か ref で参照球（mode pupil だけ）
@@ -2261,7 +2261,7 @@ Image: number of pixels (on a side)	像面上: 画素の数（一辺）
 Image: factor on the sample intensity	像面上: 試料の強度にかける数
 Image: factor on the reference intensity	像面上: 参照の強度にかける数
 Image: overlay the fields of a polarization trace (input polarizations sample_input and reference_input; coatings from the system's coating files)	像面上: 偏光追跡の場で重ねる（入射偏光は sample_input・reference_input、コーティングはシステムのコーティングファイル）
-Image: overlay these beams of a project instead of beam1 and beam2 (names separated by commas, or all for the beams not marked off). Each beam has power 1; polarized uses sample_input for all	像面上: beam1・beam2 の代わりにプロジェクトの光束を重ねる（名前をカンマで区切る。all は OFF でない光束）。強度はどれも 1、polarized の入射偏光はどれも sample_input
+Image: overlay these beams of a project instead of beam1 and beam2 (names separated by commas, or all for the beams not marked analyze: false). Each beam has power 1; polarized uses sample_input for all	像面上: beam1・beam2 の代わりにプロジェクトの光束を重ねる（名前をカンマで区切る。all は OFF でない光束）。強度はどれも 1、polarized の入射偏光はどれも sample_input
 no beams to overlay	重ねる光束がありません
 the beam wavelengths differ ({} µm, {} µm)	光束の波長が違います（{} µm、{} µm）
 beams needs mode detector	beams は mode detector で使います
@@ -2540,7 +2540,7 @@ surface {j} is on a later pass of a block (choose the surface on its first forwa
 edit {}: {} also changes the other passes through the block	変更 {}: {} はブロックを通るほかの回も変えます
 the medium and the spacing after this surface on the return pass are those before the block (change the block or air in front)	復路のこの面の後ろの媒質と間隔はブロックの前のものです（前のブロックか空気で変えてください）
 the thickness on the return pass must be a number	復路の厚みは数で指定してください
-beams is empty (leave beams out for the beams that are not off)	beams が空です（off でない光束にするには beams を省いてください）
+beams is empty (leave beams out for the beams that are not off)	beams が空です（analyze: false でない光束にするには beams を省いてください）
 surface {j} on the return pass has no surface on the forward pass	復路の面 {j} に対応する往路の面がありません
 surface {} is in a block without an id (give the block an id to refer to it)	面 {} は id の無いブロックの面です（参照するにはブロックに id を付けてください）
 only surface edits can be written back to blocks	ブロックへ書き戻せるのは面の変更だけです
