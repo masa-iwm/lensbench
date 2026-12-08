@@ -1,6 +1,7 @@
 //! プロジェクトファイルの形（ブロック・面・状態・環境）と状態の当て方
 
 use super::*;
+use crate::state_picks::patch;
 use lensbench_core::error::{code, Error};
 use lensbench_core::system::{GlassTemplate, InputPolarization};
 
@@ -839,6 +840,9 @@ pub struct State {
     /// 系の値（物体距離・開口・視野など、プロジェクトの JSON の項目名と値）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub project: Map<String, Value>,
+    /// 多重構成のピックアップ（[`crate::state_picks::StatePick`]。`set`・`project` の後に当てる）
+    #[serde(default, skip_serializing_if = "crate::defaults::is_empty")]
+    pub picks: Vec<crate::state_picks::StatePick>,
 }
 
 /// プロジェクトファイルの形式の印（[`Project::format`]）
@@ -952,6 +956,10 @@ pub struct Project {
     /// GUI が自分の編集の状態（組合せの表など）を残す欄。展開には使わない
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gui: Option<Value>,
+    /// 状態の面の欄のピックアップ（展開が当てる、[`crate::state_picks`]）。読み書きしない
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub(crate) pending_picks: Option<std::sync::Arc<crate::state_picks::PendingPicks>>,
 }
 
 /// 系の環境（[`Project::environment`]）。.zmx の ENVD（温度・気圧・屈折率の補正）と同じ
@@ -1162,7 +1170,7 @@ impl Project {
     }
 
     /// 状態 name（光束は引かない）の変更を当てたプロジェクト（[`Project::with_state`]）
-    fn state_only(&self, name: &str) -> lensbench_core::Result<Project> {
+    pub(crate) fn state_only(&self, name: &str) -> lensbench_core::Result<Project> {
         let st: Vec<&State> = self.states.iter().filter(|s| s.name == name).collect();
         let st = match st.as_slice() {
             [s] => *s,
@@ -1232,47 +1240,13 @@ impl Project {
             };
             r?;
         }
+        self.apply_picks(&mut p, st)?;
         Ok(p)
     }
 }
 
-/// x の項目 fields を置き換える（x を JSON にして当て、読み直す）。fixed の項目と、型が読まない項目は誤り（msg）。
-/// name は状態の名前（誤りの文）
-fn patch<T: Serialize + serde::de::DeserializeOwned>(
-    x: &mut T,
-    fields: &Map<String, Value>,
-    fixed: &[&str],
-    name: &str,
-    msg: impl Fn(&str) -> String,
-) -> lensbench_core::Result<()> {
-    let mut v = serde_json::to_value(&*x).map_err(|e| Error::Invalid(e.to_string()))?;
-    let obj = v.as_object_mut().expect("block and project are objects");
-    for (k, val) in fields {
-        if fixed.contains(&k.as_str()) {
-            return Err(msg(k).into());
-        }
-        obj.insert(k.clone(), val.clone());
-    }
-    let y: T = serde_json::from_value(v.clone()).map_err(|e| format!("state {name}: {e}"))?;
-    // 型が読まない項目（書いても効かない）は誤り。fields の中のキーだけを見る（入れ子の中は値の誤り）
-    let unknown = unknown_keys(&v, &y);
-    if let Some(k) = fields.keys().find(|k| {
-        unknown
-            .iter()
-            .any(|u| u == *k || u.starts_with(&format!("{k}/")))
-    }) {
-        if unknown.iter().any(|u| u == k) {
-            return Err(msg(k).into());
-        }
-        let u: Vec<&str> = unknown.iter().map(String::as_str).collect();
-        return Err(format!("state {name}: unknown key {}", u.join(", ")).into());
-    }
-    *x = y;
-    Ok(())
-}
-
 /// id を持つブロック・群（.zmx の取り込みの群も）
-enum NodeMut<'x> {
+pub(crate) enum NodeMut<'x> {
     Block(&'x mut Block),
     ZmxGroup(&'x mut ZmxGroup),
 }
@@ -1319,7 +1293,7 @@ fn count_id(blocks: &[Block], id: &str) -> usize {
 }
 
 /// id のブロック・群（[`count_id`] と同じ順で最初のもの）
-fn find_node_mut<'x>(blocks: &'x mut [Block], id: &str) -> Option<NodeMut<'x>> {
+pub(crate) fn find_node_mut<'x>(blocks: &'x mut [Block], id: &str) -> Option<NodeMut<'x>> {
     if id.is_empty() {
         return None;
     }

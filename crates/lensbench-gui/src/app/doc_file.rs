@@ -37,7 +37,7 @@ pub(crate) fn project_file(c: &Combo) -> Value {
     if let Some(s) = &c.state {
         view.insert("state".into(), s.clone().into());
     }
-    if let Some(m) = crate::state_table::picks_json(c) {
+    if let Some(m) = crate::state_table::picks_json(c, &mut v) {
         view.insert("mc_picks".into(), m);
     }
     if !c.mc_comments.is_empty() {
@@ -56,6 +56,8 @@ pub(crate) fn project_file(c: &Combo) -> Value {
 /// 開いたプロジェクトの `gui.view` を、ブロックから作った組合せに戻す
 pub(super) fn apply_view(c: &mut Combo, gui: Option<&Value>) {
     let Some(view) = gui.and_then(|g| g.get("view")) else {
+        // 状態のピックアップ（states[].picks）は gui.view が無くても行に戻す
+        crate::state_table::picks_from_json(c, None);
         return;
     };
     let has = |k: &str, id: &str| {
@@ -137,6 +139,74 @@ mod tests {
         // 多重構成の表で入れ替えた行の並びも戻る
         assert_eq!(d.mc_rank, c.mc_rank);
         assert_eq!(d.picks[1].mc_rank, c.picks[1].mc_rank);
+    }
+
+    /// プロジェクトの状態のピックアップ（states[].picks）は多重構成の行のピックアップになり、保存で状態に戻る。
+    /// 行にできないもの（視野の重み）も組合せに残って戻る
+    #[test]
+    fn state_picks_round_trip() {
+        let c = Combo {
+            picks: vec![
+                combo::Pick::new(combo::ElemKind::Plate),
+                combo::Pick::new(combo::ElemKind::Plate),
+            ],
+            states: vec!["A".into(), "B".into()],
+            ..Default::default()
+        };
+        let mut v = project_file(&c);
+        let ids: Vec<String> = v["blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|b| b["type"] == "lens")
+            .filter_map(|b| b["id"].as_str().map(str::to_string))
+            .collect();
+        let (id, id2) = (ids[0].clone(), ids[1].clone());
+        let picks = json!([
+            {"to": {"block": id, "item": "decenter/1"}, "from": "A", "scale": 2.0},
+            {"to": {"block": id, "surface": 1, "field": "r"}, "offset": 0.5},
+            {"to": {"system": "wavelengths/0/um"}, "from": "A"},
+            {"to": {"system": "fields/weights/0"}, "from": "A"},
+            {"to": {"block": id2, "surface": 1, "field": "r"}, "src": {"block": id, "surface": 1, "field": "r"}},
+            {"to": {"system": "wavelengths/1/um"}, "src": {"block": id, "item": "decenter/0"}}
+        ]);
+        let st = v["states"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|s| s["name"] == "B")
+            .unwrap();
+        st["picks"] = picks.clone();
+        let mut d = Combo::from_project(&v, std::path::Path::new("")).unwrap();
+        apply_view(&mut d, None);
+        assert_eq!(d.mc_picks.len(), 1);
+        assert_eq!(d.picks[0].mc_picks.len(), 2);
+        // 視野の重みと、ほかの要素の行を元にするもの（2 つ）は組合せに残る
+        assert_eq!(d.state_picks["B"].len(), 3);
+        let w = project_file(&d);
+        let got = w["states"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == "B")
+            .unwrap()["picks"]
+            .clone();
+        let mut got: Vec<String> = got
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(Value::to_string)
+            .collect();
+        let mut want: Vec<String> = picks
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(Value::to_string)
+            .collect();
+        got.sort();
+        want.sort();
+        assert_eq!(got, want);
+        assert!(w.pointer("/gui/view/mc_picks").is_none(), "{w}");
     }
 
     /// 要素の種類ごとに、保存の形に書いて開き直すと元の組合せに戻る（id は付く）

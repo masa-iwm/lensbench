@@ -739,6 +739,10 @@ pub struct Combo {
     /// 多重構成のピックアップ（要素の行でないもの。要素の行は [`Pick::mc_picks`]）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mc_picks: Vec<McPick>,
+    /// 状態のピックアップ（プロジェクトの `states[].picks`）のうち、GUI の行（[`McPick`]）にしていないもの。
+    /// 書き出しで状態に戻す
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub state_picks: BTreeMap<String, Vec<lensbench_project::state_picks::StatePick>>,
     /// 多重構成の表のコメント行（OpticStudio の MCOM。プロジェクトの `gui.view.mc_comments` に保存）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mc_comments: Vec<McComment>,
@@ -807,6 +811,7 @@ impl Default for Combo {
             state_path: BTreeMap::new(),
             state_more: BTreeMap::new(),
             mc_picks: Vec::new(),
+            state_picks: BTreeMap::new(),
             mc_comments: Vec::new(),
             mc_rank: BTreeMap::new(),
             coatings: BTreeMap::new(),
@@ -1042,11 +1047,14 @@ impl Combo {
                     .into_iter()
                     .map(|(name, set)| {
                         let pr = self.state_project(&name);
-                        if pr.is_empty() {
-                            json!({ "name": name, "set": set })
-                        } else {
-                            json!({ "name": name, "set": set, "project": pr })
+                        let mut st = json!({ "name": name, "set": set });
+                        if !pr.is_empty() {
+                            st["project"] = json!(pr);
                         }
+                        if let Some(pk) = self.state_picks.get(&name).filter(|v| !v.is_empty()) {
+                            st["picks"] = serde_json::to_value(pk).unwrap_or_default();
+                        }
+                        st
                     })
                     .collect(),
             );

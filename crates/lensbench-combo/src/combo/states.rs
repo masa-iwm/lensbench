@@ -254,6 +254,7 @@ impl Combo {
             f(&mut g.state_shift);
         }
         f(&mut self.state_sys);
+        f(&mut self.state_picks);
         f(&mut self.state_path);
         f(&mut self.state_more);
         for m in &mut self.mc_comments {

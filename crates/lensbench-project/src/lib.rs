@@ -37,6 +37,7 @@ pub mod scene;
 pub mod schema;
 #[doc(hidden)]
 pub mod splitter;
+pub mod state_picks;
 pub mod surface_ops;
 pub mod sysfile;
 pub mod sysfile_v2;

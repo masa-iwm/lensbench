@@ -265,15 +265,46 @@ fn config_pickups() {
         let (loc, key) = picks::key_of(it);
         assert_eq!(picks::item_of(loc.as_ref(), &key).as_ref(), Some(it));
     }
-    // 保存の形
-    let j = picks::to_json(&c).unwrap();
+    // 保存の形: 状態のピックアップに書けるもの（系の値・面の欄）は状態の picks に、書けないもの（id の無い空気）は gui.view に
+    let mut v = c.project();
+    let j = picks::to_json(&c, &mut v).unwrap();
+    let id = c.ids_all()[0].1.clone();
+    let sts = v["states"].as_array().unwrap();
+    let picks_of = |n: &str| sts.iter().find(|s| s["name"] == n).unwrap()["picks"].clone();
+    assert_eq!(
+        picks_of("B"),
+        json!([{"to": {"system": "wavelengths/0/um"}, "from": "A"}])
+    );
+    assert_eq!(
+        picks_of("A"),
+        json!([{"to": {"block": id, "surface": 0, "field": "t"}, "offset": 0.5}])
+    );
+    assert_eq!(j.as_object().unwrap().len(), 1, "{j}");
+    assert_eq!(j[&id].as_array().unwrap().len(), 1, "{j}");
     let mut d = c.clone();
     d.mc_picks.clear();
     d.picks[0].mc_picks.clear();
-    let id = c.ids_all()[0].1.clone();
-    assert!(j[&id].is_array() && j[""].is_array());
+    for s in sts {
+        if let Some(a) = s.get("picks") {
+            d.state_picks.insert(
+                s["name"].as_str().unwrap().into(),
+                serde_json::from_value(a.clone()).unwrap(),
+            );
+        }
+    }
     picks::from_json(&mut d, Some(&j));
-    assert_eq!(d, c);
+    let sorted = |c: &Combo| {
+        let mut a: Vec<String> = c
+            .mc_picks
+            .iter()
+            .chain(&c.picks[0].mc_picks)
+            .map(|m| format!("{m:?}"))
+            .collect();
+        a.sort();
+        a
+    };
+    assert_eq!(sorted(&d), sorted(&c));
+    assert!(d.state_picks.is_empty());
     // 名前を変える・消す
     c.rename_state("A", "C").unwrap();
     assert_eq!(picks::pick_of(&c, &air, "B").unwrap().from, "C");
@@ -575,8 +606,8 @@ fn pickups_from_another_row() {
     assert!(picks::apply(&mut c, &cx));
     assert_eq!(c.picks[0].state_edit("A", 0, "t"), Some(&json!(2.0)));
     assert_eq!(c.picks[0].air_in(Some("B")), um * 10.0);
-    // 保存して戻しても同じ
-    let j = picks::to_json(&c).unwrap();
+    // 保存して戻しても同じ（id の無い空気の行のピックアップは gui.view に残る）
+    let j = picks::to_json(&c, &mut c.project()).unwrap();
     let mut d = c.clone();
     d.picks[0].mc_picks.clear();
     picks::from_json(&mut d, Some(&j));

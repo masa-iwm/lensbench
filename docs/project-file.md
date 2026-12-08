@@ -38,6 +38,12 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 状態（`states`、多重構成に当たる）は名前と変更の組。`set` はブロックの `id` ごとに変える値（`on`・`off`・`t`・`shift`・`decenter`・`tilt`・
   .zmx の構成番号 `config` など、ブロックの JSON の項目）、`project` はシステムの値（`object_distance`・`aperture`・`fields` など）。
   CLI は `--state 名前` で選ぶ（`info` が状態の一覧を出す）。ライブラリは `lensbench_project::expand` に `ExpandOpts { state, .. }` を渡す。
+- 状態のピックアップ（`picks`、OpticStudio の構成のピックアップ）: 状態の行 `to` の値を、状態 `from`（省略は基本）の行 `src`
+  （省略は `to`）の値 × `scale`（既定 1）＋ `offset`（既定 0）にする。数でない値は写すだけ。行はブロックの項目
+  `{"block": id, "item": 名前}`（`set` と同じ名前）、系の値 `{"system": 名前}`（`project` と同じ名前）、ブロックの面の欄
+  `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号・欄の名前、並びの値は `"index"` で何番目か）。
+  `set`・`project` の後に当て、面の欄は中身（カタログ・.zmx）の値から求める。元の状態のピックアップもたどり、輪は誤り。
+  GUI の多重構成の表のピックアップもここに保存する（絞りの面・コメント行・群の移動など、ここに書けない行は `gui.view.mc_picks`）
 - 自動の半径: 面の `semi` を `"auto"` にすると、半径を光線から求める（OpticStudio の Automatic と同じ決め方: 全視野・全波長の
   瞳の縁の光線の高さの最大。回転対称なシステムは視野の値 (x, y) の向きの上下 2 本、そうでないシステムは縁の 8 本）。システムやパラメータを変えるたびに求め直し、
   描画・機構部品の検査・書き出し・Floating 開口に使う。ブロックの `surface_edits` の `"semi": "auto"`、システムファイルの面の `"semi": "auto"`、
@@ -388,7 +394,11 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 ```json
 "states": [
   {"name": "near", "project": {"object_distance": 500}, "set": {"front": {"shift": -0.4}}},
-  {"name": "no L3", "set": {"L3": {"on": false, "off": "air"}}}
+  {"name": "no L3", "set": {"L3": {"on": false, "off": "air"}}},
+  {"name": "near x2", "picks": [
+    {"to": {"block": "front", "item": "shift"}, "from": "near", "scale": 2},
+    {"to": {"block": "L1", "surface": 0, "field": "c"}, "from": "near", "scale": 1.01}
+  ]}
 ]
 ```
 

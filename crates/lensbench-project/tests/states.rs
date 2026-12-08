@@ -942,3 +942,88 @@ fn last_thickness_goes_to_the_air_as_an_increment() {
         );
     }
 }
+
+fn state_sys(p: &Project, st: &str) -> System {
+    expand(
+        p,
+        &env(),
+        &ExpandOpts {
+            state: Some(st),
+            ..Default::default()
+        },
+    )
+    .map(|x| x.system)
+    .unwrap()
+}
+
+/// 状態のピックアップ: ブロックの項目・系の値は元の状態の値 × 倍率 ＋ オフセット
+#[test]
+fn state_pickups_take_items_and_system_values() {
+    let a = a0();
+    let (t2, t4) = (a.surfaces[2].t, a.surfaces[4].t);
+    let blocks = a0_blocks(t2, t4, "");
+    let states = r#""states": [
+        {"name": "far", "project": {"object_distance": 1000}, "set": {"d1": {"t": 7}}},
+        {"name": "pk", "picks": [
+          {"to": {"block": "d1", "item": "t"}, "from": "far", "scale": 2, "offset": 1},
+          {"to": {"system": "object_distance"}, "from": "far", "offset": 500},
+          {"to": {"block": "g2", "item": "shift"}, "offset": 0.25}]},
+        {"name": "hand", "project": {"object_distance": 1500},
+         "set": {"d1": {"t": 15}, "g2": {"shift": 0.25}}}
+      ]"#;
+    let p = parse(&format!("\"blocks\": {blocks}, {states}"));
+    same_surfaces(&state_sys(&p, "pk"), &state_sys(&p, "hand"));
+    // 書いたまま読み書きできる（既定の倍率・元は書かない）
+    let back = Project::from_json(&p.to_json()).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&back.to_json()).unwrap();
+    let picks = &v["states"][1]["picks"];
+    assert_eq!(
+        picks[2],
+        serde_json::json!({"to": {"block": "g2", "item": "shift"}, "offset": 0.25})
+    );
+    assert_eq!(picks[0]["scale"], 2.0);
+}
+
+/// 状態のピックアップ: 面の欄は中身（.zmx）の値から求め、元の状態のピックアップもたどる
+#[test]
+fn state_pickups_take_surface_values_from_the_contents() {
+    let a = a0();
+    let (t2, t4) = (a.surfaces[2].t, a.surfaces[4].t);
+    let blocks = a0_blocks(t2, t4, "");
+    let c = a.surfaces[3].c * 1.1;
+    let states = format!(
+        r#""states": [
+        {{"name": "fp", "picks": [{{"to": {{"block": "L2", "surface": 0, "field": "c"}}, "scale": 1.1}}]}},
+        {{"name": "fp2", "picks": [{{"to": {{"block": "L2", "surface": 0, "field": "c"}}, "from": "fp"}}]}},
+        {{"name": "hand", "set": {{"L2": {{"surface_edits": [{{"surface": 0, "fields": {{"c": {c:e}}}}}]}}}}}}
+      ]"#
+    );
+    let p = parse(&format!("\"blocks\": {blocks}, {states}"));
+    let hand = state_sys(&p, "hand");
+    assert!((hand.surfaces[3].c - c).abs() < 1e-15);
+    same_surfaces(&state_sys(&p, "fp"), &hand);
+    same_surfaces(&state_sys(&p, "fp2"), &hand);
+    // with_state の後に展開しても当たる
+    let q = p.with_state("fp").unwrap();
+    same_surfaces(
+        &expand(&q, &env(), &ExpandOpts::default()).unwrap().system,
+        &hand,
+    );
+}
+
+#[test]
+fn state_pickups_in_a_loop_are_errors() {
+    let a = a0();
+    let blocks = a0_blocks(a.surfaces[2].t, a.surfaces[4].t, "");
+    let states = r#""states": [
+        {"name": "A", "picks": [{"to": {"block": "d1", "item": "t"}, "from": "B"}]},
+        {"name": "B", "picks": [{"to": {"block": "d1", "item": "t"}, "from": "A"}]}
+      ]"#;
+    let p = parse(&format!("\"blocks\": {blocks}, {states}"));
+    let e = p.with_state("A").unwrap_err().to_string();
+    assert!(e.contains("loop"), "{e}");
+    let states = r#""states": [{"name": "A", "picks": [{"to": {"block": "nope", "item": "t"}}]}]"#;
+    let p = parse(&format!("\"blocks\": {blocks}, {states}"));
+    let e = p.with_state("A").unwrap_err().to_string();
+    assert!(e.contains("no block nope"), "{e}");
+}

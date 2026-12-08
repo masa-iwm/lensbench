@@ -1,0 +1,392 @@
+//! 多重構成のピックアップ（状態の `picks`。OpticStudio の構成のピックアップ）: 状態の行の値を、別の状態（か基本）の
+//! 行の値 × 倍率 ＋ オフセットにする。ブロックの項目と系の値は [`crate::Project::with_state`] が、面の欄は中身
+//! （カタログ・.zmx）の値が要るので [`crate::expand`] が当てる
+
+use crate::expand::{expand, ExpandOpts, Expansion};
+use crate::model::{find_node_mut, unknown_keys, NodeMut, State};
+use crate::{Env, Project};
+use lensbench_core::error::{code, Error};
+use lensbench_core::System;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::sync::Arc;
+
+/// ブロックの面の欄（`surface_edits` と同じ数え方の面の番号と欄の名前。`index` は並びの値の何番目か）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FaceRow {
+    pub block: String,
+    pub surface: usize,
+    pub field: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<usize>,
+}
+
+/// ブロックの項目（状態の `set` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `decenter/0`）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ItemRow {
+    pub block: String,
+    pub item: String,
+}
+
+/// 系の値（状態の `project` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `wavelengths/1/um`）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SystemRow {
+    pub system: String,
+}
+
+/// ピックアップの行
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum PickRow {
+    Face(FaceRow),
+    Item(ItemRow),
+    System(SystemRow),
+}
+
+/// 状態のピックアップ 1 つ: 行 `to` の値を、状態 `from`（省略は基本）の行 `src`（省略は `to`）の値 × `scale` ＋ `offset`
+/// にする。数でない値は写すだけ
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct StatePick {
+    pub to: PickRow,
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    pub from: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub src: Option<PickRow>,
+    #[serde(
+        default = "crate::defaults::one_f64",
+        skip_serializing_if = "crate::defaults::is_one"
+    )]
+    pub scale: f64,
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    pub offset: f64,
+}
+
+impl StatePick {
+    pub fn src(&self) -> &PickRow {
+        self.src.as_ref().unwrap_or(&self.to)
+    }
+
+    /// 元の値 v から先の値
+    pub(crate) fn value(&self, v: &Value) -> Value {
+        match v.as_f64() {
+            Some(x) => serde_json::Number::from_f64(x * self.scale + self.offset)
+                .map_or(Value::Null, Value::Number),
+            None => v.clone(),
+        }
+    }
+}
+
+/// 面の欄のピックアップの、展開で当てる残り（状態を当てたプロジェクトが持つ）
+#[derive(Debug)]
+pub(crate) struct PendingPicks {
+    /// 状態を当てる前のプロジェクト（元の状態を展開する）
+    pub base: Project,
+    /// 当てる状態の名前（誤りの文）
+    pub state: String,
+    pub picks: Vec<StatePick>,
+}
+
+/// 並びの値の index 番目か、値そのもの
+fn at(v: &Value, index: Option<usize>) -> Option<Value> {
+    match index {
+        Some(i) => v.as_array()?.get(i).cloned(),
+        None => Some(v.clone()),
+    }
+}
+
+/// 展開した系の、ブロックの面の往路の面の番号（往路を何回か通れば全部）
+fn face_surfaces(e: &Expansion, block: &str, surface: usize) -> lensbench_core::Result<Vec<usize>> {
+    let spans = e.block_spans();
+    let all = crate::face_surfaces(&e.system, &spans, block, surface)?;
+    Ok(all
+        .into_iter()
+        .filter(|&j| !e.map.get(j).is_some_and(|o| o.back))
+        .collect())
+}
+
+/// 系 s の面 j の欄の値
+fn read_face(s: &System, j: usize, r: &FaceRow) -> lensbench_core::Result<Value> {
+    let all = crate::edit_ops::surf_fields_json(s, j)?;
+    let v = all.get(&r.field).ok_or_else(|| {
+        format!(
+            "surface value {} (block {} surface {})",
+            r.field, r.block, r.surface
+        )
+    })?;
+    at(v, r.index).ok_or_else(|| {
+        format!(
+            "surface value {}[{}] (block {} surface {})",
+            r.field,
+            r.index.unwrap_or(0),
+            r.block,
+            r.surface
+        )
+        .into()
+    })
+}
+
+/// 系 s の面 j の欄に v を書く
+fn write_face(s: &mut System, j: usize, r: &FaceRow, v: Value) -> lensbench_core::Result<()> {
+    let v = match r.index {
+        Some(i) => {
+            let mut a = crate::edit_ops::surf_fields_json(s, j)?
+                .get(&r.field)
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if a.len() <= i {
+                a.resize(i + 1, Value::from(0.0));
+            }
+            a[i] = v;
+            Value::Array(a)
+        }
+        None => v,
+    };
+    let mut m = Map::new();
+    m.insert(r.field.clone(), v);
+    s.set_surface_fields(j, &crate::edit_ops::surf_fields_map(&m)?)
+}
+
+/// 面の欄のピックアップを展開 e に当てる。元の状態の展開は同じ env で作る
+pub(crate) fn apply_face_picks(
+    e: &mut Expansion,
+    pending: &Arc<PendingPicks>,
+    env: &Env,
+    o: &ExpandOpts,
+) -> lensbench_core::Result<()> {
+    let err = |m: String| -> lensbench_core::Error {
+        format!("state {}: pickup: {m}", pending.state).into()
+    };
+    let mut cache: Vec<(String, Expansion)> = Vec::new();
+    for pk in &pending.picks {
+        let PickRow::Face(to) = &pk.to else { continue };
+        let PickRow::Face(src) = pk.src() else {
+            return Err(err("a surface value picks up only a surface value".into()));
+        };
+        let v = if pk.from == pending.state {
+            let j = *face_surfaces(e, &src.block, src.surface)?
+                .first()
+                .ok_or_else(|| err(format!("no block {} in the system", src.block)))?;
+            read_face(&e.system, j, src)?
+        } else {
+            if !cache.iter().any(|(n, _)| *n == pk.from) {
+                let opts = ExpandOpts {
+                    state: (!pk.from.is_empty()).then_some(pk.from.as_str()),
+                    path: None,
+                    cache: o.cache,
+                    within: o.within,
+                };
+                let x = expand(&pending.base, env, &opts).map_err(|e| err(e.to_string()))?;
+                cache.push((pk.from.clone(), x));
+            }
+            let x = &cache.iter().find(|(n, _)| *n == pk.from).expect("pushed").1;
+            let j = *face_surfaces(x, &src.block, src.surface)?
+                .first()
+                .ok_or_else(|| err(format!("no block {} in state {}", src.block, pk.from)))?;
+            read_face(&x.system, j, src)?
+        };
+        let v = pk.value(&v);
+        let js = face_surfaces(e, &to.block, to.surface)?;
+        if js.is_empty() {
+            return Err(err(format!("no block {} in the system", to.block)));
+        }
+        for j in js {
+            write_face(&mut e.system, j, to, v.clone()).map_err(|x| err(x.to_string()))?;
+        }
+    }
+    Ok(())
+}
+
+impl Project {
+    /// 状態 st のピックアップを p（st の `set`・`project` を当てたもの）に当てる。面の欄は展開に残す
+    /// （[`crate::state_picks`]）
+    pub(crate) fn apply_picks(&self, p: &mut Project, st: &State) -> lensbench_core::Result<()> {
+        use crate::state_picks::{PendingPicks, PickRow};
+        if st.picks.is_empty() {
+            return Ok(());
+        }
+        let name = st.name.as_str();
+        self.check_pick_loop(name, &mut Vec::new())?;
+        let mut froms: Vec<(String, Project)> = Vec::new();
+        let mut faces = Vec::new();
+        for pk in &st.picks {
+            if matches!(pk.to, PickRow::Face(_)) {
+                faces.push(pk.clone());
+                continue;
+            }
+            if pk.from != name && !pk.from.is_empty() && !froms.iter().any(|(n, _)| *n == pk.from) {
+                let q = self.state_only(&pk.from)?;
+                froms.push((pk.from.clone(), q));
+            }
+            let v = {
+                let src: &Project = if pk.from.is_empty() {
+                    self
+                } else if pk.from == name {
+                    p
+                } else {
+                    &froms.iter().find(|(n, _)| *n == pk.from).expect("pushed").1
+                };
+                pick_read(src, pk.src(), name)?
+            };
+            pick_write(p, &pk.to, pk.value(&v), name)?;
+        }
+        if !faces.is_empty() {
+            let mut base = self.clone();
+            base.pending_picks = None;
+            p.pending_picks = Some(std::sync::Arc::new(PendingPicks {
+                base,
+                state: name.to_string(),
+                picks: faces,
+            }));
+        }
+        Ok(())
+    }
+
+    /// 状態のピックアップの元の状態をたどって輪にならないか
+    fn check_pick_loop<'x>(
+        &'x self,
+        name: &'x str,
+        stack: &mut Vec<&'x str>,
+    ) -> lensbench_core::Result<()> {
+        if stack.contains(&name) {
+            stack.push(name);
+            return Err(format!("state pickups make a loop: {}", stack.join(" -> ")).into());
+        }
+        stack.push(name);
+        for st in self.states.iter().filter(|s| s.name == name) {
+            for pk in &st.picks {
+                if !pk.from.is_empty() && pk.from != name {
+                    self.check_pick_loop(&pk.from, stack)?;
+                }
+            }
+        }
+        stack.pop();
+        Ok(())
+    }
+}
+
+/// 行の持ち主（系の値はプロジェクト、ブロックの項目はブロック）の JSON（省いた既定の値も書く）と、持ち主の中の道
+fn owner_value<'r>(
+    p: &Project,
+    r: &'r PickRow,
+    name: &str,
+) -> lensbench_core::Result<(Value, &'r str)> {
+    let all = |x: &dyn erased::Ser| crate::defaults::writing_defaults(|| x.value());
+    match r {
+        PickRow::System(s) => Ok((all(p)?, s.system.as_str())),
+        PickRow::Item(i) => {
+            let mut blocks = p.blocks.clone();
+            let v = match find_node_mut(&mut blocks, &i.block) {
+                Some(NodeMut::Block(b)) => all(&*b)?,
+                Some(NodeMut::ZmxGroup(g)) => all(&*g)?,
+                None => {
+                    return Err(Error::Invalid(format!(
+                        "state {name}: pickup: no block {}",
+                        i.block
+                    ))
+                    .with_code(code::BLOCK_NOT_FOUND))
+                }
+            };
+            Ok((v, i.item.as_str()))
+        }
+        PickRow::Face(_) => Err(format!(
+            "state {name}: pickup: a block or system value can't pick up a surface value"
+        )
+        .into()),
+    }
+}
+
+/// プロジェクト p の行の値（ブロックの項目・系の値。道は `/` で区切る: `decenter/0`・`wavelengths/1/um`）
+fn pick_read(p: &Project, r: &PickRow, name: &str) -> lensbench_core::Result<Value> {
+    let (v, path) = owner_value(p, r, name)?;
+    v.pointer(&format!("/{path}"))
+        .cloned()
+        .ok_or_else(|| format!("state {name}: pickup: no value {path}").into())
+}
+
+/// 状態を当てたプロジェクト p の行に v を書く（状態の `set`・`project` と同じ決まり）
+fn pick_write(p: &mut Project, r: &PickRow, v: Value, name: &str) -> lensbench_core::Result<()> {
+    if matches!(r, PickRow::Face(_)) {
+        return Ok(());
+    }
+    let (mut whole, path) = owner_value(p, r, name)?;
+    let top = path.split('/').next().unwrap_or(path);
+    *whole
+        .pointer_mut(&format!("/{path}"))
+        .ok_or_else(|| format!("state {name}: pickup: no value {path}"))? = v;
+    let mut m = Map::new();
+    m.insert(top.to_string(), whole[top].take());
+    match r {
+        PickRow::System(_) => {
+            let blocks = std::mem::take(&mut p.blocks);
+            let states = std::mem::take(&mut p.states);
+            let beams = std::mem::take(&mut p.beams);
+            let r = patch(p, &m, &["blocks", "states", "beams"], name, |k| {
+                format!("state {name}: system value {k} can't be changed")
+            });
+            p.blocks = blocks;
+            p.states = states;
+            p.beams = beams;
+            r
+        }
+        PickRow::Item(i) => {
+            let fixed = ["type", "id", "blocks", "groups"];
+            let id = i.block.as_str();
+            let msg = |k: &str| format!("state {name}: {k} of block {id} can't be changed");
+            match find_node_mut(&mut p.blocks, id) {
+                Some(NodeMut::Block(b)) => patch(b, &m, &fixed, name, msg),
+                Some(NodeMut::ZmxGroup(g)) => patch(g, &m, &fixed, name, msg),
+                None => Ok(()),
+            }
+        }
+        PickRow::Face(_) => Ok(()),
+    }
+}
+
+/// 型を問わず JSON にする（[`pick_read`]）
+mod erased {
+    pub(super) trait Ser {
+        fn value(&self) -> lensbench_core::Result<serde_json::Value>;
+    }
+    impl<T: serde::Serialize> Ser for T {
+        fn value(&self) -> lensbench_core::Result<serde_json::Value> {
+            serde_json::to_value(self).map_err(|e| e.to_string().into())
+        }
+    }
+}
+
+/// x の項目 fields を置き換える（x を JSON にして当て、読み直す）。fixed の項目と、型が読まない項目は誤り（msg）。
+/// name は状態の名前（誤りの文）
+pub(crate) fn patch<T: Serialize + serde::de::DeserializeOwned>(
+    x: &mut T,
+    fields: &Map<String, Value>,
+    fixed: &[&str],
+    name: &str,
+    msg: impl Fn(&str) -> String,
+) -> lensbench_core::Result<()> {
+    let mut v = serde_json::to_value(&*x).map_err(|e| Error::Invalid(e.to_string()))?;
+    let obj = v.as_object_mut().expect("block and project are objects");
+    for (k, val) in fields {
+        if fixed.contains(&k.as_str()) {
+            return Err(msg(k).into());
+        }
+        obj.insert(k.clone(), val.clone());
+    }
+    let y: T = serde_json::from_value(v.clone()).map_err(|e| format!("state {name}: {e}"))?;
+    // 型が読まない項目（書いても効かない）は誤り。fields の中のキーだけを見る（入れ子の中は値の誤り）
+    let unknown = unknown_keys(&v, &y);
+    if let Some(k) = fields.keys().find(|k| {
+        unknown
+            .iter()
+            .any(|u| u == *k || u.starts_with(&format!("{k}/")))
+    }) {
+        if unknown.iter().any(|u| u == k) {
+            return Err(msg(k).into());
+        }
+        let u: Vec<&str> = unknown.iter().map(String::as_str).collect();
+        return Err(format!("state {name}: unknown key {}", u.join(", ")).into());
+    }
+    *x = y;
+    Ok(())
+}

@@ -2105,6 +2105,36 @@
       },
       "type": "object"
     },
+    "FaceRow": {
+      "description": "ブロックの面の欄（`surface_edits` と同じ数え方の面の番号と欄の名前。`index` は並びの値の何番目か）",
+      "properties": {
+        "block": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "index": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "surface": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "block",
+        "surface",
+        "field"
+      ],
+      "type": "object"
+    },
     "FieldKind": {
       "description": "視野の種類（[`FieldType`] の条件を除いたもの。プロジェクトの `fields.type`・系ファイル版 2 の `field.type` の名前）。\nJSON の名前は \"angle\"・\"object_height\"・\"paraxial_image_height\"・\"real_image_height\"・\"solve\"",
       "oneOf": [
@@ -2692,6 +2722,22 @@
       },
       "type": "object"
     },
+    "ItemRow": {
+      "description": "ブロックの項目（状態の `set` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `decenter/0`）",
+      "properties": {
+        "block": {
+          "type": "string"
+        },
+        "item": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "block",
+        "item"
+      ],
+      "type": "object"
+    },
     "JoinPort": {
       "description": "合流の口（BS の口 A・B・C・D、[`Block::Join`]）",
       "enum": [
@@ -3090,6 +3136,20 @@
         }
       },
       "type": "object"
+    },
+    "PickRow": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FaceRow"
+        },
+        {
+          "$ref": "#/$defs/ItemRow"
+        },
+        {
+          "$ref": "#/$defs/SystemRow"
+        }
+      ],
+      "description": "ピックアップの行"
     },
     "Plate": {
       "additionalProperties": false,
@@ -3998,6 +4058,14 @@
         "name": {
           "type": "string"
         },
+        "picks": {
+          "default": [],
+          "description": "多重構成のピックアップ（[`crate::state_picks::StatePick`]。`set`・`project` の後に当てる）",
+          "items": {
+            "$ref": "#/$defs/StatePick"
+          },
+          "type": "array"
+        },
         "project": {
           "additionalProperties": true,
           "default": {},
@@ -4016,6 +4084,42 @@
       },
       "required": [
         "name"
+      ],
+      "type": "object"
+    },
+    "StatePick": {
+      "description": "状態のピックアップ 1 つ: 行 `to` の値を、状態 `from`（省略は基本）の行 `src`（省略は `to`）の値 × `scale` ＋ `offset`\nにする。数でない値は写すだけ",
+      "properties": {
+        "from": {
+          "default": "",
+          "type": "string"
+        },
+        "offset": {
+          "default": 0.0,
+          "format": "double",
+          "type": "number"
+        },
+        "scale": {
+          "default": 1.0,
+          "format": "double",
+          "type": "number"
+        },
+        "src": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PickRow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to": {
+          "$ref": "#/$defs/PickRow"
+        }
+      },
+      "required": [
+        "to"
       ],
       "type": "object"
     },
@@ -4665,6 +4769,18 @@
           "type": "object"
         }
       ]
+    },
+    "SystemRow": {
+      "description": "系の値（状態の `project` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `wavelengths/1/um`）",
+      "properties": {
+        "system": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "system"
+      ],
+      "type": "object"
     },
     "ThreadEnd": {
       "description": "機構部品の端のねじ",

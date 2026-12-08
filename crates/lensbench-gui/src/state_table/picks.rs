@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::combo::McPick;
+use lensbench_project::state_picks::{FaceRow, ItemRow, PickRow, StatePick, SystemRow};
 use std::collections::BTreeMap;
 
 fn sys_key(q: SysQ) -> String {
@@ -454,32 +455,252 @@ pub(super) fn add_state_with_picks(c: &mut Combo, from: &str, rows: &[Item]) -> 
     Some(name)
 }
 
-/// 保存の形: 要素の id（組合せの行は ""）→ ピックアップの並び
-pub(crate) fn to_json(c: &Combo) -> Option<Value> {
+/// 保存の形: 要素の id（組合せの行は ""）→ ピックアップの並び。プロジェクトの状態のピックアップ（`states[].picks`）に
+/// 書けるものは v（組合せの書き出し）の状態に書き、書けないもの（絞りの面・コメント行・群の移動・座標ブレークの面・
+/// 視野の重み）だけをここに残す
+pub(crate) fn to_json(c: &Combo, v: &mut Value) -> Option<Value> {
     let mut m = serde_json::Map::new();
-    if !c.mc_picks.is_empty() {
-        m.insert(String::new(), serde_json::to_value(&c.mc_picks).ok()?);
-    }
+    let mut keep = |owner: Option<Loc>, id: String, list: &[McPick], v: &mut Value| -> Option<()> {
+        let rest: Vec<&McPick> = list
+            .iter()
+            .filter(|pk| !to_state(c, owner.as_ref(), pk, v))
+            .collect();
+        if !rest.is_empty() {
+            m.insert(id, serde_json::to_value(rest).ok()?);
+        }
+        Some(())
+    };
+    keep(None, String::new(), &c.mc_picks, v)?;
     for (loc, id) in c.ids_all() {
         if let Some(p) = c.get(&loc).filter(|p| !p.mc_picks.is_empty()) {
-            m.insert(id, serde_json::to_value(&p.mc_picks).ok()?);
+            keep(Some(loc.clone()), id, &p.mc_picks, v)?;
         }
     }
     (!m.is_empty()).then_some(Value::Object(m))
 }
 
-/// [`to_json`] の形を組合せに戻す（無い id・読めない並びは飛ばす）
+/// [`to_json`] の形と、組合せが持つ状態のピックアップ（[`Combo::state_picks`]）を組合せの行に戻す（無い id・読めない
+/// 並びは飛ばす。行にできない状態のピックアップは組合せに残り、書き出しで状態に戻る）
 pub(crate) fn from_json(c: &mut Combo, v: Option<&Value>) {
-    let Some(m) = v.and_then(Value::as_object) else {
-        return;
-    };
-    let read = |v: &Value| serde_json::from_value::<Vec<McPick>>(v.clone()).ok();
-    if let Some(p) = m.get("").and_then(read) {
-        c.mc_picks = p;
+    if let Some(m) = v.and_then(Value::as_object) {
+        let read = |v: &Value| serde_json::from_value::<Vec<McPick>>(v.clone()).ok();
+        if let Some(p) = m.get("").and_then(read) {
+            c.mc_picks = p;
+        }
+        for (loc, id) in c.ids_all() {
+            if let (Some(v), Some(p)) = (m.get(&id).and_then(read), c.get_mut(&loc)) {
+                p.mc_picks = v;
+            }
+        }
     }
-    for (loc, id) in c.ids_all() {
-        if let (Some(v), Some(p)) = (m.get(&id).and_then(read), c.get_mut(&loc)) {
-            p.mc_picks = v;
+    from_states(c);
+}
+
+/// 組合せの行 it の、プロジェクトの状態のピックアップの行（書けなければ None）
+fn item_row(c: &Combo, it: &Item) -> Option<PickRow> {
+    let id = |l: &Loc| {
+        c.ids_all()
+            .into_iter()
+            .find(|(x, _)| x == l)
+            .map(|(_, id)| id)
+            .filter(|id| !id.is_empty())
+    };
+    let item = |l: &Loc, item: String| -> Option<PickRow> {
+        Some(PickRow::Item(ItemRow {
+            block: id(l)?,
+            item,
+        }))
+    };
+    match it {
+        Item::Sys(q) => Some(PickRow::System(SystemRow {
+            system: match q {
+                SysQ::Wave(i) => format!("wavelengths/{i}/um"),
+                SysQ::WaveW(i) => format!("wavelengths/{i}/weight"),
+                SysQ::Primary => "primary".into(),
+                SysQ::ApType => "aperture/type".into(),
+                SysQ::ApValue => "aperture/value".into(),
+                SysQ::FieldType => "fields/type".into(),
+                SysQ::FieldX(i) => format!("fields/points/{i}/0"),
+                SysQ::FieldY(i) => format!("fields/points/{i}/1"),
+                SysQ::FieldW(_) => return None,
+                SysQ::ObjDist => "object_distance".into(),
+                SysQ::Telecentric => "telecentric".into(),
+            },
+        })),
+        Item::Path => Some(PickRow::System(SystemRow {
+            system: "path".into(),
+        })),
+        Item::Face(f) if !f.field.starts_with(crate::combo_tree::CB_FIELD) => {
+            Some(PickRow::Face(FaceRow {
+                block: id(&f.loc)?,
+                surface: f.surf,
+                field: f.field.clone(),
+                index: f.idx,
+            }))
+        }
+        Item::On(l) => item(l, "on".into()),
+        Item::Air(l) => {
+            let a = &c.get(l)?.air_id;
+            (!a.is_empty()).then(|| {
+                PickRow::Item(ItemRow {
+                    block: a.clone(),
+                    item: "t".into(),
+                })
+            })
+        }
+        Item::Config(l) => item(
+            l,
+            if c.get(l)?.kind == crate::combo::ElemKind::Zmx {
+                "source/config".into()
+            } else {
+                "config".into()
+            },
+        ),
+        Item::Place(l, k) if *k < 2 => item(l, format!("decenter/{k}")),
+        Item::Place(l, k) => item(l, format!("tilt/{}", k - 2)),
+        Item::ZShift(l, g) => item(l, format!("groups/{g}/shift")),
+        Item::Face(_) | Item::Stop | Item::Shift(_) | Item::Comment(_) => None,
+    }
+}
+
+/// [`item_row`] の逆: 行の持ち主と行
+fn row_item_of(c: &Combo, r: &PickRow) -> Option<(Option<Loc>, Item)> {
+    let loc = |id: &str| {
+        c.ids_all()
+            .into_iter()
+            .find(|(_, x)| x == id)
+            .map(|(l, _)| l)
+    };
+    let num = |s: &str| s.parse::<usize>().ok();
+    Some(match r {
+        PickRow::System(s) => {
+            let p: Vec<&str> = s.system.split('/').collect();
+            let q = match p.as_slice() {
+                ["path"] => return Some((None, Item::Path)),
+                ["wavelengths", i, "um"] => SysQ::Wave(num(i)?),
+                ["wavelengths", i, "weight"] => SysQ::WaveW(num(i)?),
+                ["primary"] => SysQ::Primary,
+                ["aperture", "type"] => SysQ::ApType,
+                ["aperture", "value"] => SysQ::ApValue,
+                ["fields", "type"] => SysQ::FieldType,
+                ["fields", "points", i, "0"] => SysQ::FieldX(num(i)?),
+                ["fields", "points", i, "1"] => SysQ::FieldY(num(i)?),
+                ["object_distance"] => SysQ::ObjDist,
+                ["telecentric"] => SysQ::Telecentric,
+                _ => return None,
+            };
+            (None, Item::Sys(q))
+        }
+        PickRow::Face(f) => {
+            let l = loc(&f.block)?;
+            (
+                Some(l.clone()),
+                Item::Face(Face {
+                    loc: l,
+                    surf: f.surface,
+                    field: f.field.clone(),
+                    idx: f.index,
+                }),
+            )
+        }
+        PickRow::Item(i) => {
+            if i.item == "t" {
+                if let Some(l) = c
+                    .all()
+                    .into_iter()
+                    .find(|l| c.get(l).is_some_and(|p| p.air_id == i.block))
+                {
+                    return Some((Some(l.clone()), Item::Air(l)));
+                }
+            }
+            let l = loc(&i.block)?;
+            let p: Vec<&str> = i.item.split('/').collect();
+            let it = match p.as_slice() {
+                ["on"] => Item::On(l.clone()),
+                ["config"] | ["source", "config"] => Item::Config(l.clone()),
+                ["decenter", k] if num(k)? < 2 => Item::Place(l.clone(), num(k)?),
+                ["tilt", k] if num(k)? < 3 => Item::Place(l.clone(), num(k)? + 2),
+                ["groups", g, "shift"] => Item::ZShift(l.clone(), num(g)?),
+                _ => return None,
+            };
+            (Some(l), it)
+        }
+    })
+}
+
+/// 組合せの行のピックアップ pk（持ち主 owner）を、v（組合せの書き出し）の状態 `pk.to` のピックアップに書く。書けたか
+fn to_state(c: &Combo, owner: Option<&Loc>, pk: &McPick, v: &mut Value) -> bool {
+    let row = |k: &str| item_of(owner, k).and_then(|it| item_row(c, &it));
+    let Some(to) = row(&pk.key) else { return false };
+    let src = if pk.row.is_empty() {
+        None
+    } else {
+        match row_item(owner, &pk.row).and_then(|it| item_row(c, &it)) {
+            Some(r) => Some(r),
+            None => return false,
+        }
+    };
+    let Some(st) = v["states"]
+        .as_array_mut()
+        .and_then(|a| a.iter_mut().find(|s| s["name"] == pk.to.as_str()))
+    else {
+        return false;
+    };
+    let sp = StatePick {
+        to,
+        from: pk.from.clone(),
+        src,
+        scale: pk.scale,
+        offset: pk.offset,
+    };
+    let Ok(x) = serde_json::to_value(sp) else {
+        return false;
+    };
+    match st["picks"].as_array_mut() {
+        Some(a) => a.push(x),
+        None => st["picks"] = Value::Array(vec![x]),
+    }
+    true
+}
+
+/// 組合せが持つ状態のピックアップのうち、組合せの行にできるものを行のピックアップにする
+fn from_states(c: &mut Combo) {
+    let all = std::mem::take(&mut c.state_picks);
+    for (st, picks) in all {
+        let mut rest = Vec::new();
+        for pk in picks {
+            let to = row_item_of(c, &pk.to);
+            let src = pk.src.as_ref().map(|r| row_item_of(c, r));
+            let (Some((owner, it)), Some(src)) = (to, src.unwrap_or(Some((None, Item::Path))))
+            else {
+                rest.push(pk);
+                continue;
+            };
+            // 元の行は先と同じ持ち主か組合せの行だけ（行の名前は持ち主の中で引く、[`row_item`]）。ほかの要素の行を
+            // 元にするものは組合せに残して状態に戻す
+            if pk.src.is_some() && src.0.is_some() && src.0 != owner {
+                rest.push(pk);
+                continue;
+            }
+            let row = match &pk.src {
+                Some(_) => key_of(&src.1).1,
+                None => String::new(),
+            };
+            let m = McPick {
+                key: key_of(&it).1,
+                to: st.clone(),
+                from: pk.from.clone(),
+                row,
+                scale: pk.scale,
+                offset: pk.offset,
+            };
+            match list_mut(c, &owner) {
+                Some(l) => l.push(m),
+                None => rest.push(pk),
+            }
+        }
+        if !rest.is_empty() {
+            c.state_picks.insert(st, rest);
         }
     }
 }

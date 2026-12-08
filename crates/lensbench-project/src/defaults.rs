@@ -24,6 +24,10 @@ pub(crate) fn one_f64() -> f64 {
     1.0
 }
 
+pub(crate) fn is_one(x: &f64) -> bool {
+    *x == 1.0 && !in_schema()
+}
+
 /// 既定の値なら書かない（`skip_serializing_if`。読むときの既定と同じ値は省く）
 pub(crate) fn is_default<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default() && !in_schema()
@@ -33,14 +37,14 @@ thread_local! {
     static SCHEMA: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// スキーマを作る間か。schemars は `skip_serializing_if` が既定の値で真になると `default` を書かないので、
-/// その間だけ省かない（スキーマには既定を載せる）
+/// 既定の値も書く間か。schemars は `skip_serializing_if` が既定の値で真になると `default` を書かないので、
+/// スキーマを作る間は省かない（スキーマには既定を載せる）。状態のピックアップが項目の値を読むときも
 fn in_schema() -> bool {
     SCHEMA.with(|c| c.get())
 }
 
-/// `f` の間、既定の値も省かない扱いにする（スキーマを作るとき）
-pub(crate) fn with_schema<R>(f: impl FnOnce() -> R) -> R {
+/// `f` の間、既定の値も省かない扱いにする（スキーマを作るとき、値を全部読むとき）
+pub(crate) fn writing_defaults<R>(f: impl FnOnce() -> R) -> R {
     struct Reset(bool);
     impl Drop for Reset {
         fn drop(&mut self) {

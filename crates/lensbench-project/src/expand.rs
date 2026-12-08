@@ -487,7 +487,13 @@ pub fn expand(p: &Project, env: &Env, o: &ExpandOpts) -> Result<Expansion, Expan
         o.cache,
         o.within,
     )? {
-        Walk::Done(x) => Ok(*x),
+        Walk::Done(x) => {
+            let mut x = *x;
+            if let Some(pp) = &p.pending_picks {
+                crate::state_picks::apply_face_picks(&mut x, pp, env, o)?;
+            }
+            Ok(x)
+        }
         _ => Err(lensbench_core::Error::from(
             "internal error: the BS path is short outside the path search",
         )

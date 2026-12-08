@@ -311,6 +311,12 @@ impl Combo {
         c.picks = list(rest, false, &mut c.groups)?;
         refs_unique(&c, &v)?;
         states(&mut c, &p)?;
+        c.state_picks = p
+            .states
+            .iter()
+            .filter(|s| !s.picks.is_empty())
+            .map(|s| (s.name.clone(), s.picks.clone()))
+            .collect();
         mechanics(&mut c, &v)?;
         // 作り直したプロジェクトが元と同じか
         let a = canon(&v)?;
