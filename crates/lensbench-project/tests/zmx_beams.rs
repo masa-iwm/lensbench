@@ -83,8 +83,8 @@ fn beam_path_configs_read_back_as_beams() {
               {"type": "lens", "id": "L", "source": {"surfaces": [
                 ROW,
                 {"radius": -80, "semi": 8}]}},
-              {"type": "air", "t": 20}, {"type": "mirror", "back": true, "semi": 12}],
-        "r": [{"type": "air", "t": 33}, {"type": "mirror", "back": true, "radius": -200, "semi": 12}],
+              {"type": "air", "t": 20}, {"type": "mirror", "back": true, "surface": { "semi": 12 } }],
+        "r": [{"type": "air", "t": 33}, {"type": "mirror", "back": true, "surface": { "radius": -200, "semi": 12 } }],
         "d": [{"type": "air", "t": 25}, {"type": "lens", "source": {"surfaces": [{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]}}, {"type": "air", "t": 50}]}] }"#
         .replace("ROW", &row);
     let p = Project::from_json(txt).unwrap();

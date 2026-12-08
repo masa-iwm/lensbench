@@ -2565,13 +2565,13 @@ this surface can't be written as a mirror in a lens	この面はレンズの中�
 a surface list can't have a mirror (use a mirror block)	面の並びにはミラーを書けません（ミラーのブロックで）
 a gap filled with a medium needs a surface before it	媒質で満たす間隔の前に面が要ります
 a gap filled with {m}: the medium before it is not air (the gap after a mirror or a glass)	{m} で満たす間隔: 前の媒質が空気ではありません（ミラーや硝材の後の間隔）
-a mirror written as row can't have radius, conic, semi, aperture or coat (write them in the row)	行で書いたミラーには radius・conic・semi・aperture・coat を書けません（行に書く）
-row of a mirror can't have stop, object, image, thickness or medium	ミラーの row には stop・object・image・厚み・媒質を書けません
-row of a mirror needs a reflecting action	ミラーの row には反射の働きが要ります
-row of a mirror can't be a coordinate break (use tilt of the block)	ミラーの row は座標ブレークにできません（ブロックの tilt で）
-a mirror can't have both tilt of the block and tilts or decenters in the row	ミラーにはブロックの tilt と row のチルト・偏心を一緒に書けません
+the surface of a mirror can't have stop, object, image, t or medium	ミラーの surface には stop・object・image・t・medium を書けません
+the surface of a mirror needs a reflecting action	ミラーの surface には反射の働きが要ります
+the surface of a mirror can't be a coordinate break (use fold or tilt of the block)	ミラーの surface は座標ブレークにできません（ブロックの fold か tilt で）
+a folded or tilted mirror can't have before or after on its surface	折り曲げる・傾けたミラーの surface には before・after を書けません
+a mirror that goes back has no fold (tilt the mirror with tilt)	往路を戻るミラーには fold を書けません（ミラーを傾けるのは tilt）
 surfaces with tilts or decenters (before, after) are not supported in a surface list on the return path	復路の面の並びでは、前後にチルト・偏心のある面（before・after）は使えません
-this surface can't be written as a mirror row	この面はミラーの行で書けません
+this surface can't be written as the surface of a mirror	この面はミラーの surface に書けません
 image: stop, object, t, medium and coordinate_break can't be written	image には stop・object・t・medium・coordinate_break を書けません
 object: stop, image, t, coordinate_break, before and after can't be written	object には stop・image・t・coordinate_break・before・after を書けません
 the user-defined surface model {model} can't be flipped in {h} (it has no flip)	ユーザー定義の面のモデル {model} は {h} について反転できません（flip がありません）

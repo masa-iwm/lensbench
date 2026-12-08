@@ -120,7 +120,7 @@ fn out_of_range_is_fixed_with_a_warning() {
 #[test]
 fn after_a_mirror_the_offset_flips() {
     let (s, warn) = project(
-        r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 30}, {"type": "mirror", "tilt": [0, 0]}, {"type": "air", "t": 2},
+        r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 30}, {"type": "mirror" }, {"type": "air", "t": 2},
            {"type": "zmx", "path": "t.zmx", "from": 3, "to": 7}]"#,
     );
     assert_eq!(warn.len(), 4, "{warn:?}");
@@ -159,7 +159,7 @@ fn broken_relation_is_fixed() {
 #[test]
 fn after_a_tilted_return_mirror() {
     let (s, warn) = project(
-        r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 10}, {"type": "mirror", "back": true, "tilt": [0.5, -0.3]},
+        r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 10}, {"type": "mirror", "back": true, "tilt": [0.5, -0.3, 0] },
            {"type": "air", "t": 2}, {"type": "zmx", "path": "t.zmx", "from": 3, "to": 7}]"#,
     );
     assert_eq!(warn.len(), 4, "{warn:?}");
@@ -226,7 +226,7 @@ SURF 2\n  TYPE STANDARD\n  CURV -0.01\n  CONI 0.4\n  PKUP 1 0.1 2\n  DISZ 20\n\
 SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
     std::fs::write(dir().join("xc.zmx"), Z).unwrap();
     let (s, warn) = project(
-        r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 30}, {"type": "mirror", "tilt": [0, 0]}, {"type": "air", "t": 2},
+        r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 30}, {"type": "mirror" }, {"type": "air", "t": 2},
            {"type": "zmx", "path": "xc.zmx", "from": 1, "to": 2, "stop": false}]"#,
     );
     let k = s

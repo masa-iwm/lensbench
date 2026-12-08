@@ -50,11 +50,13 @@
     },
     {
       "type": "mirror",
-      "tilt": [
+      "surface": {
+        "semi": 10
+      },
+      "fold": [
         45,
         0
-      ],
-      "semi": 10
+      ]
     },
     {
       "type": "air",

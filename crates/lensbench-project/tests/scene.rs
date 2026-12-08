@@ -210,7 +210,7 @@ fn a_double_pass_keeps_one_lens() {
     let p = project(
         &format!(
             r#"[{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {LENS}, {{"type": "air", "t": 20}},
-            {{"type": "mirror", "back": true, "semi": 10}}]"#
+            {{"type": "mirror", "back": true, "surface": {{ "semi": 10 }} }}]"#
         ),
         "",
     );

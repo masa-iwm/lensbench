@@ -77,8 +77,10 @@
      "type": "mirror",
      "id": "M_TEST",
      "back": true,
-     "coat": "I.s=0,p=0",
-     "semi": 15
+     "surface": {
+      "semi": 15,
+      "coating": "I.s=0,p=0"
+     }
     }
    ],
    "r": [
@@ -90,8 +92,10 @@
      "type": "mirror",
      "id": "M_REF",
      "back": true,
-     "coat": "I.s=0,p=0",
-     "semi": 15
+     "surface": {
+      "semi": 15,
+      "coating": "I.s=0,p=0"
+     }
     }
    ],
    "d": [

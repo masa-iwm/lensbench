@@ -79,3 +79,43 @@ fn project_v1_surfaces_take_the_new_spelling() {
     lensbench_project::Project::from_json(&v.to_string()).unwrap();
     assert!(!upgrade(&mut v).unwrap());
 }
+
+/// 前の鏡の書き方（radius・semi・coat・row、2 つの tilt）は面 surface・fold・置き方の tilt に。状態の set の鏡も。
+/// 版 2 のファイルでも直し、2 度目は変えない
+#[test]
+fn mirrors_take_surface_and_fold() {
+    let mut v = json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.5875618}],
+        "aperture": {"type": "epd", "value": 6},
+        "blocks": [
+            {"type": "stop"},
+            {"type": "air", "t": 5},
+            {"type": "mirror", "id": "M1", "radius": -80, "semi": 10, "coat": "AL", "tilt": [45, 0]},
+            {"type": "air", "t": 5},
+            {"type": "mirror", "id": "M2", "back": true, "tilt": [0.5, 0], "row": {"c": 0.01, "action": "reflect"}}
+        ],
+        "states": [{"name": "a", "set": {"M1": {"tilt": [30, 0]}, "M2": {"tilt": [0, 0.2]}}},
+                   {"name": "b", "set": {"M1": {"semi": 12}}}]
+    });
+    assert!(upgrade(&mut v).unwrap());
+    let b = &v["blocks"];
+    assert_eq!(
+        b[2]["surface"],
+        json!({"radius": -80, "semi": 10, "coating": "AL"})
+    );
+    assert_eq!(b[2]["fold"], json!([45, 0]));
+    assert!(b[2].get("tilt").is_none() && b[2].get("radius").is_none());
+    assert_eq!(b[4]["surface"], json!({"c": 0.01, "action": "reflect"}));
+    assert_eq!(b[4]["tilt"], json!([0.5, 0, 0]));
+    let st = &v["states"];
+    assert_eq!(st[0]["set"]["M1"], json!({"fold": [30, 0]}));
+    assert_eq!(st[0]["set"]["M2"], json!({"tilt": [0, 0.2, 0]}));
+    // 状態の面の値は元の面に重ねる（状態の set は鍵ごとに置き換える）
+    assert_eq!(
+        st[1]["set"]["M1"],
+        json!({"surface": {"radius": -80, "semi": 12, "coating": "AL"}})
+    );
+    lensbench_project::Project::from_json(&v.to_string()).unwrap();
+    assert!(!upgrade(&mut v).unwrap());
+}

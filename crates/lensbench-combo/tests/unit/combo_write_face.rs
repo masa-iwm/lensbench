@@ -183,7 +183,7 @@ fn same_system_as_override() {
 fn row_mirror_takes_overrides() {
     let mut m = Pick::new(ElemKind::Mirror);
     m.block =
-        lensbench_combo::combo::raw::read_block(&json!({ "type": "mirror", "row": { "semi": 6,
+        lensbench_combo::combo::raw::read_block(&json!({"type": "mirror", "surface": { "semi": 6,
         "action": "reflect", "c": 0.01, "shape": "irregular", "irregular": { "zs": 0.001 } } }))
         .unwrap();
     for (key, v) in [("r", json!(80.0)), ("k", json!(-0.5)), ("semi", json!(7.0))] {
@@ -192,7 +192,7 @@ fn row_mirror_takes_overrides() {
         assert_eq!(a.edits.len(), 1, "{key}");
         assert_eq!(a.mirror(), m.mirror(), "{key}");
         assert_eq!(a.mirror_semi(), m.mirror_semi(), "{key}");
-        assert!(a.block("M")["row"].is_object(), "{key}");
+        assert!(a.block("M")["surface"]["irregular"].is_object(), "{key}");
         // 上書きは展開した系の鏡に効く
         let c = Combo {
             picks: vec![a],

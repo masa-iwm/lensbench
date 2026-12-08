@@ -50,12 +50,14 @@
   },
   {
    "type": "mirror",
-   "radius": -400,
-   "tilt": [
+   "surface": {
+    "radius": -400,
+    "semi": 12
+   },
+   "fold": [
     8,
     0
-   ],
-   "semi": 12
+   ]
   },
   {
    "type": "air",

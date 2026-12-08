@@ -342,7 +342,7 @@ fn json_catalog_coat() {
     lensbench_core::vfs::write(
         dir.join("c.json"),
         r#"{"items": {
-            "M": {"blocks": [{"type": "mirror", "semi": 5, "coat": "HR"}]},
+            "M": {"blocks": [{"type": "mirror", "surface": { "semi": 5, "coating": "HR" } }]},
             "B": {"blocks": [{"type": "splitter", "id": "BS", "size": 10, "glass": "N-BK7", "coat": "BS3", "ar": "AR2"}]}
         }}"#,
     )

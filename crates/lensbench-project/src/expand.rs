@@ -36,13 +36,6 @@ pub(crate) fn zmx_group_spans(
     Ok(out)
 }
 
-pub(crate) fn curv(r: Option<f64>) -> f64 {
-    match r {
-        Some(r) if r != 0.0 && r.is_finite() => 1.0 / r,
-        _ => 0.0,
-    }
-}
-
 /// 面の開口（JSON）を面の開口に。浮動の開口は半径 semi
 pub(crate) fn surf_ap(ap: Option<SurfAperture>, semi: f64) -> Aperture {
     match ap {

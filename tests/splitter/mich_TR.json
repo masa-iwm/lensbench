@@ -63,11 +63,14 @@
         {
           "type": "mirror",
           "back": true,
+          "surface": {
+            "semi": 12
+          },
           "tilt": [
             0.3,
+            0,
             0
-          ],
-          "semi": 12
+          ]
         }
       ],
       "r": [
@@ -78,7 +81,9 @@
         {
           "type": "mirror",
           "back": true,
-          "semi": 12
+          "surface": {
+            "semi": 12
+          }
         }
       ],
       "d": [

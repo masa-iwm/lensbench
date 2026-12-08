@@ -978,8 +978,10 @@ impl Combo {
                 }
                 if let Some(pl) = p.state_place.get(n).filter(|_| p.has_state_place()) {
                     let e = set.entry(id.clone()).or_insert_with(|| json!({}));
-                    if p.kind == ElemKind::Mirror {
-                        e["tilt"] = json!([pl.tilt[0], pl.tilt[1]]);
+                    if p.kind == ElemKind::Mirror && p.mirror().back {
+                        e["tilt"] = json!([pl.tilt[0], pl.tilt[1], 0.0]);
+                    } else if p.kind == ElemKind::Mirror {
+                        e["fold"] = json!([pl.tilt[0], pl.tilt[1]]);
                     } else {
                         e["decenter"] = json!(pl.decenter);
                         e["tilt"] = json!(pl.tilt);

@@ -69,7 +69,7 @@ fn edits_apply_to_both_passes() {
               {"type": "lens", "id": "L1", "source": {"surfaces": [
                 { "radius": 50, "t": 4, "medium": "N-BK7", "semi": 10 }, { "radius": -30, "t": 2, "medium": "F2", "semi": 9 },
                 {"radius": -80, "semi": 8}]}},
-              {"type": "air", "t": 10}, {"type": "mirror", "id": "M1", "back": true, "semi": 12}, {"type": "air", "t": 20}] }"#;
+              {"type": "air", "t": 10}, {"type": "mirror", "id": "M1", "back": true, "surface": { "semi": 12 } }, {"type": "air", "t": 20}] }"#;
         crate::put(t, "surface_edits", &[("L1", edits)])
     };
     let run = |edits: &str| {
@@ -247,7 +247,7 @@ fn edits_after_a_mirror_use_the_block_sign() {
             r#"{{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}],
             "aperture": {{"type": "epd", "value": 5}},
             "blocks": [{{"type": "stop", "semi": 2.5}}, {{"type": "air", "t": 20}},
-              {{"type": "mirror", "id": "M", "tilt": [45, 0], "semi": 10}}, {{"type": "air", "t": 20}},
+              {{"type": "mirror", "id": "M", "fold": [45, 0], "surface": {{ "semi": 10 }} }}, {{"type": "air", "t": 20}},
               {{"type": "lens", "id": "L1", "source": {{"surfaces": [
                 {{ {front}, "medium": "N-BK7", "semi": 10 }}, {{"radius": -50, "semi": 10}}]}}}},
               {{"type": "air", "t": 30}}] }}"#

@@ -11,6 +11,8 @@ impl Block {
             | Block::Zmx { place, .. }
             | Block::User { place, .. }
             | Block::Splitter { place, .. }
+            | Block::Stop { place, .. }
+            | Block::Mirror { place, .. }
             | Block::Group { place, .. } => Some(place),
             _ => None,
         }
@@ -23,6 +25,8 @@ impl Block {
             | Block::Zmx { place, .. }
             | Block::User { place, .. }
             | Block::Splitter { place, .. }
+            | Block::Stop { place, .. }
+            | Block::Mirror { place, .. }
             | Block::Group { place, .. } => Some(place),
             _ => None,
         }

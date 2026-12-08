@@ -418,94 +418,31 @@
               ],
               "description": "絞りの面の開口（面の `aperture` と同じ形。省略なら開口なし: 絞りの径は semi だけで、絞りの外へ打った光線は切らない）"
             },
-            "id": {
-              "default": "",
-              "type": "string"
-            },
-            "semi": {
-              "default": 0.0,
-              "format": "double",
-              "type": "number"
-            },
-            "surface_edits": {
-              "description": "面の値の上書き",
-              "items": {
-                "$ref": "#/$defs/SurfaceEdit"
-              },
-              "type": "array"
-            },
-            "surface_ops": {
-              "description": "面の絞り・ソルブ・ピックアップ。serve の `edit` の `set_stop`・`add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はほかのブロックの面 `{\"block\": id, \"surface\": i}` か系の面の番号・名前。\n往復するブロックは往路の面を指す",
-              "items": {
-                "$ref": "#/$defs/SurfaceOp"
-              },
-              "type": "array"
-            },
-            "type": {
-              "const": "stop",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "ブロックの面の上書き・絞り・ソルブ・ピックアップ（GUI の面の表で変えたもの）。ブロックと .zmx の取り込みの群が持ち、\n展開の最後に当てる（上書きの後に操作）。状態で外したブロックのものは当てない",
-          "properties": {
-            "aperture": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/SurfAperture"
-                },
-                {
-                  "type": "null"
-                }
+            "decenter": {
+              "default": [
+                0.0,
+                0.0
               ],
-              "description": "鏡の開口（省略なら半径 semi の円。四角い鏡は rect）"
-            },
-            "back": {
-              "default": false,
-              "description": "往路を戻る: 同じ並び（群）で鏡より前のブロックを、逆の順・逆の向きにたどる",
-              "type": "boolean"
-            },
-            "coat": {
-              "default": "",
-              "type": "string"
-            },
-            "conic": {
-              "default": 0.0,
-              "format": "double",
-              "type": "number"
+              "description": "偏心 [mm]",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
             },
             "id": {
               "default": "",
               "type": "string"
+            },
+            "off": {
+              "$ref": "#/$defs/OffMode",
+              "default": "collapse"
             },
             "on": {
               "default": true,
               "type": "boolean"
-            },
-            "radius": {
-              "default": null,
-              "description": "曲率半径（省略・0 なら平面）",
-              "format": "double",
-              "type": [
-                "number",
-                "null"
-              ]
-            },
-            "row": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/SurfSpec"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "radius・conic で書けない鏡（Zernike・Grid Sag など）を、面（[`SurfSpec`]）で書く。\n働きは鏡（reflect、または mirror の付く働き）。書くときは radius・conic・semi・aperture・coat を書かない\n（行に書く）。厚さ・媒質・絞りの印は書かない（間隔は後の空気、絞りはブロックの set_stop で）"
             },
             "semi": {
               "default": 0.0,
@@ -529,15 +466,123 @@
             "tilt": {
               "default": [
                 0.0,
+                0.0,
                 0.0
               ],
-              "description": "傾き x・y [deg]。折り曲げでは鏡の前後で同じ角だけ傾ける（光軸が折れる。後ろは回す順を逆にして、2 軸でも後の軸が反射した光軸に乗る）。\n`back`（往路を戻る）では鏡だけを傾け、座標は元の軸に戻す（復路の光線が傾きの 2 倍の角で戻る）",
+              "description": "傾き x・y・z [deg]（前面の頂点のまわり、x → y → z の順）",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "type": {
+              "const": "stop",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "鏡。面は `surface`（[`SurfSpec`]。働きを書かなければ反射、厚さ・媒質は書けない）",
+          "properties": {
+            "back": {
+              "default": false,
+              "description": "往路を戻る: 同じ並び（群）で鏡より前のブロックを、逆の順・逆の向きにたどる",
+              "type": "boolean"
+            },
+            "decenter": {
+              "default": [
+                0.0,
+                0.0
+              ],
+              "description": "偏心 [mm]",
               "items": {
                 "format": "double",
                 "type": "number"
               },
               "maxItems": 2,
               "minItems": 2,
+              "type": "array"
+            },
+            "fold": {
+              "default": [
+                0.0,
+                0.0
+              ],
+              "description": "折り曲げの角 x・y [deg]。鏡の前後で同じ角だけ回し、光軸が反射した向きに従う（後ろは回す順を逆にして、\n2 軸でも後の軸が反射した光軸に乗る）。`back` では書けない（鏡の傾きは置き方の `tilt`）",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "id": {
+              "default": "",
+              "type": "string"
+            },
+            "off": {
+              "$ref": "#/$defs/OffMode",
+              "default": "collapse"
+            },
+            "on": {
+              "default": true,
+              "type": "boolean"
+            },
+            "surface": {
+              "$ref": "#/$defs/SurfSpec",
+              "default": {
+                "asph": [],
+                "chip": 0.0,
+                "conic": 0.0,
+                "disp": 0.0,
+                "dn": 0.0,
+                "dnd": 0.0,
+                "dvd": 0.0,
+                "ignore": false,
+                "image": false,
+                "object": false,
+                "shape": "standard",
+                "stop": false,
+                "t": 0.0,
+                "tce": 0.0
+              },
+              "description": "鏡の面（曲率・形・半直径・開口・膜など）"
+            },
+            "surface_edits": {
+              "description": "面の値の上書き",
+              "items": {
+                "$ref": "#/$defs/SurfaceEdit"
+              },
+              "type": "array"
+            },
+            "surface_ops": {
+              "description": "面の絞り・ソルブ・ピックアップ。serve の `edit` の `set_stop`・`add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はほかのブロックの面 `{\"block\": id, \"surface\": i}` か系の面の番号・名前。\n往復するブロックは往路の面を指す",
+              "items": {
+                "$ref": "#/$defs/SurfaceOp"
+              },
+              "type": "array"
+            },
+            "tilt": {
+              "default": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "description": "傾き x・y・z [deg]（前面の頂点のまわり、x → y → z の順）",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
               "type": "array"
             },
             "type": {

@@ -386,11 +386,11 @@ pub fn lens_mirror_spec(f: &Surface) -> lensbench_core::Result<SurfSpec> {
     Ok(SurfSpec::from_row(&r, CurvWord::C))
 }
 
-/// 鏡の面を、鏡のブロックの行（[`Block::Mirror`] の row）に。厚さ・絞りの印は書かない。面の前後の傾き偏心
-/// （before・after）は行に書く。座標ブレーク・ゴーストの反射は書けない
-pub fn mirror_row(f: &Surface) -> lensbench_core::Result<SurfSpec> {
+/// 鏡の面を、鏡のブロックの面（[`Block::Mirror`] の surface）に。厚さ・絞りの印は書かない。面の前後の傾き偏心
+/// （before・after）は面に書く。座標ブレーク・ゴーストの反射は書けない
+pub fn mirror_surface(f: &Surface) -> lensbench_core::Result<SurfSpec> {
     if !f.is_mirror() || f.reflect.is_some() || f.typ() == SurfType::CoordBrk {
-        return Err("this surface can't be written as a mirror row".into());
+        return Err("this surface can't be written as the surface of a mirror".into());
     }
     let mut r = crate::sysfile_v2::write::surface_row(f, false)?;
     r.stop = false;

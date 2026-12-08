@@ -439,8 +439,8 @@ fn a_group_with_two_mirrors_cannot_move() {
         expand(&parse(&format!(
                 r#""blocks": [{{"type": "stop"}}, {{"type": "air", "t": 10}},
                     {{"type": "group", "shift": {sh}, "blocks": [
-                        {{"type": "mirror", "tilt": [15, 0]}}, {{"type": "air", "t": 20}},
-                        {{"type": "mirror", "tilt": [15, 0]}}]}},
+                        {{"type": "mirror", "fold": [15, 0] }}, {{"type": "air", "t": 20}},
+                        {{"type": "mirror", "fold": [15, 0] }}]}},
                     {{"type": "air", "t": 20}},
                     {{"type": "lens", "source": {{"surfaces": [{{ "radius": 40, "t": 4, "medium": "N-BK7" }}, {{"radius": -60}}]}}}},
                     {{"type": "air", "t": 30}}]"#
@@ -514,9 +514,9 @@ fn afocal_and_telecentric_settings() {
 #[test]
 fn states_change_values_that_are_left_out_when_default() {
     let p = parse(
-        r#""blocks": [{"type": "air", "t": 10}, {"type": "mirror", "id": "M1", "semi": 5}, {"type": "air", "t": 10}],
+        r#""blocks": [{"type": "air", "t": 10}, {"type": "mirror", "id": "M1", "surface": { "semi": 5 } }, {"type": "air", "t": 10}],
         "states": [
-          {"name": "rect", "set": {"M1": {"aperture": {"type": "rect", "hx": 4, "hy": 3}}},
+          {"name": "rect", "set": {"M1": {"surface": {"semi": 5, "aperture": {"type": "rect", "hx": 4, "hy": 3}}}},
            "project": {"coatings": {"ND1": {"type": "nd", "od": 1, "absorptive": true}}}},
           {"name": "bad", "set": {"M1": {"nope": 1}}},
           {"name": "bad_root", "project": {"nope": 1}}
@@ -900,7 +900,7 @@ fn last_thickness_goes_to_the_air_as_an_increment() {
         ),
         // 折り曲げの鏡の後（厚さは負）
         (
-            r#"[{"type": "stop"}, {"type": "air", "t": 5}, {"type": "mirror", "tilt": [5, 0], "semi": 20}, {"type": "air", "t": 20},
+            r#"[{"type": "stop"}, {"type": "air", "t": 5}, {"type": "mirror", "fold": [5, 0], "surface": { "semi": 20 } }, {"type": "air", "t": 20},
               {"type": "lens", "id": "L", "source": {"surfaces": [{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]}},
               {"type": "air", "t": 30}]"#,
             "L",

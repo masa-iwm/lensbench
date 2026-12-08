@@ -788,7 +788,7 @@ fn solids_are_named_after_project_elements() {
         {"type": "lens", "id": "front", "source": {"surfaces": [{ "radius": 30, "t": 3, "medium": "N-BK7", "semi": 6 }, {"radius": -30, "semi": 6}]}},
         {"type": "air", "t": 5},
         {"type": "lens", "source": {"surfaces": [{ "radius": 40, "t": 3, "medium": "N-BK7", "semi": 6 }, {"radius": 0, "semi": 6}]}},
-        {"type": "air", "t": 20}, {"type": "mirror", "id": "fold", "semi": 8}, {"type": "air", "t": 10}]}"#;
+        {"type": "air", "t": 20}, {"type": "mirror", "id": "fold", "surface": { "semi": 8 } }, {"type": "air", "t": 10}]}"#;
     let q = lensbench_project::Project::from_json(txt).unwrap();
     let env = lensbench_project::Env::in_dir(
         std::path::Path::new(ROOT),
@@ -835,7 +835,12 @@ fn simple_polygon(pts: &[V3]) -> bool {
 fn unfolded_return_lens_keeps_its_shape() {
     // P4 は球面の鏡、その鏡を傾けた平面鏡にしたもの（P12 と同じ形、P12 はカタログの玉なのでここでは組めない）、
     // 折り曲げの鏡の後ろに玉がある P3
-    let tilted = |t: String| t.replace("\"radius\": -80,", "\"tilt\": [0.5, -0.3],");
+    let tilted = |t: String| {
+        t.replace("\"radius\": -80,", "").replace(
+            "\"back\": true,",
+            "\"back\": true, \"tilt\": [0.5, -0.3, 0],",
+        )
+    };
     let systems = [
         ("P4_double_pass", project("P4_double_pass")),
         ("P4 tilted flat", project_with("P4_double_pass", tilted)),

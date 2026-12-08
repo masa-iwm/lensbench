@@ -46,7 +46,7 @@ const CASES: [Case; 8] = [
             (
                 format!(
                     r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 20}}, {l},
-                      {{"type": "air", "t": 30}}, {{"type": "mirror", "radius": -80, "back": true, "semi": 10}}]}}"#
+                      {{"type": "air", "t": 30}}, {{"type": "mirror", "back": true, "surface": {{ "radius": -80, "semi": 10 }} }}]}}"#
                 ),
                 None,
             )
@@ -419,7 +419,7 @@ fn air_and_stop_blocks_are_parameters_by_id() {
             r#"{{ {HEAD} "blocks": [{{"type": "stop", "id": "S", "semi": 2}}, {{"type": "air", "t": 20}},
               {{"type": "lens", "id": "L", "decenter": [0.2, -0.1], "tilt": [1.5, -0.7, 3], "source": {{"surfaces": [
                 {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}},
-              {{"type": "air", "id": "A", "t": {gap}}}, {{"type": "mirror", "radius": -80, "back": true, "semi": 10}}]}}"#
+              {{"type": "air", "id": "A", "t": {gap}}}, {{"type": "mirror", "back": true, "surface": {{ "radius": -80, "semi": 10 }} }}]}}"#
         );
         expand(
             &Project::from_json(&txt).unwrap(),
@@ -455,7 +455,7 @@ fn a_mirror_block_is_a_parameter_by_id() {
             r#"{{ {HEAD} "blocks": [{{"type": "stop", "id": "S", "semi": 2}}, {{"type": "air", "t": 20}},
               {{"type": "lens", "id": "L", "source": {{"surfaces": [
                 {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}},
-              {{"type": "air", "id": "A", "t": 30}}, {{"type": "mirror", "id": "M", "radius": {r}, "back": true, "semi": 10}}]}}"#
+              {{"type": "air", "id": "A", "t": 30}}, {{"type": "mirror", "id": "M", "back": true, "surface": {{ "radius": {r}, "semi": 10 }} }}]}}"#
         );
         expand(
             &Project::from_json(&txt).unwrap(),
@@ -498,7 +498,7 @@ fn a_mirror_in_a_bs_arm_is_a_parameter_by_id() {
         let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
         v["blocks"][2]["t"] = serde_json::json!([
             {"type": "air", "id": "G", "t": 10},
-            {"type": "mirror", "id": "M", "radius": r, "back": true, "semi": 12}
+            {"type": "mirror", "id": "M", "back": true, "surface": { "radius": r, "semi": 12 } }
         ]);
         let o = ExpandOpts {
             path: Some("TT"),

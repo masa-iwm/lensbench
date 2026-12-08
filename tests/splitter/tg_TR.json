@@ -84,8 +84,10 @@
     {
       "type": "mirror",
       "back": true,
-      "radius": -60,
-      "semi": 12
+      "surface": {
+        "radius": -60,
+        "semi": 12
+      }
     },
     {
       "type": "air",

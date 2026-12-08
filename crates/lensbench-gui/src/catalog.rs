@@ -2077,9 +2077,9 @@ mod tests {
             .find(|x| x["type"] == "mirror")
             .unwrap()
             .clone();
-        assert_eq!(m["radius"], -200.0);
-        assert_eq!(m["conic"], -1.0);
-        assert_eq!(m["semi"], 12.7);
+        assert_eq!(m["surface"]["radius"], -200.0);
+        assert_eq!(m["surface"]["conic"], -1.0);
+        assert_eq!(m["surface"]["semi"], 12.7);
     }
 
     #[test]
@@ -2361,7 +2361,7 @@ mod tests {
         r.mirror = Some((0.0, 0.0));
         r.coat = "HR".into();
         let p = pick_from(&r);
-        assert_eq!(p.block("M1")["coat"], "HR");
+        assert_eq!(p.block("M1")["surface"]["coating"], "HR");
         r.kind = RowKind::Splitter;
         r.coat = "BS3".into();
         r.splitter = Some(json!({ "form": "cube", "size": 10.0, "glass": "N-SF11", "ar": "AR2" }));

@@ -1105,7 +1105,20 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                             return Err(format!("state {n} {id} drops surface edits"));
                         }
                     }
-                    "decenter" | "tilt" => {
+                    // 鏡の傾きの欄は、折り曲げる鏡は fold、往路を戻る鏡は置き方の tilt（ほかの置き方はブロックの値のまま）
+                    "fold" | "tilt"
+                        if q.kind == ElemKind::Mirror && (k == "fold") != q.mirror().back =>
+                    {
+                        let t: [f64; 3] = arr(x);
+                        q.state_place.insert(
+                            n.clone(),
+                            crate::combo::StatePlace {
+                                decenter: [0.0; 2],
+                                tilt: [t[0], t[1], 0.0],
+                            },
+                        );
+                    }
+                    "decenter" | "tilt" if q.kind != ElemKind::Mirror => {
                         let (dc, tl) = (q.decenter(), q.tilt());
                         let e =
                             q.state_place

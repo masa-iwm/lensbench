@@ -39,11 +39,13 @@
     {
      "type": "mirror",
      "id": "M1",
-     "tilt": [
+     "surface": {
+      "semi": 15
+     },
+     "fold": [
       45,
       0
-     ],
-     "semi": 15
+     ]
     },
     {
      "type": "air",
@@ -96,11 +98,13 @@
     {
      "type": "mirror",
      "id": "M2",
-     "tilt": [
+     "surface": {
+      "semi": 15
+     },
+     "fold": [
       -45,
       0
-     ],
-     "semi": 15
+     ]
     },
     {
      "type": "air",

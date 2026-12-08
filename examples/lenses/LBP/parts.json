@@ -129,7 +129,9 @@
       "blocks": [
         {
           "type": "mirror",
-          "semi": 12.7
+          "surface": {
+            "semi": 12.7
+          }
         }
       ],
       "kind": "mirror",
@@ -154,8 +156,10 @@
       "blocks": [
         {
           "type": "mirror",
-          "radius": -200.0,
-          "semi": 12.7
+          "surface": {
+            "radius": -200.0,
+            "semi": 12.7
+          }
         }
       ],
       "kind": "mirror",
@@ -337,8 +341,7 @@
                 "waveplate": {
                   "retardance": 0.25,
                   "wavelength_um": 0.633,
-                  "axis_deg": 45.0,
-                  "transmittance": 1.0
+                  "axis_deg": 45.0
                 }
               },
               "semi": 12.7

@@ -1339,7 +1339,7 @@ fn kind_fields(
             }
         }
         ElemKind::Mirror => {
-            let row = p.mirror_row().is_some();
+            let row = p.mirror_shaped().is_some();
             let mut m = p.mirror();
             if row {
                 ui.label(tr("Shape, semi-diameter and coating as a system file row"));

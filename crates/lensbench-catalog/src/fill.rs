@@ -666,7 +666,7 @@ pub fn complete(
         v
     };
     let block = if it.kind == Some(ItemKind::Mirror) {
-        surf(json!({ "type": "mirror", "semi": semi }))
+        json!({"type": "mirror", "surface": surf(json!({ "semi": semi })) })
     } else {
         let t = t.ok_or("no thickness (thickness)")?;
         let (glass, cat, sub) = material_glass(&material);

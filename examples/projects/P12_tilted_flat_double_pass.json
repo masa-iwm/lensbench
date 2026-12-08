@@ -60,10 +60,13 @@
   {
    "type": "mirror",
    "back": true,
-   "semi": 12,
+   "surface": {
+    "semi": 12
+   },
    "tilt": [
     0.5,
-    -0.3
+    -0.3,
+    0
    ]
   }
  ],

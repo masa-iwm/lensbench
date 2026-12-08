@@ -51,8 +51,8 @@ impl Row {
             | Block::Surfaces { place, .. }
             | Block::Zmx { place, .. }
             | Block::User { place, .. }
-            | Block::Splitter { place, .. } => place.on,
-            Block::Mirror { on, .. } => *on,
+            | Block::Splitter { place, .. }
+            | Block::Mirror { place, .. } => place.on,
             _ => true,
         }
     }

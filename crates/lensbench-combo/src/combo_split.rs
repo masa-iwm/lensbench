@@ -347,13 +347,14 @@ fn mirror_block(a: &lensbench_core::surface::Surface, id: &str) -> Option<Value>
         && a.before.is_none()
         && a.after == lensbench_core::surface::After::None;
     if plain {
-        return Some(
-            json!({ "type": "mirror", "id": id, "radius": radius_of(a.c),
-            "conic": a.k, "semi": a.semi }),
-        );
+        let mut f = json!({ "radius": radius_of(a.c), "conic": a.k });
+        if a.semi != 0.0 {
+            f["semi"] = json!(a.semi);
+        }
+        return Some(json!({"type": "mirror", "id": id, "surface": f }));
     }
-    let r = lensbench_project::mirror_row(a).ok()?;
-    Some(json!({ "type": "mirror", "id": id, "row": r }))
+    let r = lensbench_project::mirror_surface(a).ok()?;
+    Some(json!({"type": "mirror", "id": id, "surface": r }))
 }
 
 /// 分けたプロジェクトと、系の面とブロックの対応
@@ -869,8 +870,9 @@ fn fold_double_pass(
     }
     let mut m = blocks[bm].clone();
     m["back"] = json!(true);
-    if let Some(t) = tilt {
-        m["tilt"] = json!(t);
+    // 往路を戻る鏡の傾きは鏡だけの傾き（置き方の tilt）
+    if let Some([tx, ty]) = tilt {
+        m["tilt"] = json!([tx, ty, 0.0]);
     }
     let mid = m["id"].as_str()?.to_string();
     let mut out: Vec<Value> = blocks[..bf].to_vec();

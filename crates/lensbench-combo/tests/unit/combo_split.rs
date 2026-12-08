@@ -66,7 +66,7 @@ mod tests {
                 .filter(|p| p.kind == ElemKind::Mirror)
                 .collect();
             assert_eq!(m.len(), 1, "{d}");
-            assert!(m[0].mirror_row().is_some(), "{d}");
+            assert!(m[0].mirror_shaped().is_some(), "{d}");
             // 書き出したブロックは行の鏡（半径・半直径の欄は書かない）
             let b = m[0].block("M1");
             assert!(

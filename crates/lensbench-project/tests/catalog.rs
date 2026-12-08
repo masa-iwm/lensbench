@@ -168,7 +168,7 @@ fn a_saved_lens_in_a_double_pass() {
     let mk = |b: &str| {
         let txt = format!(
             r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 5}}, {{"type": "air", "t": 20}}, {b},
-                {{"type": "air", "t": 30}}, {{"type": "mirror", "radius": -80, "back": true}}] }}"#
+                {{"type": "air", "t": 30}}, {{"type": "mirror", "back": true, "surface": {{ "radius": -80 }} }}] }}"#
         );
         expand(
             &Project::from_json(&txt).unwrap(),
@@ -181,7 +181,7 @@ fn a_saved_lens_in_a_double_pass() {
     let txt = format!(r#"{{"type": "group", "blocks": [{lens}]}}"#);
     let mut p: serde_json::Value = serde_json::from_str(&format!(
         r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 5}}, {{"type": "air", "t": 20}}, {txt},
-            {{"type": "air", "t": 30}}, {{"type": "mirror", "radius": -80, "back": true}}] }}"#
+            {{"type": "air", "t": 30}}, {{"type": "mirror", "back": true, "surface": {{ "radius": -80 }} }}] }}"#
     ))
     .unwrap();
     p["glass_catalogs"] = serde_json::json!(["SCHOTT"]);

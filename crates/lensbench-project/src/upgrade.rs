@@ -44,9 +44,13 @@ pub fn upgrade(v: &mut Value) -> Result<bool, String> {
         return Err(format!("format {format} is not a project or system file"));
     }
     if ver.is_some_and(|n| n >= 2) {
-        return Ok(false);
+        // 版 2 の途中の書き方（面の上書きの fields、鏡の radius・tilt など）を書いたファイルも直す
+        let st = states_v1(v)?;
+        return Ok(late(v)? | st);
     }
     walk(v)?;
+    states_v1(v)?;
+    late(v)?;
     // ユーザーカタログ（items のある JSON）には形式の印を付けない
     if let Value::Object(o) = v {
         if !o.contains_key("items") {
@@ -92,18 +96,13 @@ fn edit_v1(e: &Value) -> Result<Value, String> {
     })
 }
 
-/// 木をたどって、面の並び（`surfaces`）の面と鏡の行、面の上書きを書き直す
+/// 木をたどって、面の並び（`surfaces`）の面と鏡の行を書き直す
 fn walk(v: &mut Value) -> Result<(), String> {
     match v {
         Value::Object(o) => {
             if let Some(Value::Array(ss)) = o.get_mut("surfaces") {
                 for q in ss.iter_mut() {
                     surface_v1(q)?;
-                }
-            }
-            if let Some(Value::Array(es)) = o.get_mut("surface_edits") {
-                for e in es.iter_mut() {
-                    *e = edit_v1(e)?;
                 }
             }
             if o.get("type").and_then(Value::as_str) == Some("mirror") {
@@ -125,6 +124,155 @@ fn walk(v: &mut Value) -> Result<(), String> {
         _ => {}
     }
     Ok(())
+}
+
+/// 版 2 の途中までの書き方を今の形に（版 1 は [`walk`] の後に）: 面の上書きの `fields`・`coordbrk`、鏡の
+/// `radius`・`conic`・`semi`・`aperture`・`coat`・`row`（面 `surface` へ）と 2 つの `tilt`（折り曲げは `fold`、往路を戻る
+/// 鏡は置き方の `tilt`）。書き直したら true
+fn late(v: &mut Value) -> Result<bool, String> {
+    let mut changed = false;
+    match v {
+        Value::Object(o) => {
+            if let Some(Value::Array(es)) = o.get_mut("surface_edits") {
+                for e in es.iter_mut() {
+                    if e.get("fields").is_some() || e.get("coordbrk").is_some() {
+                        *e = edit_v1(e)?;
+                        changed = true;
+                    }
+                }
+            }
+            if o.get("type").and_then(Value::as_str) == Some("mirror") {
+                changed |= mirror_v1(o)?;
+            }
+            for (k, x) in o.iter_mut() {
+                if k != "surfaces" && k != "surface" {
+                    changed |= late(x)?;
+                }
+            }
+        }
+        Value::Array(a) => {
+            for x in a {
+                changed |= late(x)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(changed)
+}
+
+/// 状態の `set` の鏡（id で）の前の書き方: 2 つの `tilt` は `fold`（往路を戻る鏡は置き方の `tilt`）、面の値
+/// （`radius` など）は鏡の面に重ねた `surface`（状態の `set` は鍵ごとに置き換えるので、面をまるごと書く）。
+/// 鏡のブロックを書き直す前に呼ぶ。書き直したら true
+fn states_v1(v: &mut Value) -> Result<bool, String> {
+    let mut mirrors: Map<String, Value> = Map::new();
+    collect_mirrors(v, &mut mirrors);
+    let mut changed = false;
+    let Some(Value::Array(states)) = v.get_mut("states") else {
+        return Ok(false);
+    };
+    for st in states {
+        let Some(Value::Object(set)) = st.get_mut("set") else {
+            continue;
+        };
+        for (id, part) in set.iter_mut() {
+            let (Some(Value::Object(m)), Value::Object(p)) = (mirrors.get(id), part) else {
+                continue;
+            };
+            let mut probe = p.clone();
+            probe.insert("type".into(), json!("mirror"));
+            if let Some(b) = m.get("back") {
+                probe.insert("back".into(), b.clone());
+            }
+            // 面の値は元の鏡の面（前の書き方）に重ねる
+            let face = ["radius", "conic", "semi", "aperture", "coat"];
+            if face.iter().any(|k| p.contains_key(*k)) {
+                for k in face.iter().chain(["row"].iter()) {
+                    if let (false, Some(x)) = (p.contains_key(*k), m.get(*k)) {
+                        probe.insert((*k).into(), x.clone());
+                    }
+                }
+            }
+            if mirror_v1(&mut probe)? {
+                probe.remove("type");
+                if !p.contains_key("back") {
+                    probe.remove("back");
+                }
+                *p = probe;
+                changed = true;
+            }
+        }
+    }
+    Ok(changed)
+}
+
+/// 鏡のブロック（前の書き方のまま）を id ごとに
+fn collect_mirrors(v: &Value, out: &mut Map<String, Value>) {
+    match v {
+        Value::Object(o) => {
+            if o.get("type").and_then(Value::as_str) == Some("mirror") {
+                if let Some(id) = o.get("id").and_then(Value::as_str) {
+                    out.insert(id.into(), v.clone());
+                }
+            }
+            for (k, x) in o {
+                if k != "states" {
+                    collect_mirrors(x, out);
+                }
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| collect_mirrors(x, out)),
+        _ => {}
+    }
+}
+
+/// 鏡のブロックの前の書き方を、面 `surface`・`fold`・置き方の `tilt` に。書き直したら true
+fn mirror_v1(o: &mut Map<String, Value>) -> Result<bool, String> {
+    const OLD: [&str; 6] = ["radius", "conic", "semi", "aperture", "coat", "row"];
+    let tilt2 = o
+        .get("tilt")
+        .and_then(Value::as_array)
+        .is_some_and(|a| a.len() == 2);
+    if !tilt2 && !OLD.iter().any(|k| o.contains_key(*k)) {
+        return Ok(false);
+    }
+    let mut f = match o.remove("row") {
+        Some(Value::Object(r)) => r,
+        Some(r) => return Err(format!("mirror row {r}: not an object")),
+        None => Map::new(),
+    };
+    let nonzero = |x: &Value| x.as_f64().is_some_and(|x| x != 0.0);
+    if let Some(r) = o.remove("radius").filter(nonzero) {
+        f.insert("radius".into(), r);
+    }
+    if let Some(k) = o.remove("conic").filter(nonzero) {
+        f.insert("conic".into(), k);
+    }
+    if let Some(x) = o.remove("semi").filter(nonzero) {
+        f.insert("semi".into(), x);
+    }
+    if let Some(a) = o.remove("aperture").filter(|a| !a.is_null()) {
+        f.insert("aperture".into(), a);
+    }
+    if let Some(c) = o
+        .remove("coat")
+        .filter(|c| c.as_str().is_some_and(|c| !c.is_empty()))
+    {
+        f.insert("coating".into(), c);
+    }
+    if !f.is_empty() {
+        o.insert("surface".into(), Value::Object(f));
+    }
+    if tilt2 {
+        let t = o.remove("tilt").unwrap_or_default();
+        if t[0].as_f64() != Some(0.0) || t[1].as_f64() != Some(0.0) {
+            if o.get("back") == Some(&Value::Bool(true)) {
+                o.insert("tilt".into(), json!([t[0], t[1], 0]));
+            } else {
+                o.insert("fold".into(), t);
+            }
+        }
+    }
+    Ok(true)
 }
 
 /// 版 1 の面（SurfSpec）を今の面に

@@ -588,14 +588,23 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 self.note_gap(id);
                 self.gap(*t)
             }
-            Block::Stop { semi, aperture, .. } => {
+            Block::Stop {
+                semi,
+                aperture,
+                place,
+                ..
+            } => {
+                if !place.on {
+                    return Ok(());
+                }
                 // 復路で絞りの面を通る位置（絞りにはしない）
-                self.push(Surface {
+                let s = Surface {
                     semi: *semi,
                     ap: crate::expand::surf_ap(*aperture, *semi),
                     comment: "STOP (return)".into(),
                     ..Default::default()
-                });
+                };
+                self.back_placed(place, 0.0, &[s])?;
             }
             Block::Lens {
                 source,
@@ -1132,7 +1141,12 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 self.note_gap(id);
                 self.gap(*t)
             }
-            Block::Stop { semi, aperture, .. } => {
+            Block::Stop {
+                semi,
+                aperture,
+                place,
+                ..
+            } => {
                 let s = Surface {
                     stop: true,
                     semi: *semi,
@@ -1140,7 +1154,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     comment: "STOP".into(),
                     ..Default::default()
                 };
-                self.push(s);
+                self.placed(place, &mut |c: &mut Self| {
+                    c.push(s.clone());
+                    Ok(())
+                })?;
             }
             Block::Lens {
                 source,
@@ -1207,73 +1224,54 @@ impl<'a, 'b> Ctx<'a, 'b> {
             }
             Block::Mirror {
                 id,
-                radius,
-                conic,
-                tilt,
-                semi,
-                aperture,
-                coat,
-                on,
+                fold,
+                surface,
                 back,
-                row,
+                place,
                 faces,
             } => {
-                if !on {
+                if !place.on {
                     return Ok(());
                 }
                 let start = self.sf.len();
                 let back = *back;
-                let fold = tilt[0] != 0.0 || tilt[1] != 0.0;
-                let m = match row {
-                    Some(r) => {
-                        if radius.is_some_and(|x| x != 0.0)
-                            || *conic != 0.0
-                            || *semi != 0.0
-                            || aperture.is_some()
-                            || !coat.is_empty()
-                        {
-                            return Err("a mirror written as row can't have radius, conic, semi, aperture or coat (write them in the row)".into());
-                        }
-                        let m = mirror_row(r)?;
-                        if fold && (m.before.is_some() || m.after != After::None) {
-                            return Err("a mirror can't have both tilt of the block and tilts or decenters in the row".into());
-                        }
-                        m
-                    }
-                    None => Surface {
-                        mat: Material::Mirror,
-                        c: curv(*radius),
-                        k: *conic,
-                        semi: *semi,
-                        coat: coat.clone(),
-                        ap: surf_ap(*aperture, *semi),
-                        ..Default::default()
-                    },
-                };
-                if fold {
-                    self.put(cb([0.0, 0.0, tilt[0], tilt[1], 0.0], 0, 0.0));
+                let folded = fold[0] != 0.0 || fold[1] != 0.0;
+                if folded && back {
+                    return Err(
+                        "a mirror that goes back has no fold (tilt the mirror with tilt)".into(),
+                    );
+                }
+                let mut m = mirror_surface(surface)?;
+                if (folded || place.moved()) && (m.before.is_some() || m.after != After::None) {
+                    return Err(
+                        "a folded or tilted mirror can't have before or after on its surface"
+                            .into(),
+                    );
+                }
+                if folded {
+                    self.put(cb([0.0, 0.0, fold[0], fold[1], 0.0], 0, 0.0));
                     self.mark_placed();
                 }
-                let mut m = m;
+                // 取り付けのずれ: 鏡だけを動かし、座標は元へ戻す（復路・反射の光線はずれの分だけ曲がる）
+                let ([dx, dy], [tx, ty, tz]) = (place.decenter, place.tilt);
+                if place.moved() {
+                    self.put(cb([dx, dy, tx, ty, tz], 0, 0.0));
+                    self.mark_placed();
+                }
                 if self.parity < 0.0 {
-                    if row.is_some() {
-                        self.flip(&mut m);
-                    } else {
-                        m.c = -m.c;
-                    }
+                    self.flip(&mut m);
                 }
                 self.put(m);
                 self.parity = -self.parity;
-                if fold && back {
-                    // 往路を戻る鏡の傾き（据え付けの誤差など）: 鏡だけを傾け、座標は元の軸へ戻す（順序 1 で逆の傾き）。
-                    // 復路の面は往路と同じ位置にあり、光線は鏡の傾きの 2 倍の角でそこを戻る
-                    self.put(cb([0.0, 0.0, -tilt[0], -tilt[1], 0.0], 1, 0.0));
+                if place.moved() {
+                    self.put(cb([-dx, -dy, -tx, -ty, -tz], 1, 0.0));
                     self.mark_placed();
-                } else if fold {
+                }
+                if folded {
                     // 鏡の後の軸を反射した光軸に乗せる: 前の座標ブレークが R = Rx(tx)·Ry(ty) なら、鏡の座標で入射の軸は
                     // Rᵀz、反射はその z 成分の反転。後の回転 R₂ は R₂z = diag(−1, −1, 1)·Rᵀz を満たせばよく、
                     // R₂ = Ry(ty)·Rx(tx)、つまり同じ角で回す順を逆にした座標ブレーク（順序 1）。1 軸の傾きでは順序によらない
-                    self.put(cb([0.0, 0.0, tilt[0], tilt[1], 0.0], 1, 0.0));
+                    self.put(cb([0.0, 0.0, fold[0], fold[1], 0.0], 1, 0.0));
                     self.mark_placed();
                 }
                 self.note(id, Some(faces), start);
@@ -1479,18 +1477,24 @@ impl<'a, 'b> Ctx<'a, 'b> {
     }
 }
 
-/// 鏡のブロックの行（[`Block::Mirror`] の row）を面に。鏡の働きで、厚さ・媒質・絞りの無いもの。
-/// 面の前後の傾き偏心（before・after）は持てる（ブロックの tilt とは一緒に使えない）
-fn mirror_row(r: &SurfSpec) -> lensbench_core::Result<Surface> {
+/// 鏡のブロックの面（[`Block::Mirror`] の surface）を系の面に。働きを書かなければ反射。厚さ・媒質・絞りは書けない
+fn mirror_surface(r: &SurfSpec) -> lensbench_core::Result<Surface> {
     if r.stop || r.object || r.image || r.t != 0.0 || r.medium.is_some() {
-        return Err("row of a mirror can't have stop, object, image, thickness or medium".into());
+        return Err("the surface of a mirror can't have stop, object, image, t or medium".into());
+    }
+    let mut r = r.clone();
+    if r.action.is_none() {
+        r.action = Some(crate::surface::SurfAction::Reflect);
     }
     let m = crate::sysfile_v2::read::surface(r.to_row()?)?;
     if !m.is_mirror() || m.reflect.is_some() {
-        return Err("row of a mirror needs a reflecting action".into());
+        return Err("the surface of a mirror needs a reflecting action".into());
     }
     if m.typ() == SurfType::CoordBrk {
-        return Err("row of a mirror can't be a coordinate break (use tilt of the block)".into());
+        return Err(
+            "the surface of a mirror can't be a coordinate break (use fold or tilt of the block)"
+                .into(),
+        );
     }
     Ok(m)
 }

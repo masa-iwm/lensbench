@@ -648,17 +648,16 @@ fn user_item_row(
                 "inner_diameter": num(id),
             }))
         }
-        (
-            _,
-            [Block::Mirror {
-                radius,
-                conic,
-                semi,
-                coat,
-                ..
-            }],
-        ) => {
-            let r = radius.unwrap_or(0.0);
+        (_, [Block::Mirror { surface, .. }]) => {
+            let r = surface.radius.unwrap_or_else(|| match surface.c {
+                Some(c) if c != 0.0 => 1.0 / c,
+                _ => 0.0,
+            });
+            let semi = match surface.semi {
+                Some(lensbench_project::Semi::Value(v)) => v,
+                _ => 0.0,
+            };
+            let (conic, coat) = (surface.conic, &surface.coating);
             Ok(json!({
                 "kind": "mirror", "mirror": true,
                 "efl": num(if r == 0.0 { f64::INFINITY } else { -r / 2.0 }),

@@ -195,7 +195,7 @@ fn double_pass(glrs: &str, ops: &str) -> Result<lensbench_project::Expansion, St
         r#"{{ {HEAD} {glrs} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
           {{"type": "lens", "id": "L", "surface_ops": {ops}, "source": {{"surfaces": [
              {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}},
-          {{"type": "air", "t": 20}}, {{"type": "mirror", "back": true, "semi": 10}}]}}"#
+          {{"type": "air", "t": 20}}, {{"type": "mirror", "back": true, "surface": {{ "semi": 10 }} }}]}}"#
     );
     let p = Project::from_json(&txt).map_err(|e| e.to_string())?;
     expand(&p, &env(), &ExpandOpts::default()).map_err(|e| e.to_string())
@@ -336,7 +336,7 @@ fn turn_reflects_at_a_lens_face() {
     let s = turned(r#"{"block": "L", "surface": 0}"#, "").unwrap();
     let m = Project::from_json(&format!(
         r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
-          {{"type": "mirror", "radius": 40, "back": true, "semi": 8}}]}}"#
+          {{"type": "mirror", "back": true, "surface": {{ "radius": 40, "semi": 8 }} }}]}}"#
     ))
     .unwrap();
     let m = expand(&m, &env(), &ExpandOpts::default()).unwrap().system;
@@ -407,7 +407,7 @@ fn turn_returns_through_a_bs() {
         {"type": "lens", "id": "W", "source": {"surfaces": [
             { "radius": 0, "t": 2, "medium": "N-BK7", "semi": 8 }, {"radius": 0, "semi": 8}]}},
         {"type": "air", "t": 18},
-        {"type": "mirror", "back": true, "semi": 12}
+        {"type": "mirror", "back": true, "surface": { "semi": 12 } }
     ]);
     v["beams"] =
         serde_json::json!([{"name": "g", "path": "TT", "turn": {"block": "W", "surface": 0}}]);
@@ -421,7 +421,7 @@ fn turn_returns_through_a_bs() {
     );
     v["blocks"][2]["t"] = serde_json::json!([
         {"type": "air", "t": 10},
-        {"type": "mirror", "back": true, "semi": 12}
+        {"type": "mirror", "back": true, "surface": { "semi": 12 } }
     ]);
     v["beams"] = serde_json::json!([]);
     let m = Project::from_json(&v.to_string()).unwrap();
@@ -454,7 +454,7 @@ fn jones_and_z_rotations_return() {
         let txt = format!(
             r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
               {{"type": "surfaces", "surfaces": [{plate}]}}, {{"type": "air", "t": 20}},
-              {{"type": "mirror", "back": true, "semi": 10, "coat": "I.s=0,p=0"}}]}}"#
+              {{"type": "mirror", "back": true, "surface": {{ "semi": 10, "coating": "I.s=0,p=0" }} }}]}}"#
         );
         let p = Project::from_json(&txt).unwrap();
         expand(&p, &env(), &ExpandOpts::default()).unwrap().system
@@ -519,7 +519,7 @@ fn media_return() {
            {"type": "lens", "id": "L", "source": {"surfaces": [{ "t": 0, "medium": "N-BK7", "semi": 8 },
              { "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, 25] } }, { "medium": "N-BK7", "t": 3, "action": { "jones": { "matrix": [1, 0, 0.2, 0, 0, 0, 1, 0] } } },
              { "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, -25] } }, {"semi": 8}]}},
-           {"type": "air", "t": 20}, {"type": "mirror", "back": true, "semi": 10}"#,
+           {"type": "air", "t": 20}, {"type": "mirror", "back": true, "surface": { "semi": 10 } }"#,
     );
     let open = sys(
         r#"{"type": "lens", "id": "A", "source": {"surfaces": [{ "t": 2, "medium": "F2", "semi": 8 },

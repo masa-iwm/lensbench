@@ -273,7 +273,7 @@ const DP: &str = r#"{"glass_catalogs": ["SCHOTT"],
     {"type": "air", "t": 10},
     {"type": "lens", "id": "L2", "source": {"surfaces": [{ "radius": 80, "t": 3, "medium": "N-BK7" }, {"radius": 0}]}},
     {"type": "air", "t": 20},
-    {"type": "mirror", "id": "M", "back": true, "semi": 20}
+    {"type": "mirror", "id": "M", "back": true, "surface": { "semi": 20 } }
   ]}"#;
 
 #[test]

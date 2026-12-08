@@ -136,7 +136,7 @@ fn ideal_reflection_is_a_fold_mirror() {
         let hand = sys(
             &format!(
                 r#"[{{"type": "stop", "semi": 3}}, {{"type": "air", "t": 10}},
-               {{"type": "mirror", "tilt": {ang}}},
+               {{"type": "mirror", "fold": {ang}}},
                {{"type": "air", "t": 20}}, {LENS}, {{"type": "air", "t": 60}}]"#
             ),
             None,
@@ -252,7 +252,7 @@ fn double_pass_turns_at_the_splitter() {
     let blocks = format!(
         r#"[{{"type": "stop", "semi": 3}}, {{"type": "air", "t": 10}},
            {{"type": "splitter", "id": "BS", "form": "cube", "size": 10, "glass": "N-BK7", "ar": "I.s=1,p=1"}},
-           {ARM}, {{"type": "mirror", "back": true, "coat": "I.s=0,p=0"}}, {{"type": "air", "t": 30}}]"#
+           {ARM}, {{"type": "mirror", "back": true, "surface": {{ "coating": "I.s=0,p=0" }} }}, {{"type": "air", "t": 30}}]"#
     );
     let p = proj(&blocks);
     assert_eq!(paths(&p, &env()).unwrap(), vec!["TT", "TR", "RT", "RR"]);
@@ -287,7 +287,7 @@ fn double_pass_turns_at_the_splitter() {
     let tr = sys(
         r#"[{"type": "stop", "semi": 3}, {"type": "air", "t": 10},
            {"type": "splitter", "id": "BS", "form": "cube", "size": 10, "glass": "N-BK7", "ar": "I.s=1,p=1"},
-           {"type": "air", "t": 40}, {"type": "mirror", "back": true, "coat": "I.s=0,p=0"}, {"type": "air", "t": 30}]"#,
+           {"type": "air", "t": 40}, {"type": "mirror", "back": true, "surface": { "coating": "I.s=0,p=0" } }, {"type": "air", "t": 30}]"#,
         Some("TR"),
     );
     let c = Coatings::for_system(&tr).unwrap();
@@ -313,8 +313,8 @@ fn michelson_arms_meet_at_port_d() {
         format!(
             r#"[{{"type": "stop", "semi": 3}}, {{"type": "air", "t": 10}},
            {{"type": "splitter", "id": "BS", "form": "cube", "size": 30, "glass": "N-BK7", "ratio": 0.4,
-             "t": [{{"type": "air", "t": 40}}, {{"type": "mirror", "back": true, "coat": "I.s=0,p=0"}}],
-             "r": [{{"type": "air", "t": {}}}, {{"type": "mirror", "back": true, "coat": "I.s=0,p=0"}}],
+             "t": [{{"type": "air", "t": 40}}, {{"type": "mirror", "back": true, "surface": {{ "coating": "I.s=0,p=0" }} }}],
+             "r": [{{"type": "air", "t": {}}}, {{"type": "mirror", "back": true, "surface": {{ "coating": "I.s=0,p=0" }} }}],
              "d": [{{"type": "air", "t": 30}}]}}]"#,
             40.0 + dl
         )

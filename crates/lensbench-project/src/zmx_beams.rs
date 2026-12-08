@@ -249,12 +249,12 @@ pub fn zmx_beams(cfgs: &[System], path: &str, env: &Env) -> lensbench_core::Resu
             mi.before = Some(t);
             mi.after = After::Reverse;
         }
-        let row = mirror_row(&mi)?;
+        let row = mirror_surface(&mi)?;
         v.push(json!({
             "type": "mirror",
             "id": format!("M_{id}"),
             "back": true,
-            "row": serde_json::to_value(&row).map_err(|e| e.to_string())?,
+            "surface": serde_json::to_value(&row).map_err(|e| e.to_string())?,
         }));
         bs[key] = json!(v);
     }

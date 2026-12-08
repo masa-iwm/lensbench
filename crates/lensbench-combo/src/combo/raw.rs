@@ -74,15 +74,18 @@ impl Pick {
     /// 絞り・鏡のブロックの半直径（ほかの種類は 0）
     pub fn semi(&self) -> f64 {
         match &self.block {
-            Block::Stop { semi, .. } | Block::Mirror { semi, .. } => *semi,
+            Block::Stop { semi, .. } => *semi,
+            Block::Mirror { .. } => self.mirror_semi(),
             _ => 0.0,
         }
     }
 
     /// 絞り・鏡のブロックの半直径を書く（ほかの種類は何もしない）
     pub fn set_semi(&mut self, v: f64) {
-        if let Block::Stop { semi, .. } | Block::Mirror { semi, .. } = &mut self.block {
-            *semi = v;
+        match &mut self.block {
+            Block::Stop { semi, .. } => *semi = v,
+            Block::Mirror { .. } => self.set_mirror_semi(v),
+            _ => {}
         }
     }
 

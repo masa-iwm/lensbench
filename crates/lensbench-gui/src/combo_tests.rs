@@ -40,7 +40,7 @@ fn ids_and_blocks() {
     assert_eq!(b.len(), 2 + 2 * 6);
     assert_eq!(b[6]["source"]["surfaces"][0]["medium"], "N-BK7");
     assert_eq!(b[8]["type"], "mirror");
-    assert_eq!(b[8]["tilt"], json!([45.0, 0.0]));
+    assert_eq!(b[8]["fold"], json!([45.0, 0.0]));
     assert_eq!(b[12]["type"], "splitter");
     assert_eq!(b[12]["angle"], json!([45.0, 0.0]));
     c.picks[5].edit_bs(|b| b.bs_flip = true);
@@ -332,7 +332,7 @@ fn state_place_settings_and_path() {
     let set = &v["states"][0]["set"];
     assert_eq!(set[&ids[0]]["decenter"], json!([0.0, 0.3]));
     assert_eq!(set[&ids[0]]["tilt"], json!([1.5, 0.0, 0.0]));
-    assert_eq!(set[&ids[1]]["tilt"], json!([45.0, 2.0]));
+    assert_eq!(set[&ids[1]]["fold"], json!([45.0, 2.0]));
     let pr = &v["states"][0]["project"];
     assert_eq!(pr["object_distance"], 200.0);
     assert_eq!(pr["wavelengths"], json!([{ "um": 0.55 }]));

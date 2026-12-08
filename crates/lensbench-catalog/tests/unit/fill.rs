@@ -258,7 +258,7 @@ fn complete_builds_blocks() {
     .unwrap();
     let b = serde_json::to_value(&c.blocks()[0]).unwrap();
     assert_eq!(b["type"], "mirror");
-    assert_eq!(b["semi"], json!(12.7));
+    assert_eq!(b["surface"]["semi"], json!(12.7));
     // 基板の分かる品
     let w = incomplete(
         "polarizer",
@@ -293,8 +293,8 @@ fn complete_builds_blocks() {
     )
     .unwrap();
     let b = serde_json::to_value(&c.blocks()[0]).unwrap();
-    assert_eq!(b["aperture"]["hx"], json!(5.0));
-    assert_eq!(b["aperture"]["hy"], json!(10.0));
+    assert_eq!(b["surface"]["aperture"]["hx"], json!(5.0));
+    assert_eq!(b["surface"]["aperture"]["hy"], json!(10.0));
     assert!(c.notes.iter().all(|n| !n.contains("N-BK7 instead")));
 }
 

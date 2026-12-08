@@ -6,7 +6,9 @@ use lensbench_project::Project;
 /// 口 B へ戻る。s は鏡の傾きの符号（+1 で輪は +y の側、−1 で −y の側）。輪の辺は BS の中心の高さで閉じる長さ
 pub(crate) fn ring(s: f64, port_t: &str, with_r_loop: bool) -> Project {
     let m = |id: &str, a: f64| {
-        format!(r#"{{"type": "mirror", "id": "{id}", "tilt": [{a}, 0], "semi": 15}}"#)
+        format!(
+            r#"{{"type": "mirror", "id": "{id}", "fold": [{a}, 0], "surface": {{ "semi": 15 }} }}"#
+        )
     };
     let air = |t: f64| format!(r#"{{"type": "air", "t": {t}}}"#);
     let t = [

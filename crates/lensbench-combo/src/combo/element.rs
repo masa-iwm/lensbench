@@ -118,10 +118,7 @@ impl Pick {
         if !self.kind.has_on() {
             return true;
         }
-        match &self.block {
-            Block::Mirror { on, .. } => *on,
-            b => b.place().is_none_or(|p| p.on),
-        }
+        self.block.place().is_none_or(|p| p.on)
     }
 
     /// ON/OFF を書く（ON/OFF を持つ種類だけ）
@@ -129,13 +126,8 @@ impl Pick {
         if !self.kind.has_on() {
             return;
         }
-        match &mut self.block {
-            Block::Mirror { on, .. } => *on = v,
-            b => {
-                if let Some(p) = b.place_mut() {
-                    p.on = v;
-                }
-            }
+        if let Some(p) = self.block.place_mut() {
+            p.on = v;
         }
     }
 

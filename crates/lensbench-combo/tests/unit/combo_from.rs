@@ -91,11 +91,10 @@ fn refuses_what_it_cannot_write() {
     sasph["stop"] = json!(true);
     assert!(!with(json!([air, sasph, air])).unwrap().lead_stop());
     // 鏡は欄の無い項目（開口）があっても鏡の要素で、ブロックの項目を残す
-    let m =
-        json!({ "type": "mirror", "semi": 5, "aperture": { "type": "rect", "hx": 3, "hy": 2 } });
+    let m = json!({"type": "mirror", "surface": { "semi": 5, "aperture": { "type": "rect", "hx": 3, "hy": 2 } } });
     let c = with(json!([stop, air, m, air])).unwrap();
     assert_eq!(c.picks[0].kind, ElemKind::Mirror);
-    assert_eq!(c.picks[0].block("M")["aperture"]["hx"], 3.0);
+    assert_eq!(c.picks[0].block("M")["surface"]["aperture"]["hx"], 3.0);
     // 分岐のある BS の口の最初の空気の id は口の値
     let dir = root().join("examples/projects");
     let mut tg: Value =
@@ -267,7 +266,7 @@ fn raw_blocks_build_the_same() {
             { "radius": 30, "t": 4, "medium": "N-BK7", "semi": 6, "asph": [0, -2e-5] },
             { "radius": -40, "semi": 6 }] }, "tilt": [0.5, 0, 0] },
         { "type": "air", "t": 20 },
-        { "type": "mirror", "semi": 8, "tilt": [10, 0], "aperture": { "type": "rect", "hx": 6, "hy": 4 } },
+        {"type": "mirror", "fold": [10, 0], "surface": { "semi": 8, "aperture": { "type": "rect", "hx": 6, "hy": 4 } } },
         { "type": "air", "t": 30 }] });
     let c = Combo::from_project(&v, &tmp).unwrap();
     let kinds: Vec<ElemKind> = c.picks.iter().map(|p| p.kind).collect();
@@ -839,10 +838,9 @@ fn a_mirror_keeps_its_block() {
     let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
         "fields": { "points": [[0, 0]] }, "blocks": [
         { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
-        { "type": "mirror", "id": "M", "radius": -100, "tilt": [10, 0], "semi": 8, "coat": "AL",
-          "aperture": { "type": "rect", "hx": 6, "hy": 4 } },
+        {"type": "mirror", "id": "M", "fold": [10, 0], "surface": { "radius": -100, "semi": 8, "coating": "AL", "aperture": { "type": "rect", "hx": 6, "hy": 4 } } },
         { "type": "air", "t": 30 }],
-        "states": [{ "name": "S", "set": { "M": { "tilt": [12, 1] } } }] });
+        "states": [{ "name": "S", "set": { "M": { "fold": [12, 1] } } }] });
     let mut c = Combo::from_project(&v, Path::new("/")).unwrap();
     let p = &mut c.picks[0];
     assert_eq!(p.kind, ElemKind::Mirror);
@@ -873,12 +871,15 @@ fn a_mirror_keeps_its_block() {
     let b = p.block("M");
     assert_eq!(
         b,
-        json!({ "type": "mirror", "id": "M", "tilt": [0.0, 3.0], "semi": 8.0, "back": true,
-            "aperture": { "type": "rect", "hx": 6.0, "hy": 4.0 } })
+        json!({"type": "mirror", "id": "M", "tilt": [0.0, 3.0, 0.0], "back": true, "surface": { "semi": 8.0, "aperture": { "type": "rect", "hx": 6.0, "hy": 4.0 } } })
     );
     // 状態の傾きは id の値
     let out = c.project();
-    assert_eq!(out["states"][0]["set"]["M"]["tilt"], json!([12.0, 1.0]));
+    // 往路を戻る鏡にしたので、状態の傾きも鏡の傾き（置き方の tilt）
+    assert_eq!(
+        out["states"][0]["set"]["M"]["tilt"],
+        json!([12.0, 1.0, 0.0])
+    );
 }
 
 /// 自作の玉・平板はブロックをそのまま持つ: 欄（R1・厚さなど）を変えても、面の欄の無い項目は残る。置き方・反転・
@@ -897,7 +898,7 @@ fn a_lens_and_a_plate_keep_their_blocks() {
         { "type": "lens", "id": "P", "source": { "surfaces": [
             { "t": 3, "medium": "N-BK7", "semi": 6 }, { "semi": 6 }] } },
         { "type": "air", "t": 5 },
-        { "type": "mirror", "id": "M", "semi": 8, "on": false },
+        {"type": "mirror", "id": "M", "on": false, "surface": { "semi": 8 } },
         { "type": "air", "t": 30 }] });
     let mut c = Combo::from_project(&v, Path::new("/")).unwrap();
     let kinds: Vec<ElemKind> = c.picks.iter().map(|p| p.kind).collect();
@@ -939,7 +940,7 @@ fn a_port_keeps_its_first_air() {
         { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
         { "type": "splitter", "id": "BS", "form": "ideal", "semi": 10, "ratio": 0.5,
           "t": [{ "type": "air", "id": "X", "t": 5, "medium": "1.5" },
-                { "type": "mirror", "id": "M", "back": true, "semi": 8 }],
+                {"type": "mirror", "id": "M", "back": true, "surface": { "semi": 8 } }],
           "r": [{ "type": "air", "t": 7 }], "d": [{ "type": "air", "t": 9 }] }] });
     let c = Combo::from_project(&v, Path::new("/")).unwrap();
     let bs = &c.picks[0];
@@ -997,7 +998,7 @@ fn a_port_air_keeps_its_state_thickness() {
         { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
         { "type": "splitter", "id": "BS", "form": "ideal", "semi": 10, "ratio": 0.5,
           "t": [{ "type": "air", "id": "X", "t": 5 },
-                { "type": "mirror", "id": "M", "back": true, "semi": 8 }],
+                {"type": "mirror", "id": "M", "back": true, "surface": { "semi": 8 } }],
           "r": [{ "type": "air", "t": 7 }], "d": [{ "type": "air", "t": 9 }] }],
         "states": [{ "name": "A", "set": { "X": { "t": 6.5 } } }] });
     let c = Combo::from_project(&v, Path::new("/")).unwrap();

@@ -339,7 +339,7 @@ fn a_tilted_return_mirror_tilts_only_the_mirror() {
             r#"[{{"type": "stop", "semi": 5}}, {{"type": "air", "t": 20}}, {lens}, {{"type": "air", "t": 30}}, {{"type": "mirror", "back": true, "tilt": {tilt}}}]"#
         ))
     };
-    let (s0, s1) = (mk("[0, 0]"), mk("[0.7, -0.4]"));
+    let (s0, s1) = (mk("[0, 0, 0]"), mk("[0.7, -0.4, 0]"));
     let (f0, f1) = (s0.frames(), s1.frames());
     // s1 は鏡の前後に座標ブレークが 2 つ多い。鏡の後の面を後ろから順に対応させる
     let (n0, n1) = (s0.surfaces.len(), s1.surfaces.len());
@@ -363,12 +363,61 @@ fn a_tilted_return_mirror_tilts_only_the_mirror() {
     );
 }
 
+/// 折り曲げる鏡の置き方の傾き・偏心は鏡だけを動かす: 鏡の後の面の座標は折り曲げだけの系と同じで、鏡の面だけが傾く。
+/// 絞りのブロックの置き方は絞りの面を座標ブレークで挟む
+#[test]
+fn a_mounted_fold_mirror_keeps_the_axis() {
+    let place = r#", "decenter": [0.1, 0], "tilt": [0.3, -0.2, 0]"#;
+    let mk = |stop: &str, mirror: &str| {
+        project(&format!(
+            r#"[{{"type": "stop", "semi": 5{stop}}}, {{"type": "air", "t": 20}},
+               {{"type": "mirror", "fold": [45, 0], "surface": {{"semi": 10}}{mirror}}}, {{"type": "air", "t": 30}}]"#
+        ))
+    };
+    let (s0, s1) = (mk("", ""), mk("", place));
+    let (f0, f1) = (s0.frames(), s1.frames());
+    // 鏡の前後に座標ブレークが 2 つ増える。像面の座標は同じ
+    assert_eq!(s1.surfaces.len(), s0.surfaces.len() + 2);
+    let (a, b) = (
+        f0.surf[s0.surfaces.len() - 1].unwrap(),
+        f1.surf[s1.surfaces.len() - 1].unwrap(),
+    );
+    for i in 0..3 {
+        assert!((a.o[i] - b.o[i]).abs() < 1e-12, "{:?} {:?}", a.o, b.o);
+        for j in 0..3 {
+            assert!((a.r[i][j] - b.r[i][j]).abs() < 1e-14);
+        }
+    }
+    // 鏡の面は傾いている
+    let m = |s: &System| s.surfaces.iter().position(|d| d.is_mirror()).unwrap();
+    let (m0, m1) = (f0.surf[m(&s0)].unwrap(), f1.surf[m(&s1)].unwrap());
+    assert!(
+        (m0.r[2][2] - m1.r[2][2]).abs() > 1e-6,
+        "{:?} {:?}",
+        m0.r,
+        m1.r
+    );
+    // 絞り: 置き方の座標ブレーク、絞り、戻りの座標ブレーク（順序 1、逆の値）
+    let s2 = mk(place, "");
+    use lensbench_core::surface::SurfType;
+    let k = s2.surfaces.iter().position(|d| d.stop).unwrap();
+    let (c1, c2) = (&s2.surfaces[k - 1], &s2.surfaces[k + 1]);
+    assert!(c1.typ() == SurfType::CoordBrk && c2.typ() == SurfType::CoordBrk);
+    assert_eq!(c1.cb(), [0.1, 0.0, 0.3, -0.2, 0.0]);
+    assert_eq!((c2.cb_order(), c2.cb()[0], c2.cb()[2]), (1, -0.1, -0.3));
+    // 鏡の面は面の鍵で書く（前の書き方は誤り）
+    let txt = format!(
+        r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 5}}, {{"type": "air", "t": 20}}, {{"type": "mirror", "radius": 40}}] }}"#
+    );
+    assert!(Project::from_json(&txt).is_err());
+}
+
 #[test]
 fn a_tilted_flat_return_mirror_sends_the_ray_back_at_twice_the_angle() {
     // 絞り → 10 → 平面鏡（θ 傾けて往路を戻る）→ 絞りの面: 軸上の主光線は y = −10 tan 2θ（x 軸まわりの傾き）
     let th: f64 = 1.0;
     let s = project(&format!(
-        r#"[{{"type": "stop", "semi": 5}}, {{"type": "air", "t": 10}}, {{"type": "mirror", "back": true, "tilt": [{th}, 0], "semi": 5}}]"#
+        r#"[{{"type": "stop", "semi": 5}}, {{"type": "air", "t": 10}}, {{"type": "mirror", "back": true, "tilt": [{th}, 0, 0], "surface": {{ "semi": 5 }} }}]"#
     ));
     let t = s
         .try_trace(FieldSel::Index(0), &[0.0], &[0.0], Some(1), None, false)
@@ -660,7 +709,7 @@ fn semi_auto_lens_surfaces_follow_the_rays() {
 fn a_mirror_block_can_have_a_rect_aperture() {
     // 四角い鏡（補ったカタログ品など）: 矩形の開口が鏡の面に付く
     let s = project(
-        r#"[{"type": "stop"}, {"type": "air", "t": 10}, {"type": "mirror", "semi": 11.18, "aperture": {"type": "rect", "hx": 5, "hy": 10}}, {"type": "air", "t": 20}]"#,
+        r#"[{"type": "stop"}, {"type": "air", "t": 10}, {"type": "mirror", "surface": { "semi": 11.18, "aperture": {"type": "rect", "hx": 5, "hy": 10} } }, {"type": "air", "t": 20}]"#,
     );
     let m = s.surfaces.iter().find(|q| q.is_mirror()).unwrap();
     assert!(
@@ -858,7 +907,7 @@ fn two_axis_fold_mirror_keeps_axis() {
         let txt = format!(
             r#"{{ "wavelengths": [{{"um": 0.55}}], "aperture": {{"type": "epd", "value": 2}},
             "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
-              {{"type": "mirror", "tilt": {tilt}, "semi": 10}}, {{"type": "air", "t": 50}},
+              {{"type": "mirror", "fold": {tilt}, "surface": {{ "semi": 10 }} }}, {{"type": "air", "t": 50}},
               {{"type": "lens", "source": {{"surfaces": [
                 {{ "radius": 50, "t": 4, "medium": "N-BK7", "semi": 6 }}, {{"radius": -50, "semi": 6}}]}}}},
               {{"type": "air", "t": 20}}] }}"#
@@ -1335,7 +1384,7 @@ fn a_grin_lens_after_a_fold_mirror_works_like_the_unfolded_one() {
 /// 鏡の後で向きが戻る。欄と行を一緒に書く・鏡でない行・厚さのある行は誤り
 #[test]
 fn a_mirror_written_as_row_flips_after_a_mirror() {
-    let m = r#"{"type": "mirror", "row": {"semi": 6, "action": "reflect", "c": 0.01, "shape": "irregular", "irregular": {"tilt": [1, 2], "zs": 0.001}}}"#;
+    let m = r#"{"type": "mirror", "surface": {"semi": 6, "action": "reflect", "c": 0.01, "shape": "irregular", "irregular": {"tilt": [1, 2], "zs": 0.001}} }"#;
     let mirrors = |blocks: &str| -> Vec<(f64, f64, f64)> {
         let s = project(blocks);
         s.surfaces
@@ -1354,10 +1403,11 @@ fn a_mirror_written_as_row_flips_after_a_mirror() {
     ));
     assert_eq!(back, vec![(-0.01, -1.0, 30.0)]);
     for bad in [
-        r#"{"type": "mirror", "radius": 50, "row": {"action": "reflect"}}"#,
-        r#"{"type": "mirror", "semi": 5, "row": {"action": "reflect"}}"#,
-        r#"{"type": "mirror", "row": {"semi": 5}}"#,
-        r#"{"type": "mirror", "row": {"t": 5, "action": "reflect"}}"#,
+        r#"{"type": "mirror", "surface": {"medium": "N-BK7"}}"#,
+        r#"{"type": "mirror", "surface": {"coordinate_break": {"tilt": [1, 0, 0]}}}"#,
+        r#"{"type": "mirror", "back": true, "fold": [10, 0]}"#,
+        r#"{"type": "mirror", "fold": [10, 0], "surface": {"before": {"tilt": [1, 0, 0]}}}"#,
+        r#"{"type": "mirror", "surface": {"t": 5, "action": "reflect"} }"#,
     ] {
         let txt = format!(
             r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 5}}, {{"type": "air", "t": 20}}, {bad}, {{"type": "air", "t": 30}}] }}"#
@@ -1622,7 +1672,7 @@ fn a_stop_block_takes_an_aperture() {
     use lensbench_core::surface::Aperture;
     let s = project(
         r#"[{"type": "stop", "semi": 4, "aperture": {"type": "circular", "max": 4}}, {"type": "air", "t": 10},
-            {"type": "mirror", "back": true, "semi": 10}]"#,
+            {"type": "mirror", "back": true, "surface": { "semi": 10 } }]"#,
     );
     let circ = |a: &Aperture| matches!(a, Aperture::Circular { max, .. } if *max == 4.0);
     let n = s.surfaces.iter().filter(|d| circ(&d.ap)).count();
@@ -1652,7 +1702,7 @@ fn a_medium_gap_before_a_coordinate_break() {
             {"type": "lens", "id": "F", "source": {"surfaces": [{ "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, 45] } },
                { "medium": 1.5, "semi": 6, "action": { "jones": { "matrix": [0.70710678, -0.70710678, 0, 0, 0, 0, 0.70710678, 0.70710678] } } },
                { "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, -45] } }, {"semi": 6}]}},
-            {"type": "air", "t": 10}, {"type": "mirror", "back": true, "semi": 10}]"#,
+            {"type": "air", "t": 10}, {"type": "mirror", "back": true, "surface": { "semi": 10 } }]"#,
     );
     assert!(s
         .surfaces

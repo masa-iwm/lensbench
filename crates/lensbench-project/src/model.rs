@@ -514,37 +514,27 @@ pub enum Block {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         aperture: Option<SurfAperture>,
         #[serde(flatten)]
+        place: Place,
+        #[serde(flatten)]
         faces: FaceMods,
     },
+    /// 鏡。面は `surface`（[`SurfSpec`]。働きを書かなければ反射、厚さ・媒質は書けない）
     Mirror {
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
-        /// 曲率半径（省略・0 なら平面）
+        /// 折り曲げの角 x・y [deg]。鏡の前後で同じ角だけ回し、光軸が反射した向きに従う（後ろは回す順を逆にして、
+        /// 2 軸でも後の軸が反射した光軸に乗る）。`back` では書けない（鏡の傾きは置き方の `tilt`）
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-        radius: Option<f64>,
+        fold: [f64; 2],
+        /// 鏡の面（曲率・形・半直径・開口・膜など）
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-        conic: f64,
-        /// 傾き x・y [deg]。折り曲げでは鏡の前後で同じ角だけ傾ける（光軸が折れる。後ろは回す順を逆にして、2 軸でも後の軸が反射した光軸に乗る）。
-        /// `back`（往路を戻る）では鏡だけを傾け、座標は元の軸に戻す（復路の光線が傾きの 2 倍の角で戻る）
-        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-        tilt: [f64; 2],
-        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-        semi: f64,
-        /// 鏡の開口（省略なら半径 semi の円。四角い鏡は rect）
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        aperture: Option<SurfAperture>,
-        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-        coat: String,
-        #[serde(default = "yes", skip_serializing_if = "is_yes")]
-        on: bool,
+        surface: Box<SurfSpec>,
         /// 往路を戻る: 同じ並び（群）で鏡より前のブロックを、逆の順・逆の向きにたどる
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         back: bool,
-        /// radius・conic で書けない鏡（Zernike・Grid Sag など）を、面（[`SurfSpec`]）で書く。
-        /// 働きは鏡（reflect、または mirror の付く働き）。書くときは radius・conic・semi・aperture・coat を書かない
-        /// （行に書く）。厚さ・媒質・絞りの印は書かない（間隔は後の空気、絞りはブロックの set_stop で）
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        row: Option<Box<SurfSpec>>,
+        /// 置き方。偏心・傾きは鏡だけを動かす取り付けのずれで、光軸は `fold` の向きのまま（鏡の頂点のまわり）
+        #[serde(flatten)]
+        place: Place,
         #[serde(flatten)]
         faces: FaceMods,
     },

@@ -60,13 +60,16 @@
   },
   {
    "type": "mirror",
-   "radius": -80,
+   "surface": {
+    "radius": -80,
+    "semi": 10
+   },
    "back": true,
    "tilt": [
     -0.4,
-    0.6
-   ],
-   "semi": 10
+    0.6,
+    0
+   ]
   }
  ]
 }

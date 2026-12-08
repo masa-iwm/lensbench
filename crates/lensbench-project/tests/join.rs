@@ -37,9 +37,9 @@ fn mz_at(m1: f64, m2: f64, form: &str, at: &str) -> Project {
         &format!(r#", "t": [{{"type": "air", "t": 30}}], "r": [{{"type": "air", "t": 30}}] {at}"#),
     );
     let arms = format!(
-        r#", "t": [{{"type": "air", "t": 50}}, {{"type": "mirror", "id": "M1", "tilt": [{m1}, 0], "semi": 15}},
+        r#", "t": [{{"type": "air", "t": 50}}, {{"type": "mirror", "id": "M1", "fold": [{m1}, 0], "surface": {{ "semi": 15 }} }},
                   {{"type": "air", "t": 50}}, {bs2}],
-            "r": [{{"type": "air", "t": 50}}, {{"type": "mirror", "id": "M2", "tilt": [{m2}, 0], "semi": 15}},
+            "r": [{{"type": "air", "t": 50}}, {{"type": "mirror", "id": "M2", "fold": [{m2}, 0], "surface": {{ "semi": 15 }} }},
                   {{"type": "air", "t": 50}}, {{"type": "join", "splitter": "BS2", "port": "d"}}]"#
     );
     let txt = format!(
