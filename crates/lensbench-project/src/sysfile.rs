@@ -1,7 +1,7 @@
 //! 系ファイル: 順次の面の列の系（[`System`]）を保存・読込する lensbench 独自の JSON。
 //!
 //! ```json
-//! {"format": "lensbench-system", "format_version": 2, "lensbench": "0.1.0",
+//! {"format": "lensbench-system", "format_version": 3, "lensbench": "0.1.0",
 //!  "hash": "sha256:…", "coatings": ["膜の表.json"], "system": { … }}
 //! ```
 //!
@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 /// 系ファイルの `format` の値
 pub const FORMAT: &str = "lensbench-system";
 /// 書く版（読めるのはこの版だけ）
-pub const FORMAT_VERSION: u64 = 2;
+pub const FORMAT_VERSION: u64 = 3;
 
 /// 系ファイルの中身（系以外）
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -270,7 +270,7 @@ pub fn from_str_with(
     }
     if ver < FORMAT_VERSION {
         return Err(format!(
-            "system file: version {ver} is no longer read (open and save it with lensbench 0.5 to make version {FORMAT_VERSION})"
+            "system file: version {ver} is no longer read (convert it with `lensbench project upgrade`)"
         )
         .into());
     }

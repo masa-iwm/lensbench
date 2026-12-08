@@ -200,14 +200,14 @@
    "source": {
     "surfaces": [
      {
-      "radius": 40,
-      "t": 4,
-      "glass": "N-BK7",
-      "semi": 10
+      "radius": 40.0,
+      "semi": 10.0,
+      "t": 4.0,
+      "medium": "N-BK7"
      },
      {
-      "radius": -60,
-      "semi": 10
+      "radius": -60.0,
+      "semi": 10.0
      }
     ]
    }
@@ -216,5 +216,7 @@
    "type": "air",
    "t": 60
   }
- ]
+ ],
+ "format": "lensbench-project",
+ "format_version": 2
 }

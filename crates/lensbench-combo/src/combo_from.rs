@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use crate::combo::{
-    Combo, ElemKind, GroupDef, MechPick, Pick, SurfEdit, SurfKind, SurfRow, ZGroup, SURF_MORE,
+    Combo, ElemKind, GroupDef, MechPick, Pick, SurfEdit, SurfKind, SurfRow, ZGroup,
 };
 use crate::sysset::{Aiming, ApertureKind, FieldPt, FieldSolve, SolveCond, WavePt};
 use lensbench_project::edit_ops::SurfaceOp;
@@ -618,10 +618,6 @@ fn items(bs: &[Value], groups: &mut Vec<GroupDef>, group: &[String]) -> R<Vec<It
     Ok(out)
 }
 
-fn semi(v: &Value) -> (f64, bool) {
-    (f(v, 0.0), v == "auto")
-}
-
 /// 分岐のある BS のブロック（口の先 t・r・d を持つ）
 pub fn is_branched_bs(b: &Value) -> bool {
     b["type"] == "splitter" && ["t", "r", "d"].iter().any(|k| b.get(*k).is_some())
@@ -775,38 +771,51 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
 /// 面 1 つ（欄の無い SurfSpec の値は more に持つ。書き戻すと同じ面になる）
 pub(crate) fn row(x: &Value) -> SurfRow {
     let mut r = SurfRow {
-        radius: f(&x["radius"], 0.0),
+        radius: match (x.get("radius"), x.get("c")) {
+            (Some(v), _) => f(v, 0.0),
+            (None, Some(c)) => crate::combo_split::radius_of(f(c, 0.0)),
+            _ => 0.0,
+        },
         conic: f(&x["conic"], 0.0),
         t: f(&x["t"], 0.0),
-        glass: s(&x["glass"]),
         ..SurfRow::default()
     };
-    (r.semi, r.semi_auto) = semi(&x["semi"]);
-    for k in SURF_MORE {
-        match x.get(*k) {
-            None | Some(Value::Null) => {}
-            Some(Value::String(t)) if t.is_empty() => {}
-            Some(Value::Array(a)) if a.is_empty() => {}
-            Some(v) => {
-                r.more.insert(k.to_string(), v.clone());
-            }
+    // 半直径が無いのは自動
+    (r.semi, r.semi_auto) = match &x["semi"] {
+        Value::Null => (0.0, true),
+        v => (f(v, 0.0), v == "auto"),
+    };
+    // 欄で持つ項目（媒質は名前か数だけ、働きは Jones・偏光子・波長板だけ）
+    let mut used = vec!["radius", "c", "conic", "t", "semi"];
+    match &x["medium"] {
+        Value::String(g) => {
+            r.glass = g.clone();
+            used.push("medium");
         }
+        Value::Number(n) => {
+            r.glass = n.to_string();
+            used.push("medium");
+        }
+        _ => {}
     }
-    if let Some(j) = x.get("jones") {
+    let a = &x["action"];
+    if let Some(j) = a
+        .get("jones")
+        .filter(|j| j.get("retarder").is_none() && j.get("mirror").is_none())
+    {
         r.kind = SurfKind::Jones;
-        r.jones = arr(j);
-    } else if let Some(c) = x.get("coordbrk") {
-        r.kind = SurfKind::Coordbrk;
-        r.cb = arr(c);
-        r.order = x["order"].as_u64().unwrap_or(0) as u8;
-    } else if let Some(pol) = x.get("polarizer") {
+        r.jones = match j.get("matrix") {
+            Some(m) => arr(m),
+            None => SurfRow::default().jones,
+        };
+    } else if let Some(pol) = a.get("polarizer") {
         r.kind = SurfKind::Polarizer;
         r.axis_deg = f(&pol["axis_deg"], 0.0);
         r.transmittance = f(&pol["transmittance"], 1.0);
         r.extinction_ratio = f(&pol["extinction_ratio"], 0.0);
-    } else if let Some(wp) = x.get("waveplate") {
+    } else if let Some(wp) = a.get("waveplate") {
         r.kind = SurfKind::Waveplate;
-        r.retardance = f(&wp["retardance"], 0.25);
+        r.retardance = f(&wp["retardance"], 0.0);
         r.wavelength_um = f(&wp["wavelength_um"], 0.6328);
         r.axis_deg = f(&wp["axis_deg"], 0.0);
         r.wp_order = wp["order"].as_u64().unwrap_or(0) as u32;
@@ -823,19 +832,17 @@ pub(crate) fn row(x: &Value) -> SurfRow {
             r.wp_thickness = f(&wp["thickness_mm"], 0.0);
         }
     }
-    // 欄も SURF_MORE も無い項目もそのまま持つ（ブロックをそのまま持つ玉の面を失わない）
-    const FIELDS: &[&str] = &[
-        "radius",
-        "conic",
-        "t",
-        "glass",
-        "semi",
-        "jones",
-        "coordbrk",
-        "order",
-        "polarizer",
-        "waveplate",
-    ];
+    if r.kind != SurfKind::Standard {
+        used.push("action");
+    }
+    if let Some(c) = x.get("coordinate_break") {
+        r.kind = SurfKind::Coordbrk;
+        let (d, tl): ([f64; 2], [f64; 3]) = (arr(&c["decenter"]), arr(&c["tilt"]));
+        r.cb = [d[0], d[1], tl[0], tl[1], tl[2]];
+        r.order = c["order"].as_u64().unwrap_or(0) as u8;
+        used.push("coordinate_break");
+    }
+    // 欄の無い項目はそのまま持つ（ブロックをそのまま持つ玉の面を失わない）
     for (k, v) in x.as_object().into_iter().flatten() {
         let empty = match v {
             Value::Null => true,
@@ -843,7 +850,7 @@ pub(crate) fn row(x: &Value) -> SurfRow {
             Value::Array(a) => a.is_empty(),
             _ => false,
         };
-        if !FIELDS.contains(&k.as_str()) && !SURF_MORE.contains(&k.as_str()) && !empty {
+        if !used.contains(&k.as_str()) && !empty {
             r.more.insert(k.clone(), v.clone());
         }
     }

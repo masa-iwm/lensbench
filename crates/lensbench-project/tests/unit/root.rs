@@ -3,110 +3,96 @@
 mod retarder_spec_tests {
     use lensbench_project::*;
 
+    fn act(a: SurfAction) -> SurfSpec {
+        SurfSpec {
+            action: Some(a),
+            ..Default::default()
+        }
+    }
+
     /// 偏光子・波長板の面を書き戻すと同じ書き方に。遅延 0 の波長板は波長板のまま（設計波長を残す）
     #[test]
     fn surface_spec_round_trip() {
+        let wp = |retardance: f64, wavelength_um: f64, axis_deg: f64| WaveplateSpec {
+            retardance,
+            wavelength_um,
+            axis_deg,
+            order: 0,
+            transmittance: 1.0,
+            material: None,
+            thickness_mm: None,
+            plates: Vec::new(),
+        };
         for q in [
-            SurfSpec {
-                waveplate: Some(WaveplateSpec {
-                    retardance: 0.0,
-                    wavelength_um: 0.55,
-                    axis_deg: 10.0,
-                    order: 0,
-                    transmittance: 1.0,
-                    material: None,
-                    thickness_mm: None,
-                    plates: Vec::new(),
-                }),
-                ..Default::default()
-            },
+            act(SurfAction::Waveplate(wp(0.0, 0.55, 10.0))),
             // 複屈折材の板（1 枚・2 枚の組）は厚さのまま戻る
-            SurfSpec {
-                waveplate: Some(WaveplateSpec {
-                    retardance: 0.25,
-                    wavelength_um: 0.633,
-                    axis_deg: 45.0,
-                    order: 0,
-                    transmittance: 1.0,
-                    material: Some("QUARTZ".into()),
-                    thickness_mm: Some(0.5),
-                    plates: Vec::new(),
-                }),
-                ..Default::default()
-            },
-            SurfSpec {
-                waveplate: Some(WaveplateSpec {
-                    retardance: 0.0,
-                    wavelength_um: 0.633,
-                    axis_deg: 0.0,
-                    order: 0,
-                    transmittance: 1.0,
-                    material: None,
-                    thickness_mm: None,
-                    plates: vec![
-                        PlateSpec {
-                            material: "QUARTZ".into(),
-                            thickness_mm: 0.4,
-                            axis_deg: 0.0,
-                        },
-                        PlateSpec {
-                            material: "MGF2".into(),
-                            thickness_mm: 0.3,
-                            axis_deg: 90.0,
-                        },
-                    ],
-                }),
-                ..Default::default()
-            },
-            SurfSpec {
-                polarizer: Some(PolarizerSpec {
-                    axis_deg: 30.0,
-                    extinction_ratio: 500.0,
-                    transmittance: 0.9,
-                }),
-                ..Default::default()
-            },
+            act(SurfAction::Waveplate(WaveplateSpec {
+                material: Some("QUARTZ".into()),
+                thickness_mm: Some(0.5),
+                ..wp(0.25, 0.633, 45.0)
+            })),
+            act(SurfAction::Waveplate(WaveplateSpec {
+                plates: vec![
+                    PlateSpec {
+                        material: "QUARTZ".into(),
+                        thickness_mm: 0.4,
+                        axis_deg: 0.0,
+                    },
+                    PlateSpec {
+                        material: "MGF2".into(),
+                        thickness_mm: 0.3,
+                        axis_deg: 90.0,
+                    },
+                ],
+                ..wp(0.0, 0.633, 0.0)
+            })),
+            act(SurfAction::Polarizer(PolarizerSpec {
+                axis_deg: 30.0,
+                extinction_ratio: 500.0,
+                transmittance: 0.9,
+            })),
         ] {
             let s = surf(&q).unwrap();
             let back = surface_spec(&s, false).unwrap();
-            assert_eq!(back.waveplate, q.waveplate);
-            if let (Some(a), Some(b)) = (back.polarizer, q.polarizer) {
-                assert!((a.extinction_ratio - b.extinction_ratio).abs() < 1e-9);
-                assert!((a.transmittance - b.transmittance).abs() < 1e-12);
-                assert_eq!(a.axis_deg, b.axis_deg);
-            } else {
-                assert_eq!(back.polarizer, q.polarizer);
+            match (&back.action, &q.action) {
+                (Some(SurfAction::Polarizer(a)), Some(SurfAction::Polarizer(b))) => {
+                    assert!((a.extinction_ratio - b.extinction_ratio).abs() < 1e-9);
+                    assert!((a.transmittance - b.transmittance).abs() < 1e-12);
+                    assert_eq!(a.axis_deg, b.axis_deg);
+                }
+                (a, b) => assert_eq!(a, b),
             }
-            assert!(back.jones.is_none());
         }
-        // 面の tilt（くさび）は tilt のまま戻る
-        let q = SurfSpec {
-            tilt: Some([0.5, -0.25]),
-            semi: Semi::Value(5.0),
-            ..Default::default()
-        };
-        let back = surface_spec(&surf(&q).unwrap(), true).unwrap();
-        assert_eq!(back.tilt, Some([0.5, -0.25]));
-        // 順序 1（ty → tx）の傾きは、両方 0 でないと tilt では書けない（片方だけなら同じ向き）。面の行で書き、同じ面に戻る
-        let mut s = surf(&q).unwrap();
-        s.before.as_mut().unwrap().order = 1;
-        let r = surface_spec(&s, true).unwrap();
-        assert!(r.tilt.is_none() && r.row.is_some());
-        assert_eq!(surf(&r).unwrap().before, s.before);
-        let q1 = SurfSpec {
-            tilt: Some([0.0, -0.25]),
-            ..Default::default()
-        };
-        let mut s = surf(&q1).unwrap();
-        s.before.as_mut().unwrap().order = 1;
-        assert_eq!(surface_spec(&s, true).unwrap().tilt, Some([0.0, -0.25]));
-        // 座標ブレークと一緒は誤り
+        // 面の前の傾き（くさび）は before・after のまま戻る（順序 1 も）
+        for order in [0, 1] {
+            let q = SurfSpec {
+                before: Some(sysfile_v2::Tilt {
+                    decenter: [0.0; 2],
+                    tilt: [0.5, -0.25, 0.0],
+                    order,
+                }),
+                after: Some(sysfile_v2::After::Reverse(sysfile_v2::Reverse::Reverse)),
+                semi: Some(Semi::Value(5.0)),
+                ..Default::default()
+            };
+            let s = surf(&q).unwrap();
+            let back = surface_spec(&s, true).unwrap();
+            assert_eq!((back.before, back.after), (q.before, q.after));
+            assert_eq!(surf(&back).unwrap().before, s.before);
+        }
+        // 座標ブレークに形は持てない。曲率は radius と c の一方だけ
         let bad = SurfSpec {
-            tilt: Some([1.0, 0.0]),
-            coordbrk: Some([0.0; 5]),
+            radius: Some(10.0),
+            coordinate_break: Some(sysfile_v2::Tilt::default()),
             ..Default::default()
         };
         assert!(surf(&bad).is_err());
+        let both = SurfSpec {
+            radius: Some(10.0),
+            c: Some(0.1),
+            ..Default::default()
+        };
+        assert!(surf(&both).is_err());
     }
 }
 mod surface_spec_all_tests {
@@ -135,43 +121,55 @@ mod surface_spec_all_tests {
         let mut r = Rng(0x9e37_79b9_7f4a_7c15);
         let mut kinds = [0usize; 8];
         for _ in 0..4000 {
-            let shape = [
-                SurfShape::Standard,
-                SurfShape::OddAsph,
-                SurfShape::Toroidal,
-                SurfShape::Fresnel,
-            ][r.pick(4) as usize];
+            // 0 標準・1 Odd Asphere・2 トロイダル・3 Fresnel
+            let shape = r.pick(4) as usize;
             let special = r.pick(6);
             let flat = special != 0;
             let mut q = SurfSpec {
-                shape: if flat { SurfShape::Standard } else { shape },
                 t: r.val(),
                 semi: if r.pick(2) == 0 {
-                    Semi::Auto(AutoWord::Auto)
+                    None
                 } else {
-                    Semi::Value(r.val().abs() + 0.1)
+                    Some(Semi::Value(r.val().abs() + 0.1))
                 },
-                coat: ["", "AR"][r.pick(2) as usize].into(),
+                coating: ["", "AR"][r.pick(2) as usize].into(),
                 comment: ["", "c"][r.pick(2) as usize].into(),
                 ..Default::default()
             };
             if !flat {
+                match shape {
+                    1 => q.shape = ShapeKind::OddAsphere,
+                    2 => q.shape = ShapeKind::Toroid,
+                    3 => q.action = Some(SurfAction::Fresnel { mirror: false }),
+                    _ => {}
+                }
                 q.radius = (r.pick(3) != 0).then(|| r.val()).filter(|v| *v != 0.0);
                 q.conic = if r.pick(2) == 0 { 0.0 } else { r.val() };
                 q.asph = (0..r.pick(4)).map(|_| r.val() * 1e-5).collect();
-                if shape == SurfShape::Toroidal {
-                    q.radius_x = (r.pick(2) == 0).then(|| r.val()).filter(|v| *v != 0.0);
+                if shape == 2 && r.pick(2) == 0 {
+                    q.toroid = Some(surface::ToroidSpec {
+                        radius_x: Some(r.val()).filter(|v| *v != 0.0),
+                        cx: None,
+                    });
                 }
-                q.glass = [
+                let model = |n: f64, v: f64, dpgf: f64| {
+                    Some(MediumSpec::Model(surface::ModelGlass { n, v, dpgf }))
+                };
+                q.medium = [
                     None,
-                    Some("N-BK7"),
-                    Some("1.6"),
-                    Some("1.6,40"),
-                    Some("1.6,40,0.01"),
+                    Some(MediumSpec::from("N-BK7")),
+                    Some(MediumSpec::Index(1.6)),
+                    model(1.6, 40.0, 0.0),
+                    model(1.6, 40.0, 0.01),
                 ][r.pick(5) as usize]
-                    .map(String::from);
+                    .clone();
                 if r.pick(3) == 0 {
-                    q.tilt = Some([r.val(), if r.pick(2) == 0 { 0.0 } else { r.val() }]);
+                    q.before = Some(sysfile_v2::Tilt {
+                        decenter: [0.0; 2],
+                        tilt: [r.val(), if r.pick(2) == 0 { 0.0 } else { r.val() }, 0.0],
+                        order: 0,
+                    });
+                    q.after = Some(sysfile_v2::After::Reverse(sysfile_v2::Reverse::Reverse));
                 }
                 if r.pick(3) == 0 {
                     q.aperture = Some(SurfAperture::Rect {
@@ -183,21 +181,30 @@ mod surface_spec_all_tests {
                 }
             }
             match special {
-                1 => q.jones = Some([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, r.val(), 0.0]),
+                1 => {
+                    q.action = Some(SurfAction::Jones {
+                        matrix: [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, r.val(), 0.0],
+                        retarder: None,
+                        mirror: false,
+                    })
+                }
                 2 => {
-                    q.polarizer = Some(PolarizerSpec {
+                    q.action = Some(SurfAction::Polarizer(PolarizerSpec {
                         axis_deg: r.val(),
                         extinction_ratio: 100.0,
                         transmittance: 0.9,
-                    })
+                    }))
                 }
                 3 => {
-                    q.coordbrk = Some([r.val(), r.val(), r.val(), r.val(), r.val()]);
-                    q.order = r.pick(2) as u8;
+                    q.coordinate_break = Some(sysfile_v2::Tilt {
+                        decenter: [r.val(), r.val()],
+                        tilt: [r.val(), r.val(), r.val()],
+                        order: r.pick(2) as u8,
+                    });
                 }
                 _ => {}
             }
-            kinds[q.shape as usize + 4 * usize::from(flat)] += 1;
+            kinds[if flat { 4 } else { shape }] += 1;
             let s = surf(&q).unwrap_or_else(|e| panic!("{q:?}: {e}"));
             let back = surface_spec(&s, false).unwrap_or_else(|e| panic!("{q:?}: {e}"));
             let s2 = surf(&back).unwrap_or_else(|e| panic!("{back:?}: {e}"));
@@ -217,10 +224,10 @@ mod surface_row_tests {
     use lensbench_core::surface::SurfType;
     use lensbench_project::*;
 
-    /// SurfSpec の欄で書けない面（Zernike・Grid Sag・Irregular・Tilted・Binary 2・理想レンズ・GRIN など）は
-    /// システムファイル（版 2）の行で書け、読んで書き直しても同じ
+    /// 試験の .zmx のどの面（鏡・ゴーストの反射を除く。Zernike・Grid Sag・Irregular・Tilted・Binary 2・理想レンズ・
+    /// GRIN など）も面の書き方で書け、読んで書き直しても同じ
     #[test]
-    fn special_surfaces_round_trip_as_rows() {
+    fn special_surfaces_round_trip() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let mut files = Vec::new();
         for d in ["tests/freeform", "tests/surftypes", "tests/grin"] {
@@ -252,19 +259,13 @@ mod surface_row_tests {
             for (j, a) in s.surfaces.iter().enumerate().take(n - 1).skip(1) {
                 let Ok(q) = surface_spec(a, false) else {
                     assert!(
-                        a.is_mirror()
-                            || a.reflect.is_some()
-                            || a.typ() == SurfType::CoordBrk
-                            || a.before.is_some(),
+                        a.is_mirror() || a.reflect.is_some(),
                         "{} surface {j}: {:?}",
                         f.display(),
                         surface_spec(a, false).err()
                     );
                     continue;
                 };
-                if q.row.is_none() {
-                    continue;
-                }
                 types.insert(format!("{:?}", a.typ()));
                 grin += usize::from(a.grin().is_some());
                 let at = || format!("{} surface {j}", f.display());
@@ -281,15 +282,14 @@ mod surface_row_tests {
                 );
                 // 玉の最後の面: 厚さ・媒質は書かない
                 let last = surface_spec(a, true).unwrap();
-                let r = last.row.as_ref().unwrap();
-                assert!(r.t == 0.0 && r.medium.is_none(), "{}", at());
+                assert!(last.t == 0.0 && last.medium.is_none(), "{}", at());
             }
         }
         for t in ["ZernikeStd", "ZernikeFringe", "GridSag"] {
             assert!(types.contains(t), "{t} not in {types:?}");
         }
         assert!(grin > 0, "{types:?}");
-        // ほかの欄と一緒には書けない
+        // 理想レンズに形は持てない
         let mut q = surface_spec(
             &lensbench_core::surface::Surface {
                 form: Form::of(SurfType::Paraxial),
@@ -298,7 +298,6 @@ mod surface_row_tests {
             false,
         )
         .unwrap();
-        assert!(q.row.is_some());
         q.conic = 1.0;
         assert!(surf(&q).is_err());
     }

@@ -32,6 +32,11 @@ pub(crate) fn is_one(x: &f64) -> bool {
     *x == 1.0 && !in_schema()
 }
 
+/// +0 なら書かない（−0 は書く。読み直して符号までビット一致させる）
+pub(crate) fn is_pos_zero(x: &f64) -> bool {
+    x.to_bits() == 0 && !in_schema()
+}
+
 /// 既定の値なら書かない（`skip_serializing_if`。読むときの既定と同じ値は省く）
 pub(crate) fn is_default<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default() && !in_schema()

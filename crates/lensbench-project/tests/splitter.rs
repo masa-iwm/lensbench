@@ -26,7 +26,7 @@ const HEAD: &str = r#""glass_catalogs": ["SCHOTT"],
   "object_distance": 50,"#;
 
 const LENS: &str = r#"{"type": "lens", "id": "L", "source": {"surfaces": [
-   {"radius": 40, "t": 4, "glass": "N-BK7", "semi": 15}, {"radius": -60, "semi": 15}]}}"#;
+   { "radius": 40, "t": 4, "medium": "N-BK7", "semi": 15 }, {"radius": -60, "semi": 15}]}}"#;
 
 fn proj(blocks: &str) -> Project {
     let txt = format!("{{ {HEAD} \"blocks\": {blocks} }}");
@@ -114,7 +114,7 @@ fn plate_transmission_is_a_tilted_plate() {
     let hand = sys(
         &format!(
             r#"[{{"type": "stop", "semi": 3}}, {{"type": "air", "t": 10}},
-           {{"type": "lens", "source": {{"surfaces": [{{"t": 3, "glass": "N-BK7"}}, {{}}]}}, "tilt": [45, 0, 0]}},
+           {{"type": "lens", "source": {{"surfaces": [{{ "t": 3, "medium": "N-BK7" }}, {{}}]}}, "tilt": [45, 0, 0]}},
            {{"type": "air", "t": 20}}, {LENS}, {{"type": "air", "t": 60}}]"#
         ),
         None,
@@ -186,7 +186,7 @@ fn cube_transmission_is_a_glass_block() {
     let hand = sys(
         &format!(
             r#"[{{"type": "stop", "semi": 3}}, {{"type": "air", "t": 10}},
-           {{"type": "lens", "source": {{"surfaces": [{{"t": 12, "glass": "N-BK7"}}, {{}}]}}}},
+           {{"type": "lens", "source": {{"surfaces": [{{ "t": 12, "medium": "N-BK7" }}, {{}}]}}}},
            {{"type": "air", "t": 20}}, {LENS}, {{"type": "air", "t": 60}}]"#
         ),
         None,
@@ -243,7 +243,7 @@ SURF 9\n  TYPE STANDARD\n  CURV 0\n  DISZ 0\n";
 }
 
 const ARM: &str = r#"{"type": "air", "t": 15}, {"type": "lens", "source": {"surfaces": [
-   {"radius": 30, "t": 3, "glass": "N-BK7", "semi": 8}, {"radius": -30, "semi": 8}]}},
+   { "radius": 30, "t": 3, "medium": "N-BK7", "semi": 8 }, {"radius": -30, "semi": 8}]}},
    {"type": "air", "t": 25}"#;
 
 /// 往きは透過、戻りは反射（Twyman-Green の被検の腕）。分岐を書かない形
@@ -716,7 +716,7 @@ fn split_coating_reflection_matches_opticstudio() {
 #[test]
 fn faces_of_blocks_in_arms() {
     let lens = r#"{"type": "lens", "source": {"surfaces": [
-        {"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]},
+        { "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]},
         "surface_edits": [{"surface": 1, "fields": {"semi": 3.5}}],
         "surface_ops": [{"op": "add_solve", "surface": 1, "kind": "marginal_height", "value": 0}]}"#;
     let blocks = format!(

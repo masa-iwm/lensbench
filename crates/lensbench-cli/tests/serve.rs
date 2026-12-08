@@ -1569,7 +1569,7 @@ fn edits_follow_the_surface_into_other_states() {
     let project = |r2: f64| {
         let lens = |id: &str, r: f64| {
             format!(
-                r#"{{"type": "lens", "id": "{id}", "source": {{"surfaces": [{{"radius": {r}, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}}"#
+                r#"{{"type": "lens", "id": "{id}", "source": {{"surfaces": [{{ "radius": {r}, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}}"#
             )
         };
         format!(
@@ -1639,7 +1639,7 @@ fn save_project_writes_surface_edits_to_blocks() {
     std::fs::create_dir_all(&dir).unwrap();
     let lens = |id: &str| {
         format!(
-            r#"{{"type": "lens", "id": "{id}", "source": {{"surfaces": [{{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}}"#
+            r#"{{"type": "lens", "id": "{id}", "source": {{"surfaces": [{{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}}"#
         )
     };
     let txt = format!(
@@ -1705,7 +1705,7 @@ fn write_back_returns_changed_blocks() {
     std::fs::create_dir_all(&dir).unwrap();
     let lens = |id: &str| {
         format!(
-            r#"{{"type": "lens", "id": "{id}", "source": {{"surfaces": [{{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}}"#
+            r#"{{"type": "lens", "id": "{id}", "source": {{"surfaces": [{{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}}"#
         )
     };
     let txt = format!(
@@ -1759,7 +1759,7 @@ fn write_back_set_param_of_aspheric() {
     std::fs::create_dir_all(&dir).unwrap();
     let txt = r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 6},
         "blocks": [{"type": "stop"}, {"type": "air", "t": 5},
-          {"type": "lens", "id": "A", "source": {"surfaces": [{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8, "asph": [0, 1e-6]}, {"radius": -60, "semi": 8}]}},
+          {"type": "lens", "id": "A", "source": {"surfaces": [{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8, "asph": [0, 1e-6] }, {"radius": -60, "semi": 8}]}},
           {"type": "air", "t": 30}]}"#;
     let f = dir.join("p.json");
     std::fs::write(&f, txt).unwrap();
@@ -1848,7 +1848,7 @@ fn save_project_keeps_the_project_expandable() {
     std::fs::create_dir_all(&dir).unwrap();
     let txt = r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 6},
         "blocks": [{"type": "stop"}, {"type": "air", "t": 5},
-          {"type": "lens", "id": "L", "source": {"surfaces": [{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]}},
+          {"type": "lens", "id": "L", "source": {"surfaces": [{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]}},
           {"type": "air", "t": 20}, {"type": "mirror", "id": "M", "back": true}]}"#;
     let f = dir.join("p.json");
     std::fs::write(&f, txt).unwrap();

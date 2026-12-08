@@ -71,8 +71,8 @@ impl Pick {
             ApShape::Circle | ApShape::Obscuration => self.ap_f("max"),
             ApShape::Spider => {
                 let [dx, dy] = self.ap_dec();
-                let semi = match self.ap_surf().map(|s| &s.semi) {
-                    Some(lensbench_project::Semi::Value(v)) => *v,
+                let semi = match self.ap_surf().and_then(|s| s.semi) {
+                    Some(lensbench_project::Semi::Value(v)) => v,
                     _ => 0.0,
                 };
                 semi - dx.hypot(dy)
@@ -113,7 +113,7 @@ impl Pick {
         }
         if let Block::Surfaces { surfaces, .. } = &mut self.block {
             surfaces[0].aperture = Some(a);
-            surfaces[0].semi = lensbench_project::Semi::Value(extent(ap, semi, dec));
+            surfaces[0].semi = Some(lensbench_project::Semi::Value(extent(ap, semi, dec)));
         }
     }
 

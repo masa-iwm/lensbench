@@ -38,9 +38,12 @@ pub mod schema;
 #[doc(hidden)]
 pub mod splitter;
 pub mod state_picks;
+pub mod surface;
 pub mod surface_ops;
+pub use surface::{CurvWord, MediumSpec, ShapeKind, SurfAction, SurfSpec};
 pub mod sysfile;
 pub mod sysfile_v2;
+pub mod upgrade;
 pub mod writeback;
 pub use edit_spec::SurfaceOp;
 use edit_spec::{BlockRef, EditOp, Ref};
@@ -76,6 +79,7 @@ pub mod back;
 pub mod beams;
 #[doc(hidden)]
 pub mod block_access;
+#[doc(hidden)]
 pub mod blocks;
 #[doc(hidden)]
 pub mod catalog;

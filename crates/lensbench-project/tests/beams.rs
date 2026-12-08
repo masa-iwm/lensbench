@@ -194,7 +194,7 @@ fn double_pass(glrs: &str, ops: &str) -> Result<lensbench_project::Expansion, St
     let txt = format!(
         r#"{{ {HEAD} {glrs} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
           {{"type": "lens", "id": "L", "surface_ops": {ops}, "source": {{"surfaces": [
-             {{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}},
+             {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}},
           {{"type": "air", "t": 20}}, {{"type": "mirror", "back": true, "semi": 10}}]}}"#
     );
     let p = Project::from_json(&txt).map_err(|e| e.to_string())?;
@@ -270,7 +270,7 @@ fn turned(turn: &str, other: &str) -> Result<System, String> {
     let txt = format!(
         r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
           {{"type": "lens", "id": "L", "source": {{"surfaces": [
-             {{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}},
+             {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}},
           {{"type": "air", "t": 20}} {other}],
           "beams": [{{"name": "g", "turn": {turn}}}]}}"#
     );
@@ -405,7 +405,7 @@ fn turn_returns_through_a_bs() {
     v["blocks"][2]["t"] = serde_json::json!([
         {"type": "air", "t": 10},
         {"type": "lens", "id": "W", "source": {"surfaces": [
-            {"radius": 0, "t": 2, "glass": "N-BK7", "semi": 8}, {"radius": 0, "semi": 8}]}},
+            { "radius": 0, "t": 2, "medium": "N-BK7", "semi": 8 }, {"radius": 0, "semi": 8}]}},
         {"type": "air", "t": 18},
         {"type": "mirror", "back": true, "semi": 12}
     ]);
@@ -461,8 +461,8 @@ fn jones_and_z_rotations_return() {
     };
     let plain = run(r#"{"t": 0}"#);
     let rot = run(&format!(
-        r#"{{"coordbrk": [0, 0, 0, 0, 25]}}, {{"jones": [{c}, 0, {}, 0, {s}, 0, {c}, 0]}},
-           {{"coordbrk": [0, 0, 0, 0, -25]}}"#,
+        r#"{{ "coordinate_break": {{ "decenter": [0, 0], "tilt": [0, 0, 25] }} }}, {{ "action": {{ "jones": {{ "matrix": [{c}, 0, {}, 0, {s}, 0, {c}, 0] }} }} }},
+           {{ "coordinate_break": {{ "decenter": [0, 0], "tilt": [0, 0, -25] }} }}"#,
         -s
     ));
     // 復路の面: 回転 25°、転置した行列、回転 −25°
@@ -516,16 +516,16 @@ fn media_return() {
     };
     let folded = sys(
         r#"{"type": "surfaces", "surfaces": [{"t": 0}]}, {"type": "air", "t": 2, "medium": "F2"},
-           {"type": "lens", "id": "L", "source": {"surfaces": [{"t": 0, "glass": "N-BK7", "semi": 8},
-             {"coordbrk": [0, 0, 0, 0, 25]}, {"jones": [1, 0, 0.2, 0, 0, 0, 1, 0], "glass": "N-BK7", "t": 3},
-             {"coordbrk": [0, 0, 0, 0, -25]}, {"semi": 8}]}},
+           {"type": "lens", "id": "L", "source": {"surfaces": [{ "t": 0, "medium": "N-BK7", "semi": 8 },
+             { "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, 25] } }, { "medium": "N-BK7", "t": 3, "action": { "jones": { "matrix": [1, 0, 0.2, 0, 0, 0, 1, 0] } } },
+             { "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, -25] } }, {"semi": 8}]}},
            {"type": "air", "t": 20}, {"type": "mirror", "back": true, "semi": 10}"#,
     );
     let open = sys(
-        r#"{"type": "lens", "id": "A", "source": {"surfaces": [{"t": 2, "glass": "F2", "semi": 8},
-             {"t": 3, "glass": "N-BK7", "semi": 8}, {"semi": 8}]}}, {"type": "air", "t": 40},
-           {"type": "lens", "id": "B", "source": {"surfaces": [{"t": 3, "glass": "N-BK7", "semi": 8},
-             {"t": 2, "glass": "F2", "semi": 8}, {"semi": 8}]}}, {"type": "air", "t": 10}"#,
+        r#"{"type": "lens", "id": "A", "source": {"surfaces": [{ "t": 2, "medium": "F2", "semi": 8 },
+             { "t": 3, "medium": "N-BK7", "semi": 8 }, {"semi": 8}]}}, {"type": "air", "t": 40},
+           {"type": "lens", "id": "B", "source": {"surfaces": [{ "t": 3, "medium": "N-BK7", "semi": 8 },
+             { "t": 2, "medium": "F2", "semi": 8 }, {"semi": 8}]}}, {"type": "air", "t": 10}"#,
     );
     let jones: Vec<[f64; 8]> = folded
         .surfaces
@@ -564,7 +564,7 @@ fn a_state_and_a_beam_together() {
     let txt = format!(
         r#"{{ {HEAD} "blocks": [{{"type": "stop", "id": "ST", "semi": 2}}, {{"type": "air", "t": 10}},
           {{"type": "lens", "id": "L", "source": {{"surfaces": [
-             {{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}},
+             {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}},
           {{"type": "air", "t": 20}}],
           "states": [{{"name": "small", "set": {{"ST": {{"semi": 1}}}}}}],
           "beams": [{{"name": "g", "turn": {{"block": "L", "surface": 1}}}}]}}"#

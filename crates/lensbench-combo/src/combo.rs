@@ -40,7 +40,6 @@ mod zmx_info;
 mod zmx_lens;
 pub use ap_shape::{ApData, ApShape};
 pub use bs::{Bs, BsForm, BsSplit};
-pub use custom_lens::semi_json;
 pub use custom_lens::CustomLens;
 pub use detector::{install_detector_json, nest, DetectorJson, DetectorPick};
 pub use kind_data::KindData;
@@ -118,7 +117,7 @@ pub struct SurfRow {
     pub conic: f64,
     /// 次の面までの厚さ [mm]
     pub t: f64,
-    /// 面の後のガラス（空なら空気）
+    /// 面の後の媒質（ガラスの名前か屈折率の数。空なら空気）
     pub glass: String,
     pub semi: f64,
     /// 半径を光線から求める
@@ -144,25 +143,11 @@ pub struct SurfRow {
     pub wp_thickness: f64,
     pub wp_material2: String,
     pub wp_thickness2: f64,
-    /// 欄の無い SurfSpec の値（非球面の係数・面の形・膜・コメント・開口・面の傾き・複屈折など。[`SURF_MORE`]）。
+    /// 欄の無い SurfSpec の値（非球面の係数・面の形・膜・コメント・開口・面の傾き・欄の無い働き・式の媒質など）。
     /// そのまま project の面に書く
     #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
     pub more: serde_json::Map<String, Value>,
 }
-
-/// [`SurfRow::more`] に持つ SurfSpec の鍵
-pub const SURF_MORE: &[&str] = &[
-    "asph",
-    "shape",
-    "radius_x",
-    "coat",
-    "comment",
-    "aperture",
-    "ignore",
-    "tilt",
-    "birefringent",
-    "row",
-];
 
 impl Default for SurfRow {
     fn default() -> Self {
@@ -193,49 +178,60 @@ impl Default for SurfRow {
 }
 
 impl SurfRow {
-    /// ほかの欄で書けない面（Zernike・Grid Sag・GRIN など）の、システムファイル（版 2）の行。値はレンズデータの
-    /// 表で変え、面の上書きになる
-    pub fn special(&self) -> Option<&Value> {
-        self.more.get("row")
+    /// 表の欄では値を変えられない面（Zernike・Grid Sag などの形、反射・理想レンズなどの働き、式の媒質）。値は
+    /// レンズデータの表で変え、面の上書きになる
+    pub fn special(&self) -> bool {
+        let shape = self.more.get("shape").and_then(Value::as_str);
+        let action = self.more.get("action").filter(|a| {
+            a.get("fresnel").is_none()
+                && a.get("birefringent_in").is_none()
+                && *a != "birefringent_out"
+        });
+        !matches!(shape, None | Some("odd_asphere" | "toroid"))
+            || action.is_some()
+            || self.more.contains_key("medium")
     }
 
     /// project の SurfSpec の JSON
     pub fn json(&self) -> Value {
-        // ほかの欄で書けない面（システムファイルの行で持つ面）はその行だけ
-        if let (SurfKind::Standard, Some(r)) = (self.kind, self.special()) {
-            return json!({ "row": r });
-        }
         let mut v = self.json_fields();
         for (k, x) in &self.more {
+            // 欄の働き（Jones・偏光子・波長板）・座標ブレークは欄の値で
+            if self.kind != SurfKind::Standard && matches!(k.as_str(), "action" | "shape") {
+                continue;
+            }
             v[k] = x.clone();
         }
         v
     }
 
-    /// 欄だけの SurfSpec の JSON
+    /// 欄だけの SurfSpec の JSON（既定の値は書かない。半直径が無いのは自動）
     fn json_fields(&self) -> Value {
-        match self.kind {
+        let mut v = match self.kind {
             SurfKind::Standard => {
-                let mut v = json!({ "radius": Pick::radius(self.radius), "t": self.t,
-                    "semi": semi_json(self.semi, self.semi_auto) });
+                let mut v = json!({});
+                if self.radius != 0.0 {
+                    v["radius"] = json!(self.radius);
+                }
                 if self.conic != 0.0 {
                     v["conic"] = json!(self.conic);
                 }
-                if !self.glass.trim().is_empty() {
-                    v["glass"] = json!(self.glass.trim());
+                let g = self.glass.trim();
+                if !g.is_empty() {
+                    v["medium"] = g.parse::<f64>().map_or_else(|_| json!(g), |n| json!(n));
                 }
                 v
             }
-            SurfKind::Jones => json!({ "jones": self.jones, "t": self.t,
-                "semi": semi_json(self.semi, self.semi_auto) }),
+            SurfKind::Jones => json!({ "action": { "jones": { "matrix": self.jones } } }),
             SurfKind::Polarizer => {
-                let mut pol =
-                    json!({ "axis_deg": self.axis_deg, "transmittance": self.transmittance });
+                let mut pol = json!({ "axis_deg": self.axis_deg });
+                if self.transmittance != 1.0 {
+                    pol["transmittance"] = json!(self.transmittance);
+                }
                 if self.extinction_ratio > 0.0 {
                     pol["extinction_ratio"] = json!(self.extinction_ratio);
                 }
-                json!({ "polarizer": pol, "t": self.t,
-                "semi": semi_json(self.semi, self.semi_auto) })
+                json!({ "action": { "polarizer": pol } })
             }
             SurfKind::Waveplate => {
                 let mut wp = json!({
@@ -255,27 +251,24 @@ impl SurfRow {
                         wp["thickness_mm"] = json!(self.wp_thickness);
                     }
                 }
-                json!({ "waveplate": wp, "t": self.t,
-                "semi": semi_json(self.semi, self.semi_auto) })
+                json!({ "action": { "waveplate": wp } })
             }
             SurfKind::Coordbrk => {
-                let mut v = json!({ "coordbrk": self.cb, "t": self.t });
-                // 自動の半直径は書く（.zmx の座標ブレークは自動）
-                if self.semi_auto {
-                    v["semi"] = json!("auto");
-                }
+                let [dx, dy, tx, ty, tz] = self.cb;
+                let mut cb = json!({ "decenter": [dx, dy], "tilt": [tx, ty, tz] });
                 if self.order != 0 {
-                    v["order"] = json!(self.order);
+                    cb["order"] = json!(self.order);
                 }
-                // 座標ブレークに書ける欄の無い値（開口・無視・膜・コメント）
-                for k in ["aperture", "ignore", "coat", "comment"] {
-                    if let Some(x) = self.more.get(k) {
-                        v[k] = x.clone();
-                    }
-                }
-                v
+                json!({ "coordinate_break": cb })
             }
+        };
+        if self.t != 0.0 {
+            v["t"] = json!(self.t);
         }
+        if !self.semi_auto {
+            v["semi"] = json!(self.semi);
+        }
+        v
     }
 }
 

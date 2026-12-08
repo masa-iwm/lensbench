@@ -30,7 +30,7 @@ fn system(mechanics: &str, aperture: Option<f64>) -> lensbench_core::System {
         r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
         "fields": {{"points": [[0, 0], [0, 5]]}},
         "blocks": [{{"type": "stop", "id": "stop"}}, {ap},
-          {{"type": "lens", "id": "L1", "source": {{"surfaces": [{{"radius": 50, "t": 4, "glass": "N-BK7"}}, {{"radius": -50}}]}}}},
+          {{"type": "lens", "id": "L1", "source": {{"surfaces": [{{ "radius": 50, "t": 4, "medium": "N-BK7" }}, {{"radius": -50}}]}}}},
           {{"type": "air", "t": 45}}],
         "mechanics": [{mechanics}]}}"#
     ))
@@ -164,7 +164,7 @@ fn fit_system(mechanics: &str) -> lensbench_core::System {
     let p = Project::from_json(&format!(
         r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
         "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 20}},
-          {{"type": "lens", "id": "L1", "source": {{"surfaces": [{{"radius": 60, "t": 5, "glass": "N-BK7", "semi": 12.7}}, {{"radius": -60, "semi": 12.7}}]}}}},
+          {{"type": "lens", "id": "L1", "source": {{"surfaces": [{{ "radius": 60, "t": 5, "medium": "N-BK7", "semi": 12.7 }}, {{"radius": -60, "semi": 12.7}}]}}}},
           {{"type": "air", "t": 50}}],
         "mechanics": [{mechanics}]}}"#
     ))
@@ -289,7 +289,7 @@ fn catalog_item_frame_is_placed_on_the_glass() {
         &cat,
         r#"{"version": 2, "vendor": "LB", "items": {"F25": {
             "glass_catalogs": ["SCHOTT"], "kind": "filter",
-            "blocks": [{"type": "lens", "source": {"surfaces": [{"t": 2, "glass": "N-BK7", "semi": 11.95}, {"semi": 11.95}]}}],
+            "blocks": [{"type": "lens", "source": {"surfaces": [{ "t": 2, "medium": "N-BK7", "semi": 11.95 }, {"semi": 11.95}]}}],
             "frame": {"bores": [{"z0": 0, "z1": 0.4, "diameter": 21.2}, {"z0": 0.4, "z1": 3.5, "diameter": 24.08}],
                       "length": 3.5, "outer_diameter": 25, "holds": {"diameter": 24.08, "seat_z": 0.4}}}}}"#,
     )
@@ -388,7 +388,7 @@ fn seat_places_the_part_on_the_held_element() {
         let p = Project::from_json(&format!(
             r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
             "blocks": [{{"type": "stop"}}, {{"type": "air", "t": 20}},
-              {{"type": "lens", "id": "L1", "source": {{"surfaces": [{{"radius": 60, "t": 5, "glass": "N-BK7", "semi": 12.7}}, {{"radius": -60, "semi": 12.7}}]}}}},
+              {{"type": "lens", "id": "L1", "source": {{"surfaces": [{{ "radius": 60, "t": 5, "medium": "N-BK7", "semi": 12.7 }}, {{"radius": -60, "semi": 12.7}}]}}}},
               {{"type": "air", "t": 50}}], "mechanics": [{bad}]}}"#
         ))
         .unwrap();
@@ -425,7 +425,7 @@ fn after_chains_parts_with_threads() {
     let p = Project::from_json(&format!(
         r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
         "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 20}},
-          {{"type": "lens", "id": "L1", "source": {{"surfaces": [{{"radius": 60, "t": 5, "glass": "N-BK7", "semi": 12.7}}, {{"radius": -60, "semi": 12.7}}]}}}},
+          {{"type": "lens", "id": "L1", "source": {{"surfaces": [{{ "radius": 60, "t": 5, "medium": "N-BK7", "semi": 12.7 }}, {{"radius": -60, "semi": 12.7}}]}}}},
           {{"type": "air", "t": 50}}],
         "mechanics": [{first}, {second}, {third}]}}"#
     ))
@@ -452,7 +452,7 @@ fn after_chains_parts_with_threads() {
         let p = Project::from_json(&format!(
             r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
             "blocks": [{{"type": "stop"}}, {{"type": "air", "t": 20}},
-              {{"type": "lens", "id": "L1", "source": {{"surfaces": [{{"radius": 60, "t": 5, "glass": "N-BK7", "semi": 12.7}}, {{"radius": -60, "semi": 12.7}}]}}}},
+              {{"type": "lens", "id": "L1", "source": {{"surfaces": [{{ "radius": 60, "t": 5, "medium": "N-BK7", "semi": 12.7 }}, {{"radius": -60, "semi": 12.7}}]}}}},
               {{"type": "air", "t": 50}}], "mechanics": [{first}, {bad}]}}"#
         ))
         .unwrap();
@@ -473,7 +473,7 @@ fn reversed_tube_connects_to_cage_plate() {
     let p = Project::from_json(
         r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 10},
         "blocks": [{"type": "stop", "id": "stop"}, {"type": "air", "t": 20},
-          {"type": "lens", "id": "L1", "source": {"surfaces": [{"radius": 60, "t": 5, "glass": "N-BK7", "semi": 12.7}, {"radius": -60, "semi": 12.7}]}},
+          {"type": "lens", "id": "L1", "source": {"surfaces": [{ "radius": 60, "t": 5, "medium": "N-BK7", "semi": 12.7 }, {"radius": -60, "semi": 12.7}]}},
           {"type": "air", "t": 50}],
         "mechanics": [
           {"name": "tube", "reversed": true, "at": {"block": "L1"},

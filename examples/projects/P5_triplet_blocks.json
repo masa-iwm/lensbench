@@ -1,5 +1,7 @@
 {
  "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.21/project.schema.json",
+ "format": "lensbench-project",
+ "format_version": 2,
  "name": "P5 the A0 triplet from lens blocks, second lens reversed and tilted",
  "glass_catalogs": [
   "SCHOTT"

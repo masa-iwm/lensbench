@@ -55,7 +55,7 @@ fn project(blocks: Value) -> Value {
 
 fn lens() -> Value {
     json!({"type": "lens", "id": "L1", "source": {"surfaces": [
-        {"radius": 51.68, "t": 4, "glass": "N-BK7", "semi": 8},
+        { "radius": 51.68, "t": 4, "medium": "N-BK7", "semi": 8 },
         {"radius": -51.68, "semi": 8}]}})
 }
 

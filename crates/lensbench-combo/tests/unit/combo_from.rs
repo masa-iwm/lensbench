@@ -69,7 +69,7 @@ fn refuses_what_it_cannot_write() {
         Combo::from_project(&v, Path::new("/"))
     };
     let lens = json!({ "type": "lens", "id": "A", "source": { "surfaces": [
-        { "radius": 20, "t": 3, "glass": "N-BK7", "semi": 5 }, { "radius": -20, "semi": 5 }] } });
+        { "radius": 20, "t": 3, "medium": "N-BK7", "semi": 5 }, { "radius": -20, "semi": 5 }] } });
     let stop = json!({ "type": "stop", "semi": 2 });
     let air = json!({ "type": "air", "t": 10 });
     assert!(with(json!([stop, air, lens, air])).is_ok());
@@ -81,7 +81,8 @@ fn refuses_what_it_cannot_write() {
     assert_eq!(c.picks[0].lens_rows()[0].more["asph"][1], 1e-5);
     // 玉の中の Jones 面は書けない: ブロックをそのまま持つ要素に（id も残る）
     let mut jones = lens.clone();
-    jones["source"]["surfaces"][0]["jones"] = json!([1, 0, 0, 0, 0, 0, 1, 0]);
+    jones["source"]["surfaces"][0]["action"] =
+        json!({ "jones": { "matrix": [1, 0, 0, 0, 0, 0, 1, 0] } });
     let c = with(json!([stop, air, jones, air])).unwrap();
     assert_eq!(c.picks[0].kind, ElemKind::Raw);
     assert_eq!(c.picks[0].id, "A");
@@ -263,7 +264,7 @@ fn raw_blocks_build_the_same() {
         "fields": { "points": [[0, 0], [0, 2]] }, "blocks": [
         { "type": "stop", "semi": 2 }, { "type": "air", "t": 5 },
         { "type": "lens", "id": "ASPH", "source": { "surfaces": [
-            { "radius": 30, "t": 4, "glass": "N-BK7", "semi": 6, "asph": [0, -2e-5] },
+            { "radius": 30, "t": 4, "medium": "N-BK7", "semi": 6, "asph": [0, -2e-5] },
             { "radius": -40, "semi": 6 }] }, "tilt": [0.5, 0, 0] },
         { "type": "air", "t": 20 },
         { "type": "mirror", "semi": 8, "tilt": [10, 0], "aperture": { "type": "rect", "hx": 6, "hy": 4 } },
@@ -563,7 +564,7 @@ fn all_block_projects_become_combos() {
 fn state_values_without_fields_round_trip() {
     let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
         "blocks": [{ "type": "stop" }, { "type": "air", "t": 5 },
-          { "type": "lens", "id": "L", "source": { "surfaces": [{ "radius": 60, "t": 4, "glass": "N-BK7", "semi": 8 }, { "radius": -60, "semi": 8 }] } },
+          { "type": "lens", "id": "L", "source": { "surfaces": [{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }, { "radius": -60, "semi": 8 }] } },
           { "type": "air", "t": 30 }],
         "states": [{ "name": "hot", "project": { "environment": { "temperature_c": 40, "pressure_atm": 1, "adjust_index": true } } }] });
     let c = Combo::from_project(&v, &root()).unwrap();
@@ -591,7 +592,7 @@ fn state_surface_edits_round_trip() {
     use lensbench_project::{expand, Env, ExpandOpts, Project};
     let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
         "blocks": [{ "type": "stop", "semi": 3 }, { "type": "air", "t": 5 },
-          { "type": "lens", "id": "L", "source": { "surfaces": [{ "radius": 60, "t": 4, "glass": "N-BK7", "semi": 8 }, { "radius": -60, "semi": 8 }] },
+          { "type": "lens", "id": "L", "source": { "surfaces": [{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }, { "radius": -60, "semi": 8 }] },
             "surface_edits": [{ "surface": 1, "fields": { "k": -0.5 } }] },
           { "type": "air", "t": 30 }],
         "states": [
@@ -652,7 +653,7 @@ fn state_coordbrk_edits_round_trip() {
     use lensbench_project::{expand, Env, ExpandOpts, Project};
     let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
         "blocks": [{ "type": "stop", "semi": 3 }, { "type": "air", "t": 5 },
-          { "type": "surfaces", "id": "S", "surfaces": [{ "coordbrk": [0, 0, 0, 0, 0] }] },
+          { "type": "surfaces", "id": "S", "surfaces": [{ "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, 0] } }] },
           { "type": "air", "t": 30 }],
         "states": [
           { "name": "A", "set": { "S": { "surface_edits": [
@@ -699,7 +700,7 @@ fn state_stop_round_trip() {
     use lensbench_project::{expand, Env, ExpandOpts, Project};
     let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "float" },
         "blocks": [{ "type": "stop", "semi": 3 }, { "type": "air", "t": 5 },
-          { "type": "lens", "id": "L", "source": { "surfaces": [{ "radius": 60, "t": 4, "glass": "F2", "semi": 8 }, { "radius": -60, "semi": 8 }] } },
+          { "type": "lens", "id": "L", "source": { "surfaces": [{ "radius": 60, "t": 4, "medium": "F2", "semi": 8 }, { "radius": -60, "semi": 8 }] } },
           { "type": "air", "t": 30 }],
         "states": [{ "name": "A" }, { "name": "B" }] });
     let mut c = Combo::from_project(&v, &root()).unwrap();
@@ -890,11 +891,11 @@ fn a_lens_and_a_plate_keep_their_blocks() {
         { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
         { "type": "lens", "id": "L", "reversed": true, "decenter": [0.1, 0], "on": false, "off": "air",
           "source": { "surfaces": [
-            { "radius": 40, "t": 4, "glass": "N-BK7", "semi": 6, "coat": "AR", "comment": "front" },
+            { "radius": 40, "t": 4, "medium": "N-BK7", "semi": 6, "coating": "AR", "comment": "front" },
             { "radius": -60, "semi": 6 }] } },
         { "type": "air", "t": 5 },
         { "type": "lens", "id": "P", "source": { "surfaces": [
-            { "t": 3, "glass": "N-BK7", "semi": 6 }, { "semi": 6 }] } },
+            { "t": 3, "medium": "N-BK7", "semi": 6 }, { "semi": 6 }] } },
         { "type": "air", "t": 5 },
         { "type": "mirror", "id": "M", "semi": 8, "on": false },
         { "type": "air", "t": 30 }] });
@@ -910,7 +911,10 @@ fn a_lens_and_a_plate_keep_their_blocks() {
     });
     let b = l.block("L");
     let s0 = &b["source"]["surfaces"][0];
-    assert_eq!((&s0["radius"], &s0["coat"]), (&json!(45.0), &json!("AR")));
+    assert_eq!(
+        (&s0["radius"], &s0["coating"]),
+        (&json!(45.0), &json!("AR"))
+    );
     assert_eq!(s0["comment"], "front");
     assert_eq!((&b["reversed"], &b["off"]), (&json!(true), &json!("air")));
     let p = &mut c.picks[1];
@@ -920,7 +924,7 @@ fn a_lens_and_a_plate_keep_their_blocks() {
     });
     assert_eq!(
         p.block("P")["source"]["surfaces"],
-        json!([{ "t": 5.0, "glass": "N-BK7", "semi": 6.0 }, { "semi": 6.0 }])
+        json!([{ "t": 5.0, "medium": "N-BK7", "semi": 6.0 }, { "semi": 6.0 }])
     );
     let out = c.project();
     let d = Combo::from_project(&out, Path::new("/")).unwrap();

@@ -244,9 +244,9 @@ pub struct CatalogRef {
     pub hash: String,
 }
 
-/// 面の列の 1 行（面とその後の間隔）
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
+/// 面の列の 1 行（面とその後の間隔）。ファイルではプロジェクトの面と同じ書き方（[`crate::SurfSpec`]、曲率は `c`）
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "crate::SurfSpec", into = "crate::SurfSpec")]
 pub struct Row {
     /// 物体面の印（最初の行。読むときは確かめるだけ）
     #[serde(default, skip_serializing_if = "no")]

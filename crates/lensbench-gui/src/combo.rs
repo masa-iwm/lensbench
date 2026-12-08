@@ -1781,7 +1781,7 @@ fn surf_table(ui: &mut Ui, p: &mut Pick, k: usize, weak: Color32) -> Option<writ
                 })
                 .response
                 .accessible_name(tr("Surface type"));
-            if r.kind == SurfKind::Standard && r.special().is_some() {
+            if r.kind == SurfKind::Standard && r.special() {
                 ui.label(
                     RichText::new(tr("Special surface (values in the Lens Data table)"))
                         .small()

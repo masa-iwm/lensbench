@@ -250,11 +250,11 @@ fn apodization_roundtrip() {
 }
 
 #[test]
-fn v2_shape() {
+fn v3_shape() {
     let s = load("A0");
     let txt = sysfile::to_string(&s, &[]).unwrap();
     let v: serde_json::Value = serde_json::from_str(&txt).unwrap();
-    assert_eq!(v["format_version"], 2);
+    assert_eq!(v["format_version"], 3);
     let sys = &v["system"];
     assert!(sys.get("glasses").is_none());
     for k in ["n", "n_base", "typ", "semi_auto", "asph"] {
@@ -268,7 +268,7 @@ fn v2_shape() {
     let rows = sys["surfaces"].as_array().unwrap();
     assert_eq!(rows[0]["object"], true);
     assert_eq!(rows.last().unwrap()["image"], true);
-    assert!(rows.iter().any(|r| r["shape"]["conic"]["c"].is_number()));
+    assert!(rows.iter().any(|r| r["c"].is_number()));
     assert!(rows.iter().any(|r| r["medium"].is_string()));
     assert!(txt.len() < 8000, "{}", txt.len());
 }
@@ -521,7 +521,7 @@ SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
     assert!(j.contains("SOLVERETURN THIC(1)"), "{j}");
     assert!(!j.contains(&*d.to_string_lossy()), "{j}");
     // モデルガラスは値で書く
-    assert!(j.contains("\"nd\": 1.5168"), "{j}");
+    assert!(j.contains("\"n\": 1.5168"), "{j}");
     std::fs::remove_dir_all(&d).unwrap();
     let (back, _, _) = sysfile::from_str(&j).unwrap();
     let back = back

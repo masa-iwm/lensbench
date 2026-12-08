@@ -6,14 +6,14 @@ use lensbench_project::{expand, Env, ExpandOpts, Project};
 use std::path::PathBuf;
 
 pub fn cases() -> Vec<(&'static str, String, &'static str)> {
-    let lens = r#"{"type": "lens", "source": {"surfaces": [{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]}}"#;
+    let lens = r#"{"type": "lens", "source": {"surfaces": [{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]}}"#;
     let cube = r#"{"type": "splitter", "id": "BS", "form": "cube", "size": 12, "glass": "N-BK7", "coat": "BS3", "ar": "AR2"}"#;
     let plate = |face: &str| {
         format!(
             r#"{{"type": "splitter", "id": "BS", "form": "plate", "thickness": 3, "glass": "N-BK7", "semi": 10, "angle": [45, 0], "wedge": [0, 0.3], "coat": "BS3", "ar": "AR2", "split_face": "{face}"}}"#
         )
     };
-    let arm = r#"{"type": "air", "t": 15}, {"type": "lens", "source": {"surfaces": [{"radius": 30, "t": 3, "glass": "N-BK7", "semi": 8}, {"radius": -30, "semi": 8}]}}, {"type": "air", "t": 25}, {"type": "mirror", "back": true, "radius": -60, "semi": 12}"#;
+    let arm = r#"{"type": "air", "t": 15}, {"type": "lens", "source": {"surfaces": [{ "radius": 30, "t": 3, "medium": "N-BK7", "semi": 8 }, {"radius": -30, "semi": 8}]}}, {"type": "air", "t": 25}, {"type": "mirror", "back": true, "radius": -60, "semi": 12}"#;
     let mich = format!(
         r#"{{"type": "splitter", "id": "BS", "form": "cube", "size": 12, "glass": "N-BK7", "coat": "BS3", "ar": "AR2",
       "t": [{{"type": "air", "t": 30}}, {{"type": "mirror", "back": true, "tilt": [0.3, 0], "semi": 12}}],

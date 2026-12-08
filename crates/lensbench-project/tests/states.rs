@@ -404,7 +404,7 @@ fn a_state_can_pick_a_zmx_configuration() {
 #[test]
 fn a_shifted_group_in_a_double_pass() {
     // 絞り → 20 → 群（玉）→ 30 → 平面鏡（往路を戻る）。群を動かすと往復とも同じだけ動く
-    let lens = r#"{"type": "lens", "tilt": [1, 0, 0], "source": {"surfaces": [{"radius": 40, "t": 4, "glass": "N-BK7"}, {"radius": -60}]}}"#;
+    let lens = r#"{"type": "lens", "tilt": [1, 0, 0], "source": {"surfaces": [{ "radius": 40, "t": 4, "medium": "N-BK7" }, {"radius": -60}]}}"#;
     let mk = |a: f64, b: f64, sh: f64| {
         project(&format!(
             r#"[{{"type": "stop", "semi": 5}}, {{"type": "air", "t": {a}}}, {{"type": "group", "shift": {sh}, "blocks": [{lens}]}},
@@ -422,7 +422,7 @@ fn a_group_with_a_mirror_cannot_move() {
         expand(&parse(&format!(
                 r#""blocks": [{{"type": "stop"}}, {{"type": "air", "t": 10}},
                     {{"type": "group", "shift": {sh}, "blocks": [{{"type": "mirror"}}]}}, {{"type": "air", "t": 20}},
-                    {{"type": "lens", "source": {{"surfaces": [{{"radius": 40, "t": 4, "glass": "N-BK7"}}, {{"radius": -60}}]}}}},
+                    {{"type": "lens", "source": {{"surfaces": [{{ "radius": 40, "t": 4, "medium": "N-BK7" }}, {{"radius": -60}}]}}}},
                     {{"type": "air", "t": 30}}]"#
             )), &env(), &ExpandOpts::default()).map(|x| x.system)
     };
@@ -442,7 +442,7 @@ fn a_group_with_two_mirrors_cannot_move() {
                         {{"type": "mirror", "tilt": [15, 0]}}, {{"type": "air", "t": 20}},
                         {{"type": "mirror", "tilt": [15, 0]}}]}},
                     {{"type": "air", "t": 20}},
-                    {{"type": "lens", "source": {{"surfaces": [{{"radius": 40, "t": 4, "glass": "N-BK7"}}, {{"radius": -60}}]}}}},
+                    {{"type": "lens", "source": {{"surfaces": [{{ "radius": 40, "t": 4, "medium": "N-BK7" }}, {{"radius": -60}}]}}}},
                     {{"type": "air", "t": 30}}]"#
             )), &env(), &ExpandOpts::default()).map(|x| x.system)
     };
@@ -544,7 +544,7 @@ fn states_change_values_that_are_left_out_when_default() {
 fn faces_keep_their_names_across_states() {
     let lens = |id: &str, extra: &str| {
         format!(
-            r#"{{"type": "lens", "id": "{id}"{extra}, "source": {{"surfaces": [{{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}}"#
+            r#"{{"type": "lens", "id": "{id}"{extra}, "source": {{"surfaces": [{{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}}"#
         )
     };
     let p = Project::from_json(&format!(
@@ -620,8 +620,8 @@ fn retarget_keeps_cbs_and_skips_resized_blocks() {
     use lensbench_project::edit_spec::{EditOp, Ref};
     use lensbench_project::retarget::Retarget;
     let two =
-        r#"[{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]"#;
-    let three = r#"[{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -40, "t": 2, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]"#;
+        r#"[{"radius": 60, "t": 4, "medium": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]"#;
+    let three = r#"[{"radius": 60, "t": 4, "medium": "N-BK7", "semi": 8}, {"radius": -40, "t": 2, "medium": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]"#;
     let p = Project::from_json(&format!(
         r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 4}},
         "blocks": [{{"type": "stop"}}, {{"type": "air", "t": 5}},
@@ -671,7 +671,7 @@ fn surface_edits_write_back_to_blocks() {
     use lensbench_project::edit_spec::EditOp;
     let lens = |id: &str, extra: &str| {
         format!(
-            r#"{{"type": "lens", "id": "{id}"{extra}, "source": {{"surfaces": [{{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}}"#
+            r#"{{"type": "lens", "id": "{id}"{extra}, "source": {{"surfaces": [{{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}}"#
         )
     };
     let mut p = Project::from_json(&format!(
@@ -730,7 +730,7 @@ fn round_trip_blocks_write_back_with_notes() {
     let mut p = Project::from_json(
         r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 4},
         "blocks": [{"type": "stop"}, {"type": "air", "t": 5},
-          {"type": "lens", "id": "L", "decenter": [0.2, 0], "source": {"surfaces": [{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]}},
+          {"type": "lens", "id": "L", "decenter": [0.2, 0], "source": {"surfaces": [{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]}},
           {"type": "air", "t": 20}, {"type": "mirror", "back": true}]}"#,
     )
     .unwrap();
@@ -781,8 +781,8 @@ fn later_pass_faces_write_back_to_blocks() {
     let mut p = Project::from_json(
         r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 4},
         "blocks": [{"type": "stop"}, {"type": "air", "t": 5},
-          {"type": "lens", "id": "L", "source": {"surfaces": [{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8},
-             {"radius": -40, "t": 2, "glass": "F2", "semi": 8}, {"radius": -90, "semi": 8}]}},
+          {"type": "lens", "id": "L", "source": {"surfaces": [{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 },
+             { "radius": -40, "t": 2, "medium": "F2", "semi": 8 }, {"radius": -90, "semi": 8}]}},
           {"type": "air", "t": 20}, {"type": "mirror", "back": true}]}"#,
     )
     .unwrap();
@@ -872,11 +872,15 @@ fn project_files_carry_format_and_version() {
     let out = p.to_json();
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(v["format"], "lensbench-project");
-    assert_eq!(v["format_version"], 1);
+    assert_eq!(v["format_version"], 2);
     Project::from_json(&out).unwrap();
-    let newer = out.replace("\"format_version\": 1", "\"format_version\": 2");
+    let newer = out.replace("\"format_version\": 2", "\"format_version\": 3");
     let e = Project::from_json(&newer).unwrap_err().to_string();
     assert!(e.contains("newer"), "{e}");
+    // 版 1 は読まず、変換を案内する
+    let older = out.replace("\"format_version\": 2", "\"format_version\": 1");
+    let e = Project::from_json(&older).unwrap_err().to_string();
+    assert!(e.contains("project upgrade"), "{e}");
     let other = out.replace("lensbench-project", "lensbench-system");
     assert!(Project::from_json(&other).is_err());
 }
@@ -890,14 +894,14 @@ fn last_thickness_goes_to_the_air_as_an_increment() {
         // ブロック自身の後ろの厚さ 5.8 と空気 10
         (
             r#"[{"type": "stop"}, {"type": "air", "t": 5},
-              {"type": "lens", "id": "S", "source": {"surfaces": [{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "t": 5.8, "semi": 8}]}},
+              {"type": "lens", "id": "S", "source": {"surfaces": [{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "t": 5.8, "semi": 8}]}},
               {"type": "air", "t": 10}, {"type": "surfaces", "id": "E", "surfaces": [{"radius": 0, "semi": 8}]}, {"type": "air", "t": 30}]"#,
             "S",
         ),
         // 折り曲げの鏡の後（厚さは負）
         (
             r#"[{"type": "stop"}, {"type": "air", "t": 5}, {"type": "mirror", "tilt": [5, 0], "semi": 20}, {"type": "air", "t": 20},
-              {"type": "lens", "id": "L", "source": {"surfaces": [{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]}},
+              {"type": "lens", "id": "L", "source": {"surfaces": [{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]}},
               {"type": "air", "t": 30}]"#,
             "L",
         ),

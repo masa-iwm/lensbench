@@ -370,7 +370,7 @@ fn json_catalog_surfaces_glass_is_error() {
     lensbench_core::vfs::write(
         dir.join("s.json"),
         r#"{"items": {
-            "G": {"blocks": [{"type": "surfaces", "surfaces": [{"radius": 51.5, "t": 4, "glass": "N-BK7", "semi": 12.7}, {"semi": 12.7}]}]},
+            "G": {"blocks": [{"type": "surfaces", "surfaces": [{ "radius": 51.5, "t": 4, "medium": "N-BK7", "semi": 12.7 }, {"semi": 12.7}]}]},
             "A": {"blocks": [{"type": "surfaces", "surfaces": [{"t": 1, "semi": 5}, {"semi": 5}]}]}
         }}"#,
     )

@@ -685,7 +685,7 @@ pub fn complete(
         json!({
             "type": "lens",
             "source": { "surfaces": [
-                surf(json!({ "t": t, "glass": glass, "semi": semi })),
+                surf(json!({ "t": t, "medium": glass, "semi": semi })),
                 surf(json!({ "semi": semi })),
             ] },
         })

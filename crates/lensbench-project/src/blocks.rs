@@ -1481,11 +1481,11 @@ impl<'a, 'b> Ctx<'a, 'b> {
 
 /// 鏡のブロックの行（[`Block::Mirror`] の row）を面に。鏡の働きで、厚さ・媒質・絞りの無いもの。
 /// 面の前後の傾き偏心（before・after）は持てる（ブロックの tilt とは一緒に使えない）
-fn mirror_row(r: &crate::sysfile_v2::Row) -> lensbench_core::Result<Surface> {
+fn mirror_row(r: &SurfSpec) -> lensbench_core::Result<Surface> {
     if r.stop || r.object || r.image || r.t != 0.0 || r.medium.is_some() {
         return Err("row of a mirror can't have stop, object, image, thickness or medium".into());
     }
-    let m = crate::sysfile_v2::read::surface(r.clone())?;
+    let m = crate::sysfile_v2::read::surface(r.to_row()?)?;
     if !m.is_mirror() || m.reflect.is_some() {
         return Err("row of a mirror needs a reflecting action".into());
     }

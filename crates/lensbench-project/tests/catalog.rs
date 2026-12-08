@@ -161,7 +161,7 @@ fn a_saved_group_works_in_another_folder() {
 #[test]
 fn a_saved_lens_in_a_double_pass() {
     let dir = tmp("dp");
-    let lens = r#"{"type": "lens", "source": {"surfaces": [{"radius": 40, "t": 4, "glass": "N-BK7"}, {"radius": -60}]}}"#;
+    let lens = r#"{"type": "lens", "source": {"surfaces": [{ "radius": 40, "t": 4, "medium": "N-BK7" }, {"radius": -60}]}}"#;
     let cat =
         format!(r#"{{"items": {{"L": {{"glass_catalogs": ["SCHOTT"], "blocks": [{lens}]}}}}}}"#);
     std::fs::write(dir.join("c.json"), cat).unwrap();
@@ -278,10 +278,10 @@ fn blocks_item_bakes_surface_edits_and_ranges() {
             {{"type": "lens", "id": "L1", "reversed": true, "decenter": [0.1, 0],
               "surface_edits": [{{"surface": 1, "fields": {{"r": 70.0, "semi": 7.5}}}}],
               "source": {{"surfaces": [
-                {{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -80, "semi": 8}}]}}}},
+                {{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -80, "semi": 8}}]}}}},
             {{"type": "air", "t": 3}},
             {{"type": "lens", "id": "L2", "source": {{"surfaces": [
-                {{"radius": -40, "t": 2, "glass": "F2", "semi": 8}}, {{"radius": 200, "semi": 8}}]}}}},
+                {{ "radius": -40, "t": 2, "medium": "F2", "semi": 8 }}, {{"radius": 200, "semi": 8}}]}}}},
             {{"type": "air", "t": 50}}] }}"#
     );
     let p = Project::from_json(&txt).unwrap();
@@ -296,7 +296,8 @@ fn blocks_item_bakes_surface_edits_and_ranges() {
     let js = serde_json::to_value(&one.blocks()[0]).unwrap();
     assert!(js.get("reversed").is_none(), "{js}"); // 既定（false）は書かない
     assert_eq!(js["decenter"], serde_json::json!([0.1, 0.0]), "{js}");
-    assert_eq!(js["source"]["surfaces"][1]["radius"], 70.0, "{js}");
+    // 書き戻しの曲率は c（往復で値が変わらない）
+    assert_eq!(js["source"]["surfaces"][1]["c"], 1.0 / 70.0, "{js}");
     assert_eq!(js["source"]["surfaces"][1]["semi"], 7.5, "{js}");
     // 範囲: L1・空気・L2
     let range = blocks_item(&p, &env, &["L1".into(), "L2".into()], "").unwrap();
@@ -343,9 +344,8 @@ fn baking_keeps_aperture_and_inner_coordbrk() {
             r#"{{ {head} "blocks": [
             {{"type": "stop", "semi": 5}}, {{"type": "air", "t": 2}},
             {{"type": "lens", "id": "L1", "decenter": [0, 0.05], "source": {{"surfaces": [
-                {{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8,
-                  "aperture": {{"type": "circular", "max": 4.5}}}},
-                {{"coordbrk": [0, 0.02, 0.1, 0, 0]}},
+                {{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8, "aperture": {{"type": "circular", "max": 4.5}} }},
+                {{ "coordinate_break": {{ "decenter": [0, 0.02], "tilt": [0.1, 0, 0] }} }},
                 {{"radius": -80, "semi": 8}}]}}}},
             {{"type": "air", "t": 50}}] }}"#
         );
@@ -363,11 +363,11 @@ fn baking_keeps_aperture_and_inner_coordbrk() {
     assert_eq!(sf.as_array().unwrap().len(), 3, "{js}");
     assert_eq!(sf[0]["aperture"]["max"], 4.5, "{js}");
     assert_eq!(
-        sf[1]["coordbrk"],
-        serde_json::json!([0.0, 0.02, 0.1, 0.0, 0.0]),
+        sf[1]["coordinate_break"],
+        serde_json::json!({ "decenter": [0.0, 0.02], "tilt": [0.1, 0.0, 0.0] }),
         "{js}"
     );
-    assert_eq!(sf[2]["radius"], -70.0, "{js}");
+    assert_eq!(sf[2]["c"], -1.0 / 70.0, "{js}");
     let mut cat = UserCatalog::default();
     cat.items.insert("L1".into(), item);
     cat.save(&dir.join("my.json")).unwrap();
@@ -388,7 +388,7 @@ fn baking_keeps_aperture_and_inner_coordbrk() {
     let aps0: Vec<&Aperture> = s0.surfaces.iter().map(|x| &x.ap).collect();
     let aps1: Vec<&Aperture> = s1.surfaces.iter().map(|x| &x.ap).collect();
     assert_eq!(aps0, aps1);
-    // 面の前後の傾き偏心は面の行で書き、同じ系に戻る
+    // 面の前後の傾き偏心も書け、同じ系に戻る
     let q = Project::from_json(&proj(
         r#"[{"surface": 0, "fields": {"before": {"d": [0.5, 0, 0, 0, 0], "order": 0}}}]"#,
     ))
@@ -399,7 +399,7 @@ fn baking_keeps_aperture_and_inner_coordbrk() {
     let item = blocks_item(&q, &env, &["L1".into()], "").unwrap();
     let js = serde_json::to_value(&item.blocks()[0]).unwrap();
     assert_eq!(
-        js["source"]["surfaces"][0]["row"]["before"]["decenter"],
+        js["source"]["surfaces"][0]["before"]["decenter"],
         serde_json::json!([0.5, 0.0]),
         "{js}"
     );
@@ -452,9 +452,14 @@ SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
         .unwrap();
         let item = lens_item(&a, 1, "").unwrap();
         let js = serde_json::to_string(&item).unwrap();
-        let want = ["odd_asph", "toroidal", "toroidal", "fresnel"][n];
-        assert!(js.contains(&format!("\"shape\":\"{want}\"")), "{js}");
-        assert_eq!(js.contains("radius_x"), n == 2, "{js}");
+        let want = [
+            "\"shape\":\"odd_asphere\"",
+            "\"shape\":\"toroid\"",
+            "\"shape\":\"toroid\"",
+            "\"action\":{\"fresnel\":{}}",
+        ][n];
+        assert!(js.contains(want), "{js}");
+        assert_eq!(js.contains("\"toroid\":{\"cx\""), n == 2, "{js}");
         let mut cat = UserCatalog::default();
         cat.items.insert("L".into(), item);
         cat.save(&dir.join("s.json")).unwrap();

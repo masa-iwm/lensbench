@@ -109,7 +109,7 @@ fn block_ids_become_units() {
 fn a_lens_in_a_double_pass_is_one_unit_with_two_spans() {
     let s = project(
         r#"[{"type": "stop", "semi": 5}, {"type": "air", "t": 20},
-            {"type": "group", "id": "G", "blocks": [{"type": "lens", "id": "L", "source": {"surfaces": [{"radius": 40, "t": 4, "glass": "N-BK7"}, {"radius": -60}]}}]},
+            {"type": "group", "id": "G", "blocks": [{"type": "lens", "id": "L", "source": {"surfaces": [{ "radius": 40, "t": 4, "medium": "N-BK7" }, {"radius": -60}]}}]},
             {"type": "air", "t": 30}, {"type": "mirror", "id": "M", "back": true}]"#,
     );
     let u = s.find_unit("L").unwrap();

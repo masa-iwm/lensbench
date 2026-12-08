@@ -30,6 +30,7 @@ mod sysfile;
 mod twins;
 mod unit;
 mod units;
+mod upgrade;
 mod usermaterial;
 mod usershape;
 mod usersurf;

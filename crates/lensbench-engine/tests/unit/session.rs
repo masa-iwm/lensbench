@@ -26,7 +26,7 @@ fn fixture(dir: &Path) -> PathBuf {
             "aperture": {"type": "epd", "value": 4},
             "blocks": [{"type": "stop", "semi": 2}, {"type": "air", "t": 5},
               {"type": "lens", "id": "L", "source": {"surfaces": [
-                {"radius": 40, "t": 4, "glass": "LBSCOPE1", "semi": 8}, {"radius": -60, "semi": 8}]}},
+                { "radius": 40, "t": 4, "medium": "LBSCOPE1", "semi": 8 }, {"radius": -60, "semi": 8}]}},
               {"type": "air", "t": 60}]}"#,
     )
     .unwrap();

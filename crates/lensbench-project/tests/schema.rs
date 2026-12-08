@@ -208,7 +208,7 @@ fn unknown_keys_are_errors() {
             r#"{{ "wavelengths": [{{"um": 0.55}}], "aperture": {{"type": "epd", "value": 5}}, {extra}
             "blocks": [{{"type": "stop", "semi": 2.5}}, {{"type": "air", "t": 2}},
               {{"type": "lens", "id": "L1", {block} "source": {{"surfaces": [
-                {{"radius": 50, "t": 4, "glass": "N-BK7", "semi": 10}}, {{"radius": -50, "semi": 10}}]}}}},
+                {{ "radius": 50, "t": 4, "medium": "N-BK7", "semi": 10 }}, {{"radius": -50, "semi": 10}}]}}}},
               {{"type": "air", "t": 30}}] }}"#
         )
     };
@@ -224,9 +224,9 @@ fn unknown_keys_are_errors() {
         "{e}"
     );
     // 面の中（untagged の出どころの中）も
-    let t = base("", "").replace(r#""glass": "N-BK7""#, r#""glas": "N-BK7""#);
+    let t = base("", "").replace(r#""medium": "N-BK7""#, r#""mediun": "N-BK7""#);
     let e = lensbench_project::Project::from_json(&t).unwrap_err();
-    assert!(e.message().unwrap_or_default().contains("glas"), "{e}");
+    assert!(e.message().unwrap_or_default().contains("mediun"), "{e}");
     // 中身がすべて既定の欄の中の綴りの違いも
     let e =
         lensbench_project::Project::from_json(&base(r#""environment": {"temprature_c": 25},"#, ""))

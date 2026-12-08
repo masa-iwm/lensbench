@@ -28,7 +28,7 @@ fn sample() -> Value {
             { "type": "stop", "semi": 4 },
             { "type": "air", "t": 20 },
             { "type": "lens", "id": "L", "source": { "surfaces": [
-                { "radius": 40, "t": 4, "glass": "N-BK7", "semi": 6 },
+                { "radius": 40, "t": 4, "medium": "N-BK7", "semi": 6 },
                 { "radius": -60, "semi": 6 }] } },
             { "type": "air", "t": 60 }
         ]
@@ -113,7 +113,7 @@ fn doc_is_the_loaded_project_with_its_changes() {
         "doc_edit",
         json!({ "ops": [
             { "op": "insert_block", "after": "L", "block": { "type": "lens", "id": "L2", "source": { "surfaces": [
-                { "radius": 50, "t": 3, "glass": "N-BK7", "semi": 6 }, { "radius": -50, "semi": 6 }] } } },
+                { "radius": 50, "t": 3, "medium": "N-BK7", "semi": 6 }, { "radius": -50, "semi": 6 }] } } },
             { "op": "set_air", "after": "L", "fields": { "t": 2.0 } },
         ] }),
     );

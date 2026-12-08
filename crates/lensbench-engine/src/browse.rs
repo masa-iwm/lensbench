@@ -688,14 +688,23 @@ fn user_item_row(
         }
         // 空気中の面の並びだけ（Jones 面の偏光子・波長板など）: 玉が無いので面から。ガラスのある面の
         // 並びは玉の要約へ回し、そこで「面の並びは空気中の面だけ」のエラーにする
-        (_, [Block::Surfaces { surfaces, .. }]) if surfaces.iter().all(|q| q.glass.is_none()) => {
-            let semi = surfaces.iter().map(|q| q.semi.value()).fold(0.0, f64::max);
+        (_, [Block::Surfaces { surfaces, .. }])
+            if surfaces.iter().all(|q| {
+                q.medium
+                    .as_ref()
+                    .is_none_or(lensbench_project::MediumSpec::is_air)
+            }) =>
+        {
+            let semi = surfaces
+                .iter()
+                .map(|q| q.semi.map_or(0.0, |x| x.value()))
+                .fold(0.0, f64::max);
             Ok(json!({
                 "kind": "surfaces", "mirror": false, "efl": Value::Null,
                 "diameter": num(2.0 * semi),
                 "thickness": surfaces.iter().map(|q| q.t).sum::<f64>(),
                 "elements": 0, "pieces": 0, "surfaces": surfaces.len(), "glasses": [],
-                "jones": surfaces.iter().any(|q| q.jones.is_some() || q.polarizer.is_some() || q.waveplate.is_some()),
+                "jones": surfaces.iter().any(|q| matches!(q.action, Some(lensbench_project::SurfAction::Jones { .. } | lensbench_project::SurfAction::Polarizer(_) | lensbench_project::SurfAction::Waveplate(_)))),
             }))
         }
         _ => user_lens_summary(abs, name, &it.glass_catalogs, glass_dirs, lens_cat),

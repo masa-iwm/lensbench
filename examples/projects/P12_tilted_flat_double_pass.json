@@ -1,5 +1,7 @@
 {
  "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.21/project.schema.json",
+ "format": "lensbench-project",
+ "format_version": 2,
  "name": "P12 same as P11 with the flat mirror tilted (0.5, -0.3) deg",
  "glass_catalogs": [
   "SCHOTT"

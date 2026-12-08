@@ -47,11 +47,11 @@ fn custom_lens_takes_values() {
     p.write_face(1, "t", json!(9.0));
     p.write_face(0, "coating", json!("AR"));
     assert_eq!(p.edits.len(), 1);
-    assert_eq!(p.lens_rows()[0].more["coat"], "AR");
+    assert_eq!(p.lens_rows()[0].more["coating"], "AR");
     p.write_face(0, "asph", json!([0.0, 1e-5]));
     assert_eq!(p.lens_rows()[0].more["asph"], json!([0.0, 1e-5]));
     p.write_face(0, "coating", json!(""));
-    assert!(p.lens_rows()[0].more.get("coat").is_none());
+    assert!(p.lens_rows()[0].more.get("coating").is_none());
 }
 
 /// 反転した玉: 系の面 0 は表の最後の面（半径の符号が逆）、系の面 0 の後の厚さは表の面 0 の後
@@ -184,7 +184,7 @@ fn row_mirror_takes_overrides() {
     let mut m = Pick::new(ElemKind::Mirror);
     m.block =
         lensbench_combo::combo::raw::read_block(&json!({ "type": "mirror", "row": { "semi": 6,
-        "action": "reflect", "shape": { "irregular": { "c": 0.01, "zs": 0.001 } } } }))
+        "action": "reflect", "c": 0.01, "shape": "irregular", "irregular": { "zs": 0.001 } } }))
         .unwrap();
     for (key, v) in [("r", json!(80.0)), ("k", json!(-0.5)), ("semi", json!(7.0))] {
         let mut a = m.clone();
@@ -221,7 +221,7 @@ fn bake_old_edits() {
     p.edits_for = p.surf_sig();
     p.bake_edits();
     assert_eq!(p.lens_rows()[0].radius, 60.0);
-    assert_eq!(p.lens_rows()[0].more["coat"], "AR");
+    assert_eq!(p.lens_rows()[0].more["coating"], "AR");
     assert!(p.edits.is_empty());
     assert_eq!(p.edits_for, "");
 }
@@ -429,13 +429,14 @@ fn semi_auto_goes_into_the_row() {
         "{:?}",
         q.edits
     );
-    // システムファイルの行で持つ面（書き出しが行だけ）は、数も auto も上書き
+    // 欄で値を変えられない面（Irregular など）は、数も auto も上書き
     let mut z = Pick::new(ElemKind::Surfaces);
-    let mut row = SurfRow::default();
-    row.more.insert(
-        "row".into(),
-        json!({ "shape": { "irregular": { "c": 0.02, "zs": 0.001 } } }),
-    );
+    let mut row = SurfRow {
+        radius: 50.0,
+        ..SurfRow::default()
+    };
+    row.more.insert("shape".into(), json!("irregular"));
+    row.more.insert("irregular".into(), json!({ "zs": 0.001 }));
     z.set_surf_rows(&[row]);
     z.write_face(0, "semi", json!(4.0));
     z.write_face(0, "semi", json!("auto"));

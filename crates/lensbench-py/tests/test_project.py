@@ -50,7 +50,7 @@ def with_surface(surf):
 
 def test_jones_and_aperture_surfaces():
     ref = rays(lb.System.from_project(PROJECT, base=str(REFS), glass_dirs=GLASS))
-    wide = with_surface({"jones": [1, 0, 0, 0, 0, 0, 1, 0], "aperture": {"type": "rect", "hx": 50, "hy": 50}})
+    wide = with_surface({"action": {"jones": {"matrix": [1, 0, 0, 0, 0, 0, 1, 0]}}, "aperture": {"type": "rect", "hx": 50, "hy": 50}})
     r = rays(wide)
     assert (r["err"] == 0).all() and (r["vig"] == 0).all()
     assert np.abs(r["x"] - ref["x"]).max() < 1e-12

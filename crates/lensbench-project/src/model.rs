@@ -116,94 +116,6 @@ impl Place {
     }
 }
 
-/// 面 1 つ（光の進む向きで書く）
-#[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema, PartialEq)]
-pub struct SurfSpec {
-    /// 曲率半径 [mm]（省略・0 なら平面）
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-    pub radius: Option<f64>,
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-    pub conic: f64,
-    /// 偶数次非球面の係数 r², r⁴, …
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-    pub asph: Vec<f64>,
-    /// 次の面までの厚さ（玉の最後の面では使わない）
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-    pub t: f64,
-    /// 面の後のガラス（省略なら空気）。数字なら分散なしのモデルガラスの屈折率
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-    pub glass: Option<String>,
-    /// 半直径 [mm]。"auto" なら光線から求める（OpticStudio の Automatic）
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-    pub semi: Semi,
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-    pub coat: String,
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-    pub comment: String,
-    /// Jones 行列の面（平面、OpticStudio の JONESMAT）: [Ar, Ai, Br, Bi, Cr, Ci, Dr, Di]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub jones: Option<[f64; 8]>,
-    /// 直線偏光子の面（平面の Jones 面）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub polarizer: Option<PolarizerSpec>,
-    /// 波長板の面（平面の Jones 面、波長ごとに遅延を変える）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub waveplate: Option<WaveplateSpec>,
-    /// 面だけの傾き [tx, ty] deg（頂点のまわり、後の面の座標は元に戻す。くさびのウィンドウなど）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tilt: Option<[f64; 2]>,
-    /// 座標ブレークの面: [dx, dy, tx, ty, tz]（曲率・ガラスは書かない）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub coordbrk: Option<[f64; 5]>,
-    /// 座標ブレークの順序（0: 偏心してから傾き、1: 傾けてから偏心）
-    #[serde(default, skip_serializing_if = "is_zero_u8")]
-    pub order: u8,
-    /// 開口（省略なら開口なし）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub aperture: Option<SurfAperture>,
-    /// 面を無視する（OpticStudio の Ignore This Surface。座標ブレークにも書ける）
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub ignore: bool,
-    /// 複屈折材の板の入口・出口（OpticStudio の Birefringent In / Out）。入口の `glass` が常光の材料（異常光は 名前-E）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub birefringent: Option<BireSpec>,
-    /// 面の形（省略は標準面。`asph` があれば偶数次非球面）。`odd_asph` は `asph` が β1..β8（r¹..r⁸ の係数、
-    /// OpticStudio の Odd Asphere）。`toroidal` は `radius`・`conic`・`asph` が y 方向の曲線で、x 方向の曲率半径が
-    /// `radius_x`（省略・0 なら円柱面、OpticStudio の Toroidal）。`fresnel` は平面の上で、屈折だけ
-    /// `radius`・`conic`・`asph` の面の傾きで決まる（OpticStudio の Fresnel）
-    #[serde(default, skip_serializing_if = "SurfShape::is_standard")]
-    pub shape: SurfShape,
-    /// トロイダル面の x 方向の曲率半径 [mm]（省略・0 なら円柱面）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub radius_x: Option<f64>,
-    /// ほかの欄で書けない面（Zernike・Grid Sag・Irregular・Tilted・Binary 2・理想レンズ・GRIN の媒質・
-    /// dn・disp など）を、システムファイル（版 2）の面の行で書く。書くときはほかの欄を書かない。絞りの印（stop）は
-    /// 書けない（ブロックの set_stop で）。玉の最後の面の厚さ・媒質は使わない
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub row: Option<Box<crate::sysfile_v2::Row>>,
-}
-
-/// 面の形（[`SurfSpec::shape`]）
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SurfShape {
-    /// 標準面・偶数次非球面
-    #[default]
-    Standard,
-    /// Odd Asphere
-    OddAsph,
-    /// トロイダル面（円柱面を含む）
-    Toroidal,
-    /// Fresnel（平面の上の屈折）
-    Fresnel,
-}
-
-impl SurfShape {
-    pub(crate) fn is_standard(&self) -> bool {
-        *self == SurfShape::Standard
-    }
-}
-
 /// 複屈折材の板の入口・出口の面。`{"in": {"axis": [x, y, z]}}` か `"out"`
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -274,10 +186,6 @@ impl Semi {
     }
 }
 
-pub(crate) fn is_zero_u8(v: &u8) -> bool {
-    *v == 0
-}
-
 pub(crate) fn inf_f64() -> f64 {
     f64::INFINITY
 }
@@ -296,7 +204,7 @@ pub struct PolarizerSpec {
     #[serde(default = "inf_f64", skip_serializing_if = "is_inf")]
     pub extinction_ratio: f64,
     /// 透過軸の向きの強度透過率
-    #[serde(default = "one_f64")]
+    #[serde(default = "one_f64", skip_serializing_if = "crate::defaults::is_one")]
     pub transmittance: f64,
 }
 
@@ -317,7 +225,7 @@ pub struct WaveplateSpec {
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub order: u32,
     /// 強度透過率
-    #[serde(default = "one_f64")]
+    #[serde(default = "one_f64", skip_serializing_if = "crate::defaults::is_one")]
     pub transmittance: f64,
     /// 複屈折材（1 枚の板。速い軸が `axis_deg`）
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -494,12 +402,15 @@ pub enum SurfAperture {
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dy: f64,
     },
-    /// 半径（semi）で切る
-    Floating,
+    /// 浮動開口（半径は面の半直径。違うときだけ semi）
+    Floating {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        semi: Option<f64>,
+    },
 }
 
-/// 玉の出どころ
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+/// 玉の出どころ（読むときは鍵で見分ける: `surfaces`・`zmx`・`vendor`。誤りは中身の誤りのまま出す）
+#[derive(Debug, Clone, Serialize, JsonSchema, PartialEq)]
 #[serde(untagged)]
 pub enum LensSource {
     /// .zmx の k 番目の玉（玉だけを数える、1 始まり）。lensbench の系の .json でもよい
@@ -515,6 +426,57 @@ pub enum LensSource {
     Catalog { vendor: String, part: String },
     /// 面を直接
     Surfaces { surfaces: Vec<SurfSpec> },
+}
+
+impl<'de> Deserialize<'de> for LensSource {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::Error as _;
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Surfaces {
+            surfaces: Vec<SurfSpec>,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Zmx {
+            zmx: String,
+            #[serde(default = "one")]
+            lens: usize,
+            #[serde(default = "one")]
+            config: usize,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Catalog {
+            vendor: String,
+            part: String,
+        }
+        let v = Value::deserialize(d)?;
+        let e = D::Error::custom;
+        if v.get("surfaces").is_some() {
+            let s: Surfaces = serde_json::from_value(v).map_err(e)?;
+            Ok(LensSource::Surfaces {
+                surfaces: s.surfaces,
+            })
+        } else if v.get("zmx").is_some() {
+            let z: Zmx = serde_json::from_value(v).map_err(e)?;
+            Ok(LensSource::Zmx {
+                zmx: z.zmx,
+                lens: z.lens,
+                config: z.config,
+            })
+        } else if v.get("vendor").is_some() {
+            let c: Catalog = serde_json::from_value(v).map_err(e)?;
+            Ok(LensSource::Catalog {
+                vendor: c.vendor,
+                part: c.part,
+            })
+        } else {
+            Err(D::Error::custom(
+                "a lens source has surfaces, zmx or vendor and part",
+            ))
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -578,11 +540,11 @@ pub enum Block {
         /// 往路を戻る: 同じ並び（群）で鏡より前のブロックを、逆の順・逆の向きにたどる
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         back: bool,
-        /// radius・conic で書けない鏡（Zernike・Grid Sag など）を、システムファイル（版 2）の面の行で書く。
+        /// radius・conic で書けない鏡（Zernike・Grid Sag など）を、面（[`SurfSpec`]）で書く。
         /// 働きは鏡（reflect、または mirror の付く働き）。書くときは radius・conic・semi・aperture・coat を書かない
         /// （行に書く）。厚さ・媒質・絞りの印は書かない（間隔は後の空気、絞りはブロックの set_stop で）
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        row: Option<Box<crate::sysfile_v2::Row>>,
+        row: Option<Box<SurfSpec>>,
         #[serde(flatten)]
         faces: FaceMods,
     },
@@ -848,14 +810,14 @@ pub struct State {
 /// プロジェクトファイルの形式の印（[`Project::format`]）
 pub const PROJECT_FORMAT: &str = "lensbench-project";
 /// プロジェクトファイルの形式の版。これより新しい版のファイルは読まない（知らない項目を落として黙って計算しないよう）
-pub const PROJECT_FORMAT_VERSION: u32 = 1;
+pub const PROJECT_FORMAT_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Project {
     /// 形式の印 "lensbench-project"。書くときはいつも付ける（省略したファイルは今の版として読む）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
-    /// 形式の版（今は 1）。読める版より新しければ誤り
+    /// 形式の版（今は 2）。読める版より新しい・古い（版 1）なら誤り
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format_version: Option<u32>,
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
@@ -1083,19 +1045,37 @@ impl Project {
 
     pub fn from_json(txt: &str) -> lensbench_core::Result<Project> {
         let v: Value = serde_json::from_str(txt).map_err(|e| format!("project file: {e}"))?;
-        let p: Project =
-            serde_json::from_value(v.clone()).map_err(|e| format!("project file: {e}"))?;
+        let ver = v.get("format_version").and_then(Value::as_u64);
+        if ver.is_some_and(|n| n < PROJECT_FORMAT_VERSION as u64) {
+            return Err(format!(
+                "project file: format version {} is no longer read; {}",
+                ver.unwrap_or(1),
+                crate::upgrade::HINT
+            )
+            .into());
+        }
+        let p: Project = serde_json::from_value(v.clone()).map_err(|e| {
+            // 版を書いていないファイルは版 1 かもしれない（版 1 の綴りは知らない項目になる）
+            if ver.is_none() {
+                format!("project file: {e} ({})", crate::upgrade::HINT_MAYBE)
+            } else {
+                format!("project file: {e}")
+            }
+        })?;
         // "$schema" はエディタの検査用（docs/schema）
         let unknown: Vec<String> = unknown_keys::<Project>(&v, &p)
             .into_iter()
             .filter(|k| k != "$schema")
             .collect();
         if !unknown.is_empty() {
-            return Err(format!(
-                "project file: unknown key {} (check the spelling)",
-                unknown.join(", ")
-            )
-            .into());
+            let hint = if ver.is_none() {
+                crate::upgrade::HINT_MAYBE
+            } else {
+                "check the spelling"
+            };
+            return Err(
+                format!("project file: unknown key {} ({hint})", unknown.join(", ")).into(),
+            );
         }
         if let Some(f) = p.format.as_deref().filter(|f| *f != PROJECT_FORMAT) {
             return Err(

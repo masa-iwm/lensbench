@@ -20,12 +20,12 @@ const P: &str = r#"{"glass_catalogs": ["SCHOTT"],
   "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 10},
   "fields": {"type": "angle", "points": [[0, 0], [0, 3]]},
   "blocks": [
-    {"type": "lens", "id": "L1", "source": {"surfaces": [{"radius": 40, "t": 4, "glass": "N-BK7"}, {"radius": -60}]}},
+    {"type": "lens", "id": "L1", "source": {"surfaces": [{ "radius": 40, "t": 4, "medium": "N-BK7" }, {"radius": -60}]}},
     {"type": "air", "id": "d1", "t": 2},
     {"type": "stop"},
     {"type": "air", "t": 3},
     {"type": "group", "id": "G", "blocks": [
-      {"type": "lens", "id": "L2", "source": {"surfaces": [{"radius": 50, "t": 3, "glass": "N-BK7"}, {"radius": 0}]}}]},
+      {"type": "lens", "id": "L2", "source": {"surfaces": [{ "radius": 50, "t": 3, "medium": "N-BK7" }, {"radius": 0}]}}]},
     {"type": "air", "t": 40}
   ]}"#;
 
@@ -117,7 +117,7 @@ fn names_and_catalog_defaults() {
     // catalog_vendors はプロジェクトのカタログのブロックだけ
     assert!(catalog_vendors(&p).is_empty());
     let q = Project::from_json(&P.replace(
-        r#"{"surfaces": [{"radius": 40, "t": 4, "glass": "N-BK7"}, {"radius": -60}]}"#,
+        r#"{"surfaces": [{ "radius": 40, "t": 4, "medium": "N-BK7" }, {"radius": -60}]}"#,
         r#"{"vendor": "Acme Optics", "part": "P-1"}"#,
     ))
     .unwrap();
@@ -268,10 +268,10 @@ const DP: &str = r#"{"glass_catalogs": ["SCHOTT"],
   "blocks": [
     {"type": "air", "t": 50},
     {"type": "lens", "id": "L1", "source": {"surfaces": [
-      {"radius": 60, "t": 5, "glass": "N-BK7"}, {"radius": -40, "t": 2, "glass": "F2"}, {"radius": -120}]},
+      { "radius": 60, "t": 5, "medium": "N-BK7" }, { "radius": -40, "t": 2, "medium": "F2" }, {"radius": -120}]},
      "stop": true},
     {"type": "air", "t": 10},
-    {"type": "lens", "id": "L2", "source": {"surfaces": [{"radius": 80, "t": 3, "glass": "N-BK7"}, {"radius": 0}]}},
+    {"type": "lens", "id": "L2", "source": {"surfaces": [{ "radius": 80, "t": 3, "medium": "N-BK7" }, {"radius": 0}]}},
     {"type": "air", "t": 20},
     {"type": "mirror", "id": "M", "back": true, "semi": 20}
   ]}"#;

@@ -64,164 +64,21 @@ pub(crate) fn surf_ap(ap: Option<SurfAperture>, semi: f64) -> Aperture {
             dx,
             dy,
         },
-        Some(SurfAperture::Floating) => Aperture::Floating { semi },
+        Some(SurfAperture::Floating { semi: s }) => Aperture::Floating {
+            semi: s.unwrap_or(semi),
+        },
     }
 }
 
 #[doc(hidden)]
 pub fn surf(q: &SurfSpec) -> lensbench_core::Result<Surface> {
-    if let Some(r) = &q.row {
-        let alone = SurfSpec {
-            row: None,
-            ..q.clone()
-        };
-        if serde_json::to_value(&alone).ok() != serde_json::to_value(SurfSpec::default()).ok() {
-            return Err("a surface written as row can't have the other keys".into());
-        }
-        if r.stop || r.object || r.image {
-            return Err(
-                "row of a surface can't have stop, object or image (use set_stop of the block)"
-                    .into(),
-            );
-        }
-        return crate::sysfile_v2::read::surface((**r).clone()).map_err(Into::into);
-    }
-    let mut s = Surface {
-        form: match q.shape {
-            SurfShape::Standard if q.asph.iter().any(|a| *a != 0.0) => Form::EvenAsph {
-                asph: q.asph.clone(),
-            },
-            SurfShape::Standard => Form::Standard,
-            SurfShape::OddAsph => Form::OddAsph {
-                asph: q.asph.clone(),
-            },
-            SurfShape::Toroidal => Form::Toroidal {
-                cx: curv(q.radius_x),
-                asph: q.asph.clone(),
-            },
-            SurfShape::Fresnel => Form::Fresnel {
-                asph: q.asph.clone(),
-            },
-        },
-        c: curv(q.radius),
-        k: q.conic,
-        t: q.t,
-        semi: q.semi.value(),
-        semi_auto: q.semi.is_auto(),
-        coat: q.coat.clone(),
-        comment: q.comment.clone(),
-        ignore: q.ignore,
-        ..Default::default()
-    };
-    s.ap = surf_ap(q.aperture, q.semi.value());
-    let special = q.jones.is_some() as u8
-        + q.coordbrk.is_some() as u8
-        + q.polarizer.is_some() as u8
-        + q.waveplate.is_some() as u8
-        + q.birefringent.is_some() as u8;
-    if special > 1 {
+    if q.stop || q.object || q.image {
         return Err(
-            "a surface can't have two or more of jones, polarizer, waveplate, coordbrk and birefringent"
+            "a surface of a block can't have stop, object or image (use set_stop of the block)"
                 .into(),
         );
     }
-    if let Some(b) = q.birefringent {
-        s.bire = Some(match b {
-            BireSpec::In { mode, axis } => {
-                if mode > 3 {
-                    return Err(format!("birefringent plate mode {mode} (0 to 3)").into());
-                }
-                if !(axis.iter().all(|v| v.is_finite()) && axis.iter().any(|v| *v != 0.0)) {
-                    return Err(
-                        "the crystal axis of the birefringent plate is 0 or not a number".into(),
-                    );
-                }
-                if q.glass.as_deref().is_none_or(is_air_name) {
-                    return Err("write glass (the ordinary material) on the entrance surface of a birefringent plate".into());
-                }
-                lensbench_core::surface::Bire::In {
-                    mode,
-                    axis,
-                    ne: Vec::new(),
-                }
-            }
-            BireSpec::Out => lensbench_core::surface::Bire::Out,
-        });
-    }
-    if special == 1 && q.birefringent.is_none() {
-        let what = if q.jones.is_some() {
-            "jones"
-        } else if q.polarizer.is_some() {
-            "polarizer"
-        } else if q.waveplate.is_some() {
-            "waveplate"
-        } else {
-            "coordbrk"
-        };
-        if curv(q.radius) != 0.0
-            || q.conic != 0.0
-            || s.typ() == SurfType::EvenAsph
-            || q.shape != SurfShape::Standard
-        {
-            return Err(
-                format!("a {what} surface can't have curvature, conic or asphere terms").into(),
-            );
-        }
-        // Jones 面・偏光子・波長板は玉の中（フィルムの中など）にも置ける。座標ブレークは媒質を持たない
-        if what == "coordbrk" && q.glass.as_deref().is_some_and(|g| !is_air_name(g)) {
-            return Err(format!("no glass after a {what} surface").into());
-        }
-    }
-    if let Some(j) = q.jones {
-        s.form = Form::Jones { jones: j };
-    }
-    let ret = match (&q.polarizer, &q.waveplate) {
-        (Some(p), _) => Some(p.retarder()?),
-        (_, Some(w)) => Some(w.retarder()?),
-        _ => None,
-    };
-    if let Some(r) = ret {
-        // jones は設計波長（偏光子は波長によらない）の値。偏光の追跡は波長ごとに retarder から
-        s.form = Form::Jones {
-            jones: r.jones8(r.wl0),
-        };
-        s.retarder = Some(r);
-    }
-    if let Some([tx, ty]) = q.tilt {
-        if q.coordbrk.is_some() {
-            return Err("a coordinate break surface can't have tilt".into());
-        }
-        if !(tx.is_finite() && ty.is_finite()) {
-            return Err("tilt is not a number".into());
-        }
-        if tx != 0.0 || ty != 0.0 {
-            s.before = Some(lensbench_core::surface::Tilt {
-                d: [0.0, 0.0, tx, ty, 0.0],
-                order: 0,
-            });
-            s.after = After::Reverse;
-        }
-    }
-    if let Some(d) = q.coordbrk {
-        if q.order > 1 {
-            return Err(format!("coordinate break order {} (0 or 1)", q.order).into());
-        }
-        s.form = Form::CoordBrk {
-            cb: d,
-            order: q.order,
-        };
-        s.mat = "-".into();
-        return Ok(s);
-    }
-    if let Some(g) = &q.glass {
-        if let Ok(nd) = g.trim().parse::<f64>() {
-            // 数は屈折率だけの媒質（分散なし）
-            s.mat = Material::Index(nd);
-        } else {
-            s.mat = Material::parse(g);
-        }
-    }
-    Ok(s)
+    crate::sysfile_v2::read::surface(q.to_row()?).map_err(Into::into)
 }
 
 pub(crate) fn pick_lens(s: &System, k: usize) -> lensbench_core::Result<Element> {

@@ -358,7 +358,7 @@ fn file_not_writable_as_combo_is_refused() {
         &f,
         r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 6},
         "blocks": [{"type": "stop"}, {"type": "air", "t": 5},
-          {"type": "lens", "id": "L", "source": {"surfaces": [{"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]}},
+          {"type": "lens", "id": "L", "source": {"surfaces": [{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]}},
           {"type": "air", "id": "G", "t": 30}],
         "states": [{"name": "wet", "set": {"G": {"medium": "1.33"}}}]}"#,
     )

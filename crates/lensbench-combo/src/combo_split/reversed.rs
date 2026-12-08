@@ -19,20 +19,20 @@ pub fn reversed_faces(ss: &[Value]) -> Option<Vec<Value>> {
                 .is_some_and(|a| a.iter().all(|x| x.as_f64() == Some(0.0)))
         };
         if f.iter().any(|(k, v)| match k.as_str() {
-            "radius" | "t" | "glass" | "semi" | "semi_auto" | "conic" | "coat" | "comment" => false,
+            "radius" | "t" | "medium" | "semi" | "conic" | "coating" | "comment" => false,
             "asph" => !flat(v),
             _ => true,
         }) {
             return None;
         }
         f.remove("t");
-        f.remove("glass");
+        f.remove("medium");
         if let Some(r) = f.get("radius") {
             f.insert("radius".into(), serde_json::json!(-r.as_f64()?));
         }
         if i + 1 < n {
             let g = ss[n - 2 - i].as_object()?;
-            for k in ["t", "glass"] {
+            for k in ["t", "medium"] {
                 if let Some(v) = g.get(k) {
                     f.insert(k.into(), v.clone());
                 }

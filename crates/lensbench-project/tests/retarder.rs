@@ -52,14 +52,14 @@ fn fields(s: &lensbench_core::System, w: usize) -> [[C64; 2]; 2] {
 #[test]
 fn polarizer_extinction_and_axis() {
     let s = system(
-        r#"{"polarizer": {"axis_deg": 0, "extinction_ratio": 100, "transmittance": 0.81}, "t": 1}"#,
+        r#"{ "t": 1, "action": { "polarizer": {"axis_deg": 0, "extinction_ratio": 100, "transmittance": 0.81} } }"#,
     );
     let f = fields(&s, 1);
     assert!((f[0][0].norm_sqr() - 0.81).abs() < 1e-12, "{f:?}");
     assert!((f[1][1].norm_sqr() - 0.0081).abs() < 1e-12, "{f:?}");
     assert!(f[0][1].norm() < 1e-12 && f[1][0].norm() < 1e-12);
     // 45° の透過軸: x の入力は強度 1/2 で 45° の向きに
-    let s = system(r#"{"polarizer": {"axis_deg": 45}}"#);
+    let s = system(r#"{ "action": { "polarizer": {"axis_deg": 45} } }"#);
     let f = fields(&s, 0);
     assert!((f[0][0].norm_sqr() - 0.25).abs() < 1e-12, "{f:?}");
     assert!((f[0][0] - f[0][1]).norm() < 1e-12, "{f:?}");
@@ -68,8 +68,9 @@ fn polarizer_extinction_and_axis() {
 #[test]
 fn waveplate_by_wavelength() {
     // 633 nm の λ/4 板、速い軸 45°: x の直線偏光は円偏光（|Ex| = |Ey|、位相差 90°）
-    let s =
-        system(r#"{"waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 45}}"#);
+    let s = system(
+        r#"{ "action": { "waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 45} } }"#,
+    );
     let f = fields(&s, 1);
     let (ex, ey) = (f[0][0], f[0][1]);
     assert!((ex.norm() - ey.norm()).abs() < 1e-12, "{f:?}");
@@ -83,17 +84,19 @@ fn waveplate_by_wavelength() {
     assert!((f[0][1].norm() / f[0][0].norm() - (phi / 2.0).tan()).abs() < 1e-12);
     assert!((d - std::f64::consts::FRAC_PI_2).abs() < 1e-12, "{d}");
     // λ/2 板、速い軸 22.5°: x は 45° の直線偏光に
-    let s =
-        system(r#"{"waveplate": {"retardance": 0.5, "wavelength_um": 0.633, "axis_deg": 22.5}}"#);
+    let s = system(
+        r#"{ "action": { "waveplate": {"retardance": 0.5, "wavelength_um": 0.633, "axis_deg": 22.5} } }"#,
+    );
     let f = fields(&s, 1);
     assert!((f[0][0].norm() - f[0][1].norm()).abs() < 1e-12, "{f:?}");
     assert!((f[0][1] / f[0][0]).im.abs() < 1e-12, "{f:?}");
     // 多次（order 2）は設計波長で同じ、ほかの波長で遅延が大きく変わる
     let m = system(
-        r#"{"waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 45, "order": 2}}"#,
+        r#"{ "action": { "waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 45, "order": 2} } }"#,
     );
-    let z =
-        system(r#"{"waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 45}}"#);
+    let z = system(
+        r#"{ "action": { "waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 45} } }"#,
+    );
     let (fm, fz) = (fields(&m, 1), fields(&z, 1));
     assert!((fm[0][1] / fm[0][0] - fz[0][1] / fz[0][0]).norm() < 1e-9);
     let (fm, fz) = (fields(&m, 0), fields(&z, 0));
@@ -103,18 +106,17 @@ fn waveplate_by_wavelength() {
 #[test]
 fn spec_round_trip_and_errors() {
     let s = system(
-        r#"{"waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 45, "order": 1}}"#,
+        r#"{ "action": { "waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 45, "order": 1} } }"#,
     );
     let j = s.surfaces.iter().find(|d| d.retarder.is_some()).unwrap();
     // jones は設計波長の値
     let r = j.retarder.clone().unwrap();
     assert_eq!(j.jones(), r.jones8(0.633));
     for bad in [
-        r#"{"polarizer": {"extinction_ratio": 0.5}}"#,
-        r#"{"polarizer": {"transmittance": 1.5}}"#,
-        r#"{"waveplate": {"retardance": 0.25, "wavelength_um": 0}}"#,
-        r#"{"waveplate": {"retardance": 0.25, "wavelength_um": 0.6}, "jones": [1,0,0,0,0,0,1,0]}"#,
-        r#"{"polarizer": {}, "glass": "N-BK7"}"#,
+        r#"{ "action": { "polarizer": {"extinction_ratio": 0.5} } }"#,
+        r#"{ "action": { "polarizer": {"transmittance": 1.5} } }"#,
+        r#"{ "action": { "waveplate": {"retardance": 0.25, "wavelength_um": 0} } }"#,
+        r#"{ "medium": "N-BK7", "action": { "polarizer": {} } }"#,
     ] {
         let p = Project::from_json(&format!(
             r#"{{"wavelengths": [{{"um": 0.6}}], "aperture": {{"type": "epd", "value": 4}}, "fields": {{"points": [[0, 0]]}},
@@ -144,7 +146,7 @@ fn wedge_window_deviation() {
         "aperture": {"type": "epd", "value": 2}, "fields": {"points": [[0, 0]]},
         "blocks": [{"type": "stop"}, {"type": "air", "t": 5},
           {"type": "lens", "source": {"surfaces": [
-            {"t": 3, "glass": "N-BK7", "semi": 12.7}, {"tilt": [1.0, 0], "semi": 12.7}]}},
+            { "t": 3, "medium": "N-BK7", "semi": 12.7 }, { "before": { "tilt": [1.0, 0, 0.0] }, "after": "reverse", "semi": 12.7 }]}},
           {"type": "air", "t": 100}]}"#,
     )
     .unwrap();
@@ -222,7 +224,7 @@ fn plate_thicknesses(s: &lensbench_core::System) -> Vec<(String, f64)> {
 #[test]
 fn birefringent_waveplate_by_wavelength() {
     let s = system(
-        r#"{"waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 45, "material": "QUARTZ"}}"#,
+        r#"{ "action": { "waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 45, "material": "QUARTZ"} } }"#,
     );
     let g = |n: &str| s.glasses[n].clone();
     let dn = |l: f64| g("QUARTZ-E").n_cat(l) - g("QUARTZ").n_cat(l);
@@ -255,7 +257,7 @@ fn birefringent_waveplate_by_wavelength() {
 
     // 厚さを書いた多次の板: 1 mm の水晶は 633 nm で約 14.3 波長
     let s = system(
-        r#"{"waveplate": {"wavelength_um": 0.633, "material": "QUARTZ", "thickness_mm": 1}, "t": 2}"#,
+        r#"{ "t": 2, "action": { "waveplate": {"wavelength_um": 0.633, "material": "QUARTZ", "thickness_mm": 1} } }"#,
     );
     assert_eq!(plate_thicknesses(&s), vec![("QUARTZ".to_string(), 1.0)]);
     // 板の後ろの空気は 2 mm（と後ろのブロックの空気 10 mm。板の厚さの分だけ系は長くなる）
@@ -271,7 +273,7 @@ fn birefringent_waveplate_by_wavelength() {
     }
     // 透過率 0.81 は外側の 2 面の理想膜（1 面 0.9）
     let s = system(
-        r#"{"waveplate": {"wavelength_um": 0.633, "material": "QUARTZ", "thickness_mm": 1, "transmittance": 0.81}}"#,
+        r#"{ "action": { "waveplate": {"wavelength_um": 0.633, "material": "QUARTZ", "thickness_mm": 1, "transmittance": 0.81} } }"#,
     );
     let f = fields(&s, 1);
     assert!(
@@ -285,7 +287,7 @@ fn birefringent_waveplate_by_wavelength() {
 #[test]
 fn bare_plate_fresnel_by_ordinary_and_extraordinary() {
     let s = system(
-        r#"{"glass": "QUARTZ", "t": 1, "birefringent": {"in": {"axis": [1, 0, 0]}}}, {"t": 3, "birefringent": "out"}"#,
+        r#"{ "medium": "QUARTZ", "t": 1, "action": { "birefringent_in": {"axis": [1, 0, 0]} } }, { "t": 3, "action": "birefringent_out" }"#,
     );
     let g = |n: &str| s.glasses[n].clone();
     let t = |n: f64| 2.0 * n.sqrt() / (1.0 + n);
@@ -305,7 +307,7 @@ fn bare_plate_fresnel_by_ordinary_and_extraordinary() {
 #[test]
 fn achromatic_waveplate_two_materials() {
     let probe = system(
-        r#"{"waveplate": {"wavelength_um": 0.633, "material": "QUARTZ", "thickness_mm": 1}}"#,
+        r#"{ "action": { "waveplate": {"wavelength_um": 0.633, "material": "QUARTZ", "thickness_mm": 1} } }"#,
     );
     let g = |n: &str| probe.glasses[n].clone();
     let dq = |l: f64| g("QUARTZ-E").n_cat(l) - g("QUARTZ").n_cat(l);
@@ -318,8 +320,8 @@ fn achromatic_waveplate_two_materials() {
     let d2 = (a * 0.25 * l2 - c * 0.25 * l1) / det * 1e-3;
     assert!(d1 > 0.0 && d2 > 0.0, "{d1} {d2}");
     let s = system(&format!(
-        r#"{{"waveplate": {{"wavelength_um": 0.633, "axis_deg": 45, "plates": [
-          {{"material": "MGF2", "thickness_mm": {d1}}}, {{"material": "QUARTZ", "thickness_mm": {d2}, "axis_deg": 90}}]}}}}"#
+        r#"{{ "action": {{ "waveplate": {{"wavelength_um": 0.633, "axis_deg": 45, "plates": [
+          {{"material": "MGF2", "thickness_mm": {d1}}}, {{"material": "QUARTZ", "thickness_mm": {d2}, "axis_deg": 90}}]}} }} }}"#
     ));
     // 板 2 枚は 入口(MGF2) → 出口(後ろ QUARTZ、厚さ 0) → 入口(QUARTZ) → 出口(空気)
     assert_eq!(
@@ -361,10 +363,10 @@ fn cemented_plates_single_boundary() {
     let t = |a: f64, b: f64| 2.0 * (a * b).sqrt() / (a + b);
     let two = |ax2: [f64; 2]| {
         system(&format!(
-            r#"{{"glass": "MGF2", "t": 0.3, "coat": "I.99999999", "birefringent": {{"in": {{"axis": [1, 0, 0]}}}}}},
-               {{"glass": "QUARTZ", "t": 0, "birefringent": "out"}},
-               {{"glass": "QUARTZ", "t": 0.5, "birefringent": {{"in": {{"axis": [{}, {}, 0]}}}}}},
-               {{"t": 3, "coat": "I.99999999", "birefringent": "out"}}"#,
+            r#"{{"medium": "MGF2", "t": 0.3, "coating": "I.99999999", "action": {{"birefringent_in": {{"axis": [1, 0, 0]}}}}}},
+               {{"medium": "QUARTZ", "t": 0, "action": "birefringent_out"}},
+               {{"medium": "QUARTZ", "t": 0.5, "action": {{"birefringent_in": {{"axis": [{}, {}, 0]}}}}}},
+               {{"t": 3, "coating": "I.99999999", "action": "birefringent_out"}}"#,
             ax2[0], ax2[1]
         ))
     };
@@ -414,7 +416,7 @@ fn cemented_plates_single_boundary() {
 #[test]
 fn crystal_plate_zmx_roundtrip() {
     let s = system(
-        r#"{"waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 30, "material": "QUARTZ"}, "t": 3}"#,
+        r#"{ "t": 3, "action": { "waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 30, "material": "QUARTZ"} } }"#,
     );
     let txt = lensbench_formats::zmx_write::write(&s).unwrap();
     assert!(
@@ -444,11 +446,11 @@ fn crystal_plate_zmx_roundtrip() {
 #[test]
 fn crystal_plate_surfaces_directly() {
     let a = system(
-        r#"{"waveplate": {"wavelength_um": 0.633, "material": "QUARTZ", "thickness_mm": 1, "axis_deg": 60}, "t": 3}"#,
+        r#"{ "t": 3, "action": { "waveplate": {"wavelength_um": 0.633, "material": "QUARTZ", "thickness_mm": 1, "axis_deg": 60} } }"#,
     );
     let b = system(
-        r#"{"glass": "QUARTZ", "t": 1, "coat": "I.99999999", "birefringent": {"in": {"axis": [-0.8660254037844386, 0.5, 0]}}},
-           {"t": 3, "coat": "I.99999999", "birefringent": "out"}"#,
+        r#"{ "medium": "QUARTZ", "t": 1, "coating": "I.99999999", "action": { "birefringent_in": {"axis": [-0.8660254037844386, 0.5, 0]} } },
+           { "t": 3, "coating": "I.99999999", "action": "birefringent_out" }"#,
     );
     for w in 0..3 {
         let (x, y) = (fields(&a, w), fields(&b, w));
@@ -459,12 +461,12 @@ fn crystal_plate_surfaces_directly() {
         }
     }
     for bad in [
-        r#"{"glass": "QUARTZ", "t": 1, "birefringent": {"in": {"axis": [1, 0, 0]}}}"#,
-        r#"{"t": 1, "birefringent": {"in": {"axis": [1, 0, 0]}}}, {"birefringent": "out"}"#,
-        r#"{"glass": "QUARTZ", "t": 1, "birefringent": {"in": {"axis": [0, 0, 0]}}}, {"birefringent": "out"}"#,
-        r#"{"glass": "QUARTZ", "t": 1, "birefringent": {"in": {"axis": [1, 0, 0], "mode": 4}}}, {"birefringent": "out"}"#,
-        r#"{"glass": "QUARTZ", "t": 1, "birefringent": {"in": {"axis": [1, 0, 0]}}}, {"t": 1}, {"birefringent": "out"}"#,
-        r#"{"birefringent": "out"}"#,
+        r#"{ "medium": "QUARTZ", "t": 1, "action": { "birefringent_in": {"axis": [1, 0, 0]} } }"#,
+        r#"{ "t": 1, "action": { "birefringent_in": {"axis": [1, 0, 0]} } }, { "action": "birefringent_out" }"#,
+        r#"{ "medium": "QUARTZ", "t": 1, "action": { "birefringent_in": {"axis": [0, 0, 0]} } }, { "action": "birefringent_out" }"#,
+        r#"{ "medium": "QUARTZ", "t": 1, "action": { "birefringent_in": {"axis": [1, 0, 0], "mode": 4} } }, { "action": "birefringent_out" }"#,
+        r#"{ "medium": "QUARTZ", "t": 1, "action": { "birefringent_in": {"axis": [1, 0, 0]} } }, {"t": 1}, { "action": "birefringent_out" }"#,
+        r#"{ "action": "birefringent_out" }"#,
     ] {
         assert!(try_system(bad).is_err(), "{bad}");
     }
@@ -474,14 +476,14 @@ fn crystal_plate_surfaces_directly() {
 fn birefringent_waveplate_errors() {
     for bad in [
         // 異常光のガラスが無い
-        r#"{"waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "material": "N-BK7"}}"#,
-        r#"{"waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "material": "NOPE"}}"#,
+        r#"{ "action": { "waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "material": "N-BK7"} } }"#,
+        r#"{ "action": { "waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "material": "NOPE"} } }"#,
         // 厚さも遅延も無い
-        r#"{"waveplate": {"wavelength_um": 0.633, "material": "QUARTZ"}}"#,
-        r#"{"waveplate": {"wavelength_um": 0.633, "material": "QUARTZ", "thickness_mm": -1}}"#,
-        r#"{"waveplate": {"wavelength_um": 0.633, "thickness_mm": 1}}"#,
-        r#"{"waveplate": {"wavelength_um": 0.633, "material": "QUARTZ", "plates": [{"material": "MGF2", "thickness_mm": 1}]}}"#,
-        r#"{"waveplate": {"wavelength_um": 0.633, "plates": [{"material": "MGF2", "thickness_mm": 0}]}}"#,
+        r#"{ "action": { "waveplate": {"wavelength_um": 0.633, "material": "QUARTZ"} } }"#,
+        r#"{ "action": { "waveplate": {"wavelength_um": 0.633, "material": "QUARTZ", "thickness_mm": -1} } }"#,
+        r#"{ "action": { "waveplate": {"wavelength_um": 0.633, "thickness_mm": 1} } }"#,
+        r#"{ "action": { "waveplate": {"wavelength_um": 0.633, "material": "QUARTZ", "plates": [{"material": "MGF2", "thickness_mm": 1}]} } }"#,
+        r#"{ "action": { "waveplate": {"wavelength_um": 0.633, "plates": [{"material": "MGF2", "thickness_mm": 0}]} } }"#,
     ] {
         assert!(try_system(bad).is_err(), "{bad}");
     }
@@ -491,8 +493,8 @@ fn birefringent_waveplate_errors() {
 #[test]
 fn ideal_and_crystal_quarter_waves_add() {
     let s = system(
-        r#"{"waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 30}, "t": 1},
-           {"waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 30, "material": "QUARTZ"}}"#,
+        r#"{ "t": 1, "action": { "waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 30} } },
+           { "action": { "waveplate": {"retardance": 0.25, "wavelength_um": 0.633, "axis_deg": 30, "material": "QUARTZ"} } }"#,
     );
     let g = |n: &str| s.glasses[n].clone();
     let dn = |l: f64| g("QUARTZ-E").n_cat(l) - g("QUARTZ").n_cat(l);

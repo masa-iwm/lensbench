@@ -997,11 +997,7 @@ block {id}: changes to a lens after a mirror can't be baked in (not supported)	�
 block {id}: changes to a lens with a coordinate break inside can't be baked in (not supported)	ブロック {id}: 中に座標ブレークのあるレンズの変更は焼き込めません（未対応）
 block {id}: the number of surfaces differs from the original lens	ブロック {id}: 面の数が元のレンズと違います
 block {id} surface {k}: {e}	ブロック {id} の面 {k}: {e}
-surface type {:?} can't be written	面の型 {:?} は書けません
 a mirror surface can't be written	ミラーの面は書けません
-tilts and decenters before or after a surface (before, after) can't be written	面の前後のチルト・偏心（before・after）は書けません
-dn, disp and the glass nd and vd offsets can't be written	dn・disp・硝材の nd・vd のずれは書けません
-cx is only for a toroidal surface	cx はトロイダル面だけのものです
 the glass after the exit of a birefringent plate goes to the entrance of the next plate of the same material with thickness 0	複屈折材の板の出口の後の硝材は、厚み 0 で同じ材料の次の板の入口へ
 two birefringent plate entrances in a row (an exit is needed)	複屈折材の板の入口が続きます（出口が必要です）
 no entrance before the exit of a birefringent plate	複屈折材の板の出口の前に入口がありません
@@ -1089,15 +1085,9 @@ block surface (block, surface): {e}	ブロックの面（block・surface）: {e}
 group {label}: surfaces {} to {} are in reverse order	群 {label}: 面 {}〜{} の順が逆
 group {label}: no imported lenses or surfaces in surfaces {} to {}	群 {label}: 面 {}〜{} にインポートしたレンズ・面がありません
 group {label} overlaps group {}	群 {label} が群 {} と重なります
-a surface can't have two or more of jones, polarizer, waveplate, coordbrk and birefringent	面に jones・polarizer・waveplate・coordbrk・birefringent のうち 2 つ以上は書けません
 birefringent plate mode {mode} (0 to 3)	複屈折材の板の mode {mode}（0〜3）
 the crystal axis of the birefringent plate is 0 or not a number	複屈折材の板の結晶軸 axis が 0 か数ではありません
-write glass (the ordinary material) on the entrance surface of a birefringent plate	複屈折材の板の入口の面には glass（常光の材料）を書いてください
-a {what} surface can't have curvature, conic or asphere terms	{what} の面に曲率・コーニック・非球面は書けません
-no glass after a {what} surface	{what} の面の後に硝材は書けません
-a coordinate break surface can't have tilt	座標ブレークの面に tilt は書けません
 tilt is not a number	tilt が数ではありません
-coordinate break order {} (0 or 1)	座標ブレークの順序 {}（0 か 1）
 more than 1024 paths	経路が 1024 より多いです
 path {q}: {e}	経路 {q}: {e}
 a BS (splitter) needs an id	BS（splitter）には id が必要です
@@ -1172,7 +1162,6 @@ write the waveplate thickness together with material	波長板の厚みは mater
 empty birefringent material name of the waveplate	波長板の複屈折材の名前が空
 unknown block type {:?} ({} or a registered detector: {})	不明なブロックの種類 {:?}（{} か、登録した検出器: {}）
 project file: {e}	プロジェクトファイル: {e}
-project file: unknown key {} (check the spelling)	プロジェクトファイル: 不明なキー {}（綴りを確認してください）
 no state {name} ({})	状態 {name} はありません（{}）
 no state {name} (the project has no states)	状態 {name} はありません（プロジェクトに状態がありません）
 two or more states named {name}	状態 {name} が 2 つ以上あります
@@ -1242,7 +1231,6 @@ system file: not a JSON object	システムファイル: JSON のオブジェク
 system file: format is not {FORMAT}	システムファイル: format が {FORMAT} ではありません
 system file: no format_version	システムファイル: format_version がありません
 system file: version {ver} can't be read (up to {FORMAT_VERSION}; update lensbench)	システムファイル: 版 {ver} は読めません（{FORMAT_VERSION} まで、lensbench を新しくしてください）
-system file: version {ver} is no longer read (open and save it with lensbench 0.5 to make version {FORMAT_VERSION})	システムファイル: 版 {ver} はもう読みません（lensbench 0.5 で開いて保存し直すと版 {FORMAT_VERSION} になります）
 system file: no system	システムファイル: system がありません
 system file: coatings must be a list of strings	システムファイル: coatings は文字列の並び
 system file: the numbers of wavelengths, weights and primary don't match	システムファイル: 波長・ウェイト・主波長の数が合いません
@@ -2572,13 +2560,10 @@ a loop of imports: {}	インポートが循環しています: {}
 {} is a pickup quantity, not a parameter	{} はピックアップの量で、パラメータではありません
 block {at}: {e}	ブロック {at}: {e}
 surface {j} after a mirror: {e}	ミラーの後の面 {j}: {e}
-this surface can't be written as a row	この面は行で書けません
 this surface can't be written as a mirror in a lens	この面はレンズの中のミラーとして書けません
 a surface list can't have a mirror (use a mirror block)	面の並びにはミラーを書けません（ミラーのブロックで）
 a gap filled with a medium needs a surface before it	媒質で満たす間隔の前に面が要ります
 a gap filled with {m}: the medium before it is not air (the gap after a mirror or a glass)	{m} で満たす間隔: 前の媒質が空気ではありません（ミラーや硝材の後の間隔）
-a surface written as row can't have the other keys	row で書いた面にはほかの鍵を書けません
-row of a surface can't have stop, object or image (use set_stop of the block)	面の row には stop・object・image を書けません（絞りはブロックの set_stop で）
 a mirror written as row can't have radius, conic, semi, aperture or coat (write them in the row)	行で書いたミラーには radius・conic・semi・aperture・coat を書けません（行に書く）
 row of a mirror can't have stop, object, image, thickness or medium	ミラーの row には stop・object・image・厚み・媒質を書けません
 row of a mirror needs a reflecting action	ミラーの row には反射の働きが要ります
@@ -3685,3 +3670,22 @@ surrogate_tol must be positive ({x})	surrogate_tol は正の数（{x}）
 surrogate: the glass offset changes the number of residuals	代理モデル: 硝材のずれで残差の数が変わる
 shutdown can't be used from a script run by the GUI (close the window instead)	GUI から実行したスクリプトでは shutdown を使えません（代わりにウィンドウを閉じてください）
 the script pipe stopped before it was ready	スクリプト用のパイプが準備の前に止まりました
+# 面の書き方（プロジェクト版 2・システムファイル版 3）と一度きりの変換
+a surface has both radius and c (write one)	面に radius と c の両方があります（どちらか一方を書きます）
+{what} doesn't go with shape {:?}	{what} は形 {:?} と一緒に書けません
+a {what} surface has no asph	{what} の面は asph を持ちません
+a Fresnel surface has no shape (its profile is radius, conic and asph)	Fresnel の面は shape を持ちません（形は radius・conic・asph）
+toroid has both radius_x and cx (write one)	toroid に radius_x と cx の両方があります（どちらか一方を書きます）
+write medium (the ordinary material) on the entrance surface of a birefringent plate	複屈折材の板の入口の面に medium（常光の材料）を書きます
+{what} order {} (0 or 1)	{what} の順序 {}（0 か 1）
+a coordinate break has no shape	座標ブレークは形を持ちません
+a surface of a block can't have stop, object or image (use set_stop of the block)	ブロックの面に stop・object・image は書けません（絞りはブロックの set_stop）
+format {format} is not a project or system file	形式 {format} はプロジェクトでもシステムファイルでもありません
+a surface is not an object	面がオブジェクトではありません
+a surface written as row has other keys	row で書いた面にほかの鍵があります
+birefringent {b}	複屈折材 {b}
+project is only available from the command line	project はコマンドラインだけで使えます
+project file: format version {} is no longer read; {}	プロジェクトファイル: 形式の版 {} はもう読みません。{}
+system file: version {ver} is no longer read (convert it with `lensbench project upgrade`)	システムファイル: 版 {ver} はもう読みません（`lensbench project upgrade` で書き換えます）
+convert it once with `lensbench project upgrade <file>`	一度だけ `lensbench project upgrade <ファイル>` で書き換えます
+if it is a file of format version 1, convert it once with `lensbench project upgrade <file>`	形式の版 1 のファイルなら、一度だけ `lensbench project upgrade <ファイル>` で書き換えます

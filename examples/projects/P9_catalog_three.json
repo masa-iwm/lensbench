@@ -1,5 +1,7 @@
 {
  "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.21/project.schema.json",
+ "format": "lensbench-project",
+ "format_version": 2,
  "name": "P9 three catalog lenses with the stop inside, finite object",
  "glass_catalogs": [
   "SCHOTT"

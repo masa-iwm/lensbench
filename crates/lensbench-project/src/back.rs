@@ -12,7 +12,7 @@ pub fn lens_to_block(e: &Element, id: &str) -> lensbench_core::Result<Block> {
         let last = i + 1 == n;
         let mut q = surface_spec(s, last)
             .map_err(|x| x.map_message(|e| format!("lens surface {}: {e}", i + 1)))?;
-        if q.coordbrk.is_some() || s.typ() == SurfType::Jones {
+        if q.coordinate_break.is_some() || s.typ() == SurfType::Jones {
             return Err(format!(
                 "lens surface {}: only standard, even asphere, Odd Asphere, toroidal and Fresnel surfaces can be saved",
                 i + 1
@@ -23,7 +23,7 @@ pub fn lens_to_block(e: &Element, id: &str) -> lensbench_core::Result<Block> {
             q.t = 0.0;
         }
         // カタログの玉は径が決まっているので固定（自動ならいまの値）
-        q.semi = Semi::Value(s.semi);
+        q.semi = Some(Semi::Value(s.semi));
         v.push(q);
     }
     Ok(Block::Lens {
@@ -293,9 +293,9 @@ pub(crate) fn bake_lens(s: &System, item: &mut UserItem, id: &str) -> lensbench_
         LensSource::Surfaces { surfaces } => Some(surfaces.clone()),
         _ => None,
     };
-    let inner_cbs = orig
-        .as_ref()
-        .map_or(0, |v| v.iter().filter(|q| q.coordbrk.is_some()).count());
+    let inner_cbs = orig.as_ref().map_or(0, |v| {
+        v.iter().filter(|q| q.coordinate_break.is_some()).count()
+    });
     if span_cbs != place_cbs + inner_cbs || (*reversed && inner_cbs > 0) {
         return Err(format!(
             "block {id}: changes to a lens with a coordinate break inside can't be baked in (not supported)"
@@ -318,7 +318,7 @@ pub(crate) fn bake_lens(s: &System, item: &mut UserItem, id: &str) -> lensbench_
     match &orig {
         Some(v) if !*reversed => {
             for q in v {
-                if q.coordbrk.is_some() {
+                if q.coordinate_break.is_some() {
                     specs.push(q.clone());
                 } else {
                     specs.push(take(&mut k)?);
@@ -355,18 +355,12 @@ pub fn spec_reversible(q: &SurfSpec) -> bool {
     crate::expand::surf(q).is_ok_and(|s| lensbench_core::elements::reversible(&s))
 }
 
-/// 展開した系の面を、面を直接書いた玉の面（[`SurfSpec`]）に戻す。[`surf`] が作る面はすべて書け、
-/// `surface_spec` → `surf` で同じ面に戻る。欄で書けない面は行（[`SurfSpec::row`]）で書く。書けない値
-/// （面の前後の傾き・偏心、鏡、ゴーストの反射）は誤り
+/// 展開した系の面を、面を直接書いた玉の面（[`SurfSpec`]、曲率は `c`）に戻す。`surface_spec` → `surf` で同じ面に
+/// 戻る。最後の面（last）は厚さ・媒質を書かない。鏡（ブロックの鏡・[`lens_mirror_spec`] で書く）・ゴーストの
+/// 反射は誤り
 pub fn surface_spec(f: &Surface, last: bool) -> lensbench_core::Result<SurfSpec> {
-    surface_fields(f, last).or_else(|e| row_spec(f, last).map_err(|_| e))
-}
-
-/// ほかの欄で書けない面を、システムファイル（版 2）の面の行で（[`SurfSpec::row`]）。鏡（ブロックの鏡で書く）・
-/// ゴーストの反射・座標ブレークは書かない。面の前後の傾き偏心は行に書く（その玉は裏返せず、復路も通れない）
-fn row_spec(f: &Surface, last: bool) -> lensbench_core::Result<SurfSpec> {
-    if f.is_mirror() || f.reflect.is_some() || f.typ() == SurfType::CoordBrk {
-        return Err("this surface can't be written as a row".into());
+    if f.is_mirror() || f.reflect.is_some() {
+        return Err("a mirror surface can't be written".into());
     }
     let mut r = crate::sysfile_v2::write::surface_row(f, false)?;
     r.stop = false;
@@ -378,13 +372,10 @@ fn row_spec(f: &Surface, last: bool) -> lensbench_core::Result<SurfSpec> {
         r.dnd = 0.0;
         r.dvd = 0.0;
     }
-    Ok(SurfSpec {
-        row: Some(Box::new(r)),
-        ..Default::default()
-    })
+    Ok(SurfSpec::from_row(&r, CurvWord::C))
 }
 
-/// 玉の中の鏡（裏面鏡・プリズムの反射）を、玉の面の行（[`SurfSpec::row`]）に。厚さ（鏡の後の向きで、次の面まで）は書く。
+/// 玉の中の鏡（裏面鏡・プリズムの反射）を、玉の面に。厚さ（鏡の後の向きで、次の面まで）は書く。
 /// 絞りの印は書かない。座標ブレーク・ゴーストの反射は書けない
 pub fn lens_mirror_spec(f: &Surface) -> lensbench_core::Result<SurfSpec> {
     if !f.is_mirror() || f.reflect.is_some() || f.typ() == SurfType::CoordBrk {
@@ -392,188 +383,19 @@ pub fn lens_mirror_spec(f: &Surface) -> lensbench_core::Result<SurfSpec> {
     }
     let mut r = crate::sysfile_v2::write::surface_row(f, false)?;
     r.stop = false;
-    Ok(SurfSpec {
-        row: Some(Box::new(r)),
-        ..Default::default()
-    })
+    Ok(SurfSpec::from_row(&r, CurvWord::C))
 }
 
 /// 鏡の面を、鏡のブロックの行（[`Block::Mirror`] の row）に。厚さ・絞りの印は書かない。面の前後の傾き偏心
 /// （before・after）は行に書く。座標ブレーク・ゴーストの反射は書けない
-pub fn mirror_row(f: &Surface) -> lensbench_core::Result<crate::sysfile_v2::Row> {
+pub fn mirror_row(f: &Surface) -> lensbench_core::Result<SurfSpec> {
     if !f.is_mirror() || f.reflect.is_some() || f.typ() == SurfType::CoordBrk {
         return Err("this surface can't be written as a mirror row".into());
     }
     let mut r = crate::sysfile_v2::write::surface_row(f, false)?;
     r.stop = false;
     r.t = 0.0;
-    Ok(r)
-}
-
-/// 面を SurfSpec の欄で（書けなければ誤り）
-fn surface_fields(f: &Surface, last: bool) -> lensbench_core::Result<SurfSpec> {
-    let shape = match f.typ() {
-        SurfType::Standard | SurfType::EvenAsph | SurfType::Jones | SurfType::CoordBrk => {
-            SurfShape::Standard
-        }
-        SurfType::OddAsph => SurfShape::OddAsph,
-        SurfType::Toroidal => SurfShape::Toroidal,
-        SurfType::Fresnel => SurfShape::Fresnel,
-        t => return Err(format!("surface type {:?} can't be written", t).into()),
-    };
-    if f.is_mirror() {
-        return Err("a mirror surface can't be written".into());
-    }
-    if f.dn != 0.0 || f.disp != 0.0 || f.dnd != 0.0 || f.dvd != 0.0 {
-        return Err("dn, disp and the glass nd and vd offsets can't be written".into());
-    }
-    if f.cx() != 0.0 && shape != SurfShape::Toroidal {
-        return Err("cx is only for a toroidal surface".into());
-    }
-    let aperture = match f.ap {
-        Aperture::None => None,
-        Aperture::Circular { min, max, dx, dy } => {
-            Some(SurfAperture::Circular { min, max, dx, dy })
-        }
-        Aperture::Rect { hx, hy, dx, dy } => Some(SurfAperture::Rect { hx, hy, dx, dy }),
-        Aperture::Ellipse { hx, hy, dx, dy } => Some(SurfAperture::Ellipse { hx, hy, dx, dy }),
-        Aperture::Obsc { min, max, dx, dy } => Some(SurfAperture::Obscuration { min, max, dx, dy }),
-        Aperture::Spider {
-            width,
-            arms,
-            dx,
-            dy,
-        } => Some(SurfAperture::Spider {
-            width,
-            arms,
-            dx,
-            dy,
-        }),
-        Aperture::Floating { .. } => Some(SurfAperture::Floating),
-    };
-    if f.typ() == SurfType::CoordBrk {
-        if f.before.is_some() || f.after != After::None {
-            return Err(
-                "tilts and decenters before or after a surface (before, after) can't be written"
-                    .into(),
-            );
-        }
-        return Ok(SurfSpec {
-            t: f.t,
-            semi: Semi::of(f),
-            coat: f.coat.clone(),
-            comment: f.comment.clone(),
-            coordbrk: Some(f.cb()),
-            order: f.cb_order(),
-            aperture,
-            ignore: f.ignore,
-            ..Default::default()
-        });
-    }
-    // 頂点のまわりの傾きだけで後で戻す面は tilt で書ける（tilt は tx → ty の順。順序 1 は tx・ty の片方が 0 のときだけ同じ）
-    let tilt =
-        match (&f.before, &f.after) {
-            (None, After::None) => None,
-            (Some(t), After::Reverse)
-                if t.d[0] == 0.0
-                    && t.d[1] == 0.0
-                    && t.d[4] == 0.0
-                    && (t.order == 0 || t.d[2] == 0.0 || t.d[3] == 0.0) =>
-            {
-                Some([t.d[2], t.d[3]])
-            }
-            _ => return Err(
-                "tilts and decenters before or after a surface (before, after) can't be written"
-                    .into(),
-            ),
-        };
-    let glass = if last {
-        None
-    } else {
-        match &f.mat {
-            Material::Air => None,
-            Material::Index(nd) => Some(format!("{nd}")),
-            m => Some(m.name()),
-        }
-    };
-    // 偏光子・波長板の面はその書き方で戻す
-    let (mut polarizer, mut waveplate) = (None, None);
-    if let (SurfType::Jones, Some(r)) = (f.typ(), &f.retarder) {
-        // tx = ty は波長板（遅延 0 でも設計波長を残す）、tx > ty の遅延なしは偏光子
-        if r.retardance == 0.0 && r.order == 0 && r.tx > r.ty {
-            let t = r.tx * r.tx;
-            polarizer = Some(PolarizerSpec {
-                axis_deg: r.axis_deg,
-                extinction_ratio: if r.ty == 0.0 {
-                    f64::INFINITY
-                } else {
-                    t / (r.ty * r.ty)
-                },
-                transmittance: t,
-            });
-        } else if r.tx == r.ty {
-            // 板は厚さを書いて戻す（1 枚で軸 0 は material の書き方）
-            let (material, thickness_mm, plates) = match r.plates.as_slice() {
-                [] => (None, None, Vec::new()),
-                [p] if p.axis_deg == 0.0 => {
-                    (Some(p.material.clone()), Some(p.thickness), Vec::new())
-                }
-                ps => (
-                    None,
-                    None,
-                    ps.iter()
-                        .map(|p| PlateSpec {
-                            material: p.material.clone(),
-                            thickness_mm: p.thickness,
-                            axis_deg: p.axis_deg,
-                        })
-                        .collect(),
-                ),
-            };
-            waveplate = Some(WaveplateSpec {
-                retardance: r.retardance,
-                wavelength_um: r.wl0,
-                axis_deg: r.axis_deg,
-                order: r.order,
-                transmittance: r.tx * r.tx,
-                material,
-                thickness_mm,
-                plates,
-            });
-        }
-    }
-    let jones = (f.typ() == SurfType::Jones && polarizer.is_none() && waveplate.is_none())
-        .then_some(f.jones());
-    Ok(SurfSpec {
-        radius: (f.c != 0.0).then(|| 1.0 / f.c),
-        conic: f.k,
-        asph: if matches!(f.typ(), SurfType::Standard | SurfType::Jones) {
-            Vec::new()
-        } else {
-            f.asph().to_vec()
-        },
-        shape,
-        radius_x: (f.cx() != 0.0).then(|| 1.0 / f.cx()),
-        t: f.t,
-        glass,
-        semi: Semi::of(f),
-        coat: f.coat.clone(),
-        comment: f.comment.clone(),
-        jones,
-        tilt,
-        polarizer,
-        waveplate,
-        aperture,
-        ignore: f.ignore,
-        birefringent: f.bire.as_ref().map(|b| match b {
-            lensbench_core::surface::Bire::In { mode, axis, .. } => BireSpec::In {
-                mode: *mode,
-                axis: *axis,
-            },
-            lensbench_core::surface::Bire::Out => BireSpec::Out,
-        }),
-        ..Default::default()
-    })
+    Ok(SurfSpec::from_row(&r, CurvWord::C))
 }
 
 /// ブロックを持ち出せる形に（.zmx の玉は面に、パスは絶対パスに）

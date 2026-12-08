@@ -151,7 +151,7 @@ fn project(blocks: &str, extra: &str) -> Project {
 }
 
 const LENS: &str = r#"{"type": "lens", "id": "L", "source": {"surfaces": [
-    {"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 6}]}}"#;
+    { "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 6}]}}"#;
 
 /// 単玉: 絞り・玉（面 2・縁の輪 1・側面 1）・検出器。縁の輪は小さい面の形の終わりから玉の半径まで、側面は 2 面の縁の間
 #[test]

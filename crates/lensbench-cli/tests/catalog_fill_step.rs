@@ -26,7 +26,7 @@ fn measure(t: f64, d: f64, glass: &str) -> lensbench_catalog::step::StepSize {
                 { "type": "stop" },
                 { "type": "air", "t": 5.0 },
                 { "type": "lens", "source": { "surfaces": [
-                    { "t": t, "glass": glass, "semi": d / 2.0 }, { "semi": d / 2.0 } ] } },
+                    { "t": t, "medium": glass, "semi": d / 2.0 }, { "semi": d / 2.0 } ] } },
                 { "type": "air", "t": 10.0 },
             ],
         })

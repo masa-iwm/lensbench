@@ -121,7 +121,7 @@ fn lens_blocks_rebuild_the_triplet() {
 
 #[test]
 fn a_tilted_lens_returns_to_the_axis() {
-    let lens = r#"{"type": "lens", "source": {"surfaces": [{"radius": 40, "t": 4, "glass": "N-BK7"}, {"radius": -60}]}"#;
+    let lens = r#"{"type": "lens", "source": {"surfaces": [{ "radius": 40, "t": 4, "medium": "N-BK7" }, {"radius": -60}]}"#;
     let mk = |place: &str| {
         project(&format!(
             r#"[{{"type": "stop"}}, {{"type": "air", "t": 5}}, {lens}{place}}}, {{"type": "air", "t": 50}}]"#
@@ -155,7 +155,7 @@ fn a_tilted_lens_returns_to_the_axis() {
 
 #[test]
 fn a_lens_after_a_fold_mirror_works_like_the_unfolded_one() {
-    let lens = r#"{"type": "lens", "source": {"surfaces": [{"radius": 50, "t": 5, "glass": "N-BK7"}, {"radius": -50}]}}"#;
+    let lens = r#"{"type": "lens", "source": {"surfaces": [{ "radius": 50, "t": 5, "medium": "N-BK7" }, {"radius": -50}]}}"#;
     let unf = project(&format!(
         r#"[{{"type": "stop"}}, {{"type": "air", "t": 30}}, {lens}, {{"type": "air", "t": 45}}]"#
     ));
@@ -203,7 +203,7 @@ fn same_rays_xy_within(a: &System, b: &System, tol: f64) {
 #[test]
 fn a_double_pass_returns_to_the_start() {
     // 絞り → 20 → 偏心・傾けた玉 → 30 → 平面鏡（往路を戻る）→ 復路で玉を逆に通って絞りの面へ
-    let lens = r#"{"type": "lens", "decenter": [0.2, -0.1], "tilt": [1.5, -0.7, 3], "source": {"surfaces": [{"radius": 40, "t": 4, "glass": "N-BK7"}, {"radius": -60}]}}"#;
+    let lens = r#"{"type": "lens", "decenter": [0.2, -0.1], "tilt": [1.5, -0.7, 3], "source": {"surfaces": [{ "radius": 40, "t": 4, "medium": "N-BK7" }, {"radius": -60}]}}"#;
     let s = project(&format!(
         r#"[{{"type": "stop", "semi": 5}}, {{"type": "air", "t": 20}}, {lens}, {{"type": "air", "t": 30}}, {{"type": "mirror", "back": true}}]"#
     ));
@@ -333,7 +333,7 @@ fn catalog_lenses_are_the_lenses_of_their_files() {
 #[test]
 fn a_tilted_return_mirror_tilts_only_the_mirror() {
     // 往路を戻る鏡を傾けても、復路の面は往路と同じ位置。光線は鏡の傾きの 2 倍の角で戻る
-    let lens = r#"{"type": "lens", "source": {"surfaces": [{"radius": 40, "t": 4, "glass": "N-BK7"}, {"radius": -60}]}}"#;
+    let lens = r#"{"type": "lens", "source": {"surfaces": [{ "radius": 40, "t": 4, "medium": "N-BK7" }, {"radius": -60}]}}"#;
     let mk = |tilt: &str| {
         project(&format!(
             r#"[{{"type": "stop", "semi": 5}}, {{"type": "air", "t": 20}}, {lens}, {{"type": "air", "t": 30}}, {{"type": "mirror", "back": true, "tilt": {tilt}}}]"#
@@ -492,7 +492,7 @@ fn surfaces_block_writes_jones_coordbrk_and_apertures() {
     };
     // 恒等の Jones 行列と大きな矩形の開口は光線を変えない
     let j = with(
-        r#"{"jones": [1, 0, 0.5, 0, 0, 0, 1, 0], "aperture": {"type": "rect", "hx": 50, "hy": 40, "dx": 1}}"#,
+        r#"{ "aperture": {"type": "rect", "hx": 50, "hy": 40, "dx": 1}, "action": { "jones": { "matrix": [1, 0, 0.5, 0, 0, 0, 1, 0] } } }"#,
     );
     let k = j.image() - 1;
     assert_eq!(j.surfaces[k].typ(), SurfType::Jones);
@@ -511,14 +511,17 @@ fn surfaces_block_writes_jones_coordbrk_and_apertures() {
     );
     same_rays(&base, &j, 1e-12);
     // 座標ブレークで dx だけずらすと、像面の局所 x が dx だけ減る
-    let c = with(r#"{"coordbrk": [0.1, 0, 0, 0, 0], "order": 1}"#);
+    let c =
+        with(r#"{ "coordinate_break": { "decenter": [0.1, 0], "tilt": [0, 0, 0], "order": 1 } }"#);
     assert_eq!(c.surfaces[k].typ(), SurfType::CoordBrk);
     assert_eq!(
         (c.surfaces[k].cb(), c.surfaces[k].cb_order()),
         ([0.1, 0.0, 0.0, 0.0, 0.0], 1)
     );
     // 座標ブレークにも浮動の開口を付けられる（半直径の円）
-    let f = with(r#"{"coordbrk": [0, 0, 0, 0, 0], "semi": 2.5, "aperture": {"type": "floating"}}"#);
+    let f = with(
+        r#"{ "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, 0] }, "semi": 2.5, "aperture": {"type": "floating"} }"#,
+    );
     assert_eq!(f.surfaces[k].typ(), SurfType::CoordBrk);
     assert_eq!(f.surfaces[k].ap, Aperture::Floating { semi: 2.5 });
     let (px, py) = ([0.0, 0.4], [0.3, -0.6]);
@@ -541,18 +544,21 @@ fn surfaces_block_writes_jones_coordbrk_and_apertures() {
     // 書けない組み合わせ
     for (s, msg) in [
         (
-            r#"{"jones": [1, 0, 0, 0, 0, 0, 1, 0], "coordbrk": [0, 0, 0, 0, 0]}"#,
-            "two or more",
+            r#"{ "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, 0] }, "action": { "jones": { "matrix": [1, 0, 0, 0, 0, 0, 1, 0] } } }"#,
+            "no shape, action or medium",
         ),
         (
-            r#"{"jones": [1, 0, 0, 0, 0, 0, 1, 0], "radius": 20}"#,
-            "curvature",
+            r#"{ "radius": 20, "action": { "jones": { "matrix": [1, 0, 0, 0, 0, 0, 1, 0] } } }"#,
+            "has no shape",
         ),
         (
-            r#"{"coordbrk": [0, 0, 1, 0, 0], "glass": "N-BK7"}"#,
-            "no glass after",
+            r#"{ "coordinate_break": { "decenter": [0, 0], "tilt": [1, 0, 0] }, "medium": "N-BK7" }"#,
+            "no shape, action or medium",
         ),
-        (r#"{"coordbrk": [0, 0, 1, 0, 0], "order": 2}"#, "order"),
+        (
+            r#"{ "coordinate_break": { "decenter": [0, 0], "tilt": [1, 0, 0], "order": 2 } }"#,
+            "order",
+        ),
     ] {
         let e = try_project(&format!(
             r#"[{zmx}, {{"type": "surfaces", "surfaces": [{s}]}}]"#
@@ -568,7 +574,7 @@ fn coordbrk_edits_skip_placement_breaks() {
     let s = try_project(
         r#"[{"type": "zmx", "path": "A0/system.zmx"},
             {"type": "surfaces", "id": "S", "decenter": [0.1, 0],
-             "surfaces": [{"t": 1}, {"coordbrk": [0, 0, 0, 0, 0]}],
+             "surfaces": [{"t": 1}, { "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, 0] } }],
              "surface_edits": [{"surface": 0, "coordbrk": true, "fields": {"ignore": true}}]}]"#,
     )
     .unwrap();
@@ -629,7 +635,7 @@ fn semi_auto_lens_surfaces_follow_the_rays() {
     let s = project(
         r#"[{"type": "stop", "semi": 5}, {"type": "air", "t": 10},
             {"type": "lens", "source": {"surfaces": [
-                {"radius": 40, "t": 4, "glass": "N-BK7", "semi": "auto"}, {"radius": -40, "semi": 9}]}},
+                { "radius": 40, "t": 4, "medium": "N-BK7", "semi": "auto" }, {"radius": -40, "semi": 9}]}},
             {"type": "air", "t": 50}]"#,
     );
     let j = (0..s.surfaces.len())
@@ -778,7 +784,7 @@ fn imported_projects_find_loops_and_take_a_state() {
         "leaf.json",
         r#""blocks": [{"type": "stop", "semi": 5}, {"type": "air", "id": "d1", "t": 5},
             {"type": "lens", "source": {"surfaces": [
-              {"radius": 50, "t": 4, "glass": "N-BK7", "semi": 6}, {"radius": -50, "semi": 6}]}},
+              { "radius": 50, "t": 4, "medium": "N-BK7", "semi": 6 }, {"radius": -50, "semi": 6}]}},
             {"type": "air", "t": 40}],
           "states": [{"name": "far", "set": {"d1": {"t": 9}}}]"#,
     );
@@ -854,7 +860,7 @@ fn two_axis_fold_mirror_keeps_axis() {
             "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
               {{"type": "mirror", "tilt": {tilt}, "semi": 10}}, {{"type": "air", "t": 50}},
               {{"type": "lens", "source": {{"surfaces": [
-                {{"radius": 50, "t": 4, "glass": "N-BK7", "semi": 6}}, {{"radius": -50, "semi": 6}}]}}}},
+                {{ "radius": 50, "t": 4, "medium": "N-BK7", "semi": 6 }}, {{"radius": -50, "semi": 6}}]}}}},
               {{"type": "air", "t": 20}}] }}"#
         );
         let s = expand(
@@ -1057,7 +1063,7 @@ fn source_cache_put_file_needs_same_glass_dirs() {
 fn the_expansion_maps_each_surface_to_its_blocks() {
     let lens = |id: &str, rev: bool| {
         format!(
-            r#"{{"type": "lens", "id": "{id}", "reversed": {rev}, "decenter": [0.1, 0], "source": {{"surfaces": [{{"radius": 40, "t": 4, "glass": "N-BK7"}}, {{"radius": -60}}]}}}}"#
+            r#"{{"type": "lens", "id": "{id}", "reversed": {rev}, "decenter": [0.1, 0], "source": {{"surfaces": [{{ "radius": 40, "t": 4, "medium": "N-BK7" }}, {{"radius": -60}}]}}}}"#
         )
     };
     let txt = format!(
@@ -1120,7 +1126,7 @@ fn the_expansion_maps_each_surface_to_its_blocks() {
 /// 復路の面の並び（空気中）に理想レンズを置ける。往路と復路で同じ焦点距離の理想レンズを 2 回通る
 #[test]
 fn a_paraxial_surface_works_on_the_return_path() {
-    let pl = r#"{"type": "surfaces", "surfaces": [{"row": {"t": 10, "action": {"paraxial": {"f": 50}}}}]}"#;
+    let pl = r#"{"type": "surfaces", "surfaces": [{"t": 10, "action": {"paraxial": {"f": 50}}}]}"#;
     let s = project(&format!(
         r#"[{{"type": "stop", "semi": 5}}, {{"type": "air", "t": 20}}, {pl}, {{"type": "air", "t": 30}}, {{"type": "mirror", "back": true}}]"#
     ));
@@ -1135,7 +1141,7 @@ fn a_paraxial_surface_works_on_the_return_path() {
 /// 鏡の後（向きが逆の所）に置いた面の行の Tilted は、tan の符号も変えて今の向きに直す
 #[test]
 fn a_tilted_row_after_a_mirror_flips_its_tan() {
-    let row = r#"{"type": "surfaces", "surfaces": [{"row": {"t": 5, "shape": {"tilted": {"tan": [0, 0.02]}}}}]}"#;
+    let row = r#"{"type": "surfaces", "surfaces": [{"t": 5, "shape": "tilted", "tilted": {"tan": [0, 0.02]}}]}"#;
     let tans = |blocks: &str| -> Vec<Vec<f64>> {
         let s = project(blocks);
         (0..s.surfaces.len())
@@ -1156,7 +1162,7 @@ fn a_tilted_row_after_a_mirror_flips_its_tan() {
 /// 鏡の後のトロイダル面は c と同じく cx の符号も変える（光の進む向きで書いた形を今の向きに）
 #[test]
 fn a_toroidal_surface_after_a_mirror_flips_its_cx() {
-    let row = r#"{"type": "surfaces", "surfaces": [{"shape": "toroidal", "radius": 50, "radius_x": 80, "t": 5}]}"#;
+    let row = r#"{"type": "surfaces", "surfaces": [{ "shape": "toroid", "radius": 50, "toroid": { "radius_x": 80 }, "t": 5 }]}"#;
     let curv = |blocks: &str| -> Vec<(f64, f64)> {
         let s = project(blocks);
         (0..s.surfaces.len())
@@ -1177,7 +1183,7 @@ fn a_toroidal_surface_after_a_mirror_flips_its_cx() {
 /// 鏡の後の Irregular は傾きと Zs・Za・Zc の符号を変え、偏心と項の角度はそのまま
 #[test]
 fn an_irregular_row_after_a_mirror_flips_only_its_tilt_and_terms() {
-    let row = r#"{"type": "surfaces", "surfaces": [{"row": {"t": 5, "semi": 4, "shape": {"irregular": {"c": 0.01, "decenter": [0.1, 0.2], "tilt": [1, 2], "zs": 0.001, "za": 0.002, "zc": 0.003, "angle": 30}}}}]}"#;
+    let row = r#"{"type": "surfaces", "surfaces": [{"t": 5, "semi": 4, "c": 0.01, "shape": "irregular", "irregular": {"decenter": [0.1, 0.2], "tilt": [1, 2], "zs": 0.001, "za": 0.002, "zc": 0.003, "angle": 30}}]}"#;
     let vals = |blocks: &str| -> Vec<(f64, Vec<f64>)> {
         let s = project(blocks);
         (0..s.surfaces.len())
@@ -1213,7 +1219,7 @@ fn a_user_surface_after_a_mirror_needs_a_flip() {
     use std::sync::Arc;
     let row = |model: &str| {
         format!(
-            r#"{{"type": "surfaces", "surfaces": [{{"row": {{"t": 5, "action": {{"user": {{"model": "{model}", "config": {{"f": 40}}}}}}}}}}]}}"#
+            r#"{{"type": "surfaces", "surfaces": [{{"t": 5, "action": {{"user": {{"model": "{model}", "config": {{"f": 40}}}}}}}}]}}"#
         )
     };
     let blocks = |model: &str| {
@@ -1301,7 +1307,7 @@ fn grin_lens(dec: [f64; 4], reversed: bool) -> String {
     };
     let prof = serde_json::to_string(&kind).unwrap();
     format!(
-        r#"{{"type": "lens", "reversed": {reversed}, "source": {{"surfaces": [{{"row": {{"t": 4, "shape": {{"conic": {{"c": 0.02}}}}, "medium": {{"grin": {{"name": "LBTG1", "profile": {prof}, "dt": 0.5}}}}}}}}, {{"row": {{"shape": {{"conic": {{"c": -0.01}}}}}}}}]}}}}"#
+        r#"{{"type": "lens", "reversed": {reversed}, "source": {{"surfaces": [{{"t": 4, "c": 0.02, "medium": {{"grin": {{"name": "LBTG1", "profile": {prof}, "dt": 0.5}}}}}}, {{"c": -0.01}}]}}}}"#
     )
 }
 
@@ -1329,7 +1335,7 @@ fn a_grin_lens_after_a_fold_mirror_works_like_the_unfolded_one() {
 /// 鏡の後で向きが戻る。欄と行を一緒に書く・鏡でない行・厚さのある行は誤り
 #[test]
 fn a_mirror_written_as_row_flips_after_a_mirror() {
-    let m = r#"{"type": "mirror", "row": {"semi": 6, "action": "reflect", "shape": {"irregular": {"c": 0.01, "tilt": [1, 2], "zs": 0.001}}}}"#;
+    let m = r#"{"type": "mirror", "row": {"semi": 6, "action": "reflect", "c": 0.01, "shape": "irregular", "irregular": {"tilt": [1, 2], "zs": 0.001}}}"#;
     let mirrors = |blocks: &str| -> Vec<(f64, f64, f64)> {
         let s = project(blocks);
         s.surfaces
@@ -1411,7 +1417,7 @@ fn a_reversed_gradient9_lens_with_a_tilted_plane_traces() {
     let prof = serde_json::to_string(&kind).unwrap();
     let lens = |reversed: bool| {
         format!(
-            r#"{{"type": "lens", "reversed": {reversed}, "source": {{"surfaces": [{{"row": {{"t": 5, "medium": {{"grin": {{"name": "LBG9", "profile": {prof}, "dt": 0.5}}}}}}}}, {{"row": {{"shape": {{"conic": {{"c": -0.02}}}}}}}}]}}}}"#
+            r#"{{"type": "lens", "reversed": {reversed}, "source": {{"surfaces": [{{"t": 5, "medium": {{"grin": {{"name": "LBG9", "profile": {prof}, "dt": 0.5}}}}}}, {{"c": -0.02}}]}}}}"#
         )
     };
     let fold = project(&format!(
@@ -1441,8 +1447,8 @@ fn a_mirror_inside_a_lens_folds_the_rest_of_it() {
             {{"type": "lens", "source": {{"surfaces": [{ss}]}}}}, {{"type": "air", "t": 30}}]"#
         )
     };
-    let mangin = r#"{"radius": 0, "t": 3, "glass": "N-BK7", "semi": 5},
-        {"row": {"shape": {"conic": {"c": -0.01}}, "action": "reflect", "semi": 5.0, "t": 3}},
+    let mangin = r#"{ "radius": 0, "t": 3, "medium": "N-BK7", "semi": 5 },
+        {"c": -0.01, "action": "reflect", "semi": 5.0, "t": 3},
         {"radius": 0, "semi": 5}"#;
     let s = project(&lens(mangin));
     let t: Vec<f64> = s.surfaces.iter().map(|x| x.t).collect();
@@ -1450,11 +1456,12 @@ fn a_mirror_inside_a_lens_folds_the_rest_of_it() {
     assert!(s.surfaces[3].is_mirror());
     assert_eq!(s.surfaces[3].c, -0.01);
     let txt = |b: String| format!("{{ {HEAD} \"blocks\": {b} }}");
-    let first = r#"{"row": {"action": "reflect", "t": 3}}, {"radius": 0, "semi": 5}"#;
+    let first = r#"{"action": "reflect", "t": 3}, {"radius": 0, "semi": 5}"#;
     let p = Project::from_json(&txt(lens(first))).unwrap();
     let e = expand(&p, &env(), &ExpandOpts::default()).err().unwrap();
     assert!(e.to_string().contains("can't be mirrors"), "{e}");
-    let list = r#"[{"type": "surfaces", "surfaces": [{"row": {"action": "reflect"}}]}, {"type": "air", "t": 5}]"#;
+    let list =
+        r#"[{"type": "surfaces", "surfaces": [{"action": "reflect"}]}, {"type": "air", "t": 5}]"#;
     let p = Project::from_json(&txt(list.into())).unwrap();
     let e = expand(&p, &env(), &ExpandOpts::default()).err().unwrap();
     assert!(
@@ -1468,7 +1475,7 @@ fn a_mirror_inside_a_lens_folds_the_rest_of_it() {
 fn a_gap_can_be_filled_with_a_medium() {
     let s = project(
         r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 10},
-        {"type": "lens", "source": {"surfaces": [{"radius": 20, "t": 3, "glass": "N-BK7", "semi": 5}, {"radius": 0, "semi": 5}]}},
+        {"type": "lens", "source": {"surfaces": [{ "radius": 20, "t": 3, "medium": "N-BK7", "semi": 5 }, {"radius": 0, "semi": 5}]}},
         {"type": "air", "t": 2, "medium": "1.515"}]"#,
     );
     let k = s.image() - 1;
@@ -1497,7 +1504,7 @@ fn a_macro_solve_uses_the_project_macros() {
     let txt = format!(
         r#"{{ {HEAD} "macros": [{{"name": "MIRR", "source": "s = SOSO(0)\nSOLVERETURN -CURV(s - 1)\n"}}],
         "blocks": [{{"type": "stop", "semi": 4}}, {{"type": "air", "t": 10}},
-        {{"type": "lens", "id": "L", "source": {{"surfaces": [{{"radius": 50, "t": 3, "glass": "N-BK7", "semi": 5}}, {{"radius": 0, "semi": 5}}]}},
+        {{"type": "lens", "id": "L", "source": {{"surfaces": [{{ "radius": 50, "t": 3, "medium": "N-BK7", "semi": 5 }}, {{"radius": 0, "semi": 5}}]}},
           "surface_ops": [{{"op": "add_solve", "surface": 1, "kind": "macro_curv", "param": 0}}]}},
         {{"type": "air", "t": 20}}] }}"#
     );
@@ -1628,7 +1635,7 @@ fn a_stop_block_takes_an_aperture() {
     let s = project(
         r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 10},
             {"type": "lens", "id": "L", "surface_edits": [{"surface": 0, "fields": {"aperture": {"type": "rect", "hx": 2, "hy": 1}}}],
-             "source": {"surfaces": [{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]}},
+             "source": {"surfaces": [{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]}},
             {"type": "air", "t": 20}]"#,
     );
     assert!(s
@@ -1642,9 +1649,9 @@ fn a_stop_block_takes_an_aperture() {
 fn a_medium_gap_before_a_coordinate_break() {
     let s = project(
         r#"[{"type": "stop", "semi": 3}, {"type": "air", "t": 0.5, "medium": "1.5"},
-            {"type": "lens", "id": "F", "source": {"surfaces": [{"coordbrk": [0, 0, 0, 0, 45]},
-               {"jones": [0.70710678, -0.70710678, 0, 0, 0, 0, 0.70710678, 0.70710678], "glass": "1.5", "semi": 6},
-               {"coordbrk": [0, 0, 0, 0, -45]}, {"semi": 6}]}},
+            {"type": "lens", "id": "F", "source": {"surfaces": [{ "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, 45] } },
+               { "medium": 1.5, "semi": 6, "action": { "jones": { "matrix": [0.70710678, -0.70710678, 0, 0, 0, 0, 0.70710678, 0.70710678] } } },
+               { "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, -45] } }, {"semi": 6}]}},
             {"type": "air", "t": 10}, {"type": "mirror", "back": true, "semi": 10}]"#,
     );
     assert!(s

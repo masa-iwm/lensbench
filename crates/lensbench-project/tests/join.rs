@@ -309,7 +309,7 @@ fn a_turned_beam_does_not_hide_the_join_target() {
     let mut p = mz(-45.0, "cube");
     let lens: lensbench_project::Block = serde_json::from_str(
         r#"{"type": "lens", "id": "L", "source": {"surfaces": [
-             {"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]}}"#,
+             { "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]}}"#,
     )
     .unwrap();
     match &mut p.blocks[2] {

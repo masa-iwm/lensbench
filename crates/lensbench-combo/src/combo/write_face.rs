@@ -18,8 +18,8 @@ fn radius_of(v: &Value) -> Option<f64> {
 
 /// 面の表の 1 行に値 key を書く。書けたか
 fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
-    // システムファイルの行で持つ面（Zernike・Grid Sag など）は書き出しが行だけなので、どの値も上書きにする
-    if row.special().is_some() {
+    // 欄で値を変えられない面（Zernike・Grid Sag など）は、どの値も上書きにする
+    if row.special() {
         return false;
     }
     // クリア半径は標準でない面（偏光子・波長板・Jones）の行にも書く（数も auto も同じ所に）
@@ -41,12 +41,11 @@ fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
         // 欄の無い SurfSpec の値（more）。空にすると外す
         "comment" | "coating" => match v {
             Value::String(t) => {
-                let k = if key == "coating" { "coat" } else { key };
-                set_more(row, k, (!t.is_empty()).then(|| json!(t)));
+                set_more(row, key, (!t.is_empty()).then(|| json!(t)));
                 true
             }
             Value::Null => {
-                set_more(row, if key == "coating" { "coat" } else { key }, None);
+                set_more(row, key, None);
                 true
             }
             _ => false,
@@ -100,7 +99,7 @@ fn set_more(row: &mut SurfRow, k: &str, v: Option<Value>) {
 
 /// 面の後の値（厚さ・ガラス）を行に書く。書けたか
 fn write_after(row: &mut SurfRow, key: &str, v: &Value) -> bool {
-    if row.special().is_some() {
+    if row.special() {
         return false;
     }
     match key {

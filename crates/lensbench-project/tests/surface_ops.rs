@@ -31,10 +31,10 @@ fn project(
         "aperture": {{"type": "epd", "value": 5}},
         "blocks": [{stop}
           {{"type": "lens", "id": "L1", "source": {{"surfaces": [
-            {{"radius": 50, "t": 4, "glass": "N-BK7", "semi": 10}}, {{"radius": -50, "semi": 10}}]}}}},
+            {{ "radius": 50, "t": 4, "medium": "N-BK7", "semi": 10 }}, {{"radius": -50, "semi": 10}}]}}}},
           {{"type": "air", "t": 10}},
           {{"type": "lens", "id": "L2", "source": {{"surfaces": [
-            {{"radius": 40, "t": 3, "glass": "N-BK7", "semi": 10}}, {{"radius": -60, "semi": 10}}]}}}},
+            {{ "radius": 40, "t": 3, "medium": "N-BK7", "semi": 10 }}, {{"radius": -60, "semi": 10}}]}}}},
           {{"type": "air", "t": 30}}] }}"#
     );
     let txt = crate::put(&txt, "surface_ops", ops);
@@ -128,12 +128,12 @@ fn ops_follow_their_block() {
         "aperture": {"type": "epd", "value": 5},
         "blocks": [
           {"type": "lens", "source": {"surfaces": [
-            {"radius": 50, "t": 4, "glass": "N-BK7", "semi": 10}, {"radius": -50, "semi": 10}]},
+            { "radius": 50, "t": 4, "medium": "N-BK7", "semi": 10 }, {"radius": -50, "semi": 10}]},
            "surface_ops": [{"op": "set_stop", "surface": 1}]},
           {"type": "air", "t": 10},
           {"type": "group", "id": "G", "blocks": [
             {"type": "lens", "source": {"surfaces": [
-              {"radius": 40, "t": 3, "glass": "N-BK7", "semi": 10}, {"radius": -60, "semi": 10}]},
+              { "radius": 40, "t": 3, "medium": "N-BK7", "semi": 10 }, {"radius": -60, "semi": 10}]},
              "surface_ops": [{"op": "add_solve", "surface": 1, "kind": "marginal_height", "value": 0}]}]},
           {"type": "air", "t": 30}],
         "states": [{"name": "off", "set": {"G": {"on": false, "off": "air"}}}] }"#;

@@ -49,7 +49,7 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
   コアを使い切る（4 コア・256 本・32〜1716 本で、システムごとの 1 スレッドの 2.2〜4.1 倍、システムごとに 4 スレッドで呼ぶときの 3.3〜5.9 倍）
 - 近軸量: `s.cardinal(wave=None)` で基点（OpticStudio の Cardinal Points 相当: 焦点・主点・反主点・節点・反節点、物体空間は面 1 から・像空間は像面から、媒質の中の焦点距離 `focal_length`、空気換算の `efl`、`bfl`・`ffl`。CLI の `cardinal` と同じ dict）、`s.system_data()` でシステムデータ（`effl`・`enpp`・`expp`・`wfno` など OpticStudio のオペランド名の小文字）。変更後のシステムの値
 - ファイバ結合: `s.fiber_coupling(na_source, na_receiver=None, wave=None, source=(0, 0), receiver=(0, 0), grid=101, pol=False, clip_stop=True)` → `eta`・`system`・`receiver`・`phase_step`（格子の隣り合う点の位相の差の最大 [rad]、π/2 を超えたら警告を出すので grid を増やす）（pol=True ならコーティング込みの `jones` (2, 2)、入射偏光 e の結合は |jones @ e|²）。送り側は物点、受け側は像面の点の、遠視野 1/e² の NA のガウスモードで、受け側の方向空間で重なり積分をとる（有限物体のシステム）。システムの絞りの外を通る光は既定でシステムの損失 `system` に数える（`clip_stop=False` で無視）
-- システムファイル: `s.save("x.json")` で lensbench 独自の JSON（版 2）に、書いた値を欠けなく保存し（面・ガラスの名前・パラメータの変更・
+- システムファイル: `s.save("x.json")` で lensbench 独自の JSON（版 3）に、書いた値を欠けなく保存し（面・ガラスの名前・パラメータの変更・
   ピックアップ・ソルブ・玉と群・多重構成の表・dn と disp・`coatings=` のパス）、`lb.System.load("x.json")` で読み直す（追跡はビット一致）。
   ガラスは名前と、使ったカタログの名前・ファイルの hash だけを書き、読むときにカタログを探す（`glass_dirs=`・システムファイルのフォルダ・
   LENSBENCH_GLASSCAT・そのプロセスで読んだカタログの順。中身が保存時と違えば警告を出し、今のカタログの値で追う）。

@@ -45,14 +45,20 @@
       "source": {
         "surfaces": [
           {
-            "t": 3,
-            "glass": "N-BK7"
+            "semi": 0.0,
+            "t": 3.0,
+            "medium": "N-BK7"
           },
           {
-            "tilt": [
-              1,
-              0.5
-            ]
+            "before": {
+              "tilt": [
+                1.0,
+                0.5,
+                0.0
+              ]
+            },
+            "after": "reverse",
+            "semi": 0.0
           }
         ]
       }
@@ -65,11 +71,14 @@
       "type": "surfaces",
       "surfaces": [
         {
-          "polarizer": {
-            "axis_deg": 30,
-            "extinction_ratio": 100,
-            "transmittance": 0.9
-          }
+          "action": {
+            "polarizer": {
+              "axis_deg": 30.0,
+              "extinction_ratio": 100.0,
+              "transmittance": 0.9
+            }
+          },
+          "semi": 0.0
         }
       ]
     },
@@ -81,11 +90,15 @@
       "type": "surfaces",
       "surfaces": [
         {
-          "waveplate": {
-            "retardance": 0.25,
-            "wavelength_um": 0.6328,
-            "axis_deg": 75
-          }
+          "action": {
+            "waveplate": {
+              "retardance": 0.25,
+              "wavelength_um": 0.6328,
+              "axis_deg": 75.0,
+              "transmittance": 1.0
+            }
+          },
+          "semi": 0.0
         }
       ]
     },
@@ -97,12 +110,16 @@
       "type": "surfaces",
       "surfaces": [
         {
-          "waveplate": {
-            "retardance": 0.25,
-            "wavelength_um": 0.6328,
-            "axis_deg": 10,
-            "order": 3
-          }
+          "action": {
+            "waveplate": {
+              "retardance": 0.25,
+              "wavelength_um": 0.6328,
+              "axis_deg": 10.0,
+              "order": 3,
+              "transmittance": 1.0
+            }
+          },
+          "semi": 0.0
         }
       ]
     },
@@ -115,12 +132,14 @@
       "source": {
         "surfaces": [
           {
-            "radius": 30,
-            "t": 4,
-            "glass": "N-BK7"
+            "radius": 30.0,
+            "semi": 0.0,
+            "t": 4.0,
+            "medium": "N-BK7"
           },
           {
-            "radius": -30
+            "radius": -30.0,
+            "semi": 0.0
           }
         ]
       }
@@ -129,5 +148,7 @@
       "type": "air",
       "t": 25
     }
-  ]
+  ],
+  "format": "lensbench-project",
+  "format_version": 2
 }

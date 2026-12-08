@@ -75,7 +75,7 @@ def test_after_a_mirror(b2_plate):
     # 鏡の後に置くと core が面を z について裏返す（位相と Jones は面内の量なので同じ）。Binary 2 と同じ光線
     def project(action):
         blocks = [{"type": "stop", "semi": 5}, {"type": "air", "t": 20}, {"type": "mirror"}, {"type": "air", "t": 10},
-                  {"type": "surfaces", "surfaces": [{"row": {"t": 30, "action": action}}]}]
+                  {"type": "surfaces", "surfaces": [{"t": 30, "action": action}]}]
         return lb.System.from_project({"wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 8},
                                        "fields": {"type": "angle", "points": [[0, 0], [0, 1]]}, "blocks": blocks})
 

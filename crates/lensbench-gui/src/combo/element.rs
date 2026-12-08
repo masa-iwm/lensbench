@@ -182,26 +182,14 @@ mod tests {
         ];
         p.set_lens_rows(&rows);
         assert!(p.can_reverse());
-        let row = |shape: Value, action: Option<Value>| {
-            let mut r = json!({ "shape": shape });
-            if let Some(a) = action {
-                r["action"] = a;
-            }
-            r
+        // 欄の無い形・働きは面の more に（Zernike の形）
+        let special = |more: Value| -> serde_json::Map<String, Value> {
+            more.as_object().cloned().unwrap_or_default()
         };
-        rows[1].more.insert(
-            "row".into(),
-            row(json!({ "zernike_standard": { "c": -0.02 } }), None),
-        );
+        rows[1].more = special(json!({ "shape": "zernike_standard", "zernike": { "norm": 10.0 } }));
         p.set_lens_rows(&rows);
         assert!(p.can_reverse());
-        rows[1].more.insert(
-            "row".into(),
-            row(
-                json!({ "conic": { "c": -0.02 } }),
-                Some(json!({ "paraxial": { "f": 50.0 } })),
-            ),
-        );
+        rows[1].more = special(json!({ "action": { "paraxial": { "f": 50.0 } } }));
         p.set_lens_rows(&rows);
         // 読める面で、理想レンズの面だから反転しない
         assert!(serde_json::from_value::<lensbench_project::SurfSpec>(rows[1].json()).is_ok());
@@ -209,13 +197,9 @@ mod tests {
         p.set_reversed(true);
         assert!(p.can_reverse());
         p.set_reversed(false);
-        rows[1].more.insert(
-            "row".into(),
-            row(
-                json!({ "even_asphere": { "c": -0.02 } }),
-                Some(json!({ "binary2": { "phase": { "order": 1.0, "norm": 10.0, "coef": [-20.0] } } })),
-            ),
-        );
+        rows[1].more = special(json!({
+            "asph": [0.0], "action": { "binary2": { "phase": { "order": 1.0, "norm": 10.0, "coef": [-20.0] } } },
+        }));
         p.set_lens_rows(&rows);
         assert!(p.can_reverse());
     }

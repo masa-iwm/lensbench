@@ -28,10 +28,10 @@ fn save_list_rename_delete() {
             "blocks": [
                 {"type": "stop", "semi": 4}, {"type": "air", "t": 2},
                 {"type": "lens", "id": "L1", "source": {"surfaces": [
-                    {"radius": 60, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -80, "semi": 8}]}},
+                    { "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -80, "semi": 8}]}},
                 {"type": "air", "t": 3},
                 {"type": "lens", "id": "L2", "source": {"surfaces": [
-                    {"radius": -40, "t": 2, "glass": "F2", "semi": 8}, {"radius": 200, "semi": 8}]},
+                    { "radius": -40, "t": 2, "medium": "F2", "semi": 8 }, {"radius": 200, "semi": 8}]},
                  "surface_edits": [{"surface": 0, "fields": {"r": -45.0}}]},
                 {"type": "air", "t": 50}]
         })
@@ -59,8 +59,8 @@ fn save_list_rename_delete() {
     let txt = std::fs::read_to_string(&cat).unwrap();
     let c: Value = serde_json::from_str(&txt).unwrap();
     assert_eq!(
-        c["items"]["second"]["blocks"][0]["source"]["surfaces"][0]["radius"],
-        -45.0
+        c["items"]["second"]["blocks"][0]["source"]["surfaces"][0]["c"],
+        -1.0 / 45.0
     );
     assert_eq!(c["items"]["pair"]["blocks"].as_array().unwrap().len(), 3);
     // 同じ名前は replace が要る

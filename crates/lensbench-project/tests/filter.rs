@@ -57,7 +57,7 @@ fn bandpass_on_plate() {
     let p = project(
         r#"{"BP532": {"type": "bandpass", "center_nm": 532, "fwhm_nm": 10, "t": 0.9, "od": 3}}"#,
         r#"[{"type": "stop"}, {"type": "air", "t": 5},
-           {"type": "lens", "source": {"surfaces": [{"t": 2, "glass": "N-BK7", "coat": "BP532"}, {}]}},
+           {"type": "lens", "source": {"surfaces": [{ "t": 2, "medium": "N-BK7", "coating": "BP532" }, {}]}},
            {"type": "air", "t": 10}]"#,
     );
     let s = expand(
@@ -104,7 +104,7 @@ fn catalog_coatings() {
         dir.join("filters.json"),
         r#"{"version": 1, "coatings": {"ND1": {"type": "nd", "od": 1, "absorptive": true}},
           "items": {"NE10A": {"kind": "filter", "blocks": [{"type": "lens", "source": {"surfaces": [
-            {"t": 1, "glass": "N-BK7", "coat": "ND1"}, {"semi": 5}]}}]}}}"#,
+            { "t": 1, "medium": "N-BK7", "coating": "ND1" }, {"semi": 5}]}}]}}}"#,
     )
     .unwrap();
     let blocks = r#"[{"type": "stop"}, {"type": "air", "t": 5},
@@ -188,7 +188,7 @@ fn zmx_export_keeps_coat_tables() {
     let p = project(
         r#"{"BP532": {"type": "bandpass", "center_nm": 532, "fwhm_nm": 10, "t": 0.9, "od": 3}}"#,
         r#"[{"type": "stop"}, {"type": "air", "t": 5},
-           {"type": "lens", "source": {"surfaces": [{"t": 2, "glass": "N-BK7", "coat": "BP532"}, {}]}},
+           {"type": "lens", "source": {"surfaces": [{ "t": 2, "medium": "N-BK7", "coating": "BP532" }, {}]}},
            {"type": "air", "t": 10}]"#,
     );
     let s = expand(

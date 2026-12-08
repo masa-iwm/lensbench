@@ -73,7 +73,7 @@ impl Pick {
         ) && !self.is_user_item();
         let faces = self.kind != ElemKind::Lens
             || self.lens_rows().iter().all(|r| {
-                r.special().is_none()
+                !r.special()
                     || serde_json::from_value::<lensbench_project::SurfSpec>(r.json())
                         .is_ok_and(|q| lensbench_project::spec_reversible(&q))
             });

@@ -451,14 +451,14 @@ pub fn split_parts(s: &System, p: &Value, dp: bool) -> Option<Parts> {
             return None;
         }
         let mut x = serde_json::to_value(lensbench_project::surface_spec(a, last).ok()?).ok()?;
-        // 半径は 1/半径 が曲率に戻る値に（系と同じ値にする）。行で書く面は行の曲率のまま
-        if x.get("row").is_none_or(Value::is_null) {
-            x["radius"] = json!(radius_of(a.c));
-        }
-        if last {
-            if let Some(o) = x.as_object_mut() {
+        // 曲率は半径で書く（1/半径 が曲率に戻る値。系と同じ値にする）
+        if let Some(o) = x.as_object_mut() {
+            if o.remove("c").is_some() {
+                o.insert("radius".into(), json!(radius_of(a.c)));
+            }
+            if last {
                 o.remove("t");
-                o.remove("glass");
+                o.remove("medium");
             }
         }
         Some(x)

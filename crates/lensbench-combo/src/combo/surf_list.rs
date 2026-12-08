@@ -57,7 +57,7 @@ fn compact(r: &SurfRow) -> Value {
         o.retain(|k, x| match k.as_str() {
             "conic" => x.as_f64() != Some(0.0),
             "asph" => x.as_array().is_none_or(|a| !a.is_empty()),
-            "glass" | "coat" | "comment" => !x.is_null() && x.as_str() != Some(""),
+            "medium" | "coating" | "comment" => !x.is_null() && x.as_str() != Some(""),
             _ => true,
         });
     }

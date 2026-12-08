@@ -7,16 +7,16 @@ use serde_json::json;
 #[test]
 fn faces_reverse_with_gaps_in_between() {
     let a = vec![
-        json!({ "radius": 50.0, "t": 4.0, "glass": "N-BK7", "semi": 8.0 }),
-        json!({ "radius": -30.0, "t": 2.0, "glass": "F2", "semi": 8.0 }),
+        json!({ "radius": 50.0, "t": 4.0, "medium": "N-BK7", "semi": 8.0 }),
+        json!({ "radius": -30.0, "t": 2.0, "medium": "F2", "semi": 8.0 }),
         json!({ "radius": -100.0, "semi": 7.0 }),
     ];
     let r = reversed_faces(&a).unwrap();
     assert_eq!(
         r,
         vec![
-            json!({ "radius": 100.0, "t": 2.0, "glass": "F2", "semi": 7.0 }),
-            json!({ "radius": 30.0, "t": 4.0, "glass": "N-BK7", "semi": 8.0 }),
+            json!({ "radius": 100.0, "t": 2.0, "medium": "F2", "semi": 7.0 }),
+            json!({ "radius": 30.0, "t": 4.0, "medium": "N-BK7", "semi": 8.0 }),
             json!({ "radius": -50.0, "semi": 8.0 }),
         ]
     );
@@ -30,9 +30,9 @@ fn faces_reverse_with_gaps_in_between() {
 /// 後の玉が前の玉を裏返した処方なら前の玉の処方の reversed に、対称な玉（裏返しても同じ）は替えない
 #[test]
 fn a_later_reversed_lens_takes_the_earlier_prescription() {
-    let l1 = json!([{ "radius": 50.0, "t": 4.0, "glass": "N-BK7" }, { "radius": -100.0 }]);
-    let l2 = json!([{ "radius": 100.0, "t": 4.0, "glass": "N-BK7" }, { "radius": -50.0 }]);
-    let sym = json!([{ "radius": 40.0, "t": 3.0, "glass": "F2" }, { "radius": -40.0 }]);
+    let l1 = json!([{ "radius": 50.0, "t": 4.0, "medium": "N-BK7" }, { "radius": -100.0 }]);
+    let l2 = json!([{ "radius": 100.0, "t": 4.0, "medium": "N-BK7" }, { "radius": -50.0 }]);
+    let sym = json!([{ "radius": 40.0, "t": 3.0, "medium": "F2" }, { "radius": -40.0 }]);
     let mut blocks = vec![
         json!({ "type": "lens", "id": "L1", "source": { "surfaces": l1 } }),
         json!({ "type": "air", "t": 10.0 }),

@@ -38,7 +38,7 @@ fn ids_and_blocks() {
     let b = p["blocks"].as_array().unwrap();
     // 前の絞り・空気 + 要素ごとにブロックと空気
     assert_eq!(b.len(), 2 + 2 * 6);
-    assert_eq!(b[6]["source"]["surfaces"][0]["glass"], "N-BK7");
+    assert_eq!(b[6]["source"]["surfaces"][0]["medium"], "N-BK7");
     assert_eq!(b[8]["type"], "mirror");
     assert_eq!(b[8]["tilt"], json!([45.0, 0.0]));
     assert_eq!(b[12]["type"], "splitter");
@@ -686,11 +686,11 @@ fn multi_surface_blocks_build() {
     assert!(!c.lead_stop());
     let lens = &b[0]["source"]["surfaces"];
     assert_eq!(lens.as_array().unwrap().len(), 3);
-    assert_eq!(lens[1]["glass"], "F2");
+    assert_eq!(lens[1]["medium"], "F2");
     // 最後の面の後は空気（ガラス・厚さは書かない）
-    assert!(lens[2]["glass"].is_null() && lens[2]["t"].is_null());
-    assert_eq!(b[2]["surfaces"][0]["jones"][0], 1.0);
-    assert_eq!(b[2]["surfaces"][1]["coordbrk"][2], 1.0);
+    assert!(lens[2]["medium"].is_null() && lens[2]["t"].is_null());
+    assert_eq!(b[2]["surfaces"][0]["action"]["jones"]["matrix"][0], 1.0);
+    assert_eq!(b[2]["surfaces"][1]["coordinate_break"]["tilt"][0], 1.0);
     // 偏光子・波長板の行は project の書き方で読める
     let pol = SurfRow {
         kind: SurfKind::Polarizer,
@@ -712,8 +712,14 @@ fn multi_surface_blocks_build() {
         wp_material: "QUARTZ".into(),
         ..Default::default()
     };
-    let q: lensbench_project::SurfSpec = serde_json::from_value(quartz.json()).unwrap();
-    let w = q.waveplate.unwrap();
+    let wp_of = |r: &SurfRow| {
+        let q: lensbench_project::SurfSpec = serde_json::from_value(r.json()).unwrap();
+        match q.action {
+            Some(lensbench_project::SurfAction::Waveplate(w)) => w,
+            a => panic!("{a:?}"),
+        }
+    };
+    let w = wp_of(&quartz);
     assert_eq!(
         (w.material.as_deref(), w.thickness_mm),
         (Some("QUARTZ"), None)
@@ -721,25 +727,35 @@ fn multi_surface_blocks_build() {
     quartz.wp_thickness = 0.4;
     quartz.wp_material2 = "MGF2".into();
     quartz.wp_thickness2 = 0.3;
-    let q: lensbench_project::SurfSpec = serde_json::from_value(quartz.json()).unwrap();
-    let w = q.waveplate.unwrap();
+    let w = wp_of(&quartz);
     assert!(w.material.is_none());
     assert_eq!(w.plates.len(), 2);
     assert_eq!(
         (w.plates[1].material.as_str(), w.plates[1].axis_deg),
         ("MGF2", 90.0)
     );
-    assert_eq!(pol.json()["polarizer"]["extinction_ratio"], 1000.0);
-    assert!(none.json()["polarizer"].get("extinction_ratio").is_none());
+    assert_eq!(
+        pol.json()["action"]["polarizer"]["extinction_ratio"],
+        1000.0
+    );
+    assert!(none.json()["action"]["polarizer"]
+        .get("extinction_ratio")
+        .is_none());
     for r in [&pol, &wp, &none] {
         let q: lensbench_project::SurfSpec = serde_json::from_value(r.json()).unwrap();
         assert!(
-            q.polarizer.is_some() || q.waveplate.is_some(),
+            matches!(
+                q.action,
+                Some(
+                    lensbench_project::SurfAction::Polarizer(_)
+                        | lensbench_project::SurfAction::Waveplate(_)
+                )
+            ),
             "{:?}",
             r.json()
         );
     }
-    assert_eq!(b[2]["surfaces"][1]["order"], 1);
+    assert_eq!(b[2]["surfaces"][1]["coordinate_break"]["order"], 1);
     assert_eq!(b[4]["type"], "zmx");
     assert!(b[4]["from"].is_null() && b[4]["config"].is_null() && b[4]["stop"].is_null());
     // 範囲に .zmx の絞り（A0 は面 5）が無ければ、.zmx の絞りは使わず前に自動の絞りを置く（レビュー指摘）
@@ -971,7 +987,7 @@ fn custom_semi_diameter_can_go_back_to_zero() {
 fn state_coordbrk_rows() {
     let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
         "blocks": [{ "type": "stop", "semi": 3 }, { "type": "air", "t": 5 },
-          { "type": "surfaces", "id": "S", "surfaces": [{ "coordbrk": [0, 0, 0, 0, 0] }] },
+          { "type": "surfaces", "id": "S", "surfaces": [{ "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, 0] } }] },
           { "type": "air", "t": 30 }],
         "states": [
           { "name": "A", "set": { "S": { "surface_edits": [

@@ -21,7 +21,7 @@ fn expanded(turn: usize, state: Option<&str>) -> Expansion {
           "aperture": {{"type": "epd", "value": 4}}, "object_distance": 100,
           "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
           {{"type": "lens", "id": "L", "source": {{"surfaces": [
-             {{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}},
+             {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}},
           {{"type": "air", "t": 20}}],
           "beams": [{{"name": "g", "turn": {{"block": "L", "surface": {turn}}}}}]}}"#
     );

@@ -112,7 +112,7 @@ fn glrs_and_vignetting_in_a_project() {
             {fields} {extra}
             "blocks": [{{"type": "stop", "semi": 2.5}}, {{"type": "air", "t": 2}},
               {{"type": "lens", "id": "L1", "source": {{"surfaces": [
-                {{"radius": 50, "t": 4, "glass": "N-BK7", "semi": 10}}, {{"radius": -50, "semi": 10}}]}}}},
+                {{ "radius": 50, "t": 4, "medium": "N-BK7", "semi": 10 }}, {{"radius": -50, "semi": 10}}]}}}},
               {{"type": "air", "t": 30}}] }}"#
         );
         let p = lensbench_project::Project::from_json(&txt)?;

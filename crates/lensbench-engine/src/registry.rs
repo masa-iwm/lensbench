@@ -39,6 +39,7 @@ pub const RESERVED: &[&str] = &[
     "devices",
     "version",
     "verify",
+    "project",
 ];
 
 /// 足した拡張の解析（拡張の表 [`lensbench_core::ext::Ext`] の欄）

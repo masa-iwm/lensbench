@@ -22,7 +22,7 @@ fn project(place: &str, edits: &str) -> lensbench_core::Result<lensbench_core::S
         "aperture": {{"type": "epd", "value": 5}},
         "blocks": [{{"type": "stop", "semi": 2.5}}, {{"type": "air", "t": 2}},
           {{"type": "lens", "id": "L1", {place} "source": {{"surfaces": [
-            {{"radius": 50, "t": 4, "glass": "N-BK7", "semi": 10}}, {{"radius": -50, "semi": 10}}]}}}},
+            {{ "radius": 50, "t": 4, "medium": "N-BK7", "semi": 10 }}, {{"radius": -50, "semi": 10}}]}}}},
           {{"type": "air", "t": 30}}] }}"#
     );
     let txt = crate::put(&txt, "surface_edits", &[("L1", edits)]);
@@ -67,7 +67,7 @@ fn edits_apply_to_both_passes() {
             "aperture": {"type": "epd", "value": 5},
             "blocks": [{"type": "stop", "semi": 2.5}, {"type": "air", "t": 2},
               {"type": "lens", "id": "L1", "source": {"surfaces": [
-                {"radius": 50, "t": 4, "glass": "N-BK7", "semi": 10}, {"radius": -30, "t": 2, "glass": "F2", "semi": 9},
+                { "radius": 50, "t": 4, "medium": "N-BK7", "semi": 10 }, { "radius": -30, "t": 2, "medium": "F2", "semi": 9 },
                 {"radius": -80, "semi": 8}]}},
               {"type": "air", "t": 10}, {"type": "mirror", "id": "M1", "back": true, "semi": 12}, {"type": "air", "t": 20}] }"#;
         crate::put(t, "surface_edits", &[("L1", edits)])
@@ -147,13 +147,13 @@ fn off_air_group_does_not_leak_spans() {
             "blocks": [{"type": "stop", "semi": 2.5}, {"type": "air", "t": 10},
               {"type": "group", "id": "G", "on": false, "off": "air", "blocks": [
                 {"type": "lens", "id": "L1", "source": {"surfaces": [
-                  {"radius": 50, "t": 4, "glass": "N-BK7", "semi": 6}, {"radius": -50, "semi": 6}]}},
+                  { "radius": 50, "t": 4, "medium": "N-BK7", "semi": 6 }, {"radius": -50, "semi": 6}]}},
                 {"type": "air", "id": "d1", "t": 3},
                 {"type": "lens", "id": "L1b", "source": {"surfaces": [
-                  {"radius": 40, "t": 3, "glass": "N-BK7", "semi": 6}, {"radius": -40, "semi": 6}]}}]},
+                  { "radius": 40, "t": 3, "medium": "N-BK7", "semi": 6 }, {"radius": -40, "semi": 6}]}}]},
               {"type": "air", "t": 5},
               {"type": "lens", "id": "L2", "source": {"surfaces": [
-                {"radius": 60, "t": 4, "glass": "N-BK7", "semi": 6}, {"radius": -60, "semi": 6}]}},
+                { "radius": 60, "t": 4, "medium": "N-BK7", "semi": 6 }, {"radius": -60, "semi": 6}]}},
               {"type": "air", "t": 60}] }"#;
         crate::put(t, "surface_edits", &[("L1", edits)])
     };

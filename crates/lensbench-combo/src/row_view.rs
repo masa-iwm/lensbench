@@ -4,7 +4,7 @@
 use crate::combo::{ApShape, ElemKind};
 use crate::i18n::trf;
 use lensbench_project::rows::Row;
-use lensbench_project::{Block, LensSource, SurfAperture, SurfShape, SurfSpec};
+use lensbench_project::{Block, LensSource, ShapeKind, SurfAperture, SurfSpec};
 
 /// 空気中の面 1 つの開口・遮蔽（厚さ 0 の面に開口だけ）なら、その形
 pub fn ap_shape(b: &Block) -> Option<ApShape> {
@@ -14,7 +14,7 @@ pub fn ap_shape(b: &Block) -> Option<ApShape> {
     let [s] = surfaces.as_slice() else {
         return None;
     };
-    if s.t != 0.0 || s.radius.is_some_and(|r| r != 0.0) || s.glass.is_some() {
+    if s.t != 0.0 || s.curv() != Ok(0.0) || s.medium.as_ref().is_some_and(|m| !m.is_air()) {
         return None;
     }
     Some(match s.aperture.as_ref()? {
@@ -23,7 +23,7 @@ pub fn ap_shape(b: &Block) -> Option<ApShape> {
         SurfAperture::Ellipse { .. } => ApShape::Ellipse,
         SurfAperture::Obscuration { .. } => ApShape::Obscuration,
         SurfAperture::Spider { .. } => ApShape::Spider,
-        SurfAperture::Floating => return None,
+        SurfAperture::Floating { .. } => return None,
     })
 }
 
@@ -38,19 +38,19 @@ pub fn kind(b: &Block) -> ElemKind {
                 let plain = |s: &SurfSpec| {
                     s.conic == 0.0
                         && s.asph.is_empty()
-                        && s.coat.is_empty()
+                        && s.coating.is_empty()
                         && s.comment.is_empty()
                         && s.aperture.is_none()
                         && !s.ignore
-                        && s.tilt.is_none()
-                        && s.birefringent.is_none()
-                        && s.shape == SurfShape::default()
-                        && s.radius_x.is_none()
-                        && s.row.is_none()
-                        && s.radius.is_none_or(|r| r == 0.0)
+                        && s.coordinate_break.is_none()
+                        && s.before.is_none()
+                        && s.after.is_none()
+                        && s.action.is_none()
+                        && s.shape == ShapeKind::Standard
+                        && s.curv().is_ok_and(|c| c == 0.0)
                 };
                 let plate = match surfaces.as_slice() {
-                    [a, b] => plain(a) && plain(b) && a.glass.is_some() && a.semi == b.semi,
+                    [a, b] => plain(a) && plain(b) && a.medium.is_some() && a.semi == b.semi,
                     _ => false,
                 };
                 if plate {

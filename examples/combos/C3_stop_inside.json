@@ -1,7 +1,7 @@
 {
   "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.21/project.schema.json",
   "format": "lensbench-project",
-  "format_version": 1,
+  "format_version": 2,
   "name": "C3 絞りを挟む 3 枚（有限物体）",
   "wavelengths": [
     {

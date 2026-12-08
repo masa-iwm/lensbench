@@ -1,5 +1,7 @@
 {
  "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.21/project.schema.json",
+ "format": "lensbench-project",
+ "format_version": 2,
  "name": "P4 double pass through a tilted lens",
  "glass_catalogs": [
   "SCHOTT"
@@ -49,14 +51,14 @@
    "source": {
     "surfaces": [
      {
-      "radius": 40,
-      "t": 4,
-      "glass": "N-BK7",
-      "semi": 6
+      "radius": 40.0,
+      "semi": 6.0,
+      "t": 4.0,
+      "medium": "N-BK7"
      },
      {
-      "radius": -60,
-      "semi": 6
+      "radius": -60.0,
+      "semi": 6.0
      }
     ]
    },

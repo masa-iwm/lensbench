@@ -20,7 +20,7 @@ pub struct MirrorData {
 
 impl Pick {
     /// 行で書いた鏡（Zernike・Grid Sag など、.zmx を分けた鏡）の行。欄（半径・半直径・膜）は使わない
-    pub fn mirror_row(&self) -> Option<&lensbench_project::sysfile_v2::Row> {
+    pub fn mirror_row(&self) -> Option<&lensbench_project::SurfSpec> {
         match &self.block {
             Block::Mirror { row: Some(r), .. } => Some(r),
             _ => None,
@@ -91,7 +91,7 @@ impl Pick {
     pub fn mirror_semi(&self) -> f64 {
         match &self.block {
             Block::Mirror { row: Some(r), .. } => match r.semi {
-                Some(lensbench_project::sysfile_v2::Semi::Value(v)) => v,
+                Some(lensbench_project::Semi::Value(v)) => v,
                 _ => 0.0,
             },
             Block::Mirror { semi, .. } => *semi,

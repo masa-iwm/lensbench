@@ -261,11 +261,14 @@ def test_python_shape_traces_like_the_sphere():
 
     s = a0()
     j = json.loads(s.to_json())
-    c = j["system"]["surfaces"][1]["shape"]["conic"]["c"]
+    c = j["system"]["surfaces"][1]["c"]
     lb.register_shape("py_sphere", sphere, params={"c": 0.0})
     try:
-        j["system"]["surfaces"][1]["shape"] = {"user": {"c": 0.0, "k": 0.0, "model": "py_sphere",
-                                                        "config": {"c": c, "radius": 8.0, "grid": 257}}}
+        s1 = j["system"]["surfaces"][1]
+        for k in ("c", "conic"):
+            s1.pop(k, None)
+        s1["shape"] = "user"
+        s1["user"] = {"model": "py_sphere", "config": {"c": c, "radius": 8.0, "grid": 257}}
         j.pop("hash", None)
         u = lb.System.from_json(json.dumps(j), glass_dirs=GLASS)
         # 同じ始点・方向（瞳の位置は近軸の曲率の差分で少し動くので、瞳座標でなく光線で比べる）

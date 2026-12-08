@@ -1,269 +1,5 @@
 {
   "$defs": {
-    "Action": {
-      "description": "面の働き（屈折は省く）。mirror は反射してから位相・傾きを加える",
-      "oneOf": [
-        {
-          "const": "reflect",
-          "description": "反射（鏡）",
-          "type": "string"
-        },
-        {
-          "additionalProperties": false,
-          "description": "屈折面での反射（ゴーストの経路の解析の写し）。medium は光が入らない側の媒質",
-          "properties": {
-            "ghost_reflect": {
-              "additionalProperties": false,
-              "properties": {
-                "medium": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "medium"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "ghost_reflect"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "理想レンズ（焦点距離 f、OPD の求め方 opd_mode）",
-          "properties": {
-            "paraxial": {
-              "additionalProperties": false,
-              "properties": {
-                "f": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "mirror": {
-                  "type": "boolean"
-                },
-                "opd_mode": {
-                  "format": "int32",
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "f"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "paraxial"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "Jones 行列 [Ar, Ai, Br, Bi, Cr, Ci, Dr, Di]、または波長ごとに作る偏光子・波長板",
-          "properties": {
-            "jones": {
-              "additionalProperties": false,
-              "properties": {
-                "matrix": {
-                  "items": {
-                    "format": "double",
-                    "type": "number"
-                  },
-                  "maxItems": 8,
-                  "minItems": 8,
-                  "type": "array"
-                },
-                "mirror": {
-                  "type": "boolean"
-                },
-                "retarder": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Retarder"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "type": "object"
-            }
-          },
-          "required": [
-            "jones"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "Binary 2: 位相 Φ = order · Σ coef[i] ρ^{2(i+1)}（形は偶数次非球面）",
-          "properties": {
-            "binary2": {
-              "additionalProperties": false,
-              "properties": {
-                "mirror": {
-                  "type": "boolean"
-                },
-                "phase": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/Binary2"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "type": "object"
-            }
-          },
-          "required": [
-            "binary2"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "Fresnel: 交点は頂点の平面、屈折は偶数次非球面（c・k・a）の傾きで",
-          "properties": {
-            "fresnel": {
-              "additionalProperties": false,
-              "properties": {
-                "a": {
-                  "items": {
-                    "format": "double",
-                    "type": "number"
-                  },
-                  "type": "array"
-                },
-                "c": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "k": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "mirror": {
-                  "type": "boolean"
-                }
-              },
-              "type": "object"
-            }
-          },
-          "required": [
-            "fresnel"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "Cylinder Fresnel: 交点は形（cylinder）、屈折は bend の面の傾きで",
-          "properties": {
-            "cylinder_fresnel": {
-              "additionalProperties": false,
-              "properties": {
-                "bend": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/CylFresnel"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "mirror": {
-                  "type": "boolean"
-                }
-              },
-              "type": "object"
-            }
-          },
-          "required": [
-            "cylinder_fresnel"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "複屈折材の板の入口（mode 0: 常光の成分だけ、2: 波長板。axis は結晶軸）",
-          "properties": {
-            "birefringent_in": {
-              "additionalProperties": false,
-              "properties": {
-                "axis": {
-                  "items": {
-                    "format": "double",
-                    "type": "number"
-                  },
-                  "maxItems": 3,
-                  "minItems": 3,
-                  "type": "array"
-                },
-                "mode": {
-                  "format": "uint8",
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "mode",
-                "axis"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "birefringent_in"
-          ],
-          "type": "object"
-        },
-        {
-          "const": "birefringent_out",
-          "description": "複屈折材の板の出口",
-          "type": "string"
-        },
-        {
-          "additionalProperties": false,
-          "description": "利用者定義の面（登録のモデルの名前と設定）",
-          "properties": {
-            "user": {
-              "additionalProperties": false,
-              "properties": {
-                "config": {
-                  "additionalProperties": {
-                    "$ref": "#/$defs/Value"
-                  },
-                  "default": {},
-                  "type": "object"
-                },
-                "mirror": {
-                  "type": "boolean"
-                },
-                "model": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "model"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "user"
-          ],
-          "type": "object"
-        }
-      ]
-    },
     "After": {
       "anyOf": [
         {
@@ -275,213 +11,6 @@
         }
       ],
       "description": "面の後の傾き・偏心"
-    },
-    "Aperture": {
-      "description": "面の開口",
-      "oneOf": [
-        {
-          "additionalProperties": false,
-          "description": "円（最小・最大半径、偏心）",
-          "properties": {
-            "circular": {
-              "additionalProperties": false,
-              "properties": {
-                "dx": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "dy": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "max": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "min": {
-                  "format": "double",
-                  "type": "number"
-                }
-              },
-              "required": [
-                "max"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "circular"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "矩形（x・y の半幅、偏心）",
-          "properties": {
-            "rect": {
-              "additionalProperties": false,
-              "properties": {
-                "dx": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "dy": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "hx": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "hy": {
-                  "format": "double",
-                  "type": "number"
-                }
-              },
-              "required": [
-                "hx",
-                "hy"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "rect"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "浮動開口（半径は面の半直径。違うときだけ semi）",
-          "properties": {
-            "floating": {
-              "additionalProperties": false,
-              "properties": {
-                "semi": {
-                  "format": "double",
-                  "type": [
-                    "number",
-                    "null"
-                  ]
-                }
-              },
-              "type": "object"
-            }
-          },
-          "required": [
-            "floating"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "楕円（x・y の半軸、偏心）",
-          "properties": {
-            "ellipse": {
-              "additionalProperties": false,
-              "properties": {
-                "dx": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "dy": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "hx": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "hy": {
-                  "format": "double",
-                  "type": "number"
-                }
-              },
-              "required": [
-                "hx",
-                "hy"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "ellipse"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "円形遮蔽（最小〜最大半径の間を遮る）",
-          "properties": {
-            "obscuration": {
-              "additionalProperties": false,
-              "properties": {
-                "dx": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "dy": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "max": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "min": {
-                  "format": "double",
-                  "type": "number"
-                }
-              },
-              "required": [
-                "max"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "obscuration"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "スパイダー（幅 width の腕 arms 本）",
-          "properties": {
-            "spider": {
-              "additionalProperties": false,
-              "properties": {
-                "arms": {
-                  "format": "uint32",
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "dx": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "dy": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "width": {
-                  "format": "double",
-                  "type": "number"
-                }
-              },
-              "required": [
-                "width",
-                "arms"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "spider"
-          ],
-          "type": "object"
-        }
-      ]
     },
     "Arm": {
       "description": "経路の既定（文字を指定しないとき）",
@@ -526,12 +55,6 @@
       ],
       "type": "object"
     },
-    "Auto": {
-      "enum": [
-        "auto"
-      ],
-      "type": "string"
-    },
     "AutoWord": {
       "description": "[`Semi::Auto`] の綴り \"auto\"",
       "enum": [
@@ -566,52 +89,6 @@
         "coef"
       ],
       "type": "object"
-    },
-    "BireSpec": {
-      "description": "複屈折材の板の入口・出口の面。`{\"in\": {\"axis\": [x, y, z]}}` か `\"out\"`",
-      "oneOf": [
-        {
-          "enum": [
-            "out"
-          ],
-          "type": "string"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "in": {
-              "properties": {
-                "axis": {
-                  "description": "結晶軸の向き（面の局所座標）",
-                  "items": {
-                    "format": "double",
-                    "type": "number"
-                  },
-                  "maxItems": 3,
-                  "minItems": 3,
-                  "type": "array"
-                },
-                "mode": {
-                  "default": 2,
-                  "description": "2: 波長板（常光の道で、常光・異常光の両方の位相）、0: 常光の成分だけ、1: 異常光の道で異常光の成分だけ、3: 異常光の道で両方の位相（異常光の道は walk-off して進む）。OpticStudio の Mode",
-                  "format": "uint8",
-                  "maximum": 255,
-                  "minimum": 0,
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "axis"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "in"
-          ],
-          "type": "object"
-        }
-      ]
     },
     "Block": {
       "oneOf": [
@@ -819,13 +296,13 @@
             "row": {
               "anyOf": [
                 {
-                  "$ref": "#/$defs/Row"
+                  "$ref": "#/$defs/SurfSpec"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "radius・conic で書けない鏡（Zernike・Grid Sag など）を、システムファイル（版 2）の面の行で書く。\n働きは鏡（reflect、または mirror の付く働き）。書くときは radius・conic・semi・aperture・coat を書かない\n（行に書く）。厚さ・媒質・絞りの印は書かない（間隔は後の空気、絞りはブロックの set_stop で）"
+              "description": "radius・conic で書けない鏡（Zernike・Grid Sag など）を、面（[`SurfSpec`]）で書く。\n働きは鏡（reflect、または mirror の付く働き）。書くときは radius・conic・semi・aperture・coat を書かない\n（行に書く）。厚さ・媒質・絞りの印は書かない（間隔は後の空気、絞りはブロックの set_stop で）"
             },
             "semi": {
               "default": 0.0,
@@ -2036,6 +1513,27 @@
       ],
       "type": "object"
     },
+    "GridSpec": {
+      "additionalProperties": false,
+      "description": "Grid Sag の格子",
+      "properties": {
+        "data": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GridSag"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "file": {
+          "description": "格子の .DAT のファイル名（書き出し用）",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "Grin": {
       "additionalProperties": false,
       "description": "屈折率分布の媒質",
@@ -2142,6 +1640,18 @@
         }
       ]
     },
+    "GrinSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "grin": {
+          "$ref": "#/$defs/Grin"
+        }
+      },
+      "required": [
+        "grin"
+      ],
+      "type": "object"
+    },
     "HoldSpec": {
       "description": "保持する素子",
       "properties": {
@@ -2165,6 +1675,61 @@
       "required": [
         "diameter"
       ],
+      "type": "object"
+    },
+    "IrregularSpec": {
+      "additionalProperties": false,
+      "description": "Irregular: 偏心・傾けた標準面に Zs ρ⁴ + Za ρ_y² + Zc ρ² ρ_y（ρ は半直径で正規化）",
+      "properties": {
+        "angle": {
+          "default": 0.0,
+          "description": "項を回す角度 [deg]",
+          "format": "double",
+          "type": "number"
+        },
+        "decenter": {
+          "default": [
+            0.0,
+            0.0
+          ],
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "tilt": {
+          "default": [
+            0.0,
+            0.0
+          ],
+          "description": "傾き x・y [deg]",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "za": {
+          "default": 0.0,
+          "format": "double",
+          "type": "number"
+        },
+        "zc": {
+          "default": 0.0,
+          "format": "double",
+          "type": "number"
+        },
+        "zs": {
+          "default": 0.0,
+          "format": "double",
+          "type": "number"
+        }
+      },
       "type": "object"
     },
     "ItemKind": {
@@ -2280,7 +1845,7 @@
           "type": "object"
         }
       ],
-      "description": "玉の出どころ"
+      "description": "玉の出どころ（読むときは鍵で見分ける: `surfaces`・`zmx`・`vendor`。誤りは中身の誤りのまま出す）"
     },
     "MechOutline": {
       "description": "機構部品の簡易外形の形",
@@ -2369,66 +1934,47 @@
       },
       "type": "object"
     },
-    "Medium": {
+    "MediumSpec": {
       "anyOf": [
         {
-          "description": "ガラスの名前（カタログから引く。\"AIR\" は空気）",
           "type": "string"
         },
         {
-          "$ref": "#/$defs/MediumData",
-          "description": "モデルガラス・GRIN"
-        }
-      ],
-      "description": "面の後の媒質"
-    },
-    "MediumData": {
-      "oneOf": [
-        {
-          "additionalProperties": false,
-          "description": "モデルガラス（nd・vd・ΔPgF）。vd = 0 は分散なし（屈折率 nd）",
-          "properties": {
-            "model": {
-              "additionalProperties": false,
-              "properties": {
-                "dpgf": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "nd": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "vd": {
-                  "format": "double",
-                  "type": "number"
-                }
-              },
-              "required": [
-                "nd"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "model"
-          ],
-          "type": "object"
+          "format": "double",
+          "type": "number"
         },
         {
-          "additionalProperties": false,
-          "description": "屈折率分布（Gradium・Gradient 9）",
-          "properties": {
-            "grin": {
-              "$ref": "#/$defs/Grin"
-            }
-          },
-          "required": [
-            "grin"
-          ],
-          "type": "object"
+          "$ref": "#/$defs/ModelGlass"
+        },
+        {
+          "$ref": "#/$defs/GrinSpec"
         }
-      ]
+      ],
+      "description": "媒質: ガラスの名前（\"AIR\" は空気）、屈折率の数（分散なし）、モデルガラス `{n, v, dpgf}`、屈折率分布 `{grin}`"
+    },
+    "ModelGlass": {
+      "additionalProperties": false,
+      "description": "モデルガラス（n は d 線の屈折率、v はアッベ数、0 は分散なし）",
+      "properties": {
+        "dpgf": {
+          "default": 0.0,
+          "format": "double",
+          "type": "number"
+        },
+        "n": {
+          "format": "double",
+          "type": "number"
+        },
+        "v": {
+          "default": 0.0,
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "n"
+      ],
+      "type": "object"
     },
     "Num": {
       "anyOf": [
@@ -2668,167 +2214,6 @@
       ],
       "type": "string"
     },
-    "Row": {
-      "additionalProperties": false,
-      "description": "面の列の 1 行（面とその後の間隔）",
-      "properties": {
-        "action": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Action"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "面の働き（省略は屈折）"
-        },
-        "after": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/After"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "面の後の傾き・偏心（\"reverse\" は前の変換を戻す）"
-        },
-        "aperture": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Aperture"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "面の開口（省略は開口なし）"
-        },
-        "before": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Tilt"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "面の前の傾き・偏心"
-        },
-        "chip": {
-          "description": "チップゾーン [mm]（OpticStudio の Chip Zone）: 面の形をクリア半径からこの幅だけ外へ延ばし、その外を平らにする",
-          "format": "double",
-          "type": "number"
-        },
-        "coating": {
-          "description": "膜の名前",
-          "type": "string"
-        },
-        "comment": {
-          "type": "string"
-        },
-        "coordinate_break": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Tilt"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "座標ブレーク（面でなく座標系だけを変える行）"
-        },
-        "disp": {
-          "description": "媒質の分散の相対変化: n = n0(λ) + dn + disp·(n0(λ) − n0(主波長))",
-          "format": "double",
-          "type": "number"
-        },
-        "dn": {
-          "description": "媒質の屈折率のずれ（全波長に足す）",
-          "format": "double",
-          "type": "number"
-        },
-        "dnd": {
-          "description": "ガラスの d 線の屈折率のずれ（OpticStudio の TIND）: モデルガラスの式で nd を変えた差を波長ごとに足す",
-          "format": "double",
-          "type": "number"
-        },
-        "dvd": {
-          "description": "ガラスのアッベ数のずれ（OpticStudio の TABB）: モデルガラスの式で vd を変えた差を波長ごとに足す",
-          "format": "double",
-          "type": "number"
-        },
-        "ignore": {
-          "description": "無視する",
-          "type": "boolean"
-        },
-        "image": {
-          "description": "像面の印（最後の行）",
-          "type": "boolean"
-        },
-        "mech": {
-          "description": "固定した機械半径 [mm]（OpticStudio の Mech Semi-Dia。省略は自動: ガラスでつながる面の縁 + チップゾーンの最大。\n自動より小さければ自動のまま）",
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "medium": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Medium"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "面の後の媒質（省略は空気。鏡・座標ブレークでは前の媒質）"
-        },
-        "object": {
-          "description": "物体面の印（最初の行。読むときは確かめるだけ）",
-          "type": "boolean"
-        },
-        "semi": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Semi2"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "半直径 [mm]。\"auto\" は光線から求める"
-        },
-        "shape": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Shape"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "面の形（省略は平面の標準面）"
-        },
-        "stop": {
-          "description": "絞り",
-          "type": "boolean"
-        },
-        "t": {
-          "description": "次の面までの厚さ [mm]",
-          "format": "double",
-          "type": "number"
-        },
-        "tce": {
-          "description": "面の熱膨張係数 [1e-6/°C]（OpticStudio のレンズデータの TCE の列。光線追跡には効かない）",
-          "format": "double",
-          "type": "number"
-        }
-      },
-      "type": "object"
-    },
     "Semi": {
       "anyOf": [
         {
@@ -2840,19 +2225,6 @@
         }
       ],
       "description": "面の半直径: 数 [mm] か \"auto\"（全視野・全波長の主光線と瞳の縁の光線から求める）"
-    },
-    "Semi2": {
-      "anyOf": [
-        {
-          "format": "double",
-          "type": "number"
-        },
-        {
-          "$ref": "#/$defs/Auto",
-          "description": "\"auto\": 光線から求める"
-        }
-      ],
-      "description": "半直径"
     },
     "Sgrin": {
       "description": "Gradient 5 の分散（SGRIN.DAT の組）",
@@ -2911,380 +2283,43 @@
       ],
       "type": "object"
     },
-    "Shape": {
-      "description": "面の形（種類ごとの値だけ）。曲率は c [1/mm]",
+    "ShapeKind": {
+      "description": "面の種類",
       "oneOf": [
         {
-          "additionalProperties": false,
-          "description": "二次曲面（標準面）",
-          "properties": {
-            "conic": {
-              "additionalProperties": false,
-              "properties": {
-                "c": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "k": {
-                  "format": "double",
-                  "type": "number"
-                }
-              },
-              "type": "object"
-            }
-          },
-          "required": [
-            "conic"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "偶数次非球面: a は r², r⁴, … の係数",
-          "properties": {
-            "even_asphere": {
-              "additionalProperties": false,
-              "properties": {
-                "a": {
-                  "items": {
-                    "format": "double",
-                    "type": "number"
-                  },
-                  "type": "array"
-                },
-                "c": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "k": {
-                  "format": "double",
-                  "type": "number"
-                }
-              },
-              "type": "object"
-            }
-          },
-          "required": [
-            "even_asphere"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "Odd Asphere: b は r¹, r², … の係数",
-          "properties": {
-            "odd_asphere": {
-              "additionalProperties": false,
-              "properties": {
-                "b": {
-                  "items": {
-                    "format": "double",
-                    "type": "number"
-                  },
-                  "type": "array"
-                },
-                "c": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "k": {
-                  "format": "double",
-                  "type": "number"
-                }
-              },
-              "type": "object"
-            }
-          },
-          "required": [
-            "odd_asphere"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "トロイダル面: YZ 面の曲線（c・k・y², y⁴, … の係数 a）を回転の曲率 cx で回した面（cx = 0 は円柱面）",
-          "properties": {
-            "toroid": {
-              "additionalProperties": false,
-              "properties": {
-                "a": {
-                  "items": {
-                    "format": "double",
-                    "type": "number"
-                  },
-                  "type": "array"
-                },
-                "c": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "cx": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "k": {
-                  "format": "double",
-                  "type": "number"
-                }
-              },
-              "type": "object"
-            }
-          },
-          "required": [
-            "toroid"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "Zernike Standard Sag",
-          "properties": {
-            "zernike_standard": {
-              "$ref": "#/$defs/ZernikeShape"
-            }
-          },
-          "required": [
-            "zernike_standard"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "Zernike Fringe Sag",
-          "properties": {
-            "zernike_fringe": {
-              "$ref": "#/$defs/ZernikeShape"
-            }
-          },
-          "required": [
-            "zernike_fringe"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "Grid Sag",
-          "properties": {
-            "grid_sag": {
-              "additionalProperties": false,
-              "properties": {
-                "a": {
-                  "items": {
-                    "format": "double",
-                    "type": "number"
-                  },
-                  "type": "array"
-                },
-                "c": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "grid": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/GridSag"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "grid_file": {
-                  "description": "格子の .DAT のファイル名（書き出し用）",
-                  "type": "string"
-                },
-                "k": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "terms": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/$defs/ZernSag"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "type": "object"
-            }
-          },
-          "required": [
-            "grid_sag"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "Tilted: 平面 z = x tan α + y tan β。c・k は交点を求める初めの値にだけ使う（.zmx から読んだ値が残るとき）",
-          "properties": {
-            "tilted": {
-              "additionalProperties": false,
-              "properties": {
-                "c": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "k": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "tan": {
-                  "items": {
-                    "format": "double",
-                    "type": "number"
-                  },
-                  "maxItems": 2,
-                  "minItems": 2,
-                  "type": "array"
-                }
-              },
-              "type": "object"
-            }
-          },
-          "required": [
-            "tilted"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "Irregular: 偏心・傾けた標準面に Zs ρ⁴ + Za ρ_y² + Zc ρ² ρ_y（ρ は半直径で正規化）",
-          "properties": {
-            "irregular": {
-              "additionalProperties": false,
-              "properties": {
-                "angle": {
-                  "description": "項を回す角度 [deg]",
-                  "format": "double",
-                  "type": "number"
-                },
-                "c": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "decenter": {
-                  "items": {
-                    "format": "double",
-                    "type": "number"
-                  },
-                  "maxItems": 2,
-                  "minItems": 2,
-                  "type": "array"
-                },
-                "k": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "tilt": {
-                  "description": "傾き x・y [deg]",
-                  "items": {
-                    "format": "double",
-                    "type": "number"
-                  },
-                  "maxItems": 2,
-                  "minItems": 2,
-                  "type": "array"
-                },
-                "za": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "zc": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "zs": {
-                  "format": "double",
-                  "type": "number"
-                }
-              },
-              "type": "object"
-            }
-          },
-          "required": [
+          "enum": [
+            "odd_asphere",
+            "zernike_standard",
+            "zernike_fringe",
+            "grid_sag",
             "irregular"
           ],
-          "type": "object"
+          "type": "string"
         },
         {
-          "additionalProperties": false,
-          "description": "y だけの偶数次非球面（Cylinder Fresnel の基板。働きは cylinder_fresnel）",
-          "properties": {
-            "cylinder": {
-              "additionalProperties": false,
-              "properties": {
-                "a": {
-                  "items": {
-                    "format": "double",
-                    "type": "number"
-                  },
-                  "type": "array"
-                },
-                "c": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "k": {
-                  "format": "double",
-                  "type": "number"
-                }
-              },
-              "type": "object"
-            }
-          },
-          "required": [
-            "cylinder"
-          ],
-          "type": "object"
+          "const": "standard",
+          "description": "標準面（`asph` があれば偶数次非球面）",
+          "type": "string"
         },
         {
-          "additionalProperties": false,
-          "description": "利用者定義の形: 二次曲面（c・k）に、登録したモデル model の矢高を足す",
-          "properties": {
-            "user": {
-              "additionalProperties": false,
-              "properties": {
-                "c": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "config": {
-                  "additionalProperties": {
-                    "$ref": "#/$defs/Value"
-                  },
-                  "default": {},
-                  "type": "object"
-                },
-                "flip_z": {
-                  "description": "z について裏返した（鏡の後・玉の反転。矢高の符号が逆）",
-                  "type": "boolean"
-                },
-                "k": {
-                  "format": "double",
-                  "type": "number"
-                },
-                "mirror_x": {
-                  "description": "x について映した（玉の反転。x の向きが逆）",
-                  "type": "boolean"
-                },
-                "model": {
-                  "description": "モデルの名前（空は未設定）",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "model"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "user"
-          ],
-          "type": "object"
+          "const": "toroid",
+          "description": "トロイダル面（`toroid` の回転の曲率 0 は円柱面）",
+          "type": "string"
+        },
+        {
+          "const": "tilted",
+          "description": "平面 z = x tan α + y tan β",
+          "type": "string"
+        },
+        {
+          "const": "cylinder",
+          "description": "y だけの偶数次非球面（Cylinder Fresnel の基板）",
+          "type": "string"
+        },
+        {
+          "const": "user",
+          "description": "利用者定義の形（二次曲面に登録したモデルの矢高を足す）",
+          "type": "string"
         }
       ]
     },
@@ -3328,6 +2363,288 @@
           "const": "ideal",
           "description": "厚さのない理想の面（空気中）",
           "type": "string"
+        }
+      ]
+    },
+    "SurfAction": {
+      "description": "面の働き（無しは屈折）。mirror は反射してから位相・傾きを加える",
+      "oneOf": [
+        {
+          "const": "reflect",
+          "description": "反射（鏡）",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "屈折面での反射（ゴーストの経路の写し）。medium は光が入らない側の媒質",
+          "properties": {
+            "ghost_reflect": {
+              "additionalProperties": false,
+              "properties": {
+                "medium": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "medium"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "ghost_reflect"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "理想レンズ（焦点距離 f）",
+          "properties": {
+            "paraxial": {
+              "additionalProperties": false,
+              "properties": {
+                "f": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "mirror": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "opd_mode": {
+                  "default": 0,
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "f"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "paraxial"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Jones 行列 [Ar, Ai, Br, Bi, Cr, Ci, Dr, Di]（波長ごとに作る遅延板は retarder）",
+          "properties": {
+            "jones": {
+              "additionalProperties": false,
+              "properties": {
+                "matrix": {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 8,
+                  "minItems": 8,
+                  "type": "array"
+                },
+                "mirror": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "retarder": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Retarder"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "jones"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "直線偏光子（理想）",
+          "properties": {
+            "polarizer": {
+              "$ref": "#/$defs/PolarizerSpec"
+            }
+          },
+          "required": [
+            "polarizer"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "波長板",
+          "properties": {
+            "waveplate": {
+              "$ref": "#/$defs/WaveplateSpec"
+            }
+          },
+          "required": [
+            "waveplate"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Binary 2 の位相（形は偶数次非球面）",
+          "properties": {
+            "binary2": {
+              "additionalProperties": false,
+              "properties": {
+                "mirror": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "phase": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Binary2"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "binary2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Fresnel: 交点は頂点の平面、屈折は面の曲率・円錐係数・`asph` の傾きで",
+          "properties": {
+            "fresnel": {
+              "additionalProperties": false,
+              "properties": {
+                "mirror": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "fresnel"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Cylinder Fresnel: 交点は形（`cylinder`）、屈折は bend の面の傾きで",
+          "properties": {
+            "cylinder_fresnel": {
+              "additionalProperties": false,
+              "properties": {
+                "bend": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/CylFresnel"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "mirror": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "cylinder_fresnel"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "複屈折材の板の入口（媒質は常光の材料）。mode 2: 波長板、0: 常光の成分だけ、1: 異常光の道で異常光の成分\nだけ、3: 異常光の道で両方の位相。axis は結晶軸（面の局所座標）",
+          "properties": {
+            "birefringent_in": {
+              "additionalProperties": false,
+              "properties": {
+                "axis": {
+                  "items": {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "mode": {
+                  "default": 2,
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "axis"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "birefringent_in"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "birefringent_out",
+          "description": "複屈折材の板の出口",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "利用者定義の面（登録のモデルの名前と設定）",
+          "properties": {
+            "user": {
+              "additionalProperties": false,
+              "properties": {
+                "config": {
+                  "additionalProperties": {
+                    "$ref": "#/$defs/Value"
+                  },
+                  "default": {},
+                  "type": "object"
+                },
+                "mirror": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "model": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "model"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "user"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -3501,8 +2818,15 @@
           "type": "object"
         },
         {
-          "description": "半径（semi）で切る",
+          "description": "浮動開口（半径は面の半直径。違うときだけ semi）",
           "properties": {
+            "semi": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
             "type": {
               "const": "floating",
               "type": "string"
@@ -3515,34 +2839,32 @@
         }
       ]
     },
-    "SurfShape": {
-      "description": "面の形（[`SurfSpec::shape`]）",
-      "oneOf": [
-        {
-          "const": "standard",
-          "description": "標準面・偶数次非球面",
-          "type": "string"
-        },
-        {
-          "const": "odd_asph",
-          "description": "Odd Asphere",
-          "type": "string"
-        },
-        {
-          "const": "toroidal",
-          "description": "トロイダル面（円柱面を含む）",
-          "type": "string"
-        },
-        {
-          "const": "fresnel",
-          "description": "Fresnel（平面の上の屈折）",
-          "type": "string"
-        }
-      ]
-    },
     "SurfSpec": {
-      "description": "面 1 つ（光の進む向きで書く）",
+      "additionalProperties": false,
+      "description": "面 1 つと、その後の間隔（光の進む向きで書く）",
       "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SurfAction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "面の働き（無しは屈折）"
+        },
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/After"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "面の後の傾き・偏心（\"reverse\" は前の変換を戻す）"
+        },
         "aperture": {
           "anyOf": [
             {
@@ -3551,35 +2873,47 @@
             {
               "type": "null"
             }
-          ],
-          "description": "開口（省略なら開口なし）"
+          ]
         },
         "asph": {
           "default": [],
-          "description": "偶数次非球面の係数 r², r⁴, …",
+          "description": "形の多項式の係数（種類ごとの意味はモジュールの説明）",
           "items": {
             "format": "double",
             "type": "number"
           },
           "type": "array"
         },
-        "birefringent": {
+        "before": {
           "anyOf": [
             {
-              "$ref": "#/$defs/BireSpec"
+              "$ref": "#/$defs/Tilt"
             },
             {
               "type": "null"
             }
           ],
-          "description": "複屈折材の板の入口・出口（OpticStudio の Birefringent In / Out）。入口の `glass` が常光の材料（異常光は 名前-E）"
+          "description": "面の前の傾き・偏心（面だけ）"
         },
-        "coat": {
-          "default": "",
+        "c": {
+          "description": "曲率 [1/mm]。`radius` と一方だけ（システムファイル・書き戻しはこちら。往復で値が変わらない）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "chip": {
+          "default": 0.0,
+          "description": "チップ域の幅 [mm]",
+          "format": "double",
+          "type": "number"
+        },
+        "coating": {
+          "description": "膜（膜ファイル・LBCM の名前）",
           "type": "string"
         },
         "comment": {
-          "default": "",
           "type": "string"
         },
         "conic": {
@@ -3587,128 +2921,180 @@
           "format": "double",
           "type": "number"
         },
-        "coordbrk": {
-          "description": "座標ブレークの面: [dx, dy, tx, ty, tz]（曲率・ガラスは書かない）",
-          "items": {
-            "format": "double",
-            "type": "number"
-          },
-          "maxItems": 5,
-          "minItems": 5,
-          "type": [
-            "array",
-            "null"
-          ]
-        },
-        "glass": {
-          "default": null,
-          "description": "面の後のガラス（省略なら空気）。数字なら分散なしのモデルガラスの屈折率",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "ignore": {
-          "description": "面を無視する（OpticStudio の Ignore This Surface。座標ブレークにも書ける）",
-          "type": "boolean"
-        },
-        "jones": {
-          "description": "Jones 行列の面（平面、OpticStudio の JONESMAT）: [Ar, Ai, Br, Bi, Cr, Ci, Dr, Di]",
-          "items": {
-            "format": "double",
-            "type": "number"
-          },
-          "maxItems": 8,
-          "minItems": 8,
-          "type": [
-            "array",
-            "null"
-          ]
-        },
-        "order": {
-          "description": "座標ブレークの順序（0: 偏心してから傾き、1: 傾けてから偏心）",
-          "format": "uint8",
-          "maximum": 255,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "polarizer": {
+        "coordinate_break": {
           "anyOf": [
             {
-              "$ref": "#/$defs/PolarizerSpec"
+              "$ref": "#/$defs/Tilt"
             },
             {
               "type": "null"
             }
           ],
-          "description": "直線偏光子の面（平面の Jones 面）"
+          "description": "座標ブレーク（形・働き・媒質は持たない）"
         },
-        "radius": {
-          "default": null,
-          "description": "曲率半径 [mm]（省略・0 なら平面）",
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "radius_x": {
-          "description": "トロイダル面の x 方向の曲率半径 [mm]（省略・0 なら円柱面）",
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "row": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Row"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "ほかの欄で書けない面（Zernike・Grid Sag・Irregular・Tilted・Binary 2・理想レンズ・GRIN の媒質・\ndn・disp など）を、システムファイル（版 2）の面の行で書く。書くときはほかの欄を書かない。絞りの印（stop）は\n書けない（ブロックの set_stop で）。玉の最後の面の厚さ・媒質は使わない"
-        },
-        "semi": {
-          "$ref": "#/$defs/Semi",
+        "disp": {
           "default": 0.0,
-          "description": "半直径 [mm]。\"auto\" なら光線から求める（OpticStudio の Automatic）"
-        },
-        "shape": {
-          "$ref": "#/$defs/SurfShape",
-          "description": "面の形（省略は標準面。`asph` があれば偶数次非球面）。`odd_asph` は `asph` が β1..β8（r¹..r⁸ の係数、\nOpticStudio の Odd Asphere）。`toroidal` は `radius`・`conic`・`asph` が y 方向の曲線で、x 方向の曲率半径が\n`radius_x`（省略・0 なら円柱面、OpticStudio の Toroidal）。`fresnel` は平面の上で、屈折だけ\n`radius`・`conic`・`asph` の面の傾きで決まる（OpticStudio の Fresnel）"
-        },
-        "t": {
-          "default": 0.0,
-          "description": "次の面までの厚さ（玉の最後の面では使わない）",
           "format": "double",
           "type": "number"
         },
-        "tilt": {
-          "description": "面だけの傾き [tx, ty] deg（頂点のまわり、後の面の座標は元に戻す。くさびのウィンドウなど）",
-          "items": {
-            "format": "double",
-            "type": "number"
-          },
-          "maxItems": 2,
-          "minItems": 2,
-          "type": [
-            "array",
-            "null"
-          ]
+        "dn": {
+          "default": 0.0,
+          "description": "屈折率・分散・nd・vd のずれ（公差）",
+          "format": "double",
+          "type": "number"
         },
-        "waveplate": {
+        "dnd": {
+          "default": 0.0,
+          "format": "double",
+          "type": "number"
+        },
+        "dvd": {
+          "default": 0.0,
+          "format": "double",
+          "type": "number"
+        },
+        "grid": {
           "anyOf": [
             {
-              "$ref": "#/$defs/WaveplateSpec"
+              "$ref": "#/$defs/GridSpec"
             },
             {
               "type": "null"
             }
           ],
-          "description": "波長板の面（平面の Jones 面、波長ごとに遅延を変える）"
+          "description": "Grid Sag の格子（`grid_sag`）"
+        },
+        "ignore": {
+          "default": false,
+          "description": "光線追跡で通り抜ける",
+          "type": "boolean"
+        },
+        "image": {
+          "default": false,
+          "type": "boolean"
+        },
+        "irregular": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IrregularSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Irregular の値（`irregular`）"
+        },
+        "mech": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Semi"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "機械半径 [mm] か \"auto\"（無しは auto）"
+        },
+        "medium": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MediumSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "次の面までの媒質（無しは空気）"
+        },
+        "object": {
+          "default": false,
+          "description": "物体面・像面（システムファイルの行だけ）",
+          "type": "boolean"
+        },
+        "radius": {
+          "description": "曲率半径 [mm]（0 は平面）。`c` と一方だけ",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "semi": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Semi"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "半直径 [mm] か \"auto\"（無しは auto）"
+        },
+        "shape": {
+          "$ref": "#/$defs/ShapeKind",
+          "default": "standard",
+          "description": "面の種類（無しは標準面・偶数次非球面）"
+        },
+        "stop": {
+          "default": false,
+          "description": "系の絞り（システムファイルの行だけ。プロジェクトはブロックの `stop`）",
+          "type": "boolean"
+        },
+        "t": {
+          "default": 0.0,
+          "description": "次の面までの厚さ [mm]",
+          "format": "double",
+          "type": "number"
+        },
+        "tce": {
+          "default": 0.0,
+          "description": "間隔の材料の熱膨張係数 [1e-6/K]",
+          "format": "double",
+          "type": "number"
+        },
+        "tilted": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TiltedSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tilted の傾き（`tilted`）"
+        },
+        "toroid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToroidSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "トロイダル面の回転の曲率（`shape: \"toroid\"`）"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserShapeSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "利用者定義の形（`user`）"
+        },
+        "zernike": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ZernSag"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Zernike の項（`zernike_standard`・`zernike_fringe`・`grid_sag`）"
         }
       },
       "type": "object"
@@ -4041,6 +3427,46 @@
       },
       "type": "object"
     },
+    "TiltedSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "tan": {
+          "description": "tan α・tan β",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "tan"
+      ],
+      "type": "object"
+    },
+    "ToroidSpec": {
+      "additionalProperties": false,
+      "description": "トロイダル面の回転の曲率: `radius_x` か `cx` の一方（無しは 0 = 円柱面）",
+      "properties": {
+        "cx": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "radius_x": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "UserItem": {
       "description": "ユーザーカタログの項目（JSON の形）。光学の面（blocks、枠付きなら frame も）・機構部品（mech）・未完（missing）の\nどれか 1 つで、意味のない組み合わせは読むときに誤り（[`UserItem`] に直す）",
       "properties": {
@@ -4147,6 +3573,36 @@
           "type": "string"
         }
       },
+      "type": "object"
+    },
+    "UserShapeSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "config": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Value"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "flip_z": {
+          "default": false,
+          "description": "z について裏返した（矢高の符号が逆）",
+          "type": "boolean"
+        },
+        "mirror_x": {
+          "default": false,
+          "description": "x について映した",
+          "type": "boolean"
+        },
+        "model": {
+          "description": "モデルの名前（空は未設定）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model"
+      ],
       "type": "object"
     },
     "Value": {
@@ -4276,39 +3732,6 @@
         "dx",
         "dy"
       ],
-      "type": "object"
-    },
-    "ZernikeShape": {
-      "additionalProperties": false,
-      "description": "Zernike Sag の形",
-      "properties": {
-        "a": {
-          "description": "土台の偶数次非球面の係数",
-          "items": {
-            "format": "double",
-            "type": "number"
-          },
-          "type": "array"
-        },
-        "c": {
-          "format": "double",
-          "type": "number"
-        },
-        "k": {
-          "format": "double",
-          "type": "number"
-        },
-        "terms": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ZernSag"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
       "type": "object"
     },
     "ZmxGroup": {

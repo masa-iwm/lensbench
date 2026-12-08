@@ -137,7 +137,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .filter(|x| x.get("coordbrk").is_some())
+            .filter(|x| x.get("coordinate_break").is_some())
             .count();
         assert_eq!(cbs, 2, "{lens}");
     }

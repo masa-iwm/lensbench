@@ -785,9 +785,9 @@ fn mechanics_are_drawn() {
 fn solids_are_named_after_project_elements() {
     let txt = r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 5},
         "blocks": [{"type": "stop", "semi": 3}, {"type": "air", "t": 5},
-        {"type": "lens", "id": "front", "source": {"surfaces": [{"radius": 30, "t": 3, "glass": "N-BK7", "semi": 6}, {"radius": -30, "semi": 6}]}},
+        {"type": "lens", "id": "front", "source": {"surfaces": [{ "radius": 30, "t": 3, "medium": "N-BK7", "semi": 6 }, {"radius": -30, "semi": 6}]}},
         {"type": "air", "t": 5},
-        {"type": "lens", "source": {"surfaces": [{"radius": 40, "t": 3, "glass": "N-BK7", "semi": 6}, {"radius": 0, "semi": 6}]}},
+        {"type": "lens", "source": {"surfaces": [{ "radius": 40, "t": 3, "medium": "N-BK7", "semi": 6 }, {"radius": 0, "semi": 6}]}},
         {"type": "air", "t": 20}, {"type": "mirror", "id": "fold", "semi": 8}, {"type": "air", "t": 10}]}"#;
     let q = lensbench_project::Project::from_json(txt).unwrap();
     let env = lensbench_project::Env::in_dir(

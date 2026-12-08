@@ -28,7 +28,7 @@ const HEAD: &str = r#""wavelengths": [{"um": 0.5875618}], "glass_catalogs": ["SC
 fn lens(place: &str, edits: &str) -> String {
     format!(
         r#"{{"type": "lens", "id": "L", {place} "surface_edits": {edits}, "source": {{"surfaces": [
-             {{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}}"#
+             {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}}"#
     )
 }
 
@@ -103,7 +103,7 @@ const CASES: [Case; 8] = [
                     r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {l},
                       {{"type": "air", "t": 10}},
                       {{"type": "lens", "id": "B", "source": {{"surfaces": [
-                        {{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 10}}, {{"radius": -80, "semi": 10}}]}}}},
+                        {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 10 }}, {{"radius": -80, "semi": 10}}]}}}},
                       {{"type": "air", "t": 50}}],
                       "beams": [{{"name": "g", "turn": {{"block": "B", "surface": 1}}}}]}}"#
                 ),
@@ -164,7 +164,7 @@ fn bs_arm(arm: &str) -> String {
               "r": [{arm}],
               "d": [{{"type": "air", "t": 7}},
                     {{"type": "lens", "id": "CAM", "source": {{"surfaces": [
-                      {{"radius": 30, "glass": "N-BK7", "t": 2, "semi": 8}}, {{"radius": -30, "semi": 8}}]}}}},
+                      {{ "radius": 30, "medium": "N-BK7", "t": 2, "semi": 8 }}, {{"radius": -30, "semi": 8}}]}}}},
                     {{"type": "air", "t": 25}}]}}]}}"#
     )
 }
@@ -223,7 +223,7 @@ fn same_rays(what: &str, a: &System, b: &System) {
     }
 }
 
-const F0: &str = r#"{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}"#;
+const F0: &str = r#"{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }"#;
 const F1: &str = r#"{"radius": -60, "semi": 8}"#;
 
 /// L の面を書き換えて展開し直した系
@@ -254,7 +254,7 @@ fn a_parameter_of_a_face_moves_every_pass_of_it() {
             1.0 / 35.0,
             r#"{"r": 35}"#,
             F0,
-            r#"{"radius": 35, "t": 4, "glass": "N-BK7", "semi": 8}"#,
+            r#"{ "radius": 35, "t": 4, "medium": "N-BK7", "semi": 8 }"#,
         ),
         (
             1,
@@ -270,7 +270,7 @@ fn a_parameter_of_a_face_moves_every_pass_of_it() {
             5.0,
             r#"{"t": 5}"#,
             F0,
-            r#"{"radius": 40, "t": 5, "glass": "N-BK7", "semi": 8}"#,
+            r#"{ "radius": 40, "t": 5, "medium": "N-BK7", "semi": 8 }"#,
         ),
         (
             1,
@@ -367,7 +367,7 @@ fn system(txt: &str) -> System {
 #[test]
 fn a_lens_in_a_group_is_turned_in() {
     let src = r#""source": {"surfaces": [
-        {"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]}"#;
+        { "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]}"#;
     for (place, turn) in [
         ("", r#"{"block": "L", "surface": 1}"#),
         ("", r#"{"block": "L", "surface": 0}"#),
@@ -378,7 +378,7 @@ fn a_lens_in_a_group_is_turned_in() {
     ] {
         let tail = format!(
             r#"{{"type": "air", "t": 20}}, {{"type": "lens", "id": "M", "source": {{"surfaces": [
-                {{"radius": 30, "t": 3, "glass": "N-BK7", "semi": 8}}, {{"radius": 0, "semi": 8}}]}}}}],
+                {{ "radius": 30, "t": 3, "medium": "N-BK7", "semi": 8 }}, {{"radius": 0, "semi": 8}}]}}}}],
               "beams": [{{"name": "g", "turn": {turn}}}]}}"#
         );
         let alone = format!(
@@ -416,7 +416,7 @@ fn air_and_stop_blocks_are_parameters_by_id() {
         let txt = format!(
             r#"{{ {HEAD} "blocks": [{{"type": "stop", "id": "S", "semi": 2}}, {{"type": "air", "t": 20}},
               {{"type": "lens", "id": "L", "decenter": [0.2, -0.1], "tilt": [1.5, -0.7, 3], "source": {{"surfaces": [
-                {{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}},
+                {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}},
               {{"type": "air", "id": "A", "t": {gap}}}, {{"type": "mirror", "radius": -80, "back": true, "semi": 10}}]}}"#
         );
         expand(
@@ -452,7 +452,7 @@ fn a_mirror_block_is_a_parameter_by_id() {
         let txt = format!(
             r#"{{ {HEAD} "blocks": [{{"type": "stop", "id": "S", "semi": 2}}, {{"type": "air", "t": 20}},
               {{"type": "lens", "id": "L", "source": {{"surfaces": [
-                {{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}},
+                {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}},
               {{"type": "air", "id": "A", "t": 30}}, {{"type": "mirror", "id": "M", "radius": {r}, "back": true, "semi": 10}}]}}"#
         );
         expand(

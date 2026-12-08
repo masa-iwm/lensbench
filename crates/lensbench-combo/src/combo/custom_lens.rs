@@ -3,7 +3,7 @@
 //! 面から読み、書くとブロックの面へ戻す（欄の無い面の項目は残す）
 
 use lensbench_project::{Block, LensSource};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use super::{ElemKind, Pick, SurfKind, SurfRow};
 
@@ -33,15 +33,6 @@ impl Default for CustomLens {
             semi: 12.7,
             semi_auto: false,
         }
-    }
-}
-
-/// 半径の JSON（自動なら "auto"）
-pub fn semi_json(semi: f64, auto: bool) -> Value {
-    if auto {
-        json!("auto")
-    } else {
-        json!(semi)
     }
 }
 
@@ -81,7 +72,7 @@ impl Pick {
                 let mut v = SurfRow { kind, ..r.clone() }.json();
                 if i + 1 == n {
                     v.as_object_mut()
-                        .map(|o| (o.remove("glass"), o.remove("t")));
+                        .map(|o| (o.remove("medium"), o.remove("t")));
                 }
                 v
             })

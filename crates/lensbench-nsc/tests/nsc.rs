@@ -276,7 +276,7 @@ fn single_reflections_match_the_turned_beams() {
               "fields": {{"type": "angle", "points": [[0, 0], [0, 2]]}},
               "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
               {{"type": "lens", "id": "L", "source": {{"surfaces": [
-                 {{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}},
+                 {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}},
               {{"type": "air", "t": 20}}],
               "beams": [{{"name": "g", "turn": {{"block": "L", "surface": {surf}}}}}]}}"#
         );
@@ -332,10 +332,10 @@ fn multiple_reflections_match_the_turn_lists() {
               "fields": {{"type": "angle", "points": [[0, 0], [0, 2]]}},
               "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
               {{"type": "lens", "id": "L", "source": {{"surfaces": [
-                 {{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}},
+                 {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}},
               {{"type": "air", "t": 8}},
               {{"type": "lens", "id": "M", "source": {{"surfaces": [
-                 {{"radius": 30, "t": 3, "glass": "N-BK7", "semi": 8}}, {{"radius": 80, "semi": 8}}]}}}},
+                 {{ "radius": 30, "t": 3, "medium": "N-BK7", "semi": 8 }}, {{"radius": 80, "semi": 8}}]}}}},
               {{"type": "air", "t": 20}}],
               "beams": [{{"name": "g", "turn": {turns}}}]}}"#
         );
