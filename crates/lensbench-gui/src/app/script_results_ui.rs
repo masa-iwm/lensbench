@@ -13,8 +13,8 @@ pub(super) enum ResultAct {
     Save(&'static str, &'static str, String, String),
     /// 図を画像にする（true は写す、false は PNG で保存）と、その名前
     Shot(bool, String),
-    /// 系のファイルを開く（新しいタブに）
-    OpenSystem(std::path::PathBuf),
+    /// 系を開く（新しいタブに。一緒に出した解析のパネルも、その設定で）
+    OpenSystem(crate::script_results::SysShown),
     /// 状態の行に出す（束の保存・読み込みの結果）
     Status(String, bool),
 }
@@ -85,7 +85,7 @@ pub(super) fn results_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) -> Option<R
         });
     }
     let runs = std::mem::take(&mut r.runs);
-    let (list, systems): (&[Result1], &[(String, std::path::PathBuf)]) = match r.view_run {
+    let (list, systems): (&[Result1], &[crate::script_results::SysShown]) = match r.view_run {
         None => (&cur, &cur_sys),
         Some(n) => runs
             .iter()
@@ -97,13 +97,17 @@ pub(super) fn results_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) -> Option<R
     if !systems.is_empty() {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tr("Systems")).color(weak));
-            for (name, p) in systems {
+            for x in systems {
+                let tip = match &x.panel {
+                    Some(k) => format!("{}\n{}: {}", x.path.display(), tr("Panel"), k),
+                    None => x.path.display().to_string(),
+                };
                 if ui
-                    .button(format!("🗗 {name}"))
-                    .on_hover_text(p.display().to_string())
+                    .button(format!("🗗 {}", x.name))
+                    .on_hover_text(tip)
                     .clicked()
                 {
-                    act = Some(ResultAct::OpenSystem(p.clone()));
+                    act = Some(ResultAct::OpenSystem(x.clone()));
                 }
             }
         });
@@ -251,7 +255,19 @@ impl Core {
                 self.shot = Some((id, copy, name));
                 crate::image_util::request_screenshot(ui.ctx());
             }
-            ResultAct::OpenSystem(p) => self.msgs.push(Msg::OpenFile(p)),
+            ResultAct::OpenSystem(x) => {
+                self.msgs.push(Msg::OpenFile(x.path));
+                // 一緒に出した解析のパネルは、系を開いたタブに（gui_open と同じ頼みで、次の画面で出す）
+                if let Some(Kind::Analysis(mut cfg)) =
+                    x.panel.as_deref().and_then(crate::layout::panel_kind)
+                {
+                    let set = x.params.is_some();
+                    if let Some(m) = &x.params {
+                        crate::layout::set_params(&mut cfg, m);
+                    }
+                    super::serve_gui::ask_panel(Kind::Analysis(cfg), set);
+                }
+            }
             ResultAct::Status(t, true) => self.fail(t),
             ResultAct::Status(t, false) => self.info(t),
         }

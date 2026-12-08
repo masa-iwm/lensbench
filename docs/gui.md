@@ -421,6 +421,9 @@ for i, t in enumerate(thicknesses):
     lc.show(s, "trial")                # 窓の「trial」のタブが最新の系になる
 ```
 
+- `show(system, name, panel="spot", params={...})` は解析のパネルも出し、`params`（serve の `analyze` と同じ引数）でその設定を置き換える
+  （同じ解析のパネルがあればそれを）。実行の束にも残り、「Systems」のボタンで系を開き直すと、そのパネルも同じ設定で出る
+
 - **結果の表・図**: `lensbench_client.table(rows, name, columns=None)`（dict の並びか、並びの並びと列の名前）と
   `lensbench_client.figure(fig, name)`（図の記述。`System.run(..., figure=True)["figure"]` か、[serve](serve.md) の「図の記述」と同じ形の
   dict。文は文字だけでもよく、省いた項目は既定、NaN は線の切れ目）がパネルのログの上に出る（名前の札で選ぶ。同じ name は置き換え、

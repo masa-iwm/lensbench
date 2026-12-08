@@ -323,4 +323,10 @@ def test_record_writes_a_run_outside_the_gui(tmp_path, monkeypatch, capsys):
     fig = json.loads((tmp_path / "run1" / m["results"][1]["file"]).read_text(encoding="utf-8"))
     assert fig["figure"]["views"][0]["panels"][0]["series"][0]["points"] == [[0, None]]
     assert "a\tb" in capsys.readouterr().out
+    # 解析のパネルと設定も束に残す（開き直すとパネルも同じ設定で出る）。params だけは誤り
+    assert lc.show(ZMX, "with panel", panel="spot", params={"rings": 3}) is None
+    m = json.loads((tmp_path / "run1" / "run.json").read_text(encoding="utf-8"))
+    assert m["systems"][1] == {"name": "with panel", "file": "systems/with panel.json", "panel": "spot", "params": {"rings": 3}}
+    with pytest.raises(ValueError):
+        lc.show(ZMX, "x", params={"rings": 3})
     lc._REC.clear()

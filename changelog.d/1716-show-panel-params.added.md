@@ -1,0 +1,1 @@
+- **スクリプトの `show` で解析のパネルとその設定も出す**: `lensbench_client.show(system, name, panel="spot", params={...})`、serve の `gui_open` の `params`（解析のパネルの設定を置き換える）。実行の束にも残り、開き直すとパネルも同じ設定で出る

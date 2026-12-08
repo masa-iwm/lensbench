@@ -278,6 +278,43 @@ impl AnaCfg {
     }
 }
 
+/// 解析のパネルの設定を JSON の引数（serve の `analyze` と同じ名前）で置き換える: 欄のある引数は欄に、視野・波長は選びに、
+/// 残り（欄の無い引数・入れ子の値）は追加の引数の JSON に。serve の `gui_open` の `params`
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(crate) fn set_params(cfg: &mut AnaCfg, m: &serde_json::Map<String, serde_json::Value>) {
+    use serde_json::Value;
+    let specs = crate::argform::analysis_specs(&cfg.cmd);
+    let sel = takes_sel(&cfg.cmd);
+    cfg.args.clear();
+    cfg.sensor.clear();
+    (cfg.field, cfg.wave) = (0, 0);
+    let mut extra = serde_json::Map::new();
+    for (k, v) in m {
+        let n = |v: &Value| v.as_u64().map(|x| x as usize);
+        match (k.as_str(), v) {
+            ("field", v) if sel && n(v).is_some() => cfg.field = n(v).unwrap_or(0),
+            ("wave", v) if sel && n(v).is_some() => cfg.wave = n(v).unwrap_or(0),
+            (_, Value::Object(_)) => {
+                extra.insert(k.clone(), v.clone());
+            }
+            (_, Value::Array(a)) if a.iter().any(|x| x.is_array() || x.is_object()) => {
+                extra.insert(k.clone(), v.clone());
+            }
+            _ if specs.iter().any(|s| s.name == *k) => {
+                cfg.args.insert(k.clone(), crate::argform::value_text(v));
+            }
+            _ => {
+                extra.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    cfg.extra = if extra.is_empty() {
+        String::new()
+    } else {
+        Value::Object(extra).to_string()
+    };
+}
+
 /// 名前を付けて保存した解析の窓の設定（解析の窓の ☰ メニュー。好み [`crate::app::Settings`] に持つ）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct AnaPreset {

@@ -898,7 +898,7 @@ fn script_results_are_kept_across_runs() {
     std::fs::write(
         dir.join("res.py"),
         "import sys, lensbench_client as lc\nlc.record(sys.argv[2])\nlc.table([{'a': 1, 'b': 2.5}], 'tab')\n\
-         lc.show(sys.argv[1], 'sys')\n\
+         lc.show(sys.argv[1], 'sys', panel='spot', params={'rings': 3})\n\
          lc.figure({'title': 'F', 'views': [{'panels': [{'series': [{'name': 's', 'points': [[0, 0], [1, 1]]}]}]}]}, 'fig')\n",
     )
     .unwrap();
@@ -932,17 +932,32 @@ fn script_results_are_kept_across_runs() {
     assert_eq!(r.systems.lock().unwrap().len(), 1);
     // 同じ名前の show でも、前の実行の系は実行ごとの写しを指す（次の実行に上書きされない）
     let (before, now) = (
-        r.runs[0].systems[0].1.clone(),
-        r.systems.lock().unwrap()[0].1.clone(),
+        r.runs[0].systems[0].path.clone(),
+        r.systems.lock().unwrap()[0].path.clone(),
     );
     assert_ne!(before, now);
     assert!(before.is_file() && now.is_file());
+    // show の panel・params は窓の解析のパネルに出て、控えにも残る
+    assert_eq!(r.runs[0].systems[0].panel.as_deref(), Some("spot"));
+    let spot = h
+        .state()
+        .c
+        .d
+        .lay
+        .dock
+        .iter_all_tabs()
+        .find_map(|(_, p)| match &p.kind {
+            Kind::Analysis(a) if a.cmd == "spot" => Some(a.clone()),
+            _ => None,
+        })
+        .expect("spot panel");
+    assert_eq!(spot.args.get("rings").map(String::as_str), Some("3"));
     // スクリプトが record で書いた束を開くと、控えの先頭に結果と系が戻る
     h.state_mut().c.p.scripts.open_run(&bundle).unwrap();
     let r = &h.state().c.p.scripts;
     assert_eq!(r.runs.len(), 2);
     assert_eq!(r.runs[0].results.len(), 2);
-    assert!(r.runs[0].systems[0].1.is_file());
+    assert!(r.runs[0].systems[0].path.is_file());
     assert_eq!(r.view_run, Some(r.runs[0].n));
     let n = r.runs[0].n;
     settle(&mut h);

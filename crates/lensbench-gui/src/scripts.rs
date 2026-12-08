@@ -177,7 +177,7 @@ mod native {
         /// スクリプトが出した表・図（出た順、同じ名前は置き換え）
         pub(crate) results: Arc<Mutex<Vec<Result1>>>,
         /// 今の実行が `show` で出した系（名前と系のファイル）
-        pub(crate) systems: Arc<Mutex<Vec<(String, PathBuf)>>>,
+        pub(crate) systems: Arc<Mutex<Vec<crate::script_results::SysShown>>>,
         /// 前の実行の結果（新しい順）と、今の実行の番号・スクリプト
         pub(crate) runs: Vec<Run>,
         pub(crate) run_no: u64,
@@ -509,11 +509,11 @@ mod native {
                     if let Some(j) = text.strip_prefix(RESULT_MARK).filter(|_| !err) {
                         match parse_result(j) {
                             Ok(Item::Result(name, shown)) => put_result(&res, name, shown),
-                            Ok(Item::System(name, path)) => {
-                                let path = crate::script_results::keep_system(&keep, &name, path);
+                            Ok(Item::System(x)) => {
+                                let x = crate::script_results::keep_system(&keep, x);
                                 let mut v = sys.lock().unwrap_or_else(|e| e.into_inner());
-                                v.retain(|x| x.0 != name);
-                                v.push((name, path));
+                                v.retain(|y| y.name != x.name);
+                                v.push(x);
                             }
                             Err(e) => push_to(
                                 &log,

@@ -36,18 +36,29 @@ pub(crate) struct Run {
     pub n: u64,
     pub script: String,
     pub results: Vec<Result1>,
-    /// `show` で出した系（名前と系のファイル）
-    pub systems: Vec<(String, std::path::PathBuf)>,
+    /// `show` で出した系
+    pub systems: Vec<SysShown>,
     /// ログの行
     pub log: Vec<String>,
     /// 開いた束のフォルダ（パネルの実行でなければ）
     pub opened: Option<std::path::PathBuf>,
 }
 
+/// `show` で出した系: 名前・系のファイルと、一緒に出した解析のパネル（`panel`）とその設定（`params`）
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct SysShown {
+    pub name: String,
+    pub path: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub params: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
 /// 結果の行の中身: 表・図か、`show` で出した系
 pub(crate) enum Item {
     Result(String, Shown),
-    System(String, std::path::PathBuf),
+    System(SysShown),
 }
 
 /// 結果の行の JSON を読む。大きい結果はスクリプトがファイルに書き、行はそのパスだけ（`{"kind": "file", "path"}`。
@@ -69,10 +80,7 @@ pub(crate) fn parse_result(s: &str) -> Result<Item, String> {
         File {
             path: String,
         },
-        System {
-            name: String,
-            path: std::path::PathBuf,
-        },
+        System(SysShown),
     }
     match serde_json::from_str::<Wire>(s).map_err(|e| e.to_string())? {
         Wire::Table {
@@ -81,7 +89,7 @@ pub(crate) fn parse_result(s: &str) -> Result<Item, String> {
             rows,
         } => Ok(Item::Result(name, Shown::Table { columns, rows })),
         Wire::Figure { name, figure } => Ok(Item::Result(name, Shown::Figure(figure))),
-        Wire::System { name, path } => Ok(Item::System(name, path)),
+        Wire::System(x) => Ok(Item::System(x)),
         Wire::File { path } => {
             let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
             let _ = std::fs::remove_file(&path);
@@ -156,17 +164,25 @@ struct Manifest {
 struct Entry {
     name: String,
     file: String,
+    /// 系と一緒に出した解析のパネルとその設定（系だけ）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    panel: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    params: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 /// 名前をファイル名に使える形に（`lensbench_client._safe` と同じ）
 /// 窓の中の show が書いた系のファイルを、その実行のフォルダに写す（窓の一時フォルダの系は同じ名前の次の show で
 /// 上書きされるので、前の実行の札・束はこの写しを指す）。写せないときは元のパスのまま
-pub(crate) fn keep_system(dir: &Path, name: &str, path: PathBuf) -> PathBuf {
-    let dst = dir.join(format!("{}.json", safe(name)));
-    match std::fs::create_dir_all(dir).and_then(|_| std::fs::copy(&path, &dst)) {
-        Ok(_) => dst,
-        Err(_) => path,
+pub(crate) fn keep_system(dir: &Path, mut x: SysShown) -> SysShown {
+    let dst = dir.join(format!("{}.json", safe(&x.name)));
+    if std::fs::create_dir_all(dir)
+        .and_then(|_| std::fs::copy(&x.path, &dst))
+        .is_ok()
+    {
+        x.path = dst;
     }
+    x
 }
 
 pub(crate) fn safe(name: &str) -> String {
@@ -212,17 +228,20 @@ pub(crate) fn save_run(dir: &std::path::Path, run: &Run) -> std::io::Result<()> 
         m.results.push(Entry {
             name: r.name.clone(),
             file: rel,
+            ..Default::default()
         });
     }
     if !run.systems.is_empty() {
         std::fs::create_dir_all(dir.join("systems"))?;
     }
-    for (name, p) in &run.systems {
-        let rel = format!("systems/{}.json", safe(name));
-        std::fs::copy(p, dir.join(&rel))?;
+    for x in &run.systems {
+        let rel = format!("systems/{}.json", safe(&x.name));
+        std::fs::copy(&x.path, dir.join(&rel))?;
         m.systems.push(Entry {
-            name: name.clone(),
+            name: x.name.clone(),
             file: rel,
+            panel: x.panel.clone(),
+            params: x.params.clone(),
         });
     }
     std::fs::write(dir.join("log.txt"), run.log.join("\n"))?;
@@ -258,7 +277,12 @@ pub(crate) fn open_run(dir: &std::path::Path, n: u64) -> Result<Run, String> {
         }
     }
     for e in m.systems {
-        run.systems.push((e.name, dir.join(e.file)));
+        run.systems.push(SysShown {
+            path: dir.join(&e.file),
+            name: e.name,
+            panel: e.panel,
+            params: e.params,
+        });
     }
     Ok(run)
 }
@@ -335,14 +359,19 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let shown = dir.join("trial.json");
         std::fs::write(&shown, "first").unwrap();
-        let a = keep_system(&dir.join("runs/1"), "trial", shown.clone());
+        let sh = |p: &Path| SysShown {
+            name: "trial".into(),
+            path: p.to_path_buf(),
+            ..Default::default()
+        };
+        let a = keep_system(&dir.join("runs/1"), sh(&shown)).path;
         std::fs::write(&shown, "second").unwrap();
-        let b = keep_system(&dir.join("runs/2"), "trial", shown.clone());
+        let b = keep_system(&dir.join("runs/2"), sh(&shown)).path;
         assert_eq!(std::fs::read_to_string(&a).unwrap(), "first");
         assert_eq!(std::fs::read_to_string(&b).unwrap(), "second");
         // 写せないとき（元が無い）は元のパスのまま
         let gone = dir.join("gone.json");
-        assert_eq!(keep_system(&dir.join("runs/3"), "x", gone.clone()), gone);
+        assert_eq!(keep_system(&dir.join("runs/3"), sh(&gone)).path, gone);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -358,7 +387,12 @@ mod tests {
             n: 3,
             script: "s.py".into(),
             results: vec![table("t/1")],
-            systems: vec![("true".into(), sys)],
+            systems: vec![SysShown {
+                name: "true".into(),
+                path: sys,
+                panel: Some("spot".into()),
+                params: serde_json::json!({ "rays": 5 }).as_object().cloned(),
+            }],
             log: vec!["hello".into()],
             opened: None,
         };
@@ -368,8 +402,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         assert_eq!((back.n, back.script.as_str()), (9, "s.py"));
         assert_eq!(back.results[0].name, "t/1");
-        assert_eq!(back.systems[0].0, "true");
-        assert!(back.systems[0].1.ends_with("systems/true.json"));
+        assert_eq!(back.systems[0].name, "true");
+        assert!(back.systems[0].path.ends_with("systems/true.json"));
+        // 系と一緒に出したパネルと設定も戻る
+        assert_eq!(back.systems[0].panel.as_deref(), Some("spot"));
+        assert_eq!(back.systems[0].params, run.systems[0].params);
         assert_eq!(back.log, vec!["hello"]);
     }
 }

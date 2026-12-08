@@ -5,10 +5,18 @@ use super::*;
 use lensbench_engine::serve::docs::{table, DEFAULT_DOC};
 use std::sync::Mutex;
 
-/// `gui_open` で頼まれた文書（None は今のタブ）とパネル（None は窓だけ）。serve のスレッドが積み、画面のスレッドが
-/// 毎フレーム出す
+/// `gui_open` で頼まれた文書（None は今のタブ）とパネル（None は窓だけ）と、解析の設定を与えたか。serve のスレッドが積み、
+/// 画面のスレッドが毎フレーム出す
 #[allow(clippy::type_complexity)]
-static ASKS: Mutex<Vec<(Option<String>, Option<Kind>)>> = Mutex::new(Vec::new());
+static ASKS: Mutex<Vec<(Option<String>, Option<Kind>, bool)>> = Mutex::new(Vec::new());
+
+/// 窓の中から `gui_open` と同じ頼みを積む（スクリプトの結果の「Systems」で系を開き直して、解析のパネルも出すとき）
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn ask_panel(k: Kind, set: bool) {
+    ASKS.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push((None, Some(k), set));
+}
 
 /// serve --gui の窓が追う serve の文書の表
 #[derive(Default)]
@@ -33,8 +41,25 @@ fn doc_of(p: &Value) -> Result<Option<String>, lensbench_engine::GuiErr> {
 /// 場の版を見る間隔（serve の外からの変更を窓に出すまでの遅れ）
 const REV_POLL_MS: u64 = 50;
 
+/// `gui_open` の params の `panel` と `params`（解析のパネルの設定。true は設定を与えた）を読む（panel の省略・null は窓だけ）
+pub(super) fn ask_of(p: &Value) -> Result<(Option<Kind>, bool), lensbench_engine::GuiErr> {
+    use lensbench_engine::GuiErr;
+    let mut k = panel_of(p)?;
+    match (p.get("params"), &mut k) {
+        (None | Some(Value::Null), _) => Ok((k, false)),
+        (Some(Value::Object(m)), Some(Kind::Analysis(cfg))) => {
+            crate::layout::set_params(cfg, m);
+            Ok((k, true))
+        }
+        (Some(Value::Object(_)), _) => Err(GuiErr::Params(
+            "params needs panel to be an analysis (the settings of its panel)".into(),
+        )),
+        (Some(_), _) => Err(GuiErr::Params("params must be an object".into())),
+    }
+}
+
 /// `gui_open` の params の `panel` を読む（省略・null は窓だけ）
-pub(super) fn ask_of(p: &Value) -> Result<Option<Kind>, lensbench_engine::GuiErr> {
+fn panel_of(p: &Value) -> Result<Option<Kind>, lensbench_engine::GuiErr> {
     use lensbench_engine::GuiErr;
     match p.get("panel") {
         None | Some(Value::Null) => Ok(None),
@@ -54,7 +79,8 @@ impl App {
     pub(super) fn accept_gui_open(ctx: &egui::Context, engine: &crate::worker::Engine) {
         let c = ctx.clone();
         engine.set_gui(Some(Box::new(move |p: &Value| {
-            let ask = (doc_of(p)?, ask_of(p)?);
+            let (k, set) = ask_of(p)?;
+            let ask = (doc_of(p)?, k, set);
             ASKS.lock().unwrap_or_else(|e| e.into_inner()).push(ask);
             c.request_repaint();
             Ok(json!(true))
@@ -197,7 +223,7 @@ impl App {
         ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-        for (doc, k) in asks {
+        for (doc, k, set) in asks {
             if let Some(d) = doc {
                 self.serve_doc_tab(ctx, &d);
             }
@@ -209,6 +235,21 @@ impl App {
                 _ => None,
             };
             match (open, k) {
+                // 設定を与えた解析は、同じ解析のパネルの設定を置き換えて計算し直す（見せ方・図の見方は残す）
+                (Some(id), Kind::Analysis(a)) if set => {
+                    for (_, p) in self.c.d.lay.dock.iter_all_tabs_mut() {
+                        if let (true, Kind::Analysis(cfg)) = (p.id == id, &mut p.kind) {
+                            cfg.field = a.field;
+                            cfg.wave = a.wave;
+                            cfg.args = a.args.clone();
+                            cfg.extra = a.extra.clone();
+                            cfg.sensor.clear();
+                            cfg.args_open = true;
+                        }
+                    }
+                    self.focus(id);
+                    self.update_state(Msg::Analyze(id));
+                }
                 (Some(id), _) => self.focus(id),
                 (None, k @ Kind::Analysis(_)) => self.update_state(Msg::Add(k)),
                 (None, k) => self.update_state(Msg::FocusKind(k)),

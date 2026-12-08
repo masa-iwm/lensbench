@@ -102,6 +102,31 @@ fn gui_open_shows_the_asked_panel() {
     open(json!("spot")).unwrap();
     settle(&mut h);
     assert_eq!(count(&h, &spot), n.max(1));
+    // params は解析のパネルの設定を置き換える: 欄のある引数は欄に、視野は選びに、残りは追加の引数の JSON に
+    lensbench_engine::global()
+        .call(
+            "gui_open",
+            &json!({ "panel": "spot", "params": { "rings": 3, "field": 2, "extra_thing": { "a": 1 } } }),
+            None,
+        )
+        .unwrap();
+    settle(&mut h);
+    assert_eq!(count(&h, &spot), n.max(1));
+    let Some(Kind::Analysis(a)) = active(&mut h) else {
+        panic!("no spot panel")
+    };
+    assert_eq!(a.args.get("rings").map(String::as_str), Some("3"));
+    assert_eq!(a.field, 2);
+    assert_eq!(a.extra, r#"{"extra_thing":{"a":1}}"#);
+    // 解析でないパネルに params は誤り
+    let e = lensbench_engine::global()
+        .call(
+            "gui_open",
+            &json!({ "panel": "History", "params": {} }),
+            None,
+        )
+        .unwrap_err();
+    assert_eq!(e.code, -32602, "{}", e.message);
     // 窓だけ
     lensbench_engine::global()
         .call("gui_open", &json!({}), None)

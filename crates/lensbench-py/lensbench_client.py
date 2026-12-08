@@ -554,13 +554,18 @@ def _safe(name: str) -> str:
     return "".join(ch if ch.isalnum() or ch in "-_ ." else "_" for ch in name).strip() or "script"
 
 
-def show(system, name: str = "script", *, glass_dirs=None) -> str | None:
+def show(system, name: str = "script", *, glass_dirs=None, panel: str | None = None, params: dict | None = None) -> str | None:
     """スクリプトの中の系（``lensbench.System``、か系のファイルのパス）を窓のタブに出す。同じ name は前のタブを置き換える。
 
     GUI のスクリプトのパネルから流したときだけ窓に出し、窓の外では出さない（None を返す）ので、同じスクリプトが窓の外でも動く。
     System は ``to_json()`` の系のファイルにして窓が開く（ガラスはカタログの名前で探し直すので、既定でないフォルダの
-    カタログは glass_dirs に）。record() で残しているときは、窓の外でも系のファイルを束に書く。返すのは窓の文書の id
+    カタログは glass_dirs に）。panel に解析の名前（"spot" など）を与えるとそのパネルも出し、params（serve の analyze と
+    同じ引数の dict）でパネルの設定を置き換える（同じ解析のパネルがあればそれを）。record() で残しているときは、窓の外でも
+    系のファイルを（panel・params と一緒に）束に書く。返すのは窓の文書の id
     """
+    if params is not None and panel is None:
+        raise ValueError("params needs panel (the analysis whose panel takes the settings)")
+    extra = {k: v for k, v in (("panel", panel), ("params", params)) if v is not None}
     global _GUI
     text = None if isinstance(system, (str, os.PathLike)) else system.to_json()
     if _REC:
@@ -573,7 +578,7 @@ def show(system, name: str = "script", *, glass_dirs=None) -> str | None:
         else:
             with open(dst, "w", encoding="utf-8") as f:
                 f.write(text)
-        _rec_put("systems", name, os.path.relpath(dst, _REC["dir"]))
+        _rec_put("systems", name, os.path.relpath(dst, _REC["dir"]), extra)
     if not _in_gui():
         return None
     if _GUI is None:
@@ -597,12 +602,18 @@ def show(system, name: str = "script", *, glass_dirs=None) -> str | None:
     c.close()
     _SHOWN[name] = doc
     # パネルは実行ごとに出した系を覚える（実行を束に保存するとき・前の実行の系を開き直すとき）
-    sys.stdout.write(RESULT_MARK + json.dumps({"kind": "system", "name": name, "path": path}) + "\n")
+    mark = {"kind": "system", "name": name, "path": path, **extra}
+    sys.stdout.write(RESULT_MARK + json.dumps(mark, allow_nan=False) + "\n")
     sys.stdout.flush()
     try:  # 窓を前に出す（タブは文書を開いたときに窓が足す。窓が追い始める前の最初の一瞬は断られることがある）
-        _GUI.gui_open(doc=doc)
-    except RpcError:
-        pass
+        _GUI.gui_open(doc=doc, **extra)
+    except RpcError as e:
+        if extra:  # パネルの名前・設定の誤りは知らせる（窓が追い始める前に断られたときは、パネルだけ出し直す）
+            time.sleep(0.2)
+            try:
+                _GUI.gui_open(doc=doc, **extra)
+            except RpcError:
+                raise e from None
     return doc
 
 
@@ -650,9 +661,9 @@ def record(folder, *, script: str | None = None, args=None) -> str:
     return d
 
 
-def _rec_put(kind: str, name: str, rel: str) -> None:
+def _rec_put(kind: str, name: str, rel: str, extra: dict | None = None) -> None:
     items = _REC["manifest"][kind]
-    items[:] = [x for x in items if x["name"] != name] + [{"name": name, "file": rel.replace(os.sep, "/")}]
+    items[:] = [x for x in items if x["name"] != name] + [{"name": name, "file": rel.replace(os.sep, "/"), **(extra or {})}]
     _rec_write()
 
 
