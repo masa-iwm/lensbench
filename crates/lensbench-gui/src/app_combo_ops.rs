@@ -103,7 +103,7 @@ impl Core {
                 // 面の並びの最後の 1 面を消すと、要素ごと外す（後の空気は前の要素の後の空気に足す）
                 if !ins
                     && self.d.doc.combo.el(k).is_some_and(|p| {
-                        p.kind == crate::combo::ElemKind::Surfaces && p.surfs.len() == 1
+                        p.kind == crate::combo::ElemKind::Surfaces && p.surf_count() == 1
                     })
                 {
                     self.d.doc.combo.remove_plane(k)?;

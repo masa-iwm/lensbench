@@ -32,6 +32,7 @@ mod mirror;
 pub mod raw;
 #[doc(hidden)]
 pub mod states;
+mod surf_list;
 mod sys_extra;
 pub mod write_face;
 mod zgroup;
@@ -350,8 +351,6 @@ pub struct Pick {
     pub data: Option<Box<KindData>>,
     /// 玉の前面を絞りにする（カタログの玉・自作の玉・平板・.zmx の玉）
     pub stop_front: bool,
-    /// 自作の玉（3 面以上・貼り合わせ）と面の並びの面。自作の玉は空なら r1・r2・t・glass の 2 面
-    pub surfs: Vec<SurfRow>,
     /// 面の絞り・ソルブ・ピックアップ（ブロックの surface_ops になる）。この要素の面（surface・dst）は要素の面の
     /// 番号（座標ブレークを除く、`BlockRef::Sys(Ref::Index(i))`）、ほかの要素の面（src・other）は {"block": id, "surface": i}
     pub ops: Vec<SurfaceOp>,
@@ -431,7 +430,6 @@ impl Default for Pick {
             branched: false,
             ports: Default::default(),
             stop_front: false,
-            surfs: Vec::new(),
             ops: Vec::new(),
             on: true,
             off_air: false,
@@ -458,7 +456,7 @@ impl Pick {
     pub fn surf_sig(&self) -> String {
         let rows = match self.kind {
             ElemKind::Lens | ElemKind::Plate => self.lens_rows(),
-            _ => self.surfs.clone(),
+            _ => self.surf_rows(),
         };
         let kinds: Vec<SurfKind> = rows.iter().map(|r| r.kind).collect();
         format!(
@@ -532,7 +530,7 @@ impl Pick {
                 p.extra = json!({ "type": "lens", "source": { "zmx": "", "lens": 1 } });
             }
             ElemKind::Surfaces => {
-                p.surfs = vec![SurfRow::default()];
+                p.set_surf_rows(&[SurfRow::default()]);
             }
             ElemKind::ZmxRange => {
                 p.extra = json!({ "type": "zmx", "path": "" });
@@ -623,7 +621,8 @@ impl Pick {
             | ElemKind::Lens
             | ElemKind::Plate
             | ElemKind::Catalog
-            | ElemKind::Zmx => self.raw_block(id),
+            | ElemKind::Zmx
+            | ElemKind::Surfaces => self.raw_block(id),
             // 絞り・群は要素の値（状態の値・群の欄と同じ所）
             ElemKind::ZmxRange => {
                 let mut b = self.raw_block(id);
@@ -636,10 +635,6 @@ impl Pick {
                 }
                 b
             }
-            ElemKind::Surfaces => json!({
-                "type": "surfaces", "id": id,
-                "surfaces": self.surfs.iter().map(SurfRow::json).collect::<Vec<_>>(),
-            }),
             ElemKind::Splitter => self.splitter_block(id),
         };
         // カタログの BS の、欄の無い項目（組合せの欄のある項目は欄の値のまま）

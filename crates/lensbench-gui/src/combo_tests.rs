@@ -167,7 +167,7 @@ fn surface_edits_follow_the_element() {
 fn stale_surface_edits_are_dropped() {
     let mut c = Combo::default();
     let mut a = Pick::new(ElemKind::Surfaces);
-    a.surfs = vec![SurfRow::default(), SurfRow::default(), SurfRow::default()];
+    a.set_surf_rows(&[SurfRow::default(), SurfRow::default(), SurfRow::default()]);
     a.set_edit(1, "r", json!(-40.0));
     a.ops
         .push(serde_json::from_value(json!({ "op": "set_stop", "surface": 2 })).unwrap());
@@ -176,11 +176,14 @@ fn stale_surface_edits_are_dropped() {
     assert_eq!(c.drop_stale_edits(), 0);
     assert!(!c.picks[0].edits_for.is_empty());
     // 値だけ変える（面の数・種類は同じ）: 残す
-    c.picks[0].surfs[0].radius = 12.0;
+    let mut rows = c.picks[0].surf_rows();
+    rows[0].radius = 12.0;
+    c.picks[0].set_surf_rows(&rows);
     assert_eq!(c.drop_stale_edits(), 0);
     assert_eq!(c.picks[0].edits.len(), 1);
     // 面を足す: 番号がずれるので外す
-    c.picks[0].surfs.insert(1, SurfRow::default());
+    rows.insert(1, SurfRow::default());
+    c.picks[0].set_surf_rows(&rows);
     assert_eq!(c.drop_stale_edits(), 2);
     assert!(c.picks[0].edits.is_empty() && c.picks[0].ops.is_empty());
     assert!(c.picks[0].edits_for.is_empty());
@@ -661,7 +664,7 @@ fn multi_surface_blocks_build() {
     l.set_lens_rows(&rows);
     l.air = 10.0;
     let mut sf = Pick::new(ElemKind::Surfaces);
-    sf.surfs = vec![
+    sf.set_surf_rows(&[
         SurfRow {
             kind: SurfKind::Jones,
             jones: [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
@@ -674,7 +677,7 @@ fn multi_surface_blocks_build() {
             order: 1,
             ..Default::default()
         },
-    ];
+    ]);
     sf.air = 10.0;
     let mut z = Pick::new_zmx_range(&root.join("tests/refs/A0/system.zmx").display().to_string());
     z.air = 30.0;

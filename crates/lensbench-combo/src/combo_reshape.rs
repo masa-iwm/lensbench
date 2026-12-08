@@ -28,7 +28,7 @@ impl Combo {
         if p.locked {
             return Err(tr("A locked element cannot be changed").into());
         }
-        let gap = p.surfs.iter().map(|r| r.t).sum::<f64>() + p.air;
+        let gap = p.surf_rows().iter().map(|r| r.t).sum::<f64>() + p.air;
         let id = self.ids().get(k).cloned().unwrap_or_default();
         let referred = self
             .all()
@@ -52,7 +52,7 @@ impl Combo {
             )
             .into());
         }
-        let rows_t = p.surfs.iter().map(|r| r.t).sum::<f64>();
+        let rows_t = p.surf_rows().iter().map(|r| r.t).sum::<f64>();
         let plane = p.clone();
         let before = k
             .checked_sub(1)
@@ -101,7 +101,7 @@ impl Combo {
     pub fn glass_into_surfaces(&mut self, k: usize, rel: usize, glass: &str) -> Result<(), String> {
         let p = self.el(k).ok_or_else(outside)?;
         // 行の厚さ = 次の面までの間隔（最後の面は要素の後の空気まで含める）
-        let mut rows = p.surfs.clone();
+        let mut rows = p.surf_rows();
         let n = rows.len();
         rows[n - 1].t += p.air;
         let i = nth_face(&rows, rel).ok_or_else(outside)?;
@@ -231,19 +231,30 @@ impl Combo {
                 q.data = Pick::new(part.0).data;
                 // 行は光の進む順なので、反転は持たない（面の並びは反転を無視するが、古い保存では残っていることがある）
                 q.reversed = false;
-                q.surfs = rows[part.1.clone()].to_vec();
+                let mut rs = rows[part.1.clone()].to_vec();
                 // 最後の面の後の間隔は要素の後の空気
-                q.air = q.surfs.last().map_or(0.0, |r| r.t);
-                if let Some(r) = q.surfs.last_mut() {
+                q.air = rs.last().map_or(0.0, |r| r.t);
+                if let Some(r) = rs.last_mut() {
                     r.t = 0.0;
                 }
                 if part.0 == ElemKind::Surfaces {
-                    for r in &mut q.surfs {
+                    for r in &mut rs {
                         r.glass.clear();
                     }
                 }
-                if let Some(r) = q.surfs.last_mut() {
+                if let Some(r) = rs.last_mut() {
                     r.glass.clear();
+                }
+                // 1 面の玉は書けないので面の並びに（ガラスの無い 2 面も）
+                if q.kind == ElemKind::Lens && rs.len() < 2 {
+                    q.kind = ElemKind::Surfaces;
+                    q.extra = Pick::new(ElemKind::Surfaces).extra;
+                }
+                // 玉は行を玉のブロックの面に、面の並びは面に
+                if q.kind == ElemKind::Lens {
+                    q.set_lens_rows(&rs);
+                } else {
+                    q.set_surf_rows(&rs);
                 }
                 if pi > 0 {
                     q.air_id.clear();
@@ -252,16 +263,6 @@ impl Combo {
                 q
             })
             .collect();
-        // 1 面の玉は書けないので面の並びに（ガラスの無い 2 面も）
-        for q in &mut out {
-            if q.kind == ElemKind::Lens && q.surfs.len() < 2 {
-                q.kind = ElemKind::Surfaces;
-            } else if q.kind == ElemKind::Lens {
-                // 玉は行を玉のブロックの面に
-                let rows = std::mem::take(&mut q.surfs);
-                q.set_lens_rows(&rows);
-            }
-        }
         // 面の上書き・操作を分けた先へ（ほかの部分の面を指す操作は移せないので分けない）
         for e in &p.edits {
             if e.field.starts_with(crate::combo_tree::CB_FIELD) {

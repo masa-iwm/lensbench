@@ -127,7 +127,7 @@ fn same_system_as_override() {
         ..plate.custom()
     });
     let mut surfs = Pick::new(ElemKind::Surfaces);
-    surfs.surfs = vec![
+    surfs.set_surf_rows(&[
         SurfRow {
             radius: 80.0,
             t: 3.0,
@@ -145,7 +145,7 @@ fn same_system_as_override() {
             semi: 8.0,
             ..Default::default()
         },
-    ];
+    ]);
     let vals = [
         ("r", json!(77.0)),
         ("r", json!({ "$f": "inf" })),
@@ -308,7 +308,7 @@ fn insert_and_delete_faces() {
     assert!(Pick::new(ElemKind::Catalog).insert_face(0).is_err());
     // 面の並び: 座標ブレークを除いて数える
     let mut p = Pick::new(ElemKind::Surfaces);
-    p.surfs = vec![
+    p.set_surf_rows(&[
         SurfRow {
             kind: SurfKind::Coordbrk,
             ..Default::default()
@@ -317,12 +317,12 @@ fn insert_and_delete_faces() {
             radius: 9.0,
             ..Default::default()
         },
-    ];
+    ]);
     p.insert_face(1).unwrap();
-    assert_eq!(p.surfs.len(), 3);
-    assert_eq!(p.surfs[1].radius, 9.0);
+    assert_eq!(p.surf_count(), 3);
+    assert_eq!(p.surf_rows()[1].radius, 9.0);
     p.delete_face(0).unwrap();
-    assert_eq!(p.surfs[1].radius, 0.0);
+    assert_eq!(p.surf_rows()[1].radius, 0.0);
 }
 
 /// 面を足し引きしても、上書き・絞り・ほかの要素からのピックアップは番号をずらして残る（消した面の分は外す）
@@ -403,15 +403,15 @@ fn catalog_keeps_overrides() {
 #[test]
 fn surfaces_skip_coordinate_breaks() {
     let mut p = Pick::new(ElemKind::Surfaces);
-    p.surfs = vec![
+    p.set_surf_rows(&[
         SurfRow {
             kind: SurfKind::Coordbrk,
             ..Default::default()
         },
         SurfRow::default(),
-    ];
+    ]);
     p.write_face(0, "r", json!(25.0));
-    assert_eq!(p.surfs[1].radius, 25.0);
+    assert_eq!(p.surf_rows()[1].radius, 25.0);
     assert!(p.edits.is_empty());
 }
 

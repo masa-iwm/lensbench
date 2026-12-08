@@ -693,13 +693,10 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
             Pick::held(ElemKind::Aperture, b)
         }
         Some("surfaces") => {
-            let mut p = Pick::new(ElemKind::Surfaces);
-            p.surfs = b["surfaces"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(row)
-                .collect();
+            // 面は既定の値を書かない形に（型で読み直したプロジェクトは既定の値も書く）
+            let mut p = Pick::held(ElemKind::Surfaces, b);
+            let rows = p.surf_rows();
+            p.set_surf_rows(&rows);
             p
         }
         Some("zmx") => {

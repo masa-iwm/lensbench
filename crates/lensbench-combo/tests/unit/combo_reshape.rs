@@ -41,7 +41,9 @@ fn plane_then_glass_then_air() {
     let mut c = base();
     assert_eq!(c.picks.len(), 1);
     c.picks[0].air = 20.0;
-    c.picks[0].surfs[0].radius = 30.0;
+    let mut r = c.picks[0].surf_rows();
+    r[0].radius = 30.0;
+    c.picks[0].set_surf_rows(&r);
     let before = rows(&c);
     c.glass_into_surfaces(0, 0, "N-BK7").unwrap();
     let kinds: Vec<_> = c.picks.iter().map(|p| p.kind).collect();
@@ -58,7 +60,7 @@ fn plane_then_glass_then_air() {
     c.glass_out_of_lens(0, 0).unwrap();
     let kinds: Vec<_> = c.picks.iter().map(|p| p.kind).collect();
     assert_eq!(kinds, [ElemKind::Surfaces]);
-    assert_eq!(c.picks[0].surfs.len(), 2);
+    assert_eq!(c.picks[0].surf_count(), 2);
     assert!(rows(&c).iter().all(|x| x.2.is_empty()));
     assert_eq!(z(&rows(&c)), z(&before));
 }
@@ -67,7 +69,9 @@ fn plane_then_glass_then_air() {
 #[test]
 fn insert_then_remove_plane_keeps_spacing() {
     let mut c = base();
-    c.picks[0].surfs[0].t = 3.0;
+    let mut r = c.picks[0].surf_rows();
+    r[0].t = 3.0;
+    c.picks[0].set_surf_rows(&r);
     c.picks[0].air = 7.0;
     c.insert_plane(1);
     c.picks[1].air = 5.0;
@@ -104,13 +108,15 @@ fn remove_plane_keeps_state_spacing() {
 #[test]
 fn reversed_flag_and_mechanics() {
     let mut c = base();
-    c.picks[0].surfs = (0..2)
-        .map(|i| SurfRow {
-            radius: [40.0, -60.0][i],
-            t: [4.0, 0.0][i],
-            ..SurfRow::default()
-        })
-        .collect();
+    c.picks[0].set_surf_rows(
+        &(0..2)
+            .map(|i| SurfRow {
+                radius: [40.0, -60.0][i],
+                t: [4.0, 0.0][i],
+                ..SurfRow::default()
+            })
+            .collect::<Vec<_>>(),
+    );
     c.picks[0].air = 30.0;
     c.picks[0].reversed = true;
     let mut d = c.clone();
@@ -130,13 +136,15 @@ fn reversed_flag_and_mechanics() {
 #[test]
 fn glass_in_the_middle_splits_three() {
     let mut c = base();
-    c.picks[0].surfs = (0..4)
-        .map(|i| SurfRow {
-            radius: [0.0, 40.0, -40.0, 0.0][i],
-            t: [5.0, 4.0, 6.0, 0.0][i],
-            ..SurfRow::default()
-        })
-        .collect();
+    c.picks[0].set_surf_rows(
+        &(0..4)
+            .map(|i| SurfRow {
+                radius: [0.0, 40.0, -40.0, 0.0][i],
+                t: [5.0, 4.0, 6.0, 0.0][i],
+                ..SurfRow::default()
+            })
+            .collect::<Vec<_>>(),
+    );
     c.picks[0].air = 30.0;
     let before = rows(&c);
     c.glass_into_surfaces(0, 1, "N-BK7").unwrap();

@@ -670,7 +670,7 @@ pub(crate) fn editor_height(combo: &Combo) -> f32 {
         if let Some(p) = combo.get(&l) {
             bs |= p.kind == ElemKind::Splitter;
             if p.kind == ElemKind::Surfaces {
-                rows = rows.max(p.surfs.len() + 1);
+                rows = rows.max(p.surf_count() + 1);
             }
         }
     }
@@ -1283,7 +1283,7 @@ fn kind_fields(
         }
         ElemKind::Surfaces => {
             ui.label(
-                RichText::new(trf("{} surfaces (table below)", &[&p.surfs.len()])).color(weak),
+                RichText::new(trf("{} surfaces (table below)", &[&p.surf_count()])).color(weak),
             );
         }
         ElemKind::ZmxRange => {
@@ -1727,14 +1727,10 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
 /// 面の並びの行の表。行を足す・消す・種類（座標ブレークとほかの面）を変えたら、この要素の上書き・操作の番号を
 /// 付け替えて、その付け替えを返す（ほかの要素からの参照は呼ぶ側が [`Combo::shift_row_refs`] で）
 fn surf_table(ui: &mut Ui, p: &mut Pick, k: usize, weak: Color32) -> Option<write_face::RowRemap> {
-    let n = p.surfs.len();
-    let is_cb = |p: &Pick| -> Vec<bool> {
-        p.surfs
-            .iter()
-            .map(|r| r.kind == SurfKind::Coordbrk)
-            .collect()
-    };
-    let before = is_cb(p);
+    let mut rows = p.surf_rows();
+    let n = rows.len();
+    let before: Vec<bool> = rows.iter().map(|r| r.kind == SurfKind::Coordbrk).collect();
+    let orig = rows.clone();
     let (mut del, mut add) = (None, None);
     let drag = |ui: &mut Ui, v: &mut f64, name: egui::Id| {
         ui.add(crate::widgets::Num::new(v).max_decimals(6))
@@ -1747,7 +1743,7 @@ fn surf_table(ui: &mut Ui, p: &mut Pick, k: usize, weak: Color32) -> Option<writ
         .small()
         .color(weak),
     );
-    for (i, r) in p.surfs.iter_mut().enumerate() {
+    for (i, r) in rows.iter_mut().enumerate() {
         ui.horizontal(|ui| {
             ui.label(RichText::new((i + 1).to_string()).color(weak));
             egui::ComboBox::from_id_salt(("surf_kind", k, i))
@@ -1904,8 +1900,8 @@ fn surf_table(ui: &mut Ui, p: &mut Pick, k: usize, weak: Color32) -> Option<writ
         });
     }
     if let Some(i) = add {
-        let semi = p.surfs.get(i.saturating_sub(1)).map_or(12.7, |r| r.semi);
-        p.surfs.insert(
+        let semi = rows.get(i.saturating_sub(1)).map_or(12.7, |r| r.semi);
+        rows.insert(
             i,
             SurfRow {
                 semi,
@@ -1914,7 +1910,10 @@ fn surf_table(ui: &mut Ui, p: &mut Pick, k: usize, weak: Color32) -> Option<writ
         );
     }
     if let Some(i) = del {
-        p.surfs.remove(i);
+        rows.remove(i);
+    }
+    if rows != orig {
+        p.set_surf_rows(&rows);
     }
     p.rows_changed(&before, add, del)
 }

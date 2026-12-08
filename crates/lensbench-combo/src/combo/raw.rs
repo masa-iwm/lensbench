@@ -20,6 +20,7 @@ pub fn holds_block(kind: ElemKind) -> bool {
             | ElemKind::Catalog
             | ElemKind::Zmx
             | ElemKind::ZmxRange
+            | ElemKind::Surfaces
     )
 }
 

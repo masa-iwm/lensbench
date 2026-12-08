@@ -216,17 +216,18 @@ impl Pick {
             ElemKind::Lens => self.write_lens(rel, key, v),
             ElemKind::Surfaces => {
                 // 面の並びの面 rel は、座標ブレークを除いて数えた rel 番目の行（向きは変えない）
-                let n = self.surfs.len();
+                let mut rows = self.surf_rows();
+                let n = rows.len();
                 let Some(i) = (0..n)
-                    .filter(|&i| self.surfs[i].kind != SurfKind::Coordbrk)
+                    .filter(|&i| rows[i].kind != SurfKind::Coordbrk)
                     .nth(rel)
                 else {
                     return false;
                 };
-                let row = &mut self.surfs[i];
+                let row = &mut rows[i];
                 // 面の並びは空気中だけ（ガラスは書かない）。最後の面の後は要素の後の空気。偏光子・波長板・Jones の
                 // 面は厚さ・半径だけ（形は持てない）。種類ごとの値は要素の設定欄で
-                match key {
+                let ok = match key {
                     "t" => i + 1 < n && write_after(row, key, v),
                     "semi" if row.kind != SurfKind::Standard => v
                         .as_f64()
@@ -234,7 +235,11 @@ impl Pick {
                         .map(|s| row.semi = s)
                         .is_some(),
                     _ => write_row(row, key, v, 1.0),
+                };
+                if ok {
+                    self.set_surf_rows(&rows);
                 }
+                ok
             }
             ElemKind::Plate => match (rel, key) {
                 (0, "t") => v
@@ -365,11 +370,13 @@ impl Pick {
                 Ok(())
             }
             ElemKind::Surfaces => {
-                let at = (0..self.surfs.len())
-                    .filter(|&i| self.surfs[i].kind != SurfKind::Coordbrk)
+                let mut rows = self.surf_rows();
+                let at = (0..rows.len())
+                    .filter(|&i| rows[i].kind != SurfKind::Coordbrk)
                     .nth(pos)
-                    .unwrap_or(self.surfs.len());
-                self.surfs.insert(at, SurfRow::default());
+                    .unwrap_or(rows.len());
+                rows.insert(at, SurfRow::default());
+                self.set_surf_rows(&rows);
                 Ok(())
             }
             _ => Err(tr(
@@ -401,14 +408,16 @@ impl Pick {
                 Ok(())
             }
             ElemKind::Surfaces => {
-                let i = (0..self.surfs.len())
-                    .filter(|&i| self.surfs[i].kind != SurfKind::Coordbrk)
+                let mut rows = self.surf_rows();
+                let i = (0..rows.len())
+                    .filter(|&i| rows[i].kind != SurfKind::Coordbrk)
                     .nth(rel)
                     .ok_or_else(|| tr("Surface outside the combination elements").to_string())?;
-                if self.surfs.len() <= 1 {
+                if rows.len() <= 1 {
                     return Err(tr("A surface list needs at least 1 surface").into());
                 }
-                self.surfs.remove(i);
+                rows.remove(i);
+                self.set_surf_rows(&rows);
                 Ok(())
             }
             _ => Err(tr(
@@ -534,7 +543,7 @@ impl RowRemap {
 impl Pick {
     /// 面の並びの行ごとの座標ブレークか
     pub fn cb_rows(&self) -> Vec<bool> {
-        self.surfs
+        self.surf_rows()
             .iter()
             .map(|r| r.kind == SurfKind::Coordbrk)
             .collect()

@@ -611,7 +611,9 @@ impl App {
             ..Default::default()
         };
         c.insert_plane(0);
-        c.picks[0].surfs[0].radius = 50.0;
+        let mut rows = c.picks[0].surf_rows();
+        rows[0].radius = 50.0;
+        c.picks[0].set_surf_rows(&rows);
         c.picks[0].air = 5.0;
         if let Err(e) = c.glass_into_surfaces(0, 0, "N-BK7") {
             self.c.fail(e);
