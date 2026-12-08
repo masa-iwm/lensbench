@@ -2272,12 +2272,10 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
     use crate::sysset::{ApertureKind, FieldKind, FieldPt};
     use combo::{ElemKind, Pick};
     let cat = |part: &str, air: f64, reversed: bool| Pick {
-        vendor: "LB".into(),
-        part: part.into(),
         air,
         reversed,
         locked: true,
-        ..Pick::default()
+        ..Pick::new_catalog("LB", part)
     };
     let mut c1 = Combo {
         name: "C1 二枚のカタログレンズ".into(),

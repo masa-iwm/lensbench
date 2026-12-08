@@ -652,19 +652,8 @@ fn elem_or_raw_inner(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
 fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
     let src = &b["source"];
     let mut p = match b["type"].as_str() {
-        Some("lens") if src.get("vendor").is_some() => {
-            let mut p = Pick::new(ElemKind::Catalog);
-            p.vendor = s(&src["vendor"]);
-            p.part = s(&src["part"]);
-            p
-        }
-        Some("lens") if src.get("zmx").is_some() => {
-            let mut p = Pick::new(ElemKind::Zmx);
-            p.path = s(&src["zmx"]);
-            p.zmx_mut().lens = src["lens"].as_u64().unwrap_or(1) as usize;
-            p.zmx_mut().config = src["config"].as_u64().unwrap_or(1) as usize;
-            p
-        }
+        Some("lens") if src.get("vendor").is_some() => Pick::held(ElemKind::Catalog, b),
+        Some("lens") if src.get("zmx").is_some() => Pick::held(ElemKind::Zmx, b),
         Some("lens") => {
             let ss = src["surfaces"].as_array().map_or(&[][..], |a| &a[..]);
             if ss.len() < 2 {
@@ -688,12 +677,7 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
             };
             Pick::held(kind, b)
         }
-        Some("user") => {
-            let mut p = Pick::new(ElemKind::Catalog);
-            p.path = s(&b["catalog"]);
-            p.part = s(&b["item"]);
-            p
-        }
+        Some("user") => Pick::held(ElemKind::Catalog, b),
         Some("mirror") => {
             let mut p = Pick::held(ElemKind::Mirror, b);
             p.on = b["on"].as_bool().unwrap_or(true);
@@ -719,13 +703,7 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
             p
         }
         Some("zmx") => {
-            let mut p = Pick::new(ElemKind::ZmxRange);
-            p.path = s(&b["path"]);
-            p.zmx_mut().range = [
-                b["from"].as_u64().unwrap_or(0) as usize,
-                b["to"].as_u64().unwrap_or(0) as usize,
-            ];
-            p.zmx_mut().config = b["config"].as_u64().unwrap_or(1) as usize;
+            let mut p = Pick::held(ElemKind::ZmxRange, b);
             p.stop_front = b["stop"].as_bool().unwrap_or(true);
             for g in b["groups"].as_array().into_iter().flatten() {
                 // 基本の移動・置き方は組合せの欄に無い（比べると違うので組合せにしない）
@@ -1062,18 +1040,6 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                     "on" => {
                         q.state_on.insert(n.clone(), x == true);
                     }
-                    // ブロックをそのまま持つ要素は、置き方のほかの状態の値もそのまま持つ
-                    _ if crate::combo::raw::holds_block(q.kind)
-                        && !matches!(
-                            k.as_str(),
-                            "decenter" | "tilt" | "surface_ops" | "surface_edits"
-                        ) =>
-                    {
-                        q.state_raw
-                            .entry(n.clone())
-                            .or_default()
-                            .insert(k.clone(), x.clone());
-                    }
                     "config" if q.kind == ElemKind::ZmxRange => {
                         let k = x.as_u64().filter(|&k| k >= 1).ok_or("state config")?;
                         q.zmx_mut().state_config.insert(n.clone(), k as usize);
@@ -1144,6 +1110,13 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                         } else {
                             e.tilt = arr(x);
                         }
+                    }
+                    // ブロックをそのまま持つ要素は、ほかの状態の値もそのまま持つ
+                    _ if crate::combo::raw::holds_block(q.kind) => {
+                        q.state_raw
+                            .entry(n.clone())
+                            .or_default()
+                            .insert(k.clone(), x.clone());
                     }
                     _ => return Err(format!("state {n} {id} {k}")),
                 }

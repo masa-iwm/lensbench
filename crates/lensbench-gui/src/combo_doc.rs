@@ -128,7 +128,9 @@ impl ComboDoc {
                 .filter(|p| p.kind == crate::combo::ElemKind::Catalog)
                 .and_then(|p| {
                     lenses.iter().find(|l| {
-                        l.vendor == p.vendor && l.part == p.part && l.kind != RowKind::Mech
+                        l.vendor == p.part_vendor()
+                            && l.part == p.part_no()
+                            && l.kind != RowKind::Mech
                     })
                 })
                 .is_some_and(|l| lensbench_catalog::spec::fits_row(&r.raw, l.diameter));
@@ -288,7 +290,7 @@ mod tests {
         );
         let p = d.combo.el(k).unwrap();
         assert_eq!(
-            (p.kind, p.id.as_str(), p.air, p.part.as_str()),
+            (p.kind, p.id.as_str(), p.air, p.part_no()),
             (crate::combo::ElemKind::Catalog, "L1", air, "SL-254-50")
         );
         let tube = LensRow {

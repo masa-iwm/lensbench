@@ -354,8 +354,8 @@ impl Combo {
                 ids.push((loc, p.id.clone()));
                 continue;
             }
-            let base = if p.kind == ElemKind::Catalog && !p.part.is_empty() {
-                p.part.clone()
+            let base = if p.kind == ElemKind::Catalog && !p.part_no().is_empty() {
+                p.part_no().to_string()
             } else {
                 p.kind.prefix().to_string()
             };

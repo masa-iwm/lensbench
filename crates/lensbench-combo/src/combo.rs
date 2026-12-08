@@ -18,6 +18,7 @@ pub use layout_json::{block_after, block_back_spans, block_spans, spans_in};
 mod ap_shape;
 pub mod aperture;
 mod bs;
+mod catalog_elem;
 pub mod custom_lens;
 mod detector;
 mod element;
@@ -35,6 +36,7 @@ mod sys_extra;
 pub mod write_face;
 mod zgroup;
 mod zmx_info;
+mod zmx_lens;
 pub use ap_shape::{ApData, ApShape};
 pub use bs::{Bs, BsForm, BsSplit};
 pub use custom_lens::semi_json;
@@ -333,8 +335,6 @@ pub struct Pick {
     pub tilt: [f64; 3],
     /// BS: 反射側へ進む
     pub arm_r: bool,
-    /// .zmx の玉・取り込みのファイル、ユーザーカタログの項目の場所
-    pub path: String,
     /// ロック: 中身（種類ごとの欄・面・反転）を変えない。位置・後の空気は変えられる
     pub locked: bool,
     /// ロックしたとき、位置（図のドラッグ・キー・偏心・傾き）と後の空気も変えない
@@ -421,11 +421,11 @@ impl Default for Pick {
             decenter: [0.0; 2],
             tilt: [0.0; 3],
             arm_r: false,
-            path: String::new(),
             locked: false,
             lock_place: false,
             coat: String::new(),
-            extra: Value::Null,
+            // 既定の種類（カタログの玉）の空のブロック
+            extra: json!({ "type": "lens", "source": { "vendor": "", "part": "" } }),
             edits: Vec::new(),
             data: None,
             branched: false,
@@ -464,12 +464,12 @@ impl Pick {
         format!(
             "{:?}|{}|{}|{}|{}|{}|{:?}|{}|{:?}|{:?}",
             self.kind,
-            self.vendor,
-            self.part,
-            self.path,
-            self.zmx().lens,
-            self.zmx().config,
-            self.zmx().range,
+            self.part_vendor(),
+            self.part_no(),
+            self.source_file(),
+            self.zmx_lens_no(),
+            self.zmx_config(),
+            self.range(),
             self.reversed,
             self.bs().form,
             kinds
@@ -484,7 +484,7 @@ impl Pick {
     /// 前面を絞りにできる要素（玉のブロックになるもの。ユーザーカタログの項目は群なので除く）
     pub fn can_stop_front(&self) -> bool {
         match self.kind {
-            ElemKind::Catalog => self.path.is_empty(),
+            ElemKind::Catalog => !self.is_user_item(),
             ElemKind::Lens | ElemKind::Plate | ElemKind::Zmx | ElemKind::ZmxRange => true,
             _ => false,
         }
@@ -502,10 +502,10 @@ impl Pick {
 
     /// .zmx の取り込みの範囲に .zmx の絞りの面があるか（ファイルが読めなければ、あるとみなす）
     pub fn range_has_stop(&self) -> bool {
-        let Some((stop, image)) = zmx_stop_info(&self.path) else {
+        let Some((stop, image)) = zmx_stop_info(self.source_file()) else {
             return true;
         };
-        let range = self.zmx().range;
+        let range = self.range();
         let a = if range[0] == 0 { 1 } else { range[0] };
         let z = if range[1] == 0 {
             image.saturating_sub(1)
@@ -518,21 +518,24 @@ impl Pick {
     pub fn new(kind: ElemKind) -> Pick {
         let mut p = Pick {
             kind,
+            extra: Value::Null,
             ..Pick::default()
         };
         match kind {
+            ElemKind::Catalog => p.extra = Pick::default().extra,
             ElemKind::Lens | ElemKind::Plate => custom_lens::new_lens(&mut p),
             ElemKind::Mirror => {
                 mirror::new_mirror(&mut p);
                 p.air = 20.0;
             }
             ElemKind::Zmx => {
-                p.zmx_mut();
+                p.extra = json!({ "type": "lens", "source": { "zmx": "", "lens": 1 } });
             }
             ElemKind::Surfaces => {
                 p.surfs = vec![SurfRow::default()];
             }
             ElemKind::ZmxRange => {
+                p.extra = json!({ "type": "zmx", "path": "" });
                 // .zmx の絞りをそのまま使う（範囲に絞りが無ければ外す）
                 p.stop_front = true;
                 p.air = 20.0;
@@ -558,13 +561,15 @@ impl Pick {
     /// 一覧・図に出す名前
     pub fn label(&self) -> String {
         match self.kind {
-            ElemKind::Catalog => format!("{} {}", self.vendor, self.part),
+            ElemKind::Catalog => format!("{} {}", self.part_vendor(), self.part_no())
+                .trim()
+                .to_string(),
             ElemKind::Zmx => {
-                let f = std::path::Path::new(&self.path)
+                let f = std::path::Path::new(self.source_file())
                     .file_name()
                     .map(|x| x.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                format!("{f} #{}", self.zmx().lens)
+                format!("{f} #{}", self.zmx_lens_no())
             }
             // カタログの鏡・BS は型番
             ElemKind::Mirror | ElemKind::Splitter if !self.part.is_empty() => {
@@ -573,11 +578,11 @@ impl Pick {
             ElemKind::Aperture => self.ap().shape.label().to_string(),
             ElemKind::Raw => self.raw_label(),
             ElemKind::ZmxRange => {
-                let f = std::path::Path::new(&self.path)
+                let f = std::path::Path::new(self.source_file())
                     .file_name()
                     .map(|x| x.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                match self.zmx().range {
+                match self.range() {
                     [0, 0] => f,
                     [a, b] => format!(
                         "{f} {}〜{}",
@@ -616,40 +621,12 @@ impl Pick {
             | ElemKind::Aperture
             | ElemKind::Mirror
             | ElemKind::Lens
-            | ElemKind::Plate => self.raw_block(id),
-            // lensbench 形式のカタログの玉（ユーザーカタログの項目）
-            ElemKind::Catalog if !self.path.is_empty() => json!({
-                "type": "user", "id": id, "catalog": self.path, "item": self.part,
-            }),
-            ElemKind::Catalog => json!({
-                "type": "lens", "id": id,
-                "source": { "vendor": self.vendor, "part": self.part },
-            }),
-            ElemKind::Zmx => {
-                let mut b = json!({
-                    "type": "lens", "id": id,
-                    "source": { "zmx": self.path, "lens": self.zmx().lens.max(1) },
-                });
-                if self.zmx().config > 1 {
-                    b["source"]["config"] = json!(self.zmx().config);
-                }
-                b
-            }
-            ElemKind::Surfaces => json!({
-                "type": "surfaces", "id": id,
-                "surfaces": self.surfs.iter().map(SurfRow::json).collect::<Vec<_>>(),
-            }),
+            | ElemKind::Plate
+            | ElemKind::Catalog
+            | ElemKind::Zmx => self.raw_block(id),
+            // 絞り・群は要素の値（状態の値・群の欄と同じ所）
             ElemKind::ZmxRange => {
-                let mut b = json!({ "type": "zmx", "id": id, "path": self.path });
-                if self.zmx().range[0] > 0 {
-                    b["from"] = json!(self.zmx().range[0]);
-                }
-                if self.zmx().range[1] > 0 {
-                    b["to"] = json!(self.zmx().range[1]);
-                }
-                if self.zmx().config > 1 {
-                    b["config"] = json!(self.zmx().config);
-                }
+                let mut b = self.raw_block(id);
                 if !self.is_stop() {
                     b["stop"] = json!(false);
                 }
@@ -659,6 +636,10 @@ impl Pick {
                 }
                 b
             }
+            ElemKind::Surfaces => json!({
+                "type": "surfaces", "id": id,
+                "surfaces": self.surfs.iter().map(SurfRow::json).collect::<Vec<_>>(),
+            }),
             ElemKind::Splitter => self.splitter_block(id),
         };
         // カタログの BS の、欄の無い項目（組合せの欄のある項目は欄の値のまま）
@@ -676,7 +657,7 @@ impl Pick {
             self.kind,
             ElemKind::Catalog | ElemKind::Zmx | ElemKind::Lens | ElemKind::Plate
         );
-        if lens && !(self.kind == ElemKind::Catalog && !self.path.is_empty()) {
+        if lens && !self.is_user_item() {
             if self.reversed {
                 b["reversed"] = json!(true);
             }
@@ -751,7 +732,7 @@ impl Pick {
     /// .zmx の取り込みの、状態 st でのマルチコンフィグの番号
     pub fn config_in(&self, st: Option<&str>) -> usize {
         st.and_then(|n| self.zmx().state_config.get(n).copied())
-            .unwrap_or(self.zmx().config)
+            .unwrap_or(self.zmx_config())
     }
 
     /// 状態 st で変える後の空気（状態なら状態の値を作る）
@@ -941,12 +922,12 @@ impl Combo {
         walk(&mut self.picks)
     }
 
-    /// 要素（分岐の先も）の .zmx のファイルのパスを f で変える（設定の相対パス）
+    /// 要素（分岐の先も）の .zmx・ユーザーカタログのファイルのパスを f で変える（設定の相対パス）
     pub fn map_paths(&mut self, f: &impl Fn(&str) -> String) {
         fn walk(ps: &mut [Pick], f: &impl Fn(&str) -> String) {
             for p in ps {
-                if !p.path.is_empty() {
-                    p.path = f(&p.path);
+                if !p.source_file().is_empty() {
+                    p.set_source_file(f(p.source_file()));
                 }
                 for b in p.ports.iter_mut() {
                     walk(&mut b.picks, f);

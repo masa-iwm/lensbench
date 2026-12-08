@@ -1535,8 +1535,7 @@ impl Browser {
                                 crate::combo::ElemKind::Catalog
                                     | crate::combo::ElemKind::Lens
                                     | crate::combo::ElemKind::Zmx
-                            ) && !(p.kind == crate::combo::ElemKind::Catalog
-                                && !p.path.is_empty())
+                            ) && !p.is_user_item()
                             {
                                 ui.add_enabled(
                                     !p.locked,
@@ -1818,16 +1817,18 @@ pub(crate) fn pick_from(r: &LensRow) -> Pick {
         }
         return p;
     }
-    Pick {
-        vendor: r.vendor.clone(),
-        part: r.part.clone(),
-        // lensbench 形式のカタログの玉はカタログのファイルを参照する
-        path: r.source.clone().unwrap_or_default(),
-        air,
-        // カタログの玉は中身を変えない前提なので、既定でロック（位置・後の空気は変えられる）
-        locked: true,
-        ..Pick::default()
-    }
+    // lensbench 形式のカタログの玉はカタログのファイルの項目
+    let mut p = match &r.source {
+        Some(f) if !f.is_empty() => Pick {
+            vendor: r.vendor.clone(),
+            ..Pick::new_user_item(f, &r.part)
+        },
+        _ => Pick::new_catalog(&r.vendor, &r.part),
+    };
+    p.air = air;
+    // カタログの玉は中身を変えない前提なので、既定でロック（位置・後の空気は変えられる）
+    p.locked = true;
+    p
 }
 
 /// 目盛り（lo..=hi の中の、1・2・5 × 10^k 刻みの値と小数の桁数）。おおよそ n 本
@@ -2054,7 +2055,7 @@ mod tests {
             d.combo
                 .picks
                 .iter()
-                .map(|p| p.part.clone())
+                .map(|p| p.part_no().to_string())
                 .collect::<Vec<_>>()
         };
         assert_eq!(order(&d), ["A", "B", "C"]);
@@ -2335,10 +2336,8 @@ mod tests {
         let mut c = Combo::default();
         for _ in 0..2 {
             c.picks.push(Pick {
-                vendor: "LB".into(),
-                part: "PCX-100".into(),
                 air: 10.0,
-                ..Pick::default()
+                ..Pick::new_catalog("LB", "PCX-100")
             });
         }
         c.picks[1].reversed = true;

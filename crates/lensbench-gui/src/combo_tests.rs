@@ -21,9 +21,7 @@ fn map_paths_covers_mechanics() {
 #[test]
 fn ids_and_blocks() {
     let mut c = Combo::default();
-    let mut cat = Pick::new(ElemKind::Catalog);
-    cat.vendor = "LB".into();
-    cat.part = "PCX-100".into();
+    let cat = Pick::new_catalog("LB", "PCX-100");
     c.picks = vec![
         cat.clone(),
         cat,
@@ -678,8 +676,7 @@ fn multi_surface_blocks_build() {
         },
     ];
     sf.air = 10.0;
-    let mut z = Pick::new(ElemKind::ZmxRange);
-    z.path = root.join("tests/refs/A0/system.zmx").display().to_string();
+    let mut z = Pick::new_zmx_range(&root.join("tests/refs/A0/system.zmx").display().to_string());
     z.air = 30.0;
     c.picks = vec![l, sf, z];
     let mut proj = c.project();
@@ -745,9 +742,12 @@ fn multi_surface_blocks_build() {
     assert_eq!(b[4]["type"], "zmx");
     assert!(b[4]["from"].is_null() && b[4]["config"].is_null() && b[4]["stop"].is_null());
     // 範囲に .zmx の絞り（A0 は面 5）が無ければ、.zmx の絞りは使わず前に自動の絞りを置く（レビュー指摘）
-    assert_eq!(zmx_stop_info(&c.picks[2].path).map(|x| x.0), Some(5));
+    assert_eq!(
+        zmx_stop_info(c.picks[2].source_file()).map(|x| x.0),
+        Some(5)
+    );
     let mut short = c.clone();
-    short.picks[2].zmx_mut().range = [1, 3];
+    short.picks[2].set_range([1, 3]);
     assert!(!short.picks[2].range_has_stop() && short.lead_stop());
     let sp = short.project();
     assert_eq!(sp["blocks"][0]["type"], "stop");

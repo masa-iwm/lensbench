@@ -6,9 +6,7 @@ use super::*;
 #[test]
 fn rows_follow_state_values() {
     let mut c = Combo::default();
-    let mut z = Pick::new(ElemKind::ZmxRange);
-    z.path = "a.zmx".into();
-    c.picks.push(z);
+    c.picks.push(Pick::new_zmx_range("a.zmx"));
     c.picks.push(Pick::new(ElemKind::Plate));
     c.states = vec!["Config 1".into(), "Config 2".into()];
     assert!(items(&c, false, &[]).is_empty());

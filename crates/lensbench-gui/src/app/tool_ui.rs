@@ -300,7 +300,7 @@ impl Core {
                 .into_iter()
                 .map(|(n, a, b)| (n.clone(), a.clone(), b.clone()))
                 .collect();
-            let plan = crate::optim_panel::plan_glass(&users, &hits, p.zmx().config, states_only);
+            let plan = crate::optim_panel::plan_glass(&users, &hits, p.zmx_config(), states_only);
             if plan.base_kept {
                 kept.push(j);
             }

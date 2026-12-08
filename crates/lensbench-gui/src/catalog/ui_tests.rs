@@ -326,7 +326,7 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     h.run_steps(2);
     assert_eq!(h.state().acts, ["notice"]);
     let p = h.state().doc.combo.el(k).unwrap().clone();
-    assert_eq!((p.part.as_str(), p.id.as_str()), ("SL-254-50", "L1"));
+    assert_eq!((p.part_no(), p.id.as_str()), ("SL-254-50", "L1"));
     // 機構部品: 選ばなければボタンは出ない。tube を選ぶと出て、押すと品番だけ替わる
     h.state_mut().b.lens_sel = Some(1);
     h.run_steps(2);

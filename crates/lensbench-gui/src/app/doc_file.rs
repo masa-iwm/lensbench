@@ -11,9 +11,12 @@ pub(crate) fn project_file(c: &Combo) -> Value {
     let (mut locked, mut place, mut parts) = (Vec::new(), Vec::new(), Map::new());
     for (loc, id) in c.ids_all() {
         let Some(p) = c.get(&loc) else { continue };
-        // カタログの鏡・平板などは系のブロックに品名を書かない（カタログの玉は source に書く）
-        if p.kind != combo::ElemKind::Catalog && !p.part.is_empty() {
-            parts.insert(id.clone(), json!([p.vendor, p.part]));
+        // カタログの鏡・平板などは系のブロックに品名を書かない（カタログの玉は source に書く）。ユーザーカタログの
+        // 項目のブロックには社の名前が無い
+        if p.kind != combo::ElemKind::Catalog && !p.part.is_empty()
+            || p.is_user_item() && !p.vendor.is_empty()
+        {
+            parts.insert(id.clone(), json!([p.part_vendor(), p.part_no()]));
         }
         if p.locked {
             locked.push(Value::from(id.clone()));
@@ -77,7 +80,9 @@ pub(super) fn apply_view(c: &mut Combo, gui: Option<&Value>) {
             if let [Value::String(v), Value::String(n)] =
                 view["parts"][&id].as_array().map_or(&[][..], |a| &a[..])
             {
-                if p.part.is_empty() {
+                if p.is_user_item() {
+                    p.vendor = v.clone();
+                } else if p.part.is_empty() {
                     (p.vendor, p.part) = (v.clone(), n.clone());
                 }
             }

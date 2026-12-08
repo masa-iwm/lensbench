@@ -65,7 +65,7 @@ impl Pick {
         let kind = matches!(
             self.kind,
             ElemKind::Catalog | ElemKind::Lens | ElemKind::Zmx
-        ) && !(self.kind == ElemKind::Catalog && !self.path.is_empty());
+        ) && !self.is_user_item();
         let faces = self.kind != ElemKind::Lens
             || self.lens_rows().iter().all(|r| {
                 r.special().is_none()

@@ -630,7 +630,7 @@ impl Item {
                         Some(n) => {
                             p.zmx_mut().state_config.insert(n, k);
                         }
-                        None => p.zmx_mut().config = k,
+                        None => p.set_zmx_config(k),
                     }
                 }
             }

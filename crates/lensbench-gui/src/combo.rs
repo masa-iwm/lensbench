@@ -503,8 +503,12 @@ pub(crate) fn ui(
             crate::files::FileDialog::new()
                 .add_filter(tr("System (.zmx / .json)"), &["zmx", "json"])
         }) {
-            let mut e = Pick::new(kind);
-            e.path = p.display().to_string();
+            let file = p.display().to_string();
+            let e = if kind == ElemKind::Zmx {
+                Pick::new_zmx_lens(&file, 1)
+            } else {
+                Pick::new_zmx_range(&file)
+            };
             insert(combo, view, e);
         }
     }
@@ -951,7 +955,7 @@ fn zgroups_ui(ui: &mut Ui, p: &mut Pick, weak: Color32) {
         "Group .zmx surfaces from–to into one group (lens/group parameters). Without groups, one per lens automatically",
     ));
     let mut remove = None;
-    let path = p.path.clone();
+    let path = p.source_file().to_string();
     for (i, g) in p.zmx_mut().zgroups.iter_mut().enumerate() {
         ui.add(
             crate::widgets::Num::new(&mut g.from)
@@ -980,7 +984,7 @@ fn zgroups_ui(ui: &mut Ui, p: &mut Pick, weak: Color32) {
             .zmx()
             .zgroups
             .last()
-            .map_or(p.zmx().range[0].max(1), |g| g.to + 1);
+            .map_or(p.range()[0].max(1), |g| g.to + 1);
         p.zmx_mut().zgroups.push(ZGroup {
             from,
             to: from,
@@ -1283,14 +1287,20 @@ fn kind_fields(
             );
         }
         ElemKind::ZmxRange => {
+            let mut r = p.range();
             let lbl = ui.label(RichText::new(tr("Surface")).color(weak));
-            ui.add(crate::widgets::Num::new(&mut p.zmx_mut().range[0]).range(0..=9999))
+            let a = ui
+                .add(crate::widgets::Num::new(&mut r[0]).range(0..=9999))
                 .on_hover_text(tr("First surface to import (0 is surface 1)"))
                 .labelled_by(lbl.id);
             let lbl = ui.label("〜");
-            ui.add(crate::widgets::Num::new(&mut p.zmx_mut().range[1]).range(0..=9999))
+            let b = ui
+                .add(crate::widgets::Num::new(&mut r[1]).range(0..=9999))
                 .on_hover_text(tr("Last surface to import (0 is the one before the image)"))
                 .labelled_by(lbl.id);
+            if a.changed() || b.changed() {
+                p.set_range(r);
+            }
             ui.label(RichText::new(tr("Config")).color(weak));
             let mut cfg = p.config_in(st);
             let hint = match st {
@@ -1306,7 +1316,7 @@ fn kind_fields(
                     Some(n) => {
                         p.zmx_mut().state_config.insert(n.to_string(), cfg);
                     }
-                    None => p.zmx_mut().config = cfg,
+                    None => p.set_zmx_config(cfg),
                 }
             }
         }
@@ -1426,14 +1436,26 @@ fn kind_fields(
         }
         ElemKind::Zmx => {
             let lbl = ui.label(RichText::new(tr("Element no.")).color(weak));
-            ui.add(crate::widgets::Num::new(&mut p.zmx_mut().lens).range(1..=999))
-                .labelled_by(lbl.id);
+            let mut k = p.zmx_lens_no();
+            if ui
+                .add(crate::widgets::Num::new(&mut k).range(1..=999))
+                .labelled_by(lbl.id)
+                .changed()
+            {
+                p.set_zmx_lens_no(k);
+            }
             let lbl = ui.label(RichText::new(tr("Config")).color(weak));
-            ui.add(crate::widgets::Num::new(&mut p.zmx_mut().config).range(1..=999))
+            let mut k = p.zmx_config();
+            if ui
+                .add(crate::widgets::Num::new(&mut k).range(1..=999))
                 .on_hover_text(tr(
                     "Which multi-configuration of the .zmx to take the lens from",
                 ))
-                .labelled_by(lbl.id);
+                .labelled_by(lbl.id)
+                .changed()
+            {
+                p.set_zmx_config(k);
+            }
         }
         ElemKind::Catalog => {}
         ElemKind::Raw => raw::raw_fields(ui, p, k),

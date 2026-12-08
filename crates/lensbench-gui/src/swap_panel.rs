@@ -481,10 +481,8 @@ pub(crate) fn combo_project(c: &Combo) -> (Value, Cands) {
         }
     }
     for (pk, id) in c.picks.iter().zip(&ids) {
-        if pk.kind == ElemKind::Catalog && pk.path.is_empty() {
-            cands
-                .blocks
-                .push((id.clone(), format!("{} {}", pk.vendor, pk.part)));
+        if pk.kind == ElemKind::Catalog && !pk.is_user_item() {
+            cands.blocks.push((id.clone(), pk.label()));
         }
     }
     (p, cands)
@@ -508,9 +506,9 @@ pub(crate) fn insert_row(c: &mut Combo, ids: &[String], row: &SwapResult) -> Res
             })?;
         // カタログの玉に替える。前の玉のファイル（.zmx・ユーザーカタログ）・面の上書き・面の操作は持ち越さない
         let pk = &mut n.picks[k];
+        let cat = Pick::new_catalog(&l.vendor, &l.part);
         *pk = Pick {
-            vendor: l.vendor.clone(),
-            part: l.part.clone(),
+            extra: cat.extra,
             reversed: l.reversed,
             stop_front: pk.stop_front,
             ..pk.retyped(ElemKind::Catalog)
@@ -1188,9 +1186,7 @@ mod tests {
     }
 
     fn cat(v: &str, q: &str) -> Pick {
-        let mut p = Pick::new(ElemKind::Catalog);
-        p.vendor = v.into();
-        p.part = q.into();
+        let mut p = Pick::new_catalog(v, q);
         p.air = 5.0;
         p
     }
@@ -1387,7 +1383,7 @@ mod tests {
         }));
         let mut d = c.clone();
         insert_row(&mut d, &ids, &row).unwrap();
-        assert_eq!(d.picks[1].part, "BCX-50");
+        assert_eq!(d.picks[1].part_no(), "BCX-50");
         assert!(d.picks[1].reversed);
         assert_eq!(d.picks[0].air, 7.5);
         assert_eq!(d.picks[1].air, 40.0);
@@ -1398,9 +1394,7 @@ mod tests {
         assert!(insert_row(&mut e, &ids, &bad).is_err());
         assert_eq!(e.picks[0].air, 5.0);
         // .zmx の玉・ユーザーカタログの項目からの差し替えは、前のファイルを持ち越さずカタログの玉のブロックに
-        let mut z = Pick::new(ElemKind::Zmx);
-        z.path = "a.zmx".into();
-        z.zmx_mut().lens = 2;
+        let mut z = Pick::new_zmx_lens("a.zmx", 2);
         z.stop_front = true;
         z.air = 3.0;
         let c = Combo {
@@ -1415,10 +1409,7 @@ mod tests {
         let mut d = c.clone();
         insert_row(&mut d, &ids, &row).unwrap();
         let p = &d.picks[0];
-        assert_eq!(
-            (p.kind, p.path.as_str(), p.air),
-            (ElemKind::Catalog, "", 3.0)
-        );
+        assert_eq!((p.kind, p.user_file(), p.air), (ElemKind::Catalog, "", 3.0));
         assert!(p.stop_front);
         let b = p.block("x");
         assert_eq!(b["source"], json!({"vendor": "LB", "part": "BCX-50"}));

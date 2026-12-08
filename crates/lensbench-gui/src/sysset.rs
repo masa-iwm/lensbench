@@ -567,15 +567,13 @@ mod tests {
         // 物体・玉 1 の 2 面のあと、玉 2 の前面
         assert_eq!(st, 3, "{v}");
         // ユーザーカタログの項目（群）は前面を絞りにできない
-        let mut u = Pick::new(ElemKind::Catalog);
-        u.path = "x.json".into();
+        let mut u = Pick::new_user_item("x.json", "A");
         u.stop_front = true;
         assert!(!u.is_stop() && u.block("U")["stop"].is_null());
         // .zmx の玉の構成番号
-        let mut z = Pick::new(ElemKind::Zmx);
-        z.path = "a.zmx".into();
+        let mut z = Pick::new_zmx_lens("a.zmx", 1);
         assert!(z.block("Z")["source"]["config"].is_null());
-        z.zmx_mut().config = 2;
+        z.set_zmx_config(2);
         assert_eq!(z.block("Z")["source"]["config"], 2);
         std::fs::remove_dir_all(&dir).ok();
     }

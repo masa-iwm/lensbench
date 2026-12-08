@@ -17,6 +17,9 @@ pub fn holds_block(kind: ElemKind) -> bool {
             | ElemKind::Mirror
             | ElemKind::Lens
             | ElemKind::Plate
+            | ElemKind::Catalog
+            | ElemKind::Zmx
+            | ElemKind::ZmxRange
     )
 }
 
@@ -41,9 +44,17 @@ impl Pick {
                 o.remove("decenter");
                 o.remove("tilt");
             }
-            if matches!(kind, ElemKind::Lens | ElemKind::Plate) {
+            if matches!(
+                kind,
+                ElemKind::Lens | ElemKind::Plate | ElemKind::Catalog | ElemKind::Zmx
+            ) {
                 o.remove("reversed");
                 o.remove("stop");
+            }
+            // .zmx の取り込みの絞り・群は要素の値（stop_front・zmx().zgroups）
+            if kind == ElemKind::ZmxRange {
+                o.remove("stop");
+                o.remove("groups");
             }
         }
         Pick {

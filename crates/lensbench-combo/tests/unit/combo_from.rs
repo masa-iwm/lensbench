@@ -358,9 +358,9 @@ GLSS 2 1 N-BK7 0 0 0 1 1 0 0.0 \"\" 0\nGLSS 2 2 \"\" 0 0 0 1 1 0 0.0 \"\" 0\n",
         let c = Combo::from_zmx(&rel, &gd, &[]).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(c.picks[0].kind, ElemKind::ZmxRange);
         assert!(
-            Path::new(&c.picks[0].path).is_absolute(),
+            Path::new(c.picks[0].source_file()).is_absolute(),
             "{}",
-            c.picks[0].path
+            c.picks[0].source_file()
         );
     }
     std::fs::remove_dir_all(&tmp).ok();

@@ -6,17 +6,11 @@ use std::collections::BTreeMap;
 
 use super::StatePlace;
 
-/// .zmx の玉・取り込みだけが持つ欄（[`Pick::zmx`]）。ファイルの場所は、ユーザーカタログの項目と同じ
-/// [`Pick::path`] に持つ
+/// .zmx の取り込みだけが持つ欄（[`Pick::zmx`]）。ファイル・面の範囲・構成の番号はブロックに持つ
+/// （[`Pick::source_file`]・[`Pick::range`]・[`Pick::zmx_config`]）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ZmxSrc {
-    /// .zmx の玉: 何番目の玉か（1 始まり）
-    pub lens: usize,
-    /// マルチコンフィグの番号（1 始まり）
-    pub config: usize,
-    /// 取り込み: 面 from〜to（0 は既定: 面 1〜像面の手前）
-    pub range: [usize; 2],
     /// 取り込み: 玉モードの群（面 from〜to、名前・役割）
     pub zgroups: Vec<ZGroup>,
     /// 取り込み: 状態ごとのマルチコンフィグの番号（状態の名前 → 番号。無ければ config）
@@ -26,9 +20,6 @@ pub struct ZmxSrc {
 
 impl ZmxSrc {
     pub const DEFAULT: ZmxSrc = ZmxSrc {
-        lens: 1,
-        config: 1,
-        range: [0, 0],
         zgroups: Vec::new(),
         state_config: BTreeMap::new(),
     };

@@ -211,7 +211,9 @@ pub(super) fn held_diameters(
                     lenses
                         .iter()
                         .find(|l| {
-                            l.vendor == p.vendor && l.part == p.part && l.kind != RowKind::Mech
+                            l.vendor == p.part_vendor()
+                                && l.part == p.part_no()
+                                && l.kind != RowKind::Mech
                         })?
                         .diameter
                 }

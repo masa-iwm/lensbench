@@ -94,7 +94,7 @@ fn doc_peek_reads_gui_and_blocks() {
         doc_peek(&serde_json::json!({ "file": f })).unwrap()
     };
     assert_eq!(
-        peek("P8_catalog_two.json")["combo"]["picks"][0]["part"],
+        peek("P8_catalog_two.json")["combo"]["picks"][0]["extra"]["source"]["part"],
         "PCX-100"
     );
     // 組合せで書けない（偏心した群）なら combo は無い
