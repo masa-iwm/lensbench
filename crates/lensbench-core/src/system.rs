@@ -156,6 +156,9 @@ pub struct Prescription {
     /// 玉・群（[`crate::units`]）。剛体の動きは座標系にかける
     #[serde(default)]
     pub units: Vec<crate::units::Unit>,
+    /// 名前で引けるパラメータ（プロジェクトの空気・絞りなどのブロックの id で `L.t`・`FP.semi`）。[`System::param`]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<crate::param::ParamName>,
     /// 機構部品（[`crate::mech`]）。[`System::mech_clip`] なら光線の追跡で穴の外の光線をける。切ならケラレの確認と
     /// 描画だけに使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -516,6 +519,7 @@ impl System {
             macro_notes: Vec::new(),
             import_notes: Vec::new(),
             units: Vec::new(),
+            names: Vec::new(),
             mechanics: Vec::new(),
             finishes: Vec::new(),
             configs: None,

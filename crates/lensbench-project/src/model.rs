@@ -547,6 +547,9 @@ pub enum Block {
         id: String,
         #[serde(default)]
         semi: f64,
+        /// 絞りの面の開口（面の `aperture` と同じ形。省略なら開口なし: 絞りの径は semi だけで、絞りの外へ打った光線は切らない）
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        aperture: Option<SurfAperture>,
         #[serde(flatten)]
         faces: FaceMods,
     },
@@ -1119,8 +1122,29 @@ impl Project {
     }
 
     /// 状態 name の変更を当てたプロジェクト（状態の一覧は残す）。name が光束の名前なら、光束の状態を当て、経路を
-    /// 光束の経路にする
+    /// 光束の経路にする。`状態+光束` なら、状態を当ててから光束の経路・折り返しにする（光束が状態を持つなら誤り）
     pub fn with_state(&self, name: &str) -> lensbench_core::Result<Project> {
+        if self.beam(name).is_none() && !self.states.iter().any(|s| s.name == name) {
+            if let Some((st, bm)) = name.split_once('+') {
+                let (st, bm) = (st.trim(), bm.trim());
+                let b = self.beam(bm).ok_or_else(|| {
+                    Error::Invalid(format!("{name}: no beam {bm} (write STATE+BEAM)"))
+                        .with_code(code::STATE_NOT_FOUND)
+                })?;
+                if let Some(own) = &b.state {
+                    return Err(format!(
+                        "{name}: beam {bm} has its own state {own}, so another state can't be added"
+                    )
+                    .into());
+                }
+                let mut p = self.state_only(st)?;
+                if b.path.is_some() {
+                    p.path = b.path.clone();
+                }
+                p.turn = b.turn.clone();
+                return Ok(p);
+            }
+        }
         if let Some(b) = self.beam(name) {
             let mut p = match &b.state {
                 Some(st) => self

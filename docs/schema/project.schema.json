@@ -930,6 +930,17 @@
         {
           "description": "絞り（空気中のダミー面）",
           "properties": {
+            "aperture": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SurfAperture"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "絞りの面の開口（面の `aperture` と同じ形。省略なら開口なし: 絞りの径は semi だけで、絞りの外へ打った光線は切らない）"
+            },
             "id": {
               "default": "",
               "type": "string"

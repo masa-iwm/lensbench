@@ -442,11 +442,23 @@ fn apply_surface_edit(
             .into());
         }
         // 面の値の名前（SURF_FIELDS）と、それ以外の面のデータの項目（set_surface_data）
-        let (named, data): (Map<String, Value>, Map<String, Value>) = e
+        let (named, mut data): (Map<String, Value>, Map<String, Value>) = e
             .fields
             .clone()
             .into_iter()
             .partition(|(k, _)| lensbench_core::edit::SURF_FIELDS.contains(&k.as_str()));
+        // 開口はプロジェクトの面の `aperture` と同じ形でも書ける（面のデータの `ap` にする）
+        if let Some(a) = data.remove("aperture") {
+            if data.contains_key("ap") {
+                return Err(err("write aperture or ap, not both".into()));
+            }
+            let a: crate::SurfAperture =
+                serde_json::from_value(a).map_err(|x| err(format!("aperture: {x}").into()))?;
+            let semi = e.fields.get("semi").and_then(Value::as_f64).unwrap_or(0.0);
+            let ap = serde_json::to_value(crate::expand::surf_ap(Some(a), semi))
+                .map_err(|x| err(format!("aperture: {x}").into()))?;
+            data.insert("ap".into(), ap);
+        }
         let has_data = !data.is_empty();
         // 折り返した面の厚さ・媒質は往路の面とは別の面（鏡の後ろの厚さ・反射の向こう側の媒質）に入るので、
         // 光束の turn で折り返す玉の厚さ・材料は変えない（形・膜などは通った面に当てる）
@@ -540,4 +552,41 @@ fn apply_surface_edit(
         }
     }
     Ok(())
+}
+
+/// 展開中に覚えた木のブロックのアドレス（[`SurfOrigin::leaf`]）を、面の名前 [`FaceId`] にする
+pub(crate) fn name_faces(
+    map: &mut [crate::SurfOrigin],
+    sf: &[Surface],
+    nodes: &std::collections::HashMap<usize, crate::NodePath>,
+) {
+    // (ブロック, 向き) ごとのたどった範囲の数
+    let mut passes: std::collections::HashMap<(usize, bool), usize> =
+        std::collections::HashMap::new();
+    let mut prev: Option<(usize, bool)> = None;
+    // 範囲の中の面・座標ブレークの数
+    let mut k = [0usize; 2];
+    for (j, o) in map.iter_mut().enumerate() {
+        let leaf = std::mem::take(&mut o.leaf);
+        let Some(node) = nodes.get(&leaf) else {
+            prev = None;
+            continue;
+        };
+        let key = (leaf, o.back);
+        let n = passes.entry(key).or_insert(0);
+        if prev != Some(key) {
+            *n += 1;
+            k = [0, 0];
+        }
+        let cb = sf[j].is_coord_break();
+        o.face = Some(crate::FaceId {
+            node: node.clone(),
+            back: o.back,
+            pass: *n - 1,
+            cb,
+            index: k[cb as usize],
+        });
+        k[cb as usize] += 1;
+        prev = Some(key);
+    }
 }

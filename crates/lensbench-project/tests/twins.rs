@@ -1,0 +1,481 @@
+//! 往復する系（鏡の `back`・光束の `turn`）で同じ面を 2 回以上たどるとき、展開した系の面のパラメータを変えると、
+//! ブロックの面を変えて展開し直した系と同じ光線になる（復路の面が往路の面のピックアップでつながる）
+
+use lensbench_core::param::{Kind, Param};
+use lensbench_core::system::FieldSel;
+use lensbench_core::System;
+use lensbench_project::{expand, Env, ExpandOpts, Expansion, Project};
+use std::path::PathBuf;
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn env() -> Env<'static> {
+    Env {
+        step_files: None,
+        base: root().join("tests/refs"),
+        glass_dirs: vec![root().join("tests/glass")],
+        catalog: None,
+    }
+}
+
+const HEAD: &str = r#""wavelengths": [{"um": 0.5875618}], "glass_catalogs": ["SCHOTT"],
+  "aperture": {"type": "epd", "value": 4}, "object_distance": 100,
+  "fields": {"type": "object_height", "points": [[0, 0], [0.5, 1]]},"#;
+
+/// 玉 L（面 0 は R 40、面 1 は R −60、N-BK7）。place は置き方の欄、edits は L の surface_edits
+fn lens(place: &str, edits: &str) -> String {
+    format!(
+        r#"{{"type": "lens", "id": "L", {place} "surface_edits": {edits}, "source": {{"surfaces": [
+             {{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}}"#
+    )
+}
+
+/// 往復する系の作り方（L の置き方・surface_edits から、プロジェクトの JSON と状態）
+struct Case {
+    name: &'static str,
+    make: fn(&str) -> (String, Option<&'static str>),
+}
+
+const CASES: [Case; 6] = [
+    Case {
+        name: "mirror back through a tilted lens",
+        make: |e| {
+            let l = lens(r#""decenter": [0.2, -0.1], "tilt": [1.5, -0.7, 3],"#, e);
+            (
+                format!(
+                    r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 20}}, {l},
+                      {{"type": "air", "t": 30}}, {{"type": "mirror", "radius": -80, "back": true, "semi": 10}}]}}"#
+                ),
+                None,
+            )
+        },
+    },
+    Case {
+        name: "turn at the back face",
+        make: |e| {
+            let l = lens("", e);
+            (
+                format!(
+                    r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {l},
+                      {{"type": "air", "t": 20}}],
+                      "beams": [{{"name": "g", "turn": {{"block": "L", "surface": 1}}}}]}}"#
+                ),
+                Some("g"),
+            )
+        },
+    },
+    Case {
+        name: "turn at the back face of a decentered lens",
+        make: |e| {
+            let l = lens(r#""decenter": [0.1, 0.2], "tilt": [0.5, 0, 0],"#, e);
+            (
+                format!(
+                    r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {l},
+                      {{"type": "air", "t": 20}}],
+                      "beams": [{{"name": "g", "turn": {{"block": "L", "surface": 1}}}}]}}"#
+                ),
+                Some("g"),
+            )
+        },
+    },
+    Case {
+        name: "turn twice inside the lens",
+        make: |e| {
+            let l = lens("", e);
+            (
+                format!(
+                    r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {l},
+                      {{"type": "air", "t": 20}}],
+                      "beams": [{{"name": "g", "turn": [{{"block": "L", "surface": 1}}, {{"block": "L", "surface": 0}}]}}]}}"#
+                ),
+                Some("g"),
+            )
+        },
+    },
+    Case {
+        name: "turn at a later lens, back through L",
+        make: |e| {
+            let l = lens(r#""decenter": [0.05, 0],"#, e);
+            (
+                format!(
+                    r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {l},
+                      {{"type": "air", "t": 10}},
+                      {{"type": "lens", "id": "B", "source": {{"surfaces": [
+                        {{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 10}}, {{"radius": -80, "semi": 10}}]}}}},
+                      {{"type": "air", "t": 50}}],
+                      "beams": [{{"name": "g", "turn": {{"block": "B", "surface": 1}}}}]}}"#
+                ),
+                Some("g"),
+            )
+        },
+    },
+    Case {
+        name: "turn in a lens of a tilted group",
+        make: |e| {
+            let l = lens("", e);
+            (
+                format!(
+                    r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
+                      {{"type": "group", "id": "G", "decenter": [0.1, -0.05], "tilt": [0.4, -0.3, 2],
+                        "blocks": [{{"type": "air", "t": 2}}, {l}, {{"type": "air", "t": 3}}]}},
+                      {{"type": "air", "t": 20}}],
+                      "beams": [{{"name": "g", "turn": {{"block": "L", "surface": 1}}}}]}}"#
+                ),
+                Some("g"),
+            )
+        },
+    },
+];
+
+fn try_build(c: &Case, edits: &str) -> Result<Expansion, String> {
+    let (txt, state) = (c.make)(edits);
+    let p = Project::from_json(&txt).map_err(|e| e.to_string())?;
+    expand(
+        &p,
+        &env(),
+        &ExpandOpts {
+            state,
+            ..Default::default()
+        },
+    )
+    .map_err(|e| e.to_string())
+}
+
+fn build(c: &Case, edits: &str) -> Expansion {
+    try_build(c, edits).unwrap_or_else(|e| panic!("{}: {e}", c.name))
+}
+
+/// L の面 k を最初にたどる系の面
+fn first(x: &Expansion, k: usize) -> usize {
+    x.map
+        .iter()
+        .position(|o| {
+            o.is_in("L")
+                && o.face
+                    .as_ref()
+                    .is_some_and(|f| !f.cb && !f.back && f.index == k)
+        })
+        .unwrap()
+}
+
+const PX: [f64; 5] = [0.0, 0.7, -0.5, 0.3, 0.0];
+const PY: [f64; 5] = [0.0, 0.2, 0.6, -0.9, -1.0];
+
+/// 全視野の光線（像面の位置・方向・光路長）が 1e-9 でそろう
+fn same_rays(what: &str, a: &System, b: &System) {
+    assert_eq!(a.surfaces.len(), b.surfaces.len(), "{what}");
+    for f in 0..a.fields.len() {
+        let ta = a
+            .try_trace(FieldSel::Index(f), &PX, &PY, None, None, false)
+            .unwrap();
+        let tb = b
+            .try_trace(FieldSel::Index(f), &PX, &PY, None, None, false)
+            .unwrap();
+        for (ra, rb) in ta.rays.iter().zip(&tb.rays) {
+            assert_eq!(ra.status, rb.status, "{what}");
+            let d = (0..3)
+                .map(|i| (ra.p[i] - rb.p[i]).abs().max((ra.k[i] - rb.k[i]).abs()))
+                .fold((ra.opl - rb.opl).abs(), f64::max);
+            assert!(d < 1e-9, "{what}: field {f}: {d:e}");
+        }
+    }
+}
+
+const F0: &str = r#"{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}"#;
+const F1: &str = r#"{"radius": -60, "semi": 8}"#;
+
+/// L の面を書き換えて展開し直した系
+fn rebuilt(c: &Case, face: &str, to: &str) -> System {
+    let (txt, state) = (c.make)("[]");
+    assert_eq!(txt.matches(face).count(), 1);
+    let p = Project::from_json(&txt.replace(face, to)).unwrap();
+    expand(
+        &p,
+        &env(),
+        &ExpandOpts {
+            state,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .system
+}
+
+/// 往路の面のパラメータを変えた系と、L の面を書き換えて展開し直した系が同じ
+#[test]
+fn a_parameter_of_a_face_moves_every_pass_of_it() {
+    // (面, パラメータ, 値, 面の上書き, 上書きできない系で書き換える面, 書き換えた面)
+    let edits: [(usize, &str, f64, &str, &str, &str); 4] = [
+        (
+            0,
+            "c",
+            1.0 / 35.0,
+            r#"{"r": 35}"#,
+            F0,
+            r#"{"radius": 35, "t": 4, "glass": "N-BK7", "semi": 8}"#,
+        ),
+        (
+            1,
+            "c",
+            -1.0 / 50.0,
+            r#"{"r": -50}"#,
+            F1,
+            r#"{"radius": -50, "semi": 8}"#,
+        ),
+        (
+            0,
+            "t",
+            5.0,
+            r#"{"t": 5}"#,
+            F0,
+            r#"{"radius": 40, "t": 5, "glass": "N-BK7", "semi": 8}"#,
+        ),
+        (
+            1,
+            "k",
+            -0.5,
+            r#"{"k": -0.5}"#,
+            F1,
+            r#"{"radius": -60, "conic": -0.5, "semi": 8}"#,
+        ),
+    ];
+    for c in &CASES {
+        let x = build(c, "[]");
+        assert!(!x.system.pickups.is_empty(), "{}", c.name);
+        for (k, kind, v, fields, face, to) in edits {
+            let what = format!("{}: face {k} {kind}", c.name);
+            let j = first(&x, k);
+            let by_param = x
+                .system
+                .with_params(&[(Param::new(j, Kind::parse(kind).unwrap()), v)])
+                .unwrap_or_else(|e| panic!("{what}: {e}"));
+            // 面の上書きは往復のどのたどりにも当たる。上書きできない（折り返す玉の厚さ・偏心した玉で折り返す）ときは玉を書き換える
+            let by_block =
+                match try_build(c, &format!(r#"[{{"surface": {k}, "fields": {fields}}}]"#)) {
+                    Ok(y) => y.system,
+                    Err(e)
+                        if e.contains("turned in by a beam turn")
+                            || e.contains("on the return path") =>
+                    {
+                        rebuilt(c, face, to)
+                    }
+                    Err(e) => panic!("{what}: {e}"),
+                };
+            same_rays(&what, &by_param, &by_block);
+        }
+    }
+    // 屈折率のずれは面の上書きで（光束の turn で折り返す玉の材料は上書きできないので、鏡の back の系）
+    let c = &CASES[0];
+    let x = build(c, "[]");
+    let by_param = x
+        .system
+        .with_params(&[(Param::new(first(&x, 0), Kind::Dn), 0.01)])
+        .unwrap();
+    let by_block = build(c, r#"[{"surface": 0, "fields": {"dn": 0.01}}]"#).system;
+    same_rays("dn", &by_param, &by_block);
+}
+
+/// 面だけの偏心・傾き（往復するブロックの面には surface_edits で書けない）は、往路と復路の面に同じ値を入れた系と同じ
+/// （鏡で座標の x・y は裏返らない）。鏡の back の系で、L の面 0・1 は往路の面 3・4、復路の面 9・8
+#[test]
+fn a_face_decenter_moves_both_passes() {
+    let x = build(&CASES[0], "[]");
+    assert_eq!((first(&x, 0), first(&x, 1)), (3, 4));
+    for (k, back) in [(0, 9), (1, 8)] {
+        assert!(x.map[back].back);
+        for kind in ["dx", "dy", "tx", "ty", "tz"] {
+            let p = |j| Param::new(j, Kind::parse(kind).unwrap());
+            let by_param = x.system.with_params(&[(p(first(&x, k)), 0.05)]).unwrap();
+            let mut by_hand = x.system.clone();
+            by_hand
+                .edit_raw(|rx| {
+                    rx.pickups.clear();
+                    Ok(())
+                })
+                .unwrap();
+            let by_hand = by_hand
+                .with_params(&[(p(first(&x, k)), 0.05), (p(back), 0.05)])
+                .unwrap();
+            same_rays(&format!("face {k} {kind}"), &by_param, &by_hand);
+        }
+    }
+}
+
+fn system(txt: &str) -> System {
+    let p = Project::from_json(txt).unwrap();
+    expand(
+        &p,
+        &env(),
+        &ExpandOpts {
+            state: Some("g"),
+            ..Default::default()
+        },
+    )
+    .unwrap_or_else(|e| panic!("{e}"))
+    .system
+}
+
+/// 群の中の玉の面で折り返す: 玉 1 つの群（群の偏心・傾き・移動）は、同じ置き方の玉を群の外に置いた系と同じ光線
+#[test]
+fn a_lens_in_a_group_is_turned_in() {
+    let src = r#""source": {"surfaces": [
+        {"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]}"#;
+    for (place, turn) in [
+        ("", r#"{"block": "L", "surface": 1}"#),
+        ("", r#"{"block": "L", "surface": 0}"#),
+        (
+            r#""decenter": [0.1, 0.2], "tilt": [0.5, -0.2, 3],"#,
+            r#"{"block": "L", "surface": 1}"#,
+        ),
+    ] {
+        let tail = format!(
+            r#"{{"type": "air", "t": 20}}, {{"type": "lens", "id": "M", "source": {{"surfaces": [
+                {{"radius": 30, "t": 3, "glass": "N-BK7", "semi": 8}}, {{"radius": 0, "semi": 8}}]}}}}],
+              "beams": [{{"name": "g", "turn": {turn}}}]}}"#
+        );
+        let alone = format!(
+            r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
+              {{"type": "lens", "id": "L", {place} {src}}}, {tail}"#
+        );
+        let grouped = format!(
+            r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 7}},
+              {{"type": "group", "id": "G", {place} "shift": 3, "blocks": [{{"type": "lens", "id": "L", {src}}}]}}, {tail}"#
+        );
+        let (a, g) = (system(&alone), system(&grouped));
+        // 群の置き方は座標ブレークの形が違うだけ（面の数は違ってよい）
+        for f in 0..a.fields.len() {
+            let ta = a
+                .try_trace(FieldSel::Index(f), &PX, &PY, None, None, false)
+                .unwrap();
+            let tg = g
+                .try_trace(FieldSel::Index(f), &PX, &PY, None, None, false)
+                .unwrap();
+            for (ra, rg) in ta.rays.iter().zip(&tg.rays) {
+                assert_eq!(ra.status, rg.status, "{place} {turn}");
+                let d = (0..3)
+                    .map(|i| (ra.p[i] - rg.p[i]).abs().max((ra.k[i] - rg.k[i]).abs()))
+                    .fold((ra.opl - rg.opl).abs(), f64::max);
+                assert!(d < 1e-9, "{place} {turn}: field {f}: {d:e}");
+            }
+        }
+    }
+}
+
+/// 空気・絞りのブロックの id でパラメータを引ける（`A.t`・`S.semi`）。往復でまた通る空気・絞りの面も同じだけ変わる
+#[test]
+fn air_and_stop_blocks_are_parameters_by_id() {
+    let make = |gap: f64| {
+        let txt = format!(
+            r#"{{ {HEAD} "blocks": [{{"type": "stop", "id": "S", "semi": 2}}, {{"type": "air", "t": 20}},
+              {{"type": "lens", "id": "L", "decenter": [0.2, -0.1], "tilt": [1.5, -0.7, 3], "source": {{"surfaces": [
+                {{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}},
+              {{"type": "air", "id": "A", "t": {gap}}}, {{"type": "mirror", "radius": -80, "back": true, "semi": 10}}]}}"#
+        );
+        expand(
+            &Project::from_json(&txt).unwrap(),
+            &env(),
+            &ExpandOpts::default(),
+        )
+        .unwrap()
+        .system
+    };
+    let s = make(30.0);
+    let a = s.param("A.t").unwrap();
+    assert_eq!(s.param_name(a), "A.t");
+    let v = s.get_param(a).unwrap();
+    // 空気は傾けた玉の戻りの座標ブレークの後（厚さは座標ブレークの戻りの分を含む）
+    same_rays("A.t", &s.with_params(&[(a, v + 2.0)]).unwrap(), &make(32.0));
+    let st = s.param("S.semi").unwrap();
+    let q = s.with_params(&[(st, 1.5)]).unwrap();
+    let semis: Vec<usize> = (0..s.surfaces.len())
+        .filter(|&j| q.surfaces[j].semi != s.surfaces[j].semi)
+        .collect();
+    assert_eq!(semis.len(), 2, "{semis:?}");
+    assert!(semis.iter().all(|&j| q.surfaces[j].semi == 1.5));
+    // 玉の id は今まで通り玉のパラメータ
+    assert!(s.param("L.dx").is_ok());
+}
+
+/// 鏡のブロックの id: 形は `id.c`・`id.r`・`id.k`（鏡の面）、動きは玉・群のパラメータ `id.dx`・`id.tx` など（鏡の面だけの
+/// 偏心・傾きと同じ光線）
+#[test]
+fn a_mirror_block_is_a_parameter_by_id() {
+    let make = |r: f64| {
+        let txt = format!(
+            r#"{{ {HEAD} "blocks": [{{"type": "stop", "id": "S", "semi": 2}}, {{"type": "air", "t": 20}},
+              {{"type": "lens", "id": "L", "source": {{"surfaces": [
+                {{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}},
+              {{"type": "air", "id": "A", "t": 30}}, {{"type": "mirror", "id": "M", "radius": {r}, "back": true, "semi": 10}}]}}"#
+        );
+        expand(
+            &Project::from_json(&txt).unwrap(),
+            &env(),
+            &ExpandOpts::default(),
+        )
+        .unwrap()
+        .system
+    };
+    let s = make(-80.0);
+    let r = s.param("M.r").unwrap();
+    assert_eq!(s.param_name(r), "M.r");
+    same_rays("M.r", &s.with_params(&[(r, -90.0)]).unwrap(), &make(-90.0));
+    let c = s.param("M.c").unwrap();
+    same_rays(
+        "M.c",
+        &s.with_params(&[(c, -1.0 / 70.0)]).unwrap(),
+        &make(-70.0),
+    );
+    assert!(s.param("M.k").is_ok());
+    let m = (0..s.surfaces.len())
+        .find(|&j| s.surfaces[j].is_mirror())
+        .unwrap();
+    for (k, d) in [("dx", 0.3), ("dy", 0.2), ("tx", 1.0), ("ty", 0.5)] {
+        let p = s.param(&format!("M.{k}")).unwrap();
+        let q = s.param(&format!("{m}.{k}")).unwrap();
+        same_rays(
+            k,
+            &s.with_params(&[(p, d)]).unwrap(),
+            &s.with_params(&[(q, d)]).unwrap(),
+        );
+    }
+}
+
+/// BS の分岐の中の往路を戻る鏡も、id で形（`id.c`）と動き（`id.tx`）を引ける
+#[test]
+fn a_mirror_in_a_bs_arm_is_a_parameter_by_id() {
+    let make = |r: f64| {
+        let txt = std::fs::read_to_string(root().join("tests/splitter/mich_RT.json")).unwrap();
+        let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
+        v["blocks"][2]["t"] = serde_json::json!([
+            {"type": "air", "id": "G", "t": 10},
+            {"type": "mirror", "id": "M", "radius": r, "back": true, "semi": 12}
+        ]);
+        let o = ExpandOpts {
+            path: Some("TT"),
+            ..Default::default()
+        };
+        expand(&Project::from_json(&v.to_string()).unwrap(), &env(), &o)
+            .unwrap()
+            .system
+    };
+    let s = make(-200.0);
+    let c = s.param("M.c").unwrap();
+    same_rays(
+        "M.c",
+        &s.with_params(&[(c, -1.0 / 150.0)]).unwrap(),
+        &make(-150.0),
+    );
+    assert!(s.param("G.t").is_ok());
+    let m = (0..s.surfaces.len())
+        .find(|&j| s.surfaces[j].is_mirror())
+        .unwrap();
+    let p = s.param("M.tx").unwrap();
+    let q = s.param(&format!("{m}.tx")).unwrap();
+    same_rays(
+        "M.tx",
+        &s.with_params(&[(p, 0.4)]).unwrap(),
+        &s.with_params(&[(q, 0.4)]).unwrap(),
+    );
+}

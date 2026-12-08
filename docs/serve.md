@@ -162,7 +162,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 #### `save_project`
 
 - params: `path`
-- result: 読み込んだプロジェクト（.json）に、読み込んだ後の面の変更（`set` の面の値 `3.t`・`3.c`・`3.radius`・`3.thickness` など。非球面係数 `3.a4`・Zernike・偏心などの面のパラメータは、変わった面のデータの項目、`edit` の `set_surface`・`set_surface_data`・`set_material`・`set_stop`・`add_solve`・`add_macro_solve`・`add_pickup`・`remove_solve`・`remove_macro_solve`・`remove_pickup`）を、面を足したブロックの `surface_edits`・`surface_ops` として書き足して書く。面はどのブロックの何番目の面かで戻す。書き戻せない変更（面を入れる・消す `edit` とその後の変更、座標ブレーク・復路の面、ブロックの最後の面の厚み（後ろの空気のブロックで変える）、往復するブロックの最後の面の材料（同じ）、ピックアップの元・ソルブの参照が id の無いブロックの面、玉・群・系の設定、`set` の面でないパラメータ、書き足すと今の状態・経路でプロジェクトが展開できなくなる上書き（往復するブロックの面の前後の偏心、鏡の面の dn など））は書かずに `notes`。書いたプロジェクトは必ず読める。往復するブロックの面の値は復路の面にも当たる（編集した系では往路の面だけ）ので `notes` で知らせる。`written`・`notes`
+- result: 読み込んだプロジェクト（.json）に、読み込んだ後の面の変更（`set` の面の値 `3.t`・`3.c`・`3.radius`・`3.thickness` など。非球面係数 `3.a4`・Zernike・偏心などの面のパラメータは、変わった面のデータの項目、`edit` の `set_surface`・`set_surface_data`・`set_material`・`set_stop`・`add_solve`・`add_macro_solve`・`add_pickup`・`remove_solve`・`remove_macro_solve`・`remove_pickup`）を、面を足したブロックの `surface_edits`・`surface_ops` として書き足して書く。面はどのブロックの何番目の面かで戻す。書き戻せない変更（面を入れる・消す `edit` とその後の変更、座標ブレーク・復路の面、ブロックの最後の面の厚み（後ろの空気のブロックで変える）、往復するブロックの最後の面の材料（同じ）、ピックアップの元・ソルブの参照が id の無いブロックの面、玉・群・系の設定、`set` の面でないパラメータ、書き足すと今の状態・経路でプロジェクトが展開できなくなる上書き（往復するブロックの面の前後の偏心、鏡の面の dn など））は書かずに `notes`。書いたプロジェクトは必ず読める。往復するブロックの面の値は復路の面にも当たる（編集した系でも、復路の面は往路の面のピックアップなので同じ）。`written`・`notes`
 
 #### `write_back`
 

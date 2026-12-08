@@ -1608,3 +1608,47 @@ fn a_macro_solve_uses_the_project_macros() {
     )
     .is_err());
 }
+
+/// 絞りのブロックの開口（面の `aperture` と同じ形）は絞りの面と、往復で戻る絞りの面の開口。面の上書きでも同じ形で書ける
+#[test]
+fn a_stop_block_takes_an_aperture() {
+    use lensbench_core::surface::Aperture;
+    let s = project(
+        r#"[{"type": "stop", "semi": 4, "aperture": {"type": "circular", "max": 4}}, {"type": "air", "t": 10},
+            {"type": "mirror", "back": true, "semi": 10}]"#,
+    );
+    let circ = |a: &Aperture| matches!(a, Aperture::Circular { max, .. } if *max == 4.0);
+    let n = s.surfaces.iter().filter(|d| circ(&d.ap)).count();
+    assert_eq!(
+        n,
+        2,
+        "{:?}",
+        s.surfaces.iter().map(|d| &d.ap).collect::<Vec<_>>()
+    );
+    let s = project(
+        r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 10},
+            {"type": "lens", "id": "L", "surface_edits": [{"surface": 0, "fields": {"aperture": {"type": "rect", "hx": 2, "hy": 1}}}],
+             "source": {"surfaces": [{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]}},
+            {"type": "air", "t": 20}]"#,
+    );
+    assert!(s
+        .surfaces
+        .iter()
+        .any(|d| matches!(d.ap, Aperture::Rect { hx, hy, .. } if hx == 2.0 && hy == 1.0)));
+}
+
+/// 媒質の間隔の後の玉が座標ブレークで始まっても、往路・復路の媒質は座標ブレークの前の面に入る
+#[test]
+fn a_medium_gap_before_a_coordinate_break() {
+    let s = project(
+        r#"[{"type": "stop", "semi": 3}, {"type": "air", "t": 0.5, "medium": "1.5"},
+            {"type": "lens", "id": "F", "source": {"surfaces": [{"coordbrk": [0, 0, 0, 0, 45]},
+               {"jones": [0.70710678, -0.70710678, 0, 0, 0, 0, 0.70710678, 0.70710678], "glass": "1.5", "semi": 6},
+               {"coordbrk": [0, 0, 0, 0, -45]}, {"semi": 6}]}},
+            {"type": "air", "t": 10}, {"type": "mirror", "back": true, "semi": 10}]"#,
+    );
+    assert!(s
+        .surfaces
+        .iter()
+        .all(|d| !d.is_coord_break() || d.mat == lensbench_core::surface::Material::Inherit));
+}

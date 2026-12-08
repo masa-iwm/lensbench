@@ -116,7 +116,17 @@ fn finish(
         ..Default::default()
     };
     let same = |q: &lensbench_project::Project, s: &System| -> Option<()> {
-        let t = lensbench_project::expand(q, &env, &opts).ok()?.system;
+        let x = lensbench_project::expand(q, &env, &opts).ok()?;
+        // 戻る道の面を往路の面へつなぐピックアップは展開が付ける（元の系に無ければ比べない）
+        let mut t = x.system;
+        if x.linked.iter().any(|p| !s.pickups.contains(p)) {
+            t.edit_raw(|rx| {
+                rx.pickups
+                    .retain(|p| !x.linked.contains(p) || s.pickups.contains(p));
+                Ok(())
+            })
+            .ok()?;
+        }
         // 往路を戻る鏡にまとめた戻りの面の名前（コメント）は展開が付ける（.zmx の名前は比べない）
         let mut s = s.clone();
         if !loose.is_empty() {

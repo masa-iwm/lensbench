@@ -167,11 +167,15 @@ fn after_a_tilted_return_mirror() {
         warn.iter().all(|w| w.text.contains("outside the range")),
         "{warn:?}"
     );
-    assert_eq!(s.pickups.len(), 3, "{:?}", s.pickups);
+    // 絞り（面 1）を鏡で戻る面は、展開が往路の絞りへつなぐ
+    let own: Vec<_> = s.pickups.iter().filter(|q| q.src != 1).collect();
+    assert_eq!(own.len(), 3, "{:?}", s.pickups);
     use lensbench_core::param::Kind;
     use lensbench_core::surface::SurfType;
     for q in &s.pickups {
         assert!(q.holds(&s));
+    }
+    for q in own {
         // 座標ブレーク 6 ← 3 と、厚さ 5 ← 4（玉の後ろの面 ← 玉の前の面）
         match q.what {
             Kind::Parm(_) => {

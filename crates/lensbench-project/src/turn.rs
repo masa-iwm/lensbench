@@ -73,6 +73,8 @@ pub(crate) struct TurnState {
     pub(crate) turned: Vec<(usize, Material)>,
     /// 戻る道で玉の前へ出た: 玉のブロックを覚えた後で前のブロックを戻る
     pub(crate) pending: bool,
+    /// 戻る道で群の前へ出た: 群の置き方を戻してから群の前のブロックを戻る（群のブロックの展開で）
+    pub(crate) exit: bool,
 }
 
 /// 光束の `turn` で折り返しながらたどったブロック id の玉の面: (系の面, 玉の面の番号)
@@ -178,7 +180,13 @@ impl Ctx<'_, '_> {
             if !out {
                 continue;
             }
-            // 往路で玉を抜けた: 並びの続きを往路でたどり、経路を終える
+            // 往路で玉を抜けた: 並びの続きを往路でたどり、経路を終える（群の中なら群の後へ出られない）
+            if levels.is_none() && matches!(self.split.levels.last(), Some(Level::Other)) {
+                return Err(
+                    "turn: going out again from a lens in a group (put the turns outside the group, or turn once in it)"
+                        .into(),
+                );
+            }
             let saved = levels.map(|l| std::mem::replace(&mut self.split.levels, l.to_vec()));
             let mut r = Ok(());
             for (i, y) in seq.iter().enumerate().skip(j + 1) {
@@ -250,6 +258,13 @@ impl Ctx<'_, '_> {
     }
 
     /// 玉の面を足し、玉の面の番号を覚える（back なら戻る道）
+    /// 最後に足した面の、玉の面の番号（[`SurfOrigin::lens_face`]）
+    fn lens_face(&mut self, j: usize) {
+        if let Some(o) = self.map.last_mut() {
+            o.lens_face = Some(j);
+        }
+    }
+
     fn push_part(&mut self, s: Surface, j: usize, n: usize, back: bool, mirror: bool) {
         if mirror {
             self.push_mirror(s);
@@ -275,8 +290,15 @@ impl Ctx<'_, '_> {
         k: usize,
     ) -> lensbench_core::Result<bool> {
         let n = e.surfaces.len();
-        if self.split.levels.iter().any(|l| matches!(l, Level::Other)) {
-            return Err("turn: a lens in a group can't be turned in (put the turn on a lens outside groups)".into());
+        // 群の中の BS の腕は、戻る道で群の前へ出られない
+        if self
+            .split
+            .levels
+            .iter()
+            .skip_while(|l| !matches!(l, Level::Other))
+            .any(|l| matches!(l, Level::Branch { .. }))
+        {
+            return Err("turn: a lens in a BS branch inside a group can't be turned in".into());
         }
         if k >= n {
             return Err(format!("turn: surface {k} ({n} surfaces in the block)").into());
@@ -391,8 +413,9 @@ impl Ctx<'_, '_> {
         let [tx, ty, tz] = place.tilt;
         self.push(crate::cb([dx, dy, tx, ty, tz], 0, 0.0));
         self.mark_placed();
-        for s in &e.surfaces[..k] {
+        for (j, s) in e.surfaces[..k].iter().enumerate() {
             self.push(s.clone());
+            self.lens_face(j);
         }
         let mut g = e.surfaces[k].clone();
         let after = std::mem::replace(&mut g.mat, Material::Mirror);
@@ -405,6 +428,7 @@ impl Ctx<'_, '_> {
         g.t = 0.0;
         g.after = After::None;
         self.push_mirror(g);
+        self.lens_face(k);
         self.turn.turned.push((self.sf.len() - 1, after));
         self.turn.seen = 0;
         // 玉の中を面 k−1 … 0 と戻る。最後に戻る面の後ろは玉の外の媒質
@@ -423,9 +447,14 @@ impl Ctx<'_, '_> {
             if e.n.len() == n {
                 part.n[k - 1] = e.n[n - 1].clone();
             }
-            for mut s in elements::reverse_folded(&part)?.surfaces {
+            for (i, mut s) in elements::reverse_folded(&part)?
+                .surfaces
+                .into_iter()
+                .enumerate()
+            {
                 s.stop = false;
                 self.push(s);
+                self.lens_face(k - 1 - i);
             }
         }
         if let Some(s) = self.sf.last_mut() {
@@ -447,7 +476,14 @@ impl Ctx<'_, '_> {
     ) -> lensbench_core::Result<()> {
         self.turn.pending = false;
         self.split.loose = false;
-        self.go_back(siblings, idx)?;
+        if matches!(self.split.levels.last(), Some(Level::Other)) {
+            // 群の中: 群の中の前のブロックを戻り、群の前へ出たら群のブロックの展開が続きを戻る
+            self.split.stopped = false;
+            self.back_seq(siblings, idx, None)?;
+            self.turn.exit = !self.split.stopped;
+        } else {
+            self.go_back(siblings, idx)?;
+        }
         if self.split.loose {
             return Err("turn: the return path leaves a BS without branches (write the arms as the BS branches t, r and d)".into());
         }

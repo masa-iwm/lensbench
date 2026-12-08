@@ -173,6 +173,9 @@ pub struct Prescription {
     /// 玉・群
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub units: Vec<Unit>,
+    /// 名前で引けるパラメータ（プロジェクトの空気・絞りなどのブロックの id で `L.t`・`FP.semi`）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<lensbench_core::param::ParamName>,
     /// 機構部品
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mechanics: Vec<MechPart>,

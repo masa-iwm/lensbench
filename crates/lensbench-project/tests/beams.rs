@@ -395,25 +395,6 @@ fn turn_errors() {
         let e = turned(turn, "").map(|_| ()).unwrap_err();
         assert!(e.contains(want), "{turn}: {e}");
     }
-    let txt = format!(
-        r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "group", "blocks": [{{"type": "air", "t": 10}},
-          {{"type": "lens", "id": "L", "source": {{"surfaces": [{{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}},
-          {{"radius": -60, "semi": 8}}]}}}}]}}, {{"type": "air", "t": 20}}],
-          "beams": [{{"name": "g", "turn": {{"block": "L", "surface": 0}}}}]}}"#
-    );
-    let p = Project::from_json(&txt).unwrap();
-    let e = expand(
-        &p,
-        &env(),
-        &ExpandOpts {
-            state: Some("g"),
-            ..Default::default()
-        },
-    )
-    .map(|_| ())
-    .unwrap_err()
-    .to_string();
-    assert!(e.contains("turn: a lens in a group"), "{e}");
 }
 
 /// BS の腕の玉で turn すると、戻りは BS で経路の文字の口へ出る。同じ所の平面鏡で戻る系と光線の道が同じ
@@ -432,6 +413,12 @@ fn turn_returns_through_a_bs() {
         serde_json::json!([{"name": "g", "path": "TT", "turn": {"block": "W", "surface": 0}}]);
     let p = Project::from_json(&v.to_string()).unwrap();
     let s = sys(&p, Some("g"), None);
+    // 光束の状態の経路の一覧は、折り返す玉を通る経路だけ（ほかの腕の経路で止まらない）
+    let ps = lensbench_project::paths(&p.with_state("g").unwrap(), &env()).unwrap();
+    assert!(
+        !ps.is_empty() && ps.iter().all(|q| q.starts_with('T')),
+        "{ps:?}"
+    );
     v["blocks"][2]["t"] = serde_json::json!([
         {"type": "air", "t": 10},
         {"type": "mirror", "back": true, "semi": 12}
@@ -569,4 +556,41 @@ fn media_return() {
             assert!((a.opl - b.opl).abs() < 1e-9, "{} {}", a.opl, b.opl);
         }
     }
+}
+
+/// 状態と光束を別々に選ぶ（`状態+光束`）: 状態を当ててから光束の経路・折り返し。光束の名前とブロックの id の重なりは誤り
+#[test]
+fn a_state_and_a_beam_together() {
+    let txt = format!(
+        r#"{{ {HEAD} "blocks": [{{"type": "stop", "id": "ST", "semi": 2}}, {{"type": "air", "t": 10}},
+          {{"type": "lens", "id": "L", "source": {{"surfaces": [
+             {{"radius": 40, "t": 4, "glass": "N-BK7", "semi": 8}}, {{"radius": -60, "semi": 8}}]}}}},
+          {{"type": "air", "t": 20}}],
+          "states": [{{"name": "small", "set": {{"ST": {{"semi": 1}}}}}}],
+          "beams": [{{"name": "g", "turn": {{"block": "L", "surface": 1}}}}]}}"#
+    );
+    let p = Project::from_json(&txt).unwrap();
+    let both = sys(&p, Some("small+g"), None);
+    let beam = sys(&p, Some("g"), None);
+    assert_eq!(both.surfaces.len(), beam.surfaces.len());
+    assert_eq!(both.surfaces[1].semi, 1.0);
+    assert_eq!(beam.surfaces[1].semi, 2.0);
+    let e = expand(
+        &p,
+        &env(),
+        &ExpandOpts {
+            state: Some("small+h"),
+            ..Default::default()
+        },
+    )
+    .map(|_| ())
+    .unwrap_err()
+    .to_string();
+    assert!(e.contains("no beam h"), "{e}");
+    let e = Project::from_json(&txt.replace(r#""name": "g""#, r#""name": "L""#))
+        .and_then(|p| p.check_beams().map(|_| p))
+        .map(|_| ())
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("a block has the same id"), "{e}");
 }

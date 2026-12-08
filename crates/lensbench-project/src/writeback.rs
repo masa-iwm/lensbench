@@ -39,7 +39,7 @@ fn node_mut<'p>(blocks: &'p mut [Block], path: &NodePath) -> Option<&'p mut Bloc
     Some(cur)
 }
 
-fn node<'p>(blocks: &'p [Block], path: &NodePath) -> Option<&'p Block> {
+pub(crate) fn node<'p>(blocks: &'p [Block], path: &NodePath) -> Option<&'p Block> {
     let (first, rest) = path.0.split_first()?;
     let mut cur = match *first {
         NodeStep::Block(i) => blocks.get(i)?,

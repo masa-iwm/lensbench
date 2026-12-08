@@ -246,7 +246,15 @@ pub fn same_system(a: &System, b: &System) -> lensbench_core::Result<()> {
 fn comparable(s: &System) -> lensbench_core::Result<Value> {
     let mut v = sysfile::internal_value(s)?;
     let m = v.as_object_mut().ok_or("system is not an object")?;
-    for k in ["name", "import_notes", "glasses", "units", "configs"] {
+    // パラメータの別名（ブロックの id）は値を変えないので比べない
+    for k in [
+        "name",
+        "import_notes",
+        "glasses",
+        "units",
+        "configs",
+        "names",
+    ] {
         m.remove(k);
     }
     // 物体面・像面の半直径は描画にだけ使うので、そのピックアップも見ない

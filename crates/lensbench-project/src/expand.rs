@@ -276,6 +276,8 @@ pub struct Expansion {
     pub gaps: Vec<Gap>,
     /// 系の面ごとの出どころ（`system.surfaces` と同じ長さ。物体面・像面は既定値）
     pub map: Vec<SurfOrigin>,
+    /// 往復でたどった同じ面を最初のたどりへつないだピックアップ（`system.pickups` の中の、展開が足したもの）
+    pub linked: Vec<lensbench_core::pickup::Pickup>,
 }
 
 /// 展開した系の面 1 つの出どころ（[`Expansion::map`]）
@@ -304,6 +306,8 @@ pub struct SurfOrigin {
     /// 光束の `turn` で折り返しながらたどった玉の面なら、玉の面の番号（座標ブレークを除いて 0 から）と玉の面の数。
     /// 範囲が玉の途中から始まる・終わるので、ブロックの面はこの番号で引く
     pub(crate) part: Option<(usize, usize)>,
+    /// 偏心・傾きのある玉の面で 1 回だけ折り返したときの、玉の面の番号（往復の同じ面をつなぐ、[`crate::twins`]）
+    pub(crate) lens_face: Option<usize>,
 }
 
 /// プロジェクトのブロックの木の中の位置（上から順の段）
@@ -365,38 +369,6 @@ pub(crate) fn node_paths(blocks: &[Block]) -> HashMap<usize, NodePath> {
     let mut out = HashMap::new();
     walk(blocks, &mut Vec::new(), None, &mut out);
     out
-}
-
-/// 展開中に覚えた木のブロックのアドレス（[`SurfOrigin::leaf`]）を、面の名前 [`FaceId`] にする
-fn name_faces(map: &mut [SurfOrigin], sf: &[Surface], nodes: &HashMap<usize, NodePath>) {
-    // (ブロック, 向き) ごとのたどった範囲の数
-    let mut passes: HashMap<(usize, bool), usize> = HashMap::new();
-    let mut prev: Option<(usize, bool)> = None;
-    // 範囲の中の面・座標ブレークの数
-    let mut k = [0usize; 2];
-    for (j, o) in map.iter_mut().enumerate() {
-        let leaf = std::mem::take(&mut o.leaf);
-        let Some(node) = nodes.get(&leaf) else {
-            prev = None;
-            continue;
-        };
-        let key = (leaf, o.back);
-        let n = passes.entry(key).or_insert(0);
-        if prev != Some(key) {
-            *n += 1;
-            k = [0, 0];
-        }
-        let cb = sf[j].is_coord_break();
-        o.face = Some(FaceId {
-            node: node.clone(),
-            back: o.back,
-            pass: *n - 1,
-            cb,
-            index: k[cb as usize],
-        });
-        k[cb as usize] += 1;
-        prev = Some(key);
-    }
 }
 
 impl Expansion {
@@ -543,7 +515,7 @@ pub(crate) fn splitter_ids<'x>(v: &'x [Block], out: &mut Vec<&'x str>) {
 pub(crate) enum Walk {
     /// 経路の文字が足りない（経路を探すときだけ）
     Need,
-    /// 経路を探すとき: 輪の周回が多すぎる（[`crate::splitter::RING_TRIPS`]、一覧に入れない）
+    /// 経路を探すとき: 輪の周回が多すぎる（[`crate::splitter::RING_TRIPS`]）か、光束の折り返しを通らない（一覧に入れない）
     Over,
     /// 経路を探すとき: ブロックを終わりまでたどれた（系は組まない）
     Walked,
@@ -670,6 +642,10 @@ pub(crate) fn expand_body(
         }
     }
     if let Some(e) = c.turn.left_over() {
+        // 経路を探すとき、光束の折り返しが 1 つも無い経路（折り返す玉が BS のほかの腕）は光束の経路でない
+        if search && c.turn.turned.is_empty() {
+            return Ok(Walk::Over);
+        }
         return Err(e.into());
     }
     if c.split.pos < c.split.path.len() {
@@ -740,7 +716,7 @@ pub(crate) fn expand_body(
             crate::sysfile_v2::read::surface(r).map_err(|e| format!("image: {e}"))?
         }
     });
-    name_faces(&mut map, &sf, &c.nodes);
+    crate::faces::name_faces(&mut map, &sf, &c.nodes);
     // 面の後の媒質が決まるか（屈折率は系を作るときに解く。GRIN の面の材料名は分布の名前でガラスではない）
     let envr = p.environment;
     // 名前@カタログ のガラス（同じ名前の別のガラスと分けた名前）は、そのカタログから引く
@@ -980,6 +956,9 @@ pub(crate) fn expand_body(
     })?;
     apply_surface_edits(&mut s, &sites, &map)?;
     let (w, stopped) = apply_surface_ops(&mut s, &sites, &map)?;
+    // 往復でたどった同じ面を、最初のたどりの面のピックアップに（面の上書き・操作で置いたピックアップは残す）
+    let mut linked = crate::twins::link(&mut s, &map, &p.blocks)?;
+    linked.extend(crate::twins::name_blocks(&mut s, &map, &p.blocks, &c.gaps)?);
     if c.nstop == 0 && !stopped {
         // 仮の絞りのまま（set_stop のブロックが無い）にはしない
         return Err("0 stops (no set_stop block in surface_ops; exactly one is needed)".into());
@@ -1039,6 +1018,7 @@ pub(crate) fn expand_body(
         notes: warn,
         gaps: c.gaps,
         map,
+        linked,
     })))
 }
 

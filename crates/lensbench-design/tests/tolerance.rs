@@ -367,7 +367,7 @@ fn double_pass_lens_errors_on_both_passes() {
     // 偏心・傾きは往復の範囲を持つブロックの動き
     let u = m.tols.iter().find(|t| t.label == "L2 decenter x").unwrap();
     assert_eq!(s.param_name(u.params[0]), "L2.dx");
-    // 結果の JSON: 厚さの公差は戻りの面に -1
+    // 結果の JSON: 戻りの面は展開が往きの面のピックアップにつなぐので、公差は往きの面だけ（倍率なし）
     let r = lensbench_design::montecarlo::run(&lensbench_design::montecarlo::McSpec {
         trials: 2,
         ..m.clone()
@@ -380,7 +380,8 @@ fn double_pass_lens_errors_on_both_passes() {
         .iter()
         .find(|t| t["label"] == "L2 thickness 1")
         .unwrap();
-    assert_eq!(th["scale"], json!([1.0, -1.0]));
+    assert_eq!(th["params"].as_array().map(Vec::len), Some(1), "{th}");
+    assert!(th["scale"].is_null(), "{th}");
 }
 
 /// くさびの面は玉のもとの向きの後ろ（wedge_face "front" なら前）。裏返して置いた玉・往復する玉でも同じ面
@@ -408,33 +409,39 @@ fn wedge_face_follows_lens_orientation() {
             .unwrap();
         let r = reversed_lenses(&p);
         assert_eq!(r.contains("L2"), rev);
-        // 往きと戻りの面がすべて平面（front なら曲面）
+        // くさびの面が平面（front なら曲面）
         let flat = |v: serde_json::Value, r: &HashSet<String>| -> Vec<bool> {
             let m = spec_from_json_with(&v, vec![s.clone()], &HashMap::new(), r).unwrap();
             let t = m.tols.iter().find(|t| t.label == "L2 wedge x").unwrap();
-            assert_eq!(t.params.len(), 2, "往きと戻り");
+            // 戻りの面は往きの面のピックアップ（展開がつなぐ）なので、公差は往きの面だけ
+            assert_eq!(t.params.len(), 1, "往き");
+            let j = t.params[0].index();
+            assert!(s
+                .pickups
+                .iter()
+                .any(|q| q.src == j && q.what == Kind::Before(2)));
             t.params
                 .iter()
                 .map(|q| s.surfaces[q.index()].c == 0.0)
                 .collect()
         };
-        assert_eq!(flat(json!({}), &r), [true, true], "rev {rev}");
-        assert_eq!(flat(json!({"wedge_face": "back"}), &r), [true, true]);
-        assert_eq!(flat(json!({"wedge_face": "front"}), &r), [false, false]);
+        assert_eq!(flat(json!({}), &r), [true], "rev {rev}");
+        assert_eq!(flat(json!({"wedge_face": "back"}), &r), [true]);
+        assert_eq!(flat(json!({"wedge_face": "front"}), &r), [false]);
         // 玉ごとの上書き（組の名前で上書きしても全体の wedge_face は残る）
         assert_eq!(
             flat(json!({"lenses": {"L2": {"wedge_face": "front"}}}), &r),
-            [false, false]
+            [false]
         );
         assert_eq!(
             flat(
                 json!({"wedge_face": "front", "lenses": {"L2": "precision"}}),
                 &r
             ),
-            [false, false]
+            [false]
         );
         // 系の玉・群に裏返しの印があるので、名前を渡さなくても同じ
-        assert_eq!(flat(json!({}), &HashSet::new()), [true, true]);
+        assert_eq!(flat(json!({}), &HashSet::new()), [true]);
         // 印の無い系（Python で作った系など）: 名前で渡せば同じ、渡さなければ系の中の面の順の最後の面
         let mut s1 = s.clone();
         s1.edit_raw(|rx| {
@@ -450,8 +457,8 @@ fn wedge_face_follows_lens_orientation() {
                 .map(|q| s1.surfaces[q.index()].c == 0.0)
                 .collect()
         };
-        assert_eq!(flat1(&r), [true, true]);
-        assert_eq!(flat1(&HashSet::new()), [!rev, !rev]);
+        assert_eq!(flat1(&r), [true]);
+        assert_eq!(flat1(&HashSet::new()), [!rev]);
         // id の無い裏返した玉（lens2 …）も同じ
         let src2 = src.replace(r#""id": "L2", "#, "");
         let p2 = Project::from_json(&src2).unwrap();

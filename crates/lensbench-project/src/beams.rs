@@ -71,6 +71,18 @@ impl Project {
             if self.states.iter().any(|s| s.name == *name) {
                 return Err(format!("beam {name}: a state has the same name").into());
             }
+            if name.contains('+') {
+                return Err(format!(
+                    "beam {name}: + can't be in the name (it joins a state and a beam, STATE+BEAM)"
+                )
+                .into());
+            }
+            if has_id(&self.blocks, name) {
+                return Err(format!(
+                    "beam {name}: a block has the same id (parameters such as {name}.dx would mix up)"
+                )
+                .into());
+            }
             if let Some(st) = &b.state {
                 if !self.states.iter().any(|s| s.name == *st) {
                     return Err(Error::Invalid(format!("beam {name}: no state {st}"))
@@ -272,4 +284,18 @@ pub(crate) enum TurnsSchema {
     One(crate::edit_spec::BlockFace),
     Many(Vec<crate::edit_spec::BlockFace>),
     None(()),
+}
+
+/// 木の中に id のブロックがあるか
+fn has_id(v: &[crate::Block], id: &str) -> bool {
+    v.iter().any(|b| {
+        crate::model::block_id(b) == id
+            || match b {
+                crate::Block::Group { blocks, .. } => has_id(blocks, id),
+                crate::Block::Splitter { spec, .. } => [&spec.t, &spec.r, &spec.d]
+                    .into_iter()
+                    .any(|l| has_id(l, id)),
+                _ => false,
+            }
+    })
 }

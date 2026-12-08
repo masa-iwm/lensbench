@@ -113,6 +113,7 @@ pub(crate) fn system(
     s.macros = p.macros;
     s.macro_parms = p.macro_parms;
     s.units = p.units;
+    s.names = p.names;
     s.mechanics = p.mechanics;
     for f in &p.finishes {
         f.check()?;

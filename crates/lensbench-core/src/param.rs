@@ -492,6 +492,13 @@ impl Param {
     }
 }
 
+/// 名前で引けるパラメータ（[`crate::system::Prescription::names`]）: 名前 `name` の `name.kind` が面のパラメータ param
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct ParamName {
+    pub name: String,
+    pub param: Param,
+}
+
 impl System {
     /// パラメータを名前で: "3.t"、"L1 front.c"（面の名前.種類）、"objx"、"lens2.tx"（玉・群の名前.種類）。
     /// `unit:` `surf:` を前に付けると玉・群か面かを決める
@@ -514,6 +521,16 @@ impl System {
         } else {
             (t, None)
         };
+        if force.is_none() {
+            let named = self.names.iter().find(|n| {
+                n.name.eq_ignore_ascii_case(t.trim())
+                    && Kind::parse(k).is_ok_and(|x| x == n.param.kind)
+            });
+            if let Some(n) = named {
+                self.check_param(n.param)?;
+                return Ok(n.param);
+            }
+        }
         let unit = if force == Some(false) || t.trim().parse::<usize>().is_ok() {
             None
         } else {
@@ -545,7 +562,10 @@ impl System {
                 Some(u) => format!("{}.{}", u.name, k.name()),
                 None => p.name(),
             },
-            _ => p.name(),
+            _ => match self.names.iter().find(|n| n.param == p) {
+                Some(n) => format!("{}.{}", n.name, p.kind.name()),
+                None => p.name(),
+            },
         }
     }
 

@@ -1190,9 +1190,16 @@ block {b} pass {k} ({n} return passes)	ブロック {b} の {k} 回目（復路�
 beam {name}: turn takes a lens surface as numbered on the way out (not back or coordbrk)	光束 {name}: turn はレンズの面を往路の番号で指します（back・coordbrk は使えません）
 beam {name}: 0, ref and reference mean the reference sphere in interference (use another name)	光束 {name}: 0・ref・reference は干渉で参照球を表します（別の名前にしてください）
 beam {name}: turn needs a block id	光束 {name}: turn にはブロックの id が要ります
+beam {name}: + can't be in the name (it joins a state and a beam, STATE+BEAM)	光束 {name}: 名前に + は使えません（状態と光束をつなぐ記号です。状態+光束）
+beam {name}: a block has the same id (parameters such as {name}.dx would mix up)	光束 {name}: 同じ id のブロックがあります（{name}.dx などのパラメータが紛れます）
+{name}: no beam {bm} (write STATE+BEAM)	{name}: 光束 {bm} はありません（状態+光束 と書きます）
+{name}: beam {bm} has its own state {own}, so another state can't be added	{name}: 光束 {bm} は状態 {own} を持つので別の状態は足せません
+write aperture or ap, not both	aperture と ap はどちらか一方だけ書きます
+aperture: {x}	開口: {x}
 turn: surface {k} ({n} surfaces in the block)	turn: 面 {k}（ブロックの面は {n} 面）
 turn: a lens with a mirror or a coordinate break can't be turned in	turn: ミラー・座標ブレークを含むレンズでは折り返せません
-turn: a lens in a group can't be turned in (put the turn on a lens outside groups)	turn: 群の中のレンズでは折り返せません（群の外のレンズに置いてください）
+turn: a lens in a BS branch inside a group can't be turned in	turn: 群の中の BS の分岐のレンズでは折り返せません
+turn: going out again from a lens in a group (put the turns outside the group, or turn once in it)	turn: 群の中のレンズからもう一度往路へは折り返せません（折り返しを群の外に置くか、群の中では 1 回だけにしてください）
 turn: the return path leaves a BS without branches (write the arms as the BS branches t, r and d)	turn: 戻りの道が分岐の無い BS から出ます（腕を BS の分岐 t・r・d に書いてください）
 turn: the block is OFF	turn: ブロックが OFF です
 turn: block {} (pass {}) is not on the path	turn: ブロック {}（{} 回目）は経路にありません

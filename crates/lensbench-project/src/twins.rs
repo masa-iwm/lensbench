@@ -1,0 +1,291 @@
+//! 往復する系（鏡の `back`・光束の `turn`）で同じ面を 2 回以上たどるとき、2 回目からの面を最初にたどった面へ
+//! ピックアップでつなぐ。展開した系の面のパラメータ（曲率・厚さ・屈折率のずれ・面の前の偏心など）を変えても、
+//! 物理的に 1 つの面は 1 つの値のまま（最適化・公差・勾配で往路と復路が別の面にならない）
+
+use super::*;
+use lensbench_core::param::Kind;
+use lensbench_core::pickup::{pick_get, Pickup};
+
+/// 面の形・置き方の量（同じ面の別のたどりでも同じ値。座標は鏡で裏返らないので符号も同じ）
+fn shape_kinds(a: &Surface, b: &Surface) -> Vec<Kind> {
+    let mut v = vec![Kind::Curv, Kind::Conic];
+    v.extend(
+        (0..=u8::MAX)
+            .filter(|&i| a.parm(i).is_some() && b.parm(i).is_some())
+            .map(Kind::Parm),
+    );
+    if !a.is_coord_break() && !b.is_coord_break() {
+        v.extend((0..5).map(Kind::Before));
+    }
+    v
+}
+
+/// 面 j の、ブロックの中の面の番号（座標ブレークは数えない）。光束の `turn` で玉の中をたどった面は覚えた番号、
+/// ほかは往路で何番目か（復路は逆順なので、往路の面の数 nf から引く）
+fn local(o: &SurfOrigin, nf: Option<usize>) -> Option<usize> {
+    let f = o.face.as_ref()?;
+    if f.cb {
+        return None;
+    }
+    if let Some(k) = o.part.map(|p| p.0).or(o.lens_face) {
+        return Some(k);
+    }
+    if !f.back {
+        return Some(f.index);
+    }
+    nf?.checked_sub(f.index + 1)
+}
+
+/// 展開した系 s（出どころ map、ブロックの木 blocks）の、同じ面の 2 回目からのたどりを最初のたどりへつなぐ。足したピックアップを返す
+pub(crate) fn link(
+    s: &mut System,
+    map: &[SurfOrigin],
+    blocks: &[Block],
+) -> lensbench_core::Result<Vec<Pickup>> {
+    let sf = &s.prescription().surfaces;
+    if map.len() != sf.len() || !map.iter().any(|o| o.back) {
+        return Ok(Vec::new());
+    }
+    // ブロックごとの往路（1 回目）の面の数
+    let mut nf: HashMap<&NodePath, usize> = HashMap::new();
+    for o in map {
+        if let Some(f) = &o.face {
+            if !f.cb && !f.back && f.pass == 0 && o.part.is_none() && o.lens_face.is_none() {
+                *nf.entry(&f.node).or_insert(0) += 1;
+            }
+        }
+    }
+    // (ブロック, 面の番号) ごとの、たどった系の面
+    let mut at: HashMap<(&NodePath, usize), Vec<usize>> = HashMap::new();
+    for (j, o) in map.iter().enumerate() {
+        let Some(f) = &o.face else { continue };
+        // BS の腕の分かれ目の面は、たどる道ごとに別の面
+        if matches!(
+            crate::writeback::node(blocks, &f.node),
+            Some(Block::Splitter { .. }) | None
+        ) {
+            continue;
+        }
+        if let Some(k) = local(o, nf.get(&f.node).copied()) {
+            at.entry((&f.node, k)).or_default().push(j);
+        }
+    }
+    // 面 j の後の厚さの符号（それまでの反射の数の偶奇）
+    let mut sign = Vec::with_capacity(sf.len());
+    let mut p = 1.0;
+    for d in sf {
+        if d.is_mirror() {
+            p = -p;
+        }
+        sign.push(p);
+    }
+    let taken =
+        |q: &[Pickup], dst: usize, what: Kind| q.iter().any(|x| x.dst == dst && x.what == what);
+    let mut add = Vec::new();
+    let mut groups: Vec<&Vec<usize>> = at.values().filter(|v| v.len() > 1).collect();
+    groups.sort();
+    // 面 j のたどりで通る、面の後（ブロックの面の順で次の面まで）の間隔の面（その面の厚さ・媒質の欄）。順に通れば
+    // 面 j の後、逆に通れば前の面の後。反射なら来た側へ戻るので、順に来たときは通らず、逆に来たときは前後の両方
+    let gaps = |j: usize| -> Vec<usize> {
+        let back = map[j].back;
+        let mut g = Vec::new();
+        if back {
+            g.extend(j.checked_sub(1));
+        }
+        if back == sf[j].is_mirror() {
+            g.push(j);
+        }
+        g
+    };
+    for v in groups {
+        let src = v[0];
+        // 間隔の元: 最初に通る間隔の面
+        let gs = v.iter().flat_map(|&j| gaps(j)).next();
+        let mut cands: Vec<(usize, usize, Kind, f64)> = Vec::new();
+        for &dst in &v[1..] {
+            cands.extend(
+                shape_kinds(&sf[src], &sf[dst])
+                    .into_iter()
+                    .map(|k| (dst, src, k, 1.0)),
+            );
+        }
+        if let Some(gs) = gs {
+            let mut seen = vec![gs];
+            for gd in v.iter().flat_map(|&j| gaps(j)) {
+                if seen.contains(&gd) {
+                    continue;
+                }
+                seen.push(gd);
+                cands.push((gd, gs, Kind::Thick, sign[gd] * sign[gs]));
+                let media = |d: &Surface| !matches!(d.mat, Material::Inherit) && !d.is_mirror();
+                if media(&sf[gs]) && media(&sf[gd]) && sf[gs].mat == sf[gd].mat {
+                    cands.push((gd, gs, Kind::Dn, 1.0));
+                    cands.push((gd, gs, Kind::Disp, 1.0));
+                }
+            }
+        }
+        for (d, sr, what, scale) in cands {
+            if taken(&s.pickups, d, what)
+                || taken(&add, d, what)
+                || s.solves.iter().any(|x| x.surf == d)
+            {
+                continue;
+            }
+            let (Some(x), Some(y)) = (pick_get(&sf[sr], what), pick_get(&sf[d], what)) else {
+                continue;
+            };
+            // 展開で決まった符号の向きで値が合うもの（値が 0 なら決めた向き）
+            let close = |u: f64, w: f64| (u - w).abs() <= 1e-12 * (1.0 + u.abs().max(w.abs()));
+            let k = [scale, -scale].into_iter().find(|k| close(k * x, y));
+            if let Some(k) = k {
+                add.push(Pickup::new(d, sr, what, k, 0.0));
+            }
+        }
+    }
+    if !add.is_empty() {
+        s.edit_raw(|rx| {
+            rx.pickups.extend(add.iter().copied());
+            Ok(())
+        })?;
+    }
+    Ok(add)
+}
+
+/// 空気・絞りのブロックの id で引くパラメータ（[`lensbench_core::param::ParamName`]）: 空気 `id.t` は空気が入る最初の面の
+/// 厚さ（鏡・BS の反射の後は系の厚さの符号で負）、絞り `id.semi` は絞りの面の半直径。同じ空気をまた通る面（往復・BS の
+/// 道）は最初の面の厚さのピックアップ（ずれが同じだけ入るよう倍率は向きの符号、差はオフセット）にする。足したピックアップを返す
+pub(crate) fn name_blocks(
+    s: &mut System,
+    map: &[SurfOrigin],
+    blocks: &[Block],
+    gaps: &[Gap],
+) -> lensbench_core::Result<Vec<Pickup>> {
+    use lensbench_core::param::{Param, ParamName};
+    let mut names: Vec<ParamName> = Vec::new();
+    let mut add = Vec::new();
+    let sf = &s.prescription().surfaces;
+    let dst_of =
+        |q: &[Pickup], j: usize, what: Kind| q.iter().any(|x| x.dst == j && x.what == what);
+    let mut ids: Vec<&str> = Vec::new();
+    for (id, _, _) in gaps {
+        if !ids.contains(&id.as_str()) {
+            ids.push(id);
+        }
+    }
+    for id in ids {
+        let at: Vec<(usize, f64)> = gaps
+            .iter()
+            .filter(|g| g.0 == id && g.1 < sf.len())
+            .map(|g| (g.1, g.2))
+            .collect();
+        let Some(&(j0, p0)) = at.first() else {
+            continue;
+        };
+        if dst_of(&s.pickups, j0, Kind::Thick) || s.solves.iter().any(|x| x.surf == j0) {
+            continue;
+        }
+        names.push(ParamName {
+            name: id.to_string(),
+            param: Param::new(j0, Kind::Thick),
+        });
+        for &(j, p) in &at[1..] {
+            if j == j0
+                || dst_of(&s.pickups, j, Kind::Thick)
+                || dst_of(&add, j, Kind::Thick)
+                || s.solves.iter().any(|x| x.surf == j)
+            {
+                continue;
+            }
+            let k = p * p0;
+            let mut q = Pickup::new(j, j0, Kind::Thick, k, sf[j].t - k * sf[j0].t);
+            if q.offset.abs() < 1e-12 * (1.0 + sf[j].t.abs()) {
+                q.offset = 0.0;
+            }
+            add.push(q);
+        }
+    }
+    // 絞りのブロックの最初の面
+    let mut stops = Vec::new();
+    stop_ids(blocks, &mut stops);
+    for id in stops {
+        let at: Vec<usize> = (0..map.len())
+            .filter(|&j| map[j].blocks.first().is_some_and(|b| *b == id))
+            .collect();
+        let Some(&j) = at.first() else { continue };
+        // 戻りの同じ絞りの面の半直径も
+        for &k in &at[1..] {
+            if sf[k].semi == sf[j].semi
+                && !dst_of(&s.pickups, k, Kind::Semi)
+                && !dst_of(&add, k, Kind::Semi)
+            {
+                add.push(Pickup::new(k, j, Kind::Semi, 1.0, 0.0));
+            }
+        }
+        if !names.iter().any(|n| n.name == id) && !dst_of(&s.pickups, j, Kind::Semi) {
+            names.push(ParamName {
+                name: id,
+                param: Param::new(j, Kind::Semi),
+            });
+        }
+    }
+    // 鏡のブロックの鏡の面の形（曲率・半径・円錐係数。動きの dx dy tx ty は玉・群のパラメータ）
+    let mut mirrors = Vec::new();
+    mirror_ids(blocks, &mut mirrors);
+    for id in mirrors {
+        let Some(j) = (0..map.len())
+            .find(|&j| sf[j].is_mirror() && map[j].blocks.first().is_some_and(|b| *b == id))
+        else {
+            continue;
+        };
+        for k in [Kind::Curv, Kind::Radius, Kind::Conic] {
+            let p = Param::new(j, k);
+            if !names.iter().any(|n| n.name == id && n.param.kind == k)
+                && !dst_of(&s.pickups, j, k)
+                && s.check_param(p).is_ok()
+            {
+                names.push(ParamName {
+                    name: id.clone(),
+                    param: p,
+                });
+            }
+        }
+    }
+    s.edit_raw(|rx| {
+        rx.pickups.extend(add.iter().copied());
+        rx.names = names;
+        Ok(())
+    })?;
+    Ok(add)
+}
+
+/// 木の中の id のある鏡のブロック
+fn mirror_ids(v: &[Block], out: &mut Vec<String>) {
+    for b in v {
+        match b {
+            Block::Mirror { id, .. } if !id.is_empty() => out.push(id.clone()),
+            Block::Group { blocks, .. } => mirror_ids(blocks, out),
+            Block::Splitter { spec, .. } => {
+                for l in [&spec.t, &spec.r, &spec.d] {
+                    mirror_ids(l, out);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// 木の中の id のある絞りのブロック
+fn stop_ids(v: &[Block], out: &mut Vec<String>) {
+    for b in v {
+        match b {
+            Block::Stop { id, .. } if !id.is_empty() => out.push(id.clone()),
+            Block::Group { blocks, .. } => stop_ids(blocks, out),
+            Block::Splitter { spec, .. } => {
+                for l in [&spec.t, &spec.r, &spec.d] {
+                    stop_ids(l, out);
+                }
+            }
+            _ => {}
+        }
+    }
+}

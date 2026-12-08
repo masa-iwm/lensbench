@@ -2664,6 +2664,22 @@
       ],
       "type": "object"
     },
+    "ParamName": {
+      "description": "名前で引けるパラメータ（[`crate::system::Prescription::names`]）: 名前 `name` の `name.kind` が面のパラメータ param",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "param": {
+          "$ref": "#/$defs/Param"
+        }
+      },
+      "required": [
+        "name",
+        "param"
+      ],
+      "type": "object"
+    },
     "Pickup": {
       "description": "ピックアップ: 面 dst の量 what = scale × 面 src の量 from（None なら what）+ offset。\n\n曲率は OpticStudio と同じく特別で（2026 R1.01 で実測）、同じ列（曲率・半径）からなら c = scale × c元、\n別の列の値 v からなら元の値を半径とみなして c = scale / v（オフセットなし）。ほかの量が半径の列から取るときは\n半径の値 R を使う（v = scale × R + offset）",
       "properties": {
@@ -2916,6 +2932,13 @@
         },
         "name": {
           "type": "string"
+        },
+        "names": {
+          "description": "名前で引けるパラメータ（プロジェクトの空気・絞りなどのブロックの id で `L.t`・`FP.semi`）",
+          "items": {
+            "$ref": "#/$defs/ParamName"
+          },
+          "type": "array"
         },
         "pickups": {
           "items": {

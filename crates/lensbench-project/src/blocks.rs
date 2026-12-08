@@ -365,10 +365,14 @@ impl<'a, 'b> Ctx<'a, 'b> {
     }
 
     /// 間隔を媒質で満たす: 前の面の後の媒質を空気から m に（液浸）
+    /// 最後の面（後ろの座標ブレークを飛ばした面。媒質は座標ブレークを通して続く）
+    fn last_medium_surface(&mut self) -> Option<&mut Surface> {
+        self.sf.iter_mut().rev().find(|s| !s.is_coord_break())
+    }
+
     fn fill_gap(&mut self, m: &str) -> lensbench_core::Result<()> {
         let s = self
-            .sf
-            .last_mut()
+            .last_medium_surface()
             .ok_or("a gap filled with a medium needs a surface before it")?;
         if !s.mat.is_air() {
             return Err(format!(
@@ -448,6 +452,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
         let start = self.sf.len();
         let p0 = self.parity;
         body(self)?;
+        // 光束の turn で戻る道が群の前へ出た: 置き方は群のブロックの展開が戻す
+        if self.turn.exit {
+            return Ok(());
+        }
         if self.parity != p0 {
             return Err(
                 "a mirror can't go in a decentered or tilted block (tilt the mirror itself)".into(),
@@ -552,17 +560,19 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         Ok(nd) => Material::Index(nd),
                         Err(_) => Material::parse(m),
                     };
-                    if let Some(s) = self.sf.last_mut().filter(|s| !s.is_mirror()) {
+                    // 座標ブレークは媒質を持たないので、その前の面（媒質は座標ブレークを通して続く）
+                    if let Some(s) = self.last_medium_surface().filter(|s| !s.is_mirror()) {
                         s.mat = m;
                     }
                 }
                 self.note_gap(id);
                 self.gap(*t)
             }
-            Block::Stop { semi, .. } => {
+            Block::Stop { semi, aperture, .. } => {
                 // 復路で絞りの面を通る位置（絞りにはしない）
                 self.push(Surface {
                     semi: *semi,
+                    ap: crate::expand::surf_ap(*aperture, *semi),
                     comment: "STOP (return)".into(),
                     ..Default::default()
                 });
@@ -1102,10 +1112,11 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 self.note_gap(id);
                 self.gap(*t)
             }
-            Block::Stop { semi, .. } => {
+            Block::Stop { semi, aperture, .. } => {
                 let s = Surface {
                     stop: true,
                     semi: *semi,
+                    ap: crate::expand::surf_ap(*aperture, *semi),
                     comment: "STOP".into(),
                     ..Default::default()
                 };
@@ -1426,6 +1437,18 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 });
                 self.split.levels.pop();
                 r?;
+                if self.turn.exit {
+                    // 光束の turn の戻る道が群の前へ出た: 群の置き方・移動を戻し、群の前のブロックを戻る
+                    self.turn.exit = false;
+                    if place.moved() {
+                        let [dx, dy] = place.decenter;
+                        let [tx, ty, tz] = place.tilt;
+                        self.put(cb([-dx, -dy, -tx, -ty, -tz], 1, 0.0));
+                        self.mark_placed();
+                    }
+                    self.gap(*shift);
+                    return self.finish_turn(siblings, idx);
+                }
                 if *shift != 0.0 && self.has_mirror_since(start) {
                     return Err("a group with a mirror can't be moved (set shift to 0)".into());
                 }
