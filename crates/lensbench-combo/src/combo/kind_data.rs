@@ -2,14 +2,12 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Bs, CustomLens, Pick, ZmxSrc};
+use super::{Bs, Pick, ZmxSrc};
 
-/// 要素の種類だけが持つ欄（[`Pick::data`]）。書き出すと `data` の下の種類の鍵（`custom`・`bs`・`zmx`）
+/// 要素の種類だけが持つ欄（[`Pick::data`]）。書き出すと `data` の下の種類の鍵（`bs`・`zmx`）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KindData {
-    /// 自作の玉（2 面の単玉）・平板
-    Custom(CustomLens),
     /// ビームスプリッター
     Bs(Bs),
     /// .zmx の玉・取り込み
@@ -44,15 +42,6 @@ macro_rules! kind_access {
     };
 }
 
-kind_access!(
-    custom,
-    custom_mut,
-    Custom,
-    CustomLens,
-    CustomLens::NONE,
-    CustomLens::default(),
-    "自作の玉・平板"
-);
 kind_access!(bs, bs_mut, Bs, Bs, Bs::DEFAULT, Bs::DEFAULT, "BS");
 kind_access!(
     zmx,

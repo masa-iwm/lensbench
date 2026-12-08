@@ -17,6 +17,9 @@ use crate::combo::{Combo, ElemKind, GroupDef, Pick};
 pub struct Branch {
     /// BS の口から最初の要素まで（要素が無ければ像面まで）[mm]
     pub air: f64,
+    /// 口の先の最初の空気の id（パラメータ `id.t`・状態の値で指す）と媒質（空なら空気）
+    pub air_id: String,
+    pub air_medium: String,
     pub picks: Vec<Pick>,
 }
 
@@ -24,6 +27,8 @@ impl Default for Branch {
     fn default() -> Self {
         Branch {
             air: 20.0,
+            air_id: String::new(),
+            air_medium: String::new(),
             picks: Vec::new(),
         }
     }
@@ -429,6 +434,8 @@ impl Combo {
             bs.branched = true;
             bs.ports[port] = Branch {
                 air: bs.air,
+                air_id: std::mem::take(&mut bs.air_id),
+                air_medium: std::mem::take(&mut bs.air_medium),
                 picks: rest,
             };
         } else {
@@ -436,6 +443,8 @@ impl Combo {
             bs.branched = false;
             let b = std::mem::take(&mut bs.ports[port]);
             bs.air = b.air;
+            bs.air_id = b.air_id;
+            bs.air_medium = b.air_medium;
             for x in bs.ports.iter_mut() {
                 *x = Branch::default();
             }
@@ -582,10 +591,13 @@ impl Combo {
         bs.ports[0].picks = vec![
             {
                 let mut l = Pick::new(ElemKind::Lens);
-                l.custom_mut().r1 = 60.0;
-                l.custom_mut().r2 = -60.0;
-                l.custom_mut().t = 5.0;
-                l.semi = 10.0;
+                l.set_custom(&crate::combo::CustomLens {
+                    r1: 60.0,
+                    r2: -60.0,
+                    t: 5.0,
+                    semi: 10.0,
+                    ..Default::default()
+                });
                 l.air = 40.0;
                 l
             },
@@ -702,7 +714,15 @@ fn go(
             for (k, key) in ["t", "r", "d"].into_iter().enumerate() {
                 let mut sub = loc.clone();
                 sub.push(k);
-                let mut v = vec![json!({ "type": "air", "t": p.ports[k].air })];
+                let port = &p.ports[k];
+                let mut air = json!({ "type": "air", "t": port.air });
+                if !port.air_id.is_empty() {
+                    air["id"] = json!(port.air_id);
+                }
+                if !port.air_medium.trim().is_empty() {
+                    air["medium"] = json!(port.air_medium.trim());
+                }
+                let mut v = vec![air];
                 go(&p.ports[k].picks, &sub, cx, used, &mut v);
                 b[key] = Value::Array(v);
             }

@@ -665,7 +665,29 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
             p.zmx_mut().config = src["config"].as_u64().unwrap_or(1) as usize;
             p
         }
-        Some("lens") => lens(src["surfaces"].as_array().map_or(&[][..], |a| &a[..]))?,
+        Some("lens") => {
+            let ss = src["surfaces"].as_array().map_or(&[][..], |a| &a[..]);
+            if ss.len() < 2 {
+                return Err("lens with less than 2 surfaces".into());
+            }
+            // 玉の中の面は欄の面か座標ブレーク（Jones などの面は面の表に書き戻せないので、ブロックのまま）
+            if ss.iter().map(row).any(|r| {
+                !matches!(
+                    r.kind,
+                    crate::combo::SurfKind::Standard | crate::combo::SurfKind::Coordbrk
+                )
+            }) {
+                let mut p = Pick::raw(b);
+                p.id = s(&b["id"]);
+                return Ok(p);
+            }
+            let kind = if crate::combo::custom_lens::is_plate(ss) {
+                ElemKind::Plate
+            } else {
+                ElemKind::Lens
+            };
+            Pick::held(kind, b)
+        }
         Some("user") => {
             let mut p = Pick::new(ElemKind::Catalog);
             p.path = s(&b["catalog"]);
@@ -733,10 +755,12 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
                 let Some(a) = b[key].as_array() else { continue };
                 p.branched = true;
                 let (air, rest) = match a.split_first() {
-                    Some((x, rest)) if x["type"] == "air" && no_id(x) => (f(&x["t"], 0.0), rest),
+                    Some((x, rest)) if x["type"] == "air" => (x, rest),
                     _ => return Err(format!("splitter {key} starts without air")),
                 };
-                p.ports[k].air = air;
+                p.ports[k].air = f(&air["t"], 0.0);
+                p.ports[k].air_id = s(&air["id"]);
+                p.ports[k].air_medium = s(&air["medium"]);
                 p.ports[k].picks = list(rest, true, groups)?;
             }
             p
@@ -755,35 +779,8 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
     Ok(p)
 }
 
-/// 面を直接書いた玉（2 面で半径・ガラスがそろえば欄の玉、ほかは面の表）
-fn lens(ss: &[Value]) -> R<Pick> {
-    if ss.len() < 2 {
-        return Err("lens with less than 2 surfaces".into());
-    }
-    let mut p = Pick::new(ElemKind::Lens);
-    let simple = ss.len() == 2
-        && semi(&ss[0]["semi"]) == semi(&ss[1]["semi"])
-        && f(&ss[0]["conic"], 0.0) == 0.0
-        && f(&ss[1]["conic"], 0.0) == 0.0
-        && ss[0]["glass"].is_string()
-        && ss.iter().all(|x| row(x).more.is_empty());
-    if simple {
-        p.custom_mut().r1 = f(&ss[0]["radius"], 0.0);
-        p.custom_mut().r2 = f(&ss[1]["radius"], 0.0);
-        p.custom_mut().t = f(&ss[0]["t"], 0.0);
-        p.custom_mut().glass = s(&ss[0]["glass"]);
-        (p.semi, p.custom_mut().semi_auto) = semi(&ss[0]["semi"]);
-        if p.custom().r1 == 0.0 && p.custom().r2 == 0.0 {
-            p.kind = ElemKind::Plate;
-        }
-    } else {
-        p.surfs = ss.iter().map(row).collect();
-    }
-    Ok(p)
-}
-
-/// 面 1 つ（欄の無い SurfSpec の値は more に持つ。ほかの書けない項目は落ちる。比べると違うので組合せにしない）
-fn row(x: &Value) -> SurfRow {
+/// 面 1 つ（欄の無い SurfSpec の値は more に持つ。書き戻すと同じ面になる）
+pub(crate) fn row(x: &Value) -> SurfRow {
     let mut r = SurfRow {
         radius: f(&x["radius"], 0.0),
         conic: f(&x["conic"], 0.0),
@@ -831,6 +828,30 @@ fn row(x: &Value) -> SurfRow {
         } else {
             r.wp_material = s(&wp["material"]);
             r.wp_thickness = f(&wp["thickness_mm"], 0.0);
+        }
+    }
+    // 欄も SURF_MORE も無い項目もそのまま持つ（ブロックをそのまま持つ玉の面を失わない）
+    const FIELDS: &[&str] = &[
+        "radius",
+        "conic",
+        "t",
+        "glass",
+        "semi",
+        "jones",
+        "coordbrk",
+        "order",
+        "polarizer",
+        "waveplate",
+    ];
+    for (k, v) in x.as_object().into_iter().flatten() {
+        let empty = match v {
+            Value::Null => true,
+            Value::String(t) => t.is_empty(),
+            Value::Array(a) => a.is_empty(),
+            _ => false,
+        };
+        if !FIELDS.contains(&k.as_str()) && !SURF_MORE.contains(&k.as_str()) && !empty {
+            r.more.insert(k.clone(), v.clone());
         }
     }
     r

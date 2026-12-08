@@ -8,11 +8,14 @@ use lensbench_combo::combo::write_face::*;
 
 fn lens() -> Pick {
     let mut p = Pick::new(ElemKind::Lens);
-    p.custom_mut().r1 = 50.0;
-    p.custom_mut().r2 = -50.0;
-    p.custom_mut().t = 5.0;
-    p.custom_mut().glass = "N-BK7".into();
-    p.semi = 10.0;
+    p.set_custom(&CustomLens {
+        r1: 50.0,
+        r2: -50.0,
+        t: 5.0,
+        glass: "N-BK7".into(),
+        semi: 10.0,
+        semi_auto: false,
+    });
     p
 }
 
@@ -28,13 +31,14 @@ fn custom_lens_takes_values() {
         (p.custom().r1, p.custom().t, p.custom().glass.as_str()),
         (60.0, 4.0, "F2")
     );
-    assert!(p.edits.is_empty() && p.surfs.is_empty());
+    assert!(p.edits.is_empty() && p.lens_simple());
     // 平面
     p.write_face(1, "r", json!({ "$f": "inf" }));
     assert_eq!(p.custom().r2, 0.0);
     p.write_face(1, "k", json!(-1.0));
-    assert_eq!(p.surfs.len(), 2);
-    assert_eq!((p.surfs[0].radius, p.surfs[1].conic), (60.0, -1.0));
+    let r = p.lens_rows();
+    assert_eq!(r.len(), 2);
+    assert_eq!((r[0].radius, r[1].conic), (60.0, -1.0));
     // 玉の中を空気にするのは上書き
     p.write_face(0, "material", json!(""));
     assert_eq!((p.custom().glass.as_str(), p.edits.len()), ("F2", 1));
@@ -43,11 +47,11 @@ fn custom_lens_takes_values() {
     p.write_face(1, "t", json!(9.0));
     p.write_face(0, "coating", json!("AR"));
     assert_eq!(p.edits.len(), 1);
-    assert_eq!(p.surfs[0].more["coat"], "AR");
+    assert_eq!(p.lens_rows()[0].more["coat"], "AR");
     p.write_face(0, "asph", json!([0.0, 1e-5]));
-    assert_eq!(p.surfs[0].more["asph"], json!([0.0, 1e-5]));
+    assert_eq!(p.lens_rows()[0].more["asph"], json!([0.0, 1e-5]));
     p.write_face(0, "coating", json!(""));
-    assert!(p.surfs[0].more.get("coat").is_none());
+    assert!(p.lens_rows()[0].more.get("coat").is_none());
 }
 
 /// 反転した玉: 系の面 0 は表の最後の面（半径の符号が逆）、系の面 0 の後の厚さは表の面 0 の後
@@ -92,7 +96,7 @@ fn same_system_as_override() {
         format!("{:?}", s.surfaces).replace("-0.0,", "0.0,")
     };
     let mut l3 = lens();
-    l3.surfs = vec![
+    l3.set_lens_rows(&[
         SurfRow {
             radius: 50.0,
             t: 5.0,
@@ -112,13 +116,16 @@ fn same_system_as_override() {
             semi: 10.0,
             ..Default::default()
         },
-    ];
+    ]);
     let mut l3r = l3.clone();
     l3r.reversed = true;
     let mut lr = lens();
     lr.reversed = true;
     let mut plate = Pick::new(ElemKind::Plate);
-    plate.custom_mut().glass = "N-BK7".into();
+    plate.set_custom(&CustomLens {
+        glass: "N-BK7".into(),
+        ..plate.custom()
+    });
     let mut surfs = Pick::new(ElemKind::Surfaces);
     surfs.surfs = vec![
         SurfRow {
@@ -211,8 +218,8 @@ fn bake_old_edits() {
     p.set_edit(0, "coating", json!("AR"));
     p.edits_for = p.surf_sig();
     p.bake_edits();
-    assert_eq!(p.surfs[0].radius, 60.0);
-    assert_eq!(p.surfs[0].more["coat"], "AR");
+    assert_eq!(p.lens_rows()[0].radius, 60.0);
+    assert_eq!(p.lens_rows()[0].more["coat"], "AR");
     assert!(p.edits.is_empty());
     assert_eq!(p.edits_for, "");
 }
@@ -244,7 +251,7 @@ fn insert_and_delete_faces() {
         .unwrap()
     };
     let mut l3 = lens();
-    l3.surfs = vec![
+    l3.set_lens_rows(&[
         SurfRow {
             radius: 50.0,
             t: 5.0,
@@ -264,7 +271,7 @@ fn insert_and_delete_faces() {
             semi: 10.0,
             ..Default::default()
         },
-    ];
+    ]);
     let mut l3r = l3.clone();
     l3r.reversed = true;
     let mut lr = lens();
@@ -322,10 +329,11 @@ fn insert_and_delete_faces() {
 #[test]
 fn faces_shift_with_insert_and_delete() {
     let mut p = lens();
-    p.surfs = lens().lens_rows();
-    p.surfs[1].glass = "F2".into();
-    p.surfs[1].t = 2.0;
-    p.surfs.push(SurfRow::default());
+    let mut rows = lens().lens_rows();
+    rows[1].glass = "F2".into();
+    rows[1].t = 2.0;
+    rows.push(SurfRow::default());
+    p.set_lens_rows(&rows);
     p.set_edit(2, "coating", json!("AR"));
     p.ops.push(SurfaceOp::SetStop(StopOp {
         surface: BlockRef::Sys(Ref::Index(2)),

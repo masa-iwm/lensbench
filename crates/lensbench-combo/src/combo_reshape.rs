@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
-use crate::combo::{Combo, ElemKind, KindData, Pick, SurfKind, SurfRow};
+use crate::combo::{Combo, ElemKind, Pick, SurfKind, SurfRow};
 use crate::combo_tree::Gap;
 use crate::i18n::tr;
 
@@ -226,10 +226,9 @@ impl Combo {
                     Pick::new(part.0)
                 };
                 q.kind = part.0;
-                // 面の並びから分けた玉・平板にも、自作の玉の欄を持たせる（面を減らして 2 面の単玉になったときに使う）
-                if !matches!(q.data.as_deref(), Some(KindData::Custom(_))) {
-                    q.data = Pick::new(part.0).data;
-                }
+                // 中身は分けた行（玉のブロック・面の並びは下で行から作り直す）
+                q.extra = Pick::new(part.0).extra;
+                q.data = Pick::new(part.0).data;
                 // 行は光の進む順なので、反転は持たない（面の並びは反転を無視するが、古い保存では残っていることがある）
                 q.reversed = false;
                 q.surfs = rows[part.1.clone()].to_vec();
@@ -257,6 +256,10 @@ impl Combo {
         for q in &mut out {
             if q.kind == ElemKind::Lens && q.surfs.len() < 2 {
                 q.kind = ElemKind::Surfaces;
+            } else if q.kind == ElemKind::Lens {
+                // 玉は行を玉のブロックの面に
+                let rows = std::mem::take(&mut q.surfs);
+                q.set_lens_rows(&rows);
             }
         }
         // 面の上書き・操作を分けた先へ（ほかの部分の面を指す操作は移せないので分けない）

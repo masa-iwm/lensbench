@@ -1,6 +1,6 @@
 //! `lensbench_combo::combo_reshape` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
-use lensbench_combo::combo::{Combo, ElemKind, KindData, Pick, SurfRow};
+use lensbench_combo::combo::{Combo, ElemKind, Pick, SurfRow};
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
 use std::path::PathBuf;
@@ -52,16 +52,8 @@ fn plane_then_glass_then_air() {
     let z = |r: &[(f64, f64, String)]| r[1..r.len() - 1].iter().map(|x| x.1).sum::<f64>();
     assert_eq!(z(&after), z(&before));
     assert!(after.iter().any(|x| x.2 == "N-BK7"));
-    // 分けた玉も自作の玉の欄を持つ。面を消して 1 面にしても、厚さ 0・硝材なしの玉にならない
-    assert!(matches!(
-        c.picks[0].data.as_deref(),
-        Some(KindData::Custom(_))
-    ));
-    let mut one = c.picks[0].clone();
-    one.surfs.truncate(1);
-    let b = one.block("L1");
-    assert_eq!(b["source"]["surfaces"][0]["glass"], "N-BK7");
-    assert!(b["source"]["surfaces"][0]["t"].as_f64() > Some(0.0));
+    // 分けた玉は玉のブロックの面を持つ（前の面の後が硝材）
+    assert_eq!(c.picks[0].lens_rows()[0].glass, "N-BK7");
     // 外すと 2 面の面の並びに
     c.glass_out_of_lens(0, 0).unwrap();
     let kinds: Vec<_> = c.picks.iter().map(|p| p.kind).collect();
@@ -173,7 +165,7 @@ fn glass_in_the_middle_splits_three() {
 fn cemented_splits_into_two_lenses() {
     let mut c = base();
     let mut p = Pick::new(ElemKind::Lens);
-    p.surfs = vec![
+    p.set_lens_rows(&[
         SurfRow {
             radius: 50.0,
             t: 4.0,
@@ -190,7 +182,7 @@ fn cemented_splits_into_two_lenses() {
             radius: -80.0,
             ..SurfRow::default()
         },
-    ];
+    ]);
     p.air = 40.0;
     p.ops
         .push(SurfaceOp::AddSolve(lensbench_project::edit_ops::SolveOp {

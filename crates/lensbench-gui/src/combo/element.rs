@@ -165,7 +165,7 @@ mod tests {
     #[test]
     fn lens_with_special_faces_reverses_only_when_it_can() {
         let mut p = Pick::new(ElemKind::Lens);
-        p.surfs = vec![
+        let mut rows = vec![
             SurfRow {
                 radius: 50.0,
                 t: 4.0,
@@ -177,6 +177,7 @@ mod tests {
                 ..Default::default()
             },
         ];
+        p.set_lens_rows(&rows);
         assert!(p.can_reverse());
         let row = |shape: Value, action: Option<Value>| {
             let mut r = json!({ "shape": shape });
@@ -185,31 +186,34 @@ mod tests {
             }
             r
         };
-        p.surfs[1].more.insert(
+        rows[1].more.insert(
             "row".into(),
             row(json!({ "zernike_standard": { "c": -0.02 } }), None),
         );
+        p.set_lens_rows(&rows);
         assert!(p.can_reverse());
-        p.surfs[1].more.insert(
+        rows[1].more.insert(
             "row".into(),
             row(
                 json!({ "conic": { "c": -0.02 } }),
                 Some(json!({ "paraxial": { "f": 50.0 } })),
             ),
         );
+        p.set_lens_rows(&rows);
         // 読める面で、理想レンズの面だから反転しない
-        assert!(serde_json::from_value::<lensbench_project::SurfSpec>(p.surfs[1].json()).is_ok());
+        assert!(serde_json::from_value::<lensbench_project::SurfSpec>(rows[1].json()).is_ok());
         assert!(!p.can_reverse());
         p.reversed = true;
         assert!(p.can_reverse());
         p.reversed = false;
-        p.surfs[1].more.insert(
+        rows[1].more.insert(
             "row".into(),
             row(
                 json!({ "even_asphere": { "c": -0.02 } }),
                 Some(json!({ "binary2": { "phase": { "order": 1.0, "norm": 10.0, "coef": [-20.0] } } })),
             ),
         );
+        p.set_lens_rows(&rows);
         assert!(p.can_reverse());
     }
 }

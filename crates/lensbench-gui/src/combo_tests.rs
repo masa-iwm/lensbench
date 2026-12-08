@@ -644,19 +644,23 @@ fn multi_surface_blocks_build() {
         ..Default::default()
     };
     let mut l = Pick::new(ElemKind::Lens);
-    l.custom_mut().r1 = 40.0;
-    l.custom_mut().r2 = -30.0;
-    l.custom_mut().t = 5.0;
-    l.surfs = l.lens_rows();
-    l.surfs[1].t = 2.0;
-    l.surfs[1].glass = "F2".into();
-    l.surfs.push(SurfRow {
+    l.set_custom(&CustomLens {
+        r1: 40.0,
+        r2: -30.0,
+        t: 5.0,
+        ..l.custom()
+    });
+    let mut rows = l.lens_rows();
+    rows[1].t = 2.0;
+    rows[1].glass = "F2".into();
+    rows.push(SurfRow {
         radius: -100.0,
         semi: 12.7,
         glass: "ignored".into(),
         t: 9.0,
         ..Default::default()
     });
+    l.set_lens_rows(&rows);
     l.air = 10.0;
     let mut sf = Pick::new(ElemKind::Surfaces);
     sf.surfs = vec![

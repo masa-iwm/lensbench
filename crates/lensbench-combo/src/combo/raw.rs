@@ -11,7 +11,12 @@ use crate::i18n::trf;
 pub fn holds_block(kind: ElemKind) -> bool {
     matches!(
         kind,
-        ElemKind::Raw | ElemKind::Stop | ElemKind::Aperture | ElemKind::Mirror
+        ElemKind::Raw
+            | ElemKind::Stop
+            | ElemKind::Aperture
+            | ElemKind::Mirror
+            | ElemKind::Lens
+            | ElemKind::Plate
     )
 }
 
@@ -26,10 +31,19 @@ impl Pick {
         let mut extra = block.clone();
         if let Some(o) = extra.as_object_mut() {
             o.remove("id");
-            // ON/OFF は要素の値（on・off_air。状態ごとの ON/OFF と同じ所）
+            // ON/OFF・置き方・玉の反転と前面の絞りは要素の値（on・off_air・decenter・tilt・reversed・stop_front。
+            // 状態ごとの値と同じ所。読むのは combo_from の要素の終わり）
             if kind.has_on() {
                 o.remove("on");
                 o.remove("off");
+            }
+            if super::place_fields(kind) {
+                o.remove("decenter");
+                o.remove("tilt");
+            }
+            if matches!(kind, ElemKind::Lens | ElemKind::Plate) {
+                o.remove("reversed");
+                o.remove("stop");
             }
         }
         Pick {
@@ -57,6 +71,9 @@ impl Pick {
             ElemKind::Aperture => self.ap_semi(),
             ElemKind::Stop => self.num("semi"),
             ElemKind::Mirror => self.mirror_semi(),
+            ElemKind::Lens | ElemKind::Plate => {
+                self.lens_rows().iter().map(|r| r.semi).fold(0.0, f64::max)
+            }
             _ => self.semi,
         }
     }

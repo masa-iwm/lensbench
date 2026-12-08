@@ -396,13 +396,13 @@ mod tests {
             .iter()
             .position(|p| p.kind == ElemKind::Lens)
             .unwrap();
-        let rows: Vec<SurfKind> = c.picks[l].surfs.iter().map(|r| r.kind).collect();
+        let rows: Vec<SurfKind> = c.picks[l].lens_rows().iter().map(|r| r.kind).collect();
         assert_eq!(
             rows,
             [SurfKind::Standard, SurfKind::Coordbrk, SurfKind::Standard],
             "{rows:?}"
         );
-        assert!(c.picks[l].surfs[1].more.contains_key("aperture"));
+        assert!(c.picks[l].lens_rows()[1].more.contains_key("aperture"));
         c.picks[l].write_face(1, "r", json!(-80.0));
         let q = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
         let s = lensbench_project::expand(

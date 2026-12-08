@@ -451,7 +451,11 @@ impl Pick {
     /// 面の上書き（edits・ops）の面番号を決める並びの印。種類・元（型番・ファイル・何番目の玉・構成・範囲）・
     /// 反転・面の並びの種類が変わると変わる
     pub fn surf_sig(&self) -> String {
-        let kinds: Vec<SurfKind> = self.surfs.iter().map(|r| r.kind).collect();
+        let rows = match self.kind {
+            ElemKind::Lens | ElemKind::Plate => self.lens_rows(),
+            _ => self.surfs.clone(),
+        };
+        let kinds: Vec<SurfKind> = rows.iter().map(|r| r.kind).collect();
         format!(
             "{:?}|{}|{}|{}|{}|{}|{:?}|{}|{:?}|{:?}",
             self.kind,
@@ -512,16 +516,7 @@ impl Pick {
             ..Pick::default()
         };
         match kind {
-            ElemKind::Lens => p.data = Some(Box::new(KindData::Custom(CustomLens::default()))),
-            ElemKind::Plate => {
-                // 平板の面は平ら（ブロックにも半径を書かない。開き直しても同じ欄になるように）
-                *p.custom_mut() = CustomLens {
-                    r1: 0.0,
-                    r2: 0.0,
-                    t: 3.0,
-                    ..CustomLens::default()
-                };
-            }
+            ElemKind::Lens | ElemKind::Plate => custom_lens::new_lens(&mut p),
             ElemKind::Mirror => {
                 mirror::new_mirror(&mut p);
                 p.air = 20.0;
@@ -612,7 +607,11 @@ impl Pick {
         let mut b = match self.kind {
             ElemKind::Raw => return self.raw_block(id),
             // ブロックを持つ種類（ON/OFF などの要素の値は後で足す。raw::holds_block）
-            ElemKind::Stop | ElemKind::Aperture | ElemKind::Mirror => self.raw_block(id),
+            ElemKind::Stop
+            | ElemKind::Aperture
+            | ElemKind::Mirror
+            | ElemKind::Lens
+            | ElemKind::Plate => self.raw_block(id),
             // lensbench 形式のカタログの玉（ユーザーカタログの項目）
             ElemKind::Catalog if !self.path.is_empty() => json!({
                 "type": "user", "id": id, "catalog": self.path, "item": self.part,
@@ -630,29 +629,6 @@ impl Pick {
                     b["source"]["config"] = json!(self.zmx().config);
                 }
                 b
-            }
-            ElemKind::Lens if self.surfs.len() >= 2 => {
-                let n = self.surfs.len();
-                let rows: Vec<Value> = self
-                    .surfs
-                    .iter()
-                    .enumerate()
-                    .map(|(i, r)| {
-                        // 玉の中の面は欄の面か座標ブレーク（Jones などは玉の中に書かない）
-                        let kind = match r.kind {
-                            SurfKind::Coordbrk => SurfKind::Coordbrk,
-                            _ => SurfKind::Standard,
-                        };
-                        let mut v = SurfRow { kind, ..r.clone() }.json();
-                        // 最後の面の後は空気（間隔は要素の後の空気）
-                        if i + 1 == n {
-                            v.as_object_mut()
-                                .map(|o| (o.remove("glass"), o.remove("t")));
-                        }
-                        v
-                    })
-                    .collect();
-                json!({ "type": "lens", "id": id, "source": { "surfaces": rows } })
             }
             ElemKind::Surfaces => json!({
                 "type": "surfaces", "id": id,
@@ -677,22 +653,6 @@ impl Pick {
                     b["groups"] = Value::Array(gs);
                 }
                 b
-            }
-            ElemKind::Lens | ElemKind::Plate => {
-                let c = self.custom();
-                let (r1, r2) = if self.kind == ElemKind::Plate {
-                    (0.0, 0.0)
-                } else {
-                    (c.r1, c.r2)
-                };
-                json!({
-                    "type": "lens", "id": id,
-                    "source": { "surfaces": [
-                        { "radius": Self::radius(r1), "t": c.t, "glass": c.glass,
-                          "semi": semi_json(self.semi, c.semi_auto) },
-                        { "radius": Self::radius(r2), "semi": semi_json(self.semi, c.semi_auto) },
-                    ] },
-                })
             }
             ElemKind::Splitter => self.splitter_block(id),
         };
@@ -738,29 +698,6 @@ impl Pick {
             }
         }
         b
-    }
-
-    /// 自作の玉の面の表（2 面の単玉なら r1・r2・t・glass から作る）
-    pub fn lens_rows(&self) -> Vec<SurfRow> {
-        if self.surfs.len() >= 2 {
-            return self.surfs.clone();
-        }
-        vec![
-            SurfRow {
-                radius: self.custom().r1,
-                t: self.custom().t,
-                glass: self.custom().glass.clone(),
-                semi: self.semi,
-                semi_auto: self.custom().semi_auto,
-                ..Default::default()
-            },
-            SurfRow {
-                radius: self.custom().r2,
-                semi: self.semi,
-                semi_auto: self.custom().semi_auto,
-                ..Default::default()
-            },
-        ]
     }
 
     /// 状態ごとに偏心・傾きを変えられる要素か（置き方を持つ要素と鏡）

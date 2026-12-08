@@ -78,7 +78,7 @@ fn refuses_what_it_cannot_write() {
     asph["source"]["surfaces"][0]["asph"] = json!([0.0, 1e-5]);
     let c = with(json!([stop, air, asph, air])).unwrap();
     assert_eq!(c.picks[0].kind, ElemKind::Lens);
-    assert_eq!(c.picks[0].surfs[0].more["asph"][1], 1e-5);
+    assert_eq!(c.picks[0].lens_rows()[0].more["asph"][1], 1e-5);
     // 玉の中の Jones 面は書けない: ブロックをそのまま持つ要素に（id も残る）
     let mut jones = lens.clone();
     jones["source"]["surfaces"][0]["jones"] = json!([1, 0, 0, 0, 0, 0, 1, 0]);
@@ -95,14 +95,15 @@ fn refuses_what_it_cannot_write() {
     let c = with(json!([stop, air, m, air])).unwrap();
     assert_eq!(c.picks[0].kind, ElemKind::Mirror);
     assert_eq!(c.picks[0].block("M")["aperture"]["hx"], 3.0);
-    // 分岐のある BS を要素の欄で書けない（口の最初の空気に id）: そのまま持たず、組合せにしない
+    // 分岐のある BS の口の最初の空気の id は口の値
     let dir = root().join("examples/projects");
     let mut tg: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("P16_twyman_green.json")).unwrap())
             .unwrap();
     assert!(Combo::from_project(&tg, &dir).is_ok());
     tg["blocks"][2]["t"][0]["id"] = json!("arm");
-    assert!(Combo::from_project(&tg, &dir).is_err());
+    let c = Combo::from_project(&tg, &dir).unwrap();
+    assert!(c.picks.iter().any(|p| p.ports[0].air_id == "arm"));
     // 入れ子の群は外から内の群の道に（偏心・傾けた群は組合せにしない）
     let nest = json!({ "type": "group", "id": "G", "blocks": [{ "type": "group", "id": "H", "blocks": [lens] }] });
     assert_eq!(
@@ -832,4 +833,84 @@ fn a_mirror_keeps_its_block() {
     // 状態の傾きは id の値
     let out = c.project();
     assert_eq!(out["states"][0]["set"]["M"]["tilt"], json!([12.0, 1.0]));
+}
+
+/// 自作の玉・平板はブロックをそのまま持つ: 欄（R1・厚さなど）を変えても、面の欄の無い項目は残る。置き方・反転・
+/// 前面の絞り・ON/OFF は要素の値
+#[test]
+fn a_lens_and_a_plate_keep_their_blocks() {
+    use lensbench_combo::combo::CustomLens;
+    let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
+        "fields": { "points": [[0, 0]] }, "blocks": [
+        { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
+        { "type": "lens", "id": "L", "reversed": true, "decenter": [0.1, 0], "on": false, "off": "air",
+          "source": { "surfaces": [
+            { "radius": 40, "t": 4, "glass": "N-BK7", "semi": 6, "coat": "AR", "comment": "front" },
+            { "radius": -60, "semi": 6 }] } },
+        { "type": "air", "t": 5 },
+        { "type": "lens", "id": "P", "source": { "surfaces": [
+            { "t": 3, "glass": "N-BK7", "semi": 6 }, { "semi": 6 }] } },
+        { "type": "air", "t": 5 },
+        { "type": "mirror", "id": "M", "semi": 8, "on": false },
+        { "type": "air", "t": 30 }] });
+    let mut c = Combo::from_project(&v, Path::new("/")).unwrap();
+    let kinds: Vec<ElemKind> = c.picks.iter().map(|p| p.kind).collect();
+    assert_eq!(kinds, [ElemKind::Lens, ElemKind::Plate, ElemKind::Mirror]);
+    let l = &mut c.picks[0];
+    assert!(l.reversed && !l.on && l.off_air && l.decenter == [0.1, 0.0]);
+    assert!(!l.lens_simple());
+    l.set_custom(&CustomLens {
+        r1: 45.0,
+        ..l.custom()
+    });
+    let b = l.block("L");
+    let s0 = &b["source"]["surfaces"][0];
+    assert_eq!((&s0["radius"], &s0["coat"]), (&json!(45.0), &json!("AR")));
+    assert_eq!(s0["comment"], "front");
+    assert_eq!((&b["reversed"], &b["off"]), (&json!(true), &json!("air")));
+    let p = &mut c.picks[1];
+    p.set_custom(&CustomLens {
+        t: 5.0,
+        ..p.custom()
+    });
+    assert_eq!(
+        p.block("P")["source"]["surfaces"],
+        json!([{ "radius": null, "t": 5.0, "glass": "N-BK7", "semi": 6.0 }, { "radius": null, "semi": 6.0 }])
+    );
+    let out = c.project();
+    let d = Combo::from_project(&out, Path::new("/")).unwrap();
+    assert!(!d.picks[2].on && d.picks[0].off_air);
+}
+
+/// BS の口の最初の空気の id・媒質は口の値で、書き戻すと残る
+#[test]
+fn a_port_keeps_its_first_air() {
+    let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
+        "fields": { "points": [[0, 0]] }, "blocks": [
+        { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
+        { "type": "splitter", "id": "BS", "form": "ideal", "semi": 10, "ratio": 0.5,
+          "t": [{ "type": "air", "id": "X", "t": 5, "medium": "1.5" },
+                { "type": "mirror", "id": "M", "back": true, "semi": 8 }],
+          "r": [{ "type": "air", "t": 7 }], "d": [{ "type": "air", "t": 9 }] }] });
+    let c = Combo::from_project(&v, Path::new("/")).unwrap();
+    let bs = &c.picks[0];
+    assert_eq!(
+        (
+            bs.ports[0].air,
+            bs.ports[0].air_id.as_str(),
+            bs.ports[0].air_medium.as_str()
+        ),
+        (5.0, "X", "1.5")
+    );
+    let out = c.project();
+    let bs = out["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["type"] == "splitter")
+        .unwrap();
+    assert_eq!(
+        bs["t"][0],
+        json!({ "type": "air", "t": 5.0, "id": "X", "medium": "1.5" })
+    );
 }

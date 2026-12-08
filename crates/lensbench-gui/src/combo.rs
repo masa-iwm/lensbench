@@ -1238,25 +1238,26 @@ fn kind_fields(
     coats: &[String],
 ) {
     match p.kind {
-        ElemKind::Lens if p.surfs.len() >= 2 => {
+        ElemKind::Lens if !p.lens_simple() => {
             ui.label(
                 RichText::new(trf(
                     "{} surfaces (edit them in the Lens Data table)",
-                    &[&p.surfs.len()],
+                    &[&p.lens_rows().len()],
                 ))
                 .color(weak),
             );
         }
         ElemKind::Lens => {
-            num(ui, "R1", &mut p.custom_mut().r1, " mm");
-            num(ui, "R2", &mut p.custom_mut().r2, " mm");
-            num_in(ui, tr("Thickness"), &mut p.custom_mut().t, " mm", 0.0);
+            let was = p.custom();
+            let mut c = was.clone();
+            num(ui, "R1", &mut c.r1, " mm");
+            num(ui, "R2", &mut c.r2, " mm");
+            num_in(ui, tr("Thickness"), &mut c.t, " mm", 0.0);
             ui.label(RichText::new(tr("Glass")).color(weak));
-            crate::widgets::name_edit::glass_edit(ui, &mut p.custom_mut().glass, 70.0, "", false);
-            {
-                let mut auto = p.custom().semi_auto;
-                semi_edit(ui, &mut p.semi, &mut auto);
-                p.custom_mut().semi_auto = auto;
+            crate::widgets::name_edit::glass_edit(ui, &mut c.glass, 70.0, "", false);
+            semi_edit(ui, &mut c.semi, &mut c.semi_auto);
+            if c != was {
+                p.set_custom(&c);
             }
             if ui
                 .button(tr("+ Surface"))
@@ -1269,11 +1270,11 @@ fn kind_fields(
                 rows[1].t = 2.0;
                 rows[1].glass = "N-SF5".into();
                 rows.push(SurfRow {
-                    radius: -2.0 * p.custom().r2,
-                    semi: p.semi,
+                    radius: -2.0 * c.r2,
+                    semi: c.semi,
                     ..Default::default()
                 });
-                p.surfs = rows;
+                p.set_lens_rows(&rows);
             }
         }
         ElemKind::Surfaces => {
@@ -1310,13 +1311,14 @@ fn kind_fields(
             }
         }
         ElemKind::Plate => {
-            num_in(ui, tr("Thickness"), &mut p.custom_mut().t, " mm", 0.0);
+            let was = p.custom();
+            let mut c = was.clone();
+            num_in(ui, tr("Thickness"), &mut c.t, " mm", 0.0);
             ui.label(RichText::new(tr("Glass")).color(weak));
-            crate::widgets::name_edit::glass_edit(ui, &mut p.custom_mut().glass, 70.0, "", false);
-            {
-                let mut auto = p.custom().semi_auto;
-                semi_edit(ui, &mut p.semi, &mut auto);
-                p.custom_mut().semi_auto = auto;
+            crate::widgets::name_edit::glass_edit(ui, &mut c.glass, 70.0, "", false);
+            semi_edit(ui, &mut c.semi, &mut c.semi_auto);
+            if c != was {
+                p.set_custom(&c);
             }
         }
         ElemKind::Mirror => {

@@ -67,7 +67,7 @@ impl Pick {
             ElemKind::Catalog | ElemKind::Lens | ElemKind::Zmx
         ) && !(self.kind == ElemKind::Catalog && !self.path.is_empty());
         let faces = self.kind != ElemKind::Lens
-            || self.surfs.iter().all(|r| {
+            || self.lens_rows().iter().all(|r| {
                 r.special().is_none()
                     || serde_json::from_value::<lensbench_project::SurfSpec>(r.json())
                         .is_ok_and(|q| lensbench_project::spec_reversible(&q))

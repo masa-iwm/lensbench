@@ -237,10 +237,20 @@ impl Pick {
                 }
             }
             ElemKind::Plate => match (rel, key) {
-                (0, "t") => v.as_f64().map(|t| self.custom_mut().t = t).is_some(),
+                (0, "t") => v
+                    .as_f64()
+                    .map(|t| {
+                        let c = self.custom();
+                        self.set_custom(&CustomLens { t, ..c })
+                    })
+                    .is_some(),
                 (0, "material") => v
                     .as_str()
-                    .map(|g| self.custom_mut().glass = g.trim().into())
+                    .map(|g| {
+                        let c = self.custom();
+                        let glass = g.trim().to_string();
+                        self.set_custom(&CustomLens { glass, ..c })
+                    })
                     .is_some(),
                 _ => false,
             },
@@ -312,22 +322,7 @@ impl Pick {
         if !ok {
             return false;
         }
-        // 2 面の単玉で、r1・r2・t・glass と同じ形なら欄のまま。ほか（コーニック・面ごとの半径）は面の表に
-        let simple = n == 2
-            && self.surfs.len() < 2
-            && rows.iter().all(|r| r.conic == 0.0 && r.more.is_empty())
-            && rows[0].semi == rows[1].semi
-            && rows[0].semi_auto == rows[1].semi_auto;
-        if simple {
-            self.custom_mut().r1 = rows[0].radius;
-            self.custom_mut().r2 = rows[1].radius;
-            self.custom_mut().t = rows[0].t;
-            self.custom_mut().glass = rows[0].glass.clone();
-            self.semi = rows[0].semi;
-            self.custom_mut().semi_auto = rows[0].semi_auto;
-        } else {
-            self.surfs = rows;
-        }
+        self.set_lens_rows(&rows);
         true
     }
 }
@@ -366,7 +361,7 @@ impl Pick {
                     new.glass = rows[at - 1].glass.clone();
                     rows.insert(at, new);
                 }
-                self.surfs = rows;
+                self.set_lens_rows(&rows);
                 Ok(())
             }
             ElemKind::Surfaces => {
@@ -402,7 +397,7 @@ impl Pick {
                 if let Some(last) = rows.last_mut() {
                     last.glass.clear();
                 }
-                self.surfs = rows;
+                self.set_lens_rows(&rows);
                 Ok(())
             }
             ElemKind::Surfaces => {
