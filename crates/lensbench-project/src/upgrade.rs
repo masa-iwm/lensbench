@@ -15,6 +15,8 @@ pub const HINT: &str = "convert it once with `lensbench project upgrade <file>`"
 /// 版を書いていないファイルが読めないときの案内
 pub const HINT_MAYBE: &str =
     "if it is a file of format version 1, convert it once with `lensbench project upgrade <file>`";
+/// 今の版のファイルが読めないときの案内（版 2 の綴りが決まる前に書いたファイルは前の綴りを持つことがある）
+pub const HINT_EARLIER: &str = "if it was written by an earlier lensbench, convert it once with `lensbench project upgrade <file>`";
 
 /// ファイルの JSON を今の版に。書き直したら true（もう今の版なら false）。.zmx の取り込みの絞りは探さない
 /// （[`upgrade_at`]）
@@ -29,7 +31,111 @@ pub fn upgrade_at(v: &mut Value, base: Option<&Path>) -> Result<(bool, Vec<Strin
     let ports = ports_v1(v) | beams_v1(v) | sources_v1(v);
     let done = upgrade_inner(v)?;
     let st = stops_v1(v, base, &mut notes)?;
-    Ok((ports | done | st, notes))
+    let im = imports_v1(v);
+    Ok((ports | done | st | im, notes))
+}
+
+/// 出どころの項目（.zmx の取り込み・ユーザーカタログの参照の前の書き方の、ブロックの直下の項目）
+const FILE_KEYS: [&str; 6] = ["path", "from", "to", "config", "state", "beam_path"];
+
+/// 前の取り込みのブロック `zmx`（`path`・`from`・`to`・`config`・`state`・`beam_path`）・`user`（`catalog`・`item`）を
+/// `import` の `source.file`・`source.user`（`path`・`item`）に。状態の `set` のそれらの項目は、ブロックの出どころに
+/// 重ねた `source` に（`set` は項目ごとに置き換えるので出どころをまるごと書く）。書き直したら true
+fn imports_v1(v: &mut Value) -> bool {
+    if v.get("format").and_then(Value::as_str) == Some(crate::sysfile::FORMAT) {
+        return false;
+    }
+    let mut ids: Vec<(String, Value)> = Vec::new();
+    let changed = imports_walk(v, &mut ids);
+    let mut st_changed = false;
+    if let Some(Value::Array(states)) = v.get_mut("states") {
+        for st in states {
+            let Some(Value::Object(set)) = st.get_mut("set") else {
+                continue;
+            };
+            for (id, part) in set.iter_mut() {
+                let Value::Object(o) = part else { continue };
+                let Some((_, src)) = ids.iter().find(|(x, _)| x == id) else {
+                    continue;
+                };
+                let mut src = src.clone();
+                let (kind, keys): (&str, &[&str]) = if src.get("file").is_some() {
+                    ("file", &FILE_KEYS)
+                } else {
+                    ("user", &["catalog", "item"])
+                };
+                let mut hit = false;
+                for k in keys {
+                    if let Some(x) = o.remove(*k) {
+                        let k = if *k == "catalog" { "path" } else { k };
+                        let f = src[kind].as_object_mut().expect("source is an object");
+                        if x.is_null() {
+                            f.remove(k);
+                        } else {
+                            f.insert(k.into(), x);
+                        }
+                        hit = true;
+                    }
+                }
+                if hit {
+                    o.insert("source".into(), src);
+                    st_changed = true;
+                }
+            }
+        }
+    }
+    changed | st_changed
+}
+
+fn imports_walk(v: &mut Value, ids: &mut Vec<(String, Value)>) -> bool {
+    let mut changed = false;
+    match v {
+        Value::Object(o) => {
+            let ty = o.get("type").and_then(Value::as_str).map(str::to_string);
+            let src = match ty.as_deref() {
+                Some("zmx") if o.contains_key("path") => {
+                    let mut f = Map::new();
+                    for k in FILE_KEYS {
+                        if let Some(x) = o.remove(k) {
+                            f.insert(k.into(), x);
+                        }
+                    }
+                    Some(json!({ "file": f }))
+                }
+                Some("user") if o.contains_key("item") => {
+                    let mut u = Map::new();
+                    if let Some(x) = o.remove("catalog") {
+                        u.insert("path".into(), x);
+                    }
+                    if let Some(x) = o.remove("item") {
+                        u.insert("item".into(), x);
+                    }
+                    Some(json!({ "user": u }))
+                }
+                _ => None,
+            };
+            if let Some(src) = src {
+                if let Some(id) = o.get("id").and_then(Value::as_str) {
+                    ids.push((id.to_string(), src.clone()));
+                }
+                o.insert("type".into(), json!("import"));
+                o.insert("source".into(), src);
+                changed = true;
+            }
+            for (k, x) in o.iter_mut() {
+                if k != "states" {
+                    changed |= imports_walk(x, ids);
+                }
+            }
+        }
+        Value::Array(a) => {
+            for x in a {
+                changed |= imports_walk(x, ids);
+            }
+        }
+        _ => {}
+    }
+    changed
 }
 
 /// 玉の出どころの前の書き方（`{"surfaces"}` はそのまま、`{"zmx", "lens", "config"}`・`{"vendor", "part"}`）を

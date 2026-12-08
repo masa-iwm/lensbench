@@ -737,7 +737,7 @@ fn user_lens_summary(
             "blocks": [
                 { "type": "stop" },
                 { "type": "air", "t": 1.0 },
-                { "type": "user", "catalog": catalog.display().to_string(), "item": item },
+                { "type": "import", "source": {"user": {"path": catalog.display().to_string(), "item": item}} },
                 { "type": "air", "t": 10.0 },
             ],
         })

@@ -267,7 +267,7 @@ fn zmx_groups_move_and_tilt_lenses() {
     let a = a0();
     let zb = |groups: &str| {
         project(&format!(
-            r#"[{{"type": "zmx", "path": "A0/system.zmx", "stop": 4, "groups": [{groups}]}}]"#
+            r#"[{{"type": "import", "source": {{"file": {{"path": "A0/system.zmx"}}}}, "stop": 4, "groups": [{groups}]}}]"#
         ))
     };
     // 玉 2（面 3〜4）を 1.25 動かす = 面 2 の厚さに足し、面 4 の厚さから引く
@@ -330,13 +330,12 @@ fn zmx_groups_move_and_tilt_lenses() {
 
 #[test]
 fn bad_zmx_groups_are_errors() {
-    let e =
-        |groups: &str| {
-            expand(&parse(&format!(
-                r#""blocks": [{{"type": "zmx", "path": "A0/system.zmx", "groups": [{groups}]}}]"#
+    let e = |groups: &str| {
+        expand(&parse(&format!(
+                r#""blocks": [{{"type": "import", "source": {{"file": {{"path": "A0/system.zmx"}}}}, "groups": [{groups}]}}]"#
             )), &env(), &ExpandOpts::default()).map(|x| x.system)
         .unwrap_err()
-        };
+    };
     assert!(
         e(r#"{"name": "a", "from": 1, "to": 4}, {"name": "b", "from": 3, "to": 7}"#)
             .to_string()
@@ -371,8 +370,8 @@ fn a_state_can_pick_a_zmx_configuration() {
     );
     std::fs::write(dir.join("mc.zmx"), format!("{txt}{mce}")).unwrap();
     let p = Project::from_json(&format!(
-        r#"{{ {HEAD} "blocks": [{{"type": "zmx", "id": "z", "path": "mc.zmx", "stop": 4}}],
-             "states": [{{"name": "c2", "set": {{"z": {{"config": 2}}}}}}] }}"#
+        r#"{{ {HEAD} "blocks": [{{"type": "import", "id": "z", "source": {{"file": {{"path": "mc.zmx"}}}}, "stop": 4}}],
+             "states": [{{"name": "c2", "set": {{"z": {{"source": {{"file": {{"path": "mc.zmx", "config": 2}}}}}}}}}}] }}"#
     ))
     .unwrap();
     let env = env_at(&dir);

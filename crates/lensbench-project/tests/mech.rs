@@ -299,7 +299,7 @@ fn catalog_item_frame_is_placed_on_the_glass() {
             r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": {epd}}},
             "fields": {{"points": [[0, 0]]}},
             "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 10}},
-              {{"type": "user", "id": "F", "catalog": {:?}, "item": "F25"}},
+              {{"type": "import", "id": "F", "source": {{"user": {{"path": {:?}, "item": "F25"}}}}}},
               {{"type": "air", "t": 20}}]}}"#,
             cat.to_str().unwrap()
         ))
@@ -349,8 +349,8 @@ fn catalog_item_frame_is_placed_on_the_glass() {
         "fields": {{"points": [[0, 0]]}},
         "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 10}},
           {{"type": "group", "id": "G", "on": false, "off": "air", "blocks": [
-            {{"type": "user", "id": "A", "catalog": {c:?}, "item": "F25"}}, {{"type": "air", "t": 3}}]}},
-          {{"type": "user", "id": "B", "catalog": {c:?}, "item": "F25", "decenter": [0.5, 0]}},
+            {{"type": "import", "id": "A", "source": {{"user": {{"path": {c:?}, "item": "F25"}}}}}}, {{"type": "air", "t": 3}}]}},
+          {{"type": "import", "id": "B", "source": {{"user": {{"path": {c:?}, "item": "F25"}}}}, "decenter": [0.5, 0]}},
           {{"type": "air", "t": 20}}]}}"#,
         c = cat.to_str().unwrap()
     ))

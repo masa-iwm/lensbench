@@ -65,7 +65,8 @@ fn bits(s: &System) -> Vec<u64> {
 /// 全体を取り込むと、ピックアップは読み込んだ .zmx と同じに追従する
 #[test]
 fn whole_zmx_keeps_pickups() {
-    let (s, warn) = project(r#"[{"type": "zmx", "path": "t.zmx", "stop": 0}]"#);
+    let (s, warn) =
+        project(r#"[{"type": "import", "source": {"file": {"path": "t.zmx"}}, "stop": 0}]"#);
     assert!(warn.is_empty(), "{warn:?}");
     let raw = zmx::parse_text(ZMX).unwrap();
     let z = zmx::build(&raw, &Default::default(), &[], None).unwrap();
@@ -96,7 +97,7 @@ fn whole_zmx_keeps_pickups() {
 fn out_of_range_is_fixed_with_a_warning() {
     // 面 3〜7（座標ブレーク 3、玉 4〜5、座標ブレーク 6、面 7）: 面 4・5 のピックアップ（元は面 1・2）は範囲の外
     let (s, warn) = project(
-        r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 1}, {"type": "zmx", "path": "t.zmx", "from": 3, "to": 7}]"#,
+        r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 1}, {"type": "import", "source": {"file": {"path": "t.zmx", "from": 3, "to": 7}}}]"#,
     );
     assert_eq!(warn.len(), 4, "{warn:?}");
     assert!(warn
@@ -121,7 +122,7 @@ fn out_of_range_is_fixed_with_a_warning() {
 fn after_a_mirror_the_offset_flips() {
     let (s, warn) = project(
         r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 30}, {"type": "mirror" }, {"type": "air", "t": 2},
-           {"type": "zmx", "path": "t.zmx", "from": 3, "to": 7}]"#,
+           {"type": "import", "source": {"file": {"path": "t.zmx", "from": 3, "to": 7}}}]"#,
     );
     assert_eq!(warn.len(), 4, "{warn:?}");
     let th = s
@@ -144,7 +145,7 @@ fn broken_relation_is_fixed() {
     // 群（面 4〜5 の玉）を 0.7 ずらすと、前の空気（面 3 の厚さ）と後ろの空気（面 5 の厚さ）が変わり、
     // 面 5 ← 4 の厚さの関係が崩れる
     let (s, warn) = project(
-        r#"[{"type": "zmx", "path": "t.zmx", "stop": 0, "groups": [{"name": "G", "from": 4, "to": 5, "shift": 0.7}]}]"#,
+        r#"[{"type": "import", "source": {"file": {"path": "t.zmx"}}, "stop": 0, "groups": [{"name": "G", "from": 4, "to": 5, "shift": 0.7}]}]"#,
     );
     assert!(
         warn.iter().any(|w| w.text.contains("value relation")),
@@ -160,7 +161,7 @@ fn broken_relation_is_fixed() {
 fn after_a_tilted_return_mirror() {
     let (s, warn) = project(
         r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 10}, {"type": "mirror", "back": true, "tilt": [0.5, -0.3, 0] },
-           {"type": "air", "t": 2}, {"type": "zmx", "path": "t.zmx", "from": 3, "to": 7}]"#,
+           {"type": "air", "t": 2}, {"type": "import", "source": {"file": {"path": "t.zmx", "from": 3, "to": 7}}}]"#,
     );
     assert_eq!(warn.len(), 4, "{warn:?}");
     assert!(
@@ -193,12 +194,13 @@ fn after_a_tilted_return_mirror() {
 #[test]
 fn zmx_block_without_its_stop() {
     let (s, _) = project(
-        r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 5}, {"type": "zmx", "path": "t.zmx"}]"#,
+        r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 5}, {"type": "import", "source": {"file": {"path": "t.zmx"}}}]"#,
     );
     assert_eq!(s.stop(), 1);
-    let (s, _) = project(r#"[{"type": "zmx", "path": "t.zmx", "stop": 0}]"#);
+    let (s, _) =
+        project(r#"[{"type": "import", "source": {"file": {"path": "t.zmx"}}, "stop": 0}]"#);
     assert_eq!(s.stop(), 1);
-    let txt = format!("{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": \"t.zmx\"}}] }}");
+    let txt = format!("{{ {HEAD} \"blocks\": [{{\"type\": \"import\", \"source\": {{\"file\": {{\"path\": \"t.zmx\"}}}}}}] }}");
     let p = Project::from_json(&txt).unwrap();
     let env = Env {
         step_files: None,
@@ -225,7 +227,7 @@ SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
     std::fs::write(dir().join("xc.zmx"), Z).unwrap();
     let (s, warn) = project(
         r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 30}, {"type": "mirror" }, {"type": "air", "t": 2},
-           {"type": "zmx", "path": "xc.zmx", "from": 1, "to": 2}]"#,
+           {"type": "import", "source": {"file": {"path": "xc.zmx", "from": 1, "to": 2}}}]"#,
     );
     let k = s
         .pickups

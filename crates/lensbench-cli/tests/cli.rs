@@ -1035,7 +1035,7 @@ fn user_catalog_add_list_and_use() {
     std::fs::write(
         &proj,
         r#"{"glass_catalogs": [], "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 4},
-            "blocks": [{"type": "stop"}, {"type": "air", "t": 2}, {"type": "user", "catalog": "my.json", "item": "L2"}, {"type": "air", "t": 30}]}"#,
+            "blocks": [{"type": "stop"}, {"type": "air", "t": 2}, {"type": "import", "source": {"user": {"path": "my.json", "item": "L2"}}}, {"type": "air", "t": 30}]}"#,
     )
     .unwrap();
     let (ok, out, err) = run(&[

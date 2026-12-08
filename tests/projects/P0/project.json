@@ -61,9 +61,13 @@
       "t": 2
     },
     {
-      "type": "zmx",
-      "path": "template.zmx",
-      "from": 3
+      "type": "import",
+      "source": {
+        "file": {
+          "path": "template.zmx",
+          "from": 3
+        }
+      }
     }
   ],
   "format": "lensbench-project",

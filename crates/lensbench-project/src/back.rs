@@ -69,8 +69,7 @@ pub fn block_item(
                 | Block::Stop { id, .. }
                 | Block::Mirror { id, .. }
                 | Block::Surfaces { id, .. }
-                | Block::Zmx { id, .. }
-                | Block::User { id, .. }
+                | Block::Import { id, .. }
                 | Block::Detector(DetectorBlock { id, .. })
                 | Block::Splitter { id, .. }
                 | Block::Join { id, .. }
@@ -437,42 +436,25 @@ pub(crate) fn portable(
                 faces,
             }
         }
-        Block::Zmx {
+        Block::Import {
             id,
-            path,
-            from,
-            to,
-            config,
-            state,
-            beam_path,
+            mut source,
             groups,
             place,
             faces,
-        } => Block::Zmx {
-            id,
-            path: abs(c, &path),
-            from,
-            to,
-            config,
-            state,
-            beam_path,
-            groups,
-            place,
-            faces,
-        },
-        Block::User {
-            id,
-            catalog,
-            item,
-            place,
-            faces,
-        } => Block::User {
-            id,
-            catalog: abs(c, &catalog),
-            item,
-            place,
-            faces,
-        },
+        } => {
+            match &mut source {
+                ImportSource::File(f) => f.path = abs(c, &f.path),
+                ImportSource::User(u) => u.path = abs(c, &u.path),
+            }
+            Block::Import {
+                id,
+                source,
+                groups,
+                place,
+                faces,
+            }
+        }
         Block::Group {
             id,
             name,

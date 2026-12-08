@@ -1136,7 +1136,7 @@ pub(crate) fn group_shift(blocks: &[Block], id: &str) -> Option<f64> {
                     return Some(v);
                 }
             }
-            Block::Zmx { groups, .. } => {
+            Block::Import { groups, .. } => {
                 if let Some(g) = groups.iter().find(|g| g.id == id) {
                     return Some(g.shift);
                 }

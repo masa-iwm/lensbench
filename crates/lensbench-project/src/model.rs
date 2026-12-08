@@ -565,40 +565,14 @@ pub enum Block {
         #[serde(flatten)]
         faces: FaceMods,
     },
-    /// .zmx から取り込んだ系（面 from〜to、既定は面 1 から像面の手前まで。空気間隔も含む）。`path` は lensbench の系
-    /// （系ファイル・プロジェクトの .json、構成は 1 だけ）でもよい
-    Zmx {
+    /// 取り込み: .zmx・lensbench の系（`source.file`）か、ユーザーカタログの項目（`source.user`、群と同じに入れる）
+    Import {
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
-        path: String,
-        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-        from: Option<usize>,
-        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-        to: Option<usize>,
-        /// .zmx のマルチコンフィグの番号（1 始まり）
-        #[serde(default = "one", skip_serializing_if = "crate::defaults::is_first")]
-        config: usize,
-        /// 取り込むプロジェクト（.json）の状態（省略なら状態の変更なし）
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        state: Option<String>,
-        /// 取り込むプロジェクト（.json）の BS の経路（T・R の文字列。省略なら状態・プロジェクトの path）
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        beam_path: Option<String>,
-        /// 玉モードの群（.zmx の面の範囲）
+        source: ImportSource,
+        /// 玉モードの群（.zmx の面の範囲。`source.file` の .zmx だけ）
         #[serde(default, skip_serializing_if = "crate::defaults::is_empty")]
         groups: Vec<ZmxGroup>,
-        #[serde(flatten)]
-        place: Place,
-        #[serde(flatten)]
-        faces: FaceMods,
-    },
-    /// ユーザーカタログの項目（群と同じに入れる）
-    User {
-        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-        id: String,
-        /// ユーザーカタログのファイル（プロジェクトのフォルダから）
-        catalog: String,
-        item: String,
         #[serde(flatten)]
         place: Place,
         #[serde(flatten)]
@@ -648,8 +622,8 @@ pub enum Block {
 }
 
 /// 組み込みのブロックの `"type"`（[`Block`] の検出器以外の種類）。これ以外の名前は検出器（[`detectors`]）
-pub const BUILTIN_BLOCKS: [&str; 10] = [
-    "lens", "air", "stop", "mirror", "surfaces", "zmx", "user", "splitter", "group", "join",
+pub const BUILTIN_BLOCKS: [&str; 9] = [
+    "lens", "air", "stop", "mirror", "surfaces", "import", "splitter", "group", "join",
 ];
 
 /// ブロックの id
@@ -660,8 +634,7 @@ pub(crate) fn block_id(b: &Block) -> &str {
         | Block::Stop { id, .. }
         | Block::Mirror { id, .. }
         | Block::Surfaces { id, .. }
-        | Block::Zmx { id, .. }
-        | Block::User { id, .. }
+        | Block::Import { id, .. }
         | Block::Detector(DetectorBlock { id, .. })
         | Block::Splitter { id, .. }
         | Block::Join { id, .. }
@@ -1011,8 +984,7 @@ impl Block {
             | Block::Stop { faces, .. }
             | Block::Mirror { faces, .. }
             | Block::Surfaces { faces, .. }
-            | Block::Zmx { faces, .. }
-            | Block::User { faces, .. }
+            | Block::Import { faces, .. }
             | Block::Group { faces, .. } => Some(faces),
             _ => None,
         }
@@ -1023,8 +995,7 @@ impl Block {
             | Block::Stop { faces, .. }
             | Block::Mirror { faces, .. }
             | Block::Surfaces { faces, .. }
-            | Block::Zmx { faces, .. }
-            | Block::User { faces, .. }
+            | Block::Import { faces, .. }
             | Block::Group { faces, .. } => Some(faces),
             _ => None,
         }
@@ -1052,14 +1023,15 @@ impl Project {
             )
             .into());
         }
-        let p: Project = serde_json::from_value(v.clone()).map_err(|e| {
-            // 版を書いていないファイルは版 1 かもしれない（版 1 の綴りは知らない項目になる）
-            if ver.is_none() {
-                format!("project file: {e} ({})", crate::upgrade::HINT_MAYBE)
-            } else {
-                format!("project file: {e}")
-            }
-        })?;
+        // 版を書いていないファイルは版 1 かもしれない（版 1 の綴りは知らない項目になる）。今の版でも、綴りが決まる前に
+        // 書いたファイルは前の綴りを持つことがある（変換は前の綴りだけを書き換える）
+        let hint = if ver.is_none() {
+            crate::upgrade::HINT_MAYBE
+        } else {
+            crate::upgrade::HINT_EARLIER
+        };
+        let p: Project =
+            serde_json::from_value(v.clone()).map_err(|e| format!("project file: {e} ({hint})"))?;
         // "$schema" はエディタの検査用（docs/schema）
         let unknown: Vec<String> = unknown_keys::<Project>(&v, &p)
             .into_iter()
@@ -1229,11 +1201,11 @@ pub(crate) enum NodeMut<'x> {
     ZmxGroup(&'x mut ZmxGroup),
 }
 
-/// zmx ブロックの .zmx のフォルダ（.zmx を読むときと同じく、ガラスのカタログを探す先に足す）
+/// 取り込みのブロックの .zmx のフォルダ（.zmx を読むときと同じく、ガラスのカタログを探す先に足す）
 pub(crate) fn zmx_dirs(blocks: &[Block], base: &Path, out: &mut Vec<PathBuf>) {
     for b in blocks {
-        if let Block::Zmx { path, .. } = b {
-            if let Some(d) = base.join(path).parent() {
+        if let Some(f) = b.import_file() {
+            if let Some(d) = base.join(&f.path).parent() {
                 if !out.iter().any(|x| x == d) {
                     out.push(d.to_path_buf());
                 }
@@ -1262,7 +1234,7 @@ fn count_id(blocks: &[Block], id: &str) -> usize {
     let mut n = 0;
     for b in blocks {
         n += usize::from(block_id(b) == id);
-        if let Block::Zmx { groups, .. } = b {
+        if let Block::Import { groups, .. } = b {
             n += groups.iter().filter(|g| g.id == id).count();
         }
         n += kids(b).into_iter().map(|k| count_id(k, id)).sum::<usize>();
@@ -1280,7 +1252,7 @@ pub(crate) fn find_node_mut<'x>(blocks: &'x mut [Block], id: &str) -> Option<Nod
             return Some(NodeMut::Block(b));
         }
         match b {
-            Block::Zmx { groups, .. } => {
+            Block::Import { groups, .. } => {
                 if let Some(g) = groups.iter_mut().find(|g| g.id == id) {
                     return Some(NodeMut::ZmxGroup(g));
                 }

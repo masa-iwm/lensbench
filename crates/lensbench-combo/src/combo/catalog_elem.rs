@@ -1,7 +1,7 @@
 //! カタログの玉の要素（[`ElemKind::Catalog`]）: 玉のブロック（`source` の `vendor`・`part`）か、ユーザーカタログの
 //! 項目のブロック（`user` の `catalog`・`item`）をそのまま持つ（文書モデル 3 段目）。型番・ファイルはブロックから読む
 
-use lensbench_project::{Block, LensSource};
+use lensbench_project::{Block, ImportSource, LensSource, UserRef};
 
 use super::{ElemKind, Pick};
 
@@ -25,10 +25,13 @@ impl Pick {
     /// ユーザーカタログ（lensbench 形式のファイル file）の項目 item
     pub fn new_user_item(file: &str, item: &str) -> Pick {
         let mut p = Pick::new(ElemKind::Catalog);
-        p.block = Block::User {
+        p.block = Block::Import {
             id: String::new(),
-            catalog: file.into(),
-            item: item.into(),
+            source: ImportSource::User(UserRef {
+                path: file.into(),
+                item: item.into(),
+            }),
+            groups: Vec::new(),
             place: Default::default(),
             faces: Default::default(),
         };
@@ -37,13 +40,13 @@ impl Pick {
 
     /// ユーザーカタログの項目か（群として入るので、反転・前面の絞りを持たない）
     pub fn is_user_item(&self) -> bool {
-        self.kind == ElemKind::Catalog && matches!(self.block, Block::User { .. })
+        self.kind == ElemKind::Catalog && self.block.user_item().is_some()
     }
 
     /// 型番（カタログの玉はブロックの part・item、カタログの鏡・BS は欄）
     pub fn part_no(&self) -> &str {
         match (&self.kind, &self.block) {
-            (ElemKind::Catalog, Block::User { item, .. }) => item,
+            (ElemKind::Catalog, b) if b.user_item().is_some() => &b.user_item().unwrap().item,
             (
                 ElemKind::Catalog,
                 Block::Lens {
@@ -75,7 +78,7 @@ impl Pick {
     /// ユーザーカタログの項目のファイル（ほかは空）
     pub fn user_file(&self) -> &str {
         match (&self.kind, &self.block) {
-            (ElemKind::Catalog, Block::User { catalog, .. }) => catalog,
+            (ElemKind::Catalog, b) => b.user_item().map_or("", |u| &u.path),
             _ => "",
         }
     }

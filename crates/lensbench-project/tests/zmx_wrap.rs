@@ -68,7 +68,10 @@ fn zmx_project_writes_multi_config_and_field_solve() {
     m.set_config_count(3).unwrap();
     let p = lensbench_project::zmx_project(std::slice::from_ref(&m), "x.zmx").unwrap();
     assert_eq!(p["states"].as_array().map(Vec::len), Some(3), "{p}");
-    assert_eq!(p["states"][2]["set"]["zmx"]["config"], 3, "{p}");
+    assert_eq!(
+        p["states"][2]["set"]["zmx"]["source"]["file"]["config"], 3,
+        "{p}"
+    );
     s.edit(|rx| {
         rx.field_type =
             lensbench_core::system::FieldType::Solve(lensbench_core::system::FieldCond::Position {

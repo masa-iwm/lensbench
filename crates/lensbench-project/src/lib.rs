@@ -11,8 +11,8 @@
 //! - 群（ズーム群・フォーカス群など）: 連続したブロック（.zmx の取り込みでは面の範囲）に名前と役割を付ける。
 //!   移動 `shift` は前の間隔に足して後の間隔から引くので、群の外の合計長は変わらない（物体が無限遠で群が
 //!   最初にあるときは、前の間隔は表さないので、後ろの間隔が縮むだけ）。
-//! - ユーザーカタログ（[`UserCatalog`]、JSON）: 玉モードで得た玉や組んだブロックを名前で保存し、`"type": "user"` の
-//!   ブロックで他のプロジェクトから使う。
+//! - ユーザーカタログ（[`UserCatalog`]、JSON）: 玉モードで得た玉や組んだブロックを名前で保存し、`"type": "import"`・
+//!   `source.user` のブロックで他のプロジェクトから使う。
 //! - 検出器（[`DetectorBlock`]、`"type"` は登録した種類の名前）: 最後のブロックに置く。像面に置き、面は足さない。
 //!   種類と項目の確かめ方は [`detectors`] に登録する（非公開版などの拡張が足す）。
 //! - 状態（多重構成に当たる）: ブロックの値（ON/OFF、間隔、群の移動、偏心・傾き、.zmx の構成番号など）と
@@ -96,6 +96,8 @@ pub mod expand_error;
 #[doc(hidden)]
 pub mod faces;
 #[doc(hidden)]
+pub mod import_source;
+#[doc(hidden)]
 pub mod source_cache;
 #[doc(hidden)]
 pub mod turn;
@@ -105,6 +107,7 @@ pub mod lens_edge;
 #[doc(hidden)]
 pub mod model;
 mod twins;
+mod user_items;
 #[doc(hidden)]
 pub mod zmx_beams;
 #[doc(hidden)]
@@ -118,6 +121,7 @@ pub use catalog::*;
 pub use expand::*;
 pub use expand_error::{BlockAt, ExpandError, Note, NoteKind};
 use faces::*;
+pub use import_source::{ImportFile, ImportSource, UserRef};
 pub use model::*;
 pub use source_cache::*;
 pub use zmx_beams::{zmx_beams, BS_ID};

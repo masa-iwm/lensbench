@@ -703,22 +703,8 @@
           "type": "object"
         },
         {
-          "description": ".zmx から取り込んだ系（面 from〜to、既定は面 1 から像面の手前まで。空気間隔も含む）。`path` は lensbench の系\n（系ファイル・プロジェクトの .json、構成は 1 だけ）でもよい",
+          "description": "取り込み: .zmx・lensbench の系（`source.file`）か、ユーザーカタログの項目（`source.user`、群と同じに入れる）",
           "properties": {
-            "beam_path": {
-              "description": "取り込むプロジェクト（.json）の BS の経路（T・R の文字列。省略なら状態・プロジェクトの path）",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "config": {
-              "default": 1,
-              "description": ".zmx のマルチコンフィグの番号（1 始まり）",
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
             "decenter": {
               "default": [
                 0.0,
@@ -733,18 +719,9 @@
               "minItems": 2,
               "type": "array"
             },
-            "from": {
-              "default": null,
-              "format": "uint",
-              "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
-            },
             "groups": {
               "default": [],
-              "description": "玉モードの群（.zmx の面の範囲）",
+              "description": "玉モードの群（.zmx の面の範囲。`source.file` の .zmx だけ）",
               "items": {
                 "$ref": "#/$defs/ZmxGroup"
               },
@@ -762,109 +739,8 @@
               "default": true,
               "type": "boolean"
             },
-            "path": {
-              "type": "string"
-            },
-            "state": {
-              "description": "取り込むプロジェクト（.json）の状態（省略なら状態の変更なし）",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "stop": {
-              "description": "このブロックの面 i（座標ブレークを除いて 0 から、[`SurfaceEdit`] と同じ数え方）を絞りにする。玉の前面は 0。\n中身（.zmx・カタログ）の絞りは使わない。系の絞り（絞りのブロックと `stop`）はちょうど 1 つ",
-              "format": "uint",
-              "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
-            },
-            "surface_edits": {
-              "description": "面の値の上書き",
-              "items": {
-                "$ref": "#/$defs/SurfaceEdit"
-              },
-              "type": "array"
-            },
-            "surface_ops": {
-              "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はほかのブロックの面 `{\"block\": id, \"surface\": i}` か系の面の番号・名前。\n往復するブロックは往路の面を指す",
-              "items": {
-                "$ref": "#/$defs/SurfaceOp"
-              },
-              "type": "array"
-            },
-            "tilt": {
-              "default": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "description": "傾き x・y・z [deg]（前面の頂点のまわり、x → y → z の順）",
-              "items": {
-                "format": "double",
-                "type": "number"
-              },
-              "maxItems": 3,
-              "minItems": 3,
-              "type": "array"
-            },
-            "to": {
-              "default": null,
-              "format": "uint",
-              "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
-            },
-            "type": {
-              "const": "zmx",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "path"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "ユーザーカタログの項目（群と同じに入れる）",
-          "properties": {
-            "catalog": {
-              "description": "ユーザーカタログのファイル（プロジェクトのフォルダから）",
-              "type": "string"
-            },
-            "decenter": {
-              "default": [
-                0.0,
-                0.0
-              ],
-              "description": "偏心 [mm]",
-              "items": {
-                "format": "double",
-                "type": "number"
-              },
-              "maxItems": 2,
-              "minItems": 2,
-              "type": "array"
-            },
-            "id": {
-              "default": "",
-              "type": "string"
-            },
-            "item": {
-              "type": "string"
-            },
-            "off": {
-              "$ref": "#/$defs/OffMode",
-              "default": "collapse"
-            },
-            "on": {
-              "default": true,
-              "type": "boolean"
+            "source": {
+              "$ref": "#/$defs/ImportSource"
             },
             "stop": {
               "description": "このブロックの面 i（座標ブレークを除いて 0 から、[`SurfaceEdit`] と同じ数え方）を絞りにする。玉の前面は 0。\n中身（.zmx・カタログ）の絞りは使わない。系の絞り（絞りのブロックと `stop`）はちょうど 1 つ",
@@ -905,14 +781,13 @@
               "type": "array"
             },
             "type": {
-              "const": "user",
+              "const": "import",
               "type": "string"
             }
           },
           "required": [
             "type",
-            "catalog",
-            "item"
+            "source"
           ],
           "type": "object"
         },
@@ -1231,8 +1106,7 @@
                   "stop",
                   "mirror",
                   "surfaces",
-                  "zmx",
-                  "user",
+                  "import",
                   "splitter",
                   "group",
                   "join"
@@ -2324,6 +2198,87 @@
         "diameter"
       ],
       "type": "object"
+    },
+    "ImportFile": {
+      "additionalProperties": false,
+      "description": ".zmx から取り込む系（面 from〜to、既定は面 1 から像面の手前まで。空気間隔も含む）。`path` は lensbench の系\n（系ファイル・プロジェクトの .json、構成は 1 だけ）でもよい",
+      "properties": {
+        "beam_path": {
+          "description": "取り込むプロジェクト（.json）の BS の経路（T・R の文字列。省略なら状態・プロジェクトの path）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "config": {
+          "default": 1,
+          "description": ".zmx のマルチコンフィグの番号（1 始まり）",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "from": {
+          "default": null,
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "state": {
+          "description": "取り込むプロジェクト（.json）の状態（省略なら状態の変更なし）",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "default": null,
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "ImportSource": {
+      "description": "取り込みの出どころ（[`Block::Import`]）。種類は鍵で見分ける",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "$ref": "#/$defs/ImportFile"
+            }
+          },
+          "required": [
+            "file"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "user": {
+              "$ref": "#/$defs/UserRef"
+            }
+          },
+          "required": [
+            "user"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "InputPolarization": {
       "description": "系の入射偏光（OpticStudio の System Explorer の Polarization、.zmx の POLS）: 膜・偏光を入れる解析（MTF・PSF・相対照度の\n`polarization`）の入射の偏光。既定は偏光なし（光線に垂直な面の正規直交の 2 つの偏光の平均）",
@@ -4675,6 +4630,24 @@
         }
       ],
       "description": "折り返す面: ブロックの面 1 つか、その並び（null は無し）"
+    },
+    "UserRef": {
+      "additionalProperties": false,
+      "description": "ユーザーカタログの項目",
+      "properties": {
+        "item": {
+          "type": "string"
+        },
+        "path": {
+          "description": "ユーザーカタログのファイル（プロジェクトのフォルダから）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "item"
+      ],
+      "type": "object"
     },
     "UserShapeSpec": {
       "additionalProperties": false,

@@ -108,7 +108,7 @@ fn catalog_coatings() {
     )
     .unwrap();
     let blocks = r#"[{"type": "stop"}, {"type": "air", "t": 5},
-        {"type": "user", "catalog": "filters.json", "item": "NE10A"}, {"type": "air", "t": 10}]"#;
+        {"type": "import", "source": {"user": {"path": "filters.json", "item": "NE10A"}}}, {"type": "air", "t": 10}]"#;
     let s = expand(
         &project("{}", blocks),
         &env(dir.clone()),

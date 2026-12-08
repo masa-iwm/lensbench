@@ -210,7 +210,7 @@ fn remove_solve_of_block_source() {
         let txt = format!(
             r#"{{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}],
             "aperture": {{"type": "epd", "value": 10}},
-            "blocks": [{{"type": "zmx", "id": "zmx", "path": "A0/system.zmx", "stop": 4, "surface_ops": {ops}}},
+            "blocks": [{{"type": "import", "id": "zmx", "source": {{"file": {{"path": "A0/system.zmx"}}}}, "stop": 4, "surface_ops": {ops}}},
               {{"type": "air", "t": 0}}] }}"#
         );
         expand(
@@ -291,7 +291,7 @@ fn zmx_stop_follows_its_surface_through_off_groups() {
         let txt = format!(
             r#"{{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}],
             "aperture": {{"type": "epd", "value": 10}},
-            "blocks": [{{"type": "zmx", "path": "A0/system.zmx", "stop": 4, "groups": [{groups}]}}] }}"#
+            "blocks": [{{"type": "import", "source": {{"file": {{"path": "A0/system.zmx"}}}}, "stop": 4, "groups": [{groups}]}}] }}"#
         );
         expand(
             &Project::from_json(&txt).unwrap(),

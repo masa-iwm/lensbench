@@ -2241,7 +2241,7 @@ Lens numbers to flip (from 1, comma-separated)	反転するレンズの番号（
 .zmx to write the rebuilt system to	組み直したシステムをエクスポート .zmx
 Monochromatic interferogram: overlay the light of two configurations or states	単色の干渉縞: 2 つの構成か状態の光を重ねる
 Beam table: transmission, vignetting and chief-ray optical path of each beam of a project	光束の表: プロジェクトの光束ごとの透過・ケラレ・主光線の光路長
-Beam table for the beams of a project file (beams: named beam splitter paths): for each beam, the pupil-averaged coating and Fresnel transmission (unpolarized, including the splitting ratio), the fraction of vignetted rays of the pupil grid, the chief-ray optical path to the image surface and its difference from the reference beam. Beams marked analyze: false are left out unless all	プロジェクトファイルの光束（beams: 名前を付けたビームスプリッターの経路）の表: 光束ごとに、瞳で平均したコーティング・フレネルの透過率（偏光なし、分岐比を含む）、瞳のグリッドのうちケラレた光線の割合、像面までの主光線の光路長と参照の光束との差。off の光束は all でなければ除く
+Beam table for the beams of a project file (beams: named beam splitter paths): for each beam, the pupil-averaged coating and Fresnel transmission (unpolarized, including the splitting ratio), the fraction of vignetted rays of the pupil grid, the chief-ray optical path to the image surface and its difference from the reference beam. Beams marked analyze: false are left out unless all	プロジェクトファイルの光束（beams: 名前を付けたビームスプリッターの経路）の表: 光束ごとに、瞳で平均したコーティング・フレネルの透過率（偏光なし、分岐比を含む）、瞳のグリッドのうちケラレた光線の割合、像面までの主光線の光路長と参照の光束との差。analyze: false の光束は all でなければ除く
 Side of the pupil ray grid for the transmission and the vignetting	透過率とケラレを求める瞳の光線のグリッドの一辺
 Reference beam for the optical path difference (the first beam with role reference if omitted, else the first beam)	光路長の差の基準の光束（省略は role が reference の最初の光束、無ければ最初の光束）
 Include the beams marked analyze: false	analyze: false の光束も含める
@@ -2261,7 +2261,7 @@ Image: number of pixels (on a side)	像面上: 画素の数（一辺）
 Image: factor on the sample intensity	像面上: 試料の強度にかける数
 Image: factor on the reference intensity	像面上: 参照の強度にかける数
 Image: overlay the fields of a polarization trace (input polarizations sample_input and reference_input; coatings from the system's coating files)	像面上: 偏光追跡の場で重ねる（入射偏光は sample_input・reference_input、コーティングはシステムのコーティングファイル）
-Image: overlay these beams of a project instead of beam1 and beam2 (names separated by commas, or all for the beams not marked analyze: false). Each beam has power 1; polarized uses sample_input for all	像面上: beam1・beam2 の代わりにプロジェクトの光束を重ねる（名前をカンマで区切る。all は OFF でない光束）。強度はどれも 1、polarized の入射偏光はどれも sample_input
+Image: overlay these beams of a project instead of beam1 and beam2 (names separated by commas, or all for the beams not marked analyze: false). Each beam has power 1; polarized uses sample_input for all	像面上: beam1・beam2 の代わりにプロジェクトの光束を重ねる（名前をカンマで区切る。all は analyze: false でない光束）。強度はどれも 1、polarized の入射偏光はどれも sample_input
 no beams to overlay	重ねる光束がありません
 the beam wavelengths differ ({} µm, {} µm)	光束の波長が違います（{} µm、{} µm）
 beams needs mode detector	beams は mode detector で使います
@@ -3689,6 +3689,7 @@ project file: format version {} is no longer read; {}	プロジェクトファ�
 system file: version {ver} is no longer read (convert it with `lensbench project upgrade`)	システムファイル: 版 {ver} はもう読みません（`lensbench project upgrade` で書き換えます）
 convert it once with `lensbench project upgrade <file>`	一度だけ `lensbench project upgrade <ファイル>` で書き換えます
 if it is a file of format version 1, convert it once with `lensbench project upgrade <file>`	形式の版 1 のファイルなら、一度だけ `lensbench project upgrade <ファイル>` で書き換えます
+if it was written by an earlier lensbench, convert it once with `lensbench project upgrade <file>`	前の lensbench で書いたファイルなら、一度だけ `lensbench project upgrade <ファイル>` で書き換えます
 # 面の上書き（set）
 a surface edit has surface or coordinate_break (one of them)	面の上書きには surface か coordinate_break のどちらか一方を書きます
 radius and c (write one)	radius と c（どちらか一方を書きます）

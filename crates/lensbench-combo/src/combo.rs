@@ -512,8 +512,10 @@ impl Pick {
                 p.set_surf_rows(&[SurfRow::default()]);
             }
             ElemKind::ZmxRange => {
-                p.block =
-                    raw::read_block(&json!({ "type": "zmx", "path": "" })).expect("zmx block");
+                p.block = raw::read_block(
+                    &json!({ "type": "import", "source": { "file": { "path": "" } } }),
+                )
+                .expect("import block");
                 // .zmx の絞りをそのまま使う（範囲に絞りが無ければ外す。ブロックの stop の既定）
                 p.air = 20.0;
                 p.zmx_mut();
@@ -953,8 +955,11 @@ impl Combo {
                     .get(n)
                     .filter(|_| p.kind == ElemKind::ZmxRange)
                 {
+                    // 状態の set は項目ごとに置き換えるので、出どころをまるごと書く
+                    let mut src = p.block(&id)["source"].clone();
+                    src["file"]["config"] = json!(k);
                     let e = set.entry(id.clone()).or_insert_with(|| json!({}));
-                    e["config"] = json!(k);
+                    e["source"] = src;
                 }
                 if let (Some(&t), Some(a)) = (p.state_air.get(n), p.air_name(&id)) {
                     set.insert(a, json!({ "t": t }));

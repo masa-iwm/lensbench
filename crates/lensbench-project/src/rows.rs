@@ -49,8 +49,7 @@ impl Row {
         match &self.block {
             Block::Lens { place, .. }
             | Block::Surfaces { place, .. }
-            | Block::Zmx { place, .. }
-            | Block::User { place, .. }
+            | Block::Import { place, .. }
             | Block::Splitter { place, .. }
             | Block::Mirror { place, .. } => place.on,
             _ => true,

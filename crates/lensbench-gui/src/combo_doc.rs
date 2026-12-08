@@ -313,7 +313,7 @@ mod tests {
             .iter_mut()
             .find(|b| b["id"] == "L1")
             .unwrap();
-        *b = serde_json::json!({ "type": "user", "id": "L1", "catalog": cat_s, "item": "SL-254-50" });
+        *b = serde_json::json!({ "type": "import", "id": "L1", "source": {"user": {"path": cat_s, "item": "SL-254-50"}} });
         hand["mechanics"][0]["catalog"] = cat_s.clone().into();
         hand["mechanics"][0]["item"] = "TUBE-25-50".into();
         let want = Combo::from_project(&hand, &dir).unwrap();

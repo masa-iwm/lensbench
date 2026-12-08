@@ -200,7 +200,7 @@ fn clear_stops(blocks: &mut [Block]) {
         if let Some(f) = b.faces_mut() {
             f.stop = None;
         }
-        if let Block::Zmx { groups, .. } = b {
+        if let Block::Import { groups, .. } = b {
             groups.iter_mut().for_each(|g| g.faces.stop = None);
         }
         match b {

@@ -45,9 +45,9 @@
  },
  "blocks": [
   {
-   "type": "zmx",
+   "type": "import",
    "id": "A0",
-   "path": "../../tests/refs/A0/system.zmx",
+   "stop": 4,
    "groups": [
     {
      "id": "g1",
@@ -71,7 +71,11 @@
      "to": 7
     }
    ],
-   "stop": 4
+   "source": {
+    "file": {
+     "path": "../../tests/refs/A0/system.zmx"
+    }
+   }
   }
  ],
  "states": [

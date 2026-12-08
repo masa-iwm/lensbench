@@ -229,8 +229,13 @@ pub fn absolutize(v: &mut Value, base: &std::path::Path) {
                         abs(&mut b["source"]["file"]["path"]);
                     }
                 }
-                Some("zmx") => abs(&mut b["path"]),
-                Some("user") => abs(&mut b["catalog"]),
+                Some("import") => {
+                    for k in ["file", "user"] {
+                        if b["source"].pointer(&format!("/{k}/path")).is_some() {
+                            abs(&mut b["source"][k]["path"]);
+                        }
+                    }
+                }
                 Some("group") => walk(&mut b["blocks"], abs),
                 Some("splitter") => {
                     for k in crate::PORT_LISTS {
@@ -244,6 +249,26 @@ pub fn absolutize(v: &mut Value, base: &std::path::Path) {
         }
     }
     walk(&mut v["blocks"], &abs);
+    // 状態の set の出どころ（取り込み・玉の source をまるごと書き換える）
+    for st in v
+        .get_mut("states")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        for part in st
+            .get_mut("set")
+            .and_then(Value::as_object_mut)
+            .into_iter()
+            .flat_map(|m| m.values_mut())
+        {
+            for k in ["file", "user"] {
+                if let Some(x) = part.pointer_mut(&format!("/source/{k}/path")) {
+                    abs(x);
+                }
+            }
+        }
+    }
     for m in v
         .get_mut("mechanics")
         .and_then(Value::as_array_mut)

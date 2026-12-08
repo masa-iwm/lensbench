@@ -575,6 +575,31 @@ fn state_values_without_fields_round_trip() {
     );
 }
 
+/// 状態で取り込みの出どころの構成番号以外（範囲など）を変えるプロジェクトも開け、出どころをそのまま書き戻す。
+/// 構成番号だけを変える状態は状態の構成の欄になる（レビュー指摘）
+#[test]
+fn state_import_sources_round_trip() {
+    let z = root()
+        .join("tests/refs/A0/system.zmx")
+        .display()
+        .to_string();
+    let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
+        "blocks": [{ "type": "import", "id": "Z", "source": { "file": { "path": z } }, "stop": 4 }],
+        "states": [{ "name": "short", "set": { "Z": { "source": { "file": { "path": z, "to": 3 } } } } },
+                   { "name": "c2", "set": { "Z": { "source": { "file": { "path": z, "config": 2 } } } } }] });
+    let c = Combo::from_project(&v, &root()).unwrap();
+    let p = c.project();
+    assert_eq!(p["states"][0]["set"]["Z"]["source"]["file"]["to"], 3, "{p}");
+    assert_eq!(
+        p["states"][1]["set"]["Z"]["source"]["file"]["config"], 2,
+        "{p}"
+    );
+    assert!(
+        p["states"][1]["set"]["Z"]["source"]["file"]["to"].is_null(),
+        "{p}"
+    );
+}
+
 /// 書き出しの場面の立体の名前を消す（名前は要素の id から付き、組合せが id を付けると変わる）
 fn unname_solids(v: &mut Value) {
     if let Some(a) = v.get_mut("solids").and_then(Value::as_array_mut) {

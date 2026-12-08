@@ -4,7 +4,9 @@
 use crate::combo::{ApShape, ElemKind};
 use crate::i18n::trf;
 use lensbench_project::rows::Row;
-use lensbench_project::{Block, LensSource, ShapeKind, SurfAperture, SurfSpec};
+use lensbench_project::{
+    Block, ImportFile, ImportSource, LensSource, ShapeKind, SurfAperture, SurfSpec, UserRef,
+};
 
 /// 空気中の面 1 つの開口・遮蔽（厚さ 0 の面に開口だけ）なら、その形
 pub fn ap_shape(b: &Block) -> Option<ApShape> {
@@ -60,12 +62,18 @@ pub fn kind(b: &Block) -> ElemKind {
                 }
             }
         },
-        Block::User { .. } => ElemKind::Catalog,
+        Block::Import {
+            source: ImportSource::User(_),
+            ..
+        } => ElemKind::Catalog,
         Block::Stop { .. } => ElemKind::Stop,
         Block::Mirror { .. } => ElemKind::Mirror,
         Block::Surfaces { .. } if ap_shape(b).is_some() => ElemKind::Aperture,
         Block::Surfaces { .. } => ElemKind::Surfaces,
-        Block::Zmx { .. } => ElemKind::ZmxRange,
+        Block::Import {
+            source: ImportSource::File(_),
+            ..
+        } => ElemKind::ZmxRange,
         Block::Splitter { .. } => ElemKind::Splitter,
         Block::Air { .. } | Block::Group { .. } | Block::Join { .. } | Block::Detector(_) => {
             ElemKind::Raw
@@ -92,7 +100,10 @@ pub fn label(r: &Row, part: Option<(&str, &str)>) -> String {
             LensSource::Zmx { zmx, lens, .. } => format!("{} #{lens}", file_name(zmx)),
             LensSource::Surfaces { .. } => kind(&r.block).label().to_string(),
         },
-        Block::User { item, .. } => match part {
+        Block::Import {
+            source: ImportSource::User(UserRef { item, .. }),
+            ..
+        } => match part {
             Some((v, _)) if !v.is_empty() => format!("{v} {item}"),
             _ => item.clone(),
         },
@@ -102,7 +113,10 @@ pub fn label(r: &Row, part: Option<(&str, &str)>) -> String {
             Some(s) => s.label().to_string(),
             None => ElemKind::Surfaces.label().to_string(),
         },
-        Block::Zmx { path, from, to, .. } => {
+        Block::Import {
+            source: ImportSource::File(ImportFile { path, from, to, .. }),
+            ..
+        } => {
             let f = file_name(path);
             match (from.unwrap_or(0), to.unwrap_or(0)) {
                 (0, 0) => f,

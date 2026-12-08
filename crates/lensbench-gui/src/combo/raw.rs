@@ -151,14 +151,16 @@ mod tests {
         assert_eq!(p.raw_block("Y")["source"], b["source"]);
         assert!(p.is_stop());
         assert_eq!(p.block_json()["stop"], 0);
-        assert!(!Pick::raw(&json!({ "type": "zmx", "path": "a.zmx" }))
-            .unwrap()
-            .is_stop());
         assert!(
-            Pick::raw(&json!({ "type": "zmx", "path": "a.zmx", "stop": 2 }))
+            !Pick::raw(&json!({ "type": "import", "source": {"file": {"path": "a.zmx"}} }))
                 .unwrap()
                 .is_stop()
         );
+        assert!(Pick::raw(
+            &json!({ "type": "import", "source": {"file": {"path": "a.zmx"}}, "stop": 2 })
+        )
+        .unwrap()
+        .is_stop());
         assert_eq!(p.label(), "Block (lens)");
     }
 

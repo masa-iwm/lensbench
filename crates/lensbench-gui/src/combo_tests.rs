@@ -752,8 +752,9 @@ fn multi_surface_blocks_build() {
         );
     }
     assert_eq!(b[2]["surfaces"][1]["coordinate_break"]["order"], 1);
-    assert_eq!(b[4]["type"], "zmx");
-    assert!(b[4]["from"].is_null() && b[4]["config"].is_null());
+    assert_eq!(b[4]["type"], "import");
+    let f = &b[4]["source"]["file"];
+    assert!(f["from"].is_null() && f["config"].is_null());
     assert_eq!(b[4]["stop"], 4);
     // 範囲に .zmx の絞り（A0 は面 5）が無ければ、.zmx の絞りは使わず前に自動の絞りを置く（レビュー指摘）
     assert_eq!(

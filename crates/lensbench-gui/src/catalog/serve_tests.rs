@@ -154,7 +154,7 @@ fn json_catalog_parts_build() {
         if parts[0] == "SL-254-50" {
             assert!(b
                 .iter()
-                .any(|x| x["type"] == "user" && x["item"] == "SL-254-50"));
+                .any(|x| x["type"] == "import" && x["source"]["user"]["item"] == "SL-254-50"));
         }
         lensbench_core::vfs::write(&f, pr.to_string()).unwrap();
         // serve の load は系を差し替える（ほかのテストと並ぶ）ので、系を変えない下書きの断面で確かめる

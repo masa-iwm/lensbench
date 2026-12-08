@@ -8,8 +8,7 @@ impl Block {
         match self {
             Block::Lens { place, .. }
             | Block::Surfaces { place, .. }
-            | Block::Zmx { place, .. }
-            | Block::User { place, .. }
+            | Block::Import { place, .. }
             | Block::Splitter { place, .. }
             | Block::Stop { place, .. }
             | Block::Mirror { place, .. }
@@ -22,8 +21,7 @@ impl Block {
         match self {
             Block::Lens { place, .. }
             | Block::Surfaces { place, .. }
-            | Block::Zmx { place, .. }
-            | Block::User { place, .. }
+            | Block::Import { place, .. }
             | Block::Splitter { place, .. }
             | Block::Stop { place, .. }
             | Block::Mirror { place, .. }
@@ -40,8 +38,7 @@ impl Block {
             | Block::Stop { id, .. }
             | Block::Mirror { id, .. }
             | Block::Surfaces { id, .. }
-            | Block::Zmx { id, .. }
-            | Block::User { id, .. }
+            | Block::Import { id, .. }
             | Block::Splitter { id, .. }
             | Block::Group { id, .. }
             | Block::Join { id, .. } => id,
@@ -56,8 +53,7 @@ impl Block {
             | Block::Stop { id, .. }
             | Block::Mirror { id, .. }
             | Block::Surfaces { id, .. }
-            | Block::Zmx { id, .. }
-            | Block::User { id, .. }
+            | Block::Import { id, .. }
             | Block::Splitter { id, .. }
             | Block::Group { id, .. }
             | Block::Join { id, .. } => id,
@@ -73,8 +69,7 @@ impl Block {
             Block::Stop { .. } => "stop",
             Block::Mirror { .. } => "mirror",
             Block::Surfaces { .. } => "surfaces",
-            Block::Zmx { .. } => "zmx",
-            Block::User { .. } => "user",
+            Block::Import { .. } => "import",
             Block::Splitter { .. } => "splitter",
             Block::Group { .. } => "group",
             Block::Join { .. } => "join",

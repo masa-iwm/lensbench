@@ -660,7 +660,7 @@ struct Cx<'a> {
 pub fn block_has_faces(b: &Value) -> bool {
     matches!(
         b["type"].as_str(),
-        Some("lens" | "stop" | "mirror" | "surfaces" | "zmx" | "user" | "group")
+        Some("lens" | "stop" | "mirror" | "surfaces" | "import" | "group")
     )
 }
 

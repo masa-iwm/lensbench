@@ -20,15 +20,14 @@ pub(crate) fn face_sites<'p>(blocks: &'p [Block], out: &mut Vec<(String, &'p Fac
                 Block::Stop { .. } => "stop",
                 Block::Mirror { .. } => "mirror",
                 Block::Surfaces { .. } => "surfaces",
-                Block::Zmx { .. } => "zmx",
-                Block::User { .. } => "user",
+                Block::Import { .. } => "import",
                 _ => "group",
             };
             out.push((name(block_id(b), kind), f));
         }
         match b {
             Block::Group { blocks, .. } => face_sites(blocks, out),
-            Block::Zmx { groups, .. } => {
+            Block::Import { groups, .. } => {
                 for g in groups.iter().filter(|g| !g.faces.is_empty()) {
                     out.push((name(&g.id, "group"), &g.faces));
                 }
@@ -54,7 +53,7 @@ pub(crate) fn number_sites(p: &Project) -> Option<Project> {
             }
             match b {
                 Block::Group { blocks, .. } => walk(blocks, n),
-                Block::Zmx { groups, .. } => {
+                Block::Import { groups, .. } => {
                     for g in groups.iter_mut().filter(|g| !g.faces.is_empty()) {
                         *n += 1;
                         g.faces.site = *n;

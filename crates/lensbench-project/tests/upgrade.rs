@@ -198,3 +198,45 @@ fn a_state_zmx_stop_true_takes_the_zmx_stop_face() {
     assert_eq!(v["states"][0]["set"]["Z"]["stop"], 4);
     assert_eq!(v["states"][1]["set"]["Z"]["stop"], 3);
 }
+
+/// 取り込みの zmx・user は import の source.file・source.user に。状態の set の出どころの項目は、ブロックの出どころに
+/// 重ねた source に
+#[test]
+fn zmx_and_user_blocks_become_imports() {
+    let mut v = json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 6},
+        "blocks": [{"type": "stop"}, {"type": "air", "t": 5},
+                   {"type": "zmx", "id": "Z", "path": "A0/system.zmx", "config": 2, "stop": 4,
+                    "groups": [{"name": "G", "from": 1, "to": 2}]},
+                   {"type": "air", "t": 1},
+                   {"type": "user", "id": "U", "catalog": "my.json", "item": "L1", "decenter": [0, 1]}],
+        "states": [{"name": "a", "set": {"Z": {"from": 2, "on": false}, "U": {"item": "L2"}}}]
+    });
+    assert!(upgrade(&mut v).unwrap());
+    let z = &v["blocks"][2];
+    assert_eq!(z["type"], "import");
+    assert_eq!(
+        z["source"],
+        json!({"file": {"path": "A0/system.zmx", "config": 2}})
+    );
+    assert_eq!(z["stop"], 4);
+    assert_eq!(z["groups"][0]["name"], "G");
+    let u = &v["blocks"][4];
+    assert_eq!(
+        u["source"],
+        json!({"user": {"path": "my.json", "item": "L1"}})
+    );
+    assert_eq!(u["decenter"], json!([0, 1]));
+    let set = &v["states"][0]["set"];
+    assert_eq!(
+        set["Z"],
+        json!({"on": false, "source": {"file": {"path": "A0/system.zmx", "config": 2, "from": 2}}})
+    );
+    assert_eq!(
+        set["U"],
+        json!({"source": {"user": {"path": "my.json", "item": "L2"}}})
+    );
+    // 版 2 で読める
+    lensbench_project::Project::from_json(&v.to_string()).unwrap();
+}

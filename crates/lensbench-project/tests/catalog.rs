@@ -81,10 +81,10 @@ fn saved_lenses_rebuild_the_triplet_in_another_project() {
     // プロジェクトのガラスカタログは空: 項目のカタログ（SCHOTT）が足される
     let txt = format!(
         r#"{{ {HEAD} "blocks": [
-            {{"type": "user", "catalog": "my.json", "item": "A0 lens 1"}}, {{"type": "air", "t": {}}},
-            {{"type": "user", "catalog": "my.json", "item": "A0 lens 2"}}, {{"type": "air", "t": {}}},
+            {{"type": "import", "source": {{"user": {{"path": "my.json", "item": "A0 lens 1"}}}}}}, {{"type": "air", "t": {}}},
+            {{"type": "import", "source": {{"user": {{"path": "my.json", "item": "A0 lens 2"}}}}}}, {{"type": "air", "t": {}}},
             {{"type": "stop", "semi": {}}}, {{"type": "air", "t": {}}},
-            {{"type": "user", "catalog": "my.json", "item": "A0 lens 3"}}, {{"type": "air", "t": {}}},
+            {{"type": "import", "source": {{"user": {{"path": "my.json", "item": "A0 lens 3"}}}}}}, {{"type": "air", "t": {}}},
             {{"type": "surfaces", "surfaces": [{{"t": {}}}]}}] }}"#,
         t[2], t[4], a.surfaces[5].semi, t[5], t[7], t[8]
     );
@@ -120,8 +120,7 @@ fn a_saved_group_works_in_another_folder() {
     // P6 の前の群をユーザーカタログ（別のフォルダ、絶対パス）の参照に置き換える
     let mut v: serde_json::Value = serde_json::to_value(&p6).unwrap();
     let cp = dir.join("sub/cat.json").to_string_lossy().into_owned();
-    v["blocks"][0] =
-        serde_json::json!({"type": "user", "id": "front", "catalog": cp, "item": "front"});
+    v["blocks"][0] = serde_json::json!({"type": "import", "id": "front", "source": {"user": {"path": cp, "item": "front"}}});
     let q: Project = serde_json::from_value(v).unwrap();
     let s = expand(&q, &env_at(&ex), &ExpandOpts::default())
         .map(|x| x.system)
@@ -177,7 +176,8 @@ fn a_saved_lens_in_a_double_pass() {
         )
         .map(|x| x.system)
     };
-    let s = mk(r#"{"type": "user", "catalog": "c.json", "item": "L"}"#).unwrap();
+    let s =
+        mk(r#"{"type": "import", "source": {"user": {"path": "c.json", "item": "L"}}}"#).unwrap();
     let txt = format!(r#"{{"type": "group", "blocks": [{lens}]}}"#);
     let mut p: serde_json::Value = serde_json::from_str(&format!(
         r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 5}}, {{"type": "air", "t": 20}}, {txt},
@@ -192,8 +192,10 @@ fn a_saved_lens_in_a_double_pass() {
     )
     .map(|x| x.system)
     .unwrap();
-    let e = mk(r#"{"type": "user", "catalog": "c.json", "item": "nope"}"#).unwrap_err();
-    let e2 = mk(r#"{"type": "user", "catalog": "none.json", "item": "L"}"#).unwrap_err();
+    let e = mk(r#"{"type": "import", "source": {"user": {"path": "c.json", "item": "nope"}}}"#)
+        .unwrap_err();
+    let e2 = mk(r#"{"type": "import", "source": {"user": {"path": "none.json", "item": "L"}}}"#)
+        .unwrap_err();
     std::fs::remove_dir_all(&dir).ok();
     assert_eq!(format!("{:?}", s.surfaces), format!("{:?}", s0.surfaces));
     assert!(e.message().unwrap_or_default().contains("nope"), "{e}");
@@ -210,19 +212,19 @@ fn a_catalog_item_referring_to_itself_is_an_error() {
     std::fs::create_dir_all(dir.join("sub")).unwrap();
     std::fs::write(
         dir.join("c.json"),
-        r#"{"items": {"a": {"blocks": [{"type": "user", "catalog": "c.json", "item": "a"}]},
-                      "b": {"blocks": [{"type": "user", "catalog": "sub/d.json", "item": "c"}]}}}"#,
+        r#"{"items": {"a": {"blocks": [{"type": "import", "source": {"user": {"path": "c.json", "item": "a"}}}]},
+                      "b": {"blocks": [{"type": "import", "source": {"user": {"path": "sub/d.json", "item": "c"}}}]}}}"#,
     )
     .unwrap();
     std::fs::write(
         dir.join("sub/d.json"),
-        r#"{"items": {"c": {"blocks": [{"type": "user", "catalog": "../c.json", "item": "b"}]}}}"#,
+        r#"{"items": {"c": {"blocks": [{"type": "import", "source": {"user": {"path": "../c.json", "item": "b"}}}]}}}"#,
     )
     .unwrap();
     let mk = |item: &str| {
         let txt = format!(
             r#"{{ {HEAD} "blocks": [{{"type": "stop"}}, {{"type": "air", "t": 5}},
-                {{"type": "user", "catalog": "c.json", "item": "{item}"}}, {{"type": "air", "t": 5}}] }}"#
+                {{"type": "import", "source": {{"user": {{"path": "c.json", "item": "{item}"}}}}}}, {{"type": "air", "t": 5}}] }}"#
         );
         expand(
             &Project::from_json(&txt).unwrap(),
@@ -236,11 +238,11 @@ fn a_catalog_item_referring_to_itself_is_an_error() {
     std::fs::write(
         dir.join("e.json"),
         r#"{"items": {"x": {"blocks": [{"type": "air", "t": 1}]},
-                      "y": {"blocks": [{"type": "user", "catalog": "e.json", "item": "x"}, {"type": "user", "catalog": "e.json", "item": "x"}]}}}"#,
+                      "y": {"blocks": [{"type": "import", "source": {"user": {"path": "e.json", "item": "x"}}}, {"type": "import", "source": {"user": {"path": "e.json", "item": "x"}}}]}}}"#,
     )
     .unwrap();
     let txt = format!(
-        r#"{{ {HEAD} "blocks": [{{"type": "stop"}}, {{"type": "user", "catalog": "e.json", "item": "y"}}] }}"#
+        r#"{{ {HEAD} "blocks": [{{"type": "stop"}}, {{"type": "import", "source": {{"user": {{"path": "e.json", "item": "y"}}}}}}] }}"#
     );
     let ok = expand(
         &Project::from_json(&txt).unwrap(),
@@ -309,7 +311,7 @@ fn blocks_item_bakes_surface_edits_and_ranges() {
     let txt2 = format!(
         r#"{{ {HEAD} "blocks": [
             {{"type": "stop", "semi": 5}}, {{"type": "air", "t": 2}},
-            {{"type": "user", "catalog": "my.json", "item": "pair"}},
+            {{"type": "import", "source": {{"user": {{"path": "my.json", "item": "pair"}}}}}},
             {{"type": "air", "t": 50}}] }}"#
     );
     let s1 = expand(
@@ -374,7 +376,7 @@ fn baking_keeps_aperture_and_inner_coordbrk() {
     let txt2 = format!(
         r#"{{ {HEAD} "blocks": [
             {{"type": "stop", "semi": 5}}, {{"type": "air", "t": 2}},
-            {{"type": "user", "catalog": "my.json", "item": "L1"}},
+            {{"type": "import", "source": {{"user": {{"path": "my.json", "item": "L1"}}}}}},
             {{"type": "air", "t": 50}}] }}"#
     );
     let s1 = expand(
@@ -467,7 +469,7 @@ SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
           "wavelengths": [{"um": 0.5876}], "primary": 1,
           "aperture": {"type": "epd", "value": 10},
           "fields": {"type": "angle", "points": [[0, 0], [4, 2], [-3, 5]]},
-          "blocks": [{"type": "stop"}, {"type": "user", "catalog": "s.json", "item": "L"},
+          "blocks": [{"type": "stop"}, {"type": "import", "source": {"user": {"path": "s.json", "item": "L"}}},
             {"type": "air", "t": 40}, {"type": "surfaces", "surfaces": [{"t": 0}]}] }"#;
         let s = expand(
             &Project::from_json(p).unwrap(),

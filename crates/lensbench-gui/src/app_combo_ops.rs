@@ -263,7 +263,7 @@ mod tests {
         let glass = vec![root.join("tests/glass")];
         let zmx = root.join("tests/refs/A0/system.zmx");
         let p = json!({ "wavelengths": [{ "um": 0.5875618 }], "aperture": { "type": "epd", "value": 10 },
-            "blocks": [{ "type": "zmx", "id": "zmx", "path": zmx.display().to_string(), "stop": 4 }, { "type": "air", "t": 0 }] });
+            "blocks": [{ "type": "import", "id": "zmx", "source": {"file": {"path": zmx.display().to_string()}}, "stop": 4 }, { "type": "air", "t": 0 }] });
         let mut c = combo::Combo::from_project(&p, &root).unwrap();
         assert_eq!(c.picks[0].kind, combo::ElemKind::ZmxRange);
         let solves = |c: &combo::Combo| {

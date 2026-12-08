@@ -59,7 +59,7 @@ impl Pick {
     pub fn held(kind: ElemKind, block: &Value) -> Result<Pick, String> {
         let mut b = read_block(block)?;
         // .zmx の取り込みの群は要素の値（zmx().zgroups）
-        if let Block::Zmx { groups, .. } = &mut b {
+        if let Block::Import { groups, .. } = &mut b {
             if kind == ElemKind::ZmxRange {
                 groups.clear();
             }
@@ -135,7 +135,7 @@ impl Pick {
     pub fn raw_is_stop(&self) -> bool {
         match &self.block {
             Block::Stop { .. } => true,
-            Block::Lens { .. } | Block::Zmx { .. } => self.stop.is_some(),
+            Block::Lens { .. } | Block::Import { .. } => self.stop.is_some(),
             _ => false,
         }
     }

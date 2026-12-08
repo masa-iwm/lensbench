@@ -19,7 +19,7 @@ PROJECT = {
     "primary": 2,
     "aperture": {"type": "epd", "value": 10},
     "fields": {"type": "angle", "points": [[0, 0], [0, 14]]},
-    "blocks": [{"type": "zmx", "path": "A0/system.zmx", "stop": 4}],
+    "blocks": [{"type": "import", "source": {"file": {"path": "A0/system.zmx"}}, "stop": 4}],
 }
 
 
@@ -96,11 +96,11 @@ def test_pickups_outside_the_range_warn(tmp_path):
         "primary": 1,
         "aperture": {"type": "epd", "value": 8},
         "fields": {"type": "angle", "points": [[0, 0]]},
-        "blocks": [{"type": "stop"}, {"type": "air", "t": 2}, {"type": "zmx", "path": "t.zmx", "from": 3}],
+        "blocks": [{"type": "stop"}, {"type": "air", "t": 2}, {"type": "import", "source": {"file": {"path": "t.zmx", "from": 3}}}],
     }
     with pytest.warns(UserWarning, match="outside the range"):
         lb.System.from_project(p, base=str(tmp_path))
-    p["blocks"] = [{"type": "zmx", "path": "t.zmx", "stop": 0}]
+    p["blocks"] = [{"type": "import", "source": {"file": {"path": "t.zmx"}}, "stop": 0}]
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         lb.System.from_project(p, base=str(tmp_path))

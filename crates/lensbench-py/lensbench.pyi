@@ -664,7 +664,7 @@ class System:
         """Expand a project (a system built from blocks) from a JSON string or dict, without a file.
 
         - project: a JSON string of the same form as a project file, or a dict
-        - base: the folder that relative paths (such as the path of a zmx block) are based on (current folder if omitted)
+        - base: the folder that relative paths (such as the path of an imported file) are based on (current folder if omitted)
         - the rest as in load. Pickups of an imported .zmx that can't be kept in the expansion (referring outside the range and so on) are
           fixed at their values and reported in warnings
         """

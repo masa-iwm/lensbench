@@ -706,7 +706,7 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
             };
             Pick::held(kind, b)?
         }
-        Some("user") => Pick::held(ElemKind::Catalog, b)?,
+        Some("import") if b["source"].get("user").is_some() => Pick::held(ElemKind::Catalog, b)?,
         Some("mirror") => {
             let mut p = Pick::held(ElemKind::Mirror, b)?;
             p.id = s(&b["id"]);
@@ -727,7 +727,7 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
             p.set_surf_rows(&rows);
             p
         }
-        Some("zmx") => {
+        Some("import") => {
             let mut p = Pick::held(ElemKind::ZmxRange, b)?;
             for g in b["groups"].as_array().into_iter().flatten() {
                 // 基本の移動・置き方は組合せの欄に無い（比べると違うので組合せにしない）
@@ -1067,9 +1067,23 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                     "on" => {
                         q.state_on.insert(n.clone(), x == true);
                     }
-                    "config" if q.kind == ElemKind::ZmxRange => {
-                        let k = x.as_u64().filter(|&k| k >= 1).ok_or("state config")?;
-                        q.zmx_mut().state_config.insert(n.clone(), k as usize);
+                    // 取り込みの出どころ: 構成の番号だけが違えば状態の構成の欄に、ほか（範囲・取り込むプロジェクトの
+                    // 状態など）も違えば出どころをまるごとそのまま持つ
+                    "source" if q.kind == ElemKind::ZmxRange => {
+                        let mut f: lensbench_project::ImportFile =
+                            serde_json::from_value(x["file"].clone())
+                                .map_err(|e| format!("state {n} {id} source: {e}"))?;
+                        let k = f.config;
+                        let base = q.block.import_file().ok_or("state source")?;
+                        f.config = base.config;
+                        if &f == base {
+                            q.zmx_mut().state_config.insert(n.clone(), k);
+                        } else {
+                            q.state_raw
+                                .entry(n.clone())
+                                .or_default()
+                                .insert("source".into(), x.clone());
+                        }
                     }
                     // 状態の絞りの面（null は基本の絞りをやめる。移す先の要素が持つ）
                     "stop" => {

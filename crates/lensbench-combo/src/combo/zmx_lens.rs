@@ -34,8 +34,8 @@ impl Pick {
                     ..
                 },
             ) => zmx,
-            (ElemKind::ZmxRange, Block::Zmx { path, .. }) => path,
-            (ElemKind::Catalog, Block::User { catalog, .. }) => catalog,
+            (ElemKind::ZmxRange, b) => b.import_file().map_or("", |f| &f.path),
+            (ElemKind::Catalog, b) => b.user_item().map_or("", |u| &u.path),
             _ => "",
         }
     }
@@ -50,8 +50,16 @@ impl Pick {
                     ..
                 },
             ) => *zmx = file,
-            (ElemKind::ZmxRange, Block::Zmx { path, .. }) => *path = file,
-            (ElemKind::Catalog, Block::User { catalog, .. }) => *catalog = file,
+            (ElemKind::ZmxRange, b) => {
+                if let Some(f) = b.import_file_mut() {
+                    f.path = file;
+                }
+            }
+            (ElemKind::Catalog, b) => {
+                if let Some(u) = b.user_item_mut() {
+                    u.path = file;
+                }
+            }
             _ => {}
         }
     }
@@ -87,8 +95,8 @@ impl Pick {
                     source: LensSource::Zmx { config, .. },
                     ..
                 },
-            )
-            | (ElemKind::ZmxRange, Block::Zmx { config, .. }) => (*config).max(1),
+            ) => (*config).max(1),
+            (ElemKind::ZmxRange, b) => b.import_file().map_or(1, |f| f.config.max(1)),
             _ => 1,
         }
     }
@@ -102,8 +110,12 @@ impl Pick {
                     source: LensSource::Zmx { config, .. },
                     ..
                 },
-            )
-            | (ElemKind::ZmxRange, Block::Zmx { config, .. }) => *config = k.max(1),
+            ) => *config = k.max(1),
+            (ElemKind::ZmxRange, b) => {
+                if let Some(f) = b.import_file_mut() {
+                    f.config = k.max(1);
+                }
+            }
             _ => {}
         }
     }
@@ -111,9 +123,9 @@ impl Pick {
     /// .zmx の取り込みの面 from〜to（0 は既定: 面 1〜像面の手前。ほかの種類は [0, 0]）
     pub fn range(&self) -> [usize; 2] {
         match (&self.kind, &self.block) {
-            (ElemKind::ZmxRange, Block::Zmx { from, to, .. }) => {
-                [from.unwrap_or(0), to.unwrap_or(0)]
-            }
+            (ElemKind::ZmxRange, b) => b
+                .import_file()
+                .map_or([0, 0], |f| [f.from.unwrap_or(0), f.to.unwrap_or(0)]),
             _ => [0, 0],
         }
     }
@@ -125,9 +137,9 @@ impl Pick {
             return;
         }
         let zmx_stop = self.stop.is_some() && self.stop == self.zmx_stop_face();
-        if let Block::Zmx { from, to, .. } = &mut self.block {
-            *from = (r[0] > 0).then_some(r[0]);
-            *to = (r[1] > 0).then_some(r[1]);
+        if let Some(f) = self.block.import_file_mut() {
+            f.from = (r[0] > 0).then_some(r[0]);
+            f.to = (r[1] > 0).then_some(r[1]);
         }
         self.stop = if zmx_stop { self.zmx_stop_face() } else { None };
     }

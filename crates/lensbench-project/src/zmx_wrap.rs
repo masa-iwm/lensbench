@@ -67,7 +67,7 @@ pub fn zmx_project(cfgs: &[System], path: &str) -> lensbench_core::Result<Value>
             project.insert(key.clone(), d);
         }
         let k = i + 1;
-        let mut set = json!({ "config": k });
+        let mut set = json!({ "source": { "file": { "path": path, "config": k } } });
         if stop_face(s) != stop_face(&cfgs[0]) {
             set["stop"] = json!(stop_face(s));
         }
@@ -154,7 +154,7 @@ pub(crate) fn settings(s: &System, path: &str) -> lensbench_core::Result<Value> 
             Aiming::Paraxial => "paraxial",
             Aiming::Real => "real",
         },
-        "blocks": [{ "type": "zmx", "path": path }],
+        "blocks": [{ "type": "import", "source": { "file": { "path": path } } }],
     });
     if let Some(i) = stop_face(s) {
         p["blocks"][0]["stop"] = json!(i);
