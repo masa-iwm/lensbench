@@ -249,7 +249,10 @@ fn on_off_back_and_states() {
     };
     c.picks[1].on = false;
     c.picks[1].off_air = true;
-    c.picks[2].mirror_mut().back = true;
+    c.picks[2].set_mirror(MirrorData {
+        back: true,
+        ..Default::default()
+    });
     let v = c.project();
     let b = &v["blocks"];
     assert_eq!((&b[4]["on"], &b[4]["off"]), (&json!(false), &json!("air")));
@@ -311,12 +314,13 @@ fn state_place_settings_and_path() {
     // 見るだけでは状態の値を作らない
     assert_eq!(c.picks[0].place_in(st).decenter, [0.0; 2]);
     assert!(!c.picks[0].has_state_values("S"));
-    {
-        let (d, t) = c.picks[0].place_mut(st);
-        d[1] = 0.3;
-        t[0] = 1.5;
-    }
-    c.picks[1].place_mut(st).1[1] = 2.0;
+    let mut pl = c.picks[0].place_in(st);
+    pl.decenter[1] = 0.3;
+    pl.tilt[0] = 1.5;
+    c.picks[0].set_place(st, pl);
+    let mut pl = c.picks[1].place_in(st);
+    pl.tilt[1] = 2.0;
+    c.picks[1].set_place(st, pl);
     assert_eq!(c.picks[0].decenter, [0.0; 2]);
     let mut s = c.snap();
     s.object_distance = Some(200.0);

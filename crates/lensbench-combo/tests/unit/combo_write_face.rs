@@ -175,14 +175,14 @@ fn same_system_as_override() {
 #[test]
 fn row_mirror_takes_overrides() {
     let mut m = Pick::new(ElemKind::Mirror);
-    m.extra = json!({ "row": { "semi": 6, "action": "reflect",
+    m.extra = json!({ "type": "mirror", "row": { "semi": 6, "action": "reflect",
         "shape": { "irregular": { "c": 0.01, "zs": 0.001 } } } });
     for (key, v) in [("r", json!(80.0)), ("k", json!(-0.5)), ("semi", json!(7.0))] {
         let mut a = m.clone();
         a.write_face(0, key, v.clone());
         assert_eq!(a.edits.len(), 1, "{key}");
         assert_eq!(a.mirror(), m.mirror(), "{key}");
-        assert_eq!(a.semi, m.semi, "{key}");
+        assert_eq!(a.mirror_semi(), m.mirror_semi(), "{key}");
         assert!(a.block("M")["row"].is_object(), "{key}");
         // 上書きは展開した系の鏡に効く
         let c = Combo {

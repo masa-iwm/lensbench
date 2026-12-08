@@ -305,17 +305,18 @@ impl View {
             p.set_ap(p.ap(), p.ap_semi(), dec);
             return;
         }
-        let (dec, tilt) = p.place_mut(st);
+        let mut pl = p.place_in(st);
         if a != 0.0 {
             if self.xz {
-                tilt[1] -= a;
+                pl.tilt[1] -= a;
             } else {
-                tilt[0] += a;
+                pl.tilt[0] += a;
             }
         }
         if d != 0.0 {
-            dec[self.vert()] += d;
+            pl.decenter[self.vert()] += d;
         }
+        p.set_place(st, pl);
     }
 
     /// 画面の向き d（矢印キー・ドラッグ）を、要素 k の光軸に沿う量と、それに垂直な量（画面で光軸の左手、
@@ -1205,9 +1206,7 @@ fn place_ui(ui: &mut Ui, p: &mut Pick, st: Option<&str>, dec: &[usize], tilt: &[
         num(ui, tr(TILT[i]), &mut pl.tilt[i], "°");
     }
     if pl != was {
-        let (d, t) = p.place_mut(st);
-        *d = pl.decenter;
-        *t = pl.tilt;
+        p.set_place(st, pl);
     }
 }
 
@@ -1322,19 +1321,27 @@ fn kind_fields(
         }
         ElemKind::Mirror => {
             let row = p.mirror_row().is_some();
+            let mut m = p.mirror();
             if row {
                 ui.label(tr("Shape, semi-diameter and coating as a system file row"));
             } else {
-                num(ui, "R", &mut p.mirror_mut().radius, " mm");
+                num(ui, "R", &mut m.radius, " mm");
             }
             place_ui(ui, p, st, &[], &[0, 1]);
             if !row {
-                num_in(ui, tr("Semi-diameter"), &mut p.semi, " mm", 0.001);
-                crate::coat_defs::coat_edit(ui, &mut p.coat, weak, coats);
+                raw::block_num(ui, tr("Semi-diameter"), p, "semi", " mm", 0.001);
+                let mut coat = p.mirror_coat().to_string();
+                crate::coat_defs::coat_edit(ui, &mut coat, weak, coats);
+                if coat != p.mirror_coat() {
+                    p.set_mirror_coat(&coat);
+                }
             }
-            ui.checkbox(&mut p.mirror_mut().back, tr("Return along the path")).on_hover_text(tr(
+            ui.checkbox(&mut m.back, tr("Return along the path")).on_hover_text(tr(
                 "Light reflected by the mirror returns along its path (double pass, end of an interferometer arm). Inside a BS branch, the returning light splits again at the BS",
             ));
+            if m != p.mirror() {
+                p.set_mirror(m);
+            }
         }
         ElemKind::Stop => raw::block_num(ui, tr("Semi-diameter"), p, "semi", " mm", 0.001),
         ElemKind::Aperture => raw::ap_fields(ui, p, k),

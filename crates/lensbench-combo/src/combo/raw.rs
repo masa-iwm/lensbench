@@ -9,7 +9,10 @@ use crate::i18n::trf;
 /// ブロックの JSON をそのまま [`Pick::extra`] に持つ種類（文書モデル 3 段目で移した種類。欄はブロックの項目を
 /// 直接書き、組合せの欄から書き直さない）
 pub fn holds_block(kind: ElemKind) -> bool {
-    matches!(kind, ElemKind::Raw | ElemKind::Stop | ElemKind::Aperture)
+    matches!(
+        kind,
+        ElemKind::Raw | ElemKind::Stop | ElemKind::Aperture | ElemKind::Mirror
+    )
 }
 
 impl Pick {
@@ -53,6 +56,7 @@ impl Pick {
         match self.kind {
             ElemKind::Aperture => self.ap_semi(),
             ElemKind::Stop => self.num("semi"),
+            ElemKind::Mirror => self.mirror_semi(),
             _ => self.semi,
         }
     }

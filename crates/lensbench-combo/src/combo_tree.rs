@@ -591,16 +591,22 @@ impl Combo {
             },
             {
                 let mut m = Pick::new(ElemKind::Mirror);
-                m.tilt = [0.0; 3];
-                m.mirror_mut().back = true;
+                m.set_mirror_tilt([0.0; 2]);
+                m.set_mirror(crate::combo::MirrorData {
+                    back: true,
+                    ..m.mirror()
+                });
                 m
             },
         ];
         bs.ports[1].air = 75.0;
         bs.ports[1].picks = vec![{
             let mut m = Pick::new(ElemKind::Mirror);
-            m.tilt = [0.0; 3];
-            m.mirror_mut().back = true;
+            m.set_mirror_tilt([0.0; 2]);
+            m.set_mirror(crate::combo::MirrorData {
+                back: true,
+                ..m.mirror()
+            });
             m
         }];
         bs.ports[2].air = 50.0;

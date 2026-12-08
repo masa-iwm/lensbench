@@ -72,8 +72,11 @@ pub(super) fn add_menu(ui: &mut Ui, picks: &mut Vec<Pick>, bs_ids: &[String]) {
             let mut e = Pick::new(kind);
             if kind == ElemKind::Mirror {
                 // 腕の端の鏡: 光軸に垂直で往路を戻る
-                e.tilt = [0.0; 3];
-                e.mirror_mut().back = true;
+                e.set_mirror_tilt([0.0; 2]);
+                e.set_mirror(lensbench_combo::combo::MirrorData {
+                    back: true,
+                    ..e.mirror()
+                });
             }
             let at = picks.len() - usize::from(picks.last().is_some_and(Pick::is_join));
             picks.insert(at, e);

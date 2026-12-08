@@ -523,9 +523,7 @@ impl Pick {
                 };
             }
             ElemKind::Mirror => {
-                p.mirror_mut();
-                p.tilt = [45.0, 0.0, 0.0];
-                p.semi = 12.7;
+                mirror::new_mirror(&mut p);
                 p.air = 20.0;
             }
             ElemKind::Zmx => {
@@ -614,7 +612,7 @@ impl Pick {
         let mut b = match self.kind {
             ElemKind::Raw => return self.raw_block(id),
             // ブロックを持つ種類（ON/OFF などの要素の値は後で足す。raw::holds_block）
-            ElemKind::Stop | ElemKind::Aperture => self.raw_block(id),
+            ElemKind::Stop | ElemKind::Aperture | ElemKind::Mirror => self.raw_block(id),
             // lensbench 形式のカタログの玉（ユーザーカタログの項目）
             ElemKind::Catalog if !self.path.is_empty() => json!({
                 "type": "user", "id": id, "catalog": self.path, "item": self.part,
@@ -696,25 +694,8 @@ impl Pick {
                     ] },
                 })
             }
-            ElemKind::Mirror => match self.mirror_row() {
-                Some(r) => json!({
-                    "type": "mirror", "id": id, "tilt": [self.tilt[0], self.tilt[1]], "row": r,
-                }),
-                None => json!({
-                    "type": "mirror", "id": id, "radius": Self::radius(self.mirror().radius),
-                    "conic": self.mirror().conic, "tilt": [self.tilt[0], self.tilt[1]], "semi": self.semi,
-                }),
-            },
             ElemKind::Splitter => self.splitter_block(id),
         };
-        if self.kind == ElemKind::Mirror {
-            if !self.coat.trim().is_empty() && self.mirror_row().is_none() {
-                b["coat"] = json!(self.coat.trim());
-            }
-            if self.mirror().back {
-                b["back"] = json!(true);
-            }
-        }
         // カタログの BS の、欄の無い項目（組合せの欄のある項目は欄の値のまま）
         if self.kind == ElemKind::Splitter {
             if let (Some(m), Some(o)) = (self.extra.as_object(), b.as_object_mut()) {
@@ -791,24 +772,37 @@ impl Pick {
     pub fn place_in(&self, st: Option<&str>) -> StatePlace {
         st.and_then(|n| self.state_place.get(n).copied())
             .filter(|_| self.has_state_place())
-            .unwrap_or(StatePlace {
-                decenter: self.decenter,
-                tilt: self.tilt,
-            })
+            .unwrap_or_else(|| self.base_place())
     }
 
-    /// 状態 st で変える偏心・傾き（状態なら状態の値を作る）
-    pub fn place_mut(&mut self, st: Option<&str>) -> (&mut [f64; 2], &mut [f64; 3]) {
+    /// 状態によらない偏心・傾き（鏡はブロックの傾き）
+    fn base_place(&self) -> StatePlace {
+        if self.kind == ElemKind::Mirror {
+            let [x, y] = self.mirror_tilt();
+            return StatePlace {
+                decenter: [0.0; 2],
+                tilt: [x, y, 0.0],
+            };
+        }
+        StatePlace {
+            decenter: self.decenter,
+            tilt: self.tilt,
+        }
+    }
+
+    /// 状態 st での偏心・傾きを pl に（状態なら状態の値。鏡はブロックの傾き）
+    pub fn set_place(&mut self, st: Option<&str>, pl: StatePlace) {
         match st {
             Some(n) if self.has_state_place() => {
-                let base = StatePlace {
-                    decenter: self.decenter,
-                    tilt: self.tilt,
-                };
-                let e = self.state_place.entry(n.to_string()).or_insert(base);
-                (&mut e.decenter, &mut e.tilt)
+                self.state_place.insert(n.to_string(), pl);
             }
-            _ => (&mut self.decenter, &mut self.tilt),
+            _ if self.kind == ElemKind::Mirror => {
+                self.set_mirror_tilt([pl.tilt[0], pl.tilt[1]]);
+            }
+            _ => {
+                self.decenter = pl.decenter;
+                self.tilt = pl.tilt;
+            }
         }
     }
 

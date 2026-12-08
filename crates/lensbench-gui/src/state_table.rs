@@ -636,12 +636,13 @@ impl Item {
             }
             (Item::Place(l, k), Val::Num(x)) => {
                 if let Some(p) = c.get_mut(l) {
-                    let (d, t) = p.place_mut(st);
+                    let mut pl = p.place_in(st);
                     if *k < 2 {
-                        d[*k] = x;
+                        pl.decenter[*k] = x;
                     } else {
-                        t[*k - 2] = x;
+                        pl.tilt[*k - 2] = x;
                     }
+                    p.set_place(st, pl);
                 }
             }
             (Item::Shift(g), Val::Num(x)) => {

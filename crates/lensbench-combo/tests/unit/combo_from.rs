@@ -89,13 +89,12 @@ fn refuses_what_it_cannot_write() {
     let mut sasph = jones.clone();
     sasph["stop"] = json!(true);
     assert!(!with(json!([air, sasph, air])).unwrap().lead_stop());
-    // 鏡の開口も
+    // 鏡は欄の無い項目（開口）があっても鏡の要素で、ブロックの項目を残す
     let m =
         json!({ "type": "mirror", "semi": 5, "aperture": { "type": "rect", "hx": 3, "hy": 2 } });
-    assert_eq!(
-        with(json!([stop, air, m, air])).unwrap().picks[0].kind,
-        ElemKind::Raw
-    );
+    let c = with(json!([stop, air, m, air])).unwrap();
+    assert_eq!(c.picks[0].kind, ElemKind::Mirror);
+    assert_eq!(c.picks[0].block("M")["aperture"]["hx"], 3.0);
     // 分岐のある BS を要素の欄で書けない（口の最初の空気に id）: そのまま持たず、組合せにしない
     let dir = root().join("examples/projects");
     let mut tg: Value =
@@ -227,8 +226,8 @@ fn raw_blocks_build_the_same() {
         { "type": "air", "t": 30 }] });
     let c = Combo::from_project(&v, &tmp).unwrap();
     let kinds: Vec<ElemKind> = c.picks.iter().map(|p| p.kind).collect();
-    // 非球面の玉は自作の玉、開口のある鏡はそのまま持つ要素
-    assert_eq!(kinds, [ElemKind::Lens, ElemKind::Raw]);
+    // 非球面の玉は自作の玉、開口のある鏡は鏡の要素（ブロックをそのまま持つ）
+    assert_eq!(kinds, [ElemKind::Lens, ElemKind::Mirror]);
     let build = |name: &str, x: &Value| {
         let f = tmp.join(name);
         lensbench_core::vfs::write(&f, x.to_string()).unwrap();
@@ -783,4 +782,54 @@ fn the_aperture_element_holds_its_block() {
     assert_eq!(p.ap_dec(), [0.5, -0.25]);
     assert!(p.extra.get("on").is_none(), "{}", p.extra);
     assert_eq!(back.project(), v);
+}
+
+/// 鏡の要素はブロックをそのまま持つ: 欄（半径・傾き・往路を戻る・膜）を変えても、欄の無い項目（開口）は残り、
+/// 状態の傾きはブロックの id の値になる
+#[test]
+fn a_mirror_keeps_its_block() {
+    use lensbench_combo::combo::{MirrorData, StatePlace};
+    let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
+        "fields": { "points": [[0, 0]] }, "blocks": [
+        { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
+        { "type": "mirror", "id": "M", "radius": -100, "tilt": [10, 0], "semi": 8, "coat": "AL",
+          "aperture": { "type": "rect", "hx": 6, "hy": 4 } },
+        { "type": "air", "t": 30 }],
+        "states": [{ "name": "S", "set": { "M": { "tilt": [12, 1] } } }] });
+    let mut c = Combo::from_project(&v, Path::new("/")).unwrap();
+    let p = &mut c.picks[0];
+    assert_eq!(p.kind, ElemKind::Mirror);
+    assert_eq!(
+        p.mirror(),
+        MirrorData {
+            radius: -100.0,
+            conic: 0.0,
+            back: false
+        }
+    );
+    assert_eq!(p.mirror_tilt(), [10.0, 0.0]);
+    assert_eq!(p.place_in(Some("S")).tilt, [12.0, 1.0, 0.0]);
+    assert_eq!((p.mirror_semi(), p.mirror_coat()), (8.0, "AL"));
+    p.set_mirror(MirrorData {
+        radius: 0.0,
+        back: true,
+        ..p.mirror()
+    });
+    p.set_place(
+        None,
+        StatePlace {
+            decenter: [0.0; 2],
+            tilt: [0.0, 3.0, 0.0],
+        },
+    );
+    p.set_mirror_coat("");
+    let b = p.block("M");
+    assert_eq!(
+        b,
+        json!({ "type": "mirror", "id": "M", "tilt": [0.0, 3.0], "semi": 8, "back": true,
+            "aperture": { "type": "rect", "hx": 6, "hy": 4 } })
+    );
+    // 状態の傾きは id の値
+    let out = c.project();
+    assert_eq!(out["states"][0]["set"]["M"]["tilt"], json!([12.0, 1.0]));
 }

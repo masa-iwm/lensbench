@@ -497,7 +497,7 @@ mod tests {
             assert_eq!(kinds(&c), [ElemKind::Lens, ElemKind::Mirror], "{f}");
             let m = mirror(&c);
             assert!(m.mirror().back, "{f}");
-            assert_eq!([m.tilt[0], m.tilt[1]], tilt, "{f}");
+            assert_eq!(m.mirror_tilt(), tilt, "{f}");
             // 戻りの面へのピックアップは往路を戻る鏡が受け持つので、操作に残らない
             assert!(
                 !c.picks
@@ -659,7 +659,7 @@ mod back_solve_tests {
                 "{f}"
             );
             assert!(c.picks[1].mirror().back, "{f}");
-            assert_eq!(c.picks[1].tilt[0], tilt, "{f}");
+            assert_eq!(c.picks[1].mirror_tilt()[0], tilt, "{f}");
             assert!(
                 c.picks[2]
                     .ops

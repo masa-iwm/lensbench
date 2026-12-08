@@ -731,7 +731,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
     {
         p.split_angle()
     } else {
-        [p.tilt[0], p.tilt[1]]
+        [0, 1].map(|i| p.place_in(None).tilt[i])
     };
     let tilt = a[0].abs().max(a[1].abs()).min(89.0).to_radians();
     let half = if p.drawn_semi().is_finite() {
@@ -1810,11 +1810,11 @@ pub(crate) fn pick_from(r: &LensRow) -> Pick {
         let mut p = Pick::new(crate::combo::ElemKind::Mirror);
         p.vendor = r.vendor.clone();
         p.part = r.part.clone();
-        p.mirror_mut().radius = radius;
-        p.mirror_mut().conic = conic;
-        p.coat = r.coat.clone();
+        p.set_num("radius", radius);
+        p.set_num("conic", conic);
+        p.set_mirror_coat(&r.coat);
         if r.diameter.is_finite() && r.diameter > 0.0 {
-            p.semi = r.diameter / 2.0;
+            p.set_num("semi", r.diameter / 2.0);
         }
         return p;
     }

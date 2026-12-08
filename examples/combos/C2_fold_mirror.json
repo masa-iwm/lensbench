@@ -51,8 +51,6 @@
     {
       "type": "mirror",
       "id": "M1",
-      "radius": null,
-      "conic": 0.0,
       "tilt": [
         45.0,
         0.0

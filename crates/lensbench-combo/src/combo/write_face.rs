@@ -247,12 +247,23 @@ impl Pick {
             // 行で書いた鏡（Zernike など）は欄を使わないので、面の上書きに回す
             ElemKind::Mirror if self.mirror_row().is_some() => false,
             ElemKind::Mirror => match (rel, key) {
-                (0, "r") => radius_of(v).map(|r| self.mirror_mut().radius = r).is_some(),
-                (0, "k") => v.as_f64().map(|k| self.mirror_mut().conic = k).is_some(),
+                (0, "r") => radius_of(v)
+                    .map(|r| {
+                        let m = self.mirror();
+                        self.set_mirror(MirrorData { radius: r, ..m })
+                    })
+                    .is_some(),
+                (0, "k") => v
+                    .as_f64()
+                    .map(|k| {
+                        let m = self.mirror();
+                        self.set_mirror(MirrorData { conic: k, ..m })
+                    })
+                    .is_some(),
                 (0, "semi") => v
                     .as_f64()
                     .filter(|s| *s >= 0.0)
-                    .map(|s| self.semi = s)
+                    .map(|s| self.set_num("semi", s))
                     .is_some(),
                 _ => false,
             },
