@@ -37,6 +37,7 @@ pub const RESERVED: &[&str] = &[
     "run",
     "plugins",
     "devices",
+    "version",
     "verify",
 ];
 

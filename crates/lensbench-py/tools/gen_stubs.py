@@ -443,6 +443,8 @@ def render(lb) -> str:
         "ObjectPoint = tuple[float, float] | Sequence[float]",
         "",
         "__version__: str",
+        "#: Build identity: version, commit, dirty (uncommitted changes), profile, target, target_cpu, rustc, private",
+        "__build__: dict[str, Any]",
         "#: Python API version (goes up with changes that break compatibility; docs/python.md)",
         "API_VERSION: tuple[int, int]",
     ]

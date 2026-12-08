@@ -24,11 +24,13 @@ fn main() {
         let dir = Path::new(&dir);
         // index は見ない（git add のたびに GUI のクレートが作り直しになる。手元の変更の印「+」はコミット・
         // ブランチの切り替えのときに付け直す）
-        for f in ["HEAD", "packed-refs"] {
-            println!("cargo:rerun-if-changed={}", dir.join(f).display());
-        }
+        // 無いファイルを挙げると毎回組み直しになる（packed-refs は無いことがあり、ref は packed-refs に入っていることがある）
+        let mut watch = vec![dir.join("HEAD"), dir.join("packed-refs")];
         if let Some(r) = git(&["symbolic-ref", "-q", "HEAD"]) {
-            println!("cargo:rerun-if-changed={}", dir.join(r).display());
+            watch.push(dir.join(r));
+        }
+        for p in watch.iter().filter(|p| p.exists()) {
+            println!("cargo:rerun-if-changed={}", p.display());
         }
     }
     println!(

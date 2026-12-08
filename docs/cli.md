@@ -8,6 +8,8 @@
 （Rust からは `lensbench_core::mem::with_budget`）。
 ガラスカタログは `--glass-dir`・環境変数 `LENSBENCH_GLASSCAT` の後に、exe の隣の `catalogs/glass` があればそこも探す
 （GUI の既定のカタログと同じ配置）。どこにも無いカタログは同梱の SCHOTT・OHARA（屈折率だけ）を使い、注意を出す。
+`lensbench version --json` で版とビルドの身元（組んだコミット・未コミットの変更があったか・プロファイル・対象・rustc、拡張を足した exe か。
+Python の `lensbench.__build__` と同じ中身）。結果をどのビルドで出したかを残すとき、キャッシュの鍵にするときに使う。
 
 ```
 lensbench info     system.zmx --glass-dir <AGF のフォルダ>

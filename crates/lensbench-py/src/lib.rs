@@ -2000,7 +2000,7 @@ impl PySystem {
 
 /// Python API version (major, minor). major goes up with changes that break compatibility, minor with additions
 /// ("Versions and compatibility" in docs/python.md). Write changes in the change history of docs/python.md
-pub const API_VERSION: (u32, u32) = (3, 0);
+pub const API_VERSION: (u32, u32) = (3, 1);
 
 // 大きな配列を追跡ごとに確保し直しても OS からページを取り直さないように。別の拡張モジュールに
 // 組み込むとき（default-features = false）は、その側で global_allocator を決める
@@ -2034,5 +2034,16 @@ pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     analyses::register(m)?;
     m.add("__version__", lensbench_core::VERSION)?;
     m.add("API_VERSION", API_VERSION)?;
+    m.add("__build__", pyjson::to_py(m.py(), &build_info())?)?;
     Ok(())
+}
+
+/// ビルドの身元（`lensbench.__build__`）: 版・コミット・未コミットの変更・プロファイル・対象・rustc と、非公開版か
+/// （非公開版のモジュールが `private` を true に書き換える）。build.rs が ../build_info.rs で作る
+pub fn build_info() -> serde_json::Value {
+    let mut v: serde_json::Value = serde_json::from_str(env!("LENSBENCH_BUILD_INFO"))
+        .unwrap_or_else(|_| serde_json::json!({}));
+    v["version"] = serde_json::json!(lensbench_core::VERSION);
+    v["private"] = serde_json::json!(false);
+    v
 }

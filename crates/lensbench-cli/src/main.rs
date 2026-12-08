@@ -54,6 +54,7 @@ static D3: std::sync::LazyLock<mesh::Options3D> =
 mod clap_ja;
 mod glass_dirs;
 mod search_cmd;
+mod version;
 
 #[derive(Parser)]
 #[command(name = "lensbench", version = lensbench_core::VERSION, about = "Sequential ray tracing and analysis")]
@@ -480,17 +481,11 @@ enum Cmd {
     /// Example: lensbench run --threads 4 --out result sweep.py -- --n 100. The exit code is the script's
     Run(Box<run::RunArgs>),
     /// List the bundled plugins (detectors, analyses) and describe their inputs and outputs
-    Plugins {
-        /// Print JSON
-        #[arg(long)]
-        json: bool,
-    },
+    Plugins(version::JsonFlag),
+    /// Show the version and the build identity: commit, uncommitted changes, profile, target and rustc (for recording which build gave a result)
+    Version(version::JsonFlag),
     /// Show the GPU that the Huygens PSF and MTF use with device auto (none means they compute on the CPU)
-    Devices {
-        /// Print JSON
-        #[arg(long)]
-        json: bool,
-    },
+    Devices(version::JsonFlag),
     /// Check plugins and analysis parts against reference data
     ///
     /// Give a description (*.verify.json) or a folder containing them. Exit code 1 if any check fails
@@ -719,8 +714,11 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
         }
         // 記述の中のパス（基準データ・系）を serve の --root で確かめられないので、コマンドラインからだけ
         Cmd::Verify { .. } => return Err("verify is only available from the command line".into()),
-        Cmd::Plugins { json } => (json, help_json::localize_docs(plugins_json(), json)),
-        Cmd::Devices { json } => (
+        Cmd::Plugins(version::JsonFlag { json }) => {
+            (json, help_json::localize_docs(plugins_json(), json))
+        }
+        Cmd::Version(version::JsonFlag { json }) => (json, version::build_info()),
+        Cmd::Devices(version::JsonFlag { json }) => (
             json,
             serde_json::json!({
                 "gpu_support": lensbench_analysis::huygens::GPU_SUPPORT,
@@ -1447,6 +1445,7 @@ where
 
 /// 拡張を入れてから CLI を動かす（外のクレートの exe の入口）
 pub fn main_with(ext: lensbench_engine::Extensions) -> ExitCode {
+    version::EXTENDED.store(true, std::sync::atomic::Ordering::Relaxed);
     lensbench_lang::register();
     if let Err(e) = ext.install() {
         eprintln!(

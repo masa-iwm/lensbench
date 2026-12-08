@@ -14,6 +14,7 @@
 | --- | --- |
 | `lb.__version__` | lensbench 本体の版（CLI の `--version` と同じ） |
 | `lb.API_VERSION` | Python API の版 `(major, minor)` |
+| `lb.__build__` | ビルドの身元の dict: `version`・`commit`（組んだ作業フォルダの git のコミット、分からなければ None）・`dirty`（未コミットの変更があったか、分からなければ None）・`profile`・`target`・`target_cpu`（RUSTFLAGS で決めたときだけ）・`rustc`・`private`（非公開版か）。CLI の `lensbench version --json` と同じ中身 |
 
 - **minor** は足すだけの変更で上がります（関数・引数・返り値の dict のキーを足す）。今までのスクリプトはそのまま動きます。
 - **major** は互換を壊す変更で上がります（名前・引数の意味・返り値の形を変える、消す）。
@@ -24,6 +25,7 @@
 
 ### 変更履歴
 
+- **3.1**: ビルドの身元 `lensbench.__build__` を足した（どのコミットから組んだモジュールかを結果やキャッシュの鍵に残す）
 - **3.0**: 解析の登録簿の解析は全部 `System` のメソッドになった（名前の `-` を `_` に。引数・既定値・説明は登録簿の定義から作る）。
   名前で回すのは `System.run(name, **settings)`・`System.run_file(path, name, **settings)`。結果は CLI の `--json` と同じ形で、数の並びは
   NumPy の配列、数だけの点の並び（psf の点など）は列の dict（`raw=True` で CLI の JSON のままのリスト）。互換を壊すもの:

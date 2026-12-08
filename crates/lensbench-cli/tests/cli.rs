@@ -18,6 +18,26 @@ fn run(args: &[&str]) -> (bool, String, String) {
 const ZMX: &str = "tests/refs/A0/system.zmx";
 
 #[test]
+fn version_shows_the_build_identity() {
+    // 版と、組んだ作業フォルダの git のコミット（試験はリポジトリの中で組むので分かる）・プロファイル・対象
+    let (ok, out, _) = run(&["version", "--json"]);
+    assert!(ok);
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["version"], lensbench_core::VERSION);
+    let commit = v["commit"].as_str().unwrap_or_default();
+    assert!(
+        commit.len() >= 40 && commit.chars().all(|c| c.is_ascii_hexdigit()),
+        "{v}"
+    );
+    assert!(v["dirty"].is_boolean(), "{v}");
+    assert!(
+        v["profile"].is_string() && v["target"].is_string() && v["rustc"].is_string(),
+        "{v}"
+    );
+    assert_eq!(v["extended"], false);
+}
+
+#[test]
 fn info_json() {
     let (ok, out, _) = run(&["info", ZMX, "--glass-dir", "tests/glass", "--json"]);
     assert!(ok);
