@@ -21,6 +21,7 @@ pub fn holds_block(kind: ElemKind) -> bool {
             | ElemKind::Zmx
             | ElemKind::ZmxRange
             | ElemKind::Surfaces
+            | ElemKind::Splitter
     )
 }
 
@@ -86,7 +87,8 @@ impl Pick {
             ElemKind::Lens | ElemKind::Plate => {
                 self.lens_rows().iter().map(|r| r.semi).fold(0.0, f64::max)
             }
-            _ => self.semi,
+            ElemKind::Splitter => self.bs().semi,
+            _ => 12.7,
         }
     }
 

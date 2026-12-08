@@ -1,4 +1,5 @@
-//! BS（ビームスプリッター）だけが持つ欄（[`Bs`]）と splitter ブロック（種類ごとの欄を分ける）
+//! BS（ビームスプリッター）の要素（[`ElemKind::Splitter`]）: splitter のブロックをそのまま持つ（文書モデル 3 段目）。
+//! 欄（[`Bs`]）はブロックの項目から読み、変えたら項目に書き戻す（欄の無い項目は残す）
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -6,7 +7,7 @@ use serde_json::{json, Value};
 use super::{ElemKind, Pick};
 use crate::i18n::tr;
 
-/// BS の形・分け方・膜（[`Pick::bs`]。BS の要素だけが持つ）
+/// BS の欄の値（[`Pick::bs`]。ブロックの項目から読む）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bs {
@@ -34,6 +35,12 @@ pub struct Bs {
     pub ar: String,
     /// 面ごとの膜（キューブは a〜d、平板は front・back）
     pub faces: std::collections::BTreeMap<String, String>,
+    /// 分ける面の膜（分け方が膜のとき）
+    pub coat: String,
+    /// 経路に文字が無いときに反射側へ進む
+    pub arm_r: bool,
+    /// 平板・理想面の半直径 [mm]
+    pub semi: f64,
 }
 
 impl Bs {
@@ -51,6 +58,9 @@ impl Bs {
         pbs: [1.0, 0.0],
         ar: String::new(),
         faces: std::collections::BTreeMap::new(),
+        coat: String::new(),
+        arm_r: false,
+        semi: 12.7,
     };
 }
 
@@ -120,164 +130,212 @@ impl BsSplit {
     }
 }
 
-impl Pick {
-    /// BS の分ける面の分け方
+/// ブロックの欄の項目（[`Bs::write`] が書き直す。ほかの項目は残す）
+const BS_KEYS: [&str; 14] = [
+    "form",
+    "size",
+    "thickness",
+    "glass",
+    "semi",
+    "wedge",
+    "split_face",
+    "angle",
+    "arm",
+    "coat",
+    "pbs",
+    "ratio",
+    "ar",
+    "faces",
+];
+
+impl Bs {
+    /// splitter ブロックの項目から読む（無い項目は既定）
+    pub fn from_block(m: &Value) -> Bs {
+        let mut b = Bs::DEFAULT;
+        let num2 =
+            |v: &Value| -> Option<[f64; 2]> { Some([v.get(0)?.as_f64()?, v.get(1)?.as_f64()?]) };
+        let st = |v: &Value| v.as_str().map(str::to_string);
+        b.form = match m["form"].as_str() {
+            Some("plate") => BsForm::Plate,
+            Some("ideal") => BsForm::Ideal,
+            _ => BsForm::Cube,
+        };
+        match b.form {
+            BsForm::Plate => {
+                if let Some(x) = m["thickness"].as_f64() {
+                    b.size = x;
+                }
+            }
+            BsForm::Cube => {
+                if let Some(x) = m["size"].as_f64().filter(|x| *x > 0.0) {
+                    b.size = x;
+                }
+            }
+            BsForm::Ideal => {}
+        }
+        if let Some(x) = m["semi"].as_f64() {
+            b.semi = x;
+        }
+        if let Some(x) = num2(&m["wedge"]) {
+            b.wedge = x;
+        }
+        b.split_back = m["split_face"] == "back";
+        if let Some(a) = num2(&m["angle"]) {
+            b.bs_flip = a[0] < 0.0;
+            b.bs_angle = [a[0].abs(), a[1]];
+        }
+        b.arm_r = m["arm"] == "r";
+        if let Some(p) = m.get("pbs").filter(|p| p.is_object()) {
+            b.pbs = [
+                p["tp"].as_f64().unwrap_or(1.0),
+                p["ts"].as_f64().unwrap_or(0.0),
+            ];
+            b.split = Some(BsSplit::Pbs);
+        }
+        if let Some(x) = m["ratio"].as_f64() {
+            b.ratio = x;
+        }
+        // 膜の項目があれば分け方は膜（空の膜は膜を選んで、まだ決めていないもの）
+        if let Some(c) = st(&m["coat"]) {
+            b.coat = c;
+            b.split.get_or_insert(BsSplit::Coat);
+        }
+        if let Some(a) = st(&m["ar"]) {
+            b.ar = a;
+        }
+        for (k, v) in m["faces"].as_object().into_iter().flatten() {
+            if let Some(v) = v.as_str() {
+                b.faces.insert(k.clone(), v.to_string());
+            }
+        }
+        if let Some(g) = st(&m["glass"]) {
+            b.glass = g;
+        }
+        b
+    }
+
+    /// 分ける面の分け方（決めていなければ、膜があれば膜、無ければ分岐比）
     pub fn split_mode(&self) -> BsSplit {
-        self.bs().split.unwrap_or(if self.coat.trim().is_empty() {
+        self.split.unwrap_or(if self.coat.trim().is_empty() {
             BsSplit::Ratio
         } else {
             BsSplit::Coat
         })
     }
 
-    /// BS の分ける面の傾き（反射を逆向きにすると x の符号が変わる）
+    /// 分ける面の傾き（反射を逆向きにすると x の符号が変わる）
     pub fn split_angle(&self) -> [f64; 2] {
-        let a = match self.bs().form {
+        let a = match self.form {
             BsForm::Cube => [45.0, 0.0],
-            _ => self.bs().bs_angle,
+            _ => self.bs_angle,
         };
-        if self.bs().bs_flip {
+        if self.bs_flip {
             [-a[0], a[1]]
         } else {
             a
         }
     }
 
-    /// splitter ブロック（分岐の t・r・d は [`Combo::project`] が足す）
-    pub fn splitter_block(&self, id: &str) -> Value {
-        let mut b = json!({
-            "type": "splitter", "id": id, "form": self.bs().form.key(),
-            "arm": if self.arm_r { "r" } else { "t" },
-            "angle": self.split_angle(),
-        });
-        match self.bs().form {
+    /// splitter ブロックの欄の項目を書き直す（ほかの項目は残す）
+    pub fn write(&self, m: &mut serde_json::Map<String, Value>) {
+        for k in BS_KEYS {
+            m.remove(k);
+        }
+        m.insert("form".into(), json!(self.form.key()));
+        m.insert("arm".into(), json!(if self.arm_r { "r" } else { "t" }));
+        m.insert("angle".into(), json!(self.split_angle()));
+        match self.form {
             BsForm::Cube => {
-                b["size"] = json!(self.bs().size);
-                b["glass"] = json!(self.bs().glass);
+                m.insert("size".into(), json!(self.size));
+                m.insert("glass".into(), json!(self.glass));
             }
             BsForm::Plate => {
-                b["thickness"] = json!(self.bs().size);
-                b["glass"] = json!(self.bs().glass);
-                b["semi"] = json!(self.semi);
-                if self.bs().wedge != [0.0; 2] {
-                    b["wedge"] = json!(self.bs().wedge);
+                m.insert("thickness".into(), json!(self.size));
+                m.insert("glass".into(), json!(self.glass));
+                m.insert("semi".into(), json!(self.semi));
+                if self.wedge != [0.0; 2] {
+                    m.insert("wedge".into(), json!(self.wedge));
                 }
-                if self.bs().split_back {
-                    b["split_face"] = json!("back");
+                if self.split_back {
+                    m.insert("split_face".into(), json!("back"));
                 }
             }
             BsForm::Ideal => {
-                b["semi"] = json!(self.semi);
+                m.insert("semi".into(), json!(self.semi));
             }
         }
         match self.split_mode() {
-            BsSplit::Coat if !self.coat.trim().is_empty() => b["coat"] = json!(self.coat.trim()),
-            BsSplit::Pbs => b["pbs"] = json!({ "tp": self.bs().pbs[0], "ts": self.bs().pbs[1] }),
-            _ => b["ratio"] = json!(self.bs().ratio),
+            BsSplit::Coat if !self.coat.trim().is_empty() => {
+                m.insert("coat".into(), json!(self.coat.trim()));
+            }
+            // 膜を選んでまだ決めていない: 空の膜（分け方を残す）と分岐比
+            BsSplit::Coat => {
+                m.insert("coat".into(), json!(""));
+                m.insert("ratio".into(), json!(self.ratio));
+            }
+            BsSplit::Pbs => {
+                m.insert(
+                    "pbs".into(),
+                    json!({ "tp": self.pbs[0], "ts": self.pbs[1] }),
+                );
+            }
+            _ => {
+                m.insert("ratio".into(), json!(self.ratio));
+            }
         }
-        if self.bs().form != BsForm::Ideal {
-            if !self.bs().ar.trim().is_empty() {
-                b["ar"] = json!(self.bs().ar.trim());
+        if self.form != BsForm::Ideal {
+            if !self.ar.trim().is_empty() {
+                m.insert("ar".into(), json!(self.ar.trim()));
             }
             let faces: serde_json::Map<String, Value> = self
-                .bs()
                 .faces
                 .iter()
-                .filter(|(k, v)| {
-                    !v.trim().is_empty() && self.bs().form.faces().contains(&k.as_str())
-                })
+                .filter(|(k, v)| !v.trim().is_empty() && self.form.faces().contains(&k.as_str()))
                 .map(|(k, v)| (k.clone(), json!(v.trim())))
                 .collect();
             if !faces.is_empty() {
-                b["faces"] = Value::Object(faces);
+                m.insert("faces".into(), Value::Object(faces));
             }
         }
-        b
+    }
+}
+
+impl Pick {
+    /// BS の欄（BS でなければ既定）
+    pub fn bs(&self) -> Bs {
+        if self.kind != ElemKind::Splitter {
+            return Bs::DEFAULT;
+        }
+        Bs::from_block(&self.extra)
     }
 
-    /// カタログの BS の中身（[`Pick::extra`]）のうち、欄のある項目を欄へ移す
-    pub fn absorb_extra(&mut self) {
-        if self.kind != ElemKind::Splitter {
+    /// BS の欄をブロックに書く（変わらなければ書かない。読んだブロックの形を残す）
+    pub fn set_bs(&mut self, b: &Bs) {
+        if self.kind != ElemKind::Splitter || self.bs() == *b {
             return;
         }
-        // extra を外して読み、残りがあれば戻す（欄へ移すとき self を借りるため）
-        let mut extra = std::mem::take(&mut self.extra);
-        let Some(m) = extra.as_object_mut() else {
-            self.extra = extra;
-            return;
-        };
-        let num2 =
-            |v: &Value| -> Option<[f64; 2]> { Some([v.get(0)?.as_f64()?, v.get(1)?.as_f64()?]) };
-        if let Some(f) = m.remove("form") {
-            self.bs_mut().form = match f.as_str() {
-                Some("plate") => BsForm::Plate,
-                Some("ideal") => BsForm::Ideal,
-                _ => BsForm::Cube,
-            };
+        if !self.extra.is_object() {
+            self.extra = json!({ "type": "splitter" });
         }
-        if let Some(x) = m.remove("thickness").and_then(|v| v.as_f64()) {
-            if self.bs_mut().form == BsForm::Plate {
-                self.bs_mut().size = x;
-            }
+        if let Some(m) = self.extra.as_object_mut() {
+            b.write(m);
         }
-        if let Some(x) = m.remove("size").and_then(|v| v.as_f64()) {
-            if self.bs_mut().form == BsForm::Cube && x > 0.0 {
-                self.bs_mut().size = x;
-            }
-        }
-        if let Some(x) = m.remove("semi").and_then(|v| v.as_f64()) {
-            self.semi = x;
-        }
-        if let Some(x) = m.remove("wedge").as_ref().and_then(num2) {
-            self.bs_mut().wedge = x;
-        }
-        if let Some(f) = m.remove("split_face") {
-            self.bs_mut().split_back = f == "back";
-        }
-        if let Some(a) = m.remove("angle").as_ref().and_then(num2) {
-            self.bs_mut().bs_flip = a[0] < 0.0;
-            self.bs_mut().bs_angle = [a[0].abs(), a[1]];
-        }
-        if let Some(a) = m.remove("arm") {
-            self.arm_r = a == "r";
-        }
-        if let Some(p) = m.remove("pbs").filter(|p| p.is_object()) {
-            self.bs_mut().pbs = [
-                p["tp"].as_f64().unwrap_or(1.0),
-                p["ts"].as_f64().unwrap_or(0.0),
-            ];
-            self.bs_mut().split = Some(BsSplit::Pbs);
-        }
-        if let Some(x) = m.remove("ratio").and_then(|v| v.as_f64()) {
-            self.bs_mut().ratio = x;
-        }
-        if let Some(c) = m
-            .remove("coat")
-            .and_then(|v| v.as_str().map(str::to_string))
-        {
-            self.coat = c;
-        }
-        if let Some(a) = m.remove("ar").and_then(|v| v.as_str().map(str::to_string)) {
-            self.bs_mut().ar = a;
-        }
-        if let Some(f) = m.remove("faces").and_then(|v| v.as_object().cloned()) {
-            for (k, v) in f {
-                if let Some(v) = v.as_str() {
-                    self.bs_mut().faces.insert(k, v.to_string());
-                }
-            }
-        }
-        if let Some(g) = m
-            .remove("glass")
-            .and_then(|v| v.as_str().map(str::to_string))
-        {
-            self.bs_mut().glass = g;
-        }
-        for k in ["type", "id"] {
-            m.remove(k);
-        }
-        if !m.is_empty() {
-            self.extra = extra;
-        }
+    }
+
+    /// BS の欄を f で変える
+    pub fn edit_bs(&mut self, f: impl FnOnce(&mut Bs)) {
+        let mut b = self.bs();
+        f(&mut b);
+        self.set_bs(&b);
+    }
+
+    /// BS の分ける面の分け方
+    pub fn split_mode(&self) -> BsSplit {
+        self.bs().split_mode()
+    }
+
+    /// BS の分ける面の傾き（反射を逆向きにすると x の符号が変わる）
+    pub fn split_angle(&self) -> [f64; 2] {
+        self.bs().split_angle()
     }
 }

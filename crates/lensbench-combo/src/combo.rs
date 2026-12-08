@@ -328,21 +328,15 @@ pub struct Pick {
     pub reversed: bool,
     /// この要素の後の空気 [mm]（最後の要素では像面まで）
     pub air: f64,
-    /// 半径 [mm]
-    pub semi: f64,
     /// 偏心 x・y [mm]
     pub decenter: [f64; 2],
     /// 傾き x・y・z [deg]（鏡は x・y）
     pub tilt: [f64; 3],
-    /// BS: 反射側へ進む
-    pub arm_r: bool,
     /// ロック: 中身（種類ごとの欄・面・反転）を変えない。位置・後の空気は変えられる
     pub locked: bool,
     /// ロックしたとき、位置（図のドラッグ・キー・偏心・傾き）と後の空気も変えない
     pub lock_place: bool,
-    /// 鏡の膜・BS の分ける面の膜（膜ファイル・LBCM の名前。空なら理想の鏡・ratio の分岐）
-    pub coat: String,
-    /// カタログの BS の、組合せの欄に無い項目（thickness・semi など）。そのまま持つブロック（Raw）はブロックの JSON
+    /// ブロックを持つ種類（[`raw::holds_block`]）のブロックの JSON（id を除く）
     pub extra: Value,
     /// 面の表で変えた面の値（ブロックの surface_edits になる）
     pub edits: Vec<SurfEdit>,
@@ -416,13 +410,10 @@ impl Default for Pick {
             part: String::new(),
             reversed: false,
             air: 5.0,
-            semi: 12.7,
             decenter: [0.0; 2],
             tilt: [0.0; 3],
-            arm_r: false,
             locked: false,
             lock_place: false,
-            coat: String::new(),
             // 既定の種類（カタログの玉）の空のブロック
             extra: json!({ "type": "lens", "source": { "vendor": "", "part": "" } }),
             edits: Vec::new(),
@@ -545,7 +536,11 @@ impl Pick {
             }
             ElemKind::Splitter => {
                 p.air = 10.0;
-                p.bs_mut().glass = "N-BK7".into();
+                p.extra = json!({ "type": "splitter" });
+                p.set_bs(&Bs {
+                    glass: "N-BK7".into(),
+                    ..Bs::DEFAULT
+                });
             }
             ElemKind::Aperture => {
                 p.air = 10.0;
@@ -622,7 +617,8 @@ impl Pick {
             | ElemKind::Plate
             | ElemKind::Catalog
             | ElemKind::Zmx
-            | ElemKind::Surfaces => self.raw_block(id),
+            | ElemKind::Surfaces
+            | ElemKind::Splitter => self.raw_block(id),
             // 絞り・群は要素の値（状態の値・群の欄と同じ所）
             ElemKind::ZmxRange => {
                 let mut b = self.raw_block(id);
@@ -635,18 +631,7 @@ impl Pick {
                 }
                 b
             }
-            ElemKind::Splitter => self.splitter_block(id),
         };
-        // カタログの BS の、欄の無い項目（組合せの欄のある項目は欄の値のまま）
-        if self.kind == ElemKind::Splitter {
-            if let (Some(m), Some(o)) = (self.extra.as_object(), b.as_object_mut()) {
-                for (k, v) in m {
-                    if !o.contains_key(k) {
-                        o.insert(k.clone(), v.clone());
-                    }
-                }
-            }
-        }
         // 玉の反転・前面の絞り（ユーザーカタログの項目は群として入るので無い）
         let lens = matches!(
             self.kind,

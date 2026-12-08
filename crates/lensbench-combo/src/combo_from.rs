@@ -717,15 +717,13 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
             p
         }
         Some("splitter") => {
-            let mut p = Pick::new(ElemKind::Splitter);
-            let mut extra = b.clone();
-            if let Some(o) = extra.as_object_mut() {
-                for k in ["t", "r", "d", "on", "off", "decenter", "tilt"] {
+            // 口の先は並びで持つ（ON/OFF・置き方は held が要素の値へ）
+            let mut p = Pick::held(ElemKind::Splitter, b);
+            if let Some(o) = p.extra.as_object_mut() {
+                for k in ["t", "r", "d"] {
                     o.remove(k);
                 }
             }
-            p.extra = extra;
-            p.absorb_extra();
             for (k, key) in ["t", "r", "d"].into_iter().enumerate() {
                 let Some(a) = b[key].as_array() else { continue };
                 p.branched = true;

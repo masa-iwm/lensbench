@@ -125,7 +125,7 @@ mod tests {
         assert_eq!(c.picks[0].air, 12.0);
         // 分岐のある BS の後に要素があれば（並べ替えなど）、既定の口の先へ
         c.set_branched(&[0], true);
-        c.picks[0].arm_r = true;
+        c.picks[0].edit_bs(|b| b.arm_r = true);
         c.picks.push(Pick::new(ElemKind::Stop));
         c.normalize();
         assert_eq!(c.picks.len(), 1);
@@ -175,16 +175,17 @@ mod tests {
         c.picks.push(Pick::new(ElemKind::Lens));
         for form in [BsForm::Cube, BsForm::Plate, BsForm::Ideal] {
             for split in [BsSplit::Ratio, BsSplit::Coat, BsSplit::Pbs] {
-                let bs = &mut c.picks[0];
-                bs.bs_mut().form = form;
-                bs.bs_mut().size = if form == BsForm::Plate { 2.0 } else { 12.7 };
-                bs.bs_mut().split = Some(split);
-                bs.coat = "I.s=0.3,p=0.4".into();
-                bs.bs_mut().wedge = [0.5, 0.0];
-                bs.bs_mut().bs_angle = [40.0, 3.0];
-                bs.bs_mut().ar = "I.s=1,p=1".into();
-                bs.bs_mut().faces.insert("b".into(), "I.s=1,p=1".into());
-                bs.bs_mut().faces.insert("back".into(), "I.s=1,p=1".into());
+                c.picks[0].edit_bs(|b| {
+                    b.form = form;
+                    b.size = if form == BsForm::Plate { 2.0 } else { 12.7 };
+                    b.split = Some(split);
+                    b.coat = "I.s=0.3,p=0.4".into();
+                    b.wedge = [0.5, 0.0];
+                    b.bs_angle = [40.0, 3.0];
+                    b.ar = "I.s=1,p=1".into();
+                    b.faces.insert("b".into(), "I.s=1,p=1".into());
+                    b.faces.insert("back".into(), "I.s=1,p=1".into());
+                });
                 let b = &c.project()["blocks"][2];
                 match split {
                     BsSplit::Ratio => assert_eq!(b["ratio"], 0.5),
@@ -192,7 +193,7 @@ mod tests {
                     BsSplit::Pbs => assert_eq!(b["pbs"], json!({ "tp": 1.0, "ts": 0.0 })),
                 }
                 for arm in [false, true] {
-                    c.picks[0].arm_r = arm;
+                    c.picks[0].edit_bs(|b| b.arm_r = arm);
                     let r = build(&c);
                     assert!(r.is_ok(), "{form:?} {split:?} {arm}: {:?}", r.err());
                 }
@@ -201,7 +202,12 @@ mod tests {
         let b = &c.project()["blocks"][2];
         assert_eq!(b["form"], "ideal");
         assert_eq!(b["angle"], json!([40.0, 3.0]));
-        c.picks[0].bs_mut().form = BsForm::Plate;
+        // 形ごとの項目はブロックに書くので、形を変えたらその形の値を入れ直す
+        c.picks[0].edit_bs(|b| {
+            b.form = BsForm::Plate;
+            b.wedge = [0.5, 0.0];
+            b.faces.insert("back".into(), "I.s=1,p=1".into());
+        });
         let b = &c.project()["blocks"][2];
         assert_eq!(b["wedge"], json!([0.5, 0.0]));
         // 面ごとの膜は形の面だけ

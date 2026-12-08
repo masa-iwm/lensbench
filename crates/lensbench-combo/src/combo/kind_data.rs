@@ -2,14 +2,12 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Bs, Pick, ZmxSrc};
+use super::{Pick, ZmxSrc};
 
 /// 要素の種類だけが持つ欄（[`Pick::data`]）。書き出すと `data` の下の種類の鍵（`bs`・`zmx`）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KindData {
-    /// ビームスプリッター
-    Bs(Bs),
     /// .zmx の玉・取り込み
     Zmx(ZmxSrc),
 }
@@ -42,7 +40,6 @@ macro_rules! kind_access {
     };
 }
 
-kind_access!(bs, bs_mut, Bs, Bs, Bs::DEFAULT, Bs::DEFAULT, "BS");
 kind_access!(
     zmx,
     zmx_mut,

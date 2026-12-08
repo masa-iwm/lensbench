@@ -1784,24 +1784,19 @@ pub(crate) fn pick_from(r: &LensRow) -> Pick {
         let mut p = Pick::new(crate::combo::ElemKind::Splitter);
         p.vendor = r.vendor.clone();
         p.part = r.part.clone();
-        if let Some(x) = sp["size"].as_f64().filter(|x| *x > 0.0) {
-            p.bs_mut().size = x;
+        let mut blk = sp.clone();
+        blk["type"] = serde_json::json!("splitter");
+        if !r.coat.is_empty() {
+            blk["coat"] = serde_json::json!(r.coat);
         }
-        if let Some(g) = sp["glass"].as_str().filter(|g| !g.is_empty()) {
-            p.bs_mut().glass = g.to_string();
+        let mut b = crate::combo::Bs::from_block(&blk);
+        if b.glass.is_empty() {
+            b.glass = p.bs().glass;
         }
-        if let Some(x) = sp["ratio"].as_f64() {
-            p.bs_mut().ratio = x;
+        if let Some(m) = blk.as_object_mut() {
+            b.write(m);
         }
-        p.coat = r.coat.clone();
-        let mut extra = sp.clone();
-        if let Some(m) = extra.as_object_mut() {
-            for k in ["size", "glass", "ratio", "coat"] {
-                m.remove(k);
-            }
-        }
-        p.extra = extra;
-        p.absorb_extra();
+        p.extra = blk;
         return p;
     }
     // カタログの鏡は鏡のブロック（傾けて光軸を折れる）

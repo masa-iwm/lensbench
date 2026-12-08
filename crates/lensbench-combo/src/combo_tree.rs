@@ -84,7 +84,9 @@ impl Pick {
 
 /// 経路の文字（T・R）。足りなければ BS の既定
 fn next_letter(letters: &mut std::vec::IntoIter<char>, p: &Pick) -> char {
-    letters.next().unwrap_or(if p.arm_r { 'R' } else { 'T' })
+    letters
+        .next()
+        .unwrap_or(if p.bs().arm_r { 'R' } else { 'T' })
 }
 
 fn walk(
@@ -397,20 +399,18 @@ impl Combo {
         used
     }
 
-    /// 分岐のある BS の後の要素は、その BS の既定の口（透過なら B、反射なら C）の先の頭へ移す。
-    /// カタログの BS の中身（`extra`）のうち欄のある項目は欄へ
+    /// 分岐のある BS の後の要素は、その BS の既定の口（透過なら B、反射なら C）の先の頭へ移す
     pub fn normalize(&mut self) {
         fn go(list: &mut Vec<Pick>) {
             if let Some(i) = list.iter().position(Pick::is_branched) {
                 if i + 1 < list.len() {
                     let rest: Vec<Pick> = list.drain(i + 1..).collect();
                     let bs = &mut list[i];
-                    let port = usize::from(bs.arm_r);
+                    let port = usize::from(bs.bs().arm_r);
                     bs.ports[port].picks.splice(0..0, rest);
                 }
             }
             for p in list.iter_mut() {
-                p.absorb_extra();
                 for b in p.ports.iter_mut() {
                     go(&mut b.picks);
                 }
@@ -431,7 +431,7 @@ impl Combo {
         if i >= list.len() || list[i].kind != ElemKind::Splitter || list[i].branched == on {
             return;
         }
-        let port = usize::from(list[i].arm_r);
+        let port = usize::from(list[i].bs().arm_r);
         if on {
             let rest: Vec<Pick> = list.drain(i + 1..).collect();
             let bs = &mut list[i];
@@ -591,7 +591,7 @@ impl Combo {
             ..Combo::default()
         };
         let mut bs = Pick::new(ElemKind::Splitter);
-        bs.bs_mut().size = 20.0;
+        bs.edit_bs(|b| b.size = 20.0);
         bs.branched = true;
         bs.ports[0].air = 30.0;
         bs.ports[0].picks = vec![
