@@ -5118,6 +5118,7 @@
       "type": "array"
     },
     "floating_clip": {
+      "default": true,
       "description": "浮動開口（半直径を固定した面）の外の光線をけるか（既定はける。OpticStudio と同じ）",
       "type": "boolean"
     },
@@ -5187,6 +5188,7 @@
       "type": "array"
     },
     "mech_clip": {
+      "default": true,
       "description": "機構部品（`mechanics`）の穴の外に出た光線を、解析の光線追跡でもけるか（既定はける。false ならけられは\n機構のケラレの解析だけで見て、レイアウト図では切られる点から後ろを薄く描く）",
       "type": "boolean"
     },

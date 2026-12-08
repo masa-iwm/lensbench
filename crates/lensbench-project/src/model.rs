@@ -15,7 +15,7 @@ pub struct Wave {
 pub struct ApertureSpec {
     #[serde(rename = "type")]
     pub kind: ApertureKind,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub value: f64,
 }
 
@@ -40,7 +40,7 @@ pub struct FieldsSpec {
     pub kind: FieldKind,
     /// 視野の (x, y)
     pub points: Vec<[f64; 2]>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub weights: Vec<f64>,
     /// type = solve のときの条件
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -83,15 +83,15 @@ pub enum OffMode {
 /// ブロックの置き方（ON/OFF、偏心・傾き）
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Place {
-    #[serde(default = "yes")]
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub on: bool,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub off: OffMode,
     /// 偏心 [mm]
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub decenter: [f64; 2],
     /// 傾き x・y・z [deg]（前面の頂点のまわり、x → y → z の順）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub tilt: [f64; 3],
 }
 
@@ -119,25 +119,25 @@ impl Place {
 #[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
 pub struct SurfSpec {
     /// 曲率半径 [mm]（省略・0 なら平面）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub radius: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub conic: f64,
     /// 偶数次非球面の係数 r², r⁴, …
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub asph: Vec<f64>,
     /// 次の面までの厚さ（玉の最後の面では使わない）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub t: f64,
     /// 面の後のガラス（省略なら空気）。数字なら分散なしのモデルガラスの屈折率
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub glass: Option<String>,
     /// 半直径 [mm]。"auto" なら光線から求める（OpticStudio の Automatic）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub semi: Semi,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub coat: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub comment: String,
     /// Jones 行列の面（平面、OpticStudio の JONESMAT）: [Ar, Ai, Br, Bi, Cr, Ci, Dr, Di]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -289,7 +289,7 @@ pub(crate) fn is_inf(x: &f64) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PolarizerSpec {
     /// 透過軸の向き [deg]（x から y へ）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub axis_deg: f64,
     /// 消光比（1000 は 1000:1。省略は無限 = 直交の向きを通さない）
     #[serde(default = "inf_f64", skip_serializing_if = "is_inf")]
@@ -305,15 +305,15 @@ pub struct PolarizerSpec {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct WaveplateSpec {
     /// 設計波長での遅延 [波長]（λ/4 板は 0.25、λ/2 板は 0.5）。厚さを書いた板では使わない
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub retardance: f64,
     /// 設計波長 [µm]
     pub wavelength_um: f64,
     /// 速い軸の向き [deg]（x から y へ）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub axis_deg: f64,
     /// 多次の波長板の整数の次数（ゼロ次は 0）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub order: u32,
     /// 強度透過率
     #[serde(default = "one_f64")]
@@ -337,7 +337,7 @@ pub struct PlateSpec {
     /// 厚さ [mm]
     pub thickness_mm: f64,
     /// 速い軸の向き [deg]（波長板の `axis_deg` から）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub axis_deg: f64,
 }
 
@@ -448,49 +448,49 @@ impl WaveplateSpec {
 pub enum SurfAperture {
     /// 円（最小・最大半径）
     Circular {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         min: f64,
         max: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dx: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dy: f64,
     },
     /// 矩形（x・y の半幅）
     Rect {
         hx: f64,
         hy: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dx: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dy: f64,
     },
     /// 楕円（x・y の半軸）
     Ellipse {
         hx: f64,
         hy: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dx: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dy: f64,
     },
     /// 円形の遮蔽（最小〜最大半径の間を遮る）
     Obscuration {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         min: f64,
         max: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dx: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dy: f64,
     },
     /// スパイダー（中心から外へ伸びる幅 width の腕 arms 本を遮る。最初の腕は +x、360° を等分）
     Spider {
         width: f64,
         arms: u32,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dx: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dy: f64,
     },
     /// 半径（semi）で切る
@@ -520,13 +520,13 @@ pub enum LensSource {
 #[serde(remote = "Self", tag = "type", rename_all = "snake_case")]
 pub enum Block {
     Lens {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
         source: LensSource,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         reversed: bool,
         /// 玉の前面を絞りにする
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         stop: bool,
         #[serde(flatten)]
         place: Place,
@@ -534,7 +534,7 @@ pub enum Block {
         faces: FaceMods,
     },
     Air {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
         t: f64,
         /// 間隔を満たす媒質（液浸の油・水など、硝材の名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質
@@ -543,9 +543,9 @@ pub enum Block {
     },
     /// 絞り（空気中のダミー面）
     Stop {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         semi: f64,
         /// 絞りの面の開口（面の `aperture` と同じ形。省略なら開口なし: 絞りの径は semi だけで、絞りの外へ打った光線は切らない）
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -554,28 +554,28 @@ pub enum Block {
         faces: FaceMods,
     },
     Mirror {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
         /// 曲率半径（省略・0 なら平面）
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         radius: Option<f64>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         conic: f64,
         /// 傾き x・y [deg]。折り曲げでは鏡の前後で同じ角だけ傾ける（光軸が折れる。後ろは回す順を逆にして、2 軸でも後の軸が反射した光軸に乗る）。
         /// `back`（往路を戻る）では鏡だけを傾け、座標は元の軸に戻す（復路の光線が傾きの 2 倍の角で戻る）
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         tilt: [f64; 2],
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         semi: f64,
         /// 鏡の開口（省略なら半径 semi の円。四角い鏡は rect）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         aperture: Option<SurfAperture>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         coat: String,
-        #[serde(default = "yes")]
+        #[serde(default = "yes", skip_serializing_if = "is_yes")]
         on: bool,
         /// 往路を戻る: 同じ並び（群）で鏡より前のブロックを、逆の順・逆の向きにたどる
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         back: bool,
         /// radius・conic で書けない鏡（Zernike・Grid Sag など）を、システムファイル（版 2）の面の行で書く。
         /// 働きは鏡（reflect、または mirror の付く働き）。書くときは radius・conic・semi・aperture・coat を書かない
@@ -587,7 +587,7 @@ pub enum Block {
     },
     /// 空気中の面の並び（玉に分けない）
     Surfaces {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
         surfaces: Vec<SurfSpec>,
         #[serde(flatten)]
@@ -598,18 +598,18 @@ pub enum Block {
     /// .zmx から取り込んだ系（面 from〜to、既定は面 1 から像面の手前まで。空気間隔も含む）。`path` は lensbench の系
     /// （系ファイル・プロジェクトの .json、構成は 1 だけ）でもよい
     Zmx {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
         path: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         from: Option<usize>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         to: Option<usize>,
         /// .zmx のマルチコンフィグの番号（1 始まり）
         #[serde(default = "one")]
         config: usize,
         /// .zmx の絞りを系の絞りにする（false なら取り込んだ面の絞りを外す。系の絞りはほかのブロックで）
-        #[serde(default = "yes")]
+        #[serde(default = "yes", skip_serializing_if = "is_yes")]
         stop: bool,
         /// 取り込むプロジェクト（.json）の状態（省略なら状態の変更なし）
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -618,7 +618,7 @@ pub enum Block {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         beam_path: Option<String>,
         /// 玉モードの群（.zmx の面の範囲）
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_empty")]
         groups: Vec<ZmxGroup>,
         #[serde(flatten)]
         place: Place,
@@ -627,7 +627,7 @@ pub enum Block {
     },
     /// ユーザーカタログの項目（群と同じに入れる）
     User {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
         /// ユーザーカタログのファイル（プロジェクトのフォルダから）
         catalog: String,
@@ -639,7 +639,7 @@ pub enum Block {
     },
     /// ビームスプリッター（[`SplitterSpec`]）。id が要る
     Splitter {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
         #[serde(flatten)]
         spec: SplitterSpec,
@@ -647,14 +647,14 @@ pub enum Block {
         place: Place,
     },
     Group {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         name: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         role: Option<Role>,
         /// 群の移動 [mm]（光の進む向きが正）。前の間隔に足し、後の間隔から引く
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         shift: f64,
         blocks: Vec<Block>,
         #[serde(flatten)]
@@ -667,7 +667,7 @@ pub enum Block {
     /// 並びの最後に置く。BS を通った後は、出た口の分岐へ進む（分岐の無い BS で、1 回目に出た口へ出れば BS の後の
     /// ブロックへ続く。ほかの口へ出ればシステムはそこで終わる）
     Join {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
         /// 入る BS の id
         splitter: String,
@@ -730,7 +730,7 @@ pub struct DetectorBlock {
     /// 種類（[`detectors::register`] で登録した名前）
     #[serde(rename = "type")]
     pub kind: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub id: String,
     /// 種類ごとの項目
     #[serde(flatten)]
@@ -812,16 +812,16 @@ pub enum Role {
 /// .zmx の取り込みの中の群（玉モード）: 面 from〜to に始まる玉・鏡・面と、その間の空気
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ZmxGroup {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub id: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub name: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub role: Option<Role>,
     pub from: usize,
     pub to: usize,
     /// 群の移動 [mm]。前の間隔の値（.zmx の厚さの向き）に足し、後の間隔から引く
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub shift: f64,
     #[serde(flatten)]
     pub place: Place,
@@ -834,10 +834,10 @@ pub struct ZmxGroup {
 pub struct State {
     pub name: String,
     /// ブロックの id → 変える値（ブロックの JSON の項目名と値）。群・.zmx の中の群も id で指す
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub set: BTreeMap<String, Map<String, Value>>,
     /// 系の値（物体距離・開口・視野など、プロジェクトの JSON の項目名と値）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub project: Map<String, Value>,
 }
 
@@ -854,7 +854,7 @@ pub struct Project {
     /// 形式の版（今は 1）。読める版より新しければ誤り
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format_version: Option<u32>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub name: String,
     #[serde(default = "default_catalogs")]
     pub glass_catalogs: Vec<String>,
@@ -877,9 +877,9 @@ pub struct Project {
     #[serde(default)]
     pub fields: FieldsSpec,
     /// 物体面から最初のブロックまで [mm]（省略で無限遠）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub object_distance: Option<f64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub aiming: Aiming,
     /// 物体側テレセントリック（物体距離が有限のときだけ）
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -916,7 +916,7 @@ pub struct Project {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vig_interp: Option<lensbench_core::system::VigInterp>,
     pub blocks: Vec<Block>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_empty")]
     pub states: Vec<State>,
     /// ビームスプリッターの経路（BS を通る順の T・R）。省略で各 BS の arm。状態の project でも変えられる
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -964,7 +964,7 @@ pub struct Environment {
     #[serde(default = "env_p")]
     pub pressure_atm: f64,
     /// ガラスの屈折率を温度・気圧で補正する（OpticStudio の Adjust Index Data To Environment）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub adjust_index: bool,
 }
 

@@ -359,7 +359,7 @@ pub enum EditOp {
     /// ソルブを外す
     RemoveSolve {
         surface: Ref,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         what: SolveWhat,
     },
     /// 面のデータを全部の項目で変える（serve の `surface_data` の data と同じ形、書いた項目だけ）。屈折率 n・絞り stop・
@@ -496,7 +496,7 @@ pub enum SurfaceOp {
     /// ソルブを外す
     RemoveSolve {
         surface: BlockRef,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         what: SolveWhat,
     },
     /// ピックアップを外す

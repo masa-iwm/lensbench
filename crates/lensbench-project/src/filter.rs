@@ -39,7 +39,7 @@ pub struct Ideal {
     #[serde(default = "d_neff")]
     pub neff: f64,
     /// 反射を 0 にする（吸収型）。省略は反射 = 1 − 透過（干渉型・ダイクロイック）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub absorptive: bool,
 }
 
@@ -85,7 +85,7 @@ pub enum CoatSpec {
     /// 波長によらない ND（T = 10^−od）
     Nd {
         od: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         absorptive: bool,
     },
 }

@@ -5,7 +5,7 @@ pub(crate) fn yes() -> bool {
 }
 
 pub(crate) fn is_yes(b: &bool) -> bool {
-    *b
+    *b && !in_schema()
 }
 
 pub(crate) fn one() -> usize {
@@ -22,4 +22,36 @@ pub(crate) fn wave_weight() -> f64 {
 
 pub(crate) fn one_f64() -> f64 {
     1.0
+}
+
+/// 既定の値なら書かない（`skip_serializing_if`。読むときの既定と同じ値は省く）
+pub(crate) fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default() && !in_schema()
+}
+
+thread_local! {
+    static SCHEMA: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// スキーマを作る間か。schemars は `skip_serializing_if` が既定の値で真になると `default` を書かないので、
+/// その間だけ省かない（スキーマには既定を載せる）
+fn in_schema() -> bool {
+    SCHEMA.with(|c| c.get())
+}
+
+/// `f` の間、既定の値も省かない扱いにする（スキーマを作るとき）
+pub(crate) fn with_schema<R>(f: impl FnOnce() -> R) -> R {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            SCHEMA.with(|c| c.set(self.0));
+        }
+    }
+    let _r = Reset(SCHEMA.with(|c| c.replace(true)));
+    f()
+}
+
+/// 空の並びなら書かない（要素の型が比べられないとき。スキーマには既定の `[]` を載せる）
+pub(crate) fn is_empty<T>(v: &[T]) -> bool {
+    v.is_empty() && !in_schema()
 }

@@ -62,7 +62,7 @@ pub enum Arm {
 pub struct PbsSpec {
     #[serde(default = "one_f")]
     pub tp: f64,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub ts: f64,
 }
 
@@ -77,7 +77,7 @@ pub struct At {
     /// 口 A の軸の原点 [mm]
     pub o: [f64; 3],
     /// 口 A の軸（入る光の向きが z）の傾き x・y・z [deg]（大域の軸から x → y → z の順に回す）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub tilt: [f64; 3],
 }
 
@@ -103,25 +103,25 @@ pub(crate) fn default_angle() -> [f64; 2] {
 /// splitter ブロックの中身（[`Block::Splitter`]）
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SplitterSpec {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub form: SplitForm,
     /// キューブの一辺 [mm]
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub size: f64,
     /// 平板の中心の厚さ [mm]（表の法線の向き）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub thickness: f64,
     /// キューブ・平板の硝材
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub glass: String,
     /// 平板・理想面の半径 [mm]（0 なら切らない）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub semi: f64,
     /// 平板のくさび: 裏面を表面に対して傾ける角 x・y [deg]（裏面の頂点のまわり）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub wedge: [f64; 2],
     /// 平板で分ける面（front: 表、back: 裏）
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub split_face: SplitFace,
     /// 分ける面の傾き x・y [deg]（鏡の tilt と同じ約束）。キューブは ±45 の一方だけ
     #[serde(default = "default_angle")]
@@ -142,7 +142,7 @@ pub struct SplitterSpec {
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub faces: std::collections::BTreeMap<String, String>,
     /// 経路の文字がないときに選ぶ口
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub arm: Arm,
     /// 口 B（透過）の先のブロック
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

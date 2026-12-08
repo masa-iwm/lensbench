@@ -1248,7 +1248,7 @@ fn canon(v: &Value) -> R<Value> {
         .as_array()
         .is_some_and(|w| w.iter().all(|x| x.as_f64() == Some(1.0)))
     {
-        v["fields"]["weights"] = json!([]);
+        v["fields"].as_object_mut().map(|o| o.remove("weights"));
     }
     // ケラレ係数は書かない視野が 0、全部 0 なら書かないのと同じ
     let n = v["fields"]["points"].as_array().map_or(0, Vec::len);
@@ -1363,8 +1363,11 @@ fn norm(v: &mut Value) {
         }
         Value::Array(a) => a.iter_mut().for_each(norm),
         Value::Object(o) => {
-            if o.get("radius").and_then(Value::as_f64) == Some(0.0) {
-                o.insert("radius".into(), Value::Null);
+            // 平面は半径を書かない（0・null・無しを同じに）
+            if o.get("radius")
+                .is_some_and(|r| r.is_null() || r.as_f64() == Some(0.0))
+            {
+                o.remove("radius");
             }
             if o.get("type").and_then(Value::as_str) == Some("group") {
                 o.remove("name");

@@ -294,7 +294,7 @@ fn blocks_item_bakes_surface_edits_and_ranges() {
     let one = blocks_item(&p, &env, &["L1".into()], "edited").unwrap();
     assert_eq!(one.glass_catalogs, ["SCHOTT"]);
     let js = serde_json::to_value(&one.blocks()[0]).unwrap();
-    assert_eq!(js["reversed"], false, "{js}");
+    assert!(js.get("reversed").is_none(), "{js}"); // 既定（false）は書かない
     assert_eq!(js["decenter"], serde_json::json!([0.1, 0.0]), "{js}");
     assert_eq!(js["source"]["surfaces"][1]["radius"], 70.0, "{js}");
     assert_eq!(js["source"]["surfaces"][1]["semi"], 7.5, "{js}");

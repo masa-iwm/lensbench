@@ -214,7 +214,8 @@ fn json_catalog_parts() {
     assert_eq!(bs["kind"], "splitter");
     assert_eq!(bs["diameter"], 12.7);
     assert_eq!(bs["pieces"], 2);
-    assert_eq!(bs["splitter"]["form"], "cube");
+    // 既定（cube）は書かない
+    assert!(bs["splitter"].get("form").is_none(), "{bs}");
     assert!(bs["splitter"].get("arm").is_none());
     assert!(bs["source"]["catalog"]
         .as_str()

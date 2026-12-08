@@ -64,7 +64,7 @@ pub fn gen<T: JsonSchema>() -> Value {
     let g = SchemaSettings::draft2020_12()
         .for_deserialize()
         .into_generator();
-    let s: Schema = g.into_root_schema_for::<T>();
+    let s: Schema = crate::defaults::with_schema(|| g.into_root_schema_for::<T>());
     s.to_value()
 }
 

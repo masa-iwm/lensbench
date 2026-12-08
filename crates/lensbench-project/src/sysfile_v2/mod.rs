@@ -468,7 +468,7 @@ pub enum Shape {
         k: f64,
         /// モデルの名前（空は未設定）
         model: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         config: Config,
         /// z について裏返した（鏡の後・玉の反転。矢高の符号が逆）
         #[serde(default, skip_serializing_if = "no")]
@@ -551,7 +551,7 @@ pub enum Action {
     /// 利用者定義の面（登録のモデルの名前と設定）
     User {
         model: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         config: Config,
         #[serde(default, skip_serializing_if = "no")]
         mirror: bool,
@@ -576,7 +576,7 @@ pub struct Retarder {
     pub ty: f64,
     /// 設計波長での遅延 [波長]
     pub retardance: f64,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub order: u32,
     /// 設計波長 [µm]
     pub wl0: f64,
