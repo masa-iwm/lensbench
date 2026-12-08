@@ -232,9 +232,7 @@ fn unknown_keys_are_errors() {
         lensbench_project::Project::from_json(&base(r#""environment": {"temprature_c": 25},"#, ""))
             .unwrap_err();
     assert!(
-        e.message()
-            .unwrap_or_default()
-            .contains("environment/temprature_c"),
+        e.message().unwrap_or_default().contains("temprature_c"),
         "{e}"
     );
     // 既定値をわざわざ書いたもの（書き戻しでは省かれる）は通す

@@ -59,9 +59,9 @@ pub fn zmx_project(cfgs: &[System], path: &str) -> lensbench_core::Result<Value>
                     serde_json::to_value(lensbench_core::system::GlassTemplate::default())
                         .unwrap_or_default()
                 }
-                "environment" => {
-                    json!({ "temperature_c": 20.0, "pressure_atm": 1.0, "adjust_index": false })
-                }
+                "environment" => json!({}),
+                "afocal" => json!(false),
+                "afocal_unit" => json!(AfocalUnit::default()),
                 _ => Value::Null,
             };
             project.insert(key.clone(), d);
@@ -167,7 +167,10 @@ pub(crate) fn settings(s: &System, path: &str) -> lensbench_core::Result<Value> 
         p["telecentric"] = json!(true);
     }
     if s.afocal {
-        p["afocal"] = json!(s.afocal_unit.code().to_ascii_lowercase());
+        p["afocal"] = json!(true);
+        if s.afocal_unit != AfocalUnit::default() {
+            p["afocal_unit"] = json!(s.afocal_unit);
+        }
     }
     if !s.floating_clip {
         p["floating_clip"] = json!(false);
@@ -190,23 +193,30 @@ pub(crate) fn settings(s: &System, path: &str) -> lensbench_core::Result<Value> 
     if !s.aim_pupil.is_default() {
         p["aim_pupil"] = serde_json::to_value(s.aim_pupil).map_err(|e| e.to_string())?;
     }
-    // GLRS はブロックの面で書く（前に要素を足しても同じ面を指す）。ブロックの面は座標ブレークを数えないので、
-    // 座標ブレーク・物体面・像面は系の面の番号のまま
+    // GLRS はブロックの面で書く（前に要素を足しても同じ面を指す）。物体面・像面はブロックの面でないので系の面の番号
     let image = s.surfaces.len().saturating_sub(1);
     let cb = |j: usize| s.surfaces[j].is_coord_break();
-    if (1..image).contains(&s.glrs) && !cb(s.glrs) {
+    if (1..image).contains(&s.glrs) {
         p["blocks"][0]["id"] = json!(ZMX_ID);
-        let k = (1..s.glrs).filter(|&j| !cb(j)).count();
-        p["glrs"] = json!({ "block": ZMX_ID, "surface": k });
+        // 座標ブレークは座標ブレークだけを数えた番号
+        let c = cb(s.glrs);
+        let k = (1..s.glrs).filter(|&j| cb(j) == c).count();
+        p["glrs"] = if c {
+            json!({ "block": ZMX_ID, "surface": k, "coordbrk": true })
+        } else {
+            json!({ "block": ZMX_ID, "surface": k })
+        };
     } else if s.glrs != 1 {
         p["glrs"] = json!(s.glrs);
     }
-    if s.temperature != 20.0 || s.pressure != 1.0 || s.adjust_index {
-        p["environment"] = json!({
-            "temperature_c": s.temperature,
-            "pressure_atm": s.pressure,
-            "adjust_index": s.adjust_index,
-        });
+    // .zmx の環境をそのまま（屈折率の補正の既定は .zmx と違う）
+    let env = crate::Environment {
+        temperature_c: s.temperature,
+        pressure_atm: s.pressure,
+        adjust_index: s.adjust_index,
+    };
+    if !env.is_default() {
+        p["environment"] = json!(env);
     }
     // 物体面の形・開口・物体空間の媒質（平面で開口なし・空気なら書かない。厚さは object_distance、コメントは zmx
     // ブロックが持ち越す）

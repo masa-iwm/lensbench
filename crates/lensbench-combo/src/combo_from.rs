@@ -483,7 +483,7 @@ fn settings(c: &mut Combo, v: &Value) -> R<()> {
         Some(a) => serde_json::from_value(a.clone()).map_err(|_| format!("aiming {a}"))?,
         None => Aiming::Off,
     };
-    c.afocal = v["afocal"].as_str().map(str::to_string);
+    c.afocal = crate::sysset::afocal_code(v)?;
     c.floating_clip = v["floating_clip"].as_bool().unwrap_or(true);
     c.mech_clip = v["mech_clip"].as_bool().unwrap_or(true);
     c.extra = crate::combo::SysExtra::read(v)?;
@@ -524,8 +524,8 @@ fn list(bs: &[Value], branch: bool, groups: &mut Vec<GroupDef>) -> R<Vec<Pick>> 
                 if !id.is_empty() {
                     a["id"] = json!(id);
                 }
-                if !m.is_empty() {
-                    a["medium"] = json!(m);
+                if let Some(m) = lensbench_project::medium_json(&m) {
+                    a["medium"] = m;
                 }
                 let group = p.group.clone();
                 out.push(p);
@@ -563,7 +563,11 @@ fn items(bs: &[Value], groups: &mut Vec<GroupDef>, group: &[String]) -> R<Vec<It
                     ));
                     continue;
                 }
-                last.1 = Some((f(&b["t"], 0.0), s(&b["id"]), s(&b["medium"])));
+                last.1 = Some((
+                    f(&b["t"], 0.0),
+                    s(&b["id"]),
+                    lensbench_project::medium_text(&b["medium"]),
+                ));
             }
             Some("group") => {
                 let id = s(&b["id"]);
@@ -762,7 +766,7 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
                 };
                 p.ports[k].air = f(&air["t"], 0.0);
                 p.ports[k].air_id = s(&air["id"]);
-                p.ports[k].air_medium = s(&air["medium"]);
+                p.ports[k].air_medium = lensbench_project::medium_text(&air["medium"]);
                 p.ports[k].picks = list(rest, true, groups)?;
             }
             p
@@ -799,6 +803,11 @@ pub(crate) fn row(x: &Value) -> SurfRow {
         }
         Value::Number(n) => {
             r.glass = n.to_string();
+            used.push("medium");
+        }
+        // モデルガラス {n, v}
+        Value::Object(o) if o.contains_key("n") => {
+            r.glass = lensbench_project::medium_text(&x["medium"]);
             used.push("medium");
         }
         _ => {}
@@ -984,7 +993,7 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                     c.state_path.insert(n.clone(), s(x));
                 }
                 "wavelengths" | "primary" | "aperture" | "fields" | "object_distance"
-                | "telecentric" | "aiming" | "afocal" => {
+                | "telecentric" | "aiming" | "afocal" | "afocal_unit" => {
                     if x.is_null() {
                         merged.as_object_mut().map(|o| o.remove(k));
                     } else {

@@ -176,13 +176,17 @@ fn surface_ops_are_typed() {
         let e = project(false, &[("L1", ops)]).unwrap_err();
         assert!(e.message().unwrap_or_default().contains(want), "{ops}: {e}");
     }
-    // 面の名前（展開した系の面のコメント）も前どおり書ける。書き直しても同じ形
-    let p = lensbench_project::Project::from_json(
-        r#"{"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 5},
+    // 当てる面は面の名前（展開した系の面のコメント）も書ける。ほかの面（src・other）はブロックの面だけ。
+    // 書き直しても同じ形
+    let txt = r#"{"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 5},
         "blocks": [{"type": "stop", "semi": 2.5,
           "surface_ops": [{"op": "add_solve", "surface": 0, "other": {"block": "S", "surface": 0}},
-                          {"op": "add_pickup", "dst": "IMG", "src": 1, "what": "t", "scale": -1, "from": null, "offset": 0}]},
-          {"type": "air", "t": 30}]}"#,
+                          {"op": "add_pickup", "dst": "IMG", "src": SRC, "what": "t", "scale": -1, "from": null, "offset": 0}]},
+          {"type": "air", "t": 30}]}"#;
+    let e = lensbench_project::Project::from_json(&txt.replace("SRC", "1")).unwrap_err();
+    assert!(e.to_string().contains("block surface"), "{e}");
+    let p = lensbench_project::Project::from_json(
+        &txt.replace("SRC", r#"{"block": "S", "surface": 1}"#),
     )
     .unwrap();
     let v: serde_json::Value = serde_json::from_str(&p.to_json()).unwrap();
@@ -190,7 +194,7 @@ fn surface_ops_are_typed() {
         v["blocks"][0]["surface_ops"],
         serde_json::json!([
             {"op": "add_solve", "surface": 0, "other": {"block": "S", "surface": 0}},
-            {"op": "add_pickup", "dst": "IMG", "src": 1, "what": "t", "scale": -1.0, "offset": 0.0}
+            {"op": "add_pickup", "dst": "IMG", "src": {"block": "S", "surface": 1}, "what": "t", "scale": -1.0, "offset": 0.0}
         ])
     );
     // プロジェクトの直下には書けない

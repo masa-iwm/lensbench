@@ -482,6 +482,42 @@
       ],
       "type": "object"
     },
+    "Environment": {
+      "additionalProperties": false,
+      "description": "系の環境（[`Project::environment`]・システムファイルの `system.environment`）。.zmx の ENVD（温度・気圧・\n屈折率の補正）と同じ",
+      "properties": {
+        "adjust_index": {
+          "default": true,
+          "description": "ガラスの屈折率を温度・気圧で補正する（OpticStudio の Adjust Index Data To Environment。既定は補正する:\n基準温度が 20 °C でないガラスは 20 °C でも値が変わる。OpticStudio の既定は補正しない）",
+          "type": "boolean"
+        },
+        "pressure_atm": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonFinite"
+            }
+          ],
+          "description": "気圧 [atm]"
+        },
+        "temperature_c": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonFinite"
+            }
+          ],
+          "description": "温度 [°C]"
+        }
+      },
+      "type": "object"
+    },
     "FieldCond": {
       "description": "条件で定める視野の条件（主光線、局所座標）",
       "oneOf": [
@@ -2050,7 +2086,7 @@
           "$ref": "#/$defs/GrinSpec"
         }
       ],
-      "description": "媒質: ガラスの名前（\"AIR\" は空気）、屈折率の数（分散なし）、モデルガラス `{n, v, dpgf}`、屈折率分布 `{grin}`"
+      "description": "媒質: ガラスの名前（\"AIR\" は空気）、屈折率の数（分散なし）、モデルガラス `{n, v, dpgf}`、屈折率分布 `{grin}`。\n数を文字列で書いた名前（`\"1.5\"`・`\"1.5,60\"`）は誤り（数か `{n, v}` で書く）"
     },
     "ModelGlass": {
       "additionalProperties": false,
@@ -2331,10 +2367,6 @@
       "additionalProperties": false,
       "description": "系（処方）。系ファイルの `system`",
       "properties": {
-        "adjust_index": {
-          "description": "ガラスの屈折率を温度・気圧で補正する（OpticStudio の Adjust Index Data To Environment）",
-          "type": "boolean"
-        },
         "afocal": {
           "description": "像空間がアフォーカル",
           "type": "boolean"
@@ -2427,6 +2459,10 @@
           ],
           "description": "多重構成の表"
         },
+        "environment": {
+          "$ref": "#/$defs/Environment",
+          "description": "温度・気圧・屈折率の補正（プロジェクトの `environment` と同じ）"
+        },
         "fields": {
           "$ref": "#/$defs/Fields"
         },
@@ -2495,18 +2531,6 @@
           },
           "type": "array"
         },
-        "pressure_atm": {
-          "anyOf": [
-            {
-              "format": "double",
-              "type": "number"
-            },
-            {
-              "$ref": "#/$defs/NonFinite"
-            }
-          ],
-          "description": "気圧 [atm]"
-        },
         "primary": {
           "description": "主波長の番号（1 始まり）",
           "format": "uint",
@@ -2534,18 +2558,6 @@
         "telecentric": {
           "description": "物体側テレセントリック",
           "type": "boolean"
-        },
-        "temperature_c": {
-          "anyOf": [
-            {
-              "format": "double",
-              "type": "number"
-            },
-            {
-              "$ref": "#/$defs/NonFinite"
-            }
-          ],
-          "description": "温度 [°C]"
         },
         "units": {
           "description": "玉・群",

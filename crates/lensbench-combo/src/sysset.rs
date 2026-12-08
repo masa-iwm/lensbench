@@ -287,6 +287,7 @@ impl Combo {
                 "telecentric",
                 "aiming",
                 "afocal",
+                "afocal_unit",
             ] {
                 if a.get(k) == b.get(k) {
                     continue;
@@ -295,6 +296,8 @@ impl Combo {
                 let x = b.get(k).cloned().unwrap_or(match k {
                     "telecentric" => json!(false),
                     "aiming" => json!("off"),
+                    "afocal" => json!(false),
+                    "afocal_unit" => json!(lensbench_core::system::AfocalUnit::default()),
                     _ => Value::Null,
                 });
                 out.insert(k.into(), x);
@@ -413,8 +416,15 @@ impl Combo {
         if self.aiming != Aiming::Off {
             v["aiming"] = json!(self.aiming.key());
         }
-        if let Some(u) = &self.afocal {
-            v["afocal"] = json!(u.to_ascii_lowercase());
+        if let Some(u) = self
+            .afocal
+            .as_deref()
+            .and_then(|u| lensbench_core::system::AfocalUnit::from_code(&u.to_ascii_uppercase()))
+        {
+            v["afocal"] = json!(true);
+            if u != lensbench_core::system::AfocalUnit::default() {
+                v["afocal_unit"] = json!(u);
+            }
         }
         if !self.floating_clip {
             v["floating_clip"] = json!(false);
@@ -500,4 +510,16 @@ impl Combo {
         }
         out
     }
+}
+
+/// プロジェクトの JSON の `afocal`・`afocal_unit` を、組合せの欄の単位の記号（`mr` など。アフォーカルでなければ None）に
+pub fn afocal_code(v: &Value) -> Result<Option<String>, String> {
+    if v.get("afocal") != Some(&Value::Bool(true)) {
+        return Ok(None);
+    }
+    let u: lensbench_core::system::AfocalUnit = match v.get("afocal_unit") {
+        Some(x) => serde_json::from_value(x.clone()).map_err(|e| format!("afocal_unit: {e}"))?,
+        None => Default::default(),
+    };
+    Ok(Some(u.code().to_ascii_lowercase()))
 }

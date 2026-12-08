@@ -960,7 +960,7 @@ fn a_port_keeps_its_first_air() {
         "fields": { "points": [[0, 0]] }, "blocks": [
         { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
         { "type": "splitter", "id": "BS", "form": "ideal", "semi": 10, "ratio": 0.5,
-          "ports": { "b": [{ "type": "air", "id": "X", "t": 5, "medium": "1.5" },
+          "ports": { "b": [{ "type": "air", "id": "X", "t": 5, "medium": 1.5 },
                 {"type": "mirror", "id": "M", "back": true, "surface": { "semi": 8 } }],
           "c": [{ "type": "air", "t": 7 }], "d": [{ "type": "air", "t": 9 }] } }] });
     let c = Combo::from_project(&v, Path::new("/")).unwrap();
@@ -982,7 +982,7 @@ fn a_port_keeps_its_first_air() {
         .unwrap();
     assert_eq!(
         bs["ports"]["b"][0],
-        json!({ "type": "air", "t": 5.0, "id": "X", "medium": "1.5" })
+        json!({ "type": "air", "t": 5.0, "id": "X", "medium": 1.5 })
     );
 }
 

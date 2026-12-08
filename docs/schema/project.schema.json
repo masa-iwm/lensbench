@@ -1,5 +1,17 @@
 {
   "$defs": {
+    "AfocalUnit": {
+      "description": "アフォーカル像空間の角度の単位（.zmx の UNIT の値の 6 番目、OpticStudio の Afocal Mode Units）",
+      "enum": [
+        "microradians",
+        "milliradians",
+        "radians",
+        "arc_seconds",
+        "arc_minutes",
+        "degrees"
+      ],
+      "type": "string"
+    },
     "After": {
       "anyOf": [
         {
@@ -349,7 +361,7 @@
               "type": "array"
             },
             "surface_ops": {
-              "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はほかのブロックの面 `{\"block\": id, \"surface\": i}` か系の面の番号・名前。\n往復するブロックは往路の面を指す",
+              "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はブロックの面 `{\"block\": id, \"surface\": i}` だけ（系の面の番号・名前は誤り）。\n往復するブロックは往路の面を指す",
               "items": {
                 "$ref": "#/$defs/SurfaceOp"
               },
@@ -388,11 +400,15 @@
               "type": "string"
             },
             "medium": {
-              "description": "間隔を満たす媒質（液浸の油・水など、硝材の名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質",
-              "type": [
-                "string",
-                "null"
-              ]
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/MediumSpec"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "間隔を満たす媒質（液浸の油・水など、硝材の名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質"
             },
             "t": {
               "format": "double",
@@ -471,7 +487,7 @@
               "type": "array"
             },
             "surface_ops": {
-              "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はほかのブロックの面 `{\"block\": id, \"surface\": i}` か系の面の番号・名前。\n往復するブロックは往路の面を指す",
+              "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はブロックの面 `{\"block\": id, \"surface\": i}` だけ（系の面の番号・名前は誤り）。\n往復するブロックは往路の面を指す",
               "items": {
                 "$ref": "#/$defs/SurfaceOp"
               },
@@ -587,7 +603,7 @@
               "type": "array"
             },
             "surface_ops": {
-              "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はほかのブロックの面 `{\"block\": id, \"surface\": i}` か系の面の番号・名前。\n往復するブロックは往路の面を指す",
+              "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はブロックの面 `{\"block\": id, \"surface\": i}` だけ（系の面の番号・名前は誤り）。\n往復するブロックは往路の面を指す",
               "items": {
                 "$ref": "#/$defs/SurfaceOp"
               },
@@ -664,7 +680,7 @@
               "type": "array"
             },
             "surface_ops": {
-              "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はほかのブロックの面 `{\"block\": id, \"surface\": i}` か系の面の番号・名前。\n往復するブロックは往路の面を指す",
+              "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はブロックの面 `{\"block\": id, \"surface\": i}` だけ（系の面の番号・名前は誤り）。\n往復するブロックは往路の面を指す",
               "items": {
                 "$ref": "#/$defs/SurfaceOp"
               },
@@ -759,7 +775,7 @@
               "type": "array"
             },
             "surface_ops": {
-              "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はほかのブロックの面 `{\"block\": id, \"surface\": i}` か系の面の番号・名前。\n往復するブロックは往路の面を指す",
+              "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はブロックの面 `{\"block\": id, \"surface\": i}` だけ（系の面の番号・名前は誤り）。\n往復するブロックは往路の面を指す",
               "items": {
                 "$ref": "#/$defs/SurfaceOp"
               },
@@ -1032,7 +1048,7 @@
               "type": "array"
             },
             "surface_ops": {
-              "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はほかのブロックの面 `{\"block\": id, \"surface\": i}` か系の面の番号・名前。\n往復するブロックは往路の面を指す",
+              "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はブロックの面 `{\"block\": id, \"surface\": i}` だけ（系の面の番号・名前は誤り）。\n往復するブロックは往路の面を指す",
               "items": {
                 "$ref": "#/$defs/SurfaceOp"
               },
@@ -1533,21 +1549,20 @@
       "type": "object"
     },
     "Environment": {
-      "description": "系の環境（[`Project::environment`]）。.zmx の ENVD（温度・気圧・屈折率の補正）と同じ",
+      "additionalProperties": false,
+      "description": "系の環境（[`Project::environment`]・システムファイルの `system.environment`）。.zmx の ENVD（温度・気圧・\n屈折率の補正）と同じ",
       "properties": {
         "adjust_index": {
-          "default": false,
-          "description": "ガラスの屈折率を温度・気圧で補正する（OpticStudio の Adjust Index Data To Environment）",
+          "default": true,
+          "description": "ガラスの屈折率を温度・気圧で補正する（OpticStudio の Adjust Index Data To Environment。既定は補正する:\n基準温度が 20 °C でないガラスは 20 °C でも値が変わる。OpticStudio の既定は補正しない）",
           "type": "boolean"
         },
         "pressure_atm": {
-          "default": 1.0,
           "description": "気圧 [atm]",
           "format": "double",
           "type": "number"
         },
         "temperature_c": {
-          "default": 20.0,
           "description": "温度 [°C]",
           "format": "double",
           "type": "number"
@@ -2667,7 +2682,7 @@
           "$ref": "#/$defs/GrinSpec"
         }
       ],
-      "description": "媒質: ガラスの名前（\"AIR\" は空気）、屈折率の数（分散なし）、モデルガラス `{n, v, dpgf}`、屈折率分布 `{grin}`"
+      "description": "媒質: ガラスの名前（\"AIR\" は空気）、屈折率の数（分散なし）、モデルガラス `{n, v, dpgf}`、屈折率分布 `{grin}`。\n数を文字列で書いた名前（`\"1.5\"`・`\"1.5,60\"`）は誤り（数か `{n, v}` で書く）"
     },
     "ModelGlass": {
       "additionalProperties": false,
@@ -4912,7 +4927,7 @@
           "type": "array"
         },
         "surface_ops": {
-          "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はほかのブロックの面 `{\"block\": id, \"surface\": i}` か系の面の番号・名前。\n往復するブロックは往路の面を指す",
+          "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はブロックの面 `{\"block\": id, \"surface\": i}` だけ（系の面の番号・名前は誤り）。\n往復するブロックは往路の面を指す",
           "items": {
             "$ref": "#/$defs/SurfaceOp"
           },
@@ -4954,11 +4969,13 @@
       "type": "string"
     },
     "afocal": {
-      "description": "像空間をアフォーカルにする。値は角度の単位（`ur`・`mr`・`rr`・`as`・`am`・`dg`）",
-      "type": [
-        "string",
-        "null"
-      ]
+      "description": "像空間をアフォーカルにする",
+      "type": "boolean"
+    },
+    "afocal_unit": {
+      "$ref": "#/$defs/AfocalUnit",
+      "default": "milliradians",
+      "description": "アフォーカルの像空間の角度の単位（既定はミリラジアン）"
     },
     "aim_pupil": {
       "$ref": "#/$defs/AimPupil",
@@ -5004,7 +5021,7 @@
     },
     "environment": {
       "$ref": "#/$defs/Environment",
-      "description": "温度・気圧（ガラスの屈折率の計算）。省略で 20 °C・1 atm・補正なし"
+      "description": "温度・気圧（ガラスの屈折率の計算）。省略で 20 °C・1 atm・屈折率を補正する"
     },
     "fields": {
       "$ref": "#/$defs/FieldsSpec",
@@ -5069,7 +5086,7 @@
           "type": "null"
         }
       ],
-      "description": "大域座標の基準の面（.zmx の GLRS。書き出し・3D の座標の原点）。ブロックの面 `{\"block\": id, \"surface\": i}` か、\n展開した系の面の番号か名前。省略で面 1"
+      "description": "大域座標の基準の面（.zmx の GLRS。書き出し・3D の座標の原点）。ブロックの面 `{\"block\": id, \"surface\": i}`\n（座標ブレークは `\"coordbrk\": true`）。ブロックの面でない物体面・像面などだけ、展開した系の面の番号か名前。省略で面 1"
     },
     "gui": {
       "description": "GUI が自分の編集の状態（組合せの表など）を残す欄。展開には使わない"

@@ -59,12 +59,6 @@ fn zero(v: &f64) -> bool {
 fn zeros<const N: usize>(v: &[f64; N]) -> bool {
     v.iter().all(zero)
 }
-fn t20() -> f64 {
-    20.0
-}
-fn is_t20(v: &f64) -> bool {
-    v.to_bits() == 20f64.to_bits()
-}
 fn glrs1() -> usize {
     1
 }
@@ -102,15 +96,9 @@ pub struct Prescription {
     /// 光線エイミング
     #[serde(default, skip_serializing_if = "is_default")]
     pub aiming: Aiming,
-    /// 温度 [°C]
-    #[serde(default = "t20", skip_serializing_if = "is_t20")]
-    pub temperature_c: f64,
-    /// 気圧 [atm]
-    #[serde(default = "one_f", skip_serializing_if = "is_one_f")]
-    pub pressure_atm: f64,
-    /// ガラスの屈折率を温度・気圧で補正する（OpticStudio の Adjust Index Data To Environment）
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub adjust_index: bool,
+    /// 温度・気圧・屈折率の補正（プロジェクトの `environment` と同じ）
+    #[serde(default, skip_serializing_if = "crate::Environment::is_default")]
+    pub environment: crate::Environment,
     /// 像空間がアフォーカル
     #[serde(default, skip_serializing_if = "no")]
     pub afocal: bool,

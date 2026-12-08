@@ -272,8 +272,9 @@ fn zmx_project_keeps_apodization_ropd_and_afocal_unit() {
     })
     .unwrap();
     let (p, t) = rebuild(&s);
-    // 単位は小文字で書く（.zmx の MR など大文字の綴りでも同じ系）
-    assert_eq!(p["afocal"], "mr");
+    // 単位の既定（ミリラジアン）は書かない
+    assert_eq!(p["afocal"], true);
+    assert!(p.get("afocal_unit").is_none());
     assert_eq!(p["apodization"], serde_json::json!({ "gaussian": 1.5 }));
     assert_eq!(p["ropd"], 3);
     assert_eq!(p["aim_pupil"]["shift"], serde_json::json!([0.5, 1.0, 2.0]));

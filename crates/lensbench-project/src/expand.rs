@@ -701,10 +701,9 @@ pub(crate) fn expand_body(
         let t = spec.table().map_err(|e| format!("coating {k}: {e}"))?;
         s.coat_tables.insert(k.clone(), t);
     }
-    if let Some(u) = &p.afocal {
+    if p.afocal {
         s.afocal = true;
-        s.afocal_unit = AfocalUnit::from_code(u)
-            .ok_or_else(|| format!("afocal unit {u} (ur, mr, rr, as, am or dg)"))?;
+        s.afocal_unit = p.afocal_unit;
     }
     if p.fields.kind == FieldKind::Solve {
         let Some(c) = &p.fields.solve else {

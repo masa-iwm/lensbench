@@ -32,7 +32,86 @@ pub fn upgrade_at(v: &mut Value, base: Option<&Path>) -> Result<(bool, Vec<Strin
     let done = upgrade_inner(v)?;
     let st = stops_v1(v, base, &mut notes)?;
     let im = imports_v1(v);
-    Ok((ports | done | st | im, notes))
+    let sv = sysvals_v1(v)?;
+    let md = media_v1(v);
+    Ok((ports | done | st | im | sv | md, notes))
+}
+
+/// 媒質を数の文字列で書いたもの（`"medium": "1.5"`・`"1.5,60"`）を数・`{n, v}` に。書き直したら true
+fn media_v1(v: &mut Value) -> bool {
+    if v.get("format").and_then(Value::as_str) == Some(crate::sysfile::FORMAT) {
+        return false;
+    }
+    let mut changed = false;
+    match v {
+        Value::Object(o) => {
+            if let Some(Value::String(m)) = o.get("medium") {
+                let x = crate::surface::MediumSpec::from_text(m);
+                if !matches!(x, crate::surface::MediumSpec::Name(_)) {
+                    o.insert("medium".into(), json!(x));
+                    changed = true;
+                }
+            }
+            for x in o.values_mut() {
+                changed |= media_v1(x);
+            }
+        }
+        Value::Array(a) => {
+            for x in a {
+                changed |= media_v1(x);
+            }
+        }
+        _ => {}
+    }
+    changed
+}
+
+/// 系の値の前の書き方を: プロジェクト（と状態の `project`）の `afocal: "mr"` を `afocal: true`・`afocal_unit`
+/// に、システムファイルの `system` の `temperature_c`・`pressure_atm`・`adjust_index` を `environment` に。
+/// 書き直したら true
+fn sysvals_v1(v: &mut Value) -> Result<bool, String> {
+    let mut changed = false;
+    if v.get("format").and_then(Value::as_str) == Some(crate::sysfile::FORMAT) {
+        if let Some(Value::Object(sys)) = v.get_mut("system") {
+            let mut env = Map::new();
+            for k in ["temperature_c", "pressure_atm", "adjust_index"] {
+                if let Some(x) = sys.remove(k) {
+                    env.insert(k.into(), x);
+                }
+            }
+            if !env.is_empty() {
+                sys.insert("environment".into(), Value::Object(env));
+                changed = true;
+            }
+        }
+        if changed && v.get("hash").is_some() {
+            v["hash"] = json!(crate::sysfile::hash_value(&v["system"]));
+        }
+        return Ok(changed);
+    }
+    let afocal = |o: &mut Map<String, Value>| -> Result<bool, String> {
+        let Some(Value::String(u)) = o.get("afocal").cloned() else {
+            return Ok(false);
+        };
+        let unit = lensbench_core::system::AfocalUnit::from_code(&u.to_ascii_uppercase())
+            .ok_or_else(|| format!("afocal unit {u} (ur, mr, rr, as, am or dg)"))?;
+        o.insert("afocal".into(), json!(true));
+        if unit != lensbench_core::system::AfocalUnit::default() {
+            o.insert("afocal_unit".into(), json!(unit));
+        }
+        Ok(true)
+    };
+    if let Some(o) = v.as_object_mut() {
+        changed |= afocal(o)?;
+    }
+    if let Some(Value::Array(states)) = v.get_mut("states") {
+        for st in states {
+            if let Some(Value::Object(o)) = st.get_mut("project") {
+                changed |= afocal(o)?;
+            }
+        }
+    }
+    Ok(changed)
 }
 
 /// 出どころの項目（.zmx の取り込み・ユーザーカタログの参照の前の書き方の、ブロックの直下の項目）

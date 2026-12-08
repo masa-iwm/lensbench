@@ -187,19 +187,12 @@ fn a_state_applies_its_changes() {
 fn bad_states_are_errors() {
     let a = a0();
     let blocks = a0_blocks(a.surfaces[2].t, a.surfaces[4].t, "");
+    // 状態の set・project の誤りは読むときに出る
     let err = |set: &str| {
-        let p = parse(&format!(
-            "\"blocks\": {blocks}, \"states\": [{{\"name\": \"x\", {set}}}]"
-        ));
-        expand(
-            &p,
-            &env(),
-            &ExpandOpts {
-                state: Some("x"),
-                ..Default::default()
-            },
-        )
-        .map(|x| x.system)
+        Project::from_json(&format!(
+            "{{ {HEAD} \"blocks\": {blocks}, \"states\": [{{\"name\": \"x\", {set}}}] }}"
+        ))
+        .map(|_| ())
         .unwrap_err()
     };
     assert!(err(r#""set": {"nope": {"t": 1}}"#)
@@ -230,19 +223,12 @@ fn bad_states_are_errors() {
     .is_err());
     // 同じ id が 2 つ
     let dup = blocks.replace(r#""id": "L3""#, r#""id": "L1""#);
-    let p = parse(&format!(
-        "\"blocks\": {dup}, \"states\": [{{\"name\": \"x\", \"set\": {{\"L1\": {{\"on\": false}}}}}}]"
-    ));
-    assert!(expand(
-        &p,
-        &env(),
-        &ExpandOpts {
-            state: Some("x"),
-            ..Default::default()
-        }
-    )
-    .map(|x| x.system)
-    .is_err());
+    let e = Project::from_json(&format!(
+        "{{ {HEAD} \"blocks\": {dup}, \"states\": [{{\"name\": \"x\", \"set\": {{\"L1\": {{\"on\": false}}}}}}] }}"
+    ))
+    .map(|_| ())
+    .unwrap_err();
+    assert!(e.to_string().contains("two or more blocks"), "{e}");
 }
 
 #[test]
@@ -459,7 +445,9 @@ fn afocal_and_telecentric_settings() {
     let s = project(&blocks);
     assert!(!s.afocal && !s.telecentric);
     let s = expand(
-        &parse(&format!(r#""afocal": "as", "blocks": {blocks}"#)),
+        &parse(&format!(
+            r#""afocal": true, "afocal_unit": "arc_seconds", "blocks": {blocks}"#
+        )),
         &env(),
         &ExpandOpts::default(),
     )
@@ -467,14 +455,11 @@ fn afocal_and_telecentric_settings() {
     .unwrap();
     assert!(s.afocal);
     assert_eq!(s.afocal_unit, AfocalUnit::ArcSeconds);
-    let e = expand(
-        &parse(&format!(r#""afocal": "xx", "blocks": {blocks}"#)),
-        &env(),
-        &ExpandOpts::default(),
-    )
-    .map(|x| x.system)
-    .unwrap_err();
-    assert!(e.message().unwrap_or_default().contains("afocal"), "{e}");
+    // 単位の綴りの誤りは読むときに
+    let txt =
+        format!("{{ {HEAD} \"afocal\": true, \"afocal_unit\": \"xx\", \"blocks\": {blocks} }}");
+    let e = Project::from_json(&txt).unwrap_err();
+    assert!(e.to_string().contains("xx"), "{e}");
     let mut p = parse(&format!(
         r#""object_distance": 200, "telecentric": true, "blocks": {blocks}"#
     ));
@@ -487,13 +472,19 @@ fn afocal_and_telecentric_settings() {
         .unwrap();
     assert!(s.telecentric);
     // 書いて読み直しても同じ
-    let p = parse(&format!(r#""afocal": "mr", "blocks": {blocks}"#));
+    let p = parse(&format!(
+        r#""afocal": true, "afocal_unit": "arc_seconds", "blocks": {blocks}"#
+    ));
     let q = Project::from_json(&p.to_json()).unwrap();
-    assert_eq!(q.afocal.as_deref(), Some("mr"));
+    assert!(q.afocal);
+    assert_eq!(
+        q.afocal_unit,
+        lensbench_core::system::AfocalUnit::ArcSeconds
+    );
     assert!(!p.to_json().contains("telecentric"));
     // 状態で変える
     let p = parse(&format!(
-        r#""blocks": {blocks}, "states": [{{"name": "afocal", "project": {{"afocal": "dg"}}}}]"#
+        r#""blocks": {blocks}, "states": [{{"name": "afocal", "project": {{"afocal": true, "afocal_unit": "degrees"}}}}]"#
     ));
     let s = expand(
         &p,
@@ -516,9 +507,7 @@ fn states_change_values_that_are_left_out_when_default() {
         r#""blocks": [{"type": "air", "t": 10}, {"type": "mirror", "id": "M1", "surface": { "semi": 5 } }, {"type": "air", "t": 10}],
         "states": [
           {"name": "rect", "set": {"M1": {"surface": {"semi": 5, "aperture": {"type": "rect", "hx": 4, "hy": 3}}}},
-           "project": {"coatings": {"ND1": {"type": "nd", "od": 1, "absorptive": true}}}},
-          {"name": "bad", "set": {"M1": {"nope": 1}}},
-          {"name": "bad_root", "project": {"nope": 1}}
+           "project": {"coatings": {"ND1": {"type": "nd", "od": 1, "absorptive": true}}}}
         ]"#,
     );
     assert!(!p.to_json().contains("aperture\": {\"type\": \"rect"));
@@ -526,14 +515,24 @@ fn states_change_values_that_are_left_out_when_default() {
     assert!(q.to_json().contains("\"hx\""), "{}", q.to_json());
     assert!(q.coatings.contains_key("ND1"));
     // 状態の一覧と、変えないブロックは残る
-    assert_eq!(q.states.len(), 3);
+    assert_eq!(q.states.len(), 1);
     assert_eq!(q.blocks.len(), 3);
-    let e = p.with_state("bad").unwrap_err().to_string();
+    // 型が読まない項目は読むときに誤り
+    let bad = |states: &str| {
+        Project::from_json(&format!(
+            r#"{{ {HEAD} "blocks": [{{"type": "air", "t": 10}}, {{"type": "mirror", "id": "M1"}}, {{"type": "air", "t": 10}}],
+            "states": [{states}] }}"#
+        ))
+        .map(|_| ())
+        .unwrap_err()
+        .to_string()
+    };
+    let e = bad(r#"{"name": "bad", "set": {"M1": {"nope": 1}}}"#);
     assert!(
         e.contains("state bad") && e.contains("nope of block M1"),
         "{e}"
     );
-    let e = p.with_state("bad_root").unwrap_err().to_string();
+    let e = bad(r#"{"name": "bad_root", "project": {"nope": 1}}"#);
     assert!(e.contains("system value nope"), "{e}");
 }
 

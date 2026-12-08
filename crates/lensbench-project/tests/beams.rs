@@ -162,12 +162,10 @@ fn beam_names_are_checked() {
     let p = case("mich_RT", r#"{"beams": [{"name": "refb", "path": "RT"}]}"#);
     let e = p.with_state("x").unwrap_err().to_string();
     assert!(e.contains("no state or beam x (beams: refb)"), "{e}");
-    // 状態で光束の組は変えられない
-    let p = case(
-        "mich_RT",
+    // 状態で光束の組は変えられない（読むときに誤り）
+    let e = with(
         r#"{"states": [{"name": "s", "project": {"beams": []}}], "beams": [{"name": "refb"}]}"#,
     );
-    let e = p.with_state("s").unwrap_err().to_string();
     assert!(e.contains("beams can't be changed"), "{e}");
     // 経路を持つ光束に別の経路は渡せない
     let p = case("mich_RT", r#"{"beams": [{"name": "refb", "path": "RT"}]}"#);

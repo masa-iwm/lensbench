@@ -375,7 +375,9 @@ impl<'a, 'b> Ctx<'a, 'b> {
         self.sf.iter_mut().rev().find(|s| !s.is_coord_break())
     }
 
-    fn fill_gap(&mut self, m: &str) -> lensbench_core::Result<()> {
+    fn fill_gap(&mut self, spec: &MediumSpec) -> lensbench_core::Result<()> {
+        let m = spec.text();
+        let mat = spec.material()?;
         let s = self
             .last_medium_surface()
             .ok_or("a gap filled with a medium needs a surface before it")?;
@@ -385,10 +387,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
             )
             .into());
         }
-        s.mat = match m.trim().parse::<f64>() {
-            Ok(nd) => Material::Index(nd),
-            Err(_) => Material::parse(m),
-        };
+        s.mat = mat;
         Ok(())
     }
 
@@ -561,10 +560,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
             Block::Air { id, t, medium } => {
                 // 復路の間隔の媒質は、いま足した面（往路で間隔の後にあった面を戻ったもの）の後の媒質
                 if let Some(m) = medium {
-                    let m = match m.trim().parse::<f64>() {
-                        Ok(nd) => Material::Index(nd),
-                        Err(_) => Material::parse(m),
-                    };
+                    let m = m.material()?;
                     // 座標ブレークは媒質を持たないので、その前の面（媒質は座標ブレークを通して続く）
                     if let Some(s) = self.last_medium_surface().filter(|s| !s.is_mirror()) {
                         s.mat = m;

@@ -92,9 +92,9 @@ pub(crate) fn system(
     .map_err(|e| e.to_string())?
     .into_prescription();
     s.name = p.name;
-    s.temperature = p.temperature_c;
-    s.pressure = p.pressure_atm;
-    s.adjust_index = p.adjust_index;
+    s.temperature = p.environment.temperature_c;
+    s.pressure = p.environment.pressure_atm;
+    s.adjust_index = p.environment.adjust_index;
     s.glrs = p.glrs;
     s.ropd = p.ropd;
     s.aim_pupil = p.aim_pupil;

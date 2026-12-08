@@ -189,11 +189,11 @@ pub fn set_to_fields(
             ("medium", Value::Null) => {
                 out.insert("material".into(), json!(""));
             }
-            ("medium", Value::String(s)) => {
-                out.insert("material".into(), json!(s));
-            }
-            ("medium", Value::Number(n)) => {
-                out.insert("material".into(), json!(n.to_string()));
+            // 名前・屈折率の数・モデルガラス {n, v}（面の行の medium と同じ）
+            ("medium", _) => {
+                let m: crate::surface::MediumSpec =
+                    serde_json::from_value(v.clone()).map_err(|e| format!("medium: {e}"))?;
+                out.insert("material".into(), json!(m.text()));
             }
             ("coating" | "comment", Value::Null) => {
                 out.insert(k.clone(), json!(""));
@@ -303,11 +303,7 @@ pub fn fields_to_set(
                 let m = v.as_str().map(str::trim).unwrap_or_default();
                 out.insert(
                     "medium".into(),
-                    if m.is_empty() {
-                        Value::Null
-                    } else {
-                        m.parse::<f64>().map_or_else(|_| json!(m), |n| json!(n))
-                    },
+                    crate::surface::medium_json(m).unwrap_or(Value::Null),
                 );
             }
             "semi" | "mech" => {

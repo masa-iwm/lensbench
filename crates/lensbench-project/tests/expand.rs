@@ -1540,7 +1540,7 @@ fn a_gap_can_be_filled_with_a_medium() {
     let s = project(
         r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 10},
         {"type": "lens", "source": {"surfaces": [{ "radius": 20, "t": 3, "medium": "N-BK7", "semi": 5 }, {"radius": 0, "semi": 5}]}},
-        {"type": "air", "t": 2, "medium": "1.515"}]"#,
+        {"type": "air", "t": 2, "medium": 1.515}]"#,
     );
     let k = s.image() - 1;
     assert_eq!(
@@ -1712,7 +1712,7 @@ fn a_stop_block_takes_an_aperture() {
 #[test]
 fn a_medium_gap_before_a_coordinate_break() {
     let s = project(
-        r#"[{"type": "stop", "semi": 3}, {"type": "air", "t": 0.5, "medium": "1.5"},
+        r#"[{"type": "stop", "semi": 3}, {"type": "air", "t": 0.5, "medium": 1.5},
             {"type": "lens", "id": "F", "source": {"surfaces": [{ "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, 45] } },
                { "medium": 1.5, "semi": 6, "action": { "jones": { "matrix": [0.70710678, -0.70710678, 0, 0, 0, 0, 0.70710678, 0.70710678] } } },
                { "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, -45] } }, {"semi": 6}]}},

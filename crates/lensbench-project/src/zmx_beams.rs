@@ -511,6 +511,11 @@ fn medium_name(m: &Material) -> String {
     }
 }
 
+/// 空気の間隔の medium の値（名前、数、`{n, v}`）
+fn medium_value(m: &Material) -> Value {
+    crate::surface::medium_json(&medium_name(m)).unwrap_or(Value::Null)
+}
+
 /// 腕の面 v（v[0] は口の面の後ろの媒質と厚さだけを持つ）をブロックにする。口の後ろが空気でなければ
 /// 媒質で満たす間隔の後、口の面に重なる同じ媒質の面から玉にする。neg は鏡の後の向き（光の進む向きに直す）
 fn arm_runs(
@@ -528,7 +533,7 @@ fn arm_runs(
         v.remove(0);
         return runs(out, at, id, &v, &js[1..], &Material::Air, neg);
     }
-    out.push(json!({ "type": "air", "t": 0, "medium": medium_name(&m) }));
+    out.push(json!({ "type": "air", "t": 0, "medium": medium_value(&m) }));
     // 口の面に重なる面（同じ媒質の中、屈折しない）から玉
     runs(out, at, id, &v, js, &m, neg)
 }
@@ -630,7 +635,7 @@ fn runs(
         }
         out.push(json!({ "type": "lens", "id": bid, "source": { "surfaces": sp } }));
         if inside {
-            out.push(json!({ "type": "air", "t": 0, "medium": medium_name(&cur) }));
+            out.push(json!({ "type": "air", "t": 0, "medium": medium_value(&cur) }));
             break;
         }
         out.push(json!({ "type": "air", "t": v[i].t }));

@@ -50,7 +50,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   （`odd_asphere`・`toroid`・`zernike_standard`・`zernike_fringe`・`grid_sag`・`tilted`・`irregular`・`cylinder`・`user`）を書き、種類の値は
   同じ名前の項目に書く（`"toroid": {"radius_x": 80}`、`"zernike": {…}`、`"grid": {…}`、`"tilted": {"tan": [a, b]}`、`"irregular": {…}`、
   `"user": {"model": …}`。Grid Sag の項は `zernike` ではなく `grid`）
-- 媒質: `medium` に硝材の名前（`"N-BK7"`）・屈折率の数（`1.5`）・モデルガラス `{"n": 1.6, "v": 40}`・GRIN `{"grin": {…}}`。省略は空気
+- 媒質: `medium` に硝材の名前（`"N-BK7"`）・屈折率の数（`1.5`）・モデルガラス `{"n": 1.6, "v": 40}`・GRIN `{"grin": {…}}`。省略は空気。
+  数を文字列で書いたもの（`"1.5"`・`"1.6,40"`）は誤り
 - 働き: `action` に `"reflect"`（鏡）・`{"paraxial": {"f": 50}}`・`{"jones": {"matrix": [8 つ]}}`・`{"polarizer": {…}}`・`{"waveplate": {…}}`・
   `{"binary2": {…}}`・`{"fresnel": {}}`・`{"cylinder_fresnel": {…}}`・`{"birefringent_in": {…}}`・`"birefringent_out"` など。省略は屈折
 - 座標ブレーク: `"coordinate_break": {"decenter": [dx, dy], "tilt": [tx, ty, tz], "order": 1}`（形・媒質・働きは書かない）。面の前後の傾き偏心は
@@ -108,7 +109,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   インポートの番号は .zmx の面で数えるので、状態で群を OFF にしても絞りの面はずれない（絞りの面を OFF にすると誤り）
 - ソルブ・ピックアップ（ブロックの `surface_ops`）: serve の `edit` の `add_solve`・`add_macro_solve`・`add_pickup`・`remove_solve`・
   `remove_macro_solve`・`remove_pickup` と同じ形で、当てる面（`surface`・`dst`）はそのブロックの面の番号（`surface_edits` と同じ数え方。往復するブロックは
-  往路の面）。参照する面（`src`・`other`）は、ほかのブロックの面 `{"block": "L1", "surface": 0}` か、展開したシステムの面の番号・名前。
+  往路の面）。参照する面（`src`・`other`）は、ブロックの面 `{"block": "L1", "surface": 0}`（座標ブレークは `"coordbrk": true`）だけ。展開したシステムの面の番号・名前で指すのはシステムファイルと serve の操作だけ。
   座標ブレークは `{"block": "S3", "surface": 0, "coordbrk": true}`（ブロックの座標ブレークだけを数えた番号。`dst` も、自分のブロックでもこの形）で指す。
   ミラーの `back` で戻る復路の面は `{"block": "L1", "surface": 0, "back": true}`（番号は往路と同じ。復路は逆の順に通る）で指し、
   `dst` に書けば復路の面にソルブ・ピックアップを置ける。往復を重ねて同じ向きに 2 回以上通るブロックは `"pass": 1` のように何回目か
@@ -140,7 +141,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   GUI が物体空間・像空間の空気でない .zmx を組合せで開くときは、物体空間の媒質をこれで書き、像空間の媒質は最後の空気のブロックの
   `medium`（要素に分けられないときは .zmx の取り込みの最後の面）が持つ。
   面 1 から取り込んだ .zmx の物体空間の媒質がこれと違えば注意を出す（プロジェクトの媒質を使う）。
-- 像空間をアフォーカルにするには `"afocal": "mr"`（角度の単位 `ur`・`mr`・`rr`・`as`・`am`・`dg`。.zmx の Afocal Image Space と同じ）。
+- 像空間をアフォーカルにするには `"afocal": true`、角度の単位は `"afocal_unit"`（`microradians`・`milliradians`（既定）・`radians`・
+  `arc_seconds`・`arc_minutes`・`degrees`。.zmx の Afocal Image Space と同じ。システムファイルの同じ名前の項目と同じ）。
   物体側テレセントリックは `"telecentric": true`（有限の `object_distance`、開口は `na` か `cone`、エイミングなし）。どちらも状態の `project` で変えられる。
 - クリア半径を固定した面（浮動開口）の外の光線をけないようにするには `"floating_clip": false`（既定はける。OpticStudio と同じ）。
   機構部品（`mechanics`）の穴の外の光線をけないようにするには `"mech_clip": false`（既定はける。下の「機構部品と品の形」）。
@@ -153,8 +155,10 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   正規化しない。膜・偏光を入れる解析（`polarization`）の入射の偏光）。最適化のガラスの置き換えの候補を絞るガラス置換のテンプレートは
   `"glass_template": {"enabled": true, "max": [相対価格, CR, FR, SR, AR, PR], "exclude_incomplete": false,
   "status": [標準, 推奨, 廃止, 特殊], "check": [6 つ]}`（省略は使わない。.zmx の GSTD と同じ並び、[最適化](optimize.md)）。
-- 温度・気圧は `"environment": {"temperature_c": 25, "pressure_atm": 1, "adjust_index": true}`（省略で 20 °C・1 atm・補正なし。
-  .zmx の ENVD と同じ）。ガラスの屈折率はこの環境で計算し、インポートした .zmx の環境と違えば注意を出す。
+- 温度・気圧は `"environment": {"temperature_c": 25, "pressure_atm": 1, "adjust_index": false}`（省略で 20 °C・1 atm・屈折率を補正する。
+  .zmx の ENVD と同じ。システムファイルの `system.environment` も同じ形）。既定は補正するので、基準温度が 20 °C でないガラス（OHARA・HOYA の
+  25 °C など）は 20 °C でも屈折率がカタログの値と違う（OpticStudio の既定は補正しない。.zmx を開いたプロジェクトは .zmx の値を書く）。
+  ガラスの屈折率はこの環境で計算し、インポートした .zmx の環境と違えば注意を出す。
 - 知らないキー（綴りの違いなど）はエラーにする。GUI は自分の編集の状態を `gui` に残す。
 
 ## ビームスプリッター
@@ -279,7 +283,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   ミラーの `back` の復路は、面の並び・玉の中の z 軸まわりの回転だけの座標ブレーク（逆の回転にする）と Jones 面・偏光子・波長板（行列を転置する。
   同じ x・y の基底で逆向きに通る行列は相反性で転置。直線の波長板・偏光子は変わらず、旋光は往復で打ち消す）を通れる。偏心・x・y 軸まわりの傾きのある
   座標ブレークは復路を通れない。Jones 面・偏光子・波長板は玉の中（`medium` を書いた面）にも置ける。
-- 媒質で満たす間隔（液浸）: 空気のブロックに `"medium"`（硝材の名前か屈折率の数）を書くと、前の面の後をその媒質にする
+- 媒質で満たす間隔（液浸）: 空気のブロックに `"medium"`（面の `medium` と同じ形: 硝材の名前・屈折率の数・モデルガラス `{n, v}`）を書くと、前の面の後をその媒質にする
   （`{"type": "air", "t": 0.2, "medium": "WATER"}`）。最後の空気のブロックなら像空間の媒質。前が鏡・硝材の間隔には書けない。ミラーの `back` の復路も同じ媒質を通る（BS の面に貼ったフィルムなど）。
   GUI が像空間の空気でない .zmx を要素に分けるとき、最後の間隔をこれで書く（後ろに要素を足すと、その要素は媒質の中に入るので注意が出る）。
 - 玉の中の鏡（裏面鏡・プリズムやキューブ BS の中の反射）: 自作の玉の面に、働きが鏡の面（`{"action": "reflect", …}`、

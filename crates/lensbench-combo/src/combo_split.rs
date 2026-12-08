@@ -547,7 +547,9 @@ pub fn split_parts(s: &System, p: &Value, dp: bool) -> Option<Parts> {
         ranges.push(None);
         airs.push((blocks.len(), id.clone(), k));
         match fill.take() {
-            Some(m) => blocks.push(json!({ "type": "air", "t": t, "medium": m })),
+            Some(m) => blocks.push(
+                json!({ "type": "air", "t": t, "medium": lensbench_project::medium_json(&m) }),
+            ),
             None => blocks.push(json!({ "type": "air", "t": t })),
         }
         j = k + 1;

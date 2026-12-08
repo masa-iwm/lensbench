@@ -46,7 +46,9 @@ pub mod state_picks;
 pub mod surface;
 pub mod surface_edit;
 pub mod surface_ops;
-pub use surface::{CurvWord, MediumSpec, ShapeKind, SurfAction, SurfSpec};
+pub use surface::{
+    medium_json, medium_text, CurvWord, MediumSpec, ShapeKind, SurfAction, SurfSpec,
+};
 pub mod sysfile;
 pub mod sysfile_v2;
 pub mod upgrade;

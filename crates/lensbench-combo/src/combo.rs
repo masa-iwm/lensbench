@@ -218,7 +218,7 @@ impl SurfRow {
                 }
                 let g = self.glass.trim();
                 if !g.is_empty() {
-                    v["medium"] = g.parse::<f64>().map_or_else(|_| json!(g), |n| json!(n));
+                    v["medium"] = lensbench_project::medium_json(g).unwrap_or_default();
                 }
                 v
             }

@@ -1,4 +1,7 @@
 {
+  "environment": {
+    "adjust_index": false
+  },
   "glass_catalogs": [
     "SCHOTT"
   ],

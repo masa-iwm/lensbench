@@ -240,3 +240,74 @@ fn zmx_and_user_blocks_become_imports() {
     // 版 2 で読める
     lensbench_project::Project::from_json(&v.to_string()).unwrap();
 }
+
+/// 系の値: プロジェクト・状態の afocal の単位の文字列は afocal: true と afocal_unit に、システムファイルの温度・気圧・
+/// 屈折率の補正は system.environment に
+#[test]
+fn afocal_and_environment_move_to_their_keys() {
+    let mut v = json!({
+        "format": "lensbench-project", "format_version": 2, "afocal": "as",
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 6},
+        "blocks": [{"type": "stop"}, {"type": "air", "t": 5}],
+        "states": [{"name": "a", "project": {"afocal": "mr"}}]
+    });
+    assert!(upgrade(&mut v).unwrap());
+    assert_eq!(v["afocal"], true);
+    assert_eq!(v["afocal_unit"], "arc_seconds");
+    assert_eq!(v["states"][0]["project"], json!({"afocal": true}));
+    lensbench_project::Project::from_json(&v.to_string()).unwrap();
+    let mut s = v2_system();
+    s["system"]["temperature_c"] = json!(25.0);
+    s["system"]["adjust_index"] = json!(false);
+    assert!(upgrade(&mut s).unwrap());
+    assert_eq!(
+        s["system"]["environment"],
+        json!({"temperature_c": 25.0, "adjust_index": false})
+    );
+    assert!(s["system"].get("temperature_c").is_none());
+    let txt = s.to_string();
+    let (sys, _, _) = sysfile::from_str(&txt).unwrap();
+    assert_eq!(sys.temperature, 25.0);
+    assert!(!sys.adjust_index);
+}
+
+/// 媒質の数の文字列は数・{n, v} に（面・空気・状態の set の中も）。今の版では文字列の数は誤り
+#[test]
+fn media_written_as_strings_become_numbers() {
+    let mut v = json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 6},
+        "blocks": [{"type": "stop"}, {"type": "air", "t": 5, "id": "G", "medium": "1.33"},
+                   {"type": "lens", "source": {"surfaces": [
+                       {"radius": 40, "t": 4, "medium": "1.6,40"}, {"radius": -60, "medium": "N-BK7"}]},
+                    "id": "L", "surface_edits": [{"surface": 0, "set": {"medium": "1.7,50"}}]},
+                   {"type": "air", "t": 30}],
+        "states": [{"name": "dry", "set": {"G": {"medium": "1.0003"}}}]
+    });
+    let bad = v.to_string();
+    let e = lensbench_project::Project::from_json(&bad).unwrap_err();
+    assert!(e.to_string().contains("1.33"), "{e}");
+    assert!(upgrade(&mut v).unwrap());
+    assert_eq!(v["blocks"][1]["medium"], json!(1.33));
+    let s = &v["blocks"][2]["source"]["surfaces"];
+    assert_eq!(s[0]["medium"], json!({"n": 1.6, "v": 40.0}));
+    assert_eq!(s[1]["medium"], "N-BK7");
+    assert_eq!(v["states"][0]["set"]["G"]["medium"], json!(1.0003));
+    assert_eq!(
+        v["blocks"][2]["surface_edits"][0]["set"]["medium"],
+        json!({"n": 1.7, "v": 50.0})
+    );
+    let p = lensbench_project::Project::from_json(&v.to_string()).unwrap();
+    let e = lensbench_project::Env {
+        step_files: None,
+        base: std::path::PathBuf::from("."),
+        glass_dirs: vec![
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/glass")
+        ],
+        catalog: None,
+    };
+    let s = lensbench_project::expand(&p, &e, &Default::default())
+        .unwrap()
+        .system;
+    assert_eq!(s.surfaces[2].mat.name(), "1.7,50");
+}

@@ -519,7 +519,7 @@ pub enum Block {
         t: f64,
         /// 間隔を満たす媒質（液浸の油・水など、硝材の名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        medium: Option<String>,
+        medium: Option<MediumSpec>,
     },
     /// 絞り（空気中のダミー面）
     Stop {
@@ -827,9 +827,12 @@ pub struct Project {
     /// 物体側テレセントリック（物体距離が有限のときだけ）
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub telecentric: bool,
-    /// 像空間をアフォーカルにする。値は角度の単位（`ur`・`mr`・`rr`・`as`・`am`・`dg`）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub afocal: Option<String>,
+    /// 像空間をアフォーカルにする
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub afocal: bool,
+    /// アフォーカルの像空間の角度の単位（既定はミリラジアン）
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    pub afocal_unit: AfocalUnit,
     /// 浮動開口（半直径を固定した面）の外の光線をけるか（既定はける。OpticStudio と同じ）
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub floating_clip: bool,
@@ -877,11 +880,11 @@ pub struct Project {
     /// 面の仕上げ（散乱・光を通さない物の反射率）。ブロックの面・玉の縁・機構部品に付ける。非順次の追跡だけが使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub finishes: Vec<crate::finish::FinishSpec>,
-    /// 大域座標の基準の面（.zmx の GLRS。書き出し・3D の座標の原点）。ブロックの面 `{"block": id, "surface": i}` か、
-    /// 展開した系の面の番号か名前。省略で面 1
+    /// 大域座標の基準の面（.zmx の GLRS。書き出し・3D の座標の原点）。ブロックの面 `{"block": id, "surface": i}`
+    /// （座標ブレークは `"coordbrk": true`）。ブロックの面でない物体面・像面などだけ、展開した系の面の番号か名前。省略で面 1
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub glrs: Option<BlockRef>,
-    /// 温度・気圧（ガラスの屈折率の計算）。省略で 20 °C・1 atm・補正なし
+    /// 温度・気圧（ガラスの屈折率の計算）。省略で 20 °C・1 atm・屈折率を補正する
     #[serde(default, skip_serializing_if = "Environment::is_default")]
     pub environment: Environment,
     /// 像面（省略は平面で傾きなし）。システムファイル（版 2）の面の行で、形・面の前の傾き偏心・開口などを書く。
@@ -901,18 +904,31 @@ pub struct Project {
     pub(crate) pending_picks: Option<std::sync::Arc<crate::state_picks::PendingPicks>>,
 }
 
-/// 系の環境（[`Project::environment`]）。.zmx の ENVD（温度・気圧・屈折率の補正）と同じ
+/// 系の環境（[`Project::environment`]・システムファイルの `system.environment`）。.zmx の ENVD（温度・気圧・
+/// 屈折率の補正）と同じ
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Environment {
     /// 温度 [°C]
-    #[serde(default = "env_t")]
+    #[serde(default = "env_t", skip_serializing_if = "is_env_t")]
     pub temperature_c: f64,
     /// 気圧 [atm]
-    #[serde(default = "env_p")]
+    #[serde(default = "env_p", skip_serializing_if = "is_env_p")]
     pub pressure_atm: f64,
-    /// ガラスの屈折率を温度・気圧で補正する（OpticStudio の Adjust Index Data To Environment）
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    /// ガラスの屈折率を温度・気圧で補正する（OpticStudio の Adjust Index Data To Environment。既定は補正する:
+    /// 基準温度が 20 °C でないガラスは 20 °C でも値が変わる。OpticStudio の既定は補正しない）
+    #[serde(
+        default = "crate::defaults::yes",
+        skip_serializing_if = "crate::defaults::is_yes"
+    )]
     pub adjust_index: bool,
+}
+
+fn is_env_t(v: &f64) -> bool {
+    v.to_bits() == env_t().to_bits()
+}
+fn is_env_p(v: &f64) -> bool {
+    v.to_bits() == env_p().to_bits()
 }
 
 pub(crate) fn env_t() -> f64 {
@@ -927,13 +943,13 @@ impl Default for Environment {
         Environment {
             temperature_c: env_t(),
             pressure_atm: env_p(),
-            adjust_index: false,
+            adjust_index: true,
         }
     }
 }
 
 impl Environment {
-    pub(crate) fn is_default(&self) -> bool {
+    pub fn is_default(&self) -> bool {
         *self == Environment::default()
     }
 }
@@ -951,7 +967,7 @@ pub struct FaceMods {
     pub surface_edits: Vec<SurfaceEdit>,
     /// 面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・
     /// `remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。
-    /// `src`・`other` はほかのブロックの面 `{"block": id, "surface": i}` か系の面の番号・名前。
+    /// `src`・`other` はブロックの面 `{"block": id, "surface": i}` だけ（系の面の番号・名前は誤り）。
     /// 往復するブロックは往路の面を指す
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub surface_ops: Vec<SurfaceOp>,
@@ -1047,6 +1063,7 @@ impl Project {
                 format!("project file: unknown key {} ({hint})", unknown.join(", ")).into(),
             );
         }
+        crate::faces::check_op_refs(&p.blocks).map_err(|e| format!("project file: {e}"))?;
         if let Some(f) = p.format.as_deref().filter(|f| *f != PROJECT_FORMAT) {
             return Err(
                 format!("project file: format {f} (a project file is {PROJECT_FORMAT})").into(),
@@ -1063,6 +1080,10 @@ impl Project {
             f.check(&p.blocks)?;
         }
         p.check_beams()?;
+        // 状態の set・project は当てる先の型で読むときに確かめる（綴りの誤り・変えられない項目を、展開の前に出す）
+        for st in &p.states {
+            p.state_values(st)?;
+        }
         Ok(p)
     }
 
@@ -1154,6 +1175,14 @@ impl Project {
             }
             _ => return Err(format!("two or more states named {name}").into()),
         };
+        let mut p = self.state_values(st)?;
+        self.apply_picks(&mut p, st)?;
+        Ok(p)
+    }
+
+    /// 状態 st の系の値（`project`）とブロックの値（`set`）を当てたプロジェクト（ピックアップは当てない）
+    pub(crate) fn state_values(&self, st: &State) -> lensbench_core::Result<Project> {
+        let name = st.name.as_str();
         // 当てるのは変える項目を持つ所（系の値、id のブロック・群）だけで、プロジェクト全体を JSON に往復させない。
         // 変えてよいかは型が読むか（unknown_keys）で決める（前は書き出した JSON にキーがあるかで決めたので、
         // 既定値で省かれる項目は変えられなかった）
@@ -1190,7 +1219,6 @@ impl Project {
             };
             r?;
         }
-        self.apply_picks(&mut p, st)?;
         Ok(p)
     }
 }

@@ -42,6 +42,41 @@ pub(crate) fn face_sites<'p>(blocks: &'p [Block], out: &mut Vec<(String, &'p Fac
     }
 }
 
+/// ブロックの `surface_ops` のほかの面（ピックアップの `src`・ソルブの `other` など）はブロックの面
+/// `{"block": id, "surface": i}` だけ（展開した系の面の番号・名前で指すのはシステムファイルと serve の操作だけ）
+pub(crate) fn check_op_refs(blocks: &[Block]) -> Result<(), String> {
+    let mut sites = Vec::new();
+    face_sites(blocks, &mut sites);
+    for (name, f) in sites {
+        for (k, op) in f.surface_ops.iter().enumerate() {
+            let mut op = op.clone();
+            // 当てる面（surface・dst）はこのブロックの面の番号
+            *op.target_mut() = BlockRef::Block(crate::edit_spec::BlockFace {
+                block: String::new(),
+                surface: 0,
+                coordbrk: false,
+                back: false,
+                pass: 0,
+            });
+            op.to_edit(|r| match r {
+                BlockRef::Block(_) => Ok(Some(Ref::Index(0))),
+                BlockRef::Sys(r) => {
+                    let r = match r {
+                        Ref::Index(i) => i.to_string(),
+                        Ref::Name(n) => format!("{n:?}"),
+                    };
+                    Err(format!(
+                        "block {name} surface_ops {}: {} names surface {r} of the expanded system; write a block surface {{\"block\": id, \"surface\": i}}",
+                        k + 1,
+                        op.name()
+                    ))
+                }
+            })?;
+        }
+    }
+    Ok(())
+}
+
 /// 面の上書き・操作を持つブロック・群に、[`face_sites`] の順の番号（1 始まり、[`FaceMods::site`]）を付けた写し。
 /// 持つものが無ければ None
 pub(crate) fn number_sites(p: &Project) -> Option<Project> {

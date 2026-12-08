@@ -272,14 +272,49 @@ fn is_identity(m: &[f64; 8]) -> bool {
     *m == identity()
 }
 
-/// 媒質: ガラスの名前（"AIR" は空気）、屈折率の数（分散なし）、モデルガラス `{n, v, dpgf}`、屈折率分布 `{grin}`
+/// 媒質: ガラスの名前（"AIR" は空気）、屈折率の数（分散なし）、モデルガラス `{n, v, dpgf}`、屈折率分布 `{grin}`。
+/// 数を文字列で書いた名前（`"1.5"`・`"1.5,60"`）は誤り（数か `{n, v}` で書く）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(untagged)]
+#[serde(untagged, try_from = "MediumRepr")]
 pub enum MediumSpec {
     Name(String),
     Index(f64),
     Model(ModelGlass),
     Grin(GrinSpec),
+}
+
+/// [`MediumSpec`] の読み（名前の検査の前）
+#[derive(Deserialize, JsonSchema)]
+#[serde(untagged)]
+enum MediumRepr {
+    Name(String),
+    Index(f64),
+    Model(ModelGlass),
+    Grin(GrinSpec),
+}
+
+impl TryFrom<MediumRepr> for MediumSpec {
+    type Error = String;
+    fn try_from(r: MediumRepr) -> Result<Self, String> {
+        Ok(match r {
+            MediumRepr::Name(n) => {
+                if matches!(
+                    lensbench_core::material::Material::parse(&n),
+                    lensbench_core::material::Material::Index(_)
+                        | lensbench_core::material::Material::Model { .. }
+                ) || n.trim().parse::<f64>().is_ok()
+                {
+                    return Err(format!(
+                        "medium {n:?}: write a number (index) or {{\"n\": …, \"v\": …}} (a model glass), not a string"
+                    ));
+                }
+                MediumSpec::Name(n)
+            }
+            MediumRepr::Index(n) => MediumSpec::Index(n),
+            MediumRepr::Model(m) => MediumSpec::Model(m),
+            MediumRepr::Grin(g) => MediumSpec::Grin(g),
+        })
+    }
 }
 
 /// モデルガラス（n は d 線の屈折率、v はアッベ数、0 は分散なし）
@@ -352,6 +387,69 @@ impl MediumSpec {
                 MediumSpec::Grin(GrinSpec { grin: g.clone() })
             }
         }
+    }
+}
+
+impl MediumSpec {
+    /// 空気の間隔などを満たす媒質（屈折率分布は使えない）
+    pub fn material(&self) -> lensbench_core::Result<lensbench_core::material::Material> {
+        use lensbench_core::material::Material;
+        Ok(match self {
+            MediumSpec::Name(n) => Material::parse(n),
+            MediumSpec::Index(n) => Material::Index(*n),
+            MediumSpec::Model(m) if m.v == 0.0 => Material::Index(m.n),
+            MediumSpec::Model(m) => Material::Model {
+                nd: m.n,
+                vd: m.v,
+                dpgf: m.dpgf,
+            },
+            MediumSpec::Grin(_) => {
+                return Err("a gradient index medium only goes on a surface".into())
+            }
+        })
+    }
+
+    /// 組合せ・GUI の欄の文字（名前、数、`n,v[,dpgf]`）から。[`MediumSpec::text`] の逆
+    pub fn from_text(t: &str) -> MediumSpec {
+        use lensbench_core::material::Material;
+        match Material::parse(t) {
+            Material::Index(n) => MediumSpec::Index(n),
+            Material::Model { nd, vd, dpgf } => {
+                MediumSpec::Model(ModelGlass { n: nd, v: vd, dpgf })
+            }
+            _ => match t.trim().parse::<f64>() {
+                Ok(n) => MediumSpec::Index(n),
+                Err(_) => MediumSpec::Name(t.trim().to_string()),
+            },
+        }
+    }
+
+    /// 組合せ・GUI の欄の文字（名前、数、`n,v[,dpgf]`）
+    pub fn text(&self) -> String {
+        match self {
+            MediumSpec::Name(n) => n.clone(),
+            MediumSpec::Index(n) => n.to_string(),
+            MediumSpec::Model(m) if m.dpgf == 0.0 => format!("{},{}", m.n, m.v),
+            MediumSpec::Model(m) => format!("{},{},{}", m.n, m.v, m.dpgf),
+            MediumSpec::Grin(_) => "GRIN".into(),
+        }
+    }
+}
+
+/// 組合せ・GUI の欄の文字の媒質を、プロジェクトの JSON の値に（空は None）
+pub fn medium_json(t: &str) -> Option<serde_json::Value> {
+    let t = t.trim();
+    (!t.is_empty()).then(|| serde_json::to_value(MediumSpec::from_text(t)).unwrap_or_default())
+}
+
+/// プロジェクトの JSON の媒質の値を、組合せ・GUI の欄の文字に（無ければ空）
+pub fn medium_text(v: &serde_json::Value) -> String {
+    match v {
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Null => String::new(),
+        x => serde_json::from_value::<MediumSpec>(x.clone())
+            .map(|m| m.text())
+            .unwrap_or_default(),
     }
 }
 

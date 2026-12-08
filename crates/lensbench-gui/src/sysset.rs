@@ -440,7 +440,8 @@ mod tests {
         assert_eq!(p["object_distance"], 50.0);
         assert_eq!(p["telecentric"], true);
         assert_eq!(p["aiming"], "real");
-        assert_eq!(p["afocal"], "as");
+        assert_eq!(p["afocal"], true);
+        assert_eq!(p["afocal_unit"], "arc_seconds");
         assert!(c
             .settings_problems()
             .iter()

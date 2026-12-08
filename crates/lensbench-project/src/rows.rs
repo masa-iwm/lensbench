@@ -110,7 +110,10 @@ fn air_of(b: &Block, node: &[NodeStep]) -> Option<Air> {
         Block::Air { id, t, medium } => Some(Air {
             id: id.clone(),
             t: *t,
-            medium: medium.clone().unwrap_or_default(),
+            medium: medium
+                .as_ref()
+                .map(crate::MediumSpec::text)
+                .unwrap_or_default(),
             node: NodePath(node.to_vec()),
         }),
         _ => None,

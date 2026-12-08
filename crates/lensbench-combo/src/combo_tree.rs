@@ -769,8 +769,8 @@ fn go(
                 if !port.air_id.is_empty() {
                     air["id"] = json!(port.air_id);
                 }
-                if !port.air_medium.trim().is_empty() {
-                    air["medium"] = json!(port.air_medium.trim());
+                if let Some(m) = lensbench_project::medium_json(&port.air_medium) {
+                    air["medium"] = m;
                 }
                 let mut v = vec![air];
                 go(&p.ports[k].picks, &sub, cx, used, &mut v);
@@ -794,8 +794,8 @@ fn go(
         if let Some(a) = p.air_name(&id) {
             air["id"] = json!(a);
         }
-        if !p.air_medium.trim().is_empty() {
-            air["medium"] = json!(p.air_medium.trim());
+        if let Some(m) = lensbench_project::medium_json(&p.air_medium) {
+            air["medium"] = m;
         }
         // 要素の名前と同じ名前は群にしない
         let g: Vec<String> = p
