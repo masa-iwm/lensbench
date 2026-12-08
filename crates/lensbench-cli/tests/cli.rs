@@ -1142,11 +1142,11 @@ fn convert_to_system_file() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// 系ファイルの `catalogs` のカタログの名前
+/// 系ファイルの `glass_catalogs` のカタログの名前
 fn v_catalogs(file: &str) -> Vec<String> {
     let v: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
-    v["system"]["catalogs"]
+    v["system"]["glass_catalogs"]
         .as_array()
         .unwrap()
         .iter()

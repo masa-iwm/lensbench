@@ -3709,3 +3709,4 @@ set_stop to a surface of another block can't be converted (write stop: i on that
 block {label} stop: surface {i} ({n} surfaces in the block)	ブロック {label} の stop: 面 {i}（ブロックの面は {n} 枚）
 block {label} stop: surface {i} is not in the system	ブロック {label} の stop: 面 {i} はシステムにありません
 stop: surface {i} ({} surfaces in the block)	stop: 面 {i}（ブロックの面は {} 枚）
+table phase has {} rows (the table has {})	表の位相が {} 行あります（表は {} 行）

@@ -579,17 +579,18 @@ fn json_catalogs(file: &std::path::Path) -> Vec<String> {
     else {
         return Vec::new();
     };
-    let names = |a: &Value, key: Option<&str>| -> Vec<String> {
+    // 名前だけか {"name", "hash"}（システムファイル）
+    let names = |a: &Value| -> Vec<String> {
         a.as_array()
             .into_iter()
             .flatten()
-            .filter_map(|x| key.map_or(x, |k| &x[k]).as_str().map(str::to_string))
+            .filter_map(|x| x.as_str().or(x["name"].as_str()).map(str::to_string))
             .collect()
     };
     if v["system"].is_object() {
-        names(&v["system"]["catalogs"], Some("name"))
+        names(&v["system"]["glass_catalogs"])
     } else if v["glass_catalogs"].is_array() {
-        names(&v["glass_catalogs"], None)
+        names(&v["glass_catalogs"])
     } else {
         vec!["SCHOTT".to_string()]
     }

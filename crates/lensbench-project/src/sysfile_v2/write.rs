@@ -50,10 +50,10 @@ pub(crate) fn prescription(s: &System) -> lensbench_core::Result<Prescription> {
             .coating_file
             .as_ref()
             .map(|p| p.to_string_lossy().into_owned()),
-        coat_tables: s
+        coatings: s
             .coat_tables
             .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
+            .map(|(k, v)| (k.clone(), crate::filter::CoatSpec::from_table(v)))
             .collect(),
         surfaces,
         pickups: s.pickups.clone(),
@@ -65,7 +65,7 @@ pub(crate) fn prescription(s: &System) -> lensbench_core::Result<Prescription> {
         mechanics: s.mechanics.clone(),
         finishes: s.finishes.clone(),
         configs: s.configs.clone(),
-        catalogs: catalogs::refs(s)?,
+        glass_catalogs: catalogs::refs(s)?,
     })
 }
 

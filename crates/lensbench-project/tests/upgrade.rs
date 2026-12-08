@@ -362,3 +362,31 @@ fn finishes_move_to_the_surfaces_edges_and_parts() {
     assert!(notes.is_empty(), "{notes:?}");
     assert_eq!(w, v);
 }
+
+/// システムファイルの `catalogs`・`coat_tables` は `glass_catalogs`・`coatings`（表の膜は位相も持つ）に
+#[test]
+fn system_file_catalogs_and_coat_tables_take_the_project_names() {
+    let mut s = v2_system();
+    assert!(upgrade(&mut s).unwrap());
+    s["system"]["catalogs"] = json!([{"name": "SCHOTT", "hash": "sha256:00"}, {"name": "OHARA"}]);
+    s["system"]["coat_tables"] = json!({"T1": [[0.0, [[0.55, 0.1, 0.1, 0.9, 0.9, 0.0, 0.0, 0.0, 0.0]]],
+                                              [30.0, [[0.55, 0.2, 0.1, 0.8, 0.9, 10.0, 0.0, 0.0, 0.0]]]]});
+    assert!(upgrade(&mut s).unwrap());
+    assert!(s["system"].get("catalogs").is_none());
+    assert_eq!(s["system"]["glass_catalogs"][1]["name"], "OHARA");
+    let t = &s["system"]["coatings"]["T1"];
+    assert_eq!(t["type"], "table");
+    assert_eq!(t["rows"][1], json!([30.0, 0.55, 0.2, 0.1, 0.8, 0.9]));
+    assert_eq!(t["phase"][1], json!([10.0, 0.0, 0.0, 0.0]));
+    // カタログの検査は別の試験（ここでは表の膜だけを読み書きする）
+    s["system"]
+        .as_object_mut()
+        .unwrap()
+        .remove("glass_catalogs");
+    s["hash"] = json!(sysfile::hash_value(&s["system"]));
+    let (sys, _, _) = sysfile::from_str(&s.to_string()).unwrap();
+    assert_eq!(sys.coat_tables["T1"][1].1[0][5], 10.0);
+    let out = sysfile::to_string(&sys, &[]).unwrap();
+    let w: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(w["system"]["coatings"]["T1"]["phase"][1][0], 10.0);
+}

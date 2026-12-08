@@ -2369,7 +2369,7 @@ Macro solve	マクロのソルブ
 macro {}	マクロ {}
 Memory for analyses	解析のメモリ
 Copy a table coating from the system	システムの表のコーティングを写す
-Copy a TABLE coating of the system (the coating file of a .zmx, or coat_tables of a system file) into the definitions, to edit it here	システムの TABLE コーティング（.zmx のコーティングファイル、システムファイルの coat_tables）を定義に写し、ここで編集できるようにする
+Copy a TABLE coating of the system (the coating file of a .zmx, or coatings of a system file) into the definitions, to edit it here	システムの TABLE コーティング（.zmx のコーティングファイル、システムファイルの coatings）を定義に写し、ここで編集できるようにする
 Reading the system	システムを読んでいます
 The system has no table coatings	システムに表のコーティングはありません
 Copied	写し済み

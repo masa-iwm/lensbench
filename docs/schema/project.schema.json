@@ -1261,8 +1261,20 @@
       "description": "プロジェクト・カタログの `coatings` の 1 つ",
       "oneOf": [
         {
-          "description": "表: 行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]",
+          "description": "表: 行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]。`phase` は行ごとの位相 [rs, rp, ts, tp]（deg、省略は 0。\n書くなら行と同じ数）",
           "properties": {
+            "phase": {
+              "items": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 4,
+                "minItems": 4,
+                "type": "array"
+              },
+              "type": "array"
+            },
             "rows": {
               "items": {
                 "items": {

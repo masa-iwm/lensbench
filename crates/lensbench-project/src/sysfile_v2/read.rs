@@ -107,7 +107,15 @@ pub(crate) fn system(
     s.floating_clip = p.floating_clip;
     s.mech_clip = p.mech_clip;
     s.coating_file = p.coating_file.map(PathBuf::from);
-    s.coat_tables = p.coat_tables.into_iter().collect();
+    s.coat_tables = p
+        .coatings
+        .into_iter()
+        .map(|(k, c)| {
+            c.table()
+                .map(|t| (k.clone(), t))
+                .map_err(|e| format!("coatings {k}: {e}"))
+        })
+        .collect::<Result<_, _>>()?;
     s.pickups = p.pickups;
     s.solves = p.solves;
     s.macros = p.macros;

@@ -36,7 +36,7 @@ def test_save_load_edited(tmp_path):
     assert d["format"] == "lensbench-system" and d["hash"] == s.hash
     # 版 3: ガラスは名前とカタログの hash だけ、求めた屈折率は書かない
     assert d["format_version"] == 3 and "glasses" not in d["system"]
-    assert all(c["hash"].startswith("sha256:") for c in d["system"]["catalogs"])
+    assert all(c["hash"].startswith("sha256:") for c in d["system"]["glass_catalogs"])
     assert all("n" not in r for r in d["system"]["surfaces"])
     assert d["lensbench"] == lb.__version__
     r = lb.System.load(str(p))

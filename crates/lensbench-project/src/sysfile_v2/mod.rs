@@ -15,7 +15,6 @@ pub mod catalogs;
 pub(crate) mod read;
 pub(crate) mod write;
 
-use lensbench_core::coating::Table;
 use lensbench_core::configs::Configs;
 use lensbench_core::freeform::{GridSag, ZernSag};
 use lensbench_core::grin::GrinKind;
@@ -144,9 +143,9 @@ pub struct Prescription {
     /// 膜ファイル（.zmx の COFN で見つけたファイル）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coating_file: Option<String>,
-    /// 膜ファイルの外で定めた TABLE 膜（名前 → 表）
+    /// 膜ファイルの外で定めた膜（名前 → 膜。プロジェクトの `coatings` と同じ形）
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub coat_tables: BTreeMap<String, Table>,
+    pub coatings: BTreeMap<String, crate::filter::CoatSpec>,
     /// 面の列（面とその後の間隔）。0 が物体面、最後が像面
     pub surfaces: Vec<Row>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -175,7 +174,7 @@ pub struct Prescription {
     pub configs: Option<Configs>,
     /// 使ったガラスのカタログ（名前で引く順）と、保存したときのファイルの hash
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub catalogs: Vec<CatalogRef>,
+    pub glass_catalogs: Vec<CatalogRef>,
 }
 
 /// 波長
@@ -221,15 +220,62 @@ pub struct ApertureSpec {
     pub value: f64,
 }
 
-/// 使ったガラスのカタログ
+/// 使ったガラスのカタログ。ファイルでは名前だけ（プロジェクトの `glass_catalogs` と同じ）か、hash のあるとき
+/// `{"name", "hash"}`
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "CatalogRefRepr", into = "CatalogRefRepr")]
 pub struct CatalogRef {
     /// カタログの名前（AGF のファイル名から拡張子を除いたもの）
     pub name: String,
     /// 保存したときのカタログのファイルの中身の SHA-256（"sha256:…"）。ファイルが見つからなかったときは空
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub hash: String,
+}
+
+/// [`CatalogRef`] のファイルの形
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+enum CatalogRefRepr {
+    Name(String),
+    Full(CatalogRefFull),
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CatalogRefFull {
+    /// カタログの名前（AGF のファイル名から拡張子を除いたもの）
+    name: String,
+    /// 保存したときのカタログのファイルの中身の SHA-256（"sha256:…"）
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    hash: String,
+}
+
+impl From<CatalogRefRepr> for CatalogRef {
+    fn from(r: CatalogRefRepr) -> Self {
+        match r {
+            CatalogRefRepr::Name(name) => CatalogRef {
+                name,
+                hash: String::new(),
+            },
+            CatalogRefRepr::Full(f) => CatalogRef {
+                name: f.name,
+                hash: f.hash,
+            },
+        }
+    }
+}
+
+impl From<CatalogRef> for CatalogRefRepr {
+    fn from(c: CatalogRef) -> Self {
+        if c.hash.is_empty() {
+            CatalogRefRepr::Name(c.name)
+        } else {
+            CatalogRefRepr::Full(CatalogRefFull {
+                name: c.name,
+                hash: c.hash,
+            })
+        }
+    }
 }
 
 /// 面の列の 1 行（面とその後の間隔）。ファイルではプロジェクトの面と同じ書き方（[`crate::SurfSpec`]、曲率は `c`）

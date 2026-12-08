@@ -292,11 +292,21 @@
       "type": "object"
     },
     "CatalogRef": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/CatalogRefFull"
+        }
+      ],
+      "description": "使ったガラスのカタログ。ファイルでは名前だけ（プロジェクトの `glass_catalogs` と同じ）か、hash のあるとき\n`{\"name\", \"hash\"}`"
+    },
+    "CatalogRefFull": {
       "additionalProperties": false,
-      "description": "使ったガラスのカタログ",
       "properties": {
         "hash": {
-          "description": "保存したときのカタログのファイルの中身の SHA-256（\"sha256:…\"）。ファイルが見つからなかったときは空",
+          "description": "保存したときのカタログのファイルの中身の SHA-256（\"sha256:…\"）",
           "type": "string"
         },
         "name": {
@@ -308,6 +318,509 @@
         "name"
       ],
       "type": "object"
+    },
+    "CoatSpec": {
+      "description": "プロジェクト・カタログの `coatings` の 1 つ",
+      "oneOf": [
+        {
+          "description": "表: 行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]。`phase` は行ごとの位相 [rs, rp, ts, tp]（deg、省略は 0。\n書くなら行と同じ数）",
+          "properties": {
+            "phase": {
+              "items": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    {
+                      "$ref": "#/$defs/NonFinite"
+                    }
+                  ]
+                },
+                "maxItems": 4,
+                "minItems": 4,
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "rows": {
+              "items": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    {
+                      "$ref": "#/$defs/NonFinite"
+                    }
+                  ]
+                },
+                "maxItems": 6,
+                "minItems": 6,
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "table",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "rows"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "波長 [nm] ごとの透過 `t`（と反射 `r`、省略は 0）。角度・偏光によらない",
+          "properties": {
+            "r": {
+              "items": {
+                "anyOf": [
+                  {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  {
+                    "$ref": "#/$defs/NonFinite"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "t": {
+              "items": {
+                "anyOf": [
+                  {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  {
+                    "$ref": "#/$defs/NonFinite"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "curve",
+              "type": "string"
+            },
+            "wavelengths_nm": {
+              "items": {
+                "anyOf": [
+                  {
+                    "format": "double",
+                    "type": "number"
+                  },
+                  {
+                    "$ref": "#/$defs/NonFinite"
+                  }
+                ]
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "wavelengths_nm",
+            "t"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "エッジ `edge_nm`（透過 50 %）より長い波長を通す",
+          "properties": {
+            "absorptive": {
+              "default": false,
+              "description": "反射を 0 にする（吸収型）。省略は反射 = 1 − 透過（干渉型・ダイクロイック）",
+              "type": "boolean"
+            },
+            "edge_nm": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ]
+            },
+            "neff": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "default": 2.0,
+              "description": "斜め入射でのエッジのずれの実効屈折率"
+            },
+            "od": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "default": 4.0,
+              "description": "帯域外（阻止域）の光学濃度（T = 10^−od）"
+            },
+            "t": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "default": 0.95,
+              "description": "帯域内の透過率（0〜1）"
+            },
+            "type": {
+              "const": "longpass",
+              "type": "string"
+            },
+            "width_nm": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "description": "エッジの幅 [nm]（透過が 10 % から 90 % まで。省略は 1 % のエッジ波長、帯域フィルタは FWHM の 10 %）"
+            }
+          },
+          "required": [
+            "type",
+            "edge_nm"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "エッジより短い波長を通す",
+          "properties": {
+            "absorptive": {
+              "default": false,
+              "description": "反射を 0 にする（吸収型）。省略は反射 = 1 − 透過（干渉型・ダイクロイック）",
+              "type": "boolean"
+            },
+            "edge_nm": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ]
+            },
+            "neff": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "default": 2.0,
+              "description": "斜め入射でのエッジのずれの実効屈折率"
+            },
+            "od": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "default": 4.0,
+              "description": "帯域外（阻止域）の光学濃度（T = 10^−od）"
+            },
+            "t": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "default": 0.95,
+              "description": "帯域内の透過率（0〜1）"
+            },
+            "type": {
+              "const": "shortpass",
+              "type": "string"
+            },
+            "width_nm": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "description": "エッジの幅 [nm]（透過が 10 % から 90 % まで。省略は 1 % のエッジ波長、帯域フィルタは FWHM の 10 %）"
+            }
+          },
+          "required": [
+            "type",
+            "edge_nm"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "中心 `center_nm`・半値全幅 `fwhm_nm` を通す",
+          "properties": {
+            "absorptive": {
+              "default": false,
+              "description": "反射を 0 にする（吸収型）。省略は反射 = 1 − 透過（干渉型・ダイクロイック）",
+              "type": "boolean"
+            },
+            "center_nm": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ]
+            },
+            "fwhm_nm": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ]
+            },
+            "neff": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "default": 2.0,
+              "description": "斜め入射でのエッジのずれの実効屈折率"
+            },
+            "od": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "default": 4.0,
+              "description": "帯域外（阻止域）の光学濃度（T = 10^−od）"
+            },
+            "t": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "default": 0.95,
+              "description": "帯域内の透過率（0〜1）"
+            },
+            "type": {
+              "const": "bandpass",
+              "type": "string"
+            },
+            "width_nm": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "description": "エッジの幅 [nm]（透過が 10 % から 90 % まで。省略は 1 % のエッジ波長、帯域フィルタは FWHM の 10 %）"
+            }
+          },
+          "required": [
+            "type",
+            "center_nm",
+            "fwhm_nm"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "中心・幅の帯域を od で止める（帯域外は t）",
+          "properties": {
+            "absorptive": {
+              "default": false,
+              "description": "反射を 0 にする（吸収型）。省略は反射 = 1 − 透過（干渉型・ダイクロイック）",
+              "type": "boolean"
+            },
+            "center_nm": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ]
+            },
+            "fwhm_nm": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ]
+            },
+            "neff": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "default": 2.0,
+              "description": "斜め入射でのエッジのずれの実効屈折率"
+            },
+            "od": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "default": 4.0,
+              "description": "帯域外（阻止域）の光学濃度（T = 10^−od）"
+            },
+            "t": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "default": 0.95,
+              "description": "帯域内の透過率（0〜1）"
+            },
+            "type": {
+              "const": "notch",
+              "type": "string"
+            },
+            "width_nm": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ],
+              "description": "エッジの幅 [nm]（透過が 10 % から 90 % まで。省略は 1 % のエッジ波長、帯域フィルタは FWHM の 10 %）"
+            }
+          },
+          "required": [
+            "type",
+            "center_nm",
+            "fwhm_nm"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "波長によらない ND（T = 10^−od）",
+          "properties": {
+            "absorptive": {
+              "default": false,
+              "type": "boolean"
+            },
+            "od": {
+              "anyOf": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/NonFinite"
+                }
+              ]
+            },
+            "type": {
+              "const": "nd",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "od"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "ConfigPick": {
       "description": "多重構成の行の、構成 k の値 = 構成 from の値 × scale + offset（どちらも 1 始まり）。row があれば、構成 from の値は\n同じ表の別の行 row のもの（OpticStudio の構成のピックアップの元の行。同じ量の種類の行だけ。row なら from は k と同じでもよい。\nOpticStudio は上の行・前か同じ構成からだけ拾うので、ほかは .zmx に値だけ書く）",
@@ -2390,63 +2903,19 @@
           "$ref": "#/$defs/Apodization",
           "description": "瞳のアポダイゼーション（.zmx の GFAC。FFT PSF・Huygens・回折 MTF の瞳の振幅）"
         },
-        "catalogs": {
-          "description": "使ったガラスのカタログ（名前で引く順）と、保存したときのファイルの hash",
-          "items": {
-            "$ref": "#/$defs/CatalogRef"
-          },
-          "type": "array"
-        },
-        "coat_tables": {
-          "additionalProperties": {
-            "items": {
-              "maxItems": 2,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "anyOf": [
-                    {
-                      "format": "double",
-                      "type": "number"
-                    },
-                    {
-                      "$ref": "#/$defs/NonFinite"
-                    }
-                  ]
-                },
-                {
-                  "items": {
-                    "items": {
-                      "anyOf": [
-                        {
-                          "format": "double",
-                          "type": "number"
-                        },
-                        {
-                          "$ref": "#/$defs/NonFinite"
-                        }
-                      ]
-                    },
-                    "maxItems": 9,
-                    "minItems": 9,
-                    "type": "array"
-                  },
-                  "type": "array"
-                }
-              ],
-              "type": "array"
-            },
-            "type": "array"
-          },
-          "description": "膜ファイルの外で定めた TABLE 膜（名前 → 表）",
-          "type": "object"
-        },
         "coating_file": {
           "description": "膜ファイル（.zmx の COFN で見つけたファイル）",
           "type": [
             "string",
             "null"
           ]
+        },
+        "coatings": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CoatSpec"
+          },
+          "description": "膜ファイルの外で定めた膜（名前 → 膜。プロジェクトの `coatings` と同じ形）",
+          "type": "object"
         },
         "configs": {
           "anyOf": [
@@ -2476,6 +2945,13 @@
         "floating_clip": {
           "description": "浮動開口（半直径を固定した面）の外の光線をけるか",
           "type": "boolean"
+        },
+        "glass_catalogs": {
+          "description": "使ったガラスのカタログ（名前で引く順）と、保存したときのファイルの hash",
+          "items": {
+            "$ref": "#/$defs/CatalogRef"
+          },
+          "type": "array"
         },
         "glass_template": {
           "$ref": "#/$defs/GlassTemplate",

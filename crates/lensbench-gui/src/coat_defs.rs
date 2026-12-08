@@ -117,6 +117,7 @@ fn with_kind(s: &CoatSpec, k: &str) -> CoatSpec {
         },
         _ => CoatSpec::Table {
             rows: vec![[0.0, 0.55, 0.05, 0.05, 0.95, 0.95]],
+            phase: Vec::new(),
         },
     }
 }
@@ -175,7 +176,7 @@ impl SysTables {
         let r = ui
             .toggle_value(&mut self.open, tr("Copy a table coating from the system"))
             .on_hover_text(tr(
-                "Copy a TABLE coating of the system (the coating file of a .zmx, or coat_tables of a system file) into the definitions, to edit it here",
+                "Copy a TABLE coating of the system (the coating file of a .zmx, or coatings of a system file) into the definitions, to edit it here",
             ));
         if r.clicked() && self.open {
             self.want = true;
@@ -205,7 +206,7 @@ impl SysTables {
                 for t in l {
                     ui.horizontal_wrapped(|ui| {
                         let same = coatings.get(&t.coat).is_some_and(
-                            |c| matches!(c, CoatSpec::Table { rows } if *rows == t.rows),
+                            |c| matches!(c, CoatSpec::Table { rows, .. } if *rows == t.rows),
                         );
                         let label = if same {
                             tr("Copied")
@@ -222,6 +223,7 @@ impl SysTables {
                                 t.coat.clone(),
                                 CoatSpec::Table {
                                     rows: t.rows.clone(),
+                                    phase: Vec::new(),
                                 },
                             );
                         }
@@ -419,7 +421,7 @@ fn fields(ui: &mut Ui, id: egui::Id, spec: &mut CoatSpec) {
                 }
             });
         }
-        CoatSpec::Table { rows } => {
+        CoatSpec::Table { rows, phase } => {
             // 表は JSON の行で（[入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]）
             let key = id.with("table_text");
             let mut txt: String = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_else(|| {
@@ -453,6 +455,10 @@ fn fields(ui: &mut Ui, id: egui::Id, spec: &mut CoatSpec) {
             match parsed {
                 Ok(v) if !v.is_empty() => {
                     if r.changed() {
+                        // 行の数が変われば位相（行ごと）は合わないので外す
+                        if phase.len() != v.len() {
+                            phase.clear();
+                        }
                         *rows = v;
                     }
                 }
@@ -498,7 +504,7 @@ fn view_range(spec: &CoatSpec) -> (f64, f64) {
             wavelengths_nm.first().copied().unwrap_or(400.0),
             wavelengths_nm.last().copied().unwrap_or(700.0),
         ),
-        CoatSpec::Table { rows } => {
+        CoatSpec::Table { rows, .. } => {
             let (lo, hi) = rows.iter().fold((f64::MAX, f64::MIN), |(a, b), r| {
                 (a.min(r[1] * 1e3), b.max(r[1] * 1e3))
             });

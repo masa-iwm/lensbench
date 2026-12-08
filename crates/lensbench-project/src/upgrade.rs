@@ -68,7 +68,8 @@ fn media_v1(v: &mut Value) -> bool {
 }
 
 /// 系の値の前の書き方を: プロジェクト（と状態の `project`）の `afocal: "mr"` を `afocal: true`・`afocal_unit`
-/// に、システムファイルの `system` の `temperature_c`・`pressure_atm`・`adjust_index` を `environment` に。
+/// に、システムファイルの `system` の `temperature_c`・`pressure_atm`・`adjust_index` を `environment` に、
+/// `catalogs`・`coat_tables` を `glass_catalogs`・`coatings` に。
 /// 書き直したら true
 fn sysvals_v1(v: &mut Value) -> Result<bool, String> {
     let mut changed = false;
@@ -82,6 +83,21 @@ fn sysvals_v1(v: &mut Value) -> Result<bool, String> {
             }
             if !env.is_empty() {
                 sys.insert("environment".into(), Value::Object(env));
+                changed = true;
+            }
+            // ガラスカタログ・膜の表の名前はプロジェクトと同じ（glass_catalogs・coatings）
+            if let Some(x) = sys.remove("catalogs") {
+                sys.insert("glass_catalogs".into(), x);
+                changed = true;
+            }
+            if let Some(Value::Object(t)) = sys.remove("coat_tables") {
+                let mut out = Map::new();
+                for (k, x) in t {
+                    let table: lensbench_core::coating::Table =
+                        serde_json::from_value(x).map_err(|e| format!("coat_tables {k}: {e}"))?;
+                    out.insert(k, json!(crate::filter::CoatSpec::from_table(&table)));
+                }
+                sys.insert("coatings".into(), Value::Object(out));
                 changed = true;
             }
         }

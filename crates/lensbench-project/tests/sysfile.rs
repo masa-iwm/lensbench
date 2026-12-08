@@ -260,7 +260,7 @@ fn v3_shape() {
     for k in ["n", "n_base", "typ", "semi_auto", "asph"] {
         assert!(!txt.contains(&format!("\"{k}\"")), "{k}: {txt}");
     }
-    let cats = sys["catalogs"].as_array().unwrap();
+    let cats = sys["glass_catalogs"].as_array().unwrap();
     assert!(!cats.is_empty());
     for c in cats {
         assert!(c["hash"].as_str().unwrap().starts_with("sha256:"), "{c}");
@@ -281,7 +281,7 @@ fn catalog_hash_note() {
     let dir = std::env::temp_dir().join(format!("lb_sysfile_cat_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let v: serde_json::Value = serde_json::from_str(&txt).unwrap();
-    for c in v["system"]["catalogs"].as_array().unwrap() {
+    for c in v["system"]["glass_catalogs"].as_array().unwrap() {
         let name = c["name"].as_str().unwrap();
         let body = std::fs::read_to_string(root().join(format!("tests/glass/{name}.AGF"))).unwrap();
         std::fs::write(
@@ -300,7 +300,7 @@ fn catalog_hash_note() {
     assert_eq!(fingerprint(&s), fingerprint(&t));
     // 見つからないカタログは誤り
     let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
-    v["system"]["catalogs"][0]["name"] = serde_json::json!("NO_SUCH_CATALOG");
+    v["system"]["glass_catalogs"][0]["name"] = serde_json::json!("NO_SUCH_CATALOG");
     let e = sysfile::from_str(&v.to_string()).unwrap_err();
     assert!(e.to_string().contains("NO_SUCH_CATALOG"), "{e}");
     // 符号はガラスが見つからない（.zmx の読込と同じ。GUI はカタログのフォルダを足す案内を出す）
@@ -343,14 +343,16 @@ fn catalog_without_hash() {
     );
     let txt = sysfile::to_string(&s, &[]).unwrap();
     let v: serde_json::Value = serde_json::from_str(&txt).unwrap();
-    let r = v["system"]["catalogs"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["name"] == cat.as_str())
-        .unwrap();
-    // 空の hash は書かない
-    assert!(r.get("hash").is_none(), "{r}");
+    // hash の無いカタログは名前だけ（プロジェクトの glass_catalogs と同じ書き方）
+    assert!(
+        v["system"]["glass_catalogs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c == cat.as_str()),
+        "{}",
+        v["system"]["glass_catalogs"]
+    );
     let (_, _, warn) = sysfile::from_str_with(&txt, &[root().join("tests/glass")]).unwrap();
     assert!(
         warn.iter()

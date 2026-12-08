@@ -253,7 +253,7 @@ fn flow_copy_system_table_coating() {
     d.click_at(x.center());
     let c = &d.app().c.d.doc.combo.coatings;
     assert!(
-        matches!(&c["BP550"], lensbench_project::filter::CoatSpec::Table { rows } if !rows.is_empty()),
+        matches!(&c["BP550"], lensbench_project::filter::CoatSpec::Table { rows, .. } if !rows.is_empty()),
         "[copy table coating] {:?}",
         c["BP550"]
     );

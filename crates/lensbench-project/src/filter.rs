@@ -47,8 +47,13 @@ pub struct Ideal {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CoatSpec {
-    /// 表: 行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]
-    Table { rows: Vec<[f64; 6]> },
+    /// 表: 行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]。`phase` は行ごとの位相 [rs, rp, ts, tp]（deg、省略は 0。
+    /// 書くなら行と同じ数）
+    Table {
+        rows: Vec<[f64; 6]>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        phase: Vec<[f64; 4]>,
+    },
     /// 波長 [nm] ごとの透過 `t`（と反射 `r`、省略は 0）。角度・偏光によらない
     Curve {
         wavelengths_nm: Vec<f64>,
@@ -144,10 +149,26 @@ fn pos(v: f64, what: &str) -> lensbench_core::Result<()> {
 }
 
 impl CoatSpec {
+    /// TABLE 膜の表（[`CoatSpec::table`] の逆。位相がすべて 0 なら `phase` は書かない）
+    pub fn from_table(t: &Table) -> CoatSpec {
+        let mut rows = Vec::new();
+        let mut phase = Vec::new();
+        for (a, v) in t {
+            for r in v {
+                rows.push([*a, r[0], r[1], r[2], r[3], r[4]]);
+                phase.push([r[5], r[6], r[7], r[8]]);
+            }
+        }
+        if phase.iter().all(|p| p.iter().all(|x| *x == 0.0)) {
+            phase.clear();
+        }
+        CoatSpec::Table { rows, phase }
+    }
+
     /// TABLE 膜の表（角度ごとの [波長, Rs, Rp, Ts, Tp, 位相 4 つ] の並び）
     pub fn table(&self) -> lensbench_core::Result<Table> {
         match self {
-            CoatSpec::Table { rows } => table_rows(rows),
+            CoatSpec::Table { rows, phase } => table_rows(rows, phase),
             CoatSpec::Curve {
                 wavelengths_nm,
                 t,
@@ -284,19 +305,28 @@ fn sample(ideal: &Ideal, edges: &[f64], w: f64, f: impl Fn(f64, f64) -> f64) -> 
         .collect()
 }
 
-fn table_rows(rows: &[[f64; 6]]) -> lensbench_core::Result<Table> {
+fn table_rows(rows: &[[f64; 6]], phase: &[[f64; 4]]) -> lensbench_core::Result<Table> {
+    if !phase.is_empty() && phase.len() != rows.len() {
+        return Err(format!(
+            "table phase has {} rows (the table has {})",
+            phase.len(),
+            rows.len()
+        )
+        .into());
+    }
     let mut out: Table = Vec::new();
-    for r in rows {
-        if !r.iter().all(|v| v.is_finite()) {
+    for (k, r) in rows.iter().enumerate() {
+        let ph = phase.get(k).copied().unwrap_or_default();
+        if !r.iter().chain(&ph).all(|v| v.is_finite()) {
             return Err("a table value is not a number".into());
         }
-        if !(0.0..90.0).contains(&r[0]) || r[1] <= 0.0 {
+        if !(0.0..=90.0).contains(&r[0]) || r[1] <= 0.0 {
             return Err(format!("table row angle {}, wavelength {}", r[0], r[1]).into());
         }
         for &v in &r[2..] {
             check01(v, "table R or T")?;
         }
-        let row = [r[1], r[2], r[3], r[4], r[5], 0.0, 0.0, 0.0, 0.0];
+        let row = [r[1], r[2], r[3], r[4], r[5], ph[0], ph[1], ph[2], ph[3]];
         match out.iter_mut().find(|(a, _)| *a == r[0]) {
             Some((_, v)) => v.push(row),
             None => out.push((r[0], vec![row])),

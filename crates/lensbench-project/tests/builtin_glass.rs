@@ -33,7 +33,7 @@ fn builtin_catalog_roundtrip() {
     assert!(sysfile::save_notes(&s).is_empty());
     let txt = sysfile::to_string(&s, &[]).unwrap();
     let v: serde_json::Value = serde_json::from_str(&txt).unwrap();
-    let cats = v["system"]["catalogs"].as_array().unwrap();
+    let cats = v["system"]["glass_catalogs"].as_array().unwrap();
     let schott = cats.iter().find(|c| c["name"] == "SCHOTT").unwrap();
     let body = std::fs::read(root().join("crates/lensbench-core/assets/glass/SCHOTT.AGF")).unwrap();
     let hex: String = Sha256::digest(&body)
@@ -56,7 +56,7 @@ fn builtin_catalog_roundtrip() {
     }
     // hash が違えば（書いた後に同梱のデータが変わった）注意
     let mut v2 = v.clone();
-    for c in v2["system"]["catalogs"].as_array_mut().unwrap() {
+    for c in v2["system"]["glass_catalogs"].as_array_mut().unwrap() {
         c["hash"] = serde_json::json!("sha256:00");
     }
     let (_, _, warn) = sysfile::from_str(&v2.to_string()).unwrap();

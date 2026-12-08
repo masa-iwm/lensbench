@@ -314,7 +314,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   GUI がマクロのソルブのある .zmx を要素に分けると、マクロをここに書き、ソルブは名前で指す。
 - フィルタ・ダイクロイックのコーティング: プロジェクトかユーザーカタログの `"coatings": {名前: コーティング}` に書いたコーティングを、面の `coating`・BS の `coat`
   に名前で使う（TABLE コーティングとして偏光の追跡・透過に効く。プロジェクトの同じ名前がカタログより優先、コーティングファイルの同じ名前より優先）。
-  コーティングは `{"type": "table", "rows": [[入射角 deg, 波長 µm, Rs, Rp, Ts, Tp], …]}`（表そのまま）、`curve`（`wavelengths_nm`・`t`・`r`、
+  コーティングは `{"type": "table", "rows": [[入射角 deg, 波長 µm, Rs, Rp, Ts, Tp], …]}`（表そのまま。行ごとの位相 [rs, rp, ts, tp] deg は `"phase"` に同じ数の行で、省略は 0）、`curve`（`wavelengths_nm`・`t`・`r`、
   角度・偏光によらない。色ガラス・吸収型 ND を 1 面で表すときなど）、仕様からの理想の形の `longpass`・`shortpass`（`edge_nm` = 透過 50 %）・
   `bandpass`・`notch`（`center_nm`・`fwhm_nm`）・`nd`（`od`）。理想の形は帯域内の透過 `t`（0.95）、帯域外の OD `od`（4）、
   エッジの 10〜90 % の幅 `width_nm`、斜め入射のエッジのずれ λ(θ) = λ0·√(1 − (sinθ/neff)²) の `neff`（2）、反射は 1 − T
