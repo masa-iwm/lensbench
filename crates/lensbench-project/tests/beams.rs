@@ -440,6 +440,61 @@ fn turn_returns_through_a_bs() {
     }
 }
 
+/// BS の腕の中の群で、折り返す玉の後ろに玉があっても、戻る道はそれをたどらずに BS の次の口へ出る。群にしない並びと同じ系
+#[test]
+fn turn_in_a_group_in_a_bs_arm_leaves_the_lenses_behind() {
+    let txt = std::fs::read_to_string(root().join("tests/splitter/mich_RT.json")).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
+    let inner = serde_json::json!([
+        {"type": "lens", "id": "W", "source": {"surfaces": [
+            { "radius": 60, "t": 2, "medium": "N-BK7", "semi": 8 }, {"radius": -90, "semi": 8}]}},
+        {"type": "air", "t": 3},
+        {"type": "lens", "id": "X", "source": {"surfaces": [
+            { "radius": -40, "t": 2, "medium": "F2", "semi": 8 }, {"radius": 70, "semi": 8}]}},
+        {"type": "air", "t": 1}
+    ]);
+    let arm = |group: bool| {
+        let mut b = vec![serde_json::json!({"type": "air", "t": 10})];
+        if group {
+            b.push(serde_json::json!({"type": "group", "id": "G", "blocks": inner}));
+        } else {
+            b.extend(inner.as_array().unwrap().iter().cloned());
+        }
+        b.push(serde_json::json!({"type": "air", "t": 18}));
+        b.push(serde_json::json!({"type": "mirror", "back": true, "surface": { "semi": 12 } }));
+        serde_json::Value::Array(b)
+    };
+    for turn in [0, 1] {
+        v["beams"] = serde_json::json!([{"name": "g", "path": "TT", "turn": {"block": "W", "surface": turn}}]);
+        v["blocks"][2]["ports"]["b"] = arm(false);
+        let a = sys(
+            &Project::from_json(&v.to_string()).unwrap(),
+            Some("g"),
+            None,
+        );
+        v["blocks"][2]["ports"]["b"] = arm(true);
+        let g = sys(
+            &Project::from_json(&v.to_string()).unwrap(),
+            Some("g"),
+            None,
+        );
+        assert_eq!(a.surfaces.len(), g.surfaces.len(), "turn {turn}");
+        let ta = a
+            .try_trace(FieldSel::Index(0), &PX, &PY, Some(0), None, false)
+            .unwrap();
+        let tg = g
+            .try_trace(FieldSel::Index(0), &PX, &PY, Some(0), None, false)
+            .unwrap();
+        for (ra, rg) in ta.rays.iter().zip(&tg.rays) {
+            assert_eq!(ra.status, rg.status, "turn {turn}");
+            for i in 0..3 {
+                assert!((ra.p[i] - rg.p[i]).abs() < 1e-12 && (ra.k[i] - rg.k[i]).abs() < 1e-12);
+            }
+            assert!((ra.opl - rg.opl).abs() < 1e-9, "turn {turn}");
+        }
+    }
+}
+
 /// 面の並びの Jones 面と z 軸まわりの回転の座標ブレークは往路を戻れる。復路は逆の順で、回転は逆、Jones の行列は
 /// 転置（相反性）。旋光子（回転の行列）は往復で打ち消し、像面の電場は旋光子なしと同じ
 #[test]

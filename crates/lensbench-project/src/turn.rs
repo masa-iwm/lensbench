@@ -75,6 +75,8 @@ pub(crate) struct TurnState {
     pub(crate) pending: bool,
     /// 戻る道で群の前へ出た: 群の置き方を戻してから群の前のブロックを戻る（群のブロックの展開で）
     pub(crate) exit: bool,
+    /// 戻る道で前へ出た群の面の終わり（面の数）。その後に足した群の前のブロックの戻りの面を、群の範囲に入れない
+    pub(crate) left: Option<usize>,
 }
 
 /// 光束の `turn` で折り返しながらたどったブロック id の玉の面: (系の面, 玉の面の番号)

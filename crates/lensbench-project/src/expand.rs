@@ -767,12 +767,24 @@ pub(crate) fn expand_body(
     let mut s = rx.build_raw()?;
     for id in &c.noted {
         let id = id.as_str();
-        let spans = block_runs(&map, id, None);
+        let mut spans = block_runs(&map, id, None);
+        let group = group_shift(&p.blocks, id);
+        if group.is_some() {
+            // 群の中で光束が折り返すと、往路の範囲と戻りの範囲が隣り合う。1 つの範囲にまとめる（分けたままだと、
+            // 折り返した玉の自動の玉 lensN と半端に重なって群のパラメータにならない。動き・移動は分けても同じ）
+            spans.dedup_by(|b, a| {
+                let joins = a[1] + 1 == b[0];
+                if joins {
+                    a[1] = b[1];
+                }
+                joins
+            });
+        }
         match s.define_unit(id, &spans, [0.0; 3]) {
             // 群の移動はもう厚さに入っているので、その分を玉・群の shift の今の値にする（状態ごとの群の位置を
             // `id.shift` で比べられるように）
             Ok(u) => {
-                let shift = group_shift(&p.blocks, id).unwrap_or(0.0);
+                let shift = group.unwrap_or(0.0);
                 s.edit_raw(|rx| {
                     rx.units[u].shift = shift;
                     Ok(())

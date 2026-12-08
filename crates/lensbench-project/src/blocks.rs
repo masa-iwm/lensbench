@@ -524,16 +524,22 @@ impl<'a, 'b> Ctx<'a, 'b> {
     /// id のあるブロックが sf の start から足した面を、玉・群の範囲として覚える。faces に展開の番号
     /// （[`FaceMods::site`]）があれば、その番号も残す
     pub(crate) fn note(&mut self, id: &str, faces: Option<&FaceMods>, start: usize) {
+        self.note_to(id, faces, start, self.sf.len());
+    }
+
+    /// [`Self::note`] と同じ。範囲は sf の start から end の手前まで（光束の turn で前へ出た群は、その後に足した
+    /// 群の前のブロックの戻りの面を入れない）
+    pub(crate) fn note_to(&mut self, id: &str, faces: Option<&FaceMods>, start: usize, end: usize) {
         if let Some(k) = faces.map(|f| f.site).filter(|&k| k > 0) {
             let k = k - 1;
-            for o in &mut self.map[start..] {
+            for o in &mut self.map[start..end] {
                 if !o.mods.contains(&k) {
                     o.mods.push(k);
                 }
             }
         }
-        if !id.is_empty() && self.sf.len() > start {
-            for o in &mut self.map[start..] {
+        if !id.is_empty() && end > start {
+            for o in &mut self.map[start..end] {
                 if !o.blocks.iter().any(|b| b == id) {
                     o.blocks.push(id.to_string());
                 }
@@ -1024,7 +1030,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
         self.in_node(b, |c| c.block_inner(b, siblings, idx))?;
         // 鏡は鏡の面だけ（往路を戻る面は除く）。中で覚える
         if !matches!(b, Block::Mirror { .. } | Block::Splitter { .. }) {
-            self.note(block_id(b), b.faces(), start);
+            let end = self.turn.left.take().unwrap_or(self.sf.len());
+            self.note_to(block_id(b), b.faces(), start, end);
         }
         if self.turn.pending {
             self.finish_turn(siblings, idx)?;
@@ -1370,7 +1377,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 self.split.levels.push(Level::Other);
                 let r = self.placed(place, &mut |c: &mut Self| {
                     for (i, x) in bl.iter().enumerate() {
-                        if c.split.done {
+                        // 光束の turn の戻る道が群の前へ出たら、折り返した玉の後ろのブロックはたどらない
+                        if c.split.done || c.turn.exit {
                             break;
                         }
                         c.block(x, bl, i)?;
@@ -1389,7 +1397,11 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         self.mark_placed();
                     }
                     self.gap(*shift);
-                    return self.finish_turn(siblings, idx);
+                    // 群の範囲はここまで（この後は群の前のブロックの戻りの面）
+                    let end = self.sf.len();
+                    let r = self.finish_turn(siblings, idx);
+                    self.turn.left = Some(end);
+                    return r;
                 }
                 if *shift != 0.0 && self.has_mirror_since(start) {
                     return Err("a group with a mirror can't be moved (set shift to 0)".into());

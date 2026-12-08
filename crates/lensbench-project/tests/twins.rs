@@ -411,6 +411,112 @@ fn a_lens_in_a_group_is_turned_in() {
     }
 }
 
+/// 群の中で、折り返す玉の後ろにブロック（空気・玉）があっても、戻る道はそれをたどらない。同じ並びを群の外に置いた系と同じ光線
+#[test]
+fn a_turn_in_a_group_leaves_the_blocks_behind_the_lens() {
+    let src = r#""source": {"surfaces": [
+        { "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]}"#;
+    let behind = r#"{"type": "air", "t": 2}, {"type": "lens", "id": "N", "source": {"surfaces": [
+        { "radius": -35, "t": 2, "medium": "F2", "semi": 8 }, {"radius": 90, "semi": 8}]}}, {"type": "air", "t": 1}"#;
+    for (place, turn) in [
+        ("", r#"{"block": "L", "surface": 1}"#),
+        ("", r#"{"block": "L", "surface": 0}"#),
+        (
+            r#""decenter": [0.1, 0.2], "tilt": [0.5, -0.2, 3],"#,
+            r#"{"block": "L", "surface": 1}"#,
+        ),
+    ] {
+        let tail = format!(
+            r#"{{"type": "air", "t": 20}}, {{"type": "lens", "id": "M", "source": {{"surfaces": [
+                {{ "radius": 30, "t": 3, "medium": "N-BK7", "semi": 8 }}, {{"radius": 0, "semi": 8}}]}}}}],
+              "beams": [{{"name": "g", "turn": {turn}}}]}}"#
+        );
+        let alone = format!(
+            r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
+              {{"type": "lens", "id": "L", {place} {src}}}, {behind}, {tail}"#
+        );
+        let grouped = format!(
+            r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 7}},
+              {{"type": "group", "id": "G", {place} "shift": 3, "blocks": [{{"type": "lens", "id": "L", {src}}}, {behind}]}}, {tail}"#
+        );
+        let (a, g) = (system(&alone), system(&grouped));
+        for f in 0..a.fields.len() {
+            let ta = a
+                .try_trace(FieldSel::Index(f), &PX, &PY, None, None, false)
+                .unwrap();
+            let tg = g
+                .try_trace(FieldSel::Index(f), &PX, &PY, None, None, false)
+                .unwrap();
+            for (ra, rg) in ta.rays.iter().zip(&tg.rays) {
+                assert_eq!(ra.status, rg.status, "{place} {turn}");
+                let d = (0..3)
+                    .map(|i| (ra.p[i] - rg.p[i]).abs().max((ra.k[i] - rg.k[i]).abs()))
+                    .fold((ra.opl - rg.opl).abs(), f64::max);
+                assert!(d < 1e-9, "{place} {turn}: field {f}: {d:e}");
+            }
+        }
+    }
+}
+
+/// 中で光束が折り返す群も、展開した系で群の id のパラメータ（`G.dx`・`G.tx`・`G.shift` など）で動かせる。群の範囲は
+/// 群の面だけ（戻る道の、群の前のブロックの面は入らない）で、群に偏心・傾き・移動を書いて展開し直した系と同じ光線
+#[test]
+fn a_group_with_a_turn_inside_is_a_parameter_by_id() {
+    let src = r#""source": {"surfaces": [
+        { "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]}"#;
+    let behind = r#"{"type": "air", "t": 2}, {"type": "lens", "id": "N", "source": {"surfaces": [
+        { "radius": -35, "t": 2, "medium": "F2", "semi": 8 }, {"radius": 90, "semi": 8}]}}, {"type": "air", "t": 1}"#;
+    for (turn, range) in [
+        (r#"{"block": "L", "surface": 0}"#, [2, 2]),
+        (r#"{"block": "L", "surface": 1}"#, [2, 4]),
+        (r#"{"block": "N", "surface": 0}"#, [2, 6]),
+        (r#"{"block": "N", "surface": 1}"#, [2, 8]),
+    ] {
+        let make = |place: &str| {
+            system(&format!(
+                r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
+                  {{"type": "group", "id": "G", {place} "blocks": [{{"type": "lens", "id": "L", {src}}}, {behind}]}},
+                  {{"type": "air", "t": 20}}, {{"type": "lens", "id": "M", "source": {{"surfaces": [
+                    {{ "radius": 30, "t": 3, "medium": "N-BK7", "semi": 8 }}, {{"radius": 0, "semi": 8}}]}}}}],
+                  "beams": [{{"name": "g", "turn": {turn}}}]}}"#
+            ))
+        };
+        let s = make("");
+        let g = &s.units[s
+            .find_unit("G")
+            .unwrap_or_else(|| panic!("{turn}: no unit G"))];
+        assert_eq!(g.spans, vec![range], "{turn}");
+        for (name, v, place) in [
+            ("G.dx", 0.3, r#""decenter": [0.3, 0],"#),
+            ("G.dy", -0.2, r#""decenter": [0, -0.2],"#),
+            ("G.tx", 0.5, r#""tilt": [0.5, 0, 0],"#),
+            ("G.ty", -0.4, r#""tilt": [0, -0.4, 0],"#),
+            ("G.shift", 0.7, r#""shift": 0.7,"#),
+        ] {
+            let a = s
+                .with_params(&[(s.param(name).unwrap(), v)])
+                .unwrap_or_else(|e| panic!("{turn} {name}: {e}"));
+            // 群の置き方は座標ブレークになる（面の数は違ってよい）
+            let b = make(place);
+            for f in 0..a.fields.len() {
+                let ta = a
+                    .try_trace(FieldSel::Index(f), &PX, &PY, None, None, false)
+                    .unwrap();
+                let tb = b
+                    .try_trace(FieldSel::Index(f), &PX, &PY, None, None, false)
+                    .unwrap();
+                for (ra, rb) in ta.rays.iter().zip(&tb.rays) {
+                    assert_eq!(ra.status, rb.status, "{turn} {name}");
+                    let d = (0..3)
+                        .map(|i| (ra.p[i] - rb.p[i]).abs().max((ra.k[i] - rb.k[i]).abs()))
+                        .fold((ra.opl - rb.opl).abs(), f64::max);
+                    assert!(d < 1e-9, "{turn} {name}: field {f}: {d:e}");
+                }
+            }
+        }
+    }
+}
+
 /// 空気・絞りのブロックの id でパラメータを引ける（`A.t`・`S.semi`）。往復でまた通る空気・絞りの面も同じだけ変わる
 #[test]
 fn air_and_stop_blocks_are_parameters_by_id() {
