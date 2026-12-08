@@ -608,6 +608,12 @@ impl Pick {
     /// ブロック（id 付き）
     pub fn block(&self, id: &str) -> Value {
         let mut b = match self.kind {
+            // 名前の無い空気（空気が続く 2 つ目）は、名前を付けずに書く
+            ElemKind::Raw if self.id.is_empty() && self.extra["type"] == "air" => {
+                let mut b = self.raw_block(id);
+                b.as_object_mut().map(|o| o.remove("id"));
+                return b;
+            }
             ElemKind::Raw => return self.raw_block(id),
             // ブロックを持つ種類（ON/OFF などの要素の値は後で足す。raw::holds_block）
             ElemKind::Stop

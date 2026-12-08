@@ -760,7 +760,13 @@ fn go(
             .filter(|g| !cx.names.iter().any(|n| n == *g))
             .cloned()
             .collect();
-        parts.push((g, b, Some(air)));
+        // そのまま持つ空気（空気が続く所）の後には、後の空気 0 を書かない（開いたブロックに戻る）
+        let bare_air = p.kind == ElemKind::Raw
+            && p.extra["type"] == "air"
+            && p.air == 0.0
+            && p.air_id.is_empty()
+            && p.air_medium.trim().is_empty();
+        parts.push((g, b, (!bare_air).then_some(air)));
     }
     wrap(&parts, 0, cx, used, out);
 }

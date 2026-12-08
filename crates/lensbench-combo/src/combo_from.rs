@@ -513,11 +513,34 @@ fn list(bs: &[Value], branch: bool, groups: &mut Vec<GroupDef>) -> R<Vec<Pick>> 
             }
             // 最上位の最後の要素の後に空気が無い: 空気 0 と同じ（[`canon`]）
             (false, None) if !branch && k + 1 == n => p.air = 0.0,
+            // 空気を持たない要素の後の空気（往路を戻る鏡の後など）: 空気のブロックをそのまま持つ要素
+            (true, Some((t, id, m))) if !p.branched && !p.is_join() => {
+                let mut a = json!({ "type": "air", "t": t });
+                if !id.is_empty() {
+                    a["id"] = json!(id);
+                }
+                if !m.is_empty() {
+                    a["medium"] = json!(m);
+                }
+                let group = p.group.clone();
+                out.push(p);
+                let mut q = held_raw(&a, &group);
+                q.air = 0.0;
+                p = q;
+            }
             _ => return Err(format!("air after {}", p.id)),
         }
         out.push(p);
     }
     Ok(out)
+}
+
+/// ブロックをそのまま持つ要素（群の道 group の中）
+fn held_raw(b: &Value, group: &[String]) -> Pick {
+    let mut p = Pick::raw(b);
+    p.id = s(&b["id"]);
+    p.group = group.to_vec();
+    p
 }
 
 /// ブロックの並びを（要素, 後の空気）の並びに。群の中は群の道（外から内）を付けて平らにする（入れ子の群も）
@@ -528,7 +551,12 @@ fn items(bs: &[Value], groups: &mut Vec<GroupDef>, group: &[String]) -> R<Vec<It
             Some("air") => {
                 let last = out.last_mut().ok_or("air before the first element")?;
                 if last.1.is_some() {
-                    return Err("two airs in a row".into());
+                    // 空気が続く: 2 つ目からはブロックをそのまま持つ要素（後の空気 0）
+                    out.push((
+                        held_raw(b, group),
+                        Some((0.0, String::new(), String::new())),
+                    ));
+                    continue;
                 }
                 last.1 = Some((f(&b["t"], 0.0), s(&b["id"]), s(&b["medium"])));
             }
@@ -540,22 +568,29 @@ fn items(bs: &[Value], groups: &mut Vec<GroupDef>, group: &[String]) -> R<Vec<It
                     || b["tilt"]
                         .as_array()
                         .is_some_and(|a| a.iter().any(|x| f(x, 0.0) != 0.0));
-                if id.is_empty() || moved || b["on"] == false {
-                    return Err(format!("group {id}"));
-                }
-                if groups.iter().any(|g| g.name == id) {
-                    return Err(format!("group {id} twice"));
-                }
+                // 群の欄で書けない群（偏心・傾け・OFF・名前なし・同じ名前・空気で終わる）は、群のブロックを
+                // そのまま持つ要素
                 let mut path = group.to_vec();
                 path.push(id.clone());
-                let inner = items(
-                    b["blocks"].as_array().map_or(&[][..], |a| &a[..]),
-                    groups,
-                    &path,
-                )?;
-                if inner.is_empty() || inner.last().is_some_and(|x| x.1.is_some()) {
-                    return Err(format!("group {id} ends with air"));
-                }
+                let mut inner_groups = Vec::new();
+                let inner = (!(id.is_empty()
+                    || moved
+                    || b["on"] == false
+                    || groups.iter().any(|g| g.name == id)))
+                .then(|| {
+                    items(
+                        b["blocks"].as_array().map_or(&[][..], |a| &a[..]),
+                        &mut inner_groups,
+                        &path,
+                    )
+                })
+                .and_then(Result::ok)
+                .filter(|inner| !inner.is_empty() && inner.last().is_some_and(|x| x.1.is_none()));
+                let Some(inner) = inner else {
+                    out.push((held_raw(b, group), None));
+                    continue;
+                };
+                groups.extend(inner_groups);
                 groups.push(GroupDef {
                     name: id,
                     role: s(&b["role"]),

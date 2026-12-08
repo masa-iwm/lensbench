@@ -110,8 +110,20 @@ fn refuses_what_it_cannot_write() {
         with(json!([stop, air, nest, air])).unwrap().picks[0].group,
         ["G", "H"]
     );
+    // 偏心・傾けた群は、群のブロックをそのまま持つ要素（id も残る）
     let moved = json!({ "type": "group", "id": "G", "decenter": [1, 0], "blocks": [lens] });
-    assert!(with(json!([stop, air, moved, air])).is_err());
+    let c = with(json!([stop, air, moved, air])).unwrap();
+    assert_eq!(
+        (c.picks[0].kind, c.picks[0].id.as_str()),
+        (ElemKind::Raw, "G")
+    );
+    assert_eq!(c.project()["blocks"][2]["decenter"], json!([1, 0]));
+    // 空気で終わる群も
+    let tail = json!({ "type": "group", "id": "T", "blocks": [lens, air] });
+    assert_eq!(
+        with(json!([stop, air, tail, air])).unwrap().picks[0].kind,
+        ElemKind::Raw
+    );
     // 最後の要素の後に空気が無い: 空気 0 と同じ
     assert_eq!(with(json!([stop, air, lens])).unwrap().picks[0].air, 0.0);
     // 先頭の空気（前の絞りが無い系）は組合せの前の空気に
@@ -121,8 +133,39 @@ fn refuses_what_it_cannot_write() {
         with(json!([air, stopped, air])).unwrap().lead_air,
         Some(10.0)
     );
-    // 空気が続く
-    assert!(with(json!([stop, air, lens, air, air])).is_err());
+    // 口の先の往路を戻る鏡の後の空気も、空気のブロックをそのまま持つ要素
+    let mut tg2 = tg.clone();
+    tg2["blocks"][2]["t"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "type": "air", "t": 2 }));
+    assert!(Combo::from_project(&tg2, &dir).is_ok());
+    // 空気が続く: 2 つ目の空気はブロックをそのまま持つ要素
+    let c = with(json!([stop, air, lens, air, air])).unwrap();
+    assert_eq!(c.picks.len(), 2);
+    assert_eq!(c.picks[1].kind, ElemKind::Raw);
+    // 並びの途中で続く空気も、保存すると同じブロックに戻る（そのまま持つ空気の後に空気 0 を足さない）
+    let blocks = json!([stop, air, lens, { "type": "air", "t": 10 }, { "type": "air", "t": 5 },
+        { "type": "air", "t": 3 }, lens, air]);
+    let c = with(blocks.clone()).unwrap();
+    let out = c.project()["blocks"].clone();
+    let ts: Vec<_> = out
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| (b["type"].clone(), b["t"].clone()))
+        .collect();
+    let want: Vec<_> = blocks
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| (b["type"].clone(), b["t"].clone()))
+        .collect();
+    assert_eq!(ts.len(), want.len(), "{out}");
+    for (a, b) in ts.iter().zip(&want) {
+        assert_eq!(a.0, b.0, "{out}");
+        assert_eq!(a.1.as_f64(), b.1.as_f64(), "{out}");
+    }
     // 知らないキー（ふつうの読込と同じく誤り）
     let mut typo = lens.clone();
     typo["reversd"] = json!(true);
