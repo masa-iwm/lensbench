@@ -575,7 +575,7 @@ fn coordbrk_edits_skip_placement_breaks() {
         r#"[{"type": "zmx", "path": "A0/system.zmx"},
             {"type": "surfaces", "id": "S", "decenter": [0.1, 0],
              "surfaces": [{"t": 1}, { "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, 0] } }],
-             "surface_edits": [{"surface": 0, "coordbrk": true, "fields": {"ignore": true}}]}]"#,
+             "surface_edits": [{"coordinate_break": 0, "set": {"ignore": true}}]}]"#,
     )
     .unwrap();
     let cbs: Vec<usize> = (0..s.surfaces.len())
@@ -588,7 +588,7 @@ fn coordbrk_edits_skip_placement_breaks() {
     let e = try_project(
         r#"[{"type": "zmx", "path": "A0/system.zmx"},
             {"type": "surfaces", "id": "S", "decenter": [0.1, 0], "surfaces": [{"t": 1}],
-             "surface_edits": [{"surface": 0, "coordbrk": true, "fields": {"ignore": true}}]}]"#,
+             "surface_edits": [{"coordinate_break": 0, "set": {"ignore": true}}]}]"#,
     )
     .unwrap_err();
     assert!(e.to_string().contains("coordinate break"), "{e}");
@@ -1634,7 +1634,7 @@ fn a_stop_block_takes_an_aperture() {
     );
     let s = project(
         r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 10},
-            {"type": "lens", "id": "L", "surface_edits": [{"surface": 0, "fields": {"aperture": {"type": "rect", "hx": 2, "hy": 1}}}],
+            {"type": "lens", "id": "L", "surface_edits": [{"surface": 0, "set": {"aperture": {"type": "rect", "hx": 2, "hy": 1}}}],
              "source": {"surfaces": [{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]}},
             {"type": "air", "t": 20}]"#,
     );

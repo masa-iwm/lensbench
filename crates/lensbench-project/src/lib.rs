@@ -39,6 +39,7 @@ pub mod schema;
 pub mod splitter;
 pub mod state_picks;
 pub mod surface;
+pub mod surface_edit;
 pub mod surface_ops;
 pub use surface::{CurvWord, MediumSpec, ShapeKind, SurfAction, SurfSpec};
 pub mod sysfile;

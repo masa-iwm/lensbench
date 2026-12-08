@@ -276,7 +276,7 @@ fn blocks_item_bakes_surface_edits_and_ranges() {
         r#"{{ {head} "blocks": [
             {{"type": "stop", "semi": 5}}, {{"type": "air", "t": 2}},
             {{"type": "lens", "id": "L1", "reversed": true, "decenter": [0.1, 0],
-              "surface_edits": [{{"surface": 1, "fields": {{"r": 70.0, "semi": 7.5}}}}],
+              "surface_edits": [{{"surface": 1, "set": {{"radius": 70.0, "semi": 7.5}}}}],
               "source": {{"surfaces": [
                 {{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -80, "semi": 8}}]}}}},
             {{"type": "air", "t": 3}},
@@ -324,7 +324,7 @@ fn blocks_item_bakes_surface_edits_and_ranges() {
     // 玉でないブロックの変更は焼き込めない
     let mut q = p.clone();
     q.blocks[0] = serde_json::from_value(serde_json::json!({"type": "stop", "id": "S", "semi": 5,
-        "surface_edits": [{"surface": 0, "fields": {"semi": 4.0}}]}))
+        "surface_edits": [{"surface": 0, "set": {"semi": 4.0}}]}))
     .unwrap();
     let e = blocks_item(&q, &env, &["S".into(), "L1".into()], "").unwrap_err();
     assert!(
@@ -351,7 +351,7 @@ fn baking_keeps_aperture_and_inner_coordbrk() {
         );
         crate::put(&t, "surface_edits", &[("L1", edits)])
     };
-    let p = Project::from_json(&proj(r#"[{"surface": 1, "fields": {"r": -70.0}}]"#)).unwrap();
+    let p = Project::from_json(&proj(r#"[{"surface": 1, "set": {"radius": -70.0}}]"#)).unwrap();
     let dir = tmp("bake2");
     let env = env_at(&dir);
     let s0 = expand(&p, &env, &ExpandOpts::default())
@@ -390,7 +390,7 @@ fn baking_keeps_aperture_and_inner_coordbrk() {
     assert_eq!(aps0, aps1);
     // 面の前後の傾き偏心も書け、同じ系に戻る
     let q = Project::from_json(&proj(
-        r#"[{"surface": 0, "fields": {"before": {"d": [0.5, 0, 0, 0, 0], "order": 0}}}]"#,
+        r#"[{"surface": 0, "set": {"before": {"decenter": [0.5, 0]}}}]"#,
     ))
     .unwrap();
     let sq = expand(&q, &env, &ExpandOpts::default())

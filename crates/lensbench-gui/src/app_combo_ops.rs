@@ -213,12 +213,11 @@ impl Core {
             };
             let mut edits = Vec::new();
             for e in f["surface_edits"].as_array().into_iter().flatten() {
-                let surface = e["surface"].as_u64().unwrap_or(0) as usize;
-                for (k, x) in e["fields"].as_object().into_iter().flatten() {
+                for (surface, field, value) in lensbench_combo::combo_tree::edit_items(e)? {
                     edits.push(combo::SurfEdit {
                         surface,
-                        field: k.clone(),
-                        value: x.clone(),
+                        field,
+                        value,
                     });
                 }
             }

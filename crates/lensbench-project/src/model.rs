@@ -1021,19 +1021,7 @@ impl Block {
     }
 }
 
-/// ブロックの面の値の上書き（[`FaceMods::surface_edits`]）。面はブロックの面のうち座標ブレークを除いて数えた
-/// 番号（0 始まり。偏心・傾きの座標ブレークの有無で番号が変わらないように）。値は系の面の値（順次の面の値。
-/// 鏡の後は厚さ・曲率の符号が逆）で、名前は [`lensbench_core::edit::SURF_FIELDS`]
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct SurfaceEdit {
-    pub surface: usize,
-    /// 座標ブレークの面を指す（surface はブロックの面の座標ブレークだけを数えた番号。ブロックの偏心・傾きの座標ブレークは
-    /// 数えない。往復するブロックでは使えない）
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub coordbrk: bool,
-    pub fields: Map<String, Value>,
-}
+pub use crate::surface_edit::{SurfaceEdit, SurfaceEditRepr};
 
 impl Project {
     /// プロジェクトファイルを読む（相対パスの基準は [`Env::for_file`]）

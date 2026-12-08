@@ -33,8 +33,8 @@ fn project(place: &str, edits: &str) -> lensbench_core::Result<lensbench_core::S
 
 #[test]
 fn edits_count_surfaces_without_coordinate_breaks() {
-    let edits = r#"[{"surface": 1, "fields": {"r": -40, "semi": 8}},
-                    {"surface": 0, "fields": {"material": "F2"}}]"#;
+    let edits = r#"[{"surface": 1, "set": {"radius": -40, "semi": 8}},
+                    {"surface": 0, "set": {"medium": "F2"}}]"#;
     for place in ["", r#""decenter": [0, 0.5],"#] {
         let s = project(place, edits).unwrap();
         let lens: Vec<usize> = (0..s.surfaces.len())
@@ -53,9 +53,9 @@ fn edits_count_surfaces_without_coordinate_breaks() {
 
 #[test]
 fn bad_edits_are_errors() {
-    let e = project("", r#"[{"surface": 2, "fields": {"r": 1}}]"#).unwrap_err();
+    let e = project("", r#"[{"surface": 2, "set": {"radius": 1}}]"#).unwrap_err();
     assert!(e.message().unwrap_or_default().contains("surface 2"), "{e}");
-    let e = project("", r#"[{"surface": 0, "fields": {"zz": 1}}]"#).unwrap_err();
+    let e = project("", r#"[{"surface": 0, "set": {"zz": 1}}]"#).unwrap_err();
     assert!(e.message().unwrap_or_default().contains("zz"), "{e}");
 }
 
@@ -83,8 +83,8 @@ fn edits_apply_to_both_passes() {
     let a = run("[]").unwrap();
     // 往路 2 3 4、鏡 5、復路 6 7 8（4 3 2 の順）
     assert_eq!(a.surfaces[7].c, a.surfaces[3].c);
-    let s = run(r#"[{"surface": 1, "fields": {"r": -25, "semi": 7}},
-            {"surface": 0, "fields": {"t": 5, "material": "F2"}}]"#)
+    let s = run(r#"[{"surface": 1, "set": {"radius": -25, "semi": 7}},
+            {"surface": 0, "set": {"t": 5, "medium": "F2"}}]"#)
     .unwrap();
     for j in [3, 7] {
         assert!((s.surfaces[j].c + 1.0 / 25.0).abs() < 1e-15, "面 {j}");
@@ -100,14 +100,13 @@ fn edits_apply_to_both_passes() {
         assert_eq!(s.surfaces[f].semi, s.surfaces[b].semi, "{f} {b}");
     }
     // 最後の面の後はブロックの外
-    let e = run(r#"[{"surface": 2, "fields": {"t": 3}}]"#).unwrap_err();
+    let e = run(r#"[{"surface": 2, "set": {"t": 3}}]"#).unwrap_err();
     assert!(
         e.message().unwrap_or_default().contains("air block after"),
         "{e}"
     );
     // 面の前後の傾き偏心は復路で前後・向きが変わるので断る
-    let e = run(r#"[{"surface": 0, "fields": {"before": {"d": [0, 0.1, 0, 0, 0], "order": 0}}}]"#)
-        .unwrap_err();
+    let e = run(r#"[{"surface": 0, "set": {"before": {"decenter": [0, 0.1]}}}]"#).unwrap_err();
     assert!(
         e.message()
             .unwrap_or_default()
@@ -115,16 +114,16 @@ fn edits_apply_to_both_passes() {
         "{e}"
     );
     // 面の値だけなら最後の面も変えられる
-    let s = run(r#"[{"surface": 2, "fields": {"semi": 6}}]"#).unwrap();
+    let s = run(r#"[{"surface": 2, "set": {"semi": 6}}]"#).unwrap();
     assert_eq!((s.surfaces[4].semi, s.surfaces[6].semi), (6.0, 6.0));
 }
 
-/// 面の値の名前に無い項目は面のデータ（serve の set_surface_data と同じ）として当てる
+/// 開口・非球面の係数も面の鍵で書け、書けない鍵（絞りなど）は読むときに誤り
 #[test]
-fn data_fields_are_applied() {
+fn aperture_and_asphere_edits() {
     let s = project(
         "",
-        r#"[{"surface": 0, "fields": {"type": "EVENASPH", "asph": [0, 1e-5], "ap": {"Circular": {"min": 0, "max": 6, "dx": 0, "dy": 0}}}}]"#,
+        r#"[{"surface": 0, "set": {"asph": [0, 1e-5], "aperture": {"type": "circular", "max": 6}}}]"#,
     )
     .unwrap();
     let j = s.surfaces.iter().position(|d| d.mat == "N-BK7").unwrap();
@@ -133,8 +132,66 @@ fn data_fields_are_applied() {
         s.surfaces[j].ap,
         lensbench_core::surface::Aperture::Circular { max, .. } if max == 6.0
     ));
-    let e = project("", r#"[{"surface": 0, "fields": {"stop": true}}]"#).unwrap_err();
-    assert!(e.message().unwrap_or_default().contains("stop"), "{e}");
+    for bad in [
+        r#"{"stop": true}"#,
+        r#"{"r": 40}"#,
+        r#"{"radius": 40, "c": 0.1}"#,
+    ] {
+        let e = project("", &format!(r#"[{{"surface": 0, "set": {bad}}}]"#)).unwrap_err();
+        assert!(
+            e.message().unwrap_or_default().contains("surface edit")
+                || e.message().unwrap_or_default().contains("radius and c"),
+            "{bad}: {e}"
+        );
+    }
+    let e = project("", r#"[{"surface": 0, "coordinate_break": 0, "set": {}}]"#).unwrap_err();
+    assert!(
+        e.message().unwrap_or_default().contains("one of them"),
+        "{e}"
+    );
+}
+
+/// 面の種類を変える上書き: 形は shape、偶数次非球面は空の asph、paraxial・jones は値の無い action。
+/// 系の面の値の名前（type）から書いて読み直しても同じ種類になる
+#[test]
+fn surface_type_edits() {
+    use lensbench_core::surface::SurfType as T;
+    use lensbench_project::surface_edit::{fields_to_set, set_to_fields};
+    let first = |set: &str| {
+        let s = project("", &format!(r#"[{{"surface": 0, "set": {set}}}]"#)).unwrap();
+        let j = s.surfaces.iter().position(|d| d.mat == "N-BK7").unwrap();
+        s.surfaces[j].typ()
+    };
+    assert_eq!(first(r#"{"asph": []}"#), T::EvenAsph);
+    assert_eq!(
+        first(r#"{"shape": "toroid", "toroid": {"radius_x": 30}}"#),
+        T::Toroidal
+    );
+    assert_eq!(first(r#"{"shape": "odd_asphere"}"#), T::OddAsph);
+    assert!(project("", r#"[{"surface": 0, "set": {"shape": "cube"}}]"#).is_err());
+    for t in [
+        "EVENASPH", "TOROIDAL", "STANDARD", "PARAXIAL", "JONESMAT", "IRREGULA",
+    ] {
+        let f: serde_json::Map<String, serde_json::Value> =
+            [("type".to_string(), serde_json::json!(t))]
+                .into_iter()
+                .collect();
+        let set = fields_to_set(&f, false, 1.0, 1.0).unwrap();
+        assert_eq!(
+            set_to_fields(&set, false, 1.0, 1.0).unwrap(),
+            f,
+            "{t}: {set:?}"
+        );
+    }
+    // 係数を消すのは null、空の asph は種類
+    let f: serde_json::Map<String, serde_json::Value> =
+        [("asph".to_string(), serde_json::json!([]))]
+            .into_iter()
+            .collect();
+    assert_eq!(
+        fields_to_set(&f, false, 1.0, 1.0).unwrap()["asph"],
+        serde_json::Value::Null
+    );
 }
 
 /// OFF・空気で残す群の中のブロックの上書きは、後ろの別のブロックの面に当たらない（範囲の記録を巻き戻す）。
@@ -167,7 +224,7 @@ fn off_air_group_does_not_leak_spans() {
         .unwrap()
     };
     let (a, _) = run("[]");
-    let (b, warn) = run(r#"[{"surface": 0, "fields": {"semi": 2.5}}]"#);
+    let (b, warn) = run(r#"[{"surface": 0, "set": {"semi": 2.5}}]"#);
     assert_eq!(a.surfaces.len(), b.surfaces.len());
     for (x, y) in a.surfaces.iter().zip(&b.surfaces) {
         assert_eq!(x.semi, y.semi);
@@ -179,4 +236,42 @@ fn off_air_group_does_not_leak_spans() {
         .map(|d| d.t)
         .sum();
     assert!((z - 25.0).abs() < 1e-12, "{z}");
+}
+
+/// 鏡の後の玉の上書きは、玉の中身を書き換えたのと同じ系になる（値はブロックを光が進む向きの符号。曲率・非球面・
+/// 厚さの符号は展開が付ける）
+#[test]
+fn edits_after_a_mirror_use_the_block_sign() {
+    let sys = |front: &str, edits: &str| {
+        let txt = format!(
+            r#"{{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}],
+            "aperture": {{"type": "epd", "value": 5}},
+            "blocks": [{{"type": "stop", "semi": 2.5}}, {{"type": "air", "t": 20}},
+              {{"type": "mirror", "id": "M", "tilt": [45, 0], "semi": 10}}, {{"type": "air", "t": 20}},
+              {{"type": "lens", "id": "L1", "source": {{"surfaces": [
+                {{ {front}, "medium": "N-BK7", "semi": 10 }}, {{"radius": -50, "semi": 10}}]}}}},
+              {{"type": "air", "t": 30}}] }}"#
+        );
+        let txt = crate::put(&txt, "surface_edits", &[("L1", edits)]);
+        expand(
+            &Project::from_json(&txt).unwrap(),
+            &env(),
+            &ExpandOpts::default(),
+        )
+        .unwrap()
+        .system
+    };
+    let want = sys(r#""radius": 40, "asph": [0, 2e-6], "t": 6"#, "[]");
+    let got = sys(
+        r#""radius": 50, "t": 4"#,
+        r#"[{"surface": 0, "set": {"radius": 40, "asph": [0, 2e-6], "t": 6}}]"#,
+    );
+    let j = want.surfaces.iter().position(|d| d.mat == "N-BK7").unwrap();
+    assert!(
+        want.surfaces[j].c < 0.0,
+        "the lens after the mirror is flipped"
+    );
+    assert_eq!(got.surfaces[j].c, want.surfaces[j].c);
+    assert_eq!(got.surfaces[j].t, want.surfaces[j].t);
+    assert_eq!(got.surfaces[j].asph(), want.surfaces[j].asph());
 }

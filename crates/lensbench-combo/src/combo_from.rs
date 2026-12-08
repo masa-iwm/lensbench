@@ -633,12 +633,11 @@ fn elem_or_raw(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
     };
     let mut p = elem_or_raw_inner(&b, groups)?;
     for e in es.as_ref().and_then(Value::as_array).into_iter().flatten() {
-        let surface = e["surface"].as_u64().unwrap_or(0) as usize;
-        for (k, x) in e["fields"].as_object().into_iter().flatten() {
+        for (surface, field, value) in crate::combo_tree::edit_items(e)? {
             p.edits.push(SurfEdit {
                 surface,
-                field: crate::combo_tree::edit_field(e, k),
-                value: x.clone(),
+                field,
+                value,
             });
         }
     }
@@ -1089,28 +1088,16 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                     }
                     "surface_edits" => {
                         // 状態の面の上書き: 基本の上書きと同じものを除いた分を状態の値に
+                        let mut named: Vec<(usize, String)> = Vec::new();
                         for e in x.as_array().ok_or("state surface_edits")? {
-                            let surface =
-                                e["surface"].as_u64().ok_or("state surface_edits")? as usize;
-                            for (k, v) in e["fields"].as_object().into_iter().flatten() {
-                                let field = crate::combo_tree::edit_field(e, k);
-                                if q.base_edit(surface, &field) != Some(v) {
+                            for (surface, field, v) in crate::combo_tree::edit_items(e)? {
+                                if q.base_edit(surface, &field) != Some(&v) {
                                     q.set_state_edit(&n, surface, &field, v.clone());
                                 }
+                                named.push((surface, field));
                             }
                         }
                         // 基本の上書きのうち状態で書いていないものは、状態で外したもの（組合せでは書けない）
-                        let all = x.as_array().into_iter().flatten();
-                        let named: Vec<(usize, String)> = all
-                            .flat_map(|e| {
-                                let j = e["surface"].as_u64().unwrap_or(u64::MAX) as usize;
-                                e["fields"]
-                                    .as_object()
-                                    .into_iter()
-                                    .flatten()
-                                    .map(move |(k, _)| (j, crate::combo_tree::edit_field(e, k)))
-                            })
-                            .collect();
                         if q.edits
                             .iter()
                             .any(|b| !named.contains(&(b.surface, b.field.clone())))
@@ -1279,26 +1266,42 @@ fn canon(v: &Value) -> R<Value> {
     fn one_by_one(bs: &mut Value) {
         for b in bs.as_array_mut().into_iter().flatten() {
             if let Some(es) = b["surface_edits"].as_array() {
+                // 座標ブレークの値は偏心・傾きと順序に分ける（組合せは別の項目で持つ）
                 let mut one: Vec<Value> = es
                     .iter()
                     .flat_map(|e| {
-                        e["fields"].as_object().into_iter().flatten().map(|(k, x)| {
-                            let mut o =
-                                json!({ "surface": e["surface"], "fields": { k.clone(): x } });
-                            if e["coordbrk"] == true {
-                                o["coordbrk"] = json!(true);
+                        let at = match e.get("coordinate_break") {
+                            Some(i) => ("coordinate_break", i.clone()),
+                            None => ("surface", e["surface"].clone()),
+                        };
+                        let mut items = Vec::new();
+                        for (k, x) in e["set"].as_object().into_iter().flatten() {
+                            if k == "coordinate_break" {
+                                if x.get("decenter").is_some() || x.get("tilt").is_some() {
+                                    let d = x.get("decenter").cloned().unwrap_or(json!([0.0, 0.0]));
+                                    let t =
+                                        x.get("tilt").cloned().unwrap_or(json!([0.0, 0.0, 0.0]));
+                                    items.push((k.clone(), json!({ "decenter": d, "tilt": t })));
+                                }
+                                if let Some(o) = x.get("order") {
+                                    items.push((k.clone(), json!({ "order": o })));
+                                }
+                            } else {
+                                items.push((k.clone(), x.clone()));
                             }
+                        }
+                        items.into_iter().map(move |(k, x)| {
+                            let mut o = json!({ "set": { k: x } });
+                            o[at.0] = at.1.clone();
                             o
                         })
                     })
                     .collect();
                 one.sort_by_key(|e| {
                     (
-                        e["coordbrk"] == true,
-                        e["surface"].as_u64(),
-                        e["fields"]
-                            .as_object()
-                            .and_then(|m| m.keys().next().cloned()),
+                        e.get("coordinate_break").is_some(),
+                        e["surface"].as_u64().or(e["coordinate_break"].as_u64()),
+                        e["set"].to_string(),
                     )
                 });
                 b["surface_edits"] = Value::Array(one);

@@ -12,6 +12,8 @@ PSF pupil grid {np}	PSF の瞳のグリッド {np}
 Huygens PSF pupil grid {np}	Huygens PSF の瞳のグリッド {np}
 MTF pupil sampling {n}	MTF の瞳の標本 {n}
 surface {}	面 {}
+a surface edit	面の上書き
+a coordinate break edit	座標ブレークの上書き
 . Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
  (catalogs not found or unreadable: {e}). Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	（見つからない・読めなかったカタログ: {e}）。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
 exit refraction angle	出る側の屈折角
@@ -1183,7 +1185,6 @@ beam {name}: + can't be in the name (it joins a state and a beam, STATE+BEAM)	�
 beam {name}: a block has the same id (parameters such as {name}.dx would mix up)	光束 {name}: 同じ id のブロックがあります（{name}.dx などのパラメータが紛れます）
 {name}: no beam {bm} (write STATE+BEAM)	{name}: 光束 {bm} はありません（状態+光束 と書きます）
 {name}: beam {bm} has its own state {own}, so another state can't be added	{name}: 光束 {bm} は状態 {own} を持つので別の状態は足せません
-write aperture or ap, not both	aperture と ap はどちらか一方だけ書きます
 aperture: {x}	開口: {x}
 turn: surface {k} ({n} surfaces in the block)	turn: 面 {k}（ブロックの面は {n} 面）
 turn: a lens with a mirror or a coordinate break can't be turned in	turn: ミラー・座標ブレークを含むレンズでは折り返せません
@@ -3689,3 +3690,14 @@ project file: format version {} is no longer read; {}	プロジェクトファ�
 system file: version {ver} is no longer read (convert it with `lensbench project upgrade`)	システムファイル: 版 {ver} はもう読みません（`lensbench project upgrade` で書き換えます）
 convert it once with `lensbench project upgrade <file>`	一度だけ `lensbench project upgrade <ファイル>` で書き換えます
 if it is a file of format version 1, convert it once with `lensbench project upgrade <file>`	形式の版 1 のファイルなら、一度だけ `lensbench project upgrade <ファイル>` で書き換えます
+# 面の上書き（set）
+a surface edit has surface or coordinate_break (one of them)	面の上書きには surface か coordinate_break のどちらか一方を書きます
+radius and c (write one)	radius と c（どちらか一方を書きます）
+{what} can't set {k} (it can set {})	{what} は {k} を変えられません（変えられるのは {}）
+surface value {k} can't be written as a surface edit	面の値 {k} は面の上書きに書けません
+before can't be "reverse"	before は "reverse" にできません
+toroid: radius_x or cx	toroid: radius_x か cx を書きます
+toroid: only radius_x or cx can be set	toroid: 変えられるのは radius_x か cx だけです
+{k}: not a value of this key ({v})	{k}: この鍵の値ではありません（{v}）
+shape {n} can't be set by a surface edit (it can be {})	形 {n} は面の上書きで変えられません（変えられるのは {}）
+surface type {t} can't be written as a surface edit	面の種類 {t} は面の上書きに書けません

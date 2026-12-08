@@ -186,9 +186,9 @@ fn put_edit(edits: &mut Vec<SurfaceEdit>, e: SurfaceEdit) {
         .iter_mut()
         .filter(|q| q.surface == e.surface && q.coordbrk == e.coordbrk)
     {
-        q.fields.retain(|k, _| !e.fields.contains_key(k));
+        q.set.retain(|k, _| !e.set.contains_key(k));
     }
-    edits.retain(|q| !q.fields.is_empty());
+    edits.retain(|q| !q.set.is_empty());
     edits.push(e);
 }
 
@@ -257,12 +257,24 @@ fn to_mod(p: &Project, x: Edited, op: &EditOp) -> Result<Vec<(NodePath, Mod)>, S
                     .into(),
             );
         }
+        // 上書きの値はブロックを光が進む向きの符号（往路の 1 回目の面の前の鏡の数で直す）
+        let j = x
+            .faces
+            .iter()
+            .position(|g| {
+                g.as_ref().is_some_and(|g| {
+                    g.node == f.node && g.index == i && !g.cb && !g.back && g.pass == 0
+                })
+            })
+            .ok_or("the surface is not on the first forward pass of its block")?;
+        let (sc, st) = crate::surface_edit::signs_at(x.system, j);
+        let set = crate::surface_edit::fields_to_set(&fields, false, sc, st)?;
         Ok((
             f.node.clone(),
             Mod::Edit(SurfaceEdit {
                 surface: i,
                 coordbrk: false,
-                fields,
+                set,
             }),
         ))
     };

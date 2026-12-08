@@ -71,7 +71,7 @@
    "surface_edits": [
     {
      "surface": 0,
-     "fields": {
+     "set": {
       "semi": 5.2
      }
     }

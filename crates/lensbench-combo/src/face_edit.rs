@@ -16,6 +16,42 @@ pub struct FaceRow {
     pub stop: bool,
     /// 次の面までの厚さ（鏡の後は負）
     pub t: f64,
+    /// 鏡の面
+    pub mirror: bool,
+}
+
+impl FaceMap {
+    /// 系の面 j の値を、要素（ブロックを光が進む向き）の値に: j の前の鏡の数が奇数なら曲率・非球面の係数の符号、
+    /// 鏡の面の後と合わせて奇数なら厚さの符号が逆（[`lensbench_project::surface_edit::signs_at`] と同じ）
+    pub fn block_value(&self, j: usize, key: &str, v: Value) -> Value {
+        let n = self.rows.iter().take(j).filter(|r| r.mirror).count();
+        let sc = if n % 2 == 0 { 1.0 } else { -1.0 };
+        let st = if self.rows.get(j).is_some_and(|r| r.mirror) {
+            -sc
+        } else {
+            sc
+        };
+        let s = match key {
+            "r" | "c" | "cx" | "asph" => sc,
+            "t" => st,
+            _ => 1.0,
+        };
+        if s == 1.0 {
+            return v;
+        }
+        match v {
+            Value::Number(_) => serde_json::json!(v.as_f64().unwrap_or(0.0) * s),
+            Value::Array(a) => Value::Array(
+                a.into_iter()
+                    .map(|x| match x.as_f64() {
+                        Some(f) => serde_json::json!(f * s),
+                        None => x,
+                    })
+                    .collect(),
+            ),
+            x => x,
+        }
+    }
 }
 
 /// 組んだ系の面と組合せの要素の対応
@@ -269,6 +305,8 @@ impl Combo {
             (Some(k), _, _) => {
                 let a = m.spans[k].map(|s| s[0]).unwrap_or(j);
                 let rel = m.rel(a, j);
+                // 表の値は系の符号、要素の値はブロックを光が進む向きの符号
+                let value = m.block_value(j, key, value);
                 if let Some(p) = self.el_mut(k) {
                     p.write_face(rel, key, value);
                 }

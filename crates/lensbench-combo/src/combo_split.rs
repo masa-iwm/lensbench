@@ -203,7 +203,7 @@ fn config_set(
     }
     // 面の値（系の面の値。曲率は半径で）
     // ブロック id → (座標ブレークか, ブロックの面の番号) → 値
-    type Edits = BTreeMap<String, BTreeMap<(bool, usize), Map<String, Value>>>;
+    type Edits = BTreeMap<String, BTreeMap<(bool, usize, usize), Map<String, Value>>>;
     let mut edits: Edits = BTreeMap::new();
     for j in 1..s0.surfaces.len() - 1 {
         let x = lensbench_project::edit_ops::surf_fields_json(s0, j).ok()?;
@@ -233,19 +233,22 @@ fn config_set(
             edits
                 .entry(id.clone())
                 .or_default()
-                .entry((is_cb, *i))
+                .entry((is_cb, *i, j))
                 .or_default()
                 .insert(name.clone(), val);
         }
     }
     for (id, m) in edits {
-        let es: Vec<Value> = m
-            .into_iter()
-            .map(|((cb, i), f)| match cb {
-                true => json!({ "surface": i, "coordbrk": true, "fields": f }),
-                false => json!({ "surface": i, "fields": f }),
-            })
-            .collect();
+        // 上書きの値はブロックを光が進む向きの符号（系の面 j の前の鏡の数で直す）
+        let mut es: Vec<Value> = Vec::new();
+        for ((cb, i, j), f) in m {
+            let (sc, st) = lensbench_project::surface_edit::signs_at(s0, j);
+            let set = lensbench_project::surface_edit::fields_to_set(&f, cb, sc, st).ok()?;
+            es.push(match cb {
+                true => json!({ "coordinate_break": i, "set": set }),
+                false => json!({ "surface": i, "set": set }),
+            });
+        }
         set.entry(id).or_insert_with(|| json!({}))["surface_edits"] = json!(es);
     }
     // 絞りの面（移した先のブロックに set_stop、元のブロックは set_stop を除いた操作）
@@ -687,7 +690,8 @@ pub fn split_parts(s: &System, p: &Value, dp: bool) -> Option<Parts> {
         }
         let (b, i) = face.get(j)?.as_ref()?;
         let blk = blocks.iter_mut().find(|x| x["id"] == b.as_str())?;
-        let e = json!({ "surface": i, "fields": f });
+        let set = lensbench_project::surface_edit::fields_to_set(&f, false, 1.0, 1.0).ok()?;
+        let e = json!({ "surface": i, "set": set });
         match blk["surface_edits"].as_array_mut() {
             Some(a) => a.push(e),
             None => blk["surface_edits"] = json!([e]),

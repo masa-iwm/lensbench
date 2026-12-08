@@ -668,25 +668,66 @@ pub fn block_has_faces(b: &Value) -> bool {
 /// surface_edits の coordbrk）
 pub const CB_FIELD: &str = "cb:";
 
-/// プロジェクトの surface_edits の 1 つ e の項目 k の、要素の上書きの名前（座標ブレークなら頭に [`CB_FIELD`]）
-pub fn edit_field(e: &Value, k: &str) -> String {
-    if e["coordbrk"] == true {
-        format!("{CB_FIELD}{k}")
-    } else {
-        k.to_string()
+/// プロジェクトの surface_edits の 1 つ e を、要素の上書き（面、名前、値）に。名前は系の面の値の名前で、座標ブレークなら
+/// 頭に [`CB_FIELD`]。半径（`semi`・`mech`）は数か "auto" のまま 1 つの名前
+pub fn edit_items(e: &Value) -> Result<Vec<(usize, String, Value)>, String> {
+    let (i, cb) = match (e["surface"].as_u64(), e["coordinate_break"].as_u64()) {
+        (Some(i), None) => (i as usize, false),
+        (None, Some(i)) => (i as usize, true),
+        _ => return Err("surface_edits: surface or coordinate_break".into()),
+    };
+    let name = |k: &str| {
+        if cb {
+            format!("{CB_FIELD}{k}")
+        } else {
+            k.to_string()
+        }
+    };
+    let set = e["set"].as_object().cloned().unwrap_or_default();
+    let mut out = Vec::new();
+    for (k, v) in &set {
+        if matches!(k.as_str(), "semi" | "mech") {
+            out.push((
+                i,
+                name(k),
+                if v.is_null() {
+                    json!("auto")
+                } else {
+                    v.clone()
+                },
+            ));
+            continue;
+        }
+        let one: serde_json::Map<String, Value> = [(k.clone(), v.clone())].into_iter().collect();
+        for (f, x) in lensbench_project::surface_edit::set_to_fields(&one, cb, 1.0, 1.0)? {
+            out.push((i, name(&f), x));
+        }
     }
+    Ok(out)
 }
 
-/// 面の上書きをブロックの surface_edits の JSON に
+/// 面の上書きをブロックの surface_edits の JSON に（1 項目ずつ。面の鍵で書けない値は書かない）
 pub fn edits_json(edits: &[crate::combo::SurfEdit]) -> Value {
     Value::Array(
         edits
             .iter()
-            .map(|e| match e.field.strip_prefix(CB_FIELD) {
-                Some(k) => {
-                    json!({ "surface": e.surface, "coordbrk": true, "fields": { k: e.value } })
+            .filter_map(|e| {
+                let (cb, k) = match e.field.strip_prefix(CB_FIELD) {
+                    Some(k) => (true, k),
+                    None => (false, e.field.as_str()),
+                };
+                let one: serde_json::Map<String, Value> =
+                    [(k.to_string(), e.value.clone())].into_iter().collect();
+                let set =
+                    lensbench_project::surface_edit::fields_to_set(&one, cb, 1.0, 1.0).ok()?;
+                if set.is_empty() {
+                    return None;
                 }
-                None => json!({ "surface": e.surface, "fields": { e.field.clone(): e.value } }),
+                Some(if cb {
+                    json!({ "coordinate_break": e.surface, "set": set })
+                } else {
+                    json!({ "surface": e.surface, "set": set })
+                })
             })
             .collect(),
     )

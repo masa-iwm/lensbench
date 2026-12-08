@@ -330,6 +330,7 @@ impl Core {
                 cb: r.is_cb(),
                 stop: r.stop,
                 t: r.t,
+                mirror: r.material.eq_ignore_ascii_case("MIRROR"),
             })
             .collect();
         FaceMap::with_spans(

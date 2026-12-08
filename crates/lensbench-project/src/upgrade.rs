@@ -76,7 +76,23 @@ pub fn upgrade(v: &mut Value) -> Result<bool, String> {
     Ok(true)
 }
 
-/// 木をたどって、面の並び（`surfaces`）の面と鏡の行を書き直す
+/// 版 1 の面の上書き `{"surface", "coordbrk", "fields"}`（系の面の値の名前）を `{"surface" か "coordinate_break",
+/// "set"}`（面の鍵）に。版 1 の値は系の符号なので、鏡の後のブロックの曲率・厚さ・非球面の上書きは符号が逆になる
+/// （変換では展開しないので直さない。CHANGELOG に書く）
+fn edit_v1(e: &Value) -> Result<Value, String> {
+    let i = e["surface"].as_u64().ok_or("surface_edits: no surface")?;
+    let cb = e["coordbrk"] == true;
+    let fields = e["fields"].as_object().cloned().unwrap_or_default();
+    let set = crate::surface_edit::fields_to_set(&fields, cb, 1.0, 1.0)
+        .map_err(|x| format!("surface_edits: {x}"))?;
+    Ok(if cb {
+        json!({ "coordinate_break": i, "set": set })
+    } else {
+        json!({ "surface": i, "set": set })
+    })
+}
+
+/// 木をたどって、面の並び（`surfaces`）の面と鏡の行、面の上書きを書き直す
 fn walk(v: &mut Value) -> Result<(), String> {
     match v {
         Value::Object(o) => {
@@ -85,13 +101,18 @@ fn walk(v: &mut Value) -> Result<(), String> {
                     surface_v1(q)?;
                 }
             }
+            if let Some(Value::Array(es)) = o.get_mut("surface_edits") {
+                for e in es.iter_mut() {
+                    *e = edit_v1(e)?;
+                }
+            }
             if o.get("type").and_then(Value::as_str) == Some("mirror") {
                 if let Some(r) = o.get_mut("row") {
                     *r = old_row(r)?;
                 }
             }
             for (k, x) in o.iter_mut() {
-                if k != "surfaces" && k != "row" {
+                if k != "surfaces" && k != "row" && k != "surface_edits" {
                     walk(x)?;
                 }
             }

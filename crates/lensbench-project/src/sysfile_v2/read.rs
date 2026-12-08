@@ -143,7 +143,7 @@ pub(crate) fn system(
     s.build().map_err(|e| e.to_string())
 }
 
-fn core_tilt(t: &Tilt) -> cs::Tilt {
+pub(crate) fn core_tilt(t: &Tilt) -> cs::Tilt {
     cs::Tilt {
         d: [
             t.decenter[0],

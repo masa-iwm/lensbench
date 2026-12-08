@@ -390,13 +390,6 @@ fn apply_cb_edit(
         )
         .into());
     }
-    let (named, data): (Map<String, Value>, Map<String, Value>) = e
-        .fields
-        .clone()
-        .into_iter()
-        .partition(|(k, _)| lensbench_core::edit::SURF_FIELDS.contains(&k.as_str()));
-    let f =
-        edit_ops::surf_fields(&Value::Object(named)).map_err(|x| format!("surface_edits: {x}"))?;
     for v in cbs {
         let j = *v.get(e.surface).ok_or_else(|| {
             err(
@@ -404,6 +397,9 @@ fn apply_cb_edit(
                     .into(),
             )
         })?;
+        let (named, data) = edit_fields(s, e, j).map_err(err)?;
+        let f = edit_ops::surf_fields(&Value::Object(named))
+            .map_err(|x| format!("surface_edits: {x}"))?;
         if !f.is_empty() {
             s.set_surface_fields(j, &f).map_err(err)?;
         }
@@ -412,6 +408,57 @@ fn apply_cb_edit(
         }
     }
     Ok(())
+}
+
+/// 面に当てる値（系の面の値の名前と値、面のデータの項目）
+type EditValues = (
+    Vec<(String, lensbench_core::edit::SurfValue)>,
+    Map<String, Value>,
+);
+
+/// 面の上書き e を系の面 j に当てる値に: 系の面の値の名前（SURF_FIELDS）と、それ以外の面のデータの項目
+/// （set_surface_data）。値はブロックを光が進む向きの符号なので、j の前の鏡の数で曲率・厚さの符号を直す
+fn edit_fields(
+    s: &System,
+    e: &SurfaceEdit,
+    j: usize,
+) -> lensbench_core::Result<(Map<String, Value>, Map<String, Value>)> {
+    let (sc, st) = crate::surface_edit::signs_at(s, j);
+    let mut all = crate::surface_edit::set_to_fields(&e.set, e.coordbrk, sc, st)?;
+    let ap = all.remove("aperture");
+    // 標準面に非球面の係数を書くと偶数次非球面（面の書き方と同じ）
+    let asph = all
+        .get("asph")
+        .and_then(Value::as_array)
+        .is_some_and(|a| a.iter().any(|x| x.as_f64() != Some(0.0)));
+    // paraxial の焦点距離・jones の行列はその種類の面に（種類が違えば種類も変える）
+    use lensbench_core::surface::SurfType as T;
+    let typ = s.surfaces[j].typ();
+    let implied = if asph && typ == T::Standard {
+        Some("EVENASPH")
+    } else if all.contains_key("focal") && typ != T::Paraxial {
+        Some("PARAXIAL")
+    } else if all.contains_key("jones") && typ != T::Jones {
+        Some("JONESMAT")
+    } else {
+        None
+    };
+    if let Some(t) = implied {
+        all.entry("type").or_insert_with(|| Value::from(t));
+    }
+    let (named, mut data): (Map<String, Value>, Map<String, Value>) = all
+        .into_iter()
+        .partition(|(k, _)| lensbench_core::edit::SURF_FIELDS.contains(&k.as_str()));
+    // 開口はプロジェクトの面の `aperture` と同じ形（面のデータの `ap` にする）
+    if let Some(a) = ap {
+        let a: Option<crate::SurfAperture> =
+            serde_json::from_value(a).map_err(|x| format!("aperture: {x}"))?;
+        let semi = named.get("semi").and_then(Value::as_f64).unwrap_or(0.0);
+        let ap = serde_json::to_value(crate::expand::surf_ap(a, semi))
+            .map_err(|x| format!("aperture: {x}"))?;
+        data.insert("ap".into(), ap);
+    }
+    Ok((named, data))
 }
 
 /// 面の値の上書き 1 つ（n はブロックの面の数）
@@ -441,35 +488,16 @@ fn apply_surface_edit(
             )
             .into());
         }
-        // 面の値の名前（SURF_FIELDS）と、それ以外の面のデータの項目（set_surface_data）
-        let (named, mut data): (Map<String, Value>, Map<String, Value>) = e
-            .fields
-            .clone()
-            .into_iter()
-            .partition(|(k, _)| lensbench_core::edit::SURF_FIELDS.contains(&k.as_str()));
-        // 開口はプロジェクトの面の `aperture` と同じ形でも書ける（面のデータの `ap` にする）
-        if let Some(a) = data.remove("aperture") {
-            if data.contains_key("ap") {
-                return Err(err("write aperture or ap, not both".into()));
-            }
-            let a: crate::SurfAperture =
-                serde_json::from_value(a).map_err(|x| err(format!("aperture: {x}").into()))?;
-            let semi = e.fields.get("semi").and_then(Value::as_f64).unwrap_or(0.0);
-            let ap = serde_json::to_value(crate::expand::surf_ap(Some(a), semi))
-                .map_err(|x| err(format!("aperture: {x}").into()))?;
-            data.insert("ap".into(), ap);
-        }
-        let has_data = !data.is_empty();
         // 折り返した面の厚さ・媒質は往路の面とは別の面（鏡の後ろの厚さ・反射の向こう側の媒質）に入るので、
         // 光束の turn で折り返す玉の厚さ・材料は変えない（形・膜などは通った面に当てる）
-        let gap_keys = ["t", "material", "mat", "dn", "disp"];
-        if turned && (e.fields.keys().any(|k| gap_keys.contains(&k.as_str()))) {
+        let gap_keys = ["t", "medium", "dn", "disp"];
+        if turned && (e.set.keys().any(|k| gap_keys.contains(&k.as_str()))) {
             return Err(err(
                 "the thickness and material of a lens turned in by a beam turn can't be changed (change the lens itself)".into(),
             ));
         }
-        let f = edit_ops::surf_fields(&Value::Object(named))
-            .map_err(|x| format!("surface_edits: {x}"))?;
+        // 復路に当てる値（往路の最初の面の符号）
+        let mut first: Option<EditValues> = None;
         for v in fwd {
             let j = match v.get(i) {
                 Some(Some(j)) => *j,
@@ -482,13 +510,21 @@ fn apply_surface_edit(
                     ))
                 }
             };
+            let (named, data) = edit_fields(s, e, j).map_err(err)?;
+            let f = edit_ops::surf_fields(&Value::Object(named))
+                .map_err(|x| format!("surface_edits: {x}"))?;
             if !f.is_empty() {
                 s.set_surface_fields(j, &f).map_err(err)?;
             }
-            if has_data {
+            if !data.is_empty() {
                 edit_ops::set_surface_data(s, j, &data).map_err(err)?;
             }
+            first.get_or_insert((f, data));
         }
+        let Some((f, data)) = first else {
+            return Ok(());
+        };
+        let has_data = !data.is_empty();
         if has_data && !back.is_empty() {
             if ["t", "mat", "dn", "disp"]
                 .iter()

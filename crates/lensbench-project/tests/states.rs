@@ -999,7 +999,7 @@ fn state_pickups_take_surface_values_from_the_contents() {
         r#""states": [
         {{"name": "fp", "picks": [{{"to": {{"block": "L2", "surface": 0, "field": "c"}}, "scale": 1.1}}]}},
         {{"name": "fp2", "picks": [{{"to": {{"block": "L2", "surface": 0, "field": "c"}}, "from": "fp"}}]}},
-        {{"name": "hand", "set": {{"L2": {{"surface_edits": [{{"surface": 0, "fields": {{"c": {c:e}}}}}]}}}}}}
+        {{"name": "hand", "set": {{"L2": {{"surface_edits": [{{"surface": 0, "set": {{"c": {c:e}}}}}]}}}}}}
       ]"#
     );
     let p = parse(&format!("\"blocks\": {blocks}, {states}"));

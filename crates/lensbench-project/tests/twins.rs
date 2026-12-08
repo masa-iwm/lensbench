@@ -252,7 +252,7 @@ fn a_parameter_of_a_face_moves_every_pass_of_it() {
             0,
             "c",
             1.0 / 35.0,
-            r#"{"r": 35}"#,
+            r#"{"radius": 35}"#,
             F0,
             r#"{ "radius": 35, "t": 4, "medium": "N-BK7", "semi": 8 }"#,
         ),
@@ -260,7 +260,7 @@ fn a_parameter_of_a_face_moves_every_pass_of_it() {
             1,
             "c",
             -1.0 / 50.0,
-            r#"{"r": -50}"#,
+            r#"{"radius": -50}"#,
             F1,
             r#"{"radius": -50, "semi": 8}"#,
         ),
@@ -276,7 +276,7 @@ fn a_parameter_of_a_face_moves_every_pass_of_it() {
             1,
             "k",
             -0.5,
-            r#"{"k": -0.5}"#,
+            r#"{"conic": -0.5}"#,
             F1,
             r#"{"radius": -60, "conic": -0.5, "semi": 8}"#,
         ),
@@ -288,27 +288,29 @@ fn a_parameter_of_a_face_moves_every_pass_of_it() {
             let what = format!("{}: face {k} {kind}", c.name);
             let j = first(&x, k);
             // 鏡の後（BS の反射の腕）の厚さは符号が逆
-            let v = if kind == "t" {
-                v * x.system.surfaces[j].t.signum()
-            } else {
-                v
+            // 上書きの値はブロックを光が進む向きの符号（鏡の後は曲率・厚さの符号が逆）
+            let (sc, st) = lensbench_project::surface_edit::signs_at(&x.system, j);
+            let v = match kind {
+                "t" => v * st,
+                "c" => v * sc,
+                _ => v,
             };
             let by_param = x
                 .system
                 .with_params(&[(Param::new(j, Kind::parse(kind).unwrap()), v)])
                 .unwrap_or_else(|e| panic!("{what}: {e}"));
             // 面の上書きは往復のどのたどりにも当たる。上書きできない（折り返す玉の厚さ・偏心した玉で折り返す）ときは玉を書き換える
-            let by_block =
-                match try_build(c, &format!(r#"[{{"surface": {k}, "fields": {fields}}}]"#)) {
-                    Ok(y) => y.system,
-                    Err(e)
-                        if e.contains("turned in by a beam turn")
-                            || e.contains("on the return path") =>
-                    {
-                        rebuilt(c, face, to)
-                    }
-                    Err(e) => panic!("{what}: {e}"),
-                };
+            let by_block = match try_build(c, &format!(r#"[{{"surface": {k}, "set": {fields}}}]"#))
+            {
+                Ok(y) => y.system,
+                Err(e)
+                    if e.contains("turned in by a beam turn")
+                        || e.contains("on the return path") =>
+                {
+                    rebuilt(c, face, to)
+                }
+                Err(e) => panic!("{what}: {e}"),
+            };
             same_rays(&what, &by_param, &by_block);
         }
     }
@@ -319,7 +321,7 @@ fn a_parameter_of_a_face_moves_every_pass_of_it() {
         .system
         .with_params(&[(Param::new(first(&x, 0), Kind::Dn), 0.01)])
         .unwrap();
-    let by_block = build(c, r#"[{"surface": 0, "fields": {"dn": 0.01}}]"#).system;
+    let by_block = build(c, r#"[{"surface": 0, "set": {"dn": 0.01}}]"#).system;
     same_rays("dn", &by_param, &by_block);
 }
 

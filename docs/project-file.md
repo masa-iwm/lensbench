@@ -63,7 +63,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 状態のピックアップ（`picks`、OpticStudio の構成のピックアップ）: 状態の行 `to` の値を、状態 `from`（省略は基本）の行 `src`
   （省略は `to`）の値 × `scale`（既定 1）＋ `offset`（既定 0）にする。数でない値は写すだけ。行はブロックの項目
   `{"block": id, "item": 名前}`（`set` と同じ名前）、系の値 `{"system": 名前}`（`project` と同じ名前）、ブロックの面の欄
-  `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号・欄の名前、並びの値は `"index"` で何番目か）。
+  `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号、欄は serve の `set_surface` の名前（展開したシステムの符号）、並びの値は `"index"` で何番目か）。
   `set`・`project` の後に当て、面の欄は中身（カタログ・.zmx）の値から求める。元の状態のピックアップもたどり、輪は誤り。
   GUI の多重構成の表のピックアップもここに保存する（絞りの面・コメント行・群の移動など、ここに書けない行は `gui.view.mc_picks`）
 - 自動の半径: 面の `semi` を `"auto"` にすると、半径を光線から求める（OpticStudio の Automatic と同じ決め方: 全視野・全波長の
@@ -74,11 +74,16 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   なり、縁の外を通る光線はけられる（玉の外の光線は玉を通らない。.zmx の読込・OpticStudio の読込と同じ規則なので、.zmx に書いて
   読み直しても同じ光線がけられる）。半直径を `"auto"` にした面、書いていない面（0）、絞りの大きさで決める系（`float`）の絞りには付けない
 - 面の値の上書き（ブロックの `surface_edits`）: 玉・絞り・ミラー・面の並び・zmx・user・群のブロックと、zmx のインポートの群
-  （`groups` の項目）に `"surface_edits": [{"surface": 1, "fields": {"r": -40, "semi": 8}}]` のように書き、そのブロックの
+  （`groups` の項目）に `"surface_edits": [{"surface": 1, "set": {"radius": -40, "semi": 8}}]` のように書き、そのブロックの
   面の値を展開の最後に変える。`surface` はそのブロックの面のうち座標ブレークを除いて数えた番号（0 始まり。偏心・傾きを付け外ししても
-  変わらない）、`fields` は serve の `edit` の `set_surface` と同じ名前と、展開したシステムの値（ミラーの後は厚み・曲率の符号が逆）。
-  `"coordbrk": true` を付けると `surface` はブロックの面の座標ブレークだけを数えた番号（ブロックの偏心・傾きの入口・戻りの座標ブレークは数えない）になり、座標ブレークの値（`cb`・`cb_order`・`ignore`・
-  `aperture` など）を変える（往復するブロックでは使えない）。
+  変わらない）、`set` は面の書式（`surfaces` の項目）と同じキーで、書いたキーだけを変える: `radius`・`c`（どちらか一方）・`conic`・`asph`・
+  `toroid`・`medium`・`coating`・`semi`（数か `"auto"`）・`mech`・`chip`・`ignore`・`comment`・`t`・`dn`・`disp`・`aperture`・`before`・`after`・`action`。
+  面の種類は `shape`（形の種類の名前）、偶数次非球面にするのは空の `asph`（`[]`。係数を消すのは `null`）、paraxial・jones にするのは値の無い `action`（`{"paraxial": {}}`）で変える。
+  値はブロックの光の向きの符号（ブロックの中身の面と同じ）で書き、展開がミラーの後の面では符号を変えて当てる（ブロックをミラーの後に
+  動かしても書き直さなくてよい）。`null` は既定に戻す（`radius`・`c` は平面、`medium` は空気、`semi` は自動）。
+  `{"coordinate_break": i, "set": {…}}` はブロックの面の座標ブレークだけを数えた番号 i（ブロックの偏心・傾きの入口・戻りの座標ブレークは数えない）の
+  座標ブレークを変え、`set` は `coordinate_break`（`decenter`・`tilt`・`order`）・`t`・`semi`・`aperture`・`ignore`・`comment`（往復するブロックでは使えない）。
+  状態の `set` の `surface_edits` は基本の上書きに足し、同じ面の同じキーは状態の値が勝つ。
   ミラーの `back` で往復するブロックでは、番号は往路の面で数え、復路の同じ面にも当てる（逆の順にたどるので、厚み・材料は 1 つずれた面に、
   厚みは符号を逆に）。往路の最後の面の厚み・材料はブロックの外（後の空気のブロック）なので変えられない。
   展開した系では、鏡の `back`・光束の `turn` で同じ面を 2 回以上通るとき、2 回目からの面は最初に通った面のピックアップになる（曲率・
@@ -90,8 +95,6 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   ピックアップ（符号と差を合わせる）、`id.semi` は絞りの面で、復路の絞りの面もピックアップになる。鏡のブロックは鏡の面の形を
   `id.c`・`id.r`・`id.k` で引ける。id のあるブロックの剛体の動き（`id.dx`・`id.dy`・`id.tx`・`id.ty` など）は玉・群のパラメータ
   （鏡は頂点のまわりに鏡の面だけが動く）
-  `fields` の名前が面の値の名前に無ければ、serve の `set_surface_data` と同じ面のデータの項目（`ap`・`before`・`zern` など）として当てる。
-  開口はプロジェクトの面と同じ形の `aperture` でも書ける（`ap` と一緒には書けない）。
   カタログの玉は型番のまま上書きを持てる。id の無いブロックにも書ける。GUI の面の表で組合せの玉の面を変えると、これで保存される
 - 面の絞り・ソルブ・ピックアップ（ブロックの `surface_ops`）: serve の `edit` の `set_stop`・`add_solve`・`add_macro_solve`・`add_pickup`・`remove_solve`・
   `remove_macro_solve`・`remove_pickup` と同じ形で、当てる面（`surface`・`dst`）はそのブロックの面の番号（`surface_edits` と同じ数え方。往復するブロックは

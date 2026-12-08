@@ -717,7 +717,7 @@ fn split_coating_reflection_matches_opticstudio() {
 fn faces_of_blocks_in_arms() {
     let lens = r#"{"type": "lens", "source": {"surfaces": [
         { "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }, {"radius": -60, "semi": 8}]},
-        "surface_edits": [{"surface": 1, "fields": {"semi": 3.5}}],
+        "surface_edits": [{"surface": 1, "set": {"semi": 3.5}}],
         "surface_ops": [{"op": "add_solve", "surface": 1, "kind": "marginal_height", "value": 0}]}"#;
     let blocks = format!(
         r#"[{{"type": "stop", "semi": 3}}, {{"type": "air", "t": 10}},

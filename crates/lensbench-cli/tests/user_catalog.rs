@@ -32,7 +32,7 @@ fn save_list_rename_delete() {
                 {"type": "air", "t": 3},
                 {"type": "lens", "id": "L2", "source": {"surfaces": [
                     { "radius": -40, "t": 2, "medium": "F2", "semi": 8 }, {"radius": 200, "semi": 8}]},
-                 "surface_edits": [{"surface": 0, "fields": {"r": -45.0}}]},
+                 "surface_edits": [{"surface": 0, "set": {"radius": -45.0}}]},
                 {"type": "air", "t": 50}]
         })
         .to_string(),

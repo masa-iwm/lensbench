@@ -330,12 +330,12 @@ mod tests {
             .iter()
             .position(|p| p.kind == ElemKind::Mirror)
             .unwrap();
-        // 鏡の後の空気は光の進む向きで正、鏡の後の玉の面の値は系の値（符号は系のまま）
+        // 鏡の後の空気と、鏡の後の玉の面の上書きは光の進む向きの符号（系の値は符号が逆）
         assert_eq!(c.picks[m].state_air.get(n), Some(&15.0));
         let l = &c.picks[m + 1];
         assert_eq!(l.kind, ElemKind::Lens);
         assert_eq!(l.state_air.get(n), Some(&35.0));
-        assert_eq!(l.state_edit(n, 0, "r"), Some(&json!(-40.0)));
+        assert_eq!(l.state_edit(n, 0, "r"), Some(&json!(40.0)));
     }
 
     /// 座標ブレークの値のピックアップ（P0 の傾けて戻す座標ブレーク）は、座標ブレークの番号で指す操作にして要素に分ける

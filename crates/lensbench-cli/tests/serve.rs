@@ -1780,7 +1780,7 @@ fn write_back_set_param_of_aspheric() {
     assert_eq!(b["id"], "A", "{r}");
     let e = &b["faces"]["surface_edits"][0];
     assert_eq!(e["surface"], 0, "{r}");
-    let fields = e["fields"].as_object().unwrap();
+    let fields = e["set"].as_object().unwrap();
     assert_eq!(fields.len(), 1, "{r}");
     assert!(
         fields.values().next().unwrap().to_string().contains("3e-9"),

@@ -593,13 +593,13 @@ fn state_surface_edits_round_trip() {
     let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
         "blocks": [{ "type": "stop", "semi": 3 }, { "type": "air", "t": 5 },
           { "type": "lens", "id": "L", "source": { "surfaces": [{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }, { "radius": -60, "semi": 8 }] },
-            "surface_edits": [{ "surface": 1, "fields": { "k": -0.5 } }] },
+            "surface_edits": [{ "surface": 1, "set": { "conic": -0.5 } }] },
           { "type": "air", "t": 30 }],
         "states": [
           { "name": "A", "set": { "L": { "surface_edits": [
-              { "surface": 1, "fields": { "k": -0.5 } },
-              { "surface": 0, "fields": { "r": 50.0 } },
-              { "surface": 0, "fields": { "material": "F2" } }] } } },
+              { "surface": 1, "set": { "conic": -0.5 } },
+              { "surface": 0, "set": { "radius": 50.0 } },
+              { "surface": 0, "set": { "medium": "F2" } }] } } },
           { "name": "B" }] });
     let c = Combo::from_project(&v, &root()).unwrap();
     let p = &c.picks[0];
@@ -657,8 +657,8 @@ fn state_coordbrk_edits_round_trip() {
           { "type": "air", "t": 30 }],
         "states": [
           { "name": "A", "set": { "S": { "surface_edits": [
-              { "surface": 0, "coordbrk": true, "fields": { "ignore": true } },
-              { "surface": 0, "coordbrk": true, "fields": { "cb": [0.5, 0, 0, 0, 0] } }] } } },
+              { "coordinate_break": 0, "set": { "ignore": true } },
+              { "coordinate_break": 0, "set": { "coordinate_break": {"decenter": [0.5, 0], "tilt": [0, 0, 0]} } }] } } },
           { "name": "B" }] });
     let c = Combo::from_project(&v, &root()).unwrap();
     let p = &c.picks[0];
@@ -667,7 +667,7 @@ fn state_coordbrk_edits_round_trip() {
     let es = &back["states"][0]["set"]["S"]["surface_edits"];
     assert!(
         es.as_array()
-            .is_some_and(|a| a.len() == 2 && a.iter().all(|e| e["coordbrk"] == true)),
+            .is_some_and(|a| a.len() == 2 && a.iter().all(|e| e.get("coordinate_break").is_some())),
         "{back}"
     );
     let c2 = Combo::from_project(&back, &root()).unwrap();
@@ -968,13 +968,13 @@ fn a_port_keeps_its_first_air() {
 /// 状態に書いたものも開ける
 #[test]
 fn a_held_block_keeps_its_state_values() {
-    let ap = json!({ "ap": { "Circular": { "min": 0.0, "max": 2.0, "dx": 0.0, "dy": 0.0 } } });
+    let ap = json!({ "aperture": { "type": "circular", "max": 2.0 } });
     let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 3 },
         "fields": { "points": [[0, 0]] }, "blocks": [
-        { "type": "stop", "id": "S", "semi": 2, "surface_edits": [{ "surface": 0, "fields": ap }] },
+        { "type": "stop", "id": "S", "semi": 2, "surface_edits": [{ "surface": 0, "set": ap }] },
         { "type": "air", "t": 10 }],
         "states": [
-          { "name": "A", "set": { "S": { "semi": 1.5, "surface_edits": [{ "surface": 0, "fields": ap }] } } },
+          { "name": "A", "set": { "S": { "semi": 1.5, "surface_edits": [{ "surface": 0, "set": ap }] } } },
           { "name": "B", "set": { "S": { "semi": 1.0 } } }] });
     let c = Combo::from_project(&v, Path::new("/")).unwrap();
     let p = &c.picks[0];

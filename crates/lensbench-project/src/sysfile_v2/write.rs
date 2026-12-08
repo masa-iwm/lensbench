@@ -93,7 +93,7 @@ fn fields(s: &System) -> Fields {
     }
 }
 
-fn tilt(t: &cs::Tilt) -> Tilt {
+pub(crate) fn tilt(t: &cs::Tilt) -> Tilt {
     Tilt {
         decenter: [t.d[0], t.d[1]],
         tilt: [t.d[2], t.d[3], t.d[4]],

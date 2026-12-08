@@ -148,8 +148,8 @@ fn surface_edits_follow_the_element() {
     assert_eq!(
         edits_of(&v, "L2"),
         json!([
-            {"surface": 1, "fields": {"r": -30.0}},
-            {"surface": 0, "fields": {"semi": 8.0}},
+            {"surface": 1, "set": {"radius": -30.0}},
+            {"surface": 0, "set": {"semi": 8.0}},
         ])
     );
     assert_eq!(edits_of(&v, "L1"), Value::Null);
@@ -991,8 +991,8 @@ fn state_coordbrk_rows() {
           { "type": "air", "t": 30 }],
         "states": [
           { "name": "A", "set": { "S": { "surface_edits": [
-              { "surface": 0, "coordbrk": true, "fields": { "ignore": true } },
-              { "surface": 0, "coordbrk": true, "fields": { "cb": [0.5, 0, 0, 0, 0] } }] } } },
+              { "coordinate_break": 0, "set": { "ignore": true } },
+              { "coordinate_break": 0, "set": { "coordinate_break": {"decenter": [0.5, 0], "tilt": [0, 0, 0]} } }] } } },
           { "name": "B" }] });
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let c = Combo::from_project(&v, &root).unwrap();
