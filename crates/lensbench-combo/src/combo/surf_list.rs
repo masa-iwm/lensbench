@@ -1,7 +1,8 @@
 //! 面の並びの要素（[`ElemKind::Surfaces`]）: surfaces のブロックをそのまま持つ（文書モデル 3 段目）。面の表の行は
 //! ブロックの面から読み、変えたら面に書き戻す（ブロックのほかの項目は残す）
 
-use serde_json::{json, Value};
+use lensbench_project::Block;
+use serde_json::Value;
 
 use super::{ElemKind, Pick, SurfRow};
 
@@ -11,25 +12,41 @@ impl Pick {
         if self.kind != ElemKind::Surfaces {
             return Vec::new();
         }
-        self.extra["surfaces"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(crate::combo_from::row)
-            .collect()
+        match &self.block {
+            Block::Surfaces { surfaces, .. } => surfaces
+                .iter()
+                .map(|q| crate::combo_from::row(&serde_json::to_value(q).unwrap_or_default()))
+                .collect(),
+            _ => Vec::new(),
+        }
     }
 
     /// 面の並びの行の数
     pub fn surf_count(&self) -> usize {
-        self.extra["surfaces"].as_array().map_or(0, Vec::len)
+        match &self.block {
+            Block::Surfaces { surfaces, .. } => surfaces.len(),
+            _ => 0,
+        }
     }
 
     /// 面の並びの行をブロックの面に書く
     pub fn set_surf_rows(&mut self, rows: &[SurfRow]) {
-        if !self.extra.is_object() {
-            self.extra = json!({ "type": "surfaces" });
+        let Ok(ss) = serde_json::from_value::<Vec<lensbench_project::SurfSpec>>(Value::Array(
+            rows.iter().map(compact).collect(),
+        )) else {
+            return;
+        };
+        match &mut self.block {
+            Block::Surfaces { surfaces, .. } => *surfaces = ss,
+            b => {
+                *b = Block::Surfaces {
+                    id: String::new(),
+                    surfaces: ss,
+                    place: Default::default(),
+                    faces: Default::default(),
+                }
+            }
         }
-        self.extra["surfaces"] = Value::Array(rows.iter().map(compact).collect());
     }
 }
 

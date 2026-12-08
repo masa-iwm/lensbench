@@ -1,8 +1,10 @@
 //! 鏡の要素（[`ElemKind::Mirror`]）: 鏡のブロックをそのまま持つ（文書モデル 3 段目）。欄（半径・円錐係数・傾き・
 //! 半直径・膜・往路を戻る）はブロックの項目を読み書きし、開口・行などの欄の無い項目は残す
 
-use serde_json::{json, Value};
+use lensbench_project::Block;
+use serde_json::json;
 
+use super::raw::read_block;
 use super::{ElemKind, Pick};
 
 /// 鏡の欄の値（[`Pick::mirror`]。ブロックの項目から読む）
@@ -18,69 +20,82 @@ pub struct MirrorData {
 
 impl Pick {
     /// 行で書いた鏡（Zernike・Grid Sag など、.zmx を分けた鏡）の行。欄（半径・半直径・膜）は使わない
-    pub fn mirror_row(&self) -> Option<&Value> {
-        self.extra.get("row").filter(|r| !r.is_null())
+    pub fn mirror_row(&self) -> Option<&lensbench_project::sysfile_v2::Row> {
+        match &self.block {
+            Block::Mirror { row: Some(r), .. } => Some(r),
+            _ => None,
+        }
     }
 
     /// 鏡の半径・円錐係数・往路を戻るか（鏡でなければ既定）
     pub fn mirror(&self) -> MirrorData {
-        if self.kind != ElemKind::Mirror {
-            return MirrorData::default();
-        }
-        MirrorData {
-            radius: self.num("radius"),
-            conic: self.num("conic"),
-            back: self.extra["back"] == true,
+        match &self.block {
+            Block::Mirror {
+                radius,
+                conic,
+                back,
+                ..
+            } if self.kind == ElemKind::Mirror => MirrorData {
+                radius: radius.unwrap_or(0.0),
+                conic: *conic,
+                back: *back,
+            },
+            _ => MirrorData::default(),
         }
     }
 
-    /// 鏡の半径・円錐係数・往路を戻るかを書く（既定の値の項目は書かない）
+    /// 鏡の半径・円錐係数・往路を戻るかを書く
     pub fn set_mirror(&mut self, m: MirrorData) {
-        self.mirror_field("radius", (m.radius != 0.0).then(|| json!(m.radius)));
-        self.mirror_field("conic", (m.conic != 0.0).then(|| json!(m.conic)));
-        self.mirror_field("back", m.back.then(|| json!(true)));
+        if let Block::Mirror {
+            radius,
+            conic,
+            back,
+            ..
+        } = &mut self.block
+        {
+            *radius = (m.radius != 0.0).then_some(m.radius);
+            *conic = m.conic;
+            *back = m.back;
+        }
     }
 
     /// 鏡の傾き x・y [deg]
     pub fn mirror_tilt(&self) -> [f64; 2] {
-        let t = &self.extra["tilt"];
-        [0, 1].map(|i| t[i].as_f64().unwrap_or(0.0))
+        match &self.block {
+            Block::Mirror { tilt, .. } => *tilt,
+            _ => [0.0; 2],
+        }
     }
 
     pub fn set_mirror_tilt(&mut self, t: [f64; 2]) {
-        self.mirror_field("tilt", (t != [0.0; 2]).then(|| json!(t)));
+        if let Block::Mirror { tilt, .. } = &mut self.block {
+            *tilt = t;
+        }
     }
 
     /// 鏡の膜（行で書いた鏡は行の中なので空）
     pub fn mirror_coat(&self) -> &str {
-        self.extra["coat"].as_str().unwrap_or("")
+        match &self.block {
+            Block::Mirror { coat, .. } => coat,
+            _ => "",
+        }
     }
 
     pub fn set_mirror_coat(&mut self, c: &str) {
-        let c = c.trim();
-        self.mirror_field("coat", (!c.is_empty()).then(|| json!(c)));
+        if let Block::Mirror { coat, .. } = &mut self.block {
+            *coat = c.trim().to_string();
+        }
     }
 
     /// 鏡の半直径（行で書いた鏡は行の semi）
     pub fn mirror_semi(&self) -> f64 {
-        match self.mirror_row() {
-            Some(r) => r["semi"].as_f64().unwrap_or(0.0),
-            None => self.num("semi"),
-        }
-    }
-
-    fn mirror_field(&mut self, k: &str, v: Option<Value>) {
-        if !self.extra.is_object() {
-            self.extra = json!({ "type": "mirror" });
-        }
-        let o = self.extra.as_object_mut().expect("object");
-        match v {
-            Some(v) => {
-                o.insert(k.into(), v);
-            }
-            None => {
-                o.remove(k);
-            }
+        match &self.block {
+            Block::Mirror { row: Some(r), .. } => match r.semi {
+                Some(lensbench_project::sysfile_v2::Semi::Value(v)) => v,
+                _ => 0.0,
+            },
+            Block::Mirror { semi, .. } => *semi,
+            _ => 0.0,
         }
     }
 }
@@ -88,5 +103,6 @@ impl Pick {
 /// 新しい鏡の要素（平面、45° 折り曲げ、半直径 12.7 mm）
 pub(super) fn new_mirror(p: &mut Pick) {
     debug_assert_eq!(p.kind, ElemKind::Mirror);
-    p.extra = json!({ "type": "mirror", "tilt": [45.0, 0.0], "semi": 12.7 });
+    p.block = read_block(&json!({ "type": "mirror", "tilt": [45.0, 0.0], "semi": 12.7 }))
+        .expect("mirror block");
 }

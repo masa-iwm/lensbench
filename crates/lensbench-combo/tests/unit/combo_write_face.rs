@@ -182,8 +182,10 @@ fn same_system_as_override() {
 #[test]
 fn row_mirror_takes_overrides() {
     let mut m = Pick::new(ElemKind::Mirror);
-    m.extra = json!({ "type": "mirror", "row": { "semi": 6, "action": "reflect",
-        "shape": { "irregular": { "c": 0.01, "zs": 0.001 } } } });
+    m.block =
+        lensbench_combo::combo::raw::read_block(&json!({ "type": "mirror", "row": { "semi": 6,
+        "action": "reflect", "shape": { "irregular": { "c": 0.01, "zs": 0.001 } } } }))
+        .unwrap();
     for (key, v) in [("r", json!(80.0)), ("k", json!(-0.5)), ("semi", json!(7.0))] {
         let mut a = m.clone();
         a.write_face(0, key, v.clone());
@@ -432,7 +434,7 @@ fn semi_auto_goes_into_the_row() {
     let mut row = SurfRow::default();
     row.more.insert(
         "row".into(),
-        json!({ "shape": "zernike_fringe", "radius": 50.0 }),
+        json!({ "shape": { "irregular": { "c": 0.02, "zs": 0.001 } } }),
     );
     z.set_surf_rows(&[row]);
     z.write_face(0, "semi", json!(4.0));

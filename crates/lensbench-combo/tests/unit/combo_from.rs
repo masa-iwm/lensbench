@@ -117,7 +117,7 @@ fn refuses_what_it_cannot_write() {
         (c.picks[0].kind, c.picks[0].id.as_str()),
         (ElemKind::Raw, "G")
     );
-    assert_eq!(c.project()["blocks"][2]["decenter"], json!([1, 0]));
+    assert_eq!(c.project()["blocks"][2]["decenter"], json!([1.0, 0.0]));
     // 空気で終わる群も
     let tail = json!({ "type": "group", "id": "T", "blocks": [lens, air] });
     assert_eq!(
@@ -776,7 +776,7 @@ fn the_stop_element_holds_its_block() {
     let mut c = Combo::default();
     c.insert_plane(0);
     let mut st = lensbench_combo::combo::Pick::new(ElemKind::Stop);
-    st.set_num("semi", 4.5);
+    st.set_semi(4.5);
     c.picks.insert(0, st);
     let v = c.project();
     let b = v["blocks"]
@@ -789,7 +789,10 @@ fn the_stop_element_holds_its_block() {
     assert_eq!(b["semi"], json!(4.5), "{b}");
     let back = Combo::from_project(&v, Path::new("/")).unwrap();
     assert_eq!(back.picks[0].kind, ElemKind::Stop);
-    assert_eq!(back.picks[0].extra, json!({ "type": "stop", "semi": 4.5 }));
+    assert_eq!(
+        back.picks[0].raw_block(""),
+        json!({ "type": "stop", "semi": 4.5 })
+    );
     assert_eq!(back.project(), v);
 }
 
@@ -869,8 +872,8 @@ fn a_mirror_keeps_its_block() {
     let b = p.block("M");
     assert_eq!(
         b,
-        json!({ "type": "mirror", "id": "M", "tilt": [0.0, 3.0], "semi": 8, "back": true,
-            "aperture": { "type": "rect", "hx": 6, "hy": 4 } })
+        json!({ "type": "mirror", "id": "M", "tilt": [0.0, 3.0], "semi": 8.0, "back": true,
+            "aperture": { "type": "rect", "hx": 6.0, "hy": 4.0 } })
     );
     // 状態の傾きは id の値
     let out = c.project();
@@ -917,7 +920,7 @@ fn a_lens_and_a_plate_keep_their_blocks() {
     });
     assert_eq!(
         p.block("P")["source"]["surfaces"],
-        json!([{ "radius": null, "t": 5.0, "glass": "N-BK7", "semi": 6.0 }, { "radius": null, "semi": 6.0 }])
+        json!([{ "t": 5.0, "glass": "N-BK7", "semi": 6.0 }, { "semi": 6.0 }])
     );
     let out = c.project();
     let d = Combo::from_project(&out, Path::new("/")).unwrap();

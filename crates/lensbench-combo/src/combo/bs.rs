@@ -301,12 +301,37 @@ impl Bs {
 }
 
 impl Pick {
+    /// カタログの BS（中身 spec を写す。膜 coat が空でなければ分ける面の膜。硝材が無ければ既定の硝材）
+    pub fn catalog_splitter(vendor: &str, part: &str, spec: &Value, coat: &str) -> Pick {
+        let mut p = Pick::new(ElemKind::Splitter);
+        p.vendor = vendor.to_string();
+        p.part = part.to_string();
+        let glass = p.bs().glass;
+        let mut v = spec.clone();
+        v["type"] = json!("splitter");
+        if !coat.is_empty() {
+            v["coat"] = json!(coat);
+        }
+        let mut b = Bs::from_block(&v);
+        if b.glass.is_empty() {
+            b.glass = glass;
+        }
+        if let Some(m) = v.as_object_mut() {
+            b.write(m);
+        }
+        // 読めない中身は既定の BS のまま（展開でも読めない）
+        if let Ok(x) = super::raw::read_block(&v) {
+            p.block = x;
+        }
+        p
+    }
+
     /// BS の欄（BS でなければ既定）
     pub fn bs(&self) -> Bs {
         if self.kind != ElemKind::Splitter {
             return Bs::DEFAULT;
         }
-        Bs::from_block(&self.extra)
+        Bs::from_block(&serde_json::to_value(&self.block).unwrap_or_default())
     }
 
     /// BS の欄をブロックに書く（変わらなければ書かない。読んだブロックの形を残す）
@@ -314,11 +339,13 @@ impl Pick {
         if self.kind != ElemKind::Splitter || self.bs() == *b {
             return;
         }
-        if !self.extra.is_object() {
-            self.extra = json!({ "type": "splitter" });
-        }
-        if let Some(m) = self.extra.as_object_mut() {
+        let mut v = serde_json::to_value(&self.block).unwrap_or_else(|_| json!({}));
+        if let Some(m) = v.as_object_mut() {
+            m.insert("type".into(), json!("splitter"));
             b.write(m);
+        }
+        if let Ok(x) = super::raw::read_block(&v) {
+            self.block = x;
         }
     }
 

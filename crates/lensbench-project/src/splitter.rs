@@ -101,7 +101,7 @@ pub(crate) fn default_angle() -> [f64; 2] {
 }
 
 /// splitter ブロックの中身（[`Block::Splitter`]）
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 pub struct SplitterSpec {
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub form: SplitForm,

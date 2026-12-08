@@ -1,12 +1,13 @@
 //! 組合せの欄で書けないブロックをそのまま持つ要素（[`ElemKind::Raw`]）。開いたプロジェクトのブロックを失わない
-//! ために使う（文書モデル 1 段目）。中身は [`Pick::extra`]（id を除くブロックの JSON）
+//! ために使う（文書モデル 1 段目）。中身は [`Pick::block`]
 
+use lensbench_project::{Block, LensSource};
 use serde_json::{json, Value};
 
 use super::{ElemKind, Pick};
 use crate::i18n::trf;
 
-/// ブロックの JSON をそのまま [`Pick::extra`] に持つ種類（文書モデル 3 段目で移した種類。欄はブロックの項目を
+/// ブロックを [`Pick::block`] に持つ種類（文書モデル 3 段目で移した種類。欄はブロックの項目を
 /// 直接書き、組合せの欄から書き直さない）
 pub fn holds_block(kind: ElemKind) -> bool {
     matches!(
@@ -25,60 +26,71 @@ pub fn holds_block(kind: ElemKind) -> bool {
     )
 }
 
+/// 既定の要素（カタログの玉）の空のブロック
+pub fn empty_catalog() -> Block {
+    Block::Lens {
+        id: String::new(),
+        source: LensSource::Catalog {
+            vendor: String::new(),
+            part: String::new(),
+        },
+        reversed: false,
+        stop: false,
+        place: Default::default(),
+        faces: Default::default(),
+    }
+}
+
+/// ブロックの JSON（id を除く）を型で読む
+pub fn read_block(v: &Value) -> Result<Block, String> {
+    let mut v = v.clone();
+    if let Some(o) = v.as_object_mut() {
+        o.insert("id".into(), json!(""));
+    }
+    serde_json::from_value(v).map_err(|e| e.to_string())
+}
+
 impl Pick {
     /// ブロックの JSON をそのまま持つ要素
-    pub fn raw(block: &Value) -> Pick {
+    pub fn raw(block: &Value) -> Result<Pick, String> {
         Pick::held(ElemKind::Raw, block)
     }
 
-    /// 種類 kind の要素で、ブロックの JSON（id を除く）をそのまま持つもの
-    pub fn held(kind: ElemKind, block: &Value) -> Pick {
-        let mut extra = block.clone();
-        if let Some(o) = extra.as_object_mut() {
-            o.remove("id");
-            // ON/OFF・置き方・玉の反転・前面の絞りはブロックのまま（[`Pick::on`]・[`Pick::decenter`] など）
-            // .zmx の取り込みの群は要素の値（zmx().zgroups）
+    /// 種類 kind の要素で、ブロック（id を除く）を持つもの
+    pub fn held(kind: ElemKind, block: &Value) -> Result<Pick, String> {
+        let mut b = read_block(block)?;
+        // .zmx の取り込みの群は要素の値（zmx().zgroups）
+        if let Block::Zmx { groups, .. } = &mut b {
             if kind == ElemKind::ZmxRange {
-                o.remove("groups");
+                groups.clear();
             }
         }
-        let mut p = Pick {
-            extra,
+        Ok(Pick {
+            block: b,
             ..Pick::new(kind)
-        };
-        // 既定の値（on: true・off: "collapse"・0 の置き方）は書かない形に揃える（型で読み直した文書は既定も書く）
-        let (on, off, d, t) = (p.on(), p.off_air(), p.decenter(), p.tilt());
-        if kind.has_on() {
-            if let Some(o) = p.extra.as_object_mut() {
-                o.remove("on");
-                o.remove("off");
-            }
-        }
-        p.set_on(on);
-        p.set_off_air(off);
-        p.set_decenter(d);
-        p.set_tilt(t);
-        p
+        })
     }
 
-    /// 持っているブロックの数の項目（無ければ 0）
-    pub fn num(&self, k: &str) -> f64 {
-        self.extra[k].as_f64().unwrap_or(0.0)
+    /// 絞り・鏡のブロックの半直径（ほかの種類は 0）
+    pub fn semi(&self) -> f64 {
+        match &self.block {
+            Block::Stop { semi, .. } | Block::Mirror { semi, .. } => *semi,
+            _ => 0.0,
+        }
     }
 
-    /// 持っているブロックの数の項目を書く
-    pub fn set_num(&mut self, k: &str, v: f64) {
-        if !self.extra.is_object() {
-            self.extra = json!({});
+    /// 絞り・鏡のブロックの半直径を書く（ほかの種類は何もしない）
+    pub fn set_semi(&mut self, v: f64) {
+        if let Block::Stop { semi, .. } | Block::Mirror { semi, .. } = &mut self.block {
+            *semi = v;
         }
-        self.extra[k] = json!(v);
     }
 
     /// 図に描く半径（ブロックを持つ種類はブロックの semi）
     pub fn drawn_semi(&self) -> f64 {
         match self.kind {
             ElemKind::Aperture => self.ap_semi(),
-            ElemKind::Stop => self.num("semi"),
+            ElemKind::Stop => self.semi(),
             ElemKind::Mirror => self.mirror_semi(),
             ElemKind::Lens | ElemKind::Plate => {
                 self.lens_rows().iter().map(|r| r.semi).fold(0.0, f64::max)
@@ -88,45 +100,62 @@ impl Pick {
         }
     }
 
-    /// そのまま持つブロック（id 付き）
+    /// 持っているブロック（id 付き）の JSON
     pub fn raw_block(&self, id: &str) -> Value {
-        // 書く順は type・id・ほかの項目（ファイルで読みやすいように）
-        let mut b = serde_json::Map::new();
-        if let Some(t) = self.extra.get("type") {
-            b.insert("type".into(), t.clone());
+        let mut b = self.block.clone();
+        *b.id_mut() = id.to_string();
+        serde_json::to_value(&b).unwrap_or_default()
+    }
+
+    /// 持っているブロックの JSON（id なし）
+    pub fn block_json(&self) -> Value {
+        let mut v = serde_json::to_value(&self.block).unwrap_or_default();
+        if let Some(o) = v.as_object_mut() {
+            o.remove("id");
         }
-        b.insert("id".into(), json!(id));
-        for (k, v) in self.extra.as_object().into_iter().flatten() {
-            if k != "type" && k != "id" {
-                b.insert(k.clone(), v.clone());
-            }
-        }
-        Value::Object(b)
+        v
     }
 
     /// そのまま持つ合流のブロック（並びの最後に置き、後に空気を置かない）
     pub fn is_join(&self) -> bool {
-        self.kind == ElemKind::Raw && self.extra["type"] == "join"
+        self.kind == ElemKind::Raw && matches!(self.block, Block::Join { .. })
     }
 
     /// そのまま持つブロックが絞りか（絞りのブロック・前面を絞りにした玉・絞りを残す取り込み）
     pub fn raw_is_stop(&self) -> bool {
-        let b = &self.extra;
-        match b["type"].as_str() {
-            Some("stop") => true,
-            Some("lens") => b["stop"] == true,
-            Some("zmx") => b["stop"] != false,
+        match &self.block {
+            Block::Stop { .. } => true,
+            Block::Lens { stop, .. } | Block::Zmx { stop, .. } => *stop,
             _ => false,
         }
     }
 
     /// 一覧・図の名前（ブロックの種類）
     pub fn raw_label(&self) -> String {
-        if self.is_join() {
-            let bs = self.extra["splitter"].as_str().unwrap_or("?");
-            let port = self.extra["port"].as_str().unwrap_or("?").to_uppercase();
-            return trf("Join {} port {}", &[&bs, &port]);
+        if let Block::Join { splitter, port, .. } = &self.block {
+            let port = serde_json::to_value(port)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_uppercase))
+                .unwrap_or_default();
+            return trf("Join {} port {}", &[splitter, &port]);
         }
-        trf("Block ({})", &[&self.extra["type"].as_str().unwrap_or("?")])
+        trf("Block ({})", &[&self.block.type_name()])
+    }
+}
+
+/// [`Pick::block`] をブロックの JSON の値で保存する（型のままでは untagged の項目が RON で読み戻せない）
+pub mod block_value {
+    use super::{read_block, Block};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use serde_json::Value;
+
+    pub fn serialize<S: Serializer>(b: &Block, s: S) -> Result<S::Ok, S::Error> {
+        serde_json::to_value(b)
+            .map_err(serde::ser::Error::custom)?
+            .serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Block, D::Error> {
+        read_block(&Value::deserialize(d)?).map_err(serde::de::Error::custom)
     }
 }

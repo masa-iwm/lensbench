@@ -1348,7 +1348,7 @@ fn kind_fields(
             }
             place_ui(ui, p, st, &[], &[0, 1]);
             if !row {
-                raw::block_num(ui, tr("Semi-diameter"), p, "semi", " mm", 0.001);
+                raw::semi_field(ui, tr("Semi-diameter"), p);
                 let mut coat = p.mirror_coat().to_string();
                 crate::coat_defs::coat_edit(ui, &mut coat, weak, coats);
                 if coat != p.mirror_coat() {
@@ -1362,7 +1362,7 @@ fn kind_fields(
                 p.set_mirror(m);
             }
         }
-        ElemKind::Stop => raw::block_num(ui, tr("Semi-diameter"), p, "semi", " mm", 0.001),
+        ElemKind::Stop => raw::semi_field(ui, tr("Semi-diameter"), p),
         ElemKind::Aperture => raw::ap_fields(ui, p, k),
         ElemKind::Splitter => {
             let mut b = p.bs();

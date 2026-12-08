@@ -355,7 +355,7 @@ impl Combo {
             return None;
         }
         let mut p = Pick::new(ElemKind::Stop);
-        p.set_num("semi", self.epd / 2.0);
+        p.set_semi(self.epd / 2.0);
         p.air = self.stop_gap;
         self.picks.insert(0, p);
         Some(0)

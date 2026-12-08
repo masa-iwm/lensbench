@@ -509,7 +509,7 @@ pub(crate) fn insert_row(c: &mut Combo, ids: &[String], row: &SwapResult) -> Res
         let cat = Pick::new_catalog(&l.vendor, &l.part);
         let old = pk.clone();
         *pk = Pick {
-            extra: cat.extra,
+            block: cat.block,
             ..pk.retyped(ElemKind::Catalog)
         };
         // 置き方・ON/OFF・前面の絞りはブロックの中なので、新しいブロックへ移す

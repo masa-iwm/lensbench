@@ -530,7 +530,7 @@ fn list(bs: &[Value], branch: bool, groups: &mut Vec<GroupDef>) -> R<Vec<Pick>> 
                 }
                 let group = p.group.clone();
                 out.push(p);
-                let mut q = held_raw(&a, &group);
+                let mut q = held_raw(&a, &group)?;
                 q.air = 0.0;
                 p = q;
             }
@@ -542,11 +542,11 @@ fn list(bs: &[Value], branch: bool, groups: &mut Vec<GroupDef>) -> R<Vec<Pick>> 
 }
 
 /// ブロックをそのまま持つ要素（群の道 group の中）
-fn held_raw(b: &Value, group: &[String]) -> Pick {
-    let mut p = Pick::raw(b);
+fn held_raw(b: &Value, group: &[String]) -> R<Pick> {
+    let mut p = Pick::raw(b)?;
     p.id = s(&b["id"]);
     p.group = group.to_vec();
-    p
+    Ok(p)
 }
 
 /// ブロックの並びを（要素, 後の空気）の並びに。群の中は群の道（外から内）を付けて平らにする（入れ子の群も）
@@ -559,7 +559,7 @@ fn items(bs: &[Value], groups: &mut Vec<GroupDef>, group: &[String]) -> R<Vec<It
                 if last.1.is_some() {
                     // 空気が続く: 2 つ目からはブロックをそのまま持つ要素（後の空気 0）
                     out.push((
-                        held_raw(b, group),
+                        held_raw(b, group)?,
                         Some((0.0, String::new(), String::new())),
                     ));
                     continue;
@@ -593,7 +593,7 @@ fn items(bs: &[Value], groups: &mut Vec<GroupDef>, group: &[String]) -> R<Vec<It
                 .and_then(Result::ok)
                 .filter(|inner| !inner.is_empty() && inner.last().is_some_and(|x| x.1.is_none()));
                 let Some(inner) = inner else {
-                    out.push((held_raw(b, group), None));
+                    out.push((held_raw(b, group)?, None));
                     continue;
                 };
                 groups.extend(inner_groups);
@@ -671,7 +671,7 @@ fn elem_or_raw_inner(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
         // 分岐のある BS はそのまま持てない（後に要素を置けない。口の先は並びで持つ）
         r if is_branched_bs(b) => r,
         _ => {
-            let mut p = Pick::raw(b);
+            let mut p = Pick::raw(b)?;
             p.id = s(&b["id"]);
             Ok(p)
         }
@@ -682,8 +682,8 @@ fn elem_or_raw_inner(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
 fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
     let src = &b["source"];
     let mut p = match b["type"].as_str() {
-        Some("lens") if src.get("vendor").is_some() => Pick::held(ElemKind::Catalog, b),
-        Some("lens") if src.get("zmx").is_some() => Pick::held(ElemKind::Zmx, b),
+        Some("lens") if src.get("vendor").is_some() => Pick::held(ElemKind::Catalog, b)?,
+        Some("lens") if src.get("zmx").is_some() => Pick::held(ElemKind::Zmx, b)?,
         Some("lens") => {
             let ss = src["surfaces"].as_array().map_or(&[][..], |a| &a[..]);
             if ss.len() < 2 {
@@ -696,7 +696,7 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
                     crate::combo::SurfKind::Standard | crate::combo::SurfKind::Coordbrk
                 )
             }) {
-                let mut p = Pick::raw(b);
+                let mut p = Pick::raw(b)?;
                 p.id = s(&b["id"]);
                 return Ok(p);
             }
@@ -705,31 +705,31 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
             } else {
                 ElemKind::Lens
             };
-            Pick::held(kind, b)
+            Pick::held(kind, b)?
         }
-        Some("user") => Pick::held(ElemKind::Catalog, b),
+        Some("user") => Pick::held(ElemKind::Catalog, b)?,
         Some("mirror") => {
-            let mut p = Pick::held(ElemKind::Mirror, b);
+            let mut p = Pick::held(ElemKind::Mirror, b)?;
             p.id = s(&b["id"]);
             return Ok(p);
         }
         Some("stop") => {
-            let mut p = Pick::held(ElemKind::Stop, b);
+            let mut p = Pick::held(ElemKind::Stop, b)?;
             p.id = s(&b["id"]);
             return Ok(p);
         }
         Some("surfaces") if crate::combo::aperture::is_aperture_block(b) => {
-            Pick::held(ElemKind::Aperture, b)
+            Pick::held(ElemKind::Aperture, b)?
         }
         Some("surfaces") => {
             // 面は既定の値を書かない形に（型で読み直したプロジェクトは既定の値も書く）
-            let mut p = Pick::held(ElemKind::Surfaces, b);
+            let mut p = Pick::held(ElemKind::Surfaces, b)?;
             let rows = p.surf_rows();
             p.set_surf_rows(&rows);
             p
         }
         Some("zmx") => {
-            let mut p = Pick::held(ElemKind::ZmxRange, b);
+            let mut p = Pick::held(ElemKind::ZmxRange, b)?;
             for g in b["groups"].as_array().into_iter().flatten() {
                 // 基本の移動・置き方は組合せの欄に無い（比べると違うので組合せにしない）
                 let (id, name) = (s(&g["id"]), s(&g["name"]));
@@ -746,11 +746,11 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
         }
         Some("splitter") => {
             // 口の先は並びで持つ（ON/OFF・置き方は held が要素の値へ）
-            let mut p = Pick::held(ElemKind::Splitter, b);
-            if let Some(o) = p.extra.as_object_mut() {
-                for k in ["t", "r", "d"] {
-                    o.remove(k);
-                }
+            let mut p = Pick::held(ElemKind::Splitter, b)?;
+            if let lensbench_project::Block::Splitter { spec, .. } = &mut p.block {
+                spec.t.clear();
+                spec.r.clear();
+                spec.d.clear();
             }
             for (k, key) in ["t", "r", "d"].into_iter().enumerate() {
                 let Some(a) = b[key].as_array() else { continue };

@@ -425,7 +425,7 @@ fn held_diameter_of_a_stop_is_its_block_semi() {
     use crate::combo::{Combo, ElemKind, MechPick, Pick};
     let mut c = Combo::default();
     let mut st = Pick::new(ElemKind::Stop);
-    st.set_num("semi", 4.0);
+    st.set_semi(4.0);
     c.picks.push(st);
     let ids = c.ids();
     let id = c

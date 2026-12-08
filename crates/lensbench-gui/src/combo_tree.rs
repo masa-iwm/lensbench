@@ -190,7 +190,7 @@ mod tests {
                 match split {
                     BsSplit::Ratio => assert_eq!(b["ratio"], 0.5),
                     BsSplit::Coat => assert_eq!(b["coat"], "I.s=0.3,p=0.4"),
-                    BsSplit::Pbs => assert_eq!(b["pbs"], json!({ "tp": 1.0, "ts": 0.0 })),
+                    BsSplit::Pbs => assert_eq!(b["pbs"], json!({ "tp": 1.0 })),
                 }
                 for arm in [false, true] {
                     c.picks[0].edit_bs(|b| b.arm_r = arm);

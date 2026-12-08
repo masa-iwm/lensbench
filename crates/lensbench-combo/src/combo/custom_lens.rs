@@ -2,6 +2,7 @@
 //! そのまま持つ（文書モデル 3 段目）。面の表（[`Pick::lens_rows`]）と 2 面の単玉の欄（[`CustomLens`]）はブロックの
 //! 面から読み、書くとブロックの面へ戻す（欄の無い面の項目は残す）
 
+use lensbench_project::{Block, LensSource};
 use serde_json::{json, Value};
 
 use super::{ElemKind, Pick, SurfKind, SurfRow};
@@ -45,10 +46,17 @@ pub fn semi_json(semi: f64, auto: bool) -> Value {
 }
 
 impl Pick {
-    fn lens_surfaces(&self) -> &[Value] {
-        self.extra["source"]["surfaces"]
-            .as_array()
-            .map_or(&[], Vec::as_slice)
+    fn lens_surfaces(&self) -> Vec<Value> {
+        match &self.block {
+            Block::Lens {
+                source: LensSource::Surfaces { surfaces },
+                ..
+            } => surfaces
+                .iter()
+                .map(|q| serde_json::to_value(q).unwrap_or_default())
+                .collect(),
+            _ => Vec::new(),
+        }
     }
 
     /// 自作の玉・平板の面の表（ブロックの面。最後の面の後は要素の後の空気）
@@ -78,10 +86,24 @@ impl Pick {
                 v
             })
             .collect();
-        if !self.extra.is_object() {
-            self.extra = json!({ "type": "lens" });
+        let Ok(ss) = serde_json::from_value::<Vec<lensbench_project::SurfSpec>>(Value::Array(v))
+        else {
+            return;
+        };
+        let src = LensSource::Surfaces { surfaces: ss };
+        match &mut self.block {
+            Block::Lens { source, .. } => *source = src,
+            b => {
+                *b = Block::Lens {
+                    id: String::new(),
+                    source: src,
+                    reversed: false,
+                    stop: false,
+                    place: Default::default(),
+                    faces: Default::default(),
+                }
+            }
         }
-        self.extra["source"] = json!({ "surfaces": v });
     }
 
     /// 2 面の単玉・平板の欄で書ける玉か（同じ半径の 2 面、コーニック・欄の無い項目なし、前の面にガラス）
@@ -142,7 +164,16 @@ pub(super) fn new_lens(p: &mut Pick) {
         },
         _ => CustomLens::default(),
     };
-    p.extra = json!({ "type": "lens" });
+    p.block = Block::Lens {
+        id: String::new(),
+        source: LensSource::Surfaces {
+            surfaces: Vec::new(),
+        },
+        reversed: false,
+        stop: false,
+        place: Default::default(),
+        faces: Default::default(),
+    };
     p.set_custom(&c);
 }
 

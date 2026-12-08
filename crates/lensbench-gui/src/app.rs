@@ -2296,7 +2296,7 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
         ..Default::default()
     };
     let mut m = Pick::new(ElemKind::Mirror);
-    m.set_num("semi", 10.0);
+    m.set_semi(10.0);
     m.air = 20.0;
     c2.picks = vec![m, cat("BCX-50", 45.0, false)];
     let mut c3 = Combo {
@@ -2309,7 +2309,7 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
         ..Default::default()
     };
     let mut st = Pick::new(ElemKind::Stop);
-    st.set_num("semi", 5.0);
+    st.set_semi(5.0);
     st.air = 4.0;
     c3.picks = vec![
         cat("BCX-50", 6.0, false),

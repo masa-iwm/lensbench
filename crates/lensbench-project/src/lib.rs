@@ -75,6 +75,7 @@ pub mod back;
 #[doc(hidden)]
 pub mod beams;
 #[doc(hidden)]
+pub mod block_access;
 pub mod blocks;
 #[doc(hidden)]
 pub mod catalog;

@@ -334,8 +334,10 @@ pub struct Pick {
     pub locked: bool,
     /// ロックしたとき、位置（図のドラッグ・キー・偏心・傾き）と後の空気も変えない
     pub lock_place: bool,
-    /// ブロックを持つ種類（[`raw::holds_block`]）のブロックの JSON（id を除く）
-    pub extra: Value,
+    /// 要素のブロック（id は [`Pick::id`] に持ち、ここでは空）。保存（RON の作業の状態など）はブロックの JSON で、
+    /// 名前は前の版と同じ extra（読めない前の作業の状態は、要素を既定にせず状態ごと読まない）
+    #[serde(rename = "extra", with = "raw::block_value")]
+    pub block: lensbench_project::Block,
     /// 面の表で変えた面の値（ブロックの surface_edits になる）
     pub edits: Vec<SurfEdit>,
     /// 種類だけが持つ欄（自作の玉・平板、鏡、BS、開口、.zmx。[`KindData`]、読み書きは [`Pick::custom`] など）
@@ -404,7 +406,7 @@ impl Default for Pick {
             locked: false,
             lock_place: false,
             // 既定の種類（カタログの玉）の空のブロック
-            extra: json!({ "type": "lens", "source": { "vendor": "", "part": "" } }),
+            block: raw::empty_catalog(),
             edits: Vec::new(),
             data: None,
             branched: false,
@@ -493,35 +495,38 @@ impl Pick {
     pub fn new(kind: ElemKind) -> Pick {
         let mut p = Pick {
             kind,
-            extra: Value::Null,
             ..Pick::default()
         };
         match kind {
-            ElemKind::Catalog => p.extra = Pick::default().extra,
+            ElemKind::Catalog => {}
             ElemKind::Lens | ElemKind::Plate => custom_lens::new_lens(&mut p),
             ElemKind::Mirror => {
                 mirror::new_mirror(&mut p);
                 p.air = 20.0;
             }
             ElemKind::Zmx => {
-                p.extra = json!({ "type": "lens", "source": { "zmx": "", "lens": 1 } });
+                p.block =
+                    raw::read_block(&json!({ "type": "lens", "source": { "zmx": "", "lens": 1 } }))
+                        .expect("zmx lens block");
             }
             ElemKind::Surfaces => {
                 p.set_surf_rows(&[SurfRow::default()]);
             }
             ElemKind::ZmxRange => {
-                p.extra = json!({ "type": "zmx", "path": "" });
+                p.block =
+                    raw::read_block(&json!({ "type": "zmx", "path": "" })).expect("zmx block");
                 // .zmx の絞りをそのまま使う（範囲に絞りが無ければ外す。ブロックの stop の既定）
                 p.air = 20.0;
                 p.zmx_mut();
             }
             ElemKind::Stop => {
-                p.extra = json!({ "type": "stop", "semi": 2.5 });
+                p.block =
+                    raw::read_block(&json!({ "type": "stop", "semi": 2.5 })).expect("stop block");
                 p.air = 2.0;
             }
             ElemKind::Splitter => {
                 p.air = 10.0;
-                p.extra = json!({ "type": "splitter" });
+                p.block = raw::read_block(&json!({ "type": "splitter" })).expect("splitter block");
                 p.set_bs(&Bs {
                     glass: "N-BK7".into(),
                     ..Bs::DEFAULT
@@ -585,7 +590,10 @@ impl Pick {
     pub fn block(&self, id: &str) -> Value {
         match self.kind {
             // 名前の無い空気（空気が続く 2 つ目）は、名前を付けずに書く
-            ElemKind::Raw if self.id.is_empty() && self.extra["type"] == "air" => {
+            ElemKind::Raw
+                if self.id.is_empty()
+                    && matches!(self.block, lensbench_project::Block::Air { .. }) =>
+            {
                 let mut b = self.raw_block(id);
                 b.as_object_mut().map(|o| o.remove("id"));
                 b

@@ -1787,34 +1787,21 @@ pub(crate) fn pick_from(r: &LensRow) -> Pick {
     };
     // カタログの BS は BS のブロック（中身を写す。組合せで向き・経路・寸法を変えられる）
     if let (RowKind::Splitter, Some(sp)) = (r.kind, &r.splitter) {
-        let mut p = Pick::new(crate::combo::ElemKind::Splitter);
-        p.vendor = r.vendor.clone();
-        p.part = r.part.clone();
-        let mut blk = sp.clone();
-        blk["type"] = serde_json::json!("splitter");
-        if !r.coat.is_empty() {
-            blk["coat"] = serde_json::json!(r.coat);
-        }
-        let mut b = crate::combo::Bs::from_block(&blk);
-        if b.glass.is_empty() {
-            b.glass = p.bs().glass;
-        }
-        if let Some(m) = blk.as_object_mut() {
-            b.write(m);
-        }
-        p.extra = blk;
-        return p;
+        return Pick::catalog_splitter(&r.vendor, &r.part, sp, &r.coat);
     }
     // カタログの鏡は鏡のブロック（傾けて光軸を折れる）
     if let Some((radius, conic)) = r.mirror {
         let mut p = Pick::new(crate::combo::ElemKind::Mirror);
         p.vendor = r.vendor.clone();
         p.part = r.part.clone();
-        p.set_num("radius", radius);
-        p.set_num("conic", conic);
+        p.set_mirror(crate::combo::MirrorData {
+            radius,
+            conic,
+            back: false,
+        });
         p.set_mirror_coat(&r.coat);
         if r.diameter.is_finite() && r.diameter > 0.0 {
-            p.set_num("semi", r.diameter / 2.0);
+            p.set_semi(r.diameter / 2.0);
         }
         return p;
     }

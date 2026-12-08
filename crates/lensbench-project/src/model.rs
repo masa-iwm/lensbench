@@ -82,7 +82,7 @@ pub enum OffMode {
 }
 
 /// ブロックの置き方（ON/OFF、偏心・傾き）
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 pub struct Place {
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub on: bool,
@@ -117,7 +117,7 @@ impl Place {
 }
 
 /// 面 1 つ（光の進む向きで書く）
-#[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema, PartialEq)]
 pub struct SurfSpec {
     /// 曲率半径 [mm]（省略・0 なら平面）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
@@ -499,16 +499,16 @@ pub enum SurfAperture {
 }
 
 /// 玉の出どころ
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(untagged)]
 pub enum LensSource {
     /// .zmx の k 番目の玉（玉だけを数える、1 始まり）。lensbench の系の .json でもよい
     Zmx {
         zmx: String,
-        #[serde(default = "one")]
+        #[serde(default = "one", skip_serializing_if = "crate::defaults::is_first")]
         lens: usize,
         /// .zmx のマルチコンフィグの番号（1 始まり）
-        #[serde(default = "one")]
+        #[serde(default = "one", skip_serializing_if = "crate::defaults::is_first")]
         config: usize,
     },
     /// レンズカタログ（メーカーと型番）
@@ -517,7 +517,7 @@ pub enum LensSource {
     Surfaces { surfaces: Vec<SurfSpec> },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(remote = "Self", tag = "type", rename_all = "snake_case")]
 pub enum Block {
     Lens {
@@ -607,7 +607,7 @@ pub enum Block {
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         to: Option<usize>,
         /// .zmx のマルチコンフィグの番号（1 始まり）
-        #[serde(default = "one")]
+        #[serde(default = "one", skip_serializing_if = "crate::defaults::is_first")]
         config: usize,
         /// .zmx の絞りを系の絞りにする（false なら取り込んだ面の絞りを外す。系の絞りはほかのブロックで）
         #[serde(default = "yes", skip_serializing_if = "is_yes")]
@@ -811,7 +811,7 @@ pub enum Role {
 }
 
 /// .zmx の取り込みの中の群（玉モード）: 面 from〜to に始まる玉・鏡・面と、その間の空気
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 pub struct ZmxGroup {
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub id: String,

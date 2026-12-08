@@ -6,12 +6,12 @@ use serde_json::Value;
 use super::Pick;
 use crate::i18n::tr;
 
-/// ブロックを持つ要素の、ブロックの数の項目 key の欄（変えたときだけ書く）
-pub(super) fn block_num(ui: &mut Ui, label: &str, p: &mut Pick, key: &str, unit: &str, min: f64) {
-    let mut v = p.num(key);
-    super::num_in(ui, label, &mut v, unit, min);
-    if v != p.num(key) {
-        p.set_num(key, v);
+/// 絞り・鏡の半径の欄（変えたときだけ書く）
+pub(super) fn semi_field(ui: &mut Ui, label: &str, p: &mut Pick) {
+    let mut v = p.semi();
+    super::num_in(ui, label, &mut v, " mm", 0.001);
+    if v != p.semi() {
+        p.set_semi(v);
     }
 }
 
@@ -67,7 +67,7 @@ pub(super) fn ap_fields(ui: &mut Ui, p: &mut Pick, k: usize) {
 /// そのまま持つブロックの欄: JSON を書き換える（読めない JSON は当てずに印を出す）
 pub(super) fn raw_fields(ui: &mut Ui, p: &mut Pick, k: usize) {
     let id = ui.scope_id().with(("raw", k));
-    let now = serde_json::to_string_pretty(&p.extra).unwrap_or_default();
+    let now = serde_json::to_string_pretty(&p.block_json()).unwrap_or_default();
     let mut text: String = ui
         .data_mut(|d| d.get_temp(id))
         .unwrap_or_else(|| now.clone());
@@ -80,6 +80,7 @@ pub(super) fn raw_fields(ui: &mut Ui, p: &mut Pick, k: usize) {
                 v.as_object_mut().map(|o| o.remove("id"));
                 v
             })
+            .and_then(|v| lensbench_combo::combo::raw::read_block(&v).ok())
     };
     // 欄はパネルの下に隠れやすいので、JSON は別の窓で直す（要素の欄を 1 つにするまで）
     let open_id = id.with("open");
@@ -116,9 +117,9 @@ pub(super) fn raw_fields(ui: &mut Ui, p: &mut Pick, k: usize) {
                 })
                 .inner;
             match block(&text) {
-                Some(v) if r.changed() => p.extra = v,
+                Some(b) if r.changed() => p.block = b,
                 // 外で変わった（元に戻すなど）: 書き直す
-                Some(v) if !r.has_focus() && v != p.extra => text = now.clone(),
+                Some(b) if !r.has_focus() && b != p.block => text = now.clone(),
                 Some(_) => {}
                 None => {
                     ui.colored_label(
@@ -144,13 +145,19 @@ mod tests {
     #[test]
     fn raw_keeps_the_block() {
         let b = json!({ "type": "lens", "id": "X", "stop": true, "source": { "surfaces": [] } });
-        let p = Pick::raw(&b);
-        assert!(p.extra.get("id").is_none());
+        let p = Pick::raw(&b).unwrap();
+        assert!(p.block_json().get("id").is_none());
         assert_eq!(p.raw_block("Y")["id"], "Y");
         assert_eq!(p.raw_block("Y")["source"], b["source"]);
         assert!(p.is_stop());
-        assert!(!Pick::raw(&json!({ "type": "zmx", "path": "a.zmx", "stop": false })).is_stop());
-        assert!(Pick::raw(&json!({ "type": "zmx", "path": "a.zmx" })).is_stop());
+        assert!(
+            !Pick::raw(&json!({ "type": "zmx", "path": "a.zmx", "stop": false }))
+                .unwrap()
+                .is_stop()
+        );
+        assert!(Pick::raw(&json!({ "type": "zmx", "path": "a.zmx" }))
+            .unwrap()
+            .is_stop());
         assert_eq!(p.label(), "Block (lens)");
     }
 
@@ -158,7 +165,7 @@ mod tests {
     #[test]
     fn raw_window_edits() {
         let ctx = egui::Context::default();
-        let mut p = Pick::raw(&json!({ "type": "stop", "semi": 1.0 }));
+        let mut p = Pick::raw(&json!({ "type": "stop", "semi": 1.0 })).unwrap();
         let mut base = egui::Id::NULL;
         let mut t = 0.0;
         let mut frame = |p: &mut Pick, events: Vec<egui::Event>, base: &mut egui::Id| {
@@ -194,18 +201,22 @@ mod tests {
         };
         let typed = |s: &str| vec![select_all.clone(), egui::Event::Text(s.into())];
         frame(&mut p, typed(r#"{"type": "stop", "semi": 2.5}"#), &mut base);
-        assert_eq!(p.extra, json!({ "type": "stop", "semi": 2.5 }));
+        assert_eq!(p.block_json(), json!({ "type": "stop", "semi": 2.5 }));
         // 読めない JSON・分岐のある BS は入れない
         frame(&mut p, typed(r#"{"semi": 3}"#), &mut base);
-        assert_eq!(p.extra["semi"], 2.5);
+        assert_eq!(p.block_json()["semi"], 2.5);
         frame(&mut p, typed(r#"{"type": "splitter", "t": []}"#), &mut base);
-        assert_eq!(p.extra["type"], "stop");
+        assert_eq!(p.block_json()["type"], "stop");
         // 外で変わった（元に戻す）: 欄を離れていれば書き直す
         frame(&mut p, typed(r#"{"type": "stop", "semi": 2.5}"#), &mut base);
         ctx.memory_mut(|m| m.surrender_focus(text_id));
-        p.extra = json!({ "type": "stop", "semi": 1.0 });
+        p.block = lensbench_combo::combo::raw::read_block(&json!({ "type": "stop", "semi": 1.0 }))
+            .unwrap();
         frame(&mut p, vec![], &mut base);
         let text: String = ctx.data_mut(|d| d.get_temp(base).unwrap());
-        assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), p.extra);
+        assert_eq!(
+            serde_json::from_str::<Value>(&text).unwrap(),
+            p.block_json()
+        );
     }
 }

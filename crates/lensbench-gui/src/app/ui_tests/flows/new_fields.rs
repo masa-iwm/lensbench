@@ -61,8 +61,7 @@ impl Drive {
             .combo
             .get(loc)
             .expect("element")
-            .extra
-            .clone()
+            .block_json()
     }
 }
 
@@ -120,7 +119,7 @@ fn flow_combo_join_add() {
     let a = arm(&d);
     assert!(
         a.last()
-            .is_some_and(|p| p.is_join() && p.extra["splitter"] == "BS1"),
+            .is_some_and(|p| p.is_join() && p.block_json()["splitter"] == "BS1"),
         "[join add] the join was not added: {:?}",
         a.iter().map(|p| p.label()).collect::<Vec<_>>()
     );

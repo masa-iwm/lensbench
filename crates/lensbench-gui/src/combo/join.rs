@@ -1,15 +1,14 @@
 //! 合流（`join`）の欄と、BS を大域の座標に置く（`at`）欄。合流は組合せでは [`ElemKind::Raw`] の要素のまま持ち
-//! （[`Pick::is_join`]）、入る BS と口をここで選ぶ。BS の `at` は BS の要素の [`Pick::extra`] に持つ
+//! （[`Pick::is_join`]）、入る BS と口をここで選ぶ。BS の `at` は BS の要素の [`Pick::block`] に持つ
 
 use egui::{Color32, RichText, Ui};
-use serde_json::{json, Value};
 
 use super::{num, Combo, ElemKind, Pick};
 use crate::combo_tree::Loc;
 use crate::i18n::tr;
 pub(crate) use lensbench_combo::combo::join::place_at;
 pub(crate) use lensbench_combo::combo::join::splitter_ids;
-use lensbench_combo::combo::join::{at_values, set_at, PORTS};
+use lensbench_combo::combo::join::{at_values, clear_at, set_at, PORTS};
 
 /// 合流の欄: 入る BS と口
 pub(super) fn join_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Color32) {
@@ -22,7 +21,7 @@ pub(super) fn join_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: C
     }
     ui.horizontal_wrapped(|ui| {
         let lbl = ui.label(RichText::new(tr("Join BS")).color(weak));
-        let now = p.extra["splitter"].as_str().unwrap_or_default().to_string();
+        let (now, now_port) = p.join_target().unwrap_or_default();
         let mut sel = now.clone();
         egui::ComboBox::from_id_salt(("join_bs", loc.to_vec()))
             .selected_text(if sel.is_empty() { "—".to_string() } else { sel.clone() })
@@ -37,10 +36,10 @@ pub(super) fn join_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: C
                 "The beam splitter this arm enters (placed on another arm, or the same BS for a ring)",
             ));
         if sel != now {
-            p.extra["splitter"] = json!(sel);
+            p.set_join(&sel, &now_port);
         }
         let lbl = ui.label(RichText::new(tr("Port")).color(weak));
-        let now = p.extra["port"].as_str().unwrap_or("d").to_string();
+        let (bs, now) = p.join_target().unwrap_or_default();
         let mut port = now.clone();
         egui::ComboBox::from_id_salt(("join_port", loc.to_vec()))
             .selected_text(port.to_uppercase())
@@ -53,7 +52,7 @@ pub(super) fn join_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: C
             .labelled_by(lbl.id)
             .on_hover_text(tr("Port of the BS the beam enters (it must head into the port)"));
         if port != now {
-            p.extra["port"] = json!(port);
+            p.set_join(&bs, &port);
         }
     });
 }
@@ -117,11 +116,8 @@ pub(super) fn at_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
         {
             if on {
                 request_at(ui.ctx(), loc.to_vec());
-            } else if let Some(o) = p.extra.as_object_mut() {
-                o.remove("at");
-                if o.is_empty() {
-                    p.extra = Value::Null;
-                }
+            } else {
+                clear_at(p);
             }
         }
         let Some(mut v) = now.filter(|_| on) else {
@@ -167,7 +163,7 @@ mod tests {
     #[test]
     fn added_join_writes_the_join_block() {
         let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-        let v: Value = serde_json::from_str(
+        let v: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(root.join("examples/projects/P20_mach_zehnder.json")).unwrap(),
         )
         .unwrap();

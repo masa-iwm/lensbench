@@ -1,14 +1,26 @@
 //! 開口・遮蔽の要素（[`ElemKind::Aperture`]）: 開口を 1 つ持つ面のブロック（`surfaces` の面 1 つ）をそのまま持つ
 //! （文書モデル 3 段目）。形と寸法はブロックの面の `aperture` から読み、欄はそこへ書く
 
+use lensbench_project::Block;
 use serde_json::{json, Value};
 
 use super::{ApData, ApShape, ElemKind, Pick};
 
 impl Pick {
-    /// 開口の面の `aperture`
-    fn ap_json(&self) -> &Value {
-        &self.extra["surfaces"][0]["aperture"]
+    /// 開口の面（面の並びのブロックの最初の面）
+    fn ap_surf(&self) -> Option<&lensbench_project::SurfSpec> {
+        match &self.block {
+            Block::Surfaces { surfaces, .. } => surfaces.first(),
+            _ => None,
+        }
+    }
+
+    /// 開口の面の `aperture`（JSON）
+    fn ap_json(&self) -> Value {
+        self.ap_surf()
+            .and_then(|s| s.aperture.as_ref())
+            .and_then(|a| serde_json::to_value(a).ok())
+            .unwrap_or_default()
     }
 
     fn ap_f(&self, k: &str) -> f64 {
@@ -59,7 +71,11 @@ impl Pick {
             ApShape::Circle | ApShape::Obscuration => self.ap_f("max"),
             ApShape::Spider => {
                 let [dx, dy] = self.ap_dec();
-                self.extra["surfaces"][0]["semi"].as_f64().unwrap_or(0.0) - dx.hypot(dy)
+                let semi = match self.ap_surf().map(|s| &s.semi) {
+                    Some(lensbench_project::Semi::Value(v)) => *v,
+                    _ => 0.0,
+                };
+                semi - dx.hypot(dy)
             }
             ApShape::Rect | ApShape::Ellipse => 0.0,
         }
@@ -87,12 +103,18 @@ impl Pick {
                 "dx": dx, "dy": dy,
             }),
         };
-        if !self.extra["surfaces"][0].is_object() {
-            self.extra = json!({ "type": "surfaces", "surfaces": [{ "t": 0.0 }] });
+        let Ok(a) = serde_json::from_value::<lensbench_project::SurfAperture>(a) else {
+            return;
+        };
+        if !matches!(&self.block, Block::Surfaces { surfaces, .. } if !surfaces.is_empty()) {
+            self.block =
+                super::raw::read_block(&json!({ "type": "surfaces", "surfaces": [{ "t": 0.0 }] }))
+                    .expect("surfaces block");
         }
-        let sf = &mut self.extra["surfaces"][0];
-        sf["aperture"] = a;
-        sf["semi"] = json!(extent(ap, semi, dec));
+        if let Block::Surfaces { surfaces, .. } = &mut self.block {
+            surfaces[0].aperture = Some(a);
+            surfaces[0].semi = lensbench_project::Semi::Value(extent(ap, semi, dec));
+        }
     }
 
     /// 開口・遮蔽の、図の縦の広がり（光軸から）。外の縁

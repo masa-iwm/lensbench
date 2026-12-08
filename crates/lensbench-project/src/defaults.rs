@@ -12,6 +12,10 @@ pub(crate) fn one() -> usize {
     1
 }
 
+pub(crate) fn is_first(n: &usize) -> bool {
+    *n == 1 && !in_schema()
+}
+
 pub(crate) fn default_catalogs() -> Vec<String> {
     vec!["SCHOTT".into()]
 }

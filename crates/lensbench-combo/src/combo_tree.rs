@@ -629,7 +629,7 @@ impl Combo {
         }];
         bs.ports[2].air = 50.0;
         let mut stop = Pick::new(ElemKind::Stop);
-        stop.set_num("semi", 3.0);
+        stop.set_semi(3.0);
         stop.air = 20.0;
         c.picks.push(stop);
         c.picks.push(bs);
@@ -762,7 +762,7 @@ fn go(
             .collect();
         // そのまま持つ空気（空気が続く所）の後には、後の空気 0 を書かない（開いたブロックに戻る）
         let bare_air = p.kind == ElemKind::Raw
-            && p.extra["type"] == "air"
+            && matches!(p.block, lensbench_project::Block::Air { .. })
             && p.air == 0.0
             && p.air_id.is_empty()
             && p.air_medium.trim().is_empty();
