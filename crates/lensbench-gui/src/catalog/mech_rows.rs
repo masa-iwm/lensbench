@@ -204,7 +204,7 @@ pub(super) fn held_diameters(
         .map(|m| {
             let id = m.holds.first()?;
             let p = c.el(ids.iter().position(|x| x == id)?)?;
-            let d = match p.kind {
+            let d = match p.kind() {
                 // 自作の玉は面の表があれば面の半径の最大、無ければ（面を書かない簡単な玉）玉の半径
                 crate::combo::ElemKind::Lens => 2.0 * p.drawn_semi(),
                 crate::combo::ElemKind::Catalog => {

@@ -358,20 +358,22 @@ mod tests {
 
     #[test]
     fn combo_round_trips() {
-        let c = Combo {
-            afocal: Some("dg".into()),
-            aperture: ApertureKind::Float,
-            epd: 3.0,
-            ..Default::default()
+        let c = {
+            let mut c0 = Combo::with_elems(Vec::new());
+            c0.afocal = Some("dg".into());
+            c0.aperture = ApertureKind::Float;
+            c0.epd = 3.0;
+            c0
         };
         let f = SysForm::of_combo(&c);
         let mut t = c.clone();
         f.apply_to(&mut t);
         assert_eq!(t, c);
         // 種類を変えて戻しても入射瞳径は残る（EPD 10 → F 値 → EPD）
-        let mut c = Combo {
-            epd: 10.0,
-            ..Default::default()
+        let mut c = {
+            let mut c0 = Combo::with_elems(Vec::new());
+            c0.epd = 10.0;
+            c0
         };
         let mut f = SysForm::of_combo(&c);
         f.aperture = ApertureKind::FNum;

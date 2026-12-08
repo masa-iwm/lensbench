@@ -78,21 +78,21 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
     std::fs::remove_dir_all(&tmp).ok();
     let c = r.unwrap();
     let lenses: Vec<_> = c
-        .picks
+        .elems()
         .iter()
-        .filter(|p| p.kind == ElemKind::Lens)
+        .filter(|p| p.kind() == ElemKind::Lens)
         .collect();
     assert_eq!(
         lenses.len(),
         2,
         "{:?}",
-        c.picks.iter().map(|p| p.kind).collect::<Vec<_>>()
+        c.elems().iter().map(|p| p.kind()).collect::<Vec<_>>()
     );
     assert!(!lenses[0].reversed());
     assert!(lenses[1].reversed());
     assert_eq!(lenses[0].lens_rows(), lenses[1].lens_rows());
     assert_eq!(
-        (lenses[0].data.is_some(), lenses[0].drawn_semi()),
-        (lenses[1].data.is_some(), lenses[1].drawn_semi())
+        (lenses[0].data().is_some(), lenses[0].drawn_semi()),
+        (lenses[1].data().is_some(), lenses[1].drawn_semi())
     );
 }

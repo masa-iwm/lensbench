@@ -7,7 +7,7 @@ pub(super) fn path_select(ui: &mut Ui, combo: &mut Combo, paths: &[String]) -> b
     let any_bs = combo
         .all()
         .iter()
-        .any(|l| combo.get(l).is_some_and(|p| p.kind == ElemKind::Splitter));
+        .any(|l| combo.get(l).is_some_and(|p| p.kind() == ElemKind::Splitter));
     if !any_bs {
         return false;
     }

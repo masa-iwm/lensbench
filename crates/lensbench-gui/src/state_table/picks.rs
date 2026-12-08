@@ -103,14 +103,14 @@ pub(super) fn item_of(loc: Option<&Loc>, key: &str) -> Option<Item> {
 fn list<'a>(c: &'a Combo, loc: &Option<Loc>) -> Option<&'a Vec<McPick>> {
     match loc {
         None => Some(&c.mc_picks),
-        Some(l) => c.get(l).map(|p| &p.mc_picks),
+        Some(l) => c.get(l).map(|p| p.mc_picks()),
     }
 }
 
 fn list_mut<'a>(c: &'a mut Combo, loc: &Option<Loc>) -> Option<&'a mut Vec<McPick>> {
     match loc {
         None => Some(&mut c.mc_picks),
-        Some(l) => c.get_mut(l).map(|p| &mut p.mc_picks),
+        Some(l) => c.get_mut(l).map(|p| p.mc_picks_mut()),
     }
 }
 
@@ -267,7 +267,7 @@ pub(super) fn remap_index_rank(
 fn rank_map<'a>(c: &'a Combo, loc: &Option<Loc>) -> Option<&'a BTreeMap<String, u32>> {
     match loc {
         None => Some(&c.mc_rank),
-        Some(l) => c.get(l).map(|p| &p.mc_rank),
+        Some(l) => c.get(l).map(|p| p.mc_rank()),
     }
 }
 
@@ -276,14 +276,14 @@ pub(super) fn set_order(c: &mut Combo, rows: &[Item]) {
     c.mc_rank.clear();
     for l in c.all() {
         if let Some(p) = c.get_mut(&l) {
-            p.mc_rank.clear();
+            p.mc_rank_mut().clear();
         }
     }
     for (r, it) in rows.iter().enumerate() {
         let (loc, key) = key_of(it);
         let m = match &loc {
             None => Some(&mut c.mc_rank),
-            Some(l) => c.get_mut(l).map(|p| &mut p.mc_rank),
+            Some(l) => c.get_mut(l).map(|p| p.mc_rank_mut()),
         };
         if let Some(m) = m {
             m.insert(key, r as u32);
@@ -313,7 +313,7 @@ pub(crate) fn order_json(c: &Combo) -> Vec<(Option<String>, String)> {
     for (l, id) in c.ids_all() {
         if let Some(p) = c.get(&l) {
             v.extend(
-                p.mc_rank
+                p.mc_rank()
                     .iter()
                     .map(|(k, r)| (*r, Some(id.clone()), k.clone())),
             );
@@ -332,7 +332,7 @@ pub(crate) fn order_from_json(c: &mut Combo, v: &[(Option<String>, String)]) {
             Some(id) => ids
                 .get(id)
                 .and_then(|l| c.get_mut(l))
-                .map(|p| &mut p.mc_rank),
+                .map(|p| p.mc_rank_mut()),
         };
         if let Some(m) = m {
             m.insert(key.clone(), r as u32);
@@ -372,7 +372,11 @@ pub(super) fn rows(c: &Combo) -> Vec<Item> {
         .collect();
     for l in c.all() {
         if let Some(p) = c.get(&l) {
-            out.extend(p.mc_picks.iter().filter_map(|m| item_of(Some(&l), &m.key)));
+            out.extend(
+                p.mc_picks()
+                    .iter()
+                    .filter_map(|m| item_of(Some(&l), &m.key)),
+            );
         }
     }
     out.dedup();
@@ -394,7 +398,7 @@ pub(super) fn apply(c: &mut Combo, cx: &Cx) -> bool {
         c.mc_picks.iter().map(|m| (None, m.clone())).collect();
     for l in c.all() {
         if let Some(p) = c.get(&l) {
-            all.extend(p.mc_picks.iter().map(|m| (Some(l.clone()), m.clone())));
+            all.extend(p.mc_picks().iter().map(|m| (Some(l.clone()), m.clone())));
         }
     }
     let mut changed = false;
@@ -472,8 +476,8 @@ pub(crate) fn to_json(c: &Combo, v: &mut Value) -> Option<Value> {
     };
     keep(None, String::new(), &c.mc_picks, v)?;
     for (loc, id) in c.ids_all() {
-        if let Some(p) = c.get(&loc).filter(|p| !p.mc_picks.is_empty()) {
-            keep(Some(loc.clone()), id, &p.mc_picks, v)?;
+        if let Some(p) = c.get(&loc).filter(|p| !p.mc_picks().is_empty()) {
+            keep(Some(loc.clone()), id, p.mc_picks(), v)?;
         }
     }
     (!m.is_empty()).then_some(Value::Object(m))
@@ -489,7 +493,7 @@ pub(crate) fn from_json(c: &mut Combo, v: Option<&Value>) {
         }
         for (loc, id) in c.ids_all() {
             if let (Some(v), Some(p)) = (m.get(&id).and_then(read), c.get_mut(&loc)) {
-                p.mc_picks = v;
+                *p.mc_picks_mut() = v;
             }
         }
     }
@@ -540,7 +544,7 @@ fn item_row(c: &Combo, it: &Item) -> Option<PickRow> {
         }
         Item::On(l) => item(l, "on".into()),
         Item::Air(l) => {
-            let a = &c.get(l)?.air_id;
+            let a = c.get(l)?.air_id();
             (!a.is_empty()).then(|| {
                 PickRow::Item(ItemRow {
                     block: a.clone(),
@@ -550,7 +554,7 @@ fn item_row(c: &Combo, it: &Item) -> Option<PickRow> {
         }
         Item::Config(l) => item(
             l,
-            if c.get(l)?.kind == crate::combo::ElemKind::Zmx {
+            if c.get(l)?.kind() == crate::combo::ElemKind::Zmx {
                 "source/config".into()
             } else {
                 "config".into()
@@ -608,7 +612,7 @@ fn row_item_of(c: &Combo, r: &PickRow) -> Option<(Option<Loc>, Item)> {
                 if let Some(l) = c
                     .all()
                     .into_iter()
-                    .find(|l| c.get(l).is_some_and(|p| p.air_id == i.block))
+                    .find(|l| c.get(l).is_some_and(|p| *p.air_id() == i.block))
                 {
                     return Some((Some(l.clone()), Item::Air(l)));
                 }
@@ -712,8 +716,8 @@ pub(crate) fn zgroup_removed(p: &mut crate::combo::Pick, i: usize) {
         std::cmp::Ordering::Equal => None,
         std::cmp::Ordering::Greater => Some(j - 1),
     };
-    remap_index_picks(&mut p.mc_picks, "zshift", &map);
-    remap_index_rank(&mut p.mc_rank, "zshift", &map);
+    remap_index_picks(p.mc_picks_mut(), "zshift", &map);
+    remap_index_rank(p.mc_rank_mut(), "zshift", &map);
 }
 
 /// 使わなくなった既定のままの群（名前を打つ途中の群など）を消し、群の移動の行（群を番号で指す）を今の番号へ付け替える
@@ -735,7 +739,7 @@ pub(crate) fn drop_unused_groups(combo: &mut Combo, names: &[String]) {
     remap_index_rank(&mut combo.mc_rank, "shift", &map);
     for l in combo.all() {
         if let Some(p) = combo.get_mut(&l) {
-            remap_index_picks(&mut p.mc_picks, "shift", &map);
+            remap_index_picks(p.mc_picks_mut(), "shift", &map);
         }
     }
 }

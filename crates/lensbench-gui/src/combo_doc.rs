@@ -125,7 +125,7 @@ impl ComboDoc {
                 .iter()
                 .position(|x| !at.is_empty() && *x == at)
                 .and_then(|k| self.combo.el(k))
-                .filter(|p| p.kind == crate::combo::ElemKind::Catalog)
+                .filter(|p| p.kind() == crate::combo::ElemKind::Catalog)
                 .and_then(|p| {
                     lenses.iter().find(|l| {
                         l.vendor == p.part_vendor()
@@ -239,8 +239,8 @@ mod tests {
         assert!(std::mem::take(&mut d.refocus));
         d.add_row(&row("B", 100.0), &[]);
         assert!(d.refocus);
-        assert_eq!(d.combo.picks.len(), 2);
-        assert_eq!(d.combo.picks[0].air, 5.0);
+        assert_eq!(d.combo.elems().len(), 2);
+        assert_eq!(d.combo.elems()[0].air(), 5.0);
     }
 
     /// P19 の L1（自作の玉）をカタログの玉に、tube を別の長さのチューブに差し替える。id・後の空気・保持・座・置く所は
@@ -271,7 +271,7 @@ mod tests {
 
         let ids = d.combo.ids();
         let k = ids.iter().position(|x| x == "L1").unwrap();
-        let air = d.combo.el(k).unwrap().air;
+        let air = d.combo.el(k).unwrap().air();
         let lens = LensRow {
             vendor: "LB".into(),
             part: "SL-254-50".into(),
@@ -290,7 +290,7 @@ mod tests {
         );
         let p = d.combo.el(k).unwrap();
         assert_eq!(
-            (p.kind, p.id.as_str(), p.air, p.part_no()),
+            (p.kind(), p.id().as_str(), p.air(), p.part_no()),
             (crate::combo::ElemKind::Catalog, "L1", air, "SL-254-50")
         );
         let tube = LensRow {

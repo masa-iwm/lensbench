@@ -166,7 +166,7 @@ impl Record {
         Record {
             format: FORMAT.into(),
             version: VERSION,
-            start: (!start.picks.is_empty())
+            start: (!start.elems().is_empty())
                 .then(|| serde_json::to_value(start).ok())
                 .flatten(),
             ops: Vec::new(),

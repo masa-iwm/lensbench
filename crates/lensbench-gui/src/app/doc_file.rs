@@ -13,15 +13,15 @@ pub(crate) fn project_file(c: &Combo) -> Value {
         let Some(p) = c.get(&loc) else { continue };
         // カタログの鏡・平板などは系のブロックに品名を書かない（カタログの玉は source に書く）。ユーザーカタログの
         // 項目のブロックには社の名前が無い
-        if p.kind != combo::ElemKind::Catalog && !p.part.is_empty()
-            || p.is_user_item() && !p.vendor.is_empty()
+        if p.kind() != combo::ElemKind::Catalog && !p.part().is_empty()
+            || p.is_user_item() && !p.vendor().is_empty()
         {
             parts.insert(id.clone(), json!([p.part_vendor(), p.part_no()]));
         }
-        if p.locked {
+        if p.locked() {
             locked.push(Value::from(id.clone()));
         }
-        if p.lock_place {
+        if p.lock_place() {
             place.push(Value::from(id));
         }
     }
@@ -77,15 +77,15 @@ pub(super) fn apply_view(c: &mut Combo, gui: Option<&Value>) {
     for (loc, id) in c.ids_all() {
         let (l, pl) = (has("locked", &id), has("lock_place", &id));
         if let Some(p) = c.get_mut(&loc) {
-            p.locked = l;
-            p.lock_place = pl;
+            p.set_locked(l);
+            p.set_lock_place(pl);
             if let [Value::String(v), Value::String(n)] =
                 view["parts"][&id].as_array().map_or(&[][..], |a| &a[..])
             {
                 if p.is_user_item() {
-                    p.vendor = v.clone();
-                } else if p.part.is_empty() {
-                    (p.vendor, p.part) = (v.clone(), n.clone());
+                    *p.vendor_mut() = v.clone();
+                } else if p.part().is_empty() {
+                    p.set_vendor_part(v, n);
                 }
             }
         }
@@ -105,15 +105,15 @@ mod tests {
     fn view_round_trip() {
         let mut c = Combo::default();
         let mut a = combo::Pick::new(combo::ElemKind::Plate);
-        a.locked = true;
+        a.set_locked(true);
         let mut b = combo::Pick::new(combo::ElemKind::Mirror);
-        b.lock_place = true;
-        (b.vendor, b.part) = ("TH".into(), "CM254-100".into());
-        c.picks = vec![a, b];
+        b.set_lock_place(true);
+        b.set_vendor_part("TH", "CM254-100");
+        c.set_elems(vec![a, b]);
         c.states = vec!["near".into()];
         c.state = Some("near".into());
         c.mc_rank = [("stop".to_string(), 0), ("comment:0".to_string(), 1)].into();
-        c.picks[1].mc_rank = [("air".to_string(), 2)].into();
+        *c.elem_mut(1).mc_rank_mut() = [("air".to_string(), 2)].into();
         let v = project_file(&c);
         assert!(v.pointer("/gui/combo").is_none());
         // GUI が書くプロジェクトファイルにも形式の印と版が付く
@@ -125,33 +125,33 @@ mod tests {
         let mut d = Combo::from_project(&v, std::path::Path::new("")).unwrap();
         apply_view(&mut d, v.get("gui"));
         assert_eq!(
-            d.picks
+            d.elems()
                 .iter()
-                .map(|p| (p.locked, p.lock_place))
+                .map(|p| (p.locked(), p.lock_place()))
                 .collect::<Vec<_>>(),
             [(true, false), (false, true)]
         );
         assert_eq!(
-            (d.picks[1].vendor.as_str(), d.picks[1].part.as_str()),
+            (d.elems()[1].vendor().as_str(), d.elems()[1].part().as_str()),
             ("TH", "CM254-100")
         );
         assert_eq!(d.state.as_deref(), Some("near"));
         // 多重構成の表で入れ替えた行の並びも戻る
         assert_eq!(d.mc_rank, c.mc_rank);
-        assert_eq!(d.picks[1].mc_rank, c.picks[1].mc_rank);
+        assert_eq!(d.elems()[1].mc_rank(), c.elems()[1].mc_rank());
     }
 
     /// プロジェクトの状態のピックアップ（states[].picks）は多重構成の行のピックアップになり、保存で状態に戻る。
     /// 行にできないもの（視野の重み）も組合せに残って戻る
     #[test]
     fn state_picks_round_trip() {
-        let c = Combo {
-            picks: vec![
+        let c = {
+            let mut c0 = Combo::with_elems(vec![
                 combo::Pick::new(combo::ElemKind::Plate),
                 combo::Pick::new(combo::ElemKind::Plate),
-            ],
-            states: vec!["A".into(), "B".into()],
-            ..Default::default()
+            ]);
+            c0.states = vec!["A".into(), "B".into()];
+            c0
         };
         let mut v = project_file(&c);
         let ids: Vec<String> = v["blocks"]
@@ -180,7 +180,7 @@ mod tests {
         let mut d = Combo::from_project(&v, std::path::Path::new("")).unwrap();
         apply_view(&mut d, None);
         assert_eq!(d.mc_picks.len(), 1);
-        assert_eq!(d.picks[0].mc_picks.len(), 2);
+        assert_eq!(d.elems()[0].mc_picks().len(), 2);
         // 視野の重みと、ほかの要素の行を元にするもの（2 つ）は組合せに残る
         assert_eq!(d.state_picks["B"].len(), 3);
         let w = project_file(&d);
@@ -246,7 +246,7 @@ mod tests {
                 ApShape::Spider => (semi, a.spider_width, a.spider_arms) = (6.0, 0.4, 3),
             }
             p.set_ap(a, semi, [0.5, -0.25]);
-            p.air = 2.0;
+            p.set_air(2.0);
             picks.push(p);
         }
         // OFF の開口（詰める・空気で残す）
@@ -258,21 +258,18 @@ mod tests {
             picks.push(p);
         }
         let mut cat = Pick::new(ElemKind::Mirror);
-        (cat.vendor, cat.part) = ("TH".into(), "CM254-100".into());
-        cat.locked = true;
+        cat.set_vendor_part("TH", "CM254-100");
+        cat.set_locked(true);
         picks.push(cat);
-        let c = Combo {
-            picks,
-            ..Default::default()
-        };
+        let c = Combo::with_elems(picks);
         let v = project_file(&c);
         let mut d = Combo::from_project(&v, std::path::Path::new("")).unwrap();
         apply_view(&mut d, v.get("gui"));
-        for p in &mut d.picks {
-            p.id.clear();
-            p.air_id.clear();
+        for p in d.elem_list_mut() {
+            p.id_mut().clear();
+            p.air_id_mut().clear();
         }
-        for (k, (a, b)) in c.picks.iter().zip(&d.picks).enumerate() {
+        for (k, (a, b)) in c.elems().iter().zip(d.elems()).enumerate() {
             let (a, b) = (
                 serde_json::to_value(a).unwrap(),
                 serde_json::to_value(b).unwrap(),

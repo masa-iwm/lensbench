@@ -695,7 +695,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
         return v;
     }
     let mut p = pick_from(r);
-    p.air = if r.efl.is_finite() && r.efl.abs() > 1e-3 {
+    *p.air_base_mut() = if r.efl.is_finite() && r.efl.abs() > 1e-3 {
         r.efl.abs()
     } else {
         20.0
@@ -711,22 +711,22 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
         };
         let (reversed, z) = negative_preview_focus(r.efl, t, r.curv);
         p.set_reversed(reversed != p.reversed());
-        p.air = f;
+        p.set_air(f);
         let stop_gap = 2.0;
-        let c = Combo {
-            name: format!("{} {}", r.vendor, r.part),
-            epd: (r.diameter * 0.6).max(0.5),
-            stop_gap,
-            object_distance: Some(-(stop_gap + z)),
-            picks: vec![p],
-            ..Default::default()
+        let c = {
+            let mut c0 = Combo::with_elems(vec![p]);
+            c0.name = format!("{} {}", r.vendor, r.part);
+            c0.epd = (r.diameter * 0.6).max(0.5);
+            c0.stop_gap = stop_gap;
+            c0.object_distance = Some(-(stop_gap + z));
+            c0
         };
         return c.project();
     }
     // 傾けた素子（45° の鏡など）は光軸方向にも広がるので、絞りを素子の手前の端より前に置き、
     // 像面も素子の端より外に置く（絞りが素子に重なり、光線が絞りより前で折れて見えるのを避ける）
     // 平板・理想面の BS は分ける面が傾いている（既定 45°）。表の面がブロックの始まりにあり、径の分だけ前後へ広がる
-    let a = if p.kind == crate::combo::ElemKind::Splitter
+    let a = if p.kind() == crate::combo::ElemKind::Splitter
         && p.bs().form != crate::combo::BsForm::Cube
     {
         p.split_angle()
@@ -741,14 +741,14 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
     };
     let stop_gap = 2.0 + half * tilt.sin();
     if tilt > 0.0 {
-        p.air = p.air.max(half * tilt.cos() + 10.0);
+        p.set_air(p.air().max(half * tilt.cos() + 10.0));
     }
-    let c = Combo {
-        name: format!("{} {}", r.vendor, r.part),
-        epd: (r.diameter * 0.6).max(0.5),
-        stop_gap,
-        picks: vec![p],
-        ..Default::default()
+    let c = {
+        let mut c0 = Combo::with_elems(vec![p]);
+        c0.name = format!("{} {}", r.vendor, r.part);
+        c0.epd = (r.diameter * 0.6).max(0.5);
+        c0.stop_gap = stop_gap;
+        c0
     };
     c.project()
 }
@@ -1531,7 +1531,7 @@ impl Browser {
                                 format!("{indent}{}. {}", k + 1, p.label())
                             });
                             if matches!(
-                                p.kind,
+                                p.kind(),
                                 crate::combo::ElemKind::Catalog
                                     | crate::combo::ElemKind::Lens
                                     | crate::combo::ElemKind::Zmx
@@ -1540,7 +1540,7 @@ impl Browser {
                                 let mut rev = p.reversed();
                                 if ui
                                     .add_enabled(
-                                        !p.locked,
+                                        !p.locked(),
                                         egui::Checkbox::new(&mut rev, tr("Reverse")),
                                     )
                                     .on_hover_text(tr("Place the lens reversed"))
@@ -1601,7 +1601,7 @@ impl Browser {
             None => {}
         }
         ui.horizontal_wrapped(|ui| {
-            let ok = !c.picks.is_empty() && c.settings_problems().is_empty();
+            let ok = !c.elems().is_empty() && c.settings_problems().is_empty();
             if ui
                 .add_enabled(
                     ok,
@@ -1615,7 +1615,7 @@ impl Browser {
                 act = Some(Action::Build(c.project()));
             }
             if ui
-                .add_enabled(!c.picks.is_empty(), egui::Button::new(tr("Clear")))
+                .add_enabled(!c.elems().is_empty(), egui::Button::new(tr("Clear")))
                 .on_hover_text(tr("Same as New (Ctrl+N). Ctrl+Z to undo"))
                 .clicked()
             {
@@ -1792,8 +1792,8 @@ pub(crate) fn pick_from(r: &LensRow) -> Pick {
     // カタログの鏡は鏡のブロック（傾けて光軸を折れる）
     if let Some((radius, conic)) = r.mirror {
         let mut p = Pick::new(crate::combo::ElemKind::Mirror);
-        p.vendor = r.vendor.clone();
-        p.part = r.part.clone();
+        *p.vendor_mut() = r.vendor.clone();
+        *p.part_mut() = r.part.clone();
         p.set_mirror(crate::combo::MirrorData {
             radius,
             conic,
@@ -1807,15 +1807,16 @@ pub(crate) fn pick_from(r: &LensRow) -> Pick {
     }
     // lensbench 形式のカタログの玉はカタログのファイルの項目
     let mut p = match &r.source {
-        Some(f) if !f.is_empty() => Pick {
-            vendor: r.vendor.clone(),
-            ..Pick::new_user_item(f, &r.part)
-        },
+        Some(f) if !f.is_empty() => {
+            let mut p = Pick::new_user_item(f, &r.part);
+            *p.vendor_mut() = r.vendor.clone();
+            p
+        }
         _ => Pick::new_catalog(&r.vendor, &r.part),
     };
-    p.air = air;
+    p.set_air(air);
     // カタログの玉は中身を変えない前提なので、既定でロック（位置・後の空気は変えられる）
-    p.locked = true;
+    p.set_locked(true);
     p
 }
 
@@ -2041,7 +2042,7 @@ mod tests {
         d.insert_after = None;
         let order = |d: &ComboDoc| {
             d.combo
-                .picks
+                .elems()
                 .iter()
                 .map(|p| p.part_no().to_string())
                 .collect::<Vec<_>>()
@@ -2066,8 +2067,8 @@ mod tests {
         let mut b = Browser::default();
         let mut d = ComboDoc::default();
         b.add_pick(&mut d, &rows[0]);
-        let p = &d.combo.picks[0];
-        assert_eq!(p.kind, crate::combo::ElemKind::Mirror);
+        let p = &d.combo.elems()[0];
+        assert_eq!(p.kind(), crate::combo::ElemKind::Mirror);
         assert_eq!(p.label(), "TL CM254-100");
         let blocks = d.combo.project()["blocks"].clone();
         let m = blocks
@@ -2250,7 +2251,7 @@ mod tests {
         b.add_pick(&mut d, &lens("LB", "B", 50.0, 25.4));
         d.insert_after = Some(1);
         b.add_pick(&mut d, &rows[0]);
-        assert_eq!(d.combo.picks.len(), 2);
+        assert_eq!(d.combo.elems().len(), 2);
         let m = &mut d.combo.mechanics[0];
         assert_eq!((m.item.as_str(), m.at.as_str()), ("SM1L10", "B"));
         m.holds = vec!["A".into()];
@@ -2323,12 +2324,9 @@ mod tests {
     fn project_ids_are_unique() {
         let mut c = Combo::default();
         for _ in 0..2 {
-            c.picks.push(Pick {
-                air: 10.0,
-                ..Pick::new_catalog("LB", "PCX-100")
-            });
+            c.push_elem(Pick::new_catalog("LB", "PCX-100").with_air(10.0));
         }
-        c.picks[1].set_reversed(true);
+        c.elem_mut(1).set_reversed(true);
         let p = c.project();
         let b = p["blocks"].as_array().unwrap();
         assert_eq!(b.len(), 6);

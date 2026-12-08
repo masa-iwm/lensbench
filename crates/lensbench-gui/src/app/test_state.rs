@@ -41,7 +41,7 @@ impl App {
             "analyses": analyses,
             "calc_window": self.is_calc_window(),
             // 組合せ（写しを持つ別の窓は元のタブの写し）: 要素の数・前の絞りの間隔・版
-            "combo": { "picks": c.d.doc.combo.picks.len(), "stop_gap": c.d.doc.combo.stop_gap },
+            "combo": { "picks": c.d.doc.combo.elems().len(), "stop_gap": c.d.doc.combo.stop_gap },
             "copy_ready": c.d.popup_doc.copies.recv.ready(),
             "sel": c.d.p.combo_view.sel(),
             "lenses": c.browser.lenses.len(),

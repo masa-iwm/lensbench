@@ -27,9 +27,10 @@ fn rows(c: &Combo) -> Vec<(f64, f64, String)> {
 }
 
 fn base() -> Combo {
-    let mut c = Combo {
-        epd: 5.0,
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.epd = 5.0;
+        c0
     };
     c.insert_plane(0);
     c
@@ -39,14 +40,14 @@ fn base() -> Combo {
 #[test]
 fn plane_then_glass_then_air() {
     let mut c = base();
-    assert_eq!(c.picks.len(), 1);
-    c.picks[0].air = 20.0;
-    let mut r = c.picks[0].surf_rows();
+    assert_eq!(c.elems().len(), 1);
+    c.elem_mut(0).set_air(20.0);
+    let mut r = c.elems()[0].surf_rows();
     r[0].radius = 30.0;
-    c.picks[0].set_surf_rows(&r);
+    c.elem_mut(0).set_surf_rows(&r);
     let before = rows(&c);
     c.glass_into_surfaces(0, 0, "N-BK7").unwrap();
-    let kinds: Vec<_> = c.picks.iter().map(|p| p.kind).collect();
+    let kinds: Vec<_> = c.elems().iter().map(|p| p.kind()).collect();
     assert_eq!(kinds, [ElemKind::Lens]);
     // 面が 1 つ増え（出口の平面）、後の空気がガラスになる。像面の位置は同じ
     let after = rows(&c);
@@ -55,12 +56,12 @@ fn plane_then_glass_then_air() {
     assert_eq!(z(&after), z(&before));
     assert!(after.iter().any(|x| x.2 == "N-BK7"));
     // 分けた玉は玉のブロックの面を持つ（前の面の後が硝材）
-    assert_eq!(c.picks[0].lens_rows()[0].glass, "N-BK7");
+    assert_eq!(c.elems()[0].lens_rows()[0].glass, "N-BK7");
     // 外すと 2 面の面の並びに
     c.glass_out_of_lens(0, 0).unwrap();
-    let kinds: Vec<_> = c.picks.iter().map(|p| p.kind).collect();
+    let kinds: Vec<_> = c.elems().iter().map(|p| p.kind()).collect();
     assert_eq!(kinds, [ElemKind::Surfaces]);
-    assert_eq!(c.picks[0].surf_count(), 2);
+    assert_eq!(c.elems()[0].surf_count(), 2);
     assert!(rows(&c).iter().all(|x| x.2.is_empty()));
     assert_eq!(z(&rows(&c)), z(&before));
 }
@@ -69,18 +70,18 @@ fn plane_then_glass_then_air() {
 #[test]
 fn insert_then_remove_plane_keeps_spacing() {
     let mut c = base();
-    let mut r = c.picks[0].surf_rows();
+    let mut r = c.elems()[0].surf_rows();
     r[0].t = 3.0;
-    c.picks[0].set_surf_rows(&r);
-    c.picks[0].air = 7.0;
+    c.elem_mut(0).set_surf_rows(&r);
+    c.elem_mut(0).set_air(7.0);
     c.insert_plane(1);
-    c.picks[1].air = 5.0;
+    c.elem_mut(1).set_air(5.0);
     c.insert_plane(1);
-    assert_eq!(c.picks.len(), 3);
+    assert_eq!(c.elems().len(), 3);
     let z = |c: &Combo| rows(c).iter().map(|x| x.1).sum::<f64>();
     let before = z(&c);
     c.remove_plane(1).unwrap();
-    assert_eq!(c.picks.len(), 2);
+    assert_eq!(c.elems().len(), 2);
     assert_eq!(z(&c), before);
     c.remove_plane(0).unwrap();
     assert_eq!(z(&c), before);
@@ -90,17 +91,17 @@ fn insert_then_remove_plane_keeps_spacing() {
 #[test]
 fn remove_plane_keeps_state_spacing() {
     let mut c = base();
-    c.picks[0].air = 20.0;
-    c.picks[0].state_air.insert("s1".into(), 10.0);
+    c.elem_mut(0).set_air(20.0);
+    c.elem_mut(0).state_air_mut().insert("s1".into(), 10.0);
     c.insert_plane(1);
-    c.picks[1].air = 5.0;
-    c.picks[1].state_air.insert("s1".into(), 7.0);
+    c.elem_mut(1).set_air(5.0);
+    c.elem_mut(1).state_air_mut().insert("s1".into(), 7.0);
     c.insert_plane(2);
     c.remove_plane(1).unwrap();
-    assert_eq!(c.picks[0].air, 25.0);
-    assert_eq!(c.picks[0].state_air["s1"], 17.0);
+    assert_eq!(c.elems()[0].air(), 25.0);
+    assert_eq!(c.elems()[0].state_air()["s1"], 17.0);
     // 先頭の面の並びの状態ごとの間隔は、前の絞りからの間隔に持てないので断る
-    c.picks[0].state_air.insert("s1".into(), 3.0);
+    c.elem_mut(0).state_air_mut().insert("s1".into(), 3.0);
     assert!(c.remove_plane(0).is_err());
 }
 
@@ -108,7 +109,7 @@ fn remove_plane_keeps_state_spacing() {
 #[test]
 fn reversed_flag_and_mechanics() {
     let mut c = base();
-    c.picks[0].set_surf_rows(
+    c.elem_mut(0).set_surf_rows(
         &(0..2)
             .map(|i| SurfRow {
                 radius: [40.0, -60.0][i],
@@ -117,11 +118,11 @@ fn reversed_flag_and_mechanics() {
             })
             .collect::<Vec<_>>(),
     );
-    c.picks[0].air = 30.0;
-    c.picks[0].set_reversed(true);
+    c.elem_mut(0).set_air(30.0);
+    c.elem_mut(0).set_reversed(true);
     let mut d = c.clone();
     c.glass_into_surfaces(0, 0, "N-BK7").unwrap();
-    assert!(!c.picks[0].reversed());
+    assert!(!c.elems()[0].reversed());
     let r: Vec<f64> = rows(&c).iter().map(|x| x.0).collect();
     assert!(r.contains(&(1.0 / 40.0)), "{r:?}");
     let id = d.ids()[0].clone();
@@ -136,7 +137,7 @@ fn reversed_flag_and_mechanics() {
 #[test]
 fn glass_in_the_middle_splits_three() {
     let mut c = base();
-    c.picks[0].set_surf_rows(
+    c.elem_mut(0).set_surf_rows(
         &(0..4)
             .map(|i| SurfRow {
                 radius: [0.0, 40.0, -40.0, 0.0][i],
@@ -145,10 +146,10 @@ fn glass_in_the_middle_splits_three() {
             })
             .collect::<Vec<_>>(),
     );
-    c.picks[0].air = 30.0;
+    c.elem_mut(0).set_air(30.0);
     let before = rows(&c);
     c.glass_into_surfaces(0, 1, "N-BK7").unwrap();
-    let kinds: Vec<_> = c.picks.iter().map(|p| p.kind).collect();
+    let kinds: Vec<_> = c.elems().iter().map(|p| p.kind()).collect();
     assert_eq!(
         kinds,
         [ElemKind::Surfaces, ElemKind::Lens, ElemKind::Surfaces]
@@ -161,7 +162,7 @@ fn glass_in_the_middle_splits_three() {
     assert_eq!(after[3].2, "N-BK7");
     // 玉の中を空気にすると、元の分け方に近い形（面の並び 4 つ分の面）に戻る
     c.glass_out_of_lens(1, 0).unwrap();
-    assert!(c.picks.iter().all(|p| p.kind == ElemKind::Surfaces));
+    assert!(c.elems().iter().all(|p| p.kind() == ElemKind::Surfaces));
     let back = rows(&c);
     for (a, b) in back.iter().zip(&before) {
         assert_eq!((a.0, a.1, &a.2), (b.0, b.1, &b.2));
@@ -191,8 +192,8 @@ fn cemented_splits_into_two_lenses() {
             ..SurfRow::default()
         },
     ]);
-    p.air = 40.0;
-    p.ops
+    p.set_air(40.0);
+    p.ops_mut()
         .push(SurfaceOp::AddSolve(lensbench_project::edit_ops::SolveOp {
             surface: BlockRef::Sys(Ref::Index(2)),
             other: None,
@@ -201,14 +202,14 @@ fn cemented_splits_into_two_lenses() {
             param: None,
             macro_ref: None,
         }));
-    c.picks = vec![p];
+    c.set_elems(vec![p]);
     c.glass_out_of_lens(0, 1).unwrap();
-    let kinds: Vec<_> = c.picks.iter().map(|p| p.kind).collect();
+    let kinds: Vec<_> = c.elems().iter().map(|p| p.kind()).collect();
     assert_eq!(kinds, [ElemKind::Lens, ElemKind::Surfaces]);
-    assert_eq!(c.picks[0].air, 2.0);
+    assert_eq!(c.elems()[0].air(), 2.0);
     // 2 枚目は面 1 つ（ガラスの無い出口）なので面の並び。ソルブは面 2 → 2 つ目の面 0
     assert!(
-        matches!(&c.picks[1].ops[0], SurfaceOp::AddSolve(o) if o.surface == BlockRef::Sys(Ref::Index(0)))
+        matches!(&c.elems()[1].ops()[0], SurfaceOp::AddSolve(o) if o.surface == BlockRef::Sys(Ref::Index(0)))
     );
 }
 
@@ -216,9 +217,9 @@ fn cemented_splits_into_two_lenses() {
 #[test]
 fn referred_elements_are_not_split() {
     let mut c = base();
-    c.picks[0].id = "S".into();
+    *c.elem_mut(0).id_mut() = "S".into();
     let mut q = Pick::new(ElemKind::Surfaces);
-    q.ops.push(SurfaceOp::AddPickup(
+    q.ops_mut().push(SurfaceOp::AddPickup(
         lensbench_project::edit_ops::PickupOp {
             dst: BlockRef::Sys(Ref::Index(0)),
             src: BlockRef::Block(lensbench_project::edit_ops::BlockFace {
@@ -234,7 +235,7 @@ fn referred_elements_are_not_split() {
             from: None,
         },
     ));
-    c.picks.push(q);
+    c.push_elem(q);
     assert!(c.glass_into_surfaces(0, 0, "N-BK7").is_err());
-    assert_eq!(c.picks.len(), 2);
+    assert_eq!(c.elems().len(), 2);
 }

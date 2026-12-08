@@ -288,7 +288,7 @@ impl CatSave {
         }
         let edits: usize = (self.from..=self.to)
             .filter_map(|k| doc.combo.el(k))
-            .map(|p| p.edits.len())
+            .map(|p| p.edits().len())
             .sum();
         if edits > 0 {
             ui.label(

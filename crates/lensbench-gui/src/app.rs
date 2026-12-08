@@ -2272,51 +2272,51 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
     use crate::sysset::{ApertureKind, FieldKind, FieldPt};
     use combo::{ElemKind, Pick};
     let cat = |part: &str, air: f64, reversed: bool| {
-        let mut p = Pick {
-            air,
-            locked: true,
-            ..Pick::new_catalog("LB", part)
-        };
+        let mut p = Pick::new_catalog("LB", part).with_air(air);
+        p.set_locked(true);
         p.set_reversed(reversed);
         p
     };
-    let mut c1 = Combo {
-        name: "C1 二枚のカタログレンズ".into(),
-        epd: 8.0,
-        stop_gap: 5.0,
-        fields: [0.0, 2.0, 4.0].map(FieldPt::y).to_vec(),
-        ..Default::default()
+    let mut c1 = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.name = "C1 二枚のカタログレンズ".into();
+        c0.epd = 8.0;
+        c0.stop_gap = 5.0;
+        c0.fields = [0.0, 2.0, 4.0].map(FieldPt::y).to_vec();
+        c0
     };
-    c1.picks = vec![cat("PCX-100", 3.0, false), cat("ACH-45", 30.0, true)];
-    let mut c2 = Combo {
-        name: "C2 折り曲げ鏡の後の玉".into(),
-        epd: 8.0,
-        stop_gap: 10.0,
-        fields: [0.0, 2.0, 3.0].map(FieldPt::y).to_vec(),
-        ..Default::default()
+    c1.set_elems(vec![cat("PCX-100", 3.0, false), cat("ACH-45", 30.0, true)]);
+    let mut c2 = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.name = "C2 折り曲げ鏡の後の玉".into();
+        c0.epd = 8.0;
+        c0.stop_gap = 10.0;
+        c0.fields = [0.0, 2.0, 3.0].map(FieldPt::y).to_vec();
+        c0
     };
     let mut m = Pick::new(ElemKind::Mirror);
     m.set_semi(10.0);
-    m.air = 20.0;
-    c2.picks = vec![m, cat("BCX-50", 45.0, false)];
-    let mut c3 = Combo {
-        name: "C3 絞りを挟む 3 枚（有限物体）".into(),
-        aperture: ApertureKind::Na,
-        ap_value: 0.04,
-        field_kind: FieldKind::ObjectHeight,
-        fields: [0.0, 3.0, 6.0].map(FieldPt::y).to_vec(),
-        object_distance: Some(100.0),
-        ..Default::default()
+    m.set_air(20.0);
+    c2.set_elems(vec![m, cat("BCX-50", 45.0, false)]);
+    let mut c3 = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.name = "C3 絞りを挟む 3 枚（有限物体）".into();
+        c0.aperture = ApertureKind::Na;
+        c0.ap_value = 0.04;
+        c0.field_kind = FieldKind::ObjectHeight;
+        c0.fields = [0.0, 3.0, 6.0].map(FieldPt::y).to_vec();
+        c0.object_distance = Some(100.0);
+        c0
     };
     let mut st = Pick::new(ElemKind::Stop);
     st.set_semi(5.0);
-    st.air = 4.0;
-    c3.picks = vec![
+    st.set_air(4.0);
+    c3.set_elems(vec![
         cat("BCX-50", 6.0, false),
         cat("BCC-32", 4.0, true),
         st,
         cat("MEN-75", 60.0, false),
-    ];
+    ]);
     vec![
         ("C1_catalog_two", c1),
         ("C2_fold_mirror", c2),
@@ -2354,9 +2354,9 @@ fn sample_combos_are_up_to_date() {
         let v: Value = serde_json::from_str(&got).unwrap();
         let mut back = Combo::from_project(&v, &dir).unwrap();
         doc_file::apply_view(&mut back, v.get("gui"));
-        for p in &mut back.picks {
-            p.id.clear();
-            p.air_id.clear();
+        for p in back.elem_list_mut() {
+            p.id_mut().clear();
+            p.air_id_mut().clear();
         }
         assert_eq!(back, c, "{name}");
     }

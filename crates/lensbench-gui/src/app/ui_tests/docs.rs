@@ -162,7 +162,7 @@ fn closing_a_tab_drops_its_session() {
     let c = &h.state().c;
     assert_eq!(c.doc_count(), 1);
     assert_ne!(c.d.id, first);
-    assert!(c.d.doc.combo.picks.is_empty());
+    assert!(c.d.doc.combo.elems().is_empty());
 }
 
 /// 作業の保存にほかのタブの文書が入り、前の版の書式（ほかのタブが無い）も読める。開き直すと同じ並び

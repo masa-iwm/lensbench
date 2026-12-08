@@ -7,12 +7,13 @@ use serde_json::json;
 /// ポータブル保存の相対パス: 機構部品のカタログのパスも写す
 #[test]
 fn map_paths_covers_mechanics() {
-    let mut c = Combo {
-        mechanics: vec![MechPick {
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.mechanics = vec![MechPick {
             catalog: "/a/items/tl.json".into(),
             ..Default::default()
-        }],
-        ..Default::default()
+        }];
+        c0
     };
     c.map_paths(&|p: &str| p.replace("/a/", ""));
     assert_eq!(c.mechanics[0].catalog, "items/tl.json");
@@ -22,14 +23,14 @@ fn map_paths_covers_mechanics() {
 fn ids_and_blocks() {
     let mut c = Combo::default();
     let cat = Pick::new_catalog("LB", "PCX-100");
-    c.picks = vec![
+    c.set_elems(vec![
         cat.clone(),
         cat,
         Pick::new(ElemKind::Lens),
         Pick::new(ElemKind::Mirror),
         Pick::new(ElemKind::Lens),
         Pick::new(ElemKind::Splitter),
-    ];
+    ]);
     assert_eq!(
         c.ids(),
         vec!["PCX-100", "PCX-100#2", "L1", "M1", "L2", "BS1"]
@@ -43,10 +44,10 @@ fn ids_and_blocks() {
     assert_eq!(b[8]["fold"], json!([45.0, 0.0]));
     assert_eq!(b[12]["type"], "splitter");
     assert_eq!(b[12]["angle"], json!([45.0, 0.0]));
-    c.picks[5].edit_bs(|b| b.bs_flip = true);
+    c.elem_mut(5).edit_bs(|b| b.bs_flip = true);
     assert_eq!(c.project()["blocks"][12]["angle"], json!([-45.0, 0.0]));
     // 絞りの要素があれば前の絞りは置かない
-    c.picks.insert(0, Pick::new(ElemKind::Stop));
+    c.insert_elem(0, Pick::new(ElemKind::Stop));
     assert_eq!(c.project()["blocks"][0]["type"], "stop");
     assert_eq!(c.project()["blocks"][0]["id"], "STO1");
 }
@@ -54,17 +55,14 @@ fn ids_and_blocks() {
 /// 間に差し込むと前の空気を半分ずつ分け、後ろに足すときは分けない
 #[test]
 fn insert_pick_splits_air() {
-    let mut c = Combo {
-        picks: vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)],
-        ..Default::default()
-    };
-    c.picks[0].air = 10.0;
+    let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
+    c.elem_mut(0).set_air(10.0);
     let mut p = Pick::new(ElemKind::Plate);
-    p.air = 7.0;
+    p.set_air(7.0);
     assert_eq!(insert_pick(&mut c, 1, p.clone()), 1);
-    assert_eq!((c.picks[0].air, c.picks[1].air), (5.0, 5.0));
+    assert_eq!((c.elems()[0].air(), c.elems()[1].air()), (5.0, 5.0));
     assert_eq!(insert_pick(&mut c, 99, p), 3);
-    assert_eq!(c.picks[3].air, 7.0);
+    assert_eq!(c.elems()[3].air(), 7.0);
 }
 
 /// 矢印キー: 光軸が斜め 45° でも ← → だけが光軸に沿い、↑ ↓ は偏心
@@ -86,8 +84,8 @@ fn arrow_keys_follow_axis() {
 #[test]
 fn old_pick_is_read() {
     let p: Pick = serde_json::from_str(r#"{"vendor":"LB","part":"X","air":3.0}"#).unwrap();
-    assert_eq!(p.kind, ElemKind::Catalog);
-    assert_eq!(p.air, 3.0);
+    assert_eq!(p.kind(), ElemKind::Catalog);
+    assert_eq!(p.air(), 3.0);
 }
 
 #[test]
@@ -104,16 +102,13 @@ fn focus_distance() {
 
 #[test]
 fn shift_keeps_total() {
-    let mut c = Combo {
-        picks: vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)],
-        ..Default::default()
-    };
-    c.picks[0].air = 10.0;
-    c.picks[1].air = 20.0;
+    let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
+    c.elem_mut(0).set_air(10.0);
+    c.elem_mut(1).set_air(20.0);
     c.shift(1, 2.0);
-    assert_eq!((c.picks[0].air, c.picks[1].air), (12.0, 18.0));
+    assert_eq!((c.elems()[0].air(), c.elems()[1].air()), (12.0, 18.0));
     c.shift(0, 1.0);
-    assert_eq!((c.stop_gap, c.picks[0].air), (3.0, 11.0));
+    assert_eq!((c.stop_gap, c.elems()[0].air()), (3.0, 11.0));
 }
 
 #[test]
@@ -135,7 +130,7 @@ fn surface_edits_follow_the_element() {
     a.set_edit(1, "r", json!(-40.0));
     a.set_edit(1, "r", json!(-30.0));
     a.set_edit(0, "semi", json!(8.0));
-    c.picks = vec![Pick::new(ElemKind::Lens), a];
+    c.set_elems(vec![Pick::new(ElemKind::Lens), a]);
     // 要素のブロックの surface_edits に
     let edits_of = |v: &Value, id: &str| {
         v["blocks"]
@@ -154,10 +149,10 @@ fn surface_edits_follow_the_element() {
     );
     assert_eq!(edits_of(&v, "L1"), Value::Null);
     // 前に要素を足して id が変わっても、上書きは同じ要素に付いて行く
-    c.picks.insert(0, Pick::new(ElemKind::Lens));
+    c.insert_elem(0, Pick::new(ElemKind::Lens));
     assert_eq!(edits_of(&c.project(), "L3")[0]["surface"], 1);
     // 上書きが無ければ書かない
-    c.picks[2].edits.clear();
+    c.elem_mut(2).edits_mut().clear();
     assert_eq!(edits_of(&c.project(), "L3"), Value::Null);
 }
 /// 面の数・順・元が変わったら、面番号の上書き（edits・ops）を外す。値だけの変更では残す
@@ -167,29 +162,29 @@ fn stale_surface_edits_are_dropped() {
     let mut a = Pick::new(ElemKind::Surfaces);
     a.set_surf_rows(&[SurfRow::default(), SurfRow::default(), SurfRow::default()]);
     a.set_edit(1, "r", json!(-40.0));
-    a.stop = Some(2);
-    c.picks = vec![a];
+    a.set_stop(Some(2));
+    c.set_elems(vec![a]);
     // 印の無い上書き（前の保存）は今の並びのものとみなす
     assert_eq!(c.drop_stale_edits(), 0);
-    assert!(!c.picks[0].edits_for.is_empty());
+    assert!(!c.elems()[0].edits_for().is_empty());
     // 値だけ変える（面の数・種類は同じ）: 残す
-    let mut rows = c.picks[0].surf_rows();
+    let mut rows = c.elems()[0].surf_rows();
     rows[0].radius = 12.0;
-    c.picks[0].set_surf_rows(&rows);
+    c.elem_mut(0).set_surf_rows(&rows);
     assert_eq!(c.drop_stale_edits(), 0);
-    assert_eq!(c.picks[0].edits.len(), 1);
+    assert_eq!(c.elems()[0].edits().len(), 1);
     // 面を足す: 番号がずれるので外す
     rows.insert(1, SurfRow::default());
-    c.picks[0].set_surf_rows(&rows);
+    c.elem_mut(0).set_surf_rows(&rows);
     assert_eq!(c.drop_stale_edits(), 2);
-    assert!(c.picks[0].edits.is_empty() && c.picks[0].stop.is_none());
-    assert!(c.picks[0].edits_for.is_empty());
+    assert!(c.elems()[0].edits().is_empty() && c.elems()[0].stop().is_none());
+    assert!(c.elems()[0].edits_for().is_empty());
     // 反転も番号の向きが変わるので外す
     let mut b = Pick::new(ElemKind::Lens);
     b.set_edit(0, "semi", json!(8.0));
-    c.picks.push(b);
+    c.push_elem(b);
     assert_eq!(c.drop_stale_edits(), 0);
-    c.picks[1].set_reversed(true);
+    c.elem_mut(1).set_reversed(true);
     assert_eq!(c.drop_stale_edits(), 1);
     // 消す操作の後の数
     assert_eq!(c.census(), [2, 0, 0]);
@@ -198,12 +193,9 @@ fn stale_surface_edits_are_dropped() {
 /// 絞り・ソルブ・ピックアップ: 要素の面はその要素の id に、絞りを面に置けば前の絞りは無くなる
 #[test]
 fn surface_ops_follow_the_element() {
-    let mut c = Combo {
-        picks: vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)],
-        ..Default::default()
-    };
+    let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
     assert!(c.lead_stop());
-    c.picks[1].ops.push(
+    c.elem_mut(1).ops_mut().push(
         serde_json::from_value(json!({
             "op": "add_pickup", "dst": 1, "src": {"block": "L1", "surface": 0}, "what": "c", "scale": -1
         }))
@@ -234,17 +226,14 @@ fn surface_ops_follow_the_element() {
 /// ON/OFF・往路を戻る・状態
 #[test]
 fn on_off_back_and_states() {
-    let mut c = Combo {
-        picks: vec![
-            Pick::new(ElemKind::Lens),
-            Pick::new(ElemKind::Plate),
-            Pick::new(ElemKind::Mirror),
-        ],
-        ..Default::default()
-    };
-    c.picks[1].set_on(false);
-    c.picks[1].set_off_air(true);
-    c.picks[2].set_mirror(MirrorData {
+    let mut c = Combo::with_elems(vec![
+        Pick::new(ElemKind::Lens),
+        Pick::new(ElemKind::Plate),
+        Pick::new(ElemKind::Mirror),
+    ]);
+    c.elem_mut(1).set_on(false);
+    c.elem_mut(1).set_off_air(true);
+    c.elem_mut(2).set_mirror(MirrorData {
         back: true,
         ..Default::default()
     });
@@ -257,9 +246,9 @@ fn on_off_back_and_states() {
     // 状態: P1 を入れ、L1 の後の空気を変える
     c.states.push("測定".into());
     c.state = Some("測定".into());
-    c.picks[1].state_on.insert("測定".into(), true);
-    *c.picks[0].air_mut(Some("測定")) = 12.0;
-    assert_eq!(c.picks[0].air, 5.0);
+    c.elem_mut(1).state_on_mut().insert("測定".into(), true);
+    *c.elem_mut(0).air_mut(Some("測定")) = 12.0;
+    assert_eq!(c.elems()[0].air(), 5.0);
     let v = c.project();
     assert_eq!(v["blocks"][3]["id"], "L1_air");
     assert_eq!(
@@ -269,8 +258,8 @@ fn on_off_back_and_states() {
     assert_eq!(c.span_ids(), vec!["L1", "P1", "M1"]);
     // 図の間隔を動かすと、状態の値が変わる
     c.shift(1, 1.0);
-    assert_eq!(c.picks[0].air_in(Some("測定")), 13.0);
-    assert_eq!(c.picks[0].air, 5.0);
+    assert_eq!(c.elems()[0].air_in(Some("測定")), 13.0);
+    assert_eq!(c.elems()[0].air(), 5.0);
     // 展開できる（基本は平板が空気、状態では平板が入る。鏡で往路を戻る）
     let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let pr = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
@@ -300,23 +289,24 @@ fn on_off_back_and_states() {
 /// 状態ごとの偏心・傾き（玉と鏡）・系の値・BS の経路がプロジェクトの状態になり、展開で当たる
 #[test]
 fn state_place_settings_and_path() {
-    let mut c = Combo {
-        picks: vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Mirror)],
-        states: vec!["S".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 =
+            Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Mirror)]);
+        c0.states = vec!["S".into()];
+        c0
     };
     let st = Some("S");
     // 見るだけでは状態の値を作らない
-    assert_eq!(c.picks[0].place_in(st).decenter, [0.0; 2]);
-    assert!(!c.picks[0].has_state_values("S"));
-    let mut pl = c.picks[0].place_in(st);
+    assert_eq!(c.elems()[0].place_in(st).decenter, [0.0; 2]);
+    assert!(!c.elems()[0].has_state_values("S"));
+    let mut pl = c.elems()[0].place_in(st);
     pl.decenter[1] = 0.3;
     pl.tilt[0] = 1.5;
-    c.picks[0].set_place(st, pl);
-    let mut pl = c.picks[1].place_in(st);
+    c.elem_mut(0).set_place(st, pl);
+    let mut pl = c.elems()[1].place_in(st);
     pl.tilt[1] = 2.0;
-    c.picks[1].set_place(st, pl);
-    assert_eq!(c.picks[0].decenter(), [0.0; 2]);
+    c.elem_mut(1).set_place(st, pl);
+    assert_eq!(c.elems()[0].decenter(), [0.0; 2]);
     let mut s = c.snap();
     s.object_distance = Some(200.0);
     s.waves = vec![WavePt::um(0.55)];
@@ -341,8 +331,8 @@ fn state_place_settings_and_path() {
     assert_eq!(q.object_distance, Some(200.0));
     assert_eq!(q.path.as_deref(), Some("TR"));
     // 状態の値をやめる
-    c.picks[0].clear_state("S");
-    assert!(!c.picks[0].has_state_values("S"));
+    c.elem_mut(0).clear_state("S");
+    assert!(!c.elems()[0].has_state_values("S"));
     // 基本の値が無限遠で、状態で無限遠に戻すなど、書かない項目は既定の値で書く
     let mut c2 = c.clone();
     c2.object_distance = Some(50.0);
@@ -365,19 +355,16 @@ fn state_place_settings_and_path() {
 /// 群: 続く同じ群の要素を群のブロックに、状態で群を動かす
 #[test]
 fn groups_wrap_runs_and_move_by_state() {
-    let mut c = Combo {
-        picks: vec![
-            Pick::new(ElemKind::Lens),
-            Pick::new(ElemKind::Lens),
-            Pick::new(ElemKind::Lens),
-        ],
-        ..Default::default()
-    };
-    c.picks[0].air = 10.0;
-    c.picks[1].group = vec!["G1".into()];
-    c.picks[2].group = vec!["G1".into()];
-    c.picks[1].air = 3.0;
-    c.picks[2].air = 30.0;
+    let mut c = Combo::with_elems(vec![
+        Pick::new(ElemKind::Lens),
+        Pick::new(ElemKind::Lens),
+        Pick::new(ElemKind::Lens),
+    ]);
+    c.elem_mut(0).set_air(10.0);
+    *c.elem_mut(1).group_mut() = vec!["G1".into()];
+    *c.elem_mut(2).group_mut() = vec!["G1".into()];
+    c.elem_mut(1).set_air(3.0);
+    c.elem_mut(2).set_air(30.0);
     c.states.push("tele".into());
     c.groups.push(GroupDef {
         name: "G1".into(),
@@ -429,12 +416,9 @@ fn groups_wrap_runs_and_move_by_state() {
 /// 群: 離れた同じ名前は最初の続きだけ群に、要素の名前と同じ名前は群にしない
 #[test]
 fn groups_split_runs_and_element_names() {
-    let mut c = Combo {
-        picks: (0..4).map(|_| Pick::new(ElemKind::Lens)).collect(),
-        ..Default::default()
-    };
-    c.picks[0].group = vec!["G".into()];
-    c.picks[2].group = vec!["G".into()];
+    let mut c = Combo::with_elems((0..4).map(|_| Pick::new(ElemKind::Lens)).collect());
+    *c.elem_mut(0).group_mut() = vec!["G".into()];
+    *c.elem_mut(2).group_mut() = vec!["G".into()];
     let v = c.project();
     let types: Vec<&str> = v["blocks"]
         .as_array()
@@ -444,8 +428,8 @@ fn groups_split_runs_and_element_names() {
         .collect();
     assert_eq!(types.iter().filter(|t| **t == "group").count(), 1);
     let id = c.ids()[1].clone();
-    c.picks[2].group = Vec::new();
-    c.picks[0].group = vec![id];
+    *c.elem_mut(2).group_mut() = Vec::new();
+    *c.elem_mut(0).group_mut() = vec![id];
     let v = c.project();
     assert!(!v["blocks"]
         .as_array()
@@ -456,10 +440,7 @@ fn groups_split_runs_and_element_names() {
 /// 群: 要素から外した群・要素の名前と同じ群の状態の移動は書かない（状態で系が組める）
 #[test]
 fn stale_group_shift_is_not_written() {
-    let mut c = Combo {
-        picks: (0..2).map(|_| Pick::new(ElemKind::Lens)).collect(),
-        ..Default::default()
-    };
+    let mut c = Combo::with_elems((0..2).map(|_| Pick::new(ElemKind::Lens)).collect());
     c.states.push("tele".into());
     c.groups.push(GroupDef {
         name: "G1".into(),
@@ -472,7 +453,7 @@ fn stale_group_shift_is_not_written() {
         state_shift: [("tele".to_string(), 1.0)].into(),
         ..Default::default()
     });
-    c.picks[0].group = vec![id];
+    *c.elem_mut(0).group_mut() = vec![id];
     let v = c.project();
     assert!(v["states"][0]["set"].as_object().unwrap().is_empty());
     let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
@@ -576,14 +557,15 @@ fn cube_from_prism_with_repeated_corner() {
 /// 開口・遮蔽: 空気中の面の開口になり、serve で系にできて図の要素に当たる
 #[test]
 fn aperture_block_builds() {
-    let mut c = Combo {
-        epd: 4.0,
-        stop_gap: 2.0,
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.epd = 4.0;
+        c0.stop_gap = 2.0;
+        c0
     };
     let mut l = Pick::new(ElemKind::Lens);
-    l.air = 10.0;
-    c.picks.push(l);
+    l.set_air(10.0);
+    c.push_elem(l);
     for (shape, dy) in [
         (ApShape::Obscuration, 0.0),
         (ApShape::Rect, 0.5),
@@ -597,8 +579,8 @@ fn aperture_block_builds() {
             ..ApData::DEFAULT
         };
         a.set_ap(ap, 1.0, [0.0, dy]);
-        a.air = 5.0;
-        c.picks.push(a);
+        a.set_air(5.0);
+        c.push_elem(a);
     }
     let mut proj = c.project();
     let b = proj["blocks"].as_array().unwrap();
@@ -634,9 +616,10 @@ fn aperture_block_builds() {
 #[test]
 fn multi_surface_blocks_build() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut c = Combo {
-        epd: 4.0,
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.epd = 4.0;
+        c0
     };
     let mut l = Pick::new(ElemKind::Lens);
     l.set_custom(&CustomLens {
@@ -656,7 +639,7 @@ fn multi_surface_blocks_build() {
         ..Default::default()
     });
     l.set_lens_rows(&rows);
-    l.air = 10.0;
+    l.set_air(10.0);
     let mut sf = Pick::new(ElemKind::Surfaces);
     sf.set_surf_rows(&[
         SurfRow {
@@ -672,10 +655,10 @@ fn multi_surface_blocks_build() {
             ..Default::default()
         },
     ]);
-    sf.air = 10.0;
+    sf.set_air(10.0);
     let mut z = Pick::new_zmx_range(&root.join("tests/refs/A0/system.zmx").display().to_string());
-    z.air = 30.0;
-    c.picks = vec![l, sf, z];
+    z.set_air(30.0);
+    c.set_elems(vec![l, sf, z]);
     let mut proj = c.project();
     let b = proj["blocks"].as_array().unwrap();
     // .zmx の絞りを使うので、前に自動の絞りは無い
@@ -758,12 +741,12 @@ fn multi_surface_blocks_build() {
     assert_eq!(b[4]["stop"], 4);
     // 範囲に .zmx の絞り（A0 は面 5）が無ければ、.zmx の絞りは使わず前に自動の絞りを置く（レビュー指摘）
     assert_eq!(
-        zmx_stop_info(c.picks[2].source_file()).map(|x| x.0),
+        zmx_stop_info(c.elems()[2].source_file()).map(|x| x.0),
         Some(5)
     );
     let mut short = c.clone();
-    short.picks[2].set_range([1, 3]);
-    assert!(!short.picks[2].range_has_stop() && short.lead_stop());
+    short.elem_mut(2).set_range([1, 3]);
+    assert!(!short.elems()[2].range_has_stop() && short.lead_stop());
     let sp = short.project();
     assert_eq!(sp["blocks"][0]["type"], "stop");
     assert!(sp["blocks"][6]["stop"].is_null());
@@ -806,12 +789,12 @@ mod lock_tests {
     #[test]
     fn lock_place_blocks_gap() {
         let mut c = Combo::default();
-        c.picks.push(Pick::new(ElemKind::Lens));
-        c.picks.push(Pick::new(ElemKind::Lens));
-        c.picks[0].locked = true;
+        c.push_elem(Pick::new(ElemKind::Lens));
+        c.push_elem(Pick::new(ElemKind::Lens));
+        c.elem_mut(0).set_locked(true);
         assert!(gap_mut(&mut c, &[], 0).is_some());
-        c.picks[0].lock_place = true;
-        assert!(c.picks[0].fixed());
+        c.elem_mut(0).set_lock_place(true);
+        assert!(c.elems()[0].fixed());
         assert!(gap_mut(&mut c, &[], 0).is_none());
         assert!(gap_mut(&mut c, &[], 1).is_some());
     }
@@ -866,9 +849,9 @@ fn image_space_glass_zmx_fills_the_last_gap() {
     std::fs::write(&f, out).unwrap();
     let gd = vec![root.join("tests/glass")];
     let c = Combo::from_zmx(&f, &gd, &[]).unwrap();
-    assert!(c.picks.len() > 1);
-    assert!(!c.picks.iter().any(|p| p.kind == ElemKind::ZmxRange));
-    assert_eq!(c.picks.last().unwrap().air_medium, "N-SK16");
+    assert!(c.elems().len() > 1);
+    assert!(!c.elems().iter().any(|p| p.kind() == ElemKind::ZmxRange));
+    assert_eq!(c.elems().last().unwrap().air_medium(), "N-SK16");
     assert_eq!(
         c.project()["blocks"].as_array().unwrap().last().unwrap()["medium"],
         "N-SK16"
@@ -885,7 +868,7 @@ fn image_space_glass_zmx_fills_the_last_gap() {
     let s = e.system;
     // 後ろに玉を足すと、玉は硝材の中にある（空気を入れない）ので注意
     let mut d = c.clone();
-    d.picks.push(Pick::new(ElemKind::Lens));
+    d.push_elem(Pick::new(ElemKind::Lens));
     let pd = lensbench_project::Project::from_json(&d.project().to_string()).unwrap();
     let ed = lensbench_project::expand(&pd, &env, &Default::default()).unwrap();
     assert!(in_medium(&ed), "{:?}", ed.notes);
@@ -902,8 +885,8 @@ fn image_space_glass_zmx_fills_the_last_gap() {
     .unwrap();
     let p0 = lensbench_project::zmx_project(std::slice::from_ref(&s0), "a.zmx").unwrap();
     let mut c = Combo::from_project(&p0, &dir).unwrap();
-    assert_eq!(c.picks[0].kind, ElemKind::ZmxRange);
-    assert!(!c.picks[0].can_reverse());
+    assert_eq!(c.elems()[0].kind(), ElemKind::ZmxRange);
+    assert!(!c.elems()[0].can_reverse());
     // R キー: 反転できない要素は印を立てない
     let mut view = View::default();
     view.select(0);
@@ -919,17 +902,14 @@ fn image_space_glass_zmx_fills_the_last_gap() {
     let _ = ctx.run_ui(input, |root| {
         egui::CentralPanel::default().show(root, |ui| keys(ui, &mut c, &mut view));
     });
-    assert!(!c.picks[0].reversed());
+    assert!(!c.elems()[0].reversed());
 }
 
 /// ソルブ・ピックアップで決まる寸法は変えない（欄・キー・ドラッグとも gap_mut を通る）。前の間隔が決まる要素は
 /// 光軸に沿って動かさない
 #[test]
 fn solved_gaps_are_not_edited() {
-    let mut c = Combo {
-        picks: vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)],
-        ..Default::default()
-    };
+    let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
     let solved = vec![SolvedGap {
         gap: 0,
         value: 45.6,

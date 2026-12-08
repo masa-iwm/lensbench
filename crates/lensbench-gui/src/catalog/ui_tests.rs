@@ -326,7 +326,7 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     h.run_steps(2);
     assert_eq!(h.state().acts, ["notice"]);
     let p = h.state().doc.combo.el(k).unwrap().clone();
-    assert_eq!((p.part_no(), p.id.as_str()), ("SL-254-50", "L1"));
+    assert_eq!((p.part_no(), p.id().as_str()), ("SL-254-50", "L1"));
     // 機構部品: 選ばなければボタンは出ない。tube を選ぶと出て、押すと品番だけ替わる
     h.state_mut().b.lens_sel = Some(1);
     h.run_steps(2);
@@ -426,7 +426,7 @@ fn held_diameter_of_a_stop_is_its_block_semi() {
     let mut c = Combo::default();
     let mut st = Pick::new(ElemKind::Stop);
     st.set_semi(4.0);
-    c.picks.push(st);
+    c.push_elem(st);
     let ids = c.ids();
     let id = c
         .ids_all()

@@ -67,7 +67,7 @@ impl Step {
 /// a から b への変更の段。kind は操作の種類（最適化の反映・差し替えなど。欄の書き換えは None）
 pub(crate) fn describe(a: &Combo, b: &Combo, kind: Option<&str>) -> Step {
     let base = super::combo_change(a, b);
-    let mut details = if a.picks.len() == b.picks.len() {
+    let mut details = if a.elems().len() == b.elems().len() {
         changes(a, b)
     } else {
         Vec::new()
@@ -198,7 +198,7 @@ fn what(c: &Combo, path: &[Seg]) -> String {
     };
     match (key(0), idx(1)) {
         (Some("picks"), Some(k)) => {
-            let label = c.picks.get(k).map(|p| p.label()).unwrap_or_default();
+            let label = c.elems().get(k).map(|p| p.label()).unwrap_or_default();
             let el = trf("Element {} ({})", &[&(k + 1), &label]);
             if path.len() <= 2 {
                 return el;
@@ -374,7 +374,7 @@ mod tests {
             "{s:?}"
         );
         let mut b = a.clone();
-        b.picks[1].air = 12.5;
+        b.elem_mut(1).set_air(12.5);
         let s = describe(&a, &b, Some("Optimize"));
         assert!(s.title.starts_with("Optimize: Element 2 ("), "{s:?}");
         assert!(
@@ -383,7 +383,7 @@ mod tests {
         );
         // 面の上書き（面の表・多重構成の表の面の行）
         let mut b = a.clone();
-        b.picks[0].edits.push(crate::combo::SurfEdit {
+        b.elem_mut(0).edits_mut().push(crate::combo::SurfEdit {
             surface: 0,
             field: "t".into(),
             value: json!(6.0),
@@ -391,7 +391,7 @@ mod tests {
         let s = describe(&a, &b, None);
         assert!(s.title.contains("surface 1 thickness: — → 6"), "{s:?}");
         let mut c = b.clone();
-        c.picks[0].edits[0].value = json!(7.0);
+        c.elem_mut(0).edits_mut()[0].value = json!(7.0);
         let s = describe(&b, &c, None);
         assert!(s.title.contains("surface 1 thickness: 6 → 7"), "{s:?}");
         // 多くの所: 1 行目＋ほか、中身は全部

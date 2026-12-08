@@ -40,11 +40,11 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
     let lens = |h: &Harness<'static, App>| {
         let c = &h.state().c.d.doc.combo;
         let k = c
-            .picks
+            .elems()
             .iter()
-            .rposition(|p| p.kind == combo::ElemKind::Lens)
+            .rposition(|p| p.kind() == combo::ElemKind::Lens)
             .unwrap();
-        c.picks[k].clone()
+        c.elems()[k].clone()
     };
     assert_eq!(
         lens(&h).state_edit("Tele", 0, "material"),
@@ -172,11 +172,11 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Mid 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 
     let lens = |h: &Harness<'static, App>| {
         let c = &h.state().c.d.doc.combo;
         let k = c
-            .picks
+            .elems()
             .iter()
-            .rposition(|p| p.kind == combo::ElemKind::Lens)
+            .rposition(|p| p.kind() == combo::ElemKind::Lens)
             .unwrap();
-        c.picks[k].clone()
+        c.elems()[k].clone()
     };
     assert_eq!(lens(&h).state_edit("Wide", 0, "material"), None);
     assert_eq!(lens(&h).state_edit("Mid", 0, "material"), None);
@@ -284,10 +284,10 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
     let lens_states = |h: &Harness<'static, App>| {
         let c = &h.state().c.d.doc.combo;
         let p = c
-            .picks
+            .elems()
             .iter()
-            .find(|p| !p.state_edits.is_empty() || !p.edits.is_empty());
-        p.map(|p| (p.state_edits.clone(), p.edits.clone()))
+            .find(|p| !p.state_edits().is_empty() || !p.edits().is_empty());
+        p.map(|p| (p.state_edits().clone(), p.edits().clone()))
     };
     for (n, cfgs) in [(2, vec!["Wide", "Tele"]), (3, vec!["Wide", "Tele"])] {
         let f = tmp.join(format!("ignr{n}.zmx"));
@@ -305,9 +305,9 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
             .d
             .doc
             .combo
-            .picks
+            .elems()
             .iter()
-            .map(|p| p.kind)
+            .map(|p| p.kind())
             .collect();
         assert!(kinds.contains(&combo::ElemKind::ZmxRange), "{kinds:?}");
         let res = OptimizeView {

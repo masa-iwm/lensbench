@@ -31,7 +31,7 @@ fn custom_lens_takes_values() {
         (p.custom().r1, p.custom().t, p.custom().glass.as_str()),
         (60.0, 4.0, "F2")
     );
-    assert!(p.edits.is_empty() && p.lens_simple());
+    assert!(p.edits().is_empty() && p.lens_simple());
     // 平面
     p.write_face(1, "r", json!({ "$f": "inf" }));
     assert_eq!(p.custom().r2, 0.0);
@@ -41,12 +41,12 @@ fn custom_lens_takes_values() {
     assert_eq!((r[0].radius, r[1].conic), (60.0, -1.0));
     // 玉の中を空気にするのは上書き
     p.write_face(0, "material", json!(""));
-    assert_eq!((p.custom().glass.as_str(), p.edits.len()), ("F2", 1));
-    p.edits.clear();
+    assert_eq!((p.custom().glass.as_str(), p.edits().len()), ("F2", 1));
+    p.edits_mut().clear();
     // 最後の面の後（要素の後の空気）は上書き。欄の無い SurfSpec の値（膜）は面の more に
     p.write_face(1, "t", json!(9.0));
     p.write_face(0, "coating", json!("AR"));
-    assert_eq!(p.edits.len(), 1);
+    assert_eq!(p.edits().len(), 1);
     assert_eq!(p.lens_rows()[0].more["coating"], "AR");
     p.write_face(0, "asph", json!([0.0, 1e-5]));
     assert_eq!(p.lens_rows()[0].more["asph"], json!([0.0, 1e-5]));
@@ -65,7 +65,7 @@ fn reversed_lens_maps_faces() {
     assert_eq!(p.custom().t, 6.0);
     p.write_face(1, "r", json!(-30.0));
     assert_eq!(p.custom().r1, 30.0);
-    assert!(p.edits.is_empty());
+    assert!(p.edits().is_empty());
 }
 
 /// 中身に書いた系は、同じ値を面の上書きにした系と同じ（3 面の貼り合わせ玉・反転・平板・鏡・面の並び）
@@ -78,10 +78,7 @@ fn same_system_as_override() {
         ..Default::default()
     };
     let sys = |p: &Pick| {
-        let c = Combo {
-            picks: vec![p.clone()],
-            ..Default::default()
-        };
+        let c = Combo::with_elems(vec![p.clone()]);
         let pr = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
         let s = lensbench_project::expand(
             &pr,
@@ -167,12 +164,12 @@ fn same_system_as_override() {
             for (key, v) in &vals {
                 let mut a = base.clone();
                 a.write_face(rel, key, v.clone());
-                if !a.edits.is_empty() {
+                if !a.edits().is_empty() {
                     continue;
                 }
                 let mut b = base.clone();
                 b.set_edit(rel, key, v.clone());
-                assert_eq!(sys(&a), sys(&b), "{:?} 面 {rel} {key}={v}", base.kind);
+                assert_eq!(sys(&a), sys(&b), "{:?} 面 {rel} {key}={v}", base.kind());
             }
         }
     }
@@ -182,22 +179,19 @@ fn same_system_as_override() {
 #[test]
 fn row_mirror_takes_overrides() {
     let mut m = Pick::new(ElemKind::Mirror);
-    m.block =
+    *m.typed_block_mut() =
         lensbench_combo::combo::raw::read_block(&json!({"type": "mirror", "surface": { "semi": 6,
         "action": "reflect", "c": 0.01, "shape": "irregular", "irregular": { "zs": 0.001 } } }))
         .unwrap();
     for (key, v) in [("r", json!(80.0)), ("k", json!(-0.5)), ("semi", json!(7.0))] {
         let mut a = m.clone();
         a.write_face(0, key, v.clone());
-        assert_eq!(a.edits.len(), 1, "{key}");
+        assert_eq!(a.edits().len(), 1, "{key}");
         assert_eq!(a.mirror(), m.mirror(), "{key}");
         assert_eq!(a.mirror_semi(), m.mirror_semi(), "{key}");
         assert!(a.block("M")["surface"]["irregular"].is_object(), "{key}");
         // 上書きは展開した系の鏡に効く
-        let c = Combo {
-            picks: vec![a],
-            ..Default::default()
-        };
+        let c = Combo::with_elems(vec![a]);
         let pr = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
         let env = lensbench_project::Env::default();
         let s = lensbench_project::expand(&pr, &env, &Default::default())
@@ -218,12 +212,12 @@ fn bake_old_edits() {
     let mut p = lens();
     p.set_edit(0, "r", json!(60.0));
     p.set_edit(0, "coating", json!("AR"));
-    p.edits_for = p.surf_sig();
+    *p.edits_for_mut() = p.surf_sig();
     p.bake_edits();
     assert_eq!(p.lens_rows()[0].radius, 60.0);
     assert_eq!(p.lens_rows()[0].more["coating"], "AR");
-    assert!(p.edits.is_empty());
-    assert_eq!(p.edits_for, "");
+    assert!(p.edits().is_empty());
+    assert_eq!(p.edits_for(), "");
 }
 
 /// 面を足しても系（焦点距離・バックフォーカス）は変わらず、面が 1 つ増える。消すと 1 つ減る（下限あり）
@@ -236,10 +230,7 @@ fn insert_and_delete_faces() {
         ..Default::default()
     };
     let sys = |p: &Pick| {
-        let c = Combo {
-            picks: vec![p.clone()],
-            ..Default::default()
-        };
+        let c = Combo::with_elems(vec![p.clone()]);
         let pr = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
         lensbench_project::expand(
             &pr,
@@ -337,25 +328,22 @@ fn faces_shift_with_insert_and_delete() {
     rows.push(SurfRow::default());
     p.set_lens_rows(&rows);
     p.set_edit(2, "coating", json!("AR"));
-    p.stop = Some(2);
-    p.edits_for = p.surf_sig();
+    p.set_stop(Some(2));
+    *p.edits_for_mut() = p.surf_sig();
     let mut other = Pick::new(ElemKind::Lens);
-    other.ops.push(
+    other.ops_mut().push(
         serde_json::from_value(json!({ "op": "add_pickup",
             "dst": 0, "src": { "block": "L1", "surface": 2 }, "what": "c" }))
         .unwrap(),
     );
-    let mut c = Combo {
-        picks: vec![p, other],
-        ..Default::default()
-    };
-    c.picks[0].insert_face(1).unwrap();
+    let mut c = Combo::with_elems(vec![p, other]);
+    c.elem_mut(0).insert_face(1).unwrap();
     c.shift_block_refs("L1", &|x| Some(if x >= 1 { x + 1 } else { x }));
-    let p = &c.picks[0];
-    assert_eq!(p.edits[0].surface, 3);
-    assert_eq!(p.stop, Some(3));
-    assert_eq!(p.edits_for, p.surf_sig());
-    let src = |c: &Combo| match &c.picks[1].ops[0] {
+    let p = &c.elems()[0];
+    assert_eq!(p.edits()[0].surface, 3);
+    assert_eq!(p.stop(), Some(3));
+    assert_eq!(*p.edits_for(), p.surf_sig());
+    let src = |c: &Combo| match &c.elems()[1].ops()[0] {
         SurfaceOp::AddPickup(o) => o.src.clone(),
         _ => unreachable!(),
     };
@@ -363,10 +351,10 @@ fn faces_shift_with_insert_and_delete() {
     // 印の合った上書きは、開き直しても外れない
     assert_eq!(c.drop_stale_edits(), 0);
     // 消した面の分は外れる
-    c.picks[0].delete_face(3).unwrap();
+    c.elem_mut(0).delete_face(3).unwrap();
     c.shift_block_refs("L1", &|x| (x != 3).then(|| x - usize::from(x > 3)));
-    assert!(c.picks[0].edits.is_empty() && c.picks[0].stop.is_none());
-    assert!(c.picks[1].ops.is_empty());
+    assert!(c.elems()[0].edits().is_empty() && c.elems()[0].stop().is_none());
+    assert!(c.elems()[1].ops().is_empty());
 }
 
 /// 玉の端に足すと、端の面の膜の上書きは新しい端の面へ移る（中に足したときは番号がずれるだけ）
@@ -377,7 +365,7 @@ fn coating_moves_to_new_end() {
         p.set_edit(on, "coating", json!("AR"));
         p.set_edit(on, "semi", json!(9.0));
         p.insert_face(pos).unwrap();
-        let f = |k: &str| p.edits.iter().find(|e| e.field == k).unwrap().surface;
+        let f = |k: &str| p.edits().iter().find(|e| e.field == k).unwrap().surface;
         (f("coating"), f("semi"))
     };
     // 前の端: 膜は新しい面 0 へ、半径の上書きは元の面（1）に
@@ -394,7 +382,7 @@ fn coating_moves_to_new_end() {
 fn catalog_keeps_overrides() {
     let mut p = Pick::new(ElemKind::Catalog);
     p.write_face(0, "r", json!(60.0));
-    assert_eq!(p.edits.len(), 1);
+    assert_eq!(p.edits().len(), 1);
 }
 
 /// クリア半径は数も auto も面の行に書く（auto だけ上書きにならない）。前の上書きは外す
@@ -411,7 +399,7 @@ fn semi_auto_goes_into_the_row() {
     assert_eq!((r.semi, r.semi_auto), (20.0, false));
     p.write_face(0, "semi", json!("auto"));
     assert!(p.surf_rows()[0].semi_auto);
-    assert!(p.edits.is_empty(), "{:?}", p.edits);
+    assert!(p.edits().is_empty(), "{:?}", p.edits());
     // 標準でない面の行も同じ
     let mut q = Pick::new(ElemKind::Surfaces);
     q.set_surf_rows(&[SurfRow {
@@ -421,9 +409,9 @@ fn semi_auto_goes_into_the_row() {
     q.write_face(0, "semi", json!(3.0));
     q.write_face(0, "semi", json!("auto"));
     assert!(
-        q.surf_rows()[0].semi_auto && q.edits.is_empty(),
+        q.surf_rows()[0].semi_auto && q.edits().is_empty(),
         "{:?}",
-        q.edits
+        q.edits()
     );
     // 欄で値を変えられない面（Irregular など）は、数も auto も上書き
     let mut z = Pick::new(ElemKind::Surfaces);
@@ -442,9 +430,9 @@ fn semi_auto_goes_into_the_row() {
     l.set_edit(0, "semi_auto", json!(false));
     l.write_face(0, "semi", json!("auto"));
     assert!(
-        l.lens_rows()[0].semi_auto && l.edits.is_empty(),
+        l.lens_rows()[0].semi_auto && l.edits().is_empty(),
         "{:?}",
-        l.edits
+        l.edits()
     );
     // 中身を変えない要素（カタログの玉）は、数も auto も上書き
     let mut c = Pick::new_catalog("LB", "X");
@@ -466,7 +454,7 @@ fn surfaces_skip_coordinate_breaks() {
     ]);
     p.write_face(0, "r", json!(25.0));
     assert_eq!(p.surf_rows()[1].radius, 25.0);
-    assert!(p.edits.is_empty());
+    assert!(p.edits().is_empty());
 }
 
 /// 面の並びの行を足す・消す・種類を変えると、面と座標ブレークの番号が付け替わる（上書き・状態の上書き・
@@ -493,9 +481,9 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
     assert!(RowRemap::of(&old, &old, &Some).is_identity());
 
     let mut p = Pick::new(ElemKind::Surfaces);
-    p.id = "S".into();
+    *p.id_mut() = "S".into();
     let cbf = |k: &str| format!("{}{k}", lensbench_combo::combo_tree::CB_FIELD);
-    p.edits = vec![
+    *p.edits_mut() = vec![
         SurfEdit {
             surface: 1,
             field: "t".into(),
@@ -509,7 +497,7 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
     ];
     p.set_state_edit("A", 0, &cbf("ignore"), json!(true));
     p.set_state_edit("A", 1, "t", json!(4.0));
-    p.mc_picks = vec![McPick {
+    *p.mc_picks_mut() = vec![McPick {
         key: format!("face:1:{}", cbf("ignore")),
         to: "A".into(),
         from: "B".into(),
@@ -521,23 +509,23 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
         "dst": { "block": "S", "surface": 1, "coordbrk": true },
         "src": { "block": "S", "surface": 0, "coordbrk": true }, "what": "p1" }))
     .unwrap();
-    p.ops = vec![op];
+    *p.ops_mut() = vec![op];
     let mut c = Combo::default();
-    c.picks.push(p);
+    c.push_elem(p);
     // 行 1（座標ブレーク 0）を消す: 座標ブレーク 1 → 0、座標ブレーク 0 の上書き・ピックアップの元は外れる
     let m = RowRemap::of(&old, &[false, false, true], &|r| {
         (r != 1).then(|| r - usize::from(r > 1))
     });
-    c.picks[0].shift_rows(&m);
+    c.elem_mut(0).shift_rows(&m);
     c.shift_row_refs("S", &m);
-    let p = &c.picks[0];
+    let p = &c.elems()[0];
     assert_eq!(p.base_edit(1, "t"), Some(&json!(3.0)));
     assert_eq!(p.base_edit(0, &cbf("ignore")), Some(&json!(true)));
     assert_eq!(p.state_edit("A", 0, &cbf("ignore")), None);
     assert_eq!(p.state_edit("A", 1, "t"), Some(&json!(4.0)));
-    assert_eq!(p.mc_picks[0].key, format!("face:0:{}", cbf("ignore")));
+    assert_eq!(p.mc_picks()[0].key, format!("face:0:{}", cbf("ignore")));
     // 元の座標ブレークが無くなったピックアップの操作は外す
-    assert!(p.ops.is_empty());
+    assert!(p.ops().is_empty());
 }
 
 /// 要素の面を付け替えると、大域座標の基準の面（glrs）も付いていく。消した面なら既定に戻す

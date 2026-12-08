@@ -50,12 +50,12 @@ fn catalog_lens_locked_by_default() {
         pieces: 1,
         ..Default::default()
     };
-    assert!(pick_from(&lens).locked);
+    assert!(pick_from(&lens).locked());
     let mirror = LensRow {
         mirror: Some((f64::INFINITY, 0.0)),
         ..lens
     };
-    assert!(!pick_from(&mirror).locked);
+    assert!(!pick_from(&mirror).locked());
 }
 
 /// 45° の平板 BS（径 25.4、厚さ 1）のプレビュー: 板は前後に径 × sin45° 広がるので、絞りは板の手前の端より前、

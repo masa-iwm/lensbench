@@ -56,7 +56,7 @@ impl Core {
                 let editable = |c: &Combo, k: usize| {
                     c.el(k).is_some_and(|p| {
                         matches!(
-                            p.kind,
+                            p.kind(),
                             crate::combo::ElemKind::Lens | crate::combo::ElemKind::Surfaces
                         )
                     })
@@ -103,14 +103,14 @@ impl Core {
                 // 面の並びの最後の 1 面を消すと、要素ごと外す（後の空気は前の要素の後の空気に足す）
                 if !ins
                     && self.d.doc.combo.el(k).is_some_and(|p| {
-                        p.kind == crate::combo::ElemKind::Surfaces && p.surf_count() == 1
+                        p.kind() == crate::combo::ElemKind::Surfaces && p.surf_count() == 1
                     })
                 {
                     self.d.doc.combo.remove_plane(k)?;
                     continue;
                 }
                 let p = self.d.doc.combo.el_mut(k).ok_or_else(outside)?;
-                if p.locked {
+                if p.locked() {
                     return Err(tr("A locked element cannot be changed").into());
                 }
                 // ほかの要素の操作がこの要素の面を指していれば、番号を合わせる
@@ -142,11 +142,11 @@ impl Core {
                     let lead = c
                         .all()
                         .iter()
-                        .all(|l| !c.get(l).is_some_and(|p| p.kind == combo::ElemKind::Stop));
+                        .all(|l| !c.get(l).is_some_and(|p| p.kind() == combo::ElemKind::Stop));
                     match self.combo_face(spans, j) {
                         Some((k, i)) => {
                             let c = &mut self.d.doc.combo;
-                            if c.el(k).is_some_and(|p| p.kind == combo::ElemKind::Stop) {
+                            if c.el(k).is_some_and(|p| p.kind() == combo::ElemKind::Stop) {
                                 // 絞りの要素そのもの
                                 c.set_stop_face(None);
                             } else {
@@ -202,7 +202,7 @@ impl Core {
             let Some(p) = self.d.doc.combo.get_mut(&loc) else {
                 continue;
             };
-            if p.locked {
+            if p.locked() {
                 locked = true;
                 continue;
             }
@@ -223,17 +223,17 @@ impl Core {
             }
             // 上書きは面ごとにまとめて返るので、並びだけ違うなら今のままに
             let key = |e: &combo::SurfEdit| (e.surface, e.field.clone(), e.value.to_string());
-            let mut a: Vec<_> = p.edits.iter().map(key).collect();
+            let mut a: Vec<_> = p.edits().iter().map(key).collect();
             let mut b: Vec<_> = edits.iter().map(key).collect();
             a.sort();
             b.sort();
             let mut moved = false;
             if a != b {
-                p.edits = edits;
+                *p.edits_mut() = edits;
                 moved = true;
             }
-            if p.ops != ops {
-                p.ops = ops;
+            if *p.ops() != ops {
+                *p.ops_mut() = ops;
                 moved = true;
             }
             // 中身に書ける値（自作の玉の面の値など）は中身へ（面の数え方の印も付け直す）
@@ -265,7 +265,7 @@ mod tests {
         let p = json!({ "wavelengths": [{ "um": 0.5875618 }], "aperture": { "type": "epd", "value": 10 },
             "blocks": [{ "type": "import", "id": "zmx", "source": {"file": {"path": zmx.display().to_string()}}, "stop": 4 }, { "type": "air", "t": 0 }] });
         let mut c = combo::Combo::from_project(&p, &root).unwrap();
-        assert_eq!(c.picks[0].kind, combo::ElemKind::ZmxRange);
+        assert_eq!(c.elems()[0].kind(), combo::ElemKind::ZmxRange);
         let solves = |c: &combo::Combo| {
             let t = lensbench_project::Project::from_json(&c.project().to_string())
                 .and_then(|q| {
@@ -282,10 +282,10 @@ mod tests {
         };
         assert_eq!(solves(&c), [7]);
         // 面 7 は要素の面 6
-        surface_ops::drop_solve(&mut c.picks[0].ops, 6, SolveWhat::T);
+        surface_ops::drop_solve(c.elem_mut(0).ops_mut(), 6, SolveWhat::T);
         assert_eq!(solves(&c), Vec::<usize>::new());
         let back = combo::Combo::from_project(&c.project(), &root).unwrap();
-        assert_eq!(back.picks[0].ops, c.picks[0].ops);
+        assert_eq!(back.elems()[0].ops(), c.elems()[0].ops());
         // 元のソルブが出ている面に置き直して外すと、1 回で外れる（外す操作は残る）
         let add = || SolveOp {
             surface: BlockRef::Sys(Ref::Index(6)),
@@ -296,20 +296,20 @@ mod tests {
             macro_ref: None,
         };
         let mut d = combo::Combo::from_project(&p, &root).unwrap();
-        surface_ops::put_solve(&mut d.picks[0].ops, add(), true);
-        assert_eq!(d.picks[0].ops.len(), 2);
+        surface_ops::put_solve(d.elem_mut(0).ops_mut(), add(), true);
+        assert_eq!(d.elems()[0].ops().len(), 2);
         assert_eq!(solves(&d), [7]);
-        surface_ops::drop_solve(&mut d.picks[0].ops, 6, SolveWhat::T);
+        surface_ops::drop_solve(d.elem_mut(0).ops_mut(), 6, SolveWhat::T);
         assert_eq!(solves(&d), Vec::<usize>::new());
         // 外したあとに置いて外しても同じ
-        surface_ops::put_solve(&mut c.picks[0].ops, add(), false);
+        surface_ops::put_solve(c.elem_mut(0).ops_mut(), add(), false);
         assert_eq!(solves(&c), [7]);
-        surface_ops::drop_solve(&mut c.picks[0].ops, 6, SolveWhat::T);
+        surface_ops::drop_solve(c.elem_mut(0).ops_mut(), 6, SolveWhat::T);
         assert_eq!(solves(&c), Vec::<usize>::new());
-        assert_eq!(c.picks[0].ops.len(), 1);
+        assert_eq!(c.elems()[0].ops().len(), 1);
         // 外したあとにピックアップも外す操作を置ける（同じ面・量の操作は 1 つ）
-        surface_ops::drop_pickup(&mut c.picks[0].ops, 6, "t".into());
-        surface_ops::drop_pickup(&mut c.picks[0].ops, 6, "t".into());
-        assert_eq!(c.picks[0].ops.len(), 2);
+        surface_ops::drop_pickup(c.elem_mut(0).ops_mut(), 6, "t".into());
+        surface_ops::drop_pickup(c.elem_mut(0).ops_mut(), 6, "t".into());
+        assert_eq!(c.elems()[0].ops().len(), 2);
     }
 }

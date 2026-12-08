@@ -416,20 +416,21 @@ mod tests {
 
     #[test]
     fn settings_go_to_the_project() {
-        let mut c = Combo {
-            aperture: ApertureKind::FNum,
-            ap_value: 4.0,
-            field_kind: FieldKind::ObjectHeight,
-            fields: vec![FieldPt::xyw(1.0, 2.0, 0.5)],
-            waves: vec![WavePt { um: 0.6, w: 2.0 }],
-            primary: 3,
-            object_distance: Some(50.0),
-            telecentric: true,
-            aiming: Aiming::Real,
-            afocal: Some("as".into()),
-            ..Default::default()
+        let mut c = {
+            let mut c0 = Combo::with_elems(Vec::new());
+            c0.aperture = ApertureKind::FNum;
+            c0.ap_value = 4.0;
+            c0.field_kind = FieldKind::ObjectHeight;
+            c0.fields = vec![FieldPt::xyw(1.0, 2.0, 0.5)];
+            c0.waves = vec![WavePt { um: 0.6, w: 2.0 }];
+            c0.primary = 3;
+            c0.object_distance = Some(50.0);
+            c0.telecentric = true;
+            c0.aiming = Aiming::Real;
+            c0.afocal = Some("as".into());
+            c0
         };
-        c.picks.push(Pick::new(ElemKind::Lens));
+        c.push_elem(Pick::new(ElemKind::Lens));
         let p = c.project();
         assert_eq!(p["aperture"], json!({"type": "fnum", "value": 4.0}));
         assert_eq!(p["fields"]["type"], "object_height");
@@ -457,15 +458,16 @@ mod tests {
 
     #[test]
     fn solve_field_and_float() {
-        let c = Combo {
-            aperture: ApertureKind::Float,
-            field_kind: FieldKind::Solve,
-            field_solve: FieldSolve {
+        let c = {
+            let mut c0 = Combo::with_elems(Vec::new());
+            c0.aperture = ApertureKind::Float;
+            c0.field_kind = FieldKind::Solve;
+            c0.field_solve = FieldSolve {
                 cond: SolveCond::DirSum,
                 s1: "1".into(),
                 s2: "6".into(),
-            },
-            ..Default::default()
+            };
+            c0
         };
         let p = c.project();
         assert_eq!(p["aperture"]["type"], "float");
@@ -480,12 +482,12 @@ mod tests {
     /// 何も変えないフレームでは組合せは変わらない
     #[test]
     fn stop_diameter_goes_through_the_form() {
-        let mut c = Combo {
-            aperture: ApertureKind::FNum,
-            ap_value: 4.0,
-            epd: 8.0,
-            picks: vec![Pick::new(ElemKind::Lens)],
-            ..Default::default()
+        let mut c = {
+            let mut c0 = Combo::with_elems(vec![Pick::new(ElemKind::Lens)]);
+            c0.aperture = ApertureKind::FNum;
+            c0.ap_value = 4.0;
+            c0.epd = 8.0;
+            c0
         };
         assert!(c.lead_stop());
         let before = c.clone();
@@ -506,11 +508,11 @@ mod tests {
 
     #[test]
     fn lead_stop_becomes_an_element() {
-        let mut c = Combo {
-            epd: 6.0,
-            stop_gap: 3.0,
-            picks: vec![Pick::new(ElemKind::Lens)],
-            ..Default::default()
+        let mut c = {
+            let mut c0 = Combo::with_elems(vec![Pick::new(ElemKind::Lens)]);
+            c0.epd = 6.0;
+            c0.stop_gap = 3.0;
+            c0
         };
         assert_eq!(c.stop_at(), StopAt::Lead);
         let before = c.project()["blocks"].clone();
@@ -525,7 +527,7 @@ mod tests {
             before.as_array().unwrap().len(),
             after.as_array().unwrap().len()
         );
-        c.picks.push(Pick::new(ElemKind::Stop));
+        c.push_elem(Pick::new(ElemKind::Stop));
         assert!(matches!(c.stop_at(), StopAt::Many(_)));
         assert!(!c.settings_problems().is_empty());
     }
@@ -541,15 +543,15 @@ mod tests {
         let f = dir.join("combo.json");
         let mut c = Combo::default();
         let mut a = Pick::new(ElemKind::Lens);
-        a.air = 10.0;
+        a.set_air(10.0);
         let mut b = Pick::new(ElemKind::Lens);
         b.set_custom(&crate::combo::CustomLens {
             glass: "S-FSL5".into(),
             ..b.custom()
         });
         b.set_stop_front(true);
-        b.air = 40.0;
-        c.picks = vec![a, b];
+        b.set_air(40.0);
+        c.set_elems(vec![a, b]);
         assert_eq!(c.stop_at(), StopAt::Pick(1));
         assert!(!c.lead_stop());
         c.glass_catalogs = vec!["OHARA".into(), "SCHOTT".into()];
@@ -594,8 +596,8 @@ mod tests {
         };
         let mut base = Combo::default();
         let mut lens = Pick::new(ElemKind::Lens);
-        lens.air = 45.0;
-        base.picks.push(lens);
+        lens.set_air(45.0);
+        base.push_elem(lens);
         let mut n = 0;
         for &ap in ApertureKind::ALL {
             for fk in [

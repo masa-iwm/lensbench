@@ -40,39 +40,39 @@ pub(super) fn element_settings(
     let weak = theme::weak_text(ui.visuals());
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(format!("{}. {}", k + 1, p.label())).strong());
-        ui.label(RichText::new(p.kind.label()).color(weak));
+        ui.label(RichText::new(p.kind().label()).color(weak));
         head(ui, p);
-        ui.checkbox(&mut p.locked, tr("Lock")).on_hover_text(tr(
+        ui.checkbox(p.locked_mut(), tr("Lock")).on_hover_text(tr(
             "A locked element keeps its contents (surfaces, glass, flip); position and the air after can still change (toggle with Ctrl+L)",
         ));
-        if p.locked {
-            ui.checkbox(&mut p.lock_place, tr("Position too")).on_hover_text(tr(
+        if p.locked() {
+            ui.checkbox(p.lock_place_mut(), tr("Position too")).on_hover_text(tr(
                 "Also lock the position (drag, keys, decenter, tilt) and the air after",
             ));
         }
         // 上書きの中身はレンズデータの表のセルの印で見る
-        if !p.edits.is_empty() || !p.ops.is_empty() {
+        if !p.edits().is_empty() || !p.ops().is_empty() {
             ui.label(
                 RichText::new(trf(
                     "Changed in Lens Data: {}",
-                    &[&(p.edits.len() + p.ops.len())],
+                    &[&(p.edits().len() + p.ops().len())],
                 ))
                 .color(ui.visuals().warn_fg_color),
             );
             if ui
-                .add_enabled(!p.locked, egui::Button::new(tr("Revert")))
+                .add_enabled(!p.locked(), egui::Button::new(tr("Revert")))
                 .on_hover_text(tr(
                     "Drop the values changed in the surface table (including stop, solves and pickups)",
                 ))
                 .clicked()
             {
-                p.edits.clear();
-                p.ops.clear();
+                p.edits_mut().clear();
+                p.ops_mut().clear();
             }
         }
     });
     // ロックは中身（種類ごとの欄・面・反転）だけを止める。位置・後の空気は「位置も」で止める。ON/OFF はいつも変えられる
-    let locked = p.locked;
+    let locked = p.locked();
     let mut remap = None;
     ui.add_enabled_ui(!locked, |ui| {
         ui.horizontal_wrapped(|ui| {
@@ -84,13 +84,13 @@ pub(super) fn element_settings(
                 }
             }
         });
-        if p.kind == ElemKind::Surfaces {
+        if p.kind() == ElemKind::Surfaces {
             remap = surf_table(ui, p, k, weak);
         }
     });
     ui.add_enabled_ui(!p.fixed(), |ui| {
         ui.horizontal_wrapped(|ui| {
-            if place_fields(p.kind) {
+            if place_fields(p.kind()) {
                 match detail {
                     Detail::Full => place_ui(ui, p, st, &[0, 1], &[0, 1, 2]),
                     Detail::Compact => place_ui(ui, p, st, &[1], &[0]),
@@ -113,8 +113,8 @@ pub(super) fn element_settings(
                     }
                 }
                 // 間隔を満たす媒質（液浸）。鏡の後には書けないので、鏡では書いてあるときだけ出す（外せるように）
-                if p.kind != ElemKind::Mirror || !p.air_medium.is_empty() {
-                    let medium = &mut p.air_medium;
+                if p.kind() != ElemKind::Mirror || !p.air_medium().is_empty() {
+                    let medium = p.air_medium_mut();
                     crate::widgets::name_edit::glass_edit(ui, medium, 60.0, tr("Air"), true).on_hover_text(tr(
                         "Medium filling this gap (glass name or refractive index, e.g. for immersion); empty is air",
                     ));
@@ -138,7 +138,7 @@ pub(super) fn element_settings(
     let Some(p) = combo.get_mut(&step.loc) else {
         return;
     };
-    if p.kind == ElemKind::Splitter {
+    if p.kind() == ElemKind::Splitter {
         ui.add_enabled_ui(!locked, |ui| {
             super::join::at_fields(ui, combo, &step.loc, weak);
             bs_fields(ui, combo, &step.loc, weak)
@@ -151,7 +151,7 @@ pub(super) fn element_settings(
     // 要素の群の役割・移動（レイアウトのパネルの「群」と同じ）
     let g = combo
         .get(&step.loc)
-        .map(|p| p.group.clone())
+        .map(|p| p.group().clone())
         .unwrap_or_default();
     if detail == Detail::Full && !g.is_empty() {
         ui.horizontal_wrapped(|ui| groups_ui(ui, combo, weak, Some(&g)));

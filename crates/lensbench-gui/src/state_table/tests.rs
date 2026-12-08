@@ -6,11 +6,11 @@ use super::*;
 #[test]
 fn rows_follow_state_values() {
     let mut c = Combo::default();
-    c.picks.push(Pick::new_zmx_range("a.zmx"));
-    c.picks.push(Pick::new(ElemKind::Plate));
+    c.push_elem(Pick::new_zmx_range("a.zmx"));
+    c.push_elem(Pick::new(ElemKind::Plate));
     c.states = vec!["Config 1".into(), "Config 2".into()];
     assert!(items(&c, false, &[]).is_empty());
-    c.picks[0]
+    c.elem_mut(0)
         .zmx_mut()
         .state_config
         .insert("Config 2".into(), 2);
@@ -24,23 +24,24 @@ fn rows_follow_state_values() {
     };
     rows[0].set(&mut c, Some("Config 1"), Val::Int(1), &cx);
     assert!(rows[0].own(&c, "Config 1"));
-    assert_eq!(c.picks[0].config_in(Some("Config 2")), 2);
+    assert_eq!(c.elems()[0].config_in(Some("Config 2")), 2);
     rows[0].clear(&mut c, "Config 2");
-    assert_eq!(c.picks[0].config_in(Some("Config 2")), 1);
+    assert_eq!(c.elems()[0].config_in(Some("Config 2")), 1);
     // 全部: 要素の ON/OFF・後の空気・構成
     let all = items(&c, true, &[]);
     assert!(all.contains(&Item::On(vec![1])) && all.contains(&Item::Air(vec![1])));
     Item::Air(vec![1]).set(&mut c, Some("Config 2"), Val::Num(7.0), &cx);
-    assert_eq!(c.picks[1].air_in(Some("Config 2")), 7.0);
-    assert_eq!(c.picks[1].air_in(None), c.picks[1].air);
+    assert_eq!(c.elems()[1].air_in(Some("Config 2")), 7.0);
+    assert_eq!(c.elems()[1].air_in(None), c.elems()[1].air());
 }
 
 /// 系の値の行: 状態の列を変えるとその状態の系の値になり、基本に戻すと（ほかに違いが無ければ）状態の系の値は外れる
 #[test]
 fn system_rows() {
-    let mut c = Combo {
-        states: vec!["A".into(), "B".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into(), "B".into()];
+        c0
     };
     assert!(!items(&c, false, &[])
         .iter()
@@ -81,7 +82,7 @@ fn system_rows() {
 #[test]
 fn face_rows() {
     let mut c = Combo::default();
-    c.picks.push(Pick::new(ElemKind::Plate));
+    c.push_elem(Pick::new(ElemKind::Plate));
     let mut view = View::default();
     let now = |f: &Face| match f.field.as_str() {
         "t" => Some(json!(3.0)),
@@ -97,7 +98,10 @@ fn face_rows() {
     // 状態が無ければ構成 2 つを足す
     add_row(&mut c, &mut view, Item::Face(f.clone()), &now);
     assert_eq!(c.states, ["Config 1", "Config 2"]);
-    assert_eq!(c.picks[0].state_edit("Config 2", 0, "t"), Some(&json!(3.0)));
+    assert_eq!(
+        c.elems()[0].state_edit("Config 2", 0, "t"),
+        Some(&json!(3.0))
+    );
     let it = Item::Face(f.clone());
     assert!(items(&c, false, &view.pinned).contains(&it));
     let cache = HashMap::new();
@@ -109,7 +113,7 @@ fn face_rows() {
     assert_eq!(it.get(&c, Some("Config 2"), &cx), Some(Val::Num(5.0)));
     assert_eq!(it.get(&c, Some("Config 1"), &cx), Some(Val::Num(3.0)));
     assert_eq!(
-        c.picks[0].edits_in("Config 2").unwrap()[0].value,
+        c.elems()[0].edits_in("Config 2").unwrap()[0].value,
         json!(5.0)
     );
     // 並びの値（非球面）は番号の所だけ変える
@@ -120,7 +124,7 @@ fn face_rows() {
     });
     a.set(&mut c, Some("Config 1"), Val::Num(-2e-5), &cx);
     assert_eq!(
-        c.picks[0].state_edit("Config 1", 0, "asph"),
+        c.elems()[0].state_edit("Config 1", 0, "asph"),
         Some(&json!([0.0, -2e-5]))
     );
     assert!(items(&c, false, &[]).contains(&a));
@@ -133,34 +137,35 @@ fn face_rows() {
     a2.set(&mut c, Some("Config 1"), Val::Num(3e-7), &cx);
     a2.clear_cx(&mut c, "Config 1", &cx);
     assert_eq!(
-        c.picks[0].state_edit("Config 1", 0, "asph"),
+        c.elems()[0].state_edit("Config 1", 0, "asph"),
         Some(&json!([0.0, -2e-5, 0.0]))
     );
     remove_row(&mut c, &mut view, &a2, &now);
-    assert!(c.picks[0].state_edit("Config 1", 0, "asph").is_some());
+    assert!(c.elems()[0].state_edit("Config 1", 0, "asph").is_some());
     remove_row(&mut c, &mut view, &it, &now);
-    assert!(c.picks[0].state_edit("Config 2", 0, "t").is_none());
+    assert!(c.elems()[0].state_edit("Config 2", 0, "t").is_none());
     assert!(!items(&c, false, &view.pinned).contains(&it));
     // 面の並びが変わると状態の上書きも外れる
     {
-        let v = !c.picks[0].reversed();
-        c.picks[0].set_reversed(v);
+        let v = !c.elems()[0].reversed();
+        c.elem_mut(0).set_reversed(v);
     }
-    assert!(c.picks[0].drop_stale_edits() > 0);
-    assert!(c.picks[0].state_edits.is_empty());
+    assert!(c.elem_mut(0).drop_stale_edits() > 0);
+    assert!(c.elems()[0].state_edits().is_empty());
 }
 
 /// 今の状態が上書きしている値は基本の値として読まない
 #[test]
 fn current_state_value_is_not_base() {
     // 今の状態 A が t を 5 に上書きし、今の系の t は 5（基本は 3 だが覚えていない）
-    let mut c = Combo {
-        states: vec!["A".into(), "B".into()],
-        state: Some("A".into()),
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into(), "B".into()];
+        c0.state = Some("A".into());
+        c0
     };
-    c.picks.push(Pick::new(ElemKind::Plate));
-    c.picks[0].set_state_edit("A", 0, "t", json!(5.0));
+    c.push_elem(Pick::new(ElemKind::Plate));
+    c.elem_mut(0).set_state_edit("A", 0, "t", json!(5.0));
     let now = |f: &Face| (f.field == "t").then(|| json!(5.0));
     let f = Face {
         loc: vec![0],
@@ -171,7 +176,7 @@ fn current_state_value_is_not_base() {
     let mut view = View::default();
     add_row(&mut c, &mut view, Item::Face(f.clone()), &now);
     // 基本が分からないので B には値を入れない
-    assert_eq!(c.picks[0].state_edit("B", 0, "t"), None);
+    assert_eq!(c.elems()[0].state_edit("B", 0, "t"), None);
     let cache = HashMap::new();
     let cx = Cx {
         now: &now,
@@ -184,26 +189,27 @@ fn current_state_value_is_not_base() {
     // 覚えた基本の値があればそれを入れる
     view.base_cache.insert(f.clone(), json!(3.0));
     add_row(&mut c, &mut view, Item::Face(f.clone()), &now);
-    assert_eq!(c.picks[0].state_edit("B", 0, "t"), Some(&json!(3.0)));
+    assert_eq!(c.elems()[0].state_edit("B", 0, "t"), Some(&json!(3.0)));
     // ロックした要素の面の値は変えない
-    c.picks[0].locked = true;
+    c.elem_mut(0).set_locked(true);
     let k = Face {
         field: "k".into(),
         ..f
     };
     add_row(&mut c, &mut view, Item::Face(k.clone()), &now);
     Item::Face(k).set(&mut c, Some("B"), Val::Num(-1.0), &cx);
-    assert_eq!(c.picks[0].state_edit("B", 0, "k"), None);
+    assert_eq!(c.elems()[0].state_edit("B", 0, "k"), None);
 }
 
 /// 絞りの面・テレセントリックの行
 #[test]
 fn stop_tele_rows() {
-    let mut c = Combo {
-        states: vec!["A".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into()];
+        c0
     };
-    c.picks.push(Pick::new(ElemKind::Plate));
+    c.push_elem(Pick::new(ElemKind::Plate));
     let none = |_: &Face| None;
     let cache = HashMap::new();
     let cx = Cx {
@@ -227,11 +233,12 @@ fn stop_tele_rows() {
 /// ピックアップ: 状態 B の値を A の値 × 倍率 ＋ オフセットに保ち、状態の名前を変える・消すと付いていく
 #[test]
 fn config_pickups() {
-    let mut c = Combo {
-        states: vec!["A".into(), "B".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into(), "B".into()];
+        c0
     };
-    c.picks.push(Pick::new(ElemKind::Plate));
+    c.push_elem(Pick::new(ElemKind::Plate));
     let now = |f: &Face| (f.field == "t").then(|| json!(3.0));
     let cache = HashMap::new();
     let cx = Cx {
@@ -242,7 +249,7 @@ fn config_pickups() {
     picks::set_pick(&mut c, &air, "B", &picks::Src::conf("A"), 2.0, 1.0);
     air.set(&mut c, Some("A"), Val::Num(3.0), &cx);
     assert!(picks::apply(&mut c, &cx));
-    assert_eq!(c.picks[0].air_in(Some("B")), 7.0);
+    assert_eq!(c.elems()[0].air_in(Some("B")), 7.0);
     assert!(!picks::apply(&mut c, &cx), "変わらなければ書かない");
     // 面の値・システムの値も（基本から）
     let t = Item::Face(Face {
@@ -256,7 +263,7 @@ fn config_pickups() {
     picks::set_pick(&mut c, &w, "B", &picks::Src::conf("A"), 1.0, 0.0);
     w.set(&mut c, Some("A"), Val::Num(0.6), &cx);
     picks::apply(&mut c, &cx);
-    assert_eq!(c.picks[0].state_edit("A", 0, "t"), Some(&json!(3.5)));
+    assert_eq!(c.elems()[0].state_edit("A", 0, "t"), Some(&json!(3.5)));
     assert_eq!(w.get(&c, Some("B"), &cx), Some(Val::Num(0.6)));
     // ピックアップのある行は値が基本と同じでも出す
     assert!(items(&c, false, &[]).contains(&w));
@@ -283,7 +290,7 @@ fn config_pickups() {
     assert_eq!(j[&id].as_array().unwrap().len(), 1, "{j}");
     let mut d = c.clone();
     d.mc_picks.clear();
-    d.picks[0].mc_picks.clear();
+    d.elem_mut(0).mc_picks_mut().clear();
     for s in sts {
         if let Some(a) = s.get("picks") {
             d.state_picks.insert(
@@ -297,7 +304,7 @@ fn config_pickups() {
         let mut a: Vec<String> = c
             .mc_picks
             .iter()
-            .chain(&c.picks[0].mc_picks)
+            .chain(c.elems()[0].mc_picks())
             .map(|m| format!("{m:?}"))
             .collect();
         a.sort();
@@ -317,16 +324,17 @@ fn config_pickups() {
 /// 構成をピックアップで足す・基本の値で足す・入れ替える
 #[test]
 fn insert_and_move_configs() {
-    let mut c = Combo {
-        states: vec!["A".into(), "B".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into(), "B".into()];
+        c0
     };
-    c.picks.push(Pick::new(ElemKind::Plate));
-    c.picks[0].state_air.insert("A".into(), 9.0);
+    c.push_elem(Pick::new(ElemKind::Plate));
+    c.elem_mut(0).state_air_mut().insert("A".into(), 9.0);
     let air = Item::Air(vec![0]);
     let n = picks::add_state_with_picks(&mut c, "A", std::slice::from_ref(&air)).unwrap();
     assert_eq!(c.states, ["A", n.as_str(), "B"]);
-    assert_eq!(c.picks[0].air_in(Some(&n)), 9.0);
+    assert_eq!(c.elems()[0].air_in(Some(&n)), 9.0);
     assert_eq!(picks::pick_of(&c, &air, &n).unwrap().from, "A");
     let m = c.next_config_name();
     c.add_state(&m, None);
@@ -374,9 +382,10 @@ fn aperture_max_radius() {
 /// 書けないピックアップ（主波長の範囲の外など）は当てても変えたことにしない
 #[test]
 fn unwritable_pickup_is_not_a_change() {
-    let mut c = Combo {
-        states: vec!["A".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into()];
+        c0
     };
     let none = |_: &Face| None;
     let cache = HashMap::new();
@@ -391,9 +400,10 @@ fn unwritable_pickup_is_not_a_change() {
     picks::apply(&mut c, &cx);
     assert!(!picks::apply(&mut c, &cx));
     // 書けない主波長のピックアップでシステムの値の写しを作らない
-    let mut d = Combo {
-        states: vec!["A".into()],
-        ..Default::default()
+    let mut d = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into()];
+        c0
     };
     picks::set_pick(&mut d, &p, "A", &picks::Src::conf(""), 0.0, 50.0);
     picks::apply(&mut d, &cx);
@@ -404,11 +414,12 @@ fn unwritable_pickup_is_not_a_change() {
 #[test]
 fn sheet_cells_and_set() {
     use crate::widgets::sheet::{Kind, Sheet};
-    let mut c = Combo {
-        states: vec!["A".into(), "B".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into(), "B".into()];
+        c0
     };
-    c.picks.push(Pick::new(ElemKind::Plate));
+    c.push_elem(Pick::new(ElemKind::Plate));
     let none = |_: &Face| None;
     let cache = HashMap::new();
     let air = Item::Air(vec![0]);
@@ -459,9 +470,10 @@ fn sheet_cells_and_set() {
 #[test]
 fn sheet_move_cols_and_add_rows() {
     use crate::widgets::sheet::Sheet;
-    let mut c = Combo {
-        states: vec!["A".into(), "B".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into(), "B".into()];
+        c0
     };
     let none = |_: &Face| None;
     let cache = HashMap::new();
@@ -504,12 +516,13 @@ fn sheet_move_cols_and_add_rows() {
 #[test]
 fn sheet_keys_reach_state_values() {
     let _g = crate::serve_lock();
-    let mut c = Combo {
-        states: vec!["A".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into()];
+        c0
     };
-    c.picks.push(Pick::new(ElemKind::Plate));
-    c.picks[0].state_air.insert("A".into(), 7.0);
+    c.push_elem(Pick::new(ElemKind::Plate));
+    c.elem_mut(0).state_air_mut().insert("A".into(), 7.0);
     let mut view = View::default();
     let none = |_: &Face| None;
     let ctx = egui::Context::default();
@@ -553,19 +566,20 @@ fn sheet_keys_reach_state_values() {
         egui::Modifiers::ALT,
     );
     frame(&mut c, &mut view, vec![], Default::default());
-    assert_eq!(c.picks[0].air_in(Some("A")), 7.1);
+    assert_eq!(c.elems()[0].air_in(Some("A")), 7.1);
 }
 
 /// 別の行からのピックアップ（OpticStudio の構成のピックアップの行）: 同じ構成の同じ要素の行・組合せの行（系の値）を元にでき、
 /// 面の番号を付け替えると元の面の行も付いていく。ほかの要素の行は元にできない
 #[test]
 fn pickups_from_another_row() {
-    let mut c = Combo {
-        states: vec!["A".into(), "B".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into(), "B".into()];
+        c0
     };
-    c.picks.push(Pick::new(ElemKind::Plate));
-    c.picks.push(Pick::new(ElemKind::Plate));
+    c.push_elem(Pick::new(ElemKind::Plate));
+    c.push_elem(Pick::new(ElemKind::Plate));
     let now = |f: &Face| (f.field == "t").then(|| json!(3.0));
     let cache = HashMap::new();
     let cx = Cx {
@@ -604,12 +618,12 @@ fn pickups_from_another_row() {
     };
     picks::set_pick(&mut c, &air, "B", &src, 10.0, 0.0);
     assert!(picks::apply(&mut c, &cx));
-    assert_eq!(c.picks[0].state_edit("A", 0, "t"), Some(&json!(2.0)));
-    assert_eq!(c.picks[0].air_in(Some("B")), um * 10.0);
+    assert_eq!(c.elems()[0].state_edit("A", 0, "t"), Some(&json!(2.0)));
+    assert_eq!(c.elems()[0].air_in(Some("B")), um * 10.0);
     // 保存して戻しても同じ（id の無い空気の行のピックアップは gui.view に残る）
     let j = picks::to_json(&c, &mut c.project()).unwrap();
     let mut d = c.clone();
-    d.picks[0].mc_picks.clear();
+    d.elem_mut(0).mc_picks_mut().clear();
     picks::from_json(&mut d, Some(&j));
     assert_eq!(d, c);
     // 面の番号の付け替え: 先も元も付いていき、元の面が無くなればピックアップを外す
@@ -619,21 +633,26 @@ fn pickups_from_another_row() {
         row: "face:0:t".into(),
     };
     picks::set_pick(&mut c, &k1, "B", &src, 1.0, 0.0);
-    c.picks[0].shift_face_picks(&|i| Some(i + 1));
+    c.elem_mut(0).shift_face_picks(&|i| Some(i + 1));
     let m = picks::pick_of(&c, &face(2, "k"), "B").unwrap();
     assert_eq!(m.row, "face:1:t");
     assert!(picks::pick_of(&c, &face(1, "t"), "A").is_some());
-    c.picks[0].shift_face_picks(&|i| (i != 1).then_some(i));
+    c.elem_mut(0).shift_face_picks(&|i| (i != 1).then_some(i));
     assert!(picks::pick_of(&c, &face(2, "k"), "B").is_none());
-    assert_eq!(c.picks[0].mc_picks.len(), 1, "{:?}", c.picks[0].mc_picks);
+    assert_eq!(
+        c.elems()[0].mc_picks().len(),
+        1,
+        "{:?}",
+        c.elems()[0].mc_picks()
+    );
 }
 
 /// 行・「+ 行」の欄の要素の名前はプロジェクトの id を頭に付けて見分けられる
 #[test]
 fn element_names_have_ids() {
     let mut c = Combo::default();
-    c.picks.push(Pick::new(ElemKind::Lens));
-    c.picks.push(Pick::new(ElemKind::Lens));
+    c.push_elem(Pick::new(ElemKind::Lens));
+    c.push_elem(Pick::new(ElemKind::Lens));
     let (a, b) = (el_name(&c, &vec![0]), el_name(&c, &vec![1]));
     assert_ne!(a, b);
     let ids = c.ids_all();
@@ -647,11 +666,12 @@ fn element_names_have_ids() {
 /// 当てない（当てるたびに値が増えない）
 #[test]
 fn looped_pickups_are_not_applied() {
-    let mut c = Combo {
-        states: vec!["A".into(), "B".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into(), "B".into()];
+        c0
     };
-    c.picks.push(Pick::new(ElemKind::Plate));
+    c.push_elem(Pick::new(ElemKind::Plate));
     let now = |f: &Face| (f.field == "t").then(|| json!(3.0));
     let cache = HashMap::new();
     let cx = Cx {
@@ -683,9 +703,9 @@ fn looped_pickups_are_not_applied() {
     };
     picks::set_pick(&mut c, &air, "A", &src, 2.0, 0.0);
     picks::apply(&mut c, &cx);
-    let a = c.picks[0].air_in(Some("A"));
+    let a = c.elems()[0].air_in(Some("A"));
     picks::apply(&mut c, &cx);
-    assert_eq!(c.picks[0].air_in(Some("A")), a);
+    assert_eq!(c.elems()[0].air_in(Some("A")), a);
     assert_eq!(a, 4.0);
 }
 
@@ -693,9 +713,10 @@ fn looped_pickups_are_not_applied() {
 /// 行を消すと後ろのコメント行のピックアップの番号を詰める
 #[test]
 fn comment_rows() {
-    let mut c = Combo {
-        states: vec!["A".into(), "B".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into(), "B".into()];
+        c0
     };
     c.mc_comments.push(Default::default());
     c.mc_comments.push(Default::default());
@@ -735,9 +756,10 @@ fn comment_rows() {
 /// コメント行を 2 行まとめて消すと、選んだ 2 行が消える（番号が詰まっても別の行を消さない）
 #[test]
 fn remove_several_comment_rows() {
-    let mut c = Combo {
-        states: vec!["A".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into()];
+        c0
     };
     let now = |_: &Face| None;
     let cache = HashMap::new();
@@ -763,9 +785,10 @@ fn remove_several_comment_rows() {
 /// 群の番号で指すピックアップと並びは、番号の付け替えで追い、消えた番号は外す
 #[test]
 fn remap_group_rows() {
-    let mut c = Combo {
-        states: vec!["A".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into()];
+        c0
     };
     let pk = |k: &str, r: &str| crate::combo::McPick {
         key: k.into(),
@@ -809,9 +832,10 @@ fn remap_group_rows() {
 /// 入れ替えた行の並びは組合せに残り、コメント行を消すと後ろの番号が詰まる
 #[test]
 fn row_order_is_kept_in_combo() {
-    let mut c = Combo {
-        states: vec!["A".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into()];
+        c0
     };
     let now = |_: &Face| None;
     let cache = HashMap::new();
@@ -839,9 +863,10 @@ fn row_order_is_kept_in_combo() {
 /// 状態は変えた系の値だけを持ち、あとから基本のほかの値を変えると状態にも届く
 #[test]
 fn state_keeps_only_changed_system_values() {
-    let mut c = Combo {
-        states: vec!["A".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into()];
+        c0
     };
     let none = |_: &Face| None;
     let cache = HashMap::new();
@@ -908,10 +933,10 @@ fn infinite_only_for_radius() {
 /// 要素の行の順位は要素が持ち、面を足す・消すと面の番号に付いていく
 #[test]
 fn row_rank_follows_face_numbers() {
-    let mut c = Combo {
-        states: vec!["A".into()],
-        picks: vec![Pick::new(ElemKind::Lens)],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(vec![Pick::new(ElemKind::Lens)]);
+        c0.states = vec!["A".into()];
+        c0
     };
     let face = |surf: usize| {
         Item::Face(Face {
@@ -922,21 +947,22 @@ fn row_rank_follows_face_numbers() {
         })
     };
     picks::set_order(&mut c, &[face(1), Item::Stop, face(0)]);
-    c.picks[0].shift_faces(&|i| Some(i + 1));
+    c.elem_mut(0).shift_faces(&|i| Some(i + 1));
     let mut r = vec![Item::Stop, face(1), face(2)];
     picks::sort_rows(&c, &mut r);
     assert_eq!(r, [face(2), Item::Stop, face(1)]);
     // 消した面の行の順位は外れる
-    c.picks[0].shift_faces(&|i| (i != 2).then_some(i));
-    assert_eq!(c.picks[0].mc_rank.len(), 1);
+    c.elem_mut(0).shift_faces(&|i| (i != 2).then_some(i));
+    assert_eq!(c.elems()[0].mc_rank().len(), 1);
 }
 
 /// 入れ替えた並びのコメント行をまとめて消しても、選んだ行が消える（番号の大きい順に消す）
 #[test]
 fn remove_reordered_comment_rows() {
-    let mut c = Combo {
-        states: vec!["A".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into()];
+        c0
     };
     let now = |_: &Face| None;
     let cache = HashMap::new();
@@ -1007,9 +1033,10 @@ fn zmx_ops_filter_and_add() {
     assert_eq!(op(&Item::Place(l.clone(), 0)), None);
 
     // 最後の空の行: 演算子名（大小を問わない）で絞り、演算子と番号で足す
-    let mut c = Combo {
-        states: vec!["A".into(), "B".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into(), "B".into()];
+        c0
     };
     let none = |_: &Face| None;
     let cache = HashMap::new();
@@ -1051,9 +1078,10 @@ fn zmx_ops_filter_and_add() {
 #[test]
 fn zmx_op_thic_of_last_surface_adds_air() {
     use crate::widgets::sheet::Sheet;
-    let mut c = Combo {
-        states: vec!["A".into()],
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.states = vec!["A".into()];
+        c0
     };
     c.insert_plane(0);
     let l = c.all().into_iter().next().expect("要素");

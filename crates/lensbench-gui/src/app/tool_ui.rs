@@ -363,10 +363,10 @@ impl Core {
                     match old {
                         Some(v) => p.set_state_edit(state, *face, "material", v.clone()),
                         None => {
-                            if let Some(es) = p.state_edits.get_mut(state) {
+                            if let Some(es) = p.state_edits_mut().get_mut(state) {
                                 es.retain(|e| !(e.surface == *face && e.field == "material"));
                                 if es.is_empty() {
-                                    p.state_edits.remove(state);
+                                    p.state_edits_mut().remove(state);
                                 }
                             }
                         }

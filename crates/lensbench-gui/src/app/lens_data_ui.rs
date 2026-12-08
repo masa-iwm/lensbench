@@ -53,7 +53,7 @@ impl Core {
         let lead = view.lead_stop;
         let live = view.span_ids();
         // 面の上書きの印は要素の基本の上書き（状態の上書きは多重構成の表）
-        let picks = &self.d.doc.combo.chain_view().picks;
+        let picks = &self.d.doc.combo.chain_view().elems;
         let spans =
             lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
         // 図で別の要素を選んだら、その要素の外の今の面は外す（図の目立たせと表を合わせる）
@@ -272,7 +272,7 @@ impl Core {
             // 偏心・傾きを付けた要素の入口・戻りの座標ブレークは要素の面ではない（要素の座標ブレークの番号に数えない）。
             // 鏡の座標ブレークは傾きのものだけ
             let p = c.get(&step.loc);
-            if cb && p.is_some_and(|p| p.kind == crate::combo::ElemKind::Mirror) {
+            if cb && p.is_some_and(|p| p.kind() == crate::combo::ElemKind::Mirror) {
                 continue;
             }
             let moved = p.is_some_and(|p| {

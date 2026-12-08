@@ -7,10 +7,7 @@ use lensbench_combo::combo::GroupDef;
 use lensbench_combo::combo_groups::*;
 
 fn lenses(n: usize) -> Combo {
-    Combo {
-        picks: (0..n).map(|_| Pick::new(ElemKind::Lens)).collect(),
-        ..Default::default()
-    }
+    Combo::with_elems((0..n).map(|_| Pick::new(ElemKind::Lens)).collect())
 }
 
 fn locs(r: std::ops::RangeInclusive<usize>) -> Vec<Loc> {
@@ -18,7 +15,7 @@ fn locs(r: std::ops::RangeInclusive<usize>) -> Vec<Loc> {
 }
 
 fn paths(c: &Combo) -> Vec<String> {
-    c.picks.iter().map(|p| p.group.join("/")).collect()
+    c.elems().iter().map(|p| p.group().join("/")).collect()
 }
 
 #[test]
@@ -68,13 +65,13 @@ fn path_text_and_old_files() {
     let mut v = serde_json::to_value(Pick::new(ElemKind::Lens)).unwrap();
     v["group"] = serde_json::json!("G1");
     let p: Pick = serde_json::from_value(v.clone()).unwrap();
-    assert_eq!(p.group, ["G1"]);
+    assert_eq!(*p.group(), ["G1"]);
     v["group"] = serde_json::json!("");
     let p: Pick = serde_json::from_value(v.clone()).unwrap();
-    assert!(p.group.is_empty());
+    assert!(p.group().is_empty());
     v["group"] = serde_json::json!(["G1", "G2"]);
     let p: Pick = serde_json::from_value(v).unwrap();
-    assert_eq!(p.group, ["G1", "G2"]);
+    assert_eq!(*p.group(), ["G1", "G2"]);
 }
 
 /// 入れ子の群は入れ子の群のブロックに書かれ（最後の要素の後の空気は群の外）、開き直すと同じ道に戻る。
@@ -82,8 +79,8 @@ fn path_text_and_old_files() {
 #[test]
 fn nested_groups_round_trip_and_move() {
     let mut c = lenses(4);
-    for (i, p) in c.picks.iter_mut().enumerate() {
-        p.air = 5.0 + i as f64;
+    for (i, p) in c.elems_mut().enumerate() {
+        p.set_air(5.0 + i as f64);
     }
     c.make_group(&locs(1..=3), "G1").unwrap();
     c.make_group(&locs(2..=3), "G2").unwrap();
@@ -159,8 +156,8 @@ fn nested_groups_round_trip_and_move() {
 #[test]
 fn nested_groups_by_name_in_optimize_zoom_and_tolerance() {
     let mut c = lenses(4);
-    for (i, p) in c.picks.iter_mut().enumerate() {
-        p.air = 5.0 + i as f64;
+    for (i, p) in c.elems_mut().enumerate() {
+        p.set_air(5.0 + i as f64);
     }
     c.make_group(&locs(1..=3), "G1").unwrap();
     c.make_group(&locs(2..=3), "G2").unwrap();
@@ -279,8 +276,8 @@ fn nested_groups_by_name_in_optimize_zoom_and_tolerance() {
 #[test]
 fn nested_group_in_the_middle_moves_inside() {
     let mut c = lenses(5);
-    for (i, p) in c.picks.iter_mut().enumerate() {
-        p.air = 5.0 + i as f64;
+    for (i, p) in c.elems_mut().enumerate() {
+        p.set_air(5.0 + i as f64);
     }
     c.make_group(&locs(1..=4), "G1").unwrap();
     c.make_group(&locs(2..=3), "G2").unwrap();

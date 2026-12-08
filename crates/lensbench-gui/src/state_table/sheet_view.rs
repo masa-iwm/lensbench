@@ -99,18 +99,18 @@ impl McSheet<'_> {
         push(Item::Stop);
         for l in c.all() {
             let Some(p) = c.get(&l) else { continue };
-            if matches!(p.kind, ElemKind::Splitter | ElemKind::Aperture) {
+            if matches!(p.kind(), ElemKind::Splitter | ElemKind::Aperture) {
                 continue;
             }
-            if p.kind.has_on() {
+            if p.kind().has_on() {
                 push(Item::On(l.clone()));
             }
             push(Item::Air(l.clone()));
-            if p.kind == ElemKind::ZmxRange {
+            if p.kind() == ElemKind::ZmxRange {
                 push(Item::Config(l.clone()));
             }
             if p.has_state_place() {
-                let ks: &[usize] = if p.kind == ElemKind::Mirror {
+                let ks: &[usize] = if p.kind() == ElemKind::Mirror {
                     &[2, 3]
                 } else {
                     &[0, 1, 2, 3, 4]
@@ -119,7 +119,7 @@ impl McSheet<'_> {
                     push(Item::Place(l.clone(), k));
                 }
             }
-            if p.locked {
+            if p.locked() {
                 continue;
             }
             let face = |surf: usize, field: &str, idx: Option<usize>| Face {

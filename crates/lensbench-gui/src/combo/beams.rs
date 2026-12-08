@@ -66,7 +66,7 @@ pub(crate) fn lens_ids(c: &Combo) -> Vec<String> {
         .filter(|(l, id)| {
             !id.is_empty()
                 && c.get(l)
-                    .is_some_and(|p| matches!(p.kind, ElemKind::Lens | ElemKind::Catalog))
+                    .is_some_and(|p| matches!(p.kind(), ElemKind::Lens | ElemKind::Catalog))
         })
         .map(|(_, id)| id)
         .collect()

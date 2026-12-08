@@ -177,7 +177,7 @@ pub(super) fn overridden(
     };
     let names = override_fields(col);
     picks.get(k).is_some_and(|p| {
-        p.edits
+        p.edits()
             .iter()
             .any(|e| e.surface == i && names.contains(&e.field.as_str()))
     })
@@ -204,7 +204,7 @@ mod tests {
         ];
         let spans = vec![Some([1, 3])];
         let mut p = combo::Pick::default();
-        p.edits.push(combo::SurfEdit {
+        p.edits_mut().push(combo::SurfEdit {
             surface: 1,
             field: "semi_auto".into(),
             value: serde_json::json!(false),

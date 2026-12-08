@@ -23,7 +23,7 @@ pub struct Branch {
     /// 状態ごとの最初の空気（状態の名前 → mm。id のある空気だけ）
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub state_air: std::collections::BTreeMap<String, f64>,
-    pub picks: Vec<Pick>,
+    pub(crate) picks: Vec<Pick>,
 }
 
 impl Default for Branch {
@@ -167,10 +167,10 @@ fn walk(
     Flow::On
 }
 
-/// 経路に沿った要素（[`Combo::chain_view`]）。steps と picks は同じ長さ
+/// 経路に沿った要素（[`Combo::chain_view`]）。steps と elems は同じ長さ
 pub struct ChainView<'a> {
     pub steps: Vec<Step>,
-    pub picks: Vec<&'a Pick>,
+    pub elems: Vec<&'a Pick>,
 }
 
 impl Combo {
@@ -289,7 +289,10 @@ impl Combo {
             .iter()
             .map(|s| self.get(&s.loc).expect("経路の場所"))
             .collect();
-        ChainView { steps, picks }
+        ChainView {
+            steps,
+            elems: picks,
+        }
     }
 
     /// 間隔を変える。要素の後の空気は、状態を選んでいればその状態の値（無ければ作る）

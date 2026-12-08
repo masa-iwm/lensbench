@@ -453,7 +453,7 @@ pub(crate) fn combo_project(c: &Combo) -> (Value, Cands) {
     };
     // project() の並び: 前の絞りがあれば [絞り, 空気]、続いて要素ごとに [要素, 空気]（要素の後の空気が dk）。
     // 要素が絞り（type stop）でも 1 つの要素として数える
-    let n = c.picks.len();
+    let n = c.elems().len();
     let off = if c.lead_stop() { 2 } else { 0 };
     let mut gaps: Vec<(usize, usize)> = Vec::new();
     if off == 2 {
@@ -480,8 +480,8 @@ pub(crate) fn combo_project(c: &Combo) -> (Value, Cands) {
             cands.gaps.push((id, desc));
         }
     }
-    for (pk, id) in c.picks.iter().zip(&ids) {
-        if pk.kind == ElemKind::Catalog && !pk.is_user_item() {
+    for (pk, id) in c.elems().iter().zip(&ids) {
+        if pk.kind() == ElemKind::Catalog && !pk.is_user_item() {
             cands.blocks.push((id.clone(), pk.label()));
         }
     }
@@ -497,7 +497,7 @@ pub(crate) fn insert_row(c: &mut Combo, ids: &[String], row: &SwapResult) -> Res
         let k = ids
             .iter()
             .position(|x| x == b)
-            .filter(|&k| k < n.picks.len())
+            .filter(|&k| k < n.elems().len())
             .ok_or_else(|| {
                 trf(
                     "{} is not in the combination (run again after changing the combination)",
@@ -505,13 +505,11 @@ pub(crate) fn insert_row(c: &mut Combo, ids: &[String], row: &SwapResult) -> Res
                 )
             })?;
         // カタログの玉に替える。前の玉のファイル（.zmx・ユーザーカタログ）・面の上書き・面の操作は持ち越さない
-        let pk = &mut n.picks[k];
+        let pk = n.elem_mut(k);
         let cat = Pick::new_catalog(&l.vendor, &l.part);
         let old = pk.clone();
-        *pk = Pick {
-            block: cat.block,
-            ..pk.retyped(ElemKind::Catalog)
-        };
+        *pk = pk.retyped(ElemKind::Catalog);
+        *pk.typed_block_mut() = cat.typed_block().clone();
         // 置き方・ON/OFF・前面の絞りはブロックの中なので、新しいブロックへ移す
         pk.keep_place(&old);
         pk.set_reversed(l.reversed);
@@ -524,7 +522,7 @@ pub(crate) fn insert_row(c: &mut Combo, ids: &[String], row: &SwapResult) -> Res
             .strip_prefix('d')
             .and_then(|s| s.strip_suffix(".t"))
             .and_then(|s| s.parse::<usize>().ok())
-            .filter(|&k| k <= n.picks.len() && x.is_finite())
+            .filter(|&k| k <= n.elems().len() && x.is_finite())
             .ok_or_else(|| {
                 trf(
                     "Variable {} cannot be put into the combination (only gaps dK.t)",
@@ -534,7 +532,7 @@ pub(crate) fn insert_row(c: &mut Combo, ids: &[String], row: &SwapResult) -> Res
         if k == 0 {
             n.stop_gap = x;
         } else {
-            n.picks[k - 1].air = x;
+            n.elem_mut(k - 1).set_air(x);
         }
     }
     *c = n;
@@ -1190,7 +1188,7 @@ mod tests {
 
     fn cat(v: &str, q: &str) -> Pick {
         let mut p = Pick::new_catalog(v, q);
-        p.air = 5.0;
+        p.set_air(5.0);
         p
     }
 
@@ -1356,10 +1354,7 @@ mod tests {
 
     #[test]
     fn combo_ids_and_insert() {
-        let c = Combo {
-            picks: vec![cat("LB", "PCX-100"), cat("LB", "ACH-45")],
-            ..Default::default()
-        };
+        let c = Combo::with_elems(vec![cat("LB", "PCX-100"), cat("LB", "ACH-45")]);
         let (p, cands) = combo_project(&c);
         let airs: Vec<&str> = p["blocks"]
             .as_array()
@@ -1386,16 +1381,16 @@ mod tests {
         }));
         let mut d = c.clone();
         insert_row(&mut d, &ids, &row).unwrap();
-        assert_eq!(d.picks[1].part_no(), "BCX-50");
-        assert!(d.picks[1].reversed());
-        assert_eq!(d.picks[0].air, 7.5);
-        assert_eq!(d.picks[1].air, 40.0);
+        assert_eq!(d.elems()[1].part_no(), "BCX-50");
+        assert!(d.elems()[1].reversed());
+        assert_eq!(d.elems()[0].air(), 7.5);
+        assert_eq!(d.elems()[1].air(), 40.0);
         // 入れられない変数なら何も変えない
         let bad =
             swap_row(json!({"lenses": [], "vars": [{"name": "G2.shift", "param": "", "x": 1.0}]}));
         let mut e = c.clone();
         assert!(insert_row(&mut e, &ids, &bad).is_err());
-        assert_eq!(e.picks[0].air, 5.0);
+        assert_eq!(e.elems()[0].air(), 5.0);
         // .zmx の玉・ユーザーカタログの項目からの差し替えは、前のファイルを持ち越さずカタログの玉のブロックに
         let mut z = Pick::new_zmx_lens("a.zmx", 2);
         z.set_stop_front(true);
@@ -1403,11 +1398,8 @@ mod tests {
         z.set_tilt([1.0, 0.0, 0.0]);
         z.set_on(false);
         z.set_off_air(true);
-        z.air = 3.0;
-        let c = Combo {
-            picks: vec![z, cat("LB", "ACH-45")],
-            ..Default::default()
-        };
+        z.set_air(3.0);
+        let c = Combo::with_elems(vec![z, cat("LB", "ACH-45")]);
         let ids = c.ids();
         let row = swap_row(json!({
             "lenses": [{"block": ids[0], "vendor": "LB", "part": "BCX-50", "reversed": false}],
@@ -1415,8 +1407,11 @@ mod tests {
         }));
         let mut d = c.clone();
         insert_row(&mut d, &ids, &row).unwrap();
-        let p = &d.picks[0];
-        assert_eq!((p.kind, p.user_file(), p.air), (ElemKind::Catalog, "", 3.0));
+        let p = &d.elems()[0];
+        assert_eq!(
+            (p.kind(), p.user_file(), p.air()),
+            (ElemKind::Catalog, "", 3.0)
+        );
         assert!(p.stop_front());
         assert_eq!((p.decenter(), p.tilt()), ([0.5, 0.0], [1.0, 0.0, 0.0]));
         assert!(!p.on() && p.off_air());
@@ -1430,14 +1425,11 @@ mod tests {
     #[test]
     fn combo_stop_element_counts() {
         // 要素の絞りがあっても d1 は 1 つ目の要素の後、d3 は像面の前
-        let c = Combo {
-            picks: vec![
-                cat("LB", "PCX-100"),
-                Pick::new(ElemKind::Stop),
-                cat("LB", "ACH-45"),
-            ],
-            ..Default::default()
-        };
+        let c = Combo::with_elems(vec![
+            cat("LB", "PCX-100"),
+            Pick::new(ElemKind::Stop),
+            cat("LB", "ACH-45"),
+        ]);
         let (p, cands) = combo_project(&c);
         let ids = c.ids();
         let bs = p["blocks"].as_array().unwrap();
@@ -1454,6 +1446,6 @@ mod tests {
         let row =
             swap_row(json!({"lenses": [], "vars": [{"name": "d2.t", "param": "", "x": 4.0}]}));
         insert_row(&mut d, &ids, &row).unwrap();
-        assert_eq!(d.picks[1].air, 4.0);
+        assert_eq!(d.elems()[1].air(), 4.0);
     }
 }

@@ -100,9 +100,9 @@ fn flow_combo_join_add() {
     let mut d = Drive::new("join add", open(P20));
     d.select_element("BS1");
     let arm = |d: &Drive| {
-        d.app().c.d.doc.combo.get(&[0]).expect("BS1").ports[1]
-            .picks
-            .clone()
+        d.app().c.d.doc.combo.get(&[0]).expect("BS1").ports()[1]
+            .elems()
+            .to_vec()
     };
     assert!(
         arm(&d).last().is_some_and(|p| p.is_join()),

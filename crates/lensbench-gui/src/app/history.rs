@@ -152,27 +152,30 @@ pub(super) struct NewSnap {
 /// 組合せの変更の名前（要素の追加・削除・どの要素か・系の設定）
 pub(super) fn combo_change(a: &Combo, b: &Combo) -> String {
     use std::cmp::Ordering;
-    match b.picks.len().cmp(&a.picks.len()) {
+    match b.elems().len().cmp(&a.elems().len()) {
         Ordering::Greater => {
-            let k = (0..a.picks.len())
-                .find(|&k| a.picks[k] != b.picks[k])
-                .unwrap_or(a.picks.len());
-            return trf("Add element ({})", &[&b.picks[k].label()]);
+            let k = (0..a.elems().len())
+                .find(|&k| a.elems()[k] != b.elems()[k])
+                .unwrap_or(a.elems().len());
+            return trf("Add element ({})", &[&b.elems()[k].label()]);
         }
         Ordering::Less => {
-            let k = (0..b.picks.len())
-                .find(|&k| a.picks[k] != b.picks[k])
-                .unwrap_or(b.picks.len());
-            return trf("Remove element ({})", &[&a.picks[k].label()]);
+            let k = (0..b.elems().len())
+                .find(|&k| a.elems()[k] != b.elems()[k])
+                .unwrap_or(b.elems().len());
+            return trf("Remove element ({})", &[&a.elems()[k].label()]);
         }
         Ordering::Equal => {}
     }
-    let diff: Vec<usize> = (0..a.picks.len())
-        .filter(|&k| a.picks[k] != b.picks[k])
+    let diff: Vec<usize> = (0..a.elems().len())
+        .filter(|&k| a.elems()[k] != b.elems()[k])
         .collect();
     match diff.as_slice() {
         [] => tr("Combination settings").into(),
-        [k] => trf("Change element {} ({})", &[&(k + 1), &b.picks[*k].label()]),
+        [k] => trf(
+            "Change element {} ({})",
+            &[&(k + 1), &b.elems()[*k].label()],
+        ),
         _ => trf("Change {} elements", &[&diff.len()]),
     }
 }

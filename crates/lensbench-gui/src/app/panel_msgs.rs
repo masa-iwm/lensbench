@@ -251,7 +251,7 @@ impl Core {
             Act::Lock(name, on) => match ids.iter().position(|i| *i == name) {
                 Some(k) => {
                     if let Some(p) = self.d.doc.combo.el_mut(k) {
-                        p.locked = on;
+                        p.set_locked(on);
                     }
                 }
                 None => self.fail(tr("In a combination, lock whole elements")),
@@ -314,7 +314,7 @@ impl Core {
                     return;
                 };
                 // ロックした要素の面の値は構成で変えない（add_row も足さない）
-                if self.d.doc.combo.get(&loc).is_some_and(|p| p.locked) {
+                if self.d.doc.combo.get(&loc).is_some_and(|p| p.locked()) {
                     self.fail(tr("A locked element cannot be changed"));
                     return;
                 }
@@ -344,7 +344,7 @@ impl Core {
                         return;
                     }
                     if let Some(p) = self.d.doc.combo.el_mut(k) {
-                        p.edits
+                        p.edits_mut()
                             .retain(|e| !(e.surface == i && names.contains(&e.field.as_str())));
                     }
                     if !self.s.auto_build {

@@ -310,12 +310,12 @@ impl App {
             .collect();
         pos.sort_by(|a, b| a.efl.total_cmp(&b.efl));
         let d = &mut self.c.d.doc;
-        d.combo.picks.clear();
+        d.combo.elem_list_mut().clear();
         for l in pos.iter().take(2) {
             b.add_pick(d, l);
         }
-        if let Some(p) = d.combo.picks.first_mut() {
-            p.air = 3.0;
+        if let Some(p) = d.combo.elem_list_mut().first_mut() {
+            p.set_air(3.0);
         }
         b.lens_sel = b.lenses.iter().position(|l| Some(l) == pos.first());
     }
@@ -436,7 +436,7 @@ impl App {
                 ..Default::default()
             })
             .collect();
-        let n = self.c.d.doc.combo.picks.len();
+        let n = self.c.d.doc.combo.elems().len();
         sw.vars = [(1, "0.5"), (n, "1")]
             .iter()
             .map(|(k, lo)| crate::swap_panel::VarRow {
@@ -606,15 +606,13 @@ impl App {
     /// 通し確認の段 FreeEdit
     fn tour_free_edit(&mut self, ctx: &egui::Context) {
         // 空の文書から面を足していく: 平面 1 枚の面の並びに半径と硝材を入れて玉にし、後ろに平面を足す
-        let mut c = combo::Combo {
-            epd: 10.0,
-            ..Default::default()
-        };
+        let mut c = combo::Combo::with_elems(Vec::new());
+        c.epd = 10.0;
         c.insert_plane(0);
-        let mut rows = c.picks[0].surf_rows();
+        let mut rows = c.elems()[0].surf_rows();
         rows[0].radius = 50.0;
-        c.picks[0].set_surf_rows(&rows);
-        c.picks[0].air = 5.0;
+        c.elem_mut(0).set_surf_rows(&rows);
+        c.elem_mut(0).set_air(5.0);
         if let Err(e) = c.glass_into_surfaces(0, 0, "N-BK7") {
             self.c.fail(e);
         }

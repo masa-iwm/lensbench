@@ -15,6 +15,7 @@ use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
 pub use layout_json::pts;
 pub use layout_json::{block_after, block_back_spans, block_spans, spans_in};
+mod access;
 mod ap_shape;
 pub mod aperture;
 mod bs;
@@ -318,71 +319,71 @@ impl ElemKind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Pick {
-    pub kind: ElemKind,
-    pub vendor: String,
-    pub part: String,
+    pub(crate) kind: ElemKind,
+    pub(crate) vendor: String,
+    pub(crate) part: String,
     /// この要素の後の空気 [mm]（最後の要素では像面まで）
-    pub air: f64,
+    pub(crate) air: f64,
     /// ロック: 中身（種類ごとの欄・面・反転）を変えない。位置・後の空気は変えられる
-    pub locked: bool,
+    pub(crate) locked: bool,
     /// ロックしたとき、位置（図のドラッグ・キー・偏心・傾き）と後の空気も変えない
-    pub lock_place: bool,
+    pub(crate) lock_place: bool,
     /// 要素のブロック（id は [`Pick::id`] に持ち、ここでは空）。保存（RON の作業の状態など）はブロックの JSON で、
     /// 名前は前の版と同じ extra（読めない前の作業の状態は、要素を既定にせず状態ごと読まない）
     #[serde(rename = "extra", with = "raw::block_value")]
-    pub block: lensbench_project::Block,
+    pub(crate) block: lensbench_project::Block,
     /// 面の表で変えた面の値（ブロックの surface_edits になる）
-    pub edits: Vec<SurfEdit>,
+    pub(crate) edits: Vec<SurfEdit>,
     /// 種類だけが持つ欄（自作の玉・平板、鏡、BS、開口、.zmx。[`KindData`]、読み書きは [`Pick::custom`] など）
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub data: Option<Box<KindData>>,
+    pub(crate) data: Option<Box<KindData>>,
     /// 面の絞り・ソルブ・ピックアップ（ブロックの surface_ops になる）。この要素の面（surface・dst）は要素の面の
     /// 番号（座標ブレークを除く、`BlockRef::Sys(Ref::Index(i))`）、ほかの要素の面（src・other）は {"block": id, "surface": i}
-    pub ops: Vec<SurfaceOp>,
+    pub(crate) ops: Vec<SurfaceOp>,
     /// 絞りにするこの要素の面（座標ブレークを除く番号。ブロックの stop になる。玉の前面の絞りは 0、.zmx の取り込みで
     /// .zmx の絞りを使うときはその面）
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stop: Option<usize>,
+    pub(crate) stop: Option<usize>,
     /// 状態ごとの ON/OFF（状態の名前 → 値。無ければ on）
-    pub state_on: BTreeMap<String, bool>,
+    pub(crate) state_on: BTreeMap<String, bool>,
     /// 状態ごとの後の空気 [mm]（無ければ air）
-    pub state_air: BTreeMap<String, f64>,
+    pub(crate) state_air: BTreeMap<String, f64>,
     /// 状態ごとの偏心・傾き（無ければ decenter・tilt。置き方を持つ要素と鏡）
-    pub state_place: BTreeMap<String, StatePlace>,
+    pub(crate) state_place: BTreeMap<String, StatePlace>,
     /// 状態ごとの面の値の上書き（状態の名前 → 上書き。同じ面・同じ値の基本の上書き edits より優先。多重構成の表の面の行）
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub state_edits: BTreeMap<String, Vec<SurfEdit>>,
+    pub(crate) state_edits: BTreeMap<String, Vec<SurfEdit>>,
     /// 状態ごとの絞りの面（状態の名前 → この要素の面の番号。どの状態も絞りは 1 つの要素だけ。多重構成の STPS）
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub state_stop: BTreeMap<String, usize>,
+    pub(crate) state_stop: BTreeMap<String, usize>,
     /// ブロックをそのまま持つ要素の、状態ごとのブロックの項目（状態の名前 → 項目 → 値。欄の無い状態の値をそのまま
     /// 状態の set に書く）
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub state_raw: BTreeMap<String, serde_json::Map<String, Value>>,
+    pub(crate) state_raw: BTreeMap<String, serde_json::Map<String, Value>>,
     /// 多重構成のピックアップ（この要素の行。[`McPick`]）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub mc_picks: Vec<McPick>,
+    pub(crate) mc_picks: Vec<McPick>,
     /// 多重構成の表で並べ替えた行の順位（この要素の行の名前 → 順位。組合せの行は [`Combo::mc_rank`]）
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub mc_rank: BTreeMap<String, u32>,
+    pub(crate) mc_rank: BTreeMap<String, u32>,
     /// BS: 口 B・C・D の先の並びを持つ（並びの最後に置く）
-    pub branched: bool,
+    pub(crate) branched: bool,
     /// BS: 口 B（透過）・C（反射）・D（B から戻る光の反射）の先
-    pub ports: [Branch; 3],
+    pub(crate) ports: [Branch; 3],
     /// 入っている群の名前（外から内。続く同じ名前の要素を群のブロックにし入れ子に。空は群なし、前の版の文字 1 つも読む）
     #[serde(deserialize_with = "crate::combo_groups::group_path")]
-    pub group: Vec<String>,
+    pub(crate) group: Vec<String>,
     /// edits・ops を付けたときの面の並びの印（[`Pick::surf_sig`]）。面の数・順・元が変わったら上書きを外す
     #[serde(skip_serializing_if = "String::is_empty")]
-    pub edits_for: String,
+    pub(crate) edits_for: String,
     /// ブロックの id・後の空気の id（開いたプロジェクトの id を残す。空なら種類から付ける、[`Combo::ids_all`]）
     #[serde(skip_serializing_if = "String::is_empty")]
-    pub id: String,
+    pub(crate) id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
-    pub air_id: String,
+    pub(crate) air_id: String,
     /// 後の間隔を満たす媒質（液浸。空なら空気）。最後の要素の後なら像空間の媒質
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub air_medium: String,
+    pub(crate) air_medium: String,
 }
 
 /// 要素の面の値の上書き（面は要素の面のうち座標ブレークを除いた番号）
@@ -693,7 +694,7 @@ pub struct StatePlace {
 #[serde(default)]
 pub struct Combo {
     pub name: String,
-    pub picks: Vec<Pick>,
+    pub(crate) picks: Vec<Pick>,
     /// 置く機構部品
     pub mechanics: Vec<MechPick>,
     /// 開口の種類
@@ -1083,7 +1084,7 @@ impl Combo {
         let st = self.active_state();
         self.ids()
             .into_iter()
-            .zip(self.chain_view().picks)
+            .zip(self.chain_view().elems)
             .map(|(id, p)| if p.on_in(st) { id } else { String::new() })
             .collect()
     }

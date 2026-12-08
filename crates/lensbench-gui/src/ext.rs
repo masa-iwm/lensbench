@@ -359,13 +359,11 @@ mod tests {
             .install()
             .unwrap();
         assert!(detector("testdet").is_some());
-        let mut c = crate::combo::Combo {
-            detector: Some(crate::combo::DetectorPick {
-                kind: "testdet".into(),
-                vals: [("mla.pitch".to_string(), "0.3".to_string())].into(),
-            }),
-            ..Default::default()
-        };
+        let mut c = crate::combo::Combo::with_elems(Vec::new());
+        c.detector = Some(crate::combo::DetectorPick {
+            kind: "testdet".into(),
+            vals: [("mla.pitch".to_string(), "0.3".to_string())].into(),
+        });
         let p = c.project();
         let last = p["blocks"].as_array().unwrap().last().unwrap().clone();
         assert_eq!(last, json!({"type": "testdet", "mla": {"pitch": 0.3}}));

@@ -47,16 +47,16 @@ fn keeps_ids_and_lead_stop() {
     let c = Combo::from_project(&v, &dir).unwrap();
     let ids: Vec<String> = c.ids_all().into_iter().map(|x| x.1).collect();
     assert_eq!(ids, ["L1", "L2", "STO1", "L3"]);
-    assert_eq!(c.picks[1].air_id, "d");
+    assert_eq!(c.elems()[1].air_id(), "d");
     assert_eq!(c.groups[0].state_shift["near"], -0.4);
-    assert!(c.picks[3].off_air());
+    assert!(c.elems()[3].off_air());
     let v: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("P8_catalog_two.json")).unwrap())
             .unwrap();
     let c = Combo::from_project(&v, &dir).unwrap();
     assert!(c.lead_stop());
     assert_eq!((c.epd, c.stop_gap), (8.0, 5.0));
-    assert!(c.picks[1].reversed());
+    assert!(c.elems()[1].reversed());
 }
 
 #[test]
@@ -77,15 +77,15 @@ fn refuses_what_it_cannot_write() {
     let mut asph = lens.clone();
     asph["source"]["surfaces"][0]["asph"] = json!([0.0, 1e-5]);
     let c = with(json!([stop, air, asph, air])).unwrap();
-    assert_eq!(c.picks[0].kind, ElemKind::Lens);
-    assert_eq!(c.picks[0].lens_rows()[0].more["asph"][1], 1e-5);
+    assert_eq!(c.elems()[0].kind(), ElemKind::Lens);
+    assert_eq!(c.elems()[0].lens_rows()[0].more["asph"][1], 1e-5);
     // 玉の中の Jones 面は書けない: ブロックをそのまま持つ要素に（id も残る）
     let mut jones = lens.clone();
     jones["source"]["surfaces"][0]["action"] =
         json!({ "jones": { "matrix": [1, 0, 0, 0, 0, 0, 1, 0] } });
     let c = with(json!([stop, air, jones, air])).unwrap();
-    assert_eq!(c.picks[0].kind, ElemKind::Raw);
-    assert_eq!(c.picks[0].id, "A");
+    assert_eq!(c.elems()[0].kind(), ElemKind::Raw);
+    assert_eq!(c.elems()[0].id(), "A");
     // 前面を絞りにしたブロックは絞り（前の絞りを置かない）
     let mut sasph = jones.clone();
     sasph["stop"] = json!(0);
@@ -93,8 +93,8 @@ fn refuses_what_it_cannot_write() {
     // 鏡は欄の無い項目（開口）があっても鏡の要素で、ブロックの項目を残す
     let m = json!({"type": "mirror", "surface": { "semi": 5, "aperture": { "type": "rect", "hx": 3, "hy": 2 } } });
     let c = with(json!([stop, air, m, air])).unwrap();
-    assert_eq!(c.picks[0].kind, ElemKind::Mirror);
-    assert_eq!(c.picks[0].block("M")["surface"]["aperture"]["hx"], 3.0);
+    assert_eq!(c.elems()[0].kind(), ElemKind::Mirror);
+    assert_eq!(c.elems()[0].block("M")["surface"]["aperture"]["hx"], 3.0);
     // 分岐のある BS の口の最初の空気の id は口の値
     let dir = root().join("examples/projects");
     let mut tg: Value =
@@ -103,29 +103,34 @@ fn refuses_what_it_cannot_write() {
     assert!(Combo::from_project(&tg, &dir).is_ok());
     tg["blocks"][2]["ports"]["b"][0]["id"] = json!("arm");
     let c = Combo::from_project(&tg, &dir).unwrap();
-    assert!(c.picks.iter().any(|p| p.ports[0].air_id == "arm"));
+    assert!(c.elems().iter().any(|p| p.ports()[0].air_id == "arm"));
     // 入れ子の群は外から内の群の道に（偏心・傾けた群は組合せにしない）
     let nest = json!({ "type": "group", "id": "G", "blocks": [{ "type": "group", "id": "H", "blocks": [lens] }] });
     assert_eq!(
-        with(json!([stop, air, nest, air])).unwrap().picks[0].group,
+        with(json!([stop, air, nest, air])).unwrap().elems()[0]
+            .group()
+            .clone(),
         ["G", "H"]
     );
     // 偏心・傾けた群は、群のブロックをそのまま持つ要素（id も残る）
     let moved = json!({ "type": "group", "id": "G", "decenter": [1, 0], "blocks": [lens] });
     let c = with(json!([stop, air, moved, air])).unwrap();
     assert_eq!(
-        (c.picks[0].kind, c.picks[0].id.as_str()),
+        (c.elems()[0].kind(), c.elems()[0].id().as_str()),
         (ElemKind::Raw, "G")
     );
     assert_eq!(c.project()["blocks"][2]["decenter"], json!([1.0, 0.0]));
     // 空気で終わる群も
     let tail = json!({ "type": "group", "id": "T", "blocks": [lens, air] });
     assert_eq!(
-        with(json!([stop, air, tail, air])).unwrap().picks[0].kind,
+        with(json!([stop, air, tail, air])).unwrap().elems()[0].kind(),
         ElemKind::Raw
     );
     // 最後の要素の後に空気が無い: 空気 0 と同じ
-    assert_eq!(with(json!([stop, air, lens])).unwrap().picks[0].air, 0.0);
+    assert_eq!(
+        with(json!([stop, air, lens])).unwrap().elems()[0].air(),
+        0.0
+    );
     // 先頭の空気（前の絞りが無い系）は組合せの前の空気に
     let mut stopped = lens.clone();
     stopped["stop"] = json!(0);
@@ -142,8 +147,8 @@ fn refuses_what_it_cannot_write() {
     assert!(Combo::from_project(&tg2, &dir).is_ok());
     // 空気が続く: 2 つ目の空気はブロックをそのまま持つ要素
     let c = with(json!([stop, air, lens, air, air])).unwrap();
-    assert_eq!(c.picks.len(), 2);
-    assert_eq!(c.picks[1].kind, ElemKind::Raw);
+    assert_eq!(c.elems().len(), 2);
+    assert_eq!(c.elems()[1].kind(), ElemKind::Raw);
     // 並びの途中で続く空気も、保存すると同じブロックに戻る（そのまま持つ空気の後に空気 0 を足さない）
     let blocks = json!([stop, air, lens, { "type": "air", "t": 10 }, { "type": "air", "t": 5 },
         { "type": "air", "t": 3 }, lens, air]);
@@ -269,7 +274,7 @@ fn raw_blocks_build_the_same() {
         {"type": "mirror", "fold": [10, 0], "surface": { "semi": 8, "aperture": { "type": "rect", "hx": 6, "hy": 4 } } },
         { "type": "air", "t": 30 }] });
     let c = Combo::from_project(&v, &tmp).unwrap();
-    let kinds: Vec<ElemKind> = c.picks.iter().map(|p| p.kind).collect();
+    let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
     // 非球面の玉は自作の玉、開口のある鏡は鏡の要素（ブロックをそのまま持つ）
     assert_eq!(kinds, [ElemKind::Lens, ElemKind::Mirror]);
     let build = |name: &str, x: &Value| {
@@ -322,7 +327,7 @@ fn zmx_files_become_combos() {
             }
         };
         // 書ける .zmx は要素に分ける（同じ系かは分けるときに確かめる）
-        if !c.picks.iter().any(|p| p.kind == ElemKind::ZmxRange) {
+        if !c.elems().iter().any(|p| p.kind() == ElemKind::ZmxRange) {
             split.push(name.clone());
             // まるごとの取り込みは C0・C1 で確かめる（分けられない .zmx に使う）
             if !["C0", "C1"].contains(&name.as_str()) {
@@ -338,8 +343,8 @@ fn zmx_files_become_combos() {
         let base = f.parent().unwrap();
         let p = lensbench_project::zmx_project(std::slice::from_ref(&s), "system.zmx").unwrap();
         let c = Combo::from_project(&p, base).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(c.picks.len(), 1, "{name}");
-        assert_eq!(c.picks[0].kind, ElemKind::ZmxRange, "{name}");
+        assert_eq!(c.elems().len(), 1, "{name}");
+        assert_eq!(c.elems()[0].kind(), ElemKind::ZmxRange, "{name}");
         let t = lensbench_project::Project::from_json(&c.project().to_string())
             .and_then(|q| {
                 lensbench_project::expand(
@@ -399,11 +404,11 @@ GLSS 2 1 N-BK7 0 0 0 1 1 0 0.0 \"\" 0\nGLSS 2 2 \"\" 0 0 0 1 1 0 0.0 \"\" 0\n",
             .join(tmp.strip_prefix(common).unwrap())
             .join("unsplit.zmx");
         let c = Combo::from_zmx(&rel, &gd, &[]).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(c.picks[0].kind, ElemKind::ZmxRange);
+        assert_eq!(c.elems()[0].kind(), ElemKind::ZmxRange);
         assert!(
-            Path::new(c.picks[0].source_file()).is_absolute(),
+            Path::new(c.elems()[0].source_file()).is_absolute(),
             "{}",
-            c.picks[0].source_file()
+            c.elems()[0].source_file()
         );
     }
     std::fs::remove_dir_all(&tmp).ok();
@@ -481,10 +486,10 @@ fn multi_config_zmx_opens_with_states() {
         }
         let c = Combo::from_zmx(&f, &gd, &[]).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(c.states.len(), all.len(), "{name}");
-        let import = c.picks.iter().any(|p| p.kind == ElemKind::ZmxRange);
+        let import = c.elems().iter().any(|p| p.kind() == ElemKind::ZmxRange);
         if import {
-            assert_eq!(c.picks.len(), 1, "{name}");
-            assert_eq!(c.picks[0].config_in(Some("Config 2")), 2, "{name}");
+            assert_eq!(c.elems().len(), 1, "{name}");
+            assert_eq!(c.elems()[0].config_in(Some("Config 2")), 2, "{name}");
         }
         let q = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
         let env = lensbench_project::Env::in_dir(f.parent().unwrap(), &gd, None);
@@ -499,7 +504,7 @@ fn multi_config_zmx_opens_with_states() {
         if name == "p7" {
             // p7 は構成で座標ブレークの無視が変わる（座標ブレークの上書きの状態の値）
             let cb = c.all().into_iter().filter_map(|l| c.get(&l)).any(|p| {
-                p.state_edits
+                p.state_edits()
                     .values()
                     .flatten()
                     .any(|e| e.field.starts_with(lensbench_combo::combo_tree::CB_FIELD))
@@ -626,11 +631,11 @@ fn state_surface_edits_round_trip() {
               { "surface": 0, "set": { "medium": "F2" } }] } } },
           { "name": "B" }] });
     let c = Combo::from_project(&v, &root()).unwrap();
-    let p = &c.picks[0];
+    let p = &c.elems()[0];
     assert_eq!(p.state_edit("A", 0, "r"), Some(&json!(50.0)));
     assert_eq!(p.state_edit("A", 0, "material"), Some(&json!("F2")));
     assert_eq!(p.state_edit("A", 1, "k"), None);
-    assert!(!p.state_edits.contains_key("B"));
+    assert!(!p.state_edits().contains_key("B"));
     let back = c.project();
     assert_eq!(
         back["states"][0]["set"]["L"]["surface_edits"]
@@ -640,7 +645,7 @@ fn state_surface_edits_round_trip() {
         "{back}"
     );
     let c2 = Combo::from_project(&back, &root()).unwrap();
-    assert_eq!(c2.picks[0].state_edits, c.picks[0].state_edits);
+    assert_eq!(c2.elems()[0].state_edits(), c.elems()[0].state_edits());
     // 展開した系
     let pj = Project::from_json(&back.to_string()).unwrap();
     let env = Env {
@@ -685,7 +690,7 @@ fn state_coordbrk_edits_round_trip() {
               { "coordinate_break": 0, "set": { "coordinate_break": {"decenter": [0.5, 0], "tilt": [0, 0, 0]} } }] } } },
           { "name": "B" }] });
     let c = Combo::from_project(&v, &root()).unwrap();
-    let p = &c.picks[0];
+    let p = &c.elems()[0];
     assert_eq!(p.state_edit("A", 0, "cb:ignore"), Some(&json!(true)));
     let back = c.project();
     let es = &back["states"][0]["set"]["S"]["surface_edits"];
@@ -695,7 +700,7 @@ fn state_coordbrk_edits_round_trip() {
         "{back}"
     );
     let c2 = Combo::from_project(&back, &root()).unwrap();
-    assert_eq!(c2.picks[0].state_edits, c.picks[0].state_edits);
+    assert_eq!(c2.elems()[0].state_edits(), c.elems()[0].state_edits());
     let pj = Project::from_json(&back.to_string()).unwrap();
     let env = Env {
         step_files: None,
@@ -798,7 +803,7 @@ fn the_stop_element_holds_its_block() {
     c.insert_plane(0);
     let mut st = lensbench_combo::combo::Pick::new(ElemKind::Stop);
     st.set_semi(4.5);
-    c.picks.insert(0, st);
+    c.insert_elem(0, st);
     let v = c.project();
     let b = v["blocks"]
         .as_array()
@@ -809,9 +814,9 @@ fn the_stop_element_holds_its_block() {
         .clone();
     assert_eq!(b["semi"], json!(4.5), "{b}");
     let back = Combo::from_project(&v, Path::new("/")).unwrap();
-    assert_eq!(back.picks[0].kind, ElemKind::Stop);
+    assert_eq!(back.elems()[0].kind(), ElemKind::Stop);
     assert_eq!(
-        back.picks[0].raw_block(""),
+        back.elems()[0].raw_block(""),
         json!({ "type": "stop", "semi": 4.5 })
     );
     assert_eq!(back.project(), v);
@@ -830,7 +835,7 @@ fn the_aperture_element_holds_its_block() {
     };
     a.set_ap(ap, 1.0, [0.5, -0.25]);
     a.set_on(false);
-    c.picks.insert(0, a);
+    c.insert_elem(0, a);
     let v = c.project();
     let b = v["blocks"]
         .as_array()
@@ -843,8 +848,8 @@ fn the_aperture_element_holds_its_block() {
     assert_eq!(b["surfaces"][0]["aperture"]["dx"], json!(0.5), "{b}");
     assert_eq!(b["on"], json!(false), "{b}");
     let back = Combo::from_project(&v, Path::new("/")).unwrap();
-    let p = &back.picks[0];
-    assert_eq!(p.kind, ElemKind::Aperture);
+    let p = &back.elems()[0];
+    assert_eq!(p.kind(), ElemKind::Aperture);
     assert!(!p.on());
     assert_eq!(p.ap().shape, ApShape::Rect);
     assert_eq!(p.ap_dec(), [0.5, -0.25]);
@@ -863,8 +868,8 @@ fn a_mirror_keeps_its_block() {
         { "type": "air", "t": 30 }],
         "states": [{ "name": "S", "set": { "M": { "fold": [12, 1] } } }] });
     let mut c = Combo::from_project(&v, Path::new("/")).unwrap();
-    let p = &mut c.picks[0];
-    assert_eq!(p.kind, ElemKind::Mirror);
+    let p = c.elem_mut(0);
+    assert_eq!(p.kind(), ElemKind::Mirror);
     assert_eq!(
         p.mirror(),
         MirrorData {
@@ -922,9 +927,9 @@ fn a_lens_and_a_plate_keep_their_blocks() {
         {"type": "mirror", "id": "M", "on": false, "surface": { "semi": 8 } },
         { "type": "air", "t": 30 }] });
     let mut c = Combo::from_project(&v, Path::new("/")).unwrap();
-    let kinds: Vec<ElemKind> = c.picks.iter().map(|p| p.kind).collect();
+    let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
     assert_eq!(kinds, [ElemKind::Lens, ElemKind::Plate, ElemKind::Mirror]);
-    let l = &mut c.picks[0];
+    let l = c.elem_mut(0);
     assert!(l.reversed() && !l.on() && l.off_air() && l.decenter() == [0.1, 0.0]);
     assert!(!l.lens_simple());
     l.set_custom(&CustomLens {
@@ -939,7 +944,7 @@ fn a_lens_and_a_plate_keep_their_blocks() {
     );
     assert_eq!(s0["comment"], "front");
     assert_eq!((&b["reversed"], &b["off"]), (&json!(true), &json!("air")));
-    let p = &mut c.picks[1];
+    let p = c.elem_mut(1);
     p.set_custom(&CustomLens {
         t: 5.0,
         ..p.custom()
@@ -950,7 +955,7 @@ fn a_lens_and_a_plate_keep_their_blocks() {
     );
     let out = c.project();
     let d = Combo::from_project(&out, Path::new("/")).unwrap();
-    assert!(!d.picks[2].on() && d.picks[0].off_air());
+    assert!(!d.elems()[2].on() && d.elems()[0].off_air());
 }
 
 /// BS の口の最初の空気の id・媒質は口の値で、書き戻すと残る
@@ -964,12 +969,12 @@ fn a_port_keeps_its_first_air() {
                 {"type": "mirror", "id": "M", "back": true, "surface": { "semi": 8 } }],
           "c": [{ "type": "air", "t": 7 }], "d": [{ "type": "air", "t": 9 }] } }] });
     let c = Combo::from_project(&v, Path::new("/")).unwrap();
-    let bs = &c.picks[0];
+    let bs = &c.elems()[0];
     assert_eq!(
         (
-            bs.ports[0].air,
-            bs.ports[0].air_id.as_str(),
-            bs.ports[0].air_medium.as_str()
+            bs.ports()[0].air,
+            bs.ports()[0].air_id.as_str(),
+            bs.ports()[0].air_medium.as_str()
         ),
         (5.0, "X", "1.5")
     );
@@ -999,16 +1004,16 @@ fn a_held_block_keeps_its_state_values() {
           { "name": "A", "set": { "S": { "semi": 1.5, "surface_edits": [{ "surface": 0, "set": ap }] } } },
           { "name": "B", "set": { "S": { "semi": 1.0 } } }] });
     let c = Combo::from_project(&v, Path::new("/")).unwrap();
-    let p = &c.picks[0];
-    assert_eq!(p.kind, ElemKind::Stop);
-    assert_eq!(p.state_raw["A"]["semi"], json!(1.5));
-    assert_eq!(p.state_raw["B"]["semi"], json!(1.0));
+    let p = &c.elems()[0];
+    assert_eq!(p.kind(), ElemKind::Stop);
+    assert_eq!(p.state_raw()["A"]["semi"], json!(1.5));
+    assert_eq!(p.state_raw()["B"]["semi"], json!(1.0));
     let out = c.project();
     assert_eq!(out["states"][0]["set"]["S"]["semi"], json!(1.5), "{out}");
     assert_eq!(out["states"][1]["set"]["S"]["semi"], json!(1.0), "{out}");
     let mut d = c.clone();
     d.remove_state("B");
-    assert!(!d.picks[0].state_raw.contains_key("B"));
+    assert!(!d.elems()[0].state_raw().contains_key("B"));
 }
 
 /// BS の口の最初の空気（id のあるもの）の状態の厚さは口の値で、書き戻すと残る
@@ -1023,7 +1028,7 @@ fn a_port_air_keeps_its_state_thickness() {
           "c": [{ "type": "air", "t": 7 }], "d": [{ "type": "air", "t": 9 }] } }],
         "states": [{ "name": "A", "set": { "X": { "t": 6.5 } } }] });
     let c = Combo::from_project(&v, Path::new("/")).unwrap();
-    assert_eq!(c.picks[0].ports[0].state_air["A"], 6.5);
+    assert_eq!(c.elems()[0].ports()[0].state_air["A"], 6.5);
     let out = c.project();
     assert_eq!(out["states"][0]["set"]["X"], json!({ "t": 6.5 }), "{out}");
 }

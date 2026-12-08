@@ -32,7 +32,7 @@ fn combo_loads_through_serve_api() {
         .unwrap()
         .clone();
     b.add_pick(&mut d, &pcx);
-    assert_eq!(d.combo.picks[0].air, (pcx.efl * 1e3).round() / 1e3);
+    assert_eq!(d.combo.elems()[0].air(), (pcx.efl * 1e3).round() / 1e3);
     let dir = std::env::temp_dir().join(format!("lensbench-gui-test-{}", std::process::id()));
     lensbench_core::vfs::create_dir_all(&dir).unwrap();
     let f = dir.join("combo.json");
@@ -60,7 +60,7 @@ fn combo_loads_through_serve_api() {
     let t = crate::combo::paraxial_focus(&card).unwrap();
     // 平凸の後ろの焦点はほぼ焦点距離（主点のずれの分だけ短い）
     assert!(t > 0.9 * pcx.efl && t < pcx.efl, "{t}");
-    d.combo.picks[0].air = t;
+    d.combo.elem_mut(0).set_air(t);
     lensbench_core::vfs::write(&f, d.combo.project().to_string()).unwrap();
     call(
         "load",
@@ -137,12 +137,13 @@ fn json_catalog_parts_build() {
         vec!["SL-254-50", "PM-254"],
         vec!["CM-254-100"],
     ] {
-        let mut c = Combo {
-            epd: 5.0,
-            ..Default::default()
+        let mut c = {
+            let mut c0 = Combo::with_elems(Vec::new());
+            c0.epd = 5.0;
+            c0
         };
         for p in &parts {
-            c.picks.push(pick_from(&row(p)));
+            c.push_elem(pick_from(&row(p)));
         }
         let pr = c.project();
         let b = pr["blocks"].as_array().unwrap();

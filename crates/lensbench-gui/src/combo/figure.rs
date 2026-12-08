@@ -64,10 +64,8 @@ pub(super) fn figure(
 ) {
     let (mut combo, views) = combo.map_or((None, None), |(c, v)| (Some(c), Some(v)));
     // 開いた系・カタログのプレビュー（combo なし）は描くだけ。読むのは空の組合せ（毎フレーム作らない）
-    static EMPTY: std::sync::LazyLock<Combo> = std::sync::LazyLock::new(|| Combo {
-        picks: Vec::new(),
-        ..Default::default()
-    });
+    static EMPTY: std::sync::LazyLock<Combo> =
+        std::sync::LazyLock::new(|| Combo::with_elems(Vec::new()));
     view.d3 = d.d3.is_some();
     view.fixed = d.unfold || view.d3;
     let ro: &Combo = combo.as_deref().unwrap_or(&EMPTY);
@@ -377,7 +375,7 @@ fn scene(
     let ids = dv.span_ids();
     let crate::combo_tree::ChainView {
         steps: chain,
-        picks: els,
+        elems: els,
     } = combo.chain_view();
     let spans = d.spans_for(&ids, dv.lead_stop);
     // 要素ごとの、画面の上での光軸の向き（矢印キー・ドラッグを画面の向きに合わせる）
@@ -502,14 +500,14 @@ fn scene(
         let pos = if let Some(c) = bs_center[k] {
             // BS は立方体の中心（反射側へ進むと、出る面は光軸の先にない）
             c
-        } else if p.kind == ElemKind::Splitter {
+        } else if p.kind() == ElemKind::Splitter {
             front + u * (p.bs().size * s) as f32 / 2.0
         } else {
             vtx(sp[1]).map_or(front, |b| front + (b - front) / 2.0)
         };
         mids[k] = Some(pos);
         let sel = view.sel == Some(k);
-        let r = (if p.kind == ElemKind::Aperture {
+        let r = (if p.kind() == ElemKind::Aperture {
             p.ap_extent() + 14.0 / s
         } else {
             p.drawn_semi()
@@ -518,12 +516,12 @@ fn scene(
             * s) as f32;
         // 名前は光軸に垂直に、要素の外へ（折り曲げなしなら上。鏡は折れた先と重ならないよう反対側）
         let n = Vec2::new(u.y, -u.x)
-            * if p.kind == ElemKind::Mirror {
+            * if p.kind() == ElemKind::Mirror {
                 -1.0
             } else {
                 1.0
             };
-        let ap = if p.kind == ElemKind::Aperture {
+        let ap = if p.kind() == ElemKind::Aperture {
             let iv = if d.xz { 0 } else { 1 };
             ap_segments(p, iv, s)
                 .iter()
@@ -1241,7 +1239,7 @@ fn interact(
                 let st = c.active_state().map(str::to_string);
                 if let Some(p) = c
                     .el_mut(k)
-                    .filter(|p| !matches!(p.kind, ElemKind::Mirror | ElemKind::Stop))
+                    .filter(|p| !matches!(p.kind(), ElemKind::Mirror | ElemKind::Stop))
                 {
                     view.nudge(p, st.as_deref(), dy, 0.0);
                 }

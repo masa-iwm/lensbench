@@ -34,10 +34,10 @@ fn same_rows(c: &Combo, name: &str, bad: &mut Vec<String>) {
         }
         for (k, (s, x)) in chain.iter().zip(&r).enumerate() {
             let pk = c.get(&s.loc).unwrap();
-            if pk.kind != ElemKind::Raw {
-                let part = (pk.kind != ElemKind::Catalog && !pk.part.is_empty())
-                    .then_some((pk.vendor.as_str(), pk.part.as_str()));
-                let (a, b) = (row_view::kind(&x.block), pk.kind);
+            if pk.kind() != ElemKind::Raw {
+                let part = (pk.kind() != ElemKind::Catalog && !pk.part().is_empty())
+                    .then_some((pk.vendor().as_str(), pk.part().as_str()));
+                let (a, b) = (row_view::kind(&x.block), pk.kind());
                 if a != b {
                     bad.push(format!("{name} {k} {}: kind {a:?} != {b:?}", x.id));
                     return;
@@ -63,7 +63,7 @@ fn same_rows(c: &Combo, name: &str, bad: &mut Vec<String>) {
             }
             let want = match &s.after {
                 Some(Gap::Air(l)) => Some(c.get(l).unwrap().air_in(st)),
-                Some(Gap::Lead(l, port)) => Some(c.get(l).unwrap().ports[*port].air),
+                Some(Gap::Lead(l, port)) => Some(c.get(l).unwrap().ports()[*port].air),
                 Some(Gap::Stop) | None => None,
             };
             if x.air_t() != want {
@@ -74,7 +74,7 @@ fn same_rows(c: &Combo, name: &str, bad: &mut Vec<String>) {
                 return;
             }
             let lead = match &s.before {
-                Some(Gap::Lead(l, 2)) => Some(c.get(l).unwrap().ports[2].air),
+                Some(Gap::Lead(l, 2)) => Some(c.get(l).unwrap().ports()[2].air),
                 Some(Gap::Stop) => Some(c.stop_gap),
                 None if k == 0 => c.lead_air,
                 _ => None,

@@ -535,7 +535,7 @@ impl Item {
     /// ロックで変えられない行（ロックした要素の面の値、位置もロックした要素の空気・偏心・傾き）
     fn locked(&self, c: &Combo) -> bool {
         match self {
-            Item::Face(f) => c.get(&f.loc).is_some_and(|p| p.locked),
+            Item::Face(f) => c.get(&f.loc).is_some_and(|p| p.locked()),
             Item::Air(l) | Item::Place(l, _) => c.get(l).is_some_and(Pick::fixed),
             _ => false,
         }
@@ -550,16 +550,16 @@ impl Item {
             Item::Stop => c
                 .all()
                 .iter()
-                .any(|l| c.get(l).is_some_and(|p| p.state_stop.contains_key(n))),
+                .any(|l| c.get(l).is_some_and(|p| p.state_stop().contains_key(n))),
             Item::Face(f) => c
                 .get(&f.loc)
                 .is_some_and(|p| p.state_edit(n, f.surf, &f.field).is_some()),
-            Item::On(l) => c.get(l).is_some_and(|p| p.state_on.contains_key(n)),
-            Item::Air(l) => c.get(l).is_some_and(|p| p.state_air.contains_key(n)),
+            Item::On(l) => c.get(l).is_some_and(|p| p.state_on().contains_key(n)),
+            Item::Air(l) => c.get(l).is_some_and(|p| p.state_air().contains_key(n)),
             Item::Config(l) => c
                 .get(l)
                 .is_some_and(|p| p.zmx().state_config.contains_key(n)),
-            Item::Place(l, _) => c.get(l).is_some_and(|p| p.state_place.contains_key(n)),
+            Item::Place(l, _) => c.get(l).is_some_and(|p| p.state_place().contains_key(n)),
             Item::Shift(g) => c
                 .groups
                 .get(*g)
@@ -594,7 +594,7 @@ impl Item {
                 None => c.set_stop_face(at),
             },
             (Item::Face(f), v) => {
-                if c.get(&f.loc).is_none_or(|p| p.locked) {
+                if c.get(&f.loc).is_none_or(|p| p.locked()) {
                     return;
                 }
                 let old = f.raw(c, st, cx.now, cx.cache);
@@ -612,7 +612,7 @@ impl Item {
                 if let Some(p) = c.get_mut(l) {
                     match key {
                         Some(n) => {
-                            p.state_on.insert(n, b);
+                            p.state_on_mut().insert(n, b);
                         }
                         None => p.set_on(b),
                     }
@@ -734,22 +734,22 @@ impl Item {
             Item::Stop => c.set_state_stop(n, None),
             Item::On(l) => {
                 if let Some(p) = c.get_mut(l) {
-                    p.state_on.remove(n);
+                    p.state_on_mut().remove(n);
                 }
             }
             Item::Air(l) => {
                 if let Some(p) = c.get_mut(l) {
-                    p.state_air.remove(n);
+                    p.state_air_mut().remove(n);
                 }
             }
             Item::Config(l) => {
-                if let Some(p) = c.get_mut(l).filter(|p| p.kind == ElemKind::ZmxRange) {
+                if let Some(p) = c.get_mut(l).filter(|p| p.kind() == ElemKind::ZmxRange) {
                     p.zmx_mut().state_config.remove(n);
                 }
             }
             Item::Place(l, _) => {
                 if let Some(p) = c.get_mut(l) {
-                    p.state_place.remove(n);
+                    p.state_place_mut().remove(n);
                 }
             }
             Item::Shift(g) => {
@@ -760,7 +760,7 @@ impl Item {
             Item::ZShift(l, g) => {
                 if let Some(g) = c
                     .get_mut(l)
-                    .filter(|p| p.kind == ElemKind::ZmxRange)
+                    .filter(|p| p.kind() == ElemKind::ZmxRange)
                     .and_then(|p| p.zmx_mut().zgroups.get_mut(*g))
                 {
                     g.state_shift.remove(n);
@@ -781,12 +781,12 @@ impl Item {
 /// 要素 p（場所 l）の面の行: どれかの状態が上書きしている面の値（asph は値の入った番号ごと）
 fn face_items(l: &Loc, p: &Pick) -> Vec<Face> {
     let mut out: Vec<Face> = Vec::new();
-    for e in p.state_edits.values().flatten() {
+    for e in p.state_edits().values().flatten() {
         // 並びの値（非球面の係数・座標ブレークの偏心と傾き）は 0 でない番号ごとの行
         let listed = e.field == "asph" || e.field == format!("{CB_FIELD}cb");
         let idxs: Vec<Option<usize>> = if listed {
             let n = p
-                .state_edits
+                .state_edits()
                 .values()
                 .flatten()
                 .filter(|x| x.surface == e.surface && x.field == e.field)
@@ -795,7 +795,7 @@ fn face_items(l: &Loc, p: &Pick) -> Vec<Face> {
                 .unwrap_or(0);
             (0..n)
                 .filter(|&i| {
-                    p.state_edits.values().flatten().any(|x| {
+                    p.state_edits().values().flatten().any(|x| {
                         x.surface == e.surface
                             && x.field == e.field
                             && x.value
@@ -856,20 +856,20 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
     for l in c.all() {
         let Some(p) = c.get(&l) else { continue };
         let on = Item::On(l.clone());
-        if p.kind.has_on() && (all || !p.state_on.is_empty() || pin(&on)) {
+        if p.kind().has_on() && (all || !p.state_on().is_empty() || pin(&on)) {
             out.push(on);
         }
         let air = Item::Air(l.clone());
-        if all || !p.state_air.is_empty() || pin(&air) {
+        if all || !p.state_air().is_empty() || pin(&air) {
             out.push(air);
         }
         let cf = Item::Config(l.clone());
-        if p.kind == ElemKind::ZmxRange && (all || !p.zmx().state_config.is_empty() || pin(&cf)) {
+        if p.kind() == ElemKind::ZmxRange && (all || !p.zmx().state_config.is_empty() || pin(&cf)) {
             out.push(cf);
         }
         let placed = (0..5).any(|k| pin(&Item::Place(l.clone(), k)));
-        if p.has_state_place() && (!p.state_place.is_empty() || placed) {
-            let ks: &[usize] = if p.kind == ElemKind::Mirror {
+        if p.has_state_place() && (!p.state_place().is_empty() || placed) {
+            let ks: &[usize] = if p.kind() == ElemKind::Mirror {
                 &[2, 3]
             } else {
                 &[0, 1, 2, 3, 4]
@@ -877,7 +877,7 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
             out.extend(ks.iter().map(|&k| Item::Place(l.clone(), k)));
         }
         for (g, z) in p.zmx().zgroups.iter().enumerate() {
-            if p.kind == ElemKind::ZmxRange
+            if p.kind() == ElemKind::ZmxRange
                 && (!z.state_shift.is_empty() || pin(&Item::ZShift(l.clone(), g)))
             {
                 out.push(Item::ZShift(l.clone(), g));
@@ -908,7 +908,7 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
 pub(crate) fn add_row(c: &mut Combo, view: &mut View, it: Item, now: FaceNow) {
     // ロックした要素の面の値は変えない
     if let Item::Face(f) = &it {
-        if c.get(&f.loc).is_none_or(|p| p.locked) {
+        if c.get(&f.loc).is_none_or(|p| p.locked()) {
             return;
         }
     }
@@ -1022,7 +1022,7 @@ fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bo
             .into_iter()
             .filter(|l| {
                 c.get(l)
-                    .is_some_and(|p| !matches!(p.kind, ElemKind::Splitter | ElemKind::Aperture))
+                    .is_some_and(|p| !matches!(p.kind(), ElemKind::Splitter | ElemKind::Aperture))
             })
             .collect();
         if locs.is_empty() {
@@ -1031,15 +1031,15 @@ fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bo
         for l in &locs {
             let Some(p) = c.get(l) else { continue };
             crate::widgets::menu::menu_button(ui, el_name(c, l), |ui| {
-                if p.kind.has_on() {
+                if p.kind().has_on() {
                     pick(ui, Item::On(l.clone()), tr("ON / OFF").into());
                 }
                 pick(ui, Item::Air(l.clone()), tr("Air after").into());
-                if p.kind == ElemKind::ZmxRange {
+                if p.kind() == ElemKind::ZmxRange {
                     pick(ui, Item::Config(l.clone()), tr("Config").into());
                 }
                 if p.has_state_place() {
-                    let ks: &[usize] = if p.kind == ElemKind::Mirror {
+                    let ks: &[usize] = if p.kind() == ElemKind::Mirror {
                         &[2, 3]
                     } else {
                         &[0, 1, 2, 3, 4]
@@ -1048,7 +1048,7 @@ fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bo
                         pick(ui, Item::Place(l.clone(), k), PLACE[k].to_string());
                     }
                 }
-                if p.locked {
+                if p.locked() {
                     ui.weak(tr("The element is locked"));
                     return;
                 }

@@ -17,7 +17,7 @@ fn flow_lens_data_cell() {
         c.d.doc.combo != before,
         "[lens data] the combination did not change"
     );
-    let air: Vec<f64> = c.d.doc.combo.picks.iter().map(|p| p.air).collect();
+    let air: Vec<f64> = c.d.doc.combo.elems().iter().map(|p| p.air()).collect();
     assert!(air.contains(&7.25), "[lens data] {air:?}");
     assert!(c.d.sys_gen > gen, "[lens data] the system was not rebuilt");
     assert_eq!(
@@ -77,9 +77,9 @@ fn flow_macro_solve() {
             .d
             .doc
             .combo
-            .picks
+            .elems()
             .iter()
-            .flat_map(|p| &p.ops)
+            .flat_map(|p| p.ops())
             .find_map(|o| match o {
                 SurfaceOp::AddSolve(s) if s.kind.as_deref() == Some("macro_thick") => {
                     s.macro_ref.clone()
@@ -106,9 +106,9 @@ fn flow_macro_solve() {
             .d
             .doc
             .combo
-            .picks
+            .elems()
             .iter()
-            .flat_map(|p| &p.ops)
+            .flat_map(|p| p.ops())
             .filter(|o| matches!(o, SurfaceOp::AddMacroSolve(m) if m.what == "semi"))
             .count()
     };

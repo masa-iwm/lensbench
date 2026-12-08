@@ -61,7 +61,7 @@ mod tests {
     fn edit_resizes_lists_and_round_trips_through_json() {
         let a = sample();
         let mut b = a.clone();
-        b.picks.remove(0);
+        b.remove_elem(0);
         b.waves.push(crate::sysset::WavePt::um(0.7));
         b.lead_air = Some(1.25);
         b.floating_clip = false;

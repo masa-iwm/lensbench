@@ -66,9 +66,9 @@ impl Core {
                     .d
                     .doc
                     .combo
-                    .picks
+                    .elems()
                     .iter()
-                    .any(|q| q.kind == combo::ElemKind::ZmxRange)
+                    .any(|q| q.kind() == combo::ElemKind::ZmxRange)
             {
                 self.info(trf(
                     "{} can't be split into elements, so it opens as one element that reads the .zmx (a saved project needs the .zmx)",

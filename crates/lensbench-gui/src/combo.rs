@@ -299,7 +299,7 @@ impl View {
             return;
         }
         // 開口・遮蔽の偏心は面の開口の値（状態ごとには変えない。傾きは無い）
-        if p.kind == ElemKind::Aperture {
+        if p.kind() == ElemKind::Aperture {
             let mut dec = p.ap_dec();
             dec[self.vert()] += d;
             p.set_ap(p.ap(), p.ap_semi(), dec);
@@ -512,19 +512,19 @@ pub(crate) fn ui(
             insert(combo, view, e);
         }
     }
-    if !combo.picks.is_empty() {
+    if !combo.elems().is_empty() {
         ui.horizontal_wrapped(|ui| states_ui(ui, combo, views, view, weak));
         ui.horizontal_wrapped(|ui| groups_ui(ui, combo, weak, None));
     }
     ui.separator();
-    if combo.picks.is_empty() {
+    if combo.elems().is_empty() {
         let r = ui
             .weak(tr(
                 "Add elements to see the layout here (light travels left to right).",
             ))
             .union(ui.allocate_response(ui.available_size(), Sense::hover()));
         if let Some(p) = r.dnd_release_payload::<DropPick>() {
-            combo.picks.push(p.0.clone());
+            combo.push_elem(p.0.clone());
             view.set_sel(Some(0));
         } else if r.dnd_hover_payload::<DropPick>().is_some() {
             ui.painter().rect_stroke(
@@ -668,8 +668,8 @@ pub(crate) fn editor_height(combo: &Combo) -> f32 {
     let mut rows = 0;
     for l in combo.all() {
         if let Some(p) = combo.get(&l) {
-            bs |= p.kind == ElemKind::Splitter;
-            if p.kind == ElemKind::Surfaces {
+            bs |= p.kind() == ElemKind::Splitter;
+            if p.kind() == ElemKind::Surfaces {
                 rows = rows.max(p.surf_count() + 1);
             }
         }
@@ -768,7 +768,7 @@ fn insert(combo: &mut Combo, view: &mut View, p: Pick) {
 fn keys(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
     let n = combo.len();
     // 経路に沿った要素（ロックしていない）。ロックは中身だけを止め、動かすのはできる
-    let free = |combo: &Combo, k: usize| combo.el(k).is_some_and(|p| !p.locked);
+    let free = |combo: &Combo, k: usize| combo.el(k).is_some_and(|p| !p.locked());
     let ev: Vec<(Key, Modifiers)> = ui.input(|i| {
         i.events
             .iter()
@@ -849,7 +849,7 @@ fn keys(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
                         let Some(p) = combo.el_mut(k) else { continue };
                         if m.shift {
                             view.nudge(p, st.as_deref(), 0.0, d * 10.0);
-                        } else if p.kind != ElemKind::Mirror && p.kind != ElemKind::Stop {
+                        } else if p.kind() != ElemKind::Mirror && p.kind() != ElemKind::Stop {
                             view.nudge(p, st.as_deref(), d, 0.0);
                         }
                     }
@@ -857,7 +857,7 @@ fn keys(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
             }
             Key::L if m.command => {
                 if let Some(p) = view.sel.and_then(|k| combo.el_mut(k)) {
-                    p.locked = !p.locked;
+                    p.set_locked(!p.locked());
                 }
             }
             Key::R if m.is_none() => {
@@ -878,7 +878,7 @@ fn keys(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
                     .sel
                     .filter(|&k| free(combo, k))
                     .and_then(|k| combo.el_mut(k))
-                    .filter(|p| p.kind == ElemKind::Splitter)
+                    .filter(|p| p.kind() == ElemKind::Splitter)
                 {
                     p.edit_bs(|b| b.bs_flip = !b.bs_flip);
                 }
@@ -1132,7 +1132,7 @@ pub(crate) fn onoff_ui(
     weak: Color32,
     groups: &[String],
 ) {
-    if p.kind.has_on() {
+    if p.kind().has_on() {
         let mut on = p.on_in(st);
         let hint = match st {
             Some(n) => trf(
@@ -1146,12 +1146,12 @@ pub(crate) fn onoff_ui(
         if ui.checkbox(&mut on, "ON").on_hover_text(hint).changed() {
             match st {
                 Some(n) => {
-                    p.state_on.insert(n.to_string(), on);
+                    p.state_on_mut().insert(n.to_string(), on);
                 }
                 None => p.set_on(on),
             }
         }
-        if p.kind.has_off_mode() {
+        if p.kind().has_off_mode() {
             egui::ComboBox::from_id_salt(("off_mode", k))
                 .selected_text(if p.off_air() {
                     tr("OFF leaves air")
@@ -1173,14 +1173,14 @@ pub(crate) fn onoff_ui(
     // 群
     ui.label(RichText::new(tr("Group")).color(weak));
     // 入れ子の群は外から内へ「/」で区切る（G1/G2）
-    let mut text = p.group.join("/");
+    let mut text = p.group().join("/");
     let r = crate::widgets::name_edit::name_edit(ui, &mut text, 60.0, tr("Off"), groups, |_| true, "").on_hover_text(tr(
         "Consecutive elements with the same name form one group (role and shift below, or under Groups in the Layout panel). Nested groups go from outer to inner separated by / (G1/G2). In Lens Data, select surfaces with Shift and right-click to make a group",
     ));
     if r.changed() {
-        p.group = crate::combo_groups::group_path_of(&text);
+        *p.group_mut() = crate::combo_groups::group_path_of(&text);
     }
-    if p.kind == ElemKind::ZmxRange {
+    if p.kind() == ElemKind::ZmxRange {
         zgroups_ui(ui, p, weak);
     }
     if let Some(n) = st {
@@ -1248,7 +1248,7 @@ fn kind_fields(
     weak: Color32,
     coats: &[String],
 ) {
-    match p.kind {
+    match p.kind() {
         ElemKind::Lens if !p.lens_simple() => {
             ui.label(
                 RichText::new(trf(
@@ -1471,7 +1471,7 @@ fn kind_fields(
         ElemKind::Catalog => {}
         ElemKind::Raw => raw::raw_fields(ui, p, k),
     }
-    if p.kind == ElemKind::ZmxRange {
+    if p.kind() == ElemKind::ZmxRange {
         if p.range_has_stop() {
             let mut on = p.stop_front();
             let r = ui.checkbox(&mut on, tr("Use the .zmx stop")).on_hover_text(tr(
@@ -1682,7 +1682,7 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
     });
     p.set_bs(&b);
     // 分岐
-    let mut branched = p.branched;
+    let mut branched = p.branched();
     ui.horizontal_wrapped(|ui| {
         if ui
             .checkbox(&mut branched, tr("Elements beyond ports (branch)"))
@@ -1696,7 +1696,7 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
     let Some(p) = combo.get_mut(loc) else {
         return;
     };
-    if !p.branched {
+    if !p.branched() {
         return;
     }
     let names = [
@@ -1706,7 +1706,7 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
     ];
     let mut del: Option<(usize, usize)> = None;
     for (port, name) in names.iter().enumerate() {
-        let b = &mut p.ports[port];
+        let b = &mut p.ports_mut()[port];
         ui.horizontal_wrapped(|ui| {
             let lbl = ui.label(RichText::new(*name).color(weak));
             ui.add(
@@ -1717,10 +1717,10 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
                     .suffix(" mm"),
             )
             .on_hover_text(tr("From the port to the first element (to the image plane if there is none)")).labelled_by(lbl.id);
-            for (j, e) in b.picks.iter().enumerate() {
+            for (j, e) in b.elems().iter().enumerate() {
                 ui.label("→");
                 let mut l = e.label();
-                if e.kind == ElemKind::Mirror && e.mirror().back {
+                if e.kind() == ElemKind::Mirror && e.mirror().back {
                     l = trf("{} (returns)", &[&l]);
                 }
                 // 札は名前だけで、消すのは隣の ✖（札を押して消してしまわない）
@@ -1730,7 +1730,7 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
                     del = Some((port, j));
                 }
             }
-            crate::widgets::menu::menu_button(ui, "＋", |ui| join::add_menu(ui, &mut b.picks, &bs_ids))
+            crate::widgets::menu::menu_button(ui, "＋", |ui| join::add_menu(ui, b.elem_list_mut(), &bs_ids))
             .response
             .on_hover_text(tr(
                 "Add an element at the end of this port's row (to select and edit it in the figure, set the path through this port)",
@@ -1738,7 +1738,7 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
         });
     }
     if let Some((port, j)) = del {
-        p.ports[port].picks.remove(j);
+        p.ports_mut()[port].elem_list_mut().remove(j);
     }
 }
 

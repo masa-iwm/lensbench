@@ -20,7 +20,7 @@ mod tests {
     fn a0_splits_into_elements() {
         let glass = vec![root().join("tests/glass")];
         let c = Combo::from_zmx(&root().join("tests/refs/A0/system.zmx"), &glass, &[]).unwrap();
-        let kinds: Vec<ElemKind> = c.picks.iter().map(|p| p.kind).collect();
+        let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
         assert_eq!(
             kinds,
             [
@@ -31,20 +31,20 @@ mod tests {
                 ElemKind::Surfaces
             ]
         );
-        let l3 = &c.picks[3];
+        let l3 = &c.elems()[3];
         assert!(
-            l3.ops.iter().any(|o| matches!(o, SurfaceOp::AddSolve(q) if q.surface == BlockRef::Sys(lensbench_project::edit_ops::Ref::Index(1)))),
+            l3.ops().iter().any(|o| matches!(o, SurfaceOp::AddSolve(q) if q.surface == BlockRef::Sys(lensbench_project::edit_ops::Ref::Index(1)))),
             "{:?}",
-            l3.ops
+            l3.ops()
         );
         // 外すと要素の操作が消える（上書きにならない）
         let mut c = c;
         lensbench_project::surface_ops::drop_solve(
-            &mut c.picks[3].ops,
+            c.elem_mut(3).ops_mut(),
             1,
             lensbench_project::edit_ops::SolveWhat::T,
         );
-        assert!(c.picks[3].ops.is_empty());
+        assert!(c.elems()[3].ops().is_empty());
     }
 
     /// 自由曲面の鏡（G3 の Grid Sag・Z2 の Zernike Standard Sag）も要素に分かれ、鏡は行の鏡になる
@@ -55,15 +55,15 @@ mod tests {
             let f = root().join(format!("tests/refs/{d}/system.zmx"));
             let c = Combo::from_zmx(&f, &glass, &[]).unwrap();
             assert!(
-                !c.picks
+                !c.elems()
                     .iter()
-                    .any(|p| matches!(p.kind, ElemKind::ZmxRange | ElemKind::Raw)),
+                    .any(|p| matches!(p.kind(), ElemKind::ZmxRange | ElemKind::Raw)),
                 "{d}"
             );
             let m: Vec<&lensbench_combo::combo::Pick> = c
-                .picks
+                .elems()
                 .iter()
-                .filter(|p| p.kind == ElemKind::Mirror)
+                .filter(|p| p.kind() == ElemKind::Mirror)
                 .collect();
             assert_eq!(m.len(), 1, "{d}");
             assert!(m[0].mirror_shaped().is_some(), "{d}");
@@ -90,7 +90,7 @@ mod tests {
             let Ok(c) = Combo::from_zmx(&f, &glass, &[]) else {
                 continue;
             };
-            let split = !c.picks.iter().any(|p| p.kind == ElemKind::ZmxRange);
+            let split = !c.elems().iter().any(|p| p.kind() == ElemKind::ZmxRange);
             n[usize::from(split)] += 1;
             eprintln!("{} {}", f.display(), if split { "split" } else { "import" });
         }
@@ -117,9 +117,9 @@ mod tests {
         ] {
             let c = Combo::from_zmx(&root().join(f), &glass, &[]).unwrap();
             assert!(
-                !c.picks
+                !c.elems()
                     .iter()
-                    .any(|p| matches!(p.kind, ElemKind::ZmxRange | ElemKind::Raw)),
+                    .any(|p| matches!(p.kind(), ElemKind::ZmxRange | ElemKind::Raw)),
                 "{f}"
             );
         }
@@ -170,11 +170,11 @@ mod tests {
         let c = Combo::from_zmx(&f, &glass, &[]).unwrap();
         std::fs::remove_dir_all(&tmp).ok();
         assert!(
-            !c.picks
+            !c.elems()
                 .iter()
-                .any(|p| matches!(p.kind, ElemKind::ZmxRange | ElemKind::Raw)),
+                .any(|p| matches!(p.kind(), ElemKind::ZmxRange | ElemKind::Raw)),
             "{:?}",
-            c.picks.iter().map(|p| &p.kind).collect::<Vec<_>>()
+            c.elems().iter().map(|p| p.kind()).collect::<Vec<_>>()
         );
         assert_eq!(c.macros.len(), 2);
         // マクロのファイルを消した後もプロジェクトから開け、ソルブが解ける。ソルブはマクロを名前で指す
@@ -217,11 +217,11 @@ mod tests {
         let c = Combo::from_zmx(&f, &glass, &[]).unwrap();
         std::fs::remove_dir_all(&tmp).ok();
         assert!(
-            !c.picks
+            !c.elems()
                 .iter()
-                .any(|p| matches!(p.kind, ElemKind::ZmxRange | ElemKind::Raw)),
+                .any(|p| matches!(p.kind(), ElemKind::ZmxRange | ElemKind::Raw)),
             "{:?}",
-            c.picks.iter().map(|p| &p.kind).collect::<Vec<_>>()
+            c.elems().iter().map(|p| p.kind()).collect::<Vec<_>>()
         );
         assert_eq!(c.coating_file.as_deref(), Some("LBBS.DAT"));
     }
@@ -261,26 +261,26 @@ mod tests {
         std::fs::remove_dir_all(&tmp).ok();
         let c = r.unwrap();
         assert!(
-            !c.picks
+            !c.elems()
                 .iter()
-                .any(|p| matches!(p.kind, ElemKind::ZmxRange | ElemKind::Raw)),
+                .any(|p| matches!(p.kind(), ElemKind::ZmxRange | ElemKind::Raw)),
             "{:?}",
-            c.picks.iter().map(|p| &p.kind).collect::<Vec<_>>()
+            c.elems().iter().map(|p| p.kind()).collect::<Vec<_>>()
         );
         // LTTL は構成（状態）の名前
         assert_eq!(c.states, ["m=-1.1000 D=7.9", "Tele"]);
         let n = "Tele";
         // 玉 1 の後の空気・玉 1 の厚さ・玉 2 の曲率と材料は状態の値。絞りは面 S2 へ移る
-        let (l1, l2, s2) = (&c.picks[1], &c.picks[3], &c.picks[2]);
+        let (l1, l2, s2) = (&c.elems()[1], &c.elems()[3], &c.elems()[2]);
         assert_eq!(
-            (l1.kind, s2.kind, l2.kind),
+            (l1.kind(), s2.kind(), l2.kind()),
             (ElemKind::Lens, ElemKind::Surfaces, ElemKind::Lens)
         );
-        assert_eq!(l1.state_air.get(n), Some(&12.0));
+        assert_eq!(l1.state_air().get(n), Some(&12.0));
         assert_eq!(l1.state_edit(n, 0, "t"), Some(&json!(5.0)));
         assert_eq!(l2.state_edit(n, 0, "r"), Some(&json!(50.0)));
         assert_eq!(l2.state_edit(n, 0, "material"), Some(&json!("F2")));
-        assert_eq!(s2.state_stop.get(n), Some(&0));
+        assert_eq!(s2.state_stop().get(n), Some(&0));
         assert!(c.state_sys.contains_key(n));
         assert!(!c.state_sys.contains_key("m=-1.1000 D=7.9"));
         // MCOM はコメント行（構成ごとの文。空白を含む文も）
@@ -317,7 +317,7 @@ mod tests {
         let r = Combo::from_zmx(&f, &glass, &[]);
         std::fs::remove_dir_all(&tmp).ok();
         let c = r.unwrap();
-        let kinds: Vec<ElemKind> = c.picks.iter().map(|p| p.kind).collect();
+        let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
         assert!(
             !kinds
                 .iter()
@@ -326,15 +326,15 @@ mod tests {
         );
         let n = "Config 2";
         let m = c
-            .picks
+            .elems()
             .iter()
-            .position(|p| p.kind == ElemKind::Mirror)
+            .position(|p| p.kind() == ElemKind::Mirror)
             .unwrap();
         // 鏡の後の空気と、鏡の後の玉の面の上書きは光の進む向きの符号（系の値は符号が逆）
-        assert_eq!(c.picks[m].state_air.get(n), Some(&15.0));
-        let l = &c.picks[m + 1];
-        assert_eq!(l.kind, ElemKind::Lens);
-        assert_eq!(l.state_air.get(n), Some(&35.0));
+        assert_eq!(c.elems()[m].state_air().get(n), Some(&15.0));
+        let l = &c.elems()[m + 1];
+        assert_eq!(l.kind(), ElemKind::Lens);
+        assert_eq!(l.state_air().get(n), Some(&35.0));
         assert_eq!(l.state_edit(n, 0, "r"), Some(&json!(40.0)));
     }
 
@@ -346,12 +346,12 @@ mod tests {
             let f = root().join(format!("tests/projects/P0/{n}.zmx"));
             let c = Combo::from_zmx(&f, &glass, &[]).unwrap();
             assert!(
-                !c.picks
+                !c.elems()
                     .iter()
-                    .any(|p| matches!(p.kind, ElemKind::ZmxRange | ElemKind::Raw)),
+                    .any(|p| matches!(p.kind(), ElemKind::ZmxRange | ElemKind::Raw)),
                 "{n}"
             );
-            let cb_pick = c.picks.iter().flat_map(|p| &p.ops).any(|o| {
+            let cb_pick = c.elems().iter().flat_map(|p| p.ops()).any(|o| {
                 matches!(o, SurfaceOp::AddPickup(q)
                     if matches!(&q.dst, BlockRef::Block(b) if b.coordbrk)
                         && matches!(&q.src, BlockRef::Block(b) if b.coordbrk))
@@ -383,7 +383,7 @@ mod tests {
         let r = Combo::from_zmx(&f, &glass, &[]);
         std::fs::remove_dir_all(&tmp).ok();
         let mut c = r.unwrap();
-        let kinds: Vec<ElemKind> = c.picks.iter().map(|p| p.kind).collect();
+        let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
         assert!(
             !kinds
                 .iter()
@@ -392,18 +392,18 @@ mod tests {
         );
         // 玉の中の座標ブレークは座標ブレークの行（開口を持つ）で、面に数えない。その後の面を変えると系のその面が変わる
         let l = c
-            .picks
+            .elems()
             .iter()
-            .position(|p| p.kind == ElemKind::Lens)
+            .position(|p| p.kind() == ElemKind::Lens)
             .unwrap();
-        let rows: Vec<SurfKind> = c.picks[l].lens_rows().iter().map(|r| r.kind).collect();
+        let rows: Vec<SurfKind> = c.elems()[l].lens_rows().iter().map(|r| r.kind).collect();
         assert_eq!(
             rows,
             [SurfKind::Standard, SurfKind::Coordbrk, SurfKind::Standard],
             "{rows:?}"
         );
-        assert!(c.picks[l].lens_rows()[1].more.contains_key("aperture"));
-        c.picks[l].write_face(1, "r", json!(-80.0));
+        assert!(c.elems()[l].lens_rows()[1].more.contains_key("aperture"));
+        c.elem_mut(l).write_face(1, "r", json!(-80.0));
         let q = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
         let s = lensbench_project::expand(
             &q,
@@ -460,9 +460,9 @@ mod tests {
         let r = Combo::from_zmx(&f, &glass, &[]);
         std::fs::remove_dir_all(&tmp).ok();
         let c = r.unwrap();
-        let kinds: Vec<ElemKind> = c.picks.iter().map(|p| p.kind).collect();
+        let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
         assert_eq!(kinds, [ElemKind::Surfaces, ElemKind::Lens], "{kinds:?}");
-        let l = &c.picks[1];
+        let l = &c.elems()[1];
         assert_eq!(l.base_edit(0, "mech"), Some(&json!(9.0)));
         assert_eq!(l.base_edit(1, "chip"), None);
         let n = &c.states[1];
@@ -479,11 +479,11 @@ mod tests {
         let open = |f: &str| {
             Combo::from_zmx(&root().join("tests/double_pass").join(f), &glass, &[]).unwrap()
         };
-        let kinds = |c: &Combo| c.picks.iter().map(|p| p.kind).collect::<Vec<_>>();
+        let kinds = |c: &Combo| c.elems().iter().map(|p| p.kind()).collect::<Vec<_>>();
         let mirror = |c: &Combo| {
-            c.picks
+            c.elems()
                 .iter()
-                .find(|p| p.kind == ElemKind::Mirror)
+                .find(|p| p.kind() == ElemKind::Mirror)
                 .cloned()
                 .unwrap()
         };
@@ -500,9 +500,9 @@ mod tests {
             assert_eq!(m.mirror_tilt(), tilt, "{f}");
             // 戻りの面へのピックアップは往路を戻る鏡が受け持つので、操作に残らない
             assert!(
-                !c.picks
+                !c.elems()
                     .iter()
-                    .any(|p| p.ops.iter().any(|o| matches!(o, SurfaceOp::AddPickup(_)))),
+                    .any(|p| p.ops().iter().any(|o| matches!(o, SurfaceOp::AddPickup(_)))),
                 "{f}"
             );
         }
@@ -523,8 +523,8 @@ mod tests {
             [ElemKind::Surfaces, ElemKind::Lens, ElemKind::Mirror]
         );
         assert!(mirror(&c).mirror().back);
-        assert_eq!(c.picks[1].tilt(), [1.5, -0.7, 3.0]);
-        assert_eq!(c.picks[1].decenter(), [0.2, -0.1]);
+        assert_eq!(c.elems()[1].tilt(), [1.5, -0.7, 3.0]);
+        assert_eq!(c.elems()[1].decenter(), [0.2, -0.1]);
     }
 
     /// 公差: 往路を戻る鏡にまとめた系では玉は往復で 1 つで、玉の公差の組が往きと戻りに同じ誤差を入れる（曲率・厚さ・
@@ -596,11 +596,11 @@ mod tests {
         let r = Combo::from_zmx(&f, &glass, &[]);
         std::fs::remove_dir_all(&tmp).ok();
         let c = r.unwrap();
-        let kinds: Vec<ElemKind> = c.picks.iter().map(|p| p.kind).collect();
+        let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
         assert_eq!(kinds, [ElemKind::Lens, ElemKind::Mirror], "{kinds:?}");
-        assert!(c.picks[1].mirror().back);
-        assert_eq!(c.picks[0].state_air.get("Config 2"), Some(&25.0));
-        assert_eq!(c.picks[1].state_air.get("Config 2"), None);
+        assert!(c.elems()[1].mirror().back);
+        assert_eq!(c.elems()[0].state_air().get("Config 2"), Some(&25.0));
+        assert_eq!(c.elems()[1].state_air().get("Config 2"), None);
     }
 }
 mod back_solve_tests {
@@ -624,15 +624,15 @@ mod back_solve_tests {
             &[],
         )
         .unwrap();
-        let kinds: Vec<ElemKind> = c.picks.iter().map(|p| p.kind).collect();
+        let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
         assert_eq!(kinds, [ElemKind::Lens, ElemKind::Mirror], "{kinds:?}");
-        assert!(c.picks[1].mirror().back);
-        let solves: Vec<&SurfaceOp> = c.picks[0]
-            .ops
+        assert!(c.elems()[1].mirror().back);
+        let solves: Vec<&SurfaceOp> = c.elems()[0]
+            .ops()
             .iter()
             .filter(|o| matches!(o, SurfaceOp::AddSolve(_)))
             .collect();
-        assert_eq!(solves.len(), 1, "{:?}", c.picks[0].ops);
+        assert_eq!(solves.len(), 1, "{:?}", c.elems()[0].ops());
         let SurfaceOp::AddSolve(q) = solves[0] else {
             unreachable!()
         };
@@ -652,21 +652,21 @@ mod back_solve_tests {
         let glass = vec![root.join("tests/glass")];
         for (f, tilt) in [("os_dp_singlet.zmx", 2.0), ("os_dp_return_solve.zmx", 0.0)] {
             let c = Combo::from_zmx(&root.join("tests/double_pass").join(f), &glass, &[]).unwrap();
-            let kinds: Vec<ElemKind> = c.picks.iter().map(|p| p.kind).collect();
+            let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
             assert_eq!(
                 kinds,
                 [ElemKind::Lens, ElemKind::Mirror, ElemKind::Surfaces],
                 "{f}"
             );
-            assert!(c.picks[1].mirror().back, "{f}");
-            assert_eq!(c.picks[1].mirror_tilt()[0], tilt, "{f}");
+            assert!(c.elems()[1].mirror().back, "{f}");
+            assert_eq!(c.elems()[1].mirror_tilt()[0], tilt, "{f}");
             assert!(
-                c.picks[2]
-                    .ops
+                c.elems()[2]
+                    .ops()
                     .iter()
                     .any(|o| matches!(o, SurfaceOp::AddSolve(_))),
                 "{f}: {:?}",
-                c.picks[2].ops
+                c.elems()[2].ops()
             );
         }
     }

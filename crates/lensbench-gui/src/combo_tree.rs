@@ -34,7 +34,7 @@ mod tests {
 
     fn twyman() -> Combo {
         let mut c = Combo::twyman_green();
-        c.picks[0].air = Pick::new(ElemKind::Stop).air;
+        c.elem_mut(0).set_air(Pick::new(ElemKind::Stop).air());
         c
     }
 
@@ -50,7 +50,9 @@ mod tests {
         c.path = "R".into();
         assert_eq!(locs(&c), vec![vec![0], vec![1], vec![1, 1, 0]]);
         // TR: 透過の腕で戻り、反射で D へ（D は空なので要素は増えない）
-        c.picks[1].ports[2].picks.push(Pick::new(ElemKind::Lens));
+        c.elem_mut(1).ports_mut()[2]
+            .elem_list_mut()
+            .push(Pick::new(ElemKind::Lens));
         c.path = "TR".into();
         let ch = c.chain();
         assert_eq!(ch.last().unwrap().loc, vec![1, 2, 0]);
@@ -96,24 +98,21 @@ mod tests {
 
     #[test]
     fn branching_moves_the_rest() {
-        let mut c = Combo {
-            picks: vec![
-                Pick::new(ElemKind::Splitter),
-                Pick::new(ElemKind::Lens),
-                Pick::new(ElemKind::Plate),
-            ],
-            ..Combo::default()
-        };
-        c.picks[0].air = 12.0;
+        let mut c = Combo::with_elems(vec![
+            Pick::new(ElemKind::Splitter),
+            Pick::new(ElemKind::Lens),
+            Pick::new(ElemKind::Plate),
+        ]);
+        c.elem_mut(0).set_air(12.0);
         c.set_branched(&[0], true);
-        assert_eq!(c.picks.len(), 1);
-        assert_eq!(c.picks[0].ports[0].air, 12.0);
-        assert_eq!(c.picks[0].ports[0].picks.len(), 2);
+        assert_eq!(c.elems().len(), 1);
+        assert_eq!(c.elems()[0].ports()[0].air, 12.0);
+        assert_eq!(c.elems()[0].ports()[0].elems().len(), 2);
         assert_eq!(c.len(), 3);
         // 借用のビューは経路と同じ並び
         let v = c.chain_view();
-        assert_eq!(v.picks.len(), v.steps.len());
-        for (s, p) in v.steps.iter().zip(&v.picks) {
+        assert_eq!(v.elems.len(), v.steps.len());
+        for (s, p) in v.steps.iter().zip(&v.elems) {
             assert!(std::ptr::eq(*p, c.get(&s.loc).unwrap()));
         }
         // id は木の全部で重ならない
@@ -121,15 +120,15 @@ mod tests {
             c.ids_all().into_iter().map(|x| x.1).collect();
         assert_eq!(ids.len(), c.all().len());
         c.set_branched(&[0], false);
-        assert_eq!(c.picks.len(), 3);
-        assert_eq!(c.picks[0].air, 12.0);
+        assert_eq!(c.elems().len(), 3);
+        assert_eq!(c.elems()[0].air(), 12.0);
         // 分岐のある BS の後に要素があれば（並べ替えなど）、既定の口の先へ
         c.set_branched(&[0], true);
-        c.picks[0].edit_bs(|b| b.arm_r = true);
-        c.picks.push(Pick::new(ElemKind::Stop));
+        c.elem_mut(0).edit_bs(|b| b.arm_r = true);
+        c.push_elem(Pick::new(ElemKind::Stop));
         c.normalize();
-        assert_eq!(c.picks.len(), 1);
-        assert_eq!(c.picks[0].ports[1].picks[0].kind, ElemKind::Stop);
+        assert_eq!(c.elems().len(), 1);
+        assert_eq!(c.elems()[0].ports()[1].elems()[0].kind(), ElemKind::Stop);
     }
 
     /// 組合せから作ったプロジェクトを serve で読み、図の要素の範囲を当てる
@@ -170,12 +169,12 @@ mod tests {
         // BS の形・分け方・膜・くさび
         let mut c = Combo::default();
         let mut bs = Pick::new(ElemKind::Splitter);
-        bs.air = 20.0;
-        c.picks.push(bs);
-        c.picks.push(Pick::new(ElemKind::Lens));
+        bs.set_air(20.0);
+        c.push_elem(bs);
+        c.push_elem(Pick::new(ElemKind::Lens));
         for form in [BsForm::Cube, BsForm::Plate, BsForm::Ideal] {
             for split in [BsSplit::Ratio, BsSplit::Coat, BsSplit::Pbs] {
-                c.picks[0].edit_bs(|b| {
+                c.elem_mut(0).edit_bs(|b| {
                     b.form = form;
                     b.size = if form == BsForm::Plate { 2.0 } else { 12.7 };
                     b.split = Some(split);
@@ -193,7 +192,7 @@ mod tests {
                     BsSplit::Pbs => assert_eq!(b["pbs"], json!({ "tp": 1.0 })),
                 }
                 for arm in [false, true] {
-                    c.picks[0].edit_bs(|b| b.arm_r = arm);
+                    c.elem_mut(0).edit_bs(|b| b.arm_r = arm);
                     let r = build(&c);
                     assert!(r.is_ok(), "{form:?} {split:?} {arm}: {:?}", r.err());
                 }
@@ -203,7 +202,7 @@ mod tests {
         assert_eq!(b["form"], "ideal");
         assert_eq!(b["angle"], json!([40.0, 3.0]));
         // 形ごとの項目はブロックに書くので、形を変えたらその形の値を入れ直す
-        c.picks[0].edit_bs(|b| {
+        c.elem_mut(0).edit_bs(|b| {
             b.form = BsForm::Plate;
             b.wedge = [0.5, 0.0];
             b.faces.insert("back".into(), "I.s=1,p=1".into());
@@ -241,17 +240,17 @@ mod tests {
         let mut c = twyman();
         let k = c.insert_chain(2, Pick::new(ElemKind::Plate));
         assert_eq!(c.chain()[k].loc, vec![1, 0, 0]);
-        assert_eq!(c.picks[1].ports[0].air, 15.0);
-        assert_eq!(c.picks[1].ports[0].picks[0].air, 15.0);
+        assert_eq!(c.elems()[1].ports()[0].air, 15.0);
+        assert_eq!(c.elems()[1].ports()[0].elems()[0].air(), 15.0);
         // 空の口の先へ: 経路の最後の BS の後
         let mut c = Combo::default();
-        c.picks.push(Pick::new(ElemKind::Splitter));
+        c.push_elem(Pick::new(ElemKind::Splitter));
         c.set_branched(&[0], true);
         c.path = "R".into();
         let k = c.insert_chain(1, Pick::new(ElemKind::Lens));
         assert_eq!(c.chain()[k].loc, vec![0, 1, 0]);
         // 外す・入れ替え
         c.remove_chain(k);
-        assert!(c.picks[0].ports[1].picks.is_empty());
+        assert!(c.elems()[0].ports()[1].elems().is_empty());
     }
 }

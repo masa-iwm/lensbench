@@ -142,15 +142,16 @@ struct Shot {
 
 impl Fig {
     fn new() -> Fig {
-        let mut c = Combo {
-            epd: 4.0,
-            stop_gap: 5.0,
-            ..Default::default()
+        let mut c = {
+            let mut c0 = Combo::with_elems(Vec::new());
+            c0.epd = 4.0;
+            c0.stop_gap = 5.0;
+            c0
         };
         for air in [10.0, 20.0] {
             let mut l = Pick::new(ElemKind::Lens);
-            l.air = air;
-            c.picks.push(l);
+            l.set_air(air);
+            c.push_elem(l);
         }
         Fig::of(c)
     }
@@ -460,16 +461,16 @@ fn figure_keys() {
     f.key(Key::ArrowRight, Modifiers::SHIFT);
     assert!(close(gap_get(&f.combo, 0), g0 + 1.09));
     f.key(Key::ArrowUp, none);
-    assert!((f.combo.picks[1].decenter()[1] - 0.1).abs() < 1e-9);
+    assert!((f.combo.elems()[1].decenter()[1] - 0.1).abs() < 1e-9);
     f.key(Key::ArrowUp, Modifiers::SHIFT);
-    assert!((f.combo.picks[1].tilt()[0] - 1.0).abs() < 1e-9);
+    assert!((f.combo.elems()[1].tilt()[0] - 1.0).abs() < 1e-9);
     f.key(Key::R, none);
-    assert!(f.combo.picks[1].reversed());
+    assert!(f.combo.elems()[1].reversed());
     // ロックした要素は裏返さない（動かすのはできる）
     f.key(Key::L, Modifiers::COMMAND);
-    assert!(f.combo.picks[1].locked);
+    assert!(f.combo.elems()[1].locked());
     f.key(Key::R, none);
-    assert!(f.combo.picks[1].reversed());
+    assert!(f.combo.elems()[1].reversed());
     f.key(Key::L, Modifiers::COMMAND);
     f.key(Key::Escape, none);
     assert_eq!(f.view.sel, None);
@@ -543,20 +544,21 @@ fn labels_and_dims_stay_in_view() {
 /// （光軸が横の要素で、図を縦へ動かしたときと同じ）。全部図の外へ出たら寄せない
 #[test]
 fn folded_labels_follow_view() {
-    let mut c = Combo {
-        epd: 4.0,
-        stop_gap: 5.0,
-        ..Default::default()
+    let mut c = {
+        let mut c0 = Combo::with_elems(Vec::new());
+        c0.epd = 4.0;
+        c0.stop_gap = 5.0;
+        c0
     };
     let mut l = Pick::new(ElemKind::Lens);
-    l.air = 10.0;
-    c.picks.push(l);
+    l.set_air(10.0);
+    c.push_elem(l);
     let mut m = Pick::new(ElemKind::Mirror);
-    m.air = 15.0;
-    c.picks.push(m);
+    m.set_air(15.0);
+    c.push_elem(m);
     let mut l = Pick::new(ElemKind::Lens);
-    l.air = 20.0;
-    c.picks.push(l);
+    l.set_air(20.0);
+    c.push_elem(l);
     let mut f = Fig::of(c);
     let sh = f.frame(Vec::new());
     // 折った後の玉の光軸は縦

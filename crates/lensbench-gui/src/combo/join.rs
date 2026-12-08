@@ -171,7 +171,7 @@ mod tests {
         assert_eq!(splitter_ids(&c), ["BS1", "BS2"]);
         let want = c.project();
         let mut d = c.clone();
-        let arm = &mut d.picks[0].ports[1].picks;
+        let arm = d.elem_mut(0).ports_mut()[1].elem_list_mut();
         let j = arm.pop().expect("the join ends the reflected arm");
         assert!(j.is_join() && j.label() == "Join BS2 port D");
         arm.push(Pick::join("BS2", "d"));

@@ -92,15 +92,15 @@ fn click_icon(h: &mut Harness<'static, App>, sym: &str, word: &str) {
 fn empty_doc_add_surface() {
     let _g = serial();
     let mut h = harness(Args::default());
-    assert!(h.state().c.d.doc.combo.picks.is_empty());
+    assert!(h.state().c.d.doc.combo.elems().is_empty());
     assert!(h.state().c.d.sys.ld_rows.is_empty());
     click(&mut h, "+ Add a surface");
     let app = h.state();
     assert_eq!(
-        app.c.d.doc.combo.picks.len(),
+        app.c.d.doc.combo.elems().len(),
         1,
         "{:?}",
-        app.c.d.doc.combo.picks
+        app.c.d.doc.combo.elems()
     );
     assert!(app.c.d.sys.summary.is_some(), "{}", app.test_state());
     assert!(!app.c.d.sys.ld_rows.is_empty(), "{}", app.test_state());
@@ -128,7 +128,7 @@ fn open_zmx_shows_system() {
         h.state().c.d.loc.file.is_some() && h.state().c.d.loc.file == h.state().c.d.loc.combo_path,
         "{st}"
     );
-    assert!(!h.state().c.d.doc.combo.picks.is_empty());
+    assert!(!h.state().c.d.doc.combo.elems().is_empty());
 }
 
 fn a0() -> Args {
@@ -185,18 +185,18 @@ fn undo_redo_add_surface() {
     let _g = serial();
     let mut h = harness(Args::default());
     click(&mut h, "+ Add a surface");
-    assert_eq!(h.state().c.d.doc.combo.picks.len(), 1);
+    assert_eq!(h.state().c.d.doc.combo.elems().len(), 1);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     settle(&mut h);
     assert!(
-        h.state().c.d.doc.combo.picks.is_empty(),
+        h.state().c.d.doc.combo.elems().is_empty(),
         "{}",
         h.state().test_state()
     );
     h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
     settle(&mut h);
     assert_eq!(
-        h.state().c.d.doc.combo.picks.len(),
+        h.state().c.d.doc.combo.elems().len(),
         1,
         "{}",
         h.state().test_state()
@@ -226,7 +226,7 @@ fn remove_thickness_solve() {
         c.all()
             .iter()
             .filter_map(|l| c.get(l))
-            .flat_map(|p| p.ops.iter())
+            .flat_map(|p| p.ops().iter())
             .filter(|o| matches!(o, lensbench_project::edit_ops::SurfaceOp::AddSolve(_)))
             .count()
     };
@@ -281,7 +281,7 @@ fn layout_solved_gap_is_read_only() {
     h.get_by_label(&why);
     // 要素を選んだときの欄の「後の空気」（最後の要素は「像まで」）も、数の欄ではなく今の値（S 付き）だけ
     let x = sv.iter().find(|x| x.gap == g).unwrap().clone();
-    let chain = h.state().c.d.doc.combo.chain_view().picks.len();
+    let chain = h.state().c.d.doc.combo.chain_view().elems.len();
     h.state_mut().c.d.p.combo_view.select(g);
     h.run_steps(2);
     h.get_by_label(if g + 1 == chain {
@@ -622,9 +622,9 @@ fn nested_group_rows_keep_their_height() {
     settle(&mut h);
     let app = h.state_mut();
     let mut want = app.c.d.doc.combo.clone();
-    assert!(want.picks.len() >= 3, "{}", want.picks.len());
-    for p in want.picks.iter_mut().take(3) {
-        p.group = vec!["G1".into()];
+    assert!(want.elems().len() >= 3, "{}", want.elems().len());
+    for p in want.elems_mut().take(3) {
+        *p.group_mut() = vec!["G1".into()];
     }
     let e = edit::Edit::between(&app.c.d.doc.combo, &want).expect("changed");
     app.update(Msg::Edit(e));
@@ -707,9 +707,9 @@ fn make_and_remove_groups_from_the_table() {
             .d
             .doc
             .combo
-            .picks
+            .elems()
             .iter()
-            .map(|p| p.group.join("/"))
+            .map(|p| p.group().join("/"))
             .collect()
     };
     // 要素 1・2 の面を Shift で選び、Shift+F10 の欄で群 G1 にする
@@ -773,12 +773,12 @@ fn make_and_remove_groups_from_the_table() {
     settle(&mut h);
     assert_eq!(paths(&h)[1..3], ["G1", "G1"], "{}", h.state().test_state());
     // 群を解除: 中の要素は残り、群のブロックは消える
-    let n = h.state().c.d.doc.combo.picks.len();
+    let n = h.state().c.d.doc.combo.elems().len();
     h.state_mut()
         .update(Msg::LensData(lens_data::Act::Ungroup("G1".into())));
     settle(&mut h);
     assert!(paths(&h).iter().all(|p| p.is_empty()));
-    assert_eq!(h.state().c.d.doc.combo.picks.len(), n);
+    assert_eq!(h.state().c.d.doc.combo.elems().len(), n);
     assert!(!h.state().c.d.sys.ld_blocks.iter().any(|b| b.name == "G1"));
 }
 
@@ -930,24 +930,24 @@ fn recorded_operations_replay_to_the_same_combination() {
         let e = edit::Edit::between(&app.c.d.doc.combo, &b).expect("changed");
         app.update(Msg::Edit(e));
     };
-    edit(app, &|c| c.picks[0].air += 1.5);
-    edit(app, &|c| c.picks[1].air += 0.25);
+    edit(app, &|c| *c.elem_mut(0).air_base_mut() += 1.5);
+    edit(app, &|c| *c.elem_mut(1).air_base_mut() += 0.25);
     app.update(Msg::Undo(true, 1));
     edit(app, &|c| {
-        let d = c.picks[0].decenter();
-        c.picks[0].set_decenter([d[0] + 1.0, d[1]]);
+        let d = c.elems()[0].decenter();
+        c.elem_mut(0).set_decenter([d[0] + 1.0, d[1]]);
     });
     app.update(Msg::CycleConfig(false));
     // 返事を待って当たる変更（像面を焦点へ・差し替えの挿入など）は操作の外で組合せを変える: 次の操作の前に
     // 変わった所として残り、その後の書き換えより先に当たる
-    app.c.d.doc.combo.picks[1].air += 3.0;
+    *app.c.d.doc.combo.elem_mut(1).air_base_mut() += 3.0;
     edit(app, &|c| {
-        let d = c.picks[1].decenter();
-        c.picks[1].set_decenter([d[0], d[1] + 0.5]);
+        let d = c.elems()[1].decenter();
+        c.elem_mut(1).set_decenter([d[0], d[1] + 0.5]);
     });
     // 文書を変えない操作は残らない
     app.update(Msg::Theme(Mode::Light));
-    app.c.d.doc.combo.picks[0].air += 0.125;
+    *app.c.d.doc.combo.elem_mut(0).air_base_mut() += 0.125;
     let end = app.c.d.doc.combo.clone();
     assert_ne!(end, start);
     // やめるときに最後の変更も残る（保存の窓は出さずに中身を取る）
@@ -966,7 +966,7 @@ fn recorded_operations_replay_to_the_same_combination() {
     // 開き直して先に別の書き換えをしておく（流し直すと記録を始めた時へ戻ってから当てる）
     let mut h = harness(args());
     let app = h.state_mut();
-    edit(app, &|c| c.picks[0].air += 7.0);
+    edit(app, &|c| *c.elem_mut(0).air_base_mut() += 7.0);
     app.c.replay(rec);
     let ctx = h.ctx.clone();
     h.state_mut().dispatch_queued(&ctx);
@@ -990,7 +990,7 @@ fn recorded_operations_replay_to_the_same_combination() {
     assert_eq!(app.c.d.doc.combo.state, state);
     // 何も変えない書き換え（当たっていない）でも止まる
     let mut moved = end.clone();
-    moved.picks[0].air += 1.0;
+    *moved.elem_mut(0).air_base_mut() += 1.0;
     let e = edit::Edit::between(&end, &moved).expect("changed");
     let mut noop = record::Record::new(&moved);
     noop.ops = vec![
@@ -1348,13 +1348,13 @@ fn pickup_on_a_return_face_of_a_double_pass() {
         .all()
         .into_iter()
         .filter_map(|x| c.get(&x).cloned())
-        .find(|p| p.id == "L")
+        .find(|p| p.id() == "L")
         .unwrap();
     assert!(
-        l.ops.iter().any(|o| matches!(o, SurfaceOp::AddPickup(q)
+        l.ops().iter().any(|o| matches!(o, SurfaceOp::AddPickup(q)
             if matches!(&q.dst, BlockRef::Block(f) if f.back && f.surface == 0))),
         "{:?}",
-        l.ops
+        l.ops()
     );
     assert!(
         near(h.state().c.d.sys.ld_rows[back0].r, -60.0),
