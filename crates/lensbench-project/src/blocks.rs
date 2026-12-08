@@ -1,6 +1,7 @@
 //! ブロックごとの展開（玉・空気・絞り・鏡・面の並び・.zmx・ユーザーカタログ・群）。展開の途中の状態 `Ctx`
 
 use super::*;
+use crate::zmx_links::ZmxLinks;
 use lensbench_core::sync::LockExt;
 /// レンズカタログを引く関数: (メーカー, 型番) → .zmx の本文
 pub type CatalogLookup<'a> = &'a dyn Fn(&str, &str) -> lensbench_core::Result<String>;
@@ -198,26 +199,6 @@ pub(crate) fn cb(d: [f64; 5], order: u8, t: f64) -> Surface {
         t,
         ..Default::default()
     }
-}
-
-/// zmx ブロックで取り込んだ .zmx のピックアップと厚さのソルブ（面番号は取り込んだ .zmx の番号）
-pub(crate) struct ZmxLinks {
-    pub(crate) path: String,
-    /// 取り込んだ向き（1 か、鏡の後で −1。曲率・厚さの符号を返した）
-    pub(crate) sign: f64,
-    pub(crate) pickups: Vec<Pickup>,
-    pub(crate) solves: Vec<Solve>,
-    /// 取り込んだ .zmx の像面の番号
-    pub(crate) image: usize,
-    /// 取り込んだ .zmx の物体面のコメント（面 1 から系の面 1 に取り込んだとき、系の物体面のコメントにする）
-    pub(crate) obj_comment: String,
-    /// 取り込んだ .zmx の物体空間の媒質（面 1 から系の面 1 に取り込んだとき、系の物体空間の媒質と違えば注意を出す）
-    pub(crate) obj_mat: Material,
-    /// 取り込んだ .zmx のマクロのソルブの注意（展開した系の注意にする）
-    pub(crate) macro_notes: Vec<String>,
-    /// 取り込んだ .zmx の ZPL マクロと、パラメータ・円錐係数・半直径のマクロのソルブ（ソルブの番号は macros の番号）
-    pub(crate) macros: Vec<lensbench_core::zpl_solve::Macro>,
-    pub(crate) macro_parms: Vec<lensbench_core::zpl_solve::MacroParm>,
 }
 
 impl<'a, 'b> Ctx<'a, 'b> {
@@ -1162,7 +1143,6 @@ impl<'a, 'b> Ctx<'a, 'b> {
             Block::Lens {
                 source,
                 reversed,
-                stop,
                 place,
                 ..
             } => {
@@ -1170,10 +1150,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 if *reversed {
                     e = elements::reverse(&e)?;
                 }
+                // 中身の絞りは使わない（絞りはブロックの stop: i）
                 e.surfaces.iter_mut().for_each(|s| s.stop = false);
-                if *stop {
-                    e.surfaces[0].stop = true;
-                }
                 if let Some(k) = self.turn_here(b) {
                     if !place.on {
                         return Err("turn: the block is OFF".into());
@@ -1291,11 +1269,11 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 from,
                 to,
                 config,
-                stop,
                 groups,
                 place,
                 state,
                 beam_path,
+                faces,
                 ..
             } => {
                 let s = self.load_zmx(path, *config, (state.as_deref(), beam_path.as_deref()))?;
@@ -1327,8 +1305,12 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     macro_notes: s.macro_notes.clone(),
                     macros: s.macros.clone(),
                     macro_parms: s.macro_parms.clone(),
+                    faces: Vec::new(),
                 });
                 let (a, z) = (from.unwrap_or(1), to.unwrap_or(s.image() - 1));
+                self.zpicks[inst].faces = (a..=z.min(s.image() - 1))
+                    .filter(|&j| !s.surfaces[j].is_coord_break())
+                    .collect();
                 // 範囲の中の要素と、その直後の空気だけを取る（範囲の外の要素の後の空気は除く）
                 let mut keep = Vec::new();
                 let mut last_in = false;
@@ -1344,9 +1326,20 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         }
                     }
                 }
-                if !*stop {
-                    for e in &mut keep {
-                        e.surfaces.iter_mut().for_each(|s| s.stop = false);
+                // .zmx の絞りは使わない。ブロックの stop: i があれば、その面（.zmx の面番号で引く）を絞りに
+                let stop_at = match faces.stop {
+                    Some(i) => {
+                        let fs = &self.zpicks[inst].faces;
+                        Some(*fs.get(i).ok_or_else(|| {
+                            format!("stop: surface {i} ({} surfaces in the block)", fs.len())
+                        })?)
+                    }
+                    None => None,
+                };
+                for e in &mut keep {
+                    let from = e.from;
+                    for (k, d) in e.surfaces.iter_mut().enumerate() {
+                        d.stop = Some(from + k) == stop_at;
                     }
                 }
                 let spans = zmx_group_spans(&keep, groups).map_err(|e| format!("{path}: {e}"))?;

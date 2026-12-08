@@ -119,3 +119,64 @@ fn mirrors_take_surface_and_fold() {
     lensbench_project::Project::from_json(&v.to_string()).unwrap();
     assert!(!upgrade(&mut v).unwrap());
 }
+
+/// 玉の `stop: true`・`surface_ops` の `set_stop`・.zmx の取り込みの `stop` は、ブロックの `stop: i` に（状態の set も）
+#[test]
+fn stops_become_block_faces() {
+    let lens = |stop: Value| {
+        json!({"type": "lens", "id": "L", "stop": stop, "source": {"surfaces": [
+            {"radius": 50, "t": 4, "medium": "N-BK7", "semi": 6}, {"radius": -50, "semi": 6}]}})
+    };
+    let mut v = json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 6},
+        "blocks": [lens(json!(true)), {"type": "air", "t": 5},
+                   {"type": "zmx", "id": "Z", "path": "A0/system.zmx", "stop": false}],
+        "states": [{"name": "a", "set": {"L": {"stop": false},
+            "Z": {"surface_ops": [{"op": "set_stop", "surface": 2}, {"op": "remove_solve", "surface": 1}]}}}]
+    });
+    let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/refs");
+    let (changed, notes) = lensbench_project::upgrade::upgrade_at(&mut v, Some(&base)).unwrap();
+    assert!(changed && notes.is_empty(), "{notes:?}");
+    assert_eq!(v["blocks"][0]["stop"], 0);
+    assert!(v["blocks"][2].get("stop").is_none());
+    let set = &v["states"][0]["set"];
+    assert_eq!(set["L"]["stop"], Value::Null);
+    assert_eq!(set["Z"]["stop"], 2);
+    assert_eq!(
+        set["Z"]["surface_ops"],
+        json!([{"op": "remove_solve", "surface": 1}])
+    );
+    lensbench_project::Project::from_json(&v.to_string()).unwrap();
+    // 絞りがほかに無ければ、.zmx の取り込みは .zmx の絞り（A0 は面 5 = ブロックの面 4）を使っていた
+    let mut v = json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 6},
+        "blocks": [{"type": "zmx", "path": "A0/system.zmx", "from": 2}]
+    });
+    let (changed, _) = lensbench_project::upgrade::upgrade_at(&mut v, Some(&base)).unwrap();
+    assert!(changed);
+    assert_eq!(v["blocks"][0]["stop"], 3);
+    // フォルダーが分からなければ注意を出して書かない
+    let mut w = json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 6},
+        "blocks": [{"type": "zmx", "path": "A0/system.zmx"}]
+    });
+    let (_, notes) = lensbench_project::upgrade::upgrade_at(&mut w, None).unwrap();
+    assert!(
+        w["blocks"][0].get("stop").is_none() && notes.len() == 1,
+        "{notes:?}"
+    );
+    // ほかのブロックの面への set_stop は変換できない
+    let mut x = json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 6},
+        "blocks": [{"type": "stop"}, {"type": "air", "t": 5}, lens(json!(false))],
+        "states": [{"name": "a", "set": {"L": {"surface_ops": [
+            {"op": "set_stop", "surface": {"block": "M", "surface": 0}}]}}}]
+    });
+    assert!(lensbench_project::upgrade::upgrade_at(&mut x, None)
+        .unwrap_err()
+        .contains("another block"));
+}

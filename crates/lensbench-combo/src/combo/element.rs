@@ -96,21 +96,49 @@ impl Pick {
         }
     }
 
-    /// 前面を絞りにする（玉のブロックの stop。.zmx の取り込みは .zmx の絞りを使うか、ブロックの stop で既定は使う）
+    /// 前面を絞りにする（玉は面 0、.zmx の取り込みは .zmx の絞りの面を [`Pick::stop`] にする）
     pub fn stop_front(&self) -> bool {
-        match &self.block {
-            Block::Lens { stop, .. } | Block::Zmx { stop, .. } => *stop,
-            _ => false,
+        match self.kind {
+            ElemKind::ZmxRange => self.stop.is_some() && self.stop == self.zmx_stop_face(),
+            _ => self.stop == Some(0),
         }
     }
 
     /// 前面を絞りにするかを書く（前面を絞りにできる種類だけ）
     pub fn set_stop_front(&mut self, on: bool) {
-        let ok = self.kind == ElemKind::ZmxRange || self.can_stop_front();
-        match &mut self.block {
-            Block::Lens { stop, .. } | Block::Zmx { stop, .. } if ok => *stop = on,
-            _ => {}
+        if !(self.kind == ElemKind::ZmxRange || self.can_stop_front()) {
+            return;
         }
+        let at = match self.kind {
+            ElemKind::ZmxRange => self.zmx_stop_face(),
+            _ => Some(0),
+        };
+        if on {
+            if at.is_some() {
+                self.stop = at;
+            }
+        } else if self.stop == at {
+            self.stop = None;
+        }
+    }
+
+    /// .zmx の取り込みの範囲にある .zmx の絞りの面（要素の面の番号。ファイルが読めない・範囲に無ければ None）
+    pub fn zmx_stop_face(&self) -> Option<usize> {
+        let path = self.source_file();
+        if path.is_empty() {
+            return None;
+        }
+        let range = self.range();
+        let mut b = serde_json::Map::new();
+        if range[0] != 0 {
+            b.insert("from".into(), json!(range[0]));
+        }
+        if range[1] != 0 {
+            b.insert("to".into(), json!(range[1]));
+        }
+        lensbench_project::upgrade::zmx_stop_face(std::path::Path::new(path), &b)
+            .ok()
+            .flatten()
     }
 
     /// ON/OFF（ブロックの on。ON/OFF を持たない種類は常に ON）

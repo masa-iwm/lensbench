@@ -117,7 +117,7 @@ pub(super) fn raw_fields(ui: &mut Ui, p: &mut Pick, k: usize) {
                 })
                 .inner;
             match block(&text) {
-                Some(b) if r.changed() => p.block = b,
+                Some(b) if r.changed() => p.set_block(b),
                 // 外で変わった（元に戻すなど）: 書き直す
                 Some(b) if !r.has_focus() && b != p.block => text = now.clone(),
                 Some(_) => {}
@@ -144,20 +144,21 @@ mod tests {
 
     #[test]
     fn raw_keeps_the_block() {
-        let b = json!({ "type": "lens", "id": "X", "stop": true, "source": { "surfaces": [] } });
+        let b = json!({ "type": "lens", "id": "X", "stop": 0, "source": { "surfaces": [] } });
         let p = Pick::raw(&b).unwrap();
         assert!(p.block_json().get("id").is_none());
         assert_eq!(p.raw_block("Y")["id"], "Y");
         assert_eq!(p.raw_block("Y")["source"], b["source"]);
         assert!(p.is_stop());
+        assert_eq!(p.block_json()["stop"], 0);
+        assert!(!Pick::raw(&json!({ "type": "zmx", "path": "a.zmx" }))
+            .unwrap()
+            .is_stop());
         assert!(
-            !Pick::raw(&json!({ "type": "zmx", "path": "a.zmx", "stop": false }))
+            Pick::raw(&json!({ "type": "zmx", "path": "a.zmx", "stop": 2 }))
                 .unwrap()
                 .is_stop()
         );
-        assert!(Pick::raw(&json!({ "type": "zmx", "path": "a.zmx" }))
-            .unwrap()
-            .is_stop());
         assert_eq!(p.label(), "Block (lens)");
     }
 

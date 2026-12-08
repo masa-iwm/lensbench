@@ -181,14 +181,16 @@ pub(crate) fn block_face_of(
 }
 
 /// 面の絞り・ソルブ・ピックアップを当てる（[`FaceMods::surface_ops`]。sites は [`face_sites`] で、その添字が
-/// [`SurfOrigin::mods`] の番号）。当てなかった操作の注意と、set_stop を当てたかを返す
+/// [`SurfOrigin::mods`] の番号）。ブロックの `stop: i` は最初に絞りを置く操作にする。当てなかった操作の注意と、
+/// `stop` で置いた絞りの数を返す
 pub(crate) fn apply_surface_ops(
     s: &mut System,
     sites: &[(String, &FaceMods)],
     map: &[SurfOrigin],
-) -> lensbench_core::Result<(Vec<crate::Note>, bool)> {
+    zpicks: &[crate::zmx_links::ZmxLinks],
+) -> lensbench_core::Result<(Vec<crate::Note>, usize)> {
     let mut warn = Vec::new();
-    let mut stopped = false;
+    let mut stopped = 0;
     // 外す操作の面に、外すソルブ・ピックアップがあるか（名前で書いた面・読めない量は当てて誤りにする）
     let has_target = |s: &System, e: &EditOp| match e {
         EditOp::RemoveSolve {
@@ -217,7 +219,7 @@ pub(crate) fn apply_surface_ops(
         _ => true,
     };
     for (site, (label, f)) in sites.iter().enumerate() {
-        if f.surface_ops.is_empty() {
+        if f.surface_ops.is_empty() && f.stop.is_none() {
             continue;
         }
         // このブロックの往路の面（往路をたどらなければ当てない: 状態で外した・通らない経路など）
@@ -232,10 +234,13 @@ pub(crate) fn apply_surface_ops(
         let flush = |s: &mut System,
                      out: &mut Vec<(usize, EditOp)>,
                      warn: &mut Vec<crate::Note>,
-                     stopped: &mut bool|
+                     stopped: &mut usize|
          -> lensbench_core::Result<()> {
             if !out.is_empty() {
-                *stopped |= out.iter().any(|o| matches!(o.1, EditOp::SetStop(_)));
+                *stopped += out
+                    .iter()
+                    .filter(|o| matches!(o.1, EditOp::SetStop(_)))
+                    .count();
                 let ops: Vec<(usize, &EditOp)> = out.iter().map(|(k, o)| (*k, o)).collect();
                 warn.extend(crate::Note::all(
                     crate::NoteKind::SurfaceOp,
@@ -247,6 +252,35 @@ pub(crate) fn apply_surface_ops(
             Ok(())
         };
         let mut out = Vec::new();
+        if let Some(i) = f.stop {
+            let n_err =
+                |n: usize| format!("block {label} stop: surface {i} ({n} surfaces in the block)");
+            // 取り込みは .zmx の面番号で引く（OFF の群で面が抜けても番号はずれない）。展開が中身の面に絞りを置いて
+            // あり、ほかに絞りが無ければそのまま（中身のソルブは絞りを置いて解いてある）
+            let zmx = own.first().and_then(|&j| map[j].zmx);
+            let j = match zmx {
+                Some((inst, _)) => {
+                    let fs = &zpicks[inst].faces;
+                    let o = *fs.get(i).ok_or_else(|| n_err(fs.len()))?;
+                    map.iter()
+                        .position(|m| m.zmx == Some((inst, o)) && !m.back)
+                        .ok_or_else(|| {
+                            format!("block {label} stop: surface {i} is not in the system")
+                        })?
+                }
+                None => *own.get(i).ok_or_else(|| n_err(own.len()))?,
+            };
+            if zmx.is_some() && s.stop() == j && s.surfaces.iter().filter(|d| d.stop).count() == 1 {
+                stopped += 1;
+            } else {
+                out.push((
+                    0,
+                    EditOp::SetStop(crate::edit_spec::StopOp {
+                        surface: Ref::Index(j),
+                    }),
+                ));
+            }
+        }
         for (k, op) in f.surface_ops.iter().enumerate() {
             let k = k + 1;
             // 当てる面（surface・dst）の番号はこのブロックの面

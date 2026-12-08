@@ -1,7 +1,7 @@
 //! `lensbench_combo::combo::write_face` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
 use lensbench_combo::combo::*;
-use lensbench_project::edit_ops::{BlockRef, Ref, StopOp, SurfaceOp};
+use lensbench_project::edit_ops::{BlockRef, SurfaceOp};
 use serde_json::json;
 
 use lensbench_combo::combo::write_face::*;
@@ -337,9 +337,7 @@ fn faces_shift_with_insert_and_delete() {
     rows.push(SurfRow::default());
     p.set_lens_rows(&rows);
     p.set_edit(2, "coating", json!("AR"));
-    p.ops.push(SurfaceOp::SetStop(StopOp {
-        surface: BlockRef::Sys(Ref::Index(2)),
-    }));
+    p.stop = Some(2);
     p.edits_for = p.surf_sig();
     let mut other = Pick::new(ElemKind::Lens);
     other.ops.push(
@@ -355,9 +353,7 @@ fn faces_shift_with_insert_and_delete() {
     c.shift_block_refs("L1", &|x| Some(if x >= 1 { x + 1 } else { x }));
     let p = &c.picks[0];
     assert_eq!(p.edits[0].surface, 3);
-    assert!(
-        matches!(&p.ops[0], SurfaceOp::SetStop(s) if s.surface == BlockRef::Sys(Ref::Index(3)))
-    );
+    assert_eq!(p.stop, Some(3));
     assert_eq!(p.edits_for, p.surf_sig());
     let src = |c: &Combo| match &c.picks[1].ops[0] {
         SurfaceOp::AddPickup(o) => o.src.clone(),
@@ -369,7 +365,7 @@ fn faces_shift_with_insert_and_delete() {
     // 消した面の分は外れる
     c.picks[0].delete_face(3).unwrap();
     c.shift_block_refs("L1", &|x| (x != 3).then(|| x - usize::from(x > 3)));
-    assert!(c.picks[0].edits.is_empty() && c.picks[0].ops.is_empty());
+    assert!(c.picks[0].edits.is_empty() && c.picks[0].stop.is_none());
     assert!(c.picks[1].ops.is_empty());
 }
 

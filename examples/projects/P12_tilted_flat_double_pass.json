@@ -51,7 +51,7 @@
     "vendor": "LB",
     "part": "ACH-45"
    },
-   "stop": true
+   "stop": 0
   },
   {
    "type": "air",

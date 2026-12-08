@@ -88,7 +88,7 @@ fn refuses_what_it_cannot_write() {
     assert_eq!(c.picks[0].id, "A");
     // 前面を絞りにしたブロックは絞り（前の絞りを置かない）
     let mut sasph = jones.clone();
-    sasph["stop"] = json!(true);
+    sasph["stop"] = json!(0);
     assert!(!with(json!([air, sasph, air])).unwrap().lead_stop());
     // 鏡は欄の無い項目（開口）があっても鏡の要素で、ブロックの項目を残す
     let m = json!({"type": "mirror", "surface": { "semi": 5, "aperture": { "type": "rect", "hx": 3, "hy": 2 } } });
@@ -128,7 +128,7 @@ fn refuses_what_it_cannot_write() {
     assert_eq!(with(json!([stop, air, lens])).unwrap().picks[0].air, 0.0);
     // 先頭の空気（前の絞りが無い系）は組合せの前の空気に
     let mut stopped = lens.clone();
-    stopped["stop"] = json!(true);
+    stopped["stop"] = json!(0);
     assert_eq!(
         with(json!([air, stopped, air])).unwrap().lead_air,
         Some(10.0)
@@ -692,7 +692,7 @@ fn state_coordbrk_edits_round_trip() {
     assert_eq!(b.surfaces[j].cb()[0], 0.0);
 }
 
-/// 状態ごとの絞りの面（多重構成の STPS）: 状態の set の surface_ops に set_stop を足して書き、読み戻すと同じ。
+/// 状態ごとの絞りの面（多重構成の STPS）: 状態の set のブロックに stop を書き、読み戻すと同じ。
 /// 展開した系では状態ごとに絞りの面が変わる
 #[test]
 fn state_stop_round_trip() {
@@ -709,11 +709,7 @@ fn state_stop_round_trip() {
     assert_eq!(c.stop_in(Some("A")), at);
     assert_eq!(c.stop_in(Some("B")), c.base_stop());
     let back = c.project();
-    assert_eq!(
-        back["states"][0]["set"]["L"]["surface_ops"],
-        json!([{ "op": "set_stop", "surface": 1 }]),
-        "{back}"
-    );
+    assert_eq!(back["states"][0]["set"]["L"]["stop"], json!(1), "{back}");
     let c2 = Combo::from_project(&back, &root()).unwrap();
     assert_eq!(c2.stop_in(Some("A")), c.stop_in(Some("A")));
     let pj = Project::from_json(&back.to_string()).unwrap();

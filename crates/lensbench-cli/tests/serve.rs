@@ -556,7 +556,7 @@ fn watch_follows_files_read_by_the_project() {
             .unwrap(),
     )
     .unwrap();
-    proj["blocks"] = json!([{ "type": "zmx", "id": "A", "path": "sys.zmx" }]);
+    proj["blocks"] = json!([{ "type": "zmx", "id": "A", "path": "sys.zmx", "stop": 4 }]);
     proj.as_object_mut().unwrap().remove("states");
     let proj_path = dir.join("proj.json");
     std::fs::write(&proj_path, proj.to_string()).unwrap();

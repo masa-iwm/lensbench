@@ -35,7 +35,6 @@ pub fn empty_catalog() -> Block {
             part: String::new(),
         },
         reversed: false,
-        stop: false,
         place: Default::default(),
         faces: Default::default(),
     }
@@ -65,10 +64,15 @@ impl Pick {
                 groups.clear();
             }
         }
-        Ok(Pick {
-            block: b,
-            ..Pick::new(kind)
-        })
+        let mut p = Pick::new(kind);
+        p.set_block(b);
+        Ok(p)
+    }
+
+    /// 持つブロックを b に。ブロックの絞りの面（`stop`）は要素の値（[`Pick::stop`]）に移す
+    pub fn set_block(&mut self, mut b: Block) {
+        self.stop = b.faces_mut().and_then(|f| f.stop.take());
+        self.block = b;
     }
 
     /// 絞り・鏡のブロックの半直径（ほかの種類は 0）
@@ -110,11 +114,14 @@ impl Pick {
         serde_json::to_value(&b).unwrap_or_default()
     }
 
-    /// 持っているブロックの JSON（id なし）
+    /// 持っているブロックの JSON（id なし。絞りの面 `stop` も書く）
     pub fn block_json(&self) -> Value {
         let mut v = serde_json::to_value(&self.block).unwrap_or_default();
         if let Some(o) = v.as_object_mut() {
             o.remove("id");
+            if let Some(i) = self.stop {
+                o.insert("stop".into(), i.into());
+            }
         }
         v
     }
@@ -128,7 +135,7 @@ impl Pick {
     pub fn raw_is_stop(&self) -> bool {
         match &self.block {
             Block::Stop { .. } => true,
-            Block::Lens { stop, .. } | Block::Zmx { stop, .. } => *stop,
+            Block::Lens { .. } | Block::Zmx { .. } => self.stop.is_some(),
             _ => false,
         }
     }

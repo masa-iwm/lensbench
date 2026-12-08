@@ -1,6 +1,8 @@
 //! 版 1 のプロジェクト・ユーザーカタログと版 2 のシステムファイルを、今の版に書き直す（一度きりの変換、
 //! `lensbench project upgrade`）。読むときは古い版を読まず、この変換を案内する
 
+use std::path::Path;
+
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
@@ -14,8 +16,22 @@ pub const HINT: &str = "convert it once with `lensbench project upgrade <file>`"
 pub const HINT_MAYBE: &str =
     "if it is a file of format version 1, convert it once with `lensbench project upgrade <file>`";
 
-/// ファイルの JSON を今の版に。書き直したら true（もう今の版なら false）
+/// ファイルの JSON を今の版に。書き直したら true（もう今の版なら false）。.zmx の取り込みの絞りは探さない
+/// （[`upgrade_at`]）
 pub fn upgrade(v: &mut Value) -> Result<bool, String> {
+    upgrade_at(v, None).map(|(done, _)| done)
+}
+
+/// ファイルの JSON を今の版に（base はファイルのフォルダ。.zmx の取り込みの絞りの面を .zmx から探す）。
+/// 書き直したかと、確かめてほしいことの注意を返す
+pub fn upgrade_at(v: &mut Value, base: Option<&Path>) -> Result<(bool, Vec<String>), String> {
+    let mut notes = Vec::new();
+    let done = upgrade_inner(v)?;
+    let st = stops_v1(v, base, &mut notes)?;
+    Ok((done | st, notes))
+}
+
+fn upgrade_inner(v: &mut Value) -> Result<bool, String> {
     let format = v
         .get("format")
         .and_then(Value::as_str)
@@ -471,4 +487,192 @@ impl From<OldRow> for Row {
             chip: o.chip,
         }
     }
+}
+
+/// 前の絞りの書き方を、ブロックの `stop: i`（ブロックの面の番号）に: 玉の `stop: true`、`surface_ops` の `set_stop`、
+/// .zmx の取り込みの `stop`（既定は .zmx の絞りを使う）。状態の `set` の同じ項目も。系の絞り（絞りのブロック・`stop`）が
+/// ほかに無ければ、最初の .zmx の取り込みの絞りの面を .zmx から探して `stop` に書く（base が無い・読めなければ注意）。
+/// 書き直したら true
+fn stops_v1(v: &mut Value, base: Option<&Path>, notes: &mut Vec<String>) -> Result<bool, String> {
+    if v.get("format").and_then(Value::as_str) == Some(crate::sysfile::FORMAT) {
+        return Ok(false);
+    }
+    let mut changed = false;
+    let mut zmx: Vec<String> = Vec::new();
+    let mut other = false;
+    stops_walk(v, "", &mut changed, &mut other, &mut zmx)?;
+    if let Some(Value::Array(states)) = v.get_mut("states") {
+        for st in states {
+            if let Some(Value::Object(set)) = st.get_mut("set") {
+                for part in set.values_mut() {
+                    if let Value::Object(o) = part {
+                        changed |= stop_keys(o, true)?;
+                    }
+                }
+            }
+        }
+    }
+    if !other {
+        // ほかに絞りが無い: 最初の .zmx の取り込みで .zmx の絞りを使っていた（前の既定）
+        for z in &zmx {
+            let Some(Value::Object(o)) = v.pointer_mut(z) else {
+                continue;
+            };
+            let path = o
+                .get("path")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let face = base
+                .ok_or_else(|| "the folder of the file is not known".to_string())
+                .and_then(|b| zmx_stop_face(&b.join(&path), o));
+            match face {
+                Ok(Some(i)) => {
+                    o.insert("stop".into(), json!(i));
+                    changed = true;
+                    break;
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    notes.push(format!(
+                        "zmx block {path}: the stop of the .zmx was not found ({e}); write stop: i (the surface of the block) by hand"
+                    ));
+                    break;
+                }
+            }
+        }
+    }
+    Ok(changed)
+}
+
+/// 木をたどって絞りの書き方を直し、ほかの絞り（絞りのブロック・stop）があるかと、stop の無い .zmx の取り込みを集める
+fn stops_walk(
+    v: &mut Value,
+    at: &str,
+    changed: &mut bool,
+    other: &mut bool,
+    zmx: &mut Vec<String>,
+) -> Result<(), String> {
+    match v {
+        Value::Object(o) => {
+            let ty = o
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            if ty == "stop" {
+                *other = true;
+            }
+            // .zmx の取り込みの前の stop は「.zmx の絞りを使うか」（既定は使う）
+            let mut zmx_default = false;
+            if ty == "zmx" {
+                match o.get("stop") {
+                    None => zmx_default = true,
+                    Some(Value::Bool(b)) => {
+                        zmx_default = *b;
+                        o.remove("stop");
+                        *changed = true;
+                    }
+                    _ => {}
+                }
+            }
+            *changed |= stop_keys(o, false)?;
+            if o.get("stop").is_some_and(Value::is_u64) {
+                *other = true;
+            }
+            if zmx_default {
+                zmx.push(at.to_string());
+            }
+            for (k, x) in o.iter_mut() {
+                if k != "states" {
+                    let key = k.replace('~', "~0").replace('/', "~1");
+                    stops_walk(x, &format!("{at}/{key}"), changed, other, zmx)?;
+                }
+            }
+        }
+        Value::Array(a) => {
+            for (i, x) in a.iter_mut().enumerate() {
+                stops_walk(x, &format!("{at}/{i}"), changed, other, zmx)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// ブロック（か状態の set の部分）の `stop: true/false` と `surface_ops` の `set_stop` を `stop: i` に。
+/// 状態の部分では false を null（基本の絞りをやめる）に
+fn stop_keys(o: &mut Map<String, Value>, state: bool) -> Result<bool, String> {
+    let mut changed = false;
+    match o.get("stop") {
+        Some(Value::Bool(true)) => {
+            o.insert("stop".into(), json!(0));
+            changed = true;
+        }
+        Some(Value::Bool(false)) => {
+            if state {
+                o.insert("stop".into(), Value::Null);
+            } else {
+                o.remove("stop");
+            }
+            changed = true;
+        }
+        _ => {}
+    }
+    if let Some(Value::Array(ops)) = o.get_mut("surface_ops") {
+        let mut stop = None;
+        let before = ops.len();
+        ops.retain(|op| {
+            if op["op"] == "set_stop" {
+                stop = op["surface"].as_u64();
+                false
+            } else {
+                true
+            }
+        });
+        if ops.len() != before {
+            changed = true;
+            if ops.is_empty() && !state {
+                o.remove("surface_ops");
+            }
+            match stop {
+                Some(i) => {
+                    o.insert("stop".into(), json!(i));
+                }
+                None => return Err("set_stop to a surface of another block can't be converted (write stop: i on that block)".into()),
+            }
+        }
+    }
+    Ok(changed)
+}
+
+/// .zmx の取り込み（`path`・`from`・`to`）の .zmx の絞りの面の、ブロックの面の番号（座標ブレークを除いて 0 から）。
+/// 範囲に絞りが無ければ None
+pub fn zmx_stop_face(file: &Path, block: &Map<String, Value>) -> Result<Option<usize>, String> {
+    if !file
+        .extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("zmx"))
+    {
+        return Err(format!("{} is not a .zmx", file.display()));
+    }
+    let txt =
+        lensbench_core::glass::read_text(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let raw = lensbench_formats::zmx::parse_text(&txt).map_err(|e| e.to_string())?;
+    let image = raw.surfs.len().saturating_sub(1);
+    let a = block
+        .get("from")
+        .and_then(Value::as_u64)
+        .map_or(1, |x| x as usize);
+    let z = block
+        .get("to")
+        .and_then(Value::as_u64)
+        .map_or(image.saturating_sub(1), |x| x as usize);
+    let Some(stop) = raw.surfs.iter().position(|x| x.stop) else {
+        return Ok(None);
+    };
+    if stop < a || stop > z {
+        return Ok(None);
+    }
+    let cb = |j: usize| raw.surfs[j].typ.as_deref() == Some("COORDBRK");
+    Ok(Some((a..stop).filter(|&j| !cb(j)).count()))
 }

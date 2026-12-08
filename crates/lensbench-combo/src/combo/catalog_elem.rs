@@ -16,7 +16,6 @@ impl Pick {
                 part: part.into(),
             },
             reversed: false,
-            stop: false,
             place: Default::default(),
             faces: Default::default(),
         };

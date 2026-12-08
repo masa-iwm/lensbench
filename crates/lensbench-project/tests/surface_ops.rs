@@ -16,11 +16,15 @@ fn env() -> Env<'static> {
     }
 }
 
+type Expanded = lensbench_core::Result<(lensbench_core::System, Vec<lensbench_project::Note>)>;
+
 /// ops はブロックの id と、そのブロックの surface_ops
-fn project(
-    stop_block: bool,
-    ops: &[(&str, &str)],
-) -> lensbench_core::Result<(lensbench_core::System, Vec<lensbench_project::Note>)> {
+fn project(stop_block: bool, ops: &[(&str, &str)]) -> Expanded {
+    project_with(stop_block, &[], ops)
+}
+
+/// stops はブロックの id と、そのブロックの stop（絞りの面）
+fn project_with(stop_block: bool, stops: &[(&str, &str)], ops: &[(&str, &str)]) -> Expanded {
     let stop = if stop_block {
         r#"{"type": "stop", "semi": 2.5}, {"type": "air", "t": 2},"#
     } else {
@@ -37,6 +41,7 @@ fn project(
             {{ "radius": 40, "t": 3, "medium": "N-BK7", "semi": 10 }}, {{"radius": -60, "semi": 10}}]}}}},
           {{"type": "air", "t": 30}}] }}"#
     );
+    let txt = crate::put(&txt, "stop", stops);
     let txt = crate::put(&txt, "surface_ops", ops);
     expand(&Project::from_json(&txt)?, &env(), &ExpandOpts::default())
         .map_err(lensbench_core::Error::from)
@@ -46,16 +51,13 @@ fn project(
 #[test]
 fn stop_solve_pickup_by_block() {
     // 当てる面（surface・dst）の番号はそのブロックの面。src・other のほかのブロックの面は id で
-    let ops = &[
-        ("L1", r#"[{"op": "set_stop", "surface": 1}]"#),
-        (
-            "L2",
-            r#"[{"op": "add_pickup", "dst": 1, "src": {"block": "L2", "surface": 0}, "what": "c", "scale": -1},
+    let ops = &[(
+        "L2",
+        r#"[{"op": "add_pickup", "dst": 1, "src": {"block": "L2", "surface": 0}, "what": "c", "scale": -1},
                 {"op": "add_solve", "surface": 1, "kind": "marginal_height", "value": 0}]"#,
-        ),
-    ];
-    // 絞りのブロックが無くても、面に置けばよい
-    let (s, warn) = project(false, ops).unwrap();
+    )];
+    // 絞りのブロックが無くても、ブロックの stop で面に置けばよい
+    let (s, warn) = project_with(false, &[("L1", "1")], ops).unwrap();
     assert!(warn.is_empty(), "{warn:?}");
     assert_eq!(s.stop(), 2);
     assert!((s.surfaces[4].c + s.surfaces[3].c).abs() < 1e-15);
@@ -64,7 +66,7 @@ fn stop_solve_pickup_by_block() {
     // 像面に周辺光線が集まる（厚さを解いた）
     assert!((s.surfaces[4].t - 30.0).abs() > 1e-6);
     // 絞りのブロックがあっても面に移る
-    let (s, _) = project(true, ops).unwrap();
+    let (s, _) = project_with(true, &[("L1", "1")], ops).unwrap();
     assert_eq!(s.stop(), 3);
     assert_eq!(s.surfaces.iter().filter(|d| d.stop).count(), 1);
 }
@@ -86,7 +88,7 @@ fn missing_block_warns_and_bad_ops_fail() {
             && w.block.as_deref() == Some("L2")),
         "{warn:?}"
     );
-    let e = project(true, &[("L1", r#"[{"op": "set_stop", "surface": 5}]"#)]).unwrap_err();
+    let e = project_with(true, &[("L1", "5")], &[]).unwrap_err();
     assert!(e.message().unwrap_or_default().contains("surface 5"), "{e}");
     let e = project(
         true,
@@ -114,7 +116,7 @@ fn missing_block_warns_and_bad_ops_fail() {
             .contains("block L2 surface_ops 3:"),
         "{e}"
     );
-    // 絞りが無く set_stop も無ければ従来どおりのエラー
+    // 絞りのブロックもブロックの stop も無ければ誤り
     assert!(project(false, &[])
         .unwrap_err()
         .to_string()
@@ -129,7 +131,7 @@ fn ops_follow_their_block() {
         "blocks": [
           {"type": "lens", "source": {"surfaces": [
             { "radius": 50, "t": 4, "medium": "N-BK7", "semi": 10 }, {"radius": -50, "semi": 10}]},
-           "surface_ops": [{"op": "set_stop", "surface": 1}]},
+           "stop": 1},
           {"type": "air", "t": 10},
           {"type": "group", "id": "G", "blocks": [
             {"type": "lens", "source": {"surfaces": [
@@ -152,7 +154,7 @@ fn ops_follow_their_block() {
     assert!(x.notes.is_empty(), "{:?}", x.notes);
 }
 
-/// surface_ops は set_stop・add_solve・add_pickup・remove_solve・remove_pickup だけで、知らないキー・面の書き方の誤りは読むときに誤り
+/// surface_ops は add_solve・add_macro_solve・add_pickup・remove_solve・remove_macro_solve・remove_pickup だけで、知らないキー・面の書き方の誤りは読むときに誤り
 #[test]
 fn surface_ops_are_typed() {
     for (ops, want) in [
@@ -160,13 +162,14 @@ fn surface_ops_are_typed() {
             r#"[{"op": "set_material", "surface": 1, "material": "N-BK7"}]"#,
             "set_material",
         ),
-        (r#"[{"op": "set_stop", "surface": 1, "x": 1}]"#, "x"),
+        (r#"[{"op": "set_stop", "surface": 1}]"#, "set_stop"),
+        (r#"[{"op": "remove_solve", "surface": 1, "x": 1}]"#, "x"),
         (
-            r#"[{"op": "set_stop", "surface": {"block": "L1", "face": 1}}]"#,
+            r#"[{"op": "remove_solve", "surface": {"block": "L1", "face": 1}}]"#,
             "face",
         ),
         (
-            r#"[{"op": "set_stop", "surface": -1}]"#,
+            r#"[{"op": "remove_solve", "surface": -1}]"#,
             "surface number -1",
         ),
     ] {
@@ -207,7 +210,7 @@ fn remove_solve_of_block_source() {
         let txt = format!(
             r#"{{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}],
             "aperture": {{"type": "epd", "value": 10}},
-            "blocks": [{{"type": "zmx", "id": "zmx", "path": "A0/system.zmx", "surface_ops": {ops}}},
+            "blocks": [{{"type": "zmx", "id": "zmx", "path": "A0/system.zmx", "stop": 4, "surface_ops": {ops}}},
               {{"type": "air", "t": 0}}] }}"#
         );
         expand(
@@ -250,4 +253,59 @@ fn remove_solve_of_block_source() {
             "{ops}: {warn:?}"
         );
     }
+}
+
+/// ブロックの stop: 2 つあれば誤り。状態で移す（元は null）と、状態の系だけ絞りが移る
+#[test]
+fn block_stops_are_one_and_move_by_state() {
+    let e = project_with(false, &[("L1", "0"), ("L2", "1")], &[]).unwrap_err();
+    assert!(e.to_string().contains("2 stops"), "{e}");
+    let txt = r#"{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+        "aperture": {"type": "epd", "value": 5},
+        "blocks": [
+          {"type": "lens", "id": "L1", "stop": 0, "source": {"surfaces": [
+            { "radius": 50, "t": 4, "medium": "N-BK7", "semi": 10 }, {"radius": -50, "semi": 10}]}},
+          {"type": "air", "t": 10},
+          {"type": "lens", "id": "L2", "source": {"surfaces": [
+            { "radius": 40, "t": 3, "medium": "N-BK7", "semi": 10 }, {"radius": -60, "semi": 10}]}},
+          {"type": "air", "t": 30}],
+        "states": [{"name": "b", "set": {"L1": {"stop": null}, "L2": {"stop": 1}}},
+                   {"name": "two", "set": {"L2": {"stop": 1}}}] }"#;
+    let p = Project::from_json(txt).unwrap();
+    let at = |st: Option<&str>| {
+        let o = ExpandOpts {
+            state: st,
+            ..Default::default()
+        };
+        expand(&p, &env(), &o).map(|x| x.system.stop())
+    };
+    assert_eq!(at(None).unwrap(), 1);
+    assert_eq!(at(Some("b")).unwrap(), 4);
+    assert!(at(Some("two")).unwrap_err().to_string().contains("2 stops"));
+}
+
+/// .zmx の取り込みの stop は .zmx の面で数える: 前の群を OFF にしても同じ面、絞りの面の群を OFF にすると誤り
+#[test]
+fn zmx_stop_follows_its_surface_through_off_groups() {
+    let a0 = |groups: &str| {
+        let txt = format!(
+            r#"{{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}],
+            "aperture": {{"type": "epd", "value": 10}},
+            "blocks": [{{"type": "zmx", "path": "A0/system.zmx", "stop": 4, "groups": [{groups}]}}] }}"#
+        );
+        expand(
+            &Project::from_json(&txt).unwrap(),
+            &env(),
+            &ExpandOpts::default(),
+        )
+        .map(|x| x.system)
+    };
+    let s = a0("").unwrap();
+    assert_eq!(s.stop(), 5);
+    let off = a0(r#"{"from": 3, "to": 4, "on": false, "off": "air"}"#).unwrap();
+    assert_eq!(off.surfaces.len(), s.surfaces.len() - 2);
+    assert_eq!(off.stop(), 3);
+    assert_eq!(off.surfaces[3].c, s.surfaces[5].c);
+    let e = a0(r#"{"from": 5, "to": 6, "on": false, "off": "air"}"#).unwrap_err();
+    assert!(e.to_string().contains("stop"), "{e}");
 }

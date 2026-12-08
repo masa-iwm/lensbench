@@ -89,7 +89,6 @@ impl Pick {
                     id: String::new(),
                     source: src,
                     reversed: false,
-                    stop: false,
                     place: Default::default(),
                     faces: Default::default(),
                 }
@@ -161,7 +160,6 @@ pub(super) fn new_lens(p: &mut Pick) {
             surfaces: Vec::new(),
         },
         reversed: false,
-        stop: false,
         place: Default::default(),
         faces: Default::default(),
     };

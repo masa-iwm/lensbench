@@ -262,7 +262,7 @@ fn join_places_follow_a_changed_file() {
     };
     let mut p = mz(-45.0, "cube");
     let gap: lensbench_project::Block = serde_json::from_str(&format!(
-        r#"{{"type": "zmx", "path": {:?}, "stop": false}}"#,
+        r#"{{"type": "zmx", "path": {:?}}}"#,
         zmx.to_string_lossy()
     ))
     .unwrap();

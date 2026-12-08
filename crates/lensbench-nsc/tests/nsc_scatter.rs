@@ -67,7 +67,7 @@ fn mirror_project(scatter: &str) -> String {
         r#"{{"wavelengths": [{{"um": 0.55}}], "aperture": {{"type": "epd", "value": 0.02}},
         "fields": {{"type": "angle", "points": [[0, 0]]}},
         "blocks": [
-          {{"type": "mirror", "id": "M", "surface_ops": [{{"op": "set_stop", "surface": 0}}], "surface": {{ "semi": 5, "coating": "I.0" }} }},
+          {{"type": "mirror", "id": "M", "stop": 0, "surface": {{ "semi": 5, "coating": "I.0" }} }},
           {{"type": "air", "t": {D}}}
         ],
         "finishes": [{{"face": {{"block": "M", "surface": 0}}, "scatter": {scatter}}}]}}"#

@@ -1,6 +1,7 @@
 //! 展開の入口（状態・経路）と、面の並びのあとの仕上げ（機構部品の配置・面の操作と編集・群の移動・ピックアップの保持）
 
 use super::*;
+use crate::zmx_links::ZmxLinks;
 use lensbench_core::error::code;
 use lensbench_core::glass::DIRS_HINT as HINT;
 /// .zmx の取り込みの群の、要素の範囲 (群の番号, 最初, 最後)。最初・最後は面が from〜to に始まる要素（空気でない）
@@ -67,8 +68,7 @@ pub(crate) fn surf_ap(ap: Option<SurfAperture>, semi: f64) -> Aperture {
 pub fn surf(q: &SurfSpec) -> lensbench_core::Result<Surface> {
     if q.stop || q.object || q.image {
         return Err(
-            "a surface of a block can't have stop, object or image (use set_stop of the block)"
-                .into(),
+            "a surface of a block can't have stop, object or image (use stop of the block)".into(),
         );
     }
     crate::sysfile_v2::read::surface(q.to_row()?).map_err(Into::into)
@@ -512,20 +512,16 @@ pub(crate) fn expand_body(
         )
         .into());
     }
-    // 絞りを面に置く操作（surface_ops の set_stop）があれば、ブロックの絞りは無くてよい
-    let stop_op = sites.iter().any(|(_, f)| {
-        f.surface_ops
-            .iter()
-            .any(|o| matches!(o, SurfaceOp::SetStop(_)))
-    });
-    if c.nstop > 1 || (c.nstop == 0 && !stop_op) {
+    // ブロックの stop: i があれば、絞りのブロックは無くてよい（あれば絞りは stop: i の面に移る。数は面に置いた後に確かめる）
+    let stop_op = sites.iter().any(|(_, f)| f.stop.is_some());
+    if c.nstop != 1 && !stop_op {
         return Err(format!("{} stops (exactly one is needed)", c.nstop).into());
     }
     if search {
         return Ok(Walk::Walked);
     }
-    if c.nstop == 0 {
-        // 仮の絞り（set_stop で移す）
+    if c.nstop == 0 && !c.sf.iter().any(|f| f.stop) {
+        // 仮の絞り（ブロックの stop で移す。取り込みの stop: i は展開が中身の面に置いてある）
         if let Some(f) = c.sf.first_mut() {
             f.stop = true;
         }
@@ -811,13 +807,14 @@ pub(crate) fn expand_body(
         Ok(())
     })?;
     apply_surface_edits(&mut s, &sites, &map)?;
-    let (w, stopped) = apply_surface_ops(&mut s, &sites, &map)?;
+    let (w, stopped) = apply_surface_ops(&mut s, &sites, &map, &zpicks)?;
     // 往復でたどった同じ面を、最初のたどりの面のピックアップに（面の上書き・操作で置いたピックアップは残す）
     let mut linked = crate::twins::link(&mut s, &map, &p.blocks)?;
     linked.extend(crate::twins::name_blocks(&mut s, &map, &p.blocks, &c.gaps)?);
-    if c.nstop == 0 && !stopped {
-        // 仮の絞りのまま（set_stop のブロックが無い）にはしない
-        return Err("0 stops (no set_stop block in surface_ops; exactly one is needed)".into());
+    // 絞りはちょうど 1 つ: 通ったブロックの stop: i が 1 つ（絞りのブロックは絞りでない面になる）か、無ければ絞りのブロックが 1 つ
+    let n = if stopped > 0 { stopped } else { c.nstop };
+    if n != 1 {
+        return Err(format!("{n} stops (exactly one is needed)").into());
     }
     warn.extend(w);
     if let Some(r) = &p.glrs {

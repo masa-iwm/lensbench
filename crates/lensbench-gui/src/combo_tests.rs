@@ -167,8 +167,7 @@ fn stale_surface_edits_are_dropped() {
     let mut a = Pick::new(ElemKind::Surfaces);
     a.set_surf_rows(&[SurfRow::default(), SurfRow::default(), SurfRow::default()]);
     a.set_edit(1, "r", json!(-40.0));
-    a.ops
-        .push(serde_json::from_value(json!({ "op": "set_stop", "surface": 2 })).unwrap());
+    a.stop = Some(2);
     c.picks = vec![a];
     // 印の無い上書き（前の保存）は今の並びのものとみなす
     assert_eq!(c.drop_stale_edits(), 0);
@@ -183,7 +182,7 @@ fn stale_surface_edits_are_dropped() {
     rows.insert(1, SurfRow::default());
     c.picks[0].set_surf_rows(&rows);
     assert_eq!(c.drop_stale_edits(), 2);
-    assert!(c.picks[0].edits.is_empty() && c.picks[0].ops.is_empty());
+    assert!(c.picks[0].edits.is_empty() && c.picks[0].stop.is_none());
     assert!(c.picks[0].edits_for.is_empty());
     // 反転も番号の向きが変わるので外す
     let mut b = Pick::new(ElemKind::Lens);
@@ -216,10 +215,7 @@ fn surface_ops_follow_the_element() {
     let v = c.project();
     assert_eq!(v["blocks"][0]["type"], "lens");
     // 当てる面はブロックの面の番号、ほかの要素の面は id で
-    assert_eq!(
-        v["blocks"][0]["surface_ops"],
-        json!([{"op": "set_stop", "surface": 1}])
-    );
+    assert_eq!(v["blocks"][0]["stop"], json!(1));
     assert_eq!(
         v["blocks"][2]["surface_ops"],
         json!([
@@ -757,7 +753,8 @@ fn multi_surface_blocks_build() {
     }
     assert_eq!(b[2]["surfaces"][1]["coordinate_break"]["order"], 1);
     assert_eq!(b[4]["type"], "zmx");
-    assert!(b[4]["from"].is_null() && b[4]["config"].is_null() && b[4]["stop"].is_null());
+    assert!(b[4]["from"].is_null() && b[4]["config"].is_null());
+    assert_eq!(b[4]["stop"], 4);
     // 範囲に .zmx の絞り（A0 は面 5）が無ければ、.zmx の絞りは使わず前に自動の絞りを置く（レビュー指摘）
     assert_eq!(
         zmx_stop_info(c.picks[2].source_file()).map(|x| x.0),
@@ -768,7 +765,7 @@ fn multi_surface_blocks_build() {
     assert!(!short.picks[2].range_has_stop() && short.lead_stop());
     let sp = short.project();
     assert_eq!(sp["blocks"][0]["type"], "stop");
-    assert_eq!(sp["blocks"][6]["stop"], false);
+    assert!(sp["blocks"][6]["stop"].is_null());
     proj["glass_catalogs"] = json!(["SCHOTT"]);
     let f = std::env::temp_dir().join(format!("lensbench-multi-{}.json", std::process::id()));
     lensbench_core::vfs::write(&f, proj.to_string()).unwrap();

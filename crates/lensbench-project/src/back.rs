@@ -30,7 +30,6 @@ pub fn lens_to_block(e: &Element, id: &str) -> lensbench_core::Result<Block> {
         id: id.to_string(),
         source: LensSource::Surfaces { surfaces: v },
         reversed: false,
-        stop: false,
         place: Place::default(),
         faces: FaceMods::default(),
     })
@@ -416,7 +415,6 @@ pub(crate) fn portable(
             id,
             source: source @ LensSource::Zmx { .. },
             reversed,
-            stop,
             place,
             faces,
         } => {
@@ -435,7 +433,6 @@ pub(crate) fn portable(
                 id,
                 source,
                 reversed,
-                stop,
                 place,
                 faces,
             }
@@ -446,7 +443,6 @@ pub(crate) fn portable(
             from,
             to,
             config,
-            stop,
             state,
             beam_path,
             groups,
@@ -458,7 +454,6 @@ pub(crate) fn portable(
             from,
             to,
             config,
-            stop,
             state,
             beam_path,
             groups,

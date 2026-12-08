@@ -132,7 +132,10 @@ impl Pick {
     /// 面の並びが edits・ops を付けたときから変わっていれば、上書きを外して外した数を返す。
     /// 上書きが無ければ印を消し、印が無い（前の保存）上書きは今の並びのものとみなす
     pub fn drop_stale_edits(&mut self) -> usize {
+        // 前面（0）・.zmx の絞りの面は面の数が変わっても同じ面を指す
+        let stale_stop = self.stop.is_some_and(|i| i > 0) && self.kind != ElemKind::ZmxRange;
         if self.edits.is_empty()
+            && !stale_stop
             && self.ops.is_empty()
             && self.state_edits.is_empty()
             && self.state_stop.is_empty()
@@ -151,6 +154,7 @@ impl Pick {
         }
         let n = self.edits.len()
             + self.ops.len()
+            + usize::from(stale_stop)
             + self.state_edits.values().map(Vec::len).sum::<usize>()
             + self.state_stop.len()
             + self
@@ -160,6 +164,9 @@ impl Pick {
                 .count();
         self.edits.clear();
         self.ops.clear();
+        if stale_stop {
+            self.stop = None;
+        }
         self.state_edits.clear();
         self.state_stop.clear();
         self.mc_picks.retain(|m| m.face_surf().is_none());
@@ -362,9 +369,9 @@ impl Combo {
         }
     }
 
-    /// 状態 n で要素 p のブロックの surface_ops を置き換える並び（状態の絞りが無ければ None）: どこかの要素が状態の
-    /// 絞りを持てば、基本の set_stop を外し、絞りの要素には set_stop を足す（set_stop はブロックの絞りより優先）
-    pub fn state_ops(&self, p: &Pick, n: &str) -> Option<Vec<SurfaceOp>> {
+    /// 状態 n での要素 p のブロックの stop（状態の絞りが無ければ None。どこかの要素が状態の絞りを持てば、
+    /// その要素は Some(Some(面))、基本の絞りの要素は Some(None) で基本の絞りをやめる）
+    pub fn state_stop_value(&self, p: &Pick, n: &str) -> Option<Option<usize>> {
         let moved = self
             .all()
             .iter()
@@ -372,26 +379,14 @@ impl Combo {
         if !moved {
             return None;
         }
-        let has_stop = p.ops.iter().any(|o| o.stop_index().is_some());
-        let mine = p.state_stop.get(n);
-        if !has_stop && mine.is_none() {
-            return None;
+        match p.state_stop.get(n) {
+            Some(&i) => Some(Some(i)),
+            None if p.stop.is_some() => Some(None),
+            None => None,
         }
-        let mut ops: Vec<SurfaceOp> = p
-            .ops
-            .iter()
-            .filter(|o| o.stop_index().is_none())
-            .cloned()
-            .collect();
-        if let Some(&i) = mine {
-            ops.push(SurfaceOp::SetStop(StopOp {
-                surface: BlockRef::Sys(Ref::Index(i)),
-            }));
-        }
-        Some(ops)
     }
 
-    /// 状態 n の set のブロック id の項目に、状態の絞りの面（surface_ops）と面の上書き（surface_edits、基本の上書きに
+    /// 状態 n の set のブロック id の項目に、状態の絞りの面（stop）と面の上書き（surface_edits、基本の上書きに
     /// 状態の上書きを重ねたもの。状態の set はブロックの項目を丸ごと置き換える）を書く
     pub fn state_faces(
         &self,
@@ -400,9 +395,9 @@ impl Combo {
         id: &str,
         set: &mut serde_json::Map<String, Value>,
     ) {
-        if let Some(ops) = self.state_ops(p, n) {
+        if let Some(st) = self.state_stop_value(p, n) {
             let e = set.entry(id.to_string()).or_insert_with(|| json!({}));
-            e["surface_ops"] = serde_json::to_value(ops).unwrap_or_default();
+            e["stop"] = json!(st);
         }
         if let Some(es) = p.edits_in(n) {
             let e = set.entry(id.to_string()).or_insert_with(|| json!({}));

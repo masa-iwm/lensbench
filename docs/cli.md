@@ -83,7 +83,7 @@ lensbench pop-beam system.zmx --beam file --beam-file in.zbf --end 8 --save out.
 **腕ごとの構成の .zmx（zmx-beams）**: キューブの BS に入り、片方の腕のミラーで同じ面を戻ってキューブを出る、を構成ごとに
 書いた多重構成の .zmx（戻りの面も書き並べ、通らない腕の面は IGNR で無視したもの。`zmx --beam-paths` の書き出しも同じ形）を、
 BS の腕の先に往路を戻るミラー（`back`）を置いたプロジェクトに読み替える。構成 k は光束 `C<k>`（経路は往きと戻りの分ける面の
-T・R、状態 `Config k`）。構成ごとの絞りは状態の `surface_ops` の `set_stop`。戻りの面が往路の面と合わない（往路を戻らない）、
+T・R、状態 `Config k`）。構成ごとの絞りは状態の `set` のブロックの `stop`。戻りの面が往路の面と合わない（往路を戻らない）、
 ミラーで何度も往復する、などの形は誤り。
 
 **既定が真の旗**: 既定で入っている真偽の設定（`relative-illumination`・`vignetting` の `--remove-vignetting-factors`）は、

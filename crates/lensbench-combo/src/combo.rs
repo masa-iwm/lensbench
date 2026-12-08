@@ -11,7 +11,7 @@ use crate::combo_tree::Loc;
 pub use crate::combo_tree::{Branch, Gap};
 use crate::i18n::{tr, trf};
 use crate::sysset::{Aiming, ApertureKind, FieldKind, FieldPt, FieldSolve, WavePt};
-use lensbench_project::edit_ops::{BlockRef, Ref, StopOp, SurfaceOp};
+use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
 pub use layout_json::pts;
 pub use layout_json::{block_after, block_back_spans, block_spans, spans_in};
@@ -339,6 +339,10 @@ pub struct Pick {
     /// 面の絞り・ソルブ・ピックアップ（ブロックの surface_ops になる）。この要素の面（surface・dst）は要素の面の
     /// 番号（座標ブレークを除く、`BlockRef::Sys(Ref::Index(i))`）、ほかの要素の面（src・other）は {"block": id, "surface": i}
     pub ops: Vec<SurfaceOp>,
+    /// 絞りにするこの要素の面（座標ブレークを除く番号。ブロックの stop になる。玉の前面の絞りは 0、.zmx の取り込みで
+    /// .zmx の絞りを使うときはその面）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop: Option<usize>,
     /// 状態ごとの ON/OFF（状態の名前 → 値。無ければ on）
     pub state_on: BTreeMap<String, bool>,
     /// 状態ごとの後の空気 [mm]（無ければ air）
@@ -405,6 +409,7 @@ impl Default for Pick {
             branched: false,
             ports: Default::default(),
             ops: Vec::new(),
+            stop: None,
             state_on: BTreeMap::new(),
             state_air: BTreeMap::new(),
             state_place: BTreeMap::new(),
@@ -605,9 +610,6 @@ impl Pick {
             // 絞り・群は要素の値（状態の値・群の欄と同じ所）
             ElemKind::ZmxRange => {
                 let mut b = self.raw_block(id);
-                if !self.is_stop() {
-                    b["stop"] = json!(false);
-                }
                 let gs: Vec<Value> = self.zmx().zgroups.iter().filter_map(ZGroup::json).collect();
                 if !gs.is_empty() {
                     b["groups"] = Value::Array(gs);
@@ -884,7 +886,7 @@ impl Combo {
         // 絞りの要素も、絞りにした面（[`Combo::stop_face`]）も無い。経路を作るたびに呼ぶので木を 1 回だけ回す
         let mut any = false;
         self.each_pick(&mut |p| {
-            any |= p.is_stop() || p.ops.iter().any(|o| o.stop_index().is_some());
+            any |= p.is_stop() || p.stop.is_some();
         });
         !any
     }
@@ -892,27 +894,21 @@ impl Combo {
     /// 絞りにした要素の面（要素の場所、要素の面の番号）
     pub fn stop_face(&self) -> Option<(Loc, usize)> {
         self.all().into_iter().find_map(|l| {
-            let i = self.get(&l)?.ops.iter().find_map(SurfaceOp::stop_index)?;
+            let i = self.get(&l)?.stop?;
             Some((l.clone(), i))
         })
     }
 
-    /// 絞りを場所 loc の要素の面 i に（None なら要素の面の絞りをやめる）
+    /// 絞りを場所 loc の要素の面 i に（None なら要素の面の絞りをやめ、絞りの要素か前の絞りに戻す）
     pub fn set_stop_face(&mut self, at: Option<(Loc, usize)>) {
         for l in self.all() {
             if let Some(p) = self.get_mut(&l) {
-                p.ops.retain(|o| !matches!(o, SurfaceOp::SetStop(_)));
-                // 玉の前面の絞りも面の絞りに置き換える
-                if at.is_some() {
-                    p.set_stop_front(false);
-                }
+                p.stop = None;
             }
         }
         if let Some((l, i)) = at {
             if let Some(p) = self.get_mut(&l) {
-                p.ops.push(SurfaceOp::SetStop(StopOp {
-                    surface: BlockRef::Sys(Ref::Index(i)),
-                }));
+                p.stop = Some(i);
             }
         }
     }

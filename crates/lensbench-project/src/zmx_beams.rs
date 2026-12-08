@@ -314,13 +314,11 @@ pub fn zmx_beams(cfgs: &[System], path: &str, env: &Env) -> lensbench_core::Resu
     for (k, st) in states.iter_mut().enumerate() {
         let mut set = serde_json::Map::new();
         for id in &ids {
-            let ops: Vec<Value> = match &stops[k] {
-                Some((sid, face)) if sid == id => {
-                    vec![json!({ "op": "set_stop", "surface": face })]
-                }
-                _ => Vec::new(),
+            let stop = match &stops[k] {
+                Some((sid, face)) if sid == id => json!(face),
+                _ => Value::Null,
             };
-            set.insert(id.clone(), json!({ "surface_ops": ops }));
+            set.insert(id.clone(), json!({ "stop": stop }));
         }
         st["set"] = Value::Object(set);
         let m = &mids[k];
@@ -667,7 +665,7 @@ fn blocks_with_ids(v: &Value) -> Vec<String> {
 fn set_block_stop(v: &mut Value, id: &str, face: usize) {
     for b in v.as_array_mut().into_iter().flatten() {
         if b["id"] == id {
-            b["surface_ops"] = json!([{ "op": "set_stop", "surface": face }]);
+            b["stop"] = json!(face);
         }
         for key in ["t", "r", "d", "blocks"] {
             if b[key].is_array() {

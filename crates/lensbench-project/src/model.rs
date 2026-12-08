@@ -488,9 +488,6 @@ pub enum Block {
         source: LensSource,
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         reversed: bool,
-        /// 玉の前面を絞りにする
-        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-        stop: bool,
         #[serde(flatten)]
         place: Place,
         #[serde(flatten)]
@@ -561,9 +558,6 @@ pub enum Block {
         /// .zmx のマルチコンフィグの番号（1 始まり）
         #[serde(default = "one", skip_serializing_if = "crate::defaults::is_first")]
         config: usize,
-        /// .zmx の絞りを系の絞りにする（false なら取り込んだ面の絞りを外す。系の絞りはほかのブロックで）
-        #[serde(default = "yes", skip_serializing_if = "is_yes")]
-        stop: bool,
         /// 取り込むプロジェクト（.json）の状態（省略なら状態の変更なし）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         state: Option<String>,
@@ -955,10 +949,14 @@ impl Environment {
 /// 展開の最後に当てる（上書きの後に操作）。状態で外したブロックのものは当てない
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct FaceMods {
+    /// このブロックの面 i（座標ブレークを除いて 0 から、[`SurfaceEdit`] と同じ数え方）を絞りにする。玉の前面は 0。
+    /// 中身（.zmx・カタログ）の絞りは使わない。系の絞り（絞りのブロックと `stop`）はちょうど 1 つ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop: Option<usize>,
     /// 面の値の上書き
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub surface_edits: Vec<SurfaceEdit>,
-    /// 面の絞り・ソルブ・ピックアップ。serve の `edit` の `set_stop`・`add_solve`・`add_pickup`・`remove_solve`・
+    /// 面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・
     /// `remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。
     /// `src`・`other` はほかのブロックの面 `{"block": id, "surface": i}` か系の面の番号・名前。
     /// 往復するブロックは往路の面を指す
@@ -973,13 +971,15 @@ pub struct FaceMods {
 
 impl PartialEq for FaceMods {
     fn eq(&self, o: &Self) -> bool {
-        self.surface_edits == o.surface_edits && self.surface_ops == o.surface_ops
+        self.stop == o.stop
+            && self.surface_edits == o.surface_edits
+            && self.surface_ops == o.surface_ops
     }
 }
 
 impl FaceMods {
     pub fn is_empty(&self) -> bool {
-        self.surface_edits.is_empty() && self.surface_ops.is_empty()
+        self.stop.is_none() && self.surface_edits.is_empty() && self.surface_ops.is_empty()
     }
 }
 

@@ -68,7 +68,7 @@ fn same_rays(a: &System, b: &System, tol: f64) {
 
 #[test]
 fn a_whole_zmx_block_is_the_system() {
-    let s = project(r#"[{"type": "zmx", "path": "A0/system.zmx"}]"#);
+    let s = project(r#"[{"type": "zmx", "path": "A0/system.zmx", "stop": 4}]"#);
     let a = a0();
     assert_eq!(s.surfaces.len(), a.surfaces.len());
     same_rays(&s, &a, 1e-12);
@@ -77,7 +77,7 @@ fn a_whole_zmx_block_is_the_system() {
 #[test]
 fn vig_interp_sets_the_system() {
     use lensbench_core::system::VigInterp;
-    let blocks = r#"[{"type": "zmx", "path": "A0/system.zmx"}]"#;
+    let blocks = r#"[{"type": "zmx", "path": "A0/system.zmx", "stop": 4}]"#;
     assert_eq!(project(blocks).vig_interp, VigInterp::Continuous);
     let txt = format!("{{ {HEAD} \"vig_interp\": \"opticstudio\", \"blocks\": {blocks} }}");
     let p = Project::from_json(&txt).unwrap();
@@ -532,7 +532,7 @@ fn try_project(blocks: &str) -> lensbench_core::Result<System> {
 #[test]
 fn surfaces_block_writes_jones_coordbrk_and_apertures() {
     use lensbench_core::surface::{Aperture, SurfType};
-    let zmx = r#"{"type": "zmx", "path": "A0/system.zmx"}"#;
+    let zmx = r#"{"type": "zmx", "path": "A0/system.zmx", "stop": 4}"#;
     let base = project(&format!("[{zmx}]"));
     let with = |s: &str| {
         project(&format!(
@@ -621,7 +621,7 @@ fn surfaces_block_writes_jones_coordbrk_and_apertures() {
 #[test]
 fn coordbrk_edits_skip_placement_breaks() {
     let s = try_project(
-        r#"[{"type": "zmx", "path": "A0/system.zmx"},
+        r#"[{"type": "zmx", "path": "A0/system.zmx", "stop": 4},
             {"type": "surfaces", "id": "S", "decenter": [0.1, 0],
              "surfaces": [{"t": 1}, { "coordinate_break": { "decenter": [0, 0], "tilt": [0, 0, 0] } }],
              "surface_edits": [{"coordinate_break": 0, "set": {"ignore": true}}]}]"#,
@@ -635,7 +635,7 @@ fn coordbrk_edits_skip_placement_breaks() {
     assert_eq!(ign[ign.len() - 3..], [false, true, false], "{cbs:?}");
     // 番号が座標ブレークの数を超えれば誤り
     let e = try_project(
-        r#"[{"type": "zmx", "path": "A0/system.zmx"},
+        r#"[{"type": "zmx", "path": "A0/system.zmx", "stop": 4},
             {"type": "surfaces", "id": "S", "decenter": [0.1, 0], "surfaces": [{"t": 1}],
              "surface_edits": [{"coordinate_break": 0, "set": {"ignore": true}}]}]"#,
     )
@@ -647,7 +647,7 @@ fn coordbrk_edits_skip_placement_breaks() {
 #[test]
 fn thickness_solves_follow_set_param() {
     let txt =
-        format!("{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": \"A0/system.zmx\"}}] }}");
+        format!("{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": \"A0/system.zmx\", \"stop\": 4}}] }}");
     let (s, warn) = lensbench_project::expand(
         &Project::from_json(&txt).unwrap(),
         &env(),
@@ -665,7 +665,7 @@ fn thickness_solves_follow_set_param() {
     assert!(a.paraxial().marginal.0[k + 1].abs() < 1e-12);
     // 次の面（面 8）を取り込まないと値で固定
     let txt = format!(
-        "{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": \"A0/system.zmx\", \"to\": 7}}, {{\"type\": \"air\", \"t\": 1}}] }}"
+        "{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": \"A0/system.zmx\", \"to\": 7, \"stop\": 4}}, {{\"type\": \"air\", \"t\": 1}}] }}"
     );
     let (s, warn) = lensbench_project::expand(
         &Project::from_json(&txt).unwrap(),
@@ -729,7 +729,7 @@ fn a_zmx_block_takes_a_lensbench_system_json() {
     let f = dir.join("a0.json");
     lensbench_project::sysfile::save(&f, &a, &[]).unwrap();
     let s = project(&format!(
-        r#"[{{"type": "zmx", "path": {}}}]"#,
+        r#"[{{"type": "zmx", "path": {}, "stop": 4}}]"#,
         serde_json::to_string(&f.display().to_string()).unwrap()
     ));
     assert_eq!(s.surfaces.len(), a.surfaces.len());
@@ -739,7 +739,7 @@ fn a_zmx_block_takes_a_lensbench_system_json() {
     std::fs::write(
         &p,
         format!(
-            "{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": {}}}] }}",
+            "{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": {}, \"stop\": 4}}] }}",
             serde_json::to_string(
                 &root()
                     .join("tests/refs/A0/system.zmx")
@@ -846,7 +846,7 @@ fn imported_projects_find_loops_and_take_a_state() {
         };
         put(
             &format!("c{i}.json"),
-            &format!(r#""blocks": [{{"type": "zmx", "path": "{next}"}}]"#),
+            &format!(r#""blocks": [{{"type": "zmx", "path": "{next}", "stop": 0}}]"#),
         );
     }
     let at = |name: &str| serde_json::to_string(&dir.join(name).display().to_string()).unwrap();
@@ -857,17 +857,17 @@ fn imported_projects_find_loops_and_take_a_state() {
             .sum::<f64>()
     };
     let deep = project(&format!(
-        r#"[{{"type": "zmx", "path": {}}}]"#,
+        r#"[{{"type": "zmx", "path": {}, "stop": 0}}]"#,
         at("c0.json")
     ));
     let base = project(&format!(
-        r#"[{{"type": "zmx", "path": {}}}]"#,
+        r#"[{{"type": "zmx", "path": {}, "stop": 0}}]"#,
         at("leaf.json")
     ));
     assert_eq!(len(&deep), len(&base));
     // 状態を選ぶ
     let far = project(&format!(
-        r#"[{{"type": "zmx", "path": {}, "state": "far"}}]"#,
+        r#"[{{"type": "zmx", "path": {}, "state": "far", "stop": 0}}]"#,
         at("leaf.json")
     ));
     assert!((len(&far) - len(&base) - 4.0).abs() < 1e-12);
@@ -969,7 +969,7 @@ SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
     };
     let run = |extra: &str| {
         let t = format!(
-            "{{ {HEAD} {extra} \"blocks\": [{{\"type\": \"zmx\", \"path\": \"hot.zmx\"}}] }}"
+            "{{ {HEAD} {extra} \"blocks\": [{{\"type\": \"zmx\", \"path\": \"hot.zmx\", \"stop\": 0}}] }}"
         );
         lensbench_project::expand(
             &Project::from_json(&t).unwrap(),
@@ -1009,7 +1009,7 @@ fn source_cache_reuses_files_until_they_change() {
     let a = a0();
     lensbench_project::sysfile::save(&f, &a, &[]).unwrap();
     let txt = format!(
-        "{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": {}}}] }}",
+        "{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": {}, \"stop\": 4}}] }}",
         serde_json::to_string(&f.display().to_string()).unwrap()
     );
     let p = Project::from_json(&txt).unwrap();
@@ -1040,7 +1040,7 @@ fn source_cache_reuses_files_until_they_change() {
     std::fs::write(
         &q,
         format!(
-            "{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": {}}}] }}",
+            "{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": {}, \"stop\": 4}}] }}",
             serde_json::to_string(
                 &root()
                     .join("tests/refs/A0/system.zmx")
@@ -1052,7 +1052,7 @@ fn source_cache_reuses_files_until_they_change() {
     )
     .unwrap();
     let outer = Project::from_json(&format!(
-        "{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": {}}}] }}",
+        "{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": {}, \"stop\": 4}}] }}",
         serde_json::to_string(&q.display().to_string()).unwrap()
     ))
     .unwrap();
@@ -1076,7 +1076,7 @@ fn source_cache_reuses_files_until_they_change() {
 fn source_cache_put_file_needs_same_glass_dirs() {
     let f = root().join("tests/refs/A0/system.zmx");
     let txt = format!(
-        "{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": {}}}] }}",
+        "{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": {}, \"stop\": 4}}] }}",
         serde_json::to_string(&f.display().to_string()).unwrap()
     );
     let p = Project::from_json(&txt).unwrap();

@@ -1107,7 +1107,6 @@ when the fields type is solve, write the condition in solve	fields の type が 
 field condition: {e}	視野の条件: {e}
 fields solve only with type solve	fields の solve は type が solve のときだけ
 block {id} is not made a lens or group parameter: {e}	ブロック {id} をレンズ・群のパラメータにしません: {e}
-0 stops (no set_stop block in surface_ops; exactly one is needed)	絞りが 0 個（surface_ops の set_stop のブロックがありません。ちょうど 1 つ必要です）
 {tag}: no item {item} in {}	{tag}: {} に製品 {item} はありません
 {tag}: item {item} is not a mechanical part (no mech)	{tag}: 製品 {item} は機構部品ではありません（mech がありません）
 {tag}: write a part with mech, or with catalog and item, not both	{tag}: 部品は mech か、catalog と item のどちらか一方で書いてください
@@ -3680,7 +3679,7 @@ toroid has both radius_x and cx (write one)	toroid に radius_x と cx の両方
 write medium (the ordinary material) on the entrance surface of a birefringent plate	複屈折材の板の入口の面に medium（常光の材料）を書きます
 {what} order {} (0 or 1)	{what} の順序 {}（0 か 1）
 a coordinate break has no shape	座標ブレークは形を持ちません
-a surface of a block can't have stop, object or image (use set_stop of the block)	ブロックの面に stop・object・image は書けません（絞りはブロックの set_stop）
+a surface of a block can't have stop, object or image (use stop of the block)	ブロックの面に stop・object・image は書けません（絞りはブロックの stop）
 format {format} is not a project or system file	形式 {format} はプロジェクトでもシステムファイルでもありません
 a surface is not an object	面がオブジェクトではありません
 a surface written as row has other keys	row で書いた面にほかの鍵があります
@@ -3701,3 +3700,10 @@ toroid: only radius_x or cx can be set	toroid: 変えられるのは radius_x �
 {k}: not a value of this key ({v})	{k}: この鍵の値ではありません（{v}）
 shape {n} can't be set by a surface edit (it can be {})	形 {n} は面の上書きで変えられません（変えられるのは {}）
 surface type {t} can't be written as a surface edit	面の種類 {t} は面の上書きに書けません
+the stop can't be written to the block	絞りをブロックに書けません
+the folder of the file is not known	ファイルのフォルダーが分かりません
+{} is not a .zmx	{} は .zmx ではありません
+set_stop to a surface of another block can't be converted (write stop: i on that block)	ほかのブロックの面への set_stop は変換できません（そのブロックに stop: i を書いてください）
+block {label} stop: surface {i} ({n} surfaces in the block)	ブロック {label} の stop: 面 {i}（ブロックの面は {n} 枚）
+block {label} stop: surface {i} is not in the system	ブロック {label} の stop: 面 {i} はシステムにありません
+stop: surface {i} ({} surfaces in the block)	stop: 面 {i}（ブロックの面は {} 枚）

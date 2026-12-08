@@ -65,7 +65,7 @@ fn bits(s: &System) -> Vec<u64> {
 /// 全体を取り込むと、ピックアップは読み込んだ .zmx と同じに追従する
 #[test]
 fn whole_zmx_keeps_pickups() {
-    let (s, warn) = project(r#"[{"type": "zmx", "path": "t.zmx"}]"#);
+    let (s, warn) = project(r#"[{"type": "zmx", "path": "t.zmx", "stop": 0}]"#);
     assert!(warn.is_empty(), "{warn:?}");
     let raw = zmx::parse_text(ZMX).unwrap();
     let z = zmx::build(&raw, &Default::default(), &[], None).unwrap();
@@ -144,7 +144,7 @@ fn broken_relation_is_fixed() {
     // 群（面 4〜5 の玉）を 0.7 ずらすと、前の空気（面 3 の厚さ）と後ろの空気（面 5 の厚さ）が変わり、
     // 面 5 ← 4 の厚さの関係が崩れる
     let (s, warn) = project(
-        r#"[{"type": "zmx", "path": "t.zmx", "groups": [{"name": "G", "from": 4, "to": 5, "shift": 0.7}]}]"#,
+        r#"[{"type": "zmx", "path": "t.zmx", "stop": 0, "groups": [{"name": "G", "from": 4, "to": 5, "shift": 0.7}]}]"#,
     );
     assert!(
         warn.iter().any(|w| w.text.contains("value relation")),
@@ -189,18 +189,16 @@ fn after_a_tilted_return_mirror() {
     }
 }
 
-/// zmx ブロックの stop: false: 取り込んだ面の絞りを外し、系の絞りはほかのブロックにする
+/// zmx ブロックは .zmx の絞りを持ち込まない。.zmx の絞りを使うときは stop: i（ブロックの面の番号）
 #[test]
 fn zmx_block_without_its_stop() {
     let (s, _) = project(
-        r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 5}, {"type": "zmx", "path": "t.zmx", "stop": false}]"#,
+        r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 5}, {"type": "zmx", "path": "t.zmx"}]"#,
     );
     assert_eq!(s.stop(), 1);
-    let (s, _) = project(r#"[{"type": "zmx", "path": "t.zmx"}]"#);
+    let (s, _) = project(r#"[{"type": "zmx", "path": "t.zmx", "stop": 0}]"#);
     assert_eq!(s.stop(), 1);
-    let txt = format!(
-        "{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": \"t.zmx\", \"stop\": false}}] }}"
-    );
+    let txt = format!("{{ {HEAD} \"blocks\": [{{\"type\": \"zmx\", \"path\": \"t.zmx\"}}] }}");
     let p = Project::from_json(&txt).unwrap();
     let env = Env {
         step_files: None,
@@ -227,7 +225,7 @@ SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
     std::fs::write(dir().join("xc.zmx"), Z).unwrap();
     let (s, warn) = project(
         r#"[{"type": "stop", "semi": 4}, {"type": "air", "t": 30}, {"type": "mirror" }, {"type": "air", "t": 2},
-           {"type": "zmx", "path": "xc.zmx", "from": 1, "to": 2, "stop": false}]"#,
+           {"type": "zmx", "path": "xc.zmx", "from": 1, "to": 2}]"#,
     );
     let k = s
         .pickups

@@ -97,7 +97,7 @@ fn lens_list_cache_follows_files_outside_the_folders() {
     // 品は並列に要約する数だけ置く（外の .zmx を読むのは作業のスレッド。その記録も deps に入る）
     let item = json!({
         "glass_catalogs": ["SCHOTT"],
-        "blocks": [{"type": "zmx", "id": "Z", "path": "../outside/lens.zmx", "stop": false}]});
+        "blocks": [{"type": "zmx", "id": "Z", "path": "../outside/lens.zmx"}]});
     let items: serde_json::Map<String, Value> =
         (1..=8).map(|i| (format!("Z{i}"), item.clone())).collect();
     vfs::write(

@@ -19,6 +19,8 @@ impl Pick {
     pub fn new_zmx_range(file: &str) -> Pick {
         let mut p = Pick::new(ElemKind::ZmxRange);
         p.set_source_file(file.to_string());
+        // .zmx の絞りを使う
+        p.stop = p.zmx_stop_face();
         p
     }
 
@@ -117,10 +119,16 @@ impl Pick {
     }
 
     /// .zmx の取り込みの面の範囲を書く（0 は既定）
+    /// .zmx の絞りを使っていれば、新しい範囲の .zmx の絞りの面に置き直す（範囲の外なら絞りは無くなる）
     pub fn set_range(&mut self, r: [usize; 2]) {
-        if let (ElemKind::ZmxRange, Block::Zmx { from, to, .. }) = (&self.kind, &mut self.block) {
+        if self.kind != ElemKind::ZmxRange {
+            return;
+        }
+        let zmx_stop = self.stop.is_some() && self.stop == self.zmx_stop_face();
+        if let Block::Zmx { from, to, .. } = &mut self.block {
             *from = (r[0] > 0).then_some(r[0]);
             *to = (r[1] > 0).then_some(r[1]);
         }
+        self.stop = if zmx_stop { self.zmx_stop_face() } else { None };
     }
 }

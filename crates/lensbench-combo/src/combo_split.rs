@@ -177,16 +177,12 @@ fn config_set(
     // 構成 k も同じ要素に分かれ、絞りのほかの操作が同じこと
     let b = split_parts(sk, p, a.dp)?;
     let (ba, bb) = (a.v["blocks"].as_array()?, b.v["blocks"].as_array()?);
-    let no_stop = |x: &Value| -> Vec<Value> {
-        let ops = x["surface_ops"].as_array().into_iter().flatten();
-        ops.filter(|o| o["op"] != "set_stop").cloned().collect()
-    };
     if ba.len() != bb.len()
         || ba.iter().zip(bb).any(|(x, y)| {
             x["type"] != y["type"]
                 || x["id"] != y["id"]
                 || x.get("medium") != y.get("medium")
-                || no_stop(x) != no_stop(y)
+                || x.get("surface_ops") != y.get("surface_ops")
         })
     {
         return None;
@@ -251,20 +247,14 @@ fn config_set(
         }
         set.entry(id).or_insert_with(|| json!({}))["surface_edits"] = json!(es);
     }
-    // 絞りの面（移した先のブロックに set_stop、元のブロックは set_stop を除いた操作）
+    // 絞りの面（移した先のブロックに stop、元のブロックは stop: null）
     let stop = |s: &System| s.surfaces.iter().position(|d| d.stop);
     if stop(s0) != stop(sk) {
         let (nb, ni) = a.face.get(stop(sk)?)?.clone()?;
-        let ops_of = |id: &str| ba.iter().find(|x| x["id"] == id).map(no_stop);
-        let mut ops = ops_of(&nb)?;
-        ops.push(json!({ "op": "set_stop", "surface": ni }));
-        set.entry(nb.clone()).or_insert_with(|| json!({}))["surface_ops"] = json!(ops);
         if let Some((ob, _)) = stop(s0).and_then(|j| a.face.get(j)?.clone()) {
-            if ob != nb {
-                set.entry(ob.clone()).or_insert_with(|| json!({}))["surface_ops"] =
-                    json!(ops_of(&ob)?);
-            }
+            set.entry(ob).or_insert_with(|| json!({}))["stop"] = Value::Null;
         }
+        set.entry(nb).or_insert_with(|| json!({}))["stop"] = json!(ni);
     }
     Some(set)
 }
@@ -491,7 +481,7 @@ pub fn split_parts(s: &System, p: &Value, dp: bool) -> Option<Parts> {
             id = format!("M{nm}");
             blocks.push(mirror_block(&dirs[j], &id)?);
         } else if air[j] {
-            // 空気中の面 1 つ: 面の並び（絞りなら set_stop で。座標ブレークもここ）
+            // 空気中の面 1 つ: 面の並び（絞りならブロックの stop で。座標ブレークもここ）
             k = j;
             ns += 1;
             id = format!("S{ns}");
@@ -594,10 +584,10 @@ pub fn split_parts(s: &System, p: &Value, dp: bool) -> Option<Parts> {
         let (b, i) = face.get(j)?.as_ref()?;
         Some(json!({ "block": b, "surface": i }))
     };
-    let mut ops = Vec::new();
-    if let Some((b, i)) = stop {
-        ops.push(json!({ "op": "set_stop", "surface": { "block": b, "surface": i } }));
+    if let Some((b, i)) = &stop {
+        blocks.iter_mut().find(|x| x["id"] == b.as_str())?["stop"] = json!(i);
     }
+    let mut ops = Vec::new();
     // マクロはプロジェクトの macros（系と同じ並び）を名前で指す。同じ名前のマクロが 2 つあれば分けない
     let mname = |i: u16| -> Option<String> {
         let n = &s.macros.get(i as usize)?.name;

@@ -67,9 +67,13 @@ pub fn zmx_project(cfgs: &[System], path: &str) -> lensbench_core::Result<Value>
             project.insert(key.clone(), d);
         }
         let k = i + 1;
+        let mut set = json!({ "config": k });
+        if stop_face(s) != stop_face(&cfgs[0]) {
+            set["stop"] = json!(stop_face(s));
+        }
         states.push(json!({
             "name": format!("Config {k}"),
-            "set": { ZMX_ID: { "config": k } },
+            "set": { ZMX_ID: set },
             "project": project,
         }));
     }
@@ -81,6 +85,13 @@ pub fn zmx_project(cfgs: &[System], path: &str) -> lensbench_core::Result<Value>
         pj.with_state(st)?;
     }
     Ok(p)
+}
+
+/// 系 s の絞りの、まるごと取り込む zmx ブロックの面の番号（面 1 から、座標ブレークを除いて数える）
+fn stop_face(s: &System) -> Option<usize> {
+    let j = s.surfaces.iter().position(|d| d.stop)?;
+    let cb = |d: &&Surface| d.typ() == lensbench_core::surface::SurfType::CoordBrk;
+    Some(s.surfaces[1..j].iter().filter(|d| !cb(d)).count())
 }
 
 /// 系 s の設定と zmx ブロック 1 つのプロジェクト（多重構成の表は見ない）
@@ -145,6 +156,9 @@ pub(crate) fn settings(s: &System, path: &str) -> lensbench_core::Result<Value> 
         },
         "blocks": [{ "type": "zmx", "path": path }],
     });
+    if let Some(i) = stop_face(s) {
+        p["blocks"][0]["stop"] = json!(i);
+    }
     let t0 = s.surfaces.first().map_or(f64::INFINITY, |o| o.t);
     if t0.is_finite() {
         p["object_distance"] = json!(t0);

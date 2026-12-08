@@ -757,6 +757,9 @@ fn go(
         if has_faces && !p.ops.is_empty() {
             b["surface_ops"] = serde_json::to_value(&p.ops).unwrap_or_default();
         }
+        if let (true, Some(i)) = (has_faces, p.stop) {
+            b["stop"] = json!(i);
+        }
         if p.is_branched() {
             for (k, key) in ["t", "r", "d"].into_iter().enumerate() {
                 let mut sub = loc.clone();

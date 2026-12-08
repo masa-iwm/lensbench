@@ -334,7 +334,6 @@ fn refers_to(o: &SurfaceOp, id: &str) -> bool {
 /// 操作の面（surface・dst・src・other）を全部 f に渡す
 fn for_each_ref(o: &mut SurfaceOp, f: &mut dyn FnMut(&mut BlockRef)) {
     match o {
-        SurfaceOp::SetStop(s) => f(&mut s.surface),
         SurfaceOp::AddMacroSolve(s) => f(&mut s.surface),
         SurfaceOp::AddSolve(s) => {
             f(&mut s.surface);

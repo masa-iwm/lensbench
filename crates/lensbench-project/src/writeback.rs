@@ -148,6 +148,8 @@ fn faces<'p>(p: &'p mut Project, n: &NodePath) -> Result<&'p mut FaceMods, Strin
 enum Mod {
     Edit(SurfaceEdit),
     Op(SurfaceOp, bool),
+    /// ブロックの面 i を絞りに（ほかのブロックの stop は外す）
+    Stop(usize),
     /// 空気のブロックの間隔: 系の面 `j`（ブロックの最後の面）の厚さを `t` にする。面の厚さはブロック自身の後ろの
     /// 厚さ + 空気の間隔 × 向き（鏡の後は −1）なので、空気には書き戻す前のプロジェクトの空気からの増分で書く
     Air {
@@ -190,6 +192,27 @@ fn put_edit(edits: &mut Vec<SurfaceEdit>, e: SurfaceEdit) {
     }
     edits.retain(|q| !q.set.is_empty());
     edits.push(e);
+}
+
+/// 木のブロック（群・BS の腕・.zmx の群の中も）の stop を外す
+fn clear_stops(blocks: &mut [Block]) {
+    for b in blocks {
+        if let Some(f) = b.faces_mut() {
+            f.stop = None;
+        }
+        if let Block::Zmx { groups, .. } = b {
+            groups.iter_mut().for_each(|g| g.faces.stop = None);
+        }
+        match b {
+            Block::Group { blocks, .. } => clear_stops(blocks),
+            Block::Splitter { spec, .. } => {
+                clear_stops(&mut spec.t);
+                clear_stops(&mut spec.r);
+                clear_stops(&mut spec.d);
+            }
+            _ => {}
+        }
+    }
 }
 
 /// ブロックの面の操作に 1 つ足す。ソルブ・ピックアップは同じ面・量のものを 1 つにまとめ、元のものを置き換える・
@@ -353,13 +376,10 @@ fn to_mod(p: &Project, x: Edited, op: &EditOp) -> Result<Vec<(NodePath, Mod)>, S
         }
         E::SetStop(o) => {
             let (n, r) = own(&o.surface)?;
-            (
-                n,
-                Mod::Op(
-                    SurfaceOp::SetStop(crate::edit_spec::StopOp { surface: r }),
-                    false,
-                ),
-            )
+            let BlockRef::Sys(Ref::Index(i)) = r else {
+                return Err("the stop can't be written to the block".into());
+            };
+            (n, Mod::Stop(i))
         }
         E::AddSolve(o) => {
             let (n, r) = any(&o.surface)?;
@@ -636,10 +656,14 @@ pub fn write_back(
                     }
                     continue;
                 }
+                if let Mod::Stop(_) = m {
+                    clear_stops(&mut p.blocks);
+                }
                 let f = faces(p, &n)?;
                 match m {
                     Mod::Edit(e) => put_edit(&mut f.surface_edits, e),
                     Mod::Op(o, shown) => put_op(&mut f.surface_ops, o, shown),
+                    Mod::Stop(i) => f.stop = Some(i),
                     Mod::Air { .. } => {}
                 }
             }

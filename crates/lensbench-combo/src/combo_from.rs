@@ -12,7 +12,6 @@ use crate::combo::{
     Combo, ElemKind, GroupDef, MechPick, Pick, SurfEdit, SurfKind, SurfRow, ZGroup,
 };
 use crate::sysset::{Aiming, ApertureKind, FieldPt, FieldSolve, SolveCond, WavePt};
-use lensbench_project::edit_ops::SurfaceOp;
 use lensbench_project::{FieldSolveSpec, FieldsSpec, Project};
 
 type R<T> = Result<T, String>;
@@ -627,9 +626,13 @@ pub fn is_branched_bs(b: &Value) -> bool {
 fn elem_or_raw(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
     // 面の上書き・操作は要素の edits・ops に（ブロックの中身と分けて持つ）
     let mut b = b.clone();
-    let (es, os) = match b.as_object_mut() {
-        Some(o) => (o.remove("surface_edits"), o.remove("surface_ops")),
-        None => (None, None),
+    let (es, os, stop) = match b.as_object_mut() {
+        Some(o) => (
+            o.remove("surface_edits"),
+            o.remove("surface_ops"),
+            o.remove("stop"),
+        ),
+        None => (None, None, None),
     };
     let mut p = elem_or_raw_inner(&b, groups)?;
     for e in es.as_ref().and_then(Value::as_array).into_iter().flatten() {
@@ -644,6 +647,7 @@ fn elem_or_raw(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
     if let Some(x) = os {
         p.ops = serde_json::from_value(x).map_err(|e| e.to_string())?;
     }
+    p.stop = stop.and_then(|x| x.as_u64()).map(|i| i as usize);
     Ok(p)
 }
 
@@ -1065,25 +1069,10 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                         let k = x.as_u64().filter(|&k| k >= 1).ok_or("state config")?;
                         q.zmx_mut().state_config.insert(n.clone(), k as usize);
                     }
-                    "surface_ops" => {
-                        // 状態の絞りの面: 基本の操作から set_stop を除いたものに、set_stop が 1 つ足されたもの
-                        let ops: Vec<SurfaceOp> =
-                            serde_json::from_value(x.clone()).map_err(|e| e.to_string())?;
-                        let rest: Vec<&SurfaceOp> =
-                            ops.iter().filter(|o| o.stop_index().is_none()).collect();
-                        let base: Vec<&SurfaceOp> =
-                            q.ops.iter().filter(|o| o.stop_index().is_none()).collect();
-                        if rest != base {
-                            return Err(format!("state {n} {id} surface_ops"));
-                        }
-                        let stops: Vec<usize> =
-                            ops.iter().filter_map(SurfaceOp::stop_index).collect();
-                        match stops[..] {
-                            [] => {}
-                            [i] => {
-                                q.state_stop.insert(n.clone(), i);
-                            }
-                            _ => return Err(format!("state {n} {id} two stops")),
+                    // 状態の絞りの面（null は基本の絞りをやめる。移す先の要素が持つ）
+                    "stop" => {
+                        if let Some(i) = x.as_u64() {
+                            q.state_stop.insert(n.clone(), i as usize);
                         }
                     }
                     "surface_edits" => {

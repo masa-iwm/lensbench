@@ -485,6 +485,7 @@ impl Pick {
         }
         self.state_edits.retain(|_, v| !v.is_empty());
         self.shift_face_picks(map);
+        self.stop = self.stop.and_then(map);
         self.state_stop.retain(|_, i| match map(*i) {
             Some(j) => {
                 *i = j;
@@ -611,7 +612,6 @@ impl Pick {
 /// 操作の面を f で書き換える。f が false を返した面があれば false（その操作は外す）
 fn map_refs(o: &mut SurfaceOp, f: &dyn Fn(&mut BlockRef) -> bool) -> bool {
     match o {
-        SurfaceOp::SetStop(s) => f(&mut s.surface),
         SurfaceOp::AddMacroSolve(s) => f(&mut s.surface),
         SurfaceOp::AddSolve(s) => f(&mut s.surface) && s.other.as_mut().is_none_or(f),
         SurfaceOp::AddPickup(s) => f(&mut s.dst) && f(&mut s.src),

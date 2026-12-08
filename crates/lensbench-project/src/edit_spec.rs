@@ -476,15 +476,13 @@ impl EditOp {
     }
 }
 
-/// ブロックの `surface_ops` の操作（[`crate::FaceMods`]）: serve の `edit` の `set_stop`・`add_solve`・`add_pickup`・`remove_solve`・
+/// ブロックの `surface_ops` の操作（[`crate::FaceMods`]）: serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・
 /// `remove_pickup` と同じ形で、面（`surface`・`dst`・`src`・`other`）はブロックの面 `{"block": id, "surface": i}` でも指せる
 /// （当てる面 `surface`・`dst` の番号はそのブロックの面）。
 /// `remove_*` はブロックの元（.zmx など）にあるソルブ・ピックアップを外す（無ければ当てずに注意）
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum SurfaceOp {
-    /// 面を絞りにする
-    SetStop(StopOp<BlockRef>),
     /// ソルブを置く
     AddSolve(SolveOp<BlockRef>),
     /// 円錐係数・半直径・機械半径・面タイプのパラメータのマクロのソルブを置く
@@ -510,7 +508,6 @@ impl SurfaceOp {
         mut f: impl FnMut(BlockRef) -> Result<Option<Ref>, E>,
     ) -> Result<Option<EditOp>, E> {
         Ok(match self.clone() {
-            SurfaceOp::SetStop(o) => o.map(f)?.map(EditOp::SetStop),
             SurfaceOp::AddSolve(o) => o.map(f)?.map(EditOp::AddSolve),
             SurfaceOp::AddMacroSolve(o) => o.map(f)?.map(EditOp::AddMacroSolve),
             SurfaceOp::AddPickup(o) => o.map(f)?.map(EditOp::AddPickup),
@@ -529,7 +526,6 @@ impl SurfaceOp {
     /// 操作を当てる面（`surface`・`dst`。`src`・`other` は含めない）
     pub fn target_mut(&mut self) -> &mut BlockRef {
         match self {
-            SurfaceOp::SetStop(x) => &mut x.surface,
             SurfaceOp::AddSolve(x) => &mut x.surface,
             SurfaceOp::AddMacroSolve(x) => &mut x.surface,
             SurfaceOp::AddPickup(x) => &mut x.dst,
@@ -539,20 +535,9 @@ impl SurfaceOp {
         }
     }
 
-    /// 番号で書いた面の `set_stop` の面の番号
-    pub fn stop_index(&self) -> Option<usize> {
-        match self {
-            SurfaceOp::SetStop(StopOp {
-                surface: BlockRef::Sys(Ref::Index(i)),
-            }) => Some(*i),
-            _ => None,
-        }
-    }
-
     /// 操作の名前（`op`）
     pub fn name(&self) -> &'static str {
         match self {
-            SurfaceOp::SetStop(_) => "set_stop",
             SurfaceOp::AddSolve(_) => "add_solve",
             SurfaceOp::AddMacroSolve(_) => "add_macro_solve",
             SurfaceOp::AddPickup(_) => "add_pickup",

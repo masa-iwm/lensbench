@@ -52,7 +52,7 @@
     "vendor": "LB",
     "part": "BCX-50"
    },
-   "stop": true
+   "stop": 0
   },
   {
    "type": "air",

@@ -556,7 +556,7 @@ mod tests {
         assert_eq!(p["glass_catalogs"], json!(["OHARA", "SCHOTT"]));
         let bl = p["blocks"].as_array().unwrap();
         assert_eq!(bl[0]["type"], "lens");
-        assert_eq!(bl[2]["stop"], true);
+        assert_eq!(bl[2]["stop"], 0);
         lensbench_core::vfs::write(&f, p.to_string()).unwrap();
         let load = json!({ "file": f.display().to_string(), "glass_dirs": [glass] });
         let v = lensbench_engine::Session::new()

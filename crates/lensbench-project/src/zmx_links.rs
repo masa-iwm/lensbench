@@ -1,10 +1,34 @@
 //! zmx ブロックの展開で、取り込んだ .zmx の ZPL マクロとマクロのソルブを展開した系へ持ち越す
 
-use crate::blocks::ZmxLinks;
+use lensbench_core::material::Material;
+use lensbench_core::pickup::Pickup;
+use lensbench_core::solves::Solve;
 use lensbench_core::solves::SolveKind;
 use lensbench_core::surface::Surface;
 use lensbench_core::System;
 use std::collections::HashMap;
+
+/// zmx ブロックで取り込んだ .zmx のピックアップと厚さのソルブ（面番号は取り込んだ .zmx の番号）
+pub(crate) struct ZmxLinks {
+    pub(crate) path: String,
+    /// 取り込んだ向き（1 か、鏡の後で −1。曲率・厚さの符号を返した）
+    pub(crate) sign: f64,
+    pub(crate) pickups: Vec<Pickup>,
+    pub(crate) solves: Vec<Solve>,
+    /// 取り込んだ .zmx の像面の番号
+    pub(crate) image: usize,
+    /// 取り込んだ .zmx の物体面のコメント（面 1 から系の面 1 に取り込んだとき、系の物体面のコメントにする）
+    pub(crate) obj_comment: String,
+    /// 取り込んだ .zmx の物体空間の媒質（面 1 から系の面 1 に取り込んだとき、系の物体空間の媒質と違えば注意を出す）
+    pub(crate) obj_mat: Material,
+    /// 取り込んだ .zmx のマクロのソルブの注意（展開した系の注意にする）
+    pub(crate) macro_notes: Vec<String>,
+    /// 取り込んだ .zmx の ZPL マクロと、パラメータ・円錐係数・半直径のマクロのソルブ（ソルブの番号は macros の番号）
+    pub(crate) macros: Vec<lensbench_core::zpl_solve::Macro>,
+    pub(crate) macro_parms: Vec<lensbench_core::zpl_solve::MacroParm>,
+    /// ブロックの面（座標ブレークを除いて 0 から）ごとの、取り込んだ .zmx の面番号（ブロックの `stop: i` を引く）
+    pub(crate) faces: Vec<usize>,
+}
 
 /// ZPL マクロを取り込みごとに系のマクロの後ろに足し、パラメータ・円錐係数・半直径のマクロのソルブを、取り込んだ面に
 /// 移して足す（at は（取り込み, 元の面）→ 展開した系の面）。取り込みごとのマクロの番号のずれを返す

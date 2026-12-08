@@ -267,7 +267,7 @@ fn zmx_groups_move_and_tilt_lenses() {
     let a = a0();
     let zb = |groups: &str| {
         project(&format!(
-            r#"[{{"type": "zmx", "path": "A0/system.zmx", "groups": [{groups}]}}]"#
+            r#"[{{"type": "zmx", "path": "A0/system.zmx", "stop": 4, "groups": [{groups}]}}]"#
         ))
     };
     // 玉 2（面 3〜4）を 1.25 動かす = 面 2 の厚さに足し、面 4 の厚さから引く
@@ -371,7 +371,7 @@ fn a_state_can_pick_a_zmx_configuration() {
     );
     std::fs::write(dir.join("mc.zmx"), format!("{txt}{mce}")).unwrap();
     let p = Project::from_json(&format!(
-        r#"{{ {HEAD} "blocks": [{{"type": "zmx", "id": "z", "path": "mc.zmx"}}],
+        r#"{{ {HEAD} "blocks": [{{"type": "zmx", "id": "z", "path": "mc.zmx", "stop": 4}}],
              "states": [{{"name": "c2", "set": {{"z": {{"config": 2}}}}}}] }}"#
     ))
     .unwrap();

@@ -28,8 +28,11 @@ pub fn run(a: ProjectArgs) -> Result<(), AppError> {
         let txt = lensbench_core::vfs::read_to_string(f).map_err(AppError::io_at(f))?;
         let mut v: serde_json::Value =
             serde_json::from_str(&txt).map_err(|e| format!("{}: {e}", f.display()))?;
-        let done = lensbench_project::upgrade::upgrade(&mut v)
+        let (done, notes) = lensbench_project::upgrade::upgrade_at(&mut v, f.parent())
             .map_err(|e| format!("{}: {e}", f.display()))?;
+        for n in notes {
+            eprintln!("{}: {n}", f.display());
+        }
         if done {
             let mut out = write_like(&v, &txt);
             out.push('\n');
