@@ -49,14 +49,14 @@ fn keeps_ids_and_lead_stop() {
     assert_eq!(ids, ["L1", "L2", "STO1", "L3"]);
     assert_eq!(c.picks[1].air_id, "d");
     assert_eq!(c.groups[0].state_shift["near"], -0.4);
-    assert!(c.picks[3].off_air);
+    assert!(c.picks[3].off_air());
     let v: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("P8_catalog_two.json")).unwrap())
             .unwrap();
     let c = Combo::from_project(&v, &dir).unwrap();
     assert!(c.lead_stop());
     assert_eq!((c.epd, c.stop_gap), (8.0, 5.0));
-    assert!(c.picks[1].reversed);
+    assert!(c.picks[1].reversed());
 }
 
 #[test]
@@ -805,7 +805,7 @@ fn the_aperture_element_holds_its_block() {
         ..ApData::DEFAULT
     };
     a.set_ap(ap, 1.0, [0.5, -0.25]);
-    a.on = false;
+    a.set_on(false);
     c.picks.insert(0, a);
     let v = c.project();
     let b = v["blocks"]
@@ -821,10 +821,9 @@ fn the_aperture_element_holds_its_block() {
     let back = Combo::from_project(&v, Path::new("/")).unwrap();
     let p = &back.picks[0];
     assert_eq!(p.kind, ElemKind::Aperture);
-    assert!(!p.on);
+    assert!(!p.on());
     assert_eq!(p.ap().shape, ApShape::Rect);
     assert_eq!(p.ap_dec(), [0.5, -0.25]);
-    assert!(p.extra.get("on").is_none(), "{}", p.extra);
     assert_eq!(back.project(), v);
 }
 
@@ -900,7 +899,7 @@ fn a_lens_and_a_plate_keep_their_blocks() {
     let kinds: Vec<ElemKind> = c.picks.iter().map(|p| p.kind).collect();
     assert_eq!(kinds, [ElemKind::Lens, ElemKind::Plate, ElemKind::Mirror]);
     let l = &mut c.picks[0];
-    assert!(l.reversed && !l.on && l.off_air && l.decenter == [0.1, 0.0]);
+    assert!(l.reversed() && !l.on() && l.off_air() && l.decenter() == [0.1, 0.0]);
     assert!(!l.lens_simple());
     l.set_custom(&CustomLens {
         r1: 45.0,
@@ -922,7 +921,7 @@ fn a_lens_and_a_plate_keep_their_blocks() {
     );
     let out = c.project();
     let d = Combo::from_project(&out, Path::new("/")).unwrap();
-    assert!(!d.picks[2].on && d.picks[0].off_air);
+    assert!(!d.picks[2].on() && d.picks[0].off_air());
 }
 
 /// BS の口の最初の空気の id・媒質は口の値で、書き戻すと残る

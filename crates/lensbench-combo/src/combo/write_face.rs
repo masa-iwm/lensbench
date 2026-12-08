@@ -301,7 +301,7 @@ impl Pick {
         if rel >= n {
             return false;
         }
-        let (face, sign) = if self.reversed {
+        let (face, sign) = if self.reversed() {
             (n - 1 - rel, -1.0)
         } else {
             (rel, 1.0)
@@ -309,7 +309,7 @@ impl Pick {
         let ok = match key {
             // 面の後の値: 反転した玉では、系の面 rel の後は表の面 face の前（face−1 の後）
             "t" | "material" => {
-                let after = if self.reversed {
+                let after = if self.reversed() {
                     face.checked_sub(1)
                 } else {
                     Some(face)
@@ -343,7 +343,7 @@ impl Pick {
                 if pos > n {
                     return Err(tr("Surface outside the combination elements").into());
                 }
-                let at = if self.reversed { n - pos } else { pos };
+                let at = if self.reversed() { n - pos } else { pos };
                 // 足した面は厚さ 0。玉の中は前の面の後のガラスの平面。両端は端の面の形を写し、端の面は同じガラスの
                 // 間の面（屈折しない）になる（玉のブロックは面の間にガラスが要るので空気は挟めない）
                 let mut new = SurfRow {
@@ -398,7 +398,7 @@ impl Pick {
                 if rel >= n {
                     return Err(tr("Surface outside the combination elements").into());
                 }
-                let at = if self.reversed { n - 1 - rel } else { rel };
+                let at = if self.reversed() { n - 1 - rel } else { rel };
                 rows.remove(at);
                 // 最後の面の後は空気（要素の後の空気）
                 if let Some(last) = rows.last_mut() {

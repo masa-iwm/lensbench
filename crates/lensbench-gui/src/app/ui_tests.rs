@@ -933,12 +933,18 @@ fn recorded_operations_replay_to_the_same_combination() {
     edit(app, &|c| c.picks[0].air += 1.5);
     edit(app, &|c| c.picks[1].air += 0.25);
     app.update(Msg::Undo(true, 1));
-    edit(app, &|c| c.picks[0].decenter[0] += 1.0);
+    edit(app, &|c| {
+        let d = c.picks[0].decenter();
+        c.picks[0].set_decenter([d[0] + 1.0, d[1]]);
+    });
     app.update(Msg::CycleConfig(false));
     // 返事を待って当たる変更（像面を焦点へ・差し替えの挿入など）は操作の外で組合せを変える: 次の操作の前に
     // 変わった所として残り、その後の書き換えより先に当たる
     app.c.d.doc.combo.picks[1].air += 3.0;
-    edit(app, &|c| c.picks[1].decenter[1] += 0.5);
+    edit(app, &|c| {
+        let d = c.picks[1].decenter();
+        c.picks[1].set_decenter([d[0], d[1] + 0.5]);
+    });
     // 文書を変えない操作は残らない
     app.update(Msg::Theme(Mode::Light));
     app.c.d.doc.combo.picks[0].air += 0.125;

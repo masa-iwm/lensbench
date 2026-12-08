@@ -120,7 +120,7 @@ impl Pick {
     /// 状態 st での ON/OFF
     pub fn on_in(&self, st: Option<&str>) -> bool {
         st.and_then(|n| self.state_on.get(n).copied())
-            .unwrap_or(self.on)
+            .unwrap_or(self.on())
     }
 
     /// 状態 st での後の空気

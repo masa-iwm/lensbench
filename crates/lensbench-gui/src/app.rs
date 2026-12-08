@@ -2271,11 +2271,14 @@ fn docs_urls() {
 fn sample_combos() -> Vec<(&'static str, Combo)> {
     use crate::sysset::{ApertureKind, FieldKind, FieldPt};
     use combo::{ElemKind, Pick};
-    let cat = |part: &str, air: f64, reversed: bool| Pick {
-        air,
-        reversed,
-        locked: true,
-        ..Pick::new_catalog("LB", part)
+    let cat = |part: &str, air: f64, reversed: bool| {
+        let mut p = Pick {
+            air,
+            locked: true,
+            ..Pick::new_catalog("LB", part)
+        };
+        p.set_reversed(reversed);
+        p
     };
     let mut c1 = Combo {
         name: "C1 二枚のカタログレンズ".into(),

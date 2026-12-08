@@ -523,8 +523,8 @@ mod tests {
             [ElemKind::Surfaces, ElemKind::Lens, ElemKind::Mirror]
         );
         assert!(mirror(&c).mirror().back);
-        assert_eq!(c.picks[1].tilt, [1.5, -0.7, 3.0]);
-        assert_eq!(c.picks[1].decenter, [0.2, -0.1]);
+        assert_eq!(c.picks[1].tilt(), [1.5, -0.7, 3.0]);
+        assert_eq!(c.picks[1].decenter(), [0.2, -0.1]);
     }
 
     /// 公差: 往路を戻る鏡にまとめた系では玉は往復で 1 つで、玉の公差の組が往きと戻りに同じ誤差を入れる（曲率・厚さ・

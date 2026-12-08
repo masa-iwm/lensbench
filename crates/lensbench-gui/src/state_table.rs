@@ -614,7 +614,7 @@ impl Item {
                         Some(n) => {
                             p.state_on.insert(n, b);
                         }
-                        None => p.on = b,
+                        None => p.set_on(b),
                     }
                 }
             }

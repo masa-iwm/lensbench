@@ -58,7 +58,7 @@ fn custom_lens_takes_values() {
 #[test]
 fn reversed_lens_maps_faces() {
     let mut p = lens();
-    p.reversed = true;
+    p.set_reversed(true);
     p.write_face(0, "r", json!(40.0));
     assert_eq!(p.custom().r2, -40.0);
     p.write_face(0, "t", json!(6.0));
@@ -118,9 +118,9 @@ fn same_system_as_override() {
         },
     ]);
     let mut l3r = l3.clone();
-    l3r.reversed = true;
+    l3r.set_reversed(true);
     let mut lr = lens();
-    lr.reversed = true;
+    lr.set_reversed(true);
     let mut plate = Pick::new(ElemKind::Plate);
     plate.set_custom(&CustomLens {
         glass: "N-BK7".into(),
@@ -273,9 +273,9 @@ fn insert_and_delete_faces() {
         },
     ]);
     let mut l3r = l3.clone();
-    l3r.reversed = true;
+    l3r.set_reversed(true);
     let mut lr = lens();
-    lr.reversed = true;
+    lr.set_reversed(true);
     for base in [lens(), lr, l3, l3r] {
         let s0 = sys(&base);
         let c0 = lensbench_core::report::cardinal(&s0, 0);

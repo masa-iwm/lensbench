@@ -612,17 +612,6 @@ fn items(bs: &[Value], groups: &mut Vec<GroupDef>, group: &[String]) -> R<Vec<It
     Ok(out)
 }
 
-/// 置き方（ON/OFF・偏心・傾き）
-fn place(b: &Value, p: &mut Pick) {
-    p.on = b["on"].as_bool().unwrap_or(true);
-    p.off_air = b["off"] == "air";
-    // 開口・遮蔽の偏心は開口の dx・dy（ブロックの置き方は書かない）
-    if p.kind != ElemKind::Aperture {
-        p.decenter = arr(&b["decenter"]);
-        p.tilt = arr(&b["tilt"]);
-    }
-}
-
 fn semi(v: &Value) -> (f64, bool) {
     (f(v, 0.0), v == "auto")
 }
@@ -715,7 +704,6 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
         Some("user") => Pick::held(ElemKind::Catalog, b),
         Some("mirror") => {
             let mut p = Pick::held(ElemKind::Mirror, b);
-            p.on = b["on"].as_bool().unwrap_or(true);
             p.id = s(&b["id"]);
             return Ok(p);
         }
@@ -736,7 +724,6 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
         }
         Some("zmx") => {
             let mut p = Pick::held(ElemKind::ZmxRange, b);
-            p.stop_front = b["stop"].as_bool().unwrap_or(true);
             for g in b["groups"].as_array().into_iter().flatten() {
                 // 基本の移動・置き方は組合せの欄に無い（比べると違うので組合せにしない）
                 let (id, name) = (s(&g["id"]), s(&g["name"]));
@@ -775,14 +762,6 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
         }
         t => return Err(format!("block {t:?}")),
     };
-    if matches!(
-        p.kind,
-        ElemKind::Catalog | ElemKind::Zmx | ElemKind::Lens | ElemKind::Plate
-    ) {
-        p.reversed = b["reversed"] == true;
-        p.stop_front = b["stop"] == true;
-    }
-    place(b, &mut p);
     p.id = s(&b["id"]);
     Ok(p)
 }
@@ -1127,7 +1106,7 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                         }
                     }
                     "decenter" | "tilt" => {
-                        let (dc, tl) = (q.decenter, q.tilt);
+                        let (dc, tl) = (q.decenter(), q.tilt());
                         let e =
                             q.state_place
                                 .entry(n.clone())

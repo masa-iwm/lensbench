@@ -142,7 +142,10 @@ fn face_rows() {
     assert!(c.picks[0].state_edit("Config 2", 0, "t").is_none());
     assert!(!items(&c, false, &view.pinned).contains(&it));
     // 面の並びが変わると状態の上書きも外れる
-    c.picks[0].reversed = !c.picks[0].reversed;
+    {
+        let v = !c.picks[0].reversed();
+        c.picks[0].set_reversed(v);
+    }
     assert!(c.picks[0].drop_stale_edits() > 0);
     assert!(c.picks[0].state_edits.is_empty());
 }

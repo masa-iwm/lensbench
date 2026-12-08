@@ -45,7 +45,10 @@ impl Combo {
             return Err(tr("This surface has a stop, solve or pickup; remove them first").into());
         }
         // OFF にできる面の並びは、外すと状態ごとの並びが変わるので外さない
-        if !p.on || !p.state_on.is_empty() || !p.state_edits.is_empty() || !p.state_stop.is_empty()
+        if !p.on()
+            || !p.state_on.is_empty()
+            || !p.state_edits.is_empty()
+            || !p.state_stop.is_empty()
         {
             return Err(tr(
                 "This surface list is turned off in some states, so it cannot be removed",
@@ -134,7 +137,7 @@ impl Combo {
     /// 面の並びになる。最後の面の後は要素の後の空気なので、ここでは扱わない
     pub fn glass_out_of_lens(&mut self, k: usize, rel: usize) -> Result<(), String> {
         let p = self.el(k).ok_or_else(outside)?;
-        if p.reversed {
+        if p.reversed() {
             return Err(tr("Unreverse the lens first to change its glass to air").into());
         }
         let mut rows = p.lens_rows();
@@ -166,15 +169,15 @@ impl Combo {
         let ids = self.ids();
         let id = ids.get(k).cloned().unwrap_or_default();
         let p = self.el(k).ok_or_else(outside)?.clone();
-        let moved = p.decenter != [0.0; 2]
-            || p.tilt != [0.0; 3]
+        let moved = p.decenter() != [0.0; 2]
+            || p.tilt() != [0.0; 3]
             || !p.state_on.is_empty()
             || !p.state_air.is_empty()
             || !p.state_place.is_empty()
             || !p.state_edits.is_empty()
             || !p.state_stop.is_empty()
             || !p.group.is_empty()
-            || !p.on
+            || !p.on()
             || p.mirror().back;
         if p.locked {
             return Err(tr("A locked element cannot be changed").into());
@@ -229,8 +232,7 @@ impl Combo {
                 // 中身は分けた行（玉のブロック・面の並びは下で行から作り直す）
                 q.extra = Pick::new(part.0).extra;
                 q.data = Pick::new(part.0).data;
-                // 行は光の進む順なので、反転は持たない（面の並びは反転を無視するが、古い保存では残っていることがある）
-                q.reversed = false;
+                // 行は光の進む順なので、反転は持たない（中身を作り直したので反転も消えている）
                 let mut rs = rows[part.1.clone()].to_vec();
                 // 最後の面の後の間隔は要素の後の空気
                 q.air = rs.last().map_or(0.0, |r| r.t);

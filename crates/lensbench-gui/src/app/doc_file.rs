@@ -182,7 +182,8 @@ mod tests {
         // OFF の開口（詰める・空気で残す）
         for off_air in [false, true] {
             let mut p = Pick::new(ElemKind::Aperture);
-            (p.on, p.off_air) = (false, off_air);
+            p.set_on(false);
+            p.set_off_air(off_air);
             p.set_ap(p.ap(), p.ap_semi(), [0.3, 0.0]);
             picks.push(p);
         }

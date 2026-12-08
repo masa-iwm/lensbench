@@ -85,10 +85,8 @@ fn arrow_keys_follow_axis() {
 
 #[test]
 fn old_pick_is_read() {
-    let p: Pick =
-        serde_json::from_str(r#"{"vendor":"LB","part":"X","reversed":true,"air":3.0}"#).unwrap();
+    let p: Pick = serde_json::from_str(r#"{"vendor":"LB","part":"X","air":3.0}"#).unwrap();
     assert_eq!(p.kind, ElemKind::Catalog);
-    assert!(p.reversed);
     assert_eq!(p.air, 3.0);
 }
 
@@ -192,7 +190,7 @@ fn stale_surface_edits_are_dropped() {
     b.set_edit(0, "semi", json!(8.0));
     c.picks.push(b);
     assert_eq!(c.drop_stale_edits(), 0);
-    c.picks[1].reversed = true;
+    c.picks[1].set_reversed(true);
     assert_eq!(c.drop_stale_edits(), 1);
     // 消す操作の後の数
     assert_eq!(c.census(), [2, 0, 0]);
@@ -248,8 +246,8 @@ fn on_off_back_and_states() {
         ],
         ..Default::default()
     };
-    c.picks[1].on = false;
-    c.picks[1].off_air = true;
+    c.picks[1].set_on(false);
+    c.picks[1].set_off_air(true);
     c.picks[2].set_mirror(MirrorData {
         back: true,
         ..Default::default()
@@ -322,7 +320,7 @@ fn state_place_settings_and_path() {
     let mut pl = c.picks[1].place_in(st);
     pl.tilt[1] = 2.0;
     c.picks[1].set_place(st, pl);
-    assert_eq!(c.picks[0].decenter, [0.0; 2]);
+    assert_eq!(c.picks[0].decenter(), [0.0; 2]);
     let mut s = c.snap();
     s.object_distance = Some(200.0);
     s.waves = vec![WavePt::um(0.55)];
@@ -536,9 +534,9 @@ fn xz_plane_moves_x() {
         ..Default::default()
     };
     v.nudge(&mut p, None, 0.5, 2.0);
-    assert_eq!((p.decenter, p.tilt), ([0.5, 0.0], [0.0, -2.0, 0.0]));
+    assert_eq!((p.decenter(), p.tilt()), ([0.5, 0.0], [0.0, -2.0, 0.0]));
     View::default().nudge(&mut p, None, 0.5, 2.0);
-    assert_eq!((p.decenter, p.tilt), ([0.5, 0.5], [2.0, -2.0, 0.0]));
+    assert_eq!((p.decenter(), p.tilt()), ([0.5, 0.5], [2.0, -2.0, 0.0]));
 }
 /// 要素の面の範囲はブロックの id で引く（名前の無い BS が続いても、群の中でも）。OFF の要素（空の id）は None、
 /// 往路で 2 度通るブロックは前の要素より後の通り
@@ -907,7 +905,7 @@ fn image_space_glass_zmx_fills_the_last_gap() {
     let _ = ctx.run_ui(input, |root| {
         egui::CentralPanel::default().show(root, |ui| keys(ui, &mut c, &mut view));
     });
-    assert!(!c.picks[0].reversed);
+    assert!(!c.picks[0].reversed());
 }
 
 /// ソルブ・ピックアップで決まる寸法は変えない（欄・キー・ドラッグとも gap_mut を通る）。前の間隔が決まる要素は

@@ -710,7 +710,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
             0.0
         };
         let (reversed, z) = negative_preview_focus(r.efl, t, r.curv);
-        p.reversed = reversed != p.reversed;
+        p.set_reversed(reversed != p.reversed());
         p.air = f;
         let stop_gap = 2.0;
         let c = Combo {
@@ -1537,11 +1537,17 @@ impl Browser {
                                     | crate::combo::ElemKind::Zmx
                             ) && !p.is_user_item()
                             {
-                                ui.add_enabled(
-                                    !p.locked,
-                                    egui::Checkbox::new(&mut p.reversed, tr("Reverse")),
-                                )
-                                .on_hover_text(tr("Place the lens reversed"));
+                                let mut rev = p.reversed();
+                                if ui
+                                    .add_enabled(
+                                        !p.locked,
+                                        egui::Checkbox::new(&mut rev, tr("Reverse")),
+                                    )
+                                    .on_hover_text(tr("Place the lens reversed"))
+                                    .changed()
+                                {
+                                    p.set_reversed(rev);
+                                }
                             } else {
                                 ui.label("");
                             }
@@ -2335,7 +2341,7 @@ mod tests {
                 ..Pick::new_catalog("LB", "PCX-100")
             });
         }
-        c.picks[1].reversed = true;
+        c.picks[1].set_reversed(true);
         let p = c.project();
         let b = p["blocks"].as_array().unwrap();
         assert_eq!(b.len(), 6);

@@ -325,13 +325,8 @@ pub struct Pick {
     pub kind: ElemKind,
     pub vendor: String,
     pub part: String,
-    pub reversed: bool,
     /// この要素の後の空気 [mm]（最後の要素では像面まで）
     pub air: f64,
-    /// 偏心 x・y [mm]
-    pub decenter: [f64; 2],
-    /// 傾き x・y・z [deg]（鏡は x・y）
-    pub tilt: [f64; 3],
     /// ロック: 中身（種類ごとの欄・面・反転）を変えない。位置・後の空気は変えられる
     pub locked: bool,
     /// ロックしたとき、位置（図のドラッグ・キー・偏心・傾き）と後の空気も変えない
@@ -343,15 +338,9 @@ pub struct Pick {
     /// 種類だけが持つ欄（自作の玉・平板、鏡、BS、開口、.zmx。[`KindData`]、読み書きは [`Pick::custom`] など）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<Box<KindData>>,
-    /// 玉の前面を絞りにする（カタログの玉・自作の玉・平板・.zmx の玉）
-    pub stop_front: bool,
     /// 面の絞り・ソルブ・ピックアップ（ブロックの surface_ops になる）。この要素の面（surface・dst）は要素の面の
     /// 番号（座標ブレークを除く、`BlockRef::Sys(Ref::Index(i))`）、ほかの要素の面（src・other）は {"block": id, "surface": i}
     pub ops: Vec<SurfaceOp>,
-    /// ON/OFF（OFF の要素は系に入らない）。状態ごとの値は state_on
-    pub on: bool,
-    /// OFF のとき同じ長さの空気で残す（既定は詰める）
-    pub off_air: bool,
     /// 状態ごとの ON/OFF（状態の名前 → 値。無ければ on）
     pub state_on: BTreeMap<String, bool>,
     /// 状態ごとの後の空気 [mm]（無ければ air）
@@ -408,10 +397,7 @@ impl Default for Pick {
             kind: ElemKind::Catalog,
             vendor: String::new(),
             part: String::new(),
-            reversed: false,
             air: 5.0,
-            decenter: [0.0; 2],
-            tilt: [0.0; 3],
             locked: false,
             lock_place: false,
             // 既定の種類（カタログの玉）の空のブロック
@@ -420,10 +406,7 @@ impl Default for Pick {
             data: None,
             branched: false,
             ports: Default::default(),
-            stop_front: false,
             ops: Vec::new(),
-            on: true,
-            off_air: false,
             state_on: BTreeMap::new(),
             state_air: BTreeMap::new(),
             state_place: BTreeMap::new(),
@@ -459,7 +442,7 @@ impl Pick {
             self.zmx_lens_no(),
             self.zmx_config(),
             self.range(),
-            self.reversed,
+            self.reversed(),
             self.bs().form,
             kinds
         )
@@ -484,8 +467,8 @@ impl Pick {
         match self.kind {
             ElemKind::Stop => true,
             ElemKind::Raw => self.raw_is_stop(),
-            ElemKind::ZmxRange => self.stop_front && self.range_has_stop(),
-            _ => self.stop_front && self.can_stop_front(),
+            ElemKind::ZmxRange => self.stop_front() && self.range_has_stop(),
+            _ => self.stop_front() && self.can_stop_front(),
         }
     }
 
@@ -525,8 +508,7 @@ impl Pick {
             }
             ElemKind::ZmxRange => {
                 p.extra = json!({ "type": "zmx", "path": "" });
-                // .zmx の絞りをそのまま使う（範囲に絞りが無ければ外す）
-                p.stop_front = true;
+                // .zmx の絞りをそのまま使う（範囲に絞りが無ければ外す。ブロックの stop の既定）
                 p.air = 20.0;
                 p.zmx_mut();
             }
@@ -588,15 +570,6 @@ impl Pick {
         }
     }
 
-    fn place(&self, b: &mut Value) {
-        if self.decenter != [0.0; 2] {
-            b["decenter"] = json!(self.decenter);
-        }
-        if self.tilt != [0.0; 3] {
-            b["tilt"] = json!(self.tilt);
-        }
-    }
-
     pub fn radius(r: f64) -> Value {
         if r == 0.0 {
             Value::Null
@@ -607,15 +580,15 @@ impl Pick {
 
     /// ブロック（id 付き）
     pub fn block(&self, id: &str) -> Value {
-        let mut b = match self.kind {
+        match self.kind {
             // 名前の無い空気（空気が続く 2 つ目）は、名前を付けずに書く
             ElemKind::Raw if self.id.is_empty() && self.extra["type"] == "air" => {
                 let mut b = self.raw_block(id);
                 b.as_object_mut().map(|o| o.remove("id"));
-                return b;
+                b
             }
-            ElemKind::Raw => return self.raw_block(id),
-            // ブロックを持つ種類（ON/OFF などの要素の値は後で足す。raw::holds_block）
+            ElemKind::Raw => self.raw_block(id),
+            // ブロックを持つ種類（raw::holds_block）
             ElemKind::Stop
             | ElemKind::Aperture
             | ElemKind::Mirror
@@ -637,39 +610,7 @@ impl Pick {
                 }
                 b
             }
-        };
-        // 玉の反転・前面の絞り（ユーザーカタログの項目は群として入るので無い）
-        let lens = matches!(
-            self.kind,
-            ElemKind::Catalog | ElemKind::Zmx | ElemKind::Lens | ElemKind::Plate
-        );
-        if lens && !self.is_user_item() {
-            if self.reversed {
-                b["reversed"] = json!(true);
-            }
-            if self.stop_front {
-                b["stop"] = json!(true);
-            }
         }
-        // 置き方（鏡は傾きを本体に、絞り・開口は置き方を持たない）
-        if lens
-            || matches!(
-                self.kind,
-                ElemKind::Splitter | ElemKind::Surfaces | ElemKind::ZmxRange
-            )
-        {
-            self.place(&mut b);
-        }
-        // ON/OFF
-        if self.kind.has_on() {
-            if !self.on {
-                b["on"] = json!(false);
-            }
-            if self.off_air && self.kind.has_off_mode() {
-                b["off"] = json!("air");
-            }
-        }
-        b
     }
 
     /// 状態ごとに偏心・傾きを変えられる要素か（置き方を持つ要素と鏡）
@@ -694,8 +635,8 @@ impl Pick {
             };
         }
         StatePlace {
-            decenter: self.decenter,
-            tilt: self.tilt,
+            decenter: self.decenter(),
+            tilt: self.tilt(),
         }
     }
 
@@ -709,8 +650,8 @@ impl Pick {
                 self.set_mirror_tilt([pl.tilt[0], pl.tilt[1]]);
             }
             _ => {
-                self.decenter = pl.decenter;
-                self.tilt = pl.tilt;
+                self.set_decenter(pl.decenter);
+                self.set_tilt(pl.tilt);
             }
         }
     }
@@ -954,7 +895,7 @@ impl Combo {
                 p.ops.retain(|o| !matches!(o, SurfaceOp::SetStop(_)));
                 // 玉の前面の絞りも面の絞りに置き換える
                 if at.is_some() {
-                    p.stop_front = false;
+                    p.set_stop_front(false);
                 }
             }
         }

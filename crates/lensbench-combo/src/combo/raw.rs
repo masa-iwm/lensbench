@@ -36,33 +36,29 @@ impl Pick {
         let mut extra = block.clone();
         if let Some(o) = extra.as_object_mut() {
             o.remove("id");
-            // ON/OFF・置き方・玉の反転と前面の絞りは要素の値（on・off_air・decenter・tilt・reversed・stop_front。
-            // 状態ごとの値と同じ所。読むのは combo_from の要素の終わり）
-            if kind.has_on() {
-                o.remove("on");
-                o.remove("off");
-            }
-            if super::place_fields(kind) {
-                o.remove("decenter");
-                o.remove("tilt");
-            }
-            if matches!(
-                kind,
-                ElemKind::Lens | ElemKind::Plate | ElemKind::Catalog | ElemKind::Zmx
-            ) {
-                o.remove("reversed");
-                o.remove("stop");
-            }
-            // .zmx の取り込みの絞り・群は要素の値（stop_front・zmx().zgroups）
+            // ON/OFF・置き方・玉の反転・前面の絞りはブロックのまま（[`Pick::on`]・[`Pick::decenter`] など）
+            // .zmx の取り込みの群は要素の値（zmx().zgroups）
             if kind == ElemKind::ZmxRange {
-                o.remove("stop");
                 o.remove("groups");
             }
         }
-        Pick {
+        let mut p = Pick {
             extra,
             ..Pick::new(kind)
+        };
+        // 既定の値（on: true・off: "collapse"・0 の置き方）は書かない形に揃える（型で読み直した文書は既定も書く）
+        let (on, off, d, t) = (p.on(), p.off_air(), p.decenter(), p.tilt());
+        if kind.has_on() {
+            if let Some(o) = p.extra.as_object_mut() {
+                o.remove("on");
+                o.remove("off");
+            }
         }
+        p.set_on(on);
+        p.set_off_air(off);
+        p.set_decenter(d);
+        p.set_tilt(t);
+        p
     }
 
     /// 持っているブロックの数の項目（無ければ 0）

@@ -71,7 +71,7 @@ pub fn place_at(
         p,
         [f.o[0], f.o[1], f.o[2], f.tilt[0], f.tilt[1], f.tilt[2]].map(r),
     );
-    p.decenter = [0.0; 2];
-    p.tilt = [0.0; 3];
+    p.set_decenter([0.0; 2]);
+    p.set_tilt([0.0; 3]);
     Ok(())
 }

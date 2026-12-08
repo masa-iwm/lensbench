@@ -118,10 +118,10 @@ fn reversed_flag_and_mechanics() {
             .collect::<Vec<_>>(),
     );
     c.picks[0].air = 30.0;
-    c.picks[0].reversed = true;
+    c.picks[0].set_reversed(true);
     let mut d = c.clone();
     c.glass_into_surfaces(0, 0, "N-BK7").unwrap();
-    assert!(!c.picks[0].reversed);
+    assert!(!c.picks[0].reversed());
     let r: Vec<f64> = rows(&c).iter().map(|x| x.0).collect();
     assert!(r.contains(&(1.0 / 40.0)), "{r:?}");
     let id = d.ids()[0].clone();

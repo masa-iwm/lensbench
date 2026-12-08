@@ -546,7 +546,7 @@ mod tests {
             glass: "S-FSL5".into(),
             ..b.custom()
         });
-        b.stop_front = true;
+        b.set_stop_front(true);
         b.air = 40.0;
         c.picks = vec![a, b];
         assert_eq!(c.stop_at(), StopAt::Pick(1));
@@ -568,7 +568,7 @@ mod tests {
         assert_eq!(st, 3, "{v}");
         // ユーザーカタログの項目（群）は前面を絞りにできない
         let mut u = Pick::new_user_item("x.json", "A");
-        u.stop_front = true;
+        u.set_stop_front(true);
         assert!(!u.is_stop() && u.block("U")["stop"].is_null());
         // .zmx の玉の構成番号
         let mut z = Pick::new_zmx_lens("a.zmx", 1);

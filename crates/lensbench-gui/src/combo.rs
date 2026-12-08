@@ -867,7 +867,10 @@ fn keys(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
                     .and_then(|k| combo.el_mut(k))
                     .filter(|p| p.can_reverse())
                 {
-                    p.reversed = !p.reversed;
+                    {
+                        let v = !p.reversed();
+                        p.set_reversed(v);
+                    }
                 }
             }
             Key::F if m.is_none() => {
@@ -1145,19 +1148,23 @@ pub(crate) fn onoff_ui(
                 Some(n) => {
                     p.state_on.insert(n.to_string(), on);
                 }
-                None => p.on = on,
+                None => p.set_on(on),
             }
         }
         if p.kind.has_off_mode() {
             egui::ComboBox::from_id_salt(("off_mode", k))
-                .selected_text(if p.off_air {
+                .selected_text(if p.off_air() {
                     tr("OFF leaves air")
                 } else {
                     tr("OFF collapses")
                 })
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut p.off_air, false, tr("OFF collapses"));
-                    ui.selectable_value(&mut p.off_air, true, tr("OFF leaves air"));
+                    let mut off = p.off_air();
+                    let a = ui.selectable_value(&mut off, false, tr("OFF collapses"));
+                    let b = ui.selectable_value(&mut off, true, tr("OFF leaves air"));
+                    if a.changed() || b.changed() {
+                        p.set_off_air(off);
+                    }
                 })
                 .response
                 .accessible_name(tr("When OFF"));
@@ -1466,17 +1473,24 @@ fn kind_fields(
     }
     if p.kind == ElemKind::ZmxRange {
         if p.range_has_stop() {
-            ui.checkbox(&mut p.stop_front, tr("Use the .zmx stop")).on_hover_text(tr(
+            let mut on = p.stop_front();
+            let r = ui.checkbox(&mut on, tr("Use the .zmx stop")).on_hover_text(tr(
                 "Make the stop of the imported surfaces the system stop. When off, the stop is the automatic stop or a stop element (one stop per system)",
             ));
+            if r.changed() {
+                p.set_stop_front(on);
+            }
         } else {
             ui.label(RichText::new(tr("The range has no .zmx stop surface")).color(weak));
         }
     } else if p.can_stop_front() {
-        ui.checkbox(&mut p.stop_front, tr("Front is stop"))
-            .on_hover_text(tr(
-                "Make the front surface of the lens the stop (only one stop per system)",
-            ));
+        let mut on = p.stop_front();
+        let r = ui.checkbox(&mut on, tr("Front is stop")).on_hover_text(tr(
+            "Make the front surface of the lens the stop (only one stop per system)",
+        ));
+        if r.changed() {
+            p.set_stop_front(on);
+        }
     }
 }
 

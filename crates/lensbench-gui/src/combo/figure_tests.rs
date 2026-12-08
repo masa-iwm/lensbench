@@ -460,16 +460,16 @@ fn figure_keys() {
     f.key(Key::ArrowRight, Modifiers::SHIFT);
     assert!(close(gap_get(&f.combo, 0), g0 + 1.09));
     f.key(Key::ArrowUp, none);
-    assert!((f.combo.picks[1].decenter[1] - 0.1).abs() < 1e-9);
+    assert!((f.combo.picks[1].decenter()[1] - 0.1).abs() < 1e-9);
     f.key(Key::ArrowUp, Modifiers::SHIFT);
-    assert!((f.combo.picks[1].tilt[0] - 1.0).abs() < 1e-9);
+    assert!((f.combo.picks[1].tilt()[0] - 1.0).abs() < 1e-9);
     f.key(Key::R, none);
-    assert!(f.combo.picks[1].reversed);
+    assert!(f.combo.picks[1].reversed());
     // ロックした要素は裏返さない（動かすのはできる）
     f.key(Key::L, Modifiers::COMMAND);
     assert!(f.combo.picks[1].locked);
     f.key(Key::R, none);
-    assert!(f.combo.picks[1].reversed);
+    assert!(f.combo.picks[1].reversed());
     f.key(Key::L, Modifiers::COMMAND);
     f.key(Key::Escape, none);
     assert_eq!(f.view.sel, None);

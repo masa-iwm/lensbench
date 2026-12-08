@@ -78,7 +78,10 @@ pub(super) fn element_settings(
         ui.horizontal_wrapped(|ui| {
             kind_fields(ui, p, st, k, weak, &coats);
             if p.can_reverse() {
-                ui.checkbox(&mut p.reversed, tr("Reverse"));
+                let mut rev = p.reversed();
+                if ui.checkbox(&mut rev, tr("Reverse")).changed() {
+                    p.set_reversed(rev);
+                }
             }
         });
         if p.kind == ElemKind::Surfaces {
@@ -203,9 +206,9 @@ mod tests {
         // 読める面で、理想レンズの面だから反転しない
         assert!(serde_json::from_value::<lensbench_project::SurfSpec>(rows[1].json()).is_ok());
         assert!(!p.can_reverse());
-        p.reversed = true;
+        p.set_reversed(true);
         assert!(p.can_reverse());
-        p.reversed = false;
+        p.set_reversed(false);
         rows[1].more.insert(
             "row".into(),
             row(

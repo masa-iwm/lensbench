@@ -507,12 +507,15 @@ pub(crate) fn insert_row(c: &mut Combo, ids: &[String], row: &SwapResult) -> Res
         // カタログの玉に替える。前の玉のファイル（.zmx・ユーザーカタログ）・面の上書き・面の操作は持ち越さない
         let pk = &mut n.picks[k];
         let cat = Pick::new_catalog(&l.vendor, &l.part);
+        let old = pk.clone();
         *pk = Pick {
             extra: cat.extra,
-            reversed: l.reversed,
-            stop_front: pk.stop_front,
             ..pk.retyped(ElemKind::Catalog)
         };
+        // 置き方・ON/OFF・前面の絞りはブロックの中なので、新しいブロックへ移す
+        pk.keep_place(&old);
+        pk.set_reversed(l.reversed);
+        pk.set_stop_front(old.stop_front());
     }
     for v in row.fit.iter().flat_map(|f| &f.vars) {
         let name = &v.name;
@@ -1384,7 +1387,7 @@ mod tests {
         let mut d = c.clone();
         insert_row(&mut d, &ids, &row).unwrap();
         assert_eq!(d.picks[1].part_no(), "BCX-50");
-        assert!(d.picks[1].reversed);
+        assert!(d.picks[1].reversed());
         assert_eq!(d.picks[0].air, 7.5);
         assert_eq!(d.picks[1].air, 40.0);
         // 入れられない変数なら何も変えない
@@ -1395,7 +1398,11 @@ mod tests {
         assert_eq!(e.picks[0].air, 5.0);
         // .zmx の玉・ユーザーカタログの項目からの差し替えは、前のファイルを持ち越さずカタログの玉のブロックに
         let mut z = Pick::new_zmx_lens("a.zmx", 2);
-        z.stop_front = true;
+        z.set_stop_front(true);
+        z.set_decenter([0.5, 0.0]);
+        z.set_tilt([1.0, 0.0, 0.0]);
+        z.set_on(false);
+        z.set_off_air(true);
         z.air = 3.0;
         let c = Combo {
             picks: vec![z, cat("LB", "ACH-45")],
@@ -1410,7 +1417,9 @@ mod tests {
         insert_row(&mut d, &ids, &row).unwrap();
         let p = &d.picks[0];
         assert_eq!((p.kind, p.user_file(), p.air), (ElemKind::Catalog, "", 3.0));
-        assert!(p.stop_front);
+        assert!(p.stop_front());
+        assert_eq!((p.decenter(), p.tilt()), ([0.5, 0.0], [1.0, 0.0, 0.0]));
+        assert!(!p.on() && p.off_air());
         let b = p.block("x");
         assert_eq!(b["source"], json!({"vendor": "LB", "part": "BCX-50"}));
     }
