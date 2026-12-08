@@ -226,14 +226,16 @@ impl SurfRow {
                 }
                 v
             }
-            SurfKind::Jones => json!({ "jones": self.jones, "t": self.t, "semi": self.semi }),
+            SurfKind::Jones => json!({ "jones": self.jones, "t": self.t,
+                "semi": semi_json(self.semi, self.semi_auto) }),
             SurfKind::Polarizer => {
                 let mut pol =
                     json!({ "axis_deg": self.axis_deg, "transmittance": self.transmittance });
                 if self.extinction_ratio > 0.0 {
                     pol["extinction_ratio"] = json!(self.extinction_ratio);
                 }
-                json!({ "polarizer": pol, "t": self.t, "semi": self.semi })
+                json!({ "polarizer": pol, "t": self.t,
+                "semi": semi_json(self.semi, self.semi_auto) })
             }
             SurfKind::Waveplate => {
                 let mut wp = json!({
@@ -253,7 +255,8 @@ impl SurfRow {
                         wp["thickness_mm"] = json!(self.wp_thickness);
                     }
                 }
-                json!({ "waveplate": wp, "t": self.t, "semi": self.semi })
+                json!({ "waveplate": wp, "t": self.t,
+                "semi": semi_json(self.semi, self.semi_auto) })
             }
             SurfKind::Coordbrk => {
                 let mut v = json!({ "coordbrk": self.cb, "t": self.t });

@@ -131,6 +131,27 @@ pub(super) fn cell_menu(
         m.dn = crate::surf_edit::full(r.dn);
         m.disp = crate::surf_edit::full(r.disp);
     }
+    // 固定のクリア半径・機械半径を自動に戻す（"auto" と打つのと同じ）
+    let fixed = match col {
+        Col::Semi => !r.semi_auto,
+        Col::Mech => !r.mech_auto,
+        _ => false,
+    };
+    if fixed {
+        if ui
+            .button(tr("Make automatic"))
+            .on_hover_text(tr("Same as typing auto in the cell"))
+            .clicked()
+        {
+            ui.close();
+            acts.push(Act::Edit {
+                j,
+                col,
+                value: json!("auto"),
+            });
+        }
+        ui.separator();
+    }
     let field = |ui: &mut Ui, label: &str, s: &mut String, hint: &str, w: f32| {
         let lbl = ui.label(RichText::new(label).color(weak));
         ui.add(

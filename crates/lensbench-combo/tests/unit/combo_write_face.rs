@@ -399,6 +399,61 @@ fn catalog_keeps_overrides() {
     assert_eq!(p.edits.len(), 1);
 }
 
+/// クリア半径は数も auto も面の行に書く（auto だけ上書きにならない）。前の上書きは外す
+#[test]
+fn semi_auto_goes_into_the_row() {
+    let mut p = Pick::new(ElemKind::Surfaces);
+    p.set_surf_rows(&[SurfRow {
+        semi: 5.0,
+        semi_auto: true,
+        ..Default::default()
+    }]);
+    p.write_face(0, "semi", json!(20.0));
+    let r = &p.surf_rows()[0];
+    assert_eq!((r.semi, r.semi_auto), (20.0, false));
+    p.write_face(0, "semi", json!("auto"));
+    assert!(p.surf_rows()[0].semi_auto);
+    assert!(p.edits.is_empty(), "{:?}", p.edits);
+    // 標準でない面の行も同じ
+    let mut q = Pick::new(ElemKind::Surfaces);
+    q.set_surf_rows(&[SurfRow {
+        kind: SurfKind::Polarizer,
+        ..Default::default()
+    }]);
+    q.write_face(0, "semi", json!(3.0));
+    q.write_face(0, "semi", json!("auto"));
+    assert!(
+        q.surf_rows()[0].semi_auto && q.edits.is_empty(),
+        "{:?}",
+        q.edits
+    );
+    // システムファイルの行で持つ面（書き出しが行だけ）は、数も auto も上書き
+    let mut z = Pick::new(ElemKind::Surfaces);
+    let mut row = SurfRow::default();
+    row.more.insert(
+        "row".into(),
+        json!({ "shape": "zernike_fringe", "radius": 50.0 }),
+    );
+    z.set_surf_rows(&[row]);
+    z.write_face(0, "semi", json!(4.0));
+    z.write_face(0, "semi", json!("auto"));
+    assert_eq!(z.base_edit(0, "semi"), Some(&json!("auto")));
+    // 自作の玉も同じ。前に保存した固定の上書きは外れる
+    let mut l = lens();
+    l.set_edit(0, "semi_auto", json!(false));
+    l.write_face(0, "semi", json!("auto"));
+    assert!(
+        l.lens_rows()[0].semi_auto && l.edits.is_empty(),
+        "{:?}",
+        l.edits
+    );
+    // 中身を変えない要素（カタログの玉）は、数も auto も上書き
+    let mut c = Pick::new_catalog("LB", "X");
+    c.write_face(0, "semi", json!(20.0));
+    c.write_face(0, "semi", json!("auto"));
+    assert_eq!(c.base_edit(0, "semi"), Some(&json!("auto")));
+}
+
 /// 面の並び: 座標ブレークを除いて数える
 #[test]
 fn surfaces_skip_coordinate_breaks() {

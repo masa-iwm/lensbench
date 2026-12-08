@@ -18,8 +18,15 @@ fn radius_of(v: &Value) -> Option<f64> {
 
 /// 面の表の 1 行に値 key を書く。書けたか
 fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
-    // 行で持つ面は中身を変えない（面の上書きにする）
-    if row.kind != SurfKind::Standard || row.special().is_some() {
+    // システムファイルの行で持つ面（Zernike・Grid Sag など）は書き出しが行だけなので、どの値も上書きにする
+    if row.special().is_some() {
+        return false;
+    }
+    // クリア半径は標準でない面（偏光子・波長板・Jones）の行にも書く（数も auto も同じ所に）
+    if key == "semi" {
+        return write_semi(row, v);
+    }
+    if row.kind != SurfKind::Standard {
         return false;
     }
     match key {
@@ -30,14 +37,6 @@ fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
             .map(|c| row.radius = if c == 0.0 { 0.0 } else { sign / c })
             .is_some(),
         "k" => v.as_f64().map(|k| row.conic = k).is_some(),
-        "semi" => v
-            .as_f64()
-            .filter(|s| *s >= 0.0)
-            .map(|s| {
-                row.semi = s;
-                row.semi_auto = false;
-            })
-            .is_some(),
         "semi_auto" => v.as_bool().map(|b| row.semi_auto = b).is_some(),
         // 欄の無い SurfSpec の値（more）。空にすると外す
         "comment" | "coating" => match v {
@@ -70,6 +69,21 @@ fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
         },
         _ => false,
     }
+}
+
+/// 面の行のクリア半径を書く: 数なら固定、"auto" なら自動（数を書いたときと同じく行に書く）
+fn write_semi(row: &mut SurfRow, v: &Value) -> bool {
+    if v == "auto" {
+        row.semi_auto = true;
+        return true;
+    }
+    v.as_f64()
+        .filter(|s| *s >= 0.0)
+        .map(|s| {
+            row.semi = s;
+            row.semi_auto = false;
+        })
+        .is_some()
 }
 
 /// more の鍵 k を v にする（None なら外す）
@@ -180,8 +194,9 @@ impl Pick {
     /// 要素の面 rel（座標ブレークを除いた番号、系の並びの向き）の値 key を変える。中身に書けなければ面の上書き
     pub fn write_face(&mut self, rel: usize, key: &str, value: Value) {
         if self.write_source(rel, key, &value) {
-            // 中身に書いた値を、前の上書きが隠さないように
-            self.edits.retain(|e| !(e.surface == rel && e.field == key));
+            // 中身に書いた値を、前の上書きが隠さないように（クリア半径は固定・自動の上書きも）
+            let same = |f: &str| f == key || (key == "semi" && f == "semi_auto");
+            self.edits.retain(|e| !(e.surface == rel && same(&e.field)));
         } else {
             self.set_edit(rel, key, value);
         }
@@ -229,11 +244,6 @@ impl Pick {
                 // 面は厚さ・半径だけ（形は持てない）。種類ごとの値は要素の設定欄で
                 let ok = match key {
                     "t" => i + 1 < n && write_after(row, key, v),
-                    "semi" if row.kind != SurfKind::Standard => v
-                        .as_f64()
-                        .filter(|s| *s >= 0.0)
-                        .map(|s| row.semi = s)
-                        .is_some(),
                     _ => write_row(row, key, v, 1.0),
                 };
                 if ok {
