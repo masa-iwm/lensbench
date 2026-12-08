@@ -4313,6 +4313,32 @@
           ],
           "description": "曲率半径 [mm]（0 は平面）。`c` と一方だけ"
         },
+        "reflectance": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            {
+              "$ref": "#/$defs/NonFinite"
+            }
+          ],
+          "description": "光を通さない所の反射率（0〜1、残りは吸収。空気中の絞り・遮光板の、開口の外の板だけ。非順次の追跡だけ）"
+        },
+        "scatter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Scatter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "散乱（非順次の追跡だけ。光学面では反射と透過の光、空気中の板では開口の外の板で反射した光）"
+        },
         "semi": {
           "anyOf": [
             {

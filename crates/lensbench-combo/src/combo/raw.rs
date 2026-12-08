@@ -35,6 +35,7 @@ pub fn empty_catalog() -> Block {
             part: String::new(),
         },
         reversed: false,
+        edge: None,
         place: Default::default(),
         faces: Default::default(),
     }

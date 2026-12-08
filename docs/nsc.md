@@ -39,7 +39,7 @@
 | `sequential` | false | 経路の表の行ごとに、その経路を持つ順次のシステムを探す（下の `sequential`） |
 | `out` | | 行のゴーストのシステムを .zmx で書くフォルダ（`sequential` と一緒に。`ghost_a_b.zmx`、場面のシステムが複数なら `ghost_k_a_b.zmx`） |
 | `coatings` | | 測ったコーティングの表（LBCT）・モデル（LBCM） |
-| `finishes` | | 面の仕上げのファイル（下の「散乱と仕上げ」。プロジェクトの `finishes` に足す） |
+| `finishes` | | 面の仕上げのファイル（下の「散乱と仕上げ」。プロジェクトの仕上げに足す） |
 
 結果: `budget`（`source_w`・`detected_w`・`absorbed_w`・`escaped_w`・`discarded_w`・`truncated_w`・`residual_w`）、`detectors`
 （`label`・`half_mm`・`nx`・`ny`・`pixel_mm2`・`power_w`・`peak_w_mm2`・画素の中心 `x`・`y`・`irradiance` [W/mm²]（番号 j·nx + i、j は +y の向き）・
@@ -89,23 +89,29 @@
 面・レンズの縁・機構部品・絞りの板に「仕上げ」を付けると、散乱させたり、光を通さない物で反射させたりできる（付けなければ
 今までどおり: 光学面は膜込みの Fresnel、機構部品の壁と絞りの板は吸収）。順次の追跡と、ほかの解析には効かない。
 
-- プロジェクト（`finishes`）: 対象はブロックの面 `face`（`{"block": "L1", "surface": 0}`）、その面を持つレンズの縁 `edge`（同じ形）、
-  機構部品の名前 `mech` のどれか 1 つ
+- プロジェクト: 仕上げは対象の項目に `scatter`・`reflectance` で書く。面を直接書いたブロック（玉・面の並び・鏡の `surface`）は
+  その面の行、カタログ・取り込みの玉の面は面の上書き（`surface_edits` の `set`）、絞りの板は絞りのブロック、レンズの縁は玉の
+  ブロックの `edge`、機構部品は `mechanics` の項目。仕上げを書いたブロックには id が要る。往復・繰り返しで同じ面を何度通っても、
+  どの回の面にも付く
 - システムファイル（`finishes`）と `nsc`・`pst` の `finishes` のファイル: 対象はシステムの面の番号 `surface`、その面を持つレンズの縁
-  `edge`、機構部品の名前 `mech`。ファイルは JSON の並びで、読み込んだシステム（プロジェクトなら最初の光束・経路）の番号
+  `edge`、機構部品の名前 `mech`。ファイルは JSON の並びで、読み込んだシステム（プロジェクトなら最初の光束・経路）の番号。反射率は `reflect`
 
 ```json
-"finishes": [
-  {"face": {"block": "L1", "surface": 1}, "scatter": {"model": "abg", "a": 1e-4, "b": 1e-3, "g": 2}},
-  {"edge": {"block": "L1", "surface": 0}, "reflect": 0.05, "scatter": {"model": "lambert"}},
-  {"mech": "tube", "reflect": 0.04, "scatter": {"model": "lambert"}},
-  {"face": {"block": "stop", "surface": 0}, "reflect": 0.5}
-]
+"blocks": [
+  {"type": "stop", "id": "stop", "reflectance": 0.5},
+  {"type": "air", "t": 10},
+  {"type": "lens", "id": "L1", "edge": {"reflectance": 0.05, "scatter": {"model": "lambert"}},
+   "source": {"surfaces": [{"radius": 50, "t": 4, "medium": "N-BK7"},
+                           {"radius": -50, "scatter": {"model": "abg", "a": 1e-4, "b": 1e-3, "g": 2}}]}},
+  {"type": "lens", "id": "L2", "source": {"catalog": {"vendor": "thorlabs", "part": "LA1050"}},
+   "surface_edits": [{"surface": 0, "set": {"scatter": {"model": "lambert", "fraction": 0.01}}}]}
+],
+"mechanics": [{"name": "tube", "reflectance": 0.04, "scatter": {"model": "lambert"}, "...": "..."}]
 ```
 
 | 欄 | 意味 |
 |---|---|
-| `reflect` | 光を通さない面の反射率（0〜1、残りは吸収）。機構部品・絞りの板は省略で 0。レンズの縁に書くと縁は光を通さない（塗った縁）。光学面には書けない |
+| `reflectance`（システムファイルは `reflect`） | 光を通さない面の反射率（0〜1、残りは吸収）。機構部品・絞りの板は省略で 0。レンズの縁に書くと縁は光を通さない（塗った縁）。光学面には書けない |
 | `scatter.model` | `lambert`・`gauss`・`abg` |
 | `scatter.fraction` | 散乱する割合（Lambert・Gauss、省略で 1）。散乱しない残りは鏡面の方向へ |
 | `scatter.sigma` | Gauss の幅 σ（方向余弦の空間） |

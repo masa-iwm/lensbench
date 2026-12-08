@@ -1064,6 +1064,10 @@ impl Combo {
                     .collect(),
             );
         }
+        // 仕上げの一覧は面の行・玉の縁・機構部品などに分けて書く（書けないもの＝消えたブロックのものは捨てる）
+        if let Some(Value::Array(l)) = v.as_object_mut().and_then(|o| o.remove("finishes")) {
+            lensbench_project::finish_json::spread(&mut v, l);
+        }
         v
     }
 

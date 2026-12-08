@@ -2996,10 +2996,11 @@ finish: edge of surface {j} of {label}: the surface isn't an object of the non-s
 finish: surface {j} of {label} isn't on a lens with an edge	仕上げ: {label} の面 {j} は縁のあるレンズの面ではありません
 finish: no mechanical part {m} in {label}	仕上げ: {label} に機構部品 {m} がありません
 finish: two different finishes on the same face ({label})	仕上げ: 同じ面に違う仕上げが 2 つあります（{label}）
-finishes: give one of face, edge and mech ({n} given)	finishes: face・edge・mech のどれか 1 つを書いてください（{n} 個）
-finishes: block {} is a coordinate break	finishes: ブロック {} は座標ブレークです
-finishes: no block {}	finishes: ブロック {} がありません
-finishes: give reflect or scatter	finishes: reflect か scatter を書いてください
+finish: give one of face, edge and mech ({n} given)	仕上げ: face・edge・mech のどれか 1 つを書いてください（{n} 個）
+finish: block {} is a coordinate break	仕上げ: ブロック {} は座標ブレークです
+finish: no block {}	仕上げ: ブロック {} がありません
+a block with scatter or reflectance needs an id	散乱・反射率を書いたブロックには id が要ります
+a system file surface has no scatter or reflectance (write them in finishes)	システムファイルの面には散乱・反射率を書けません（finishes に書いてください）
 nsc: {lab}: reflect is only for a mechanical part, a stop plate or a painted lens edge (an optical surface reflects by Fresnel with its coating)	非順次: {lab}: reflect は機構部品・絞りの板・塗ったレンズの縁だけに書けます（光学面の反射はコーティング込みの Fresnel）
 nsc: {lab}: a detector or a surface without an action can't scatter	非順次: {lab}: 検出器と働きの無い面は散乱させられません
 nsc: source radius {radius} mm (must be positive)	非順次: 光源の半径 {radius} mm（正の数にしてください）

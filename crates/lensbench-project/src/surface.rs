@@ -75,6 +75,12 @@ pub struct SurfSpec {
     /// 半直径 [mm] か "auto"（無しは auto）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub semi: Option<Semi>,
+    /// 散乱（非順次の追跡だけ。光学面では反射と透過の光、空気中の板では開口の外の板で反射した光）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scatter: Option<lensbench_core::scatter::Scatter>,
+    /// 光を通さない所の反射率（0〜1、残りは吸収。空気中の絞り・遮光板の、開口の外の板だけ。非順次の追跡だけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reflectance: Option<f64>,
     /// 機械半径 [mm] か "auto"（無しは auto）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mech: Option<Semi>,
@@ -1115,9 +1121,16 @@ impl From<Row> for SurfSpec {
     }
 }
 
+/// システムファイルの行（仕上げは行に書かず、システムの `finishes` に面の番号で書く）
 impl TryFrom<SurfSpec> for Row {
     type Error = String;
     fn try_from(s: SurfSpec) -> Result<Self, String> {
+        if s.scatter.is_some() || s.reflectance.is_some() {
+            return Err(
+                "a system file surface has no scatter or reflectance (write them in finishes)"
+                    .into(),
+            );
+        }
         s.to_row()
     }
 }

@@ -67,10 +67,9 @@ fn mirror_project(scatter: &str) -> String {
         r#"{{"wavelengths": [{{"um": 0.55}}], "aperture": {{"type": "epd", "value": 0.02}},
         "fields": {{"type": "angle", "points": [[0, 0]]}},
         "blocks": [
-          {{"type": "mirror", "id": "M", "stop": 0, "surface": {{ "semi": 5, "coating": "I.0" }} }},
+          {{"type": "mirror", "id": "M", "stop": 0, "surface": {{ "semi": 5, "coating": "I.0", "scatter": {scatter} }} }},
           {{"type": "air", "t": {D}}}
-        ],
-        "finishes": [{{"face": {{"block": "M", "surface": 0}}, "scatter": {scatter}}}]}}"#
+        ]}}"#
     )
 }
 
@@ -283,7 +282,7 @@ fn scatter_on_lens_surfaces() {
 #[test]
 fn opaque_surfaces_reflect_their_reflectance() {
     let txt = std::fs::read_to_string(root().join("examples/projects/P19_tube_cage.json")).unwrap();
-    let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&txt).unwrap();
     let base = Project::from_json(&txt).unwrap();
     let e = Env::for_file(
         &root().join("examples/projects/P19_tube_cage.json"),
@@ -301,11 +300,11 @@ fn opaque_surfaces_reflect_their_reflectance() {
         tr.run(&src).unwrap()
     };
     let black = run(&base);
-    v["finishes"] = serde_json::json!([
-        {"mech": "tube", "reflect": 0.3, "scatter": {"model": "lambert"}},
-        {"face": {"block": "stop", "surface": 0}, "reflect": 0.5}
-    ]);
-    let shiny = Project::from_json(&v.to_string()).unwrap();
+    let mut shiny = v.clone();
+    shiny["mechanics"][0]["reflectance"] = serde_json::json!(0.3);
+    shiny["mechanics"][0]["scatter"] = serde_json::json!({"model": "lambert"});
+    shiny["blocks"][0]["reflectance"] = serde_json::json!(0.5);
+    let shiny = Project::from_json(&shiny.to_string()).unwrap();
     let r = run(&shiny);
     check_budget("P19 shiny", &r.budget, 1e-12);
     check_budget("P19 black", &black.budget, 1e-12);
@@ -315,16 +314,26 @@ fn opaque_surfaces_reflect_their_reflectance() {
         .iter()
         .any(|p| p.events.iter().any(|e| e.1 == EventKind::ScatterReflect)));
     // 光学面に反射率は書けない
-    v["finishes"] = serde_json::json!([{"face": {"block": "L1", "surface": 0}, "reflect": 0.5}]);
-    let bad = Project::from_json(&v.to_string()).unwrap();
+    let mut bad = v.clone();
+    bad["blocks"][2]["source"]["surfaces"][0]["reflectance"] = serde_json::json!(0.5);
+    let bad = Project::from_json(&bad.to_string()).unwrap();
     let sc = Scene::from_project(&bad, &e).unwrap();
     let xs = expansions(&bad, &e).unwrap();
     let systems: Vec<&System> = xs.iter().map(|x| &x.1.system).collect();
     let coat = Coatings::for_system(systems[0]).unwrap();
     assert!(Tracer::new(&sc, &systems, &coat, &NscOpts::default()).is_err());
-    // 無いブロック・対象が 2 つは読むときに誤り
-    v["finishes"] = serde_json::json!([{"face": {"block": "nosuch", "surface": 0}, "scatter": {"model": "lambert"}}]);
-    assert!(Project::from_json(&v.to_string()).is_err());
-    v["finishes"] = serde_json::json!([{"face": {"block": "L1", "surface": 0}, "mech": "tube", "reflect": 0.1}]);
-    assert!(Project::from_json(&v.to_string()).is_err());
+    // 範囲の外の反射率・id の無いブロックの仕上げは読むときに誤り
+    let mut out = v.clone();
+    out["mechanics"][0]["reflectance"] = serde_json::json!(1.5);
+    let e = Project::from_json(&out.to_string())
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("1.5"), "{e}");
+    let mut noid = v.clone();
+    noid["blocks"][0].as_object_mut().unwrap().remove("id");
+    noid["blocks"][0]["reflectance"] = serde_json::json!(0.5);
+    let e = Project::from_json(&noid.to_string())
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("needs an id"), "{e}");
 }

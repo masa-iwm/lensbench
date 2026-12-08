@@ -508,6 +508,9 @@ pub enum Block {
         source: LensSource,
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         reversed: bool,
+        /// 玉の縁（縁の輪と円柱）の仕上げ（非順次の追跡だけ）。反射率を書くと縁は光を通さない（塗った縁）
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        edge: Option<crate::finish::Finishing>,
         #[serde(flatten)]
         place: Place,
         #[serde(flatten)]
@@ -530,6 +533,12 @@ pub enum Block {
         /// 絞りの面の開口（面の `aperture` と同じ形。省略なら開口なし: 絞りの径は semi だけで、絞りの外へ打った光線は切らない）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         aperture: Option<SurfAperture>,
+        /// 開口の外の板の散乱（非順次の追跡だけ）
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scatter: Option<lensbench_core::scatter::Scatter>,
+        /// 開口の外の板の反射率（0〜1、省略で 0 = 黒。非順次の追跡だけ）
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reflectance: Option<f64>,
         #[serde(flatten)]
         place: Place,
         #[serde(flatten)]
@@ -877,9 +886,6 @@ pub struct Project {
     /// 機構部品（チューブ・ケージ板・マウント）。光線の追跡は変えず、ケラレの確認（`mech-check`）と描画に使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mechanics: Vec<MechPlacement>,
-    /// 面の仕上げ（散乱・光を通さない物の反射率）。ブロックの面・玉の縁・機構部品に付ける。非順次の追跡だけが使う
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub finishes: Vec<crate::finish::FinishSpec>,
     /// 大域座標の基準の面（.zmx の GLRS。書き出し・3D の座標の原点）。ブロックの面 `{"block": id, "surface": i}`
     /// （座標ブレークは `"coordbrk": true`）。ブロックの面でない物体面・像面などだけ、展開した系の面の番号か名前。省略で面 1
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1076,9 +1082,7 @@ impl Project {
             .into());
         }
         check_detectors(&p.blocks)?;
-        for f in &p.finishes {
-            f.check(&p.blocks)?;
-        }
+        crate::finish::specs(&p)?;
         p.check_beams()?;
         // 状態の set・project は当てる先の型で読むときに確かめる（綴りの誤り・変えられない項目を、展開の前に出す）
         for st in &p.states {

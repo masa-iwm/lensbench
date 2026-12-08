@@ -26,8 +26,28 @@ const SHAPES: &[(&str, &str)] = &[
 
 /// `set` に書ける面の鍵（面の上書き）
 pub const SET_KEYS: &[&str] = &[
-    "radius", "c", "conic", "asph", "toroid", "shape", "medium", "coating", "semi", "mech", "chip",
-    "ignore", "comment", "t", "dn", "disp", "aperture", "before", "after", "action",
+    "radius",
+    "c",
+    "conic",
+    "asph",
+    "toroid",
+    "shape",
+    "medium",
+    "coating",
+    "semi",
+    "mech",
+    "chip",
+    "ignore",
+    "comment",
+    "t",
+    "dn",
+    "disp",
+    "aperture",
+    "before",
+    "after",
+    "action",
+    "scatter",
+    "reflectance",
 ];
 
 /// 座標ブレークの上書きの `set` に書ける鍵
@@ -251,10 +271,28 @@ pub fn set_to_fields(
                     out.insert("cb_order".into(), json!(c.order));
                 }
             }
+            // 仕上げは系の面の値でない（[`finish_of`]、展開が系の仕上げにする）
+            ("scatter" | "reflectance", _) => {}
             _ => return Err(format!("{k}: not a value of this key ({v})")),
         }
     }
+    finish_of(set)?;
     Ok(out)
+}
+
+/// 面の上書きの仕上げ（`reflectance`・`scatter`、非順次の追跡だけ）
+pub fn finish_of(
+    set: &Map<String, Value>,
+) -> Result<(Option<f64>, Option<lensbench_core::scatter::Scatter>), String> {
+    let r = match set.get("reflectance") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(num("reflectance", v)?),
+    };
+    let sc = match set.get("scatter") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(serde_json::from_value(v.clone()).map_err(|e| format!("scatter: {e}"))?),
+    };
+    Ok((r, sc))
 }
 
 /// 系の面の値の名前（[`lensbench_core::edit::SURF_FIELDS`]）の変更を、面の上書き `set` に（[`set_to_fields`] の逆）

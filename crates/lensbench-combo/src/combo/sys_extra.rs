@@ -39,7 +39,7 @@ pub struct SysExtra {
     /// 光束の組（プロジェクトの beams をそのまま）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beams: Option<Value>,
-    /// 面の仕上げ（プロジェクトの finishes をそのまま。非順次の追跡の散乱・反射率）
+    /// 面の仕上げの一覧（[`lensbench_project::finish_json`] の形。プロジェクトでは面の行・玉の縁・機構部品などに分けて書く。非順次の追跡の散乱・反射率）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub finishes: Option<Value>,
     /// 定義した視野以外の点のケラレ係数の求め方（プロジェクトの vig_interp。既定の連続は書かない）

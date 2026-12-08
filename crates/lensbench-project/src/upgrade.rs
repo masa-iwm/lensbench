@@ -34,7 +34,8 @@ pub fn upgrade_at(v: &mut Value, base: Option<&Path>) -> Result<(bool, Vec<Strin
     let im = imports_v1(v);
     let sv = sysvals_v1(v)?;
     let md = media_v1(v);
-    Ok((ports | done | st | im | sv | md, notes))
+    let fi = crate::finish_json::finishes_v1(v, &mut notes)?;
+    Ok((ports | done | st | im | sv | md | fi, notes))
 }
 
 /// 媒質を数の文字列で書いたもの（`"medium": "1.5"`・`"1.5,60"`）を数・`{n, v}` に。書き直したら true

@@ -311,3 +311,54 @@ fn media_written_as_strings_become_numbers() {
         .system;
     assert_eq!(s.surfaces[2].mat.name(), "1.7,50");
 }
+
+/// 仕上げの一覧 `finishes` は面の行・面の上書き・絞り・鏡の面・玉の縁・機構部品の項目に分ける（裏返した玉は光の
+/// 進む順の面）。分けた仕上げは系の同じ面に付き、一覧へ戻せる
+#[test]
+fn finishes_move_to_the_surfaces_edges_and_parts() {
+    let lam = json!({"model": "lambert"});
+    let mut v = json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 6},
+        "blocks": [{"type": "stop", "id": "S", "semi": 3}, {"type": "air", "t": 5},
+                   {"type": "lens", "id": "L", "reversed": true, "source": {"surfaces": [
+                       {"radius": 40, "t": 4, "medium": "N-BK7"}, {"radius": -60}]}},
+                   {"type": "air", "t": 10},
+                   {"type": "lens", "id": "C", "source": {"catalog": {"vendor": "thorlabs", "part": "LA1050"}}},
+                   {"type": "air", "t": 10},
+                   {"type": "mirror", "id": "M", "fold": [45, 0]},
+                   {"type": "air", "t": 20}],
+        "mechanics": [{"mech": {"bores": [{"z0": 5, "z1": 35, "diameter": 11}], "length": 30, "outer_diameter": 14}, "at": {"block": "S"}}],
+        "finishes": [
+            {"face": {"block": "S", "surface": 0}, "reflect": 0.5},
+            {"face": {"block": "L", "surface": 0}, "scatter": lam},
+            {"face": {"block": "C", "surface": 1}, "scatter": lam},
+            {"face": {"block": "M", "surface": 0}, "scatter": lam},
+            {"edge": {"block": "C", "surface": 0}, "reflect": 0.1},
+            {"mech": "mech1", "reflect": 0.2}
+        ]
+    });
+    assert!(upgrade(&mut v).unwrap());
+    assert!(v.get("finishes").is_none());
+    assert_eq!(v["blocks"][0]["reflectance"], json!(0.5));
+    // 裏返した玉の面 0（光が先に当たる面）は書いた順の最後の面
+    assert_eq!(v["blocks"][2]["source"]["surfaces"][1]["scatter"], lam);
+    assert_eq!(
+        v["blocks"][4]["surface_edits"],
+        json!([{"surface": 1, "set": {"scatter": lam}}])
+    );
+    assert_eq!(v["blocks"][4]["edge"], json!({"reflectance": 0.1}));
+    assert_eq!(v["blocks"][6]["surface"]["scatter"], lam);
+    assert_eq!(v["mechanics"][0]["reflectance"], json!(0.2));
+    lensbench_project::Project::from_json(&v.to_string()).unwrap();
+    // 一覧へ戻すと同じ仕上げ（順は木の順）
+    let mut w = v.clone();
+    let back = lensbench_project::finish_json::gather(&mut w);
+    assert_eq!(back.len(), 6, "{back:?}");
+    assert!(back.contains(&json!({"face": {"block": "L", "surface": 0}, "scatter": lam})));
+    assert!(back.contains(&json!({"edge": {"block": "C", "surface": 0}, "reflect": 0.1})));
+    assert!(w["blocks"][4].get("surface_edits").is_none());
+    let notes = lensbench_project::finish_json::spread(&mut w, back);
+    assert!(notes.is_empty(), "{notes:?}");
+    assert_eq!(w, v);
+}

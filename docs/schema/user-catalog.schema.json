@@ -109,6 +109,17 @@
               "minItems": 2,
               "type": "array"
             },
+            "edge": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Finishing"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "玉の縁（縁の輪と円柱）の仕上げ（非順次の追跡だけ）。反射率を書くと縁は光を通さない（塗った縁）"
+            },
             "id": {
               "default": "",
               "type": "string"
@@ -248,6 +259,25 @@
             "on": {
               "default": true,
               "type": "boolean"
+            },
+            "reflectance": {
+              "description": "開口の外の板の反射率（0〜1、省略で 0 = 黒。非順次の追跡だけ）",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "scatter": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Scatter"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "開口の外の板の散乱（非順次の追跡だけ）"
             },
             "semi": {
               "default": 0.0,
@@ -1373,6 +1403,32 @@
       ],
       "type": "object"
     },
+    "Finishing": {
+      "additionalProperties": false,
+      "description": "玉の縁の仕上げ（[`Block::Lens`] の `edge`）",
+      "properties": {
+        "reflectance": {
+          "description": "縁の反射率（0〜1、残りは吸収）。書くと縁は光を通さない（塗った縁）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "scatter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Scatter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "散乱（透明な縁では反射と透過の光、塗った縁では反射した光）"
+        }
+      },
+      "type": "object"
+    },
     "Grad9Mat": {
       "description": "Gradient 9 の材料（GRADIENT_9.DAT の組）",
       "properties": {
@@ -2309,6 +2365,93 @@
       ],
       "type": "string"
     },
+    "Scatter": {
+      "additionalProperties": false,
+      "description": "面の散乱",
+      "properties": {
+        "a": {
+          "description": "ABg の A・B・g（BSDF = A / (B + |β − β0|^g) [1/sr]）",
+          "format": "double",
+          "type": "number"
+        },
+        "b": {
+          "format": "double",
+          "type": "number"
+        },
+        "depolarize": {
+          "description": "散乱した光線が偏光を失うか（true: 向きが一様な直線偏光、false: 鏡面の方向の電場を散乱した方向に垂直な面へ\n射影して保つ）。省略で Lambert は失い、Gauss・ABg は保つ",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "fraction": {
+          "description": "散乱する割合（Lambert・Gauss。0〜1、省略で 1）。ABg は使わない（BSDF の積分で決まる）",
+          "format": "double",
+          "type": "number"
+        },
+        "g": {
+          "format": "double",
+          "type": "number"
+        },
+        "model": {
+          "$ref": "#/$defs/ScatterModel"
+        },
+        "on": {
+          "$ref": "#/$defs/ScatterSide",
+          "description": "散乱する側（省略で反射と透過の両方）"
+        },
+        "sigma": {
+          "description": "Gauss の幅 σ（方向余弦の空間）",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "type": "object"
+    },
+    "ScatterModel": {
+      "description": "散乱のモデル",
+      "oneOf": [
+        {
+          "const": "lambert",
+          "description": "放射輝度が一様（強度は cosθ に比例）",
+          "type": "string"
+        },
+        {
+          "const": "gauss",
+          "description": "鏡面の方向のまわりの Gauss（`sigma`）",
+          "type": "string"
+        },
+        {
+          "const": "abg",
+          "description": "ABg（`a`・`b`・`g`）",
+          "type": "string"
+        }
+      ]
+    },
+    "ScatterSide": {
+      "description": "散乱する側",
+      "oneOf": [
+        {
+          "const": "both",
+          "description": "反射と透過の両方",
+          "type": "string"
+        },
+        {
+          "const": "reflect",
+          "description": "反射した光だけ",
+          "type": "string"
+        },
+        {
+          "const": "transmit",
+          "description": "透過した光だけ",
+          "type": "string"
+        }
+      ]
+    },
     "Semi": {
       "anyOf": [
         {
@@ -3113,6 +3256,25 @@
             "number",
             "null"
           ]
+        },
+        "reflectance": {
+          "description": "光を通さない所の反射率（0〜1、残りは吸収。空気中の絞り・遮光板の、開口の外の板だけ。非順次の追跡だけ）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "scatter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Scatter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "散乱（非順次の追跡だけ。光学面では反射と透過の光、空気中の板では開口の外の板で反射した光）"
         },
         "semi": {
           "anyOf": [

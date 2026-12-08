@@ -325,6 +325,17 @@
               "minItems": 2,
               "type": "array"
             },
+            "edge": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Finishing"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "玉の縁（縁の輪と円柱）の仕上げ（非順次の追跡だけ）。反射率を書くと縁は光を通さない（塗った縁）"
+            },
             "id": {
               "default": "",
               "type": "string"
@@ -464,6 +475,25 @@
             "on": {
               "default": true,
               "type": "boolean"
+            },
+            "reflectance": {
+              "description": "開口の外の板の反射率（0〜1、省略で 0 = 黒。非順次の追跡だけ）",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "scatter": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Scatter"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "開口の外の板の散乱（非順次の追跡だけ）"
             },
             "semi": {
               "default": 0.0,
@@ -1786,41 +1816,12 @@
       ],
       "type": "object"
     },
-    "FinishSpec": {
+    "Finishing": {
       "additionalProperties": false,
-      "description": "面の仕上げ 1 つ。対象は `face`（ブロックの面）・`edge`（その面を持つ玉の縁）・`mech`（機構部品の名前）のどれか 1 つ",
+      "description": "玉の縁の仕上げ（[`Block::Lens`] の `edge`）",
       "properties": {
-        "edge": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/BlockFace"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "このブロックの面を持つ玉の縁（縁の輪と円柱）"
-        },
-        "face": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/BlockFace"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "ブロックの面（光学面。空気中の絞り・遮光板のブロックなら開口の外の板）"
-        },
-        "mech": {
-          "description": "機構部品の名前（壁）",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "reflect": {
-          "description": "光を通さない面の反射率（0〜1、残りは吸収）。機構部品・絞りの板は省略で 0（黒）。玉の縁に書くと縁は光を\n通さない（塗った縁）。光学面には書けない（反射は膜込みの Fresnel）",
+        "reflectance": {
+          "description": "縁の反射率（0〜1、残りは吸収）。書くと縁は光を通さない（塗った縁）",
           "format": "double",
           "type": [
             "number",
@@ -1836,7 +1837,7 @@
               "type": "null"
             }
           ],
-          "description": "散乱（光学面・透明な縁では反射と透過の光、光を通さない面では反射した光）"
+          "description": "散乱（透明な縁では反射と透過の光、塗った縁では反射した光）"
         }
       },
       "type": "object"
@@ -2569,9 +2570,28 @@
           "minItems": 3,
           "type": "array"
         },
+        "reflectance": {
+          "description": "壁の反射率（0〜1、省略で 0 = 黒。非順次の追跡だけ）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "reversed": {
           "description": "部品を裏返して置く（寸法の z の大きい端から光が入る。穴・座・両端のねじも入れ替わる）",
           "type": "boolean"
+        },
+        "scatter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Scatter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "壁の散乱（非順次の追跡だけ）"
         },
         "seat": {
           "description": "部品の座（寸法の `holds.seat_z`）を、保持する最初の素子の前面に合わせて置く（`at` の代わり。`offset` は\nそこからのずれ）",
@@ -3918,6 +3938,25 @@
             "null"
           ]
         },
+        "reflectance": {
+          "description": "光を通さない所の反射率（0〜1、残りは吸収。空気中の絞り・遮光板の、開口の外の板だけ。非順次の追跡だけ）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "scatter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Scatter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "散乱（非順次の追跡だけ。光学面では反射と透過の光、空気中の板では開口の外の板で反射した光）"
+        },
         "semi": {
           "anyOf": [
             {
@@ -4177,6 +4216,25 @@
             "number",
             "null"
           ]
+        },
+        "reflectance": {
+          "description": "光を通さない所の反射率（0〜1、残りは吸収。空気中の絞り・遮光板の、開口の外の板だけ。非順次の追跡だけ）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "scatter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Scatter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "散乱（非順次の追跡だけ。光学面では反射と透過の光、空気中の板では開口の外の板で反射した光）"
         },
         "semi": {
           "anyOf": [
@@ -5035,13 +5093,6 @@
         "type": "angle",
         "weights": []
       }
-    },
-    "finishes": {
-      "description": "面の仕上げ（散乱・光を通さない物の反射率）。ブロックの面・玉の縁・機構部品に付ける。非順次の追跡だけが使う",
-      "items": {
-        "$ref": "#/$defs/FinishSpec"
-      },
-      "type": "array"
     },
     "floating_clip": {
       "default": true,

@@ -1,6 +1,6 @@
-//! 面の仕上げ（プロジェクトの `finishes`）の一覧と、足す・消す・変える欄（組合せの道具の列の「仕上げ」）。
+//! 面の仕上げ（プロジェクトでは面の行・玉の縁・機構部品などの `scatter`・`reflectance`）の一覧と、足す・消す・変える欄（組合せの道具の列の「仕上げ」）。
 //! 散乱と光を通さない面の反射率を、要素の面・玉の縁・機構部品に付ける。非順次の追跡と迷光の PST だけが使う。
-//! 値は組合せの系の設定（[`SysExtra::finishes`](super::super::SysExtra)）にプロジェクトの形のまま持つ
+//! 値は組合せの系の設定（[`SysExtra::finishes`](super::super::SysExtra)）に一覧（[`FinishSpec`]）で持つ
 
 use egui::{RichText, Ui};
 use lensbench_core::scatter::{Finish, Scatter, ScatterModel, ScatterSide};
@@ -432,10 +432,12 @@ fn row(ui: &mut Ui, i: usize, f: &mut FinishSpec, ch: &Choices) {
 mod tests {
     use super::*;
 
-    /// 仕上げはプロジェクトの形のまま持ち、組合せのプロジェクトに書いて読み戻せる。誤りは一覧に出る
+    /// 仕上げは組合せでは一覧で持ち、プロジェクトでは面の行・機構部品の項目に書いて読み戻せる。誤りは一覧に出る
     #[test]
     fn finishes_round_trip_through_the_project() {
-        let mut c = Combo::default();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+        let txt = std::fs::read_to_string(dir.join("P19_tube_cage.json")).unwrap();
+        let mut c = Combo::from_project(&serde_json::from_str(&txt).unwrap(), &dir).unwrap();
         assert!(finishes_of(&c).unwrap().is_empty());
         let v = vec![
             FinishSpec {
@@ -451,13 +453,17 @@ mod tests {
         ];
         set_finishes(&mut c, &v);
         let p = c.project();
-        assert_eq!(
-            p["finishes"][0]["face"],
-            serde_json::json!({"block": "L1", "surface": 0})
-        );
-        assert_eq!(p["finishes"][1]["mech"], "tube");
-        let e = crate::combo::SysExtra::read(&p).unwrap();
-        assert_eq!(e.finishes, c.extra.finishes);
+        assert!(p.get("finishes").is_none());
+        let l1 = p["blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["id"] == "L1")
+            .unwrap();
+        assert_eq!(l1["source"]["surfaces"][0]["scatter"]["model"], "lambert");
+        assert_eq!(p["mechanics"][0]["reflectance"], 0.05);
+        let back = Combo::from_project(&p, &dir).unwrap();
+        assert_eq!(finishes_of(&back).unwrap(), v);
         assert!(problems(&v).is_empty(), "{:?}", problems(&v));
         let mut bad = v.clone();
         bad[0].scatter = Some(Scatter::lambert(2.0));
@@ -473,9 +479,18 @@ mod tests {
         let mut d = v.clone();
         d[0].scatter.as_mut().unwrap().depolarize = Some(false);
         set_finishes(&mut c, &d);
-        assert_eq!(c.project()["finishes"][0]["scatter"]["depolarize"], false);
+        let p = c.project();
+        assert_eq!(
+            finishes_of(&Combo::from_project(&p, &dir).unwrap()).unwrap(),
+            d
+        );
         set_finishes(&mut c, &[]);
-        assert!(c.extra.finishes.is_none() && c.project().get("finishes").is_none());
+        assert!(c.extra.finishes.is_none());
+        assert!(
+            finishes_of(&Combo::from_project(&c.project(), &dir).unwrap())
+                .unwrap()
+                .is_empty()
+        );
     }
 
     /// 仕上げの窓は中のクリック（足す・入れ子の一覧で選ぶ）で閉じない。メニューだった頃は押すたびに閉じていた

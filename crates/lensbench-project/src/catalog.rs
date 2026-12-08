@@ -527,6 +527,12 @@ pub struct MechPlacement {
     /// 名前（省略で品の名前か mech1, mech2, …）
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
+    /// 壁の散乱（非順次の追跡だけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scatter: Option<lensbench_core::scatter::Scatter>,
+    /// 壁の反射率（0〜1、省略で 0 = 黒。非順次の追跡だけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reflectance: Option<f64>,
     /// ユーザーカタログのファイル（プロジェクトのフォルダから）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog: Option<String>,

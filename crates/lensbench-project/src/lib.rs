@@ -33,6 +33,7 @@ pub mod edit_ops;
 pub mod edit_spec;
 pub mod filter;
 pub mod finish;
+pub mod finish_json;
 pub mod lenient;
 pub mod open;
 pub mod raypath;

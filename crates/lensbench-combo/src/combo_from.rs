@@ -273,6 +273,12 @@ impl Combo {
         move_state_off(&mut v);
         // ふつうの読込と同じ検査（知らないキー・検出器）。黙って落とさない
         let p = Project::from_json(&v.to_string())?;
+        // 仕上げは組合せの系の設定に一覧で持つ（面の行・玉の縁などから集めて、要素からは外す）
+        let orig = v.clone();
+        let fin = lensbench_project::finish_json::gather(&mut v);
+        if !fin.is_empty() {
+            v["finishes"] = Value::Array(fin);
+        }
         let mut c = Combo {
             name: p.name.clone(),
             glass_catalogs: p.glass_catalogs.clone(),
@@ -318,7 +324,7 @@ impl Combo {
             .collect();
         mechanics(&mut c, &v)?;
         // 作り直したプロジェクトが元と同じか
-        let a = canon(&v)?;
+        let a = canon(&orig)?;
         let b = canon(&c.project())?;
         if a != b {
             return Err(first_diff(&a, &b, ""));

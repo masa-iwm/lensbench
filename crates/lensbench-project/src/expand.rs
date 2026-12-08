@@ -852,15 +852,16 @@ pub(crate) fn expand_body(
     // 自動の半直径を光線から求める。機構部品の検査・描画・書き出しが使う
     s.update_semi();
     let mut mw = Vec::new();
-    let mut mech = place_mechanics(&s, &p.mechanics, env, &map, &mut mw)?;
+    let mut fins = crate::finish::specs(p)?;
+    let mut mech = place_mechanics(&s, &p.mechanics, env, &map, &mut mw, &mut fins)?;
     mech.extend(place_frames(&s, &c.frames, &map, &mut mw));
     warn.extend(Note::all(NoteKind::Mechanics, None, mw));
     s.edit_raw(|rx| {
         rx.mechanics = mech;
         Ok(())
     })?;
-    if !p.finishes.is_empty() {
-        let fin = crate::finish::resolve(&s, &p.finishes, &map)?;
+    if !fins.is_empty() {
+        let fin = crate::finish::resolve(&s, &fins, &map)?;
         s.edit_raw(|rx| {
             rx.finishes = fin;
             Ok(())
@@ -884,6 +885,7 @@ pub(crate) fn place_mechanics(
     env: &Env<'_>,
     map: &[SurfOrigin],
     warn: &mut Vec<String>,
+    fins: &mut Vec<crate::finish::FinishSpec>,
 ) -> lensbench_core::Result<Vec<lensbench_core::mech::MechPart>> {
     let mut out = Vec::new();
     // 置いた部品の寸法（after でねじを見る）
@@ -1013,6 +1015,7 @@ pub(crate) fn place_mechanics(
             }
             part0.step = step_file;
             part0.step_flip = m.reversed;
+            fins.extend(crate::finish::mech(&part0.name, m));
             out.push(part0);
             specs.push(spec);
             continue;
@@ -1083,6 +1086,7 @@ pub(crate) fn place_mechanics(
         }
         part.step = step_file;
         part.step_flip = m.reversed;
+        fins.extend(crate::finish::mech(&part.name, m));
         out.push(part);
         specs.push(spec);
     }

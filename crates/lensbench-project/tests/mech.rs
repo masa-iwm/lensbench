@@ -810,3 +810,61 @@ fn pupil_state_matches_the_counts() {
     assert!(v[2].state.iter().all(|&q| q >= 1));
     assert!(v[0].state.iter().all(|&q| q == STATE_PASSED));
 }
+
+/// 絞り・面の行・玉の縁・機構部品に書いた仕上げが、系の面の番号・部品の名前の仕上げになる
+#[test]
+fn finishes_on_blocks_and_parts_reach_the_system() {
+    let p = Project::from_json(
+        r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 10},
+        "fields": {"points": [[0, 0]]},
+        "blocks": [{"type": "stop", "id": "stop", "reflectance": 0.4}, {"type": "air", "t": 40},
+          {"type": "lens", "id": "L1", "edge": {"reflectance": 0.1},
+           "source": {"surfaces": [{"radius": 50, "t": 4, "medium": "N-BK7"}, {"radius": -50, "scatter": {"model": "lambert"}}]}},
+          {"type": "air", "t": 45}],
+        "mechanics": [{"name": "tube", "reflectance": 0.2,
+          "mech": {"bores": [{"z0": 5, "z1": 35, "diameter": 11}], "length": 30, "outer_diameter": 14}, "at": {"block": "stop"}}]}"#,
+    )
+    .unwrap();
+    let s = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+    let f = &s.finishes;
+    assert_eq!(
+        f.len(),
+        4,
+        "{f:?} {:?}",
+        s.surfaces
+            .iter()
+            .map(|x| x.comment.clone())
+            .collect::<Vec<_>>()
+    );
+    let at = |j: usize| {
+        f.iter()
+            .find(|x| x.surface == Some(j))
+            .unwrap_or_else(|| panic!("{j} {f:?}"))
+    };
+    assert_eq!(at(1).reflect, Some(0.4));
+    assert!(at(3).scatter.is_some());
+    assert!(f
+        .iter()
+        .any(|x| x.edge == Some(2) && x.reflect == Some(0.1)));
+    assert!(f
+        .iter()
+        .any(|x| x.mech.as_deref() == Some("tube") && x.reflect == Some(0.2)));
+}
+
+/// 往路を戻る鏡で 2 回通る面の仕上げは、どちらの回の面にも付く
+#[test]
+fn a_finish_on_a_surface_passed_twice_is_on_both_passes() {
+    let p = Project::from_json(
+        r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 10},
+        "fields": {"points": [[0, 0]]},
+        "blocks": [{"type": "stop", "id": "stop"}, {"type": "air", "t": 40},
+          {"type": "lens", "id": "L1",
+           "source": {"surfaces": [{"radius": 50, "t": 4, "medium": "N-BK7", "scatter": {"model": "lambert"}}, {"radius": -50}]}},
+          {"type": "air", "t": 20}, {"type": "mirror", "id": "M", "back": true}]}"#,
+    )
+    .unwrap();
+    let s = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+    let j: Vec<usize> = s.finishes.iter().filter_map(|x| x.surface).collect();
+    assert_eq!(j.len(), 2, "{:?}", s.finishes);
+    assert_ne!(j[0], j[1]);
+}
