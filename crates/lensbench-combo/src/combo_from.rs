@@ -516,39 +516,22 @@ fn list(bs: &[Value], branch: bool, groups: &mut Vec<GroupDef>) -> R<Vec<Pick>> 
     let n = items.len();
     let mut out = Vec::new();
     for (k, (mut p, airs)) in items.into_iter().enumerate() {
-        // 空気を持たない要素: 分岐のある BS（並びの最後）、合流（並びの最後）と、口の先の往路を戻る鏡
-        let bare =
-            p.branched || p.is_join() || (branch && p.kind == ElemKind::Mirror && p.mirror().back);
-        match (bare, airs.is_empty()) {
-            (true, true) => {
-                if p.branched && k + 1 != n {
-                    return Err("blocks after a branched splitter".into());
-                }
-                if p.is_join() && k + 1 != n {
-                    return Err("blocks after a join".into());
-                }
-            }
-            // 空気が無い・続く形もそのまま
-            (false, _) => p.after = airs,
-            // 空気を持たない要素の後の空気（往路を戻る鏡の後など）: 最初の空気のブロックをそのまま持つ要素
-            (true, false) if !p.branched && !p.is_join() => {
-                let mut airs = airs.into_iter();
-                let a = airs.next().expect("空気");
-                let mut b = json!({ "type": "air", "t": a.t });
-                if !a.id.is_empty() {
-                    b["id"] = json!(a.id);
-                }
-                if let Some(m) = lensbench_project::medium_json(&a.medium) {
-                    b["medium"] = m;
-                }
-                let group = p.group.clone();
-                out.push(p);
-                let mut q = held_raw(&b, &group)?;
-                q.after = airs.collect();
-                p = q;
-            }
-            _ => return Err(format!("air after {}", p.id)),
+        // 後に何も置けない要素: 分岐のある BS・合流（並びの最後）と、口の先の往路を戻る鏡（BS へ戻る）
+        let last = p.is_branched() || p.is_join();
+        let back = branch && p.kind == ElemKind::Mirror && p.mirror().back;
+        if (last || back) && (!airs.is_empty() || k + 1 != n) {
+            return Err(if back {
+                let m = &p.id;
+                format!(
+                    "mirror {m} goes back in a BS branch, so it must be the last block of the branch"
+                )
+            } else if p.is_join() {
+                "blocks after a join".to_string()
+            } else {
+                "blocks after a branched splitter".to_string()
+            });
         }
+        p.after = airs;
         out.push(p);
     }
     Ok(out)
@@ -797,7 +780,9 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
                 let Some(a) = b["ports"][key].as_array() else {
                     continue;
                 };
-                p.branched = true;
+                if p.ports.is_empty() {
+                    p.ports = vec![Default::default(); 3];
+                }
                 // 口の先の頭の空気（無い・続く形もそのまま）
                 let n = a.iter().take_while(|x| x["type"] == "air").count();
                 p.ports[k].lead = a[..n].iter().map(air_of).collect();

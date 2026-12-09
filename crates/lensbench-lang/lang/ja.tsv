@@ -3710,3 +3710,4 @@ block {label} stop: surface {i} ({n} surfaces in the block)	ブロック {label}
 block {label} stop: surface {i} is not in the system	ブロック {label} の stop: 面 {i} はシステムにありません
 stop: surface {i} ({} surfaces in the block)	stop: 面 {i}（ブロックの面は {} 枚）
 table phase has {} rows (the table has {})	表の位相が {} 行あります（表は {} 行）
+mirror {m} goes back in a BS branch, so it must be the last block of the branch	ミラー {m} は BS の口の先で往路を戻るので、口の先の並びの最後に置きます

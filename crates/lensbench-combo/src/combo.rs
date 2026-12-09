@@ -377,10 +377,9 @@ pub struct Pick {
     /// 多重構成の表で並べ替えた行の順位（この要素の行の名前 → 順位。組合せの行は [`Combo::mc_rank`]）
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) mc_rank: BTreeMap<String, u32>,
-    /// BS: 口 B・C・D の先の並びを持つ（並びの最後に置く）
-    pub(crate) branched: bool,
-    /// BS: 口 B（透過）・C（反射）・D（B から戻る光の反射）の先
-    pub(crate) ports: [Branch; 3],
+    /// 分岐した BS の口 B（透過）・C（反射）・D（B から戻る光の反射）の先（3 つ。空は分岐なし。分岐した BS は並びの最後）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) ports: Vec<Branch>,
     /// 入っている群の名前（外から内。続く同じ名前の要素を群のブロックにし入れ子に。空は群なし、前の版の文字 1 つも読む）
     #[serde(deserialize_with = "crate::combo_groups::group_path")]
     pub(crate) group: Vec<String>,
@@ -413,8 +412,7 @@ impl Default for Pick {
             block: raw::empty_catalog(),
             edits: Vec::new(),
             data: None,
-            branched: false,
-            ports: Default::default(),
+            ports: Vec::new(),
             ops: Vec::new(),
             stop: None,
             state_on: BTreeMap::new(),

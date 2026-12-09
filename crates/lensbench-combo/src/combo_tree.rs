@@ -70,7 +70,7 @@ enum Flow {
 impl Pick {
     /// 分岐を持つ BS
     pub fn is_branched(&self) -> bool {
-        self.kind == ElemKind::Splitter && self.branched
+        self.kind == ElemKind::Splitter && !self.ports.is_empty()
     }
 }
 
@@ -432,26 +432,22 @@ impl Combo {
         let Some(list) = self.list_at_mut(prefix) else {
             return;
         };
-        if i >= list.len() || list[i].kind != ElemKind::Splitter || list[i].branched == on {
+        if i >= list.len() || list[i].kind != ElemKind::Splitter || list[i].is_branched() == on {
             return;
         }
         let port = usize::from(list[i].bs().arm_r);
         if on {
             let rest: Vec<Pick> = list.drain(i + 1..).collect();
             let bs = &mut list[i];
-            bs.branched = true;
+            bs.ports = vec![Branch::default(); 3];
             bs.ports[port] = Branch {
                 lead: std::mem::take(&mut bs.after),
                 picks: rest,
             };
         } else {
             let bs = &mut list[i];
-            bs.branched = false;
-            let b = std::mem::take(&mut bs.ports[port]);
+            let b = std::mem::take(&mut bs.ports).swap_remove(port);
             bs.after = b.lead;
-            for x in bs.ports.iter_mut() {
-                *x = Branch::default();
-            }
             list.extend(b.picks);
         }
     }
@@ -591,7 +587,7 @@ impl Combo {
         };
         let mut bs = Pick::new(ElemKind::Splitter);
         bs.edit_bs(|b| b.size = 20.0);
-        bs.branched = true;
+        bs.ports = vec![Branch::default(); 3];
         bs.ports[0].lead = vec![Air::new(30.0)];
         bs.ports[0].picks = vec![
             {

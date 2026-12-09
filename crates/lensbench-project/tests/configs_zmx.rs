@@ -324,3 +324,25 @@ fn lens_edge_vignetting_survives_a_zmx_round_trip() {
         .unwrap();
     assert!(t.rays[0].vig != 0);
 }
+
+/// BS の口の先で往路を戻る鏡の後のブロックは、経路によらず読むときに誤り（どの経路でも通らない）
+#[test]
+fn blocks_after_a_mirror_going_back_in_a_branch_are_refused() {
+    let t =
+        std::fs::read_to_string(root().join("examples/projects/P16_twyman_green.json")).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&t).unwrap();
+    // 口 c（参照の鏡）の後に空気: 既定の経路はそこへ行かないが、読むときに誤り
+    v["blocks"][2]["ports"]["c"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({"type": "air", "t": 2}));
+    let e = Project::from_json(&v.to_string()).unwrap_err().to_string();
+    assert!(e.contains("mirror M_REF goes back in a BS branch"), "{e}");
+    // 群の中の戻る鏡の後（群の外の同じ口の先）も同じ
+    let mut v: serde_json::Value = serde_json::from_str(&t).unwrap();
+    let c = v["blocks"][2]["ports"]["c"].take();
+    v["blocks"][2]["ports"]["c"] = serde_json::json!([{"type": "group", "id": "arm", "blocks": c},
+        {"type": "air", "t": 2}]);
+    let e = Project::from_json(&v.to_string()).unwrap_err().to_string();
+    assert!(e.contains("mirror M_REF"), "{e}");
+}

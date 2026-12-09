@@ -739,6 +739,38 @@ pub(crate) fn check_detectors(blocks: &[Block]) -> lensbench_core::Result<()> {
     Ok(())
 }
 
+/// BS の口の先で、往路を戻る鏡（`back`）の後にブロックが無いか確かめる（群の中も並びの順に見る）。戻る鏡で
+/// 光は BS へ戻るので、後のブロックはどの経路でも通らない。置き方の `on` によらない（状態で変わるので）
+pub(crate) fn check_branches(blocks: &[Block]) -> lensbench_core::Result<()> {
+    /// 並びを群の中まで順にたどり、口の先なら戻る鏡の後を探す（mirror は見つけた戻る鏡の id）
+    fn walk<'b>(
+        blocks: &'b [Block],
+        port: bool,
+        mirror: &mut Option<&'b str>,
+    ) -> lensbench_core::Result<()> {
+        for b in blocks {
+            if let Some(m) = mirror {
+                return Err(format!(
+                    "mirror {m} goes back in a BS branch, so it must be the last block of the branch"
+                )
+                .into());
+            }
+            match b {
+                Block::Mirror { id, back: true, .. } if port => *mirror = Some(id.as_str()),
+                Block::Group { blocks, .. } => walk(blocks, port, mirror)?,
+                Block::Splitter { spec, .. } => {
+                    for list in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                        walk(list, true, &mut None)?;
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+    walk(blocks, false, &mut None)
+}
+
 impl Project {
     /// 最後のブロックの検出器（なければ None）
     pub fn detector(&self) -> Option<&DetectorBlock> {
@@ -1082,6 +1114,7 @@ impl Project {
             .into());
         }
         check_detectors(&p.blocks)?;
+        check_branches(&p.blocks)?;
         crate::finish::specs(&p)?;
         p.check_beams()?;
         // 状態の set・project は当てる先の型で読むときに確かめる（綴りの誤り・変えられない項目を、展開の前に出す）

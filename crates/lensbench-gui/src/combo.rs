@@ -1682,7 +1682,7 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
     });
     p.set_bs(&b);
     // 分岐
-    let mut branched = p.branched();
+    let mut branched = p.is_branched();
     ui.horizontal_wrapped(|ui| {
         if ui
             .checkbox(&mut branched, tr("Elements beyond ports (branch)"))
@@ -1696,7 +1696,7 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
     let Some(p) = combo.get_mut(loc) else {
         return;
     };
-    if !p.branched() {
+    if !p.is_branched() {
         return;
     }
     let names = [

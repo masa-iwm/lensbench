@@ -186,13 +186,14 @@ fn refuses_what_it_cannot_write() {
         with(json!([air, stopped, air])).unwrap().lead_air,
         Some(10.0)
     );
-    // 口の先の往路を戻る鏡の後の空気も、空気のブロックをそのまま持つ要素
+    // 口の先の往路を戻る鏡の後には何も置けない（展開と同じ誤り。前は空気をブロックのまま持っていた）
     let mut tg2 = tg.clone();
     tg2["blocks"][2]["ports"]["b"]
         .as_array_mut()
         .unwrap()
         .push(json!({ "type": "air", "t": 2 }));
-    assert!(Combo::from_project(&tg2, &dir).is_ok());
+    let e = Combo::from_project(&tg2, &dir).unwrap_err();
+    assert!(e.contains("goes back in a BS branch"), "{e}");
     // 空気が続く: 要素の後の空気のブロックの並びにそのまま持つ（最初の空気が空気の口の値）
     let c = with(json!([stop, air, lens, air, { "type": "air", "t": 4 }])).unwrap();
     assert_eq!(c.elems().len(), 1);

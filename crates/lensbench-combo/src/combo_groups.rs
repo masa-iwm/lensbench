@@ -2,7 +2,7 @@
 //! 群は要素ごとに外から内の名前の並び（[`Pick::group`]）で持ち、続く同じ道の要素を群のブロック（入れ子も）にする。
 //! 群は BS の 1 つの腕（同じ並び）の中に閉じる
 
-use crate::combo::{Combo, ElemKind, Pick};
+use crate::combo::{Combo, Pick};
 use crate::combo_tree::Loc;
 use crate::i18n::{tr, trf};
 
@@ -104,10 +104,7 @@ impl Combo {
         }
         let list = self.list_at(prefix).ok_or("loc")?;
         let range = &list[*a..=*b];
-        if range
-            .iter()
-            .any(|p| p.kind == ElemKind::Splitter && p.branched)
-        {
+        if range.iter().any(|p| p.is_branched()) {
             return Err(tr("A beam splitter with arms cannot be put in a group").into());
         }
         // 範囲の要素に共通の外の群（深さ d）。範囲の端で、その次の段の群が範囲の外へ続いていれば一部だけ

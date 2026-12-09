@@ -46,7 +46,6 @@ impl Pick {
         kind, set_kind, kind_mut, kind: ElemKind;
         locked, set_locked, locked_mut, locked: bool;
         lock_place, set_lock_place, lock_place_mut, lock_place: bool;
-        branched, set_branched_flag, branched_mut, branched: bool;
         stop, set_stop, stop_mut, stop: Option<usize>;
     }
 
@@ -58,7 +57,7 @@ impl Pick {
         edits, edits_mut, edits: Vec<SurfEdit>;
         ops, ops_mut, ops: Vec<SurfaceOp>;
         edits_for, edits_for_mut, edits_for: String;
-        ports, ports_mut, ports: [Branch; 3];
+        ports, ports_mut, ports: Vec<Branch>;
         state_on, state_on_mut, state_on: BTreeMap<String, bool>;
         state_place, state_place_mut, state_place: BTreeMap<String, StatePlace>;
         state_edits, state_edits_mut, state_edits: BTreeMap<String, Vec<SurfEdit>>;

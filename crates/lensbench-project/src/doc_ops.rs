@@ -111,6 +111,7 @@ pub fn apply(p: &Project, ops: &[DocOp]) -> Result<Project, String> {
     }
     let q: Project = serde_json::from_value(v).map_err(|e| e.to_string())?;
     crate::model::check_detectors(&q.blocks).map_err(|e| e.to_string())?;
+    crate::model::check_branches(&q.blocks).map_err(|e| e.to_string())?;
     Ok(q)
 }
 
