@@ -1,9 +1,10 @@
 """ドキュメントサイト（mdBook）の自動生成ページを作る。
 
-    python3 scripts/gen_docs.py --cli target/release/lensbench   # docs/reference/cli.md・python-api.md を書く
+    python3 scripts/gen_docs.py --cli target/release/lensbench   # docs/reference/cli.md・python-api.md・schema-keys.md を書く
 
 - CLI: `lensbench help --json`（clap の定義の JSON）から、サブコマンドの一覧・使い方・引数の表・終了コードを作る
 - Python: 型スタブ `crates/lensbench-py/lensbench.pyi` の名前・引数・説明から作る（wheel のビルドは要らない）
+- スキーマの鍵の一覧: `docs/schema` の JSON スキーマの定義ごとの鍵・型・説明から作る
 
 書いたファイルは .gitignore 済み。手で直さず、元（clap の説明・Rust の doc コメント）を直す。
 """
@@ -219,6 +220,123 @@ def gen_python() -> str:
     return "".join(md)
 
 
+SCHEMA = ROOT / "docs" / "schema"
+# スキーマのファイルの名前（ページに出す順）と、何のファイルか
+SCHEMAS = [
+    ("project", "プロジェクトファイル"),
+    ("system", "システムファイル"),
+    ("user-catalog", "ユーザーカタログ"),
+    ("terms", "評価関数の項"),
+    ("tolerance", "モンテカルロ公差の設定"),
+    ("swap", "差し替え探索の設定"),
+    ("edit-ops", "システムの編集の操作"),
+    ("doc-ops", "文書の操作"),
+]
+
+
+def schema_type(s: object) -> str:
+    """スキーマの 1 つの値の型を短い文字で（参照は定義の名前、選択は ` / ` でつなぐ）"""
+    if s is True or s == {}:
+        return "任意"
+    if not isinstance(s, dict):
+        return ""
+    if "$ref" in s:
+        return s["$ref"].rsplit("/", 1)[-1]
+    if "const" in s:
+        return json.dumps(s["const"], ensure_ascii=False)
+    if "enum" in s:
+        return " / ".join(json.dumps(v, ensure_ascii=False) for v in s["enum"])
+    for k in ("anyOf", "oneOf"):
+        if k in s:
+            seen: list[str] = []
+            for v in s[k]:
+                x = schema_type(v)
+                if x and x not in seen:
+                    seen.append(x)
+            return " / ".join(seen)
+    ty = s.get("type")
+    if isinstance(ty, list):
+        return " / ".join(ty)
+    if ty == "array":
+        if "prefixItems" in s:
+            return "[" + ", ".join(schema_type(v) for v in s["prefixItems"]) + "]"
+        return schema_type(s.get("items", {})) + " の並び"
+    if ty == "object" and "properties" not in s:
+        ap = s.get("additionalProperties")
+        return ("名前 → " + schema_type(ap)) if isinstance(ap, dict) else "object"
+    return ty or ("object" if "properties" in s else "")
+
+
+def schema_objects(name: str, s: object) -> list[tuple[str, dict]]:
+    """定義 1 つの中の、鍵を持つ形（そのものと、選択の枝）を (見出し, 形) で"""
+    out: list[tuple[str, dict]] = []
+    if not isinstance(s, dict):
+        return out
+    if "properties" in s:
+        tag = [f'{k}: {json.dumps(v["const"], ensure_ascii=False)}' for k, v in s["properties"].items()
+               if isinstance(v, dict) and "const" in v]
+        out.append((f"{name}（{', '.join(tag)}）" if tag else name, s))
+    for k in ("anyOf", "oneOf", "allOf"):
+        for v in s.get(k, []):
+            out += schema_objects(name, v)
+    return out
+
+
+def schema_text(s: str | None) -> str:
+    """スキーマの説明（Rust の doc コメント）の型へのリンク [`X`] を、ただの `X` にする"""
+    return re.sub(r"\[(`[^`]+`)\](?!\()", r"\1", (s or "").strip())
+
+
+def schema_table(s: dict) -> str:
+    req = set(s.get("required", []))
+    rows = ["| 鍵 | 型 | 説明 |\n|---|---|---|\n"]
+    for k, v in s["properties"].items():
+        d = v.get("description", "") if isinstance(v, dict) else ""
+        rows.append(f"| `{k}`{'（必須）' if k in req else ''} | {cell(schema_type(v))} | {cell(schema_text(d))} |\n")
+    return "".join(rows)
+
+
+def gen_schema() -> str:
+    """docs/schema の JSON スキーマから、鍵の一覧のページを作る（同じ定義は初めのスキーマにだけ書く）"""
+    md = [NOTE, "# JSON スキーマの鍵の一覧\n\n",
+          ("[JSON スキーマ](schema.md) の定義ごとに、鍵・型・説明を並べたもの（スキーマの中身そのまま。説明は Rust の型の\n"
+           "doc コメントで、空の欄はコメントが無い鍵）。鍵の名前で探すときは検索を使う。型の欄の名前は、このページの同じ名前の定義。\n"
+           "書き方の例と決まりは [プロジェクトファイル](../project-file.md)。\n\n")]
+    done: dict[str, tuple[str, str]] = {}
+    for name, what in SCHEMAS:
+        j = json.loads((SCHEMA / f"{name}.schema.json").read_text(encoding="utf-8"))
+        md.append(f"## {name}（{what}）\n\n")
+        if j.get("description"):
+            md.append(schema_text(j["description"]) + "\n\n")
+        for title, obj in schema_objects("先頭", j):
+            md.append(f"### {name}: {title}\n\n{schema_table(obj)}\n")
+        if j.get("type") == "array" or "items" in j:
+            md.append(f"先頭は {cell(schema_type(j))}。\n\n")
+        same: dict[str, list[str]] = {}
+        for dn, d in sorted(j.get("$defs", {}).items()):
+            key = json.dumps(d, sort_keys=True, ensure_ascii=False)
+            if dn in done and done[dn][1] == key:
+                same.setdefault(done[dn][0], []).append(dn)
+                continue
+            done.setdefault(dn, (name, key))
+            objs = schema_objects(dn, d)
+            md.append(f"### {name}: {dn}\n\n")
+            if isinstance(d, dict) and d.get("description"):
+                md.append(schema_text(d["description"]) + "\n\n")
+            if not objs:
+                md.append(f"{cell(schema_type(d))}\n\n")
+            for title, obj in objs:
+                if title != dn or len(objs) > 1:
+                    md.append(f"**{title}**")
+                    if obj is not d and obj.get("description"):
+                        md.append(": " + cell(schema_text(obj["description"])))
+                    md.append("\n\n")
+                md.append(schema_table(obj) + "\n")
+        for first, names in same.items():
+            md.append(f"{first} の節と同じ定義（ここには書かない）: " + "、".join(f"`{n}`" for n in names) + "\n\n")
+    return "".join(md)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--cli", help="lensbench の実行ファイル（省くと CLI のページは作らない）")
@@ -230,6 +348,7 @@ def main() -> None:
         (OUT / "cli.md").write_text(NOTE + "# CLI リファレンス\n\n`scripts/gen_docs.py --cli <lensbench>` で作る。\n",
                                     encoding="utf-8")
     (OUT / "python-api.md").write_text(gen_python(), encoding="utf-8")
+    (OUT / "schema-keys.md").write_text(gen_schema(), encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -17,6 +17,8 @@ lensbench が読み書きする JSON ファイルのスキーマです。ファ�
 | [edit-ops](../schema/edit-ops.schema.json) | システムの編集の操作の並び（serve の `edit` の `ops`。プロジェクトのブロックの `surface_ops` は project の中） |
 | [doc-ops](../schema/doc-ops.schema.json) | 文書の操作の並び（serve の `doc_edit` の `ops`。ブロックを id で指して変える・足す・消す） |
 
+スキーマの定義ごとの鍵・型・説明は [鍵の一覧](schema-keys.md)（スキーマから作ったページ。手引きに綴りが出てこない鍵もここにあります）。
+
 serde の型から作っているので、型を変えたら `LENSBENCH_UPDATE_SCHEMA=1 cargo test -p lensbench-project -p lensbench-design --test it schema::` で作り直す（swap・terms・tolerance は lensbench-design）。
 
 ## システムファイル（版 3）

@@ -38,3 +38,4 @@
 - [Python API](reference/python-api.md)
 - [Rust API](reference/rust.md)
 - [JSON スキーマ](reference/schema.md)
+  - [鍵の一覧](reference/schema-keys.md)

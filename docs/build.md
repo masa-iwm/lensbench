@@ -53,6 +53,6 @@ python scripts/third_party_licenses.py --root lensbench-py --manifest crates/len
 ## ドキュメント
 
 このサイトの元は `docs/`（mdBook、目次は `docs/SUMMARY.md`）。`scripts/build_docs.sh` で `target/book` に作る（mdbook と Python の
-numpy・matplotlib が要る。GUI の画面は xvfb-run があれば撮る）。CLI・Python API のリファレンス（`scripts/gen_docs.py`）、
+numpy・matplotlib が要る。GUI の画面は xvfb-run があれば撮る）。CLI・Python API のリファレンスと JSON スキーマの鍵の一覧（`scripts/gen_docs.py`）、
 CLI の例の出力と図（`scripts/docs_examples.py`）、GUI の画面（`lensbench-gui --tour`）、Rust API（`cargo doc`）はそのたびに作り直すので、
 リポジトリには入れない。main への push ごとに GitHub Pages に出る。

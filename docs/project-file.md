@@ -12,7 +12,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 `"$schema": "…/schema/v0.21/project.schema.json"` のように書くと、エディタ（VS Code など）で項目の補完・説明・検査が効く
 （lensbench は読むときに `$schema` を無視する）。スキーマは serde の型
 （`lensbench_project::schema`）から作り、テストで型とずれていないか・例題が合うかを確かめる。型を変えたら
-`LENSBENCH_UPDATE_SCHEMA=1 cargo test -p lensbench-project --test it schema::` で作り直す。
+`LENSBENCH_UPDATE_SCHEMA=1 cargo test -p lensbench-project --test it schema::` で作り直す。鍵・型・説明の一覧は
+[JSON スキーマの鍵の一覧](reference/schema-keys.md)。
 
 ## 形式とブロック
 

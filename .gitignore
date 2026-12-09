@@ -18,6 +18,7 @@ __pycache__/
 # ドキュメントサイトの自動生成ページ（scripts/gen_docs.py）
 /docs/reference/cli.md
 /docs/reference/python-api.md
+/docs/reference/schema-keys.md
 /docs/gen/
 
 # 雛形の Cargo.lock は CI が公開の Cargo.lock から写す
