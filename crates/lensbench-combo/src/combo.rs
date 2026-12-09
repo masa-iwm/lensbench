@@ -35,6 +35,7 @@ mod mirror;
 #[doc(hidden)]
 pub mod raw;
 #[doc(hidden)]
+pub mod state_set;
 pub mod state_sys;
 pub mod states;
 mod surf_list;
@@ -763,16 +764,9 @@ pub struct GroupDef {
     pub role: String,
     /// 群の移動 [mm]（光の進む向きが正。前の間隔に足し、後の間隔から引く）
     pub shift: f64,
-    /// 状態ごとの移動
-    pub state_shift: BTreeMap<String, f64>,
     /// 置き方（ON/OFF・偏心・傾き。群のブロックの `on`・`off`・`decenter`・`tilt`）
     #[serde(skip_serializing_if = "crate::combo::is_default_place")]
     pub place: lensbench_project::Place,
-    /// 状態ごとの ON/OFF・偏心・傾き
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub state_on: BTreeMap<String, bool>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub state_place: BTreeMap<String, StatePlace>,
     /// 群の最後の要素の後の空気のうち、群の中にあるものの数（ほかは群の後）
     #[serde(skip_serializing_if = "crate::combo::is_zero_usize")]
     pub tail_air: usize,
@@ -1003,8 +997,8 @@ impl Combo {
             .flat_map(|p| &p.zmx().zgroups)
         {
             for (n, set) in states.iter_mut() {
-                if let Some(m) = g.state_set(n) {
-                    set.insert(g.key().to_string(), Value::Object(m));
+                if let Some(m) = self.state_block(n, g.key()).filter(|_| !g.key().is_empty()) {
+                    set.insert(g.key().to_string(), Value::Object(m.clone()));
                 }
             }
         }
@@ -1016,19 +1010,8 @@ impl Combo {
             .filter(|d| grouped.contains(&d.name) && !d.anon)
         {
             for (n, set) in states.iter_mut() {
-                let mut m = serde_json::Map::new();
-                if let Some(&x) = d.state_shift.get(n) {
-                    m.insert("shift".into(), json!(x));
-                }
-                if let Some(&x) = d.state_on.get(n) {
-                    m.insert("on".into(), json!(x));
-                }
-                if let Some(pl) = d.state_place.get(n) {
-                    m.insert("decenter".into(), json!(pl.decenter));
-                    m.insert("tilt".into(), json!(pl.tilt));
-                }
-                if !m.is_empty() {
-                    set.insert(d.name.clone(), Value::Object(m));
+                if let Some(m) = self.state_block(n, &d.name) {
+                    set.insert(d.name.clone(), Value::Object(m.clone()));
                 }
             }
         }

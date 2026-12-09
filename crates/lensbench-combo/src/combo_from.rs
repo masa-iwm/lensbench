@@ -619,7 +619,6 @@ fn items(
                         a.iter().rev().take_while(|x| x["type"] == "air").count()
                     }),
                     anon,
-                    ..GroupDef::default()
                 });
                 out.extend(inner);
             }
@@ -753,7 +752,6 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
                     id: if id == name.trim() { String::new() } else { id },
                     name,
                     role: s(&g["role"]),
-                    ..ZGroup::default()
                 });
             }
             p
@@ -1001,48 +999,55 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
         }
         c.sys_own.remove(&n);
         for (id, set) in &st.set {
-            if let Some(g) = c.groups.iter_mut().find(|g| g.name == *id && !g.anon) {
+            if let Some(g) = c.groups.iter().find(|g| g.name == *id && !g.anon) {
+                let place = g.place.clone();
                 for (k, x) in set {
-                    match k.as_str() {
-                        "shift" => {
-                            g.state_shift.insert(n.clone(), f(x, 0.0));
-                        }
-                        "on" => {
-                            g.state_on.insert(n.clone(), x == true);
-                        }
+                    let x = match k.as_str() {
+                        "shift" => json!(f(x, 0.0)),
+                        "on" => json!(x == true),
                         "decenter" | "tilt" => {
-                            let base = crate::combo::StatePlace {
-                                decenter: g.place.decenter,
-                                tilt: g.place.tilt,
-                            };
-                            let e = g.state_place.entry(n.clone()).or_insert(base);
+                            // 置き方は偏心と傾きを組で書く（片方だけなら他方は基本の値）
+                            if c.state_item(&n, id, "decenter").is_none() {
+                                c.set_state_item(&n, id, "decenter", Some(json!(place.decenter)));
+                                c.set_state_item(&n, id, "tilt", Some(json!(place.tilt)));
+                            }
                             if k == "decenter" {
-                                e.decenter = arr(x);
+                                json!(arr::<2>(x))
                             } else {
-                                e.tilt = arr(x);
+                                json!(arr::<3>(x))
                             }
                         }
                         _ => return Err(format!("state {n} {id} {k}")),
-                    }
+                    };
+                    c.set_state_item(&n, id, k, Some(x));
                 }
                 continue;
             }
-            if let Some(g) = find_zgroup(&mut c.picks, id) {
+            // .zmx の中の群: 状態の値は群の id で持つ（id の無い群は名前を id に固める。書き出しは同じ）
+            let zkey = find_zgroup(&mut c.picks, id).map(|g| {
+                if g.id.is_empty() {
+                    g.id = g.name.trim().to_string();
+                }
+                g.key().to_string()
+            });
+            if let Some(key) = zkey {
                 for (k, x) in set {
-                    match k.as_str() {
-                        "shift" => {
-                            g.state_shift.insert(n.clone(), f(x, 0.0));
-                        }
+                    let x = match k.as_str() {
+                        "shift" => json!(f(x, 0.0)),
                         "decenter" | "tilt" => {
-                            let e = g.state_place.entry(n.clone()).or_default();
+                            if c.state_item(&n, &key, "decenter").is_none() {
+                                c.set_state_item(&n, &key, "decenter", Some(json!([0.0, 0.0])));
+                                c.set_state_item(&n, &key, "tilt", Some(json!([0.0, 0.0, 0.0])));
+                            }
                             if k == "decenter" {
-                                e.decenter = arr(x);
+                                json!(arr::<2>(x))
                             } else {
-                                e.tilt = arr(x);
+                                json!(arr::<3>(x))
                             }
                         }
                         _ => return Err(format!("state {n} {id} {k}")),
-                    }
+                    };
+                    c.set_state_item(&n, &key, k, Some(x));
                 }
                 continue;
             }

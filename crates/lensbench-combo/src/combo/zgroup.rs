@@ -1,10 +1,8 @@
 //! .zmx の玉・取り込みの欄（[`ZmxSrc`]）と、取り込みの中の群（[`ZGroup`]、プロジェクトの zmx の groups）
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
-
-use super::StatePlace;
 
 /// .zmx の取り込みだけが持つ欄（[`Pick::zmx`]）。ファイル・面の範囲・構成の番号はブロックに持つ
 /// （[`Pick::source_file`]・[`Pick::range`]・[`Pick::zmx_config`]）
@@ -42,11 +40,6 @@ pub struct ZGroup {
     /// 状態が指す id（開いたプロジェクトの id。空なら名前）
     #[serde(skip_serializing_if = "String::is_empty")]
     pub id: String,
-    /// 状態ごとの移動 [mm]・偏心・傾き（開いたプロジェクトの状態）
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub state_shift: BTreeMap<String, f64>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub state_place: BTreeMap<String, StatePlace>,
 }
 
 impl ZGroup {
@@ -75,18 +68,5 @@ impl ZGroup {
             v["role"] = json!(self.role);
         }
         Some(v)
-    }
-
-    /// 状態 n の値（状態の set の項目。無ければ None）
-    pub fn state_set(&self, n: &str) -> Option<Map<String, Value>> {
-        let mut m = Map::new();
-        if let Some(x) = self.state_shift.get(n) {
-            m.insert("shift".into(), json!(x));
-        }
-        if let Some(p) = self.state_place.get(n) {
-            m.insert("decenter".into(), json!(p.decenter));
-            m.insert("tilt".into(), json!(p.tilt));
-        }
-        (!m.is_empty() && !self.key().is_empty()).then_some(m)
     }
 }

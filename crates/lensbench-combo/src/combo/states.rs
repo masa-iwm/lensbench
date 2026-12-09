@@ -254,17 +254,8 @@ impl Combo {
                 }
                 if let Some(KindData::Zmx(z)) = p.data.as_deref_mut() {
                     f(&mut z.state_config);
-                    for g in &mut z.zgroups {
-                        f(&mut g.state_shift);
-                        f(&mut g.state_place);
-                    }
                 }
             }
-        }
-        for g in &mut self.groups {
-            f(&mut g.state_shift);
-            f(&mut g.state_on);
-            f(&mut g.state_place);
         }
         for m in &mut self.mc_comments {
             f(&mut m.values);

@@ -743,8 +743,13 @@ pub(crate) fn zgroup_removed(p: &mut crate::combo::Pick, i: usize) {
 /// 使わなくなった既定のままの群（名前を打つ途中の群など）を消し、群の移動の行（群を番号で指す）を今の番号へ付け替える
 pub(crate) fn drop_unused_groups(combo: &mut Combo, names: &[String]) {
     let before: Vec<String> = combo.groups.iter().map(|d| d.name.clone()).collect();
+    let shifted: Vec<String> = before
+        .iter()
+        .filter(|n| combo.state_item_count(n, "shift") > 0)
+        .cloned()
+        .collect();
     combo.groups.retain(|d| {
-        names.contains(&d.name) || !d.role.is_empty() || d.shift != 0.0 || !d.state_shift.is_empty()
+        names.contains(&d.name) || !d.role.is_empty() || d.shift != 0.0 || shifted.contains(&d.name)
     });
     if combo.groups.len() == before.len() {
         return;

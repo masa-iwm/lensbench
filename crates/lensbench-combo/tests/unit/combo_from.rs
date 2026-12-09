@@ -48,7 +48,7 @@ fn keeps_ids_and_lead_stop() {
     let ids: Vec<String> = c.ids_all().into_iter().map(|x| x.1).collect();
     assert_eq!(ids, ["L1", "L2", "STO1", "L3"]);
     assert_eq!(c.air_id_at(&[1]), "d");
-    assert_eq!(c.groups[0].state_shift["near"], -0.4);
+    assert_eq!(c.group_state_shift(0, "near"), Some(-0.4));
     assert!(c.elems()[3].off_air());
     let v: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("P8_catalog_two.json")).unwrap())

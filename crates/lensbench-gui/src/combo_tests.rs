@@ -372,9 +372,9 @@ fn groups_wrap_runs_and_move_by_state() {
         name: "G1".into(),
         role: "zoom".into(),
         shift: 0.0,
-        state_shift: [("tele".to_string(), 2.0)].into(),
         ..Default::default()
     });
+    c.set_state_item("tele", "G1", "shift", Some(json!(2.0)));
     let v = c.project();
     let b = &v["blocks"];
     // 絞り・空気、L1・空気、G1（L2・空気・L3）、空気
@@ -447,15 +447,15 @@ fn stale_group_shift_is_not_written() {
     c.push_state("tele");
     c.groups.push(GroupDef {
         name: "G1".into(),
-        state_shift: [("tele".to_string(), 2.0)].into(),
         ..Default::default()
     });
+    c.set_state_item("tele", "G1", "shift", Some(json!(2.0)));
     let id = c.ids()[0].clone();
     c.groups.push(GroupDef {
         name: id.clone(),
-        state_shift: [("tele".to_string(), 1.0)].into(),
         ..Default::default()
     });
+    c.set_state_item("tele", &id, "shift", Some(json!(1.0)));
     *c.elem_mut(0).group_mut() = vec![id];
     let v = c.project();
     assert!(v["states"][0]["set"].as_object().unwrap().is_empty());

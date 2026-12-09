@@ -508,16 +508,13 @@ impl Item {
             Item::Config(l) => Val::Int(c.get(l)?.config_in(st)),
             Item::Place(l, k) => Val::Num(place_get(c.get(l)?, st, *k)),
             Item::Shift(g) => {
-                let g = c.groups.get(*g)?;
-                Val::Num(
-                    st.and_then(|n| g.state_shift.get(n).copied())
-                        .unwrap_or(g.shift),
-                )
+                let base = c.groups.get(*g)?.shift;
+                Val::Num(st.and_then(|n| c.group_state_shift(*g, n)).unwrap_or(base))
             }
             Item::ZShift(l, g) => {
-                let g = c.get(l)?.zmx().zgroups.get(*g)?;
+                c.get(l)?.zmx().zgroups.get(*g)?;
                 Val::Num(
-                    st.and_then(|n| g.state_shift.get(n).copied())
+                    st.and_then(|n| c.zgroup_state_shift(l, *g, n))
                         .unwrap_or(0.0),
                 )
             }
@@ -563,14 +560,8 @@ impl Item {
                 .get(l)
                 .is_some_and(|p| p.zmx().state_config.contains_key(n)),
             Item::Place(l, _) => c.get(l).is_some_and(|p| p.state_place().contains_key(n)),
-            Item::Shift(g) => c
-                .groups
-                .get(*g)
-                .is_some_and(|g| g.state_shift.contains_key(n)),
-            Item::ZShift(l, g) => c
-                .get(l)
-                .and_then(|p| p.zmx().zgroups.get(*g))
-                .is_some_and(|g| g.state_shift.contains_key(n)),
+            Item::Shift(g) => c.group_state_shift(*g, n).is_some(),
+            Item::ZShift(l, g) => c.zgroup_state_shift(l, *g, n).is_some(),
             Item::Path => c.state_path(n).is_some(),
             Item::Comment(k) => c
                 .mc_comments
@@ -648,22 +639,17 @@ impl Item {
                     p.set_place(st, pl);
                 }
             }
-            (Item::Shift(g), Val::Num(x)) => {
-                if let Some(g) = c.groups.get_mut(*g) {
-                    match key {
-                        Some(n) => {
-                            g.state_shift.insert(n, x);
-                        }
-                        None => g.shift = x,
+            (Item::Shift(g), Val::Num(x)) => match key {
+                Some(n) => c.set_group_state_shift(*g, &n, Some(x)),
+                None => {
+                    if let Some(g) = c.groups.get_mut(*g) {
+                        g.shift = x;
                     }
                 }
-            }
+            },
             (Item::ZShift(l, g), Val::Num(x)) => {
-                if let (Some(n), Some(g)) = (
-                    key,
-                    c.get_mut(l).and_then(|p| p.zmx_mut().zgroups.get_mut(*g)),
-                ) {
-                    g.state_shift.insert(n, x);
+                if let Some(n) = key {
+                    c.set_zgroup_state_shift(l, *g, &n, Some(x));
                 }
             }
             (Item::Path, Val::Text(t)) => match key {
@@ -758,20 +744,8 @@ impl Item {
                     p.state_place_mut().remove(n);
                 }
             }
-            Item::Shift(g) => {
-                if let Some(g) = c.groups.get_mut(*g) {
-                    g.state_shift.remove(n);
-                }
-            }
-            Item::ZShift(l, g) => {
-                if let Some(g) = c
-                    .get_mut(l)
-                    .filter(|p| p.kind() == ElemKind::ZmxRange)
-                    .and_then(|p| p.zmx_mut().zgroups.get_mut(*g))
-                {
-                    g.state_shift.remove(n);
-                }
-            }
+            Item::Shift(g) => c.set_group_state_shift(*g, n, None),
+            Item::ZShift(l, g) => c.set_zgroup_state_shift(l, *g, n, None),
             Item::Path => {
                 c.set_state_path(n, None);
             }
@@ -882,9 +856,9 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
             };
             out.extend(ks.iter().map(|&k| Item::Place(l.clone(), k)));
         }
-        for (g, z) in p.zmx().zgroups.iter().enumerate() {
+        for g in 0..p.zmx().zgroups.len() {
             if p.kind() == ElemKind::ZmxRange
-                && (!z.state_shift.is_empty() || pin(&Item::ZShift(l.clone(), g)))
+                && (c.zgroup_has_state_shift(&l, g) || pin(&Item::ZShift(l.clone(), g)))
             {
                 out.push(Item::ZShift(l.clone(), g));
             }
@@ -898,7 +872,7 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
         out.extend(faces);
     }
     for (g, d) in c.groups.iter().enumerate() {
-        if !d.state_shift.is_empty() || (all && !d.role.is_empty()) || pin(&Item::Shift(g)) {
+        if c.group_has_state_shift(g) || (all && !d.role.is_empty()) || pin(&Item::Shift(g)) {
             out.push(Item::Shift(g));
         }
     }

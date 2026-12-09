@@ -1029,13 +1029,12 @@ fn groups_ui(ui: &mut Ui, combo: &mut Combo, weak: Color32, only: Option<&[Strin
                 ..Default::default()
             });
         }
-        let d = combo.groups.iter_mut().find(|d| d.name == n).unwrap();
+        let gi = combo.groups.iter().position(|d| d.name == n).unwrap();
+        let state_shift = st.as_deref().and_then(|s| combo.group_state_shift(gi, s));
+        let d = &mut combo.groups[gi];
         ui.label(RichText::new(&n).strong());
         role_combo(ui, ("g_role", n.as_str()), &mut d.role);
-        let cur = st
-            .as_deref()
-            .and_then(|s| d.state_shift.get(s).copied())
-            .unwrap_or(d.shift);
+        let cur = state_shift.unwrap_or(d.shift);
         let mut x = cur;
         ui.add(
             crate::widgets::Num::new(&mut x)
@@ -1048,10 +1047,8 @@ fn groups_ui(ui: &mut Ui, combo: &mut Combo, weak: Color32, only: Option<&[Strin
         ));
         if x != cur {
             match st.as_deref() {
-                Some(s) => {
-                    d.state_shift.insert(s.to_string(), x);
-                }
-                None => d.shift = x,
+                Some(s) => combo.set_group_state_shift(gi, s, Some(x)),
+                None => combo.groups[gi].shift = x,
             }
         }
         ui.add_space(8.0);

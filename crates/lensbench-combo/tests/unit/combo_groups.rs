@@ -91,9 +91,9 @@ fn nested_groups_round_trip_and_move() {
         .expect("G2 def") = GroupDef {
         name: "G2".into(),
         role: "focus".into(),
-        state_shift: [("tele".to_string(), 1.5)].into(),
         ..Default::default()
     };
+    c.set_state_item("tele", "G2", "shift", Some(serde_json::json!(1.5)));
     let v = c.project();
     let b = v["blocks"].as_array().unwrap();
     let g1 = b.iter().find(|x| x["id"] == "G1").expect("G1");
@@ -283,11 +283,7 @@ fn nested_group_in_the_middle_moves_inside() {
     c.make_group(&locs(2..=3), "G2").unwrap();
     assert_eq!(paths(&c), ["", "G1", "G1/G2", "G1/G2", "G1"]);
     c.push_state("tele");
-    c.groups
-        .iter_mut()
-        .find(|g| g.name == "G2")
-        .expect("G2 def")
-        .state_shift = [("tele".to_string(), 1.5)].into();
+    c.set_state_item("tele", "G2", "shift", Some(serde_json::json!(1.5)));
     let v = c.project();
     let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let back = Combo::from_project(&v, &root).unwrap();

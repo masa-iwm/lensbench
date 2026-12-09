@@ -147,6 +147,7 @@ impl Combo {
             }
         }
         self.groups.retain(|g| g.name != name);
+        self.forget_id(name);
         Ok(())
     }
 
@@ -160,8 +161,9 @@ impl Combo {
         if d.shift != 0.0 {
             v.push(trf("shift {} mm", &[&d.shift]));
         }
-        if !d.state_shift.is_empty() {
-            v.push(trf("shift in {} states", &[&d.state_shift.len()]));
+        let k = self.state_item_count(name, "shift");
+        if k > 0 {
+            v.push(trf("shift in {} states", &[&k]));
         }
         (!v.is_empty()).then(|| v.join(", "))
     }
