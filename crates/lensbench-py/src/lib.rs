@@ -44,7 +44,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 
 use lensbench_analysis::polgrid::{self, PolGrid};
-use lensbench_core::catalog::LensCatalog;
 use lensbench_core::coating::{Coatings, C64};
 use lensbench_core::solve::{RayProblem, Residual, Unknown};
 use lensbench_core::system::{
@@ -604,8 +603,7 @@ impl PySystem {
         let glass_dirs = glass_dirs.unwrap_or_default();
         let lens_catalogs = lens_catalogs.unwrap_or_default();
         let r = py.detach(|| -> lensbench_core::Result<(System, Vec<String>)> {
-            let cat = LensCatalog::load_registered(&lens_catalogs)?;
-            let look = |v: &str, p: &str| cat.zmx(v, p);
+            let look = lensbench_project::Registered::load(&lens_catalogs)?;
             let p = lensbench_project::Project::from_json(&txt)?;
             let env = lensbench_project::Env::in_dir(&base, &glass_dirs, Some(&look));
             let o = lensbench_project::ExpandOpts {

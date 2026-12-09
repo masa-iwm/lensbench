@@ -111,6 +111,8 @@ pub mod model;
 mod replace_ret;
 use replace_ret::*;
 mod part_source;
+mod registered;
+pub use registered::{catalog_json_files, folder_name, Registered};
 mod twins;
 mod user_items;
 #[doc(hidden)]

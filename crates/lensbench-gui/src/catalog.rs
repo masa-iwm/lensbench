@@ -730,9 +730,8 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
     // 傾けた素子（45° の鏡など）は光軸方向にも広がるので、絞りを素子の手前の端より前に置き、
     // 像面も素子の端より外に置く（絞りが素子に重なり、光線が絞りより前で折れて見えるのを避ける）
     // 平板・理想面の BS は分ける面が傾いている（既定 45°）。表の面がブロックの始まりにあり、径の分だけ前後へ広がる
-    let a = if p.kind() == crate::combo::ElemKind::Splitter
-        && p.bs().form != crate::combo::BsForm::Cube
-    {
+    let plate = r.splitter.as_ref().and_then(|s| s["form"].as_str());
+    let a = if p.kind() == crate::combo::ElemKind::Splitter && plate.is_some_and(|f| f != "cube") {
         p.split_angle()
     } else {
         [0, 1].map(|i| p.place_in(None).tilt[i])
@@ -2325,9 +2324,12 @@ mod tests {
         let cat = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples/lenses/LBP/parts.json");
         (r.kind, r.part) = (RowKind::Splitter, "BS-127".into());
-        r.source = Some(cat.display().to_string());
         r.splitter = Some(json!({ "form": "cube", "size": 12.7 }));
-        let (p, _) = pick_from(&r);
+        let b = pick_from(&r).0.block("BS1");
+        assert_eq!(b["source"]["catalog"]["part"], "BS-127");
+        let (path, item) = (cat.display().to_string(), "BS-127".into());
+        let u = lensbench_project::UserRef { path, item };
+        let p = crate::combo::Pick::catalog_splitter(lensbench_project::PartSource::User(u));
         assert_eq!((p.bs().size, p.bs().glass.as_str()), (12.7, "N-BK7"));
         assert!(p.block("BS1").get("size").is_none());
     }

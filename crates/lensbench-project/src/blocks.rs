@@ -3,8 +3,25 @@
 use super::*;
 use crate::zmx_links::ZmxLinks;
 use lensbench_core::sync::LockExt;
-/// レンズカタログを引く関数: (メーカー, 型番) → .zmx の本文
-pub type CatalogLookup<'a> = &'a dyn Fn(&str, &str) -> lensbench_core::Result<String>;
+/// 登録されたカタログを引く口: (メーカー, 型番) → .zmx の本文か、lensbench 形式のカタログのファイル
+pub trait CatalogAccess {
+    /// .zmx の本文（.zmx・ZMF・lbcat のカタログの品）
+    fn zmx(&self, vendor: &str, part: &str) -> lensbench_core::Result<String>;
+    /// 品を持つ lensbench 形式のカタログのファイル（無ければ None）
+    fn item_file(&self, _vendor: &str, _part: &str) -> Option<PathBuf> {
+        None
+    }
+}
+
+/// .zmx の本文だけを引く関数もカタログの口
+impl<F: Fn(&str, &str) -> lensbench_core::Result<String>> CatalogAccess for F {
+    fn zmx(&self, vendor: &str, part: &str) -> lensbench_core::Result<String> {
+        self(vendor, part)
+    }
+}
+
+/// レンズカタログを引く口
+pub type CatalogLookup<'a> = &'a dyn CatalogAccess;
 
 /// 機構部品の詳しい形の STEP のファイルを引く関数: (品の名前, STEP の公式の URL) → 手元のファイル
 /// （lensbench-cad の `cached_step` は取った STEP のキャッシュから引く）
@@ -982,10 +999,12 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 })?;
                 // 品が無い（カタログの口の誤り）は符号 catalog.lens_not_found
                 // （口が符号を付けていればそのまま）
-                let txt = f(vendor, part).map_err(|e| match e.code() == e.kind() {
-                    true => e.with_code(lensbench_core::error::code::LENS_NOT_FOUND),
-                    false => e,
-                })?;
+                let txt = f
+                    .zmx(vendor, part)
+                    .map_err(|e| match e.code() == e.kind() {
+                        true => e.with_code(lensbench_core::error::code::LENS_NOT_FOUND),
+                        false => e,
+                    })?;
                 let raw = zmx::parse_text(&txt)?;
                 let s = crate::catalog_system(&raw, &self.env.glass_dirs, None)
                     .map_err(|e| format!("{vendor} {part}: {e}"))?;

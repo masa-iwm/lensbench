@@ -1022,23 +1022,6 @@
       ],
       "description": "ブロックの `surface_ops` の面: ブロックの面 `{\"block\": id, \"surface\": i}` か、展開した系の面の番号か名前"
     },
-    "CatalogRef": {
-      "additionalProperties": false,
-      "description": "カタログの品（メーカーと型番）",
-      "properties": {
-        "part": {
-          "type": "string"
-        },
-        "vendor": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "vendor",
-        "part"
-      ],
-      "type": "object"
-    },
     "CylFresnel": {
       "description": "Cylinder Fresnel の屈折に使う面: z = c y² / (1 + √(1 − (1 + k) c² y²)) + Σ coef[i] y^{2(i+1)}",
       "properties": {
@@ -1695,7 +1678,7 @@
           "additionalProperties": false,
           "properties": {
             "catalog": {
-              "$ref": "#/$defs/CatalogRef"
+              "$ref": "#/$defs/PartRef"
             }
           },
           "required": [

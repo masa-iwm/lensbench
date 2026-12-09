@@ -77,8 +77,7 @@ pub(super) fn written(
             .collect()
     });
     // 書き戻したプロジェクトは今の状態・経路で展開できること（展開で断る上書きは外して notes）
-    let cat = lensbench_core::catalog::LensCatalog::load_registered(&spec.lens_catalog)?;
-    let look = |v: &str, q: &str| cat.zmx(v, q);
+    let look = lensbench_project::Registered::load(&spec.lens_catalog)?;
     let env = lensbench_project::Env {
         step_files: Some(&lensbench_cad::cached_step),
         base: spec

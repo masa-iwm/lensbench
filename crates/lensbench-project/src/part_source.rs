@@ -17,46 +17,74 @@ impl Ctx<'_, '_> {
                     .into(),
             );
         }
-        match src {
-            PartSource::Catalog(PartRef { vendor, part }) => {
-                let f = self
-                    .env
-                    .catalog
-                    .ok_or_else(|| format!("mirror {vendor} {part}: the catalog can't be read"))?;
-                let txt = f(vendor, part).map_err(|e| match e.code() == e.kind() {
-                    true => e.with_code(lensbench_core::error::code::LENS_NOT_FOUND),
-                    false => e,
-                })?;
-                let raw = zmx::parse_text(&txt)?;
-                let s = crate::catalog_system(&raw, &self.env.glass_dirs, None)
-                    .map_err(|e| format!("{vendor} {part}: {e}"))?;
-                let n = s.surfaces.len();
-                let mut m = s.surfaces[1.min(n)..n.saturating_sub(1)]
-                    .iter()
-                    .find(|q| q.is_mirror() && !q.is_coord_break())
-                    .cloned()
-                    .ok_or_else(|| format!("{vendor} {part}: not a mirror"))?;
-                m.t = 0.0;
-                m.stop = false;
-                Ok(m)
-            }
-            PartSource::User(UserRef { path, item }) => {
-                let p = self.base.join(path);
-                let cat = UserCatalog::load_shared(&p)?;
-                let it = cat
-                    .items
-                    .get(item)
-                    .ok_or_else(|| format!("{}: no item {item}", p.display()))?;
-                match it.blocks() {
-                    [Block::Mirror {
-                        surface,
-                        source: None,
-                        ..
-                    }] => mirror_spec_surface(surface),
-                    _ => Err(format!("{}: item {item} is not a mirror", p.display()).into()),
-                }
+        if let Some((f, item, b)) = item_block(&self.base, self.env, src)? {
+            return match b {
+                Block::Mirror {
+                    surface,
+                    source: None,
+                    ..
+                } => mirror_spec_surface(&surface),
+                _ => Err(format!("{}: item {item} is not a mirror", f.display()).into()),
+            };
+        }
+        // メーカーのカタログの鏡: .zmx の最初の鏡の面
+        let PartSource::Catalog(PartRef { vendor, part }) = src else {
+            unreachable!("a user item is always read")
+        };
+        let f = self
+            .env
+            .catalog
+            .ok_or_else(|| format!("mirror {vendor} {part}: the catalog can't be read"))?;
+        let txt = f
+            .zmx(vendor, part)
+            .map_err(|e| match e.code() == e.kind() {
+                true => e.with_code(lensbench_core::error::code::LENS_NOT_FOUND),
+                false => e,
+            })?;
+        let raw = zmx::parse_text(&txt)?;
+        let s = crate::catalog_system(&raw, &self.env.glass_dirs, None)
+            .map_err(|e| format!("{vendor} {part}: {e}"))?;
+        let n = s.surfaces.len();
+        let mut m = s.surfaces[1.min(n)..n.saturating_sub(1)]
+            .iter()
+            .find(|q| q.is_mirror() && !q.is_coord_break())
+            .cloned()
+            .ok_or_else(|| format!("{vendor} {part}: not a mirror"))?;
+        m.t = 0.0;
+        m.stop = false;
+        Ok(m)
+    }
+}
+
+/// 品が lensbench 形式のカタログにあれば、そのファイル・品の名前・品のブロック（ブロック 1 つの品だけ。ほかは誤り）。
+/// `user` はフォルダ base からのファイル、`catalog` は登録されたカタログ（無ければ None: メーカーのカタログの .zmx）
+pub(crate) fn item_block(
+    base: &Path,
+    env: &Env,
+    src: &PartSource,
+) -> lensbench_core::Result<Option<(PathBuf, String, Block)>> {
+    let (f, item) = match src {
+        PartSource::User(UserRef { path, item }) => (base.join(path), item),
+        PartSource::Catalog(PartRef { vendor, part }) => {
+            match env.catalog.and_then(|c| c.item_file(vendor, part)) {
+                Some(f) => (f, part),
+                None => return Ok(None),
             }
         }
+    };
+    let cat = UserCatalog::load_shared(&f)?;
+    // 型番は大文字・小文字を区別しない（登録されたカタログの引き方と同じ）
+    let (name, it) = cat
+        .items
+        .get_key_value(item)
+        .or_else(|| {
+            let k = item.trim().to_uppercase();
+            cat.items.iter().find(|(n, _)| n.trim().to_uppercase() == k)
+        })
+        .ok_or_else(|| format!("{}: no item {item}", f.display()))?;
+    match it.blocks() {
+        [b] => Ok(Some((f.clone(), name.clone(), b.clone()))),
+        _ => Err(format!("{}: item {name} is not a single block", f.display()).into()),
     }
 }
 
@@ -126,24 +154,18 @@ fn fill(v: &mut [Block], env: &Env) -> lensbench_core::Result<()> {
 
 /// 品の BS の中身（口の先の並びの無いもの）
 fn splitter_item(src: &PartSource, env: &Env) -> lensbench_core::Result<SplitterSpec> {
-    match src {
-        PartSource::User(UserRef { path, item }) => {
-            let p = env.base.join(path);
-            let cat = UserCatalog::load_shared(&p)?;
-            let it = cat
-                .items
-                .get(item)
-                .ok_or_else(|| format!("{}: no item {item}", p.display()))?;
-            match it.blocks() {
-                [Block::Splitter {
-                    spec, source: None, ..
-                }] if spec.ports.is_empty() => Ok(spec.clone()),
-                _ => Err(format!("{}: item {item} is not a BS", p.display()).into()),
-            }
+    match item_block(&env.base, env, src)? {
+        Some((
+            _,
+            _,
+            Block::Splitter {
+                spec, source: None, ..
+            },
+        )) if spec.ports.is_empty() => Ok(spec),
+        Some((f, item, _)) => Err(format!("{}: item {item} is not a BS", f.display()).into()),
+        None => {
+            let (vendor, part) = src.name();
+            Err(format!("{vendor} {part}: no such BS in the catalogs").into())
         }
-        PartSource::Catalog(PartRef { vendor, part }) => Err(format!(
-            "{vendor} {part}: a BS is read from a catalog file (write source.user with the file)"
-        )
-        .into()),
     }
 }

@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-use lensbench_core::catalog::LensCatalog;
 use pyo3::prelude::*;
 
 use crate::errors::err;
@@ -24,8 +23,7 @@ pub(crate) fn beam_paths_of(
         if let Some(st) = &state {
             p = p.with_state(st)?;
         }
-        let cat = LensCatalog::load_registered(&lens_catalogs)?;
-        let look = |v: &str, q: &str| cat.zmx(v, q);
+        let look = lensbench_project::Registered::load(&lens_catalogs)?;
         let env = lensbench_project::Env {
             step_files: None,
             base: path.parent().map(|x| x.to_path_buf()).unwrap_or_default(),

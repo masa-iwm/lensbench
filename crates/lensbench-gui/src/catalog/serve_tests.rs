@@ -153,7 +153,7 @@ fn json_catalog_parts_build() {
         if parts[1..].contains(&"BSP-254") {
             // 中身は品から引く（ブロックは出どころだけ）
             let bs = b.iter().find(|x| x["type"] == "splitter").unwrap();
-            assert_eq!(bs["source"]["user"]["item"], "BSP-254");
+            assert_eq!(bs["source"]["catalog"]["part"], "BSP-254");
             assert!(bs.get("form").is_none(), "{bs}");
         }
         if parts[0] == "SL-254-50" {
@@ -165,7 +165,7 @@ fn json_catalog_parts_build() {
         // serve の load は系を差し替える（ほかのテストと並ぶ）ので、系を変えない下書きの断面で確かめる
         let lay = lensbench_engine::Session::new()
             .preview_layout(
-                &json!({ "file": f.display().to_string(), "glass_dirs": [glass] }),
+                &json!({ "file": f.display().to_string(), "glass_dirs": [glass], "lens_catalogs": [lbp] }),
                 &json!({}),
             )
             .unwrap_or_else(|e| panic!("{parts:?}: {e}"));

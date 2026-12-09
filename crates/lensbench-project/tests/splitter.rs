@@ -808,3 +808,45 @@ fn absolutize_fixes_mirror_and_bs_sources() {
     )
     .unwrap();
 }
+
+/// 登録されたカタログ（[`lensbench_project::Registered`]）の lensbench 形式の品は、`source.catalog` のメーカーと
+/// 型番（大文字・小文字を区別しない）で引ける。ファイルで書いた品と同じ系
+#[test]
+fn catalog_form_reads_registered_items() {
+    let reg = lensbench_project::Registered::load(&[root().join("examples/lenses/LBP")]).unwrap();
+    let mk = |bs: &str, m: &str| {
+        format!(
+            r#"[{{"type": "stop", "semi": 3}}, {{"type": "air", "t": 10}},
+           {{"type": "splitter", "id": "BS", "source": {bs}, "angle": [-45, 0]}},
+           {{"type": "air", "t": 20}}, {{"type": "mirror", "id": "M", "fold": [45, 0], "source": {m}}},
+           {{"type": "air", "t": 30}}]"#
+        )
+    };
+    let user = |item: &str| {
+        format!(
+            r#"{{"user": {{"path": "../../examples/lenses/LBP/parts.json", "item": "{item}"}}}}"#
+        )
+    };
+    let cat = |part: &str| format!(r#"{{"catalog": {{"vendor": "LB", "part": "{part}"}}}}"#);
+    let e = Env {
+        catalog: Some(&reg),
+        ..env()
+    };
+    let run = |b: &str| {
+        expand(
+            &proj(b),
+            &e,
+            &ExpandOpts {
+                path: Some("R"),
+                ..Default::default()
+            },
+        )
+        .map(|x| x.system)
+    };
+    let a = run(&mk(&user("BS-127"), &user("CM-254-100"))).unwrap();
+    let b = run(&mk(&cat("bs-127"), &cat("CM-254-100"))).unwrap();
+    assert_eq!(a.surfaces.len(), b.surfaces.len());
+    same_global(&a, &b, 1e-12);
+    let none = run(&mk(&cat("BS-999"), &cat("CM-254-100"))).unwrap_err();
+    assert!(none.to_string().contains("no such BS"), "{none}");
+}

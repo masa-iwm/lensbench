@@ -415,7 +415,7 @@ pub fn read_lenses(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> lensbench_core:
         }
     }
     let mut cats = Vec::new();
-    for f in json_catalogs(paths) {
+    for f in lensbench_project::catalog_json_files(paths) {
         let (rows, cat) = user_items(&f, glass_dirs, &cat);
         out.extend(rows);
         cats.extend(cat);
@@ -462,32 +462,6 @@ pub fn search(
         a.retain(|r| q.matches(&lensbench_catalog::spec::CatalogRow::new(r)));
     }
     Ok(v)
-}
-
-/// レンズカタログのフォルダ（1 階層）・ファイルの中の lensbench 形式のカタログ（ユーザーカタログの .json。
-/// gzip で圧縮した .json.gz も読む。同じ名前の .json と .json.gz があれば .json だけ）
-fn json_catalogs(paths: &[PathBuf]) -> Vec<PathBuf> {
-    let is_json = |p: &PathBuf| vfs::is_file(p) && lensbench_project::is_catalog_file(p);
-    let mut out = Vec::new();
-    for p in paths {
-        if vfs::is_dir(p) {
-            let Ok(rd) = vfs::read_dir(p) else {
-                continue;
-            };
-            let mut v: Vec<PathBuf> = rd.into_iter().filter(is_json).collect();
-            v.sort();
-            let plain: Vec<PathBuf> = v.iter().filter(|x| !is_gz(x)).cloned().collect();
-            v.retain(|x| !is_gz(x) || !plain.contains(&x.with_extension("")));
-            out.extend(v);
-        } else if is_json(p) {
-            out.push(p.clone());
-        }
-    }
-    out
-}
-
-fn is_gz(p: &std::path::Path) -> bool {
-    p.extension().is_some_and(|x| x.eq_ignore_ascii_case("gz"))
 }
 
 /// lensbench 形式のカタログの品の一覧。メーカーはカタログの `vendor`（無ければフォルダの名前）、型番は項目の名前。

@@ -321,13 +321,18 @@ impl Pick {
         }
     }
 
-    /// カタログの BS の品の中身（ユーザーカタログのファイルを読む。読めなければ None）
+    /// カタログの BS の品の中身（ユーザーカタログのファイル、登録されたカタログは最後に読んだものから。読めなければ None）
     fn splitter_item(&self) -> Option<Value> {
-        let Some(lensbench_project::PartSource::User(u)) = self.splitter_source() else {
-            return None;
+        use lensbench_project::{CatalogAccess, PartSource};
+        let (f, item) = match self.splitter_source()? {
+            PartSource::User(u) => (std::path::PathBuf::from(&u.path), &u.item),
+            PartSource::Catalog(r) => (
+                lensbench_project::Registered::last()?.item_file(&r.vendor, &r.part)?,
+                &r.part,
+            ),
         };
-        let c = lensbench_project::UserCatalog::load_shared(std::path::Path::new(&u.path)).ok()?;
-        match c.items.get(&u.item)?.blocks() {
+        let c = lensbench_project::UserCatalog::load_shared(&f).ok()?;
+        match c.items.get(item)?.blocks() {
             [b @ lensbench_project::Block::Splitter { .. }] => serde_json::to_value(b).ok(),
             _ => None,
         }

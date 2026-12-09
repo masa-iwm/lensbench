@@ -227,17 +227,14 @@ impl App {
         };
         let paths = |v: &[String]| v.iter().map(std::path::PathBuf::from).collect::<Vec<_>>();
         let glass = paths(&self.c.s.glass_dirs);
-        let cat = lensbench_core::catalog::LensCatalog::load_registered(&paths(
-            &self.c.s.lens_catalogs(),
-        ));
+        let cat = lensbench_project::Registered::load(&paths(&self.c.s.lens_catalogs()));
         let base = (self.c.d.loc.combo_path.as_ref())
             .and_then(|p| p.parent())
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| self.c.d.work.clone());
         let project = self.c.d.doc.combo.project().to_string();
         let frames = crate::work_fs::with(|| {
-            let cat = cat.map_err(|e| e.to_string())?;
-            let look = |v: &str, q: &str| cat.zmx(v, q);
+            let look = cat.map_err(|e| e.to_string())?;
             let env = lensbench_project::Env {
                 catalog: Some(&look),
                 ..lensbench_project::Env::in_dir(&base, &glass, None)

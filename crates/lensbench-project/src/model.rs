@@ -432,16 +432,8 @@ pub enum LensSource {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 enum LensSourceRepr {
     Surfaces(Vec<SurfSpec>),
-    Catalog(CatalogRef),
+    Catalog(crate::PartRef),
     File(FileLens),
-}
-
-/// カタログの品（メーカーと型番）
-#[derive(Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct CatalogRef {
-    vendor: String,
-    part: String,
 }
 
 /// ファイル（.zmx・系の .json）の玉
@@ -479,7 +471,7 @@ impl From<LensSource> for LensSourceRepr {
         match s {
             LensSource::Surfaces { surfaces } => LensSourceRepr::Surfaces(surfaces),
             LensSource::Catalog { vendor, part } => {
-                LensSourceRepr::Catalog(CatalogRef { vendor, part })
+                LensSourceRepr::Catalog(crate::PartRef { vendor, part })
             }
             LensSource::Zmx { zmx, lens, config } => LensSourceRepr::File(FileLens {
                 path: zmx,

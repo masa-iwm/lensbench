@@ -376,8 +376,7 @@ fn load_states(a: &ZoomArgs) -> Result<(Vec<System>, Vec<String>), crate::error:
         if names.is_empty() {
             return Err("the project has no states (states)".into());
         }
-        let cat = LensCatalog::load_registered(&a.lens_catalog)?;
-        let look = |v: &str, q: &str| cat.zmx(v, q);
+        let look = lensbench_project::Registered::load(&a.lens_catalog)?;
         let mut v = Vec::new();
         for n in &names {
             let x = lensbench_project::expand(

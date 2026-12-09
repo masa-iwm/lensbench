@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
-use lensbench_core::{catalog::LensCatalog, coating, glass, System};
+use lensbench_core::{coating, glass, System};
 use lensbench_export::{d2, mesh, scene};
 use lensbench_formats::zmx;
 use lensbench_formats::zmx_write;
@@ -1132,8 +1132,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                     let txt = lensbench_core::vfs::read_to_string(&from)
                         .map_err(AppError::io_at(&from))?;
                     let p = lensbench_project::Project::from_json(&txt)?;
-                    let cat = LensCatalog::load_registered(&lens_catalog)?;
-                    let look = |v: &str, p: &str| cat.zmx(v, p);
+                    let look = lensbench_project::Registered::load(&lens_catalog)?;
                     let env = lensbench_project::Env {
                         step_files: None,
                         base: from.parent().map(|x| x.to_path_buf()).unwrap_or_default(),

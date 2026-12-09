@@ -2,7 +2,7 @@
 
 use super::{LensRow, RowKind};
 use crate::combo::Pick;
-use lensbench_project::{PartRef, PartSource, UserRef};
+use lensbench_project::{PartRef, PartSource};
 
 /// カタログの行の要素と、その後の空気の初めの値
 pub(crate) fn pick_from(r: &LensRow) -> (Pick, f64) {
@@ -12,17 +12,13 @@ pub(crate) fn pick_from(r: &LensRow) -> (Pick, f64) {
     } else {
         5.0
     };
-    // カタログの鏡・BS は品を引くブロック（ファイルのカタログはその項目）。鏡は傾けて光軸を折れる、BS は向き・経路を
-    // 組合せで変えられる
-    let src = || match &r.source {
-        Some(f) if !f.is_empty() => PartSource::User(UserRef {
-            path: f.clone(),
-            item: r.part.clone(),
-        }),
-        _ => PartSource::Catalog(PartRef {
+    // カタログの鏡・BS は登録されたカタログの品をメーカーと型番で引くブロック（パスを書かない）。鏡は傾けて光軸を
+    // 折れる、BS は向き・経路を組合せで変えられる
+    let src = || {
+        PartSource::Catalog(PartRef {
             vendor: r.vendor.clone(),
             part: r.part.clone(),
-        }),
+        })
     };
     if r.kind == RowKind::Splitter && r.splitter.is_some() {
         let p = Pick::catalog_splitter(src());

@@ -9,6 +9,7 @@ fn tilted_mirror_preview_stop_before_mirror() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     // 鏡の面は品から引く（ユーザーカタログの平面鏡）
     let cat = root.join("examples/lenses/LBP/parts.json");
+    let lbp = root.join("examples/lenses/LBP").display().to_string();
     let r = LensRow {
         vendor: "LB".into(),
         part: "PM-254".into(),
@@ -28,7 +29,7 @@ fn tilted_mirror_preview_stop_before_mirror() {
     let lay = crate::combo::LayoutData::parse(
         &lensbench_engine::Session::new()
             .preview_layout(
-                &json!({ "file": f.display().to_string(), "glass_dirs": [glass] }),
+                &json!({ "file": f.display().to_string(), "glass_dirs": [glass], "lens_catalogs": [lbp] }),
                 &json!({ "rays": 5 }),
             )
             .unwrap(),
@@ -106,6 +107,7 @@ fn plate_splitter_preview_stop_before_plate() {
     // 中身は品から（ユーザーカタログの平板 BS）
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let cat = root.join("examples/lenses/LBP/parts.json");
+    let lbp = root.join("examples/lenses/LBP").display().to_string();
     let r = LensRow {
         vendor: "LB".into(),
         part: "BSP-254".into(),
@@ -129,7 +131,7 @@ fn plate_splitter_preview_stop_before_plate() {
     let lay = crate::combo::LayoutData::parse(
         &lensbench_engine::Session::new()
             .preview_layout(
-                &json!({ "file": f.display().to_string(), "glass_dirs": [glass] }),
+                &json!({ "file": f.display().to_string(), "glass_dirs": [glass], "lens_catalogs": [lbp] }),
                 &json!({ "rays": 5 }),
             )
             .unwrap(),

@@ -3,7 +3,6 @@
 
 use std::path::{Path, PathBuf};
 
-use lensbench_core::catalog::LensCatalog;
 use lensbench_core::error::code;
 use lensbench_core::{Error, System};
 use lensbench_formats::zmx;
@@ -334,8 +333,7 @@ impl Source {
         let Some(p) = self.project_in(o.state)? else {
             return Ok(Vec::new());
         };
-        let cat = LensCatalog::load_registered(o.lens_catalogs)?;
-        let look = |v: &str, q: &str| cat.zmx(v, q);
+        let look = crate::Registered::load(o.lens_catalogs)?;
         let cache = match self {
             Source::Project { cache, .. } => cache.clone(),
             _ => Default::default(),
@@ -408,8 +406,7 @@ impl Source {
                         .map(|&um| crate::model::Wave { um, weight: 1.0 })
                         .collect();
                 }
-                let cat = LensCatalog::load_registered(o.lens_catalogs)?;
-                let look = |v: &str, q: &str| cat.zmx(v, q);
+                let look = crate::Registered::load(o.lens_catalogs)?;
                 cache.scope(&o.cache_scope());
                 let x = crate::expand(
                     &p,

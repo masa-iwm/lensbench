@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-use lensbench_core::catalog::LensCatalog;
 use lensbench_core::coating::{self, Coatings};
 use lensbench_core::System;
 use lensbench_export::table;
@@ -432,8 +431,7 @@ pub(crate) fn overlay_in(
         }
         (Some(v), None) => v.split(',').map(|x| Some(x.trim().to_string())).collect(),
     };
-    let cat = LensCatalog::load_registered(&c.lens_catalog)?;
-    let look = |v: &str, q: &str| cat.zmx(v, q);
+    let look = lensbench_project::Registered::load(&c.lens_catalog)?;
     let env = lensbench_project::Env {
         // 機構部品の詳しい形の STEP は取った STEP のキャッシュから
         step_files: Some(&lensbench_cad::cached_step),

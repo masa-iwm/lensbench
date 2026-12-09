@@ -1060,23 +1060,6 @@
       },
       "type": "object"
     },
-    "CatalogRef": {
-      "additionalProperties": false,
-      "description": "カタログの品（メーカーと型番）",
-      "properties": {
-        "part": {
-          "type": "string"
-        },
-        "vendor": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "vendor",
-        "part"
-      ],
-      "type": "object"
-    },
     "CoatSpec": {
       "description": "プロジェクト・カタログの `coatings` の 1 つ",
       "oneOf": [
@@ -1982,7 +1965,7 @@
           "additionalProperties": false,
           "properties": {
             "catalog": {
-              "$ref": "#/$defs/CatalogRef"
+              "$ref": "#/$defs/PartRef"
             }
           },
           "required": [

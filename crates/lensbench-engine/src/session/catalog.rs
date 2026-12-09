@@ -282,8 +282,7 @@ pub(super) fn catalog_add(sess: &Session, r: &CatalogAddReq) -> Result<Value, Rp
     if let Some(st) = &spec.state {
         pr = pr.with_state(st)?;
     }
-    let lc = lensbench_core::catalog::LensCatalog::load_registered(&spec.lens_catalog)?;
-    let look = |v: &str, q: &str| lc.zmx(v, q);
+    let look = lensbench_project::Registered::load(&spec.lens_catalog)?;
     let env = lensbench_project::Env {
         step_files: None,
         base: spec
