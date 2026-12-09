@@ -512,7 +512,7 @@ fn air_of(b: &Value) -> Air {
 
 /// ブロックの並びを要素の並びにする（群は要素の group、分岐のある BS は口の先）。branch は BS の口の先の並び
 fn list(bs: &[Value], branch: bool, groups: &mut Vec<GroupDef>) -> R<Vec<Pick>> {
-    let items = items(bs, groups, &[])?;
+    let items = items(bs, groups, &[], &[])?;
     let n = items.len();
     let mut out = Vec::new();
     for (k, (mut p, airs)) in items.into_iter().enumerate() {
@@ -563,7 +563,13 @@ fn held_raw(b: &Value, group: &[String]) -> R<Pick> {
 }
 
 /// ブロックの並びを（要素, 後の空気）の並びに。群の中は群の道（外から内）を付けて平らにする（入れ子の群も）
-fn items(bs: &[Value], groups: &mut Vec<GroupDef>, group: &[String]) -> R<Vec<Item>> {
+/// outer は外の段で読んだ群の名前（id の無い群の仮の名前をそれと違うものにする）
+fn items(
+    bs: &[Value],
+    groups: &mut Vec<GroupDef>,
+    group: &[String],
+    outer: &[String],
+) -> R<Vec<Item>> {
     let mut out: Vec<Item> = Vec::new();
     for b in bs {
         match b["type"].as_str() {
@@ -572,32 +578,56 @@ fn items(bs: &[Value], groups: &mut Vec<GroupDef>, group: &[String]) -> R<Vec<It
                 last.1.push(air_of(b));
             }
             Some("group") => {
-                let id = s(&b["id"]);
-                let moved = b["decenter"]
-                    .as_array()
-                    .is_some_and(|a| a.iter().any(|x| f(x, 0.0) != 0.0))
-                    || b["tilt"]
-                        .as_array()
-                        .is_some_and(|a| a.iter().any(|x| f(x, 0.0) != 0.0));
-                // 群の欄で書けない群（偏心・傾け・OFF・名前なし・同じ名前・空気で終わる）は、群のブロックを
-                // そのまま持つ要素
+                // id の無い群は仮の名前（書き出しで id を書かない）
+                let anon = s(&b["id"]).is_empty();
+                let id = if anon {
+                    (1..)
+                        .map(|k| format!("(group{k})"))
+                        // 外の段で読んだ群・群の道とも違う名前（内の群は外の群の定義を見ないので）
+                        .find(|n| {
+                            !groups.iter().any(|g| g.name == *n)
+                                && !outer.contains(n)
+                                && !group.contains(n)
+                        })
+                        .expect("名前")
+                } else {
+                    s(&b["id"])
+                };
+                // 群の欄で書けない群（同じ名前、群自身の面の上書き・操作・絞り）は、群のブロックをそのまま持つ要素
                 let mut path = group.to_vec();
                 path.push(id.clone());
                 let mut inner_groups = Vec::new();
-                let inner = (!(id.is_empty()
-                    || moved
-                    || b["on"] == false
-                    || groups.iter().any(|g| g.name == id)))
-                .then(|| {
-                    items(
-                        b["blocks"].as_array().map_or(&[][..], |a| &a[..]),
-                        &mut inner_groups,
-                        &path,
-                    )
-                })
-                .and_then(Result::ok)
-                .filter(|inner| !inner.is_empty() && inner.last().is_some_and(|x| x.1.is_empty()));
-                let Some(inner) = inner else {
+                let seen: Vec<String> = outer
+                    .iter()
+                    .cloned()
+                    .chain(groups.iter().map(|g| g.name.clone()))
+                    .collect();
+                let faces = ["surface_edits", "surface_ops", "stop"]
+                    .iter()
+                    .any(|k| b.get(*k).is_some_and(|x| !x.is_null()));
+                let place: Option<lensbench_project::Place> = {
+                    let mut m = serde_json::Map::new();
+                    for k in ["on", "off", "decenter", "tilt"] {
+                        if let Some(x) = b.get(k).filter(|x| !x.is_null()) {
+                            m.insert(k.into(), x.clone());
+                        }
+                    }
+                    serde_json::from_value(Value::Object(m)).ok()
+                };
+                let inner = (!(faces || groups.iter().any(|g| g.name == id)))
+                    .then_some(place.clone())
+                    .flatten()
+                    .and_then(|_| {
+                        items(
+                            b["blocks"].as_array().map_or(&[][..], |a| &a[..]),
+                            &mut inner_groups,
+                            &path,
+                            &seen,
+                        )
+                        .ok()
+                    })
+                    .filter(|inner| !inner.is_empty());
+                let (Some(inner), Some(place)) = (inner, place) else {
                     out.push((held_raw(b, group)?, Vec::new()));
                     continue;
                 };
@@ -606,6 +636,12 @@ fn items(bs: &[Value], groups: &mut Vec<GroupDef>, group: &[String]) -> R<Vec<It
                     name: id,
                     role: s(&b["role"]),
                     shift: f(&b["shift"], 0.0),
+                    place,
+                    // この群のブロックの並びの終わりの空気（内の群の中の空気は内の群が数える）
+                    tail_air: b["blocks"].as_array().map_or(0, |a| {
+                        a.iter().rev().take_while(|x| x["type"] == "air").count()
+                    }),
+                    anon,
                     ..GroupDef::default()
                 });
                 out.extend(inner);
@@ -1004,11 +1040,26 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
             );
         }
         for (id, set) in &st.set {
-            if let Some(g) = c.groups.iter_mut().find(|g| g.name == *id) {
+            if let Some(g) = c.groups.iter_mut().find(|g| g.name == *id && !g.anon) {
                 for (k, x) in set {
                     match k.as_str() {
                         "shift" => {
                             g.state_shift.insert(n.clone(), f(x, 0.0));
+                        }
+                        "on" => {
+                            g.state_on.insert(n.clone(), x == true);
+                        }
+                        "decenter" | "tilt" => {
+                            let base = crate::combo::StatePlace {
+                                decenter: g.place.decenter,
+                                tilt: g.place.tilt,
+                            };
+                            let e = g.state_place.entry(n.clone()).or_insert(base);
+                            if k == "decenter" {
+                                e.decenter = arr(x);
+                            } else {
+                                e.tilt = arr(x);
+                            }
                         }
                         _ => return Err(format!("state {n} {id} {k}")),
                     }

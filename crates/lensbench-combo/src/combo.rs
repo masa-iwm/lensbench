@@ -778,6 +778,28 @@ pub struct GroupDef {
     pub shift: f64,
     /// 状態ごとの移動
     pub state_shift: BTreeMap<String, f64>,
+    /// 置き方（ON/OFF・偏心・傾き。群のブロックの `on`・`off`・`decenter`・`tilt`）
+    #[serde(skip_serializing_if = "crate::combo::is_default_place")]
+    pub place: lensbench_project::Place,
+    /// 状態ごとの ON/OFF・偏心・傾き
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub state_on: BTreeMap<String, bool>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub state_place: BTreeMap<String, StatePlace>,
+    /// 群の最後の要素の後の空気のうち、群の中にあるものの数（ほかは群の後）
+    #[serde(skip_serializing_if = "crate::combo::is_zero_usize")]
+    pub tail_air: usize,
+    /// プロジェクトの群に id が無い（name は仮の名前で、書き出しでは id を書かない）
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub anon: bool,
+}
+
+pub(crate) fn is_default_place(p: &lensbench_project::Place) -> bool {
+    *p == lensbench_project::Place::default()
+}
+
+pub(crate) fn is_zero_usize(n: &usize) -> bool {
+    *n == 0
 }
 
 impl Default for Combo {
@@ -1002,11 +1024,27 @@ impl Combo {
                 }
             }
         }
-        // 群の移動。群のブロックにした名前だけ（要素から外した群・要素の名前と同じ名前は書かない）
-        for d in self.groups.iter().filter(|d| grouped.contains(&d.name)) {
+        // 群の移動・ON/OFF・偏心・傾き。群のブロックにした名前だけ（要素から外した群・要素の名前と同じ名前・
+        // id の無い群は書かない）
+        for d in self
+            .groups
+            .iter()
+            .filter(|d| grouped.contains(&d.name) && !d.anon)
+        {
             for (n, set) in states.iter_mut() {
+                let mut m = serde_json::Map::new();
                 if let Some(&x) = d.state_shift.get(n) {
-                    set.insert(d.name.clone(), json!({ "shift": x }));
+                    m.insert("shift".into(), json!(x));
+                }
+                if let Some(&x) = d.state_on.get(n) {
+                    m.insert("on".into(), json!(x));
+                }
+                if let Some(pl) = d.state_place.get(n) {
+                    m.insert("decenter".into(), json!(pl.decenter));
+                    m.insert("tilt".into(), json!(pl.tilt));
+                }
+                if !m.is_empty() {
+                    set.insert(d.name.clone(), Value::Object(m));
                 }
             }
         }

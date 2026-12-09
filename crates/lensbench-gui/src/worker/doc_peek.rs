@@ -97,9 +97,9 @@ fn doc_peek_reads_gui_and_blocks() {
         peek("P8_catalog_two.json")["combo"]["picks"][0]["extra"]["source"]["catalog"]["part"],
         "PCX-100"
     );
-    // 組合せで書けない（偏心した群）なら combo は無い
+    // 組合せで書けない（群自身が面の上書きを持つ）なら combo は無い
     lensbench_core::vfs::write(&f, r#"{"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 2},
-        "blocks": [{"type": "group", "id": "A", "decenter": [1, 0], "blocks": [
+        "blocks": [{"type": "group", "id": "A", "surface_edits": [{"surface": 0, "set": {"semi": 4}}], "blocks": [
             {"type": "lens", "stop": 0, "source": {"surfaces": [{ "radius": 20, "t": 3, "medium": "N-BK7" }, {"radius": -20}]}}]},
             {"type": "air", "t": 9}]}"#)
     .unwrap();

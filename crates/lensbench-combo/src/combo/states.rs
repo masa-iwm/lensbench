@@ -261,6 +261,8 @@ impl Combo {
         }
         for g in &mut self.groups {
             f(&mut g.state_shift);
+            f(&mut g.state_on);
+            f(&mut g.state_place);
         }
         f(&mut self.state_sys);
         f(&mut self.state_picks);

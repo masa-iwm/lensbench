@@ -373,6 +373,7 @@ fn groups_wrap_runs_and_move_by_state() {
         role: "zoom".into(),
         shift: 0.0,
         state_shift: [("tele".to_string(), 2.0)].into(),
+        ..Default::default()
     });
     let v = c.project();
     let b = &v["blocks"];

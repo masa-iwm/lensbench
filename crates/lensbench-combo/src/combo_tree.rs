@@ -834,7 +834,9 @@ fn wrap(
     cx: &Cx,
     used: &mut std::collections::BTreeSet<String>,
     out: &mut Vec<Value>,
-) {
+) -> usize {
+    // out の終わりにある、最後の要素の後の空気（群に入れていないもの）の数
+    let mut trailing = 0;
     let mut i = 0;
     while i < parts.len() {
         let g = parts[i].0.get(depth).cloned();
@@ -846,29 +848,42 @@ fn wrap(
                 out.push(b.clone());
                 out.extend(air.iter().cloned());
             }
+            trailing = parts[e - 1].2.len();
             i = e;
             continue;
         };
         if !used.insert(g.clone()) {
-            wrap(&parts[i..e], depth + 1, cx, used, out);
+            trailing = wrap(&parts[i..e], depth + 1, cx, used, out);
             i = e;
             continue;
         }
         let mut inner = Vec::new();
-        wrap(&parts[i..e], depth + 1, cx, used, &mut inner);
-        let tail = parts[e - 1].2.clone();
-        inner.truncate(inner.len().saturating_sub(tail.len()));
+        let t = wrap(&parts[i..e], depth + 1, cx, used, &mut inner);
+        let d = cx.groups.iter().find(|d| d.name == g);
+        // 群の中に残す空気（群の最後の要素の後の空気の前から）、ほかは群の後
+        let keep = d.map_or(0, |d| d.tail_air).min(t);
+        let tail = inner.split_off(inner.len() - (t - keep));
         let mut b = json!({ "type": "group", "id": g, "blocks": inner });
-        if let Some(d) = cx.groups.iter().find(|d| d.name == g) {
+        if let Some(d) = d {
+            if d.anon {
+                b.as_object_mut().map(|o| o.remove("id"));
+            }
             if !d.role.is_empty() {
                 b["role"] = json!(d.role);
             }
             if d.shift != 0.0 {
                 b["shift"] = json!(d.shift);
             }
+            if let Ok(Value::Object(m)) = serde_json::to_value(&d.place) {
+                for (k, x) in m {
+                    b[k] = x;
+                }
+            }
         }
         out.push(b);
+        trailing = tail.len();
         out.extend(tail);
         i = e;
     }
+    trailing
 }

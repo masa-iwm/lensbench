@@ -112,18 +112,69 @@ fn refuses_what_it_cannot_write() {
             .clone(),
         ["G", "H"]
     );
-    // 偏心・傾けた群は、群のブロックをそのまま持つ要素（id も残る）
-    let moved = json!({ "type": "group", "id": "G", "decenter": [1, 0], "blocks": [lens] });
-    let c = with(json!([stop, air, moved, air])).unwrap();
+    // 偏心・傾けた群・OFF の群・id の無い群・空気で終わる群も群の欄で持ち、保存すると同じブロックに戻る
+    let moved = json!({ "type": "group", "id": "G", "decenter": [1, 0], "tilt": [0, 2, 0], "blocks": [lens] });
+    let off = json!({ "type": "group", "id": "F", "on": false, "off": "air", "blocks": [lens] });
+    let anon = json!({ "type": "group", "blocks": [lens] });
+    let tail = json!({ "type": "group", "id": "T", "blocks": [lens, { "type": "air", "t": 3 }] });
+    let nest_tail = json!({ "type": "group", "id": "O", "blocks": [
+        { "type": "group", "id": "I", "blocks": [lens, { "type": "air", "t": 3 }] }, { "type": "air", "t": 4 }] });
+    let anon_nest = json!({ "type": "group", "blocks": [{ "type": "group", "blocks": [lens] }] });
+    let anon_in_named = json!({ "type": "group", "id": "(group1)", "blocks": [{ "type": "group", "blocks": [lens] }] });
+    let mut lens2 = lens.clone();
+    lens2["id"] = json!("B");
+    let anon_after =
+        json!({ "type": "group", "blocks": [lens, air, { "type": "group", "blocks": [lens2] }] });
+    let anon_before =
+        json!({ "type": "group", "blocks": [{ "type": "group", "blocks": [lens] }, air, lens2] });
+    // id の無い入れ子の群を 2 つ並べても、仮の名前はぶつからない
+    let two_nests = json!({ "type": "group", "id": "W", "blocks": [anon_nest, air, anon_nest] });
+    let two_top =
+        json!({ "type": "group", "id": "V", "blocks": [anon_nest, air, anon_nest, air, anon] });
+    for g in [
+        two_nests,
+        two_top,
+        moved,
+        off,
+        anon,
+        tail,
+        nest_tail,
+        anon_nest,
+        anon_in_named,
+        anon_after,
+        anon_before,
+    ] {
+        let blocks = json!([stop, air, g, air]);
+        let c = with(blocks.clone()).unwrap();
+        assert!(c.elems().iter().all(|p| p.kind() != ElemKind::Raw), "{g}");
+        let out = &c.project()["blocks"];
+        // 玉の id は比べない（同じ id の玉を並べた例は、書き出しで別の id になる）
+        fn no_lens_id(v: &mut serde_json::Value) {
+            if v["type"] == "lens" {
+                v.as_object_mut().map(|o| o.remove("id"));
+            }
+            if let Some(a) = v.get_mut("blocks").and_then(|a| a.as_array_mut()) {
+                a.iter_mut().for_each(no_lens_id);
+            }
+        }
+        let block = |v: &serde_json::Value| {
+            let b: lensbench_project::Block = serde_json::from_value(v.clone()).unwrap();
+            let mut v = serde_json::to_value(b).unwrap();
+            no_lens_id(&mut v);
+            v
+        };
+        assert_eq!(block(&out[2]), block(&g), "{g}: {out}");
+    }
+    // 最上位に id の無い入れ子の群を 2 つ並べても開ける
+    let n = json!({ "type": "group", "blocks": [{ "type": "group", "blocks": [lens2] }] });
+    let c = with(json!([stop, air, n, air, n, air])).unwrap();
+    assert!(c.elems().iter().all(|p| p.kind() != ElemKind::Raw));
+    let out = c.project()["blocks"].clone();
+    assert_eq!(out[4]["blocks"][0]["type"], "group", "{out}");
+    // 群自身の面の上書きを持つ群は、群のブロックをそのまま持つ要素（2e まで）
+    let faced = json!({ "type": "group", "id": "E", "surface_edits": [{"surface": 0, "set": {"semi": 4}}], "blocks": [lens] });
     assert_eq!(
-        (c.elems()[0].kind(), c.elems()[0].id().as_str()),
-        (ElemKind::Raw, "G")
-    );
-    assert_eq!(c.project()["blocks"][2]["decenter"], json!([1.0, 0.0]));
-    // 空気で終わる群も
-    let tail = json!({ "type": "group", "id": "T", "blocks": [lens, air] });
-    assert_eq!(
-        with(json!([stop, air, tail, air])).unwrap().elems()[0].kind(),
+        with(json!([stop, air, faced, air])).unwrap().elems()[0].kind(),
         ElemKind::Raw
     );
     // 最後の要素の後に空気が無い: 空気 0 と同じ

@@ -42,3 +42,25 @@ fn port_air_without_id_changes_the_base_value_in_a_state() {
     let back = Combo::from_project(&c.project(), std::path::Path::new(".")).unwrap();
     assert_eq!(back.lead_air(&[1], 2), Some(33.0));
 }
+
+/// 群の状態ごとの ON/OFF・偏心・傾きも群の欄で持ち、保存すると状態の set に戻る
+#[test]
+fn group_on_and_place_in_states_round_trip() {
+    let lens = serde_json::json!({ "type": "lens", "id": "A", "source": { "surfaces": [
+        { "radius": 20, "t": 3, "medium": "N-BK7", "semi": 5 }, { "radius": -20, "semi": 5 }] } });
+    let v = serde_json::json!({
+        "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+        "aperture": {"type": "epd", "value": 4},
+        "blocks": [{ "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
+            { "type": "group", "id": "G", "tilt": [1, 0, 0], "blocks": [lens] }, { "type": "air", "t": 10 }],
+        "states": [{ "name": "S", "set": { "G": { "on": false, "decenter": [0.5, 0], "tilt": [2, 0, 0] } } }]
+    });
+    let c = Combo::from_project(&v, std::path::Path::new(".")).unwrap();
+    assert_ne!(c.elems()[0].kind(), ElemKind::Raw);
+    let out = c.project();
+    assert_eq!(out["blocks"][2]["tilt"], serde_json::json!([1.0, 0.0, 0.0]));
+    let g = &out["states"][0]["set"]["G"];
+    assert_eq!(g["on"], false);
+    assert_eq!(g["decenter"], serde_json::json!([0.5, 0.0]));
+    assert_eq!(g["tilt"], serde_json::json!([2.0, 0.0, 0.0]));
+}
