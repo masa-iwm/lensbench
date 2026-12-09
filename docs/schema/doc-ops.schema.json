@@ -1138,7 +1138,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "ブロック `block`（id）を消す（群・BS は中のブロックごと）",
+          "description": "ブロック `block`（id）を消す（群・BS は中のブロックごと）。消えたブロックを指す参照（状態の値・ピックアップ・\n光束の折り返し・`surface_ops`・機構部品の `on`・`holds`・`glrs`）も消す。視野の条件の面・合流（`join`）が指していれば誤り",
           "properties": {
             "block": {
               "type": "string"
@@ -1151,6 +1151,163 @@
           "required": [
             "op",
             "block"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "ブロック `block`（id）を動かす。`after`・`before`・`into` は insert_block と同じ（群への出し入れもこれで）",
+          "properties": {
+            "after": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "before": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "block": {
+              "type": "string"
+            },
+            "into": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "op": {
+              "const": "move_block",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "block"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "ブロック `block` の id を `to` にする。id を指す参照（状態の値の鍵・面の参照など）も一緒に直す",
+          "properties": {
+            "block": {
+              "type": "string"
+            },
+            "op": {
+              "const": "rename_block",
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "block",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "状態 `state` を足す。`from` があればその状態の値を写す。`after` の状態のすぐ後（無ければ最後）に置く",
+          "properties": {
+            "after": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "from": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "op": {
+              "const": "add_state",
+              "type": "string"
+            },
+            "state": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "状態の名前を変える（光束の `state`・ピックアップの `from` も）",
+          "properties": {
+            "op": {
+              "const": "rename_state",
+              "type": "string"
+            },
+            "state": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "state",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "状態を消す（ほかの状態のピックアップでこの状態から写すものも消す）。光束が当てていれば誤り",
+          "properties": {
+            "op": {
+              "const": "remove_state",
+              "type": "string"
+            },
+            "state": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "状態 `state` の値を変える。`block` があればそのブロックの項目（状態の `set`）、無ければ系の値（状態の\n`system`）。null はその項目を状態から外す（基本の値に戻る）",
+          "properties": {
+            "block": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fields": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "op": {
+              "const": "set_state",
+              "type": "string"
+            },
+            "state": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "state",
+            "fields"
           ],
           "type": "object"
         },

@@ -2,6 +2,8 @@
 //! どれかが失敗すればプロジェクトは変えない。当てた後のプロジェクトは型で読み直して確かめる（スキーマ
 //! `docs/schema/doc-ops.schema.json`）
 
+mod states;
+
 use crate::{Block, Project};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -36,8 +38,41 @@ pub enum DocOp {
         after: Option<String>,
         fields: Map<String, Value>,
     },
-    /// ブロック `block`（id）を消す（群・BS は中のブロックごと）
+    /// ブロック `block`（id）を消す（群・BS は中のブロックごと）。消えたブロックを指す参照（状態の値・ピックアップ・
+    /// 光束の折り返し・`surface_ops`・機構部品の `on`・`holds`・`glrs`）も消す。視野の条件の面・合流（`join`）が指していれば誤り
     RemoveBlock { block: String },
+    /// ブロック `block`（id）を動かす。`after`・`before`・`into` は insert_block と同じ（群への出し入れもこれで）
+    MoveBlock {
+        block: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        into: Option<String>,
+    },
+    /// ブロック `block` の id を `to` にする。id を指す参照（状態の値の鍵・面の参照など）も一緒に直す
+    RenameBlock { block: String, to: String },
+    /// 状態 `state` を足す。`from` があればその状態の値を写す。`after` の状態のすぐ後（無ければ最後）に置く
+    AddState {
+        state: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
+    },
+    /// 状態の名前を変える（光束の `state`・ピックアップの `from` も）
+    RenameState { state: String, to: String },
+    /// 状態を消す（ほかの状態のピックアップでこの状態から写すものも消す）。光束が当てていれば誤り
+    RemoveState { state: String },
+    /// 状態 `state` の値を変える。`block` があればそのブロックの項目（状態の `set`）、無ければ系の値（状態の
+    /// `system`）。null はその項目を状態から外す（基本の値に戻る）
+    SetState {
+        state: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        block: Option<String>,
+        fields: Map<String, Value>,
+    },
     /// 系の値を変える（プロジェクトの JSON の最上位の項目名と値。null は項目を消して既定に戻す）。`blocks` は変えられない
     SetProject { fields: Map<String, Value> },
 }
@@ -106,13 +141,52 @@ fn merge(o: &mut Map<String, Value>, fields: &Map<String, Value>) {
 /// ops を順に当てたプロジェクト（どれかが失敗すれば誤り。何番目の操作かを頭に付ける）
 pub fn apply(p: &Project, ops: &[DocOp]) -> Result<Project, String> {
     let mut v = serde_json::to_value(p).map_err(|e| e.to_string())?;
+    let before = crate::refs::dangling(&v);
     for (n, op) in ops.iter().enumerate() {
         one(&mut v, op).map_err(|e| format!("operation {}: {e}", n + 1))?;
+    }
+    // 操作で切れた参照（前から切れていたものは問わない）
+    if let Some(e) = crate::refs::dangling(&v)
+        .into_iter()
+        .find(|e| !before.contains(e))
+    {
+        return Err(e);
     }
     let q: Project = serde_json::from_value(v).map_err(|e| e.to_string())?;
     crate::model::check_detectors(&q.blocks).map_err(|e| e.to_string())?;
     crate::model::check_branches(&q.blocks).map_err(|e| e.to_string())?;
     Ok(q)
+}
+
+/// ブロック b を置く（`after`・`before`・`into` は [`DocOp::InsertBlock`] と同じ）
+fn place(
+    blocks: &mut Vec<Value>,
+    b: Value,
+    after: &Option<String>,
+    before: &Option<String>,
+    into: &Option<String>,
+) -> Result<(), String> {
+    match (after, before, into) {
+        (Some(a), None, None) => {
+            let (list, i) = find(blocks, a).ok_or_else(|| format!("no block {a}"))?;
+            list.insert(i + 1, b);
+        }
+        (None, Some(a), None) => {
+            let (list, i) = find(blocks, a).ok_or_else(|| format!("no block {a}"))?;
+            list.insert(i, b);
+        }
+        (None, None, Some(g)) => {
+            let (list, i) = find(blocks, g).ok_or_else(|| format!("no block {g}"))?;
+            let group = list[i]["type"] == "group";
+            match list[i].get_mut("blocks") {
+                Some(Value::Array(sub)) if group => sub.push(b),
+                _ => return Err(format!("block {g} is not a group")),
+            }
+        }
+        (None, None, None) => blocks.push(b),
+        _ => return Err("give at most one of after, before and into".into()),
+    }
+    Ok(())
 }
 
 fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
@@ -144,26 +218,7 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             if count_id(blocks, &id) > 0 {
                 return Err(format!("block id {id} is already used"));
             }
-            match (after, before, into) {
-                (Some(a), None, None) => {
-                    let (list, i) = find(blocks, a).ok_or_else(|| format!("no block {a}"))?;
-                    list.insert(i + 1, b);
-                }
-                (None, Some(a), None) => {
-                    let (list, i) = find(blocks, a).ok_or_else(|| format!("no block {a}"))?;
-                    list.insert(i, b);
-                }
-                (None, None, Some(g)) => {
-                    let (list, i) = find(blocks, g).ok_or_else(|| format!("no block {g}"))?;
-                    let group = list[i]["type"] == "group";
-                    match list[i].get_mut("blocks") {
-                        Some(Value::Array(sub)) if group => sub.push(b),
-                        _ => return Err(format!("block {g} is not a group")),
-                    }
-                }
-                (None, None, None) => blocks.push(b),
-                _ => return Err("give at most one of after, before and into".into()),
-            }
+            place(blocks, b, after, before, into)?;
         }
         DocOp::SetAir { after, fields } => {
             if fields.contains_key("type") {
@@ -197,8 +252,44 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
         }
         DocOp::RemoveBlock { block } => {
             let (list, i) = find(blocks, block).ok_or_else(|| format!("no block {block}"))?;
-            list.remove(i);
+            let b = list.remove(i);
+            let gone = crate::refs::ids_in(&b);
+            if let Some(e) = crate::refs::forget(v, &gone).into_iter().next() {
+                return Err(format!("remove {block}: {e}"));
+            }
         }
+        DocOp::MoveBlock {
+            block,
+            after,
+            before,
+            into,
+        } => {
+            if [after, before, into]
+                .iter()
+                .any(|x| x.as_deref() == Some(block))
+            {
+                return Err(format!("can't move {} next to or into itself", block));
+            }
+            let (list, i) = find(blocks, block).ok_or_else(|| format!("no block {block}"))?;
+            let b = list.remove(i);
+            if [after, before, into]
+                .iter()
+                .filter_map(|x| x.as_deref())
+                .any(|x| crate::refs::ids_in(&b).contains(x))
+            {
+                return Err(format!("can't move {} into itself", block));
+            }
+            place(blocks, b, after, before, into)?;
+        }
+        DocOp::RenameBlock { block, to } => crate::refs::rename_block(v, block, to)?,
+        DocOp::AddState { state, from, after } => states::add(v, state, from, after)?,
+        DocOp::RenameState { state, to } => states::rename(v, state, to)?,
+        DocOp::RemoveState { state } => states::remove(v, state)?,
+        DocOp::SetState {
+            state,
+            block,
+            fields,
+        } => states::set(v, state, block.as_deref(), fields)?,
         DocOp::SetProject { fields } => {
             if fields.contains_key("blocks") {
                 return Err("set_project can't change blocks (use the block operations)".into());

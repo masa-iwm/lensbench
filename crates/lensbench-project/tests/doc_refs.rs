@@ -1,0 +1,238 @@
+//! id の参照の整合（`refs`）と、文書の操作の id の変更・移動・状態の操作
+
+use lensbench_project::doc_ops::{apply, DocOp};
+use lensbench_project::{refs, Project};
+use serde_json::{json, Value};
+
+fn ops(v: Value) -> Vec<DocOp> {
+    serde_json::from_value(v).unwrap()
+}
+
+fn doc() -> Value {
+    json!({
+        "wavelengths": [{"um": 0.55}],
+        "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "solve", "points": [[0, 0], [0, 1]],
+            "solve": {"cond": "position", "surface": {"block": "L2", "surface": 0}}},
+        "glrs": {"block": "L1", "surface": 1},
+        "blocks": [
+            {"type": "stop", "semi": 2}, {"type": "air", "t": 5},
+            {"type": "lens", "id": "L1", "source": {"surfaces": [{"radius": 20, "t": 3, "medium": "N-BK7"}, {"radius": -20}]},
+             "surface_ops": [{"op": "add_pickup", "dst": {"block": "L1", "surface": 1}, "src": {"block": "L2", "surface": 0}, "what": "c", "scale": -1}]},
+            {"type": "air", "id": "A1", "t": 4},
+            {"type": "group", "id": "G", "blocks": [
+                {"type": "lens", "id": "L2", "source": {"surfaces": [{"radius": 30, "t": 2, "medium": "N-BK7"}, {"radius": -30}]}}]},
+            {"type": "air", "t": 20}
+        ],
+        "states": [
+            {"name": "near", "set": {"L1": {"decenter": [0.1, 0]}, "A1": {"t": 5}},
+             "picks": [{"to": {"block": "A1", "item": "t"}, "src": {"block": "L1", "item": "decenter/0"}}]},
+            {"name": "far", "system": {"object_distance": 1000},
+             "picks": [{"to": {"block": "A1", "item": "t"}, "from": "near"}]}
+        ],
+        "beams": [{"name": "ghost", "turn": [{"block": "L1", "surface": 1}, {"block": "L2", "surface": 0}]}],
+        "gui": {"view": {"locked": ["L1", "L2"], "state": "near", "mc_order": [["L1", "on"], [null, "stop"]]}}
+    })
+}
+
+/// 参照の一覧: 文書の中の id と、切れた参照
+#[test]
+fn ids_and_dangling_references() {
+    let v = doc();
+    let ids: Vec<_> = refs::ids(&v).into_iter().collect();
+    assert_eq!(ids, ["A1", "G", "L1", "L2"]);
+    assert!(refs::dangling(&v).is_empty(), "{:?}", refs::dangling(&v));
+    let mut w = v.clone();
+    w["states"][0]["set"]["X"] = json!({"t": 1});
+    w["beams"][0]["turn"][0]["block"] = json!("Y");
+    assert_eq!(
+        refs::dangling(&w),
+        ["reference: no block Y", "state: no block X"]
+    );
+}
+
+/// id を変えると、状態の値の鍵・ピックアップ・面の参照・光束・gui.view も変わる
+#[test]
+fn rename_block_follows_every_reference() {
+    let p = Project::from_json(&doc().to_string()).unwrap();
+    let q = apply(
+        &p,
+        &ops(json!([{"op": "rename_block", "block": "L1", "to": "F1"},
+        {"op": "rename_block", "block": "L2", "to": "F2"}])),
+    )
+    .unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    let s = v.to_string();
+    assert!(!s.contains("\"L1\"") && !s.contains("\"L2\""), "{s}");
+    assert_eq!(v["blocks"][2]["id"], "F1");
+    assert_eq!(v["blocks"][4]["blocks"][0]["id"], "F2");
+    assert_eq!(v["states"][0]["set"]["F1"], json!({"decenter": [0.1, 0]}));
+    assert_eq!(v["states"][0]["picks"][0]["src"]["block"], "F1");
+    assert_eq!(v["fields"]["solve"]["surface"]["block"], "F2");
+    assert_eq!(v["glrs"]["block"], "F1");
+    assert_eq!(v["beams"][0]["turn"][1]["block"], "F2");
+    assert_eq!(v["blocks"][2]["surface_ops"][0]["src"]["block"], "F2");
+    assert_eq!(v["gui"]["view"]["locked"], json!(["F1", "F2"]));
+    assert_eq!(v["gui"]["view"]["mc_order"][0][0], "F1");
+    // 使われている id・無い id は誤り
+    let e = apply(
+        &p,
+        &ops(json!([{"op": "rename_block", "block": "L1", "to": "A1"}])),
+    )
+    .unwrap_err();
+    assert!(e.contains("already used"), "{e}");
+    let e = apply(
+        &p,
+        &ops(json!([{"op": "rename_block", "block": "Q", "to": "Z"}])),
+    )
+    .unwrap_err();
+    assert!(e.contains("no block Q"), "{e}");
+}
+
+/// ブロックを消すと、指していた参照も消える。視野の条件の面が指していれば誤り
+#[test]
+fn remove_block_drops_its_references() {
+    let p = Project::from_json(&doc().to_string()).unwrap();
+    let q = apply(&p, &ops(json!([{"op": "remove_block", "block": "A1"}]))).unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    assert_eq!(v["states"][0]["set"], json!({"L1": {"decenter": [0.1, 0]}}));
+    assert!(v["states"][0].get("picks").is_none(), "{v}");
+    assert!(v["states"][1].get("picks").is_none(), "{v}");
+    let q = apply(&p, &ops(json!([{"op": "remove_block", "block": "L1"}]))).unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    assert!(v.get("glrs").is_none());
+    assert_eq!(v["beams"][0]["turn"], json!({"block": "L2", "surface": 0}));
+    assert_eq!(v["gui"]["view"]["locked"], json!(["L2"]));
+    assert_eq!(v["gui"]["view"]["mc_order"], json!([[null, "stop"]]));
+    assert_eq!(v["states"][0]["set"], json!({"A1": {"t": 5}}));
+    // 群ごと消すと中の L2 を指す視野の条件が切れる
+    let e = apply(&p, &ops(json!([{"op": "remove_block", "block": "G"}]))).unwrap_err();
+    assert!(e.contains("no block L2"), "{e}");
+}
+
+/// ブロックを動かす: 群への出し入れ、自分の中へは動かせない
+#[test]
+fn move_block_in_and_out_of_groups() {
+    let p = Project::from_json(&doc().to_string()).unwrap();
+    let q = apply(
+        &p,
+        &ops(json!([{"op": "move_block", "block": "L1", "into": "G"}])),
+    )
+    .unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    let ids: Vec<_> = v["blocks"][3]["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["id"].clone())
+        .collect();
+    assert_eq!(ids, [json!("L2"), json!("L1")]);
+    let q = apply(
+        &p,
+        &ops(json!([{"op": "move_block", "block": "L2", "before": "L1"}])),
+    )
+    .unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    assert_eq!(v["blocks"][2]["id"], "L2");
+    assert!(v["blocks"][5]["blocks"].as_array().unwrap().is_empty());
+    let e = apply(
+        &p,
+        &ops(json!([{"op": "move_block", "block": "G", "into": "G"}])),
+    )
+    .unwrap_err();
+    assert!(e.contains("itself"), "{e}");
+    let e = apply(
+        &p,
+        &ops(json!([{"op": "move_block", "block": "G", "after": "L2"}])),
+    )
+    .unwrap_err();
+    assert!(e.contains("itself"), "{e}");
+}
+
+/// 状態を足す・名前を変える・消す・値を変える
+#[test]
+fn state_operations() {
+    let p = Project::from_json(&doc().to_string()).unwrap();
+    let q = apply(
+        &p,
+        &ops(json!([
+            {"op": "add_state", "state": "mid", "from": "near", "after": "near"},
+            {"op": "set_state", "state": "mid", "block": "A1", "fields": {"t": 6}},
+            {"op": "set_state", "state": "mid", "block": "L1", "fields": {"decenter": null}},
+            {"op": "set_state", "state": "mid", "fields": {"object_distance": 500}},
+            {"op": "rename_state", "state": "near", "to": "close"}
+        ])),
+    )
+    .unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    let names: Vec<_> = v["states"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].clone())
+        .collect();
+    assert_eq!(names, [json!("close"), json!("mid"), json!("far")]);
+    assert_eq!(v["states"][1]["set"], json!({"A1": {"t": 6}}));
+    assert_eq!(v["states"][1]["system"], json!({"object_distance": 500}));
+    assert_eq!(v["states"][2]["picks"][0]["from"], "close");
+    assert_eq!(v["gui"]["view"]["state"], "close");
+    // 消すと、その状態から写すピックアップも消える
+    let q = apply(&q, &ops(json!([{"op": "remove_state", "state": "close"}]))).unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    assert!(v["states"][1].get("picks").is_none(), "{v}");
+    assert!(v["gui"]["view"].get("state").is_none());
+    // 誤り: 重なる名前・光束の名前・無いブロック・光束が当てる状態
+    for (o, want) in [
+        (json!({"op": "add_state", "state": "far"}), "already exists"),
+        (json!({"op": "add_state", "state": "ghost"}), "beam name"),
+        (
+            json!({"op": "set_state", "state": "far", "block": "Q", "fields": {"t": 1}}),
+            "no block Q",
+        ),
+    ] {
+        let e = apply(&p, &ops(json!([o]))).unwrap_err();
+        assert!(e.contains(want), "{e}");
+    }
+    let mut w = doc();
+    w["beams"][0]["state"] = json!("far");
+    let p = Project::from_json(&w.to_string()).unwrap();
+    let e = apply(&p, &ops(json!([{"op": "remove_state", "state": "far"}]))).unwrap_err();
+    assert!(e.contains("beam ghost uses state far"), "{e}");
+}
+
+/// 操作で参照が切れたら誤り（前から切れていた参照は問わない）
+#[test]
+fn operations_must_not_break_references() {
+    let p = Project::from_json(&doc().to_string()).unwrap();
+    let e = apply(
+        &p,
+        &ops(json!([{"op": "set_project", "fields": {"glrs": {"block": "Z", "surface": 0}}}])),
+    )
+    .unwrap_err();
+    assert!(e.contains("no block Z"), "{e}");
+}
+
+/// 合流（join）の入る BS も参照: id を変えると付いていき、BS を消すと誤り
+#[test]
+fn join_follows_its_splitter() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let txt =
+        std::fs::read_to_string(root.join("examples/projects/P20_mach_zehnder.json")).unwrap();
+    let p = Project::from_json(&txt).unwrap();
+    let joins = |v: &Value| v.to_string().matches(r#""splitter":"BS2""#).count();
+    assert_eq!(joins(&serde_json::to_value(&p).unwrap()), 1);
+    let q = apply(
+        &p,
+        &ops(json!([{"op": "rename_block", "block": "BS2", "to": "BSX"}])),
+    )
+    .unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    assert_eq!(joins(&v), 0);
+    assert_eq!(v.to_string().matches(r#""splitter":"BSX""#).count(), 1);
+    let e = apply(&p, &ops(json!([{"op": "remove_block", "block": "BS2"}]))).unwrap_err();
+    assert!(e.contains("no block BS2"), "{e}");
+    let mut w: Value = serde_json::from_str(&txt).unwrap();
+    assert!(refs::dangling(&w).is_empty());
+    refs::rename(&mut w, "BS2", "NONE");
+    assert_eq!(refs::dangling(&w), ["reference: no block NONE"]);
+}

@@ -7,6 +7,7 @@ mod beams;
 mod catalog;
 mod configs_zmx;
 mod detector;
+mod doc_refs;
 mod edit_ops;
 mod expand;
 mod field_solve;

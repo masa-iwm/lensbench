@@ -1,0 +1,326 @@
+//! プロジェクトの JSON の中でブロックの id を指す所（参照）を、id を変える・ブロックを消すときに一緒に直す。
+//! 切れた参照（無い id を指す所）も探す。参照は次の所:
+//!
+//! - 状態の `set` の鍵、状態のピックアップ（`states[].picks` の `to`・`src`）
+//! - 合流（`join`）の入る BS（`splitter`）
+//! - 面の参照 `{"block": id, "surface": i}`: 光束の `turn`、視野の条件（`fields.solve`）、`glrs`、ブロックの
+//!   `surface_ops`（状態の `system`・`set` の中も）
+//! - 機構部品の `on.block`・`holds`
+//! - GUI の見え方（`gui.view` の `locked`・`lock_place`・`mc_picks` の鍵・`mc_order` の要素）
+
+use serde_json::{Map, Value};
+use std::collections::BTreeSet;
+
+/// 文書の中の id（ブロック・群・BS の口の先のブロック・取り込みの中の群）。id の無いブロックは入れない
+pub fn ids(v: &Value) -> BTreeSet<String> {
+    fn walk(bs: &Value, out: &mut BTreeSet<String>) {
+        for b in bs.as_array().into_iter().flatten() {
+            if let Some(id) = b["id"].as_str().filter(|s| !s.is_empty()) {
+                out.insert(id.to_string());
+            }
+            for g in b["groups"].as_array().into_iter().flatten() {
+                if let Some(id) = g["id"].as_str().filter(|s| !s.is_empty()) {
+                    out.insert(id.to_string());
+                }
+            }
+            for k in crate::BLOCK_LISTS {
+                if let Some(sub) = b.pointer(k) {
+                    walk(sub, out);
+                }
+            }
+        }
+    }
+    let mut out = BTreeSet::new();
+    walk(&v["blocks"], &mut out);
+    out
+}
+
+/// 面の参照（`"block"` に id の文字を持つオブジェクト）を x の中から全部探し、id の文字に f を当てる
+fn faces(x: &mut Value, f: &mut dyn FnMut(&mut Value)) {
+    match x {
+        Value::Object(o) => {
+            if let Some(b) = o.get_mut("block").filter(|b| b.is_string()) {
+                f(b);
+            }
+            for (k, y) in o.iter_mut() {
+                if k != "block" {
+                    faces(y, f);
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|y| faces(y, f)),
+        _ => {}
+    }
+}
+
+/// ブロックの並び（入れ子も）の中の参照: `surface_ops` の面と、合流（`join`）の入る BS
+fn block_ops(bs: &mut Value, f: &mut dyn FnMut(&mut Value)) {
+    for b in bs.as_array_mut().into_iter().flatten() {
+        if b["type"] == "join" {
+            if let Some(x) = b.get_mut("splitter").filter(|x| x.is_string()) {
+                f(x);
+            }
+        }
+        if let Some(o) = b.get_mut("surface_ops") {
+            faces(o, f);
+        }
+        for g in b
+            .get_mut("groups")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(o) = g.get_mut("surface_ops") {
+                faces(o, f);
+            }
+        }
+        for k in crate::BLOCK_LISTS {
+            if let Some(sub) = b.pointer_mut(k) {
+                block_ops(sub, f);
+            }
+        }
+    }
+}
+
+fn arr_mut<'v>(v: &'v mut Value, k: &str) -> impl Iterator<Item = &'v mut Value> {
+    v.get_mut(k)
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+}
+
+/// 文字で id を持つ所（面の参照と、id の並び）の全部に f を当てる。鍵で id を持つ所（状態の `set`・`gui.view.mc_picks`）は別
+fn strings(v: &mut Value, f: &mut dyn FnMut(&mut Value)) {
+    block_ops(&mut v["blocks"], f);
+    for k in ["fields", "glrs"] {
+        if let Some(x) = v.get_mut(k) {
+            faces(x, f);
+        }
+    }
+    for b in arr_mut(v, "beams") {
+        if let Some(x) = b.get_mut("turn") {
+            faces(x, f);
+        }
+    }
+    for st in arr_mut(v, "states") {
+        if let Some(x) = st.get_mut("picks") {
+            faces(x, f);
+        }
+        for k in ["fields", "glrs"] {
+            if let Some(x) = st.get_mut("system").and_then(|s| s.get_mut(k)) {
+                faces(x, f);
+            }
+        }
+        for part in st
+            .get_mut("set")
+            .and_then(Value::as_object_mut)
+            .into_iter()
+            .flat_map(|m| m.values_mut())
+        {
+            if let Some(x) = part.get_mut("surface_ops") {
+                faces(x, f);
+            }
+        }
+    }
+    for m in arr_mut(v, "mechanics") {
+        if let Some(x) = m.get_mut("on") {
+            faces(x, f);
+        }
+        for h in arr_mut(m, "holds") {
+            f(h);
+        }
+    }
+    if let Some(view) = v.pointer_mut("/gui/view") {
+        for k in ["locked", "lock_place"] {
+            for x in arr_mut(view, k) {
+                f(x);
+            }
+        }
+        for x in arr_mut(view, "mc_order") {
+            if let Some(id) = x.get_mut(0).filter(|i| i.is_string()) {
+                f(id);
+            }
+        }
+    }
+}
+
+/// 鍵で id を持つ表（状態の `set`、`gui.view.mc_picks`）
+fn keyed(v: &mut Value, f: &mut dyn FnMut(&mut Map<String, Value>)) {
+    for st in arr_mut(v, "states") {
+        if let Some(m) = st.get_mut("set").and_then(Value::as_object_mut) {
+            f(m);
+        }
+    }
+    if let Some(m) = v
+        .pointer_mut("/gui/view/mc_picks")
+        .and_then(Value::as_object_mut)
+    {
+        f(m);
+    }
+}
+
+/// id `from` を指す参照を全部 `to` にする（ブロックの id そのものは変えない）
+pub fn rename(v: &mut Value, from: &str, to: &str) {
+    strings(v, &mut |x| {
+        if x == from {
+            *x = Value::from(to);
+        }
+    });
+    keyed(v, &mut |m| {
+        if let Some(x) = m.remove(from) {
+            m.insert(to.to_string(), x);
+        }
+    });
+}
+
+/// id `from` のブロック（群・取り込みの中の群も）の id を `to` にし、参照も直す。`to` がもう使われていれば誤り
+pub fn rename_block(v: &mut Value, from: &str, to: &str) -> Result<(), String> {
+    if to.is_empty() {
+        return Err("a block id can't be empty".into());
+    }
+    let all = ids(v);
+    if !all.contains(from) {
+        return Err(format!("no block {from}"));
+    }
+    if from != to && all.contains(to) {
+        return Err(format!("block id {to} is already used"));
+    }
+    fn walk(bs: &mut Value, from: &str, to: &str) {
+        for b in bs.as_array_mut().into_iter().flatten() {
+            if b["id"] == from {
+                b["id"] = Value::from(to);
+            }
+            for g in arr_mut(b, "groups") {
+                if g["id"] == from {
+                    g["id"] = Value::from(to);
+                }
+            }
+            for k in crate::BLOCK_LISTS {
+                if let Some(sub) = b.pointer_mut(k) {
+                    walk(sub, from, to);
+                }
+            }
+        }
+    }
+    walk(&mut v["blocks"], from, to);
+    rename(v, from, to);
+    Ok(())
+}
+
+/// 消えた id（gone）を指す参照を消す。消せない参照（視野の条件の面・合流の入る BS）が残れば、その所を返す。
+/// 状態のピックアップ・光束の折り返し・`surface_ops` の操作・機構部品の `holds` は、消えた id を指すものを並びから外し、
+/// `glrs`・機構部品の `on` は項目を消す（既定に戻る）
+pub fn forget(v: &mut Value, gone: &BTreeSet<String>) -> Vec<String> {
+    let hits = |x: &Value| faces_in(x).iter().any(|b| gone.contains(b));
+    let drop_from = |a: &mut Value| {
+        if let Some(l) = a.as_array_mut() {
+            l.retain(|x| !hits(x));
+        } else if hits(a) {
+            *a = Value::Array(Vec::new());
+        }
+    };
+    fn ops_in(bs: &mut Value, drop_from: &dyn Fn(&mut Value)) {
+        for b in bs.as_array_mut().into_iter().flatten() {
+            if let Some(o) = b.get_mut("surface_ops") {
+                drop_from(o);
+            }
+            for g in arr_mut(b, "groups") {
+                if let Some(o) = g.get_mut("surface_ops") {
+                    drop_from(o);
+                }
+            }
+            for k in crate::BLOCK_LISTS {
+                if let Some(sub) = b.pointer_mut(k) {
+                    ops_in(sub, drop_from);
+                }
+            }
+        }
+    }
+    ops_in(&mut v["blocks"], &drop_from);
+    let clear = |o: &mut Map<String, Value>, k: &str| {
+        if o.get(k).is_some_and(hits) {
+            o.remove(k);
+        }
+    };
+    if let Some(o) = v.as_object_mut() {
+        clear(o, "glrs");
+    }
+    for b in arr_mut(v, "beams") {
+        if let Some(t) = b.get_mut("turn") {
+            drop_from(t);
+            if t.as_array().is_some_and(Vec::is_empty) {
+                b.as_object_mut().map(|o| o.remove("turn"));
+            }
+        }
+    }
+    for st in arr_mut(v, "states") {
+        if let Some(p) = st.get_mut("picks") {
+            drop_from(p);
+        }
+        if let Some(o) = st.get_mut("system").and_then(Value::as_object_mut) {
+            clear(o, "glrs");
+        }
+        for part in st
+            .get_mut("set")
+            .and_then(Value::as_object_mut)
+            .into_iter()
+            .flat_map(|m| m.values_mut())
+        {
+            if let Some(o) = part.get_mut("surface_ops") {
+                drop_from(o);
+            }
+        }
+    }
+    for m in arr_mut(v, "mechanics") {
+        if let Some(o) = m.as_object_mut() {
+            clear(o, "on");
+            if let Some(Value::Array(h)) = o.get_mut("holds") {
+                h.retain(|x| !x.as_str().is_some_and(|s| gone.contains(s)));
+            }
+        }
+    }
+    if let Some(view) = v.pointer_mut("/gui/view") {
+        for k in ["locked", "lock_place"] {
+            if let Some(Value::Array(a)) = view.get_mut(k) {
+                a.retain(|x| !x.as_str().is_some_and(|s| gone.contains(s)));
+            }
+        }
+        if let Some(Value::Array(a)) = view.get_mut("mc_order") {
+            a.retain(|x| !x[0].as_str().is_some_and(|s| gone.contains(s)));
+        }
+    }
+    keyed(v, &mut |m| m.retain(|k, _| !gone.contains(k)));
+    dangling(v)
+}
+
+/// x の中の面の参照の id
+fn faces_in(x: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    faces(&mut x.clone(), &mut |b| {
+        out.extend(b.as_str().map(str::to_string));
+    });
+    out
+}
+
+/// 切れた参照（文書に無い id を指す所）の一覧（`<所>: no block <id>` の形）
+pub fn dangling(v: &Value) -> Vec<String> {
+    let all = ids(v);
+    let mut w = v.clone();
+    let mut out = BTreeSet::new();
+    strings(&mut w, &mut |x| {
+        if let Some(id) = x.as_str().filter(|s| !all.contains(*s)) {
+            out.insert(format!("reference: no block {id}"));
+        }
+    });
+    let mut keys = Vec::new();
+    keyed(&mut w, &mut |m| keys.extend(m.keys().cloned()));
+    for k in keys.into_iter().filter(|k| !all.contains(k)) {
+        out.insert(format!("state: no block {k}"));
+    }
+    out.into_iter().collect()
+}
+
+/// ブロックの JSON b と、その中のブロック・取り込みの群の id
+pub fn ids_in(b: &Value) -> BTreeSet<String> {
+    ids(&serde_json::json!({ "blocks": [b] }))
+}
