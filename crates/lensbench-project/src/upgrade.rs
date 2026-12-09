@@ -67,7 +67,7 @@ fn media_v1(v: &mut Value) -> bool {
     changed
 }
 
-/// 系の値の前の書き方を: プロジェクト（と状態の `project`）の `afocal: "mr"` を `afocal: true`・`afocal_unit`
+/// 系の値の前の書き方を: プロジェクト（と状態の `system`。前の `project` も `system` に）の `afocal: "mr"` を `afocal: true`・`afocal_unit`
 /// に、システムファイルの `system` の `temperature_c`・`pressure_atm`・`adjust_index` を `environment` に、
 /// `catalogs`・`coat_tables` を `glass_catalogs`・`coatings` に。
 /// 書き直したら true
@@ -123,7 +123,20 @@ fn sysvals_v1(v: &mut Value) -> Result<bool, String> {
     }
     if let Some(Value::Array(states)) = v.get_mut("states") {
         for st in states {
-            if let Some(Value::Object(o)) = st.get_mut("project") {
+            // 状態の系の値は `system`（前は `project`）
+            if let Some(o) = st.as_object_mut() {
+                if let Some(x) = o.remove("project") {
+                    if o.contains_key("system") {
+                        return Err(format!(
+                            "state {}: both project and system",
+                            o.get("name").and_then(Value::as_str).unwrap_or("")
+                        ));
+                    }
+                    o.insert("system".into(), x);
+                    changed = true;
+                }
+            }
+            if let Some(Value::Object(o)) = st.get_mut("system") {
                 changed |= afocal(o)?;
             }
         }

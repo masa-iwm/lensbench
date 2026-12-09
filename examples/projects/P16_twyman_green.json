@@ -112,13 +112,13 @@
  "states": [
   {
    "name": "test arm",
-   "project": {
+   "system": {
     "path": "TR"
    }
   },
   {
    "name": "reference arm",
-   "project": {
+   "system": {
     "path": "RT"
    }
   }

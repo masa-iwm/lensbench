@@ -108,7 +108,7 @@
  "states": [
   {
    "name": "far",
-   "project": {
+   "system": {
     "object_distance": 100000.0
    },
    "set": {
@@ -119,7 +119,7 @@
   },
   {
    "name": "near",
-   "project": {
+   "system": {
     "object_distance": 500
    },
    "set": {

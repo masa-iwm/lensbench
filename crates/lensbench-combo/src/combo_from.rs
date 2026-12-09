@@ -1009,7 +1009,7 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
         let n = st.name.clone();
         c.states.push(n.clone());
         let mut merged = base_v.clone();
-        for (k, x) in &st.project {
+        for (k, x) in &st.system {
             match k.as_str() {
                 "path" => {
                     c.state_path.insert(n.clone(), s(x));
@@ -1280,7 +1280,7 @@ fn canon(v: &Value) -> R<Value> {
     // 状態の波長の重みは省くと 1（系の波長と同じ）。状態の視野の重みが全部 1 なら書かないのと同じ
     if let Some(sts) = v["states"].as_array_mut() {
         for st in sts {
-            if let Some(f) = st["project"]["fields"].as_object_mut() {
+            if let Some(f) = st["system"]["fields"].as_object_mut() {
                 if f.get("weights").is_some_and(|w| {
                     w.is_null()
                         || w.as_array()
@@ -1289,7 +1289,7 @@ fn canon(v: &Value) -> R<Value> {
                     f.remove("weights");
                 }
             }
-            if let Some(ws) = st["project"]["wavelengths"].as_array_mut() {
+            if let Some(ws) = st["system"]["wavelengths"].as_array_mut() {
                 for w in ws {
                     if w.is_object() && w.get("weight").is_none_or(Value::is_null) {
                         w["weight"] = json!(1.0);
@@ -1417,7 +1417,7 @@ fn canon(v: &Value) -> R<Value> {
     // 状態の系の値で基本と同じものは書かないのと同じ
     let top = v.clone();
     for st in v["states"].as_array_mut().into_iter().flatten() {
-        if let Some(m) = st.get_mut("project").and_then(Value::as_object_mut) {
+        if let Some(m) = st.get_mut("system").and_then(Value::as_object_mut) {
             m.retain(|k, x| top.get(k).unwrap_or(&Value::Null) != x);
         }
     }

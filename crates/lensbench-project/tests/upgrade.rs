@@ -254,7 +254,9 @@ fn afocal_and_environment_move_to_their_keys() {
     assert!(upgrade(&mut v).unwrap());
     assert_eq!(v["afocal"], true);
     assert_eq!(v["afocal_unit"], "arc_seconds");
-    assert_eq!(v["states"][0]["project"], json!({"afocal": true}));
+    // 状態の系の値は `system` に
+    assert_eq!(v["states"][0]["system"], json!({"afocal": true}));
+    assert!(v["states"][0].get("project").is_none());
     lensbench_project::Project::from_json(&v.to_string()).unwrap();
     let mut s = v2_system();
     s["system"]["temperature_c"] = json!(25.0);

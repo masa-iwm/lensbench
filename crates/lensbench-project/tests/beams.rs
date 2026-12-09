@@ -97,7 +97,7 @@ fn beams_select_the_checked_paths() {
 fn a_beam_applies_its_state() {
     let p = case(
         "mich_RT",
-        r#"{"states": [{"name": "near", "project": {"object_distance": 40, "path": "TR"}}],
+        r#"{"states": [{"name": "near", "system": {"object_distance": 40, "path": "TR"}}],
             "beams": [{"name": "refb", "path": "RT", "state": "near"},
                       {"name": "near_only", "state": "near"}]}"#,
     );
@@ -164,7 +164,7 @@ fn beam_names_are_checked() {
     assert!(e.contains("no state or beam x (beams: refb)"), "{e}");
     // 状態で光束の組は変えられない（読むときに誤り）
     let e = with(
-        r#"{"states": [{"name": "s", "project": {"beams": []}}], "beams": [{"name": "refb"}]}"#,
+        r#"{"states": [{"name": "s", "system": {"beams": []}}], "beams": [{"name": "refb"}]}"#,
     );
     assert!(e.contains("beams can't be changed"), "{e}");
     // 経路を持つ光束に別の経路は渡せない

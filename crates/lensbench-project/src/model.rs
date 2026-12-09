@@ -787,8 +787,8 @@ pub struct State {
     pub set: BTreeMap<String, Map<String, Value>>,
     /// 系の値（物体距離・開口・視野など、プロジェクトの JSON の項目名と値）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-    pub project: Map<String, Value>,
-    /// 多重構成のピックアップ（[`crate::state_picks::StatePick`]。`set`・`project` の後に当てる）
+    pub system: Map<String, Value>,
+    /// 多重構成のピックアップ（[`crate::state_picks::StatePick`]。`set`・`system` の後に当てる）
     #[serde(default, skip_serializing_if = "crate::defaults::is_empty")]
     pub picks: Vec<crate::state_picks::StatePick>,
 }
@@ -873,7 +873,7 @@ pub struct Project {
     pub blocks: Vec<Block>,
     #[serde(default, skip_serializing_if = "crate::defaults::is_empty")]
     pub states: Vec<State>,
-    /// ビームスプリッターの経路（BS を通る順の T・R）。省略で各 BS の arm。状態の project でも変えられる
+    /// ビームスプリッターの経路（BS を通る順の T・R）。省略で各 BS の arm。状態の system でも変えられる
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// 光束の組（名前つきの経路）。光束の名前は状態の名前の代わりに使え、光束の状態を当てて経路を選んだ系になる
@@ -1184,20 +1184,20 @@ impl Project {
         Ok(p)
     }
 
-    /// 状態 st の系の値（`project`）とブロックの値（`set`）を当てたプロジェクト（ピックアップは当てない）
+    /// 状態 st の系の値（`system`）とブロックの値（`set`）を当てたプロジェクト（ピックアップは当てない）
     pub(crate) fn state_values(&self, st: &State) -> lensbench_core::Result<Project> {
         let name = st.name.as_str();
         // 当てるのは変える項目を持つ所（系の値、id のブロック・群）だけで、プロジェクト全体を JSON に往復させない。
         // 変えてよいかは型が読むか（unknown_keys）で決める（前は書き出した JSON にキーがあるかで決めたので、
         // 既定値で省かれる項目は変えられなかった）
         let mut p = self.clone();
-        if !st.project.is_empty() {
+        if !st.system.is_empty() {
             let blocks = std::mem::take(&mut p.blocks);
             let states = std::mem::take(&mut p.states);
             let beams = std::mem::take(&mut p.beams);
             patch(
                 &mut p,
-                &st.project,
+                &st.system,
                 &["blocks", "states", "beams"],
                 name,
                 |k| format!("state {name}: system value {k} can't be changed"),

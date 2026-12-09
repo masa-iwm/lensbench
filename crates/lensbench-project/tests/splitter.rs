@@ -451,7 +451,7 @@ fn a_state_selects_the_path() {
     let txt = format!(
         r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 3}}, {{"type": "air", "t": 10}},
            {{"type": "splitter", "id": "BS", "form": "ideal"}}, {{"type": "air", "t": 20}}],
-           "states": [{{"name": "refl", "project": {{"path": "R"}}}}] }}"#
+           "states": [{{"name": "refl", "system": {{"path": "R"}}}}] }}"#
     );
     let p = Project::from_json(&txt).unwrap();
     let r = p.with_state("refl").unwrap();

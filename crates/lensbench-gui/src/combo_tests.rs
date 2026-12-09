@@ -321,7 +321,7 @@ fn state_place_settings_and_path() {
     assert_eq!(set[&ids[0]]["decenter"], json!([0.0, 0.3]));
     assert_eq!(set[&ids[0]]["tilt"], json!([1.5, 0.0, 0.0]));
     assert_eq!(set[&ids[1]]["fold"], json!([45.0, 2.0]));
-    let pr = &v["states"][0]["project"];
+    let pr = &v["states"][0]["system"];
     assert_eq!(pr["object_distance"], 200.0);
     assert_eq!(pr["wavelengths"], json!([{ "um": 0.55 }]));
     assert_eq!(pr["primary"], 1);

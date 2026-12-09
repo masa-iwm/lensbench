@@ -198,7 +198,7 @@ pub const AFOCAL_UNITS: [AfocalUnit; 6] = [
     AfocalUnit::Degrees,
 ];
 
-/// 状態ごとに変えられる系の値（プロジェクトの状態の `project`）。絞りの位置・硝材カタログは全部の状態で共通
+/// 状態ごとに変えられる系の値（プロジェクトの状態の `system`）。絞りの位置・硝材カタログは全部の状態で共通
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SysSnap {
@@ -268,7 +268,7 @@ impl Combo {
         self.afocal = s.afocal.clone();
     }
 
-    /// 状態 n の系の値を基本と比べ、違う項目をプロジェクトの状態の `project` の形で返す
+    /// 状態 n の系の値を基本と比べ、違う項目をプロジェクトの状態の `system` の形で返す
     pub fn state_project(&self, n: &str) -> serde_json::Map<String, Value> {
         let mut out = serde_json::Map::new();
         if let Some(s) = self.state_snap(n) {

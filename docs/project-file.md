@@ -65,13 +65,13 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 ## 状態・面の上書き・ソルブとピックアップ
 
 - 状態（`states`、多重構成に当たる）は名前と変更の組。`set` はブロックの `id` ごとに変える値（`on`・`off`・`t`・`shift`・`decenter`・`tilt`・
-  .zmx の構成番号 `config` など、ブロックの JSON の項目）、`project` はシステムの値（`object_distance`・`aperture`・`fields` など）。
+  .zmx の構成番号 `config` など、ブロックの JSON の項目）、`system` はシステムの値（`object_distance`・`aperture`・`fields` など）。
   CLI は `--state 名前` で選ぶ（`info` が状態の一覧を出す）。ライブラリは `lensbench_project::expand` に `ExpandOpts { state, .. }` を渡す。
 - 状態のピックアップ（`picks`、OpticStudio の構成のピックアップ）: 状態の行 `to` の値を、状態 `from`（省略は基本）の行 `src`
   （省略は `to`）の値 × `scale`（既定 1）＋ `offset`（既定 0）にする。数でない値は写すだけ。行はブロックの項目
-  `{"block": id, "item": 名前}`（`set` と同じ名前）、系の値 `{"system": 名前}`（`project` と同じ名前）、ブロックの面の欄
+  `{"block": id, "item": 名前}`（`set` と同じ名前）、系の値 `{"system": 名前}`（状態の `system` と同じ名前）、ブロックの面の欄
   `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号、欄は serve の `set_surface` の名前（展開したシステムの符号）、並びの値は `"index"` で何番目か）。
-  `set`・`project` の後に当て、面の欄は中身（カタログ・.zmx）の値から求める。元の状態のピックアップもたどり、輪は誤り。
+  `set`・`system` の後に当て、面の欄は中身（カタログ・.zmx）の値から求める。元の状態のピックアップもたどり、輪は誤り。
   GUI の多重構成の表のピックアップもここに保存する（絞りの面・コメント行・群の移動など、ここに書けない行は `gui.view.mc_picks`）
 - 自動の半径: 面の `semi` を `"auto"` にすると、半径を光線から求める（OpticStudio の Automatic と同じ決め方: 全視野・全波長の
   瞳の縁の光線の高さの最大。回転対称なシステムは視野の値 (x, y) の向きの上下 2 本、そうでないシステムは縁の 8 本）。システムやパラメータを変えるたびに求め直し、
@@ -143,7 +143,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   面 1 から取り込んだ .zmx の物体空間の媒質がこれと違えば注意を出す（プロジェクトの媒質を使う）。
 - 像空間をアフォーカルにするには `"afocal": true`、角度の単位は `"afocal_unit"`（`microradians`・`milliradians`（既定）・`radians`・
   `arc_seconds`・`arc_minutes`・`degrees`。.zmx の Afocal Image Space と同じ。システムファイルの同じ名前の項目と同じ）。
-  物体側テレセントリックは `"telecentric": true`（有限の `object_distance`、開口は `na` か `cone`、エイミングなし）。どちらも状態の `project` で変えられる。
+  物体側テレセントリックは `"telecentric": true`（有限の `object_distance`、開口は `na` か `cone`、エイミングなし）。どちらも状態の `system` で変えられる。
 - クリア半径を固定した面（浮動開口）の外の光線をけないようにするには `"floating_clip": false`（既定はける。OpticStudio と同じ）。
   機構部品（`mechanics`）の穴の外の光線をけないようにするには `"mech_clip": false`（既定はける。下の「機構部品と品の形」）。
 - 定義した視野以外の点のケラレ係数の求め方は `"vig_interp"`（`"continuous"`（既定、視野の間で連続）・`"opticstudio"`（OpticStudio と同じ、視野の間で段差。x ≠ 0 の視野があると補間せず物理座標で最も近い視野の係数を使う。OpticStudio 2026 R1.01 で Remove Vignetting Factors を切ると、A6 の視野 0.86 で相対照度が 0.85→0.47 と跳ぶ）。
@@ -169,14 +169,14 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   `{"tp": 1, "ts": 0}`、反射は 1 − T）のどれか。ほかの面のコーティングは `ar`（既定）と `faces`（キューブは `a`〜`d`、平板は分けない面の
   `front`・`back`）。理想コーティングは `I.s=Ts,p=Tp` とも書ける（s・p で別の透過率）。`id` が要る。偏心・傾き・ON/OFF も付けられる（OFF は素通り）。
   - 口: A（入射）、B（透過）、C（反射）、D（C の反対。B から戻る光の反射）。透過は A↔B・C↔D、反射は A↔C・B↔D。
-  - 経路: BS を通る順の T・R（`TR` = 往きは透過、戻りは反射）。CLI は `--beam-path`、プロジェクトは `"path"`（状態の `project` でも）、
+  - 経路: BS を通る順の T・R（`TR` = 往きは透過、戻りは反射）。CLI は `--beam-path`、プロジェクトは `"path"`（状態の `system` でも）、
     省くと各 BS の `arm`（既定 t）。`info` が経路の一覧（`paths`）を出す。Python は `load(..., beam_path="TR")`・`System.beam_paths(path)`
   - 光束の組（`beams`）: 経路に名前を付けて並べる。`{"name": "test", "path": "TR", "role": "sample"}` のように、`name`（状態の名前と
     重ならない。干渉で参照球を表す `0`・`ref`・`reference`、`+` を含む名前、ブロックの id と同じ名前は使えない）・`path`（省略は状態・プロジェクトの `path`）・`state`（この光束に当てる状態の名前。経路ごとに物体距離・開口などを変える）・
     `role`（`sample`・`reference`・`stray`。表示と既定の組だけに使う）・`analyze`（false で解析の既定の組から外す）。光束の名前は状態の名前と同じ所
     （CLI の `--state`、干渉の 2 つの光束など）で選べ、光束の状態を当てて経路を選んだシステムになる。経路を持つ光束に `--beam-path` は
     一緒に渡せない。`状態+光束`（`wide+test` など）と書くと、状態を当ててから光束の経路・`turn` を選ぶ（状態を持つ光束には書けない）。
-    状態の `project` で `beams` は変えられない。`info` が光束の一覧（`beams`）を出す。
+    状態の `system` で `beams` は変えられない。`info` が光束の一覧（`beams`）を出す。
     `layout --beams all` で光束を重ねて描き（`zmx --beams all` は光束ごとに 1 構成の .zmx）、解析 `beams`（光束の表）が光束ごとの
     瞳で平均した透過率（膜・フレネル・分岐比、偏光なし）・けられた光線の割合・主光線の像面までの光路長と参照の光束（`reference`、
     省略は `role` が `reference` の最初の光束）との差を出す。GUI は組合せの道具の列の「光束」で一覧・編集、Python は `System.beams`・
@@ -342,7 +342,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   フットプリント・ケラレの割合などすべての解析）で部品の穴の外に出た光線をけり、けられた面はその区間の終わりの面として数える。
   光線エイミングは部品を見ない。レイアウト図（2D・3D・書き出し）の光線は部品に切られる点で終わる。false なら追跡では切らず、
   けられは `mech-check` だけで見る。レイアウト図では光線を最後まで描き、部品に切られる点から後ろを薄く描く（serve の `layout` の光線の
-  `faint` はその点の番号）。機構部品の無い系では何も変わらない。システムファイル・状態の `project`・serve の `set_system_data`・
+  `faint` はその点の番号）。機構部品の無い系では何も変わらない。システムファイル・状態の `system`・serve の `set_system_data`・
   Python の `System.mech_clip`・GUI のシステムの設定でも変えられる。.zmx への書き出しでは穴の両端の円形開口のダミー面にする
   （[.zmx の約束](zmx.md)）。
 - `lensbench mech-check` は設定によらず、瞳の格子の光線を面 1 から部品で切らずに追い、視野と波長ごとに、どこでも切れずに通った割合
@@ -433,7 +433,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 
 ```json
 "states": [
-  {"name": "near", "project": {"object_distance": 500}, "set": {"front": {"shift": -0.4}}},
+  {"name": "near", "system": {"object_distance": 500}, "set": {"front": {"shift": -0.4}}},
   {"name": "no L3", "set": {"L3": {"on": false, "off": "air"}}},
   {"name": "near x2", "picks": [
     {"to": {"block": "front", "item": "shift"}, "from": "near", "scale": 2},

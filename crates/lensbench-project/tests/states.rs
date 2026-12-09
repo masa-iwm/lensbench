@@ -123,7 +123,7 @@ fn a_state_applies_its_changes() {
     let (t2, t4) = (a.surfaces[2].t, a.surfaces[4].t);
     let blocks = a0_blocks(t2, t4, "");
     let states = r#""states": [
-        {"name": "near", "project": {"object_distance": 2000}, "set": {"g2": {"shift": -0.5}}},
+        {"name": "near", "system": {"object_distance": 2000}, "set": {"g2": {"shift": -0.5}}},
         {"name": "no L3", "set": {"L3": {"on": false, "off": "air"}, "d1": {"t": 7}}}
       ]"#;
     let p = parse(&format!("\"blocks\": {blocks}, {states}"));
@@ -207,7 +207,7 @@ fn bad_states_are_errors() {
     assert!(err(r#""set": {"d1": {"t": "x"}}"#)
         .to_string()
         .contains("state x"));
-    assert!(err(r#""project": {"blocks": []}"#)
+    assert!(err(r#""system": {"blocks": []}"#)
         .to_string()
         .contains("blocks"));
     let p = parse(&format!("\"blocks\": {blocks}"));
@@ -484,7 +484,7 @@ fn afocal_and_telecentric_settings() {
     assert!(!p.to_json().contains("telecentric"));
     // 状態で変える
     let p = parse(&format!(
-        r#""blocks": {blocks}, "states": [{{"name": "afocal", "project": {{"afocal": true, "afocal_unit": "degrees"}}}}]"#
+        r#""blocks": {blocks}, "states": [{{"name": "afocal", "system": {{"afocal": true, "afocal_unit": "degrees"}}}}]"#
     ));
     let s = expand(
         &p,
@@ -507,7 +507,7 @@ fn states_change_values_that_are_left_out_when_default() {
         r#""blocks": [{"type": "air", "t": 10}, {"type": "mirror", "id": "M1", "surface": { "semi": 5 } }, {"type": "air", "t": 10}],
         "states": [
           {"name": "rect", "set": {"M1": {"surface": {"semi": 5, "aperture": {"type": "rect", "hx": 4, "hy": 3}}}},
-           "project": {"coatings": {"ND1": {"type": "nd", "od": 1, "absorptive": true}}}}
+           "system": {"coatings": {"ND1": {"type": "nd", "od": 1, "absorptive": true}}}}
         ]"#,
     );
     assert!(!p.to_json().contains("aperture\": {\"type\": \"rect"));
@@ -532,7 +532,7 @@ fn states_change_values_that_are_left_out_when_default() {
         e.contains("state bad") && e.contains("nope of block M1"),
         "{e}"
     );
-    let e = bad(r#"{"name": "bad_root", "project": {"nope": 1}}"#);
+    let e = bad(r#"{"name": "bad_root", "system": {"nope": 1}}"#);
     assert!(e.contains("system value nope"), "{e}");
 }
 
@@ -965,12 +965,12 @@ fn state_pickups_take_items_and_system_values() {
     let (t2, t4) = (a.surfaces[2].t, a.surfaces[4].t);
     let blocks = a0_blocks(t2, t4, "");
     let states = r#""states": [
-        {"name": "far", "project": {"object_distance": 1000}, "set": {"d1": {"t": 7}}},
+        {"name": "far", "system": {"object_distance": 1000}, "set": {"d1": {"t": 7}}},
         {"name": "pk", "picks": [
           {"to": {"block": "d1", "item": "t"}, "from": "far", "scale": 2, "offset": 1},
           {"to": {"system": "object_distance"}, "from": "far", "offset": 500},
           {"to": {"block": "g2", "item": "shift"}, "offset": 0.25}]},
-        {"name": "hand", "project": {"object_distance": 1500},
+        {"name": "hand", "system": {"object_distance": 1500},
          "set": {"d1": {"t": 15}, "g2": {"shift": 0.25}}}
       ]"#;
     let p = parse(&format!("\"blocks\": {blocks}, {states}"));

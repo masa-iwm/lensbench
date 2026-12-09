@@ -731,7 +731,7 @@ pub struct Combo {
     pub state_sys: BTreeMap<String, crate::sysset::SysDiff>,
     /// 状態ごとの BS の経路（無ければ path）
     pub state_path: BTreeMap<String, String>,
-    /// 状態ごとの、欄の無い系の値（温度・気圧、GLRS、像面など。プロジェクトの状態の project の項目をそのまま）
+    /// 状態ごとの、欄の無い系の値（温度・気圧、GLRS、像面など。プロジェクトの状態の system の項目をそのまま）
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub state_more: BTreeMap<String, serde_json::Map<String, Value>>,
     /// 多重構成のピックアップ（要素の行でないもの。要素の行は [`Pick::mc_picks`]）
@@ -1091,7 +1091,7 @@ impl Combo {
                         let pr = self.state_project(&name);
                         let mut st = json!({ "name": name, "set": set });
                         if !pr.is_empty() {
-                            st["project"] = json!(pr);
+                            st["system"] = json!(pr);
                         }
                         if let Some(pk) = self.state_picks.get(&name).filter(|v| !v.is_empty()) {
                             st["picks"] = serde_json::to_value(pk).unwrap_or_default();

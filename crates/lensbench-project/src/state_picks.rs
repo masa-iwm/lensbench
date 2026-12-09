@@ -29,7 +29,7 @@ pub struct ItemRow {
     pub item: String,
 }
 
-/// 系の値（状態の `project` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `wavelengths/1/um`）
+/// 系の値（状態の `system` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `wavelengths/1/um`）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SystemRow {
     pub system: String,

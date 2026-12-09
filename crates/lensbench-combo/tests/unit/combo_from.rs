@@ -626,12 +626,12 @@ fn state_values_without_fields_round_trip() {
         "blocks": [{ "type": "stop" }, { "type": "air", "t": 5 },
           { "type": "lens", "id": "L", "source": { "surfaces": [{ "radius": 60, "t": 4, "medium": "N-BK7", "semi": 8 }, { "radius": -60, "semi": 8 }] } },
           { "type": "air", "t": 30 }],
-        "states": [{ "name": "hot", "project": { "environment": { "temperature_c": 40, "pressure_atm": 1, "adjust_index": true } } }] });
+        "states": [{ "name": "hot", "system": { "environment": { "temperature_c": 40, "pressure_atm": 1, "adjust_index": true } } }] });
     let c = Combo::from_project(&v, &root()).unwrap();
     assert!(c.state_more["hot"].contains_key("environment"));
     let p = c.project();
     assert_eq!(
-        p["states"][0]["project"]["environment"]["temperature_c"], 40,
+        p["states"][0]["system"]["environment"]["temperature_c"], 40,
         "{p}"
     );
 }

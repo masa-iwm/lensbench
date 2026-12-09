@@ -74,7 +74,7 @@ pub fn zmx_project(cfgs: &[System], path: &str) -> lensbench_core::Result<Value>
         states.push(json!({
             "name": format!("Config {k}"),
             "set": { ZMX_ID: set },
-            "project": project,
+            "system": project,
         }));
     }
     p["states"] = json!(states);

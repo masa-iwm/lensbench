@@ -3234,17 +3234,11 @@
         },
         "picks": {
           "default": [],
-          "description": "多重構成のピックアップ（[`crate::state_picks::StatePick`]。`set`・`project` の後に当てる）",
+          "description": "多重構成のピックアップ（[`crate::state_picks::StatePick`]。`set`・`system` の後に当てる）",
           "items": {
             "$ref": "#/$defs/StatePick"
           },
           "type": "array"
-        },
-        "project": {
-          "additionalProperties": true,
-          "default": {},
-          "description": "系の値（物体距離・開口・視野など、プロジェクトの JSON の項目名と値）",
-          "type": "object"
         },
         "set": {
           "additionalProperties": {
@@ -3253,6 +3247,12 @@
           },
           "default": {},
           "description": "ブロックの id → 変える値（ブロックの JSON の項目名と値）。群・.zmx の中の群も id で指す",
+          "type": "object"
+        },
+        "system": {
+          "additionalProperties": true,
+          "default": {},
+          "description": "系の値（物体距離・開口・視野など、プロジェクトの JSON の項目名と値）",
           "type": "object"
         }
       },
@@ -4585,7 +4585,7 @@
       ]
     },
     "SystemRow": {
-      "description": "系の値（状態の `project` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `wavelengths/1/um`）",
+      "description": "系の値（状態の `system` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `wavelengths/1/um`）",
       "properties": {
         "system": {
           "type": "string"
@@ -5213,7 +5213,7 @@
       ]
     },
     "path": {
-      "description": "ビームスプリッターの経路（BS を通る順の T・R）。省略で各 BS の arm。状態の project でも変えられる",
+      "description": "ビームスプリッターの経路（BS を通る順の T・R）。省略で各 BS の arm。状態の system でも変えられる",
       "type": [
         "string",
         "null"
