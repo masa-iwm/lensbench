@@ -555,7 +555,7 @@ fn multi_config_zmx_opens_with_states() {
         let import = c.elems().iter().any(|p| p.kind() == ElemKind::ZmxRange);
         if import {
             assert_eq!(c.elems().len(), 1, "{name}");
-            assert_eq!(c.elems()[0].config_in(Some("Config 2")), 2, "{name}");
+            assert_eq!(c.config_in(&[0], Some("Config 2")), 2, "{name}");
         }
         let q = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
         let env = lensbench_project::Env::in_dir(f.parent().unwrap(), &gd, None);
@@ -946,20 +946,18 @@ fn a_mirror_keeps_its_block() {
         }
     );
     assert_eq!(p.mirror_tilt(), [10.0, 0.0]);
-    assert_eq!(p.place_in(Some("S")).tilt, [12.0, 1.0, 0.0]);
+    assert_eq!(c.place_in(&[0], Some("S")).tilt, [12.0, 1.0, 0.0]);
+    let p = c.elem_mut(0);
     assert_eq!((p.mirror_semi(), p.mirror_coat()), (8.0, "AL"));
     p.set_mirror(MirrorData {
         radius: 0.0,
         back: true,
         ..p.mirror()
     });
-    p.set_place(
-        None,
-        StatePlace {
-            decenter: [0.0; 2],
-            tilt: [0.0, 3.0, 0.0],
-        },
-    );
+    p.set_base_place(StatePlace {
+        decenter: [0.0; 2],
+        tilt: [0.0, 3.0, 0.0],
+    });
     p.set_mirror_coat("");
     let b = p.block("M");
     assert_eq!(
@@ -1106,14 +1104,14 @@ fn a_held_block_keeps_its_state_values() {
     let c = Combo::from_project(&v, Path::new("/")).unwrap();
     let p = &c.elems()[0];
     assert_eq!(p.kind(), ElemKind::Stop);
-    assert_eq!(p.state_raw()["A"]["semi"], json!(1.5));
-    assert_eq!(p.state_raw()["B"]["semi"], json!(1.0));
+    assert_eq!(c.state_item("A", "S", "semi"), Some(&json!(1.5)));
+    assert_eq!(c.state_item("B", "S", "semi"), Some(&json!(1.0)));
     let out = c.project();
     assert_eq!(out["states"][0]["set"]["S"]["semi"], json!(1.5), "{out}");
     assert_eq!(out["states"][1]["set"]["S"]["semi"], json!(1.0), "{out}");
     let mut d = c.clone();
     d.remove_state("B");
-    assert!(!d.elems()[0].state_raw().contains_key("B"));
+    assert!(!d.has_state("B"));
 }
 
 /// BS の口の最初の空気（id のあるもの）の状態の厚さは口の値で、書き戻すと残る
@@ -1128,7 +1126,7 @@ fn a_port_air_keeps_its_state_thickness() {
           "c": [{ "type": "air", "t": 7 }], "d": [{ "type": "air", "t": 9 }] } }],
         "states": [{ "name": "A", "set": { "X": { "t": 6.5 } } }] });
     let c = Combo::from_project(&v, Path::new("/")).unwrap();
-    assert_eq!(c.lead_state_air(&[0], 0).unwrap()["A"], 6.5);
+    assert_eq!(c.lead_state_air(&[0], 0, "A"), Some(6.5));
     let out = c.project();
     assert_eq!(out["states"][0]["set"]["X"], json!({ "t": 6.5 }), "{out}");
 }

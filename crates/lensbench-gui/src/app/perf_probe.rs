@@ -202,15 +202,21 @@ impl App {
                     let k = p.edits.len() as f64 + 1.0;
                     let at = Instant::now();
                     // 像面までの空気を少し変えて組合せを作り直す（値の欄を書き換えたときと同じ道）
-                    match self.c.d.doc.combo.image_gap() {
-                        Some(v) => {
+                    let moved = match self.c.d.doc.combo.image_gap() {
+                        Some(mut v) => {
                             *v += 0.001 * k;
+                            true
+                        }
+                        None => false,
+                    };
+                    match moved {
+                        true => {
                             let project = self.c.d.doc.combo.project();
                             self.c.build_combo(project);
                             p.builds.push(at.elapsed().as_secs_f64() * 1e3);
                             p.edit = Some((at, 0));
                         }
-                        None => done = true,
+                        false => done = true,
                     }
                 }
             },

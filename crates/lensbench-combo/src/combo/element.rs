@@ -11,8 +11,6 @@ impl Pick {
             after: self.after.clone(),
             locked: self.locked,
             lock_place: self.lock_place,
-            state_on: self.state_on.clone(),
-            state_place: self.state_place.clone(),
             group: self.group.clone(),
             id: self.id.clone(),
             ..Pick::new(kind)
@@ -45,8 +43,6 @@ impl Pick {
         let mut p = Pick {
             after: keep.after,
             lock_place: keep.lock_place,
-            state_on: keep.state_on,
-            state_place: keep.state_place,
             group: keep.group,
             id: keep.id,
             ..new

@@ -293,7 +293,7 @@ impl Core {
                 .combo
                 .state_names()
                 .filter(|n| own(n).is_none())
-                .map(|n| (n.to_string(), p.config_in(Some(n))))
+                .map(|n| (n.to_string(), self.d.doc.combo.config_in(&loc, Some(n))))
                 .collect();
             let hits: Vec<(String, String, String)> = hits
                 .into_iter()

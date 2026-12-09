@@ -5,9 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::Value;
-
-use super::{Branch, Combo, ElemKind, McPick, Pick, StatePlace, SurfEdit};
+use super::{Branch, Combo, ElemKind, McPick, Pick, SurfEdit};
 use lensbench_project::edit_ops::SurfaceOp;
 
 /// 値を返す読み口と、&mut の口
@@ -56,11 +54,8 @@ impl Pick {
         edits, edits_mut, edits: Vec<SurfEdit>;
         edits_for, edits_for_mut, edits_for: String;
         ports, ports_mut, ports: Vec<Branch>;
-        state_on, state_on_mut, state_on: BTreeMap<String, bool>;
-        state_place, state_place_mut, state_place: BTreeMap<String, StatePlace>;
         state_edits, state_edits_mut, state_edits: BTreeMap<String, Vec<SurfEdit>>;
         state_stop, state_stop_mut, state_stop: BTreeMap<String, usize>;
-        state_raw, state_raw_mut, state_raw: BTreeMap<String, serde_json::Map<String, Value>>;
         mc_picks, mc_picks_mut, mc_picks: Vec<McPick>;
         mc_rank, mc_rank_mut, mc_rank: BTreeMap<String, u32>;
         typed_block, typed_block_mut, block: lensbench_project::Block;

@@ -4,8 +4,6 @@
 //! 空気が続く・空気が無い形もそのまま持つ）で、要素の場所（[`Loc`]）で指す。口が読み書きするのは最初の空気で、
 //! 無ければ 0（書くときに作る）。要素そのもの（Pick）には読み書きの口を出さない
 
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 
 use super::{Combo, Pick};
@@ -26,9 +24,6 @@ pub struct Air {
     /// 満たす媒質（空なら空気）
     #[serde(skip_serializing_if = "String::is_empty")]
     pub(crate) medium: String,
-    /// 状態ごとの厚さ（状態の名前 → mm）
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) state: BTreeMap<String, f64>,
 }
 
 impl Air {
@@ -36,20 +31,6 @@ impl Air {
         Air {
             t,
             ..Default::default()
-        }
-    }
-
-    /// 状態 st の厚さ（状態に値が無ければ基本の値）
-    pub(crate) fn at(&self, st: Option<&str>) -> f64 {
-        st.and_then(|n| self.state.get(n).copied())
-            .unwrap_or(self.t)
-    }
-
-    /// 状態 st で変える厚さ（状態なら状態の値を作る）
-    pub(crate) fn at_mut(&mut self, st: Option<&str>) -> &mut f64 {
-        match st {
-            Some(n) => self.state.entry(n.to_string()).or_insert(self.t),
-            None => &mut self.t,
         }
     }
 }
@@ -63,21 +44,6 @@ pub(crate) fn first_mut(v: &mut Vec<Air>) -> &mut Air {
 }
 
 impl Pick {
-    /// 状態 st の後の最初の空気（無ければ 0）
-    pub(crate) fn air_in(&self, st: Option<&str>) -> f64 {
-        self.after.first().map_or(0.0, |a| a.at(st))
-    }
-
-    /// 状態 st で変える後の最初の空気（状態なら状態の値を作る）
-    pub(crate) fn air_mut(&mut self, st: Option<&str>) -> &mut f64 {
-        first_mut(&mut self.after).at_mut(st)
-    }
-
-    /// 後の空気の厚さの和（状態 st）
-    pub(crate) fn air_sum(&self, st: Option<&str>) -> f64 {
-        self.after.iter().map(|a| a.at(st)).sum()
-    }
-
     /// 後の最初の空気の基本の値を t に（空気が 1 つも無く t が 0 なら作らない）
     pub(crate) fn set_air(&mut self, t: f64) {
         if t != 0.0 || !self.after.is_empty() {
@@ -96,12 +62,12 @@ impl Branch {
 impl Combo {
     /// 場所 loc の要素の後の空気（状態 st の値。状態に値が無ければ基本の値）
     pub fn air_at(&self, loc: &[usize], st: Option<&str>) -> f64 {
-        self.get(loc).map_or(0.0, |p| p.air_in(st))
+        self.air_k_in(loc, 0, st)
     }
 
     /// 場所 loc の要素の後の空気を変える口（状態 st なら状態の値を作る）
-    pub fn air_at_mut(&mut self, loc: &[usize], st: Option<&str>) -> Option<&mut f64> {
-        self.get_mut(loc).map(|p| p.air_mut(st))
+    pub fn air_at_mut(&mut self, loc: &[usize], st: Option<&str>) -> Option<super::F64Mut<'_>> {
+        self.air_mut_in(loc, st)
     }
 
     /// 基本の値を変える
@@ -132,7 +98,7 @@ impl Combo {
 
     /// 最上位の i 番目の要素の後の空気（基本の値）を変える口
     pub fn air_after_mut(&mut self, i: usize) -> &mut f64 {
-        self.picks[i].air_mut(None)
+        &mut first_mut(&mut self.picks[i].after).t
     }
 
     /// 空気の id（パラメータ `id.t`・状態の値で指す。空なら名前なし）
@@ -142,9 +108,18 @@ impl Combo {
             .map_or("", |a| a.id.as_str())
     }
 
+    /// 空気の id を変える（状態の値の鍵も付け替える。空にすると状態の値は消える）
     pub fn set_air_id_at(&mut self, loc: &[usize], id: &str) {
+        let old = self.air_id_at(loc).to_string();
         if let Some(p) = self.get_mut(loc) {
             first_mut(&mut p.after).id = id.to_string();
+        }
+        if !old.is_empty() && old != id {
+            if id.is_empty() {
+                self.forget_id(&old);
+            } else {
+                self.rename_id(&old, id);
+            }
         }
     }
 
@@ -158,18 +133,6 @@ impl Combo {
     pub fn air_medium_at_mut(&mut self, loc: &[usize]) -> Option<&mut String> {
         self.get_mut(loc)
             .map(|p| &mut first_mut(&mut p.after).medium)
-    }
-
-    /// 状態ごとの空気（状態の名前 → mm）
-    pub fn state_air_at(&self, loc: &[usize]) -> Option<&BTreeMap<String, f64>> {
-        self.get(loc)
-            .and_then(|p| p.after.first())
-            .map(|a| &a.state)
-    }
-
-    pub fn state_air_at_mut(&mut self, loc: &[usize]) -> Option<&mut BTreeMap<String, f64>> {
-        self.get_mut(loc)
-            .map(|p| &mut first_mut(&mut p.after).state)
     }
 
     /// BS（場所 loc）の口 k の先の最初の空気
@@ -197,13 +160,6 @@ impl Combo {
             .and_then(|p| p.ports.get(k))
             .and_then(|b| b.lead.first())
             .map_or("", |a| a.medium.as_str())
-    }
-
-    pub fn lead_state_air(&self, loc: &[usize], k: usize) -> Option<&BTreeMap<String, f64>> {
-        self.get(loc)
-            .and_then(|p| p.ports.get(k))
-            .and_then(|b| b.lead.first())
-            .map(|a| &a.state)
     }
 
     /// 最後に要素を足し、その後の空気を t にする。足した番号を返す

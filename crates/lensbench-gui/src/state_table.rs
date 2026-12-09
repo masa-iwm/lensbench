@@ -453,8 +453,8 @@ fn stop_label(c: &Combo, at: &Option<(Loc, usize)>) -> String {
     }
 }
 
-fn place_get(p: &Pick, st: Option<&str>, k: usize) -> f64 {
-    let pl = p.place_in(st);
+fn place_get(c: &Combo, l: &[usize], st: Option<&str>, k: usize) -> f64 {
+    let pl = c.place_in(l, st);
     if k < 2 {
         pl.decenter[k]
     } else {
@@ -500,13 +500,22 @@ impl Item {
             Item::Sys(q) => q.get(&snap_in(c, st))?,
             Item::Stop => Val::Stop(c.stop_in(st)),
             Item::Face(f) => face_val(&f.field, f.idx, f.raw(c, st, cx.now, cx.cache).as_ref()),
-            Item::On(l) => Val::Bool(c.get(l)?.on_in(st)),
+            Item::On(l) => {
+                c.get(l)?;
+                Val::Bool(c.on_in(l, st))
+            }
             Item::Air(l) => {
                 c.get(l)?;
                 Val::Num(c.air_at(l, st))
             }
-            Item::Config(l) => Val::Int(c.get(l)?.config_in(st)),
-            Item::Place(l, k) => Val::Num(place_get(c.get(l)?, st, *k)),
+            Item::Config(l) => {
+                c.get(l)?;
+                Val::Int(c.config_in(l, st))
+            }
+            Item::Place(l, k) => {
+                c.get(l)?;
+                Val::Num(place_get(c, l, st, *k))
+            }
             Item::Shift(g) => {
                 let base = c.groups.get(*g)?.shift;
                 Val::Num(st.and_then(|n| c.group_state_shift(*g, n)).unwrap_or(base))
@@ -554,12 +563,10 @@ impl Item {
             Item::Face(f) => c
                 .get(&f.loc)
                 .is_some_and(|p| p.state_edit(n, f.surf, &f.field).is_some()),
-            Item::On(l) => c.get(l).is_some_and(|p| p.state_on().contains_key(n)),
-            Item::Air(l) => c.state_air_at(l).is_some_and(|m| m.contains_key(n)),
-            Item::Config(l) => c
-                .get(l)
-                .is_some_and(|p| p.zmx().state_config.contains_key(n)),
-            Item::Place(l, _) => c.get(l).is_some_and(|p| p.state_place().contains_key(n)),
+            Item::On(l) => c.state_on(l, n).is_some(),
+            Item::Air(l) => c.state_air(l, n).is_some(),
+            Item::Config(l) => c.state_config(l, n).is_some(),
+            Item::Place(l, _) => c.state_place(l, n).is_some(),
             Item::Shift(g) => c.group_state_shift(*g, n).is_some(),
             Item::ZShift(l, g) => c.zgroup_state_shift(l, *g, n).is_some(),
             Item::Path => c.state_path(n).is_some(),
@@ -602,41 +609,39 @@ impl Item {
                     }
                 }
             }
-            (Item::On(l), Val::Bool(b)) => {
-                if let Some(p) = c.get_mut(l) {
-                    match key {
-                        Some(n) => {
-                            p.state_on_mut().insert(n, b);
-                        }
-                        None => p.set_on(b),
+            (Item::On(l), Val::Bool(b)) => match key {
+                Some(n) => c.set_state_on(l, &n, Some(b)),
+                None => {
+                    if let Some(p) = c.get_mut(l) {
+                        p.set_on(b);
                     }
                 }
-            }
+            },
             (Item::Air(l), Val::Num(x)) => {
-                if let Some(v) = c.air_at_mut(l, st) {
+                if let Some(mut v) = c.air_at_mut(l, st) {
                     *v = x.max(0.0);
                 }
             }
             (Item::Config(l), Val::Int(k)) => {
-                if let Some(p) = c.get_mut(l) {
-                    let k = k.max(1);
-                    match key {
-                        Some(n) => {
-                            p.zmx_mut().state_config.insert(n, k);
+                let k = k.max(1);
+                match key {
+                    Some(n) => c.set_state_config(l, &n, Some(k)),
+                    None => {
+                        if let Some(p) = c.get_mut(l) {
+                            p.set_zmx_config(k);
                         }
-                        None => p.set_zmx_config(k),
                     }
                 }
             }
             (Item::Place(l, k), Val::Num(x)) => {
-                if let Some(p) = c.get_mut(l) {
-                    let mut pl = p.place_in(st);
+                if c.get(l).is_some() {
+                    let mut pl = c.place_in(l, st);
                     if *k < 2 {
                         pl.decenter[*k] = x;
                     } else {
                         pl.tilt[*k - 2] = x;
                     }
-                    p.set_place(st, pl);
+                    c.set_place(l, st, pl);
                 }
             }
             (Item::Shift(g), Val::Num(x)) => match key {
@@ -724,26 +729,10 @@ impl Item {
                 }
             }
             Item::Stop => c.set_state_stop(n, None),
-            Item::On(l) => {
-                if let Some(p) = c.get_mut(l) {
-                    p.state_on_mut().remove(n);
-                }
-            }
-            Item::Air(l) => {
-                if let Some(m) = c.state_air_at_mut(l) {
-                    m.remove(n);
-                }
-            }
-            Item::Config(l) => {
-                if let Some(p) = c.get_mut(l).filter(|p| p.kind() == ElemKind::ZmxRange) {
-                    p.zmx_mut().state_config.remove(n);
-                }
-            }
-            Item::Place(l, _) => {
-                if let Some(p) = c.get_mut(l) {
-                    p.state_place_mut().remove(n);
-                }
-            }
+            Item::On(l) => c.set_state_on(l, n, None),
+            Item::Air(l) => c.set_state_air(l, n, None),
+            Item::Config(l) => c.set_state_config(l, n, None),
+            Item::Place(l, _) => c.set_state_place(l, n, None),
             Item::Shift(g) => c.set_group_state_shift(*g, n, None),
             Item::ZShift(l, g) => c.set_zgroup_state_shift(l, *g, n, None),
             Item::Path => {
@@ -836,19 +825,19 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
     for l in c.all() {
         let Some(p) = c.get(&l) else { continue };
         let on = Item::On(l.clone());
-        if p.kind().has_on() && (all || !p.state_on().is_empty() || pin(&on)) {
+        if p.kind().has_on() && (all || c.has_state_on(&l) || pin(&on)) {
             out.push(on);
         }
         let air = Item::Air(l.clone());
-        if all || c.state_air_at(&l).is_some_and(|m| !m.is_empty()) || pin(&air) {
+        if all || c.has_state_air(&l) || pin(&air) {
             out.push(air);
         }
         let cf = Item::Config(l.clone());
-        if p.kind() == ElemKind::ZmxRange && (all || !p.zmx().state_config.is_empty() || pin(&cf)) {
+        if p.kind() == ElemKind::ZmxRange && (all || c.has_state_config(&l) || pin(&cf)) {
             out.push(cf);
         }
         let placed = (0..5).any(|k| pin(&Item::Place(l.clone(), k)));
-        if p.has_state_place() && (!p.state_place().is_empty() || placed) {
+        if p.has_state_place() && (c.has_state_place_values(&l) || placed) {
             let ks: &[usize] = if p.kind() == ElemKind::Mirror {
                 &[2, 3]
             } else {

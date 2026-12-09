@@ -117,12 +117,6 @@ fn picks_copy(v: &mut Vec<McPick>, from: &str, to: &str) {
 }
 
 impl Pick {
-    /// 状態 st での ON/OFF
-    pub fn on_in(&self, st: Option<&str>) -> bool {
-        st.and_then(|n| self.state_on.get(n).copied())
-            .unwrap_or(self.on())
-    }
-
     /// 面の並びが edits・ops を付けたときから変わっていれば、上書きを外して外した数を返す。
     /// 上書きが無ければ印を消し、印が無い（前の保存）上書きは今の並びのものとみなす
     pub fn drop_stale_edits(&mut self) -> usize {
@@ -188,42 +182,6 @@ impl Pick {
         self.mc_picks.retain_mut(|m| m.map_key_surf(map, true));
         self.shift_rank_surf(map, true);
     }
-
-    /// 状態 n で変えた値があるか
-    pub fn has_state_values(&self, n: &str) -> bool {
-        self.state_on.contains_key(n)
-            || self.after.iter().any(|a| a.state.contains_key(n))
-            || self.state_place.contains_key(n)
-            || self.zmx().state_config.contains_key(n)
-            || self.state_edits.contains_key(n)
-            || self.state_stop.contains_key(n)
-            || self.state_raw.contains_key(n)
-            || self
-                .ports
-                .iter()
-                .flat_map(|b| &b.lead)
-                .any(|a| a.state.contains_key(n))
-            || self.mc_picks.iter().any(|m| m.to == n)
-    }
-
-    /// 状態 n で変えた値をやめる
-    pub fn clear_state(&mut self, n: &str) {
-        self.state_on.remove(n);
-        for a in &mut self.after {
-            a.state.remove(n);
-        }
-        self.state_place.remove(n);
-        self.state_edits.remove(n);
-        self.state_stop.remove(n);
-        self.state_raw.remove(n);
-        for a in self.ports.iter_mut().flat_map(|b| &mut b.lead) {
-            a.state.remove(n);
-        }
-        self.mc_picks.retain(|m| m.to != n);
-        if let Some(KindData::Zmx(z)) = self.data.as_deref_mut() {
-            z.state_config.remove(n);
-        }
-    }
 }
 
 impl Combo {
@@ -241,20 +199,8 @@ impl Combo {
     fn each_state_map(&mut self, f: &mut dyn FnMut(&mut dyn StateMap)) {
         for l in self.all() {
             if let Some(p) = self.get_mut(&l) {
-                f(&mut p.state_on);
-                for a in &mut p.after {
-                    f(&mut a.state);
-                }
-                f(&mut p.state_place);
                 f(&mut p.state_edits);
                 f(&mut p.state_stop);
-                f(&mut p.state_raw);
-                for a in p.ports.iter_mut().flat_map(|b| &mut b.lead) {
-                    f(&mut a.state);
-                }
-                if let Some(KindData::Zmx(z)) = p.data.as_deref_mut() {
-                    f(&mut z.state_config);
-                }
             }
         }
         for m in &mut self.mc_comments {

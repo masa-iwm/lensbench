@@ -39,6 +39,9 @@ pub(super) fn element_settings(
     let mut air = air0;
     let medium0 = combo.air_medium_at(&step.loc).to_string();
     let mut medium = medium0.clone();
+    // 状態で変わる値（ON/OFF・置き方・構成）も組合せの値。欄で変えたら最後に書き戻す
+    let es0 = ElemState::read(combo, &step.loc, st);
+    let mut es = es0.clone();
     let Some(p) = combo.get_mut(&step.loc) else {
         return;
     };
@@ -83,7 +86,7 @@ pub(super) fn element_settings(
     let mut remap = None;
     ui.add_enabled_ui(!locked, |ui| {
         ui.horizontal_wrapped(|ui| {
-            kind_fields(ui, p, st, k, weak, &coats);
+            kind_fields(ui, p, &mut es, st, k, weak, &coats);
             if p.can_reverse() {
                 let mut rev = p.reversed();
                 if ui.checkbox(&mut rev, tr("Reverse")).changed() {
@@ -99,8 +102,8 @@ pub(super) fn element_settings(
         ui.horizontal_wrapped(|ui| {
             if place_fields(p.kind()) {
                 match detail {
-                    Detail::Full => place_ui(ui, p, st, &[0, 1], &[0, 1, 2]),
-                    Detail::Compact => place_ui(ui, p, st, &[1], &[0]),
+                    Detail::Full => place_ui(ui, &mut es, &[0, 1], &[0, 1, 2]),
+                    Detail::Compact => place_ui(ui, &mut es, &[1], &[0]),
                 }
             }
             if air_gap {
@@ -125,9 +128,12 @@ pub(super) fn element_settings(
         });
     });
     // 構成への入れる・外すは「位置も」のロックでも変えられる（動かすのではないので）
-    ui.horizontal_wrapped(|ui| onoff_ui(ui, p, st, k, weak, &groups));
+    ui.horizontal_wrapped(|ui| onoff_ui(ui, p, &mut es, st, k, weak, &groups));
+    if es != es0 {
+        es.write(&es0, combo, &step.loc, st);
+    }
     if air != air0 {
-        if let Some(v) = combo.air_at_mut(&step.loc, st) {
+        if let Some(mut v) = combo.air_at_mut(&step.loc, st) {
             *v = air;
         }
     }

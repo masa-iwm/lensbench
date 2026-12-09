@@ -9,7 +9,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::combo::air::first_mut;
 use crate::combo::{Air, Combo, ElemKind, GroupDef, Pick};
 
 /// BS の口の先の並び
@@ -288,30 +287,30 @@ impl Combo {
     }
 
     /// 間隔を変える。要素の後の空気は、状態を選んでいればその状態の値（無ければ作る）
-    pub fn gap(&mut self, g: &Gap) -> Option<&mut f64> {
+    pub fn gap(&mut self, g: &Gap) -> Option<crate::combo::F64Mut<'_>> {
+        use crate::combo::F64Mut;
         let st = self.active_state().map(str::to_string);
         match g {
-            Gap::Stop => Some(&mut self.stop_gap),
-            Gap::Air(l) => self.get_mut(l).map(|p| p.air_mut(st.as_deref())),
-            Gap::Lead(l, k) => self.get_mut(l)?.ports.get_mut(*k).map(|b| {
-                // 状態の値は id のある空気だけが持てる（書き出しで状態の set に書けるのは id のある空気）
-                let a = first_mut(&mut b.lead);
-                let st = st.as_deref().filter(|_| !a.id.is_empty());
-                a.at_mut(st)
-            }),
+            Gap::Stop => Some(F64Mut::Plain(&mut self.stop_gap)),
+            Gap::Air(l) => self.air_mut_in(l, st.as_deref()),
+            // 状態の値は id のある空気だけが持てる（書き出しで状態の set に書けるのは id のある空気）
+            Gap::Lead(l, k) => self.lead_mut_in(l, *k, st.as_deref()),
         }
     }
 
     /// 間隔の今の値（状態の値。読むだけで状態の値を作らない）
     pub fn gap_val(&self, g: &Gap) -> Option<f64> {
+        let st = self.active_state();
         match g {
             Gap::Stop => Some(self.stop_gap),
-            Gap::Air(l) => self.get(l).map(|p| p.air_in(self.active_state())),
-            Gap::Lead(l, k) => self
-                .get(l)?
-                .ports
-                .get(*k)
-                .map(|b| b.lead.first().map_or(0.0, |a| a.at(self.active_state()))),
+            Gap::Air(l) => self.get(l).map(|_| self.air_at(l, st)),
+            Gap::Lead(l, k) => {
+                let base = self.lead_air(l, *k)?;
+                Some(
+                    st.and_then(|n| self.lead_state_air(l, *k, n))
+                        .unwrap_or(base),
+                )
+            }
         }
     }
 
@@ -322,19 +321,19 @@ impl Combo {
     }
 
     /// 経路に沿った k 番目の要素の後の間隔
-    pub fn gap_after(&mut self, k: usize) -> Option<&mut f64> {
+    pub fn gap_after(&mut self, k: usize) -> Option<crate::combo::F64Mut<'_>> {
         let g = self.chain().get(k)?.after.clone()?;
         self.gap(&g)
     }
 
     /// 像面までの空気（経路の最後の要素の後。最上位の往路を戻る鏡なら、戻った後の空気）
-    pub fn image_gap(&mut self) -> Option<&mut f64> {
+    pub fn image_gap(&mut self) -> Option<crate::combo::F64Mut<'_>> {
         let last = self.chain().pop()?;
         match last.after {
             Some(g) => self.gap(&g),
             None if last.loc.len() == 1 => {
                 let st = self.active_state().map(str::to_string);
-                self.get_mut(&last.loc).map(|p| p.air_mut(st.as_deref()))
+                self.air_mut_in(&last.loc, st.as_deref())
             }
             None => None,
         }
@@ -496,7 +495,7 @@ impl Combo {
         };
         if let Some(g) = before.filter(|_| split) {
             if at > 0 || g != Gap::Stop {
-                if let Some(v) = self.gap(&g) {
+                if let Some(mut v) = self.gap(&g) {
                     let half = *v / 2.0;
                     *v = half;
                     p.after[0].t = half;
@@ -633,25 +632,11 @@ impl Combo {
 }
 
 impl Pick {
-    /// 後の k 番目の空気のブロックの id（持っている id か、状態で変える空気なら「要素の id_air」、2 つ目からは
-    /// 「id_air2」…）
-    pub fn air_name(&self, id: &str, k: usize) -> Option<String> {
-        let a = self.after.get(k)?;
-        if !a.id.is_empty() {
-            Some(a.id.clone())
-        } else if a.state.is_empty() {
-            None
-        } else if k == 0 {
-            Some(format!("{id}_air"))
-        } else {
-            Some(format!("{id}_air{}", k + 1))
-        }
-    }
-
-    /// 後の空気のブロック（要素の id は id）
-    fn air_blocks(&self, id: &str) -> Vec<Value> {
-        (0..self.after.len())
-            .map(|k| air_json(&self.after[k], self.air_name(id, k)))
+    /// 後の空気のブロック（状態の値を持つ空気は id を固めてある）
+    fn air_blocks(&self) -> Vec<Value> {
+        self.after
+            .iter()
+            .map(|a| air_json(a, Some(a.id.clone())))
             .collect()
     }
 }
@@ -806,7 +791,7 @@ fn go(
             parts.push((Vec::new(), b, Vec::new()));
             continue;
         }
-        let air = p.air_blocks(&id);
+        let air = p.air_blocks();
         // 要素の名前と同じ名前は群にしない
         let g: Vec<String> = p
             .group

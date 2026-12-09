@@ -91,17 +91,18 @@ fn insert_then_remove_plane_keeps_spacing() {
 #[test]
 fn remove_plane_keeps_state_spacing() {
     let mut c = base();
+    c.set_state_names(&["s1"]);
     c.set_air_after(0, 20.0);
-    c.state_air_at_mut(&[0]).unwrap().insert("s1".into(), 10.0);
+    c.set_state_air(&[0], "s1", Some(10.0));
     c.insert_plane(1);
     c.set_air_after(1, 5.0);
-    c.state_air_at_mut(&[1]).unwrap().insert("s1".into(), 7.0);
+    c.set_state_air(&[1], "s1", Some(7.0));
     c.insert_plane(2);
     c.remove_plane(1).unwrap();
     assert_eq!(c.air_after(0), 25.0);
-    assert_eq!((*c.state_air_at(&[0]).unwrap())["s1"], 17.0);
+    assert_eq!(c.state_air(&[0], "s1"), Some(17.0));
     // 先頭の面の並びの状態ごとの間隔は、前の絞りからの間隔に持てないので断る
-    c.state_air_at_mut(&[0]).unwrap().insert("s1".into(), 3.0);
+    c.set_state_air(&[0], "s1", Some(3.0));
     assert!(c.remove_plane(0).is_err());
 }
 

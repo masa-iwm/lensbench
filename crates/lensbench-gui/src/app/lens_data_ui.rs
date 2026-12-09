@@ -276,7 +276,7 @@ impl Core {
                 continue;
             }
             let moved = p.is_some_and(|p| {
-                let pl = p.place_in(c.active_state());
+                let pl = c.place_in(&step.loc, c.active_state());
                 p.has_state_place() && pl.decenter.iter().chain(&pl.tilt).any(|v| *v != 0.0)
             });
             if cb && moved {

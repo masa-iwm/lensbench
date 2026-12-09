@@ -154,7 +154,7 @@ impl ComboDoc {
             let chain = self.combo.chain();
             if let Some(g) = chain.last().and_then(|s| s.after.clone()) {
                 if matches!(g, crate::combo_tree::Gap::Air(_)) {
-                    if let Some(v) = self.combo.gap(&g) {
+                    if let Some(mut v) = self.combo.gap(&g) {
                         *v = 5.0;
                     }
                 }

@@ -735,7 +735,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
     let a = if p.kind() == crate::combo::ElemKind::Splitter && plate.is_some_and(|f| f != "cube") {
         p.split_angle()
     } else {
-        [0, 1].map(|i| p.place_in(None).tilt[i])
+        [0, 1].map(|i| p.base_place().tilt[i])
     };
     let tilt = a[0].abs().max(a[1].abs()).min(89.0).to_radians();
     let half = match p.drawn_semi() {
@@ -1563,12 +1563,12 @@ impl Browser {
                                     } else {
                                         tr("Air after")
                                     });
-                                    let Some(air) = c.air_at_mut(&step.loc, st) else {
+                                    let Some(mut air) = c.air_at_mut(&step.loc, st) else {
                                         return;
                                     };
                                     ui.add_enabled(
                                         !fixed,
-                                        crate::widgets::Num::new(air)
+                                        crate::widgets::Num::new(&mut *air)
                                             .range(0.0..=f64::INFINITY)
                                             .suffix(" mm"),
                                     )

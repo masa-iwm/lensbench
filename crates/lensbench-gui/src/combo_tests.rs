@@ -248,7 +248,7 @@ fn on_off_back_and_states() {
     // 状態: P1 を入れ、L1 の後の空気を変える
     c.push_state("測定");
     c.state = Some("測定".into());
-    c.elem_mut(1).state_on_mut().insert("測定".into(), true);
+    c.set_state_on(&[1], "測定", Some(true));
     *c.air_at_mut(&[0], Some("測定")).unwrap() = 12.0;
     assert_eq!(c.air_after(0), 5.0);
     let v = c.project();
@@ -299,15 +299,15 @@ fn state_place_settings_and_path() {
     };
     let st = Some("S");
     // 見るだけでは状態の値を作らない
-    assert_eq!(c.elems()[0].place_in(st).decenter, [0.0; 2]);
-    assert!(!c.elems()[0].has_state_values("S"));
-    let mut pl = c.elems()[0].place_in(st);
+    assert_eq!(c.place_in(&[0], st).decenter, [0.0; 2]);
+    assert!(!c.has_state_values(&[0], "S"));
+    let mut pl = c.place_in(&[0], st);
     pl.decenter[1] = 0.3;
     pl.tilt[0] = 1.5;
-    c.elem_mut(0).set_place(st, pl);
-    let mut pl = c.elems()[1].place_in(st);
+    c.set_place(&[0], st, pl);
+    let mut pl = c.place_in(&[1], st);
     pl.tilt[1] = 2.0;
-    c.elem_mut(1).set_place(st, pl);
+    c.set_place(&[1], st, pl);
     assert_eq!(c.elems()[0].decenter(), [0.0; 2]);
     let mut s = c.snap();
     s.object_distance = Some(200.0);
@@ -333,8 +333,8 @@ fn state_place_settings_and_path() {
     assert_eq!(q.object_distance, Some(200.0));
     assert_eq!(q.path.as_deref(), Some("TR"));
     // 状態の値をやめる
-    c.elem_mut(0).clear_state("S");
-    assert!(!c.elems()[0].has_state_values("S"));
+    c.clear_state(&[0], "S");
+    assert!(!c.has_state_values(&[0], "S"));
     // 基本の値が無限遠で、状態で無限遠に戻すなど、書かない項目は既定の値で書く
     let mut c2 = c.clone();
     c2.object_distance = Some(50.0);
@@ -508,14 +508,16 @@ fn ray_color_by_config() {
 fn xz_plane_moves_x() {
     let d = LayoutData::parse(&json!({ "plane": "xz" }));
     assert!(d.xz && !LayoutData::parse(&json!({})).xz);
-    let mut p = Pick::new(ElemKind::Lens);
+    let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens)]);
     let v = View {
         xz: true,
         ..Default::default()
     };
-    v.nudge(&mut p, None, 0.5, 2.0);
+    v.nudge(&mut c, &[0], None, 0.5, 2.0);
+    let p = &c.elems()[0];
     assert_eq!((p.decenter(), p.tilt()), ([0.5, 0.0], [0.0, -2.0, 0.0]));
-    View::default().nudge(&mut p, None, 0.5, 2.0);
+    View::default().nudge(&mut c, &[0], None, 0.5, 2.0);
+    let p = &c.elems()[0];
     assert_eq!((p.decenter(), p.tilt()), ([0.5, 0.5], [2.0, -2.0, 0.0]));
 }
 /// 要素の面の範囲はブロックの id で引く（名前の無い BS が続いても、群の中でも）。OFF の要素（空の id）は None、

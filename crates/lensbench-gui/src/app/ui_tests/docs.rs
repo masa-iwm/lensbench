@@ -618,7 +618,7 @@ fn focus_moves_the_image_to_the_paraxial_focus() {
         settle(&mut h);
         h.state_mut().c.msgs.push(Msg::FocusImage);
         settle(&mut h);
-        h.state_mut().c.d.doc.combo.image_gap().copied().unwrap()
+        h.state_mut().c.d.doc.combo.image_gap().map(|v| *v).unwrap()
     };
     let t = focus(c0());
     assert!((t - 3.6210503856779552).abs() < 1e-6, "{t}");

@@ -10,10 +10,7 @@ fn rows_follow_state_values() {
     c.push_elem(Pick::new(ElemKind::Plate));
     c.set_state_names(&["Config 1", "Config 2"]);
     assert!(items(&c, false, &[]).is_empty());
-    c.elem_mut(0)
-        .zmx_mut()
-        .state_config
-        .insert("Config 2".into(), 2);
+    c.set_state_config(&[0], "Config 2", Some(2));
     let rows = items(&c, false, &[]);
     assert_eq!(rows, vec![Item::Config(vec![0])]);
     let none = |_: &Face| None;
@@ -24,9 +21,9 @@ fn rows_follow_state_values() {
     };
     rows[0].set(&mut c, Some("Config 1"), Val::Int(1), &cx);
     assert!(rows[0].own(&c, "Config 1"));
-    assert_eq!(c.elems()[0].config_in(Some("Config 2")), 2);
+    assert_eq!(c.config_in(&[0], Some("Config 2")), 2);
     rows[0].clear(&mut c, "Config 2");
-    assert_eq!(c.elems()[0].config_in(Some("Config 2")), 1);
+    assert_eq!(c.config_in(&[0], Some("Config 2")), 1);
     // 全部: 要素の ON/OFF・後の空気・構成
     let all = items(&c, true, &[]);
     assert!(all.contains(&Item::On(vec![1])) && all.contains(&Item::Air(vec![1])));
@@ -272,22 +269,23 @@ fn config_pickups() {
         let (loc, key) = picks::key_of(it);
         assert_eq!(picks::item_of(loc.as_ref(), &key).as_ref(), Some(it));
     }
-    // 保存の形: 状態のピックアップに書けるもの（系の値・面の欄）は状態の picks に、書けないもの（id の無い空気）は gui.view に
+    // 保存の形: 状態のピックアップは状態の picks に（状態の値を持つ空気は id を固めてあるので、空気の行も書ける）
     let mut v = c.project();
-    let j = picks::to_json(&c, &mut v).unwrap();
+    let j = picks::to_json(&c, &mut v);
+    assert!(j.is_none(), "{j:?}");
     let id = c.ids_all()[0].1.clone();
+    let air_id = format!("{id}_air");
     let sts = v["states"].as_array().unwrap();
     let picks_of = |n: &str| sts.iter().find(|s| s["name"] == n).unwrap()["picks"].clone();
     assert_eq!(
         picks_of("B"),
-        json!([{"to": {"system": "wavelengths/0/um"}, "from": "A"}])
+        json!([{"to": {"system": "wavelengths/0/um"}, "from": "A"},
+            {"to": {"block": air_id, "item": "t"}, "from": "A", "scale": 2.0, "offset": 1.0}])
     );
     assert_eq!(
         picks_of("A"),
         json!([{"to": {"block": id, "surface": 0, "field": "t"}, "offset": 0.5}])
     );
-    assert_eq!(j.as_object().unwrap().len(), 1, "{j}");
-    assert_eq!(j[&id].as_array().unwrap().len(), 1, "{j}");
     let mut d = c.clone();
     d.mc_picks.clear();
     d.elem_mut(0).mc_picks_mut().clear();
@@ -299,7 +297,7 @@ fn config_pickups() {
             );
         }
     }
-    picks::from_json(&mut d, Some(&j));
+    picks::from_json(&mut d, None);
     let sorted = |c: &Combo| {
         let mut a: Vec<String> = c
             .mc_picks
@@ -330,7 +328,7 @@ fn insert_and_move_configs() {
         c0
     };
     c.push_elem(Pick::new(ElemKind::Plate));
-    c.state_air_at_mut(&[0]).unwrap().insert("A".into(), 9.0);
+    c.set_state_air(&[0], "A", Some(9.0));
     let air = Item::Air(vec![0]);
     let n = picks::add_state_with_picks(&mut c, "A", std::slice::from_ref(&air)).unwrap();
     assert_eq!(c.state_list(), ["A", n.as_str(), "B"]);
@@ -522,7 +520,7 @@ fn sheet_keys_reach_state_values() {
         c0
     };
     c.push_elem(Pick::new(ElemKind::Plate));
-    c.state_air_at_mut(&[0]).unwrap().insert("A".into(), 7.0);
+    c.set_state_air(&[0], "A", Some(7.0));
     let mut view = View::default();
     let none = |_: &Face| None;
     let ctx = egui::Context::default();
@@ -620,11 +618,21 @@ fn pickups_from_another_row() {
     assert!(picks::apply(&mut c, &cx));
     assert_eq!(c.elems()[0].state_edit("A", 0, "t"), Some(&json!(2.0)));
     assert_eq!(c.air_at(&[0], Some("B")), um * 10.0);
-    // 保存して戻しても同じ（id の無い空気の行のピックアップは gui.view に残る）
-    let j = picks::to_json(&c, &mut c.project()).unwrap();
+    // 保存して戻しても同じ（状態の値を持つ空気は id があるので、状態の picks に書いて読む）
+    let mut v = c.project();
+    let j = picks::to_json(&c, &mut v);
     let mut d = c.clone();
+    d.mc_picks.clear();
     d.elem_mut(0).mc_picks_mut().clear();
-    picks::from_json(&mut d, Some(&j));
+    for s in v["states"].as_array().unwrap() {
+        if let Some(a) = s.get("picks") {
+            d.set_state_picks(
+                s["name"].as_str().unwrap(),
+                serde_json::from_value(a.clone()).unwrap(),
+            );
+        }
+    }
+    picks::from_json(&mut d, j.as_ref());
     assert_eq!(d, c);
     // 面の番号の付け替え: 先も元も付いていき、元の面が無くなればピックアップを外す
     let k1 = face(1, "k");

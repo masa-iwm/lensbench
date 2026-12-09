@@ -52,10 +52,10 @@ fn same_rows(c: &Combo, name: &str, bad: &mut Vec<String>) {
                 );
                 return;
             }
-            if x.on() != pk.on_in(st) {
+            if x.on() != c.on_in(&s.loc, st) {
                 bad.push(
                     format!("{name} {st:?} {k}: on")
-                        + &format!(": {:?} != {:?}", x.on(), pk.on_in(st)),
+                        + &format!(": {:?} != {:?}", x.on(), c.on_in(&s.loc, st)),
                 );
                 return;
             }

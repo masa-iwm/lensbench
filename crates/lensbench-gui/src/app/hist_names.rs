@@ -230,6 +230,18 @@ fn what(c: &Combo, path: &[Seg]) -> String {
             };
             return format!("{item} [{st}]");
         }
+        (Some("states"), Some(i)) if key(2) == Some("set") => {
+            let st = c.state_list().get(i).cloned().unwrap_or_default();
+            let id = key(3).unwrap_or_default();
+            let item = match key(4) {
+                Some("on") => "ON".to_string(),
+                Some("t") => tr("air").into(),
+                Some("shift") => tr("shift").into(),
+                Some(k) => k.to_string(),
+                None => String::new(),
+            };
+            return format!("{id} {item} [{st}]").replace("  ", " ");
+        }
         (Some("groups"), Some(g)) if key(2) == Some("shift") => {
             let name = c.groups.get(g).map(|g| g.name.as_str()).unwrap_or_default();
             return format!("{name} {}", tr("shift"));
@@ -268,7 +280,6 @@ fn pick_field(rest: &[Seg]) -> String {
     };
     match key(0) {
         Some("air") => tr("air").into(),
-        Some("state_air") => format!("{}{}", tr("air"), state(1)),
         Some("semi") => field_label("semi", None),
         Some("decenter") => idx(1)
             .and_then(|i| PLACE.get(i))
@@ -280,9 +291,7 @@ fn pick_field(rest: &[Seg]) -> String {
             .copied()
             .unwrap_or("tilt")
             .into(),
-        Some("state_place") => format!("{}{}", join(&rest[2.min(rest.len())..]), state(1)),
         Some("on") => "ON".into(),
-        Some("state_on") => format!("ON{}", state(1)),
         Some("coat") => field_label("coating", None),
         Some("surfs") => match (idx(1), key(2)) {
             (Some(i), Some(f)) => trf("surface {} {}", &[&(i + 1), &surf_field(f)]),

@@ -23,11 +23,12 @@ impl Combo {
     /// 経路の k 番目の 1 面の面の並びを外す。間隔（面の厚さと後の空気）は前の要素の後の空気（先頭なら前の絞りから
     /// の間隔）に足すので、後の要素の位置は変わらない
     pub fn remove_plane(&mut self, k: usize) -> Result<(), String> {
+        let ploc = self.chain().get(k).ok_or_else(outside)?.loc.clone();
         let p = self.el(k).ok_or_else(outside)?;
         if p.locked {
             return Err(tr("A locked element cannot be changed").into());
         }
-        let gap = p.surf_rows().iter().map(|r| r.t).sum::<f64>() + p.air_sum(None);
+        let gap = p.surf_rows().iter().map(|r| r.t).sum::<f64>() + self.air_sum_in(&ploc, None);
         let id = self.ids().get(k).cloned().unwrap_or_default();
         let referred = self
             .all()
@@ -43,7 +44,7 @@ impl Combo {
         }
         // OFF にできる面の並びは、外すと状態ごとの並びが変わるので外さない
         if !p.on()
-            || !p.state_on.is_empty()
+            || self.has_state_on(&ploc)
             || !p.state_edits.is_empty()
             || !p.state_stop.is_empty()
         {
@@ -60,22 +61,32 @@ impl Combo {
         match before {
             // 前の要素の後の空気: 状態ごとの後の空気にも、その状態での面の並びの間隔を足す
             Some(Some(Gap::Air(l))) => {
-                let q = self.get_mut(&l).ok_or_else(outside)?;
-                let qa = first_mut(&mut q.after);
-                let names: std::collections::BTreeSet<String> = qa
-                    .state
-                    .keys()
-                    .chain(plane.after.iter().flat_map(|a| a.state.keys()))
-                    .cloned()
+                let names: Vec<String> = self
+                    .state_names()
+                    .map(str::to_string)
+                    .filter(|n| {
+                        self.state_air(&l, n).is_some()
+                            || (0..plane.after.len()).any(|j| self.state_air_k(&ploc, j, n).is_some())
+                    })
                     .collect();
-                for n in names {
-                    let v = qa.at(Some(&n)) + rows_t + plane.air_sum(Some(&n));
-                    qa.state.insert(n, v);
+                let vals: Vec<(String, f64)> = names
+                    .into_iter()
+                    .map(|n| {
+                        let v = self.air_at(&l, Some(&n)) + rows_t + self.air_sum_in(&ploc, Some(&n));
+                        (n, v)
+                    })
+                    .collect();
+                for (n, v) in vals {
+                    self.set_state_air(&l, &n, Some(v));
                 }
-                qa.t += gap;
+                let q = self.get_mut(&l).ok_or_else(outside)?;
+                first_mut(&mut q.after).t += gap;
             }
             // 状態ごとの値を持てない間隔（前の絞りから・BS の口の最初・最初の空気）
-            _ if plane.after.iter().any(|a| !a.state.is_empty()) => {
+            _ if self.state_names().any(|n| {
+                (0..plane.after.len()).any(|j| self.state_air_k(&ploc, j, n).is_some())
+            }) =>
+            {
                 return Err(tr(
                     "This surface list has spacings for states, and the spacing before it cannot hold them, so it cannot be removed",
                 )
@@ -104,7 +115,7 @@ impl Combo {
         // 行の厚さ = 次の面までの間隔（最後の面は要素の後の空気まで含める）
         let mut rows = p.surf_rows();
         let n = rows.len();
-        rows[n - 1].t += p.air_in(None);
+        rows[n - 1].t += p.after.first().map_or(0.0, |a| a.t);
         let i = nth_face(&rows, rel).ok_or_else(outside)?;
         let std = |r: &SurfRow| r.kind == SurfKind::Standard;
         if !std(&rows[i]) || rows.get(i + 1).is_some_and(|r| !std(r)) {
@@ -144,7 +155,7 @@ impl Combo {
             return Err(outside());
         }
         // 玉の最後の面の厚さは使わないので、要素の後の空気にする
-        rows[n - 1].t = p.air_in(None);
+        rows[n - 1].t = p.after.first().map_or(0.0, |a| a.t);
         rows[rel].glass.clear();
         let kind = |r: &[SurfRow]| {
             if r.len() >= 2 && r[..r.len() - 1].iter().any(|x| !x.glass.is_empty()) {
@@ -166,13 +177,14 @@ impl Combo {
     fn reshape(&mut self, k: usize, rows: Vec<SurfRow>, parts: Vec<Part>) -> Result<(), String> {
         let ids = self.ids();
         let id = ids.get(k).cloned().unwrap_or_default();
+        let ploc = self.chain().get(k).ok_or_else(outside)?.loc.clone();
         let p = self.el(k).ok_or_else(outside)?.clone();
         let moved = p.decenter() != [0.0; 2]
             || p.tilt() != [0.0; 3]
-            || !p.state_on.is_empty()
-            || p.after.iter().any(|a| !a.state.is_empty())
+            || self.has_state_on(&ploc)
+            || self.has_state_air(&ploc)
             || p.after.len() > 1
-            || !p.state_place.is_empty()
+            || self.has_state_place_values(&ploc)
             || !p.state_edits.is_empty()
             || !p.state_stop.is_empty()
             || !p.group.is_empty()

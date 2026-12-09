@@ -1205,7 +1205,7 @@ fn interact(
                         1.0
                     };
             ui.data_mut(|d| d.insert_temp(dd, (g, v0, dx)));
-            if let Some(x) = super::gap_mut(c, &view.solved, g) {
+            if let Some(mut x) = super::gap_mut(c, &view.solved, g) {
                 *x = crate::widgets::num::drag_value(v0, dx, false).max(0.0);
             }
         }
@@ -1237,11 +1237,12 @@ fn interact(
             if ui.input(|i| i.modifiers.shift) {
                 // Shift: 縦は偏心
                 let st = c.active_state().map(str::to_string);
-                if let Some(p) = c
-                    .el_mut(k)
-                    .filter(|p| !matches!(p.kind(), ElemKind::Mirror | ElemKind::Stop))
-                {
-                    view.nudge(p, st.as_deref(), dy, 0.0);
+                let l = c.chain().get(k).map(|s| s.loc.clone());
+                if let Some(l) = l.filter(|l| {
+                    c.get(l)
+                        .is_some_and(|p| !matches!(p.kind(), ElemKind::Mirror | ElemKind::Stop))
+                }) {
+                    view.nudge(&mut c, &l, st.as_deref(), dy, 0.0);
                 }
             } else if !view.before_solved(k) {
                 c.shift(k, dz);
@@ -1319,7 +1320,7 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: &mut Combo, view: &mut Vi
     if let Some((g, v)) = done {
         view.edit = None;
         if let Some(v) = v.filter(|v| v.is_finite() && *v >= 0.0) {
-            if let Some(x) = gap_mut(combo, &view.solved, g) {
+            if let Some(mut x) = gap_mut(combo, &view.solved, g) {
                 *x = v;
             }
         }

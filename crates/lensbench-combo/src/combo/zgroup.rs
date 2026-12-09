@@ -2,7 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
 
 /// .zmx の取り込みだけが持つ欄（[`Pick::zmx`]）。ファイル・面の範囲・構成の番号はブロックに持つ
 /// （[`Pick::source_file`]・[`Pick::range`]・[`Pick::zmx_config`]）
@@ -11,15 +10,11 @@ use std::collections::BTreeMap;
 pub struct ZmxSrc {
     /// 取り込み: 玉モードの群（面 from〜to、名前・役割）
     pub zgroups: Vec<ZGroup>,
-    /// 取り込み: 状態ごとのマルチコンフィグの番号（状態の名前 → 番号。無ければ config）
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub state_config: BTreeMap<String, usize>,
 }
 
 impl ZmxSrc {
     pub const DEFAULT: ZmxSrc = ZmxSrc {
         zgroups: Vec::new(),
-        state_config: BTreeMap::new(),
     };
 }
 

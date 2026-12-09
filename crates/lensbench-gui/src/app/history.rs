@@ -345,6 +345,8 @@ impl Core {
     /// 操作の中（[`App::update`] の段を積む前）と画面ごと（[`ComboHist::track`] の前）に呼ぶ。操作の段を積んだ後に
     /// 印だけが変わると、1 回の操作で段が 2 つ積まれ、1 段戻しても印を付け直して戻らなかった
     pub(super) fn tidy_combo(&mut self) -> usize {
+        // 消した要素・空気の状態の値は、後から足した要素に付かないよう外す（伝えない: 書き出しにも出ない値）
+        self.d.doc.combo.drop_stale_state_ids();
         let dropped = self.d.doc.combo.drop_stale_edits();
         if dropped > 0 {
             self.info(trf(

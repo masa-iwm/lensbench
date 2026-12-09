@@ -1160,7 +1160,7 @@ impl Core {
     fn focus_from(&mut self, v: &Value) {
         match combo::paraxial_focus(v) {
             Some(t) => {
-                if let Some(g) = self.d.doc.combo.image_gap() {
+                if let Some(mut g) = self.d.doc.combo.image_gap() {
                     *g = t;
                 }
                 self.info(trf(

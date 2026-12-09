@@ -16,7 +16,9 @@ pub(crate) use lensbench_combo::combo::*;
 pub(crate) mod beams;
 mod bs_fields;
 mod custom_lens;
+mod elem_state;
 mod element;
+pub(crate) use elem_state::ElemState;
 mod figure;
 pub(crate) mod join;
 pub(crate) mod mech;
@@ -296,10 +298,13 @@ impl View {
     /// 図の縦の向きの偏心 d mm と傾き（縦へ光軸を向ける向き）a° を足す。xz 面では y 軸まわりの傾き
     /// （yz 面の x 軸まわりと、画面で同じ向きに回るよう符号を変える）
     /// 状態 st を選んでいれば、その状態の値を変える
-    fn nudge(&self, p: &mut Pick, st: Option<&str>, d: f64, a: f64) {
+    fn nudge(&self, c: &mut Combo, l: &[usize], st: Option<&str>, d: f64, a: f64) {
         if self.fixed || (d == 0.0 && a == 0.0) {
             return;
         }
+        let Some(p) = c.get_mut(l) else {
+            return;
+        };
         // 開口・遮蔽の偏心は面の開口の値（状態ごとには変えない。傾きは無い）
         if p.kind() == ElemKind::Aperture {
             let mut dec = p.ap_dec();
@@ -307,7 +312,7 @@ impl View {
             p.set_ap(p.ap(), p.ap_semi(), dec);
             return;
         }
-        let mut pl = p.place_in(st);
+        let mut pl = c.place_in(l, st);
         if a != 0.0 {
             if self.xz {
                 pl.tilt[1] -= a;
@@ -318,7 +323,7 @@ impl View {
         if d != 0.0 {
             pl.decenter[self.vert()] += d;
         }
-        p.set_place(st, pl);
+        c.set_place(l, st, pl);
     }
 
     /// 画面の向き d（矢印キー・ドラッグ）を、要素 k の光軸に沿う量と、それに垂直な量（画面で光軸の左手、
@@ -811,7 +816,7 @@ fn keys(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
             // PageUp/PageDown は選んだ寸法を矢印の 10 倍で増減する（表と同じ）
             Key::PageUp | Key::PageDown if view.dim.is_some() => {
                 let d = crate::widgets::num::PAGE * if key == Key::PageUp { step } else { -step };
-                if let Some(v) = view.dim.and_then(|g| gap_mut(combo, &view.solved, g)) {
+                if let Some(mut v) = view.dim.and_then(|g| gap_mut(combo, &view.solved, g)) {
                     *v = (*v + d).max(0.0);
                 }
             }
@@ -831,7 +836,7 @@ fn keys(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
                     } else {
                         -step
                     };
-                    if let Some(v) = gap_mut(combo, &view.solved, g) {
+                    if let Some(mut v) = gap_mut(combo, &view.solved, g) {
                         *v = (*v + d).max(0.0);
                     }
                 } else if let Some(k) = view
@@ -848,11 +853,16 @@ fn keys(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
                     } else {
                         let d = fine * n.signum() as f64;
                         let st = combo.active_state().map(str::to_string);
-                        let Some(p) = combo.el_mut(k) else { continue };
+                        let Some(l) = combo.chain().get(k).map(|s| s.loc.clone()) else {
+                            continue;
+                        };
+                        let Some(kind) = combo.get(&l).map(Pick::kind) else {
+                            continue;
+                        };
                         if m.shift {
-                            view.nudge(p, st.as_deref(), 0.0, d * 10.0);
-                        } else if p.kind() != ElemKind::Mirror && p.kind() != ElemKind::Stop {
-                            view.nudge(p, st.as_deref(), d, 0.0);
+                            view.nudge(combo, &l, st.as_deref(), 0.0, d * 10.0);
+                        } else if kind != ElemKind::Mirror && kind != ElemKind::Stop {
+                            view.nudge(combo, &l, st.as_deref(), d, 0.0);
                         }
                     }
                 }
@@ -912,11 +922,11 @@ fn gap_get(combo: &Combo, g: usize) -> Option<f64> {
 
 /// 寸法 g（経路に沿った要素 g の後の空気、[`STOP_GAP`] は絞りから最初の要素）。ソルブで決まる寸法（solved）は
 /// 変えない（組合せの値を変えても系ではソルブが値を決め直すので、変えたように見えて図が変わらない）
-fn gap_mut<'a>(combo: &'a mut Combo, solved: &[SolvedGap], g: usize) -> Option<&'a mut f64> {
+fn gap_mut<'a>(combo: &'a mut Combo, solved: &[SolvedGap], g: usize) -> Option<F64Mut<'a>> {
     if SolvedGap::find(solved, g).is_some() {
         None
     } else if g == STOP_GAP {
-        Some(&mut combo.stop_gap)
+        Some(F64Mut::Plain(&mut combo.stop_gap))
     } else if combo.el(g).is_some_and(|p| p.fixed()) {
         // 位置もロックした要素の後の間隔は変えない
         None
@@ -1126,13 +1136,13 @@ fn states_ui(ui: &mut Ui, combo: &mut Combo, views: &ViewCache, view: &mut View,
 pub(crate) fn onoff_ui(
     ui: &mut Ui,
     p: &mut Pick,
+    es: &mut ElemState,
     st: Option<&str>,
     k: usize,
     weak: Color32,
     groups: &[String],
 ) {
     if p.kind().has_on() {
-        let mut on = p.on_in(st);
         let hint = match st {
             Some(n) => trf(
                 "ON/OFF in state {} (an OFF element is left out of the system)",
@@ -1142,14 +1152,7 @@ pub(crate) fn onoff_ui(
                 tr("An OFF element is left out of the system (insert/remove optics)").to_string()
             }
         };
-        if ui.checkbox(&mut on, "ON").on_hover_text(hint).changed() {
-            match st {
-                Some(n) => {
-                    p.state_on_mut().insert(n.to_string(), on);
-                }
-                None => p.set_on(on),
-            }
-        }
+        ui.checkbox(&mut es.on, "ON").on_hover_text(hint);
         if p.kind().has_off_mode() {
             egui::ComboBox::from_id_salt(("off_mode", k))
                 .selected_text(if p.off_air() {
@@ -1183,8 +1186,7 @@ pub(crate) fn onoff_ui(
         zgroups_ui(ui, p, weak);
     }
     if let Some(n) = st {
-        let own = p.has_state_values(n);
-        if own {
+        if es.own {
             ui.label(
                 RichText::new(trf("Values of state {}", &[&n]))
                     .small()
@@ -1197,16 +1199,15 @@ pub(crate) fn onoff_ui(
                 ))
                 .clicked()
             {
-                p.clear_state(n);
+                es.clear = true;
             }
         }
     }
 }
 
 /// 偏心（番号 dec）・傾き（番号 tilt）の欄。状態 st を選んでいれば、変えたときだけその状態の値にする
-fn place_ui(ui: &mut Ui, p: &mut Pick, st: Option<&str>, dec: &[usize], tilt: &[usize]) {
-    let was = p.place_in(st);
-    let mut pl = was;
+fn place_ui(ui: &mut Ui, es: &mut ElemState, dec: &[usize], tilt: &[usize]) {
+    let pl = &mut es.place;
     const DEC: [&str; 2] = [n_("Decenter x"), n_("Decenter y")];
     const TILT: [&str; 3] = [n_("Tilt x"), n_("Tilt y"), n_("Tilt z")];
     for &i in dec {
@@ -1214,9 +1215,6 @@ fn place_ui(ui: &mut Ui, p: &mut Pick, st: Option<&str>, dec: &[usize], tilt: &[
     }
     for &i in tilt {
         num(ui, tr(TILT[i]), &mut pl.tilt[i], "°");
-    }
-    if pl != was {
-        p.set_place(st, pl);
     }
 }
 
@@ -1242,6 +1240,7 @@ fn num_in(ui: &mut Ui, label: &str, v: &mut f64, unit: &str, min: f64) {
 fn kind_fields(
     ui: &mut Ui,
     p: &mut Pick,
+    es: &mut ElemState,
     st: Option<&str>,
     k: usize,
     weak: Color32,
@@ -1308,23 +1307,12 @@ fn kind_fields(
                 p.set_range(r);
             }
             ui.label(RichText::new(tr("Config")).color(weak));
-            let mut cfg = p.config_in(st);
             let hint = match st {
                 Some(n) => trf("Multi-configuration number of the .zmx in state {}", &[&n]),
                 None => tr("Multi-configuration number of the .zmx").to_string(),
             };
-            if ui
-                .add(crate::widgets::Num::new(&mut cfg).range(1..=999))
-                .on_hover_text(hint)
-                .changed()
-            {
-                match st {
-                    Some(n) => {
-                        p.zmx_mut().state_config.insert(n.to_string(), cfg);
-                    }
-                    None => p.set_zmx_config(cfg),
-                }
-            }
+            ui.add(crate::widgets::Num::new(&mut es.config).range(1..=999))
+                .on_hover_text(hint);
         }
         ElemKind::Plate => {
             let was = p.custom();
@@ -1345,7 +1333,7 @@ fn kind_fields(
             } else if p.mirror_source().is_none() {
                 num(ui, "R", &mut m.radius, " mm");
             }
-            place_ui(ui, p, st, &[], &[0, 1]);
+            place_ui(ui, es, &[], &[0, 1]);
             if !row {
                 raw::semi_field(ui, tr("Semi-diameter"), p);
                 let mut coat = p.mirror_coat().to_string();
@@ -1541,7 +1529,7 @@ fn editor(ui: &mut Ui, combo: &mut Combo, views: &ViewCache, view: &mut View) ->
             ui.add(egui::Slider::new(v, 0.0..=top).show_value(false));
         });
         if x != v0 {
-            if let Some(v) = gap_mut(combo, &view.solved, g) {
+            if let Some(mut v) = gap_mut(combo, &view.solved, g) {
                 *v = x;
             }
         }

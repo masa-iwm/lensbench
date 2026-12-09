@@ -500,7 +500,6 @@ fn air_of(b: &Value) -> Air {
         t: f(&b["t"], 0.0),
         id: s(&b["id"]),
         medium: lensbench_project::medium_text(&b["medium"]),
-        state: Default::default(),
     }
 }
 
@@ -1051,40 +1050,29 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                 }
                 continue;
             }
-            if let Some(a) = find_air(&mut c.picks, id) {
+            if find_air(&mut c.picks, id).is_some() {
                 for (k, x) in set {
                     match k.as_str() {
-                        "t" => {
-                            a.state.insert(n.clone(), f(x, 0.0));
-                        }
+                        "t" => c.set_state_item(&n, id, "t", Some(json!(f(x, 0.0)))),
                         _ => return Err(format!("state {n} {id} {k}")),
                     }
                 }
                 continue;
             }
             let q = find(&mut c.picks, id).ok_or_else(|| format!("state {n}: no {id}"))?;
+            let q0 = q.clone();
+            let mut items: Vec<(String, Value)> = Vec::new();
             for (k, x) in set {
                 match k.as_str() {
-                    "on" => {
-                        q.state_on.insert(n.clone(), x == true);
-                    }
-                    // 取り込みの出どころ: 構成の番号だけが違えば状態の構成の欄に、ほか（範囲・取り込むプロジェクトの
-                    // 状態など）も違えば出どころをまるごとそのまま持つ
-                    "source" if q.kind == ElemKind::ZmxRange => {
-                        let mut f: lensbench_project::ImportFile =
+                    "on" => items.push((k.clone(), json!(x == true))),
+                    // 取り込みの出どころ: 構成の番号だけが違っても、ほか（範囲・取り込むプロジェクトの状態など）も
+                    // 違っても、出どころをまるごと持つ（構成の番号は Combo::state_config が読む）
+                    "source" if q0.kind == ElemKind::ZmxRange => {
+                        let _: lensbench_project::ImportFile =
                             serde_json::from_value(x["file"].clone())
                                 .map_err(|e| format!("state {n} {id} source: {e}"))?;
-                        let k = f.config;
-                        let base = q.block.import_file().ok_or("state source")?;
-                        f.config = base.config;
-                        if &f == base {
-                            q.zmx_mut().state_config.insert(n.clone(), k);
-                        } else {
-                            q.state_raw
-                                .entry(n.clone())
-                                .or_default()
-                                .insert("source".into(), x.clone());
-                        }
+                        q0.block.import_file().ok_or("state source")?;
+                        items.push((k.clone(), x.clone()));
                     }
                     // 状態の絞りの面（null は基本の絞りをやめる。移す先の要素が持つ）
                     "stop" => {
@@ -1113,41 +1101,39 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                     }
                     // 鏡の傾きの欄は、折り曲げる鏡は fold、往路を戻る鏡は置き方の tilt（ほかの置き方はブロックの値のまま）
                     "fold" | "tilt"
-                        if q.kind == ElemKind::Mirror && (k == "fold") != q.mirror().back =>
+                        if q0.kind == ElemKind::Mirror && (k == "fold") != q0.mirror().back =>
                     {
                         let t: [f64; 3] = arr(x);
-                        q.state_place.insert(
-                            n.clone(),
-                            crate::combo::StatePlace {
-                                decenter: [0.0; 2],
-                                tilt: [t[0], t[1], 0.0],
-                            },
-                        );
-                    }
-                    "decenter" | "tilt" if q.kind != ElemKind::Mirror => {
-                        let (dc, tl) = (q.decenter(), q.tilt());
-                        let e =
-                            q.state_place
-                                .entry(n.clone())
-                                .or_insert(crate::combo::StatePlace {
-                                    decenter: dc,
-                                    tilt: tl,
-                                });
-                        if k == "decenter" {
-                            e.decenter = arr(x);
+                        items.push(if k == "fold" {
+                            (k.clone(), json!([t[0], t[1]]))
                         } else {
-                            e.tilt = arr(x);
+                            (k.clone(), json!([t[0], t[1], 0.0]))
+                        });
+                    }
+                    // 偏心・傾きは組で持つ（片方だけなら、もう片方は基本の値）
+                    "decenter" | "tilt" if q0.kind != ElemKind::Mirror => {
+                        if !items.iter().any(|x| x.0 == "decenter") {
+                            items.push(("decenter".into(), json!(q0.decenter())));
+                            items.push(("tilt".into(), json!(q0.tilt())));
+                        }
+                        let v = if k == "decenter" {
+                            json!(arr::<2>(x))
+                        } else {
+                            json!(arr::<3>(x))
+                        };
+                        if let Some(e) = items.iter_mut().find(|e| e.0 == *k) {
+                            e.1 = v;
                         }
                     }
                     // ブロックをそのまま持つ要素は、ほかの状態の値もそのまま持つ
-                    _ if crate::combo::raw::holds_block(q.kind) => {
-                        q.state_raw
-                            .entry(n.clone())
-                            .or_default()
-                            .insert(k.clone(), x.clone());
+                    _ if crate::combo::raw::holds_block(q0.kind) => {
+                        items.push((k.clone(), x.clone()));
                     }
                     _ => return Err(format!("state {n} {id} {k}")),
                 }
+            }
+            for (k, v) in items {
+                c.set_state_item(&n, id, &k, Some(v));
             }
         }
     }

@@ -619,7 +619,7 @@ impl App {
         if let Err(e) = c.glass_into_surfaces(0, 0, "N-BK7") {
             self.c.fail(e);
         }
-        if let Some(v) = c.gap_after(0) {
+        if let Some(mut v) = c.gap_after(0) {
             *v = 40.0;
         }
         c.insert_plane(1);

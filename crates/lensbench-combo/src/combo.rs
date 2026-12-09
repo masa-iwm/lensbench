@@ -35,6 +35,8 @@ mod mirror;
 #[doc(hidden)]
 pub mod raw;
 #[doc(hidden)]
+pub mod state_elem;
+pub use state_elem::F64Mut;
 pub mod state_set;
 pub mod state_sys;
 pub mod states;
@@ -353,20 +355,12 @@ pub struct Pick {
     /// 種類だけが持つ欄（自作の玉・平板、鏡、BS、開口、.zmx。[`KindData`]、読み書きは [`Pick::custom`] など）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) data: Option<Box<KindData>>,
-    /// 状態ごとの ON/OFF（状態の名前 → 値。無ければ on）
-    pub(crate) state_on: BTreeMap<String, bool>,
-    /// 状態ごとの偏心・傾き（無ければ decenter・tilt。置き方を持つ要素と鏡）
-    pub(crate) state_place: BTreeMap<String, StatePlace>,
     /// 状態ごとの面の値の上書き（状態の名前 → 上書き。同じ面・同じ値の基本の上書き edits より優先。多重構成の表の面の行）
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) state_edits: BTreeMap<String, Vec<SurfEdit>>,
     /// 状態ごとの絞りの面（状態の名前 → この要素の面の番号。どの状態も絞りは 1 つの要素だけ。多重構成の STPS）
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) state_stop: BTreeMap<String, usize>,
-    /// ブロックをそのまま持つ要素の、状態ごとのブロックの項目（状態の名前 → 項目 → 値。欄の無い状態の値をそのまま
-    /// 状態の set に書く）
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) state_raw: BTreeMap<String, serde_json::Map<String, Value>>,
     /// 多重構成のピックアップ（この要素の行。[`McPick`]）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) mc_picks: Vec<McPick>,
@@ -409,11 +403,8 @@ impl Default for Pick {
             edits: Vec::new(),
             data: None,
             ports: Vec::new(),
-            state_on: BTreeMap::new(),
-            state_place: BTreeMap::new(),
             state_edits: BTreeMap::new(),
             state_stop: BTreeMap::new(),
-            state_raw: BTreeMap::new(),
             mc_picks: Vec::new(),
             mc_rank: BTreeMap::new(),
             group: Vec::new(),
@@ -615,58 +606,9 @@ impl Pick {
             }
         }
     }
-
-    /// 状態ごとに偏心・傾きを変えられる要素か（置き方を持つ要素と鏡）
-    pub fn has_state_place(&self) -> bool {
-        place_fields(self.kind) || self.kind == ElemKind::Mirror
-    }
-
-    /// 状態 st での偏心・傾き
-    pub fn place_in(&self, st: Option<&str>) -> StatePlace {
-        st.and_then(|n| self.state_place.get(n).copied())
-            .filter(|_| self.has_state_place())
-            .unwrap_or_else(|| self.base_place())
-    }
-
-    /// 状態によらない偏心・傾き（鏡はブロックの傾き）
-    fn base_place(&self) -> StatePlace {
-        if self.kind == ElemKind::Mirror {
-            let [x, y] = self.mirror_tilt();
-            return StatePlace {
-                decenter: [0.0; 2],
-                tilt: [x, y, 0.0],
-            };
-        }
-        StatePlace {
-            decenter: self.decenter(),
-            tilt: self.tilt(),
-        }
-    }
-
-    /// 状態 st での偏心・傾きを pl に（状態なら状態の値。鏡はブロックの傾き）
-    pub fn set_place(&mut self, st: Option<&str>, pl: StatePlace) {
-        match st {
-            Some(n) if self.has_state_place() => {
-                self.state_place.insert(n.to_string(), pl);
-            }
-            _ if self.kind == ElemKind::Mirror => {
-                self.set_mirror_tilt([pl.tilt[0], pl.tilt[1]]);
-            }
-            _ => {
-                self.set_decenter(pl.decenter);
-                self.set_tilt(pl.tilt);
-            }
-        }
-    }
-
-    /// .zmx の取り込みの、状態 st でのマルチコンフィグの番号
-    pub fn config_in(&self, st: Option<&str>) -> usize {
-        st.and_then(|n| self.zmx().state_config.get(n).copied())
-            .unwrap_or(self.zmx_config())
-    }
 }
 
-/// 状態ごとの偏心 [mm]・傾き [deg]（[`Pick::state_place`]）
+/// 状態ごとの偏心 [mm]・傾き [deg]（[`Combo::state_place`]）
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct StatePlace {
@@ -937,55 +879,31 @@ impl Combo {
             let Some(p) = self.get(&loc) else { continue };
             let faces = (self.has_state_stop() || !p.state_edits.is_empty())
                 && crate::combo_tree::block_has_faces(&p.block(&id));
+            let own = p.id == id;
             for (n, set) in states.iter_mut() {
-                if let Some(&on) = p.state_on.get(n).filter(|_| p.kind.has_on()) {
-                    set.insert(id.clone(), json!({ "on": on }));
+                if let Some(m) = self.state_block(n, &id).filter(|_| own) {
+                    let e = state_elem::elem_out(p, &id, m);
+                    if !e.is_empty() {
+                        set.insert(id.clone(), Value::Object(e));
+                    }
                 }
-                if let Some(&k) = p
-                    .zmx()
-                    .state_config
-                    .get(n)
-                    .filter(|_| p.kind == ElemKind::ZmxRange)
-                {
-                    // 状態の set は項目ごとに置き換えるので、出どころをまるごと書く
-                    let mut src = p.block(&id)["source"].clone();
-                    src["file"]["config"] = json!(k);
-                    let e = set.entry(id.clone()).or_insert_with(|| json!({}));
-                    e["source"] = src;
-                }
-                for (k, a) in p.after.iter().enumerate() {
-                    if let (Some(&t), Some(name)) = (a.state.get(n), p.air_name(&id, k)) {
-                        set.insert(name, json!({ "t": t }));
+                for a in p.after.iter().filter(|a| !a.id.is_empty()) {
+                    if let Some(t) = self.state_item(n, &a.id, "t") {
+                        set.insert(a.id.clone(), json!({ "t": t }));
                     }
                 }
                 if faces {
                     self.state_faces(p, n, &id, set);
-                }
-                if let Some(m) = p.state_raw.get(n) {
-                    let e = set.entry(id.clone()).or_insert_with(|| json!({}));
-                    for (k, x) in m {
-                        e[k] = x.clone();
-                    }
                 }
                 for a in p
                     .ports
                     .iter()
                     .filter(|_| p.is_branched())
                     .flat_map(|b| &b.lead)
+                    .filter(|a| !a.id.is_empty())
                 {
-                    if let Some(&t) = a.state.get(n).filter(|_| !a.id.is_empty()) {
+                    if let Some(t) = self.state_item(n, &a.id, "t") {
                         set.insert(a.id.clone(), json!({ "t": t }));
-                    }
-                }
-                if let Some(pl) = p.state_place.get(n).filter(|_| p.has_state_place()) {
-                    let e = set.entry(id.clone()).or_insert_with(|| json!({}));
-                    if p.kind == ElemKind::Mirror && p.mirror().back {
-                        e["tilt"] = json!([pl.tilt[0], pl.tilt[1], 0.0]);
-                    } else if p.kind == ElemKind::Mirror {
-                        e["fold"] = json!([pl.tilt[0], pl.tilt[1]]);
-                    } else {
-                        e["decenter"] = json!(pl.decenter);
-                        e["tilt"] = json!(pl.tilt);
                     }
                 }
             }
@@ -1086,8 +1004,14 @@ impl Combo {
         let st = self.active_state();
         self.ids()
             .into_iter()
-            .zip(self.chain_view().elems)
-            .map(|(id, p)| if p.on_in(st) { id } else { String::new() })
+            .zip(self.chain())
+            .map(|(id, s)| {
+                if self.on_in(&s.loc, st) {
+                    id
+                } else {
+                    String::new()
+                }
+            })
             .collect()
     }
 
@@ -1097,7 +1021,7 @@ impl Combo {
             return;
         };
         if let Some(g) = &s.before {
-            if let Some(v) = self.gap(g) {
+            if let Some(mut v) = self.gap(g) {
                 *v = if *g == Gap::Stop {
                     (*v + d).max(0.0)
                 } else {
@@ -1105,7 +1029,7 @@ impl Combo {
                 };
             }
         }
-        if let Some(v) = s.after.as_ref().and_then(|g| self.gap(g)) {
+        if let Some(mut v) = s.after.as_ref().and_then(|g| self.gap(g)) {
             *v -= d;
         }
     }

@@ -8,7 +8,7 @@ fn add_copy_rename_remove_state() {
     let mut c = Combo::default();
     c.push_elem(Pick::new(ElemKind::Plate));
     c.set_state_names(&["A"]);
-    c.state_air_at_mut(&[0]).unwrap().insert("A".into(), 7.0);
+    c.set_state_air(&[0], "A", Some(7.0));
     c.elem_mut(0)
         .set_state_edit("A", 0, "r", serde_json::json!(40.0));
     assert!(c.add_state("B", Some("A")));
@@ -23,7 +23,7 @@ fn add_copy_rename_remove_state() {
     c.rename_state("B", "C").unwrap();
     assert!(c.rename_state("C", "A").is_err());
     assert_eq!(c.air_at(&[0], Some("C")), 7.0);
-    assert!(!(*c.state_air_at(&[0]).unwrap()).contains_key("B"));
+    assert_eq!(c.state_air(&[0], "B"), None);
     c.remove_state("C");
     assert_eq!(c.state_list(), ["A"]);
     assert_eq!(c.state, None);
@@ -105,4 +105,55 @@ fn state_system_values_are_held_in_project_form() {
     c.set_state_snap("A", &s);
     assert!(c.state_snap("A").unwrap().telecentric);
     assert!(c.project()["states"][0].get("system").is_none());
+}
+
+/// 要素・空気の状態の値は固めた id で持つ: 前に要素を足して自動の id がずれても値は同じ要素に付き、
+/// 消した要素の値は後から足した同じ種類の要素に付かず、写した要素には新しい id で値が写る
+#[test]
+fn element_state_values_follow_frozen_ids() {
+    let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Plate), Pick::new(ElemKind::Plate)]);
+    c.set_state_names(&["A"]);
+    c.set_state_on(&[1], "A", Some(false));
+    c.set_state_air(&[1], "A", Some(9.0));
+    let pl = StatePlace {
+        decenter: [0.0, 0.2],
+        tilt: [1.0, 0.0, 0.0],
+    };
+    c.set_state_place(&[1], "A", Some(pl));
+    let id = c.elem_key(&[1]).unwrap().to_string();
+    assert_eq!(c.air_key(&[1], 0), Some(format!("{id}_air").as_str()));
+    // 前に足す: 自動の id は動くが、固めた id と値は同じ要素に付いたまま
+    c.insert_elem(0, Pick::new(ElemKind::Plate));
+    assert_eq!(c.elem_key(&[2]), Some(id.as_str()));
+    assert_eq!(c.state_on(&[2], "A"), Some(false));
+    assert_eq!(c.state_air(&[2], "A"), Some(9.0));
+    assert_eq!(c.state_place(&[2], "A"), Some(pl));
+    let out = c.project();
+    assert_eq!(out["states"][0]["set"][&id]["on"], false, "{out}");
+    assert_eq!(
+        out["states"][0]["set"][format!("{id}_air")]["t"],
+        9.0,
+        "{out}"
+    );
+    // 消して同じ種類を足しても、前の値は付かない
+    c.remove_elem(2);
+    assert!(c.drop_stale_state_ids() > 0);
+    c.push_elem(Pick::new(ElemKind::Plate));
+    let l = [c.elems().len() - 1];
+    assert_eq!(c.state_on(&l, "A"), None);
+    let out = c.project();
+    assert_eq!(out["states"][0]["set"], serde_json::json!({}), "{out}");
+    // 写して前の id が 2 つになったら、後の要素（と後の空気）に新しい id を固め、状態の値も写す
+    c.set_state_on(&[0], "A", Some(false));
+    c.set_state_air(&[0], "A", Some(4.0));
+    let p = c.elems()[0].clone();
+    c.push_elem(p);
+    c.drop_stale_state_ids();
+    let l = [c.elems().len() - 1];
+    let (a, b) = (c.elem_key(&[0]).unwrap(), c.elem_key(&l).unwrap());
+    assert_ne!(a, b);
+    assert_ne!(c.air_key(&[0], 0), c.air_key(&l, 0));
+    assert_eq!(c.state_on(&l, "A"), Some(false));
+    assert_eq!(c.state_air(&l, "A"), Some(4.0));
+    assert_eq!(c.state_on(&[0], "A"), Some(false));
 }
