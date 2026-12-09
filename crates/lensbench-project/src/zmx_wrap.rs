@@ -116,17 +116,16 @@ pub(crate) fn settings(s: &System, path: &str) -> lensbench_core::Result<Value> 
         "points": s.fields.iter().map(|f| [f.x, f.y]).collect::<Vec<_>>(),
         "weights": s.fields.iter().map(|f| f.w).collect::<Vec<_>>(),
     });
-    // 条件の面は系の面の番号（.zmx をまるごと取り込むので、展開した系でも同じ番号）
+    // 条件の面は取り込みのブロックの面（物体面・像面は object・image）
     if let FieldType::Solve(c) = s.field_type {
+        let at = |j: usize| surf_at(s, j);
         fields["solve"] = match c {
-            FieldCond::Position { surf } => {
-                json!({ "cond": "position", "surface": surf.to_string() })
-            }
+            FieldCond::Position { surf } => json!({ "cond": "position", "surface": at(surf) }),
             FieldCond::DirSum { s1, s2 } => {
-                json!({ "cond": "dir_sum", "s1": s1.to_string(), "s2": s2.to_string() })
+                json!({ "cond": "dir_sum", "s1": at(s1), "s2": at(s2) })
             }
             FieldCond::DirDiff { s1, s2 } => {
-                json!({ "cond": "dir_diff", "s1": s1.to_string(), "s2": s2.to_string() })
+                json!({ "cond": "dir_diff", "s1": at(s1), "s2": at(s2) })
             }
         };
     }
@@ -193,21 +192,17 @@ pub(crate) fn settings(s: &System, path: &str) -> lensbench_core::Result<Value> 
     if !s.aim_pupil.is_default() {
         p["aim_pupil"] = serde_json::to_value(s.aim_pupil).map_err(|e| e.to_string())?;
     }
-    // GLRS はブロックの面で書く（前に要素を足しても同じ面を指す）。物体面・像面はブロックの面でないので系の面の番号
+    // GLRS はブロックの面で書く（前に要素を足しても同じ面を指す）。物体面・像面は object・image
     let image = s.surfaces.len().saturating_sub(1);
-    let cb = |j: usize| s.surfaces[j].is_coord_break();
-    if (1..image).contains(&s.glrs) {
+    if s.glrs != 1 {
+        p["glrs"] = surf_at(s, s.glrs);
+    }
+    // 取り込みのブロックの面を指したら、ブロックに id を付ける
+    let solve_at = p["fields"]["solve"]
+        .as_object()
+        .is_some_and(|o| o.values().any(|x| x.get("block").is_some()));
+    if p["glrs"].get("block").is_some() || solve_at {
         p["blocks"][0]["id"] = json!(ZMX_ID);
-        // 座標ブレークは座標ブレークだけを数えた番号
-        let c = cb(s.glrs);
-        let k = (1..s.glrs).filter(|&j| cb(j) == c).count();
-        p["glrs"] = if c {
-            json!({ "block": ZMX_ID, "surface": k, "coordbrk": true })
-        } else {
-            json!({ "block": ZMX_ID, "surface": k })
-        };
-    } else if s.glrs != 1 {
-        p["glrs"] = json!(s.glrs);
     }
     // .zmx の環境をそのまま（屈折率の補正の既定は .zmx と違う）
     let env = crate::Environment {
@@ -416,5 +411,24 @@ pub(crate) fn set_catalogs(p: &mut Value, cfgs: &[System]) {
     }
     if !names.is_empty() && names != crate::defaults::default_catalogs() {
         p["glass_catalogs"] = json!(names);
+    }
+}
+
+/// 系 s の面 j を、.zmx をまるごと取り込むブロックの面（座標ブレークは座標ブレークだけを数えた番号）か、物体面・像面で
+fn surf_at(s: &System, j: usize) -> Value {
+    let image = s.surfaces.len().saturating_sub(1);
+    if j == 0 {
+        return json!("object");
+    }
+    if j >= image {
+        return json!("image");
+    }
+    let cb = |j: usize| s.surfaces[j].is_coord_break();
+    let c = cb(j);
+    let k = (1..j).filter(|&i| cb(i) == c).count();
+    if c {
+        json!({ "block": ZMX_ID, "surface": k, "coordbrk": true })
+    } else {
+        json!({ "block": ZMX_ID, "surface": k })
     }
 }

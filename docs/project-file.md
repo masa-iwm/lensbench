@@ -127,12 +127,14 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 視野の種類（`fields.type`）は `angle`・`object_height`・`paraxial_image_height`・`real_image_height` と、条件で定める視野 `solve`。
   `solve` では `fields.solve` の条件について、視野の (x, y) が目標値になる物体（有限なら物点、無限遠なら方向）を主波長の主光線で解く。
   条件は `{"cond": "position", "surface": 面}`（面での位置。像面なら実像高と同じ）、`{"cond": "dir_sum", "s1": 面, "s2": 面}`
-  （2 面での方向余弦 l・m の和。法線入射で戻る主光線なら 0）、`dir_diff`（差）。面は番号か名前。パラメータを変えると解き直す。
+  （2 面での方向余弦 l・m の和。法線入射で戻る主光線なら 0）、`dir_diff`（差）。面はブロックの面 `{"block": "L1", "surface": 0}`
+  （数え方は `surface_edits` と同じ。`coordbrk`・`back`・`pass` も書ける）か `"object"`・`"image"`。番号・名前は書けない。
+  パラメータを変えると解き直す。
   .zmx には書けない（OpticStudio にない）。Python は `s.set_field_type("solve", ("dirsum", 1, 6), fields=[(0, 0)])`
 - 視野の正規化は `fields.norm`（`radial` 既定・`rect`、.zmx の FTYP の正規化と同じ）。ケラレ係数は `fields.vignetting` に視野ごとの
   `[VDX, VDY, VCX, VCY, VAN]`（VAN は度、省略した視野は 0。.zmx の VDXN〜VANN と同じ）。
 - 大域座標の基準の面（.zmx の GLRS、書き出し・3D の座標の原点）は `"glrs"`。ブロックの面 `{"block": "L1", "surface": 0}`（数え方は
-  `surface_edits` と同じ）か、展開したシステムの面の番号か名前。省略で面 1
+  `surface_edits` と同じ）か `"object"`・`"image"`。番号・名前は書けない。省略で面 1
 - 像面の形・傾きは `"image"`（省略は平面で傾きなし）。「面」の節と同じ書き方で、
   `shape`（曲がった像面など）・`before`（像面の傾き偏心）・`aperture` などを書く。`t`・`medium`・`stop`・`coordinate_break` は書けない。
   GUI が像面を傾けた .zmx を組合せで開くときもこれで書く。

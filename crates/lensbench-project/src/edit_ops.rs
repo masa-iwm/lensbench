@@ -63,11 +63,6 @@ fn num(v: &Value) -> Option<f64> {
     }
 }
 
-/// 面（番号か名前）の系の面の番号。プロジェクトの glrs も引く
-pub(crate) fn surf_of(s: &System, v: &Ref, what: &str) -> lensbench_core::Result<usize> {
-    surf(s, v, what)
-}
-
 #[doc(hidden)]
 pub fn surf(s: &System, v: &Ref, what: &str) -> lensbench_core::Result<usize> {
     match v {

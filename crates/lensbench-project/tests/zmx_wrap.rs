@@ -80,10 +80,14 @@ fn zmx_project_writes_multi_config_and_field_solve() {
         Ok(())
     })
     .unwrap();
-    // 条件で定める視野は、条件の面を系の面の番号で書く。作り直した系は元と同じ
+    // 条件で定める視野は、条件の面を取り込みのブロックの面で書く（面 3 は座標ブレークを除いて 3 つ目）。作り直した系は元と同じ
     let p = lensbench_project::zmx_project(std::slice::from_ref(&s), "A0/system.zmx").unwrap();
     assert_eq!(p["fields"]["type"], "solve", "{p}");
-    assert_eq!(p["fields"]["solve"]["surface"], "3", "{p}");
+    assert_eq!(
+        p["fields"]["solve"]["surface"],
+        serde_json::json!({"block": "zmx", "surface": 2}),
+        "{p}"
+    );
     let env = lensbench_project::Env {
         base: root.join("tests/refs"),
         glass_dirs: vec![root.join("tests/glass")],
@@ -127,9 +131,13 @@ fn glrs_and_vignetting_in_a_project() {
     assert!((s.surfaces[s.glrs].c + 0.02).abs() < 1e-12, "{}", s.glrs);
     assert_eq!(s.field_norm, lensbench_core::system::FieldNorm::Rect);
     assert_eq!((s.fields[1].vdx, s.fields[1].vcy), (0.1, 0.02));
-    assert_eq!(make(r#""glrs": 2,"#).unwrap().glrs, 2);
+    assert_eq!(make(r#""glrs": "object","#).unwrap().glrs, 0);
+    let s = make(r#""glrs": "image","#).unwrap();
+    assert_eq!(s.glrs, s.image());
     assert_eq!(make("").unwrap().glrs, 1);
-    let e = make(r#""glrs": 99,"#).unwrap_err();
+    // 展開した系の面の番号では書けない
+    assert!(make(r#""glrs": 2,"#).is_err());
+    let e = make(r#""glrs": {"block": "L1", "surface": 9},"#).unwrap_err();
     assert!(e.message().unwrap_or_default().contains("glrs"), "{e}");
     let e = make_with(
         r#""fields": {"points": [[0, 0]], "vignetting": [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]},"#,

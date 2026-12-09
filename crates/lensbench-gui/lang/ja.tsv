@@ -266,7 +266,7 @@ Object space NA	物体空間 NA
 From the object surface to the first element (or the leading stop)	物体面から最初の要素（前の絞り）まで
 Object height	物体高
 Object-height fields need a finite object	物体高の視野は物体が有限のときだけ
-number or name	番号か名前
+id:surface, object or image	id:面、object か image
 System settings	システムの設定
 Stop diameter [mm]	絞りの径 [mm]
 Float by stop size	絞りの径で決まる

@@ -110,7 +110,8 @@ fn chief_ray_returning_on_itself_as_a_field() {
     let mut v = p14_json();
     v["fields"] = serde_json::json!({
         "type": "solve",
-        "solve": { "cond": "dir_sum", "s1": "1", "s2": "6" },
+        "solve": { "cond": "dir_sum", "s1": {"block": "BCX-50", "surface": 0},
+            "s2": {"block": "BCX-50", "surface": 1, "back": true} },
         "points": [[0.0, 0.0], [0.002, -0.001]]
     });
     let s = load_json(&v, "a").unwrap();
@@ -179,8 +180,20 @@ fn project_errors() {
         "type": "solve", "solve": { "cond": "position", "surface": "nope" }, "points": [[0.0, 0.0]]
     });
     assert!(load_json(&v, "c").is_err());
+    // 展開した系の面の番号では書けない
     v["fields"] = serde_json::json!({
-        "type": "angle", "solve": { "cond": "position", "surface": "1" }, "points": [[0.0, 0.0]]
+        "type": "solve", "solve": { "cond": "position", "surface": "1" }, "points": [[0.0, 0.0]]
+    });
+    assert!(load_json(&v, "e")
+        .unwrap_err()
+        .to_string()
+        .contains("block surface"));
+    v["fields"] = serde_json::json!({
+        "type": "solve", "solve": { "cond": "position", "surface": {"block": "nope", "surface": 0} }, "points": [[0.0, 0.0]]
+    });
+    assert!(load_json(&v, "f").unwrap_err().to_string().contains("nope"));
+    v["fields"] = serde_json::json!({
+        "type": "angle", "solve": { "cond": "position", "surface": "image" }, "points": [[0.0, 0.0]]
     });
     assert!(load_json(&v, "d").is_err());
 }

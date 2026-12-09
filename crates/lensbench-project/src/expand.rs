@@ -707,13 +707,18 @@ pub(crate) fn expand_body(
         s.afocal = true;
         s.afocal_unit = p.afocal_unit;
     }
-    if p.fields.kind == FieldKind::Solve {
-        let Some(c) = &p.fields.solve else {
-            return Err("when the fields type is solve, write the condition in solve".into());
-        };
-        let f = |t: &str| {
-            s.find_surface(t)
-                .map_err(|e| format!("field condition: {e}"))
+    if p.fields.kind == FieldKind::Solve && p.fields.solve.is_none() {
+        return Err("when the fields type is solve, write the condition in solve".into());
+    } else if p.fields.kind != FieldKind::Solve && p.fields.solve.is_some() {
+        return Err("fields solve only with type solve".into());
+    }
+    let mut s = s.build_raw()?;
+    // 視野の条件の面はブロックの面で書くので、展開した系の面の番号は系を作ってから引く
+    if let (FieldKind::Solve, Some(c)) = (p.fields.kind, &p.fields.solve) {
+        let f = |r: &SurfAt| -> lensbench_core::Result<usize> {
+            surf_at_index(&s, &map, r)
+                .map_err(|e| e.map_message(|e| format!("field condition: {e}")))?
+                .ok_or_else(|| format!("field condition: no surface {}", r.text()).into())
         };
         let cond = match c {
             FieldSolveSpec::Position { surface } => FieldCond::Position { surf: f(surface)? },
@@ -726,11 +731,11 @@ pub(crate) fn expand_body(
                 s2: f(s2)?,
             },
         };
-        s.field_type = FieldType::Solve(cond);
-    } else if p.fields.solve.is_some() {
-        return Err("fields solve only with type solve".into());
+        s.edit_raw(|rx| {
+            rx.field_type = FieldType::Solve(cond);
+            Ok(())
+        })?;
     }
-    let mut s = s.build_raw()?;
     fill_turned(&mut s, &c.turn.turned)?;
     let (picks, medium) = keep_pickups(&mut s, &org, &zpicks)?;
     let mut warn = Note::all(NoteKind::Pickup, None, picks);
@@ -837,8 +842,8 @@ pub(crate) fn expand_body(
     warn.extend(w);
     if let Some(r) = &p.glrs {
         let g = match r {
-            BlockRef::Sys(r) => Some(edit_ops::surf_of(&s, r, "glrs")?),
-            BlockRef::Block(f) => {
+            SurfAt::End(_) => surf_at_index(&s, &map, r)?,
+            SurfAt::Block(f) => {
                 let j = block_face_of(&s, f, &map).map_err(|x| format!("glrs: {x}"))?;
                 if j.is_none() {
                     warn.push(Note::new(
@@ -1350,4 +1355,17 @@ fn glass_missing(j: usize, mat: &str) -> lensbench_core::Error {
         "surface {j}: glass {mat} is not in the catalogs{HINT}"
     ))
     .with_code(code::GLASS_NOT_FOUND)
+}
+
+/// プロジェクトの中の面の指し方の、展開した系の面の番号（ブロックが系に無ければ None）
+pub(crate) fn surf_at_index(
+    s: &System,
+    map: &[SurfOrigin],
+    r: &SurfAt,
+) -> lensbench_core::Result<Option<usize>> {
+    match r {
+        SurfAt::End(EndSurf::Object) => Ok(Some(0)),
+        SurfAt::End(EndSurf::Image) => Ok(Some(s.image())),
+        SurfAt::Block(f) => block_face_of(s, f, map),
+    }
 }

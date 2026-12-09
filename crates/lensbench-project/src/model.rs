@@ -23,16 +23,16 @@ pub struct ApertureSpec {
 /// 視野の種類（core の [`FieldKind`]）
 pub use lensbench_core::system::FieldKind;
 
-/// 条件で定める視野の条件。面は番号か名前（面のコメント）
+/// 条件で定める視野の条件。面はブロックの面か物体面・像面（[`SurfAt`]）
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, JsonSchema)]
 #[serde(tag = "cond", rename_all = "snake_case")]
 pub enum FieldSolveSpec {
     /// 面 surface での主光線の位置 = 視野の値
-    Position { surface: String },
+    Position { surface: SurfAt },
     /// 面 s1・s2 での主光線の方向余弦 (l, m) の和 = 視野の値（法線入射で戻るなら 0）
-    DirSum { s1: String, s2: String },
+    DirSum { s1: SurfAt, s2: SurfAt },
     /// 差（s1 − s2）= 視野の値
-    DirDiff { s1: String, s2: String },
+    DirDiff { s1: SurfAt, s2: SurfAt },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -887,9 +887,9 @@ pub struct Project {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mechanics: Vec<MechPlacement>,
     /// 大域座標の基準の面（.zmx の GLRS。書き出し・3D の座標の原点）。ブロックの面 `{"block": id, "surface": i}`
-    /// （座標ブレークは `"coordbrk": true`）。ブロックの面でない物体面・像面などだけ、展開した系の面の番号か名前。省略で面 1
+    /// （座標ブレークは `"coordbrk": true`）か、物体面 `"object"`・像面 `"image"`。省略で面 1
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub glrs: Option<BlockRef>,
+    pub glrs: Option<SurfAt>,
     /// 温度・気圧（ガラスの屈折率の計算）。省略で 20 °C・1 atm・屈折率を補正する
     #[serde(default, skip_serializing_if = "Environment::is_default")]
     pub environment: Environment,

@@ -285,7 +285,7 @@ fn fields_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
             let lbl = ui.label(if two { tr("Surface 1") } else { tr("Surface") });
             ui.add(
                 egui::TextEdit::singleline(&mut s.s1)
-                    .hint_text(tr("number or name"))
+                    .hint_text(tr("id:surface, object or image"))
                     .desired_width(70.0),
             )
             .labelled_by(lbl.id);
@@ -293,7 +293,7 @@ fn fields_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
                 let lbl = ui.label(tr("Surface 2"));
                 ui.add(
                     egui::TextEdit::singleline(&mut s.s2)
-                        .hint_text(tr("number or name"))
+                        .hint_text(tr("id:surface, object or image"))
                         .desired_width(70.0),
                 )
                 .labelled_by(lbl.id);

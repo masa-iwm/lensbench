@@ -47,6 +47,54 @@ mod tests {
         assert!(c.elems()[3].ops().is_empty());
     }
 
+    /// 条件で定める視野（solve）の .zmx も要素に分かれ、条件の面は分けたブロックの面（物体面・像面はそのまま）
+    #[test]
+    fn a_solve_field_splits_with_block_faces() {
+        use lensbench_core::system::{FieldCond, FieldType};
+        let glass = vec![root().join("tests/glass")];
+        let f = root().join("tests/refs/A0/system.zmx");
+        let o = lensbench_project::open::OpenSpec {
+            glass_dirs: &glass,
+            cfg: 1,
+            ..Default::default()
+        };
+        let base = lensbench_project::open::open(&f, &o).unwrap().system;
+        let env = lensbench_project::Env::in_dir(f.parent().unwrap(), &glass, None);
+        let with = |cond: FieldCond| {
+            let mut s = base.clone();
+            s.edit_raw(|rx| {
+                rx.field_type = FieldType::Solve(cond);
+                Ok(())
+            })
+            .unwrap();
+            // 自動の半直径を条件の視野で求め直した系にしてから分ける
+            let p = lensbench_project::zmx_project(std::slice::from_ref(&s), "system.zmx").unwrap();
+            let q = lensbench_project::Project::from_json(&p.to_string()).unwrap();
+            let s = lensbench_project::expand(&q, &env, &Default::default())
+                .unwrap()
+                .system;
+            let p = lensbench_project::zmx_project(std::slice::from_ref(&s), "system.zmx").unwrap();
+            (s, p)
+        };
+        let (s, p) = with(FieldCond::Position { surf: 3 });
+        let c = split(&s, &p, f.parent().unwrap(), &glass).expect("split");
+        assert_eq!(c.elems().len(), 5);
+        assert_eq!(
+            c.project()["fields"]["solve"],
+            json!({"cond": "position", "surface": {"block": "L2", "surface": 0}})
+        );
+        // 物体面・像面はそのまま（この条件は解けないので、分けた並びの値だけを見る）
+        let (s, p) = with(FieldCond::DirSum {
+            s1: 0,
+            s2: base.image(),
+        });
+        let a = split_parts(&s, &p, false).unwrap();
+        assert_eq!(
+            a.v["fields"]["solve"],
+            json!({"cond": "dir_sum", "s1": "object", "s2": "image"})
+        );
+    }
+
     /// 自由曲面の鏡（G3 の Grid Sag・Z2 の Zernike Standard Sag）も要素に分かれ、鏡は行の鏡になる
     #[test]
     fn freeform_mirrors_split() {

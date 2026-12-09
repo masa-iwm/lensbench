@@ -464,8 +464,8 @@ mod tests {
             c0.field_kind = FieldKind::Solve;
             c0.field_solve = FieldSolve {
                 cond: SolveCond::DirSum,
-                s1: "1".into(),
-                s2: "6".into(),
+                s1: "L1:0".into(),
+                s2: "L1:1:back".into(),
             };
             c0
         };
@@ -474,7 +474,8 @@ mod tests {
         assert_eq!(p["blocks"][0]["semi"], 2.5);
         assert_eq!(
             p["fields"]["solve"],
-            json!({"cond": "dir_sum", "s1": "1", "s2": "6"})
+            json!({"cond": "dir_sum", "s1": {"block": "L1", "surface": 0},
+                "s2": {"block": "L1", "surface": 1, "back": true}})
         );
     }
 

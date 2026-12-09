@@ -180,11 +180,23 @@ pub struct FieldSolve {
 }
 
 impl FieldSolve {
+    /// プロジェクトの `fields.solve`。面の欄は `id:面`・`object`・`image`（[`SurfAt::text`]）で、読めない文字は
+    /// そのまま書く（読むときに誤りになる）
     fn json(&self) -> Value {
+        let at = |t: &str| {
+            lensbench_project::SurfAt::parse(t)
+                .ok()
+                .and_then(|a| serde_json::to_value(a).ok())
+                .unwrap_or_else(|| json!(t))
+        };
         match self.cond {
-            SolveCond::Position => json!({ "cond": "position", "surface": self.s1 }),
-            SolveCond::DirSum => json!({ "cond": "dir_sum", "s1": self.s1, "s2": self.s2 }),
-            SolveCond::DirDiff => json!({ "cond": "dir_diff", "s1": self.s1, "s2": self.s2 }),
+            SolveCond::Position => json!({ "cond": "position", "surface": at(&self.s1) }),
+            SolveCond::DirSum => {
+                json!({ "cond": "dir_sum", "s1": at(&self.s1), "s2": at(&self.s2) })
+            }
+            SolveCond::DirDiff => {
+                json!({ "cond": "dir_diff", "s1": at(&self.s1), "s2": at(&self.s2) })
+            }
         }
     }
 }

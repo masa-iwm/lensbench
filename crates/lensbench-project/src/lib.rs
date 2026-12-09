@@ -54,8 +54,8 @@ pub mod sysfile;
 pub mod sysfile_v2;
 pub mod upgrade;
 pub mod writeback;
-pub use edit_spec::SurfaceOp;
 use edit_spec::{BlockRef, EditOp, Ref};
+pub use edit_spec::{EndSurf, SurfAt, SurfaceOp};
 pub use splitter::{
     paths, paths_cached, splitter_frames, Arm, At, PbsSpec, Ports, SplitFace, SplitForm,
     SplitterSpec, RING_TRIPS,

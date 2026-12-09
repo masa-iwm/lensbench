@@ -115,6 +115,103 @@ fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 
+/// プロジェクトの中の面の指し方（視野の条件・GLRS）: ブロックの面 `{"block": id, "surface": i}` か、物体面
+/// `"object"`・像面 `"image"`。展開した系の面の番号では書かない（前にブロックを足すと別の面を指すため）
+#[derive(Serialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum SurfAt {
+    /// ブロックの面
+    Block(BlockFace),
+    /// 物体面・像面
+    End(EndSurf),
+}
+
+/// 物体面・像面（[`SurfAt::End`]）
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum EndSurf {
+    Object,
+    Image,
+}
+
+impl<'de> Deserialize<'de> for SurfAt {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let v = Value::deserialize(d)?;
+        match &v {
+            Value::Object(_) => BlockFace::deserialize(v).map(SurfAt::Block).map_err(|e| {
+                serde::de::Error::custom(format!("block surface (block, surface): {e}"))
+            }),
+            Value::String(t) if t == "object" => Ok(SurfAt::End(EndSurf::Object)),
+            Value::String(t) if t == "image" => Ok(SurfAt::End(EndSurf::Image)),
+            _ => Err(serde::de::Error::custom(format!(
+                "surface {v}: write a block surface {{\"block\": id, \"surface\": i}}, \"object\" or \"image\""
+            ))),
+        }
+    }
+}
+
+impl SurfAt {
+    /// 1 行の文字: `id:i`（座標ブレークは `id:cbi`、復路は後ろに `:back`、何回目に通るかは `:pN`）、`object`・`image`
+    pub fn text(&self) -> String {
+        match self {
+            SurfAt::End(EndSurf::Object) => "object".into(),
+            SurfAt::End(EndSurf::Image) => "image".into(),
+            SurfAt::Block(f) => {
+                let mut t = format!(
+                    "{}:{}{}",
+                    f.block,
+                    if f.coordbrk { "cb" } else { "" },
+                    f.surface
+                );
+                if f.back {
+                    t.push_str(":back");
+                }
+                if f.pass > 0 {
+                    t.push_str(&format!(":p{}", f.pass));
+                }
+                t
+            }
+        }
+    }
+
+    /// [`SurfAt::text`] の文字を読む
+    pub fn parse(t: &str) -> Result<SurfAt, String> {
+        let t = t.trim();
+        match t {
+            "object" => return Ok(SurfAt::End(EndSurf::Object)),
+            "image" => return Ok(SurfAt::End(EndSurf::Image)),
+            _ => {}
+        }
+        let bad = || format!("surface {t:?}: write id:surface (L1:0), object or image");
+        let mut parts = t.split(':');
+        let block = parts.next().filter(|b| !b.is_empty()).ok_or_else(bad)?;
+        let face = parts.next().ok_or_else(bad)?;
+        let (coordbrk, n) = match face.strip_prefix("cb") {
+            Some(n) => (true, n),
+            None => (false, face),
+        };
+        let mut f = BlockFace {
+            block: block.to_string(),
+            surface: n.parse().map_err(|_| bad())?,
+            coordbrk,
+            back: false,
+            pass: 0,
+        };
+        for x in parts {
+            match x {
+                "back" => f.back = true,
+                _ => {
+                    f.pass = x
+                        .strip_prefix('p')
+                        .and_then(|n| n.parse().ok())
+                        .ok_or_else(bad)?
+                }
+            }
+        }
+        Ok(SurfAt::Block(f))
+    }
+}
+
 /// ブロックの `surface_ops` の面: ブロックの面 `{"block": id, "surface": i}` か、展開した系の面の番号か名前
 #[derive(Serialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
 #[serde(untagged)]

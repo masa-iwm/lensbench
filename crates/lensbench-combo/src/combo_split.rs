@@ -695,8 +695,27 @@ pub fn split_parts(s: &System, p: &Value, dp: bool) -> Option<Parts> {
     if let Some(o) = v.as_object_mut() {
         o.remove("glrs");
     }
+    // 系の面を分けたブロックの面に（物体面・像面はそのまま）
+    let surf = |j: usize| -> Option<Value> {
+        match j {
+            0 => Some(json!("object")),
+            j if j >= img => Some(json!("image")),
+            j => at(j),
+        }
+    };
     if s.glrs != 1 {
-        v["glrs"] = at(s.glrs)?;
+        v["glrs"] = surf(s.glrs)?;
+    }
+    if let lensbench_core::system::FieldType::Solve(cond) = &s.field_type {
+        use lensbench_core::system::FieldCond as C;
+        let sv = &mut v["fields"]["solve"];
+        match *cond {
+            C::Position { surf: j } => sv["surface"] = surf(j)?,
+            C::DirSum { s1, s2 } | C::DirDiff { s1, s2 } => {
+                sv["s1"] = surf(s1)?;
+                sv["s2"] = surf(s2)?;
+            }
+        }
     }
     if !s.macros.is_empty() {
         v["macros"] = serde_json::to_value(&s.macros).ok()?;

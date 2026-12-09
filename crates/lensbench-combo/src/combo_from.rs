@@ -469,18 +469,18 @@ fn settings(c: &mut Combo, v: &Value) -> R<()> {
     c.field_solve = match fs.solve {
         Some(FieldSolveSpec::Position { surface }) => FieldSolve {
             cond: SolveCond::Position,
-            s1: surface,
+            s1: surface.text(),
             s2: String::new(),
         },
         Some(FieldSolveSpec::DirSum { s1, s2 }) => FieldSolve {
             cond: SolveCond::DirSum,
-            s1,
-            s2,
+            s1: s1.text(),
+            s2: s2.text(),
         },
         Some(FieldSolveSpec::DirDiff { s1, s2 }) => FieldSolve {
             cond: SolveCond::DirDiff,
-            s1,
-            s2,
+            s1: s1.text(),
+            s2: s2.text(),
         },
         None => FieldSolve::default(),
     };

@@ -1590,6 +1590,14 @@
       ],
       "type": "object"
     },
+    "EndSurf": {
+      "description": "物体面・像面（[`SurfAt::End`]）",
+      "enum": [
+        "object",
+        "image"
+      ],
+      "type": "string"
+    },
     "Environment": {
       "additionalProperties": false,
       "description": "系の環境（[`Project::environment`]・システムファイルの `system.environment`）。.zmx の ENVD（温度・気圧・\n屈折率の補正）と同じ",
@@ -1677,7 +1685,7 @@
       ]
     },
     "FieldSolveSpec": {
-      "description": "条件で定める視野の条件。面は番号か名前（面のコメント）",
+      "description": "条件で定める視野の条件。面はブロックの面か物体面・像面（[`SurfAt`]）",
       "oneOf": [
         {
           "description": "面 surface での主光線の位置 = 視野の値",
@@ -1687,7 +1695,7 @@
               "type": "string"
             },
             "surface": {
-              "type": "string"
+              "$ref": "#/$defs/SurfAt"
             }
           },
           "required": [
@@ -1704,10 +1712,10 @@
               "type": "string"
             },
             "s1": {
-              "type": "string"
+              "$ref": "#/$defs/SurfAt"
             },
             "s2": {
-              "type": "string"
+              "$ref": "#/$defs/SurfAt"
             }
           },
           "required": [
@@ -1725,10 +1733,10 @@
               "type": "string"
             },
             "s1": {
-              "type": "string"
+              "$ref": "#/$defs/SurfAt"
             },
             "s2": {
-              "type": "string"
+              "$ref": "#/$defs/SurfAt"
             }
           },
           "required": [
@@ -3770,6 +3778,19 @@
         }
       ]
     },
+    "SurfAt": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BlockFace",
+          "description": "ブロックの面"
+        },
+        {
+          "$ref": "#/$defs/EndSurf",
+          "description": "物体面・像面"
+        }
+      ],
+      "description": "プロジェクトの中の面の指し方（視野の条件・GLRS）: ブロックの面 `{\"block\": id, \"surface\": i}` か、物体面\n`\"object\"`・像面 `\"image\"`。展開した系の面の番号では書かない（前にブロックを足すと別の面を指すため）"
+    },
     "SurfSpec": {
       "additionalProperties": false,
       "description": "面 1 つと、その後の間隔（光の進む向きで書く）",
@@ -5143,13 +5164,13 @@
     "glrs": {
       "anyOf": [
         {
-          "$ref": "#/$defs/BlockRef"
+          "$ref": "#/$defs/SurfAt"
         },
         {
           "type": "null"
         }
       ],
-      "description": "大域座標の基準の面（.zmx の GLRS。書き出し・3D の座標の原点）。ブロックの面 `{\"block\": id, \"surface\": i}`\n（座標ブレークは `\"coordbrk\": true`）。ブロックの面でない物体面・像面などだけ、展開した系の面の番号か名前。省略で面 1"
+      "description": "大域座標の基準の面（.zmx の GLRS。書き出し・3D の座標の原点）。ブロックの面 `{\"block\": id, \"surface\": i}`\n（座標ブレークは `\"coordbrk\": true`）か、物体面 `\"object\"`・像面 `\"image\"`。省略で面 1"
     },
     "gui": {
       "description": "GUI が自分の編集の状態（組合せの表など）を残す欄。展開には使わない"
