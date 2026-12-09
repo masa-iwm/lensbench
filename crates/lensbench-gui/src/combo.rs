@@ -14,6 +14,7 @@ use crate::theme;
 pub(crate) use lensbench_combo::combo::*;
 
 pub(crate) mod beams;
+mod bs_fields;
 mod custom_lens;
 mod element;
 mod figure;
@@ -22,6 +23,7 @@ pub(crate) mod mech;
 mod paths;
 mod raw;
 mod solved_gap;
+pub(crate) use bs_fields::bs_fields;
 use custom_lens::semi_edit;
 use figure::figure;
 #[cfg(test)]
@@ -1366,75 +1368,75 @@ fn kind_fields(
         ElemKind::Aperture => raw::ap_fields(ui, p, k),
         ElemKind::Splitter => {
             let mut b = p.bs();
-            let was = b.form;
-            egui::ComboBox::from_id_salt(("bs_form", k))
-                .selected_text(b.form.label())
-                .show_ui(ui, |ui| {
-                    for f in [BsForm::Cube, BsForm::Plate, BsForm::Ideal] {
-                        ui.selectable_value(&mut b.form, f, f.label());
+            ui.add_enabled_ui(p.splitter_source().is_none(), |ui| {
+                let was = b.form;
+                egui::ComboBox::from_id_salt(("bs_form", k))
+                    .selected_text(b.form.label())
+                    .show_ui(ui, |ui| {
+                        for f in [BsForm::Cube, BsForm::Plate, BsForm::Ideal] {
+                            ui.selectable_value(&mut b.form, f, f.label());
+                        }
+                    })
+                    .response
+                    .accessible_name(tr("Beam splitter form"));
+                if b.form != was {
+                    // 形を変えたら寸法を形の初めの値に
+                    if b.form != BsForm::Ideal {
+                        b.size = if b.form == BsForm::Cube { 12.7 } else { 1.0 };
                     }
-                })
-                .response
-                .accessible_name(tr("Beam splitter form"));
-            if b.form != was {
-                // 形を変えたら寸法を形の初めの値に
+                }
                 match b.form {
-                    BsForm::Cube => b.size = 12.7,
-                    BsForm::Plate => b.size = 1.0,
+                    BsForm::Cube => num_in(ui, tr("Size"), &mut b.size, " mm", 0.001),
+                    BsForm::Plate => num_in(ui, tr("Thickness"), &mut b.size, " mm", 0.0),
                     BsForm::Ideal => {}
                 }
-            }
-            match b.form {
-                BsForm::Cube => num_in(ui, tr("Size"), &mut b.size, " mm", 0.001),
-                BsForm::Plate => num_in(ui, tr("Thickness"), &mut b.size, " mm", 0.0),
-                BsForm::Ideal => {}
-            }
-            if b.form != BsForm::Ideal {
-                ui.label(RichText::new(tr("Glass")).color(weak));
-                crate::widgets::name_edit::glass_edit(ui, &mut b.glass, 70.0, "", false);
-            }
-            if b.form != BsForm::Cube {
-                num_in(ui, tr("Semi-diameter"), &mut b.semi, " mm", 0.001);
-            }
-            let mut mode = b.split_mode();
-            egui::ComboBox::from_id_salt(("bs_split", k))
-                .selected_text(mode.label())
-                .show_ui(ui, |ui| {
-                    for m in [BsSplit::Ratio, BsSplit::Coat, BsSplit::Pbs] {
-                        ui.selectable_value(&mut mode, m, m.label());
+                if b.form != BsForm::Ideal {
+                    ui.label(RichText::new(tr("Glass")).color(weak));
+                    crate::widgets::name_edit::glass_edit(ui, &mut b.glass, 70.0, "", false);
+                }
+                if b.form != BsForm::Cube {
+                    num_in(ui, tr("Semi-diameter"), &mut b.semi, " mm", 0.001);
+                }
+                let mut mode = b.split_mode();
+                egui::ComboBox::from_id_salt(("bs_split", k))
+                    .selected_text(mode.label())
+                    .show_ui(ui, |ui| {
+                        for m in [BsSplit::Ratio, BsSplit::Coat, BsSplit::Pbs] {
+                            ui.selectable_value(&mut mode, m, m.label());
+                        }
+                    })
+                    .response
+                    .accessible_name(tr("Split"))
+                    .on_hover_text(tr("Splitting face: polarization-independent ratio, coating, or ideal polarizing BS"));
+                if mode != b.split_mode() {
+                    b.split = Some(mode);
+                }
+                match mode {
+                    BsSplit::Ratio => {
+                        ui.add(
+                            crate::widgets::Num::new(&mut b.ratio)
+                                .range(0.0..=1.0)
+                                .prefix("T "),
+                        )
+                        .accessible_name(tr("Transmittance"));
                     }
-                })
-                .response
-                .accessible_name(tr("Split"))
-                .on_hover_text(tr("Splitting face: polarization-independent ratio, coating, or ideal polarizing BS"));
-            if mode != b.split_mode() {
-                b.split = Some(mode);
-            }
-            match mode {
-                BsSplit::Ratio => {
-                    ui.add(
-                        crate::widgets::Num::new(&mut b.ratio)
-                            .range(0.0..=1.0)
-                            .prefix("T "),
-                    )
-                    .accessible_name(tr("Transmittance"));
+                    BsSplit::Coat => crate::coat_defs::coat_edit(ui, &mut b.coat, weak, coats),
+                    BsSplit::Pbs => {
+                        ui.add(
+                            crate::widgets::Num::new(&mut b.pbs[0])
+                                .range(0.0..=1.0)
+                                .prefix("Tp "),
+                        )
+                        .accessible_name("Tp");
+                        ui.add(
+                            crate::widgets::Num::new(&mut b.pbs[1])
+                                .range(0.0..=1.0)
+                                .prefix("Ts "),
+                        )
+                        .accessible_name("Ts");
+                    }
                 }
-                BsSplit::Coat => crate::coat_defs::coat_edit(ui, &mut b.coat, weak, coats),
-                BsSplit::Pbs => {
-                    ui.add(
-                        crate::widgets::Num::new(&mut b.pbs[0])
-                            .range(0.0..=1.0)
-                            .prefix("Tp "),
-                    )
-                    .accessible_name("Tp");
-                    ui.add(
-                        crate::widgets::Num::new(&mut b.pbs[1])
-                            .range(0.0..=1.0)
-                            .prefix("Ts "),
-                    )
-                    .accessible_name("Ts");
-                }
-            }
+            });
             ui.checkbox(&mut b.arm_r, tr("Follow reflected arm"))
                 .on_hover_text(tr(
                     "Port to take when the path has no letter for this BS (default: transmitted)",
@@ -1632,114 +1634,6 @@ fn editor(ui: &mut Ui, combo: &mut Combo, views: &ViewCache, view: &mut View) ->
         view.set_sel(combo.swap_chain(k, d).or(Some(k)));
     }
     open
-}
-
-/// BS の残りの項目（形ごとの欄・面ごとの膜）と、口 B・C・D の先の並び
-pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Color32) {
-    let coats = crate::coat_defs::candidates(combo.coatings.keys());
-    let Some(p) = combo.get_mut(loc) else {
-        return;
-    };
-    let mut b = p.bs();
-    ui.horizontal_wrapped(|ui| {
-        if b.form != BsForm::Cube {
-            num(ui, tr("Splitting face tilt x"), &mut b.bs_angle[0], "°");
-            num(ui, tr("Tilt y"), &mut b.bs_angle[1], "°");
-        }
-        if b.form == BsForm::Plate {
-            num(ui, tr("Wedge x"), &mut b.wedge[0], "°");
-            num(ui, tr("Wedge y"), &mut b.wedge[1], "°");
-            ui.checkbox(&mut b.split_back, tr("Split at the back face"));
-        }
-        if b.form != BsForm::Ideal {
-            ui.label(RichText::new(tr("Other faces' coating")).color(weak));
-            crate::widgets::name_edit::name_edit(ui, &mut b.ar, 70.0, tr("no coating"), &coats, |_| true, "")
-                .on_hover_text(tr("Default coating of faces other than the splitting face (faces without their own coating)"));
-            for f in b.form.faces() {
-                let name = match *f {
-                    "front" => tr("Table"),
-                    "back" => tr("Back"),
-                    x => x,
-                };
-                ui.label(RichText::new(trf("Surface {}", &[&name])).color(weak));
-                let mut v = b.faces.get(*f).cloned().unwrap_or_default();
-                if crate::widgets::name_edit::name_edit(ui, &mut v, 56.0, tr("Default"), &coats, |_| true, "")
-                    .on_hover_text(if b.form == BsForm::Cube {
-                        tr("Coating of cube face a (port A), b (B), c (C), d (D). Empty uses the other faces' coating")
-                    } else {
-                        tr("Coating of the plate's front/back (not applied to the splitting face). Empty uses the other faces' coating")
-                    })
-                    .changed()
-                {
-                    if v.trim().is_empty() {
-                        b.faces.remove(*f);
-                    } else {
-                        b.faces.insert(f.to_string(), v);
-                    }
-                }
-            }
-        }
-    });
-    p.set_bs(&b);
-    // 分岐
-    let mut branched = p.is_branched();
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .checkbox(&mut branched, tr("Elements beyond ports (branch)"))
-            .on_hover_text(tr("Place elements beyond port B (transmitted), C (reflected) and D (reflection of light returning from B), e.g. interferometer arms. The BS becomes the last in its row and the elements after it move beyond the current port"))
-            .changed()
-        {
-            combo.set_branched(loc, branched);
-        }
-    });
-    let bs_ids = join::splitter_ids(combo);
-    let Some(p) = combo.get_mut(loc) else {
-        return;
-    };
-    if !p.is_branched() {
-        return;
-    }
-    let names = [
-        tr("Beyond port B (transmitted)"),
-        tr("Beyond port C (reflected)"),
-        tr("Beyond port D (returning reflection)"),
-    ];
-    let mut del: Option<(usize, usize)> = None;
-    for (port, name) in names.iter().enumerate() {
-        let b = &mut p.ports_mut()[port];
-        ui.horizontal_wrapped(|ui| {
-            let lbl = ui.label(RichText::new(*name).color(weak));
-            ui.add(
-                crate::widgets::Num::new(b.air_mut())
-                    .range(0.0..=1e5)
-                    .max_decimals(4)
-                    .prefix(format!("{} ", tr("air")))
-                    .suffix(" mm"),
-            )
-            .on_hover_text(tr("From the port to the first element (to the image plane if there is none)")).labelled_by(lbl.id);
-            for (j, e) in b.elems().iter().enumerate() {
-                ui.label("→");
-                let mut l = e.label();
-                if e.kind() == ElemKind::Mirror && e.mirror().back {
-                    l = trf("{} (returns)", &[&l]);
-                }
-                // 札は名前だけで、消すのは隣の ✖（札を押して消してしまわない）
-                ui.label(&l);
-                let x = ui.small_button("✖").accessible_name(trf("Remove {}", &[&l]));
-                if x.on_hover_text(tr("Remove")).clicked() {
-                    del = Some((port, j));
-                }
-            }
-            crate::widgets::menu::menu_button(ui, "＋", |ui| join::add_menu(ui, b.elem_list_mut(), &bs_ids))
-            .response
-            .on_hover_text(tr(
-                "Add an element at the end of this port's row (to select and edit it in the figure, set the path through this port)",
-            ));
-        });
-    }
-    if let Some((port, j)) = del {
-        p.ports_mut()[port].elem_list_mut().remove(j);
-    }
 }
 
 /// 面の並びの面の並びと種類。半径・コーニック・厚さ・ガラス・半直径はレンズデータの表で編集し、

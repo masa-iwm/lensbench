@@ -151,9 +151,10 @@ fn json_catalog_parts_build() {
         let pr = c.project();
         let b = pr["blocks"].as_array().unwrap();
         if parts[1..].contains(&"BSP-254") {
+            // 中身は品から引く（ブロックは出どころだけ）
             let bs = b.iter().find(|x| x["type"] == "splitter").unwrap();
-            assert_eq!(bs["form"], "plate");
-            assert_eq!(bs["thickness"], 1.0);
+            assert_eq!(bs["source"]["user"]["item"], "BSP-254");
+            assert!(bs.get("form").is_none(), "{bs}");
         }
         if parts[0] == "SL-254-50" {
             assert!(b

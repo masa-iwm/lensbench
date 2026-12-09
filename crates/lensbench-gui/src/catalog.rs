@@ -2314,26 +2314,22 @@ mod tests {
         assert_eq!(negative_preview_focus(-50.0, 3.0, None), (false, 51.5));
     }
 
-    /// カタログの鏡は品を引くブロック。BS の膜は組合せのブロックに写る
+    /// カタログの鏡・BS は品を引くブロック
     #[test]
     fn coat_goes_to_block() {
         let mut r = lens("X", "M", f64::NAN, 25.4);
-        r.kind = RowKind::Mirror;
-        r.mirror = Some((0.0, 0.0));
-        r.coat = "HR".into();
+        (r.kind, r.mirror) = (RowKind::Mirror, Some((0.0, 0.0)));
         let (p, _) = pick_from(&r);
         assert_eq!(p.block("M1")["source"]["catalog"]["part"], "M");
-        r.kind = RowKind::Splitter;
-        r.coat = "BS3".into();
-        r.splitter = Some(json!({ "form": "cube", "size": 10.0, "glass": "N-SF11", "ar": "AR2" }));
+        // BS の中身は品から（欄は品の値、ブロックは出どころだけ）
+        let cat = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/lenses/LBP/parts.json");
+        (r.kind, r.part) = (RowKind::Splitter, "BS-127".into());
+        r.source = Some(cat.display().to_string());
+        r.splitter = Some(json!({ "form": "cube", "size": 12.7 }));
         let (p, _) = pick_from(&r);
-        assert_eq!((p.bs().size, p.bs().glass.as_str()), (10.0, "N-SF11"));
-        let b = p.block("BS1");
-        assert_eq!(
-            (b["coat"].as_str(), b["ar"].as_str()),
-            (Some("BS3"), Some("AR2"))
-        );
-        assert_eq!(b["size"], 10.0);
+        assert_eq!((p.bs().size, p.bs().glass.as_str()), (12.7, "N-BK7"));
+        assert!(p.block("BS1").get("size").is_none());
     }
 }
 

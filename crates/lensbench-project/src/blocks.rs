@@ -1366,7 +1366,9 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     }
                 }
             }
-            Block::Splitter { id, spec, place } => {
+            Block::Splitter {
+                id, spec, place, ..
+            } => {
                 self.splitter_forward(id, spec, place, siblings, idx)?;
             }
             Block::Join { splitter, port, .. } => {

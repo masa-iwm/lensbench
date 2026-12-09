@@ -109,6 +109,9 @@ pub fn label(r: &Row, part: Option<(&str, &str)>) -> String {
         },
         Block::Mirror {
             source: Some(src), ..
+        }
+        | Block::Splitter {
+            source: Some(src), ..
         } => match src.name() {
             ("", p) => p.to_string(),
             (v, p) => format!("{v} {p}"),

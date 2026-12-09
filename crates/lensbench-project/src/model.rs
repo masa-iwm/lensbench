@@ -594,6 +594,10 @@ pub enum Block {
     Splitter {
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
+        /// カタログの BS: 中身（形・寸法・硝材・膜・分岐比）は品から引き、ブロックには使い方（angle・arm・ports・at）
+        /// だけを書く
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<crate::PartSource>,
         #[serde(flatten)]
         spec: SplitterSpec,
         #[serde(flatten)]

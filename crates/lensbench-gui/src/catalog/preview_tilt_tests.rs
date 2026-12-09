@@ -103,9 +103,13 @@ fn catalog_rows_start_with_their_kind_air() {
 /// 光線は絞りを通ってから板を貫く（板より後ろから始まらない）
 #[test]
 fn plate_splitter_preview_stop_before_plate() {
+    // 中身は品から（ユーザーカタログの平板 BS）
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cat = root.join("examples/lenses/LBP/parts.json");
     let r = LensRow {
-        vendor: "V".into(),
-        part: "BSP".into(),
+        vendor: "LB".into(),
+        part: "BSP-254".into(),
+        source: Some(cat.display().to_string()),
         kind: RowKind::Splitter,
         efl: f64::NAN,
         diameter: 25.4,
@@ -117,7 +121,6 @@ fn plate_splitter_preview_stop_before_plate() {
         ..Default::default()
     };
     let p = preview_project(&r);
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let glass = root.join("tests/glass").display().to_string();
     let dir = std::env::temp_dir().join(format!("lensbench-gui-bsprev-{}", std::process::id()));
     lensbench_core::vfs::create_dir_all(&dir).unwrap();

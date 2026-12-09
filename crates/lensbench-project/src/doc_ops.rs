@@ -238,7 +238,15 @@ pub fn absolutize(v: &mut Value, base: &std::path::Path) {
                     }
                 }
                 Some("group") => walk(&mut b["blocks"], abs),
+                Some("mirror") => {
+                    if let Some(x) = b.pointer_mut("/source/user/path") {
+                        abs(x);
+                    }
+                }
                 Some("splitter") => {
+                    if let Some(x) = b.pointer_mut("/source/user/path") {
+                        abs(x);
+                    }
                     for k in crate::PORT_LISTS {
                         if let Some(x) = b.pointer_mut(k) {
                             walk(x, abs);

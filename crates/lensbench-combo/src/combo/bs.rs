@@ -300,38 +300,54 @@ impl Bs {
     }
 }
 
+/// カタログの BS のブロックに書く使い方の項目
+const USAGE: [&str; 6] = ["id", "source", "angle", "arm", "ports", "at"];
+
 impl Pick {
-    /// カタログの BS（中身 spec を写す。膜 coat が空でなければ分ける面の膜。硝材が無ければ既定の硝材）
-    pub fn catalog_splitter(vendor: &str, part: &str, spec: &Value, coat: &str) -> Pick {
+    /// カタログの BS: 中身は品から引き、ブロックには使い方（傾き・腕・口の先）だけを書く
+    pub fn catalog_splitter(src: lensbench_project::PartSource) -> Pick {
         let mut p = Pick::new(ElemKind::Splitter);
-        p.vendor = vendor.to_string();
-        p.part = part.to_string();
-        let glass = p.bs().glass;
-        let mut v = spec.clone();
-        v["type"] = json!("splitter");
-        if !coat.is_empty() {
-            v["coat"] = json!(coat);
-        }
-        let mut b = Bs::from_block(&v);
-        if b.glass.is_empty() {
-            b.glass = glass;
-        }
-        if let Some(m) = v.as_object_mut() {
-            b.write(m);
-        }
-        // 読めない中身は既定の BS のまま（展開でも読めない）
-        if let Ok(x) = super::raw::read_block(&v) {
+        if let Ok(x) = super::raw::read_block(&json!({"type": "splitter", "source": src})) {
             p.block = x;
         }
         p
     }
 
-    /// BS の欄（BS でなければ既定）
+    /// カタログの BS の出どころ
+    pub fn splitter_source(&self) -> Option<&lensbench_project::PartSource> {
+        match &self.block {
+            lensbench_project::Block::Splitter { source, .. } => source.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// カタログの BS の品の中身（ユーザーカタログのファイルを読む。読めなければ None）
+    fn splitter_item(&self) -> Option<Value> {
+        let Some(lensbench_project::PartSource::User(u)) = self.splitter_source() else {
+            return None;
+        };
+        let c = lensbench_project::UserCatalog::load_shared(std::path::Path::new(&u.path)).ok()?;
+        match c.items.get(&u.item)?.blocks() {
+            [b @ lensbench_project::Block::Splitter { .. }] => serde_json::to_value(b).ok(),
+            _ => None,
+        }
+    }
+
+    /// BS の欄（BS でなければ既定）。カタログの BS は品の中身に、ブロックの使い方を重ねる
     pub fn bs(&self) -> Bs {
         if self.kind != ElemKind::Splitter {
             return Bs::DEFAULT;
         }
-        Bs::from_block(&serde_json::to_value(&self.block).unwrap_or_default())
+        let mut v = serde_json::to_value(&self.block).unwrap_or_default();
+        if let Some(mut m) = self.splitter_item() {
+            for k in USAGE {
+                if let Some(x) = v.get(k) {
+                    m[k] = x.clone();
+                }
+            }
+            v = m;
+        }
+        Bs::from_block(&v)
     }
 
     /// BS の欄をブロックに書く（変わらなければ書かない。読んだブロックの形を残す）
@@ -342,7 +358,19 @@ impl Pick {
         let mut v = serde_json::to_value(&self.block).unwrap_or_else(|_| json!({}));
         if let Some(m) = v.as_object_mut() {
             m.insert("type".into(), json!("splitter"));
-            b.write(m);
+            if self.splitter_source().is_some() {
+                // カタログの BS は使い方の項目だけ
+                let mut all = m.clone();
+                b.write(&mut all);
+                for k in ["angle", "arm"] {
+                    match all.remove(k) {
+                        Some(x) => m.insert(k.into(), x),
+                        None => m.remove(k),
+                    };
+                }
+            } else {
+                b.write(m);
+            }
         }
         if let Ok(x) = super::raw::read_block(&v) {
             self.block = x;

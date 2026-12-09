@@ -2,6 +2,7 @@
 
 use super::{LensRow, RowKind};
 use crate::combo::Pick;
+use lensbench_project::{PartRef, PartSource, UserRef};
 
 /// カタログの行の要素と、その後の空気の初めの値
 pub(crate) fn pick_from(r: &LensRow) -> (Pick, f64) {
@@ -11,29 +12,26 @@ pub(crate) fn pick_from(r: &LensRow) -> (Pick, f64) {
     } else {
         5.0
     };
-    // カタログの BS は BS のブロック（中身を写す。組合せで向き・経路・寸法を変えられる）
-    if let (RowKind::Splitter, Some(sp)) = (r.kind, &r.splitter) {
-        let p = Pick::catalog_splitter(&r.vendor, &r.part, sp, &r.coat);
+    // カタログの鏡・BS は品を引くブロック（ファイルのカタログはその項目）。鏡は傾けて光軸を折れる、BS は向き・経路を
+    // 組合せで変えられる
+    let src = || match &r.source {
+        Some(f) if !f.is_empty() => PartSource::User(UserRef {
+            path: f.clone(),
+            item: r.part.clone(),
+        }),
+        _ => PartSource::Catalog(PartRef {
+            vendor: r.vendor.clone(),
+            part: r.part.clone(),
+        }),
+    };
+    if r.kind == RowKind::Splitter && r.splitter.is_some() {
+        let p = Pick::catalog_splitter(src());
         let air = p.kind().new_air();
         return (p, air);
     }
-    // カタログの鏡は鏡のブロック（傾けて光軸を折れる）。面は品から引く（ファイルのカタログはその項目）
     if r.mirror.is_some() {
-        use lensbench_project::{PartRef, PartSource, UserRef};
-        let src = match &r.source {
-            Some(f) if !f.is_empty() => PartSource::User(UserRef {
-                path: f.clone(),
-                item: r.part.clone(),
-            }),
-            _ => PartSource::Catalog(PartRef {
-                vendor: r.vendor.clone(),
-                part: r.part.clone(),
-            }),
-        };
-        return (
-            Pick::catalog_mirror(src),
-            crate::combo::ElemKind::Mirror.new_air(),
-        );
+        let m = crate::combo::ElemKind::Mirror;
+        return (Pick::catalog_mirror(src()), m.new_air());
     }
     // lensbench 形式のカタログの玉はカタログのファイルの項目
     let mut p = match &r.source {

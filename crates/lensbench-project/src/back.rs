@@ -478,7 +478,12 @@ pub(crate) fn portable(
             place,
             faces,
         },
-        Block::Splitter { id, spec, place } => {
+        Block::Splitter {
+            id,
+            mut source,
+            spec,
+            place,
+        } => {
             let mut spec = spec;
             for l in [&mut spec.ports.b, &mut spec.ports.c, &mut spec.ports.d] {
                 *l = std::mem::take(l)
@@ -486,7 +491,37 @@ pub(crate) fn portable(
                     .map(|x| portable(c, x, cats))
                     .collect::<Result<_, _>>()?;
             }
-            Block::Splitter { id, spec, place }
+            if let Some(PartSource::User(u)) = &mut source {
+                u.path = abs(c, &u.path);
+            }
+            Block::Splitter {
+                id,
+                source,
+                spec,
+                place,
+            }
+        }
+        Block::Mirror {
+            id,
+            fold,
+            surface,
+            mut source,
+            back,
+            place,
+            faces,
+        } => {
+            if let Some(PartSource::User(u)) = &mut source {
+                u.path = abs(c, &u.path);
+            }
+            Block::Mirror {
+                id,
+                fold,
+                surface,
+                source,
+                back,
+                place,
+                faces,
+            }
         }
         x => x,
     })

@@ -733,3 +733,78 @@ fn faces_of_blocks_in_arms() {
     assert!(r.surfaces.iter().all(|s| s.semi != 3.5));
     assert!(r.solves.is_empty());
 }
+
+/// カタログの BS（`source`）は品の中身（形・寸法・硝材・分岐比）を引き、ブロックの使い方（angle・経路）で置く。
+/// 中身を書いた BS と同じ系。`source` のある BS に中身の項目は書けない
+#[test]
+fn a_catalog_bs_takes_its_body_from_the_item() {
+    let mk = |bs: &str| {
+        format!(
+            r#"[{{"type": "stop", "semi": 3}}, {{"type": "air", "t": 10}}, {bs},
+           {{"type": "air", "t": 20}}, {LENS}, {{"type": "air", "t": 60}}]"#
+        )
+    };
+    let src =
+        r#""source": {"user": {"path": "../../examples/lenses/LBP/parts.json", "item": "BS-127"}}"#;
+    for path in ["T", "R"] {
+        let own = sys(
+            &mk(
+                r#"{"type": "splitter", "id": "BS", "form": "cube", "size": 12.7, "glass": "N-BK7", "ratio": 0.5, "angle": [-45, 0]}"#,
+            ),
+            Some(path),
+        );
+        let cat = sys(
+            &mk(&format!(
+                r#"{{"type": "splitter", "id": "BS", {src}, "angle": [-45, 0]}}"#
+            )),
+            Some(path),
+        );
+        assert_eq!(cat.surfaces.len(), own.surfaces.len());
+        same_global(&cat, &own, 1e-12);
+    }
+    let p = proj(&mk(&format!(
+        r#"{{"type": "splitter", "id": "BS", {src}, "size": 10}}"#
+    )));
+    let e = expand(&p, &env(), &ExpandOpts::default()).unwrap_err();
+    assert!(e.to_string().contains("write only angle"), "{e}");
+    let p = proj(&mk(
+        r#"{"type": "splitter", "id": "BS", "source": {"user": {"path": "../../examples/lenses/LBP/parts.json", "item": "PM-254"}}}"#,
+    ));
+    let e = expand(&p, &env(), &ExpandOpts::default()).unwrap_err();
+    assert!(e.to_string().contains("not a BS"), "{e}");
+}
+
+/// 文書の操作の絶対パス化（GUI の組合せは作業用のフォルダで展開する）は、鏡・BS の `source.user` のパスも直す
+#[test]
+fn absolutize_fixes_mirror_and_bs_sources() {
+    let rel = "../../examples/lenses/LBP/parts.json";
+    let blocks = format!(
+        r#"[{{"type": "stop", "semi": 3}}, {{"type": "air", "t": 10}},
+           {{"type": "splitter", "id": "BS", "source": {{"user": {{"path": "{rel}", "item": "BS-127"}}}}, "angle": [-45, 0]}},
+           {{"type": "air", "t": 20}},
+           {{"type": "mirror", "id": "M", "fold": [45, 0], "source": {{"user": {{"path": "{rel}", "item": "PM-254"}}}}}},
+           {{"type": "air", "t": 30}}]"#
+    );
+    let mut v: serde_json::Value =
+        serde_json::from_str(&format!("{{ {HEAD} \"blocks\": {blocks} }}")).unwrap();
+    lensbench_project::doc_ops::absolutize(&mut v, &root().join("tests/refs"));
+    for k in [2, 4] {
+        let p = v["blocks"][k]["source"]["user"]["path"].as_str().unwrap();
+        assert!(std::path::Path::new(p).is_absolute(), "{p}");
+    }
+    // 別のフォルダを基準にしても展開できる
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let e = Env {
+        base: std::env::temp_dir(),
+        ..env()
+    };
+    expand(
+        &p,
+        &e,
+        &ExpandOpts {
+            path: Some("T"),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+}

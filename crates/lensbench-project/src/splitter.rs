@@ -1023,6 +1023,10 @@ pub(crate) fn expand_mode(
     within: &[crate::Loading],
     mode: Mode,
 ) -> Result<crate::expand::Walk, crate::ExpandError> {
+    // カタログの BS の中身を品から（ブロックの位置は変わらないので、誤りのブロックの道はそのまま）
+    let resolved = crate::part_source::resolve_splitters(p, env)
+        .map_err(|error| crate::ExpandError { error, block: None })?;
+    let p = resolved.as_ref().unwrap_or(p);
     let mut failed = None;
     crate::expand::expand_body(p, env, path, search, cache, within, &mut failed, mode).map_err(
         |error| crate::ExpandError {

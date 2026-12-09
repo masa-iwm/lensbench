@@ -750,6 +750,17 @@
               "format": "double",
               "type": "number"
             },
+            "source": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PartSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "カタログの BS: 中身（形・寸法・硝材・膜・分岐比）は品から引き、ブロックには使い方（angle・arm・ports・at）\nだけを書く"
+            },
             "split_face": {
               "$ref": "#/$defs/SplitFace",
               "default": "front",
