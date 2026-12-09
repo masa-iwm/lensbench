@@ -292,9 +292,7 @@ impl Sheet for McSheet<'_> {
                 return match self.col(col) {
                     None => Cell::text(tr("Other system settings")).ro(ro()),
                     Some(st) => {
-                        let own = st
-                            .as_ref()
-                            .is_some_and(|n| self.c.state_more.contains_key(n));
+                        let own = st.as_ref().is_some_and(|n| self.c.has_state_more(n));
                         Cell::text(if own { tr("changed") } else { "—" }).ro(ro())
                     }
                 };

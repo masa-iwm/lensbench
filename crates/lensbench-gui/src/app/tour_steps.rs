@@ -213,12 +213,12 @@ impl App {
     fn tour_states(&mut self, ctx: &egui::Context) {
         // 干渉計の組合せに状態を足し、状態だけの系の値（物体距離）と経路（参照の腕）にする
         let c = &mut self.c.d.doc.combo;
-        c.states = vec!["参照".into()];
+        c.set_state_names(&["参照"]);
         c.state = Some("参照".into());
         let mut s = c.snap();
         s.object_distance = Some(200.0);
         c.set_state_snap("参照", &s);
-        c.state_path.insert("参照".into(), "RR".into());
+        c.set_state_path("参照", Some("RR".into()));
         let p = c.project();
         self.c.build_combo(p);
         self.dispatch(ctx, Msg::FocusKind(Kind::SysSettings));

@@ -246,7 +246,7 @@ fn on_off_back_and_states() {
     assert!(v.get("states").is_none());
     assert_eq!(c.span_ids(), vec!["L1", "", "M1"]);
     // 状態: P1 を入れ、L1 の後の空気を変える
-    c.states.push("測定".into());
+    c.push_state("測定");
     c.state = Some("測定".into());
     c.elem_mut(1).state_on_mut().insert("測定".into(), true);
     *c.air_at_mut(&[0], Some("測定")).unwrap() = 12.0;
@@ -294,7 +294,7 @@ fn state_place_settings_and_path() {
     let mut c = {
         let mut c0 =
             Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Mirror)]);
-        c0.states = vec!["S".into()];
+        c0.set_state_names(&["S"]);
         c0
     };
     let st = Some("S");
@@ -314,7 +314,7 @@ fn state_place_settings_and_path() {
     s.waves = vec![Wave::um(0.55)];
     s.primary = 1;
     c.set_state_snap("S", &s);
-    c.state_path.insert("S".into(), "tr".into());
+    c.set_state_path("S", Some("tr".into()));
     let v = c.project();
     let ids = c.ids();
     let set = &v["states"][0]["set"];
@@ -367,7 +367,7 @@ fn groups_wrap_runs_and_move_by_state() {
     *c.elem_mut(2).group_mut() = vec!["G1".into()];
     c.set_air_after(1, 3.0);
     c.set_air_after(2, 30.0);
-    c.states.push("tele".into());
+    c.push_state("tele");
     c.groups.push(GroupDef {
         name: "G1".into(),
         role: "zoom".into(),
@@ -444,7 +444,7 @@ fn groups_split_runs_and_element_names() {
 #[test]
 fn stale_group_shift_is_not_written() {
     let mut c = Combo::with_elems((0..2).map(|_| Pick::new(ElemKind::Lens)).collect());
-    c.states.push("tele".into());
+    c.push_state("tele");
     c.groups.push(GroupDef {
         name: "G1".into(),
         state_shift: [("tele".to_string(), 2.0)].into(),

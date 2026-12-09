@@ -8,7 +8,7 @@ fn rows_follow_state_values() {
     let mut c = Combo::default();
     c.push_elem(Pick::new_zmx_range("a.zmx"));
     c.push_elem(Pick::new(ElemKind::Plate));
-    c.states = vec!["Config 1".into(), "Config 2".into()];
+    c.set_state_names(&["Config 1", "Config 2"]);
     assert!(items(&c, false, &[]).is_empty());
     c.elem_mut(0)
         .zmx_mut()
@@ -40,7 +40,7 @@ fn rows_follow_state_values() {
 fn system_rows() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into(), "B".into()];
+        c0.set_state_names(&["A", "B"]);
         c0
     };
     assert!(!items(&c, false, &[])
@@ -72,7 +72,7 @@ fn system_rows() {
     assert_eq!(c.state_snap("A").unwrap().object_distance, Some(100.0));
     w2.clear(&mut c, "A");
     od.clear(&mut c, "A");
-    assert!(!c.state_sys.contains_key("A"));
+    assert!(!c.state_has_sys("A"));
     // 基本を変える
     w2.set(&mut c, None, Val::Num(0.6), &cx);
     assert_eq!(c.waves[1].um, 0.6);
@@ -97,7 +97,7 @@ fn face_rows() {
     };
     // 状態が無ければ構成 2 つを足す
     add_row(&mut c, &mut view, Item::Face(f.clone()), &now);
-    assert_eq!(c.states, ["Config 1", "Config 2"]);
+    assert_eq!(c.state_list(), ["Config 1", "Config 2"]);
     assert_eq!(
         c.elems()[0].state_edit("Config 2", 0, "t"),
         Some(&json!(3.0))
@@ -160,7 +160,7 @@ fn current_state_value_is_not_base() {
     // 今の状態 A が t を 5 に上書きし、今の系の t は 5（基本は 3 だが覚えていない）
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into(), "B".into()];
+        c0.set_state_names(&["A", "B"]);
         c0.state = Some("A".into());
         c0
     };
@@ -206,7 +206,7 @@ fn current_state_value_is_not_base() {
 fn stop_tele_rows() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into()];
+        c0.set_state_names(&["A"]);
         c0
     };
     c.push_elem(Pick::new(ElemKind::Plate));
@@ -235,7 +235,7 @@ fn stop_tele_rows() {
 fn config_pickups() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into(), "B".into()];
+        c0.set_state_names(&["A", "B"]);
         c0
     };
     c.push_elem(Pick::new(ElemKind::Plate));
@@ -293,8 +293,8 @@ fn config_pickups() {
     d.elem_mut(0).mc_picks_mut().clear();
     for s in sts {
         if let Some(a) = s.get("picks") {
-            d.state_picks.insert(
-                s["name"].as_str().unwrap().into(),
+            d.set_state_picks(
+                s["name"].as_str().unwrap(),
                 serde_json::from_value(a.clone()).unwrap(),
             );
         }
@@ -311,7 +311,7 @@ fn config_pickups() {
         a
     };
     assert_eq!(sorted(&d), sorted(&c));
-    assert!(d.state_picks.is_empty());
+    assert!(d.state_names().all(|n| d.state_picks(n).is_empty()));
     // 名前を変える・消す
     c.rename_state("A", "C").unwrap();
     assert_eq!(picks::pick_of(&c, &air, "B").unwrap().from, "C");
@@ -326,23 +326,23 @@ fn config_pickups() {
 fn insert_and_move_configs() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into(), "B".into()];
+        c0.set_state_names(&["A", "B"]);
         c0
     };
     c.push_elem(Pick::new(ElemKind::Plate));
     c.state_air_at_mut(&[0]).unwrap().insert("A".into(), 9.0);
     let air = Item::Air(vec![0]);
     let n = picks::add_state_with_picks(&mut c, "A", std::slice::from_ref(&air)).unwrap();
-    assert_eq!(c.states, ["A", n.as_str(), "B"]);
+    assert_eq!(c.state_list(), ["A", n.as_str(), "B"]);
     assert_eq!(c.air_at(&[0], Some(&n)), 9.0);
     assert_eq!(picks::pick_of(&c, &air, &n).unwrap().from, "A");
     let m = c.next_config_name();
     c.add_state(&m, None);
     c.place_state_after(&m, "A");
-    assert_eq!(c.states[1], m);
+    assert_eq!(c.state_list()[1], m);
     assert!(c.move_state("B", -1));
     assert!(!c.move_state("A", -1));
-    assert_eq!(c.states.last().map(String::as_str), Some(n.as_str()));
+    assert_eq!(c.state_names().last(), Some(n.as_str()));
 }
 
 /// 開口の最大の半径: 基本の開口が分かるときだけ、無いか円形・遮蔽の最大の半径を変える
@@ -384,7 +384,7 @@ fn aperture_max_radius() {
 fn unwritable_pickup_is_not_a_change() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into()];
+        c0.set_state_names(&["A"]);
         c0
     };
     let none = |_: &Face| None;
@@ -402,12 +402,12 @@ fn unwritable_pickup_is_not_a_change() {
     // 書けない主波長のピックアップでシステムの値の写しを作らない
     let mut d = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into()];
+        c0.set_state_names(&["A"]);
         c0
     };
     picks::set_pick(&mut d, &p, "A", &picks::Src::conf(""), 0.0, 50.0);
     picks::apply(&mut d, &cx);
-    assert!(d.state_sys.is_empty());
+    assert!(!d.any_state_sys());
 }
 
 /// 表の部品で描く状態の表: セルの種類・打った文字の読み方・空にすると基本へ・ピックアップは書けない・行の入れ替え
@@ -416,7 +416,7 @@ fn sheet_cells_and_set() {
     use crate::widgets::sheet::{Kind, Sheet};
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into(), "B".into()];
+        c0.set_state_names(&["A", "B"]);
         c0
     };
     c.push_elem(Pick::new(ElemKind::Plate));
@@ -472,7 +472,7 @@ fn sheet_move_cols_and_add_rows() {
     use crate::widgets::sheet::Sheet;
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into(), "B".into()];
+        c0.set_state_names(&["A", "B"]);
         c0
     };
     let none = |_: &Face| None;
@@ -518,7 +518,7 @@ fn sheet_keys_reach_state_values() {
     let _g = crate::serve_lock();
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into()];
+        c0.set_state_names(&["A"]);
         c0
     };
     c.push_elem(Pick::new(ElemKind::Plate));
@@ -575,7 +575,7 @@ fn sheet_keys_reach_state_values() {
 fn pickups_from_another_row() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into(), "B".into()];
+        c0.set_state_names(&["A", "B"]);
         c0
     };
     c.push_elem(Pick::new(ElemKind::Plate));
@@ -668,7 +668,7 @@ fn element_names_have_ids() {
 fn looped_pickups_are_not_applied() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into(), "B".into()];
+        c0.set_state_names(&["A", "B"]);
         c0
     };
     c.push_elem(Pick::new(ElemKind::Plate));
@@ -715,7 +715,7 @@ fn looped_pickups_are_not_applied() {
 fn comment_rows() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into(), "B".into()];
+        c0.set_state_names(&["A", "B"]);
         c0
     };
     c.mc_comments.push(Default::default());
@@ -758,7 +758,7 @@ fn comment_rows() {
 fn remove_several_comment_rows() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into()];
+        c0.set_state_names(&["A"]);
         c0
     };
     let now = |_: &Face| None;
@@ -787,7 +787,7 @@ fn remove_several_comment_rows() {
 fn remap_group_rows() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into()];
+        c0.set_state_names(&["A"]);
         c0
     };
     let pk = |k: &str, r: &str| crate::combo::McPick {
@@ -834,7 +834,7 @@ fn remap_group_rows() {
 fn row_order_is_kept_in_combo() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into()];
+        c0.set_state_names(&["A"]);
         c0
     };
     let now = |_: &Face| None;
@@ -865,7 +865,7 @@ fn row_order_is_kept_in_combo() {
 fn state_keeps_only_changed_system_values() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into()];
+        c0.set_state_names(&["A"]);
         c0
     };
     let none = |_: &Face| None;
@@ -932,7 +932,7 @@ fn infinite_only_for_radius() {
 fn row_rank_follows_face_numbers() {
     let mut c = {
         let mut c0 = Combo::with_elems(vec![Pick::new(ElemKind::Lens)]);
-        c0.states = vec!["A".into()];
+        c0.set_state_names(&["A"]);
         c0
     };
     let face = |surf: usize| {
@@ -958,7 +958,7 @@ fn row_rank_follows_face_numbers() {
 fn remove_reordered_comment_rows() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into()];
+        c0.set_state_names(&["A"]);
         c0
     };
     let now = |_: &Face| None;
@@ -1032,7 +1032,7 @@ fn zmx_ops_filter_and_add() {
     // 最後の空の行: 演算子名（大小を問わない）で絞り、演算子と番号で足す
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into(), "B".into()];
+        c0.set_state_names(&["A", "B"]);
         c0
     };
     let none = |_: &Face| None;
@@ -1077,7 +1077,7 @@ fn zmx_op_thic_of_last_surface_adds_air() {
     use crate::widgets::sheet::Sheet;
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.states = vec!["A".into()];
+        c0.set_state_names(&["A"]);
         c0
     };
     c.insert_plane(0);

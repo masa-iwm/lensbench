@@ -112,7 +112,7 @@ fn zmx_text_rows_into(c: &mut Combo, f: &Path, n: usize) {
     if let Some(titles) = zmx_text_rows(&txt, "LTTL", n).into_iter().next() {
         for (k, title) in titles {
             let from = format!("Config {k}");
-            if c.states.contains(&from) {
+            if c.has_state(&from) {
                 let _ = c.rename_state(&from, &title);
             }
         }
@@ -317,12 +317,6 @@ impl Combo {
         c.picks = list(rest, false, &mut c.groups)?;
         refs_unique(&c, &v)?;
         states(&mut c, &p)?;
-        c.state_picks = p
-            .states
-            .iter()
-            .filter(|s| !s.picks.is_empty())
-            .map(|s| (s.name.clone(), s.picks.clone()))
-            .collect();
         mechanics(&mut c, &v)?;
         // 作り直したプロジェクトが元と同じか
         let a = canon(&orig)?;
@@ -432,6 +426,14 @@ fn find_block<'a>(bs: &'a mut Value, id: &str) -> Option<&'a mut Value> {
 }
 
 /// 系の値（波長・開口・視野・物体距離など）を v から c へ
+/// 基本の系の値 base の上に、プロジェクトの系の値の JSON v（`put_settings` の形）を読んだもの
+pub(crate) fn snap_from(base: &crate::sysset::SysSnap, v: &Value) -> R<crate::sysset::SysSnap> {
+    let mut t = Combo::default();
+    t.apply_snap(base);
+    settings(&mut t, v)?;
+    Ok(t.snap())
+}
+
 fn settings(c: &mut Combo, v: &Value) -> R<()> {
     let e = |x: serde_json::Error| x.to_string();
     c.waves = serde_json::from_value(v["wavelengths"].clone()).map_err(e)?;
@@ -976,42 +978,28 @@ fn find_air<'a>(ps: &'a mut [Pick], id: &str) -> Option<&'a mut Air> {
 
 /// 状態（要素の ON/OFF・置き方、空気、群の移動、系の値、BS の経路）
 fn states(c: &mut Combo, p: &Project) -> R<()> {
-    let base = c.clone();
-    let base_v = c.project();
+    let base = c.snap();
     for st in &p.states {
         let n = st.name.clone();
-        c.states.push(n.clone());
-        let mut merged = base_v.clone();
-        for (k, x) in &st.system {
-            match k.as_str() {
-                "path" => {
-                    c.state_path.insert(n.clone(), s(x));
-                }
-                "wavelengths" | "primary" | "aperture" | "fields" | "object_distance"
-                | "telecentric" | "aiming" | "afocal" | "afocal_unit" => {
-                    if x.is_null() {
-                        merged.as_object_mut().map(|o| o.remove(k));
-                    } else {
-                        merged[k] = x.clone();
-                    }
-                }
-                // 欄の無い系の値は、そのまま持って書き戻す
-                _ => {
-                    c.state_more
-                        .entry(n.clone())
-                        .or_default()
-                        .insert(k.clone(), x.clone());
-                }
-            }
+        // 系の値: 欄のある項目は基本に当てて読み、基本と違う項目だけを持つ。ほか（経路・温度と気圧・GLRS など）は
+        // そのまま持って書き戻す
+        let snap = crate::combo::state_sys::snap_of(&base, &st.system)?;
+        let system = st
+            .system
+            .iter()
+            .filter(|(k, _)| !crate::combo::state_sys::SNAP_KEYS.contains(&k.as_str()))
+            .map(|(k, x)| (k.clone(), x.clone()))
+            .collect();
+        c.states.push(lensbench_project::State {
+            name: n.clone(),
+            system,
+            picks: st.picks.clone(),
+            ..Default::default()
+        });
+        if snap != base {
+            c.set_state_snap(&n, &snap);
         }
-        let mut t = base.clone();
-        settings(&mut t, &merged)?;
-        if t.snap() != base.snap() {
-            c.state_sys.insert(
-                n.clone(),
-                crate::sysset::SysDiff::of(&base.snap(), &t.snap()),
-            );
-        }
+        c.sys_own.remove(&n);
         for (id, set) in &st.set {
             if let Some(g) = c.groups.iter_mut().find(|g| g.name == *id && !g.anon) {
                 for (k, x) in set {

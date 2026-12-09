@@ -316,7 +316,7 @@ mod tests {
             c.elems().iter().map(|p| p.kind()).collect::<Vec<_>>()
         );
         // LTTL は構成（状態）の名前
-        assert_eq!(c.states, ["m=-1.1000 D=7.9", "Tele"]);
+        assert_eq!(c.state_list(), ["m=-1.1000 D=7.9", "Tele"]);
         let n = "Tele";
         // 玉 1 の後の空気・玉 1 の厚さ・玉 2 の曲率と材料は状態の値。絞りは面 S2 へ移る
         let (l1, l2, s2) = (&c.elems()[1], &c.elems()[3], &c.elems()[2]);
@@ -329,8 +329,8 @@ mod tests {
         assert_eq!(l2.state_edit(n, 0, "r"), Some(&json!(50.0)));
         assert_eq!(l2.state_edit(n, 0, "material"), Some(&json!("F2")));
         assert_eq!(s2.state_stop().get(n), Some(&0));
-        assert!(c.state_sys.contains_key(n));
-        assert!(!c.state_sys.contains_key("m=-1.1000 D=7.9"));
+        assert!(c.state_has_sys(n));
+        assert!(!c.state_has_sys("m=-1.1000 D=7.9"));
         // MCOM はコメント行（構成ごとの文。空白を含む文も）
         assert_eq!(c.mc_comments.len(), 1);
         assert_eq!(c.mc_comments[0].values["m=-1.1000 D=7.9"], "wide");
@@ -513,7 +513,7 @@ mod tests {
         let l = &c.elems()[1];
         assert_eq!(l.base_edit(0, "mech"), Some(&json!(9.0)));
         assert_eq!(l.base_edit(1, "chip"), None);
-        let n = &c.states[1];
+        let n = &c.state_list()[1];
         assert_eq!(l.state_edit(n, 0, "mech"), Some(&json!(10.0)));
         assert_eq!(l.state_edit(n, 1, "chip"), Some(&json!(0.5)));
     }

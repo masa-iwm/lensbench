@@ -266,10 +266,6 @@ impl Combo {
             f(&mut g.state_on);
             f(&mut g.state_place);
         }
-        f(&mut self.state_sys);
-        f(&mut self.state_picks);
-        f(&mut self.state_path);
-        f(&mut self.state_more);
         for m in &mut self.mc_comments {
             f(&mut m.values);
         }
@@ -279,21 +275,29 @@ impl Combo {
     /// （OpticStudio の構成の挿入と同じく、今の構成の写し）。足した状態を今の状態にする。足したか
     pub fn add_state(&mut self, name: &str, from: Option<&str>) -> bool {
         let name = name.trim();
-        if name.is_empty() || self.states.iter().any(|s| s == name) {
+        if name.is_empty() || self.has_state(name) {
             return false;
         }
-        if let Some(f) = from.filter(|f| self.states.iter().any(|s| s == f)) {
+        if let Some(f) = from.filter(|f| self.has_state(f)) {
             let f = f.to_string();
             self.each_state_map(&mut |m| m.copy(&f, name));
             self.each_pick_list(&mut |v| picks_copy(v, &f, name));
             let at = self
                 .states
                 .iter()
-                .position(|s| *s == f)
+                .position(|s| s.name == f)
                 .map_or(self.states.len(), |i| i + 1);
-            self.states.insert(at, name.to_string());
+            let mut st = self.states[at - 1].clone();
+            st.name = name.to_string();
+            self.states.insert(at, st);
+            if self.sys_own.contains(&f) {
+                self.sys_own.insert(name.to_string());
+            }
         } else {
-            self.states.push(name.to_string());
+            self.states.push(lensbench_project::State {
+                name: name.to_string(),
+                ..Default::default()
+            });
         }
         self.state = Some(name.to_string());
         true
@@ -301,7 +305,8 @@ impl Combo {
 
     /// 状態 n を消す（状態ごとの値も）。今の状態なら基本に
     pub fn remove_state(&mut self, n: &str) {
-        self.states.retain(|s| s != n);
+        self.states.retain(|s| s.name != n);
+        self.sys_own.remove(n);
         self.each_state_map(&mut |m| m.remove(n));
         self.each_pick_list(&mut |v| v.retain(|m| m.to != n && m.from != n));
         if self.state.as_deref() == Some(n) {
@@ -318,13 +323,23 @@ impl Combo {
         if to == from {
             return Ok(());
         }
-        if self.states.iter().any(|s| s == to) {
+        if self.has_state(to) {
             return Err(trf("There is already a state named {}", &[&to]));
         }
-        let Some(i) = self.states.iter().position(|s| s == from) else {
+        let Some(i) = self.states.iter().position(|s| s.name == from) else {
             return Err(trf("No state {}", &[&from]));
         };
-        self.states[i] = to.to_string();
+        self.states[i].name = to.to_string();
+        for s in &mut self.states {
+            for p in &mut s.picks {
+                if p.from == from {
+                    p.from = to.to_string();
+                }
+            }
+        }
+        if self.sys_own.remove(from) {
+            self.sys_own.insert(to.to_string());
+        }
         self.each_state_map(&mut |m| m.rename(from, to));
         self.each_pick_list(&mut |v| picks_rename(v, from, to));
         if self.state.as_deref() == Some(from) {
@@ -414,7 +429,7 @@ impl Combo {
     /// 状態 n の名前の写しに使える名前（「n 2」「n 3」…で、まだ無いもの）
     /// 状態 n を d だけ動かす（列の入れ替え。状態は名前で指すので値・ピックアップはそのまま）。動かしたか
     pub fn move_state(&mut self, n: &str, d: isize) -> bool {
-        let Some(i) = self.states.iter().position(|s| s == n) else {
+        let Some(i) = self.states.iter().position(|s| s.name == n) else {
             return false;
         };
         let j = i as isize + d;
@@ -428,12 +443,12 @@ impl Combo {
 
     /// 状態 n を状態 after のすぐ右に置く
     pub fn place_state_after(&mut self, n: &str, after: &str) {
-        if let Some(i) = self.states.iter().position(|s| s == n) {
+        if let Some(i) = self.states.iter().position(|s| s.name == n) {
             let s = self.states.remove(i);
             let at = self
                 .states
                 .iter()
-                .position(|x| x == after)
+                .position(|x| x.name == after)
                 .map_or(self.states.len(), |k| k + 1);
             self.states.insert(at, s);
         }
@@ -442,7 +457,7 @@ impl Combo {
     /// 「Config N」の形の空いた名前
     pub fn next_config_name(&self) -> String {
         let name = format!("Config {}", self.states.len() + 1);
-        if self.states.contains(&name) {
+        if self.has_state(&name) {
             self.free_state_name(&name)
         } else {
             name
@@ -452,7 +467,7 @@ impl Combo {
     pub fn free_state_name(&self, base: &str) -> String {
         (2..)
             .map(|k| format!("{base} {k}"))
-            .find(|s| !self.states.contains(s))
+            .find(|s| !self.has_state(s))
             .unwrap_or_default()
     }
 }

@@ -254,17 +254,6 @@ impl Combo {
         }
     }
 
-    /// 状態 n の系の値（状態で変えていない値は基本の値）。状態で系の値を持たなければ None
-    pub fn state_snap(&self, n: &str) -> Option<SysSnap> {
-        self.state_sys.get(n).map(|d| d.apply(&self.snap()))
-    }
-
-    /// 状態 n の系の値を s に（基本と違う値だけを持つ）
-    pub fn set_state_snap(&mut self, n: &str, s: &SysSnap) {
-        let d = SysDiff::of(&self.snap(), s);
-        self.state_sys.insert(n.to_string(), d);
-    }
-
     /// [`Self::snap`] の値を当てる
     pub fn apply_snap(&mut self, s: &SysSnap) {
         self.aperture = s.aperture;
@@ -280,61 +269,34 @@ impl Combo {
         self.aiming = s.aiming;
         self.afocal = s.afocal;
     }
+}
 
-    /// 状態 n の系の値を基本と比べ、違う項目をプロジェクトの状態の `system` の形で返す
-    pub fn state_project(&self, n: &str) -> serde_json::Map<String, Value> {
-        let mut out = serde_json::Map::new();
-        if let Some(s) = self.state_snap(n) {
-            let mut a = json!({});
-            self.put_settings(&mut a);
-            let mut t = self.clone();
-            t.apply_snap(&s);
-            let mut b = json!({});
-            t.put_settings(&mut b);
-            for k in [
-                "wavelengths",
-                "primary",
-                "aperture",
-                "fields",
-                "object_distance",
-                "telecentric",
-                "aiming",
-                "afocal",
-                "afocal_unit",
-            ] {
-                if a.get(k) == b.get(k) {
-                    continue;
-                }
-                // 書かない項目は既定（無限遠・テレセントリックなし・エイミングなし・アフォーカルなし）
-                let x = b.get(k).cloned().unwrap_or(match k {
-                    "telecentric" => json!(false),
-                    "aiming" => json!("off"),
-                    "afocal" => json!(false),
-                    "afocal_unit" => json!(lensbench_core::system::AfocalUnit::default()),
-                    _ => Value::Null,
-                });
-                out.insert(k.into(), x);
-            }
-        }
-        if let Some(p) = self.state_path.get(n) {
-            let p: String = p
-                .chars()
-                .map(|c| c.to_ascii_uppercase())
-                .filter(|c| matches!(c, 'T' | 'R'))
-                .collect();
-            let base: String = self.path.chars().map(|c| c.to_ascii_uppercase()).collect();
-            if p != base {
-                out.insert(
-                    "path".into(),
-                    if p.is_empty() { Value::Null } else { json!(p) },
-                );
-            }
-        }
-        if let Some(m) = self.state_more.get(n) {
-            out.extend(m.clone());
-        }
-        out
+/// プロジェクトの `aperture`（EPD は epd、ほかは ap_value）
+pub(crate) fn aperture_json(kind: ApertureKind, epd: f64, ap_value: f64) -> Value {
+    let value = match kind {
+        ApertureKind::Epd => epd,
+        ApertureKind::Float => 0.0,
+        _ => ap_value,
+    };
+    json!({ "type": kind.key(), "value": value })
+}
+
+/// プロジェクトの `fields`
+pub(crate) fn fields_json(kind: FieldKind, fields: &[FieldPt], solve: &FieldSolve) -> Value {
+    let mut f = json!({
+        "type": kind.key(),
+        "points": fields.iter().map(|p| json!([p.x, p.y])).collect::<Vec<_>>(),
+    });
+    if fields.iter().any(|p| p.w != 1.0) {
+        f["weights"] = json!(fields.iter().map(|p| p.w).collect::<Vec<_>>());
     }
+    if fields.iter().any(FieldPt::has_vig) {
+        f["vignetting"] = json!(fields.iter().map(|p| p.vig).collect::<Vec<_>>());
+    }
+    if kind == FieldKind::Solve {
+        f["solve"] = solve.json();
+    }
+    f
 }
 
 /// 絞りがどこにあるか
@@ -379,30 +341,12 @@ impl Combo {
 
     /// プロジェクトの `aperture`
     pub fn aperture_json(&self) -> Value {
-        let value = match self.aperture {
-            ApertureKind::Epd => self.epd,
-            ApertureKind::Float => 0.0,
-            _ => self.ap_value,
-        };
-        json!({ "type": self.aperture.key(), "value": value })
+        aperture_json(self.aperture, self.epd, self.ap_value)
     }
 
     /// プロジェクトの `fields`
     pub fn fields_json(&self) -> Value {
-        let mut f = json!({
-            "type": self.field_kind.key(),
-            "points": self.fields.iter().map(|p| json!([p.x, p.y])).collect::<Vec<_>>(),
-        });
-        if self.fields.iter().any(|p| p.w != 1.0) {
-            f["weights"] = json!(self.fields.iter().map(|p| p.w).collect::<Vec<_>>());
-        }
-        if self.fields.iter().any(FieldPt::has_vig) {
-            f["vignetting"] = json!(self.fields.iter().map(|p| p.vig).collect::<Vec<_>>());
-        }
-        if self.field_kind == FieldKind::Solve {
-            f["solve"] = self.field_solve.json();
-        }
-        f
+        fields_json(self.field_kind, &self.fields, &self.field_solve)
     }
 
     /// プロジェクトの系の値（波長・開口・視野・物体距離・エイミング・アフォーカル）を足す

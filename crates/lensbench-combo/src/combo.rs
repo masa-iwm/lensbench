@@ -35,6 +35,7 @@ mod mirror;
 #[doc(hidden)]
 pub mod raw;
 #[doc(hidden)]
+pub mod state_sys;
 pub mod states;
 mod surf_list;
 mod sys_extra;
@@ -715,24 +716,18 @@ pub struct Combo {
     pub path: String,
     /// 硝材カタログ（AGF の名前、前ほど優先。プロジェクトの glass_catalogs）
     pub glass_catalogs: Vec<String>,
-    /// 状態の名前（プロジェクトの states。要素ごとの値は Pick の state_on・空気の state）
-    pub states: Vec<String>,
+    /// 状態（プロジェクトの states。系の値は `system`、ピックアップは `picks` にプロジェクトの形のまま持つ。`set` は
+    /// まだ使わず、要素ごとの値は Pick の state_on・空気の state など）。系の値は基本と違う項目だけを持つ
+    /// （[`Combo::state_snap`]）
+    pub(crate) states: Vec<lensbench_project::State>,
     /// 今の状態（None は基本）
     pub state: Option<String>,
-    /// 状態ごとの系の値（開口・視野・波長・物体距離など）。状態で変えた値だけを持ち、ほかは基本の値に従う
-    pub state_sys: BTreeMap<String, crate::sysset::SysDiff>,
-    /// 状態ごとの BS の経路（無ければ path）
-    pub state_path: BTreeMap<String, String>,
-    /// 状態ごとの、欄の無い系の値（温度・気圧、GLRS、像面など。プロジェクトの状態の system の項目をそのまま）
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub state_more: BTreeMap<String, serde_json::Map<String, Value>>,
+    /// 状態の系の値を使う（GUI の「この状態だけの値」）と選んだが、まだ基本と同じ値の状態（保存しない見え方）
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub(crate) sys_own: std::collections::BTreeSet<String>,
     /// 多重構成のピックアップ（要素の行でないもの。要素の行は [`Pick::mc_picks`]）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mc_picks: Vec<McPick>,
-    /// 状態のピックアップ（プロジェクトの `states[].picks`）のうち、GUI の行（[`McPick`]）にしていないもの。
-    /// 書き出しで状態に戻す
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub state_picks: BTreeMap<String, Vec<lensbench_project::state_picks::StatePick>>,
     /// 多重構成の表のコメント行（OpticStudio の MCOM。プロジェクトの `gui.view.mc_comments` に保存）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mc_comments: Vec<McComment>,
@@ -819,11 +814,8 @@ impl Default for Combo {
             glass_catalogs: vec!["SCHOTT".into()],
             states: Vec::new(),
             state: None,
-            state_sys: BTreeMap::new(),
-            state_path: BTreeMap::new(),
-            state_more: BTreeMap::new(),
+            sys_own: Default::default(),
             mc_picks: Vec::new(),
-            state_picks: BTreeMap::new(),
             mc_comments: Vec::new(),
             mc_rank: BTreeMap::new(),
             coatings: BTreeMap::new(),
@@ -945,7 +937,7 @@ impl Combo {
         let mut states: Vec<(String, serde_json::Map<String, Value>)> = self
             .states
             .iter()
-            .map(|n| (n.clone(), serde_json::Map::new()))
+            .map(|s| (s.name.clone(), serde_json::Map::new()))
             .collect();
         for (loc, id) in self.ids_all() {
             let Some(p) = self.get(&loc) else { continue };
@@ -1085,7 +1077,8 @@ impl Combo {
                         if !pr.is_empty() {
                             st["system"] = json!(pr);
                         }
-                        if let Some(pk) = self.state_picks.get(&name).filter(|v| !v.is_empty()) {
+                        let pk = self.state_picks(&name);
+                        if !pk.is_empty() {
                             st["picks"] = serde_json::to_value(pk).unwrap_or_default();
                         }
                         st
@@ -1102,9 +1095,7 @@ impl Combo {
 
     /// 今の状態（名前が states にあるときだけ）
     pub fn active_state(&self) -> Option<&str> {
-        self.state
-            .as_deref()
-            .filter(|n| self.states.iter().any(|s| s == n))
+        self.state.as_deref().filter(|n| self.has_state(n))
     }
 
     /// 要素と系の玉の対応に使う id（今の状態で OFF の要素は空。[`LayoutData::spans_for`]）

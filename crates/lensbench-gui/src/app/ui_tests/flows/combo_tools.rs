@@ -88,11 +88,7 @@ fn flow_combo_states() {
     let mut d = Drive::new("states", open("examples/projects/P5_triplet_blocks.json"));
     d.type_into("State name", 0, "wide");
     let c = &d.app().c.d.doc.combo;
-    assert!(
-        c.states.iter().any(|s| s == "wide"),
-        "[states] {:?}",
-        c.states
-    );
+    assert!(c.has_state("wide"), "[states] {:?}", c.state_list());
     assert_eq!(c.state.as_deref(), Some("wide"), "[states] not selected");
     d.choose("State", 0, "Base");
     assert_eq!(

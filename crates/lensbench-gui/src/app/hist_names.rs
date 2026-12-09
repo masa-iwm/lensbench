@@ -216,10 +216,19 @@ fn what(c: &Combo, path: &[Seg]) -> String {
             Some("w") => return SysQ::FieldW(i).label(),
             _ => {}
         },
-        (Some("state_sys"), _) => {
-            if let Some(Seg::Key(st)) = path.get(1) {
-                return format!("{} [{st}]", what(c, &path[2..]));
-            }
+        (Some("states"), Some(i)) if key(2) == Some("system") => {
+            let st = c.state_list().get(i).cloned().unwrap_or_default();
+            let item = match key(3) {
+                Some("wavelengths") => tr("Wavelengths").into(),
+                Some("primary") => SysQ::Primary.label(),
+                Some("aperture") => SysQ::ApType.label(),
+                Some("fields") => tr("Fields").into(),
+                Some("object_distance") => SysQ::ObjDist.label(),
+                Some("telecentric") => SysQ::Telecentric.label(),
+                Some(k) => k.to_string(),
+                None => tr("States").into(),
+            };
+            return format!("{item} [{st}]");
         }
         (Some("groups"), Some(g)) if key(2) == Some("shift") => {
             let name = c.groups.get(g).map(|g| g.name.as_str()).unwrap_or_default();

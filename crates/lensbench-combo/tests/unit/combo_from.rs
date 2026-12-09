@@ -290,7 +290,8 @@ fn examples_build_the_same() {
         let g = tmp.join("combo.json");
         lensbench_core::vfs::write(&g, c.project().to_string()).unwrap();
         // 基本と各状態
-        for st in std::iter::once(None).chain(c.states.iter().map(Some)) {
+        let names = c.state_list();
+        for st in std::iter::once(None).chain(names.iter().map(Some)) {
             let (a, b) = (build(&f, st), build(&g, st));
             assert!(a.is_ok(), "{} {st:?}: {:?}", f.display(), a);
             // 玉の単位（units）・ブロックの範囲（blocks）は id の無かった要素に組合せが id を付けるので増える。立体の名前も
@@ -550,7 +551,7 @@ fn multi_config_zmx_opens_with_states() {
             continue;
         }
         let c = Combo::from_zmx(&f, &gd, &[]).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(c.states.len(), all.len(), "{name}");
+        assert_eq!(c.state_count(), all.len(), "{name}");
         let import = c.elems().iter().any(|p| p.kind() == ElemKind::ZmxRange);
         if import {
             assert_eq!(c.elems().len(), 1, "{name}");
@@ -637,7 +638,8 @@ fn state_values_without_fields_round_trip() {
           { "type": "air", "t": 30 }],
         "states": [{ "name": "hot", "system": { "environment": { "temperature_c": 40, "pressure_atm": 1, "adjust_index": true } } }] });
     let c = Combo::from_project(&v, &root()).unwrap();
-    assert!(c.state_more["hot"].contains_key("environment"));
+    assert!(c.state_system("hot").unwrap().contains_key("environment"));
+    assert!(c.has_state_more("hot"));
     let p = c.project();
     assert_eq!(
         p["states"][0]["system"]["environment"]["temperature_c"], 40,

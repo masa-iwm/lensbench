@@ -73,7 +73,7 @@ pub(super) fn apply_view(c: &mut Combo, gui: Option<&Value>) {
     }
     c.state = view["state"]
         .as_str()
-        .filter(|s| c.states.iter().any(|x| x == s))
+        .filter(|s| c.has_state(s))
         .map(str::to_string);
 }
 
@@ -95,7 +95,7 @@ mod tests {
         ));
         b.set_lock_place(true);
         c.set_elems(vec![a, b]);
-        c.states = vec!["near".into()];
+        c.set_state_names(&["near"]);
         c.state = Some("near".into());
         c.mc_rank = [("stop".to_string(), 0), ("comment:0".to_string(), 1)].into();
         *c.elem_mut(1).mc_rank_mut() = [("air".to_string(), 2)].into();
@@ -135,7 +135,7 @@ mod tests {
                 combo::Pick::new(combo::ElemKind::Plate),
                 combo::Pick::new(combo::ElemKind::Plate),
             ]);
-            c0.states = vec!["A".into(), "B".into()];
+            c0.set_state_names(&["A", "B"]);
             c0
         };
         let mut v = project_file(&c);
@@ -167,7 +167,7 @@ mod tests {
         assert_eq!(d.mc_picks.len(), 1);
         assert_eq!(d.elems()[0].mc_picks().len(), 2);
         // 視野の重みと、ほかの要素の行を元にするもの（2 つ）は組合せに残る
-        assert_eq!(d.state_picks["B"].len(), 3);
+        assert_eq!(d.state_picks("B").len(), 3);
         let w = project_file(&d);
         let got = w["states"]
             .as_array()

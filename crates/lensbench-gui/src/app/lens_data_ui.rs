@@ -198,20 +198,20 @@ impl Core {
     /// 組合せの次（back なら前）の状態にする（Ctrl+A・Ctrl+Shift+A、最後の次は最初）
     pub(super) fn cycle_config(&mut self, back: bool) {
         let c = &mut self.d.doc.combo;
-        let n = c.states.len();
+        let n = c.state_count();
         if n < 2 {
             return;
         }
         let now = c
             .active_state()
-            .and_then(|a| c.states.iter().position(|s| s == a))
+            .and_then(|a| c.state_names().position(|s| s == a))
             .unwrap_or(0);
         let k = if back {
             (now + n - 1) % n
         } else {
             (now + 1) % n
         };
-        let name = c.states[k].clone();
+        let name = c.state_list()[k].clone();
         c.state = Some(name.clone());
         self.info(trf("State {} ({} / {})", &[&name, &(k + 1), &n]));
     }
@@ -237,7 +237,7 @@ impl Core {
 
     /// 多重構成のピックアップを当てる（組合せを変えたあと・面の表を受け取ったあと）。変えたか
     pub(super) fn apply_mc_picks(&mut self) -> bool {
-        if self.d.doc.combo.states.is_empty() {
+        if self.d.doc.combo.state_count() == 0 {
             return false;
         }
         let (faces, cbs) = (self.face_index(), self.face_index_of(true));

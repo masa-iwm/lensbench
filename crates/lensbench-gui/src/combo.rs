@@ -1067,7 +1067,7 @@ fn states_ui(ui: &mut Ui, combo: &mut Combo, views: &ViewCache, view: &mut View,
         .selected_text(cur.clone().unwrap_or_else(|| tr("Base").into()))
         .show_ui(ui, |ui| {
             ui.selectable_value(&mut combo.state, None, tr("Base"));
-            for n in combo.states.clone() {
+            for n in combo.state_list() {
                 ui.selectable_value(&mut combo.state, Some(n.clone()), n);
             }
         })
@@ -1084,13 +1084,13 @@ fn states_ui(ui: &mut Ui, combo: &mut Combo, views: &ViewCache, view: &mut View,
         )
         .accessible_name(tr("State name"));
     let name = view.new_state.trim().to_string();
-    let ok = !name.is_empty() && !combo.states.contains(&name);
+    let ok = !name.is_empty() && !combo.has_state(&name);
     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
     let add = ui
         .add_enabled(ok, egui::Button::new(tr("+ State")))
         .clicked();
     if ok && (add || enter) {
-        combo.states.push(name.clone());
+        combo.push_state(&name);
         combo.state = Some(name);
         view.new_state.clear();
     }

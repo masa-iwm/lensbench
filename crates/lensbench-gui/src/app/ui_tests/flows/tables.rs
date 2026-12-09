@@ -44,7 +44,14 @@ fn flow_multi_config_cell() {
         "[multi-config] the combination did not change"
     );
     assert!(
-        format!("{:?} {:?}", c.groups, c.state_sys).contains("0.55"),
+        format!(
+            "{:?} {:?}",
+            c.groups,
+            c.state_names()
+                .map(|n| c.state_system(n))
+                .collect::<Vec<_>>()
+        )
+        .contains("0.55"),
         "[multi-config] {:?}",
         c.groups
     );

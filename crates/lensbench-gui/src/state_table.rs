@@ -262,7 +262,7 @@ impl SysQ {
     /// 系の値の行の全部（波長・視野は基本と状態の最大の数まで）
     fn all(c: &Combo) -> Vec<SysQ> {
         let snaps: Vec<SysSnap> = std::iter::once(c.snap())
-            .chain(c.state_sys.keys().filter_map(|n| c.state_snap(n)))
+            .chain(c.state_names().filter_map(|n| c.state_snap(n)))
             .collect();
         let nw = snaps.iter().map(|s| s.waves.len()).max().unwrap_or(0);
         let nf = snaps.iter().map(|s| s.fields.len()).max().unwrap_or(0);
@@ -522,7 +522,7 @@ impl Item {
                 )
             }
             Item::Path => Val::Text(
-                st.and_then(|n| c.state_path.get(n).cloned())
+                st.and_then(|n| c.state_path(n))
                     .unwrap_or_else(|| c.path.clone()),
             ),
             Item::Comment(k) => {
@@ -571,7 +571,7 @@ impl Item {
                 .get(l)
                 .and_then(|p| p.zmx().zgroups.get(*g))
                 .is_some_and(|g| g.state_shift.contains_key(n)),
-            Item::Path => c.state_path.contains_key(n),
+            Item::Path => c.state_path(n).is_some(),
             Item::Comment(k) => c
                 .mc_comments
                 .get(*k)
@@ -588,7 +588,7 @@ impl Item {
                 q.set(&mut s, &v);
                 match key {
                     Some(n) => c.set_state_snap(&n, &s),
-                    None => c.apply_snap(&s),
+                    None => c.set_base_snap(&s),
                 }
             }
             (Item::Stop, Val::Stop(at)) => match st {
@@ -668,7 +668,7 @@ impl Item {
             }
             (Item::Path, Val::Text(t)) => match key {
                 Some(n) => {
-                    c.state_path.insert(n, t);
+                    c.set_state_path(&n, Some(t));
                 }
                 None => c.path = t,
             },
@@ -724,8 +724,11 @@ impl Item {
                 if let (Some(mut s), Some(v)) = (c.state_snap(n), q.get(&base)) {
                     q.set(&mut s, &v);
                     c.set_state_snap(n, &s);
-                    if c.state_sys.get(n).is_some_and(|d| d.is_empty()) {
-                        c.state_sys.remove(n);
+                    if c.state_project(n)
+                        .keys()
+                        .all(|k| !crate::combo::state_sys::SNAP_KEYS.contains(&k.as_str()))
+                    {
+                        c.set_state_has_sys(n, false);
                     }
                 }
             }
@@ -770,7 +773,7 @@ impl Item {
                 }
             }
             Item::Path => {
-                c.state_path.remove(n);
+                c.set_state_path(n, None);
             }
             Item::Comment(k) => {
                 if let Some(m) = c.mc_comments.get_mut(*k) {
@@ -848,12 +851,12 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
     let mut out = Vec::new();
     for q in SysQ::all(c) {
         let it = Item::Sys(q);
-        if all || pinned.contains(&it) || c.states.iter().any(|n| it.own(c, n)) {
+        if all || pinned.contains(&it) || c.state_names().any(|n| it.own(c, n)) {
             out.push(it);
         }
     }
     let stop = Item::Stop;
-    if all || pinned.contains(&stop) || c.states.iter().any(|n| stop.own(c, n)) {
+    if all || pinned.contains(&stop) || c.state_names().any(|n| stop.own(c, n)) {
         out.push(stop);
     }
     for l in c.all() {
@@ -899,7 +902,7 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
             out.push(Item::Shift(g));
         }
     }
-    if !c.state_path.is_empty() || (all && !c.path.is_empty()) || pin(&Item::Path) {
+    if c.any_state_path() || (all && !c.path.is_empty()) || pin(&Item::Path) {
         out.push(Item::Path);
     }
     out.extend((0..c.mc_comments.len()).map(Item::Comment));
@@ -915,7 +918,7 @@ pub(crate) fn add_row(c: &mut Combo, view: &mut View, it: Item, now: FaceNow) {
             return;
         }
     }
-    if c.states.is_empty() {
+    if c.state_count() == 0 {
         c.add_state("Config 1", None);
         c.add_state("Config 2", Some("Config 1"));
     }
@@ -924,7 +927,7 @@ pub(crate) fn add_row(c: &mut Combo, view: &mut View, it: Item, now: FaceNow) {
             now,
             cache: &view.base_cache,
         };
-        for n in c.states.clone() {
+        for n in c.state_list() {
             let key = Face {
                 idx: None,
                 ..f.clone()
@@ -979,7 +982,7 @@ fn remove_row(c: &mut Combo, view: &mut View, it: &Item, now: FaceNow) {
         now,
         cache: &view.base_cache,
     };
-    for n in c.states.clone() {
+    for n in c.state_list() {
         it.clear_cx(c, &n, &cx);
     }
     view.pinned.retain(|x| x != it);
@@ -1086,7 +1089,7 @@ fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bo
 
 /// コメントの行を足す（状態が無ければ構成を 2 つ足す）
 fn add_comment(c: &mut Combo) {
-    if c.states.is_empty() {
+    if c.state_count() == 0 {
         c.add_state("Config 1", None);
         c.add_state("Config 2", Some("Config 1"));
     }
@@ -1195,8 +1198,8 @@ pub(crate) fn ui(
             .on_hover_text(hint)
             .clicked()
         {
-            let name = format!("Config {}", c.states.len() + 1);
-            let name = if c.states.contains(&name) {
+            let name = format!("Config {}", c.state_count() + 1);
+            let name = if c.has_state(&name) {
                 c.free_state_name(&name)
             } else {
                 name
@@ -1205,7 +1208,7 @@ pub(crate) fn ui(
             changed = true;
         }
         changed |= add_row_menu(ui, c, view, now);
-        if !c.states.is_empty() {
+        if c.state_count() != 0 {
             ui.checkbox(&mut view.all, tr("Show values not changed in any state"));
         }
         changed |= rename_ui(ui, c, view);
@@ -1213,7 +1216,7 @@ pub(crate) fn ui(
             ui.colored_label(ui.visuals().error_fg_color, e);
         }
     });
-    if c.states.is_empty() {
+    if c.state_count() == 0 {
         ui.add_space(8.0);
         ui.label(tr(
             "No configurations yet. Add one with + Configuration, or add a row (states are the configurations of a combination: system values, element ON/OFF, spacing, decenter and tilt, group shift, surface values, .zmx configuration).",
@@ -1248,11 +1251,11 @@ pub(crate) fn ui(
     let mut rows = rows;
     picks::sort_rows(c, &mut rows);
     let mut srows: Vec<sheet_view::Row> = rows.iter().cloned().map(sheet_view::Row::It).collect();
-    if c.states.iter().any(|n| c.state_more.contains_key(n)) {
+    if c.state_names().any(|n| c.has_state_more(n)) {
         srows.push(sheet_view::Row::More);
     }
     let cols: Vec<Option<String>> = std::iter::once(None)
-        .chain(c.states.iter().cloned().map(Some))
+        .chain(c.state_list().into_iter().map(Some))
         .collect();
     // 覚えた値は表を描く間だけ借りる（毎フレーム写さない）
     let mut sh = sheet_view::McSheet {

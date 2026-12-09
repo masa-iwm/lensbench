@@ -16,7 +16,7 @@ fn same_rows(c: &Combo, name: &str, bad: &mut Vec<String>) {
     let ids = c.ids();
     let chain = c.chain();
     let mut states: Vec<Option<&str>> = vec![None];
-    states.extend(c.states.iter().map(|s| Some(s.as_str())));
+    states.extend(c.state_names().map(Some));
     for st in states {
         let q = match st {
             Some(n) => p.with_state(n).unwrap(),

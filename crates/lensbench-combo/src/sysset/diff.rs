@@ -1,4 +1,5 @@
-//! 状態で変えた系の値（[`super::SysSnap`] との差）。変えていない値は基本の値に従う
+//! 状態で変えた系の値（[`super::SysSnap`] との差）。状態はプロジェクトの形（`states[].system`）で持ち、これは基本の値を
+//! 変えたときに状態の値を付いていかせる計算（[`crate::combo::Combo::base_sys_changed`]）の中だけで使う
 
 use std::collections::BTreeMap;
 
@@ -120,26 +121,6 @@ pub fn list_map<T: PartialEq>(old: &[T], new: &[T]) -> Option<Vec<Option<usize>>
         }
     }
     Some(out)
-}
-
-impl crate::combo::Combo {
-    /// 基本の視野・波長を足す・消す・入れ替えた後（before は変える前の基本）: 状態で変えた点を同じ点に付いていかせる
-    pub fn base_lists_changed(&mut self, before: &SysSnap) {
-        let now = self.snap();
-        let fm = list_map(&before.fields, &now.fields);
-        let wm = list_map(&before.waves, &now.waves);
-        if fm.is_none() && wm.is_none() {
-            return;
-        }
-        for d in self.state_sys.values_mut() {
-            if let Some(m) = &fm {
-                d.fields.remap(m, before.fields.len(), now.fields.len());
-            }
-            if let Some(m) = &wm {
-                d.waves.remap(m, before.waves.len(), now.waves.len());
-            }
-        }
-    }
 }
 
 /// 状態で変えた系の値。None の項目は基本の値

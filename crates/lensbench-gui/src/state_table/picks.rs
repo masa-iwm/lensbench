@@ -409,7 +409,7 @@ pub(super) fn apply(c: &mut Combo, cx: &Cx) -> bool {
             let Some(it) = item_of(loc.as_ref(), &m.key) else {
                 continue;
             };
-            if !c.states.contains(&m.to) || it.locked(c) {
+            if !c.has_state(&m.to) || it.locked(c) {
                 continue;
             }
             let from = (!m.from.is_empty()).then_some(m.from.as_str());
@@ -689,7 +689,7 @@ fn to_state(c: &Combo, owner: Option<&Loc>, pk: &McPick, v: &mut Value) -> bool 
 
 /// 組合せが持つ状態のピックアップのうち、組合せの行にできるものを行のピックアップにする
 fn from_states(c: &mut Combo) {
-    let all = std::mem::take(&mut c.state_picks);
+    let all = c.take_state_picks();
     for (st, picks) in all {
         let mut rest = Vec::new();
         for pk in picks {
@@ -724,7 +724,7 @@ fn from_states(c: &mut Combo) {
             }
         }
         if !rest.is_empty() {
-            c.state_picks.insert(st, rest);
+            c.set_state_picks(&st, rest);
         }
     }
 }

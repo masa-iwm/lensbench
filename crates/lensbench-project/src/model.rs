@@ -817,7 +817,7 @@ pub struct ZmxGroup {
 }
 
 /// 状態（多重構成に当たる）: 値の変更の組
-#[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, JsonSchema)]
 pub struct State {
     pub name: String,
     /// ブロックの id → 変える値（ブロックの JSON の項目名と値）。群・.zmx の中の群も id で指す

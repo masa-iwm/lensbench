@@ -126,7 +126,7 @@ impl Core {
         }
         let (_, mut cands) = sp::combo_project(&self.d.doc.combo);
         // 同時に評価できる状態
-        cands.states = self.d.doc.combo.states.clone();
+        cands.states = self.d.doc.combo.state_list();
         let progress = if self.d.p.swap.running {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(150));
@@ -243,7 +243,7 @@ impl Core {
         let c = &self.d.doc.combo;
         // 問題の構成の状態（状態の無い組合せ・基本を開いて構成を並べなかったときは面の材料だけ）
         let probs: Vec<String> = match (states, &c.state) {
-            _ if c.states.is_empty() => Vec::new(),
+            _ if c.state_count() == 0 => Vec::new(),
             ([], None) => Vec::new(),
             ([], Some(n)) => vec![n.clone()],
             _ => states.to_vec(),
@@ -274,7 +274,7 @@ impl Core {
                 .iter()
                 .zip(&g.per)
                 .filter_map(|(n, x)| x.as_ref().map(|(a, b)| (n, a, b)))
-                .filter(|(n, _, _)| self.d.doc.combo.states.contains(n))
+                .filter(|(n, _, _)| self.d.doc.combo.has_state(n))
                 .collect();
             if hits.is_empty() {
                 continue;
@@ -291,10 +291,9 @@ impl Core {
                 .d
                 .doc
                 .combo
-                .states
-                .iter()
+                .state_names()
                 .filter(|n| own(n).is_none())
-                .map(|n| (n.clone(), p.config_in(Some(n))))
+                .map(|n| (n.to_string(), p.config_in(Some(n))))
                 .collect();
             let hits: Vec<(String, String, String)> = hits
                 .into_iter()

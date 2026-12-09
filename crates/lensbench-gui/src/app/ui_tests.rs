@@ -388,7 +388,7 @@ fn ctrl_a_selects_rows_in_the_table() {
     let state =
         |h: &Harness<'static, App>| h.state().c.d.doc.combo.active_state().map(str::to_string);
     assert!(
-        h.state().c.d.doc.combo.states.len() >= 2,
+        h.state().c.d.doc.combo.state_count() >= 2,
         "{}",
         h.state().test_state()
     );

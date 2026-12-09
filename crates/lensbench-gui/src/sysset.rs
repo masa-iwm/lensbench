@@ -113,18 +113,14 @@ pub(crate) fn ui(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTa
         return;
     };
     let weak = theme::weak_text(ui.visuals());
-    let mut own = c.state_sys.contains_key(&n);
+    let mut own = c.state_has_sys(&n);
     let r = ui
         .checkbox(&mut own, trf("Use values for state {} only", &[&n]))
         .on_hover_text(tr(
             "Change the aperture, fields, wavelengths, object distance, telecentricity, aiming and afocal mode for this state only (stop position and glass catalogs are shared by all states)",
         ));
     if r.changed() {
-        if own {
-            c.state_sys.insert(n.clone(), SysDiff::default());
-        } else {
-            c.state_sys.remove(&n);
-        }
+        c.set_state_has_sys(&n, own);
     }
     let Some(snap) = c.state_snap(&n) else {
         ui.label(
@@ -149,12 +145,12 @@ pub(crate) fn ui(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTa
     }
 }
 
-/// 基本の値の欄。視野・波長を足す・消す・入れ替えたら、状態で変えた点を同じ点に付いていかせる
+/// 基本の値の欄。状態の値のうち基本と同じものは付いていき、視野・波長を足す・消す・入れ替えたら状態で変えた点も同じ点に付いていく
 fn base_body(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
-    let before = (!c.state_sys.is_empty()).then(|| c.snap());
+    let before = c.any_state_sys().then(|| c.snap());
     body(ui, c, cats, tables);
     if let Some(b) = before {
-        c.base_lists_changed(&b);
+        c.base_sys_changed(&b);
     }
 }
 

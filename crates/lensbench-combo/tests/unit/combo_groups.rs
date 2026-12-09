@@ -84,7 +84,7 @@ fn nested_groups_round_trip_and_move() {
     }
     c.make_group(&locs(1..=3), "G1").unwrap();
     c.make_group(&locs(2..=3), "G2").unwrap();
-    c.states.push("tele".into());
+    c.push_state("tele");
     *c.groups
         .iter_mut()
         .find(|g| g.name == "G2")
@@ -161,7 +161,7 @@ fn nested_groups_by_name_in_optimize_zoom_and_tolerance() {
     }
     c.make_group(&locs(1..=3), "G1").unwrap();
     c.make_group(&locs(2..=3), "G2").unwrap();
-    c.states = vec!["wide".into(), "tele".into()];
+    c.set_state_names(&["wide", "tele"]);
     for (name, role) in [("G1", "zoom"), ("G2", "focus")] {
         c.groups
             .iter_mut()
@@ -282,7 +282,7 @@ fn nested_group_in_the_middle_moves_inside() {
     c.make_group(&locs(1..=4), "G1").unwrap();
     c.make_group(&locs(2..=3), "G2").unwrap();
     assert_eq!(paths(&c), ["", "G1", "G1/G2", "G1/G2", "G1"]);
-    c.states.push("tele".into());
+    c.push_state("tele");
     c.groups
         .iter_mut()
         .find(|g| g.name == "G2")

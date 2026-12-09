@@ -40,11 +40,11 @@ pub(crate) fn problems(c: &Combo, v: &[Beam]) -> Vec<String> {
         if v[..i].iter().any(|x| x.name.trim() == n) {
             out.push(trf("Two or more beams are named {}", &[&n]));
         }
-        if c.states.iter().any(|s| s == n) {
+        if c.has_state(n) {
             out.push(trf("Beam {}: a state has the same name", &[&n]));
         }
         if let Some(st) = &b.state {
-            if !c.states.contains(st) {
+            if !c.has_state(st) {
                 out.push(trf("Beam {}: no state {}", &[&n, st]));
             }
         }
@@ -81,7 +81,7 @@ fn role_label(r: Option<BeamRole>) -> &'static str {
 fn new_name(c: &Combo, v: &[Beam]) -> String {
     (1..)
         .map(|k| format!("beam{k}"))
-        .find(|n| !v.iter().any(|b| b.name == *n) && !c.states.contains(n))
+        .find(|n| !v.iter().any(|b| b.name == *n) && !c.has_state(n))
         .unwrap_or_default()
 }
 
@@ -101,7 +101,7 @@ pub(crate) fn add_stray(
     }
     let name = (1..)
         .map(|k| format!("stray{k}"))
-        .find(|n| !v.iter().any(|b| b.name == *n) && !c.states.contains(n))
+        .find(|n| !v.iter().any(|b| b.name == *n) && !c.has_state(n))
         .unwrap_or_default();
     v.push(Beam {
         name: name.clone(),
@@ -135,7 +135,7 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
     };
     let before = v.clone();
     let lenses = lens_ids(c);
-    let states = c.states.clone();
+    let states = c.state_list();
     tool_window(ui, &title, "combo-beams", 560.0, |ui| {
         ui.label(
             RichText::new(tr(

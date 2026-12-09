@@ -14,7 +14,7 @@ pub(super) fn path_select(ui: &mut Ui, combo: &mut Combo, paths: &[String]) -> b
     let st = combo.active_state().map(str::to_string);
     let base = combo.path.clone();
     let mut path = match &st {
-        Some(n) => combo.state_path.get(n).cloned().unwrap_or(base.clone()),
+        Some(n) => combo.state_path(n).unwrap_or(base.clone()),
         None => base.clone(),
     };
     let was = path.clone();
@@ -47,14 +47,14 @@ pub(super) fn path_select(ui: &mut Ui, combo: &mut Combo, paths: &[String]) -> b
         .filter(|c| matches!(c, 'T' | 'R'))
         .collect();
     if let Some(n) = &st {
-        let own = combo.state_path.contains_key(n);
+        let own = combo.state_path(n).is_some();
         if own {
             if ui
                 .small_button(tr("Use the base path"))
                 .on_hover_text(trf("Drop the path changed in state {}", &[n]))
                 .clicked()
             {
-                combo.state_path.remove(n);
+                combo.set_state_path(n, None);
                 return true;
             }
         } else {
@@ -71,7 +71,7 @@ pub(super) fn path_select(ui: &mut Ui, combo: &mut Combo, paths: &[String]) -> b
     }
     match st {
         Some(n) => {
-            combo.state_path.insert(n, path);
+            combo.set_state_path(&n, Some(path));
         }
         None => combo.path = path,
     }
