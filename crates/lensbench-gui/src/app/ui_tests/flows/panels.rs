@@ -161,11 +161,10 @@ fn flow_system_settings() {
     d.type_into("Entrance pupil diameter [mm]", 0, "4.5");
     let c = &d.app().c.d.doc.combo;
     assert!(
-        c.ap_value == 4.5 || c.epd == 4.5,
-        "[system settings] {:?} {} {}",
+        c.aperture.value == 4.5,
+        "[system settings] {:?} {}",
         c.aperture,
-        c.ap_value,
-        c.epd
+        c.lead_dia()
     );
     d.expect("F d C", "the panel closed");
 }

@@ -479,7 +479,7 @@ fn scene(
     // 絞り（面の上下に短い線）。絞りの要素なら、その光軸に垂直に
     let stop = d.stop.and_then(|j| {
         let c = vtx(j)?;
-        let r = (d.stop_semi.unwrap_or(combo.epd / 2.0) * s) as f32;
+        let r = (d.stop_semi.unwrap_or(combo.lead_semi()) * s) as f32;
         let u = spans
             .iter()
             .position(|sp| sp.is_some_and(|sp| sp[0] <= j && j <= sp[1]))
@@ -621,7 +621,7 @@ fn scene(
     let vr = (els
         .iter()
         .map(|p| p.drawn_semi())
-        .fold(combo.epd / 2.0, f64::max)
+        .fold(combo.lead_semi(), f64::max)
         * s) as f32
         + 24.0;
     // 寸法線は、間隔の両側の要素（光軸の区間を要素の半径の最大だけ広げた所）が少しでも見えている間だけ描く

@@ -624,12 +624,11 @@ pub struct Combo {
     pub(crate) picks: Vec<Pick>,
     /// 置く機構部品
     pub mechanics: Vec<MechPick>,
-    /// 開口の種類
-    pub aperture: ApertureKind,
-    /// 開口の値（F 値・NA など。EPD・Float では使わない）
-    pub ap_value: f64,
-    /// 絞りの径 [mm]。開口が EPD なら入射瞳径。絞りの要素が無ければ、絞りは最初の要素の前
-    pub epd: f64,
+    /// 開口（プロジェクトの aperture。EPD は入射瞳径 [mm]、Float は値なし）
+    pub aperture: lensbench_project::ApertureSpec,
+    /// 前の絞り（絞りの要素が無いとき最初の要素の前に置く絞り）の半径 [mm]。開口が EPD なら使わず、
+    /// 入射瞳径の半分（[`Combo::lead_semi`]）
+    pub stop_semi: f64,
     /// 絞りから最初の要素まで [mm]
     pub stop_gap: f64,
     /// 視野の種類
@@ -659,8 +658,8 @@ pub struct Combo {
     pub path: String,
     /// 硝材カタログ（AGF の名前、前ほど優先。プロジェクトの glass_catalogs）
     pub glass_catalogs: Vec<String>,
-    /// 状態（プロジェクトの states。系の値は `system`、ピックアップは `picks` にプロジェクトの形のまま持つ。`set` は
-    /// まだ使わず、要素ごとの値は Pick の state_on・空気の state など）。系の値は基本と違う項目だけを持つ
+    /// 状態（プロジェクトの states。系の値は `system`、要素・空気・群の値は `set`、ピックアップは `picks` に
+    /// プロジェクトの形のまま持つ。面の上書き・絞りは要素の state_edits・state_stop）。系の値は基本と違う項目だけを持つ
     /// （[`Combo::state_snap`]）
     pub(crate) states: Vec<lensbench_project::State>,
     /// 今の状態（None は基本）
@@ -731,9 +730,11 @@ impl Default for Combo {
             name: tr("Catalog lens combination").into(),
             picks: Vec::new(),
             mechanics: Vec::new(),
-            aperture: ApertureKind::Epd,
-            ap_value: 0.0,
-            epd: 5.0,
+            aperture: lensbench_project::ApertureSpec {
+                kind: ApertureKind::Epd,
+                value: 5.0,
+            },
+            stop_semi: 2.5,
             stop_gap: 2.0,
             field_kind: FieldKind::Angle,
             field_solve: FieldSolve::default(),
@@ -819,6 +820,42 @@ impl Combo {
     }
 
     /// 前に絞りを置くか（絞りの要素が分岐の先にも無いとき）
+    /// 前の絞りの半径 [mm]（開口が EPD なら入射瞳径の半分）
+    pub fn lead_semi(&self) -> f64 {
+        match self.aperture.kind {
+            ApertureKind::Epd => self.aperture.value / 2.0,
+            _ => self.stop_semi,
+        }
+    }
+
+    /// 前の絞りの径 [mm]（開口が EPD なら入射瞳径）
+    pub fn lead_dia(&self) -> f64 {
+        2.0 * self.lead_semi()
+    }
+
+    /// 前の絞りの径を d [mm] に（開口が EPD なら入射瞳径）
+    pub fn set_lead_dia(&mut self, d: f64) {
+        match self.aperture.kind {
+            ApertureKind::Epd => self.aperture.value = d,
+            _ => self.stop_semi = d / 2.0,
+        }
+    }
+
+    /// 開口の種類を k に（値のある種類に替えたら初めの値。EPD から替えたら前の絞りの径は入射瞳径のまま）
+    pub fn set_aperture_kind(&mut self, k: ApertureKind) {
+        if k == self.aperture.kind {
+            return;
+        }
+        let dia = 2.0 * self.lead_semi();
+        self.aperture.kind = k;
+        self.aperture.value = match k {
+            ApertureKind::Epd => dia,
+            ApertureKind::Float => 0.0,
+            k => crate::sysset::ApertureField::initial(k),
+        };
+        self.stop_semi = dia / 2.0;
+    }
+
     pub fn lead_stop(&self) -> bool {
         // 絞りの要素も、絞りにした面（[`Combo::stop_face`]）も無い。経路を作るたびに呼ぶので木を 1 回だけ回す
         let mut any = false;
@@ -863,7 +900,7 @@ impl Combo {
     pub fn project(&self) -> Value {
         let mut blocks = Vec::new();
         if self.lead_stop() {
-            blocks.push(json!({ "type": "stop", "semi": self.epd / 2.0 }));
+            blocks.push(json!({ "type": "stop", "semi": self.lead_semi() }));
             blocks.push(json!({ "type": "air", "t": self.stop_gap }));
         } else if let Some(t) = self.lead_air {
             blocks.push(json!({ "type": "air", "t": t }));

@@ -29,7 +29,7 @@ fn rows(c: &Combo) -> Vec<(f64, f64, String)> {
 fn base() -> Combo {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.epd = 5.0;
+        c0.aperture.value = 5.0;
         c0
     };
     c.insert_plane(0);

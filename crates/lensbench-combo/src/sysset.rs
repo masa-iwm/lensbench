@@ -215,9 +215,7 @@ pub const AFOCAL_UNITS: [AfocalUnit; 6] = [
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SysSnap {
-    pub aperture: ApertureKind,
-    pub ap_value: f64,
-    pub epd: f64,
+    pub aperture: lensbench_project::ApertureSpec,
     pub field_kind: FieldKind,
     pub field_solve: FieldSolve,
     pub fields: Vec<FieldPt>,
@@ -240,8 +238,6 @@ impl Combo {
     pub fn snap(&self) -> SysSnap {
         SysSnap {
             aperture: self.aperture,
-            ap_value: self.ap_value,
-            epd: self.epd,
             field_kind: self.field_kind,
             field_solve: self.field_solve.clone(),
             fields: self.fields.clone(),
@@ -257,8 +253,6 @@ impl Combo {
     /// [`Self::snap`] の値を当てる
     pub fn apply_snap(&mut self, s: &SysSnap) {
         self.aperture = s.aperture;
-        self.ap_value = s.ap_value;
-        self.epd = s.epd;
         self.field_kind = s.field_kind;
         self.field_solve = s.field_solve.clone();
         self.fields = s.fields.clone();
@@ -271,14 +265,13 @@ impl Combo {
     }
 }
 
-/// プロジェクトの `aperture`（EPD は epd、ほかは ap_value）
-pub(crate) fn aperture_json(kind: ApertureKind, epd: f64, ap_value: f64) -> Value {
-    let value = match kind {
-        ApertureKind::Epd => epd,
+/// プロジェクトの `aperture`（Float は値 0）
+pub(crate) fn aperture_json(ap: &lensbench_project::ApertureSpec) -> Value {
+    let value = match ap.kind {
         ApertureKind::Float => 0.0,
-        _ => ap_value,
+        _ => ap.value,
     };
-    json!({ "type": kind.key(), "value": value })
+    json!({ "type": ap.kind.key(), "value": value })
 }
 
 /// プロジェクトの `fields`
@@ -333,7 +326,7 @@ impl Combo {
             return None;
         }
         let mut p = Pick::new(ElemKind::Stop);
-        p.set_semi(self.epd / 2.0);
+        p.set_semi(self.lead_semi());
         p.set_air(self.stop_gap);
         self.picks.insert(0, p);
         Some(0)
@@ -341,7 +334,7 @@ impl Combo {
 
     /// プロジェクトの `aperture`
     pub fn aperture_json(&self) -> Value {
-        aperture_json(self.aperture, self.epd, self.ap_value)
+        aperture_json(&self.aperture)
     }
 
     /// プロジェクトの `fields`
@@ -398,10 +391,14 @@ impl Combo {
 
     /// 設定の一行の要約（開口・視野・波長・物体）
     pub fn settings_summary(&self) -> String {
-        let ap = match self.aperture {
-            ApertureKind::Epd => format!("EPD {} mm", fmt_num(self.epd)),
-            ApertureKind::Float => format!("{} {} mm", tr("Stop diameter"), fmt_num(self.epd)),
-            k => format!("{} {}{}", k.label(), fmt_num(self.ap_value), k.unit()),
+        let ap = match self.aperture.kind {
+            ApertureKind::Epd => format!("EPD {} mm", fmt_num(self.aperture.value)),
+            ApertureKind::Float => format!(
+                "{} {} mm",
+                tr("Stop diameter"),
+                fmt_num(2.0 * self.lead_semi())
+            ),
+            k => format!("{} {}{}", k.label(), fmt_num(self.aperture.value), k.unit()),
         };
         let obj = match self.object_distance {
             None => tr("Infinity").to_string(),
@@ -432,7 +429,7 @@ impl Combo {
             out.push(tr("No fields").to_string());
         }
         if self.object_distance.is_none() {
-            if self.aperture.needs_finite() {
+            if self.aperture.kind.needs_finite() {
                 out.push(tr("This aperture type needs a finite object").to_string());
             }
             if self.field_kind == FieldKind::ObjectHeight {
@@ -445,7 +442,7 @@ impl Combo {
                     tr("Ray aiming cannot be used with object-space telecentricity").to_string(),
                 );
             }
-            if !self.aperture.needs_finite() {
+            if !self.aperture.kind.needs_finite() {
                 out.push(
                     tr("Object-space telecentricity needs an object space NA or object cone angle aperture").to_string(),
                 );

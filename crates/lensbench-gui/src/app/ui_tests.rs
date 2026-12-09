@@ -871,9 +871,9 @@ fn field_edits_are_messages() {
     h.run_steps(4);
     assert_eq!(h.state().c.d.doc.rev, rev);
     let app = h.state_mut();
-    let epd0 = app.c.d.doc.combo.epd;
+    let epd0 = app.c.d.doc.combo.lead_dia();
     let mut want = app.c.d.doc.combo.clone();
-    want.epd = epd0 + 1.0;
+    want.set_lead_dia(epd0 + 1.0);
     let e = edit::Edit::between(&app.c.d.doc.combo, &want).expect("changed");
     assert_eq!(e.ops.len(), 1, "{e:?}");
     let fx = app.update(Msg::Edit(e.clone()));
@@ -881,14 +881,14 @@ fn field_edits_are_messages() {
     assert_eq!(app.c.d.doc.combo, want);
     // 2 つ目の書き換えも同じ段（入力の途中）
     let mut want2 = want.clone();
-    want2.epd = epd0 + 2.0;
+    want2.set_lead_dia(epd0 + 2.0);
     app.update(Msg::Edit(edit::Edit::between(&want, &want2).unwrap()));
     h.run_steps(2);
-    assert_eq!(h.state().c.d.doc.combo.epd, epd0 + 2.0);
+    assert_eq!(h.state().c.d.doc.combo.lead_dia(), epd0 + 2.0);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     settle(&mut h);
     assert_eq!(
-        h.state().c.d.doc.combo.epd,
+        h.state().c.d.doc.combo.lead_dia(),
         epd0,
         "{}",
         h.state().test_state()
@@ -1263,11 +1263,11 @@ fn history_panel_jumps_to_a_step() {
     let mut h = harness(a0());
     h.state_mut().c.msgs.push(Msg::FocusKind(Kind::History));
     settle(&mut h);
-    let epd0 = h.state().c.d.doc.combo.epd;
+    let epd0 = h.state().c.d.doc.combo.lead_dia();
     for d in [1.0, 2.0, 3.0] {
         let app = h.state_mut();
         let mut want = app.c.d.doc.combo.clone();
-        want.epd = epd0 + d;
+        want.set_lead_dia(epd0 + d);
         let e = edit::Edit::between(&app.c.d.doc.combo, &want).expect("changed");
         app.c.msgs.push(Msg::Edit(e));
         settle(&mut h);
@@ -1295,7 +1295,7 @@ fn history_panel_jumps_to_a_step() {
     .click_accesskit();
     settle(&mut h);
     assert_eq!(
-        h.state().c.d.doc.combo.epd,
+        h.state().c.d.doc.combo.lead_dia(),
         epd0,
         "{}",
         h.state().test_state()
@@ -1310,7 +1310,7 @@ fn history_panel_jumps_to_a_step() {
     )
     .click_accesskit();
     settle(&mut h);
-    assert_eq!(h.state().c.d.doc.combo.epd, epd0 + 2.0);
+    assert_eq!(h.state().c.d.doc.combo.lead_dia(), epd0 + 2.0);
 }
 
 /// 往路を戻る鏡のある組合せで、復路の面にピックアップを置ける（serve の書き戻しがブロックの面の back で要素の操作に

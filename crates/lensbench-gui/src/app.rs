@@ -2280,7 +2280,7 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
     let mut c1 = {
         let mut c0 = Combo::with_elems(Vec::new());
         c0.name = "C1 二枚のカタログレンズ".into();
-        c0.epd = 8.0;
+        c0.set_lead_dia(8.0);
         c0.stop_gap = 5.0;
         c0.fields = [0.0, 2.0, 4.0].map(FieldPt::y).to_vec();
         c0
@@ -2289,7 +2289,7 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
     let mut c2 = {
         let mut c0 = Combo::with_elems(Vec::new());
         c0.name = "C2 折り曲げ鏡の後の玉".into();
-        c0.epd = 8.0;
+        c0.set_lead_dia(8.0);
         c0.stop_gap = 10.0;
         c0.fields = [0.0, 2.0, 3.0].map(FieldPt::y).to_vec();
         c0
@@ -2300,8 +2300,8 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
     let mut c3 = {
         let mut c0 = Combo::with_elems(Vec::new());
         c0.name = "C3 絞りを挟む 3 枚（有限物体）".into();
-        c0.aperture = ApertureKind::Na;
-        c0.ap_value = 0.04;
+        c0.set_aperture_kind(ApertureKind::Na);
+        c0.aperture.value = 0.04;
         c0.field_kind = FieldKind::ObjectHeight;
         c0.fields = [0.0, 3.0, 6.0].map(FieldPt::y).to_vec();
         c0.object_distance = Some(100.0);

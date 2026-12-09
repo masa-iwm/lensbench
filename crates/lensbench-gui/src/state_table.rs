@@ -177,11 +177,13 @@ impl SysQ {
             SysQ::WaveW(i) => Val::Num(s.waves.get(i)?.weight),
             SysQ::Primary => Val::Int(s.primary),
             SysQ::ApType => Val::Choice(
-                ApertureKind::ALL.iter().position(|k| *k == s.aperture)?,
+                ApertureKind::ALL
+                    .iter()
+                    .position(|k| *k == s.aperture.kind)?,
                 &AP_KEYS,
             ),
-            SysQ::ApValue if s.aperture.has_value() => Val::Num(s.ap_value),
-            SysQ::ApValue => Val::Num(s.epd),
+            SysQ::ApValue if s.aperture.kind == ApertureKind::Float => return None,
+            SysQ::ApValue => Val::Num(s.aperture.value),
             SysQ::FieldType => Val::Choice(
                 FieldKind::ALL.iter().position(|k| *k == s.field_kind)?,
                 &FT_KEYS,
@@ -198,7 +200,8 @@ impl SysQ {
     }
 
     /// s の値を v に（変えられなければ何もしない）
-    fn set(self, s: &mut SysSnap, v: &Val) {
+    /// lead は前の絞りの径（EPD に替えたときの入射瞳径）
+    fn set(self, s: &mut SysSnap, v: &Val, lead: f64) {
         match (self, v) {
             (SysQ::Wave(i), Val::Num(x)) if *x > 0.0 => {
                 if let Some(w) = s.waves.get_mut(i) {
@@ -212,19 +215,16 @@ impl SysQ {
             }
             (SysQ::Primary, Val::Int(k)) => s.primary = (*k).clamp(1, s.waves.len().max(1)),
             (SysQ::ApType, Val::Choice(i, _)) => {
-                if let Some(&k) = ApertureKind::ALL.get(*i) {
-                    if k != s.aperture && k.has_value() {
-                        s.ap_value = k.initial();
-                    }
-                    s.aperture = k;
+                if let Some(&k) = ApertureKind::ALL.get(*i).filter(|k| **k != s.aperture.kind) {
+                    s.aperture.value = match k {
+                        ApertureKind::Epd => lead,
+                        k => k.initial(),
+                    };
+                    s.aperture.kind = k;
                 }
             }
-            (SysQ::ApValue, Val::Num(x)) if *x > 0.0 => {
-                if s.aperture.has_value() {
-                    s.ap_value = *x;
-                } else {
-                    s.epd = *x;
-                }
+            (SysQ::ApValue, Val::Num(x)) if *x > 0.0 && s.aperture.kind != ApertureKind::Float => {
+                s.aperture.value = *x;
             }
             (SysQ::FieldType, Val::Choice(i, _)) => {
                 if let Some(&k) = FieldKind::ALL.get(*i) {
@@ -581,9 +581,15 @@ impl Item {
     fn set(&self, c: &mut Combo, st: Option<&str>, v: Val, cx: &Cx) {
         let key = st.map(str::to_string);
         match (self, v) {
+            // 基本の開口の種類は前の絞りの径も付いていく（EPD から替えても絞りの径は同じ）
+            (Item::Sys(SysQ::ApType), Val::Choice(i, _)) if st.is_none() => {
+                if let Some(&k) = ApertureKind::ALL.get(i) {
+                    c.set_aperture_kind(k);
+                }
+            }
             (Item::Sys(q), v) => {
                 let mut s = snap_in(c, st);
-                q.set(&mut s, &v);
+                q.set(&mut s, &v, 2.0 * c.lead_semi());
                 match key {
                     Some(n) => c.set_state_snap(&n, &s),
                     None => c.set_base_snap(&s),
@@ -713,7 +719,11 @@ impl Item {
             Item::Sys(q) => {
                 let base = c.snap();
                 if let (Some(mut s), Some(v)) = (c.state_snap(n), q.get(&base)) {
-                    q.set(&mut s, &v);
+                    match q {
+                        // 種類を戻すと値も基本の値（種類ごとに意味が違うので）
+                        SysQ::ApType => s.aperture = base.aperture,
+                        q => q.set(&mut s, &v, 2.0 * c.lead_semi()),
+                    }
                     c.set_state_snap(n, &s);
                     if c.state_project(n)
                         .keys()

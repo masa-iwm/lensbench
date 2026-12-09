@@ -416,7 +416,7 @@ mod tests {
         let mut b = a.clone();
         b.waves[0].um = 0.5;
         b.fields[1].y = 9.0;
-        b.epd = 3.0;
+        b.set_lead_dia(3.0);
         let s = describe(&a, &b, None);
         assert_eq!(s.details.len(), 3, "{s:?}");
         assert!(s.title.contains("2 more"), "{s:?}");

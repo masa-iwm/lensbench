@@ -64,9 +64,13 @@ impl SysForm {
     /// 組合せの値から
     pub(crate) fn of_combo(c: &Combo) -> SysForm {
         SysForm {
-            aperture: c.aperture,
-            ap_value: c.ap_value,
-            epd: c.epd,
+            aperture: c.aperture.kind,
+            ap_value: if c.aperture.kind.has_value() {
+                c.aperture.value
+            } else {
+                0.0
+            },
+            epd: 2.0 * c.lead_semi(),
             field_kind: c.field_kind,
             field_solve: c.field_solve.clone(),
             field_rect: c.extra.field_rect,
@@ -85,9 +89,17 @@ impl SysForm {
 
     /// 組合せへ書き戻す
     pub(crate) fn apply_to(&self, c: &mut Combo) {
-        c.aperture = self.aperture;
-        c.ap_value = self.ap_value;
-        c.epd = self.epd;
+        c.aperture = lensbench_project::ApertureSpec {
+            kind: self.aperture,
+            value: match self.aperture {
+                ApertureKind::Epd => self.epd,
+                ApertureKind::Float => 0.0,
+                _ => self.ap_value,
+            },
+        };
+        if self.aperture != ApertureKind::Epd {
+            c.stop_semi = self.epd / 2.0;
+        }
         c.field_kind = self.field_kind;
         c.field_solve = self.field_solve.clone();
         c.extra.field_rect = self.field_rect;
@@ -361,18 +373,18 @@ mod tests {
         let c = {
             let mut c0 = Combo::with_elems(Vec::new());
             c0.afocal = Some(AfocalUnit::Degrees);
-            c0.aperture = ApertureKind::Float;
-            c0.epd = 3.0;
+            c0.set_aperture_kind(ApertureKind::Float);
+            c0.set_lead_dia(3.0);
             c0
         };
         let f = SysForm::of_combo(&c);
         let mut t = c.clone();
         f.apply_to(&mut t);
         assert_eq!(t, c);
-        // 種類を変えて戻しても入射瞳径は残る（EPD 10 → F 値 → EPD）
+        // 種類を変えて戻しても入射瞳径は残る（EPD 10 → F 値 → EPD。前の絞りの径が入射瞳径を覚えている）
         let mut c = {
             let mut c0 = Combo::with_elems(Vec::new());
-            c0.epd = 10.0;
+            c0.set_lead_dia(10.0);
             c0
         };
         let mut f = SysForm::of_combo(&c);
@@ -382,7 +394,7 @@ mod tests {
         let mut f = SysForm::of_combo(&c);
         f.aperture = ApertureKind::Epd;
         f.apply_to(&mut c);
-        assert_eq!((c.epd, c.ap_value), (10.0, 5.0));
+        assert_eq!((c.lead_dia(), c.aperture.value), (10.0, 10.0));
         // ケラレ係数の求め方はプロジェクトの vig_interp（既定の連続は書かない）
         let mut f = SysForm::of_combo(&c);
         f.vig_os = true;

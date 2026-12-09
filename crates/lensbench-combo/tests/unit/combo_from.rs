@@ -55,7 +55,7 @@ fn keeps_ids_and_lead_stop() {
             .unwrap();
     let c = Combo::from_project(&v, &dir).unwrap();
     assert!(c.lead_stop());
-    assert_eq!((c.epd, c.stop_gap), (8.0, 5.0));
+    assert_eq!((c.aperture.value, c.stop_gap), (8.0, 5.0));
     assert!(c.elems()[1].reversed());
 }
 
@@ -1129,4 +1129,39 @@ fn a_port_air_keeps_its_state_thickness() {
     assert_eq!(c.lead_state_air(&[0], 0, "A"), Some(6.5));
     let out = c.project();
     assert_eq!(out["states"][0]["set"]["X"], json!({ "t": 6.5 }), "{out}");
+}
+
+/// 開口は種類と値の組で、前の絞りの径は EPD なら入射瞳径、ほかの種類なら別に持つ。種類を替えても前の絞りの径は残る
+#[test]
+fn aperture_and_lead_stop_diameter() {
+    use lensbench_combo::sysset::ApertureKind;
+    let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "fnum", "value": 4 },
+        "fields": { "points": [[0, 0]] }, "blocks": [
+        { "type": "stop", "semi": 3 }, { "type": "air", "t": 10 },
+        { "type": "surfaces", "id": "S", "surfaces": [{ "t": 0 }] }] });
+    let mut c = Combo::from_project(&v, Path::new("/")).unwrap();
+    assert!(c.lead_stop());
+    assert_eq!(
+        (c.aperture.kind, c.aperture.value, c.lead_semi()),
+        (ApertureKind::FNum, 4.0, 3.0)
+    );
+    let out = c.project();
+    assert_eq!(out["blocks"][0]["semi"], 3.0, "{out}");
+    assert_eq!(out["aperture"], json!({ "type": "fnum", "value": 4.0 }));
+    // EPD にすると入射瞳径は前の絞りの径、前の絞りは入射瞳径に従う
+    c.set_aperture_kind(ApertureKind::Epd);
+    assert_eq!((c.aperture.value, c.lead_semi()), (6.0, 3.0));
+    c.set_lead_dia(8.0);
+    assert_eq!((c.aperture.value, c.lead_semi()), (8.0, 4.0));
+    // EPD から替えても前の絞りの径は入射瞳径のまま
+    c.set_aperture_kind(ApertureKind::Na);
+    assert_eq!((c.aperture.value, c.lead_semi()), (0.1, 4.0));
+    c.set_aperture_kind(ApertureKind::Float);
+    let out = c.project();
+    assert_eq!(
+        out["aperture"],
+        json!({ "type": "float", "value": 0.0 }),
+        "{out}"
+    );
+    assert_eq!(out["blocks"][0]["semi"], 4.0, "{out}");
 }

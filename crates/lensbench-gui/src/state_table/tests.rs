@@ -58,7 +58,7 @@ fn system_rows() {
     // 開口の種類を F 値にすると初めの値
     let at = Item::Sys(SysQ::ApType);
     at.set(&mut c, Some("B"), Val::Choice(1, &AP_KEYS), &cx);
-    assert_eq!(c.state_snap("B").unwrap().aperture, ApertureKind::FNum);
+    assert_eq!(c.state_snap("B").unwrap().aperture.kind, ApertureKind::FNum);
     assert_eq!(
         Item::Sys(SysQ::ApValue).get(&c, Some("B"), &cx),
         Some(Val::Num(5.0))
@@ -461,7 +461,7 @@ fn sheet_cells_and_set() {
     assert!(!sh.cell(0, 2).mark);
     assert!(sh.swap(0));
     assert!(matches!(sh.acts.borrow()[0], sheet_view::Act::Swap(0)));
-    assert!(sh.c.state_snap("A").unwrap().aperture == ApertureKind::FNum);
+    assert!(sh.c.state_snap("A").unwrap().aperture.kind == ApertureKind::FNum);
 }
 
 /// 構成の列だけを見出しのドラッグで動かせ、最後の空の行に書いた名前の行を足す（表にある行・知らない名前は足さない）
@@ -888,7 +888,10 @@ fn state_keeps_only_changed_system_values() {
     Item::Sys(SysQ::ApValue).set(&mut c, None, Val::Num(3.0), &cx);
     Item::Sys(SysQ::Wave(1)).set(&mut c, None, Val::Num(0.6), &cx);
     let s = c.state_snap("A").unwrap();
-    assert_eq!((s.waves[0].um, s.waves[1].um, s.epd), (0.7, 0.6, 3.0));
+    assert_eq!(
+        (s.waves[0].um, s.waves[1].um, s.aperture.value),
+        (0.7, 0.6, 3.0)
+    );
     // 状態で変えた値として出るのは波長 1 だけ
     let own: Vec<Item> = items(&c, false, &[])
         .into_iter()

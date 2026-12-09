@@ -565,8 +565,10 @@ impl App {
         c.object_distance = Some(100.0);
         c.field_kind = crate::sysset::FieldKind::ObjectHeight;
         c.fields = [0.0, 0.5].map(crate::sysset::FieldPt::y).to_vec();
-        c.aperture = crate::sysset::ApertureKind::Na;
-        c.ap_value = 0.02;
+        c.aperture = lensbench_project::ApertureSpec {
+            kind: crate::sysset::ApertureKind::Na,
+            value: 0.02,
+        };
         c.waves = vec![crate::sysset::Wave::um(0.6328)];
         c.primary = 1;
         self.c.d.doc.combo = c;
@@ -610,7 +612,7 @@ impl App {
     fn tour_free_edit(&mut self, ctx: &egui::Context) {
         // 空の文書から面を足していく: 平面 1 枚の面の並びに半径と硝材を入れて玉にし、後ろに平面を足す
         let mut c = combo::Combo::with_elems(Vec::new());
-        c.epd = 10.0;
+        c.aperture.value = 10.0;
         c.insert_plane(0);
         let mut rows = c.elems()[0].surf_rows();
         rows[0].radius = 50.0;

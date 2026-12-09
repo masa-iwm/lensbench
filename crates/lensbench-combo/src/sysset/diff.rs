@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Aiming, ApertureKind, FieldKind, FieldPt, FieldSolve, SysSnap, Wave};
+use super::{Aiming, FieldKind, FieldPt, FieldSolve, SysSnap, Wave};
 
 /// 並びの値（視野・波長）の差: 数を変えたか（len）と、変えた番号の点
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -127,9 +127,7 @@ pub fn list_map<T: PartialEq>(old: &[T], new: &[T]) -> Option<Vec<Option<usize>>
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SysDiff {
-    pub aperture: Option<ApertureKind>,
-    pub ap_value: Option<f64>,
-    pub epd: Option<f64>,
+    pub aperture: Option<lensbench_project::ApertureSpec>,
     pub field_kind: Option<FieldKind>,
     pub field_solve: Option<FieldSolve>,
     pub fields: ListDiff<FieldPt>,
@@ -160,8 +158,6 @@ impl SysDiff {
     pub fn of(base: &SysSnap, s: &SysSnap) -> SysDiff {
         SysDiff {
             aperture: d(&base.aperture, &s.aperture),
-            ap_value: d(&base.ap_value, &s.ap_value),
-            epd: d(&base.epd, &s.epd),
             field_kind: d(&base.field_kind, &s.field_kind),
             field_solve: d(&base.field_solve, &s.field_solve),
             fields: ListDiff::of(&base.fields, &s.fields),
@@ -178,8 +174,6 @@ impl SysDiff {
     pub fn apply(&self, base: &SysSnap) -> SysSnap {
         SysSnap {
             aperture: self.aperture.unwrap_or(base.aperture),
-            ap_value: self.ap_value.unwrap_or(base.ap_value),
-            epd: self.epd.unwrap_or(base.epd),
             field_kind: self.field_kind.unwrap_or(base.field_kind),
             field_solve: self
                 .field_solve

@@ -19,7 +19,7 @@ impl Wave {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ApertureSpec {
     #[serde(rename = "type")]
     pub kind: ApertureKind,

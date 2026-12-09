@@ -144,7 +144,7 @@ impl Fig {
     fn new() -> Fig {
         let mut c = {
             let mut c0 = Combo::with_elems(Vec::new());
-            c0.epd = 4.0;
+            c0.set_lead_dia(4.0);
             c0.stop_gap = 5.0;
             c0
         };
@@ -545,7 +545,7 @@ fn labels_and_dims_stay_in_view() {
 fn folded_labels_follow_view() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.epd = 4.0;
+        c0.set_lead_dia(4.0);
         c0.stop_gap = 5.0;
         c0
     };

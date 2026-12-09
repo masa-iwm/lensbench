@@ -42,7 +42,7 @@ mod tests {
     fn edit_carries_only_the_change_and_reapplies() {
         let a = sample();
         let mut b = a.clone();
-        b.epd = 7.5;
+        b.set_lead_dia(7.5);
         b.fields[1].y = 3.0;
         let e = Edit::between(&a, &b).expect("changed");
         assert_eq!(e.ops.len(), 2, "{e:?}");

@@ -721,7 +721,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
             let mut c0 = Combo::with_elems(vec![p]);
             c0.set_air_after(0, f);
             c0.name = format!("{} {}", r.vendor, r.part);
-            c0.epd = (r.diameter * 0.6).max(0.5);
+            c0.set_lead_dia((r.diameter * 0.6).max(0.5));
             c0.stop_gap = stop_gap;
             c0.object_distance = Some(-(stop_gap + z));
             c0
@@ -751,7 +751,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
         let mut c0 = Combo::with_elems(vec![p]);
         c0.set_air_after(0, air);
         c0.name = format!("{} {}", r.vendor, r.part);
-        c0.epd = (r.diameter * 0.6).max(0.5);
+        c0.set_lead_dia((r.diameter * 0.6).max(0.5));
         c0.stop_gap = stop_gap;
         c0
     };

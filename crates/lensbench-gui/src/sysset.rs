@@ -414,8 +414,10 @@ mod tests {
     fn settings_go_to_the_project() {
         let mut c = {
             let mut c0 = Combo::with_elems(Vec::new());
-            c0.aperture = ApertureKind::FNum;
-            c0.ap_value = 4.0;
+            c0.aperture = lensbench_project::ApertureSpec {
+                kind: ApertureKind::FNum,
+                value: 4.0,
+            };
             c0.field_kind = FieldKind::ObjectHeight;
             c0.fields = vec![FieldPt::xyw(1.0, 2.0, 0.5)];
             c0.waves = vec![Wave {
@@ -459,7 +461,7 @@ mod tests {
     fn solve_field_and_float() {
         let c = {
             let mut c0 = Combo::with_elems(Vec::new());
-            c0.aperture = ApertureKind::Float;
+            c0.set_aperture_kind(ApertureKind::Float);
             c0.field_kind = FieldKind::Solve;
             c0.field_solve = FieldSolve {
                 cond: SolveCond::DirSum,
@@ -484,9 +486,11 @@ mod tests {
     fn stop_diameter_goes_through_the_form() {
         let mut c = {
             let mut c0 = Combo::with_elems(vec![Pick::new(ElemKind::Lens)]);
-            c0.aperture = ApertureKind::FNum;
-            c0.ap_value = 4.0;
-            c0.epd = 8.0;
+            c0.aperture = lensbench_project::ApertureSpec {
+                kind: ApertureKind::FNum,
+                value: 4.0,
+            };
+            c0.set_lead_dia(8.0);
             c0
         };
         assert!(c.lead_stop());
@@ -501,7 +505,7 @@ mod tests {
         f.epd = 6.0;
         f.apply_to(&mut c);
         assert_eq!(
-            (c.epd, c.ap_value, c.aperture),
+            (c.lead_dia(), c.aperture.value, c.aperture.kind),
             (6.0, 4.0, ApertureKind::FNum)
         );
     }
@@ -510,7 +514,7 @@ mod tests {
     fn lead_stop_becomes_an_element() {
         let mut c = {
             let mut c0 = Combo::with_elems(vec![Pick::new(ElemKind::Lens)]);
-            c0.epd = 6.0;
+            c0.set_lead_dia(6.0);
             c0.stop_gap = 3.0;
             c0
         };
@@ -606,8 +610,7 @@ mod tests {
                 for obj in [None, Some(80.0)] {
                     for &aim in Aiming::ALL {
                         let mut c = base.clone();
-                        c.aperture = ap;
-                        c.ap_value = ap.initial();
+                        c.set_aperture_kind(ap);
                         c.field_kind = fk;
                         c.object_distance = obj;
                         c.aiming = aim;
@@ -634,12 +637,14 @@ mod tests {
         c.afocal = None;
         c.object_distance = Some(80.0);
         c.telecentric = true;
-        c.aperture = ApertureKind::Na;
-        c.ap_value = 0.05;
+        c.aperture = lensbench_project::ApertureSpec {
+            kind: ApertureKind::Na,
+            value: 0.05,
+        };
         c.field_kind = FieldKind::ObjectHeight;
         assert!(c.settings_problems().is_empty());
         assert!(build(&c).is_ok(), "{:?}", build(&c).err());
-        c.aperture = ApertureKind::FNum;
+        c.set_aperture_kind(ApertureKind::FNum);
         assert!(!c.settings_problems().is_empty());
         assert!(build(&c).is_err());
         std::fs::remove_dir_all(&dir).ok();

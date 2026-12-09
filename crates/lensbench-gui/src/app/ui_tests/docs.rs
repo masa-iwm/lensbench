@@ -91,7 +91,7 @@ fn two_tabs_keep_their_own_system_results_and_edits() {
     // 2 つ目の文書を編集しても、1 つ目の文書の組合せ・結果は変わらない
     let app = h.state_mut();
     let mut want = app.c.d.doc.combo.clone();
-    want.epd += 1.0;
+    want.set_lead_dia(want.lead_dia() + 1.0);
     if let Some(e) = edit::Edit::between(&app.c.d.doc.combo, &want) {
         app.c.msgs.push(Msg::Edit(e));
     }

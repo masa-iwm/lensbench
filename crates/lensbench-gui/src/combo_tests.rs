@@ -564,7 +564,7 @@ fn cube_from_prism_with_repeated_corner() {
 fn aperture_block_builds() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.epd = 4.0;
+        c0.set_lead_dia(4.0);
         c0.stop_gap = 2.0;
         c0
     };
@@ -621,7 +621,7 @@ fn multi_surface_blocks_build() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.epd = 4.0;
+        c0.set_lead_dia(4.0);
         c0
     };
     let mut l = Pick::new(ElemKind::Lens);
