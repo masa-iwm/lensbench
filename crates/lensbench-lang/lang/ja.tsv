@@ -1943,7 +1943,7 @@ Jacobian: auto (analytic for terms with 2 or more analytic columns, central diff
 .zmx to write the optimized system to	最適化したシステムをエクスポート .zmx
 Monte Carlo tolerance simulation	モンテカルロ公差シミュレーション
 Perturb the system with per-lens tolerance sets (commercial by default; makers' tolerances for catalog lenses) and individual tolerances, re-adjust the compensators, and give the distribution and sensitivity of the merit function (RMS wavefront, spot, MTF, etc.). Settings are JSON (tolerance settings in the docs; the --spec file and --set overrides)	レンズごとの公差の組（デフォルトは一般の組、カタログのレンズはメーカーの公差）と個別の公差でシステムをずらし、コンペンセータを合わせ直してメリットファンクション（RMS 波面・スポット・MTF など）の分布と感度を出す。設定は JSON（docs の公差の設定、 --spec のファイルと --set の上書き）
-Settings JSON file	設定の JSON ファイル
+Settings JSON file (default: design.tolerance of the project)	設定の JSON ファイル（デフォルトはプロジェクトの design.tolerance）
 Settings override (a JSON object, e.g. '{"preset":"precision","compensators":["9.t"]}'). More than one allowed	設定の上書き（JSON のオブジェクト、例 '{"preset":"precision","compensators":["9.t"]}'）。複数可
 Number of trials (takes precedence over trials in the settings)	試行の数（設定の trials より優先）
 Random seed (takes precedence over seed in the settings)	乱数シード（設定の seed より優先）
@@ -1969,7 +1969,7 @@ Write the result (json, csv or npz; csv and npz are the trajectory table)	結果
 Catalog lens swap search	カタログレンズの差し替え探索
 Run the combinations that replace the --spec slots (lens blocks) with candidates in parallel, optimize the variables (spacings, etc.) for each, and sort them by merit	--spec の所（レンズのブロック）を候補で差し替えた組を並列に回し、組ごとに変数（間隔など）を最適化してメリットファンクションの小さい順に並べる
 Project file (.json)	プロジェクトファイル（.json）
-Swap search settings (JSON: slots, vars, merit, iters, state, etc.)	差し替え探索の設定（JSON: slots・vars・merit・iters・state など）
+Swap search settings (JSON: slots, vars, merit, iters, state, etc.). Default: design.swap of the project	差し替え探索の設定（JSON: slots・vars・merit・iters・state など）。デフォルトはプロジェクトの design.swap
 State (takes precedence over state in the settings)	状態（設定の state より優先）
 JSONL to write each combination's result to as it goes (the batch run format). Continues if a file of the same search exists	組ごとの結果を逐次エクスポート JSONL（一括実行の形）。同じ探索のファイルがあれば続きから回す
 Rewrite the --out file instead of continuing from it	--out のファイルがあっても続きからにせず書き直す

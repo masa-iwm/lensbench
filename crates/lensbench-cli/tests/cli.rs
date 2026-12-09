@@ -1933,3 +1933,76 @@ fn compare_names_and_axis_without_difference() {
     assert!(r.get("freqs_diff").is_none(), "{r}");
     assert!(r.get("tangential_diff").is_some(), "{r}");
 }
+
+/// tolerance・swap は --spec が無ければプロジェクトの design の設定を使う（--set・--trials が上書き）
+#[test]
+fn tolerance_and_swap_read_the_project_design() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let dir = std::env::temp_dir().join(format!("lensbench-design-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(format!("{root}/examples/projects/P8_catalog_two.json")).unwrap(),
+    )
+    .unwrap();
+    v["design"] = serde_json::json!({ "tolerance": { "trials": 3, "seed": 7 } });
+    let f = dir.join("p.json");
+    std::fs::write(&f, v.to_string()).unwrap();
+    let f = f.to_str().unwrap();
+    let tol = |extra: &[&str]| {
+        let mut a = vec![
+            "tolerance",
+            f,
+            "--glass-dir",
+            "tests/glass",
+            "--lens-catalog",
+            "examples/lenses/LB",
+            "--json",
+        ];
+        a.extend_from_slice(extra);
+        let (ok, out, err) = run(&a);
+        assert!(ok, "{err}");
+        serde_json::from_str::<serde_json::Value>(&out).unwrap()
+    };
+    let r = tol(&[]);
+    assert_eq!(
+        (r["trials"].as_u64(), r["seed"].as_u64()),
+        (Some(3), Some(7))
+    );
+    assert_eq!(tol(&["--trials", "2"])["trials"].as_u64(), Some(2));
+    // swap の設定が無ければ誤り
+    let (ok, _, err) = run(&[
+        "swap",
+        f,
+        "--glass-dir",
+        "tests/glass",
+        "--lens-catalog",
+        "examples/lenses/LB",
+    ]);
+    assert!(!ok && err.contains("design.swap"), "{err}");
+    // GUI の差し替えパネルが保存する間隔の変数 dK.t（空気に id は無い）も、CLI が同じ名前を付けて回せる
+    v["design"]["swap"] = serde_json::json!({
+        "slots": [{"block": "ACH-45", "parts": [{"vendor": "LB", "part": "ACH-45"}]}],
+        "vars": ["d1.t=1:10", "d2.t=1:200"], "iters": 5
+    });
+    std::fs::write(f, v.to_string()).unwrap();
+    let (ok, out, err) = run(&[
+        "swap",
+        f,
+        "--glass-dir",
+        "tests/glass",
+        "--lens-catalog",
+        "examples/lenses/LB",
+        "--json",
+    ]);
+    assert!(ok, "{err}");
+    let r: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(r["failed"], 0, "{r}");
+    let names: Vec<_> = r["results"][0]["vars"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["name"].clone())
+        .collect();
+    assert_eq!(names, ["d1.t", "d2.t"], "{r}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

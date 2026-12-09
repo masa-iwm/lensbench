@@ -128,7 +128,7 @@ pub use back::*;
 pub use beams::{face_surfaces, face_var, turn_points, Beam, BeamRole};
 pub use blocks::*;
 pub use catalog::*;
-pub use design::Design;
+pub use design::{swap_gaps, Design};
 pub use expand::*;
 pub use expand_error::{BlockAt, ExpandError, Note, NoteKind};
 use faces::*;

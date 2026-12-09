@@ -329,9 +329,9 @@ pub(crate) struct SwapArgs {
     /// Lens catalogs for the catalog lenses ("vendor", "part") of a project file (.zmx files, or folders of .zmx; the folder name is the maker and the file name is the part number; more than one allowed)
     #[arg(long = "lens-catalog", required = true)]
     pub lens_catalog: Vec<PathBuf>,
-    /// Swap search settings (JSON: slots, vars, merit, iters, state, etc.)
+    /// Swap search settings (JSON: slots, vars, merit, iters, state, etc.). Default: design.swap of the project
     #[arg(long)]
-    pub spec: PathBuf,
+    pub spec: Option<PathBuf>,
     /// State (takes precedence over state in the settings)
     #[arg(long)]
     pub state: Option<String>,
@@ -456,9 +456,28 @@ pub(crate) fn zoom(a: &ZoomArgs) -> Result<Value, crate::error::AppError> {
 pub(crate) fn swap(a: &SwapArgs) -> Result<Value, crate::error::AppError> {
     let txt = lensbench_core::vfs::read_to_string(&a.file)
         .map_err(crate::error::AppError::io_at(&a.file))?;
-    let p = Project::from_json(&txt)?;
-    let st = lensbench_core::vfs::read_to_string(&a.spec)
-        .map_err(crate::error::AppError::io_at(&a.spec))?;
+    // 間隔の変数 dK.t の名前を、GUI の差し替えパネルと同じ付け方で空気に付ける（GUI が保存した design.swap を回せる）
+    let mut v: Value = serde_json::from_str(&txt)
+        .map_err(|e| crate::error::AppError::usage(format!("{}: {e}", a.file.display())))?;
+    if v.get("blocks").is_some() {
+        lensbench_project::swap_gaps(&mut v);
+    }
+    let p = Project::from_json(&v.to_string())?;
+    let st = match &a.spec {
+        Some(f) => {
+            lensbench_core::vfs::read_to_string(f).map_err(crate::error::AppError::io_at(f))?
+        }
+        None => p
+            .design
+            .swap
+            .as_ref()
+            .ok_or_else(|| {
+                crate::error::AppError::usage(
+                    "swap: give --spec, or save design.swap in the project",
+                )
+            })?
+            .to_string(),
+    };
     let mut spec = SwapSpec::from_json(&st)?;
     if a.state.is_some() {
         spec.state = a.state.clone();

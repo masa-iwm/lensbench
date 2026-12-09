@@ -444,6 +444,11 @@ fn var_rows(v: &Value) -> Vec<VarRow> {
     out
 }
 
+/// 最上位の並びの、id の空気の厚さ
+fn air_t(p: &Value, id: &str) -> Option<f64> {
+    p["blocks"].as_array()?.iter().find(|b| b["id"] == id)?["t"].as_f64()
+}
+
 /// 組合せのプロジェクトの空気に id（d0・d1…）を付けたもの、玉の候補、間隔の候補
 pub(crate) fn combo_project(c: &Combo) -> (Value, Cands) {
     let mut p = c.project();
@@ -451,34 +456,23 @@ pub(crate) fn combo_project(c: &Combo) -> (Value, Cands) {
     let mut cands = Cands {
         ..Default::default()
     };
-    // project() の並び: 前の絞りがあれば [絞り, 空気]、続いて要素ごとに [要素, 空気]（要素の後の空気が dk）。
-    // 要素が絞り（type stop）でも 1 つの要素として数える
+    // 間隔の名前は CLI の swap と同じ付け方（lensbench_project::swap_gaps）。保存した design.swap をそのまま CLI で回せる
     let n = c.elems().len();
-    let off = if c.lead_stop() { 2 } else { 0 };
-    let mut gaps: Vec<(usize, usize)> = Vec::new();
-    if off == 2 {
-        gaps.push((1, 0));
-    }
-    gaps.extend((1..=n).map(|k| (off + 2 * k - 1, k)));
-    if let Some(bs) = p["blocks"].as_array_mut() {
-        for (at, k) in gaps {
-            let Some(b) = bs.get_mut(at).filter(|b| b["type"] == "air") else {
-                continue;
-            };
-            let id = format!("d{k}");
-            b["id"] = json!(id);
-            if let Some(t) = b["t"].as_f64() {
-                cands.base.push((format!("{id}.t"), t));
-            }
-            let desc = if k == 0 {
-                tr("Stop → first element").to_string()
-            } else if k == n {
-                trf("{} → image", &[&ids[k - 1]])
-            } else {
-                trf("after {}", &[&ids[k - 1]])
-            };
-            cands.gaps.push((id, desc));
+    for (k, id) in lensbench_project::swap_gaps(&mut p) {
+        if k > n {
+            continue;
         }
+        if let Some(t) = air_t(&p, &id) {
+            cands.base.push((format!("{id}.t"), t));
+        }
+        let desc = if k == 0 {
+            tr("Stop → first element").to_string()
+        } else if k == n {
+            trf("{} → image", &[&ids[k - 1]])
+        } else {
+            trf("after {}", &[&ids[k - 1]])
+        };
+        cands.gaps.push((id, desc));
     }
     for (pk, id) in c.elems().iter().zip(&ids) {
         if pk.kind() == ElemKind::Catalog && !pk.is_user_item() {
@@ -515,13 +509,15 @@ pub(crate) fn insert_row(c: &mut Combo, ids: &[String], row: &SwapResult) -> Res
         pk.set_reversed(l.reversed);
         pk.set_stop_front(old.stop_front());
     }
+    // 間隔の名前（回したときと同じ付け方）
+    let gaps = lensbench_project::swap_gaps(&mut c.project());
     for v in row.fit.iter().flat_map(|f| &f.vars) {
         let name = &v.name;
         let x = v.x.unwrap_or(f64::NAN);
         let k = name
-            .strip_prefix('d')
-            .and_then(|s| s.strip_suffix(".t"))
-            .and_then(|s| s.parse::<usize>().ok())
+            .strip_suffix(".t")
+            .and_then(|s| gaps.iter().find(|(_, id)| id == s))
+            .map(|(k, _)| *k)
             .filter(|&k| k <= n.elems().len() && x.is_finite())
             .ok_or_else(|| {
                 trf(

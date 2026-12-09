@@ -128,7 +128,7 @@ pub(crate) struct TolZmxArgs {
     pub zmx_merit: bool,
 }
 
-/// `tolerance` の設定: --spec のファイルに --set の上書き、--zmx-merit・--zmx-tol、--trials・--seed の順に入れる。
+/// `tolerance` の設定: --spec のファイル（無ければプロジェクトの design.tolerance）に --set の上書き、--zmx-merit・--zmx-tol、--trials・--seed の順に入れる。
 /// 公差を回す構成の系も返す（.zmx の評価関数が 2 つ以上の構成を使えば構成 1〜n、でなければ s だけ）
 pub(crate) fn tolerance_settings(
     c: &Common,
@@ -144,7 +144,10 @@ pub(crate) fn tolerance_settings(
             serde_json::from_str::<Value>(&txt)
                 .map_err(|x| AppError::usage(format!("{}: {x}", f.display())))?
         }
-        None => Value::Object(Default::default()),
+        // 設定のファイルが無ければ、プロジェクトの design.tolerance
+        None => {
+            design_of(&c.file, "tolerance")?.unwrap_or_else(|| Value::Object(Default::default()))
+        }
     };
     for t in set {
         let o: Value =
@@ -220,4 +223,15 @@ fn add_tolerances(c: &Common, v: &mut Value, configs: &mut [System]) -> Result<(
         .or_insert(Value::from("none"));
     z.merge_into(v);
     Ok(())
+}
+
+/// file がプロジェクト（.json）なら、その設計の設定 `design.<key>`（無ければ None）
+pub(crate) fn design_of(file: &std::path::Path, key: &str) -> Result<Option<Value>, AppError> {
+    if lensbench_project::open::FileKind::of(file) != lensbench_project::open::FileKind::Project {
+        return Ok(None);
+    }
+    let txt = lensbench_core::vfs::read_to_string(file).map_err(AppError::io_at(file))?;
+    let v: Value = serde_json::from_str(&txt)
+        .map_err(|x| AppError::usage(format!("{}: {x}", file.display())))?;
+    Ok(v.pointer(&format!("/design/{key}")).cloned())
 }

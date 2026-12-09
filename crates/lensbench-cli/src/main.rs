@@ -212,7 +212,7 @@ enum Cmd {
     Tolerance {
         #[command(flatten)]
         c: Common,
-        /// Settings JSON file
+        /// Settings JSON file (default: design.tolerance of the project)
         #[arg(long)]
         spec: Option<PathBuf>,
         /// Settings override (a JSON object, e.g. '{"preset":"precision","compensators":["9.t"]}'). More than one allowed
