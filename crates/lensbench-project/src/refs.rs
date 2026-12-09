@@ -6,7 +6,7 @@
 //! - 面の参照 `{"block": id, "surface": i}`: 光束の `turn`、視野の条件（`fields.solve`）、`glrs`、ブロックの
 //!   `surface_ops`（状態の `system`・`set` の中も）
 //! - 機構部品の `on.block`・`holds`
-//! - GUI の見え方（`gui.view` の `locked`・`lock_place`・`mc_picks` の鍵・`mc_order` の要素）
+//! - GUI の見え方（`gui.view` の `locked`・`lock_place`・`mc_order` の要素）
 
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
@@ -89,7 +89,7 @@ fn arr_mut<'v>(v: &'v mut Value, k: &str) -> impl Iterator<Item = &'v mut Value>
         .flatten()
 }
 
-/// 文字で id を持つ所（面の参照と、id の並び）の全部に f を当てる。鍵で id を持つ所（状態の `set`・`gui.view.mc_picks`）は別
+/// 文字で id を持つ所（面の参照と、id の並び）の全部に f を当てる。鍵で id を持つ所（状態の `set`）は別
 fn strings(v: &mut Value, f: &mut dyn FnMut(&mut Value)) {
     block_ops(&mut v["blocks"], f);
     for k in ["fields", "glrs"] {
@@ -144,18 +144,12 @@ fn strings(v: &mut Value, f: &mut dyn FnMut(&mut Value)) {
     }
 }
 
-/// 鍵で id を持つ表（状態の `set`、`gui.view.mc_picks`）
+/// 鍵で id を持つ表（状態の `set`）
 fn keyed(v: &mut Value, f: &mut dyn FnMut(&mut Map<String, Value>)) {
     for st in arr_mut(v, "states") {
         if let Some(m) = st.get_mut("set").and_then(Value::as_object_mut) {
             f(m);
         }
-    }
-    if let Some(m) = v
-        .pointer_mut("/gui/view/mc_picks")
-        .and_then(Value::as_object_mut)
-    {
-        f(m);
     }
 }
 

@@ -75,7 +75,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   `dn`・`disp`・`chip`・`coating`・`comment`・`ignore`・`aperture` で、値もブロックを光が進む向きの符号（平面の `radius` は null）。
   並びの値は `"index"` で何番目か）。
   `set`・`system` の後に当て、面の欄は中身（カタログ・.zmx）の値から求める。元の状態のピックアップもたどり、輪は誤り。
-  GUI の多重構成の表のピックアップもここに保存する（絞りの面・コメント行・群の移動など、ここに書けない行は `gui.view.mc_picks`）
+  GUI の多重構成の表のピックアップもここに保存する。群の移動は群のブロックの項目 `{"block": "G1", "item": "shift"}`、視野の重みは
+  `{"system": "fields/weights/0"}`（`weights` を省いた視野は 1 として読む）
 - 自動の半径: 面の `semi` を `"auto"` にすると、半径を光線から求める（OpticStudio の Automatic と同じ決め方: 全視野・全波長の
   瞳の縁の光線の高さの最大。回転対称なシステムは視野の値 (x, y) の向きの上下 2 本、そうでないシステムは縁の 8 本）。システムやパラメータを変えるたびに求め直し、
   描画・機構部品の検査・書き出し・Floating 開口に使う。ブロックの `surface_edits` の `"semi": "auto"`、システムファイルの面の `"semi": "auto"`、

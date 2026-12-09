@@ -27,9 +27,7 @@ pub(crate) fn project_file(c: &Combo) -> Value {
     if let Some(s) = &c.state {
         view.insert("state".into(), s.clone().into());
     }
-    if let Some(m) = crate::state_table::picks_json(c, &mut v) {
-        view.insert("mc_picks".into(), m);
-    }
+    crate::state_table::picks_to_states(c, &mut v);
     if !c.mc_comments.is_empty() {
         view.insert("mc_comments".into(), json!(c.mc_comments));
     }
@@ -45,9 +43,9 @@ pub(crate) fn project_file(c: &Combo) -> Value {
 
 /// 開いたプロジェクトの `gui.view` を、ブロックから作った組合せに戻す
 pub(super) fn apply_view(c: &mut Combo, gui: Option<&Value>) {
+    // 状態のピックアップ（states[].picks）を表の行に戻す
+    crate::state_table::picks_from_states(c);
     let Some(view) = gui.and_then(|g| g.get("view")) else {
-        // 状態のピックアップ（states[].picks）は gui.view が無くても行に戻す
-        crate::state_table::picks_from_json(c, None);
         return;
     };
     let has = |k: &str, id: &str| {
@@ -55,7 +53,6 @@ pub(super) fn apply_view(c: &mut Combo, gui: Option<&Value>) {
             .as_array()
             .is_some_and(|a| a.iter().any(|x| x.as_str() == Some(id)))
     };
-    crate::state_table::picks_from_json(c, view.get("mc_picks"));
     if let Some(v) = view.get("mc_comments") {
         c.mc_comments = serde_json::from_value(v.clone()).unwrap_or_default();
     }
@@ -127,7 +124,7 @@ mod tests {
     }
 
     /// プロジェクトの状態のピックアップ（states[].picks）は多重構成の行のピックアップになり、保存で状態に戻る。
-    /// 行にできないもの（視野の重み）も組合せに残って戻る
+    /// 行にできないもの（ほかの要素の行を元にするもの）も組合せに残って戻る
     #[test]
     fn state_picks_round_trip() {
         let c = {
@@ -164,10 +161,10 @@ mod tests {
         st["picks"] = picks.clone();
         let mut d = Combo::from_project(&v, std::path::Path::new("")).unwrap();
         apply_view(&mut d, None);
-        assert_eq!(d.mc_picks.len(), 1);
+        assert_eq!(d.mc_picks.len(), 2);
         assert_eq!(d.elems()[0].mc_picks().len(), 2);
-        // 視野の重みと、ほかの要素の行を元にするもの（2 つ）は組合せに残る
-        assert_eq!(d.state_picks("B").len(), 3);
+        // ほかの要素の行を元にするもの（2 つ）は組合せに残る
+        assert_eq!(d.state_picks("B").len(), 2);
         let w = project_file(&d);
         let got = w["states"]
             .as_array()

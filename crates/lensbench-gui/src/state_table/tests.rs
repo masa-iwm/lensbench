@@ -271,8 +271,7 @@ fn config_pickups() {
     }
     // 保存の形: 状態のピックアップは状態の picks に（状態の値を持つ空気は id を固めてあるので、空気の行も書ける）
     let mut v = c.project();
-    let j = picks::to_json(&c, &mut v);
-    assert!(j.is_none(), "{j:?}");
+    picks::to_states(&c, &mut v);
     let id = c.ids_all()[0].1.clone();
     let air_id = format!("{id}_air");
     let sts = v["states"].as_array().unwrap();
@@ -297,7 +296,7 @@ fn config_pickups() {
             );
         }
     }
-    picks::from_json(&mut d, None);
+    picks::from_states(&mut d);
     let sorted = |c: &Combo| {
         let mut a: Vec<String> = c
             .mc_picks
@@ -594,10 +593,10 @@ fn pickups_from_another_row() {
     };
     let (t0, air) = (face(0, "t"), Item::Air(vec![0]));
     let w = Item::Sys(SysQ::Wave(0));
-    assert_eq!(picks::row_key(&t0, &air).as_deref(), Some("air"));
-    assert_eq!(picks::row_key(&t0, &w).as_deref(), Some("sys:wave:0"));
-    assert_eq!(picks::row_key(&t0, &t0).as_deref(), Some(""));
-    assert_eq!(picks::row_key(&t0, &Item::Air(vec![1])), None);
+    assert_eq!(picks::row_key(&c, &t0, &air).as_deref(), Some("air"));
+    assert_eq!(picks::row_key(&c, &t0, &w).as_deref(), Some("sys:wave:0"));
+    assert_eq!(picks::row_key(&c, &t0, &t0).as_deref(), Some(""));
+    assert_eq!(picks::row_key(&c, &t0, &Item::Air(vec![1])), None);
     // 構成 A の厚さ = 構成 A の後の空気 × 0.5
     air.set(&mut c, Some("A"), Val::Num(4.0), &cx);
     let src = picks::Src {
@@ -620,7 +619,7 @@ fn pickups_from_another_row() {
     assert_eq!(c.air_at(&[0], Some("B")), um * 10.0);
     // 保存して戻しても同じ（状態の値を持つ空気は id があるので、状態の picks に書いて読む）
     let mut v = c.project();
-    let j = picks::to_json(&c, &mut v);
+    picks::to_states(&c, &mut v);
     let mut d = c.clone();
     d.mc_picks.clear();
     d.elem_mut(0).mc_picks_mut().clear();
@@ -632,7 +631,7 @@ fn pickups_from_another_row() {
             );
         }
     }
-    picks::from_json(&mut d, j.as_ref());
+    picks::from_states(&mut d);
     assert_eq!(d, c);
     // 面の番号の付け替え: 先も元も付いていき、元の面が無くなればピックアップを外す
     let k1 = face(1, "k");
@@ -718,7 +717,7 @@ fn looped_pickups_are_not_applied() {
 }
 
 /// コメント行（MCOM）: 構成ごとに文を持ち、基本と同じ文は状態の値にしない。構成の名前を変える・写す・消すと付いていき、
-/// 行を消すと後ろのコメント行のピックアップの番号を詰める
+/// 行を消すと後ろのコメント行の番号を詰める。コメント行はピックアップを持たない
 #[test]
 fn comment_rows() {
     let mut c = {
@@ -748,15 +747,15 @@ fn comment_rows() {
     assert_eq!(c.mc_comments[1].values["W2"], "wide");
     c.remove_state("W2");
     assert!(!c.mc_comments[1].values.contains_key("W2"));
-    // コメント行は別の行の元にならない
-    assert_eq!(picks::row_key(&a, &Item::Stop), None);
-    // 行を消すと詰まる（ピックアップも）
-    picks::set_pick(&mut c, &b, "B", &picks::Src::conf("W"), 1.0, 0.0);
+    // コメント行・絞りの面の行はピックアップを持たず、元にもならない（プロジェクトの値の住所で書けない）
+    assert!(!picks::pickable(&c, &a) && !picks::pickable(&c, &Item::Stop));
+    assert_eq!(picks::row_key(&c, &a, &a), None);
+    assert_eq!(picks::row_key(&c, &Item::Air(vec![0]), &Item::Stop), None);
+    // 行を消すと詰まる
     let mut view = View::default();
     remove_row(&mut c, &mut view, &a, &now);
     assert_eq!(c.mc_comments.len(), 1);
     assert_eq!(c.mc_comments[0].values["W"], "wide");
-    assert!(picks::pick_of(&c, &Item::Comment(0), "B").is_some());
     let (loc, key) = picks::key_of(&Item::Comment(0));
     assert_eq!(picks::item_of(loc.as_ref(), &key), Some(Item::Comment(0)));
 }
@@ -1124,4 +1123,86 @@ fn zmx_op_thic_of_last_surface_adds_air() {
         matches!(&acts[1], sheet_view::Act::Add(Some(Item::Face(f))) if f.surf == 0 && f.field == "t"),
         "{acts:?}"
     );
+}
+
+/// 群の移動と視野の重みのピックアップもプロジェクトの状態のピックアップに書け（群のブロックの `shift`・系の
+/// `fields/weights/i`）、プロジェクトで状態を当てても同じ値になる。保存して開き直すと行のピックアップに戻る
+#[test]
+fn group_shift_and_field_weight_picks_go_to_states() {
+    let mut c = Combo::with_elems((0..3).map(|_| Pick::new(ElemKind::Plate)).collect());
+    c.make_group(&[vec![1], vec![2]], "G1").unwrap();
+    c.set_state_names(&["A", "B"]);
+    let none = |_: &Face| None;
+    let cache = HashMap::new();
+    let cx = Cx {
+        now: &none,
+        cache: &cache,
+    };
+    let (sh, fw) = (Item::Shift(0), Item::Sys(SysQ::FieldW(0)));
+    sh.set(&mut c, Some("A"), Val::Num(2.0), &cx);
+    fw.set(&mut c, Some("A"), Val::Num(4.0), &cx);
+    picks::set_pick(&mut c, &sh, "B", &picks::Src::conf("A"), 1.0, 0.5);
+    picks::set_pick(&mut c, &fw, "B", &picks::Src::conf("A"), 0.5, 0.0);
+    assert!(picks::apply(&mut c, &cx));
+    assert_eq!(sh.get(&c, Some("B"), &cx), Some(Val::Num(2.5)));
+    assert_eq!(fw.get(&c, Some("B"), &cx), Some(Val::Num(2.0)));
+    let mut v = c.project();
+    picks::to_states(&c, &mut v);
+    let st = v["states"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "B")
+        .unwrap()
+        .clone();
+    let mut got: Vec<String> = st["picks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(Value::to_string)
+        .collect();
+    got.sort();
+    let mut want: Vec<String> = [
+        json!({"to": {"block": "G1", "item": "shift"}, "from": "A", "offset": 0.5}),
+        json!({"to": {"system": "fields/weights/0"}, "from": "A", "scale": 0.5}),
+    ]
+    .iter()
+    .map(Value::to_string)
+    .collect();
+    want.sort();
+    assert_eq!(got, want);
+    // プロジェクトで状態 B を当てる: 状態の値を消しても、ピックアップが状態 A から同じ値を作る
+    let mut bare = v.clone();
+    let sb = bare["states"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|s| s["name"] == "B")
+        .unwrap();
+    sb.as_object_mut().unwrap().remove("set");
+    sb.as_object_mut().unwrap().remove("system");
+    let p = lensbench_project::Project::from_json(&bare.to_string()).unwrap();
+    let q = serde_json::to_value(p.with_state("B").unwrap()).unwrap();
+    assert_eq!(q["fields"]["weights"][0], json!(2.0), "{}", q["fields"]);
+    fn find<'a>(v: &'a Value, id: &str) -> Option<&'a Value> {
+        v.as_array()?.iter().find_map(|b| {
+            if b["id"] == id {
+                Some(b)
+            } else {
+                find(&b["blocks"], id)
+            }
+        })
+    }
+    assert_eq!(find(&q["blocks"], "G1").unwrap()["shift"], json!(2.5));
+    // 開き直すと行のピックアップに戻る
+    let mut d = c.clone();
+    d.mc_picks.clear();
+    d.set_state_picks("B", serde_json::from_value(st["picks"].clone()).unwrap());
+    picks::from_states(&mut d);
+    assert!(picks::pick_of(&d, &sh, "B").is_some());
+    assert!(picks::pick_of(&d, &fw, "B").is_some());
+    assert!(d.state_picks("B").is_empty());
+    // id の無い群の移動はブロックの住所が無いので、ピックアップを持てない
+    d.groups[0].anon = true;
+    assert!(!picks::pickable(&d, &sh));
 }

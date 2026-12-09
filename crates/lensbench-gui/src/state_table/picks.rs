@@ -4,7 +4,7 @@
 use super::*;
 use crate::combo::McPick;
 use lensbench_project::state_picks::{FaceAt, ItemAt, StatePick, SystemAt, ValueAt};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn sys_key(q: SysQ) -> String {
     match q {
@@ -140,6 +140,15 @@ impl Src {
 /// 状態 to の行 it を、元 src の値 × scale ＋ offset にする（前のピックアップは置き換える）
 pub(super) fn set_pick(c: &mut Combo, it: &Item, to: &str, src: &Src, scale: f64, offset: f64) {
     let (loc, key) = key_of(it);
+    // 空気の行はプロジェクトの空気の id で指すので、先と元の空気の id を固める
+    let from = (!src.row.is_empty())
+        .then(|| row_item(loc.as_ref(), &src.row))
+        .flatten();
+    for r in std::iter::once(it).chain(from.as_ref()) {
+        if let Item::Air(l) = r {
+            c.freeze_air(l, 0);
+        }
+    }
     if let Some(v) = list_mut(c, &loc) {
         v.retain(|m| !(m.key == key && m.to == to));
         v.push(McPick {
@@ -153,14 +162,25 @@ pub(super) fn set_pick(c: &mut Combo, it: &Item, to: &str, src: &Src, scale: f64
     }
 }
 
-/// 行 it のピックアップの元にできる行 r の名前（同じ行は空。持ち主の違う要素の行は元にできないので None）
-pub(super) fn row_key(it: &Item, r: &Item) -> Option<String> {
+/// 行 it がピックアップを持てるか（プロジェクトの値の住所で書けない行: 絞りの面・座標ブレークの面の値・コメント行・
+/// id の無い群の移動は持てない）
+pub(super) fn pickable(c: &Combo, it: &Item) -> bool {
+    match it {
+        Item::Stop | Item::Comment(_) => false,
+        Item::Shift(g) => c.groups.get(*g).is_some_and(|d| !d.anon),
+        Item::Face(f) => !f.field.starts_with(crate::combo_tree::CB_FIELD),
+        _ => true,
+    }
+}
+
+/// 行 it のピックアップの元にできる行 r の名前（同じ行は空。持ち主の違う要素の行・ピックアップを持てない行は元に
+/// できないので None）
+pub(super) fn row_key(c: &Combo, it: &Item, r: &Item) -> Option<String> {
+    if !pickable(c, it) || !pickable(c, r) {
+        return None;
+    }
     if it == r {
         return Some(String::new());
-    }
-    // コメント行は別の行と行き来しない
-    if matches!(it, Item::Comment(_)) || matches!(r, Item::Comment(_)) {
-        return None;
     }
     let ((a, _), (b, k)) = (key_of(it), key_of(r));
     (b.is_none() || a == b).then_some(k)
@@ -349,20 +369,6 @@ pub(super) fn shift_comment_order(c: &mut Combo, k: usize) {
     });
 }
 
-/// コメント行 k を消したとき、後ろのコメント行のピックアップの番号を詰める
-pub(super) fn shift_comment_picks(c: &mut Combo, k: usize) {
-    for m in &mut c.mc_picks {
-        if let Some(j) = m
-            .key
-            .strip_prefix("comment:")
-            .and_then(|j| j.parse::<usize>().ok())
-            .filter(|&j| j > k)
-        {
-            m.key = format!("comment:{}", j - 1);
-        }
-    }
-}
-
 /// ピックアップのある行（表に出す）
 pub(super) fn rows(c: &Combo) -> Vec<Item> {
     let mut out: Vec<Item> = c
@@ -452,52 +458,28 @@ pub(super) fn add_state_with_picks(c: &mut Combo, from: &str, rows: &[Item]) -> 
         return None;
     }
     for it in rows {
-        if !it.locked(c) {
+        if !it.locked(c) && pickable(c, it) {
             set_pick(c, it, &name, &Src::conf(from), 1.0, 0.0);
         }
     }
     Some(name)
 }
 
-/// 保存の形: 要素の id（組合せの行は ""）→ ピックアップの並び。プロジェクトの状態のピックアップ（`states[].picks`）に
-/// 書けるものは v（組合せの書き出し）の状態に書き、書けないもの（絞りの面・コメント行・群の移動・座標ブレークの面・
-/// 視野の重み）だけをここに残す
-pub(crate) fn to_json(c: &Combo, v: &mut Value) -> Option<Value> {
-    let mut m = serde_json::Map::new();
-    let mut keep = |owner: Option<Loc>, id: String, list: &[McPick], v: &mut Value| -> Option<()> {
-        let rest: Vec<&McPick> = list
-            .iter()
-            .filter(|pk| !to_state(c, owner.as_ref(), pk, v))
-            .collect();
-        if !rest.is_empty() {
-            m.insert(id, serde_json::to_value(rest).ok()?);
+/// 組合せの行のピックアップを、v（組合せの書き出し）のプロジェクトの状態のピックアップ（`states[].picks`）に書く。
+/// 書けないもの（元の要素・群がブロックにならないなど）は書かない
+pub(crate) fn to_states(c: &Combo, v: &mut Value) {
+    let grouped = c.blocks(&mut Vec::new());
+    let put = |owner: Option<Loc>, list: &[McPick], v: &mut Value| {
+        for pk in list {
+            to_state(c, &grouped, owner.as_ref(), pk, v);
         }
-        Some(())
     };
-    keep(None, String::new(), &c.mc_picks, v)?;
-    for (loc, id) in c.ids_all() {
-        if let Some(p) = c.get(&loc).filter(|p| !p.mc_picks().is_empty()) {
-            keep(Some(loc.clone()), id, p.mc_picks(), v)?;
+    put(None, &c.mc_picks, v);
+    for l in c.all() {
+        if let Some(p) = c.get(&l).filter(|p| !p.mc_picks().is_empty()) {
+            put(Some(l.clone()), p.mc_picks(), v);
         }
     }
-    (!m.is_empty()).then_some(Value::Object(m))
-}
-
-/// [`to_json`] の形と、組合せが持つ状態のピックアップ（[`Combo::state_picks`]）を組合せの行に戻す（無い id・読めない
-/// 並びは飛ばす。行にできない状態のピックアップは組合せに残り、書き出しで状態に戻る）
-pub(crate) fn from_json(c: &mut Combo, v: Option<&Value>) {
-    if let Some(m) = v.and_then(Value::as_object) {
-        let read = |v: &Value| serde_json::from_value::<Vec<McPick>>(v.clone()).ok();
-        if let Some(p) = m.get("").and_then(read) {
-            c.mc_picks = p;
-        }
-        for (loc, id) in c.ids_all() {
-            if let (Some(v), Some(p)) = (m.get(&id).and_then(read), c.get_mut(&loc)) {
-                *p.mc_picks_mut() = v;
-            }
-        }
-    }
-    from_states(c);
 }
 
 /// 面の行の欄（[`crate::state_table::FACE_FIELDS`]）と、状態のピックアップの欄（面の書式の鍵）
@@ -524,7 +506,7 @@ fn face_field(key: &str) -> Option<&'static str> {
 }
 
 /// 組合せの行 it の、プロジェクトの状態のピックアップの行（書けなければ None）
-fn item_row(c: &Combo, it: &Item) -> Option<ValueAt> {
+fn item_row(c: &Combo, grouped: &BTreeSet<String>, it: &Item) -> Option<ValueAt> {
     let id = |l: &Loc| {
         c.ids_all()
             .into_iter()
@@ -549,7 +531,7 @@ fn item_row(c: &Combo, it: &Item) -> Option<ValueAt> {
                 SysQ::FieldType => "fields/type".into(),
                 SysQ::FieldX(i) => format!("fields/points/{i}/0"),
                 SysQ::FieldY(i) => format!("fields/points/{i}/1"),
-                SysQ::FieldW(_) => return None,
+                SysQ::FieldW(i) => format!("fields/weights/{i}"),
                 SysQ::ObjDist => "object_distance".into(),
                 SysQ::Telecentric => "telecentric".into(),
             },
@@ -587,7 +569,18 @@ fn item_row(c: &Combo, it: &Item) -> Option<ValueAt> {
         Item::Place(l, k) if *k < 2 => item(l, format!("decenter/{k}")),
         Item::Place(l, k) => item(l, format!("tilt/{}", k - 2)),
         Item::ZShift(l, g) => item(l, format!("groups/{g}/shift")),
-        Item::Face(_) | Item::Stop | Item::Shift(_) | Item::Comment(_) => None,
+        // 群の移動は群のブロック（名前の無い群・ブロックにならない群は書けない）
+        Item::Shift(g) => {
+            let d = c
+                .groups
+                .get(*g)
+                .filter(|d| !d.anon && grouped.contains(&d.name))?;
+            Some(ValueAt::Item(ItemAt {
+                block: d.name.clone(),
+                item: "shift".into(),
+            }))
+        }
+        Item::Face(_) | Item::Stop | Item::Comment(_) => None,
     }
 }
 
@@ -613,6 +606,7 @@ fn row_item_of(c: &Combo, r: &ValueAt) -> Option<(Option<Loc>, Item)> {
                 ["fields", "type"] => SysQ::FieldType,
                 ["fields", "points", i, "0"] => SysQ::FieldX(num(i)?),
                 ["fields", "points", i, "1"] => SysQ::FieldY(num(i)?),
+                ["fields", "weights", i] => SysQ::FieldW(num(i)?),
                 ["object_distance"] => SysQ::ObjDist,
                 ["telecentric"] => SysQ::Telecentric,
                 _ => return None,
@@ -632,6 +626,11 @@ fn row_item_of(c: &Combo, r: &ValueAt) -> Option<(Option<Loc>, Item)> {
             )
         }
         ValueAt::Item(i) => {
+            if i.item == "shift" {
+                if let Some(g) = c.groups.iter().position(|d| d.name == i.block && !d.anon) {
+                    return Some((None, Item::Shift(g)));
+                }
+            }
             if i.item == "t" {
                 if let Some(l) = c.all().into_iter().find(|l| c.air_id_at(l) == i.block) {
                     return Some((Some(l.clone()), Item::Air(l)));
@@ -653,13 +652,19 @@ fn row_item_of(c: &Combo, r: &ValueAt) -> Option<(Option<Loc>, Item)> {
 }
 
 /// 組合せの行のピックアップ pk（持ち主 owner）を、v（組合せの書き出し）の状態 `pk.to` のピックアップに書く。書けたか
-fn to_state(c: &Combo, owner: Option<&Loc>, pk: &McPick, v: &mut Value) -> bool {
-    let row = |k: &str| item_of(owner, k).and_then(|it| item_row(c, &it));
+fn to_state(
+    c: &Combo,
+    grouped: &BTreeSet<String>,
+    owner: Option<&Loc>,
+    pk: &McPick,
+    v: &mut Value,
+) -> bool {
+    let row = |k: &str| item_of(owner, k).and_then(|it| item_row(c, grouped, &it));
     let Some(to) = row(&pk.key) else { return false };
     let src = if pk.row.is_empty() {
         None
     } else {
-        match row_item(owner, &pk.row).and_then(|it| item_row(c, &it)) {
+        match row_item(owner, &pk.row).and_then(|it| item_row(c, grouped, &it)) {
             Some(r) => Some(r),
             None => return false,
         }
@@ -687,8 +692,9 @@ fn to_state(c: &Combo, owner: Option<&Loc>, pk: &McPick, v: &mut Value) -> bool 
     true
 }
 
-/// 組合せが持つ状態のピックアップのうち、組合せの行にできるものを行のピックアップにする
-fn from_states(c: &mut Combo) {
+/// 組合せが持つ状態のピックアップ（[`Combo::state_picks`]）のうち、組合せの行にできるものを行のピックアップにする
+/// （行にできないものは組合せに残り、書き出しで状態に戻る）
+pub(crate) fn from_states(c: &mut Combo) {
     let all = c.take_state_picks();
     for (st, picks) in all {
         let mut rest = Vec::new();

@@ -19,8 +19,8 @@ use crate::theme;
 mod picks;
 mod sheet_view;
 pub(crate) use picks::{
-    drop_unused_groups, from_json as picks_from_json, order_from_json, order_json,
-    to_json as picks_json, zgroup_removed,
+    drop_unused_groups, from_states as picks_from_states, order_from_json, order_json,
+    to_states as picks_to_states, zgroup_removed,
 };
 #[cfg(test)]
 use picks::{remap_index_picks, remap_index_rank};
@@ -946,7 +946,6 @@ fn remove_row(c: &mut Combo, view: &mut View, it: &Item, now: FaceNow) {
     if let Item::Comment(k) = it {
         if *k < c.mc_comments.len() {
             c.mc_comments.remove(*k);
-            picks::shift_comment_picks(c, *k);
             picks::shift_comment_order(c, *k);
         }
         return;

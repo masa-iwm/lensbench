@@ -23,7 +23,7 @@ fn rename_key<V>(m: &mut BTreeMap<String, V>, from: &str, to: &str) {
 /// 多重構成のピックアップ: 状態 to の行 key の値を、状態 from（空なら基本）の行 row（空なら同じ行）の値 × scale ＋ offset
 /// にする（数でない値は写すだけ。OpticStudio の構成のピックアップの構成と行）。key・row は行の持ち主（要素か組合せ）の中での
 /// 名前（`face:面:欄[:番号]`・`air` など）で、row は同じ持ち主の行か組合せの行（系の値・絞り）。
-/// 保存はプロジェクトの `gui.view.mc_picks`（要素の id ごと）
+/// 保存はプロジェクトの状態のピックアップ（`states[].picks`。書けない行はピックアップを持てない）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct McPick {
     pub key: String,

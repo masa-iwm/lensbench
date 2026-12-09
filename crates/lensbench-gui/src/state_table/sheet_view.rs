@@ -507,13 +507,13 @@ impl Sheet for McSheet<'_> {
             self.act(Act::Clear(row, n.clone()));
             ui.close();
         }
-        if !it.locked(self.c) {
-            // 同じ持ち主（要素か組合せ）の別の行、組合せの行（系の値・絞り）
+        if !it.locked(self.c) && picks::pickable(self.c, it) {
+            // 同じ持ち主（要素か組合せ）の別の行、組合せの行（系の値）
             let rows: Vec<(String, String)> = self
                 .rows
                 .iter()
                 .filter_map(|r| match r {
-                    Row::It(r) => picks::row_key(it, r)
+                    Row::It(r) => picks::row_key(self.c, it, r)
                         .filter(|k| !k.is_empty())
                         .map(|k| (r.label(self.c), k)),
                     Row::More => None,

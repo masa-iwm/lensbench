@@ -302,7 +302,19 @@ fn owner_value<'r>(
 ) -> lensbench_core::Result<(Value, &'r str)> {
     let all = |x: &dyn erased::Ser| crate::defaults::writing_defaults(|| x.value());
     match r {
-        ValueAt::System(s) => Ok((all(p)?, s.system.as_str())),
+        ValueAt::System(s) => {
+            let mut v = all(p)?;
+            // 視野の重みは省略・短ければ 1（読む・書く前に視野の数まで埋める）
+            let n = v["fields"]["points"].as_array().map_or(0, Vec::len);
+            if let Some(w) = v["fields"]["weights"].as_array_mut() {
+                if w.len() < n {
+                    w.resize(n, Value::from(1.0));
+                }
+            } else if n > 0 && v["fields"].is_object() {
+                v["fields"]["weights"] = Value::Array(vec![Value::from(1.0); n]);
+            }
+            Ok((v, s.system.as_str()))
+        }
         ValueAt::Item(i) => {
             let mut blocks = p.blocks.clone();
             let v = match find_node_mut(&mut blocks, &i.block) {
