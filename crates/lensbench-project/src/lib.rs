@@ -26,6 +26,7 @@ pub const BLOCK_LISTS: [&str; 4] = ["/blocks", "/ports/b", "/ports/c", "/ports/d
 pub const PORT_LISTS: [&str; 3] = ["/ports/b", "/ports/c", "/ports/d"];
 
 pub mod catalog_spec;
+mod design;
 pub mod detectors;
 pub mod doc_ops;
 pub mod edit_ops;
@@ -126,6 +127,7 @@ pub use back::*;
 pub use beams::{face_surfaces, face_var, turn_points, Beam, BeamRole};
 pub use blocks::*;
 pub use catalog::*;
+pub use design::Design;
 pub use expand::*;
 pub use expand_error::{BlockAt, ExpandError, Note, NoteKind};
 use faces::*;

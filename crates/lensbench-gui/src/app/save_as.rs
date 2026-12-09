@@ -87,7 +87,7 @@ impl Core {
             let panels = self.panels_value();
             if let Some(o) = panels.as_object() {
                 for (k, x) in o {
-                    v["gui"][k] = x.clone();
+                    v["design"][k] = x.clone();
                 }
             }
             let r = lensbench_core::vfs::write(

@@ -465,3 +465,35 @@ fn mechanics_catalog_becomes_source_user() {
     );
     std::fs::remove_dir_all(&base).ok();
 }
+
+#[test]
+fn design_settings_move_out_of_gui() {
+    let mut v = json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 6},
+        "blocks": [{"type": "stop", "id": "S"}, {"type": "air", "t": 5}],
+        "gui": {"view": {"state": "A"}, "optimize": {"vars": [{"name": "1.t"}]}, "tolerance": {"trials": 10}}
+    });
+    let (changed, _) = lensbench_project::upgrade::upgrade_at(&mut v, None).unwrap();
+    assert!(changed);
+    assert_eq!(v["gui"], json!({"view": {"state": "A"}}));
+    assert_eq!(
+        v["design"],
+        json!({"optimize": {"vars": [{"name": "1.t"}]}, "tolerance": {"trials": 10}})
+    );
+    let p = lensbench_project::Project::from_json(&v.to_string()).unwrap();
+    assert_eq!(p.design.tolerance, Some(json!({"trials": 10})));
+    // 2 回目は変えない。gui に設計の設定しか無ければ gui ごと外す
+    assert!(
+        !lensbench_project::upgrade::upgrade_at(&mut v, None)
+            .unwrap()
+            .0
+    );
+    let mut w = json!({"blocks": [], "gui": {"zoom": {"steps": 5}}});
+    lensbench_project::upgrade::upgrade_at(&mut w, None).unwrap();
+    assert!(w.get("gui").is_none() && w["design"]["zoom"]["steps"] == 5);
+    // design の知らない項目は誤り
+    let mut x = v.clone();
+    x["design"]["optimise"] = json!({});
+    assert!(lensbench_project::Project::from_json(&x.to_string()).is_err());
+}

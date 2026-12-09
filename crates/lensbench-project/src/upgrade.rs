@@ -35,7 +35,38 @@ pub fn upgrade_at(v: &mut Value, base: Option<&Path>) -> Result<(bool, Vec<Strin
     let sv = sysvals_v1(v)? | mech_v1(v, base, &mut notes)?;
     let md = media_v1(v);
     let fi = crate::finish_json::finishes_v1(v, &mut notes)?;
-    Ok((ports | done | st | im | sv | md | fi, notes))
+    let de = design_v1(v);
+    Ok((ports | done | st | im | sv | md | fi | de, notes))
+}
+
+/// GUI の欄に置いていた設計の設定（`gui.optimize`・`tolerance`・`swap`・`zoom`）を最上位の `design` に。移したら true
+fn design_v1(v: &mut Value) -> bool {
+    let Some(g) = v.get_mut("gui").and_then(Value::as_object_mut) else {
+        return false;
+    };
+    let mut moved = Map::new();
+    for k in ["optimize", "tolerance", "swap", "zoom"] {
+        if let Some(x) = g.remove(k) {
+            moved.insert(k.into(), x);
+        }
+    }
+    if moved.is_empty() {
+        return false;
+    }
+    if g.is_empty() {
+        if let Some(o) = v.as_object_mut() {
+            o.remove("gui");
+        }
+    }
+    match v.get_mut("design").and_then(Value::as_object_mut) {
+        Some(d) => {
+            for (k, x) in moved {
+                d.entry(k).or_insert(x);
+            }
+        }
+        None => v["design"] = Value::Object(moved),
+    }
+    true
 }
 
 /// 機構部品の置く面 `at` を `on` に（ブロックの面だけ。系の面 1 は省略、ほかの系の面の番号は誤り）、2 つの

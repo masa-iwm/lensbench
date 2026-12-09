@@ -1,0 +1,1 @@
+- プロジェクトファイル: GUI の最適化・公差・差し替え探索・ズームの設定を `gui` から最上位の `design` に移した（`design.optimize`・`tolerance`・`swap`・`zoom`）。前の版で保存したファイルは `lensbench project upgrade` で移る

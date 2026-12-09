@@ -1212,7 +1212,7 @@ fn canon(v: &Value) -> R<Value> {
     base_edits(&v["blocks"], &mut base);
     // 形式の印と版は読むときに確かめ済みで、書くときはいつも付ける
     if let Some(o) = v.as_object_mut() {
-        for k in ["gui", "format", "format_version"] {
+        for k in ["gui", "design", "format", "format_version"] {
             o.remove(k);
         }
     }

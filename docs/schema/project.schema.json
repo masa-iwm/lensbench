@@ -1595,6 +1595,25 @@
       ],
       "type": "object"
     },
+    "Design": {
+      "additionalProperties": false,
+      "description": "設計の設定（[`crate::Project::design`]）。中身の形はそれぞれの設定（CLI の `optimize`・`tolerance`・`swap`、GUI のズームの\nパネル）と同じで、使うときに読む",
+      "properties": {
+        "optimize": {
+          "description": "最適化の変数と評価関数（[最適化](optimize.md) の設定）"
+        },
+        "swap": {
+          "description": "差し替え探索の設定（`swap.schema.json`）"
+        },
+        "tolerance": {
+          "description": "公差の設定（`tolerance.schema.json`）"
+        },
+        "zoom": {
+          "description": "ズームの軌跡の設定"
+        }
+      },
+      "type": "object"
+    },
     "EndSurf": {
       "description": "物体面・像面（[`SurfAt::End`]）",
       "enum": [
@@ -5179,6 +5198,10 @@
       "description": "膜（名前 → フィルタの透過特性・表）。面の `coat` に名前を書いて使う。ユーザーカタログの同じ名前より優先",
       "type": "object"
     },
+    "design": {
+      "$ref": "#/$defs/Design",
+      "description": "設計の設定（最適化・公差・差し替え探索・ズーム）。展開には使わない"
+    },
     "environment": {
       "$ref": "#/$defs/Environment",
       "description": "温度・気圧（ガラスの屈折率の計算）。省略で 20 °C・1 atm・屈折率を補正する"
@@ -5242,7 +5265,7 @@
       "description": "大域座標の基準の面（.zmx の GLRS。書き出し・3D の座標の原点）。ブロックの面 `{\"block\": id, \"surface\": i}`\n（座標ブレークは `\"coordbrk\": true`）か、物体面 `\"object\"`・像面 `\"image\"`。省略で面 1"
     },
     "gui": {
-      "description": "GUI が自分の編集の状態（組合せの表など）を残す欄。展開には使わない"
+      "description": "GUI の見え方（組合せの表・窓など）を残す欄。展開には使わない"
     },
     "image": {
       "anyOf": [

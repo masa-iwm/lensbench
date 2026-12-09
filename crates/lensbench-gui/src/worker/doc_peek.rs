@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-/// 下書きの Worker の `doc_peek` {file}: プロジェクトの .json の `gui`（組合せ・パネルの設定）と、ブロックで
+/// 下書きの Worker の `doc_peek` {file}: プロジェクトの .json の `gui`（見え方）・`design`（パネルの設定）と、ブロックで
 /// 書いたか（`blocks`）。組合せを同梱していないブロックのプロジェクトで、組合せで同じ系を書ければその組合せ（`combo`）
 pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
     let f = p["file"].as_str().ok_or("doc_peek needs file")?;
@@ -32,6 +32,9 @@ pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
         "gui": v.get("gui").cloned().unwrap_or(Value::Null),
         "blocks": v.get("blocks").is_some(),
     });
+    if let Some(d) = v.get("design") {
+        out["design"] = d.clone();
+    }
     // ブロックのプロジェクトは、組合せで書ければ組合せにする（文書モデル 1 段目・4 段目。ブロックが元）
     if v.get("blocks").is_some() {
         let abs = crate::combo_from::absolute(std::path::Path::new(f));
@@ -81,10 +84,16 @@ fn doc_peek_reads_gui_and_blocks() {
     let dir = lensbench_core::vfs::temp_dir().join("lensbench-gui-doc-peek");
     lensbench_core::vfs::create_dir_all(&dir).unwrap();
     let f = dir.join("p.json");
-    lensbench_core::vfs::write(&f, r#"{"blocks": [], "gui": {"view": {"state": "x"}}}"#).unwrap();
+    lensbench_core::vfs::write(
+        &f,
+        r#"{"blocks": [], "gui": {"view": {"state": "x"}}, "design": {"zoom": {"n": 3}}}"#,
+    )
+    .unwrap();
     let v = doc_peek(&serde_json::json!({ "file": f.display().to_string() })).unwrap();
     // 読めないプロジェクト（wavelengths が無い）は、系として読んで誤りを出す
     assert_eq!(v["gui"], serde_json::json!({ "view": { "state": "x" } }));
+    // パネルの設定（design）も開く側へ渡す
+    assert_eq!(v["design"], serde_json::json!({ "zoom": { "n": 3 } }));
     assert_eq!(v["blocks"], true);
     assert_eq!(v["stage"], "load", "{v}");
     // ブロックのプロジェクト: 組合せで書ければ combo

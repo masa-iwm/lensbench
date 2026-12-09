@@ -164,7 +164,10 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   .zmx の ENVD と同じ。システムファイルの `system.environment` も同じ形）。既定は補正するので、基準温度が 20 °C でないガラス（OHARA・HOYA の
   25 °C など）は 20 °C でも屈折率がカタログの値と違う（OpticStudio の既定は補正しない。.zmx を開いたプロジェクトは .zmx の値を書く）。
   ガラスの屈折率はこの環境で計算し、インポートした .zmx の環境と違えば注意を出す。
-- 知らないキー（綴りの違いなど）はエラーにする。GUI は自分の編集の状態を `gui` に残す。
+- 設計の設定は `design` に置く: `optimize`（最適化の変数と評価関数、[最適化](optimize.md)）・`tolerance`（[公差](tolerance.md)、
+  `tolerance.schema.json`）・`swap`（[差し替え探索](swap.md)、`swap.schema.json`）・`zoom`（[ズーム](zoom.md)）。形は CLI の設定と同じで、
+  GUI のパネルが保存・読込する。展開には使わない。
+- 知らないキー（綴りの違いなど）はエラーにする（`design` の中の項目名も）。GUI は見え方（組合せの表など）を `gui` に残す。
 
 ## ビームスプリッター
 

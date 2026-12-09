@@ -48,7 +48,7 @@ impl Core {
             c.drop_stale_edits();
             c.bake_edits();
             self.d.loc.saved_combo = crate::combo_doc::Snap::new(Some(c.clone()));
-            if let Some(g) = v.and_then(|v| v.get("gui")) {
+            if let Some(g) = v.and_then(|v| v.get("design")) {
                 self.set_panels(g);
             }
             self.d.doc.combo = c;
