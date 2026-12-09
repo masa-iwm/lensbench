@@ -38,13 +38,19 @@ impl Combo {
             .filter(|s| !s.is_empty())
     }
 
-    /// 場所 l の要素の後の k 番目の空気の id を固めて返す（最初の空気は無ければ作る）。名前は「要素の id_air」
-    /// （2 つ目からは `_air2`…）で、ほかの id と重なれば `#2`… を付ける
-    pub fn freeze_air(&mut self, l: &[usize], k: usize) -> Option<String> {
+    /// 場所 l の要素の後の k 番目の空気の id（固めていなければ [`Combo::freeze_air`] が付ける名前。空気が無ければ None）
+    pub fn air_name(&self, l: &[usize], k: usize) -> Option<String> {
         if let Some(id) = self.air_key(l, k) {
             return Some(id.to_string());
         }
-        let elem = self.freeze_elem(l)?;
+        if k > 0 && self.get(l)?.after.get(k).is_none() {
+            return None;
+        }
+        let elem = self
+            .ids_all()
+            .into_iter()
+            .find(|(x, _)| x.as_slice() == l)?
+            .1;
         let base = if k == 0 {
             format!("{elem}_air")
         } else {
@@ -57,6 +63,17 @@ impl Combo {
             id = format!("{base}#{j}");
             j += 1;
         }
+        Some(id)
+    }
+
+    /// 場所 l の要素の後の k 番目の空気の id を固めて返す（最初の空気は無ければ作る）。名前は「要素の id_air」
+    /// （2 つ目からは `_air2`…）で、ほかの id と重なれば `#2`… を付ける
+    pub fn freeze_air(&mut self, l: &[usize], k: usize) -> Option<String> {
+        if let Some(id) = self.air_key(l, k) {
+            return Some(id.to_string());
+        }
+        self.freeze_elem(l)?;
+        let id = self.air_name(l, k)?;
         let p = self.get_mut(l)?;
         let a = if k == 0 {
             first_mut(&mut p.after)

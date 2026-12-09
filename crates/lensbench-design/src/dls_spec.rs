@@ -945,7 +945,8 @@ impl OptimizeParams {
 }
 
 /// ブロックの面の変数 `ブロック:面.種類`（[`OptimizeParams::problem_with`]）: 効く構成のうち、そのブロックの面が通る
-/// すべての面に同じ値を当てる。種類は面の形（c・r・k・非球面・Zernike の係数）だけ（往復で値の変わらないもの）
+/// すべての面に同じ値を当てる。種類は面の形（c・r・k・非球面・Zernike の係数）と、ブロックの中の厚さ t（最後の面の後の
+/// 厚さは後の空気のブロックの `id.t`）
 fn face_variable(
     p: &Problem,
     spans: &[Vec<lensbench_project::BlockSpans>],
@@ -953,7 +954,13 @@ fn face_variable(
     face: lensbench_project::value_at::FaceAt,
 ) -> Result<Var> {
     let name = &d.name;
-    let (block, k, kind) = (face.block.as_str(), face.surface, face.field.as_str());
+    // 状態のピックアップの面の欄の名前（radius・conic）も読む
+    let kind = match face.field.as_str() {
+        "radius" => "r",
+        "conic" => "k",
+        f => f,
+    };
+    let (block, k) = (face.block.as_str(), face.surface);
     let cs: Vec<usize> = d
         .configs
         .clone()
@@ -962,9 +969,11 @@ fn face_variable(
     for c in cs {
         let s = &p.configs[c];
         let sp = spans.get(c).map(Vec::as_slice).unwrap_or(&[]);
-        for j in lensbench_project::face_surfaces(s, sp, block, k)
-            .map_err(|e| Error::Invalid(format!("variable {name}: {e}")))?
-        {
+        let js = lensbench_project::face_surfaces(s, sp, block, k)
+            .map_err(|e| Error::Invalid(format!("variable {name}: {e}")))?;
+        // ブロックの最後の面の後の厚さは後のブロック（空気）のもの
+        let last = !js.is_empty() && lensbench_project::face_surfaces(s, sp, block, k + 1).is_err();
+        for j in js {
             // 往復の 2 回目からの面は最初の面のピックアップ（展開がつなぐ）なので、最初の面に当てれば従う
             let q = s.param(&format!("{j}.{kind}"))?;
             let pk = if q.kind == Kind::Radius {
@@ -975,15 +984,36 @@ fn face_variable(
             if s.pickups.iter().any(|x| x.dst == j && x.what == pk) {
                 continue;
             }
+            if q.kind == Kind::Thick && last {
+                return Err(Error::Invalid(format!(
+                    "variable {name}: the thickness after the last surface of block {block} belongs to the next block (vary the air block, id.t)"
+                )));
+            }
             if !matches!(
                 q.kind,
-                Kind::Curv | Kind::Radius | Kind::Conic | Kind::Asph(_) | Kind::Zern(_)
+                Kind::Curv
+                    | Kind::Radius
+                    | Kind::Conic
+                    | Kind::Asph(_)
+                    | Kind::Zern(_)
+                    | Kind::Thick
             ) {
                 return Err(Error::Invalid(format!(
-                    "variable {name}: a block face variable takes a surface shape (c, r, k, aspheric or Zernike terms)"
+                    "variable {name}: a block face variable takes a surface shape (c, r, k, aspheric or Zernike terms) or the thickness inside the block (t)"
                 )));
             }
             at.push((c, q));
+        }
+        // 厚さは面の形と違い、復路では別の間隔になる。往路の 1 回だけ通るブロックに限る
+        if at
+            .iter()
+            .filter(|(x, q)| *x == c && q.kind == Kind::Thick)
+            .count()
+            > 1
+        {
+            return Err(Error::Invalid(format!(
+                "variable {name}: block {block} is passed more than once, so its thickness can't be a variable"
+            )));
         }
     }
     let Some(&(c0, q0)) = at.first() else {

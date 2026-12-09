@@ -162,6 +162,9 @@ pub(crate) struct OptPanel {
     /// 系に当てる前の材料（ガラスの置き換えを当てたとき。元に戻す）・走らせたときの構成（状態の名前。空は開いている系）・置き換えを状態だけに書くか
     #[serde(skip)]
     pub undo_glass: Option<Vec<GlassUndo>>,
+    /// 玉・群の動きを当てる前の置き方（要素・群の id と偏心・傾き。元に戻す）
+    #[serde(skip)]
+    pub undo_place: Option<Vec<(String, lensbench_combo::combo::StatePlace)>>,
     pub glass_states_only: bool,
     #[serde(skip)]
     pub run_configs: Vec<String>,
@@ -789,6 +792,7 @@ pub(crate) fn vars_ui(ui: &mut Ui, p: &mut OptPanel, c: &Cands, weak: egui::Colo
         let mut vs = sheets::VarSheet {
             vars: &mut p.vars,
             rows: c.rows,
+            sys: &c.sys,
             names: pp::names(&c.sys, set),
             multi: !p.configs.trim().is_empty(),
         };
@@ -826,7 +830,7 @@ pub(crate) fn vars_ui(ui: &mut Ui, p: &mut OptPanel, c: &Cands, weak: egui::Colo
     if c.combo {
         ui.label(
             RichText::new(tr(
-                "Combination: surface thickness (gaps), radius, conic and shape coefficients (aspheric terms etc.) can be applied back to the combination.",
+                "Combination: variables are written by block (L1:0.c, L1_air.t, L1.decenter/0). Surface thickness (gaps), radius, conic, shape coefficients (aspheric terms etc.) and the decenter and tilt of elements and groups can be applied back to the combination.",
             ))
             .small()
             .color(weak),

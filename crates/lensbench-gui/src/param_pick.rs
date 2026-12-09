@@ -15,6 +15,13 @@ pub(crate) struct Sys {
     pub units: Vec<String>,
     /// 波長の数（wave1〜）
     pub waves: usize,
+    /// 組合せの系: 面ごとの要素の面（要素の id と、座標ブレークを除いた面の番号）。変数をブロックの住所で書く
+    /// （[`crate::var_names`]）
+    pub faces: Vec<Option<(String, usize)>>,
+    /// 組合せの系: 面ごとの、その面の厚さが入る空気の id（固めていない空気は付ける名前）
+    pub airs: Vec<Option<String>>,
+    /// 組合せの系: 動かせる玉・群の id と群か
+    pub moves: Vec<(String, bool)>,
 }
 
 /// どの名前を候補にするか
@@ -82,6 +89,11 @@ pub(crate) fn param_desc(name: &str) -> String {
         };
     };
     let what = match k.to_ascii_lowercase().as_str() {
+        "decenter/0" => tr("Decenter X").to_string(),
+        "decenter/1" => tr("Decenter Y").into(),
+        "tilt/0" => tr("Tilt X").into(),
+        "tilt/1" => tr("Tilt Y").into(),
+        "tilt/2" => tr("Tilt Z").into(),
         "c" => tr("Curvature").to_string(),
         "r" => tr("Radius").into(),
         "k" => tr("Conic").into(),
@@ -236,9 +248,20 @@ pub(crate) fn names(sys: &Sys, set: Set) -> Vec<(String, String)> {
             .map(|u| (u.clone(), String::new()))
             .collect();
     }
+    // 組合せの変数は要素の面・空気・玉・群の住所で（面の番号のままは要素に属さない面だけ）
+    let block = matches!(set, Set::Var { combo: true }) && !sys.faces.is_empty();
     for j in 0..sys.surfs.len() {
         for k in surf_kinds(sys, j, set) {
-            v.push(format!("{j}.{k}"));
+            let n = format!("{j}.{k}");
+            v.push(match block {
+                true => crate::var_names::to_block(sys, &n).unwrap_or(n),
+                false => n,
+            });
+        }
+    }
+    if block {
+        for (id, group) in &sys.moves {
+            v.extend(crate::var_names::motion_names(id, *group));
         }
     }
     for u in &sys.units {
@@ -297,6 +320,9 @@ fn cached_complete(
     sys.surfs.hash(&mut h);
     sys.units.hash(&mut h);
     sys.waves.hash(&mut h);
+    sys.faces.hash(&mut h);
+    sys.airs.hash(&mut h);
+    sys.moves.hash(&mut h);
     format!("{set:?}").hash(&mut h);
     crate::i18n::is_ja().hash(&mut h);
     let key = h.finish();
@@ -553,6 +579,7 @@ mod tests {
             ],
             units: vec!["G1".into()],
             waves: 2,
+            ..Default::default()
         }
     }
 

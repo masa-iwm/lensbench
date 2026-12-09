@@ -60,15 +60,18 @@ pub enum UnitKind {
 impl UnitKind {
     pub fn parse(s: &str) -> Result<UnitKind> {
         Ok(match s.trim().to_ascii_lowercase().as_str() {
-            "dx" => UnitKind::Dx,
-            "dy" => UnitKind::Dy,
-            "tx" => UnitKind::Tx,
-            "ty" => UnitKind::Ty,
-            "tz" => UnitKind::Tz,
+            // 項目の道（プロジェクトの状態の `set`・値の住所と同じ `decenter/0`・`tilt/2`）も読む
+            "dx" | "decenter/0" => UnitKind::Dx,
+            "dy" | "decenter/1" => UnitKind::Dy,
+            "tx" | "tilt/0" => UnitKind::Tx,
+            "ty" | "tilt/1" => UnitKind::Ty,
+            "tz" | "tilt/2" => UnitKind::Tz,
             "shift" => UnitKind::Shift,
             "dn" => UnitKind::Dn,
             "disp" => UnitKind::Disp,
-            _ => invalid!("lens or group parameter type {s} (dx dy tx ty tz shift dn disp)"),
+            _ => invalid!(
+                "lens or group parameter type {s} (dx dy tx ty tz shift dn disp, or decenter/0 decenter/1 tilt/0 tilt/1 tilt/2)"
+            ),
         })
     }
 

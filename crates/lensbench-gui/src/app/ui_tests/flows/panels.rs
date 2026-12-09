@@ -196,6 +196,91 @@ fn flow_optimize() {
     d.expect("Evaluate", "the panel closed");
 }
 
+/// 最適化の変数（組合せ）: 面の番号で足した名前はブロックの住所の名前に直り（空気は id を固める）、住所の名前の面の値・
+/// 偏心の値は組合せの要素に当たり、偏心は元に戻すで戻る
+#[test]
+fn flow_optimize_block_vars() {
+    let mut d = Drive::new("optimize vars", open(P6));
+    d.menu(&["Panels", "Optimize"]);
+    let sys = d.app().c.param_sys();
+    let j = sys.faces.iter().position(Option::is_some).expect("a face");
+    let (id, i) = sys.faces[j].clone().unwrap();
+    let ja = sys.airs.iter().position(Option::is_some).expect("an air");
+    let air = sys.airs[ja].clone().unwrap();
+    {
+        let p = &mut d.h.state_mut().c.d.p.opt;
+        for n in [format!("{j}.r"), format!("{ja}.t")] {
+            p.vars.push(crate::optim_panel::VarRow {
+                name: n,
+                ..Default::default()
+            });
+        }
+    }
+    d.settle();
+    let names: Vec<String> = d
+        .app()
+        .c
+        .d
+        .p
+        .opt
+        .vars
+        .iter()
+        .map(|v| v.name.clone())
+        .collect();
+    assert_eq!(
+        names,
+        [format!("{id}:{i}.r"), format!("{air}.t")],
+        "[optimize vars]"
+    );
+    let c = &d.app().c.d.doc.combo;
+    assert!(
+        c.chain()
+            .iter()
+            .any(|s| c.air_key(&s.loc, 0) == Some(air.as_str())),
+        "[optimize vars] the air id was not fixed"
+    );
+    // 住所の名前の値を当てる: 面の半径・空気の厚さ・要素の偏心
+    let (mv, _) = sys
+        .moves
+        .iter()
+        .find(|(m, g)| {
+            !g && {
+                let c = &d.app().c.d.doc.combo;
+                let l = c.ids_all().into_iter().find(|x| x.1 == *m).unwrap().0;
+                !c.has_state_place_values(&l) && c.get(&l).unwrap().base_place().tilt == [0.0; 3]
+            }
+        })
+        .cloned()
+        .expect("a movable element");
+    let loc = |d: &Drive| {
+        let c = &d.app().c.d.doc.combo;
+        c.ids_all().into_iter().find(|x| x.1 == mv).unwrap().0
+    };
+    let before = {
+        let c = &d.app().c.d.doc.combo;
+        c.get(&loc(&d)).unwrap().base_place()
+    };
+    let ok = d.h.state_mut().c.apply_values(&[
+        (format!("{mv}.decenter/1"), 0.25),
+        (format!("{mv}.tilt/0"), 1.5),
+    ]);
+    assert!(ok, "[optimize vars] {}", d.app().c.d.status.text);
+    d.settle();
+    let after = d.app().c.d.doc.combo.get(&loc(&d)).unwrap().base_place();
+    assert!(
+        (after.decenter[1] - before.decenter[1] - 0.25).abs() < 1e-12,
+        "{after:?}"
+    );
+    assert!((after.tilt[0] - 1.5).abs() < 1e-12, "{after:?}");
+    let undo = d.app().c.d.p.opt.undo_place.clone().expect("undo");
+    d.h.state_mut().c.undo_motions(&undo);
+    assert_eq!(
+        d.app().c.d.doc.combo.get(&loc(&d)).unwrap().base_place(),
+        before
+    );
+    d.expect("Evaluate", "the panel closed");
+}
+
 /// 公差: パネルを開く → 試行の数を打つ → 公差を 1 行足す
 #[test]
 fn flow_tolerance() {

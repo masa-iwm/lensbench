@@ -640,7 +640,7 @@ Stopped	止めた
 Stop	止める
 Apply to system	システムに反映
 Open a system or build one from a combination to optimize.	システムを開くか、組合せでシステムを作ると最適化できます。
-Combination: surface thickness (gaps), radius, conic and shape coefficients (aspheric terms etc.) can be applied back to the combination.	組合せのシステム: 結果を組合せに当てられるのは面の厚み（間隔）・曲率半径・コーニックと形の係数（非球面係数など）です。
+Combination: variables are written by block (L1:0.c, L1_air.t, L1.decenter/0). Surface thickness (gaps), radius, conic, shape coefficients (aspheric terms etc.) and the decenter and tilt of elements and groups can be applied back to the combination.	組合せのシステム: 変数はブロックで書きます（L1:0.c・L1_air.t・L1.decenter/0）。結果を組合せに当てられるのは面の厚み（間隔）・曲率半径・コーニック・形の係数（非球面の係数など）と、要素・群の偏心・チルトです。
 Fields, wavelengths and configurations start at 1 (a field can also be "hx, hy"); surfaces are surface numbers. Empty boxes use the default.	視野・波長・構成は 1 始まり（視野は「hx, hy」も可）、面は面の番号。空の欄はデフォルトの値。
 Analytic (where possible)	解析的（できる所）
 Settings	設定
@@ -2456,3 +2456,9 @@ Panel	パネル
 Make automatic	自動にする
 Same as typing auto in the cell	セルに auto と入力するのと同じです
 Analyze	解析
+{}: the motion can't be applied ({})	{}: 動きを当てられません（{}）
+only lenses and other placed elements move	動かせるのはレンズなど置き方を持つ要素だけ
+configurations change its decenter or tilt	構成ごとに偏心・チルトを変えている
+a tilt of a decentered element; change it by hand	偏心した要素のチルト。手で変えてください
+no element or group with this id	この id の要素・群が無い
+configurations change its shift	構成ごとに移動を変えている

@@ -771,7 +771,7 @@ paraxial lens in a medium other than air (surface {j}: {nb} → {na})	空気以�
 field condition surface {j} (surfaces not ignored, 1 to {img_s})	視野の条件の面 {j}（無視しない面 1〜{img_s}）
 real image height field ({x}, {y}): no real chief ray reaches it (off by {e})	実像高の視野 ({x}, {y}): 届く実主光線がありません（{e} ずれます）
 field ({x}, {y}) with condition {c:?}: can't be solved (off by {e})	条件 {c:?} の視野 ({x}, {y}): 解けません（{e} ずれます）
-lens or group parameter type {s} (dx dy tx ty tz shift dn disp)	レンズ・群のパラメータの種類 {s}（dx dy tx ty tz shift dn disp）
+lens or group parameter type {s} (dx dy tx ty tz shift dn disp, or decenter/0 decenter/1 tilt/0 tilt/1 tilt/2)	レンズ・群のパラメータの種類 {s}（dx dy tx ty tz shift dn disp、または decenter/0 decenter/1 tilt/0 tilt/1 tilt/2）
 lens or group name {name:?} (a name can't be empty, only digits, or contain '.')	レンズ・群の名前 {name:?}（空・数字だけ・「.」を含む名前は使えません）
 lens or group {name} has no range	レンズ・群 {name} の範囲がありません
 lens or group {name} range {s:?} (first ≤ last within surfaces 1 to {})	レンズ・群 {name} の範囲 {s:?}（面 1〜{} の中で 最初 ≤ 最後）

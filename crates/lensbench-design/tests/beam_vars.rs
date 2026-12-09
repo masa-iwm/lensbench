@@ -162,3 +162,40 @@ fn a_difference_term_matches_the_path_lengths_of_two_beams() {
 fn mt(v: serde_json::Value) -> lensbench_design::merit_term::MeritTerm {
     lensbench_design::merit_term::MeritTerm::from_value(&v).unwrap()
 }
+
+/// ブロックの中の厚さ `L1:0.t` も変数にでき（往路を 1 回通るブロック）、ブロックの最後の面の後の厚さ・往復する玉の厚さは
+/// 誤り。状態のピックアップの欄の名前（`radius`・`conic`）も読む
+#[test]
+fn block_face_thickness_and_field_aliases() {
+    let v = json!({
+        "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.55}],
+        "aperture": {"type": "epd", "value": 5},
+        "blocks": [{"type": "stop", "id": "ST", "semi": 2.5}, {"type": "air", "id": "A0", "t": 5},
+            {"type": "lens", "id": "L1", "source": {"surfaces": [
+                {"radius": 50, "medium": "N-BK7", "t": 3}, {"radius": -50}]}},
+            {"type": "air", "id": "A1", "t": 50}]
+    });
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let x = expand(&p, &env(), &ExpandOpts::default()).unwrap();
+    let sp = vec![x.block_spans()];
+    let prob = |name: &str| {
+        OptimizeParams {
+            vars: vec![VarSpec::Name(name.into())],
+            terms: vec![mt(
+                json!({"type": "paraxial", "q": "efl", "target": 0, "weight": 0}),
+            )],
+            merit: lensbench_design::dls_spec::Merit::None,
+            ..OptimizeParams::default()
+        }
+        .problem_with(vec![x.system.clone()], &sp)
+        .map(|(p, _)| p)
+    };
+    assert_eq!(prob("L1:0.t").unwrap().x0().unwrap(), vec![3.0]);
+    assert_eq!(prob("L1:0.radius").unwrap().x0().unwrap(), vec![50.0]);
+    assert_eq!(prob("L1:0.conic").unwrap().x0().unwrap(), vec![0.0]);
+    let e = prob("L1:1.t").unwrap_err().to_string();
+    assert!(e.contains("belongs to the next block"), "{e}");
+    // 空気・玉の動きはブロックの id で
+    assert_eq!(prob("A1.t").unwrap().x0().unwrap(), vec![50.0]);
+    assert_eq!(prob("L1.decenter/1").unwrap().x0().unwrap(), vec![0.0]);
+}

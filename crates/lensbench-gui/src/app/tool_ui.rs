@@ -27,6 +27,7 @@ impl Core {
             None
         };
         let acts = op::ui(ui, &mut self.d.p.opt, &cands, progress.as_deref());
+        self.sync_var_names();
         for a in acts {
             self.msgs.push(Msg::Opt(a));
         }
@@ -157,6 +158,24 @@ impl Core {
         if vals.is_empty() {
             return false;
         }
+        // 玉・群の動きは要素・群の置き方へ、ブロックの住所の面・空気は今の系の面の番号へ
+        let (vals, moved) = match self.apply_motions(vals) {
+            Ok(x) => x,
+            Err(e) => {
+                self.fail(e);
+                return false;
+            }
+        };
+        if !moved.is_empty() {
+            self.d.p.opt.undo_place = Some(moved);
+        }
+        if vals.is_empty() {
+            if !self.s.auto_build {
+                self.build_combo(self.d.doc.combo.project());
+            }
+            return true;
+        }
+        let vals = vals.as_slice();
         // 厚さ・半径・コーニックは要素の欄に。ほかの値（非球面係数・偏心など）があれば、serve の write_back で
         // 要素の面の上書きにする（返事で要素に入れて作り直す）
         let Some(edits) = vals

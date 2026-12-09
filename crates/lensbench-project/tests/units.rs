@@ -149,3 +149,78 @@ fn ids_that_cannot_be_units_are_warned() {
     assert!(s.find_unit("3").is_none());
     assert!(warn.iter().any(|w| w.text.contains("block 3")), "{warn:?}");
 }
+
+/// 玉 L1（置き方 place）の展開の面（座標ブレークを除く）の頂点と光軸の向き。vars は展開した系に当てる玉の動き
+fn placed_faces(place: &lensbench_project::Place, vars: &[(&str, f64)]) -> Vec<[f64; 6]> {
+    let mut l1 = serde_json::json!({"type": "lens", "id": "L1", "source": {"surfaces": [
+        {"radius": 50, "medium": "N-BK7", "t": 3}, {"radius": -50}]}});
+    let pv = serde_json::to_value(place).unwrap();
+    for (k, x) in pv.as_object().unwrap() {
+        l1[k] = x.clone();
+    }
+    let v = serde_json::json!({
+        "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.55}],
+        "aperture": {"type": "epd", "value": 5},
+        "blocks": [{"type": "stop", "id": "ST", "semi": 2.5}, {"type": "air", "id": "A0", "t": 5},
+            l1, {"type": "air", "id": "A1", "t": 50}]
+    });
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let mut s = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+    for (n, x) in vars {
+        let q = s.param(n).unwrap();
+        s.set_param(q, *x).unwrap();
+    }
+    let f = s.frames();
+    (0..s.surfaces.len())
+        .filter(|&j| !s.surfaces[j].is_coord_break())
+        .filter_map(|j| {
+            let fr = f.surf[j].as_ref()?;
+            let z = lensbench_core::math::mv(&fr.r, [0.0, 0.0, 1.0]);
+            Some([fr.o[0], fr.o[1], fr.o[2], z[0], z[1], z[2]])
+        })
+        .collect()
+}
+
+/// 玉の動き（`L1.decenter/0`・`L1.tilt/0` …、`L1.dx` などの別名）を置き方に足した `Place::moved_by` の置き方は、
+/// 動かした系と同じ面の位置・向きになる。偏心した置き方を傾ける動きは置き方で書けないので None
+#[test]
+fn unit_motion_folds_into_the_placement() {
+    use lensbench_project::Place;
+    let place = |d: [f64; 2], t: [f64; 3]| Place {
+        decenter: d,
+        tilt: t,
+        ..Place::default()
+    };
+    let near = |a: &[[f64; 6]], b: &[[f64; 6]]| {
+        let e = a
+            .iter()
+            .zip(b)
+            .flat_map(|(x, y)| x.iter().zip(y).map(|(p, q)| (p - q).abs()))
+            .fold(0.0, f64::max);
+        assert!(a.len() == b.len() && e < 1e-12, "{e}");
+    };
+    let cases: [([f64; 2], [f64; 3], [f64; 5]); 4] = [
+        ([0.0, 0.0], [0.0, 0.0, 0.0], [0.3, 1.0, 2.0, -1.5, 4.0]),
+        ([0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0, 0.0]),
+        ([0.0, 0.0], [0.0, 3.0, 1.0], [0.0, 0.0, 2.0, 0.5, -3.0]),
+        ([0.4, -0.2], [1.0, 2.0, 3.0], [0.1, 0.2, 0.0, 0.0, 0.0]),
+    ];
+    let names = [
+        "L1.decenter/0",
+        "L1.decenter/1",
+        "L1.tilt/0",
+        "L1.tilt/1",
+        "L1.tz",
+    ];
+    for (d, t, m) in cases {
+        let p0 = place(d, t);
+        let vars: Vec<(&str, f64)> = names.iter().copied().zip(m).collect();
+        let want = placed_faces(&p0, &vars);
+        let got = p0.moved_by(m).unwrap();
+        near(&placed_faces(&got, &[]), &want);
+    }
+    // 偏心した置き方を x のまわりに傾ける: 偏心が光軸の向きの成分を持つ
+    assert!(place([0.0, 1.0], [0.0; 3])
+        .moved_by([0.0, 0.0, 2.0, 0.0, 0.0])
+        .is_none());
+}

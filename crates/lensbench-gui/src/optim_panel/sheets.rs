@@ -7,6 +7,8 @@ use crate::widgets::sheet::{Cell, Sheet};
 pub(super) struct VarSheet<'a> {
     pub vars: &'a mut Vec<VarRow>,
     pub rows: &'a [crate::lens_data::Row],
+    /// 名前の候補の系（ブロックの住所の名前を今の面の番号に直して今の値を出す）
+    pub sys: &'a crate::param_pick::Sys,
     pub names: Vec<(String, String)>,
     pub multi: bool,
 }
@@ -41,9 +43,16 @@ impl Sheet for VarSheet<'_> {
             0 => Cell::list(v.name.clone(), self.names.clone(), true)
                 .hint("7.t")
                 .tip(pp::param_desc(&v.name)),
-            1 => Cell::num(var_value(self.rows, &v.name).map_or(String::new(), fmt_num))
-                .hint("—")
-                .ro(Some(String::new())),
+            1 => Cell::num(
+                var_value(
+                    self.rows,
+                    &crate::var_names::to_system(self.sys, &v.name)
+                        .unwrap_or_else(|| v.name.clone()),
+                )
+                .map_or(String::new(), fmt_num),
+            )
+            .hint("—")
+            .ro(Some(String::new())),
             2 => Cell::num(v.lo.clone()).hint("−∞"),
             3 => Cell::num(v.hi.clone()).hint("∞"),
             _ => Cell::text(v.configs.clone()).hint(tr("All")).tip(tr(

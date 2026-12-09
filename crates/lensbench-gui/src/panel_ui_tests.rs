@@ -29,6 +29,7 @@ fn sys() -> Rc<Sys> {
         ],
         units: vec!["L1".into()],
         waves: 1,
+        ..Default::default()
     })
 }
 

@@ -67,6 +67,7 @@ mod sysset;
 /// 試験用の口（非公開 CI の lensbench-pubtest-gui が tests/argform_titles.rs から呼ぶ。利用者向けの API ではない）
 #[doc(hidden)]
 pub mod testing;
+mod var_names;
 // tests/argform_titles.rs を lib の試験として回す（ファイルの中の `lensbench_gui::` をこのクレートとして読む）
 #[cfg(test)]
 extern crate self as lensbench_gui;

@@ -61,6 +61,9 @@ impl Core {
                 if let Some(g) = self.d.p.opt.undo_glass.take() {
                     self.undo_glass(&g);
                 }
+                if let Some(m) = self.d.p.opt.undo_place.take() {
+                    self.undo_motions(&m);
+                }
                 if let Some(u) = self.d.p.opt.undo.take() {
                     self.apply_values(&u);
                 }

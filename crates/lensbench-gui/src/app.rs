@@ -62,6 +62,7 @@ mod tool_ui;
 mod tour_steps;
 #[cfg(test)]
 mod ui_tests;
+mod var_sys;
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -647,26 +648,6 @@ impl Core {
         let s = std::rc::Rc::new(self.build_param_sys());
         *self.d.param_sys_cache.borrow_mut() = Some((self.d.rev, s.clone()));
         s
-    }
-
-    fn build_param_sys(&self) -> crate::param_pick::Sys {
-        crate::param_pick::Sys {
-            surfs: self
-                .d
-                .sys
-                .ld_rows
-                .iter()
-                .map(|r| {
-                    (
-                        r.typ.clone(),
-                        r.comment.clone(),
-                        r.material.eq_ignore_ascii_case("MIRROR"),
-                    )
-                })
-                .collect(),
-            units: self.d.sys.ld_units.iter().map(|u| u.name.clone()).collect(),
-            waves: self.waves_um().len(),
-        }
     }
 
     fn waves_um(&self) -> Vec<f64> {
