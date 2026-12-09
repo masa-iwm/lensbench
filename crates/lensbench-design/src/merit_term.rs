@@ -180,8 +180,11 @@ impl MeritTerm {
                 Side::Min => Some("min"),
                 Side::Max => Some("max"),
             };
-            if let (Some(k), Some(t)) = (key, o.remove("target")) {
-                o.insert(k.into(), t);
+            // 片側の条件だけ target を min・max に移す（target の項は target のまま）
+            if let Some(k) = key {
+                if let Some(t) = o.remove("target") {
+                    o.insert(k.into(), t);
+                }
             }
         }
         v

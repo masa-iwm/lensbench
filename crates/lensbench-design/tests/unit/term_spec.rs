@@ -44,6 +44,17 @@ fn terms_are_typed_when_read_and_written_back_the_same() {
     assert_eq!(t.config, Some(2));
     assert_eq!(MeritTerm::from_value(&t.to_value()).unwrap(), t);
     assert_eq!(t.to_value()["min"], json!(351.0));
+    // target・min・max のどれで書いても（weight・config つきも）書き出すと元の形に戻る
+    for v in [
+        json!({"type": "paraxial", "q": "efl", "target": 100.0}),
+        json!({"type": "paraxial", "q": "efl", "target": 100.0, "weight": 10.0, "config": 2}),
+        json!({"type": "paraxial", "q": "efl", "min": 90.0, "weight": 0.5}),
+        json!({"type": "paraxial", "q": "efl", "max": 110.0, "config": 3}),
+    ] {
+        let t = MeritTerm::from_value(&v).unwrap();
+        assert_eq!(t.to_value(), v);
+        assert_eq!(MeritTerm::from_value(&t.to_value()).unwrap(), t);
+    }
     // コメントの行は中を確かめない
     let c = MeritTerm::from_value(&json!({"type": "Comment", "text": "x", "weight": 0})).unwrap();
     assert!(c.is_comment());

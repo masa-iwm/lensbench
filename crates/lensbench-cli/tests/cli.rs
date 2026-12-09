@@ -1934,6 +1934,61 @@ fn compare_names_and_axis_without_difference() {
     assert!(r.get("tangential_diff").is_some(), "{r}");
 }
 
+/// optimize の --term の目標は、結果の JSON にも --out の .zmx の評価関数の行にも残る
+#[test]
+fn optimize_keeps_term_targets_in_the_output() {
+    let dir = std::env::temp_dir().join(format!("lensbench-opt-target-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("x.zmx");
+    let (ok, o, err) = run(&[
+        "optimize",
+        ZMX,
+        "--glass-dir",
+        "tests/glass",
+        "--var",
+        "1.c",
+        "--var",
+        "2.c",
+        "--term",
+        r#"{"type":"paraxial","q":"efl","target":50,"weight":10}"#,
+        "--iters",
+        "3",
+        "--json",
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert!(ok, "{err}");
+    let o: serde_json::Value = serde_json::from_str(&o).unwrap();
+    assert_eq!(o["terms"][0]["term"]["target"], 50.0, "{o}");
+    // 書いた .zmx は UTF-16（OpticStudio と同じ）
+    let b = std::fs::read(&out).unwrap();
+    let u: Vec<u16> = b
+        .strip_prefix(&[0xff, 0xfe])
+        .unwrap_or(&b)
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
+        .collect();
+    let zmx = String::from_utf16_lossy(&u);
+    let effl: Vec<&str> = zmx
+        .lines()
+        .find(|l| l.trim_start().starts_with("EFFL "))
+        .unwrap_or_else(|| panic!("{zmx}"))
+        .split_whitespace()
+        .collect();
+    // EFFL の行: 目標と重み
+    assert_eq!(
+        (
+            effl[7].parse::<f64>().unwrap(),
+            effl[8].parse::<f64>().unwrap()
+        ),
+        (50.0, 10.0),
+        "{effl:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// tolerance・swap は --spec が無ければプロジェクトの design の設定を使う（--set・--trials が上書き）
 #[test]
 fn tolerance_and_swap_read_the_project_design() {
