@@ -311,7 +311,14 @@ fn a_parameter_of_a_face_moves_every_pass_of_it() {
                 }
                 Err(e) => panic!("{what}: {e}"),
             };
-            same_rays(&what, &by_param, &by_block);
+            // 傾けた玉の厚さの上書きは中身を書き換えた玉と同じ（戻りの座標ブレークも動く）。系の厚さのパラメータは
+            // 戻りを動かさない（OpticStudio の変数と同じ）
+            let want = if kind == "t" && c.name.ends_with("tilted lens") {
+                rebuilt(c, face, to)
+            } else {
+                by_param
+            };
+            same_rays(&what, &want, &by_block);
         }
     }
     // 屈折率のずれは面の上書きで（光束の turn で折り返す玉の材料は上書きできないので、鏡の back の系）

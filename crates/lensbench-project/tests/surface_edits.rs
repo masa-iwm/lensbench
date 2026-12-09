@@ -275,3 +275,177 @@ fn edits_after_a_mirror_use_the_block_sign() {
     assert_eq!(got.surfaces[j].t, want.surfaces[j].t);
     assert_eq!(got.surfaces[j].asph(), want.surfaces[j].asph());
 }
+
+/// 2 つの系の面の厚さ・座標ブレークの値が同じ（傾けた玉の置き方の戻りを比べる）
+fn same_layout(a: &lensbench_core::System, b: &lensbench_core::System, what: &str) {
+    use lensbench_core::surface::Form;
+    assert_eq!(a.surfaces.len(), b.surfaces.len(), "{what}");
+    for (j, (x, y)) in a.surfaces.iter().zip(&b.surfaces).enumerate() {
+        if x.t.is_finite() || y.t.is_finite() {
+            assert!(
+                (x.t - y.t).abs() < 1e-12,
+                "{what}: 面 {j} の厚さ {} {}",
+                x.t,
+                y.t
+            );
+        }
+        if let (Form::CoordBrk { cb: p, .. }, Form::CoordBrk { cb: q, .. }) = (&x.form, &y.form) {
+            for k in 0..5 {
+                assert!(
+                    (p[k] - q[k]).abs() < 1e-12,
+                    "{what}: 面 {j} の座標ブレーク {p:?} {q:?}"
+                );
+            }
+        }
+    }
+}
+
+/// 傾け・偏心した玉の厚さの上書きは、中身を書き換えた玉と同じ所へ戻る（置き方は上書きの後の長さで）
+#[test]
+fn tilted_block_thickness_edit_matches_rewritten_contents() {
+    let place = r#""decenter": [0.3, -0.2], "tilt": [5, -3, 10],"#;
+    let edited = project(place, r#"[{"surface": 0, "set": {"t": 6}}]"#).unwrap();
+    let txt = r#"{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+        "aperture": {"type": "epd", "value": 5},
+        "blocks": [{"type": "stop", "semi": 2.5}, {"type": "air", "t": 2},
+          {"type": "lens", "id": "L1", "decenter": [0.3, -0.2], "tilt": [5, -3, 10], "source": {"surfaces": [
+            { "radius": 50, "t": 6, "medium": "N-BK7", "semi": 10 }, {"radius": -50, "semi": 10}]}},
+          {"type": "air", "t": 30}] }"#;
+    let rewritten = expand(
+        &Project::from_json(txt).unwrap(),
+        &env(),
+        &ExpandOpts::default(),
+    )
+    .unwrap()
+    .system;
+    same_layout(&edited, &rewritten, "往路");
+    // 上書きの無い玉とは違う（戻りが動いた）
+    let plain = project(place, "[]").unwrap();
+    assert!(plain
+        .surfaces
+        .iter()
+        .zip(&edited.surfaces)
+        .any(|(a, b)| (a.t - b.t).abs() > 1e-6));
+}
+
+/// 鏡の back で往復する傾けた玉: 往路・復路とも中身を書き換えた玉と同じ
+#[test]
+fn tilted_round_trip_thickness_edit_matches_rewritten_contents() {
+    let txt = |t: f64| {
+        format!(
+            r#"{{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}],
+            "aperture": {{"type": "epd", "value": 5}},
+            "blocks": [{{"type": "stop", "semi": 2.5}}, {{"type": "air", "t": 2}},
+              {{"type": "lens", "id": "L1", "decenter": [0.2, 0.1], "tilt": [4, 2, 0], "source": {{"surfaces": [
+                {{ "radius": 50, "t": {t}, "medium": "N-BK7", "semi": 10 }}, {{ "radius": -30, "t": 2, "medium": "F2", "semi": 9 }},
+                {{"radius": -80, "semi": 8}}]}}}},
+              {{"type": "air", "t": 10}}, {{"type": "mirror", "id": "M1", "back": true, "surface": {{ "semi": 12 }} }}, {{"type": "air", "t": 20}}] }}"#
+        )
+    };
+    let run = |txt: &str| {
+        expand(
+            &Project::from_json(txt).unwrap(),
+            &env(),
+            &ExpandOpts::default(),
+        )
+        .unwrap()
+        .system
+    };
+    let edited = run(&crate::put(
+        &txt(4.0),
+        "surface_edits",
+        &[("L1", r#"[{"surface": 0, "set": {"t": 7}}]"#)],
+    ));
+    same_layout(&edited, &run(&txt(7.0)), "往復");
+}
+
+/// 中身の書き方 inner（`{T}` を厚さに）を、厚さ t で書いた系と、厚さ 4 で書いて L1 の面 0 の厚さを t に上書きした系
+fn edited_and_rewritten(inner: &str, t: f64) -> (lensbench_core::System, lensbench_core::System) {
+    let txt = |t: f64| {
+        format!(
+            r#"{{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}],
+            "aperture": {{"type": "epd", "value": 5}},
+            "blocks": [{{"type": "stop", "semi": 2.5}}, {{"type": "air", "t": 2}}, {inner}, {{"type": "air", "t": 30}}] }}"#,
+            inner = inner.replace("{T}", &t.to_string())
+        )
+    };
+    let run = |txt: &str| {
+        expand(
+            &Project::from_json(txt).unwrap(),
+            &env(),
+            &ExpandOpts::default(),
+        )
+        .unwrap()
+        .system
+    };
+    let edited = run(&crate::put(
+        &txt(4.0),
+        "surface_edits",
+        &[("L1", &format!(r#"[{{"surface": 0, "set": {{"t": {t}}}}}]"#))],
+    ));
+    (edited, run(&txt(t)))
+}
+
+/// 傾けた群の中の傾けた玉（群の最後・途中）: 内の戻りの厚さは群の戻りへ回り、上書きでも同じ
+#[test]
+fn tilted_lens_in_a_tilted_group_thickness_edit_matches_rewritten_contents() {
+    let lens = r#"{"type": "lens", "id": "L1", "decenter": [0.3, -0.2], "tilt": [5, -3, 10], "source": {"surfaces": [
+        { "radius": 50, "t": {T}, "medium": "N-BK7", "semi": 10 }, {"radius": -50, "semi": 10}]}}"#;
+    let last = format!(
+        r#"{{"type": "group", "id": "G", "decenter": [0.1, 0.3], "tilt": [2, 1, 0], "blocks": [{{"type": "air", "t": 1}}, {lens}]}}"#
+    );
+    let mid = format!(
+        r#"{{"type": "group", "id": "G", "decenter": [0.1, 0.3], "tilt": [2, 1, 0], "blocks": [{{"type": "air", "t": 1}}, {lens}, {{"type": "air", "t": 3}}]}}"#
+    );
+    for (what, inner) in [("群の最後", &last), ("群の途中", &mid)] {
+        let (a, b) = edited_and_rewritten(inner, 7.0);
+        same_layout(&a, &b, what);
+    }
+}
+
+/// 面の並びの最後の面の厚さ（後の空気）の上書きも、書き換えた系と同じ（0 にしても）。玉の最後の面の厚さは
+/// 使わないので上書きは誤り
+#[test]
+fn last_face_thickness_edits_of_tilted_blocks() {
+    let surfs = |t: &str| {
+        format!(
+            r#"{{"type": "surfaces", "id": "L1", "tilt": [4, 0, 0], "surfaces": [
+            {{ "radius": 50, "t": 4, "semi": 10 }}, {{"radius": -50, "semi": 10, "t": {t}}}]}}"#
+        )
+    };
+    for t in [3.0, 0.0] {
+        let txt = |inner: &str| {
+            format!(
+                r#"{{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}],
+                "aperture": {{"type": "epd", "value": 5}},
+                "blocks": [{{"type": "stop", "semi": 2.5}}, {{"type": "air", "t": 2}}, {inner}, {{"type": "air", "t": 30}}] }}"#
+            )
+        };
+        let run = |txt: &str| {
+            expand(
+                &Project::from_json(txt).unwrap(),
+                &env(),
+                &ExpandOpts::default(),
+            )
+            .unwrap()
+            .system
+        };
+        let edited = run(&crate::put(
+            &txt(&surfs("1.5")),
+            "surface_edits",
+            &[("L1", &format!(r#"[{{"surface": 1, "set": {{"t": {t}}}}}]"#))],
+        ));
+        same_layout(&edited, &run(&txt(&surfs(&t.to_string()))), "面の並び");
+    }
+    let e = project(
+        r#""tilt": [5, 0, 0],"#,
+        r#"[{"surface": 1, "set": {"t": 3}}]"#,
+    )
+    .unwrap_err();
+    assert!(
+        e.message()
+            .unwrap_or_default()
+            .contains("last surface of a lens"),
+        "{e}"
+    );
+}

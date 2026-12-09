@@ -474,7 +474,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
         let (dx2, dy2, t2) = cb_return(place, l);
         // 戻りの座標ブレークの x・y の偏心は傾きを戻したあとの（元の）座標で
         self.put(cb([dx2, dy2, -tx, -ty, -tz], 1, t2 + tail));
-        self.mark_placed();
+        self.mark_ret(place, self.sf.len() - start, t2, Some(tail));
         Ok(())
     }
 
@@ -482,6 +482,19 @@ impl<'a, 'b> Ctx<'a, 'b> {
     pub(crate) fn mark_placed(&mut self) {
         if let Some(m) = self.map.last_mut() {
             m.placed = true;
+        }
+    }
+
+    /// 最後に足した面を置き方の戻りの座標ブレークにする（入口は span 面前、[`SurfOrigin::ret`]）
+    fn mark_ret(&mut self, place: &Place, span: usize, t2: f64, tail: Option<f64>) {
+        if let Some(m) = self.map.last_mut() {
+            m.placed = true;
+            m.ret = Some(PlacedRet {
+                span,
+                place: place.clone(),
+                t2,
+                tail,
+            });
         }
     }
 
@@ -749,6 +762,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
         self.gap(-t2 * self.parity);
         self.put(cb([-dx2, -dy2, tx, ty, tz], 0, 0.0));
         self.mark_placed();
+        let start = self.sf.len() - 1;
         for s in rev {
             self.push(s.clone());
         }
@@ -756,7 +770,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
             s.t = 0.0;
         }
         self.put(cb([-dx, -dy, -tx, -ty, -tz], 1, 0.0));
-        self.mark_placed();
+        self.mark_ret(place, self.sf.len() - 1 - start, t2, None);
         Ok(())
     }
 

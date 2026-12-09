@@ -3,9 +3,12 @@
 
 use super::*;
 
+/// 面の上書き・操作を持つブロック・群: 誤りの文で示す名前、上書き・操作、玉のブロックか
+pub(crate) type Site<'p> = (String, &'p FaceMods, bool);
+
 /// プロジェクトのブロック・群の面の上書き・操作（[`FaceMods`]、木の順。.zmx の取り込みの群も）と、誤りの文で
 /// 示す名前（id。無ければ種類）
-pub(crate) fn face_sites<'p>(blocks: &'p [Block], out: &mut Vec<(String, &'p FaceMods)>) {
+pub(crate) fn face_sites<'p>(blocks: &'p [Block], out: &mut Vec<Site<'p>>) {
     let name = |id: &str, kind: &str| {
         if id.is_empty() {
             format!("({kind})")
@@ -23,13 +26,13 @@ pub(crate) fn face_sites<'p>(blocks: &'p [Block], out: &mut Vec<(String, &'p Fac
                 Block::Import { .. } => "import",
                 _ => "group",
             };
-            out.push((name(block_id(b), kind), f));
+            out.push((name(block_id(b), kind), f, kind == "lens"));
         }
         match b {
             Block::Group { blocks, .. } => face_sites(blocks, out),
             Block::Import { groups, .. } => {
                 for g in groups.iter().filter(|g| !g.faces.is_empty()) {
-                    out.push((name(&g.id, "group"), &g.faces));
+                    out.push((name(&g.id, "group"), &g.faces, false));
                 }
             }
             Block::Splitter { spec, .. } => {
@@ -47,7 +50,7 @@ pub(crate) fn face_sites<'p>(blocks: &'p [Block], out: &mut Vec<(String, &'p Fac
 pub(crate) fn check_op_refs(blocks: &[Block]) -> Result<(), String> {
     let mut sites = Vec::new();
     face_sites(blocks, &mut sites);
-    for (name, f) in sites {
+    for (name, f, _) in sites {
         for (k, op) in f.surface_ops.iter().enumerate() {
             let mut op = op.clone();
             // 当てる面（surface・dst）はこのブロックの面の番号
@@ -219,7 +222,7 @@ pub(crate) fn block_face_of(
 /// `stop` で置いた絞りの数を返す
 pub(crate) fn apply_surface_ops(
     s: &mut System,
-    sites: &[(String, &FaceMods)],
+    sites: &[Site],
     map: &[SurfOrigin],
     zpicks: &[crate::zmx_links::ZmxLinks],
 ) -> lensbench_core::Result<(Vec<crate::Note>, usize)> {
@@ -252,7 +255,7 @@ pub(crate) fn apply_surface_ops(
         },
         _ => true,
     };
-    for (site, (label, f)) in sites.iter().enumerate() {
+    for (site, (label, f, _)) in sites.iter().enumerate() {
         if f.surface_ops.is_empty() && f.stop.is_none() {
             continue;
         }
@@ -386,10 +389,10 @@ pub(crate) fn apply_surface_ops(
 /// 系に無い（状態で外した・通らない経路など）ブロックの上書きは当てない
 pub(crate) fn apply_surface_edits(
     s: &mut System,
-    sites: &[(String, &FaceMods)],
+    sites: &[Site],
     map: &[SurfOrigin],
 ) -> lensbench_core::Result<()> {
-    for (site, (label, f)) in sites.iter().enumerate() {
+    for (site, (label, f, lens)) in sites.iter().enumerate() {
         if f.surface_edits.is_empty() {
             continue;
         }
@@ -412,6 +415,14 @@ pub(crate) fn apply_surface_edits(
         let has_back = !runs_where(map, here, Some(true)).is_empty();
         let n = fwd.first().map_or(0, Vec::len);
         for e in &f.surface_edits {
+            // 玉の最後の面の後の厚さは使わない（中身の最後の面の t と同じ。後の間隔は後の空気のブロック）
+            if *lens && n > 0 && e.surface + 1 == n && e.set.contains_key("t") {
+                return Err(format!(
+                    "surface_edits: block {label} surface {}: the thickness after the last surface of a lens isn't used (change the air block after it)",
+                    e.surface
+                )
+                .into());
+            }
             if e.coordbrk {
                 apply_cb_edit(s, label, e, &cbs, has_back)?;
             } else if n > 0 {

@@ -153,6 +153,8 @@ pub struct SurfOrigin {
     /// ブロックの偏心・傾き（置き方）の入口・戻りの座標ブレーク（ブロックの面ではない。surface_edits の coordbrk の
     /// 番号に数えない）
     pub(crate) placed: bool,
+    /// 置き方の戻りの座標ブレークなら、置いたときの値（面の上書きの後に置き直す、[`replace_ret`]）
+    pub(crate) ret: Option<PlacedRet>,
     /// 光束の `turn` で折り返しながらたどった玉の面なら、玉の面の番号（座標ブレークを除いて 0 から）と玉の面の数。
     /// 範囲が玉の途中から始まる・終わるので、ブロックの面はこの番号で引く
     pub(crate) part: Option<(usize, usize)>,
@@ -516,7 +518,7 @@ pub(crate) fn expand_body(
         .into());
     }
     // ブロックの stop: i があれば、絞りのブロックは無くてよい（あれば絞りは stop: i の面に移る。数は面に置いた後に確かめる）
-    let stop_op = sites.iter().any(|(_, f)| f.stop.is_some());
+    let stop_op = sites.iter().any(|(_, f, _)| f.stop.is_some());
     if c.nstop != 1 && !stop_op {
         return Err(format!("{} stops (exactly one is needed)", c.nstop).into());
     }
@@ -820,7 +822,9 @@ pub(crate) fn expand_body(
         }
         Ok(())
     })?;
+    let rets = unplace_returns(&mut s, &map)?;
     apply_surface_edits(&mut s, &sites, &map)?;
+    replace_returns(&mut s, &map, &rets)?;
     let (w, stopped) = apply_surface_ops(&mut s, &sites, &map, &zpicks)?;
     // 往復でたどった同じ面を、最初のたどりの面のピックアップに（面の上書き・操作で置いたピックアップは残す）
     let mut linked = crate::twins::link(&mut s, &map, &p.blocks)?;
