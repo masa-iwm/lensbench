@@ -15,6 +15,10 @@ rust-version = "1.100"
 [workspace.lints.rust]
 # truck（STEP の三角形化）を組まない印（RUSTFLAGS="--cfg lensbench_no_mesh"。lensbench-cad）
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(lensbench_no_mesh)"] }
+# 外から使えない pub を見つける（クレートを足しても漏れないよう、クレートの根でなくここに置く）
+unreachable_pub = "warn"
+# unsafe fn の中でも unsafe な操作は unsafe ブロックで囲み、理由を書く
+unsafe_op_in_unsafe_fn = "deny"
 
 # 使っていない依存は止める（cargo の lint。clippy の -D warnings では止まらない）
 [workspace.lints.cargo]

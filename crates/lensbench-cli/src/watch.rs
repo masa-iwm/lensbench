@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 use super::{execute, print_out, Cli, Cmd};
 
 #[derive(Args)]
-pub struct WatchArgs {
+pub(crate) struct WatchArgs {
     /// Polling interval [s]
     #[arg(long, default_value_t = 0.5)]
     interval: f64,
@@ -113,7 +113,7 @@ fn run_once(
     (r, files)
 }
 
-pub fn watch(a: WatchArgs) -> Result<(), crate::AppError> {
+pub(crate) fn watch(a: WatchArgs) -> Result<(), crate::AppError> {
     if a.interval.is_nan() || a.interval <= 0.0 {
         return Err(crate::AppError::usage("--interval must be positive"));
     }

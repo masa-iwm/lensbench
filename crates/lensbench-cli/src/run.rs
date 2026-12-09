@@ -21,7 +21,7 @@ use clap::Args;
 use serde_json::Value;
 
 #[derive(Args, Clone, Debug, Default)]
-pub struct RunArgs {
+pub(crate) struct RunArgs {
     /// Settings file (JSON: python, glass_dirs, coatings, threads, out, log, env). Relative paths are from this file. Arguments take precedence
     #[arg(long)]
     pub config: Option<PathBuf>,
@@ -52,7 +52,7 @@ pub struct RunArgs {
 
 /// 1 行の出どころ
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stream {
+pub(crate) enum Stream {
     /// スクリプトの標準出力
     Stdout,
     /// スクリプトの標準エラー
@@ -63,7 +63,7 @@ pub enum Stream {
 
 /// 解決した設定
 #[derive(Clone, Debug, Default)]
-pub struct Resolved {
+pub(crate) struct Resolved {
     pub python: Vec<String>,
     pub glass_dirs: Vec<PathBuf>,
     pub coatings: Vec<PathBuf>,
@@ -163,7 +163,7 @@ fn read_config(path: &Path) -> lensbench_core::Result<Resolved> {
 }
 
 /// 引数と設定ファイルを合わせる（引数が優先、並びは引数 → 設定ファイルの順に足す）
-pub fn resolve(a: &RunArgs, threads: Option<usize>) -> lensbench_core::Result<Resolved> {
+pub(crate) fn resolve(a: &RunArgs, threads: Option<usize>) -> lensbench_core::Result<Resolved> {
     let mut r = match &a.config {
         Some(p) => read_config(p)?,
         None => Resolved::default(),
@@ -279,11 +279,11 @@ fn join_paths(
 }
 
 /// Python を起動できないときの終了コード（シェルの「コマンドがない」と同じ）
-pub const NO_PYTHON: i32 = 127;
+pub(crate) const NO_PYTHON: i32 = 127;
 
 /// スクリプトを実行し、終了コードを返す（Python を起動できなければ [`NO_PYTHON`]）。
 /// on_line は行ごとに（出どころ・経過秒・行）で呼ばれる。設定・スクリプトの誤りは Err
-pub fn run_script(
+pub(crate) fn run_script(
     a: &RunArgs,
     r: &Resolved,
     mut on_line: impl FnMut(Stream, f64, &str),
@@ -448,7 +448,7 @@ fn exit_code(status: std::process::ExitStatus) -> i32 {
 }
 
 /// [`run`] を動かし、終了コードにする
-pub fn finish(a: &RunArgs, threads: Option<usize>) -> std::process::ExitCode {
+pub(crate) fn finish(a: &RunArgs, threads: Option<usize>) -> std::process::ExitCode {
     use std::process::ExitCode;
     match run(a, threads) {
         // 0〜255 の外（Windows の異常終了の NTSTATUS は負など）は 1 にする（0 に丸めると成功に見える）
@@ -462,7 +462,7 @@ pub fn finish(a: &RunArgs, threads: Option<usize>) -> std::process::ExitCode {
 }
 
 /// コマンドの入口: 画面とログのファイルに出し、終了コードを返す
-pub fn run(a: &RunArgs, threads: Option<usize>) -> lensbench_core::Result<i32> {
+pub(crate) fn run(a: &RunArgs, threads: Option<usize>) -> lensbench_core::Result<i32> {
     let r = resolve(a, threads)?;
     let mut log = match &r.log {
         Some(p) => {

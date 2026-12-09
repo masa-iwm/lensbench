@@ -7,13 +7,13 @@ use clap::{Args, Subcommand};
 use crate::error::AppError;
 
 #[derive(Args)]
-pub struct ProjectArgs {
+pub(crate) struct ProjectArgs {
     #[command(subcommand)]
     pub cmd: ProjectCmd,
 }
 
 #[derive(Subcommand)]
-pub enum ProjectCmd {
+pub(crate) enum ProjectCmd {
     /// Rewrite project files, user catalogs and system files of an older format version in the current one (once; files already current are left as they are)
     Upgrade {
         /// Files to rewrite in place
@@ -22,7 +22,7 @@ pub enum ProjectCmd {
     },
 }
 
-pub fn run(a: ProjectArgs) -> Result<(), AppError> {
+pub(crate) fn run(a: ProjectArgs) -> Result<(), AppError> {
     let ProjectCmd::Upgrade { files } = a.cmd;
     for f in &files {
         let txt = lensbench_core::vfs::read_to_string(f).map_err(AppError::io_at(f))?;

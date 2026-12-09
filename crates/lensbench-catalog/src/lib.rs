@@ -6,7 +6,6 @@
 //! - [`fill`] は 未完の品を品ページの仕様表・STEP の寸法で補う
 //! - [`step`] は 品の STEP を測る（厚さ・径・枠・機構部品の寸法、殻の置き方。文字の読みは lensbench-step）
 
-#![warn(unreachable_pub)]
 // `!(x >= 0.0)` は NaN も弾くための意図的な書き方（core と同じ）
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 

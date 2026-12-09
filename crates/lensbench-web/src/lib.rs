@@ -153,6 +153,8 @@ mod tests {
 }
 
 #[cfg(target_arch = "wasm32")]
+// #[wasm_bindgen] の関数は JS へ出すので pub のまま（Rust からは見えない）
+#[allow(unreachable_pub)]
 mod web {
     use wasm_bindgen::prelude::*;
     use wasm_bindgen::JsCast;

@@ -6,11 +6,9 @@
 //! ライブラリとして使うときの入口は [`prelude`]（追跡と結果の型。.zmx の読込と解析まで含むのは lensbench-analysis の prelude）。それ以外の `pub` のモジュールは
 //! 上の層のクレート（analysis・project・engine など）と拡張のための口で、安定の度合いは低い。
 
-#![warn(unreachable_pub)]
 // 入力次第で panic しないように、ライブラリでは unwrap・panic を使わない。前に確かめた形は expect に理由を書く（試験は対象外）
 // `!(x >= 0.0)` は NaN も弾くための意図的な書き方。
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::needless_range_loop)]
-#![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod error;
 pub mod material;

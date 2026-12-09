@@ -136,7 +136,7 @@ impl From<&str> for AppError {
 }
 
 /// 誤りを標準エラーに出す（`lensbench: <文>` と、案内があれば `  hint: <案内>`、日本語の表示は `  案内: `）
-pub fn report(prefix: &str, e: &AppError) {
+pub(crate) fn report(prefix: &str, e: &AppError) {
     eprintln!("{prefix}: {e}");
     if let Some(h) = e.hint() {
         let label = if lensbench_core::i18n::is_ja() {
@@ -149,7 +149,7 @@ pub fn report(prefix: &str, e: &AppError) {
 }
 
 /// `lensbench --help` の末尾に付ける終了コードの表
-pub fn exit_code_help() -> String {
+pub(crate) fn exit_code_help() -> String {
     let f = lensbench_core::i18n::tr_doc;
     let mut s = format!("{}\n", f("Exit codes:"));
     for (c, m) in EXIT_CODES {

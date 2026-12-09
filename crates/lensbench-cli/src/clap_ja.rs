@@ -100,7 +100,7 @@ pub fn message(e: &clap::Error) -> Option<String> {
 }
 
 /// 引数の誤りで終わる: 英語の表示は clap の文のまま、日本語の表示は訳して終了コード 2（help・version は clap が出す）
-pub fn fail(e: clap::Error) -> ! {
+pub(crate) fn fail(e: clap::Error) -> ! {
     match message(&e).filter(|_| lensbench_core::i18n::is_ja()) {
         Some(m) => {
             crate::error::report("lensbench", &crate::error::AppError::usage(m));

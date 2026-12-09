@@ -3,6 +3,6 @@
 use std::path::PathBuf;
 
 /// リポジトリの根
-pub fn root() -> PathBuf {
+pub(crate) fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }

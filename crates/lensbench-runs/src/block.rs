@@ -315,25 +315,31 @@ mod simd {
     /// 64 ビットの積の下 64 ビット（AVX2 に 64 ビットの掛け算は無いので 32 ビットの積 3 つで）
     #[inline(always)]
     unsafe fn mul64(a: __m256i, b: __m256i) -> __m256i {
-        let lo = _mm256_mul_epu32(a, b);
-        let t1 = _mm256_mul_epu32(_mm256_srli_epi64::<32>(a), b);
-        let t2 = _mm256_mul_epu32(a, _mm256_srli_epi64::<32>(b));
-        _mm256_add_epi64(lo, _mm256_slli_epi64::<32>(_mm256_add_epi64(t1, t2)))
+        // SAFETY: AVX2 は呼び出し側が確かめてから呼ぶ（mod simd の外の is_x86_feature_detected!）。ポインタは長さ n4 の内側だけ
+        unsafe {
+            let lo = _mm256_mul_epu32(a, b);
+            let t1 = _mm256_mul_epu32(_mm256_srli_epi64::<32>(a), b);
+            let t2 = _mm256_mul_epu32(a, _mm256_srli_epi64::<32>(b));
+            _mm256_add_epi64(lo, _mm256_slli_epi64::<32>(_mm256_add_epi64(t1, t2)))
+        }
     }
 
     /// lib.rs の mix（SplitMix64 の 1 段）の 4 つ分
     #[inline(always)]
     unsafe fn mix(z: __m256i) -> __m256i {
-        let z = _mm256_add_epi64(z, _mm256_set1_epi64x(GAMMA as i64));
-        let z = mul64(
-            _mm256_xor_si256(z, _mm256_srli_epi64::<30>(z)),
-            _mm256_set1_epi64x(0xBF58_476D_1CE4_E5B9u64 as i64),
-        );
-        let z = mul64(
-            _mm256_xor_si256(z, _mm256_srli_epi64::<27>(z)),
-            _mm256_set1_epi64x(0x94D0_49BB_1331_11EBu64 as i64),
-        );
-        _mm256_xor_si256(z, _mm256_srli_epi64::<31>(z))
+        // SAFETY: AVX2 は呼び出し側が確かめてから呼ぶ（mod simd の外の is_x86_feature_detected!）。ポインタは長さ n4 の内側だけ
+        unsafe {
+            let z = _mm256_add_epi64(z, _mm256_set1_epi64x(GAMMA as i64));
+            let z = mul64(
+                _mm256_xor_si256(z, _mm256_srli_epi64::<30>(z)),
+                _mm256_set1_epi64x(0xBF58_476D_1CE4_E5B9u64 as i64),
+            );
+            let z = mul64(
+                _mm256_xor_si256(z, _mm256_srli_epi64::<27>(z)),
+                _mm256_set1_epi64x(0x94D0_49BB_1331_11EBu64 as i64),
+            );
+            _mm256_xor_si256(z, _mm256_srli_epi64::<31>(z))
+        }
     }
 
     /// super::normals の速い道を 4 つずつ（外れは NaN）。済んだ個数を返す
@@ -345,59 +351,65 @@ mod simd {
         tx: &[f64; 257],
         rej: &mut Vec<u32>,
     ) -> usize {
-        let n4 = z.len() / 4 * 4;
-        let keyv = _mm256_set1_epi64x(key as i64);
-        let g = _mm256_set1_epi64x(GAMMA as i64);
-        let mut c = _mm256_add_epi64(
-            _mm256_set1_epi64x(ctr as i64),
-            _mm256_set_epi64x(3, 2, 1, 0),
-        );
-        let four = _mm256_set1_epi64x(4);
-        let (lowbyte, one) = (_mm256_set1_epi64x(0xff), _mm256_set1_epi64x(1));
-        let expo = _mm256_set1_epi64x(TWO52.to_bits() as i64);
-        let (half, scale, onef) = (
-            _mm256_set1_pd(TWO52 - 0.5),
-            _mm256_set1_pd(TWO_M51),
-            _mm256_set1_pd(1.0),
-        );
-        let absm = _mm256_castsi256_pd(_mm256_set1_epi64x(i64::MAX));
-        let mut k = 0;
-        while k < n4 {
-            let u = mix(_mm256_add_epi64(keyv, mul64(c, g)));
-            let i = _mm256_and_si256(u, lowbyte);
-            let v = _mm256_sub_pd(
-                _mm256_castsi256_pd(_mm256_or_si256(_mm256_srli_epi64::<12>(u), expo)),
-                half,
+        // SAFETY: AVX2 は呼び出し側が確かめてから呼ぶ（mod simd の外の is_x86_feature_detected!）。ポインタは長さ n4 の内側だけ
+        unsafe {
+            let n4 = z.len() / 4 * 4;
+            let keyv = _mm256_set1_epi64x(key as i64);
+            let g = _mm256_set1_epi64x(GAMMA as i64);
+            let mut c = _mm256_add_epi64(
+                _mm256_set1_epi64x(ctr as i64),
+                _mm256_set_epi64x(3, 2, 1, 0),
             );
-            let s = _mm256_sub_pd(_mm256_mul_pd(v, scale), onef);
-            let xi = _mm256_i64gather_pd::<8>(tx.as_ptr(), i);
-            let xn = _mm256_i64gather_pd::<8>(tx.as_ptr(), _mm256_add_epi64(i, one));
-            let x = _mm256_mul_pd(s, xi);
-            let ok = _mm256_cmp_pd::<_CMP_LT_OQ>(_mm256_and_pd(x, absm), xn);
-            _mm256_storeu_pd(z.as_mut_ptr().add(k), x);
-            let bad = !_mm256_movemask_pd(ok) & 0xf;
-            if bad != 0 {
-                for b in 0..4 {
-                    if bad >> b & 1 != 0 {
-                        rej.push((k + b) as u32);
+            let four = _mm256_set1_epi64x(4);
+            let (lowbyte, one) = (_mm256_set1_epi64x(0xff), _mm256_set1_epi64x(1));
+            let expo = _mm256_set1_epi64x(TWO52.to_bits() as i64);
+            let (half, scale, onef) = (
+                _mm256_set1_pd(TWO52 - 0.5),
+                _mm256_set1_pd(TWO_M51),
+                _mm256_set1_pd(1.0),
+            );
+            let absm = _mm256_castsi256_pd(_mm256_set1_epi64x(i64::MAX));
+            let mut k = 0;
+            while k < n4 {
+                let u = mix(_mm256_add_epi64(keyv, mul64(c, g)));
+                let i = _mm256_and_si256(u, lowbyte);
+                let v = _mm256_sub_pd(
+                    _mm256_castsi256_pd(_mm256_or_si256(_mm256_srli_epi64::<12>(u), expo)),
+                    half,
+                );
+                let s = _mm256_sub_pd(_mm256_mul_pd(v, scale), onef);
+                let xi = _mm256_i64gather_pd::<8>(tx.as_ptr(), i);
+                let xn = _mm256_i64gather_pd::<8>(tx.as_ptr(), _mm256_add_epi64(i, one));
+                let x = _mm256_mul_pd(s, xi);
+                let ok = _mm256_cmp_pd::<_CMP_LT_OQ>(_mm256_and_pd(x, absm), xn);
+                _mm256_storeu_pd(z.as_mut_ptr().add(k), x);
+                let bad = !_mm256_movemask_pd(ok) & 0xf;
+                if bad != 0 {
+                    for b in 0..4 {
+                        if bad >> b & 1 != 0 {
+                            rej.push((k + b) as u32);
+                        }
                     }
                 }
+                c = _mm256_add_epi64(c, four);
+                k += 4;
             }
-            c = _mm256_add_epi64(c, four);
-            k += 4;
+            n4
         }
-        n4
     }
 
     /// f64::round（0 から遠い方へ）と同じビット: 0 の方へ切り捨て、残りが 0.5 以上なら符号の向きに 1 足す
     #[inline(always)]
     unsafe fn round(x: __m256d) -> __m256d {
-        let t = _mm256_round_pd::<{ _MM_FROUND_TO_ZERO | _MM_FROUND_NO_EXC }>(x);
-        let d = _mm256_sub_pd(x, t);
-        let absm = _mm256_castsi256_pd(_mm256_set1_epi64x(i64::MAX));
-        let up = _mm256_cmp_pd::<_CMP_GE_OQ>(_mm256_and_pd(d, absm), _mm256_set1_pd(0.5));
-        let sgn = _mm256_or_pd(_mm256_andnot_pd(absm, x), _mm256_set1_pd(1.0));
-        _mm256_blendv_pd(t, _mm256_add_pd(t, sgn), up)
+        // SAFETY: AVX2 は呼び出し側が確かめてから呼ぶ（mod simd の外の is_x86_feature_detected!）。ポインタは長さ n4 の内側だけ
+        unsafe {
+            let t = _mm256_round_pd::<{ _MM_FROUND_TO_ZERO | _MM_FROUND_NO_EXC }>(x);
+            let d = _mm256_sub_pd(x, t);
+            let absm = _mm256_castsi256_pd(_mm256_set1_epi64x(i64::MAX));
+            let up = _mm256_cmp_pd::<_CMP_GE_OQ>(_mm256_and_pd(d, absm), _mm256_set1_pd(0.5));
+            let sgn = _mm256_or_pd(_mm256_andnot_pd(absm, x), _mm256_set1_pd(1.0));
+            _mm256_blendv_pd(t, _mm256_add_pd(t, sgn), up)
+        }
     }
 
     /// super::Conv::pixel の 4 つずつ。済んだ個数を返す
@@ -410,42 +422,45 @@ mod simd {
         skip: &[f64],
         out: &mut [f64],
     ) -> usize {
-        let n4 = lam.len() / 4 * 4;
-        let zero = _mm256_setzero_pd();
-        let read = _mm256_set1_pd(cv.read);
-        let (q, top) = cv.ad.unwrap_or((1.0, 0.0));
-        let (qv, topv) = (_mm256_set1_pd(q), _mm256_set1_pd(top));
-        let fwv = _mm256_set1_pd(cv.fw.unwrap_or(0.0));
-        let mut k = 0;
-        while k < n4 {
-            let l = _mm256_loadu_pd(lam.as_ptr().add(k));
-            let mut e = if cv.shot {
-                let zsv = _mm256_loadu_pd(zs.as_ptr().add(k));
-                // pos(x) = max(x, 0)、below(x, top) = min(x, top)（MAXPD・MINPD は比べて 2 つ目を返す: スカラーの版と同じ）
-                let sq = _mm256_sqrt_pd(_mm256_max_pd(l, zero));
-                let gv = _mm256_max_pd(round(_mm256_add_pd(l, _mm256_mul_pd(sq, zsv))), zero);
-                _mm256_and_pd(gv, _mm256_cmp_pd::<_CMP_GT_OQ>(l, zero))
-            } else {
-                l
-            };
-            if cv.read > 0.0 {
-                e = _mm256_add_pd(e, _mm256_mul_pd(read, _mm256_loadu_pd(zr.as_ptr().add(k))));
+        // SAFETY: AVX2 は呼び出し側が確かめてから呼ぶ（mod simd の外の is_x86_feature_detected!）。ポインタは長さ n4 の内側だけ
+        unsafe {
+            let n4 = lam.len() / 4 * 4;
+            let zero = _mm256_setzero_pd();
+            let read = _mm256_set1_pd(cv.read);
+            let (q, top) = cv.ad.unwrap_or((1.0, 0.0));
+            let (qv, topv) = (_mm256_set1_pd(q), _mm256_set1_pd(top));
+            let fwv = _mm256_set1_pd(cv.fw.unwrap_or(0.0));
+            let mut k = 0;
+            while k < n4 {
+                let l = _mm256_loadu_pd(lam.as_ptr().add(k));
+                let mut e = if cv.shot {
+                    let zsv = _mm256_loadu_pd(zs.as_ptr().add(k));
+                    // pos(x) = max(x, 0)、below(x, top) = min(x, top)（MAXPD・MINPD は比べて 2 つ目を返す: スカラーの版と同じ）
+                    let sq = _mm256_sqrt_pd(_mm256_max_pd(l, zero));
+                    let gv = _mm256_max_pd(round(_mm256_add_pd(l, _mm256_mul_pd(sq, zsv))), zero);
+                    _mm256_and_pd(gv, _mm256_cmp_pd::<_CMP_GT_OQ>(l, zero))
+                } else {
+                    l
+                };
+                if cv.read > 0.0 {
+                    e = _mm256_add_pd(e, _mm256_mul_pd(read, _mm256_loadu_pd(zr.as_ptr().add(k))));
+                }
+                let o = if cv.ad.is_some() {
+                    let t = _mm256_min_pd(_mm256_max_pd(round(_mm256_div_pd(e, qv)), zero), topv);
+                    _mm256_mul_pd(t, qv)
+                } else if cv.fw.is_some() {
+                    _mm256_min_pd(_mm256_max_pd(e, zero), fwv)
+                } else {
+                    e
+                };
+                // 引き直す画素（skip ≠ 0）は足さない（+0 を足すと −0 の和の符号が変わりうるので、元の値を残す）
+                let keep = _mm256_cmp_pd::<_CMP_EQ_OQ>(_mm256_loadu_pd(skip.as_ptr().add(k)), zero);
+                let acc = _mm256_loadu_pd(out.as_ptr().add(k));
+                let sum = _mm256_add_pd(acc, o);
+                _mm256_storeu_pd(out.as_mut_ptr().add(k), _mm256_blendv_pd(acc, sum, keep));
+                k += 4;
             }
-            let o = if cv.ad.is_some() {
-                let t = _mm256_min_pd(_mm256_max_pd(round(_mm256_div_pd(e, qv)), zero), topv);
-                _mm256_mul_pd(t, qv)
-            } else if cv.fw.is_some() {
-                _mm256_min_pd(_mm256_max_pd(e, zero), fwv)
-            } else {
-                e
-            };
-            // 引き直す画素（skip ≠ 0）は足さない（+0 を足すと −0 の和の符号が変わりうるので、元の値を残す）
-            let keep = _mm256_cmp_pd::<_CMP_EQ_OQ>(_mm256_loadu_pd(skip.as_ptr().add(k)), zero);
-            let acc = _mm256_loadu_pd(out.as_ptr().add(k));
-            let sum = _mm256_add_pd(acc, o);
-            _mm256_storeu_pd(out.as_mut_ptr().add(k), _mm256_blendv_pd(acc, sum, keep));
-            k += 4;
+            n4
         }
-        n4
     }
 }

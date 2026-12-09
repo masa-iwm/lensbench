@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 /// 標準エラーへ出す受け手（json なら何も出さないので None）。
 /// 反復は 1 回ごとに 1 行、段の無い数の作業は全体の 5% ごとに「k / n」の行、段のある作業は同じ行を書き換える
-pub fn stderr(json: bool) -> Option<par::ProgressFn> {
+pub(crate) fn stderr(json: bool) -> Option<par::ProgressFn> {
     if json {
         return None;
     }
@@ -42,13 +42,13 @@ pub fn stderr(json: bool) -> Option<par::ProgressFn> {
 }
 
 /// f を、標準エラーへ出す受け手（[`stderr`]）の下で回す
-pub fn with<R>(json: bool, f: impl FnOnce() -> R) -> R {
+pub(crate) fn with<R>(json: bool, f: impl FnOnce() -> R) -> R {
     par::with_progress(stderr(json), f)
 }
 
 /// f（解析: psf・mtf・huygens-mtf などの視野 × 波長の段）を、進み具合を標準エラーの 1 行に書き換えて出す受け手の下で回す。
 /// 標準エラーが端末のときだけ、1 秒を過ぎてから出し、終わったら行を消す（json・リダイレクトでは何も出さない）
-pub fn with_analysis<R>(json: bool, f: impl FnOnce() -> R) -> R {
+pub(crate) fn with_analysis<R>(json: bool, f: impl FnOnce() -> R) -> R {
     use std::io::IsTerminal;
     if json || !std::io::stderr().is_terminal() {
         return f();

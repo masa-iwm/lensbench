@@ -79,7 +79,7 @@ fn command_json(c: &mut Command) -> Value {
 
 /// help を `f` で訳す（about・long_about・引数の help・long_help、入れ子のサブコマンドも）。
 /// 引数・サブコマンドは名前で 1 つずつ探して差し替えず（clap の `mut_arg` は毎回取り出して足し直すので、起動のたびに数 ms かかった）、まとめて 1 回で回す
-pub fn localize(mut c: clap::Command, f: &dyn Fn(&str) -> String) -> clap::Command {
+pub(crate) fn localize(mut c: clap::Command, f: &dyn Fn(&str) -> String) -> clap::Command {
     if let Some(t) = c.get_about().map(|x| f(&x.to_string())) {
         c = c.about(t);
     }
@@ -99,7 +99,7 @@ pub fn localize(mut c: clap::Command, f: &dyn Fn(&str) -> String) -> clap::Comma
 }
 
 /// `lensbench plugins` の doc（英語が元）を文字の出力では表示の言語に訳す。JSON は英語のまま
-pub fn localize_docs(mut v: Value, json: bool) -> Value {
+pub(crate) fn localize_docs(mut v: Value, json: bool) -> Value {
     fn walk(v: &mut Value) {
         match v {
             Value::Object(m) => {

@@ -11,7 +11,7 @@ use crate::Common;
 
 /// 解析のサブコマンドを解釈したもの
 #[derive(Clone)]
-pub struct AnalysisCmd {
+pub(crate) struct AnalysisCmd {
     /// 解析の名前
     pub name: String,
     pub c: Common,
@@ -189,7 +189,7 @@ fn read_params_file(
 }
 
 /// 解析のサブコマンド（系の読み方の引数＋設定の旗）
-pub fn command(a: &dyn DynAnalysis) -> Command {
+pub(crate) fn command(a: &dyn DynAnalysis) -> Command {
     let m = a.meta();
     // Common の augment_args は説明を Common の doc で上書きするので、説明は後から付ける
     let mut c = Common::augment_args(Command::new(m.name)).about(m.about);
@@ -239,7 +239,7 @@ fn nums(s: &str, p: &Param) -> lensbench_core::Result<Value> {
 }
 
 /// 解釈した引数から解析のサブコマンドを作る
-pub fn parse(a: &dyn DynAnalysis, m: &ArgMatches) -> lensbench_core::Result<AnalysisCmd> {
+pub(crate) fn parse(a: &dyn DynAnalysis, m: &ArgMatches) -> lensbench_core::Result<AnalysisCmd> {
     let c = Common::from_arg_matches(m).map_err(|e| e.to_string())?;
     let mut o = match m.get_one::<PathBuf>(PARAMS_FILE) {
         Some(f) => read_params_file(a, f)?,
@@ -306,7 +306,7 @@ pub fn parse(a: &dyn DynAnalysis, m: &ArgMatches) -> lensbench_core::Result<Anal
 
 /// 解析の結果 out の図（[`lensbench_analysis::DynAnalysis::figure`]）を SVG に書く（--plot）。比べる相手
 /// （系・結果・名前）があれば重ねる（[`lensbench_analysis::figure::Figure::overlay`]）
-pub fn write_plot(
+pub(crate) fn write_plot(
     def: &dyn lensbench_analysis::DynAnalysis,
     s: &lensbench_core::System,
     out: &Value,
@@ -337,7 +337,7 @@ pub fn write_plot(
 
 /// 比べる相手（--compare）の系・結果・名前: 同じ読み方（系のファイルだけ替える）・同じ設定で計算する。横軸が今の結果 now と
 /// 違えば、解析が受けられるなら今の横軸で計算し直す
-pub fn run_other(
+pub(crate) fn run_other(
     def: &dyn DynAnalysis,
     a: &AnalysisCmd,
     now: &Value,
@@ -379,7 +379,7 @@ pub fn run_other(
 
 /// 結果の注意（warnings・notes）を標準エラーに出し（相手の注意は名前を付けて）、相手があれば相手の値と差を並べた結果
 /// （[`lensbench_analysis::compare::merge`]）
-pub fn say_and_merge(
+pub(crate) fn say_and_merge(
     out: Value,
     other: Option<&(lensbench_core::System, Value, String)>,
     axes: &[lensbench_analysis::compare::AxisKey],

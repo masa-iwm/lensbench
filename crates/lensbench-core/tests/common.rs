@@ -5,19 +5,19 @@
 use std::path::PathBuf;
 
 /// リポジトリの根
-pub fn root() -> PathBuf {
+pub(crate) fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 /// 基準データのフォルダ（LB_REFS_DIR で差し替え）
-pub fn refs_dir() -> PathBuf {
+pub(crate) fn refs_dir() -> PathBuf {
     std::env::var_os("LB_REFS_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| root().join("tests/refs"))
 }
 
 /// ガラスカタログのフォルダ（LB_GLASS_DIR で差し替え、パス区切りで複数可）
-pub fn glass_dirs() -> Vec<PathBuf> {
+pub(crate) fn glass_dirs() -> Vec<PathBuf> {
     match std::env::var_os("LB_GLASS_DIR") {
         Some(v) => std::env::split_paths(&v).collect(),
         None => vec![root().join("tests/glass")],

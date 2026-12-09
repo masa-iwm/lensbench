@@ -1,6 +1,7 @@
 //! ライブラリの中の関数の試験（clap の誤りの和訳・help --json・終了コード・数の表示・コマンドの分け方）と、拡張の解析を
 //! CLI・serve・GUI の引数の欄から使う試験。中の関数は `lensbench_cli::testing` から呼ぶ。
 //! このファイルは単独でも組める（ほかのモジュールを使わない）
+#![allow(clippy::unwrap_used, clippy::panic)] // 試験・例・組み立ての補助は panic で知らせる
 
 use std::path::PathBuf;
 

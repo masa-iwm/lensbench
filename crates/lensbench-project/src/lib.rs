@@ -18,7 +18,6 @@
 //! - 状態（多重構成に当たる）: ブロックの値（ON/OFF、間隔、群の移動、偏心・傾き、.zmx の構成番号など）と
 //!   系の値（物体距離など）の変更の組に名前を付ける。[`expand`] に [`ExpandOpts::state`] を渡してその状態の系を展開する。
 
-#![warn(unreachable_pub)]
 // 入力次第で panic しないように、ライブラリでは unwrap・panic を使わない。前に確かめた形は expect に理由を書く（試験は対象外）
 
 /// ブロックの JSON の中のブロックの並び（群の `blocks`、BS の口の先 `ports.b`・`ports.c`・`ports.d`）の JSON ポインター

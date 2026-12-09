@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 static ZOOM: std::sync::LazyLock<ZoomParams> = std::sync::LazyLock::new(ZoomParams::default);
 
 #[derive(Args)]
-pub struct ZoomArgs {
+pub(crate) struct ZoomArgs {
     /// .zmx (each multi-configuration is a state) or a project file (.json, states are the states)
     pub file: PathBuf,
     /// Folders to search for glass catalogs (more than one allowed; LENSBENCH_GLASSCAT is also used)
@@ -69,7 +69,7 @@ pub struct ZoomArgs {
 
 /// DLS の設定の旗（optimize・zoom）
 #[derive(Args, Clone, Copy)]
-pub struct DlsArgs {
+pub(crate) struct DlsArgs {
     /// Solve each step by QR instead of the normal equations (no squaring of the condition number; the path can differ by rounding on ill-conditioned problems)
     #[arg(long)]
     pub qr: bool,
@@ -86,7 +86,7 @@ pub struct DlsArgs {
 
 /// 大域の探索とガラスの置き換え（optimize）
 #[derive(Args)]
-pub struct SearchArgs {
+pub(crate) struct SearchArgs {
     /// Global search: number of start points (the current values are the first). Each start is optimized locally (in parallel) and the best solutions are kept. Variables with both bounds are drawn uniformly in their range, others within ±--spread of their size. 0 or 1: local optimization only
     #[arg(long, default_value_t = OPT.starts)]
     pub starts: usize,
@@ -190,7 +190,10 @@ static GLASS: std::sync::LazyLock<lensbench_design::dls_spec::GlassParams> =
 
 impl SearchArgs {
     /// 設定の型の欄（starts・seed・keep・spread・hammer・glass・best_asphere）に入れる
-    pub fn fill(&self, op: &mut lensbench_design::dls_spec::OptimizeParams) -> Result<(), String> {
+    pub(crate) fn fill(
+        &self,
+        op: &mut lensbench_design::dls_spec::OptimizeParams,
+    ) -> Result<(), String> {
         let filters = self.glass_max_cost.is_some()
             || [
                 self.glass_max_cr,
@@ -279,7 +282,7 @@ impl SearchArgs {
 }
 
 /// optimize の結果の変数の行（名前・前・後・動かさなかったか）。ガラスの置き換えで外した dn・disp の変数は動かさなかったに数えない
-pub fn vars_json(
+pub(crate) fn vars_json(
     names: &[String],
     p: &lensbench_optim::Problem,
     run: &lensbench_design::dls_spec::OptimizeRun,
@@ -297,7 +300,10 @@ pub fn vars_json(
 }
 
 /// optimize の結果に大域の探索（global_search）・Hammer（hammer）・ガラスの置き換え（glass）・非球面にする面の探索（best_asphere）を足す（回したときだけ）
-pub fn add_search_json(run: &lensbench_design::dls_spec::OptimizeRun, out: &mut serde_json::Value) {
+pub(crate) fn add_search_json(
+    run: &lensbench_design::dls_spec::OptimizeRun,
+    out: &mut serde_json::Value,
+) {
     use lensbench_engine::session::views::{AsphereView, GlassView, GlobalView, HammerView};
     if let Some(g) = &run.global {
         out["global_search"] = serde_json::to_value(GlobalView::from_result(g)).unwrap_or_default();
@@ -314,7 +320,7 @@ pub fn add_search_json(run: &lensbench_design::dls_spec::OptimizeRun, out: &mut 
 }
 
 #[derive(Args)]
-pub struct SwapArgs {
+pub(crate) struct SwapArgs {
     /// Project file (.json)
     pub file: PathBuf,
     /// Folders to search for glass catalogs (more than one allowed; LENSBENCH_GLASSCAT is also used)
@@ -423,7 +429,7 @@ fn load_states(a: &ZoomArgs) -> Result<(Vec<System>, Vec<String>), crate::error:
     }
 }
 
-pub fn zoom(a: &ZoomArgs) -> Result<Value, crate::error::AppError> {
+pub(crate) fn zoom(a: &ZoomArgs) -> Result<Value, crate::error::AppError> {
     let (cs, names) = load_states(a)?;
     let o = ZoomParams {
         vars: a.vars.iter().map(|v| VarSpec::from(v.as_str())).collect(),
@@ -448,7 +454,7 @@ pub fn zoom(a: &ZoomArgs) -> Result<Value, crate::error::AppError> {
     Ok(serde_json::to_value(z).map_err(|e| e.to_string())?)
 }
 
-pub fn swap(a: &SwapArgs) -> Result<Value, crate::error::AppError> {
+pub(crate) fn swap(a: &SwapArgs) -> Result<Value, crate::error::AppError> {
     let txt = lensbench_core::vfs::read_to_string(&a.file)
         .map_err(crate::error::AppError::io_at(&a.file))?;
     let p = Project::from_json(&txt)?;

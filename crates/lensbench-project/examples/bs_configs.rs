@@ -10,6 +10,7 @@ use lensbench_project::{expand, paths, Env, ExpandOpts, Project};
 use std::path::{Path, PathBuf};
 
 /// (名前, プロジェクトのファイル（リポジトリの根から）, 状態で並べるか（偽なら BS の経路）)
+#[allow(unreachable_pub)] // 試験からも mod で読む
 pub const CASES: [(&str, &str, bool); 8] = [
     ("cube", "tests/splitter/cube_T.json", false),
     ("plate", "tests/splitter/plate_T.json", false),
@@ -22,6 +23,7 @@ pub const CASES: [(&str, &str, bool); 8] = [
 ];
 
 /// 構成の名前と系
+#[allow(unreachable_pub)]
 pub fn systems(root: &Path, file: &str, states: bool) -> (Vec<String>, Vec<System>) {
     let txt = std::fs::read_to_string(root.join(file)).unwrap();
     let p = Project::from_json(&txt).unwrap();

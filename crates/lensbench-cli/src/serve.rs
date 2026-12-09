@@ -7,7 +7,7 @@ use clap::Args;
 use lensbench_engine::serve::{gui, ServeOpts};
 
 #[derive(Args)]
-pub struct ServeArgs {
+pub(crate) struct ServeArgs {
     /// System to load first (.zmx or a project file .json; load it with load if omitted)
     file: Option<PathBuf>,
     /// Folders to search for glass catalogs (more than one allowed)
@@ -79,7 +79,7 @@ impl ServeArgs {
     }
 }
 
-pub fn serve(a: ServeArgs, threads: Option<usize>) -> lensbench_core::Result<()> {
+pub(crate) fn serve(a: ServeArgs, threads: Option<usize>) -> lensbench_core::Result<()> {
     if a.gui {
         return launch_gui(gui::GuiServe {
             opts: a.opts(),
