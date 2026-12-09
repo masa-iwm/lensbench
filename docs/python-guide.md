@@ -72,7 +72,7 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
 - pickle: `pickle.dumps(s)` でシステムをシステムファイルの JSON のバイト列にし、別プロセスで作り直せる（パラメータ変更・ピックアップ・ガラス・エイミング・視野の種類を含め、追跡はビット一致）。コーティングファイルと `coatings=` の表とガラスのカタログは同じパスから読み直す（同じ計算機向け）
 - 多重構成をまとめて: `cs = lb.System.load_configs("x.zmx", configs=None)`（省くと全構成、ファイルは 1 回だけ読む）→
   `lb.trace_many(cs, None, px, py, object=物点)` で同じ物点・同じ瞳の格子で全構成を一度に追跡（絞りの径の切替 APMX・APER なども構成どおり）
-- システムの値: `s.surface_count`（物体面・像面を含む面の数）、`s.infinite`（物体が無限遠か）、`s.hxhy(i)`（視野 i の正規化視野 (hx, hy)）、
+- システムの値: `s.surface_count`（物体面・像面を含む面の数）、`s.primary`（主波長の番号、1 始まり）、`s.infinite`（物体が無限遠か）、`s.hxhy(i)`（視野 i の正規化視野 (hx, hy)）、
   `s.weights`（波長のウェイト）、`s.aiming`（光線のエイミング `"off"`・`"paraxial"`・`"real"`）、`s.floating_clip`（半径を固定した面の外の光線をけるか。
   既定は True で、代入で変えられる）、`s.config_count`・`s.active_config`（構成の数と今の構成、1 始まり）。
   警告は `s.dispersion_warnings()`（分散式の有効な範囲の外の波長で屈折率を求めた材料）と `s.macro_warnings()`（解かずに保存の値のままにした ZPL マクロのソルブと、その理由）
@@ -126,7 +126,12 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
   lb.register_surface("vortex", vortex, params={"charge": 1})
   lb.register_surface("rhwp", radial_hwp)       # 面の行は {"action": {"user": {"model": "rhwp", "config": {"radius": 10, "grid": 129}}}}
   ```
-  Python の関数の光源・膜・形・面は Python のプロセスの中だけで使え、CLI・GUI からは使えない
+  Python の関数の光源・膜・形・面は Python のプロセスの中だけで使え、CLI・GUI からは使えない。登録は `lb.unregister_plugin(name)`・
+  `unregister_surface(name)`・`unregister_shape(name)`・`unregister_source(name)` で外せる（登録があれば True）
+- 2 光束の干渉縞: `lb.interferogram(beam1, beam2=None, field=1, n=64, scale=1.0, xtilt=0, ytilt=0)` は瞳の上の干渉縞
+  （OpticStudio の Interferogram に当たる。`beam2` を省くと参照球と）、`lb.interference_detector(sample, reference, pupil=65, npx=256, ...)` は
+  試料と参照の 2 つの経路の場を像面の画素に補間して足した干渉縞（`polarized=True` で偏光の追跡の場）。CLI の `interference` と同じ計算で、
+  プロジェクトの光束は `System.load_beams` で読んで渡す
 - px・py は list・float32・飛び飛びの配列も受け付ける（float64 に直す）
 - ゴースト: `s.ghost_pairs()` → [(a, b), ...]、`g = s.ghost(a, b)` で 2 回反射の経路を展開したシステム（`trace`・`pol` など
   そのまま）。`s.ghost_origin(a, b)` で展開したシステムの面ごとの元の面と反射の面の番号

@@ -21,6 +21,7 @@ lensbench は OpticStudio（主に 2026 R1.01、26.1）の出力と照合して�
 | 面の形の図のクリア半径の外 | 0 | null | — |
 | POP の面の扱い（`pop-beam`） | 面を薄い位相板として扱う（曲がった面の後で実光線より 1〜2 % 細い） | 場を実光線の着地点へ写す | `--thin`（[POP](pop.md#系をまたぐ-poppop-beam)） |
 | ガラスの屈折率の環境の補正（新しく作るプロジェクト） | 既定は補正しない（Adjust Index Data To Environment が切） | 既定は補正する。基準温度が 25 °C のガラス（OHARA・HOYA）は 20 °C でも屈折率がカタログの値と違う。.zmx を開いたときは .zmx の値のまま | `"adjust_index": false`（[プロジェクトファイル](project-file.md)） |
+| 定義した視野の間の点のケラレ係数 | 視野の間で段差（x ≠ 0 の視野があると、最も近い視野の係数を使う） | 既定は視野の間で連続に補間する | `"vig_interp": "opticstudio"`（[プロジェクトファイル](project-file.md)） |
 | 公差の乱数 | OpticStudio の乱数の列 | 別の乱数。SEED は読むが試行ごとの値は同じにならない（統計は同じ） | 感度・逆感度で比べる（[公差](tolerance.md)） |
 
 ## 2. 標本の数・数え方で値が違う所
@@ -85,6 +86,16 @@ lensbench は OpticStudio（主に 2026 R1.01、26.1）の出力と照合して�
   （R は参照球の半径、δ は焦点ずれ。P1_tilted の例で 0.855 倍、包囲エネルギーが Huygens・幾何より 2 割高く出た）。よく結像した系でも縁の光線の
   横収差の分だけ目盛りが違い（A 系・B 系で 0.5〜1 %、球面収差の大きい B2 で 2〜3 %）、MTF の差は A0 の 20° の視野で 9e-3、B2 で 1.9e-2 ほど
   （照合の許容をその分広げた。矩形波の MTF も同じで、A0 の 14° の視野で 4.4e-3）。
+- 像空間の NA: lensbench は n′ · sin(atan u′)（OpticStudio のヘルプの定義）。OpticStudio の表示は sin(atan(n′u′)) で、像空間が空気でない
+  系で少し違う。
+- ファイバ結合（`fiber-coupling`、FICL）: OpticStudio は重なりを射出瞳の一様な格子で近似する（NA 0.1 と 0.05 の厳密な値 0.64 に対し
+  0.6371）。lensbench は解析解に合う方式（0.6400）。系の絞りの外を通る光は、どちらも損失に数える
+  （[ファイバ結合](analysis.md#単一モードファイバの結合)）。
+- 評価関数の Seidel の項の、主波長でない波長の不変量 H: OpticStudio は絞りでの n ū y、lensbench は物理の n(ū y − u ȳ)（差は 0.9 % 以下。
+  FCUR・DIST に効く）。像面湾曲のオペランド FCGT・FCGS は中心差分（OpticStudio は片側の差分。軸外で 1.2e-4 mm）。
+- 超広角の系の縁の光線: OpticStudio が止める縁の光線を lensbench は通すことがある（超広角の例の最も外の視野で、幾何の包囲エネルギーが
+  0.05 違う）。
+- 偏光の追跡の、垂直入射に近い光線（8e-5〜1.4e-4 rad）: OpticStudio の電場には 5.8e-5 の非等方が出る。lensbench は s・p を同じに扱う。
 - 包囲エネルギーのオペランド DENC・DENF: OpticStudio は主光線に垂直な面、lensbench は像面で測る（軸外で 1.2 % の例）。
 - 非順次の散乱: ABg の散乱の割合は、lensbench がその入射角の BSDF を積分し、OpticStudio は表の入射角の TIS を補間する（1.5 % の例）。
   Lambert の散乱は既定で偏光を失わせる（[非順次の追跡](nsc.md#照合)）。
