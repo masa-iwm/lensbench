@@ -542,16 +542,14 @@ mod tests {
         lensbench_core::vfs::create_dir_all(&dir).unwrap();
         let f = dir.join("combo.json");
         let mut c = Combo::default();
-        let mut a = Pick::new(ElemKind::Lens);
-        a.set_air(10.0);
+        let a = Pick::new(ElemKind::Lens);
         let mut b = Pick::new(ElemKind::Lens);
         b.set_custom(&crate::combo::CustomLens {
             glass: "S-FSL5".into(),
             ..b.custom()
         });
         b.set_stop_front(true);
-        b.set_air(40.0);
-        c.set_elems(vec![a, b]);
+        c.set_elems_air(vec![(a, 10.0), (b, 40.0)]);
         assert_eq!(c.stop_at(), StopAt::Pick(1));
         assert!(!c.lead_stop());
         c.glass_catalogs = vec!["OHARA".into(), "SCHOTT".into()];
@@ -595,9 +593,8 @@ mod tests {
             lensbench_engine::Session::new().preview_layout(&load, &json!({}))
         };
         let mut base = Combo::default();
-        let mut lens = Pick::new(ElemKind::Lens);
-        lens.set_air(45.0);
-        base.push_elem(lens);
+        let lens = Pick::new(ElemKind::Lens);
+        base.push_elem_air(lens, 45.0);
         let mut n = 0;
         for &ap in ApertureKind::ALL {
             for fk in [

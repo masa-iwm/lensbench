@@ -264,7 +264,7 @@ pub(crate) struct View {
 }
 
 /// カタログの行をレイアウト図へドラッグするときの荷物
-pub(crate) struct DropPick(pub Pick);
+pub(crate) struct DropPick(pub Pick, pub f64);
 
 impl View {
     /// 要素 k の図の上の真ん中（試験の筋書きがポインタで押す）
@@ -608,7 +608,7 @@ pub(crate) fn ui(
         }
         if let Some(p) = resp.dnd_release_payload::<DropPick>() {
             let at = drop_index(view, q, combo.len());
-            insert_at(combo, view, at, p.0.clone());
+            insert_at(combo, view, at, p.0.clone(), p.1);
         }
     }
     let opened = egui::ScrollArea::both()
@@ -744,12 +744,12 @@ fn drop_marker(ui: &Ui, rect: Rect, view: &View, at: usize, accent: Color32) {
 }
 
 /// 経路に沿った at 番目に差し込む。間に入れるときは前の要素の後ろの空気を半分ずつ分ける。差し込んだ番号を返す
-pub(crate) fn insert_pick(combo: &mut Combo, at: usize, p: Pick) -> usize {
-    combo.insert_chain(at, p)
+pub(crate) fn insert_pick(combo: &mut Combo, at: usize, p: Pick, air: f64) -> usize {
+    combo.insert_chain(at, p, air)
 }
 
-fn insert_at(combo: &mut Combo, view: &mut View, at: usize, p: Pick) {
-    let at = insert_pick(combo, at, p);
+fn insert_at(combo: &mut Combo, view: &mut View, at: usize, p: Pick, air: f64) {
+    let at = insert_pick(combo, at, p, air);
     view.select(at);
 }
 
@@ -757,7 +757,7 @@ fn insert(combo: &mut Combo, view: &mut View, p: Pick) {
     let n = combo.len();
     let at = view.sel.map(|k| k + 1).unwrap_or(n).min(n);
     // 間に入れても空気は分けない（足した要素の後の空気は初めの値）
-    let k = combo.insert_chain_with(at, p, false);
+    let k = combo.insert_chain_with(at, p.clone(), p.kind().new_air(), false);
     view.set_sel(Some(k));
     view.dim = None;
 }
@@ -1710,7 +1710,7 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
         ui.horizontal_wrapped(|ui| {
             let lbl = ui.label(RichText::new(*name).color(weak));
             ui.add(
-                crate::widgets::Num::new(&mut b.air)
+                crate::widgets::Num::new(b.air_mut())
                     .range(0.0..=1e5)
                     .max_decimals(4)
                     .prefix(format!("{} ", tr("air")))

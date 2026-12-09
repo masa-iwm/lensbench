@@ -62,8 +62,8 @@ fn same_rows(c: &Combo, name: &str, bad: &mut Vec<String>) {
                 return;
             }
             let want = match &s.after {
-                Some(Gap::Air(l)) => Some(c.get(l).unwrap().air_in(st)),
-                Some(Gap::Lead(l, port)) => Some(c.get(l).unwrap().ports()[*port].air),
+                Some(Gap::Air(l)) => Some(c.air_at(l, st)),
+                Some(Gap::Lead(l, port)) => c.lead_air(l, *port),
                 Some(Gap::Stop) | None => None,
             };
             if x.air_t() != want {
@@ -74,7 +74,7 @@ fn same_rows(c: &Combo, name: &str, bad: &mut Vec<String>) {
                 return;
             }
             let lead = match &s.before {
-                Some(Gap::Lead(l, 2)) => Some(c.get(l).unwrap().ports()[2].air),
+                Some(Gap::Lead(l, 2)) => c.lead_air(l, 2),
                 Some(Gap::Stop) => Some(c.stop_gap),
                 None if k == 0 => c.lead_air,
                 _ => None,

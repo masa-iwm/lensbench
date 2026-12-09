@@ -17,7 +17,9 @@ fn flow_lens_data_cell() {
         c.d.doc.combo != before,
         "[lens data] the combination did not change"
     );
-    let air: Vec<f64> = c.d.doc.combo.elems().iter().map(|p| p.air()).collect();
+    let air: Vec<f64> = (0..c.d.doc.combo.elems().len())
+        .map(|i| c.d.doc.combo.air_after(i))
+        .collect();
     assert!(air.contains(&7.25), "[lens data] {air:?}");
     assert!(c.d.sys_gen > gen, "[lens data] the system was not rebuilt");
     assert_eq!(

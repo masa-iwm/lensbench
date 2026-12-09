@@ -34,7 +34,7 @@ mod tests {
 
     fn twyman() -> Combo {
         let mut c = Combo::twyman_green();
-        c.elem_mut(0).set_air(Pick::new(ElemKind::Stop).air());
+        c.set_air_after(0, ElemKind::Stop.new_air());
         c
     }
 
@@ -103,10 +103,10 @@ mod tests {
             Pick::new(ElemKind::Lens),
             Pick::new(ElemKind::Plate),
         ]);
-        c.elem_mut(0).set_air(12.0);
+        c.set_air_after(0, 12.0);
         c.set_branched(&[0], true);
         assert_eq!(c.elems().len(), 1);
-        assert_eq!(c.elems()[0].ports()[0].air, 12.0);
+        assert_eq!(c.lead_air(&[0], 0), Some(12.0));
         assert_eq!(c.elems()[0].ports()[0].elems().len(), 2);
         assert_eq!(c.len(), 3);
         // 借用のビューは経路と同じ並び
@@ -121,7 +121,7 @@ mod tests {
         assert_eq!(ids.len(), c.all().len());
         c.set_branched(&[0], false);
         assert_eq!(c.elems().len(), 3);
-        assert_eq!(c.elems()[0].air(), 12.0);
+        assert_eq!(c.air_after(0), 12.0);
         // 分岐のある BS の後に要素があれば（並べ替えなど）、既定の口の先へ
         c.set_branched(&[0], true);
         c.elem_mut(0).edit_bs(|b| b.arm_r = true);
@@ -168,9 +168,8 @@ mod tests {
         }
         // BS の形・分け方・膜・くさび
         let mut c = Combo::default();
-        let mut bs = Pick::new(ElemKind::Splitter);
-        bs.set_air(20.0);
-        c.push_elem(bs);
+        let bs = Pick::new(ElemKind::Splitter);
+        c.push_elem_air(bs, 20.0);
         c.push_elem(Pick::new(ElemKind::Lens));
         for form in [BsForm::Cube, BsForm::Plate, BsForm::Ideal] {
             for split in [BsSplit::Ratio, BsSplit::Coat, BsSplit::Pbs] {
@@ -233,21 +232,21 @@ mod tests {
         let mut c = twyman();
         // 経路の最後（戻る鏡）の後ろではなく、鏡の前に足す
         let n = c.len();
-        let k = c.insert_chain(n, Pick::new(ElemKind::Plate));
+        let k = c.insert_chain(n, Pick::new(ElemKind::Plate), crate::combo::NEW_AIR);
         assert_eq!(c.chain()[k].loc, vec![1, 0, 1]);
         assert_eq!(c.chain()[k + 1].loc, vec![1, 0, 2]);
         // BS の直後（今の経路の口の先の頭）に、間の空気を半分ずつ
         let mut c = twyman();
-        let k = c.insert_chain(2, Pick::new(ElemKind::Plate));
+        let k = c.insert_chain(2, Pick::new(ElemKind::Plate), crate::combo::NEW_AIR);
         assert_eq!(c.chain()[k].loc, vec![1, 0, 0]);
-        assert_eq!(c.elems()[1].ports()[0].air, 15.0);
-        assert_eq!(c.elems()[1].ports()[0].elems()[0].air(), 15.0);
+        assert_eq!(c.lead_air(&[1], 0), Some(15.0));
+        assert_eq!(c.air_at(&[1, 0, 0], None), 15.0);
         // 空の口の先へ: 経路の最後の BS の後
         let mut c = Combo::default();
         c.push_elem(Pick::new(ElemKind::Splitter));
         c.set_branched(&[0], true);
         c.path = "R".into();
-        let k = c.insert_chain(1, Pick::new(ElemKind::Lens));
+        let k = c.insert_chain(1, Pick::new(ElemKind::Lens), crate::combo::NEW_AIR);
         assert_eq!(c.chain()[k].loc, vec![0, 1, 0]);
         // 外す・入れ替え
         c.remove_chain(k);

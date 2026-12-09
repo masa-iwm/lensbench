@@ -34,6 +34,11 @@ pub(super) fn element_settings(
     let coats = crate::coat_defs::candidates(combo.coatings.keys());
     // 群の欄の補完の候補（ほかの要素の群の道: 外の群だけのものも）。今の要素は除く（打っている途中の名前が候補に出ない）
     let groups = combo.group_choices(&step.loc);
+    // 後の空気と媒質は組合せの値。欄で変えたら最後に書き戻す
+    let air0 = combo.air_at(&step.loc, st);
+    let mut air = air0;
+    let medium0 = combo.air_medium_at(&step.loc).to_string();
+    let mut medium = medium0.clone();
     let Some(p) = combo.get_mut(&step.loc) else {
         return;
     };
@@ -97,7 +102,6 @@ pub(super) fn element_settings(
                 }
             }
             if air_gap {
-                let mut air = p.air_in(st);
                 let label = if last {
                     tr("To image")
                 } else {
@@ -108,14 +112,10 @@ pub(super) fn element_settings(
                     sv.show(ui, label);
                 } else {
                     num(ui, label, &mut air, " mm");
-                    if air != p.air_in(st) {
-                        *p.air_mut(st) = air;
-                    }
                 }
                 // 間隔を満たす媒質（液浸）。鏡の後には書けないので、鏡では書いてあるときだけ出す（外せるように）
-                if p.kind() != ElemKind::Mirror || !p.air_medium().is_empty() {
-                    let medium = p.air_medium_mut();
-                    crate::widgets::name_edit::glass_edit(ui, medium, 60.0, tr("Air"), true).on_hover_text(tr(
+                if p.kind() != ElemKind::Mirror || !medium.is_empty() {
+                    crate::widgets::name_edit::glass_edit(ui, &mut medium, 60.0, tr("Air"), true).on_hover_text(tr(
                         "Medium filling this gap (glass name or refractive index, e.g. for immersion); empty is air",
                     ));
                 }
@@ -124,6 +124,16 @@ pub(super) fn element_settings(
     });
     // 構成への入れる・外すは「位置も」のロックでも変えられる（動かすのではないので）
     ui.horizontal_wrapped(|ui| onoff_ui(ui, p, st, k, weak, &groups));
+    if air != air0 {
+        if let Some(v) = combo.air_at_mut(&step.loc, st) {
+            *v = air;
+        }
+    }
+    if medium != medium0 {
+        if let Some(m) = combo.air_medium_at_mut(&step.loc) {
+            *m = medium;
+        }
+    }
     // 面の並びの行を変えたら、ほかの要素の操作が指すこの要素の面・座標ブレークの番号も合わせる
     if let Some(m) = remap {
         let id = combo

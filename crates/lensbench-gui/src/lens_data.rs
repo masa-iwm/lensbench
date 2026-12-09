@@ -698,6 +698,8 @@ pub(crate) enum Act {
     DropPick {
         after: usize,
         pick: Box<crate::combo::Pick>,
+        /// 後の空気の初めの値
+        air: f64,
     },
 }
 

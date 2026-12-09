@@ -56,13 +56,12 @@ fn ids_and_blocks() {
 #[test]
 fn insert_pick_splits_air() {
     let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
-    c.elem_mut(0).set_air(10.0);
-    let mut p = Pick::new(ElemKind::Plate);
-    p.set_air(7.0);
-    assert_eq!(insert_pick(&mut c, 1, p.clone()), 1);
-    assert_eq!((c.elems()[0].air(), c.elems()[1].air()), (5.0, 5.0));
-    assert_eq!(insert_pick(&mut c, 99, p), 3);
-    assert_eq!(c.elems()[3].air(), 7.0);
+    c.set_air_after(0, 10.0);
+    let p = Pick::new(ElemKind::Plate);
+    assert_eq!(insert_pick(&mut c, 1, p.clone(), 7.0), 1);
+    assert_eq!((c.air_after(0), c.air_after(1)), (5.0, 5.0));
+    assert_eq!(insert_pick(&mut c, 99, p, 7.0), 3);
+    assert_eq!(c.air_after(3), 7.0);
 }
 
 /// 矢印キー: 光軸が斜め 45° でも ← → だけが光軸に沿い、↑ ↓ は偏心
@@ -85,7 +84,7 @@ fn arrow_keys_follow_axis() {
 fn old_pick_is_read() {
     let p: Pick = serde_json::from_str(r#"{"vendor":"LB","part":"X","air":3.0}"#).unwrap();
     assert_eq!(p.kind(), ElemKind::Catalog);
-    assert_eq!(p.air(), 3.0);
+    assert_eq!(Combo::with_elems(vec![p]).air_after(0), 3.0);
 }
 
 #[test]
@@ -103,12 +102,12 @@ fn focus_distance() {
 #[test]
 fn shift_keeps_total() {
     let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
-    c.elem_mut(0).set_air(10.0);
-    c.elem_mut(1).set_air(20.0);
+    c.set_air_after(0, 10.0);
+    c.set_air_after(1, 20.0);
     c.shift(1, 2.0);
-    assert_eq!((c.elems()[0].air(), c.elems()[1].air()), (12.0, 18.0));
+    assert_eq!((c.air_after(0), c.air_after(1)), (12.0, 18.0));
     c.shift(0, 1.0);
-    assert_eq!((c.stop_gap, c.elems()[0].air()), (3.0, 11.0));
+    assert_eq!((c.stop_gap, c.air_after(0)), (3.0, 11.0));
 }
 
 #[test]
@@ -247,8 +246,8 @@ fn on_off_back_and_states() {
     c.states.push("測定".into());
     c.state = Some("測定".into());
     c.elem_mut(1).state_on_mut().insert("測定".into(), true);
-    *c.elem_mut(0).air_mut(Some("測定")) = 12.0;
-    assert_eq!(c.elems()[0].air(), 5.0);
+    *c.air_at_mut(&[0], Some("測定")).unwrap() = 12.0;
+    assert_eq!(c.air_after(0), 5.0);
     let v = c.project();
     assert_eq!(v["blocks"][3]["id"], "L1_air");
     assert_eq!(
@@ -258,8 +257,8 @@ fn on_off_back_and_states() {
     assert_eq!(c.span_ids(), vec!["L1", "P1", "M1"]);
     // 図の間隔を動かすと、状態の値が変わる
     c.shift(1, 1.0);
-    assert_eq!(c.elems()[0].air_in(Some("測定")), 13.0);
-    assert_eq!(c.elems()[0].air(), 5.0);
+    assert_eq!(c.air_at(&[0], Some("測定")), 13.0);
+    assert_eq!(c.air_after(0), 5.0);
     // 展開できる（基本は平板が空気、状態では平板が入る。鏡で往路を戻る）
     let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let pr = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
@@ -360,11 +359,11 @@ fn groups_wrap_runs_and_move_by_state() {
         Pick::new(ElemKind::Lens),
         Pick::new(ElemKind::Lens),
     ]);
-    c.elem_mut(0).set_air(10.0);
+    c.set_air_after(0, 10.0);
     *c.elem_mut(1).group_mut() = vec!["G1".into()];
     *c.elem_mut(2).group_mut() = vec!["G1".into()];
-    c.elem_mut(1).set_air(3.0);
-    c.elem_mut(2).set_air(30.0);
+    c.set_air_after(1, 3.0);
+    c.set_air_after(2, 30.0);
     c.states.push("tele".into());
     c.groups.push(GroupDef {
         name: "G1".into(),
@@ -563,9 +562,8 @@ fn aperture_block_builds() {
         c0.stop_gap = 2.0;
         c0
     };
-    let mut l = Pick::new(ElemKind::Lens);
-    l.set_air(10.0);
-    c.push_elem(l);
+    let l = Pick::new(ElemKind::Lens);
+    c.push_elem_air(l, 10.0);
     for (shape, dy) in [
         (ApShape::Obscuration, 0.0),
         (ApShape::Rect, 0.5),
@@ -579,8 +577,7 @@ fn aperture_block_builds() {
             ..ApData::DEFAULT
         };
         a.set_ap(ap, 1.0, [0.0, dy]);
-        a.set_air(5.0);
-        c.push_elem(a);
+        c.push_elem_air(a, 5.0);
     }
     let mut proj = c.project();
     let b = proj["blocks"].as_array().unwrap();
@@ -639,7 +636,6 @@ fn multi_surface_blocks_build() {
         ..Default::default()
     });
     l.set_lens_rows(&rows);
-    l.set_air(10.0);
     let mut sf = Pick::new(ElemKind::Surfaces);
     sf.set_surf_rows(&[
         SurfRow {
@@ -655,10 +651,8 @@ fn multi_surface_blocks_build() {
             ..Default::default()
         },
     ]);
-    sf.set_air(10.0);
-    let mut z = Pick::new_zmx_range(&root.join("tests/refs/A0/system.zmx").display().to_string());
-    z.set_air(30.0);
-    c.set_elems(vec![l, sf, z]);
+    let z = Pick::new_zmx_range(&root.join("tests/refs/A0/system.zmx").display().to_string());
+    c.set_elems_air(vec![(l, 10.0), (sf, 10.0), (z, 30.0)]);
     let mut proj = c.project();
     let b = proj["blocks"].as_array().unwrap();
     // .zmx の絞りを使うので、前に自動の絞りは無い
@@ -851,7 +845,7 @@ fn image_space_glass_zmx_fills_the_last_gap() {
     let c = Combo::from_zmx(&f, &gd, &[]).unwrap();
     assert!(c.elems().len() > 1);
     assert!(!c.elems().iter().any(|p| p.kind() == ElemKind::ZmxRange));
-    assert_eq!(c.elems().last().unwrap().air_medium(), "N-SK16");
+    assert_eq!(c.air_medium_at(&[c.elems().len() - 1]), "N-SK16");
     assert_eq!(
         c.project()["blocks"].as_array().unwrap().last().unwrap()["medium"],
         "N-SK16"

@@ -16,6 +16,8 @@ use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 pub use layout_json::pts;
 pub use layout_json::{block_after, block_back_spans, block_spans, spans_in};
 mod access;
+mod air;
+pub use air::NEW_AIR;
 mod ap_shape;
 pub mod aperture;
 mod bs;
@@ -274,6 +276,16 @@ impl SurfRow {
 }
 
 impl ElemKind {
+    /// 新しい要素の後の空気の初めの値 [mm]（鏡・.zmx の範囲は 20、BS・開口は 10、絞りは 2、ほかは 5）
+    pub fn new_air(self) -> f64 {
+        match self {
+            ElemKind::Mirror | ElemKind::ZmxRange => 20.0,
+            ElemKind::Splitter | ElemKind::Aperture => 10.0,
+            ElemKind::Stop => 2.0,
+            _ => crate::combo::NEW_AIR,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             ElemKind::Catalog => tr("Catalog element"),
@@ -494,6 +506,7 @@ impl Pick {
     pub fn new(kind: ElemKind) -> Pick {
         let mut p = Pick {
             kind,
+            air: kind.new_air(),
             ..Pick::default()
         };
         match kind {
@@ -501,7 +514,6 @@ impl Pick {
             ElemKind::Lens | ElemKind::Plate => custom_lens::new_lens(&mut p),
             ElemKind::Mirror => {
                 mirror::new_mirror(&mut p);
-                p.air = 20.0;
             }
             ElemKind::Zmx => {
                 p.block = raw::read_block(
@@ -518,16 +530,13 @@ impl Pick {
                 )
                 .expect("import block");
                 // .zmx の絞りをそのまま使う（範囲に絞りが無ければ外す。ブロックの stop の既定）
-                p.air = 20.0;
                 p.zmx_mut();
             }
             ElemKind::Stop => {
                 p.block =
                     raw::read_block(&json!({ "type": "stop", "semi": 2.5 })).expect("stop block");
-                p.air = 2.0;
             }
             ElemKind::Splitter => {
-                p.air = 10.0;
                 p.block = raw::read_block(&json!({ "type": "splitter" })).expect("splitter block");
                 p.set_bs(&Bs {
                     glass: "N-BK7".into(),
@@ -535,7 +544,6 @@ impl Pick {
                 });
             }
             ElemKind::Aperture => {
-                p.air = 10.0;
                 aperture::new_aperture(&mut p);
             }
             _ => {}
@@ -673,7 +681,7 @@ impl Pick {
     }
 
     /// 状態 st で変える後の空気（状態なら状態の値を作る）
-    pub fn air_mut(&mut self, st: Option<&str>) -> &mut f64 {
+    pub(crate) fn air_mut(&mut self, st: Option<&str>) -> &mut f64 {
         match st {
             Some(n) => self.state_air.entry(n.to_string()).or_insert(self.air),
             None => &mut self.air,

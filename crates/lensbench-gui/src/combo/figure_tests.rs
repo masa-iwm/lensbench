@@ -149,9 +149,8 @@ impl Fig {
             c0
         };
         for air in [10.0, 20.0] {
-            let mut l = Pick::new(ElemKind::Lens);
-            l.set_air(air);
-            c.push_elem(l);
+            let l = Pick::new(ElemKind::Lens);
+            c.push_elem_air(l, air);
         }
         Fig::of(c)
     }
@@ -550,15 +549,12 @@ fn folded_labels_follow_view() {
         c0.stop_gap = 5.0;
         c0
     };
-    let mut l = Pick::new(ElemKind::Lens);
-    l.set_air(10.0);
-    c.push_elem(l);
-    let mut m = Pick::new(ElemKind::Mirror);
-    m.set_air(15.0);
-    c.push_elem(m);
-    let mut l = Pick::new(ElemKind::Lens);
-    l.set_air(20.0);
-    c.push_elem(l);
+    let l = Pick::new(ElemKind::Lens);
+    c.push_elem_air(l, 10.0);
+    let m = Pick::new(ElemKind::Mirror);
+    c.push_elem_air(m, 15.0);
+    let l = Pick::new(ElemKind::Lens);
+    c.push_elem_air(l, 20.0);
     let mut f = Fig::of(c);
     let sh = f.frame(Vec::new());
     // 折った後の玉の光軸は縦

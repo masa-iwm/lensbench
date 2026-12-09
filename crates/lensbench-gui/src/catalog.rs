@@ -12,6 +12,8 @@ mod detail;
 mod filter;
 mod map_view;
 mod mech_rows;
+mod pick;
+pub(crate) use pick::pick_from;
 mod replace;
 use detail::row_detail;
 pub(crate) use filter::CATEGORIES;
@@ -468,7 +470,9 @@ pub(crate) struct GlassFilter {
     pub vd: Range,
 }
 
-pub(crate) use crate::combo::{Combo, Pick};
+pub(crate) use crate::combo::Combo;
+#[cfg(test)]
+use crate::combo::Pick;
 pub(crate) use crate::combo_doc::ComboDoc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -694,8 +698,8 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
         }
         return v;
     }
-    let mut p = pick_from(r);
-    *p.air_base_mut() = if r.efl.is_finite() && r.efl.abs() > 1e-3 {
+    let (mut p, _) = pick_from(r);
+    let mut air = if r.efl.is_finite() && r.efl.abs() > 1e-3 {
         r.efl.abs()
     } else {
         20.0
@@ -711,10 +715,10 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
         };
         let (reversed, z) = negative_preview_focus(r.efl, t, r.curv);
         p.set_reversed(reversed != p.reversed());
-        p.set_air(f);
         let stop_gap = 2.0;
         let c = {
             let mut c0 = Combo::with_elems(vec![p]);
+            c0.set_air_after(0, f);
             c0.name = format!("{} {}", r.vendor, r.part);
             c0.epd = (r.diameter * 0.6).max(0.5);
             c0.stop_gap = stop_gap;
@@ -741,10 +745,11 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
     };
     let stop_gap = 2.0 + half * tilt.sin();
     if tilt > 0.0 {
-        p.set_air(p.air().max(half * tilt.cos() + 10.0));
+        air = air.max(half * tilt.cos() + 10.0);
     }
     let c = {
         let mut c0 = Combo::with_elems(vec![p]);
+        c0.set_air_after(0, air);
         c0.name = format!("{} {}", r.vendor, r.part);
         c0.epd = (r.diameter * 0.6).max(0.5);
         c0.stop_gap = stop_gap;
@@ -1314,10 +1319,9 @@ impl Browser {
                         // レイアウト図へドラッグして差し込む
                         // 機構部品は要素でないので図・表へは落とさない（ダブルクリック・「組合せに足す」で機構部品に足す）
                         if resp.drag_started() && r.placeable() && r.kind != RowKind::Mech {
-                            egui::DragAndDrop::set_payload(
-                                &resp.ctx,
-                                crate::combo::DropPick(pick_from(r)),
-                            );
+                            let (p, air) = pick_from(r);
+                            let drop = crate::combo::DropPick(p, air);
+                            egui::DragAndDrop::set_payload(&resp.ctx, drop);
                             clicked = Some(i);
                         }
                     });
@@ -1551,6 +1555,7 @@ impl Browser {
                             } else {
                                 ui.label("");
                             }
+                            let fixed = p.fixed();
                             ui.horizontal(|ui| {
                                 if air_gap {
                                     let lbl = ui.label(if k + 1 == n {
@@ -1558,8 +1563,9 @@ impl Browser {
                                     } else {
                                         tr("Air after")
                                     });
-                                    let fixed = p.fixed();
-                                    let air = p.air_mut(st);
+                                    let Some(air) = c.air_at_mut(&step.loc, st) else {
+                                        return;
+                                    };
                                     ui.add_enabled(
                                         !fixed,
                                         crate::widgets::Num::new(air)
@@ -1778,48 +1784,6 @@ impl Browser {
 }
 
 /// カタログの行を組合せの要素にする
-pub(crate) fn pick_from(r: &LensRow) -> Pick {
-    // 後の空気の初めの値: 正のレンズなら焦点距離（平行光がおおよそ集まる所）、ほかは 5 mm
-    let air = if r.efl.is_finite() && r.efl > 0.0 {
-        (r.efl * 1e3).round() / 1e3
-    } else {
-        5.0
-    };
-    // カタログの BS は BS のブロック（中身を写す。組合せで向き・経路・寸法を変えられる）
-    if let (RowKind::Splitter, Some(sp)) = (r.kind, &r.splitter) {
-        return Pick::catalog_splitter(&r.vendor, &r.part, sp, &r.coat);
-    }
-    // カタログの鏡は鏡のブロック（傾けて光軸を折れる）
-    if let Some((radius, conic)) = r.mirror {
-        let mut p = Pick::new(crate::combo::ElemKind::Mirror);
-        *p.vendor_mut() = r.vendor.clone();
-        *p.part_mut() = r.part.clone();
-        p.set_mirror(crate::combo::MirrorData {
-            radius,
-            conic,
-            back: false,
-        });
-        p.set_mirror_coat(&r.coat);
-        if r.diameter.is_finite() && r.diameter > 0.0 {
-            p.set_semi(r.diameter / 2.0);
-        }
-        return p;
-    }
-    // lensbench 形式のカタログの玉はカタログのファイルの項目
-    let mut p = match &r.source {
-        Some(f) if !f.is_empty() => {
-            let mut p = Pick::new_user_item(f, &r.part);
-            *p.vendor_mut() = r.vendor.clone();
-            p
-        }
-        _ => Pick::new_catalog(&r.vendor, &r.part),
-    };
-    p.set_air(air);
-    // カタログの玉は中身を変えない前提なので、既定でロック（位置・後の空気は変えられる）
-    p.set_locked(true);
-    p
-}
-
 /// 目盛り（lo..=hi の中の、1・2・5 × 10^k 刻みの値と小数の桁数）。おおよそ n 本
 fn ticks(lo: f64, hi: f64, n: usize) -> (Vec<f64>, usize) {
     let (lo, hi) = (lo.min(hi), lo.max(hi));
@@ -2324,7 +2288,7 @@ mod tests {
     fn project_ids_are_unique() {
         let mut c = Combo::default();
         for _ in 0..2 {
-            c.push_elem(Pick::new_catalog("LB", "PCX-100").with_air(10.0));
+            c.push_elem_air(Pick::new_catalog("LB", "PCX-100"), 10.0);
         }
         c.elem_mut(1).set_reversed(true);
         let p = c.project();
@@ -2358,12 +2322,12 @@ mod tests {
         r.kind = RowKind::Mirror;
         r.mirror = Some((0.0, 0.0));
         r.coat = "HR".into();
-        let p = pick_from(&r);
+        let (p, _) = pick_from(&r);
         assert_eq!(p.block("M1")["surface"]["coating"], "HR");
         r.kind = RowKind::Splitter;
         r.coat = "BS3".into();
         r.splitter = Some(json!({ "form": "cube", "size": 10.0, "glass": "N-SF11", "ar": "AR2" }));
-        let p = pick_from(&r);
+        let (p, _) = pick_from(&r);
         assert_eq!((p.bs().size, p.bs().glass.as_str()), (10.0, "N-SF11"));
         let b = p.block("BS1");
         assert_eq!(

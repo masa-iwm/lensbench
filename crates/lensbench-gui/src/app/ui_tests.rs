@@ -930,8 +930,8 @@ fn recorded_operations_replay_to_the_same_combination() {
         let e = edit::Edit::between(&app.c.d.doc.combo, &b).expect("changed");
         app.update(Msg::Edit(e));
     };
-    edit(app, &|c| *c.elem_mut(0).air_base_mut() += 1.5);
-    edit(app, &|c| *c.elem_mut(1).air_base_mut() += 0.25);
+    edit(app, &|c| *c.air_after_mut(0) += 1.5);
+    edit(app, &|c| *c.air_after_mut(1) += 0.25);
     app.update(Msg::Undo(true, 1));
     edit(app, &|c| {
         let d = c.elems()[0].decenter();
@@ -940,14 +940,14 @@ fn recorded_operations_replay_to_the_same_combination() {
     app.update(Msg::CycleConfig(false));
     // 返事を待って当たる変更（像面を焦点へ・差し替えの挿入など）は操作の外で組合せを変える: 次の操作の前に
     // 変わった所として残り、その後の書き換えより先に当たる
-    *app.c.d.doc.combo.elem_mut(1).air_base_mut() += 3.0;
+    *app.c.d.doc.combo.air_after_mut(1) += 3.0;
     edit(app, &|c| {
         let d = c.elems()[1].decenter();
         c.elem_mut(1).set_decenter([d[0], d[1] + 0.5]);
     });
     // 文書を変えない操作は残らない
     app.update(Msg::Theme(Mode::Light));
-    *app.c.d.doc.combo.elem_mut(0).air_base_mut() += 0.125;
+    *app.c.d.doc.combo.air_after_mut(0) += 0.125;
     let end = app.c.d.doc.combo.clone();
     assert_ne!(end, start);
     // やめるときに最後の変更も残る（保存の窓は出さずに中身を取る）
@@ -966,7 +966,7 @@ fn recorded_operations_replay_to_the_same_combination() {
     // 開き直して先に別の書き換えをしておく（流し直すと記録を始めた時へ戻ってから当てる）
     let mut h = harness(args());
     let app = h.state_mut();
-    edit(app, &|c| *c.elem_mut(0).air_base_mut() += 7.0);
+    edit(app, &|c| *c.air_after_mut(0) += 7.0);
     app.c.replay(rec);
     let ctx = h.ctx.clone();
     h.state_mut().dispatch_queued(&ctx);
@@ -990,7 +990,7 @@ fn recorded_operations_replay_to_the_same_combination() {
     assert_eq!(app.c.d.doc.combo.state, state);
     // 何も変えない書き換え（当たっていない）でも止まる
     let mut moved = end.clone();
-    *moved.elem_mut(0).air_base_mut() += 1.0;
+    *moved.air_after_mut(0) += 1.0;
     let e = edit::Edit::between(&end, &moved).expect("changed");
     let mut noop = record::Record::new(&moved);
     noop.ops = vec![

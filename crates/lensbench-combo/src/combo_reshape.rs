@@ -16,9 +16,7 @@ type Part = (ElemKind, Range<usize>);
 impl Combo {
     /// 経路の at 番目に、平面 1 枚の面の並びを足す（後の空気は 0。前の要素の後の空気はそのまま）。足した番号
     pub fn insert_plane(&mut self, at: usize) -> usize {
-        let mut p = Pick::new(ElemKind::Surfaces);
-        p.air = 0.0;
-        self.insert_chain_with(at, p, false)
+        self.insert_chain_with(at, Pick::new(ElemKind::Surfaces), 0.0, false)
     }
 
     /// 経路の k 番目の 1 面の面の並びを外す。間隔（面の厚さと後の空気）は前の要素の後の空気（先頭なら前の絞りから

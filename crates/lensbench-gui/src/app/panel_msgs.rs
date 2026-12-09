@@ -391,13 +391,13 @@ impl Core {
                     self.build_combo(self.d.doc.combo.project());
                 }
             }
-            Act::DropPick { after, pick } => {
+            Act::DropPick { after, pick, air } => {
                 // 面 after を持つ要素の後（要素の外の面なら、その面より前の要素の後）
                 let at = spans
                     .iter()
                     .rposition(|s| s.is_some_and(|s| s[0] <= after))
                     .map_or(0, |k| k + 1);
-                let k = combo::insert_pick(&mut self.d.doc.combo, at, *pick);
+                let k = combo::insert_pick(&mut self.d.doc.combo, at, *pick, air);
                 self.d.p.combo_view.select(k);
             }
             Act::NeedGlasses => {

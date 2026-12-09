@@ -501,7 +501,10 @@ impl Item {
             Item::Stop => Val::Stop(c.stop_in(st)),
             Item::Face(f) => face_val(&f.field, f.idx, f.raw(c, st, cx.now, cx.cache).as_ref()),
             Item::On(l) => Val::Bool(c.get(l)?.on_in(st)),
-            Item::Air(l) => Val::Num(c.get(l)?.air_in(st)),
+            Item::Air(l) => {
+                c.get(l)?;
+                Val::Num(c.air_at(l, st))
+            }
             Item::Config(l) => Val::Int(c.get(l)?.config_in(st)),
             Item::Place(l, k) => Val::Num(place_get(c.get(l)?, st, *k)),
             Item::Shift(g) => {
@@ -555,7 +558,7 @@ impl Item {
                 .get(&f.loc)
                 .is_some_and(|p| p.state_edit(n, f.surf, &f.field).is_some()),
             Item::On(l) => c.get(l).is_some_and(|p| p.state_on().contains_key(n)),
-            Item::Air(l) => c.get(l).is_some_and(|p| p.state_air().contains_key(n)),
+            Item::Air(l) => c.state_air_at(l).is_some_and(|m| m.contains_key(n)),
             Item::Config(l) => c
                 .get(l)
                 .is_some_and(|p| p.zmx().state_config.contains_key(n)),
@@ -619,8 +622,8 @@ impl Item {
                 }
             }
             (Item::Air(l), Val::Num(x)) => {
-                if let Some(p) = c.get_mut(l) {
-                    *p.air_mut(st) = x.max(0.0);
+                if let Some(v) = c.air_at_mut(l, st) {
+                    *v = x.max(0.0);
                 }
             }
             (Item::Config(l), Val::Int(k)) => {
@@ -738,8 +741,8 @@ impl Item {
                 }
             }
             Item::Air(l) => {
-                if let Some(p) = c.get_mut(l) {
-                    p.state_air_mut().remove(n);
+                if let Some(m) = c.state_air_at_mut(l) {
+                    m.remove(n);
                 }
             }
             Item::Config(l) => {
@@ -860,7 +863,7 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
             out.push(on);
         }
         let air = Item::Air(l.clone());
-        if all || !p.state_air().is_empty() || pin(&air) {
+        if all || c.state_air_at(&l).is_some_and(|m| !m.is_empty()) || pin(&air) {
             out.push(air);
         }
         let cf = Item::Config(l.clone());

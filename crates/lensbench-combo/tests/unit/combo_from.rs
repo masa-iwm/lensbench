@@ -47,7 +47,7 @@ fn keeps_ids_and_lead_stop() {
     let c = Combo::from_project(&v, &dir).unwrap();
     let ids: Vec<String> = c.ids_all().into_iter().map(|x| x.1).collect();
     assert_eq!(ids, ["L1", "L2", "STO1", "L3"]);
-    assert_eq!(c.elems()[1].air_id(), "d");
+    assert_eq!(c.air_id_at(&[1]), "d");
     assert_eq!(c.groups[0].state_shift["near"], -0.4);
     assert!(c.elems()[3].off_air());
     let v: Value =
@@ -103,7 +103,7 @@ fn refuses_what_it_cannot_write() {
     assert!(Combo::from_project(&tg, &dir).is_ok());
     tg["blocks"][2]["ports"]["b"][0]["id"] = json!("arm");
     let c = Combo::from_project(&tg, &dir).unwrap();
-    assert!(c.elems().iter().any(|p| p.ports()[0].air_id == "arm"));
+    assert!((0..c.elems().len()).any(|i| c.lead_air_id(&[i], 0) == "arm"));
     // 入れ子の群は外から内の群の道に（偏心・傾けた群は組合せにしない）
     let nest = json!({ "type": "group", "id": "G", "blocks": [{ "type": "group", "id": "H", "blocks": [lens] }] });
     assert_eq!(
@@ -127,10 +127,7 @@ fn refuses_what_it_cannot_write() {
         ElemKind::Raw
     );
     // 最後の要素の後に空気が無い: 空気 0 と同じ
-    assert_eq!(
-        with(json!([stop, air, lens])).unwrap().elems()[0].air(),
-        0.0
-    );
+    assert_eq!(with(json!([stop, air, lens])).unwrap().air_after(0), 0.0);
     // 先頭の空気（前の絞りが無い系）は組合せの前の空気に
     let mut stopped = lens.clone();
     stopped["stop"] = json!(0);
@@ -969,12 +966,11 @@ fn a_port_keeps_its_first_air() {
                 {"type": "mirror", "id": "M", "back": true, "surface": { "semi": 8 } }],
           "c": [{ "type": "air", "t": 7 }], "d": [{ "type": "air", "t": 9 }] } }] });
     let c = Combo::from_project(&v, Path::new("/")).unwrap();
-    let bs = &c.elems()[0];
     assert_eq!(
         (
-            bs.ports()[0].air,
-            bs.ports()[0].air_id.as_str(),
-            bs.ports()[0].air_medium.as_str()
+            c.lead_air(&[0], 0).unwrap(),
+            c.lead_air_id(&[0], 0),
+            c.lead_air_medium(&[0], 0)
         ),
         (5.0, "X", "1.5")
     );
@@ -1028,7 +1024,7 @@ fn a_port_air_keeps_its_state_thickness() {
           "c": [{ "type": "air", "t": 7 }], "d": [{ "type": "air", "t": 9 }] } }],
         "states": [{ "name": "A", "set": { "X": { "t": 6.5 } } }] });
     let c = Combo::from_project(&v, Path::new("/")).unwrap();
-    assert_eq!(c.elems()[0].ports()[0].state_air["A"], 6.5);
+    assert_eq!(c.lead_state_air(&[0], 0).unwrap()["A"], 6.5);
     let out = c.project();
     assert_eq!(out["states"][0]["set"]["X"], json!({ "t": 6.5 }), "{out}");
 }

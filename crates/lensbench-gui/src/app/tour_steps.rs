@@ -314,8 +314,8 @@ impl App {
         for l in pos.iter().take(2) {
             b.add_pick(d, l);
         }
-        if let Some(p) = d.combo.elem_list_mut().first_mut() {
-            p.set_air(3.0);
+        if !d.combo.elems().is_empty() {
+            d.combo.set_air_after(0, 3.0);
         }
         b.lens_sel = b.lenses.iter().position(|l| Some(l) == pos.first());
     }
@@ -612,7 +612,7 @@ impl App {
         let mut rows = c.elems()[0].surf_rows();
         rows[0].radius = 50.0;
         c.elem_mut(0).set_surf_rows(&rows);
-        c.elem_mut(0).set_air(5.0);
+        c.set_air_after(0, 5.0);
         if let Err(e) = c.glass_into_surfaces(0, 0, "N-BK7") {
             self.c.fail(e);
         }

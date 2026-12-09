@@ -16,13 +16,13 @@ use crate::combo::{Combo, ElemKind, GroupDef, Pick};
 #[serde(default)]
 pub struct Branch {
     /// BS の口から最初の要素まで（要素が無ければ像面まで）[mm]
-    pub air: f64,
+    pub(crate) air: f64,
     /// 口の先の最初の空気の id（パラメータ `id.t`・状態の値で指す）と媒質（空なら空気）
-    pub air_id: String,
-    pub air_medium: String,
+    pub(crate) air_id: String,
+    pub(crate) air_medium: String,
     /// 状態ごとの最初の空気（状態の名前 → mm。id のある空気だけ）
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub state_air: std::collections::BTreeMap<String, f64>,
+    pub(crate) state_air: std::collections::BTreeMap<String, f64>,
     pub(crate) picks: Vec<Pick>,
 }
 
@@ -463,12 +463,13 @@ impl Combo {
 
     /// 経路に沿った at 番目の前に差し込む（at が数以上なら最後の要素の後）。間に入れるときは前の空気を
     /// 半分ずつ分ける。差し込んだ要素の、経路に沿った番号を返す
-    pub fn insert_chain(&mut self, at: usize, p: Pick) -> usize {
-        self.insert_chain_with(at, p, true)
+    pub fn insert_chain(&mut self, at: usize, p: Pick, air: f64) -> usize {
+        self.insert_chain_with(at, p, air, true)
     }
 
     /// [`Combo::insert_chain`]。split が false なら前の空気を分けない
-    pub fn insert_chain_with(&mut self, at: usize, mut p: Pick, split: bool) -> usize {
+    pub fn insert_chain_with(&mut self, at: usize, mut p: Pick, air: f64, split: bool) -> usize {
+        p.air = air;
         let chain = self.chain();
         if chain.is_empty() {
             self.picks.push(p);

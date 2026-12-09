@@ -276,7 +276,7 @@ mod tests {
             (l1.kind(), s2.kind(), l2.kind()),
             (ElemKind::Lens, ElemKind::Surfaces, ElemKind::Lens)
         );
-        assert_eq!(l1.state_air().get(n), Some(&12.0));
+        assert_eq!(c.state_air_at(&[1]).unwrap().get(n), Some(&12.0));
         assert_eq!(l1.state_edit(n, 0, "t"), Some(&json!(5.0)));
         assert_eq!(l2.state_edit(n, 0, "r"), Some(&json!(50.0)));
         assert_eq!(l2.state_edit(n, 0, "material"), Some(&json!("F2")));
@@ -331,10 +331,10 @@ mod tests {
             .position(|p| p.kind() == ElemKind::Mirror)
             .unwrap();
         // 鏡の後の空気と、鏡の後の玉の面の上書きは光の進む向きの符号（系の値は符号が逆）
-        assert_eq!(c.elems()[m].state_air().get(n), Some(&15.0));
+        assert_eq!((*c.state_air_at(&[m]).unwrap()).get(n), Some(&15.0));
         let l = &c.elems()[m + 1];
         assert_eq!(l.kind(), ElemKind::Lens);
-        assert_eq!(l.state_air().get(n), Some(&35.0));
+        assert_eq!(c.state_air_at(&[m + 1]).unwrap().get(n), Some(&35.0));
         assert_eq!(l.state_edit(n, 0, "r"), Some(&json!(40.0)));
     }
 
@@ -599,8 +599,11 @@ mod tests {
         let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
         assert_eq!(kinds, [ElemKind::Lens, ElemKind::Mirror], "{kinds:?}");
         assert!(c.elems()[1].mirror().back);
-        assert_eq!(c.elems()[0].state_air().get("Config 2"), Some(&25.0));
-        assert_eq!(c.elems()[1].state_air().get("Config 2"), None);
+        assert_eq!(
+            (*c.state_air_at(&[0]).unwrap()).get("Config 2"),
+            Some(&25.0)
+        );
+        assert_eq!((*c.state_air_at(&[1]).unwrap()).get("Config 2"), None);
     }
 }
 mod back_solve_tests {

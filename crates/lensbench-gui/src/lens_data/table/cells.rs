@@ -613,6 +613,7 @@ pub(super) fn row_end(
                 out.acts.push(Act::DropPick {
                     after: j,
                     pick: Box::new(p.0.clone()),
+                    air: p.1,
                 });
             }
         }

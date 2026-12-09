@@ -2272,10 +2272,10 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
     use crate::sysset::{ApertureKind, FieldKind, FieldPt};
     use combo::{ElemKind, Pick};
     let cat = |part: &str, air: f64, reversed: bool| {
-        let mut p = Pick::new_catalog("LB", part).with_air(air);
+        let mut p = Pick::new_catalog("LB", part);
         p.set_locked(true);
         p.set_reversed(reversed);
-        p
+        (p, air)
     };
     let mut c1 = {
         let mut c0 = Combo::with_elems(Vec::new());
@@ -2285,7 +2285,7 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
         c0.fields = [0.0, 2.0, 4.0].map(FieldPt::y).to_vec();
         c0
     };
-    c1.set_elems(vec![cat("PCX-100", 3.0, false), cat("ACH-45", 30.0, true)]);
+    c1.set_elems_air(vec![cat("PCX-100", 3.0, false), cat("ACH-45", 30.0, true)]);
     let mut c2 = {
         let mut c0 = Combo::with_elems(Vec::new());
         c0.name = "C2 折り曲げ鏡の後の玉".into();
@@ -2296,8 +2296,7 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
     };
     let mut m = Pick::new(ElemKind::Mirror);
     m.set_semi(10.0);
-    m.set_air(20.0);
-    c2.set_elems(vec![m, cat("BCX-50", 45.0, false)]);
+    c2.set_elems_air(vec![(m, 20.0), cat("BCX-50", 45.0, false)]);
     let mut c3 = {
         let mut c0 = Combo::with_elems(Vec::new());
         c0.name = "C3 絞りを挟む 3 枚（有限物体）".into();
@@ -2310,11 +2309,10 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
     };
     let mut st = Pick::new(ElemKind::Stop);
     st.set_semi(5.0);
-    st.set_air(4.0);
-    c3.set_elems(vec![
+    c3.set_elems_air(vec![
         cat("BCX-50", 6.0, false),
         cat("BCC-32", 4.0, true),
-        st,
+        (st, 4.0),
         cat("MEN-75", 60.0, false),
     ]);
     vec![
@@ -2354,9 +2352,9 @@ fn sample_combos_are_up_to_date() {
         let v: Value = serde_json::from_str(&got).unwrap();
         let mut back = Combo::from_project(&v, &dir).unwrap();
         doc_file::apply_view(&mut back, v.get("gui"));
-        for p in back.elem_list_mut() {
-            p.id_mut().clear();
-            p.air_id_mut().clear();
+        for i in 0..back.elems().len() {
+            back.elem_mut(i).id_mut().clear();
+            back.set_air_id_at(&[i], "");
         }
         assert_eq!(back, c, "{name}");
     }

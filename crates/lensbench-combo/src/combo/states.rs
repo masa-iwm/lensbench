@@ -124,7 +124,7 @@ impl Pick {
     }
 
     /// 状態 st での後の空気
-    pub fn air_in(&self, st: Option<&str>) -> f64 {
+    pub(crate) fn air_in(&self, st: Option<&str>) -> f64 {
         st.and_then(|n| self.state_air.get(n).copied())
             .unwrap_or(self.air)
     }

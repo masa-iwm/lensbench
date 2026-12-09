@@ -41,7 +41,7 @@ fn base() -> Combo {
 fn plane_then_glass_then_air() {
     let mut c = base();
     assert_eq!(c.elems().len(), 1);
-    c.elem_mut(0).set_air(20.0);
+    c.set_air_after(0, 20.0);
     let mut r = c.elems()[0].surf_rows();
     r[0].radius = 30.0;
     c.elem_mut(0).set_surf_rows(&r);
@@ -73,9 +73,9 @@ fn insert_then_remove_plane_keeps_spacing() {
     let mut r = c.elems()[0].surf_rows();
     r[0].t = 3.0;
     c.elem_mut(0).set_surf_rows(&r);
-    c.elem_mut(0).set_air(7.0);
+    c.set_air_after(0, 7.0);
     c.insert_plane(1);
-    c.elem_mut(1).set_air(5.0);
+    c.set_air_after(1, 5.0);
     c.insert_plane(1);
     assert_eq!(c.elems().len(), 3);
     let z = |c: &Combo| rows(c).iter().map(|x| x.1).sum::<f64>();
@@ -91,17 +91,17 @@ fn insert_then_remove_plane_keeps_spacing() {
 #[test]
 fn remove_plane_keeps_state_spacing() {
     let mut c = base();
-    c.elem_mut(0).set_air(20.0);
-    c.elem_mut(0).state_air_mut().insert("s1".into(), 10.0);
+    c.set_air_after(0, 20.0);
+    c.state_air_at_mut(&[0]).unwrap().insert("s1".into(), 10.0);
     c.insert_plane(1);
-    c.elem_mut(1).set_air(5.0);
-    c.elem_mut(1).state_air_mut().insert("s1".into(), 7.0);
+    c.set_air_after(1, 5.0);
+    c.state_air_at_mut(&[1]).unwrap().insert("s1".into(), 7.0);
     c.insert_plane(2);
     c.remove_plane(1).unwrap();
-    assert_eq!(c.elems()[0].air(), 25.0);
-    assert_eq!(c.elems()[0].state_air()["s1"], 17.0);
+    assert_eq!(c.air_after(0), 25.0);
+    assert_eq!((*c.state_air_at(&[0]).unwrap())["s1"], 17.0);
     // 先頭の面の並びの状態ごとの間隔は、前の絞りからの間隔に持てないので断る
-    c.elem_mut(0).state_air_mut().insert("s1".into(), 3.0);
+    c.state_air_at_mut(&[0]).unwrap().insert("s1".into(), 3.0);
     assert!(c.remove_plane(0).is_err());
 }
 
@@ -118,7 +118,7 @@ fn reversed_flag_and_mechanics() {
             })
             .collect::<Vec<_>>(),
     );
-    c.elem_mut(0).set_air(30.0);
+    c.set_air_after(0, 30.0);
     c.elem_mut(0).set_reversed(true);
     let mut d = c.clone();
     c.glass_into_surfaces(0, 0, "N-BK7").unwrap();
@@ -146,7 +146,7 @@ fn glass_in_the_middle_splits_three() {
             })
             .collect::<Vec<_>>(),
     );
-    c.elem_mut(0).set_air(30.0);
+    c.set_air_after(0, 30.0);
     let before = rows(&c);
     c.glass_into_surfaces(0, 1, "N-BK7").unwrap();
     let kinds: Vec<_> = c.elems().iter().map(|p| p.kind()).collect();
@@ -192,7 +192,6 @@ fn cemented_splits_into_two_lenses() {
             ..SurfRow::default()
         },
     ]);
-    p.set_air(40.0);
     p.ops_mut()
         .push(SurfaceOp::AddSolve(lensbench_project::edit_ops::SolveOp {
             surface: BlockRef::Sys(Ref::Index(2)),
@@ -203,10 +202,11 @@ fn cemented_splits_into_two_lenses() {
             macro_ref: None,
         }));
     c.set_elems(vec![p]);
+    c.set_air_after(0, 40.0);
     c.glass_out_of_lens(0, 1).unwrap();
     let kinds: Vec<_> = c.elems().iter().map(|p| p.kind()).collect();
     assert_eq!(kinds, [ElemKind::Lens, ElemKind::Surfaces]);
-    assert_eq!(c.elems()[0].air(), 2.0);
+    assert_eq!(c.air_after(0), 2.0);
     // 2 枚目は面 1 つ（ガラスの無い出口）なので面の並び。ソルブは面 2 → 2 つ目の面 0
     assert!(
         matches!(&c.elems()[1].ops()[0], SurfaceOp::AddSolve(o) if o.surface == BlockRef::Sys(Ref::Index(0)))

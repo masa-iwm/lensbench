@@ -50,12 +50,50 @@ fn catalog_lens_locked_by_default() {
         pieces: 1,
         ..Default::default()
     };
-    assert!(pick_from(&lens).locked());
+    assert!(pick_from(&lens).0.locked());
     let mirror = LensRow {
         mirror: Some((f64::INFINITY, 0.0)),
         ..lens
     };
-    assert!(!pick_from(&mirror).locked());
+    assert!(!pick_from(&mirror).0.locked());
+}
+
+/// 足す要素の後の空気の初めの値: カタログの玉は焦点距離、鏡は 20、BS は 10（焦点距離に依らない）
+#[test]
+fn catalog_rows_start_with_their_kind_air() {
+    let lens = LensRow {
+        vendor: "V".into(),
+        part: "L".into(),
+        efl: 50.0,
+        diameter: 25.4,
+        ..Default::default()
+    };
+    assert_eq!(pick_from(&lens).1, 50.0);
+    let mirror = LensRow {
+        mirror: Some((f64::INFINITY, 0.0)),
+        ..lens.clone()
+    };
+    assert_eq!(pick_from(&mirror).1, 20.0);
+    let bs = LensRow {
+        kind: RowKind::Splitter,
+        splitter: Some(json!({ "type": "splitter", "form": "cube", "semi": 12.7 })),
+        ..lens
+    };
+    assert_eq!(pick_from(&bs).1, 10.0);
+    // 要素を足すメニューの種類ごとの値（Pick::new と同じ）
+    use crate::combo::{ElemKind, Pick};
+    for k in [
+        ElemKind::Mirror,
+        ElemKind::ZmxRange,
+        ElemKind::Stop,
+        ElemKind::Splitter,
+        ElemKind::Aperture,
+        ElemKind::Lens,
+    ] {
+        let mut c = crate::combo::Combo::default();
+        c.push_elem(Pick::new(k));
+        assert_eq!(c.air_after(0), k.new_air(), "{k:?}");
+    }
 }
 
 /// 45° の平板 BS（径 25.4、厚さ 1）のプレビュー: 板は前後に径 × sin45° 広がるので、絞りは板の手前の端より前、

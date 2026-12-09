@@ -159,12 +159,18 @@ impl ComboDoc {
                 }
             }
             self.refocus = true;
-            self.combo.insert_chain_with(at, pick_from(r), false)
+            {
+                let (p, air) = pick_from(r);
+                self.combo.insert_chain_with(at, p, air, false)
+            }
         } else {
             if n == 0 {
                 self.refocus = true;
             }
-            crate::combo::insert_pick(&mut self.combo, at, pick_from(r))
+            {
+                let (p, air) = pick_from(r);
+                crate::combo::insert_pick(&mut self.combo, at, p, air)
+            }
         };
         // 続けて足すと、足した玉の後ろへ
         self.insert_after = Some(at);
@@ -180,7 +186,7 @@ impl ComboDoc {
             .el(k)
             .filter(|p| p.is_lens_like())
             .ok_or_else(|| tr("Only a lens can be replaced with a catalog lens").to_string())?;
-        let new = pick_from(r);
+        let (new, _) = pick_from(r);
         if !new.is_lens_like() || r.kind != RowKind::Lens {
             return Err(tr("Only a catalog lens can replace a lens").into());
         }
@@ -240,7 +246,7 @@ mod tests {
         d.add_row(&row("B", 100.0), &[]);
         assert!(d.refocus);
         assert_eq!(d.combo.elems().len(), 2);
-        assert_eq!(d.combo.elems()[0].air(), 5.0);
+        assert_eq!(d.combo.air_after(0), 5.0);
     }
 
     /// P19 の L1（自作の玉）をカタログの玉に、tube を別の長さのチューブに差し替える。id・後の空気・保持・座・置く所は
@@ -271,7 +277,7 @@ mod tests {
 
         let ids = d.combo.ids();
         let k = ids.iter().position(|x| x == "L1").unwrap();
-        let air = d.combo.el(k).unwrap().air();
+        let air = d.combo.air_at(&d.combo.chain()[k].loc, None);
         let lens = LensRow {
             vendor: "LB".into(),
             part: "SL-254-50".into(),
@@ -290,7 +296,12 @@ mod tests {
         );
         let p = d.combo.el(k).unwrap();
         assert_eq!(
-            (p.kind(), p.id().as_str(), p.air(), p.part_no()),
+            (
+                p.kind(),
+                p.id().as_str(),
+                d.combo.air_at(&d.combo.chain()[k].loc, None),
+                p.part_no()
+            ),
             (crate::combo::ElemKind::Catalog, "L1", air, "SL-254-50")
         );
         let tube = LensRow {

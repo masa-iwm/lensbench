@@ -544,10 +544,11 @@ fn item_row(c: &Combo, it: &Item) -> Option<PickRow> {
         }
         Item::On(l) => item(l, "on".into()),
         Item::Air(l) => {
-            let a = c.get(l)?.air_id();
+            c.get(l)?;
+            let a = c.air_id_at(l);
             (!a.is_empty()).then(|| {
                 PickRow::Item(ItemRow {
-                    block: a.clone(),
+                    block: a.to_string(),
                     item: "t".into(),
                 })
             })
@@ -609,11 +610,7 @@ fn row_item_of(c: &Combo, r: &PickRow) -> Option<(Option<Loc>, Item)> {
         }
         PickRow::Item(i) => {
             if i.item == "t" {
-                if let Some(l) = c
-                    .all()
-                    .into_iter()
-                    .find(|l| c.get(l).is_some_and(|p| *p.air_id() == i.block))
-                {
+                if let Some(l) = c.all().into_iter().find(|l| c.air_id_at(l) == i.block) {
                     return Some((Some(l.clone()), Item::Air(l)));
                 }
             }

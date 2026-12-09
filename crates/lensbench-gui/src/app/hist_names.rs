@@ -374,7 +374,7 @@ mod tests {
             "{s:?}"
         );
         let mut b = a.clone();
-        b.elem_mut(1).set_air(12.5);
+        b.set_air_after(1, 12.5);
         let s = describe(&a, &b, Some("Optimize"));
         assert!(s.title.starts_with("Optimize: Element 2 ("), "{s:?}");
         assert!(

@@ -46,7 +46,6 @@ impl Pick {
         kind, set_kind, kind_mut, kind: ElemKind;
         locked, set_locked, locked_mut, locked: bool;
         lock_place, set_lock_place, lock_place_mut, lock_place: bool;
-        air, set_air, air_base_mut, air: f64;
         branched, set_branched_flag, branched_mut, branched: bool;
         stop, set_stop, stop_mut, stop: Option<usize>;
     }
@@ -55,15 +54,12 @@ impl Pick {
         vendor, vendor_mut, vendor: String;
         part, part_mut, part: String;
         id, id_mut, id: String;
-        air_id, air_id_mut, air_id: String;
-        air_medium, air_medium_mut, air_medium: String;
         group, group_mut, group: Vec<String>;
         edits, edits_mut, edits: Vec<SurfEdit>;
         ops, ops_mut, ops: Vec<SurfaceOp>;
         edits_for, edits_for_mut, edits_for: String;
         ports, ports_mut, ports: [Branch; 3];
         state_on, state_on_mut, state_on: BTreeMap<String, bool>;
-        state_air, state_air_mut, state_air: BTreeMap<String, f64>;
         state_place, state_place_mut, state_place: BTreeMap<String, StatePlace>;
         state_edits, state_edits_mut, state_edits: BTreeMap<String, Vec<SurfEdit>>;
         state_stop, state_stop_mut, state_stop: BTreeMap<String, usize>;
@@ -72,12 +68,6 @@ impl Pick {
         mc_rank, mc_rank_mut, mc_rank: BTreeMap<String, u32>;
         typed_block, typed_block_mut, block: lensbench_project::Block;
         data, data_mut, data: Option<Box<super::KindData>>;
-    }
-
-    /// 後の空気を変えた要素（作ってから並びに入れる前に使う）
-    pub fn with_air(mut self, air: f64) -> Self {
-        self.air = air;
-        self
     }
 
     /// 品名（カタログの鏡・平板など、ブロックに品名を持たない要素の）
@@ -152,5 +142,10 @@ impl Branch {
 
     pub fn elem_list_mut(&mut self) -> &mut Vec<Pick> {
         &mut self.picks
+    }
+
+    /// 口から最初の要素までの空気 [mm]
+    pub fn air_mut(&mut self) -> &mut f64 {
+        &mut self.air
     }
 }

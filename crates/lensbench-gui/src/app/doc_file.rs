@@ -214,6 +214,8 @@ mod tests {
     fn each_kind_round_trips() {
         use combo::{ApShape, ElemKind, Pick};
         let mut picks = Vec::new();
+        // 後の空気を 2 mm にする要素の番号
+        let mut short = Vec::new();
         for k in [
             ElemKind::Lens,
             ElemKind::Plate,
@@ -246,7 +248,7 @@ mod tests {
                 ApShape::Spider => (semi, a.spider_width, a.spider_arms) = (6.0, 0.4, 3),
             }
             p.set_ap(a, semi, [0.5, -0.25]);
-            p.set_air(2.0);
+            short.push(picks.len());
             picks.push(p);
         }
         // OFF の開口（詰める・空気で残す）
@@ -261,13 +263,16 @@ mod tests {
         cat.set_vendor_part("TH", "CM254-100");
         cat.set_locked(true);
         picks.push(cat);
-        let c = Combo::with_elems(picks);
+        let mut c = Combo::with_elems(picks);
+        for i in short {
+            c.set_air_after(i, 2.0);
+        }
         let v = project_file(&c);
         let mut d = Combo::from_project(&v, std::path::Path::new("")).unwrap();
         apply_view(&mut d, v.get("gui"));
-        for p in d.elem_list_mut() {
-            p.id_mut().clear();
-            p.air_id_mut().clear();
+        for i in 0..d.elems().len() {
+            d.elem_mut(i).id_mut().clear();
+            d.set_air_id_at(&[i], "");
         }
         for (k, (a, b)) in c.elems().iter().zip(d.elems()).enumerate() {
             let (a, b) = (

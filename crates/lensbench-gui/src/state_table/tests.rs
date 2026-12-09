@@ -31,8 +31,8 @@ fn rows_follow_state_values() {
     let all = items(&c, true, &[]);
     assert!(all.contains(&Item::On(vec![1])) && all.contains(&Item::Air(vec![1])));
     Item::Air(vec![1]).set(&mut c, Some("Config 2"), Val::Num(7.0), &cx);
-    assert_eq!(c.elems()[1].air_in(Some("Config 2")), 7.0);
-    assert_eq!(c.elems()[1].air_in(None), c.elems()[1].air());
+    assert_eq!(c.air_at(&[1], Some("Config 2")), 7.0);
+    assert_eq!(c.air_at(&[1], None), c.air_after(1));
 }
 
 /// 系の値の行: 状態の列を変えるとその状態の系の値になり、基本に戻すと（ほかに違いが無ければ）状態の系の値は外れる
@@ -249,7 +249,7 @@ fn config_pickups() {
     picks::set_pick(&mut c, &air, "B", &picks::Src::conf("A"), 2.0, 1.0);
     air.set(&mut c, Some("A"), Val::Num(3.0), &cx);
     assert!(picks::apply(&mut c, &cx));
-    assert_eq!(c.elems()[0].air_in(Some("B")), 7.0);
+    assert_eq!(c.air_at(&[0], Some("B")), 7.0);
     assert!(!picks::apply(&mut c, &cx), "変わらなければ書かない");
     // 面の値・システムの値も（基本から）
     let t = Item::Face(Face {
@@ -330,11 +330,11 @@ fn insert_and_move_configs() {
         c0
     };
     c.push_elem(Pick::new(ElemKind::Plate));
-    c.elem_mut(0).state_air_mut().insert("A".into(), 9.0);
+    c.state_air_at_mut(&[0]).unwrap().insert("A".into(), 9.0);
     let air = Item::Air(vec![0]);
     let n = picks::add_state_with_picks(&mut c, "A", std::slice::from_ref(&air)).unwrap();
     assert_eq!(c.states, ["A", n.as_str(), "B"]);
-    assert_eq!(c.elems()[0].air_in(Some(&n)), 9.0);
+    assert_eq!(c.air_at(&[0], Some(&n)), 9.0);
     assert_eq!(picks::pick_of(&c, &air, &n).unwrap().from, "A");
     let m = c.next_config_name();
     c.add_state(&m, None);
@@ -522,7 +522,7 @@ fn sheet_keys_reach_state_values() {
         c0
     };
     c.push_elem(Pick::new(ElemKind::Plate));
-    c.elem_mut(0).state_air_mut().insert("A".into(), 7.0);
+    c.state_air_at_mut(&[0]).unwrap().insert("A".into(), 7.0);
     let mut view = View::default();
     let none = |_: &Face| None;
     let ctx = egui::Context::default();
@@ -566,7 +566,7 @@ fn sheet_keys_reach_state_values() {
         egui::Modifiers::ALT,
     );
     frame(&mut c, &mut view, vec![], Default::default());
-    assert_eq!(c.elems()[0].air_in(Some("A")), 7.1);
+    assert_eq!(c.air_at(&[0], Some("A")), 7.1);
 }
 
 /// 別の行からのピックアップ（OpticStudio の構成のピックアップの行）: 同じ構成の同じ要素の行・組合せの行（系の値）を元にでき、
@@ -619,7 +619,7 @@ fn pickups_from_another_row() {
     picks::set_pick(&mut c, &air, "B", &src, 10.0, 0.0);
     assert!(picks::apply(&mut c, &cx));
     assert_eq!(c.elems()[0].state_edit("A", 0, "t"), Some(&json!(2.0)));
-    assert_eq!(c.elems()[0].air_in(Some("B")), um * 10.0);
+    assert_eq!(c.air_at(&[0], Some("B")), um * 10.0);
     // 保存して戻しても同じ（id の無い空気の行のピックアップは gui.view に残る）
     let j = picks::to_json(&c, &mut c.project()).unwrap();
     let mut d = c.clone();
@@ -703,9 +703,9 @@ fn looped_pickups_are_not_applied() {
     };
     picks::set_pick(&mut c, &air, "A", &src, 2.0, 0.0);
     picks::apply(&mut c, &cx);
-    let a = c.elems()[0].air_in(Some("A"));
+    let a = c.air_at(&[0], Some("A"));
     picks::apply(&mut c, &cx);
-    assert_eq!(c.elems()[0].air_in(Some("A")), a);
+    assert_eq!(c.air_at(&[0], Some("A")), a);
     assert_eq!(a, 4.0);
 }
 

@@ -532,7 +532,7 @@ pub(crate) fn insert_row(c: &mut Combo, ids: &[String], row: &SwapResult) -> Res
         if k == 0 {
             n.stop_gap = x;
         } else {
-            n.elem_mut(k - 1).set_air(x);
+            n.set_air_after(k - 1, x);
         }
     }
     *c = n;
@@ -1187,9 +1187,7 @@ mod tests {
     }
 
     fn cat(v: &str, q: &str) -> Pick {
-        let mut p = Pick::new_catalog(v, q);
-        p.set_air(5.0);
-        p
+        Pick::new_catalog(v, q)
     }
 
     #[test]
@@ -1383,14 +1381,14 @@ mod tests {
         insert_row(&mut d, &ids, &row).unwrap();
         assert_eq!(d.elems()[1].part_no(), "BCX-50");
         assert!(d.elems()[1].reversed());
-        assert_eq!(d.elems()[0].air(), 7.5);
-        assert_eq!(d.elems()[1].air(), 40.0);
+        assert_eq!(d.air_after(0), 7.5);
+        assert_eq!(d.air_after(1), 40.0);
         // 入れられない変数なら何も変えない
         let bad =
             swap_row(json!({"lenses": [], "vars": [{"name": "G2.shift", "param": "", "x": 1.0}]}));
         let mut e = c.clone();
         assert!(insert_row(&mut e, &ids, &bad).is_err());
-        assert_eq!(e.elems()[0].air(), 5.0);
+        assert_eq!(e.air_after(0), 5.0);
         // .zmx の玉・ユーザーカタログの項目からの差し替えは、前のファイルを持ち越さずカタログの玉のブロックに
         let mut z = Pick::new_zmx_lens("a.zmx", 2);
         z.set_stop_front(true);
@@ -1398,8 +1396,8 @@ mod tests {
         z.set_tilt([1.0, 0.0, 0.0]);
         z.set_on(false);
         z.set_off_air(true);
-        z.set_air(3.0);
-        let c = Combo::with_elems(vec![z, cat("LB", "ACH-45")]);
+        let mut c = Combo::with_elems(vec![z, cat("LB", "ACH-45")]);
+        c.set_air_after(0, 3.0);
         let ids = c.ids();
         let row = swap_row(json!({
             "lenses": [{"block": ids[0], "vendor": "LB", "part": "BCX-50", "reversed": false}],
@@ -1409,7 +1407,7 @@ mod tests {
         insert_row(&mut d, &ids, &row).unwrap();
         let p = &d.elems()[0];
         assert_eq!(
-            (p.kind(), p.user_file(), p.air()),
+            (p.kind(), p.user_file(), d.air_after(0)),
             (ElemKind::Catalog, "", 3.0)
         );
         assert!(p.stop_front());
@@ -1446,6 +1444,6 @@ mod tests {
         let row =
             swap_row(json!({"lenses": [], "vars": [{"name": "d2.t", "param": "", "x": 4.0}]}));
         insert_row(&mut d, &ids, &row).unwrap();
-        assert_eq!(d.elems()[1].air(), 4.0);
+        assert_eq!(d.air_after(1), 4.0);
     }
 }

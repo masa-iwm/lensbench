@@ -79,8 +79,8 @@ fn path_text_and_old_files() {
 #[test]
 fn nested_groups_round_trip_and_move() {
     let mut c = lenses(4);
-    for (i, p) in c.elems_mut().enumerate() {
-        p.set_air(5.0 + i as f64);
+    for i in 0..c.elems().len() {
+        c.set_air_after(i, 5.0 + i as f64);
     }
     c.make_group(&locs(1..=3), "G1").unwrap();
     c.make_group(&locs(2..=3), "G2").unwrap();
@@ -156,8 +156,8 @@ fn nested_groups_round_trip_and_move() {
 #[test]
 fn nested_groups_by_name_in_optimize_zoom_and_tolerance() {
     let mut c = lenses(4);
-    for (i, p) in c.elems_mut().enumerate() {
-        p.set_air(5.0 + i as f64);
+    for i in 0..c.elems().len() {
+        c.set_air_after(i, 5.0 + i as f64);
     }
     c.make_group(&locs(1..=3), "G1").unwrap();
     c.make_group(&locs(2..=3), "G2").unwrap();
@@ -276,8 +276,8 @@ fn nested_groups_by_name_in_optimize_zoom_and_tolerance() {
 #[test]
 fn nested_group_in_the_middle_moves_inside() {
     let mut c = lenses(5);
-    for (i, p) in c.elems_mut().enumerate() {
-        p.set_air(5.0 + i as f64);
+    for i in 0..c.elems().len() {
+        c.set_air_after(i, 5.0 + i as f64);
     }
     c.make_group(&locs(1..=4), "G1").unwrap();
     c.make_group(&locs(2..=3), "G2").unwrap();
