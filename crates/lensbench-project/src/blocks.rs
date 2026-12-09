@@ -1149,6 +1149,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 id,
                 fold,
                 surface,
+                source,
                 back,
                 place,
                 faces,
@@ -1164,7 +1165,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         "a mirror that goes back has no fold (tilt the mirror with tilt)".into(),
                     );
                 }
-                let mut m = mirror_surface(surface)?;
+                let mut m = match source {
+                    None => mirror_spec_surface(surface)?,
+                    Some(src) => self.mirror_from(src, surface)?,
+                };
                 if (folded || place.moved()) && (m.before.is_some() || m.after != After::None) {
                     return Err(
                         "a folded or tilted mirror can't have before or after on its surface"
@@ -1428,7 +1432,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
 }
 
 /// 鏡のブロックの面（[`Block::Mirror`] の surface）を系の面に。働きを書かなければ反射。厚さ・媒質・絞りは書けない
-fn mirror_surface(r: &SurfSpec) -> lensbench_core::Result<Surface> {
+pub(crate) fn mirror_spec_surface(r: &SurfSpec) -> lensbench_core::Result<Surface> {
     if r.stop || r.object || r.image || r.t != 0.0 || r.medium.is_some() {
         return Err("the surface of a mirror can't have stop, object, image, t or medium".into());
     }

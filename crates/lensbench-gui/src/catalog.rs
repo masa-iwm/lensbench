@@ -738,10 +738,10 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
         [0, 1].map(|i| p.place_in(None).tilt[i])
     };
     let tilt = a[0].abs().max(a[1].abs()).min(89.0).to_radians();
-    let half = if p.drawn_semi().is_finite() {
-        p.drawn_semi().max(0.0)
-    } else {
-        0.0
+    let half = match p.drawn_semi() {
+        s if s.is_finite() && s > 0.0 => s,
+        _ if r.diameter.is_finite() => r.diameter / 2.0,
+        _ => 0.0,
     };
     let stop_gap = 2.0 + half * tilt.sin();
     if tilt > 0.0 {
@@ -2019,7 +2019,7 @@ mod tests {
         assert_eq!(d.added, Some(2));
     }
 
-    /// カタログの鏡は鏡のブロック（型番・曲率半径・径）として組合せに入る
+    /// カタログの鏡は鏡のブロック（面は品から引く）として組合せに入る
     #[test]
     fn catalog_mirror_becomes_mirror_block() {
         let v = json!({ "lenses": [
@@ -2042,9 +2042,8 @@ mod tests {
             .find(|x| x["type"] == "mirror")
             .unwrap()
             .clone();
-        assert_eq!(m["surface"]["radius"], -200.0);
-        assert_eq!(m["surface"]["conic"], -1.0);
-        assert_eq!(m["surface"]["semi"], 12.7);
+        assert_eq!(m["source"]["catalog"]["part"], "CM254-100");
+        assert!(m.get("surface").is_none(), "{m}");
     }
 
     #[test]
@@ -2315,7 +2314,7 @@ mod tests {
         assert_eq!(negative_preview_focus(-50.0, 3.0, None), (false, 51.5));
     }
 
-    /// カタログの鏡・BS の膜は組合せのブロックに写る
+    /// カタログの鏡は品を引くブロック。BS の膜は組合せのブロックに写る
     #[test]
     fn coat_goes_to_block() {
         let mut r = lens("X", "M", f64::NAN, 25.4);
@@ -2323,7 +2322,7 @@ mod tests {
         r.mirror = Some((0.0, 0.0));
         r.coat = "HR".into();
         let (p, _) = pick_from(&r);
-        assert_eq!(p.block("M1")["surface"]["coating"], "HR");
+        assert_eq!(p.block("M1")["source"]["catalog"]["part"], "M");
         r.kind = RowKind::Splitter;
         r.coat = "BS3".into();
         r.splitter = Some(json!({ "form": "cube", "size": 10.0, "glass": "N-SF11", "ar": "AR2" }));

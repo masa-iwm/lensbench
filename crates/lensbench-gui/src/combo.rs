@@ -1343,7 +1343,7 @@ fn kind_fields(
             let mut m = p.mirror();
             if row {
                 ui.label(tr("Shape, semi-diameter and coating as a system file row"));
-            } else {
+            } else if p.mirror_source().is_none() {
                 num(ui, "R", &mut m.radius, " mm");
             }
             place_ui(ui, p, st, &[], &[0, 1]);

@@ -102,3 +102,30 @@ impl Block {
         }
     }
 }
+
+/// カタログの品の出どころ（鏡・BS）。種類は鍵で見分ける: `{"catalog": {"vendor", "part"}}` は登録されたカタログの品
+/// （メーカーと型番で引く）、`{"user": {"path", "item"}}` はプロジェクトのフォルダからのユーザーカタログの品
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum PartSource {
+    Catalog(PartRef),
+    User(UserRef),
+}
+
+/// 登録されたカタログの品（メーカーと型番）
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PartRef {
+    pub vendor: String,
+    pub part: String,
+}
+
+impl PartSource {
+    /// (メーカー, 型番)。ユーザーカタログの品はメーカーが空
+    pub fn name(&self) -> (&str, &str) {
+        match self {
+            PartSource::Catalog(r) => (&r.vendor, &r.part),
+            PartSource::User(u) => ("", &u.item),
+        }
+    }
+}

@@ -17,21 +17,23 @@ pub(crate) fn pick_from(r: &LensRow) -> (Pick, f64) {
         let air = p.kind().new_air();
         return (p, air);
     }
-    // カタログの鏡は鏡のブロック（傾けて光軸を折れる）
-    if let Some((radius, conic)) = r.mirror {
-        let mut p = Pick::new(crate::combo::ElemKind::Mirror);
-        *p.vendor_mut() = r.vendor.clone();
-        *p.part_mut() = r.part.clone();
-        p.set_mirror(crate::combo::MirrorData {
-            radius,
-            conic,
-            back: false,
-        });
-        p.set_mirror_coat(&r.coat);
-        if r.diameter.is_finite() && r.diameter > 0.0 {
-            p.set_semi(r.diameter / 2.0);
-        }
-        return (p, crate::combo::ElemKind::Mirror.new_air());
+    // カタログの鏡は鏡のブロック（傾けて光軸を折れる）。面は品から引く（ファイルのカタログはその項目）
+    if r.mirror.is_some() {
+        use lensbench_project::{PartRef, PartSource, UserRef};
+        let src = match &r.source {
+            Some(f) if !f.is_empty() => PartSource::User(UserRef {
+                path: f.clone(),
+                item: r.part.clone(),
+            }),
+            _ => PartSource::Catalog(PartRef {
+                vendor: r.vendor.clone(),
+                part: r.part.clone(),
+            }),
+        };
+        return (
+            Pick::catalog_mirror(src),
+            crate::combo::ElemKind::Mirror.new_air(),
+        );
     }
     // lensbench 形式のカタログの玉はカタログのファイルの項目
     let mut p = match &r.source {

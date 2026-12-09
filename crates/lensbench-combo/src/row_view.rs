@@ -107,6 +107,12 @@ pub fn label(r: &Row, part: Option<(&str, &str)>) -> String {
             Some((v, _)) if !v.is_empty() => format!("{v} {item}"),
             _ => item.clone(),
         },
+        Block::Mirror {
+            source: Some(src), ..
+        } => match src.name() {
+            ("", p) => p.to_string(),
+            (v, p) => format!("{v} {p}"),
+        },
         Block::Mirror { .. } => named(ElemKind::Mirror),
         Block::Splitter { .. } => named(ElemKind::Splitter),
         b @ Block::Surfaces { .. } => match ap_shape(b) {

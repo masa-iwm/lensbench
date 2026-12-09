@@ -207,7 +207,8 @@ pub(super) fn held_diameters(
             let d = match p.kind() {
                 // 自作の玉は面の表があれば面の半径の最大、無ければ（面を書かない簡単な玉）玉の半径
                 crate::combo::ElemKind::Lens => 2.0 * p.drawn_semi(),
-                crate::combo::ElemKind::Catalog => {
+                // カタログの品（玉・鏡）は品の径
+                _ if p.kind() == crate::combo::ElemKind::Catalog || p.mirror_source().is_some() => {
                     lenses
                         .iter()
                         .find(|l| {

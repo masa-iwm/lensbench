@@ -1723,3 +1723,76 @@ fn a_medium_gap_before_a_coordinate_break() {
         .iter()
         .all(|d| !d.is_coord_break() || d.mat == lensbench_core::surface::Material::Inherit));
 }
+
+/// カタログの鏡の .zmx（凹の放物面鏡、径 25.4 mm）
+const MIRROR_ZMX: &str = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM LU\nENPD 10\nWAVM 1 0.55 1\nPWAV 1\n\
+SURF 0\n  TYPE STANDARD\n  CURV 0\n  DISZ INFINITY\n\
+SURF 1\n  TYPE STANDARD\n  STOP\n  CURV -0.005\n  CONI -1\n  DISZ 0\n  GLAS MIRROR 0 0 1.5 40 0 0 0 0 0 0 0\n  DIAM 12.7 1 0 0 1 \"\"\n\
+SURF 2\n  TYPE STANDARD\n  CURV 0\n  DISZ 0\n";
+
+fn mirror_system(mirror: &str) -> lensbench_core::Result<System> {
+    let txt = format!(
+        r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 5}}, {{"type": "air", "t": 10}}, {mirror}, {{"type": "air", "t": 30}}] }}"#
+    );
+    let p = Project::from_json(&txt).unwrap();
+    let look = |v: &str, q: &str| -> lensbench_core::Result<String> {
+        match (v, q) {
+            ("V", "PM-1") => Ok(MIRROR_ZMX.into()),
+            _ => Err(format!("{v} {q}: not in the catalog").into()),
+        }
+    };
+    let e = Env {
+        step_files: None,
+        base: root().join("examples/lenses/LB"),
+        glass_dirs: vec![root().join("tests/glass")],
+        catalog: Some(&look),
+    };
+    expand(&p, &e, &ExpandOpts::default())
+        .map_err(lensbench_core::Error::from)
+        .map(|x| x.system)
+}
+
+fn mirror_of(s: &System) -> (f64, f64, f64) {
+    let m = s.surfaces.iter().find(|q| q.is_mirror()).unwrap();
+    (m.c, m.k, m.semi)
+}
+
+#[test]
+fn a_catalog_mirror_takes_its_surface_from_the_catalog() {
+    let fold = r#""type": "mirror", "fold": [45, 0]"#;
+    let own = mirror_system(&format!(
+        r#"{{{fold}, "surface": {{"radius": -200, "conic": -1, "semi": 12.7}}}}"#
+    ))
+    .unwrap();
+    let cat = mirror_system(&format!(
+        r#"{{{fold}, "source": {{"catalog": {{"vendor": "V", "part": "PM-1"}}}}}}"#
+    ))
+    .unwrap();
+    assert_eq!(mirror_of(&cat), mirror_of(&own));
+    assert_eq!(cat.surfaces.len(), own.surfaces.len());
+    // 半直径は面の上書きで変える
+    let edited = mirror_system(&format!(
+        r#"{{{fold}, "source": {{"catalog": {{"vendor": "V", "part": "PM-1"}}}}, "surface_edits": [{{"surface": 0, "set": {{"semi": 5}}}}]}}"#
+    ))
+    .unwrap();
+    assert_eq!(mirror_of(&edited).2, 5.0);
+    // ユーザーカタログの鏡（プロジェクトのフォルダからの相対パス）
+    let user = mirror_system(&format!(
+        r#"{{{fold}, "source": {{"user": {{"path": "../LBP/parts.json", "item": "CM-254-100"}}}}}}"#
+    ))
+    .unwrap();
+    assert_eq!(mirror_of(&user).0, -1.0 / 200.0);
+    // 面と出どころの両方は書けない。カタログに無い品・鏡でない品はエラー
+    let both = mirror_system(&format!(
+        r#"{{{fold}, "surface": {{"semi": 3}}, "source": {{"catalog": {{"vendor": "V", "part": "PM-1"}}}}}}"#
+    ));
+    assert!(both.unwrap_err().to_string().contains("surface_edits"));
+    let none = mirror_system(&format!(
+        r#"{{{fold}, "source": {{"catalog": {{"vendor": "V", "part": "X"}}}}}}"#
+    ));
+    assert!(none.unwrap_err().to_string().contains("not in the catalog"));
+    let lens = mirror_system(&format!(
+        r#"{{{fold}, "source": {{"user": {{"path": "../LBP/parts.json", "item": "BS-127"}}}}}}"#
+    ));
+    assert!(lens.unwrap_err().to_string().contains("not a mirror"));
+}

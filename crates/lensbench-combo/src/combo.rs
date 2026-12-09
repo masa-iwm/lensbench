@@ -545,8 +545,10 @@ impl Pick {
                 format!("{f} #{}", self.zmx_lens_no())
             }
             // カタログの鏡・BS は型番
-            ElemKind::Mirror | ElemKind::Splitter if !self.part.is_empty() => {
-                format!("{} {}", self.vendor, self.part)
+            ElemKind::Mirror | ElemKind::Splitter if !self.part_no().is_empty() => {
+                format!("{} {}", self.part_vendor(), self.part_no())
+                    .trim()
+                    .to_string()
             }
             ElemKind::Aperture => self.ap().shape.label().to_string(),
             ElemKind::Raw => self.raw_label(),

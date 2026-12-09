@@ -1,8 +1,8 @@
 //! 鏡の要素（[`ElemKind::Mirror`]）: 鏡のブロックをそのまま持つ（文書モデル 3 段目）。欄（半径・円錐係数・傾き・
 //! 半直径・膜・往路を戻る）はブロックの項目（面 `surface`・`fold`・置き方）を読み書きし、欄の無い項目は残す
 
-use lensbench_project::{Block, Semi, SurfAction, SurfSpec};
-use serde_json::json;
+use lensbench_project::{Block, PartSource, Semi, SurfAction, SurfSpec};
+use serde_json::{json, Value};
 
 use super::raw::read_block;
 use super::{ElemKind, Pick};
@@ -37,6 +37,22 @@ fn plain(s: &SurfSpec) -> bool {
 }
 
 impl Pick {
+    /// カタログの鏡（面は品から。半直径・膜は面の上書き）。平面の 45° 折り曲げで置く
+    pub fn catalog_mirror(src: PartSource) -> Pick {
+        let mut p = Pick::new(ElemKind::Mirror);
+        p.block = read_block(&json!({"type": "mirror", "fold": [45.0, 0.0], "source": src}))
+            .expect("mirror block");
+        p
+    }
+
+    /// カタログの鏡の出どころ
+    pub fn mirror_source(&self) -> Option<&PartSource> {
+        match &self.block {
+            Block::Mirror { source, .. } => source.as_ref(),
+            _ => None,
+        }
+    }
+
     /// 欄で書けない鏡（Zernike・Grid Sag・非球面・働きつきなど、.zmx を分けた鏡）の面。欄（半径・半直径・膜）は使わない
     pub fn mirror_shaped(&self) -> Option<&SurfSpec> {
         match &self.block {
@@ -65,7 +81,15 @@ impl Pick {
     pub fn set_mirror(&mut self, m: MirrorData) {
         let t = self.mirror_tilt();
         let r0 = self.mirror().radius;
-        if let Block::Mirror { surface, back, .. } = &mut self.block {
+        if let Block::Mirror {
+            source: Some(_),
+            back,
+            ..
+        } = &mut self.block
+        {
+            // カタログの鏡の曲率は品のもの（変えるのは面の上書き）
+            *back = m.back;
+        } else if let Block::Mirror { surface, back, .. } = &mut self.block {
             // 曲率は変わったときだけ書き直す（c で書いた鏡の値をビットのまま残す）
             if m.radius != r0 {
                 surface.c = None;
@@ -107,6 +131,12 @@ impl Pick {
 
     /// 鏡の膜
     pub fn mirror_coat(&self) -> &str {
+        if self.mirror_source().is_some() {
+            return self
+                .base_edit(0, "coating")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+        }
         match &self.block {
             Block::Mirror { surface, .. } => &surface.coating,
             _ => "",
@@ -114,6 +144,14 @@ impl Pick {
     }
 
     pub fn set_mirror_coat(&mut self, c: &str) {
+        if self.mirror_source().is_some() {
+            self.edits
+                .retain(|e| !(e.surface == 0 && e.field == "coating"));
+            if !c.trim().is_empty() {
+                self.set_edit(0, "coating", json!(c.trim()));
+            }
+            return;
+        }
         if let Block::Mirror { surface, .. } = &mut self.block {
             surface.coating = c.trim().to_string();
         }
@@ -121,6 +159,12 @@ impl Pick {
 
     /// 鏡の半直径（自動は 0）
     pub fn mirror_semi(&self) -> f64 {
+        if self.mirror_source().is_some() {
+            return self
+                .base_edit(0, "semi")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0);
+        }
         match &self.block {
             Block::Mirror { surface, .. } => match surface.semi {
                 Some(Semi::Value(v)) => v,
@@ -132,6 +176,14 @@ impl Pick {
 
     /// 鏡の半直径を書く（0 は自動）
     pub fn set_mirror_semi(&mut self, v: f64) {
+        if self.mirror_source().is_some() {
+            self.edits
+                .retain(|e| !(e.surface == 0 && e.field == "semi"));
+            if v != 0.0 {
+                self.set_edit(0, "semi", json!(v));
+            }
+            return;
+        }
         if let Block::Mirror { surface, .. } = &mut self.block {
             surface.semi = (v != 0.0).then_some(Semi::Value(v));
         }

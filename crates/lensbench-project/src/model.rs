@@ -552,9 +552,12 @@ pub enum Block {
         /// 2 軸でも後の軸が反射した光軸に乗る）。`back` では書けない（鏡の傾きは置き方の `tilt`）
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         fold: [f64; 2],
-        /// 鏡の面（曲率・形・半直径・開口・膜など）
+        /// 鏡の面（曲率・形・半直径・開口・膜など）。`source` があれば書けない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         surface: Box<SurfSpec>,
+        /// カタログの鏡: 面は品から引く（変えるのは `surface_edits`）
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<crate::PartSource>,
         /// 往路を戻る: 同じ並び（群）で鏡より前のブロックを、逆の順・逆の向きにたどる
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         back: bool,

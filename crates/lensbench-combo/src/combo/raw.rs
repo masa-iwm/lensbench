@@ -98,6 +98,8 @@ impl Pick {
         match self.kind {
             ElemKind::Aperture => self.ap_semi(),
             ElemKind::Stop => self.semi(),
+            // カタログの鏡は径を品が持つ（上書きが無ければ 1 インチの半分で描く）
+            ElemKind::Mirror if self.mirror_semi() == 0.0 && self.mirror_source().is_some() => 12.7,
             ElemKind::Mirror => self.mirror_semi(),
             ElemKind::Lens | ElemKind::Plate => {
                 self.lens_rows().iter().map(|r| r.semi).fold(0.0, f64::max)

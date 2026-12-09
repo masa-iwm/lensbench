@@ -596,6 +596,17 @@
               "default": true,
               "type": "boolean"
             },
+            "source": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PartSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "カタログの鏡: 面は品から引く（変えるのは `surface_edits`）"
+            },
             "stop": {
               "description": "このブロックの面 i（座標ブレークを除いて 0 から、[`SurfaceEdit`] と同じ数え方）を絞りにする。玉の前面は 0。\n中身（.zmx・カタログ）の絞りは使わない。系の絞り（絞りのブロックと `stop`）はちょうど 1 つ",
               "format": "uint",
@@ -623,7 +634,7 @@
                 "t": 0.0,
                 "tce": 0.0
               },
-              "description": "鏡の面（曲率・形・半直径・開口・膜など）"
+              "description": "鏡の面（曲率・形・半直径・開口・膜など）。`source` があれば書けない"
             },
             "surface_edits": {
               "description": "面の値の上書き",
@@ -2783,6 +2794,52 @@
           "const": "air",
           "description": "同じ長さの空気で残す",
           "type": "string"
+        }
+      ]
+    },
+    "PartRef": {
+      "additionalProperties": false,
+      "description": "登録されたカタログの品（メーカーと型番）",
+      "properties": {
+        "part": {
+          "type": "string"
+        },
+        "vendor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "vendor",
+        "part"
+      ],
+      "type": "object"
+    },
+    "PartSource": {
+      "description": "カタログの品の出どころ（鏡・BS）。種類は鍵で見分ける: `{\"catalog\": {\"vendor\", \"part\"}}` は登録されたカタログの品\n（メーカーと型番で引く）、`{\"user\": {\"path\", \"item\"}}` はプロジェクトのフォルダからのユーザーカタログの品",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "catalog": {
+              "$ref": "#/$defs/PartRef"
+            }
+          },
+          "required": [
+            "catalog"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "user": {
+              "$ref": "#/$defs/UserRef"
+            }
+          },
+          "required": [
+            "user"
+          ],
+          "type": "object"
         }
       ]
     },

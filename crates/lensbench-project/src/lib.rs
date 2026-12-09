@@ -111,6 +111,7 @@ pub mod lens_edge;
 pub mod model;
 mod replace_ret;
 use replace_ret::*;
+mod mirror_source;
 mod twins;
 mod user_items;
 #[doc(hidden)]
@@ -126,7 +127,7 @@ pub use catalog::*;
 pub use expand::*;
 pub use expand_error::{BlockAt, ExpandError, Note, NoteKind};
 use faces::*;
-pub use import_source::{ImportFile, ImportSource, UserRef};
+pub use import_source::{ImportFile, ImportSource, PartRef, PartSource, UserRef};
 pub use model::*;
 pub use source_cache::*;
 pub use zmx_beams::{zmx_beams, BS_ID};

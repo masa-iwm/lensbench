@@ -1015,6 +1015,7 @@ GRIN and user-defined surfaces are not supported in a surface list on the return
 decentered or tilted groups are not supported on the return path (put it on the lenses in the group)	往路を戻る範囲の、偏心・チルトをつけた群は未対応（群の中のレンズに付けてください）
 groups that are OFF are not supported on the return path	往路を戻る範囲の、OFF の群は未対応
 a mirror on the return path	往路を戻る範囲にミラーがあります
+a mirror with source takes its surface from the catalog (change it with surface_edits)	source のあるミラーの面はカタログから引きます（変えるときは surface_edits）
 BS {id}: a BS with branches is never passed backwards (internal error)	BS {id}: 分岐のある BS を後ろから戻ることはありません（内部エラー）
 a detector must be the last block	検出器は最後のブロックだけ
 importing a .zmx on the return path is not supported (use a lens block)	往路を戻る範囲の .zmx のインポートは未対応（レンズのブロックにしてください）

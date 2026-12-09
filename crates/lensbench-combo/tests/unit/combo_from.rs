@@ -965,6 +965,40 @@ fn a_mirror_keeps_its_block() {
     );
 }
 
+/// カタログの鏡は出どころ（品名）を持ち、半直径・膜は面の上書き。欄の半径・円錐係数は書かない
+#[test]
+fn a_catalog_mirror_keeps_its_source() {
+    let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
+        "fields": { "points": [[0, 0]] }, "blocks": [
+        { "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
+        {"type": "mirror", "id": "M", "fold": [45, 0], "source": {"catalog": {"vendor": "V", "part": "PM-1"}},
+         "surface_edits": [{"surface": 0, "set": {"semi": 6}}]},
+        { "type": "air", "t": 30 }] });
+    let mut c = Combo::from_project(&v, Path::new("/")).unwrap();
+    let p = c.elem_mut(0);
+    assert_eq!((p.part_vendor(), p.part_no()), ("V", "PM-1"));
+    assert_eq!(p.mirror_semi(), 6.0);
+    p.set_mirror_coat("HR");
+    p.set_mirror(lensbench_combo::combo::MirrorData {
+        radius: -50.0,
+        ..p.mirror()
+    });
+    let b = &c.project()["blocks"][2];
+    assert_eq!(
+        b["source"],
+        json!({"catalog": {"vendor": "V", "part": "PM-1"}})
+    );
+    assert!(b.get("surface").is_none(), "{b}");
+    let sets: Vec<&Value> = b["surface_edits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| &e["set"])
+        .collect();
+    assert!(sets.iter().any(|s| s["semi"] == 6.0), "{b}");
+    assert!(sets.iter().any(|s| s["coating"] == "HR"), "{b}");
+}
+
 /// 自作の玉・平板はブロックをそのまま持つ: 欄（R1・厚さなど）を変えても、面の欄の無い項目は残る。置き方・反転・
 /// 前面の絞り・ON/OFF は要素の値
 #[test]

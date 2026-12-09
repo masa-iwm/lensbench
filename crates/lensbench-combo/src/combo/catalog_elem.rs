@@ -56,6 +56,12 @@ impl Pick {
                 },
             ) => part,
             (ElemKind::Catalog, _) => "",
+            (
+                ElemKind::Mirror,
+                Block::Mirror {
+                    source: Some(s), ..
+                },
+            ) => s.name().1,
             _ => &self.part,
         }
     }
@@ -72,6 +78,12 @@ impl Pick {
                 },
             ) => vendor,
             (ElemKind::Catalog, Block::Lens { .. }) => "",
+            (
+                ElemKind::Mirror,
+                Block::Mirror {
+                    source: Some(s), ..
+                },
+            ) => s.name().0,
             _ => &self.vendor,
         }
     }

@@ -269,7 +269,11 @@ impl Pick {
                 _ => false,
             },
             // 行で書いた鏡（Zernike など）は欄を使わないので、面の上書きに回す
-            ElemKind::Mirror if self.mirror_shaped().is_some() => false,
+            ElemKind::Mirror
+                if self.mirror_shaped().is_some() || self.mirror_source().is_some() =>
+            {
+                false
+            }
             ElemKind::Mirror => match (rel, key) {
                 (0, "r") => radius_of(v)
                     .map(|r| {
