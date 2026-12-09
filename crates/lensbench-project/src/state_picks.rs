@@ -4,6 +4,7 @@
 
 use crate::expand::{expand, ExpandOpts, Expansion};
 use crate::model::{find_node_mut, unknown_keys, NodeMut, State};
+pub use crate::value_at::{FaceAt, ItemAt, SystemAt, ValueAt};
 use crate::{Env, Project};
 use lensbench_core::error::{code, Error};
 use lensbench_core::System;
@@ -12,47 +13,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
-/// ブロックの面の欄（`surface_edits` と同じ数え方の面の番号と欄の名前。`index` は並びの値の何番目か）
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct FaceRow {
-    pub block: String,
-    pub surface: usize,
-    pub field: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub index: Option<usize>,
-}
-
-/// ブロックの項目（状態の `set` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `decenter/0`）
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct ItemRow {
-    pub block: String,
-    pub item: String,
-}
-
-/// 系の値（状態の `system` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `wavelengths/1/um`）
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct SystemRow {
-    pub system: String,
-}
-
-/// ピックアップの行
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(untagged)]
-pub enum PickRow {
-    Face(FaceRow),
-    Item(ItemRow),
-    System(SystemRow),
-}
-
 /// 状態のピックアップ 1 つ: 行 `to` の値を、状態 `from`（省略は基本）の行 `src`（省略は `to`）の値 × `scale` ＋ `offset`
 /// にする。数でない値は写すだけ
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct StatePick {
-    pub to: PickRow,
+    pub to: ValueAt,
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub from: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub src: Option<PickRow>,
+    pub src: Option<ValueAt>,
     #[serde(
         default = "crate::defaults::one_f64",
         skip_serializing_if = "crate::defaults::is_one"
@@ -63,7 +32,7 @@ pub struct StatePick {
 }
 
 impl StatePick {
-    pub fn src(&self) -> &PickRow {
+    pub fn src(&self) -> &ValueAt {
         self.src.as_ref().unwrap_or(&self.to)
     }
 
@@ -125,7 +94,7 @@ const FACE_KEYS: &[(&str, &[&str])] = &[
 ];
 
 /// 欄の名前 r.field を確かめる
-fn face_key(r: &FaceRow) -> lensbench_core::Result<&'static [&'static str]> {
+fn face_key(r: &FaceAt) -> lensbench_core::Result<&'static [&'static str]> {
     FACE_KEYS
         .iter()
         .find(|(k, _)| *k == r.field)
@@ -144,7 +113,7 @@ fn face_key(r: &FaceRow) -> lensbench_core::Result<&'static [&'static str]> {
 }
 
 /// 系 s の面 j の欄 r.field の値（面の書式の鍵で、ブロックを光が進む向きの符号。`surface_edits` と同じ）
-fn read_face(s: &System, j: usize, r: &FaceRow) -> lensbench_core::Result<Value> {
+fn read_face(s: &System, j: usize, r: &FaceAt) -> lensbench_core::Result<Value> {
     let names = face_key(r)?;
     let all = crate::edit_ops::surf_fields_json(s, j)?;
     let sub: Map<String, Value> = names
@@ -174,14 +143,14 @@ fn read_face(s: &System, j: usize, r: &FaceRow) -> lensbench_core::Result<Value>
 }
 
 /// 系 s の面 j の欄 r.field に v を書く（面の上書きと同じ決まり）
-fn write_face(s: &mut System, j: usize, r: &FaceRow, v: Value) -> lensbench_core::Result<()> {
+fn write_face(s: &mut System, j: usize, r: &FaceAt, v: Value) -> lensbench_core::Result<()> {
     face_key(r)?;
     let v = match r.index {
         Some(i) => {
             let mut a = read_face(
                 s,
                 j,
-                &FaceRow {
+                &FaceAt {
                     index: None,
                     ..r.clone()
                 },
@@ -219,8 +188,8 @@ pub(crate) fn apply_face_picks(
     };
     let mut cache: Vec<(String, Expansion)> = Vec::new();
     for pk in &pending.picks {
-        let PickRow::Face(to) = &pk.to else { continue };
-        let PickRow::Face(src) = pk.src() else {
+        let ValueAt::Face(to) = &pk.to else { continue };
+        let ValueAt::Face(src) = pk.src() else {
             return Err(err("a surface value picks up only a surface value".into()));
         };
         let v = if pk.from == pending.state {
@@ -261,7 +230,7 @@ impl Project {
     /// 状態 st のピックアップを p（st の `set`・`project` を当てたもの）に当てる。面の欄は展開に残す
     /// （[`crate::state_picks`]）
     pub(crate) fn apply_picks(&self, p: &mut Project, st: &State) -> lensbench_core::Result<()> {
-        use crate::state_picks::{PendingPicks, PickRow};
+        use crate::state_picks::{PendingPicks, ValueAt};
         if st.picks.is_empty() {
             return Ok(());
         }
@@ -270,7 +239,7 @@ impl Project {
         let mut froms: Vec<(String, Project)> = Vec::new();
         let mut faces = Vec::new();
         for pk in &st.picks {
-            if matches!(pk.to, PickRow::Face(_)) {
+            if matches!(pk.to, ValueAt::Face(_)) {
                 faces.push(pk.clone());
                 continue;
             }
@@ -328,13 +297,13 @@ impl Project {
 /// 行の持ち主（系の値はプロジェクト、ブロックの項目はブロック）の JSON（省いた既定の値も書く）と、持ち主の中の道
 fn owner_value<'r>(
     p: &Project,
-    r: &'r PickRow,
+    r: &'r ValueAt,
     name: &str,
 ) -> lensbench_core::Result<(Value, &'r str)> {
     let all = |x: &dyn erased::Ser| crate::defaults::writing_defaults(|| x.value());
     match r {
-        PickRow::System(s) => Ok((all(p)?, s.system.as_str())),
-        PickRow::Item(i) => {
+        ValueAt::System(s) => Ok((all(p)?, s.system.as_str())),
+        ValueAt::Item(i) => {
             let mut blocks = p.blocks.clone();
             let v = match find_node_mut(&mut blocks, &i.block) {
                 Some(NodeMut::Block(b)) => all(&*b)?,
@@ -349,7 +318,7 @@ fn owner_value<'r>(
             };
             Ok((v, i.item.as_str()))
         }
-        PickRow::Face(_) => Err(format!(
+        ValueAt::Face(_) => Err(format!(
             "state {name}: pickup: a block or system value can't pick up a surface value"
         )
         .into()),
@@ -357,7 +326,7 @@ fn owner_value<'r>(
 }
 
 /// プロジェクト p の行の値（ブロックの項目・系の値。道は `/` で区切る: `decenter/0`・`wavelengths/1/um`）
-fn pick_read(p: &Project, r: &PickRow, name: &str) -> lensbench_core::Result<Value> {
+fn pick_read(p: &Project, r: &ValueAt, name: &str) -> lensbench_core::Result<Value> {
     let (v, path) = owner_value(p, r, name)?;
     v.pointer(&format!("/{path}"))
         .cloned()
@@ -365,8 +334,8 @@ fn pick_read(p: &Project, r: &PickRow, name: &str) -> lensbench_core::Result<Val
 }
 
 /// 状態を当てたプロジェクト p の行に v を書く（状態の `set`・`project` と同じ決まり）
-fn pick_write(p: &mut Project, r: &PickRow, v: Value, name: &str) -> lensbench_core::Result<()> {
-    if matches!(r, PickRow::Face(_)) {
+fn pick_write(p: &mut Project, r: &ValueAt, v: Value, name: &str) -> lensbench_core::Result<()> {
+    if matches!(r, ValueAt::Face(_)) {
         return Ok(());
     }
     let (mut whole, path) = owner_value(p, r, name)?;
@@ -377,7 +346,7 @@ fn pick_write(p: &mut Project, r: &PickRow, v: Value, name: &str) -> lensbench_c
     let mut m = Map::new();
     m.insert(top.to_string(), whole[top].take());
     match r {
-        PickRow::System(_) => {
+        ValueAt::System(_) => {
             let blocks = std::mem::take(&mut p.blocks);
             let states = std::mem::take(&mut p.states);
             let beams = std::mem::take(&mut p.beams);
@@ -389,7 +358,7 @@ fn pick_write(p: &mut Project, r: &PickRow, v: Value, name: &str) -> lensbench_c
             p.beams = beams;
             r
         }
-        PickRow::Item(i) => {
+        ValueAt::Item(i) => {
             let fixed = ["type", "id", "blocks", "groups"];
             let id = i.block.as_str();
             let msg = |k: &str| format!("state {name}: {k} of block {id} can't be changed");
@@ -399,7 +368,7 @@ fn pick_write(p: &mut Project, r: &PickRow, v: Value, name: &str) -> lensbench_c
                 None => Ok(()),
             }
         }
-        PickRow::Face(_) => Ok(()),
+        ValueAt::Face(_) => Ok(()),
     }
 }
 

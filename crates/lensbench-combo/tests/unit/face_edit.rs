@@ -3,7 +3,7 @@
 use lensbench_combo::face_edit::*;
 
 fn map(
-    rows: Vec<FaceRow>,
+    rows: Vec<FaceAt>,
     fwd: Vec<(String, Vec<[usize; 2]>)>,
     back: Vec<(String, Vec<[usize; 2]>)>,
 ) -> FaceMap {
@@ -19,7 +19,7 @@ fn map(
 /// 座標ブレークの行は要素の面に数えない
 #[test]
 fn face_of_skips_cb_rows() {
-    let mut rows = vec![FaceRow::default(); 5];
+    let mut rows = vec![FaceAt::default(); 5];
     rows[2].cb = true;
     let m = map(rows, Vec::new(), Vec::new());
     assert_eq!(m.face_of(3), Some((0, 1)));
@@ -31,7 +31,7 @@ fn face_of_skips_cb_rows() {
 #[test]
 fn later_pass_rows_map_to_the_element_span() {
     // 物体・玉 L（面 1〜3）・鏡 4・復路の L（5〜7）・像。L の往路の 2 回目に見立てた範囲 8〜10
-    let mut rows = vec![FaceRow::default(); 12];
+    let mut rows = vec![FaceAt::default(); 12];
     rows[9].cb = true;
     let back = vec![("L".to_string(), vec![[5, 7]])];
     let m = map(rows.clone(), Vec::new(), back);

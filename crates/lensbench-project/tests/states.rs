@@ -1044,3 +1044,31 @@ fn state_pickups_in_a_loop_are_errors() {
     let e = p.with_state("A").unwrap_err().to_string();
     assert!(e.contains("no block nope"), "{e}");
 }
+
+#[test]
+fn value_addresses_read_and_write_as_text() {
+    use lensbench_project::value_at::ValueAt;
+    use serde_json::json;
+    for (s, j) in [
+        ("L1:0.c", json!({"block": "L1", "surface": 0, "field": "c"})),
+        (
+            "L1:2.asph/3",
+            json!({"block": "L1", "surface": 2, "field": "asph", "index": 3}),
+        ),
+        ("G1.shift", json!({"block": "G1", "item": "shift"})),
+        ("M.decenter/0", json!({"block": "M", "item": "decenter/0"})),
+        ("v1.2.t", json!({"block": "v1.2", "item": "t"})),
+        ("wavelengths/1/um", json!({"system": "wavelengths/1/um"})),
+    ] {
+        let a: ValueAt = s.parse().unwrap();
+        assert_eq!(serde_json::to_value(&a).unwrap(), j, "{s}");
+        assert_eq!(a.to_string(), s);
+        assert_eq!(serde_json::from_value::<ValueAt>(j).unwrap(), a);
+    }
+    // 面の番号が数でなければブロックの項目（id に `:` があってもよい）
+    let a: ValueAt = "a:b.t".parse().unwrap();
+    assert_eq!(a.block(), Some("a:b"));
+    for bad in ["", ".t", "L1.", "L1:0.", "L1:0.c/x", "a:b"] {
+        assert!(bad.parse::<ValueAt>().is_err(), "{bad}");
+    }
+}

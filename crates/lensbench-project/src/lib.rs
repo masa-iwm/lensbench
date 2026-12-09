@@ -46,6 +46,7 @@ pub mod state_picks;
 pub mod surface;
 pub mod surface_edit;
 pub mod surface_ops;
+pub mod value_at;
 pub use surface::{
     medium_json, medium_text, CurvWord, MediumSpec, ShapeKind, SurfAction, SurfSpec,
 };

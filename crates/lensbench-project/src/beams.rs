@@ -142,14 +142,13 @@ impl Project {
     }
 }
 
-/// 光束をまたぐ最適化の変数の名前 `ブロック:面.種類`（例 `L:0.c`、面は座標ブレークを除いて 0 から）を
-/// (ブロックの id, 面, 種類) に分ける。この形でなければ None
-pub fn face_var(name: &str) -> Option<(&str, usize, &str)> {
-    let (block, rest) = name.trim().split_once(':')?;
-    let (k, kind) = rest.split_once('.')?;
-    let k = k.trim().parse().ok()?;
-    let block = block.trim();
-    (!block.is_empty() && !kind.trim().is_empty()).then_some((block, k, kind.trim()))
+/// 光束をまたぐ最適化の変数の名前 `ブロック:面.種類`（例 `L:0.c`、面は座標ブレークを除いて 0 から。値の住所
+/// [`crate::value_at::ValueAt`] の面の欄の形）。この形でなければ None
+pub fn face_var(name: &str) -> Option<crate::value_at::FaceAt> {
+    match name.parse() {
+        Ok(crate::value_at::ValueAt::Face(f)) if f.index.is_none() => Some(f),
+        _ => None,
+    }
 }
 
 /// ブロック block の面 surface（座標ブレークを除いて 0 から）が系 s で通るすべての面の番号（往路の各回と、鏡の `back`・

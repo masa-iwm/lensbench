@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::combo::McPick;
-use lensbench_project::state_picks::{FaceRow, ItemRow, PickRow, StatePick, SystemRow};
+use lensbench_project::state_picks::{FaceAt, ItemAt, StatePick, SystemAt, ValueAt};
 use std::collections::BTreeMap;
 
 fn sys_key(q: SysQ) -> String {
@@ -524,7 +524,7 @@ fn face_field(key: &str) -> Option<&'static str> {
 }
 
 /// 組合せの行 it の、プロジェクトの状態のピックアップの行（書けなければ None）
-fn item_row(c: &Combo, it: &Item) -> Option<PickRow> {
+fn item_row(c: &Combo, it: &Item) -> Option<ValueAt> {
     let id = |l: &Loc| {
         c.ids_all()
             .into_iter()
@@ -532,14 +532,14 @@ fn item_row(c: &Combo, it: &Item) -> Option<PickRow> {
             .map(|(_, id)| id)
             .filter(|id| !id.is_empty())
     };
-    let item = |l: &Loc, item: String| -> Option<PickRow> {
-        Some(PickRow::Item(ItemRow {
+    let item = |l: &Loc, item: String| -> Option<ValueAt> {
+        Some(ValueAt::Item(ItemAt {
             block: id(l)?,
             item,
         }))
     };
     match it {
-        Item::Sys(q) => Some(PickRow::System(SystemRow {
+        Item::Sys(q) => Some(ValueAt::System(SystemAt {
             system: match q {
                 SysQ::Wave(i) => format!("wavelengths/{i}/um"),
                 SysQ::WaveW(i) => format!("wavelengths/{i}/weight"),
@@ -554,11 +554,11 @@ fn item_row(c: &Combo, it: &Item) -> Option<PickRow> {
                 SysQ::Telecentric => "telecentric".into(),
             },
         })),
-        Item::Path => Some(PickRow::System(SystemRow {
+        Item::Path => Some(ValueAt::System(SystemAt {
             system: "path".into(),
         })),
         Item::Face(f) if !f.field.starts_with(crate::combo_tree::CB_FIELD) => {
-            Some(PickRow::Face(FaceRow {
+            Some(ValueAt::Face(FaceAt {
                 block: id(&f.loc)?,
                 surface: f.surf,
                 field: face_key(&f.field)?.to_string(),
@@ -570,7 +570,7 @@ fn item_row(c: &Combo, it: &Item) -> Option<PickRow> {
             c.get(l)?;
             let a = c.air_id_at(l);
             (!a.is_empty()).then(|| {
-                PickRow::Item(ItemRow {
+                ValueAt::Item(ItemAt {
                     block: a.to_string(),
                     item: "t".into(),
                 })
@@ -592,7 +592,7 @@ fn item_row(c: &Combo, it: &Item) -> Option<PickRow> {
 }
 
 /// [`item_row`] の逆: 行の持ち主と行
-fn row_item_of(c: &Combo, r: &PickRow) -> Option<(Option<Loc>, Item)> {
+fn row_item_of(c: &Combo, r: &ValueAt) -> Option<(Option<Loc>, Item)> {
     let loc = |id: &str| {
         c.ids_all()
             .into_iter()
@@ -601,7 +601,7 @@ fn row_item_of(c: &Combo, r: &PickRow) -> Option<(Option<Loc>, Item)> {
     };
     let num = |s: &str| s.parse::<usize>().ok();
     Some(match r {
-        PickRow::System(s) => {
+        ValueAt::System(s) => {
             let p: Vec<&str> = s.system.split('/').collect();
             let q = match p.as_slice() {
                 ["path"] => return Some((None, Item::Path)),
@@ -619,7 +619,7 @@ fn row_item_of(c: &Combo, r: &PickRow) -> Option<(Option<Loc>, Item)> {
             };
             (None, Item::Sys(q))
         }
-        PickRow::Face(f) => {
+        ValueAt::Face(f) => {
             let l = loc(&f.block)?;
             (
                 Some(l.clone()),
@@ -631,7 +631,7 @@ fn row_item_of(c: &Combo, r: &PickRow) -> Option<(Option<Loc>, Item)> {
                 }),
             )
         }
-        PickRow::Item(i) => {
+        ValueAt::Item(i) => {
             if i.item == "t" {
                 if let Some(l) = c.all().into_iter().find(|l| c.air_id_at(l) == i.block) {
                     return Some((Some(l.clone()), Item::Air(l)));

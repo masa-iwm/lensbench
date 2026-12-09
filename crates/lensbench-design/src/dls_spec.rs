@@ -950,9 +950,10 @@ fn face_variable(
     p: &Problem,
     spans: &[Vec<lensbench_project::BlockSpans>],
     d: &VarDef,
-    (block, k, kind): (&str, usize, &str),
+    face: lensbench_project::value_at::FaceAt,
 ) -> Result<Var> {
     let name = &d.name;
+    let (block, k, kind) = (face.block.as_str(), face.surface, face.field.as_str());
     let cs: Vec<usize> = d
         .configs
         .clone()

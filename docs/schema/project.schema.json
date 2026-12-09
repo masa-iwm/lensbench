@@ -1625,7 +1625,7 @@
       },
       "type": "object"
     },
-    "FaceRow": {
+    "FaceAt": {
       "description": "ブロックの面の欄（`surface_edits` と同じ数え方の面の番号と欄の名前。`index` は並びの値の何番目か）",
       "properties": {
         "block": {
@@ -2409,7 +2409,7 @@
       },
       "type": "object"
     },
-    "ItemRow": {
+    "ItemAt": {
       "description": "ブロックの項目（状態の `set` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `decenter/0`）",
       "properties": {
         "block": {
@@ -2857,20 +2857,6 @@
         }
       },
       "type": "object"
-    },
-    "PickRow": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/FaceRow"
-        },
-        {
-          "$ref": "#/$defs/ItemRow"
-        },
-        {
-          "$ref": "#/$defs/SystemRow"
-        }
-      ],
-      "description": "ピックアップの行"
     },
     "Plate": {
       "additionalProperties": false,
@@ -3345,7 +3331,7 @@
         "src": {
           "anyOf": [
             {
-              "$ref": "#/$defs/PickRow"
+              "$ref": "#/$defs/ValueAt"
             },
             {
               "type": "null"
@@ -3353,7 +3339,7 @@
           ]
         },
         "to": {
-          "$ref": "#/$defs/PickRow"
+          "$ref": "#/$defs/ValueAt"
         }
       },
       "required": [
@@ -4661,7 +4647,7 @@
         }
       ]
     },
-    "SystemRow": {
+    "SystemAt": {
       "description": "系の値（状態の `system` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `wavelengths/1/um`）",
       "properties": {
         "system": {
@@ -4864,6 +4850,20 @@
         }
       ],
       "description": "設定の値（系ファイルの JSON では数・真偽・文字列・数の並びをそのまま書く）"
+    },
+    "ValueAt": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FaceAt"
+        },
+        {
+          "$ref": "#/$defs/ItemAt"
+        },
+        {
+          "$ref": "#/$defs/SystemAt"
+        }
+      ],
+      "description": "値の住所"
     },
     "VigInterp": {
       "description": "定義した視野以外の点のケラレ係数の求め方（[`System::vig_factors`]）",

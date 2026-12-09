@@ -1,7 +1,7 @@
 //! レンズデータの表・状態の表のパネルと、組合せの系の面の書き換え（app.rs から分けた）
 
 use super::*;
-use lensbench_combo::face_edit::{FaceMap, FaceRow};
+use lensbench_combo::face_edit::{FaceAt, FaceMap};
 
 impl Core {
     /// ガラスの候補を要素の欄（ガラス・媒質の補完）へ渡す。欄が頼んだら、まだ読んでいなければカタログを読む
@@ -326,7 +326,7 @@ impl Core {
             .sys
             .ld_rows
             .iter()
-            .map(|r| FaceRow {
+            .map(|r| FaceAt {
                 cb: r.is_cb(),
                 stop: r.stop,
                 t: r.t,

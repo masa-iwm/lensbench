@@ -1,6 +1,6 @@
 //! 組合せの系の面の値の変更を、組合せの要素に当てる（GUI の面の表の編集と、serve の `set`・`edit` で同じ当て方）。
 //!
-//! 系の面の番号から要素と要素の面を引くのに、組んだ系の面の表の要るところ（[`FaceRow`]）と、要素のブロックの面の範囲
+//! 系の面の番号から要素と要素の面を引くのに、組んだ系の面の表の要るところ（[`FaceAt`]）と、要素のブロックの面の範囲
 //! （serve の `blocks`）を使う。
 
 use crate::combo::{Combo, ElemKind};
@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 /// 組んだ系の面の表の 1 行のうち、要素への当て方に要るところ
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct FaceRow {
+pub struct FaceAt {
     /// 座標ブレーク
     pub cb: bool,
     /// 絞り
@@ -57,7 +57,7 @@ impl FaceMap {
 /// 組んだ系の面と組合せの要素の対応
 #[derive(Debug, Clone, Default)]
 pub struct FaceMap {
-    pub rows: Vec<FaceRow>,
+    pub rows: Vec<FaceAt>,
     /// 経路に沿った要素ごとの往路の面の範囲（[`crate::combo::spans_in`]）
     pub spans: Vec<Option<[usize; 2]>>,
     /// 要素のブロックの id（[`Combo::span_ids`]）
@@ -71,7 +71,7 @@ impl FaceMap {
     /// 組合せ c を組んだ系の面の表 rows と serve の `blocks`（往路 fwd・復路 back）から
     pub fn new(
         c: &Combo,
-        rows: Vec<FaceRow>,
+        rows: Vec<FaceAt>,
         fwd: Vec<(String, Vec<[usize; 2]>)>,
         back: Vec<(String, Vec<[usize; 2]>)>,
     ) -> FaceMap {
@@ -90,7 +90,7 @@ impl FaceMap {
     /// 要素ごとの面の範囲を与えて（呼ぶ側で計算済みのとき）
     pub fn with_spans(
         c: &Combo,
-        rows: Vec<FaceRow>,
+        rows: Vec<FaceAt>,
         spans: Vec<Option<[usize; 2]>>,
         fwd: Vec<(String, Vec<[usize; 2]>)>,
         back: Vec<(String, Vec<[usize; 2]>)>,
