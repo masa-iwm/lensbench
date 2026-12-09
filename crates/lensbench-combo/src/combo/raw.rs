@@ -70,9 +70,8 @@ impl Pick {
         Ok(p)
     }
 
-    /// 持つブロックを b に。ブロックの絞りの面（`stop`）は要素の値（[`Pick::stop`]）に移す
-    pub fn set_block(&mut self, mut b: Block) {
-        self.stop = b.faces_mut().and_then(|f| f.stop.take());
+    /// 持つブロックを b に（絞りの面・操作もブロックの値）
+    pub fn set_block(&mut self, b: Block) {
         self.block = b;
     }
 
@@ -115,14 +114,11 @@ impl Pick {
         serde_json::to_value(&b).unwrap_or_default()
     }
 
-    /// 持っているブロックの JSON（id なし。絞りの面 `stop` も書く）
+    /// 持っているブロックの JSON（id なし）
     pub fn block_json(&self) -> Value {
         let mut v = serde_json::to_value(&self.block).unwrap_or_default();
         if let Some(o) = v.as_object_mut() {
             o.remove("id");
-            if let Some(i) = self.stop {
-                o.insert("stop".into(), i.into());
-            }
         }
         v
     }
@@ -136,7 +132,7 @@ impl Pick {
     pub fn raw_is_stop(&self) -> bool {
         match &self.block {
             Block::Stop { .. } => true,
-            Block::Lens { .. } | Block::Import { .. } => self.stop.is_some(),
+            Block::Lens { .. } | Block::Import { .. } => self.stop().is_some(),
             _ => false,
         }
     }

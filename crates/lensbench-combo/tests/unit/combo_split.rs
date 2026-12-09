@@ -40,7 +40,7 @@ mod tests {
         // 外すと要素の操作が消える（上書きにならない）
         let mut c = c;
         lensbench_project::surface_ops::drop_solve(
-            c.elem_mut(3).ops_mut(),
+            c.elem_mut(3).ops_mut().unwrap(),
             1,
             lensbench_project::edit_ops::SolveWhat::T,
         );

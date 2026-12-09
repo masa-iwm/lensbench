@@ -232,8 +232,8 @@ impl Core {
                 *p.edits_mut() = edits;
                 moved = true;
             }
-            if *p.ops() != ops {
-                *p.ops_mut() = ops;
+            if let Some(o) = p.ops_mut().filter(|o| **o != ops) {
+                *o = ops;
                 moved = true;
             }
             // 中身に書ける値（自作の玉の面の値など）は中身へ（面の数え方の印も付け直す）
@@ -282,7 +282,7 @@ mod tests {
         };
         assert_eq!(solves(&c), [7]);
         // 面 7 は要素の面 6
-        surface_ops::drop_solve(c.elem_mut(0).ops_mut(), 6, SolveWhat::T);
+        surface_ops::drop_solve(c.elem_mut(0).ops_mut().unwrap(), 6, SolveWhat::T);
         assert_eq!(solves(&c), Vec::<usize>::new());
         let back = combo::Combo::from_project(&c.project(), &root).unwrap();
         assert_eq!(back.elems()[0].ops(), c.elems()[0].ops());
@@ -296,20 +296,20 @@ mod tests {
             macro_ref: None,
         };
         let mut d = combo::Combo::from_project(&p, &root).unwrap();
-        surface_ops::put_solve(d.elem_mut(0).ops_mut(), add(), true);
+        surface_ops::put_solve(d.elem_mut(0).ops_mut().unwrap(), add(), true);
         assert_eq!(d.elems()[0].ops().len(), 2);
         assert_eq!(solves(&d), [7]);
-        surface_ops::drop_solve(d.elem_mut(0).ops_mut(), 6, SolveWhat::T);
+        surface_ops::drop_solve(d.elem_mut(0).ops_mut().unwrap(), 6, SolveWhat::T);
         assert_eq!(solves(&d), Vec::<usize>::new());
         // 外したあとに置いて外しても同じ
-        surface_ops::put_solve(c.elem_mut(0).ops_mut(), add(), false);
+        surface_ops::put_solve(c.elem_mut(0).ops_mut().unwrap(), add(), false);
         assert_eq!(solves(&c), [7]);
-        surface_ops::drop_solve(c.elem_mut(0).ops_mut(), 6, SolveWhat::T);
+        surface_ops::drop_solve(c.elem_mut(0).ops_mut().unwrap(), 6, SolveWhat::T);
         assert_eq!(solves(&c), Vec::<usize>::new());
         assert_eq!(c.elems()[0].ops().len(), 1);
         // 外したあとにピックアップも外す操作を置ける（同じ面・量の操作は 1 つ）
-        surface_ops::drop_pickup(c.elem_mut(0).ops_mut(), 6, "t".into());
-        surface_ops::drop_pickup(c.elem_mut(0).ops_mut(), 6, "t".into());
+        surface_ops::drop_pickup(c.elem_mut(0).ops_mut().unwrap(), 6, "t".into());
+        surface_ops::drop_pickup(c.elem_mut(0).ops_mut().unwrap(), 6, "t".into());
         assert_eq!(c.elems()[0].ops().len(), 2);
     }
 }

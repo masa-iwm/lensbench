@@ -769,16 +769,16 @@ fn go(
         loc.push(i);
         let id = (cx.id_of)(&loc);
         let mut b = p.block(&id);
-        // 面の上書き・操作（面はこの要素の面）。持てないブロック（BS など）には書かない
-        let has_faces = block_has_faces(&b);
-        if has_faces && !p.edits.is_empty() {
-            b["surface_edits"] = edits_json(&p.edits);
-        }
-        if has_faces && !p.ops.is_empty() {
-            b["surface_ops"] = serde_json::to_value(&p.ops).unwrap_or_default();
-        }
-        if let (true, Some(i)) = (has_faces, p.stop) {
-            b["stop"] = json!(i);
+        // 面の上書き（面はこの要素の面）。持てないブロック（BS など）には書かない。操作・絞りはブロックの値で、
+        // 上書きの後ろに置く
+        if block_has_faces(&b) {
+            let o = b.as_object_mut().expect("ブロック");
+            let (ops, stop) = (o.remove("surface_ops"), o.remove("stop"));
+            if !p.edits.is_empty() {
+                o.insert("surface_edits".into(), edits_json(&p.edits));
+            }
+            o.extend(ops.map(|x| ("surface_ops".to_string(), x)));
+            o.extend(stop.map(|x| ("stop".to_string(), x)));
         }
         if p.is_branched() {
             for (k, key) in ["b", "c", "d"].into_iter().enumerate() {

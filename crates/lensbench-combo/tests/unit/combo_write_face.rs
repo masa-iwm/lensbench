@@ -331,7 +331,7 @@ fn faces_shift_with_insert_and_delete() {
     p.set_stop(Some(2));
     *p.edits_for_mut() = p.surf_sig();
     let mut other = Pick::new(ElemKind::Lens);
-    other.ops_mut().push(
+    other.ops_mut().unwrap().push(
         serde_json::from_value(json!({ "op": "add_pickup",
             "dst": 0, "src": { "block": "L1", "surface": 2 }, "what": "c" }))
         .unwrap(),
@@ -509,7 +509,7 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
         "dst": { "block": "S", "surface": 1, "coordbrk": true },
         "src": { "block": "S", "surface": 0, "coordbrk": true }, "what": "p1" }))
     .unwrap();
-    *p.ops_mut() = vec![op];
+    *p.ops_mut().unwrap() = vec![op];
     let mut c = Combo::default();
     c.push_elem(p);
     // 行 1（座標ブレーク 0）を消す: 座標ブレーク 1 → 0、座標ブレーク 0 の上書き・ピックアップの元は外れる

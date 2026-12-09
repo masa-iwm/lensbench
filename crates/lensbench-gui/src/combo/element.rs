@@ -72,7 +72,9 @@ pub(super) fn element_settings(
                 .clicked()
             {
                 p.edits_mut().clear();
-                p.ops_mut().clear();
+                if let Some(o) = p.ops_mut() {
+                    o.clear();
+                }
             }
         }
     });

@@ -193,6 +193,7 @@ fn cemented_splits_into_two_lenses() {
         },
     ]);
     p.ops_mut()
+        .unwrap()
         .push(SurfaceOp::AddSolve(lensbench_project::edit_ops::SolveOp {
             surface: BlockRef::Sys(Ref::Index(2)),
             other: None,
@@ -219,7 +220,7 @@ fn referred_elements_are_not_split() {
     let mut c = base();
     *c.elem_mut(0).id_mut() = "S".into();
     let mut q = Pick::new(ElemKind::Surfaces);
-    q.ops_mut().push(SurfaceOp::AddPickup(
+    q.ops_mut().unwrap().push(SurfaceOp::AddPickup(
         lensbench_project::edit_ops::PickupOp {
             dst: BlockRef::Sys(Ref::Index(0)),
             src: BlockRef::Block(lensbench_project::edit_ops::BlockFace {

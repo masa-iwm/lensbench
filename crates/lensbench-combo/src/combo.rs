@@ -350,13 +350,6 @@ pub struct Pick {
     /// 種類だけが持つ欄（自作の玉・平板、鏡、BS、開口、.zmx。[`KindData`]、読み書きは [`Pick::custom`] など）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) data: Option<Box<KindData>>,
-    /// 面の絞り・ソルブ・ピックアップ（ブロックの surface_ops になる）。この要素の面（surface・dst）は要素の面の
-    /// 番号（座標ブレークを除く、`BlockRef::Sys(Ref::Index(i))`）、ほかの要素の面（src・other）は {"block": id, "surface": i}
-    pub(crate) ops: Vec<SurfaceOp>,
-    /// 絞りにするこの要素の面（座標ブレークを除く番号。ブロックの stop になる。玉の前面の絞りは 0、.zmx の取り込みで
-    /// .zmx の絞りを使うときはその面）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) stop: Option<usize>,
     /// 状態ごとの ON/OFF（状態の名前 → 値。無ければ on）
     pub(crate) state_on: BTreeMap<String, bool>,
     /// 状態ごとの偏心・傾き（無ければ decenter・tilt。置き方を持つ要素と鏡）
@@ -413,8 +406,6 @@ impl Default for Pick {
             edits: Vec::new(),
             data: None,
             ports: Vec::new(),
-            ops: Vec::new(),
-            stop: None,
             state_on: BTreeMap::new(),
             state_place: BTreeMap::new(),
             state_edits: BTreeMap::new(),
@@ -849,7 +840,7 @@ impl Combo {
         fn walk(ps: &[Pick], n: &mut [usize; 3]) {
             for p in ps {
                 n[0] += 1;
-                n[2] += p.edits.len() + p.ops.len();
+                n[2] += p.edits.len() + p.ops().len();
                 for b in &p.ports {
                     walk(&b.picks, n);
                 }
@@ -901,7 +892,7 @@ impl Combo {
         // 絞りの要素も、絞りにした面（[`Combo::stop_face`]）も無い。経路を作るたびに呼ぶので木を 1 回だけ回す
         let mut any = false;
         self.each_pick(&mut |p| {
-            any |= p.is_stop() || p.stop.is_some();
+            any |= p.is_stop() || p.stop().is_some();
         });
         !any
     }
@@ -909,7 +900,7 @@ impl Combo {
     /// 絞りにした要素の面（要素の場所、要素の面の番号）
     pub fn stop_face(&self) -> Option<(Loc, usize)> {
         self.all().into_iter().find_map(|l| {
-            let i = self.get(&l)?.stop?;
+            let i = self.get(&l)?.stop()?;
             Some((l.clone(), i))
         })
     }
@@ -918,12 +909,12 @@ impl Combo {
     pub fn set_stop_face(&mut self, at: Option<(Loc, usize)>) {
         for l in self.all() {
             if let Some(p) = self.get_mut(&l) {
-                p.stop = None;
+                p.set_stop(None);
             }
         }
         if let Some((l, i)) = at {
             if let Some(p) = self.get_mut(&l) {
-                p.stop = Some(i);
+                p.set_stop(Some(i));
             }
         }
     }

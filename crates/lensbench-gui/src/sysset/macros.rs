@@ -152,7 +152,10 @@ fn rename_macro(c: &mut Combo, i: usize, n: &str) -> Result<(), String> {
         return Err(trf("The macro name {} is used", &[&n]));
     }
     let old = c.macros[i]["name"].as_str().unwrap_or_default().to_string();
-    for o in c.elems_mut().flat_map(|p| p.ops_mut()) {
+    for o in c
+        .elems_mut()
+        .flat_map(|p| p.ops_mut().into_iter().flatten())
+    {
         let r = match o {
             SurfaceOp::AddMacroSolve(m) => &mut m.macro_ref,
             SurfaceOp::AddSolve(s) => match &mut s.macro_ref {
@@ -175,7 +178,10 @@ fn remove_macro(c: &mut Combo, i: usize) -> bool {
     if uses(c, i, &name) > 0 {
         return false;
     }
-    for o in c.elems_mut().flat_map(|p| p.ops_mut()) {
+    for o in c
+        .elems_mut()
+        .flat_map(|p| p.ops_mut().into_iter().flatten())
+    {
         match o {
             SurfaceOp::AddMacroSolve(m) => shift(&mut m.macro_ref, i),
             SurfaceOp::AddSolve(s) if is_macro_kind(s.kind.as_deref()) => match &mut s.macro_ref {
@@ -249,7 +255,7 @@ mod tests {
         add_macro(&mut c);
         let mut p = crate::combo::Pick::default();
         let at = BlockRef::Sys(Ref::Index(1));
-        p.ops_mut().push(SurfaceOp::AddSolve(SolveOp {
+        p.ops_mut().unwrap().push(SurfaceOp::AddSolve(SolveOp {
             surface: at.clone(),
             kind: Some("macro_thick".into()),
             value: None,
@@ -257,11 +263,13 @@ mod tests {
             param: None,
             macro_ref: Some(Ref::Name("macro2".into())),
         }));
-        p.ops_mut().push(SurfaceOp::AddMacroSolve(MacroSolveOp {
-            surface: at,
-            macro_ref: Ref::Index(1),
-            what: "k".into(),
-        }));
+        p.ops_mut()
+            .unwrap()
+            .push(SurfaceOp::AddMacroSolve(MacroSolveOp {
+                surface: at,
+                macro_ref: Ref::Index(1),
+                what: "k".into(),
+            }));
         c.push_elem(p);
         c
     }

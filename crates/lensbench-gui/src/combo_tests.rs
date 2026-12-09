@@ -197,7 +197,7 @@ fn stale_surface_edits_are_dropped() {
 fn surface_ops_follow_the_element() {
     let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
     assert!(c.lead_stop());
-    c.elem_mut(1).ops_mut().push(
+    c.elem_mut(1).ops_mut().unwrap().push(
         serde_json::from_value(json!({
             "op": "add_pickup", "dst": 1, "src": {"block": "L1", "surface": 0}, "what": "c", "scale": -1
         }))

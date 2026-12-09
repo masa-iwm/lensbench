@@ -649,16 +649,9 @@ pub fn is_branched_bs(b: &Value) -> bool {
 
 /// 要素のブロック 1 つ。組合せの欄で同じブロックを書けなければ、ブロックをそのまま持つ要素に
 fn elem_or_raw(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
-    // 面の上書き・操作は要素の edits・ops に（ブロックの中身と分けて持つ）
+    // 面の上書きは要素の edits に（ブロックの中身と分けて持つ。絞り・操作はブロックのまま）
     let mut b = b.clone();
-    let (es, os, stop) = match b.as_object_mut() {
-        Some(o) => (
-            o.remove("surface_edits"),
-            o.remove("surface_ops"),
-            o.remove("stop"),
-        ),
-        None => (None, None, None),
-    };
+    let es = b.as_object_mut().and_then(|o| o.remove("surface_edits"));
     let mut p = elem_or_raw_inner(&b, groups)?;
     for e in es.as_ref().and_then(Value::as_array).into_iter().flatten() {
         for (surface, field, value) in crate::combo_tree::edit_items(e)? {
@@ -669,10 +662,6 @@ fn elem_or_raw(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
             });
         }
     }
-    if let Some(x) = os {
-        p.ops = serde_json::from_value(x).map_err(|e| e.to_string())?;
-    }
-    p.stop = stop.and_then(|x| x.as_u64()).map(|i| i as usize);
     Ok(p)
 }
 

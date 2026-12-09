@@ -20,7 +20,7 @@ impl Pick {
         let mut p = Pick::new(ElemKind::ZmxRange);
         p.set_source_file(file.to_string());
         // .zmx の絞りを使う
-        p.stop = p.zmx_stop_face();
+        p.set_stop(p.zmx_stop_face());
         p
     }
 
@@ -136,11 +136,11 @@ impl Pick {
         if self.kind != ElemKind::ZmxRange {
             return;
         }
-        let zmx_stop = self.stop.is_some() && self.stop == self.zmx_stop_face();
+        let zmx_stop = self.stop().is_some() && self.stop() == self.zmx_stop_face();
         if let Some(f) = self.block.import_file_mut() {
             f.from = (r[0] > 0).then_some(r[0]);
             f.to = (r[1] > 0).then_some(r[1]);
         }
-        self.stop = if zmx_stop { self.zmx_stop_face() } else { None };
+        self.set_stop(if zmx_stop { self.zmx_stop_face() } else { None });
     }
 }

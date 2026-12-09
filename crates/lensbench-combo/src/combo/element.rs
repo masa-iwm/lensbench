@@ -93,8 +93,8 @@ impl Pick {
     /// 前面を絞りにする（玉は面 0、.zmx の取り込みは .zmx の絞りの面を [`Pick::stop`] にする）
     pub fn stop_front(&self) -> bool {
         match self.kind {
-            ElemKind::ZmxRange => self.stop.is_some() && self.stop == self.zmx_stop_face(),
-            _ => self.stop == Some(0),
+            ElemKind::ZmxRange => self.stop().is_some() && self.stop() == self.zmx_stop_face(),
+            _ => self.stop() == Some(0),
         }
     }
 
@@ -109,10 +109,10 @@ impl Pick {
         };
         if on {
             if at.is_some() {
-                self.stop = at;
+                self.set_stop(at);
             }
-        } else if self.stop == at {
-            self.stop = None;
+        } else if self.stop() == at {
+            self.set_stop(None);
         }
     }
 

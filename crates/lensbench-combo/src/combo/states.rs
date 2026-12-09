@@ -127,10 +127,10 @@ impl Pick {
     /// 上書きが無ければ印を消し、印が無い（前の保存）上書きは今の並びのものとみなす
     pub fn drop_stale_edits(&mut self) -> usize {
         // 前面（0）・.zmx の絞りの面は面の数が変わっても同じ面を指す
-        let stale_stop = self.stop.is_some_and(|i| i > 0) && self.kind != ElemKind::ZmxRange;
+        let stale_stop = self.stop().is_some_and(|i| i > 0) && self.kind != ElemKind::ZmxRange;
         if self.edits.is_empty()
             && !stale_stop
-            && self.ops.is_empty()
+            && self.ops().is_empty()
             && self.state_edits.is_empty()
             && self.state_stop.is_empty()
             && !self.mc_picks.iter().any(|m| m.face_surf().is_some())
@@ -147,7 +147,7 @@ impl Pick {
             return 0;
         }
         let n = self.edits.len()
-            + self.ops.len()
+            + self.ops().len()
             + usize::from(stale_stop)
             + self.state_edits.values().map(Vec::len).sum::<usize>()
             + self.state_stop.len()
@@ -157,9 +157,11 @@ impl Pick {
                 .filter(|m| m.face_surf().is_some())
                 .count();
         self.edits.clear();
-        self.ops.clear();
+        if let Some(o) = self.ops_mut() {
+            o.clear();
+        }
         if stale_stop {
-            self.stop = None;
+            self.set_stop(None);
         }
         self.state_edits.clear();
         self.state_stop.clear();
@@ -385,7 +387,7 @@ impl Combo {
         }
         match p.state_stop.get(n) {
             Some(&i) => Some(Some(i)),
-            None if p.stop.is_some() => Some(None),
+            None if p.stop().is_some() => Some(None),
             None => None,
         }
     }

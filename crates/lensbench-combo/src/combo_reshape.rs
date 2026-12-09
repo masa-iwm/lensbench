@@ -33,14 +33,14 @@ impl Combo {
             .all()
             .iter()
             .filter_map(|l| self.get(l))
-            .flat_map(|q| q.ops.iter())
+            .flat_map(|q| q.ops().iter())
             .any(|o| refers_to(o, &id))
             || self
                 .extra
                 .glrs
                 .as_ref()
                 .is_some_and(|g| g["block"] == id.as_str());
-        if referred || !p.ops.is_empty() {
+        if referred || !p.ops().is_empty() {
             return Err(tr("This surface has a stop, solve or pickup; remove them first").into());
         }
         // OFF にできる面の並びは、外すと状態ごとの並びが変わるので外さない
@@ -187,7 +187,7 @@ impl Combo {
             .all()
             .iter()
             .filter_map(|l| self.get(l))
-            .flat_map(|q| q.ops.iter())
+            .flat_map(|q| q.ops().iter())
             .any(|o| refers_to(o, &id))
             || self
                 .extra
@@ -223,7 +223,9 @@ impl Combo {
                 let mut q = if pi == 0 {
                     let mut q = p.clone();
                     q.edits.clear();
-                    q.ops.clear();
+                    if let Some(o) = q.ops_mut() {
+                        o.clear();
+                    }
                     q.state_edits.clear();
                     q
                 } else {
@@ -280,7 +282,12 @@ impl Combo {
             e.surface = f;
             out[pi].edits.push(e);
         }
-        for o in &p.ops {
+        // 絞りの面も分けた先の面へ
+        if let Some(i) = p.stop() {
+            let &(pi, f) = face_of.get(i).ok_or_else(outside)?;
+            out[pi].set_stop(Some(f));
+        }
+        for o in p.ops() {
             let mut o = o.clone();
             let mut part = None;
             let mut ok = true;
@@ -296,7 +303,7 @@ impl Combo {
                 }
             });
             match part {
-                Some(pi) if ok => out[pi].ops.push(o),
+                Some(pi) if ok => out[pi].ops_mut().ok_or_else(outside)?.push(o),
                 _ => {
                     return Err(tr(
                         "A solve or pickup links surfaces that would be in different elements, so the element cannot be split",

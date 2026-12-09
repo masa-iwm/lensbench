@@ -46,7 +46,6 @@ impl Pick {
         kind, set_kind, kind_mut, kind: ElemKind;
         locked, set_locked, locked_mut, locked: bool;
         lock_place, set_lock_place, lock_place_mut, lock_place: bool;
-        stop, set_stop, stop_mut, stop: Option<usize>;
     }
 
     ref_field! {
@@ -55,7 +54,6 @@ impl Pick {
         id, id_mut, id: String;
         group, group_mut, group: Vec<String>;
         edits, edits_mut, edits: Vec<SurfEdit>;
-        ops, ops_mut, ops: Vec<SurfaceOp>;
         edits_for, edits_for_mut, edits_for: String;
         ports, ports_mut, ports: Vec<Branch>;
         state_on, state_on_mut, state_on: BTreeMap<String, bool>;
@@ -67,6 +65,31 @@ impl Pick {
         mc_rank, mc_rank_mut, mc_rank: BTreeMap<String, u32>;
         typed_block, typed_block_mut, block: lensbench_project::Block;
         data, data_mut, data: Option<Box<super::KindData>>;
+    }
+
+    /// 面の絞り・ソルブ・ピックアップ（ブロックの `surface_ops`）。この要素の面（surface・dst）は要素の面の番号
+    /// （座標ブレークを除く、`BlockRef::Sys(Ref::Index(i))`）、ほかの要素の面（src・other）は {"block": id, "surface": i}。
+    /// 面の上書きを持てない種類（BS など）は空
+    pub fn ops(&self) -> &[SurfaceOp] {
+        self.block.faces().map_or(&[], |f| &f.surface_ops)
+    }
+
+    /// [`Pick::ops`] を変える口（面の上書きを持てない種類は None）
+    pub fn ops_mut(&mut self) -> Option<&mut Vec<SurfaceOp>> {
+        self.block.faces_mut().map(|f| &mut f.surface_ops)
+    }
+
+    /// 絞りにするこの要素の面（ブロックの `stop`。座標ブレークを除く番号、玉の前面は 0、.zmx の取り込みで .zmx の
+    /// 絞りを使うときはその面）
+    pub fn stop(&self) -> Option<usize> {
+        self.block.faces().and_then(|f| f.stop)
+    }
+
+    /// [`Pick::stop`] を書く（面の上書きを持てない種類は何もしない）
+    pub fn set_stop(&mut self, v: Option<usize>) {
+        if let Some(f) = self.block.faces_mut() {
+            f.stop = v;
+        }
     }
 
     /// 品名（カタログの鏡・平板など、ブロックに品名を持たない要素の）

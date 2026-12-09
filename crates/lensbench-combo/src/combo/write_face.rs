@@ -213,7 +213,7 @@ impl Pick {
             }
         }
         // 面の数え方の印（自作の玉は面の表にすると変わる）
-        self.edits_for = if self.edits.is_empty() && self.ops.is_empty() {
+        self.edits_for = if self.edits.is_empty() && self.ops().is_empty() {
             String::new()
         } else {
             self.surf_sig()
@@ -485,7 +485,7 @@ impl Pick {
         }
         self.state_edits.retain(|_, v| !v.is_empty());
         self.shift_face_picks(map);
-        self.stop = self.stop.and_then(map);
+        self.set_stop(self.stop().and_then(map));
         self.state_stop.retain(|_, i| match map(*i) {
             Some(j) => {
                 *i = j;
@@ -497,7 +497,9 @@ impl Pick {
             BlockRef::Sys(Ref::Index(i)) => map(*i).map(|j| *i = j).is_some(),
             _ => true,
         };
-        self.ops.retain_mut(|o| map_refs(o, &own));
+        if let Some(o) = self.ops_mut() {
+            o.retain_mut(|o| map_refs(o, &own));
+        }
         // 面の数え方の印も今の並びに（印が古いと、開いたときに上書きを外してしまう）
         if !self.edits_for.is_empty() {
             self.edits_for = self.surf_sig();
@@ -626,7 +628,9 @@ impl Combo {
     pub fn shift_block_refs(&mut self, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
         fn walk(ps: &mut [Pick], f: &dyn Fn(&mut BlockRef) -> bool) {
             for p in ps {
-                p.ops.retain_mut(|o| map_refs(o, f));
+                if let Some(o) = p.ops_mut() {
+                    o.retain_mut(|o| map_refs(o, f));
+                }
                 for b in p.ports.iter_mut() {
                     walk(&mut b.picks, f);
                 }
@@ -665,7 +669,9 @@ impl Combo {
     pub fn shift_block_cb_refs(&mut self, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
         fn walk(ps: &mut [Pick], f: &dyn Fn(&mut BlockRef) -> bool) {
             for p in ps {
-                p.ops.retain_mut(|o| map_refs(o, f));
+                if let Some(o) = p.ops_mut() {
+                    o.retain_mut(|o| map_refs(o, f));
+                }
                 for b in p.ports.iter_mut() {
                     walk(&mut b.picks, f);
                 }
