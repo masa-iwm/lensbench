@@ -343,8 +343,9 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 機構部品: ユーザーカタログの品に `kind`（tube・cage_plate・mount・rod・adapter）と `mech`
   （`bores`: 光の通る穴 `{"z0", "z1", "diameter"}` の並び、z は部品の基準面から光の進む向き。`length`・`outer_diameter`・
   `thread`・`rod_spacing`・`holds` `{"diameter", "seat_z", "max_diameter"}`（`max_diameter` は上下から挟むホルダー（バー型・ジョー型）のように径を選ばない部品の入る径の上限で、`diameter`〜`max_diameter` の素子が入る。保持径が太すぎる確認はしない）・`front_thread`・`back_thread`・`outline`）を書く（`blocks` は省略できる）。プロジェクトの `mechanics` に
-  `{"name", "catalog", "item", "at": {"block": id, "surface": i}, "offset": [dx, dy, dz], "tilt": [tx, ty]}`（`catalog`・`item` の
-  代わりに `mech` をその場で書いても、`at` にシステムの面の番号 `{"surface": n}` だけでもよい）で、ブロックの面の局所座標に置く。
+  `{"name", "catalog", "item", "on": {"block": id, "surface": i}, "offset": [dx, dy, dz], "tilt": [tx, ty, tz]}`（`catalog`・`item` の
+  代わりに `mech` をその場で書いてもよい。`on` を省くと系の最初の面。`tilt` はずらした後に x → y → z の順で、ブロックの置き方の
+  `tilt` と同じ）で、ブロックの面の局所座標に置く。展開したシステムの面の番号では置けない（BS の `at` は大域の座標で、意味が違う）。
   光学系の位置は変えない。面と面の間の直線が穴（円柱）の z の範囲で半径の外に出た光線を切る（物体面から面 1 までの区間は見ない。
   GRIN の媒質の中は端の点を結ぶ直線で見る）。
 - 機構部品で光線をけるか: システムの設定 `"mech_clip"`（既定 true）。true なら光線の追跡（スポット・収差図・MTF・相対照度・
@@ -380,10 +381,10 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 面の仕上げ（`scatter`・`reflectance`）: 面の行・面の上書き（`surface_edits` の `set`）・絞りのブロック・玉のブロックの `edge`
   （レンズの縁）・機構部品の項目に、散乱（Lambert・Gauss・ABg）と光を通さない面の反射率を書く。非順次の追跡（`nsc`・`pst`）だけが使う（[非順次の追跡](nsc.md)の「散乱と仕上げ」）
 - 機構部品を素子に合わせて置く: `mechanics` の項目に `"seat": true` と `"holds": [ブロック id]` で、部品の座（寸法の
-  `holds.seat_z`）を保持する最初の素子の前面に合わせて置く（`at` は要らない。`offset` はそこからのずれ）。GUI では機構部品の欄の
+  `holds.seat_z`）を保持する最初の素子の前面に合わせて置く（`on` は要らない。`offset` はそこからのずれ）。GUI では機構部品の欄の
   「座に合わせる」。素子が入る機構部品は `lensbench catalog-search <カタログ> --fits <径>`（保持径が径以上で 0.25 mm より
   太くないもの）で探せ、GUI のカタログの詳細にも「入る機構部品」を出す
-- 機構部品をつなぐ: `mechanics` の項目に `"after": "前の部品の名前"` で、前に書いた部品の z の大きい端につなぐ（`at`・`seat` は
+- 機構部品をつなぐ: `mechanics` の項目に `"after": "前の部品の名前"` で、前に書いた部品の z の大きい端につなぐ（`on`・`seat` は
   使わない。同じ面・傾きに置き、`offset` は前の部品の座標でのずれ、`tilt` は使えない。同じ名前が複数あれば最後のもの）。
   寸法の `front_thread`（z 0 の端）・`back_thread`（z の大きい端）に `{"thread": "SM1", "male": true, "length": 3.0}` を書くと、
   つなぐ両端のねじが同じ名前でオスとメスか確かめ（違えば注記して突き当てる）、オスのねじの長さだけ重ねる（ねじ込む）。

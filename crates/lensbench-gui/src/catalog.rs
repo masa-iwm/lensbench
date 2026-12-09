@@ -694,7 +694,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
             "blocks": [{"type": "stop"}, {"type": "air", "t": len + 10.0}],
         });
         if let Some(src) = &r.source {
-            v["mechanics"] = json!([{ "catalog": src, "item": r.part, "at": {"surface": 1}, "offset": [0, 0, 5] }]);
+            v["mechanics"] = json!([{ "catalog": src, "item": r.part,  "offset": [0, 0, 5] }]);
         }
         return v;
     }
@@ -2221,13 +2221,13 @@ mod tests {
         let p = d.combo.project();
         let j = &p["mechanics"][0];
         assert_eq!(j["catalog"], "/c/items/tl_mech.json");
-        assert_eq!(j["at"], json!({ "block": "B", "surface": 0 }));
+        assert_eq!(j["on"], json!({ "block": "B", "surface": 0 }));
         assert_eq!(j["holds"], json!(["A"]));
-        // 置く要素が空なら系の面 1、保持なしなら holds は出さない
+        // 置く要素が空なら on を書かない（系の最初の面）、保持なしなら holds は出さない
         d.combo.mechanics[0].at.clear();
         d.combo.mechanics[0].holds.clear();
         let j = &d.combo.project()["mechanics"][0];
-        assert_eq!(j["at"], json!({ "surface": 1 }));
+        assert!(j.get("on").is_none());
         assert!(j.get("holds").is_none());
         // 消した要素の id は古い id
         assert!(

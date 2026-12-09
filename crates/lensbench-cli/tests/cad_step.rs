@@ -51,7 +51,7 @@ fn plate_step(dir: &std::path::Path) -> Vec<u8> {
             "wavelengths": [{ "um": 0.5876 }],
             "aperture": { "type": "epd", "value": 10 },
             "blocks": [{ "type": "stop" }, { "type": "air", "t": 20 }],
-            "mechanics": [{ "name": "plate", "at": { "surface": 1 },
+            "mechanics": [{ "name": "plate",
                 "mech": { "bores": [{ "z0": 0, "z1": 8.89, "diameter": 26.416 }],
                           "length": 8.89, "outer_diameter": 40.64, "outline": "square" } }],
         })
@@ -181,7 +181,7 @@ fn detail_is_drawn(dir: &std::path::Path, cat: &std::path::Path, cache: &std::pa
             "aperture": { "type": "epd", "value": 10 },
             "blocks": [{ "type": "stop" }, { "type": "air", "t": 20 }],
             "mechanics": [{ "name": "a", "catalog": cat.to_str().unwrap(), "item": "CP-A",
-                            "at": { "surface": 1 }, "offset": [0, 0, 5] }],
+                             "offset": [0, 0, 5] }],
         })
         .to_string(),
     )

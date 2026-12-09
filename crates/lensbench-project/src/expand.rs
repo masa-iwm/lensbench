@@ -969,10 +969,10 @@ pub(crate) fn place_mechanics(
         };
         // 前の部品の後ろの端につなぐ
         if let Some(prev_name) = &m.after {
-            if m.seat || !m.at.is_unset() {
-                return Err(format!("{tag}: after can't be used with at or seat").into());
+            if m.seat || m.on.is_some() {
+                return Err(format!("{tag}: after can't be used with on or seat").into());
             }
-            if m.tilt != [0.0, 0.0] {
+            if m.tilt != [0.0; 3] {
                 return Err(format!(
                     "{tag}: tilt can't be used with after (it takes the previous part's tilt)"
                 )
@@ -1013,9 +1013,10 @@ pub(crate) fn place_mechanics(
             };
             let mut part0 = spec.part(&name, prev.surface, [0.0; 3], prev.tilt);
             let z = prev.z_range()[1] - overlap - part0.z_range()[0];
-            let r = lensbench_core::math::mm(
-                &lensbench_core::math::rot(0, prev.tilt[0]),
-                &lensbench_core::math::rot(1, prev.tilt[1]),
+            use lensbench_core::math::{mm, rot};
+            let r = mm(
+                &mm(&rot(0, prev.tilt[0]), &rot(1, prev.tilt[1])),
+                &rot(2, prev.tilt[2]),
             );
             let d = lensbench_core::math::mv(&r, [m.offset[0], m.offset[1], m.offset[2] + z]);
             part0.offset = [
@@ -1065,33 +1066,21 @@ pub(crate) fn place_mechanics(
         } else {
             None
         };
-        let surface = match (seat_at, &m.at.block) {
+        let surface = match (seat_at, &m.on) {
             (Some(j), _) => j,
-            (None, block) => match block {
-                Some(b) => {
-                    match block_face(s, b, m.at.surface, map).map_err(|e| format!("{tag}: {e}"))? {
-                        Some(j) => j,
-                        None => {
-                            warn.push(format!("{tag}: no block {b}, not placed"));
-                            continue;
-                        }
+            (None, Some(on)) => {
+                match block_face(s, &on.block, on.surface, map)
+                    .map_err(|e| format!("{tag}: {e}"))?
+                {
+                    Some(j) => j,
+                    None => {
+                        warn.push(format!("{tag}: no block {}, not placed", on.block));
+                        continue;
                     }
                 }
-                None => {
-                    if m.at.is_unset() {
-                        return Err(format!("{tag}: a place (at) or seat is needed").into());
-                    }
-                    if m.at.surface == 0 || m.at.surface > s.image() {
-                        return Err(format!(
-                            "{tag}: surface {} (1 to {})",
-                            m.at.surface,
-                            s.image()
-                        )
-                        .into());
-                    }
-                    m.at.surface
-                }
-            },
+            }
+            // 省略は系の最初の面
+            (None, None) => 1.min(s.image()),
         };
         if !offset.iter().chain(&m.tilt).all(|v| v.is_finite()) {
             return Err(format!("{tag}: offset or tilt is not a number").into());
@@ -1136,7 +1125,7 @@ pub(crate) fn place_frames(
             continue;
         };
         let seat = f.holds.map_or(0.0, |h| h.seat_z);
-        let mut part = f.part(&tag, first, [0.0, 0.0, -seat], [0.0, 0.0]);
+        let mut part = f.part(&tag, first, [0.0, 0.0, -seat], [0.0; 3]);
         part.holds = faces;
         out.push(part);
     }

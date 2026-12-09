@@ -1111,15 +1111,13 @@ block {id} is not made a lens or group parameter: {e}	ブロック {id} をレ�
 {tag}: no item {item} in {}	{tag}: {} に製品 {item} はありません
 {tag}: item {item} is not a mechanical part (no mech)	{tag}: 製品 {item} は機構部品ではありません（mech がありません）
 {tag}: write a part with mech, or with catalog and item, not both	{tag}: 部品は mech か、catalog と item のどちらか一方で書いてください
-{tag}: after can't be used with at or seat	{tag}: after は at・seat と一緒に使えません
+{tag}: after can't be used with on or seat	{tag}: after は on・seat と一緒に使えません
 {tag}: tilt can't be used with after (it takes the previous part's tilt)	{tag}: after では tilt は使えません（前の部品のチルトになります）
 {tag}: the after part {prev_name} is not before it	{tag}: after の部品 {prev_name} が前にありません
 {tag}: offset is not a number	{tag}: offset が数ではありません
 {tag}: seat needs holds (the seat position) in the part size	{tag}: seat には部品の寸法の holds（座の位置）が必要です
 {tag}: seat needs holds (the held element)	{tag}: seat には holds（保持する光学素子）が必要です
 {tag}: no block {b}, not placed	{tag}: ブロック {b} が無いので置きません
-{tag}: a place (at) or seat is needed	{tag}: 置く所（at）か seat が必要です
-{tag}: surface {} (1 to {})	{tag}: 面 {}（1〜{}）
 {tag}: offset or tilt is not a number	{tag}: offset・tilt が数ではありません
 {tag}: {e} (not placed)	{tag}: {e}（置きません）
 block {block} surface {i} ({} surfaces)	ブロック {block} の面 {i}（面は {} 枚）

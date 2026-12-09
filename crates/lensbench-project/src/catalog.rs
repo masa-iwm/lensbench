@@ -487,7 +487,7 @@ impl MechSpec {
         name: &str,
         surface: usize,
         offset: [f64; 3],
-        tilt: [f64; 2],
+        tilt: [f64; 3],
     ) -> lensbench_core::mech::MechPart {
         lensbench_core::mech::MechPart {
             name: name.to_string(),
@@ -540,16 +540,16 @@ pub struct MechPlacement {
     pub item: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mech: Option<MechSpec>,
-    /// 置く基準: ブロック id の面（座標ブレークを除いた 0 始まりの番号、省略で 0）か、系の面の番号（`surface` だけ）。
-    /// `seat` なら省略できる（使わない）
-    #[serde(default, skip_serializing_if = "MechAt::is_unset")]
-    pub at: MechAt,
+    /// 置く基準の面: ブロック id の面（座標ブレークを除いた 0 始まりの番号、省略で 0）。省略で系の最初の面
+    /// （物体面の次）。`seat`・`after` では使わない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<MechOn>,
     /// 基準の面の局所座標でのずれ [dx, dy, dz] [mm]
     #[serde(default)]
     pub offset: [f64; 3],
-    /// 傾き [tx, ty] [deg]（ずらした後、x → y の順）
+    /// 傾き [tx, ty, tz] [deg]（ずらした後、x → y → z の順。ブロックの置き方の `tilt` と同じ）
     #[serde(default)]
-    pub tilt: [f64; 2],
+    pub tilt: [f64; 3],
     /// 保持する素子のブロック id。はみ出し・保持径を確かめる
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holds: Vec<String>,
@@ -567,20 +567,13 @@ pub struct MechPlacement {
     pub reversed: bool,
 }
 
-/// 機構を置く基準の面（[`MechPlacement::at`]）
+/// 機構を置く基準の面（[`MechPlacement::on`]）: ブロック id の面
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct MechAt {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub block: Option<String>,
-    #[serde(default)]
+pub struct MechOn {
+    pub block: String,
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub surface: usize,
-}
-
-impl MechAt {
-    pub(crate) fn is_unset(&self) -> bool {
-        self.block.is_none() && self.surface == 0
-    }
 }
 
 impl UserCatalog {

@@ -14,12 +14,12 @@ pub struct MechPick {
     /// ユーザーカタログのファイル（絶対パス）と品の名前
     pub catalog: String,
     pub item: String,
-    /// 置く要素のブロック id（空なら系の面 1）と、その要素の面（0 始まり）
+    /// 置く要素のブロック id（空なら系の最初の面）と、その要素の面（0 始まり）
     pub at: String,
     pub face: usize,
-    /// 置いた面の局所座標でのずれ [mm] と傾き [deg]
+    /// 置いた面の局所座標でのずれ [mm] と傾き [deg]（x → y → z）
     pub offset: [f64; 3],
-    pub tilt: [f64; 2],
+    pub tilt: [f64; 3],
     /// 保持する要素のブロック id
     pub holds: Vec<String>,
     /// 部品の座を保持する要素の前面に合わせて置く（置く要素・面の代わり）
@@ -33,11 +33,7 @@ pub struct MechPick {
 impl MechPick {
     /// プロジェクトの mechanics の項目
     pub fn json(&self) -> Value {
-        let at = if self.at.is_empty() {
-            json!({ "surface": 1 })
-        } else {
-            json!({ "block": self.at, "surface": self.face })
-        };
+        let on = (!self.at.is_empty()).then(|| json!({ "block": self.at, "surface": self.face }));
         if !self.after.is_empty() {
             let mut v = json!({ "name": self.name, "catalog": self.catalog, "item": self.item,
                 "after": self.after, "offset": self.offset });
@@ -49,8 +45,11 @@ impl MechPick {
             }
             return v;
         }
-        let mut v = json!({ "name": self.name, "catalog": self.catalog, "item": self.item, "at": at,
+        let mut v = json!({ "name": self.name, "catalog": self.catalog, "item": self.item,
             "offset": self.offset, "tilt": self.tilt });
+        if let Some(on) = on {
+            v["on"] = on;
+        }
         if !self.holds.is_empty() {
             v["holds"] = json!(self.holds);
             if self.seat {
@@ -83,7 +82,7 @@ impl MechPick {
         } else if self.seat && !self.holds.is_empty() {
             trf("Seated on {}, z {} mm", &[&self.holds[0], &z])
         } else if self.at.is_empty() {
-            trf("At surface 1, z {} mm", &[&z])
+            trf("At the first surface, z {} mm", &[&z])
         } else {
             trf("At {} surface {}, z {} mm", &[&self.at, &self.face, &z])
         };

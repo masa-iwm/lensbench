@@ -2550,9 +2550,10 @@
         "tilt": {
           "default": [
             0.0,
+            0.0,
             0.0
           ],
-          "description": "傾き [tx, ty] [deg]（ずらした後、x → y の順）",
+          "description": "傾き [tx, ty, tz] [deg]（ずらした後、x → y → z の順）",
           "items": {
             "anyOf": [
               {
@@ -2564,8 +2565,8 @@
               }
             ]
           },
-          "maxItems": 2,
-          "minItems": 2,
+          "maxItems": 3,
+          "minItems": 3,
           "type": "array"
         }
       },

@@ -2503,15 +2503,12 @@
       ],
       "type": "object"
     },
-    "MechAt": {
+    "MechOn": {
       "additionalProperties": false,
-      "description": "機構を置く基準の面（[`MechPlacement::at`]）",
+      "description": "機構を置く基準の面（[`MechPlacement::on`]）: ブロック id の面",
       "properties": {
         "block": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "surface": {
           "default": 0,
@@ -2520,6 +2517,9 @@
           "type": "integer"
         }
       },
+      "required": [
+        "block"
+      ],
       "type": "object"
     },
     "MechOutline": {
@@ -2547,10 +2547,6 @@
             "string",
             "null"
           ]
-        },
-        "at": {
-          "$ref": "#/$defs/MechAt",
-          "description": "置く基準: ブロック id の面（座標ブレークを除いた 0 始まりの番号、省略で 0）か、系の面の番号（`surface` だけ）。\n`seat` なら省略できる（使わない）"
         },
         "catalog": {
           "description": "ユーザーカタログのファイル（プロジェクトのフォルダから）",
@@ -2601,6 +2597,17 @@
           "minItems": 3,
           "type": "array"
         },
+        "on": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MechOn"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "置く基準の面: ブロック id の面（座標ブレークを除いた 0 始まりの番号、省略で 0）。省略で系の最初の面\n（物体面の次）。`seat`・`after` では使わない"
+        },
         "reflectance": {
           "description": "壁の反射率（0〜1、省略で 0 = 黒。非順次の追跡だけ）",
           "format": "double",
@@ -2631,15 +2638,16 @@
         "tilt": {
           "default": [
             0.0,
+            0.0,
             0.0
           ],
-          "description": "傾き [tx, ty] [deg]（ずらした後、x → y の順）",
+          "description": "傾き [tx, ty, tz] [deg]（ずらした後、x → y → z の順。ブロックの置き方の `tilt` と同じ）",
           "items": {
             "format": "double",
             "type": "number"
           },
-          "maxItems": 2,
-          "minItems": 2,
+          "maxItems": 3,
+          "minItems": 3,
           "type": "array"
         }
       },

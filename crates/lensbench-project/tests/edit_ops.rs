@@ -300,12 +300,12 @@ fn mech_ops() {
     assert_eq!(s.mechanics[0].bores[0].radius, 15.0);
     edit_ops::apply_json(
         &mut s,
-        &json!([{"op": "set_mech", "mech": "tube", "part": {"tilt": [1, 0], "surface": 3}}]),
+        &json!([{"op": "set_mech", "mech": "tube", "part": {"tilt": [1, 0, 0], "surface": 3}}]),
     )
     .unwrap();
     assert_eq!(
         (s.mechanics[0].surface, s.mechanics[0].tilt),
-        (3, [1.0, 0.0])
+        (3, [1.0, 0.0, 0.0])
     );
     // 前に面を足すと番号がずれる、保持する面を消すと外れる
     edit_ops::apply_json(&mut s, &json!([{"op": "insert_surface", "at": 1}])).unwrap();

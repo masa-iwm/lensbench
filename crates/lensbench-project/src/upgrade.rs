@@ -32,10 +32,50 @@ pub fn upgrade_at(v: &mut Value, base: Option<&Path>) -> Result<(bool, Vec<Strin
     let done = upgrade_inner(v)?;
     let st = stops_v1(v, base, &mut notes)?;
     let im = imports_v1(v);
-    let sv = sysvals_v1(v)?;
+    let sv = sysvals_v1(v)? | mech_v1(v)?;
     let md = media_v1(v);
     let fi = crate::finish_json::finishes_v1(v, &mut notes)?;
     Ok((ports | done | st | im | sv | md | fi, notes))
+}
+
+/// 機構部品の置く面 `at` を `on` に（ブロックの面だけ。系の面 1 は省略、ほかの系の面の番号は誤り）、2 つの
+/// `tilt` を 3 つに。書き直したら true
+fn mech_v1(v: &mut Value) -> Result<bool, String> {
+    let mut changed = false;
+    let Some(Value::Array(ms)) = v.get_mut("mechanics") else {
+        return Ok(false);
+    };
+    for (k, m) in ms.iter_mut().enumerate() {
+        let Some(o) = m.as_object_mut() else { continue };
+        if let Some(at) = o.remove("at") {
+            changed = true;
+            let surface = at.get("surface").and_then(Value::as_u64).unwrap_or(0);
+            match at.get("block") {
+                Some(b) => {
+                    let mut on = Map::new();
+                    on.insert("block".into(), b.clone());
+                    if surface > 0 {
+                        on.insert("surface".into(), json!(surface));
+                    }
+                    o.insert("on".into(), Value::Object(on));
+                }
+                None if surface <= 1 => {}
+                None => {
+                    return Err(format!(
+                        "mechanics {}: at surface {surface} of the system: write on {{\"block\": id, \"surface\": i}}",
+                        k + 1
+                    ))
+                }
+            }
+        }
+        if let Some(Value::Array(t)) = o.get_mut("tilt") {
+            if t.len() == 2 {
+                t.push(json!(0.0));
+                changed = true;
+            }
+        }
+    }
+    Ok(changed)
 }
 
 /// 媒質を数の文字列で書いたもの（`"medium": "1.5"`・`"1.5,60"`）を数・`{n, v}` に。書き直したら true
@@ -343,22 +383,33 @@ fn upgrade_inner(v: &mut Value) -> Result<bool, String> {
         .to_string();
     let ver = v.get("format_version").and_then(Value::as_u64);
     if format == crate::sysfile::FORMAT {
-        if ver != Some(2) {
-            return Ok(false);
+        let mut changed = false;
+        if ver == Some(2) {
+            let rows = v
+                .pointer_mut("/system/surfaces")
+                .and_then(Value::as_array_mut)
+                .ok_or("system file: no system.surfaces")?;
+            for r in rows.iter_mut() {
+                *r = old_row(r)?;
+            }
+            v["format_version"] = json!(crate::sysfile::FORMAT_VERSION);
+            changed = true;
         }
-        let rows = v
-            .pointer_mut("/system/surfaces")
-            .and_then(Value::as_array_mut)
-            .ok_or("system file: no system.surfaces")?;
-        for r in rows.iter_mut() {
-            *r = old_row(r)?;
+        // 機構部品の 2 つの傾きを 3 つに（今の版の番号で前の綴りを書いたファイルも）
+        let ms = v
+            .pointer_mut("/system/mechanics")
+            .and_then(Value::as_array_mut);
+        for t in ms.into_iter().flatten().filter_map(|m| m.get_mut("tilt")) {
+            if let Some(t) = t.as_array_mut().filter(|t| t.len() == 2) {
+                t.push(json!(0.0));
+                changed = true;
+            }
         }
-        v["format_version"] = json!(crate::sysfile::FORMAT_VERSION);
         // hash は system の書き方から作るので、書き換えた中身で作り直す（残すと読むたびに合わない注意が出る）
-        if v.get("hash").is_some() {
+        if changed && v.get("hash").is_some() {
             v["hash"] = json!(crate::sysfile::hash_value(&v["system"]));
         }
-        return Ok(true);
+        return Ok(changed);
     }
     if !format.is_empty() && format != crate::model::PROJECT_FORMAT {
         return Err(format!("format {format} is not a project or system file"));

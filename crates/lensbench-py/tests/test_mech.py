@@ -81,7 +81,7 @@ def test_fit():
     # 内径 20 の筒にレンズ（半径 12.7）: 前後の面の縁が壁に当たる
     p = json.loads(P19.read_text())
     p["mechanics"] = [{"name": "narrow", "mech": {"bores": [{"z0": 0, "z1": 40, "diameter": 20}], "outer_diameter": 30},
-                       "at": {"block": "stop"}}]
+                       "on": {"block": "stop"}}]
     s = lb.System.from_project(p, base=str(P19.parent), glass_dirs=GLASS)
     fit = s.mech_check(grid=5)["fit"]
     # 行（数・文字列だけの dict の並び）は鍵ごとの列になる

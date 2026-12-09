@@ -342,6 +342,9 @@ fn finishes_move_to_the_surfaces_edges_and_parts() {
     });
     assert!(upgrade(&mut v).unwrap());
     assert!(v.get("finishes").is_none());
+    // 機構部品の at は on に
+    assert_eq!(v["mechanics"][0]["on"], json!({"block": "S"}));
+    assert!(v["mechanics"][0].get("at").is_none());
     assert_eq!(v["blocks"][0]["reflectance"], json!(0.5));
     // 裏返した玉の面 0（光が先に当たる面）は書いた順の最後の面
     assert_eq!(v["blocks"][2]["source"]["surfaces"][1]["scatter"], lam);
@@ -391,4 +394,23 @@ fn system_file_catalogs_and_coat_tables_take_the_project_names() {
     let out = sysfile::to_string(&sys, &[]).unwrap();
     let w: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(w["system"]["coatings"]["T1"]["phase"][1][0], 10.0);
+}
+
+/// 機構部品を持つシステムファイル: 版 2 も、今の版の番号で前の綴り（傾き 2 つ）を書いたものも、傾きを 3 つにして読める
+#[test]
+fn system_mechanics_get_three_tilts() {
+    let part = json!([{"name": "tube", "surface": 1, "offset": [0.0, 0.0, -1.0], "tilt": [1.0, 2.0],
+        "bores": [{"z0": 0.0, "z1": 6.0, "radius": 7.0}]}]);
+    let mut v = v2_system();
+    v["system"]["mechanics"] = part.clone();
+    assert!(upgrade(&mut v).unwrap());
+    assert_eq!(v["system"]["mechanics"][0]["tilt"], json!([1.0, 2.0, 0.0]));
+    let (sys, _, warn) = sysfile::from_str(&v.to_string()).unwrap();
+    assert!(warn.is_empty(), "{warn:?}");
+    assert_eq!(sys.mechanics[0].tilt, [1.0, 2.0, 0.0]);
+    // 版 3 の番号で傾き 2 つ
+    v["system"]["mechanics"] = part;
+    assert!(upgrade(&mut v).unwrap());
+    assert!(sysfile::from_str(&v.to_string()).is_ok());
+    assert!(!upgrade(&mut v).unwrap());
 }

@@ -62,7 +62,7 @@ fn thin_bore_matches_a_circular_aperture() {
     for r in [3.5, 4.6] {
         let m = system(
             &format!(
-                r#"{{"name": "ring", "mech": {{"bores": [{{"z0": 10, "z1": 10, "diameter": {}}}]}}, "at": {{"block": "stop"}}}}"#,
+                r#"{{"name": "ring", "mech": {{"bores": [{{"z0": 10, "z1": 10, "diameter": {}}}]}}, "on": {{"block": "stop"}}}}"#,
                 2.0 * r
             ),
             None,
@@ -90,14 +90,14 @@ fn tube_clips_the_oblique_field_at_its_exit() {
     let (px, py) = pupil(31);
     // 絞りから 5〜35 mm、内径 11（光束の半径 5、5° の視野は 35 mm で 3.06 mm ずれる）
     let m = system(
-        r#"{"name": "tube", "mech": {"bores": [{"z0": 5, "z1": 35, "diameter": 11}], "length": 30, "outer_diameter": 14}, "at": {"block": "stop"}}"#,
+        r#"{"name": "tube", "mech": {"bores": [{"z0": 5, "z1": 35, "diameter": 11}], "length": 30, "outer_diameter": 14}, "on": {"block": "stop"}}"#,
         None,
     );
     let v = vignetting(&m, &m.mechanics, &[0, 1], &[0], &px, &py).unwrap();
     assert_eq!(v[0].clipped[0], 0);
     // 出口（35 mm）の位置の円の開口と同じ
     let thin = system(
-        r#"{"mech": {"bores": [{"z0": 35, "z1": 35, "diameter": 11}]}, "at": {"block": "stop"}}"#,
+        r#"{"mech": {"bores": [{"z0": 35, "z1": 35, "diameter": 11}]}, "on": {"block": "stop"}}"#,
         None,
     );
     let w = vignetting(&thin, &thin.mechanics, &[1], &[0], &px, &py).unwrap();
@@ -110,8 +110,8 @@ fn tube_clips_the_oblique_field_at_its_exit() {
 fn first_clip_goes_to_the_earlier_part() {
     let (px, py) = pupil(21);
     let m = system(
-        r#"{"name": "front", "mech": {"bores": [{"z0": 0, "z1": 2, "diameter": 8}]}, "at": {"block": "stop"}, "offset": [0, 0, 5]},
-           {"name": "back", "mech": {"bores": [{"z0": 0, "z1": 2, "diameter": 7}]}, "at": {"block": "L1", "surface": 1}, "offset": [0, 0, 2]}"#,
+        r#"{"name": "front", "mech": {"bores": [{"z0": 0, "z1": 2, "diameter": 8}]}, "on": {"block": "stop"}, "offset": [0, 0, 5]},
+           {"name": "back", "mech": {"bores": [{"z0": 0, "z1": 2, "diameter": 7}]}, "on": {"block": "L1", "surface": 1}, "offset": [0, 0, 2]}"#,
         None,
     );
     let v = vignetting(&m, &m.mechanics, &[0], &[0], &px, &py).unwrap();
@@ -130,20 +130,20 @@ fn first_clip_goes_to_the_earlier_part() {
 #[test]
 fn catalog_parts_and_errors() {
     let m = system(
-        r#"{"catalog": "parts.json", "item": "TUBE-25-30", "at": {"block": "stop"}}"#,
+        r#"{"catalog": "parts.json", "item": "TUBE-25-30", "on": {"block": "stop"}}"#,
         None,
     );
     assert_eq!(m.mechanics[0].name, "TUBE-25-30");
     assert!(!m.mechanics[0].bores.is_empty());
     for bad in [
         // 機構でない品
-        r#"{"catalog": "parts.json", "item": "WIN-254-3", "at": {"block": "stop"}}"#,
+        r#"{"catalog": "parts.json", "item": "WIN-254-3", "on": {"block": "stop"}}"#,
         // 部品が無い
-        r#"{"at": {"block": "stop"}}"#,
+        r#"{"on": {"block": "stop"}}"#,
         // 内径が 0
-        r#"{"mech": {"bores": [{"z0": 0, "z1": 1, "diameter": 0}]}, "at": {"surface": 1}}"#,
+        r#"{"mech": {"bores": [{"z0": 0, "z1": 1, "diameter": 0}]}}"#,
         // 面の番号が範囲外
-        r#"{"mech": {"bores": [{"z0": 0, "z1": 1, "diameter": 5}]}, "at": {"surface": 99}}"#,
+        r#"{"mech": {"bores": [{"z0": 0, "z1": 1, "diameter": 5}]}, "on": {"block": "stop", "surface": 9}}"#,
     ] {
         let p = Project::from_json(&format!(
             r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
@@ -186,7 +186,7 @@ fn kinds(s: &lensbench_core::System) -> Vec<(&'static str, usize, Option<usize>,
 #[test]
 fn profile_rings() {
     let s = fit_system(
-        r#"{"mech": {"bores": [{"z0": 0, "z1": 3, "diameter": 20}, {"z0": 3, "z1": 10, "diameter": 24}], "length": 12, "outer_diameter": 30, "holds": {"diameter": 22}}, "at": {"block": "stop"}}"#,
+        r#"{"mech": {"bores": [{"z0": 0, "z1": 3, "diameter": 20}, {"z0": 3, "z1": 10, "diameter": 24}], "length": 12, "outer_diameter": 30, "holds": {"diameter": 22}}, "on": {"block": "stop"}}"#,
     );
     let p = &s.mechanics[0];
     assert_eq!(
@@ -199,7 +199,7 @@ fn profile_rings() {
     );
     // 外径なしは一番太い穴 + 1.5
     let t = fit_system(
-        r#"{"mech": {"bores": [{"z0": 0, "z1": 3, "diameter": 20}]}, "at": {"block": "stop"}}"#,
+        r#"{"mech": {"bores": [{"z0": 0, "z1": 3, "diameter": 20}]}, "on": {"block": "stop"}}"#,
     );
     assert_eq!(t.mechanics[0].outer(), 11.5);
 }
@@ -208,13 +208,13 @@ fn profile_rings() {
 fn fit_collision_protrude_loose() {
     // チューブ（保持径 25.4）に収まる: 何もない
     let ok = fit_system(
-        r#"{"catalog": "parts.json", "item": "TUBE-25-30", "at": {"block": "stop"}, "offset": [0, 0, 5], "holds": ["L1"]}"#,
+        r#"{"catalog": "parts.json", "item": "TUBE-25-30", "on": {"block": "stop"}, "offset": [0, 0, 5], "holds": ["L1"]}"#,
     );
     assert_eq!(ok.mechanics[0].holds, vec![2, 3]);
     assert!(kinds(&ok).is_empty(), "{:?}", kinds(&ok));
     // 内径 20 の筒: レンズの縁（半径 12.7）が壁に 2.7 mm 当たる（前後の面）
     let hit = fit_system(
-        r#"{"mech": {"bores": [{"z0": 0, "z1": 40, "diameter": 20}], "outer_diameter": 30}, "at": {"block": "stop"}}"#,
+        r#"{"mech": {"bores": [{"z0": 0, "z1": 40, "diameter": 20}], "outer_diameter": 30}, "on": {"block": "stop"}}"#,
     );
     let k = kinds(&hit);
     assert_eq!(k.len(), 2);
@@ -224,7 +224,7 @@ fn fit_collision_protrude_loose() {
     }
     // 長さ 22 の筒が L1 を保持: L1 は 20〜25 なので後ろが 3 mm 余りはみ出す（縁の矢高の分だけ短い）
     let out = fit_system(
-        r#"{"mech": {"bores": [{"z0": 0, "z1": 22, "diameter": 23}], "outer_diameter": 30, "holds": {"diameter": 25.4}}, "at": {"block": "stop"}, "holds": ["L1"]}"#,
+        r#"{"mech": {"bores": [{"z0": 0, "z1": 22, "diameter": 23}], "outer_diameter": 30, "holds": {"diameter": 25.4}}, "on": {"block": "stop"}, "holds": ["L1"]}"#,
     );
     let k = kinds(&out);
     assert_eq!(k.iter().filter(|x| x.0 == "protrude").count(), 1, "{k:?}");
@@ -232,7 +232,7 @@ fn fit_collision_protrude_loose() {
     assert!((v - 3.0).abs() < 1e-9, "{v}");
     // 保持径 30 に 25.4 のレンズ: 細い（注意）
     let loose = fit_system(
-        r#"{"mech": {"bores": [{"z0": 0, "z1": 40, "diameter": 28}], "outer_diameter": 34, "holds": {"diameter": 30}}, "at": {"block": "stop"}, "holds": ["L1"]}"#,
+        r#"{"mech": {"bores": [{"z0": 0, "z1": 40, "diameter": 28}], "outer_diameter": 34, "holds": {"diameter": 30}}, "on": {"block": "stop"}, "holds": ["L1"]}"#,
     );
     let f = lensbench_core::mech::fit_check(&loose, &loose.mechanics).unwrap();
     assert_eq!(f.len(), 2);
@@ -245,7 +245,7 @@ fn fit_collision_protrude_loose() {
 fn fit_overlap_and_cage() {
     let tube = |z: f64, d: f64, o: f64| {
         format!(
-            r#"{{"mech": {{"bores": [{{"z0": 0, "z1": 10, "diameter": {d}}}], "outer_diameter": {o}}}, "at": {{"block": "L1", "surface": 1}}, "offset": [0, 0, {z}]}}"#
+            r#"{{"mech": {{"bores": [{{"z0": 0, "z1": 10, "diameter": {d}}}], "outer_diameter": {o}}}, "on": {{"block": "L1", "surface": 1}}, "offset": [0, 0, {z}]}}"#
         )
     };
     // 同じ位置に 2 本は重なる。端を突き合わせるのは重ならない。太い筒の穴の中の細い筒は重ならない
@@ -259,13 +259,13 @@ fn fit_overlap_and_cage() {
     let s = fit_system(&format!(
         "{},{}",
         tube(5.0, 20.0, 30.0),
-        r#"{"mech": {"bores": [{"z0": 0, "z1": 10, "diameter": 20}], "outer_diameter": 30}, "at": {"block": "L1", "surface": 1}, "offset": [31, 0, 5]}"#
+        r#"{"mech": {"bores": [{"z0": 0, "z1": 10, "diameter": 20}], "outer_diameter": 30}, "on": {"block": "L1", "surface": 1}, "offset": [31, 0, 5]}"#
     ));
     assert!(kinds(&s).is_empty());
     // ケージ板 2 枚（間隔 30）: 板の前の端から後ろの端まで 8 + 30 + 8 = 46 mm のロッド
     let cage = |z: f64, sp: f64| {
         format!(
-            r#"{{"mech": {{"bores": [{{"z0": 0, "z1": 8, "diameter": 22}}], "outer_diameter": 41, "rod_spacing": {sp}}}, "at": {{"block": "L1", "surface": 1}}, "offset": [0, 0, {z}]}}"#
+            r#"{{"mech": {{"bores": [{{"z0": 0, "z1": 8, "diameter": 22}}], "outer_diameter": 41, "rod_spacing": {sp}}}, "on": {{"block": "L1", "surface": 1}}, "offset": [0, 0, {z}]}}"#
         )
     };
     let s = fit_system(&[cage(5.0, 30.0), cage(43.0, 30.0)].join(","));
@@ -379,10 +379,9 @@ fn seat_places_the_part_on_the_held_element() {
     assert_eq!(m.surface, m.holds[0], "L1 の前面");
     assert_eq!(m.offset, [0.0, 0.0, -1.5]);
     assert!(kinds(&s).is_empty(), "{:?}", kinds(&s));
-    // 座の位置の無い部品・保持する素子の無い部品・置く所（at も seat も）の無い部品は誤り
+    // 座の位置の無い部品・保持する素子の無い部品は誤り（置く所の無い部品は系の最初の面に置く）
     for bad in [
         r#"{"mech": {"bores": [{"z0": 0, "z1": 2, "diameter": 22}]}, "holds": ["L1"], "seat": true}"#,
-        r#"{"mech": {"bores": [{"z0": 0, "z1": 2, "diameter": 22}]}, "holds": ["L1"]}"#,
         r#"{"mech": {"bores": [{"z0": 0, "z1": 2, "diameter": 22}], "holds": {"diameter": 25.6, "seat_z": 2}}, "seat": true}"#,
     ] {
         let p = Project::from_json(&format!(
@@ -417,7 +416,7 @@ fn after_chains_parts_with_threads() {
     };
     let first = tube(
         "t1",
-        r#", "at": {"block": "L1"}, "offset": [0, 0, -2]"#,
+        r#", "on": {"block": "L1"}, "offset": [0, 0, -2]"#,
         true,
     );
     let second = tube("t2", r#", "after": "t1""#, true);
@@ -447,7 +446,7 @@ fn after_chains_parts_with_threads() {
     // 前に無い部品・at との併用は誤り
     for bad in [
         tube("x", r#", "after": "nope""#, true),
-        tube("x", r#", "after": "t1", "at": {"block": "L1"}"#, true),
+        tube("x", r#", "after": "t1", "on": {"block": "L1"}"#, true),
     ] {
         let p = Project::from_json(&format!(
             r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
@@ -476,7 +475,7 @@ fn reversed_tube_connects_to_cage_plate() {
           {"type": "lens", "id": "L1", "source": {"surfaces": [{ "radius": 60, "t": 5, "medium": "N-BK7", "semi": 12.7 }, {"radius": -60, "semi": 12.7}]}},
           {"type": "air", "t": 50}],
         "mechanics": [
-          {"name": "tube", "reversed": true, "at": {"block": "L1"},
+          {"name": "tube", "reversed": true, "on": {"block": "L1"},
            "mech": {"bores": [{"z0": 0, "z1": 3, "diameter": 24}, {"z0": 3, "z1": 10, "diameter": 26.3}], "length": 10, "outer_diameter": 30.5,
              "front_thread": {"thread": "SM1", "male": true, "length": 3},
              "back_thread": {"thread": "SM1", "male": false, "length": 7}}},
@@ -507,9 +506,9 @@ fn square_outline_reaches_corners() {
         r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 10},
         "blocks": [{"type": "stop", "id": "stop"}, {"type": "air", "t": 20}],
         "mechanics": [
-          {"name": "plate", "at": {"surface": 1},
+          {"name": "plate", 
            "mech": {"bores": [{"z0": 0, "z1": 8, "diameter": 26}], "length": 8, "outer_diameter": 40, "outline": "square"}},
-          {"name": "tube", "at": {"surface": 1}, "offset": [0, 0, 10],
+          {"name": "tube",  "offset": [0, 0, 10],
            "mech": {"bores": [{"z0": 0, "z1": 8, "diameter": 26}], "length": 8, "outer_diameter": 40}}]}"#,
     )
     .unwrap();
@@ -547,9 +546,9 @@ fn with_mech_clip(s: &lensbench_core::System, on: bool) -> lensbench_core::Syste
 fn trace_clips_like_mech_check() {
     let (px, py) = pupil(21);
     for mech in [
-        r#"{"name": "front", "mech": {"bores": [{"z0": 0, "z1": 2, "diameter": 8}]}, "at": {"block": "stop"}, "offset": [0, 0, 5]},
-           {"name": "back", "mech": {"bores": [{"z0": 0, "z1": 2, "diameter": 7}]}, "at": {"block": "L1", "surface": 1}, "offset": [0, 0, 2]}"#,
-        r#"{"name": "tube", "mech": {"bores": [{"z0": 5, "z1": 35, "diameter": 11}], "length": 30, "outer_diameter": 14}, "at": {"block": "stop"}, "tilt": [1.5, 0]}"#,
+        r#"{"name": "front", "mech": {"bores": [{"z0": 0, "z1": 2, "diameter": 8}]}, "on": {"block": "stop"}, "offset": [0, 0, 5]},
+           {"name": "back", "mech": {"bores": [{"z0": 0, "z1": 2, "diameter": 7}]}, "on": {"block": "L1", "surface": 1}, "offset": [0, 0, 2]}"#,
+        r#"{"name": "tube", "mech": {"bores": [{"z0": 5, "z1": 35, "diameter": 11}], "length": 30, "outer_diameter": 14}, "on": {"block": "stop"}, "tilt": [1.5, 0, 0]}"#,
     ] {
         let s = system(mech, None);
         assert!(s.mech_clip, "既定はける");
@@ -693,7 +692,7 @@ fn bores_as_dummy_apertures_vignette_the_same_rays() {
 fn shifted_parts_become_decentered_apertures_tilted_ones_are_noted() {
     let (px, py) = pupil(21);
     let s = system(
-        r#"{"name": "tube", "mech": {"bores": [{"z0": 5, "z1": 35, "diameter": 11}]}, "at": {"block": "stop"}, "offset": [0.8, -0.5, 0]}"#,
+        r#"{"name": "tube", "mech": {"bores": [{"z0": 5, "z1": 35, "diameter": 11}]}, "on": {"block": "stop"}, "offset": [0.8, -0.5, 0]}"#,
         None,
     );
     let (a, notes) = lensbench_core::mech::as_apertures(&s).unwrap();
@@ -725,7 +724,7 @@ fn shifted_parts_become_decentered_apertures_tilted_ones_are_noted() {
         assert_eq!(v0, v1, "視野 {f}");
     }
     let tilted = system(
-        r#"{"name": "tube", "mech": {"bores": [{"z0": 5, "z1": 35, "diameter": 11}]}, "at": {"block": "stop"}, "tilt": [2, 0]}"#,
+        r#"{"name": "tube", "mech": {"bores": [{"z0": 5, "z1": 35, "diameter": 11}]}, "on": {"block": "stop"}, "tilt": [2, 0, 0]}"#,
         None,
     );
     let (b, notes) = lensbench_core::mech::as_apertures(&tilted).unwrap();
@@ -745,7 +744,7 @@ fn bore_ends_on_a_vertex_go_to_one_gap() {
             let bore = format!(r#"{{"z0": {z0}, "z1": {z1}, "diameter": {dia}}}"#);
             let s = system(
                 &format!(
-                    r#"{{"name": "tube", "mech": {{"bores": [{bore}]}}, "at": {{"block": "stop"}}}}"#
+                    r#"{{"name": "tube", "mech": {{"bores": [{bore}]}}, "on": {{"block": "stop"}}}}"#
                 ),
                 None,
             );
@@ -822,7 +821,7 @@ fn finishes_on_blocks_and_parts_reach_the_system() {
            "source": {"surfaces": [{"radius": 50, "t": 4, "medium": "N-BK7"}, {"radius": -50, "scatter": {"model": "lambert"}}]}},
           {"type": "air", "t": 45}],
         "mechanics": [{"name": "tube", "reflectance": 0.2,
-          "mech": {"bores": [{"z0": 5, "z1": 35, "diameter": 11}], "length": 30, "outer_diameter": 14}, "at": {"block": "stop"}}]}"#,
+          "mech": {"bores": [{"z0": 5, "z1": 35, "diameter": 11}], "length": 30, "outer_diameter": 14}, "on": {"block": "stop"}}]}"#,
     )
     .unwrap();
     let s = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;

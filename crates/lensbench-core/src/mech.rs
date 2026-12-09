@@ -30,9 +30,9 @@ pub struct MechPart {
     /// 基準の面の局所座標でのずれ [dx, dy, dz] [mm]
     #[serde(default)]
     pub offset: [f64; 3],
-    /// 傾き [tx, ty] [deg]（ずらした後、x → y の順）
+    /// 傾き [tx, ty, tz] [deg]（ずらした後、x → y → z の順）
     #[serde(default)]
-    pub tilt: [f64; 2],
+    pub tilt: [f64; 3],
     pub bores: Vec<Bore>,
     /// 外形（描画・重なりの確認用）: 部品の z の範囲と外径の半径。0 なら穴から決める
     #[serde(default)]
@@ -74,7 +74,10 @@ impl MechPart {
             )));
         };
         let o = add(f.o, mv(&f.r, self.offset));
-        let r = mm(&mm(&f.r, &rot(0, self.tilt[0])), &rot(1, self.tilt[1]));
+        let r = mm(
+            &mm(&mm(&f.r, &rot(0, self.tilt[0])), &rot(1, self.tilt[1])),
+            &rot(2, self.tilt[2]),
+        );
         Ok((o, r))
     }
 

@@ -94,9 +94,9 @@ fn with_parts(n: usize, seed: u64) -> System {
                 ]
             },
             tilt: if plain {
-                [0.0, 0.0]
+                [0.0; 3]
             } else {
-                [rng.range(-4.0, 4.0), rng.range(-4.0, 4.0)]
+                [rng.range(-4.0, 4.0), rng.range(-4.0, 4.0), 0.0]
             },
             bores,
             length: 0.0,

@@ -918,7 +918,7 @@ fn refs_unique(c: &Combo, v: &Value) -> R<()> {
     // ブロックの surface_ops のほかのブロックの面
     blocks_in(&v["blocks"], &mut used);
     for m in v["mechanics"].as_array().into_iter().flatten() {
-        blocks_in(&m["at"], &mut used);
+        blocks_in(&m["on"], &mut used);
         used.extend(m["holds"].as_array().into_iter().flatten().map(s));
     }
     match used.into_iter().find(|u| dup.contains(u)) {
@@ -1167,10 +1167,7 @@ fn mechanics(c: &mut Combo, v: &Value) -> R<()> {
         if m.get("mech").is_some() {
             return Err("inline mech".into());
         }
-        let at = &m["at"];
-        if at.get("block").is_none() && at.get("surface").is_some_and(|x| x != 1) {
-            return Err("mechanics at a system surface".into());
-        }
+        let at = &m["on"];
         c.mechanics.push(MechPick {
             name: s(&m["name"]),
             catalog: s(&m["catalog"]),
