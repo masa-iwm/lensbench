@@ -164,10 +164,10 @@ mod tests {
         let (id, id2) = (ids[0].clone(), ids[1].clone());
         let picks = json!([
             {"to": {"block": id, "item": "decenter/1"}, "from": "A", "scale": 2.0},
-            {"to": {"block": id, "surface": 1, "field": "r"}, "offset": 0.5},
+            {"to": {"block": id, "surface": 1, "field": "radius"}, "offset": 0.5},
             {"to": {"system": "wavelengths/0/um"}, "from": "A"},
             {"to": {"system": "fields/weights/0"}, "from": "A"},
-            {"to": {"block": id2, "surface": 1, "field": "r"}, "src": {"block": id, "surface": 1, "field": "r"}},
+            {"to": {"block": id2, "surface": 1, "field": "radius"}, "src": {"block": id, "surface": 1, "field": "radius"}},
             {"to": {"system": "wavelengths/1/um"}, "src": {"block": id, "item": "decenter/0"}}
         ]);
         let st = v["states"]

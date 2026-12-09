@@ -105,16 +105,63 @@ fn face_surfaces(e: &Expansion, block: &str, surface: usize) -> lensbench_core::
         .collect())
 }
 
-/// 系 s の面 j の欄の値
+/// ピックアップで読み書きできる面の欄（面の書式・`surface_edits` の鍵）と、それを読む系の面の値の名前
+const FACE_KEYS: &[(&str, &[&str])] = &[
+    ("radius", &["c"]),
+    ("c", &["c"]),
+    ("conic", &["k"]),
+    ("asph", &["asph"]),
+    ("t", &["t"]),
+    ("medium", &["material"]),
+    ("semi", &["semi", "semi_auto"]),
+    ("mech", &["mech", "mech_auto"]),
+    ("dn", &["dn"]),
+    ("disp", &["disp"]),
+    ("chip", &["chip"]),
+    ("coating", &["coating"]),
+    ("comment", &["comment"]),
+    ("ignore", &["ignore"]),
+    ("aperture", &["aperture"]),
+];
+
+/// 欄の名前 r.field を確かめる
+fn face_key(r: &FaceRow) -> lensbench_core::Result<&'static [&'static str]> {
+    FACE_KEYS
+        .iter()
+        .find(|(k, _)| *k == r.field)
+        .map(|(_, f)| *f)
+        .ok_or_else(|| {
+            let names: Vec<&str> = FACE_KEYS.iter().map(|(k, _)| *k).collect();
+            format!(
+                "surface value {} (block {} surface {}): write one of {}",
+                r.field,
+                r.block,
+                r.surface,
+                names.join(" ")
+            )
+            .into()
+        })
+}
+
+/// 系 s の面 j の欄 r.field の値（面の書式の鍵で、ブロックを光が進む向きの符号。`surface_edits` と同じ）
 fn read_face(s: &System, j: usize, r: &FaceRow) -> lensbench_core::Result<Value> {
+    let names = face_key(r)?;
     let all = crate::edit_ops::surf_fields_json(s, j)?;
-    let v = all.get(&r.field).ok_or_else(|| {
-        format!(
-            "surface value {} (block {} surface {})",
-            r.field, r.block, r.surface
-        )
-    })?;
-    at(v, r.index).ok_or_else(|| {
+    let sub: Map<String, Value> = names
+        .iter()
+        .filter_map(|k| all.get(*k).map(|v| (k.to_string(), v.clone())))
+        .collect();
+    let (sc, st) = crate::surface_edit::signs_at(s, j);
+    let set = crate::surface_edit::fields_to_set(&sub, false, sc, st)?;
+    let v = match r.field.as_str() {
+        // 半径は曲率から（平面は null）
+        "radius" => match set.get("c").and_then(Value::as_f64) {
+            Some(c) if c != 0.0 => Value::from(1.0 / c),
+            _ => Value::Null,
+        },
+        k => set.get(k).cloned().unwrap_or(Value::Null),
+    };
+    at(&v, r.index).ok_or_else(|| {
         format!(
             "surface value {}[{}] (block {} surface {})",
             r.field,
@@ -126,15 +173,22 @@ fn read_face(s: &System, j: usize, r: &FaceRow) -> lensbench_core::Result<Value>
     })
 }
 
-/// 系 s の面 j の欄に v を書く
+/// 系 s の面 j の欄 r.field に v を書く（面の上書きと同じ決まり）
 fn write_face(s: &mut System, j: usize, r: &FaceRow, v: Value) -> lensbench_core::Result<()> {
+    face_key(r)?;
     let v = match r.index {
         Some(i) => {
-            let mut a = crate::edit_ops::surf_fields_json(s, j)?
-                .get(&r.field)
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default();
+            let mut a = read_face(
+                s,
+                j,
+                &FaceRow {
+                    index: None,
+                    ..r.clone()
+                },
+            )?
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
             if a.len() <= i {
                 a.resize(i + 1, Value::from(0.0));
             }
@@ -143,9 +197,14 @@ fn write_face(s: &mut System, j: usize, r: &FaceRow, v: Value) -> lensbench_core
         }
         None => v,
     };
-    let mut m = Map::new();
-    m.insert(r.field.clone(), v);
-    s.set_surface_fields(j, &crate::edit_ops::surf_fields_map(&m)?)
+    let mut set = Map::new();
+    set.insert(r.field.clone(), v);
+    let e = crate::SurfaceEdit {
+        surface: r.surface,
+        coordbrk: false,
+        set,
+    };
+    crate::faces::apply_edit_at(s, &e, j)
 }
 
 /// 面の欄のピックアップを展開 e に当てる。元の状態の展開は同じ env で作る

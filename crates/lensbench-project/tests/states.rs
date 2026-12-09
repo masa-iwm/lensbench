@@ -993,10 +993,13 @@ fn state_pickups_take_surface_values_from_the_contents() {
     let (t2, t4) = (a.surfaces[2].t, a.surfaces[4].t);
     let blocks = a0_blocks(t2, t4, "");
     let c = a.surfaces[3].c * 1.1;
+    let r = 1.0 / 1.1;
     let states = format!(
         r#""states": [
         {{"name": "fp", "picks": [{{"to": {{"block": "L2", "surface": 0, "field": "c"}}, "scale": 1.1}}]}},
         {{"name": "fp2", "picks": [{{"to": {{"block": "L2", "surface": 0, "field": "c"}}, "from": "fp"}}]}},
+        {{"name": "fr", "picks": [{{"to": {{"block": "L2", "surface": 0, "field": "radius"}}, "scale": {r:e}}}]}},
+        {{"name": "bad", "picks": [{{"to": {{"block": "L2", "surface": 0, "field": "k"}}}}]}},
         {{"name": "hand", "set": {{"L2": {{"surface_edits": [{{"surface": 0, "set": {{"c": {c:e}}}}}]}}}}}}
       ]"#
     );
@@ -1005,6 +1008,18 @@ fn state_pickups_take_surface_values_from_the_contents() {
     assert!((hand.surfaces[3].c - c).abs() < 1e-15);
     same_surfaces(&state_sys(&p, "fp"), &hand);
     same_surfaces(&state_sys(&p, "fp2"), &hand);
+    // 欄は面の書式の鍵（半径は曲率の逆数）。serve の名前は誤り
+    let fr = state_sys(&p, "fr");
+    assert!(
+        (fr.surfaces[3].c - c).abs() < 1e-12,
+        "{} {c}",
+        fr.surfaces[3].c
+    );
+    let q = p.with_state("bad").unwrap();
+    let e = expand(&q, &env(), &ExpandOpts::default())
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("surface value k") && e.contains("conic"), "{e}");
     // with_state の後に展開しても当たる
     let q = p.with_state("fp").unwrap();
     same_surfaces(

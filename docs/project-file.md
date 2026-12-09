@@ -70,7 +70,9 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 状態のピックアップ（`picks`、OpticStudio の構成のピックアップ）: 状態の行 `to` の値を、状態 `from`（省略は基本）の行 `src`
   （省略は `to`）の値 × `scale`（既定 1）＋ `offset`（既定 0）にする。数でない値は写すだけ。行はブロックの項目
   `{"block": id, "item": 名前}`（`set` と同じ名前）、系の値 `{"system": 名前}`（状態の `system` と同じ名前）、ブロックの面の欄
-  `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号、欄は serve の `set_surface` の名前（展開したシステムの符号）、並びの値は `"index"` で何番目か）。
+  `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号。欄は `surface_edits` の `set` の鍵 `radius`・`c`・`conic`・`asph`・`t`・`medium`・`semi`・`mech`・
+  `dn`・`disp`・`chip`・`coating`・`comment`・`ignore`・`aperture` で、値もブロックを光が進む向きの符号（平面の `radius` は null）。
+  並びの値は `"index"` で何番目か）。
   `set`・`system` の後に当て、面の欄は中身（カタログ・.zmx）の値から求める。元の状態のピックアップもたどり、輪は誤り。
   GUI の多重構成の表のピックアップもここに保存する（絞りの面・コメント行・群の移動など、ここに書けない行は `gui.view.mc_picks`）
 - 自動の半径: 面の `semi` を `"auto"` にすると、半径を光線から求める（OpticStudio の Automatic と同じ決め方: 全視野・全波長の

@@ -489,6 +489,23 @@ fn apply_cb_edit(
     Ok(())
 }
 
+/// 面の上書き e を系の面 j 1 つに当てる（往路・復路をたどらない。状態のピックアップが使う）
+pub(crate) fn apply_edit_at(
+    s: &mut System,
+    e: &SurfaceEdit,
+    j: usize,
+) -> lensbench_core::Result<()> {
+    let (named, data) = edit_fields(s, e, j)?;
+    let f = edit_ops::surf_fields(&Value::Object(named))?;
+    if !f.is_empty() {
+        s.set_surface_fields(j, &f)?;
+    }
+    if !data.is_empty() {
+        edit_ops::set_surface_data(s, j, &data)?;
+    }
+    Ok(())
+}
+
 /// 面に当てる値（系の面の値の名前と値、面のデータの項目）
 type EditValues = (
     Vec<(String, lensbench_core::edit::SurfValue)>,

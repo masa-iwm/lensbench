@@ -500,6 +500,29 @@ pub(crate) fn from_json(c: &mut Combo, v: Option<&Value>) {
     from_states(c);
 }
 
+/// 面の行の欄（[`crate::state_table::FACE_FIELDS`]）と、状態のピックアップの欄（面の書式の鍵）
+const FACE_KEYS: &[(&str, &str)] = &[
+    ("r", "radius"),
+    ("t", "t"),
+    ("k", "conic"),
+    ("asph", "asph"),
+    ("semi", "semi"),
+    ("ignore", "ignore"),
+    ("material", "medium"),
+    ("coating", "coating"),
+    ("aperture", "aperture"),
+];
+
+/// 面の行の欄の、ピックアップの欄の名前
+fn face_key(field: &str) -> Option<&'static str> {
+    FACE_KEYS.iter().find(|(f, _)| *f == field).map(|(_, k)| *k)
+}
+
+/// ピックアップの欄の名前の、面の行の欄
+fn face_field(key: &str) -> Option<&'static str> {
+    FACE_KEYS.iter().find(|(_, k)| *k == key).map(|(f, _)| *f)
+}
+
 /// 組合せの行 it の、プロジェクトの状態のピックアップの行（書けなければ None）
 fn item_row(c: &Combo, it: &Item) -> Option<PickRow> {
     let id = |l: &Loc| {
@@ -538,7 +561,7 @@ fn item_row(c: &Combo, it: &Item) -> Option<PickRow> {
             Some(PickRow::Face(FaceRow {
                 block: id(&f.loc)?,
                 surface: f.surf,
-                field: f.field.clone(),
+                field: face_key(&f.field)?.to_string(),
                 index: f.idx,
             }))
         }
@@ -603,7 +626,7 @@ fn row_item_of(c: &Combo, r: &PickRow) -> Option<(Option<Loc>, Item)> {
                 Item::Face(Face {
                     loc: l,
                     surf: f.surface,
-                    field: f.field.clone(),
+                    field: face_field(&f.field)?.to_string(),
                     idx: f.index,
                 }),
             )
