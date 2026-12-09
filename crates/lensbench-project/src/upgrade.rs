@@ -36,7 +36,13 @@ pub fn upgrade_at(v: &mut Value, base: Option<&Path>) -> Result<(bool, Vec<Strin
     let md = media_v1(v);
     let fi = crate::finish_json::finishes_v1(v, &mut notes)?;
     let de = design_v1(v);
-    Ok((ports | done | st | im | sv | md | fi | de, notes))
+    let changed = ports | done | st | im | sv | md | fi | de;
+    // 書き直したプロジェクトが今の版で読めるかを確かめる（前の書き方が残れば「変換した」と言わずに誤りにする）
+    if changed && v.get("format").and_then(Value::as_str) == Some(crate::model::PROJECT_FORMAT) {
+        serde_json::from_value::<crate::Project>(v.clone())
+            .map_err(|e| format!("the upgraded file still doesn't read: {e}"))?;
+    }
+    Ok((changed, notes))
 }
 
 /// GUI の欄に置いていた設計の設定（`gui.optimize`・`tolerance`・`swap`・`zoom`）を最上位の `design` に。移したら true
@@ -474,6 +480,12 @@ fn upgrade_inner(v: &mut Value) -> Result<bool, String> {
         return Ok(late(v)? | st);
     }
     walk(v)?;
+    // 最上位の像面・物体面もシステムファイルの行の綴り
+    for k in ["image", "object"] {
+        if let Some(r) = v.get_mut(k).filter(|r| r.is_object()) {
+            *r = old_row(r)?;
+        }
+    }
     states_v1(v)?;
     late(v)?;
     // ユーザーカタログ（items のある JSON）には形式の印を付けない

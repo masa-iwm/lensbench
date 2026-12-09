@@ -489,11 +489,56 @@ fn design_settings_move_out_of_gui() {
             .unwrap()
             .0
     );
-    let mut w = json!({"blocks": [], "gui": {"zoom": {"steps": 5}}});
+    let mut w = json!({
+        "wavelengths": [{"um": 0.55}],
+        "aperture": {"type": "epd", "value": 5},
+        "blocks": [],
+        "gui": {"zoom": {"steps": 5}}
+    });
     lensbench_project::upgrade::upgrade_at(&mut w, None).unwrap();
     assert!(w.get("gui").is_none() && w["design"]["zoom"]["steps"] == 5);
     // design の知らない項目は誤り
     let mut x = v.clone();
     x["design"]["optimise"] = json!({});
     assert!(lensbench_project::Project::from_json(&x.to_string()).is_err());
+}
+
+/// 版 1 の最上位の像面・物体面（システムファイルの行の綴り）も今の面の綴りに書き換え、変換後に読める。
+/// 書き換えても読めないファイルは「変換した」と言わずに誤り
+#[test]
+fn image_and_object_rows_take_the_new_spelling() {
+    let mut v = json!({
+        "name": "t",
+        "wavelengths": [{"um": 0.55}],
+        "aperture": {"type": "epd", "value": 5},
+        "blocks": [
+            {"type": "stop", "id": "ST", "semi": 2.5},
+            {"type": "air", "t": 1},
+            {"type": "lens", "id": "L1", "source": {"surfaces": [
+                {"radius": 50, "glass": "N-BK7", "t": 3}, {"radius": -50}]}},
+            {"type": "air", "t": 50}
+        ],
+        "image": {"aperture": {"rect": {"hx": 4.0, "hy": 3.0}}, "shape": {"conic": {"c": 0.01}},
+                  "coating": "AR"},
+        "object": {"aperture": {"rect": {"hx": 10.0, "hy": 8.0}}}
+    });
+    assert!(upgrade(&mut v).unwrap());
+    assert_eq!(v["image"]["aperture"]["type"], "rect", "{}", v["image"]);
+    assert_eq!(v["image"]["aperture"]["hx"], json!(4.0));
+    assert_eq!(
+        (&v["image"]["c"], &v["image"]["coating"]),
+        (&json!(0.01), &json!("AR"))
+    );
+    assert_eq!(v["object"]["aperture"]["hy"], json!(8.0));
+    let p = lensbench_project::Project::from_json(&v.to_string()).unwrap();
+    assert!(p.image.is_some() && p.object.is_some());
+    assert!(!upgrade(&mut v).unwrap());
+    // 変換しても読めない（視野の点が並びでない）ファイルは誤り
+    let mut bad = json!({
+        "wavelengths": [{"um": 0.55}],
+        "fields": {"points": "x"},
+        "blocks": [{"type": "air", "t": 1}]
+    });
+    let e = upgrade(&mut bad).unwrap_err();
+    assert!(e.contains("still doesn't read"), "{e}");
 }
