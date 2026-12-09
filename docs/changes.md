@@ -3,7 +3,76 @@
 版を上げるときに読むための、使い方が変わる変更の一覧（新しい順）。細かい経緯は各 PR。版ごとのまとめは
 [CHANGELOG](https://github.com/masa-iwm/lensbench/blob/main/CHANGELOG.md)、版の付け方は [版の付け方](versioning.md)。
 
-## 次の版（v0.20.0 の後）
+## v0.20.0 の後・v0.21.0 まで
+
+### 先にすること: ファイルを一度だけ書き換える
+- プロジェクトの書式は版 2、システムファイルは版 3 になった。前の版のファイルは読まない（誤りの文が変換を案内する）。
+  `lensbench project upgrade <ファイル>…` で、プロジェクト・ユーザーカタログ・システムファイルをその場で書き換える（字下げは元のまま。
+  控えを取ってから）。書き換えた後に今の版で読めるかを確かめ、読めなければ誤りで止まる。この変換は次の版で無くなる
+- 変換が直さない所（手で直す）:
+  - ミラーの後のブロックの面の上書き（`surface_edits`）の `radius`・`c`・`t`・`asph`・`toroid` の符号。今の版はブロックを光が進む向きの
+    符号で書く（前はミラーの後は展開したシステムの符号）
+  - `fields.solve`・`glrs` に展開したシステムの面の番号を書いたファイル（読み込みで誤り。ブロックの面 `{"block": "L1", "surface": 0}` か
+    `"object"`・`"image"` に直す）。機構部品の `at` が面 1 以外の面の番号のファイルも同じ（`on` にブロックの面を書く）
+  - 面の種類を Fresnel・Binary 2・GRIN などに変える面の上書き（変換が誤りで止まる。今の版の面の上書きには書けない）
+  - 屈折率の環境の補正: 既定が「補正する」に変わった（下の「結果が変わる所」）。変換は値を足さないので、前と同じ結果にするには
+    プロジェクトに `"environment": {"adjust_index": false}` を書く
+  - 玉のブロックでない縁の仕上げ（`finishes` の縁）は捨てて注意を出す
+- GUI: 多重構成の表のピックアップのうち `gui.view.mc_picks` にあったものは外れる（値は状態に残る。つなぎ直す）。操作の記録（版 1）と、
+  前の版の GUI が残した作業の状態は読まない
+
+### 結果が変わる所
+- 屈折率の環境の補正の既定: プロジェクトの `environment.adjust_index` の既定が true。基準温度が 25 °C のガラス（同梱の OHARA・HOYA）を
+  使うプロジェクトは 20 °C でも屈折率が変わる（f≈48 mm の単レンズの焦点で S-BSL7 +1.2 µm、S-FPL51 −3.0 µm。N-BK7 は変わらない）。
+  .zmx を直接読む系は変わらない。今の版で .zmx を開いて作るプロジェクトは .zmx の値（多くは補正しない）を書くが、前の版で作った
+  プロジェクトは値を持たないので、変換した後は新しい既定になる
+- 鏡の後ろの透過・鏡の前の反射の Binary 2 と利用者定義の形の位相: 近軸量（EFL・BFL・瞳の位置など）の符号を直した。実光線は変わらない
+- 偏心・傾けたブロックの厚さを面の上書きで変えた系: 後ろの面が、中身を書き換えたときと同じ所に置かれる（傾き 5° の玉で最大 0.17 mm）
+- 玉の中身の最後の面の `t` を面の上書きに書くと誤り（後の間隔は後の空気のブロックに書く）
+- `info` の `system_hash`: システムの書き方が変わったので、全部の系で前の版と違う値になる
+- ほかの系・ほかの解析の値は変わらない（例と試験の 153 系の総当たりで、例は前の版のファイルを変換して比べ、`system_hash` のほかは
+  v0.20.0 と同じ出力。前の版が書いたシステムファイルを変換したものも同じ）
+
+### プロジェクトファイル（版 2）の書き方
+前の書き方と今の書き方。どれも `lensbench project upgrade` が書き換える（上の「直さない所」を除く）。説明は [プロジェクトファイル](project-file.md)。
+
+| 対象 | 前 | 今 |
+|---|---|---|
+| 面（玉・面の並び・像面・物体面） | `glass`・`coat`、特別な面の `row` | `medium`・`coating`、種類は `shape`・`action` などを面に直接。知らない鍵は誤り |
+| 媒質の数 | `"1.5"`・`"1.6,40"`（文字列） | `1.5`・`{"n": 1.6, "v": 40}` |
+| 鏡 | `radius`・`conic`・`semi`・`aperture`・`coat`・`row`、折り曲げの `tilt` | 面は `surface`、折り曲げは `fold: [x, y]`。置き方（`decenter`・`tilt[3]`）は取り付けのずれ |
+| 絞り | 玉の `"stop": true`、取り込みの `"stop": true/false`、`surface_ops` の `set_stop` | ブロックの `"stop": i`（そのブロックの面 i） |
+| 面の上書き | `{"surface", "coordbrk", "fields"}` | `{"surface": i, "set": {…}}`・`{"coordinate_break": i, "set": {…}}`（面の書式と同じ鍵） |
+| BS の分岐 | `t`・`r`・`d` | `"ports": {"b": […], "c": […], "d": […]}` |
+| 光束を既定の解析から外す | `"off": true` | `"analyze": false` |
+| .zmx・系・ユーザーカタログの取り込み | `"type": "zmx"`・`"type": "user"` | `"type": "import"` と `source`（`file`・`user`・`catalog`） |
+| 玉の出どころ | `{"vendor", "part"}`・`{"zmx", "lens", "config"}` | `{"catalog": {"vendor", "part"}}`・`{"file": {"path", "lens", "config"}}` |
+| カタログの鏡・BS・機構部品 | 中身をブロックに写す、`catalog`（パス）・`item`、`gui.view.parts` | `source`（`{"catalog": {"vendor", "part"}}` か `{"user": {"path", "item"}}`）。中身は展開のときに品から引く |
+| 機構部品を置く面 | `at`、`tilt` 2 つ | `on: {"block": id, "surface": i}`、`tilt` 3 つ |
+| 面の仕上げ | 最上位の `finishes` の一覧 | 面の `scatter`・`reflectance`、玉の `edge`、機構部品の項目 |
+| 面の参照（ピックアップの `src`・ソルブの `other`・視野の条件・`glrs`） | 展開したシステムの面の番号・名前 | `{"block": id, "surface": i}`、物体面・像面は `"object"`・`"image"` |
+| 状態の系の値 | `project` | `system` |
+| 多重構成の表のピックアップ | `gui.view.mc_picks` | 状態の `picks`（CLI・Python でも効く） |
+| アフォーカル | `"afocal": "mr"` | `"afocal": true` と `"afocal_unit"` |
+| 最適化・公差・差し替え探索・ズームの設定 | `gui.optimize` など | 最上位の `design`（`optimize`・`tolerance`・`swap`・`zoom`） |
+| システムファイル | `catalogs`・`coat_tables`、`temperature_c`・`pressure_atm`・`adjust_index`、機構部品の `tilt` 2 つ | `glass_catalogs`・`coatings`、`environment`、`tilt` 3 つ |
+
+- 光束の名前: `+` を含む名前と、ブロックの id と同じ名前は誤り（名前を変える）
+- 状態の `set`・`system` の綴りの誤り・無いブロック・変えられない項目は、プロジェクトを読むときに誤りになる（前はその状態を選んだとき）
+- BS の口の先で、往路を戻る鏡（`back`）の後にブロックがあるプロジェクトは読むときに誤りになる
+
+### serve
+- `combo_get`・`combo_set`・`combo_edit` と `load` の `combo` をやめ、`doc_get`・`doc_set`・`doc_edit` にした。場の文書はプロジェクトで、
+  `doc_edit` の `ops` はブロックを id で指す操作（スキーマ `doc-ops`）。`undo`・`redo` の結果の `combo` は `project`、段の名前の
+  `{"combo": …}` は `{"doc": …}`
+
+### CLI・Python・GUI
+- Python の `beams()` の辞書の鍵と CLI `beams` の JSON の行の鍵: `off` → `analyze`（意味が逆。`analyze` が false の光束が既定の組から外れる）
+- Python の API は 4.0（壊れる変更は上の `beams()` の鍵と、`from_project` に渡す辞書の書式。`lensbench.__build__`・`register_surface` を足した）
+- CLI: `lensbench project upgrade`・`lensbench version` を足した。`tolerance`・`swap` は `--spec` を省くとプロジェクトの `design` の設定を使う
+- GUI: カタログの鏡・BS の中身の欄は変えられない（品から引くため）。絞りの面・.zmx の座標ブレークの面の値・コメント行・id の無い群の
+  移動の行はピックアップを持てない。状態ごとの値を書いた要素は、その時の名前（ブロックの id）に固まる
+
 
 ## v0.19.0 の後・v0.20.0 まで
 

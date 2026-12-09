@@ -1,1 +1,0 @@
-- プロジェクトの状態のピックアップの面の欄（`{"block", "surface", "field"}` の `field`）は、面の上書き（`surface_edits` の `set`）と同じ鍵（`radius`・`conic`・`medium` など）と符号で書く。serve の名前（`r`・`k`・`material` など）は誤りになる。

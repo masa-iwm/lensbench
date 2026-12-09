@@ -25,7 +25,10 @@
 
 ### 変更履歴
 
-- **3.1**: ビルドの身元 `lensbench.__build__` を足した（どのコミットから組んだモジュールかを結果やキャッシュの鍵に残す）
+- **4.0**: プロジェクトの書式の版 2 に合わせた、互換を壊す変更（非推奨の期間を置かずに変えた）。`beams()` の辞書の鍵 `off` を `analyze` に
+  した（意味が逆。`analyze` が False の光束が既定の組から外れる）。`from_project` に渡す辞書は版 2 の書式
+  （[壊れる変更](changes.md)）。足したもの: Python の関数を面にする `register_surface(name, func, params=None)`・`unregister_surface(name)`
+  （[Python の手引き](python-guide.md)）と、ビルドの身元 `lensbench.__build__`（どのコミットから組んだモジュールかを結果やキャッシュの鍵に残す）
 - **3.0**: 解析の登録簿の解析は全部 `System` のメソッドになった（名前の `-` を `_` に。引数・既定値・説明は登録簿の定義から作る）。
   名前で回すのは `System.run(name, **settings)`・`System.run_file(path, name, **settings)`。結果は CLI の `--json` と同じ形で、数の並びは
   NumPy の配列、数だけの点の並び（psf の点など）は列の dict（`raw=True` で CLI の JSON のままのリスト）。互換を壊すもの:
