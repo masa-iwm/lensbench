@@ -5,11 +5,18 @@ use crate::state_picks::patch;
 use lensbench_core::error::{code, Error};
 use lensbench_core::system::{GlassTemplate, InputPolarization};
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Wave {
     pub um: f64,
     #[serde(default = "wave_weight")]
     pub weight: f64,
+}
+
+impl Wave {
+    /// 重み 1 の波長 um [µm]
+    pub fn um(um: f64) -> Wave {
+        Wave { um, weight: 1.0 }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

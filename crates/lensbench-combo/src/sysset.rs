@@ -15,7 +15,8 @@ use crate::i18n::{tr, trf};
 pub mod diff;
 mod pts;
 pub use diff::SysDiff;
-pub use pts::{FieldPt, WavePt};
+pub use lensbench_project::Wave;
+pub use pts::FieldPt;
 
 /// 開口・視野の種類・エイミング（core の型。名前はプロジェクトファイルと同じ）
 pub use lensbench_core::system::{Aiming, ApertureKind, FieldKind};
@@ -220,12 +221,12 @@ pub struct SysSnap {
     pub field_kind: FieldKind,
     pub field_solve: FieldSolve,
     pub fields: Vec<FieldPt>,
-    pub waves: Vec<WavePt>,
+    pub waves: Vec<Wave>,
     pub primary: usize,
     pub object_distance: Option<f64>,
     pub telecentric: bool,
     pub aiming: Aiming,
-    pub afocal: Option<String>,
+    pub afocal: Option<lensbench_core::system::AfocalUnit>,
 }
 
 impl Default for SysSnap {
@@ -249,7 +250,7 @@ impl Combo {
             object_distance: self.object_distance,
             telecentric: self.telecentric,
             aiming: self.aiming,
-            afocal: self.afocal.clone(),
+            afocal: self.afocal,
         }
     }
 
@@ -277,7 +278,7 @@ impl Combo {
         self.object_distance = s.object_distance;
         self.telecentric = s.telecentric;
         self.aiming = s.aiming;
-        self.afocal = s.afocal.clone();
+        self.afocal = s.afocal;
     }
 
     /// 状態 n の系の値を基本と比べ、違う項目をプロジェクトの状態の `system` の形で返す
@@ -409,10 +410,10 @@ impl Combo {
         v["wavelengths"] = json!(self
             .waves
             .iter()
-            .map(|w| if w.w == 1.0 {
+            .map(|w| if w.weight == 1.0 {
                 json!({ "um": w.um })
             } else {
-                json!({ "um": w.um, "weight": w.w })
+                json!({ "um": w.um, "weight": w.weight })
             })
             .collect::<Vec<_>>());
         v["primary"] = json!(self.primary.clamp(1, self.waves.len().max(1)));
@@ -428,11 +429,7 @@ impl Combo {
         if self.aiming != Aiming::Off {
             v["aiming"] = json!(self.aiming.key());
         }
-        if let Some(u) = self
-            .afocal
-            .as_deref()
-            .and_then(|u| lensbench_core::system::AfocalUnit::from_code(&u.to_ascii_uppercase()))
-        {
+        if let Some(u) = self.afocal {
             v["afocal"] = json!(true);
             if u != lensbench_core::system::AfocalUnit::default() {
                 v["afocal_unit"] = json!(u);
@@ -524,14 +521,15 @@ impl Combo {
     }
 }
 
-/// プロジェクトの JSON の `afocal`・`afocal_unit` を、組合せの欄の単位の記号（`mr` など。アフォーカルでなければ None）に
-pub fn afocal_code(v: &Value) -> Result<Option<String>, String> {
+/// プロジェクトの JSON の `afocal`・`afocal_unit` の単位（アフォーカルでなければ None）
+pub fn afocal_of(v: &Value) -> Result<Option<lensbench_core::system::AfocalUnit>, String> {
     if v.get("afocal") != Some(&Value::Bool(true)) {
         return Ok(None);
     }
-    let u: lensbench_core::system::AfocalUnit = match v.get("afocal_unit") {
-        Some(x) => serde_json::from_value(x.clone()).map_err(|e| format!("afocal_unit: {e}"))?,
-        None => Default::default(),
-    };
-    Ok(Some(u.code().to_ascii_lowercase()))
+    match v.get("afocal_unit") {
+        Some(x) => serde_json::from_value(x.clone())
+            .map_err(|e| format!("afocal_unit: {e}"))
+            .map(Some),
+        None => Ok(Some(Default::default())),
+    }
 }

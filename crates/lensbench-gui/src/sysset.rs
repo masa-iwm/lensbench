@@ -422,12 +422,15 @@ mod tests {
             c0.ap_value = 4.0;
             c0.field_kind = FieldKind::ObjectHeight;
             c0.fields = vec![FieldPt::xyw(1.0, 2.0, 0.5)];
-            c0.waves = vec![WavePt { um: 0.6, w: 2.0 }];
+            c0.waves = vec![Wave {
+                um: 0.6,
+                weight: 2.0,
+            }];
             c0.primary = 3;
             c0.object_distance = Some(50.0);
             c0.telecentric = true;
             c0.aiming = Aiming::Real;
-            c0.afocal = Some("as".into());
+            c0.afocal = Some(lensbench_core::system::AfocalUnit::ArcSeconds);
             c0
         };
         c.push_elem(Pick::new(ElemKind::Lens));
@@ -629,8 +632,8 @@ mod tests {
         // 重み・アフォーカル・物体側テレセントリック
         let mut c = base.clone();
         c.fields[1].w = 2.0;
-        c.waves[0].w = 0.5;
-        c.afocal = Some("mr".into());
+        c.waves[0].weight = 0.5;
+        c.afocal = Some(lensbench_core::system::AfocalUnit::Milliradians);
         assert!(build(&c).is_ok());
         c.afocal = None;
         c.object_distance = Some(80.0);

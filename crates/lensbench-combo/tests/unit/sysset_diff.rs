@@ -1,13 +1,13 @@
 //! `lensbench_combo::sysset::diff` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
-use lensbench_combo::sysset::{SysSnap, WavePt};
+use lensbench_combo::sysset::{SysSnap, Wave};
 
 use lensbench_combo::sysset::diff::*;
 
 /// 基本の点を消す・足す・入れ替えると、状態で変えた点は同じ点に付いていく
 #[test]
 fn state_points_follow_base_points() {
-    let w = |v: &[f64]| v.iter().map(|&u| WavePt::um(u)).collect::<Vec<_>>();
+    let w = |v: &[f64]| v.iter().map(|&u| Wave::um(u)).collect::<Vec<_>>();
     let mut base = SysSnap {
         waves: w(&[0.4, 0.5, 0.6]),
         ..Default::default()
@@ -25,7 +25,7 @@ fn state_points_follow_base_points() {
     assert_eq!(um, [0.4, 0.65]);
     // 前に足す
     let before = base.clone();
-    base.waves.insert(0, WavePt::um(0.3));
+    base.waves.insert(0, Wave::um(0.3));
     d.waves
         .remap(&list_map(&before.waves, &base.waves).unwrap(), 2, 3);
     let um: Vec<f64> = d.apply(&base).waves.iter().map(|x| x.um).collect();

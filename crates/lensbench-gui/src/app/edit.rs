@@ -62,7 +62,7 @@ mod tests {
         let a = sample();
         let mut b = a.clone();
         b.remove_elem(0);
-        b.waves.push(crate::sysset::WavePt::um(0.7));
+        b.waves.push(crate::sysset::Wave::um(0.7));
         b.lead_air = Some(1.25);
         b.floating_clip = false;
         let e = Edit::between(&a, &b).expect("changed");

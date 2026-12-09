@@ -532,19 +532,56 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
 #[test]
 fn glrs_follows_face_shifts() {
     let mut c = Combo::default();
-    c.extra.glrs = Some(json!({ "block": "S", "surface": 1 }));
+    c.extra.glrs = Some(
+        serde_json::from_value::<lensbench_project::SurfAt>(json!({ "block": "S", "surface": 1 }))
+            .unwrap(),
+    );
     c.shift_block_refs("T", &|x| Some(x + 1));
-    assert_eq!(c.extra.glrs, Some(json!({ "block": "S", "surface": 1 })));
+    assert_eq!(
+        c.extra.glrs,
+        Some(
+            serde_json::from_value::<lensbench_project::SurfAt>(
+                json!({ "block": "S", "surface": 1 })
+            )
+            .unwrap()
+        )
+    );
     c.shift_block_refs("S", &|x| Some(if x >= 1 { x + 1 } else { x }));
-    assert_eq!(c.extra.glrs, Some(json!({ "block": "S", "surface": 2 })));
+    assert_eq!(
+        c.extra.glrs,
+        Some(
+            serde_json::from_value::<lensbench_project::SurfAt>(
+                json!({ "block": "S", "surface": 2 })
+            )
+            .unwrap()
+        )
+    );
     // 座標ブレークの付け替えは面の基準を動かさない
     c.shift_block_cb_refs("S", &|_| None);
-    assert_eq!(c.extra.glrs, Some(json!({ "block": "S", "surface": 2 })));
-    c.extra.glrs = Some(json!({ "block": "S", "surface": 0, "coordbrk": true }));
+    assert_eq!(
+        c.extra.glrs,
+        Some(
+            serde_json::from_value::<lensbench_project::SurfAt>(
+                json!({ "block": "S", "surface": 2 })
+            )
+            .unwrap()
+        )
+    );
+    c.extra.glrs = Some(
+        serde_json::from_value::<lensbench_project::SurfAt>(
+            json!({ "block": "S", "surface": 0, "coordbrk": true }),
+        )
+        .unwrap(),
+    );
     c.shift_block_cb_refs("S", &|x| Some(x + 1));
     assert_eq!(
         c.extra.glrs,
-        Some(json!({ "block": "S", "surface": 1, "coordbrk": true }))
+        Some(
+            serde_json::from_value::<lensbench_project::SurfAt>(
+                json!({ "block": "S", "surface": 1, "coordbrk": true })
+            )
+            .unwrap()
+        )
     );
     c.shift_block_refs("S", &|_| None);
     assert!(c.extra.glrs.is_some());

@@ -4,7 +4,6 @@
 use egui::{RichText, Ui};
 use lensbench_project::edit_ops::BlockFace;
 use lensbench_project::{Beam, BeamRole};
-use serde_json::Value;
 
 use super::{Combo, ElemKind};
 
@@ -12,17 +11,14 @@ pub(crate) mod finishes;
 use crate::i18n::{tr, trf};
 use crate::theme;
 
-/// 組合せの光束（無ければ空）。読めない値は誤り
+/// 組合せの光束（無ければ空）
 pub(crate) fn beams_of(c: &Combo) -> Result<Vec<Beam>, String> {
-    match &c.extra.beams {
-        None => Ok(Vec::new()),
-        Some(v) => serde_json::from_value(v.clone()).map_err(|e| e.to_string()),
-    }
+    Ok(c.extra.beams.clone())
 }
 
-/// 光束を組合せに書く（空なら欄ごと外す）
+/// 光束を組合せに書く
 pub(crate) fn set_beams(c: &mut Combo, v: &[Beam]) {
-    c.extra.beams = (!v.is_empty()).then(|| serde_json::to_value(v).unwrap_or(Value::Null));
+    c.extra.beams = v.to_vec();
 }
 
 /// 光束の組の誤り（プロジェクトの検査と同じ: 名前の空・重なり・状態の名前と同じ・干渉の参照球の名前・無い状態・
@@ -491,7 +487,7 @@ mod tests {
         let p = problems(&c, &bad);
         assert_eq!(p.len(), 2, "{p:?}");
         set_beams(&mut c, &[]);
-        assert!(c.extra.beams.is_none() && c.project().get("beams").is_none());
+        assert!(c.extra.beams.is_empty() && c.project().get("beams").is_none());
         assert_eq!(new_name(&c, &v), "beam1");
     }
 

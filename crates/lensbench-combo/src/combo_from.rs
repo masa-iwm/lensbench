@@ -12,7 +12,7 @@ use crate::combo::Air;
 use crate::combo::{
     Combo, ElemKind, GroupDef, MechPick, Pick, SurfEdit, SurfKind, SurfRow, ZGroup,
 };
-use crate::sysset::{Aiming, ApertureKind, FieldPt, FieldSolve, SolveCond, WavePt};
+use crate::sysset::{Aiming, ApertureKind, FieldPt, FieldSolve, SolveCond};
 use lensbench_project::{FieldSolveSpec, FieldsSpec, Project};
 
 type R<T> = Result<T, String>;
@@ -434,15 +434,7 @@ fn find_block<'a>(bs: &'a mut Value, id: &str) -> Option<&'a mut Value> {
 /// 系の値（波長・開口・視野・物体距離など）を v から c へ
 fn settings(c: &mut Combo, v: &Value) -> R<()> {
     let e = |x: serde_json::Error| x.to_string();
-    let waves: Vec<lensbench_project::Wave> =
-        serde_json::from_value(v["wavelengths"].clone()).map_err(e)?;
-    c.waves = waves
-        .iter()
-        .map(|w| WavePt {
-            um: w.um,
-            w: w.weight,
-        })
-        .collect();
+    c.waves = serde_json::from_value(v["wavelengths"].clone()).map_err(e)?;
     c.primary = v["primary"].as_u64().unwrap_or(1) as usize;
     let ap: lensbench_project::ApertureSpec =
         serde_json::from_value(v["aperture"].clone()).map_err(e)?;
@@ -490,7 +482,7 @@ fn settings(c: &mut Combo, v: &Value) -> R<()> {
         Some(a) => serde_json::from_value(a.clone()).map_err(|_| format!("aiming {a}"))?,
         None => Aiming::Off,
     };
-    c.afocal = crate::sysset::afocal_code(v)?;
+    c.afocal = crate::sysset::afocal_of(v)?;
     c.floating_clip = v["floating_clip"].as_bool().unwrap_or(true);
     c.mech_clip = v["mech_clip"].as_bool().unwrap_or(true);
     c.extra = crate::combo::SysExtra::read(v)?;

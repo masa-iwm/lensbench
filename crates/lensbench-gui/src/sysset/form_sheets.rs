@@ -3,7 +3,7 @@
 
 use std::ops::RangeInclusive;
 
-use super::{FieldPt, SysForm, WavePt};
+use super::{FieldPt, SysForm, Wave};
 use crate::i18n::{tr, trf};
 use crate::json_view::fmt_num;
 use crate::widgets::sheet::{keep_range, num_in, Cell, Sheet};
@@ -122,7 +122,7 @@ impl Sheet for WaveSheet<'_> {
         let w = &self.f.waves[row];
         match col {
             0 => Cell::num(fmt_num(w.um)),
-            1 => Cell::num(fmt_num(w.w)),
+            1 => Cell::num(fmt_num(w.weight)),
             _ => Cell::boolean(self.f.primary == row + 1),
         }
     }
@@ -136,7 +136,7 @@ impl Sheet for WaveSheet<'_> {
                 }
                 self.f.waves[row].um = num_in(t, what, 0.0, 0.1, 30.0)?;
             }
-            1 => self.f.waves[row].w = num_in(text, tr("Weight"), 1.0, 0.0, 1e6)?,
+            1 => self.f.waves[row].weight = num_in(text, tr("Weight"), 1.0, 0.0, 1e6)?,
             // 主波長は 1 つ（外すのは別の行を選んで）
             _ => {
                 if text.trim() == "true" {
@@ -152,7 +152,7 @@ impl Sheet for WaveSheet<'_> {
             .checked_sub(1)
             .and_then(|i| self.f.waves.get(i))
             .map_or(0.5875618, |w| w.um + 0.05);
-        self.f.waves.insert(at, WavePt::um(um));
+        self.f.waves.insert(at, Wave::um(um));
         if self.f.primary > at {
             self.f.primary += 1;
         }
@@ -221,7 +221,7 @@ mod tests {
     #[test]
     fn wave_sheet() {
         let mut f = SysForm::of_combo(&Default::default());
-        f.waves = [0.48, 0.55, 0.65].map(WavePt::um).to_vec();
+        f.waves = [0.48, 0.55, 0.65].map(Wave::um).to_vec();
         f.primary = 2;
         let mut sh = WaveSheet { f: &mut f };
         assert!(sh.set(0, 0, "40").is_err());

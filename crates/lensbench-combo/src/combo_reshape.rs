@@ -35,11 +35,9 @@ impl Combo {
             .filter_map(|l| self.get(l))
             .flat_map(|q| q.ops().iter())
             .any(|o| refers_to(o, &id))
-            || self
-                .extra
-                .glrs
-                .as_ref()
-                .is_some_and(|g| g["block"] == id.as_str());
+            || self.extra.glrs.as_ref().is_some_and(
+                |g| matches!(g, lensbench_project::SurfAt::Block(f) if f.block == id.as_str()),
+            );
         if referred || !p.ops().is_empty() {
             return Err(tr("This surface has a stop, solve or pickup; remove them first").into());
         }
@@ -193,7 +191,7 @@ impl Combo {
                 .extra
                 .glrs
                 .as_ref()
-                .is_some_and(|g| g["block"] == id.as_str())
+                .is_some_and(|g| matches!(g, lensbench_project::SurfAt::Block(f) if f.block == id.as_str()))
             // 機構部品は要素の id と面の番号で置くので、面が別の要素へ移るとずれる
             || self
                 .mechanics

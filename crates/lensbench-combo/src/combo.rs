@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use crate::combo_tree::Loc;
 pub use crate::combo_tree::{Branch, Gap};
 use crate::i18n::{tr, trf};
-use crate::sysset::{Aiming, ApertureKind, FieldKind, FieldPt, FieldSolve, WavePt};
+use crate::sysset::{Aiming, ApertureKind, FieldKind, FieldPt, FieldSolve, Wave};
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
 pub use layout_json::pts;
@@ -695,7 +695,7 @@ pub struct Combo {
     /// 視野（x, y と重み）
     pub fields: Vec<FieldPt>,
     /// 波長 [µm] と重み
-    pub waves: Vec<WavePt>,
+    pub waves: Vec<Wave>,
     /// 主波長（1 始まり）
     pub primary: usize,
     /// 物体面から最初の要素（前の絞り）まで [mm]。None なら無限遠
@@ -704,7 +704,7 @@ pub struct Combo {
     pub telecentric: bool,
     pub aiming: Aiming,
     /// アフォーカル像空間の角度の単位（ur・mr・rr・as・am・dg）。None ならアフォーカルにしない
-    pub afocal: Option<String>,
+    pub afocal: Option<lensbench_core::system::AfocalUnit>,
     /// 浮動開口（半直径を固定した面）の外の光線をけるか（プロジェクトの floating_clip）。既定（ける）は書かない
     #[serde(skip_serializing_if = "Clone::clone")]
     pub floating_clip: bool,
@@ -807,7 +807,7 @@ impl Default for Combo {
             field_kind: FieldKind::Angle,
             field_solve: FieldSolve::default(),
             fields: [0.0, 1.0, 2.0].map(FieldPt::y).to_vec(),
-            waves: [0.4861327, 0.5875618, 0.6562725].map(WavePt::um).to_vec(),
+            waves: [0.4861327, 0.5875618, 0.6562725].map(Wave::um).to_vec(),
             primary: 2,
             object_distance: None,
             telecentric: false,

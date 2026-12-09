@@ -40,20 +40,6 @@ impl FieldPt {
     }
 }
 
-/// 波長 [µm] と重み
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct WavePt {
-    pub um: f64,
-    #[serde(default = "one")]
-    pub w: f64,
-}
-
-impl WavePt {
-    pub fn um(um: f64) -> WavePt {
-        WavePt { um, w: 1.0 }
-    }
-}
-
 fn one() -> f64 {
     1.0
 }

@@ -891,14 +891,11 @@ fn state_keeps_only_changed_system_values() {
     let mut s = c.state_snap("A").unwrap();
     s.waves.truncate(1);
     c.set_state_snap("A", &s);
-    c.waves.push(crate::sysset::WavePt::um(0.8));
+    c.waves.push(crate::sysset::Wave::um(0.8));
     assert_eq!(c.state_snap("A").unwrap().waves.len(), 1);
     // 状態で足した波長は、基本で減らしても残る
     let mut s = c.state_snap("A").unwrap();
-    s.waves = vec![
-        crate::sysset::WavePt::um(0.7),
-        crate::sysset::WavePt::um(0.9),
-    ];
+    s.waves = vec![crate::sysset::Wave::um(0.7), crate::sysset::Wave::um(0.9)];
     c.set_state_snap("A", &s);
     c.waves.truncate(1);
     let w: Vec<f64> = c

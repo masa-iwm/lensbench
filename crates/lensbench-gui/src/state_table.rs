@@ -174,7 +174,7 @@ impl SysQ {
     fn get(self, s: &SysSnap) -> Option<Val> {
         Some(match self {
             SysQ::Wave(i) => Val::Num(s.waves.get(i)?.um),
-            SysQ::WaveW(i) => Val::Num(s.waves.get(i)?.w),
+            SysQ::WaveW(i) => Val::Num(s.waves.get(i)?.weight),
             SysQ::Primary => Val::Int(s.primary),
             SysQ::ApType => Val::Choice(
                 ApertureKind::ALL.iter().position(|k| *k == s.aperture)?,
@@ -207,7 +207,7 @@ impl SysQ {
             }
             (SysQ::WaveW(i), Val::Num(x)) if *x >= 0.0 => {
                 if let Some(w) = s.waves.get_mut(i) {
-                    w.w = *x;
+                    w.weight = *x;
                 }
             }
             (SysQ::Primary, Val::Int(k)) => s.primary = (*k).clamp(1, s.waves.len().max(1)),

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Aiming, ApertureKind, FieldKind, FieldPt, FieldSolve, SysSnap, WavePt};
+use super::{Aiming, ApertureKind, FieldKind, FieldPt, FieldSolve, SysSnap, Wave};
 
 /// 並びの値（視野・波長）の差: 数を変えたか（len）と、変えた番号の点
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -152,7 +152,7 @@ pub struct SysDiff {
     pub field_kind: Option<FieldKind>,
     pub field_solve: Option<FieldSolve>,
     pub fields: ListDiff<FieldPt>,
-    pub waves: ListDiff<WavePt>,
+    pub waves: ListDiff<Wave>,
     pub primary: Option<usize>,
     /// 状態で無限遠にした（基本は有限）は Some(None)。保存では null と項目なしを分ける
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "some")]
@@ -160,7 +160,7 @@ pub struct SysDiff {
     pub telecentric: Option<bool>,
     pub aiming: Option<Aiming>,
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "some")]
-    pub afocal: Option<Option<String>>,
+    pub afocal: Option<Option<lensbench_core::system::AfocalUnit>>,
 }
 
 /// 項目があれば（null でも）Some
@@ -210,7 +210,7 @@ impl SysDiff {
             object_distance: self.object_distance.unwrap_or(base.object_distance),
             telecentric: self.telecentric.unwrap_or(base.telecentric),
             aiming: self.aiming.unwrap_or(base.aiming),
-            afocal: self.afocal.clone().unwrap_or_else(|| base.afocal.clone()),
+            afocal: self.afocal.unwrap_or(base.afocal),
         }
     }
 

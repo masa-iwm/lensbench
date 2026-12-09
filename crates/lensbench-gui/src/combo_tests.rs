@@ -1,7 +1,7 @@
 //! [`crate::combo`] の試験
 
 use super::*;
-use crate::sysset::{Aiming, WavePt};
+use crate::sysset::{Aiming, Wave};
 use serde_json::json;
 
 /// ポータブル保存の相対パス: 機構部品のカタログのパスも写す
@@ -311,7 +311,7 @@ fn state_place_settings_and_path() {
     assert_eq!(c.elems()[0].decenter(), [0.0; 2]);
     let mut s = c.snap();
     s.object_distance = Some(200.0);
-    s.waves = vec![WavePt::um(0.55)];
+    s.waves = vec![Wave::um(0.55)];
     s.primary = 1;
     c.set_state_snap("S", &s);
     c.state_path.insert("S".into(), "tr".into());

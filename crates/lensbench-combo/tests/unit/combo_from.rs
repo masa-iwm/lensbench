@@ -471,7 +471,15 @@ GLSS 2 1 N-BK7 0 0 0 1 1 0 0.0 \"\" 0\nGLSS 2 2 \"\" 0 0 0 1 1 0 0.0 \"\" 0\n",
     std::fs::remove_dir_all(&tmp).ok();
     // A0 の GLRS 8 は要素の面で持つ（前に要素を足しても同じ面）。分けた A0 では像の前のダミー面
     let c = Combo::from_zmx(Path::new("../../tests/refs/A0/system.zmx"), &gd, &[]).unwrap();
-    assert_eq!(c.extra.glrs, Some(json!({ "block": "S2", "surface": 0 })));
+    assert_eq!(
+        c.extra.glrs,
+        Some(
+            serde_json::from_value::<lensbench_project::SurfAt>(
+                json!({ "block": "S2", "surface": 0 })
+            )
+            .unwrap()
+        )
+    );
     // 像面を傾けた C0・C1 もプロジェクトの像面で書けるので、どの .zmx も組合せになる
     assert!(no.is_empty(), "{no:?}");
     for n in ["A0", "A6", "F2", "C0"] {

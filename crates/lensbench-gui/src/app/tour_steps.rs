@@ -550,7 +550,10 @@ impl App {
         if let Some(f) = c.fields.last_mut() {
             f.w = 0.5;
         }
-        c.waves.push(crate::sysset::WavePt { um: 0.55, w: 2.0 });
+        c.waves.push(crate::sysset::Wave {
+            um: 0.55,
+            weight: 2.0,
+        });
         c.aiming = crate::sysset::Aiming::Real;
     }
 
@@ -564,7 +567,7 @@ impl App {
         c.fields = [0.0, 0.5].map(crate::sysset::FieldPt::y).to_vec();
         c.aperture = crate::sysset::ApertureKind::Na;
         c.ap_value = 0.02;
-        c.waves = vec![crate::sysset::WavePt::um(0.6328)];
+        c.waves = vec![crate::sysset::Wave::um(0.6328)];
         c.primary = 1;
         self.c.d.doc.combo = c;
         // 参照の腕（RR）も重ねて描く。光線は視野 1 の十字で、光線・書き出しの設定の欄も開いて見せる

@@ -10,7 +10,7 @@ use lensbench_core::system::{AfocalUnit, VigInterp};
 use lensbench_project::Environment;
 
 use super::{
-    Aiming, ApertureKind, FieldKind, FieldPt, FieldSolve, SolveCond, WavePt, AFOCAL_UNITS, PRESETS,
+    Aiming, ApertureKind, FieldKind, FieldPt, FieldSolve, SolveCond, Wave, AFOCAL_UNITS, PRESETS,
 };
 use super::{ApertureField, Choice};
 use crate::combo::Combo;
@@ -33,7 +33,7 @@ pub(crate) struct SysForm {
     pub field_solve: FieldSolve,
     pub field_rect: bool,
     pub fields: Vec<FieldPt>,
-    pub waves: Vec<WavePt>,
+    pub waves: Vec<Wave>,
     /// 主波長（1 から）
     pub primary: usize,
     pub telecentric: bool,
@@ -75,7 +75,7 @@ impl SysForm {
             primary: c.primary,
             telecentric: c.telecentric,
             aiming: c.aiming,
-            afocal: c.afocal.as_deref().and_then(AfocalUnit::from_code),
+            afocal: c.afocal,
             floating_clip: c.floating_clip,
             mech_clip: c.mech_clip,
             env: c.extra.environment.unwrap_or_default(),
@@ -96,7 +96,7 @@ impl SysForm {
         c.primary = self.primary;
         c.telecentric = self.telecentric;
         c.aiming = self.aiming;
-        c.afocal = self.afocal.map(|u| u.code().to_ascii_lowercase());
+        c.afocal = self.afocal;
         c.floating_clip = self.floating_clip;
         c.mech_clip = self.mech_clip;
         c.extra.environment = (self.env != Environment::default()).then_some(self.env);
@@ -345,7 +345,7 @@ fn waves_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
         ui.label(RichText::new(tr("Presets:")).small().color(weak));
         for (name, set) in PRESETS {
             if ui.small_button(*name).clicked() {
-                f.waves = set.iter().map(|&u| WavePt::um(u)).collect();
+                f.waves = set.iter().map(|&u| Wave::um(u)).collect();
                 f.primary = if set.len() == 3 { 2 } else { 1 };
             }
         }
@@ -360,7 +360,7 @@ mod tests {
     fn combo_round_trips() {
         let c = {
             let mut c0 = Combo::with_elems(Vec::new());
-            c0.afocal = Some("dg".into());
+            c0.afocal = Some(AfocalUnit::Degrees);
             c0.aperture = ApertureKind::Float;
             c0.epd = 3.0;
             c0
