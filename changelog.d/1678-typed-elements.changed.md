@@ -1,1 +1,1 @@
-- Project files written from the GUI no longer write the default `.zmx` configuration (`config: 1`), a zero PBS `ts` or a `null` radius for flat surfaces of lenses kept as blocks.
+- **GUI から書いたプロジェクトに既定の値を書かない**: 既定の `.zmx` の構成（`config: 1`）、0 の PBS の `ts`、ブロックのまま持つ玉の平面の `null` の半径を書かなくなった

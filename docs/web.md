@@ -15,7 +15,7 @@ GUI（lensbench-gui）を wasm にしてブラウザで動かす。コードは�
 | 別の窓（パネルを外に出す） | OS の窓（egui の viewport） | ブラウザの別の窓（`web_tabs.rs`、下の「別の窓のパネル」）。解析と文書のパネルは窓が元のタブの写しを持って自分で描き、ほかは元のタブが描いた画面を送る |
 | 日本語フォント | OS のフォント | Noto Sans JP（SIL OFL 1.1）を字を絞って配る（`scripts/web_font.py`） |
 
-Web では使えないもの: serve・watch・run（TCP・別プロセス）、OpticStudio との連携。
+Web では使えないもの: serve・watch・run（TCP・別プロセス）、スクリプトのパネル（PC の Python を起こす）、OpticStudio との連携。
 1 スレッドの版（cross-origin isolated でないページ・`?st`）では、解析の途中の中断（システムを変えると古い結果は捨てるが、
 計算は最後まで回る）と、最適化・公差・差し替え探索の進み具合の表示・停止も効かない（下の「中断と進み具合」）。
 
