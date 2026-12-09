@@ -63,7 +63,7 @@ pub fn kind(b: &Block) -> ElemKind {
             }
         },
         Block::Import {
-            source: ImportSource::User(_),
+            source: ImportSource::User(_) | ImportSource::Catalog(_),
             ..
         } => ElemKind::Catalog,
         Block::Stop { .. } => ElemKind::Stop,
@@ -104,6 +104,10 @@ pub fn label(r: &Row) -> String {
             v if v.is_empty() => item.clone(),
             v => format!("{v} {item}"),
         },
+        Block::Import {
+            source: ImportSource::Catalog(r),
+            ..
+        } => format!("{} {}", r.vendor, r.part),
         Block::Mirror {
             source: Some(src), ..
         }

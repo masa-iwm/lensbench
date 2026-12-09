@@ -449,6 +449,7 @@ pub(crate) fn portable(
             match &mut source {
                 ImportSource::File(f) => f.path = abs(c, &f.path),
                 ImportSource::User(u) => u.path = abs(c, &u.path),
+                ImportSource::Catalog(_) => {}
             }
             Block::Import {
                 id,

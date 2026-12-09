@@ -29,8 +29,12 @@ pub(crate) fn pick_from(r: &LensRow) -> (Pick, f64) {
         let m = crate::combo::ElemKind::Mirror;
         return (Pick::catalog_mirror(src()), m.new_air());
     }
-    // lensbench 形式のカタログの玉はカタログのファイルの項目
+    // lensbench 形式のカタログの玉: 登録されたカタログでメーカーと型番から同じファイルが引ければその形（パスを
+    // 書かない）、ほかはカタログのファイルの項目
     let mut p = match &r.source {
+        Some(f) if !f.is_empty() && registered(&r.vendor, &r.part, f) => {
+            Pick::new_catalog_item(&r.vendor, &r.part)
+        }
         Some(f) if !f.is_empty() => {
             let mut p = Pick::new_user_item(f, &r.part);
             *p.vendor_mut() = r.vendor.clone();
@@ -41,4 +45,43 @@ pub(crate) fn pick_from(r: &LensRow) -> (Pick, f64) {
     // カタログの玉は中身を変えない前提なので、既定でロック（位置・後の空気は変えられる）
     p.set_locked(true);
     (p, air)
+}
+
+/// 登録されたカタログで vendor の part を引くとファイル file か
+fn registered(vendor: &str, part: &str, file: &str) -> bool {
+    lensbench_project::Registered::last().is_some_and(|c| same_file(&*c, vendor, part, file))
+}
+
+/// カタログ cat で vendor の part を引くとファイル file か
+fn same_file(
+    cat: &dyn lensbench_project::CatalogAccess,
+    vendor: &str,
+    part: &str,
+    file: &str,
+) -> bool {
+    use lensbench_core::vfs::canonicalize;
+    let canon = |p: &std::path::Path| canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    cat.item_file(vendor, part)
+        .is_some_and(|f| canon(&f) == canon(std::path::Path::new(file)))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn registered_items_are_found_by_the_same_file() {
+        let root =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/lenses/LBP");
+        let reg = lensbench_project::Registered::load(std::slice::from_ref(&root)).unwrap();
+        let f = root.join("parts.json").display().to_string();
+        assert!(super::same_file(&reg, "LB", "SL-254-50", &f));
+        assert!(super::same_file(&reg, "lb", "sl-254-50", &f));
+        // 別のファイルの同じ型番・無い品は登録された品でない（ファイルの項目のまま書く）
+        assert!(!super::same_file(
+            &reg,
+            "LB",
+            "SL-254-50",
+            "other/parts.json"
+        ));
+        assert!(!super::same_file(&reg, "LB", "SL-999", &f));
+    }
 }

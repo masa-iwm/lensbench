@@ -17,34 +17,35 @@ impl<'a, 'b> Ctx<'a, 'b> {
         &mut self,
         b: &Block,
     ) -> lensbench_core::Result<(Block, PathBuf, Loading, ItemFrame)> {
-        let Block::Import {
-            id,
-            source:
-                ImportSource::User(UserRef {
-                    path: catalog,
-                    item,
-                }),
-            place,
-            groups,
-            ..
-        } = b
+        let (
+            Block::Import {
+                id, place, groups, ..
+            },
+            Some(src),
+        ) = (b, b.item_source())
         else {
             unreachable!()
         };
+        let label = src.name().1.to_string();
         if !groups.is_empty() {
-            return Err(format!("{item}: groups are only for an imported .zmx").into());
+            return Err(format!("{label}: groups are only for an imported .zmx").into());
         }
-        let path = self.base.join(catalog);
+        // 登録されたカタログの品はメーカーと型番でファイルを引く（無い品は誤り）
+        let (path, item, it) = crate::part_source::user_item(&self.base, self.env, &src)?
+            .ok_or_else(|| {
+                let (v, p) = src.name();
+                lensbench_core::Error::Invalid(format!(
+                    "import {v} {p}: no such item in the catalogs"
+                ))
+                .with_code(lensbench_core::error::code::LENS_NOT_FOUND)
+            })?;
+        let item = &item;
         let key = Loading {
             file: lensbench_core::vfs::canonicalize(&path).unwrap_or_else(|_| path.clone()),
             item: Some(item.clone()),
         };
         self.not_loading(&key)?;
         let cat = UserCatalog::load_shared(&path)?;
-        let it = cat
-            .items
-            .get(item)
-            .ok_or_else(|| format!("{}: no item {item}", path.display()))?;
         let dirs = glass::catalog_dirs(&self.env.glass_dirs);
         let (g, missing) = glass::load_catalogs_shared(&it.glass_catalogs, &dirs);
         if !missing.is_empty() {

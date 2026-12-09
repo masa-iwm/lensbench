@@ -719,6 +719,7 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
                 crate::combo::catalog_vendor(b["source"]["user"]["path"].as_str().unwrap_or(""));
             p
         }
+        Some("import") if b["source"].get("catalog").is_some() => Pick::held(ElemKind::Catalog, b)?,
         Some("mirror") => {
             let mut p = Pick::held(ElemKind::Mirror, b)?;
             p.id = s(&b["id"]);

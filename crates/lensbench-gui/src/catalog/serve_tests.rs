@@ -157,9 +157,11 @@ fn json_catalog_parts_build() {
             assert!(bs.get("form").is_none(), "{bs}");
         }
         if parts[0] == "SL-254-50" {
-            assert!(b
-                .iter()
-                .any(|x| x["type"] == "import" && x["source"]["user"]["item"] == "SL-254-50"));
+            // 登録されたカタログの品は `catalog` の形（最後に読んだ登録されたカタログはほかの試験と共有なので、
+            // ファイルの項目の形も認める。決め方は pick の試験で見る）
+            assert!(b.iter().any(|x| x["type"] == "import"
+                && (x["source"]["catalog"]["part"] == "SL-254-50"
+                    || x["source"]["user"]["item"] == "SL-254-50")));
         }
         lensbench_core::vfs::write(&f, pr.to_string()).unwrap();
         // serve の load は系を差し替える（ほかのテストと並ぶ）ので、系を変えない下書きの断面で確かめる

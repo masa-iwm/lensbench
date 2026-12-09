@@ -13,8 +13,10 @@ use std::sync::Arc;
 #[derive(Debug, Clone, Default)]
 pub struct Registered {
     pub lens: Arc<LensCatalog>,
-    /// (メーカー, 型番) → 品を持つ lensbench 形式のカタログのファイル（後に読んだものを使う）
-    items: HashMap<(VendorKey, String), PathBuf>,
+    paths: Arc<Vec<PathBuf>>,
+    /// (メーカー, 型番) → 品を持つ lensbench 形式のカタログのファイル（後に読んだものを使う）。初めて引くときに読む
+    /// （品を引かない展開は .json を読まない）
+    items: Arc<std::sync::OnceLock<Items>>,
 }
 
 fn key(vendor: &str, part: &str) -> (VendorKey, String) {
@@ -26,21 +28,11 @@ impl Registered {
     /// lensbench 形式のカタログは [`UserCatalog::load_shared`] で、どちらも更新時刻で覚える）
     pub fn load(paths: &[PathBuf]) -> lensbench_core::Result<Registered> {
         let lens = LensCatalog::load_registered(paths)?;
-        let mut items = HashMap::new();
-        for f in catalog_json_files(paths) {
-            // ユーザーカタログでない .json（系のファイルなど）は飛ばす
-            let Ok(c) = UserCatalog::load_shared(&f) else {
-                continue;
-            };
-            let vendor = match c.vendor.as_str() {
-                "" => folder_name(&f),
-                v => v.to_string(),
-            };
-            for name in c.items.keys() {
-                items.insert(key(&vendor, name), f.clone());
-            }
-        }
-        let r = Registered { lens, items };
+        let r = Registered {
+            lens,
+            paths: Arc::new(paths.to_vec()),
+            items: Default::default(),
+        };
         use lensbench_core::sync::LockExt;
         *LAST.lock_ok() = Some(Arc::new(r.clone()));
         Ok(r)
@@ -53,6 +45,51 @@ impl Registered {
     }
 }
 
+type Items = Arc<HashMap<(VendorKey, String), PathBuf>>;
+
+/// lensbench 形式のカタログの品の表。登録されたパスと .json の更新時刻で覚える（展開のたびに読み直さない。
+/// ユーザーカタログでない .json も読み直さない）
+fn items(paths: &[PathBuf]) -> Items {
+    use lensbench_core::sync::LockExt;
+    type Stamps = Vec<(PathBuf, vfs::Stamp)>;
+    type Cache = HashMap<Vec<PathBuf>, (Stamps, Items)>;
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<Cache>> = std::sync::OnceLock::new();
+    let files = catalog_json_files(paths);
+    let stamps: Option<Stamps> = files
+        .iter()
+        .map(|f| vfs::stamp(f).ok().map(|s| (f.clone(), s)))
+        .collect();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(st) = &stamps {
+        if let Some((old, it)) = cache.lock_ok().get(paths) {
+            if old == st {
+                // 読まずに使い回しても、読んだファイルとして記録する（読み直しの判定）
+                vfs::record(&files);
+                return it.clone();
+            }
+        }
+    }
+    let mut items = HashMap::new();
+    for f in files {
+        // ユーザーカタログでない .json（系のファイルなど）は飛ばす
+        let Ok(c) = UserCatalog::load_shared(&f) else {
+            continue;
+        };
+        let vendor = match c.vendor.as_str() {
+            "" => folder_name(&f),
+            v => v.to_string(),
+        };
+        for name in c.items.keys() {
+            items.insert(key(&vendor, name), f.clone());
+        }
+    }
+    let items = Arc::new(items);
+    if let Some(st) = stamps {
+        cache.lock_ok().insert(paths.to_vec(), (st, items.clone()));
+    }
+    items
+}
+
 static LAST: std::sync::Mutex<Option<Arc<Registered>>> = std::sync::Mutex::new(None);
 
 impl CatalogAccess for Registered {
@@ -61,7 +98,10 @@ impl CatalogAccess for Registered {
     }
 
     fn item_file(&self, vendor: &str, part: &str) -> Option<PathBuf> {
-        self.items.get(&key(vendor, part)).cloned()
+        self.items
+            .get_or_init(|| items(&self.paths))
+            .get(&key(vendor, part))
+            .cloned()
     }
 }
 

@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 pub enum ImportSource {
     File(ImportFile),
     User(UserRef),
+    /// 登録されたカタログの lensbench 形式の品（メーカーと型番で引く。パスを書かない）
+    Catalog(PartRef),
 }
 
 /// .zmx から取り込む系（面 from〜to、既定は面 1 から像面の手前まで。空気間隔も含む）。`path` は lensbench の系
@@ -87,6 +89,21 @@ impl Block {
                 source: ImportSource::User(u),
                 ..
             } => Some(u),
+            _ => None,
+        }
+    }
+
+    /// カタログの品（ユーザーカタログの項目か、登録されたカタログの品）なら、その出どころ
+    pub fn item_source(&self) -> Option<PartSource> {
+        match self {
+            Block::Import {
+                source: ImportSource::User(u),
+                ..
+            } => Some(PartSource::User(u.clone())),
+            Block::Import {
+                source: ImportSource::Catalog(r),
+                ..
+            } => Some(PartSource::Catalog(r.clone())),
             _ => None,
         }
     }

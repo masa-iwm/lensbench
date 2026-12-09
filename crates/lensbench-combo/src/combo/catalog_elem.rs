@@ -1,7 +1,7 @@
 //! カタログの玉の要素（[`ElemKind::Catalog`]）: 玉のブロック（`source` の `vendor`・`part`）か、ユーザーカタログの
 //! 項目のブロック（`user` の `catalog`・`item`）をそのまま持つ（文書モデル 3 段目）。型番・ファイルはブロックから読む
 
-use lensbench_project::{Block, ImportSource, LensSource, UserRef};
+use lensbench_project::{Block, ImportSource, LensSource, PartRef, UserRef};
 
 use super::{ElemKind, Pick};
 
@@ -39,15 +39,39 @@ impl Pick {
         p
     }
 
-    /// ユーザーカタログの項目か（群として入るので、反転・前面の絞りを持たない）
+    /// 登録されたカタログの lensbench 形式の品（vendor の part。パスを書かない）
+    pub fn new_catalog_item(vendor: &str, part: &str) -> Pick {
+        let mut p = Pick::new(ElemKind::Catalog);
+        p.block = Block::Import {
+            id: String::new(),
+            source: ImportSource::Catalog(PartRef {
+                vendor: vendor.into(),
+                part: part.into(),
+            }),
+            groups: Vec::new(),
+            place: Default::default(),
+            faces: Default::default(),
+        };
+        p
+    }
+
+    /// lensbench 形式の品（ユーザーカタログの項目か登録されたカタログの品）か（群として入るので、反転・前面の
+    /// 絞りを持たない）
     pub fn is_user_item(&self) -> bool {
-        self.kind == ElemKind::Catalog && self.block.user_item().is_some()
+        self.kind == ElemKind::Catalog && self.block.item_source().is_some()
     }
 
     /// 型番（カタログの玉はブロックの part・item、カタログの鏡・BS は欄）
     pub fn part_no(&self) -> &str {
         match (&self.kind, &self.block) {
             (ElemKind::Catalog, b) if b.user_item().is_some() => &b.user_item().unwrap().item,
+            (
+                ElemKind::Catalog,
+                Block::Import {
+                    source: ImportSource::Catalog(PartRef { part, .. }),
+                    ..
+                },
+            ) => part,
             (
                 ElemKind::Catalog,
                 Block::Lens {
@@ -78,6 +102,13 @@ impl Pick {
                 },
             ) => vendor,
             (ElemKind::Catalog, Block::Lens { .. }) => "",
+            (
+                ElemKind::Catalog,
+                Block::Import {
+                    source: ImportSource::Catalog(PartRef { vendor, .. }),
+                    ..
+                },
+            ) => vendor,
             (
                 ElemKind::Mirror,
                 Block::Mirror {

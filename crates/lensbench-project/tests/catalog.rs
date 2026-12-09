@@ -553,3 +553,36 @@ MAZH 0 0\nDIAM 5.5\nSURF 3\nCURV 0\nDISZ 0\n";
     assert!((s.surfaces[1].c - 0.1).abs() < 1e-12);
     assert!((s.surfaces[2].c + 0.1).abs() < 1e-12);
 }
+
+#[test]
+fn registered_lens_items_import_by_vendor_and_part() {
+    let lbp = root().join("examples/lenses/LBP");
+    let reg = lensbench_project::Registered::load(std::slice::from_ref(&lbp)).unwrap();
+    let mk = |src: &str| {
+        let s = format!(
+            r#"{{"format": "lensbench-project", "format_version": 2, "name": "c", {HEAD}
+            "blocks": [{{"type": "stop", "semi": 4}}, {{"type": "air", "t": 5}},
+              {{"type": "import", "id": "L", "source": {src}}}, {{"type": "air", "t": 50}}]}}"#
+        );
+        let p: Project = serde_json::from_str(&s).unwrap();
+        let e = Env {
+            catalog: Some(&reg),
+            ..env_at(&root())
+        };
+        expand(&p, &e, &ExpandOpts::default()).map(|x| x.system)
+    };
+    let path = lbp
+        .join("parts.json")
+        .display()
+        .to_string()
+        .replace('\\', "/");
+    let a = mk(&format!(
+        r#"{{"user": {{"path": "{path}", "item": "SL-254-50"}}}}"#
+    ))
+    .unwrap();
+    let b = mk(r#"{"catalog": {"vendor": "lb", "part": "sl-254-50"}}"#).unwrap();
+    assert_eq!(a.surfaces.len(), b.surfaces.len());
+    same_rays(&a, &b, 1e-12);
+    let e = mk(r#"{"catalog": {"vendor": "LB", "part": "SL-999"}}"#).unwrap_err();
+    assert!(e.to_string().contains("no such item"), "{e}");
+}

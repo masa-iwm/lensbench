@@ -1831,6 +1831,19 @@
             "user"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "登録されたカタログの lensbench 形式の品（メーカーと型番で引く。パスを書かない）",
+          "properties": {
+            "catalog": {
+              "$ref": "#/$defs/PartRef"
+            }
+          },
+          "required": [
+            "catalog"
+          ],
+          "type": "object"
         }
       ]
     },

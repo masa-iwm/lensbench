@@ -717,7 +717,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 self.gap(*shift);
             }
             Block::Import {
-                source: ImportSource::User(_),
+                source: ImportSource::User(_) | ImportSource::Catalog(_),
                 ..
             } => {
                 let (g, dir, key) = self.user_group(b)?;
@@ -1347,9 +1347,14 @@ impl<'a, 'b> Ctx<'a, 'b> {
             }
             Block::Import {
                 id,
-                source: ImportSource::User(UserRef { item, .. }),
+                source: src @ (ImportSource::User(_) | ImportSource::Catalog(_)),
                 ..
             } => {
+                let item = match src {
+                    ImportSource::User(UserRef { item, .. }) => item,
+                    ImportSource::Catalog(PartRef { part, .. }) => part,
+                    ImportSource::File(_) => unreachable!(),
+                };
                 let (g, dir, key, frame) = self.user_group_frame(b)?;
                 let base = std::mem::replace(&mut self.base, dir);
                 self.loading.push(key);
