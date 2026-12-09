@@ -142,11 +142,19 @@ fn refuses_what_it_cannot_write() {
         .unwrap()
         .push(json!({ "type": "air", "t": 2 }));
     assert!(Combo::from_project(&tg2, &dir).is_ok());
-    // 空気が続く: 2 つ目の空気はブロックをそのまま持つ要素
-    let c = with(json!([stop, air, lens, air, air])).unwrap();
-    assert_eq!(c.elems().len(), 2);
-    assert_eq!(c.elems()[1].kind(), ElemKind::Raw);
-    // 並びの途中で続く空気も、保存すると同じブロックに戻る（そのまま持つ空気の後に空気 0 を足さない）
+    // 空気が続く: 要素の後の空気のブロックの並びにそのまま持つ（最初の空気が空気の口の値）
+    let c = with(json!([stop, air, lens, air, { "type": "air", "t": 4 }])).unwrap();
+    assert_eq!(c.elems().len(), 1);
+    assert_eq!(c.n_airs_at(&[0]), 2);
+    assert_eq!(c.air_after(0), 10.0);
+    // 要素の後に空気が無い形もそのまま（空気の口は 0、保存しても空気を足さない）
+    let c = with(json!([stop, air, lens])).unwrap();
+    assert!(!c.has_air_at(&[0]));
+    assert_eq!(
+        c.project()["blocks"].as_array().unwrap().last().unwrap()["type"],
+        "lens"
+    );
+    // 並びの途中で続く空気も、保存すると同じブロックに戻る
     let blocks = json!([stop, air, lens, { "type": "air", "t": 10 }, { "type": "air", "t": 5 },
         { "type": "air", "t": 3 }, lens, air]);
     let c = with(blocks.clone()).unwrap();

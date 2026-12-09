@@ -9,30 +9,22 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::combo::{Combo, ElemKind, GroupDef, Pick};
+use crate::combo::air::first_mut;
+use crate::combo::{Air, Combo, ElemKind, GroupDef, Pick};
 
 /// BS の口の先の並び
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Branch {
-    /// BS の口から最初の要素まで（要素が無ければ像面まで）[mm]
-    pub(crate) air: f64,
-    /// 口の先の最初の空気の id（パラメータ `id.t`・状態の値で指す）と媒質（空なら空気）
-    pub(crate) air_id: String,
-    pub(crate) air_medium: String,
-    /// 状態ごとの最初の空気（状態の名前 → mm。id のある空気だけ）
-    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub(crate) state_air: std::collections::BTreeMap<String, f64>,
+    /// BS の口から最初の要素までの空気のブロックの並び（要素が無ければ像面まで）
+    pub(crate) lead: Vec<Air>,
     pub(crate) picks: Vec<Pick>,
 }
 
 impl Default for Branch {
     fn default() -> Self {
         Branch {
-            air: 20.0,
-            air_id: String::new(),
-            air_medium: String::new(),
-            state_air: Default::default(),
+            lead: vec![Air::new(20.0)],
             picks: Vec::new(),
         }
     }
@@ -301,7 +293,12 @@ impl Combo {
         match g {
             Gap::Stop => Some(&mut self.stop_gap),
             Gap::Air(l) => self.get_mut(l).map(|p| p.air_mut(st.as_deref())),
-            Gap::Lead(l, k) => self.get_mut(l)?.ports.get_mut(*k).map(|b| &mut b.air),
+            Gap::Lead(l, k) => self.get_mut(l)?.ports.get_mut(*k).map(|b| {
+                // 状態の値は id のある空気だけが持てる（書き出しで状態の set に書けるのは id のある空気）
+                let a = first_mut(&mut b.lead);
+                let st = st.as_deref().filter(|_| !a.id.is_empty());
+                a.at_mut(st)
+            }),
         }
     }
 
@@ -310,7 +307,11 @@ impl Combo {
         match g {
             Gap::Stop => Some(self.stop_gap),
             Gap::Air(l) => self.get(l).map(|p| p.air_in(self.active_state())),
-            Gap::Lead(l, k) => self.get(l)?.ports.get(*k).map(|b| b.air),
+            Gap::Lead(l, k) => self
+                .get(l)?
+                .ports
+                .get(*k)
+                .map(|b| b.lead.first().map_or(0.0, |a| a.at(self.active_state()))),
         }
     }
 
@@ -440,20 +441,14 @@ impl Combo {
             let bs = &mut list[i];
             bs.branched = true;
             bs.ports[port] = Branch {
-                air: bs.air,
-                air_id: std::mem::take(&mut bs.air_id),
-                air_medium: std::mem::take(&mut bs.air_medium),
-                state_air: std::mem::take(&mut bs.state_air),
+                lead: std::mem::take(&mut bs.after),
                 picks: rest,
             };
         } else {
             let bs = &mut list[i];
             bs.branched = false;
             let b = std::mem::take(&mut bs.ports[port]);
-            bs.air = b.air;
-            bs.air_id = b.air_id;
-            bs.air_medium = b.air_medium;
-            bs.state_air = b.state_air;
+            bs.after = b.lead;
             for x in bs.ports.iter_mut() {
                 *x = Branch::default();
             }
@@ -469,7 +464,7 @@ impl Combo {
 
     /// [`Combo::insert_chain`]。split が false なら前の空気を分けない
     pub fn insert_chain_with(&mut self, at: usize, mut p: Pick, air: f64, split: bool) -> usize {
-        p.air = air;
+        p.after = vec![Air::new(air)];
         let chain = self.chain();
         if chain.is_empty() {
             self.picks.push(p);
@@ -508,7 +503,7 @@ impl Combo {
                 if let Some(v) = self.gap(&g) {
                     let half = *v / 2.0;
                     *v = half;
-                    p.air = half;
+                    p.after[0].t = half;
                 }
             }
         }
@@ -597,7 +592,7 @@ impl Combo {
         let mut bs = Pick::new(ElemKind::Splitter);
         bs.edit_bs(|b| b.size = 20.0);
         bs.branched = true;
-        bs.ports[0].air = 30.0;
+        bs.ports[0].lead = vec![Air::new(30.0)];
         bs.ports[0].picks = vec![
             {
                 let mut l = Pick::new(ElemKind::Lens);
@@ -608,7 +603,7 @@ impl Combo {
                     semi: 10.0,
                     ..Default::default()
                 });
-                l.air = 40.0;
+                l.set_air(40.0);
                 l
             },
             {
@@ -621,7 +616,7 @@ impl Combo {
                 m
             },
         ];
-        bs.ports[1].air = 75.0;
+        bs.ports[1].lead = vec![Air::new(75.0)];
         bs.ports[1].picks = vec![{
             let mut m = Pick::new(ElemKind::Mirror);
             m.set_mirror_tilt([0.0; 2]);
@@ -631,10 +626,10 @@ impl Combo {
             });
             m
         }];
-        bs.ports[2].air = 50.0;
+        bs.ports[2].lead = vec![Air::new(50.0)];
         let mut stop = Pick::new(ElemKind::Stop);
         stop.set_semi(3.0);
-        stop.air = 20.0;
+        stop.set_air(20.0);
         c.picks.push(stop);
         c.picks.push(bs);
         c
@@ -642,14 +637,39 @@ impl Combo {
 }
 
 impl Pick {
-    /// 後の空気のブロックの id（持っている id か、状態で変える空気なら「要素の id_air」）
-    pub fn air_name(&self, id: &str) -> Option<String> {
-        if !self.air_id.is_empty() {
-            Some(self.air_id.clone())
+    /// 後の k 番目の空気のブロックの id（持っている id か、状態で変える空気なら「要素の id_air」、2 つ目からは
+    /// 「id_air2」…）
+    pub fn air_name(&self, id: &str, k: usize) -> Option<String> {
+        let a = self.after.get(k)?;
+        if !a.id.is_empty() {
+            Some(a.id.clone())
+        } else if a.state.is_empty() {
+            None
+        } else if k == 0 {
+            Some(format!("{id}_air"))
         } else {
-            (!self.state_air.is_empty()).then(|| format!("{id}_air"))
+            Some(format!("{id}_air{}", k + 1))
         }
     }
+
+    /// 後の空気のブロック（要素の id は id）
+    fn air_blocks(&self, id: &str) -> Vec<Value> {
+        (0..self.after.len())
+            .map(|k| air_json(&self.after[k], self.air_name(id, k)))
+            .collect()
+    }
+}
+
+/// 空気のブロック（id は name）
+fn air_json(a: &Air, name: Option<String>) -> Value {
+    let mut air = json!({ "type": "air", "t": a.t });
+    if let Some(n) = name.filter(|n| !n.is_empty()) {
+        air["id"] = json!(n);
+    }
+    if let Some(m) = lensbench_project::medium_json(&a.medium) {
+        air["medium"] = m;
+    }
+    air
 }
 
 /// 木からブロックを作るときの共通の値
@@ -768,39 +788,29 @@ fn go(
             for (k, key) in ["b", "c", "d"].into_iter().enumerate() {
                 let mut sub = loc.clone();
                 sub.push(k);
-                let port = &p.ports[k];
-                let mut air = json!({ "type": "air", "t": port.air });
-                if !port.air_id.is_empty() {
-                    air["id"] = json!(port.air_id);
-                }
-                if let Some(m) = lensbench_project::medium_json(&port.air_medium) {
-                    air["medium"] = m;
-                }
-                let mut v = vec![air];
+                let mut v: Vec<Value> = p.ports[k]
+                    .lead
+                    .iter()
+                    .map(|a| air_json(a, Some(a.id.clone())))
+                    .collect();
                 go(&p.ports[k].picks, &sub, cx, used, &mut v);
                 b["ports"][key] = Value::Array(v);
             }
             // 分岐のある BS は並びの最後
-            parts.push((Vec::new(), b, None));
+            parts.push((Vec::new(), b, Vec::new()));
             break;
         }
         // 合流は並びの最後（後の空気は置かない）
         if p.is_join() {
-            parts.push((Vec::new(), b, None));
+            parts.push((Vec::new(), b, Vec::new()));
             break;
         }
         // 分岐の中の往路を戻る鏡の後は、BS へ戻る（後の空気は置かない）
         if p.kind == ElemKind::Mirror && p.mirror().back && !prefix.is_empty() {
-            parts.push((Vec::new(), b, None));
+            parts.push((Vec::new(), b, Vec::new()));
             continue;
         }
-        let mut air = json!({ "type": "air", "t": p.air });
-        if let Some(a) = p.air_name(&id) {
-            air["id"] = json!(a);
-        }
-        if let Some(m) = lensbench_project::medium_json(&p.air_medium) {
-            air["medium"] = m;
-        }
+        let air = p.air_blocks(&id);
         // 要素の名前と同じ名前は群にしない
         let g: Vec<String> = p
             .group
@@ -808,19 +818,13 @@ fn go(
             .filter(|g| !cx.names.iter().any(|n| n == *g))
             .cloned()
             .collect();
-        // そのまま持つ空気（空気が続く所）の後には、後の空気 0 を書かない（開いたブロックに戻る）
-        let bare_air = p.kind == ElemKind::Raw
-            && matches!(p.block, lensbench_project::Block::Air { .. })
-            && p.air == 0.0
-            && p.air_id.is_empty()
-            && p.air_medium.trim().is_empty();
-        parts.push((g, b, (!bare_air).then_some(air)));
+        parts.push((g, b, air));
     }
     wrap(&parts, 0, cx, used, out);
 }
 
 /// 要素ごとの（群の道、ブロック、後の空気）
-type Part = (Vec<String>, Value, Option<Value>);
+type Part = (Vec<String>, Value, Vec<Value>);
 
 /// 群の道の段 depth で、続く同じ名前の要素を群のブロックにして out へ（中はその次の段で入れ子に）。群の最後の
 /// 要素の後の空気は群の外。同じ名前の群は最初の続きだけ（離れた続きはその段を群にせず、内側の段は見る）
@@ -840,7 +844,7 @@ fn wrap(
         let Some(g) = g else {
             for (_, b, air) in &parts[i..e] {
                 out.push(b.clone());
-                out.extend(air.clone());
+                out.extend(air.iter().cloned());
             }
             i = e;
             continue;
@@ -853,9 +857,7 @@ fn wrap(
         let mut inner = Vec::new();
         wrap(&parts[i..e], depth + 1, cx, used, &mut inner);
         let tail = parts[e - 1].2.clone();
-        if tail.is_some() {
-            inner.pop();
-        }
+        inner.truncate(inner.len().saturating_sub(tail.len()));
         let mut b = json!({ "type": "group", "id": g, "blocks": inner });
         if let Some(d) = cx.groups.iter().find(|d| d.name == g) {
             if !d.role.is_empty() {

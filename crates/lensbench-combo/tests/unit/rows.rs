@@ -62,6 +62,8 @@ fn same_rows(c: &Combo, name: &str, bad: &mut Vec<String>) {
                 return;
             }
             let want = match &s.after {
+                // 空気のブロックが無い（要素の後に空気が無い形）: 行にも空気が無い
+                Some(Gap::Air(l)) if !c.has_air_at(l) => None,
                 Some(Gap::Air(l)) => Some(c.air_at(l, st)),
                 Some(Gap::Lead(l, port)) => c.lead_air(l, *port),
                 Some(Gap::Stop) | None => None,

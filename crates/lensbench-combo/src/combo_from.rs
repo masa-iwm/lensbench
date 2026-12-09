@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
+use crate::combo::Air;
 use crate::combo::{
     Combo, ElemKind, GroupDef, MechPick, Pick, SurfEdit, SurfKind, SurfRow, ZGroup,
 };
@@ -496,20 +497,30 @@ fn settings(c: &mut Combo, v: &Value) -> R<()> {
     Ok(())
 }
 
-/// 並びの要素と、その後の空気（t, id）
-type Item = (Pick, Option<(f64, String, String)>);
+/// 並びの要素と、その後の空気のブロックの並び
+type Item = (Pick, Vec<Air>);
+
+/// 空気のブロック 1 つ
+fn air_of(b: &Value) -> Air {
+    Air {
+        t: f(&b["t"], 0.0),
+        id: s(&b["id"]),
+        medium: lensbench_project::medium_text(&b["medium"]),
+        state: Default::default(),
+    }
+}
 
 /// ブロックの並びを要素の並びにする（群は要素の group、分岐のある BS は口の先）。branch は BS の口の先の並び
 fn list(bs: &[Value], branch: bool, groups: &mut Vec<GroupDef>) -> R<Vec<Pick>> {
     let items = items(bs, groups, &[])?;
     let n = items.len();
     let mut out = Vec::new();
-    for (k, (mut p, air)) in items.into_iter().enumerate() {
+    for (k, (mut p, airs)) in items.into_iter().enumerate() {
         // 空気を持たない要素: 分岐のある BS（並びの最後）、合流（並びの最後）と、口の先の往路を戻る鏡
         let bare =
             p.branched || p.is_join() || (branch && p.kind == ElemKind::Mirror && p.mirror().back);
-        match (bare, air) {
-            (true, None) => {
+        match (bare, airs.is_empty()) {
+            (true, true) => {
                 if p.branched && k + 1 != n {
                     return Err("blocks after a branched splitter".into());
                 }
@@ -517,26 +528,23 @@ fn list(bs: &[Value], branch: bool, groups: &mut Vec<GroupDef>) -> R<Vec<Pick>> 
                     return Err("blocks after a join".into());
                 }
             }
-            (false, Some((t, id, m))) => {
-                p.air = t;
-                p.air_id = id;
-                p.air_medium = m;
-            }
-            // 最上位の最後の要素の後に空気が無い: 空気 0 と同じ（[`canon`]）
-            (false, None) if !branch && k + 1 == n => p.air = 0.0,
-            // 空気を持たない要素の後の空気（往路を戻る鏡の後など）: 空気のブロックをそのまま持つ要素
-            (true, Some((t, id, m))) if !p.branched && !p.is_join() => {
-                let mut a = json!({ "type": "air", "t": t });
-                if !id.is_empty() {
-                    a["id"] = json!(id);
+            // 空気が無い・続く形もそのまま
+            (false, _) => p.after = airs,
+            // 空気を持たない要素の後の空気（往路を戻る鏡の後など）: 最初の空気のブロックをそのまま持つ要素
+            (true, false) if !p.branched && !p.is_join() => {
+                let mut airs = airs.into_iter();
+                let a = airs.next().expect("空気");
+                let mut b = json!({ "type": "air", "t": a.t });
+                if !a.id.is_empty() {
+                    b["id"] = json!(a.id);
                 }
-                if let Some(m) = lensbench_project::medium_json(&m) {
-                    a["medium"] = m;
+                if let Some(m) = lensbench_project::medium_json(&a.medium) {
+                    b["medium"] = m;
                 }
                 let group = p.group.clone();
                 out.push(p);
-                let mut q = held_raw(&a, &group)?;
-                q.air = 0.0;
+                let mut q = held_raw(&b, &group)?;
+                q.after = airs.collect();
                 p = q;
             }
             _ => return Err(format!("air after {}", p.id)),
@@ -561,19 +569,7 @@ fn items(bs: &[Value], groups: &mut Vec<GroupDef>, group: &[String]) -> R<Vec<It
         match b["type"].as_str() {
             Some("air") => {
                 let last = out.last_mut().ok_or("air before the first element")?;
-                if last.1.is_some() {
-                    // 空気が続く: 2 つ目からはブロックをそのまま持つ要素（後の空気 0）
-                    out.push((
-                        held_raw(b, group)?,
-                        Some((0.0, String::new(), String::new())),
-                    ));
-                    continue;
-                }
-                last.1 = Some((
-                    f(&b["t"], 0.0),
-                    s(&b["id"]),
-                    lensbench_project::medium_text(&b["medium"]),
-                ));
+                last.1.push(air_of(b));
             }
             Some("group") => {
                 let id = s(&b["id"]);
@@ -600,9 +596,9 @@ fn items(bs: &[Value], groups: &mut Vec<GroupDef>, group: &[String]) -> R<Vec<It
                     )
                 })
                 .and_then(Result::ok)
-                .filter(|inner| !inner.is_empty() && inner.last().is_some_and(|x| x.1.is_none()));
+                .filter(|inner| !inner.is_empty() && inner.last().is_some_and(|x| x.1.is_empty()));
                 let Some(inner) = inner else {
-                    out.push((held_raw(b, group)?, None));
+                    out.push((held_raw(b, group)?, Vec::new()));
                     continue;
                 };
                 groups.extend(inner_groups);
@@ -620,7 +616,7 @@ fn items(bs: &[Value], groups: &mut Vec<GroupDef>, group: &[String]) -> R<Vec<It
             _ => {
                 let mut p = elem_or_raw(b, groups)?;
                 p.group = group.to_vec();
-                out.push((p, None));
+                out.push((p, Vec::new()));
             }
         }
     }
@@ -766,14 +762,10 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
                     continue;
                 };
                 p.branched = true;
-                let (air, rest) = match a.split_first() {
-                    Some((x, rest)) if x["type"] == "air" => (x, rest),
-                    _ => return Err(format!("splitter port {key} starts without air")),
-                };
-                p.ports[k].air = f(&air["t"], 0.0);
-                p.ports[k].air_id = s(&air["id"]);
-                p.ports[k].air_medium = lensbench_project::medium_text(&air["medium"]);
-                p.ports[k].picks = list(rest, true, groups)?;
+                // 口の先の頭の空気（無い・続く形もそのまま）
+                let n = a.iter().take_while(|x| x["type"] == "air").count();
+                p.ports[k].lead = a[..n].iter().map(air_of).collect();
+                p.ports[k].picks = list(&a[n..], true, groups)?;
             }
             p
         }
@@ -955,29 +947,17 @@ fn find_zgroup<'a>(ps: &'a mut [Pick], id: &str) -> Option<&'a mut ZGroup> {
     None
 }
 
-/// 後の空気の id で要素を
-fn find_air<'a>(ps: &'a mut [Pick], id: &str) -> Option<&'a mut Pick> {
+/// id の空気（要素の後・BS の口の先）
+fn find_air<'a>(ps: &'a mut [Pick], id: &str) -> Option<&'a mut Air> {
     for p in ps {
-        if p.air_id == id {
-            return Some(p);
+        if let Some(a) = p.after.iter_mut().find(|a| a.id == id) {
+            return Some(a);
         }
         for b in p.ports.iter_mut() {
+            if let Some(a) = b.lead.iter_mut().find(|a| a.id == id) {
+                return Some(a);
+            }
             if let Some(x) = find_air(&mut b.picks, id) {
-                return Some(x);
-            }
-        }
-    }
-    None
-}
-
-/// 口の最初の空気が id の BS の口
-fn find_port_air<'a>(ps: &'a mut [Pick], id: &str) -> Option<&'a mut crate::combo::Branch> {
-    for p in ps {
-        for b in p.ports.iter_mut() {
-            if b.air_id == id {
-                return Some(b);
-            }
-            if let Some(x) = find_port_air(&mut b.picks, id) {
                 return Some(x);
             }
         }
@@ -1054,22 +1034,11 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                 }
                 continue;
             }
-            if let Some(b) = find_port_air(&mut c.picks, id) {
+            if let Some(a) = find_air(&mut c.picks, id) {
                 for (k, x) in set {
                     match k.as_str() {
                         "t" => {
-                            b.state_air.insert(n.clone(), f(x, 0.0));
-                        }
-                        _ => return Err(format!("state {n} {id} {k}")),
-                    }
-                }
-                continue;
-            }
-            if let Some(q) = find_air(&mut c.picks, id) {
-                for (k, x) in set {
-                    match k.as_str() {
-                        "t" => {
-                            q.state_air.insert(n.clone(), f(x, 0.0));
+                            a.state.insert(n.clone(), f(x, 0.0));
                         }
                         _ => return Err(format!("state {n} {id} {k}")),
                     }

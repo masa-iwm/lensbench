@@ -146,6 +146,6 @@ impl Branch {
 
     /// 口から最初の要素までの空気 [mm]
     pub fn air_mut(&mut self) -> &mut f64 {
-        &mut self.air
+        &mut crate::combo::air::first_mut(&mut self.lead).t
     }
 }

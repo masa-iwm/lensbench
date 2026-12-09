@@ -6,6 +6,7 @@ use std::ops::Range;
 
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
+use crate::combo::air::first_mut;
 use crate::combo::{Combo, ElemKind, Pick, SurfKind, SurfRow};
 use crate::combo_tree::Gap;
 use crate::i18n::tr;
@@ -26,7 +27,7 @@ impl Combo {
         if p.locked {
             return Err(tr("A locked element cannot be changed").into());
         }
-        let gap = p.surf_rows().iter().map(|r| r.t).sum::<f64>() + p.air;
+        let gap = p.surf_rows().iter().map(|r| r.t).sum::<f64>() + p.air_sum(None);
         let id = self.ids().get(k).cloned().unwrap_or_default();
         let referred = self
             .all()
@@ -62,20 +63,21 @@ impl Combo {
             // 前の要素の後の空気: 状態ごとの後の空気にも、その状態での面の並びの間隔を足す
             Some(Some(Gap::Air(l))) => {
                 let q = self.get_mut(&l).ok_or_else(outside)?;
-                let names: std::collections::BTreeSet<String> = q
-                    .state_air
+                let qa = first_mut(&mut q.after);
+                let names: std::collections::BTreeSet<String> = qa
+                    .state
                     .keys()
-                    .chain(plane.state_air.keys())
+                    .chain(plane.after.iter().flat_map(|a| a.state.keys()))
                     .cloned()
                     .collect();
                 for n in names {
-                    let v = q.air_in(Some(&n)) + rows_t + plane.air_in(Some(&n));
-                    q.state_air.insert(n, v);
+                    let v = qa.at(Some(&n)) + rows_t + plane.air_sum(Some(&n));
+                    qa.state.insert(n, v);
                 }
-                q.air += gap;
+                qa.t += gap;
             }
             // 状態ごとの値を持てない間隔（前の絞りから・BS の口の最初・最初の空気）
-            _ if !plane.state_air.is_empty() => {
+            _ if plane.after.iter().any(|a| !a.state.is_empty()) => {
                 return Err(tr(
                     "This surface list has spacings for states, and the spacing before it cannot hold them, so it cannot be removed",
                 )
@@ -86,7 +88,7 @@ impl Combo {
                     .get_mut(&l)
                     .and_then(|q| q.ports.get_mut(port))
                     .ok_or_else(outside)?;
-                b.air += gap;
+                first_mut(&mut b.lead).t += gap;
             }
             Some(Some(Gap::Stop)) => self.stop_gap += gap,
             Some(None) => return Err(outside()),
@@ -104,7 +106,7 @@ impl Combo {
         // 行の厚さ = 次の面までの間隔（最後の面は要素の後の空気まで含める）
         let mut rows = p.surf_rows();
         let n = rows.len();
-        rows[n - 1].t += p.air;
+        rows[n - 1].t += p.air_in(None);
         let i = nth_face(&rows, rel).ok_or_else(outside)?;
         let std = |r: &SurfRow| r.kind == SurfKind::Standard;
         if !std(&rows[i]) || rows.get(i + 1).is_some_and(|r| !std(r)) {
@@ -144,7 +146,7 @@ impl Combo {
             return Err(outside());
         }
         // 玉の最後の面の厚さは使わないので、要素の後の空気にする
-        rows[n - 1].t = p.air;
+        rows[n - 1].t = p.air_in(None);
         rows[rel].glass.clear();
         let kind = |r: &[SurfRow]| {
             if r.len() >= 2 && r[..r.len() - 1].iter().any(|x| !x.glass.is_empty()) {
@@ -170,7 +172,8 @@ impl Combo {
         let moved = p.decenter() != [0.0; 2]
             || p.tilt() != [0.0; 3]
             || !p.state_on.is_empty()
-            || !p.state_air.is_empty()
+            || p.after.iter().any(|a| !a.state.is_empty())
+            || p.after.len() > 1
             || !p.state_place.is_empty()
             || !p.state_edits.is_empty()
             || !p.state_stop.is_empty()
@@ -233,7 +236,7 @@ impl Combo {
                 // 行は光の進む順なので、反転は持たない（中身を作り直したので反転も消えている）
                 let mut rs = rows[part.1.clone()].to_vec();
                 // 最後の面の後の間隔は要素の後の空気
-                q.air = rs.last().map_or(0.0, |r| r.t);
+                q.set_air(rs.last().map_or(0.0, |r| r.t));
                 if let Some(r) = rs.last_mut() {
                     r.t = 0.0;
                 }
@@ -257,7 +260,9 @@ impl Combo {
                     q.set_surf_rows(&rs);
                 }
                 if pi > 0 {
-                    q.air_id.clear();
+                    if let Some(a) = q.after.first_mut() {
+                        a.id.clear();
+                    }
                 }
                 q.edits_for.clear();
                 q

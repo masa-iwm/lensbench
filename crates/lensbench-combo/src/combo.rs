@@ -16,8 +16,8 @@ use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 pub use layout_json::pts;
 pub use layout_json::{block_after, block_back_spans, block_spans, spans_in};
 mod access;
-mod air;
-pub use air::NEW_AIR;
+pub(crate) mod air;
+pub use air::{Air, NEW_AIR};
 mod ap_shape;
 pub mod aperture;
 mod bs;
@@ -327,15 +327,16 @@ impl ElemKind {
     }
 }
 
-/// 組合せの 1 つの要素（項目は種類ごとに使うものだけ。無い項目は既定）
+/// 組合せの 1 つの要素（項目は種類ごとに使うものだけ。無い項目は既定）。知らない項目（前の版の作業の状態の `air`
+/// など）があれば読まない（既定の値で黙って読むと、戻した文書の値が変わる）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Pick {
     pub(crate) kind: ElemKind,
     pub(crate) vendor: String,
     pub(crate) part: String,
-    /// この要素の後の空気 [mm]（最後の要素では像面まで）
-    pub(crate) air: f64,
+    /// この要素の後の空気のブロックの並び（最後の要素では像面まで。無ければ空気なし）
+    pub(crate) after: Vec<Air>,
     /// ロック: 中身（種類ごとの欄・面・反転）を変えない。位置・後の空気は変えられる
     pub(crate) locked: bool,
     /// ロックしたとき、位置（図のドラッグ・キー・偏心・傾き）と後の空気も変えない
@@ -358,8 +359,6 @@ pub struct Pick {
     pub(crate) stop: Option<usize>,
     /// 状態ごとの ON/OFF（状態の名前 → 値。無ければ on）
     pub(crate) state_on: BTreeMap<String, bool>,
-    /// 状態ごとの後の空気 [mm]（無ければ air）
-    pub(crate) state_air: BTreeMap<String, f64>,
     /// 状態ごとの偏心・傾き（無ければ decenter・tilt。置き方を持つ要素と鏡）
     pub(crate) state_place: BTreeMap<String, StatePlace>,
     /// 状態ごとの面の値の上書き（状態の名前 → 上書き。同じ面・同じ値の基本の上書き edits より優先。多重構成の表の面の行）
@@ -388,14 +387,9 @@ pub struct Pick {
     /// edits・ops を付けたときの面の並びの印（[`Pick::surf_sig`]）。面の数・順・元が変わったら上書きを外す
     #[serde(skip_serializing_if = "String::is_empty")]
     pub(crate) edits_for: String,
-    /// ブロックの id・後の空気の id（開いたプロジェクトの id を残す。空なら種類から付ける、[`Combo::ids_all`]）
+    /// ブロックの id（開いたプロジェクトの id を残す。空なら種類から付ける、[`Combo::ids_all`]）
     #[serde(skip_serializing_if = "String::is_empty")]
     pub(crate) id: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub(crate) air_id: String,
-    /// 後の間隔を満たす媒質（液浸。空なら空気）。最後の要素の後なら像空間の媒質
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub(crate) air_medium: String,
 }
 
 /// 要素の面の値の上書き（面は要素の面のうち座標ブレークを除いた番号）
@@ -412,7 +406,7 @@ impl Default for Pick {
             kind: ElemKind::Catalog,
             vendor: String::new(),
             part: String::new(),
-            air: 5.0,
+            after: vec![Air::new(NEW_AIR)],
             locked: false,
             lock_place: false,
             // 既定の種類（カタログの玉）の空のブロック
@@ -424,7 +418,6 @@ impl Default for Pick {
             ops: Vec::new(),
             stop: None,
             state_on: BTreeMap::new(),
-            state_air: BTreeMap::new(),
             state_place: BTreeMap::new(),
             state_edits: BTreeMap::new(),
             state_stop: BTreeMap::new(),
@@ -434,8 +427,6 @@ impl Default for Pick {
             group: Vec::new(),
             edits_for: String::new(),
             id: String::new(),
-            air_id: String::new(),
-            air_medium: String::new(),
         }
     }
 }
@@ -506,7 +497,7 @@ impl Pick {
     pub fn new(kind: ElemKind) -> Pick {
         let mut p = Pick {
             kind,
-            air: kind.new_air(),
+            after: vec![Air::new(kind.new_air())],
             ..Pick::default()
         };
         match kind {
@@ -679,14 +670,6 @@ impl Pick {
         st.and_then(|n| self.zmx().state_config.get(n).copied())
             .unwrap_or(self.zmx_config())
     }
-
-    /// 状態 st で変える後の空気（状態なら状態の値を作る）
-    pub(crate) fn air_mut(&mut self, st: Option<&str>) -> &mut f64 {
-        match st {
-            Some(n) => self.state_air.entry(n.to_string()).or_insert(self.air),
-            None => &mut self.air,
-        }
-    }
 }
 
 /// 状態ごとの偏心 [mm]・傾き [deg]（[`Pick::state_place`]）
@@ -740,7 +723,7 @@ pub struct Combo {
     pub path: String,
     /// 硝材カタログ（AGF の名前、前ほど優先。プロジェクトの glass_catalogs）
     pub glass_catalogs: Vec<String>,
-    /// 状態の名前（プロジェクトの states。要素ごとの値は Pick の state_on・state_air）
+    /// 状態の名前（プロジェクトの states。要素ごとの値は Pick の state_on・空気の state）
     pub states: Vec<String>,
     /// 今の状態（None は基本）
     pub state: Option<String>,
@@ -970,8 +953,10 @@ impl Combo {
                     let e = set.entry(id.clone()).or_insert_with(|| json!({}));
                     e["source"] = src;
                 }
-                if let (Some(&t), Some(a)) = (p.state_air.get(n), p.air_name(&id)) {
-                    set.insert(a, json!({ "t": t }));
+                for (k, a) in p.after.iter().enumerate() {
+                    if let (Some(&t), Some(name)) = (a.state.get(n), p.air_name(&id, k)) {
+                        set.insert(name, json!({ "t": t }));
+                    }
                 }
                 if faces {
                     self.state_faces(p, n, &id, set);
@@ -982,9 +967,14 @@ impl Combo {
                         e[k] = x.clone();
                     }
                 }
-                for port in p.ports.iter().filter(|_| p.is_branched()) {
-                    if let Some(&t) = port.state_air.get(n).filter(|_| !port.air_id.is_empty()) {
-                        set.insert(port.air_id.clone(), json!({ "t": t }));
+                for a in p
+                    .ports
+                    .iter()
+                    .filter(|_| p.is_branched())
+                    .flat_map(|b| &b.lead)
+                {
+                    if let Some(&t) = a.state.get(n).filter(|_| !a.id.is_empty()) {
+                        set.insert(a.id.clone(), json!({ "t": t }));
                     }
                 }
                 if let Some(pl) = p.state_place.get(n).filter(|_| p.has_state_place()) {

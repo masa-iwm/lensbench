@@ -29,3 +29,16 @@ fn add_copy_rename_remove_state() {
     assert_eq!(c.state, None);
     assert!(!c.elems()[0].state_edits().contains_key("C"));
 }
+
+/// 状態を選んで BS の口の最初の空気（id なし）を変えると基本の値が変わり、保存して開き直しても残る
+/// （id の無い空気は状態の値を書き出せない）
+#[test]
+fn port_air_without_id_changes_the_base_value_in_a_state() {
+    let mut c = Combo::twyman_green();
+    c.states = vec!["S".into()];
+    c.state = Some("S".into());
+    let g = lensbench_combo::combo_tree::Gap::Lead(vec![1], 2);
+    *c.gap(&g).unwrap() = 33.0;
+    let back = Combo::from_project(&c.project(), std::path::Path::new(".")).unwrap();
+    assert_eq!(back.lead_air(&[1], 2), Some(33.0));
+}

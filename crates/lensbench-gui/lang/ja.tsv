@@ -1570,6 +1570,7 @@ Records the operations that change the document, to replay them later in the sam
 Recorded operations	記録した操作
 This is not a file of recorded operations	記録した操作のファイルではありません
 Recorded operations of version {} can't be read (this build reads up to version {})	版 {} の記録した操作は読めません（この版で読めるのは版 {} まで）
+Recorded operations of version {} can't be read (this build reads version {})	版 {} の記録した操作は読めません（この版で読めるのは版 {} だけ）
 Recording operations (run the command again to stop and save)	操作を記録しています（もう一度実行するとやめて保存します）
 Saved {} recorded operations to {}	記録した操作 {} 件を {} に保存しました
 Replaying {} recorded operations	記録した操作 {} 件を流し直しています

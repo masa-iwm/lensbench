@@ -12,8 +12,9 @@ use super::*;
 
 /// 記録のファイルの種類の名前
 pub(super) const FORMAT: &str = "lensbench-gui-ops";
-/// 記録のファイルの今の版。操作の形を変えたら上げ、古い版を読む口を [`Record::read`] に足す
-pub(super) const VERSION: u32 = 1;
+/// 記録のファイルの今の版。組合せの形（書き換えの道）を変えたら上げる。前の版は読まない（版 2: 要素の後の空気を
+/// 空気のブロックの並び `after` に）
+pub(super) const VERSION: u32 = 2;
 
 /// 記録した 1 つの操作（ファイルの `ops` の 1 行。`op` で種類を分ける）
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -180,7 +181,13 @@ impl Record {
             return Err(tr("This is not a file of recorded operations").into());
         }
         let ver = v["version"].as_u64().unwrap_or(0);
-        if ver == 0 || ver > VERSION as u64 {
+        if ver < VERSION as u64 {
+            return Err(trf(
+                "Recorded operations of version {} can't be read (this build reads version {})",
+                &[&ver.to_string(), &VERSION.to_string()],
+            ));
+        }
+        if ver > VERSION as u64 {
             return Err(trf(
                 "Recorded operations of version {} can't be read (this build reads up to version {})",
                 &[&ver.to_string(), &VERSION.to_string()],
@@ -426,15 +433,15 @@ mod tests {
         assert_eq!(Record::read(&v.to_string()).unwrap().ops, vec![Rec::Build]);
     }
 
-    /// 版 1 のファイルはこの先も読む: 書いた文字のまま固定する（形を変えたら版を上げ、ここは残す）
+    /// 今の版のファイルの形: 書いた文字のまま固定する（形を変えたら版を上げ、ここも書き直す）
     #[test]
-    fn version_1_files_keep_reading() {
+    fn version_2_files_read() {
         let text = r#"{
   "format": "lensbench-gui-ops",
-  "version": 1,
+  "version": 2,
   "start": {"picks": []},
   "ops": [
-    {"op": "edit", "ops": [{"path": ["picks", 0, "air"], "value": 12.5}, {"path": ["note"]}]},
+    {"op": "edit", "ops": [{"path": ["picks", 0, "after", 0, "t"], "value": 12.5}, {"path": ["note"]}]},
     {"op": "undo", "back": true, "steps": 2},
     {"op": "set_param", "param": "1.t", "value": 2.5},
     {"op": "add_param", "param": "EFFL"},
@@ -450,7 +457,10 @@ mod tests {
     {"op": "lens_data", "act": {"drop_override": {"j": 4, "col": "conic"}}}
   ]
 }"#;
-        let r = Record::read(text).expect("version 1");
+        let r = Record::read(text).expect("version 2");
+        // 前の版（要素の後の空気が `air`）は読まない
+        let old = text.replace("\"version\": 2", "\"version\": 1");
+        assert!(Record::read(&old).unwrap_err().contains('1'));
         use super::edit::Seg;
         let ld = |act| Rec::LensData { act };
         use lens_data::{Act, Col};
@@ -468,7 +478,9 @@ mod tests {
                             path: vec![
                                 Seg::Key("picks".into()),
                                 Seg::Index(0),
-                                Seg::Key("air".into())
+                                Seg::Key("after".into()),
+                                Seg::Index(0),
+                                Seg::Key("t".into())
                             ],
                             value: Some(json!(12.5)),
                         },

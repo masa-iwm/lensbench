@@ -8,16 +8,13 @@ impl Pick {
     /// 既定にする（前の種類のファイル・面・上書きなどを持ち越さない）
     pub fn retyped(&self, kind: ElemKind) -> Pick {
         let mut p = Pick {
-            air: self.air,
+            after: self.after.clone(),
             locked: self.locked,
             lock_place: self.lock_place,
             state_on: self.state_on.clone(),
-            state_air: self.state_air.clone(),
             state_place: self.state_place.clone(),
             group: self.group.clone(),
             id: self.id.clone(),
-            air_id: self.air_id.clone(),
-            air_medium: self.air_medium.clone(),
             ..Pick::new(kind)
         };
         p.keep_place(self);
@@ -46,15 +43,12 @@ impl Pick {
     pub fn replaced_by(&self, new: Pick) -> Pick {
         let keep = self.retyped(new.kind);
         let mut p = Pick {
-            air: keep.air,
+            after: keep.after,
             lock_place: keep.lock_place,
             state_on: keep.state_on,
-            state_air: keep.state_air,
             state_place: keep.state_place,
             group: keep.group,
             id: keep.id,
-            air_id: keep.air_id,
-            air_medium: keep.air_medium,
             ..new
         };
         p.keep_place(self);
