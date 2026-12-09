@@ -868,6 +868,31 @@ fn a_finish_on_a_surface_passed_twice_is_on_both_passes() {
     assert_ne!(j[0], j[1]);
 }
 
+/// 絞りのブロックの仕上げは、往路を戻る鏡で絞りの位置をもう一度通っても、絞りの板（往路の面）だけに付く。復路の
+/// 面は絞りでも開口でもない空気中の面で、非順次の場面の物にならない。開口を持つ絞りは復路の面も板なので両方に付く
+#[test]
+fn a_finish_on_a_stop_passed_twice_is_on_the_plate() {
+    let mk = |stop: &str| {
+        let p = Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
+            "fields": {{"points": [[0, 0]]}},
+            "blocks": [{{"type": "stop", "id": "stop", "scatter": {{"model": "lambert"}}{stop}}}, {{"type": "air", "t": 40}},
+              {{"type": "lens", "id": "L1",
+               "source": {{"surfaces": [{{"radius": 50, "t": 4, "medium": "N-BK7"}}, {{"radius": -50}}]}}}},
+              {{"type": "air", "t": 20}}, {{"type": "mirror", "id": "M", "back": true}}]}}"#
+        ))
+        .unwrap();
+        expand(&p, &env(), &ExpandOpts::default()).unwrap().system
+    };
+    let s = mk("");
+    let j: Vec<usize> = s.finishes.iter().filter_map(|x| x.surface).collect();
+    assert_eq!(j, vec![s.stop()], "{:?}", s.finishes);
+    let s = mk(r#", "semi": 6, "aperture": {"type": "circular", "max": 6}"#);
+    let j: Vec<usize> = s.finishes.iter().filter_map(|x| x.surface).collect();
+    assert_eq!(j.len(), 2, "{:?}", s.finishes);
+    assert_eq!(j[0], s.stop());
+}
+
 /// 機構部品の `source.catalog`: 登録されたカタログの品をメーカーと型番で引く（ファイルで書いた品と同じ部品）。
 /// 部品と寸法の両方は誤り
 #[test]

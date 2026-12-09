@@ -337,3 +337,33 @@ fn opaque_surfaces_reflect_their_reflectance() {
         .to_string();
     assert!(e.contains("needs an id"), "{e}");
 }
+
+/// 絞りのブロックに散乱を付け、往路を戻る鏡で絞りの位置をもう一度通る系: 復路の面は場面の物にならないが、仕上げは
+/// 絞りの板に付いて追跡できる
+#[test]
+fn a_stop_with_a_finish_passed_twice_traces() {
+    let (sc, xs) = project(
+        r#"{"wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 10},
+        "fields": {"points": [[0, 0]]},
+        "blocks": [{"type": "stop", "id": "stop", "scatter": {"model": "lambert", "fraction": 0.01}},
+          {"type": "air", "t": 40},
+          {"type": "lens", "id": "L1",
+           "source": {"surfaces": [{"radius": 50, "t": 4, "medium": "N-BK7"}, {"radius": -50}]}},
+          {"type": "air", "t": 20}, {"type": "mirror", "id": "M", "back": true}]}"#,
+    );
+    let systems: Vec<&System> = xs.iter().collect();
+    let s = systems[0];
+    let fin = lensbench_nsc::face_finishes(&sc, &systems).unwrap();
+    assert_eq!(fin.iter().flatten().count(), 1, "{fin:?}");
+    assert_eq!(
+        fin[sc.face_of(0, s.stop()).unwrap()]
+            .as_ref()
+            .unwrap()
+            .scatter,
+        s.finishes[0].scatter
+    );
+    let coat = Coatings::for_system(s).unwrap();
+    let tr = Tracer::new(&sc, &systems, &coat, &NscOpts::default()).unwrap();
+    let src = system_source(s, &[0], 11, s.primary, 1.0, None).unwrap();
+    check_budget("stop passed twice", &tr.run(&src).unwrap().budget, 1e-12);
+}

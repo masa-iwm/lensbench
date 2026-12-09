@@ -165,6 +165,49 @@ fn same_mat(a: &Material, b: &Material) -> bool {
     }
 }
 
+/// 面 d の両側の媒質（md は [`media`] の面 d の値）。境界での部分反射（光束の turn・BS の反射）は、向こうの媒質が
+/// 反射の欄に書いてある
+fn sides(d: &Surface, md: &(Material, Material)) -> (Material, Material) {
+    let (before, mut after) = md.clone();
+    if let Some(rf) = d.reflect.as_ref().filter(|_| d.is_mirror()) {
+        after = if rf.mat.eq_ignore_ascii_case("AIR") || rf.mat.is_empty() {
+            Material::Air
+        } else {
+            Material::Glass(rf.mat.clone())
+        };
+    }
+    (before, after)
+}
+
+/// 系 s の面 j（両側の媒質は [`sides`]）が場面で作る物の種類。空気中のダミー面（空気どうしの部分反射も）は物では
+/// ない（None）
+fn kind_of(s: &System, j: usize, before: &Material, after: &Material) -> Option<ObjectKind> {
+    let d = &s.surfaces[j];
+    let partial = d.is_mirror() && d.reflect.is_some();
+    Some(if j == s.image() {
+        ObjectKind::Detector
+    } else if !before.is_air() || !after.is_air() {
+        ObjectKind::Lens
+    } else if d.is_mirror() && !partial {
+        ObjectKind::Mirror
+    } else if j == s.stop() || !matches!(d.ap, Aperture::None | Aperture::Floating { .. }) {
+        ObjectKind::Stop
+    } else if !matches!(d.action(), lensbench_core::action::Action::Refract) && !partial {
+        ObjectKind::Plane
+    } else {
+        return None;
+    })
+}
+
+/// 系 s の面 j が場面の物になるか（[`Scene`] に入れたときと同じ判定。像面の後・数えない面・ダミー面は false）
+pub(crate) fn is_object(s: &System, j: usize) -> bool {
+    if j > s.image() || !counts(s, j) {
+        return false;
+    }
+    let (before, after) = sides(&s.surfaces[j], &media(s)[j]);
+    kind_of(s, j, &before, &after).is_some()
+}
+
 /// 面が光学面として場面に入るか（物体面・無視・座標ブレークを除く）
 fn counts(s: &System, j: usize) -> bool {
     j >= 1 && !s.surfaces[j].ignore && !s.surfaces[j].is_coord_break()
@@ -279,30 +322,9 @@ impl Scene {
             if d.is_mirror() {
                 dir = [0, 1, 2].map(|i| dir[i] - 2.0 * along * n[i]);
             }
-            let (before, mut after) = md[j].clone();
-            // 境界での部分反射（光束の turn・BS の反射）: 向こうの媒質は反射の欄に書いてある
-            let partial = d.is_mirror() && d.reflect.is_some();
-            if let Some(rf) = d.reflect.as_ref().filter(|_| partial) {
-                after = if rf.mat.eq_ignore_ascii_case("AIR") || rf.mat.is_empty() {
-                    Material::Air
-                } else {
-                    Material::Glass(rf.mat.clone())
-                };
-            }
-            let reflects = d.is_mirror();
-            let in_glass = !before.is_air() || !after.is_air();
-            let kind = if j == img {
-                ObjectKind::Detector
-            } else if in_glass {
-                ObjectKind::Lens
-            } else if reflects && !partial {
-                ObjectKind::Mirror
-            } else if j == s.stop() || !matches!(d.ap, Aperture::None | Aperture::Floating { .. }) {
-                ObjectKind::Stop
-            } else if !matches!(d.action(), lensbench_core::action::Action::Refract) && !partial {
-                ObjectKind::Plane
-            } else {
-                // 空気中のダミー面（空気どうしの部分反射も）: 物ではない
+            let (before, after) = sides(d, &md[j]);
+            // 空気中のダミー面（空気どうしの部分反射も）: 物ではない
+            let Some(kind) = kind_of(s, j, &before, &after) else {
                 continue;
             };
             let lens = kind == ObjectKind::Lens;

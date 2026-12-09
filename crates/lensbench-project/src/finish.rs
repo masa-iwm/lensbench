@@ -218,7 +218,7 @@ fn has_block(blocks: &[Block], id: &str) -> bool {
 }
 
 /// 展開した系 s（面の出どころ map）の仕上げ: ブロックの面を系の面の番号に直す。往復・繰り返しで同じ面を何度
-/// 通っても、どの回の面にも付ける。この展開に無いブロック・機構部品の仕上げは除く（BS のほかの経路など）
+/// 通っても、物になるどの回の面にも付ける。この展開に無いブロック・機構部品の仕上げは除く（BS のほかの経路など）
 pub(crate) fn resolve(s: &System, specs: &[FinishSpec], map: &[SurfOrigin]) -> Result<Vec<Finish>> {
     let mut out = Vec::new();
     for f in specs {
@@ -248,7 +248,7 @@ pub(crate) fn resolve(s: &System, specs: &[FinishSpec], map: &[SurfOrigin]) -> R
     Ok(out)
 }
 
-/// ブロックの面 b を通るすべての回（往路・復路）の系の面
+/// ブロックの面 b を通る回（往路・復路）の系の面
 fn passes(s: &System, b: &BlockFace, map: &[SurfOrigin]) -> Result<Vec<usize>> {
     let mut out = Vec::new();
     for back in [false, true] {
@@ -265,6 +265,11 @@ fn passes(s: &System, b: &BlockFace, map: &[SurfOrigin]) -> Result<Vec<usize>> {
                 }
             }
         }
+    }
+    // 非順次の場面の物にならない回には付けない: 復路で絞りを通る位置の面は、絞りでも開口でもない空気中の面で、
+    // 絞りの板は往路の面の物。どの回も物にならなければそのまま残す（非順次の側が誤りで知らせる）
+    if out.iter().any(|&j| crate::scene::is_object(s, j)) {
+        out.retain(|&j| crate::scene::is_object(s, j));
     }
     Ok(out)
 }
