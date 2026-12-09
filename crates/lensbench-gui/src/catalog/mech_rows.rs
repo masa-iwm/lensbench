@@ -36,7 +36,14 @@ pub(super) fn mech_ui(
                 let found = m
                     .lookup()
                     .map(|it| (crate::combo::mech::mech_info(&it), it.description.clone()));
-                let src = trf("Catalog {}", &[&m.catalog]);
+                let src = trf(
+                    "Catalog {}",
+                    &[if m.vendor.is_empty() {
+                        &m.catalog
+                    } else {
+                        &m.vendor
+                    }],
+                );
                 // 品番を押すと部品を選ぶ（レイアウト図でもその壁が目立つ。図で選んでもここが目立つ）
                 let selected = sel.as_deref() == Some(m.name.as_str());
                 let (text, hover) = match &found {
@@ -231,23 +238,29 @@ pub(super) fn candidates(
     m: &MechPick,
     lenses: &[LensRow],
     held: Option<f64>,
-) -> Vec<(String, String, String, Option<bool>)> {
+) -> Vec<(String, String, String, String, Option<bool>)> {
     let Ok(cur) = m.lookup() else {
         return Vec::new();
     };
     let kind = cur.kind;
-    let mut out: Vec<(String, String, String, Option<bool>)> = Vec::new();
+    // (メーカー, ファイル, 品番, 説明, 入るか)。メーカーがあれば登録されたカタログの品
+    let mut out: Vec<(String, String, String, String, Option<bool>)> = Vec::new();
     let fits = |raw: &Value| held.map(|d| lensbench_catalog::spec::fits_row(raw, d));
-    if let Ok(c) = lensbench_project::UserCatalog::load_shared(std::path::Path::new(&m.catalog)) {
+    if let Some(c) = m
+        .catalog_file()
+        .and_then(|f| lensbench_project::UserCatalog::load_shared(&f).ok())
+    {
         for (name, it) in &c.items {
             if name == &m.item || it.mech().is_none() || it.kind != kind {
                 continue;
             }
             let raw = serde_json::to_value(it).unwrap_or_default();
+            let info = crate::combo::mech::mech_info(it);
             out.push((
+                m.vendor.clone(),
                 m.catalog.clone(),
                 name.clone(),
-                crate::combo::mech::mech_info(it),
+                info,
                 fits(&raw),
             ));
         }
@@ -256,21 +269,24 @@ pub(super) fn candidates(
         .iter()
         .filter(|r| r.kind == RowKind::Mech && !r.is_incomplete())
     {
-        let Some(src) = r.source.as_deref() else {
-            continue;
-        };
         let same_kind = kind.is_none_or(|k| k.as_str() == r.category);
-        let dup = out.iter().any(|o| o.0 == src && o.1 == r.part);
-        if !same_kind || dup || (src == m.catalog && r.part == m.item) {
+        let dup = out.iter().any(|o| o.0 == r.vendor && o.2 == r.part);
+        if !same_kind || dup || (r.vendor == m.vendor && r.part == m.item) {
             continue;
         }
-        out.push((src.to_string(), r.part.clone(), row_detail(r), fits(&r.raw)));
+        out.push((
+            r.vendor.clone(),
+            String::new(),
+            r.part.clone(),
+            row_detail(r),
+            fits(&r.raw),
+        ));
     }
     // 入るものを先に、品番の順
     out.sort_by(|a, b| {
-        (a.3 == Some(false))
-            .cmp(&(b.3 == Some(false)))
-            .then(a.1.cmp(&b.1))
+        (a.4 == Some(false))
+            .cmp(&(b.4 == Some(false)))
+            .then(a.2.cmp(&b.2))
     });
     out
 }
@@ -284,20 +300,19 @@ fn change_ui(ui: &mut Ui, m: &mut MechPick, lenses: &[LensRow], held: Option<f64
             return;
         }
         egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-            for (cat, item, info, fit) in cands {
+            for (vendor, cat, item, info, fit) in cands {
                 let label = if fit == Some(false) {
                     format!("⚠ {item}  {info}")
                 } else {
                     format!("{item}  {info}")
                 };
                 let hover = if fit == Some(false) {
-                    format!("{}\n{cat}", tr("The held element does not fit the holding diameter"))
+                    format!("{}\n{vendor}{cat}", tr("The held element does not fit the holding diameter"))
                 } else {
-                    cat.clone()
+                    if vendor.is_empty() { cat.clone() } else { vendor.clone() }
                 };
                 if ui.button(label).on_hover_text(hover).clicked() {
-                    m.catalog = cat;
-                    m.item = item;
+                    (m.vendor, m.catalog, m.item) = (vendor, cat, item);
                     ui.close();
                 }
             }

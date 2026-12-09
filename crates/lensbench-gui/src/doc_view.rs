@@ -6,7 +6,6 @@
 
 use crate::combo::{Combo, ElemKind};
 use lensbench_project::rows::{self, Row};
-use serde_json::Value;
 
 /// 文書の行の写し（組合せと別に借りられるよう、文書と別の値）。組合せの版（[`ComboDoc::sync`] が画面ごとに 1 回
 /// 進める）と経路の要素の数・前の絞りの有無が作ったときと同じ間は作り直さない。組合せを毎回比べない（大きい組合せでは
@@ -88,20 +87,7 @@ impl DocView {
                 .as_array()
                 .is_some_and(|a| a.iter().any(|x| x.as_str() == Some(id)))
         };
-        let part = |id: &str| match view["parts"][id].as_array().map(Vec::as_slice) {
-            Some([Value::String(v), Value::String(p)]) => Some((v.clone(), p.clone())),
-            _ => None,
-        };
-        let labels = rows
-            .iter()
-            .map(|r| {
-                let pt = part(&r.id);
-                lensbench_combo::row_view::label(
-                    r,
-                    pt.as_ref().map(|(v, p)| (v.as_str(), p.as_str())),
-                )
-            })
-            .collect();
+        let labels = rows.iter().map(lensbench_combo::row_view::label).collect();
         DocView {
             rev: 0,
             labels,

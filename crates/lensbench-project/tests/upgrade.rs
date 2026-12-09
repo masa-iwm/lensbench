@@ -414,3 +414,54 @@ fn system_mechanics_get_three_tilts() {
     assert!(sysfile::from_str(&v.to_string()).is_ok());
     assert!(!upgrade(&mut v).unwrap());
 }
+
+/// 機構部品の `catalog`（ファイル）・`item` は `source.user` に。絶対パスはファイルのフォルダからの相対パスにし、
+/// 相対パスはそのまま。寸法の `mech` はそのまま
+#[test]
+fn mechanics_catalog_becomes_source_user() {
+    let base = std::env::temp_dir().join(format!("lb_up_mech_{}", std::process::id()));
+    std::fs::create_dir_all(base.join("proj")).unwrap();
+    // 実のパスにしない形で書く（一時フォルダがリンクでも、Windows の接頭辞でも相対にできる）
+    let abs = base.join("cat/parts.json").display().to_string();
+    let mut v = json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 6},
+        "blocks": [{"type": "stop", "id": "S"}, {"type": "air", "t": 5}],
+        "mechanics": [
+            {"name": "a", "catalog": abs, "item": "T1", "on": {"block": "S"}},
+            {"name": "b", "catalog": "parts.json", "item": "T2"},
+            {"name": "c", "mech": {"bores": [{"z0": 0, "z1": 1, "diameter": 5}]}}
+        ]
+    });
+    let (changed, notes) =
+        lensbench_project::upgrade::upgrade_at(&mut v, Some(&base.join("proj"))).unwrap();
+    assert!(changed && notes.is_empty(), "{notes:?}");
+    let m = &v["mechanics"];
+    assert_eq!(
+        m[0]["source"],
+        json!({"user": {"path": "../cat/parts.json", "item": "T1"}})
+    );
+    assert_eq!(
+        m[1]["source"],
+        json!({"user": {"path": "parts.json", "item": "T2"}})
+    );
+    assert!(m[0].get("catalog").is_none() && m[0].get("item").is_none());
+    assert!(m[2].get("mech").is_some() && m[2].get("source").is_none());
+    lensbench_project::Project::from_json(&v.to_string()).unwrap();
+    // 相対パスで渡したファイル（フォルダが空）は今のフォルダから
+    let here = std::env::current_dir().unwrap().join("cat/parts.json");
+    let mut w = json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.5875618}], "aperture": {"type": "epd", "value": 6},
+        "blocks": [{"type": "stop", "id": "S"}, {"type": "air", "t": 5}],
+        "mechanics": [{"name": "a", "catalog": here.display().to_string(), "item": "T1"}]
+    });
+    let (_, notes) =
+        lensbench_project::upgrade::upgrade_at(&mut w, Some(std::path::Path::new(""))).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    assert_eq!(
+        w["mechanics"][0]["source"]["user"]["path"],
+        "cat/parts.json"
+    );
+    std::fs::remove_dir_all(&base).ok();
+}

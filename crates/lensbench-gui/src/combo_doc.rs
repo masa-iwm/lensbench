@@ -136,7 +136,8 @@ impl ComboDoc {
                 .is_some_and(|l| lensbench_catalog::spec::fits_row(&r.raw, l.diameter));
             self.combo.mechanics.push(crate::combo::MechPick {
                 name,
-                catalog: r.source.clone().unwrap_or_default(),
+                // 登録されたカタログの品をメーカーと型番で（パスを書かない）
+                vendor: r.vendor.clone(),
                 item: r.part.clone(),
                 holds: if held { vec![at.clone()] } else { Vec::new() },
                 seat: held,
@@ -325,8 +326,8 @@ mod tests {
             .find(|b| b["id"] == "L1")
             .unwrap();
         *b = serde_json::json!({ "type": "import", "id": "L1", "source": {"user": {"path": cat_s, "item": "SL-254-50"}} });
-        hand["mechanics"][0]["catalog"] = cat_s.clone().into();
-        hand["mechanics"][0]["item"] = "TUBE-25-50".into();
+        hand["mechanics"][0]["source"] =
+            serde_json::json!({ "user": { "path": cat_s, "item": "TUBE-25-50" } });
         let want = Combo::from_project(&hand, &dir).unwrap();
         assert_eq!(d.combo.project(), want.project());
         let m = &d.combo.mechanics[0];

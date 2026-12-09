@@ -519,8 +519,8 @@ impl MechSpec {
     }
 }
 
-/// 系に置く機構部品（[`Project::mechanics`]）。部品はユーザーカタログの品（`catalog`・`item`）か、
-/// その場で書いた寸法（`mech`）
+/// 系に置く機構部品（[`Project::mechanics`]）。部品はカタログの品（`source`: 登録されたカタログの品をメーカーと型番で
+/// `catalog`、プロジェクトのフォルダからのユーザーカタログの品を `user`）か、その場で書いた寸法（`mech`）のどちらか
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MechPlacement {
@@ -533,11 +533,8 @@ pub struct MechPlacement {
     /// 壁の反射率（0〜1、省略で 0 = 黒。非順次の追跡だけ）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reflectance: Option<f64>,
-    /// ユーザーカタログのファイル（プロジェクトのフォルダから）
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub catalog: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub item: Option<String>,
+    pub source: Option<crate::PartSource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mech: Option<MechSpec>,
     /// 置く基準の面: ブロック id の面（座標ブレークを除いた 0 始まりの番号、省略で 0）。省略で系の最初の面

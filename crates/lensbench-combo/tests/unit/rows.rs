@@ -35,14 +35,12 @@ fn same_rows(c: &Combo, name: &str, bad: &mut Vec<String>) {
         for (k, (s, x)) in chain.iter().zip(&r).enumerate() {
             let pk = c.get(&s.loc).unwrap();
             if pk.kind() != ElemKind::Raw {
-                let part = (pk.kind() != ElemKind::Catalog && !pk.part().is_empty())
-                    .then_some((pk.vendor().as_str(), pk.part().as_str()));
                 let (a, b) = (row_view::kind(&x.block), pk.kind());
                 if a != b {
                     bad.push(format!("{name} {k} {}: kind {a:?} != {b:?}", x.id));
                     return;
                 }
-                let (a, b) = (row_view::label(x, part), pk.label().trim().to_string());
+                let (a, b) = (row_view::label(x), pk.label().trim().to_string());
                 if a != b {
                     bad.push(format!("{name} {k} {}: label {a:?} != {b:?}", x.id));
                     return;

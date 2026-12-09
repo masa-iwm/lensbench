@@ -720,7 +720,13 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
             };
             Pick::held(kind, b)?
         }
-        Some("import") if b["source"].get("user").is_some() => Pick::held(ElemKind::Catalog, b)?,
+        Some("import") if b["source"].get("user").is_some() => {
+            // 社名はカタログのファイルから（ファイルに書かない）
+            let mut p = Pick::held(ElemKind::Catalog, b)?;
+            p.vendor =
+                crate::combo::catalog_vendor(b["source"]["user"]["path"].as_str().unwrap_or(""));
+            p
+        }
         Some("mirror") => {
             let mut p = Pick::held(ElemKind::Mirror, b)?;
             p.id = s(&b["id"]);
@@ -1167,11 +1173,18 @@ fn mechanics(c: &mut Combo, v: &Value) -> R<()> {
         if m.get("mech").is_some() {
             return Err("inline mech".into());
         }
+        let src = &m["source"];
         let at = &m["on"];
+        let (vendor, catalog, item) = match (src.get("catalog"), src.get("user")) {
+            (Some(r), _) => (s(&r["vendor"]), String::new(), s(&r["part"])),
+            (_, Some(u)) => (String::new(), s(&u["path"]), s(&u["item"])),
+            _ => return Err("mechanics source".into()),
+        };
         c.mechanics.push(MechPick {
             name: s(&m["name"]),
-            catalog: s(&m["catalog"]),
-            item: s(&m["item"]),
+            vendor,
+            catalog,
+            item,
             at: s(&at["block"]),
             face: at["surface"].as_u64().unwrap_or(0) as usize,
             offset: arr(&m["offset"]),

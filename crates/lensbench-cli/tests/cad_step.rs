@@ -180,7 +180,7 @@ fn detail_is_drawn(dir: &std::path::Path, cat: &std::path::Path, cache: &std::pa
             "wavelengths": [{ "um": 0.5876 }],
             "aperture": { "type": "epd", "value": 10 },
             "blocks": [{ "type": "stop" }, { "type": "air", "t": 20 }],
-            "mechanics": [{ "name": "a", "catalog": cat.to_str().unwrap(), "item": "CP-A",
+            "mechanics": [{ "name": "a", "source": { "user": { "path": cat.to_str().unwrap(), "item": "CP-A" } },
                              "offset": [0, 0, 5] }],
         })
         .to_string(),

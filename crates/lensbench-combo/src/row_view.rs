@@ -89,23 +89,20 @@ fn file_name(p: &str) -> String {
 }
 
 /// 一覧・図に出す名前。part はブロックに書かないカタログの品名（鏡・BS など。保存の `gui.view.parts`）
-pub fn label(r: &Row, part: Option<(&str, &str)>) -> String {
-    let named = |k: ElemKind| match part {
-        Some((v, p)) if !p.is_empty() => format!("{v} {p}"),
-        _ => k.label().to_string(),
-    };
+pub fn label(r: &Row) -> String {
     match &r.block {
         Block::Lens { source, .. } => match source {
             LensSource::Catalog { vendor, part } => format!("{vendor} {part}"),
             LensSource::Zmx { zmx, lens, .. } => format!("{} #{lens}", file_name(zmx)),
             LensSource::Surfaces { .. } => kind(&r.block).label().to_string(),
         },
+        // ユーザーカタログの品の社名はカタログの vendor（無ければフォルダの名前）
         Block::Import {
-            source: ImportSource::User(UserRef { item, .. }),
+            source: ImportSource::User(UserRef { path, item }),
             ..
-        } => match part {
-            Some((v, _)) if !v.is_empty() => format!("{v} {item}"),
-            _ => item.clone(),
+        } => match crate::combo::catalog_vendor(path) {
+            v if v.is_empty() => item.clone(),
+            v => format!("{v} {item}"),
         },
         Block::Mirror {
             source: Some(src), ..
@@ -116,8 +113,8 @@ pub fn label(r: &Row, part: Option<(&str, &str)>) -> String {
             ("", p) => p.to_string(),
             (v, p) => format!("{v} {p}"),
         },
-        Block::Mirror { .. } => named(ElemKind::Mirror),
-        Block::Splitter { .. } => named(ElemKind::Splitter),
+        Block::Mirror { .. } => ElemKind::Mirror.label().to_string(),
+        Block::Splitter { .. } => ElemKind::Splitter.label().to_string(),
         b @ Block::Surfaces { .. } => match ap_shape(b) {
             Some(s) => s.label().to_string(),
             None => ElemKind::Surfaces.label().to_string(),

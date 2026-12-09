@@ -915,29 +915,30 @@ pub(crate) fn place_mechanics(
         let tag = format!("mechanics {}", k + 1);
         // 取ってキャッシュにある品の STEP（詳しい形の描画に使う）
         let mut step_file = String::new();
-        let (spec, item_name) = match (&m.mech, &m.catalog, &m.item) {
-            (Some(x), None, None) => (x.clone(), String::new()),
-            (None, Some(cat), Some(item)) => {
-                let path = env.base.join(cat);
-                let c = UserCatalog::load_shared(&path)?;
-                let it = c
-                    .items
-                    .get(item)
-                    .ok_or_else(|| format!("{tag}: no item {item} in {}", path.display()))?;
+        let (spec, item_name) = match (&m.mech, &m.source) {
+            (Some(x), None) => (x.clone(), String::new()),
+            (None, Some(part)) => {
+                let (path, item, it) = crate::part_source::user_item(&env.base, env, part)?
+                    .ok_or_else(|| {
+                        let (v, p) = part.name();
+                        format!("{tag}: no {v} {p} in the catalogs")
+                    })?;
                 let x = it.mech().cloned().ok_or_else(|| {
-                    format!("{tag}: item {item} is not a mechanical part (no mech)")
+                    format!(
+                        "{tag}: item {item} in {} is not a mechanical part (no mech)",
+                        path.display()
+                    )
                 })?;
                 // URL の無い品も、共有の置き場から取ってあればキャッシュにある（引き方は呼ぶ側が渡す）
-                if let Some(f) = env.step_files.and_then(|look| look(item, &it.cad.step)) {
+                if let Some(f) = env.step_files.and_then(|look| look(&item, &it.cad.step)) {
                     step_file = f.display().to_string();
                 }
-                (x, item.clone())
+                (x, item)
             }
             _ => {
-                return Err(format!(
-                    "{tag}: write a part with mech, or with catalog and item, not both"
+                return Err(
+                    format!("{tag}: write a part with mech or with source, not both").into(),
                 )
-                .into())
             }
         };
         spec.validate().map_err(|e| format!("{tag}: {e}"))?;

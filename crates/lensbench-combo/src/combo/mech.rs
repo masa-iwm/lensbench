@@ -11,7 +11,8 @@ use serde_json::{json, Value};
 #[serde(default)]
 pub struct MechPick {
     pub name: String,
-    /// ユーザーカタログのファイル（絶対パス）と品の名前
+    /// 品: メーカー vendor があれば登録されたカタログの品（型番 item）、無ければユーザーカタログのファイル catalog の品 item
+    pub vendor: String,
     pub catalog: String,
     pub item: String,
     /// 置く要素のブロック id（空なら系の最初の面）と、その要素の面（0 始まり）
@@ -35,7 +36,7 @@ impl MechPick {
     pub fn json(&self) -> Value {
         let on = (!self.at.is_empty()).then(|| json!({ "block": self.at, "surface": self.face }));
         if !self.after.is_empty() {
-            let mut v = json!({ "name": self.name, "catalog": self.catalog, "item": self.item,
+            let mut v = json!({ "name": self.name, "source": self.source(),
                 "after": self.after, "offset": self.offset });
             if !self.holds.is_empty() {
                 v["holds"] = json!(self.holds);
@@ -45,7 +46,7 @@ impl MechPick {
             }
             return v;
         }
-        let mut v = json!({ "name": self.name, "catalog": self.catalog, "item": self.item,
+        let mut v = json!({ "name": self.name, "source": self.source(),
             "offset": self.offset, "tilt": self.tilt });
         if let Some(on) = on {
             v["on"] = on;
@@ -64,14 +65,43 @@ impl MechPick {
 }
 
 impl MechPick {
-    /// 部品の品をカタログ（`catalog` のファイル。更新時刻で覚えて読み直さない）から引く。Err は見つからない理由
+    /// プロジェクトの機構部品の `source`
+    pub fn source(&self) -> lensbench_project::PartSource {
+        use lensbench_project::{PartRef, PartSource, UserRef};
+        match self.vendor.as_str() {
+            "" => PartSource::User(UserRef {
+                path: self.catalog.clone(),
+                item: self.item.clone(),
+            }),
+            v => PartSource::Catalog(PartRef {
+                vendor: v.to_string(),
+                part: self.item.clone(),
+            }),
+        }
+    }
+
+    /// 品のカタログのファイル（登録されたカタログの品は最後に読んだ登録されたカタログから）
+    pub fn catalog_file(&self) -> Option<std::path::PathBuf> {
+        use lensbench_project::CatalogAccess;
+        match self.vendor.as_str() {
+            "" => Some(self.catalog.clone().into()),
+            v => lensbench_project::Registered::last()?.item_file(v, &self.item),
+        }
+    }
+
+    /// 部品の品をカタログ（更新時刻で覚えて読み直さない）から引く。Err は見つからない理由
     pub fn lookup(&self) -> Result<UserItem, String> {
-        let c = lensbench_project::UserCatalog::load_shared(std::path::Path::new(&self.catalog))
-            .map_err(|e| trf("Cannot read the catalog {} ({})", &[&self.catalog, &e]))?;
+        let f = self
+            .catalog_file()
+            .ok_or_else(|| trf("Item {} is not in {}", &[&self.item, &self.vendor]))?;
+        let c = lensbench_project::UserCatalog::load_shared(&f)
+            .map_err(|e| trf("Cannot read the catalog {} ({})", &[&f.display(), &e]))?;
+        let k = self.item.trim().to_uppercase();
         c.items
-            .get(&self.item)
-            .cloned()
-            .ok_or_else(|| trf("Item {} is not in {}", &[&self.item, &self.catalog]))
+            .iter()
+            .find(|(n, _)| n.trim().to_uppercase() == k)
+            .map(|(_, it)| it.clone())
+            .ok_or_else(|| trf("Item {} is not in {}", &[&self.item, &f.display()]))
     }
 
     /// 置いた所の 1 行（要素・面・z、つなぎ・座・反転）

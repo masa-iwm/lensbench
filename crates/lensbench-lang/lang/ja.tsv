@@ -1108,9 +1108,9 @@ when the fields type is solve, write the condition in solve	fields の type が 
 field condition: {e}	視野の条件: {e}
 fields solve only with type solve	fields の solve は type が solve のときだけ
 block {id} is not made a lens or group parameter: {e}	ブロック {id} をレンズ・群のパラメータにしません: {e}
-{tag}: no item {item} in {}	{tag}: {} に製品 {item} はありません
-{tag}: item {item} is not a mechanical part (no mech)	{tag}: 製品 {item} は機構部品ではありません（mech がありません）
-{tag}: write a part with mech, or with catalog and item, not both	{tag}: 部品は mech か、catalog と item のどちらか一方で書いてください
+{tag}: no {v} {p} in the catalogs	{tag}: カタログに {v} {p} はありません
+{tag}: item {item} in {} is not a mechanical part (no mech)	{tag}: {} の製品 {item} は機構部品ではありません（mech がありません）
+{tag}: write a part with mech or with source, not both	{tag}: 部品は mech か source のどちらか一方で書いてください
 {tag}: after can't be used with on or seat	{tag}: after は on・seat と一緒に使えません
 {tag}: tilt can't be used with after (it takes the previous part's tilt)	{tag}: after では tilt は使えません（前の部品のチルトになります）
 {tag}: the after part {prev_name} is not before it	{tag}: after の部品 {prev_name} が前にありません

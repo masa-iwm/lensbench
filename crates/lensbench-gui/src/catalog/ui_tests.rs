@@ -356,6 +356,7 @@ fn change_item_candidates_are_same_kind() {
     // 同じファイルに他のケージ板は無い。一覧のケージ板の行は候補、チューブの行は候補でない
     assert!(mech_rows::candidates(&m, &[], None).is_empty());
     let row = |part: &str, cat_kind: &str, hold: f64| LensRow {
+        vendor: "X".into(),
         part: part.into(),
         source: Some("/x/other.json".into()),
         kind: RowKind::Mech,
@@ -369,7 +370,7 @@ fn change_item_candidates_are_same_kind() {
         row("T-1", "tube", 25.4),
     ];
     let c = mech_rows::candidates(&m, &rows, Some(25.4));
-    let names: Vec<(&str, Option<bool>)> = c.iter().map(|x| (x.1.as_str(), x.3)).collect();
+    let names: Vec<(&str, Option<bool>)> = c.iter().map(|x| (x.2.as_str(), x.4)).collect();
     assert_eq!(names, [("CP-A", Some(true)), ("CP-B", Some(false))]);
 }
 

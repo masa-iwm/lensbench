@@ -66,8 +66,8 @@ impl Pick {
         }
     }
 
-    /// 社の名前（カタログの玉はブロックの vendor。ユーザーカタログの項目はブロックに無いので欄
-    /// （GUI の view.parts に保存する））
+    /// 社の名前（カタログの玉・鏡・BS はブロックの出どころ。ユーザーカタログの項目はカタログの vendor か無ければ
+    /// フォルダの名前）
     pub fn part_vendor(&self) -> &str {
         match (&self.kind, &self.block) {
             (
@@ -94,5 +94,15 @@ impl Pick {
             (ElemKind::Catalog, b) => b.user_item().map_or("", |u| &u.path),
             _ => "",
         }
+    }
+}
+
+/// ユーザーカタログのファイル path のメーカー（カタログの vendor、無ければファイルのあるフォルダの名前。読めなければ空）
+pub fn catalog_vendor(path: &str) -> String {
+    let p = std::path::Path::new(path);
+    match lensbench_project::UserCatalog::load_shared(p) {
+        Ok(c) if !c.vendor.is_empty() => c.vendor.clone(),
+        Ok(_) => lensbench_project::folder_name(p),
+        Err(_) => String::new(),
     }
 }

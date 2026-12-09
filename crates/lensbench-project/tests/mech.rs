@@ -130,14 +130,14 @@ fn first_clip_goes_to_the_earlier_part() {
 #[test]
 fn catalog_parts_and_errors() {
     let m = system(
-        r#"{"catalog": "parts.json", "item": "TUBE-25-30", "on": {"block": "stop"}}"#,
+        r#"{"source": {"user": {"path": "parts.json", "item": "TUBE-25-30"}}, "on": {"block": "stop"}}"#,
         None,
     );
     assert_eq!(m.mechanics[0].name, "TUBE-25-30");
     assert!(!m.mechanics[0].bores.is_empty());
     for bad in [
         // 機構でない品
-        r#"{"catalog": "parts.json", "item": "WIN-254-3", "on": {"block": "stop"}}"#,
+        r#"{"source": {"user": {"path": "parts.json", "item": "WIN-254-3"}}, "on": {"block": "stop"}}"#,
         // 部品が無い
         r#"{"on": {"block": "stop"}}"#,
         // 内径が 0
@@ -208,7 +208,7 @@ fn profile_rings() {
 fn fit_collision_protrude_loose() {
     // チューブ（保持径 25.4）に収まる: 何もない
     let ok = fit_system(
-        r#"{"catalog": "parts.json", "item": "TUBE-25-30", "on": {"block": "stop"}, "offset": [0, 0, 5], "holds": ["L1"]}"#,
+        r#"{"source": {"user": {"path": "parts.json", "item": "TUBE-25-30"}}, "on": {"block": "stop"}, "offset": [0, 0, 5], "holds": ["L1"]}"#,
     );
     assert_eq!(ok.mechanics[0].holds, vec![2, 3]);
     assert!(kinds(&ok).is_empty(), "{:?}", kinds(&ok));
@@ -866,4 +866,45 @@ fn a_finish_on_a_surface_passed_twice_is_on_both_passes() {
     let j: Vec<usize> = s.finishes.iter().filter_map(|x| x.surface).collect();
     assert_eq!(j.len(), 2, "{:?}", s.finishes);
     assert_ne!(j[0], j[1]);
+}
+
+/// 機構部品の `source.catalog`: 登録されたカタログの品をメーカーと型番で引く（ファイルで書いた品と同じ部品）。
+/// 部品と寸法の両方は誤り
+#[test]
+fn catalog_form_parts_come_from_registered_catalogs() {
+    let reg = lensbench_project::Registered::load(&[root().join("examples/lenses/LBP")]).unwrap();
+    let mk = |m: &str| {
+        Project::from_json(&format!(
+            r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 10}},
+            "fields": {{"points": [[0, 0]]}},
+            "blocks": [{{"type": "stop", "id": "stop"}}, {{"type": "air", "t": 40}}],
+            "mechanics": [{m}]}}"#
+        ))
+        .unwrap()
+    };
+    let e = Env {
+        catalog: Some(&reg),
+        base: std::env::temp_dir(),
+        ..env()
+    };
+    let cat = expand(
+        &mk(r#"{"source": {"catalog": {"vendor": "LB", "part": "TUBE-25-30"}}}"#),
+        &e,
+        &ExpandOpts::default(),
+    )
+    .unwrap()
+    .system;
+    let file = system(
+        r#"{"source": {"user": {"path": "parts.json", "item": "TUBE-25-30"}}}"#,
+        None,
+    );
+    assert_eq!(cat.mechanics[0].bores, file.mechanics[0].bores);
+    let both = expand(
+        &mk(
+            r#"{"source": {"catalog": {"vendor": "LB", "part": "TUBE-25-30"}}, "mech": {"bores": [{"z0": 0, "z1": 1, "diameter": 5}]}}"#,
+        ),
+        &e,
+        &ExpandOpts::default(),
+    );
+    assert!(both.is_err());
 }

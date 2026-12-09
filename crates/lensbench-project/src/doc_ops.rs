@@ -284,8 +284,8 @@ pub fn absolutize(v: &mut Value, base: &std::path::Path) {
         .into_iter()
         .flatten()
     {
-        if m.get("catalog").is_some() {
-            abs(&mut m["catalog"]);
+        if let Some(x) = m.pointer_mut("/source/user/path") {
+            abs(x);
         }
     }
 }

@@ -350,8 +350,11 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 機構部品: ユーザーカタログの品に `kind`（tube・cage_plate・mount・rod・adapter）と `mech`
   （`bores`: 光の通る穴 `{"z0", "z1", "diameter"}` の並び、z は部品の基準面から光の進む向き。`length`・`outer_diameter`・
   `thread`・`rod_spacing`・`holds` `{"diameter", "seat_z", "max_diameter"}`（`max_diameter` は上下から挟むホルダー（バー型・ジョー型）のように径を選ばない部品の入る径の上限で、`diameter`〜`max_diameter` の素子が入る。保持径が太すぎる確認はしない）・`front_thread`・`back_thread`・`outline`）を書く（`blocks` は省略できる）。プロジェクトの `mechanics` に
-  `{"name", "catalog", "item", "on": {"block": id, "surface": i}, "offset": [dx, dy, dz], "tilt": [tx, ty, tz]}`（`catalog`・`item` の
-  代わりに `mech` をその場で書いてもよい。`on` を省くと系の最初の面。`tilt` はずらした後に x → y → z の順で、ブロックの置き方の
+  `{"name", "source": {"catalog": {"vendor", "part"}}, "on": {"block": id, "surface": i}, "offset": [dx, dy, dz], "tilt": [tx, ty, tz]}`
+  （`source` は登録されたカタログの品をメーカーと型番で引く `catalog` か、プロジェクトのフォルダからのユーザーカタログの品
+  `{"user": {"path", "item"}}`。`source` の代わりに寸法の `mech` をその場で書いてもよい（両方は誤り）。前の `catalog`（ファイル）・
+  `item` は `lensbench project upgrade` が `source.user` に書き換え、絶対パスはファイルのフォルダからの相対パスにする（別のドライブ
+  などで相対パスにできなければ絶対パスのまま注意を出す）。`on` を省くと系の最初の面。`tilt` はずらした後に x → y → z の順で、ブロックの置き方の
   `tilt` と同じ）で、ブロックの面の局所座標に置く。展開したシステムの面の番号では置けない（BS の `at` は大域の座標で、意味が違う）。
   光学系の位置は変えない。面と面の間の直線が穴（円柱）の z の範囲で半径の外に出た光線を切る（物体面から面 1 までの区間は見ない。
   GRIN の媒質の中は端の点を結ぶ直線で見る）。

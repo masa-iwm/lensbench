@@ -56,13 +56,13 @@ impl Ctx<'_, '_> {
     }
 }
 
-/// 品が lensbench 形式のカタログにあれば、そのファイル・品の名前・品のブロック（ブロック 1 つの品だけ。ほかは誤り）。
-/// `user` はフォルダ base からのファイル、`catalog` は登録されたカタログ（無ければ None: メーカーのカタログの .zmx）
-pub(crate) fn item_block(
+/// 品が lensbench 形式のカタログにあれば、そのファイル・品の名前・品。`user` はフォルダ base からのファイル、
+/// `catalog` は登録されたカタログ（無ければ None: メーカーのカタログの .zmx）
+pub(crate) fn user_item(
     base: &Path,
     env: &Env,
     src: &PartSource,
-) -> lensbench_core::Result<Option<(PathBuf, String, Block)>> {
+) -> lensbench_core::Result<Option<(PathBuf, String, UserItem)>> {
     let (f, item) = match src {
         PartSource::User(UserRef { path, item }) => (base.join(path), item),
         PartSource::Catalog(PartRef { vendor, part }) => {
@@ -82,8 +82,20 @@ pub(crate) fn item_block(
             cat.items.iter().find(|(n, _)| n.trim().to_uppercase() == k)
         })
         .ok_or_else(|| format!("{}: no item {item}", f.display()))?;
+    Ok(Some((f.clone(), name.clone(), it.clone())))
+}
+
+/// [`user_item`] の品のブロック（ブロック 1 つの品だけ。ほかは誤り）
+pub(crate) fn item_block(
+    base: &Path,
+    env: &Env,
+    src: &PartSource,
+) -> lensbench_core::Result<Option<(PathBuf, String, Block)>> {
+    let Some((f, name, it)) = user_item(base, env, src)? else {
+        return Ok(None);
+    };
     match it.blocks() {
-        [b] => Ok(Some((f.clone(), name.clone(), b.clone()))),
+        [b] => Ok(Some((f, name, b.clone()))),
         _ => Err(format!("{}: item {name} is not a single block", f.display()).into()),
     }
 }

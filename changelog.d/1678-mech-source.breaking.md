@@ -1,0 +1,1 @@
+- プロジェクトファイル: 機構部品のカタログの品を `catalog`（ファイルのパス）・`item` から `source`（登録されたカタログの品 `{"catalog": {"vendor", "part"}}` か、プロジェクトのフォルダからの `{"user": {"path", "item"}}`）に改めた。GUI はパスを書かずに `catalog` の形で書く。`lensbench project upgrade` は前の書き方を `source.user` に書き換え、絶対パスは相対パスにする。GUI は `gui.view.parts`（カタログの品名）を書かなくなった（ユーザーカタログの品の社名はカタログのファイルから読む）

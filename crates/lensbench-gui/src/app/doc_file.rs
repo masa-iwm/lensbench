@@ -1,5 +1,5 @@
 //! 組合せの保存の形（文書モデル段階 4）: ファイルはブロック本体が元。`gui` の欄には見る状態
-//! （`gui.view`: ロックした要素・今の状態・ブロックに書かないカタログの品名）とパネルの設定だけを残し、開くときは
+//! （`gui.view`: ロックした要素・今の状態・多重構成の表の見え方）とパネルの設定だけを残し、開くときは
 //! ブロックから組合せを作る
 
 use super::*;
@@ -8,16 +8,9 @@ use super::*;
 pub(crate) fn project_file(c: &Combo) -> Value {
     let mut v = c.project();
     let mut view = Map::new();
-    let (mut locked, mut place, mut parts) = (Vec::new(), Vec::new(), Map::new());
+    let (mut locked, mut place) = (Vec::new(), Vec::new());
     for (loc, id) in c.ids_all() {
         let Some(p) = c.get(&loc) else { continue };
-        // カタログの鏡・平板などは系のブロックに品名を書かない（カタログの玉は source に書く）。ユーザーカタログの
-        // 項目のブロックには社の名前が無い
-        if p.kind() != combo::ElemKind::Catalog && !p.part().is_empty()
-            || p.is_user_item() && !p.vendor().is_empty()
-        {
-            parts.insert(id.clone(), json!([p.part_vendor(), p.part_no()]));
-        }
         if p.locked() {
             locked.push(Value::from(id.clone()));
         }
@@ -30,9 +23,6 @@ pub(crate) fn project_file(c: &Combo) -> Value {
     }
     if !place.is_empty() {
         view.insert("lock_place".into(), place.into());
-    }
-    if !parts.is_empty() {
-        view.insert("parts".into(), parts.into());
     }
     if let Some(s) = &c.state {
         view.insert("state".into(), s.clone().into());
@@ -79,15 +69,6 @@ pub(super) fn apply_view(c: &mut Combo, gui: Option<&Value>) {
         if let Some(p) = c.get_mut(&loc) {
             p.set_locked(l);
             p.set_lock_place(pl);
-            if let [Value::String(v), Value::String(n)] =
-                view["parts"][&id].as_array().map_or(&[][..], |a| &a[..])
-            {
-                if p.is_user_item() {
-                    *p.vendor_mut() = v.clone();
-                } else if p.part().is_empty() {
-                    p.set_vendor_part(v, n);
-                }
-            }
         }
     }
     c.state = view["state"]
@@ -106,9 +87,13 @@ mod tests {
         let mut c = Combo::default();
         let mut a = combo::Pick::new(combo::ElemKind::Plate);
         a.set_locked(true);
-        let mut b = combo::Pick::new(combo::ElemKind::Mirror);
+        let mut b = combo::Pick::catalog_mirror(lensbench_project::PartSource::Catalog(
+            lensbench_project::PartRef {
+                vendor: "TH".into(),
+                part: "CM254-100".into(),
+            },
+        ));
         b.set_lock_place(true);
-        b.set_vendor_part("TH", "CM254-100");
         c.set_elems(vec![a, b]);
         c.states = vec!["near".into()];
         c.state = Some("near".into());
@@ -132,7 +117,7 @@ mod tests {
             [(true, false), (false, true)]
         );
         assert_eq!(
-            (d.elems()[1].vendor().as_str(), d.elems()[1].part().as_str()),
+            (d.elems()[1].part_vendor(), d.elems()[1].part_no()),
             ("TH", "CM254-100")
         );
         assert_eq!(d.state.as_deref(), Some("near"));
@@ -259,8 +244,12 @@ mod tests {
             p.set_ap(p.ap(), p.ap_semi(), [0.3, 0.0]);
             picks.push(p);
         }
-        let mut cat = Pick::new(ElemKind::Mirror);
-        cat.set_vendor_part("TH", "CM254-100");
+        let mut cat = Pick::catalog_mirror(lensbench_project::PartSource::Catalog(
+            lensbench_project::PartRef {
+                vendor: "TH".into(),
+                part: "CM254-100".into(),
+            },
+        ));
         cat.set_locked(true);
         picks.push(cat);
         let mut c = Combo::with_elems(picks);

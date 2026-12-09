@@ -1,0 +1,411 @@
+//! カタログブラウザの試験
+
+use super::*;
+use serde_json::json;
+
+#[test]
+fn map_ticks() {
+    let (t, d) = ticks(15.0, 95.0, 8);
+    assert_eq!(t, vec![20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0]);
+    assert_eq!(d, 0);
+    let (t, d) = ticks(1.4, 2.1, 7);
+    assert_eq!(t.len(), 8);
+    assert_eq!(d, 1);
+    let (t, d) = ticks(1.512, 1.53, 7);
+    assert_eq!(d, 3);
+    assert!(t.iter().all(|&x| (1.512..=1.53).contains(&x)));
+}
+
+fn lens(v: &str, p: &str, efl: f64, d: f64) -> LensRow {
+    LensRow {
+        vendor: v.into(),
+        part: p.into(),
+        efl,
+        diameter: d,
+        thickness: 3.0,
+        glasses: vec!["N-BK7".into()],
+        error: None,
+        mirror: None,
+        pieces: 1,
+        ..Default::default()
+    }
+}
+
+/// 一覧の絞り込みの結果は使い回すが、条件・並べ方・一覧が変われば作り直す
+#[test]
+fn list_cache_follows_filter_and_rows() {
+    let mut b = Browser::default();
+    b.set_lenses(vec![
+        lens("LB", "A", 50.0, 25.4),
+        lens("TL", "B", -30.0, 12.7),
+    ]);
+    assert_eq!(*b.lens_idx(), [0, 1]);
+    assert_eq!(*b.lens_meta().0, ["LB", "TL"]);
+    b.lens_q.sign = Sign::Negative;
+    assert_eq!(*b.lens_idx(), [1]);
+    b.lens_q.sign = Sign::Any;
+    b.lens_sort = LensSort::Efl;
+    assert_eq!(*b.lens_idx(), [1, 0]);
+    b.lens_desc = true;
+    assert_eq!(*b.lens_idx(), [0, 1]);
+    // 同じ件数の別の一覧に入れ替えても作り直す
+    b.set_lenses(vec![lens("ZZ", "C", 10.0, 5.0), lens("ZZ", "D", 20.0, 5.0)]);
+    assert_eq!(*b.lens_idx(), [1, 0]);
+    assert_eq!(*b.lens_meta().0, ["ZZ"]);
+    let g = |name: &str, catalog: &str| GlassRow {
+        name: name.into(),
+        catalog: catalog.into(),
+        ..Default::default()
+    };
+    b.set_glasses(vec![g("N-BK7", "SCHOTT"), g("S-BSL7", "OHARA")]);
+    assert_eq!(*b.glass_cats(), ["OHARA", "SCHOTT"]);
+    assert_eq!(*b.glass_idx(), [0, 1]);
+    b.glass_q.catalog = "OHARA".into();
+    assert_eq!(*b.glass_idx(), [1]);
+}
+
+/// ダブルクリックで足す玉は、図で選んでいる要素の直後へ（続けて足すとその後ろへ）
+#[test]
+fn add_pick_goes_after_selected() {
+    let mut b = Browser::default();
+    let mut d = ComboDoc::default();
+    for p in ["A", "B", "C"] {
+        b.add_pick(&mut d, &lens("LB", p, 50.0, 25.4));
+    }
+    d.insert_after = None;
+    let order = |d: &ComboDoc| {
+        d.combo
+            .elems()
+            .iter()
+            .map(|p| p.part_no().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(order(&d), ["A", "B", "C"]);
+    d.insert_after = Some(0);
+    b.add_pick(&mut d, &lens("LB", "X", 50.0, 25.4));
+    b.add_pick(&mut d, &lens("LB", "Y", 50.0, 25.4));
+    assert_eq!(order(&d), ["A", "X", "Y", "B", "C"]);
+    assert_eq!(d.added, Some(2));
+}
+
+/// カタログの鏡は鏡のブロック（面は品から引く）として組合せに入る
+#[test]
+fn catalog_mirror_becomes_mirror_block() {
+    let v = json!({ "lenses": [
+        { "vendor": "TL", "part": "CM254-100", "efl": 100.0, "diameter": 25.4, "thickness": 0.0,
+          "glasses": [], "mirror": true, "radius": -200.0, "conic": -1.0 },
+    ] });
+    let rows = parse_lenses(&v);
+    assert_eq!(rows[0].mirror, Some((-200.0, -1.0)));
+    let mut b = Browser::default();
+    let mut d = ComboDoc::default();
+    b.add_pick(&mut d, &rows[0]);
+    let p = &d.combo.elems()[0];
+    assert_eq!(p.kind(), crate::combo::ElemKind::Mirror);
+    assert_eq!(p.label(), "TL CM254-100");
+    let blocks = d.combo.project()["blocks"].clone();
+    let m = blocks
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["type"] == "mirror")
+        .unwrap()
+        .clone();
+    assert_eq!(m["source"]["catalog"]["part"], "CM254-100");
+    assert!(m.get("surface").is_none(), "{m}");
+}
+
+#[test]
+fn lens_filter_and_sort() {
+    let rows = vec![
+        lens("A", "P50", 50.0, 25.4),
+        lens("A", "N25", -25.0, 12.7),
+        lens("B", "P100", 100.0, 25.4),
+        lens("B", "BAD", f64::NAN, 10.0),
+    ];
+    let mut q = LensFilter::default();
+    assert_eq!(
+        filter_lenses(&rows, &q, LensSort::Efl, false),
+        vec![1, 0, 2, 3]
+    );
+    assert_eq!(
+        filter_lenses(&rows, &q, LensSort::Efl, true),
+        vec![3, 2, 0, 1]
+    );
+    q.sign = Sign::Positive;
+    assert_eq!(
+        filter_lenses(&rows, &q, LensSort::Vendor, false),
+        vec![0, 2]
+    );
+    q.sign = Sign::Any;
+    q.efl = Range {
+        min: Some(40.0),
+        max: None,
+    };
+    assert_eq!(
+        filter_lenses(&rows, &q, LensSort::Vendor, false),
+        vec![0, 2]
+    );
+    q.efl = Range::default();
+    q.text = "b p1".into();
+    assert_eq!(filter_lenses(&rows, &q, LensSort::Vendor, false), vec![2]);
+    q.text = "bk7".into();
+    q.vendor = "A".into();
+    q.diameter = Range {
+        min: None,
+        max: Some(20.0),
+    };
+    assert_eq!(filter_lenses(&rows, &q, LensSort::Vendor, false), vec![1]);
+}
+
+/// 枚数で絞る（3 は 3 枚以上）
+#[test]
+fn lens_filter_by_pieces() {
+    let mut rows = vec![
+        lens("A", "S", 50.0, 25.4),
+        lens("A", "D", 50.0, 25.4),
+        lens("A", "T", 50.0, 25.4),
+    ];
+    rows[1].pieces = 2;
+    rows[2].pieces = 4;
+    let mut q = LensFilter::default();
+    let f = |q: &LensFilter| filter_lenses(&rows, q, LensSort::Part, false);
+    assert_eq!(f(&q).len(), 3);
+    q.pieces = 2;
+    assert_eq!(f(&q), vec![1]);
+    q.pieces = 3;
+    assert_eq!(f(&q), vec![2]);
+}
+
+/// 機構部品の組・玉と機構部品の対応での絞り込み、素子に合わせて足すと保持する
+#[test]
+fn mech_group_and_fit_filters() {
+    let mut m = lens("TL", "SM1L05", f64::NAN, 30.5);
+    m.kind = RowKind::Mech;
+    m.category = "tube".into();
+    m.source = Some("/c/items/tl_mech.json".into());
+    m.raw =
+        json!({ "mech": { "outer_diameter": 30.5, "holds": { "diameter": 25.4, "seat_z": 3.0 } } });
+    let mut small = m.clone();
+    small.part = "SM05L05".into();
+    small.raw["mech"]["holds"]["diameter"] = json!(12.7);
+    let mut rows = vec![
+        lens("A", "L25", 50.0, 25.4),
+        lens("A", "L12", 50.0, 12.7),
+        m,
+        small,
+    ];
+    rows[0].category = "lens".into();
+    rows[1].category = "lens".into();
+    let f = |q: &LensFilter| filter_lenses(&rows, q, LensSort::Part, false);
+    let mut q = LensFilter {
+        kind_group: Some(true),
+        ..Default::default()
+    };
+    assert_eq!(f(&q), vec![3, 2]);
+    q.kind_group = Some(false);
+    assert_eq!(f(&q), vec![1, 0]);
+    q.kind_group = None;
+    q.fit = Some(FitFilter {
+        mode: FitMode::MechFor,
+        d: 25.4,
+        max: 0.0,
+        label: "L25".into(),
+    });
+    assert_eq!(f(&q), vec![2]);
+    q.fit = Some(FitFilter {
+        mode: FitMode::OpticsFor,
+        d: 12.7,
+        max: 0.0,
+        label: "SM05L05".into(),
+    });
+    assert_eq!(f(&q), vec![1]);
+    assert!(row_detail(&rows[2]).contains("25.4"));
+    let mut threaded = rows[2].clone();
+    threaded.raw["mech"]["rod_spacing"] = json!(30.0);
+    threaded.raw["mech"]["front_thread"] = json!({ "thread": "SM1", "male": true, "length": 3.0 });
+    threaded.raw["mech"]["back_thread"] =
+        json!({ "thread": "SM1", "male": false, "length": 4.0, "recess": 1.5 });
+    let d = row_detail(&threaded);
+    assert!(d.contains("cage rods 30 mm apart"), "{d}");
+    assert!(d.contains("front end: SM1 male thread (3 mm long)"), "{d}");
+    assert!(
+        d.contains("back end: SM1 female thread (4 mm long), recessed 1.5 mm"),
+        "{d}"
+    );
+    // 選んだ品と対応する品（キャッシュ）: 素子なら入る機構部品、機構部品なら入る素子
+    let mut c = Browser::default();
+    c.set_lenses(rows.clone());
+    assert_eq!(*c.lens_fit(0, &rows[0]), [2]);
+    assert_eq!(*c.lens_fit(3, &rows[3]), [1]);
+    assert_eq!(*c.lens_fit(2, &rows[2]), [0]);
+    let k = c.lens_meta().1;
+    assert_eq!(
+        (k.optics.clone(), k.mech.clone(), k.has_mech),
+        (vec!["lens"], vec!["tube"], true)
+    );
+    // 組合せの玉に合わせて足すと、その玉に置いて保持し座に合わせる
+    let mut b = Browser {
+        lenses: rows.clone(),
+        ..Default::default()
+    };
+    let mut d = ComboDoc::default();
+    b.add_pick(&mut d, &rows[1]);
+    b.add_pick(&mut d, &rows[0]);
+    b.add_mech_for(&mut d, &rows[2], &rows[0]);
+    let mp = &d.combo.mechanics[0];
+    assert_eq!(
+        (mp.at.as_str(), mp.holds.clone(), mp.seat),
+        ("L25", vec!["L25".to_string()], true)
+    );
+    // 入らない玉の所に置くときは保持しない
+    d.insert_after = Some(0);
+    b.add_pick(&mut d, &rows[2]);
+    let mp = &d.combo.mechanics[1];
+    assert_eq!(
+        (mp.at.as_str(), mp.holds.is_empty(), mp.seat),
+        ("L12", true, false)
+    );
+}
+
+/// カタログの機構部品は要素でなく機構部品として、選んでいる要素に置く
+#[test]
+fn catalog_mech_becomes_mechanics() {
+    let v = json!({ "lenses": [
+        { "vendor": "TL", "part": "SM1L10", "efl": null, "diameter": 30.5, "thickness": 25.4,
+          "glasses": [], "kind": "mech", "source": { "catalog": "/c/items/tl_mech.json" } },
+    ] });
+    let rows = parse_lenses(&v);
+    assert_eq!(rows[0].kind, RowKind::Mech);
+    let mut b = Browser::default();
+    let mut d = ComboDoc::default();
+    b.add_pick(&mut d, &lens("LB", "A", 50.0, 25.4));
+    b.add_pick(&mut d, &lens("LB", "B", 50.0, 25.4));
+    d.insert_after = Some(1);
+    b.add_pick(&mut d, &rows[0]);
+    assert_eq!(d.combo.elems().len(), 2);
+    let m = &mut d.combo.mechanics[0];
+    assert_eq!((m.item.as_str(), m.at.as_str()), ("SM1L10", "B"));
+    m.holds = vec!["A".into()];
+    let p = d.combo.project();
+    let j = &p["mechanics"][0];
+    assert_eq!(
+        j["source"],
+        json!({ "catalog": { "vendor": "TL", "part": "SM1L10" } })
+    );
+    assert_eq!(j["on"], json!({ "block": "B", "surface": 0 }));
+    assert_eq!(j["holds"], json!(["A"]));
+    // 置く要素が空なら on を書かない（系の最初の面）、保持なしなら holds は出さない
+    d.combo.mechanics[0].at.clear();
+    d.combo.mechanics[0].holds.clear();
+    let j = &d.combo.project()["mechanics"][0];
+    assert!(j.get("on").is_none());
+    assert!(j.get("holds").is_none());
+    // 消した要素の id は古い id
+    assert!(
+        stale_id("B", &["A".to_string()])
+            && !stale_id("", &[])
+            && !stale_id("A", &["A".to_string()])
+    );
+    // 断面のプレビューにも部品が入る
+    assert_eq!(
+        preview_project(&rows[0])["mechanics"][0]["source"]["user"]["item"],
+        "SM1L10"
+    );
+}
+
+/// 選んだ玉の断面を見るプロジェクト: 玉 1 枚、像面は焦点距離の所
+#[test]
+fn preview_project_has_one_lens() {
+    let mut r = lens("LB", "N", -25.0, 12.7);
+    let p = preview_project(&r);
+    let b = p["blocks"].as_array().unwrap();
+    assert_eq!(b.iter().filter(|x| x["type"] == "lens").count(), 1);
+    assert_eq!(b.last().unwrap()["t"], 25.0);
+    r.efl = f64::NAN;
+    assert_eq!(
+        preview_project(&r)["blocks"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()["t"],
+        20.0
+    );
+}
+
+#[test]
+fn glass_filter() {
+    let g = |n: &str, nd: f64, vd: f64| GlassRow {
+        name: n.into(),
+        catalog: "SCHOTT".into(),
+        nd,
+        vd,
+        range: None,
+    };
+    let rows = vec![
+        g("N-BK7", 1.5168, 64.17),
+        g("F2", 1.62, 36.37),
+        g("N-SF11", 1.785, 25.68),
+    ];
+    let mut q = GlassFilter::default();
+    q.nd.min = Some(1.6);
+    q.vd.min = Some(30.0);
+    assert_eq!(filter_glasses(&rows, &q), vec![1]);
+    q = GlassFilter {
+        text: "n-".into(),
+        ..Default::default()
+    };
+    assert_eq!(filter_glasses(&rows, &q), vec![0, 2]);
+}
+
+#[test]
+fn project_ids_are_unique() {
+    let mut c = Combo::default();
+    for _ in 0..2 {
+        c.push_elem_air(Pick::new_catalog("LB", "PCX-100"), 10.0);
+    }
+    c.elem_mut(1).set_reversed(true);
+    let p = c.project();
+    let b = p["blocks"].as_array().unwrap();
+    assert_eq!(b.len(), 6);
+    assert_eq!(b[2]["id"], "PCX-100");
+    assert_eq!(b[4]["id"], "PCX-100#2");
+    assert_eq!(b[4]["reversed"], true);
+    assert_eq!(b[0]["semi"], 2.5);
+}
+
+/// 負の単レンズは曲率の強い面を後ろ（平行光の出る側）へ向ける
+#[test]
+fn negative_preview_orientation() {
+    // 平凹で凹面が前 → 反転、凹面が後ろ → そのまま
+    let (rev, z) = negative_preview_focus(-50.0, 3.0, Some([-0.0388, 0.0]));
+    assert!(rev);
+    // 反転後の後ろの面は凹（c = 0.0388）、前側焦点は |f| より少し後ろ
+    assert!(z > 50.0 && z < 53.0, "{z}");
+    let (rev, z) = negative_preview_focus(-50.0, 3.0, Some([0.0, 0.0388]));
+    assert!(!rev);
+    assert!(z > 50.0 && z < 53.0, "{z}");
+    // 曲率が無ければ反転せず、主点は玉の中ほど
+    assert_eq!(negative_preview_focus(-50.0, 3.0, None), (false, 51.5));
+}
+
+/// カタログの鏡・BS は品を引くブロック
+#[test]
+fn coat_goes_to_block() {
+    let mut r = lens("X", "M", f64::NAN, 25.4);
+    (r.kind, r.mirror) = (RowKind::Mirror, Some((0.0, 0.0)));
+    let (p, _) = pick_from(&r);
+    assert_eq!(p.block("M1")["source"]["catalog"]["part"], "M");
+    // BS の中身は品から（欄は品の値、ブロックは出どころだけ）
+    let cat = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/lenses/LBP/parts.json");
+    (r.kind, r.part) = (RowKind::Splitter, "BS-127".into());
+    r.splitter = Some(json!({ "form": "cube", "size": 12.7 }));
+    let b = pick_from(&r).0.block("BS1");
+    assert_eq!(b["source"]["catalog"]["part"], "BS-127");
+    let (path, item) = (cat.display().to_string(), "BS-127".into());
+    let u = lensbench_project::UserRef { path, item };
+    let p = crate::combo::Pick::catalog_splitter(lensbench_project::PartSource::User(u));
+    assert_eq!((p.bs().size, p.bs().glass.as_str()), (12.7, "N-BK7"));
+    assert!(p.block("BS1").get("size").is_none());
+}

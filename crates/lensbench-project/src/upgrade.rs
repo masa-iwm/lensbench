@@ -1,7 +1,7 @@
 //! 版 1 のプロジェクト・ユーザーカタログと版 2 のシステムファイルを、今の版に書き直す（一度きりの変換、
 //! `lensbench project upgrade`）。読むときは古い版を読まず、この変換を案内する
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -32,7 +32,7 @@ pub fn upgrade_at(v: &mut Value, base: Option<&Path>) -> Result<(bool, Vec<Strin
     let done = upgrade_inner(v)?;
     let st = stops_v1(v, base, &mut notes)?;
     let im = imports_v1(v);
-    let sv = sysvals_v1(v)? | mech_v1(v)?;
+    let sv = sysvals_v1(v)? | mech_v1(v, base, &mut notes)?;
     let md = media_v1(v);
     let fi = crate::finish_json::finishes_v1(v, &mut notes)?;
     Ok((ports | done | st | im | sv | md | fi, notes))
@@ -40,13 +40,36 @@ pub fn upgrade_at(v: &mut Value, base: Option<&Path>) -> Result<(bool, Vec<Strin
 
 /// 機構部品の置く面 `at` を `on` に（ブロックの面だけ。系の面 1 は省略、ほかの系の面の番号は誤り）、2 つの
 /// `tilt` を 3 つに。書き直したら true
-fn mech_v1(v: &mut Value) -> Result<bool, String> {
+fn mech_v1(v: &mut Value, base: Option<&Path>, notes: &mut Vec<String>) -> Result<bool, String> {
     let mut changed = false;
     let Some(Value::Array(ms)) = v.get_mut("mechanics") else {
         return Ok(false);
     };
     for (k, m) in ms.iter_mut().enumerate() {
         let Some(o) = m.as_object_mut() else { continue };
+        // 出どころ: `catalog`（ファイル）・`item` を `source.user` に。絶対パスはファイルのフォルダからの相対パスに
+        // （できなければ絶対パスのまま注意）
+        if let Some(Value::String(cat)) = o.remove("catalog") {
+            let item = o.remove("item").unwrap_or(Value::Null);
+            let path = match (std::path::Path::new(&cat).is_absolute(), base) {
+                (true, Some(b)) => match relative_to(Path::new(&cat), b) {
+                    Some(r) => r,
+                    None => {
+                        notes.push(format!(
+                            "mechanics {}: {cat} can't be written relative to the file's folder; it stays absolute",
+                            k + 1
+                        ));
+                        cat
+                    }
+                },
+                _ => cat,
+            };
+            o.insert(
+                "source".into(),
+                json!({ "user": { "path": path, "item": item } }),
+            );
+            changed = true;
+        }
         if let Some(at) = o.remove("at") {
             changed = true;
             let surface = at.get("surface").and_then(Value::as_u64).unwrap_or(0);
@@ -1078,4 +1101,62 @@ pub fn zmx_stop_face(file: &Path, block: &Map<String, Value>) -> Result<Option<u
     }
     let cb = |j: usize| raw.surfs[j].typ.as_deref() == Some("COORDBRK");
     Ok(Some((a..stop).filter(|&j| !cb(j)).count()))
+}
+
+/// p をフォルダ base からの相対パスに（`/` で区切る）。根（ドライブ・UNC）が違えば None
+fn relative_to(p: &Path, base: &Path) -> Option<String> {
+    use std::path::Component;
+    let (p, base) = (full(p), full(base));
+    let (a, b): (Vec<Component>, Vec<Component>) =
+        (p.components().collect(), base.components().collect());
+    let root = |v: &[Component]| {
+        v.iter()
+            .take_while(|c| matches!(c, Component::Prefix(_) | Component::RootDir))
+            .count()
+    };
+    let (ra, rb) = (root(&a), root(&b));
+    if ra == 0 || a[..ra] != b[..rb] {
+        return None;
+    }
+    let n = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let mut out: Vec<String> = b[n..].iter().map(|_| "..".to_string()).collect();
+    out.extend(
+        a[n..]
+            .iter()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned()),
+    );
+    Some(out.join("/"))
+}
+
+/// 比べられる形の絶対パス: 空は今のフォルダ。あるところまでを実のパスにし（無いファイルは親で）、Windows の
+/// `\\?\` の接頭辞を外す（ファイルの `C:\` と揃える）
+fn full(p: &Path) -> PathBuf {
+    let p = if p.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        p
+    };
+    let p = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
+    let mut rest = Vec::new();
+    let mut cur = p.as_path();
+    let real = loop {
+        if let Ok(c) = lensbench_core::vfs::canonicalize(cur) {
+            break c;
+        }
+        match (cur.parent(), cur.file_name()) {
+            (Some(up), Some(name)) => {
+                rest.push(name.to_os_string());
+                cur = up;
+            }
+            _ => break p.clone(),
+        }
+    };
+    let s = real.to_string_lossy();
+    let mut out = match (s.strip_prefix(r"\\?\UNC\"), s.strip_prefix(r"\\?\")) {
+        (Some(unc), _) => PathBuf::from(format!(r"\\{unc}")),
+        (None, Some(local)) => PathBuf::from(local),
+        _ => real.clone(),
+    };
+    out.extend(rest.iter().rev());
+    out
 }

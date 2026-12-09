@@ -68,8 +68,12 @@
  "mechanics": [
   {
    "name": "tube",
-   "catalog": "../lenses/LBP/parts.json",
-   "item": "TUBE-25-30",
+   "source": {
+    "user": {
+     "path": "../lenses/LBP/parts.json",
+     "item": "TUBE-25-30"
+    }
+   },
    "on": {
     "block": "stop"
    },
@@ -79,8 +83,12 @@
   },
   {
    "name": "cage",
-   "catalog": "../lenses/LBP/parts.json",
-   "item": "CP-30",
+   "source": {
+    "user": {
+     "path": "../lenses/LBP/parts.json",
+     "item": "CP-30"
+    }
+   },
    "on": {
     "block": "L1",
     "surface": 1

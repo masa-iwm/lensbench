@@ -185,9 +185,9 @@ def make_mech(root, n, path, clip=True):
         blocks += [{"type": "lens", "id": lid, "source": {"surfaces": [
             { "radius": r, "t": 5, "medium": "N-BK7", "semi": 12.7 }, {"radius": r, "semi": 12.7}]}},
                    {"type": "air", "t": 40}]
-        mech.append({"name": f"tube{k + 1}", "catalog": cat, "item": "TUBE-25-30",
+        mech.append({"name": f"tube{k + 1}", "source": {"user": {"path": cat, "item": "TUBE-25-30"}},
                      "on": {"block": lid, "surface": 1}, "offset": [0, 0, -10], "holds": [lid]})
-        mech.append({"name": f"cage{k + 1}", "catalog": cat, "item": "CP-30",
+        mech.append({"name": f"cage{k + 1}", "source": {"user": {"path": cat, "item": "CP-30"}},
                      "on": {"block": lid, "surface": 1}, "offset": [0, 0, 25]})
     blocks += [{"type": "lens", "id": "LF", "source": {"surfaces": [
         { "radius": 60, "t": 5, "medium": "N-BK7", "semi": 12.7 }, {"radius": -60, "semi": 12.7}]}},

@@ -22,6 +22,7 @@ mod ap_shape;
 pub mod aperture;
 mod bs;
 mod catalog_elem;
+pub use catalog_elem::catalog_vendor;
 pub mod custom_lens;
 mod detector;
 mod element;

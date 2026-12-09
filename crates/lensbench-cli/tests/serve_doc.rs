@@ -198,7 +198,10 @@ fn doc_edit_keeps_relative_paths_of_the_loaded_file() {
         json!({ "file": path("examples/projects/P19_tube_cage.json"), "glass_dirs": [path("tests/glass")] }),
     );
     let d = doc(&sv);
-    assert_eq!(d["mechanics"][0]["catalog"], "../lenses/LBP/parts.json");
+    assert_eq!(
+        d["mechanics"][0]["source"]["user"]["path"],
+        "../lenses/LBP/parts.json"
+    );
     call(
         &sv,
         "doc_edit",
@@ -206,7 +209,12 @@ fn doc_edit_keeps_relative_paths_of_the_loaded_file() {
     );
     let d = doc(&sv);
     assert!(
-        Path::new(d["mechanics"][0]["catalog"].as_str().unwrap()).is_absolute(),
+        Path::new(
+            d["mechanics"][0]["source"]["user"]["path"]
+                .as_str()
+                .unwrap()
+        )
+        .is_absolute(),
         "{d}"
     );
     assert_eq!(d["blocks"][3]["t"], json!(45.0));
