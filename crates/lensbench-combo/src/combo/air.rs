@@ -4,6 +4,7 @@
 //! 空気が続く・空気が無い形もそのまま持つ）で、要素の場所（[`Loc`]）で指す。口が読み書きするのは最初の空気で、
 //! 無ければ 0（書くときに作る）。要素そのもの（Pick）には読み書きの口を出さない
 
+use lensbench_project::MediumSpec;
 use serde::{Deserialize, Serialize};
 
 use super::{Combo, Pick};
@@ -21,9 +22,9 @@ pub struct Air {
     /// id（パラメータ `id.t`・状態の値で指す。空なら名前なし）
     #[serde(skip_serializing_if = "String::is_empty")]
     pub(crate) id: String,
-    /// 満たす媒質（空なら空気）
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub(crate) medium: String,
+    /// 満たす媒質（無ければ空気）。プロジェクトの空気のブロックと同じ型で持つ（屈折率分布も落とさない）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) medium: Option<MediumSpec>,
 }
 
 impl Air {
@@ -33,6 +34,40 @@ impl Air {
             ..Default::default()
         }
     }
+
+    /// プロジェクトの空気のブロックから（空気でなければ None）
+    pub(crate) fn of_block(b: &lensbench_project::Block) -> Option<Air> {
+        match b {
+            lensbench_project::Block::Air { id, t, medium } => Some(Air {
+                t: *t,
+                id: id.clone(),
+                medium: medium.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// プロジェクトの空気のブロック
+    pub(crate) fn block(&self) -> lensbench_project::Block {
+        lensbench_project::Block::Air {
+            id: self.id.clone(),
+            t: self.t,
+            medium: self.medium.clone(),
+        }
+    }
+
+    /// 媒質の欄の文字（空気なら空）
+    fn medium_text(&self) -> String {
+        self.medium
+            .as_ref()
+            .map_or_else(String::new, MediumSpec::text)
+    }
+}
+
+/// 媒質の欄の文字を型に（空は空気）
+fn medium_of_text(t: &str) -> Option<MediumSpec> {
+    let t = t.trim();
+    (!t.is_empty()).then(|| MediumSpec::from_text(t))
 }
 
 /// 空気の並びの最初の空気を変える口（無ければ厚さ 0 で作る）
@@ -123,16 +158,21 @@ impl Combo {
         }
     }
 
-    /// 空気を満たす媒質（空なら空気）
-    pub fn air_medium_at(&self, loc: &[usize]) -> &str {
+    /// 空気を満たす媒質の欄の文字（空なら空気）
+    pub fn air_medium_at(&self, loc: &[usize]) -> String {
         self.get(loc)
             .and_then(|p| p.after.first())
-            .map_or("", |a| a.medium.as_str())
+            .map_or_else(String::new, Air::medium_text)
     }
 
-    pub fn air_medium_at_mut(&mut self, loc: &[usize]) -> Option<&mut String> {
-        self.get_mut(loc)
-            .map(|p| &mut first_mut(&mut p.after).medium)
+    /// 空気を満たす媒質を欄の文字で変える（空は空気。文字が今の値の文字と同じなら変えない＝屈折率分布を保つ）
+    pub fn set_air_medium_at(&mut self, loc: &[usize], text: &str) {
+        if self.air_medium_at(loc) == text {
+            return;
+        }
+        if let Some(p) = self.get_mut(loc) {
+            first_mut(&mut p.after).medium = medium_of_text(text);
+        }
     }
 
     /// BS（場所 loc）の口 k の先の最初の空気
@@ -155,11 +195,11 @@ impl Combo {
             .map_or("", |a| a.id.as_str())
     }
 
-    pub fn lead_air_medium(&self, loc: &[usize], k: usize) -> &str {
+    pub fn lead_air_medium(&self, loc: &[usize], k: usize) -> String {
         self.get(loc)
             .and_then(|p| p.ports.get(k))
             .and_then(|b| b.lead.first())
-            .map_or("", |a| a.medium.as_str())
+            .map_or_else(String::new, Air::medium_text)
     }
 
     /// 最後に要素を足し、その後の空気を t にする。足した番号を返す

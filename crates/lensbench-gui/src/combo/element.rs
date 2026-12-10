@@ -37,7 +37,7 @@ pub(super) fn element_settings(
     // 後の空気と媒質は組合せの値。欄で変えたら最後に書き戻す
     let air0 = combo.air_at(&step.loc, st);
     let mut air = air0;
-    let medium0 = combo.air_medium_at(&step.loc).to_string();
+    let medium0 = combo.air_medium_at(&step.loc);
     let mut medium = medium0.clone();
     // 状態で変わる値（ON/OFF・置き方・構成）も組合せの値。欄で変えたら最後に書き戻す
     let es0 = ElemState::read(combo, &step.loc, st);
@@ -138,9 +138,7 @@ pub(super) fn element_settings(
         }
     }
     if medium != medium0 {
-        if let Some(m) = combo.air_medium_at_mut(&step.loc) {
-            *m = medium;
-        }
+        combo.set_air_medium_at(&step.loc, &medium);
     }
     // 面の並びの行を変えたら、ほかの要素の操作が指すこの要素の面・座標ブレークの番号も合わせる
     if let Some(m) = remap {

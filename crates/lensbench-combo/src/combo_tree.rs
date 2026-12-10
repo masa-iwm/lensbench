@@ -644,23 +644,13 @@ impl Combo {
 impl Pick {
     /// 後の空気のブロック（状態の値を持つ空気は id を固めてある）
     fn air_blocks(&self) -> Vec<Value> {
-        self.after
-            .iter()
-            .map(|a| air_json(a, Some(a.id.clone())))
-            .collect()
+        self.after.iter().map(air_json).collect()
     }
 }
 
-/// 空気のブロック（id は name）
-fn air_json(a: &Air, name: Option<String>) -> Value {
-    let mut air = json!({ "type": "air", "t": a.t });
-    if let Some(n) = name.filter(|n| !n.is_empty()) {
-        air["id"] = json!(n);
-    }
-    if let Some(m) = lensbench_project::medium_json(&a.medium) {
-        air["medium"] = m;
-    }
-    air
+/// 空気のブロック
+fn air_json(a: &Air) -> Value {
+    serde_json::to_value(a.block()).unwrap_or_default()
 }
 
 /// 木からブロックを作るときの共通の値
@@ -776,11 +766,7 @@ fn go(
             for (k, key) in ["b", "c", "d"].into_iter().enumerate() {
                 let mut sub = loc.clone();
                 sub.push(k);
-                let mut v: Vec<Value> = p.ports[k]
-                    .lead
-                    .iter()
-                    .map(|a| air_json(a, Some(a.id.clone())))
-                    .collect();
+                let mut v: Vec<Value> = p.ports[k].lead.iter().map(air_json).collect();
                 go(&p.ports[k].picks, &sub, cx, used, &mut v);
                 b["ports"][key] = Value::Array(v);
             }

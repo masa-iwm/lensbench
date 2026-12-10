@@ -503,13 +503,11 @@ fn settings(c: &mut Combo, v: &Value) -> R<()> {
 /// 並びの要素と、その後の空気のブロックの並び
 type Item = (Pick, Vec<Air>);
 
-/// 空気のブロック 1 つ
-fn air_of(b: &Value) -> Air {
-    Air {
-        t: f(&b["t"], 0.0),
-        id: s(&b["id"]),
-        medium: lensbench_project::medium_text(&b["medium"]),
-    }
+/// 空気のブロック 1 つ（型で読む。媒質もプロジェクトと同じ型のまま）
+fn air_of(b: &Value) -> R<Air> {
+    let block: lensbench_project::Block =
+        serde_json::from_value(b.clone()).map_err(|e| format!("air: {e}"))?;
+    Air::of_block(&block).ok_or_else(|| "air: not an air block".to_string())
 }
 
 /// ブロックの並びを要素の並びにする（群は要素の group、分岐のある BS は口の先）。branch は BS の口の先の並び
@@ -560,7 +558,7 @@ fn items(
         match b["type"].as_str() {
             Some("air") => {
                 let last = out.last_mut().ok_or("air before the first element")?;
-                last.1.push(air_of(b));
+                last.1.push(air_of(b)?);
             }
             Some("group") => {
                 // id の無い群は仮の名前（書き出しで id を書かない）
@@ -778,7 +776,7 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
                 }
                 // 口の先の頭の空気（無い・続く形もそのまま）
                 let n = a.iter().take_while(|x| x["type"] == "air").count();
-                p.ports[k].lead = a[..n].iter().map(air_of).collect();
+                p.ports[k].lead = a[..n].iter().map(air_of).collect::<R<_>>()?;
                 p.ports[k].picks = list(&a[n..], true, groups)?;
             }
             p

@@ -1103,7 +1103,7 @@ fn a_port_keeps_its_first_air() {
             c.lead_air_id(&[0], 0),
             c.lead_air_medium(&[0], 0)
         ),
-        (5.0, "X", "1.5")
+        (5.0, "X", "1.5".to_string())
     );
     let out = c.project();
     let bs = out["blocks"]
@@ -1272,4 +1272,62 @@ fn mechanics_keep_their_wall_values() {
     let m = &c.project()["mechanics"][0];
     assert_eq!(m["reflectance"], json!(0.04), "{m}");
     assert_eq!(m["on"], json!({ "block": "L1", "surface": 1 }), "{m}");
+}
+
+/// 空気のブロックの媒質は型のまま持つ（屈折率分布の媒質も、欄の文字 "GRIN" に落とさず書き戻す）
+#[test]
+fn an_air_keeps_a_grin_medium() {
+    use lensbench_core::grin::{GradiumProfile, GrinKind, Sgrin};
+    let kind = GrinKind::Gradium {
+        prof: GradiumProfile {
+            name: "LBTG1".into(),
+            family: "LBTGSF".into(),
+            zmax: 6.0,
+            coef: vec![
+                1.75, -0.12, 0.03, -0.01, 0.004, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+            ],
+            file: "LBTEST.GRD".into(),
+            flipped: false,
+        },
+        disp: Sgrin {
+            name: "LBTGSF".into(),
+            lmin: 0.4,
+            lmax: 1.0,
+            lref: 0.55,
+            k: [
+                vec![0.0331, 0.0, -0.0331],
+                vec![0.5, -0.2, 0.0],
+                vec![0.0, 0.0, 0.0],
+            ],
+            l: [vec![0.0095, 0.0003], vec![100.0, 0.0], vec![1.0, 0.0]],
+        },
+        dz: 1.0,
+        dec: [0.0; 4],
+        cap: 1,
+    };
+    let medium = json!({ "grin": { "name": "LBTG1", "profile": kind, "dt": 0.5 } });
+    let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
+        "blocks": [{ "type": "stop", "semi": 2 }, { "type": "air", "t": 5 },
+            { "type": "lens", "id": "L1", "source": { "surfaces": [
+                { "radius": 20, "t": 3, "medium": "N-BK7" }, { "radius": -20 }] } },
+            { "type": "air", "id": "G", "t": 4, "medium": medium }] });
+    let mut c = Combo::from_project(&v, &root()).unwrap();
+    let last = c.elems().len() - 1;
+    assert_eq!(c.air_medium_at(&[last]), "GRIN");
+    // 欄の文字を変えずに書き戻しても屈折率分布のまま
+    c.set_air_medium_at(&[last], "GRIN");
+    let out = c.project();
+    let air = out["blocks"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(
+        (&air["id"], &air["medium"]),
+        (&json!("G"), &medium),
+        "{air}"
+    );
+    // 欄で変えれば変えた媒質に
+    c.set_air_medium_at(&[last], "1.5");
+    let out = c.project();
+    assert_eq!(
+        out["blocks"].as_array().unwrap().last().unwrap()["medium"],
+        json!(1.5)
+    );
 }
