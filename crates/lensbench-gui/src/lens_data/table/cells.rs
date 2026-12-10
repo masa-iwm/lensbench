@@ -238,6 +238,8 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col
         e.error = None;
     }
     let (up, down, enter_k, esc) = (keys.up, keys.down, keys.enter, keys.esc);
+    // Ctrl+Enter: 選んだ行全部に（[`Out::fill`]）
+    let fill_key = ui.input(|i| i.modifiers.command);
     let mv = keys.nav(!col.has_list());
     if col.has_list() {
         // 種類・硝材・膜: 入力できるドロップダウン。開いたときは全部の候補から今の値を選び、
@@ -344,6 +346,7 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col
         } else if enter_k || mv.is_some() {
             out.commit = Some((j, col, pick.unwrap_or(e.text.clone())));
             out.after = mv;
+            out.fill = enter_k && fill_key;
         } else if resp.lost_focus() && !hover && !e.list_hover {
             out.commit = Some((
                 j,
@@ -358,11 +361,13 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, out: &mut Out, j: usize, col
         e.list_hover = hover;
     } else if esc {
         out.cancel = true;
-    } else if mv.is_some() || resp.lost_focus() {
+    } else if mv.is_some() || resp.lost_focus() || (enter_k && fill_key) {
+        // Ctrl+Enter は 1 行の入力欄のフォーカスを外さないので、ここで決める
         out.commit = Some((j, col, e.text.clone()));
         out.after = mv;
+        out.fill = enter_k && fill_key;
     }
-    if out.commit.is_some() && out.after.is_some() {
+    if out.commit.is_some() && (out.after.is_some() || out.fill) {
         resp.surrender_focus();
     }
 }
@@ -564,15 +569,11 @@ fn value_cell(
     crate::widgets::menu::context_menu(&resp, |ui| {
         if ro.is_none() {
             out.fx.acts.extend(override_item(ui, c, j, col));
-            out.fx.acts.extend(cell_menu(
-                ui,
-                &mut st.menu,
-                j,
-                col,
-                r,
-                v.bire_of(j),
-                c.macros,
-            ));
+            let a = cell_menu(ui, &mut st.menu, j, col, r, v.bire_of(j), c.macros);
+            // 選んだ行が複数なら、[…] で変えた値は選んだ行全部に
+            out.fx
+                .acts
+                .extend(fan_out(a, j, &v.selected, &|k, col| v.cell_ro(c, k, col)));
         }
         let m = v.row_menu(ui, &mut st.menu, c, j);
         out.fx.merge(m);

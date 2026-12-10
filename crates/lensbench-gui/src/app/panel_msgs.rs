@@ -289,6 +289,25 @@ impl Core {
                 });
             }
             Act::Refused(why) => self.fail(why),
+            Act::Batch(acts) => {
+                // 1 つでも当てられなければ全部やめる（組合せを前に戻し、最初の理由を出す）
+                // 自動で組み直さない設定でも、組み直すのは全部を当てた後の 1 回だけ
+                let before = self.d.doc.combo.clone();
+                let fails = self.fails;
+                let auto = std::mem::replace(&mut self.s.auto_build, true);
+                for a in acts {
+                    self.on_ld(a);
+                    if self.fails != fails {
+                        self.d.doc.combo = before;
+                        break;
+                    }
+                }
+                self.s.auto_build = auto;
+                if !auto && self.fails == fails {
+                    let p = self.d.doc.project();
+                    self.build_combo(p);
+                }
+            }
             Act::Edit { j, col, value } => {
                 let mut fields = Map::new();
                 fields.insert(col.field().into(), value);

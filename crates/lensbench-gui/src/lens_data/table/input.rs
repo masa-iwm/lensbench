@@ -120,10 +120,15 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
         .filter(|&k| v.folded(k).is_none())
         .collect();
         let ci = v.cols.iter().position(|&x| x == col).unwrap_or(0);
-        out.acts
-            .extend(paste_acts(c.rows, &targets, &v.cols, ci, &t, &|j, col| {
-                v.cell_ro(c, j, col)
-            }));
+        // 貼り付けは 1 つの操作（元に戻すは 1 段）
+        out.acts.extend(batch(paste_acts(
+            c.rows,
+            &targets,
+            &v.cols,
+            ci,
+            &t,
+            &|j, col| v.cell_ro(c, j, col),
+        )));
     }
     // 打った文字（Ctrl・Alt なし）。セルの書き換えをその文字から始める
     let typed: Option<String> = ui.input(|i| {
@@ -242,7 +247,9 @@ pub(super) fn kbd_menu(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &
                         }
                         let a = cell_menu(ui, menu, j, col, r, v.bire_of(j), c.macros);
                         done |= !a.is_empty();
-                        out.acts.extend(a);
+                        // 選んだ行が複数なら、[…] で変えた値は選んだ行全部に
+                        out.acts
+                            .extend(fan_out(a, j, &v.selected, &|k, col| v.cell_ro(c, k, col)));
                     }
                     if !cell_only {
                         let m = v.row_menu(ui, menu, c, j);
@@ -396,6 +403,20 @@ pub(super) fn apply(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: &mut
             if let Err(e) = material_ok(&text, c.glasses, c.rows) {
                 act = Some(Act::Refused(e));
             }
+        }
+        // Ctrl+Enter で決めると、選んだ行全部の同じ列に同じ値（変えられない・同じ値の行は飛ばす。1 つの操作）
+        let fill = std::mem::take(&mut out.fill) && v.selected.len() > 1 && v.selected.contains(&j);
+        if fill && !matches!(act, Some(Act::Refused(_))) {
+            let ci = v.cols.iter().position(|&x| x == col).unwrap_or(0);
+            out.acts.extend(batch(paste_acts(
+                c.rows,
+                &v.selected,
+                &v.cols,
+                ci,
+                &text,
+                &|k, col| v.cell_ro(c, k, col),
+            )));
+            act = None;
         }
         let refused = match &act {
             Some(Act::Refused(e)) => Some(e.clone()),

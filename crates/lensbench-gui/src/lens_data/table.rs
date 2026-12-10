@@ -107,6 +107,8 @@ struct Out {
     commit: Option<(usize, Col, String)>,
     after: Option<(i32, i32)>,
     cancel: bool,
+    /// Ctrl+Enter で決めた: 選んだ行全部に
+    fill: bool,
     clicked_any: bool,
     cur_pos: Option<egui::Pos2>,
     /// 横に見える所へスクロールする今のセル（表の中の縦のスクロールは横の行き先を捨てるので、外の横のスクロールで）
@@ -566,11 +568,24 @@ fn detail(mut bottom: Ui, st: &mut LensData, c: &Ctx, v: &View, acts: &mut Vec<A
             let ro = locked_at(c.blocks, c.locked, j)
                 .map(|n| trf("{} is locked", &[&n]))
                 .or_else(|| (c.read_only)(j, Col::R));
+            // 選んだ行が複数なら、詳細設定で変えた値は選んだ行全部に（変えられない行は飛ばす）
+            let many = v.selected.len() > 1 && v.selected.contains(&j);
+            if many && ro.is_none() {
+                bottom.label(
+                    RichText::new(trf(
+                        "Changes here apply to all {} selected surfaces",
+                        &[&v.selected.len()],
+                    ))
+                    .small()
+                    .color(bottom.visuals().warn_fg_color),
+                );
+            }
             egui::ScrollArea::vertical()
                 .id_salt("surf_edit")
                 .auto_shrink([false, false])
                 .show(&mut bottom, |ui| {
-                    acts.extend(crate::surf_edit::ui(ui, &mut st.insp, j, ro));
+                    let a = crate::surf_edit::ui(ui, &mut st.insp, j, ro);
+                    acts.extend(fan_out(a, j, &v.selected, &|k, col| v.cell_ro(c, k, col)));
                 });
         }
         Some(j) => {

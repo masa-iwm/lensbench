@@ -705,7 +705,11 @@ fn ui_paste_and_delete_keys() {
         &rows,
         vec![vec![egui::Event::Paste("5\n6".into())]],
     );
-    let edits: Vec<(usize, Option<f64>)> = acts
+    // 複数の行への貼り付けは 1 つの操作（元に戻すは 1 段）
+    let [Act::Batch(inner)] = acts.as_slice() else {
+        panic!("{acts:?}")
+    };
+    let edits: Vec<(usize, Option<f64>)> = inner
         .iter()
         .filter_map(|a| match a {
             Act::Fields { j, fields } => Some((*j, fields.get("t").and_then(Value::as_f64))),
@@ -1192,5 +1196,45 @@ fn ui_alt_arrows_and_page_keys_nudge_a_number() {
     assert_eq!(
         t(vec![vec![key_mod(egui::Key::PageDown, ctrl)]]),
         (Some(2.9), at)
+    );
+}
+
+/// 選んだ行全部へ広げる: 今の行の値の変更だけを、変えられない行を飛ばして 1 つの操作に。選んだ行が 1 つ・今の行が
+/// 範囲の外なら広げない。ほかの操作はそのまま
+#[test]
+fn fan_out_spreads_value_changes_over_the_selection() {
+    let ro = |k: usize, _: Col| (k == 3).then(|| "locked".to_string());
+    let edit = |j| Act::Edit {
+        j,
+        col: Col::Semi,
+        value: json!(4.5),
+    };
+    let out = fan_out(vec![edit(2), Act::NeedGlasses], 2, &[1, 2, 3], &ro);
+    assert_eq!(
+        out,
+        vec![Act::Batch(vec![edit(1), edit(2)]), Act::NeedGlasses]
+    );
+    let mut data = Map::new();
+    data.insert("ap".into(), json!(null));
+    let out = fan_out(
+        vec![Act::Data {
+            j: 1,
+            data: data.clone(),
+        }],
+        1,
+        &[1, 2, 4],
+        &ro,
+    );
+    let Act::Batch(v) = &out[0] else {
+        panic!("{out:?}")
+    };
+    assert_eq!(v.len(), 3);
+    assert_eq!(fan_out(vec![edit(2)], 2, &[2], &ro), vec![edit(2)]);
+    assert_eq!(fan_out(vec![edit(5)], 5, &[1, 2], &ro), vec![edit(5)]);
+    // まとめるのは 2 つ以上のとき
+    assert_eq!(batch(vec![edit(1)]), vec![edit(1)]);
+    assert_eq!(
+        batch(vec![Act::Refused("x".into()), edit(1), edit(2)]),
+        vec![Act::Batch(vec![edit(1), edit(2)]), Act::Refused("x".into())]
     );
 }

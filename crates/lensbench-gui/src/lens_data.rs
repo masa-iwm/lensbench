@@ -9,12 +9,14 @@
 //! 値の変更は [`Act::Edit`] で GUI に返す（開いた系は serve の `edit`、組合せの系は組合せの要素の値と面の上書き）。
 //! ロックしたブロック（と、その中のブロック）の面は変えられない。
 
+mod batch;
 mod cell_menu;
 mod group_menu;
 mod lines;
 mod names;
 mod strip;
 mod table;
+pub(crate) use batch::{batch, fan_out};
 use cell_menu::{cell_menu, override_item};
 use names::list_choices;
 pub(crate) use names::{GlassChoice, TYPE_NAMES};
@@ -701,6 +703,9 @@ pub(crate) enum Act {
         /// 後の空気の初めの値
         air: f64,
     },
+    /// 面の値の変更（Edit・Fields・Data）をまとめて 1 つの操作に（複数の行への貼り付け・選んだ行全部への変更。
+    /// 元に戻すは 1 段で、1 つでも当てられなければ全部やめる）
+    Batch(Vec<Act>),
 }
 
 /// 候補の一覧の覚え（打った文字、絞るか、ガラスの数、行の数、候補）

@@ -146,3 +146,72 @@ fn flow_macro_solve() {
     assert_eq!(d.app().c.d.doc.combo.sys.macros[0].name, "FOCUS");
     assert_eq!(solve_of(&d), Some(Ref::Name("FOCUS".into())));
 }
+
+/// 複数の面を一度に: Shift+↑ で 3 行を選び（面 3 はクリア半径を変えられない行で、飛ばす）、クリア半径を打って Ctrl+Enter → 変えられる 2 面が同じ値になり、元に戻すは
+/// 1 段で全部戻る。Ctrl+V の貼り付けも 1 段
+#[test]
+fn flow_lens_data_fill_selected_rows() {
+    let mut d = Drive::new(
+        "fill selected rows",
+        open("examples/projects/P5_triplet_blocks.json"),
+    );
+    let c0 = d.app().c.d.doc.combo.clone();
+    let depth0 = d.app().c.undo_list(true).len();
+    semi_cell(&mut d, 3);
+    for _ in 0..2 {
+        d.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowUp);
+        d.h.run_steps(1);
+    }
+    d.h.event(egui::Event::Text("4.5".into()));
+    d.h.run_steps(2);
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Enter);
+    d.settle();
+    let rows = &d.app().c.d.sys.ld_rows;
+    for j in 1..=2 {
+        assert_eq!(rows[j].semi, 4.5, "surface {j}: {:?}", rows[j]);
+        assert!(!rows[j].semi_auto, "surface {j}");
+    }
+    assert_eq!(
+        d.app().c.undo_list(true).len(),
+        depth0 + 1,
+        "{:?}",
+        d.app().c.undo_list(true)
+    );
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert_eq!(d.app().c.d.doc.combo, c0, "{}", d.app().test_state());
+    // 貼り付け（1 つの値を選んだ 3 行へ）も 1 段
+    semi_cell(&mut d, 3);
+    for _ in 0..2 {
+        d.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowUp);
+        d.h.run_steps(1);
+    }
+    d.h.event(egui::Event::Paste("6".into()));
+    d.settle();
+    let rows = &d.app().c.d.sys.ld_rows;
+    for j in 1..=2 {
+        assert_eq!(rows[j].semi, 6.0, "surface {j}: {:?}", rows[j]);
+    }
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert_eq!(d.app().c.d.doc.combo, c0, "{}", d.app().test_state());
+}
+
+/// 面 j のクリア半径の升を今のセルにする（厚さの升を押して → で。右の列は押す前に横に送られないことがある）
+fn semi_cell(d: &mut Drive, j: usize) {
+    let t = format!("Surface {j} Thickness");
+    d.press_where("a thickness cell", move |l| l == t);
+    while d
+        .app()
+        .c
+        .d
+        .p
+        .ld
+        .cur
+        .is_some_and(|c| c.1 != lens_data::Col::Semi)
+    {
+        d.h.key_press(egui::Key::ArrowRight);
+        d.h.run_steps(1);
+    }
+    assert_eq!(d.app().c.d.p.ld.cur, Some((j, lens_data::Col::Semi)));
+}
