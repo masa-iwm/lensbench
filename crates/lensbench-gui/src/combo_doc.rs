@@ -105,10 +105,10 @@ impl ComboDoc {
 
     /// 組合せの変更を正に当てる（組合せのプロジェクトとの差を操作にして）
     fn absorb(&mut self) {
-        let p = match lensbench_project::Project::from_json(&self.combo.project().to_string()) {
+        let p = match self.combo.to_project() {
             Ok(p) => p,
             Err(e) => {
-                self.truth_err = Some(e.to_string());
+                self.truth_err = Some(e);
                 return;
             }
         };
@@ -132,7 +132,7 @@ impl ComboDoc {
         let v = serde_json::to_value(t).unwrap();
         let back =
             Combo::from_project(&v, std::path::Path::new("")).unwrap_or_else(|e| panic!("{e}"));
-        let q = lensbench_project::Project::from_json(&back.project().to_string()).unwrap();
+        let q = back.to_project().unwrap();
         assert_eq!(
             serde_json::to_value(&q).unwrap(),
             v,

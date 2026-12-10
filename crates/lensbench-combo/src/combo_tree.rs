@@ -6,6 +6,7 @@
 //! [`Branch`] を持つ。図・キー・面の表は「今の経路に沿った要素の並び」を番号で扱う（分岐が無ければ
 //! 最上位の並びそのもの）。
 
+use lensbench_project::Block;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -423,7 +424,7 @@ impl Combo {
 
     /// 要素のブロックの並び（分岐は BS のブロックの t・r・d に。面の上書き・操作は各ブロックに）。
     /// 木のブロックを blocks へ。群のブロックにした名前を返す
-    pub fn blocks(&self, blocks: &mut Vec<Value>) -> std::collections::BTreeSet<String> {
+    pub fn blocks(&self, blocks: &mut Vec<Block>) -> std::collections::BTreeSet<String> {
         let ids = self.ids_all();
         let map: std::collections::BTreeMap<Loc, String> = ids.into_iter().collect();
         let id_of = |loc: &[usize]| map.get(loc).cloned().unwrap_or_default();
@@ -684,27 +685,14 @@ impl Combo {
 
 impl Pick {
     /// 後の空気のブロック（状態の値を持つ空気は id を固めてある）
-    fn air_blocks(&self) -> Vec<Value> {
-        self.after.iter().map(air_json).collect()
+    fn air_blocks(&self) -> Vec<Block> {
+        self.after.iter().map(Air::block).collect()
     }
-}
-
-/// 空気のブロック
-fn air_json(a: &Air) -> Value {
-    serde_json::to_value(a.block()).unwrap_or_default()
 }
 
 /// 木からブロックを作るときの共通の値
 struct Cx<'a> {
     id_of: &'a dyn Fn(&[usize]) -> String,
-}
-
-/// 面の上書き・操作を持てるブロック（BS などは持てない）
-pub fn block_has_faces(b: &Value) -> bool {
-    matches!(
-        b["type"].as_str(),
-        Some("lens" | "stop" | "mirror" | "surfaces" | "import" | "group")
-    )
 }
 
 /// 座標ブレークの面の上書きの項目の名前の頭（surface は要素の座標ブレークだけを数えた番号。プロジェクトの
@@ -790,21 +778,21 @@ fn go(
     prefix: &[usize],
     cx: &Cx,
     used: &mut std::collections::BTreeSet<String>,
-    out: &mut Vec<Value>,
+    out: &mut Vec<Block>,
 ) {
     let mut i = 0;
     emit(list, prefix, &mut i, cx, used, out);
 }
 
 /// 並びのノードを out へ。i は並びの中の要素の番号（群をまたいで数える）。out の終わりにある、最後の要素の
-/// 後の空気の数を返す。分岐のある BS・合流の後は書かない（並びの最後）
+/// 後の空気の数と、並びが終わった（分岐のある BS・合流の後は書かない）かを返す
 fn emit(
     list: &Elems,
     prefix: &[usize],
     i: &mut usize,
     cx: &Cx,
     used: &mut std::collections::BTreeSet<String>,
-    out: &mut Vec<Value>,
+    out: &mut Vec<Block>,
 ) -> (usize, bool) {
     let mut trailing = 0;
     for n in list.nodes() {
@@ -815,14 +803,20 @@ fn emit(
                 *i += 1;
                 let id = (cx.id_of)(&loc);
                 // 面の上書き・操作・絞りはブロックの値（面はこの要素の面）
-                let mut b = p.block(&id);
+                let mut b = p.out_block(&id);
                 if p.is_branched() {
-                    for (k, key) in ["b", "c", "d"].into_iter().enumerate() {
-                        let mut sub = loc.clone();
-                        sub.push(k);
-                        let mut v: Vec<Value> = p.ports[k].lead.iter().map(air_json).collect();
-                        go(&p.ports[k].picks, &sub, cx, used, &mut v);
-                        b["ports"][key] = Value::Array(v);
+                    if let Block::Splitter { spec, .. } = &mut b {
+                        for (k, port) in [&mut spec.ports.b, &mut spec.ports.c, &mut spec.ports.d]
+                            .into_iter()
+                            .enumerate()
+                        {
+                            let mut sub = loc.clone();
+                            sub.push(k);
+                            let mut v: Vec<Block> =
+                                p.ports[k].lead.iter().map(Air::block).collect();
+                            go(&p.ports[k].picks, &sub, cx, used, &mut v);
+                            *port = v;
+                        }
                     }
                 }
                 out.push(b);
@@ -846,7 +840,7 @@ fn emit(
                 // 群の中に残す空気（群の最後の要素の後の空気の前から）、ほかは群の後
                 let keep = g.tail_air.min(t);
                 let tail = inner.split_off(inner.len() - (t - keep));
-                out.push(group_json(g, inner));
+                out.push(group_block(g, inner));
                 trailing = tail.len();
                 out.extend(tail);
                 if end {
@@ -858,22 +852,19 @@ fn emit(
     (trailing, false)
 }
 
-/// 群のブロック（中のブロック inner）
-fn group_json(g: &GroupNode, inner: Vec<Value>) -> Value {
-    let mut b = json!({ "type": "group", "id": g.name, "blocks": inner });
-    if g.anon {
-        b.as_object_mut().map(|o| o.remove("id"));
+/// 群のブロック（中のブロック inner。id の無い群は id を書かない）
+fn group_block(g: &GroupNode, inner: Vec<Block>) -> Block {
+    Block::Group {
+        id: if g.anon {
+            String::new()
+        } else {
+            g.name.clone()
+        },
+        name: String::new(),
+        role: serde_json::from_value(json!(g.role)).ok(),
+        shift: g.shift,
+        blocks: inner,
+        place: g.place.clone(),
+        faces: Default::default(),
     }
-    if !g.role.is_empty() {
-        b["role"] = json!(g.role);
-    }
-    if g.shift != 0.0 {
-        b["shift"] = json!(g.shift);
-    }
-    if let Ok(Value::Object(m)) = serde_json::to_value(&g.place) {
-        for (k, x) in m {
-            b[k] = x;
-        }
-    }
-    b
 }

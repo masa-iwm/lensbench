@@ -107,7 +107,7 @@ fn finish(
     if c.picks.iter().any(|q| q.kind == ElemKind::Raw) {
         return None;
     }
-    let q = lensbench_project::Project::from_json(&c.project().to_string()).ok()?;
+    let q = c.to_project().ok()?;
     let env = lensbench_project::Env::in_dir(base, glass_dirs, None);
     // 構成ごとの展開で同じファイルを読み直さない（多重構成で構成の数の 2 乗になっていた）
     let cache = lensbench_project::SourceCache::default();

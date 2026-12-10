@@ -565,43 +565,27 @@ impl Pick {
         }
     }
 
-    /// ブロック（id 付き）
+    /// ブロック（id 付き）の JSON
     pub fn block(&self, id: &str) -> Value {
-        match self.kind {
-            // 名前の無い空気（空気が続く 2 つ目）は、名前を付けずに書く
-            ElemKind::Raw
-                if self.id().is_empty()
-                    && matches!(self.block, lensbench_project::Block::Air { .. }) =>
-            {
-                let mut b = self.raw_block(id);
-                b.as_object_mut().map(|o| o.remove("id"));
-                b
-            }
-            ElemKind::Raw => self.raw_block(id),
-            // ブロックを持つ種類（raw::holds_block）
-            ElemKind::Stop
-            | ElemKind::Aperture
-            | ElemKind::Mirror
-            | ElemKind::Lens
-            | ElemKind::Plate
-            | ElemKind::Catalog
-            | ElemKind::Zmx
-            | ElemKind::Surfaces
-            | ElemKind::Splitter => self.raw_block(id),
-            // 絞り・群は要素の値（状態の値・群の欄と同じ所）
-            ElemKind::ZmxRange => {
-                let mut b = self.raw_block(id);
-                let gs = self.zgroups_out();
-                if gs.is_empty() {
-                    if let Some(o) = b.as_object_mut() {
-                        o.remove("groups");
-                    }
-                } else {
-                    b["groups"] = serde_json::to_value(gs).unwrap_or_default();
-                }
-                b
-            }
+        serde_json::to_value(self.out_block(id)).unwrap_or_default()
+    }
+
+    /// 書き出すブロック（id 付き。.zmx の範囲の群は書ける群だけ）
+    pub fn out_block(&self, id: &str) -> lensbench_project::Block {
+        let mut b = self.block.clone();
+        // 名前の無い空気（空気が続く 2 つ目）は、名前を付けずに書く
+        let unnamed_air = self.kind == ElemKind::Raw
+            && self.id().is_empty()
+            && matches!(b, lensbench_project::Block::Air { .. });
+        if !unnamed_air {
+            *b.id_mut() = id.to_string();
         }
+        if let (ElemKind::ZmxRange, lensbench_project::Block::Import { groups, .. }) =
+            (self.kind, &mut b)
+        {
+            *groups = self.zgroups_out();
+        }
+        b
     }
 }
 
@@ -893,19 +877,24 @@ impl Combo {
             .collect()
     }
 
+    /// 型つきのプロジェクトにする（[`Combo::project`] を型で読む。文字にはしない）。系の欄が読めない値
+    /// （打ちかけの条件の面など）なら誤り
+    pub fn to_project(&self) -> Result<lensbench_project::Project, String> {
+        serde_json::from_value(self.project()).map_err(|e| format!("project: {e}"))
+    }
+
     /// プロジェクトファイル（JSON）にする
     pub fn project(&self) -> Value {
         let mut blocks = Vec::new();
-        let typed = |b: lensbench_project::Block| serde_json::to_value(b).unwrap_or_default();
         if self.lead_stop() {
             let mut stop = self.lead_stop.clone();
             if let lensbench_project::Block::Stop { semi, .. } = &mut stop {
                 *semi = self.lead_semi();
             }
-            blocks.push(typed(stop));
-            blocks.push(typed(self.stop_air.block()));
+            blocks.push(stop);
+            blocks.push(self.stop_air.block());
         } else if let Some(a) = &self.front_air {
-            blocks.push(typed(a.block()));
+            blocks.push(a.block());
         }
         let grouped = self.blocks(&mut blocks);
         // 状態
@@ -917,7 +906,7 @@ impl Combo {
         for (loc, id) in self.ids_all() {
             let Some(p) = self.get(&loc) else { continue };
             let faces = (self.has_state_stop() || self.has_state_faces(&loc))
-                && crate::combo_tree::block_has_faces(&p.block(&id));
+                && p.out_block(&id).faces().is_some();
             let own = p.id() == id;
             for (n, set) in states.iter_mut() {
                 if let Some(m) = self.state_block(n, &id).filter(|_| own) {
@@ -973,10 +962,7 @@ impl Combo {
         }
         // 検出器は最後のブロック（前の空気が検出器までの距離）
         if let Some(d) = &self.detector {
-            blocks.push(
-                serde_json::to_value(lensbench_project::Block::Detector(d.clone()))
-                    .unwrap_or_default(),
-            );
+            blocks.push(lensbench_project::Block::Detector(d.clone()));
         }
         // 形式の印と版は Project::to_json と同じ（読む側が確かめる）
         let mut v = json!({
@@ -985,7 +971,7 @@ impl Combo {
             "name": self.name,
         });
         self.put_settings(&mut v);
-        v["blocks"] = Value::Array(blocks);
+        v["blocks"] = serde_json::to_value(blocks).unwrap_or_default();
         let path: String = self
             .path()
             .chars()
