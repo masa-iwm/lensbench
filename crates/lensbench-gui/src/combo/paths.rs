@@ -12,7 +12,7 @@ pub(super) fn path_select(ui: &mut Ui, combo: &mut Combo, paths: &[String]) -> b
         return false;
     }
     let st = combo.active_state().map(str::to_string);
-    let base = combo.path.clone();
+    let base = combo.path().to_string();
     let mut path = match &st {
         Some(n) => combo.state_path(n).unwrap_or(base.clone()),
         None => base.clone(),
@@ -73,7 +73,7 @@ pub(super) fn path_select(ui: &mut Ui, combo: &mut Combo, paths: &[String]) -> b
         Some(n) => {
             combo.set_state_path(&n, Some(path));
         }
-        None => combo.path = path,
+        None => combo.set_path(&path),
     }
     true
 }

@@ -289,7 +289,11 @@ impl Combo {
                 .map(|c| c.to_ascii_uppercase())
                 .filter(|c| matches!(c, 'T' | 'R'))
                 .collect();
-            let base: String = self.path.chars().map(|c| c.to_ascii_uppercase()).collect();
+            let base: String = self
+                .path()
+                .chars()
+                .map(|c| c.to_ascii_uppercase())
+                .collect();
             if p != base {
                 out.insert(
                     "path".into(),

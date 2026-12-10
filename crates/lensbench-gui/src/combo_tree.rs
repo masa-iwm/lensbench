@@ -47,13 +47,13 @@ mod tests {
             locs(&c),
             vec![vec![0], vec![1], vec![1, 0, 0], vec![1, 0, 1]]
         );
-        c.path = "R".into();
+        c.set_path("R");
         assert_eq!(locs(&c), vec![vec![0], vec![1], vec![1, 1, 0]]);
         // TR: 透過の腕で戻り、反射で D へ（D は空なので要素は増えない）
         c.elem_mut(1).ports_mut()[2]
             .elem_list_mut()
             .push(Pick::new(ElemKind::Lens));
-        c.path = "TR".into();
+        c.set_path("TR");
         let ch = c.chain();
         assert_eq!(ch.last().unwrap().loc, vec![1, 2, 0]);
         assert_eq!(ch.last().unwrap().before, Some(Gap::Lead(vec![1], 2)));
@@ -67,7 +67,7 @@ mod tests {
     #[test]
     fn project_has_branches() {
         let mut c = twyman();
-        c.path = "TR".into();
+        c.set_path("TR");
         let v = c.project();
         let b = &v["blocks"];
         assert_eq!(v["path"], "TR");
@@ -154,7 +154,7 @@ mod tests {
             value: 0.02,
         };
         for path in ["", "T", "R", "TR", "RT", "RR"] {
-            c.path = path.into();
+            c.set_path(path);
             let v = build(&c).unwrap_or_else(|e| panic!("{path}: {e:?}"));
             let d = LayoutData::parse(&v);
             let spans = d.spans_for(&c.ids(), c.lead_stop());
@@ -247,7 +247,7 @@ mod tests {
         let mut c = Combo::default();
         c.push_elem(Pick::new(ElemKind::Splitter));
         c.set_branched(&[0], true);
-        c.path = "R".into();
+        c.set_path("R");
         let k = c.insert_chain(1, Pick::new(ElemKind::Lens), crate::combo::NEW_AIR);
         assert_eq!(c.chain()[k].loc, vec![0, 1, 0]);
         // 外す・入れ替え

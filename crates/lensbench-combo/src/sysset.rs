@@ -371,6 +371,15 @@ impl Combo {
         self.sys.fields.kind
     }
 
+    /// BS を通る順の透過 T・反射 R の並び（プロジェクトの `path`、打った文字のまま。足りない文字は BS の既定の口）
+    pub fn path(&self) -> &str {
+        self.sys.path.as_deref().unwrap_or_default()
+    }
+
+    pub fn set_path(&mut self, p: &str) {
+        self.sys.path = (!p.is_empty()).then(|| p.to_string());
+    }
+
     /// アフォーカルの単位（アフォーカルでなければ None）
     pub fn afocal(&self) -> Option<AfocalUnit> {
         self.sys.afocal.then_some(self.sys.afocal_unit)
@@ -410,7 +419,13 @@ impl Combo {
                 // 硝材カタログ・膜・マクロは後に（ブロックの後、[`Combo::project`]）
                 if !matches!(
                     k.as_str(),
-                    "blocks" | "fields" | "glass_catalogs" | "coatings" | "coating_file" | "macros"
+                    "blocks"
+                        | "fields"
+                        | "path"
+                        | "glass_catalogs"
+                        | "coatings"
+                        | "coating_file"
+                        | "macros"
                 ) {
                     to.insert(k, x);
                 }

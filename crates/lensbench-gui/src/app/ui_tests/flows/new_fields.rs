@@ -72,7 +72,7 @@ fn flow_combo_join() {
     let before = d.app().c.d.doc.combo.project();
     d.choose("Path", 0, "RT");
     assert_eq!(
-        d.app().c.d.doc.combo.path,
+        d.app().c.d.doc.combo.path(),
         "RT",
         "[join] the path was not set"
     );

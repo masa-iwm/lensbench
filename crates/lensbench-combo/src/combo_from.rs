@@ -282,7 +282,7 @@ impl Combo {
         }
         let mut c = Combo {
             name: p.name.clone(),
-            path: p.path.clone().unwrap_or_default(),
+
             sys: sys_of(&p),
             finishes: v.get("finishes").cloned(),
             ..Combo::default()
@@ -338,7 +338,6 @@ fn sys_of(p: &Project) -> Project {
     s.blocks.clear();
     s.states.clear();
     s.mechanics.clear();
-    s.path = None;
     s.gui = None;
     s.design = Default::default();
     // 浮動の開口は値を持たない

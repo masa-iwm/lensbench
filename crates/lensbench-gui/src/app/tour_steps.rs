@@ -563,7 +563,7 @@ impl App {
     fn tour_interferometer(&mut self, ctx: &egui::Context) {
         // BS の分岐で組んだ Twyman-Green。経路 TR（試験の腕を往復して口 D へ）で、BS を選ぶ
         let mut c = combo::Combo::twyman_green();
-        c.path = "TR".into();
+        c.set_path("TR");
         c.sys.object_distance = Some(100.0);
         c.sys.fields.kind = crate::sysset::FieldKind::ObjectHeight;
         c.set_fields(&[0.0, 0.5].map(crate::sysset::FieldPt::y));

@@ -1,0 +1,128 @@
+//! 基本の面の上書きの変更を状態へ写す: 状態の `set` の `surface_edits` はブロックの欄を丸ごと置き換えるので、
+//! 基本の値と同じ（受け継いだ）項目は基本の新しい値に合わせ、状態で変えた項目はそのまま残す
+
+use serde_json::{json, Map, Value};
+
+/// 面の上書きの 1 項目の鍵（面か座標ブレークの番号と、面の鍵）
+type Key = (Option<u64>, Option<u64>, String);
+
+/// 面の上書きの並びを項目に開く（書いた順）
+fn items(list: &Value) -> Vec<(Key, Value)> {
+    let mut out = Vec::new();
+    for e in list.as_array().into_iter().flatten() {
+        let at = (e["surface"].as_u64(), e["coordinate_break"].as_u64());
+        for (k, x) in e["set"].as_object().into_iter().flatten() {
+            out.push(((at.0, at.1, k.clone()), x.clone()));
+        }
+    }
+    out
+}
+
+/// 項目を面の上書きの並びに戻す（同じ面の項目は最初に出た所にまとめる）
+fn build(items: &[(Key, Value)]) -> Value {
+    let mut out: Vec<Value> = Vec::new();
+    let mut at: Vec<(Option<u64>, Option<u64>)> = Vec::new();
+    for ((s, c, k), x) in items {
+        let i = match at.iter().position(|a| *a == (*s, *c)) {
+            Some(i) => i,
+            None => {
+                at.push((*s, *c));
+                let mut e = Map::new();
+                if let Some(s) = s {
+                    e.insert("surface".into(), json!(s));
+                }
+                if let Some(c) = c {
+                    e.insert("coordinate_break".into(), json!(c));
+                }
+                e.insert("set".into(), json!({}));
+                out.push(Value::Object(e));
+                out.len() - 1
+            }
+        };
+        out[i]["set"][k] = x.clone();
+    }
+    Value::Array(out)
+}
+
+/// 値が同じか（数は 1 と 1.0 を同じに）
+fn same(a: Option<&Value>, b: Option<&Value>) -> bool {
+    match (a, b) {
+        (Some(Value::Number(x)), Some(Value::Number(y))) => x.as_f64() == y.as_f64(),
+        _ => a == b,
+    }
+}
+
+fn find<'a>(m: &'a [(Key, Value)], k: &Key) -> Option<&'a Value> {
+    m.iter().find(|(x, _)| x == k).map(|(_, v)| v)
+}
+
+/// ブロック id の基本の `surface_edits` が old から new に変わった: 状態の `surface_edits` の受け継いだ項目を合わせる。
+/// 合わせた並びが基本と同じになった状態は、状態の `surface_edits` を消す。
+/// 比べるのは面と鍵ごとの値なので、並びの値（`asph` の係数など）は丸ごと同じときだけ受け継いだとみなす
+pub(super) fn follow_base_edits(v: &mut Value, id: &str, old: &Value, new: &Value) {
+    let (om, nm) = (items(old), items(new));
+    let mut keys: Vec<Key> = om.iter().map(|(k, _)| k.clone()).collect();
+    for (k, _) in &nm {
+        if !keys.contains(k) {
+            keys.push(k.clone());
+        }
+    }
+    let same_base = |s: &[(Key, Value)]| {
+        s.len() == nm.len() && s.iter().all(|(k, x)| same(find(&nm, k), Some(x)))
+    };
+    // `st["set"][id]` の IndexMut は無い鍵に null を足すので、get_mut で読む（ブロックに触れない状態は変えない）
+    for st in v
+        .get_mut("states")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        let Some(sets) = st.get_mut("set").and_then(Value::as_object_mut) else {
+            continue;
+        };
+        let Some(set) = sets.get_mut(id).and_then(Value::as_object_mut) else {
+            continue;
+        };
+        let Some(list) = set.get("surface_edits") else {
+            continue;
+        };
+        let mut s = items(list);
+        for k in &keys {
+            let (ov, nv) = (find(&om, k), find(&nm, k));
+            if same(ov, nv) {
+                continue;
+            }
+            let pos = s.iter().position(|(x, _)| x == k);
+            // 受け継いだ項目: 基本の前の値と同じか、基本にも状態にも無かった
+            let inherited = match pos {
+                Some(i) => same(Some(&s[i].1), ov),
+                None => ov.is_none(),
+            };
+            if !inherited {
+                continue;
+            }
+            match (pos, nv) {
+                (Some(i), Some(x)) => s[i].1 = x.clone(),
+                (Some(i), None) => {
+                    s.remove(i);
+                }
+                (None, Some(x)) => s.push((k.clone(), x.clone())),
+                (None, None) => {}
+            }
+        }
+        if !same_base(&s) {
+            set.insert("surface_edits".into(), build(&s));
+            continue;
+        }
+        // 基本と同じになった: 状態の surface_edits を消し、中身の無くなった項目と set も消す
+        set.remove("surface_edits");
+        if set.is_empty() {
+            sets.remove(id);
+        }
+        if sets.is_empty() {
+            if let Some(o) = st.as_object_mut() {
+                o.remove("set");
+            }
+        }
+    }
+}

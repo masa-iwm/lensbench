@@ -529,7 +529,7 @@ impl Item {
             }
             Item::Path => Val::Text(
                 st.and_then(|n| c.state_path(n))
-                    .unwrap_or_else(|| c.path.clone()),
+                    .unwrap_or_else(|| c.path().to_string()),
             ),
             Item::Comment(k) => {
                 let m = c.mc_comments.get(*k)?;
@@ -670,7 +670,7 @@ impl Item {
                 Some(n) => {
                     c.set_state_path(&n, Some(t));
                 }
-                None => c.path = t,
+                None => c.set_path(&t),
             },
             (Item::Comment(k), Val::Text(t)) => {
                 if let Some(m) = c.mc_comments.get_mut(*k) {
@@ -878,7 +878,7 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
             out.push(Item::Shift(g));
         }
     }
-    if c.any_state_path() || (all && !c.path.is_empty()) || pin(&Item::Path) {
+    if c.any_state_path() || (all && !c.path().is_empty()) || pin(&Item::Path) {
         out.push(Item::Path);
     }
     out.extend((0..c.mc_comments.len()).map(Item::Comment));

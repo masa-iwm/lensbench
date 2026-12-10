@@ -1053,7 +1053,7 @@
       "oneOf": [
         {
           "additionalProperties": false,
-          "description": "ブロック `block`（id）の項目を変える（ブロックの JSON の項目名と値。null はその項目を消して既定に戻す）。\n`type` と `id` は変えられない（別の種類にするときは remove_block と insert_block）",
+          "description": "ブロック `block`（id）の項目を変える（ブロックの JSON の項目名と値。null はその項目を消して既定に戻す）。\n`type` と `id` は変えられない（別の種類にするときは remove_block と insert_block）。`surface_edits` を変えると、\n状態の `surface_edits` のうち基本と同じ値の項目は新しい値に合わせる（状態で変えた項目は残す）",
           "properties": {
             "block": {
               "type": "string"

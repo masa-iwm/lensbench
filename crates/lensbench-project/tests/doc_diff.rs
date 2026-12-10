@@ -162,3 +162,77 @@ fn example_projects_round_trip() {
     }
     assert!(n >= 10, "{n} examples");
 }
+
+/// 数を全部 f64 に（1 と 1.0 を同じに比べる）
+fn floats(v: &Value) -> Value {
+    match v {
+        Value::Number(n) => json!(n.as_f64().unwrap()),
+        Value::Array(a) => Value::Array(a.iter().map(floats).collect()),
+        Value::Object(o) => Value::Object(o.iter().map(|(k, x)| (k.clone(), floats(x))).collect()),
+        x => x.clone(),
+    }
+}
+
+/// 基本の面の上書きを変えると、状態の `surface_edits` の受け継いだ項目が合わせて変わり、状態で変えた項目は残る。
+/// 基本と同じになった状態の並びは消える
+#[test]
+fn base_surface_edits_follow_into_states() {
+    let mut a = doc();
+    a["blocks"][2]["surface_edits"] = json!([{"surface": 0, "set": {"radius": 21, "conic": -0.5}}]);
+    a["states"] = json!([
+        // 半径は状態で変え、円錐係数は受け継ぐ
+        {"name": "A", "set": {"L1": {"surface_edits": [{"surface": 0, "set": {"radius": 25, "conic": -0.5}}]}}},
+        // 半径だけ変える（円錐係数は状態で外した）
+        {"name": "B", "set": {"L1": {"surface_edits": [{"surface": 0, "set": {"radius": 22}}]}}}
+    ]);
+    let set = |fields: Value| DocOp::SetBlock {
+        block: "L1".into(),
+        fields: fields.as_object().unwrap().clone(),
+    };
+    let p = apply(
+        &read(&a),
+        &[set(
+            json!({"surface_edits": [{"surface": 0, "set": {"radius": 21, "conic": -1.0}},
+            {"surface": 1, "set": {"radius": -19}}]}),
+        )],
+    )
+    .unwrap();
+    let v = serde_json::to_value(&p).unwrap();
+    // A: 半径はそのまま、円錐係数は基本に合わせ、面 1 の上書きは足す
+    assert_eq!(
+        floats(&v["states"][0]["set"]["L1"]["surface_edits"]),
+        floats(
+            &json!([{"surface": 0, "set": {"radius": 25, "conic": -1}}, {"surface": 1, "set": {"radius": -19}}])
+        )
+    );
+    // B: 外した円錐係数は外したまま、面 1 は足す
+    assert_eq!(
+        floats(&v["states"][1]["set"]["L1"]["surface_edits"]),
+        floats(
+            &json!([{"surface": 0, "set": {"radius": 22}}, {"surface": 1, "set": {"radius": -19}}])
+        )
+    );
+    // 状態 A の半径を基本と同じにしてから、基本の半径を変える: 状態の並びは基本と同じになって消える
+    let mut b = v.clone();
+    b["states"] = json!([{"name": "A", "set": {"L1": {"surface_edits": v["blocks"][2]["surface_edits"].clone()}}}]);
+    let p = apply(&read(&b), &[set(json!({"surface_edits": null}))]).unwrap();
+    let w = serde_json::to_value(&p).unwrap();
+    assert!(w["states"][0].get("set").is_none(), "{}", w["states"]);
+    // ブロックを set に持たない状態・set の無い状態は変えない（null を足して読めなくしない）
+    let mut c = v.clone();
+    c["states"] = json!([
+        {"name": "A", "set": {"L1": {"surface_edits": [{"surface": 0, "set": {"radius": 25}}]}}},
+        {"name": "B", "set": {"L2": {"surface_edits": [{"surface": 0, "set": {"radius": 31}}]}}},
+        {"name": "C"}
+    ]);
+    let p = apply(
+        &read(&c),
+        &[set(
+            json!({"surface_edits": [{"surface": 0, "set": {"radius": 23}}]}),
+        )],
+    )
+    .unwrap();
+    let w = serde_json::to_value(&p).unwrap();
+    assert_eq!(floats(&w["states"][1]), floats(&c["states"][1]));
+    assert_eq!(w["states"][2], json!({"name": "C"}));
+}

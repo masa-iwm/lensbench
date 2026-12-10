@@ -630,8 +630,6 @@ pub struct Combo {
     pub stop_gap: f64,
     /// 条件で定める視野の条件（面の欄は打った文字のまま持つ下書き。書き出すときに読む）
     pub field_solve: FieldSolve,
-    /// BS を通る順の透過 T・反射 R の並び（プロジェクトの path。足りない文字は BS の既定の口）
-    pub path: String,
     /// 状態（プロジェクトの states。系の値は `system`、要素・空気・群の値は `set`、ピックアップは `picks` に
     /// プロジェクトの形のまま持つ。面の上書き・絞りは要素の state_edits・state_stop）。系の値は基本と違う項目だけを持つ
     /// （[`Combo::state_snap`]）
@@ -718,7 +716,6 @@ impl Default for Combo {
             stop_semi: STOP_SEMI,
             stop_gap: 2.0,
             field_solve: FieldSolve::default(),
-            path: String::new(),
             states: Vec::new(),
             state: None,
             sys_own: Default::default(),
@@ -957,7 +954,7 @@ impl Combo {
         self.put_settings(&mut v);
         v["blocks"] = Value::Array(blocks);
         let path: String = self
-            .path
+            .path()
             .chars()
             .map(|c| c.to_ascii_uppercase())
             .filter(|c| matches!(c, 'T' | 'R'))

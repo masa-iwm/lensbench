@@ -3,6 +3,7 @@
 //! `docs/schema/doc-ops.schema.json`）
 
 mod diff;
+mod follow;
 mod states;
 
 pub use diff::{diff, diff_applied};
@@ -17,7 +18,8 @@ use serde_json::{Map, Value};
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum DocOp {
     /// ブロック `block`（id）の項目を変える（ブロックの JSON の項目名と値。null はその項目を消して既定に戻す）。
-    /// `type` と `id` は変えられない（別の種類にするときは remove_block と insert_block）
+    /// `type` と `id` は変えられない（別の種類にするときは remove_block と insert_block）。`surface_edits` を変えると、
+    /// 状態の `surface_edits` のうち基本と同じ値の項目は新しい値に合わせる（状態で変えた項目は残す）
     SetBlock {
         block: String,
         fields: Map<String, Value>,
@@ -218,10 +220,15 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             let o = list[i]
                 .as_object_mut()
                 .ok_or_else(|| format!("block {block} is not an object"))?;
+            let old = o.get("surface_edits").cloned().unwrap_or(Value::Null);
             merge(o, fields);
+            let new = o.get("surface_edits").cloned().unwrap_or(Value::Null);
             // 型で読めるか（項目の名前・値の形）
             serde_json::from_value::<Block>(list[i].clone())
                 .map_err(|e| format!("block {block}: {e}"))?;
+            if old != new {
+                follow::follow_base_edits(v, block, &old, &new);
+            }
         }
         DocOp::InsertBlock {
             block,
