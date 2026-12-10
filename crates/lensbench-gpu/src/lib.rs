@@ -73,6 +73,20 @@ pub fn gpu(forced: bool) -> Option<&'static Gpu> {
     }
 }
 
+/// 装置をもう作ってあって使えるか（[`gpu`] と違い、アダプタを探す・装置を作ることをしないので速い）。
+/// 初回の [`gpu`] は 1 回きりのプロセスでは 0.6 秒ほどかかるので、呼ぶ側は小さい計算なら CPU を選べる
+pub fn ready(forced: bool) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        native::ready(forced)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = forced;
+        false
+    }
+}
+
 /// wasm の代わりの型（作れない）
 #[cfg(target_arch = "wasm32")]
 pub struct Gpu(());

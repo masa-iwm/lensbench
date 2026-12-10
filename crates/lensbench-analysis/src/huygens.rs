@@ -78,7 +78,9 @@ impl Default for HuygensOpts {
 )]
 #[serde(rename_all = "lowercase")]
 pub enum HuygensDevice {
-    /// GPU があれば GPU（CPU で動くアダプタ（WARP・llvmpipe）と macOS 以外の内蔵 GPU は使わない）、無ければ CPU の既定の展開
+    /// GPU があれば GPU（CPU で動くアダプタ（WARP・llvmpipe）と macOS 以外の内蔵 GPU は使わない）、無ければ CPU の既定の展開。
+    /// GPU の装置をまだ作っていない（1 回きりの CLI の初回など）ときは、CPU の見積もりが装置を作る時間（0.6 秒ほど）より
+    /// 長い計算だけ GPU で（[`cold_gpu_pays`]）
     #[default]
     Auto,
     /// いつも CPU
@@ -203,6 +205,45 @@ fn gpu_sum(
             *note = Some("Huygens PSF: built without GPU support; computed on the CPU".into());
         }
         Ok(None)
+    }
+}
+
+/// CPU の和の 1 スレッドでの時間の目安 [s]（光源 1 つ × 像の点 1 つ）: 位相の展開と、展開できず厳密に足すとき。
+/// GPU を使う PC（Core i9-9900K）の C0・瞳 256・像 512 で 0.65 ns（クラウドの CPU は 0.9 ns）。厳密な和は展開の約 6.5 倍
+const CPU_PAIR_S: f64 = 0.7e-9;
+const CPU_EXACT_PAIR_S: f64 = 4.5e-9;
+/// スレッドの伸び: 本数の 0.7 乗（同じ PC で 8 本が 1 本の 4.2 倍。ハイパースレッドの分は伸びない）
+const CPU_SCALE_EXP: f64 = 0.7;
+/// auto で GPU の装置を初めて作って足す時間の目安 [s]（アダプタを探し、シェーダーを組む分が RTX 3060 の PC の
+/// 1 回きりの CLI で 0.65 秒、和そのものは像 128 で数十 ms）
+const GPU_COLD_S: f64 = 0.7;
+
+/// auto で、まだ作っていない GPU の装置を作ってでも GPU で足す方が速いか: CPU の見積もり（光源 × 像の点の数
+/// pairs、位相の展開を使えるか expand、スレッド数 threads）が装置を作る時間より長いとき
+#[doc(hidden)]
+pub fn cold_gpu_pays(pairs: f64, expand: bool, threads: usize) -> bool {
+    let per = if expand { CPU_PAIR_S } else { CPU_EXACT_PAIR_S };
+    pairs * per / (threads.max(1) as f64).powf(CPU_SCALE_EXP) > GPU_COLD_S
+}
+
+/// auto で使える GPU の装置をもう作ってあるか（GUI・serve で一度使った後など）
+fn gpu_ready() -> bool {
+    #[cfg(feature = "gpu")]
+    {
+        lensbench_gpu::ready(false)
+    }
+    #[cfg(not(feature = "gpu"))]
+    {
+        false
+    }
+}
+
+/// CPU の和に使うスレッドの数
+fn cpu_threads() -> usize {
+    if lensbench_core::par::sequential() {
+        1
+    } else {
+        rayon::current_num_threads()
     }
 }
 
@@ -596,7 +637,7 @@ fn huygens_once(
     let mut used: Vec<Option<String>> = Vec::new();
     let (mut nrm, mut wsum) = (0.0, 0.0);
     let (mut step, mut encl): (f64, f64) = (0.0, 0.0);
-    for (&wi, &((ia, ib), (a, b))) in ws.iter().zip(&slopes) {
+    for (wn, (&wi, &((ia, ib), (a, b)))) in ws.iter().zip(&slopes).enumerate() {
         let kw = lensbench_core::pupil::wave_weight(s, field, wi, ws.len() > 1, extra)?;
         if !(kw > 0.0) {
             lensbench_core::par::step();
@@ -743,28 +784,8 @@ fn huygens_once(
             fit_quad(&b.amp, h as f64, &mut b.camp);
             true
         };
-        // GPU（展開の代わり。厳密な和は CPU のまま）
-        let gpu_iw = if o.exact {
-            None
-        } else {
-            gpu_sum(
-                o.device,
-                &GpuInput {
-                    sphere,
-                    pc,
-                    kc,
-                    kn,
-                    q: [&qx, &qy, &qz],
-                    a: [&ax, &ay, &az],
-                    f: &qf,
-                    ph0: &ph0,
-                    pts: &pts,
-                },
-                &mut gpu_note,
-            )?
-        };
         // 区画の一辺: 格子の四隅と中央の区画で、7 点でない点の 2 次式と厳密な値の差が許容に入る一番大きい候補
-        let block = if !o.exact && gpu_iw.is_none() {
+        let find_block = || -> Option<usize> {
             let mut b = ExpandBuf::default();
             let (mut tp, mut ta) = (Vec::new(), Vec::new());
             EXPAND_BLOCKS.iter().copied().find(|&blk| {
@@ -806,6 +827,47 @@ fn huygens_once(
                     })
                 })
             })
+        };
+        // GPU（展開の代わり。厳密な和は CPU のまま）。auto で GPU の装置がまだ無いときは、CPU の見積もりが装置を
+        // 作る時間より長いときだけ使う（1 回きりの CLI の小さい計算では CPU の方が速い）
+        let mut block: Option<Option<usize>> = None;
+        let gpu_iw = if o.exact {
+            None
+        } else {
+            let use_gpu = match o.device {
+                HuygensDevice::Cpu => false,
+                HuygensDevice::Gpu => true,
+                HuygensDevice::Auto => {
+                    gpu_ready() || {
+                        let b = find_block();
+                        block = Some(b);
+                        let pairs = (src.len() * pts.len() * (ws.len() - wn)) as f64;
+                        cold_gpu_pays(pairs, b.is_some(), cpu_threads())
+                    }
+                }
+            };
+            if !use_gpu {
+                None
+            } else {
+                gpu_sum(
+                    o.device,
+                    &GpuInput {
+                        sphere,
+                        pc,
+                        kc,
+                        kn,
+                        q: [&qx, &qy, &qz],
+                        a: [&ax, &ay, &az],
+                        f: &qf,
+                        ph0: &ph0,
+                        pts: &pts,
+                    },
+                    &mut gpu_note,
+                )?
+            }
+        };
+        let block = if !o.exact && gpu_iw.is_none() {
+            block.unwrap_or_else(find_block)
         } else {
             None
         };

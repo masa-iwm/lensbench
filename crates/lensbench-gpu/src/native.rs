@@ -108,6 +108,13 @@ pub(crate) fn get(forced: bool) -> Option<&'static Gpu> {
         .filter(|g| !g.broken.load(Ordering::Relaxed))
 }
 
+/// 装置をもう作ってあって使えるか（[`get`] を呼ばない。アダプタも探さない）
+pub(crate) fn ready(forced: bool) -> bool {
+    GPU.get()
+        .and_then(|g| g.as_ref())
+        .is_some_and(|g| (forced || g.auto) && !g.broken.load(Ordering::Relaxed))
+}
+
 /// 既定（auto）で使ってよいアダプタか。CPU で動くもの（WARP・llvmpipe）と、macOS 以外の内蔵 GPU は使わない
 /// （Intel UHD 630 は 8 コアの CPU の既定の展開と同じかそれより遅い。Apple の GPU は内蔵の種別でも速い）
 fn auto_ok(info: &AdapterInfo) -> bool {

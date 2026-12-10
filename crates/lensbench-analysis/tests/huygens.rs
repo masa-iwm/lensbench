@@ -498,3 +498,32 @@ fn expand_keeps_nan_outside_the_image_surface() {
     assert!(nan > 0 && nan < 64 * 64);
     assert_eq!(exact.warnings, fast.warnings);
 }
+
+/// auto でまだ作っていない GPU の装置を使うかの線。RTX 3060・Core i9-9900K の PC の 1 回きりの CLI（C0 の視野 4、
+/// 瞳は自動で 256）で: 像 128 は CPU が速い（1 本 0.61 秒・8 本 0.23 秒、auto の GPU は 0.72 秒）、像 512 は GPU が
+/// 速い（GPU 0.98 秒、CPU 8 本 2.1 秒）
+#[test]
+fn cold_gpu_only_for_large_sums() {
+    use lensbench_analysis::huygens::cold_gpu_pays;
+    let pairs =
+        |pupil: f64, image: f64| std::f64::consts::FRAC_PI_4 * pupil * pupil * image * image;
+    for threads in [1, 4, 8, 16] {
+        assert!(
+            !cold_gpu_pays(pairs(256.0, 128.0), true, threads),
+            "{threads}"
+        );
+    }
+    for threads in [4, 8, 16] {
+        assert!(
+            cold_gpu_pays(pairs(256.0, 512.0), true, threads),
+            "{threads}"
+        );
+    }
+    // 展開できない（厳密に足す）ときは CPU が数倍遅いので、同じ大きさでも GPU に寄る
+    assert!(cold_gpu_pays(pairs(256.0, 128.0), false, 1));
+    // スレッド数 0（不明）は 1 として扱う
+    assert_eq!(
+        cold_gpu_pays(pairs(256.0, 128.0), false, 0),
+        cold_gpu_pays(pairs(256.0, 128.0), false, 1)
+    );
+}
