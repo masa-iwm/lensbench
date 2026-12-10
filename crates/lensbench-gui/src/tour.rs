@@ -408,9 +408,9 @@ impl Tour {
 }
 
 fn save_png(path: &Path, img: &egui::ColorImage) -> Result<(), String> {
-    let [w, h] = img.size;
+    let [w, h] = img.resolution();
     let mut buf = Vec::with_capacity(w * h * 4);
-    for p in &img.pixels {
+    for p in img.pixels() {
         buf.extend_from_slice(&p.to_srgba_unmultiplied());
     }
     let f = std::fs::File::create(path).map_err(|e| e.to_string())?;

@@ -202,7 +202,8 @@ fn catalog_glass_rows_stay_short_in_a_narrow_panel() {
         (r.y0 + r.y1) / 2.0
     };
     let gap = y(&h, "S-BSL7") - y(&h, "N-BK7");
-    assert!(gap > 0.0 && gap < 24.0, "{gap}");
+    // 1 行の高さ 20 ＋上下のセルの余白（既定の見た目で 2＋2）。折り返すと 1 行分以上高くなる
+    assert!(gap > 0.0 && gap <= 24.5, "{gap}");
 }
 
 /// 組合せの機構部品の欄: 品番と種類・寸法が出て、狭くしてもチェックの字が縦に並ばず、部品の行が 2 行分に収まる

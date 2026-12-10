@@ -3,6 +3,11 @@
 use super::*;
 use egui::{Event, Modifiers, PointerButton, Pos2, Rect};
 
+/// 表の行の間隔（行の高さ＋上下のセルの余白。試験は既定の見た目で回す）
+const PITCH: f32 = ROW_H + 2.0 * 2.0;
+/// セルの左右の余白（既定の見た目）
+const MX: f32 = 4.0;
+
 /// 2 列（文字・数）の表。.1 なら最後の空の行を出し、列を見出しのドラッグで動かせる
 #[derive(Default)]
 struct Rows(Vec<[String; 2]>, bool);
@@ -108,7 +113,7 @@ impl Bench {
     fn cell_pos(&self, r: usize, col: &str) -> Pos2 {
         // 列の位置: 番号の列 26 と各列の初めの幅 70（間の余白は小さいので真ん中を狙う）
         let x = 8.0 + 26.0 + if col == "Name" { 35.0 } else { 70.0 + 45.0 };
-        let y = 8.0 + ROW_H * (r as f32 + 1.5);
+        let y = 8.0 + PITCH * (r as f32 + 1.5);
         Pos2::new(x, y)
     }
 
@@ -394,10 +399,10 @@ fn paste_fills_range() {
 fn select_rows_cols_all() {
     let mut b = Bench::new(3);
     b.frame(vec![]);
-    let num = |r: usize| Pos2::new(8.0 + 10.0, 8.0 + ROW_H * (r as f32 + 1.5));
+    let num = |r: usize| Pos2::new(8.0 + 10.0, 8.0 + PITCH * (r as f32 + 1.5));
     b.click(num(1));
     assert_eq!(b.st.selection(), Some((1..=1, 0..=1)));
-    let head = Pos2::new(8.0 + 26.0 + 70.0 + 45.0, 8.0 + ROW_H * 0.5);
+    let head = Pos2::new(8.0 + 26.0 + 70.0 + 45.0, 8.0 + PITCH * 0.5);
     b.click(head);
     assert_eq!(b.st.selection(), Some((0..=2, 1..=1)));
     b.key_mods(Key::A, Modifiers::COMMAND);
@@ -548,8 +553,11 @@ fn arrow_opens_choices() {
         });
     };
     run(&mut st, &mut sh, vec![]);
-    // 列の初めの幅 70 の右端の少し内側
-    let p = Pos2::new(8.0 + 26.0 + 70.0 - 6.0, 8.0 + ROW_H * 1.5);
+    // ▼ の真ん中: 番号の列（26＋左右の余白）の後の列の中身（左の余白から幅 70）の右端から ARROW_W の半分
+    let p = Pos2::new(
+        8.0 + (26.0 + 2.0 * MX) + MX + 70.0 - ARROW_W / 2.0,
+        8.0 + PITCH * 1.5,
+    );
     run(&mut st, &mut sh, vec![Event::PointerMoved(p)]);
     for pressed in [true, false] {
         run(
@@ -573,7 +581,7 @@ fn arrow_opens_choices() {
 fn column_selection_row_ops_use_current_row() {
     let mut b = Bench::new(3);
     b.frame(vec![]);
-    let head = Pos2::new(8.0 + 26.0 + 70.0 + 45.0, 8.0 + ROW_H * 0.5);
+    let head = Pos2::new(8.0 + 26.0 + 70.0 + 45.0, 8.0 + PITCH * 0.5);
     b.click(head);
     assert_eq!(b.st.selection(), Some((0..=2, 1..=1)));
     b.key_mods(Key::Delete, Modifiers::COMMAND);
@@ -640,7 +648,7 @@ fn drag_headers_move() {
     let mut b = Bench::new(3);
     b.rows.1 = true;
     b.frame(vec![]);
-    let num = |r: usize| Pos2::new(8.0 + 13.0, 8.0 + ROW_H * (r as f32 + 1.5));
+    let num = |r: usize| Pos2::new(8.0 + 13.0, 8.0 + PITCH * (r as f32 + 1.5));
     drag(&mut b, num(0), num(2));
     let names: Vec<&str> = b.rows.0.iter().map(|r| r[0].as_str()).collect();
     assert_eq!(names, ["v1", "v2", "v0"]);
@@ -649,7 +657,7 @@ fn drag_headers_move() {
     drag(&mut b, num(2), num(1));
     let names: Vec<&str> = b.rows.0.iter().map(|r| r[0].as_str()).collect();
     assert_eq!(names, ["v1", "v0", "v2"]);
-    let head = |c: &str| Pos2::new(b.cell_pos(0, c).x, 8.0 + ROW_H * 0.5);
+    let head = |c: &str| Pos2::new(b.cell_pos(0, c).x, 8.0 + PITCH * 0.5);
     let (h0, h1) = (head("Name"), head("Value"));
     drag(&mut b, h0, h1);
     assert_eq!(b.rows.0[0][1], "v1");
@@ -671,4 +679,12 @@ fn empty_table_ghost_keys() {
         assert!(!b.st.editing(), "{k:?}");
         assert_eq!(b.rows.0.len(), 0);
     }
+}
+
+/// 試験の PITCH・MX が egui の既定の表の余白と合っている
+#[test]
+fn test_geometry_matches_default_table_style() {
+    let m = egui::style::TableStyle::default().cell_margin;
+    assert_eq!(PITCH, ROW_H + f32::from(m.top) + f32::from(m.bottom));
+    assert_eq!(MX, f32::from(m.left));
 }

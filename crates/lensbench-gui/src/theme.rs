@@ -68,7 +68,7 @@ fn dark(accent: Color32) -> Visuals {
     v.window_fill = rgb(0x161A20);
     v.extreme_bg_color = rgb(0x0F1216);
     v.faint_bg_color = rgb(0x1A1F26);
-    v.code_bg_color = rgb(0x1A1F26);
+    v.code.bg_color = rgb(0x1A1F26);
     v.window_stroke = Stroke::new(1.0_f32, line);
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = rgb(0x161A20);
@@ -238,6 +238,9 @@ pub(crate) fn apply(ctx: &egui::Context, look: &Look) {
     let touch = ctx.input(|i| i.has_touch_screen());
     ctx.all_styles_mut(|s| {
         s.spacing.item_spacing = egui::vec2(8.0, 6.0);
+        // 表（egui_extras 0.38）のセルの余白。0.37 までは item_spacing をセルの間に空けていたので、その半分を余白にして
+        // 行の間隔（行の高さ＋6）と列の間隔（＋8）を前と同じにする
+        s.visuals.table.cell_margin = egui::Margin::symmetric(4, 3);
         s.spacing.button_padding = egui::vec2(8.0, 3.0);
         s.spacing.interact_size.y = 22.0;
         if touch {
