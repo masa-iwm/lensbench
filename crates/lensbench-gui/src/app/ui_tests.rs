@@ -1446,3 +1446,33 @@ fn narrow_screen_shows_one_panel() {
     settle(&mut h);
     assert_eq!(h.state().test_state()["narrow"], false);
 }
+
+/// 何もしない画面では、組合せの大きい欄（要素の並び・状態）を写さず、中まで比べない（毎フレームの丸ごとの写しと
+/// 比べをやめた。[`lensbench_combo::shared::Shared`]）。組合せの図・多重構成の表・系の設定・カタログ・面の表で
+#[test]
+fn idle_frames_neither_copy_nor_compare_the_combination() {
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P6_states_focus_group.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    for k in [
+        Kind::Layout,
+        Kind::MultiConfig,
+        Kind::SysSettings,
+        Kind::Catalog,
+        Kind::LensData,
+    ] {
+        h.state_mut().update(Msg::FocusKind(k.clone()));
+        h.run_steps(3);
+        let before = lensbench_combo::shared::counts();
+        h.run_steps(10);
+        let after = lensbench_combo::shared::counts();
+        assert_eq!(
+            after, before,
+            "{k:?}: (copies, deep compares) in 10 idle frames"
+        );
+    }
+}

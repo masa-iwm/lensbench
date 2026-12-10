@@ -1023,12 +1023,19 @@ fn groups_ui(ui: &mut Ui, combo: &mut Combo, weak: Color32, only: Option<&[Strin
             continue;
         };
         let state_shift = st.as_deref().and_then(|s| combo.group_state_shift(gi, s));
-        let Some(d) = combo.group_at_mut(gi) else {
+        let Some(d) = combo.groups().get(gi).cloned() else {
             continue;
         };
         ui.label(RichText::new(&n).strong());
-        role_combo(ui, ("g_role", n.as_str()), &mut d.role);
+        // 変えたときだけ組合せに書く（毎フレーム要素の並びを写さない）
+        let mut role = d.role.clone();
+        role_combo(ui, ("g_role", n.as_str()), &mut role);
         let cur = state_shift.unwrap_or(d.shift);
+        if role != d.role {
+            if let Some(d) = combo.group_at_mut(gi) {
+                d.role = role;
+            }
+        }
         let mut x = cur;
         ui.add(
             crate::widgets::Num::new(&mut x)

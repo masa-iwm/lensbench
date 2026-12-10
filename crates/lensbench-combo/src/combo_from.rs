@@ -314,7 +314,7 @@ impl Combo {
                 rest = head;
             }
         }
-        c.picks = list(rest, false, &mut Vec::new())?;
+        c.picks = list(rest, false, &mut Vec::new())?.into();
         refs_unique(&c, &v)?;
         states(&mut c, &p)?;
         Ok(c)

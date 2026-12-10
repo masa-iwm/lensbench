@@ -6,6 +6,12 @@ use crate::combo::{Combo, MechExt};
 use crate::doc_view::{DocView, ViewCache};
 use crate::i18n::{tr, trf};
 
+#[cfg(test)]
+thread_local! {
+    /// 試験だけ: 往復の確かめ（[`ComboDoc::check_round_trip`]）を外す（時間を測る試験）
+    pub(crate) static SKIP_ROUND_TRIP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// 組合せと、カタログから足すときの位置
 #[derive(Default)]
 pub(crate) struct ComboDoc {
@@ -125,9 +131,13 @@ impl ComboDoc {
         self.check_round_trip();
     }
 
-    /// 試験だけ: 正から組合せを作り直してプロジェクトにしても正と同じ（往復で落ちる所が無い）
+    /// 試験だけ: 正から組合せを作り直してプロジェクトにしても正と同じ（往復で落ちる所が無い）。時間を測る試験は
+    /// [`SKIP_ROUND_TRIP`] で外す
     #[cfg(test)]
     fn check_round_trip(&self) {
+        if SKIP_ROUND_TRIP.with(std::cell::Cell::get) {
+            return;
+        }
         let Some(t) = &self.truth else { return };
         let v = serde_json::to_value(t).unwrap();
         let back =
@@ -156,6 +166,9 @@ impl ComboDoc {
             self.seen = Some(self.combo.clone());
             self.rev += 1;
             self.absorb();
+        } else if let Some(s) = &mut self.seen {
+            // 作り直して中身が同じ組合せは、同じ中身を指させる（次の画面から中まで比べない）
+            s.share_with(&self.combo);
         }
         self.views.set_rev(self.rev);
     }

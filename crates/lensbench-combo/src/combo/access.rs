@@ -155,7 +155,7 @@ impl Combo {
     /// 要素の並びだけを決めた組合せ（ほかは既定）
     pub fn with_elems(picks: Vec<Pick>) -> Combo {
         Combo {
-            picks: Elems::from(picks),
+            picks: Elems::from(picks).into(),
             ..Default::default()
         }
     }
@@ -188,12 +188,12 @@ impl Combo {
     }
 
     pub fn set_elems(&mut self, v: Vec<Pick>) {
-        self.picks = Elems::from(v);
+        self.picks = Elems::from(v).into();
     }
 
     /// 要素を全部（群はほどく）
     pub fn take_elems(&mut self) -> Vec<Pick> {
-        std::mem::take(&mut self.picks).into_picks()
+        std::mem::take(&mut *self.picks).into_picks()
     }
 
     /// 最上位の並びそのもの（並びを受ける関数に渡すとき）

@@ -167,7 +167,7 @@ pub struct ChainView<'a> {
 impl Combo {
     /// 場所の並び（場所の長さは偶数: 番号と口の組の並び）
     pub fn list_at(&self, prefix: &[usize]) -> Option<&Elems> {
-        let mut l = &self.picks;
+        let mut l: &Elems = &self.picks;
         for c in prefix.chunks(2) {
             l = &l.get(c[0])?.ports.get(c[1])?.picks;
         }
@@ -175,7 +175,7 @@ impl Combo {
     }
 
     pub fn list_at_mut(&mut self, prefix: &[usize]) -> Option<&mut Elems> {
-        let mut l = &mut self.picks;
+        let mut l: &mut Elems = &mut self.picks;
         for c in prefix.chunks(2) {
             l = &mut l.get_mut(c[0])?.ports.get_mut(c[1])?.picks;
         }
@@ -413,9 +413,22 @@ impl Combo {
 
     /// id を持たない要素に [`Combo::ids_all`] の id を持たせる（文書の正のブロックの id は、利用者が変えるまで
     /// 変わらない。前に要素を足しても後の要素の id はずれない）
+    /// 共有で持つ大きい欄（要素の並び・状態）が other と同じ中身なら、other と同じ中身を指す。組合せを作り直して
+    /// 中身が同じだったとき、次からの比べで中を見ないため
+    pub fn share_with(&mut self, other: &Combo) {
+        self.picks.unify(&other.picks);
+        self.states.unify(&other.states);
+    }
+
     pub fn freeze_ids(&mut self) {
-        for (loc, id) in self.ids_all() {
-            if let Some(p) = self.get_mut(&loc).filter(|p| p.id().is_empty()) {
+        // 付ける所が無ければ要素の並びに書きに行かない（共有の並びを写さない、[`crate::shared::Shared`]）
+        let todo: Vec<_> = self
+            .ids_all()
+            .into_iter()
+            .filter(|(loc, _)| self.get(loc).is_some_and(|p| p.id().is_empty()))
+            .collect();
+        for (loc, id) in todo {
+            if let Some(p) = self.get_mut(&loc) {
                 *p.id_mut() = id;
             }
         }
@@ -456,7 +469,15 @@ impl Combo {
                 }
             }
         }
-        go(&mut self.picks);
+        // 並べ直す所が無ければ要素の並びに書きに行かない（共有の並びを写さない）
+        fn needs(list: &Elems) -> bool {
+            list.position(|p| p.is_branched())
+                .is_some_and(|i| i + 1 < list.len())
+                || list.iter().any(|p| p.ports.iter().any(|b| needs(&b.picks)))
+        }
+        if needs(&self.picks) {
+            go(&mut self.picks);
+        }
     }
 
     /// BS（場所）の分岐を作る・やめる。作るときは、並びの BS の後の要素を既定の口の先へ移す

@@ -238,9 +238,50 @@ mod tests {
         for (i, n) in names.iter().enumerate() {
             c.set_state_air(&[i * 7], n, Some(3.0 + i as f64));
         }
+        crate::combo_doc::SKIP_ROUND_TRIP.with(|s| s.set(true));
         let mut doc = crate::combo_doc::ComboDoc::new(c);
         doc.sync();
         let n = 20;
+        // 毎フレームの写しと比べ（欄 1 つの stage と sync の比べ）
+        let t = web_time::Instant::now();
+        for _ in 0..n {
+            let b = doc.combo.clone();
+            assert!(b == doc.combo);
+        }
+        println!(
+            "clone+eq {:.3} ms",
+            t.elapsed().as_secs_f64() * 1e3 / n as f64
+        );
+        let t0 = doc_file::doc_of(&doc.combo).unwrap();
+        let t = web_time::Instant::now();
+        for _ in 0..n {
+            let _ = doc_file::doc_of(&doc.combo).unwrap();
+        }
+        println!(
+            "doc_of {:.3} ms",
+            t.elapsed().as_secs_f64() * 1e3 / n as f64
+        );
+        let mut d = doc.combo.clone();
+        d.set_state_air(&[3], "C2", Some(10.0));
+        let p1 = doc_file::doc_of(&d).unwrap();
+        let t = web_time::Instant::now();
+        for _ in 0..n {
+            let _ = lensbench_project::doc_ops::diff_applied(&t0, &p1).unwrap();
+        }
+        println!(
+            "diff_applied {:.3} ms",
+            t.elapsed().as_secs_f64() * 1e3 / n as f64
+        );
+        let t = web_time::Instant::now();
+        for _ in 0..n {
+            let mut x = d.clone();
+            x.freeze_ids();
+            x.follow_base_edits(&t0);
+        }
+        println!(
+            "freeze+follow {:.3} ms",
+            t.elapsed().as_secs_f64() * 1e3 / n as f64
+        );
         let (mut tb, mut ta, mut ts) = (0.0, 0.0, 0.0);
         for k in 0..n {
             let mut d = doc.combo.clone();

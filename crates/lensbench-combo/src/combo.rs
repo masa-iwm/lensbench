@@ -596,7 +596,7 @@ pub struct StatePlace {
 pub struct Combo {
     pub name: String,
     /// 要素の並び（群は群のノードの入れ子）
-    pub(crate) picks: Elems,
+    pub(crate) picks: crate::shared::Shared<Elems>,
     /// 前の絞り（絞りの要素が無いとき最初の要素の前に置く、id の無い絞りのブロック）。半径は開口が EPD なら使わず、
     /// 入射瞳径の半分（[`Combo::lead_semi`]）。開口の形・散乱・反射率もプロジェクトと同じ型で持つ
     pub(crate) lead_stop: lensbench_project::Block,
@@ -607,7 +607,7 @@ pub struct Combo {
     /// 状態（プロジェクトの states。系の値は `system`、要素・空気・群の値は `set`、ピックアップは `picks` に
     /// プロジェクトの形のまま持つ。面の上書き・絞りも set の `surface_edits`・`stop`、[`Combo::edits_in`]）。系の値は基本と違う項目だけを持つ
     /// （[`Combo::state_snap`]）
-    pub(crate) states: Vec<lensbench_project::State>,
+    pub(crate) states: crate::shared::Shared<Vec<lensbench_project::State>>,
     /// 今の状態（None は基本）
     pub state: Option<String>,
     /// 状態の系の値を使う（GUI の「この状態だけの値」）と選んだが、まだ基本と同じ値の状態（保存しない見え方）
@@ -660,11 +660,11 @@ impl Default for Combo {
     fn default() -> Self {
         Combo {
             name: tr("Catalog lens combination").into(),
-            picks: Elems::default(),
+            picks: Elems::default().into(),
             lead_stop: lead_stop_block(STOP_SEMI),
             stop_air: Air::new(2.0),
             field_solve: FieldSolve::default(),
-            states: Vec::new(),
+            states: Vec::new().into(),
             state: None,
             sys_own: Default::default(),
             mc_picks: Vec::new(),
@@ -700,6 +700,12 @@ impl Combo {
         for l in self.all() {
             let id = self.elem_key(&l).unwrap_or_default().to_string();
             let states = self.edits_count_in_states(&l);
+            if !self
+                .get(&l)
+                .is_some_and(|p| p.stale_edits_would_change(states))
+            {
+                continue;
+            }
             let Some(k) = self.get_mut(&l).and_then(|p| p.drop_stale_edits(states)) else {
                 continue;
             };

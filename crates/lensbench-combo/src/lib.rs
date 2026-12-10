@@ -11,6 +11,7 @@ pub mod combo_groups;
 pub mod combo_reshape;
 pub mod combo_split;
 pub mod combo_tree;
+pub mod shared;
 
 pub mod face_edit;
 pub mod i18n;

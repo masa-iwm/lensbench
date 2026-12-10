@@ -117,6 +117,20 @@ fn picks_copy(v: &mut Vec<McPick>, from: &str, to: &str) {
 }
 
 impl Pick {
+    /// [`Pick::drop_stale_edits`] が何かを変えるか（読むだけ。変えないなら要素の並びに書きに行かない）
+    pub(crate) fn stale_edits_would_change(&self, states: usize) -> bool {
+        let stale_stop = self.stop().is_some_and(|i| i > 0) && self.kind != ElemKind::ZmxRange;
+        if !self.has_edits()
+            && !stale_stop
+            && self.ops().is_empty()
+            && states == 0
+            && !self.mc_picks.iter().any(|m| m.face_surf().is_some())
+        {
+            return !self.edits_for.is_empty();
+        }
+        self.edits_for != self.surf_sig()
+    }
+
     /// 面の並びが edits・ops を付けたときから変わっていれば、上書きを外して外した数を返す（外したら Some）。
     /// 上書きが無ければ印を消し、印が無い（前の保存）上書きは今の並びのものとみなす。states は状態の面の上書き・
     /// 絞りの数（外すのは [`Combo::drop_stale_edits`]）

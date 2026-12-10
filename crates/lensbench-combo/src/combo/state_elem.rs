@@ -479,35 +479,48 @@ impl Combo {
         if self.states.iter().all(|s| s.set.is_empty()) {
             return 0;
         }
-        // 写しの要素・空気: 重なった id を空にし、後で新しい id を固めて値を写す
-        let mut seen = std::collections::BTreeSet::new();
-        let mut seen_air = std::collections::BTreeSet::new();
-        let mut copies: Vec<Copied> = Vec::new();
-        for l in self.all() {
-            let Some(p) = self.get_mut(&l) else { continue };
-            let mut elem = None;
-            if !p.id().is_empty() && !seen.insert(p.id().to_string()) {
-                elem = Some(std::mem::take(p.id_mut()));
-            }
-            let mut airs = Vec::new();
-            for (k, a) in p.after.iter_mut().enumerate() {
-                if !a.id.is_empty() && !seen_air.insert(a.id.clone()) {
-                    airs.push((k, std::mem::take(&mut a.id)));
+        // 重なった id が無ければ要素の並びに書きに行かない（共有の並びを写さない、[`crate::shared::Shared`]）
+        let (mut ids, mut airs) = (
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        );
+        let dup = self.all().iter().filter_map(|l| self.get(l)).any(|p| {
+            (!p.id().is_empty() && !ids.insert(p.id().to_string()))
+                || p.after
+                    .iter()
+                    .any(|a| !a.id.is_empty() && !airs.insert(a.id.clone()))
+        });
+        if dup {
+            // 写しの要素・空気: 重なった id を空にし、後で新しい id を固めて値を写す
+            let mut seen = std::collections::BTreeSet::new();
+            let mut seen_air = std::collections::BTreeSet::new();
+            let mut copies: Vec<Copied> = Vec::new();
+            for l in self.all() {
+                let Some(p) = self.get_mut(&l) else { continue };
+                let mut elem = None;
+                if !p.id().is_empty() && !seen.insert(p.id().to_string()) {
+                    elem = Some(std::mem::take(p.id_mut()));
+                }
+                let mut airs = Vec::new();
+                for (k, a) in p.after.iter_mut().enumerate() {
+                    if !a.id.is_empty() && !seen_air.insert(a.id.clone()) {
+                        airs.push((k, std::mem::take(&mut a.id)));
+                    }
+                }
+                if elem.is_some() || !airs.is_empty() {
+                    copies.push((l, elem, airs));
                 }
             }
-            if elem.is_some() || !airs.is_empty() {
-                copies.push((l, elem, airs));
-            }
-        }
-        for (l, elem, airs) in copies {
-            if let Some(old) = elem {
-                if let Some(new) = self.freeze_elem(&l) {
-                    self.copy_state_id(&old, &new);
+            for (l, elem, airs) in copies {
+                if let Some(old) = elem {
+                    if let Some(new) = self.freeze_elem(&l) {
+                        self.copy_state_id(&old, &new);
+                    }
                 }
-            }
-            for (k, old) in airs {
-                if let Some(new) = self.freeze_air(&l, k) {
-                    self.copy_state_id(&old, &new);
+                for (k, old) in airs {
+                    if let Some(new) = self.freeze_air(&l, k) {
+                        self.copy_state_id(&old, &new);
+                    }
                 }
             }
         }
@@ -517,6 +530,14 @@ impl Combo {
             if self.get(&l).is_some_and(|p| p.id() != id) {
                 ids.remove(&id);
             }
+        }
+        // 外す値が無ければ状態に書きに行かない（共有の状態を写さない）
+        if self
+            .states
+            .iter()
+            .all(|s| s.set.keys().all(|k| ids.contains(k)))
+        {
+            return 0;
         }
         let mut n = 0;
         for s in &mut self.states {
