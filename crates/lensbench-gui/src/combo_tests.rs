@@ -9,14 +9,19 @@ use serde_json::json;
 fn map_paths_covers_mechanics() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
-        c0.mechanics = vec![MechPick {
-            catalog: "/a/items/tl.json".into(),
-            ..Default::default()
-        }];
+        c0.sys.mechanics = vec![lensbench_combo::combo::mech::new_mech(
+            "M",
+            "",
+            "/a/items/tl.json",
+            "TL",
+        )];
         c0
     };
     c.map_paths(&|p: &str| p.replace("/a/", ""));
-    assert_eq!(c.mechanics[0].catalog, "items/tl.json");
+    assert_eq!(
+        crate::combo::MechExt::catalog(&c.sys.mechanics[0]),
+        "items/tl.json"
+    );
 }
 
 #[test]

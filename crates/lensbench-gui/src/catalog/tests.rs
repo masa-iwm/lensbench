@@ -1,6 +1,7 @@
 //! カタログブラウザの試験
 
 use super::*;
+use crate::combo::MechExt;
 use serde_json::json;
 
 #[test]
@@ -253,17 +254,17 @@ fn mech_group_and_fit_filters() {
     b.add_pick(&mut d, &rows[1]);
     b.add_pick(&mut d, &rows[0]);
     b.add_mech_for(&mut d, &rows[2], &rows[0]);
-    let mp = &d.combo.mechanics[0];
+    let mp = &d.combo.sys.mechanics[0];
     assert_eq!(
-        (mp.at.as_str(), mp.holds.clone(), mp.seat),
+        (mp.at(), mp.holds.clone(), mp.seat),
         ("L25", vec!["L25".to_string()], true)
     );
     // 入らない玉の所に置くときは保持しない
     d.insert_after = Some(0);
     b.add_pick(&mut d, &rows[2]);
-    let mp = &d.combo.mechanics[1];
+    let mp = &d.combo.sys.mechanics[1];
     assert_eq!(
-        (mp.at.as_str(), mp.holds.is_empty(), mp.seat),
+        (mp.at(), mp.holds.is_empty(), mp.seat),
         ("L12", true, false)
     );
 }
@@ -284,8 +285,8 @@ fn catalog_mech_becomes_mechanics() {
     d.insert_after = Some(1);
     b.add_pick(&mut d, &rows[0]);
     assert_eq!(d.combo.elems().len(), 2);
-    let m = &mut d.combo.mechanics[0];
-    assert_eq!((m.item.as_str(), m.at.as_str()), ("SM1L10", "B"));
+    let m = &mut d.combo.sys.mechanics[0];
+    assert_eq!((m.item(), m.at()), ("SM1L10", "B"));
     m.holds = vec!["A".into()];
     let p = d.combo.project();
     let j = &p["mechanics"][0];
@@ -293,11 +294,12 @@ fn catalog_mech_becomes_mechanics() {
         j["source"],
         json!({ "catalog": { "vendor": "TL", "part": "SM1L10" } })
     );
-    assert_eq!(j["on"], json!({ "block": "B", "surface": 0 }));
+    // 面 0 は既定なので書かない（プロジェクトの型と同じ）
+    assert_eq!(j["on"], json!({ "block": "B" }));
     assert_eq!(j["holds"], json!(["A"]));
     // 置く要素が空なら on を書かない（系の最初の面）、保持なしなら holds は出さない
-    d.combo.mechanics[0].at.clear();
-    d.combo.mechanics[0].holds.clear();
+    d.combo.sys.mechanics[0].set_on("", 0);
+    d.combo.sys.mechanics[0].holds.clear();
     let j = &d.combo.project()["mechanics"][0];
     assert!(j.get("on").is_none());
     assert!(j.get("holds").is_none());

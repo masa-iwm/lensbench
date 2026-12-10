@@ -50,7 +50,7 @@ pub use ap_shape::{ApData, ApShape};
 pub use bs::{Bs, BsForm, BsSplit};
 pub use custom_lens::CustomLens;
 pub use detector::{install_detector_json, nest, DetectorJson, DetectorPick};
-pub use mech::MechPick;
+pub use mech::{MechExt, MechPlacement};
 pub use mirror::MirrorData;
 pub use states::{remap_rank, McComment, McPick, StateMap};
 pub use zgroup::ZGroup;
@@ -608,8 +608,6 @@ pub struct StatePlace {
 pub struct Combo {
     pub name: String,
     pub(crate) picks: Vec<Pick>,
-    /// 置く機構部品
-    pub mechanics: Vec<MechPick>,
     /// 前の絞り（絞りの要素が無いとき最初の要素の前に置く絞り）の半径 [mm]。開口が EPD なら使わず、
     /// 入射瞳径の半分（[`Combo::lead_semi`]）
     pub stop_semi: f64,
@@ -699,7 +697,6 @@ impl Default for Combo {
         Combo {
             name: tr("Catalog lens combination").into(),
             picks: Vec::new(),
-            mechanics: Vec::new(),
             stop_semi: STOP_SEMI,
             stop_gap: 2.0,
             field_solve: FieldSolve::default(),
@@ -772,9 +769,11 @@ impl Combo {
         }
         walk(&mut self.picks, f);
         // 機構部品のカタログ
-        for m in &mut self.mechanics {
-            if !m.catalog.is_empty() {
-                m.catalog = f(&m.catalog);
+        for m in &mut self.sys.mechanics {
+            if let Some(lensbench_project::PartSource::User(u)) = &mut m.source {
+                if !u.path.is_empty() {
+                    u.path = f(&u.path);
+                }
             }
         }
     }
@@ -957,8 +956,9 @@ impl Combo {
         if !path.is_empty() {
             v["path"] = json!(path);
         }
-        if !self.mechanics.is_empty() {
-            v["mechanics"] = Value::Array(self.mechanics.iter().map(MechPick::json).collect());
+        if !self.sys.mechanics.is_empty() {
+            let ms: Vec<MechPlacement> = self.sys.mechanics.iter().map(MechExt::out).collect();
+            v["mechanics"] = serde_json::to_value(ms).unwrap_or_default();
         }
         if !self.sys.coatings.is_empty() {
             v["coatings"] = serde_json::to_value(&self.sys.coatings).unwrap_or_default();

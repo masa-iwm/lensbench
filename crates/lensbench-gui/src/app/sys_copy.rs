@@ -37,7 +37,7 @@ impl Core {
     /// 機構部品を選んでいる間、今の系の mech-check を（無ければ）頼み、結果を図の札へ渡す（[`crate::combo::mech::check`]）
     pub(super) fn mech_check_tick(&mut self, ctx: &egui::Context) {
         let want = crate::combo::mech::selected(ctx).is_some()
-            && !self.d.doc.combo.mechanics.is_empty()
+            && !self.d.doc.combo.sys.mechanics.is_empty()
             && self.d.sys.summary.is_some();
         if !want {
             return;

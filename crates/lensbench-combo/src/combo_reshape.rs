@@ -201,9 +201,10 @@ impl Combo {
                 .is_some_and(|g| matches!(g, lensbench_project::SurfAt::Block(f) if f.block == id.as_str()))
             // 機構部品は要素の id と面の番号で置くので、面が別の要素へ移るとずれる
             || self
+                .sys
                 .mechanics
                 .iter()
-                .any(|m| m.at == id || m.holds.contains(&id));
+                .any(|m| crate::combo::MechExt::at(m) == id || m.holds.contains(&id));
         if moved || referred {
             return Err(tr(
                 "This element has a placement, states or references from other elements, so it cannot be split into lenses and surface lists",

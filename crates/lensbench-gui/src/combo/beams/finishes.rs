@@ -132,7 +132,7 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
             .filter(|id| !id.is_empty())
             .collect(),
         lenses: super::lens_ids(c),
-        mechs: c.mechanics.iter().map(|m| m.name.clone()).collect(),
+        mechs: c.sys.mechanics.iter().map(|m| m.name.clone()).collect(),
     };
     super::tool_window(ui, &title, "combo-finishes", 640.0, |ui| {
         ui.label(

@@ -106,8 +106,8 @@ fn flow_mech_parts() {
         open("examples/projects/P19_tube_cage.json"),
     );
     d.press_role("Catalog", egui::accesskit::Role::Tab);
-    let name = d.app().c.d.doc.combo.mechanics[0].name.clone();
-    let item = d.app().c.d.doc.combo.mechanics[0].item.clone();
+    let name = d.app().c.d.doc.combo.sys.mechanics[0].name.clone();
+    let item = crate::combo::MechExt::item(&d.app().c.d.doc.combo.sys.mechanics[0]).to_string();
     d.press(&item);
     assert_eq!(
         crate::combo::mech::selected(&d.h.ctx).as_deref(),
@@ -116,7 +116,7 @@ fn flow_mech_parts() {
     );
     let gen = d.app().c.d.sys_gen;
     d.type_into("z", 0, "1.5");
-    let m = &d.app().c.d.doc.combo.mechanics[0];
+    let m = &d.app().c.d.doc.combo.sys.mechanics[0];
     assert_eq!(m.offset[2], 1.5, "[mechanical parts] {:?}", m.offset);
     assert!(
         d.app().c.d.sys_gen > gen,

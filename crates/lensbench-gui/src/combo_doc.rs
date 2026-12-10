@@ -2,7 +2,7 @@
 //! 組合せは [`crate::app`] の Core が持つ
 
 use crate::catalog::{pick_from, LensRow, RowKind};
-use crate::combo::Combo;
+use crate::combo::{Combo, MechExt};
 use crate::doc_view::{DocView, ViewCache};
 use crate::i18n::{tr, trf};
 
@@ -190,7 +190,7 @@ impl ComboDoc {
             // 名前は組合せの中で別々に（つなぐ相手を名前で選ぶので）
             let mut name = r.part.clone();
             let mut n = 2;
-            while self.combo.mechanics.iter().any(|m| m.name == name) {
+            while self.combo.sys.mechanics.iter().any(|m| m.name == name) {
                 name = format!("{} {n}", r.part);
                 n += 1;
             }
@@ -208,16 +208,12 @@ impl ComboDoc {
                     })
                 })
                 .is_some_and(|l| lensbench_catalog::spec::fits_row(&r.raw, l.diameter));
-            self.combo.mechanics.push(crate::combo::MechPick {
-                name,
-                // 登録されたカタログの品をメーカーと型番で（パスを書かない）
-                vendor: r.vendor.clone(),
-                item: r.part.clone(),
-                holds: if held { vec![at.clone()] } else { Vec::new() },
-                seat: held,
-                at,
-                ..Default::default()
-            });
+            // 登録されたカタログの品をメーカーと型番で（パスを書かない）
+            let mut m = lensbench_combo::combo::mech::new_mech(&name, &r.vendor, "", &r.part);
+            m.holds = if held { vec![at.clone()] } else { Vec::new() };
+            m.seat = held;
+            m.set_on(&at, 0);
+            self.combo.sys.mechanics.push(m);
             return;
         }
         let at = self.insert_after.map_or(self.combo.len(), |k| k + 1);
@@ -284,16 +280,17 @@ impl ComboDoc {
         };
         let m = self
             .combo
+            .sys
             .mechanics
             .iter_mut()
             .find(|m| m.name == name)
             .ok_or_else(|| trf("No mechanical part {}", &[&name]))?;
         let msg = trf(
             "Replaced {} with {}",
-            &[&format!("{name} ({})", m.item), &r.part],
+            &[&format!("{name} ({})", m.item()), &r.part],
         );
-        m.catalog = cat;
-        m.item = r.part.clone();
+        let vendor = m.vendor().to_string();
+        m.set_part(&vendor, &cat, &r.part);
         Ok(msg)
     }
 }
@@ -466,11 +463,8 @@ mod tests {
             serde_json::json!({ "user": { "path": cat_s, "item": "TUBE-25-50" } });
         let want = Combo::from_project(&hand, &dir).unwrap();
         assert_eq!(d.combo.project(), want.project());
-        let m = &d.combo.mechanics[0];
-        assert_eq!(
-            (m.at.as_str(), m.holds.clone()),
-            ("stop", vec!["L1".to_string()])
-        );
+        let m = &d.combo.sys.mechanics[0];
+        assert_eq!((m.at(), m.holds.clone()), ("stop", vec!["L1".to_string()]));
         // 差し替えた組合せで系ができる（保持する L1 はユーザーカタログの品になった）
         let f = tmp.join("p.json");
         std::fs::write(&f, d.combo.project().to_string()).unwrap();

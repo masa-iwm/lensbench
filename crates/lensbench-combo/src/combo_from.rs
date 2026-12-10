@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use crate::combo::Air;
-use crate::combo::{Combo, ElemKind, GroupDef, MechPick, Pick, SurfKind, SurfRow};
+use crate::combo::{Combo, ElemKind, GroupDef, Pick, SurfKind, SurfRow};
 use crate::sysset::{ApertureKind, FieldSolve, SolveCond};
 use lensbench_project::{FieldSolveSpec, FieldsSpec, Project};
 
@@ -316,7 +316,7 @@ impl Combo {
         c.picks = list(rest, false, &mut c.groups)?;
         refs_unique(&c, &v)?;
         states(&mut c, &p)?;
-        mechanics(&mut c, &v)?;
+        mechanics(&c)?;
         // 作り直したプロジェクトが元と同じか
         let a = canon(&orig)?;
         let b = canon(&c.project())?;
@@ -335,7 +335,6 @@ fn sys_of(p: &Project) -> Project {
     s.name.clear();
     s.blocks.clear();
     s.states.clear();
-    s.mechanics.clear();
     s.gui = None;
     s.design = Default::default();
     // 浮動の開口は値を持たない
@@ -1144,32 +1143,10 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
     Ok(())
 }
 
-fn mechanics(c: &mut Combo, v: &Value) -> R<()> {
-    for m in v["mechanics"].as_array().into_iter().flatten() {
-        if m.get("mech").is_some() {
-            return Err("inline mech".into());
-        }
-        let src = &m["source"];
-        let at = &m["on"];
-        let (vendor, catalog, item) = match (src.get("catalog"), src.get("user")) {
-            (Some(r), _) => (s(&r["vendor"]), String::new(), s(&r["part"])),
-            (_, Some(u)) => (String::new(), s(&u["path"]), s(&u["item"])),
-            _ => return Err("mechanics source".into()),
-        };
-        c.mechanics.push(MechPick {
-            name: s(&m["name"]),
-            vendor,
-            catalog,
-            item,
-            at: s(&at["block"]),
-            face: at["surface"].as_u64().unwrap_or(0) as usize,
-            offset: arr(&m["offset"]),
-            tilt: arr(&m["tilt"]),
-            holds: m["holds"].as_array().into_iter().flatten().map(s).collect(),
-            seat: m["seat"] == true,
-            after: s(&m["after"]),
-            reversed: m["reversed"] == true,
-        });
+/// 機構部品はプロジェクトの形のまま系の値に持つ。その場で書いた寸法（mech）は組合せでは扱わない（品の機構部品だけ）
+fn mechanics(c: &Combo) -> R<()> {
+    if c.sys.mechanics.iter().any(|m| m.source.is_none()) {
+        return Err("inline mech".into());
     }
     Ok(())
 }

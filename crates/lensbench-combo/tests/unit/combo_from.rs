@@ -1255,3 +1255,21 @@ fn system_values_are_held_as_a_project() {
     let back = Combo::from_project(&c.project(), Path::new(".")).unwrap();
     assert!(back == c, "{:?} / {:?}", back.stop_semi, c.stop_semi);
 }
+
+/// 機構部品はプロジェクトの形のまま持つ: 壁の反射率・散乱も組合せで開いて書き戻す（前は持てずブロックのまま開いた）
+#[test]
+fn mechanics_keep_their_wall_values() {
+    let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
+        "blocks": [{ "type": "stop", "semi": 3 }, { "type": "air", "t": 5 },
+            { "type": "lens", "id": "L1", "source": { "surfaces": [
+                { "radius": 20, "t": 3, "medium": "N-BK7" }, { "radius": -20 }] } },
+            { "type": "air", "t": 20 }],
+        "mechanics": [{ "name": "tube", "source": { "user": { "path": "parts.json", "item": "TUBE" } },
+            "on": { "block": "L1", "surface": 1 }, "offset": [0, 0, 1.5], "tilt": [0, 0, 0],
+            "holds": ["L1"], "reflectance": 0.04 }] });
+    let c = Combo::from_project(&v, &root()).unwrap();
+    assert_eq!(c.sys.mechanics.len(), 1);
+    let m = &c.project()["mechanics"][0];
+    assert_eq!(m["reflectance"], json!(0.04), "{m}");
+    assert_eq!(m["on"], json!({ "block": "L1", "surface": 1 }), "{m}");
+}

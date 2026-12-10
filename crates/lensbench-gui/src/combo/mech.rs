@@ -1,15 +1,15 @@
-//! 組合せに置く機構部品（[`MechPick`]）
+//! 組合せに置く機構部品（[`MechPlacement`]）
 
 use crate::i18n::{tr, trf};
 use crate::json_view::fmt_num;
 use lensbench_project::{MechOutline, UserItem};
 use serde_json::Value;
 
-pub(crate) use lensbench_combo::combo::mech::MechPick;
+pub(crate) use lensbench_combo::combo::{MechExt, MechPlacement};
 
 /// レイアウト図で選んだ部品の説明の行（名前と品番、種類と寸法、品の説明、穴・保持、置いた所、保持する要素）
-pub(crate) fn card(m: &MechPick) -> Vec<String> {
-    let mut v = vec![format!("{}  {}", m.name, m.item)];
+pub(crate) fn card(m: &MechPlacement) -> Vec<String> {
+    let mut v = vec![format!("{}  {}", m.name, m.item())];
     match m.lookup() {
         Ok(it) => {
             v.push(mech_info(&it));

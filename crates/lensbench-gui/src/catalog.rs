@@ -1593,10 +1593,10 @@ impl Browser {
                             ui.end_row();
                         }
                     });
-                if !c.mechanics.is_empty() {
+                if !c.sys.mechanics.is_empty() {
                     ui.separator();
                     let held = mech_rows::held_diameters(c, &ids, &self.lenses);
-                    mech_ui(ui, &mut c.mechanics, &ids, &self.lenses, &held);
+                    mech_ui(ui, &mut c.sys.mechanics, &ids, &self.lenses, &held);
                 }
             });
         match op {

@@ -1,12 +1,12 @@
 //! 組合せの機構部品の欄（部品ごとに、名前・品番・種類と寸法の行と、置く所・保持・反転の行）。catalog.rs から分けた
 
 use super::*;
-use crate::combo::MechPick;
+use crate::combo::{MechExt, MechPlacement};
 
 /// 組合せの機構部品: 置く要素・面・ずれ・保持する要素。部品はカタログの機構部品の行から足す
 pub(super) fn mech_ui(
     ui: &mut Ui,
-    ms: &mut Vec<MechPick>,
+    ms: &mut Vec<MechPlacement>,
     ids: &[String],
     lenses: &[LensRow],
     held: &[Option<f64>],
@@ -36,21 +36,19 @@ pub(super) fn mech_ui(
                 let found = m
                     .lookup()
                     .map(|it| (crate::combo::mech::mech_info(&it), it.description.clone()));
-                let src = trf(
-                    "Catalog {}",
-                    &[if m.vendor.is_empty() {
-                        &m.catalog
-                    } else {
-                        &m.vendor
-                    }],
-                );
+                let from = if m.vendor().is_empty() {
+                    m.catalog()
+                } else {
+                    m.vendor()
+                };
+                let src = trf("Catalog {}", &[&from]);
                 // 品番を押すと部品を選ぶ（レイアウト図でもその壁が目立つ。図で選んでもここが目立つ）
                 let selected = sel.as_deref() == Some(m.name.as_str());
                 let (text, hover) = match &found {
-                    Ok((_, desc)) if desc.is_empty() => (RichText::new(&m.item).strong(), src),
-                    Ok((_, desc)) => (RichText::new(&m.item).strong(), format!("{desc}\n{src}")),
+                    Ok((_, desc)) if desc.is_empty() => (RichText::new(m.item()).strong(), src),
+                    Ok((_, desc)) => (RichText::new(m.item()).strong(), format!("{desc}\n{src}")),
                     Err(e) => (
-                        RichText::new(format!("⚠ {}", m.item)).color(ui.visuals().warn_fg_color),
+                        RichText::new(format!("⚠ {}", m.item())).color(ui.visuals().warn_fg_color),
                         e.clone(),
                     ),
                 };
@@ -97,7 +95,7 @@ pub(super) fn mech_ui(
     }
 }
 
-fn place_ui(ui: &mut Ui, m: &mut MechPick, k: usize, prev: &[String], ids: &[String]) {
+fn place_ui(ui: &mut Ui, m: &mut MechPlacement, k: usize, prev: &[String], ids: &[String]) {
     let none = tr("(surface 1)").to_string();
     // 消した・名前の変わった要素は ⚠ を付けて選び直してもらう
     let show = |id: &str| {
@@ -110,25 +108,27 @@ fn place_ui(ui: &mut Ui, m: &mut MechPick, k: usize, prev: &[String], ids: &[Str
     let gone = tr("The element is gone (removed or renamed). Choose it again");
     // 置く所: 要素か、前の機構部品の後ろ（つなぐ）
     let after_text = |n: &str| trf("Connect after {}", &[&n]);
-    let stale_after = !m.after.is_empty() && !prev.contains(&m.after);
+    let (cur_at, cur_after) = (m.at().to_string(), m.after_name().to_string());
+    let stale_after = !cur_after.is_empty() && !prev.contains(&cur_after);
     egui::ComboBox::from_id_salt(("mech-at", k))
-        .selected_text(if !m.after.is_empty() {
+        .selected_text(if !cur_after.is_empty() {
             if stale_after {
-                format!("⚠ {}", after_text(&m.after))
+                format!("⚠ {}", after_text(&cur_after))
             } else {
-                after_text(&m.after)
+                after_text(&cur_after)
             }
-        } else if m.at.is_empty() {
+        } else if cur_at.is_empty() {
             none.clone()
         } else {
-            show(&m.at)
+            show(&cur_at)
         })
         .show_ui(ui, |ui| {
             let mut pick = |ui: &mut Ui, at: &str, after: &str, label: String| {
-                let sel = m.at == at && m.after == after;
+                let sel = m.at() == at && m.after_name() == after;
                 if ui.selectable_label(sel, label).clicked() {
-                    m.at = at.to_string();
-                    m.after = after.to_string();
+                    let face = m.face();
+                    m.set_on(at, face);
+                    m.set_after(after);
                     if !after.is_empty() {
                         m.seat = false;
                     }
@@ -144,18 +144,23 @@ fn place_ui(ui: &mut Ui, m: &mut MechPick, k: usize, prev: &[String], ids: &[Str
         })
         .response
         .accessible_name(tr("Placement"))
-        .on_hover_text(if stale_id(&m.at, ids) || stale_after {
+        .on_hover_text(if stale_id(&cur_at, ids) || stale_after {
             gone
-        } else if !m.after.is_empty() {
+        } else if !cur_after.is_empty() {
             tr("Connects to the back end of the earlier part. If both ends have threads, checks that they mate and overlaps by the male thread length")
         } else {
             tr("Element to place at")
         });
     ui.horizontal(|ui| {
         let lbl = ui.label(tr("Surface"));
-        ui.add(crate::widgets::Num::new(&mut m.face).range(0..=99))
+        let mut face = m.face();
+        ui.add(crate::widgets::Num::new(&mut face).range(0..=99))
             .on_hover_text(tr("Which surface of the element to place at (0-based)"))
             .labelled_by(lbl.id);
+        if face != m.face() {
+            let at = m.at().to_string();
+            m.set_on(&at, face);
+        }
         let lbl = ui.label("z");
         ui.add(crate::widgets::Num::new(&mut m.offset[2]).suffix(" mm"))
             .on_hover_text(tr(
@@ -192,7 +197,7 @@ fn place_ui(ui: &mut Ui, m: &mut MechPick, k: usize, prev: &[String], ids: &[Str
         };
     }
     ui.add_enabled(
-        !m.holds.is_empty() && m.after.is_empty(),
+        !m.holds.is_empty() && m.after_name().is_empty(),
         egui::Checkbox::new(&mut m.seat, tr("Seat on element")),
     )
     .on_hover_text(tr("Places the part so that its seat (the face the held element rests on) meets the front of the held element (instead of the element and face to place on; z is an offset from there)"));
@@ -206,7 +211,8 @@ pub(super) fn held_diameters(
     ids: &[String],
     lenses: &[LensRow],
 ) -> Vec<Option<f64>> {
-    c.mechanics
+    c.sys
+        .mechanics
         .iter()
         .map(|m| {
             let id = m.holds.first()?;
@@ -235,7 +241,7 @@ pub(super) fn held_diameters(
 /// 差し替えの候補: 部品と同じ種類の品（部品のカタログのファイルの品と、一覧の機構部品の行）。
 /// （カタログのファイル、品番、種類と寸法の 1 行、保持する要素が保持径に入るか（径が分からなければ None））
 pub(super) fn candidates(
-    m: &MechPick,
+    m: &MechPlacement,
     lenses: &[LensRow],
     held: Option<f64>,
 ) -> Vec<(String, String, String, String, Option<bool>)> {
@@ -251,14 +257,14 @@ pub(super) fn candidates(
         .and_then(|f| lensbench_project::UserCatalog::load_shared(&f).ok())
     {
         for (name, it) in &c.items {
-            if name == &m.item || it.mech().is_none() || it.kind != kind {
+            if name == m.item() || it.mech().is_none() || it.kind != kind {
                 continue;
             }
             let raw = serde_json::to_value(it).unwrap_or_default();
             let info = crate::combo::mech::mech_info(it);
             out.push((
-                m.vendor.clone(),
-                m.catalog.clone(),
+                m.vendor().to_string(),
+                m.catalog().to_string(),
                 name.clone(),
                 info,
                 fits(&raw),
@@ -271,7 +277,7 @@ pub(super) fn candidates(
     {
         let same_kind = kind.is_none_or(|k| k.as_str() == r.category);
         let dup = out.iter().any(|o| o.0 == r.vendor && o.2 == r.part);
-        if !same_kind || dup || (r.vendor == m.vendor && r.part == m.item) {
+        if !same_kind || dup || (r.vendor == m.vendor() && r.part == m.item()) {
             continue;
         }
         out.push((
@@ -292,7 +298,7 @@ pub(super) fn candidates(
 }
 
 /// 「品を変える…」: 置く所・保持・座・つなぎ・反転は残し、カタログのファイルと品番だけ替える（Ctrl+Z で戻る）
-fn change_ui(ui: &mut Ui, m: &mut MechPick, lenses: &[LensRow], held: Option<f64>) {
+fn change_ui(ui: &mut Ui, m: &mut MechPlacement, lenses: &[LensRow], held: Option<f64>) {
     crate::widgets::menu::menu_button(ui, tr("Change item…"), |ui| {
         let cands = candidates(m, lenses, held);
         if cands.is_empty() {
@@ -312,7 +318,7 @@ fn change_ui(ui: &mut Ui, m: &mut MechPick, lenses: &[LensRow], held: Option<f64
                     if vendor.is_empty() { cat.clone() } else { vendor.clone() }
                 };
                 if ui.button(label).on_hover_text(hover).clicked() {
-                    (m.vendor, m.catalog, m.item) = (vendor, cat, item);
+                    m.set_part(&vendor, &cat, &item);
                     ui.close();
                 }
             }

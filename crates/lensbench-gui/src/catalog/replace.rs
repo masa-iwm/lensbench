@@ -32,7 +32,7 @@ pub(super) fn replace_ui(
         }
         RowKind::Mech => {
             let name = crate::combo::mech::selected(ui.ctx())
-                .filter(|n| doc.combo.mechanics.iter().any(|m| &m.name == n))?;
+                .filter(|n| doc.combo.sys.mechanics.iter().any(|m| &m.name == n))?;
             let b = ui
                 .button(trf("⇄ Replace {}", &[&name]))
                 .on_hover_text(tr("Replaces the item of the mechanical part selected in the layout figure (or in the mechanical parts list) with this part. Placement, held elements, seat, connection and reversal are kept (undo with Ctrl+Z)"));
@@ -43,7 +43,7 @@ pub(super) fn replace_ui(
                 // 保持する要素が新しい品の保持径に入らなければ一言（欄の「品を変える…」の ⚠ と同じ判定）
                 let ids = doc.view().ids();
                 let held = mech_rows::held_diameters(&doc.combo, &ids, lenses);
-                let k = doc.combo.mechanics.iter().position(|m| m.name == name);
+                let k = doc.combo.sys.mechanics.iter().position(|m| m.name == name);
                 let d = k.and_then(|k| held.get(k).copied().flatten());
                 if d.is_some_and(|d| !lensbench_catalog::spec::fits_row(&r.raw, d)) {
                     t.push_str(" ⚠ ");

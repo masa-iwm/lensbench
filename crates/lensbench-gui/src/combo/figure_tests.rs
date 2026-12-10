@@ -636,7 +636,7 @@ fn click_selects_mechanical_part() {
     assert_eq!(f.view.sel, None);
     f.click(cage);
     assert_eq!(super::mech::selected(&f.ctx).as_deref(), Some("cage"));
-    let card = super::mech::card(&f.combo.mechanics[1]);
+    let card = super::mech::card(&f.combo.sys.mechanics[1]);
     assert_eq!(card[0], "cage  CP-30");
     assert!(
         card.iter()
@@ -647,7 +647,7 @@ fn click_selects_mechanical_part() {
         card.iter().any(|l| l == "At L1 surface 1, z 25 mm"),
         "{card:?}"
     );
-    let tube_card = super::mech::card(&f.combo.mechanics[0]);
+    let tube_card = super::mech::card(&f.combo.sys.mechanics[0]);
     assert!(tube_card.iter().any(|l| l == "Holds L1"), "{tube_card:?}");
     assert!(
         tube_card

@@ -127,10 +127,9 @@ fn reversed_flag_and_mechanics() {
     let r: Vec<f64> = rows(&c).iter().map(|x| x.0).collect();
     assert!(r.contains(&(1.0 / 40.0)), "{r:?}");
     let id = d.ids()[0].clone();
-    d.mechanics.push(lensbench_combo::combo::MechPick {
-        at: id,
-        ..Default::default()
-    });
+    let mut m = lensbench_combo::combo::mech::new_mech("M", "", "items.json", "TUBE");
+    lensbench_combo::combo::MechExt::set_on(&mut m, &id, 0);
+    d.sys.mechanics.push(m);
     assert!(d.glass_into_surfaces(0, 0, "N-BK7").is_err());
 }
 

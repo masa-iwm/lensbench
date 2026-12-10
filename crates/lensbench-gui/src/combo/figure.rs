@@ -119,7 +119,7 @@ pub(super) fn figure(
             }
             None => {}
         }
-        if let Some(m) = ms.and_then(|n| ro.mechanics.iter().find(|m| m.name == n)) {
+        if let Some(m) = ms.and_then(|n| ro.sys.mechanics.iter().find(|m| m.name == n)) {
             let vis = ui.visuals().clone();
             mech_card(
                 &ui.painter_at(rect),
@@ -153,9 +153,9 @@ pub(super) fn figure(
         .is_some()
         .then(|| super::mech::selected(ui.ctx()))
         .flatten();
-    let pick = |n: &str| ro.mechanics.iter().find(|m| m.name == n);
+    let pick = |n: &str| ro.sys.mechanics.iter().find(|m| m.name == n);
     let mech_hover = h.mech.as_deref().map(|n| match pick(n) {
-        Some(m) => format!("{n}  {}", m.item),
+        Some(m) => format!("{n}  {}", super::mech::MechExt::item(m)),
         None => n.to_string(),
     });
     let ms = (mech_sel.as_deref(), mech_hover.as_deref());
@@ -1365,8 +1365,8 @@ pub(super) fn cube_of_prism(pts: &[[f64; 2]]) -> Option<[Vec<[f64; 2]>; 2]> {
     Some([vec![a, c, b, o], vec![a, b]])
 }
 
-/// 選んだ機構部品の札の行: 品と配置（[`super::mech::MechPick::card`]）に、mech-check のケラレと収まりを足す
-fn card_lines(ctx: &egui::Context, m: &super::mech::MechPick) -> Vec<String> {
+/// 選んだ機構部品の札の行: 品と配置（[`super::mech::MechPlacement::card`]）に、mech-check のケラレと収まりを足す
+fn card_lines(ctx: &egui::Context, m: &super::mech::MechPlacement) -> Vec<String> {
     let mut v = super::mech::card(m);
     if let Some(c) = super::mech::check(ctx) {
         v.extend(super::mech::check_lines(&m.name, &c));

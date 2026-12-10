@@ -420,6 +420,7 @@ impl Combo {
                 if !matches!(
                     k.as_str(),
                     "blocks"
+                        | "mechanics"
                         | "fields"
                         | "path"
                         | "glass_catalogs"

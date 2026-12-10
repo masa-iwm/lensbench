@@ -2,6 +2,7 @@
 //! 絞り込みの状態を確かめる（serve は呼ばない。品は選ばないので断面・STEP の取得は走らない）
 
 use super::*;
+use crate::combo::MechExt;
 use egui_kittest::kittest::{by, NodeT as _, Queryable};
 use egui_kittest::Harness;
 
@@ -215,28 +216,18 @@ fn mech_rows_show_item_and_stay_short_when_narrow() {
         .display()
         .to_string();
     let ms = vec![
-        crate::combo::MechPick {
-            name: "tube".into(),
-            catalog: cat.clone(),
-            item: "TUBE-25-30".into(),
-            at: "stop".into(),
-            holds: vec!["L1".into()],
-            ..Default::default()
+        {
+            let mut m = lensbench_combo::combo::mech::new_mech("tube", "", &cat, "TUBE-25-30");
+            m.set_on("stop", 0);
+            m.holds = vec!["L1".into()];
+            m
         },
-        crate::combo::MechPick {
-            name: "cage".into(),
-            catalog: cat.clone(),
-            item: "CP-30".into(),
-            at: "L1".into(),
-            face: 1,
-            ..Default::default()
+        {
+            let mut m = lensbench_combo::combo::mech::new_mech("cage", "", &cat, "CP-30");
+            m.set_on("L1", 1);
+            m
         },
-        crate::combo::MechPick {
-            name: "gone".into(),
-            catalog: cat,
-            item: "NO-SUCH".into(),
-            ..Default::default()
-        },
+        lensbench_combo::combo::mech::new_mech("gone", "", &cat, "NO-SUCH"),
     ];
     let ids = vec!["stop".to_string(), "L1".to_string()];
     for w in [900.0, 320.0] {
@@ -244,7 +235,7 @@ fn mech_rows_show_item_and_stay_short_when_narrow() {
             .allow_missing_glyphs()
             .with_size(egui::vec2(w, 600.0))
             .build_ui_state(
-                |ui, ms: &mut Vec<crate::combo::MechPick>| {
+                |ui, ms: &mut Vec<crate::combo::MechPlacement>| {
                     mech_rows::mech_ui(ui, ms, &ids, &[], &[])
                 },
                 ms.clone(),
@@ -336,8 +327,8 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     h.run_steps(2);
     h.get_by_label("⇄ Replace tube").click_accesskit();
     h.run_steps(2);
-    let m = &h.state().doc.combo.mechanics[0];
-    assert_eq!((m.item.as_str(), m.at.as_str()), ("CP-30", "stop"));
+    let m = &h.state().doc.combo.sys.mechanics[0];
+    assert_eq!((m.item(), m.at()), ("CP-30", "stop"));
     assert_eq!(h.state().acts, ["notice", "notice"]);
 }
 
@@ -348,12 +339,7 @@ fn change_item_candidates_are_same_kind() {
         .join("../../examples/lenses/LBP/parts.json")
         .display()
         .to_string();
-    let m = crate::combo::MechPick {
-        name: "cage".into(),
-        catalog: cat.clone(),
-        item: "CP-30".into(),
-        ..Default::default()
-    };
+    let m = lensbench_combo::combo::mech::new_mech("cage", "", &cat, "CP-30");
     // 同じファイルに他のケージ板は無い。一覧のケージ板の行は候補、チューブの行は候補でない
     assert!(mech_rows::candidates(&m, &[], None).is_empty());
     let row = |part: &str, cat_kind: &str, hold: f64| LensRow {
@@ -424,7 +410,7 @@ fn replace_mech_from_list_warns_when_held_element_does_not_fit() {
 
 #[test]
 fn held_diameter_of_a_stop_is_its_block_semi() {
-    use crate::combo::{Combo, ElemKind, MechPick, Pick};
+    use crate::combo::{Combo, ElemKind, Pick};
     let mut c = Combo::default();
     let mut st = Pick::new(ElemKind::Stop);
     st.set_semi(4.0);
@@ -436,9 +422,8 @@ fn held_diameter_of_a_stop_is_its_block_semi() {
         .map(|x| x.1)
         .find(|i| ids.contains(i))
         .unwrap();
-    c.mechanics.push(MechPick {
-        holds: vec![id],
-        ..Default::default()
-    });
+    let mut m = lensbench_combo::combo::mech::new_mech("M", "", "", "");
+    m.holds = vec![id];
+    c.sys.mechanics.push(m);
     assert_eq!(mech_rows::held_diameters(&c, &ids, &[]), [Some(8.0)]);
 }
