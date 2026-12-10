@@ -27,8 +27,8 @@ pub(crate) struct ZoomArgs {
     /// States, comma-separated (state names for a project, configuration numbers for .zmx). All if omitted
     #[arg(long)]
     pub states: Option<String>,
-    /// Parameters to solve for each state ("G2.shift", "7.t"; a range is "G2.shift=-5:20"). More than one allowed
-    #[arg(long = "var", required = true)]
+    /// Parameters to solve for each state ("G2.shift", "7.t"; a range is "G2.shift=-5:20"). More than one allowed. Replaces the parameters of design.zoom
+    #[arg(long = "var")]
     pub vars: Vec<String>,
     /// Focal length targets per state (comma-separated, one per state; "-" for no target)
     #[arg(long, conflicts_with = "pmag", allow_hyphen_values = true)]
@@ -65,6 +65,41 @@ pub(crate) struct ZoomArgs {
     /// Write the result (json, csv or npz; csv and npz are the trajectory table)
     #[arg(long)]
     pub save: Option<PathBuf>,
+    #[arg(skip)]
+    pub given: Given,
+}
+
+/// コマンド行（か環境変数）で明示した引数の id。既定値のままの引数は入らない。optimize・zoom は設計の設定
+/// （`design.optimize`・`design.zoom`）を土台にし、明示した引数だけで上書きする
+#[derive(Clone, Default, Debug)]
+pub(crate) struct Given(std::collections::BTreeSet<String>);
+
+impl Given {
+    pub(crate) fn of(m: &clap::ArgMatches) -> Given {
+        use clap::parser::ValueSource;
+        Given(
+            m.ids()
+                .filter(|id| {
+                    matches!(
+                        m.value_source(id.as_str()),
+                        Some(ValueSource::CommandLine | ValueSource::EnvVariable)
+                    )
+                })
+                .map(|id| id.to_string())
+                .collect(),
+        )
+    }
+
+    pub(crate) fn has(&self, id: &str) -> bool {
+        self.0.contains(id)
+    }
+
+    /// 明示していなければ v を土台の値に
+    pub(crate) fn or<T>(&self, id: &str, v: &mut T, base: T) {
+        if !self.has(id) {
+            *v = base;
+        }
+    }
 }
 
 /// DLS の設定の旗（optimize・zoom）
@@ -82,6 +117,20 @@ pub(crate) struct DlsArgs {
     /// Drop stopped rays (total internal reflection, missing a surface) like vignetted rays instead of failing the evaluation; the counts are in the result
     #[arg(long = "stopped-as-vignetted")]
     pub stopped_as_vignetted: bool,
+}
+
+impl DlsArgs {
+    /// 明示していない旗を土台の設定 (qr, gtol, active_set, stopped_as_vignetted) に
+    pub(crate) fn seed(&mut self, g: &Given, base: (bool, f64, bool, bool)) {
+        g.or("qr", &mut self.qr, base.0);
+        g.or("gtol", &mut self.gtol, base.1);
+        g.or("active_set", &mut self.active_set, base.2);
+        g.or(
+            "stopped_as_vignetted",
+            &mut self.stopped_as_vignetted,
+            base.3,
+        );
+    }
 }
 
 /// 大域の探索とガラスの置き換え（optimize）
@@ -189,6 +238,71 @@ static GLASS: std::sync::LazyLock<lensbench_design::dls_spec::GlassParams> =
     std::sync::LazyLock::new(Default::default);
 
 impl SearchArgs {
+    /// 明示していない旗を土台の設定（`design.optimize`）の値に。土台に Hammer・ガラスの置き換え・非球面にする面の
+    /// 探索があれば、明示していなくても入れる
+    pub(crate) fn seed(&mut self, g: &Given, b: &lensbench_design::dls_spec::OptimizeParams) {
+        g.or("starts", &mut self.starts, b.starts);
+        g.or("seed", &mut self.seed, b.seed);
+        g.or("keep", &mut self.keep, b.keep);
+        g.or("spread", &mut self.spread, b.spread);
+        if let Some(h) = &b.hammer {
+            g.or("hammer", &mut self.hammer, true);
+            g.or("hammer_rounds", &mut self.hammer_rounds, h.rounds);
+            g.or("hammer_seconds", &mut self.hammer_seconds, h.seconds);
+            g.or("hammer_batch", &mut self.hammer_batch, h.batch);
+            g.or(
+                "hammer_temperature",
+                &mut self.hammer_temperature,
+                h.temperature,
+            );
+            g.or("hammer_patience", &mut self.hammer_patience, h.patience);
+        }
+        if let Some(a) = &b.best_asphere {
+            g.or("best_asphere", &mut self.best_asphere, true);
+            g.or(
+                "best_asphere_surfaces",
+                &mut self.best_asphere_surfaces,
+                a.surfaces.clone(),
+            );
+            g.or("best_asphere_terms", &mut self.best_asphere_terms, a.terms);
+            g.or(
+                "best_asphere_no_conic",
+                &mut self.best_asphere_no_conic,
+                !a.conic,
+            );
+        }
+        if let Some(x) = &b.glass {
+            g.or(
+                "glass_surfaces",
+                &mut self.glass_surfaces,
+                x.surfaces.clone(),
+            );
+            g.or(
+                "glass_catalogs",
+                &mut self.glass_catalogs,
+                x.catalogs.clone(),
+            );
+            g.or("glass_candidates", &mut self.glass_candidates, x.candidates);
+            g.or("glass_passes", &mut self.glass_passes, x.passes);
+            g.or("glass_max_cost", &mut self.glass_max_cost, x.max_cost);
+            g.or("glass_max_cr", &mut self.glass_max_cr, x.max_cr);
+            g.or("glass_max_fr", &mut self.glass_max_fr, x.max_fr);
+            g.or("glass_max_sr", &mut self.glass_max_sr, x.max_sr);
+            g.or("glass_max_ar", &mut self.glass_max_ar, x.max_ar);
+            g.or("glass_max_pr", &mut self.glass_max_pr, x.max_pr);
+            g.or("glass_status", &mut self.glass_status, x.status.clone());
+            g.or("glass_exclude", &mut self.glass_exclude, x.exclude.clone());
+            g.or(
+                "glass_exclude_incomplete",
+                &mut self.glass_exclude_incomplete,
+                x.exclude_incomplete,
+            );
+            g.or("glass_nd_step", &mut self.glass_nd_step, x.nd_step);
+            g.or("glass_vd_step", &mut self.glass_vd_step, x.vd_step);
+            g.or("glass_dpgf_step", &mut self.glass_dpgf_step, x.dpgf_step);
+        }
+    }
+
     /// 設定の型の欄（starts・seed・keep・spread・hammer・glass・best_asphere）に入れる
     pub(crate) fn fill(
         &self,
@@ -357,14 +471,21 @@ fn is_project(p: &std::path::Path) -> bool {
     lensbench_project::open::FileKind::of(p) == lensbench_project::open::FileKind::Project
 }
 
-/// 状態ごとの系と、その名前
-fn load_states(a: &ZoomArgs) -> Result<(Vec<System>, Vec<String>), crate::error::AppError> {
-    let names: Option<Vec<String>> = a.states.as_ref().map(|s| {
+/// --states の並び
+fn states_arg(a: &ZoomArgs) -> Option<Vec<String>> {
+    a.states.as_ref().map(|s| {
         s.split(',')
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty())
             .collect()
-    });
+    })
+}
+
+/// 状態ごとの系と、その名前。names は状態の名前（.zmx は構成の番号）の並びで、None はすべて
+fn load_states(
+    a: &ZoomArgs,
+    names: Option<Vec<String>>,
+) -> Result<(Vec<System>, Vec<String>), crate::error::AppError> {
     if is_project(&a.file) {
         let txt = lensbench_core::vfs::read_to_string(&a.file)
             .map_err(crate::error::AppError::io_at(&a.file))?;
@@ -428,12 +549,86 @@ fn load_states(a: &ZoomArgs) -> Result<(Vec<System>, Vec<String>), crate::error:
     }
 }
 
+/// プロジェクトの design.zoom（GUI のズームのパネルの保存の形）を設定にする（無ければ None）。解く状態は --states
+/// （与えればその並びをすべて解き、目標は名前で引く）か、プロジェクトの状態の並びのうち行が on のもの
+fn zoom_base(a: &ZoomArgs) -> Result<Option<ZoomParams>, crate::error::AppError> {
+    use crate::error::AppError;
+    let Some(v) = crate::zmx_merit::design_of(&a.file, "zoom")? else {
+        return Ok(None);
+    };
+    let at = format!("{}: design.zoom", a.file.display());
+    let mut z: lensbench_project::ZoomSaved =
+        serde_json::from_value(v).map_err(|e| AppError::usage(format!("{at}: {e}")))?;
+    let names = match states_arg(a) {
+        Some(n) => {
+            for x in &n {
+                z.states.entry(x.clone()).or_default().on = true;
+            }
+            n
+        }
+        None => {
+            let txt =
+                lensbench_core::vfs::read_to_string(&a.file).map_err(AppError::io_at(&a.file))?;
+            let p = Project::from_json(&txt)?;
+            p.state_names().iter().map(|s| s.to_string()).collect()
+        }
+    };
+    let cands: Vec<(bool, String)> = names.into_iter().map(|n| (false, n)).collect();
+    let p = z.params(&cands).map_err(|e| {
+        AppError::usage(format!(
+            "{at}: value of {} is not a number: {}",
+            e.what, e.text
+        ))
+    })?;
+    let o: ZoomParams =
+        lensbench_design::dls_spec::read(&p).map_err(|e| AppError::usage(format!("{at}: {e}")))?;
+    if o.configs.is_empty() {
+        return Err(AppError::usage(format!(
+            "{at}: no state to solve (every state is turned off; give --states)"
+        )));
+    }
+    Ok(Some(o))
+}
+
 pub(crate) fn zoom(a: &ZoomArgs) -> Result<Value, crate::error::AppError> {
-    let (cs, names) = load_states(a)?;
-    let o = ZoomParams {
-        vars: a.vars.iter().map(|v| VarSpec::from(v.as_str())).collect(),
-        efl: a.efl.clone().map(Targets::Text),
-        pmag: a.pmag.clone().map(Targets::Text),
+    // 土台の設定（プロジェクトの design.zoom）に、明示した引数を上書きする
+    let base = zoom_base(a)?;
+    let (cs, names) = match &base {
+        Some(b) => {
+            let names = b
+                .configs
+                .iter()
+                .map(|x| x.as_str().map_or_else(|| x.to_string(), str::to_string))
+                .collect();
+            load_states(a, Some(names))?
+        }
+        None => load_states(a, states_arg(a))?,
+    };
+    let b = base.unwrap_or_default();
+    let g = &a.given;
+    let vars: Vec<VarSpec> = if g.has("vars") {
+        a.vars.iter().map(|v| VarSpec::from(v.as_str())).collect()
+    } else {
+        b.vars.clone()
+    };
+    if vars.is_empty() {
+        return Err(crate::error::AppError::usage(
+            "zoom: give --var, or the parameters to solve in design.zoom of the project",
+        ));
+    }
+    // 目標は --efl・--pmag のどちらかを与えれば、土台の目標をすべて置き換える
+    let (efl, pmag) = if g.has("efl") || g.has("pmag") {
+        (
+            a.efl.clone().map(Targets::Text),
+            a.pmag.clone().map(Targets::Text),
+        )
+    } else {
+        (b.efl.clone(), b.pmag.clone())
+    };
+    let mut o = ZoomParams {
+        vars,
+        efl,
+        pmag,
         steps: a.steps,
         merit: a.merit,
         reference: a.reference,
@@ -447,6 +642,21 @@ pub(crate) fn zoom(a: &ZoomArgs) -> Result<Value, crate::error::AppError> {
         stopped_as_vignetted: a.dls.stopped_as_vignetted,
         ..ZoomParams::default()
     };
+    g.or("steps", &mut o.steps, b.steps);
+    g.or("merit", &mut o.merit, b.merit);
+    g.or("reference", &mut o.reference, b.reference);
+    g.or("rings", &mut o.rings, b.rings);
+    g.or("iters", &mut o.iters, b.iters);
+    g.or("tol", &mut o.tol, b.tol);
+    g.or("method", &mut o.method, b.method);
+    g.or("qr", &mut o.qr, b.qr);
+    g.or("gtol", &mut o.gtol, b.gtol);
+    g.or("active_set", &mut o.active_set, b.active_set);
+    g.or(
+        "stopped_as_vignetted",
+        &mut o.stopped_as_vignetted,
+        b.stopped_as_vignetted,
+    );
     let z = crate::progress::with(a.json, || {
         lensbench_engine::zoom::zoom_systems(&cs, &names, &o)
     })?;

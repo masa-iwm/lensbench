@@ -169,3 +169,79 @@ fn swap_search() {
     let (ok, _, _) = run(&["swap", SWAP, "--glass-dir", "tests/glass", "--spec", &spec]);
     assert!(!ok);
 }
+
+/// zoom は --var を省くとプロジェクトの design.zoom（GUI のズームのパネルの保存の形）を使い、明示した引数が上書きする
+#[test]
+fn zoom_reads_the_project_design() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let dir = std::env::temp_dir().join(format!("lb-zoom-design-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(format!("{root}/{ZOOM}")).unwrap()).unwrap();
+    // mid は解かない（目標は書いてあっても使わない）
+    v["design"] = serde_json::json!({ "zoom": {
+        "states": {
+            "wide": { "on": true, "target": "95" },
+            "mid": { "on": false, "target": "110" },
+            "tele": { "on": true, "target": "130" }
+        },
+        "vars": [
+            { "name": "G2.shift", "lo": "", "hi": "" },
+            { "name": "G3.shift", "lo": "-10", "hi": "30" },
+            { "name": "", "lo": "", "hi": "" }
+        ],
+        "pmag": false, "steps": 0, "merit": "spot", "reference": "centroid",
+        "rings": 3, "iters": 50, "tol": 1e-8
+    }});
+    let f = dir.join("p.json");
+    std::fs::write(&f, v.to_string()).unwrap();
+    let f = f.to_str().unwrap();
+    let zoom = |extra: &[&str]| {
+        let mut a = vec!["zoom", f, "--glass-dir", "tests/glass", "--json"];
+        a.extend_from_slice(extra);
+        run(&a)
+    };
+    let states = |v: &serde_json::Value| -> Vec<serde_json::Value> {
+        v["path"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["state"].clone())
+            .collect()
+    };
+    let efl = |v: &serde_json::Value, i: usize| v["path"][i]["efl"].as_f64().unwrap();
+    let (ok, r, err) = zoom(&[]);
+    assert!(ok, "{err}");
+    assert_eq!(states(&r), ["wide", "tele"], "{r}");
+    assert!((efl(&r, 0) - 95.0).abs() < 1e-6 && (efl(&r, 1) - 130.0).abs() < 1e-6);
+    // --steps は上書き、--states は選びと並びを置き換え、目標は行の名前で引く
+    let (ok, r, err) = zoom(&["--steps", "1"]);
+    assert!(ok, "{err}");
+    assert_eq!(states(&r).len(), 3, "{r}");
+    let (ok, r, err) = zoom(&["--states", "wide,mid,tele"]);
+    assert!(ok, "{err}");
+    assert_eq!(states(&r), ["wide", "mid", "tele"], "{r}");
+    assert!((efl(&r, 1) - 110.0).abs() < 1e-6, "{r}");
+    // --efl は目標をすべて置き換える
+    let (ok, r, err) = zoom(&["--efl", "100,125"]);
+    assert!(ok, "{err}");
+    assert!((efl(&r, 0) - 100.0).abs() < 1e-6 && (efl(&r, 1) - 125.0).abs() < 1e-6);
+    // --var は解くパラメータを置き換える（G3.shift だけで目標に届く）
+    let (ok, r, err) = zoom(&["--var", "G3.shift"]);
+    assert!(ok, "{err}");
+    assert!(r["path"][0].get("G2.shift").is_none(), "{r}");
+    // 数でない目標は誤り（どこの値かを言う）
+    v["design"]["zoom"]["states"]["tele"]["target"] = serde_json::json!("x");
+    std::fs::write(f, v.to_string()).unwrap();
+    let (ok, _, err) = zoom(&[]);
+    assert!(
+        !ok && err.contains("design.zoom") && err.contains("tele"),
+        "{err}"
+    );
+    // design.zoom も --var も無ければ誤り
+    v.as_object_mut().unwrap().remove("design");
+    std::fs::write(f, v.to_string()).unwrap();
+    let (ok, _, err) = zoom(&[]);
+    assert!(!ok && err.contains("--var"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -1,8 +1,10 @@
 //! 設計の設定（プロジェクトの `design`）
 
+use std::collections::BTreeMap;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 /// 設計の設定（[`crate::Project::design`]）。中身の形はそれぞれの設定（CLI の `optimize`・`tolerance`・`swap`、GUI のズームの
 /// パネル）と同じで、使うときに読む
@@ -26,6 +28,125 @@ pub struct Design {
 impl Design {
     pub fn is_empty(&self) -> bool {
         *self == Design::default()
+    }
+}
+
+/// ズームの軌跡の設定の状態の行（`design.zoom.states` の値。名前で覚える）
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ZoomStateRow {
+    /// 解く状態に入れる
+    pub on: bool,
+    /// 目標（焦点距離か近軸倍率。空は目標なし）
+    pub target: String,
+}
+
+impl Default for ZoomStateRow {
+    fn default() -> Self {
+        ZoomStateRow {
+            on: true,
+            target: String::new(),
+        }
+    }
+}
+
+/// ズームの軌跡の設定の解くパラメータの行（範囲は空なら無し）
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ZoomVarRow {
+    pub name: String,
+    pub lo: String,
+    pub hi: String,
+}
+
+/// プロジェクトの `design.zoom` の形（GUI のズームのパネルが保存する）。状態の行は状態の名前（.zmx は構成の番号）で引き、
+/// 目標・範囲は書いたままの文字で持つ。CLI・serve の設定（`ZoomParams`）にするのは [`ZoomSaved::params`]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ZoomSaved {
+    pub states: BTreeMap<String, ZoomStateRow>,
+    pub vars: Vec<ZoomVarRow>,
+    /// 目標を近軸倍率にする（false は焦点距離）
+    pub pmag: bool,
+    pub steps: usize,
+    pub merit: String,
+    pub reference: String,
+    pub rings: usize,
+    pub iters: usize,
+    pub tol: f64,
+}
+
+/// [`ZoomSaved::params`] の誤り: 目標か範囲の文字が数でない
+#[derive(Clone, Debug, PartialEq)]
+pub struct ZoomNotNumber {
+    /// 状態の名前か変数の名前
+    pub what: String,
+    pub text: String,
+}
+
+/// 空なら None、有限の数でなければ誤り
+fn num(s: &str, what: &str) -> Result<Option<f64>, ZoomNotNumber> {
+    let t = s.trim();
+    if t.is_empty() {
+        return Ok(None);
+    }
+    t.parse::<f64>()
+        .ok()
+        .filter(|x| x.is_finite())
+        .map(Some)
+        .ok_or_else(|| ZoomNotNumber {
+            what: what.to_string(),
+            text: t.to_string(),
+        })
+}
+
+impl ZoomSaved {
+    /// CLI・serve のズームの設定（`ZoomParams` の JSON）にする。cands は選べる状態 (.zmx の構成の番号か, 名前) で、
+    /// この並びの順に、行が on の状態を解く（行の無い状態は on）。名前の空な変数の行は飛ばす。選んだ状態・変数が
+    /// 無くても誤りにしない（呼ぶ側が確かめる）
+    pub fn params(&self, cands: &[(bool, String)]) -> Result<Value, ZoomNotNumber> {
+        let mut configs = Vec::new();
+        let mut targets = Vec::new();
+        for (is_cfg, name) in cands {
+            let row = self.states.get(name).cloned().unwrap_or_default();
+            if !row.on {
+                continue;
+            }
+            configs.push(if *is_cfg {
+                json!(name.parse::<u64>().unwrap_or(1))
+            } else {
+                json!(name)
+            });
+            targets.push(num(&row.target, name)?);
+        }
+        let mut vars = Vec::new();
+        for v in &self.vars {
+            let n = v.name.trim();
+            if n.is_empty() {
+                continue;
+            }
+            let mut o = json!({ "name": n });
+            if let Some(x) = num(&v.lo, n)? {
+                o["lo"] = json!(x);
+            }
+            if let Some(x) = num(&v.hi, n)? {
+                o["hi"] = json!(x);
+            }
+            vars.push(o);
+        }
+        let mut p = json!({
+            "configs": configs,
+            "vars": vars,
+            "steps": self.steps,
+            "merit": self.merit,
+            "reference": self.reference,
+            "rings": self.rings,
+            "iters": self.iters,
+            "tol": self.tol,
+        });
+        if targets.iter().any(Option::is_some) {
+            p[if self.pmag { "pmag" } else { "efl" }] = json!(targets);
+        }
+        Ok(p)
     }
 }
 

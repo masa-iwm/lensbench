@@ -2061,3 +2061,96 @@ fn tolerance_and_swap_read_the_project_design() {
     assert_eq!(names, ["d1.t", "d2.t"], "{r}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// optimize は --spec（無ければプロジェクトの design.optimize）を土台にし、明示した引数が上書きする
+#[test]
+fn optimize_reads_the_project_design() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let dir = std::env::temp_dir().join(format!("lensbench-opt-design-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(format!(
+            "{root}/examples/projects/P17_zoom_three_groups.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    // GUI の最適化のパネルが保存する形
+    v["design"] = serde_json::json!({ "optimize": {
+        "vars": [{ "name": "G2.shift", "lo": -5.0, "hi": 20.0 }],
+        "merit": "spot", "rings": 3, "reference": "centroid",
+        "terms": [{ "type": "paraxial", "q": "efl", "target": 100.0, "weight": 1.0 }],
+        "iters": 4, "jac": "auto", "configs": ["wide"]
+    }});
+    let f = dir.join("p.json");
+    std::fs::write(&f, v.to_string()).unwrap();
+    let f = f.to_str().unwrap();
+    let opt = |extra: &[&str]| {
+        let mut a = vec!["optimize", f, "--glass-dir", "tests/glass", "--json"];
+        a.extend_from_slice(extra);
+        let (ok, out, err) = run(&a);
+        (
+            ok,
+            serde_json::from_str::<serde_json::Value>(&out).unwrap_or_default(),
+            err,
+        )
+    };
+    let names = |o: &serde_json::Value| -> Vec<serde_json::Value> {
+        o["vars"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["name"].clone())
+            .collect()
+    };
+    let (ok, o, err) = opt(&[]);
+    assert!(ok, "{err}");
+    assert_eq!(names(&o), ["G2.shift"], "{o}");
+    assert_eq!(o["merit"], "spot", "{o}");
+    assert!(o["iterations"].as_u64().unwrap() <= 4, "{o}");
+    assert_eq!(o["terms"].as_array().unwrap().len(), 1, "{o}");
+    assert_eq!(o["terms"][0]["term"]["q"], "efl", "{o}");
+    // --var は変数を置き換え、--term は足し、--merit は上書きする
+    let (ok, o, err) = opt(&[
+        "--var",
+        "G3.shift",
+        "--term",
+        r#"{"type":"paraxial","q":"totr","target":300,"weight":0}"#,
+        "--merit",
+        "none",
+    ]);
+    assert!(ok, "{err}");
+    assert_eq!(names(&o), ["G3.shift"], "{o}");
+    assert_eq!(o["terms"].as_array().unwrap().len(), 2, "{o}");
+    assert_eq!(o["merit"], "none", "{o}");
+    // 設定の configs は --states を与えなければ使う
+    v["design"]["optimize"]["configs"] = serde_json::json!(["nosuch"]);
+    std::fs::write(f, v.to_string()).unwrap();
+    let (ok, _, err) = opt(&[]);
+    assert!(!ok && err.contains("nosuch"), "{err}");
+    let (ok, _, err) = opt(&["--states", "tele"]);
+    assert!(ok, "{err}");
+    // --spec は design.optimize より先
+    let spec = dir.join("spec.json");
+    std::fs::write(
+        &spec,
+        r#"{"vars": ["G3.shift"], "merit": "wavefront", "iters": 2}"#,
+    )
+    .unwrap();
+    let (ok, o, err) = opt(&["--spec", spec.to_str().unwrap()]);
+    assert!(ok, "{err}");
+    assert_eq!(
+        (names(&o), o["merit"].clone()),
+        (
+            vec![serde_json::json!("G3.shift")],
+            serde_json::json!("wavefront")
+        ),
+        "{o}"
+    );
+    // 変数がどこにも無ければ誤り
+    v.as_object_mut().unwrap().remove("design");
+    std::fs::write(f, v.to_string()).unwrap();
+    let (ok, _, err) = opt(&[]);
+    assert!(!ok && err.contains("--var"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

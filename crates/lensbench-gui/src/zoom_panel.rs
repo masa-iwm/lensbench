@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use egui::{RichText, Ui};
 use egui_plot::{Legend, Line, Plot, Points};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::i18n::{tr, trf};
 use crate::json_view::fmt_num;
@@ -15,33 +15,10 @@ use crate::param_pick::{self as pp, Set};
 use crate::theme;
 use crate::widgets::sheet::{self, Cell, Sheet, SheetState};
 use lensbench_engine::session::views::{ZoomPoint, ZoomView};
+use lensbench_project::ZoomSaved;
 
-/// 状態の行（名前で覚える。選べる状態に無い行は出さない）
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct StateRow {
-    pub on: bool,
-    /// 目標（空は目標なし）
-    pub target: String,
-}
-
-impl Default for StateRow {
-    fn default() -> Self {
-        StateRow {
-            on: true,
-            target: String::new(),
-        }
-    }
-}
-
-/// 解くパラメータ（範囲は空なら無し）
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct VarRow {
-    pub name: String,
-    pub lo: String,
-    pub hi: String,
-}
+/// 状態の行・解くパラメータの行（プロジェクトの `design.zoom` と同じ型）
+pub(crate) use lensbench_project::{ZoomStateRow as StateRow, ZoomVarRow as VarRow};
 
 /// 選べる状態: (.zmx の構成の番号か, 名前)
 pub(crate) type Cand = (bool, String);
@@ -96,45 +73,31 @@ impl Default for ZoomPanel {
     }
 }
 
-/// 設定に残す欄（走らせた結果・走行中は残さない）
-#[derive(Serialize, Deserialize)]
-struct Saved {
-    states: BTreeMap<String, StateRow>,
-    vars: Vec<VarRow>,
-    pmag: bool,
-    steps: usize,
-    merit: String,
-    reference: String,
-    rings: usize,
-    iters: usize,
-    tol: f64,
-}
-
 impl ZoomPanel {
+    /// 設定に残す欄（プロジェクトの `design.zoom` の形。走らせた結果・走行中は入れない）
+    fn saved_form(&self) -> ZoomSaved {
+        ZoomSaved {
+            states: self.states.clone(),
+            vars: self.vars.clone(),
+            pmag: self.pmag,
+            steps: self.steps,
+            merit: self.merit.clone(),
+            reference: self.reference.clone(),
+            rings: self.rings,
+            iters: self.iters,
+            tol: self.tol,
+        }
+    }
+
     /// 設定・プロジェクトに残す形（既定のままなら None）
     pub(crate) fn saved(&self) -> Option<Value> {
-        let z = ZoomPanel::default();
-        let s = |p: &ZoomPanel| Saved {
-            states: p.states.clone(),
-            vars: p.vars.clone(),
-            pmag: p.pmag,
-            steps: p.steps,
-            merit: p.merit.clone(),
-            reference: p.reference.clone(),
-            rings: p.rings,
-            iters: p.iters,
-            tol: p.tol,
-        };
-        let (a, b) = (
-            serde_json::to_value(s(self)).ok()?,
-            serde_json::to_value(s(&z)).ok()?,
-        );
-        (a != b).then_some(a)
+        let s = self.saved_form();
+        (s != ZoomPanel::default().saved_form()).then(|| serde_json::to_value(s).ok())?
     }
 
     /// [`ZoomPanel::saved`] を戻す（読めなければ何もしない）
     pub(crate) fn restore(&mut self, v: &Value) {
-        if let Ok(s) = serde_json::from_value::<Saved>(v.clone()) {
+        if let Ok(s) = serde_json::from_value::<ZoomSaved>(v.clone()) {
             *self = ZoomPanel {
                 states: s.states,
                 vars: s.vars,
@@ -165,53 +128,15 @@ impl ZoomPanel {
 
     /// serve の zoom の params。cands は選べる状態（並びの順に解く）
     pub(crate) fn params(&self, cands: &[Cand]) -> Result<Value, String> {
-        let mut configs = Vec::new();
-        let mut targets = Vec::new();
-        for (is_cfg, name) in cands {
-            let row = self.states.get(name).cloned().unwrap_or_default();
-            if !row.on {
-                continue;
-            }
-            configs.push(if *is_cfg {
-                json!(name.parse::<u64>().unwrap_or(1))
-            } else {
-                json!(name)
-            });
-            targets.push(crate::widgets::parse_num(&row.target, name)?);
-        }
-        if configs.is_empty() {
+        let p = self
+            .saved_form()
+            .params(cands)
+            .map_err(|e| trf("Value of {} is not a number: {}", &[&e.what, &e.text]))?;
+        if p["configs"].as_array().is_none_or(Vec::is_empty) {
             return Err(tr("Select at least one state").into());
         }
-        let mut vars = Vec::new();
-        for v in &self.vars {
-            let n = v.name.trim();
-            if n.is_empty() {
-                continue;
-            }
-            let mut o = json!({ "name": n });
-            if let Some(x) = crate::widgets::parse_num(&v.lo, n)? {
-                o["lo"] = json!(x);
-            }
-            if let Some(x) = crate::widgets::parse_num(&v.hi, n)? {
-                o["hi"] = json!(x);
-            }
-            vars.push(o);
-        }
-        if vars.is_empty() {
+        if p["vars"].as_array().is_none_or(Vec::is_empty) {
             return Err(tr("Add parameters to solve (G2.shift, 7.t, etc.)").into());
-        }
-        let mut p = json!({
-            "configs": configs,
-            "vars": vars,
-            "steps": self.steps,
-            "merit": self.merit,
-            "reference": self.reference,
-            "rings": self.rings,
-            "iters": self.iters,
-            "tol": self.tol,
-        });
-        if targets.iter().any(Option::is_some) {
-            p[if self.pmag { "pmag" } else { "efl" }] = json!(targets);
         }
         Ok(p)
     }
@@ -551,6 +476,7 @@ fn result_ui(ui: &mut Ui, r: &ZoomView, weak: egui::Color32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     /// ズームの設定は設定・プロジェクトに残る（既定のままなら残さない、結果は残さない）
     #[test]

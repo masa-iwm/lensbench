@@ -5,6 +5,10 @@
 - `optimize`: 変数（`--var`、`with_params` と同じ書き方。範囲は `"7.t=0.5:3"`、片側は `"7.t=0.5:"`）を減衰最小二乗
   （Levenberg–Marquardt）で最適化する。評価関数（`--merit`）は全視野（視野の重み）・多色の RMS スポット（`spot`）か
   RMS 波面（`wavefront`）。値は √(Σ 重み × RMS² / Σ 重み)（`rms` と同じ光線・重み・基準 `--reference`）。`--out` で最適化したシステムを .zmx に。
+- 設定は `--spec` の JSON（serve の `optimize` と同じ形: `vars`・`merit`・`terms`・`configs`・`iters` など）か、省けばプロジェクトの
+  `design.optimize`（GUI の最適化のパネルが保存する設定）を土台にし、コマンド行で与えた引数だけで上書きする（`--var` を省ける）。
+  `--var` は変数の並びを置き換え、`--term`・`--terms` は項を足す。設定の `configs`（構成の番号か状態の名前）は `--cfgs`・`--states`・
+  `--beam-paths`・`--beams` を与えなければ使う。`--qr`・`--hammer` などの旗は付ければ入るだけで、土台の値を切ることはできない。
 
 ## 反復と微分
 

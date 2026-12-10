@@ -30,6 +30,7 @@ lensbench footprint system.zmx --surface 5                       # 面の上の�
 lensbench gaussian-beam system.zmx --waist 0.5 --surf1-to-waist -20 --m2 1.2   # 近軸ガウスビーム（各面のビーム径・ウエスト・広がり角）
 lensbench fiber-coupling finite.zmx --na-source 0.1 --receiver 0,0.05   # 単一モードファイバの結合効率（有限物体）
 lensbench optimize system.zmx --var 8.t --var "6.c=0:0.05" --merit wavefront --out opt.zmx
+lensbench optimize project.json --iters 50                        # プロジェクトの design.optimize（GUI の保存）を土台に、与えた引数だけ上書き（zoom も design.zoom）
 lensbench tolerance project.json --set '{"preset":"precision","compensators":["9.t"]}' --trials 500   # --spec が無ければプロジェクトの design.tolerance に重ねる（swap も design.swap）
 lensbench zoom     zoom.json --var G2.shift --var G3.shift --efl 95,110,130 --steps 3
 lensbench swap     project.json --spec swap.json --lens-catalog lenses --top 10

@@ -41,19 +41,17 @@ mod watch;
 mod zmx_merit;
 pub(crate) use config_sel::{overlay_systems, ConfigSel};
 
-use lensbench_design::dls_spec::{Jac, Merit, OptimizeParams, Reference, VarSpec};
 use lensbench_engine::layout::{self, Draw, Pick, RaySel, View};
 use lensbench_engine::load::{coat_interfaces, plugins_json, save_value, AutoCoat, CoatInterfaces};
 use lensbench_engine::{builtin_plugins, provenance};
 
-/// 最適化の設定の既定値（旗の既定はここから。設定の型 1 か所）
-static OPT: std::sync::LazyLock<OptimizeParams> = std::sync::LazyLock::new(OptimizeParams::default);
 /// レイアウトの書き出しの既定値（serve の layout_export と同じ）
 static D2: std::sync::LazyLock<d2::Options2D> = std::sync::LazyLock::new(d2::Options2D::default);
 static D3: std::sync::LazyLock<mesh::Options3D> =
     std::sync::LazyLock::new(mesh::Options3D::default);
 mod clap_ja;
 mod glass_dirs;
+mod optimize_cmd;
 mod search_cmd;
 mod version;
 
@@ -166,46 +164,9 @@ enum Cmd {
     /// Optimize variables with damped least squares (DLS)
     ///
     /// The merit function is the RMS spot or RMS wavefront over all fields (field weights) and wavelengths, plus the terms of --term and --terms. --out writes the optimized system to .zmx
-    Optimize {
-        #[command(flatten)]
-        c: Common,
-        /// Variables ("7.t", "lens2.tx", "G1.shift", etc.; a range is "7.t=0.5:3", one-sided "7.t=0.5:" or "7.t=:3"). More than one allowed
-        #[arg(long = "var", required = true)]
-        vars: Vec<String>,
-        /// Default merit function: spot, wavefront or none (only the --term terms)
-        #[arg(long, default_value_t = OPT.merit)]
-        merit: Merit,
-        /// Terms to add (JSON, e.g. '{"type":"paraxial","q":"efl","target":50,"weight":10}'; see the optimization terms in the docs for kinds and keys). More than one allowed
-        #[arg(long = "term")]
-        terms: Vec<String>,
-        /// JSON file of terms to add (an array of terms)
-        #[arg(long = "terms")]
-        terms_file: Option<PathBuf>,
-        /// Use the merit function saved in the .zmx (operators that can be written as terms; the others are skipped with a warning). The default merit function of --merit is not added, and every configuration the merit function uses is optimized together
-        #[arg(long = "zmx-merit")]
-        zmx_merit: bool,
-        /// Reference: centroid or chief (chief ray)
-        #[arg(long = "reference", default_value_t = OPT.reference)]
-        reference: Reference,
-        /// Number of rings of the Gaussian pupil quadrature
-        #[arg(long, default_value_t = OPT.rings)]
-        rings: usize,
-        /// Maximum number of iterations
-        #[arg(long, default_value_t = OPT.iters)]
-        iters: usize,
-        /// Jacobian: auto (analytic for terms with 2 or more analytic columns, central differences for fewer), fd (all central differences) or forward (all forward differences)
-        #[arg(long, default_value_t = OPT.jac)]
-        jac: Jac,
-        #[command(flatten)]
-        dls: search_cmd::DlsArgs,
-        #[command(flatten)]
-        search: Box<search_cmd::SearchArgs>,
-        /// .zmx to write the optimized system to (the first configuration)
-        #[arg(long, short)]
-        out: Option<PathBuf>,
-        #[command(flatten)]
-        sel: ConfigSel,
-    },
+    ///
+    /// The settings start from the --spec file, or else design.optimize of a project (what the GUI saves); the options given on the command line override them (--var replaces the variables, --term and --terms add terms)
+    Optimize(Box<optimize_cmd::OptimizeArgs>),
     /// Monte Carlo tolerance simulation
     ///
     /// Perturb the system with per-lens tolerance sets (commercial by default; makers' tolerances for catalog lenses) and individual tolerances, re-adjust the compensators, and give the distribution and sensitivity of the merit function (RMS wavefront, spot, MTF, etc.). Settings are JSON (tolerance settings in the docs; the --spec file and --set overrides)
@@ -611,10 +572,8 @@ impl Cmd {
     /// 系のファイルを読む解析の共通の引数
     fn common_mut(&mut self) -> Option<&mut Common> {
         match self {
-            Cmd::Optimize { c, .. }
-            | Cmd::Tolerance { c, .. }
-            | Cmd::Convert { c, .. }
-            | Cmd::Layout { c, .. } => Some(c),
+            Cmd::Optimize(a) => Some(&mut a.c),
+            Cmd::Tolerance { c, .. } | Cmd::Convert { c, .. } | Cmd::Layout { c, .. } => Some(c),
             Cmd::Report(a) => Some(&mut a.c),
             Cmd::Drawing(a) => Some(&mut a.c),
             Cmd::Analysis(a) => Some(&mut a.c),
@@ -625,9 +584,8 @@ impl Cmd {
     /// 結果を書き出すファイル（登録簿の解析は自分の形で書くので除く）
     fn save(&self) -> Option<PathBuf> {
         match self {
-            Cmd::Optimize { c, .. } | Cmd::Tolerance { c, .. } | Cmd::Layout { c, .. } => {
-                c.save.clone()
-            }
+            Cmd::Tolerance { c, .. } | Cmd::Layout { c, .. } => c.save.clone(),
+            Cmd::Optimize(a) => a.c.save.clone(),
             Cmd::Zoom(a) => a.save.clone(),
             Cmd::Swap(a) => a.save.clone(),
             _ => None,
@@ -921,99 +879,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
         }
         Cmd::Report(a) => (a.c.json, report_cmd::report(*a)?),
         Cmd::Drawing(a) => (a.c.json, report_cmd::drawing(*a)?),
-        Cmd::Optimize {
-            c,
-            vars,
-            merit,
-            terms,
-            terms_file,
-            zmx_merit,
-            reference,
-            rings,
-            iters,
-            jac,
-            dls,
-            search,
-            out,
-            sel,
-        } => {
-            let (mut systems, mut spans) = config_sel::optimize_systems(&c, &sel)?;
-            let s = systems[0].clone();
-            let mut specs: Vec<Value> = Vec::new();
-            let mut merit = merit;
-            let mut zmx_rows = Vec::new();
-            if zmx_merit {
-                let z = zmx_merit::terms(&c, &s, out.is_some())?;
-                specs.extend(z.terms);
-                if !z.systems.is_empty() {
-                    (systems, spans) = (z.systems, Vec::new());
-                }
-                zmx_rows = z.rows;
-                merit = Merit::None;
-            }
-            let n_zmx = specs.len();
-            for t in &terms {
-                specs.push(
-                    serde_json::from_str(t)
-                        .map_err(|x| AppError::usage(format!("--term {t}: {x}")))?,
-                );
-            }
-            if let Some(f) = &terms_file {
-                let txt = lensbench_core::vfs::read_to_string(f).map_err(AppError::io_at(f))?;
-                let v: Value = serde_json::from_str(&txt)
-                    .map_err(|x| AppError::usage(format!("{}: {x}", f.display())))?;
-                match v {
-                    Value::Array(a) => specs.extend(a),
-                    v => specs.push(v),
-                }
-            }
-            let specs = lensbench_design::merit_term::MeritTerm::list(&Value::Array(specs))
-                .map_err(lensbench_core::Error::Invalid)?;
-            let mut op = OptimizeParams {
-                vars: VarSpec::parse_all(&vars).map_err(AppError::usage_of)?,
-                merit,
-                terms: specs,
-                reference,
-                rings,
-                iters,
-                jac,
-                qr: dls.qr,
-                gtol: dls.gtol,
-                active_set: dls.active_set,
-                stopped_as_vignetted: dls.stopped_as_vignetted,
-                ..OptimizeParams::default()
-            };
-            search.fill(&mut op).map_err(AppError::usage)?;
-            let (p, n_default) = op.problem_with(systems, &spans).map_err(e)?;
-            p.check().map_err(e)?;
-            let run = progress::with(c.json, || op.run_in(&p, &c.glass_dir)).map_err(e)?;
-            let r = &run.result;
-            if let Some(path) = &out {
-                let extra: Vec<Value> = op.terms[n_zmx..].iter().map(|t| t.to_value()).collect();
-                let rows = zmx_merit::rows_to_write(zmx_rows, &extra, &r.systems);
-                warn_notes(zmx_write::save_with_merit(path, &r.systems[0], &rows).map_err(e)?);
-            }
-            let stop = r.stop.as_str();
-            let vs = search_cmd::vars_json(&op.var_names(&p), &p, &run);
-            if let Some(n) = &r.note {
-                eprintln!("{}", lensbench_core::i18n::warning(n));
-            }
-            // 足した項の値（最適化の前と後）
-            let tv0 = p.term_values(&r.x0).map_err(e)?;
-            let tv = run.problem.term_values(&r.x).map_err(e)?;
-            let ts: Vec<Value> = op
-                .terms
-                .iter()
-                .enumerate()
-                .map(|(i, v)| json!({ "term": v, "value0": tv0[n_default + i].value(), "value": tv[n_default + i].value(), "value_kind": tv[n_default + i].kind_name() }))
-                .collect();
-            let mut out_v = json!({
-                "merit": merit.as_str(), "merit0": r.merit0, "merit_final": r.merit, "iterations": r.iterations,
-                "evals": r.evals, "stop": stop, "note": r.note, "vars": vs, "terms": ts, "history": r.history,
-            });
-            search_cmd::add_search_json(&run, &mut out_v);
-            (c.json, out_v)
-        }
+        Cmd::Optimize(a) => optimize_cmd::optimize(*a)?,
         Cmd::Tolerance {
             c,
             spec,
@@ -1444,7 +1310,16 @@ where
             });
         }
     }
-    Cli::from_arg_matches(&m)
+    let mut cli = Cli::from_arg_matches(&m)?;
+    // optimize・zoom は明示した引数だけで設計の設定を上書きする（既定値のままの引数を区別する）
+    if let Some((_, sub)) = m.subcommand() {
+        match &mut cli.cmd {
+            Cmd::Optimize(a) => a.given = search_cmd::Given::of(sub),
+            Cmd::Zoom(a) => a.given = search_cmd::Given::of(sub),
+            _ => {}
+        }
+    }
+    Ok(cli)
 }
 
 /// 拡張を入れてから CLI を動かす（外のクレートの exe の入口）

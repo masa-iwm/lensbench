@@ -1904,7 +1904,9 @@ grid {} (3 or more)	grid {}（3 以上）
 .zmx to write	エクスポート .zmx
 Optimize variables with damped least squares (DLS)	減衰最小二乗（DLS）で変数を最適化する
 The merit function is the RMS spot or RMS wavefront over all fields (field weights) and wavelengths, plus the terms of --term and --terms. --out writes the optimized system to .zmx	メリットファンクションは全視野（視野のウェイト）・多色の RMS スポットか RMS 波面に、--term・--terms の項を追加したもの。 --out で最適化したシステムを .zmx にエクスポート
-Variables ("7.t", "lens2.tx", "G1.shift", etc.; a range is "7.t=0.5:3", one-sided "7.t=0.5:" or "7.t=:3"). More than one allowed	変数（"7.t"・"lens2.tx"・"G1.shift" など。範囲は "7.t=0.5:3"、片側は "7.t=0.5:" "7.t=:3"）。複数可
+The settings start from the --spec file, or else design.optimize of a project (what the GUI saves); the options given on the command line override them (--var replaces the variables, --term and --terms add terms)	設定は --spec のファイル、無ければプロジェクトの design.optimize（GUI が保存したもの）から始め、コマンド行で与えた引数で上書きする（--var は変数を置き換え、--term・--terms は項を追加）
+Settings JSON file (vars, merit, terms, configs, etc.; the format of design.optimize). Default: design.optimize of the project	設定の JSON ファイル（vars・merit・terms・configs など。design.optimize と同じ形）。デフォルトはプロジェクトの design.optimize
+Variables ("7.t", "lens2.tx", "G1.shift", etc.; a range is "7.t=0.5:3", one-sided "7.t=0.5:" or "7.t=:3"). More than one allowed. Replaces the variables of the settings	変数（"7.t"・"lens2.tx"・"G1.shift" など。範囲は "7.t=0.5:3"、片側は "7.t=0.5:" "7.t=:3"）。複数可。設定の変数を置き換える
 Default merit function: spot, wavefront or none (only the --term terms)	デフォルトのメリットファンクション: spot・wavefront・none（--term の項だけ）
 Terms to add (JSON, e.g. '{"type":"paraxial","q":"efl","target":50,"weight":10}'; see the optimization terms in the docs for kinds and keys). More than one allowed	追加する項（JSON、例 '{"type":"paraxial","q":"efl","target":50,"weight":10}'。種類とキーはdocs の最適化の項を参照）。複数可
 JSON file of terms to add (an array of terms)	追加する項の JSON ファイル（項の配列）
@@ -1953,7 +1955,7 @@ Zoom trajectory	ズーム軌跡
 Solve the group positions (--var) for each state (the project's states or the .zmx configurations). The merit is the image RMS (all fields, all wavelengths) and the --efl and --pmag targets. --steps follows the path between states by continuation	状態（プロジェクトの states か .zmx の構成）ごとに群の位置（--var）を解く。メリットファンクションは像の RMS（全視野・多色）と、 --efl・--pmag の目標。--steps で状態の間を継続法でたどる
 .zmx (each multi-configuration is a state) or a project file (.json, states are the states)	.zmx（多重構成の各構成が状態）か、プロジェクトファイル（.json、states が状態）
 States, comma-separated (state names for a project, configuration numbers for .zmx). All if omitted	状態（プロジェクトなら状態の名前、.zmx なら構成の番号）をカンマで並べる。省くとすべて
-Parameters to solve for each state ("G2.shift", "7.t"; a range is "G2.shift=-5:20"). More than one allowed	状態ごとに解くパラメータ（"G2.shift"・"7.t"、範囲は "G2.shift=-5:20"）。複数可
+Parameters to solve for each state ("G2.shift", "7.t"; a range is "G2.shift=-5:20"). More than one allowed. Replaces the parameters of design.zoom	状態ごとに解くパラメータ（"G2.shift"・"7.t"、範囲は "G2.shift=-5:20"）。複数可。design.zoom の解くパラメータを置き換える
 Focal length targets per state (comma-separated, one per state; "-" for no target)	状態ごとの焦点距離の目標（カンマで、状態の数だけ。"-" は目標なし）
 Paraxial magnification targets per state (finite object; written like --efl)	状態ごとの近軸倍率の目標（有限物体。書き方は --efl と同じ）
 Number of points between neighboring states	隣り合う状態の間にとる点の数
@@ -1970,6 +1972,10 @@ Catalog lens swap search	カタログレンズの差し替え探索
 Run the combinations that replace the --spec slots (lens blocks) with candidates in parallel, optimize the variables (spacings, etc.) for each, and sort them by merit	--spec の所（レンズのブロック）を候補で差し替えた組を並列に回し、組ごとに変数（間隔など）を最適化してメリットファンクションの小さい順に並べる
 Project file (.json)	プロジェクトファイル（.json）
 Swap search settings (JSON: slots, vars, merit, iters, state, etc.). Default: design.swap of the project	差し替え探索の設定（JSON: slots・vars・merit・iters・state など）。デフォルトはプロジェクトの design.swap
+optimize: give --var, or the variables in --spec or design.optimize of the project	optimize: --var を与えるか、--spec かプロジェクトの design.optimize に変数を書いてください
+zoom: give --var, or the parameters to solve in design.zoom of the project	zoom: --var を与えるか、プロジェクトの design.zoom に解くパラメータを書いてください
+{at}: no state to solve (every state is turned off; give --states)	{at}: 解く状態がありません（すべての状態が外れています。--states で選んでください）
+{at}: value of {} is not a number: {}	{at}: {} の値が数ではありません: {}
 State (takes precedence over state in the settings)	状態（設定の state より優先）
 JSONL to write each combination's result to as it goes (the batch run format). Continues if a file of the same search exists	組ごとの結果を逐次エクスポート JSONL（一括実行の形）。同じ探索のファイルがあれば続きから回す
 Rewrite the --out file instead of continuing from it	--out のファイルがあっても続きからにせず書き直す
