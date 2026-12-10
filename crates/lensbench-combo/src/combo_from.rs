@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use crate::combo::Air;
 use crate::combo::{Combo, ElemKind, Elems, GroupNode, Node, Pick, SurfKind, SurfRow};
 use crate::sysset::{ApertureKind, FieldSolve, SolveCond};
-use lensbench_project::{FieldSolveSpec, FieldsSpec, Project};
+use lensbench_project::{Block, FieldSolveSpec, FieldsSpec, Project};
 
 type R<T> = Result<T, String>;
 
@@ -271,48 +271,39 @@ impl Combo {
             sys: sys_of(&p),
             ..Combo::default()
         };
-        settings(&mut c, &v)?;
-        let blocks = v["blocks"].as_array().cloned().unwrap_or_default();
-        let mut rest = &blocks[..];
+        settings(&mut c, &p.fields);
+        let mut rest = &p.blocks[..];
         // 前の絞り（id の無い絞りと空気。EPD なら径が開口の値と同じとき）
-        if let [s, a, tail @ ..] = rest {
-            let semi = s["semi"].as_f64().unwrap_or(0.0);
-            let lead = s["type"] == "stop"
-                && a["type"] == "air"
-                && no_id(s)
-                && no_id(a)
+        if let [s @ Block::Stop { id, semi, .. }, a @ Block::Air { id: aid, .. }, tail @ ..] = rest
+        {
+            let lead = id.is_empty()
+                && aid.is_empty()
                 && (c.sys.aperture.kind != ApertureKind::Epd || c.sys.aperture.value == 2.0 * semi);
             if lead {
                 // 絞りのブロックは型のまま（開口の形・散乱・反射率も）。EPD なら径は入射瞳径に従い、
                 // ブロックの semi は既定のまま
-                let mut stop: lensbench_project::Block =
-                    serde_json::from_value(s.clone()).map_err(|e| format!("stop: {e}"))?;
-                if let lensbench_project::Block::Stop { semi: r, .. } = &mut stop {
+                let mut stop = s.clone();
+                if let Block::Stop { semi: r, .. } = &mut stop {
                     if c.sys.aperture.kind == ApertureKind::Epd {
                         *r = crate::combo::STOP_SEMI;
                     }
                 }
                 c.lead_stop = stop;
-                c.stop_air = air_of(a)?;
+                c.stop_air = Air::of_block(a).expect("air");
                 rest = tail;
             }
         }
         // 先頭の空気（前の絞りが無い系。往路を戻る鏡は復路でも通るので、物体距離には移さない）
-        if let Some((a, tail)) = rest
-            .split_first()
-            .filter(|(a, _)| a["type"] == "air" && no_id(a))
-        {
-            c.front_air = Some(air_of(a)?);
-            rest = tail;
-        }
-        // 最後の検出器のブロック（型で読めたときだけ。前の空気は検出器までの距離で、要素の後の空気に残る）
-        if let Some((last, head)) = rest.split_last() {
-            if let Ok(lensbench_project::Block::Detector(d)) =
-                serde_json::from_value::<lensbench_project::Block>(last.clone())
-            {
-                c.detector = Some(d);
-                rest = head;
+        if let Some((a @ Block::Air { id, .. }, tail)) = rest.split_first() {
+            if id.is_empty() {
+                c.front_air = Air::of_block(a);
+                rest = tail;
             }
+        }
+        // 最後の検出器のブロック（前の空気は検出器までの距離で、要素の後の空気に残る）
+        if let Some((Block::Detector(d), head)) = rest.split_last() {
+            c.detector = Some(d.clone());
+            rest = head;
         }
         c.picks = list(rest, false, &mut Vec::new())?.into();
         refs_unique(&c, &v)?;
@@ -336,10 +327,6 @@ fn sys_of(p: &Project) -> Project {
         s.aperture.value = 0.0;
     }
     s
-}
-
-fn no_id(b: &Value) -> bool {
-    b["id"].as_str().is_none_or(str::is_empty)
 }
 
 fn s(v: &Value) -> String {
@@ -454,39 +441,31 @@ fn find_block<'a>(bs: &'a mut Value, id: &str) -> Option<&'a mut Value> {
 pub(crate) fn snap_from(base: &crate::sysset::SysSnap, v: &Value) -> R<crate::sysset::SysSnap> {
     let mut t = Combo::default();
     t.apply_snap(base);
-    let e = |x: serde_json::Error| x.to_string();
-    t.sys.wavelengths = serde_json::from_value(v["wavelengths"].clone()).map_err(e)?;
-    t.sys.primary = v["primary"].as_u64().unwrap_or(1) as usize;
-    let ap: lensbench_project::ApertureSpec =
-        serde_json::from_value(v["aperture"].clone()).map_err(e)?;
-    t.sys.aperture = lensbench_project::ApertureSpec {
-        kind: ap.kind,
-        value: if ap.kind == ApertureKind::Float {
-            0.0
-        } else {
-            ap.value
-        },
-    };
-    t.sys.object_distance = v["object_distance"].as_f64();
-    t.sys.telecentric = v["telecentric"].as_bool().unwrap_or(false);
-    t.sys.aiming = match v.get("aiming").filter(|a| !a.is_null()) {
-        Some(a) => serde_json::from_value(a.clone()).map_err(|_| format!("aiming {a}"))?,
-        None => crate::sysset::Aiming::Off,
-    };
-    settings(&mut t, v)?;
+    // 系の値の項目だけのプロジェクトとして型で読む（項目ごとに読み分けない）
+    let mut v = v.clone();
+    v["blocks"] = json!([]);
+    let p: Project = serde_json::from_value(v).map_err(|e| e.to_string())?;
+    t.sys.wavelengths = p.wavelengths;
+    t.sys.primary = p.primary;
+    t.sys.aperture = p.aperture;
+    if t.sys.aperture.kind == ApertureKind::Float {
+        t.sys.aperture.value = 0.0;
+    }
+    t.sys.object_distance = p.object_distance;
+    t.sys.telecentric = p.telecentric;
+    t.sys.aiming = p.aiming;
+    settings(&mut t, &p.fields);
+    t.set_afocal(p.afocal.then_some(p.afocal_unit));
     Ok(t.snap())
 }
 
-fn settings(c: &mut Combo, v: &Value) -> R<()> {
-    let e = |x: serde_json::Error| x.to_string();
-    let fs: FieldsSpec = match v.get("fields") {
-        Some(x) => serde_json::from_value(x.clone()).map_err(e)?,
-        None => FieldsSpec::default(),
+/// 視野の条件の面は下書きの文字で持つ（系の値には持たない）
+fn settings(c: &mut Combo, fs: &FieldsSpec) {
+    c.sys.fields = FieldsSpec {
+        solve: None,
+        ..fs.clone()
     };
-    // 条件の面は下書きの文字で持つ（系の値には持たない）
-    let solve = fs.solve.clone();
-    c.sys.fields = FieldsSpec { solve: None, ..fs };
-    c.field_solve = match solve {
+    c.field_solve = match &fs.solve {
         Some(FieldSolveSpec::Position { surface }) => FieldSolve {
             cond: SolveCond::Position,
             s1: surface.text(),
@@ -504,20 +483,11 @@ fn settings(c: &mut Combo, v: &Value) -> R<()> {
         },
         None => FieldSolve::default(),
     };
-    c.set_afocal(crate::sysset::afocal_of(v)?);
-    Ok(())
-}
-
-/// 空気のブロック 1 つ（型で読む。媒質もプロジェクトと同じ型のまま）
-fn air_of(b: &Value) -> R<Air> {
-    let block: lensbench_project::Block =
-        serde_json::from_value(b.clone()).map_err(|e| format!("air: {e}"))?;
-    Air::of_block(&block).ok_or_else(|| "air: not an air block".to_string())
 }
 
 /// ブロックの並びを要素の並びにする（群は群のノード、分岐のある BS は口の先）。branch は BS の口の先の並び。
 /// names は読んだ群の名前（同じ名前の群・id の無い群の仮の名前を避ける）
-fn list(bs: &[Value], branch: bool, names: &mut Vec<String>) -> R<Elems> {
+fn list(bs: &[Block], branch: bool, names: &mut Vec<String>) -> R<Elems> {
     let e = Elems(items(bs, names)?);
     let n = e.len();
     for (k, p) in e.iter().enumerate() {
@@ -540,11 +510,11 @@ fn list(bs: &[Value], branch: bool, names: &mut Vec<String>) -> R<Elems> {
     Ok(e)
 }
 
-/// ブロックをそのまま持つ要素
-fn held_raw(b: &Value) -> R<Pick> {
-    let mut p = Pick::raw(b)?;
-    *p.id_mut() = s(&b["id"]);
-    Ok(p)
+/// 種類 kind の要素で、ブロック b（id も）を持つもの
+fn held(kind: ElemKind, b: &Block) -> Pick {
+    let mut p = Pick::new(kind);
+    p.block = b.clone();
+    p
 }
 
 /// ノードの並びの最後の要素（群の中も）
@@ -562,75 +532,64 @@ fn elem_node(mut p: Pick) -> Node {
 }
 
 /// ブロックの並びをノードの並びに（空気は前の要素の後の空気、群は群のノード）
-fn items(bs: &[Value], names: &mut Vec<String>) -> R<Vec<Node>> {
+fn items(bs: &[Block], names: &mut Vec<String>) -> R<Vec<Node>> {
     let mut out: Vec<Node> = Vec::new();
     for b in bs {
-        match b["type"].as_str() {
-            Some("air") => {
+        match b {
+            Block::Air { .. } => {
                 let last = last_pick(&mut out).ok_or("air before the first element")?;
-                last.after.push(air_of(b)?);
+                last.after.extend(Air::of_block(b));
             }
-            Some("group") => {
+            Block::Group {
+                id,
+                role,
+                shift,
+                blocks,
+                place,
+                faces,
+                ..
+            } => {
                 // id の無い群は仮の名前（書き出しで id を書かない）
-                let anon = s(&b["id"]).is_empty();
-                let id = if anon {
+                let anon = id.is_empty();
+                let name = if anon {
                     (1..)
                         .map(|k| format!("(group{k})"))
                         .find(|n| !names.contains(n))
                         .expect("名前")
                 } else {
-                    s(&b["id"])
+                    id.clone()
                 };
                 // 群の欄で書けない群（同じ名前、群自身の面の上書き・操作・絞り）は、群のブロックをそのまま持つ要素
-                let faces = ["surface_edits", "surface_ops", "stop"]
-                    .iter()
-                    .any(|k| b.get(*k).is_some_and(|x| !x.is_null()));
-                let place: Option<lensbench_project::Place> = {
-                    let mut m = serde_json::Map::new();
-                    for k in ["on", "off", "decenter", "tilt"] {
-                        if let Some(x) = b.get(k).filter(|x| !x.is_null()) {
-                            m.insert(k.into(), x.clone());
-                        }
-                    }
-                    serde_json::from_value(Value::Object(m)).ok()
-                };
                 let mut inner_names = names.clone();
-                inner_names.push(id.clone());
-                let inner = (!(faces || names.contains(&id)))
-                    .then_some(place.clone())
+                inner_names.push(name.clone());
+                let inner = (*faces == Default::default() && !names.contains(&name))
+                    .then(|| items(blocks, &mut inner_names).ok())
                     .flatten()
-                    .and_then(|_| {
-                        items(
-                            b["blocks"].as_array().map_or(&[][..], |a| &a[..]),
-                            &mut inner_names,
-                        )
-                        .ok()
-                    })
                     .filter(|inner| !Elems(inner.clone()).is_empty());
-                let (Some(inner), Some(place)) = (inner, place) else {
-                    out.push(elem_node(held_raw(b)?));
+                let Some(inner) = inner else {
+                    out.push(elem_node(held(ElemKind::Raw, b)));
                     continue;
                 };
                 *names = inner_names;
                 out.push(Node::Group(GroupNode {
-                    name: id,
-                    role: s(&b["role"]),
-                    shift: f(&b["shift"], 0.0),
-                    place,
+                    name,
+                    role: serde_json::to_value(role)
+                        .ok()
+                        .and_then(|r| r.as_str().map(str::to_string))
+                        .unwrap_or_default(),
+                    shift: *shift,
+                    place: place.clone(),
                     // この群のブロックの並びの終わりの空気（内の群の中の空気は内の群が数える）
-                    tail_air: b["blocks"].as_array().map_or(0, |a| {
-                        a.iter().rev().take_while(|x| x["type"] == "air").count()
-                    }),
+                    tail_air: blocks
+                        .iter()
+                        .rev()
+                        .take_while(|x| matches!(x, Block::Air { .. }))
+                        .count(),
                     anon,
                     items: Elems(inner),
                 }));
             }
-            Some(t) if !lensbench_project::BUILTIN_BLOCKS.contains(&t) => {
-                return Err(format!("block {t:?}"));
-            }
-            _ => {
-                out.push(elem_node(elem_or_raw(b, names)?));
-            }
+            _ => out.push(elem_node(elem_or_raw(b, names)?)),
         }
     }
     Ok(out)
@@ -644,149 +603,150 @@ pub fn is_branched_bs(b: &Value) -> bool {
 impl Pick {
     /// 要素のブロック 1 つ（[`Pick::out_block`] の JSON）の要素。欄で書けなければブロックをそのまま持つ要素
     pub fn of_block(b: &Value) -> R<Pick> {
-        elem_or_raw(b, &mut Vec::new())
+        let b: Block = serde_json::from_value(b.clone()).map_err(|e| e.to_string())?;
+        elem_or_raw(&b, &mut Vec::new())
     }
 }
 
 /// 要素のブロック 1 つ。組合せの欄で同じブロックを書けなければ、ブロックをそのまま持つ要素に
-fn elem_or_raw(b: &Value, names: &mut Vec<String>) -> R<Pick> {
+fn elem_or_raw(b: &Block, names: &mut Vec<String>) -> R<Pick> {
     // 面の上書きはブロックの中身と比べずに、要素のブロックへ戻す
     let mut b = b.clone();
-    let es = b.as_object_mut().and_then(|o| o.remove("surface_edits"));
+    let es = b
+        .faces_mut()
+        .map(|f| std::mem::take(&mut f.surface_edits))
+        .unwrap_or_default();
+    // 欄の名前に開けるか（開けない上書きは組合せで書けない）
+    for e in &es {
+        let v = serde_json::to_value(e).map_err(|e| e.to_string())?;
+        crate::combo_tree::edit_items(&v)?;
+    }
     let mut p = elem_or_raw_inner(&b, names)?;
-    if let Some(es) = es {
-        // 欄の名前に開けるか（開けない上書きは組合せで書けない）
-        for e in es.as_array().into_iter().flatten() {
-            crate::combo_tree::edit_items(e)?;
-        }
-        let list = serde_json::from_value(es).map_err(|e| format!("surface_edits: {e}"))?;
+    if !es.is_empty() {
         match p.block.faces_mut() {
-            Some(f) => f.surface_edits = list,
+            Some(f) => f.surface_edits = es,
             None => return Err("surface_edits on a block without faces".into()),
         }
     }
     Ok(p)
 }
 
-fn elem_or_raw_inner(b: &Value, names: &mut Vec<String>) -> R<Pick> {
+fn elem_or_raw_inner(b: &Block, names: &mut Vec<String>) -> R<Pick> {
+    // 欄の値を書き戻したブロックが元と同じか（id は比べない）
     let same = |p: &Pick| -> bool {
         let one = |v: Value| -> Option<Value> {
             let mut v = v;
             v.as_object_mut()?.remove("id");
-            let x: lensbench_project::Block = serde_json::from_value(v).ok()?;
+            let x: Block = serde_json::from_value(v).ok()?;
             let mut x = serde_json::to_value(x).ok()?;
             norm(&mut x);
             Some(x)
         };
-        let a = one(b.clone());
+        let a = one(serde_json::to_value(b).unwrap_or_default());
         a.is_some() && a == one(p.block(""))
     };
+    let branched = matches!(b, Block::Splitter { spec, .. } if !spec.ports.is_empty());
     match elem(b, names) {
         // 分岐した BS は口の先を並びで持つので、ブロック 1 つでは比べない（全体で比べる）
         Ok(p) if p.kind == ElemKind::Splitter || same(&p) => Ok(p),
         // 分岐のある BS はそのまま持てない（後に要素を置けない。口の先は並びで持つ）
-        r if is_branched_bs(b) => r,
-        _ => {
-            let mut p = Pick::raw(b)?;
-            *p.id_mut() = s(&b["id"]);
-            Ok(p)
-        }
+        r if branched => r,
+        _ => Ok(held(ElemKind::Raw, b)),
     }
 }
 
 /// 要素のブロック 1 つ
-fn elem(b: &Value, names: &mut Vec<String>) -> R<Pick> {
-    let src = &b["source"];
-    let mut p = match b["type"].as_str() {
-        Some("lens") if src.get("catalog").is_some() => Pick::held(ElemKind::Catalog, b)?,
-        Some("lens") if src.get("file").is_some() => Pick::held(ElemKind::Zmx, b)?,
-        Some("lens") => {
-            let ss = src["surfaces"].as_array().map_or(&[][..], |a| &a[..]);
-            if ss.len() < 2 {
-                return Err("lens with less than 2 surfaces".into());
+fn elem(b: &Block, names: &mut Vec<String>) -> R<Pick> {
+    use lensbench_project::{ImportSource, LensSource};
+    Ok(match b {
+        Block::Lens { source, .. } => match source {
+            LensSource::Catalog { .. } => held(ElemKind::Catalog, b),
+            LensSource::Zmx { .. } => held(ElemKind::Zmx, b),
+            LensSource::Surfaces { surfaces } => {
+                if surfaces.len() < 2 {
+                    return Err("lens with less than 2 surfaces".into());
+                }
+                let ss: Vec<Value> = surfaces
+                    .iter()
+                    .map(|s| serde_json::to_value(s).unwrap_or_default())
+                    .collect();
+                // 玉の中の面は欄の面か座標ブレーク（Jones などの面は面の表に書き戻せないので、ブロックのまま）
+                if ss.iter().map(row).any(|r| {
+                    !matches!(
+                        r.kind,
+                        crate::combo::SurfKind::Standard | crate::combo::SurfKind::Coordbrk
+                    )
+                }) {
+                    return Ok(held(ElemKind::Raw, b));
+                }
+                let kind = if crate::combo::custom_lens::is_plate(&ss) {
+                    ElemKind::Plate
+                } else {
+                    ElemKind::Lens
+                };
+                held(kind, b)
             }
-            // 玉の中の面は欄の面か座標ブレーク（Jones などの面は面の表に書き戻せないので、ブロックのまま）
-            if ss.iter().map(row).any(|r| {
-                !matches!(
-                    r.kind,
-                    crate::combo::SurfKind::Standard | crate::combo::SurfKind::Coordbrk
-                )
-            }) {
-                let mut p = Pick::raw(b)?;
-                *p.id_mut() = s(&b["id"]);
-                return Ok(p);
+        },
+        Block::Import { source, .. } => match source {
+            ImportSource::User(u) => {
+                // 社名はカタログのファイルから（ファイルに書かない）
+                let mut p = held(ElemKind::Catalog, b);
+                p.vendor = crate::combo::catalog_vendor(&u.path);
+                p
             }
-            let kind = if crate::combo::custom_lens::is_plate(ss) {
-                ElemKind::Plate
-            } else {
-                ElemKind::Lens
-            };
-            Pick::held(kind, b)?
+            ImportSource::Catalog(_) => held(ElemKind::Catalog, b),
+            ImportSource::File(_) => {
+                let mut p = held(ElemKind::ZmxRange, b);
+                // 名前と同じ id は持たない（書き出すときに名前を id にする）
+                p.with_zgroups(|gs| {
+                    for g in gs.iter_mut().filter(|g| g.id == g.name.trim()) {
+                        g.id.clear();
+                    }
+                });
+                p
+            }
+        },
+        Block::Mirror { .. } => held(ElemKind::Mirror, b),
+        Block::Stop { .. } => held(ElemKind::Stop, b),
+        Block::Surfaces { .. }
+            if crate::combo::aperture::is_aperture_block(
+                &serde_json::to_value(b).unwrap_or_default(),
+            ) =>
+        {
+            held(ElemKind::Aperture, b)
         }
-        Some("import") if b["source"].get("user").is_some() => {
-            // 社名はカタログのファイルから（ファイルに書かない）
-            let mut p = Pick::held(ElemKind::Catalog, b)?;
-            p.vendor =
-                crate::combo::catalog_vendor(b["source"]["user"]["path"].as_str().unwrap_or(""));
-            p
-        }
-        Some("import") if b["source"].get("catalog").is_some() => Pick::held(ElemKind::Catalog, b)?,
-        Some("mirror") => {
-            let mut p = Pick::held(ElemKind::Mirror, b)?;
-            *p.id_mut() = s(&b["id"]);
-            return Ok(p);
-        }
-        Some("stop") => {
-            let mut p = Pick::held(ElemKind::Stop, b)?;
-            *p.id_mut() = s(&b["id"]);
-            return Ok(p);
-        }
-        Some("surfaces") if crate::combo::aperture::is_aperture_block(b) => {
-            Pick::held(ElemKind::Aperture, b)?
-        }
-        Some("surfaces") => {
+        Block::Surfaces { .. } => {
             // 面は既定の値を書かない形に（型で読み直したプロジェクトは既定の値も書く）
-            let mut p = Pick::held(ElemKind::Surfaces, b)?;
+            let mut p = held(ElemKind::Surfaces, b);
             let rows = p.surf_rows();
             p.set_surf_rows(&rows);
             p
         }
-        Some("import") => {
-            let mut p = Pick::held(ElemKind::ZmxRange, b)?;
-            // 名前と同じ id は持たない（書き出すときに名前を id にする）
-            p.with_zgroups(|gs| {
-                for g in gs.iter_mut().filter(|g| g.id == g.name.trim()) {
-                    g.id.clear();
-                }
-            });
-            p
-        }
-        Some("splitter") => {
-            // 口の先は並びで持つ（ON/OFF・置き方は held が要素の値へ）
-            let mut p = Pick::held(ElemKind::Splitter, b)?;
-            if let lensbench_project::Block::Splitter { spec, .. } = &mut p.block {
-                spec.ports.b.clear();
-                spec.ports.c.clear();
-                spec.ports.d.clear();
+        Block::Splitter { spec, .. } => {
+            // 口の先は並びで持つ（ON/OFF・置き方は要素の値へ）
+            let mut p = held(ElemKind::Splitter, b);
+            if let Block::Splitter { spec: s, .. } = &mut p.block {
+                s.ports = Default::default();
             }
-            for (k, key) in ["b", "c", "d"].into_iter().enumerate() {
-                let Some(a) = b["ports"][key].as_array() else {
-                    continue;
-                };
-                if p.ports.is_empty() {
-                    p.ports = vec![Default::default(); 3];
+            if !spec.ports.is_empty() {
+                let ports = &spec.ports;
+                p.ports = vec![Default::default(); 3];
+                for (k, a) in [&ports.b, &ports.c, &ports.d].into_iter().enumerate() {
+                    // 口の先の頭の空気（無い・続く形もそのまま）
+                    let n = a
+                        .iter()
+                        .take_while(|x| matches!(x, Block::Air { .. }))
+                        .count();
+                    p.ports[k].lead = a[..n].iter().filter_map(Air::of_block).collect();
+                    p.ports[k].picks = list(&a[n..], true, names)?;
                 }
-                // 口の先の頭の空気（無い・続く形もそのまま）
-                let n = a.iter().take_while(|x| x["type"] == "air").count();
-                p.ports[k].lead = a[..n].iter().map(air_of).collect::<R<_>>()?;
-                p.ports[k].picks = list(&a[n..], true, names)?;
             }
             p
         }
-        t => return Err(format!("block {t:?}")),
-    };
-    *p.id_mut() = s(&b["id"]);
-    Ok(p)
+        Block::Group { .. } | Block::Join { .. } | Block::Air { .. } | Block::Detector(_) => {
+            held(ElemKind::Raw, b)
+        }
+    })
 }
 
 /// 面 1 つ（欄の無い SurfSpec の値は more に持つ。書き戻すと同じ面になる）
