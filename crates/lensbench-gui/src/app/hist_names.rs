@@ -3,9 +3,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::super::edit::{Edit, Seg};
 use super::*;
 use crate::state_table::{field_label, SysQ, PLACE};
+use lensbench_combo::edit::{Edit, Seg};
 
 /// 中身の行の数の上限（多いときは「ほか N か所」）
 const MAX_DETAILS: usize = 12;

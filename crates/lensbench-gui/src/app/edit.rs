@@ -1,8 +1,94 @@
 //! 欄の値の書き換え: 文書（組合せ）を書き換えるウィジェットは組合せの下書きを変え、描いた後に変わった所だけを
-//! 書き換え（lensbench-combo の [`Edit`]）として [`Msg::Edit`] に出す（[`stage`]）。当てるのは [`App::update`]
+//! 書き換え（[`Edit`]: 文書の操作と見え方）として [`Msg::Edit`] に出す（[`stage`]）。当てるのは [`App::update`]
 
 use super::*;
-pub(crate) use lensbench_combo::edit::*;
+use lensbench_project::doc_ops::DocOp;
+
+/// 組合せの書き換え: 文書の操作（serve の `doc_edit` と同じ）と、変わった見え方（`gui.view`）。同じ窓の欄が出した
+/// 書き換えは、前後の組合せ（`local`）だけを持ち、当てるときに前が今の組合せと同じなら後をそのまま使う（組合せを
+/// 作り直さない）。別の窓へ送るときに操作にする（[`Edit::resolve`]）
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Edit {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ops: Vec<DocOp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<Map<String, Value>>,
+    /// 自分の系の値を使うと決めて、まだ値を持たない状態（[`Combo::sys_own`]。文書にも見え方にも出ない）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sys_own: Option<std::collections::BTreeSet<String>>,
+    #[serde(skip)]
+    pub local: Option<Box<(Combo, Combo)>>,
+}
+
+impl Edit {
+    /// a から b への書き換え。同じか、文書にも見え方にも出ない違いだけなら None
+    pub(crate) fn between(a: &Combo, b: &Combo) -> Option<Edit> {
+        if a == b {
+            return None;
+        }
+        let ops = match (doc_file::doc_of(a), doc_file::doc_of(b)) {
+            (Ok(p), Ok(q)) => lensbench_project::doc_ops::diff(&p, &q).ok()?,
+            _ => return None,
+        };
+        let view = doc_file::view_of(b);
+        let view = (view != doc_file::view_of(a)).then_some(view);
+        let sys_own = (a.sys_own() != b.sys_own()).then(|| b.sys_own().clone());
+        (!ops.is_empty() || view.is_some() || sys_own.is_some()).then_some(Edit {
+            ops,
+            view,
+            sys_own,
+            local: None,
+        })
+    }
+
+    /// 同じ窓の欄の書き換え: 前 a と後 b（同じなら None）
+    pub(crate) fn local(a: Combo, b: Combo) -> Option<Edit> {
+        (a != b).then(|| Edit {
+            ops: Vec::new(),
+            view: None,
+            sys_own: None,
+            local: Some(Box::new((a, b))),
+        })
+    }
+
+    /// 操作と見え方の形（同じ窓の書き換えは前後の差から。文書にも見え方にも出ない違いだけなら None）
+    pub(crate) fn resolve(&self) -> Option<Edit> {
+        match &self.local {
+            Some(l) => Edit::between(&l.0, &l.1),
+            None => Some(self.clone()),
+        }
+    }
+
+    /// 組合せに当てる（文書の操作を当てて組合せを作り直し、見え方を戻す）。base は相対パスの基点。
+    /// 当てられなければ何も変えずに誤りを返す
+    pub(crate) fn apply(&self, c: &mut Combo, base: &Path) -> Result<(), String> {
+        if let Some(l) = &self.local {
+            if l.0 == *c {
+                *c = l.1.clone();
+                return Ok(());
+            }
+            return match self.resolve() {
+                Some(e) => e.apply(c, base),
+                None => Ok(()),
+            };
+        }
+        let mut next = if self.ops.is_empty() {
+            c.clone()
+        } else {
+            let p = lensbench_project::doc_ops::apply(&doc_file::doc_of(c)?, &self.ops)?;
+            let v = serde_json::to_value(&p).map_err(|e| e.to_string())?;
+            let mut n = Combo::from_project(&v, base)?;
+            doc_file::apply_view(&mut n, Some(&json!({ "view": doc_file::view_of(c) })));
+            n
+        };
+        if let Some(v) = &self.view {
+            doc_file::apply_view(&mut next, Some(&json!({ "view": v })));
+        }
+        next.set_sys_own(self.sys_own.clone().unwrap_or_else(|| c.sys_own().clone()));
+        *c = next;
+        Ok(())
+    }
+}
 
 /// 組合せを書き換えるウィジェット f を描く: f が組合せを変えたら、変えた所を [`Msg::Edit`] として msgs に足し、
 /// 組合せは描く前に戻す（当てるのは [`App::update`]）
@@ -20,9 +106,9 @@ pub(super) fn stage<R>(
 /// [`stage`] の後半: before から変わっていれば、変えた所を [`Msg::Edit`] として msgs に足し、組合せを before に戻す
 /// （組合せの外の状態も一緒に渡すウィジェットのため）
 pub(super) fn unstage(before: Combo, combo: &mut Combo, msgs: &mut Vec<Msg>) {
-    if let Some(e) = Edit::between(&before, combo) {
-        msgs.push(Msg::Edit(e));
-        *combo = before;
+    if before != *combo {
+        let after = std::mem::replace(combo, before.clone());
+        msgs.extend(Edit::local(before, after).map(Msg::Edit));
     }
 }
 
@@ -37,61 +123,78 @@ mod tests {
         c
     }
 
-    /// 書き換えは変わった所だけで、当てると同じ組合せになる
+    /// 書き換えは文書の操作で、当てると同じ文書になる。JSON を通しても同じ
     #[test]
-    fn edit_carries_only_the_change_and_reapplies() {
+    fn edit_is_doc_ops_and_reapplies() {
         let a = sample();
         let mut b = a.clone();
         b.set_lead_dia(7.5);
         b.sys.fields.points[1][1] = 3.0;
+        b.remove_elem(0);
+        b.sys.wavelengths.push(crate::sysset::Wave::um(0.7));
         let e = Edit::between(&a, &b).expect("changed");
-        assert_eq!(e.ops.len(), 2, "{e:?}");
-        assert!(e
-            .ops
-            .iter()
-            .all(|o| o.value.as_ref().is_some_and(Value::is_number)));
+        assert!(!e.ops.is_empty() && e.view.is_none(), "{e:?}");
+        let e: Edit = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
         let mut c = a.clone();
-        e.apply(&mut c).unwrap();
-        assert_eq!(c, b);
+        e.apply(&mut c, Path::new("")).unwrap();
+        assert_eq!(c.project(), b.project());
         assert!(Edit::between(&a, &a).is_none());
     }
 
-    /// 並びの長さ・鍵の有無が変わる書き換え（要素を足す・消す、書かない鍵）も当てられ、JSON を通しても同じ
+    /// 見え方だけの書き換え（ロック）は文書の操作を持たず、当てると見え方が変わる
     #[test]
-    fn edit_resizes_lists_and_round_trips_through_json() {
+    fn a_view_only_edit_carries_the_view() {
         let a = sample();
         let mut b = a.clone();
-        b.remove_elem(0);
-        b.sys.wavelengths.push(crate::sysset::Wave::um(0.7));
-        b.set_front_air(Some(1.25));
-        b.sys.floating_clip = false;
+        b.elem_mut(0).set_locked(true);
+        let e = Edit::between(&a, &b).expect("changed");
+        assert!(e.ops.is_empty(), "{e:?}");
+        let mut c = a.clone();
+        e.apply(&mut c, Path::new("")).unwrap();
+        assert!(c.elems()[0].locked());
+    }
+
+    /// 文書にも見え方にも出ない「状態だけの値を使う」の印も運び、同じ画面で重なった書き換えでも落ちない
+    #[test]
+    fn the_own_values_mark_travels_with_the_edit() {
+        let mut a = sample();
+        a.set_state_names(&["S"]);
+        a.freeze_ids();
+        let mut b = a.clone();
+        b.set_state_has_sys("S", true);
         let e = Edit::between(&a, &b).expect("changed");
         let e: Edit = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
         let mut c = a.clone();
-        e.apply(&mut c).unwrap();
-        assert_eq!(c, b);
-        // 戻す向きも
-        let back = Edit::between(&b, &a).unwrap();
-        back.apply(&mut c).unwrap();
-        assert_eq!(c, a);
+        e.apply(&mut c, Path::new("")).unwrap();
+        assert!(c.state_has_sys("S"));
+        // 同じ前から 2 つの欄が書き換えた（1 つ目が空気、2 つ目が印）
+        let mut gap = a.clone();
+        *gap.stop_gap_mut() = 4.0;
+        let (e1, e2) = (
+            Edit::local(a.clone(), gap).unwrap(),
+            Edit::local(a.clone(), b).unwrap(),
+        );
+        let mut c = a.clone();
+        e1.apply(&mut c, Path::new("")).unwrap();
+        e2.apply(&mut c, Path::new("")).unwrap();
+        assert_eq!(c.stop_gap(), 4.0);
+        assert!(c.state_has_sys("S"));
     }
 
-    /// 場所の無い書き換えは誤りで、組合せは変えない
+    /// 当てられない操作は誤りで、組合せは変えない
     #[test]
-    fn edit_to_a_missing_place_is_refused() {
+    fn an_edit_to_a_missing_block_is_refused() {
         let a = sample();
         let e = Edit {
-            ops: vec![Op {
-                path: vec![
-                    Seg::Key("picks".into()),
-                    Seg::Index(9),
-                    Seg::Key("t".into()),
-                ],
-                value: Some(json!(1.0)),
+            ops: vec![DocOp::RemoveBlock {
+                block: "nothing".into(),
             }],
+            view: None,
+            sys_own: None,
+            local: None,
         };
         let mut c = a.clone();
-        assert!(e.apply(&mut c).is_err());
+        assert!(e.apply(&mut c, Path::new("")).is_err());
         assert_eq!(c, a);
     }
 
@@ -110,11 +213,55 @@ mod tests {
         let [Msg::Edit(e)] = msgs.as_slice() else {
             panic!("{msgs:?}");
         };
-        e.apply(&mut c).unwrap();
+        e.apply(&mut c, Path::new("")).unwrap();
         assert_eq!(c.stop_gap(), 4.0);
         // 変えなければ何も出さない
         let mut msgs = Vec::new();
         stage(&mut c, &mut msgs, |_| ());
         assert!(msgs.is_empty());
+    }
+
+    /// 欄の書き換え 1 回（下書きと比べる → 当てる → 正に当てる）の時間。249 面・16 構成。
+    /// 時間は環境で変わるので普段は回さない:
+    /// `cargo test --release -p lensbench-gui --lib -- --ignored edit_speed --nocapture`
+    #[test]
+    #[ignore]
+    fn edit_speed() {
+        use crate::combo::{ElemKind, Pick};
+        let mut c = Combo::default();
+        for _ in 0..124 {
+            c.push_elem(Pick::new(ElemKind::Plate));
+        }
+        let names: Vec<String> = (1..=16).map(|i| format!("C{i}")).collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        c.set_state_names(&refs);
+        for (i, n) in names.iter().enumerate() {
+            c.set_state_air(&[i * 7], n, Some(3.0 + i as f64));
+        }
+        let mut doc = crate::combo_doc::ComboDoc::new(c);
+        doc.sync();
+        let n = 20;
+        let (mut tb, mut ta, mut ts) = (0.0, 0.0, 0.0);
+        for k in 0..n {
+            let mut d = doc.combo.clone();
+            d.set_state_air(&[3], "C2", Some(10.0 + k as f64));
+            let t = web_time::Instant::now();
+            let e = Edit::local(doc.combo.clone(), d).unwrap();
+            tb += t.elapsed().as_secs_f64();
+            let t = web_time::Instant::now();
+            e.apply(&mut doc.combo, Path::new("")).unwrap();
+            ta += t.elapsed().as_secs_f64();
+            let t = web_time::Instant::now();
+            doc.sync();
+            ts += t.elapsed().as_secs_f64();
+        }
+        let ms = |x: f64| x * 1e3 / n as f64;
+        println!(
+            "between {:.2} ms, apply {:.2} ms, sync {:.2} ms, total {:.2} ms",
+            ms(tb),
+            ms(ta),
+            ms(ts),
+            ms(tb + ta + ts)
+        );
     }
 }

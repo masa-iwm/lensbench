@@ -105,7 +105,7 @@ impl ComboDoc {
 
     /// 組合せの変更を正に当てる（組合せのプロジェクトとの差を操作にして）
     fn absorb(&mut self) {
-        let p = match self.combo.to_project() {
+        let p = match crate::app::doc_file::doc_of(&self.combo) {
             Ok(p) => p,
             Err(e) => {
                 self.truth_err = Some(e);

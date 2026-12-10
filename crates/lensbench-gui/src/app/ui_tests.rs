@@ -893,15 +893,66 @@ fn field_edits_are_messages() {
     let app = h.state_mut();
     let before = app.c.d.doc.combo.clone();
     let bad = edit::Edit {
-        ops: vec![edit::Op {
-            path: vec![edit::Seg::Key("picks".into()), edit::Seg::Index(999)],
-            value: Some(json!({})),
+        ops: vec![lensbench_project::doc_ops::DocOp::RemoveBlock {
+            block: "nothing".into(),
         }],
+        view: None,
+        sys_own: None,
+        local: None,
     };
     let fx = app.update(Msg::Edit(bad));
     assert!(fx.is_empty(), "{fx:?}");
     assert_eq!(app.c.d.doc.combo, before);
     assert!(app.c.d.status.error, "{}", app.test_state());
+}
+
+/// 「状態だけの値を使う」の印（文書に出ない）も、画面で当てる書き換えで落ちない: 別の窓から送った形と、同じ画面で
+/// 重なった 2 つの書き換え
+#[test]
+fn the_own_values_mark_survives_app_edits() {
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P6_states_focus_group.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    h.run_steps(2);
+    let app = h.state_mut();
+    let c = &app.c.d.doc.combo;
+    let st = c
+        .state_list()
+        .into_iter()
+        .find(|n| !c.state_has_sys(n))
+        .expect("a state without its own values");
+    let before = app.c.d.doc.combo.clone();
+    let mut ticked = before.clone();
+    ticked.set_state_has_sys(&st, true);
+    // 別の窓から送った形（操作と印）
+    let e = edit::Edit::local(before.clone(), ticked.clone())
+        .unwrap()
+        .resolve()
+        .unwrap();
+    let e: edit::Edit = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
+    app.update(Msg::Edit(e));
+    assert!(app.c.d.doc.combo.state_has_sys(&st));
+    // 同じ前から 2 つ（開口を変える、印を付ける）。2 つ目は文書の操作で作り直す道
+    app.c.d.doc.combo = before.clone();
+    let mut epd = before.clone();
+    epd.set_lead_dia(before.lead_dia() + 1.0);
+    app.update(Msg::Edit(edit::Edit::local(before.clone(), epd).unwrap()));
+    app.update(Msg::Edit(
+        edit::Edit::local(before.clone(), ticked).unwrap(),
+    ));
+    assert_eq!(app.c.d.doc.combo.lead_dia(), before.lead_dia() + 1.0);
+    assert!(app.c.d.doc.combo.state_has_sys(&st));
+    // 印を付けた後に文書の操作で作り直しても残る
+    let mut epd2 = app.c.d.doc.combo.clone();
+    epd2.set_lead_dia(before.lead_dia() + 2.0);
+    let e = edit::Edit::between(&app.c.d.doc.combo, &epd2).unwrap();
+    app.update(Msg::Edit(e));
+    assert_eq!(app.c.d.doc.combo.lead_dia(), before.lead_dia() + 2.0);
+    assert!(app.c.d.doc.combo.state_has_sys(&st));
 }
 
 /// 面のタイプを変える操作は元に戻す段を 1 つだけ積み、1 回で戻り、やり直せる（11/20 masa の報告: 面の上書きの印を

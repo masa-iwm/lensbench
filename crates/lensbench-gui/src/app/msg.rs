@@ -486,18 +486,42 @@ impl App {
                 self.c.d.sys.param_vals.insert(p.clone(), x);
                 self.c.d.pending_set.insert(p, x);
             }
-            Msg::Edit(e) => match e.apply(&mut self.c.d.doc.combo) {
-                Ok(()) => {
-                    // 変えた値を多重構成のピックアップの先にも
-                    // 組合せを変えたので、面の表からの当て直しもまたできる（組み直しが失敗したままにしない）
-                    self.c.d.p.states.picks_rebuilt = false;
-                    self.c.apply_mc_picks();
-                    self.c.fx.push(Effect::Repaint)
+            Msg::Edit(e) => {
+                // 同じ窓の欄の書き換えで、前が今の組合せのままなら後をそのまま使う（作り直さない）
+                let e = match &e.local {
+                    Some(l) if l.0 == self.c.d.doc.combo => {
+                        self.c.d.doc.combo = l.1.clone();
+                        None
+                    }
+                    Some(_) => e.resolve(),
+                    None => Some(e),
+                };
+                let r = match &e {
+                    Some(e) if !e.ops.is_empty() => self.c.apply_doc_ops(&e.ops),
+                    _ => Ok(()),
+                };
+                match r {
+                    Ok(()) => {
+                        if let Some(v) = e.as_ref().and_then(|e| e.view.as_ref()) {
+                            super::doc_file::apply_view(
+                                &mut self.c.d.doc.combo,
+                                Some(&json!({ "view": v })),
+                            );
+                        }
+                        if let Some(s) = e.as_ref().and_then(|e| e.sys_own.clone()) {
+                            self.c.d.doc.combo.set_sys_own(s);
+                        }
+                        // 変えた値を多重構成のピックアップの先にも
+                        // 組合せを変えたので、面の表からの当て直しもまたできる（組み直しが失敗したままにしない）
+                        self.c.d.p.states.picks_rebuilt = false;
+                        self.c.apply_mc_picks();
+                        self.c.fx.push(Effect::Repaint)
+                    }
+                    Err(why) => self
+                        .c
+                        .fail(format!("{}: {why}", tr("The change could not be applied"))),
                 }
-                Err(why) => self
-                    .c
-                    .fail(format!("{}: {why}", tr("The change could not be applied"))),
-            },
+            }
             Msg::DocOps(ops) => {
                 if let Err(why) = self.c.apply_doc_ops(&ops) {
                     self.c

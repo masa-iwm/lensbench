@@ -134,6 +134,16 @@ impl Combo {
                 .is_some_and(|s| SNAP_KEYS.iter().any(|k| s.system.contains_key(*k)))
     }
 
+    /// 自分の系の値を使うと決めて、まだ値を持たない状態（文書には出ない印。GUI の書き換えが運ぶ）
+    pub fn sys_own(&self) -> &std::collections::BTreeSet<String> {
+        &self.sys_own
+    }
+
+    /// [`Combo::sys_own`] を替える
+    pub fn set_sys_own(&mut self, v: std::collections::BTreeSet<String>) {
+        self.sys_own = v;
+    }
+
     /// 状態 n が自分の系の値を使うか決める（やめると状態の系の値を消す）
     pub fn set_state_has_sys(&mut self, n: &str, on: bool) {
         if on {

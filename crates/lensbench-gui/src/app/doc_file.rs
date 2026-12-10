@@ -7,6 +7,30 @@ use super::*;
 /// 組合せを書くプロジェクト（ブロックと `gui.view`）
 pub(crate) fn project_file(c: &Combo) -> Value {
     let mut v = c.project();
+    crate::state_table::picks_to_states(c, &mut v);
+    let view = view_of(c);
+    if !view.is_empty() {
+        v["gui"] = json!({ "view": view });
+    }
+    v
+}
+
+/// 組合せの文書（型つきのプロジェクト。多重構成の表の行は状態のピックアップに戻す）
+pub(crate) fn doc_of(c: &Combo) -> Result<lensbench_project::Project, String> {
+    let rows = !c.mc_picks.is_empty()
+        || c.all()
+            .iter()
+            .any(|l| c.get(l).is_some_and(|p| !p.mc_picks().is_empty()));
+    if !rows {
+        return c.to_project();
+    }
+    let mut v = c.project();
+    crate::state_table::picks_to_states(c, &mut v);
+    serde_json::from_value(v).map_err(|e| e.to_string())
+}
+
+/// 組合せの見え方（`gui.view`。ロック・今の状態・多重構成の表の注記と並び）
+pub(crate) fn view_of(c: &Combo) -> Map<String, Value> {
     let mut view = Map::new();
     let (mut locked, mut place) = (Vec::new(), Vec::new());
     for (loc, id) in c.ids_all() {
@@ -27,7 +51,6 @@ pub(crate) fn project_file(c: &Combo) -> Value {
     if let Some(s) = &c.state {
         view.insert("state".into(), s.clone().into());
     }
-    crate::state_table::picks_to_states(c, &mut v);
     if !c.mc_comments.is_empty() {
         view.insert("mc_comments".into(), json!(c.mc_comments));
     }
@@ -35,14 +58,11 @@ pub(crate) fn project_file(c: &Combo) -> Value {
     if !order.is_empty() {
         view.insert("mc_order".into(), json!(order));
     }
-    if !view.is_empty() {
-        v["gui"] = json!({ "view": view });
-    }
-    v
+    view
 }
 
 /// 開いたプロジェクトの `gui.view` を、ブロックから作った組合せに戻す
-pub(super) fn apply_view(c: &mut Combo, gui: Option<&Value>) {
+pub(crate) fn apply_view(c: &mut Combo, gui: Option<&Value>) {
     // 状態のピックアップ（states[].picks）を表の行に戻す
     crate::state_table::picks_from_states(c);
     let Some(view) = gui.and_then(|g| g.get("view")) else {
@@ -189,6 +209,25 @@ mod tests {
         want.sort();
         assert_eq!(got, want);
         assert!(w.pointer("/gui/view/mc_picks").is_none(), "{w}");
+        // 文書（正）にも表の行が状態のピックアップとして入る
+        let doc = serde_json::to_value(doc_of(&d).unwrap()).unwrap();
+        let b = doc["states"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == "B")
+            .unwrap();
+        assert_eq!(b["picks"].as_array().map(Vec::len), Some(6), "{doc}");
+        // 画面の文書の正（serve・操作の記録が読む）も同じ（前は表の行を落としていた）
+        let mut cd = crate::combo_doc::ComboDoc::new(d.clone());
+        let t = serde_json::to_value(cd.truth().unwrap()).unwrap();
+        let b = t["states"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == "B")
+            .unwrap();
+        assert_eq!(b["picks"].as_array().map(Vec::len), Some(6), "{t}");
     }
 
     /// 要素の種類ごとに、保存の形に書いて開き直すと元の組合せに戻る（id は付く）

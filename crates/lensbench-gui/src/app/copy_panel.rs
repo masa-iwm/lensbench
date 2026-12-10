@@ -1,7 +1,7 @@
 //! Web 版: 解析以外のパネルも、別の窓が元のタブの写しを持って自分で描く。
 //!
-//! - 系の写しは解析の窓と同じ（[`super::calc_panel`]）。組合せを見るパネルには、組合せ（保存の形）と、その後の
-//!   組合せの書き換え（[`super::edit::Edit`]）と見え方（選んだ要素・面の表の今のセル。[`ViewCopy`]）も送る
+//! - 系の写しは解析の窓と同じ（[`super::calc_panel`]）。組合せを見るパネルには、組合せ（プロジェクトと `gui.view`）と、その後の
+//!   組合せの書き換え（[`super::edit::Edit`]: 文書の操作と見え方）と見え方（選んだ要素・面の表の今のセル。[`ViewCopy`]）も送る
 //!   （[`CopySync`]）。履歴のパネルには元に戻す段の一覧を送る（[`HistCopy`]）
 //! - 別の窓でした操作は自分では当てず、[`Fwd`] にして元のタブへ送る。文書を変えるのは元のタブだけで、当てた結果
 //!   （組合せの書き換え・系の読み込みと変更）がまた写しとして全部の別の窓に届く。元に戻す段・保存・ファイルの窓も
@@ -27,7 +27,7 @@ pub(super) fn needs_combo(kind: &Kind) -> bool {
 pub(super) enum Fwd {
     /// 組合せの欄の書き換え
     Edit {
-        ops: Vec<super::edit::Op>,
+        edit: super::edit::Edit,
     },
     /// 面の表の操作
     LensData {
@@ -144,7 +144,7 @@ impl Fwd {
     /// 元のタブへ送る操作なら、その形
     pub(super) fn from_msg(m: &Msg) -> Option<Fwd> {
         Some(match m {
-            Msg::Edit(e) => Fwd::Edit { ops: e.ops.clone() },
+            Msg::Edit(e) => Fwd::Edit { edit: e.resolve()? },
             Msg::LensData(a) if !local(m) => Fwd::LensData { act: a.clone() },
             Msg::Undo(back, steps) => Fwd::Undo {
                 back: *back,
@@ -186,7 +186,7 @@ impl Fwd {
     /// 元のタブで当てる操作（操作の列を通さずに当てるもの（[`Core::take_fwd`]）は None）
     pub(super) fn into_msg(self) -> Option<Msg> {
         Some(match self {
-            Fwd::Edit { ops } => Msg::Edit(super::edit::Edit { ops }),
+            Fwd::Edit { edit } => Msg::Edit(edit),
             Fwd::LensData { act } => Msg::LensData(act),
             Fwd::Undo { back, steps } => Msg::Undo(back, steps),
             Fwd::SetParam { param, value } => Msg::SetParam(param, value),
@@ -377,9 +377,11 @@ impl CopySync {
             Some((r, c)) => match super::edit::Edit::between(c, combo) {
                 Some(e) => json!({ "seq": rev, "from": r, "edit": e }),
                 // 版だけ進んで中身は同じ: 窓の版を進める（空の書き換え）
-                None => json!({ "seq": rev, "from": r, "edit": { "ops": [] } }),
+                None if c == combo => json!({ "seq": rev, "from": r, "edit": {} }),
+                // 違うのに書き換えにできない（文書にできない組合せ）: 全部を送り直す
+                None => full(rev, combo),
             },
-            None => json!({ "seq": rev, "full": combo }),
+            None => full(rev, combo),
         };
         self.combo.insert(id, (rev, combo.clone()));
         Some(v)
@@ -406,6 +408,11 @@ impl CopySync {
     }
 }
 
+/// 組合せの全部の写し（プロジェクトと `gui.view`、文書に出ない「状態だけの値を使う」の印）
+fn full(rev: u64, combo: &Combo) -> Value {
+    json!({ "seq": rev, "full": super::doc_file::project_file(combo), "sys_own": combo.sys_own() })
+}
+
 /// 別の窓: 受けた組合せの写し
 #[derive(Default)]
 pub(super) struct CopyRecv {
@@ -429,7 +436,12 @@ impl CopyRecv {
     pub(super) fn combo(&mut self, combo: &mut Combo, v: &Value) -> bool {
         let seq = v["seq"].as_u64();
         if !v["full"].is_null() {
-            return match serde_json::from_value::<Combo>(v["full"].clone()) {
+            let full = Combo::from_project(&v["full"], Path::new("")).map(|mut c| {
+                super::doc_file::apply_view(&mut c, v["full"].get("gui"));
+                c.set_sys_own(serde_json::from_value(v["sys_own"].clone()).unwrap_or_default());
+                c
+            });
+            return match full {
                 Ok(c) => {
                     *combo = c;
                     self.rev = seq;
@@ -443,7 +455,7 @@ impl CopyRecv {
         }
         let e = serde_json::from_value::<super::edit::Edit>(v["edit"].clone());
         match (self.rev, v["from"].as_u64(), e) {
-            (Some(r), Some(from), Ok(e)) if r == from && e.apply(combo).is_ok() => {
+            (Some(r), Some(from), Ok(e)) if r == from && e.apply(combo, Path::new("")).is_ok() => {
                 self.rev = seq;
                 true
             }
@@ -538,7 +550,11 @@ mod tests {
     fn combo_copy_sends_edits_after_the_first() {
         let mut sync = CopySync::default();
         let mut recv = CopyRecv::default();
+        // 元のタブの組合せは id を固めてある（[`crate::combo_doc::ComboDoc::sync`]）
         let mut c = sample();
+        c.set_state_names(&["S"]);
+        c.set_state_has_sys("S", true);
+        c.freeze_ids();
         let mut win = Combo::default();
         let v = sync.combo_for(7, 1, &c).unwrap();
         assert!(v["full"].is_object());
