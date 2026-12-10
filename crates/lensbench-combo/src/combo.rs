@@ -335,8 +335,7 @@ impl ElemKind {
 
 /// 組合せの 1 つの要素（項目は種類ごとに使うものだけ。無い項目は既定）。知らない項目（前の版の作業の状態の `air`
 /// など）があれば読まない（既定の値で黙って読むと、戻した文書の値が変わる）
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Pick {
     pub(crate) kind: ElemKind,
     pub(crate) vendor: String,
@@ -349,19 +348,14 @@ pub struct Pick {
     pub(crate) lock_place: bool,
     /// 要素のブロック（id もブロックの `id`、[`Pick::id`]）。保存（RON の作業の状態など）はブロックの JSON で、
     /// 名前は前の版と同じ extra（読めない前の作業の状態は、要素を既定にせず状態ごと読まない）
-    #[serde(rename = "extra", with = "raw::block_value")]
     pub(crate) block: lensbench_project::Block,
     /// 多重構成のピックアップ（この要素の行。[`McPick`]）
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) mc_picks: Vec<McPick>,
     /// 多重構成の表で並べ替えた行の順位（この要素の行の名前 → 順位。組合せの行は [`Combo::mc_rank`]）
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) mc_rank: BTreeMap<String, u32>,
     /// 分岐した BS の口 B（透過）・C（反射）・D（B から戻る光の反射）の先（3 つ。空は分岐なし。分岐した BS は並びの最後）
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) ports: Vec<Branch>,
     /// edits・ops を付けたときの面の並びの印（[`Pick::surf_sig`]）。面の数・順・元が変わったら上書きを外す
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub(crate) edits_for: String,
 }
 
@@ -598,8 +592,7 @@ pub struct StatePlace {
 }
 
 /// 組合せ（要素の並びと、系の条件。系の設定は [`crate::sysset`]）
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Combo {
     pub name: String,
     /// 要素の並び（群は群のノードの入れ子）
@@ -618,34 +611,21 @@ pub struct Combo {
     /// 今の状態（None は基本）
     pub state: Option<String>,
     /// 状態の系の値を使う（GUI の「この状態だけの値」）と選んだが、まだ基本と同じ値の状態（保存しない見え方）
-    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub(crate) sys_own: std::collections::BTreeSet<String>,
     /// 多重構成のピックアップ（要素の行でないもの。要素の行は [`Pick::mc_picks`]）
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mc_picks: Vec<McPick>,
     /// 多重構成の表のコメント行（OpticStudio の MCOM。プロジェクトの `gui.view.mc_comments` に保存）
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mc_comments: Vec<McComment>,
     /// 多重構成の表で並べ替えた組合せの行の順位（要素の行は [`Pick::mc_rank`]。`gui.view.mc_order` に保存）
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub mc_rank: BTreeMap<String, u32>,
     /// 最後に置く検出器（拡張の検出器のブロック。プロジェクトの最後のブロックをそのまま持つ）
     pub detector: Option<DetectorBlock>,
     /// 最初の要素の前の空気（前の絞りが無いとき。開いたプロジェクトの先頭の id の無い空気のブロック、
     /// 往路を戻る鏡は復路でも通る）
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) front_air: Option<Air>,
     /// 系の値（ブロック・状態・機構部品・GUI の欄を除いたプロジェクト。開口・波長・物体距離・エイミング・
     /// clip・硝材カタログ・膜・マクロ・像面・物体面・環境など）
     pub sys: lensbench_project::Project,
-}
-
-pub(crate) fn is_default_place(p: &lensbench_project::Place) -> bool {
-    *p == lensbench_project::Place::default()
-}
-
-pub(crate) fn is_zero_usize(n: &usize) -> bool {
-    *n == 0
 }
 
 /// 前の絞りの半径の既定 [mm]。開口が EPD のときは使わないので、この値にそろえる（同じ系の組合せが等しく見える）

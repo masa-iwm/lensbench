@@ -85,16 +85,6 @@ fn arrow_keys_follow_axis() {
     assert_eq!(v.along_key(1, Vec2::X).0, 0.0);
 }
 
-/// 前の版の要素（後の空気が `air`）は読まない。今の形は後の空気のブロックの並び `after`
-#[test]
-fn old_pick_is_refused() {
-    assert!(serde_json::from_str::<Pick>(r#"{"vendor":"LB","part":"X","air":3.0}"#).is_err());
-    let p: Pick =
-        serde_json::from_str(r#"{"vendor":"LB","part":"X","after":[{"t":3.0}]}"#).unwrap();
-    assert_eq!(p.kind(), ElemKind::Catalog);
-    assert_eq!(Combo::with_elems(vec![p]).air_after(0), 3.0);
-}
-
 #[test]
 fn focus_distance() {
     // 鏡が奇数枚の後（像の空間の屈折率が負）は局所の z が逆向き

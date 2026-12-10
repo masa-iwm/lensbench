@@ -1,11 +1,11 @@
-//! 元に戻す・やり直すの段の名前と中身: 組合せの前後の違い（[`Edit::between`] の場所と値）を、利用者の言葉の
+//! 元に戻す・やり直すの段の名前と中身: 前後の文書の差の操作（[`DocOp`]）を、利用者の言葉の
 //! 「何が・どの値からどの値へ」に直す（例「要素 2 (…) surface 1 thickness: 5 → 6」「Wavelength 2 [µm]: 0.5876 → 0.6563」）
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
 use crate::state_table::{field_label, SysQ, PLACE};
-use lensbench_combo::edit::{Edit, Seg};
+use lensbench_project::doc_ops::DocOp;
 
 /// 中身の行の数の上限（多いときは「ほか N か所」）
 const MAX_DETAILS: usize = 12;
@@ -89,113 +89,203 @@ pub(crate) fn describe(a: &Combo, b: &Combo, kind: Option<&str>) -> Step {
     Step::new(title, details)
 }
 
-/// 変わった所の行（「何: 前 → 後」）。面の上書きは面と値の名前ごと
+/// 変わった所の行（「何: 前 → 後」）。前後の文書（[`doc_file::doc_of`]）の差の操作から作る。面の上書きは面と値の名前ごと
 fn changes(a: &Combo, b: &Combo) -> Vec<String> {
-    let Some(e) = Edit::between(a, b) else {
+    let (Ok(pa), Ok(pb)) = (doc_file::doc_of(a), doc_file::doc_of(b)) else {
         return Vec::new();
     };
-    let (va, vb) = (
-        serde_json::to_value(a).unwrap_or(Value::Null),
-        serde_json::to_value(b).unwrap_or(Value::Null),
-    );
+    let Ok(ops) = lensbench_project::doc_ops::diff(&pa, &pb) else {
+        return Vec::new();
+    };
+    let va = serde_json::to_value(&pa).unwrap_or(Value::Null);
     let mut out = Vec::new();
-    // 面の上書きの並びは並びごとに 1 度だけ比べる
-    let mut seen_edits: Vec<&[Seg]> = Vec::new();
-    for op in &e.ops {
-        if let Some(list) = edits_list(&op.path) {
-            if !seen_edits.contains(&list) {
-                seen_edits.push(list);
-                out.extend(edit_changes(b, list, at(&va, list), at(&vb, list)));
+    for op in &ops {
+        match op {
+            DocOp::SetBlock { block, fields } => {
+                let el = el_label(b, block);
+                let old = find_block(&va["blocks"], block);
+                for (k, new) in fields {
+                    let was = old.and_then(|o| o.get(k));
+                    if k == "surface_edits" {
+                        out.extend(edit_changes(&el, "", was, Some(new)));
+                        continue;
+                    }
+                    leaf_changes(was, Some(new), &mut vec![k.clone()], &mut |path, x, y| {
+                        out.push(format!(
+                            "{el} {}: {} → {}",
+                            block_field(path),
+                            show_val(x),
+                            show_val(y)
+                        ));
+                    });
+                }
             }
-            continue;
+            DocOp::SetAir { after, fields } => {
+                let el = after
+                    .as_deref()
+                    .map_or_else(|| tr("Stop surface").to_string(), |id| el_label(b, id));
+                let old = after.as_deref().and_then(|id| air_after(&va["blocks"], id));
+                for (k, new) in fields {
+                    let what = if k == "t" {
+                        tr("air").to_string()
+                    } else {
+                        format!("{} {k}", tr("air"))
+                    };
+                    let was = old.and_then(|o| o.get(k));
+                    out.push(format!(
+                        "{el} {what}: {} → {}",
+                        show_val(was),
+                        show_val(Some(new))
+                    ));
+                }
+            }
+            DocOp::SetState {
+                state,
+                block,
+                fields,
+            } => {
+                let st = format!(" [{state}]");
+                let old = va["states"]
+                    .as_array()
+                    .and_then(|v| v.iter().find(|s| s["name"] == state.as_str()));
+                match block {
+                    Some(id) => {
+                        let was = old.and_then(|s| s["set"].get(id));
+                        let el = el_label(b, id);
+                        for (k, new) in fields {
+                            let w = was.and_then(|o| o.get(k));
+                            if k == "surface_edits" {
+                                out.extend(edit_changes(&el, &st, w, Some(new)));
+                                continue;
+                            }
+                            leaf_changes(w, Some(new), &mut vec![k.clone()], &mut |path, x, y| {
+                                out.push(format!(
+                                    "{el} {}{st}: {} → {}",
+                                    block_field(path),
+                                    show_val(x),
+                                    show_val(y)
+                                ));
+                            });
+                        }
+                    }
+                    None => {
+                        let was = old.and_then(|s| s.get("system"));
+                        for (k, new) in fields {
+                            leaf_changes(
+                                was.and_then(|o| o.get(k)),
+                                Some(new),
+                                &mut vec![k.clone()],
+                                &mut |path, x, y| {
+                                    out.push(format!(
+                                        "{}{st}: {} → {}",
+                                        sys_field(path),
+                                        show_val(x),
+                                        show_val(y)
+                                    ));
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+            DocOp::SetProject { fields } => {
+                for (k, new) in fields {
+                    leaf_changes(
+                        va.get(k),
+                        Some(new),
+                        &mut vec![k.clone()],
+                        &mut |path, x, y| {
+                            out.push(format!(
+                                "{}: {} → {}",
+                                sys_field(path),
+                                show_val(x),
+                                show_val(y)
+                            ));
+                        },
+                    );
+                }
+            }
+            // 要素・状態の出し入れと名前は段の名前（[`super::combo_change`]）が言う
+            _ => {}
         }
-        // 多重構成の表の並びの順位・面の上書きの印は、利用者の変更の結果として変わる所（中身に出さない）
-        if op
-            .path
-            .iter()
-            .any(|s| matches!(s, Seg::Key(k) if k == "mc_rank" || k == "edits_for"))
-        {
-            continue;
-        }
-        let old = at(&va, &op.path);
-        let new = op.value.as_ref();
-        out.push(format!(
-            "{}: {} → {}",
-            what(b, &op.path),
-            show_val(old),
-            show_val(new)
-        ));
     }
     out
 }
 
-/// path の所の値
-fn at<'a>(root: &'a Value, path: &[Seg]) -> Option<&'a Value> {
-    path.iter().try_fold(root, |v, s| match (s, v) {
-        (Seg::Key(k), Value::Object(m)) => m.get(k),
-        (Seg::Index(i), Value::Array(a)) => a.get(*i),
-        _ => None,
+/// 違う葉を受け取る関数（場所、前、後）
+type Leaf<'a> = dyn FnMut(&[String], Option<&Value>, Option<&Value>) + 'a;
+
+/// 値の木 a・b の違う葉（並びの長さが違えば並びごと、形が違えばその所ごと）を f に渡す。path は鍵と番号
+fn leaf_changes(a: Option<&Value>, b: Option<&Value>, path: &mut Vec<String>, f: &mut Leaf) {
+    let a = a.filter(|x| !x.is_null());
+    let b = b.filter(|x| !x.is_null());
+    if a == b {
+        return;
+    }
+    match (a, b) {
+        (Some(Value::Object(x)), Some(Value::Object(y))) => {
+            let keys: BTreeSet<&String> = x.keys().chain(y.keys()).collect();
+            for k in keys {
+                path.push(k.clone());
+                leaf_changes(x.get(k), y.get(k), path, f);
+                path.pop();
+            }
+        }
+        (Some(Value::Array(x)), Some(Value::Array(y))) if x.len() == y.len() => {
+            for (i, (p, q)) in x.iter().zip(y).enumerate() {
+                path.push(i.to_string());
+                leaf_changes(Some(p), Some(q), path, f);
+                path.pop();
+            }
+        }
+        _ => f(path, a, b),
+    }
+}
+
+/// 並び bs（群・BS の口の先も）の中の id のブロック
+fn find_block<'a>(bs: &'a Value, id: &str) -> Option<&'a Value> {
+    for b in bs.as_array()? {
+        if b["id"] == id {
+            return Some(b);
+        }
+        for k in lensbench_project::BLOCK_LISTS {
+            if let Some(x) = b.pointer(k).and_then(|l| find_block(l, id)) {
+                return Some(x);
+            }
+        }
+    }
+    None
+}
+
+/// 並び bs の中の id のブロックのすぐ後の空気（id の無い空気）
+fn air_after<'a>(bs: &'a Value, id: &str) -> Option<&'a Value> {
+    let list = bs.as_array()?;
+    if let Some(i) = list.iter().position(|b| b["id"] == id) {
+        return list.get(i + 1).filter(|x| x["type"] == "air");
+    }
+    list.iter().find_map(|b| {
+        lensbench_project::BLOCK_LISTS
+            .iter()
+            .find_map(|k| b.pointer(k).and_then(|l| air_after(l, id)))
     })
 }
 
-/// 要素の場所の頭（`picks/k`、群の中は `picks/k/items/j/…`）の長さ
-fn pick_head(path: &[Seg]) -> Option<usize> {
-    match path {
-        [Seg::Key(p), Seg::Index(_), ..] if p == "picks" => {}
-        _ => return None,
-    }
-    let mut n = 2;
-    while let [Seg::Key(k), Seg::Index(_), ..] = &path[n..] {
-        if k != "items" {
-            break;
-        }
-        n += 2;
-    }
-    Some(n)
-}
-
-/// 要素の場所の頭の、最上位の並びの中の番号（群をまたいで数える）。群そのものの場所なら None
-fn pick_index(c: &Combo, head: &[Seg]) -> Option<usize> {
-    let mut nodes = c.elems().nodes();
-    let mut flat = 0;
-    let mut segs = head.iter().skip(1).step_by(2);
-    loop {
-        let Some(Seg::Index(k)) = segs.next() else {
-            return None;
-        };
-        let count = |n: &lensbench_combo::combo::Node| match n {
-            lensbench_combo::combo::Node::Elem(_) => 1,
-            lensbench_combo::combo::Node::Group(g) => g.items().len(),
-        };
-        flat += nodes.iter().take(*k).map(count).sum::<usize>();
-        match nodes.get(*k)? {
-            lensbench_combo::combo::Node::Elem(_) => return Some(flat),
-            lensbench_combo::combo::Node::Group(g) => nodes = g.items().nodes(),
-        }
+/// 要素のブロック id の名前（群をまたいで数えた番号と品名。要素でなければ id）
+fn el_label(c: &Combo, id: &str) -> String {
+    match c.elems().iter().position(|p| p.id() == id) {
+        Some(k) => trf("Element {} ({})", &[&(k + 1), &c.elems()[k].label()]),
+        None => id.to_string(),
     }
 }
 
-/// 面の上書きの並び（ブロックの `picks/k/extra/surface_edits`・`picks/k/state_edits/状態`、群の中も）の中の場所なら、
-/// その並びの場所
-fn edits_list(path: &[Seg]) -> Option<&[Seg]> {
-    let n = pick_head(path)?;
-    match &path[n..] {
-        [Seg::Key(x), Seg::Key(e), ..] if x == "extra" && e == "surface_edits" => {
-            Some(&path[..n + 2])
-        }
-        [Seg::Key(e), Seg::Key(_), ..] if e == "state_edits" => Some(&path[..n + 2]),
-        _ => None,
-    }
-}
-
-/// 面の上書きの並びの前後を、面と値の名前ごとに比べた行
-fn edit_changes(b: &Combo, list: &[Seg], old: Option<&Value>, new: Option<&Value>) -> Vec<String> {
+/// 面の上書きの並び（ブロックの形 {"surface", "set"} と、状態の形 {"surface", "field", "value"}）の前後を、面と値の
+/// 名前ごとに比べた行。el は要素の名前、st は状態（「 [状態]」か空）
+fn edit_changes(el: &str, st: &str, old: Option<&Value>, new: Option<&Value>) -> Vec<String> {
     let map = |v: Option<&Value>| -> BTreeMap<(u64, String), Value> {
         v.and_then(Value::as_array)
             .into_iter()
             .flatten()
             .flat_map(|e| {
-                // ブロックの形（{"surface": i, "set": {…}}）と、状態の上書きの形（{"surface", "field", "value"}）
                 if e.get("set").is_some() {
                     return crate::combo_tree::edit_items(e)
                         .unwrap_or_default()
@@ -213,18 +303,12 @@ fn edit_changes(b: &Combo, list: &[Seg], old: Option<&Value>, new: Option<&Value
             .collect()
     };
     let (ma, mb) = (map(old), map(new));
-    let n = pick_head(list).unwrap_or(2);
-    let el = what(b, &list[..n]);
-    let state = match (list.get(n), list.get(n + 1)) {
-        (Some(Seg::Key(e)), Some(Seg::Key(st))) if e == "state_edits" => format!(" [{st}]"),
-        _ => String::new(),
-    };
     let keys: BTreeSet<&(u64, String)> = ma.keys().chain(mb.keys()).collect();
     keys.into_iter()
         .filter(|k| ma.get(*k) != mb.get(*k))
         .map(|(s, f)| {
             format!(
-                "{}{state}: {} → {}",
+                "{}{st}: {} → {}",
                 trf("{} surface {} {}", &[&el, &(s + 1), &field_label(f, None)]),
                 show_val(ma.get(&(*s, f.clone()))),
                 show_val(mb.get(&(*s, f.clone())))
@@ -233,150 +317,72 @@ fn edit_changes(b: &Combo, list: &[Seg], old: Option<&Value>, new: Option<&Value
         .collect()
 }
 
-/// 場所の名前（要素・系の値の欄の名前。知らない場所は鍵をつないだもの）
-fn what(c: &Combo, path: &[Seg]) -> String {
-    let key = |i: usize| match path.get(i) {
-        Some(Seg::Key(k)) => Some(k.as_str()),
-        _ => None,
-    };
-    let idx = |i: usize| match path.get(i) {
-        Some(Seg::Index(k)) => Some(*k),
-        _ => None,
-    };
-    // 系の値（組合せの sys、プロジェクトの項目名）
-    if key(0) == Some("sys") {
-        let fields = || tr("Fields").to_string();
-        return match (key(1), key(2), idx(2), idx(3), idx(4)) {
-            (Some("wavelengths"), _, Some(i), _, _) if key(3) == Some("um") => {
-                SysQ::Wave(i).label()
-            }
-            (Some("wavelengths"), _, Some(i), _, _) if key(3) == Some("weight") => {
-                SysQ::WaveW(i).label()
-            }
-            (Some("wavelengths"), ..) => tr("Wavelengths").into(),
-            (Some("fields"), Some("points"), _, Some(i), Some(0)) => SysQ::FieldX(i).label(),
-            (Some("fields"), Some("points"), _, Some(i), Some(1)) => SysQ::FieldY(i).label(),
-            (Some("fields"), Some("weights"), _, Some(i), _) => SysQ::FieldW(i).label(),
-            (Some("fields"), Some("kind"), ..) => SysQ::FieldType.label(),
-            (Some("fields"), ..) => fields(),
-            (Some("aperture"), ..) => SysQ::ApType.label(),
-            (Some("primary"), ..) => SysQ::Primary.label(),
-            (Some("object_distance"), ..) => SysQ::ObjDist.label(),
-            (Some("telecentric"), ..) => SysQ::Telecentric.label(),
-            _ => join(&path[1..]),
-        };
-    }
-    match (key(0), idx(1)) {
-        (Some("picks"), Some(_)) => {
-            let n = pick_head(path).unwrap_or(2);
-            if let Some(k) = pick_index(c, &path[..n]) {
-                let label = c.elems().get(k).map(|p| p.label()).unwrap_or_default();
-                let el = trf("Element {} ({})", &[&(k + 1), &label]);
-                if path.len() <= n {
-                    return el;
-                }
-                return format!("{el} {}", pick_field(&path[n..]));
-            }
-        }
-        (Some("states"), Some(i)) if key(2) == Some("system") => {
-            let st = c.state_list().get(i).cloned().unwrap_or_default();
-            let item = match key(3) {
-                Some("wavelengths") => tr("Wavelengths").into(),
-                Some("primary") => SysQ::Primary.label(),
-                Some("aperture") => SysQ::ApType.label(),
-                Some("fields") => tr("Fields").into(),
-                Some("object_distance") => SysQ::ObjDist.label(),
-                Some("telecentric") => SysQ::Telecentric.label(),
-                Some(k) => k.to_string(),
-                None => tr("States").into(),
-            };
-            return format!("{item} [{st}]");
-        }
-        (Some("states"), Some(i)) if key(2) == Some("set") => {
-            let st = c.state_list().get(i).cloned().unwrap_or_default();
-            let id = key(3).unwrap_or_default();
-            let item = match key(4) {
-                Some("on") => "ON".to_string(),
-                Some("t") => tr("air").into(),
-                Some("shift") => tr("shift").into(),
-                Some(k) => k.to_string(),
-                None => String::new(),
-            };
-            return format!("{id} {item} [{st}]").replace("  ", " ");
-        }
-        (Some("groups"), Some(g)) if key(2) == Some("shift") => {
-            let name = c
-                .groups()
-                .get(g)
-                .map(|g| g.name.as_str())
-                .unwrap_or_default();
-            return format!("{name} {}", tr("shift"));
-        }
-        _ => {}
-    }
-    match (key(0), path.len()) {
-        (Some("ap_value"), 1) => SysQ::ApValue.label(),
-        (Some("epd"), 1) => tr("Stop diameter").into(),
-        (Some("state"), 1) => tr("Current state").into(),
-        (Some("states"), _) => tr("States").into(),
-        _ => join(path),
-    }
-}
-
-/// 要素の中の場所の名前
-fn pick_field(rest: &[Seg]) -> String {
-    let key = |i: usize| match rest.get(i) {
-        Some(Seg::Key(k)) => Some(k.as_str()),
-        _ => None,
-    };
-    let idx = |i: usize| match rest.get(i) {
-        Some(Seg::Index(k)) => Some(*k),
-        _ => None,
-    };
-    let state = |i: usize| match rest.get(i) {
-        Some(Seg::Key(st)) => format!(" [{st}]"),
-        _ => String::new(),
-    };
-    match key(0) {
-        Some("air") => tr("air").into(),
-        Some("semi") => field_label("semi", None),
-        Some("decenter") => idx(1)
+/// ブロックの中の場所の名前（面の値は面の表の欄の名前）
+fn block_field(path: &[String]) -> String {
+    let p: Vec<&str> = path.iter().map(String::as_str).collect();
+    let idx = |s: &str| s.parse::<usize>().ok();
+    match p.as_slice() {
+        ["decenter", i] => idx(i)
             .and_then(|i| PLACE.get(i))
             .copied()
             .unwrap_or("decenter")
             .into(),
-        Some("tilt") => idx(1)
+        ["tilt", i] => idx(i)
             .and_then(|i| PLACE.get(i + 2))
             .copied()
             .unwrap_or("tilt")
             .into(),
-        Some("on") => "ON".into(),
-        Some("coat") => field_label("coating", None),
-        Some("surfs") => match (idx(1), key(2)) {
-            (Some(i), Some(f)) => trf("surface {} {}", &[&(i + 1), &surf_field(f)]),
-            _ => join(rest),
-        },
-        Some("state_stop") => format!("{}{}", tr("Stop surface"), state(1)),
-        Some("stop_front") => tr("Stop surface").into(),
-        _ => join(rest),
+        ["on"] => "ON".into(),
+        ["semi"] => field_label("semi", None),
+        ["source", "surfaces", i, f, rest @ ..] => {
+            let name = match (*f, rest) {
+                ("asph", [k]) => field_label("asph", idx(k)),
+                _ => field_label(face_key(f), None),
+            };
+            trf("surface {} {}", &[&(idx(i).unwrap_or(0) + 1), &name])
+        }
+        _ => join(path),
     }
 }
 
-/// 自作の玉の面の欄（r1・r2・t・glass などの鍵）の名前
-fn surf_field(f: &str) -> String {
+/// 面の書式の鍵を面の表の欄の名前の鍵に
+fn face_key(f: &str) -> &str {
     match f {
-        "glass" => field_label("material", None),
-        "r" | "t" | "k" | "semi" | "coating" => field_label(f, None),
-        _ => f.to_string(),
+        "radius" => "r",
+        "conic" => "k",
+        "medium" => "material",
+        f => f,
+    }
+}
+
+/// 系の値の場所の名前（プロジェクトの最上位の項目名から）
+fn sys_field(path: &[String]) -> String {
+    let p: Vec<&str> = path.iter().map(String::as_str).collect();
+    let idx = |s: &str| s.parse::<usize>().unwrap_or(0);
+    match p.as_slice() {
+        ["wavelengths", i, "um"] => SysQ::Wave(idx(i)).label(),
+        ["wavelengths", i, "weight"] => SysQ::WaveW(idx(i)).label(),
+        ["wavelengths", ..] => tr("Wavelengths").into(),
+        ["fields", "points", i, "0"] => SysQ::FieldX(idx(i)).label(),
+        ["fields", "points", i, "1"] => SysQ::FieldY(idx(i)).label(),
+        ["fields", "weights", i] => SysQ::FieldW(idx(i)).label(),
+        ["fields", "kind" | "type"] => SysQ::FieldType.label(),
+        ["fields", ..] => tr("Fields").into(),
+        ["aperture", "value"] => SysQ::ApValue.label(),
+        ["aperture", ..] => SysQ::ApType.label(),
+        ["primary"] => SysQ::Primary.label(),
+        ["object_distance"] => SysQ::ObjDist.label(),
+        ["telecentric"] => SysQ::Telecentric.label(),
+        _ => join(path),
     }
 }
 
 /// 知らない場所: 鍵と番号をつないだもの（番号は 1 始まり）
-fn join(path: &[Seg]) -> String {
+fn join(path: &[String]) -> String {
     path.iter()
-        .map(|s| match s {
-            Seg::Key(k) => k.clone(),
-            Seg::Index(i) => (i + 1).to_string(),
+        .map(|s| match s.parse::<usize>() {
+            Ok(i) => (i + 1).to_string(),
+            Err(_) => s.clone(),
         })
         .collect::<Vec<_>>()
         .join(" ")
@@ -436,6 +442,8 @@ mod tests {
         let mut c = Combo::default();
         c.insert_plane(0);
         c.insert_plane(1);
+        // 画面の組合せは id を固めてある（[`crate::combo_doc::ComboDoc::sync`]）
+        c.freeze_ids();
         c
     }
 

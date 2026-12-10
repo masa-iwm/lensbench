@@ -703,6 +703,7 @@ pub(crate) enum Act {
     /// カタログの行を表へ落とした: 面 `after` の後に差し込む
     DropPick {
         after: usize,
+        #[serde(with = "pick_block")]
         pick: Box<crate::combo::Pick>,
         /// 後の空気の初めの値
         air: f64,
@@ -710,6 +711,26 @@ pub(crate) enum Act {
     /// 面の値の変更（Edit・Fields・Data）をまとめて 1 つの操作に（複数の行への貼り付け・選んだ行全部への変更。
     /// 元に戻すは 1 段で、1 つでも当てられなければ全部やめる）
     Batch(Vec<Act>),
+}
+
+/// 表へ落とした要素を、要素のブロック（プロジェクトの形）で記録に書く（組合せの要素自身の直列化は持たない）
+mod pick_block {
+    use crate::combo::Pick;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use serde_json::Value;
+
+    pub(super) fn serialize<S: Serializer>(p: &Pick, s: S) -> Result<S::Ok, S::Error> {
+        serde_json::to_value(p.out_block(p.id()))
+            .map_err(serde::ser::Error::custom)?
+            .serialize(s)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Box<Pick>, D::Error> {
+        let v = Value::deserialize(d)?;
+        Pick::of_block(&v)
+            .map(Box::new)
+            .map_err(serde::de::Error::custom)
+    }
 }
 
 /// 候補の一覧の覚え（打った文字、絞るか、ガラスの数、行の数、候補）

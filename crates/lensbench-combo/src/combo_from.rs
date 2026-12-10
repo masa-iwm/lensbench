@@ -641,6 +641,13 @@ pub fn is_branched_bs(b: &Value) -> bool {
     b["type"] == "splitter" && b.get("ports").is_some()
 }
 
+impl Pick {
+    /// 要素のブロック 1 つ（[`Pick::out_block`] の JSON）の要素。欄で書けなければブロックをそのまま持つ要素
+    pub fn of_block(b: &Value) -> R<Pick> {
+        elem_or_raw(b, &mut Vec::new())
+    }
+}
+
 /// 要素のブロック 1 つ。組合せの欄で同じブロックを書けなければ、ブロックをそのまま持つ要素に
 fn elem_or_raw(b: &Value, names: &mut Vec<String>) -> R<Pick> {
     // 面の上書きはブロックの中身と比べずに、要素のブロックへ戻す

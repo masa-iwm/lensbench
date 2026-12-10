@@ -15,6 +15,43 @@ pub(crate) fn project_file(c: &Combo) -> Value {
     v
 }
 
+/// 作業の状態（eframe の保存）に組合せを書く形: プロジェクトと `gui.view`（[`project_file`]）。組合せ自身の
+/// 直列化は持たない。読めない（前の版の形など）ときは空の組合せ
+pub(crate) mod stored {
+    use super::*;
+    use serde::{Deserializer, Serializer};
+
+    pub(crate) fn serialize<S: Serializer>(c: &Combo, s: S) -> Result<S::Ok, S::Error> {
+        project_file(c).serialize(s)
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Combo, D::Error> {
+        Ok(read(&Value::deserialize(d)?).unwrap_or_default())
+    }
+
+    /// 書いた形 v から組合せに戻す（見え方も）
+    pub(crate) fn read(v: &Value) -> Option<Combo> {
+        let mut c = Combo::from_project(v, Path::new("")).ok()?;
+        apply_view(&mut c, v.get("gui"));
+        Some(c)
+    }
+
+    /// [`stored`] の Option 版
+    pub(crate) mod opt {
+        use super::*;
+
+        pub(crate) fn serialize<S: Serializer>(c: &Option<Combo>, s: S) -> Result<S::Ok, S::Error> {
+            c.as_ref().map(project_file).serialize(s)
+        }
+
+        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+            d: D,
+        ) -> Result<Option<Combo>, D::Error> {
+            Ok(Option::<Value>::deserialize(d)?.and_then(|v| read(&v)))
+        }
+    }
+}
+
 /// 組合せの文書（型つきのプロジェクト。多重構成の表の行は状態のピックアップに戻す）
 pub(crate) fn doc_of(c: &Combo) -> Result<lensbench_project::Project, String> {
     let rows = !c.mc_picks.is_empty()
@@ -300,11 +337,7 @@ mod tests {
             d.set_air_id_at(&[i], "");
         }
         for (k, (a, b)) in c.elems().iter().zip(d.elems()).enumerate() {
-            let (a, b) = (
-                serde_json::to_value(a).unwrap(),
-                serde_json::to_value(b).unwrap(),
-            );
-            assert!(a == b, "{k}: {}", crate::combo_from::first_diff(&a, &b, ""));
+            assert_eq!(a, b, "{k}");
         }
         assert_eq!(c, d);
     }

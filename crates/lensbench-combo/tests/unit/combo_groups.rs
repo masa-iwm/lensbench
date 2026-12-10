@@ -351,18 +351,19 @@ fn nested_group_in_the_middle_moves_inside() {
     );
 }
 
-/// 群の木は作業の状態（組合せの保存の形）で往復する（要素はそのまま、群は群の欄）
+/// 群の木はプロジェクト（群のブロック）で往復する（要素はそのまま、群は群の欄）
 #[test]
-fn group_tree_round_trips_in_the_saved_combo() {
+fn group_tree_round_trips_in_the_project() {
     let mut c = lenses(4);
     c.make_group(&locs(1..=3), "G1").unwrap();
     c.make_group(&locs(2..=3), "G2").unwrap();
     c.group_mut("G2").unwrap().shift = 1.5;
-    let v = serde_json::to_value(&c).unwrap();
-    assert!(v["picks"][0].get("extra").is_some(), "{}", v["picks"][0]);
-    assert_eq!(v["picks"][1]["name"], "G1");
-    let back: Combo = serde_json::from_value(v).unwrap();
-    assert_eq!(back, c);
+    c.freeze_ids();
+    let v = c.project();
+    assert_eq!(v["blocks"][4]["id"], "G1", "{v}");
+    let back = Combo::from_project(&v, std::path::Path::new("")).unwrap();
+    assert_eq!(back.project(), v);
+    assert_eq!(back.group("G2").map(|g| g.shift), Some(1.5));
 }
 
 /// 分岐を作る BS（群の先頭・途中）は群から出て、後の要素は口の先へ移る。組合せを読み直すときの並べ直し

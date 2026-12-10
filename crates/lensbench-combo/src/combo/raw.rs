@@ -146,24 +146,3 @@ impl Pick {
         trf("Block ({})", &[&self.block.type_name()])
     }
 }
-
-/// [`Pick::block`] をブロックの JSON の値で保存する（型のままでは untagged の項目が RON で読み戻せない）
-pub mod block_value {
-    use super::{read_block, Block};
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-    use serde_json::Value;
-
-    pub fn serialize<S: Serializer>(b: &Block, s: S) -> Result<S::Ok, S::Error> {
-        serde_json::to_value(b)
-            .map_err(serde::ser::Error::custom)?
-            .serialize(s)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Block, D::Error> {
-        let v = Value::deserialize(d)?;
-        let id = v["id"].as_str().unwrap_or_default().to_string();
-        let mut b = read_block(&v).map_err(serde::de::Error::custom)?;
-        *b.id_mut() = id;
-        Ok(b)
-    }
-}

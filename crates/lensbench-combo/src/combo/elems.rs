@@ -5,21 +5,18 @@
 //! そのうち前から [`GroupNode::tail_air`] 個
 
 use lensbench_project::Place;
-use serde::{Deserialize, Serialize};
 
 use super::Pick;
 
 /// 並びの 1 つ: 要素か群（保存の形は要素ならそのまま、群なら群の欄。要素は知らない欄を読まないので見分けられる）
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Node {
     Elem(Box<Pick>),
     Group(GroupNode),
 }
 
 /// 群のブロック（id・役割・移動・置き方と中の並び）
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct GroupNode {
     /// 群のブロックの id（id の無い群は仮の名前で、書き出しでは id を書かない）
     pub name: String,
@@ -28,20 +25,16 @@ pub struct GroupNode {
     /// 群の移動 [mm]（光の進む向きが正。前の間隔に足し、後の間隔から引く）
     pub shift: f64,
     /// 置き方（ON/OFF・偏心・傾き。群のブロックの `on`・`off`・`decenter`・`tilt`）
-    #[serde(skip_serializing_if = "crate::combo::is_default_place")]
     pub place: Place,
     /// 群の最後の要素の後の空気のうち、群の中にあるものの数（ほかは群の後）
-    #[serde(skip_serializing_if = "crate::combo::is_zero_usize")]
     pub tail_air: usize,
     /// プロジェクトの群に id が無い（name は仮の名前）
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub anon: bool,
     pub(crate) items: Elems,
 }
 
 /// 要素の並び（群の木）
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Elems(pub(crate) Vec<Node>);
 
 impl GroupNode {

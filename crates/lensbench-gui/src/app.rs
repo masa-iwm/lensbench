@@ -190,6 +190,7 @@ impl Default for Settings {
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Session {
+    #[serde(with = "doc_file::stored")]
     pub combo: Combo,
     /// 今の並び
     pub layout: Option<Layout>,
@@ -218,7 +219,11 @@ pub(crate) struct Session {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub doc_from: Option<String>,
     /// 最後に保存した・開いた組合せ（戻した文書の変更の印。今の組合せと同じなら印なし）
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "doc_file::stored::opt"
+    )]
     pub saved: Option<Combo>,
 }
 
@@ -2502,6 +2507,8 @@ mod session_tests {
             ..Session::default()
         };
         ses.combo.insert_plane(0);
+        // 画面の組合せは id を固めてある
+        ses.combo.freeze_ids();
         let t = ron::to_string(&ses).unwrap();
         let back: Session = ron::from_str(&t).unwrap();
         assert_eq!(back.combo, ses.combo);

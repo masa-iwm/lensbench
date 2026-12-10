@@ -40,7 +40,7 @@ pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
         let abs = crate::combo_from::absolute(std::path::Path::new(f));
         let base = abs.parent().unwrap_or(std::path::Path::new(""));
         match crate::combo::Combo::from_project(&v, base) {
-            Ok(c) => out["combo"] = serde_json::to_value(c).map_err(|e| e.to_string())?,
+            Ok(c) => out["combo"] = crate::app::doc_file::project_file(&c),
             Err(e) => {
                 // 読めないプロジェクト（stage が load）は、開く側が系として読んで誤りを出す
                 let load = lensbench_project::Project::from_json(&v.to_string()).is_err();
@@ -63,7 +63,7 @@ fn peek_file(
 ) -> Result<(), String> {
     let path = std::path::Path::new(f);
     match crate::combo::Combo::from_zmx(path, glass_dirs, lens_catalogs) {
-        Ok(c) => out["combo"] = serde_json::to_value(c).map_err(|e| e.to_string())?,
+        Ok(c) => out["combo"] = crate::app::doc_file::project_file(&c),
         Err(e) => {
             out["stage"] = Value::from(e.stage());
             out["why"] = Value::from(e.to_string());
@@ -102,10 +102,15 @@ fn doc_peek_reads_gui_and_blocks() {
         let f = ex.join(n).display().to_string();
         doc_peek(&serde_json::json!({ "file": f })).unwrap()
     };
-    assert_eq!(
-        peek("P8_catalog_two.json")["combo"]["picks"][0]["extra"]["source"]["catalog"]["part"],
-        "PCX-100"
-    );
+    // 組合せはプロジェクトと gui.view の形（[`crate::app::doc_file::project_file`]）
+    let p8 = peek("P8_catalog_two.json");
+    let parts: Vec<&Value> = p8["combo"]["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| &b["source"]["catalog"]["part"])
+        .collect();
+    assert!(parts.contains(&&Value::from("PCX-100")), "{p8}");
     // 群の欄で書けない群（群自身が面の上書きを持つ）も開く（群のブロックのまま持つ要素）
     lensbench_core::vfs::write(&f, r#"{"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 2},
         "blocks": [{"type": "group", "id": "A", "surface_edits": [{"surface": 0, "set": {"semi": 4}}], "blocks": [
@@ -113,7 +118,7 @@ fn doc_peek_reads_gui_and_blocks() {
             {"type": "air", "t": 9}]}"#)
     .unwrap();
     let v = doc_peek(&serde_json::json!({ "file": f.display().to_string() })).unwrap();
-    assert_eq!(v["combo"]["picks"][0]["kind"], "raw", "{v}");
+    assert_eq!(v["combo"]["blocks"][2]["id"], "A", "{v}");
     assert!(v.get("stage").is_none(), "{v}");
     // 読めない系ファイルは combo なし（理由 why）。系ファイルは .zmx と同じく組合せにする
     lensbench_core::vfs::write(&f, r#"{"surfaces": []}"#).unwrap();
@@ -146,7 +151,7 @@ fn doc_peek_reads_gui_and_blocks() {
     .unwrap();
     std::fs::remove_file(&real).ok();
     assert!(
-        v["combo"]["picks"]
+        v["combo"]["blocks"]
             .as_array()
             .is_some_and(|a| !a.is_empty()),
         "{v}"

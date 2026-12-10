@@ -20,10 +20,7 @@ fn examples_round_trip() {
     for f in names {
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
         // 読めるプロジェクトは全部開く（編めない所は要素のブロックのまま持つ）
-        let c = Combo::from_project(&v, &dir).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
-        // 組合せの保存（serde）を通しても同じ
-        let c2: Combo = serde_json::from_value(serde_json::to_value(&c).unwrap()).unwrap();
-        assert_eq!(c, c2, "{}", f.display());
+        Combo::from_project(&v, &dir).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
     }
 }
 
@@ -494,10 +491,8 @@ fn blocks_are_the_saved_form() {
             };
             let c1 = Combo::from_project(&c.project(), &dir).unwrap();
             let c2 = Combo::from_project(&c1.project(), &dir).unwrap();
-            let (a, b) = (
-                serde_json::to_value(&c1).unwrap(),
-                serde_json::to_value(&c2).unwrap(),
-            );
+            let (a, b) = (c1.project(), c2.project());
+            assert!(c1 == c2, "{}", f.display());
             assert!(
                 a == b,
                 "{}: {}",

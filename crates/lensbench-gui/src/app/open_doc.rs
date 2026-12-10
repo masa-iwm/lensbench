@@ -32,7 +32,7 @@ impl Core {
     /// ファイルは None）
     pub(super) fn open_doc_peeked(&mut self, p: &Path, v: Option<&Value>) {
         // 同梱の組合せか、ブロックから作った組合せ（doc_peek の combo、文書モデル 1 段目）
-        let made = |v: &Value| serde_json::from_value(v.get("combo")?.clone()).ok();
+        let made = |v: &Value| doc_file::stored::read(v.get("combo")?);
         let name = p
             .file_name()
             .map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into());

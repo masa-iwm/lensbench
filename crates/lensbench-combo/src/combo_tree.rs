@@ -7,14 +7,13 @@
 //! 最上位の並びそのもの）。
 
 use lensbench_project::Block;
-use serde::{Deserialize, Serialize};
+
 use serde_json::{json, Value};
 
 use crate::combo::{Air, Combo, ElemKind, Elems, GroupNode, Node, Pick};
 
 /// BS の口の先の並び
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Branch {
     /// BS の口から最初の要素までの空気のブロックの並び（要素が無ければ像面まで）
     pub(crate) lead: Vec<Air>,
