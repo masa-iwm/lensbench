@@ -344,7 +344,7 @@ pub struct Pick {
     pub(crate) locked: bool,
     /// ロックしたとき、位置（図のドラッグ・キー・偏心・傾き）と後の空気も変えない
     pub(crate) lock_place: bool,
-    /// 要素のブロック（id は [`Pick::id`] に持ち、ここでは空）。保存（RON の作業の状態など）はブロックの JSON で、
+    /// 要素のブロック（id もブロックの `id`、[`Pick::id`]）。保存（RON の作業の状態など）はブロックの JSON で、
     /// 名前は前の版と同じ extra（読めない前の作業の状態は、要素を既定にせず状態ごと読まない）
     #[serde(rename = "extra", with = "raw::block_value")]
     pub(crate) block: lensbench_project::Block,
@@ -363,9 +363,6 @@ pub struct Pick {
     /// edits・ops を付けたときの面の並びの印（[`Pick::surf_sig`]）。面の数・順・元が変わったら上書きを外す
     #[serde(skip_serializing_if = "String::is_empty")]
     pub(crate) edits_for: String,
-    /// ブロックの id（開いたプロジェクトの id を残す。空なら種類から付ける、[`Combo::ids_all`]）
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub(crate) id: String,
 }
 
 /// 要素の面の値の上書き（面は要素の面のうち座標ブレークを除いた番号）
@@ -392,12 +389,20 @@ impl Default for Pick {
             mc_rank: BTreeMap::new(),
             group: Vec::new(),
             edits_for: String::new(),
-            id: String::new(),
         }
     }
 }
 
 impl Pick {
+    /// ブロックの id（開いたプロジェクトの id を残す。空なら種類から付ける、[`Combo::ids_all`]）
+    pub fn id(&self) -> &str {
+        self.block.id()
+    }
+
+    pub fn id_mut(&mut self) -> &mut String {
+        self.block.id_mut()
+    }
+
     /// 面の上書き（edits・ops）の面番号を決める並びの印。種類・元（型番・ファイル・何番目の玉・構成・範囲）・
     /// 反転・面の並びの種類が変わると変わる
     pub fn surf_sig(&self) -> String {
@@ -473,27 +478,34 @@ impl Pick {
                 mirror::new_mirror(&mut p);
             }
             ElemKind::Zmx => {
-                p.block = raw::read_block(
-                    &json!({ "type": "lens", "source": {"file": { "path": "", "lens": 1 }} }),
-                )
-                .expect("zmx lens block");
+                p.set_block(
+                    raw::read_block(
+                        &json!({ "type": "lens", "source": {"file": { "path": "", "lens": 1 }} }),
+                    )
+                    .expect("zmx lens block"),
+                );
             }
             ElemKind::Surfaces => {
                 p.set_surf_rows(&[SurfRow::default()]);
             }
             ElemKind::ZmxRange => {
-                p.block = raw::read_block(
-                    &json!({ "type": "import", "source": { "file": { "path": "" } } }),
-                )
-                .expect("import block");
+                p.set_block(
+                    raw::read_block(
+                        &json!({ "type": "import", "source": { "file": { "path": "" } } }),
+                    )
+                    .expect("import block"),
+                );
                 // .zmx の絞りをそのまま使う（範囲に絞りが無ければ外す。ブロックの stop の既定）
             }
             ElemKind::Stop => {
-                p.block =
-                    raw::read_block(&json!({ "type": "stop", "semi": 2.5 })).expect("stop block");
+                p.set_block(
+                    raw::read_block(&json!({ "type": "stop", "semi": 2.5 })).expect("stop block"),
+                );
             }
             ElemKind::Splitter => {
-                p.block = raw::read_block(&json!({ "type": "splitter" })).expect("splitter block");
+                p.set_block(
+                    raw::read_block(&json!({ "type": "splitter" })).expect("splitter block"),
+                );
                 p.set_bs(&Bs {
                     glass: "N-BK7".into(),
                     ..Bs::DEFAULT
@@ -559,7 +571,7 @@ impl Pick {
         match self.kind {
             // 名前の無い空気（空気が続く 2 つ目）は、名前を付けずに書く
             ElemKind::Raw
-                if self.id.is_empty()
+                if self.id().is_empty()
                     && matches!(self.block, lensbench_project::Block::Air { .. }) =>
             {
                 let mut b = self.raw_block(id);
@@ -934,7 +946,7 @@ impl Combo {
             let Some(p) = self.get(&loc) else { continue };
             let faces = (self.has_state_stop() || self.has_state_faces(&loc))
                 && crate::combo_tree::block_has_faces(&p.block(&id));
-            let own = p.id == id;
+            let own = p.id() == id;
             for (n, set) in states.iter_mut() {
                 if let Some(m) = self.state_block(n, &id).filter(|_| own) {
                     let e = state_elem::elem_out(p, &id, m);

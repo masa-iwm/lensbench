@@ -50,7 +50,6 @@ impl Pick {
     ref_field! {
         vendor, vendor_mut, vendor: String;
         part, part_mut, part: String;
-        id, id_mut, id: String;
         group, group_mut, group: Vec<String>;
         edits_for, edits_for_mut, edits_for: String;
         ports, ports_mut, ports: Vec<Branch>;

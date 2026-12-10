@@ -536,7 +536,7 @@ fn list(bs: &[Value], branch: bool, groups: &mut Vec<GroupDef>) -> R<Vec<Pick>> 
         let back = branch && p.kind == ElemKind::Mirror && p.mirror().back;
         if (last || back) && (!airs.is_empty() || k + 1 != n) {
             return Err(if back {
-                let m = &p.id;
+                let m = p.id();
                 format!(
                     "mirror {m} goes back in a BS branch, so it must be the last block of the branch"
                 )
@@ -555,7 +555,7 @@ fn list(bs: &[Value], branch: bool, groups: &mut Vec<GroupDef>) -> R<Vec<Pick>> 
 /// ブロックをそのまま持つ要素（群の道 group の中）
 fn held_raw(b: &Value, group: &[String]) -> R<Pick> {
     let mut p = Pick::raw(b)?;
-    p.id = s(&b["id"]);
+    *p.id_mut() = s(&b["id"]);
     p.group = group.to_vec();
     Ok(p)
 }
@@ -701,7 +701,7 @@ fn elem_or_raw_inner(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
         r if is_branched_bs(b) => r,
         _ => {
             let mut p = Pick::raw(b)?;
-            p.id = s(&b["id"]);
+            *p.id_mut() = s(&b["id"]);
             Ok(p)
         }
     }
@@ -726,7 +726,7 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
                 )
             }) {
                 let mut p = Pick::raw(b)?;
-                p.id = s(&b["id"]);
+                *p.id_mut() = s(&b["id"]);
                 return Ok(p);
             }
             let kind = if crate::combo::custom_lens::is_plate(ss) {
@@ -746,12 +746,12 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
         Some("import") if b["source"].get("catalog").is_some() => Pick::held(ElemKind::Catalog, b)?,
         Some("mirror") => {
             let mut p = Pick::held(ElemKind::Mirror, b)?;
-            p.id = s(&b["id"]);
+            *p.id_mut() = s(&b["id"]);
             return Ok(p);
         }
         Some("stop") => {
             let mut p = Pick::held(ElemKind::Stop, b)?;
-            p.id = s(&b["id"]);
+            *p.id_mut() = s(&b["id"]);
             return Ok(p);
         }
         Some("surfaces") if crate::combo::aperture::is_aperture_block(b) => {
@@ -798,7 +798,7 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
         }
         t => return Err(format!("block {t:?}")),
     };
-    p.id = s(&b["id"]);
+    *p.id_mut() = s(&b["id"]);
     Ok(p)
 }
 
@@ -904,8 +904,8 @@ fn refs_unique(c: &Combo, v: &Value) -> R<()> {
         .all()
         .iter()
         .filter_map(|l| c.get(l))
-        .filter(|p| !p.id.is_empty() && !seen.insert(p.id.clone()))
-        .map(|p| p.id.clone())
+        .filter(|p| !p.id().is_empty() && !seen.insert(p.id().to_string()))
+        .map(|p| p.id().to_string())
         .collect();
     if dup.is_empty() {
         return Ok(());
@@ -947,7 +947,7 @@ fn refs_unique(c: &Combo, v: &Value) -> R<()> {
 /// 要素（分岐の先も）を id で
 fn find<'a>(ps: &'a mut [Pick], id: &str) -> Option<&'a mut Pick> {
     for p in ps {
-        if p.id == id {
+        if p.id() == id {
             return Some(p);
         }
         for b in p.ports.iter_mut() {

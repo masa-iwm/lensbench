@@ -107,9 +107,10 @@ impl Pick {
             return;
         };
         if !matches!(&self.block, Block::Surfaces { surfaces, .. } if !surfaces.is_empty()) {
-            self.block =
+            self.set_block(
                 super::raw::read_block(&json!({ "type": "surfaces", "surfaces": [{ "t": 0.0 }] }))
-                    .expect("surfaces block");
+                    .expect("surfaces block"),
+            );
         }
         if let Block::Surfaces { surfaces, .. } = &mut self.block {
             surfaces[0].aperture = Some(a);

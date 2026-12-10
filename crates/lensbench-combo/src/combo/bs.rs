@@ -308,7 +308,7 @@ impl Pick {
     pub fn catalog_splitter(src: lensbench_project::PartSource) -> Pick {
         let mut p = Pick::new(ElemKind::Splitter);
         if let Ok(x) = super::raw::read_block(&json!({"type": "splitter", "source": src})) {
-            p.block = x;
+            p.set_block(x);
         }
         p
     }
@@ -365,7 +365,7 @@ impl Pick {
             }
             m.insert(k.clone(), x.clone());
         }
-        self.block = super::raw::read_block(&v)?;
+        self.set_block(super::raw::read_block(&v)?);
         Ok(())
     }
 
@@ -409,7 +409,7 @@ impl Pick {
             }
         }
         if let Ok(x) = super::raw::read_block(&v) {
-            self.block = x;
+            self.set_block(x);
         }
     }
 

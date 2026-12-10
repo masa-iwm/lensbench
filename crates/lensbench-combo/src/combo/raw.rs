@@ -64,8 +64,9 @@ impl Pick {
         Ok(p)
     }
 
-    /// 持つブロックを b に（絞りの面・操作もブロックの値）
-    pub fn set_block(&mut self, b: Block) {
+    /// 持つブロックを b に（絞りの面・操作もブロックの値）。要素の id は今のまま（b の id は使わない）
+    pub fn set_block(&mut self, mut b: Block) {
+        *b.id_mut() = std::mem::take(self.block.id_mut());
         self.block = b;
     }
 
@@ -159,6 +160,10 @@ pub mod block_value {
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Block, D::Error> {
-        read_block(&Value::deserialize(d)?).map_err(serde::de::Error::custom)
+        let v = Value::deserialize(d)?;
+        let id = v["id"].as_str().unwrap_or_default().to_string();
+        let mut b = read_block(&v).map_err(serde::de::Error::custom)?;
+        *b.id_mut() = id;
+        Ok(b)
     }
 }

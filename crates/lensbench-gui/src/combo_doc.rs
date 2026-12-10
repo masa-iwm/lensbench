@@ -432,7 +432,7 @@ mod tests {
         assert_eq!(
             (
                 p.kind(),
-                p.id().as_str(),
+                p.id(),
                 d.combo.air_at(&d.combo.chain()[k].loc, None),
                 p.part_no()
             ),

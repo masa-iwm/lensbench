@@ -142,7 +142,7 @@ impl Combo {
             .all()
             .into_iter()
             .filter_map(|l| self.get(&l))
-            .find(|p| p.id == id)
+            .find(|p| p.id() == id)
             .map(Pick::edits)
             .unwrap_or_default();
         for st in &mut self.states {
@@ -192,11 +192,11 @@ impl Combo {
     pub fn follow_base_edits(&mut self, old: &lensbench_project::Project) {
         let mut moved: Vec<(String, Value, Value)> = Vec::new();
         for l in self.all() {
-            let Some(p) = self.get(&l).filter(|p| !p.id.is_empty()) else {
+            let Some(p) = self.get(&l).filter(|p| !p.id().is_empty()) else {
                 continue;
             };
             let Some(was) =
-                lensbench_project::doc_ops::find_block(&old.blocks, &p.id).and_then(|b| b.faces())
+                lensbench_project::doc_ops::find_block(&old.blocks, p.id()).and_then(|b| b.faces())
             else {
                 continue;
             };
@@ -206,7 +206,7 @@ impl Combo {
             }
             let as_json = |v| serde_json::to_value(v).unwrap_or_default();
             moved.push((
-                p.id.clone(),
+                p.id().to_string(),
                 as_json(&was.surface_edits),
                 now.map(as_json).unwrap_or_else(|| json!([])),
             ));
@@ -307,8 +307,8 @@ impl Combo {
         {
             return None;
         }
-        let own = (!p.id.is_empty())
-            .then(|| st.set.get(&p.id)?.get("stop")?.as_u64())
+        let own = (!p.id().is_empty())
+            .then(|| st.set.get(p.id())?.get("stop")?.as_u64())
             .flatten();
         match own {
             Some(i) => Some(Some(i as usize)),

@@ -40,8 +40,10 @@ impl Pick {
     /// カタログの鏡（面は品から。半直径・膜は面の上書き）。平面の 45° 折り曲げで置く
     pub fn catalog_mirror(src: PartSource) -> Pick {
         let mut p = Pick::new(ElemKind::Mirror);
-        p.block = read_block(&json!({"type": "mirror", "fold": [45.0, 0.0], "source": src}))
-            .expect("mirror block");
+        p.set_block(
+            read_block(&json!({"type": "mirror", "fold": [45.0, 0.0], "source": src}))
+                .expect("mirror block"),
+        );
         p
     }
 
@@ -191,7 +193,8 @@ impl Pick {
 /// 新しい鏡の要素（平面、45° 折り曲げ、半直径 12.7 mm）
 pub(super) fn new_mirror(p: &mut Pick) {
     debug_assert_eq!(p.kind, ElemKind::Mirror);
-    p.block =
+    p.set_block(
         read_block(&json!({"type": "mirror", "fold": [45.0, 0.0], "surface": { "semi": 12.7 } }))
-            .expect("mirror block");
+            .expect("mirror block"),
+    );
 }

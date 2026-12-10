@@ -155,7 +155,7 @@ pub(super) fn new_lens(p: &mut Pick) {
         },
         _ => CustomLens::default(),
     };
-    p.block = Block::Lens {
+    p.set_block(Block::Lens {
         id: String::new(),
         source: LensSource::Surfaces {
             surfaces: Vec::new(),
@@ -164,7 +164,7 @@ pub(super) fn new_lens(p: &mut Pick) {
         edge: None,
         place: Default::default(),
         faces: Default::default(),
-    };
+    });
     p.set_custom(&c);
 }
 

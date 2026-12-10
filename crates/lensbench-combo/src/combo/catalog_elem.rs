@@ -9,7 +9,7 @@ impl Pick {
     /// 社のカタログの玉（vendor の part）
     pub fn new_catalog(vendor: &str, part: &str) -> Pick {
         let mut p = Pick::new(ElemKind::Catalog);
-        p.block = Block::Lens {
+        p.set_block(Block::Lens {
             id: String::new(),
             source: LensSource::Catalog {
                 vendor: vendor.into(),
@@ -19,14 +19,14 @@ impl Pick {
             edge: None,
             place: Default::default(),
             faces: Default::default(),
-        };
+        });
         p
     }
 
     /// ユーザーカタログ（lensbench 形式のファイル file）の項目 item
     pub fn new_user_item(file: &str, item: &str) -> Pick {
         let mut p = Pick::new(ElemKind::Catalog);
-        p.block = Block::Import {
+        p.set_block(Block::Import {
             id: String::new(),
             source: ImportSource::User(UserRef {
                 path: file.into(),
@@ -35,14 +35,14 @@ impl Pick {
             groups: Vec::new(),
             place: Default::default(),
             faces: Default::default(),
-        };
+        });
         p
     }
 
     /// 登録されたカタログの lensbench 形式の品（vendor の part。パスを書かない）
     pub fn new_catalog_item(vendor: &str, part: &str) -> Pick {
         let mut p = Pick::new(ElemKind::Catalog);
-        p.block = Block::Import {
+        p.set_block(Block::Import {
             id: String::new(),
             source: ImportSource::Catalog(PartRef {
                 vendor: vendor.into(),
@@ -51,7 +51,7 @@ impl Pick {
             groups: Vec::new(),
             place: Default::default(),
             faces: Default::default(),
-        };
+        });
         p
     }
 

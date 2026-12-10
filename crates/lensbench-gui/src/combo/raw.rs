@@ -119,7 +119,11 @@ pub(super) fn raw_fields(ui: &mut Ui, p: &mut Pick, k: usize) {
             match block(&text) {
                 Some(b) if r.changed() => p.set_block(b),
                 // 外で変わった（元に戻すなど）: 書き直す
-                Some(b) if !r.has_focus() && b != *p.typed_block_mut() => text = now.clone(),
+                Some(b)
+                    if !r.has_focus() && serde_json::to_value(&b).ok() != Some(p.block_json()) =>
+                {
+                    text = now.clone()
+                }
                 Some(_) => {}
                 None => {
                     ui.colored_label(
@@ -217,9 +221,10 @@ mod tests {
         // 外で変わった（元に戻す）: 欄を離れていれば書き直す
         frame(&mut p, typed(r#"{"type": "stop", "semi": 2.5}"#), &mut base);
         ctx.memory_mut(|m| m.surrender_focus(text_id));
-        *p.typed_block_mut() =
+        p.set_block(
             lensbench_combo::combo::raw::read_block(&json!({ "type": "stop", "semi": 1.0 }))
-                .unwrap();
+                .unwrap(),
+        );
         frame(&mut p, vec![], &mut base);
         let text: String = ctx.data_mut(|d| d.get_temp(base).unwrap());
         assert_eq!(

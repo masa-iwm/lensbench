@@ -12,7 +12,7 @@ use std::ops::{Deref, DerefMut};
 impl Combo {
     /// 場所 l の要素の状態の値の id（固めた id。空なら状態の値も無い）
     pub fn elem_key(&self, l: &[usize]) -> Option<&str> {
-        self.get(l).map(|p| p.id.as_str()).filter(|s| !s.is_empty())
+        self.get(l).map(|p| p.id()).filter(|s| !s.is_empty())
     }
 
     /// 場所 l の要素の id を固めて返す（状態の値を書く前に呼ぶ）
@@ -23,8 +23,8 @@ impl Combo {
             .find(|(x, _)| x.as_slice() == l)?
             .1;
         let p = self.get_mut(l)?;
-        if p.id != id {
-            p.id = id.clone();
+        if p.id() != id {
+            *p.id_mut() = id.clone();
         }
         Some(id)
     }
@@ -356,7 +356,7 @@ impl Combo {
             return;
         }
         let v = k.map(|k| {
-            let mut src = p.block(p.id.as_str())["source"].clone();
+            let mut src = p.block(p.id())["source"].clone();
             src["file"]["config"] = json!(k);
             src
         });
@@ -486,8 +486,8 @@ impl Combo {
         for l in self.all() {
             let Some(p) = self.get_mut(&l) else { continue };
             let mut elem = None;
-            if !p.id.is_empty() && !seen.insert(p.id.clone()) {
-                elem = Some(std::mem::take(&mut p.id));
+            if !p.id().is_empty() && !seen.insert(p.id().to_string()) {
+                elem = Some(std::mem::take(p.id_mut()));
             }
             let mut airs = Vec::new();
             for (k, a) in p.after.iter_mut().enumerate() {
@@ -514,7 +514,7 @@ impl Combo {
         let mut ids = self.all_ids();
         // 自動の id の要素は状態の値を持たない（固めた id だけを残す）
         for (l, id) in self.ids_all() {
-            if self.get(&l).is_some_and(|p| p.id != id) {
+            if self.get(&l).is_some_and(|p| p.id() != id) {
                 ids.remove(&id);
             }
         }

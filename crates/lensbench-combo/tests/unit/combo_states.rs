@@ -200,7 +200,7 @@ fn state_face_edits_live_in_states_and_follow_base() {
     c.set_state_names(&["A", "B"]);
     c.elem_mut(0).set_edit(0, "k", json!(-0.5));
     c.freeze_ids();
-    let id = c.elems()[0].id().clone();
+    let id = c.elems()[0].id().to_string();
     // A は半径を変えて円錐係数を受け継ぐ、B は円錐係数を変える
     c.set_state_edit(&[0], "A", 0, "r", json!(40.0));
     c.set_state_edit(&[0], "B", 0, "k", json!(-2.0));
@@ -240,7 +240,7 @@ fn removing_an_edited_face_drops_the_state_list() {
         c.push_elem(Pick::new(ElemKind::Plate));
         c.set_state_names(&["A"]);
         c.freeze_ids();
-        let id = c.elems()[0].id().clone();
+        let id = c.elems()[0].id().to_string();
         if base_k {
             c.elem_mut(0).set_edit(0, "k", json!(-0.5));
         }
@@ -295,4 +295,22 @@ fn import_groups_live_in_the_block() {
     });
     assert_eq!(p.zgroup_shift(1), Some(1.5));
     assert_eq!(p.zgroup_shift(0), Some(0.0));
+}
+
+/// 要素のブロックを作り直しても（BS の欄・ブロックの差し替え）要素の id は変わらない
+#[test]
+fn replacing_a_block_keeps_the_element_id() {
+    let mut c = Combo::with_elems(vec![
+        Pick::new(ElemKind::Plate),
+        Pick::new(ElemKind::Splitter),
+    ]);
+    c.freeze_ids();
+    let ids: Vec<String> = c.elems().iter().map(|p| p.id().to_string()).collect();
+    assert!(ids.iter().all(|x| !x.is_empty()), "{ids:?}");
+    c.elem_mut(1).edit_bs(|b| b.glass = "N-SF6".into());
+    assert_eq!(c.elems()[1].id(), ids[1]);
+    let mut p = Pick::raw(&serde_json::json!({ "type": "stop", "id": "S9", "semi": 2 })).unwrap();
+    *p.id_mut() = "S9".into();
+    p.set_block(raw::read_block(&serde_json::json!({ "type": "stop", "semi": 3 })).unwrap());
+    assert_eq!((p.id(), p.semi()), ("S9", 3.0));
 }

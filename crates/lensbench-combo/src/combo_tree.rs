@@ -350,13 +350,13 @@ impl Combo {
             .iter()
             .map(|l| {
                 let p = self.get(l).expect("all の場所");
-                !p.id.is_empty() && taken.insert(p.id.clone())
+                !p.id().is_empty() && taken.insert(p.id().to_string())
             })
             .collect();
         for (loc, fixed) in locs.into_iter().zip(fixed) {
             let p = self.get(&loc).expect("all の場所");
             if fixed {
-                ids.push((loc, p.id.clone()));
+                ids.push((loc, p.id().to_string()));
                 continue;
             }
             let base = if p.kind == ElemKind::Catalog && !p.part_no().is_empty() {
@@ -389,8 +389,8 @@ impl Combo {
     /// 変わらない。前に要素を足しても後の要素の id はずれない）
     pub fn freeze_ids(&mut self) {
         for (loc, id) in self.ids_all() {
-            if let Some(p) = self.get_mut(&loc).filter(|p| p.id.is_empty()) {
-                p.id = id;
+            if let Some(p) = self.get_mut(&loc).filter(|p| p.id().is_empty()) {
+                *p.id_mut() = id;
             }
         }
     }

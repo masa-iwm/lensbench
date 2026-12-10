@@ -12,9 +12,9 @@ impl Pick {
             locked: self.locked,
             lock_place: self.lock_place,
             group: self.group.clone(),
-            id: self.id.clone(),
             ..Pick::new(kind)
         };
+        *p.id_mut() = self.id().to_string();
         p.keep_place(self);
         p
     }
@@ -41,18 +41,18 @@ impl Pick {
     /// 新しい型番。文書では id の変更で、id を指す所も付いていく）
     pub fn replaced_by(&self, new: Pick) -> Pick {
         let keep = self.retyped(new.kind);
-        let id = if !keep.id.is_empty() && keep.id == self.part_no() {
+        let id = if !keep.id().is_empty() && keep.id() == self.part_no() {
             String::new()
         } else {
-            keep.id
+            keep.id().to_string()
         };
         let mut p = Pick {
             after: keep.after,
             lock_place: keep.lock_place,
             group: keep.group,
-            id,
             ..new
         };
+        *p.id_mut() = id;
         p.keep_place(self);
         p.set_stop_front(self.stop_front());
         let rev = self.reversed() && p.can_reverse();
