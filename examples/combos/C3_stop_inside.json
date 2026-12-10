@@ -3,6 +3,9 @@
   "format": "lensbench-project",
   "format_version": 2,
   "name": "C3 絞りを挟む 3 枚（有限物体）",
+  "glass_catalogs": [
+    "SCHOTT"
+  ],
   "wavelengths": [
     {
       "um": 0.4861327
@@ -19,7 +22,6 @@
     "type": "na",
     "value": 0.04
   },
-  "object_distance": 100.0,
   "fields": {
     "type": "object_height",
     "points": [
@@ -37,9 +39,7 @@
       ]
     ]
   },
-  "glass_catalogs": [
-    "SCHOTT"
-  ],
+  "object_distance": 100.0,
   "blocks": [
     {
       "type": "lens",

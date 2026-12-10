@@ -15,6 +15,7 @@ use crate::i18n::{tr, trf};
 pub mod diff;
 mod pts;
 pub use diff::SysDiff;
+use lensbench_project::FieldSolveSpec;
 pub use lensbench_project::Wave;
 pub use pts::FieldPt;
 
@@ -181,24 +182,24 @@ pub struct FieldSolve {
 }
 
 impl FieldSolve {
-    /// プロジェクトの `fields.solve`。面の欄は `id:面`・`object`・`image`（[`SurfAt::text`]）で、読めない文字は
-    /// そのまま書く（読むときに誤りになる）
-    fn json(&self) -> Value {
+    /// プロジェクトの `fields.solve`。面の欄は `id:面`・`object`・`image`（[`SurfAt::text`]）。読めない文字は誤り
+    pub fn spec(&self) -> Result<FieldSolveSpec, String> {
         let at = |t: &str| {
-            lensbench_project::SurfAt::parse(t)
-                .ok()
-                .and_then(|a| serde_json::to_value(a).ok())
-                .unwrap_or_else(|| json!(t))
+            lensbench_project::SurfAt::parse(t).map_err(|e| format!("fields.solve {t:?}: {e}"))
         };
-        match self.cond {
-            SolveCond::Position => json!({ "cond": "position", "surface": at(&self.s1) }),
-            SolveCond::DirSum => {
-                json!({ "cond": "dir_sum", "s1": at(&self.s1), "s2": at(&self.s2) })
-            }
-            SolveCond::DirDiff => {
-                json!({ "cond": "dir_diff", "s1": at(&self.s1), "s2": at(&self.s2) })
-            }
-        }
+        Ok(match self.cond {
+            SolveCond::Position => FieldSolveSpec::Position {
+                surface: at(&self.s1)?,
+            },
+            SolveCond::DirSum => FieldSolveSpec::DirSum {
+                s1: at(&self.s1)?,
+                s2: at(&self.s2)?,
+            },
+            SolveCond::DirDiff => FieldSolveSpec::DirDiff {
+                s1: at(&self.s1)?,
+                s2: at(&self.s2)?,
+            },
+        })
     }
 }
 
@@ -265,33 +266,6 @@ impl Combo {
     }
 }
 
-/// プロジェクトの `aperture`（Float は値 0）
-pub(crate) fn aperture_json(ap: &lensbench_project::ApertureSpec) -> Value {
-    let value = match ap.kind {
-        ApertureKind::Float => 0.0,
-        _ => ap.value,
-    };
-    json!({ "type": ap.kind.key(), "value": value })
-}
-
-/// プロジェクトの `fields`
-pub(crate) fn fields_json(kind: FieldKind, fields: &[FieldPt], solve: &FieldSolve) -> Value {
-    let mut f = json!({
-        "type": kind.key(),
-        "points": fields.iter().map(|p| json!([p.x, p.y])).collect::<Vec<_>>(),
-    });
-    if fields.iter().any(|p| p.w != 1.0) {
-        f["weights"] = json!(fields.iter().map(|p| p.w).collect::<Vec<_>>());
-    }
-    if fields.iter().any(FieldPt::has_vig) {
-        f["vignetting"] = json!(fields.iter().map(|p| p.vig).collect::<Vec<_>>());
-    }
-    if kind == FieldKind::Solve {
-        f["solve"] = solve.json();
-    }
-    f
-}
-
 /// 絞りがどこにあるか
 #[derive(Debug, Clone, PartialEq)]
 pub enum StopAt {
@@ -332,11 +306,6 @@ impl Combo {
         p.after = vec![self.stop_air.clone()];
         self.picks.insert(0, p);
         Some(0)
-    }
-
-    /// プロジェクトの `aperture`
-    pub fn aperture_json(&self) -> Value {
-        aperture_json(&self.sys.aperture)
     }
 
     /// 視野の点（[`Combo::sys`] の `fields` の点・重み・ケラレ係数）
@@ -392,13 +361,9 @@ impl Combo {
         self.sys.afocal_unit = u.unwrap_or_default();
     }
 
-    /// プロジェクトの `fields`
-    pub fn fields_json(&self) -> Value {
-        fields_json(self.field_kind(), &self.fields(), &self.field_solve)
-    }
-
-    /// プロジェクトの系の値（[`Combo::sys`] と視野・アフォーカル）を足す
-    pub fn put_settings(&self, v: &mut Value) {
+    /// プロジェクトの系の値（[`Combo::sys`] を書く形にそろえ、視野の条件の下書きを読んだもの。ブロック・状態は
+    /// 含まない）。視野が条件で決まる（solve）のに条件の面の下書きが読めなければ誤り
+    pub fn settings_project(&self) -> Result<lensbench_project::Project, String> {
         let mut s = self.sys.clone();
         s.primary = s.primary.clamp(1, s.wavelengths.len().max(1));
         if s.object_distance.is_none() {
@@ -413,28 +378,47 @@ impl Combo {
         if s.glass_catalogs.is_empty() {
             s.glass_catalogs = Combo::default().sys.glass_catalogs;
         }
-        let norm = s.fields.norm;
+        if s.aperture.kind == ApertureKind::Float {
+            s.aperture.value = 0.0;
+        }
+        s.fields.solve = match s.fields.kind {
+            FieldKind::Solve => Some(self.field_solve.spec()?),
+            _ => None,
+        };
+        Ok(s)
+    }
+
+    /// 系の値の JSON（[`Self::settings_project`] の、ブロック・機構部品・状態を除いた項目）を v に足す。状態の
+    /// `system` と比べる形で、重み 1 の波長は重みを書かない。条件の面の下書きが読めなければ条件を書かない
+    pub fn put_settings(&self, v: &mut Value) {
+        let s = match self.settings_project() {
+            Ok(s) => s,
+            Err(_) => {
+                let mut t = self.clone();
+                t.sys.fields.kind = FieldKind::Angle;
+                let mut s = t.settings_project().unwrap_or_else(|_| t.sys.clone());
+                s.fields.kind = FieldKind::Solve;
+                s
+            }
+        };
         if let (Value::Object(o), Value::Object(to)) =
             (serde_json::to_value(&s).unwrap_or_default(), &mut *v)
         {
             for (k, x) in o {
-                // 硝材カタログ・膜・マクロは後に（ブロックの後、[`Combo::project`]）
                 if !matches!(
                     k.as_str(),
                     "blocks"
                         | "mechanics"
-                        | "fields"
+                        | "states"
                         | "path"
-                        | "glass_catalogs"
-                        | "coatings"
-                        | "coating_file"
-                        | "macros"
+                        | "format"
+                        | "format_version"
+                        | "name"
                 ) {
                     to.insert(k, x);
                 }
             }
         }
-        // 重み 1 の波長は重みを書かない
         v["wavelengths"] = json!(s
             .wavelengths
             .iter()
@@ -444,12 +428,6 @@ impl Combo {
                 json!({ "um": w.um, "weight": w.weight })
             })
             .collect::<Vec<_>>());
-        v["aperture"] = self.aperture_json();
-        v["fields"] = self.fields_json();
-        if norm != lensbench_core::system::FieldNorm::Radial {
-            v["fields"]["norm"] = json!(norm);
-        }
-        v["glass_catalogs"] = json!(s.glass_catalogs);
     }
 
     /// 設定の一行の要約（開口・視野・波長・物体）

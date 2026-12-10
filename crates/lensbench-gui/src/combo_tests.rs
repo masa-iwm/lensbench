@@ -441,7 +441,7 @@ fn stale_group_shift_is_not_written() {
     c.set_state_item("tele", &id, "shift", Some(json!(1.0)));
     c.set_group_path(&[0], vec![id]);
     let v = c.project();
-    assert!(v["states"][0]["set"].as_object().unwrap().is_empty());
+    assert!(v["states"][0].get("set").is_none(), "{v}");
     let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let pr = lensbench_project::Project::from_json(&v.to_string()).unwrap();
     let env = lensbench_project::Env {

@@ -1172,11 +1172,7 @@ fn aperture_and_lead_stop_diameter() {
     assert_eq!((c.sys.aperture.value, c.lead_semi()), (0.1, 4.0));
     c.set_aperture_kind(ApertureKind::Float);
     let out = c.project();
-    assert_eq!(
-        out["aperture"],
-        json!({ "type": "float", "value": 0.0 }),
-        "{out}"
-    );
+    assert_eq!(out["aperture"], json!({ "type": "float" }), "{out}");
     assert_eq!(out["blocks"][0]["semi"], 4.0, "{out}");
 }
 

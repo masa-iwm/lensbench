@@ -866,11 +866,42 @@ impl Combo {
     /// 型つきのプロジェクトにする（[`Combo::project`] を型で読む。文字にはしない）。系の欄が読めない値
     /// （打ちかけの条件の面など）なら誤り
     pub fn to_project(&self) -> Result<lensbench_project::Project, String> {
-        serde_json::from_value(self.project()).map_err(|e| format!("project: {e}"))
+        let mut p = self.settings_project()?;
+        // 形式の印と版は Project::to_json と同じ（読む側が確かめる）
+        p.format = Some(lensbench_project::PROJECT_FORMAT.into());
+        p.format_version = Some(lensbench_project::PROJECT_FORMAT_VERSION);
+        p.name = self.name.clone();
+        (p.blocks, p.states) = self.blocks_and_states();
+        let path: String = self
+            .path()
+            .chars()
+            .map(|c| c.to_ascii_uppercase())
+            .filter(|c| matches!(c, 'T' | 'R'))
+            .collect();
+        p.path = (!path.is_empty()).then_some(path);
+        p.mechanics = self.sys.mechanics.iter().map(MechExt::out).collect();
+        Ok(p)
     }
 
-    /// プロジェクトファイル（JSON）にする
+    /// プロジェクトファイル（JSON）にする。系にできない（視野の条件の面が読めない）ときは、その項目を除いた形
     pub fn project(&self) -> Value {
+        match self.to_project() {
+            Ok(p) => serde_json::to_value(p).unwrap_or_default(),
+            Err(_) => {
+                let mut t = self.clone();
+                t.field_solve = Default::default();
+                t.sys.fields.kind = lensbench_core::system::FieldKind::Angle;
+                let mut v = t
+                    .to_project()
+                    .map_or(Value::Null, |p| serde_json::to_value(p).unwrap_or_default());
+                v["fields"]["type"] = json!("solve");
+                v
+            }
+        }
+    }
+
+    /// ブロックの並びと状態（[`Combo::to_project`]）
+    fn blocks_and_states(&self) -> (Vec<lensbench_project::Block>, Vec<lensbench_project::State>) {
         let mut blocks = Vec::new();
         if self.lead_stop() {
             let mut stop = self.lead_stop.clone();
@@ -950,56 +981,22 @@ impl Combo {
         if let Some(d) = &self.detector {
             blocks.push(lensbench_project::Block::Detector(d.clone()));
         }
-        // 形式の印と版は Project::to_json と同じ（読む側が確かめる）
-        let mut v = json!({
-            "format": lensbench_project::PROJECT_FORMAT,
-            "format_version": lensbench_project::PROJECT_FORMAT_VERSION,
-            "name": self.name,
-        });
-        self.put_settings(&mut v);
-        v["blocks"] = serde_json::to_value(blocks).unwrap_or_default();
-        let path: String = self
-            .path()
-            .chars()
-            .map(|c| c.to_ascii_uppercase())
-            .filter(|c| matches!(c, 'T' | 'R'))
-            .collect();
-        if !path.is_empty() {
-            v["path"] = json!(path);
-        }
-        if !self.sys.mechanics.is_empty() {
-            let ms: Vec<MechPlacement> = self.sys.mechanics.iter().map(MechExt::out).collect();
-            v["mechanics"] = serde_json::to_value(ms).unwrap_or_default();
-        }
-        if !self.sys.coatings.is_empty() {
-            v["coatings"] = serde_json::to_value(&self.sys.coatings).unwrap_or_default();
-        }
-        if let Some(f) = &self.sys.coating_file {
-            v["coating_file"] = json!(f);
-        }
-        if !self.sys.macros.is_empty() {
-            v["macros"] = serde_json::to_value(&self.sys.macros).unwrap_or_default();
-        }
-        if !states.is_empty() {
-            v["states"] = Value::Array(
-                states
+        let states = states
+            .into_iter()
+            .map(|(name, set)| lensbench_project::State {
+                system: self.state_project(&name),
+                picks: self.state_picks(&name).to_vec(),
+                set: set
                     .into_iter()
-                    .map(|(name, set)| {
-                        let pr = self.state_project(&name);
-                        let mut st = json!({ "name": name, "set": set });
-                        if !pr.is_empty() {
-                            st["system"] = json!(pr);
-                        }
-                        let pk = self.state_picks(&name);
-                        if !pk.is_empty() {
-                            st["picks"] = serde_json::to_value(pk).unwrap_or_default();
-                        }
-                        st
+                    .filter_map(|(k, v)| match v {
+                        Value::Object(m) => Some((k, m)),
+                        _ => None,
                     })
                     .collect(),
-            );
-        }
-        v
+                name,
+            })
+            .collect();
+        (blocks, states)
     }
 
     /// 今の状態（名前が states にあるときだけ）

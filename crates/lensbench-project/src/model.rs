@@ -11,7 +11,10 @@ pub struct Wave {
     /// 波長 [µm]
     pub um: f64,
     /// 重み（省略は 1）
-    #[serde(default = "wave_weight")]
+    #[serde(
+        default = "wave_weight",
+        skip_serializing_if = "crate::defaults::is_one"
+    )]
     pub weight: f64,
 }
 

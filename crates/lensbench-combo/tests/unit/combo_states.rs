@@ -227,7 +227,7 @@ fn element_state_values_follow_frozen_ids() {
     let l = [c.elems().len() - 1];
     assert_eq!(c.state_on(&l, "A"), None);
     let out = c.project();
-    assert_eq!(out["states"][0]["set"], serde_json::json!({}), "{out}");
+    assert!(out["states"][0].get("set").is_none(), "{out}");
     // 写して前の id が 2 つになったら、後の要素（と後の空気）に新しい id を固め、状態の値も写す
     c.set_state_on(&[0], "A", Some(false));
     c.set_state_air(&[0], "A", Some(4.0));

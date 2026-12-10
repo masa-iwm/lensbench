@@ -3,6 +3,9 @@
   "format": "lensbench-project",
   "format_version": 2,
   "name": "C1 二枚のカタログレンズ",
+  "glass_catalogs": [
+    "SCHOTT"
+  ],
   "wavelengths": [
     {
       "um": 0.4861327
@@ -36,9 +39,6 @@
       ]
     ]
   },
-  "glass_catalogs": [
-    "SCHOTT"
-  ],
   "blocks": [
     {
       "type": "stop",
