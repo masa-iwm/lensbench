@@ -297,6 +297,27 @@ mod tests {
             ts += t.elapsed().as_secs_f64();
         }
         let ms = |x: f64| x * 1e3 / n as f64;
+        let mut d = doc.combo.clone();
+        d.set_state_air(&[3], "C2", Some(99.0));
+        let t = web_time::Instant::now();
+        for _ in 0..n {
+            let _ = super::super::history::hist_names::describe(&doc.combo, &d, None);
+        }
+        println!("describe {:.2} ms", ms(t.elapsed().as_secs_f64()));
+        let (pa, pb) = (
+            doc_file::doc_of(&doc.combo).unwrap(),
+            doc_file::doc_of(&d).unwrap(),
+        );
+        let t = web_time::Instant::now();
+        for _ in 0..n {
+            let _ = super::super::history::hist_names::describe_docs(
+                &doc.combo,
+                &d,
+                [Some(&pa), Some(&pb)],
+                None,
+            );
+        }
+        println!("describe with docs {:.2} ms", ms(t.elapsed().as_secs_f64()));
         println!(
             "between {:.2} ms, apply {:.2} ms, sync {:.2} ms, total {:.2} ms",
             ms(tb),

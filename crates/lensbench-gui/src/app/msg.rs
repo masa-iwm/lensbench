@@ -312,7 +312,10 @@ impl App {
         let step = !matches!(&msg, Msg::Edit(_) | Msg::DocOps(_))
             && !matches!(&msg, Msg::Replayed(_, m) if matches!(**m, Msg::Edit(_) | Msg::DocOps(_)));
         if step {
-            self.c.d.combo_hist.commit(&self.c.d.doc.combo);
+            self.c
+                .d
+                .combo_hist
+                .commit(&self.c.d.doc.combo, self.c.d.doc.synced_truth());
             // この操作の段の名前の頭（最適化の反映・差し替えなど）
             self.c.d.combo_hist.kind = super::history::hist_names::msg_kind(&msg);
         }
@@ -330,7 +333,10 @@ impl App {
         if step {
             // 面の上書きの印も、この操作の段に含める（後の画面で付けると別の段になる）
             self.c.tidy_combo();
-            self.c.d.combo_hist.commit(&self.c.d.doc.combo);
+            self.c
+                .d
+                .combo_hist
+                .commit(&self.c.d.doc.combo, self.c.d.doc.synced_truth());
         }
         self.record(rec);
         self.c.fx.take()

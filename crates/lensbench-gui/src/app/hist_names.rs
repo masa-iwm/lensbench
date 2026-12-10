@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::*;
 use crate::state_table::{field_label, SysQ, PLACE};
 use lensbench_project::doc_ops::DocOp;
+use lensbench_project::Project;
 
 /// 中身の行の数の上限（多いときは「ほか N か所」）
 const MAX_DETAILS: usize = 12;
@@ -64,11 +65,22 @@ impl Step {
     }
 }
 
-/// a から b への変更の段。kind は操作の種類（最適化の反映・差し替えなど。欄の書き換えは None）
+/// a から b への変更の段（試験用。docs を作る [`describe_docs`]）
+#[cfg(test)]
 pub(crate) fn describe(a: &Combo, b: &Combo, kind: Option<&str>) -> Step {
+    describe_docs(a, b, [None, None], kind)
+}
+
+/// a から b への変更の段（kind は操作の種類。最適化の反映・差し替えなど、欄の書き換えは None）。docs は a・b の文書（[`doc_file::doc_of`]）が手元にあれば渡す（無ければ作る）
+pub(crate) fn describe_docs(
+    a: &Combo,
+    b: &Combo,
+    docs: [Option<&Project>; 2],
+    kind: Option<&str>,
+) -> Step {
     let base = super::combo_change(a, b);
     let mut details = if a.elems().len() == b.elems().len() {
-        changes(a, b)
+        changes(a, b, docs)
     } else {
         Vec::new()
     };
@@ -90,11 +102,17 @@ pub(crate) fn describe(a: &Combo, b: &Combo, kind: Option<&str>) -> Step {
 }
 
 /// 変わった所の行（「何: 前 → 後」）。前後の文書（[`doc_file::doc_of`]）の差の操作から作る。面の上書きは面と値の名前ごと
-fn changes(a: &Combo, b: &Combo) -> Vec<String> {
-    let (Ok(pa), Ok(pb)) = (doc_file::doc_of(a), doc_file::doc_of(b)) else {
+fn changes(a: &Combo, b: &Combo, docs: [Option<&Project>; 2]) -> Vec<String> {
+    fn doc<'a>(c: &Combo, d: Option<&'a Project>) -> Result<std::borrow::Cow<'a, Project>, String> {
+        match d {
+            Some(p) => Ok(std::borrow::Cow::Borrowed(p)),
+            None => doc_file::doc_of(c).map(std::borrow::Cow::Owned),
+        }
+    }
+    let (Ok(pa), Ok(pb)) = (doc(a, docs[0]), doc(b, docs[1])) else {
         return Vec::new();
     };
-    let Ok(ops) = lensbench_project::doc_ops::diff(&pa, &pb) else {
+    let Ok(ops) = lensbench_project::doc_ops::changes(&pa, &pb) else {
         return Vec::new();
     };
     let va = serde_json::to_value(&pa).unwrap_or(Value::Null);
@@ -462,6 +480,15 @@ mod tests {
         b.set_air_after(1, 12.5);
         let s = describe(&a, &b, Some("Optimize"));
         assert!(s.title.starts_with("Optimize: Element 2 ("), "{s:?}");
+        // 手元の文書を渡しても同じ名前
+        let docs = [doc_file::doc_of(&a).ok(), doc_file::doc_of(&b).ok()];
+        let d = describe_docs(
+            &a,
+            &b,
+            [docs[0].as_ref(), docs[1].as_ref()],
+            Some("Optimize"),
+        );
+        assert_eq!((d.title, d.details), (s.title.clone(), s.details.clone()));
         assert!(
             s.title.ends_with("air: 1 → 12.5") || s.title.contains("→ 12.5"),
             "{s:?}"

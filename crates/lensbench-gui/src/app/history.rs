@@ -23,6 +23,8 @@ pub(super) struct ComboHist {
     pub(super) kind: Option<&'static str>,
     /// 最後に段に積んだ（落ち着いた）組合せ
     last: Option<Combo>,
+    /// last の文書（積んだときに手元にあれば。段の名前の差に使い回す）
+    last_doc: Option<lensbench_project::Project>,
     /// last が今の組合せと同じと確かめた版（版が同じ間は比べない）
     last_at: std::cell::Cell<Option<u64>>,
     /// 前の画面で入力を受けていた欄（欄を移ったら、前の欄の入力を 1 段にする）
@@ -184,10 +186,18 @@ impl ComboHist {
     /// 画面ごとに呼ぶ。組合せが変わって操作が終わったら（ポインタを離し入力欄を離れたか、別の欄へ移ったら）前を
     /// 積む。時間では区切らない。操作（[`Msg`]）の前後でも区切る（[`App::update`]）。busy はポインタを押しているか
     /// 欄が入力を受けている、focus はその欄
-    pub(super) fn track(&mut self, cur: &Combo, rev: u64, busy: bool, focus: Option<egui::Id>) {
+    /// doc は cur の文書（手元にあれば）
+    pub(super) fn track(
+        &mut self,
+        cur: &Combo,
+        rev: u64,
+        (busy, focus): (bool, Option<egui::Id>),
+        doc: Option<&lensbench_project::Project>,
+    ) {
         let moved = std::mem::replace(&mut self.focus, focus) != focus;
         let Some(last) = &self.last else {
             self.last = Some(cur.clone());
+            self.last_doc = doc.cloned();
             self.last_at.set(Some(rev));
             return;
         };
@@ -199,20 +209,22 @@ impl ComboHist {
             return;
         }
         if !busy || moved {
-            self.commit(cur);
+            self.commit(cur, doc);
             self.last_at.set(Some(rev));
         }
     }
 
-    /// 前の落ち着いた組合せを積む（変わっていなければ何もしない）
-    pub(super) fn commit(&mut self, cur: &Combo) {
+    /// 前の落ち着いた組合せを積む（変わっていなければ何もしない）。doc は cur の文書（手元にあれば、
+    /// [`crate::combo_doc::ComboDoc::synced_truth`]）
+    pub(super) fn commit(&mut self, cur: &Combo, doc: Option<&lensbench_project::Project>) {
         let kind = self.kind.take();
         if self.last.as_ref() == Some(cur) {
             return;
         }
         self.last_at.set(None);
+        let last_doc = std::mem::replace(&mut self.last_doc, doc.cloned());
         if let Some(last) = self.last.replace(cur.clone()) {
-            let what = hist_names::describe(&last, cur, kind);
+            let what = hist_names::describe_docs(&last, cur, [last_doc.as_ref(), doc], kind);
             if !std::mem::take(&mut self.from_serve) {
                 self.serve_step = Some(what.title.clone());
             }
@@ -233,6 +245,7 @@ impl ComboHist {
     /// serve の段を戻した・進めた後の組合せ c を、段にせずに今の組合せにする
     pub(super) fn adopt(&mut self, c: &Combo) {
         self.last = Some(c.clone());
+        self.last_doc = None;
         self.last_at.set(None);
         self.serve_step = None;
     }
@@ -263,10 +276,11 @@ impl ComboHist {
     /// まだ serve に積んでいない段を n 段戻す（back）・やり直す。戻した後の組合せ（組み直すと、残った変更を
     /// 一番上の段の名前で serve に積む）
     pub(super) fn step(&mut self, cur: &Combo, back: bool, n: usize) -> Option<Combo> {
-        self.commit(cur);
+        self.commit(cur, None);
         let c = walk(&mut self.hist, cur, back, n)?;
         self.serve_step = self.hist.top(true).map(|t| t.1.title.clone());
         self.last = Some(c.clone());
+        self.last_doc = None;
         self.last_at.set(None);
         Some(c)
     }
@@ -277,6 +291,7 @@ impl ComboHist {
         self.serve_keep = false;
         self.serve_step = None;
         self.last = Some(c.clone());
+        self.last_doc = None;
         self.last_at.set(None);
         Some(c)
     }
@@ -589,7 +604,9 @@ impl Core {
     pub(super) fn undo(&mut self, back: bool, n: usize) {
         // 戻して要素が減っても「外しました」は出さない
         self.d.combo_census = None;
-        self.d.combo_hist.commit(&self.d.doc.combo);
+        self.d
+            .combo_hist
+            .commit(&self.d.doc.combo, self.d.doc.synced_truth());
         let n = n.max(1);
         let (local, serve, base) = (
             self.d.combo_hist.list(back).len(),
@@ -700,23 +717,23 @@ mod tests {
         let mut c = Combo::default();
         let name0 = c.name.clone();
         let r = at(&c);
-        h.track(&c, r, false, None);
+        h.track(&c, r, (false, None), None);
         assert!(!h.can(&c, r, true));
         c.name = "a".into();
         let r = at(&c);
-        h.track(&c, r, true, None);
+        h.track(&c, r, (true, None), None);
         c.name = "ab".into();
         let r = at(&c);
-        h.track(&c, r, true, None);
+        h.track(&c, r, (true, None), None);
         assert!(h.hist.is_empty(true) && h.can(&c, r, true));
-        h.track(&c, r, false, None);
+        h.track(&c, r, (false, None), None);
         assert_eq!(h.hist.len(true), 1);
         // 同じ版のままなら比べ直さず、元に戻す段も増えない
-        h.track(&c, r, false, None);
+        h.track(&c, r, (false, None), None);
         assert_eq!(h.hist.len(true), 1);
         c.name = "x".into();
         let r = at(&c);
-        h.track(&c, r, false, None);
+        h.track(&c, r, (false, None), None);
         assert_eq!(h.list(true).len(), 2);
         assert!(
             h.list(true)[0].title.contains("name"),
@@ -731,12 +748,12 @@ mod tests {
         let f = h.step(&b, false, 1).unwrap();
         assert_eq!(f.name, "ab");
         let r = at(&f);
-        h.track(&f, r, false, None);
+        h.track(&f, r, (false, None), None);
         assert!(h.can(&f, r, true));
         let mut g = f.clone();
         g.name = "y".into();
         let r = at(&g);
-        h.track(&g, r, false, None);
+        h.track(&g, r, (false, None), None);
         assert!(!h.can(&g, r, false));
         assert_eq!(h.step(&g, true, 1).unwrap().name, "ab");
         // まとめて 2 段戻す
@@ -757,28 +774,28 @@ mod tests {
         let (fa, fb) = (Some(egui::Id::unique("a")), Some(egui::Id::unique("b")));
         let mut c = Combo::default();
         let r = at(&c);
-        h.track(&c, r, false, None);
+        h.track(&c, r, (false, None), None);
         // 欄に入った（まだ変えていない）
-        h.track(&c, r, true, fa);
+        h.track(&c, r, (true, fa), None);
         c.name = "a".into();
         let r = at(&c);
-        h.track(&c, r, true, fa);
+        h.track(&c, r, (true, fa), None);
         std::thread::sleep(std::time::Duration::from_millis(900));
         c.name = "ab".into();
         let r = at(&c);
-        h.track(&c, r, true, fa);
+        h.track(&c, r, (true, fa), None);
         assert!(h.hist.is_empty(true));
         // 別の欄へ移った: 前の欄の入力が 1 段
         c.name = "abc".into();
         let r = at(&c);
-        h.track(&c, r, true, fb);
+        h.track(&c, r, (true, fb), None);
         assert_eq!(h.hist.len(true), 1);
-        h.track(&c, r, false, None);
+        h.track(&c, r, (false, None), None);
         assert_eq!(h.hist.len(true), 1);
-        h.commit(&c);
+        h.commit(&c, None);
         assert_eq!(h.hist.len(true), 1);
         c.name = "x".into();
-        h.commit(&c);
+        h.commit(&c, None);
         assert_eq!(h.hist.len(true), 2);
     }
 

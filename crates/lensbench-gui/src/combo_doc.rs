@@ -109,6 +109,15 @@ impl ComboDoc {
         self.truth.clone().filter(|_| self.truth_err.is_none())
     }
 
+    /// 文書の正が今の組合せの文書と同じなら（[`ComboDoc::sync`] の後で組合せを変えていない）、その正。
+    /// 組合せから文書を作り直さずに使える
+    pub(crate) fn synced_truth(&self) -> Option<&lensbench_project::Project> {
+        let synced = self.seen.as_ref() == Some(&self.combo);
+        self.truth
+            .as_ref()
+            .filter(|_| synced && self.truth_err.is_none())
+    }
+
     /// 組合せの変更を正に当てる（組合せのプロジェクトとの差を操作にして）
     fn absorb(&mut self) {
         let p = match crate::app::doc_file::doc_of(&self.combo) {

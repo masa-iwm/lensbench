@@ -14,6 +14,38 @@ pub fn diff(a: &Project, b: &Project) -> Result<Vec<DocOp>, String> {
     diff_applied(a, b).map(|(ops, _)| ops)
 }
 
+/// 変わった所を見るための差（元に戻すの段の名前など）。[`diff`] と同じ操作だが、当てて b になるかを確かめない
+/// （細かく訳せない変更はブロックの並びの置き換え）。当てる操作には [`diff`] を使う
+pub fn changes(a: &Project, b: &Project) -> Result<Vec<DocOp>, String> {
+    let va = serde_json::to_value(a).map_err(|e| e.to_string())?;
+    let vb = serde_json::to_value(b).map_err(|e| e.to_string())?;
+    if va == vb {
+        return Ok(Vec::new());
+    }
+    let mut ops = Vec::new();
+    if let Some(fields) = top(&va, &vb) {
+        ops.push(DocOp::SetProject { fields });
+    }
+    let n = ops.len();
+    let ids = (crate::refs::ids(&va), crate::refs::ids(&vb));
+    let lead = lead_stop(&va["blocks"]);
+    if blocks(
+        list(&va["blocks"]),
+        list(&vb["blocks"]),
+        lead,
+        &ids,
+        &mut ops,
+    )
+    .is_none()
+    {
+        ops.truncate(n);
+        ops.push(DocOp::ReplaceBlocks {
+            blocks: b.blocks.clone(),
+        });
+    }
+    Ok(ops)
+}
+
 /// [`diff`] と、その操作を a に当てたプロジェクト（b と同じ内容。当て直さずに文書の正にできる）
 pub fn diff_applied(a: &Project, b: &Project) -> Result<(Vec<DocOp>, Project), String> {
     let va = serde_json::to_value(a).map_err(|e| e.to_string())?;

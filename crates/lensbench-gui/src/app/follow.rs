@@ -51,7 +51,9 @@ impl Core {
         let Some(c) = self.doc_combo(&v["project"], true) else {
             return;
         };
-        self.d.combo_hist.commit(&self.d.doc.combo);
+        self.d
+            .combo_hist
+            .commit(&self.d.doc.combo, self.d.doc.synced_truth());
         self.d.combo_hist.kind = Some(tr("From serve"));
         self.d.doc.combo = c;
         // 場はもうこの組合せ（GUI の段にはこの後「serve から」で積み、serve の段には積まない）

@@ -7,7 +7,7 @@ mod follow;
 pub use follow::{find_block, follow_base_edits};
 mod states;
 
-pub use diff::{diff, diff_applied};
+pub use diff::{changes, diff, diff_applied};
 
 use crate::{Block, Project};
 use schemars::JsonSchema;

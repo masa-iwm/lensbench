@@ -1,6 +1,6 @@
 //! プロジェクトの差を文書の操作に訳す（`doc_ops::diff`）: 当てると後のプロジェクトになり、項目の変更は細かい操作になる
 
-use lensbench_project::doc_ops::{apply, diff, DocOp};
+use lensbench_project::doc_ops::{apply, changes, diff, DocOp};
 use lensbench_project::Project;
 use serde_json::{json, Value};
 
@@ -26,10 +26,14 @@ fn doc() -> Value {
     })
 }
 
-/// a → b の操作を当てると b になる（操作の列を返す）
+/// a → b の操作を当てると b になる（操作の列を返す）。当てて確かめない差（`changes`、段の名前用）も同じ操作
 fn round(a: &Value, b: &Value) -> Vec<DocOp> {
     let (pa, pb) = (read(a), read(b));
     let ops = diff(&pa, &pb).unwrap();
+    assert_eq!(
+        serde_json::to_value(changes(&pa, &pb).unwrap()).unwrap(),
+        serde_json::to_value(&ops).unwrap()
+    );
     let got = apply(&pa, &ops).unwrap();
     assert_eq!(
         serde_json::to_value(got).unwrap(),

@@ -93,10 +93,12 @@ impl App {
         }
         // 組合せの版をここで進める（以下と次の画面の「写しと同じか」は版で見る）
         self.c.d.doc.sync();
-        self.c
-            .d
-            .combo_hist
-            .track(&self.c.d.doc.combo, self.c.d.doc.rev, busy, focus);
+        self.c.d.combo_hist.track(
+            &self.c.d.doc.combo,
+            self.c.d.doc.rev,
+            (busy, focus),
+            self.c.d.doc.synced_truth(),
+        );
         // 最後に玉を足した組合せの系ができたら、像面を近軸の焦点へ
         if self.c.d.doc.refocus
             && self.c.d.loc.file.is_some()
