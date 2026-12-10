@@ -378,8 +378,9 @@ impl Core {
                         return;
                     }
                     if let Some(p) = self.d.doc.combo.el_mut(k) {
-                        p.edits_mut()
-                            .retain(|e| !(e.surface == i && names.contains(&e.field.as_str())));
+                        p.with_edits(|v| {
+                            v.retain(|e| !(e.surface == i && names.contains(&e.field.as_str())))
+                        });
                     }
                     if !self.s.auto_build {
                         {

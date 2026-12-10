@@ -154,7 +154,7 @@ fn surface_edits_follow_the_element() {
     c.insert_elem(0, Pick::new(ElemKind::Lens));
     assert_eq!(edits_of(&c.project(), "L3")[0]["surface"], 1);
     // 上書きが無ければ書かない
-    c.elem_mut(2).edits_mut().clear();
+    c.elem_mut(2).set_edits(&[]);
     assert_eq!(edits_of(&c.project(), "L3"), Value::Null);
 }
 /// 面の数・順・元が変わったら、面番号の上書き（edits・ops）を外す。値だけの変更では残す

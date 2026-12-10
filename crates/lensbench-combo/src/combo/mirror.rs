@@ -133,7 +133,7 @@ impl Pick {
     pub fn mirror_coat(&self) -> &str {
         if self.mirror_source().is_some() {
             return self
-                .base_edit(0, "coating")
+                .face_set(0, "coating")
                 .and_then(Value::as_str)
                 .unwrap_or("");
         }
@@ -145,8 +145,7 @@ impl Pick {
 
     pub fn set_mirror_coat(&mut self, c: &str) {
         if self.mirror_source().is_some() {
-            self.edits
-                .retain(|e| !(e.surface == 0 && e.field == "coating"));
+            self.with_edits(|v| v.retain(|e| !(e.surface == 0 && e.field == "coating")));
             if !c.trim().is_empty() {
                 self.set_edit(0, "coating", json!(c.trim()));
             }
@@ -161,7 +160,7 @@ impl Pick {
     pub fn mirror_semi(&self) -> f64 {
         if self.mirror_source().is_some() {
             return self
-                .base_edit(0, "semi")
+                .face_set(0, "semi")
                 .and_then(Value::as_f64)
                 .unwrap_or(0.0);
         }
@@ -177,8 +176,7 @@ impl Pick {
     /// 鏡の半直径を書く（0 は自動）
     pub fn set_mirror_semi(&mut self, v: f64) {
         if self.mirror_source().is_some() {
-            self.edits
-                .retain(|e| !(e.surface == 0 && e.field == "semi"));
+            self.with_edits(|v| v.retain(|e| !(e.surface == 0 && e.field == "semi")));
             if v != 0.0 {
                 self.set_edit(0, "semi", json!(v));
             }

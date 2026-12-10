@@ -349,8 +349,6 @@ pub struct Pick {
     /// 名前は前の版と同じ extra（読めない前の作業の状態は、要素を既定にせず状態ごと読まない）
     #[serde(rename = "extra", with = "raw::block_value")]
     pub(crate) block: lensbench_project::Block,
-    /// 面の表で変えた面の値（ブロックの surface_edits になる）
-    pub(crate) edits: Vec<SurfEdit>,
     /// 種類だけが持つ欄（自作の玉・平板、鏡、BS、開口、.zmx。[`KindData`]、読み書きは [`Pick::custom`] など）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) data: Option<Box<KindData>>,
@@ -399,7 +397,6 @@ impl Default for Pick {
             lock_place: false,
             // 既定の種類（カタログの玉）の空のブロック
             block: raw::empty_catalog(),
-            edits: Vec::new(),
             data: None,
             ports: Vec::new(),
             state_edits: BTreeMap::new(),
@@ -737,7 +734,7 @@ impl Combo {
         fn walk(ps: &[Pick], n: &mut [usize; 3]) {
             for p in ps {
                 n[0] += 1;
-                n[2] += p.edits.len() + p.ops().len();
+                n[2] += p.edits().len() + p.ops().len();
                 for b in &p.ports {
                     walk(&b.picks, n);
                 }

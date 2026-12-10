@@ -221,11 +221,11 @@ mod tests {
         ];
         let spans = vec![Some([1, 3])];
         let mut p = combo::Pick::default();
-        p.edits_mut().push(combo::SurfEdit {
+        p.set_edits(&[combo::SurfEdit {
             surface: 1,
-            field: "semi_auto".into(),
-            value: serde_json::json!(false),
-        });
+            field: "semi".into(),
+            value: serde_json::json!("auto"),
+        }]);
         let picks = vec![&p];
         assert_eq!(face_of(&rows, &spans, 3), Some((0, 1)));
         assert_eq!(face_of(&rows, &spans, 2), None);

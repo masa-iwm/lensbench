@@ -42,7 +42,7 @@ fn custom_lens_takes_values() {
     // 玉の中を空気にするのは上書き
     p.write_face(0, "material", json!("")).unwrap();
     assert_eq!((p.custom().glass.as_str(), p.edits().len()), ("F2", 1));
-    p.edits_mut().clear();
+    p.set_edits(&[]);
     // 最後の面の後（要素の後の空気）は上書き。欄の無い SurfSpec の値（膜）は面の more に
     p.write_face(1, "t", json!(9.0)).unwrap();
     p.write_face(0, "coating", json!("AR")).unwrap();
@@ -424,7 +424,7 @@ fn semi_auto_goes_into_the_row() {
     z.set_surf_rows(&[row]);
     z.write_face(0, "semi", json!(4.0)).unwrap();
     z.write_face(0, "semi", json!("auto")).unwrap();
-    assert_eq!(z.base_edit(0, "semi"), Some(&json!("auto")));
+    assert_eq!(z.base_edit(0, "semi"), Some(json!("auto")));
     // 自作の玉も同じ。前に保存した固定の上書きは外れる
     let mut l = lens();
     l.set_edit(0, "semi_auto", json!(false));
@@ -438,7 +438,7 @@ fn semi_auto_goes_into_the_row() {
     let mut c = Pick::new_catalog("LB", "X");
     c.write_face(0, "semi", json!(20.0)).unwrap();
     c.write_face(0, "semi", json!("auto")).unwrap();
-    assert_eq!(c.base_edit(0, "semi"), Some(&json!("auto")));
+    assert_eq!(c.base_edit(0, "semi"), Some(json!("auto")));
 }
 
 /// 面の並び: 座標ブレークを除いて数える
@@ -483,7 +483,7 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
     let mut p = Pick::new(ElemKind::Surfaces);
     *p.id_mut() = "S".into();
     let cbf = |k: &str| format!("{}{k}", lensbench_combo::combo_tree::CB_FIELD);
-    *p.edits_mut() = vec![
+    p.set_edits(&[
         SurfEdit {
             surface: 1,
             field: "t".into(),
@@ -494,7 +494,7 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
             field: cbf("ignore"),
             value: json!(true),
         },
-    ];
+    ]);
     p.set_state_edit("A", 0, &cbf("ignore"), json!(true));
     p.set_state_edit("A", 1, "t", json!(4.0));
     *p.mc_picks_mut() = vec![McPick {
@@ -519,8 +519,8 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
     c.elem_mut(0).shift_rows(&m);
     c.shift_row_refs("S", &m);
     let p = &c.elems()[0];
-    assert_eq!(p.base_edit(1, "t"), Some(&json!(3.0)));
-    assert_eq!(p.base_edit(0, &cbf("ignore")), Some(&json!(true)));
+    assert_eq!(p.base_edit(1, "t"), Some(json!(3.0)));
+    assert_eq!(p.base_edit(0, &cbf("ignore")), Some(json!(true)));
     assert_eq!(p.state_edit("A", 0, &cbf("ignore")), None);
     assert_eq!(p.state_edit("A", 1, "t"), Some(&json!(4.0)));
     assert_eq!(p.mc_picks()[0].key, format!("face:0:{}", cbf("ignore")));
@@ -598,4 +598,34 @@ fn unwritable_face_types_are_refused() {
     let e = p.write_face(1, "type", json!("FRESNELS")).unwrap_err();
     assert!(e.contains("FRESNELS") && e.contains("unlock"), "{e}");
     assert_eq!(p, before);
+}
+
+#[test]
+fn surface_edits_live_in_the_block() {
+    // 面の上書きは要素の欄でなく、ブロックの surface_edits にある
+    let mut p = lens();
+    let e = |s: usize, f: &str, v: serde_json::Value| SurfEdit {
+        surface: s,
+        field: f.into(),
+        value: v,
+    };
+    p.set_edits(&[e(0, "t", json!(6.0)), e(1, "semi", json!("auto"))]);
+    let b = p.block("L1");
+    assert_eq!(
+        b["surface_edits"],
+        json!([{"surface": 0, "set": {"t": 6.0}}, {"surface": 1, "set": {"semi": "auto"}}])
+    );
+    assert_eq!(p.edits().len(), 2);
+    assert_eq!(p.face_set(0, "t"), Some(&json!(6.0)));
+    // 変わらない書き換えはブロックを変えない・空にすると消える
+    let before = p.clone();
+    p.with_edits(|_| ());
+    assert_eq!(p, before);
+    p.set_edits(&[]);
+    assert!(!p.has_edits());
+    assert!(p.block("L1").get("surface_edits").is_none());
+    // 面の上書きを持てない種類（BS）は何もしない
+    let mut bs = Pick::new(ElemKind::Splitter);
+    bs.set_edits(&[e(0, "t", json!(1.0))]);
+    assert!(!bs.has_edits());
 }

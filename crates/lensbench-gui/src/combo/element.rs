@@ -74,7 +74,7 @@ pub(super) fn element_settings(
                 ))
                 .clicked()
             {
-                p.edits_mut().clear();
+                p.set_edits(&[]);
                 if let Some(o) = p.ops_mut() {
                     o.clear();
                 }

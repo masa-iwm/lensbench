@@ -232,7 +232,7 @@ impl Combo {
             .map(|(pi, part)| {
                 let mut q = if pi == 0 {
                     let mut q = p.clone();
-                    q.edits.clear();
+                    q.set_edits(&[]);
                     if let Some(o) = q.ops_mut() {
                         o.clear();
                     }
@@ -281,7 +281,7 @@ impl Combo {
             })
             .collect();
         // 面の上書き・操作を分けた先へ（ほかの部分の面を指す操作は移せないので分けない）
-        for e in &p.edits {
+        for e in &p.edits() {
             if e.field.starts_with(crate::combo_tree::CB_FIELD) {
                 return Err(
                     tr("An element with changed coordinate break values can't be split").into(),
@@ -290,7 +290,7 @@ impl Combo {
             let &(pi, f) = face_of.get(e.surface).ok_or_else(outside)?;
             let mut e = e.clone();
             e.surface = f;
-            out[pi].edits.push(e);
+            out[pi].with_edits(|v| v.push(e));
         }
         // 絞りの面も分けた先の面へ
         if let Some(i) = p.stop() {

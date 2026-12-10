@@ -9,9 +9,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use crate::combo::Air;
-use crate::combo::{
-    Combo, ElemKind, GroupDef, MechPick, Pick, SurfEdit, SurfKind, SurfRow, ZGroup,
-};
+use crate::combo::{Combo, ElemKind, GroupDef, MechPick, Pick, SurfKind, SurfRow, ZGroup};
 use crate::sysset::{ApertureKind, FieldSolve, SolveCond};
 use lensbench_project::{FieldSolveSpec, FieldsSpec, Project};
 
@@ -653,17 +651,19 @@ pub fn is_branched_bs(b: &Value) -> bool {
 
 /// 要素のブロック 1 つ。組合せの欄で同じブロックを書けなければ、ブロックをそのまま持つ要素に
 fn elem_or_raw(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
-    // 面の上書きは要素の edits に（ブロックの中身と分けて持つ。絞り・操作はブロックのまま）
+    // 面の上書きはブロックの中身と比べずに、要素のブロックへ戻す
     let mut b = b.clone();
     let es = b.as_object_mut().and_then(|o| o.remove("surface_edits"));
     let mut p = elem_or_raw_inner(&b, groups)?;
-    for e in es.as_ref().and_then(Value::as_array).into_iter().flatten() {
-        for (surface, field, value) in crate::combo_tree::edit_items(e)? {
-            p.edits.push(SurfEdit {
-                surface,
-                field,
-                value,
-            });
+    if let Some(es) = es {
+        // 欄の名前に開けるか（開けない上書きは組合せで書けない）
+        for e in es.as_array().into_iter().flatten() {
+            crate::combo_tree::edit_items(e)?;
+        }
+        let list = serde_json::from_value(es).map_err(|e| format!("surface_edits: {e}"))?;
+        match p.block.faces_mut() {
+            Some(f) => f.surface_edits = list,
+            None => return Err("surface_edits on a block without faces".into()),
         }
     }
     Ok(p)
@@ -1087,14 +1087,14 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                         let mut named: Vec<(usize, String)> = Vec::new();
                         for e in x.as_array().ok_or("state surface_edits")? {
                             for (surface, field, v) in crate::combo_tree::edit_items(e)? {
-                                if q.base_edit(surface, &field) != Some(&v) {
+                                if q.base_edit(surface, &field).as_ref() != Some(&v) {
                                     q.set_state_edit(&n, surface, &field, v.clone());
                                 }
                                 named.push((surface, field));
                             }
                         }
                         // 基本の上書きのうち状態で書いていないものは、状態で外したもの（組合せでは書けない）
-                        if q.edits
+                        if q.edits()
                             .iter()
                             .any(|b| !named.contains(&(b.surface, b.field.clone())))
                         {

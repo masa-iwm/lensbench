@@ -770,18 +770,8 @@ fn go(
         let mut loc = prefix.to_vec();
         loc.push(i);
         let id = (cx.id_of)(&loc);
+        // 面の上書き・操作・絞りはブロックの値（面はこの要素の面）
         let mut b = p.block(&id);
-        // 面の上書き（面はこの要素の面）。持てないブロック（BS など）には書かない。操作・絞りはブロックの値で、
-        // 上書きの後ろに置く
-        if block_has_faces(&b) {
-            let o = b.as_object_mut().expect("ブロック");
-            let (ops, stop) = (o.remove("surface_ops"), o.remove("stop"));
-            if !p.edits.is_empty() {
-                o.insert("surface_edits".into(), edits_json(&p.edits));
-            }
-            o.extend(ops.map(|x| ("surface_ops".to_string(), x)));
-            o.extend(stop.map(|x| ("stop".to_string(), x)));
-        }
         if p.is_branched() {
             for (k, key) in ["b", "c", "d"].into_iter().enumerate() {
                 let mut sub = loc.clone();

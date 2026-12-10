@@ -511,7 +511,7 @@ mod tests {
         let kinds: Vec<ElemKind> = c.elems().iter().map(|p| p.kind()).collect();
         assert_eq!(kinds, [ElemKind::Surfaces, ElemKind::Lens], "{kinds:?}");
         let l = &c.elems()[1];
-        assert_eq!(l.base_edit(0, "mech"), Some(&json!(9.0)));
+        assert_eq!(l.base_edit(0, "mech"), Some(json!(9.0)));
         assert_eq!(l.base_edit(1, "chip"), None);
         let n = &c.state_list()[1];
         assert_eq!(l.state_edit(n, 0, "mech"), Some(&json!(10.0)));

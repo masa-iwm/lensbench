@@ -122,12 +122,13 @@ fn write_after(row: &mut SurfRow, key: &str, v: &Value) -> bool {
 impl Pick {
     /// 面の値の上書きを足す（同じ面・同じ値の前の上書きは置き換える）
     pub fn set_edit(&mut self, surface: usize, field: &str, value: Value) {
-        self.edits
-            .retain(|e| !(e.surface == surface && e.field == field));
-        self.edits.push(SurfEdit {
-            surface,
-            field: field.into(),
-            value,
+        self.with_edits(|v| {
+            v.retain(|e| !(e.surface == surface && e.field == field));
+            v.push(SurfEdit {
+                surface,
+                field: field.into(),
+                value,
+            });
         });
     }
 
@@ -141,11 +142,11 @@ impl Pick {
     }
 
     /// 基本の面 surface の値 field の上書き
-    pub fn base_edit(&self, surface: usize, field: &str) -> Option<&Value> {
-        self.edits
-            .iter()
+    pub fn base_edit(&self, surface: usize, field: &str) -> Option<Value> {
+        self.edits()
+            .into_iter()
             .find(|e| e.surface == surface && e.field == field)
-            .map(|e| &e.value)
+            .map(|e| e.value)
     }
 
     /// 状態 n の面 surface の値 field を value にする（同じ面・同じ値の上書きは置き換える）
@@ -178,13 +179,12 @@ impl Pick {
     pub fn edits_in(&self, n: &str) -> Option<Vec<SurfEdit>> {
         let own = self.state_edits.get(n).filter(|v| !v.is_empty())?;
         let mut out: Vec<SurfEdit> = self
-            .edits
-            .iter()
+            .edits()
+            .into_iter()
             .filter(|e| {
                 !own.iter()
                     .any(|o| o.surface == e.surface && o.field == e.field)
             })
-            .cloned()
             .collect();
         out.extend(own.iter().cloned());
         Some(out)
@@ -196,7 +196,7 @@ impl Pick {
         if self.write_source(rel, key, &value) {
             // 中身に書いた値を、前の上書きが隠さないように（クリア半径は固定・自動の上書きも）
             let same = |f: &str| f == key || (key == "semi" && f == "semi_auto");
-            self.edits.retain(|e| !(e.surface == rel && same(&e.field)));
+            self.with_edits(|v| v.retain(|e| !(e.surface == rel && same(&e.field))));
         } else {
             let e = SurfEdit {
                 surface: rel,
@@ -216,17 +216,19 @@ impl Pick {
 
     /// 前に保存した面の上書きのうち、中身に書けるものを中身に移す（開いたとき。前は自作の玉の値も上書きだった）
     pub fn bake_edits(&mut self) {
-        if self.edits.is_empty() {
+        if !self.has_edits() {
             return;
         }
-        let edits = std::mem::take(&mut self.edits);
+        let edits = self.edits();
+        let mut keep = Vec::new();
         for e in edits {
             if !self.write_source(e.surface, &e.field, &e.value) {
-                self.edits.push(e);
+                keep.push(e);
             }
         }
+        self.set_edits(&keep);
         // 面の数え方の印（自作の玉は面の表にすると変わる）
-        self.edits_for = if self.edits.is_empty() && self.ops().is_empty() {
+        self.edits_for = if keep.is_empty() && self.ops().is_empty() {
             String::new()
         } else {
             self.surf_sig()
@@ -463,11 +465,13 @@ impl Pick {
         // 玉の端に足すと、空気との境目は足した面に移る。端の面の膜の上書きも新しい端の面へ（透過・偏光を変えない）
         if self.kind == ElemKind::Lens && (pos == 0 || pos == n) {
             let (from, to) = if pos == 0 { (1, 0) } else { (n - 1, n) };
-            for e in &mut self.edits {
-                if e.surface == from && e.field == "coating" {
-                    e.surface = to;
+            self.with_edits(|v| {
+                for e in v.iter_mut() {
+                    if e.surface == from && e.field == "coating" {
+                        e.surface = to;
+                    }
                 }
-            }
+            });
         }
         Ok(())
     }
@@ -496,7 +500,7 @@ impl Pick {
                 None => false,
             })
         };
-        remap(&mut self.edits);
+        self.with_edits(|v| remap(v));
         for v in self.state_edits.values_mut() {
             remap(v);
         }
@@ -619,7 +623,7 @@ impl Pick {
                 }
             })
         };
-        remap(&mut self.edits);
+        self.with_edits(|v| remap(v));
         for v in self.state_edits.values_mut() {
             remap(v);
         }

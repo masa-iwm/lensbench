@@ -122,7 +122,7 @@ impl Pick {
     pub fn drop_stale_edits(&mut self) -> usize {
         // 前面（0）・.zmx の絞りの面は面の数が変わっても同じ面を指す
         let stale_stop = self.stop().is_some_and(|i| i > 0) && self.kind != ElemKind::ZmxRange;
-        if self.edits.is_empty()
+        if !self.has_edits()
             && !stale_stop
             && self.ops().is_empty()
             && self.state_edits.is_empty()
@@ -140,7 +140,7 @@ impl Pick {
         if self.edits_for == sig {
             return 0;
         }
-        let n = self.edits.len()
+        let n = self.edits().len()
             + self.ops().len()
             + usize::from(stale_stop)
             + self.state_edits.values().map(Vec::len).sum::<usize>()
@@ -150,7 +150,7 @@ impl Pick {
                 .iter()
                 .filter(|m| m.face_surf().is_some())
                 .count();
-        self.edits.clear();
+        self.set_edits(&[]);
         if let Some(o) = self.ops_mut() {
             o.clear();
         }

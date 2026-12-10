@@ -138,11 +138,14 @@ fn at<'a>(root: &'a Value, path: &[Seg]) -> Option<&'a Value> {
     })
 }
 
-/// 面の上書きの並び（`picks/k/edits`・`picks/k/state_edits/状態`）の中の場所なら、その並びの場所
+/// 面の上書きの並び（ブロックの `picks/k/extra/surface_edits`・`picks/k/state_edits/状態`）の中の場所なら、
+/// その並びの場所
 fn edits_list(path: &[Seg]) -> Option<&[Seg]> {
     match path {
-        [Seg::Key(p), Seg::Index(_), Seg::Key(e), ..] if p == "picks" && e == "edits" => {
-            Some(&path[..3])
+        [Seg::Key(p), Seg::Index(_), Seg::Key(x), Seg::Key(e), ..]
+            if p == "picks" && x == "extra" && e == "surface_edits" =>
+        {
+            Some(&path[..4])
         }
         [Seg::Key(p), Seg::Index(_), Seg::Key(e), Seg::Key(_), ..]
             if p == "picks" && e == "state_edits" =>
@@ -159,17 +162,28 @@ fn edit_changes(b: &Combo, list: &[Seg], old: Option<&Value>, new: Option<&Value
         v.and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .filter_map(|e| {
-                let s = e.get("surface")?.as_u64()?;
-                let f = e.get("field")?.as_str()?.to_string();
-                Some(((s, f), e.get("value").cloned().unwrap_or(Value::Null)))
+            .flat_map(|e| {
+                // ブロックの形（{"surface": i, "set": {…}}）と、状態の上書きの形（{"surface", "field", "value"}）
+                if e.get("set").is_some() {
+                    return crate::combo_tree::edit_items(e)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|(s, f, v)| ((s as u64, f), v))
+                        .collect();
+                }
+                let one = || {
+                    let s = e.get("surface")?.as_u64()?;
+                    let f = e.get("field")?.as_str()?.to_string();
+                    Some(((s, f), e.get("value").cloned().unwrap_or(Value::Null)))
+                };
+                one().into_iter().collect::<Vec<_>>()
             })
             .collect()
     };
     let (ma, mb) = (map(old), map(new));
     let el = what(b, &list[..2]);
-    let state = match list.get(3) {
-        Some(Seg::Key(st)) => format!(" [{st}]"),
+    let state = match (list.get(2), list.get(3)) {
+        (Some(Seg::Key(e)), Some(Seg::Key(st))) if e == "state_edits" => format!(" [{st}]"),
         _ => String::new(),
     };
     let keys: BTreeSet<&(u64, String)> = ma.keys().chain(mb.keys()).collect();
@@ -406,15 +420,17 @@ mod tests {
         );
         // 面の上書き（面の表・多重構成の表の面の行）
         let mut b = a.clone();
-        b.elem_mut(0).edits_mut().push(crate::combo::SurfEdit {
-            surface: 0,
-            field: "t".into(),
-            value: json!(6.0),
+        b.elem_mut(0).with_edits(|v| {
+            v.push(crate::combo::SurfEdit {
+                surface: 0,
+                field: "t".into(),
+                value: json!(6.0),
+            })
         });
         let s = describe(&a, &b, None);
         assert!(s.title.contains("surface 1 thickness: — → 6"), "{s:?}");
         let mut c = b.clone();
-        c.elem_mut(0).edits_mut()[0].value = json!(7.0);
+        c.elem_mut(0).with_edits(|v| v[0].value = json!(7.0));
         let s = describe(&b, &c, None);
         assert!(s.title.contains("surface 1 thickness: 6 → 7"), "{s:?}");
         // 多くの所: 1 行目＋ほか、中身は全部

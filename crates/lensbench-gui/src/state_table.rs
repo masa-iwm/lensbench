@@ -391,7 +391,6 @@ impl Face {
             .active_state()
             .is_some_and(|n| p.state_edit(n, self.surf, &self.field).is_some());
         p.base_edit(self.surf, &self.field)
-            .cloned()
             .or_else(|| if cur_own { None } else { now(&key) })
             .or_else(|| cache.get(&key).cloned())
     }

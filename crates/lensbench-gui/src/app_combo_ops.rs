@@ -229,7 +229,7 @@ impl Core {
             b.sort();
             let mut moved = false;
             if a != b {
-                *p.edits_mut() = edits;
+                p.set_edits(&edits);
                 moved = true;
             }
             if let Some(o) = p.ops_mut().filter(|o| **o != ops) {
