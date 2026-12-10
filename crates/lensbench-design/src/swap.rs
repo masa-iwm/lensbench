@@ -54,7 +54,9 @@ pub struct Filter {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PartRef {
+    /// メーカー
     pub vendor: String,
+    /// 型番
     pub part: String,
 }
 
@@ -67,6 +69,7 @@ pub struct Slot {
     /// 候補の型番（空なら filter で絞ったカタログのすべて）
     #[serde(default)]
     pub parts: Vec<PartRef>,
+    /// 候補の絞り込み（parts が空のとき）
     #[serde(default)]
     pub filter: Filter,
     /// 向き（reversed）を両方試す（false ならブロックの向きのまま）
@@ -78,6 +81,7 @@ pub struct Slot {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SwapSpec {
+    /// 差し替える所の並び
     pub slots: Vec<Slot>,
     /// 組ごとに最適化する変数（"d1.t"・"d1.t=0.5:40"・"G2.shift"、または `{"name": "d1.t", "min": 0.5, "max": 40}`）
     #[serde(default)]
@@ -88,6 +92,7 @@ pub struct SwapSpec {
     /// 基準
     #[serde(default)]
     pub reference: SwapRef,
+    /// 評価関数の瞳の環の数（既定 3）
     #[serde(default = "three")]
     pub rings: usize,
     /// 組ごとの反復の上限
@@ -222,7 +227,9 @@ type Range = (f64, f64);
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum VarSpec {
+    /// 文字の短い形
     Short(String),
+    /// オブジェクトの形
     Full(VarRange),
 }
 
@@ -230,6 +237,7 @@ pub enum VarSpec {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct VarRange {
+    /// 変数の名前（"d1.t"・"G2.shift" など）
     pub name: String,
     /// 下限（省けば無し）
     #[serde(default, skip_serializing_if = "Option::is_none")]

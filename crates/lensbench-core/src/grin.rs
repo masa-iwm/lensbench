@@ -27,9 +27,11 @@ pub const MAX_STEP: f64 = 1.0;
 /// Gradient 5 の分散（SGRIN.DAT の組）
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct Sgrin {
+    /// 組の名前
     pub name: String,
     /// 波長の範囲 [µm]
     pub lmin: f64,
+    /// 波長の範囲の上限 [µm]
     pub lmax: f64,
     /// 基準波長 [µm]
     pub lref: f64,
@@ -42,6 +44,7 @@ pub struct Sgrin {
 /// Gradium の分布（PROFILE.GRD の組）
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct GradiumProfile {
+    /// 分布の名前
     pub name: String,
     /// 分散の名前（SGRIN.DAT の組）
     pub family: String,
@@ -61,18 +64,26 @@ pub struct GradiumProfile {
     Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
 pub struct Grad9Mat {
+    /// n0 = B + C/λ² の B
     pub b: f64,
+    /// n0 = B + C/λ² の C
     pub c: f64,
+    /// A = (K0 + K1/λ² + K2/λ⁴)² の K0
     pub k0: f64,
+    /// K1
     pub k1: f64,
+    /// K2
     pub k2: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[allow(clippy::large_enum_variant)]
 pub enum GrinKind {
+    /// Gradium（軸方向の分布）
     Gradium {
+        /// 分布
         prof: GradiumProfile,
+        /// 分散
         disp: Sgrin,
         /// 分布の上の位置のずれ Δz
         dz: f64,
@@ -82,7 +93,9 @@ pub enum GrinKind {
         /// （止めない側は端の屈折率の一様な媒質）
         cap: u8,
     },
+    /// Gradient 9
     Grad9 {
+        /// 材料
         mat: Grad9Mat,
         /// 形の傾きの項 tan α、tan β
         tan: [f64; 2],
@@ -92,6 +105,7 @@ pub enum GrinKind {
 /// 面の後ろの屈折率分布
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct Grin {
+    /// 分布の種類と値
     pub kind: GrinKind,
     /// OpticStudio の刻み Δt（パラメータ 1）。ここでは刻みの初めの値にだけ使う
     pub dt: f64,

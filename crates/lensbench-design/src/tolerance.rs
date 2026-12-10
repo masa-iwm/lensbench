@@ -21,7 +21,7 @@
 //! | `compensators` | 補償子（"9.t"・"G1.shift=-1:1"、または {"param", "lo", "hi", "configs"}。configs は効く構成の番号（1 から）の並びで、省くと全構成で同じ値。構成ごとに別の値にするときは構成ごとに 1 つずつ書く） |
 //! | `comp_iters` | 補償子の DLS の反復の上限（10） |
 //! | `merit` | 評価関数: "wavefront"（既定）・"spot"・"none"（terms だけ） |
-//! | `rings`・`ref` | 既定の評価関数の瞳のリング数（3）・基準（"centroid"・"chief"） |
+//! | `rings`・`reference` | 既定の評価関数の瞳のリング数（3）・基準（"centroid"・"chief"） |
 //! | `terms` | 足す評価関数の項（[`crate::merit`] の形。MTF・近軸量など） |
 //! | `sensitivity` | 公差ごとの感度も求める（true） |
 //! | `percentiles` | 出す百分位（[50, 80, 90, 95, 98]） |

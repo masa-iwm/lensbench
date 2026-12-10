@@ -9,10 +9,12 @@
           "type": "number"
         },
         "z0": {
+          "description": "穴の z の範囲の端 [mm]",
           "format": "double",
           "type": "number"
         },
         "z1": {
+          "description": "穴の z の範囲のもう一方の端 [mm]",
           "format": "double",
           "type": "number"
         }
@@ -925,6 +927,7 @@
       "description": "系に置いた機構部品",
       "properties": {
         "bores": {
+          "description": "穴の並び",
           "items": {
             "$ref": "#/$defs/Bore"
           },
@@ -952,6 +955,7 @@
           "type": "number"
         },
         "name": {
+          "description": "部品の名前",
           "type": "string"
         },
         "offset": {
@@ -971,6 +975,7 @@
         },
         "outer_radius": {
           "default": 0.0,
+          "description": "外径の半径 [mm]（0 なら穴から決める）",
           "format": "double",
           "type": "number"
         },

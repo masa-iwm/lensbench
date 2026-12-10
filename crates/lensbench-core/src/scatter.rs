@@ -64,6 +64,7 @@ fn is_zero(x: &f64) -> bool {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Scatter {
+    /// 散乱のモデル
     pub model: ScatterModel,
     /// 散乱する割合（Lambert・Gauss。0〜1、省略で 1）。ABg は使わない（BSDF の積分で決まる）
     #[serde(default = "one", skip_serializing_if = "is_one")]
@@ -74,8 +75,10 @@ pub struct Scatter {
     /// ABg の A・B・g（BSDF = A / (B + |β − β0|^g) [1/sr]）
     #[serde(default, skip_serializing_if = "is_zero")]
     pub a: f64,
+    /// ABg の B
     #[serde(default, skip_serializing_if = "is_zero")]
     pub b: f64,
+    /// ABg の g
     #[serde(default, skip_serializing_if = "is_zero")]
     pub g: f64,
     /// 散乱する側（省略で反射と透過の両方）

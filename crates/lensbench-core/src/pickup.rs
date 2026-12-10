@@ -47,10 +47,15 @@ impl Kind {
     Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
 pub struct Pickup {
+    /// 値を決める面の番号
     pub dst: usize,
+    /// 元の面の番号
     pub src: usize,
+    /// 決める量
     pub what: Kind,
+    /// 倍率
     pub scale: f64,
+    /// 足す値
     pub offset: f64,
     /// 元の量（別の列からのピックアップ）。None は what と同じ
     #[serde(default)]

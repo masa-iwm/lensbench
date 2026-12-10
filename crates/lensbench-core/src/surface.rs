@@ -56,6 +56,7 @@ pub struct Binary2 {
     pub order: f64,
     /// 正規化半径
     pub norm: f64,
+    /// 係数の並び [rad]（i 番目は ρ^{2(i+1)} の係数）
     pub coef: Vec<f64>,
 }
 
@@ -80,8 +81,11 @@ impl Binary2 {
 /// Cylinder Fresnel の屈折に使う面: z = c y² / (1 + √(1 − (1 + k) c² y²)) + Σ coef[i] y^{2(i+1)}
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct CylFresnel {
+    /// 曲率 [1/mm]
     pub c: f64,
+    /// 円錐係数
     pub k: f64,
+    /// 偶数次の係数の並び（i 番目は y^{2(i+1)} の係数）
     pub coef: Vec<f64>,
 }
 
@@ -226,8 +230,11 @@ fn is_zero(x: &f64) -> bool {
 /// `plates` があれば（複屈折材の板）遅延は板ごとの Δn(λ)·d/λ で、行列は板の行列の積（光の通る順）
 #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
 pub struct Retarder {
+    /// 軸の向き [deg]（x から y へ）
     pub axis_deg: f64,
+    /// 軸の向きの振幅透過
     pub tx: f64,
+    /// 軸に直交する向きの振幅透過
     pub ty: f64,
     /// 設計波長での遅延 [波長]（λ/4 板は 0.25、偏光子は 0）
     pub retardance: f64,
@@ -246,13 +253,16 @@ pub struct Retarder {
 /// 斜めに入る光での遅延の変化は見ない（垂直入射の値）
 #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema, Debug, Clone, PartialEq)]
 pub struct Plate {
+    /// 常光の屈折率のガラスの名前（異常光は 名前-E）
     pub material: String,
     /// 厚さ [mm]
     pub thickness: f64,
+    /// 速い軸の向き [deg]（波長板の axis_deg からの角度）
     pub axis_deg: f64,
     /// 常光・異常光のガラス（[`Retarder::resolve`] で引く）
     #[serde(default)]
     pub o: Option<crate::glass::Glass>,
+    /// 異常光のガラス
     #[serde(default)]
     pub e: Option<crate::glass::Glass>,
 }

@@ -13,29 +13,69 @@ use crate::{invalid, notimpl};
 #[derive(schemars::JsonSchema)]
 pub enum SolveKind {
     /// 厚さ: 次の面での主波長の近軸マージナル光線の高さ = height（MAZH 高さ 0）
-    MarginalHeight { height: f64 },
+    MarginalHeight {
+        /// 次の面での高さ [mm]
+        height: f64,
+    },
     /// 厚さ: 次の面での実光線（軸上、瞳 (0, zone)、主波長）の高さ = height（MAZH 高さ 帯、帯 ≠ 0）
-    MarginalHeightZone { height: f64, zone: f64 },
+    MarginalHeightZone {
+        /// 次の面での高さ [mm]
+        height: f64,
+        /// 瞳の帯（正規化瞳座標の y、0 でない）
+        zone: f64,
+    },
     /// 厚さ: 次の面での近軸主光線の高さ = height（CHZH 高さ 0）
-    ChiefHeight { height: f64 },
+    ChiefHeight {
+        /// 次の面での高さ [mm]
+        height: f64,
+    },
     /// 厚さ: 軸上の視野・主波長の実光線（瞳 (0, zone)）の像面での OPD [波] = opd（OPDZ OPD 帯）。OPD は
     /// [`crate::opd::opd`]（OpticStudio の光線の OPD、OPDC と同じ）
-    Opd { opd: f64, zone: f64 },
+    Opd {
+        /// 像面での OPD [波]
+        opd: f64,
+        /// 瞳の帯（正規化瞳座標の y）
+        zone: f64,
+    },
     /// 厚さ: 次の面を近軸の瞳（その空間で近軸主光線が軸を切る位置）に置く（TPUP）
     PupilPosition,
     /// 厚さ: 半径方向の高さ radius（0 は面の半直径）でのコバ厚 = thickness（EDGE コバ厚 r）
-    Edge { thickness: f64, radius: f64 },
+    Edge {
+        /// コバ厚 [mm]
+        thickness: f64,
+        /// 測る半径方向の高さ [mm]（0 は面の半直径）
+        radius: f64,
+    },
     /// 厚さ: 面 other から次の面までの距離（厚さの和 Σ t[other..=この面]）= length（TOLE s 長さ）。other が後ろなら、
     /// この面から面 other までの距離 Σ t[この面..other] = length
-    Position { other: usize, length: f64 },
+    Position {
+        /// 距離の基準の面の番号
+        other: usize,
+        /// 距離 [mm]
+        length: f64,
+    },
     /// 厚さ: 面 other の厚さ + この面の厚さ = sum（TCOM s 和）
-    Compensator { other: usize, sum: f64 },
+    Compensator {
+        /// 厚さを足す相手の面の番号
+        other: usize,
+        /// 厚さの和 [mm]
+        sum: f64,
+    },
     /// 厚さ: 次の面を面 other の曲率中心に置く（TCOC s 0。平面は R = 1e10）
-    CenterOfCurvature { other: usize },
+    CenterOfCurvature {
+        /// 曲率中心を使う面の番号
+        other: usize,
+    },
     /// 曲率: 面の後の近軸マージナル光線の傾き = angle（CURV c 2 値）
-    MarginalAngle { angle: f64 },
+    MarginalAngle {
+        /// 面の後の近軸マージナル光線の傾き
+        angle: f64,
+    },
     /// 曲率: 面の後の近軸主光線の傾き = angle（CURV c 3 値）
-    ChiefAngle { angle: f64 },
+    ChiefAngle {
+        /// 面の後の近軸主光線の傾き
+        angle: f64,
+    },
     /// 曲率: 近軸マージナル光線が面に垂直に入る（CURV c 5）
     MarginalNormal,
     /// 曲率: 近軸主光線が面に垂直に入る（CURV c 6）
@@ -43,17 +83,35 @@ pub enum SolveKind {
     /// 曲率: 近軸マージナル光線で不遊（u′/n′ = u/n、CURV c 7）
     Aplanatic,
     /// 曲率: この面を含む玉（後ろがガラスなら次の面と、そうでなければ前の面と）のパワー = power（CURV c 8 値）
-    ElementPower { power: f64 },
+    ElementPower {
+        /// 玉のパワー [1/mm]
+        power: f64,
+    },
     /// 曲率: 曲率中心を面 other の頂点に置く（CURV c 9 s）
-    ConcentricSurface { other: usize },
+    ConcentricSurface {
+        /// 頂点に曲率中心を置く面の番号
+        other: usize,
+    },
     /// 曲率: 曲率中心を面 other の曲率中心に置く（CURV c 10 s。平面は R = 1e10）
-    ConcentricRadius { other: usize },
+    ConcentricRadius {
+        /// 曲率中心を合わせる面の番号
+        other: usize,
+    },
     /// 曲率: 面の後の近軸マージナル光線の傾き = −1/(2 fnum)（CURV c 11 F）
-    FNumber { fnum: f64 },
+    FNumber {
+        /// F ナンバー
+        fnum: f64,
+    },
     /// 曲率: ZPL のマクロ（[`System::macros`] の番号 index）の SOLVERETURN の値（CURV c 12 … "名前"）
-    MacroCurv { index: u16 },
+    MacroCurv {
+        /// マクロの番号（系のマクロの並びの番号、0 始まり）
+        index: u16,
+    },
     /// 厚さ: ZPL のマクロ（[`System::macros`] の番号 index）の SOLVERETURN の値
-    MacroThick { index: u16 },
+    MacroThick {
+        /// マクロの番号（系のマクロの並びの番号、0 始まり）
+        index: u16,
+    },
 }
 
 impl Default for SolveKind {
@@ -155,7 +213,9 @@ impl SolveKind {
     Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
 pub struct Solve {
+    /// ソルブを付ける面の番号
     pub surf: usize,
+    /// ソルブの種類と条件の値
     #[serde(flatten)]
     pub kind: SolveKind,
 }

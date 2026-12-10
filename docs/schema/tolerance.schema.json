@@ -3,10 +3,12 @@
     "CatEntry": {
       "anyOf": [
         {
+          "description": "組の名前（\"commercial\"・\"precision\"・\"high\"・\"none\"）",
           "type": "string"
         },
         {
-          "$ref": "#/$defs/CatFields"
+          "$ref": "#/$defs/CatFields",
+          "description": "玉の公差の項目と rules"
         }
       ],
       "description": "メーカーの公差: 項目のオブジェクト（rules つき）か組の名前"
@@ -105,7 +107,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "くさびを入れる面（省略は設定の wedge_face。前・後ろは玉のもとの向き）"
         }
       },
       "type": "object"
@@ -133,9 +136,11 @@
     "Compensators": {
       "anyOf": [
         {
-          "$ref": "#/$defs/VarSpec"
+          "$ref": "#/$defs/VarSpec",
+          "description": "1 つ"
         },
         {
+          "description": "並び",
           "items": {
             "$ref": "#/$defs/VarSpec"
           },
@@ -232,10 +237,12 @@
     "LensEntry": {
       "anyOf": [
         {
+          "description": "組の名前（\"commercial\"・\"precision\"・\"high\"・\"none\"）",
           "type": "string"
         },
         {
-          "$ref": "#/$defs/LensFields"
+          "$ref": "#/$defs/LensFields",
+          "description": "玉の公差の項目"
         }
       ],
       "description": "玉の公差: 項目のオブジェクトか組の名前"
@@ -324,7 +331,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "くさびを入れる面（省略は設定の wedge_face。前・後ろは玉のもとの向き）"
         }
       },
       "type": "object"
@@ -333,10 +341,13 @@
       "description": "既定の評価関数",
       "oneOf": [
         {
-          "enum": [
-            "wavefront",
-            "spot"
-          ],
+          "const": "wavefront",
+          "description": "RMS 波面収差（既定）",
+          "type": "string"
+        },
+        {
+          "const": "spot",
+          "description": "RMS スポット半径",
           "type": "string"
         },
         {
@@ -364,9 +375,11 @@
     "Radial": {
       "anyOf": [
         {
+          "description": "true は円の中で一様、false は組にしない",
           "type": "boolean"
         },
         {
+          "description": "\"uniform\"・\"normal\"・\"normal:σの数\"",
           "type": "string"
         }
       ],
@@ -407,6 +420,7 @@
           ]
         },
         "dia_ge": {
+          "description": "外径 [mm] ≥ 値",
           "format": "double",
           "type": [
             "number",
@@ -414,6 +428,7 @@
           ]
         },
         "dia_gt": {
+          "description": "外径 [mm] > 値",
           "format": "double",
           "type": [
             "number",
@@ -421,6 +436,7 @@
           ]
         },
         "dia_le": {
+          "description": "外径 [mm] ≤ 値",
           "format": "double",
           "type": [
             "number",
@@ -452,6 +468,7 @@
           ]
         },
         "efl_ge": {
+          "description": "|焦点距離| [mm] ≥ 値",
           "format": "double",
           "type": [
             "number",
@@ -459,6 +476,7 @@
           ]
         },
         "efl_gt": {
+          "description": "|焦点距離| [mm] > 値",
           "format": "double",
           "type": [
             "number",
@@ -466,6 +484,7 @@
           ]
         },
         "efl_le": {
+          "description": "|焦点距離| [mm] ≤ 値",
           "format": "double",
           "type": [
             "number",
@@ -536,7 +555,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "くさびを入れる面（省略は設定の wedge_face。前・後ろは玉のもとの向き）"
         }
       },
       "type": "object"
@@ -553,9 +573,11 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "分布（省略は設定の dist）"
         },
         "hi": {
+          "description": "ずれの上限",
           "format": "double",
           "type": [
             "number",
@@ -563,12 +585,14 @@
           ]
         },
         "label": {
+          "description": "結果に出す名前（省略はパラメータの名前を + でつないだもの）",
           "type": [
             "string",
             "null"
           ]
         },
         "lo": {
+          "description": "ずれの下限（hi と組で書く。pm とどちらか一方）",
           "format": "double",
           "type": [
             "number",
@@ -638,6 +662,7 @@
           ]
         },
         "hi": {
+          "description": "動かす範囲の上限（省略は制限なし）",
           "format": "double",
           "type": [
             "number",
@@ -645,6 +670,7 @@
           ]
         },
         "lo": {
+          "description": "動かす範囲の下限（省略は制限なし）",
           "format": "double",
           "type": [
             "number",
@@ -652,6 +678,7 @@
           ]
         },
         "param": {
+          "description": "パラメータの名前（\"9.t\" など）",
           "type": "string"
         }
       },
@@ -663,10 +690,12 @@
     "VarSpec": {
       "anyOf": [
         {
+          "description": "\"9.t\" か、範囲つきの \"G1.shift=-1:1\"",
           "type": "string"
         },
         {
-          "$ref": "#/$defs/VarObj"
+          "$ref": "#/$defs/VarObj",
+          "description": "オブジェクト"
         }
       ],
       "description": "補償子: \"9.t\"・\"G1.shift=-1:1\" か {\"param\", \"lo\", \"hi\", \"configs\"}"
@@ -851,7 +880,8 @@
         {
           "type": "null"
         }
-      ]
+      ],
+      "description": "既定の評価関数の RMS の基準（\"centroid\"）: \"centroid\"（重心）・\"chief\"（主光線）"
     },
     "rings": {
       "description": "既定の評価関数の瞳のリング数（3）",

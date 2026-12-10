@@ -21,10 +21,14 @@ pub enum FieldType {
 #[serde(rename_all = "snake_case")]
 #[derive(schemars::JsonSchema)]
 pub enum FieldKind {
+    /// 角度 [deg]
     #[default]
     Angle,
+    /// 物体高 [mm]
     ObjectHeight,
+    /// 近軸像高 [mm]
     ParaxialImageHeight,
+    /// 実像高 [mm]
     RealImageHeight,
     /// 条件で定める視野（[`FieldType::Solve`]）
     Solve,
@@ -96,13 +100,24 @@ impl FieldKind {
 pub enum FieldCond {
     /// 面 surf での位置 (x, y) = 視野の値（JSON の欄の名前は surface）
     Position {
+        /// 面の番号
         #[serde(rename = "surface")]
         surf: usize,
     },
     /// 面 s1 と s2 での方向余弦 (l, m) の和 = 視野の値（法線入射で戻る主光線なら 0）
-    DirSum { s1: usize, s2: usize },
+    DirSum {
+        /// 1 つ目の面の番号
+        s1: usize,
+        /// 2 つ目の面の番号
+        s2: usize,
+    },
     /// 面 s1 と s2 での方向余弦 (l, m) の差（s1 − s2）= 視野の値
-    DirDiff { s1: usize, s2: usize },
+    DirDiff {
+        /// 引かれる側の面の番号
+        s1: usize,
+        /// 引く側の面の番号
+        s2: usize,
+    },
 }
 /// 視野の正規化（瞳・視野の座標の 1 を何にとるか。.zmx の FTYP の 6 番目）。JSON の名前は "radial"・"rect"
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -268,9 +283,12 @@ impl AfocalUnit {
 #[serde(rename_all = "snake_case")]
 #[derive(schemars::JsonSchema)]
 pub enum Aiming {
+    /// なし
     #[default]
     Off,
+    /// 近軸
     Paraxial,
+    /// 実光線
     Real,
 }
 
@@ -472,11 +490,13 @@ pub struct InputPolarization {
     /// 電場の x・y の振幅（正規化しない。強度をそろえて使う）
     #[serde(default)]
     pub jx: f64,
+    /// 電場の y の振幅（省略は 1）
     #[serde(default = "one")]
     pub jy: f64,
     /// x・y の位相 [deg]
     #[serde(default)]
     pub phase_x: f64,
+    /// y の位相 [deg]
     #[serde(default)]
     pub phase_y: f64,
 }

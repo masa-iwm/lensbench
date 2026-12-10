@@ -459,6 +459,7 @@ impl Host for SysHost<'_> {
     Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
 pub struct MacroParm {
+    /// 値を入れる面の番号
     pub surf: usize,
     /// [`System::macros`] の番号
     pub id: u16,

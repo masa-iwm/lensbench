@@ -84,7 +84,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 mod defaults;
-use defaults::{default_catalogs, is_yes, one, one_f64, wave_weight, yes};
+use defaults::{default_catalogs, is_yes, one, wave_weight, yes};
 
 #[doc(hidden)]
 pub mod back;
@@ -113,6 +113,7 @@ use turn::*;
 pub mod lens_edge;
 #[doc(hidden)]
 pub mod model;
+mod polarizer;
 mod replace_ret;
 use replace_ret::*;
 mod part_source;

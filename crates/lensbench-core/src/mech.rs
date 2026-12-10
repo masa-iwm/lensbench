@@ -15,7 +15,9 @@ use crate::system::{FieldSel, System};
     Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
 pub struct Bore {
+    /// 穴の z の範囲の端 [mm]
     pub z0: f64,
+    /// 穴の z の範囲のもう一方の端 [mm]
     pub z1: f64,
     /// 半径 [mm]
     pub radius: f64,
@@ -24,6 +26,7 @@ pub struct Bore {
 /// 系に置いた機構部品
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct MechPart {
+    /// 部品の名前
     pub name: String,
     /// 置く基準の面（その面の局所座標）
     pub surface: usize,
@@ -33,10 +36,12 @@ pub struct MechPart {
     /// 傾き [tx, ty, tz] [deg]（ずらした後、x → y → z の順）
     #[serde(default)]
     pub tilt: [f64; 3],
+    /// 穴の並び
     pub bores: Vec<Bore>,
     /// 外形（描画・重なりの確認用）: 部品の z の範囲と外径の半径。0 なら穴から決める
     #[serde(default)]
     pub length: f64,
+    /// 外径の半径 [mm]（0 なら穴から決める）
     #[serde(default)]
     pub outer_radius: f64,
     /// 素子を保持する内壁の半径（保持径の半分）。0 なら穴の半径が内壁

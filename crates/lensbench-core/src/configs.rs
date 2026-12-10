@@ -15,12 +15,14 @@ pub struct Configs {
     pub n: usize,
     /// 今の系に入っている構成（1 始まり）
     pub active: usize,
+    /// 行の並び
     pub rows: Vec<ConfigRow>,
 }
 
 /// 多重構成の表の 1 行
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct ConfigRow {
+    /// 行のパラメータ
     pub param: Param,
     /// 構成ごとの値（長さは構成の数）。ピックアップの構成の値は元の構成から求めた値。
     /// 材料・膜の行（[`Kind::Material`]・[`Kind::Coating`]）は `names` の番号（0 始まり）
@@ -40,10 +42,14 @@ pub struct ConfigRow {
     Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
 pub struct ConfigPick {
+    /// 値を決める構成の番号（1 始まり）
     pub k: usize,
+    /// 元の構成の番号（1 始まり）
     pub from: usize,
+    /// 倍率（省略は 1）
     #[serde(default = "one")]
     pub scale: f64,
+    /// 足す値（省略は 0）
     #[serde(default)]
     pub offset: f64,
     /// 元の行（同じ表の行のパラメータ）。省くと同じ行

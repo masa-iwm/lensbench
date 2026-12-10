@@ -1,13 +1,16 @@
 //! プロジェクトファイルの形（ブロック・面・状態・環境）と状態の当て方
 
 use super::*;
+pub use crate::polarizer::{PlateSpec, PolarizerSpec, WaveplateSpec};
 use crate::state_picks::patch;
 use lensbench_core::error::{code, Error};
 use lensbench_core::system::{GlassTemplate, InputPolarization};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Wave {
+    /// 波長 [µm]
     pub um: f64,
+    /// 重み（省略は 1）
     #[serde(default = "wave_weight")]
     pub weight: f64,
 }
@@ -21,8 +24,10 @@ impl Wave {
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ApertureSpec {
+    /// 開口の種類
     #[serde(rename = "type")]
     pub kind: ApertureKind,
+    /// 開口の値（種類の単位: 入射瞳径 mm・F 値・NA など）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub value: f64,
 }
@@ -35,19 +40,34 @@ pub use lensbench_core::system::FieldKind;
 #[serde(tag = "cond", rename_all = "snake_case")]
 pub enum FieldSolveSpec {
     /// 面 surface での主光線の位置 = 視野の値
-    Position { surface: SurfAt },
+    Position {
+        /// 面（ブロックの面か物体面・像面）
+        surface: SurfAt,
+    },
     /// 面 s1・s2 での主光線の方向余弦 (l, m) の和 = 視野の値（法線入射で戻るなら 0）
-    DirSum { s1: SurfAt, s2: SurfAt },
+    DirSum {
+        /// 1 つ目の面
+        s1: SurfAt,
+        /// 2 つ目の面
+        s2: SurfAt,
+    },
     /// 差（s1 − s2）= 視野の値
-    DirDiff { s1: SurfAt, s2: SurfAt },
+    DirDiff {
+        /// 引かれる側の面
+        s1: SurfAt,
+        /// 引く側の面
+        s2: SurfAt,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FieldsSpec {
+    /// 視野の種類（省略は angle）
     #[serde(rename = "type", default)]
     pub kind: FieldKind,
     /// 視野の (x, y)
     pub points: Vec<[f64; 2]>,
+    /// 視野ごとの重み（省略は 1）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub weights: Vec<f64>,
     /// type = solve のときの条件
@@ -193,224 +213,80 @@ impl Semi {
     }
 }
 
-pub(crate) fn inf_f64() -> f64 {
-    f64::INFINITY
-}
-
-pub(crate) fn is_inf(x: &f64) -> bool {
-    x.is_infinite()
-}
-
-/// 直線偏光子（理想）: 透過軸の向きの強度透過率 `transmittance`、直交する向きは `transmittance / extinction_ratio`
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct PolarizerSpec {
-    /// 透過軸の向き [deg]（x から y へ）
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-    pub axis_deg: f64,
-    /// 消光比（1000 は 1000:1。省略は無限 = 直交の向きを通さない）
-    #[serde(default = "inf_f64", skip_serializing_if = "is_inf")]
-    pub extinction_ratio: f64,
-    /// 透過軸の向きの強度透過率
-    #[serde(default = "one_f64", skip_serializing_if = "crate::defaults::is_one")]
-    pub transmittance: f64,
-}
-
-/// 波長板: 速い軸 `axis_deg` に対する遅い軸の遅延。理想（材料なし）は (order + retardance)·wavelength_um/λ 波長。
-/// `material`（複屈折材、常光はガラス material、異常光は material-E）か `plates`（2 材の組など）があれば
-/// 遅延は板ごとの Δn(λ)·d/λ。`material` で厚さを省くと、設計波長の遅延 order + retardance から決める
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct WaveplateSpec {
-    /// 設計波長での遅延 [波長]（λ/4 板は 0.25、λ/2 板は 0.5）。厚さを書いた板では使わない
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-    pub retardance: f64,
-    /// 設計波長 [µm]
-    pub wavelength_um: f64,
-    /// 速い軸の向き [deg]（x から y へ）
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-    pub axis_deg: f64,
-    /// 多次の波長板の整数の次数（ゼロ次は 0）
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-    pub order: u32,
-    /// 強度透過率
-    #[serde(default = "one_f64", skip_serializing_if = "crate::defaults::is_one")]
-    pub transmittance: f64,
-    /// 複屈折材（1 枚の板。速い軸が `axis_deg`）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub material: Option<String>,
-    /// `material` の板の厚さ [mm]（省略なら設計波長の遅延から）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thickness_mm: Option<f64>,
-    /// 複屈折材の板の組（光の通る順。アクロマティック波長板は速い軸を直交させた 2 材など）
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub plates: Vec<PlateSpec>,
-}
-
-/// 波長板の複屈折材の板 1 枚
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct PlateSpec {
-    /// 複屈折材（常光はガラス material、異常光は material-E）
-    pub material: String,
-    /// 厚さ [mm]
-    pub thickness_mm: f64,
-    /// 速い軸の向き [deg]（波長板の `axis_deg` から）
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
-    pub axis_deg: f64,
-}
-
-impl PolarizerSpec {
-    pub fn retarder(&self) -> lensbench_core::Result<lensbench_core::surface::Retarder> {
-        if !(self.transmittance >= 0.0 && self.transmittance <= 1.0) {
-            return Err(format!("polarizer transmittance {} (0 to 1)", self.transmittance).into());
-        }
-        if self.extinction_ratio.is_nan() || self.extinction_ratio < 1.0 {
-            return Err(format!(
-                "polarizer extinction ratio {} (1 or more)",
-                self.extinction_ratio
-            )
-            .into());
-        }
-        Ok(lensbench_core::surface::Retarder {
-            axis_deg: self.axis_deg,
-            tx: self.transmittance.sqrt(),
-            ty: (self.transmittance / self.extinction_ratio).sqrt(),
-            retardance: 0.0,
-            order: 0,
-            wl0: 1.0,
-            plates: Vec::new(),
-        })
-    }
-}
-
-impl WaveplateSpec {
-    pub fn retarder(&self) -> lensbench_core::Result<lensbench_core::surface::Retarder> {
-        if !(self.wavelength_um > 0.0 && self.wavelength_um.is_finite()) {
-            return Err(format!("waveplate design wavelength {} µm", self.wavelength_um).into());
-        }
-        if !(self.transmittance >= 0.0 && self.transmittance <= 1.0) {
-            return Err(format!("waveplate transmittance {} (0 to 1)", self.transmittance).into());
-        }
-        if !self.retardance.is_finite() {
-            return Err("the waveplate retardance is not a number".into());
-        }
-        use lensbench_core::surface::Plate;
-        let plate = |m: &str, d: f64, a: f64| Plate {
-            material: m.trim().to_string(),
-            thickness: d,
-            axis_deg: a,
-            o: None,
-            e: None,
-        };
-        let plates = match (&self.material, self.plates.is_empty()) {
-            (Some(_), false) => {
-                return Err("a waveplate can't have both material and plates".into())
-            }
-            (Some(m), true) => {
-                let d = self.thickness_mm.unwrap_or(0.0);
-                if self.thickness_mm.is_some() && !(d > 0.0 && d.is_finite()) {
-                    return Err(format!("waveplate thickness {d} mm").into());
-                }
-                let total = self.order as f64 + self.retardance;
-                if self.thickness_mm.is_none() && !(total > 0.0 && total.is_finite()) {
-                    return Err("a waveplate without a thickness needs a positive retardance order + retardance".into());
-                }
-                vec![plate(m, d, 0.0)]
-            }
-            (None, false) => {
-                if self.thickness_mm.is_some() {
-                    return Err("a waveplate with plates takes a thickness for each plate".into());
-                }
-                let mut v = Vec::new();
-                for p in &self.plates {
-                    if !(p.thickness_mm > 0.0 && p.thickness_mm.is_finite()) {
-                        return Err(format!(
-                            "waveplate plate {} thickness {} mm",
-                            p.material, p.thickness_mm
-                        )
-                        .into());
-                    }
-                    if !p.axis_deg.is_finite() {
-                        return Err("the waveplate plate axis is not a number".into());
-                    }
-                    v.push(plate(&p.material, p.thickness_mm, p.axis_deg));
-                }
-                v
-            }
-            (None, true) => {
-                if self.thickness_mm.is_some() {
-                    return Err("write the waveplate thickness together with material".into());
-                }
-                Vec::new()
-            }
-        };
-        if plates.iter().any(|p| p.material.is_empty()) {
-            return Err("empty birefringent material name of the waveplate".into());
-        }
-        let t = self.transmittance.sqrt();
-        Ok(lensbench_core::surface::Retarder {
-            axis_deg: self.axis_deg,
-            tx: t,
-            ty: t,
-            retardance: self.retardance,
-            order: self.order,
-            wl0: self.wavelength_um,
-            plates,
-        })
-    }
-}
-
 /// 面の開口（偏心 dx・dy は省略で 0）
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SurfAperture {
     /// 円（最小・最大半径）
     Circular {
+        /// 最小の半径 [mm]（省略は 0）
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         min: f64,
+        /// 最大の半径 [mm]
         max: f64,
+        /// 偏心 x [mm]
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dx: f64,
+        /// 偏心 y [mm]
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dy: f64,
     },
     /// 矩形（x・y の半幅）
     Rect {
+        /// x の半幅 [mm]
         hx: f64,
+        /// y の半幅 [mm]
         hy: f64,
+        /// 偏心 x [mm]
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dx: f64,
+        /// 偏心 y [mm]
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dy: f64,
     },
     /// 楕円（x・y の半軸）
     Ellipse {
+        /// x の半軸 [mm]
         hx: f64,
+        /// y の半軸 [mm]
         hy: f64,
+        /// 偏心 x [mm]
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dx: f64,
+        /// 偏心 y [mm]
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dy: f64,
     },
     /// 円形の遮蔽（最小〜最大半径の間を遮る）
     Obscuration {
+        /// 遮る範囲の最小の半径 [mm]（省略は 0）
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         min: f64,
+        /// 遮る範囲の最大の半径 [mm]
         max: f64,
+        /// 偏心 x [mm]
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dx: f64,
+        /// 偏心 y [mm]
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dy: f64,
     },
     /// スパイダー（中心から外へ伸びる幅 width の腕 arms 本を遮る。最初の腕は +x、360° を等分）
     Spider {
+        /// 腕の幅 [mm]
         width: f64,
+        /// 腕の数
         arms: u32,
+        /// 偏心 x [mm]
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dx: f64,
+        /// 偏心 y [mm]
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         dy: f64,
     },
     /// 浮動開口（半径は面の半直径。違うときだけ semi）
     Floating {
+        /// 半径 [mm]（省略は面の半直径）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         semi: Option<f64>,
     },
@@ -438,8 +314,11 @@ pub enum LensSource {
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 enum LensSourceRepr {
+    /// 面を直接並べる
     Surfaces(Vec<SurfSpec>),
+    /// レンズカタログの玉（メーカーと型番）
     Catalog(crate::PartRef),
+    /// ファイル（.zmx・系の .json）の玉
     File(FileLens),
 }
 
@@ -447,6 +326,7 @@ enum LensSourceRepr {
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct FileLens {
+    /// ファイルのパス
     path: String,
     /// 玉だけを数えた番号（1 始まり）
     #[serde(default = "one", skip_serializing_if = "crate::defaults::is_first")]
@@ -809,6 +689,7 @@ pub struct ZmxGroup {
 /// 状態（多重構成に当たる）: 値の変更の組
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default, JsonSchema)]
 pub struct State {
+    /// 状態の名前
     pub name: String,
     /// ブロックの id → 変える値（ブロックの JSON の項目名と値）。群・.zmx の中の群も id で指す
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
@@ -834,8 +715,10 @@ pub struct Project {
     /// 形式の版（今は 2）。読める版より新しい・古い（版 1）なら誤り
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format_version: Option<u32>,
+    /// 系の名前
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub name: String,
+    /// 使うガラスカタログの名前の並び（省略は ["SCHOTT"]）
     #[serde(default = "default_catalogs")]
     pub glass_catalogs: Vec<String>,
     /// 膜（名前 → フィルタの透過特性・表）。面の `coat` に名前を書いて使う。ユーザーカタログの同じ名前より優先
@@ -849,16 +732,20 @@ pub struct Project {
     /// `macro_curv`・`macro_thick` の `param` にこの並びの番号（0 始まり）を書いて使う。マクロのファイルは読まない
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub macros: Vec<lensbench_core::zpl_solve::Macro>,
+    /// 波長の並び
     pub wavelengths: Vec<Wave>,
     /// 主波長の番号（1 始まり）
     #[serde(default = "one")]
     pub primary: usize,
+    /// 系の開口
     pub aperture: ApertureSpec,
+    /// 視野
     #[serde(default)]
     pub fields: FieldsSpec,
     /// 物体面から最初のブロックまで [mm]（省略で無限遠）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub object_distance: Option<f64>,
+    /// 光線エイミング（省略はなし）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub aiming: Aiming,
     /// 物体側テレセントリック（物体距離が有限のときだけ）
@@ -898,7 +785,9 @@ pub struct Project {
     /// 定義した視野以外の点のケラレ係数の求め方（`"continuous"`・`"opticstudio"`。省略は連続）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vig_interp: Option<lensbench_core::system::VigInterp>,
+    /// ブロックの並び（光の通る順）
     pub blocks: Vec<Block>,
+    /// 状態の並び（多重構成に当たる）
     #[serde(default, skip_serializing_if = "crate::defaults::is_empty")]
     pub states: Vec<State>,
     /// ビームスプリッターの経路（BS を通る順の T・R）。省略で各 BS の arm。状態の system でも変えられる

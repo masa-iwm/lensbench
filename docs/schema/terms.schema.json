@@ -4,15 +4,18 @@
       "description": "スポットの項が測る向き",
       "oneOf": [
         {
-          "enum": [
-            "x",
-            "y"
-          ],
+          "const": "xy",
+          "description": "x と y（スポットの半径、既定）",
           "type": "string"
         },
         {
-          "const": "xy",
-          "description": "x と y（スポットの半径、既定）",
+          "const": "x",
+          "description": "x の向きだけ",
+          "type": "string"
+        },
+        {
+          "const": "y",
+          "description": "y の向きだけ",
           "type": "string"
         }
       ]
@@ -20,36 +23,101 @@
     "CalcArgSpec": {
       "anyOf": [
         {
+          "description": "数",
           "format": "double",
           "type": "number"
         },
         {
-          "$ref": "#"
+          "$ref": "#",
+          "description": "項（weight・config・min・max は書かない）"
         }
       ],
       "description": "calc の引数"
     },
     "CalcName": {
       "description": "calc の演算（OpticStudio の SUMM・OSUM は sum、DIFF は diff、PROD は prod、DIVI は div、ABSO は abs、SQRT は sqrt（√|a|）、RECI は reci、MAXX・MINN は max・min、QSUM は qsum（√Σa²）、SINE〜ATAN は sin〜atan（ラジアン））",
-      "enum": [
-        "sum",
-        "diff",
-        "prod",
-        "div",
-        "abs",
-        "sqrt",
-        "reci",
-        "max",
-        "min",
-        "qsum",
-        "sin",
-        "cos",
-        "tan",
-        "asin",
-        "acos",
-        "atan"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "sum",
+          "description": "和",
+          "type": "string"
+        },
+        {
+          "const": "diff",
+          "description": "差（1 つ目 − 2 つ目）",
+          "type": "string"
+        },
+        {
+          "const": "prod",
+          "description": "積",
+          "type": "string"
+        },
+        {
+          "const": "div",
+          "description": "商（1 つ目 ÷ 2 つ目）",
+          "type": "string"
+        },
+        {
+          "const": "abs",
+          "description": "絶対値",
+          "type": "string"
+        },
+        {
+          "const": "sqrt",
+          "description": "√|a|",
+          "type": "string"
+        },
+        {
+          "const": "reci",
+          "description": "逆数",
+          "type": "string"
+        },
+        {
+          "const": "max",
+          "description": "最大",
+          "type": "string"
+        },
+        {
+          "const": "min",
+          "description": "最小",
+          "type": "string"
+        },
+        {
+          "const": "qsum",
+          "description": "√Σa²",
+          "type": "string"
+        },
+        {
+          "const": "sin",
+          "description": "sin（ラジアン）",
+          "type": "string"
+        },
+        {
+          "const": "cos",
+          "description": "cos（ラジアン）",
+          "type": "string"
+        },
+        {
+          "const": "tan",
+          "description": "tan（ラジアン）",
+          "type": "string"
+        },
+        {
+          "const": "asin",
+          "description": "asin [rad]",
+          "type": "string"
+        },
+        {
+          "const": "acos",
+          "description": "acos [rad]",
+          "type": "string"
+        },
+        {
+          "const": "atan",
+          "description": "atan [rad]",
+          "type": "string"
+        }
+      ]
     },
     "DirName": {
       "description": "MTF の向き",
@@ -98,13 +166,28 @@
     },
     "EdgeAxisName": {
       "description": "縁の厚みを測る向き",
-      "enum": [
-        "+y",
-        "+x",
-        "-y",
-        "-x"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "+y",
+          "description": "面の局所座標の +y（既定）",
+          "type": "string"
+        },
+        {
+          "const": "+x",
+          "description": "+x",
+          "type": "string"
+        },
+        {
+          "const": "-y",
+          "description": "-y",
+          "type": "string"
+        },
+        {
+          "const": "-x",
+          "description": "-x",
+          "type": "string"
+        }
+      ]
     },
     "FieldRef": {
       "anyOf": [
@@ -170,10 +253,12 @@
     "Nums": {
       "anyOf": [
         {
+          "description": "1 つの数",
           "format": "double",
           "type": "number"
         },
         {
+          "description": "数の並び",
           "items": {
             "format": "double",
             "type": "number"
@@ -223,7 +308,7 @@
       "oneOf": [
         {
           "additionalProperties": false,
-          "description": "spot・wavefront の項",
+          "description": "スポットの RMS 半径 [レンズ単位]",
           "properties": {
             "arms": {
               "description": "quadrature opticstudio の腕の数（省略は 2 rings 本を 90° 回して）",
@@ -253,7 +338,8 @@
               ]
             },
             "field": {
-              "$ref": "#/$defs/FieldRef"
+              "$ref": "#/$defs/FieldRef",
+              "description": "視野（番号（1 始まり）か正規化視野 [hx, hy]）"
             },
             "max": {
               "description": "値 ≤ max なら残差 0（target の代わり、目標が 1 つの値の項だけ）",
@@ -297,7 +383,8 @@
                 {
                   "type": "null"
                 }
-              ]
+              ],
+              "description": "RMS の基準（既定 centroid）"
             },
             "rings": {
               "description": "瞳の環の数（既定 3）",
@@ -337,7 +424,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "spot・wavefront の項",
+          "description": "波面収差の RMS [波]",
           "properties": {
             "arms": {
               "description": "quadrature opticstudio の腕の数（省略は 2 rings 本を 90° 回して）",
@@ -367,7 +454,8 @@
               ]
             },
             "field": {
-              "$ref": "#/$defs/FieldRef"
+              "$ref": "#/$defs/FieldRef",
+              "description": "視野（番号（1 始まり）か正規化視野 [hx, hy]）"
             },
             "max": {
               "description": "値 ≤ max なら残差 0（target の代わり、目標が 1 つの値の項だけ）",
@@ -411,7 +499,8 @@
                 {
                   "type": "null"
                 }
-              ]
+              ],
+              "description": "RMS の基準（既定 centroid）"
             },
             "rings": {
               "description": "瞳の環の数（既定 3）",
@@ -451,7 +540,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "mtf の項",
+          "description": "MTF",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -475,10 +564,12 @@
                 {
                   "type": "null"
                 }
-              ]
+              ],
+              "description": "向き（既定 both）"
             },
             "field": {
-              "$ref": "#/$defs/FieldRef"
+              "$ref": "#/$defs/FieldRef",
+              "description": "視野（番号（1 始まり）か正規化視野 [hx, hy]）"
             },
             "freq": {
               "description": "周波数 [cycles/mm]",
@@ -532,6 +623,7 @@
               "type": "string"
             },
             "wave": {
+              "description": "波長の番号（1 始まり）。null・省略は多色",
               "format": "uint",
               "minimum": 0,
               "type": [
@@ -556,7 +648,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "paraxial の項",
+          "description": "近軸の量（焦点距離・倍率・瞳の位置など）",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -620,7 +712,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "ray の項",
+          "description": "1 本の光線の量（交点・方向・光路長・入射角など）",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -630,7 +722,8 @@
               ]
             },
             "field": {
-              "$ref": "#/$defs/FieldRef"
+              "$ref": "#/$defs/FieldRef",
+              "description": "視野（番号（1 始まり）か正規化視野 [hx, hy]）"
             },
             "max": {
               "description": "値 ≤ max なら残差 0（target の代わり、目標が 1 つの値の項だけ）",
@@ -662,6 +755,7 @@
               ]
             },
             "py": {
+              "description": "正規化瞳座標の y（既定 0）",
               "format": "double",
               "type": [
                 "number",
@@ -682,6 +776,7 @@
               ]
             },
             "target": {
+              "description": "目標（既定 0）",
               "format": "double",
               "type": [
                 "number",
@@ -727,7 +822,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "centroid の項",
+          "description": "像面の光束の重心",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -737,7 +832,8 @@
               ]
             },
             "field": {
-              "$ref": "#/$defs/FieldRef"
+              "$ref": "#/$defs/FieldRef",
+              "description": "視野（番号（1 始まり）か正規化視野 [hx, hy]）"
             },
             "max": {
               "description": "値 ≤ max なら残差 0（target の代わり、目標が 1 つの値の項だけ）",
@@ -754,9 +850,11 @@
               ]
             },
             "q": {
-              "$ref": "#/$defs/Xy"
+              "$ref": "#/$defs/Xy",
+              "description": "重心の座標（x か y）"
             },
             "rings": {
+              "description": "瞳の環の数（既定 3）",
               "format": "uint",
               "minimum": 0,
               "type": [
@@ -777,6 +875,7 @@
               "type": "string"
             },
             "wave": {
+              "description": "波長の番号（1 始まり）。null・省略は多色",
               "format": "uint",
               "minimum": 0,
               "type": [
@@ -801,7 +900,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "opd の項",
+          "description": "1 本の光線の光路差 [波]",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -811,7 +910,8 @@
               ]
             },
             "field": {
-              "$ref": "#/$defs/FieldRef"
+              "$ref": "#/$defs/FieldRef",
+              "description": "視野（番号（1 始まり）か正規化視野 [hx, hy]）"
             },
             "max": {
               "description": "値 ≤ max なら残差 0（target の代わり、目標が 1 つの値の項だけ）",
@@ -828,6 +928,7 @@
               ]
             },
             "px": {
+              "description": "正規化瞳座標の x（既定 0）",
               "format": "double",
               "type": [
                 "number",
@@ -835,6 +936,7 @@
               ]
             },
             "py": {
+              "description": "正規化瞳座標の y（既定 0）",
               "format": "double",
               "type": [
                 "number",
@@ -854,6 +956,7 @@
               "type": "string"
             },
             "wave": {
+              "description": "波長の番号（1 始まり）。null・省略は主波長",
               "format": "uint",
               "minimum": 0,
               "type": [
@@ -877,7 +980,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "zernike の項",
+          "description": "波面の Zernike 係数 [波]",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -887,7 +990,8 @@
               ]
             },
             "field": {
-              "$ref": "#/$defs/FieldRef"
+              "$ref": "#/$defs/FieldRef",
+              "description": "視野（番号（1 始まり）か正規化視野 [hx, hy]）"
             },
             "fit": {
               "description": "当てはめる項の数（term 以上。既定は term と 37 の大きい方。OpticStudio の ZERN は Fringe が 37、Standard が term）",
@@ -906,7 +1010,8 @@
                 {
                   "type": "null"
                 }
-              ]
+              ],
+              "description": "並び（既定 fringe）"
             },
             "max": {
               "description": "値 ≤ max なら残差 0（target の代わり、目標が 1 つの値の項だけ）",
@@ -950,6 +1055,7 @@
               "type": "string"
             },
             "wave": {
+              "description": "波長の番号（1 始まり）。null・省略は主波長",
               "format": "uint",
               "minimum": 0,
               "type": [
@@ -974,9 +1080,10 @@
         },
         {
           "additionalProperties": false,
-          "description": "coupling の項",
+          "description": "ファイバの結合効率",
           "properties": {
             "clip_stop": {
+              "description": "系の絞りの外に出た光を損失に数えるか（既定 true）",
               "type": [
                 "boolean",
                 "null"
@@ -1021,6 +1128,7 @@
               ]
             },
             "na_max": {
+              "description": "物体空間で標本をとる最大の sin θ（既定は送りの NA の 3 倍を媒質の屈折率で割った値と 0.999 の小さい方）",
               "format": "double",
               "type": [
                 "number",
@@ -1028,6 +1136,7 @@
               ]
             },
             "na_receiver": {
+              "description": "受けのファイバのモードの NA（遠方の 1/e² の強度の n·sin θ）",
               "format": "double",
               "type": [
                 "number",
@@ -1035,6 +1144,7 @@
               ]
             },
             "na_source": {
+              "description": "送りのファイバのモードの NA（遠方の 1/e² の強度の n·sin θ）",
               "format": "double",
               "type": [
                 "number",
@@ -1042,6 +1152,7 @@
               ]
             },
             "receiver": {
+              "description": "受けのファイバの位置 [x, y]（像面の局所座標 [レンズ単位]）",
               "items": {
                 "format": "double",
                 "type": "number"
@@ -1079,6 +1190,7 @@
               "type": "string"
             },
             "wave": {
+              "description": "波長の番号（1 始まり）。null・省略は主波長",
               "format": "uint",
               "minimum": 0,
               "type": [
@@ -1101,7 +1213,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "thickness の項（中心の厚み。to を書くと surf から to までの和）",
+          "description": "中心か縁の厚み",
           "properties": {
             "axis": {
               "anyOf": [
@@ -1211,7 +1323,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "surface の項",
+          "description": "面の量（曲率・矢高・直径・ガラスの量など）",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -1300,6 +1412,7 @@
               ]
             },
             "y": {
+              "description": "x と組にする y の成分（既定 0）",
               "format": "double",
               "type": [
                 "number",
@@ -1316,7 +1429,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "volume の項（面 surf から to までの要素の体積 [cm³] か質量 [g]）",
+          "description": "要素の体積か質量",
           "properties": {
             "clear": {
               "description": "外径をクリア半径でとる。既定は玉の半径（mech_diam の半分）",
@@ -1403,7 +1516,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "tsag の項（面 surf の、点から傾けた向きに測った矢高）",
+          "description": "傾けた向きに測った矢高",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -1447,6 +1560,7 @@
               ]
             },
             "surf": {
+              "description": "面の番号（物体面 0）",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -1492,7 +1606,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "bfs の項（面 surf の、削る体積が最小の最適球の量）",
+          "description": "最適球の量",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -1536,6 +1650,7 @@
               ]
             },
             "surf": {
+              "description": "面の番号（物体面 0）",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -1569,7 +1684,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "local_curv の項（面 surf の y の向きの断面の局所の曲率。非球面の作りやすさ）",
+          "description": "面の断面の局所の曲率",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -1613,6 +1728,7 @@
               ]
             },
             "surf": {
+              "description": "面の番号（物体面 0）",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -1646,7 +1762,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "cardinal の項",
+          "description": "主要点（焦点・主点・節点）の位置と焦点距離",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -1691,6 +1807,7 @@
               ]
             },
             "to": {
+              "description": "面の範囲の最後の面（既定は像面の手前の面）",
               "format": "uint",
               "minimum": 0,
               "type": [
@@ -1727,7 +1844,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "fnum の項",
+          "description": "実光線の F ナンバー",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -1748,7 +1865,8 @@
               "description": "向き（tan は瞳の y の縁、sag は x の縁の光線。既定 tan、both は書けない）"
             },
             "field": {
-              "$ref": "#/$defs/FieldRef"
+              "$ref": "#/$defs/FieldRef",
+              "description": "視野（番号（1 始まり）か正規化視野 [hx, hy]）"
             },
             "max": {
               "description": "値 ≤ max なら残差 0（target の代わり、目標が 1 つの値の項だけ）",
@@ -1801,7 +1919,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "seidel の項",
+          "description": "ザイデル収差の係数",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -1874,7 +1992,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "distortion の項",
+          "description": "歪曲",
           "properties": {
             "abcd": {
               "description": "予測に使う [A, B, C, D]（基準の視野での J の代わり。OpticStudio の DISA）",
@@ -2003,7 +2121,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "energy の項（包囲エネルギー）",
+          "description": "包囲エネルギー",
           "properties": {
             "airy": {
               "description": "geometric の円で、円の割合にエアリー像の円の割合をかけるか（既定 false）",
@@ -2027,7 +2145,8 @@
               ]
             },
             "field": {
-              "$ref": "#/$defs/FieldRef"
+              "$ref": "#/$defs/FieldRef",
+              "description": "視野（番号（1 始まり）か正規化視野 [hx, hy]）"
             },
             "fraction_at": {
               "description": "値にする割合の形の大きさ [レンズ単位]。size_at と片方だけ",
@@ -2119,7 +2238,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "strehl の項（ストレール比）",
+          "description": "ストレール比",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -2129,7 +2248,8 @@
               ]
             },
             "field": {
-              "$ref": "#/$defs/FieldRef"
+              "$ref": "#/$defs/FieldRef",
+              "description": "視野（番号（1 始まり）か正規化視野 [hx, hy]）"
             },
             "max": {
               "description": "値 ≤ max なら残差 0（target の代わり、目標が 1 つの値の項だけ）",
@@ -2191,7 +2311,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "illum の項（像点の照度）",
+          "description": "像点の照度",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -2201,7 +2321,8 @@
               ]
             },
             "field": {
-              "$ref": "#/$defs/FieldRef"
+              "$ref": "#/$defs/FieldRef",
+              "description": "視野（番号（1 始まり）か正規化視野 [hx, hy]）"
             },
             "max": {
               "description": "値 ≤ max なら残差 0（target の代わり、目標が 1 つの値の項だけ）",
@@ -2268,7 +2389,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "param の項（系のパラメータの値）",
+          "description": "系のパラメータの値",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -2323,7 +2444,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "longitudinal の項",
+          "description": "軸上の光線が光軸を横切る点の像面からの距離（縦収差・軸上色収差）",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -2399,7 +2520,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "lateral_color の項",
+          "description": "倍率色収差",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -2444,6 +2565,7 @@
               ]
             },
             "wave2": {
+              "description": "差をとる波長の番号（1 始まり）",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -2464,7 +2586,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "semi の項",
+          "description": "面の半直径の限界",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -2502,6 +2624,7 @@
               ]
             },
             "to": {
+              "description": "範囲の最後の面（既定 surf）",
               "format": "uint",
               "minimum": 0,
               "type": [
@@ -2529,7 +2652,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "zplm の項",
+          "description": "ZPL マクロが返す値",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -2570,6 +2693,7 @@
               ]
             },
             "hy": {
+              "description": "PVHY（既定 0）",
               "format": "double",
               "type": [
                 "number",
@@ -2612,6 +2736,7 @@
               ]
             },
             "px": {
+              "description": "PVPX（既定 0）",
               "format": "double",
               "type": [
                 "number",
@@ -2619,6 +2744,7 @@
               ]
             },
             "py": {
+              "description": "PVPY（既定 0）",
               "format": "double",
               "type": [
                 "number",
@@ -2626,6 +2752,7 @@
               ]
             },
             "target": {
+              "description": "目標（既定 0）",
               "format": "double",
               "type": [
                 "number",
@@ -2651,7 +2778,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "plugin の項",
+          "description": "登録したプラグインの出力",
           "properties": {
             "args": {
               "description": "設定 {\"名前\": 値}"
@@ -2732,9 +2859,10 @@
         },
         {
           "additionalProperties": false,
-          "description": "calc の項: 引数（数か、1 つの値の項。項には weight・config・min・max を書かない）の op − target",
+          "description": "ほかの項と数の演算",
           "properties": {
             "args": {
+              "description": "引数（数か項）の並び",
               "items": {
                 "$ref": "#/$defs/CalcArgSpec"
               },
@@ -2762,7 +2890,8 @@
               ]
             },
             "op": {
-              "$ref": "#/$defs/CalcName"
+              "$ref": "#/$defs/CalcName",
+              "description": "演算"
             },
             "target": {
               "description": "目標（既定 0）",
@@ -2793,7 +2922,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "spread の項: 1 つの値の項 term の、すべての構成での値の最大 − 最小 − target（OpticStudio の ZTHI は厚みの項の\nspread の max）。term には weight・config・min・max を書かず、target は省いてよい",
+          "description": "1 つの項の、構成の間の値の幅",
           "properties": {
             "config": {
               "description": "構成の番号（1 始まり、既定 1）",
@@ -2825,7 +2954,8 @@
               ]
             },
             "term": {
-              "$ref": "#"
+              "$ref": "#",
+              "description": "値をとる項（weight・config・min・max は書かない）"
             },
             "type": {
               "const": "spread",
@@ -2847,7 +2977,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "diff の項: 1 つの値の項 term の、構成 a の値 − 構成 b の値 − target（光束の間の光路長の差など）。a・b は構成の\n番号（1 始まり）。term には weight・config・min・max を書かない",
+          "description": "1 つの項の、2 つの構成の値の差",
           "properties": {
             "a": {
               "description": "引かれる側の構成（1 始まり）",
@@ -2891,7 +3021,8 @@
               ]
             },
             "term": {
-              "$ref": "#"
+              "$ref": "#",
+              "description": "値をとる項（weight・config・min・max は書かない）"
             },
             "type": {
               "const": "diff",
@@ -2967,11 +3098,18 @@
     },
     "Xy": {
       "description": "重心の向き",
-      "enum": [
-        "x",
-        "y"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "x",
+          "description": "x",
+          "type": "string"
+        },
+        {
+          "const": "y",
+          "description": "y",
+          "type": "string"
+        }
+      ]
     },
     "ZernName": {
       "description": "Zernike の並び",

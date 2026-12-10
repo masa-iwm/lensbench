@@ -50,46 +50,59 @@ pub enum CoatSpec {
     /// 表: 行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]。`phase` は行ごとの位相 [rs, rp, ts, tp]（deg、省略は 0。
     /// 書くなら行と同じ数）
     Table {
+        /// 行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp] の並び
         rows: Vec<[f64; 6]>,
+        /// 行ごとの位相 [rs, rp, ts, tp]（deg、省略は 0）
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         phase: Vec<[f64; 4]>,
     },
     /// 波長 [nm] ごとの透過 `t`（と反射 `r`、省略は 0）。角度・偏光によらない
     Curve {
+        /// 波長の並び [nm]
         wavelengths_nm: Vec<f64>,
+        /// 波長ごとの透過率（0〜1）
         t: Vec<f64>,
+        /// 波長ごとの反射率（0〜1、省略は 0）
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         r: Vec<f64>,
     },
     /// エッジ `edge_nm`（透過 50 %）より長い波長を通す
     Longpass {
+        /// エッジの波長 [nm]（透過 50 %）
         edge_nm: f64,
         #[serde(flatten)]
         ideal: Ideal,
     },
     /// エッジより短い波長を通す
     Shortpass {
+        /// エッジの波長 [nm]（透過 50 %）
         edge_nm: f64,
         #[serde(flatten)]
         ideal: Ideal,
     },
     /// 中心 `center_nm`・半値全幅 `fwhm_nm` を通す
     Bandpass {
+        /// 中心波長 [nm]
         center_nm: f64,
+        /// 半値全幅 [nm]
         fwhm_nm: f64,
         #[serde(flatten)]
         ideal: Ideal,
     },
     /// 中心・幅の帯域を od で止める（帯域外は t）
     Notch {
+        /// 中心波長 [nm]
         center_nm: f64,
+        /// 半値全幅 [nm]
         fwhm_nm: f64,
         #[serde(flatten)]
         ideal: Ideal,
     },
     /// 波長によらない ND（T = 10^−od）
     Nd {
+        /// 光学濃度
         od: f64,
+        /// 反射を 0 にする（吸収型）。省略は反射 = 1 − 透過
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         absorptive: bool,
     },

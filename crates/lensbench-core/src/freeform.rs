@@ -32,6 +32,7 @@ pub struct ZernSag {
     pub extrapolate: bool,
     /// Zernike の項の中心の偏心（Zern Decenter X・Y）[mm]。ρ・φ は (x − dx, y − dy) から
     pub dx: f64,
+    /// Zernike の項の中心の偏心 y [mm]
     pub dy: f64,
     /// (m, cos か) ごとにまとめた多項式（項の係数と規格化を掛けたもの）
     #[serde(skip)]
@@ -53,6 +54,7 @@ struct ZernSagData {
     extrapolate: bool,
     /// Zernike の項の中心の偏心（Zern Decenter X・Y）[mm]
     dx: f64,
+    /// Zernike の項の中心の偏心 y [mm]
     dy: f64,
 }
 
@@ -497,13 +499,17 @@ fn eval_groups_l<V: Lanes>(g: &ZPoly, norm: f64, extrapolate: bool, x: V, y: V) 
 /// Grid Sag の格子
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct GridSag {
+    /// x の点の数
     pub nx: usize,
+    /// y の点の数
     pub ny: usize,
     /// 格子の間隔 [mm]
     pub dx: f64,
+    /// y の格子の間隔 [mm]
     pub dy: f64,
     /// 格子の中心の偏心 [mm]
     pub xdec: f64,
+    /// 格子の中心の偏心 y [mm]
     pub ydec: f64,
     /// 点ごとの (z, ∂z/∂x, ∂z/∂y, ∂²z/∂x∂y)。並びは y の小さい行から、行の中は x の小さい点から
     /// （iy * nx + ix）。単位は mm

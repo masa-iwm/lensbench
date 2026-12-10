@@ -90,9 +90,11 @@
       "description": "型番 1 つ",
       "properties": {
         "part": {
+          "description": "型番",
           "type": "string"
         },
         "vendor": {
+          "description": "メーカー",
           "type": "string"
         }
       },
@@ -143,7 +145,8 @@
               null
             ],
             "vendor": null
-          }
+          },
+          "description": "候補の絞り込み（parts が空のとき）"
         },
         "flip": {
           "default": false,
@@ -288,6 +291,7 @@
           ]
         },
         "name": {
+          "description": "変数の名前（\"d1.t\"・\"G2.shift\" など）",
           "type": "string"
         }
       },
@@ -299,10 +303,12 @@
     "VarSpec": {
       "anyOf": [
         {
+          "description": "文字の短い形",
           "type": "string"
         },
         {
-          "$ref": "#/$defs/VarRange"
+          "$ref": "#/$defs/VarRange",
+          "description": "オブジェクトの形"
         }
       ],
       "description": "差し替え探索の変数: 文字の短い形 \"d1.t\"・\"d1.t=下限:上限\"（片側は空でよい）か、オブジェクトの形\n`{\"name\": \"d1.t\", \"min\": 0.5, \"max\": 40}`（min・max は省ける）"
@@ -406,11 +412,13 @@
     },
     "rings": {
       "default": 3,
+      "description": "評価関数の瞳の環の数（既定 3）",
       "format": "uint",
       "minimum": 0,
       "type": "integer"
     },
     "slots": {
+      "description": "差し替える所の並び",
       "items": {
         "$ref": "#/$defs/Slot"
       },

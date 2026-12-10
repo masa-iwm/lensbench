@@ -43,11 +43,15 @@ use crate::{invalid, notimpl};
     schemars::JsonSchema,
 )]
 pub enum UnitKind {
+    /// 偏心 x [mm]
     Dx,
+    /// 偏心 y [mm]
     Dy,
     /// 傾き [deg]
     Tx,
+    /// y 軸まわりの傾き [deg]
     Ty,
+    /// z 軸まわりの傾き [deg]
     Tz,
     /// 群の移動（前の間隔に足し、後の間隔から引く）
     Shift,
@@ -104,6 +108,7 @@ impl UnitKind {
 /// 玉・群: 面の範囲の組と、その剛体の動き・移動
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct Unit {
+    /// 玉・群の名前
     pub name: String,
     /// 面の範囲 [最初, 最後]（両端を含む、光の通る順）
     pub spans: Vec<[usize; 2]>,

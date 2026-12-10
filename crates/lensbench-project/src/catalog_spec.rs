@@ -13,13 +13,21 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ItemKind {
+    /// 玉
     Lens,
+    /// 鏡
     Mirror,
+    /// ビームスプリッター
     Splitter,
+    /// 偏光子
     Polarizer,
+    /// 波長板
     Waveplate,
+    /// ウィンドウ
     Window,
+    /// フィルタ
     Filter,
+    /// プリズム
     Prism,
     /// レンズチューブ（機構）
     Tube,
@@ -32,6 +40,7 @@ pub enum ItemKind {
     Rod,
     /// アダプタ・スペーサ・止め輪など
     Adapter,
+    /// その他
     Other,
 }
 
@@ -139,13 +148,17 @@ pub struct Overlay {
     /// 品の説明が空のときに使う
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
+    /// 品の種類
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ItemKind>,
+    /// 製品ページ
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub url: String,
+    /// 仕様（名前 → 数・[下限, 上限]・文字列）
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[schemars(with = "BTreeMap<String, serde_json::Value>")]
     pub specs: BTreeMap<String, Value>,
+    /// タグ
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
 }

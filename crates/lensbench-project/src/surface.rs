@@ -21,6 +21,7 @@ use crate::sysfile_v2::{self as sf, After, Row, Tilt};
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SurfSpec {
+    /// コメント
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub comment: String,
     /// 曲率半径 [mm]（0 は平面）。`c` と一方だけ
@@ -29,6 +30,7 @@ pub struct SurfSpec {
     /// 曲率 [1/mm]。`radius` と一方だけ（システムファイル・書き戻しはこちら。往復で値が変わらない）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub c: Option<f64>,
+    /// 円錐係数（省略は 0）
     #[serde(default, skip_serializing_if = "crate::defaults::is_pos_zero")]
     pub conic: f64,
     /// 形の多項式の係数（種類ごとの意味はモジュールの説明）
@@ -67,6 +69,7 @@ pub struct SurfSpec {
     /// 面の働き（無しは屈折）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<SurfAction>,
+    /// 面の開口（無しは開口なし）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aperture: Option<SurfAperture>,
     /// 膜（膜ファイル・LBCM の名前）
@@ -96,10 +99,13 @@ pub struct SurfSpec {
     /// 屈折率・分散・nd・vd のずれ（公差）
     #[serde(default, skip_serializing_if = "crate::defaults::is_pos_zero")]
     pub dn: f64,
+    /// 媒質の分散の相対変化（公差）: n = n0(λ) + dn + disp·(n0(λ) − n0(主波長))
     #[serde(default, skip_serializing_if = "crate::defaults::is_pos_zero")]
     pub disp: f64,
+    /// ガラスの d 線の屈折率のずれ（公差。モデルガラスの式で波長ごとの差を足す）
     #[serde(default, skip_serializing_if = "crate::defaults::is_pos_zero")]
     pub dnd: f64,
+    /// ガラスのアッベ数のずれ（公差。モデルガラスの式で波長ごとの差を足す）
     #[serde(default, skip_serializing_if = "crate::defaults::is_pos_zero")]
     pub dvd: f64,
     /// 間隔の材料の熱膨張係数 [1e-6/K]
@@ -114,6 +120,7 @@ pub struct SurfSpec {
     /// 物体面・像面（システムファイルの行だけ）
     #[serde(default, skip_serializing_if = "is_default")]
     pub object: bool,
+    /// 像面（システムファイルの行だけ）
     #[serde(default, skip_serializing_if = "is_default")]
     pub image: bool,
 }
@@ -125,14 +132,19 @@ pub enum ShapeKind {
     /// 標準面（`asph` があれば偶数次非球面）
     #[default]
     Standard,
+    /// 奇数次非球面
     OddAsphere,
     /// トロイダル面（`toroid` の回転の曲率 0 は円柱面）
     Toroid,
+    /// Zernike Standard の矢高の面（`zernike`）
     ZernikeStandard,
+    /// Zernike Fringe の矢高の面（`zernike`）
     ZernikeFringe,
+    /// Grid Sag（`grid`）
     GridSag,
     /// 平面 z = x tan α + y tan β
     Tilted,
+    /// Irregular（`irregular`）
     Irregular,
     /// y だけの偶数次非球面（Cylinder Fresnel の基板）
     Cylinder,
@@ -144,8 +156,10 @@ pub enum ShapeKind {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ToroidSpec {
+    /// 回転の曲率半径 [mm]（0 は曲率 0）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub radius_x: Option<f64>,
+    /// 回転の曲率 [1/mm]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cx: Option<f64>,
 }
@@ -154,6 +168,7 @@ pub struct ToroidSpec {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GridSpec {
+    /// 格子の点の値
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<GridSag>,
     /// 格子の .DAT のファイル名（書き出し用）
@@ -172,15 +187,19 @@ pub struct TiltedSpec {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IrregularSpec {
+    /// 偏心 x・y [mm]
     #[serde(default, skip_serializing_if = "is_default")]
     pub decenter: [f64; 2],
     /// 傾き x・y [deg]
     #[serde(default, skip_serializing_if = "is_default")]
     pub tilt: [f64; 2],
+    /// 球面収差の項 Zs [mm]
     #[serde(default, skip_serializing_if = "is_default")]
     pub zs: f64,
+    /// 非点収差の項 Za [mm]
     #[serde(default, skip_serializing_if = "is_default")]
     pub za: f64,
+    /// コマ収差の項 Zc [mm]
     #[serde(default, skip_serializing_if = "is_default")]
     pub zc: f64,
     /// 項を回す角度 [deg]
@@ -193,6 +212,7 @@ pub struct IrregularSpec {
 pub struct UserShapeSpec {
     /// モデルの名前（空は未設定）
     pub model: String,
+    /// モデルの設定（数・文字列・数の並び）
     #[serde(default, skip_serializing_if = "is_default")]
     pub config: Config,
     /// z について裏返した（矢高の符号が逆）
@@ -210,21 +230,30 @@ pub enum SurfAction {
     /// 反射（鏡）
     Reflect,
     /// 屈折面での反射（ゴーストの経路の写し）。medium は光が入らない側の媒質
-    GhostReflect { medium: String },
+    GhostReflect {
+        /// 光が入らない側の媒質の名前（空気は "AIR"）
+        medium: String,
+    },
     /// 理想レンズ（焦点距離 f）
     Paraxial {
+        /// 焦点距離 [mm]
         f: f64,
+        /// OPD の求め方（OpticStudio の Paraxial の OPD Mode の番号。省略は 0）
         #[serde(default, skip_serializing_if = "is_default")]
         opd_mode: i32,
+        /// 反射してから働く
         #[serde(default, skip_serializing_if = "is_default")]
         mirror: bool,
     },
     /// Jones 行列 [Ar, Ai, Br, Bi, Cr, Ci, Dr, Di]（波長ごとに作る遅延板は retarder）
     Jones {
+        /// Jones 行列の実部・虚部の並び（省略は単位行列）
         #[serde(default = "identity", skip_serializing_if = "is_identity")]
         matrix: [f64; 8],
+        /// 波長ごとの行列を作る元の遅延板（matrix は設計波長の行列）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         retarder: Option<sf::Retarder>,
+        /// 反射してから働く
         #[serde(default, skip_serializing_if = "is_default")]
         mirror: bool,
     },
@@ -234,37 +263,47 @@ pub enum SurfAction {
     Waveplate(WaveplateSpec),
     /// Binary 2 の位相（形は偶数次非球面）
     Binary2 {
+        /// 位相の係数
         #[serde(default, skip_serializing_if = "Option::is_none")]
         phase: Option<Binary2>,
+        /// 反射してから働く
         #[serde(default, skip_serializing_if = "is_default")]
         mirror: bool,
     },
     /// Fresnel: 交点は頂点の平面、屈折は面の曲率・円錐係数・`asph` の傾きで
     Fresnel {
+        /// 反射してから働く
         #[serde(default, skip_serializing_if = "is_default")]
         mirror: bool,
     },
     /// Cylinder Fresnel: 交点は形（`cylinder`）、屈折は bend の面の傾きで
     CylinderFresnel {
+        /// 屈折に使う面
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bend: Option<CylFresnel>,
+        /// 反射してから働く
         #[serde(default, skip_serializing_if = "is_default")]
         mirror: bool,
     },
     /// 複屈折材の板の入口（媒質は常光の材料）。mode 2: 波長板、0: 常光の成分だけ、1: 異常光の道で異常光の成分
     /// だけ、3: 異常光の道で両方の位相。axis は結晶軸（面の局所座標）
     BirefringentIn {
+        /// 扱う成分（省略は 2）
         #[serde(default = "crate::model::two_u8")]
         mode: u8,
+        /// 結晶軸の向き [x, y, z]（面の局所座標）
         axis: [f64; 3],
     },
     /// 複屈折材の板の出口
     BirefringentOut,
     /// 利用者定義の面（登録のモデルの名前と設定）
     User {
+        /// 登録のモデルの名前
         model: String,
+        /// モデルの設定（数・文字列・数の並び）
         #[serde(default, skip_serializing_if = "is_default")]
         config: Config,
+        /// 反射してから働く
         #[serde(default, skip_serializing_if = "is_default")]
         mirror: bool,
     },
@@ -283,9 +322,13 @@ fn is_identity(m: &[f64; 8]) -> bool {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged, try_from = "MediumRepr")]
 pub enum MediumSpec {
+    /// ガラスの名前（"AIR" は空気）
     Name(String),
+    /// 屈折率（分散なし）
     Index(f64),
+    /// モデルガラス
     Model(ModelGlass),
+    /// 屈折率分布
     Grin(GrinSpec),
 }
 
@@ -293,9 +336,13 @@ pub enum MediumSpec {
 #[derive(Deserialize, JsonSchema)]
 #[serde(untagged)]
 enum MediumRepr {
+    /// ガラスの名前（"AIR" は空気）
     Name(String),
+    /// 屈折率（分散なし）
     Index(f64),
+    /// モデルガラス
     Model(ModelGlass),
+    /// 屈折率分布
     Grin(GrinSpec),
 }
 
@@ -327,9 +374,12 @@ impl TryFrom<MediumRepr> for MediumSpec {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ModelGlass {
+    /// d 線の屈折率
     pub n: f64,
+    /// アッベ数（省略・0 は分散なし）
     #[serde(default, skip_serializing_if = "is_default")]
     pub v: f64,
+    /// 部分分散比のずれ ΔPgF（省略は 0）
     #[serde(default, skip_serializing_if = "is_default")]
     pub dpgf: f64,
 }
@@ -337,6 +387,7 @@ pub struct ModelGlass {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GrinSpec {
+    /// 屈折率分布
     pub grin: Box<sf::Grin>,
 }
 

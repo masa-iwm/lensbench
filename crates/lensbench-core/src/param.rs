@@ -69,11 +69,15 @@ pub enum Kind {
     Zern(u16),
     /// 次の面までの厚さ
     Thick,
+    /// 偏心 x [mm]
     Dx,
+    /// 偏心 y [mm]
     Dy,
     /// 傾き [deg]
     Tx,
+    /// y 軸まわりの傾き [deg]
     Ty,
+    /// z 軸まわりの傾き [deg]
     Tz,
     /// 媒質の屈折率のずれ
     Dn,
@@ -81,6 +85,7 @@ pub enum Kind {
     Disp,
     /// 物点の x・y（有限物体。面の番号は使わない）
     ObjX,
+    /// 物点の y（有限物体。面の番号は使わない）
     ObjY,
     /// 系の波長 i（0 始まり、名前は wave1 から）[µm]。面の番号は使わない。変えると全媒質の屈折率がその波長の値になる
     /// （光源の波長のずれの公差・多重構成の行（.zmx の WAVE）用。最適化の変数には使えない）
@@ -101,12 +106,14 @@ pub enum Kind {
     FieldType,
     /// 系の温度 [°C]・気圧 [atm]（変えると全媒質の屈折率を作り直す）。多重構成の行（.zmx の TEMP・PRES）。最適化の変数には使えない
     Temp,
+    /// 系の気圧 [atm]（.zmx の PRES）
     Pres,
     /// アフォーカルの像空間か（1 でアフォーカル）。多重構成の行（.zmx の AFOC）。最適化の変数には使えない
     Afocal,
     /// アポダイゼーションの種類（OpticStudio の番号 0〜2: 一様・ガウス・cos³）と、ガウスの係数。多重構成の行
     /// （.zmx の APDT・APDF）。最適化の変数には使えない
     ApodType,
+    /// アポダイゼーションのガウスの係数（.zmx の APDF）
     Apod,
     /// 光線エイミング（0〜2: なし・近軸・実光線）。多重構成の行（.zmx の RAAM）。最適化の変数には使えない
     Aiming,
@@ -121,7 +128,9 @@ pub enum Kind {
     /// 視野 i の x・y・重み（0 始まり、名前は fx1・fy1・fwt1 から）。多重構成の行（.zmx の XFIE・YFIE・FLWT）。
     /// 最適化の変数には使えない
     FieldX(u8),
+    /// 視野 i の y（.zmx の YFIE）
     FieldY(u8),
+    /// 視野 i の重み（.zmx の FLWT）
     FieldW(u8),
     /// 視野 i（0 始まり）のけられ係数 j（0〜4 = VDX・VDY・VCX・VCY・VAN、名前は vdx1・vdy1・vcx1・vcy1・van1 から）。
     /// 多重構成の行（.zmx の FVDX・FVDY・FVCX・FVCY・FVAN・FTAN）。最適化の変数には使えない
@@ -139,33 +148,41 @@ pub enum Kind {
     ApMin,
     /// 開口・遮蔽の偏心 x・y。多重構成の行（.zmx の APDX・APDY）。最適化の変数には使えない
     ApDx,
+    /// 開口・遮蔽の偏心 y（.zmx の APDY）
     ApDy,
     /// 開口の種類（OpticStudio の番号: 0 なし・1 円形の開口・2 円形の遮蔽・3 スパイダー・4 矩形・6 楕円・10 浮動。
     /// 変えられるのは 0〜2 の間で、半径は今の円形の開口・遮蔽の値）。多重構成の行（.zmx の APTP）。最適化の変数には使えない
     ApType,
     /// 面の前・後の傾き偏心の順序（0 偏心から、1 傾きから）。多重構成の行（.zmx の CBOR・CAOR）。最適化の変数には使えない
     BeforeOrder,
+    /// 面の後の傾き偏心の順序（.zmx の CAOR）
     AfterOrder,
     /// モデルガラスの nd・vd・ΔPgF（面の材料がモデルガラスのときだけ）。多重構成の行（.zmx の MIND・MABB・MDPG）。
     /// 最適化の変数には使えない
     ModelNd,
+    /// モデルガラスの vd（.zmx の MABB）
     ModelVd,
+    /// モデルガラスの ΔPgF（.zmx の MDPG）
     ModelDpgf,
     /// 面の熱膨張係数 [1e-6/°C]（[`crate::surface::Surface::tce`]）。多重構成の行（.zmx の TCEX）。最適化の変数には使えない
     Tce,
     /// 面の機械半径（[`System::lens_radius`]、設定すると固定）・チップゾーン（[`crate::surface::Surface::chip_zone`]）。
     /// 多重構成の行（.zmx の MCSD・CHZN）。最適化の変数には使えない
     MechSemi,
+    /// 面のチップゾーン（.zmx の CHZN）
     ChipZone,
     /// 座標ブレークの座標の戻り（[`crate::surface::Surface::coord_return`]）の戻し方（OpticStudio の番号 0〜3）と戻り先の面。
     /// 名前は cror・crsr。多重構成の行（.zmx の CROR・CRSR）。最適化の変数には使えない
     CoordRet,
+    /// 座標ブレークの座標の戻り先の面（.zmx の CRSR）
     CoordRetSurf,
     /// 面の曲率・厚さのソルブ（ピックアップを含む）の条件の値 i（0 始まり、名前は csp1・tsp1 から）と、面タイプのパラメータ
     /// n のピックアップの値 i（名前は psp1_n から）。値の番号は OpticStudio のソルブの窓の順（[`set_solve_value`]）。
     /// 多重構成の行（.zmx の CSP1・CSP2・TSP1〜TSP3・PSP1〜PSP3）。最適化の変数には使えない
     CurvSolve(u8),
+    /// 面の厚さのソルブの条件の値 i（.zmx の TSP1〜TSP3）
     ThickSolve(u8),
+    /// 面タイプのパラメータ n のピックアップの値 i（.zmx の PSP1〜PSP3）
     ParmSolve(u8, u8),
     /// 面の材料。多重構成の行（.zmx の GLSS）だけで、値は行の材料の名前の番号（[`crate::configs::ConfigRow::names`]）。
     /// 最適化の変数には使えない
@@ -425,7 +442,9 @@ pub enum Target {
     schemars::JsonSchema,
 )]
 pub struct Param {
+    /// 付く先（面・玉や群・系全体）
     pub target: Target,
+    /// 量の種類
     pub kind: Kind,
 }
 
@@ -495,7 +514,9 @@ impl Param {
 /// 名前で引けるパラメータ（[`crate::system::Prescription::names`]）: 名前 `name` の `name.kind` が面のパラメータ param
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct ParamName {
+    /// 名前
     pub name: String,
+    /// 名前が指す面のパラメータ
     pub param: Param,
 }
 

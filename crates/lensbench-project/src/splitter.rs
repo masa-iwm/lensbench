@@ -60,8 +60,10 @@ pub enum Arm {
 /// 理想の偏光ビームスプリッター（強度の透過率。反射は 1 − T）
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct PbsSpec {
+    /// p 偏光の強度の透過率（省略は 1）
     #[serde(default = "one_f")]
     pub tp: f64,
+    /// s 偏光の強度の透過率（省略は 0）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub ts: f64,
 }

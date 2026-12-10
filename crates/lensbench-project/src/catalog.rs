@@ -5,11 +5,13 @@ use lensbench_core::LockExt;
 /// ユーザーカタログ（JSON）: 名前 → 保存した玉・ブロックの並び
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct UserCatalog {
+    /// カタログの書式の版（省略は 1）
     #[serde(default = "one")]
     pub version: usize,
     /// カタログブラウザに出すメーカー（空ならファイルのあるフォルダの名前）
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub vendor: String,
+    /// 品の並び（名前 → 品）
     #[serde(default)]
     pub items: BTreeMap<String, UserItem>,
     /// 品の url が無いときの製品ページ（`{part}` を型番に置き換える）。同じメーカーのほかのカタログ（ZMF・.zmx）の品にも当てる
@@ -105,6 +107,7 @@ pub struct Frame {
 #[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
 #[schemars(rename = "UserItem")]
 pub struct RawItem {
+    /// 品の説明
     #[serde(default)]
     pub description: String,
     /// 項目の玉のガラスのカタログ（使うときに足す）
@@ -138,6 +141,7 @@ pub struct RawItem {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[schemars(with = "BTreeMap<String, serde_json::Value>")]
     pub specs: BTreeMap<String, serde_json::Value>,
+    /// タグ
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
     /// 仕様の出典（資料・ページ）
@@ -302,8 +306,10 @@ impl UserItem {
 /// 機構部品の穴（部品の基準面からの z の範囲と内径）
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct BoreSpec {
+    /// 穴の始まりの z [mm]（省略は 0）
     #[serde(default)]
     pub z0: f64,
+    /// 穴の終わりの z [mm]
     pub z1: f64,
     /// 内径・クリア開口 [mm]
     pub diameter: f64,
@@ -533,8 +539,10 @@ pub struct MechPlacement {
     /// 壁の反射率（0〜1、省略で 0 = 黒。非順次の追跡だけ）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reflectance: Option<f64>,
+    /// カタログの品（mech とどちらか一方）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<crate::PartSource>,
+    /// その場で書いた寸法（source とどちらか一方）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mech: Option<MechSpec>,
     /// 置く基準の面: ブロック id の面（座標ブレークを除いた 0 始まりの番号、省略で 0）。省略で系の最初の面
@@ -568,7 +576,9 @@ pub struct MechPlacement {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MechOn {
+    /// ブロックの id
     pub block: String,
+    /// ブロックの面の番号（座標ブレークを除いた 0 始まり、省略は 0）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub surface: usize,
 }

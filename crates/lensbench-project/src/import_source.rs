@@ -20,9 +20,12 @@ pub enum ImportSource {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ImportFile {
+    /// ファイルのパス（.zmx・系ファイル・プロジェクトの .json）
     pub path: String,
+    /// 取り込む最初の面の番号（省略は 1）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub from: Option<usize>,
+    /// 取り込む最後の面の番号（省略は像面の手前の面）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub to: Option<usize>,
     /// .zmx のマルチコンフィグの番号（1 始まり）
@@ -56,6 +59,7 @@ impl ImportFile {
 pub struct UserRef {
     /// ユーザーカタログのファイル（プロジェクトのフォルダから）
     pub path: String,
+    /// 項目の名前
     pub item: String,
 }
 
@@ -133,7 +137,9 @@ pub enum PartSource {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct PartRef {
+    /// メーカー
     pub vendor: String,
+    /// 型番
     pub part: String,
 }
 

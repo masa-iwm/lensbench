@@ -81,13 +81,17 @@ fn is_default<T: Default + PartialEq>(v: &T) -> bool {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Prescription {
+    /// 系の名前
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
+    /// 波長の並び
     pub wavelengths: Vec<Wave>,
     /// 主波長の番号（1 始まり）
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub primary: usize,
+    /// 視野
     pub fields: Fields,
+    /// 系の開口
     pub aperture: ApertureSpec,
     /// 物体側テレセントリック
     #[serde(default, skip_serializing_if = "no")]
@@ -148,13 +152,16 @@ pub struct Prescription {
     pub coatings: BTreeMap<String, crate::filter::CoatSpec>,
     /// 面の列（面とその後の間隔）。0 が物体面、最後が像面
     pub surfaces: Vec<Row>,
+    /// ピックアップの並び
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pickups: Vec<Pickup>,
+    /// ソルブの並び
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub solves: Vec<Solve>,
     /// ソルブが呼ぶ ZPL のマクロ（文を入れる）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub macros: Vec<Macro>,
+    /// 曲率・厚さ以外の量に入れる ZPL マクロのソルブの並び
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub macro_parms: Vec<MacroParm>,
     /// 玉・群
@@ -183,6 +190,7 @@ pub struct Prescription {
 pub struct Wave {
     /// 波長 [µm]
     pub um: f64,
+    /// 重み（省略は 1）
     #[serde(default = "one_f", skip_serializing_if = "is_one_f")]
     pub weight: f64,
 }
@@ -191,6 +199,7 @@ pub struct Wave {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Fields {
+    /// 視野の種類（省略は angle）
     #[serde(rename = "type", default, skip_serializing_if = "is_default")]
     pub kind: FieldKind,
     /// 視野の (x, y)
@@ -215,8 +224,10 @@ pub use lensbench_core::system::FieldKind;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ApertureSpec {
+    /// 開口の種類
     #[serde(rename = "type")]
     pub kind: ApertureKind,
+    /// 開口の値（種類の単位: 入射瞳径 mm・F 値・NA など）
     pub value: f64,
 }
 
@@ -605,11 +616,15 @@ fn is_identity(m: &[f64; 8]) -> bool {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Retarder {
+    /// 軸の向き [deg]（x から y へ）
     pub axis_deg: f64,
+    /// 軸の向きの振幅透過
     pub tx: f64,
+    /// 軸に直交する向きの振幅透過
     pub ty: f64,
     /// 設計波長での遅延 [波長]
     pub retardance: f64,
+    /// 多次の波長板の整数の次数（遅延は order + retardance 波長。省略は 0）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub order: u32,
     /// 設計波長 [µm]
@@ -623,9 +638,11 @@ pub struct Retarder {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Plate {
+    /// 常光の屈折率のガラスの名前（異常光は 名前-E）
     pub material: String,
     /// 厚さ [mm]
     pub thickness: f64,
+    /// 速い軸の向き [deg]（波長板の axis_deg からの角度）
     pub axis_deg: f64,
 }
 
@@ -719,6 +736,7 @@ pub struct Grin {
     /// 材料の名前
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
+    /// 分布の種類と値
     pub profile: GrinKind,
     /// OpticStudio の刻み Δt
     #[serde(default, skip_serializing_if = "zero")]

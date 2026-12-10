@@ -73,12 +73,23 @@
     },
     "Aiming": {
       "description": "光線エイミング。JSON の名前は \"off\"・\"paraxial\"・\"real\"",
-      "enum": [
-        "off",
-        "paraxial",
-        "real"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "off",
+          "description": "なし",
+          "type": "string"
+        },
+        {
+          "const": "paraxial",
+          "description": "近軸",
+          "type": "string"
+        },
+        {
+          "const": "real",
+          "description": "実光線",
+          "type": "string"
+        }
+      ]
     },
     "ApertureKind": {
       "description": "系の開口の種類。JSON の名前は \"epd\"・\"fnum\"・\"na\"・\"float\"・\"pwfn\"・\"cone\"",
@@ -118,10 +129,12 @@
     "ApertureSpec": {
       "properties": {
         "type": {
-          "$ref": "#/$defs/ApertureKind"
+          "$ref": "#/$defs/ApertureKind",
+          "description": "開口の種類"
         },
         "value": {
           "default": 0.0,
+          "description": "開口の値（種類の単位: 入射瞳径 mm・F 値・NA など）",
           "format": "double",
           "type": "number"
         }
@@ -282,6 +295,7 @@
       "description": "Binary 2 の位相 Φ = order · Σ coef[i] ρ^{2(i+1)}（ρ = r / norm、係数の単位は rad）",
       "properties": {
         "coef": {
+          "description": "係数の並び [rad]（i 番目は ρ^{2(i+1)} の係数）",
           "items": {
             "format": "double",
             "type": "number"
@@ -1248,10 +1262,12 @@
         },
         "z0": {
           "default": 0.0,
+          "description": "穴の始まりの z [mm]（省略は 0）",
           "format": "double",
           "type": "number"
         },
         "z1": {
+          "description": "穴の終わりの z [mm]",
           "format": "double",
           "type": "number"
         }
@@ -1269,6 +1285,7 @@
           "description": "表: 行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]。`phase` は行ごとの位相 [rs, rp, ts, tp]（deg、省略は 0。\n書くなら行と同じ数）",
           "properties": {
             "phase": {
+              "description": "行ごとの位相 [rs, rp, ts, tp]（deg、省略は 0）",
               "items": {
                 "items": {
                   "format": "double",
@@ -1281,6 +1298,7 @@
               "type": "array"
             },
             "rows": {
+              "description": "行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp] の並び",
               "items": {
                 "items": {
                   "format": "double",
@@ -1307,6 +1325,7 @@
           "description": "波長 [nm] ごとの透過 `t`（と反射 `r`、省略は 0）。角度・偏光によらない",
           "properties": {
             "r": {
+              "description": "波長ごとの反射率（0〜1、省略は 0）",
               "items": {
                 "format": "double",
                 "type": "number"
@@ -1314,6 +1333,7 @@
               "type": "array"
             },
             "t": {
+              "description": "波長ごとの透過率（0〜1）",
               "items": {
                 "format": "double",
                 "type": "number"
@@ -1325,6 +1345,7 @@
               "type": "string"
             },
             "wavelengths_nm": {
+              "description": "波長の並び [nm]",
               "items": {
                 "format": "double",
                 "type": "number"
@@ -1348,6 +1369,7 @@
               "type": "boolean"
             },
             "edge_nm": {
+              "description": "エッジの波長 [nm]（透過 50 %）",
               "format": "double",
               "type": "number"
             },
@@ -1397,6 +1419,7 @@
               "type": "boolean"
             },
             "edge_nm": {
+              "description": "エッジの波長 [nm]（透過 50 %）",
               "format": "double",
               "type": "number"
             },
@@ -1446,10 +1469,12 @@
               "type": "boolean"
             },
             "center_nm": {
+              "description": "中心波長 [nm]",
               "format": "double",
               "type": "number"
             },
             "fwhm_nm": {
+              "description": "半値全幅 [nm]",
               "format": "double",
               "type": "number"
             },
@@ -1500,10 +1525,12 @@
               "type": "boolean"
             },
             "center_nm": {
+              "description": "中心波長 [nm]",
               "format": "double",
               "type": "number"
             },
             "fwhm_nm": {
+              "description": "半値全幅 [nm]",
               "format": "double",
               "type": "number"
             },
@@ -1550,9 +1577,11 @@
           "properties": {
             "absorptive": {
               "default": false,
+              "description": "反射を 0 にする（吸収型）。省略は反射 = 1 − 透過",
               "type": "boolean"
             },
             "od": {
+              "description": "光学濃度",
               "format": "double",
               "type": "number"
             },
@@ -1573,10 +1602,12 @@
       "description": "Cylinder Fresnel の屈折に使う面: z = c y² / (1 + √(1 − (1 + k) c² y²)) + Σ coef[i] y^{2(i+1)}",
       "properties": {
         "c": {
+          "description": "曲率 [1/mm]",
           "format": "double",
           "type": "number"
         },
         "coef": {
+          "description": "偶数次の係数の並び（i 番目は y^{2(i+1)} の係数）",
           "items": {
             "format": "double",
             "type": "number"
@@ -1584,6 +1615,7 @@
           "type": "array"
         },
         "k": {
+          "description": "円錐係数",
           "format": "double",
           "type": "number"
         }
@@ -1678,12 +1710,23 @@
       "description": "視野の種類（[`FieldType`] の条件を除いたもの。プロジェクトの `fields.type`・系ファイル版 2 の `field.type` の名前）。\nJSON の名前は \"angle\"・\"object_height\"・\"paraxial_image_height\"・\"real_image_height\"・\"solve\"",
       "oneOf": [
         {
-          "enum": [
-            "angle",
-            "object_height",
-            "paraxial_image_height",
-            "real_image_height"
-          ],
+          "const": "angle",
+          "description": "角度 [deg]",
+          "type": "string"
+        },
+        {
+          "const": "object_height",
+          "description": "物体高 [mm]",
+          "type": "string"
+        },
+        {
+          "const": "paraxial_image_height",
+          "description": "近軸像高 [mm]",
+          "type": "string"
+        },
+        {
+          "const": "real_image_height",
+          "description": "実像高 [mm]",
           "type": "string"
         },
         {
@@ -1719,7 +1762,8 @@
               "type": "string"
             },
             "surface": {
-              "$ref": "#/$defs/SurfAt"
+              "$ref": "#/$defs/SurfAt",
+              "description": "面（ブロックの面か物体面・像面）"
             }
           },
           "required": [
@@ -1736,10 +1780,12 @@
               "type": "string"
             },
             "s1": {
-              "$ref": "#/$defs/SurfAt"
+              "$ref": "#/$defs/SurfAt",
+              "description": "1 つ目の面"
             },
             "s2": {
-              "$ref": "#/$defs/SurfAt"
+              "$ref": "#/$defs/SurfAt",
+              "description": "2 つ目の面"
             }
           },
           "required": [
@@ -1757,10 +1803,12 @@
               "type": "string"
             },
             "s1": {
-              "$ref": "#/$defs/SurfAt"
+              "$ref": "#/$defs/SurfAt",
+              "description": "引かれる側の面"
             },
             "s2": {
-              "$ref": "#/$defs/SurfAt"
+              "$ref": "#/$defs/SurfAt",
+              "description": "引く側の面"
             }
           },
           "required": [
@@ -1804,7 +1852,8 @@
         },
         "type": {
           "$ref": "#/$defs/FieldKind",
-          "default": "angle"
+          "default": "angle",
+          "description": "視野の種類（省略は angle）"
         },
         "vignetting": {
           "description": "視野ごとのケラレ係数 [VDX, VDY, VCX, VCY, VAN]（.zmx の VDXN〜VANN、VAN は度）。省略した視野は 0",
@@ -1821,6 +1870,7 @@
         },
         "weights": {
           "default": [],
+          "description": "視野ごとの重み（省略は 1）",
           "items": {
             "format": "double",
             "type": "number"
@@ -1852,6 +1902,7 @@
           "type": "integer"
         },
         "path": {
+          "description": "ファイルのパス",
           "type": "string"
         }
       },
@@ -1956,22 +2007,27 @@
       "description": "Gradient 9 の材料（GRADIENT_9.DAT の組）",
       "properties": {
         "b": {
+          "description": "n0 = B + C/λ² の B",
           "format": "double",
           "type": "number"
         },
         "c": {
+          "description": "n0 = B + C/λ² の C",
           "format": "double",
           "type": "number"
         },
         "k0": {
+          "description": "A = (K0 + K1/λ² + K2/λ⁴)² の K0",
           "format": "double",
           "type": "number"
         },
         "k1": {
+          "description": "K1",
           "format": "double",
           "type": "number"
         },
         "k2": {
+          "description": "K2",
           "format": "double",
           "type": "number"
         }
@@ -2009,6 +2065,7 @@
           "type": "boolean"
         },
         "name": {
+          "description": "分布の名前",
           "type": "string"
         },
         "zmax": {
@@ -2035,6 +2092,7 @@
           "type": "number"
         },
         "dy": {
+          "description": "y の格子の間隔 [mm]",
           "format": "double",
           "type": "number"
         },
@@ -2050,11 +2108,13 @@
           "type": "array"
         },
         "nx": {
+          "description": "x の点の数",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "ny": {
+          "description": "y の点の数",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -2065,6 +2125,7 @@
           "type": "number"
         },
         "ydec": {
+          "description": "格子の中心の偏心 y [mm]",
           "format": "double",
           "type": "number"
         },
@@ -2107,7 +2168,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "格子の点の値"
         },
         "file": {
           "description": "格子の .DAT のファイル名（書き出し用）",
@@ -2130,7 +2192,8 @@
           "type": "string"
         },
         "profile": {
-          "$ref": "#/$defs/GrinKind"
+          "$ref": "#/$defs/GrinKind",
+          "description": "分布の種類と値"
         }
       },
       "required": [
@@ -2142,6 +2205,7 @@
       "oneOf": [
         {
           "additionalProperties": false,
+          "description": "Gradium（軸方向の分布）",
           "properties": {
             "Gradium": {
               "properties": {
@@ -2163,7 +2227,8 @@
                   "type": "array"
                 },
                 "disp": {
-                  "$ref": "#/$defs/Sgrin"
+                  "$ref": "#/$defs/Sgrin",
+                  "description": "分散"
                 },
                 "dz": {
                   "description": "分布の上の位置のずれ Δz",
@@ -2171,7 +2236,8 @@
                   "type": "number"
                 },
                 "prof": {
-                  "$ref": "#/$defs/GradiumProfile"
+                  "$ref": "#/$defs/GradiumProfile",
+                  "description": "分布"
                 }
               },
               "required": [
@@ -2191,11 +2257,13 @@
         },
         {
           "additionalProperties": false,
+          "description": "Gradient 9",
           "properties": {
             "Grad9": {
               "properties": {
                 "mat": {
-                  "$ref": "#/$defs/Grad9Mat"
+                  "$ref": "#/$defs/Grad9Mat",
+                  "description": "材料"
                 },
                 "tan": {
                   "description": "形の傾きの項 tan α、tan β",
@@ -2226,7 +2294,8 @@
       "additionalProperties": false,
       "properties": {
         "grin": {
-          "$ref": "#/$defs/Grin"
+          "$ref": "#/$defs/Grin",
+          "description": "屈折率分布"
         }
       },
       "required": [
@@ -2279,6 +2348,7 @@
         },
         "from": {
           "default": null,
+          "description": "取り込む最初の面の番号（省略は 1）",
           "format": "uint",
           "minimum": 0,
           "type": [
@@ -2287,6 +2357,7 @@
           ]
         },
         "path": {
+          "description": "ファイルのパス（.zmx・系ファイル・プロジェクトの .json）",
           "type": "string"
         },
         "state": {
@@ -2298,6 +2369,7 @@
         },
         "to": {
           "default": null,
+          "description": "取り込む最後の面の番号（省略は像面の手前の面）",
           "format": "uint",
           "minimum": 0,
           "type": [
@@ -2364,6 +2436,7 @@
         },
         "jy": {
           "default": 1.0,
+          "description": "電場の y の振幅（省略は 1）",
           "format": "double",
           "type": "number"
         },
@@ -2375,6 +2448,7 @@
         },
         "phase_y": {
           "default": 0.0,
+          "description": "y の位相 [deg]",
           "format": "double",
           "type": "number"
         },
@@ -2401,6 +2475,7 @@
             0.0,
             0.0
           ],
+          "description": "偏心 x・y [mm]",
           "items": {
             "format": "double",
             "type": "number"
@@ -2425,16 +2500,19 @@
         },
         "za": {
           "default": 0.0,
+          "description": "非点収差の項 Za [mm]",
           "format": "double",
           "type": "number"
         },
         "zc": {
           "default": 0.0,
+          "description": "コマ収差の項 Zc [mm]",
           "format": "double",
           "type": "number"
         },
         "zs": {
           "default": 0.0,
+          "description": "球面収差の項 Zs [mm]",
           "format": "double",
           "type": "number"
         }
@@ -2472,6 +2550,7 @@
       "oneOf": [
         {
           "additionalProperties": false,
+          "description": "面を直接並べる",
           "properties": {
             "surfaces": {
               "items": {
@@ -2487,6 +2566,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "レンズカタログの玉（メーカーと型番）",
           "properties": {
             "catalog": {
               "$ref": "#/$defs/PartRef"
@@ -2499,6 +2579,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "ファイル（.zmx・系の .json）の玉",
           "properties": {
             "file": {
               "$ref": "#/$defs/FileLens"
@@ -2534,10 +2615,12 @@
       "description": "機構を置く基準の面（[`MechPlacement::on`]）: ブロック id の面",
       "properties": {
         "block": {
+          "description": "ブロックの id",
           "type": "string"
         },
         "surface": {
           "default": 0,
+          "description": "ブロックの面の番号（座標ブレークを除いた 0 始まり、省略は 0）",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -2589,7 +2672,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "その場で書いた寸法（source とどちらか一方）"
         },
         "name": {
           "description": "名前（省略で品の名前か mech1, mech2, …）",
@@ -2656,7 +2740,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "カタログの品（mech とどちらか一方）"
         },
         "tilt": {
           "default": [
@@ -2751,17 +2836,21 @@
     "MediumSpec": {
       "anyOf": [
         {
+          "description": "ガラスの名前（\"AIR\" は空気）",
           "type": "string"
         },
         {
+          "description": "屈折率（分散なし）",
           "format": "double",
           "type": "number"
         },
         {
-          "$ref": "#/$defs/ModelGlass"
+          "$ref": "#/$defs/ModelGlass",
+          "description": "モデルガラス"
         },
         {
-          "$ref": "#/$defs/GrinSpec"
+          "$ref": "#/$defs/GrinSpec",
+          "description": "屈折率分布"
         }
       ],
       "description": "媒質: ガラスの名前（\"AIR\" は空気）、屈折率の数（分散なし）、モデルガラス `{n, v, dpgf}`、屈折率分布 `{grin}`。\n数を文字列で書いた名前（`\"1.5\"`・`\"1.5,60\"`）は誤り（数か `{n, v}` で書く）"
@@ -2772,15 +2861,18 @@
       "properties": {
         "dpgf": {
           "default": 0.0,
+          "description": "部分分散比のずれ ΔPgF（省略は 0）",
           "format": "double",
           "type": "number"
         },
         "n": {
+          "description": "d 線の屈折率",
           "format": "double",
           "type": "number"
         },
         "v": {
           "default": 0.0,
+          "description": "アッベ数（省略・0 は分散なし）",
           "format": "double",
           "type": "number"
         }
@@ -2833,9 +2925,11 @@
       "description": "登録されたカタログの品（メーカーと型番）",
       "properties": {
         "part": {
+          "description": "型番",
           "type": "string"
         },
         "vendor": {
+          "description": "メーカー",
           "type": "string"
         }
       },
@@ -2879,11 +2973,13 @@
       "properties": {
         "tp": {
           "default": 1.0,
+          "description": "p 偏光の強度の透過率（省略は 1）",
           "format": "double",
           "type": "number"
         },
         "ts": {
           "default": 0.0,
+          "description": "s 偏光の強度の透過率（省略は 0）",
           "format": "double",
           "type": "number"
         }
@@ -2895,10 +2991,12 @@
       "description": "波長板の複屈折材の板",
       "properties": {
         "axis_deg": {
+          "description": "速い軸の向き [deg]（波長板の axis_deg からの角度）",
           "format": "double",
           "type": "number"
         },
         "material": {
+          "description": "常光の屈折率のガラスの名前（異常光は 名前-E）",
           "type": "string"
         },
         "thickness": {
@@ -3010,11 +3108,13 @@
       "description": "偏光子・波長板（Jones の面）",
       "properties": {
         "axis_deg": {
+          "description": "軸の向き [deg]（x から y へ）",
           "format": "double",
           "type": "number"
         },
         "order": {
           "default": 0,
+          "description": "多次の波長板の整数の次数（遅延は order + retardance 波長。省略は 0）",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -3032,10 +3132,12 @@
           "type": "number"
         },
         "tx": {
+          "description": "軸の向きの振幅透過",
           "format": "double",
           "type": "number"
         },
         "ty": {
+          "description": "軸に直交する向きの振幅透過",
           "format": "double",
           "type": "number"
         },
@@ -3079,6 +3181,7 @@
           "type": "number"
         },
         "b": {
+          "description": "ABg の B",
           "format": "double",
           "type": "number"
         },
@@ -3095,11 +3198,13 @@
           "type": "number"
         },
         "g": {
+          "description": "ABg の g",
           "format": "double",
           "type": "number"
         },
         "model": {
-          "$ref": "#/$defs/ScatterModel"
+          "$ref": "#/$defs/ScatterModel",
+          "description": "散乱のモデル"
         },
         "on": {
           "$ref": "#/$defs/ScatterSide",
@@ -3198,6 +3303,7 @@
           "type": "array"
         },
         "lmax": {
+          "description": "波長の範囲の上限 [µm]",
           "format": "double",
           "type": "number"
         },
@@ -3212,6 +3318,7 @@
           "type": "number"
         },
         "name": {
+          "description": "組の名前",
           "type": "string"
         }
       },
@@ -3229,18 +3336,13 @@
       "description": "面の種類",
       "oneOf": [
         {
-          "enum": [
-            "odd_asphere",
-            "zernike_standard",
-            "zernike_fringe",
-            "grid_sag",
-            "irregular"
-          ],
+          "const": "standard",
+          "description": "標準面（`asph` があれば偶数次非球面）",
           "type": "string"
         },
         {
-          "const": "standard",
-          "description": "標準面（`asph` があれば偶数次非球面）",
+          "const": "odd_asphere",
+          "description": "奇数次非球面",
           "type": "string"
         },
         {
@@ -3249,8 +3351,28 @@
           "type": "string"
         },
         {
+          "const": "zernike_standard",
+          "description": "Zernike Standard の矢高の面（`zernike`）",
+          "type": "string"
+        },
+        {
+          "const": "zernike_fringe",
+          "description": "Zernike Fringe の矢高の面（`zernike`）",
+          "type": "string"
+        },
+        {
+          "const": "grid_sag",
+          "description": "Grid Sag（`grid`）",
+          "type": "string"
+        },
+        {
           "const": "tilted",
           "description": "平面 z = x tan α + y tan β",
+          "type": "string"
+        },
+        {
+          "const": "irregular",
+          "description": "Irregular（`irregular`）",
           "type": "string"
         },
         {
@@ -3312,6 +3434,7 @@
       "description": "状態（多重構成に当たる）: 値の変更の組",
       "properties": {
         "name": {
+          "description": "状態の名前",
           "type": "string"
         },
         "picks": {
@@ -3395,6 +3518,7 @@
               "additionalProperties": false,
               "properties": {
                 "medium": {
+                  "description": "光が入らない側の媒質の名前（空気は \"AIR\"）",
                   "type": "string"
                 }
               },
@@ -3417,15 +3541,18 @@
               "additionalProperties": false,
               "properties": {
                 "f": {
+                  "description": "焦点距離 [mm]",
                   "format": "double",
                   "type": "number"
                 },
                 "mirror": {
                   "default": false,
+                  "description": "反射してから働く",
                   "type": "boolean"
                 },
                 "opd_mode": {
                   "default": 0,
+                  "description": "OPD の求め方（OpticStudio の Paraxial の OPD Mode の番号。省略は 0）",
                   "format": "int32",
                   "type": "integer"
                 }
@@ -3449,6 +3576,7 @@
               "additionalProperties": false,
               "properties": {
                 "matrix": {
+                  "description": "Jones 行列の実部・虚部の並び（省略は単位行列）",
                   "items": {
                     "format": "double",
                     "type": "number"
@@ -3459,6 +3587,7 @@
                 },
                 "mirror": {
                   "default": false,
+                  "description": "反射してから働く",
                   "type": "boolean"
                 },
                 "retarder": {
@@ -3469,7 +3598,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "波長ごとの行列を作る元の遅延板（matrix は設計波長の行列）"
                 }
               },
               "type": "object"
@@ -3515,6 +3645,7 @@
               "properties": {
                 "mirror": {
                   "default": false,
+                  "description": "反射してから働く",
                   "type": "boolean"
                 },
                 "phase": {
@@ -3525,7 +3656,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "位相の係数"
                 }
               },
               "type": "object"
@@ -3545,6 +3677,7 @@
               "properties": {
                 "mirror": {
                   "default": false,
+                  "description": "反射してから働く",
                   "type": "boolean"
                 }
               },
@@ -3571,10 +3704,12 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "屈折に使う面"
                 },
                 "mirror": {
                   "default": false,
+                  "description": "反射してから働く",
                   "type": "boolean"
                 }
               },
@@ -3594,6 +3729,7 @@
               "additionalProperties": false,
               "properties": {
                 "axis": {
+                  "description": "結晶軸の向き [x, y, z]（面の局所座標）",
                   "items": {
                     "format": "double",
                     "type": "number"
@@ -3604,6 +3740,7 @@
                 },
                 "mode": {
                   "default": 2,
+                  "description": "扱う成分（省略は 2）",
                   "format": "uint8",
                   "maximum": 255,
                   "minimum": 0,
@@ -3638,13 +3775,16 @@
                     "$ref": "#/$defs/Value"
                   },
                   "default": {},
+                  "description": "モデルの設定（数・文字列・数の並び）",
                   "type": "object"
                 },
                 "mirror": {
                   "default": false,
+                  "description": "反射してから働く",
                   "type": "boolean"
                 },
                 "model": {
+                  "description": "登録のモデルの名前",
                   "type": "string"
                 }
               },
@@ -3669,20 +3809,24 @@
           "properties": {
             "dx": {
               "default": 0.0,
+              "description": "偏心 x [mm]",
               "format": "double",
               "type": "number"
             },
             "dy": {
               "default": 0.0,
+              "description": "偏心 y [mm]",
               "format": "double",
               "type": "number"
             },
             "max": {
+              "description": "最大の半径 [mm]",
               "format": "double",
               "type": "number"
             },
             "min": {
               "default": 0.0,
+              "description": "最小の半径 [mm]（省略は 0）",
               "format": "double",
               "type": "number"
             },
@@ -3702,19 +3846,23 @@
           "properties": {
             "dx": {
               "default": 0.0,
+              "description": "偏心 x [mm]",
               "format": "double",
               "type": "number"
             },
             "dy": {
               "default": 0.0,
+              "description": "偏心 y [mm]",
               "format": "double",
               "type": "number"
             },
             "hx": {
+              "description": "x の半幅 [mm]",
               "format": "double",
               "type": "number"
             },
             "hy": {
+              "description": "y の半幅 [mm]",
               "format": "double",
               "type": "number"
             },
@@ -3735,19 +3883,23 @@
           "properties": {
             "dx": {
               "default": 0.0,
+              "description": "偏心 x [mm]",
               "format": "double",
               "type": "number"
             },
             "dy": {
               "default": 0.0,
+              "description": "偏心 y [mm]",
               "format": "double",
               "type": "number"
             },
             "hx": {
+              "description": "x の半軸 [mm]",
               "format": "double",
               "type": "number"
             },
             "hy": {
+              "description": "y の半軸 [mm]",
               "format": "double",
               "type": "number"
             },
@@ -3768,20 +3920,24 @@
           "properties": {
             "dx": {
               "default": 0.0,
+              "description": "偏心 x [mm]",
               "format": "double",
               "type": "number"
             },
             "dy": {
               "default": 0.0,
+              "description": "偏心 y [mm]",
               "format": "double",
               "type": "number"
             },
             "max": {
+              "description": "遮る範囲の最大の半径 [mm]",
               "format": "double",
               "type": "number"
             },
             "min": {
               "default": 0.0,
+              "description": "遮る範囲の最小の半径 [mm]（省略は 0）",
               "format": "double",
               "type": "number"
             },
@@ -3800,17 +3956,20 @@
           "description": "スパイダー（中心から外へ伸びる幅 width の腕 arms 本を遮る。最初の腕は +x、360° を等分）",
           "properties": {
             "arms": {
+              "description": "腕の数",
               "format": "uint32",
               "minimum": 0,
               "type": "integer"
             },
             "dx": {
               "default": 0.0,
+              "description": "偏心 x [mm]",
               "format": "double",
               "type": "number"
             },
             "dy": {
               "default": 0.0,
+              "description": "偏心 y [mm]",
               "format": "double",
               "type": "number"
             },
@@ -3819,6 +3978,7 @@
               "type": "string"
             },
             "width": {
+              "description": "腕の幅 [mm]",
               "format": "double",
               "type": "number"
             }
@@ -3834,6 +3994,7 @@
           "description": "浮動開口（半径は面の半直径。違うときだけ semi）",
           "properties": {
             "semi": {
+              "description": "半径 [mm]（省略は面の半直径）",
               "format": "double",
               "type": [
                 "number",
@@ -3899,7 +4060,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "面の開口（無しは開口なし）"
         },
         "asph": {
           "default": [],
@@ -3940,10 +4102,12 @@
           "type": "string"
         },
         "comment": {
+          "description": "コメント",
           "type": "string"
         },
         "conic": {
           "default": 0.0,
+          "description": "円錐係数（省略は 0）",
           "format": "double",
           "type": "number"
         },
@@ -3960,6 +4124,7 @@
         },
         "disp": {
           "default": 0.0,
+          "description": "媒質の分散の相対変化（公差）: n = n0(λ) + dn + disp·(n0(λ) − n0(主波長))",
           "format": "double",
           "type": "number"
         },
@@ -3971,11 +4136,13 @@
         },
         "dnd": {
           "default": 0.0,
+          "description": "ガラスの d 線の屈折率のずれ（公差。モデルガラスの式で波長ごとの差を足す）",
           "format": "double",
           "type": "number"
         },
         "dvd": {
           "default": 0.0,
+          "description": "ガラスのアッベ数のずれ（公差。モデルガラスの式で波長ごとの差を足す）",
           "format": "double",
           "type": "number"
         },
@@ -3997,6 +4164,7 @@
         },
         "image": {
           "default": false,
+          "description": "像面（システムファイルの行だけ）",
           "type": "boolean"
         },
         "irregular": {
@@ -4178,7 +4346,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "面の開口（無しは開口なし）"
         },
         "asph": {
           "default": [],
@@ -4219,10 +4388,12 @@
           "type": "string"
         },
         "comment": {
+          "description": "コメント",
           "type": "string"
         },
         "conic": {
           "default": 0.0,
+          "description": "円錐係数（省略は 0）",
           "format": "double",
           "type": "number"
         },
@@ -4239,6 +4410,7 @@
         },
         "disp": {
           "default": 0.0,
+          "description": "媒質の分散の相対変化（公差）: n = n0(λ) + dn + disp·(n0(λ) − n0(主波長))",
           "format": "double",
           "type": "number"
         },
@@ -4250,11 +4422,13 @@
         },
         "dnd": {
           "default": 0.0,
+          "description": "ガラスの d 線の屈折率のずれ（公差。モデルガラスの式で波長ごとの差を足す）",
           "format": "double",
           "type": "number"
         },
         "dvd": {
           "default": 0.0,
+          "description": "ガラスのアッベ数のずれ（公差。モデルガラスの式で波長ごとの差を足す）",
           "format": "double",
           "type": "number"
         },
@@ -4276,6 +4450,7 @@
         },
         "image": {
           "default": false,
+          "description": "像面（システムファイルの行だけ）",
           "type": "boolean"
         },
         "irregular": {
@@ -4778,6 +4953,7 @@
       "description": "トロイダル面の回転の曲率: `radius_x` か `cx` の一方（無しは 0 = 円柱面）",
       "properties": {
         "cx": {
+          "description": "回転の曲率 [1/mm]",
           "format": "double",
           "type": [
             "number",
@@ -4785,6 +4961,7 @@
           ]
         },
         "radius_x": {
+          "description": "回転の曲率半径 [mm]（0 は曲率 0）",
           "format": "double",
           "type": [
             "number",
@@ -4816,6 +4993,7 @@
       "description": "ユーザーカタログの項目",
       "properties": {
         "item": {
+          "description": "項目の名前",
           "type": "string"
         },
         "path": {
@@ -4837,6 +5015,7 @@
             "$ref": "#/$defs/Value"
           },
           "default": {},
+          "description": "モデルの設定（数・文字列・数の並び）",
           "type": "object"
         },
         "flip_z": {
@@ -4915,11 +5094,13 @@
     "Wave": {
       "properties": {
         "um": {
+          "description": "波長 [µm]",
           "format": "double",
           "type": "number"
         },
         "weight": {
           "default": 1.0,
+          "description": "重み（省略は 1）",
           "format": "double",
           "type": "number"
         }
@@ -5007,6 +5188,7 @@
           "type": "number"
         },
         "dy": {
+          "description": "Zernike の項の中心の偏心 y [mm]",
           "format": "double",
           "type": "number"
         },
@@ -5162,10 +5344,12 @@
     },
     "aiming": {
       "$ref": "#/$defs/Aiming",
-      "default": "off"
+      "default": "off",
+      "description": "光線エイミング（省略はなし）"
     },
     "aperture": {
-      "$ref": "#/$defs/ApertureSpec"
+      "$ref": "#/$defs/ApertureSpec",
+      "description": "系の開口"
     },
     "apodization": {
       "$ref": "#/$defs/Apodization",
@@ -5179,6 +5363,7 @@
       "type": "array"
     },
     "blocks": {
+      "description": "ブロックの並び（光の通る順）",
       "items": {
         "$ref": "#/$defs/Block"
       },
@@ -5217,7 +5402,8 @@
         ],
         "type": "angle",
         "weights": []
-      }
+      },
+      "description": "視野"
     },
     "floating_clip": {
       "default": true,
@@ -5244,6 +5430,7 @@
       "default": [
         "SCHOTT"
       ],
+      "description": "使うガラスカタログの名前の並び（省略は [\"SCHOTT\"]）",
       "items": {
         "type": "string"
       },
@@ -5303,6 +5490,7 @@
     },
     "name": {
       "default": "",
+      "description": "系の名前",
       "type": "string"
     },
     "object": {
@@ -5346,6 +5534,7 @@
     },
     "states": {
       "default": [],
+      "description": "状態の並び（多重構成に当たる）",
       "items": {
         "$ref": "#/$defs/State"
       },
@@ -5367,6 +5556,7 @@
       "description": "定義した視野以外の点のケラレ係数の求め方（`\"continuous\"`・`\"opticstudio\"`。省略は連続）"
     },
     "wavelengths": {
+      "description": "波長の並び",
       "items": {
         "$ref": "#/$defs/Wave"
       },

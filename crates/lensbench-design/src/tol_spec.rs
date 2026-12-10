@@ -83,6 +83,7 @@ pub struct TolSpec {
     pub merit: Option<MeritName>,
     /// 既定の評価関数の瞳のリング数（3）
     pub rings: Option<usize>,
+    /// 既定の評価関数の RMS の基準（"centroid"）: "centroid"（重心）・"chief"（主光線）
     pub reference: Option<RefName>,
     /// 足す評価関数の項（terms.schema.json の形）
     #[serde(default, deserialize_with = "crate::merit_term::opt_seq")]
@@ -148,7 +149,9 @@ pub enum Face {
 #[derive(Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum MeritName {
+    /// RMS 波面収差（既定）
     Wavefront,
+    /// RMS スポット半径
     Spot,
     /// terms だけ
     None,
@@ -158,7 +161,9 @@ pub enum MeritName {
 #[derive(JsonSchema, Debug, Clone)]
 #[schemars(untagged)]
 pub enum Radial {
+    /// true は円の中で一様、false は組にしない
     On(bool),
+    /// "uniform"・"normal"・"normal:σの数"
     Dist(String),
 }
 via_value!(Radial, |v| match v {
@@ -181,6 +186,7 @@ macro_rules! lens_fields {
             pub thickness: Option<f64>,
             /// くさび [deg]
             pub wedge: Option<f64>,
+            /// くさびを入れる面（省略は設定の wedge_face。前・後ろは玉のもとの向き）
             pub wedge_face: Option<Face>,
             /// 屈折率のずれ
             pub dn: Option<f64>,
@@ -234,13 +240,19 @@ lens_fields!(
     Rule {
         /// 外径 [mm] < 値
         dia_lt: Option<f64>,
+        /// 外径 [mm] ≤ 値
         dia_le: Option<f64>,
+        /// 外径 [mm] > 値
         dia_gt: Option<f64>,
+        /// 外径 [mm] ≥ 値
         dia_ge: Option<f64>,
         /// |焦点距離| [mm] < 値
         efl_lt: Option<f64>,
+        /// |焦点距離| [mm] ≤ 値
         efl_le: Option<f64>,
+        /// |焦点距離| [mm] > 値
         efl_gt: Option<f64>,
+        /// |焦点距離| [mm] ≥ 値
         efl_ge: Option<f64>,
         /// true は貼り合わせ（ガラス 2 枚以上）、false は単レンズ
         cemented: Option<bool>,
@@ -284,7 +296,9 @@ impl Rule {
 #[derive(JsonSchema, Debug, Clone)]
 #[schemars(untagged)]
 pub enum LensEntry {
+    /// 組の名前（"commercial"・"precision"・"high"・"none"）
     Preset(String),
+    /// 玉の公差の項目
     Fields(LensFields),
 }
 via_value!(LensEntry, |v| match v {
@@ -297,7 +311,9 @@ via_value!(LensEntry, |v| match v {
 #[derive(JsonSchema, Debug, Clone)]
 #[schemars(untagged)]
 pub enum CatEntry {
+    /// 組の名前（"commercial"・"precision"・"high"・"none"）
     Preset(String),
+    /// 玉の公差の項目と rules
     Fields(CatFields),
 }
 via_value!(CatEntry, |v| match v {
@@ -333,11 +349,15 @@ pub struct TolItem {
     pub params: Option<Vec<String>>,
     /// ±（lo・hi の代わり）
     pub pm: Option<f64>,
+    /// ずれの下限（hi と組で書く。pm とどちらか一方）
     pub lo: Option<f64>,
+    /// ずれの上限
     pub hi: Option<f64>,
     /// 比（false）
     pub relative: Option<bool>,
+    /// 分布（省略は設定の dist）
     pub dist: Option<Dist>,
+    /// 結果に出す名前（省略はパラメータの名前を + でつないだもの）
     pub label: Option<String>,
     /// パラメータごとにずれに掛ける数の並び
     pub scale: Option<Vec<f64>>,
@@ -347,7 +367,9 @@ pub struct TolItem {
 #[derive(JsonSchema, Debug, Clone)]
 #[schemars(untagged)]
 pub enum VarSpec {
+    /// "9.t" か、範囲つきの "G1.shift=-1:1"
     Text(String),
+    /// オブジェクト
     Obj(VarObj),
 }
 via_value!(VarSpec, |v| match v {
@@ -360,8 +382,11 @@ via_value!(VarSpec, |v| match v {
 #[derive(Deserialize, JsonSchema, Debug, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct VarObj {
+    /// パラメータの名前（"9.t" など）
     pub param: String,
+    /// 動かす範囲の下限（省略は制限なし）
     pub lo: Option<f64>,
+    /// 動かす範囲の上限（省略は制限なし）
     pub hi: Option<f64>,
     /// 効く構成の番号（1 から）の並び。省くと全構成で同じ値
     pub configs: Option<Vec<usize>>,
@@ -371,7 +396,9 @@ pub struct VarObj {
 #[derive(JsonSchema, Debug, Clone)]
 #[schemars(untagged)]
 pub enum Compensators {
+    /// 1 つ
     One(VarSpec),
+    /// 並び
     Many(Vec<VarSpec>),
 }
 via_value!(Compensators, |v| match v {

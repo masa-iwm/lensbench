@@ -87,12 +87,23 @@
     },
     "Aiming": {
       "description": "光線エイミング。JSON の名前は \"off\"・\"paraxial\"・\"real\"",
-      "enum": [
-        "off",
-        "paraxial",
-        "real"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "const": "off",
+          "description": "なし",
+          "type": "string"
+        },
+        {
+          "const": "paraxial",
+          "description": "近軸",
+          "type": "string"
+        },
+        {
+          "const": "real",
+          "description": "実光線",
+          "type": "string"
+        }
+      ]
     },
     "ApertureKind": {
       "description": "系の開口の種類。JSON の名前は \"epd\"・\"fnum\"・\"na\"・\"float\"・\"pwfn\"・\"cone\"",
@@ -134,7 +145,8 @@
       "description": "系の開口",
       "properties": {
         "type": {
-          "$ref": "#/$defs/ApertureKind"
+          "$ref": "#/$defs/ApertureKind",
+          "description": "開口の種類"
         },
         "value": {
           "anyOf": [
@@ -145,7 +157,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "開口の値（種類の単位: 入射瞳径 mm・F 値・NA など）"
         }
       },
       "required": [
@@ -201,6 +214,7 @@
       "description": "Binary 2 の位相 Φ = order · Σ coef[i] ρ^{2(i+1)}（ρ = r / norm、係数の単位は rad）",
       "properties": {
         "coef": {
+          "description": "係数の並び [rad]（i 番目は ρ^{2(i+1)} の係数）",
           "items": {
             "anyOf": [
               {
@@ -270,7 +284,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "穴の z の範囲の端 [mm]"
         },
         "z1": {
           "anyOf": [
@@ -281,7 +296,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "穴の z の範囲のもう一方の端 [mm]"
         }
       },
       "required": [
@@ -326,6 +342,7 @@
           "description": "表: 行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]。`phase` は行ごとの位相 [rs, rp, ts, tp]（deg、省略は 0。\n書くなら行と同じ数）",
           "properties": {
             "phase": {
+              "description": "行ごとの位相 [rs, rp, ts, tp]（deg、省略は 0）",
               "items": {
                 "items": {
                   "anyOf": [
@@ -345,6 +362,7 @@
               "type": "array"
             },
             "rows": {
+              "description": "行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp] の並び",
               "items": {
                 "items": {
                   "anyOf": [
@@ -378,6 +396,7 @@
           "description": "波長 [nm] ごとの透過 `t`（と反射 `r`、省略は 0）。角度・偏光によらない",
           "properties": {
             "r": {
+              "description": "波長ごとの反射率（0〜1、省略は 0）",
               "items": {
                 "anyOf": [
                   {
@@ -392,6 +411,7 @@
               "type": "array"
             },
             "t": {
+              "description": "波長ごとの透過率（0〜1）",
               "items": {
                 "anyOf": [
                   {
@@ -410,6 +430,7 @@
               "type": "string"
             },
             "wavelengths_nm": {
+              "description": "波長の並び [nm]",
               "items": {
                 "anyOf": [
                   {
@@ -448,7 +469,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "エッジの波長 [nm]（透過 50 %）"
             },
             "neff": {
               "anyOf": [
@@ -532,7 +554,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "エッジの波長 [nm]（透過 50 %）"
             },
             "neff": {
               "anyOf": [
@@ -616,7 +639,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "中心波長 [nm]"
             },
             "fwhm_nm": {
               "anyOf": [
@@ -627,7 +651,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "半値全幅 [nm]"
             },
             "neff": {
               "anyOf": [
@@ -712,7 +737,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "中心波長 [nm]"
             },
             "fwhm_nm": {
               "anyOf": [
@@ -723,7 +749,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "半値全幅 [nm]"
             },
             "neff": {
               "anyOf": [
@@ -796,6 +823,7 @@
           "properties": {
             "absorptive": {
               "default": false,
+              "description": "反射を 0 にする（吸収型）。省略は反射 = 1 − 透過",
               "type": "boolean"
             },
             "od": {
@@ -807,7 +835,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "光学濃度"
             },
             "type": {
               "const": "nd",
@@ -826,11 +855,13 @@
       "description": "多重構成の行の、構成 k の値 = 構成 from の値 × scale + offset（どちらも 1 始まり）。row があれば、構成 from の値は\n同じ表の別の行 row のもの（OpticStudio の構成のピックアップの元の行。同じ量の種類の行だけ。row なら from は k と同じでもよい。\nOpticStudio は上の行・前か同じ構成からだけ拾うので、ほかは .zmx に値だけ書く）",
       "properties": {
         "from": {
+          "description": "元の構成の番号（1 始まり）",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "k": {
+          "description": "値を決める構成の番号（1 始まり）",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -845,7 +876,8 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
-          "default": 0.0
+          "default": 0.0,
+          "description": "足す値（省略は 0）"
         },
         "row": {
           "anyOf": [
@@ -868,7 +900,8 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
-          "default": 1.0
+          "default": 1.0,
+          "description": "倍率（省略は 1）"
         }
       },
       "required": [
@@ -888,7 +921,8 @@
           "type": "array"
         },
         "param": {
-          "$ref": "#/$defs/Param"
+          "$ref": "#/$defs/Param",
+          "description": "行のパラメータ"
         },
         "picks": {
           "description": "構成のピックアップ（OpticStudio の多重構成の pickup）。無ければ省く",
@@ -935,6 +969,7 @@
           "type": "integer"
         },
         "rows": {
+          "description": "行の並び",
           "items": {
             "$ref": "#/$defs/ConfigRow"
           },
@@ -960,9 +995,11 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "曲率 [1/mm]"
         },
         "coef": {
+          "description": "偶数次の係数の並び（i 番目は y^{2(i+1)} の係数）",
           "items": {
             "anyOf": [
               {
@@ -985,7 +1022,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "円錐係数"
         }
       },
       "required": [
@@ -1043,6 +1081,7 @@
               "type": "string"
             },
             "surface": {
+              "description": "面の番号",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -1063,11 +1102,13 @@
               "type": "string"
             },
             "s1": {
+              "description": "1 つ目の面の番号",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
             },
             "s2": {
+              "description": "2 つ目の面の番号",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -1089,11 +1130,13 @@
               "type": "string"
             },
             "s1": {
+              "description": "引かれる側の面の番号",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
             },
             "s2": {
+              "description": "引く側の面の番号",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -1112,12 +1155,23 @@
       "description": "視野の種類（[`FieldType`] の条件を除いたもの。プロジェクトの `fields.type`・系ファイル版 2 の `field.type` の名前）。\nJSON の名前は \"angle\"・\"object_height\"・\"paraxial_image_height\"・\"real_image_height\"・\"solve\"",
       "oneOf": [
         {
-          "enum": [
-            "angle",
-            "object_height",
-            "paraxial_image_height",
-            "real_image_height"
-          ],
+          "const": "angle",
+          "description": "角度 [deg]",
+          "type": "string"
+        },
+        {
+          "const": "object_height",
+          "description": "物体高 [mm]",
+          "type": "string"
+        },
+        {
+          "const": "paraxial_image_height",
+          "description": "近軸像高 [mm]",
+          "type": "string"
+        },
+        {
+          "const": "real_image_height",
+          "description": "実像高 [mm]",
           "type": "string"
         },
         {
@@ -1182,7 +1236,8 @@
           "description": "type = solve のときの条件"
         },
         "type": {
-          "$ref": "#/$defs/FieldKind"
+          "$ref": "#/$defs/FieldKind",
+          "description": "視野の種類（省略は angle）"
         },
         "vignetting": {
           "description": "視野ごとのケラレ係数 [VDX, VDY, VCX, VCY, VAN]（省略はすべて 0）",
@@ -1368,7 +1423,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "n0 = B + C/λ² の B"
         },
         "c": {
           "anyOf": [
@@ -1379,7 +1435,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "n0 = B + C/λ² の C"
         },
         "k0": {
           "anyOf": [
@@ -1390,7 +1447,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "A = (K0 + K1/λ² + K2/λ⁴)² の K0"
         },
         "k1": {
           "anyOf": [
@@ -1401,7 +1459,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "K1"
         },
         "k2": {
           "anyOf": [
@@ -1412,7 +1471,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "K2"
         }
       },
       "required": [
@@ -1455,6 +1515,7 @@
           "type": "boolean"
         },
         "name": {
+          "description": "分布の名前",
           "type": "string"
         },
         "zmax": {
@@ -1503,7 +1564,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "y の格子の間隔 [mm]"
         },
         "linear": {
           "description": "双一次で補間する（false は双三次）。双一次では傾きも格子点の傾きの双一次補間",
@@ -1517,11 +1579,13 @@
           "type": "array"
         },
         "nx": {
+          "description": "x の点の数",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "ny": {
+          "description": "y の点の数",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -1547,7 +1611,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "格子の中心の偏心 y [mm]"
         },
         "z": {
           "description": "点ごとの (z, ∂z/∂x, ∂z/∂y, ∂²z/∂x∂y)。並びは y の小さい行から、行の中は x の小さい点から\n（iy * nx + ix）。単位は mm",
@@ -1595,7 +1660,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "格子の点の値"
         },
         "file": {
           "description": "格子の .DAT のファイル名（書き出し用）",
@@ -1625,7 +1691,8 @@
           "type": "string"
         },
         "profile": {
-          "$ref": "#/$defs/GrinKind"
+          "$ref": "#/$defs/GrinKind",
+          "description": "分布の種類と値"
         }
       },
       "required": [
@@ -1637,6 +1704,7 @@
       "oneOf": [
         {
           "additionalProperties": false,
+          "description": "Gradium（軸方向の分布）",
           "properties": {
             "Gradium": {
               "properties": {
@@ -1665,7 +1733,8 @@
                   "type": "array"
                 },
                 "disp": {
-                  "$ref": "#/$defs/Sgrin"
+                  "$ref": "#/$defs/Sgrin",
+                  "description": "分散"
                 },
                 "dz": {
                   "anyOf": [
@@ -1680,7 +1749,8 @@
                   "description": "分布の上の位置のずれ Δz"
                 },
                 "prof": {
-                  "$ref": "#/$defs/GradiumProfile"
+                  "$ref": "#/$defs/GradiumProfile",
+                  "description": "分布"
                 }
               },
               "required": [
@@ -1700,11 +1770,13 @@
         },
         {
           "additionalProperties": false,
+          "description": "Gradient 9",
           "properties": {
             "Grad9": {
               "properties": {
                 "mat": {
-                  "$ref": "#/$defs/Grad9Mat"
+                  "$ref": "#/$defs/Grad9Mat",
+                  "description": "材料"
                 },
                 "tan": {
                   "description": "形の傾きの項 tan α、tan β",
@@ -1742,7 +1814,8 @@
       "additionalProperties": false,
       "properties": {
         "grin": {
-          "$ref": "#/$defs/Grin"
+          "$ref": "#/$defs/Grin",
+          "description": "屈折率分布"
         }
       },
       "required": [
@@ -1776,7 +1849,8 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
-          "default": 1.0
+          "default": 1.0,
+          "description": "電場の y の振幅（省略は 1）"
         },
         "phase_x": {
           "anyOf": [
@@ -1801,7 +1875,8 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
-          "default": 0.0
+          "default": 0.0,
+          "description": "y の位相 [deg]"
         },
         "unpolarized": {
           "default": true,
@@ -1833,6 +1908,7 @@
             0.0,
             0.0
           ],
+          "description": "偏心 x・y [mm]",
           "items": {
             "anyOf": [
               {
@@ -1879,7 +1955,8 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
-          "default": 0.0
+          "default": 0.0,
+          "description": "非点収差の項 Za [mm]"
         },
         "zc": {
           "anyOf": [
@@ -1891,7 +1968,8 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
-          "default": 0.0
+          "default": 0.0,
+          "description": "コマ収差の項 Zc [mm]"
         },
         "zs": {
           "anyOf": [
@@ -1903,7 +1981,8 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
-          "default": 0.0
+          "default": 0.0,
+          "description": "球面収差の項 Zs [mm]"
         }
       },
       "type": "object"
@@ -1911,24 +1990,6 @@
     "Kind": {
       "description": "パラメータの種類",
       "oneOf": [
-        {
-          "enum": [
-            "Dx",
-            "Dy",
-            "Ty",
-            "Tz",
-            "ObjY",
-            "Pres",
-            "Apod",
-            "ApDy",
-            "AfterOrder",
-            "ModelVd",
-            "ModelDpgf",
-            "ChipZone",
-            "CoordRetSurf"
-          ],
-          "type": "string"
-        },
         {
           "const": "Curv",
           "description": "曲率 c",
@@ -1982,8 +2043,28 @@
           "type": "string"
         },
         {
+          "const": "Dx",
+          "description": "偏心 x [mm]",
+          "type": "string"
+        },
+        {
+          "const": "Dy",
+          "description": "偏心 y [mm]",
+          "type": "string"
+        },
+        {
           "const": "Tx",
           "description": "傾き [deg]",
+          "type": "string"
+        },
+        {
+          "const": "Ty",
+          "description": "y 軸まわりの傾き [deg]",
+          "type": "string"
+        },
+        {
+          "const": "Tz",
+          "description": "z 軸まわりの傾き [deg]",
           "type": "string"
         },
         {
@@ -1999,6 +2080,11 @@
         {
           "const": "ObjX",
           "description": "物点の x・y（有限物体。面の番号は使わない）",
+          "type": "string"
+        },
+        {
+          "const": "ObjY",
+          "description": "物点の y（有限物体。面の番号は使わない）",
           "type": "string"
         },
         {
@@ -2064,6 +2150,11 @@
           "type": "string"
         },
         {
+          "const": "Pres",
+          "description": "系の気圧 [atm]（.zmx の PRES）",
+          "type": "string"
+        },
+        {
           "const": "Afocal",
           "description": "アフォーカルの像空間か（1 でアフォーカル）。多重構成の行（.zmx の AFOC）。最適化の変数には使えない",
           "type": "string"
@@ -2071,6 +2162,11 @@
         {
           "const": "ApodType",
           "description": "アポダイゼーションの種類（OpticStudio の番号 0〜2: 一様・ガウス・cos³）と、ガウスの係数。多重構成の行\n（.zmx の APDT・APDF）。最適化の変数には使えない",
+          "type": "string"
+        },
+        {
+          "const": "Apod",
+          "description": "アポダイゼーションのガウスの係数（.zmx の APDF）",
           "type": "string"
         },
         {
@@ -2133,6 +2229,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "視野 i の y（.zmx の YFIE）",
           "properties": {
             "FieldY": {
               "format": "uint8",
@@ -2148,6 +2245,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "視野 i の重み（.zmx の FLWT）",
           "properties": {
             "FieldW": {
               "format": "uint8",
@@ -2229,6 +2327,11 @@
           "type": "string"
         },
         {
+          "const": "ApDy",
+          "description": "開口・遮蔽の偏心 y（.zmx の APDY）",
+          "type": "string"
+        },
+        {
           "const": "ApType",
           "description": "開口の種類（OpticStudio の番号: 0 なし・1 円形の開口・2 円形の遮蔽・3 スパイダー・4 矩形・6 楕円・10 浮動。\n変えられるのは 0〜2 の間で、半径は今の円形の開口・遮蔽の値）。多重構成の行（.zmx の APTP）。最適化の変数には使えない",
           "type": "string"
@@ -2239,8 +2342,23 @@
           "type": "string"
         },
         {
+          "const": "AfterOrder",
+          "description": "面の後の傾き偏心の順序（.zmx の CAOR）",
+          "type": "string"
+        },
+        {
           "const": "ModelNd",
           "description": "モデルガラスの nd・vd・ΔPgF（面の材料がモデルガラスのときだけ）。多重構成の行（.zmx の MIND・MABB・MDPG）。\n最適化の変数には使えない",
+          "type": "string"
+        },
+        {
+          "const": "ModelVd",
+          "description": "モデルガラスの vd（.zmx の MABB）",
+          "type": "string"
+        },
+        {
+          "const": "ModelDpgf",
+          "description": "モデルガラスの ΔPgF（.zmx の MDPG）",
           "type": "string"
         },
         {
@@ -2254,8 +2372,18 @@
           "type": "string"
         },
         {
+          "const": "ChipZone",
+          "description": "面のチップゾーン（.zmx の CHZN）",
+          "type": "string"
+        },
+        {
           "const": "CoordRet",
           "description": "座標ブレークの座標の戻り（[`crate::surface::Surface::coord_return`]）の戻し方（OpticStudio の番号 0〜3）と戻り先の面。\n名前は cror・crsr。多重構成の行（.zmx の CROR・CRSR）。最適化の変数には使えない",
+          "type": "string"
+        },
+        {
+          "const": "CoordRetSurf",
+          "description": "座標ブレークの座標の戻り先の面（.zmx の CRSR）",
           "type": "string"
         },
         {
@@ -2276,6 +2404,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "面の厚さのソルブの条件の値 i（.zmx の TSP1〜TSP3）",
           "properties": {
             "ThickSolve": {
               "format": "uint8",
@@ -2291,6 +2420,7 @@
         },
         {
           "additionalProperties": false,
+          "description": "面タイプのパラメータ n のピックアップの値 i（.zmx の PSP1〜PSP3）",
           "properties": {
             "ParmSolve": {
               "maxItems": 2,
@@ -2419,6 +2549,7 @@
           "type": "integer"
         },
         "surf": {
+          "description": "値を入れる面の番号",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -2439,6 +2570,7 @@
       "description": "系に置いた機構部品",
       "properties": {
         "bores": {
+          "description": "穴の並び",
           "items": {
             "$ref": "#/$defs/Bore"
           },
@@ -2480,6 +2612,7 @@
           "description": "外形（描画・重なりの確認用）: 部品の z の範囲と外径の半径。0 なら穴から決める"
         },
         "name": {
+          "description": "部品の名前",
           "type": "string"
         },
         "offset": {
@@ -2514,7 +2647,8 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
-          "default": 0.0
+          "default": 0.0,
+          "description": "外径の半径 [mm]（0 なら穴から決める）"
         },
         "rod_spacing": {
           "anyOf": [
@@ -2580,6 +2714,7 @@
     "MediumSpec": {
       "anyOf": [
         {
+          "description": "ガラスの名前（\"AIR\" は空気）",
           "type": "string"
         },
         {
@@ -2591,13 +2726,16 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "屈折率（分散なし）"
         },
         {
-          "$ref": "#/$defs/ModelGlass"
+          "$ref": "#/$defs/ModelGlass",
+          "description": "モデルガラス"
         },
         {
-          "$ref": "#/$defs/GrinSpec"
+          "$ref": "#/$defs/GrinSpec",
+          "description": "屈折率分布"
         }
       ],
       "description": "媒質: ガラスの名前（\"AIR\" は空気）、屈折率の数（分散なし）、モデルガラス `{n, v, dpgf}`、屈折率分布 `{grin}`。\n数を文字列で書いた名前（`\"1.5\"`・`\"1.5,60\"`）は誤り（数か `{n, v}` で書く）"
@@ -2616,7 +2754,8 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
-          "default": 0.0
+          "default": 0.0,
+          "description": "部分分散比のずれ ΔPgF（省略は 0）"
         },
         "n": {
           "anyOf": [
@@ -2627,7 +2766,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "d 線の屈折率"
         },
         "v": {
           "anyOf": [
@@ -2639,7 +2779,8 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
-          "default": 0.0
+          "default": 0.0,
+          "description": "アッベ数（省略・0 は分散なし）"
         }
       },
       "required": [
@@ -2668,10 +2809,12 @@
       "description": "パラメータ: 付く先と種類。付く先は種類から決まる（[`Kind::is_global`] は系全体、[`Kind::Unit`] は玉・群、\nほかは面）ので、[`Param::new`]・[`Param::unit`]・[`Param::system`] で作る",
       "properties": {
         "kind": {
-          "$ref": "#/$defs/Kind"
+          "$ref": "#/$defs/Kind",
+          "description": "量の種類"
         },
         "target": {
-          "$ref": "#/$defs/Target"
+          "$ref": "#/$defs/Target",
+          "description": "付く先（面・玉や群・系全体）"
         }
       },
       "required": [
@@ -2684,10 +2827,12 @@
       "description": "名前で引けるパラメータ（[`crate::system::Prescription::names`]）: 名前 `name` の `name.kind` が面のパラメータ param",
       "properties": {
         "name": {
+          "description": "名前",
           "type": "string"
         },
         "param": {
-          "$ref": "#/$defs/Param"
+          "$ref": "#/$defs/Param",
+          "description": "名前が指す面のパラメータ"
         }
       },
       "required": [
@@ -2700,6 +2845,7 @@
       "description": "ピックアップ: 面 dst の量 what = scale × 面 src の量 from（None なら what）+ offset。\n\n曲率は OpticStudio と同じく特別で（2026 R1.01 で実測）、同じ列（曲率・半径）からなら c = scale × c元、\n別の列の値 v からなら元の値を半径とみなして c = scale / v（オフセットなし）。ほかの量が半径の列から取るときは\n半径の値 R を使う（v = scale × R + offset）",
       "properties": {
         "dst": {
+          "description": "値を決める面の番号",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -2725,7 +2871,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "足す値"
         },
         "scale": {
           "anyOf": [
@@ -2736,15 +2883,18 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "倍率"
         },
         "src": {
+          "description": "元の面の番号",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "what": {
-          "$ref": "#/$defs/Kind"
+          "$ref": "#/$defs/Kind",
+          "description": "決める量"
         }
       },
       "required": [
@@ -2769,9 +2919,11 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "速い軸の向き [deg]（波長板の axis_deg からの角度）"
         },
         "material": {
+          "description": "常光の屈折率のガラスの名前（異常光は 名前-E）",
           "type": "string"
         },
         "thickness": {
@@ -2898,7 +3050,8 @@
           "description": "光線エイミング"
         },
         "aperture": {
-          "$ref": "#/$defs/ApertureSpec"
+          "$ref": "#/$defs/ApertureSpec",
+          "description": "系の開口"
         },
         "apodization": {
           "$ref": "#/$defs/Apodization",
@@ -2934,7 +3087,8 @@
           "description": "温度・気圧・屈折率の補正（プロジェクトの `environment` と同じ）"
         },
         "fields": {
-          "$ref": "#/$defs/Fields"
+          "$ref": "#/$defs/Fields",
+          "description": "視野"
         },
         "finishes": {
           "description": "面・玉の縁・機構部品の仕上げ（散乱・光を通さない面の反射率。非順次の追跡）",
@@ -2969,6 +3123,7 @@
           "description": "系の入射偏光（.zmx の POLS）"
         },
         "macro_parms": {
+          "description": "曲率・厚さ以外の量に入れる ZPL マクロのソルブの並び",
           "items": {
             "$ref": "#/$defs/MacroParm"
           },
@@ -2993,6 +3148,7 @@
           "type": "array"
         },
         "name": {
+          "description": "系の名前",
           "type": "string"
         },
         "names": {
@@ -3003,6 +3159,7 @@
           "type": "array"
         },
         "pickups": {
+          "description": "ピックアップの並び",
           "items": {
             "$ref": "#/$defs/Pickup"
           },
@@ -3020,6 +3177,7 @@
           "type": "integer"
         },
         "solves": {
+          "description": "ソルブの並び",
           "items": {
             "$ref": "#/$defs/Solve"
           },
@@ -3048,6 +3206,7 @@
           "description": "定義した視野以外の点のケラレ係数の求め方"
         },
         "wavelengths": {
+          "description": "波長の並び",
           "items": {
             "$ref": "#/$defs/Wave"
           },
@@ -3075,10 +3234,12 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "軸の向き [deg]（x から y へ）"
         },
         "order": {
           "default": 0,
+          "description": "多次の波長板の整数の次数（遅延は order + retardance 波長。省略は 0）",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -3111,7 +3272,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "軸の向きの振幅透過"
         },
         "ty": {
           "anyOf": [
@@ -3122,7 +3284,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "軸に直交する向きの振幅透過"
         },
         "wl0": {
           "anyOf": [
@@ -3177,7 +3340,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "ABg の B"
         },
         "depolarize": {
           "description": "散乱した光線が偏光を失うか（true: 向きが一様な直線偏光、false: 鏡面の方向の電場を散乱した方向に垂直な面へ\n射影して保つ）。省略で Lambert は失い、Gauss・ABg は保つ",
@@ -3207,10 +3371,12 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "ABg の g"
         },
         "model": {
-          "$ref": "#/$defs/ScatterModel"
+          "$ref": "#/$defs/ScatterModel",
+          "description": "散乱のモデル"
         },
         "on": {
           "$ref": "#/$defs/ScatterSide",
@@ -3345,7 +3511,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "波長の範囲の上限 [µm]"
         },
         "lmin": {
           "anyOf": [
@@ -3372,6 +3539,7 @@
           "description": "基準波長 [µm]"
         },
         "name": {
+          "description": "組の名前",
           "type": "string"
         }
       },
@@ -3389,18 +3557,13 @@
       "description": "面の種類",
       "oneOf": [
         {
-          "enum": [
-            "odd_asphere",
-            "zernike_standard",
-            "zernike_fringe",
-            "grid_sag",
-            "irregular"
-          ],
+          "const": "standard",
+          "description": "標準面（`asph` があれば偶数次非球面）",
           "type": "string"
         },
         {
-          "const": "standard",
-          "description": "標準面（`asph` があれば偶数次非球面）",
+          "const": "odd_asphere",
+          "description": "奇数次非球面",
           "type": "string"
         },
         {
@@ -3409,8 +3572,28 @@
           "type": "string"
         },
         {
+          "const": "zernike_standard",
+          "description": "Zernike Standard の矢高の面（`zernike`）",
+          "type": "string"
+        },
+        {
+          "const": "zernike_fringe",
+          "description": "Zernike Fringe の矢高の面（`zernike`）",
+          "type": "string"
+        },
+        {
+          "const": "grid_sag",
+          "description": "Grid Sag（`grid`）",
+          "type": "string"
+        },
+        {
           "const": "tilted",
           "description": "平面 z = x tan α + y tan β",
+          "type": "string"
+        },
+        {
+          "const": "irregular",
+          "description": "Irregular（`irregular`）",
           "type": "string"
         },
         {
@@ -3440,7 +3623,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "次の面での高さ [mm]"
             },
             "type": {
               "const": "marginal_height",
@@ -3465,7 +3649,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "次の面での高さ [mm]"
             },
             "type": {
               "const": "marginal_height_zone",
@@ -3480,7 +3665,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "瞳の帯（正規化瞳座標の y、0 でない）"
             }
           },
           "required": [
@@ -3502,7 +3688,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "次の面での高さ [mm]"
             },
             "type": {
               "const": "chief_height",
@@ -3527,7 +3714,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "像面での OPD [波]"
             },
             "type": {
               "const": "opd",
@@ -3542,7 +3730,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "瞳の帯（正規化瞳座標の y）"
             }
           },
           "required": [
@@ -3577,7 +3766,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "測る半径方向の高さ [mm]（0 は面の半直径）"
             },
             "thickness": {
               "anyOf": [
@@ -3588,7 +3778,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "コバ厚 [mm]"
             },
             "type": {
               "const": "edge",
@@ -3614,9 +3805,11 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "距離 [mm]"
             },
             "other": {
+              "description": "距離の基準の面の番号",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -3637,6 +3830,7 @@
           "description": "厚さ: 面 other の厚さ + この面の厚さ = sum（TCOM s 和）",
           "properties": {
             "other": {
+              "description": "厚さを足す相手の面の番号",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -3650,7 +3844,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "厚さの和 [mm]"
             },
             "type": {
               "const": "compensator",
@@ -3668,6 +3863,7 @@
           "description": "厚さ: 次の面を面 other の曲率中心に置く（TCOC s 0。平面は R = 1e10）",
           "properties": {
             "other": {
+              "description": "曲率中心を使う面の番号",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -3695,7 +3891,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "面の後の近軸マージナル光線の傾き"
             },
             "type": {
               "const": "marginal_angle",
@@ -3720,7 +3917,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "面の後の近軸主光線の傾き"
             },
             "type": {
               "const": "chief_angle",
@@ -3784,7 +3982,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "玉のパワー [1/mm]"
             },
             "type": {
               "const": "element_power",
@@ -3801,6 +4000,7 @@
           "description": "曲率: 曲率中心を面 other の頂点に置く（CURV c 9 s）",
           "properties": {
             "other": {
+              "description": "頂点に曲率中心を置く面の番号",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -3820,6 +4020,7 @@
           "description": "曲率: 曲率中心を面 other の曲率中心に置く（CURV c 10 s。平面は R = 1e10）",
           "properties": {
             "other": {
+              "description": "曲率中心を合わせる面の番号",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -3847,7 +4048,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "F ナンバー"
             },
             "type": {
               "const": "f_number",
@@ -3864,6 +4066,7 @@
           "description": "曲率: ZPL のマクロ（[`System::macros`] の番号 index）の SOLVERETURN の値（CURV c 12 … \"名前\"）",
           "properties": {
             "index": {
+              "description": "マクロの番号（系のマクロの並びの番号、0 始まり）",
               "format": "uint16",
               "maximum": 65535,
               "minimum": 0,
@@ -3884,6 +4087,7 @@
           "description": "厚さ: ZPL のマクロ（[`System::macros`] の番号 index）の SOLVERETURN の値",
           "properties": {
             "index": {
+              "description": "マクロの番号（系のマクロの並びの番号、0 始まり）",
               "format": "uint16",
               "maximum": 65535,
               "minimum": 0,
@@ -3903,6 +4107,7 @@
       ],
       "properties": {
         "surf": {
+          "description": "ソルブを付ける面の番号",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -3929,6 +4134,7 @@
               "additionalProperties": false,
               "properties": {
                 "medium": {
+                  "description": "光が入らない側の媒質の名前（空気は \"AIR\"）",
                   "type": "string"
                 }
               },
@@ -3959,14 +4165,17 @@
                     {
                       "$ref": "#/$defs/NonFinite"
                     }
-                  ]
+                  ],
+                  "description": "焦点距離 [mm]"
                 },
                 "mirror": {
                   "default": false,
+                  "description": "反射してから働く",
                   "type": "boolean"
                 },
                 "opd_mode": {
                   "default": 0,
+                  "description": "OPD の求め方（OpticStudio の Paraxial の OPD Mode の番号。省略は 0）",
                   "format": "int32",
                   "type": "integer"
                 }
@@ -3990,6 +4199,7 @@
               "additionalProperties": false,
               "properties": {
                 "matrix": {
+                  "description": "Jones 行列の実部・虚部の並び（省略は単位行列）",
                   "items": {
                     "anyOf": [
                       {
@@ -4007,6 +4217,7 @@
                 },
                 "mirror": {
                   "default": false,
+                  "description": "反射してから働く",
                   "type": "boolean"
                 },
                 "retarder": {
@@ -4017,7 +4228,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "波長ごとの行列を作る元の遅延板（matrix は設計波長の行列）"
                 }
               },
               "type": "object"
@@ -4063,6 +4275,7 @@
               "properties": {
                 "mirror": {
                   "default": false,
+                  "description": "反射してから働く",
                   "type": "boolean"
                 },
                 "phase": {
@@ -4073,7 +4286,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "位相の係数"
                 }
               },
               "type": "object"
@@ -4093,6 +4307,7 @@
               "properties": {
                 "mirror": {
                   "default": false,
+                  "description": "反射してから働く",
                   "type": "boolean"
                 }
               },
@@ -4119,10 +4334,12 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "屈折に使う面"
                 },
                 "mirror": {
                   "default": false,
+                  "description": "反射してから働く",
                   "type": "boolean"
                 }
               },
@@ -4142,6 +4359,7 @@
               "additionalProperties": false,
               "properties": {
                 "axis": {
+                  "description": "結晶軸の向き [x, y, z]（面の局所座標）",
                   "items": {
                     "anyOf": [
                       {
@@ -4159,6 +4377,7 @@
                 },
                 "mode": {
                   "default": 2,
+                  "description": "扱う成分（省略は 2）",
                   "format": "uint8",
                   "maximum": 255,
                   "minimum": 0,
@@ -4193,13 +4412,16 @@
                     "$ref": "#/$defs/Value"
                   },
                   "default": {},
+                  "description": "モデルの設定（数・文字列・数の並び）",
                   "type": "object"
                 },
                 "mirror": {
                   "default": false,
+                  "description": "反射してから働く",
                   "type": "boolean"
                 },
                 "model": {
+                  "description": "登録のモデルの名前",
                   "type": "string"
                 }
               },
@@ -4232,7 +4454,8 @@
                   "$ref": "#/$defs/NonFinite"
                 }
               ],
-              "default": 0.0
+              "default": 0.0,
+              "description": "偏心 x [mm]"
             },
             "dy": {
               "anyOf": [
@@ -4244,7 +4467,8 @@
                   "$ref": "#/$defs/NonFinite"
                 }
               ],
-              "default": 0.0
+              "default": 0.0,
+              "description": "偏心 y [mm]"
             },
             "max": {
               "anyOf": [
@@ -4255,7 +4479,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "最大の半径 [mm]"
             },
             "min": {
               "anyOf": [
@@ -4267,7 +4492,8 @@
                   "$ref": "#/$defs/NonFinite"
                 }
               ],
-              "default": 0.0
+              "default": 0.0,
+              "description": "最小の半径 [mm]（省略は 0）"
             },
             "type": {
               "const": "circular",
@@ -4293,7 +4519,8 @@
                   "$ref": "#/$defs/NonFinite"
                 }
               ],
-              "default": 0.0
+              "default": 0.0,
+              "description": "偏心 x [mm]"
             },
             "dy": {
               "anyOf": [
@@ -4305,7 +4532,8 @@
                   "$ref": "#/$defs/NonFinite"
                 }
               ],
-              "default": 0.0
+              "default": 0.0,
+              "description": "偏心 y [mm]"
             },
             "hx": {
               "anyOf": [
@@ -4316,7 +4544,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "x の半幅 [mm]"
             },
             "hy": {
               "anyOf": [
@@ -4327,7 +4556,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "y の半幅 [mm]"
             },
             "type": {
               "const": "rect",
@@ -4354,7 +4584,8 @@
                   "$ref": "#/$defs/NonFinite"
                 }
               ],
-              "default": 0.0
+              "default": 0.0,
+              "description": "偏心 x [mm]"
             },
             "dy": {
               "anyOf": [
@@ -4366,7 +4597,8 @@
                   "$ref": "#/$defs/NonFinite"
                 }
               ],
-              "default": 0.0
+              "default": 0.0,
+              "description": "偏心 y [mm]"
             },
             "hx": {
               "anyOf": [
@@ -4377,7 +4609,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "x の半軸 [mm]"
             },
             "hy": {
               "anyOf": [
@@ -4388,7 +4621,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "y の半軸 [mm]"
             },
             "type": {
               "const": "ellipse",
@@ -4415,7 +4649,8 @@
                   "$ref": "#/$defs/NonFinite"
                 }
               ],
-              "default": 0.0
+              "default": 0.0,
+              "description": "偏心 x [mm]"
             },
             "dy": {
               "anyOf": [
@@ -4427,7 +4662,8 @@
                   "$ref": "#/$defs/NonFinite"
                 }
               ],
-              "default": 0.0
+              "default": 0.0,
+              "description": "偏心 y [mm]"
             },
             "max": {
               "anyOf": [
@@ -4438,7 +4674,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "遮る範囲の最大の半径 [mm]"
             },
             "min": {
               "anyOf": [
@@ -4450,7 +4687,8 @@
                   "$ref": "#/$defs/NonFinite"
                 }
               ],
-              "default": 0.0
+              "default": 0.0,
+              "description": "遮る範囲の最小の半径 [mm]（省略は 0）"
             },
             "type": {
               "const": "obscuration",
@@ -4467,6 +4705,7 @@
           "description": "スパイダー（中心から外へ伸びる幅 width の腕 arms 本を遮る。最初の腕は +x、360° を等分）",
           "properties": {
             "arms": {
+              "description": "腕の数",
               "format": "uint32",
               "minimum": 0,
               "type": "integer"
@@ -4481,7 +4720,8 @@
                   "$ref": "#/$defs/NonFinite"
                 }
               ],
-              "default": 0.0
+              "default": 0.0,
+              "description": "偏心 x [mm]"
             },
             "dy": {
               "anyOf": [
@@ -4493,7 +4733,8 @@
                   "$ref": "#/$defs/NonFinite"
                 }
               ],
-              "default": 0.0
+              "default": 0.0,
+              "description": "偏心 y [mm]"
             },
             "type": {
               "const": "spider",
@@ -4508,7 +4749,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "腕の幅 [mm]"
             }
           },
           "required": [
@@ -4533,7 +4775,8 @@
                 {
                   "$ref": "#/$defs/NonFinite"
                 }
-              ]
+              ],
+              "description": "半径 [mm]（省略は面の半直径）"
             },
             "type": {
               "const": "floating",
@@ -4581,7 +4824,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "面の開口（無しは開口なし）"
         },
         "asph": {
           "default": [],
@@ -4643,6 +4887,7 @@
           "type": "string"
         },
         "comment": {
+          "description": "コメント",
           "type": "string"
         },
         "conic": {
@@ -4655,7 +4900,8 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
-          "default": 0.0
+          "default": 0.0,
+          "description": "円錐係数（省略は 0）"
         },
         "coordinate_break": {
           "anyOf": [
@@ -4678,7 +4924,8 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
-          "default": 0.0
+          "default": 0.0,
+          "description": "媒質の分散の相対変化（公差）: n = n0(λ) + dn + disp·(n0(λ) − n0(主波長))"
         },
         "dn": {
           "anyOf": [
@@ -4703,7 +4950,8 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
-          "default": 0.0
+          "default": 0.0,
+          "description": "ガラスの d 線の屈折率のずれ（公差。モデルガラスの式で波長ごとの差を足す）"
         },
         "dvd": {
           "anyOf": [
@@ -4715,7 +4963,8 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
-          "default": 0.0
+          "default": 0.0,
+          "description": "ガラスのアッベ数のずれ（公差。モデルガラスの式で波長ごとの差を足す）"
         },
         "grid": {
           "anyOf": [
@@ -4735,6 +4984,7 @@
         },
         "image": {
           "default": false,
+          "description": "像面（システムファイルの行だけ）",
           "type": "boolean"
         },
         "irregular": {
@@ -5040,7 +5290,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "回転の曲率 [1/mm]"
         },
         "radius_x": {
           "anyOf": [
@@ -5054,7 +5305,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "回転の曲率半径 [mm]（0 は曲率 0）"
         }
       },
       "type": "object"
@@ -5088,6 +5340,7 @@
           "type": "array"
         },
         "name": {
+          "description": "玉・群の名前",
           "type": "string"
         },
         "pivot": {
@@ -5148,17 +5401,28 @@
       "description": "玉・群のパラメータの種類",
       "oneOf": [
         {
-          "enum": [
-            "Dx",
-            "Dy",
-            "Ty",
-            "Tz"
-          ],
+          "const": "Dx",
+          "description": "偏心 x [mm]",
+          "type": "string"
+        },
+        {
+          "const": "Dy",
+          "description": "偏心 y [mm]",
           "type": "string"
         },
         {
           "const": "Tx",
           "description": "傾き [deg]",
+          "type": "string"
+        },
+        {
+          "const": "Ty",
+          "description": "y 軸まわりの傾き [deg]",
+          "type": "string"
+        },
+        {
+          "const": "Tz",
+          "description": "z 軸まわりの傾き [deg]",
           "type": "string"
         },
         {
@@ -5189,6 +5453,7 @@
             "$ref": "#/$defs/Value"
           },
           "default": {},
+          "description": "モデルの設定（数・文字列・数の並び）",
           "type": "object"
         },
         "flip_z": {
@@ -5289,7 +5554,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "重み（省略は 1）"
         }
       },
       "required": [
@@ -5432,7 +5698,8 @@
             {
               "$ref": "#/$defs/NonFinite"
             }
-          ]
+          ],
+          "description": "Zernike の項の中心の偏心 y [mm]"
         },
         "extrapolate": {
           "description": "正規化半径の外でも Zernike の項を使うか",

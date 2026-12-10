@@ -48,7 +48,9 @@ pub enum AxisName {
     /// x と y（スポットの半径、既定）
     #[default]
     Xy,
+    /// x の向きだけ
     X,
+    /// y の向きだけ
     Y,
 }
 
@@ -86,7 +88,9 @@ pub enum MtfKindName {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Xy {
+    /// x
     X,
+    /// y
     Y,
 }
 
@@ -115,7 +119,9 @@ pub enum MacroRef {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(untagged)]
 pub enum Nums {
+    /// 1 つの数
     One(f64),
+    /// 数の並び
     Many(Vec<f64>),
 }
 
@@ -123,11 +129,13 @@ pub enum Nums {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct RmsSpec {
+    /// 視野（番号（1 始まり）か正規化視野 [hx, hy]）
     pub field: FieldRef,
     /// 波長の番号（1 始まり）。null・省略は多色
     pub wave: Option<usize>,
     /// 瞳の環の数（既定 3）
     pub rings: Option<usize>,
+    /// RMS の基準（既定 centroid）
     pub reference: Option<RefName>,
     /// 瞳の求積の点の置き方（既定 lensbench。.zmx から読んだ行は opticstudio）
     pub quadrature: Option<QuadName>,
@@ -143,12 +151,15 @@ pub struct RmsSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct MtfSpec {
+    /// 視野（番号（1 始まり）か正規化視野 [hx, hy]）
     pub field: FieldRef,
+    /// 波長の番号（1 始まり）。null・省略は多色
     pub wave: Option<usize>,
     /// 瞳の標本数
     pub n: Option<usize>,
     /// 周波数 [cycles/mm]
     pub freq: f64,
+    /// 向き（既定 both）
     pub dir: Option<DirName>,
     /// 求め方（既定 diffraction）
     pub kind: Option<MtfKindName>,
@@ -174,11 +185,13 @@ pub struct ParaxSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct RaySpec {
+    /// 視野（番号（1 始まり）か正規化視野 [hx, hy]）
     pub field: FieldRef,
     /// 波長の番号。null・省略は主波長
     pub wave: Option<usize>,
     /// 正規化瞳座標（既定 0）
     pub px: Option<f64>,
+    /// 正規化瞳座標の y（既定 0）
     pub py: Option<f64>,
     /// 面の番号（物体 0、既定は像面）
     pub surf: Option<usize>,
@@ -190,6 +203,7 @@ pub struct RaySpec {
     /// r は交点の半径、ang は z 軸との角 [rad]、tanx・tany は l/n・m/n、nl〜nn は面の法線、aoi・aoe は入射角・射出角 [度]、
     /// cosi・cose はその cos）
     pub q: String,
+    /// 目標（既定 0）
     pub target: Option<f64>,
 }
 
@@ -197,9 +211,13 @@ pub struct RaySpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct CentroidSpec {
+    /// 視野（番号（1 始まり）か正規化視野 [hx, hy]）
     pub field: FieldRef,
+    /// 波長の番号（1 始まり）。null・省略は多色
     pub wave: Option<usize>,
+    /// 瞳の環の数（既定 3）
     pub rings: Option<usize>,
+    /// 重心の座標（x か y）
     pub q: Xy,
     /// 目標 [レンズ単位]
     pub target: Option<f64>,
@@ -209,9 +227,13 @@ pub struct CentroidSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct OpdSpec {
+    /// 視野（番号（1 始まり）か正規化視野 [hx, hy]）
     pub field: FieldRef,
+    /// 波長の番号（1 始まり）。null・省略は主波長
     pub wave: Option<usize>,
+    /// 正規化瞳座標の x（既定 0）
     pub px: Option<f64>,
+    /// 正規化瞳座標の y（既定 0）
     pub py: Option<f64>,
     /// 目標 [波]
     pub target: Option<f64>,
@@ -221,10 +243,13 @@ pub struct OpdSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ZernSpec {
+    /// 視野（番号（1 始まり）か正規化視野 [hx, hy]）
     pub field: FieldRef,
+    /// 波長の番号（1 始まり）。null・省略は主波長
     pub wave: Option<usize>,
     /// 項の番号（1 始まり）
     pub term: usize,
+    /// 並び（既定 fringe）
     pub kind: Option<ZernName>,
     /// 当てはめる項の数（term 以上。既定は term と 37 の大きい方。OpticStudio の ZERN は Fringe が 37、Standard が term）
     pub fit: Option<usize>,
@@ -272,6 +297,7 @@ pub struct SurfSpec {
     pub to: Option<usize>,
     /// sag・thick を測る点 [レンズ単位]（既定 0）。total・total_clear は測る向き（既定 +y）
     pub x: Option<f64>,
+    /// x と組にする y の成分（既定 0）
     pub y: Option<f64>,
     /// 波長の番号（power・ynip・index だけ）。null・省略は主波長
     pub wave: Option<usize>,
@@ -302,6 +328,7 @@ pub struct VolumeSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct TsagSpec {
+    /// 面の番号（物体面 0）
     pub surf: usize,
     /// 測る点の面の局所座標 [x, y, z]（既定 [0, 0, 0]）
     pub point: Option<[f64; 3]>,
@@ -317,6 +344,7 @@ pub struct TsagSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct BfsSpec {
+    /// 面の番号（物体面 0）
     pub surf: usize,
     /// 量（curv・radius・vertex・depth・volume・slope・depth_rms・slope_rms）
     pub q: String,
@@ -332,6 +360,7 @@ pub struct BfsSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct LocalCurvSpec {
+    /// 面の番号（物体面 0）
     pub surf: usize,
     /// 量（min・max・inflection）。inflection は min κ·sgn（sgn は |κ| の最も大きい所の符号）で、0 以上なら変曲点が無い
     pub q: String,
@@ -353,6 +382,7 @@ pub struct CardSpec {
     pub q: String,
     /// 面の範囲（既定は面 1 から像面の手前の面まで）
     pub from: Option<usize>,
+    /// 面の範囲の最後の面（既定は像面の手前の面）
     pub to: Option<usize>,
     /// 波長の番号。null・省略は主波長
     pub wave: Option<usize>,
@@ -364,6 +394,7 @@ pub struct CardSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct FNumSpec {
+    /// 視野（番号（1 始まり）か正規化視野 [hx, hy]）
     pub field: FieldRef,
     /// 波長の番号。null・省略は主波長
     pub wave: Option<usize>,
@@ -419,6 +450,7 @@ pub struct DistortionSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct EnergySpec {
+    /// 視野（番号（1 始まり）か正規化視野 [hx, hy]）
     pub field: FieldRef,
     /// 波長の番号。null・省略は重みのある全波長
     pub wave: Option<usize>,
@@ -455,6 +487,7 @@ pub struct ParamSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct StrehlSpec {
+    /// 視野（番号（1 始まり）か正規化視野 [hx, hy]）
     pub field: FieldRef,
     /// 波長の番号。null・省略は重みのある全波長
     pub wave: Option<usize>,
@@ -468,6 +501,7 @@ pub struct StrehlSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct IllumSpec {
+    /// 視野（番号（1 始まり）か正規化視野 [hx, hy]）
     pub field: FieldRef,
     /// 波長の番号。null・省略は主波長
     pub wave: Option<usize>,
@@ -499,6 +533,7 @@ pub struct LongSpec {
 pub struct LatColorSpec {
     /// 波長の番号（値は wave2 の高さ − wave の高さ）。wave の null・省略は主波長
     pub wave: Option<usize>,
+    /// 差をとる波長の番号（1 始まり）
     pub wave2: usize,
     /// 目標 [レンズ単位]（target・min・max のどれかが要る）
     pub target: Option<f64>,
@@ -510,6 +545,7 @@ pub struct LatColorSpec {
 pub struct SemiSpec {
     /// 面の範囲（to の既定は surf）
     pub surf: usize,
+    /// 範囲の最後の面（既定 surf）
     pub to: Option<usize>,
     /// 目標（min か max が要る。面ごとに半直径と比べてはみ出しを足す）
     pub target: Option<f64>,
@@ -518,12 +554,16 @@ pub struct SemiSpec {
 /// 縁の厚みを測る向き
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
 pub enum EdgeAxisName {
+    /// 面の局所座標の +y（既定）
     #[serde(rename = "+y")]
     PosY,
+    /// +x
     #[serde(rename = "+x")]
     PosX,
+    /// -y
     #[serde(rename = "-y")]
     NegY,
+    /// -x
     #[serde(rename = "-x")]
     NegX,
 }
@@ -544,17 +584,23 @@ pub enum EachName {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct CouplingSpec {
+    /// 波長の番号（1 始まり）。null・省略は主波長
     pub wave: Option<usize>,
     /// 送り・受けの NA（na_source・na_receiver が優先）
     pub na: Option<f64>,
+    /// 送りのファイバのモードの NA（遠方の 1/e² の強度の n·sin θ）
     pub na_source: Option<f64>,
+    /// 受けのファイバのモードの NA（遠方の 1/e² の強度の n·sin θ）
     pub na_receiver: Option<f64>,
     /// 送りのファイバの位置 [x, y]
     pub source: Option<[f64; 2]>,
+    /// 受けのファイバの位置 [x, y]（像面の局所座標 [レンズ単位]）
     pub receiver: Option<[f64; 2]>,
     /// 格子（既定 101）
     pub grid: Option<usize>,
+    /// 物体空間で標本をとる最大の sin θ（既定は送りの NA の 3 倍を媒質の屈折率で割った値と 0.999 の小さい方）
     pub na_max: Option<f64>,
+    /// 系の絞りの外に出た光を損失に数えるか（既定 true）
     pub clip_stop: Option<bool>,
     /// 目標（既定 1）
     pub target: Option<f64>,
@@ -573,13 +619,17 @@ pub struct ZplmSpec {
     pub data: Option<usize>,
     /// PVHX・PVHY・PVPX・PVPY（既定 0）
     pub hx: Option<f64>,
+    /// PVHY（既定 0）
     pub hy: Option<f64>,
+    /// PVPX（既定 0）
     pub px: Option<f64>,
+    /// PVPY（既定 0）
     pub py: Option<f64>,
     /// マクロを探すフォルダの並び
     pub macro_dirs: Option<Vec<String>>,
     /// false なら既定の場所（LENSBENCH_MACROS・今のフォルダ）を探さない
     pub default_dirs: Option<bool>,
+    /// 目標（既定 0）
     pub target: Option<f64>,
 }
 
@@ -607,37 +657,68 @@ pub struct PluginSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum TermSpec {
+    /// スポットの RMS 半径 [レンズ単位]
     Spot(RmsSpec),
+    /// 波面収差の RMS [波]
     Wavefront(RmsSpec),
+    /// MTF
     Mtf(MtfSpec),
+    /// 近軸の量（焦点距離・倍率・瞳の位置など）
     Paraxial(ParaxSpec),
+    /// 1 本の光線の量（交点・方向・光路長・入射角など）
     Ray(RaySpec),
+    /// 像面の光束の重心
     Centroid(CentroidSpec),
+    /// 1 本の光線の光路差 [波]
     Opd(OpdSpec),
+    /// 波面の Zernike 係数 [波]
     Zernike(ZernSpec),
+    /// ファイバの結合効率
     Coupling(CouplingSpec),
+    /// 中心か縁の厚み
     Thickness(ThickSpec),
+    /// 面の量（曲率・矢高・直径・ガラスの量など）
     Surface(SurfSpec),
+    /// 要素の体積か質量
     Volume(VolumeSpec),
+    /// 傾けた向きに測った矢高
     Tsag(TsagSpec),
+    /// 最適球の量
     Bfs(BfsSpec),
+    /// 面の断面の局所の曲率
     LocalCurv(LocalCurvSpec),
+    /// 主要点（焦点・主点・節点）の位置と焦点距離
     Cardinal(CardSpec),
+    /// 実光線の F ナンバー
     Fnum(FNumSpec),
+    /// ザイデル収差の係数
     Seidel(SeidelSpec),
+    /// 歪曲
     Distortion(DistortionSpec),
+    /// 包囲エネルギー
     Energy(EnergySpec),
+    /// ストレール比
     Strehl(StrehlSpec),
+    /// 像点の照度
     Illum(IllumSpec),
+    /// 系のパラメータの値
     Param(ParamSpec),
+    /// 軸上の光線が光軸を横切る点の像面からの距離（縦収差・軸上色収差）
     Longitudinal(LongSpec),
+    /// 倍率色収差
     #[serde(rename = "lateral_color")]
     LateralColor(LatColorSpec),
+    /// 面の半直径の限界
     Semi(SemiSpec),
+    /// ZPL マクロが返す値
     Zplm(ZplmSpec),
+    /// 登録したプラグインの出力
     Plugin(PluginSpec),
+    /// ほかの項と数の演算
     Calc(CalcSpec),
+    /// 1 つの項の、構成の間の値の幅
     Spread(SpreadSpec),
+    /// 1 つの項の、2 つの構成の値の差
     Diff(DiffSpec),
     /// コメントの行（OpticStudio の BLNK）。評価関数に入らず、項の並びを読むときに飛ばす
     Comment(CommentSpec),
@@ -648,6 +729,7 @@ pub enum TermSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct SpreadSpec {
+    /// 値をとる項（weight・config・min・max は書かない）
     pub term: Box<TermSpec>,
     /// 目標（target・min・max のどれかが要る）
     pub target: Option<f64>,
@@ -662,6 +744,7 @@ pub struct DiffSpec {
     pub a: usize,
     /// 引く側の構成（1 始まり）
     pub b: usize,
+    /// 値をとる項（weight・config・min・max は書かない）
     pub term: Box<TermSpec>,
     /// 目標（省略は 0。min・max も書ける）
     pub target: Option<f64>,
@@ -679,7 +762,9 @@ pub struct CommentSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct CalcSpec {
+    /// 演算
     pub op: CalcName,
+    /// 引数（数か項）の並び
     pub args: Vec<CalcArgSpec>,
     /// 目標（既定 0）
     pub target: Option<f64>,
@@ -689,21 +774,37 @@ pub struct CalcSpec {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum CalcName {
+    /// 和
     Sum,
+    /// 差（1 つ目 − 2 つ目）
     Diff,
+    /// 積
     Prod,
+    /// 商（1 つ目 ÷ 2 つ目）
     Div,
+    /// 絶対値
     Abs,
+    /// √|a|
     Sqrt,
+    /// 逆数
     Reci,
+    /// 最大
     Max,
+    /// 最小
     Min,
+    /// √Σa²
     Qsum,
+    /// sin（ラジアン）
     Sin,
+    /// cos（ラジアン）
     Cos,
+    /// tan（ラジアン）
     Tan,
+    /// asin [rad]
     Asin,
+    /// acos [rad]
     Acos,
+    /// atan [rad]
     Atan,
 }
 
@@ -711,7 +812,9 @@ pub enum CalcName {
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(untagged)]
 pub enum CalcArgSpec {
+    /// 数
     Num(f64),
+    /// 項（weight・config・min・max は書かない）
     Term(Box<TermSpec>),
 }
 
