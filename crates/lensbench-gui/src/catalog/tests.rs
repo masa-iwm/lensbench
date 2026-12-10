@@ -409,3 +409,39 @@ fn coat_goes_to_block() {
     assert_eq!((p.bs().size, p.bs().glass.as_str()), (12.7, "N-BK7"));
     assert!(p.block("BS1").get("size").is_none());
 }
+
+/// カタログから外した BS は、外す前と同じ系に展開される（中身は品から写し、使い方の項目は残す）
+#[test]
+fn detached_splitter_expands_the_same() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cat = root.join("examples/lenses/LBP/parts.json");
+    let u = lensbench_project::UserRef {
+        path: cat.display().to_string(),
+        item: "BS-127".into(),
+    };
+    let mut p = crate::combo::Pick::catalog_splitter(lensbench_project::PartSource::User(u));
+    p.edit_bs(|b| b.bs_angle = [0.0, 0.0]);
+    let env = lensbench_project::Env {
+        base: root.clone(),
+        glass_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let sys = |p: &crate::combo::Pick| {
+        let mut c = crate::combo::Combo::default();
+        c.push_elem_air(crate::combo::Pick::new(crate::combo::ElemKind::Lens), 20.0);
+        c.push_elem_air(p.clone(), 10.0);
+        let pr = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
+        let s = lensbench_project::expand(&pr, &env, &Default::default())
+            .unwrap()
+            .system;
+        serde_json::to_value(&s).unwrap()
+    };
+    let before = sys(&p);
+    let mut q = p.clone();
+    q.detach_splitter().unwrap();
+    assert!(q.splitter_source().is_none());
+    assert_eq!(q.bs(), p.bs());
+    assert_eq!(sys(&q), before);
+    // カタログのものでない BS は断る
+    assert!(q.detach_splitter().is_err());
+}

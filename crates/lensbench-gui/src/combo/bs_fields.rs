@@ -8,6 +8,35 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
     let Some(p) = combo.get_mut(loc) else {
         return;
     };
+    // カタログの BS: 中身の欄は品の値（変えられない）。「カタログから外す」で中身をブロックに写して自作の BS にする
+    if p.splitter_source().is_some() {
+        let err_id = egui::Id::unique(("bs_detach_err", loc.to_vec()));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(tr("The contents come from the catalog item"))
+                    .small()
+                    .color(weak),
+            );
+            if ui
+                .button(tr("Detach from catalog"))
+                .on_hover_text(tr(
+                    "Copy the catalog item's form, size, glass, split and coatings into this element so they can be edited (the system does not change)",
+                ))
+                .clicked()
+            {
+                let e = p.detach_splitter().err();
+                ui.data_mut(|d| match e {
+                    Some(e) => {
+                        d.insert_temp(err_id, e);
+                    }
+                    None => d.remove::<String>(err_id),
+                });
+            }
+        });
+        if let Some(e) = ui.data(|d| d.get_temp::<String>(err_id)) {
+            ui.colored_label(ui.visuals().error_fg_color, e);
+        }
+    }
     let (mut b, lock) = (p.bs(), p.splitter_source().is_some());
     ui.horizontal_wrapped(|ui| {
         if lock {

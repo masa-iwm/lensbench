@@ -261,3 +261,51 @@ fn flow_copy_system_table_coating() {
         "the list closed after copying",
     );
 }
+
+/// カタログの BS をカタログから外す: 見本 P5 の後ろにカタログの BS（LBP の BS-127）を置く → 図で選ぶ →
+/// 「カタログから外す」→ 出どころが消え、BS の欄は前と同じ値、系は誤りなく組み直る。元に戻すで出どころが戻る
+#[test]
+fn flow_catalog_bs_detach() {
+    let mut d = Drive::new(
+        "catalog bs detach",
+        open("examples/projects/P5_triplet_blocks.json"),
+    );
+    let cat = root().join("examples/lenses/LBP/parts.json");
+    let u = lensbench_project::UserRef {
+        path: cat.display().to_string(),
+        item: "BS-127".into(),
+    };
+    let p = crate::combo::Pick::catalog_splitter(lensbench_project::PartSource::User(u));
+    let bs0 = p.bs();
+    {
+        let c = &mut d.h.state_mut().c.d.doc.combo;
+        let n = c.elems().len();
+        crate::combo::insert_pick(c, n, p, 10.0);
+    }
+    d.settle();
+    let ids = d.app().c.d.doc.combo.ids();
+    let id = ids.last().cloned().expect("ids");
+    d.select_element(&id);
+    let k = ids.len() - 1;
+    let gen = d.app().c.d.sys_gen;
+    d.press("Detach from catalog");
+    d.settle();
+    let el = |d: &Drive| d.app().c.d.doc.combo.elems()[k].clone();
+    assert!(
+        el(&d).splitter_source().is_none(),
+        "{}",
+        el(&d).block_json()
+    );
+    assert_eq!(el(&d).bs(), bs0);
+    assert_eq!(el(&d).block_json()["size"], 12.7, "{}", el(&d).block_json());
+    assert_eq!(
+        d.app().test_state()["status_error"],
+        false,
+        "{}",
+        d.app().test_state()
+    );
+    assert!(d.app().c.d.sys_gen > gen, "[catalog bs detach] not rebuilt");
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert!(el(&d).splitter_source().is_some());
+}

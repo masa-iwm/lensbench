@@ -338,6 +338,37 @@ impl Pick {
         }
     }
 
+    /// カタログの BS をカタログから外す: 品の中身（形・寸法・硝材・分け方・膜）をブロックに写して `source` を消す。
+    /// 使い方の項目（id・傾き・腕・口の先・置き方）と、ブロックに書いたほかの項目はそのまま。品が読めなければ誤りで、変えない
+    pub fn detach_splitter(&mut self) -> Result<(), String> {
+        if self.splitter_source().is_none() {
+            return Err(crate::i18n::tr("This beam splitter is not from a catalog").into());
+        }
+        let item = self.splitter_item().ok_or_else(|| {
+            crate::i18n::tr(
+                "The catalog item of this beam splitter cannot be read (check the catalog folders)",
+            )
+            .to_string()
+        })?;
+        let mut v = serde_json::to_value(&self.block).map_err(|e| e.to_string())?;
+        let (Some(m), Some(item)) = (v.as_object_mut(), item.as_object()) else {
+            return Err(crate::i18n::tr(
+                "The catalog item of this beam splitter cannot be read (check the catalog folders)",
+            )
+            .into());
+        };
+        m.remove("source");
+        for (k, x) in item {
+            // 使い方はブロックの値（書いていなければ品の値）、中身は品の値
+            if k == "source" || (USAGE.contains(&k.as_str()) && m.contains_key(k)) {
+                continue;
+            }
+            m.insert(k.clone(), x.clone());
+        }
+        self.block = super::raw::read_block(&v)?;
+        Ok(())
+    }
+
     /// BS の欄（BS でなければ既定）。カタログの BS は品の中身に、ブロックの使い方を重ねる
     pub fn bs(&self) -> Bs {
         if self.kind != ElemKind::Splitter {

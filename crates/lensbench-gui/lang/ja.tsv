@@ -2060,6 +2060,11 @@ Resize panels	パネルの大きさを変える
 Afocal unit	アフォーカルの単位
 Aperture shape	開口の形
 Beam splitter form	ビームスプリッターの形
+This beam splitter is not from a catalog	このビームスプリッターはカタログのものではありません
+The catalog item of this beam splitter cannot be read (check the catalog folders)	このビームスプリッターのカタログの製品を読めません（カタログのフォルダを確かめてください）
+The contents come from the catalog item	中身はカタログの製品の値です
+Detach from catalog	カタログから外す
+Copy the catalog item's form, size, glass, split and coatings into this element so they can be edited (the system does not change)	カタログの製品の形・寸法・硝材・分け方・コーティングをこの要素に写し、編集できるようにします（システムは変わりません）
 Catalogs in the lens catalog folder	レンズカタログのフォルダのカタログ
 Comparison	比較
 Compensator	コンペンセータ
