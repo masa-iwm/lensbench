@@ -285,7 +285,7 @@ impl Combo {
         let x = value.as_f64();
         match (k, key, x) {
             // 前の絞りの厚さ = 絞りから最初の要素まで
-            (None, "t", Some(x)) if x >= 0.0 && row.stop => self.stop_gap = x,
+            (None, "t", Some(x)) if x >= 0.0 && row.stop => *self.stop_gap_mut() = x,
             (Some(k), "t", Some(x)) if m.spans[k].is_some_and(|s| s[1] == j) => {
                 // 要素の最後の面の厚さ = 後の空気（鏡の後は符号が逆）
                 let air = if row.t < 0.0 { -x } else { x };

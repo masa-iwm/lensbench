@@ -608,11 +608,11 @@ pub struct StatePlace {
 pub struct Combo {
     pub name: String,
     pub(crate) picks: Vec<Pick>,
-    /// 前の絞り（絞りの要素が無いとき最初の要素の前に置く絞り）の半径 [mm]。開口が EPD なら使わず、
-    /// 入射瞳径の半分（[`Combo::lead_semi`]）
-    pub stop_semi: f64,
-    /// 絞りから最初の要素まで [mm]
-    pub stop_gap: f64,
+    /// 前の絞り（絞りの要素が無いとき最初の要素の前に置く、id の無い絞りのブロック）。半径は開口が EPD なら使わず、
+    /// 入射瞳径の半分（[`Combo::lead_semi`]）。開口の形・散乱・反射率もプロジェクトと同じ型で持つ
+    pub(crate) lead_stop: lensbench_project::Block,
+    /// 前の絞りから最初の要素までの空気（id の無い空気のブロック）
+    pub(crate) stop_air: Air,
     /// 条件で定める視野の条件（面の欄は打った文字のまま持つ下書き。書き出すときに読む）
     pub field_solve: FieldSolve,
     /// 状態（プロジェクトの states。系の値は `system`、要素・空気・群の値は `set`、ピックアップは `picks` に
@@ -637,9 +637,10 @@ pub struct Combo {
     pub groups: Vec<GroupDef>,
     /// 最後に置く検出器（拡張の検出器のブロック、[`crate::ext::Detector`]）
     pub detector: Option<DetectorPick>,
-    /// 最初の要素の前の空気（前の絞りが無いとき。開いたプロジェクトの先頭の空気、往路を戻る鏡は復路でも通る）
+    /// 最初の要素の前の空気（前の絞りが無いとき。開いたプロジェクトの先頭の id の無い空気のブロック、
+    /// 往路を戻る鏡は復路でも通る）
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub lead_air: Option<f64>,
+    pub(crate) front_air: Option<Air>,
     /// 系の値（ブロック・状態・機構部品・GUI の欄を除いたプロジェクト。開口・波長・物体距離・エイミング・
     /// clip・硝材カタログ・膜・マクロ・像面・物体面・環境など）
     pub sys: lensbench_project::Project,
@@ -692,13 +693,26 @@ fn default_sys() -> lensbench_project::Project {
     .expect("default system values")
 }
 
+/// 半径 semi の id の無い絞りのブロック
+fn lead_stop_block(semi: f64) -> lensbench_project::Block {
+    lensbench_project::Block::Stop {
+        id: String::new(),
+        semi,
+        aperture: None,
+        scatter: None,
+        reflectance: None,
+        place: Default::default(),
+        faces: Default::default(),
+    }
+}
+
 impl Default for Combo {
     fn default() -> Self {
         Combo {
             name: tr("Catalog lens combination").into(),
             picks: Vec::new(),
-            stop_semi: STOP_SEMI,
-            stop_gap: 2.0,
+            lead_stop: lead_stop_block(STOP_SEMI),
+            stop_air: Air::new(2.0),
             field_solve: FieldSolve::default(),
             states: Vec::new(),
             state: None,
@@ -708,7 +722,7 @@ impl Default for Combo {
             mc_rank: BTreeMap::new(),
             groups: Vec::new(),
             detector: None,
-            lead_air: None,
+            front_air: None,
             sys: default_sys(),
             finishes: None,
         }
@@ -782,7 +796,43 @@ impl Combo {
     pub fn lead_semi(&self) -> f64 {
         match self.sys.aperture.kind {
             ApertureKind::Epd => self.sys.aperture.value / 2.0,
-            _ => self.stop_semi,
+            _ => self.stop_semi(),
+        }
+    }
+
+    /// 前の絞りのブロックの半径 [mm]（開口が EPD なら使わない。[`Combo::lead_semi`]）
+    pub fn stop_semi(&self) -> f64 {
+        match &self.lead_stop {
+            lensbench_project::Block::Stop { semi, .. } => *semi,
+            _ => 0.0,
+        }
+    }
+
+    pub fn set_stop_semi(&mut self, r: f64) {
+        if let lensbench_project::Block::Stop { semi, .. } = &mut self.lead_stop {
+            *semi = r;
+        }
+    }
+
+    /// 前の絞りから最初の要素まで [mm]
+    pub fn stop_gap(&self) -> f64 {
+        self.stop_air.t
+    }
+
+    pub fn stop_gap_mut(&mut self) -> &mut f64 {
+        &mut self.stop_air.t
+    }
+
+    /// 最初の要素の前の空気 [mm]（前の絞りが無いとき。無ければ None）
+    pub fn front_air(&self) -> Option<f64> {
+        self.front_air.as_ref().map(|a| a.t)
+    }
+
+    /// 最初の要素の前の空気を t に（None で消す。あれば id・媒質は保つ）
+    pub fn set_front_air(&mut self, t: Option<f64>) {
+        match t {
+            Some(t) => self.front_air.get_or_insert_with(Air::default).t = t,
+            None => self.front_air = None,
         }
     }
 
@@ -795,7 +845,7 @@ impl Combo {
     pub fn set_lead_dia(&mut self, d: f64) {
         match self.sys.aperture.kind {
             ApertureKind::Epd => self.sys.aperture.value = d,
-            _ => self.stop_semi = d / 2.0,
+            _ => self.set_stop_semi(d / 2.0),
         }
     }
 
@@ -811,11 +861,11 @@ impl Combo {
             ApertureKind::Float => 0.0,
             k => crate::sysset::ApertureField::initial(k),
         };
-        self.stop_semi = if k == ApertureKind::Epd {
+        self.set_stop_semi(if k == ApertureKind::Epd {
             STOP_SEMI
         } else {
             dia / 2.0
-        };
+        });
     }
 
     /// 前に絞りを置くか（絞りの要素が分岐の先にも無いとき）
@@ -862,11 +912,16 @@ impl Combo {
     /// プロジェクトファイル（JSON）にする
     pub fn project(&self) -> Value {
         let mut blocks = Vec::new();
+        let typed = |b: lensbench_project::Block| serde_json::to_value(b).unwrap_or_default();
         if self.lead_stop() {
-            blocks.push(json!({ "type": "stop", "semi": self.lead_semi() }));
-            blocks.push(json!({ "type": "air", "t": self.stop_gap }));
-        } else if let Some(t) = self.lead_air {
-            blocks.push(json!({ "type": "air", "t": t }));
+            let mut stop = self.lead_stop.clone();
+            if let lensbench_project::Block::Stop { semi, .. } = &mut stop {
+                *semi = self.lead_semi();
+            }
+            blocks.push(typed(stop));
+            blocks.push(typed(self.stop_air.block()));
+        } else if let Some(a) = &self.front_air {
+            blocks.push(typed(a.block()));
         }
         let grouped = self.blocks(&mut blocks);
         // 状態

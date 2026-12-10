@@ -325,9 +325,11 @@ impl Combo {
         if !self.lead_stop() {
             return None;
         }
+        // 前の絞りのブロックと後の空気をそのまま要素に（開口の形・空気の媒質も落とさない）
         let mut p = Pick::new(ElemKind::Stop);
+        p.block = self.lead_stop.clone();
         p.set_semi(self.lead_semi());
-        p.set_air(self.stop_gap);
+        p.after = vec![self.stop_air.clone()];
         self.picks.insert(0, p);
         Some(0)
     }

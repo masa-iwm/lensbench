@@ -648,7 +648,7 @@ fn lead_stop_settings(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
         } else {
             let lbl = ui.label(tr("Gap"));
             ui.add(
-                crate::widgets::Num::new(&mut combo.stop_gap)
+                crate::widgets::Num::new(combo.stop_gap_mut())
                     .range(0.0..=1e5)
                     .suffix(" mm")
                     .max_decimals(4),
@@ -914,7 +914,7 @@ fn keys(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
 /// 寸法 g の今の値（今の状態の値）
 fn gap_get(combo: &Combo, g: usize) -> Option<f64> {
     if g == STOP_GAP {
-        Some(combo.stop_gap)
+        Some(combo.stop_gap())
     } else {
         combo.gap_after_val(g)
     }
@@ -926,7 +926,7 @@ fn gap_mut<'a>(combo: &'a mut Combo, solved: &[SolvedGap], g: usize) -> Option<F
     if SolvedGap::find(solved, g).is_some() {
         None
     } else if g == STOP_GAP {
-        Some(F64Mut::Plain(&mut combo.stop_gap))
+        Some(F64Mut::Plain(combo.stop_gap_mut()))
     } else if combo.el(g).is_some_and(|p| p.fixed()) {
         // 位置もロックした要素の後の間隔は変えない
         None

@@ -55,7 +55,7 @@ fn keeps_ids_and_lead_stop() {
             .unwrap();
     let c = Combo::from_project(&v, &dir).unwrap();
     assert!(c.lead_stop());
-    assert_eq!((c.sys.aperture.value, c.stop_gap), (8.0, 5.0));
+    assert_eq!((c.sys.aperture.value, c.stop_gap()), (8.0, 5.0));
     assert!(c.elems()[1].reversed());
 }
 
@@ -183,7 +183,7 @@ fn refuses_what_it_cannot_write() {
     let mut stopped = lens.clone();
     stopped["stop"] = json!(0);
     assert_eq!(
-        with(json!([air, stopped, air])).unwrap().lead_air,
+        with(json!([air, stopped, air])).unwrap().front_air(),
         Some(10.0)
     );
     // 口の先の往路を戻る鏡の後には何も置けない（展開と同じ誤り。前は空気をブロックのまま持っていた）
@@ -1253,7 +1253,7 @@ fn system_values_are_held_as_a_project() {
     // 開き直すと id の無い要素は付けた id を持つ（GUI の文書と同じく固めて比べる）
     c.freeze_ids();
     let back = Combo::from_project(&c.project(), Path::new(".")).unwrap();
-    assert!(back == c, "{:?} / {:?}", back.stop_semi, c.stop_semi);
+    assert!(back == c, "{:?} / {:?}", back.stop_semi(), c.stop_semi());
 }
 
 /// 機構部品はプロジェクトの形のまま持つ: 壁の反射率・散乱も組合せで開いて書き戻す（前は持てずブロックのまま開いた）
@@ -1329,5 +1329,51 @@ fn an_air_keeps_a_grin_medium() {
     assert_eq!(
         out["blocks"].as_array().unwrap().last().unwrap()["medium"],
         json!(1.5)
+    );
+}
+
+/// 前の絞り（id の無い絞り）と、その後の空気・先頭の空気はブロックの型のまま持つ（絞りの開口の形・媒質も書き戻す）
+#[test]
+fn the_lead_stop_and_airs_keep_their_values() {
+    let lens = json!({ "type": "lens", "id": "L1", "source": { "surfaces": [
+        { "radius": 20, "t": 3, "medium": "N-BK7" }, { "radius": -20 }] } });
+    let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "fnum", "value": 8 },
+        "blocks": [{ "type": "stop", "semi": 2, "aperture": { "type": "rect", "hx": 1, "hy": 2 } },
+            { "type": "air", "t": 5, "medium": 1.33 }, lens, { "type": "air", "t": 20 }] });
+    let mut c = Combo::from_project(&v, &root()).unwrap();
+    assert_eq!((c.stop_semi(), c.stop_gap()), (2.0, 5.0));
+    *c.stop_gap_mut() = 6.0;
+    let out = c.project();
+    assert_eq!(
+        out["blocks"][0],
+        json!({ "type": "stop", "semi": 2.0, "aperture": { "type": "rect", "hx": 1.0, "hy": 2.0 } })
+    );
+    assert_eq!(
+        out["blocks"][1],
+        json!({ "type": "air", "t": 6.0, "medium": 1.33 })
+    );
+    // 絞りを要素にしても開口の形・空気の媒質は残る
+    let mut e = c.clone();
+    assert_eq!(e.make_stop_element(), Some(0));
+    let out = e.project();
+    assert_eq!(
+        out["blocks"][0]["aperture"],
+        json!({ "type": "rect", "hx": 1.0, "hy": 2.0 })
+    );
+    assert_eq!(
+        out["blocks"][1],
+        json!({ "type": "air", "t": 6.0, "medium": 1.33 })
+    );
+    // 絞りの要素がある系の先頭の空気
+    let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "fnum", "value": 8 },
+        "blocks": [{ "type": "air", "t": 4, "medium": "WATER" }, lens,
+            { "type": "air", "t": 2 }, { "type": "stop", "id": "STO", "semi": 2 },
+            { "type": "air", "t": 20 }] });
+    let mut c = Combo::from_project(&v, &root()).unwrap();
+    assert_eq!(c.front_air(), Some(4.0));
+    c.set_front_air(Some(4.5));
+    assert_eq!(
+        c.project()["blocks"][0],
+        json!({ "type": "air", "t": 4.5, "medium": "WATER" })
     );
 }

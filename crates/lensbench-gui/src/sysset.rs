@@ -193,7 +193,7 @@ impl form::Extra for ComboExtra<'_> {
                         None => {
                             let lbl = ui.label(tr("Gap"));
                             ui.add(
-                                crate::widgets::Num::new(&mut c.stop_gap)
+                                crate::widgets::Num::new(c.stop_gap_mut())
                                     .range(0.0..=1e5)
                                     .suffix(" mm"),
                             ).labelled_by(lbl.id);
@@ -524,7 +524,7 @@ mod tests {
         let mut c = {
             let mut c0 = Combo::with_elems(vec![Pick::new(ElemKind::Lens)]);
             c0.set_lead_dia(6.0);
-            c0.stop_gap = 3.0;
+            *c0.stop_gap_mut() = 3.0;
             c0
         };
         assert_eq!(c.stop_at(), StopAt::Lead);

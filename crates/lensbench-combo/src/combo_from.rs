@@ -297,11 +297,17 @@ impl Combo {
                 && no_id(a)
                 && (c.sys.aperture.kind != ApertureKind::Epd || c.sys.aperture.value == 2.0 * semi);
             if lead {
-                // EPD なら前の絞りは入射瞳径に従う（stop_semi は使わない）
-                if c.sys.aperture.kind != ApertureKind::Epd {
-                    c.stop_semi = semi;
+                // 絞りのブロックは型のまま（開口の形・散乱・反射率も）。EPD なら径は入射瞳径に従い、
+                // ブロックの semi は既定のまま
+                let mut stop: lensbench_project::Block =
+                    serde_json::from_value(s.clone()).map_err(|e| format!("stop: {e}"))?;
+                if let lensbench_project::Block::Stop { semi: r, .. } = &mut stop {
+                    if c.sys.aperture.kind == ApertureKind::Epd {
+                        *r = crate::combo::STOP_SEMI;
+                    }
                 }
-                c.stop_gap = a["t"].as_f64().unwrap_or(0.0);
+                c.lead_stop = stop;
+                c.stop_air = air_of(a)?;
                 rest = tail;
             }
         }
@@ -310,7 +316,7 @@ impl Combo {
             .split_first()
             .filter(|(a, _)| a["type"] == "air" && no_id(a))
         {
-            c.lead_air = Some(f(&a["t"], 0.0));
+            c.front_air = Some(air_of(a)?);
             rest = tail;
         }
         c.picks = list(rest, false, &mut c.groups)?;

@@ -2268,7 +2268,7 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
         let mut c0 = Combo::with_elems(Vec::new());
         c0.name = "C1 二枚のカタログレンズ".into();
         c0.set_lead_dia(8.0);
-        c0.stop_gap = 5.0;
+        *c0.stop_gap_mut() = 5.0;
         c0.set_fields(&[0.0, 2.0, 4.0].map(FieldPt::y));
         c0
     };
@@ -2277,7 +2277,7 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
         let mut c0 = Combo::with_elems(Vec::new());
         c0.name = "C2 折り曲げ鏡の後の玉".into();
         c0.set_lead_dia(8.0);
-        c0.stop_gap = 10.0;
+        *c0.stop_gap_mut() = 10.0;
         c0.set_fields(&[0.0, 2.0, 3.0].map(FieldPt::y));
         c0
     };

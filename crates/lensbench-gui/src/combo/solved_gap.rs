@@ -82,7 +82,7 @@ impl super::View {
 /// 2 乗になり、数百の要素の図で毎フレーム目立った）。無ければ 0
 pub(super) fn gap_in(c: &super::Combo, chain: &[crate::combo_tree::Step], g: usize) -> f64 {
     let v = if g == super::STOP_GAP {
-        Some(c.stop_gap)
+        Some(c.stop_gap())
     } else {
         chain
             .get(g)

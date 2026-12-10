@@ -115,7 +115,7 @@ fn shift_keeps_total() {
     c.shift(1, 2.0);
     assert_eq!((c.air_after(0), c.air_after(1)), (12.0, 18.0));
     c.shift(0, 1.0);
-    assert_eq!((c.stop_gap, c.air_after(0)), (3.0, 11.0));
+    assert_eq!((c.stop_gap(), c.air_after(0)), (3.0, 11.0));
 }
 
 #[test]
@@ -570,7 +570,7 @@ fn aperture_block_builds() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
         c0.set_lead_dia(4.0);
-        c0.stop_gap = 2.0;
+        *c0.stop_gap_mut() = 2.0;
         c0
     };
     let l = Pick::new(ElemKind::Lens);

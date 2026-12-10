@@ -97,11 +97,11 @@ impl SysForm {
                 _ => self.ap_value,
             },
         };
-        c.stop_semi = if self.aperture == ApertureKind::Epd {
+        c.set_stop_semi(if self.aperture == ApertureKind::Epd {
             lensbench_combo::combo::STOP_SEMI
         } else {
             self.epd / 2.0
-        };
+        });
         c.sys.fields.kind = self.field_kind;
         c.field_solve = self.field_solve.clone();
         c.sys.fields.norm = if self.field_rect {

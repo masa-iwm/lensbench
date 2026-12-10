@@ -291,7 +291,7 @@ impl Combo {
         use crate::combo::F64Mut;
         let st = self.active_state().map(str::to_string);
         match g {
-            Gap::Stop => Some(F64Mut::Plain(&mut self.stop_gap)),
+            Gap::Stop => Some(F64Mut::Plain(self.stop_gap_mut())),
             Gap::Air(l) => self.air_mut_in(l, st.as_deref()),
             // 状態の値は id のある空気だけが持てる（書き出しで状態の set に書けるのは id のある空気）
             Gap::Lead(l, k) => self.lead_mut_in(l, *k, st.as_deref()),
@@ -302,7 +302,7 @@ impl Combo {
     pub fn gap_val(&self, g: &Gap) -> Option<f64> {
         let st = self.active_state();
         match g {
-            Gap::Stop => Some(self.stop_gap),
+            Gap::Stop => Some(self.stop_gap()),
             Gap::Air(l) => self.get(l).map(|_| self.air_at(l, st)),
             Gap::Lead(l, k) => {
                 let base = self.lead_air(l, *k)?;

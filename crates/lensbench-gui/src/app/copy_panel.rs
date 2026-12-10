@@ -471,7 +471,7 @@ mod tests {
     fn fwd_round_trips_and_keeps_local_ops() {
         let a = sample();
         let mut b = a.clone();
-        b.stop_gap = 3.5;
+        *b.stop_gap_mut() = 3.5;
         let e = super::super::edit::Edit::between(&a, &b).unwrap();
         let msgs = [
             Msg::Edit(e),
@@ -545,7 +545,7 @@ mod tests {
         assert!(recv.combo(&mut win, &v));
         assert_eq!(win, c);
         assert_eq!(sync.combo_for(7, 1, &c), None);
-        c.stop_gap = 2.0;
+        *c.stop_gap_mut() = 2.0;
         let v = sync.combo_for(7, 2, &c).unwrap();
         assert!(v["full"].is_null() && v["edit"].is_object());
         assert!(recv.combo(&mut win, &v));
@@ -554,9 +554,9 @@ mod tests {
         let v = sync.combo_for(7, 3, &c).unwrap();
         assert!(recv.combo(&mut win, &v));
         // 間の写しが抜けた: 断る（全部を送り直してもらう）
-        c.stop_gap = 4.0;
+        *c.stop_gap_mut() = 4.0;
         let _lost = sync.combo_for(7, 4, &c).unwrap();
-        c.stop_gap = 5.0;
+        *c.stop_gap_mut() = 5.0;
         let v = sync.combo_for(7, 5, &c).unwrap();
         assert!(!recv.combo(&mut win, &v));
         sync.restart(7);

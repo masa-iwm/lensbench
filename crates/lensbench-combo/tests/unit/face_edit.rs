@@ -84,7 +84,7 @@ fn object_thickness_follows_the_state() {
     let lead = if c.lead_stop() {
         0.0
     } else {
-        c.lead_air.unwrap_or(0.0)
+        c.front_air().unwrap_or(0.0)
     };
     let t = |x: f64| json!({ "t": x }).as_object().unwrap().clone();
     c.state = Some("near".into());

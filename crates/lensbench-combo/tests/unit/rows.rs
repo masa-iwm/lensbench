@@ -75,8 +75,8 @@ fn same_rows(c: &Combo, name: &str, bad: &mut Vec<String>) {
             }
             let lead = match &s.before {
                 Some(Gap::Lead(l, 2)) => c.lead_air(l, 2),
-                Some(Gap::Stop) => Some(c.stop_gap),
-                None if k == 0 => c.lead_air,
+                Some(Gap::Stop) => Some(c.stop_gap()),
+                None if k == 0 => c.front_air(),
                 _ => None,
             };
             if x.lead.as_ref().map(|a| a.t) != lead {

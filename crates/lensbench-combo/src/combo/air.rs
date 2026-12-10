@@ -36,7 +36,7 @@ impl Air {
     }
 
     /// プロジェクトの空気のブロックから（空気でなければ None）
-    pub(crate) fn of_block(b: &lensbench_project::Block) -> Option<Air> {
+    pub fn of_block(b: &lensbench_project::Block) -> Option<Air> {
         match b {
             lensbench_project::Block::Air { id, t, medium } => Some(Air {
                 t: *t,
@@ -48,7 +48,7 @@ impl Air {
     }
 
     /// プロジェクトの空気のブロック
-    pub(crate) fn block(&self) -> lensbench_project::Block {
+    pub fn block(&self) -> lensbench_project::Block {
         lensbench_project::Block::Air {
             id: self.id.clone(),
             t: self.t,

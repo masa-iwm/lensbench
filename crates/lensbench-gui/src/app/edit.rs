@@ -63,7 +63,7 @@ mod tests {
         let mut b = a.clone();
         b.remove_elem(0);
         b.sys.wavelengths.push(crate::sysset::Wave::um(0.7));
-        b.lead_air = Some(1.25);
+        b.set_front_air(Some(1.25));
         b.sys.floating_clip = false;
         let e = Edit::between(&a, &b).expect("changed");
         let e: Edit = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
@@ -102,7 +102,7 @@ mod tests {
         let before = c.clone();
         let mut msgs = Vec::new();
         let r = stage(&mut c, &mut msgs, |c| {
-            c.stop_gap = 4.0;
+            *c.stop_gap_mut() = 4.0;
             7
         });
         assert_eq!(r, 7);
@@ -111,7 +111,7 @@ mod tests {
             panic!("{msgs:?}");
         };
         e.apply(&mut c).unwrap();
-        assert_eq!(c.stop_gap, 4.0);
+        assert_eq!(c.stop_gap(), 4.0);
         // 変えなければ何も出さない
         let mut msgs = Vec::new();
         stage(&mut c, &mut msgs, |_| ());

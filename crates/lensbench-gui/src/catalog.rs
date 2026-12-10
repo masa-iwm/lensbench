@@ -722,7 +722,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
             c0.set_air_after(0, f);
             c0.name = format!("{} {}", r.vendor, r.part);
             c0.set_lead_dia((r.diameter * 0.6).max(0.5));
-            c0.stop_gap = stop_gap;
+            *c0.stop_gap_mut() = stop_gap;
             c0.sys.object_distance = Some(-(stop_gap + z));
             c0
         };
@@ -752,7 +752,7 @@ pub(crate) fn preview_project(r: &LensRow) -> serde_json::Value {
         c0.set_air_after(0, air);
         c0.name = format!("{} {}", r.vendor, r.part);
         c0.set_lead_dia((r.diameter * 0.6).max(0.5));
-        c0.stop_gap = stop_gap;
+        *c0.stop_gap_mut() = stop_gap;
         c0
     };
     c.project()

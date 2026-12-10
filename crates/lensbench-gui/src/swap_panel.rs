@@ -526,7 +526,7 @@ pub(crate) fn insert_row(c: &mut Combo, ids: &[String], row: &SwapResult) -> Res
                 )
             })?;
         if k == 0 {
-            n.stop_gap = x;
+            *n.stop_gap_mut() = x;
         } else {
             n.set_air_after(k - 1, x);
         }

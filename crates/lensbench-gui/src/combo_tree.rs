@@ -9,7 +9,7 @@ pub(crate) fn lead_air_row(ui: &mut egui::Ui, c: &mut Combo) {
     if c.lead_stop() {
         return;
     }
-    let Some(mut t) = c.lead_air else {
+    let Some(mut t) = c.front_air() else {
         return;
     };
     ui.label(tr("Air before the first element"));
@@ -18,9 +18,9 @@ pub(crate) fn lead_air_row(ui: &mut egui::Ui, c: &mut Combo) {
             .on_hover_text(tr(
                 "Air between the object and the first element (a returning mirror also passes it on the way back)",
             ));
-        c.lead_air = Some(t);
+        c.set_front_air(Some(t));
         if ui.small_button(tr("Remove")).clicked() {
-            c.lead_air = None;
+            c.set_front_air(None);
         }
     });
     ui.end_row();

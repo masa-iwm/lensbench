@@ -55,7 +55,7 @@ impl Combo {
             let lead = match snap.object_distance {
                 Some(d) if row_t.is_finite() => row_t - d,
                 _ if self.lead_stop() => 0.0,
-                _ => self.lead_air.unwrap_or(0.0),
+                _ => self.front_air().unwrap_or(0.0),
             };
             Some(x - lead)
         };

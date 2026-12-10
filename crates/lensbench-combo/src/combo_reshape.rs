@@ -95,10 +95,10 @@ impl Combo {
                     .ok_or_else(outside)?;
                 first_mut(&mut b.lead).t += gap;
             }
-            Some(Some(Gap::Stop)) => self.stop_gap += gap,
+            Some(Some(Gap::Stop)) => *self.stop_gap_mut() += gap,
             Some(None) => return Err(outside()),
-            None if self.lead_stop() => self.stop_gap += gap,
-            None => *self.lead_air.get_or_insert(0.0) += gap,
+            None if self.lead_stop() => *self.stop_gap_mut() += gap,
+            None => self.front_air.get_or_insert_with(Default::default).t += gap,
         }
         self.remove_chain(k);
         Ok(())

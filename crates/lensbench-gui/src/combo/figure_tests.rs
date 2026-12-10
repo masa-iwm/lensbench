@@ -145,7 +145,7 @@ impl Fig {
         let mut c = {
             let mut c0 = Combo::with_elems(Vec::new());
             c0.set_lead_dia(4.0);
-            c0.stop_gap = 5.0;
+            *c0.stop_gap_mut() = 5.0;
             c0
         };
         for air in [10.0, 20.0] {
@@ -393,7 +393,7 @@ fn dim_number_edit() {
 #[test]
 fn drag_moves_along_axis() {
     let mut f = Fig::new();
-    let (g0, g1) = (f.combo.stop_gap, gap_get(&f.combo, 0).unwrap());
+    let (g0, g1) = (f.combo.stop_gap(), gap_get(&f.combo, 0).unwrap());
     let p = f.mid(0);
     f.frame(vec![egui::Event::PointerMoved(p)]);
     f.frame(button(p, true));
@@ -402,7 +402,7 @@ fn drag_moves_along_axis() {
     }
     f.frame(button(p + egui::vec2(30.0, 0.0), false));
     assert_eq!(f.view.sel, Some(0));
-    let (a, b) = (f.combo.stop_gap, gap_get(&f.combo, 0).unwrap());
+    let (a, b) = (f.combo.stop_gap(), gap_get(&f.combo, 0).unwrap());
     assert!(a > g0 + 0.1, "{g0} → {a}");
     assert!(((a - g0) + (b - g1)).abs() < 1e-9, "{a} {b}");
     assert!(f.view.drag0.is_none());
@@ -413,7 +413,7 @@ fn drag_moves_along_axis() {
 fn drag_dim_number_changes_gap() {
     let mut f = Fig::new();
     let v = gap_get(&f.combo, 0).unwrap();
-    let g = f.combo.stop_gap;
+    let g = f.combo.stop_gap();
     let p = f.dim_text(0);
     f.frame(vec![egui::Event::PointerMoved(p)]);
     f.frame(button(p, true));
@@ -429,7 +429,7 @@ fn drag_dim_number_changes_gap() {
     );
     assert!(want > v);
     assert_eq!(
-        (f.combo.stop_gap, f.view.dim, f.view.edit.is_none()),
+        (f.combo.stop_gap(), f.view.dim, f.view.edit.is_none()),
         (g, Some(0), true)
     );
 }
@@ -546,7 +546,7 @@ fn folded_labels_follow_view() {
     let mut c = {
         let mut c0 = Combo::with_elems(Vec::new());
         c0.set_lead_dia(4.0);
-        c0.stop_gap = 5.0;
+        *c0.stop_gap_mut() = 5.0;
         c0
     };
     let l = Pick::new(ElemKind::Lens);
