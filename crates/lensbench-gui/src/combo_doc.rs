@@ -149,6 +149,10 @@ impl ComboDoc {
     pub(crate) fn sync(&mut self) {
         if self.seen.as_ref() != Some(&self.combo) {
             self.combo.freeze_ids();
+            // 基本の面の上書きを変えた要素は、状態の並びの受け継いだ項目を合わせる（文書の操作と同じ規則）
+            if let Some(t) = &self.truth {
+                self.combo.follow_base_edits(t);
+            }
             self.seen = Some(self.combo.clone());
             self.rev += 1;
             self.absorb();
@@ -297,6 +301,25 @@ impl ComboDoc {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 基本の面の上書きを変えると、正の状態の並びの受け継いだ項目も付いていく（状態で変えた項目は残る）
+    #[test]
+    fn base_edits_follow_into_the_states_of_the_truth() {
+        use crate::combo::{ElemKind, Pick};
+        use serde_json::json;
+        let mut d = ComboDoc::new(Combo::default());
+        d.combo.push_elem(Pick::new(ElemKind::Plate));
+        d.combo.set_state_names(&["S"]);
+        d.combo.elem_mut(0).set_edit(0, "k", json!(-0.5));
+        d.combo.set_state_edit(&[0], "S", 0, "r", json!(40.0));
+        let t0 = serde_json::to_value(d.truth().unwrap()).unwrap();
+        let id = t0["blocks"][2]["id"].as_str().unwrap().to_string();
+        d.combo.elem_mut(0).set_edit(0, "k", json!(-1.0));
+        let t1 = serde_json::to_value(d.truth().unwrap()).unwrap();
+        let es = &t1["states"][0]["set"][&id]["surface_edits"];
+        assert_eq!(es[0]["set"]["conic"].as_f64(), Some(-1.0), "{es}");
+        assert_eq!(d.combo.state_edit(&[0], "S", 0, "r"), Some(json!(40.0)));
+    }
 
     /// 正のブロックの id は変わらない: 前に要素を足しても後の要素の id はずれず、状態の値も同じブロックに付いたまま。
     /// カタログの玉の型番を替えると、id が前の型番なら新しい型番への id の変更になる

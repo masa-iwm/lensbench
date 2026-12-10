@@ -495,8 +495,6 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
             value: json!(true),
         },
     ]);
-    p.set_state_edit("A", 0, &cbf("ignore"), json!(true));
-    p.set_state_edit("A", 1, "t", json!(4.0));
     *p.mc_picks_mut() = vec![McPick {
         key: format!("face:1:{}", cbf("ignore")),
         to: "A".into(),
@@ -512,6 +510,9 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
     *p.ops_mut().unwrap() = vec![op];
     let mut c = Combo::default();
     c.push_elem(p);
+    c.set_state_names(&["A", "B"]);
+    c.set_state_edit(&[0], "A", 0, &cbf("ignore"), json!(true));
+    c.set_state_edit(&[0], "A", 1, "t", json!(4.0));
     // 行 1（座標ブレーク 0）を消す: 座標ブレーク 1 → 0、座標ブレーク 0 の上書き・ピックアップの元は外れる
     let m = RowRemap::of(&old, &[false, false, true], &|r| {
         (r != 1).then(|| r - usize::from(r > 1))
@@ -521,8 +522,8 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
     let p = &c.elems()[0];
     assert_eq!(p.base_edit(1, "t"), Some(json!(3.0)));
     assert_eq!(p.base_edit(0, &cbf("ignore")), Some(json!(true)));
-    assert_eq!(p.state_edit("A", 0, &cbf("ignore")), None);
-    assert_eq!(p.state_edit("A", 1, "t"), Some(&json!(4.0)));
+    assert_eq!(c.state_edit(&[0], "A", 0, &cbf("ignore")), None);
+    assert_eq!(c.state_edit(&[0], "A", 1, "t"), Some(json!(4.0)));
     assert_eq!(p.mc_picks()[0].key, format!("face:0:{}", cbf("ignore")));
     // 元の座標ブレークが無くなったピックアップの操作は外す
     assert!(p.ops().is_empty());

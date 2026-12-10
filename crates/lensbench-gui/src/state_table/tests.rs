@@ -98,10 +98,7 @@ fn face_rows() {
     // 状態が無ければ構成 2 つを足す
     add_row(&mut c, &mut view, Item::Face(f.clone()), &now);
     assert_eq!(c.state_list(), ["Config 1", "Config 2"]);
-    assert_eq!(
-        c.elems()[0].state_edit("Config 2", 0, "t"),
-        Some(&json!(3.0))
-    );
+    assert_eq!(c.state_edit(&[0], "Config 2", 0, "t"), Some(json!(3.0)));
     let it = Item::Face(f.clone());
     assert!(items(&c, false, &view.pinned).contains(&it));
     let cache = HashMap::new();
@@ -112,10 +109,7 @@ fn face_rows() {
     it.set(&mut c, Some("Config 2"), Val::Num(5.0), &cx);
     assert_eq!(it.get(&c, Some("Config 2"), &cx), Some(Val::Num(5.0)));
     assert_eq!(it.get(&c, Some("Config 1"), &cx), Some(Val::Num(3.0)));
-    assert_eq!(
-        c.elems()[0].edits_in("Config 2").unwrap()[0].value,
-        json!(5.0)
-    );
+    assert_eq!(c.edits_in(&[0], "Config 2").unwrap()[0].value, json!(5.0));
     // 並びの値（非球面）は番号の所だけ変える
     let a = Item::Face(Face {
         field: "asph".into(),
@@ -124,8 +118,8 @@ fn face_rows() {
     });
     a.set(&mut c, Some("Config 1"), Val::Num(-2e-5), &cx);
     assert_eq!(
-        c.elems()[0].state_edit("Config 1", 0, "asph"),
-        Some(&json!([0.0, -2e-5]))
+        c.state_edit(&[0], "Config 1", 0, "asph"),
+        Some(json!([0.0, -2e-5]))
     );
     assert!(items(&c, false, &[]).contains(&a));
     // 1 つの番号の行を基本に戻す・消すと、ほかの番号の状態の値は残る
@@ -137,21 +131,21 @@ fn face_rows() {
     a2.set(&mut c, Some("Config 1"), Val::Num(3e-7), &cx);
     a2.clear_cx(&mut c, "Config 1", &cx);
     assert_eq!(
-        c.elems()[0].state_edit("Config 1", 0, "asph"),
-        Some(&json!([0.0, -2e-5, 0.0]))
+        c.state_edit(&[0], "Config 1", 0, "asph"),
+        Some(json!([0.0, -2e-5, 0.0]))
     );
     remove_row(&mut c, &mut view, &a2, &now);
-    assert!(c.elems()[0].state_edit("Config 1", 0, "asph").is_some());
+    assert!(c.state_edit(&[0], "Config 1", 0, "asph").is_some());
     remove_row(&mut c, &mut view, &it, &now);
-    assert!(c.elems()[0].state_edit("Config 2", 0, "t").is_none());
+    assert!(c.state_edit(&[0], "Config 2", 0, "t").is_none());
     assert!(!items(&c, false, &view.pinned).contains(&it));
     // 面の並びが変わると状態の上書きも外れる
     {
         let v = !c.elems()[0].reversed();
         c.elem_mut(0).set_reversed(v);
     }
-    assert!(c.elem_mut(0).drop_stale_edits() > 0);
-    assert!(c.elems()[0].state_edits().is_empty());
+    assert!(c.drop_stale_edits() > 0);
+    assert!(c.state_edits(&[0]).is_empty());
 }
 
 /// 今の状態が上書きしている値は基本の値として読まない
@@ -165,7 +159,7 @@ fn current_state_value_is_not_base() {
         c0
     };
     c.push_elem(Pick::new(ElemKind::Plate));
-    c.elem_mut(0).set_state_edit("A", 0, "t", json!(5.0));
+    c.set_state_edit(&[0], "A", 0, "t", json!(5.0));
     let now = |f: &Face| (f.field == "t").then(|| json!(5.0));
     let f = Face {
         loc: vec![0],
@@ -176,7 +170,7 @@ fn current_state_value_is_not_base() {
     let mut view = View::default();
     add_row(&mut c, &mut view, Item::Face(f.clone()), &now);
     // 基本が分からないので B には値を入れない
-    assert_eq!(c.elems()[0].state_edit("B", 0, "t"), None);
+    assert_eq!(c.state_edit(&[0], "B", 0, "t"), None);
     let cache = HashMap::new();
     let cx = Cx {
         now: &now,
@@ -189,7 +183,7 @@ fn current_state_value_is_not_base() {
     // 覚えた基本の値があればそれを入れる
     view.base_cache.insert(f.clone(), json!(3.0));
     add_row(&mut c, &mut view, Item::Face(f.clone()), &now);
-    assert_eq!(c.elems()[0].state_edit("B", 0, "t"), Some(&json!(3.0)));
+    assert_eq!(c.state_edit(&[0], "B", 0, "t"), Some(json!(3.0)));
     // ロックした要素の面の値は変えない
     c.elem_mut(0).set_locked(true);
     let k = Face {
@@ -198,7 +192,7 @@ fn current_state_value_is_not_base() {
     };
     add_row(&mut c, &mut view, Item::Face(k.clone()), &now);
     Item::Face(k).set(&mut c, Some("B"), Val::Num(-1.0), &cx);
-    assert_eq!(c.elems()[0].state_edit("B", 0, "k"), None);
+    assert_eq!(c.state_edit(&[0], "B", 0, "k"), None);
 }
 
 /// 絞りの面・テレセントリックの行
@@ -263,7 +257,7 @@ fn config_pickups() {
     picks::set_pick(&mut c, &w, "B", &picks::Src::conf("A"), 1.0, 0.0);
     w.set(&mut c, Some("A"), Val::Num(0.6), &cx);
     picks::apply(&mut c, &cx);
-    assert_eq!(c.elems()[0].state_edit("A", 0, "t"), Some(&json!(3.5)));
+    assert_eq!(c.state_edit(&[0], "A", 0, "t"), Some(json!(3.5)));
     assert_eq!(w.get(&c, Some("B"), &cx), Some(Val::Num(0.6)));
     // ピックアップのある行は値が基本と同じでも出す
     assert!(items(&c, false, &[]).contains(&w));
@@ -618,7 +612,7 @@ fn pickups_from_another_row() {
     };
     picks::set_pick(&mut c, &air, "B", &src, 10.0, 0.0);
     assert!(picks::apply(&mut c, &cx));
-    assert_eq!(c.elems()[0].state_edit("A", 0, "t"), Some(&json!(2.0)));
+    assert_eq!(c.state_edit(&[0], "A", 0, "t"), Some(json!(2.0)));
     assert_eq!(c.air_at(&[0], Some("B")), um * 10.0);
     // 保存して戻しても同じ（状態の値を持つ空気は id があるので、状態の picks に書いて読む）
     let mut v = c.project();

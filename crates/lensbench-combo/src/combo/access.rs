@@ -54,8 +54,6 @@ impl Pick {
         group, group_mut, group: Vec<String>;
         edits_for, edits_for_mut, edits_for: String;
         ports, ports_mut, ports: Vec<Branch>;
-        state_edits, state_edits_mut, state_edits: BTreeMap<String, Vec<SurfEdit>>;
-        state_stop, state_stop_mut, state_stop: BTreeMap<String, usize>;
         mc_picks, mc_picks_mut, mc_picks: Vec<McPick>;
         mc_rank, mc_rank_mut, mc_rank: BTreeMap<String, u32>;
         typed_block, typed_block_mut, block: lensbench_project::Block;

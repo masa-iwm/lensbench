@@ -442,8 +442,6 @@ impl Combo {
                 .pick_air_ids(p)
                 .iter()
                 .any(|id| self.state_block(n, id).is_some())
-            || p.state_edits.contains_key(n)
-            || p.state_stop.contains_key(n)
             || p.mc_picks.iter().any(|m| m.to == n)
     }
 
@@ -460,8 +458,6 @@ impl Combo {
             }
         }
         if let Some(p) = self.get_mut(l) {
-            p.state_edits.remove(n);
-            p.state_stop.remove(n);
             p.mc_picks.retain(|m| m.to != n);
         }
     }

@@ -325,10 +325,10 @@ mod tests {
             (ElemKind::Lens, ElemKind::Surfaces, ElemKind::Lens)
         );
         assert_eq!(c.state_air(&[1], n), Some(12.0));
-        assert_eq!(l1.state_edit(n, 0, "t"), Some(&json!(5.0)));
-        assert_eq!(l2.state_edit(n, 0, "r"), Some(&json!(50.0)));
-        assert_eq!(l2.state_edit(n, 0, "material"), Some(&json!("F2")));
-        assert_eq!(s2.state_stop().get(n), Some(&0));
+        assert_eq!(c.state_edit(&[1], n, 0, "t"), Some(json!(5.0)));
+        assert_eq!(c.state_edit(&[3], n, 0, "r"), Some(json!(50.0)));
+        assert_eq!(c.state_edit(&[3], n, 0, "material"), Some(json!("F2")));
+        assert_eq!(c.state_stops(&[2]).get(n), Some(&0));
         assert!(c.state_has_sys(n));
         assert!(!c.state_has_sys("m=-1.1000 D=7.9"));
         // MCOM はコメント行（構成ごとの文。空白を含む文も）
@@ -383,7 +383,7 @@ mod tests {
         let l = &c.elems()[m + 1];
         assert_eq!(l.kind(), ElemKind::Lens);
         assert_eq!(c.state_air(&[m + 1], n), Some(35.0));
-        assert_eq!(l.state_edit(n, 0, "r"), Some(&json!(40.0)));
+        assert_eq!(c.state_edit(&[m + 1], n, 0, "r"), Some(json!(40.0)));
     }
 
     /// 座標ブレークの値のピックアップ（P0 の傾けて戻す座標ブレーク）は、座標ブレークの番号で指す操作にして要素に分ける
@@ -514,8 +514,8 @@ mod tests {
         assert_eq!(l.base_edit(0, "mech"), Some(json!(9.0)));
         assert_eq!(l.base_edit(1, "chip"), None);
         let n = &c.state_list()[1];
-        assert_eq!(l.state_edit(n, 0, "mech"), Some(&json!(10.0)));
-        assert_eq!(l.state_edit(n, 1, "chip"), Some(&json!(0.5)));
+        assert_eq!(c.state_edit(&[1], n, 0, "mech"), Some(json!(10.0)));
+        assert_eq!(c.state_edit(&[1], n, 1, "chip"), Some(json!(0.5)));
     }
 
     /// ダブルパスの .zmx（鏡で折り返して同じ玉を戻る）は、往きの玉と「往路を戻る」鏡の組合せになる（split の中で元の系と

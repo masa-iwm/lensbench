@@ -569,8 +569,8 @@ fn multi_config_zmx_opens_with_states() {
         }
         if name == "p7" {
             // p7 は構成で座標ブレークの無視が変わる（座標ブレークの上書きの状態の値）
-            let cb = c.all().into_iter().filter_map(|l| c.get(&l)).any(|p| {
-                p.state_edits()
+            let cb = c.all().into_iter().any(|l| {
+                c.state_edits(&l)
                     .values()
                     .flatten()
                     .any(|e| e.field.starts_with(lensbench_combo::combo_tree::CB_FIELD))
@@ -698,11 +698,10 @@ fn state_surface_edits_round_trip() {
               { "surface": 0, "set": { "medium": "F2" } }] } } },
           { "name": "B" }] });
     let c = Combo::from_project(&v, &root()).unwrap();
-    let p = &c.elems()[0];
-    assert_eq!(p.state_edit("A", 0, "r"), Some(&json!(50.0)));
-    assert_eq!(p.state_edit("A", 0, "material"), Some(&json!("F2")));
-    assert_eq!(p.state_edit("A", 1, "k"), None);
-    assert!(!p.state_edits().contains_key("B"));
+    assert_eq!(c.state_edit(&[0], "A", 0, "r"), Some(json!(50.0)));
+    assert_eq!(c.state_edit(&[0], "A", 0, "material"), Some(json!("F2")));
+    assert_eq!(c.state_edit(&[0], "A", 1, "k"), None);
+    assert!(!c.state_edits(&[0]).contains_key("B"));
     let back = c.project();
     assert_eq!(
         back["states"][0]["set"]["L"]["surface_edits"]
@@ -712,7 +711,7 @@ fn state_surface_edits_round_trip() {
         "{back}"
     );
     let c2 = Combo::from_project(&back, &root()).unwrap();
-    assert_eq!(c2.elems()[0].state_edits(), c.elems()[0].state_edits());
+    assert_eq!(c2.state_edits(&[0]), c.state_edits(&[0]));
     // 展開した系
     let pj = Project::from_json(&back.to_string()).unwrap();
     let env = Env {
@@ -757,8 +756,7 @@ fn state_coordbrk_edits_round_trip() {
               { "coordinate_break": 0, "set": { "coordinate_break": {"decenter": [0.5, 0], "tilt": [0, 0, 0]} } }] } } },
           { "name": "B" }] });
     let c = Combo::from_project(&v, &root()).unwrap();
-    let p = &c.elems()[0];
-    assert_eq!(p.state_edit("A", 0, "cb:ignore"), Some(&json!(true)));
+    assert_eq!(c.state_edit(&[0], "A", 0, "cb:ignore"), Some(json!(true)));
     let back = c.project();
     let es = &back["states"][0]["set"]["S"]["surface_edits"];
     assert!(
@@ -767,7 +765,7 @@ fn state_coordbrk_edits_round_trip() {
         "{back}"
     );
     let c2 = Combo::from_project(&back, &root()).unwrap();
-    assert_eq!(c2.elems()[0].state_edits(), c.elems()[0].state_edits());
+    assert_eq!(c2.state_edits(&[0]), c.state_edits(&[0]));
     let pj = Project::from_json(&back.to_string()).unwrap();
     let env = Env {
         step_files: None,

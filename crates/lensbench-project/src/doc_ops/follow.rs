@@ -1,6 +1,7 @@
 //! 基本の面の上書きの変更を状態へ写す: 状態の `set` の `surface_edits` はブロックの欄を丸ごと置き換えるので、
 //! 基本の値と同じ（受け継いだ）項目は基本の新しい値に合わせ、状態で変えた項目はそのまま残す
 
+use crate::model::{block_id, Block};
 use serde_json::{json, Map, Value};
 
 /// 面の上書きの 1 項目の鍵（面か座標ブレークの番号と、面の鍵）
@@ -56,10 +57,10 @@ fn find<'a>(m: &'a [(Key, Value)], k: &Key) -> Option<&'a Value> {
     m.iter().find(|(x, _)| x == k).map(|(_, v)| v)
 }
 
-/// ブロック id の基本の `surface_edits` が old から new に変わった: 状態の `surface_edits` の受け継いだ項目を合わせる。
+/// プロジェクトの JSON v で、ブロック id の基本の `surface_edits` が old から new に変わった: 状態の `surface_edits` の受け継いだ項目を合わせる。
 /// 合わせた並びが基本と同じになった状態は、状態の `surface_edits` を消す。
 /// 比べるのは面と鍵ごとの値なので、並びの値（`asph` の係数など）は丸ごと同じときだけ受け継いだとみなす
-pub(super) fn follow_base_edits(v: &mut Value, id: &str, old: &Value, new: &Value) {
+pub fn follow_base_edits(v: &mut Value, id: &str, old: &Value, new: &Value) {
     let (om, nm) = (items(old), items(new));
     let mut keys: Vec<Key> = om.iter().map(|(k, _)| k.clone()).collect();
     for (k, _) in &nm {
@@ -125,4 +126,25 @@ pub(super) fn follow_base_edits(v: &mut Value, id: &str, old: &Value, new: &Valu
             }
         }
     }
+}
+
+/// id のブロック（[`crate::find_block_mut`] の読む形。群・BS の枝の中も、[`crate::block_pointers`] と同じ順で最初のもの）
+pub fn find_block<'x>(blocks: &'x [Block], id: &str) -> Option<&'x Block> {
+    if id.is_empty() {
+        return None;
+    }
+    for b in blocks {
+        if block_id(b) == id {
+            return Some(b);
+        }
+        let kids: Vec<&Vec<Block>> = match b {
+            Block::Group { blocks, .. } => vec![blocks],
+            Block::Splitter { spec, .. } => vec![&spec.ports.b, &spec.ports.c, &spec.ports.d],
+            _ => Vec::new(),
+        };
+        if let Some(x) = kids.into_iter().find_map(|k| find_block(k, id)) {
+            return Some(x);
+        }
+    }
+    None
 }

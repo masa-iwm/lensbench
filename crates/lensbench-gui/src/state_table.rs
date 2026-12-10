@@ -389,7 +389,7 @@ impl Face {
         };
         let cur_own = c
             .active_state()
-            .is_some_and(|n| p.state_edit(n, self.surf, &self.field).is_some());
+            .is_some_and(|n| c.state_edit(&self.loc, n, self.surf, &self.field).is_some());
         p.base_edit(self.surf, &self.field)
             .or_else(|| if cur_own { None } else { now(&key) })
             .or_else(|| cache.get(&key).cloned())
@@ -404,7 +404,7 @@ impl Face {
         cache: &HashMap<Face, Value>,
     ) -> Option<Value> {
         let p = c.get(&self.loc)?;
-        st.and_then(|n| p.state_edit(n, self.surf, &self.field).cloned())
+        st.and_then(|n| c.state_edit(&self.loc, n, self.surf, &self.field))
             .or_else(|| self.base(c, p, now, cache))
     }
 }
@@ -555,13 +555,8 @@ impl Item {
             Item::Sys(q) => c
                 .state_snap(n)
                 .is_some_and(|s| q.get(&s) != q.get(&c.snap())),
-            Item::Stop => c
-                .all()
-                .iter()
-                .any(|l| c.get(l).is_some_and(|p| p.state_stop().contains_key(n))),
-            Item::Face(f) => c
-                .get(&f.loc)
-                .is_some_and(|p| p.state_edit(n, f.surf, &f.field).is_some()),
+            Item::Stop => c.all().iter().any(|l| c.state_stops(l).contains_key(n)),
+            Item::Face(f) => c.state_edit(&f.loc, n, f.surf, &f.field).is_some(),
             Item::On(l) => c.state_on(l, n).is_some(),
             Item::Air(l) => c.state_air(l, n).is_some(),
             Item::Config(l) => c.state_config(l, n).is_some(),
@@ -607,14 +602,11 @@ impl Item {
                 let Some(x) = face_json(&f.field, &v, f.idx, old.as_ref()) else {
                     return;
                 };
-                if let Some(p) = c.get_mut(&f.loc) {
-                    match st {
-                        Some(n) => p.set_state_edit(n, f.surf, &f.field, x),
-                        // 表の欄は数の値で、面の種類を変えない（上書きで書けない値にならない）
-                        None => {
-                            let _ = p.write_face(f.surf, &f.field, x);
-                        }
-                    }
+                if let Some(n) = st {
+                    c.set_state_edit(&f.loc, n, f.surf, &f.field, x);
+                } else if let Some(p) = c.get_mut(&f.loc) {
+                    // 表の欄は数の値で、面の種類を変えない（上書きで書けない値にならない）
+                    let _ = p.write_face(f.surf, &f.field, x);
                 }
             }
             (Item::On(l), Val::Bool(b)) => match key {
@@ -694,20 +686,16 @@ impl Item {
     fn clear_cx(&self, c: &mut Combo, n: &str, cx: &Cx) {
         if let Item::Face(f @ Face { idx: Some(i), .. }) = self {
             let base = f.raw(c, None, cx.now, cx.cache);
-            let own = c
-                .get(&f.loc)
-                .and_then(|p| p.state_edit(n, f.surf, &f.field).cloned());
+            let own = c.state_edit(&f.loc, n, f.surf, &f.field);
             if let (Some(Value::Array(mut a)), Some(Value::Array(b))) = (own, base) {
                 let bi = b.get(*i).cloned().unwrap_or(json!(0.0));
                 if *i < a.len() {
                     a[*i] = bi;
                 }
-                if let Some(p) = c.get_mut(&f.loc) {
-                    if a == b {
-                        p.clear_state_edit(n, f.surf, &f.field);
-                    } else {
-                        p.set_state_edit(n, f.surf, &f.field, Value::Array(a));
-                    }
+                if a == b {
+                    c.clear_state_edit(&f.loc, n, f.surf, &f.field);
+                } else {
+                    c.set_state_edit(&f.loc, n, f.surf, &f.field, Value::Array(a));
                 }
                 return;
             }
@@ -735,11 +723,7 @@ impl Item {
                     }
                 }
             }
-            Item::Face(f) => {
-                if let Some(p) = c.get_mut(&f.loc) {
-                    p.clear_state_edit(n, f.surf, &f.field);
-                }
-            }
+            Item::Face(f) => c.clear_state_edit(&f.loc, n, f.surf, &f.field),
             Item::Stop => c.set_state_stop(n, None),
             Item::On(l) => c.set_state_on(l, n, None),
             Item::Air(l) => c.set_state_air(l, n, None),
@@ -759,15 +743,15 @@ impl Item {
     }
 }
 
-/// 要素 p（場所 l）の面の行: どれかの状態が上書きしている面の値（asph は値の入った番号ごと）
-fn face_items(l: &Loc, p: &Pick) -> Vec<Face> {
+/// 場所 l の要素の面の行: どれかの状態が上書きしている面の値（asph は値の入った番号ごと）
+fn face_items(c: &Combo, l: &Loc) -> Vec<Face> {
+    let own = c.state_edits(l);
     let mut out: Vec<Face> = Vec::new();
-    for e in p.state_edits().values().flatten() {
+    for e in own.values().flatten() {
         // 並びの値（非球面の係数・座標ブレークの偏心と傾き）は 0 でない番号ごとの行
         let listed = e.field == "asph" || e.field == format!("{CB_FIELD}cb");
         let idxs: Vec<Option<usize>> = if listed {
-            let n = p
-                .state_edits()
+            let n = own
                 .values()
                 .flatten()
                 .filter(|x| x.surface == e.surface && x.field == e.field)
@@ -776,7 +760,7 @@ fn face_items(l: &Loc, p: &Pick) -> Vec<Face> {
                 .unwrap_or(0);
             (0..n)
                 .filter(|&i| {
-                    p.state_edits().values().flatten().any(|x| {
+                    own.values().flatten().any(|x| {
                         x.surface == e.surface
                             && x.field == e.field
                             && x.value
@@ -864,7 +848,7 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
                 out.push(Item::ZShift(l.clone(), g));
             }
         }
-        let mut faces: Vec<Item> = face_items(&l, p).into_iter().map(Item::Face).collect();
+        let mut faces: Vec<Item> = face_items(c, &l).into_iter().map(Item::Face).collect();
         for it in pinned {
             if matches!(it, Item::Face(f) if f.loc == l) && !faces.contains(it) {
                 faces.push(it.clone());
@@ -908,10 +892,8 @@ pub(crate) fn add_row(c: &mut Combo, view: &mut View, it: Item, now: FaceNow) {
                 ..f.clone()
             };
             if let Some(v) = key.raw(c, Some(&n), cx.now, cx.cache) {
-                if let Some(p) = c.get_mut(&f.loc) {
-                    if p.state_edit(&n, f.surf, &f.field).is_none() {
-                        p.set_state_edit(&n, f.surf, &f.field, v);
-                    }
+                if c.state_edit(&f.loc, &n, f.surf, &f.field).is_none() {
+                    c.set_state_edit(&f.loc, &n, f.surf, &f.field, v);
                 }
             }
         }

@@ -43,11 +43,7 @@ impl Combo {
             return Err(tr("This surface has a stop, solve or pickup; remove them first").into());
         }
         // OFF にできる面の並びは、外すと状態ごとの並びが変わるので外さない
-        if !p.on()
-            || self.has_state_on(&ploc)
-            || !p.state_edits.is_empty()
-            || !p.state_stop.is_empty()
-        {
+        if !p.on() || self.has_state_on(&ploc) || self.has_state_faces(&ploc) {
             return Err(tr(
                 "This surface list is turned off in some states, so it cannot be removed",
             )
@@ -185,8 +181,7 @@ impl Combo {
             || self.has_state_air(&ploc)
             || p.after.len() > 1
             || self.has_state_place_values(&ploc)
-            || !p.state_edits.is_empty()
-            || !p.state_stop.is_empty()
+            || self.has_state_faces(&ploc)
             || !p.group.is_empty()
             || !p.on()
             || p.mirror().back;
@@ -236,7 +231,6 @@ impl Combo {
                     if let Some(o) = q.ops_mut() {
                         o.clear();
                     }
-                    q.state_edits.clear();
                     q
                 } else {
                     Pick::new(part.0)

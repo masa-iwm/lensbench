@@ -37,6 +37,7 @@ mod mirror;
 pub mod raw;
 #[doc(hidden)]
 pub mod state_elem;
+mod state_faces;
 pub use state_elem::F64Mut;
 pub mod state_set;
 pub mod state_sys;
@@ -352,12 +353,6 @@ pub struct Pick {
     /// 種類だけが持つ欄（自作の玉・平板、鏡、BS、開口、.zmx。[`KindData`]、読み書きは [`Pick::custom`] など）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) data: Option<Box<KindData>>,
-    /// 状態ごとの面の値の上書き（状態の名前 → 上書き。同じ面・同じ値の基本の上書き edits より優先。多重構成の表の面の行）
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) state_edits: BTreeMap<String, Vec<SurfEdit>>,
-    /// 状態ごとの絞りの面（状態の名前 → この要素の面の番号。どの状態も絞りは 1 つの要素だけ。多重構成の STPS）
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) state_stop: BTreeMap<String, usize>,
     /// 多重構成のピックアップ（この要素の行。[`McPick`]）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) mc_picks: Vec<McPick>,
@@ -399,8 +394,6 @@ impl Default for Pick {
             block: raw::empty_catalog(),
             data: None,
             ports: Vec::new(),
-            state_edits: BTreeMap::new(),
-            state_stop: BTreeMap::new(),
             mc_picks: Vec::new(),
             mc_rank: BTreeMap::new(),
             group: Vec::new(),
@@ -628,7 +621,7 @@ pub struct Combo {
     /// 条件で定める視野の条件（面の欄は打った文字のまま持つ下書き。書き出すときに読む）
     pub field_solve: FieldSolve,
     /// 状態（プロジェクトの states。系の値は `system`、要素・空気・群の値は `set`、ピックアップは `picks` に
-    /// プロジェクトの形のまま持つ。面の上書き・絞りは要素の state_edits・state_stop）。系の値は基本と違う項目だけを持つ
+    /// プロジェクトの形のまま持つ。面の上書き・絞りも set の `surface_edits`・`stop`、[`Combo::edits_in`]）。系の値は基本と違う項目だけを持つ
     /// （[`Combo::state_snap`]）
     pub(crate) states: Vec<lensbench_project::State>,
     /// 今の状態（None は基本）
@@ -745,19 +738,27 @@ impl Combo {
         n
     }
 
-    /// 面の並びが変わった要素（分岐の先も）の面の上書きを外す。外した数
+    /// 面の並びが変わった要素（分岐の先も）の面の上書き（状態の面の上書き・絞りも）を外す。外した数
     pub fn drop_stale_edits(&mut self) -> usize {
-        fn walk(ps: &mut [Pick]) -> usize {
-            let mut n = 0;
-            for p in ps {
-                n += p.drop_stale_edits();
-                for b in p.ports.iter_mut() {
-                    n += walk(&mut b.picks);
+        let mut n = 0;
+        for l in self.all() {
+            let id = self.elem_key(&l).unwrap_or_default().to_string();
+            let states = self.edits_count_in_states(&l);
+            let Some(k) = self.get_mut(&l).and_then(|p| p.drop_stale_edits(states)) else {
+                continue;
+            };
+            n += k;
+            for s in &mut self.states {
+                if let Some(m) = s.set.get_mut(&id) {
+                    m.remove("surface_edits");
+                    m.remove("stop");
+                    if m.is_empty() {
+                        s.set.remove(&id);
+                    }
                 }
             }
-            n
         }
-        walk(&mut self.picks)
+        n
     }
 
     /// 要素（分岐の先も）の .zmx・ユーザーカタログのファイルのパスを f で変える（設定の相対パス）
@@ -880,7 +881,7 @@ impl Combo {
             .collect();
         for (loc, id) in self.ids_all() {
             let Some(p) = self.get(&loc) else { continue };
-            let faces = (self.has_state_stop() || !p.state_edits.is_empty())
+            let faces = (self.has_state_stop() || self.has_state_faces(&loc))
                 && crate::combo_tree::block_has_faces(&p.block(&id));
             let own = p.id == id;
             for (n, set) in states.iter_mut() {

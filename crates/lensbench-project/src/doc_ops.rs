@@ -4,6 +4,7 @@
 
 mod diff;
 mod follow;
+pub use follow::{find_block, follow_base_edits};
 mod states;
 
 pub use diff::{diff, diff_applied};

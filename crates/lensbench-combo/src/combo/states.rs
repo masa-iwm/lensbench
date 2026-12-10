@@ -117,34 +117,33 @@ fn picks_copy(v: &mut Vec<McPick>, from: &str, to: &str) {
 }
 
 impl Pick {
-    /// 面の並びが edits・ops を付けたときから変わっていれば、上書きを外して外した数を返す。
-    /// 上書きが無ければ印を消し、印が無い（前の保存）上書きは今の並びのものとみなす
-    pub fn drop_stale_edits(&mut self) -> usize {
+    /// 面の並びが edits・ops を付けたときから変わっていれば、上書きを外して外した数を返す（外したら Some）。
+    /// 上書きが無ければ印を消し、印が無い（前の保存）上書きは今の並びのものとみなす。states は状態の面の上書き・
+    /// 絞りの数（外すのは [`Combo::drop_stale_edits`]）
+    pub(crate) fn drop_stale_edits(&mut self, states: usize) -> Option<usize> {
         // 前面（0）・.zmx の絞りの面は面の数が変わっても同じ面を指す
         let stale_stop = self.stop().is_some_and(|i| i > 0) && self.kind != ElemKind::ZmxRange;
         if !self.has_edits()
             && !stale_stop
             && self.ops().is_empty()
-            && self.state_edits.is_empty()
-            && self.state_stop.is_empty()
+            && states == 0
             && !self.mc_picks.iter().any(|m| m.face_surf().is_some())
         {
             self.edits_for.clear();
-            return 0;
+            return None;
         }
         let sig = self.surf_sig();
         if self.edits_for.is_empty() {
             self.edits_for = sig;
-            return 0;
+            return None;
         }
         if self.edits_for == sig {
-            return 0;
+            return None;
         }
         let n = self.edits().len()
             + self.ops().len()
             + usize::from(stale_stop)
-            + self.state_edits.values().map(Vec::len).sum::<usize>()
-            + self.state_stop.len()
+            + states
             + self
                 .mc_picks
                 .iter()
@@ -157,11 +156,9 @@ impl Pick {
         if stale_stop {
             self.set_stop(None);
         }
-        self.state_edits.clear();
-        self.state_stop.clear();
         self.mc_picks.retain(|m| m.face_surf().is_none());
         self.edits_for.clear();
-        n
+        Some(n)
     }
 
     /// 面の番号を map で付け替える（ピックアップの面の行）
@@ -197,12 +194,6 @@ impl Combo {
 
     /// 状態ごとの値の表の全部に f を当てる（状態の名前 → 値の表）
     fn each_state_map(&mut self, f: &mut dyn FnMut(&mut dyn StateMap)) {
-        for l in self.all() {
-            if let Some(p) = self.get_mut(&l) {
-                f(&mut p.state_edits);
-                f(&mut p.state_stop);
-            }
-        }
         for m in &mut self.mc_comments {
             f(&mut m.values);
         }
@@ -285,13 +276,6 @@ impl Combo {
         Ok(())
     }
 
-    /// どれかの状態が絞りの面を変えているか
-    pub fn has_state_stop(&self) -> bool {
-        self.all()
-            .iter()
-            .any(|l| self.get(l).is_some_and(|p| !p.state_stop.is_empty()))
-    }
-
     /// 基本の絞り（要素の場所と要素の面の番号）。None は先頭に自動で置く絞り
     pub fn base_stop(&self) -> Option<(Loc, usize)> {
         self.stop_face().or_else(|| {
@@ -300,67 +284,6 @@ impl Combo {
                 .find(|l| self.get(l).is_some_and(Pick::is_stop))
                 .map(|l| (l, 0))
         })
-    }
-
-    /// 状態 st（None は基本）の絞り
-    pub fn stop_in(&self, st: Option<&str>) -> Option<(Loc, usize)> {
-        st.and_then(|n| {
-            self.all().into_iter().find_map(|l| {
-                let i = *self.get(&l)?.state_stop.get(n)?;
-                Some((l, i))
-            })
-        })
-        .or_else(|| self.base_stop())
-    }
-
-    /// 状態 n の絞りを場所 loc の要素の面 i に（None なら状態の絞りをやめて基本の絞りに）
-    pub fn set_state_stop(&mut self, n: &str, at: Option<(Loc, usize)>) {
-        for l in self.all() {
-            if let Some(p) = self.get_mut(&l) {
-                p.state_stop.remove(n);
-            }
-        }
-        if let Some((l, i)) = at {
-            if let Some(p) = self.get_mut(&l) {
-                p.state_stop.insert(n.to_string(), i);
-            }
-        }
-    }
-
-    /// 状態 n での要素 p のブロックの stop（状態の絞りが無ければ None。どこかの要素が状態の絞りを持てば、
-    /// その要素は Some(Some(面))、基本の絞りの要素は Some(None) で基本の絞りをやめる）
-    pub fn state_stop_value(&self, p: &Pick, n: &str) -> Option<Option<usize>> {
-        let moved = self
-            .all()
-            .iter()
-            .any(|l| self.get(l).is_some_and(|q| q.state_stop.contains_key(n)));
-        if !moved {
-            return None;
-        }
-        match p.state_stop.get(n) {
-            Some(&i) => Some(Some(i)),
-            None if p.stop().is_some() => Some(None),
-            None => None,
-        }
-    }
-
-    /// 状態 n の set のブロック id の項目に、状態の絞りの面（stop）と面の上書き（surface_edits、基本の上書きに
-    /// 状態の上書きを重ねたもの。状態の set はブロックの項目を丸ごと置き換える）を書く
-    pub fn state_faces(
-        &self,
-        p: &Pick,
-        n: &str,
-        id: &str,
-        set: &mut serde_json::Map<String, Value>,
-    ) {
-        if let Some(st) = self.state_stop_value(p, n) {
-            let e = set.entry(id.to_string()).or_insert_with(|| json!({}));
-            e["stop"] = json!(st);
-        }
-        if let Some(es) = p.edits_in(n) {
-            let e = set.entry(id.to_string()).or_insert_with(|| json!({}));
-            e["surface_edits"] = crate::combo_tree::edits_json(&es);
-        }
     }
 
     /// 状態 n の名前の写しに使える名前（「n 2」「n 3」…で、まだ無いもの）

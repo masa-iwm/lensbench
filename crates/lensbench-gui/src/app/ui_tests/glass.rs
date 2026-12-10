@@ -2,6 +2,21 @@
 
 use super::*;
 
+/// 最後の玉の、状態 n で変えた面 surface の値 field
+fn lens_edit(
+    h: &Harness<'static, App>,
+    n: &str,
+    surface: usize,
+    field: &str,
+) -> Option<serde_json::Value> {
+    let c = &h.state().c.d.doc.combo;
+    let k = c
+        .elems()
+        .iter()
+        .rposition(|p| p.kind() == combo::ElemKind::Lens)?;
+    c.state_edit(&[k], n, surface, field)
+}
+
 /// ガラスの置き換えの「システムに反映」は、多重構成の材料の行（状態の材料の上書き）も書き換える。上書きの無い状態が
 /// どれも同じ硝材に置き換わったら要素の面の材料を、上書きのある状態はその上書きを。元に戻すと前の材料
 #[test]
@@ -37,19 +52,7 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
     });
     let st = h.state().test_state();
     assert_eq!(st["status_error"], false, "{st}");
-    let lens = |h: &Harness<'static, App>| {
-        let c = &h.state().c.d.doc.combo;
-        let k = c
-            .elems()
-            .iter()
-            .rposition(|p| p.kind() == combo::ElemKind::Lens)
-            .unwrap();
-        c.elems()[k].clone()
-    };
-    assert_eq!(
-        lens(&h).state_edit("Tele", 0, "material"),
-        Some(&json!("F2"))
-    );
+    assert_eq!(lens_edit(&h, "Tele", 0, "material"), Some(json!("F2")));
     // 2 つの構成を一緒に置き換えた結果: 構成 1 は N-BK7 → N-SK16、構成 2 は F2 → N-LAK9
     let result = |configs: Option<Vec<usize>>, per: Vec<&str>| OptimizeView {
         glass: Some(GlassView {
@@ -95,18 +98,14 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
         "{:?}",
         h.state().c.d.p.opt.error
     );
-    let l = lens(&h);
-    assert_eq!(l.state_edit("Tele", 0, "material"), Some(&json!("N-LAK9")));
-    assert_eq!(l.state_edit("Wide", 0, "material"), None);
+    assert_eq!(lens_edit(&h, "Tele", 0, "material"), Some(json!("N-LAK9")));
+    assert_eq!(lens_edit(&h, "Wide", 0, "material"), None);
     // 開いている系（基本 = 構成 1）の面 4 は N-SK16
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-SK16");
     // 元に戻す
     h.state_mut().c.on_opt(crate::optim_panel::Action::Undo);
     settle(&mut h);
-    assert_eq!(
-        lens(&h).state_edit("Tele", 0, "material"),
-        Some(&json!("F2"))
-    );
+    assert_eq!(lens_edit(&h, "Tele", 0, "material"), Some(json!("F2")));
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
     // 状態 Tele を開いて構成を並べずに置き換えた: Tele の上書きだけ替え、面の材料（Wide）はそのまま
     h.state_mut().c.d.doc.combo.state = Some("Tele".into());
@@ -122,10 +121,7 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
         g.config_materials.clear();
     }
     apply(&mut h, one, &[]);
-    assert_eq!(
-        lens(&h).state_edit("Tele", 0, "material"),
-        Some(&json!("N-LAK9"))
-    );
+    assert_eq!(lens_edit(&h, "Tele", 0, "material"), Some(json!("N-LAK9")));
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-LAK9");
     h.state_mut().c.d.doc.combo.state = None;
     let p = h.state().c.d.doc.combo.project();
@@ -169,17 +165,8 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Mid 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 
     });
     let st = h.state().test_state();
     assert_eq!(st["status_error"], false, "{st}");
-    let lens = |h: &Harness<'static, App>| {
-        let c = &h.state().c.d.doc.combo;
-        let k = c
-            .elems()
-            .iter()
-            .rposition(|p| p.kind() == combo::ElemKind::Lens)
-            .unwrap();
-        c.elems()[k].clone()
-    };
-    assert_eq!(lens(&h).state_edit("Wide", 0, "material"), None);
-    assert_eq!(lens(&h).state_edit("Mid", 0, "material"), None);
+    assert_eq!(lens_edit(&h, "Wide", 0, "material"), None);
+    assert_eq!(lens_edit(&h, "Mid", 0, "material"), None);
     // 構成 1 は N-BK7 → N-SK16、構成 2 は N-BK7 → N-LAK9、構成 3 はそのまま
     let change = |to: &str, cfg: usize| GlassChangeView {
         surface: 4,
@@ -212,30 +199,26 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Mid 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 
         );
     };
     apply(&mut h, false);
-    let l = lens(&h);
-    assert_eq!(l.state_edit("Wide", 0, "material"), None);
-    assert_eq!(l.state_edit("Mid", 0, "material"), Some(&json!("N-LAK9")));
-    assert_eq!(l.state_edit("Tele", 0, "material"), Some(&json!("F2")));
+    assert_eq!(lens_edit(&h, "Wide", 0, "material"), None);
+    assert_eq!(lens_edit(&h, "Mid", 0, "material"), Some(json!("N-LAK9")));
+    assert_eq!(lens_edit(&h, "Tele", 0, "material"), Some(json!("F2")));
     // 面の材料（状態を開かない系）は Wide の新しい硝材
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-SK16");
     h.state_mut().c.on_opt(crate::optim_panel::Action::Undo);
     settle(&mut h);
-    let l = lens(&h);
-    assert_eq!(l.state_edit("Mid", 0, "material"), None);
+    assert_eq!(lens_edit(&h, "Mid", 0, "material"), None);
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
     // 状態だけに書く
     apply(&mut h, true);
-    let l = lens(&h);
-    assert_eq!(l.state_edit("Wide", 0, "material"), Some(&json!("N-SK16")));
-    assert_eq!(l.state_edit("Mid", 0, "material"), Some(&json!("N-LAK9")));
-    assert_eq!(l.state_edit("Tele", 0, "material"), Some(&json!("F2")));
+    assert_eq!(lens_edit(&h, "Wide", 0, "material"), Some(json!("N-SK16")));
+    assert_eq!(lens_edit(&h, "Mid", 0, "material"), Some(json!("N-LAK9")));
+    assert_eq!(lens_edit(&h, "Tele", 0, "material"), Some(json!("F2")));
     // 面の材料（状態を開かない系）は N-BK7 のまま
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
     h.state_mut().c.on_opt(crate::optim_panel::Action::Undo);
     settle(&mut h);
-    let l = lens(&h);
-    assert_eq!(l.state_edit("Wide", 0, "material"), None);
-    assert_eq!(l.state_edit("Mid", 0, "material"), None);
+    assert_eq!(lens_edit(&h, "Wide", 0, "material"), None);
+    assert_eq!(lens_edit(&h, "Mid", 0, "material"), None);
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
     std::fs::remove_dir_all(&tmp).ok();
 }
@@ -283,11 +266,11 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
     };
     let lens_states = |h: &Harness<'static, App>| {
         let c = &h.state().c.d.doc.combo;
-        let p = c
-            .elems()
-            .iter()
-            .find(|p| !p.state_edits().is_empty() || !p.edits().is_empty());
-        p.map(|p| (p.state_edits().clone(), p.edits().clone()))
+        let l = c
+            .all()
+            .into_iter()
+            .find(|l| !c.state_edits(l).is_empty() || c.get(l).is_some_and(|p| p.has_edits()))?;
+        Some((c.state_edits(&l), c.get(&l)?.edits()))
     };
     for (n, cfgs) in [(2, vec!["Wide", "Tele"]), (3, vec!["Wide", "Tele"])] {
         let f = tmp.join(format!("ignr{n}.zmx"));

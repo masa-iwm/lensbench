@@ -312,8 +312,9 @@ impl Core {
                 return None;
             };
             let loc = self.d.doc.combo.chain().get(k)?.loc.clone();
-            let p = self.d.doc.combo.get(&loc)?;
-            let own = |n: &str| p.state_edit(n, face, "material").cloned();
+            let c = &self.d.doc.combo;
+            let p = c.get(&loc)?;
+            let own = |n: &str| c.state_edit(&loc, n, face, "material");
             // 面の材料に従う状態と、その .zmx の構成
             let users: Vec<(String, usize)> = self
                 .d
@@ -344,9 +345,11 @@ impl Core {
                 base.push((j, m));
                 base_old.push((j, from));
             }
-            let p = self.d.doc.combo.get_mut(&loc)?;
             for (n, m) in writes {
-                p.set_state_edit(&n, face, "material", json!(m));
+                self.d
+                    .doc
+                    .combo
+                    .set_state_edit(&loc, &n, face, "material", json!(m));
             }
         }
         if !kept.is_empty() {
@@ -387,19 +390,10 @@ impl Core {
                     state,
                     old,
                 } => {
-                    let Some(p) = self.d.doc.combo.get_mut(loc) else {
-                        continue;
-                    };
+                    let c = &mut self.d.doc.combo;
                     match old {
-                        Some(v) => p.set_state_edit(state, *face, "material", v.clone()),
-                        None => {
-                            if let Some(es) = p.state_edits_mut().get_mut(state) {
-                                es.retain(|e| !(e.surface == *face && e.field == "material"));
-                                if es.is_empty() {
-                                    p.state_edits_mut().remove(state);
-                                }
-                            }
-                        }
+                        Some(v) => c.set_state_edit(loc, state, *face, "material", v.clone()),
+                        None => c.clear_state_edit(loc, state, *face, "material"),
                     }
                 }
             }

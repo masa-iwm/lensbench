@@ -132,62 +132,12 @@ impl Pick {
         });
     }
 
-    /// 状態 n の面 surface の値 field の上書き（多重構成の表の面の行）
-    pub fn state_edit(&self, n: &str, surface: usize, field: &str) -> Option<&Value> {
-        self.state_edits
-            .get(n)?
-            .iter()
-            .find(|e| e.surface == surface && e.field == field)
-            .map(|e| &e.value)
-    }
-
     /// 基本の面 surface の値 field の上書き
     pub fn base_edit(&self, surface: usize, field: &str) -> Option<Value> {
         self.edits()
             .into_iter()
             .find(|e| e.surface == surface && e.field == field)
             .map(|e| e.value)
-    }
-
-    /// 状態 n の面 surface の値 field を value にする（同じ面・同じ値の上書きは置き換える）
-    pub fn set_state_edit(&mut self, n: &str, surface: usize, field: &str, value: Value) {
-        let v = self.state_edits.entry(n.to_string()).or_default();
-        v.retain(|e| !(e.surface == surface && e.field == field));
-        v.push(SurfEdit {
-            surface,
-            field: field.into(),
-            value,
-        });
-        // 面の数え方の印（並びが変わったら外す、[`Pick::drop_stale_edits`]）
-        if self.edits_for.is_empty() {
-            self.edits_for = self.surf_sig();
-        }
-    }
-
-    /// 状態 n の面 surface の値 field の上書きをやめる（基本の値に戻す）
-    pub fn clear_state_edit(&mut self, n: &str, surface: usize, field: &str) {
-        if let Some(v) = self.state_edits.get_mut(n) {
-            v.retain(|e| !(e.surface == surface && e.field == field));
-            if v.is_empty() {
-                self.state_edits.remove(n);
-            }
-        }
-    }
-
-    /// 状態 n で使う面の上書き: 基本の上書きに状態の上書きを重ねたもの（状態の上書きが無ければ None）。
-    /// プロジェクトの状態の set の surface_edits（ブロックの surface_edits を丸ごと置き換える）
-    pub fn edits_in(&self, n: &str) -> Option<Vec<SurfEdit>> {
-        let own = self.state_edits.get(n).filter(|v| !v.is_empty())?;
-        let mut out: Vec<SurfEdit> = self
-            .edits()
-            .into_iter()
-            .filter(|e| {
-                !own.iter()
-                    .any(|o| o.surface == e.surface && o.field == e.field)
-            })
-            .collect();
-        out.extend(own.iter().cloned());
-        Some(out)
     }
 
     /// 要素の面 rel（座標ブレークを除いた番号、系の並びの向き）の値 key を変える。中身に書けなければ面の上書き。
@@ -501,19 +451,8 @@ impl Pick {
             })
         };
         self.with_edits(|v| remap(v));
-        for v in self.state_edits.values_mut() {
-            remap(v);
-        }
-        self.state_edits.retain(|_, v| !v.is_empty());
         self.shift_face_picks(map);
         self.set_stop(self.stop().and_then(map));
-        self.state_stop.retain(|_, i| match map(*i) {
-            Some(j) => {
-                *i = j;
-                true
-            }
-            None => false,
-        });
         let own = |r: &mut BlockRef| match r {
             BlockRef::Sys(Ref::Index(i)) => map(*i).map(|j| *i = j).is_some(),
             _ => true,
@@ -624,10 +563,6 @@ impl Pick {
             })
         };
         self.with_edits(|v| remap(v));
-        for v in self.state_edits.values_mut() {
-            remap(v);
-        }
-        self.state_edits.retain(|_, v| !v.is_empty());
         self.shift_cb_picks(&|i| m.cb_of(i));
     }
 }
@@ -645,7 +580,8 @@ fn map_refs(o: &mut SurfaceOp, f: &dyn Fn(&mut BlockRef) -> bool) -> bool {
 }
 
 impl Combo {
-    /// 要素 id の面を map で付け替えたとき、ほかの要素の操作（{"block": id, "surface": i}）も合わせる
+    /// 要素 id の面を map で付け替えたとき、ほかの要素の操作（{"block": id, "surface": i}）と状態の面の上書き・絞りも
+    /// 合わせる
     pub fn shift_block_refs(&mut self, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
         fn walk(ps: &mut [Pick], f: &dyn Fn(&mut BlockRef) -> bool) {
             for p in ps {
@@ -665,6 +601,7 @@ impl Combo {
         };
         walk(&mut self.picks, &f);
         self.shift_glrs(id, false, map);
+        self.shift_state_faces(id, false, map);
     }
 
     /// 大域座標の基準の面（`glrs` の {"block": id, "surface": i}、cb なら座標ブレーク）を map で付け替える。
@@ -683,7 +620,7 @@ impl Combo {
     }
 
     /// 要素 id の座標ブレークを map で付け替えたとき、操作の座標ブレークの参照（coordbrk のブロックの面、自分のも）
-    /// も合わせる
+    /// と状態の座標ブレークの上書きも合わせる
     pub fn shift_block_cb_refs(&mut self, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
         fn walk(ps: &mut [Pick], f: &dyn Fn(&mut BlockRef) -> bool) {
             for p in ps {
@@ -703,6 +640,7 @@ impl Combo {
         };
         walk(&mut self.picks, &f);
         self.shift_glrs(id, true, map);
+        self.shift_state_faces(id, true, map);
     }
 
     /// 要素 id の行を m で付け替えたとき、ほかの要素からの面・座標ブレークの参照を合わせる

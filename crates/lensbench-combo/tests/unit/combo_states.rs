@@ -9,15 +9,14 @@ fn add_copy_rename_remove_state() {
     c.push_elem(Pick::new(ElemKind::Plate));
     c.set_state_names(&["A"]);
     c.set_state_air(&[0], "A", Some(7.0));
-    c.elem_mut(0)
-        .set_state_edit("A", 0, "r", serde_json::json!(40.0));
+    c.set_state_edit(&[0], "A", 0, "r", serde_json::json!(40.0));
     assert!(c.add_state("B", Some("A")));
     assert_eq!(c.state_list(), ["A", "B"]);
     assert_eq!(c.state.as_deref(), Some("B"));
     assert_eq!(c.air_at(&[0], Some("B")), 7.0);
     assert_eq!(
-        c.elems()[0].state_edit("B", 0, "r"),
-        Some(&serde_json::json!(40.0))
+        c.state_edit(&[0], "B", 0, "r"),
+        Some(serde_json::json!(40.0))
     );
     assert!(!c.add_state("B", None));
     c.rename_state("B", "C").unwrap();
@@ -27,7 +26,7 @@ fn add_copy_rename_remove_state() {
     c.remove_state("C");
     assert_eq!(c.state_list(), ["A"]);
     assert_eq!(c.state, None);
-    assert!(!c.elems()[0].state_edits().contains_key("C"));
+    assert!(!c.state_edits(&[0]).contains_key("C"));
 }
 
 /// 状態を選んで BS の口の最初の空気（id なし）を変えると基本の値が変わり、保存して開き直しても残る
@@ -190,4 +189,69 @@ fn element_state_values_follow_frozen_ids() {
     assert_eq!(c.state_on(&l, "A"), Some(false));
     assert_eq!(c.state_air(&l, "A"), Some(4.0));
     assert_eq!(c.state_on(&[0], "A"), Some(false));
+}
+
+/// 状態の面の上書き・絞りは状態の set に丸ごとの並びで持ち、基本の上書きを変えると受け継いだ項目が付いていく
+#[test]
+fn state_face_edits_live_in_states_and_follow_base() {
+    use serde_json::json;
+    let mut c = Combo::default();
+    c.push_elem(Pick::new(ElemKind::Plate));
+    c.set_state_names(&["A", "B"]);
+    c.elem_mut(0).set_edit(0, "k", json!(-0.5));
+    c.freeze_ids();
+    let id = c.elems()[0].id().clone();
+    // A は半径を変えて円錐係数を受け継ぐ、B は円錐係数を変える
+    c.set_state_edit(&[0], "A", 0, "r", json!(40.0));
+    c.set_state_edit(&[0], "B", 0, "k", json!(-2.0));
+    assert_eq!(c.edits_in(&[0], "A").map(|v| v.len()), Some(2));
+    let old = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
+    c.elem_mut(0).set_edit(0, "k", json!(-1.0));
+    c.follow_base_edits(&old);
+    let k_in = |c: &Combo, n: &str| {
+        c.edits_in(&[0], n)
+            .unwrap()
+            .into_iter()
+            .find(|e| e.field == "k")
+            .map(|e| e.value)
+    };
+    assert_eq!(k_in(&c, "A"), Some(json!(-1.0)));
+    assert_eq!(c.state_edit(&[0], "A", 0, "r"), Some(json!(40.0)));
+    assert_eq!(c.state_edit(&[0], "A", 0, "k"), None);
+    assert_eq!(c.state_edit(&[0], "B", 0, "k"), Some(json!(-2.0)));
+    // 基本に戻すと状態の並びは消える
+    c.clear_state_edit(&[0], "A", 0, "r");
+    assert_eq!(c.edits_in(&[0], "A"), None);
+    // 状態の絞りは状態の set の stop
+    c.set_state_stop("A", Some((vec![0], 1)));
+    assert_eq!(c.stop_in(Some("A")), Some((vec![0], 1)));
+    assert_eq!(c.state_stops(&[0]).get("A"), Some(&1));
+    assert_eq!(c.project()["states"][0]["set"][&id]["stop"], json!(1));
+    c.set_state_stop("A", None);
+    assert!(!c.has_state_stop());
+}
+
+/// 状態で変えた面を消すと、状態の並びは基本と同じになって消え、保存したプロジェクトを開き直せる
+#[test]
+fn removing_an_edited_face_drops_the_state_list() {
+    use serde_json::json;
+    for base_k in [false, true] {
+        let mut c = Combo::default();
+        c.push_elem(Pick::new(ElemKind::Plate));
+        c.set_state_names(&["A"]);
+        c.freeze_ids();
+        let id = c.elems()[0].id().clone();
+        if base_k {
+            c.elem_mut(0).set_edit(0, "k", json!(-0.5));
+        }
+        c.set_state_edit(&[0], "A", 1, "r", json!(40.0));
+        // 面 1 を消す（要素の上書きを先に、次にほかからの参照と状態）
+        let map = |x: usize| (x != 1).then_some(x);
+        c.elem_mut(0).shift_faces(&map);
+        c.shift_block_refs(&id, &map);
+        assert_eq!(c.edits_in(&[0], "A"), None, "base k {base_k}");
+        assert!(!c.has_state_faces(&[0]));
+        Combo::from_project(&c.project(), std::path::Path::new("."))
+            .unwrap_or_else(|e| panic!("base k {base_k}: {e}"));
+    }
 }

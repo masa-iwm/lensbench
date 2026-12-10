@@ -1079,19 +1079,30 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                     // 状態の絞りの面（null は基本の絞りをやめる。移す先の要素が持つ）
                     "stop" => {
                         if let Some(i) = x.as_u64() {
-                            q.state_stop.insert(n.clone(), i as usize);
+                            items.push((k.clone(), json!(i)));
                         }
                     }
                     "surface_edits" => {
-                        // 状態の面の上書き: 基本の上書きと同じものを除いた分を状態の値に
+                        // 状態の面の上書き: 丸ごとの並びを状態の値に（基本と同じ並びは持たない）
+                        let mut list: Vec<crate::combo::SurfEdit> = Vec::new();
                         let mut named: Vec<(usize, String)> = Vec::new();
                         for e in x.as_array().ok_or("state surface_edits")? {
-                            for (surface, field, v) in crate::combo_tree::edit_items(e)? {
-                                if q.base_edit(surface, &field).as_ref() != Some(&v) {
-                                    q.set_state_edit(&n, surface, &field, v.clone());
-                                }
-                                named.push((surface, field));
+                            for (surface, field, value) in crate::combo_tree::edit_items(e)? {
+                                named.push((surface, field.clone()));
+                                list.push(crate::combo::SurfEdit {
+                                    surface,
+                                    field,
+                                    value,
+                                });
                             }
+                        }
+                        let base = q.edits();
+                        let differs = list.len() != base.len()
+                            || list.iter().any(|e| {
+                                q.base_edit(e.surface, &e.field).as_ref() != Some(&e.value)
+                            });
+                        if differs {
+                            items.push((k.clone(), crate::combo_tree::edits_json(&list)));
                         }
                         // 基本の上書きのうち状態で書いていないものは、状態で外したもの（組合せでは書けない）
                         if q.edits()
