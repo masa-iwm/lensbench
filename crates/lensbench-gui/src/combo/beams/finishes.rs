@@ -1,6 +1,6 @@
 //! 面の仕上げ（プロジェクトでは面の行・玉の縁・機構部品などの `scatter`・`reflectance`）の一覧と、足す・消す・変える欄（組合せの道具の列の「仕上げ」）。
 //! 散乱と光を通さない面の反射率を、要素の面・玉の縁・機構部品に付ける。非順次の追跡と迷光の PST だけが使う。
-//! 値は組合せの `finishes` に一覧（[`FinishSpec`]）で持つ
+//! 値は要素の面・玉の縁・機構部品にあるまま持ち、一覧（[`FinishSpec`]）は組合せが集めた見え方
 
 use egui::{RichText, Ui};
 use lensbench_core::scatter::{Finish, Scatter, ScatterModel, ScatterSide};
@@ -14,15 +14,16 @@ use crate::theme;
 
 /// 組合せの仕上げ（無ければ空）。読めない値は誤り
 pub(crate) fn finishes_of(c: &Combo) -> Result<Vec<FinishSpec>, String> {
-    match &c.finishes {
-        None => Ok(Vec::new()),
-        Some(v) => serde_json::from_value(v.clone()).map_err(|e| e.to_string()),
-    }
+    serde_json::from_value(Value::Array(c.finishes())).map_err(|e| e.to_string())
 }
 
-/// 仕上げを組合せに書く（空なら欄ごと外す）
+/// 仕上げを組合せに書く（要素の面・玉の縁・機構部品に。書けない項目は捨てる）
 pub(crate) fn set_finishes(c: &mut Combo, v: &[FinishSpec]) {
-    c.finishes = (!v.is_empty()).then(|| serde_json::to_value(v).unwrap_or(Value::Null));
+    let list = v
+        .iter()
+        .map(|f| serde_json::to_value(f).unwrap_or(Value::Null))
+        .collect();
+    c.set_finishes(list);
 }
 
 /// 仕上げの対象の種類
@@ -107,7 +108,7 @@ struct Choices {
 
 /// 道具の列の「仕上げ」のメニュー: 仕上げの一覧と、足す・消す・変える欄。変えたら true
 pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
-    let mut v = match finishes_of(c) {
+    let now = match finishes_of(c) {
         Ok(v) => v,
         Err(e) => {
             ui.label(RichText::new(tr("Finishes")).color(theme::weak_text(ui.visuals())))
@@ -118,6 +119,16 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
             return false;
         }
     };
+    // 行は下書き（足した順・まだ書けない行も持つ）。組合せの仕上げが外で変わったら（元に戻す・開き直し）作り直す
+    let did = egui::Id::unique("combo-finishes-draft");
+    let mut draft: FinishDraft = ui.data(|m| m.get_temp(did)).unwrap_or_default();
+    if draft.synced != now {
+        draft = FinishDraft {
+            synced: now.clone(),
+            rows: now,
+        };
+    }
+    let mut v = draft.rows.clone();
     let title = if v.is_empty() {
         tr("Finishes").to_string()
     } else {
@@ -131,7 +142,18 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
             .map(|x| x.1)
             .filter(|id| !id.is_empty())
             .collect(),
-        lenses: super::lens_ids(c),
+        // 縁の仕上げは玉のブロック（カタログ・自作・.zmx の玉）に書ける
+        lenses: c
+            .ids_all()
+            .into_iter()
+            .filter(|(l, id)| {
+                !id.is_empty()
+                    && c.get(l).is_some_and(|p| {
+                        matches!(p.typed_block(), lensbench_project::Block::Lens { .. })
+                    })
+            })
+            .map(|(_, id)| id)
+            .collect(),
         mechs: c.sys.mechanics.iter().map(|m| m.name.clone()).collect(),
     };
     super::tool_window(ui, &title, "combo-finishes", 640.0, |ui| {
@@ -189,10 +211,21 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
         }
     });
     if v == before {
+        ui.data_mut(|m| m.insert_temp(did, draft));
         return false;
     }
     set_finishes(c, &v);
+    draft.synced = finishes_of(c).unwrap_or_default();
+    draft.rows = v;
+    ui.data_mut(|m| m.insert_temp(did, draft));
     true
+}
+
+/// 仕上げの窓の行の下書き: 最後に組合せから読んだ（書いた）一覧と、窓の行
+#[derive(Clone, Default)]
+struct FinishDraft {
+    synced: Vec<FinishSpec>,
+    rows: Vec<FinishSpec>,
 }
 
 /// tour の見本: 最初の玉の縁を黒く塗り（反射率 4 %）、最初の要素の面に Lambert の散乱（1 %）を置く
@@ -485,7 +518,7 @@ mod tests {
             d
         );
         set_finishes(&mut c, &[]);
-        assert!(c.finishes.is_none());
+        assert!(c.finishes().is_empty());
         assert!(
             finishes_of(&Combo::from_project(&c.project(), &dir).unwrap())
                 .unwrap()
@@ -508,7 +541,7 @@ mod tests {
                     ui.add_space(200.0);
                     menu(ui, c);
                 },
-                Combo::default(),
+                Combo::with_elems(vec![crate::combo::Pick::new(crate::combo::ElemKind::Lens)]),
             );
         h.run_steps(1);
         let button = h.get_by_label("Finishes").rect();

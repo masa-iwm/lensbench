@@ -449,9 +449,6 @@ impl Combo {
         if norm != lensbench_core::system::FieldNorm::Radial {
             v["fields"]["norm"] = json!(norm);
         }
-        if let Some(f) = &self.finishes {
-            v["finishes"] = f.clone();
-        }
         v["glass_catalogs"] = json!(s.glass_catalogs);
     }
 

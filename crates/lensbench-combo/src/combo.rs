@@ -27,6 +27,7 @@ pub mod custom_lens;
 mod detector;
 mod element;
 pub mod end_face;
+mod finishes;
 pub mod join;
 #[doc(hidden)]
 pub mod layout_json;
@@ -656,10 +657,6 @@ pub struct Combo {
     /// 系の値（ブロック・状態・機構部品・GUI の欄を除いたプロジェクト。開口・波長・物体距離・エイミング・
     /// clip・硝材カタログ・膜・マクロ・像面・物体面・環境など）
     pub sys: lensbench_project::Project,
-    /// 面の仕上げの一覧（[`lensbench_project::finish_json`] の形。プロジェクトでは面の行・玉の縁・機構部品などに
-    /// 分けて書く。非順次の追跡の散乱・反射率）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub finishes: Option<Value>,
 }
 
 /// 組合せの群（プロジェクトの group ブロック）の役割と移動
@@ -736,7 +733,6 @@ impl Default for Combo {
             detector: None,
             front_air: None,
             sys: default_sys(),
-            finishes: None,
         }
     }
 }
@@ -1055,10 +1051,6 @@ impl Combo {
                     })
                     .collect(),
             );
-        }
-        // 仕上げの一覧は面の行・玉の縁・機構部品などに分けて書く（書けないもの＝消えたブロックのものは捨てる）
-        if let Some(Value::Array(l)) = v.as_object_mut().and_then(|o| o.remove("finishes")) {
-            lensbench_project::finish_json::spread(&mut v, l);
         }
         v
     }

@@ -1408,3 +1408,37 @@ fn a_detector_block_is_the_combo_detector() {
         json!({ "type": "air", "t": 20.0 })
     );
 }
+
+/// 仕上げは要素の面・機構部品にあるまま持ち、一覧で消すと機構部品の反射率も消える（一覧を別に持っていた頃は残った）
+#[test]
+fn finishes_live_in_the_blocks_and_mechanics() {
+    let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
+        "blocks": [{ "type": "stop", "semi": 3 }, { "type": "air", "t": 5 },
+            { "type": "lens", "id": "L1", "source": { "surfaces": [
+                { "radius": 20, "t": 3, "medium": "N-BK7", "scatter": { "model": "lambert", "fraction": 0.02 } },
+                { "radius": -20 }] } },
+            { "type": "air", "t": 20 }],
+        "mechanics": [{ "name": "tube", "source": { "user": { "path": "parts.json", "item": "TUBE" } },
+            "on": { "block": "L1" }, "offset": [0, 0, 1.5], "tilt": [0, 0, 0],
+            "holds": ["L1"], "reflectance": 0.04 }] });
+    let mut c = Combo::from_project(&v, &root()).unwrap();
+    assert_eq!(c.finishes().len(), 2, "{:?}", c.finishes());
+    // 機構部品の仕上げだけ残す
+    let keep: Vec<Value> = c
+        .finishes()
+        .into_iter()
+        .filter(|f| f.get("mech").is_some())
+        .collect();
+    assert!(c.set_finishes(keep).is_empty());
+    let out = c.project();
+    assert!(
+        out["blocks"][2]["source"]["surfaces"][0]
+            .get("scatter")
+            .is_none(),
+        "{out}"
+    );
+    assert_eq!(out["mechanics"][0]["reflectance"], json!(0.04));
+    assert!(c.set_finishes(Vec::new()).is_empty());
+    assert!(c.project()["mechanics"][0].get("reflectance").is_none());
+    assert!(c.finishes().is_empty());
+}
