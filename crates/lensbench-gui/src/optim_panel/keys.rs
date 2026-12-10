@@ -40,6 +40,8 @@ const SURF_Q: &[&str] = &[
     "param",
     "semi",
 ];
+const DISP_Q: &[&str] = &["group_path", "group_delay", "gdd", "tod", "phase_path"];
+
 const CARD_Q: &[&str] = &[
     "efl",
     "f_object",
@@ -94,6 +96,7 @@ pub(crate) const TERM_TYPES: &[&str] = &[
     "local_curv",
     "surface",
     "cardinal",
+    "dispersion",
     "fnum",
     "seidel",
     "distortion",
@@ -323,6 +326,14 @@ pub(super) fn keys(ty: &str) -> &'static [(&'static str, KeyKind)] {
             ("field", Field),
             ("wave", Int),
             ("dir", Choice(&["tan", "sag"])),
+            ("target", Num),
+        ],
+        "dispersion" => &[
+            ("q", Choice(DISP_Q)),
+            ("field", Field),
+            ("px", Num),
+            ("py", Num),
+            ("wave", Int),
             ("target", Num),
         ],
         "cardinal" => &[

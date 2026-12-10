@@ -66,6 +66,16 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("pol-phase", n_("Polarization phase aberration"), false),
     ("pol-ray-trace", n_("Polarization ray trace"), false),
     ("cardinal", n_("Cardinal points"), false),
+    (
+        "dispersion",
+        n_("Dispersion (group delay, GDD, TOD)"),
+        false,
+    ),
+    (
+        "curvature-centers",
+        n_("Apparent centres of curvature"),
+        false,
+    ),
     ("prescription", n_("Prescription data"), false),
     ("surface-data", n_("Surface data"), false),
     ("universal-plot", n_("Universal plot"), false),
@@ -91,6 +101,8 @@ pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
         "wavefront" => "Wavefront: OPD map referenced to the chief ray, with P-V and RMS [waves]",
         "zernike" => "Zernike coefficients [waves] (fit of the wavefront)",
         "zernike-field" => "Zernike coefficients versus field: the wavefront fit at field points along an axis",
+        "curvature-centers" => "Apparent centres of curvature and vertices of each surface seen from the front and from the back",
+        "dispersion" => "Dispersion of one ray: phase and group path, group delay, GDD and TOD, by segment and against another beam",
         "cardinal" => "Cardinal points: focal, principal and nodal planes and focal lengths of the paraxial system",
         "prescription" => "Prescription data: system data, surface table, edge thicknesses, indices, global coordinates, element masses, F-numbers and cardinal points",
         "surface-data" => "Surface data: thickness, edge thickness, index, and surface and element powers of one surface",
@@ -177,11 +189,11 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
         | "pst" => "Interference / propagation",
         "ray-fan" | "opd-fan" | "pupil-fan" | "field-curvature" | "longitudinal"
         | "lateral-color" | "focal-shift" | "grid-distortion" | "seidel" => "Aberrations",
-        "rays" | "coatings" | "coating-curve" | "info" | "elements" | "cardinal"
-        | "prescription" | "surface-data" | "ghost" | "mech-check" | "bom" | "surface-map"
-        | "surface-section" | "sag-table" | "pol-pupil-map" | "transmission"
-        | "transmission-fan" | "pol-phase" | "pol-ray-trace" | "universal-plot"
-        | "system-summary" => "Tables / system",
+        "rays" | "coatings" | "coating-curve" | "info" | "elements" | "cardinal" | "dispersion"
+        | "curvature-centers" | "prescription" | "surface-data" | "ghost" | "mech-check"
+        | "bom" | "surface-map" | "surface-section" | "sag-table" | "pol-pupil-map"
+        | "transmission" | "transmission-fan" | "pol-phase" | "pol-ray-trace"
+        | "universal-plot" | "system-summary" => "Tables / system",
         _ => "Extra analyses",
     }
 }

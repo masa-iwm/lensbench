@@ -128,6 +128,27 @@ fn flow_cardinal() {
     d.expect("Last surface", "the settings closed after a change");
 }
 
+/// 分散: 足す → 計算される → 設定で瞳の座標を変える → 計算し直す
+#[test]
+fn flow_dispersion() {
+    let mut d = Drive::new("dispersion", open(P6));
+    d.add_analysis("Dispersion (group delay, GDD, TOD)");
+    let before = d.expect_result("dispersion");
+    d.press_near("⚙ Settings", "Dispersion (group delay, GDD, TOD)");
+    d.type_into("Py", 0, "0.5");
+    let after = d.expect_result("dispersion");
+    assert_ne!(before, after, "[dispersion] not recomputed");
+    assert!(after.to_string().contains("\"py\":0.5"), "{after}");
+}
+
+/// 見かけの曲率中心: 足す → 計算される
+#[test]
+fn flow_curvature_centers() {
+    let mut d = Drive::new("curvature-centers", open(P6));
+    d.add_analysis("Apparent centres of curvature");
+    d.expect_result("curvature-centers");
+}
+
 /// 処方のまとめ: 足す → 計算される（設定は無い）
 #[test]
 fn flow_prescription() {

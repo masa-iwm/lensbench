@@ -523,3 +523,207 @@ fn survey_matches_one_unfolded_system_per_pair() {
     }
     assert!(checked > 1000, "{checked} pairs");
 }
+
+/// 光路長の差を元の経路の区間から求めたもの（軸に沿う組）が、組ごとに展開した系を追ったものと合う。例題の系の全部と、
+/// 有限の物体
+#[test]
+fn path_differences_match_one_unfolded_system_per_pair() {
+    use lensbench_core::system::ApertureKind;
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/refs");
+    let mut names: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| root.join(n).join("system.zmx").exists())
+        .collect();
+    names.sort();
+    let (mut checked, mut missing) = (0, Vec::new());
+    for name in &names {
+        let s0 = load(name);
+        let mut variants = vec![("as is", s0.clone())];
+        let mut p = s0.prescription().clone();
+        p.surfaces[0].t = 200.0;
+        p.aperture = (ApertureKind::Na, 0.02);
+        if let Ok(s) = p.build_raw() {
+            variants.push(("object NA", s));
+        }
+        for (label, s) in &variants {
+            let ps = ghost::pairs(s, 1, s.image());
+            let fast = ghost::path_differences(s, &ps);
+            let slow = ghost::path_differences_unfolded(s, &ps);
+            for ((a, b), (f, g)) in ps.iter().zip(fast.iter().zip(&slow)) {
+                let at = format!("{name} {label} ghost {a}-{b}");
+                match (f, g) {
+                    (Some(f), Some(g)) => {
+                        for (x, y, tol) in [
+                            (f.phase_path, g.phase_path, 1e-9),
+                            (f.group_path, g.group_path, 1e-9),
+                            (f.gdd, g.gdd, 1e-6),
+                            (f.tod, g.tod, 1e-6),
+                        ] {
+                            assert!((x - y).abs() <= tol * y.abs().max(1.0), "{at}: {x} {y}");
+                        }
+                        checked += 1;
+                    }
+                    (Some(_), None) => missing.push(at),
+                    (None, Some(_)) => panic!("{at}: no fast value"),
+                    (None, None) => {}
+                }
+            }
+        }
+    }
+    assert!(checked > 800, "{checked} pairs");
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// 空気の屈折率（20 ℃・1 atm）と、その λ での群屈折率 n − λ dn/dλ（差分）
+fn air_n_g(l: f64) -> (f64, f64) {
+    let air = |l: f64| {
+        let l2 = l * l;
+        let n15 = 1.0
+            + (6432.8 + 2949810.0 * l2 / (146.0 * l2 - 1.0) + 25540.0 * l2 / (41.0 * l2 - 1.0))
+                * 1e-8;
+        1.0 + (n15 - 1.0) / (1.0 + 3.4785e-3 * 5.0)
+    };
+    let h = 1e-4;
+    let d = (air(l + h) - air(l - h)) / (2.0 * h);
+    (air(l), air(l) - l * d)
+}
+
+fn ghost_rows(s: &System, p: serde_json::Value) -> Vec<lensbench_analysis::defs::GhostRow> {
+    let v = lensbench_analysis::Analyses::builtin()
+        .get("ghost")
+        .unwrap()
+        .run_json(&lensbench_analysis::Cx::new(s), &p)
+        .unwrap();
+    serde_json::from_value::<lensbench_analysis::defs::GhostOut>(v)
+        .unwrap()
+        .ghosts
+}
+
+/// 平行平板 2 枚（n = 1.5 と 1.7、厚さ 5・3、間 10）: 組ごとの光路長の差は、2 回の反射の間を往復する分
+/// （屈折率は 1.5 × 空気などの真空に対する値、分散の無い ___BLANK なので群屈折率は屈折率 × 空気の群屈折率 / 空気）
+#[test]
+fn ghost_path_differences_of_two_plates() {
+    let t = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 4\nFTYP 0 0 1 1 0 0 0\n\
+         YFLN 0\nFWGN 1\nWAVM 1 0.55 1\nPWAV 1\n\
+         SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+         SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 5\n  GLAS ___BLANK 1 0 1.5 0 0 0 0 0 0\n\
+         SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 10\n\
+         SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 3\n  GLAS ___BLANK 1 0 1.7 0 0 0 0 0 0\n\
+         SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 20\n\
+         SURF 5\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
+    let s = zmx::build(&zmx::parse_text(t).unwrap(), &Default::default(), &[], None).unwrap();
+    let (na, ga) = air_n_g(0.55);
+    // 面の間の (光路長, 群路長)（片道）
+    let seg = [(5.0 * 1.5, 1.5), (10.0, 1.0), (3.0 * 1.7, 1.7)];
+    let between = |b: usize, a: usize| -> (f64, f64) {
+        seg[b - 1..a - 1]
+            .iter()
+            .fold((0.0, 0.0), |(p, g), &(l, n)| {
+                (p + l * na, g + l / n * n * ga)
+            })
+    };
+    let rows = ghost_rows(&s, serde_json::json!({}));
+    assert_eq!(rows.len(), 6);
+    for r in &rows {
+        let (p, g) = between(r.b, r.a);
+        let (p, g) = (2.0 * p, 2.0 * g);
+        let pd = r.path_difference.unwrap();
+        let gd = r.group_difference.unwrap();
+        assert!((pd - p).abs() < 1e-9, "{}-{}: {pd} vs {p}", r.a, r.b);
+        assert!((gd - g).abs() < 1e-6, "{}-{}: {gd} vs {g}", r.a, r.b);
+    }
+    // within で群路長の差が 16 mm 以内の組だけ（面 1・2 と 3・4 の組: 2 × 5 × 1.5 と 2 × 3 × 1.7。面 2・3 の空気は 20）
+    let near = ghost_rows(&s, serde_json::json!({ "within": 16.0 }));
+    let ab: Vec<(usize, usize)> = near.iter().map(|r| (r.a, r.b)).collect();
+    assert_eq!(ab, [(2, 1), (4, 3)]);
+}
+
+/// 鏡で折り返す系（往復）のゴースト（面 6 = 戻りの平凸の曲面で反射、面 2 = 往きの同じ面で反射）が、同じ経路を
+/// 鏡の面を並べて書いた系と同じ光線の道（位相・群の光路長）になる
+#[test]
+fn round_trip_ghost_matches_the_path_written_out() {
+    let head = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 4\nFTYP 0 0 1 1 0 0 0\n\
+         XFLN 0 0\nYFLN 0 1\nFWGN 1 1\nWAVM 1 0.8 1\nPWAV 1\n\
+         SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n";
+    let glass = "  GLAS ___BLANK 1 0 1.5 0 0 0 0 0 0\n";
+    let mirror = "  GLAS MIRROR 0 0 0 0 0 0 0 0 0\n";
+    // (曲率, 厚さ, 媒質)
+    let build = |surfs: &[(f64, f64, &str)]| {
+        let mut t = head.to_string();
+        for (k, (c, d, g)) in surfs.iter().enumerate() {
+            t += &format!("SURF {}\n", k + 1);
+            if k == 0 {
+                t += "  STOP\n";
+            }
+            t += &format!("  TYPE STANDARD\n  CURV {c}\n  DISZ {d}\n{g}");
+        }
+        t += &format!(
+            "SURF {}\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
+            surfs.len() + 1
+        );
+        zmx::build(
+            &zmx::parse_text(&t).unwrap(),
+            &Default::default(),
+            &[],
+            None,
+        )
+        .unwrap()
+    };
+    let rt = build(&[
+        (0.0, 5.0, ""),
+        (0.02, 10.0, glass),
+        (0.0, 20.0, ""),
+        (0.0, -20.0, mirror),
+        (0.0, -10.0, glass),
+        (0.02, -5.0, ""),
+    ]);
+    // 往き → 鏡 → 戻りで面 2（ガラスの中から）反射 → 鏡 → 往きの面 2（ガラスの中から）で反射 → 鏡 → 出る
+    let written = build(&[
+        (0.0, 5.0, ""),
+        (0.02, 10.0, glass),
+        (0.0, 20.0, ""),
+        (0.0, -20.0, mirror),
+        (0.0, -10.0, glass),
+        (0.02, 10.0, mirror),
+        (0.0, 20.0, ""),
+        (0.0, -20.0, mirror),
+        (0.0, -10.0, glass),
+        (0.02, 10.0, mirror),
+        (0.0, 20.0, ""),
+        (0.0, -20.0, mirror),
+        (0.0, -10.0, glass),
+        (0.02, -5.0, ""),
+    ]);
+    let g = ghost_system(&rt, 6, 2).unwrap();
+    for (h, p) in [
+        ((0.0, 0.0), (0.0, 0.0)),
+        ((0.0, 1.0), (0.3, -0.5)),
+        ((0.0, 0.5), (0.0, 0.8)),
+    ] {
+        let a = g.sys.ray_segments(0, h, p).unwrap();
+        let b = written.ray_segments(0, h, p).unwrap();
+        let (da, db) = (
+            lensbench_core::dispersion::Disp::of_segments(&a, 0.8),
+            lensbench_core::dispersion::Disp::of_segments(&b, 0.8),
+        );
+        assert!(
+            (da.phase_path - db.phase_path).abs() < 1e-9,
+            "{h:?} {p:?}: {da:?} vs {db:?}"
+        );
+        assert!((da.group_path - db.group_path).abs() < 1e-9, "{h:?} {p:?}");
+    }
+    // 一覧の差の列は、書き出した経路と元の経路の差
+    let rows = ghost_rows(&rt, serde_json::json!({}));
+    let r = rows.iter().find(|r| (r.a, r.b) == (6, 2)).unwrap();
+    let nom = lensbench_core::dispersion::Disp::of_segments(
+        &rt.ray_segments(0, (0.0, 0.0), (0.0, 0.0)).unwrap(),
+        0.8,
+    );
+    let w = lensbench_core::dispersion::Disp::of_segments(
+        &written.ray_segments(0, (0.0, 0.0), (0.0, 0.0)).unwrap(),
+        0.8,
+    );
+    assert!((r.path_difference.unwrap() - (w.phase_path - nom.phase_path)).abs() < 1e-9);
+}

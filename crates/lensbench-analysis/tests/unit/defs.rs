@@ -128,6 +128,8 @@ fn every_builtin_runs_with_defaults() {
             "pol-phase" => back::<PolPhaseOut>(&t, &v),
             "full-field-aberration" => back::<FullFieldOut>(&t, &v),
             "pol-ray-trace" => back::<PolRayTraceOut>(&t, &v),
+            "dispersion" => back::<DispersionOut>(&t, &v),
+            "curvature-centers" => back::<CentersOut>(&t, &v),
             n => panic!("no result type listed for {n}"),
         }
     }

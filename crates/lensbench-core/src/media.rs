@@ -8,6 +8,7 @@
 use crate::error::{Error, Result};
 use crate::glass;
 use crate::invalid;
+use crate::jet::Re;
 use crate::surface::{Bire, Material};
 use crate::system::{Prescription, System};
 
@@ -26,35 +27,38 @@ fn medium_index_at(p: &Prescription, j: usize, lams: &[f64]) -> Result<Option<Ve
     if j > 0 && (d.is_mirror() || d.is_coord_break()) {
         return Ok(None);
     }
+    lams.iter()
+        .map(|&l| medium_index_g(p, j, l))
+        .collect::<Result<Option<Vec<f64>>>>()
+}
+
+/// [`medium_index_at`] を 1 つの波長 l で、数の型 T で（[`crate::jet::Jet3`] なら波長の微分も）
+pub(crate) fn medium_index_g<T: Re>(p: &Prescription, j: usize, l: T) -> Result<Option<T>> {
+    let d = &p.surfaces[j];
+    if j > 0 && (d.is_mirror() || d.is_coord_break()) {
+        return Ok(None);
+    }
     if let Some(g) = d.grin() {
         if d.dnd != 0.0 || d.dvd != 0.0 {
             invalid!(
                 "surface {j}: nd and vd offsets need a glass or a model glass, not a GRIN surface"
             );
         }
-        return lams
-            .iter()
-            .map(|&l| {
-                g.vertex_index(l).ok_or_else(|| {
-                    Error::Invalid(format!(
-                        "surface {j}: the GRIN vertex is outside the profile range"
-                    ))
-                })
-            })
-            .collect::<Result<Vec<f64>>>()
-            .map(Some);
+        if g.vertex_index(l.v()).is_none() {
+            invalid!("surface {j}: the GRIN vertex is outside the profile range");
+        }
+        return Ok(Some(l.map_num(&|x| g.vertex_index(x).unwrap_or(f64::NAN))));
     }
     let mut n = p
-        .material_index_at(&d.mat, lams)
+        .material_index_g(&d.mat, l)
         .map_err(|e| Error::Invalid(format!("surface {j}: {e}")))?;
     if d.dnd != 0.0 || d.dvd != 0.0 {
         let (nd, vd, dpgf) = p
             .glass_nd_vd(&d.mat)
             .map_err(|e| Error::Invalid(format!("surface {j}: {e}")))?;
-        for (x, &l) in n.iter_mut().zip(lams) {
-            *x += glass::model_index(nd + d.dnd, vd + d.dvd, dpgf, l)
-                - glass::model_index(nd, vd, dpgf, l);
-        }
+        n = n
+            + (glass::model_index_g(nd + d.dnd, vd + d.dvd, dpgf, l)
+                - glass::model_index_g(nd, vd, dpgf, l));
     }
     Ok(Some(n))
 }
@@ -131,13 +135,17 @@ impl Prescription {
 
     /// [`Prescription::material_index`] を波長 lams [µm] で
     pub fn material_index_at(&self, mat: &Material, lams: &[f64]) -> Result<Vec<f64>> {
+        lams.iter()
+            .map(|&l| self.material_index_g(mat, l))
+            .collect()
+    }
+
+    /// [`Prescription::material_index`] を 1 つの波長 l で、数の型 T で（[`crate::jet::Jet3`] なら波長の微分も）
+    pub fn material_index_g<T: Re>(&self, mat: &Material, l: T) -> Result<T> {
         match mat {
-            Material::Air => Ok(vec![1.0; lams.len()]),
-            Material::Index(n) => Ok(vec![*n; lams.len()]),
-            Material::Model { nd, vd, dpgf } => Ok(lams
-                .iter()
-                .map(|&l| glass::model_index(*nd, *vd, *dpgf, l))
-                .collect()),
+            Material::Air => Ok(T::k(1.0)),
+            Material::Index(n) => Ok(T::k(*n)),
+            Material::Model { nd, vd, dpgf } => Ok(glass::model_index_g(*nd, *vd, *dpgf, l)),
             Material::Glass(m) => {
                 let Some(g) = self.glasses.get(m) else {
                     invalid!("no glass {m} (add catalogs: add_glasses, add_glass_catalogs)");
@@ -146,7 +154,7 @@ impl Prescription {
                     invalid!("{e}");
                 }
                 let (t, p, a) = (self.temperature, self.pressure, self.adjust_index);
-                Ok(lams.iter().map(|&l| g.index(l, t, p, a)).collect())
+                Ok(g.index_g(l, t, p, a))
             }
             Material::Mirror | Material::Inherit => invalid!("{} is not a medium", mat.name()),
         }

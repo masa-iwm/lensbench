@@ -390,6 +390,25 @@ pub struct CardSpec {
     pub target: Option<f64>,
 }
 
+/// dispersion の項: 1 本の光線の分散の量 − target（光束の間の差は diff の項で）
+#[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct DispSpec {
+    /// 量（phase_path・group_path [mm]、group_delay [fs]、gdd [fs²]、tod [fs³]）。屈折率は真空に対する値、微分は
+    /// 分散式から（解析 dispersion と同じ）
+    pub q: String,
+    /// 視野（番号（1 始まり）か正規化視野 [hx, hy]）
+    pub field: FieldRef,
+    /// 中心波長の番号。null・省略は主波長
+    pub wave: Option<usize>,
+    /// 正規化瞳座標（既定 0）
+    pub px: Option<f64>,
+    /// 正規化瞳座標の y（既定 0）
+    pub py: Option<f64>,
+    /// 目標（既定 0）
+    pub target: Option<f64>,
+}
+
 /// fnum の項
 #[derive(Deserialize, Serialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -689,6 +708,8 @@ pub enum TermSpec {
     LocalCurv(LocalCurvSpec),
     /// 主要点（焦点・主点・節点）の位置と焦点距離
     Cardinal(CardSpec),
+    /// 1 本の光線の群路長・群遅延・GDD・TOD
+    Dispersion(DispSpec),
     /// 実光線の F ナンバー
     Fnum(FNumSpec),
     /// ザイデル収差の係数

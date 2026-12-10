@@ -9,7 +9,11 @@ pub mod basic;
 #[doc(hidden)]
 pub mod beam;
 #[doc(hidden)]
+pub mod centers;
+#[doc(hidden)]
 pub mod coat;
+#[doc(hidden)]
+pub mod disp;
 #[doc(hidden)]
 pub mod energy;
 #[doc(hidden)]
@@ -65,7 +69,9 @@ pub use basic::{
     ZKind, ZernikeFieldOut, ZernikeOut, ZernikeRow, ZernikeTerm,
 };
 pub use beam::{FiberOut, GaussOut, GaussRow, Orientation as GaussOrientation};
+pub use centers::{ApparentPoint, CenterRow, CentersOut};
 pub use coat::{CoatCurveOut, CoatVs};
+pub use disp::{DispOther, DispQty, DispSegment, DispersionOut};
 pub use energy::{
     Center as EnergyCenterSel, EncircledOut, EnergyCurve, EnergyMethod, LineSpreadOut,
     LineSpreadRow, Shape as EnergyShapeSel,
@@ -138,7 +144,9 @@ pub fn register(a: &mut Analyses) {
     a.add(pol::TransmissionFan);
     a.add(pol::PolPhase);
     a.add(pol_prt::PolRayTrace);
+    a.add(disp::Dispersion);
     a.add(system::CardinalPoints);
+    a.add(centers::CurvatureCenters);
     a.add(presc::Prescription);
     a.add(presc::SurfaceData);
     a.add(surf::SurfaceMap);

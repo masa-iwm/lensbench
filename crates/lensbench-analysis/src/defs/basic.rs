@@ -632,6 +632,9 @@ pub(super) struct GhostParams {
     /// Folder to write the expanded ghost systems to (ghost_a_b.zmx)
     #[schemars(extend("x-kind" = "path", "x-write" = true))]
     pub out: Option<PathBuf>,
+    /// Keep only the ghosts whose group path differs from the nominal one by at most this [mm] (the coherence envelope of a low-coherence measurement)
+    #[schemars(extend("x-min" = 0))]
+    pub within: Option<f64>,
 }
 
 impl Default for GhostParams {
@@ -641,6 +644,7 @@ impl Default for GhostParams {
             last: None,
             coatings: Vec::new(),
             out: None,
+            within: None,
         }
     }
 }
@@ -666,6 +670,10 @@ pub struct GhostRow {
     /// 強度を求められなかった理由
     #[serde(skip_serializing_if = "Option::is_none")]
     pub intensity_error: Option<String>,
+    /// 軸上の主光線の位相の光路長の、元の経路との差 [mm]（主波長、真空の長さ。主光線が届かなければ null）
+    pub path_difference: Option<f64>,
+    /// 群路長の、元の経路との差 [mm]（[`crate::defs::DispersionOut`] と同じ量）
+    pub group_difference: Option<f64>,
 }
 
 /// ゴーストの結果
@@ -689,7 +697,7 @@ impl Analysis for Ghost {
         Meta {
             name: "ghost",
             about: "Ghosts (double reflections): focus position, blur at the image and intensity ratio",
-            help: "List of ghosts (reflected at surface a then at surface b, the double bounce of OpticStudio's Ghost Focus Generator): paraxial ghost focus position, blur radius at the image and on-axis chief ray intensity ratio (with coatings). out writes the expanded systems to .zmx files in a folder",
+            help: "List of ghosts (reflected at surface a then at surface b, the double bounce of OpticStudio's Ghost Focus Generator): paraxial ghost focus position, blur radius at the image, on-axis chief ray intensity ratio (with coatings), and the differences of the on-axis chief ray's phase and group paths from the nominal path at the primary wavelength (vacuum lengths, as in dispersion). A system that turns back (a mirror or a beam's turn) is listed the same way: its ghosts are the nominal path plus two reflections. within keeps only the ghosts whose group path difference is at most that [mm]. out writes the expanded systems to .zmx files in a folder",
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &GhostParams) -> Result<GhostOut> {
@@ -699,7 +707,16 @@ impl Analysis for Ghost {
         for f in &p.coatings {
             co.load_file(f)?;
         }
+        if let Some(w) = p.within {
+            if !(w >= 0.0) {
+                return Err(lensbench_core::Error::Invalid(format!(
+                    "within {w} (0 or more)"
+                )));
+            }
+        }
         let v = crate::ghost::survey(s, p.first, last, &co)?;
+        let ps: Vec<(usize, usize)> = v.iter().map(|g| (g.par.a, g.par.b)).collect();
+        let diffs = crate::ghost::path_differences(s, &ps);
         let (mut written, mut warnings) = (Vec::new(), co.notes.clone());
         if let Some(dir) = &p.out {
             lensbench_core::vfs::create_dir_all(dir)
@@ -711,26 +728,31 @@ impl Analysis for Ghost {
                 written.push(f.display().to_string());
             }
         }
-        let ghosts = v
-            .iter()
-            .map(|g| {
-                let q = &g.par;
-                let (intensity, intensity_error) = match &g.intensity {
-                    Ok(x) => (Some(*x), None),
-                    Err(m) => (None, Some(m.to_string())),
-                };
-                GhostRow {
-                    a: q.a,
-                    b: q.b,
-                    marginal_y: q.marginal_y,
-                    marginal_u: q.marginal_u,
-                    focus: q.focus.is_finite().then_some(q.focus),
-                    wfno: q.wfno,
-                    intensity,
-                    intensity_error,
+        let mut ghosts = Vec::new();
+        for (g, d) in v.iter().zip(diffs) {
+            let q = &g.par;
+            let (intensity, intensity_error) = match &g.intensity {
+                Ok(x) => (Some(*x), None),
+                Err(m) => (None, Some(m.to_string())),
+            };
+            if let (Some(w), Some(d)) = (p.within, d) {
+                if d.group_path.abs() > w {
+                    continue;
                 }
-            })
-            .collect();
+            }
+            ghosts.push(GhostRow {
+                a: q.a,
+                b: q.b,
+                marginal_y: q.marginal_y,
+                marginal_u: q.marginal_u,
+                focus: q.focus.is_finite().then_some(q.focus),
+                wfno: q.wfno,
+                intensity,
+                intensity_error,
+                path_difference: d.map(|d| d.phase_path),
+                group_difference: d.map(|d| d.group_path),
+            });
+        }
         Ok(GhostOut {
             first: p.first,
             last,

@@ -542,6 +542,18 @@ class System:
         indices into their names (config_names)
         """
 
+    def curvature_centers(self, wave: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Apparent centres of curvature and vertices of each surface seen from the front and from the back
+
+        For each surface, where its centre of curvature and its vertex appear when seen from the front (through the surfaces before it, measured from the vertex of surface 1) and from the back (through the surfaces after it, measured from the vertex of the last surface before the image), with the vergence 1000 n / position [1/m] and the lateral and angular magnifications of the apparent point against the actual one. Paraxial in the Y-Z plane at the chosen wavelength. Positions are along the local z of the reference surface (the physical direction, as in cardinal). The apparent centre of a flat surface is the image of a point at infinity (the focal point of the surfaces in front), infinite only when nothing is in front. Tilts, decenters and coordinate breaks are not followed (a warning says so). Used for centring, autocollimation and interferometer alignment
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            wave: Wavelength number (from 1; the primary wavelength if omitted)
+
+        The same as System.run("curvature-centers", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def define_unit(self, name: str, spans: Sequence[tuple[int, int]], pivot: tuple[float, float, float] = ...) -> None:
         """Define a lens or group. spans is a list of surface ranges (first, last) (two when the same lens is passed twice, such as the way out
         and back of a double pass), pivot the center of rotation (coordinates with the vertex of the first surface of the first range as origin). Then changed with "name.dx" and so on
@@ -549,6 +561,23 @@ class System:
 
     def delete_surface(self, s: _Surf) -> list[str]:
         """Delete surface s. Returns a list describing the pickups, solves and multi-configuration rows that referred to it (also as warnings)"""
+
+    def dispersion(self, hx: float = 0.0, hy: float = 0.0, px: float = 0.0, py: float = 0.0, wave: int | None = None, other: str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Dispersion of one ray: phase and group path, group delay, GDD and TOD, by segment and against another beam
+
+        Dispersion along one ray (normalized field hx, hy and pupil px, py) at the centre wavelength: the phase optical path P, the group path P − λ dP/dλ, the group delay, the group delay dispersion GDD = λ³/(2πc²) d²P/dλ² [fs²] and the third-order dispersion TOD = −λ⁴/(4π²c³) (3 d²P/dλ² + λ d³P/dλ³) [fs³], from the object (surface 1 at z = 0 for an object at infinity) to the image surface, with each segment's share. Indices are relative to vacuum (the system's relative index times the air index at the system temperature and pressure), so the air paths count too. The wavelength derivatives come exactly from the dispersion formulas along the path traced at the centre wavelength (material dispersion); the change of the path itself with wavelength (angular dispersion of prism or grating pairs) is not included, and its estimated GDD is given separately as path_gdd. With other, the same quantities of another beam (a configuration for .zmx, a beam or state of a project) and the difference this − other. GRIN and birefringent media are not supported
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            hx: Normalized field x coordinate
+            hy: Normalized field y coordinate
+            px: Normalized pupil x coordinate
+            py: Normalized pupil y coordinate
+            wave: Wavelength number of the centre wavelength (from 1; the primary wavelength if omitted)
+            other: Another beam to compare (a configuration number for .zmx, a beam or state name for a project); the difference is this − other
+
+        The same as System.run("dispersion", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
 
     def dispersion_warnings(self) -> list[str]:
         """Warnings for materials whose index is computed at wavelengths outside the valid range of the dispersion formula (LD of the AGF; the formula is extended)"""

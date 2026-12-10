@@ -172,3 +172,72 @@ fn xct01_unreadable_catalog_reason_reaches_missing_glass_error() {
         "{ja}"
     );
 }
+/// 屈折率の式を Jet3 で呼ぶと、値は f64 と同じビット、1〜3 階の微分は差分（Richardson）と合う。分散式 1〜13・
+/// 温度と気圧の換算・空気・モデルガラス
+#[test]
+fn jet_index_matches_f64_and_differences() {
+    use lensbench_core::jet::{Jet3, Re};
+    let derivs = |f: &dyn Fn(f64) -> f64, x: f64| -> [f64; 3] {
+        let d = |h: f64| {
+            let (m2, m1, f0, p1, p2) = (f(x - 2.0 * h), f(x - h), f(x), f(x + h), f(x + 2.0 * h));
+            [
+                (p1 - m1) / (2.0 * h),
+                (p1 - 2.0 * f0 + m1) / (h * h),
+                (p2 - 2.0 * p1 + 2.0 * m1 - m2) / (2.0 * h * h * h),
+            ]
+        };
+        let (a, b, c) = (d(0.008), d(0.004), d(0.002));
+        std::array::from_fn(|i| {
+            let ab = (4.0 * b[i] - a[i]) / 3.0;
+            let bc = (4.0 * c[i] - b[i]) / 3.0;
+            (16.0 * bc - ab) / 15.0
+        })
+    };
+    let check = |what: &str, f: &dyn Fn(f64) -> f64, j: &dyn Fn(Jet3) -> Jet3, l: f64| {
+        let v = j(Jet3::var(l));
+        assert_eq!(v.v().to_bits(), f(l).to_bits(), "{what} at {l}: value");
+        let want = derivs(f, l);
+        for (k, (a, b)) in v.d().iter().zip(want).enumerate() {
+            let tol = [1e-7, 1e-5, 1e-3][k] * b.abs().max(1e-3);
+            assert!(
+                (a - b).abs() < tol,
+                "{what} at {l}: derivative {}: {a} vs {b}",
+                k + 1
+            );
+        }
+    };
+    let c = vec![1.0, 0.01, 0.2, 0.02, 0.5, 100.0, 0.001, 0.001, 0.001, 0.001];
+    for formula in 1..=13 {
+        for (t, p) in [(20.0, 1.0), (35.0, 0.9)] {
+            let g = Glass {
+                name: "G".into(),
+                catalog: "T".into(),
+                formula,
+                c: c.clone(),
+                td: [1e-6, 1e-8, 0.0, 1e-7, 1e-10, 0.2, 20.0],
+                ld: None,
+                it: Vec::new(),
+                props: None,
+                status: None,
+                no_substitute: false,
+            };
+            for l in [0.6, 1.1] {
+                check(
+                    &format!("formula {formula} t {t} p {p}"),
+                    &|x| g.n(x, t, p),
+                    &|x| g.n_g(x, t, p),
+                    l,
+                );
+            }
+        }
+    }
+    for l in [0.45, 0.8, 1.5] {
+        check("air", &|x| air(x, 25.0, 0.95), &|x| air(x, 25.0, 0.95), l);
+        check(
+            "model",
+            &|x| model_index(1.6, 40.0, 0.01, x),
+            &|x| model_index_g(1.6, 40.0, 0.01, x),
+            l,
+        );
+    }
+}

@@ -1844,6 +1844,91 @@
         },
         {
           "additionalProperties": false,
+          "description": "1 本の光線の群路長・群遅延・GDD・TOD",
+          "properties": {
+            "config": {
+              "description": "構成の番号（1 始まり、既定 1）",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "field": {
+              "$ref": "#/$defs/FieldRef",
+              "description": "視野（番号（1 始まり）か正規化視野 [hx, hy]）"
+            },
+            "max": {
+              "description": "値 ≤ max なら残差 0（target の代わり、目標が 1 つの値の項だけ）",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "min": {
+              "description": "値 ≥ min なら残差 0（target の代わり、目標が 1 つの値の項だけ）",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "px": {
+              "description": "正規化瞳座標（既定 0）",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "py": {
+              "description": "正規化瞳座標の y（既定 0）",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "q": {
+              "description": "量（phase_path・group_path [mm]、group_delay [fs]、gdd [fs²]、tod [fs³]）。屈折率は真空に対する値、微分は\n分散式から（解析 dispersion と同じ）",
+              "type": "string"
+            },
+            "target": {
+              "description": "目標（既定 0）",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "dispersion",
+              "type": "string"
+            },
+            "wave": {
+              "description": "中心波長の番号。null・省略は主波長",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "weight": {
+              "description": "重み（既定 1）",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "q",
+            "field"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "実光線の F ナンバー",
           "properties": {
             "config": {

@@ -5,9 +5,11 @@
 
 mod aber080;
 mod apodization;
+mod centers;
 mod coat_curve;
 mod common;
 mod consistency;
+mod dispersion;
 mod energy_refs;
 mod gauss;
 mod ghost;

@@ -14,6 +14,8 @@
 
 use lensbench_core::coating;
 use lensbench_core::coating::{Coatings, C64};
+use lensbench_core::dispersion::Disp;
+use lensbench_core::jet::{Jet3, Re};
 use lensbench_core::math::*;
 use lensbench_core::surface::{After, Form, Material, Reflect, SurfType, Surface, Tilt};
 use lensbench_core::system::paraxial::{PState, Section};
@@ -153,7 +155,7 @@ impl<'a> Unfolder<'a> {
     }
 
     /// m..=n の面が全部 [`plain`] か
-    fn all_plain(&self, m: usize, n: usize) -> bool {
+    pub(crate) fn all_plain(&self, m: usize, n: usize) -> bool {
         self.plain_to[n] <= m
     }
 
@@ -852,4 +854,85 @@ fn chief_split(
     } else {
         Err(NO_COEF.into())
     })
+}
+
+/// 組ごとの、軸上の主光線（主波長）の位相・群の光路長の元の経路との差（真空の長さ、[`Disp`]）。届かない組は None
+///
+/// 傾き・偏心の無い系で軸上の主光線が軸に沿って進む区間では、ゴーストの経路は元の経路に b と a の間の往復を足した
+/// ものなので、差はその区間の光路長の 2 倍（元の経路の区間をそのまま使う）。軸に沿わない組・反射する面が回転対称で
+/// ない組だけ、展開した系を追う（並列）。値は展開した系で求めたもの（[`path_differences_unfolded`]）と丸めの差まで同じ
+pub fn path_differences(sys: &System, ps: &[(usize, usize)]) -> Vec<Option<Disp>> {
+    let w = sys.primary;
+    let lam = sys.wavelengths[w];
+    let Ok(segs) = sys.ray_segments(w, (0.0, 0.0), (0.0, 0.0)) else {
+        return vec![None; ps.len()];
+    };
+    let nominal = Disp::of_segments(&segs, lam);
+    let u = Unfolder::new(sys);
+    let last = sys.surfaces.len() - 1;
+    let ordered = segs.windows(2).all(|x| x[0].surf < x[1].surf);
+    let plain = last >= 1 && u.all_plain(1, last) && ordered;
+    // 区間 i が軸に沿うか（長さが前の区間の面からの軸上の距離に等しい）。外れた区間の数の累積と、光路長の累積
+    let mut bad = vec![0usize];
+    let mut pre = vec![Jet3::k(0.0)];
+    for (i, g) in segs.iter().enumerate() {
+        let ok = i > 0 && {
+            let k0 = segs[i - 1].surf;
+            let d: f64 = (k0..g.surf).map(|j| sys.surfaces[j].t.abs()).sum();
+            (g.length - d).abs() <= 1e-9 * d.max(1.0)
+        };
+        bad.push(bad[i] + usize::from(!ok));
+        pre.push(pre[i] + Jet3::k(g.length) * g.n);
+    }
+    let sym = |k: usize| {
+        matches!(
+            sys.surfaces[k].typ(),
+            SurfType::Standard | SurfType::EvenAsph | SurfType::Toroidal
+        )
+    };
+    let fast = |a: usize, b: usize| -> Option<Disp> {
+        if !(plain && sym(a) && sym(b)) {
+            return None;
+        }
+        let i0 = segs.binary_search_by_key(&b, |g| g.surf).ok()?;
+        let i1 = segs.binary_search_by_key(&a, |g| g.surf).ok()?;
+        // b に着く区間から a に着く区間まで全部が軸に沿う
+        if bad[i1 + 1] != bad[i0] {
+            return None;
+        }
+        Some(Disp::of(Jet3::k(2.0) * (pre[i1 + 1] - pre[i0 + 1]), lam))
+    };
+    let first: Vec<Option<Option<Disp>>> = ps.iter().map(|&(a, b)| fast(a, b).map(Some)).collect();
+    let slow: Vec<(usize, usize)> = ps
+        .iter()
+        .zip(&first)
+        .filter(|(_, f)| f.is_none())
+        .map(|(p, _)| *p)
+        .collect();
+    let mut rest =
+        lensbench_core::par::map(&slow, |&(a, b)| unfolded_difference(&u, a, b, &nominal))
+            .into_iter();
+    first
+        .into_iter()
+        .map(|f| f.unwrap_or_else(|| rest.next().expect("one per slow pair")))
+        .collect()
+}
+
+/// 組ごとに展開した系を追って求める [`path_differences`]（照合用）
+#[doc(hidden)]
+pub fn path_differences_unfolded(sys: &System, ps: &[(usize, usize)]) -> Vec<Option<Disp>> {
+    let w = sys.primary;
+    let Ok(segs) = sys.ray_segments(w, (0.0, 0.0), (0.0, 0.0)) else {
+        return vec![None; ps.len()];
+    };
+    let nominal = Disp::of_segments(&segs, sys.wavelengths[w]);
+    let u = Unfolder::new(sys);
+    lensbench_core::par::map(ps, |&(a, b)| unfolded_difference(&u, a, b, &nominal))
+}
+
+fn unfolded_difference(u: &Unfolder<'_>, a: usize, b: usize, nominal: &Disp) -> Option<Disp> {
+    let g = u.system(a, b).ok()?;
+    let w = g.sys.primary;
+    let segs = g.sys.ray_segments(w, (0.0, 0.0), (0.0, 0.0)).ok()?;
+    Some(Disp::of_segments(&segs, g.sys.wavelengths[w]).minus(nominal))
 }

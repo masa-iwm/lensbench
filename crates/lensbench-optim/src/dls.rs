@@ -100,6 +100,10 @@ mod image;
 mod card;
 pub use card::CardQ;
 
+#[path = "dls_disp.rs"]
+mod disp;
+pub use disp::DispQ;
+
 #[path = "dls_seidel.rs"]
 mod seidel;
 pub use seidel::SeidelQ;
@@ -1053,6 +1057,7 @@ fn check_kind(i: usize, k: &TermKind, side: Side, s: &System) -> Result<()> {
         }
         TermKind::Surface { surf, q, wave, .. } => return surf::check(i, *surf, *q, *wave, s),
         TermKind::Cardinal { .. } => return card::check(i, k, s),
+        TermKind::Dispersion { .. } => return disp::check(i, k, s),
         TermKind::SurfEach { .. } => return surf::semi_check(i, k, s),
         TermKind::Volume { .. } | TermKind::Shape { .. } => return vol::check(i, k, s),
         TermKind::Seidel { .. }
@@ -1246,6 +1251,7 @@ fn eval_term(
         TermKind::Volume { .. } | TermKind::Shape { .. } => vol::term(s, k),
         TermKind::Surface { .. } => surf::term(s, k),
         TermKind::Cardinal { .. } => card::term(s, k),
+        TermKind::Dispersion { .. } => disp::term(s, k),
         TermKind::SurfEach { .. } => surf::semi_term(s, k),
         TermKind::Seidel { .. }
         | TermKind::Distortion { .. }

@@ -39,7 +39,7 @@ use lensbench_core::seidel::DistComp;
 use lensbench_core::{FieldSel, System};
 use lensbench_optim::zplm::ZplmTerm;
 use lensbench_optim::{
-    CalcArg, CalcOp, CardQ, DistMode, Each, EdgeAxis, EnergyMethod, EnergyQ, Medium, MtfDir,
+    CalcArg, CalcOp, CardQ, DispQ, DistMode, Each, EdgeAxis, EnergyMethod, EnergyQ, Medium, MtfDir,
     MtfKind, ParaxQ, Quad, RayQ, SeidelQ, Side, SpotAxis, SurfQ, Term, TermKind,
 };
 use serde_json::Value;
@@ -197,6 +197,7 @@ pub fn term_of(t: &MeritTerm, configs: &[System]) -> lensbench_core::Result<Term
             | TermKind::Volume { .. }
             | TermKind::Shape { .. }
             | TermKind::Cardinal { .. }
+            | TermKind::Dispersion { .. }
             | TermKind::FNum { .. }
             | TermKind::Seidel { .. }
             | TermKind::Distortion { .. }
@@ -547,6 +548,14 @@ fn kind_of(spec: TermSpec, s: &System) -> lensbench_core::Result<TermKind> {
                     .ok_or("cardinal term has no target (or min and max)")?,
             }
         }
+        TermSpec::Dispersion(t) => TermKind::Dispersion {
+            field: field(t.field, s)?,
+            wave: wave(t.wave, s)?,
+            px: t.px.unwrap_or(0.0),
+            py: t.py.unwrap_or(0.0),
+            q: DispQ::parse(&t.q)?,
+            target: t.target.unwrap_or(0.0),
+        },
         TermSpec::Fnum(t) => TermKind::FNum {
             field: field(t.field, s)?,
             wave: wave(t.wave, s)?,

@@ -2320,6 +2320,52 @@ fn optimize_reads_the_project_design() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// 見本 P21: 一方の腕のレンズの GDD・TOD を、他方の腕の補償板 2 枚（N-BK7・F2）の厚みを解いて打ち消す（評価関数の項
+/// dispersion と diff）。解いた後の dispersion の差も 0
+#[test]
+fn dispersion_terms_balance_two_arms() {
+    let p = "examples/projects/P21_dispersion_balance.json";
+    let diff = |q: &str| {
+        format!(
+            r#"{{"type":"diff","a":1,"b":2,"term":{{"type":"dispersion","q":"{q}","field":1}}}}"#
+        )
+    };
+    let (gdd, tod) = (diff("gdd"), diff("tod"));
+    let (ok, out, err) = run(&[
+        "optimize",
+        p,
+        "--glass-dir",
+        "tests/glass",
+        "--beams",
+        "all",
+        "--var",
+        "P1:0.t",
+        "--var",
+        "P2:0.t",
+        "--merit",
+        "none",
+        "--term",
+        &gdd,
+        "--term",
+        &tod,
+        "--json",
+    ]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert!(v["terms"][0]["value0"].as_f64().unwrap() > 100.0, "{v}");
+    for t in v["terms"].as_array().unwrap() {
+        assert!(t["value"].as_f64().unwrap().abs() < 1e-6, "{t}");
+    }
+    // 板は 2 枚とも厚くなる（光の進む向きが −z の腕なので値は負）
+    let x: Vec<f64> = v["vars"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["x"].as_f64().unwrap())
+        .collect();
+    assert!(x[0] < -3.2 && x[1] < -1.5, "{x:?}");
+}
+
 /// 部品表（bom）の行を (種類, 出所, 型番, 個数, 置いた所) で
 fn bom_rows(v: &serde_json::Value) -> Vec<(String, String, String, u64, String)> {
     v["rows"]

@@ -33,7 +33,7 @@ pub fn is_comment(v: &Value) -> bool {
 }
 
 /// 種類の名前（[`TermSpec`] の `type`）
-const TYPES: [&str; 32] = [
+const TYPES: [&str; 33] = [
     "spot",
     "wavefront",
     "mtf",
@@ -50,6 +50,7 @@ const TYPES: [&str; 32] = [
     "bfs",
     "local_curv",
     "cardinal",
+    "dispersion",
     "fnum",
     "seidel",
     "distortion",

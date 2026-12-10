@@ -423,6 +423,16 @@ pub enum TermKind {
         wave: Option<usize>,
         target: f64,
     },
+    /// 視野 field・正規化瞳 (px, py)・中心波長 wave（None は主波長）の光線の分散の量 − target（[`DispQ`]、
+    /// [`lensbench_core::dispersion`]）。微分は差分
+    Dispersion {
+        field: FieldSel,
+        wave: Option<usize>,
+        px: f64,
+        py: f64,
+        q: DispQ,
+        target: f64,
+    },
     /// 視野 field・波長 wave（None は主波長）の実光線の F ナンバー − target（tan は瞳の y の縁、sag は x の縁の光線。
     /// OpticStudio の TFNO・SFNO）。微分は差分
     FNum {
@@ -1076,6 +1086,7 @@ impl TermKind {
             | TermKind::Thickness { target, .. }
             | TermKind::Surface { target, .. }
             | TermKind::Cardinal { target, .. }
+            | TermKind::Dispersion { target, .. }
             | TermKind::FNum { target, .. }
             | TermKind::Seidel { target, .. }
             | TermKind::Distortion { target, .. }
@@ -1258,6 +1269,7 @@ pub(super) fn term_rows(s: &System, k: &TermKind) -> usize {
         | TermKind::Thickness { .. }
         | TermKind::Surface { .. }
         | TermKind::Cardinal { .. }
+        | TermKind::Dispersion { .. }
         | TermKind::FNum { .. }
         | TermKind::Seidel { .. }
         | TermKind::Distortion { .. }

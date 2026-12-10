@@ -224,6 +224,7 @@ serve のクライアント（`lensbench_client.Client`）では `c.analyze("wav
 | `grad_opl.py` | 光路長の微分 `trace(grad=...)` を差分と比べる |
 | `solve_ray.py` | 像面の指定点を主光線が通る物点を解く（`solve_ray`） |
 | `param_sweep.py` | 厚みを掃引して CSV に書く（`with_params`・`progress`・`run_settings`） |
+| `ghost_fiber.py` | 折り返す系のゴーストごとに、群路長の差とファイバーへ戻る割合を出す（`ghost`・`fiber_coupling`） |
 
 ```sh
 python examples/python/trace_spot.py

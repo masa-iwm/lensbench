@@ -1,0 +1,205 @@
+{
+ "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.22/project.schema.json",
+ "format": "lensbench-project",
+ "format_version": 2,
+ "name": "P21 dispersion balance: a lens in one arm of a Mach-Zehnder, two compensator plates in the other; solve the plate thicknesses so that GDD and TOD of the two beams match",
+ "glass_catalogs": [
+  "SCHOTT"
+ ],
+ "wavelengths": [
+  {
+   "um": 0.8
+  }
+ ],
+ "aperture": {
+  "type": "epd",
+  "value": 4
+ },
+ "blocks": [
+  {
+   "type": "stop",
+   "semi": 2
+  },
+  {
+   "type": "air",
+   "t": 20
+  },
+  {
+   "type": "splitter",
+   "id": "BS1",
+   "form": "cube",
+   "size": 10,
+   "glass": "N-BK7",
+   "ratio": 0.5,
+   "ports": {
+    "b": [
+     {
+      "type": "air",
+      "t": 20
+     },
+     {
+      "type": "lens",
+      "id": "LENS",
+      "source": {
+       "surfaces": [
+        {
+         "radius": 60.0,
+         "semi": 10.0,
+         "t": 6.0,
+         "medium": "N-SK16"
+        },
+        {
+         "radius": -60.0,
+         "semi": 10.0
+        }
+       ]
+      }
+     },
+     {
+      "type": "air",
+      "t": 24
+     },
+     {
+      "type": "mirror",
+      "id": "M1",
+      "surface": {
+       "semi": 15
+      },
+      "fold": [
+       45,
+       0
+      ]
+     },
+     {
+      "type": "air",
+      "t": 50
+     },
+     {
+      "type": "splitter",
+      "id": "BS2",
+      "form": "cube",
+      "size": 10,
+      "glass": "N-BK7",
+      "ratio": 0.5,
+      "at": {
+       "o": [
+        0,
+        50,
+        80
+       ],
+       "tilt": [
+        -90,
+        0,
+        180
+       ]
+      },
+      "ports": {
+       "b": [
+        {
+         "type": "air",
+         "t": 30
+        }
+       ],
+       "c": [
+        {
+         "type": "air",
+         "t": 30
+        }
+       ],
+       "d": [
+        {
+         "type": "air",
+         "t": 20
+        }
+       ]
+      }
+     }
+    ],
+    "c": [
+     {
+      "type": "air",
+      "t": 15
+     },
+     {
+      "type": "lens",
+      "id": "P1",
+      "source": {
+       "surfaces": [
+        {
+         "semi": 10.0,
+         "t": 3.0,
+         "medium": "N-BK7"
+        },
+        {
+         "semi": 10.0
+        }
+       ]
+      }
+     },
+     {
+      "type": "air",
+      "t": 5
+     },
+     {
+      "type": "lens",
+      "id": "P2",
+      "source": {
+       "surfaces": [
+        {
+         "semi": 10.0,
+         "t": 1.0,
+         "medium": "F2"
+        },
+        {
+         "semi": 10.0
+        }
+       ]
+      }
+     },
+     {
+      "type": "air",
+      "t": 26
+     },
+     {
+      "type": "mirror",
+      "id": "M2",
+      "surface": {
+       "semi": 15
+      },
+      "fold": [
+       -45,
+       0
+      ]
+     },
+     {
+      "type": "air",
+      "t": 50
+     },
+     {
+      "type": "join",
+      "splitter": "BS2",
+      "port": "d"
+     }
+    ],
+    "d": [
+     {
+      "type": "air",
+      "t": 20
+     }
+    ]
+   }
+  }
+ ],
+ "beams": [
+  {
+   "name": "arm T",
+   "path": "TT",
+   "role": "sample"
+  },
+  {
+   "name": "arm R",
+   "path": "RR",
+   "role": "reference"
+  }
+ ]
+}

@@ -675,6 +675,7 @@ fn kind_name(k: &lensbench_optim::TermKind) -> &'static str {
         K::Mtf { .. } => "mtf",
         K::Paraxial { .. } => "paraxial",
         K::Cardinal { .. } => "cardinal",
+        K::Dispersion { .. } => "dispersion",
         K::FNum { .. } => "fnum",
         K::Seidel { .. } => "seidel",
         K::Distortion { .. } => "distortion",

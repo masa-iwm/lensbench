@@ -3,6 +3,7 @@
 //! 分散式 1〜13、カタログ温度での空気に対する相対屈折率、系の温度・気圧への換算（カタログの dn/dT と
 //! 空気の屈折率による）。OpticStudio の INDX と 1e-15 で一致する。
 
+use crate::jet::Re;
 use crate::{LockExt, RwLockExt};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -68,10 +69,16 @@ impl GlassProps {
 impl Glass {
     /// カタログ温度での相対屈折率（分散式）。利用者の材料（[`crate::usermaterial`]）はモデルの基準温度・1 atm で
     pub fn n_cat(&self, l: f64) -> f64 {
+        self.n_cat_g(l)
+    }
+
+    /// [`Glass::n_cat`] を数の型 T で（[`Jet3`] なら波長の微分も。式は 1 つ）
+    pub fn n_cat_g<T: Re>(&self, l: T) -> T {
         if self.formula == crate::usermaterial::USER_FORMULA {
-            return crate::usermaterial::index(self, l, self.td[6], 1.0);
+            return l.map_num(&|x| crate::usermaterial::index(self, x, self.td[6], 1.0));
         }
-        let c = &self.c;
+        let c: Vec<T> = self.c.iter().map(|&x| T::k(x)).collect();
+        let one = T::k(1.0);
         let l2 = l * l;
         match self.formula {
             1 => (c[0]
@@ -82,30 +89,21 @@ impl Glass {
                 + c[5] / l2.powi(4))
             .sqrt(),
             2 => {
-                (1.0 + c[0] * l2 / (l2 - c[1]) + c[2] * l2 / (l2 - c[3]) + c[4] * l2 / (l2 - c[5]))
+                (one + c[0] * l2 / (l2 - c[1]) + c[2] * l2 / (l2 - c[3]) + c[4] * l2 / (l2 - c[5]))
                     .sqrt()
             }
             3 => {
-                let lh = 1.0 / (l2 - 0.028);
+                let lh = one / (l2 - T::k(0.028));
                 c[0] + c[1] * lh + c[2] * lh * lh + c[3] * l2 + c[4] * l2 * l2 + c[5] * l2.powi(3)
             }
-            4 => (1.0 + c[0] + c[1] * l2 / (l2 - c[2] * c[2]) + c[3] / (l2 - c[4] * c[4])).sqrt(),
+            4 => (one + c[0] + c[1] * l2 / (l2 - c[2] * c[2]) + c[3] / (l2 - c[4] * c[4])).sqrt(),
             5 => c[0] + c[1] / l + c[2] / l.powf(3.5),
-            6 => (1.0
-                + (0..4)
-                    .map(|i| c[2 * i] * l2 / (l2 - c[2 * i + 1]))
-                    .sum::<f64>())
-            .sqrt(),
+            6 => (one + sum((0..4).map(|i| c[2 * i] * l2 / (l2 - c[2 * i + 1])))).sqrt(),
             7 => (c[0] + c[1] / (l2 - c[2]) - c[3] * l2).sqrt(),
             8 => (c[0] + c[1] * l2 / (l2 - c[2]) - c[3] * l2).sqrt(),
             9 => (c[0] + c[1] * l2 / (l2 - c[2]) + c[3] * l2 / (l2 - c[4])).sqrt(),
-            10 => (c[0] + c[1] * l2 + (2..8).map(|k| c[k] / l2.powi(k as i32 - 1)).sum::<f64>())
-                .sqrt(),
-            11 => (1.0
-                + (0..5)
-                    .map(|i| c[2 * i] * l2 / (l2 - c[2 * i + 1]))
-                    .sum::<f64>())
-            .sqrt(),
+            10 => (c[0] + c[1] * l2 + sum((2..8).map(|k| c[k] / l2.powi(k as i32 - 1)))).sqrt(),
+            11 => (one + sum((0..5).map(|i| c[2 * i] * l2 / (l2 - c[2 * i + 1])))).sqrt(),
             12 => (c[0]
                 + c[1] * l2
                 + c[2] / l2
@@ -118,45 +116,59 @@ impl Glass {
             13 => (c[0]
                 + c[1] * l2
                 + c[2] * l2 * l2
-                + (3..9).map(|k| c[k] / l2.powi(k as i32 - 2)).sum::<f64>())
+                + sum((3..9).map(|k| c[k] / l2.powi(k as i32 - 2))))
             .sqrt(),
             // 読込（parse_agf）で 1〜13 以外は止めているので、ここへは手で組んだ Glass だけが来る。panic せず NaN にする
             // （追跡は NaN の屈折率を不正として止める）
-            _ => f64::NAN,
+            _ => T::k(f64::NAN),
         }
     }
 
     /// 系の温度 t [℃]・気圧 p [atm] での相対屈折率（系の空気 = 1）。
     pub fn n(&self, wl: f64, t: f64, p: f64) -> f64 {
+        self.n_g(wl, t, p)
+    }
+
+    /// [`Glass::n`] を数の型 T で
+    pub fn n_g<T: Re>(&self, wl: T, t: f64, p: f64) -> T {
         // 利用者の材料は空気・温度の換算もモデルが受け持つ
         if self.formula == crate::usermaterial::USER_FORMULA {
-            return crate::usermaterial::index(self, wl, t, p);
+            return wl.map_num(&|x| crate::usermaterial::index(self, x, t, p));
         }
         let [d0, d1, d2, e0, e1, ltk, tref] = self.td;
         if t == tref && p == 1.0 {
-            return self.n_cat(wl);
+            return self.n_cat_g(wl);
         }
         let a_sys = air(wl, t, p);
         let a_ref = air(wl, tref, 1.0);
         let lc = wl * a_sys / a_ref;
-        let nr = self.n_cat(lc);
+        let nr = self.n_cat_g(lc);
         let dt = t - tref;
-        let dn = (nr * nr - 1.0) / (2.0 * nr)
-            * (d0 * dt
-                + d1 * dt * dt
-                + d2 * dt.powi(3)
-                + (e0 * dt + e1 * dt * dt) / (lc * lc - ltk.signum() * ltk * ltk));
+        let k = T::k;
+        let dn = (nr * nr - k(1.0)) / (k(2.0) * nr)
+            * (k(d0 * dt + d1 * dt * dt + d2 * dt.powi(3))
+                + k(e0 * dt + e1 * dt * dt) / (lc * lc - k(ltk.signum() * ltk * ltk)));
         (nr * a_ref + dn) / a_sys
     }
 
     /// 系の中での屈折率（「Adjust Index Data To Environment」がオフならカタログの値のまま）。
     pub fn index(&self, wl: f64, t: f64, p: f64, adjust: bool) -> f64 {
+        self.index_g(wl, t, p, adjust)
+    }
+
+    /// [`Glass::index`] を数の型 T で
+    pub fn index_g<T: Re>(&self, wl: T, t: f64, p: f64, adjust: bool) -> T {
         if adjust {
-            self.n(wl, t, p)
+            self.n_g(wl, t, p)
         } else {
-            self.n(wl, self.td[6], 1.0)
+            self.n_g(wl, self.td[6], 1.0)
         }
     }
+}
+
+/// 和（f64 の `sum` と同じ順に左から足す）
+fn sum<T: Re>(it: impl Iterator<Item = T>) -> T {
+    it.fold(T::k(-0.0), |a, b| a + b)
 }
 
 /// d 線・F 線・C 線の波長 [µm]（アッベ数 vd = (nd − 1)/(nF − nC)）
@@ -170,20 +182,31 @@ pub const WL_C: f64 = 0.656_272_5;
 /// OpticStudio 2026 R1.01 の INDX（128 組 × 24 波長、0.35〜2.3 µm）から決め、すべて 1e-15 以内で一致する
 ///。この波長範囲の外は外挿（未照合）。d 線での値は nd とわずかに違う（OpticStudio も同じ）。
 pub fn model_index(nd: f64, vd: f64, dpgf: f64, wl: f64) -> f64 {
-    let (a, b) = (1.0 / wl, wl.powf(-3.5));
+    model_index_g(nd, vd, dpgf, wl)
+}
+
+/// [`model_index`] を数の型 T で
+pub fn model_index_g<T: Re>(nd: f64, vd: f64, dpgf: f64, wl: T) -> T {
+    let k = T::k;
+    let (a, b) = (k(1.0) / wl, wl.powf(-3.5));
     let g = nd - 1.0;
     let d = g / vd;
-    1.0 + g * (0.985_115_460_58 + 0.011_634_007_14 * a - 7.643_260_3e-4 * b)
-        + d * (-1.431_304_222 + 0.499_823_474 * a + 0.090_308_377 * b)
-        + dpgf * d * (8.849_31 - 6.916_77 * a + 0.454_415 * b)
+    k(1.0)
+        + k(g) * (k(0.985_115_460_58) + k(0.011_634_007_14) * a - k(7.643_260_3e-4) * b)
+        + k(d) * (k(-1.431_304_222) + k(0.499_823_474) * a + k(0.090_308_377) * b)
+        + k(dpgf * d) * (k(8.849_31) - k(6.916_77) * a + k(0.454_415) * b)
 }
 
 /// 空気の屈折率（15℃基準、温度・気圧で換算）。
-pub fn air(wl: f64, t: f64, p: f64) -> f64 {
+pub fn air<T: Re>(wl: T, t: f64, p: f64) -> T {
+    let k = T::k;
     let l2 = wl * wl;
-    let n15 = 1.0
-        + (6432.8 + 2949810.0 * l2 / (146.0 * l2 - 1.0) + 25540.0 * l2 / (41.0 * l2 - 1.0)) * 1e-8;
-    1.0 + (n15 - 1.0) * p / (1.0 + 3.4785e-3 * (t - 15.0))
+    let n15 = k(1.0)
+        + (k(6432.8)
+            + k(2949810.0) * l2 / (k(146.0) * l2 - k(1.0))
+            + k(25540.0) * l2 / (k(41.0) * l2 - k(1.0)))
+            * k(1e-8);
+    k(1.0) + (n15 - k(1.0)) * k(p) / k(1.0 + 3.4785e-3 * (t - 15.0))
 }
 
 /// テキストファイルを読む（文字コードは [`decode_text`]）。
