@@ -255,3 +255,44 @@ fn removing_an_edited_face_drops_the_state_list() {
             .unwrap_or_else(|e| panic!("base k {base_k}: {e}"));
     }
 }
+
+/// .zmx の取り込みの群は取り込みのブロックの groups にある。作りかけの群（面の範囲なし）は書き出さず、
+/// id の無い群は名前を id に書く。群を並べ替えても基本の移動は同じ id の群に残る
+#[test]
+fn import_groups_live_in_the_block() {
+    use serde_json::json;
+    let mut p = Pick::new(ElemKind::ZmxRange);
+    let g = |from: usize, to: usize, name: &str| ZGroup {
+        from,
+        to,
+        name: name.into(),
+        ..Default::default()
+    };
+    p.set_zgroups(&[g(2, 3, "G1"), g(0, 0, "")]);
+    assert_eq!(p.zgroups().len(), 2);
+    let b = p.block("Z");
+    assert_eq!(
+        b["groups"],
+        json!([{"id": "G1", "name": "G1", "from": 2, "to": 3}])
+    );
+    // 基本の移動はブロックの群の値（開いたプロジェクトの値）
+    let mut p = Pick::held(
+        ElemKind::ZmxRange,
+        &json!({"type": "import", "source": {"file": {"path": ""}},
+            "groups": [{"id": "G1", "from": 2, "to": 3, "shift": 1.5}]}),
+    )
+    .unwrap();
+    p.with_zgroups(|gs| {
+        gs.insert(
+            0,
+            ZGroup {
+                from: 5,
+                to: 6,
+                name: "G0".into(),
+                ..Default::default()
+            },
+        )
+    });
+    assert_eq!(p.zgroup_shift(1), Some(1.5));
+    assert_eq!(p.zgroup_shift(0), Some(0.0));
+}

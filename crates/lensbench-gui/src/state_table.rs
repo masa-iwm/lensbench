@@ -484,8 +484,7 @@ impl Item {
                 "{} {} {}",
                 el(l),
                 c.get(l)
-                    .and_then(|p| p.zmx().zgroups.get(*g))
-                    .map(|g| g.key().to_string())
+                    .and_then(|p| p.zgroups().get(*g).map(|g| g.key().to_string()))
                     .unwrap_or_default(),
                 tr("shift")
             ),
@@ -520,10 +519,10 @@ impl Item {
                 Val::Num(st.and_then(|n| c.group_state_shift(*g, n)).unwrap_or(base))
             }
             Item::ZShift(l, g) => {
-                c.get(l)?.zmx().zgroups.get(*g)?;
+                let base = c.get(l)?.zgroup_shift(*g)?;
                 Val::Num(
                     st.and_then(|n| c.zgroup_state_shift(l, *g, n))
-                        .unwrap_or(0.0),
+                        .unwrap_or(base),
                 )
             }
             Item::Path => Val::Text(
@@ -841,7 +840,7 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
             };
             out.extend(ks.iter().map(|&k| Item::Place(l.clone(), k)));
         }
-        for g in 0..p.zmx().zgroups.len() {
+        for g in 0..p.zgroups().len() {
             if p.kind() == ElemKind::ZmxRange
                 && (c.zgroup_has_state_shift(&l, g) || pin(&Item::ZShift(l.clone(), g)))
             {

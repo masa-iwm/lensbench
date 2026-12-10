@@ -1,28 +1,11 @@
-//! .zmx の玉・取り込みの欄（[`ZmxSrc`]）と、取り込みの中の群（[`ZGroup`]、プロジェクトの zmx の groups）
+//! .zmx の取り込みの中の群（[`ZGroup`]）: 取り込みのブロックの `groups` に持つ（GUI で作りかけの群＝面の範囲の
+//! 無いものも持ち、書き出すときに落とす）
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::json;
 
-/// .zmx の取り込みだけが持つ欄（[`Pick::zmx`]）。ファイル・面の範囲・構成の番号はブロックに持つ
-/// （[`Pick::source_file`]・[`Pick::range`]・[`Pick::zmx_config`]）
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ZmxSrc {
-    /// 取り込み: 玉モードの群（面 from〜to、名前・役割）
-    pub zgroups: Vec<ZGroup>,
-}
-
-impl ZmxSrc {
-    pub const DEFAULT: ZmxSrc = ZmxSrc {
-        zgroups: Vec::new(),
-    };
-}
-
-impl Default for ZmxSrc {
-    fn default() -> Self {
-        Self::DEFAULT
-    }
-}
+use super::Pick;
+use lensbench_project::{Block, Role, ZmxGroup};
 
 /// .zmx の取り込みの中の群（プロジェクトの zmx の groups）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -46,22 +29,110 @@ impl ZGroup {
             &self.id
         }
     }
+}
 
-    /// プロジェクトの zmx の groups の項目（面の範囲が無ければ None）
-    pub fn json(&self) -> Option<Value> {
-        if self.from == 0 || self.to < self.from {
-            return None;
+impl ZGroup {
+    fn of(g: &ZmxGroup) -> ZGroup {
+        ZGroup {
+            from: g.from,
+            to: g.to,
+            name: g.name.clone(),
+            role: g
+                .role
+                .and_then(|r| serde_json::to_value(r).ok())
+                .and_then(|v| v.as_str().map(String::from))
+                .unwrap_or_default(),
+            id: g.id.clone(),
         }
-        let mut v = json!({ "from": self.from, "to": self.to });
-        if !self.key().is_empty() {
-            v["id"] = json!(self.key());
+    }
+
+    /// ブロックの群に（基本の移動・置き方・面の上書きは old から引き継ぐ）
+    fn to_block(&self, old: Option<&ZmxGroup>) -> ZmxGroup {
+        let role: Option<Role> = (!self.role.is_empty())
+            .then(|| serde_json::from_value(json!(self.role)).ok())
+            .flatten();
+        ZmxGroup {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            role,
+            from: self.from,
+            to: self.to,
+            shift: old.map_or(0.0, |g| g.shift),
+            place: old.map(|g| g.place.clone()).unwrap_or_default(),
+            faces: old.map(|g| g.faces.clone()).unwrap_or_default(),
         }
-        if !self.name.trim().is_empty() {
-            v["name"] = json!(self.name.trim());
+    }
+
+    /// 書き出せる群か（面の範囲がある）
+    pub fn valid(&self) -> bool {
+        self.from > 0 && self.to >= self.from
+    }
+}
+
+impl Pick {
+    /// .zmx の取り込みの玉モードの群（取り込みのブロックの `groups`。ほかの種類は空）
+    pub fn zgroups(&self) -> Vec<ZGroup> {
+        match &self.block {
+            Block::Import { groups, .. } => groups.iter().map(ZGroup::of).collect(),
+            _ => Vec::new(),
         }
-        if !self.role.is_empty() {
-            v["role"] = json!(self.role);
+    }
+
+    /// 玉モードの群 g の基本の移動 [mm]（群が無ければ None）
+    pub fn zgroup_shift(&self, g: usize) -> Option<f64> {
+        match &self.block {
+            Block::Import { groups, .. } => groups.get(g).map(|x| x.shift),
+            _ => None,
         }
-        Some(v)
+    }
+
+    /// 玉モードの群を gs に（同じ id の群、無ければ同じ番号の群の基本の移動・置き方・面の上書きは残す。
+    /// 取り込みでなければ何もしない）
+    pub fn set_zgroups(&mut self, gs: &[ZGroup]) {
+        if let Block::Import { groups, .. } = &mut self.block {
+            let old = std::mem::take(groups);
+            let n = gs.len() == old.len();
+            *groups = gs
+                .iter()
+                .enumerate()
+                .map(|(i, g)| {
+                    let same = old
+                        .iter()
+                        .find(|o| !g.key().is_empty() && ZGroup::of(o).key() == g.key())
+                        .or_else(|| old.get(i).filter(|_| n));
+                    g.to_block(same)
+                })
+                .collect();
+        }
+    }
+
+    /// 玉モードの群を f で変える（変わったときだけ書く）
+    pub fn with_zgroups<R>(&mut self, f: impl FnOnce(&mut Vec<ZGroup>) -> R) -> R {
+        let before = self.zgroups();
+        let mut v = before.clone();
+        let r = f(&mut v);
+        if v != before {
+            self.set_zgroups(&v);
+        }
+        r
+    }
+
+    /// 書き出すブロックの群（面の範囲の無い作りかけの群を落とし、id の無い群は名前を id に）
+    pub(crate) fn zgroups_out(&self) -> Vec<ZmxGroup> {
+        let Block::Import { groups, .. } = &self.block else {
+            return Vec::new();
+        };
+        groups
+            .iter()
+            .filter(|g| ZGroup::of(g).valid())
+            .map(|g| {
+                let z = ZGroup::of(g);
+                ZmxGroup {
+                    id: z.key().to_string(),
+                    name: g.name.trim().to_string(),
+                    ..g.clone()
+                }
+            })
+            .collect()
     }
 }

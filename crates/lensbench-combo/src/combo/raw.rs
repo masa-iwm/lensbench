@@ -58,13 +58,7 @@ impl Pick {
 
     /// 種類 kind の要素で、ブロック（id を除く）を持つもの
     pub fn held(kind: ElemKind, block: &Value) -> Result<Pick, String> {
-        let mut b = read_block(block)?;
-        // .zmx の取り込みの群は要素の値（zmx().zgroups）
-        if let Block::Import { groups, .. } = &mut b {
-            if kind == ElemKind::ZmxRange {
-                groups.clear();
-            }
-        }
+        let b = read_block(block)?;
         let mut p = Pick::new(kind);
         p.set_block(b);
         Ok(p)

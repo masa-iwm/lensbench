@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use crate::combo::Air;
-use crate::combo::{Combo, ElemKind, GroupDef, MechPick, Pick, SurfKind, SurfRow, ZGroup};
+use crate::combo::{Combo, ElemKind, GroupDef, MechPick, Pick, SurfKind, SurfRow};
 use crate::sysset::{ApertureKind, FieldSolve, SolveCond};
 use lensbench_project::{FieldSolveSpec, FieldsSpec, Project};
 
@@ -754,17 +754,12 @@ fn elem(b: &Value, groups: &mut Vec<GroupDef>) -> R<Pick> {
         }
         Some("import") => {
             let mut p = Pick::held(ElemKind::ZmxRange, b)?;
-            for g in b["groups"].as_array().into_iter().flatten() {
-                // 基本の移動・置き方は組合せの欄に無い（比べると違うので組合せにしない）
-                let (id, name) = (s(&g["id"]), s(&g["name"]));
-                p.zmx_mut().zgroups.push(ZGroup {
-                    from: g["from"].as_u64().unwrap_or(0) as usize,
-                    to: g["to"].as_u64().unwrap_or(0) as usize,
-                    id: if id == name.trim() { String::new() } else { id },
-                    name,
-                    role: s(&g["role"]),
-                });
-            }
+            // 名前と同じ id は持たない（書き出すときに名前を id にする）
+            p.with_zgroups(|gs| {
+                for g in gs.iter_mut().filter(|g| g.id == g.name.trim()) {
+                    g.id.clear();
+                }
+            });
             p
         }
         Some("splitter") => {
@@ -952,14 +947,21 @@ fn find<'a>(ps: &'a mut [Pick], id: &str) -> Option<&'a mut Pick> {
     None
 }
 
-/// .zmx の取り込みの中の群を id で
-fn find_zgroup<'a>(ps: &'a mut [Pick], id: &str) -> Option<&'a mut ZGroup> {
+/// .zmx の取り込みの中の群 id の、状態の値の id（id の無い群は名前を id に固める）
+fn freeze_zgroup(ps: &mut [Pick], id: &str) -> Option<String> {
     for p in ps {
-        if let Some(i) = p.zmx().zgroups.iter().position(|g| g.key() == id) {
-            return p.zmx_mut().zgroups.get_mut(i);
+        let key = p.with_zgroups(|gs| {
+            let g = gs.iter_mut().find(|g| g.key() == id)?;
+            if g.id.is_empty() {
+                g.id = g.name.trim().to_string();
+            }
+            Some(g.key().to_string())
+        });
+        if key.is_some() {
+            return key;
         }
         for b in p.ports.iter_mut() {
-            if let Some(x) = find_zgroup(&mut b.picks, id) {
+            if let Some(x) = freeze_zgroup(&mut b.picks, id) {
                 return Some(x);
             }
         }
@@ -1029,12 +1031,7 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                 continue;
             }
             // .zmx の中の群: 状態の値は群の id で持つ（id の無い群は名前を id に固める。書き出しは同じ）
-            let zkey = find_zgroup(&mut c.picks, id).map(|g| {
-                if g.id.is_empty() {
-                    g.id = g.name.trim().to_string();
-                }
-                g.key().to_string()
-            });
+            let zkey = freeze_zgroup(&mut c.picks, id);
             if let Some(key) = zkey {
                 for (k, x) in set {
                     let x = match k.as_str() {

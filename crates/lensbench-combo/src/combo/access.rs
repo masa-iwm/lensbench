@@ -57,7 +57,6 @@ impl Pick {
         mc_picks, mc_picks_mut, mc_picks: Vec<McPick>;
         mc_rank, mc_rank_mut, mc_rank: BTreeMap<String, u32>;
         typed_block, typed_block_mut, block: lensbench_project::Block;
-        data, data_mut, data: Option<Box<super::KindData>>;
     }
 
     /// 面の値の上書き（ブロックの `surface_edits` を GUI の欄の名前に開いたもの。読めない上書きは無いものに）

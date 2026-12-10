@@ -672,6 +672,37 @@ fn state_import_sources_round_trip() {
     );
 }
 
+/// 取り込みの群に基本の移動・傾きがあっても組合せとして開き、書き戻すと同じ値（前はブロックのまま開いた）
+#[test]
+fn import_group_shift_round_trips() {
+    let z = root()
+        .join("tests/refs/A0/system.zmx")
+        .display()
+        .to_string();
+    let v = json!({ "wavelengths": [{ "um": 0.5876 }], "aperture": { "type": "epd", "value": 6 },
+        "blocks": [{ "type": "import", "id": "Z", "source": { "file": { "path": z } }, "stop": 4,
+            "groups": [{ "id": "G", "from": 2, "to": 3, "shift": 0.5, "tilt": [0.1, 0, 0] }] }] });
+    let c = Combo::from_project(&v, &root()).unwrap();
+    let l = c
+        .all()
+        .into_iter()
+        .find(|l| c.get(l).is_some_and(|p| p.kind() == ElemKind::ZmxRange))
+        .expect("the import is an element");
+    assert_eq!(c.get(&l).unwrap().zgroup_shift(0), Some(0.5));
+    let p = c.project();
+    let g = &p["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["type"] == "import")
+        .unwrap()["groups"][0];
+    assert_eq!(
+        (g["shift"].as_f64(), g["tilt"][0].as_f64()),
+        (Some(0.5), Some(0.1)),
+        "{p}"
+    );
+}
+
 /// 書き出しの場面の立体の名前を消す（名前は要素の id から付き、組合せが id を付けると変わる）
 fn unname_solids(v: &mut Value) {
     if let Some(a) = v.get_mut("solids").and_then(Value::as_array_mut) {

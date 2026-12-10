@@ -28,7 +28,6 @@ mod detector;
 mod element;
 pub mod end_face;
 pub mod join;
-mod kind_data;
 #[doc(hidden)]
 pub mod layout_json;
 pub mod mech;
@@ -51,11 +50,10 @@ pub use ap_shape::{ApData, ApShape};
 pub use bs::{Bs, BsForm, BsSplit};
 pub use custom_lens::CustomLens;
 pub use detector::{install_detector_json, nest, DetectorJson, DetectorPick};
-pub use kind_data::KindData;
 pub use mech::MechPick;
 pub use mirror::MirrorData;
 pub use states::{remap_rank, McComment, McPick, StateMap};
-pub use zgroup::{ZGroup, ZmxSrc};
+pub use zgroup::ZGroup;
 pub use zmx_info::zmx_stop_info;
 
 /// 要素の種類
@@ -350,9 +348,6 @@ pub struct Pick {
     /// 名前は前の版と同じ extra（読めない前の作業の状態は、要素を既定にせず状態ごと読まない）
     #[serde(rename = "extra", with = "raw::block_value")]
     pub(crate) block: lensbench_project::Block,
-    /// 種類だけが持つ欄（自作の玉・平板、鏡、BS、開口、.zmx。[`KindData`]、読み書きは [`Pick::custom`] など）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) data: Option<Box<KindData>>,
     /// 多重構成のピックアップ（この要素の行。[`McPick`]）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) mc_picks: Vec<McPick>,
@@ -392,7 +387,6 @@ impl Default for Pick {
             lock_place: false,
             // 既定の種類（カタログの玉）の空のブロック
             block: raw::empty_catalog(),
-            data: None,
             ports: Vec::new(),
             mc_picks: Vec::new(),
             mc_rank: BTreeMap::new(),
@@ -493,7 +487,6 @@ impl Pick {
                 )
                 .expect("import block");
                 // .zmx の絞りをそのまま使う（範囲に絞りが無ければ外す。ブロックの stop の既定）
-                p.zmx_mut();
             }
             ElemKind::Stop => {
                 p.block =
@@ -587,9 +580,13 @@ impl Pick {
             // 絞り・群は要素の値（状態の値・群の欄と同じ所）
             ElemKind::ZmxRange => {
                 let mut b = self.raw_block(id);
-                let gs: Vec<Value> = self.zmx().zgroups.iter().filter_map(ZGroup::json).collect();
-                if !gs.is_empty() {
-                    b["groups"] = Value::Array(gs);
+                let gs = self.zgroups_out();
+                if gs.is_empty() {
+                    if let Some(o) = b.as_object_mut() {
+                        o.remove("groups");
+                    }
+                } else {
+                    b["groups"] = serde_json::to_value(gs).unwrap_or_default();
                 }
                 b
             }
@@ -916,7 +913,7 @@ impl Combo {
             .all()
             .iter()
             .filter_map(|l| self.get(l))
-            .flat_map(|p| &p.zmx().zgroups)
+            .flat_map(Pick::zgroups)
         {
             for (n, set) in states.iter_mut() {
                 if let Some(m) = self.state_block(n, g.key()).filter(|_| !g.key().is_empty()) {

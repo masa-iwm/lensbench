@@ -88,7 +88,7 @@ impl Combo {
 
     /// 場所 l の要素の .zmx の中の群 g の、状態の値の id（無ければ None）
     fn zgroup_key(&self, l: &crate::combo_tree::Loc, g: usize) -> Option<String> {
-        let z = self.get(l)?.zmx().zgroups.get(g)?;
+        let z = self.get(l)?.zgroups().get(g)?.clone();
         (!z.key().is_empty()).then(|| z.key().to_string())
     }
 
@@ -107,10 +107,12 @@ impl Combo {
         x: Option<f64>,
     ) {
         if x.is_some() {
-            if let Some(z) = self.get_mut(l).and_then(|p| p.zmx_mut().zgroups.get_mut(g)) {
-                if z.id.is_empty() {
-                    z.id = z.name.trim().to_string();
-                }
+            if let Some(p) = self.get_mut(l) {
+                p.with_zgroups(|gs| {
+                    if let Some(z) = gs.get_mut(g).filter(|z| z.id.is_empty()) {
+                        z.id = z.name.trim().to_string();
+                    }
+                });
             }
         }
         if let Some(k) = self.zgroup_key(l, g) {

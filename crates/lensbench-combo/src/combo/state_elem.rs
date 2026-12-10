@@ -96,7 +96,7 @@ impl Combo {
                         .chain(p.ports.iter().flat_map(|b| &b.lead))
                         .map(|a| a.id.clone()),
                 );
-                s.extend(p.zmx().zgroups.iter().map(|g| g.key().to_string()));
+                s.extend(p.zgroups().iter().map(|g| g.key().to_string()));
             }
         }
         s.extend(self.groups.iter().map(|g| g.name.clone()));

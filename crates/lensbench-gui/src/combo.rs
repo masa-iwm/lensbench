@@ -971,7 +971,8 @@ fn zgroups_ui(ui: &mut Ui, p: &mut Pick, weak: Color32) {
     ));
     let mut remove = None;
     let path = p.source_file().to_string();
-    for (i, g) in p.zmx_mut().zgroups.iter_mut().enumerate() {
+    let mut gs = p.zgroups();
+    for (i, g) in gs.iter_mut().enumerate() {
         ui.add(
             crate::widgets::Num::new(&mut g.from)
                 .range(1..=9999)
@@ -991,21 +992,18 @@ fn zgroups_ui(ui: &mut Ui, p: &mut Pick, weak: Color32) {
         }
     }
     if let Some(i) = remove {
-        p.zmx_mut().zgroups.remove(i);
+        gs.remove(i);
         crate::state_table::zgroup_removed(p, i);
     }
     if ui.small_button(tr("+ Group")).clicked() {
-        let from = p
-            .zmx()
-            .zgroups
-            .last()
-            .map_or(p.range()[0].max(1), |g| g.to + 1);
-        p.zmx_mut().zgroups.push(ZGroup {
+        let from = gs.last().map_or(p.range()[0].max(1), |g| g.to + 1);
+        gs.push(ZGroup {
             from,
             to: from,
             ..Default::default()
         });
     }
+    p.with_zgroups(|v| *v = gs);
 }
 
 /// 群の役割と移動。群の名前は要素の設定の「群」で付ける。状態を選んでいれば移動はその状態の値。

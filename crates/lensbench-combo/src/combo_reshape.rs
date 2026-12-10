@@ -238,7 +238,6 @@ impl Combo {
                 q.kind = part.0;
                 // 中身は分けた行（玉のブロック・面の並びは下で行から作り直す）
                 q.block = Pick::new(part.0).block;
-                q.data = Pick::new(part.0).data;
                 // 行は光の進む順なので、反転は持たない（中身を作り直したので反転も消えている）
                 let mut rs = rows[part.1.clone()].to_vec();
                 // 最後の面の後の間隔は要素の後の空気
