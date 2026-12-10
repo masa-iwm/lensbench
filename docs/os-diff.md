@@ -40,6 +40,8 @@ lensbench は OpticStudio（主に 2026 R1.01、26.1）の出力と照合して�
   大きくずれる（[.zmx のメリットファンクション](optimize.md#zmx-のメリットファンクション)）。
 - 相対照度の実効 F 値: OpticStudio の既定の Ray Density 10 では数 % 大きい。けられる視野では瞳の標本が粗い
   （[相対照度](analysis.md#フットプリント相対照度けられ)）。
+- 実光線エイミングをかけた光線: OpticStudio のエイミングは絞りの上で 1e-7 mm ほどまで合わせて止まるので、光線の位置は 2e-7 mm、
+  方向は 1e-8、OPD は 2e-3 波まで合う（エイミングなしは丸め誤差まで合う: 位置 1e-11 mm、方向 1e-12、OPD 5e-6 波。OpticStudio 26.1）。
 - 像面湾曲の子午の焦点: OpticStudio は主光線と +0.001 の片側の差分、lensbench は中心差分（軸外で 1e-4 mm）。縦収差の瞳 0 の行は、
   OpticStudio が瞳 0.005 ほどの実光線、lensbench は近軸（1e-5 mm）。
 - Sag Table の刻みを省いたとき: lensbench は max-y の 1/30。OpticStudio は max-y を狭めると別の決め方になる。
