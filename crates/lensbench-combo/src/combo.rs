@@ -26,6 +26,8 @@ pub use catalog_elem::catalog_vendor;
 pub mod custom_lens;
 mod detector;
 mod element;
+pub mod elems;
+pub use elems::{Elems, GroupNode, Node};
 pub mod end_face;
 mod finishes;
 pub mod join;
@@ -53,7 +55,7 @@ pub use custom_lens::CustomLens;
 pub use detector::{nest, new_detector, DetectorBlock};
 pub use mech::{MechExt, MechPlacement};
 pub use mirror::MirrorData;
-pub use states::{remap_rank, McComment, McPick, StateMap};
+pub use states::{remap_index_picks, remap_index_rank, remap_rank, McComment, McPick, StateMap};
 pub use zgroup::ZGroup;
 pub use zmx_info::zmx_stop_info;
 
@@ -358,9 +360,6 @@ pub struct Pick {
     /// 分岐した BS の口 B（透過）・C（反射）・D（B から戻る光の反射）の先（3 つ。空は分岐なし。分岐した BS は並びの最後）
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) ports: Vec<Branch>,
-    /// 入っている群の名前（外から内。続く同じ名前の要素を群のブロックにし入れ子に。空は群なし、前の版の文字 1 つも読む）
-    #[serde(deserialize_with = "crate::combo_groups::group_path")]
-    pub(crate) group: Vec<String>,
     /// edits・ops を付けたときの面の並びの印（[`Pick::surf_sig`]）。面の数・順・元が変わったら上書きを外す
     #[serde(skip_serializing_if = "String::is_empty")]
     pub(crate) edits_for: String,
@@ -388,7 +387,6 @@ impl Default for Pick {
             ports: Vec::new(),
             mc_picks: Vec::new(),
             mc_rank: BTreeMap::new(),
-            group: Vec::new(),
             edits_for: String::new(),
         }
     }
@@ -620,7 +618,8 @@ pub struct StatePlace {
 #[serde(default)]
 pub struct Combo {
     pub name: String,
-    pub(crate) picks: Vec<Pick>,
+    /// 要素の並び（群は群のノードの入れ子）
+    pub(crate) picks: Elems,
     /// 前の絞り（絞りの要素が無いとき最初の要素の前に置く、id の無い絞りのブロック）。半径は開口が EPD なら使わず、
     /// 入射瞳径の半分（[`Combo::lead_semi`]）。開口の形・散乱・反射率もプロジェクトと同じ型で持つ
     pub(crate) lead_stop: lensbench_project::Block,
@@ -646,8 +645,6 @@ pub struct Combo {
     /// 多重構成の表で並べ替えた組合せの行の順位（要素の行は [`Pick::mc_rank`]。`gui.view.mc_order` に保存）
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub mc_rank: BTreeMap<String, u32>,
-    /// 群の役割・移動（名前は要素の group）
-    pub groups: Vec<GroupDef>,
     /// 最後に置く検出器（拡張の検出器のブロック。プロジェクトの最後のブロックをそのまま持つ）
     pub detector: Option<DetectorBlock>,
     /// 最初の要素の前の空気（前の絞りが無いとき。開いたプロジェクトの先頭の id の無い空気のブロック、
@@ -657,26 +654,6 @@ pub struct Combo {
     /// 系の値（ブロック・状態・機構部品・GUI の欄を除いたプロジェクト。開口・波長・物体距離・エイミング・
     /// clip・硝材カタログ・膜・マクロ・像面・物体面・環境など）
     pub sys: lensbench_project::Project,
-}
-
-/// 組合せの群（プロジェクトの group ブロック）の役割と移動
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(default)]
-pub struct GroupDef {
-    pub name: String,
-    /// zoom・focus・fixed（空は無し）
-    pub role: String,
-    /// 群の移動 [mm]（光の進む向きが正。前の間隔に足し、後の間隔から引く）
-    pub shift: f64,
-    /// 置き方（ON/OFF・偏心・傾き。群のブロックの `on`・`off`・`decenter`・`tilt`）
-    #[serde(skip_serializing_if = "crate::combo::is_default_place")]
-    pub place: lensbench_project::Place,
-    /// 群の最後の要素の後の空気のうち、群の中にあるものの数（ほかは群の後）
-    #[serde(skip_serializing_if = "crate::combo::is_zero_usize")]
-    pub tail_air: usize,
-    /// プロジェクトの群に id が無い（name は仮の名前で、書き出しでは id を書かない）
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub anon: bool,
 }
 
 pub(crate) fn is_default_place(p: &lensbench_project::Place) -> bool {
@@ -719,7 +696,7 @@ impl Default for Combo {
     fn default() -> Self {
         Combo {
             name: tr("Catalog lens combination").into(),
-            picks: Vec::new(),
+            picks: Elems::default(),
             lead_stop: lead_stop_block(STOP_SEMI),
             stop_air: Air::new(2.0),
             field_solve: FieldSolve::default(),
@@ -729,7 +706,6 @@ impl Default for Combo {
             mc_picks: Vec::new(),
             mc_comments: Vec::new(),
             mc_rank: BTreeMap::new(),
-            groups: Vec::new(),
             detector: None,
             front_air: None,
             sys: default_sys(),
@@ -740,7 +716,7 @@ impl Default for Combo {
 impl Combo {
     /// 要素の数（分岐の先も）・状態の数・面の上書きの数（消す操作の後に「Ctrl+Z で戻す」を出す）
     pub fn census(&self) -> [usize; 3] {
-        fn walk(ps: &[Pick], n: &mut [usize; 3]) {
+        fn walk(ps: &Elems, n: &mut [usize; 3]) {
             for p in ps {
                 n[0] += 1;
                 n[2] += p.edits().len() + p.ops().len();
@@ -779,7 +755,7 @@ impl Combo {
 
     /// 要素（分岐の先も）の .zmx・ユーザーカタログのファイルのパスを f で変える（設定の相対パス）
     pub fn map_paths(&mut self, f: &impl Fn(&str) -> String) {
-        fn walk(ps: &mut [Pick], f: &impl Fn(&str) -> String) {
+        fn walk(ps: &mut Elems, f: &impl Fn(&str) -> String) {
             for p in ps {
                 if !p.source_file().is_empty() {
                     p.set_source_file(f(p.source_file()));
@@ -983,11 +959,10 @@ impl Combo {
                 }
             }
         }
-        // 群の移動・ON/OFF・偏心・傾き。群のブロックにした名前だけ（要素から外した群・要素の名前と同じ名前・
-        // id の無い群は書かない）
+        // 群の移動・ON/OFF・偏心・傾き（id の無い群は書かない）
         for d in self
-            .groups
-            .iter()
+            .groups()
+            .into_iter()
             .filter(|d| grouped.contains(&d.name) && !d.anon)
         {
             for (n, set) in states.iter_mut() {

@@ -1200,6 +1200,6 @@ fn group_shift_and_field_weight_picks_go_to_states() {
     assert!(picks::pick_of(&d, &fw, "B").is_some());
     assert!(d.state_picks("B").is_empty());
     // id の無い群の移動はブロックの住所が無いので、ピックアップを持てない
-    d.groups[0].anon = true;
+    d.group_at_mut(0).expect("group").anon = true;
     assert!(!picks::pickable(&d, &sh));
 }

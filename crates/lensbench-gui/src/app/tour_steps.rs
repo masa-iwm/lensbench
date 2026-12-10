@@ -310,7 +310,7 @@ impl App {
             .collect();
         pos.sort_by(|a, b| a.efl.total_cmp(&b.efl));
         let d = &mut self.c.d.doc;
-        d.combo.elem_list_mut().clear();
+        d.combo.set_elems(Vec::new());
         for l in pos.iter().take(2) {
             b.add_pick(d, l);
         }

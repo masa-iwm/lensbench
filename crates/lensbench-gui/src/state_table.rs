@@ -19,8 +19,8 @@ use crate::theme;
 mod picks;
 mod sheet_view;
 pub(crate) use picks::{
-    drop_unused_groups, from_states as picks_from_states, order_from_json, order_json,
-    to_states as picks_to_states, zgroup_removed,
+    from_states as picks_from_states, order_from_json, order_json, to_states as picks_to_states,
+    zgroup_removed,
 };
 #[cfg(test)]
 use picks::{remap_index_picks, remap_index_rank};
@@ -474,7 +474,7 @@ impl Item {
             Item::Place(l, k) => format!("{} {}", el(l), PLACE[*k]),
             Item::Shift(g) => format!(
                 "{} {}",
-                c.groups
+                c.groups()
                     .get(*g)
                     .map(|g| g.name.as_str())
                     .unwrap_or_default(),
@@ -515,7 +515,7 @@ impl Item {
                 Val::Num(place_get(c, l, st, *k))
             }
             Item::Shift(g) => {
-                let base = c.groups.get(*g)?.shift;
+                let base = c.groups().get(*g)?.shift;
                 Val::Num(st.and_then(|n| c.group_state_shift(*g, n)).unwrap_or(base))
             }
             Item::ZShift(l, g) => {
@@ -646,7 +646,7 @@ impl Item {
             (Item::Shift(g), Val::Num(x)) => match key {
                 Some(n) => c.set_group_state_shift(*g, &n, Some(x)),
                 None => {
-                    if let Some(g) = c.groups.get_mut(*g) {
+                    if let Some(g) = c.group_at_mut(*g) {
                         g.shift = x;
                     }
                 }
@@ -855,7 +855,7 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
         }
         out.extend(faces);
     }
-    for (g, d) in c.groups.iter().enumerate() {
+    for (g, d) in c.groups().into_iter().enumerate() {
         if c.group_has_state_shift(g) || (all && !d.role.is_empty()) || pin(&Item::Shift(g)) {
             out.push(Item::Shift(g));
         }
@@ -1019,7 +1019,7 @@ fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bo
                 });
             });
         }
-        let gs: Vec<usize> = (0..c.groups.len()).collect();
+        let gs: Vec<usize> = (0..c.groups().len()).collect();
         if !gs.is_empty() {
             ui.separator();
             for g in gs {

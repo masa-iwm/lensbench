@@ -167,7 +167,7 @@ pub(super) fn set_pick(c: &mut Combo, it: &Item, to: &str, src: &Src, scale: f64
 pub(super) fn pickable(c: &Combo, it: &Item) -> bool {
     match it {
         Item::Stop | Item::Comment(_) => false,
-        Item::Shift(g) => c.groups.get(*g).is_some_and(|d| !d.anon),
+        Item::Shift(g) => c.groups().get(*g).is_some_and(|d| !d.anon),
         Item::Face(f) => !f.field.starts_with(crate::combo_tree::CB_FIELD),
         _ => true,
     }
@@ -239,50 +239,7 @@ pub(super) fn remove_row_picks(c: &mut Combo, it: &Item) {
     }
 }
 
-/// 番号で指す行（群の移動 `shift:g`・`zshift:g`）の番号を map で付け替える（ピックアップの行と元の行の両方）。
-/// 消えた番号（map が None）を指すピックアップは外す
-pub(super) fn remap_index_picks(
-    v: &mut Vec<McPick>,
-    head: &str,
-    map: &dyn Fn(usize) -> Option<usize>,
-) {
-    let re = |k: &str| -> Option<Option<String>> {
-        let i = k
-            .strip_prefix(head)?
-            .strip_prefix(':')?
-            .parse::<usize>()
-            .ok()?;
-        Some(map(i).map(|j| format!("{head}:{j}")))
-    };
-    v.retain_mut(|m| {
-        for s in [&mut m.key, &mut m.row] {
-            match re(s) {
-                None => {}
-                Some(None) => return false,
-                Some(Some(n)) => *s = n,
-            }
-        }
-        true
-    });
-}
-
-/// 番号で指す行の名前 `head:i` の i
-fn index_of(k: &str, head: &str) -> Option<usize> {
-    k.strip_prefix(head)?.strip_prefix(':')?.parse().ok()
-}
-
-pub(crate) use lensbench_combo::combo::remap_rank;
-
-/// 番号で指す行（`head:i`）の順位の鍵を map で付け替える（消えた番号は外す）
-pub(super) fn remap_index_rank(
-    m: &mut BTreeMap<String, u32>,
-    head: &str,
-    map: &dyn Fn(usize) -> Option<usize>,
-) {
-    remap_rank(m, &|k| {
-        index_of(k, head).map(|i| map(i).map(|j| format!("{head}:{j}")))
-    });
-}
+pub(crate) use lensbench_combo::combo::{remap_index_picks, remap_index_rank};
 
 fn rank_map<'a>(c: &'a Combo, loc: &Option<Loc>) -> Option<&'a BTreeMap<String, u32>> {
     match loc {
@@ -571,8 +528,8 @@ fn item_row(c: &Combo, grouped: &BTreeSet<String>, it: &Item) -> Option<ValueAt>
         Item::ZShift(l, g) => item(l, format!("groups/{g}/shift")),
         // 群の移動は群のブロック（名前の無い群・ブロックにならない群は書けない）
         Item::Shift(g) => {
-            let d = c
-                .groups
+            let gs = c.groups();
+            let d = gs
                 .get(*g)
                 .filter(|d| !d.anon && grouped.contains(&d.name))?;
             Some(ValueAt::Item(ItemAt {
@@ -627,7 +584,7 @@ fn row_item_of(c: &Combo, r: &ValueAt) -> Option<(Option<Loc>, Item)> {
         }
         ValueAt::Item(i) => {
             if i.item == "shift" {
-                if let Some(g) = c.groups.iter().position(|d| d.name == i.block && !d.anon) {
+                if let Some(g) = c.groups().iter().position(|d| d.name == i.block && !d.anon) {
                     return Some((None, Item::Shift(g)));
                 }
             }
@@ -744,33 +701,4 @@ pub(crate) fn zgroup_removed(p: &mut crate::combo::Pick, i: usize) {
     };
     remap_index_picks(p.mc_picks_mut(), "zshift", &map);
     remap_index_rank(p.mc_rank_mut(), "zshift", &map);
-}
-
-/// 使わなくなった既定のままの群（名前を打つ途中の群など）を消し、群の移動の行（群を番号で指す）を今の番号へ付け替える
-pub(crate) fn drop_unused_groups(combo: &mut Combo, names: &[String]) {
-    let before: Vec<String> = combo.groups.iter().map(|d| d.name.clone()).collect();
-    let shifted: Vec<String> = before
-        .iter()
-        .filter(|n| combo.state_item_count(n, "shift") > 0)
-        .cloned()
-        .collect();
-    combo.groups.retain(|d| {
-        names.contains(&d.name) || !d.role.is_empty() || d.shift != 0.0 || shifted.contains(&d.name)
-    });
-    if combo.groups.len() == before.len() {
-        return;
-    }
-    let after: Vec<String> = combo.groups.iter().map(|d| d.name.clone()).collect();
-    let map = |i: usize| {
-        before
-            .get(i)
-            .and_then(|n| after.iter().position(|x| x == n))
-    };
-    remap_index_picks(&mut combo.mc_picks, "shift", &map);
-    remap_index_rank(&mut combo.mc_rank, "shift", &map);
-    for l in combo.all() {
-        if let Some(p) = combo.get_mut(&l) {
-            remap_index_picks(p.mc_picks_mut(), "shift", &map);
-        }
-    }
 }

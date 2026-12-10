@@ -40,8 +40,8 @@ impl Core {
             .collect();
         moves.sort();
         moves.extend(
-            c.groups
-                .iter()
+            c.groups()
+                .into_iter()
                 .enumerate()
                 .filter(|(_, g)| !g.anon && units.contains(&g.name))
                 .map(|(i, g)| {
@@ -173,7 +173,7 @@ impl Core {
                 continue;
             }
             let g = c
-                .groups
+                .groups()
                 .iter()
                 .position(|g| g.name == *id && !g.anon)
                 .ok_or_else(|| cant(tr("no element or group with this id")))?;
@@ -181,17 +181,21 @@ impl Core {
                 if c.group_has_state_shift(g) {
                     return Err(cant(tr("configurations change its shift")));
                 }
-                c.groups[g].shift = x;
+                if let Some(d) = c.group_at_mut(g) {
+                    d.shift = x;
+                }
             }
             if moved {
                 if c.state_item_count(id, "decenter") + c.state_item_count(id, "tilt") > 0 {
                     return Err(cant(tr("configurations change its decenter or tilt")));
                 }
-                let old = c.groups[g].place.clone();
+                let old = c.groups()[g].place.clone();
                 let new = old
                     .moved_by(d)
                     .ok_or_else(|| cant(tr("a tilt of a decentered element; change it by hand")))?;
-                c.groups[g].place = new;
+                if let Some(d) = c.group_at_mut(g) {
+                    d.place = new;
+                }
                 undo.push((
                     id.clone(),
                     combo::StatePlace {
@@ -213,7 +217,7 @@ impl Core {
         for (id, pl) in undo {
             if let Some(p) = ids.get(id).and_then(|l| c.get_mut(l)) {
                 p.set_base_place(*pl);
-            } else if let Some(g) = c.groups.iter_mut().find(|g| g.name == *id) {
+            } else if let Some(g) = c.group_mut(id) {
                 g.place.decenter = pl.decenter;
                 g.place.tilt = pl.tilt;
             }

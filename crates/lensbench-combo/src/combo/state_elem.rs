@@ -99,7 +99,7 @@ impl Combo {
                 s.extend(p.zgroups().iter().map(|g| g.key().to_string()));
             }
         }
-        s.extend(self.groups.iter().map(|g| g.name.clone()));
+        s.extend(self.groups().iter().map(|g| g.name.clone()));
         s.remove("");
         s
     }

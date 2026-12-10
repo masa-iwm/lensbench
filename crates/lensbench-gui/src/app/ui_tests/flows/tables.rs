@@ -46,14 +46,14 @@ fn flow_multi_config_cell() {
     assert!(
         format!(
             "{:?} {:?}",
-            c.groups,
+            c.groups(),
             c.state_names()
                 .map(|n| c.state_system(n))
                 .collect::<Vec<_>>()
         )
         .contains("0.55"),
         "[multi-config] {:?}",
-        c.groups
+        c.groups()
     );
     assert_eq!(
         d.app().test_state()["status_error"],

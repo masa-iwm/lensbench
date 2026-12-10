@@ -3,7 +3,6 @@
 use lensbench_combo::combo::{Combo, ElemKind, Pick};
 use lensbench_combo::combo_tree::Loc;
 
-use lensbench_combo::combo::GroupDef;
 use lensbench_combo::combo_groups::*;
 
 fn lenses(n: usize) -> Combo {
@@ -15,7 +14,9 @@ fn locs(r: std::ops::RangeInclusive<usize>) -> Vec<Loc> {
 }
 
 fn paths(c: &Combo) -> Vec<String> {
-    c.elems().iter().map(|p| p.group().join("/")).collect()
+    (0..c.elems().len())
+        .map(|i| c.group_path(&[i]).join("/"))
+        .collect()
 }
 
 #[test]
@@ -42,36 +43,61 @@ fn make_nest_and_ungroup() {
     assert!(c.make_group(&[vec![0], vec![2]], "X").is_err());
     // 解除: 中の要素・内側の群は残り、役割・移動も消える
     // 群にしたときに役割・移動の欄もできる
-    let d = c
-        .groups
-        .iter_mut()
-        .find(|g| g.name == "G1")
-        .expect("G1 def");
+    let d = c.group_mut("G1").expect("G1 def");
     d.role = "zoom".into();
     assert!(c.group_settings("G1").is_some());
     c.ungroup("G1").unwrap();
     assert_eq!(paths(&c), ["G0", "G0", "G0/G2", "G0/G2"]);
-    assert!(c.groups.iter().all(|g| g.name != "G1"));
+    assert!(c.groups().iter().all(|g| g.name != "G1"));
     assert!(c.ungroup("G1").is_err());
     assert_eq!(c.group_names(), ["G0", "G2"]);
     assert_eq!(c.group_choices(&[2]), ["G0", "G0/G2"]);
 }
 
 #[test]
-fn path_text_and_old_files() {
+fn path_text() {
     assert_eq!(group_path_of(" G1 / G2 /"), ["G1", "G2"]);
     assert!(group_path_of("").is_empty());
-    // 前の版の名前 1 つの文字も読む
-    let mut v = serde_json::to_value(Pick::new(ElemKind::Lens)).unwrap();
-    v["group"] = serde_json::json!("G1");
-    let p: Pick = serde_json::from_value(v.clone()).unwrap();
-    assert_eq!(*p.group(), ["G1"]);
-    v["group"] = serde_json::json!("");
-    let p: Pick = serde_json::from_value(v.clone()).unwrap();
-    assert!(p.group().is_empty());
-    v["group"] = serde_json::json!(["G1", "G2"]);
-    let p: Pick = serde_json::from_value(v).unwrap();
-    assert_eq!(*p.group(), ["G1", "G2"]);
+}
+
+/// 群の欄（要素ごとの群の道）で組み直す: 続く同じ名前の要素が 1 つの群、役割は名前で引き継ぐ。
+/// 要素の名前と同じ名前は群にしない
+#[test]
+fn set_group_path_regroups() {
+    let mut c = lenses(4);
+    c.make_group(&locs(1..=2), "G1").unwrap();
+    c.group_mut("G1").unwrap().role = "zoom".into();
+    // 後の要素を同じ群へ
+    c.set_group_path(&[3], vec!["G1".into()]);
+    assert_eq!(paths(&c), ["", "G1", "G1", "G1"]);
+    assert_eq!(c.group("G1").unwrap().role, "zoom");
+    // 真ん中を内の群へ
+    c.set_group_path(&[2], vec!["G1".into(), "G2".into()]);
+    assert_eq!(paths(&c), ["", "G1", "G1/G2", "G1"]);
+    // 真ん中を外すと、離れた続きは群にしない（最初の続きだけ）
+    c.set_group_path(&[2], Vec::new());
+    assert_eq!(paths(&c), ["", "G1", "", ""]);
+    let id = c.ids()[0].clone();
+    c.set_group_path(&[3], vec![id]);
+    assert_eq!(paths(&c), ["", "G1", "", ""]);
+}
+
+/// 群の移動の行（群を番号で指す）は、群を作る・解除する・要素を消して群が無くなると今の番号へ付け替わる
+#[test]
+fn group_rows_follow_group_order() {
+    let mut c = lenses(4);
+    c.make_group(&locs(2..=3), "G2").unwrap();
+    c.mc_rank.insert("shift:0".into(), 1);
+    // 前に群を作ると G2 は 1 番に
+    c.make_group(&locs(0..=0), "G1").unwrap();
+    assert_eq!(c.groups()[1].name, "G2");
+    assert!(c.mc_rank.contains_key("shift:1"), "{:?}", c.mc_rank);
+    c.ungroup("G1").unwrap();
+    assert!(c.mc_rank.contains_key("shift:0"), "{:?}", c.mc_rank);
+    c.remove_elem(3);
+    c.remove_elem(2);
+    assert!(c.groups().is_empty());
+    assert!(c.mc_rank.is_empty(), "{:?}", c.mc_rank);
 }
 
 /// 入れ子の群は入れ子の群のブロックに書かれ（最後の要素の後の空気は群の外）、開き直すと同じ道に戻る。
@@ -85,14 +111,7 @@ fn nested_groups_round_trip_and_move() {
     c.make_group(&locs(1..=3), "G1").unwrap();
     c.make_group(&locs(2..=3), "G2").unwrap();
     c.push_state("tele");
-    *c.groups
-        .iter_mut()
-        .find(|g| g.name == "G2")
-        .expect("G2 def") = GroupDef {
-        name: "G2".into(),
-        role: "focus".into(),
-        ..Default::default()
-    };
+    c.group_mut("G2").expect("G2 def").role = "focus".into();
     c.set_state_item("tele", "G2", "shift", Some(serde_json::json!(1.5)));
     let v = c.project();
     let b = v["blocks"].as_array().unwrap();
@@ -109,13 +128,7 @@ fn nested_groups_round_trip_and_move() {
     let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let back = Combo::from_project(&v, &root).unwrap();
     assert_eq!(paths(&back), paths(&c));
-    assert_eq!(
-        back.groups
-            .iter()
-            .find(|g| g.name == "G2")
-            .map(|g| g.role.as_str()),
-        Some("focus")
-    );
+    assert_eq!(back.group("G2").map(|g| g.role.as_str()), Some("focus"));
     // 状態 tele で G2 が 1.5 動く（前の空気が増え、後の空気が減る）
     let pr = lensbench_project::Project::from_json(&v.to_string()).unwrap();
     let env = lensbench_project::Env {
@@ -163,22 +176,13 @@ fn nested_groups_by_name_in_optimize_zoom_and_tolerance() {
     c.make_group(&locs(2..=3), "G2").unwrap();
     c.set_state_names(&["wide", "tele"]);
     for (name, role) in [("G1", "zoom"), ("G2", "focus")] {
-        c.groups
-            .iter_mut()
-            .find(|g| g.name == name)
-            .expect("group def")
-            .role = role.into();
+        c.group_mut(name).expect("group def").role = role.into();
     }
     let v = c.project();
     // 役割は入れ子の両方に付き、開き直しても残る
     let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let back = Combo::from_project(&v, &root).unwrap();
-    let role = |n: &str| {
-        back.groups
-            .iter()
-            .find(|g| g.name == n)
-            .map(|g| g.role.clone())
-    };
+    let role = |n: &str| back.group(n).map(|g| g.role.clone());
     assert_eq!(role("G1").as_deref(), Some("zoom"));
     assert_eq!(role("G2").as_deref(), Some("focus"));
     let pr = lensbench_project::Project::from_json(&v.to_string()).unwrap();
@@ -345,4 +349,123 @@ fn nested_group_in_the_middle_moves_inside() {
         (m[0].1 - 1.5).abs() < 1e-12 && (m[1].1 + 1.5).abs() < 1e-12,
         "{m:?}"
     );
+}
+
+/// 群の木は作業の状態（組合せの保存の形）で往復する（要素はそのまま、群は群の欄）
+#[test]
+fn group_tree_round_trips_in_the_saved_combo() {
+    let mut c = lenses(4);
+    c.make_group(&locs(1..=3), "G1").unwrap();
+    c.make_group(&locs(2..=3), "G2").unwrap();
+    c.group_mut("G2").unwrap().shift = 1.5;
+    let v = serde_json::to_value(&c).unwrap();
+    assert!(v["picks"][0].get("extra").is_some(), "{}", v["picks"][0]);
+    assert_eq!(v["picks"][1]["name"], "G1");
+    let back: Combo = serde_json::from_value(v).unwrap();
+    assert_eq!(back, c);
+}
+
+/// 分岐を作る BS（群の先頭・途中）は群から出て、後の要素は口の先へ移る。組合せを読み直すときの並べ直し
+/// （分岐のある BS の後の要素を口の先へ）でも同じ
+#[test]
+fn a_branching_splitter_leaves_its_group() {
+    for first in [true, false] {
+        let mut c = Combo::with_elems(vec![
+            Pick::new(ElemKind::Plate),
+            Pick::new(ElemKind::Splitter),
+            Pick::new(ElemKind::Plate),
+        ]);
+        let range = if first { locs(1..=2) } else { locs(0..=1) };
+        c.make_group(&range, "G").unwrap();
+        c.set_branched(&[1], true);
+        assert!(c.group_path(&[1]).is_empty(), "first {first}");
+        assert_eq!(c.elems().len(), 2, "first {first}");
+        let b = &c.project()["blocks"];
+        let bs = b
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["type"] == "splitter")
+            .expect("BS at the top");
+        assert!(bs.get("ports").is_some(), "first {first}");
+        // 群は残る（群の先頭の BS なら後ろの要素で口の先に、途中なら前の部分で）
+        assert_eq!(c.group_names(), ["G"], "first {first}");
+    }
+    // 並べ直し: 群の先頭の分岐のある BS の後に要素が残る形
+    let mut c = Combo::with_elems(vec![
+        Pick::new(ElemKind::Plate),
+        Pick::new(ElemKind::Splitter),
+        Pick::new(ElemKind::Plate),
+    ]);
+    c.make_group(&locs(1..=2), "G").unwrap();
+    c.get_mut(&[1])
+        .unwrap()
+        .ports_mut()
+        .extend(vec![Default::default(); 3]);
+    c.normalize();
+    assert!(c.group_path(&[1]).is_empty());
+    assert_eq!(c.elems().len(), 2);
+    assert!(c.elems()[1].is_branched());
+}
+
+/// 分岐を作る BS のすぐ後から始まる群は、群のまま口の先へ移る（並べ直しでも）
+#[test]
+fn a_group_after_a_branching_splitter_moves_into_the_port() {
+    let three = || {
+        let mut c = Combo::with_elems(vec![
+            Pick::new(ElemKind::Splitter),
+            Pick::new(ElemKind::Plate),
+            Pick::new(ElemKind::Plate),
+        ]);
+        c.make_group(&locs(1..=2), "G").unwrap();
+        c
+    };
+    let mut c = three();
+    c.set_branched(&[0], true);
+    assert_eq!(c.elems().len(), 1);
+    let port = usize::from(c.elems()[0].bs().arm_r);
+    assert_eq!(c.group_path(&[0, port, 0]), ["G"]);
+    assert_eq!(c.group_path(&[0, port, 1]), ["G"]);
+    let mut c = three();
+    c.get_mut(&[0])
+        .unwrap()
+        .ports_mut()
+        .extend(vec![Default::default(); 3]);
+    c.normalize();
+    assert_eq!(c.elems().len(), 1);
+    assert_eq!(c.group_path(&[0, port, 0]), ["G"]);
+}
+
+/// 群が BS とその後ろの要素だけなら、分岐を作ると BS は群の前へ出て、群は役割・移動のまま口の先へ移る（並べ直しでも）
+#[test]
+fn a_group_led_by_a_branching_splitter_moves_into_the_port() {
+    let three = || {
+        let mut c = Combo::with_elems(vec![
+            Pick::new(ElemKind::Splitter),
+            Pick::new(ElemKind::Plate),
+            Pick::new(ElemKind::Plate),
+        ]);
+        c.make_group(&locs(0..=2), "G").unwrap();
+        let g = c.group_mut("G").unwrap();
+        g.role = "focus".into();
+        g.shift = 1.5;
+        c
+    };
+    let mut c = three();
+    c.set_branched(&[0], true);
+    let port = usize::from(c.elems()[0].bs().arm_r);
+    assert!(c.group_path(&[0]).is_empty());
+    assert_eq!(c.group_path(&[0, port, 0]), ["G"]);
+    assert_eq!(c.group_path(&[0, port, 1]), ["G"]);
+    let g = c.group("G").expect("G");
+    assert_eq!((g.role.as_str(), g.shift), ("focus", 1.5));
+    let mut c = three();
+    c.get_mut(&[0])
+        .unwrap()
+        .ports_mut()
+        .extend(vec![Default::default(); 3]);
+    c.normalize();
+    assert!(c.group_path(&[0]).is_empty());
+    assert_eq!(c.group_path(&[0, port, 1]), ["G"]);
+    assert_eq!(c.group("G").map(|g| g.shift), Some(1.5));
 }

@@ -142,7 +142,7 @@ impl McSheet<'_> {
                 }
             }
         }
-        for g in 0..c.groups.len() {
+        for g in 0..c.groups().len() {
             push(Item::Shift(g));
         }
         // 同じ名前の要素があると名前が重なるので、2 つ目からは (2)・(3)… を付けて見分ける

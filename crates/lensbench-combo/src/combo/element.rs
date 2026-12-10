@@ -4,14 +4,13 @@ use super::*;
 use lensbench_project::{Block, OffMode};
 
 impl Pick {
-    /// 種類を変えた要素。置き方・後の空気・ON/OFF・状態ごとの値・群・id・ロックは残し、種類ごとの欄は新しい種類の
+    /// 種類を変えた要素。置き方・後の空気・ON/OFF・状態ごとの値・id・ロックは残し、種類ごとの欄は新しい種類の
     /// 既定にする（前の種類のファイル・面・上書きなどを持ち越さない）
     pub fn retyped(&self, kind: ElemKind) -> Pick {
         let mut p = Pick {
             after: self.after.clone(),
             locked: self.locked,
             lock_place: self.lock_place,
-            group: self.group.clone(),
             ..Pick::new(kind)
         };
         *p.id_mut() = self.id().to_string();
@@ -36,7 +35,7 @@ impl Pick {
     }
 
     /// カタログの玉 `new`（[`crate::catalog::pick_from`] で作ったもの）に差し替えた要素。中身は新しい品のもの、
-    /// 置き方・後の空気・ON/OFF・状態ごとの値・群・id・前の絞りは元の要素のまま（[`Pick::retyped`] と同じものを持ち越す）。
+    /// 置き方・後の空気・ON/OFF・状態ごとの値・id・前の絞りは元の要素のまま（[`Pick::retyped`] と同じものを持ち越す）。
     /// 反転は新しい品が反転できるときだけ残す。id が前の型番そのものなら、新しい型番から付け直す（空いていれば
     /// 新しい型番。文書では id の変更で、id を指す所も付いていく）
     pub fn replaced_by(&self, new: Pick) -> Pick {
@@ -49,7 +48,6 @@ impl Pick {
         let mut p = Pick {
             after: keep.after,
             lock_place: keep.lock_place,
-            group: keep.group,
             ..new
         };
         *p.id_mut() = id;

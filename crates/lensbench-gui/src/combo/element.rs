@@ -42,6 +42,8 @@ pub(super) fn element_settings(
     // 状態で変わる値（ON/OFF・置き方・構成）も組合せの値。欄で変えたら最後に書き戻す
     let es0 = ElemState::read(combo, &step.loc, st);
     let mut es = es0.clone();
+    let group0 = combo.group_path(&step.loc);
+    let mut group = group0.clone();
     let Some(p) = combo.get_mut(&step.loc) else {
         return;
     };
@@ -128,9 +130,12 @@ pub(super) fn element_settings(
         });
     });
     // 構成への入れる・外すは「位置も」のロックでも変えられる（動かすのではないので）
-    ui.horizontal_wrapped(|ui| onoff_ui(ui, p, &mut es, st, k, weak, &groups));
+    ui.horizontal_wrapped(|ui| onoff_ui(ui, p, &mut es, st, k, weak, &groups, &mut group));
     if es != es0 {
         es.write(&es0, combo, &step.loc, st);
+    }
+    if group != group0 {
+        combo.set_group_path(&step.loc, group);
     }
     if air != air0 {
         if let Some(mut v) = combo.air_at_mut(&step.loc, st) {
@@ -165,10 +170,7 @@ pub(super) fn element_settings(
         });
     }
     // 要素の群の役割・移動（レイアウトのパネルの「群」と同じ）
-    let g = combo
-        .get(&step.loc)
-        .map(|p| p.group().clone())
-        .unwrap_or_default();
+    let g = combo.group_path(&step.loc);
     if detail == Detail::Full && !g.is_empty() {
         ui.horizontal_wrapped(|ui| groups_ui(ui, combo, weak, Some(&g)));
     }

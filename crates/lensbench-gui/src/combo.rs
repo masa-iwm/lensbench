@@ -1010,8 +1010,6 @@ fn zgroups_ui(ui: &mut Ui, p: &mut Pick, weak: Color32) {
 /// only はその群だけ（面の表の要素の設定: 要素の入っている群）
 fn groups_ui(ui: &mut Ui, combo: &mut Combo, weak: Color32, only: Option<&[String]>) {
     let mut names = combo.group_names();
-    let ids: Vec<String> = combo.ids_all().into_iter().map(|x| x.1).collect();
-    crate::state_table::drop_unused_groups(combo, &names);
     if let Some(o) = only {
         names.retain(|n| o.contains(n));
     }
@@ -1021,25 +1019,13 @@ fn groups_ui(ui: &mut Ui, combo: &mut Combo, weak: Color32, only: Option<&[Strin
     let st = combo.active_state().map(str::to_string);
     ui.label(RichText::new(tr("Group")).small().color(weak));
     for n in names {
-        if ids.contains(&n) {
-            ui.label(
-                RichText::new(trf(
-                    "{} is the same as an element name (not grouped)",
-                    &[&n],
-                ))
-                .color(ui.visuals().warn_fg_color),
-            );
+        let Some(gi) = combo.groups().iter().position(|d| d.name == n) else {
             continue;
-        }
-        if !combo.groups.iter().any(|d| d.name == n) {
-            combo.groups.push(GroupDef {
-                name: n.clone(),
-                ..Default::default()
-            });
-        }
-        let gi = combo.groups.iter().position(|d| d.name == n).unwrap();
+        };
         let state_shift = st.as_deref().and_then(|s| combo.group_state_shift(gi, s));
-        let d = &mut combo.groups[gi];
+        let Some(d) = combo.group_at_mut(gi) else {
+            continue;
+        };
         ui.label(RichText::new(&n).strong());
         role_combo(ui, ("g_role", n.as_str()), &mut d.role);
         let cur = state_shift.unwrap_or(d.shift);
@@ -1056,7 +1042,11 @@ fn groups_ui(ui: &mut Ui, combo: &mut Combo, weak: Color32, only: Option<&[Strin
         if x != cur {
             match st.as_deref() {
                 Some(s) => combo.set_group_state_shift(gi, s, Some(x)),
-                None => combo.groups[gi].shift = x,
+                None => {
+                    if let Some(d) = combo.group_at_mut(gi) {
+                        d.shift = x;
+                    }
+                }
             }
         }
         ui.add_space(8.0);
@@ -1130,7 +1120,8 @@ fn states_ui(ui: &mut Ui, combo: &mut Combo, views: &ViewCache, view: &mut View,
 }
 
 /// 要素の ON/OFF・OFF の残し方・鏡の往路を戻る。状態 st を選んでいれば ON/OFF と後の空気はその状態の値。k は欄の id
-/// groups は組合せにある群の名前（群の欄の補完）
+/// groups は組合せにある群の名前（群の欄の補完）。group は要素の群の道（欄で変えたら書き換える）
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn onoff_ui(
     ui: &mut Ui,
     p: &mut Pick,
@@ -1139,6 +1130,7 @@ pub(crate) fn onoff_ui(
     k: usize,
     weak: Color32,
     groups: &[String],
+    group: &mut Vec<String>,
 ) {
     if p.kind().has_on() {
         let hint = match st {
@@ -1173,12 +1165,12 @@ pub(crate) fn onoff_ui(
     // 群
     ui.label(RichText::new(tr("Group")).color(weak));
     // 入れ子の群は外から内へ「/」で区切る（G1/G2）
-    let mut text = p.group().join("/");
+    let mut text = group.join("/");
     let r = crate::widgets::name_edit::name_edit(ui, &mut text, 60.0, tr("Off"), groups, |_| true, "").on_hover_text(tr(
         "Consecutive elements with the same name form one group (role and shift below, or under Groups in the Layout panel). Nested groups go from outer to inner separated by / (G1/G2). In Lens Data, select surfaces with Shift and right-click to make a group",
     ));
     if r.changed() {
-        *p.group_mut() = crate::combo_groups::group_path_of(&text);
+        *group = crate::combo_groups::group_path_of(&text);
     }
     if p.kind() == ElemKind::ZmxRange {
         zgroups_ui(ui, p, weak);

@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::combo::{Air, Combo, ElemKind, GroupDef, Pick};
+use crate::combo::{Air, Combo, ElemKind, Elems, GroupNode, Node, Pick};
 
 /// BS の口の先の並び
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -17,14 +17,14 @@ use crate::combo::{Air, Combo, ElemKind, GroupDef, Pick};
 pub struct Branch {
     /// BS の口から最初の要素までの空気のブロックの並び（要素が無ければ像面まで）
     pub(crate) lead: Vec<Air>,
-    pub(crate) picks: Vec<Pick>,
+    pub(crate) picks: Elems,
 }
 
 impl Default for Branch {
     fn default() -> Self {
         Branch {
             lead: vec![Air::new(20.0)],
-            picks: Vec::new(),
+            picks: Elems::default(),
         }
     }
 }
@@ -81,7 +81,7 @@ fn next_letter(letters: &mut std::vec::IntoIter<char>, p: &Pick) -> char {
 }
 
 fn walk(
-    list: &[Pick],
+    list: &Elems,
     prefix: &[usize],
     letters: &mut std::vec::IntoIter<char>,
     out: &mut Vec<Step>,
@@ -166,7 +166,7 @@ pub struct ChainView<'a> {
 
 impl Combo {
     /// 場所の並び（場所の長さは偶数: 番号と口の組の並び）
-    pub fn list_at(&self, prefix: &[usize]) -> Option<&Vec<Pick>> {
+    pub fn list_at(&self, prefix: &[usize]) -> Option<&Elems> {
         let mut l = &self.picks;
         for c in prefix.chunks(2) {
             l = &l.get(c[0])?.ports.get(c[1])?.picks;
@@ -174,7 +174,7 @@ impl Combo {
         Some(l)
     }
 
-    pub fn list_at_mut(&mut self, prefix: &[usize]) -> Option<&mut Vec<Pick>> {
+    pub fn list_at_mut(&mut self, prefix: &[usize]) -> Option<&mut Elems> {
         let mut l = &mut self.picks;
         for c in prefix.chunks(2) {
             l = &mut l.get_mut(c[0])?.ports.get_mut(c[1])?.picks;
@@ -194,8 +194,8 @@ impl Combo {
 
     /// 全部の要素を [`Combo::all`] と同じ順に（場所を作らない。毎フレーム読む所で使う）
     pub fn each_pick<'a>(&'a self, f: &mut impl FnMut(&'a Pick)) {
-        fn go<'a>(list: &'a [Pick], f: &mut impl FnMut(&'a Pick)) {
-            for p in list {
+        fn go<'a>(list: &'a Elems, f: &mut impl FnMut(&'a Pick)) {
+            for p in list.iter() {
                 f(p);
                 if p.is_branched() {
                     for b in &p.ports {
@@ -207,9 +207,35 @@ impl Combo {
         go(&self.picks, f);
     }
 
+    /// 全部の要素の並び（最上位と BS の口の先。木を深さ優先で）
+    pub fn each_list<'a>(&'a self, f: &mut impl FnMut(&'a Elems)) {
+        fn go<'a>(list: &'a Elems, f: &mut impl FnMut(&'a Elems)) {
+            f(list);
+            for p in list.iter() {
+                for b in &p.ports {
+                    go(&b.picks, f);
+                }
+            }
+        }
+        go(&self.picks, f);
+    }
+
+    /// 全部の要素の並び（変える）
+    pub fn each_list_mut(&mut self, f: &mut impl FnMut(&mut Elems)) {
+        fn go(list: &mut Elems, f: &mut impl FnMut(&mut Elems)) {
+            f(list);
+            for p in list.iter_mut() {
+                for b in p.ports.iter_mut() {
+                    go(&mut b.picks, f);
+                }
+            }
+        }
+        go(&mut self.picks, f);
+    }
+
     /// 全部の要素の場所（木を深さ優先で。BS の後に口 B・C・D の先）
     pub fn all(&self) -> Vec<Loc> {
-        fn go(list: &[Pick], prefix: &[usize], out: &mut Vec<Loc>) {
+        fn go(list: &Elems, prefix: &[usize], out: &mut Vec<Loc>) {
             for (i, p) in list.iter().enumerate() {
                 let mut loc = prefix.to_vec();
                 loc.push(i);
@@ -399,28 +425,29 @@ impl Combo {
     /// 木のブロックを blocks へ。群のブロックにした名前を返す
     pub fn blocks(&self, blocks: &mut Vec<Value>) -> std::collections::BTreeSet<String> {
         let ids = self.ids_all();
-        let names: Vec<String> = ids.iter().map(|x| x.1.clone()).collect();
         let map: std::collections::BTreeMap<Loc, String> = ids.into_iter().collect();
         let id_of = |loc: &[usize]| map.get(loc).cloned().unwrap_or_default();
         let mut used = std::collections::BTreeSet::new();
-        let cx = Cx {
-            id_of: &id_of,
-            names: &names,
-            groups: &self.groups,
-        };
+        let cx = Cx { id_of: &id_of };
         go(&self.picks, &[], &cx, &mut used, blocks);
         used
     }
 
     /// 分岐のある BS の後の要素は、その BS の既定の口（透過なら B、反射なら C）の先の頭へ移す
     pub fn normalize(&mut self) {
-        fn go(list: &mut Vec<Pick>) {
-            if let Some(i) = list.iter().position(Pick::is_branched) {
+        fn go(list: &mut Elems) {
+            if let Some(i) = list.position(|p| p.is_branched()) {
                 if i + 1 < list.len() {
-                    let rest: Vec<Pick> = list.drain(i + 1..).collect();
-                    let bs = &mut list[i];
+                    list.pull_front(i);
+                    let rest = list.split_off(i + 1);
+                    let bs = list.split_lift(i);
+                    list.extend(bs);
+                    let bs = list.last_mut().expect("BS");
                     let port = usize::from(bs.bs().arm_r);
-                    bs.ports[port].picks.splice(0..0, rest);
+                    let b = &mut bs.ports[port].picks;
+                    let tail = std::mem::take(&mut b.0);
+                    b.0 = rest;
+                    b.0.extend(tail);
                 }
             }
             for p in list.iter_mut() {
@@ -441,23 +468,31 @@ impl Combo {
         let Some(list) = self.list_at_mut(prefix) else {
             return;
         };
-        if i >= list.len() || list[i].kind != ElemKind::Splitter || list[i].is_branched() == on {
+        let Some(bs) = list.get(i) else {
+            return;
+        };
+        if bs.kind != ElemKind::Splitter || bs.is_branched() == on {
             return;
         }
-        let port = usize::from(list[i].bs().arm_r);
+        let port = usize::from(bs.bs().arm_r);
         if on {
-            let rest: Vec<Pick> = list.drain(i + 1..).collect();
-            let bs = &mut list[i];
+            // BS とその後の要素は群から出す（分岐のある BS は並びの最後で、群に入れない）
+            // 群の先頭の BS は群の前へ出す（後ろの要素は群のまま口の先へ移る）
+            list.pull_front(i);
+            let rest = list.split_off(i + 1);
+            let me = list.split_lift(i);
+            list.extend(me);
+            let bs = list.last_mut().expect("BS");
             bs.ports = vec![Branch::default(); 3];
             bs.ports[port] = Branch {
                 lead: std::mem::take(&mut bs.after),
-                picks: rest,
+                picks: Elems(rest),
             };
         } else {
-            let bs = &mut list[i];
+            let bs = list.get_mut(i).expect("BS");
             let b = std::mem::take(&mut bs.ports).swap_remove(port);
             bs.after = b.lead;
-            list.extend(b.picks);
+            list.extend(b.picks.0);
         }
     }
 
@@ -522,13 +557,17 @@ impl Combo {
     }
 
     /// 経路に沿った k 番目の要素を外す（分岐のある BS なら分岐ごと）
+    /// 空になった群は群ごと外す（群を番号で指す行は付け替える）
     pub fn remove_chain(&mut self, k: usize) {
-        if let Some(s) = self.chain().get(k) {
-            let (i, pre) = s.loc.split_last().expect("場所");
-            if let Some(l) = self.list_at_mut(pre) {
+        let Some(s) = self.chain().get(k).cloned() else {
+            return;
+        };
+        let (i, pre) = s.loc.split_last().expect("場所");
+        self.keep_group_rows(|c| {
+            if let Some(l) = c.list_at_mut(pre) {
                 l.remove(*i);
             }
-        }
+        });
     }
 
     /// 経路に沿った k 番目の要素を、同じ並びの中で前（-1）・後（+1）と入れ替える。入れ替えた先の、経路に
@@ -538,7 +577,8 @@ impl Combo {
         let (&i, pre) = s.loc.split_last()?;
         let l = self.list_at_mut(pre)?;
         let j = if dir < 0 { i.checked_sub(1)? } else { i + 1 };
-        if j >= l.len() || l[i].is_branched() || l[j].is_branched() {
+        let branched = |k: usize| l.get(k).is_some_and(Pick::is_branched);
+        if j >= l.len() || branched(i) || branched(j) {
             return None;
         }
         l.swap(i, j);
@@ -566,7 +606,8 @@ impl Combo {
         } else {
             i + 1
         };
-        j < l.len() && !l[i].is_branched() && !l[j].is_branched()
+        let branched = |k: usize| l.get(k).is_some_and(Pick::is_branched);
+        j < l.len() && !branched(i) && !branched(j)
     }
 
     /// 場所の分かりやすい名前（「BS1 の C の先」など）
@@ -598,7 +639,7 @@ impl Combo {
         bs.edit_bs(|b| b.size = 20.0);
         bs.ports = vec![Branch::default(); 3];
         bs.ports[0].lead = vec![Air::new(30.0)];
-        bs.ports[0].picks = vec![
+        bs.ports[0].picks = Elems::from(vec![
             {
                 let mut l = Pick::new(ElemKind::Lens);
                 l.set_custom(&crate::combo::CustomLens {
@@ -620,9 +661,9 @@ impl Combo {
                 });
                 m
             },
-        ];
+        ]);
         bs.ports[1].lead = vec![Air::new(75.0)];
-        bs.ports[1].picks = vec![{
+        bs.ports[1].picks = Elems::from(vec![{
             let mut m = Pick::new(ElemKind::Mirror);
             m.set_mirror_tilt([0.0; 2]);
             m.set_mirror(crate::combo::MirrorData {
@@ -630,7 +671,7 @@ impl Combo {
                 ..m.mirror()
             });
             m
-        }];
+        }]);
         bs.ports[2].lead = vec![Air::new(50.0)];
         let mut stop = Pick::new(ElemKind::Stop);
         stop.set_semi(3.0);
@@ -656,9 +697,6 @@ fn air_json(a: &Air) -> Value {
 /// 木からブロックを作るときの共通の値
 struct Cx<'a> {
     id_of: &'a dyn Fn(&[usize]) -> String,
-    /// 要素の id（群の名前と同じなら群にしない）
-    names: &'a [String],
-    groups: &'a [GroupDef],
 }
 
 /// 面の上書き・操作を持てるブロック（BS などは持てない）
@@ -745,119 +783,97 @@ pub fn edits_json(edits: &[crate::combo::SurfEdit]) -> Value {
     )
 }
 
-/// 並び list のブロックを out へ。続く同じ群の要素は群のブロックにまとめる（群の最後の要素の後の空気は群の外）。
-/// 同じ名前の群は最初の続きだけ（離れた要素・分岐のある BS・分岐の中の往路を戻る鏡は群にしない）
+/// 並び list のブロックを out へ（群は群のブロックに、入れ子も）。群の最後の要素の後の空気のうち、群の
+/// [`GroupNode::tail_air`] 個は群の中で、ほかは群の後
 fn go(
-    list: &[Pick],
+    list: &Elems,
     prefix: &[usize],
     cx: &Cx,
     used: &mut std::collections::BTreeSet<String>,
     out: &mut Vec<Value>,
 ) {
-    // 要素ごとに（群の道、ブロック、後の空気）
-    let mut parts: Vec<Part> = Vec::new();
-    for (i, p) in list.iter().enumerate() {
-        let mut loc = prefix.to_vec();
-        loc.push(i);
-        let id = (cx.id_of)(&loc);
-        // 面の上書き・操作・絞りはブロックの値（面はこの要素の面）
-        let mut b = p.block(&id);
-        if p.is_branched() {
-            for (k, key) in ["b", "c", "d"].into_iter().enumerate() {
-                let mut sub = loc.clone();
-                sub.push(k);
-                let mut v: Vec<Value> = p.ports[k].lead.iter().map(air_json).collect();
-                go(&p.ports[k].picks, &sub, cx, used, &mut v);
-                b["ports"][key] = Value::Array(v);
-            }
-            // 分岐のある BS は並びの最後
-            parts.push((Vec::new(), b, Vec::new()));
-            break;
-        }
-        // 合流は並びの最後（後の空気は置かない）
-        if p.is_join() {
-            parts.push((Vec::new(), b, Vec::new()));
-            break;
-        }
-        // 分岐の中の往路を戻る鏡の後は、BS へ戻る（後の空気は置かない）
-        if p.kind == ElemKind::Mirror && p.mirror().back && !prefix.is_empty() {
-            parts.push((Vec::new(), b, Vec::new()));
-            continue;
-        }
-        let air = p.air_blocks();
-        // 要素の名前と同じ名前は群にしない
-        let g: Vec<String> = p
-            .group
-            .iter()
-            .filter(|g| !cx.names.iter().any(|n| n == *g))
-            .cloned()
-            .collect();
-        parts.push((g, b, air));
-    }
-    wrap(&parts, 0, cx, used, out);
+    let mut i = 0;
+    emit(list, prefix, &mut i, cx, used, out);
 }
 
-/// 要素ごとの（群の道、ブロック、後の空気）
-type Part = (Vec<String>, Value, Vec<Value>);
-
-/// 群の道の段 depth で、続く同じ名前の要素を群のブロックにして out へ（中はその次の段で入れ子に）。群の最後の
-/// 要素の後の空気は群の外。同じ名前の群は最初の続きだけ（離れた続きはその段を群にせず、内側の段は見る）
-fn wrap(
-    parts: &[Part],
-    depth: usize,
+/// 並びのノードを out へ。i は並びの中の要素の番号（群をまたいで数える）。out の終わりにある、最後の要素の
+/// 後の空気の数を返す。分岐のある BS・合流の後は書かない（並びの最後）
+fn emit(
+    list: &Elems,
+    prefix: &[usize],
+    i: &mut usize,
     cx: &Cx,
     used: &mut std::collections::BTreeSet<String>,
     out: &mut Vec<Value>,
-) -> usize {
-    // out の終わりにある、最後の要素の後の空気（群に入れていないもの）の数
+) -> (usize, bool) {
     let mut trailing = 0;
-    let mut i = 0;
-    while i < parts.len() {
-        let g = parts[i].0.get(depth).cloned();
-        let e = (i..parts.len())
-            .find(|&j| parts[j].0.get(depth) != g.as_ref())
-            .unwrap_or(parts.len());
-        let Some(g) = g else {
-            for (_, b, air) in &parts[i..e] {
-                out.push(b.clone());
-                out.extend(air.iter().cloned());
+    for n in list.nodes() {
+        match n {
+            Node::Elem(p) => {
+                let mut loc = prefix.to_vec();
+                loc.push(*i);
+                *i += 1;
+                let id = (cx.id_of)(&loc);
+                // 面の上書き・操作・絞りはブロックの値（面はこの要素の面）
+                let mut b = p.block(&id);
+                if p.is_branched() {
+                    for (k, key) in ["b", "c", "d"].into_iter().enumerate() {
+                        let mut sub = loc.clone();
+                        sub.push(k);
+                        let mut v: Vec<Value> = p.ports[k].lead.iter().map(air_json).collect();
+                        go(&p.ports[k].picks, &sub, cx, used, &mut v);
+                        b["ports"][key] = Value::Array(v);
+                    }
+                }
+                out.push(b);
+                // 分岐のある BS・合流は並びの最後（後の空気は置かない）
+                if p.is_branched() || p.is_join() {
+                    return (0, true);
+                }
+                // 分岐の中の往路を戻る鏡の後は、BS へ戻る（後の空気は置かない）
+                if p.kind == ElemKind::Mirror && p.mirror().back && !prefix.is_empty() {
+                    trailing = 0;
+                    continue;
+                }
+                let air = p.air_blocks();
+                trailing = air.len();
+                out.extend(air);
             }
-            trailing = parts[e - 1].2.len();
-            i = e;
-            continue;
-        };
-        if !used.insert(g.clone()) {
-            trailing = wrap(&parts[i..e], depth + 1, cx, used, out);
-            i = e;
-            continue;
-        }
-        let mut inner = Vec::new();
-        let t = wrap(&parts[i..e], depth + 1, cx, used, &mut inner);
-        let d = cx.groups.iter().find(|d| d.name == g);
-        // 群の中に残す空気（群の最後の要素の後の空気の前から）、ほかは群の後
-        let keep = d.map_or(0, |d| d.tail_air).min(t);
-        let tail = inner.split_off(inner.len() - (t - keep));
-        let mut b = json!({ "type": "group", "id": g, "blocks": inner });
-        if let Some(d) = d {
-            if d.anon {
-                b.as_object_mut().map(|o| o.remove("id"));
-            }
-            if !d.role.is_empty() {
-                b["role"] = json!(d.role);
-            }
-            if d.shift != 0.0 {
-                b["shift"] = json!(d.shift);
-            }
-            if let Ok(Value::Object(m)) = serde_json::to_value(&d.place) {
-                for (k, x) in m {
-                    b[k] = x;
+            Node::Group(g) => {
+                used.insert(g.name.clone());
+                let mut inner = Vec::new();
+                let (t, end) = emit(&g.items, prefix, i, cx, used, &mut inner);
+                // 群の中に残す空気（群の最後の要素の後の空気の前から）、ほかは群の後
+                let keep = g.tail_air.min(t);
+                let tail = inner.split_off(inner.len() - (t - keep));
+                out.push(group_json(g, inner));
+                trailing = tail.len();
+                out.extend(tail);
+                if end {
+                    return (0, true);
                 }
             }
         }
-        out.push(b);
-        trailing = tail.len();
-        out.extend(tail);
-        i = e;
     }
-    trailing
+    (trailing, false)
+}
+
+/// 群のブロック（中のブロック inner）
+fn group_json(g: &GroupNode, inner: Vec<Value>) -> Value {
+    let mut b = json!({ "type": "group", "id": g.name, "blocks": inner });
+    if g.anon {
+        b.as_object_mut().map(|o| o.remove("id"));
+    }
+    if !g.role.is_empty() {
+        b["role"] = json!(g.role);
+    }
+    if g.shift != 0.0 {
+        b["shift"] = json!(g.shift);
+    }
+    if let Ok(Value::Object(m)) = serde_json::to_value(&g.place) {
+        for (k, x) in m {
+            b[k] = x;
+        }
+    }
+    b
 }

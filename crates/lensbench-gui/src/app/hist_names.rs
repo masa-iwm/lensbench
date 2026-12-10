@@ -138,20 +138,52 @@ fn at<'a>(root: &'a Value, path: &[Seg]) -> Option<&'a Value> {
     })
 }
 
-/// 面の上書きの並び（ブロックの `picks/k/extra/surface_edits`・`picks/k/state_edits/状態`）の中の場所なら、
+/// 要素の場所の頭（`picks/k`、群の中は `picks/k/items/j/…`）の長さ
+fn pick_head(path: &[Seg]) -> Option<usize> {
+    match path {
+        [Seg::Key(p), Seg::Index(_), ..] if p == "picks" => {}
+        _ => return None,
+    }
+    let mut n = 2;
+    while let [Seg::Key(k), Seg::Index(_), ..] = &path[n..] {
+        if k != "items" {
+            break;
+        }
+        n += 2;
+    }
+    Some(n)
+}
+
+/// 要素の場所の頭の、最上位の並びの中の番号（群をまたいで数える）。群そのものの場所なら None
+fn pick_index(c: &Combo, head: &[Seg]) -> Option<usize> {
+    let mut nodes = c.elems().nodes();
+    let mut flat = 0;
+    let mut segs = head.iter().skip(1).step_by(2);
+    loop {
+        let Some(Seg::Index(k)) = segs.next() else {
+            return None;
+        };
+        let count = |n: &lensbench_combo::combo::Node| match n {
+            lensbench_combo::combo::Node::Elem(_) => 1,
+            lensbench_combo::combo::Node::Group(g) => g.items().len(),
+        };
+        flat += nodes.iter().take(*k).map(count).sum::<usize>();
+        match nodes.get(*k)? {
+            lensbench_combo::combo::Node::Elem(_) => return Some(flat),
+            lensbench_combo::combo::Node::Group(g) => nodes = g.items().nodes(),
+        }
+    }
+}
+
+/// 面の上書きの並び（ブロックの `picks/k/extra/surface_edits`・`picks/k/state_edits/状態`、群の中も）の中の場所なら、
 /// その並びの場所
 fn edits_list(path: &[Seg]) -> Option<&[Seg]> {
-    match path {
-        [Seg::Key(p), Seg::Index(_), Seg::Key(x), Seg::Key(e), ..]
-            if p == "picks" && x == "extra" && e == "surface_edits" =>
-        {
-            Some(&path[..4])
+    let n = pick_head(path)?;
+    match &path[n..] {
+        [Seg::Key(x), Seg::Key(e), ..] if x == "extra" && e == "surface_edits" => {
+            Some(&path[..n + 2])
         }
-        [Seg::Key(p), Seg::Index(_), Seg::Key(e), Seg::Key(_), ..]
-            if p == "picks" && e == "state_edits" =>
-        {
-            Some(&path[..4])
-        }
+        [Seg::Key(e), Seg::Key(_), ..] if e == "state_edits" => Some(&path[..n + 2]),
         _ => None,
     }
 }
@@ -181,8 +213,9 @@ fn edit_changes(b: &Combo, list: &[Seg], old: Option<&Value>, new: Option<&Value
             .collect()
     };
     let (ma, mb) = (map(old), map(new));
-    let el = what(b, &list[..2]);
-    let state = match (list.get(2), list.get(3)) {
+    let n = pick_head(list).unwrap_or(2);
+    let el = what(b, &list[..n]);
+    let state = match (list.get(n), list.get(n + 1)) {
         (Some(Seg::Key(e)), Some(Seg::Key(st))) if e == "state_edits" => format!(" [{st}]"),
         _ => String::new(),
     };
@@ -234,13 +267,16 @@ fn what(c: &Combo, path: &[Seg]) -> String {
         };
     }
     match (key(0), idx(1)) {
-        (Some("picks"), Some(k)) => {
-            let label = c.elems().get(k).map(|p| p.label()).unwrap_or_default();
-            let el = trf("Element {} ({})", &[&(k + 1), &label]);
-            if path.len() <= 2 {
-                return el;
+        (Some("picks"), Some(_)) => {
+            let n = pick_head(path).unwrap_or(2);
+            if let Some(k) = pick_index(c, &path[..n]) {
+                let label = c.elems().get(k).map(|p| p.label()).unwrap_or_default();
+                let el = trf("Element {} ({})", &[&(k + 1), &label]);
+                if path.len() <= n {
+                    return el;
+                }
+                return format!("{el} {}", pick_field(&path[n..]));
             }
-            return format!("{el} {}", pick_field(&path[2..]));
         }
         (Some("states"), Some(i)) if key(2) == Some("system") => {
             let st = c.state_list().get(i).cloned().unwrap_or_default();
@@ -269,7 +305,11 @@ fn what(c: &Combo, path: &[Seg]) -> String {
             return format!("{id} {item} [{st}]").replace("  ", " ");
         }
         (Some("groups"), Some(g)) if key(2) == Some("shift") => {
-            let name = c.groups.get(g).map(|g| g.name.as_str()).unwrap_or_default();
+            let name = c
+                .groups()
+                .get(g)
+                .map(|g| g.name.as_str())
+                .unwrap_or_default();
             return format!("{name} {}", tr("shift"));
         }
         _ => {}
@@ -433,6 +473,25 @@ mod tests {
         c.elem_mut(0).with_edits(|v| v[0].value = json!(7.0));
         let s = describe(&b, &c, None);
         assert!(s.title.contains("surface 1 thickness: 6 → 7"), "{s:?}");
+        // 群の中の要素も、群をまたいで数えた要素の番号で
+        let mut g = a.clone();
+        let n = g.elems().len();
+        g.make_group(&[vec![n - 2], vec![n - 1]], "G1")
+            .expect("group");
+        let mut h = g.clone();
+        h.elem_mut(n - 1).with_edits(|v| {
+            v.push(crate::combo::SurfEdit {
+                surface: 0,
+                field: "t".into(),
+                value: json!(6.0),
+            })
+        });
+        let s = describe(&g, &h, None);
+        assert!(
+            s.title.starts_with(&format!("Element {n} ("))
+                && s.title.contains("surface 1 thickness: — → 6"),
+            "{s:?}"
+        );
         // 多くの所: 1 行目＋ほか、中身は全部
         let mut b = a.clone();
         b.sys.wavelengths[0].um = 0.5;

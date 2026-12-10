@@ -58,7 +58,7 @@ pub(super) fn join_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: C
 }
 
 /// 分岐の口の並びの最後に足せる要素の「＋」のメニュー。足したら true（合流は並びの最後に 1 つだけ）
-pub(super) fn add_menu(ui: &mut Ui, picks: &mut Vec<Pick>, bs_ids: &[String]) {
+pub(super) fn add_menu(ui: &mut Ui, picks: &mut lensbench_combo::combo::Elems, bs_ids: &[String]) {
     for kind in [
         ElemKind::Lens,
         ElemKind::Plate,
@@ -172,7 +172,9 @@ mod tests {
         let want = c.project();
         let mut d = c.clone();
         let arm = d.elem_mut(0).ports_mut()[1].elem_list_mut();
-        let j = arm.pop().expect("the join ends the reflected arm");
+        let j = arm
+            .remove(arm.len() - 1)
+            .expect("the join ends the reflected arm");
         assert!(j.is_join() && j.label() == "Join BS2 port D");
         arm.push(Pick::join("BS2", "d"));
         assert_eq!(d.project(), want);

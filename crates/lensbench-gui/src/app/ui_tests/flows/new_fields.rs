@@ -102,7 +102,9 @@ fn flow_combo_join_add() {
     let arm = |d: &Drive| {
         d.app().c.d.doc.combo.get(&[0]).expect("BS1").ports()[1]
             .elems()
-            .to_vec()
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>()
     };
     assert!(
         arm(&d).last().is_some_and(|p| p.is_join()),

@@ -68,20 +68,20 @@ impl Combo {
 impl Combo {
     /// 群 g（[`Combo::groups`] の番号）の状態 n の移動
     pub fn group_state_shift(&self, g: usize, n: &str) -> Option<f64> {
-        let d = self.groups.get(g)?;
+        let d = *self.groups().get(g)?;
         self.state_item(n, &d.name, "shift")?.as_f64()
     }
 
     /// 群 g の状態 n の移動を x に（None は基本の移動に従う）
     pub fn set_group_state_shift(&mut self, g: usize, n: &str, x: Option<f64>) {
-        if let Some(name) = self.groups.get(g).map(|d| d.name.clone()) {
+        if let Some(name) = self.groups().get(g).map(|d| d.name.clone()) {
             self.set_state_item(n, &name, "shift", x.map(Value::from));
         }
     }
 
     /// 群 g の移動を変える状態があるか
     pub fn group_has_state_shift(&self, g: usize) -> bool {
-        self.groups
+        self.groups()
             .get(g)
             .is_some_and(|d| self.state_item_count(&d.name, "shift") > 0)
     }

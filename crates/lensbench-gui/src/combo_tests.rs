@@ -368,17 +368,12 @@ fn groups_wrap_runs_and_move_by_state() {
         Pick::new(ElemKind::Lens),
     ]);
     c.set_air_after(0, 10.0);
-    *c.elem_mut(1).group_mut() = vec!["G1".into()];
-    *c.elem_mut(2).group_mut() = vec!["G1".into()];
+    c.set_group_path(&[1], vec!["G1".into()]);
+    c.set_group_path(&[2], vec!["G1".into()]);
     c.set_air_after(1, 3.0);
     c.set_air_after(2, 30.0);
     c.push_state("tele");
-    c.groups.push(GroupDef {
-        name: "G1".into(),
-        role: "zoom".into(),
-        shift: 0.0,
-        ..Default::default()
-    });
+    c.group_mut("G1").expect("G1").role = "zoom".into();
     c.set_state_item("tele", "G1", "shift", Some(json!(2.0)));
     let v = c.project();
     let b = &v["blocks"];
@@ -425,8 +420,8 @@ fn groups_wrap_runs_and_move_by_state() {
 #[test]
 fn groups_split_runs_and_element_names() {
     let mut c = Combo::with_elems((0..4).map(|_| Pick::new(ElemKind::Lens)).collect());
-    *c.elem_mut(0).group_mut() = vec!["G".into()];
-    *c.elem_mut(2).group_mut() = vec!["G".into()];
+    c.set_group_path(&[0], vec!["G".into()]);
+    c.set_group_path(&[2], vec!["G".into()]);
     let v = c.project();
     let types: Vec<&str> = v["blocks"]
         .as_array()
@@ -436,8 +431,9 @@ fn groups_split_runs_and_element_names() {
         .collect();
     assert_eq!(types.iter().filter(|t| **t == "group").count(), 1);
     let id = c.ids()[1].clone();
-    *c.elem_mut(2).group_mut() = Vec::new();
-    *c.elem_mut(0).group_mut() = vec![id];
+    c.set_group_path(&[2], Vec::new());
+    c.set_group_path(&[0], Vec::new());
+    c.set_group_path(&[0], vec![id]);
     let v = c.project();
     assert!(!v["blocks"]
         .as_array()
@@ -450,18 +446,10 @@ fn groups_split_runs_and_element_names() {
 fn stale_group_shift_is_not_written() {
     let mut c = Combo::with_elems((0..2).map(|_| Pick::new(ElemKind::Lens)).collect());
     c.push_state("tele");
-    c.groups.push(GroupDef {
-        name: "G1".into(),
-        ..Default::default()
-    });
     c.set_state_item("tele", "G1", "shift", Some(json!(2.0)));
     let id = c.ids()[0].clone();
-    c.groups.push(GroupDef {
-        name: id.clone(),
-        ..Default::default()
-    });
     c.set_state_item("tele", &id, "shift", Some(json!(1.0)));
-    *c.elem_mut(0).group_mut() = vec![id];
+    c.set_group_path(&[0], vec![id]);
     let v = c.project();
     assert!(v["states"][0]["set"].as_object().unwrap().is_empty());
     let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));

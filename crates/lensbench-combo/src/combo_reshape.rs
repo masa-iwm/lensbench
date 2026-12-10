@@ -182,7 +182,7 @@ impl Combo {
             || p.after.len() > 1
             || self.has_state_place_values(&ploc)
             || self.has_state_faces(&ploc)
-            || !p.group.is_empty()
+            || !self.group_path(&ploc).is_empty()
             || !p.on()
             || p.mirror().back;
         if p.locked {
@@ -319,7 +319,10 @@ impl Combo {
         let s = self.chain().get(k).cloned().ok_or_else(outside)?;
         let (&i, pre) = s.loc.split_last().ok_or_else(outside)?;
         let l = self.list_at_mut(pre).ok_or_else(outside)?;
-        l.splice(i..=i, out);
+        l.remove(i);
+        for p in out.into_iter().rev() {
+            l.insert(i, p);
+        }
         Ok(())
     }
 }

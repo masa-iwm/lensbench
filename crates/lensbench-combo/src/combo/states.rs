@@ -361,3 +361,62 @@ pub fn remap_rank(m: &mut BTreeMap<String, u32>, f: &dyn Fn(&str) -> Option<Opti
         })
         .collect();
 }
+
+/// 番号で指す行（群の移動 `shift:g`・`zshift:g`）の番号を map で付け替える（ピックアップの行と元の行の両方）。
+/// 消えた番号（map が None）を指すピックアップは外す
+pub fn remap_index_picks(v: &mut Vec<McPick>, head: &str, map: &dyn Fn(usize) -> Option<usize>) {
+    let re = |k: &str| -> Option<Option<String>> {
+        let i = index_of(k, head)?;
+        Some(map(i).map(|j| format!("{head}:{j}")))
+    };
+    v.retain_mut(|m| {
+        for s in [&mut m.key, &mut m.row] {
+            match re(s) {
+                None => {}
+                Some(None) => return false,
+                Some(Some(n)) => *s = n,
+            }
+        }
+        true
+    });
+}
+
+/// 番号で指す行の名前 `head:i` の i
+fn index_of(k: &str, head: &str) -> Option<usize> {
+    k.strip_prefix(head)?.strip_prefix(':')?.parse().ok()
+}
+
+/// 番号で指す行（`head:i`）の順位の鍵を map で付け替える（消えた番号は外す）
+pub fn remap_index_rank(
+    m: &mut BTreeMap<String, u32>,
+    head: &str,
+    map: &dyn Fn(usize) -> Option<usize>,
+) {
+    remap_rank(m, &|k| {
+        index_of(k, head).map(|i| map(i).map(|j| format!("{head}:{j}")))
+    });
+}
+
+impl super::Combo {
+    /// 群の並びを変える操作 f の後、群を番号で指す行（群の移動 `shift:g`）を今の番号へ付け替える（消えた群の行は外す）
+    pub fn keep_group_rows<T>(&mut self, f: impl FnOnce(&mut super::Combo) -> T) -> T {
+        let before: Vec<String> = self.groups().iter().map(|g| g.name.clone()).collect();
+        let r = f(self);
+        let after: Vec<String> = self.groups().iter().map(|g| g.name.clone()).collect();
+        if before != after {
+            let map = |i: usize| {
+                before
+                    .get(i)
+                    .and_then(|n| after.iter().position(|x| x == n))
+            };
+            remap_index_picks(&mut self.mc_picks, "shift", &map);
+            remap_index_rank(&mut self.mc_rank, "shift", &map);
+            for l in self.all() {
+                if let Some(p) = self.get_mut(&l) {
+                    remap_index_picks(&mut p.mc_picks, "shift", &map);
+                }
+            }
+        }
+        r
+    }
+}

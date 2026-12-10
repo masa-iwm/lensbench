@@ -583,7 +583,7 @@ impl Combo {
     /// 要素 id の面を map で付け替えたとき、ほかの要素の操作（{"block": id, "surface": i}）と状態の面の上書き・絞りも
     /// 合わせる
     pub fn shift_block_refs(&mut self, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
-        fn walk(ps: &mut [Pick], f: &dyn Fn(&mut BlockRef) -> bool) {
+        fn walk(ps: &mut Elems, f: &dyn Fn(&mut BlockRef) -> bool) {
             for p in ps {
                 if let Some(o) = p.ops_mut() {
                     o.retain_mut(|o| map_refs(o, f));
@@ -622,7 +622,7 @@ impl Combo {
     /// 要素 id の座標ブレークを map で付け替えたとき、操作の座標ブレークの参照（coordbrk のブロックの面、自分のも）
     /// と状態の座標ブレークの上書きも合わせる
     pub fn shift_block_cb_refs(&mut self, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
-        fn walk(ps: &mut [Pick], f: &dyn Fn(&mut BlockRef) -> bool) {
+        fn walk(ps: &mut Elems, f: &dyn Fn(&mut BlockRef) -> bool) {
             for p in ps {
                 if let Some(o) = p.ops_mut() {
                     o.retain_mut(|o| map_refs(o, f));
@@ -656,7 +656,7 @@ impl Combo {
 impl Combo {
     /// 要素（分岐の先も）の前に保存した面の上書きのうち、中身に書けるものを中身に移す（開いたとき）
     pub fn bake_edits(&mut self) {
-        fn walk(ps: &mut [Pick]) {
+        fn walk(ps: &mut Elems) {
             for p in ps {
                 p.bake_edits();
                 for b in p.ports.iter_mut() {

@@ -625,9 +625,8 @@ fn nested_group_rows_keep_their_height() {
     let app = h.state_mut();
     let mut want = app.c.d.doc.combo.clone();
     assert!(want.elems().len() >= 3, "{}", want.elems().len());
-    for p in want.elems_mut().take(3) {
-        *p.group_mut() = vec!["G1".into()];
-    }
+    want.make_group(&[vec![0], vec![1], vec![2]], "G1")
+        .expect("group");
     let e = edit::Edit::between(&app.c.d.doc.combo, &want).expect("changed");
     app.update(Msg::Edit(e));
     settle(&mut h);
@@ -704,14 +703,9 @@ fn make_and_remove_groups_from_the_table() {
         ]
     };
     let paths = |h: &Harness<'static, App>| -> Vec<String> {
-        h.state()
-            .c
-            .d
-            .doc
-            .combo
-            .elems()
-            .iter()
-            .map(|p| p.group().join("/"))
+        let c = &h.state().c.d.doc.combo;
+        (0..c.elems().len())
+            .map(|i| c.group_path(&[i]).join("/"))
             .collect()
     };
     // 要素 1・2 の面を Shift で選び、Shift+F10 の欄で群 G1 にする

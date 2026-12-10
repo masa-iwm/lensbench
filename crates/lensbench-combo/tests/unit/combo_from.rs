@@ -107,9 +107,9 @@ fn refuses_what_it_cannot_write() {
     // 入れ子の群は外から内の群の道に（偏心・傾けた群は組合せにしない）
     let nest = json!({ "type": "group", "id": "G", "blocks": [{ "type": "group", "id": "H", "blocks": [lens] }] });
     assert_eq!(
-        with(json!([stop, air, nest, air])).unwrap().elems()[0]
-            .group()
-            .clone(),
+        with(json!([stop, air, nest, air]))
+            .unwrap()
+            .group_path(&[0]),
         ["G", "H"]
     );
     // 偏心・傾けた群・OFF の群・id の無い群・空気で終わる群も群の欄で持ち、保存すると同じブロックに戻る

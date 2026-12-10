@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Branch, Combo, ElemKind, McPick, Pick, SurfEdit};
+use super::{Branch, Combo, ElemKind, Elems, McPick, Pick, SurfEdit};
 use lensbench_project::edit_ops::SurfaceOp;
 use serde_json::Value;
 
@@ -50,7 +50,6 @@ impl Pick {
     ref_field! {
         vendor, vendor_mut, vendor: String;
         part, part_mut, part: String;
-        group, group_mut, group: Vec<String>;
         edits_for, edits_for_mut, edits_for: String;
         ports, ports_mut, ports: Vec<Branch>;
         mc_picks, mc_picks_mut, mc_picks: Vec<McPick>;
@@ -156,17 +155,17 @@ impl Combo {
     /// 要素の並びだけを決めた組合せ（ほかは既定）
     pub fn with_elems(picks: Vec<Pick>) -> Combo {
         Combo {
-            picks,
+            picks: Elems::from(picks),
             ..Default::default()
         }
     }
 
     /// 最上位の要素の並び（BS の口の先は [`Pick::ports`]）
-    pub fn elems(&self) -> &[Pick] {
+    pub fn elems(&self) -> &Elems {
         &self.picks
     }
 
-    pub fn elems_mut(&mut self) -> std::slice::IterMut<'_, Pick> {
+    pub fn elems_mut(&mut self) -> std::vec::IntoIter<&mut Pick> {
         self.picks.iter_mut()
     }
 
@@ -185,30 +184,31 @@ impl Combo {
     }
 
     pub fn remove_elem(&mut self, i: usize) -> Pick {
-        self.picks.remove(i)
+        self.keep_group_rows(|c| c.picks.remove(i).expect("要素の番号"))
     }
 
     pub fn set_elems(&mut self, v: Vec<Pick>) {
-        self.picks = v;
+        self.picks = Elems::from(v);
     }
 
+    /// 要素を全部（群はほどく）
     pub fn take_elems(&mut self) -> Vec<Pick> {
-        std::mem::take(&mut self.picks)
+        std::mem::take(&mut self.picks).into_picks()
     }
 
-    /// 最上位の並びそのもの（並びを受ける関数に渡すとき。段 2b で木の位置に替える）
-    pub fn elem_list_mut(&mut self) -> &mut Vec<Pick> {
+    /// 最上位の並びそのもの（並びを受ける関数に渡すとき）
+    pub fn elem_list_mut(&mut self) -> &mut Elems {
         &mut self.picks
     }
 }
 
 impl Branch {
     /// 口の先の要素の並び
-    pub fn elems(&self) -> &[Pick] {
+    pub fn elems(&self) -> &Elems {
         &self.picks
     }
 
-    pub fn elem_list_mut(&mut self) -> &mut Vec<Pick> {
+    pub fn elem_list_mut(&mut self) -> &mut Elems {
         &mut self.picks
     }
 
