@@ -1,6 +1,6 @@
 //! プロジェクトの .json（ブロックで書いた系）を組合せにする（文書モデルの 1 段目）。
-//! 組合せから作り直したプロジェクトが元と同じ（[`canon`] で比べる）ときだけ組合せにする。違えば誤りを返し、
-//! 呼ぶ側は今までどおり系として開く。.zmx は zmx ブロック 1 つのプロジェクトにして、作り直した系が元の系と
+//! 読めるプロジェクトは全部開く（組合せの欄で書けないブロックは、ブロックのまま持つ要素に）。往復で元と同じになるかは
+//! 試験が確かめる（実行のたびに比べない）。.zmx は zmx ブロック 1 つのプロジェクトにして、作り直した系が元の系と
 //! 同じときだけ組合せにする（文書モデルの 2 段目）
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -262,14 +262,7 @@ impl Combo {
 
     /// プロジェクトの JSON（`gui` は見ない）を組合せにする。相対パスは base から。組合せで同じ系を書けなければ誤り
     pub fn from_project(v: &Value, base: &Path) -> R<Combo> {
-        let mut v = v.clone();
-        if let Some(o) = v.as_object_mut() {
-            o.remove("gui");
-        }
-        // 組合せは作業用のフォルダで系を作るので、相対パスは絶対パスに
-        lensbench_project::doc_ops::absolutize(&mut v, base);
-        fill_air(&mut v["blocks"]);
-        move_state_off(&mut v);
+        let v = prepare(v, base);
         // ふつうの読込と同じ検査（知らないキー・検出器）。黙って落とさない
         let p = Project::from_json(&v.to_string())?;
         let mut c = Combo {
@@ -324,13 +317,6 @@ impl Combo {
         c.picks = list(rest, false, &mut Vec::new())?;
         refs_unique(&c, &v)?;
         states(&mut c, &p)?;
-        mechanics(&c)?;
-        // 作り直したプロジェクトが元と同じか
-        let a = canon(&v)?;
-        let b = canon(&c.project())?;
-        if a != b {
-            return Err(first_diff(&a, &b, ""));
-        }
         Ok(c)
     }
 }
@@ -370,6 +356,20 @@ fn arr<const N: usize>(v: &Value) -> [f64; N] {
 
 /// 状態で OFF にするときの残し方（`off`）を、ブロックの `off` へ移す。基本で ON のブロックで、OFF にする状態が
 /// 全部同じ残し方を書いているときだけ（系は変わらない。組合せは残し方を要素に持つ）
+/// 読む前の整え（gui を外す・相対パスを絶対に・空気を補う・状態の off をブロックへ）。
+/// 往復で比べる試験も同じ形から比べる
+pub fn prepare(v: &Value, base: &Path) -> Value {
+    let mut v = v.clone();
+    if let Some(o) = v.as_object_mut() {
+        o.remove("gui");
+    }
+    // 組合せは作業用のフォルダで系を作るので、相対パスは絶対パスに
+    lensbench_project::doc_ops::absolutize(&mut v, base);
+    fill_air(&mut v["blocks"]);
+    move_state_off(&mut v);
+    v
+}
+
 fn move_state_off(v: &mut Value) {
     let Some(sts) = v["states"].as_array().cloned() else {
         return;
@@ -412,7 +412,7 @@ fn move_state_off(v: &mut Value) {
     }
 }
 
-/// 間に空気の無い要素の間（最上位と群の中）に空気 0 を入れる（間の空気 0 は書かないのと同じ、[`canon`]）
+/// 間に空気の無い要素の間（最上位と群の中）に空気 0 を入れる（間の空気 0 は書かないのと同じ）
 fn fill_air(bs: &mut Value) {
     let Some(a) = bs.as_array_mut() else { return };
     let solid = |b: &Value| b["type"] != "air";
@@ -1136,226 +1136,8 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
     Ok(())
 }
 
-/// 機構部品はプロジェクトの形のまま系の値に持つ。その場で書いた寸法（mech）は組合せでは扱わない（品の機構部品だけ）
-fn mechanics(c: &Combo) -> R<()> {
-    if c.sys.mechanics.iter().any(|m| m.source.is_none()) {
-        return Err("inline mech".into());
-    }
-    Ok(())
-}
-
-/// 比べる形: 型（[`Project`]）を通して既定を埋め、意味の同じ書き方をそろえる。要素のブロックの id は比べない（元の id を
-/// 要素に残すので同じになる。元で重なった id は組合せが付け直す）。状態・面の上書きなどが指す id は残る
-fn canon(v: &Value) -> R<Value> {
-    let mut v = v.clone();
-    // ブロックの基本の面の上書き（id を外す前に集める）
-    fn base_edits(bs: &Value, out: &mut BTreeMap<String, Vec<Value>>) {
-        for b in bs.as_array().into_iter().flatten() {
-            if let (Some(id), Some(es)) = (b["id"].as_str(), b["surface_edits"].as_array()) {
-                out.insert(id.to_string(), es.clone());
-            }
-            for k in lensbench_project::BLOCK_LISTS {
-                if let Some(x) = b.pointer(k) {
-                    base_edits(x, out);
-                }
-            }
-        }
-    }
-    let mut base = BTreeMap::new();
-    base_edits(&v["blocks"], &mut base);
-    // 形式の印と版は読むときに確かめ済みで、書くときはいつも付ける
-    if let Some(o) = v.as_object_mut() {
-        for k in ["gui", "design", "format", "format_version"] {
-            o.remove(k);
-        }
-    }
-    fn strip_ids(bs: &mut Value) {
-        for b in bs.as_array_mut().into_iter().flatten() {
-            // 空気・群の id は空なら書かないのと同じ（型で読み直したプロジェクトは空の id も書く）
-            if !matches!(b["type"].as_str(), Some("air" | "group")) || no_id(b) {
-                b.as_object_mut().map(|o| o.remove("id"));
-            }
-            for k in lensbench_project::BLOCK_LISTS {
-                if let Some(x) = b.pointer_mut(k).filter(|x| x.is_array()) {
-                    strip_ids(x);
-                }
-            }
-        }
-    }
-    if let Some(bs) = v.get_mut("blocks") {
-        strip_ids(bs);
-    }
-    // 空気 0（id 無し・置き方なし）は書かないのと同じ（前の面の厚さに 0 を足す）
-    fn drop_zero_air(bs: &mut Value) {
-        let Some(a) = bs.as_array_mut() else { return };
-        a.retain(|b| {
-            !(b["type"] == "air"
-                && no_id(b)
-                && f(&b["t"], 1.0) == 0.0
-                && b.as_object().is_some_and(|o| o.len() == 2))
-        });
-        for b in a.iter_mut() {
-            for k in lensbench_project::BLOCK_LISTS {
-                if let Some(x) = b.pointer_mut(k).filter(|x| x.is_array()) {
-                    drop_zero_air(x);
-                }
-            }
-        }
-    }
-    if let Some(bs) = v.get_mut("blocks") {
-        drop_zero_air(bs);
-    }
-    let p: Project = serde_json::from_value(v).map_err(|e| e.to_string())?;
-    let mut v = serde_json::to_value(&p).map_err(|e| e.to_string())?;
-    // 状態の波長の重みは省くと 1（系の波長と同じ）。状態の視野の重みが全部 1 なら書かないのと同じ
-    if let Some(sts) = v["states"].as_array_mut() {
-        for st in sts {
-            if let Some(f) = st["system"]["fields"].as_object_mut() {
-                if f.get("weights").is_some_and(|w| {
-                    w.is_null()
-                        || w.as_array()
-                            .is_some_and(|w| w.iter().all(|x| x.as_f64() == Some(1.0)))
-                }) {
-                    f.remove("weights");
-                }
-            }
-            if let Some(ws) = st["system"]["wavelengths"].as_array_mut() {
-                for w in ws {
-                    if w.is_object() && w.get("weight").is_none_or(Value::is_null) {
-                        w["weight"] = json!(1.0);
-                    }
-                }
-            }
-        }
-    }
-    // 視野の重みが全部 1 なら書かないのと同じ
-    if v["fields"]["weights"]
-        .as_array()
-        .is_some_and(|w| w.iter().all(|x| x.as_f64() == Some(1.0)))
-    {
-        v["fields"].as_object_mut().map(|o| o.remove("weights"));
-    }
-    // ケラレ係数は書かない視野が 0、全部 0 なら書かないのと同じ
-    let n = v["fields"]["points"].as_array().map_or(0, Vec::len);
-    if let Some(vg) = v["fields"]["vignetting"].as_array_mut() {
-        vg.resize(n.max(vg.len()), json!([0.0, 0.0, 0.0, 0.0, 0.0]));
-        if vg
-            .iter()
-            .flat_map(|r| r.as_array().into_iter().flatten())
-            .all(|x| x.as_f64() == Some(0.0))
-        {
-            vg.clear();
-        }
-    }
-    // ブロックの面の上書きは 1 項目ずつ、面・項目の順に（同じ項目の順は残す）
-    fn one_by_one(bs: &mut Value) {
-        for b in bs.as_array_mut().into_iter().flatten() {
-            if let Some(es) = b["surface_edits"].as_array() {
-                // 座標ブレークの値は偏心・傾きと順序に分ける（組合せは別の項目で持つ）
-                let mut one: Vec<Value> = es
-                    .iter()
-                    .flat_map(|e| {
-                        let at = match e.get("coordinate_break") {
-                            Some(i) => ("coordinate_break", i.clone()),
-                            None => ("surface", e["surface"].clone()),
-                        };
-                        let mut items = Vec::new();
-                        for (k, x) in e["set"].as_object().into_iter().flatten() {
-                            if k == "coordinate_break" {
-                                if x.get("decenter").is_some() || x.get("tilt").is_some() {
-                                    let d = x.get("decenter").cloned().unwrap_or(json!([0.0, 0.0]));
-                                    let t =
-                                        x.get("tilt").cloned().unwrap_or(json!([0.0, 0.0, 0.0]));
-                                    items.push((k.clone(), json!({ "decenter": d, "tilt": t })));
-                                }
-                                if let Some(o) = x.get("order") {
-                                    items.push((k.clone(), json!({ "order": o })));
-                                }
-                            } else {
-                                items.push((k.clone(), x.clone()));
-                            }
-                        }
-                        items.into_iter().map(move |(k, x)| {
-                            let mut o = json!({ "set": { k: x } });
-                            o[at.0] = at.1.clone();
-                            o
-                        })
-                    })
-                    .collect();
-                one.sort_by_key(|e| {
-                    (
-                        e.get("coordinate_break").is_some(),
-                        e["surface"].as_u64().or(e["coordinate_break"].as_u64()),
-                        e["set"].to_string(),
-                    )
-                });
-                b["surface_edits"] = Value::Array(one);
-            }
-            for k in lensbench_project::BLOCK_LISTS {
-                if let Some(x) = b.pointer_mut(k).filter(|x| x.is_array()) {
-                    one_by_one(x);
-                }
-            }
-        }
-    }
-    if let Some(bs) = v.get_mut("blocks") {
-        one_by_one(bs);
-    }
-    // 状態の面の上書きも（状態の set のブロックの項目）
-    for st in v["states"].as_array_mut().into_iter().flatten() {
-        for x in st["set"]
-            .as_object_mut()
-            .into_iter()
-            .flatten()
-            .map(|(_, x)| x)
-        {
-            let mut one = Value::Array(vec![x.take()]);
-            one_by_one(&mut one);
-            *x = one[0].take();
-        }
-    }
-    norm(&mut v);
-    // 状態の面の上書きで、ブロックの基本の上書きと同じものは書かないのと同じ
-    // 同じ形（1 項目ずつ・数は f64）にしてから比べる
-    let base: BTreeMap<String, Vec<Value>> = base
-        .into_iter()
-        .map(|(id, es)| {
-            let mut one = json!([{ "surface_edits": es }]);
-            one_by_one(&mut one);
-            norm(&mut one);
-            let es = one[0]["surface_edits"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default();
-            (id, es)
-        })
-        .collect();
-    for st in v["states"].as_array_mut().into_iter().flatten() {
-        if let Some(set) = st.get_mut("set").and_then(Value::as_object_mut) {
-            for (id, x) in set.iter_mut() {
-                let Some(es) = x.get_mut("surface_edits").and_then(Value::as_array_mut) else {
-                    continue;
-                };
-                es.retain(|e| !base.get(id).is_some_and(|b| b.contains(e)));
-                if es.is_empty() {
-                    x.as_object_mut().map(|o| o.remove("surface_edits"));
-                }
-            }
-            set.retain(|_, x| x.as_object().is_none_or(|o| !o.is_empty()));
-        }
-    }
-    // 状態の系の値で基本と同じものは書かないのと同じ
-    let top = v.clone();
-    for st in v["states"].as_array_mut().into_iter().flatten() {
-        if let Some(m) = st.get_mut("system").and_then(Value::as_object_mut) {
-            m.retain(|k, x| top.get(k).unwrap_or(&Value::Null) != x);
-        }
-    }
-    Ok(v)
-}
-
 /// 数は全部 f64、曲率半径 0 は平面（null）、群の名前（展開に使わない）は外す
-fn norm(v: &mut Value) {
+pub fn norm(v: &mut Value) {
     match v {
         Value::Number(n) => {
             if let Some(x) = n.as_f64().and_then(serde_json::Number::from_f64) {

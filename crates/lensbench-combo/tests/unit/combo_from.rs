@@ -8,7 +8,7 @@ fn root() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// examples のプロジェクトを組合せにする（書けるものは同じ系に戻る。書けないものは誤り）
+/// examples のプロジェクトは全部組合せになる
 #[test]
 fn examples_round_trip() {
     let dir = root().join("examples/projects");
@@ -17,23 +17,13 @@ fn examples_round_trip() {
         .map(|e| e.unwrap().path())
         .collect();
     names.sort();
-    let mut ok = Vec::new();
     for f in names {
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
-        let name = f.file_stem().unwrap().to_string_lossy().into_owned();
-        match Combo::from_project(&v, &dir) {
-            Ok(c) => {
-                // 組合せの保存（serde）を通しても同じ
-                let c2: Combo = serde_json::from_value(serde_json::to_value(&c).unwrap()).unwrap();
-                assert_eq!(c, c2, "{name}");
-                ok.push(name);
-            }
-            Err(e) => eprintln!("{name}: {e}"),
-        }
-    }
-    eprintln!("ok: {ok:?}");
-    for n in ["P8_catalog_two", "P2_off_air", "P6_states_focus_group"] {
-        assert!(ok.iter().any(|x| x == n), "{n} を組合せにできない");
+        // 読めるプロジェクトは全部開く（編めない所は要素のブロックのまま持つ）
+        let c = Combo::from_project(&v, &dir).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
+        // 組合せの保存（serde）を通しても同じ
+        let c2: Combo = serde_json::from_value(serde_json::to_value(&c).unwrap()).unwrap();
+        assert_eq!(c, c2, "{}", f.display());
     }
 }
 
@@ -1441,4 +1431,26 @@ fn finishes_live_in_the_blocks_and_mechanics() {
     assert!(c.set_finishes(Vec::new()).is_empty());
     assert!(c.project()["mechanics"][0].get("reflectance").is_none());
     assert!(c.finishes().is_empty());
+}
+
+/// その場で書いた寸法の機構部品も開き、そのまま書き戻す（品はその寸法）
+#[test]
+fn an_inline_mech_opens_and_is_kept() {
+    use lensbench_combo::combo::MechExt;
+    let mech = json!({ "bores": [{ "z0": 0.0, "z1": 5.0, "diameter": 13.0 }],
+        "length": 5.0, "outer_diameter": 16.0 });
+    let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
+        "blocks": [{ "type": "stop", "semi": 2 }, { "type": "air", "t": 3 },
+            { "type": "lens", "id": "L1", "source": { "surfaces": [
+                { "radius": 30, "t": 4, "medium": "N-BK7", "semi": 6 }, { "radius": -40, "semi": 6 }] } },
+            { "type": "air", "t": 10 }],
+        "mechanics": [{ "name": "M", "mech": mech, "on": { "block": "L1" }, "holds": ["L1"] }] });
+    let c = Combo::from_project(&v, &root()).unwrap();
+    assert_eq!(c.project()["mechanics"][0]["mech"], mech);
+    let m = &c.sys.mechanics[0];
+    assert_eq!(m.lookup().unwrap().mech().map(|s| s.length), Some(5.0));
+    // 品に替えると寸法は外れる
+    let mut m = m.clone();
+    m.set_part("", "parts.json", "TUBE");
+    assert!(m.mech.is_none());
 }

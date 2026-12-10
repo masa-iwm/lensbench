@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 /// 下書きの Worker の `doc_peek` {file}: プロジェクトの .json の `gui`（見え方）・`design`（パネルの設定）と、ブロックで
-/// 書いたか（`blocks`）。組合せを同梱していないブロックのプロジェクトで、組合せで同じ系を書ければその組合せ（`combo`）
+/// 書いたか（`blocks`）。ブロックのプロジェクトは組合せ（`combo`。読めなければ理由）
 pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
     let f = p["file"].as_str().ok_or("doc_peek needs file")?;
     let list = |k: &str| -> Vec<std::path::PathBuf> {
@@ -35,7 +35,7 @@ pub(super) fn doc_peek(p: &Value) -> Result<Value, String> {
     if let Some(d) = v.get("design") {
         out["design"] = d.clone();
     }
-    // ブロックのプロジェクトは、組合せで書ければ組合せにする（文書モデル 1 段目・4 段目。ブロックが元）
+    // ブロックのプロジェクトは組合せにする（読めるものは全部。ブロックが元）
     if v.get("blocks").is_some() {
         let abs = crate::combo_from::absolute(std::path::Path::new(f));
         let base = abs.parent().unwrap_or(std::path::Path::new(""));
@@ -106,15 +106,15 @@ fn doc_peek_reads_gui_and_blocks() {
         peek("P8_catalog_two.json")["combo"]["picks"][0]["extra"]["source"]["catalog"]["part"],
         "PCX-100"
     );
-    // 組合せで書けない（群自身が面の上書きを持つ）なら combo は無い
+    // 群の欄で書けない群（群自身が面の上書きを持つ）も開く（群のブロックのまま持つ要素）
     lensbench_core::vfs::write(&f, r#"{"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 2},
         "blocks": [{"type": "group", "id": "A", "surface_edits": [{"surface": 0, "set": {"semi": 4}}], "blocks": [
             {"type": "lens", "stop": 0, "source": {"surfaces": [{ "radius": 20, "t": 3, "medium": "N-BK7" }, {"radius": -20}]}}]},
             {"type": "air", "t": 9}]}"#)
     .unwrap();
     let v = doc_peek(&serde_json::json!({ "file": f.display().to_string() })).unwrap();
-    assert!(v.get("combo").is_none());
-    assert_eq!(v["stage"], "combo", "{v}");
+    assert_eq!(v["combo"]["picks"][0]["kind"], "raw", "{v}");
+    assert!(v.get("stage").is_none(), "{v}");
     // 読めない系ファイルは combo なし（理由 why）。系ファイルは .zmx と同じく組合せにする
     lensbench_core::vfs::write(&f, r#"{"surfaces": []}"#).unwrap();
     let v = doc_peek(&serde_json::json!({ "file": f.display().to_string() })).unwrap();

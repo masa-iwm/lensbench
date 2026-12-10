@@ -91,6 +91,7 @@ impl MechExt for MechPlacement {
 
     fn set_part(&mut self, vendor: &str, catalog: &str, item: &str) {
         self.source = Some(part_source(vendor, catalog, item));
+        self.mech = None;
     }
 
     fn at(&self) -> &str {
@@ -138,8 +139,15 @@ impl MechExt for MechPlacement {
         }
     }
 
-    /// 部品の品をカタログ（更新時刻で覚えて読み直さない）から引く。Err は見つからない理由
+    /// 部品の品をカタログ（更新時刻で覚えて読み直さない）から引く（その場で書いた寸法はそれ）。Err は見つからない理由
     fn lookup(&self) -> Result<UserItem, String> {
+        // その場で書いた寸法は、その寸法だけの品
+        if let (None, Some(m)) = (&self.source, &self.mech) {
+            return Ok(UserItem {
+                body: lensbench_project::ItemBody::Mech(m.clone()),
+                ..UserItem::default()
+            });
+        }
         let f = self
             .catalog_file()
             .ok_or_else(|| trf("Item {} is not in {}", &[&self.item(), &self.vendor()]))?;
