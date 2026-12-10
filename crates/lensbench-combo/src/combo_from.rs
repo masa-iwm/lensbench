@@ -1023,7 +1023,8 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                                 json!(arr::<3>(x))
                             }
                         }
-                        _ => return Err(format!("state {n} {id} {k}")),
+                        // ほかの項目は書いたまま持つ（組合せの欄が無くても落とさない）
+                        _ => x.clone(),
                     };
                     c.set_state_item(&n, id, k, Some(x));
                 }
@@ -1042,7 +1043,7 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                                 json!(arr::<3>(x))
                             }
                         }
-                        _ => return Err(format!("state {n} {id} {k}")),
+                        _ => x.clone(),
                     };
                     c.set_state_item(&n, &key, k, Some(x));
                 }
@@ -1052,7 +1053,7 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                 for (k, x) in set {
                     match k.as_str() {
                         "t" => c.set_state_item(&n, id, "t", Some(json!(f(x, 0.0)))),
-                        _ => return Err(format!("state {n} {id} {k}")),
+                        _ => c.set_state_item(&n, id, k, Some(x.clone())),
                     }
                 }
                 continue;
@@ -1128,11 +1129,8 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                         };
                         items.push((k.clone(), v));
                     }
-                    // ブロックをそのまま持つ要素は、ほかの状態の値もそのまま持つ
-                    _ if crate::combo::raw::holds_block(q0.kind) => {
-                        items.push((k.clone(), x.clone()));
-                    }
-                    _ => return Err(format!("state {n} {id} {k}")),
+                    // ほかの状態の値は書いたまま持つ（組合せの欄が無い項目も落とさない）
+                    _ => items.push((k.clone(), x.clone())),
                 }
             }
             for (k, v) in items {

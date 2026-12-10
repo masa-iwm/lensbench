@@ -1137,7 +1137,7 @@ impl Project {
             if n > 1 {
                 return Err(format!("state {name}: two or more blocks with id {id}").into());
             }
-            let fixed = ["type", "id", "blocks", "groups"];
+            let fixed = STATE_FIXED;
             let msg = |k: &str| format!("state {name}: {k} of block {id} can't be changed");
             let r = match find_node_mut(&mut p.blocks, id).expect("counted above") {
                 NodeMut::Block(b) => patch(b, fields, &fixed, name, msg),
@@ -1146,6 +1146,18 @@ impl Project {
             r?;
         }
         Ok(p)
+    }
+}
+
+/// 状態で変えられないブロックの項目
+const STATE_FIXED: [&str; 4] = ["type", "id", "blocks", "groups"];
+
+impl Block {
+    /// 状態の set でこのブロックの項目 k を値 v に変えられるか（読むときと同じ確かめ）
+    pub fn takes_state_value(&self, k: &str, v: &Value) -> bool {
+        let mut b = self.clone();
+        let fields = Map::from_iter([(k.to_string(), v.clone())]);
+        patch(&mut b, &fields, &STATE_FIXED, "", |k| k.to_string()).is_ok()
     }
 }
 

@@ -64,6 +64,58 @@ fn group_on_and_place_in_states_round_trip() {
     assert_eq!(g["tilt"], serde_json::json!([2.0, 0.0, 0.0]));
 }
 
+/// 組合せに欄の無い状態の値（玉の反転・空気の媒質）も開け、保存すると書いたまま戻る（値を足すたびに
+/// 組合せの読み書きを足さなくてよい）
+#[test]
+fn block_state_values_without_fields_round_trip() {
+    let lens = serde_json::json!({ "type": "lens", "id": "L1", "source": { "surfaces": [
+        { "radius": 20, "t": 3, "medium": "N-BK7", "semi": 5 }, { "radius": -20, "semi": 5 }] } });
+    let set = serde_json::json!({
+        "L1": { "reversed": true },
+        "A1": { "t": 6.0, "medium": "N-SF11" },
+        "G": { "on": false }
+    });
+    let v = serde_json::json!({
+        "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+        "aperture": {"type": "epd", "value": 4},
+        "blocks": [{ "type": "stop", "semi": 2 }, { "type": "air", "t": 10 }, lens,
+            { "type": "air", "id": "A1", "t": 5 },
+            { "type": "group", "id": "G", "blocks": [{ "type": "lens", "id": "L2", "source": { "surfaces": [
+                { "radius": 20, "t": 3, "medium": "N-BK7", "semi": 5 }, { "radius": -20, "semi": 5 }] } }] },
+            { "type": "air", "t": 10 }],
+        "states": [{ "name": "s", "set": set.clone() }]
+    });
+    let c = Combo::from_project(&v, std::path::Path::new(".")).unwrap();
+    assert!(c.elems().iter().all(|p| p.kind() != ElemKind::Raw));
+    assert_eq!(c.project()["states"][0]["set"], set);
+}
+
+/// 状態の値を書いたまま持つ要素の種類が替わったら、今のブロックが受けない値は書かない（玉を面の並びにすると
+/// 反転は書かず、書いたファイルを開き直せる。レビュー指摘）
+#[test]
+fn state_values_the_new_block_does_not_take_are_not_written() {
+    let v = serde_json::json!({
+        "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+        "aperture": {"type": "epd", "value": 4},
+        "blocks": [{ "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
+            { "type": "lens", "id": "L1", "source": { "surfaces": [
+                { "radius": 20, "t": 3, "medium": "N-BK7", "semi": 5 },
+                { "radius": -20, "semi": 5 }] } },
+            { "type": "air", "t": 10 }],
+        "states": [{ "name": "s", "set": { "L1": { "reversed": true } } }]
+    });
+    let mut c = Combo::from_project(&v, std::path::Path::new(".")).unwrap();
+    c.glass_out_of_lens(0, 0).unwrap();
+    assert_eq!(c.elems()[0].kind(), ElemKind::Surfaces);
+    let p = c.to_project().unwrap();
+    let out = serde_json::to_value(&p).unwrap();
+    assert!(
+        out["states"][0]["set"]["L1"].get("reversed").is_none(),
+        "{out}"
+    );
+    lensbench_project::Project::from_json(&out.to_string()).unwrap();
+}
+
 /// 状態に傾きだけ・偏心だけを書いた玉・群も開け、保存すると書いた項目だけに戻る
 #[test]
 fn state_place_with_one_item_opens() {

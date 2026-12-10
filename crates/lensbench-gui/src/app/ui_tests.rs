@@ -348,12 +348,12 @@ fn bundled_gets_survive_first_error() {
     }
 }
 
-/// 読めるが組合せで同じ系を書けないプロジェクト（状態で空気の媒質を変える）は開かず、理由を出す（開いた系にしない）
+/// 組合せに欄の無い状態の値（状態で空気の媒質を変える）を持つプロジェクトも開き、文書の正にその値が残る
 #[test]
-fn file_not_writable_as_combo_is_refused() {
+fn state_value_without_field_opens_and_stays() {
     let _g = serial();
     let r = root();
-    let dir = std::env::temp_dir().join(format!("lb-gui-refuse-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("lb-gui-state-more-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let f = dir.join("p.json");
     std::fs::write(
@@ -370,10 +370,12 @@ fn file_not_writable_as_combo_is_refused() {
         glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
         ..Args::default()
     });
+    let mut h = h;
     let st = h.state().test_state();
-    assert_eq!(st["status_error"], true, "{st}");
-    assert_eq!(st["system"], false, "{st}");
-    assert!(h.state().c.d.loc.file.is_none(), "{st}");
+    assert_ne!(st["status_error"], true, "{st}");
+    assert!(h.state().c.d.loc.file.is_some(), "{st}");
+    let p = h.state_mut().c.d.doc.project();
+    assert_eq!(p["states"][0]["set"]["G"]["medium"], 1.33, "{p}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

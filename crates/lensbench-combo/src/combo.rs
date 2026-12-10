@@ -902,8 +902,8 @@ impl Combo {
                     }
                 }
                 for a in p.after.iter().filter(|a| !a.id.is_empty()) {
-                    if let Some(t) = self.state_item(n, &a.id, "t") {
-                        set.insert(a.id.clone(), json!({ "t": t }));
+                    if let Some(m) = self.state_block(n, &a.id).filter(|m| !m.is_empty()) {
+                        set.insert(a.id.clone(), Value::Object(m.clone()));
                     }
                 }
                 if faces {
@@ -916,8 +916,8 @@ impl Combo {
                     .flat_map(|b| &b.lead)
                     .filter(|a| !a.id.is_empty())
                 {
-                    if let Some(t) = self.state_item(n, &a.id, "t") {
-                        set.insert(a.id.clone(), json!({ "t": t }));
+                    if let Some(m) = self.state_block(n, &a.id).filter(|m| !m.is_empty()) {
+                        set.insert(a.id.clone(), Value::Object(m.clone()));
                     }
                 }
             }

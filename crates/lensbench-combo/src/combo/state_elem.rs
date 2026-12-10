@@ -260,6 +260,7 @@ fn place_items(p: &Pick, pl: Option<&StatePlace>) -> Vec<(&'static str, Option<V
 /// 当て直す）
 pub(crate) fn elem_out(p: &Pick, id: &str, m: &Map<String, Value>) -> Map<String, Value> {
     let mut e = Map::new();
+    let mut out: Option<lensbench_project::Block> = None;
     for (k, x) in m {
         match k.as_str() {
             "on" if p.kind.has_on() => {
@@ -278,7 +279,7 @@ pub(crate) fn elem_out(p: &Pick, id: &str, m: &Map<String, Value>) -> Map<String
                 };
                 e.insert(k.clone(), v);
             }
-            k if place_keys(p).contains(&k) => {
+            k if p.has_state_place() && place_keys(p).contains(&k) => {
                 // 置き方は今の種類の形で（鏡は往路を戻るかで fold・tilt）
                 // （鏡でなければ書いてある項目だけ。片方だけの状態に基本の値を書き足さない）
                 if let Some(pl) = read_place(p, m).filter(|_| p.has_state_place()) {
@@ -290,10 +291,18 @@ pub(crate) fn elem_out(p: &Pick, id: &str, m: &Map<String, Value>) -> Map<String
                     }
                 }
             }
-            _ if super::raw::holds_block(p.kind) => {
-                e.insert(k.clone(), x.clone());
+            // 面の操作・絞りの面は面の値と一緒に書く（[`Combo::state_faces`]）。ブロックをそのまま持つ要素は書いたまま
+            "stop" | "surface_edits" if !super::raw::holds_block(p.kind) => {}
+            // ほかの項目は書いたまま（組合せの欄が無い項目も落とさない）。要素の種類が替わって今のブロックが
+            // 受けない項目は書かない（開き直せなくなる）
+            _ => {
+                if out
+                    .get_or_insert_with(|| p.out_block(id))
+                    .takes_state_value(k, x)
+                {
+                    e.insert(k.clone(), x.clone());
+                }
             }
-            _ => {}
         }
     }
     e
