@@ -273,11 +273,13 @@ impl Combo {
         };
         settings(&mut c, &p.fields);
         let mut rest = &p.blocks[..];
-        // 前の絞り（id の無い絞りと空気。EPD なら径が開口の値と同じとき）
+        // 前の絞り（id の無い絞りと空気。EPD なら径が開口の値と同じとき）。後に空気が続くときは前の絞りにしない
+        // （前の絞りの空気は 1 つだけなので、続く空気は絞りの要素の後の空気に持つ）
         if let [s @ Block::Stop { id, semi, .. }, a @ Block::Air { id: aid, .. }, tail @ ..] = rest
         {
             let lead = id.is_empty()
                 && aid.is_empty()
+                && !matches!(tail.first(), Some(Block::Air { .. }))
                 && (c.sys.aperture.kind != ApertureKind::Epd || c.sys.aperture.value == 2.0 * semi);
             if lead {
                 // 絞りのブロックは型のまま（開口の形・散乱・反射率も）。EPD なら径は入射瞳径に従い、
@@ -299,6 +301,14 @@ impl Combo {
                 c.front_air = Air::of_block(a);
                 rest = tail;
             }
+        }
+        // 組合せが最初の要素の前に持てる空気は 1 つ（前の絞りのときは絞りの後の 1 つ）
+        if let Some(Block::Air { .. }) = rest.first() {
+            return Err(
+                "the combination holds only one air before the first element \
+                 (join the airs before it into one block)"
+                    .into(),
+            );
         }
         // 最後の検出器のブロック（前の空気は検出器までの距離で、要素の後の空気に残る）
         if let Some((Block::Detector(d), head)) = rest.split_last() {

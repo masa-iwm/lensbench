@@ -267,3 +267,71 @@ fn every_readable_project_opens_without_loss() {
     }
     assert!(n >= 25, "{n}");
 }
+
+/// 先頭に空気が続く形も、開いて書いたプロジェクトは元と同じ（前の絞りの後の 2 つ目の空気を落とさない）
+#[test]
+fn leading_runs_of_air_open_without_loss() {
+    let stop = || json!({"type": "stop", "semi": 2});
+    let air = |t: f64| json!({"type": "air", "t": t});
+    let lens = json!({"type": "lens", "id": "L1", "source": {"surfaces": [
+        {"radius": 20, "t": 3, "medium": "N-BK7", "semi": 5}, {"radius": -20, "semi": 5}]}});
+    let mut water = air(2.0);
+    water["medium"] = json!(1.33);
+    let with_id = |mut b: Value, id: &str| {
+        b["id"] = json!(id);
+        b
+    };
+    let mirror = json!({"type": "mirror", "id": "M1", "surface": {"semi": 6}});
+    let group = json!({"type": "group", "id": "G1", "blocks": [lens.clone()]});
+    let cases = [
+        vec![stop(), air(10.0), air(2.0), lens.clone()],
+        vec![stop(), air(10.0), water, lens.clone()],
+        vec![stop(), air(10.0), air(2.0), group],
+        vec![stop(), air(10.0), air(2.0), mirror],
+        vec![with_id(stop(), "S"), air(10.0), air(2.0), lens.clone()],
+        vec![stop(), with_id(air(10.0), "A"), air(2.0), lens.clone()],
+        vec![air(5.0), stop(), air(10.0), air(2.0), lens.clone()],
+        vec![stop(), air(10.0), with_id(air(2.0), "A"), lens.clone()],
+        vec![stop(), air(10.0), air(2.0), air(1.0), lens.clone()],
+    ];
+    let dir = std::env::temp_dir();
+    for blocks in cases {
+        let mut blocks = blocks;
+        blocks.push(air(10.0));
+        let v = json!({"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+            "aperture": {"type": "epd", "value": 4}, "blocks": blocks});
+        let c = lensbench_combo::combo::Combo::from_project(&v, &dir)
+            .unwrap_or_else(|e| panic!("{}: {e}", v["blocks"]));
+        let (a, b) = (canon(&v).unwrap(), canon(&c.project()).unwrap());
+        assert!(
+            a == b,
+            "{}: {}",
+            v["blocks"],
+            lensbench_combo::combo_from::first_diff(&a, &b, "")
+        );
+    }
+}
+
+/// 前の絞りが無く、最初の要素の前に空気が続く形は、組合せが持てない（空気を 1 つにする案内で断る。黙って落とさない）
+#[test]
+fn leading_runs_of_air_without_a_lead_stop_are_refused() {
+    let air = |t: f64| json!({"type": "air", "t": t});
+    let lens = json!({"type": "lens", "id": "L1", "source": {"surfaces": [
+        {"radius": 20, "t": 3, "medium": "N-BK7", "semi": 5}, {"radius": -20, "semi": 5}]}});
+    let stop = json!({"type": "stop", "semi": 2});
+    for blocks in [
+        vec![air(5.0), air(2.0), lens.clone(), air(10.0)],
+        vec![air(5.0), air(2.0), stop, air(10.0), lens.clone(), air(10.0)],
+    ] {
+        let v = json!({"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+            "aperture": {"type": "epd", "value": 4}, "blocks": blocks});
+        let e = lensbench_combo::combo::Combo::from_project(&v, &std::env::temp_dir())
+            .err()
+            .unwrap_or_else(|| panic!("{} opened", v["blocks"]));
+        assert!(
+            e.to_string()
+                .contains("only one air before the first element"),
+            "{e}"
+        );
+    }
+}
