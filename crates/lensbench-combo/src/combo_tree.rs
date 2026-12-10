@@ -385,6 +385,16 @@ impl Combo {
         ids
     }
 
+    /// id を持たない要素に [`Combo::ids_all`] の id を持たせる（文書の正のブロックの id は、利用者が変えるまで
+    /// 変わらない。前に要素を足しても後の要素の id はずれない）
+    pub fn freeze_ids(&mut self) {
+        for (loc, id) in self.ids_all() {
+            if let Some(p) = self.get_mut(&loc).filter(|p| p.id.is_empty()) {
+                p.id = id;
+            }
+        }
+    }
+
     /// 要素のブロックの並び（分岐は BS のブロックの t・r・d に。面の上書き・操作は各ブロックに）。
     /// 木のブロックを blocks へ。群のブロックにした名前を返す
     pub fn blocks(&self, blocks: &mut Vec<Value>) -> std::collections::BTreeSet<String> {
@@ -711,20 +721,27 @@ pub fn edit_items(e: &Value) -> Result<Vec<(usize, String, Value)>, String> {
     Ok(out)
 }
 
-/// 面の上書きをブロックの surface_edits の JSON に（1 項目ずつ。面の鍵で書けない値は書かない）
+/// 面の上書き 1 つの `set`（面の鍵で書けない値は誤り）と、座標ブレークのか
+pub(crate) fn edit_set(
+    e: &crate::combo::SurfEdit,
+) -> Result<(bool, serde_json::Map<String, Value>), String> {
+    let (cb, k) = match e.field.strip_prefix(CB_FIELD) {
+        Some(k) => (true, k),
+        None => (false, e.field.as_str()),
+    };
+    let one: serde_json::Map<String, Value> =
+        [(k.to_string(), e.value.clone())].into_iter().collect();
+    lensbench_project::surface_edit::fields_to_set(&one, cb, 1.0, 1.0).map(|set| (cb, set))
+}
+
+/// 面の上書きをブロックの surface_edits の JSON に（1 項目ずつ。面の鍵で書けない値は書かない。書けない値は
+/// [`Pick::write_face`] が編集のときに断る）
 pub fn edits_json(edits: &[crate::combo::SurfEdit]) -> Value {
     Value::Array(
         edits
             .iter()
             .filter_map(|e| {
-                let (cb, k) = match e.field.strip_prefix(CB_FIELD) {
-                    Some(k) => (true, k),
-                    None => (false, e.field.as_str()),
-                };
-                let one: serde_json::Map<String, Value> =
-                    [(k.to_string(), e.value.clone())].into_iter().collect();
-                let set =
-                    lensbench_project::surface_edit::fields_to_set(&one, cb, 1.0, 1.0).ok()?;
+                let (cb, set) = edit_set(e).ok()?;
                 if set.is_empty() {
                     return None;
                 }

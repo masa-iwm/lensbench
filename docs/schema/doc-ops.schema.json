@@ -1329,6 +1329,27 @@
             "fields"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "ブロックの並びをまるごと置き換える（id の無いブロックの形が変わるときなど、ほかの操作で書けない変更）。\n消えたブロックを指す参照は直さない（残っていれば誤り）",
+          "properties": {
+            "blocks": {
+              "items": {
+                "$ref": "#/$defs/Block"
+              },
+              "type": "array"
+            },
+            "op": {
+              "const": "replace_blocks",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "blocks"
+          ],
+          "type": "object"
         }
       ]
     },

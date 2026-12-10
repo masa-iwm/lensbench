@@ -171,7 +171,10 @@ impl Core {
         }
         if vals.is_empty() {
             if !self.s.auto_build {
-                self.build_combo(self.d.doc.combo.project());
+                {
+                    let p = self.d.doc.project();
+                    self.build_combo(p);
+                }
             }
             return true;
         }
@@ -203,7 +206,10 @@ impl Core {
             }
         }
         if !self.s.auto_build {
-            self.build_combo(self.d.doc.combo.project());
+            {
+                let p = self.d.doc.project();
+                self.build_combo(p);
+            }
         }
         true
     }
@@ -222,7 +228,10 @@ impl Core {
             }
         }
         if !self.s.auto_build {
-            self.build_combo(self.d.doc.combo.project());
+            {
+                let p = self.d.doc.project();
+                self.build_combo(p);
+            }
         }
         true
     }
@@ -357,7 +366,10 @@ impl Core {
             }
             undo.extend(base_old.into_iter().map(|(j, m)| GlassUndo::Base(j, m)));
         } else if !undo.is_empty() && !self.s.auto_build {
-            self.build_combo(self.d.doc.combo.project());
+            {
+                let p = self.d.doc.project();
+                self.build_combo(p);
+            }
         }
         Some(())
     }
@@ -395,7 +407,10 @@ impl Core {
         if !base.is_empty() {
             self.apply_materials(&base);
         } else if !undo.is_empty() && !self.s.auto_build {
-            self.build_combo(self.d.doc.combo.project());
+            {
+                let p = self.d.doc.project();
+                self.build_combo(p);
+            }
         }
     }
 

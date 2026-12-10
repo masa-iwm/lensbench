@@ -1,0 +1,164 @@
+//! プロジェクトの差を文書の操作に訳す（`doc_ops::diff`）: 当てると後のプロジェクトになり、項目の変更は細かい操作になる
+
+use lensbench_project::doc_ops::{apply, diff, DocOp};
+use lensbench_project::Project;
+use serde_json::{json, Value};
+
+fn read(v: &Value) -> Project {
+    serde_json::from_value(v.clone()).unwrap()
+}
+
+fn doc() -> Value {
+    json!({
+        "wavelengths": [{"um": 0.55}],
+        "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0], [0, 1]]},
+        "blocks": [
+            {"type": "stop", "semi": 2}, {"type": "air", "t": 5},
+            {"type": "lens", "id": "L1", "source": {"surfaces": [{"radius": 20, "t": 3, "medium": "N-BK7"}, {"radius": -20}]}},
+            {"type": "air", "t": 4},
+            {"type": "group", "id": "G", "blocks": [
+                {"type": "lens", "id": "L2", "source": {"surfaces": [{"radius": 30, "t": 2, "medium": "N-BK7"}, {"radius": -30}]}},
+                {"type": "air", "t": 3}]},
+            {"type": "air", "t": 20}
+        ],
+        "states": [{"name": "near", "set": {"L1": {"decenter": [0.1, 0]}}}]
+    })
+}
+
+/// a → b の操作を当てると b になる（操作の列を返す）
+fn round(a: &Value, b: &Value) -> Vec<DocOp> {
+    let (pa, pb) = (read(a), read(b));
+    let ops = diff(&pa, &pb).unwrap();
+    let got = apply(&pa, &ops).unwrap();
+    assert_eq!(
+        serde_json::to_value(got).unwrap(),
+        serde_json::to_value(pb).unwrap()
+    );
+    ops
+}
+
+fn kinds(ops: &[DocOp]) -> Vec<String> {
+    ops.iter()
+        .map(|o| {
+            serde_json::to_value(o).unwrap()["op"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        })
+        .collect()
+}
+
+#[test]
+fn field_changes_become_fine_operations() {
+    let a = doc();
+    assert!(round(&a, &a).is_empty());
+    let mut b = a.clone();
+    b["blocks"][2]["decenter"] = json!([0.2, 0]);
+    b["blocks"][1]["t"] = json!(6);
+    b["blocks"][3]["t"] = json!(4.5);
+    b["blocks"][4]["blocks"][1]["t"] = json!(2.5);
+    b["blocks"][4]["blocks"][0]["source"]["surfaces"][0]["radius"] = json!(31);
+    b["aperture"]["value"] = json!(5);
+    b["states"][0]["set"]["L1"]["decenter"] = json!([0.3, 0]);
+    let ops = round(&a, &b);
+    assert_eq!(
+        kinds(&ops),
+        [
+            "set_project",
+            "set_air",
+            "set_block",
+            "set_air",
+            "set_block",
+            "set_air"
+        ]
+    );
+    let v = serde_json::to_value(&ops).unwrap();
+    assert_eq!(v[1]["after"], Value::Null, "the air after the lead stop");
+    assert_eq!(v[3]["after"], "L1");
+    assert_eq!(v[5]["after"], "L2");
+    // 項目を消すのは null
+    let mut c = b.clone();
+    c["blocks"][2].as_object_mut().unwrap().remove("decenter");
+    assert_eq!(
+        serde_json::to_value(round(&b, &c)).unwrap()[0]["fields"]["decenter"],
+        Value::Null
+    );
+}
+
+/// 同じ場所で id だけ変わったら id の変更で、id を指す所（状態の値）も同じブロックを指したまま
+#[test]
+fn a_new_id_in_place_is_a_rename() {
+    let a = doc();
+    let mut b = a.clone();
+    b["blocks"][2]["id"] = json!("LA");
+    b["blocks"][3]["t"] = json!(4.5);
+    b["states"][0]["set"] = json!({"LA": {"decenter": [0.1, 0]}});
+    let ops = round(&a, &b);
+    assert_eq!(kinds(&ops), ["set_project", "rename_block", "set_air"]);
+    assert_eq!(serde_json::to_value(&ops).unwrap()[2]["after"], "LA");
+    // 状態の値を変えないままなら、名前の変更で状態の鍵も付いていく
+    let mut c = a.clone();
+    c["blocks"][4]["id"] = json!("G2");
+    let ops = round(&a, &c);
+    assert_eq!(kinds(&ops), ["rename_block"]);
+    // 後の id が前にもあれば（入れ替え）、置き換え
+    let mut d = a.clone();
+    d["blocks"][2]["id"] = json!("L2");
+    d["blocks"][4]["blocks"][0]["id"] = json!("L1");
+    d["states"][0]["set"] = json!({"L2": {"decenter": [0.1, 0]}});
+    assert_eq!(kinds(&round(&a, &d)), ["set_project", "replace_blocks"]);
+}
+
+/// 形が変わる変更（ブロックを足す・消す・動かす、id の無いブロックの値）は並びの置き換えで、それでも当てると同じ
+#[test]
+fn shape_changes_replace_the_blocks() {
+    let a = doc();
+    let mut b = a.clone();
+    let l3 = json!({"type": "lens", "id": "L3", "source": {"surfaces": [{"radius": 10, "t": 1, "medium": "N-BK7"}, {"radius": -10}]}});
+    b["blocks"].as_array_mut().unwrap().insert(5, l3);
+    b["blocks"][0]["semi"] = json!(2.5);
+    assert_eq!(kinds(&round(&a, &b)), ["replace_blocks"]);
+    // 消したブロックを状態が指していれば、状態も一緒に変える
+    let mut c = a.clone();
+    c["blocks"].as_array_mut().unwrap().remove(2);
+    c["states"] = json!([]);
+    assert_eq!(kinds(&round(&a, &c)), ["set_project", "replace_blocks"]);
+}
+
+/// 例のプロジェクトの値を 1 つずつ変えても、当てると後のプロジェクトになる
+#[test]
+fn example_projects_round_trip() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/projects");
+    let mut n = 0;
+    for e in std::fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension().is_none_or(|x| x != "json") {
+            continue;
+        }
+        let a: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        let Ok(pa) = serde_json::from_value::<Project>(a.clone()) else {
+            continue;
+        };
+        let a = serde_json::to_value(&pa).unwrap();
+        // 最後の id のあるブロックの項目を足す
+        let mut b = a.clone();
+        let blocks = b["blocks"].as_array_mut().unwrap();
+        if let Some(x) = blocks
+            .iter_mut()
+            .rev()
+            .find(|x| x["id"].is_string() && x["type"] != "air")
+        {
+            x["tilt"] = json!([0.5, 0.25, 0]);
+            // 型で読み直して変わらない（傾きを持たない種類）なら数えない
+            let b = serde_json::to_value(read(&b)).unwrap();
+            if b == a {
+                continue;
+            }
+            let ops = round(&a, &b);
+            assert_eq!(kinds(&ops), ["set_block"], "{}", p.display());
+            n += 1;
+        }
+    }
+    assert!(n >= 10, "{n} examples");
+}

@@ -2,7 +2,10 @@
 //! どれかが失敗すればプロジェクトは変えない。当てた後のプロジェクトは型で読み直して確かめる（スキーマ
 //! `docs/schema/doc-ops.schema.json`）
 
+mod diff;
 mod states;
+
+pub use diff::{diff, diff_applied};
 
 use crate::{Block, Project};
 use schemars::JsonSchema;
@@ -10,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// 文書の操作 1 つ
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum DocOp {
     /// ブロック `block`（id）の項目を変える（ブロックの JSON の項目名と値。null はその項目を消して既定に戻す）。
@@ -75,6 +78,9 @@ pub enum DocOp {
     },
     /// 系の値を変える（プロジェクトの JSON の最上位の項目名と値。null は項目を消して既定に戻す）。`blocks` は変えられない
     SetProject { fields: Map<String, Value> },
+    /// ブロックの並びをまるごと置き換える（id の無いブロックの形が変わるときなど、ほかの操作で書けない変更）。
+    /// 消えたブロックを指す参照は直さない（残っていれば誤り）
+    ReplaceBlocks { blocks: Vec<Block> },
 }
 
 /// 並び v（JSON）の中で id のブロックの道（群・BS の口の先も）: 途中の (番号, 鍵) と最後の番号
@@ -140,7 +146,12 @@ fn merge(o: &mut Map<String, Value>, fields: &Map<String, Value>) {
 
 /// ops を順に当てたプロジェクト（どれかが失敗すれば誤り。何番目の操作かを頭に付ける）
 pub fn apply(p: &Project, ops: &[DocOp]) -> Result<Project, String> {
-    let mut v = serde_json::to_value(p).map_err(|e| e.to_string())?;
+    let v = serde_json::to_value(p).map_err(|e| e.to_string())?;
+    read_checked(apply_value(v, ops)?)
+}
+
+/// ops を順に当てたプロジェクトの JSON（v はプロジェクトを型から書いた JSON。切れた参照は確かめ、型では読まない）
+fn apply_value(mut v: Value, ops: &[DocOp]) -> Result<Value, String> {
     let before = crate::refs::dangling(&v);
     for (n, op) in ops.iter().enumerate() {
         one(&mut v, op).map_err(|e| format!("operation {}: {e}", n + 1))?;
@@ -152,6 +163,11 @@ pub fn apply(p: &Project, ops: &[DocOp]) -> Result<Project, String> {
     {
         return Err(e);
     }
+    Ok(v)
+}
+
+/// 当てた後の JSON を型で読み、検出器・分岐の決まりを確かめる
+fn read_checked(v: Value) -> Result<Project, String> {
     let q: Project = serde_json::from_value(v).map_err(|e| e.to_string())?;
     crate::model::check_detectors(&q.blocks).map_err(|e| e.to_string())?;
     crate::model::check_branches(&q.blocks).map_err(|e| e.to_string())?;
@@ -290,6 +306,13 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             block,
             fields,
         } => states::set(v, state, block.as_deref(), fields)?,
+        DocOp::ReplaceBlocks { blocks: new } => {
+            *blocks = new
+                .iter()
+                .map(serde_json::to_value)
+                .collect::<Result<_, _>>()
+                .map_err(|e| e.to_string())?;
+        }
         DocOp::SetProject { fields } => {
             if fields.contains_key("blocks") {
                 return Err("set_project can't change blocks (use the block operations)".into());

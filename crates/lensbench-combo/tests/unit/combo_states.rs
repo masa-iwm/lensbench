@@ -65,6 +65,38 @@ fn group_on_and_place_in_states_round_trip() {
     assert_eq!(g["tilt"], serde_json::json!([2.0, 0.0, 0.0]));
 }
 
+/// 状態に傾きだけ・偏心だけを書いた玉・群も開け、保存すると書いた項目だけに戻る
+#[test]
+fn state_place_with_one_item_opens() {
+    let lens = |id: &str| {
+        serde_json::json!({ "type": "lens", "id": id, "source": { "surfaces": [
+        { "radius": 20, "t": 3, "medium": "N-BK7", "semi": 5 }, { "radius": -20, "semi": 5 }] } })
+    };
+    for set in [
+        serde_json::json!({ "L1": { "tilt": [1, 0, 0] }, "G": { "decenter": [0.5, 0] } }),
+        serde_json::json!({ "L1": { "decenter": [0.2, 0] }, "G": { "tilt": [0, 2, 0] } }),
+    ] {
+        let v = serde_json::json!({
+            "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+            "aperture": {"type": "epd", "value": 4},
+            "blocks": [{ "type": "stop", "semi": 2 }, { "type": "air", "t": 10 }, lens("L1"), { "type": "air", "t": 5 },
+                { "type": "group", "id": "G", "blocks": [lens("L2")] }, { "type": "air", "t": 10 }],
+            "states": [{ "name": "s", "set": set.clone() }]
+        });
+        let c = Combo::from_project(&v, std::path::Path::new(".")).unwrap();
+        let out = c.project();
+        for id in ["L1", "G"] {
+            let got: Vec<&String> = out["states"][0]["set"][id]
+                .as_object()
+                .unwrap()
+                .keys()
+                .collect();
+            let want: Vec<&String> = set[id].as_object().unwrap().keys().collect();
+            assert_eq!(got, want, "{id}");
+        }
+    }
+}
+
 /// 状態の系の値はプロジェクトの形（`system`）で、基本と違う項目だけを持つ。基本を変えると、状態の値のうち前の基本と
 /// 同じ点は付いていき、視野を足しても状態で変えた点は同じ点に付いていく
 #[test]

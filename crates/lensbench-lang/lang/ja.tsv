@@ -3727,3 +3727,4 @@ no state {}	状態 {} がありません
 set_state can't change blocks or states	set_state では blocks・states を変えられません
 states is not a list	states が並びではありません
 {} is already a beam name	{} はもう光束の名前です
+the change can't be written as document operations	この変更は文書の操作に書けません

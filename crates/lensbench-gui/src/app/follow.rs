@@ -59,8 +59,32 @@ impl Core {
         self.d.combo_hist.from_serve = true;
         self.info(tr("The combination was changed through serve"));
         if !self.s.auto_build {
-            self.build_combo(self.d.doc.combo.project());
+            {
+                let p = self.d.doc.project();
+                self.build_combo(p);
+            }
         }
+    }
+
+    /// 文書の操作を正に当て、組合せを当てた文書から作り直す（GUI だけの見る状態は今の組合せから引き継ぐ）。
+    /// 組合せの変更は次の sync で正に当たり、往復で落ちなければ同じ操作になる
+    pub(super) fn apply_doc_ops(
+        &mut self,
+        ops: &[lensbench_project::doc_ops::DocOp],
+    ) -> Result<(), String> {
+        let t = self
+            .d
+            .doc
+            .truth()
+            .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
+        let q = lensbench_project::doc_ops::apply(&t, ops)?;
+        let v = serde_json::to_value(&q).map_err(|e| e.to_string())?;
+        let mut c = Combo::from_project(&v, &self.d.work)?;
+        let view = super::doc_file::project_file(&self.d.doc.combo);
+        super::doc_file::apply_view(&mut c, view.get("gui"));
+        self.d.doc.combo = c;
+        self.d.doc.sync();
+        Ok(())
     }
 
     /// 場の文書 p（プロジェクトの JSON）の組合せ（GUI だけの見る状態（ロック・品名・状態など）は今の組合せから

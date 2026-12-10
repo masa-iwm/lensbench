@@ -1003,18 +1003,12 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
         }
         c.sys_own.remove(&n);
         for (id, set) in &st.set {
-            if let Some(g) = c.groups.iter().find(|g| g.name == *id && !g.anon) {
-                let place = g.place.clone();
+            if c.groups.iter().any(|g| g.name == *id && !g.anon) {
                 for (k, x) in set {
                     let x = match k.as_str() {
                         "shift" => json!(f(x, 0.0)),
                         "on" => json!(x == true),
                         "decenter" | "tilt" => {
-                            // 置き方は偏心と傾きを組で書く（片方だけなら他方は基本の値）
-                            if c.state_item(&n, id, "decenter").is_none() {
-                                c.set_state_item(&n, id, "decenter", Some(json!(place.decenter)));
-                                c.set_state_item(&n, id, "tilt", Some(json!(place.tilt)));
-                            }
                             if k == "decenter" {
                                 json!(arr::<2>(x))
                             } else {
@@ -1039,10 +1033,6 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                     let x = match k.as_str() {
                         "shift" => json!(f(x, 0.0)),
                         "decenter" | "tilt" => {
-                            if c.state_item(&n, &key, "decenter").is_none() {
-                                c.set_state_item(&n, &key, "decenter", Some(json!([0.0, 0.0])));
-                                c.set_state_item(&n, &key, "tilt", Some(json!([0.0, 0.0, 0.0])));
-                            }
                             if k == "decenter" {
                                 json!(arr::<2>(x))
                             } else {
@@ -1115,20 +1105,14 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
                             (k.clone(), json!([t[0], t[1], 0.0]))
                         });
                     }
-                    // 偏心・傾きは組で持つ（片方だけなら、もう片方は基本の値）
+                    // 偏心・傾きは書いた項目だけ持つ（片方だけなら、もう片方は基本の値）
                     "decenter" | "tilt" if q0.kind != ElemKind::Mirror => {
-                        if !items.iter().any(|x| x.0 == "decenter") {
-                            items.push(("decenter".into(), json!(q0.decenter())));
-                            items.push(("tilt".into(), json!(q0.tilt())));
-                        }
                         let v = if k == "decenter" {
                             json!(arr::<2>(x))
                         } else {
                             json!(arr::<3>(x))
                         };
-                        if let Some(e) = items.iter_mut().find(|e| e.0 == *k) {
-                            e.1 = v;
-                        }
+                        items.push((k.clone(), v));
                     }
                     // ブロックをそのまま持つ要素は、ほかの状態の値もそのまま持つ
                     _ if crate::combo::raw::holds_block(q0.kind) => {

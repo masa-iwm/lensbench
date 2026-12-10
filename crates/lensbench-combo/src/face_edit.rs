@@ -308,7 +308,7 @@ impl Combo {
                 // 表の値は系の符号、要素の値はブロックを光が進む向きの符号
                 let value = m.block_value(j, key, value);
                 if let Some(p) = self.el_mut(k) {
-                    p.write_face(rel, key, value);
+                    p.write_face(rel, key, value)?;
                 }
             }
             _ => return Err(cannot()),

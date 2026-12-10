@@ -468,7 +468,10 @@ impl Core {
                 if std::mem::take(&mut self.d.p.states.picks_rebuilt) {
                 } else if self.apply_mc_picks() {
                     self.d.p.states.picks_rebuilt = true;
-                    self.build_combo(self.d.doc.combo.project());
+                    {
+                        let p = self.d.doc.project();
+                        self.build_combo(p);
+                    }
                 }
                 // 同梱のカタログ（屈折率だけ）から取ったガラスがあれば知らせる
                 #[cfg(not(target_arch = "wasm32"))]

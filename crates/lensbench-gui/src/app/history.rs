@@ -431,7 +431,10 @@ impl Core {
     /// 戻した組合せを組み直す（組合せの段は写しのまま）
     fn rebuild_kept(&mut self) {
         self.d.loc.file = self.d.loc.combo_path.clone();
-        self.build_combo(self.d.doc.combo.project());
+        {
+            let p = self.d.doc.project();
+            self.build_combo(p);
+        }
     }
 
     /// 新規: 組合せと開いている系を空にする（前の文書は元に戻す段に。確かめずに空にし、元に戻せる）
@@ -625,7 +628,10 @@ impl Core {
         if let Some(c) = c {
             self.d.doc.combo = c;
             if !self.s.auto_build {
-                self.build_combo(self.d.doc.combo.project());
+                {
+                    let p = self.d.doc.project();
+                    self.build_combo(p);
+                }
             }
             self.info(tr(if back { "Undone" } else { "Redone" }));
         }
@@ -668,7 +674,10 @@ impl Core {
         };
         self.d.combo_hist.adopt(&c);
         self.d.doc.combo = c;
-        self.build_combo(self.d.doc.combo.project());
+        {
+            let p = self.d.doc.project();
+            self.build_combo(p);
+        }
         self.info(tr(if back { "Undone" } else { "Redone" }));
     }
 }

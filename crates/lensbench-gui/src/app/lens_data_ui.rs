@@ -315,7 +315,10 @@ impl Core {
             }
         }
         if !self.s.auto_build {
-            self.build_combo(self.d.doc.combo.project());
+            {
+                let p = self.d.doc.project();
+                self.build_combo(p);
+            }
         }
     }
 

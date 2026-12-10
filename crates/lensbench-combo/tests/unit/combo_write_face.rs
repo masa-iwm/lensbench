@@ -24,33 +24,33 @@ fn lens() -> Pick {
 fn custom_lens_takes_values() {
     let mut p = lens();
     p.set_edit(0, "r", json!(70.0));
-    p.write_face(0, "r", json!(60.0));
-    p.write_face(0, "t", json!(4.0));
-    p.write_face(0, "material", json!("F2"));
+    p.write_face(0, "r", json!(60.0)).unwrap();
+    p.write_face(0, "t", json!(4.0)).unwrap();
+    p.write_face(0, "material", json!("F2")).unwrap();
     assert_eq!(
         (p.custom().r1, p.custom().t, p.custom().glass.as_str()),
         (60.0, 4.0, "F2")
     );
     assert!(p.edits().is_empty() && p.lens_simple());
     // 平面
-    p.write_face(1, "r", json!({ "$f": "inf" }));
+    p.write_face(1, "r", json!({ "$f": "inf" })).unwrap();
     assert_eq!(p.custom().r2, 0.0);
-    p.write_face(1, "k", json!(-1.0));
+    p.write_face(1, "k", json!(-1.0)).unwrap();
     let r = p.lens_rows();
     assert_eq!(r.len(), 2);
     assert_eq!((r[0].radius, r[1].conic), (60.0, -1.0));
     // 玉の中を空気にするのは上書き
-    p.write_face(0, "material", json!(""));
+    p.write_face(0, "material", json!("")).unwrap();
     assert_eq!((p.custom().glass.as_str(), p.edits().len()), ("F2", 1));
     p.edits_mut().clear();
     // 最後の面の後（要素の後の空気）は上書き。欄の無い SurfSpec の値（膜）は面の more に
-    p.write_face(1, "t", json!(9.0));
-    p.write_face(0, "coating", json!("AR"));
+    p.write_face(1, "t", json!(9.0)).unwrap();
+    p.write_face(0, "coating", json!("AR")).unwrap();
     assert_eq!(p.edits().len(), 1);
     assert_eq!(p.lens_rows()[0].more["coating"], "AR");
-    p.write_face(0, "asph", json!([0.0, 1e-5]));
+    p.write_face(0, "asph", json!([0.0, 1e-5])).unwrap();
     assert_eq!(p.lens_rows()[0].more["asph"], json!([0.0, 1e-5]));
-    p.write_face(0, "coating", json!(""));
+    p.write_face(0, "coating", json!("")).unwrap();
     assert!(p.lens_rows()[0].more.get("coating").is_none());
 }
 
@@ -59,11 +59,11 @@ fn custom_lens_takes_values() {
 fn reversed_lens_maps_faces() {
     let mut p = lens();
     p.set_reversed(true);
-    p.write_face(0, "r", json!(40.0));
+    p.write_face(0, "r", json!(40.0)).unwrap();
     assert_eq!(p.custom().r2, -40.0);
-    p.write_face(0, "t", json!(6.0));
+    p.write_face(0, "t", json!(6.0)).unwrap();
     assert_eq!(p.custom().t, 6.0);
-    p.write_face(1, "r", json!(-30.0));
+    p.write_face(1, "r", json!(-30.0)).unwrap();
     assert_eq!(p.custom().r1, 30.0);
     assert!(p.edits().is_empty());
 }
@@ -163,7 +163,7 @@ fn same_system_as_override() {
         for rel in 0..4 {
             for (key, v) in &vals {
                 let mut a = base.clone();
-                a.write_face(rel, key, v.clone());
+                a.write_face(rel, key, v.clone()).unwrap();
                 if !a.edits().is_empty() {
                     continue;
                 }
@@ -185,7 +185,7 @@ fn row_mirror_takes_overrides() {
         .unwrap();
     for (key, v) in [("r", json!(80.0)), ("k", json!(-0.5)), ("semi", json!(7.0))] {
         let mut a = m.clone();
-        a.write_face(0, key, v.clone());
+        a.write_face(0, key, v.clone()).unwrap();
         assert_eq!(a.edits().len(), 1, "{key}");
         assert_eq!(a.mirror(), m.mirror(), "{key}");
         assert_eq!(a.mirror_semi(), m.mirror_semi(), "{key}");
@@ -381,7 +381,7 @@ fn coating_moves_to_new_end() {
 #[test]
 fn catalog_keeps_overrides() {
     let mut p = Pick::new(ElemKind::Catalog);
-    p.write_face(0, "r", json!(60.0));
+    p.write_face(0, "r", json!(60.0)).unwrap();
     assert_eq!(p.edits().len(), 1);
 }
 
@@ -394,10 +394,10 @@ fn semi_auto_goes_into_the_row() {
         semi_auto: true,
         ..Default::default()
     }]);
-    p.write_face(0, "semi", json!(20.0));
+    p.write_face(0, "semi", json!(20.0)).unwrap();
     let r = &p.surf_rows()[0];
     assert_eq!((r.semi, r.semi_auto), (20.0, false));
-    p.write_face(0, "semi", json!("auto"));
+    p.write_face(0, "semi", json!("auto")).unwrap();
     assert!(p.surf_rows()[0].semi_auto);
     assert!(p.edits().is_empty(), "{:?}", p.edits());
     // 標準でない面の行も同じ
@@ -406,8 +406,8 @@ fn semi_auto_goes_into_the_row() {
         kind: SurfKind::Polarizer,
         ..Default::default()
     }]);
-    q.write_face(0, "semi", json!(3.0));
-    q.write_face(0, "semi", json!("auto"));
+    q.write_face(0, "semi", json!(3.0)).unwrap();
+    q.write_face(0, "semi", json!("auto")).unwrap();
     assert!(
         q.surf_rows()[0].semi_auto && q.edits().is_empty(),
         "{:?}",
@@ -422,13 +422,13 @@ fn semi_auto_goes_into_the_row() {
     row.more.insert("shape".into(), json!("irregular"));
     row.more.insert("irregular".into(), json!({ "zs": 0.001 }));
     z.set_surf_rows(&[row]);
-    z.write_face(0, "semi", json!(4.0));
-    z.write_face(0, "semi", json!("auto"));
+    z.write_face(0, "semi", json!(4.0)).unwrap();
+    z.write_face(0, "semi", json!("auto")).unwrap();
     assert_eq!(z.base_edit(0, "semi"), Some(&json!("auto")));
     // 自作の玉も同じ。前に保存した固定の上書きは外れる
     let mut l = lens();
     l.set_edit(0, "semi_auto", json!(false));
-    l.write_face(0, "semi", json!("auto"));
+    l.write_face(0, "semi", json!("auto")).unwrap();
     assert!(
         l.lens_rows()[0].semi_auto && l.edits().is_empty(),
         "{:?}",
@@ -436,8 +436,8 @@ fn semi_auto_goes_into_the_row() {
     );
     // 中身を変えない要素（カタログの玉）は、数も auto も上書き
     let mut c = Pick::new_catalog("LB", "X");
-    c.write_face(0, "semi", json!(20.0));
-    c.write_face(0, "semi", json!("auto"));
+    c.write_face(0, "semi", json!(20.0)).unwrap();
+    c.write_face(0, "semi", json!("auto")).unwrap();
     assert_eq!(c.base_edit(0, "semi"), Some(&json!("auto")));
 }
 
@@ -452,7 +452,7 @@ fn surfaces_skip_coordinate_breaks() {
         },
         SurfRow::default(),
     ]);
-    p.write_face(0, "r", json!(25.0));
+    p.write_face(0, "r", json!(25.0)).unwrap();
     assert_eq!(p.surf_rows()[1].radius, 25.0);
     assert!(p.edits().is_empty());
 }
@@ -587,4 +587,15 @@ fn glrs_follows_face_shifts() {
     assert!(c.extra.glrs.is_some());
     c.shift_block_cb_refs("S", &|_| None);
     assert_eq!(c.extra.glrs, None);
+}
+
+/// 中身を変えない要素（カタログの玉）の面の種類は、上書きで書ける種類だけ変えられ、書けない種類は誤りで何も変えない
+#[test]
+fn unwritable_face_types_are_refused() {
+    let mut p = Pick::new(ElemKind::Catalog);
+    p.write_face(0, "type", json!("EVENASPH")).unwrap();
+    let before = p.clone();
+    let e = p.write_face(1, "type", json!("FRESNELS")).unwrap_err();
+    assert!(e.contains("FRESNELS") && e.contains("unlock"), "{e}");
+    assert_eq!(p, before);
 }

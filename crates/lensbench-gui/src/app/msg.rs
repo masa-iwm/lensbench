@@ -73,6 +73,8 @@ pub(super) enum Msg {
     /// 欄の値の書き換え（組合せの図・要素の設定・状態の表・系の設定・カタログから足す。[`super::edit`]）。
     /// 元に戻す段は区切らない（入力の途中・ドラッグの途中も 1 段のまま。区切りは欄を離れたとき）
     Edit(super::edit::Edit),
+    /// 文書の操作（serve の `doc_edit` と同じ）を正に当て、組合せを作り直す（記録の流し直し。[`super::record`]）
+    DocOps(Vec<lensbench_project::doc_ops::DocOp>),
     /// 操作の記録を始める・やめて保存する（[`super::record`]）
     Record,
     /// 記録した操作のファイルを選んで流し直す
@@ -307,8 +309,8 @@ impl App {
     pub(super) fn update(&mut self, msg: Msg) -> Vec<Effect> {
         // 操作は元に戻す段の区切り: 前の入力・ドラッグと、この操作の変更をそれぞれ 1 段に。欄の値の書き換えは
         // 区切らない（欄を離れたときに [`ComboHist::track`] が区切る）
-        let step = !matches!(&msg, Msg::Edit(_))
-            && !matches!(&msg, Msg::Replayed(_, m) if matches!(**m, Msg::Edit(_)));
+        let step = !matches!(&msg, Msg::Edit(_) | Msg::DocOps(_))
+            && !matches!(&msg, Msg::Replayed(_, m) if matches!(**m, Msg::Edit(_) | Msg::DocOps(_)));
         if step {
             self.c.d.combo_hist.commit(&self.c.d.doc.combo);
             // この操作の段の名前の頭（最適化の反映・差し替えなど）
@@ -496,6 +498,15 @@ impl App {
                     .c
                     .fail(format!("{}: {why}", tr("The change could not be applied"))),
             },
+            Msg::DocOps(ops) => {
+                if let Err(why) = self.c.apply_doc_ops(&ops) {
+                    self.c
+                        .fail(format!("{}: {why}", tr("The change could not be applied")));
+                } else {
+                    self.c.d.p.states.picks_rebuilt = false;
+                    self.c.fx.push(Effect::Repaint)
+                }
+            }
             Msg::Record => self.c.toggle_record(),
             Msg::Replay => self.c.pick_replay(),
             Msg::Replayed(i, m) => {
@@ -504,7 +515,8 @@ impl App {
                 }
                 let fails = self.c.fails;
                 // 記録した書き換えは記録を始めた組合せから順に当てるので、必ず何かを変える（変えなければ当たっていない）
-                let before = matches!(*m, Msg::Edit(_)).then(|| self.c.d.doc.combo.clone());
+                let before =
+                    matches!(*m, Msg::Edit(_) | Msg::DocOps(_)).then(|| self.c.d.doc.combo.clone());
                 self.update_state(*m);
                 if self.c.fails == fails && before.is_some_and(|b| b == self.c.d.doc.combo) {
                     self.c

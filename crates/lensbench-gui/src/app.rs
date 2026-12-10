@@ -1115,7 +1115,10 @@ impl Core {
             return;
         }
         self.d.combo_edit = Some(web_time::Instant::now());
-        self.build_combo(self.d.doc.combo.project());
+        {
+            let p = self.d.doc.project();
+            self.build_combo(p);
+        }
     }
 
     /// 像面の前の面まで、軸上の細い光線を追う
@@ -1149,7 +1152,10 @@ impl Core {
                     &[&fmt_num((t * 1e4).round() / 1e4)],
                 ));
                 if !self.s.auto_build {
-                    self.build_combo(self.d.doc.combo.project());
+                    {
+                        let p = self.d.doc.project();
+                        self.build_combo(p);
+                    }
                 }
             }
             None => self.fail(tr("No paraxial focus (the system is afocal)")),

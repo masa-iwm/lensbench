@@ -23,6 +23,11 @@ pub(crate) struct ComboDoc {
     seen: Option<Combo>,
     /// 文書の行（組合せが変わったら作り直す、[`ComboDoc::view`]）
     pub views: ViewCache,
+    /// 文書の正（型つきのプロジェクト）。組合せはこの見え方で、組合せの変更は [`ComboDoc::sync`] が差の操作
+    /// （serve の `doc_edit` と同じ）にして当てる。None は次の sync で今の組合せから作る（開いたとき）
+    truth: Option<lensbench_project::Project>,
+    /// 組合せの変更を正に当てられなかった理由（組合せがプロジェクトとして読めない）
+    pub truth_err: Option<String>,
 }
 
 /// 組合せの写し（最後に系を作った・保存した組合せ）と、今の組合せと比べた版とその答え。版が同じ間は比べ直さない
@@ -34,7 +39,11 @@ pub(crate) struct Snap {
 }
 
 impl Snap {
-    pub(crate) fn new(combo: Option<Combo>) -> Snap {
+    /// 写しの id は文書と同じく固める（[`ComboDoc::sync`] が文書の要素に id を書くので、開いた直後も同じに見える）
+    pub(crate) fn new(mut combo: Option<Combo>) -> Snap {
+        if let Some(c) = &mut combo {
+            c.freeze_ids();
+        }
         Snap {
             combo,
             seen_at: Default::default(),
@@ -72,6 +81,65 @@ impl ComboDoc {
         }
     }
 
+    /// 別の文書を開いた: 正は今の組合せから作り直し、前の文書との差を操作にしない
+    pub(crate) fn open(&mut self, combo: Combo) {
+        self.combo = combo;
+        self.truth = None;
+        self.truth_err = None;
+    }
+
+    /// 文書の正（組合せの変更を当ててから）。組合せがプロジェクトとして読めなければ、その JSON
+    pub(crate) fn project(&mut self) -> serde_json::Value {
+        self.sync();
+        match &self.truth {
+            Some(p) if self.truth_err.is_none() => serde_json::to_value(p).unwrap_or_default(),
+            _ => self.combo.project(),
+        }
+    }
+
+    /// 文書の正（組合せの変更を当ててから）。組合せがプロジェクトとして読めなければ None
+    pub(crate) fn truth(&mut self) -> Option<lensbench_project::Project> {
+        self.sync();
+        self.truth.clone().filter(|_| self.truth_err.is_none())
+    }
+
+    /// 組合せの変更を正に当てる（組合せのプロジェクトとの差を操作にして）
+    fn absorb(&mut self) {
+        let p = match lensbench_project::Project::from_json(&self.combo.project().to_string()) {
+            Ok(p) => p,
+            Err(e) => {
+                self.truth_err = Some(e.to_string());
+                return;
+            }
+        };
+        self.truth_err = None;
+        let Some(t) = &self.truth else {
+            self.truth = Some(p);
+            return;
+        };
+        match lensbench_project::doc_ops::diff_applied(t, &p) {
+            Ok((_, q)) => self.truth = Some(q),
+            Err(e) => self.truth_err = Some(e),
+        }
+        #[cfg(test)]
+        self.check_round_trip();
+    }
+
+    /// 試験だけ: 正から組合せを作り直してプロジェクトにしても正と同じ（往復で落ちる所が無い）
+    #[cfg(test)]
+    fn check_round_trip(&self) {
+        let Some(t) = &self.truth else { return };
+        let v = serde_json::to_value(t).unwrap();
+        let back =
+            Combo::from_project(&v, std::path::Path::new("")).unwrap_or_else(|e| panic!("{e}"));
+        let q = lensbench_project::Project::from_json(&back.project().to_string()).unwrap();
+        assert_eq!(
+            serde_json::to_value(&q).unwrap(),
+            v,
+            "the combination doesn't hold the document"
+        );
+    }
+
     /// 文書の行（今の組合せの保存の形から作る。組合せが前に作ったときと同じなら作り直さない）
     pub(crate) fn view(&self) -> std::rc::Rc<DocView> {
         self.views.get(&self.combo)
@@ -80,8 +148,10 @@ impl ComboDoc {
     /// 画面ごとに 1 回呼ぶ: 組合せが前の版と違えば版を進める（組合せを比べるのはここだけ）
     pub(crate) fn sync(&mut self) {
         if self.seen.as_ref() != Some(&self.combo) {
+            self.combo.freeze_ids();
             self.seen = Some(self.combo.clone());
             self.rev += 1;
+            self.absorb();
         }
         self.views.set_rev(self.rev);
     }
@@ -227,6 +297,49 @@ impl ComboDoc {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 正のブロックの id は変わらない: 前に要素を足しても後の要素の id はずれず、状態の値も同じブロックに付いたまま。
+    /// カタログの玉の型番を替えると、id が前の型番なら新しい型番への id の変更になる
+    #[test]
+    fn ids_in_the_truth_stay() {
+        use crate::combo::{ElemKind, Pick};
+        let mut d = ComboDoc::new(Combo::default());
+        d.combo.push_elem(Pick::new(ElemKind::Plate));
+        d.combo.set_state_names(&["S"]);
+        d.combo.set_state_air(&[0], "S", Some(7.0));
+        let t0 = serde_json::to_value(d.truth().unwrap()).unwrap();
+        let id0 = t0["blocks"][2]["id"].as_str().unwrap().to_string();
+        let set0 = t0["states"][0]["set"].clone();
+        d.combo.insert_elem(0, Pick::new(ElemKind::Plate));
+        let t1 = serde_json::to_value(d.truth().unwrap()).unwrap();
+        let ids: Vec<&str> = t1["blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|b| b["id"].as_str())
+            .filter(|x| !x.is_empty())
+            .collect();
+        assert!(ids.contains(&id0.as_str()), "{ids:?}");
+        assert_eq!(t1["states"][0]["set"], set0);
+        // 型番の差し替え
+        let row = |part: &str| LensRow {
+            vendor: "V".into(),
+            part: part.into(),
+            efl: 50.0,
+            diameter: 25.4,
+            thickness: 3.0,
+            ..Default::default()
+        };
+        let (p, _) = pick_from(&row("AAA"));
+        d.combo.push_elem(p);
+        let t2 = serde_json::to_value(d.truth().unwrap()).unwrap();
+        assert!(t2.to_string().contains("\"id\":\"AAA\""), "{t2}");
+        let k = d.combo.elems().len() - 1;
+        d.replace_row(k, &row("BBB")).unwrap();
+        let t3 = serde_json::to_value(d.truth().unwrap()).unwrap();
+        assert!(t3.to_string().contains("\"id\":\"BBB\""), "{t3}");
+        assert!(!t3.to_string().contains("\"id\":\"AAA\""), "{t3}");
+    }
 
     /// カタログの玉を最後に足すと、前の最後の玉の後（像面までだった空気）は 5 mm になり、像面は系ができたら近軸の
     /// 焦点へ（refocus）。1 枚目の後の空気は焦点距離のまま残らない（2 枚目で像面が遠くに残らない）

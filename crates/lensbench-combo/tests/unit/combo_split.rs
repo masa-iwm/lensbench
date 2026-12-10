@@ -451,7 +451,7 @@ mod tests {
             "{rows:?}"
         );
         assert!(c.elems()[l].lens_rows()[1].more.contains_key("aperture"));
-        c.elem_mut(l).write_face(1, "r", json!(-80.0));
+        c.elem_mut(l).write_face(1, "r", json!(-80.0)).unwrap();
         let q = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
         let s = lensbench_project::expand(
             &q,

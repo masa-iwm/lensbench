@@ -9,6 +9,7 @@ mod combo_split;
 mod combo_split_reversed;
 mod combo_states;
 mod combo_write_face;
+mod doc_round_speed;
 mod face_edit;
 mod rows;
 mod sysset_diff;

@@ -51,7 +51,7 @@ impl Core {
             if let Some(g) = v.and_then(|v| v.get("design")) {
                 self.set_panels(g);
             }
-            self.d.doc.combo = c;
+            self.d.doc.open(c);
             // 別の組合せ: 元に戻す段は空から
             self.d.combo_hist = Default::default();
             self.d.p.combo_view = combo::View::default();
@@ -59,7 +59,10 @@ impl Core {
             let from_zmx = v.is_some_and(|v| v["zmx"] == json!(true));
             self.d.loc.doc_path = (!from_zmx).then(|| p.to_path_buf());
             self.d.loc.doc_from = from_zmx.then(|| p.to_path_buf());
-            self.build_combo(self.d.doc.combo.project());
+            {
+                let p = self.d.doc.project();
+                self.build_combo(p);
+            }
             // 要素に分けられなかった .zmx は、.zmx を読む要素 1 つで開く。保存したプロジェクトはその .zmx を使う
             if from_zmx
                 && self
@@ -130,12 +133,15 @@ impl Core {
         c.drop_stale_edits();
         c.bake_edits();
         self.d.loc.saved_combo = crate::combo_doc::Snap::new(Some(c.clone()));
-        self.d.doc.combo = c;
+        self.d.doc.open(c);
         self.d.combo_hist = Default::default();
         self.d.p.combo_view = combo::View::default();
         self.d.loc.doc_path = Some(p.to_path_buf());
         self.d.loc.doc_from = None;
-        self.build_combo(self.d.doc.combo.project());
+        {
+            let p = self.d.doc.project();
+            self.build_combo(p);
+        }
         Ok(())
     }
 

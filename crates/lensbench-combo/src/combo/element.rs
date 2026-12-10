@@ -37,14 +37,20 @@ impl Pick {
 
     /// カタログの玉 `new`（[`crate::catalog::pick_from`] で作ったもの）に差し替えた要素。中身は新しい品のもの、
     /// 置き方・後の空気・ON/OFF・状態ごとの値・群・id・前の絞りは元の要素のまま（[`Pick::retyped`] と同じものを持ち越す）。
-    /// 反転は新しい品が反転できるときだけ残す
+    /// 反転は新しい品が反転できるときだけ残す。id が前の型番そのものなら、新しい型番から付け直す（空いていれば
+    /// 新しい型番。文書では id の変更で、id を指す所も付いていく）
     pub fn replaced_by(&self, new: Pick) -> Pick {
         let keep = self.retyped(new.kind);
+        let id = if !keep.id.is_empty() && keep.id == self.part_no() {
+            String::new()
+        } else {
+            keep.id
+        };
         let mut p = Pick {
             after: keep.after,
             lock_place: keep.lock_place,
             group: keep.group,
-            id: keep.id,
+            id,
             ..new
         };
         p.keep_place(self);

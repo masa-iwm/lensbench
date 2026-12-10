@@ -154,7 +154,10 @@ impl Core {
                         }
                         self.d.p.swap.inserted = Some(i);
                         if !self.s.auto_build {
-                            self.build_combo(self.d.doc.combo.project());
+                            {
+                                let p = self.d.doc.project();
+                                self.build_combo(p);
+                            }
                         }
                     }
                     Err(e) => self.fail(e),
@@ -165,7 +168,10 @@ impl Core {
                     self.d.doc.combo = c;
                     self.d.p.swap.inserted = None;
                     if !self.s.auto_build {
-                        self.build_combo(self.d.doc.combo.project());
+                        {
+                            let p = self.d.doc.project();
+                            self.build_combo(p);
+                        }
                     }
                 }
             }
@@ -295,7 +301,10 @@ impl Core {
                 Ok(true) => {}
                 Ok(false) => {
                     if !self.s.auto_build {
-                        self.build_combo(self.d.doc.combo.project());
+                        {
+                            let p = self.d.doc.project();
+                            self.build_combo(p);
+                        }
                     }
                 }
                 Err(e) => self.fail(e),
@@ -336,7 +345,10 @@ impl Core {
                 crate::state_table::add_row(&mut self.d.doc.combo, &mut self.d.p.states, it, &now);
                 self.msgs.push(Msg::FocusKind(Kind::MultiConfig));
                 if !self.s.auto_build {
-                    self.build_combo(self.d.doc.combo.project());
+                    {
+                        let p = self.d.doc.project();
+                        self.build_combo(p);
+                    }
                 }
             }
             Act::DropOverride { j, col } => {
@@ -351,7 +363,10 @@ impl Core {
                             .retain(|e| !(e.surface == i && names.contains(&e.field.as_str())));
                     }
                     if !self.s.auto_build {
-                        self.build_combo(self.d.doc.combo.project());
+                        {
+                            let p = self.d.doc.project();
+                            self.build_combo(p);
+                        }
                     }
                 }
             }
@@ -384,14 +399,20 @@ impl Core {
                 if let Err(e) = self.d.doc.combo.make_group(&locs, &name) {
                     self.fail(e);
                 } else if !self.s.auto_build {
-                    self.build_combo(self.d.doc.combo.project());
+                    {
+                        let p = self.d.doc.project();
+                        self.build_combo(p);
+                    }
                 }
             }
             Act::Ungroup(name) => {
                 if let Err(e) = self.d.doc.combo.ungroup(&name) {
                     self.fail(e);
                 } else if !self.s.auto_build {
-                    self.build_combo(self.d.doc.combo.project());
+                    {
+                        let p = self.d.doc.project();
+                        self.build_combo(p);
+                    }
                 }
             }
             Act::DropPick { after, pick, air } => {

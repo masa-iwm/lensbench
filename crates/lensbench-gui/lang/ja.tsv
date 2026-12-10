@@ -2467,3 +2467,5 @@ configurations change its decenter or tilt	構成ごとに偏心・チルトを�
 a tilt of a decentered element; change it by hand	偏心した要素のチルト。手で変えてください
 no element or group with this id	この id の要素・群が無い
 configurations change its shift	構成ごとに移動を変えている
+The combination can't be written as a project	組合せをプロジェクトとして書けません
+{}: this element keeps its contents; unlock it and make it a custom lens to change this	{}: この要素は中身を変えません。ロックを外して自作のレンズにすると変えられます

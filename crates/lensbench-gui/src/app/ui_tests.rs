@@ -13,6 +13,8 @@ mod glass;
 mod mech_card;
 // 文書を 2 つ持つ（画面には出さない）
 mod docs;
+// 操作の記録と流し直し
+mod replay;
 // 長い一覧の送り
 mod long_lists;
 // serve で変えた組合せを GUI が追う
@@ -906,104 +908,6 @@ fn field_edits_are_messages() {
     assert!(fx.is_empty(), "{fx:?}");
     assert_eq!(app.c.d.doc.combo, before);
     assert!(app.c.d.status.error, "{}", app.test_state());
-}
-
-/// 操作の記録: 欄の書き換え・元に戻す・構成の切り替えを記録してファイルの形にし、開き直した App で流し直すと同じ
-/// 組合せになる。流し直す前に今の組合せを記録を始めた時へ戻す
-#[test]
-fn recorded_operations_replay_to_the_same_combination() {
-    let _g = serial();
-    let r = root();
-    let args = || Args {
-        open: Some(r.join("examples/projects/P6_states_focus_group.json")),
-        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
-        ..Args::default()
-    };
-    let mut h = harness(args());
-    let app = h.state_mut();
-    let start = app.c.d.doc.combo.clone();
-    assert!(app.update(Msg::Record).is_empty());
-    assert!(app.c.rec.is_some());
-    let edit = |app: &mut App, f: &dyn Fn(&mut Combo)| {
-        let mut b = app.c.d.doc.combo.clone();
-        f(&mut b);
-        let e = edit::Edit::between(&app.c.d.doc.combo, &b).expect("changed");
-        app.update(Msg::Edit(e));
-    };
-    edit(app, &|c| *c.air_after_mut(0) += 1.5);
-    edit(app, &|c| *c.air_after_mut(1) += 0.25);
-    app.update(Msg::Undo(true, 1));
-    edit(app, &|c| {
-        let d = c.elems()[0].decenter();
-        c.elem_mut(0).set_decenter([d[0] + 1.0, d[1]]);
-    });
-    app.update(Msg::CycleConfig(false));
-    // 返事を待って当たる変更（像面を焦点へ・差し替えの挿入など）は操作の外で組合せを変える: 次の操作の前に
-    // 変わった所として残り、その後の書き換えより先に当たる
-    *app.c.d.doc.combo.air_after_mut(1) += 3.0;
-    edit(app, &|c| {
-        let d = c.elems()[1].decenter();
-        c.elem_mut(1).set_decenter([d[0], d[1] + 0.5]);
-    });
-    // 文書を変えない操作は残らない
-    app.update(Msg::Theme(Mode::Light));
-    *app.c.d.doc.combo.air_after_mut(0) += 0.125;
-    let end = app.c.d.doc.combo.clone();
-    assert_ne!(end, start);
-    // やめるときに最後の変更も残る（保存の窓は出さずに中身を取る）
-    let mut rec = app.c.rec.take().expect("recording");
-    rec.note(&app.c.d.doc.combo);
-    let rec = rec.file;
-    assert_eq!(rec.ops.len(), 8, "{:?}", rec.ops);
-    assert!(rec
-        .ops
-        .iter()
-        .all(|r| matches!(r, record::Rec::Edit { .. })));
-    let rec = record::Record::read(&rec.text()).expect("reads back");
-    settle(&mut h);
-    drop(h);
-
-    // 開き直して先に別の書き換えをしておく（流し直すと記録を始めた時へ戻ってから当てる）
-    let mut h = harness(args());
-    let app = h.state_mut();
-    edit(app, &|c| *c.air_after_mut(0) += 7.0);
-    app.c.replay(rec);
-    let ctx = h.ctx.clone();
-    h.state_mut().dispatch_queued(&ctx);
-    assert_eq!(h.state().c.d.doc.combo, end);
-    // 記録を始めた所より前へ戻す操作で止まり、残りは当てない
-    let mut bad = record::Record::new(&Combo::default());
-    bad.ops = vec![
-        record::Rec::Undo {
-            back: true,
-            steps: 50,
-        },
-        record::Rec::CycleConfig { back: false },
-    ];
-    let state = h.state().c.d.doc.combo.state.clone();
-    h.state_mut().c.replay(bad);
-    h.state_mut().dispatch_queued(&ctx);
-    let app = h.state();
-    assert!(app.c.d.status.error, "{}", app.c.d.status.text);
-    assert!(app.c.d.status.text.contains('1'), "{}", app.c.d.status.text);
-    assert_eq!(app.c.d.doc.combo, end);
-    assert_eq!(app.c.d.doc.combo.state, state);
-    // 何も変えない書き換え（当たっていない）でも止まる
-    let mut moved = end.clone();
-    *moved.air_after_mut(0) += 1.0;
-    let e = edit::Edit::between(&end, &moved).expect("changed");
-    let mut noop = record::Record::new(&moved);
-    noop.ops = vec![
-        record::Rec::Edit { ops: e.ops },
-        record::Rec::CycleConfig { back: false },
-    ];
-    h.state_mut().c.replay(noop);
-    h.state_mut().dispatch_queued(&ctx);
-    let app = h.state();
-    assert!(app.c.d.status.error, "{}", app.c.d.status.text);
-    assert_eq!(app.c.d.doc.combo, moved);
-    assert_eq!(app.c.d.doc.combo.state, state);
-    settle(&mut h);
 }
 
 /// 面のタイプを変える操作は元に戻す段を 1 つだけ積み、1 回で戻り、やり直せる（11/20 masa の報告: 面の上書きの印を

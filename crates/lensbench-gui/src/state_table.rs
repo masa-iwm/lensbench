@@ -611,7 +611,10 @@ impl Item {
                 if let Some(p) = c.get_mut(&f.loc) {
                     match st {
                         Some(n) => p.set_state_edit(n, f.surf, &f.field, x),
-                        None => p.write_face(f.surf, &f.field, x),
+                        // 表の欄は数の値で、面の種類を変えない（上書きで書けない値にならない）
+                        None => {
+                            let _ = p.write_face(f.surf, &f.field, x);
+                        }
                     }
                 }
             }

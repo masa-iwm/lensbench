@@ -9,20 +9,21 @@
 //! 見た目・ファイルの窓・計算の実行は記録しない
 
 use super::*;
+use lensbench_project::Project;
 
 /// 記録のファイルの種類の名前
 pub(super) const FORMAT: &str = "lensbench-gui-ops";
-/// 記録のファイルの今の版。組合せの形（書き換えの道）を変えたら上げる。前の版は読まない（版 2: 要素の後の空気を
-/// 空気のブロックの並び `after` に）
-pub(super) const VERSION: u32 = 2;
+/// 記録のファイルの今の版。前の版は読まない（版 3: 文書の変更を組合せの道でなく、serve の `doc_edit` と同じ文書の
+/// 操作で残す。記録を始めたときの文書もプロジェクトの形）
+pub(super) const VERSION: u32 = 3;
 
 /// 記録した 1 つの操作（ファイルの `ops` の 1 行。`op` で種類を分ける）
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub(super) enum Rec {
-    /// 組合せに起きた変更（[`super::edit::Edit`]）
+    /// 文書に起きた変更（文書の操作、serve の `doc_edit` と同じ）
     Edit {
-        ops: Vec<super::edit::Op>,
+        ops: Vec<lensbench_project::doc_ops::DocOp>,
     },
     /// 元に戻す（back）・やり直す（組合せを変えなかったときだけ）
     Undo {
@@ -92,6 +93,7 @@ impl Rec {
             // 組合せの変更（欄の書き換え・パネルの操作）は note が残す。ファイル・画面・計算の操作は文書を変えない。
             // Msg を足したらここでどちらかを決める（黙って記録から漏らさない）
             Msg::Edit(_)
+            | Msg::DocOps(_)
             | Msg::Combo(_)
             | Msg::Opt(_)
             | Msg::Tol(_)
@@ -138,7 +140,7 @@ impl Rec {
     /// 当て直す操作
     pub(super) fn into_msg(self) -> Msg {
         match self {
-            Rec::Edit { ops } => Msg::Edit(super::edit::Edit { ops }),
+            Rec::Edit { ops } => Msg::DocOps(ops),
             Rec::Undo { back, steps } => Msg::Undo(back, steps),
             Rec::SetParam { param, value } => Msg::SetParam(param, value),
             Rec::AddParam { param } => Msg::AddParam(param),
@@ -155,21 +157,19 @@ impl Rec {
 pub(super) struct Record {
     pub format: String,
     pub version: u32,
-    /// 記録を始めたときの組合せ（組合せでない系を開いていたときは None）
+    /// 記録を始めたときの文書（プロジェクトの JSON。組合せでない系を開いていたときは None）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<Value>,
     pub ops: Vec<Rec>,
 }
 
 impl Record {
-    /// 今の組合せから始める
-    pub(super) fn new(start: &Combo) -> Record {
+    /// 今の文書（正のプロジェクト。組合せが空なら None）から始める
+    pub(super) fn new(start: Option<&Project>) -> Record {
         Record {
             format: FORMAT.into(),
             version: VERSION,
-            start: (!start.elems().is_empty())
-                .then(|| serde_json::to_value(start).ok())
-                .flatten(),
+            start: start.and_then(|p| serde_json::to_value(p).ok()),
             ops: Vec::new(),
         }
     }
@@ -211,28 +211,47 @@ pub(super) struct Replaying {
     stopped: bool,
 }
 
-/// 記録中の様子: 書くファイルと、最後に残した時の組合せ
+/// 記録中の様子: 書くファイルと、最後に残した時の文書
 pub(super) struct Recording {
     pub file: Record,
-    last: Combo,
+    last: Project,
+}
+
+/// 文書の正（組合せの変更を当ててから。組合せが空なら None）
+fn truth(doc: &mut crate::combo_doc::ComboDoc) -> Option<Project> {
+    (!doc.combo.elems().is_empty())
+        .then(|| doc.truth())
+        .flatten()
+}
+
+/// 空の組合せの文書（記録を始めたときに組合せが空だったときの前の文書）
+fn empty() -> Project {
+    Project::from_json(&Combo::default().project().to_string())
+        .expect("the empty combination reads")
 }
 
 impl Recording {
-    fn new(c: &Combo) -> Recording {
+    fn new(doc: &mut crate::combo_doc::ComboDoc) -> Recording {
+        let p = truth(doc);
         Recording {
-            file: Record::new(c),
-            last: c.clone(),
+            file: Record::new(p.as_ref()),
+            last: p.unwrap_or_else(empty),
         }
     }
 
-    /// 最後に残した時から組合せが変わっていれば、変わった所を残す（変わったら true）
-    pub(super) fn note(&mut self, c: &Combo) -> bool {
-        let Some(e) = super::edit::Edit::between(&self.last, c) else {
+    /// 最後に残した時から文書が変わっていれば、変わった所を文書の操作で残す（変わったら true）
+    pub(super) fn note(&mut self, doc: &mut crate::combo_doc::ComboDoc) -> bool {
+        let Some(p) = truth(doc) else {
             return false;
         };
-        self.file.ops.push(Rec::Edit { ops: e.ops });
-        self.last = c.clone();
-        true
+        match lensbench_project::doc_ops::diff(&self.last, &p) {
+            Ok(ops) if !ops.is_empty() => {
+                self.file.ops.push(Rec::Edit { ops });
+                self.last = p;
+                true
+            }
+            _ => false,
+        }
     }
 }
 
@@ -241,13 +260,13 @@ impl Core {
     pub(super) fn toggle_record(&mut self) {
         match self.rec.take() {
             None => {
-                self.rec = Some(Recording::new(&self.d.doc.combo));
+                self.rec = Some(Recording::new(&mut self.d.doc));
                 self.info(tr(
                     "Recording operations (run the command again to stop and save)",
                 ));
             }
             Some(mut r) => {
-                r.note(&self.d.doc.combo);
+                r.note(&mut self.d.doc);
                 let n = r.file.ops.len();
                 let text = r.file.text();
                 let d = crate::files::FileDialog::new()
@@ -293,12 +312,11 @@ impl Core {
     /// 記録の操作を順に当てる（操作は順番待ちに入れ、パネルを描いた後に当てる）
     pub(super) fn replay(&mut self, r: Record) {
         if let Some(start) = r.start {
-            match serde_json::from_value::<Combo>(start) {
-                Ok(c) => {
-                    if let Some(e) = super::edit::Edit::between(&self.d.doc.combo, &c) {
-                        self.msgs.push(Msg::Edit(e));
-                    }
-                }
+            let to = serde_json::from_value::<Project>(start).map_err(|e| e.to_string());
+            let from = truth(&mut self.d.doc).unwrap_or_else(empty);
+            match to.and_then(|to| lensbench_project::doc_ops::diff(&from, &to)) {
+                Ok(ops) if !ops.is_empty() => self.msgs.push(Msg::DocOps(ops)),
+                Ok(_) => {}
                 Err(e) => {
                     self.fail(format!("{}: {e}", tr("Recorded operations")));
                     return;
@@ -372,19 +390,17 @@ impl Core {
 impl App {
     /// 記録中なら、操作を当てる前の変更（返事を待って当たった変更など）を残す
     pub(super) fn record_before(&mut self) {
-        let combo = &self.c.d.doc.combo;
         if let Some(r) = self.c.rec.as_mut() {
-            r.note(combo);
+            r.note(&mut self.c.d.doc);
         }
     }
 
     /// 当てた操作を記録する（記録中だけ）: 組合せが変わったら変わった所を、変わらなければ操作を残す
     pub(super) fn record(&mut self, rec: Option<Rec>) {
-        let combo = &self.c.d.doc.combo;
         let Some(r) = self.c.rec.as_mut() else {
             return;
         };
-        if !r.note(combo) {
+        if !r.note(&mut self.c.d.doc) {
             r.file.ops.extend(rec);
         }
     }
@@ -397,7 +413,7 @@ mod tests {
     /// 記録のファイルは書いて読むと同じ。面の表の編集も文字で残る
     #[test]
     fn record_round_trips_through_text() {
-        let mut r = Record::new(&Combo::default());
+        let mut r = Record::new(None);
         r.ops = vec![
             Rec::SetParam {
                 param: "1.t".into(),
@@ -435,13 +451,13 @@ mod tests {
 
     /// 今の版のファイルの形: 書いた文字のまま固定する（形を変えたら版を上げ、ここも書き直す）
     #[test]
-    fn version_2_files_read() {
+    fn version_3_files_read() {
         let text = r#"{
   "format": "lensbench-gui-ops",
-  "version": 2,
-  "start": {"picks": []},
+  "version": 3,
+  "start": {"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4}, "blocks": []},
   "ops": [
-    {"op": "edit", "ops": [{"path": ["picks", 0, "after", 0, "t"], "value": 12.5}, {"path": ["note"]}]},
+    {"op": "edit", "ops": [{"op": "set_air", "after": "L1", "fields": {"t": 12.5}}, {"op": "set_project", "fields": {"note": null}}]},
     {"op": "undo", "back": true, "steps": 2},
     {"op": "set_param", "param": "1.t", "value": 2.5},
     {"op": "add_param", "param": "EFFL"},
@@ -457,39 +473,31 @@ mod tests {
     {"op": "lens_data", "act": {"drop_override": {"j": 4, "col": "conic"}}}
   ]
 }"#;
-        let r = Record::read(text).expect("version 2");
-        // 前の版（要素の後の空気が `air`）は読まない
-        let old = text.replace("\"version\": 2", "\"version\": 1");
-        assert!(Record::read(&old).unwrap_err().contains('1'));
-        use super::edit::Seg;
+        let r = Record::read(text).expect("version 3");
+        // 前の版（組合せの道の書き換え）は読まない
+        let old = text.replace("\"version\": 3", "\"version\": 2");
+        assert!(Record::read(&old).unwrap_err().contains('2'));
         let ld = |act| Rec::LensData { act };
         use lens_data::{Act, Col};
         let mut fields = Map::new();
         fields.insert("comment".into(), json!("a"));
         let mut data = Map::new();
         data.insert("decenter_x".into(), json!(0.1));
-        assert_eq!(r.start, Some(json!({"picks": []})));
+        assert_eq!(
+            r.start,
+            Some(
+                json!({"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4}, "blocks": []})
+            )
+        );
+        let ops: Vec<lensbench_project::doc_ops::DocOp> = serde_json::from_value(json!([
+            {"op": "set_air", "after": "L1", "fields": {"t": 12.5}},
+            {"op": "set_project", "fields": {"note": null}}
+        ]))
+        .unwrap();
         assert_eq!(
             r.ops,
             vec![
-                Rec::Edit {
-                    ops: vec![
-                        super::edit::Op {
-                            path: vec![
-                                Seg::Key("picks".into()),
-                                Seg::Index(0),
-                                Seg::Key("after".into()),
-                                Seg::Index(0),
-                                Seg::Key("t".into())
-                            ],
-                            value: Some(json!(12.5)),
-                        },
-                        super::edit::Op {
-                            path: vec![Seg::Key("note".into())],
-                            value: None,
-                        },
-                    ],
-                },
+                Rec::Edit { ops },
                 Rec::Undo {
                     back: true,
                     steps: 2

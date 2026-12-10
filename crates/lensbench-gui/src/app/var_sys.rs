@@ -94,7 +94,10 @@ impl Core {
             self.d.doc.combo.freeze_air(&l, 0);
         }
         if !self.s.auto_build {
-            self.build_combo(self.d.doc.combo.project());
+            {
+                let p = self.d.doc.project();
+                self.build_combo(p);
+            }
         }
     }
 }

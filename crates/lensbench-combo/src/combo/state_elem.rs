@@ -280,10 +280,12 @@ pub(crate) fn elem_out(p: &Pick, id: &str, m: &Map<String, Value>) -> Map<String
             }
             k if place_keys(p).contains(&k) => {
                 // 置き方は今の種類の形で（鏡は往路を戻るかで fold・tilt）
+                // （鏡でなければ書いてある項目だけ。片方だけの状態に基本の値を書き足さない）
                 if let Some(pl) = read_place(p, m).filter(|_| p.has_state_place()) {
-                    for (k, v) in place_items(p, Some(&pl)) {
-                        if let Some(v) = v {
-                            e.entry(k).or_insert(v);
+                    let mirror = p.kind == ElemKind::Mirror;
+                    for (k2, v) in place_items(p, Some(&pl)) {
+                        if let Some(v) = v.filter(|_| mirror || k2 == k) {
+                            e.entry(k2).or_insert(v);
                         }
                     }
                 }

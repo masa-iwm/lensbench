@@ -190,15 +190,28 @@ impl Pick {
         Some(out)
     }
 
-    /// 要素の面 rel（座標ブレークを除いた番号、系の並びの向き）の値 key を変える。中身に書けなければ面の上書き
-    pub fn write_face(&mut self, rel: usize, key: &str, value: Value) {
+    /// 要素の面 rel（座標ブレークを除いた番号、系の並びの向き）の値 key を変える。中身に書けなければ面の上書き。
+    /// 上書きでも書けない値（カタログの玉・取り込みの面を、上書きで書けない種類にするなど）は誤りで、何も変えない
+    pub fn write_face(&mut self, rel: usize, key: &str, value: Value) -> Result<(), String> {
         if self.write_source(rel, key, &value) {
             // 中身に書いた値を、前の上書きが隠さないように（クリア半径は固定・自動の上書きも）
             let same = |f: &str| f == key || (key == "semi" && f == "semi_auto");
             self.edits.retain(|e| !(e.surface == rel && same(&e.field)));
         } else {
+            let e = SurfEdit {
+                surface: rel,
+                field: key.to_string(),
+                value: value.clone(),
+            };
+            if let Err(why) = crate::combo_tree::edit_set(&e) {
+                return Err(crate::i18n::trf(
+                    "{}: this element keeps its contents; unlock it and make it a custom lens to change this",
+                    &[&why],
+                ));
+            }
             self.set_edit(rel, key, value);
         }
+        Ok(())
     }
 
     /// 前に保存した面の上書きのうち、中身に書けるものを中身に移す（開いたとき。前は自作の玉の値も上書きだった）
