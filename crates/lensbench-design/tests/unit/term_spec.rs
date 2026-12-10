@@ -59,3 +59,29 @@ fn terms_are_typed_when_read_and_written_back_the_same() {
     let c = MeritTerm::from_value(&json!({"type": "Comment", "text": "x", "weight": 0})).unwrap();
     assert!(c.is_comment());
 }
+
+/// plugin の項の args・inputs の中に書いた null は書き戻しでも残す（省いたキーの null だけを外す）
+#[test]
+fn plugin_args_keep_nulls_written_by_the_user() {
+    let t = MeritTerm::from_value(&json!({
+        "type": "plugin", "name": "p", "output": "o",
+        "args": {"a": null, "b": {"c": null}}, "target": 0
+    }))
+    .unwrap();
+    let v = t.to_value();
+    assert_eq!(v["args"], json!({"a": null, "b": {"c": null}}));
+    assert!(v.get("index").is_none(), "{v}");
+}
+
+/// calc の項の args の中の項は、ほかの項と同じく省いたキー（null）を外して書き戻す
+#[test]
+fn calc_args_drop_omitted_keys() {
+    let t = MeritTerm::from_value(&json!({
+        "type": "calc", "op": "abs", "args": [{"type": "paraxial", "q": "efl"}]
+    }))
+    .unwrap();
+    assert_eq!(
+        t.to_value()["args"],
+        json!([{"type": "paraxial", "q": "efl"}])
+    );
+}

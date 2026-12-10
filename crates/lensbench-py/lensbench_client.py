@@ -571,7 +571,15 @@ def _job_mark(obj: dict) -> None:
 
 
 def _safe(name: str) -> str:
-    return "".join(ch if ch.isalnum() or ch in "-_ ." else "_" for ch in name).strip() or "script"
+    """名前をファイル名に使える形に（GUI の ``script_results::safe`` と同じ）。字を置き換えたときは元の名前の
+    FNV-1a（32 ビット、UTF-8）を 16 進で足し、"t/1" と "t_1" が同じファイルを指さないようにする"""
+    s = "".join(ch if ch.isalnum() or ch in "-_ ." else "_" for ch in name).strip() or "script"
+    if s == name:
+        return s
+    h = 0x811C9DC5
+    for b in name.encode("utf-8"):
+        h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
+    return f"{s}~{h:08x}"
 
 
 def show(system, name: str = "script", *, glass_dirs=None, panel: str | None = None, params: dict | None = None) -> str | None:

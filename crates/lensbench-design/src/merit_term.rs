@@ -201,12 +201,18 @@ impl MeritTerm {
     }
 }
 
-/// 省いたキー（null）を中の項（spread・diff・calc の term）まで外す。配列の中の null はそのまま
+/// 省いたキー（null）を中の項（spread・diff・calc の term）まで外す。配列の中の null はそのまま。
+/// plugin の項（`"type": "plugin"`）の `args`・`inputs` は利用者が書いた値なので、中の null も残す
 fn strip_nulls(v: &mut Value) {
     match v {
         Value::Object(o) => {
             o.retain(|_, x| !x.is_null());
-            o.values_mut().for_each(strip_nulls);
+            let plugin = o.get("type").and_then(Value::as_str) == Some("plugin");
+            for (k, x) in o.iter_mut() {
+                if !(plugin && (k == "args" || k == "inputs")) {
+                    strip_nulls(x);
+                }
+            }
         }
         Value::Array(a) => a.iter_mut().for_each(strip_nulls),
         _ => {}

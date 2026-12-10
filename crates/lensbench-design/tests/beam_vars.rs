@@ -199,3 +199,11 @@ fn block_face_thickness_and_field_aliases() {
     assert_eq!(prob("A1.t").unwrap().x0().unwrap(), vec![50.0]);
     assert_eq!(prob("L1.decenter/1").unwrap().x0().unwrap(), vec![0.0]);
 }
+
+/// 系のパラメータの前置き `unit:`・`surf:` はブロックの面の変数にしない（系の面の番号で引く）
+#[test]
+fn unit_and_surf_prefixes_are_system_parameters() {
+    assert!(lensbench_project::face_var("unit:3.c").is_none());
+    assert!(lensbench_project::face_var("surf:3.c").is_none());
+    assert!(lensbench_project::face_var("L:0.c").is_some());
+}

@@ -695,18 +695,8 @@ pub struct DetectorBlock {
 impl DetectorBlock {
     /// 項目を種類の登録で確かめる（登録していない種類は誤り）
     pub fn check(&self) -> lensbench_core::Result<()> {
-        let k = detectors::get(&self.kind).ok_or_else(|| {
-            format!(
-                "unknown block type {:?} ({} or a registered detector: {})",
-                self.kind,
-                BUILTIN_BLOCKS.join(", "),
-                detectors::list()
-                    .iter()
-                    .map(|k| k.name)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        })?;
+        let k = detectors::get(&self.kind)
+            .ok_or_else(|| detectors::unknown(&self.kind, &BUILTIN_BLOCKS))?;
         Ok((k.check)(&self.params).map_err(|e| format!("{} {}: {e}", self.kind, self.id))?)
     }
 }

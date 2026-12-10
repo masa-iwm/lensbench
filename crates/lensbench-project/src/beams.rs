@@ -145,6 +145,10 @@ impl Project {
 /// 光束をまたぐ最適化の変数の名前 `ブロック:面.種類`（例 `L:0.c`、面は座標ブレークを除いて 0 から。値の住所
 /// [`crate::value_at::ValueAt`] の面の欄の形）。この形でなければ None
 pub fn face_var(name: &str) -> Option<crate::value_at::FaceAt> {
+    // `unit:3.c`・`surf:3.c` は系のパラメータの前置き（`System::param`）で、ブロック unit・surf の面ではない
+    if name.starts_with("unit:") || name.starts_with("surf:") {
+        return None;
+    }
     match name.parse() {
         Ok(crate::value_at::ValueAt::Face(f)) if f.index.is_none() => Some(f),
         _ => None,

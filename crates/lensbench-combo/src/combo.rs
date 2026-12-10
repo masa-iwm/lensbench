@@ -819,7 +819,6 @@ impl Combo {
         }
     }
 
-    /// 前に絞りを置くか（絞りの要素が分岐の先にも無いとき）
     /// 前の絞りの半径 [mm]（開口が EPD なら入射瞳径の半分）
     pub fn lead_semi(&self) -> f64 {
         match self.aperture.kind {
@@ -856,6 +855,7 @@ impl Combo {
         self.stop_semi = dia / 2.0;
     }
 
+    /// 前に絞りを置くか（絞りの要素が分岐の先にも無いとき）
     pub fn lead_stop(&self) -> bool {
         // 絞りの要素も、絞りにした面（[`Combo::stop_face`]）も無い。経路を作るたびに呼ぶので木を 1 回だけ回す
         let mut any = false;

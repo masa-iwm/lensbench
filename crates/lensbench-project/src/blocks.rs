@@ -904,12 +904,14 @@ impl<'a, 'b> Ctx<'a, 'b> {
         s: &mut System,
         from: &str,
     ) -> lensbench_core::Result<()> {
-        let clash: Vec<String> = s
+        let mut clash: Vec<String> = s
             .glasses
             .iter()
             .filter(|(k, g)| self.glasses.get(*k).is_some_and(|h| h != *g))
             .map(|(k, _)| k.clone())
             .collect();
+        // 表は HashMap なので、注意の順と番号の付け方が実行ごとに変わらないように名前の順に
+        clash.sort();
         if clash.is_empty() {
             self.add_glasses(&s.glasses);
             return Ok(());

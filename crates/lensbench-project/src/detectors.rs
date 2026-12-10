@@ -54,3 +54,18 @@ pub fn list() -> Vec<DetectorKind> {
         .map(|k| k.0.clone())
         .unwrap_or_default()
 }
+
+/// 知らない `"type"` の誤りの文（組み込みの種類 builtin と、登録があれば登録した検出器の名前を並べる）
+pub(crate) fn unknown(kind: &str, builtin: &[&str]) -> String {
+    let reg: Vec<&str> = list().iter().map(|k| k.name).collect();
+    if reg.is_empty() {
+        format!("unknown block type {:?} ({})", kind, builtin.join(", "))
+    } else {
+        format!(
+            "unknown block type {:?} ({} or a registered detector: {})",
+            kind,
+            builtin.join(", "),
+            reg.join(", ")
+        )
+    }
+}

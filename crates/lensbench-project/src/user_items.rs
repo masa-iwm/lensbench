@@ -35,7 +35,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
             .ok_or_else(|| {
                 let (v, p) = src.name();
                 lensbench_core::Error::Invalid(format!(
-                    "import {v} {p}: no such item in the catalogs"
+                    "import {v} {p}: no such item in the catalogs. Pass lens catalog folders with --lens-catalog (CLI) or lens_catalogs (serve, Python)"
                 ))
                 .with_code(lensbench_core::error::code::LENS_NOT_FOUND)
             })?;

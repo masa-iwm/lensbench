@@ -901,6 +901,7 @@ a lens line doesn't have 3 fields (lens {})	レンズの行の欄が 3 つでは
 {part}: the .zmx is not UTF-8	{part}: .zmx が UTF-8 ではありません
 {}: a lens catalog in a format that can't be read	{}: 読めない形式のレンズカタログ
 no {vendor} {part} in the lens catalogs. Pass lens catalog folders with --lens-catalog (CLI) or lens_catalogs (serve, Python)	レンズカタログに {vendor} {part} がありません。レンズカタログのフォルダは CLI の --lens-catalog、serve・Python の lens_catalogs で渡してください
+import {v} {p}: no such item in the catalogs. Pass lens catalog folders with --lens-catalog (CLI) or lens_catalogs (serve, Python)	インポート {v} {p}: カタログにその品がありません。レンズカタログのフォルダは CLI の --lens-catalog、serve・Python の lens_catalogs で渡してください
 {} Zernike terms (at most {max})	Zernike の項が {} 個（上限 {max}）
 empty file	空のファイル
 line 1 must be nx ny delx dely unitflag xdec ydec	1 行目は nx ny delx dely unitflag xdec ydec
@@ -1161,6 +1162,7 @@ the waveplate plate axis is not a number	波長板の板の軸が数ではあり
 write the waveplate thickness together with material	波長板の厚みは material と一緒に書いてください
 empty birefringent material name of the waveplate	波長板の複屈折材の名前が空
 unknown block type {:?} ({} or a registered detector: {})	不明なブロックの種類 {:?}（{} か、登録した検出器: {}）
+unknown block type {:?} ({})	不明なブロックの種類 {:?}（{}）
 project file: {e}	プロジェクトファイル: {e}
 no state {name} ({})	状態 {name} はありません（{}）
 no state {name} (the project has no states)	状態 {name} はありません（プロジェクトに状態がありません）

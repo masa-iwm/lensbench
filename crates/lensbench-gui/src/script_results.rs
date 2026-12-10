@@ -291,7 +291,6 @@ struct Entry {
     params: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
-/// 名前をファイル名に使える形に（`lensbench_client._safe` と同じ）
 /// 窓の中の show が書いた系のファイルを、その実行のフォルダに写す（窓の一時フォルダの系は同じ名前の次の show で
 /// 上書きされるので、前の実行の札・束はこの写しを指す）。写せないときは元のパスのまま
 pub(crate) fn keep_system(dir: &Path, mut x: SysShown) -> SysShown {
@@ -305,6 +304,7 @@ pub(crate) fn keep_system(dir: &Path, mut x: SysShown) -> SysShown {
     x
 }
 
+/// 名前をファイル名に使える形に（`lensbench_client._safe` と同じ）
 pub(crate) fn safe(name: &str) -> String {
     let s: String = name
         .chars()
@@ -316,12 +316,16 @@ pub(crate) fn safe(name: &str) -> String {
             }
         })
         .collect();
-    let s = s.trim().to_string();
-    if s.is_empty() {
-        "script".into()
-    } else {
-        s
+    let s = s.trim();
+    let s = if s.is_empty() { "script" } else { s };
+    if s == name {
+        return s.to_string();
     }
+    // 字を置き換えたときは元の名前の FNV-1a（32 ビット）を足す（"t/1" と "t_1" が同じファイルを指さないように）
+    let h = name.bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    format!("{s}~{h:08x}")
 }
 
 /// 結果を束のファイルの形（結果の行と同じ JSON）に
@@ -417,6 +421,15 @@ pub(crate) fn open_run(dir: &std::path::Path, n: u64) -> Result<Run, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 字を置き換えた名前は元の名前の印を足すので、"t/1" と "t_1" が別のファイルになる（値は lensbench_client._safe と同じ）
+    #[test]
+    fn safe_names_do_not_collide() {
+        assert_eq!(safe("t_1"), "t_1");
+        assert_eq!(safe("t/1"), "t_1~e771decf");
+        assert_eq!(safe("日本/x"), "日本_x~2d9b8586");
+        assert_eq!(safe(""), "script~811c9dc5");
+    }
 
     #[test]
     fn csv_quotes_only_when_needed() {

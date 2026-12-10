@@ -315,7 +315,7 @@ mod simd {
     /// 64 ビットの積の下 64 ビット（AVX2 に 64 ビットの掛け算は無いので 32 ビットの積 3 つで）
     #[inline(always)]
     unsafe fn mul64(a: __m256i, b: __m256i) -> __m256i {
-        // SAFETY: AVX2 は呼び出し側が確かめてから呼ぶ（mod simd の外の is_x86_feature_detected!）。ポインタは長さ n4 の内側だけ
+        // SAFETY: AVX2 は呼び出し側が確かめてから呼ぶ（mod simd の外の is_x86_feature_detected!）。ポインタは読まない
         unsafe {
             let lo = _mm256_mul_epu32(a, b);
             let t1 = _mm256_mul_epu32(_mm256_srli_epi64::<32>(a), b);
@@ -327,7 +327,7 @@ mod simd {
     /// lib.rs の mix（SplitMix64 の 1 段）の 4 つ分
     #[inline(always)]
     unsafe fn mix(z: __m256i) -> __m256i {
-        // SAFETY: AVX2 は呼び出し側が確かめてから呼ぶ（mod simd の外の is_x86_feature_detected!）。ポインタは長さ n4 の内側だけ
+        // SAFETY: AVX2 は呼び出し側が確かめてから呼ぶ（mod simd の外の is_x86_feature_detected!）。ポインタは読まない
         unsafe {
             let z = _mm256_add_epi64(z, _mm256_set1_epi64x(GAMMA as i64));
             let z = mul64(
@@ -401,7 +401,7 @@ mod simd {
     /// f64::round（0 から遠い方へ）と同じビット: 0 の方へ切り捨て、残りが 0.5 以上なら符号の向きに 1 足す
     #[inline(always)]
     unsafe fn round(x: __m256d) -> __m256d {
-        // SAFETY: AVX2 は呼び出し側が確かめてから呼ぶ（mod simd の外の is_x86_feature_detected!）。ポインタは長さ n4 の内側だけ
+        // SAFETY: AVX2 は呼び出し側が確かめてから呼ぶ（mod simd の外の is_x86_feature_detected!）。ポインタは読まない
         unsafe {
             let t = _mm256_round_pd::<{ _MM_FROUND_TO_ZERO | _MM_FROUND_NO_EXC }>(x);
             let d = _mm256_sub_pd(x, t);
