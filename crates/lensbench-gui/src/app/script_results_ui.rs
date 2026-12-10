@@ -2,7 +2,7 @@
 
 use super::*;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::scripts::{Result1, Runner, Shown};
+use crate::scripts::{Job, JobState, Result1, Runner, Shown};
 
 /// 結果の欄で頼まれたこと（パネルを描いた後に Core が当てる）
 #[cfg(not(target_arch = "wasm32"))]
@@ -93,6 +93,17 @@ pub(super) fn results_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) -> Option<R
             .map(|x| (x.results.as_slice(), x.systems.as_slice()))
             .unwrap_or((&[], &[])),
     };
+    // ジョブの表で選んだジョブの結果・系だけ
+    let pick = r.job_pick.clone();
+    let mine = |j: &Option<String>| {
+        pick.as_deref().is_none_or(|p| {
+            j.as_deref()
+                .is_some_and(|j| j == p || j.starts_with(&format!("{p}/")))
+        })
+    };
+    let list: Vec<Result1> = list.iter().filter(|x| mine(&x.job)).cloned().collect();
+    let systems: Vec<_> = systems.iter().filter(|x| mine(&x.job)).cloned().collect();
+    let (list, systems) = (list.as_slice(), systems.as_slice());
     // その実行が show で出した系（押すと新しいタブに開く）
     if !systems.is_empty() {
         ui.horizontal_wrapped(|ui| {
@@ -154,6 +165,100 @@ pub(super) fn results_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) -> Option<R
     r.runs = runs;
     ui.separator();
     act
+}
+
+/// ジョブの表（`lensbench_client.jobs` で流した子）: 名前・進み具合・様子。名前を押すと結果とログをそのジョブだけにする
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn jobs_ui(ui: &mut Ui, r: &mut Runner, weak: Color32) {
+    let jobs: Vec<Job> = match r.view_run {
+        None => r.jobs.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+        Some(n) => r
+            .runs
+            .iter()
+            .find(|x| x.n == n)
+            .map(|x| x.jobs.clone())
+            .unwrap_or_default(),
+    };
+    if r.job_pick
+        .as_ref()
+        .is_some_and(|p| !jobs.iter().any(|j| &j.name == p))
+    {
+        r.job_pick = None;
+    }
+    if jobs.is_empty() {
+        return;
+    }
+    let count = |f: fn(&JobState) -> bool| jobs.iter().filter(|j| f(&j.state)).count();
+    let (done, failed, running) = (
+        count(|s| *s == JobState::Done),
+        count(|s| matches!(s, JobState::Failed(_))),
+        count(|s| *s == JobState::Running),
+    );
+    ui.horizontal(|ui| {
+        ui.strong(tr("Jobs"));
+        ui.label(
+            RichText::new(format!(
+                "{done}/{} {} · {running} {} · {failed} {}",
+                jobs.len(),
+                tr("finished"),
+                tr("running"),
+                tr("failed")
+            ))
+            .color(weak),
+        );
+        if ui
+            .selectable_label(r.job_pick.is_none(), tr("All"))
+            .on_hover_text(tr("Show the results and the log of all jobs"))
+            .clicked()
+        {
+            r.job_pick = None;
+        }
+    });
+    let err = ui.visuals().error_fg_color;
+    let row_h = ui.text_style_height(&egui::TextStyle::Body) + 6.0;
+    egui::ScrollArea::vertical()
+        .id_salt("scripts_jobs")
+        .max_height(row_h * 6.0)
+        .auto_shrink([false, true])
+        .show_rows(ui, row_h, jobs.len(), |ui, range| {
+            for j in &jobs[range] {
+                ui.horizontal(|ui| {
+                    let on = r.job_pick.as_deref() == Some(j.name.as_str());
+                    let resp = ui
+                        .add_sized(
+                            [140.0, row_h - 4.0],
+                            egui::Button::selectable(on, &j.name).truncate(),
+                        )
+                        .on_hover_text(tr("Show only this job's results and log"));
+                    if resp.clicked() {
+                        r.job_pick = if on { None } else { Some(j.name.clone()) };
+                    }
+                    let st = match j.state {
+                        JobState::Waiting => RichText::new(tr("waiting")).color(weak),
+                        JobState::Running => RichText::new(tr("running")),
+                        JobState::Done => RichText::new(tr("finished")).color(weak),
+                        JobState::Failed(c) => RichText::new(format!(
+                            "{} ({})",
+                            tr("failed"),
+                            c.map(|c| c.to_string()).unwrap_or_else(|| "-".into())
+                        ))
+                        .color(err),
+                    };
+                    let bar = match (j.state, j.fraction) {
+                        (JobState::Running, None) => egui::ProgressBar::new(0.0).animate(true),
+                        (_, f) => egui::ProgressBar::new(f.unwrap_or(0.0)),
+                    }
+                    .desired_width(180.0)
+                    .desired_height(row_h - 8.0);
+                    ui.add(if j.text.is_empty() {
+                        bar
+                    } else {
+                        bar.text(j.text.as_str())
+                    });
+                    ui.label(st);
+                });
+            }
+        });
 }
 
 /// 見ている実行を、選んだフォルダの下の「スクリプトの名前-番号」のフォルダに束として保存する

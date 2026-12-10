@@ -36,7 +36,7 @@ try:  # numpy は無くてもよい
 except ImportError:  # pragma: no cover
     _np = None
 
-__all__ = ["Client", "RpcError", "show", "progress", "table", "figure", "record"]
+__all__ = ["Client", "RpcError", "show", "progress", "table", "figure", "record", "jobs"]
 
 _ITEM = {"<f8": ("d", 8), "<i4": ("i", 4), "|u1": ("B", 1), "|b1": ("B", 1), "<c16": ("d", 16)}
 _WIN = sys.platform == "win32"
@@ -550,6 +550,26 @@ def _in_gui() -> bool:
     return bool(os.environ.get("LENSBENCH_GUI"))
 
 
+#: ジョブの行の頭（jobs が子ごとに書く状態と、子の progress。パネルがジョブの表に出す）
+JOB_MARK = "\x1elensbench-job "
+
+
+def _job() -> str | None:
+    """jobs から流した子なら、そのジョブの名前（環境変数 LENSBENCH_JOB）"""
+    return os.environ.get("LENSBENCH_JOB") or None
+
+
+def _tag(obj: dict) -> dict:
+    """ジョブの子が窓に出す結果・系は、名前の頭にジョブの名前を付けて "job" も書く（ジョブ同士で同じ名前でも並ぶ）"""
+    j = _job()
+    return {**obj, "name": f"{j}/{obj['name']}", "job": j} if j else obj
+
+
+def _job_mark(obj: dict) -> None:
+    sys.stdout.write(JOB_MARK + json.dumps(obj, ensure_ascii=False, allow_nan=False) + "\n")
+    sys.stdout.flush()
+
+
 def _safe(name: str) -> str:
     return "".join(ch if ch.isalnum() or ch in "-_ ." else "_" for ch in name).strip() or "script"
 
@@ -590,7 +610,7 @@ def show(system, name: str = "script", *, glass_dirs=None, panel: str | None = N
             __import__("tempfile").gettempdir(), f"lensbench-show-{os.getpid()}"
         )
         os.makedirs(d, exist_ok=True)
-        path = os.path.join(d, _safe(name) + ".json")
+        path = os.path.join(d, _safe(_tag({"name": name})["name"]) + ".json")
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
     old = _SHOWN.pop(name, None)
@@ -602,7 +622,7 @@ def show(system, name: str = "script", *, glass_dirs=None, panel: str | None = N
     c.close()
     _SHOWN[name] = doc
     # パネルは実行ごとに出した系を覚える（実行を束に保存するとき・前の実行の系を開き直すとき）
-    mark = {"kind": "system", "name": name, "path": path, **extra}
+    mark = _tag({"kind": "system", "name": name, "path": path, **extra})
     sys.stdout.write(RESULT_MARK + json.dumps(mark, allow_nan=False) + "\n")
     sys.stdout.flush()
     try:  # 窓を前に出す（タブは文書を開いたときに窓が足す。窓が追い始める前の最初の一瞬は断られることがある）
@@ -621,8 +641,12 @@ def progress(fraction: float | None, text: str = "") -> None:
     """GUI のスクリプトのパネルに進み具合（0〜1、None は割合なし）と短い文を出す。窓の外では何もしない"""
     if not _in_gui():
         return
-    f = "-" if fraction is None else f"{max(0.0, min(1.0, float(fraction))):.4f}"
     t = " ".join(str(text).split())
+    if _job():  # jobs の子はジョブの表の行に
+        f = None if fraction is None else max(0.0, min(1.0, float(fraction)))
+        _job_mark({"job": _job(), "fraction": None if f is None else round(f, 4), "text": t})
+        return
+    f = "-" if fraction is None else f"{max(0.0, min(1.0, float(fraction))):.4f}"
     sys.stdout.write(f"{PROGRESS_MARK}{f} {t}\n")
     sys.stdout.flush()
 
@@ -745,7 +769,7 @@ def table(rows, name: str = "table", columns=None) -> None:
         for r in body:
             print("\t".join(r))
         return
-    _emit(obj)
+    _emit(_tag(obj))
 
 
 def figure(fig: dict, name: str = "figure") -> None:
@@ -756,7 +780,153 @@ def figure(fig: dict, name: str = "figure") -> None:
     _rec_result(obj)
     if not _in_gui():
         return
-    _emit(obj)
+    _emit(_tag(obj))
+
+
+# ---- ジョブ（同じスクリプトを抽選ごとなどに並べて流し、パネルのジョブの表で進みを見る） ----
+
+
+def jobs(commands, *, parallel: int | None = None, names=None, env: dict | None = None, cwd=None) -> dict:
+    """コマンドの並びを、同時に parallel 本まで子のプロセスで流して全部終わるまで待つ（MC の抽選を並べて流すときなど）。
+
+    commands の 1 つは引数の並び（``[sys.executable, "run_one.py", "DG", "11"]``）か文字（シェルで流す）か、dict
+    （"cmd" に前の 2 つ、ほかに "name"・"env"（足す環境変数）・"cwd"・"log"（子の出力を書き足すファイル））。名前は
+    dict の "name"、names、"job1"〜 の順。parallel を省くと CPU の数（コマンドの数まで）。
+
+    GUI のスクリプトのパネルから流すと、ジョブごとの状態（待ち・実行中・終わり・失敗）と、子が progress で知らせた
+    進み具合がパネルのジョブの表に出る。子のログの行は頭に「[名前] 」を付けてパネルのログに、子が table・figure・show
+    で出した結果・系は名前の頭に「名前/」を付けて結果に出る（ジョブの表で選ぶと、そのジョブの結果とログだけになる）。
+    窓の外でも同じように流し、ログを「[名前] 」付きで書く。パネルの停止は子も止める。返すのはジョブの名前から
+    終了コードへの dict（始める前に止まったものは None）
+    """
+    import threading
+
+    items = []
+    for i, c in enumerate(commands):
+        d = dict(c) if isinstance(c, dict) else {"cmd": c}
+        if "cmd" not in d:
+            raise ValueError("a job needs cmd")
+        name = d.get("name") or (names[i] if names is not None else None) or f"job{i + 1}"
+        d["name"] = str(name)
+        items.append(d)
+    seen = set()
+    for d in items:
+        if d["name"] in seen:
+            raise ValueError(f"duplicate job name: {d['name']}")
+        seen.add(d["name"])
+    if not items:
+        return {}
+    n = max(1, int(parallel)) if parallel else max(1, min(len(items), os.cpu_count() or 1))
+    gui = _in_gui()
+    outer = _job()
+    lock = threading.Lock()
+    codes: dict = {d["name"]: None for d in items}
+    procs: dict = {}
+    stop = threading.Event()
+    marks = (RESULT_MARK, JOB_MARK, PROGRESS_MARK)
+
+    def full(name: str) -> str:
+        return f"{outer}/{name}" if outer else name
+
+    def state(name: str, st: str, code=None) -> None:
+        with lock:
+            if gui:
+                _job_mark({"job": full(name), "state": st, **({"code": code} if code is not None else {})})
+            elif st in ("done", "failed"):
+                sys.stdout.write(f"[{full(name)}] {'finished' if st == 'done' else f'failed ({code})'}\n")
+                sys.stdout.flush()
+
+    def pump(name, stream, out, log):
+        for raw in iter(stream.readline, b""):
+            line = raw.decode("utf-8", "replace").rstrip("\r\n")
+            if log is not None:
+                if not line.startswith(marks):
+                    log.write(line + "\n")
+                    log.flush()
+            with lock:
+                if out is sys.stdout and line.startswith(marks):
+                    out.write(line + "\n")  # 子の結果・ジョブの行はそのまま窓へ
+                else:
+                    out.write(f"[{full(name)}] {line}\n")
+                out.flush()
+        stream.close()
+
+    def one(d) -> None:
+        name = d["name"]
+        e = dict(os.environ)
+        e.update({k: str(v) for k, v in (env or {}).items()})
+        e.update({k: str(v) for k, v in (d.get("env") or {}).items()})
+        e.update({"LENSBENCH_JOB": full(name), "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"})
+        cmd = d["cmd"]
+        shell = isinstance(cmd, str)
+        args = cmd if shell else [os.fspath(x) for x in cmd]
+        log = None
+        try:
+            log = open(d["log"], "a", encoding="utf-8") if d.get("log") else None  # 開けなければ失敗（-1）に
+            with lock:
+                if stop.is_set():
+                    return
+                kw = {"creationflags": 0x08000000} if _WIN else {}  # CREATE_NO_WINDOW
+                p = subprocess.Popen(
+                    args,
+                    shell=shell,
+                    cwd=d.get("cwd", cwd),
+                    env=e,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    **kw,
+                )
+                procs[name] = p
+            state(name, "running")
+            ts = [
+                threading.Thread(target=pump, args=(name, p.stdout, sys.stdout, log), daemon=True),
+                threading.Thread(target=pump, args=(name, p.stderr, sys.stderr, log), daemon=True),
+            ]
+            for t in ts:
+                t.start()
+            code = p.wait()
+            for t in ts:
+                t.join()
+            codes[name] = code
+            state(name, "done" if code == 0 else "failed", code)
+        except OSError as x:
+            with lock:
+                sys.stderr.write(f"[{full(name)}] {x}\n")
+            codes[name] = -1
+            state(name, "failed", -1)
+        finally:
+            if log is not None:
+                log.close()
+
+    for d in items:
+        state(d["name"], "waiting")
+    queue = list(items)
+
+    def worker() -> None:
+        while not stop.is_set():
+            with lock:
+                if not queue:
+                    return
+                d = queue.pop(0)
+            one(d)
+
+    ws = [threading.Thread(target=worker, daemon=True) for _ in range(min(n, len(items)))]
+    for w in ws:
+        w.start()
+    try:
+        for w in ws:
+            while w.is_alive():
+                w.join(0.2)
+    finally:
+        if any(w.is_alive() for w in ws):  # 止められた（Ctrl+C・例外）: 子も止める
+            stop.set()
+            with lock:
+                ps = list(procs.values())
+            for p in ps:
+                if p.poll() is None:
+                    p.kill()
+    return codes
 
 
 def _open_win_pipe(name: str, timeout: float):

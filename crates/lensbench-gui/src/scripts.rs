@@ -119,7 +119,8 @@ mod native {
     use super::*;
     use crate::i18n::tr;
     pub(crate) use crate::script_results::{
-        parse_result, put_result, Item, Result1, Run, Shown, RESULT_MARK,
+        parse_result, put_job, put_result, Item, Job, JobState, Result1, Run, Shown, JOB_MARK,
+        RESULT_MARK,
     };
     use std::io::{BufRead, BufReader, Read};
     use std::path::{Path, PathBuf};
@@ -178,6 +179,10 @@ mod native {
         pub(crate) results: Arc<Mutex<Vec<Result1>>>,
         /// 今の実行が `show` で出した系（名前と系のファイル）
         pub(crate) systems: Arc<Mutex<Vec<crate::script_results::SysShown>>>,
+        /// 今の実行のジョブ（`lensbench_client.jobs` の子）
+        pub(crate) jobs: Arc<Mutex<Vec<Job>>>,
+        /// ジョブの表で選んだジョブ（結果とログをそのジョブだけに）
+        pub(crate) job_pick: Option<String>,
         /// 前の実行の結果（新しい順）と、今の実行の番号・スクリプト
         pub(crate) runs: Vec<Run>,
         pub(crate) run_no: u64,
@@ -214,6 +219,8 @@ mod native {
                 progress: Arc::new(Mutex::new(None)),
                 results: Arc::new(Mutex::new(Vec::new())),
                 systems: Arc::new(Mutex::new(Vec::new())),
+                jobs: Arc::new(Mutex::new(Vec::new())),
+                job_pick: None,
                 runs: Vec::new(),
                 run_no: 0,
                 run_script: String::new(),
@@ -236,7 +243,7 @@ mod native {
     impl Drop for Runner {
         fn drop(&mut self) {
             if let Some(c) = self.child.as_mut() {
-                let _ = c.kill();
+                kill_tree(c);
             }
         }
     }
@@ -344,6 +351,7 @@ mod native {
                     .unwrap_or_else(|e| e.into_inner())
                     .clone(),
                 log: self.with_log(|l| l.iter().map(|x| x.text.clone()).collect()),
+                jobs: self.jobs.lock().unwrap_or_else(|e| e.into_inner()).clone(),
                 opened: None,
             }
         }
@@ -357,6 +365,8 @@ mod native {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .clear();
+            self.jobs.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            self.job_pick = None;
             self.clear_log();
         }
 
@@ -477,6 +487,9 @@ mod native {
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
             no_console(&mut cmd);
+            // 子が jobs で流す孫も停止で止められるように、Unix では子を自分のプロセスグループの頭にする
+            #[cfg(unix)]
+            std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
             self.push(format!("> {} {}", py.join(" "), path.display()), false);
             let mut c = cmd
                 .spawn()
@@ -503,6 +516,7 @@ mod native {
             let (log, prog, ctx) = (self.log.clone(), self.progress.clone(), ctx.clone());
             let res = self.results.clone();
             let sys = self.systems.clone();
+            let jobs = self.jobs.clone();
             std::thread::spawn(move || {
                 let mut r = BufReader::new(r);
                 let mut buf = Vec::new();
@@ -516,9 +530,22 @@ mod native {
                         ctx.request_repaint();
                         continue;
                     }
+                    if let Some(j) = text.strip_prefix(JOB_MARK).filter(|_| !err) {
+                        if let Err(e) = put_job(&jobs, j) {
+                            push_to(
+                                &log,
+                                Line {
+                                    text: format!("{}: {e}", tr("Can't read the job line")),
+                                    err: true,
+                                },
+                            );
+                        }
+                        ctx.request_repaint();
+                        continue;
+                    }
                     if let Some(j) = text.strip_prefix(RESULT_MARK).filter(|_| !err) {
                         match parse_result(j) {
-                            Ok(Item::Result(name, shown)) => put_result(&res, name, shown),
+                            Ok(Item::Result(x)) => put_result(&res, x),
                             Ok(Item::System(x)) => {
                                 let x = crate::script_results::keep_system(&keep, x);
                                 let mut v = sys.lock().unwrap_or_else(|e| e.into_inner());
@@ -554,7 +581,7 @@ mod native {
         /// 止める（子のプロセスを終わらせる）
         pub(crate) fn stop(&mut self) {
             if let Some(mut c) = self.child.take() {
-                let _ = c.kill();
+                kill_tree(&mut c);
                 let _ = c.wait();
                 let script = match &self.state {
                     State::Running { script, .. } => script.clone(),
@@ -587,6 +614,34 @@ mod native {
                 }
             }
         }
+    }
+
+    /// 子と、子が流した孫（`lensbench_client.jobs` のジョブ）を止める。Unix は子のプロセスグループごと、Windows は
+    /// taskkill /T で木ごと。止められなければ子だけ
+    fn kill_tree(c: &mut Child) {
+        let id = c.id().to_string();
+        #[cfg(unix)]
+        let mut cmd = {
+            let mut k = Command::new("kill");
+            k.args(["-KILL", "--", &format!("-{id}")]);
+            k
+        };
+        #[cfg(windows)]
+        let mut cmd = {
+            let mut k = Command::new("taskkill");
+            k.args(["/T", "/F", "/PID", &id]);
+            k
+        };
+        #[cfg(any(unix, windows))]
+        {
+            no_console(&mut cmd);
+            let _ = cmd
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+        let _ = c.kill();
     }
 
     fn push_to(log: &Mutex<Vec<Line>>, l: Line) {

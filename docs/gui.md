@@ -454,6 +454,29 @@ lc.figure({"title": "Merit", "views": [{"panels": [{"x": {"label": "trial"}, "y"
           "series": [{"name": "rms", "points": [[r["trial"], r["rms"]] for r in rows]}]}]}]}, "merit plot")
 ```
 
+- **ジョブ（MC の抽選を並べて流す）**: `lensbench_client.jobs(commands, parallel=None, names=None, env=None, cwd=None)` は
+  コマンドを同時に `parallel` 本まで（省くと CPU の数）子のプロセスで流し、全部終わるまで待って、ジョブの名前から終了コードへの
+  dict を返す（始める前に止まったものは None）。コマンドは引数の並び・文字（シェルで流す）か dict（`cmd` と、`name`・`env`
+  （足す環境変数）・`cwd`・`log`（子の出力を書き足すファイル））。窓から流すと、パネルの「ジョブ」の表に、ジョブごとの様子
+  （待ち・実行中・終わり・失敗）と子が `progress` で知らせた進み具合が出る。子の標準出力・標準エラーの行は頭に「[名前] 」を
+  付けてログに、子の `table`・`figure`・`show` は名前の頭に「名前/」を付けて結果・「系」に並ぶ。表の名前を押すと、結果とログが
+  そのジョブだけになる（「すべて」で戻る）。「停止」は子のジョブも止める。窓の外でも同じように流し、ログに「[名前] 」を付ける
+
+```python
+# lensbench-arg: --seeds 20  Number of seeds
+# lensbench-arg: --par 4  Jobs at the same time
+import argparse, sys, lensbench_client as lc
+
+a = argparse.ArgumentParser(); a.add_argument("--seeds", type=int, default=20); a.add_argument("--par", type=int, default=4)
+o = a.parse_args()
+codes = lc.jobs([{"cmd": [sys.executable, "trial.py", str(s)], "name": f"s{s}", "env": {"SEED": s}}
+                 for s in range(1, o.seeds + 1)], parallel=o.par)
+lc.table([{"seed": k, "exit": v} for k, v in codes.items()], "exit codes")
+```
+
+  抽選のスクリプト（上の `trial.py`）が `lc.record(f"runs/s{seed}")` で束を書けば、後で「実行を開く…」で 1 抽選ずつ系ごと開ける。
+  済んだ抽選を飛ばす（やり直し）は、束の `run.json` があるかで親のスクリプトが決める
+
 - `Client.from_env()` は窓にだけつなぐ（窓の外では誤り）。`Client.connect(file, ...)` は窓の外では `Client.spawn(file, ...)`
   と同じなので、同じスクリプトを窓の外（バッチ）でも流せる
 - 要求は serve と同じ（[serve](serve.md)）。スクリプトからの `shutdown` は断る（窓は利用者が閉じる）

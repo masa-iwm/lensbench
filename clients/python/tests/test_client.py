@@ -330,3 +330,78 @@ def test_record_writes_a_run_outside_the_gui(tmp_path, monkeypatch, capsys):
     with pytest.raises(ValueError):
         lc.show(ZMX, "x", params={"rings": 3})
     lc._REC.clear()
+
+
+def _jobs_run(tmp_path, gui: bool):
+    """子 3 本（s2 は失敗、s3 は環境変数を足す）を jobs で 2 本ずつ流す親を、別のプロセスで流した標準出力"""
+    (tmp_path / "one.py").write_text(
+        "import os, sys, lensbench_client as lc\n"
+        "n = int(sys.argv[1])\n"
+        "lc.progress(0.5, 'half')\n"
+        "print('hello', n, os.environ.get('LENSBENCH_JOB'), os.environ.get('SEED', '-'))\n"
+        "lc.table([{'n': n}], 'res')\n"
+        "sys.exit(2 if n == 2 else 0)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "mc.py").write_text(
+        "import sys, json, lensbench_client as lc\n"
+        "cmds = [[sys.executable, 'one.py', '1'], [sys.executable, 'one.py', '2'],\n"
+        "        {'cmd': [sys.executable, 'one.py', '3'], 'name': 'x', 'env': {'SEED': 7}, 'log': 'x.log'}]\n"
+        "codes = lc.jobs(cmds, names=['a', 'b', None], parallel=2)\n"
+        "print('codes', json.dumps(codes, sort_keys=True))\n",
+        encoding="utf-8",
+    )
+    env = dict(os.environ, PYTHONPATH=str(ROOT / "crates" / "lensbench-py"), PYTHONIOENCODING="utf-8")
+    env.pop("LENSBENCH_JOB", None)
+    if gui:
+        env["LENSBENCH_GUI"] = "unused"  # 窓につながない関数だけを使う
+    else:
+        env.pop("LENSBENCH_GUI", None)
+    p = subprocess.run([sys.executable, "mc.py"], cwd=tmp_path, env=env, capture_output=True, timeout=60)
+    # splitlines は \x1e（行の頭の印）でも切るので \n で切る
+    return p.stdout.decode("utf-8").replace("\r\n", "\n").split("\n")[:-1], p.stderr.decode("utf-8")
+
+
+def test_jobs_outside_the_gui(tmp_path):
+    """窓の外の jobs: 子のログに「[名前] 」を付け、終わりを書き、終了コードを返す。dict の env・log・name も効く"""
+    out, err = _jobs_run(tmp_path, gui=False)
+    assert "[a] hello 1 a -" in out, out
+    assert "[x] hello 3 x 7" in out, out
+    assert "[b] failed (2)" in out and "[a] finished" in out, out
+    assert out[-1] == 'codes {"a": 0, "b": 2, "x": 0}', (out, err)
+    assert not any("\x1e" in line for line in out), out
+    assert (tmp_path / "x.log").read_text(encoding="utf-8").splitlines()[0] == "hello 3 x 7"
+
+
+def test_jobs_in_the_gui_write_job_lines(tmp_path):
+    """窓の中の jobs: 子ごとの状態と子の progress はジョブの行、子の表は「名前/」付きの名前と job で窓へ"""
+    import json
+
+    import lensbench_client as lc
+
+    out, err = _jobs_run(tmp_path, gui=True)
+    jobs = [json.loads(line[len(lc.JOB_MARK) :]) for line in out if line.startswith(lc.JOB_MARK)]
+    res = [json.loads(line[len(lc.RESULT_MARK) :]) for line in out if line.startswith(lc.RESULT_MARK)]
+    assert [j["job"] for j in jobs[:3]] == ["a", "b", "x"] and all(j["state"] == "waiting" for j in jobs[:3])
+    assert {"job": "b", "state": "failed", "code": 2} in jobs, jobs
+    assert {"job": "a", "fraction": 0.5, "text": "half"} in jobs, jobs
+    assert sorted((r["name"], r["job"]) for r in res) == [("a/res", "a"), ("b/res", "b"), ("x/res", "x")]
+    assert not any(line.startswith(lc.PROGRESS_MARK) for line in out), out
+    assert "[x] hello 3 x 7" in out, (out, err)
+
+
+def test_jobs_rejects_duplicate_names():
+    import lensbench_client as lc
+
+    with pytest.raises(ValueError, match="duplicate"):
+        lc.jobs([["a"], ["b"]], names=["s", "s"])
+
+
+def test_jobs_unwritable_log_fails_the_job_and_runs_the_rest(tmp_path, monkeypatch):
+    """ジョブの log を開けないとそのジョブは失敗（-1）、残りのジョブはそのまま流れる"""
+    import lensbench_client as lc
+
+    monkeypatch.delenv("LENSBENCH_GUI", raising=False)
+    bad = {"cmd": [sys.executable, "-c", "pass"], "name": "bad", "log": str(tmp_path / "no" / "such" / "x.log")}
+    codes = lc.jobs([bad, [sys.executable, "-c", "pass"]], names=[None, "ok"], parallel=1)
+    assert codes == {"bad": -1, "ok": 0}

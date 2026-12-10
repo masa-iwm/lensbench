@@ -2451,6 +2451,11 @@ Opens a saved run (also one written by lensbench_client.record outside the windo
 Opened the run	実行を開きました
 Saved the run	実行を保存しました
 No run to save	保存する実行がありません
+Can't read the job line	ジョブの行を読めません
+Jobs	ジョブ
+waiting	待ち
+Show the results and the log of all jobs	すべてのジョブの結果とログを表示します
+Show only this job's results and log	このジョブの結果とログだけを表示します
 Systems	システム
 Panel	パネル
 Make automatic	自動にする

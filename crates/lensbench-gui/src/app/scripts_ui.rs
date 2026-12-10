@@ -222,6 +222,8 @@ impl Core {
             };
             ui.add(if text.is_empty() { bar } else { bar.text(text) });
         }
+        // lensbench_client.jobs で流した子（見ている実行の）
+        super::script_results_ui::jobs_ui(ui, r, weak);
         ui.label(
             RichText::new(tr(
                 "In the script, lensbench_client.Client.from_env() connects to this window (the first tab is the default document); lensbench_client.show(system, name) shows a system in a tab and lensbench_client.progress(fraction, text) the progress here",
@@ -240,18 +242,29 @@ impl Core {
         // ログ（見える行だけ描く）。前の実行を見ているときはその実行のログ
         let err_col = ui.visuals().error_fg_color;
         let row_h = ui.text_style_height(&egui::TextStyle::Monospace);
+        // ジョブを選んでいるときは、そのジョブの行（jobs が「[名前] 」を付けた行）だけ
+        let pick = r
+            .job_pick
+            .as_deref()
+            .map(|j| (format!("[{j}] "), format!("[{j}/")));
+        let keep = |t: &str| {
+            pick.as_ref()
+                .is_none_or(|(a, b)| t.starts_with(a.as_str()) || t.starts_with(b.as_str()))
+        };
         if let Some(run) = r.view_run.and_then(|n| r.runs.iter().find(|x| x.n == n)) {
+            let lines: Vec<&String> = run.log.iter().filter(|l| keep(l)).collect();
             egui::ScrollArea::both()
                 .id_salt(("scripts_log_run", run.n))
                 .auto_shrink([false, false])
-                .show_rows(ui, row_h, run.log.len(), |ui, range| {
-                    for l in &run.log[range] {
-                        ui.label(RichText::new(l).monospace());
+                .show_rows(ui, row_h, lines.len(), |ui, range| {
+                    for l in &lines[range] {
+                        ui.label(RichText::new(l.as_str()).monospace());
                     }
                 });
             return;
         }
         r.with_log(|lines| {
+            let lines: Vec<_> = lines.iter().filter(|l| keep(&l.text)).collect();
             egui::ScrollArea::both()
                 .id_salt("scripts_log")
                 .auto_shrink([false, false])

@@ -986,3 +986,153 @@ fn script_results_are_kept_across_runs() {
     settle(&mut h);
     lensbench_engine::session::global().set_gui(None);
 }
+
+/// スクリプトのパネル: lensbench_client.jobs の子はジョブの表に出て（進み具合・終わり・失敗）、子の結果・系は
+/// 「ジョブ/名前」で並び、ジョブを選ぶと結果がそのジョブだけになる。停止は孫（ジョブ）も止める。Python が無ければ飛ばす
+#[test]
+fn script_jobs_show_in_the_table_and_stop_with_the_script() {
+    use crate::script_results::JobState;
+    let _g = serial();
+    let mut h = harness(Args::default());
+    let ctx = h.ctx.clone();
+    let found = loop {
+        if let Some(f) = h.state_mut().c.p.scripts.python("", &ctx) {
+            break f;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let Ok((py, _)) = found else {
+        eprintln!("no Python; skipped");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("lb-jobs-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("one.py"),
+        "import sys, os, time, lensbench_client as lc\nn = int(sys.argv[1])\n\
+         lc.progress(0.5, 'half')\nprint('hello', n)\nlc.table([{'n': n}], 'res')\n\
+         if n == 2: lc.show(sys.argv[2], 'sys')\n\
+         if n == 9:\n    open(sys.argv[2], 'w').write(str(os.getpid()))\n    time.sleep(60)\n\
+         sys.exit(3 if n == 3 else 0)\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("mc.py"),
+        "import sys, lensbench_client as lc\n\
+         lc.jobs([[sys.executable, 'one.py', str(i), sys.argv[1]] for i in (1, 2, 3)], names=['s1', 's2', 's3'], parallel=2)\n\
+         print('all done')\n",
+    )
+    .unwrap();
+    h.state_mut().update_state(Msg::FocusKind(Kind::Scripts));
+    let args = format!("\"{}\"", c0().display());
+    h.state_mut()
+        .c
+        .p
+        .scripts
+        .run(&py, dir.to_str().unwrap(), "mc.py", &args, &ctx);
+    let t0 = Instant::now();
+    while h.state().c.p.scripts.running() {
+        h.state_mut().c.p.scripts.poll();
+        settle(&mut h);
+        assert!(
+            t0.elapsed() < Duration::from_secs(60),
+            "the script did not finish"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let r = &h.state().c.p.scripts;
+    let log: Vec<String> = r.with_log(|l| l.iter().map(|x| x.text.clone()).collect());
+    let jobs = r.jobs.lock().unwrap().clone();
+    let st: Vec<_> = jobs.iter().map(|j| (j.name.as_str(), j.state)).collect();
+    assert_eq!(
+        st,
+        vec![
+            ("s1", JobState::Done),
+            ("s2", JobState::Done),
+            ("s3", JobState::Failed(Some(3)))
+        ],
+        "{log:?}"
+    );
+    assert_eq!(jobs[0].text, "half");
+    // 子のログは「[名前] 」付き、子の進み具合の行はログに出ない
+    assert!(log.iter().any(|l| l == "[s2] hello 2"), "{log:?}");
+    assert!(log.iter().any(|l| l == "all done"), "{log:?}");
+    assert!(!log.iter().any(|l| l.contains("half")), "{log:?}");
+    let mut names: Vec<_> = r
+        .results
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|x| (x.name.clone(), x.job.clone()))
+        .collect();
+    names.sort();
+    assert_eq!(names[0], ("s1/res".to_string(), Some("s1".to_string())));
+    assert_eq!(names.len(), 3);
+    let sys = r.systems.lock().unwrap().clone();
+    assert_eq!(
+        (sys.len(), sys[0].name.as_str(), sys[0].job.as_deref()),
+        (1, "s2/sys", Some("s2"))
+    );
+    // ジョブを選ぶと、結果はそのジョブだけ（描いて、そのジョブの表の列が出る）
+    h.state_mut().update_state(Msg::FocusKind(Kind::Scripts));
+    h.state_mut().c.p.scripts.job_pick = Some("s3".into());
+    settle(&mut h);
+    assert_eq!(h.state().c.p.scripts.pick, "s3/res");
+    h.state_mut().c.p.scripts.job_pick = None;
+    let t = lensbench_engine::serve::docs::table().expect("docs");
+    for (d, _) in t.list() {
+        t.handle("doc_close", &json!({ "doc": d }), Vec::new(), Some(1))
+            .unwrap();
+    }
+    settle(&mut h);
+
+    // 停止はジョブの子も止める（Unix はプロセスグループごと）
+    #[cfg(unix)]
+    {
+        let pid_file = dir.join("pid");
+        std::fs::write(
+            dir.join("long.py"),
+            "import sys, lensbench_client as lc\nlc.jobs([[sys.executable, 'one.py', '9', sys.argv[1]]])\n",
+        )
+        .unwrap();
+        let args = format!("\"{}\"", pid_file.display());
+        h.state_mut()
+            .c
+            .p
+            .scripts
+            .run(&py, dir.to_str().unwrap(), "long.py", &args, &ctx);
+        let t0 = Instant::now();
+        let pid = loop {
+            if let Some(p) = std::fs::read_to_string(&pid_file)
+                .ok()
+                .and_then(|s| s.trim().parse::<u32>().ok())
+            {
+                break p;
+            }
+            assert!(
+                t0.elapsed() < Duration::from_secs(30),
+                "the job did not start"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        h.state_mut().c.p.scripts.stop();
+        // 止めた子は無くなるか、親の無いゾンビ（Z）になる
+        let gone = |pid: u32| {
+            std::fs::read_to_string(format!("/proc/{pid}/stat")).map_or(true, |s| {
+                s.rsplit(')')
+                    .next()
+                    .is_some_and(|r| r.trim_start().starts_with('Z'))
+            })
+        };
+        let t0 = Instant::now();
+        while !gone(pid) {
+            assert!(
+                t0.elapsed() < Duration::from_secs(10),
+                "the job {pid} still runs"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    lensbench_engine::session::global().set_gui(None);
+}
