@@ -309,13 +309,16 @@ Enter	中へ
 Changes here apply to all {} selected surfaces	ここでの変更は選んだ {} 面すべてに入ります
 Set decenter and tilt in the element settings	偏心・チルトは組合せの要素の設定で
 Radius	曲率半径
-Set the object and image surfaces in the combination settings	物体面・像面は組合せの設定で
+The image surface has no thickness or medium after it	像面には厚み・後の媒質がありません
+Coatings, chip zones and mechanical radii are not used on the object and image surfaces	物体面・像面ではコーティング・チップゾーン・機械半径を使いません
+The image surface has no thickness	像面には厚みがありません
+The thickness must be a number or Infinity	厚みは数か Infinity です
 Material	材料
 Type	タイプ
 Open a system or build one from the combination to see its surfaces here.	システムを開くか、組合せでシステムを作ると、面の表が出ます。
 System file	システムファイル
 In a combination, lock whole elements	組合せでは要素ごとにロックする
-Combination system: changes go into the combination elements (the trailing air is the element spacing). Catalog lenses and imported elements keep them as surface overrides, marked in the cell (right-click to remove). Set decenter, tilt and BS in the element settings.	組合せのシステム: 変えた値は組合せの要素に入ります（後の空気は要素の間隔）。カタログのレンズとインポートした要素では面の上書きになり、セルに印が付きます（右クリックで解除）。偏心・チルト・BS は要素の設定で。
+Combination system: changes go into the combination elements (the trailing air is the element spacing). Catalog lenses and imported elements keep them as surface overrides, marked in the cell (right-click to remove). Set decenter, tilt and BS in the element settings. The object row's thickness is the object distance and its material the object-space medium.	組合せのシステム: 変えた値は組合せの要素に入ります（後の空気は要素の間隔）。カタログのレンズとインポートした要素では面の上書きになり、セルに印が付きます（右クリックで解除）。偏心・チルト・BS は要素の設定で。物体面の行の厚みは物体距離、材料は物体空間の媒質です。
 Remove override	上書きを解除
 Back to the value of the element	要素の値に戻す
 Overridden in this combination (right-click to remove)	この組合せで上書きした値（右クリックで解除）
@@ -1281,7 +1284,6 @@ Right-click or Shift+F10 for stop, ignore, insert, delete; double-click for deta
 No matching surface type	合う面タイプがありません
 Radius of rotation	回転半径
 Standard	標準
-The object and image surface types cannot be changed	物体面・像面の面タイプは変更できません
 Kind: {}	種類: {}
 System (all surfaces)	システム（全部の面）
 Remove stop	絞りを解除

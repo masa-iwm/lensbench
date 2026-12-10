@@ -13,7 +13,7 @@ pub(super) fn read_only(
     use lens_data::Col;
     let img = rows.len().saturating_sub(1);
     if j == 0 || j >= img {
-        return Some(tr("Set the object and image surfaces in the combination settings").into());
+        return end_read_only(j == 0, col);
     }
     let Some(k) = spans
         .iter()
@@ -38,6 +38,23 @@ pub(super) fn read_only(
         return Some(tr("Set decenter and tilt in the element settings").into());
     }
     None
+}
+
+/// 物体面（object）・像面の行の列 col を変えられない理由（プロジェクトの `object`・`image` に書けない値）。
+/// 物体面の厚さは物体距離、材料は物体空間の媒質
+pub(super) fn end_read_only(object: bool, col: lens_data::Col) -> Option<String> {
+    use lens_data::Col;
+    match col {
+        Col::Type | Col::Comment | Col::R | Col::Conic | Col::Semi | Col::Par(_) => None,
+        Col::T | Col::Material if object => None,
+        Col::T | Col::Material => {
+            Some(tr("The image surface has no thickness or medium after it").into())
+        }
+        Col::Coating | Col::Chip | Col::Mech => Some(
+            tr("Coatings, chip zones and mechanical radii are not used on the object and image surfaces")
+                .into(),
+        ),
+    }
 }
 
 /// 列 col の値の上書きの名前（面の上書き `edits` の field。パラメータの列は面タイプのパラメータの全部）

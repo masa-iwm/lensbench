@@ -215,3 +215,81 @@ fn semi_cell(d: &mut Drive, j: usize) {
     }
     assert_eq!(d.app().c.d.p.ld.cur, Some((j, lens_data::Col::Semi)));
 }
+
+/// レンズデータの物体面・像面の行: 物体面の厚さ（物体距離）・材料（物体空間の媒質）と像面の曲率半径を表で打つ →
+/// プロジェクトの object_distance・object・image に入り、保存して開き直しても残る
+#[test]
+fn flow_lens_data_object_image() {
+    let mut d = Drive::new(
+        "object and image rows",
+        open("examples/projects/P5_triplet_blocks.json"),
+    );
+    let img = d.app().c.d.sys.ld_rows.len() - 1;
+    assert!(d.app().c.d.sys.ld_rows[0].t.is_infinite());
+    d.press_where("the thickness of the object", |l| {
+        l == "Surface 0 Thickness"
+    });
+    d.type_cell("250");
+    assert_eq!(d.app().c.d.doc.combo.sys.object_distance, Some(250.0));
+    assert_eq!(d.app().c.d.sys.ld_rows[0].t, 250.0);
+    // 厚さの升から → で材料の升へ（キーボードだけで）
+    d.h.key_press(egui::Key::ArrowRight);
+    d.h.run_steps(2);
+    d.type_cell("1.333,55.8");
+    assert!(
+        d.app().c.d.doc.combo.sys.object.is_some(),
+        "{}",
+        d.app().test_state()
+    );
+    // 材料の升から ↓ で像面の行、← で曲率半径の升へ（像面の行は画面の下で、表は見える行だけを描く）
+    for _ in 0..img {
+        d.h.key_press(egui::Key::ArrowDown);
+        d.h.run_steps(1);
+    }
+    for _ in 0..2 {
+        d.h.key_press(egui::Key::ArrowLeft);
+        d.h.run_steps(1);
+    }
+    assert_eq!(d.app().c.d.p.ld.cur, Some((img, lens_data::Col::R)));
+    d.type_cell("-120");
+    let c = &d.app().c;
+    assert_eq!(c.d.sys.ld_rows[img].r, -120.0, "{}", d.app().test_state());
+    assert!(
+        c.d.sys.ld_rows[0].material.starts_with("1.333"),
+        "{:?}",
+        c.d.sys.ld_rows[0]
+    );
+    assert_eq!(
+        d.app().test_state()["status_error"],
+        false,
+        "{}",
+        d.app().test_state()
+    );
+    // 無限遠に戻せる（↑ で物体面の行、→ で厚さの升へ）
+    for _ in 0..img {
+        d.h.key_press(egui::Key::ArrowUp);
+        d.h.run_steps(1);
+    }
+    d.h.key_press(egui::Key::ArrowRight);
+    d.h.run_steps(1);
+    assert_eq!(d.app().c.d.p.ld.cur, Some((0, lens_data::Col::T)));
+    d.type_cell("Infinity");
+    assert_eq!(d.app().c.d.doc.combo.sys.object_distance, None);
+    assert!(d.app().c.d.sys.ld_rows[0].t.is_infinite());
+    d.type_cell("250");
+    // 保存して開き直す
+    let p = d.h.state_mut().c.d.doc.project();
+    assert!(p["image"].is_object() && p["object"].is_object(), "{p}");
+    let dir = std::env::temp_dir().join(format!("lensbench-endrows-{}", std::process::id()));
+    lensbench_core::vfs::create_dir_all(&dir).unwrap();
+    let f = dir.join("p5.json");
+    lensbench_core::vfs::write(&f, p.to_string()).unwrap();
+    drop(d);
+    let mut a = open("examples/projects/P5_triplet_blocks.json");
+    a.open = Some(f);
+    let d = Drive::new("object and image rows (reopened)", a);
+    let rows = &d.app().c.d.sys.ld_rows;
+    assert_eq!(rows[0].t, 250.0);
+    assert!(rows[0].material.starts_with("1.333"), "{:?}", rows[0]);
+    assert_eq!(rows[rows.len() - 1].r, -120.0);
+}

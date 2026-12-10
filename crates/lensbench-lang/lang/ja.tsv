@@ -341,6 +341,12 @@ stop surface {j} (1 to {})	絞り面 {j}（1〜{}）
 surface {j}	面 {j}
 surface {j} (image or stop) can't be a coordinate break	面 {j}（像面・絞り）を座標ブレークにはできません
 the object surface can't be a mirror	物体面をミラーにはできません
+the object and image surfaces can't be coordinate breaks	物体面・像面は座標ブレークにできません
+the image surface has no medium after it	像面の後に媒質はありません
+the thickness of the object or image surface is not a surface value	物体面・像面の厚みは面の値ではありません
+the thickness and stop of the object and image surfaces can't be changed	物体面・像面の厚み・絞りは変えられません
+the object surface can't be tilted or decentered	物体面にはチルト・偏心を付けられません
+the tilt and decenter after the image surface can't be changed	像面の後のチルト・偏心は変えられません
 surface {j}: material {mat} on a coordinate break	面 {j}: 座標ブレークに材料 {mat}
 pickup surfaces (from {}, to {})	ピックアップの面（元 {}、先 {}）
 pickup scale {} and offset {}	ピックアップの倍率 {}・オフセット {}

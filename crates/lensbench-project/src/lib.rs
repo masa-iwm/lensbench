@@ -31,6 +31,7 @@ pub mod detectors;
 pub mod doc_ops;
 pub mod edit_ops;
 pub mod edit_spec;
+pub mod end_surface;
 pub mod filter;
 pub mod finish;
 pub mod finish_json;

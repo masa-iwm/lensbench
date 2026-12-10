@@ -26,6 +26,7 @@ pub use catalog_elem::catalog_vendor;
 pub mod custom_lens;
 mod detector;
 mod element;
+pub mod end_face;
 pub mod join;
 mod kind_data;
 #[doc(hidden)]

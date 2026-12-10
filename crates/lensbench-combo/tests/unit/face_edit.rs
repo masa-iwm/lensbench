@@ -70,3 +70,39 @@ fn later_pass_rows_map_to_the_element_span() {
     );
     assert_eq!(m.pass_row(10).unwrap().row_for("t"), Some(2));
 }
+
+/// 物体面の厚さは物体距離: 今の状態が自分の物体距離を持てばその状態の値を、持たなければ基本の値を変える（最初の
+/// 空気は残す）。像面の厚さ・材料は断って組合せを変えない
+#[test]
+fn object_thickness_follows_the_state() {
+    use lensbench_combo::combo::Combo;
+    use serde_json::json;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let f = dir.join("examples/projects/P6_states_focus_group.json");
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    let mut c = Combo::from_project(&v, f.parent().unwrap()).unwrap();
+    let lead = if c.lead_stop() {
+        0.0
+    } else {
+        c.lead_air.unwrap_or(0.0)
+    };
+    let t = |x: f64| json!({ "t": x }).as_object().unwrap().clone();
+    c.state = Some("near".into());
+    c.end_fields(false, 0, 500.0 + lead, t(700.0 + lead))
+        .unwrap();
+    assert_eq!(c.state_snap("near").unwrap().object_distance, Some(700.0));
+    assert_eq!(c.sys.object_distance, Some(1000.0));
+    c.state = None;
+    c.end_fields(false, 0, 1000.0 + lead, t(1200.0 + lead))
+        .unwrap();
+    assert_eq!(c.sys.object_distance, Some(1200.0));
+    assert_eq!(c.state_snap("near").unwrap().object_distance, Some(700.0));
+    let inf = json!({ "t": { "$f": "inf" } }).as_object().unwrap().clone();
+    c.end_fields(false, 0, 1200.0 + lead, inf).unwrap();
+    assert_eq!(c.sys.object_distance, None);
+    let before = c.clone();
+    assert!(c.end_fields(true, 9, 0.0, t(1.0)).is_err());
+    let mat = json!({ "material": "N-BK7" }).as_object().unwrap().clone();
+    assert!(c.end_fields(true, 9, 0.0, mat).is_err());
+    assert_eq!(c, before);
+}

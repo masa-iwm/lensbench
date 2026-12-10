@@ -419,7 +419,19 @@ pub(crate) fn set_surface_data(
     j: usize,
     m: &Map<String, Value>,
 ) -> lensbench_core::Result<()> {
-    let mut cur = t.surfaces[j].clone();
+    let d = surface_with_data(&t.surfaces[j], m)?;
+    t.edit(|s| {
+        s.surfaces[j] = d;
+        Ok(())
+    })
+}
+
+/// 面 cur に面のデータの項目 m を当てた面（[`set_surface_data`] の中身。系の外の物体面・像面にも使う）
+pub(crate) fn surface_with_data(
+    cur: &Surface,
+    m: &Map<String, Value>,
+) -> lensbench_core::Result<Surface> {
+    let mut cur = cur.clone();
     // 種類を変えるときは、書いていない種類ごとの値を新しい種類に合わせる（持ち越せない値は既定に）
     if let Some(typ) = m
         .get("typ")
@@ -449,11 +461,7 @@ pub(crate) fn set_surface_data(
     if m.contains_key("semi") && !m.contains_key("semi_auto") {
         o.insert("semi_auto".into(), Value::Bool(false));
     }
-    let d: Surface = crate::lenient::decode(crate::sysfile::from_json(v)?, "surface data")?;
-    t.edit(|s| {
-        s.surfaces[j] = d;
-        Ok(())
-    })
+    crate::lenient::decode(crate::sysfile::from_json(v)?, "surface data")
 }
 
 /// 系の設定の項目（[`system_data`]・`set_system_data` で読み書きできるもの。系ファイルの同じ名前の項目と同じ形）

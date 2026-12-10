@@ -378,172 +378,8 @@ impl System {
             None => None,
         };
         self.edit_sys(|s| {
-            let last = s.surfaces.len() - 1;
-            let d = &mut s.rx_mut().surfaces[j];
-            if let Some(t) = typ {
-                set_type(d, t);
-            }
-            if let Some((m, txt)) = mat {
-                set_material(d, j, m, &txt)?;
-            }
-            for (name, v) in fields {
-                match name.as_str() {
-                    "type" | "material" => {}
-                    "comment" => d.comment = v.text(name)?,
-                    "t" => {
-                        let t = v.num(name)?;
-                        if j == 0 && t.is_infinite() && t > 0.0 {
-                            d.t = t;
-                        } else if !t.is_finite() {
-                            invalid!("surface {j} thickness {t}");
-                        } else {
-                            d.t = t;
-                        }
-                    }
-                    "c" => d.c = v.num(name)?,
-                    "r" => {
-                        let r = v.num(name)?;
-                        d.c = if r == 0.0 || r.is_infinite() {
-                            0.0
-                        } else {
-                            1.0 / r
-                        };
-                    }
-                    "k" => d.k = v.num(name)?,
-                    "asph" => {
-                        let a = v.nums(name, None)?;
-                        if !d.set_asph(a) {
-                            invalid!(
-                                "surface {j} ({:?}) can't hold these asphere coefficients (asph)",
-                                d.typ()
-                            );
-                        }
-                    }
-                    "cx" => {
-                        let x = v.num(name)?;
-                        match d.cx_mut() {
-                            Some(c) => *c = x,
-                            // ほかの種類の 0 は持たない値と同じ
-                            None if x == 0.0 => {}
-                            None => invalid!("surface {j} is not a toroidal surface (cx)"),
-                        }
-                    }
-                    "coating" => d.coat = v.text(name)?.trim().to_string(),
-                    // 数なら固定、"auto" なら自動
-                    "semi" => match v {
-                        SurfValue::Text(t) if t.trim().eq_ignore_ascii_case("auto") => {
-                            d.semi_auto = true
-                        }
-                        _ => {
-                            d.semi = v.num(name)?;
-                            d.semi_auto = false;
-                        }
-                    },
-                    "semi_auto" => d.semi_auto = v.flag(name)?,
-                    // 機械半径: 数なら固定、"auto" なら自動（読む値は玉の半径 [`System::lens_radius`]）
-                    "mech" => match v {
-                        SurfValue::Text(t) if t.trim().eq_ignore_ascii_case("auto") => {
-                            d.mech_semi = None
-                        }
-                        _ => d.mech_semi = Some(v.num(name)?),
-                    },
-                    "mech_auto" => {
-                        if v.flag(name)? {
-                            d.mech_semi = None
-                        }
-                    }
-                    "chip" => d.chip_zone = v.num(name)?,
-                    "ignore" => {
-                        if j == 0 || j == last {
-                            invalid!("the object and image surfaces can't be ignored");
-                        }
-                        d.ignore = v.flag(name)?
-                    }
-                    "aperture" => match v {
-                        SurfValue::Aperture(a) => d.ap = *a,
-                        _ => invalid!("surface value aperture"),
-                    },
-                    "cb" => {
-                        if d.typ() != SurfType::CoordBrk {
-                            invalid!("surface {j} is not a coordinate break (cb)");
-                        }
-                        let v = v.nums(name, Some(5))?;
-                        if let Some((cb, _)) = d.cb_mut() {
-                            cb.copy_from_slice(&v);
-                        }
-                    }
-                    "cb_order" => {
-                        let o = v.num(name)?;
-                        if o != 0.0 && o != 1.0 {
-                            invalid!("cb_order must be 0 or 1 ({o})");
-                        }
-                        match d.cb_mut() {
-                            Some((_, order)) => *order = o as u8,
-                            None if o == 0.0 => {}
-                            None => invalid!("surface {j} is not a coordinate break (cb_order)"),
-                        }
-                    }
-                    // 座標の戻り [戻し方 0〜3, 戻り先の面]（0 は戻さない）
-                    "cb_return" => {
-                        use crate::coord_return::{CoordReturn, ReturnMode};
-                        let v = v.nums(name, Some(2))?;
-                        let Some(mode) = (v[0].fract() == 0.0)
-                            .then(|| ReturnMode::from_os_code(v[0] as i64))
-                            .flatten()
-                        else {
-                            invalid!("cb_return mode {} (0 to 3)", v[0]);
-                        };
-                        if mode == ReturnMode::Off {
-                            d.coord_return = None;
-                        } else {
-                            if d.typ() != SurfType::CoordBrk {
-                                invalid!("surface {j} is not a coordinate break (cb_return)");
-                            }
-                            if v[1].fract() != 0.0 || !(0.0..j as f64).contains(&v[1]) {
-                                invalid!(
-                                    "cb_return surface {} (0 to {})",
-                                    v[1],
-                                    j.saturating_sub(1)
-                                );
-                            }
-                            d.coord_return = Some(CoordReturn {
-                                mode,
-                                surf: v[1] as usize,
-                            });
-                        }
-                    }
-                    "focal" => {
-                        let f = v.num(name)?;
-                        match d.paraxial_mut() {
-                            Some((focal, _)) => *focal = f,
-                            None if f == 0.0 => {}
-                            None => invalid!("surface {j} is not a paraxial lens (focal)"),
-                        }
-                    }
-                    "jones" => {
-                        let v = v.nums(name, Some(8))?;
-                        match d.jones_mut() {
-                            Some(m) => m.copy_from_slice(&v),
-                            None if v == crate::surface::JONES_IDENTITY => {}
-                            None => invalid!("surface {j} is not a Jones surface (jones)"),
-                        }
-                        d.retarder = None;
-                    }
-                    "dn" | "disp" => {
-                        if d.is_mirror() || d.typ() == SurfType::CoordBrk {
-                            invalid!("surface {j} is a mirror or a coordinate break ({name})");
-                        }
-                        let x = v.num(name)?;
-                        if name == "dn" {
-                            d.dn = x
-                        } else {
-                            d.disp = x
-                        }
-                    }
-                    _ => unreachable!(),
-                }
-            }
-            Ok(())
+            let end = j + 1 == s.surfaces.len();
+            apply_fields(&mut s.rx_mut().surfaces[j], j, end, typ, mat, fields)
         })
     }
 
@@ -1025,6 +861,213 @@ fn renumber(s: &mut System, m: impl Fn(usize) -> Option<usize>, at: usize, inser
             }
         }
     }
+}
+
+/// 面 d（系の面 j、end は像面）に面の値を当てる（[`System::set_surface_fields`] の中身。種類・材料は確かめた後の値）
+fn apply_fields(
+    d: &mut Surface,
+    j: usize,
+    end: bool,
+    typ: Option<SurfType>,
+    mat: Option<(Material, String)>,
+    fields: &[(String, SurfValue)],
+) -> Result<()> {
+    if let Some(t) = typ {
+        set_type(d, t);
+    }
+    if let Some((m, txt)) = mat {
+        set_material(d, j, m, &txt)?;
+    }
+    for (name, v) in fields {
+        match name.as_str() {
+            "type" | "material" => {}
+            "comment" => d.comment = v.text(name)?,
+            "t" => {
+                let t = v.num(name)?;
+                if j == 0 && t.is_infinite() && t > 0.0 {
+                    d.t = t;
+                } else if !t.is_finite() {
+                    invalid!("surface {j} thickness {t}");
+                } else {
+                    d.t = t;
+                }
+            }
+            "c" => d.c = v.num(name)?,
+            "r" => {
+                let r = v.num(name)?;
+                d.c = if r == 0.0 || r.is_infinite() {
+                    0.0
+                } else {
+                    1.0 / r
+                };
+            }
+            "k" => d.k = v.num(name)?,
+            "asph" => {
+                let a = v.nums(name, None)?;
+                if !d.set_asph(a) {
+                    invalid!(
+                        "surface {j} ({:?}) can't hold these asphere coefficients (asph)",
+                        d.typ()
+                    );
+                }
+            }
+            "cx" => {
+                let x = v.num(name)?;
+                match d.cx_mut() {
+                    Some(c) => *c = x,
+                    // ほかの種類の 0 は持たない値と同じ
+                    None if x == 0.0 => {}
+                    None => invalid!("surface {j} is not a toroidal surface (cx)"),
+                }
+            }
+            "coating" => d.coat = v.text(name)?.trim().to_string(),
+            // 数なら固定、"auto" なら自動
+            "semi" => match v {
+                SurfValue::Text(t) if t.trim().eq_ignore_ascii_case("auto") => d.semi_auto = true,
+                _ => {
+                    d.semi = v.num(name)?;
+                    d.semi_auto = false;
+                }
+            },
+            "semi_auto" => d.semi_auto = v.flag(name)?,
+            // 機械半径: 数なら固定、"auto" なら自動（読む値は玉の半径 [`System::lens_radius`]）
+            "mech" => match v {
+                SurfValue::Text(t) if t.trim().eq_ignore_ascii_case("auto") => d.mech_semi = None,
+                _ => d.mech_semi = Some(v.num(name)?),
+            },
+            "mech_auto" => {
+                if v.flag(name)? {
+                    d.mech_semi = None
+                }
+            }
+            "chip" => d.chip_zone = v.num(name)?,
+            "ignore" => {
+                if j == 0 || end {
+                    invalid!("the object and image surfaces can't be ignored");
+                }
+                d.ignore = v.flag(name)?
+            }
+            "aperture" => match v {
+                SurfValue::Aperture(a) => d.ap = *a,
+                _ => invalid!("surface value aperture"),
+            },
+            "cb" => {
+                if d.typ() != SurfType::CoordBrk {
+                    invalid!("surface {j} is not a coordinate break (cb)");
+                }
+                let v = v.nums(name, Some(5))?;
+                if let Some((cb, _)) = d.cb_mut() {
+                    cb.copy_from_slice(&v);
+                }
+            }
+            "cb_order" => {
+                let o = v.num(name)?;
+                if o != 0.0 && o != 1.0 {
+                    invalid!("cb_order must be 0 or 1 ({o})");
+                }
+                match d.cb_mut() {
+                    Some((_, order)) => *order = o as u8,
+                    None if o == 0.0 => {}
+                    None => invalid!("surface {j} is not a coordinate break (cb_order)"),
+                }
+            }
+            // 座標の戻り [戻し方 0〜3, 戻り先の面]（0 は戻さない）
+            "cb_return" => {
+                use crate::coord_return::{CoordReturn, ReturnMode};
+                let v = v.nums(name, Some(2))?;
+                let Some(mode) = (v[0].fract() == 0.0)
+                    .then(|| ReturnMode::from_os_code(v[0] as i64))
+                    .flatten()
+                else {
+                    invalid!("cb_return mode {} (0 to 3)", v[0]);
+                };
+                if mode == ReturnMode::Off {
+                    d.coord_return = None;
+                } else {
+                    if d.typ() != SurfType::CoordBrk {
+                        invalid!("surface {j} is not a coordinate break (cb_return)");
+                    }
+                    if v[1].fract() != 0.0 || !(0.0..j as f64).contains(&v[1]) {
+                        invalid!("cb_return surface {} (0 to {})", v[1], j.saturating_sub(1));
+                    }
+                    d.coord_return = Some(CoordReturn {
+                        mode,
+                        surf: v[1] as usize,
+                    });
+                }
+            }
+            "focal" => {
+                let f = v.num(name)?;
+                match d.paraxial_mut() {
+                    Some((focal, _)) => *focal = f,
+                    None if f == 0.0 => {}
+                    None => invalid!("surface {j} is not a paraxial lens (focal)"),
+                }
+            }
+            "jones" => {
+                let v = v.nums(name, Some(8))?;
+                match d.jones_mut() {
+                    Some(m) => m.copy_from_slice(&v),
+                    None if v == crate::surface::JONES_IDENTITY => {}
+                    None => invalid!("surface {j} is not a Jones surface (jones)"),
+                }
+                d.retarder = None;
+            }
+            "dn" | "disp" => {
+                if d.is_mirror() || d.typ() == SurfType::CoordBrk {
+                    invalid!("surface {j} is a mirror or a coordinate break ({name})");
+                }
+                let x = v.num(name)?;
+                if name == "dn" {
+                    d.dn = x
+                } else {
+                    d.disp = x
+                }
+            }
+            _ => unreachable!(),
+        }
+    }
+    Ok(())
+}
+
+/// 物体面・像面（系の外で持つ面。image は像面、j は誤りの文に書く面の番号）に面の値を当てる。名前は
+/// [`SURF_FIELDS`]（厚さ・材料は呼ぶ側で: 物体面の厚さは物体距離、像面は後の媒質を持たない）。種類は座標ブレークにできない
+pub fn set_end_surface_fields(
+    d: &mut Surface,
+    j: usize,
+    image: bool,
+    fields: &[(String, SurfValue)],
+) -> Result<()> {
+    let mut typ = None;
+    let mut mat = None;
+    for (name, v) in fields {
+        match name.as_str() {
+            n if !SURF_FIELDS.contains(&n) => {
+                invalid!("surface value name {n} ({})", SURF_FIELDS.join(" "))
+            }
+            "t" => invalid!("the thickness of the object or image surface is not a surface value"),
+            "type" => {
+                let t = surf_type_parse(&v.text("type")?)?;
+                if t == SurfType::CoordBrk {
+                    invalid!("the object and image surfaces can't be coordinate breaks");
+                }
+                typ = Some(t);
+            }
+            "material" => {
+                if image {
+                    invalid!("the image surface has no medium after it");
+                }
+                let txt = v.text("material")?;
+                let m = Material::parse(&txt);
+                if m.is_mirror() {
+                    invalid!("the object surface can't be a mirror");
+                }
+                mat = Some((m, txt));
+            }
+            _ => {}
+        }
+    }
+    apply_fields(d, j, image || j != 0, typ, mat, fields)
 }
 
 /// 面の種類を変える（[`System::set_surface_type`] の中身）

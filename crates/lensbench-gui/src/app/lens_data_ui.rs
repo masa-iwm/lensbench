@@ -165,7 +165,7 @@ impl Core {
             read_only: &read_only,
             overridden: &overridden,
             note: Some(tr(
-                "Combination system: changes go into the combination elements (the trailing air is the element spacing). Catalog lenses and imported elements keep them as surface overrides, marked in the cell (right-click to remove). Set decenter, tilt and BS in the element settings.",
+                "Combination system: changes go into the combination elements (the trailing air is the element spacing). Catalog lenses and imported elements keep them as surface overrides, marked in the cell (right-click to remove). Set decenter, tilt and BS in the element settings. The object row's thickness is the object distance and its material the object-space medium.",
             )),
         };
         let (acts, mut bottom) = lens_data::ui(ui, &mut self.d.p.ld, &ctx);

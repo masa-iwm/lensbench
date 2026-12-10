@@ -2,6 +2,7 @@
 //! ファイルを足したら下の一覧にも足す
 
 mod catalog;
+mod end_surface;
 mod filter;
 mod lenient;
 mod open;

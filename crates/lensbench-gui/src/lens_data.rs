@@ -633,6 +633,10 @@ impl Col {
             {
                 Ok(json!("auto"))
             }
+            // 物体面の厚さの無限遠（ほかの面では断られる）
+            Col::T if s.eq_ignore_ascii_case("inf") || s.eq_ignore_ascii_case("infinity") => {
+                Ok(json!({ "$f": "inf" }))
+            }
             Col::R | Col::Par(_)
                 if s.is_empty()
                     || s.eq_ignore_ascii_case("inf")
@@ -867,7 +871,8 @@ fn commit_act(r: &Row, j: usize, col: Col, text: &str) -> Option<Act> {
         Col::Chip => same_num(r.chip),
         Col::Type => v.as_str() == Some(r.typ.as_str()),
         Col::R => same_num(r.r),
-        Col::T => same_num(r.t),
+        Col::T if v.get("$f").is_some() => r.t.is_infinite(),
+        Col::T => v.as_f64() == Some(r.t),
         Col::Conic => same_num(r.k),
         Col::Par(i) => par_value(r, i).is_none_or(same_num),
         _ => text.trim() == col.text(r),

@@ -69,9 +69,6 @@ impl View {
                 return Some(trf("{} has no parameter {}", &[&r.typ, &i]));
             }
         }
-        if col == Col::Type && (j == 0 || j == self.last) {
-            return Some(tr("The object and image surface types cannot be changed").into());
-        }
         locked_cell(c.blocks, c.locked, j, col)
             .map(|n| trf("{} is locked", &[&n]))
             .or_else(|| (c.read_only)(j, col))

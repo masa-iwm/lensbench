@@ -219,6 +219,13 @@ impl Combo {
         solved: &dyn Fn(usize, &str) -> Option<String>,
     ) -> Result<FaceEdit, String> {
         let mut out = FaceEdit::default();
+        // 物体面・像面はプロジェクトの object・image と物体距離
+        let last = m.rows.len().saturating_sub(1);
+        if j == 0 || (j == last && last > 0) {
+            let row_t = m.rows.get(j).map_or(0.0, |r| r.t);
+            self.end_fields(j != 0, j, row_t, fields)?;
+            return Ok(out);
+        }
         let mut to: Vec<(usize, String, Value)> = Vec::new();
         match m.pass_row(j) {
             None => to.extend(fields.into_iter().map(|(k, v)| (j, k, v))),
