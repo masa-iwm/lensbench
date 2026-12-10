@@ -14,6 +14,6 @@ workspace = true
 # 選ぶと Windows で wgpu-hal（DX12）が組めない（lock の gpu-allocator の行を手で直す）
 # ネイティブだけ（Vulkan・DX12・Metal）。GLES は compute shader が無い環境が多いので入れない。Web 版（WebGPU）は後で
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-wgpu = { version = "30.0.2", default-features = false, features = ["std", "parking_lot", "dx12", "metal", "vulkan", "wgsl"] }
+wgpu = { version = "31", default-features = false, features = ["std", "dx12", "metal", "vulkan", "wgsl"] }
 pollster = "1.0.3"
 bytemuck = "1.25.2"

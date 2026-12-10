@@ -125,8 +125,8 @@ rfd = "0.18"
 [target.'cfg(windows)'.dependencies]
 # ファイルの窓の持ち主（本体の HWND を rfd に渡す、files.rs）
 raw-window-handle = "0.6"
-wry = { version = "0.57", default-features = false, optional = true }
-tao = { version = "0.37", default-features = false, features = ["rwh_06"], optional = true }
+wry = { version = "0.58", default-features = false, optional = true }
+tao = { version = "0.38", default-features = false, features = ["rwh_06"], optional = true }
 
 # exe のアイコン（Windows のリソース）
 [target.'cfg(windows)'.build-dependencies]
