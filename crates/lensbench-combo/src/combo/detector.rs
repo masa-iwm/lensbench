@@ -1,52 +1,15 @@
-//! 組合せの最後の検出器（[`DetectorPick`]）
+//! 組合せの最後の検出器（プロジェクトの検出器のブロック [`DetectorBlock`] をそのまま持つ）
 
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
-use std::sync::OnceLock;
 
-/// 拡張の検出器の欄の文字列からブロックの項目を作る関数（種類 kind が登録されていなければ None）。GUI が
-/// 拡張の検出器を足すときに [`install_detector_json`] で渡す
-pub type DetectorJson = fn(&str, &BTreeMap<String, String>) -> Option<Result<Value, String>>;
+pub use lensbench_project::DetectorBlock;
 
-static DETECTOR_JSON: OnceLock<DetectorJson> = OnceLock::new();
-
-/// 拡張の検出器の欄を読む関数を決める（2 回目からは何もしない）
-pub fn install_detector_json(f: DetectorJson) {
-    let _ = DETECTOR_JSON.set(f);
-}
-
-/// 組合せの最後の検出器のブロック: 種類と、欄の文字列（項目の名前 → 欄に書いた文字列、空は既定）
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct DetectorPick {
-    pub kind: String,
-    pub vals: BTreeMap<String, String>,
-}
-
-impl DetectorPick {
-    /// プロジェクトのブロック（{"type": kind, 項目…}）。種類が登録されていなければ欄の値をそのまま入れ子に
-    pub fn block(&self) -> Result<Value, String> {
-        let known = DETECTOR_JSON.get().and_then(|f| f(&self.kind, &self.vals));
-        let mut v = match known {
-            Some(r) => r?,
-            None => nest(
-                &self
-                    .vals
-                    .iter()
-                    .filter(|(_, t)| !t.trim().is_empty())
-                    .map(|(k, t)| {
-                        let x = serde_json::from_str(t).unwrap_or_else(|_| json!(t));
-                        (k.clone(), x)
-                    })
-                    .collect(),
-            ),
-        };
-        if !v.is_object() {
-            v = json!({});
-        }
-        v["type"] = json!(self.kind);
-        Ok(v)
+/// 種類 kind の、項目の無い検出器のブロック（項目は種類ごとの既定）
+pub fn new_detector(kind: &str) -> DetectorBlock {
+    DetectorBlock {
+        kind: kind.to_string(),
+        id: String::new(),
+        params: Map::new(),
     }
 }
 

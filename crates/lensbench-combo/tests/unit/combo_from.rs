@@ -1377,3 +1377,34 @@ fn the_lead_stop_and_airs_keep_their_values() {
         json!({ "type": "air", "t": 4.5, "medium": "WATER" })
     );
 }
+
+/// 最後の検出器のブロックは組合せの検出器（ブロックの型のまま）で、書き戻すと同じ項目
+#[test]
+fn a_detector_block_is_the_combo_detector() {
+    lensbench_project::detectors::register(lensbench_project::detectors::DetectorKind {
+        name: "combo_test_det",
+        doc: "",
+        check: |_| Ok(()),
+        schema: None,
+    })
+    .unwrap();
+    let det = json!({ "type": "combo_test_det", "mla": { "pitch": 0.3 }, "bits": 12 });
+    let v = json!({ "wavelengths": [{ "um": 0.55 }], "aperture": { "type": "epd", "value": 4 },
+        "blocks": [{ "type": "stop", "semi": 2 }, { "type": "air", "t": 5 },
+            { "type": "lens", "id": "L1", "source": { "surfaces": [
+                { "radius": 20, "t": 3, "medium": "N-BK7" }, { "radius": -20 }] } },
+            { "type": "air", "t": 20 }, det] });
+    let c = Combo::from_project(&v, &root()).unwrap();
+    assert_eq!(c.elems().len(), 1);
+    assert_eq!(
+        c.detector.as_ref().map(|d| d.kind.as_str()),
+        Some("combo_test_det")
+    );
+    let out = c.project();
+    let blocks = out["blocks"].as_array().unwrap();
+    assert_eq!(blocks.last().unwrap(), &det);
+    assert_eq!(
+        blocks[blocks.len() - 2],
+        json!({ "type": "air", "t": 20.0 })
+    );
+}

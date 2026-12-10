@@ -154,9 +154,13 @@ fn place_ui(ui: &mut Ui, m: &mut MechPlacement, k: usize, prev: &[String], ids: 
     ui.horizontal(|ui| {
         let lbl = ui.label(tr("Surface"));
         let mut face = m.face();
-        ui.add(crate::widgets::Num::new(&mut face).range(0..=99))
-            .on_hover_text(tr("Which surface of the element to place at (0-based)"))
-            .labelled_by(lbl.id);
+        // 置く要素が無い（系の面 1）間は面の番号を持てないので、欄は触れなくする
+        ui.add_enabled(
+            !m.at().is_empty(),
+            crate::widgets::Num::new(&mut face).range(0..=99),
+        )
+        .on_hover_text(tr("Which surface of the element to place at (0-based)"))
+        .labelled_by(lbl.id);
         if face != m.face() {
             let at = m.at().to_string();
             m.set_on(&at, face);

@@ -490,8 +490,8 @@ impl Combo {
     /// 系を作れない設定の説明（作る前に画面で示す）
     pub fn settings_problems(&self) -> Vec<String> {
         let mut out = Vec::new();
-        if let Some(Err(e)) = self.detector.as_ref().map(|d| d.block()) {
-            out.push(trf("Detector settings: {}", &[&e]));
+        if let Some(Err(e)) = self.detector.as_ref().map(|d| d.check()) {
+            out.push(trf("Detector settings: {}", &[&e.to_string()]));
         }
         if self.sys.wavelengths.is_empty() {
             out.push(tr("No wavelengths").to_string());

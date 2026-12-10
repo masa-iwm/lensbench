@@ -319,6 +319,15 @@ impl Combo {
             c.front_air = Some(air_of(a)?);
             rest = tail;
         }
+        // 最後の検出器のブロック（型で読めたときだけ。前の空気は検出器までの距離で、要素の後の空気に残る）
+        if let Some((last, head)) = rest.split_last() {
+            if let Ok(lensbench_project::Block::Detector(d)) =
+                serde_json::from_value::<lensbench_project::Block>(last.clone())
+            {
+                c.detector = Some(d);
+                rest = head;
+            }
+        }
         c.picks = list(rest, false, &mut c.groups)?;
         refs_unique(&c, &v)?;
         states(&mut c, &p)?;

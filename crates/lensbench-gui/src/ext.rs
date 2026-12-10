@@ -210,8 +210,6 @@ impl GuiExtensions for lensbench_engine::Extensions {
         self.with_ext(move |e| e.slot_mut::<GuiExt>().add_analysis(a))
     }
     fn gui_detector(self, d: Detector) -> Self {
-        // 組合せの検出器のブロックは、足した検出器の欄で読む
-        lensbench_combo::combo::install_detector_json(detector_json);
         self.with_ext(move |e| e.slot_mut::<GuiExt>().add_detector(d))
     }
     fn gui_translations(self, pairs: &'static [(&'static str, &'static str)]) -> Self {
@@ -266,7 +264,7 @@ pub fn detectors() -> Vec<Detector> {
 }
 
 /// 組合せの検出器のブロックの項目（足した検出器 kind の欄の文字列から。kind が無ければ None）
-fn detector_json(
+pub(crate) fn detector_json(
     kind: &str,
     vals: &std::collections::BTreeMap<String, String>,
 ) -> Option<Result<serde_json::Value, String>> {
@@ -359,20 +357,22 @@ mod tests {
             .install()
             .unwrap();
         assert!(detector("testdet").is_some());
+        // 欄の文字をブロックの項目に（読めない値は誤り）
+        let mut vals =
+            std::collections::BTreeMap::from([("mla.pitch".to_string(), "0.3".to_string())]);
+        let v = detector_json("testdet", &vals).unwrap().unwrap();
         let mut c = crate::combo::Combo::with_elems(Vec::new());
-        c.detector = Some(crate::combo::DetectorPick {
-            kind: "testdet".into(),
-            vals: [("mla.pitch".to_string(), "0.3".to_string())].into(),
-        });
+        let mut d = crate::combo::new_detector("testdet");
+        d.params = v.as_object().unwrap().clone();
+        c.detector = Some(d);
         let p = c.project();
         let last = p["blocks"].as_array().unwrap().last().unwrap().clone();
         assert_eq!(last, json!({"type": "testdet", "mla": {"pitch": 0.3}}));
-        // 読めない値は設定の誤り
-        c.detector
-            .as_mut()
-            .unwrap()
-            .vals
-            .insert("detector.bits".into(), "x".into());
-        assert!(!c.settings_problems().is_empty());
+        assert_eq!(
+            crate::argform::flatten(&json!(c.detector.unwrap().params)),
+            vals
+        );
+        vals.insert("detector.bits".into(), "x".into());
+        assert!(detector_json("testdet", &vals).unwrap().is_err());
     }
 }

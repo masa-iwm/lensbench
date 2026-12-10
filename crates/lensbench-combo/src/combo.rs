@@ -49,7 +49,7 @@ mod zmx_lens;
 pub use ap_shape::{ApData, ApShape};
 pub use bs::{Bs, BsForm, BsSplit};
 pub use custom_lens::CustomLens;
-pub use detector::{install_detector_json, nest, DetectorJson, DetectorPick};
+pub use detector::{nest, new_detector, DetectorBlock};
 pub use mech::{MechExt, MechPlacement};
 pub use mirror::MirrorData;
 pub use states::{remap_rank, McComment, McPick, StateMap};
@@ -635,8 +635,8 @@ pub struct Combo {
     pub mc_rank: BTreeMap<String, u32>,
     /// 群の役割・移動（名前は要素の group）
     pub groups: Vec<GroupDef>,
-    /// 最後に置く検出器（拡張の検出器のブロック、[`crate::ext::Detector`]）
-    pub detector: Option<DetectorPick>,
+    /// 最後に置く検出器（拡張の検出器のブロック。プロジェクトの最後のブロックをそのまま持つ）
+    pub detector: Option<DetectorBlock>,
     /// 最初の要素の前の空気（前の絞りが無いとき。開いたプロジェクトの先頭の id の無い空気のブロック、
     /// 往路を戻る鏡は復路でも通る）
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -990,9 +990,10 @@ impl Combo {
         }
         // 検出器は最後のブロック（前の空気が検出器までの距離）
         if let Some(d) = &self.detector {
-            if let Ok(b) = d.block() {
-                blocks.push(b);
-            }
+            blocks.push(
+                serde_json::to_value(lensbench_project::Block::Detector(d.clone()))
+                    .unwrap_or_default(),
+            );
         }
         // 形式の印と版は Project::to_json と同じ（読む側が確かめる）
         let mut v = json!({

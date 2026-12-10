@@ -54,10 +54,7 @@ fn detector_ui(ui: &mut Ui, c: &mut Combo, id: egui::Id) {
                         .clicked()
                         && cur.as_deref() != Some(d.kind)
                     {
-                        c.detector = Some(crate::combo::DetectorPick {
-                            kind: d.kind.into(),
-                            ..Default::default()
-                        });
+                        c.detector = Some(crate::combo::new_detector(d.kind));
                     }
                 }
             });
@@ -75,6 +72,19 @@ fn detector_ui(ui: &mut Ui, c: &mut Combo, id: egui::Id) {
                 ui.label(trf("Detector {} is not available in this build (its settings are kept)", &[&d.kind]));
                 return;
             };
+            // 欄の文字は下書き（打ちかけの値を持つ）。ブロックが外で変わったら（元に戻す・開き直し）作り直し、
+            // 読める値になったときだけブロックに書く
+            let did = id.with("detector_draft");
+            let mut draft: DetectorDraft = ui.data(|m| m.get_temp(did)).unwrap_or_default();
+            if draft.kind != d.kind || draft.params != d.params {
+                draft = DetectorDraft {
+                    kind: d.kind.clone(),
+                    params: d.params.clone(),
+                    vals: crate::argform::flatten(&serde_json::Value::Object(d.params.clone())),
+                    err: None,
+                };
+            }
+            let vals0 = draft.vals.clone();
             let specs = crate::argform::object_specs(&kind.object, None);
             let mut done = vec![false; specs.len()];
             let mut groups: Vec<(&str, Vec<&crate::argform::ArgSpec>)> = Vec::new();
@@ -99,12 +109,35 @@ fn detector_ui(ui: &mut Ui, c: &mut Combo, id: egui::Id) {
                 egui::CollapsingHeader::new(if title.is_empty() { tr("Others") } else { tr(title) })
                     .id_salt(id.with(("detector_group", title)))
                     .show(ui, |ui| {
-                        crate::argform::form(ui, ("detector", title), &g, &mut d.vals);
+                        crate::argform::form(ui, ("detector", title), &g, &mut draft.vals);
                     });
             }
-            // 空の欄は持たない（組合せの比べ・保存を軽く）
-            d.vals.retain(|_, t| !t.trim().is_empty());
+            draft.vals.retain(|_, t| !t.trim().is_empty());
+            if draft.vals != vals0 {
+                match crate::ext::detector_json(&d.kind, &draft.vals) {
+                    Some(Ok(serde_json::Value::Object(m))) => {
+                        d.params = m.clone();
+                        draft.params = m;
+                        draft.err = None;
+                    }
+                    Some(Err(e)) => draft.err = Some(e),
+                    _ => {}
+                }
+            }
+            if let Some(e) = &draft.err {
+                ui.colored_label(theme::error(ui.visuals()), trf("Detector settings: {}", &[e]));
+            }
+            ui.data_mut(|m| m.insert_temp(did, draft));
         });
+}
+
+/// 検出器の欄の下書き（[`detector_ui`]）: 種類・書いたときのブロックの項目・欄の文字・読めなかった誤り
+#[derive(Clone, Default)]
+struct DetectorDraft {
+    kind: String,
+    params: serde_json::Map<String, serde_json::Value>,
+    vals: std::collections::BTreeMap<String, String>,
+    err: Option<String>,
 }
 
 pub(crate) fn ui(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
