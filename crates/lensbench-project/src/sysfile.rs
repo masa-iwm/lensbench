@@ -269,10 +269,8 @@ pub fn from_str_with(
         .into());
     }
     if ver < FORMAT_VERSION {
-        return Err(format!(
-            "system file: version {ver} is no longer read (convert it with `lensbench project upgrade`)"
-        )
-        .into());
+        let hint = crate::OLD_FORMAT_HINT;
+        return Err(format!("system file: version {ver} is no longer read ({hint})").into());
     }
     let sv = o.remove("system").ok_or("system file: no system")?;
     let mut warn = Vec::new();
@@ -283,8 +281,11 @@ pub fn from_str_with(
         .unwrap_or("")
         .to_string();
     let c = from_json(sv).map_err(|e| format!("system file: {e}"))?;
-    let p: crate::sysfile_v2::Prescription =
-        crate::lenient::decode(c, "system").map_err(|e| format!("system file: {e}"))?;
+    // 型の誤り（前の版の鍵が残ったファイルなど）は変換を案内する
+    let p: crate::sysfile_v2::Prescription = crate::lenient::decode(c, "system").map_err(|e| {
+        let hint = crate::OLD_FORMAT_HINT;
+        format!("system file: {e} ({hint})")
+    })?;
     let dirs = lensbench_core::glass::catalog_dirs(glass_dirs);
     let (mut g, notes) = crate::sysfile_v2::catalogs::load(&p.glass_catalogs, &dirs)
         .map_err(|e| e.at("system file"))?;

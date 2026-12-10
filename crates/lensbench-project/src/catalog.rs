@@ -596,10 +596,12 @@ impl UserCatalog {
                         Ok(r) => UserItem::try_from(r).err()?,
                         Err(e) => e.to_string(),
                     };
-                    Some(format!("user catalog: items.{k}: {e}"))
+                    Some(format!("items.{k}: {e}"))
                 })
             });
-            lensbench_core::Error::Invalid(named.unwrap_or_else(|| format!("user catalog: {e}")))
+            let e = named.unwrap_or_else(|| e.to_string());
+            let hint = crate::OLD_FORMAT_HINT;
+            lensbench_core::Error::Invalid(format!("user catalog: {e} ({hint})"))
         })
     }
     /// ユーザーカタログの JSON（先頭に `$schema` を付ける）

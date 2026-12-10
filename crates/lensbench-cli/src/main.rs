@@ -23,7 +23,6 @@ mod progress;
 mod report_cmd;
 mod text_out;
 mod thermal_cmd;
-mod upgrade_cmd;
 pub(crate) use error::AppError;
 use text_out::warn_notes;
 mod coat_cmd;
@@ -451,8 +450,6 @@ enum Cmd {
     ///
     /// Example: lensbench run --threads 4 --out result sweep.py -- --n 100. The exit code is the script's
     Run(Box<run::RunArgs>),
-    /// Project files (upgrade: rewrite files of an older format version)
-    Project(upgrade_cmd::ProjectArgs),
     /// List the bundled plugins (detectors, analyses) and describe their inputs and outputs
     Plugins(version::JsonFlag),
     /// Show the version and the build identity: commit, uncommitted changes, profile, target and rustc (for recording which build gave a result)
@@ -617,7 +614,6 @@ fn run(cli: Cli) -> Result<(), AppError> {
         Cmd::Serve(a) => Ok(serve::serve(a, cli.threads)?),
         Cmd::Watch(a) => watch::watch(a),
         Cmd::Verify { paths, ci, json } => verify(&paths, ci, json),
-        Cmd::Project(a) => upgrade_cmd::run(a),
         cmd => {
             let (json_out, out) = execute(cmd)?;
             print_out(json_out, &out);
@@ -685,7 +681,6 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
         }
         // 記述の中のパス（基準データ・系）を serve の --root で確かめられないので、コマンドラインからだけ
         Cmd::Verify { .. } => return Err("verify is only available from the command line".into()),
-        Cmd::Project(_) => return Err("project is only available from the command line".into()),
         Cmd::Plugins(version::JsonFlag { json }) => {
             (json, help_json::localize_docs(plugins_json(), json))
         }

@@ -57,7 +57,6 @@ pub use surface::{
 };
 pub mod sysfile;
 pub mod sysfile_v2;
-pub mod upgrade;
 pub mod writeback;
 use edit_spec::{BlockRef, EditOp, Ref};
 pub use edit_spec::{EndSurf, SurfAt, SurfaceOp};

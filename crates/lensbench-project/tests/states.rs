@@ -1072,3 +1072,35 @@ fn value_addresses_read_and_write_as_text() {
         assert!(bad.parse::<ValueAt>().is_err(), "{bad}");
     }
 }
+
+/// 前の版の書式のファイル（版 1 のブロックの種類・玉の出どころ・状態の `project`、版 2 のシステムファイル、
+/// 前の鍵の残ったシステムファイル、読めないユーザーカタログ）は、どれも v0.21.0 の変換を案内する
+#[test]
+fn old_format_files_point_to_the_v0_21_conversion() {
+    let hint = "`lensbench project upgrade <file>` of lensbench v0.21.0";
+    let head = r#""format": "lensbench-project", "format_version": 2, "wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 4}"#;
+    for blocks in [
+        r#""blocks": [{"type": "zmx", "path": "a.zmx"}]"#,
+        r#""blocks": [{"type": "user", "catalog": "c.json", "item": "x"}]"#,
+        r#""blocks": [{"type": "lens", "source": {"vendor": "LB", "part": "X"}}]"#,
+        r#""blocks": [{"type": "stop"}, {"type": "air", "t": 1}], "states": [{"name": "a", "project": {}}]"#,
+    ] {
+        let e = Project::from_json(&format!("{{{head}, {blocks}}}"))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains(hint), "{blocks}: {e}");
+    }
+    for sys in [
+        r#"{"format": "lensbench-system", "format_version": 2, "system": {}}"#,
+        r#"{"format": "lensbench-system", "format_version": 3, "system": {"adjust_index": true, "surfaces": []}}"#,
+    ] {
+        let e = lensbench_project::sysfile::from_str(sys)
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains(hint), "{sys}: {e}");
+    }
+    let e = lensbench_project::UserCatalog::from_json(r#"{"items": {"x": {"blocks": [{"type": "lens", "source": {"vendor": "LB", "part": "X"}}]}}}"#)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains(hint), "{e}");
+}

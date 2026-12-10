@@ -1119,7 +1119,6 @@ internal error: {} surfaces but {} sources	内部エラー: 面 {} 個に出ど�
 surface {j}: extraordinary glass {en} of birefringent material {} is not in the catalogs	面 {j}: 複屈折材 {} の異常光の硝材 {en} がカタログにありません
 surface {j}: glass {} is not in the catalogs	面 {j}: 硝材 {} がカタログにありません
 coating {k}: {e}	コーティング {k}: {e}
-afocal unit {u} (ur, mr, rr, as, am or dg)	afocal の単位 {u}（ur・mr・rr・as・am・dg のどれか）
 when the fields type is solve, write the condition in solve	fields の type が solve なら solve に条件を書きます
 field condition: {e}	視野の条件: {e}
 fields solve only with type solve	fields の solve は type が solve のときだけ
@@ -2546,7 +2545,6 @@ offset takes 3 values dx,dy,dz	offset は dx,dy,dz の 3 つ
 {k} must be numbers from 1 or "all"	{k} は 1 からの番号か "all"
 number {t}	番号 {t}
 no wavelength {n} (1 to {nw})	波長 {n} はありません（1〜{nw}）
-user catalog: items.{k}: {e}	ユーザーカタログ: items.{k}: {e}
 frame_reversed without a frame	枠の無い品に frame_reversed
 both surfaces (blocks) and mechanism dimensions (mech)	面（blocks）と機構の寸法（mech）の両方がある
 a frame on a mechanical part	機構部品に枠がある
@@ -3743,16 +3741,15 @@ write medium (the ordinary material) on the entrance surface of a birefringent p
 {what} order {} (0 or 1)	{what} の順序 {}（0 か 1）
 a coordinate break has no shape	座標ブレークは形を持ちません
 a surface of a block can't have stop, object or image (use stop of the block)	ブロックの面に stop・object・image は書けません（絞りはブロックの stop）
-format {format} is not a project or system file	形式 {format} はプロジェクトでもシステムファイルでもありません
 a surface is not an object	面がオブジェクトではありません
-a surface written as row has other keys	row で書いた面にほかの鍵があります
-birefringent {b}	複屈折材 {b}
-project is only available from the command line	project はコマンドラインだけで使えます
-project file: format version {} is no longer read; {}	プロジェクトファイル: 形式の版 {} はもう読みません。{}
-system file: version {ver} is no longer read (convert it with `lensbench project upgrade`)	システムファイル: 版 {ver} はもう読みません（`lensbench project upgrade` で書き換えます）
-convert it once with `lensbench project upgrade <file>`	一度だけ `lensbench project upgrade <ファイル>` で書き換えます
-if it is a file of format version 1, convert it once with `lensbench project upgrade <file>`	形式の版 1 のファイルなら、一度だけ `lensbench project upgrade <ファイル>` で書き換えます
-if it was written by an earlier lensbench, convert it once with `lensbench project upgrade <file>`	前の lensbench で書いたファイルなら、一度だけ `lensbench project upgrade <ファイル>` で書き換えます
+project file: format version {} is no longer read ({hint})	プロジェクトファイル: 形式の版 {} はもう読みません（{hint}）
+project file: unknown key {} (check the spelling; {hint})	プロジェクトファイル: 不明なキー {}（綴りを確かめてください。{hint}）
+project file: {e} ({hint})	プロジェクトファイル: {e}（{hint}）
+system file: version {ver} is no longer read ({hint})	システムファイル: 版 {ver} はもう読みません（{hint}）
+system file: {e} ({hint})	システムファイル: {e}（{hint}）
+user catalog: {e} ({hint})	ユーザーカタログ: {e}（{hint}）
+unknown block type {:?} ({hint})	不明なブロックの種類 {:?}（{hint}）
+if it was written before v0.21.0, convert it once with `lensbench project upgrade <file>` of lensbench v0.21.0	v0.21.0 より前に書いたファイルなら、lensbench v0.21.0 の `lensbench project upgrade <ファイル>` で一度だけ書き換えます
 # 面の上書き（set）
 a surface edit has surface or coordinate_break (one of them)	面の上書きには surface か coordinate_break のどちらか一方を書きます
 radius and c (write one)	radius と c（どちらか一方を書きます）
@@ -3765,9 +3762,7 @@ toroid: only radius_x or cx can be set	toroid: 変えられるのは radius_x �
 shape {n} can't be set by a surface edit (it can be {})	形 {n} は面の上書きで変えられません（変えられるのは {}）
 surface type {t} can't be written as a surface edit	面の種類 {t} は面の上書きに書けません
 the stop can't be written to the block	絞りをブロックに書けません
-the folder of the file is not known	ファイルのフォルダーが分かりません
 {} is not a .zmx	{} は .zmx ではありません
-set_stop to a surface of another block can't be converted (write stop: i on that block)	ほかのブロックの面への set_stop は変換できません（そのブロックに stop: i を書いてください）
 block {label} stop: surface {i} ({n} surfaces in the block)	ブロック {label} の stop: 面 {i}（ブロックの面は {n} 枚）
 block {label} stop: surface {i} is not in the system	ブロック {label} の stop: 面 {i} はシステムにありません
 stop: surface {i} ({} surfaces in the block)	stop: 面 {i}（ブロックの面は {} 枚）

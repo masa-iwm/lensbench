@@ -123,16 +123,14 @@ impl Pick {
             return None;
         }
         let range = self.range();
-        let mut b = serde_json::Map::new();
-        if range[0] != 0 {
-            b.insert("from".into(), json!(range[0]));
-        }
-        if range[1] != 0 {
-            b.insert("to".into(), json!(range[1]));
-        }
-        lensbench_project::upgrade::zmx_stop_face(std::path::Path::new(path), &b)
-            .ok()
-            .flatten()
+        let at = |x: usize| (x != 0).then_some(x);
+        lensbench_project::import_source::zmx_stop_face(
+            std::path::Path::new(path),
+            at(range[0]),
+            at(range[1]),
+        )
+        .ok()
+        .flatten()
     }
 
     /// ON/OFF（ブロックの on。ON/OFF を持たない種類は常に ON）

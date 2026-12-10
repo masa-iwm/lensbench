@@ -1,20 +1,8 @@
 //! プロジェクトの JSON の仕上げの一覧（[`crate::finish::FinishSpec`] の形、`face`・`edge`・`mech` と `reflect`・
-//! `scatter`）と、面の行・面の上書き・絞り・玉の縁・機構部品の項目に書いた仕上げとの行き来。版 1 の `finishes` の
-//! 変換（[`crate::upgrade`]）と、仕上げを一覧で持つ組合せ（GUI）が使う
+//! `scatter`）と、面の行・面の上書き・絞り・玉の縁・機構部品の項目に書いた仕上げとの行き来。仕上げを一覧で持つ
+//! 組合せ（GUI）が使う
 
 use serde_json::{json, Map, Value};
-
-/// 版 1 の `finishes` を分けて消す。書き直したら true
-pub(crate) fn finishes_v1(v: &mut Value, notes: &mut Vec<String>) -> Result<bool, String> {
-    if v.get("format").and_then(Value::as_str) == Some(crate::sysfile::FORMAT) {
-        return Ok(false);
-    }
-    let Some(Value::Array(list)) = v.as_object_mut().and_then(|o| o.remove("finishes")) else {
-        return Ok(false);
-    };
-    notes.extend(spread(v, list));
-    Ok(true)
-}
 
 /// 仕上げの一覧を、プロジェクト v のブロック・機構部品の項目に書く。書けないもの（無いブロック・機構部品、玉の
 /// ブロックでない縁、座標ブレーク）は捨てて、その注意を返す

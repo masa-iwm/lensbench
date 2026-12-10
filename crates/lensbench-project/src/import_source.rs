@@ -152,3 +152,32 @@ impl PartSource {
         }
     }
 }
+
+/// .zmx の取り込み（範囲 from・to、省略は物体面の次から像面の前まで）の .zmx の絞りの面の、ブロックの面の番号
+/// （座標ブレークを除いて 0 から）。範囲に絞りが無ければ None
+pub fn zmx_stop_face(
+    file: &std::path::Path,
+    from: Option<usize>,
+    to: Option<usize>,
+) -> Result<Option<usize>, String> {
+    if !file
+        .extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("zmx"))
+    {
+        return Err(format!("{} is not a .zmx", file.display()));
+    }
+    let txt =
+        lensbench_core::glass::read_text(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let raw = lensbench_formats::zmx::parse_text(&txt).map_err(|e| e.to_string())?;
+    let image = raw.surfs.len().saturating_sub(1);
+    let a = from.unwrap_or(1);
+    let z = to.unwrap_or(image.saturating_sub(1));
+    let Some(stop) = raw.surfs.iter().position(|x| x.stop) else {
+        return Ok(None);
+    };
+    if stop < a || stop > z {
+        return Ok(None);
+    }
+    let cb = |j: usize| raw.surfs[j].typ.as_deref() == Some("COORDBRK");
+    Ok(Some((a..stop).filter(|&j| !cb(j)).count()))
+}

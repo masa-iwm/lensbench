@@ -578,8 +578,14 @@ pub struct DetectorBlock {
 impl DetectorBlock {
     /// 項目を種類の登録で確かめる（登録していない種類は誤り）
     pub fn check(&self) -> lensbench_core::Result<()> {
-        let k = detectors::get(&self.kind)
-            .ok_or_else(|| detectors::unknown(&self.kind, &BUILTIN_BLOCKS))?;
+        let k = detectors::get(&self.kind).ok_or_else(|| {
+            if OLD_BLOCK_TYPES.contains(&self.kind.as_str()) {
+                let hint = OLD_FORMAT_HINT;
+                format!("unknown block type {:?} ({hint})", self.kind)
+            } else {
+                detectors::unknown(&self.kind, &BUILTIN_BLOCKS)
+            }
+        })?;
         Ok((k.check)(&self.params).map_err(|e| format!("{} {}: {e}", self.kind, self.id))?)
     }
 }
@@ -704,6 +710,13 @@ pub struct State {
     #[serde(default, skip_serializing_if = "crate::defaults::is_empty")]
     pub picks: Vec<crate::state_picks::StatePick>,
 }
+
+/// 前の版の書式のファイルを読めないときの案内。変換（`project upgrade`）は v0.21.0 にだけあり、プロジェクト・
+/// ユーザーカタログ・システムファイルを一度で今の書式に書き換える
+pub const OLD_FORMAT_HINT: &str = "if it was written before v0.21.0, convert it once with `lensbench project upgrade <file>` of lensbench v0.21.0";
+
+/// 前の版の書式のブロックの種類（版 1 の取り込み。今は `import`）
+const OLD_BLOCK_TYPES: [&str; 2] = ["zmx", "user"];
 
 /// プロジェクトファイルの形式の印（[`Project::format`]）
 pub const PROJECT_FORMAT: &str = "lensbench-project";
@@ -960,21 +973,16 @@ impl Project {
     pub fn from_json(txt: &str) -> lensbench_core::Result<Project> {
         let v: Value = serde_json::from_str(txt).map_err(|e| format!("project file: {e}"))?;
         let ver = v.get("format_version").and_then(Value::as_u64);
+        let hint = OLD_FORMAT_HINT;
         if ver.is_some_and(|n| n < PROJECT_FORMAT_VERSION as u64) {
             return Err(format!(
-                "project file: format version {} is no longer read; {}",
-                ver.unwrap_or(1),
-                crate::upgrade::HINT
+                "project file: format version {} is no longer read ({hint})",
+                ver.unwrap_or(1)
             )
             .into());
         }
-        // 版を書いていないファイルは版 1 かもしれない（版 1 の綴りは知らない項目になる）。今の版でも、綴りが決まる前に
-        // 書いたファイルは前の綴りを持つことがある（変換は前の綴りだけを書き換える）
-        let hint = if ver.is_none() {
-            crate::upgrade::HINT_MAYBE
-        } else {
-            crate::upgrade::HINT_EARLIER
-        };
+        // 版を書いていないファイル（版 1）と、版 2 の綴りが決まる前に書いたファイルは前の綴りを持つ（知らない項目や型の
+        // 誤りになる）。どちらも v0.21.0 の変換で直る
         let p: Project =
             serde_json::from_value(v.clone()).map_err(|e| format!("project file: {e} ({hint})"))?;
         // "$schema" はエディタの検査用（docs/schema）
@@ -983,14 +991,11 @@ impl Project {
             .filter(|k| k != "$schema")
             .collect();
         if !unknown.is_empty() {
-            let hint = if ver.is_none() {
-                crate::upgrade::HINT_MAYBE
-            } else {
-                "check the spelling"
-            };
-            return Err(
-                format!("project file: unknown key {} ({hint})", unknown.join(", ")).into(),
-            );
+            return Err(format!(
+                "project file: unknown key {} (check the spelling; {hint})",
+                unknown.join(", ")
+            )
+            .into());
         }
         crate::faces::check_op_refs(&p.blocks).map_err(|e| format!("project file: {e}"))?;
         crate::faces::check_state_op_refs(&p.states).map_err(|e| format!("project file: {e}"))?;

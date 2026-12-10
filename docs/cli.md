@@ -54,7 +54,6 @@ lensbench pol-phase system.zmx --field 2 --jx 1 --jy 1             # 偏光に�
 lensbench pol-ray-trace system.zmx --hy 1 --py 0.5 --jx 1 --jy 1    # 1 本の光線の偏光追跡の面ごとの表
 lensbench info     project.json --state near
 lensbench info     project.json --state near+test                  # 状態を当ててから、光束 test の経路・折り返しを選ぶ（状態+光束）
-lensbench project upgrade project.json my.json system.json         # 前の版の書式のファイルを今の版に書き換える（一度だけ、その場で）
 lensbench catalog-add my.json --name "L2" --from system.zmx --lens 2
 lensbench catalog-list my.json
 lensbench catalog-search lenses --kind polarizer --spec wavelength_nm=633 --spec "extinction_ratio>=1000"

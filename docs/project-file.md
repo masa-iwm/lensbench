@@ -19,8 +19,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 
 - 形式の印 `"format": "lensbench-project"` と版 `"format_version": 2`。lensbench が書くファイルにはいつも付く。省略したファイルは今の版として読み、
   読める版より新しい版のファイルは誤りにする（知らない項目を落として黙って計算しないため）。版 1 のファイル（v0.20 までの面の書き方）は
-  読めないので、一度だけ `lensbench project upgrade <ファイル>…` で書き換える（プロジェクト・ユーザーカタログ・システムファイル（版 2 → 3）を
-  その場で書き換え、字下げは元のまま。この変換は次の版で無くなる）
+  読まない。変換は v0.21.0 にだけあるので、v0.21.0 の `lensbench project upgrade <ファイル>…` で一度だけ書き換えてから読む
+  （プロジェクト・ユーザーカタログ・システムファイル（版 2 → 3）。誤りの文もそう案内する）
 - 玉（`"type": "lens"`）の出どころ `source` は鍵 1 つで種類を書く: 面を直接 `{"surfaces": […]}`、メーカーのカタログの品
   `{"catalog": {"vendor": "THORLABS", "part": "LA1131"}}`、ファイル（.zmx・系の .json）の玉 `{"file": {"path": "a.zmx", "lens": 2, "config": 1}}`
   （`lens` は玉だけを数えた番号、`lens`・`config` の既定は 1）
@@ -29,7 +29,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 取り込み（`"type": "import"`）は出どころ `source` が鍵 1 つ: ファイル（.zmx・系の .json）`{"file": {"path": "a.zmx", "from": 3, "to": 9, "config": 1}}`
   か、ユーザーカタログの項目 `{"user": {"path": "my.json", "item": "名前"}}`。状態で変えるときも `source` をまるごと書く（`set` は項目ごとに置き換える）。
   .zmx のインポートは面 `from`〜`to`（既定は面 1〜像面の手前）・構成 `config`。インポートした面の絞りは使わない。.zmx の絞りを
-  使うときは、ブロックの `"stop": i` にその面の番号（ブロックの面の番号。`lensbench project upgrade` は .zmx から入れる）を書く
+  使うときは、ブロックの `"stop": i` にその面の番号（ブロックの面の番号）を書く
   インポートした .zmx のコーティングファイル（COFN）は、展開したシステムのコーティングファイルになる（コーティングファイルの違う .zmx が 2 つ以上なら最初のもの、注意を出す）
   lensbench のプロジェクト（.json）をインポートするときは、`source.file` にそのプロジェクトの状態 `state` と
   BS の経路 `beam_path` を選べる（省略なら状態の変更なし・そのプロジェクトの `path`）。プロジェクトのインポートやユーザーカタログの項目が
@@ -358,9 +358,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   `thread`・`rod_spacing`・`holds` `{"diameter", "seat_z", "max_diameter"}`（`max_diameter` は上下から挟むホルダー（バー型・ジョー型）のように径を選ばない部品の入る径の上限で、`diameter`〜`max_diameter` の素子が入る。保持径が太すぎる確認はしない）・`front_thread`・`back_thread`・`outline`）を書く（`blocks` は省略できる）。プロジェクトの `mechanics` に
   `{"name", "source": {"catalog": {"vendor", "part"}}, "on": {"block": id, "surface": i}, "offset": [dx, dy, dz], "tilt": [tx, ty, tz]}`
   （`source` は登録されたカタログの品をメーカーと型番で引く `catalog` か、プロジェクトのフォルダからのユーザーカタログの品
-  `{"user": {"path", "item"}}`。`source` の代わりに寸法の `mech` をその場で書いてもよい（両方は誤り）。前の `catalog`（ファイル）・
-  `item` は `lensbench project upgrade` が `source.user` に書き換え、絶対パスはファイルのフォルダからの相対パスにする（別のドライブ
-  などで相対パスにできなければ絶対パスのまま注意を出す）。`on` を省くと系の最初の面。`tilt` はずらした後に x → y → z の順で、ブロックの置き方の
+  `{"user": {"path", "item"}}`。`source` の代わりに寸法の `mech` をその場で書いてもよい（両方は誤り）。`on` を省くと系の最初の面。`tilt` はずらした後に x → y → z の順で、ブロックの置き方の
   `tilt` と同じ）で、ブロックの面の局所座標に置く。展開したシステムの面の番号では置けない（BS の `at` は大域の座標で、意味が違う）。
   光学系の位置は変えない。面と面の間の直線が穴（円柱）の z の範囲で半径の外に出た光線を切る（物体面から面 1 までの区間は見ない。
   GRIN の媒質の中は端の点を結ぶ直線で見る）。
