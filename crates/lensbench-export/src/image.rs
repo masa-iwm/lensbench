@@ -230,7 +230,10 @@ pub fn read_png(path: &Path) -> std::io::Result<(usize, usize, Vec<Vec<f64>>)> {
     let mut d = png::Decoder::new(std::io::Cursor::new(b));
     d.set_transformations(png::Transformations::EXPAND);
     let mut r = d.read_info().map_err(std::io::Error::other)?;
-    let mut buf = vec![0; r.output_buffer_size()];
+    let n = r
+        .output_buffer_size()
+        .ok_or_else(|| std::io::Error::other("PNG image too large"))?;
+    let mut buf = vec![0; n];
     let info = r.next_frame(&mut buf).map_err(std::io::Error::other)?;
     let (w, h) = (info.width as usize, info.height as usize);
     let (bytes, max) = match info.bit_depth {

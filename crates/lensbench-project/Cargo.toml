@@ -21,7 +21,7 @@ workspace = true
 lensbench-formats = { path = "../lensbench-formats" }
 lensbench-core = { path = "../lensbench-core" }
 ciborium = "0.2"
-sha2 = "0.10"
+sha2 = "0.11"
 serde = { version = "1", features = ["derive"] }
 # JSON スキーマ（docs/schema）
 schemars = "1"
@@ -35,7 +35,7 @@ flate2 = "1"
 lensbench-lang = { path = "../lensbench-lang" }
 lensbench-analysis = { path = "../lensbench-analysis" }
 # スキーマで例題を検査
-jsonschema = { version = "0.60", default-features = false }
+jsonschema = { version = "0.65", default-features = false }
 
 # 結合テストは tests/it.rs の 1 つの exe にまとめる（ファイルごとの exe を作らない）
 [[test]]

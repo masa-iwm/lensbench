@@ -67,7 +67,7 @@ ab_glyph = "0.2"
 # OS の言語（画面の言語の既定）
 sys-locale = "0.3"
 # 通し確認（--tour）の画面を PNG に書く
-png = "0.17"
+png = "0.18"
 # 時計（wasm の std::time::Instant は使えない）
 web-time = "1"
 # 設定の読み込み（eframe の保存と同じ RON、eframe と同じ版）。egui_dock 0.16 の並びを書き換えてから読み直す

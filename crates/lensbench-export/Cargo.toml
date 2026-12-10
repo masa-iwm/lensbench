@@ -19,7 +19,7 @@ workspace = true
 
 [dependencies]
 lensbench-core = { path = "../lensbench-core" }
-png = "0.17"
+png = "0.18"
 serde_json = { version = "1", features = ["preserve_order"] }
 # 品の STEP の読み（測りと同じ表で写す）
 lensbench-step = { path = "../lensbench-step" }
