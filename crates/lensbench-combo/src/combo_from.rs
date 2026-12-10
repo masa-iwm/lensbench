@@ -12,7 +12,7 @@ use crate::combo::Air;
 use crate::combo::{
     Combo, ElemKind, GroupDef, MechPick, Pick, SurfEdit, SurfKind, SurfRow, ZGroup,
 };
-use crate::sysset::{Aiming, ApertureKind, FieldPt, FieldSolve, SolveCond};
+use crate::sysset::{ApertureKind, FieldSolve, SolveCond};
 use lensbench_project::{FieldSolveSpec, FieldsSpec, Project};
 
 type R<T> = Result<T, String>;
@@ -282,11 +282,9 @@ impl Combo {
         }
         let mut c = Combo {
             name: p.name.clone(),
-            glass_catalogs: p.glass_catalogs.clone(),
-            coatings: p.coatings.clone(),
-            coating_file: p.coating_file.clone(),
-            macros: v["macros"].as_array().cloned().unwrap_or_default(),
             path: p.path.clone().unwrap_or_default(),
+            sys: sys_of(&p),
+            finishes: v.get("finishes").cloned(),
             ..Combo::default()
         };
         settings(&mut c, &v)?;
@@ -299,10 +297,10 @@ impl Combo {
                 && a["type"] == "air"
                 && no_id(s)
                 && no_id(a)
-                && (c.aperture.kind != ApertureKind::Epd || c.aperture.value == 2.0 * semi);
+                && (c.sys.aperture.kind != ApertureKind::Epd || c.sys.aperture.value == 2.0 * semi);
             if lead {
                 // EPD なら前の絞りは入射瞳径に従う（stop_semi は使わない）
-                if c.aperture.kind != ApertureKind::Epd {
+                if c.sys.aperture.kind != ApertureKind::Epd {
                     c.stop_semi = semi;
                 }
                 c.stop_gap = a["t"].as_f64().unwrap_or(0.0);
@@ -329,6 +327,25 @@ impl Combo {
         }
         Ok(c)
     }
+}
+
+/// 系の値: ブロック・状態・機構部品・GUI の欄・設計の欄を除いたプロジェクト（名前・経路は組合せの欄）
+fn sys_of(p: &Project) -> Project {
+    let mut s = p.clone();
+    s.format = None;
+    s.format_version = None;
+    s.name.clear();
+    s.blocks.clear();
+    s.states.clear();
+    s.mechanics.clear();
+    s.path = None;
+    s.gui = None;
+    s.design = Default::default();
+    // 浮動の開口は値を持たない
+    if s.aperture.kind == ApertureKind::Float {
+        s.aperture.value = 0.0;
+    }
+    s
 }
 
 fn no_id(b: &Value) -> bool {
@@ -433,17 +450,12 @@ fn find_block<'a>(bs: &'a mut Value, id: &str) -> Option<&'a mut Value> {
 pub(crate) fn snap_from(base: &crate::sysset::SysSnap, v: &Value) -> R<crate::sysset::SysSnap> {
     let mut t = Combo::default();
     t.apply_snap(base);
-    settings(&mut t, v)?;
-    Ok(t.snap())
-}
-
-fn settings(c: &mut Combo, v: &Value) -> R<()> {
     let e = |x: serde_json::Error| x.to_string();
-    c.waves = serde_json::from_value(v["wavelengths"].clone()).map_err(e)?;
-    c.primary = v["primary"].as_u64().unwrap_or(1) as usize;
+    t.sys.wavelengths = serde_json::from_value(v["wavelengths"].clone()).map_err(e)?;
+    t.sys.primary = v["primary"].as_u64().unwrap_or(1) as usize;
     let ap: lensbench_project::ApertureSpec =
         serde_json::from_value(v["aperture"].clone()).map_err(e)?;
-    c.aperture = lensbench_project::ApertureSpec {
+    t.sys.aperture = lensbench_project::ApertureSpec {
         kind: ap.kind,
         value: if ap.kind == ApertureKind::Float {
             0.0
@@ -451,21 +463,26 @@ fn settings(c: &mut Combo, v: &Value) -> R<()> {
             ap.value
         },
     };
+    t.sys.object_distance = v["object_distance"].as_f64();
+    t.sys.telecentric = v["telecentric"].as_bool().unwrap_or(false);
+    t.sys.aiming = match v.get("aiming").filter(|a| !a.is_null()) {
+        Some(a) => serde_json::from_value(a.clone()).map_err(|_| format!("aiming {a}"))?,
+        None => crate::sysset::Aiming::Off,
+    };
+    settings(&mut t, v)?;
+    Ok(t.snap())
+}
+
+fn settings(c: &mut Combo, v: &Value) -> R<()> {
+    let e = |x: serde_json::Error| x.to_string();
     let fs: FieldsSpec = match v.get("fields") {
         Some(x) => serde_json::from_value(x.clone()).map_err(e)?,
         None => FieldsSpec::default(),
     };
-    c.field_kind = fs.kind;
-    c.fields = fs
-        .points
-        .iter()
-        .enumerate()
-        .map(|(i, p)| FieldPt {
-            vig: fs.vignetting.get(i).copied().unwrap_or_default(),
-            ..FieldPt::xyw(p[0], p[1], fs.weights.get(i).copied().unwrap_or(1.0))
-        })
-        .collect();
-    c.field_solve = match fs.solve {
+    // 条件の面は下書きの文字で持つ（系の値には持たない）
+    let solve = fs.solve.clone();
+    c.sys.fields = FieldsSpec { solve: None, ..fs };
+    c.field_solve = match solve {
         Some(FieldSolveSpec::Position { surface }) => FieldSolve {
             cond: SolveCond::Position,
             s1: surface.text(),
@@ -483,16 +500,7 @@ fn settings(c: &mut Combo, v: &Value) -> R<()> {
         },
         None => FieldSolve::default(),
     };
-    c.object_distance = v["object_distance"].as_f64();
-    c.telecentric = v["telecentric"].as_bool().unwrap_or(false);
-    c.aiming = match v.get("aiming").filter(|a| !a.is_null()) {
-        Some(a) => serde_json::from_value(a.clone()).map_err(|_| format!("aiming {a}"))?,
-        None => Aiming::Off,
-    };
-    c.afocal = crate::sysset::afocal_of(v)?;
-    c.floating_clip = v["floating_clip"].as_bool().unwrap_or(true);
-    c.mech_clip = v["mech_clip"].as_bool().unwrap_or(true);
-    c.extra = crate::combo::SysExtra::read(v)?;
+    c.set_afocal(crate::sysset::afocal_of(v)?);
     Ok(())
 }
 

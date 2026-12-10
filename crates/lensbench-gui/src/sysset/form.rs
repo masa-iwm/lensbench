@@ -6,7 +6,7 @@
 //! ケラレ係数）・波長（重み・主波長・既定の組）・環境（温度・気圧・屈折率の補正）。
 
 use egui::{RichText, Ui};
-use lensbench_core::system::{AfocalUnit, VigInterp};
+use lensbench_core::system::{AfocalUnit, FieldNorm, VigInterp};
 use lensbench_project::Environment;
 
 use super::{
@@ -64,32 +64,32 @@ impl SysForm {
     /// 組合せの値から
     pub(crate) fn of_combo(c: &Combo) -> SysForm {
         SysForm {
-            aperture: c.aperture.kind,
-            ap_value: if c.aperture.kind.has_value() {
-                c.aperture.value
+            aperture: c.sys.aperture.kind,
+            ap_value: if c.sys.aperture.kind.has_value() {
+                c.sys.aperture.value
             } else {
                 0.0
             },
             epd: 2.0 * c.lead_semi(),
-            field_kind: c.field_kind,
+            field_kind: c.sys.fields.kind,
             field_solve: c.field_solve.clone(),
-            field_rect: c.extra.field_rect,
-            fields: c.fields.clone(),
-            waves: c.waves.clone(),
-            primary: c.primary,
-            telecentric: c.telecentric,
-            aiming: c.aiming,
-            afocal: c.afocal,
-            floating_clip: c.floating_clip,
-            mech_clip: c.mech_clip,
-            env: c.extra.environment.unwrap_or_default(),
-            vig_os: c.extra.vig_interp == Some(VigInterp::OpticStudio),
+            field_rect: c.sys.fields.norm == FieldNorm::Rect,
+            fields: c.fields().clone(),
+            waves: c.sys.wavelengths.clone(),
+            primary: c.sys.primary,
+            telecentric: c.sys.telecentric,
+            aiming: c.sys.aiming,
+            afocal: c.afocal(),
+            floating_clip: c.sys.floating_clip,
+            mech_clip: c.sys.mech_clip,
+            env: c.sys.environment,
+            vig_os: c.sys.vig_interp == Some(VigInterp::OpticStudio),
         }
     }
 
     /// 組合せへ書き戻す
     pub(crate) fn apply_to(&self, c: &mut Combo) {
-        c.aperture = lensbench_project::ApertureSpec {
+        c.sys.aperture = lensbench_project::ApertureSpec {
             kind: self.aperture,
             value: match self.aperture {
                 ApertureKind::Epd => self.epd,
@@ -97,22 +97,28 @@ impl SysForm {
                 _ => self.ap_value,
             },
         };
-        if self.aperture != ApertureKind::Epd {
-            c.stop_semi = self.epd / 2.0;
-        }
-        c.field_kind = self.field_kind;
+        c.stop_semi = if self.aperture == ApertureKind::Epd {
+            lensbench_combo::combo::STOP_SEMI
+        } else {
+            self.epd / 2.0
+        };
+        c.sys.fields.kind = self.field_kind;
         c.field_solve = self.field_solve.clone();
-        c.extra.field_rect = self.field_rect;
-        c.fields = self.fields.clone();
-        c.waves = self.waves.clone();
-        c.primary = self.primary;
-        c.telecentric = self.telecentric;
-        c.aiming = self.aiming;
-        c.afocal = self.afocal;
-        c.floating_clip = self.floating_clip;
-        c.mech_clip = self.mech_clip;
-        c.extra.environment = (self.env != Environment::default()).then_some(self.env);
-        c.extra.vig_interp = self.vig_os.then_some(VigInterp::OpticStudio);
+        c.sys.fields.norm = if self.field_rect {
+            FieldNorm::Rect
+        } else {
+            FieldNorm::Radial
+        };
+        c.set_fields(&self.fields.clone());
+        c.sys.wavelengths = self.waves.clone();
+        c.sys.primary = self.primary;
+        c.sys.telecentric = self.telecentric;
+        c.sys.aiming = self.aiming;
+        c.set_afocal(self.afocal);
+        c.sys.floating_clip = self.floating_clip;
+        c.sys.mech_clip = self.mech_clip;
+        c.sys.environment = self.env;
+        c.sys.vig_interp = self.vig_os.then_some(VigInterp::OpticStudio);
     }
 }
 
@@ -372,7 +378,7 @@ mod tests {
     fn combo_round_trips() {
         let c = {
             let mut c0 = Combo::with_elems(Vec::new());
-            c0.afocal = Some(AfocalUnit::Degrees);
+            c0.set_afocal(Some(AfocalUnit::Degrees));
             c0.set_aperture_kind(ApertureKind::Float);
             c0.set_lead_dia(3.0);
             c0
@@ -394,18 +400,14 @@ mod tests {
         let mut f = SysForm::of_combo(&c);
         f.aperture = ApertureKind::Epd;
         f.apply_to(&mut c);
-        assert_eq!((c.lead_dia(), c.aperture.value), (10.0, 10.0));
+        assert_eq!((c.lead_dia(), c.sys.aperture.value), (10.0, 10.0));
         // ケラレ係数の求め方はプロジェクトの vig_interp（既定の連続は書かない）
         let mut f = SysForm::of_combo(&c);
         f.vig_os = true;
         f.apply_to(&mut c);
-        let mut v = serde_json::json!({});
-        c.extra.put(&mut v);
-        assert_eq!(v["vig_interp"], "opticstudio");
-        let e = crate::combo::SysExtra::read(&v).unwrap();
-        assert_eq!(e.vig_interp, Some(VigInterp::OpticStudio));
-        let e =
-            crate::combo::SysExtra::read(&serde_json::json!({"vig_interp": "continuous"})).unwrap();
-        assert!(e.is_empty());
+        assert_eq!(c.project()["vig_interp"], "opticstudio");
+        f.vig_os = false;
+        f.apply_to(&mut c);
+        assert!(c.project().get("vig_interp").is_none());
     }
 }

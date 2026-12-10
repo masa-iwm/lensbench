@@ -19,6 +19,7 @@
     "type": "na",
     "value": 0.04
   },
+  "object_distance": 100.0,
   "fields": {
     "type": "object_height",
     "points": [
@@ -36,7 +37,6 @@
       ]
     ]
   },
-  "object_distance": 100.0,
   "glass_catalogs": [
     "SCHOTT"
   ],

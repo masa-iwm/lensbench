@@ -146,10 +146,10 @@ mod tests {
             lensbench_engine::Session::new().preview_layout(&load, &json!({}))
         };
         let mut c = twyman();
-        c.object_distance = Some(100.0);
-        c.fields = [0.0, 0.5].map(crate::sysset::FieldPt::y).to_vec();
-        c.field_kind = crate::sysset::FieldKind::ObjectHeight;
-        c.aperture = lensbench_project::ApertureSpec {
+        c.sys.object_distance = Some(100.0);
+        c.set_fields(&[0.0, 0.5].map(crate::sysset::FieldPt::y));
+        c.sys.fields.kind = crate::sysset::FieldKind::ObjectHeight;
+        c.sys.aperture = lensbench_project::ApertureSpec {
             kind: crate::sysset::ApertureKind::Na,
             value: 0.02,
         };

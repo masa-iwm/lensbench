@@ -49,7 +49,24 @@ pub struct Macro {
     pub(crate) prog: std::sync::OnceLock<Arc<Program>>,
 }
 
+/// 名前と文が同じなら等しい（読んだファイル・解釈した文は比べない）
+impl PartialEq for Macro {
+    fn eq(&self, o: &Self) -> bool {
+        self.name == o.name && self.source == o.source
+    }
+}
+
 impl Macro {
+    /// 名前と文だけのマクロ（文は最初に使うときに解釈する。JSON から読んだのと同じ）
+    pub fn unparsed(name: &str, src: &str) -> Macro {
+        Macro {
+            name: name.to_string(),
+            source: src.to_string(),
+            path: PathBuf::new(),
+            prog: std::sync::OnceLock::new(),
+        }
+    }
+
     /// 文 src を直に与えたマクロ（ファイルなし。テスト・埋め込み用）
     pub fn from_source(name: &str, src: &str) -> Result<Macro> {
         let prog = Program::parse(src).map_err(|e| e.at(format!("macro {name}")))?;

@@ -197,8 +197,7 @@ fn flow_glass_template() {
     d.press("Glass substitution template");
     d.press("Use the template");
     d.type_into("Max", 0, "2.5");
-    let g = d.app().c.d.doc.combo.extra.glass_template;
-    let g = g.expect("[glass template] not set");
+    let g = d.app().c.d.doc.combo.sys.glass_template;
     assert!(
         g.enabled && g.check[0] && g.max[0] == 2.5,
         "[glass template] {g:?}"
@@ -217,10 +216,10 @@ fn flow_zpl_macros() {
         open("examples/projects/P6_states_focus_group.json"),
     );
     // 見本にマクロのソルブは無いので、組合せにマクロを 1 つ置いてから（欄はマクロがあるときだけ出る）
-    d.h.state_mut().c.d.doc.combo.macros = vec![serde_json::json!({
-        "name": "M1",
-        "source": "x = 1\nSOLVERETURN x",
-    })];
+    d.h.state_mut().c.d.doc.combo.sys.macros = vec![lensbench_core::zpl_solve::Macro::unparsed(
+        "M1",
+        "x = 1\nSOLVERETURN x",
+    )];
     d.h.run_steps(2);
     d.menu(&["Panels", "System settings"]);
     d.press("ZPL macros (1)");
@@ -228,9 +227,9 @@ fn flow_zpl_macros() {
     let r = d.find("1. M1", Some(egui::accesskit::Role::MultilineTextInput));
     d.click_at(r.center());
     d.type_enter("SOLVERETURN (");
-    let src = d.app().c.d.doc.combo.macros[0]["source"]
+    let src = d.app().c.d.doc.combo.sys.macros[0]
+        .source
         .as_str()
-        .unwrap_or_default()
         .to_string();
     assert!(src.starts_with("SOLVERETURN ("), "[zpl macros] {src:?}");
     d.expect("ZPL macros (1)", "the section closed");
@@ -251,7 +250,7 @@ fn flow_copy_system_table_coating() {
     d.expect("Copied", "the table coating TB is not marked as copied");
     let x = d.nth_rect("Overwrite", 0);
     d.click_at(x.center());
-    let c = &d.app().c.d.doc.combo.coatings;
+    let c = &d.app().c.d.doc.combo.sys.coatings;
     assert!(
         matches!(&c["BP550"], lensbench_project::filter::CoatSpec::Table { rows, .. } if !rows.is_empty()),
         "[copy table coating] {:?}",

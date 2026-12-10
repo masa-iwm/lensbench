@@ -337,9 +337,9 @@ fn state_place_settings_and_path() {
     assert!(!c.has_state_values(&[0], "S"));
     // 基本の値が無限遠で、状態で無限遠に戻すなど、書かない項目は既定の値で書く
     let mut c2 = c.clone();
-    c2.object_distance = Some(50.0);
-    c2.telecentric = true;
-    c2.aiming = Aiming::Real;
+    c2.sys.object_distance = Some(50.0);
+    c2.sys.telecentric = true;
+    c2.sys.aiming = Aiming::Real;
     let mut s2 = c2.snap();
     s2.object_distance = None;
     s2.telecentric = false;

@@ -112,13 +112,15 @@ fn state_system_values_are_held_in_project_form() {
     assert_eq!(keys, ["wavelengths", "fields"]);
     // 基本の波長 2 を変え、視野を先頭に足す
     let before = c.snap();
-    c.waves[1] = Wave::um(0.6);
-    c.fields.insert(0, FieldPt::y(-1.0));
+    c.sys.wavelengths[1] = Wave::um(0.6);
+    let mut f = c.fields();
+    f.insert(0, FieldPt::y(-1.0));
+    c.set_fields(&f);
     c.base_sys_changed(&before);
     let s = c.state_snap("A").unwrap();
     assert_eq!(
         s.waves.iter().map(|w| w.um).collect::<Vec<_>>(),
-        [0.45, 0.6, c.waves[2].um]
+        [0.45, 0.6, c.sys.wavelengths[2].um]
     );
     assert_eq!(
         s.fields.iter().map(|f| f.y).collect::<Vec<_>>(),

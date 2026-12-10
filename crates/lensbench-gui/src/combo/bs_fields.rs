@@ -4,7 +4,7 @@ use super::*;
 
 /// BS の残りの項目（形ごとの欄・面ごとの膜）と、口 B・C・D の先の並び
 pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Color32) {
-    let coats = crate::coat_defs::candidates(combo.coatings.keys());
+    let coats = crate::coat_defs::candidates(combo.sys.coatings.keys());
     let Some(p) = combo.get_mut(loc) else {
         return;
     };

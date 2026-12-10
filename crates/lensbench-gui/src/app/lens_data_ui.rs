@@ -148,9 +148,10 @@ impl Core {
             .d
             .doc
             .combo
+            .sys
             .macros
             .iter()
-            .filter_map(|m| m["name"].as_str().map(str::to_string))
+            .map(|m| m.name.clone())
             .collect();
         let ctx = lens_data::Ctx {
             macros: &macros,

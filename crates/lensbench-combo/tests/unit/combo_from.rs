@@ -55,7 +55,7 @@ fn keeps_ids_and_lead_stop() {
             .unwrap();
     let c = Combo::from_project(&v, &dir).unwrap();
     assert!(c.lead_stop());
-    assert_eq!((c.aperture.value, c.stop_gap), (8.0, 5.0));
+    assert_eq!((c.sys.aperture.value, c.stop_gap), (8.0, 5.0));
     assert!(c.elems()[1].reversed());
 }
 
@@ -473,7 +473,7 @@ GLSS 2 1 N-BK7 0 0 0 1 1 0 0.0 \"\" 0\nGLSS 2 2 \"\" 0 0 0 1 1 0 0.0 \"\" 0\n",
     // A0 の GLRS 8 は要素の面で持つ（前に要素を足しても同じ面）。分けた A0 では像の前のダミー面
     let c = Combo::from_zmx(Path::new("../../tests/refs/A0/system.zmx"), &gd, &[]).unwrap();
     assert_eq!(
-        c.extra.glrs,
+        c.sys.glrs,
         Some(
             serde_json::from_value::<lensbench_project::SurfAt>(
                 json!({ "block": "S2", "surface": 0 })
@@ -839,7 +839,7 @@ fn keeps_glass_template_and_macros() {
     v["glass_template"] = g.clone();
     v["macros"] = json!([{ "name": "M1", "source": "SOLVETYPE = 1\n" }]);
     let c = Combo::from_project(&v, &dir).unwrap();
-    assert!(c.extra.glass_template.is_some_and(|t| t.enabled));
+    assert!(c.sys.glass_template.enabled);
     let p = c.project();
     assert_eq!(p["glass_template"], g);
     assert_eq!(p["macros"][0]["source"], "SOLVETYPE = 1\n");
@@ -847,7 +847,7 @@ fn keeps_glass_template_and_macros() {
     v["glass_template"] =
         serde_json::to_value(lensbench_core::system::GlassTemplate::default()).unwrap();
     let c = Combo::from_project(&v, &dir).unwrap();
-    assert!(c.extra.glass_template.is_none());
+    assert!(c.sys.glass_template.is_default());
     assert!(c.project().get("glass_template").is_none());
 }
 
@@ -1142,7 +1142,7 @@ fn aperture_and_lead_stop_diameter() {
     let mut c = Combo::from_project(&v, Path::new("/")).unwrap();
     assert!(c.lead_stop());
     assert_eq!(
-        (c.aperture.kind, c.aperture.value, c.lead_semi()),
+        (c.sys.aperture.kind, c.sys.aperture.value, c.lead_semi()),
         (ApertureKind::FNum, 4.0, 3.0)
     );
     let out = c.project();
@@ -1150,12 +1150,12 @@ fn aperture_and_lead_stop_diameter() {
     assert_eq!(out["aperture"], json!({ "type": "fnum", "value": 4.0 }));
     // EPD にすると入射瞳径は前の絞りの径、前の絞りは入射瞳径に従う
     c.set_aperture_kind(ApertureKind::Epd);
-    assert_eq!((c.aperture.value, c.lead_semi()), (6.0, 3.0));
+    assert_eq!((c.sys.aperture.value, c.lead_semi()), (6.0, 3.0));
     c.set_lead_dia(8.0);
-    assert_eq!((c.aperture.value, c.lead_semi()), (8.0, 4.0));
+    assert_eq!((c.sys.aperture.value, c.lead_semi()), (8.0, 4.0));
     // EPD から替えても前の絞りの径は入射瞳径のまま
     c.set_aperture_kind(ApertureKind::Na);
-    assert_eq!((c.aperture.value, c.lead_semi()), (0.1, 4.0));
+    assert_eq!((c.sys.aperture.value, c.lead_semi()), (0.1, 4.0));
     c.set_aperture_kind(ApertureKind::Float);
     let out = c.project();
     assert_eq!(
@@ -1197,4 +1197,32 @@ fn an_aperture_on_a_curved_face_stays_a_surface_list() {
         kind(blocks(serde_json::json!({ "coating": "AR" }))),
         ElemKind::Aperture
     );
+}
+
+/// 系の値は型つきのプロジェクト（`Combo::sys`）で持つ: 前の絞りの径・波長の重み・視野の正規化・環境が往復し、
+/// 開口を EPD にした組合せは開き直したものと等しい（EPD では使わない前の絞りの半径を持ち越さない）
+#[test]
+fn system_values_are_held_as_a_project() {
+    let v = json!({
+        "wavelengths": [{"um": 0.55, "weight": 2.0}, {"um": 0.65}],
+        "aperture": {"type": "float", "value": 0},
+        "fields": {"type": "angle", "points": [[0, 0], [0, 3]], "norm": "rect"},
+        "environment": {"temperature_c": 25.0},
+        "blocks": [{"type": "stop", "semi": 3}, {"type": "air", "t": 5},
+            {"type": "surfaces", "surfaces": [{"radius": 50, "t": 3, "medium": "N-BK7"}, {"t": 40}]}]
+    });
+    let mut c = Combo::from_project(&v, Path::new(".")).unwrap();
+    assert_eq!(c.lead_semi(), 3.0);
+    assert_eq!(c.sys.wavelengths[0].weight, 2.0);
+    assert_eq!(c.sys.environment.temperature_c, 25.0);
+    let p = c.project();
+    assert_eq!(p["wavelengths"][0]["weight"], 2.0);
+    assert_eq!(p["fields"]["norm"], "rect");
+    assert_eq!(p["environment"]["temperature_c"], 25.0);
+    c.set_aperture_kind(lensbench_combo::sysset::ApertureKind::Epd);
+    assert_eq!(c.sys.aperture.value, 6.0);
+    // 開き直すと id の無い要素は付けた id を持つ（GUI の文書と同じく固めて比べる）
+    c.freeze_ids();
+    let back = Combo::from_project(&c.project(), Path::new(".")).unwrap();
+    assert!(back == c, "{:?} / {:?}", back.stop_semi, c.stop_semi);
 }

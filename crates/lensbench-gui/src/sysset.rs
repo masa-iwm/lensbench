@@ -247,15 +247,15 @@ impl form::Extra for ComboExtra<'_> {
         let c = &mut *self.0;
         ui.label(tr("Object"));
         ui.horizontal(|ui| {
-            let mut finite = c.object_distance.is_some();
+            let mut finite = c.sys.object_distance.is_some();
             ui.radio_value(&mut finite, false, tr("Infinity"));
             ui.radio_value(&mut finite, true, tr("Finite"));
-            match (finite, c.object_distance) {
-                (true, None) => c.object_distance = Some(100.0),
-                (false, Some(_)) => c.object_distance = None,
+            match (finite, c.sys.object_distance) {
+                (true, None) => c.sys.object_distance = Some(100.0),
+                (false, Some(_)) => c.sys.object_distance = None,
                 _ => {}
             }
-            if let Some(d) = c.object_distance.as_mut() {
+            if let Some(d) = c.sys.object_distance.as_mut() {
                 ui.add(
                     crate::widgets::Num::new(d)
                         .range(0.0..=1e9)
@@ -272,7 +272,7 @@ impl form::Extra for ComboExtra<'_> {
     }
 
     fn telecentric(&self) -> bool {
-        self.0.object_distance.is_some()
+        self.0.sys.object_distance.is_some()
     }
 }
 
@@ -294,13 +294,13 @@ fn body(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
     }
     // 膜（フィルタ）の定義（プロジェクトの coatings）
     ui.add_space(6.0);
-    let head = if c.coatings.is_empty() {
+    let head = if c.sys.coatings.is_empty() {
         tr("Coating (filter) definitions").to_string()
     } else {
         format!(
             "{} ({})",
             tr("Coating (filter) definitions"),
-            c.coatings.len()
+            c.sys.coatings.len()
         )
     };
     // 通し確認では開いて見せる（[`crate::coat_defs::focus`]）
@@ -309,23 +309,27 @@ fn body(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
         .id_salt(id.with("coat_defs"))
         .open(focus.then_some(true))
         .show(ui, |ui| {
-            crate::coat_defs::ui(ui, &mut c.coatings, tables);
+            crate::coat_defs::ui(ui, &mut c.sys.coatings, tables);
         });
     if focus {
         r.header_response.scroll_to_me(Some(egui::Align::Min));
     }
     // 硝材置換のテンプレート（プロジェクトの glass_template、.zmx の GSTD）
-    let head = match c.extra.glass_template {
-        Some(g) if g.enabled => tr("Glass substitution template (on)").to_string(),
-        _ => tr("Glass substitution template").to_string(),
+    let head = if c.sys.glass_template.enabled {
+        tr("Glass substitution template (on)").to_string()
+    } else {
+        tr("Glass substitution template").to_string()
     };
     egui::CollapsingHeader::new(RichText::new(head).strong())
         .id_salt(id.with("glass_tpl"))
         .show(ui, |ui| {
-            glass_tpl::ui(ui, &mut c.extra.glass_template, weak);
+            // 既定のテンプレートは書かない（無いのと同じ）
+            let mut g = (!c.sys.glass_template.is_default()).then_some(c.sys.glass_template);
+            glass_tpl::ui(ui, &mut g, weak);
+            c.sys.glass_template = g.unwrap_or_default();
         });
     // ZPL マクロ（マクロのソルブが呼ぶもの）
-    let head = match c.macros.len() {
+    let head = match c.sys.macros.len() {
         0 => tr("ZPL macros").to_string(),
         n => format!("{} ({n})", tr("ZPL macros")),
     };
@@ -341,9 +345,9 @@ fn body(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
 fn glass_catalogs_ui(ui: &mut Ui, c: &mut Combo, cats: &[String], weak: Color32) {
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(tr("Glass catalogs")).strong());
-        let n = c.glass_catalogs.len();
+        let n = c.sys.glass_catalogs.len();
         let (mut up, mut del) = (None, None);
-        for (i, name) in c.glass_catalogs.iter().enumerate() {
+        for (i, name) in c.sys.glass_catalogs.iter().enumerate() {
             let missing = !cats.is_empty() && !cats.iter().any(|x| x.eq_ignore_ascii_case(name));
             let t = RichText::new(name.as_str());
             ui.label(if missing {
@@ -367,20 +371,25 @@ fn glass_catalogs_ui(ui: &mut Ui, c: &mut Combo, cats: &[String], weak: Color32)
             }
         }
         if let Some(i) = up {
-            c.glass_catalogs.swap(i - 1, i);
+            c.sys.glass_catalogs.swap(i - 1, i);
         }
         if let Some(i) = del {
-            c.glass_catalogs.remove(i);
+            c.sys.glass_catalogs.remove(i);
         }
         let rest: Vec<&String> = cats
             .iter()
-            .filter(|x| !c.glass_catalogs.iter().any(|y| y.eq_ignore_ascii_case(x)))
+            .filter(|x| {
+                !c.sys
+                    .glass_catalogs
+                    .iter()
+                    .any(|y| y.eq_ignore_ascii_case(x))
+            })
             .collect();
         if !rest.is_empty() {
             crate::widgets::menu::menu_button(ui, tr("+ Add"), |ui| {
                 for x in rest {
                     if ui.button(x.as_str()).clicked() {
-                        c.glass_catalogs.push(x.clone());
+                        c.sys.glass_catalogs.push(x.clone());
                         ui.close();
                     }
                 }
@@ -414,21 +423,21 @@ mod tests {
     fn settings_go_to_the_project() {
         let mut c = {
             let mut c0 = Combo::with_elems(Vec::new());
-            c0.aperture = lensbench_project::ApertureSpec {
+            c0.sys.aperture = lensbench_project::ApertureSpec {
                 kind: ApertureKind::FNum,
                 value: 4.0,
             };
-            c0.field_kind = FieldKind::ObjectHeight;
-            c0.fields = vec![FieldPt::xyw(1.0, 2.0, 0.5)];
-            c0.waves = vec![Wave {
+            c0.sys.fields.kind = FieldKind::ObjectHeight;
+            c0.set_fields(&[FieldPt::xyw(1.0, 2.0, 0.5)]);
+            c0.sys.wavelengths = vec![Wave {
                 um: 0.6,
                 weight: 2.0,
             }];
-            c0.primary = 3;
-            c0.object_distance = Some(50.0);
-            c0.telecentric = true;
-            c0.aiming = Aiming::Real;
-            c0.afocal = Some(lensbench_core::system::AfocalUnit::ArcSeconds);
+            c0.sys.primary = 3;
+            c0.sys.object_distance = Some(50.0);
+            c0.sys.telecentric = true;
+            c0.sys.aiming = Aiming::Real;
+            c0.set_afocal(Some(lensbench_core::system::AfocalUnit::ArcSeconds));
             c0
         };
         c.push_elem(Pick::new(ElemKind::Lens));
@@ -462,7 +471,7 @@ mod tests {
         let c = {
             let mut c0 = Combo::with_elems(Vec::new());
             c0.set_aperture_kind(ApertureKind::Float);
-            c0.field_kind = FieldKind::Solve;
+            c0.sys.fields.kind = FieldKind::Solve;
             c0.field_solve = FieldSolve {
                 cond: SolveCond::DirSum,
                 s1: "L1:0".into(),
@@ -486,7 +495,7 @@ mod tests {
     fn stop_diameter_goes_through_the_form() {
         let mut c = {
             let mut c0 = Combo::with_elems(vec![Pick::new(ElemKind::Lens)]);
-            c0.aperture = lensbench_project::ApertureSpec {
+            c0.sys.aperture = lensbench_project::ApertureSpec {
                 kind: ApertureKind::FNum,
                 value: 4.0,
             };
@@ -505,7 +514,7 @@ mod tests {
         f.epd = 6.0;
         f.apply_to(&mut c);
         assert_eq!(
-            (c.lead_dia(), c.aperture.value, c.aperture.kind),
+            (c.lead_dia(), c.sys.aperture.value, c.sys.aperture.kind),
             (6.0, 4.0, ApertureKind::FNum)
         );
     }
@@ -556,7 +565,7 @@ mod tests {
         c.set_elems_air(vec![(a, 10.0), (b, 40.0)]);
         assert_eq!(c.stop_at(), StopAt::Pick(1));
         assert!(!c.lead_stop());
-        c.glass_catalogs = vec!["OHARA".into(), "SCHOTT".into()];
+        c.sys.glass_catalogs = vec!["OHARA".into(), "SCHOTT".into()];
         let p = c.project();
         assert_eq!(p["glass_catalogs"], json!(["OHARA", "SCHOTT"]));
         let bl = p["blocks"].as_array().unwrap();
@@ -611,11 +620,11 @@ mod tests {
                     for &aim in Aiming::ALL {
                         let mut c = base.clone();
                         c.set_aperture_kind(ap);
-                        c.field_kind = fk;
-                        c.object_distance = obj;
-                        c.aiming = aim;
+                        c.sys.fields.kind = fk;
+                        c.sys.object_distance = obj;
+                        c.sys.aiming = aim;
                         if fk != FieldKind::Angle {
-                            c.fields = [0.0, 0.5, 1.0].map(FieldPt::y).to_vec();
+                            c.set_fields(&[0.0, 0.5, 1.0].map(FieldPt::y));
                         }
                         let r = build(&c);
                         // 問題があると言う設定の中には、系になっても瞳が無限大になるもの（無限遠物体の NA）もある
@@ -630,18 +639,20 @@ mod tests {
         assert!(n > 40, "{n}");
         // 重み・アフォーカル・物体側テレセントリック
         let mut c = base.clone();
-        c.fields[1].w = 2.0;
-        c.waves[0].weight = 0.5;
-        c.afocal = Some(lensbench_core::system::AfocalUnit::Milliradians);
+        let mut f = c.fields();
+        f[1].w = 2.0;
+        c.set_fields(&f);
+        c.sys.wavelengths[0].weight = 0.5;
+        c.set_afocal(Some(lensbench_core::system::AfocalUnit::Milliradians));
         assert!(build(&c).is_ok());
-        c.afocal = None;
-        c.object_distance = Some(80.0);
-        c.telecentric = true;
-        c.aperture = lensbench_project::ApertureSpec {
+        c.set_afocal(None);
+        c.sys.object_distance = Some(80.0);
+        c.sys.telecentric = true;
+        c.sys.aperture = lensbench_project::ApertureSpec {
             kind: ApertureKind::Na,
             value: 0.05,
         };
-        c.field_kind = FieldKind::ObjectHeight;
+        c.sys.fields.kind = FieldKind::ObjectHeight;
         assert!(c.settings_problems().is_empty());
         assert!(build(&c).is_ok(), "{:?}", build(&c).err());
         c.set_aperture_kind(ApertureKind::FNum);

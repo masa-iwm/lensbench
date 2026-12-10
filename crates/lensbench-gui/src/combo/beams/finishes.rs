@@ -1,6 +1,6 @@
 //! 面の仕上げ（プロジェクトでは面の行・玉の縁・機構部品などの `scatter`・`reflectance`）の一覧と、足す・消す・変える欄（組合せの道具の列の「仕上げ」）。
 //! 散乱と光を通さない面の反射率を、要素の面・玉の縁・機構部品に付ける。非順次の追跡と迷光の PST だけが使う。
-//! 値は組合せの系の設定（[`SysExtra::finishes`](super::super::SysExtra)）に一覧（[`FinishSpec`]）で持つ
+//! 値は組合せの `finishes` に一覧（[`FinishSpec`]）で持つ
 
 use egui::{RichText, Ui};
 use lensbench_core::scatter::{Finish, Scatter, ScatterModel, ScatterSide};
@@ -14,7 +14,7 @@ use crate::theme;
 
 /// 組合せの仕上げ（無ければ空）。読めない値は誤り
 pub(crate) fn finishes_of(c: &Combo) -> Result<Vec<FinishSpec>, String> {
-    match &c.extra.finishes {
+    match &c.finishes {
         None => Ok(Vec::new()),
         Some(v) => serde_json::from_value(v.clone()).map_err(|e| e.to_string()),
     }
@@ -22,7 +22,7 @@ pub(crate) fn finishes_of(c: &Combo) -> Result<Vec<FinishSpec>, String> {
 
 /// 仕上げを組合せに書く（空なら欄ごと外す）
 pub(crate) fn set_finishes(c: &mut Combo, v: &[FinishSpec]) {
-    c.extra.finishes = (!v.is_empty()).then(|| serde_json::to_value(v).unwrap_or(Value::Null));
+    c.finishes = (!v.is_empty()).then(|| serde_json::to_value(v).unwrap_or(Value::Null));
 }
 
 /// 仕上げの対象の種類
@@ -485,7 +485,7 @@ mod tests {
             d
         );
         set_finishes(&mut c, &[]);
-        assert!(c.extra.finishes.is_none());
+        assert!(c.finishes.is_none());
         assert!(
             finishes_of(&Combo::from_project(&c.project(), &dir).unwrap())
                 .unwrap()

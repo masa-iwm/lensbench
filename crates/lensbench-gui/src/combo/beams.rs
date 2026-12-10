@@ -1,5 +1,5 @@
 //! 光束の組（プロジェクトの `beams`）の一覧と、足す・消す・変える欄（組合せの道具の列の「光束」）。
-//! 値は組合せの系の設定（[`SysExtra::beams`]）にプロジェクトの形のまま持ち、保存・読み込みはそのまま往復する
+//! 値は組合せの系の設定（`Combo::sys` の `beams`）にプロジェクトの形のまま持ち、保存・読み込みはそのまま往復する
 
 use egui::{RichText, Ui};
 use lensbench_project::edit_ops::BlockFace;
@@ -13,12 +13,12 @@ use crate::theme;
 
 /// 組合せの光束（無ければ空）
 pub(crate) fn beams_of(c: &Combo) -> Result<Vec<Beam>, String> {
-    Ok(c.extra.beams.clone())
+    Ok(c.sys.beams.clone())
 }
 
 /// 光束を組合せに書く
 pub(crate) fn set_beams(c: &mut Combo, v: &[Beam]) {
-    c.extra.beams = v.to_vec();
+    c.sys.beams = v.to_vec();
 }
 
 /// 光束の組の誤り（プロジェクトの検査と同じ: 名前の空・重なり・状態の名前と同じ・干渉の参照球の名前・無い状態・
@@ -478,8 +478,8 @@ mod tests {
             p["beams"][1]["turn"],
             serde_json::json!({"block": "L1", "surface": 1})
         );
-        let e = crate::combo::SysExtra::read(&p).unwrap();
-        assert_eq!(e.beams, c.extra.beams);
+        let e: Vec<lensbench_project::Beam> = serde_json::from_value(p["beams"].clone()).unwrap();
+        assert_eq!(e, c.sys.beams);
         assert!(problems(&c, &v).is_empty());
         let mut bad = v.clone();
         bad[1].name = "test".into();
@@ -487,7 +487,7 @@ mod tests {
         let p = problems(&c, &bad);
         assert_eq!(p.len(), 2, "{p:?}");
         set_beams(&mut c, &[]);
-        assert!(c.extra.beams.is_empty() && c.project().get("beams").is_none());
+        assert!(c.sys.beams.is_empty() && c.project().get("beams").is_none());
         assert_eq!(new_name(&c, &v), "beam1");
     }
 

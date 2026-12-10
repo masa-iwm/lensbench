@@ -56,6 +56,13 @@ pub(crate) struct PendingPicks {
     pub picks: Vec<StatePick>,
 }
 
+/// 展開のための写し（同じものを指すときだけ等しい。読み書きする値ではない）
+impl PartialEq for PendingPicks {
+    fn eq(&self, o: &Self) -> bool {
+        std::ptr::eq(self, o)
+    }
+}
+
 /// 並びの値の index 番目か、値そのもの
 fn at(v: &Value, index: Option<usize>) -> Option<Value> {
     match index {

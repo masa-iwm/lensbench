@@ -237,31 +237,31 @@ impl Combo {
     /// 状態ごとに変えられる系の値
     pub fn snap(&self) -> SysSnap {
         SysSnap {
-            aperture: self.aperture,
-            field_kind: self.field_kind,
+            aperture: self.sys.aperture,
+            field_kind: self.sys.fields.kind,
             field_solve: self.field_solve.clone(),
-            fields: self.fields.clone(),
-            waves: self.waves.clone(),
-            primary: self.primary,
-            object_distance: self.object_distance,
-            telecentric: self.telecentric,
-            aiming: self.aiming,
-            afocal: self.afocal,
+            fields: self.fields().clone(),
+            waves: self.sys.wavelengths.clone(),
+            primary: self.sys.primary,
+            object_distance: self.sys.object_distance,
+            telecentric: self.sys.telecentric,
+            aiming: self.sys.aiming,
+            afocal: self.afocal(),
         }
     }
 
     /// [`Self::snap`] の値を当てる
     pub fn apply_snap(&mut self, s: &SysSnap) {
-        self.aperture = s.aperture;
-        self.field_kind = s.field_kind;
+        self.sys.aperture = s.aperture;
+        self.sys.fields.kind = s.field_kind;
         self.field_solve = s.field_solve.clone();
-        self.fields = s.fields.clone();
-        self.waves = s.waves.clone();
-        self.primary = s.primary;
-        self.object_distance = s.object_distance;
-        self.telecentric = s.telecentric;
-        self.aiming = s.aiming;
-        self.afocal = s.afocal;
+        self.set_fields(&s.fields);
+        self.sys.wavelengths = s.waves.clone();
+        self.sys.primary = s.primary;
+        self.sys.object_distance = s.object_distance;
+        self.sys.telecentric = s.telecentric;
+        self.sys.aiming = s.aiming;
+        self.set_afocal(s.afocal);
     }
 }
 
@@ -334,18 +334,91 @@ impl Combo {
 
     /// プロジェクトの `aperture`
     pub fn aperture_json(&self) -> Value {
-        aperture_json(&self.aperture)
+        aperture_json(&self.sys.aperture)
+    }
+
+    /// 視野の点（[`Combo::sys`] の `fields` の点・重み・ケラレ係数）
+    pub fn fields(&self) -> Vec<FieldPt> {
+        let f = &self.sys.fields;
+        f.points
+            .iter()
+            .enumerate()
+            .map(|(i, p)| FieldPt {
+                vig: f.vignetting.get(i).copied().unwrap_or_default(),
+                ..FieldPt::xyw(p[0], p[1], f.weights.get(i).copied().unwrap_or(1.0))
+            })
+            .collect()
+    }
+
+    /// 視野の点を置き換える
+    pub fn set_fields(&mut self, pts: &[FieldPt]) {
+        let f = &mut self.sys.fields;
+        f.points = pts.iter().map(|p| [p.x, p.y]).collect();
+        f.weights = if pts.iter().any(|p| p.w != 1.0) {
+            pts.iter().map(|p| p.w).collect()
+        } else {
+            Vec::new()
+        };
+        f.vignetting = if pts.iter().any(FieldPt::has_vig) {
+            pts.iter().map(|p| p.vig).collect()
+        } else {
+            Vec::new()
+        };
+    }
+
+    /// 視野の種類
+    pub fn field_kind(&self) -> FieldKind {
+        self.sys.fields.kind
+    }
+
+    /// アフォーカルの単位（アフォーカルでなければ None）
+    pub fn afocal(&self) -> Option<AfocalUnit> {
+        self.sys.afocal.then_some(self.sys.afocal_unit)
+    }
+
+    pub fn set_afocal(&mut self, u: Option<AfocalUnit>) {
+        self.sys.afocal = u.is_some();
+        self.sys.afocal_unit = u.unwrap_or_default();
     }
 
     /// プロジェクトの `fields`
     pub fn fields_json(&self) -> Value {
-        fields_json(self.field_kind, &self.fields, &self.field_solve)
+        fields_json(self.field_kind(), &self.fields(), &self.field_solve)
     }
 
-    /// プロジェクトの系の値（波長・開口・視野・物体距離・エイミング・アフォーカル）を足す
+    /// プロジェクトの系の値（[`Combo::sys`] と視野・アフォーカル）を足す
     pub fn put_settings(&self, v: &mut Value) {
-        v["wavelengths"] = json!(self
-            .waves
+        let mut s = self.sys.clone();
+        s.primary = s.primary.clamp(1, s.wavelengths.len().max(1));
+        if s.object_distance.is_none() {
+            s.telecentric = false;
+        }
+        s.glass_catalogs = s
+            .glass_catalogs
+            .iter()
+            .map(|c| c.trim().to_string())
+            .filter(|c| !c.is_empty())
+            .collect();
+        if s.glass_catalogs.is_empty() {
+            s.glass_catalogs = Combo::default().sys.glass_catalogs;
+        }
+        let norm = s.fields.norm;
+        if let (Value::Object(o), Value::Object(to)) =
+            (serde_json::to_value(&s).unwrap_or_default(), &mut *v)
+        {
+            for (k, x) in o {
+                // 硝材カタログ・膜・マクロは後に（ブロックの後、[`Combo::project`]）
+                if !matches!(
+                    k.as_str(),
+                    "blocks" | "fields" | "glass_catalogs" | "coatings" | "coating_file" | "macros"
+                ) {
+                    to.insert(k, x);
+                }
+            }
+        }
+        // 重み 1 の波長は重みを書かない
+        v["wavelengths"] = json!(s
+            .wavelengths
             .iter()
             .map(|w| if w.weight == 1.0 {
                 json!({ "um": w.um })
@@ -353,54 +426,34 @@ impl Combo {
                 json!({ "um": w.um, "weight": w.weight })
             })
             .collect::<Vec<_>>());
-        v["primary"] = json!(self.primary.clamp(1, self.waves.len().max(1)));
         v["aperture"] = self.aperture_json();
         v["fields"] = self.fields_json();
-        self.extra.put(v);
-        if let Some(d) = self.object_distance {
-            v["object_distance"] = json!(d);
-            if self.telecentric {
-                v["telecentric"] = json!(true);
-            }
+        if norm != lensbench_core::system::FieldNorm::Radial {
+            v["fields"]["norm"] = json!(norm);
         }
-        if self.aiming != Aiming::Off {
-            v["aiming"] = json!(self.aiming.key());
+        if let Some(f) = &self.finishes {
+            v["finishes"] = f.clone();
         }
-        if let Some(u) = self.afocal {
-            v["afocal"] = json!(true);
-            if u != lensbench_core::system::AfocalUnit::default() {
-                v["afocal_unit"] = json!(u);
-            }
-        }
-        if !self.floating_clip {
-            v["floating_clip"] = json!(false);
-        }
-        if !self.mech_clip {
-            v["mech_clip"] = json!(false);
-        }
-        let cats: Vec<&str> = self
-            .glass_catalogs
-            .iter()
-            .map(|c| c.trim())
-            .filter(|c| !c.is_empty())
-            .collect();
-        if !cats.is_empty() {
-            v["glass_catalogs"] = json!(cats);
-        }
+        v["glass_catalogs"] = json!(s.glass_catalogs);
     }
 
     /// 設定の一行の要約（開口・視野・波長・物体）
     pub fn settings_summary(&self) -> String {
-        let ap = match self.aperture.kind {
-            ApertureKind::Epd => format!("EPD {} mm", fmt_num(self.aperture.value)),
+        let ap = match self.sys.aperture.kind {
+            ApertureKind::Epd => format!("EPD {} mm", fmt_num(self.sys.aperture.value)),
             ApertureKind::Float => format!(
                 "{} {} mm",
                 tr("Stop diameter"),
                 fmt_num(2.0 * self.lead_semi())
             ),
-            k => format!("{} {}{}", k.label(), fmt_num(self.aperture.value), k.unit()),
+            k => format!(
+                "{} {}{}",
+                k.label(),
+                fmt_num(self.sys.aperture.value),
+                k.unit()
+            ),
         };
-        let obj = match self.object_distance {
+        let obj = match self.sys.object_distance {
             None => tr("Infinity").to_string(),
             Some(d) => format!("{} {} mm", tr("Object"), fmt_num(d)),
         };
@@ -408,9 +461,9 @@ impl Combo {
             "{} · {} {} points · {} wavelengths · {}",
             &[
                 &ap,
-                &self.field_kind.label(),
-                &self.fields.len(),
-                &self.waves.len(),
+                &self.sys.fields.kind.label(),
+                &self.fields().len(),
+                &self.sys.wavelengths.len(),
                 &obj,
             ],
         )
@@ -422,33 +475,33 @@ impl Combo {
         if let Some(Err(e)) = self.detector.as_ref().map(|d| d.block()) {
             out.push(trf("Detector settings: {}", &[&e]));
         }
-        if self.waves.is_empty() {
+        if self.sys.wavelengths.is_empty() {
             out.push(tr("No wavelengths").to_string());
         }
-        if self.fields.is_empty() {
+        if self.fields().is_empty() {
             out.push(tr("No fields").to_string());
         }
-        if self.object_distance.is_none() {
-            if self.aperture.kind.needs_finite() {
+        if self.sys.object_distance.is_none() {
+            if self.sys.aperture.kind.needs_finite() {
                 out.push(tr("This aperture type needs a finite object").to_string());
             }
-            if self.field_kind == FieldKind::ObjectHeight {
+            if self.sys.fields.kind == FieldKind::ObjectHeight {
                 out.push(tr("Object-height fields need a finite object").to_string());
             }
         }
-        if self.telecentric && self.object_distance.is_some() {
-            if self.aiming != Aiming::Off {
+        if self.sys.telecentric && self.sys.object_distance.is_some() {
+            if self.sys.aiming != Aiming::Off {
                 out.push(
                     tr("Ray aiming cannot be used with object-space telecentricity").to_string(),
                 );
             }
-            if !self.aperture.kind.needs_finite() {
+            if !self.sys.aperture.kind.needs_finite() {
                 out.push(
                     tr("Object-space telecentricity needs an object space NA or object cone angle aperture").to_string(),
                 );
             }
         }
-        if self.field_kind == FieldKind::Solve
+        if self.sys.fields.kind == FieldKind::Solve
             && (self.field_solve.s1.trim().is_empty()
                 || (self.field_solve.cond != SolveCond::Position
                     && self.field_solve.s2.trim().is_empty()))

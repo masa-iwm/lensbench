@@ -36,7 +36,7 @@ impl Combo {
             .filter_map(|l| self.get(l))
             .flat_map(|q| q.ops().iter())
             .any(|o| refers_to(o, &id))
-            || self.extra.glrs.as_ref().is_some_and(
+            || self.sys.glrs.as_ref().is_some_and(
                 |g| matches!(g, lensbench_project::SurfAt::Block(f) if f.block == id.as_str()),
             );
         if referred || !p.ops().is_empty() {
@@ -200,7 +200,7 @@ impl Combo {
             .flat_map(|q| q.ops().iter())
             .any(|o| refers_to(o, &id))
             || self
-                .extra
+                .sys
                 .glrs
                 .as_ref()
                 .is_some_and(|g| matches!(g, lensbench_project::SurfAt::Block(f) if f.block == id.as_str()))

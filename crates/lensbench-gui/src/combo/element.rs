@@ -31,7 +31,7 @@ pub(super) fn element_settings(
     let st = combo.active_state().map(str::to_string);
     let st = st.as_deref();
     // 膜の欄で選べる、系の設定で定義した膜と登録した膜の一覧の名前
-    let coats = crate::coat_defs::candidates(combo.coatings.keys());
+    let coats = crate::coat_defs::candidates(combo.sys.coatings.keys());
     // 群の欄の補完の候補（ほかの要素の群の道: 外の群だけのものも）。今の要素は除く（打っている途中の名前が候補に出ない）
     let groups = combo.group_choices(&step.loc);
     // 後の空気と媒質は組合せの値。欄で変えたら最後に書き戻す

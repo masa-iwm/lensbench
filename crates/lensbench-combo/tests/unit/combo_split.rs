@@ -172,7 +172,7 @@ mod tests {
             );
         }
         let c = Combo::from_zmx(&root().join("tests/splitter/cube_T.zmx"), &glass, &[]).unwrap();
-        assert_eq!(c.coating_file.as_deref(), Some("LBBS.DAT"));
+        assert_eq!(c.sys.coating_file.as_deref(), Some("LBBS.DAT"));
         let v = c.project();
         assert_eq!(v["coating_file"], "LBBS.DAT");
         let lens = v["blocks"]
@@ -224,7 +224,7 @@ mod tests {
             "{:?}",
             c.elems().iter().map(|p| p.kind()).collect::<Vec<_>>()
         );
-        assert_eq!(c.macros.len(), 2);
+        assert_eq!(c.sys.macros.len(), 2);
         // マクロのファイルを消した後もプロジェクトから開け、ソルブが解ける。ソルブはマクロを名前で指す
         let v = c.project();
         let t = v.to_string();
@@ -271,7 +271,7 @@ mod tests {
             "{:?}",
             c.elems().iter().map(|p| p.kind()).collect::<Vec<_>>()
         );
-        assert_eq!(c.coating_file.as_deref(), Some("LBBS.DAT"));
+        assert_eq!(c.sys.coating_file.as_deref(), Some("LBBS.DAT"));
     }
 
     /// 多重構成の .zmx（ズームのように間隔・曲率・厚さ・材料・波長・絞りの面を構成で変える）は、構成 1 で

@@ -228,7 +228,7 @@ impl App {
     fn tour_coatings(&mut self, ctx: &egui::Context) {
         // 膜（フィルタ）の定義: バンドパスを定義して BS の膜にし、系の設定の膜の欄を開いて見せる
         let c = &mut self.c.d.doc.combo;
-        c.coatings.insert(
+        c.sys.coatings.insert(
             "BP633".into(),
             lensbench_project::filter::CoatSpec::Bandpass {
                 center_nm: 633.0,
@@ -547,14 +547,16 @@ impl App {
         self.dispatch(ctx, Msg::Theme(Mode::Dark));
         self.dispatch(ctx, Msg::FocusKind(Kind::SysSettings));
         let c = &mut self.c.d.doc.combo;
-        if let Some(f) = c.fields.last_mut() {
-            f.w = 0.5;
+        let mut f = c.fields();
+        if let Some(p) = f.last_mut() {
+            p.w = 0.5;
         }
-        c.waves.push(crate::sysset::Wave {
+        c.set_fields(&f);
+        c.sys.wavelengths.push(crate::sysset::Wave {
             um: 0.55,
             weight: 2.0,
         });
-        c.aiming = crate::sysset::Aiming::Real;
+        c.sys.aiming = crate::sysset::Aiming::Real;
     }
 
     /// 通し確認の段 Interferometer
@@ -562,15 +564,15 @@ impl App {
         // BS の分岐で組んだ Twyman-Green。経路 TR（試験の腕を往復して口 D へ）で、BS を選ぶ
         let mut c = combo::Combo::twyman_green();
         c.path = "TR".into();
-        c.object_distance = Some(100.0);
-        c.field_kind = crate::sysset::FieldKind::ObjectHeight;
-        c.fields = [0.0, 0.5].map(crate::sysset::FieldPt::y).to_vec();
-        c.aperture = lensbench_project::ApertureSpec {
+        c.sys.object_distance = Some(100.0);
+        c.sys.fields.kind = crate::sysset::FieldKind::ObjectHeight;
+        c.set_fields(&[0.0, 0.5].map(crate::sysset::FieldPt::y));
+        c.sys.aperture = lensbench_project::ApertureSpec {
             kind: crate::sysset::ApertureKind::Na,
             value: 0.02,
         };
-        c.waves = vec![crate::sysset::Wave::um(0.6328)];
-        c.primary = 1;
+        c.sys.wavelengths = vec![crate::sysset::Wave::um(0.6328)];
+        c.sys.primary = 1;
         self.c.d.doc.combo = c;
         // 参照の腕（RR）も重ねて描く。光線は視野 1 の十字で、光線・書き出しの設定の欄も開いて見せる
         self.c.d.overlay.items = ["TR", "RR"]
@@ -612,7 +614,7 @@ impl App {
     fn tour_free_edit(&mut self, ctx: &egui::Context) {
         // 空の文書から面を足していく: 平面 1 枚の面の並びに半径と硝材を入れて玉にし、後ろに平面を足す
         let mut c = combo::Combo::with_elems(Vec::new());
-        c.aperture.value = 10.0;
+        c.sys.aperture.value = 10.0;
         c.insert_plane(0);
         let mut rows = c.elems()[0].surf_rows();
         rows[0].radius = 50.0;

@@ -156,14 +156,14 @@ fn flow_system_settings() {
     let mut d = Drive::new("system settings", open(P6));
     d.menu(&["Panels", "System settings"]);
     d.press("F d C");
-    let w = &d.app().c.d.doc.combo.waves;
+    let w = &d.app().c.d.doc.combo.sys.wavelengths;
     assert_eq!(w.len(), 3, "[system settings] {w:?}");
     d.type_into("Entrance pupil diameter [mm]", 0, "4.5");
     let c = &d.app().c.d.doc.combo;
     assert!(
-        c.aperture.value == 4.5,
+        c.sys.aperture.value == 4.5,
         "[system settings] {:?} {}",
-        c.aperture,
+        c.sys.aperture,
         c.lead_dia()
     );
     d.expect("F d C", "the panel closed");

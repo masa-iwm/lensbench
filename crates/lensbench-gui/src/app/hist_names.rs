@@ -196,6 +196,29 @@ fn what(c: &Combo, path: &[Seg]) -> String {
         Some(Seg::Index(k)) => Some(*k),
         _ => None,
     };
+    // 系の値（組合せの sys、プロジェクトの項目名）
+    if key(0) == Some("sys") {
+        let fields = || tr("Fields").to_string();
+        return match (key(1), key(2), idx(2), idx(3), idx(4)) {
+            (Some("wavelengths"), _, Some(i), _, _) if key(3) == Some("um") => {
+                SysQ::Wave(i).label()
+            }
+            (Some("wavelengths"), _, Some(i), _, _) if key(3) == Some("weight") => {
+                SysQ::WaveW(i).label()
+            }
+            (Some("wavelengths"), ..) => tr("Wavelengths").into(),
+            (Some("fields"), Some("points"), _, Some(i), Some(0)) => SysQ::FieldX(i).label(),
+            (Some("fields"), Some("points"), _, Some(i), Some(1)) => SysQ::FieldY(i).label(),
+            (Some("fields"), Some("weights"), _, Some(i), _) => SysQ::FieldW(i).label(),
+            (Some("fields"), Some("kind"), ..) => SysQ::FieldType.label(),
+            (Some("fields"), ..) => fields(),
+            (Some("aperture"), ..) => SysQ::ApType.label(),
+            (Some("primary"), ..) => SysQ::Primary.label(),
+            (Some("object_distance"), ..) => SysQ::ObjDist.label(),
+            (Some("telecentric"), ..) => SysQ::Telecentric.label(),
+            _ => join(&path[1..]),
+        };
+    }
     match (key(0), idx(1)) {
         (Some("picks"), Some(k)) => {
             let label = c.elems().get(k).map(|p| p.label()).unwrap_or_default();
@@ -205,17 +228,6 @@ fn what(c: &Combo, path: &[Seg]) -> String {
             }
             return format!("{el} {}", pick_field(&path[2..]));
         }
-        (Some("waves"), Some(i)) => match key(2) {
-            Some("um") => return SysQ::Wave(i).label(),
-            Some("w") => return SysQ::WaveW(i).label(),
-            _ => {}
-        },
-        (Some("fields"), Some(i)) => match key(2) {
-            Some("x") => return SysQ::FieldX(i).label(),
-            Some("y") => return SysQ::FieldY(i).label(),
-            Some("w") => return SysQ::FieldW(i).label(),
-            _ => {}
-        },
         (Some("states"), Some(i)) if key(2) == Some("system") => {
             let st = c.state_list().get(i).cloned().unwrap_or_default();
             let item = match key(3) {
@@ -249,15 +261,8 @@ fn what(c: &Combo, path: &[Seg]) -> String {
         _ => {}
     }
     match (key(0), path.len()) {
-        (Some("aperture"), 1) => SysQ::ApType.label(),
         (Some("ap_value"), 1) => SysQ::ApValue.label(),
-        (Some("field_kind"), 1) => SysQ::FieldType.label(),
-        (Some("primary"), 1) => SysQ::Primary.label(),
-        (Some("object_distance"), 1) => SysQ::ObjDist.label(),
-        (Some("telecentric"), 1) => SysQ::Telecentric.label(),
         (Some("epd"), 1) => tr("Stop diameter").into(),
-        (Some("waves"), 1) => tr("Wavelengths").into(),
-        (Some("fields"), 1) => tr("Fields").into(),
         (Some("state"), 1) => tr("Current state").into(),
         (Some("states"), _) => tr("States").into(),
         _ => join(path),
@@ -385,7 +390,7 @@ mod tests {
     fn steps_name_what_changed() {
         let a = sample();
         let mut b = a.clone();
-        b.waves[0].um = 0.6563;
+        b.sys.wavelengths[0].um = 0.6563;
         let s = describe(&a, &b, None);
         assert!(
             s.title.contains("Wavelength 1") && s.title.contains("→ 0.6563"),
@@ -414,8 +419,8 @@ mod tests {
         assert!(s.title.contains("surface 1 thickness: 6 → 7"), "{s:?}");
         // 多くの所: 1 行目＋ほか、中身は全部
         let mut b = a.clone();
-        b.waves[0].um = 0.5;
-        b.fields[1].y = 9.0;
+        b.sys.wavelengths[0].um = 0.5;
+        b.sys.fields.points[1][1] = 9.0;
         b.set_lead_dia(3.0);
         let s = describe(&a, &b, None);
         assert_eq!(s.details.len(), 3, "{s:?}");

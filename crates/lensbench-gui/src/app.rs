@@ -2269,7 +2269,7 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
         c0.name = "C1 二枚のカタログレンズ".into();
         c0.set_lead_dia(8.0);
         c0.stop_gap = 5.0;
-        c0.fields = [0.0, 2.0, 4.0].map(FieldPt::y).to_vec();
+        c0.set_fields(&[0.0, 2.0, 4.0].map(FieldPt::y));
         c0
     };
     c1.set_elems_air(vec![cat("PCX-100", 3.0, false), cat("ACH-45", 30.0, true)]);
@@ -2278,7 +2278,7 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
         c0.name = "C2 折り曲げ鏡の後の玉".into();
         c0.set_lead_dia(8.0);
         c0.stop_gap = 10.0;
-        c0.fields = [0.0, 2.0, 3.0].map(FieldPt::y).to_vec();
+        c0.set_fields(&[0.0, 2.0, 3.0].map(FieldPt::y));
         c0
     };
     let mut m = Pick::new(ElemKind::Mirror);
@@ -2288,10 +2288,10 @@ fn sample_combos() -> Vec<(&'static str, Combo)> {
         let mut c0 = Combo::with_elems(Vec::new());
         c0.name = "C3 絞りを挟む 3 枚（有限物体）".into();
         c0.set_aperture_kind(ApertureKind::Na);
-        c0.aperture.value = 0.04;
-        c0.field_kind = FieldKind::ObjectHeight;
-        c0.fields = [0.0, 3.0, 6.0].map(FieldPt::y).to_vec();
-        c0.object_distance = Some(100.0);
+        c0.sys.aperture.value = 0.04;
+        c0.sys.fields.kind = FieldKind::ObjectHeight;
+        c0.set_fields(&[0.0, 3.0, 6.0].map(FieldPt::y));
+        c0.sys.object_distance = Some(100.0);
         c0
     };
     let mut st = Pick::new(ElemKind::Stop);

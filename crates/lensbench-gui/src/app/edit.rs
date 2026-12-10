@@ -43,7 +43,7 @@ mod tests {
         let a = sample();
         let mut b = a.clone();
         b.set_lead_dia(7.5);
-        b.fields[1].y = 3.0;
+        b.sys.fields.points[1][1] = 3.0;
         let e = Edit::between(&a, &b).expect("changed");
         assert_eq!(e.ops.len(), 2, "{e:?}");
         assert!(e
@@ -62,9 +62,9 @@ mod tests {
         let a = sample();
         let mut b = a.clone();
         b.remove_elem(0);
-        b.waves.push(crate::sysset::Wave::um(0.7));
+        b.sys.wavelengths.push(crate::sysset::Wave::um(0.7));
         b.lead_air = Some(1.25);
-        b.floating_clip = false;
+        b.sys.floating_clip = false;
         let e = Edit::between(&a, &b).expect("changed");
         let e: Edit = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
         let mut c = a.clone();

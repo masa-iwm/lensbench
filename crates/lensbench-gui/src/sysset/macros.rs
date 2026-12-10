@@ -3,8 +3,8 @@
 //! 後ろの番号を詰める。ソルブが指しているマクロは消さない
 
 use egui::{RichText, Ui};
+use lensbench_core::zpl_solve::Macro;
 use lensbench_project::edit_spec::{Ref, SurfaceOp};
-use serde_json::{json, Value};
 
 use crate::combo::Combo;
 use crate::i18n::{tr, trf};
@@ -21,12 +21,9 @@ pub(crate) fn ui(ui: &mut Ui, c: &mut Combo, weak: egui::Color32) -> bool {
     );
     let mut drop = None;
     let mut rename = None;
-    for i in 0..c.macros.len() {
-        let name = c.macros[i]["name"].as_str().unwrap_or_default().to_string();
-        let mut src = c.macros[i]["source"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string();
+    for i in 0..c.sys.macros.len() {
+        let name = c.sys.macros[i].name.clone();
+        let mut src = c.sys.macros[i].source.clone();
         ui.add_space(4.0);
         let used = uses(c, i, &name);
         let lbl = ui.label(RichText::new(format!("{}. {name}", i + 1)).strong());
@@ -61,7 +58,8 @@ pub(crate) fn ui(ui: &mut Ui, c: &mut Combo, weak: egui::Color32) -> bool {
             );
         }
         if r.changed() {
-            c.macros[i]["source"] = Value::String(src);
+            // 解釈した文を捨てる（次に使うときに解釈し直す）
+            c.sys.macros[i] = Macro::unparsed(&name, &src);
             changed = true;
         }
     }
@@ -142,16 +140,16 @@ fn rename_macro(c: &mut Combo, i: usize, n: &str) -> Result<(), String> {
     if n.is_empty() || n.contains('"') {
         return Err(tr("A macro name must not be empty or contain \"").into());
     }
-    let taken = c.macros.iter().enumerate().any(|(k, m)| {
-        k != i
-            && m["name"]
-                .as_str()
-                .is_some_and(|x| x.eq_ignore_ascii_case(n))
-    });
+    let taken = c
+        .sys
+        .macros
+        .iter()
+        .enumerate()
+        .any(|(k, m)| k != i && m.name.eq_ignore_ascii_case(n));
     if taken {
         return Err(trf("The macro name {} is used", &[&n]));
     }
-    let old = c.macros[i]["name"].as_str().unwrap_or_default().to_string();
+    let old = c.sys.macros[i].name.clone();
     for o in c
         .elems_mut()
         .flat_map(|p| p.ops_mut().into_iter().flatten())
@@ -168,13 +166,13 @@ fn rename_macro(c: &mut Combo, i: usize, n: &str) -> Result<(), String> {
             *r = Ref::Name(n.to_string());
         }
     }
-    c.macros[i]["name"] = Value::String(n.to_string());
+    c.sys.macros[i].name = n.to_string();
     Ok(())
 }
 
 /// マクロ i を消す（指すソルブがあれば消さない）。後ろのマクロを番号で指すソルブは番号を詰める
 fn remove_macro(c: &mut Combo, i: usize) -> bool {
-    let name = c.macros[i]["name"].as_str().unwrap_or_default().to_string();
+    let name = c.sys.macros[i].name.clone();
     if uses(c, i, &name) > 0 {
         return false;
     }
@@ -197,7 +195,7 @@ fn remove_macro(c: &mut Combo, i: usize) -> bool {
             _ => {}
         }
     }
-    c.macros.remove(i);
+    c.sys.macros.remove(i);
     true
 }
 
@@ -211,19 +209,15 @@ fn shift(r: &mut Ref, i: usize) {
 
 /// 新しいマクロ（名前は MACRO1 … のうち空いているもの、文は 0 を返すだけ）
 fn add_macro(c: &mut Combo) {
-    let free = |n: &str| {
-        !c.macros.iter().any(|m| {
-            m["name"]
-                .as_str()
-                .is_some_and(|x| x.eq_ignore_ascii_case(n))
-        })
-    };
+    let free = |n: &str| !c.sys.macros.iter().any(|m| m.name.eq_ignore_ascii_case(n));
     let name = (1..)
         .map(|k| format!("MACRO{k}"))
         .find(|n| free(n))
         .unwrap_or_default();
-    c.macros
-        .push(json!({ "name": name, "source": "! the value of the solve\nSOLVERETURN 0\n" }));
+    c.sys.macros.push(Macro::unparsed(
+        &name,
+        "! the value of the solve\nSOLVERETURN 0\n",
+    ));
 }
 
 /// 文の誤り（解釈できない行の最初のもの。走らせるとそこで止まる）
@@ -278,13 +272,13 @@ mod tests {
     #[test]
     fn add_rename_and_refuse_a_used_name() {
         let mut c = combo();
-        assert_eq!(c.macros[1]["name"], "MACRO2");
+        assert_eq!(c.sys.macros[1].name, "MACRO2");
         assert_eq!(uses(&c, 1, "MACRO2"), 2);
         assert_eq!(uses(&c, 0, "MACRO1"), 0);
         assert!(rename_macro(&mut c, 1, "macro1").is_err());
         assert!(rename_macro(&mut c, 1, "").is_err());
         rename_macro(&mut c, 1, "FOCUS").unwrap();
-        assert_eq!(c.macros[1]["name"], "FOCUS");
+        assert_eq!(c.sys.macros[1].name, "FOCUS");
         assert!(matches!(&c.elems()[0].ops()[0], SurfaceOp::AddSolve(s)
             if s.macro_ref == Some(Ref::Name("FOCUS".into()))));
         assert_eq!(uses(&c, 1, "FOCUS"), 2);
@@ -296,7 +290,7 @@ mod tests {
         let mut c = combo();
         assert!(!remove_macro(&mut c, 1));
         assert!(remove_macro(&mut c, 0));
-        assert_eq!(c.macros.len(), 1);
+        assert_eq!(c.sys.macros.len(), 1);
         assert!(matches!(&c.elems()[0].ops()[1], SurfaceOp::AddMacroSolve(m)
             if m.macro_ref == Ref::Index(0)));
         assert_eq!(uses(&c, 0, "MACRO2"), 2);

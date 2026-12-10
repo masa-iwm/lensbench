@@ -532,13 +532,13 @@ fn surface_rows_remap_faces_and_coordinate_breaks() {
 #[test]
 fn glrs_follows_face_shifts() {
     let mut c = Combo::default();
-    c.extra.glrs = Some(
+    c.sys.glrs = Some(
         serde_json::from_value::<lensbench_project::SurfAt>(json!({ "block": "S", "surface": 1 }))
             .unwrap(),
     );
     c.shift_block_refs("T", &|x| Some(x + 1));
     assert_eq!(
-        c.extra.glrs,
+        c.sys.glrs,
         Some(
             serde_json::from_value::<lensbench_project::SurfAt>(
                 json!({ "block": "S", "surface": 1 })
@@ -548,7 +548,7 @@ fn glrs_follows_face_shifts() {
     );
     c.shift_block_refs("S", &|x| Some(if x >= 1 { x + 1 } else { x }));
     assert_eq!(
-        c.extra.glrs,
+        c.sys.glrs,
         Some(
             serde_json::from_value::<lensbench_project::SurfAt>(
                 json!({ "block": "S", "surface": 2 })
@@ -559,7 +559,7 @@ fn glrs_follows_face_shifts() {
     // 座標ブレークの付け替えは面の基準を動かさない
     c.shift_block_cb_refs("S", &|_| None);
     assert_eq!(
-        c.extra.glrs,
+        c.sys.glrs,
         Some(
             serde_json::from_value::<lensbench_project::SurfAt>(
                 json!({ "block": "S", "surface": 2 })
@@ -567,7 +567,7 @@ fn glrs_follows_face_shifts() {
             .unwrap()
         )
     );
-    c.extra.glrs = Some(
+    c.sys.glrs = Some(
         serde_json::from_value::<lensbench_project::SurfAt>(
             json!({ "block": "S", "surface": 0, "coordbrk": true }),
         )
@@ -575,7 +575,7 @@ fn glrs_follows_face_shifts() {
     );
     c.shift_block_cb_refs("S", &|x| Some(x + 1));
     assert_eq!(
-        c.extra.glrs,
+        c.sys.glrs,
         Some(
             serde_json::from_value::<lensbench_project::SurfAt>(
                 json!({ "block": "S", "surface": 1, "coordbrk": true })
@@ -584,9 +584,9 @@ fn glrs_follows_face_shifts() {
         )
     );
     c.shift_block_refs("S", &|_| None);
-    assert!(c.extra.glrs.is_some());
+    assert!(c.sys.glrs.is_some());
     c.shift_block_cb_refs("S", &|_| None);
-    assert_eq!(c.extra.glrs, None);
+    assert_eq!(c.sys.glrs, None);
 }
 
 /// 中身を変えない要素（カタログの玉）の面の種類は、上書きで書ける種類だけ変えられ、書けない種類は誤りで何も変えない

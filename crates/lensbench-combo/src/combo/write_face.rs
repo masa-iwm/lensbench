@@ -666,7 +666,7 @@ impl Combo {
     /// 大域座標の基準の面（`glrs` の {"block": id, "surface": i}、cb なら座標ブレーク）を map で付け替える。
     /// 面が無くなれば基準を既定（面 1）に戻す
     fn shift_glrs(&mut self, id: &str, cb: bool, map: &dyn Fn(usize) -> Option<usize>) {
-        let Some(lensbench_project::SurfAt::Block(g)) = self.extra.glrs.as_mut() else {
+        let Some(lensbench_project::SurfAt::Block(g)) = self.sys.glrs.as_mut() else {
             return;
         };
         if g.block != id || g.coordbrk != cb {
@@ -674,7 +674,7 @@ impl Combo {
         }
         match map(g.surface) {
             Some(j) => g.surface = j,
-            None => self.extra.glrs = None,
+            None => self.sys.glrs = None,
         }
     }
 

@@ -42,7 +42,7 @@ pub enum FieldSolveSpec {
     DirDiff { s1: SurfAt, s2: SurfAt },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FieldsSpec {
     #[serde(rename = "type", default)]
     pub kind: FieldKind,
@@ -826,7 +826,7 @@ pub const PROJECT_FORMAT: &str = "lensbench-project";
 /// プロジェクトファイルの形式の版。これより新しい版のファイルは読まない（知らない項目を落として黙って計算しないよう）
 pub const PROJECT_FORMAT_VERSION: u32 = 2;
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Project {
     /// 形式の印 "lensbench-project"。書くときはいつも付ける（省略したファイルは今の版として読む）
     #[serde(default, skip_serializing_if = "Option::is_none")]

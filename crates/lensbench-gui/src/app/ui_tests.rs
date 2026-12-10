@@ -1046,12 +1046,12 @@ fn sysset_wave_and_field_cells_edit() {
     press(&mut h, p);
     let p = center(&h, 1, "Wavelength");
     edit(&mut h, p, "0.5");
-    let w = h.state().c.d.doc.combo.waves.clone();
+    let w = h.state().c.d.doc.combo.sys.wavelengths.clone();
     assert!((w[0].um - 0.5).abs() < 1e-9, "{w:?}");
     // 視野の表（2 行目の y）
     let p = center(&h, 2, "y [");
     edit(&mut h, p, "3");
-    let f = h.state().c.d.doc.combo.fields.clone();
+    let f = h.state().c.d.doc.combo.fields().clone();
     assert!(format!("{f:?}").contains("3.0"), "{f:?}");
 }
 
@@ -1084,7 +1084,7 @@ fn coating_column_gets_the_coatings_of_the_system() {
     let bad = std::env::temp_dir().join(format!("lb_gui_bad_coat_{}", std::process::id()));
     std::fs::create_dir_all(&bad).unwrap();
     let cof = bad.join("NO_SUCH.DAT").to_string_lossy().into_owned();
-    h.state_mut().c.d.doc.combo.coating_file = Some(cof);
+    h.state_mut().c.d.doc.combo.sys.coating_file = Some(cof);
     let p = h.state().c.d.doc.combo.project();
     h.state_mut().c.build_combo(p);
     settle(&mut h);

@@ -54,7 +54,10 @@ fn system_rows() {
     assert_eq!(c.state_snap("A").unwrap().waves[1].um, 0.55);
     assert!(w2.own(&c, "A") && !w2.own(&c, "B"));
     assert!(items(&c, false, &[]).contains(&w2));
-    assert_eq!(w2.get(&c, Some("B"), &cx), Some(Val::Num(c.waves[1].um)));
+    assert_eq!(
+        w2.get(&c, Some("B"), &cx),
+        Some(Val::Num(c.sys.wavelengths[1].um))
+    );
     // 開口の種類を F 値にすると初めの値
     let at = Item::Sys(SysQ::ApType);
     at.set(&mut c, Some("B"), Val::Choice(1, &AP_KEYS), &cx);
@@ -72,7 +75,7 @@ fn system_rows() {
     assert!(!c.state_has_sys("A"));
     // 基本を変える
     w2.set(&mut c, None, Val::Num(0.6), &cx);
-    assert_eq!(c.waves[1].um, 0.6);
+    assert_eq!(c.sys.wavelengths[1].um, 0.6);
 }
 
 /// 面の行: 足すと全部の状態に今の値が入り、状態の列を変えるとその状態だけ、行を消すと上書きが外れる
@@ -224,7 +227,7 @@ fn stop_tele_rows() {
     assert!(!Item::Stop.own(&c, "A"));
     let tele = Item::Sys(SysQ::Telecentric);
     tele.set(&mut c, Some("A"), Val::Bool(true), &cx);
-    assert!(c.state_snap("A").unwrap().telecentric && !c.telecentric);
+    assert!(c.state_snap("A").unwrap().telecentric && !c.sys.telecentric);
 }
 
 /// ピックアップ: 状態 B の値を A の値 × 倍率 ＋ オフセットに保ち、状態の名前を変える・消すと付いていく
@@ -901,13 +904,13 @@ fn state_keeps_only_changed_system_values() {
     let mut s = c.state_snap("A").unwrap();
     s.waves.truncate(1);
     c.set_state_snap("A", &s);
-    c.waves.push(crate::sysset::Wave::um(0.8));
+    c.sys.wavelengths.push(crate::sysset::Wave::um(0.8));
     assert_eq!(c.state_snap("A").unwrap().waves.len(), 1);
     // 状態で足した波長は、基本で減らしても残る
     let mut s = c.state_snap("A").unwrap();
     s.waves = vec![crate::sysset::Wave::um(0.7), crate::sysset::Wave::um(0.9)];
     c.set_state_snap("A", &s);
-    c.waves.truncate(1);
+    c.sys.wavelengths.truncate(1);
     let w: Vec<f64> = c
         .state_snap("A")
         .unwrap()

@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use crate::combo_tree::Loc;
 pub use crate::combo_tree::{Branch, Gap};
 use crate::i18n::{tr, trf};
-use crate::sysset::{Aiming, ApertureKind, FieldKind, FieldPt, FieldSolve, Wave};
+use crate::sysset::{ApertureKind, FieldSolve};
 use lensbench_project::edit_ops::{BlockRef, Ref, SurfaceOp};
 
 pub use layout_json::pts;
@@ -41,7 +41,6 @@ pub mod state_set;
 pub mod state_sys;
 pub mod states;
 mod surf_list;
-mod sys_extra;
 pub mod write_face;
 mod zgroup;
 mod zmx_info;
@@ -54,7 +53,6 @@ pub use kind_data::KindData;
 pub use mech::MechPick;
 pub use mirror::MirrorData;
 pub use states::{remap_rank, McComment, McPick, StateMap};
-pub use sys_extra::SysExtra;
 pub use zgroup::{ZGroup, ZmxSrc};
 pub use zmx_info::zmx_stop_info;
 
@@ -624,40 +622,15 @@ pub struct Combo {
     pub(crate) picks: Vec<Pick>,
     /// 置く機構部品
     pub mechanics: Vec<MechPick>,
-    /// 開口（プロジェクトの aperture。EPD は入射瞳径 [mm]、Float は値なし）
-    pub aperture: lensbench_project::ApertureSpec,
     /// 前の絞り（絞りの要素が無いとき最初の要素の前に置く絞り）の半径 [mm]。開口が EPD なら使わず、
     /// 入射瞳径の半分（[`Combo::lead_semi`]）
     pub stop_semi: f64,
     /// 絞りから最初の要素まで [mm]
     pub stop_gap: f64,
-    /// 視野の種類
-    pub field_kind: FieldKind,
-    /// 条件で定める視野の条件
+    /// 条件で定める視野の条件（面の欄は打った文字のまま持つ下書き。書き出すときに読む）
     pub field_solve: FieldSolve,
-    /// 視野（x, y と重み）
-    pub fields: Vec<FieldPt>,
-    /// 波長 [µm] と重み
-    pub waves: Vec<Wave>,
-    /// 主波長（1 始まり）
-    pub primary: usize,
-    /// 物体面から最初の要素（前の絞り）まで [mm]。None なら無限遠
-    pub object_distance: Option<f64>,
-    /// 物体側テレセントリック（物体が有限のときだけ）
-    pub telecentric: bool,
-    pub aiming: Aiming,
-    /// アフォーカル像空間の角度の単位（ur・mr・rr・as・am・dg）。None ならアフォーカルにしない
-    pub afocal: Option<lensbench_core::system::AfocalUnit>,
-    /// 浮動開口（半直径を固定した面）の外の光線をけるか（プロジェクトの floating_clip）。既定（ける）は書かない
-    #[serde(skip_serializing_if = "Clone::clone")]
-    pub floating_clip: bool,
-    /// 機構部品の穴の外に出た光線を解析でもけるか（プロジェクトの mech_clip）。既定（ける）は書かない
-    #[serde(skip_serializing_if = "Clone::clone")]
-    pub mech_clip: bool,
     /// BS を通る順の透過 T・反射 R の並び（プロジェクトの path。足りない文字は BS の既定の口）
     pub path: String,
-    /// 硝材カタログ（AGF の名前、前ほど優先。プロジェクトの glass_catalogs）
-    pub glass_catalogs: Vec<String>,
     /// 状態（プロジェクトの states。系の値は `system`、要素・空気・群の値は `set`、ピックアップは `picks` に
     /// プロジェクトの形のまま持つ。面の上書き・絞りは要素の state_edits・state_stop）。系の値は基本と違う項目だけを持つ
     /// （[`Combo::state_snap`]）
@@ -676,14 +649,6 @@ pub struct Combo {
     /// 多重構成の表で並べ替えた組合せの行の順位（要素の行は [`Pick::mc_rank`]。`gui.view.mc_order` に保存）
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub mc_rank: BTreeMap<String, u32>,
-    /// 膜（フィルタ）の定義（プロジェクトの coatings）
-    pub coatings: BTreeMap<String, lensbench_project::filter::CoatSpec>,
-    /// 膜ファイル（プロジェクトの `coating_file`。.zmx を分けたときはその膜ファイル）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub coating_file: Option<String>,
-    /// ZPL のマクロ（プロジェクトの `macros`。.zmx を分けたときはそのソルブのマクロ。名前と文の JSON のまま持つ）
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub macros: Vec<Value>,
     /// 群の役割・移動（名前は要素の group）
     pub groups: Vec<GroupDef>,
     /// 最後に置く検出器（拡張の検出器のブロック、[`crate::ext::Detector`]）
@@ -691,9 +656,13 @@ pub struct Combo {
     /// 最初の要素の前の空気（前の絞りが無いとき。開いたプロジェクトの先頭の空気、往路を戻る鏡は復路でも通る）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lead_air: Option<f64>,
-    /// 欄に出さない系の値（視野の正規化・GLRS・温度と気圧）
-    #[serde(skip_serializing_if = "SysExtra::is_empty")]
-    pub extra: SysExtra,
+    /// 系の値（ブロック・状態・機構部品・GUI の欄を除いたプロジェクト。開口・波長・物体距離・エイミング・
+    /// clip・硝材カタログ・膜・マクロ・像面・物体面・環境など）
+    pub sys: lensbench_project::Project,
+    /// 面の仕上げの一覧（[`lensbench_project::finish_json`] の形。プロジェクトでは面の行・玉の縁・機構部品などに
+    /// 分けて書く。非順次の追跡の散乱・反射率）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finishes: Option<Value>,
 }
 
 /// 組合せの群（プロジェクトの group ブロック）の役割と移動
@@ -724,44 +693,42 @@ pub(crate) fn is_zero_usize(n: &usize) -> bool {
     *n == 0
 }
 
+/// 前の絞りの半径の既定 [mm]。開口が EPD のときは使わないので、この値にそろえる（同じ系の組合せが等しく見える）
+pub const STOP_SEMI: f64 = 2.5;
+
+/// 新しい組合せの系の値（EPD 5 mm、F・d・C 線、視野 0・1・2 度、SCHOTT）
+fn default_sys() -> lensbench_project::Project {
+    serde_json::from_value(json!({
+        "wavelengths": [{"um": 0.4861327}, {"um": 0.5875618}, {"um": 0.6562725}],
+        "primary": 2,
+        "aperture": {"type": "epd", "value": 5.0},
+        "fields": {"type": "angle", "points": [[0.0, 0.0], [0.0, 1.0], [0.0, 2.0]]},
+        "blocks": []
+    }))
+    .expect("default system values")
+}
+
 impl Default for Combo {
     fn default() -> Self {
         Combo {
             name: tr("Catalog lens combination").into(),
             picks: Vec::new(),
             mechanics: Vec::new(),
-            aperture: lensbench_project::ApertureSpec {
-                kind: ApertureKind::Epd,
-                value: 5.0,
-            },
-            stop_semi: 2.5,
+            stop_semi: STOP_SEMI,
             stop_gap: 2.0,
-            field_kind: FieldKind::Angle,
             field_solve: FieldSolve::default(),
-            fields: [0.0, 1.0, 2.0].map(FieldPt::y).to_vec(),
-            waves: [0.4861327, 0.5875618, 0.6562725].map(Wave::um).to_vec(),
-            primary: 2,
-            object_distance: None,
-            telecentric: false,
-            aiming: Aiming::Off,
-            afocal: None,
-            floating_clip: true,
-            mech_clip: true,
             path: String::new(),
-            glass_catalogs: vec!["SCHOTT".into()],
             states: Vec::new(),
             state: None,
             sys_own: Default::default(),
             mc_picks: Vec::new(),
             mc_comments: Vec::new(),
             mc_rank: BTreeMap::new(),
-            coatings: BTreeMap::new(),
-            coating_file: None,
-            macros: Vec::new(),
             groups: Vec::new(),
             detector: None,
             lead_air: None,
-            extra: SysExtra::default(),
+            sys: default_sys(),
+            finishes: None,
         }
     }
 }
@@ -821,8 +788,8 @@ impl Combo {
 
     /// 前の絞りの半径 [mm]（開口が EPD なら入射瞳径の半分）
     pub fn lead_semi(&self) -> f64 {
-        match self.aperture.kind {
-            ApertureKind::Epd => self.aperture.value / 2.0,
+        match self.sys.aperture.kind {
+            ApertureKind::Epd => self.sys.aperture.value / 2.0,
             _ => self.stop_semi,
         }
     }
@@ -834,25 +801,29 @@ impl Combo {
 
     /// 前の絞りの径を d [mm] に（開口が EPD なら入射瞳径）
     pub fn set_lead_dia(&mut self, d: f64) {
-        match self.aperture.kind {
-            ApertureKind::Epd => self.aperture.value = d,
+        match self.sys.aperture.kind {
+            ApertureKind::Epd => self.sys.aperture.value = d,
             _ => self.stop_semi = d / 2.0,
         }
     }
 
     /// 開口の種類を k に（値のある種類に替えたら初めの値。EPD から替えたら前の絞りの径は入射瞳径のまま）
     pub fn set_aperture_kind(&mut self, k: ApertureKind) {
-        if k == self.aperture.kind {
+        if k == self.sys.aperture.kind {
             return;
         }
         let dia = 2.0 * self.lead_semi();
-        self.aperture.kind = k;
-        self.aperture.value = match k {
+        self.sys.aperture.kind = k;
+        self.sys.aperture.value = match k {
             ApertureKind::Epd => dia,
             ApertureKind::Float => 0.0,
             k => crate::sysset::ApertureField::initial(k),
         };
-        self.stop_semi = dia / 2.0;
+        self.stop_semi = if k == ApertureKind::Epd {
+            STOP_SEMI
+        } else {
+            dia / 2.0
+        };
     }
 
     /// 前に絞りを置くか（絞りの要素が分岐の先にも無いとき）
@@ -996,14 +967,14 @@ impl Combo {
         if !self.mechanics.is_empty() {
             v["mechanics"] = Value::Array(self.mechanics.iter().map(MechPick::json).collect());
         }
-        if !self.coatings.is_empty() {
-            v["coatings"] = serde_json::to_value(&self.coatings).unwrap_or_default();
+        if !self.sys.coatings.is_empty() {
+            v["coatings"] = serde_json::to_value(&self.sys.coatings).unwrap_or_default();
         }
-        if let Some(f) = &self.coating_file {
+        if let Some(f) = &self.sys.coating_file {
             v["coating_file"] = json!(f);
         }
-        if !self.macros.is_empty() {
-            v["macros"] = Value::Array(self.macros.clone());
+        if !self.sys.macros.is_empty() {
+            v["macros"] = serde_json::to_value(&self.sys.macros).unwrap_or_default();
         }
         if !states.is_empty() {
             v["states"] = Value::Array(

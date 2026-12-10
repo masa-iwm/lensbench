@@ -69,10 +69,10 @@ fn flow_multi_config_cell() {
 fn flow_macro_solve() {
     use lensbench_project::edit_spec::{Ref, SurfaceOp};
     let mut d = Drive::new("macro solve", open(P6));
-    d.h.state_mut().c.d.doc.combo.macros = vec![serde_json::json!({
-        "name": "M1",
-        "source": "SOLVERETURN 3",
-    })];
+    d.h.state_mut().c.d.doc.combo.sys.macros = vec![lensbench_core::zpl_solve::Macro::unparsed(
+        "M1",
+        "SOLVERETURN 3",
+    )];
     d.h.run_steps(2);
     d.press_where("the thickness of surface 2", |l| l == "Surface 2 Thickness");
     d.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
@@ -143,6 +143,6 @@ fn flow_macro_solve() {
     d.menu(&["Panels", "System settings"]);
     d.press("ZPL macros (1)");
     d.type_into("Macro name", 0, "FOCUS");
-    assert_eq!(d.app().c.d.doc.combo.macros[0]["name"], "FOCUS");
+    assert_eq!(d.app().c.d.doc.combo.sys.macros[0].name, "FOCUS");
     assert_eq!(solve_of(&d), Some(Ref::Name("FOCUS".into())));
 }
