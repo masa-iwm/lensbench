@@ -240,14 +240,22 @@ fn flow_optimize_block_vars() {
         "[optimize vars] the air id was not fixed"
     );
     // 住所の名前の値を当てる: 面の半径・空気の厚さ・要素の偏心
-    let (mv, _) = sys
+    // 構成で移動が変わる群（P6 の front）の移動は候補に出ない
+    assert!(
+        !sys.moves.iter().any(|(m, _, shift)| m == "front" && *shift),
+        "[optimize vars] {:?}",
+        sys.moves
+    );
+    let (mv, _, _) = sys
         .moves
         .iter()
-        .find(|(m, g)| {
-            !g && {
+        .find(|(m, place, _)| {
+            *place && {
                 let c = &d.app().c.d.doc.combo;
-                let l = c.ids_all().into_iter().find(|x| x.1 == *m).unwrap().0;
-                !c.has_state_place_values(&l) && c.get(&l).unwrap().base_place().tilt == [0.0; 3]
+                c.ids_all()
+                    .into_iter()
+                    .find(|x| x.1 == *m)
+                    .is_some_and(|(l, _)| c.get(&l).unwrap().base_place().tilt == [0.0; 3])
             }
         })
         .cloned()

@@ -51,31 +51,52 @@ pub(crate) fn check_op_refs(blocks: &[Block]) -> Result<(), String> {
     let mut sites = Vec::new();
     face_sites(blocks, &mut sites);
     for (name, f, _) in sites {
-        for (k, op) in f.surface_ops.iter().enumerate() {
-            let mut op = op.clone();
-            // 当てる面（surface・dst）はこのブロックの面の番号
-            *op.target_mut() = BlockRef::Block(crate::edit_spec::BlockFace {
-                block: String::new(),
-                surface: 0,
-                coordbrk: false,
-                back: false,
-                pass: 0,
-            });
-            op.to_edit(|r| match r {
-                BlockRef::Block(_) => Ok(Some(Ref::Index(0))),
-                BlockRef::Sys(r) => {
-                    let r = match r {
-                        Ref::Index(i) => i.to_string(),
-                        Ref::Name(n) => format!("{n:?}"),
-                    };
-                    Err(format!(
-                        "block {name} surface_ops {}: {} names surface {r} of the expanded system; write a block surface {{\"block\": id, \"surface\": i}}",
-                        k + 1,
-                        op.name()
-                    ))
-                }
-            })?;
+        check_ops(&format!("block {name}"), &f.surface_ops)?;
+    }
+    Ok(())
+}
+
+/// 状態の `set` の `surface_ops` も、系の面の番号・名前で指していないか（基本のブロックと同じ決まり）
+pub(crate) fn check_state_op_refs(states: &[crate::State]) -> Result<(), String> {
+    for st in states {
+        for (id, m) in &st.set {
+            let Some(v) = m.get("surface_ops") else {
+                continue;
+            };
+            let ops: Vec<SurfaceOp> = serde_json::from_value(v.clone())
+                .map_err(|e| format!("state {} {id} surface_ops: {e}", st.name))?;
+            check_ops(&format!("state {} block {id}", st.name), &ops)?;
         }
+    }
+    Ok(())
+}
+
+/// 面の操作の並び ops（where の）の参照が、ブロックの面で書かれているか
+fn check_ops(at: &str, ops: &[SurfaceOp]) -> Result<(), String> {
+    for (k, op) in ops.iter().enumerate() {
+        let mut op = op.clone();
+        // 当てる面（surface・dst）はこのブロックの面の番号
+        *op.target_mut() = BlockRef::Block(crate::edit_spec::BlockFace {
+            block: String::new(),
+            surface: 0,
+            coordbrk: false,
+            back: false,
+            pass: 0,
+        });
+        op.to_edit(|r| match r {
+            BlockRef::Block(_) => Ok(Some(Ref::Index(0))),
+            BlockRef::Sys(r) => {
+                let r = match r {
+                    Ref::Index(i) => i.to_string(),
+                    Ref::Name(n) => format!("{n:?}"),
+                };
+                Err(format!(
+                    "{at} surface_ops {}: {} names surface {r} of the expanded system; write a block surface {{\"block\": id, \"surface\": i}}",
+                    k + 1,
+                    op.name()
+                ))
+            }
+        })?;
     }
     Ok(())
 }

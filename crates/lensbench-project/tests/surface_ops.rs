@@ -207,6 +207,20 @@ fn surface_ops_are_typed() {
     assert!(e.to_string().contains("surface_ops"), "{e}");
 }
 
+/// 状態の `set` の `surface_ops` も、ほかの面はブロックの面で書く（系の面の番号は読み込みで断る）
+#[test]
+fn state_surface_ops_name_block_surfaces() {
+    let txt = r#"{"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 5},
+        "blocks": [{"type": "stop", "id": "S", "semi": 2.5}, {"type": "air", "t": 30}],
+        "states": [{"name": "a", "set": {"S": {"surface_ops": [
+          {"op": "add_pickup", "dst": 0, "src": SRC, "what": "t", "scale": -1}]}}}]}"#;
+    let e = lensbench_project::Project::from_json(&txt.replace("SRC", "1")).unwrap_err();
+    assert!(e.to_string().contains("state a block S"), "{e}");
+    assert!(e.to_string().contains("block surface"), "{e}");
+    lensbench_project::Project::from_json(&txt.replace("SRC", r#"{"block": "S", "surface": 1}"#))
+        .unwrap();
+}
+
 /// ブロックの元（.zmx）のソルブを remove_solve で外せる。外すものが無ければ当てずに注意（A0 の最後の厚さのソルブ）
 #[test]
 fn remove_solve_of_block_source() {

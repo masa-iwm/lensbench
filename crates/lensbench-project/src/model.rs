@@ -1101,6 +1101,7 @@ impl Project {
             );
         }
         crate::faces::check_op_refs(&p.blocks).map_err(|e| format!("project file: {e}"))?;
+        crate::faces::check_state_op_refs(&p.states).map_err(|e| format!("project file: {e}"))?;
         if let Some(f) = p.format.as_deref().filter(|f| *f != PROJECT_FORMAT) {
             return Err(
                 format!("project file: format {f} (a project file is {PROJECT_FORMAT})").into(),

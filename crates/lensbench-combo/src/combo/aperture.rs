@@ -137,7 +137,13 @@ pub fn is_aperture_block(b: &Value) -> bool {
     let Some([sf]) = b["surfaces"].as_array().map(Vec::as_slice) else {
         return false;
     };
+    // 開口の要素が書くのは厚さ 0・開口・半径だけ（曲率・ガラス・膜などがあれば面の並びのまま開く）
+    let only_ap = sf.as_object().is_some_and(|o| {
+        o.keys()
+            .all(|k| matches!(k.as_str(), "t" | "aperture" | "semi"))
+    });
     b["type"] == "surfaces"
+        && only_ap
         && sf["t"].as_f64().unwrap_or(0.0) == 0.0
         && matches!(
             sf["aperture"]["type"].as_str(),

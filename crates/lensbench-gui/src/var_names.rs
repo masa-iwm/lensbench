@@ -61,13 +61,15 @@ pub(crate) fn motion(name: &str) -> Option<(&str, usize)> {
     Some((id, i))
 }
 
-/// 動かせる玉・群 id の動きの変数の名前（偏心・傾き。群は移動も）
-pub(crate) fn motion_names(id: &str, group: bool) -> Vec<String> {
-    let mut v: Vec<String> = ["decenter/0", "decenter/1", "tilt/0", "tilt/1", "tilt/2"]
-        .iter()
-        .map(|k| format!("{id}.{k}"))
-        .collect();
-    if group {
+/// 動かせる玉・群 id の動きの変数の名前（place なら偏心・チルト、shift なら群の移動）
+pub(crate) fn motion_names(id: &str, place: bool, shift: bool) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    if place {
+        for k in ["decenter/0", "decenter/1", "tilt/0", "tilt/1", "tilt/2"] {
+            v.push(format!("{id}.{k}"));
+        }
+    }
+    if shift {
         v.push(format!("{id}.shift"));
     }
     v

@@ -1165,3 +1165,36 @@ fn aperture_and_lead_stop_diameter() {
     );
     assert_eq!(out["blocks"][0]["semi"], 4.0, "{out}");
 }
+
+/// 厚さ 0 の面 1 つに開口があっても、曲率・ガラスなどがあれば開口の要素にしない（ほかの欄を編集できるように）
+#[test]
+fn an_aperture_on_a_curved_face_stays_a_surface_list() {
+    let blocks = |extra: serde_json::Value| {
+        let mut sf =
+            serde_json::json!({ "t": 0, "aperture": { "type": "circular", "max": 3 }, "semi": 3 });
+        for (k, v) in extra.as_object().unwrap() {
+            sf[k] = v.clone();
+        }
+        serde_json::json!({
+            "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+            "aperture": {"type": "epd", "value": 4},
+            "blocks": [{ "type": "stop", "semi": 2 }, { "type": "air", "t": 10 },
+                { "type": "surfaces", "id": "S1", "surfaces": [sf] }, { "type": "air", "t": 10 }]
+        })
+    };
+    let kind = |v| {
+        Combo::from_project(&v, std::path::Path::new("."))
+            .unwrap()
+            .elems()[0]
+            .kind()
+    };
+    assert_eq!(kind(blocks(serde_json::json!({}))), ElemKind::Aperture);
+    assert_ne!(
+        kind(blocks(serde_json::json!({ "radius": 50 }))),
+        ElemKind::Aperture
+    );
+    assert_ne!(
+        kind(blocks(serde_json::json!({ "coating": "AR" }))),
+        ElemKind::Aperture
+    );
+}

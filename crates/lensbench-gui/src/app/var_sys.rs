@@ -32,17 +32,25 @@ impl Core {
             }
         }
         let units: Vec<String> = self.d.sys.ld_units.iter().map(|u| u.name.clone()).collect();
-        let mut moves: Vec<(String, bool)> = ids
-            .values()
-            .filter(|id| units.contains(id))
-            .map(|id| (id.clone(), false))
+        // 構成で値が変わる動きは候補に出さない（当てるときに断る値）
+        let mut moves: Vec<(String, bool, bool)> = ids
+            .iter()
+            .filter(|(l, id)| units.contains(id) && !c.has_state_place_values(l))
+            .map(|(_, id)| (id.clone(), true, false))
             .collect();
         moves.sort();
         moves.extend(
             c.groups
                 .iter()
-                .filter(|g| !g.anon && units.contains(&g.name))
-                .map(|g| (g.name.clone(), true)),
+                .enumerate()
+                .filter(|(_, g)| !g.anon && units.contains(&g.name))
+                .map(|(i, g)| {
+                    let place = c.state_item_count(&g.name, "decenter")
+                        + c.state_item_count(&g.name, "tilt")
+                        == 0;
+                    (g.name.clone(), place, !c.group_has_state_shift(i))
+                })
+                .filter(|(_, place, shift)| *place || *shift),
         );
         crate::param_pick::Sys {
             surfs: rows

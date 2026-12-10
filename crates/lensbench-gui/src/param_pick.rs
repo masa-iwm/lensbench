@@ -20,8 +20,8 @@ pub(crate) struct Sys {
     pub faces: Vec<Option<(String, usize)>>,
     /// 組合せの系: 面ごとの、その面の厚さが入る空気の id（固めていない空気は付ける名前）
     pub airs: Vec<Option<String>>,
-    /// 組合せの系: 動かせる玉・群の id と群か
-    pub moves: Vec<(String, bool)>,
+    /// 組合せの系: 動かせる玉・群の id と、偏心・チルトを・群の移動を変数にできるか（構成で値が変われば外す）
+    pub moves: Vec<(String, bool, bool)>,
 }
 
 /// どの名前を候補にするか
@@ -260,8 +260,8 @@ pub(crate) fn names(sys: &Sys, set: Set) -> Vec<(String, String)> {
         }
     }
     if block {
-        for (id, group) in &sys.moves {
-            v.extend(crate::var_names::motion_names(id, *group));
+        for (id, place, shift) in &sys.moves {
+            v.extend(crate::var_names::motion_names(id, *place, *shift));
         }
     }
     for u in &sys.units {
