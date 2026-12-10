@@ -193,7 +193,7 @@ pub struct Problem {
     /// 評価関数に 1e-8 程度の揺れがあり、小さい刻みでは差分が揺れに負ける
     pub fd_rel_noisy: f64,
     /// [`JacMode::Auto`] で解析的に求める列の最少の数（項ごと。これより少なければ中心差分）。
-    /// 既定 16 は、11 面の系のスポットで解析的と中心差分の時間が並ぶ列の数。0 なら常に解析的
+    /// 既定は 2（列が 1 つなら差分の方が速い）。面の多い系（200 面以上）では 3 より少なければ中心差分。0 なら常に解析的
     pub analytic_min: usize,
     /// 瞳の光線を並べる項（スポット・波面・重心）で、追跡が止まった光線（全反射・面に届かない）を、けられた光線と
     /// 同じく除く（既定 false: 項が評価できない誤り）。除いた数は [`Problem::ray_counts`]
@@ -202,6 +202,11 @@ pub struct Problem {
 
 /// Zernike の項を当てはめる項の数の下限（[`TermKind::Zernike`]）
 const ZERN_MIN_TERMS: usize = 37;
+
+/// 面がこの数以上の系では、[`JacMode::Auto`] で解析的に求める列が 3 個より少ない項も中心差分にする
+/// （[`Problem::analytic_min`] が 0 のときを除く）。逆に運ぶ随伴の手間と置き場は面の数に比例し、249 面・列 2 つでは
+/// 中心差分より 1 割（1 スレッド）〜2 割半（4 スレッド）遅い。列 3 つで並び、11 面・129 面の系では列 2 つでも並ぶか解析的が速い
+const ANALYTIC_LARGE_SURFACES: usize = 200;
 
 /// 項の残差（重みを掛ける前）と、解析的に求めた列のヤコビアン（行優先 [行][params]）
 type TermOut = (Vec<f64>, Option<Vec<f64>>);
@@ -644,8 +649,13 @@ impl Problem {
             }
             // 光線の始め方（入射瞳・エイミング）を動かす変数は、始め方の動きを連鎖律で足す（launch::Dp）。
             // 足せない変数（物点を動かすものなど・ずらした系が作れないもの）は差分に
+            let min_cols = if self.analytic_min > 0 && s.surfaces.len() >= ANALYTIC_LARGE_SURFACES {
+                self.analytic_min.max(3)
+            } else {
+                self.analytic_min
+            };
             let mut analytic: Vec<(usize, Option<Shift>)> = if self.jac == JacMode::Auto
-                && act.len() >= self.analytic_min
+                && act.len() >= min_cols
                 && supports_analytic(s, &t.kind)
             {
                 act.iter()
@@ -666,7 +676,7 @@ impl Problem {
             } else {
                 Vec::new()
             };
-            if analytic.len() < self.analytic_min {
+            if analytic.len() < min_cols {
                 analytic.clear();
             }
             let ps: Vec<Param> = analytic.iter().map(|&(q, _)| self.vars[q].param).collect();
