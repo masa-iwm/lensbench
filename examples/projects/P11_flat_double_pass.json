@@ -1,5 +1,5 @@
 {
- "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.21/project.schema.json",
+ "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.22/project.schema.json",
  "format": "lensbench-project",
  "format_version": 2,
  "name": "P11 autocollimation: a catalog lens at its focal distance, double pass to a flat mirror",
