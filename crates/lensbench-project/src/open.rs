@@ -342,6 +342,20 @@ impl Source {
         crate::paths_cached(&p, &self.env(o, Some(&look)), &cache)
     }
 
+    /// 状態 o.state で置いた品（部品表の元、[`crate::bom::items`]）と、その状態で読んだ系。プロジェクトでなければ None
+    pub fn bom_items(
+        &self,
+        o: &OpenSpec,
+    ) -> Result<Option<(Vec<crate::bom::Item>, Opened)>, Error> {
+        let Some(p) = self.project_in(o.state)? else {
+            return Ok(None);
+        };
+        let opened = self.open(o)?;
+        let look = crate::Registered::load(o.lens_catalogs)?;
+        let items = crate::bom::items(&p, &self.env(o, Some(&look)), &opened.blocks);
+        Ok(Some((items, opened)))
+    }
+
     /// 系を読む（[`open`] と同じ誤り）
     pub fn open(&self, o: &OpenSpec) -> Result<Opened, Error> {
         let ArgNames {

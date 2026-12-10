@@ -67,12 +67,14 @@ lensbench coat-kinks scan.ctab
 lensbench coat-model measured.ctab --out coat_models.lbcm --kinks 0.45,0.5
 lensbench layout   system.zmx --out layout.svg --out layout.png --out lens.glb --out lens.step
 lensbench drawing  system.zmx -o drawings.html --tolerance tol.json   # 特注の要素の ISO 10110 の図面（非球面の式と最適球からのずれ）
-lensbench report   project.json -o report.html                       # 処方・レンズ・カタログ品・基点・解析の図を 1 つの HTML に（印刷で PDF）
+lensbench report   project.json -o report.html                       # 処方・レンズ・部品表・基点・解析の図を 1 つの HTML に（印刷で PDF）
+lensbench layout   project.json --notes all --out layout.svg --out layout.dxf   # 品の名前・型番の引き出し線と主な間隔の寸法線を書く
 lensbench layout   project.json --beam-paths all --out paths.svg     # BS の経路を重ねて描く（--states・.zmx は --cfgs も）
 lensbench zmx      project.json --beam-paths all --out paths.zmx     # 経路ごとに 1 構成の多重構成の .zmx
 lensbench zmx-beams paths.zmx --out project.json                    # 腕ごとの構成の .zmx を BS と往路を戻るミラーのプロジェクトに（構成 k が光束 C<k>）
 lensbench layout   project.json --beams all --out beams.svg          # プロジェクトの光束（beams）を重ねて描く
 lensbench beams    project.json                                      # 光束の表（透過・けられ・主光線の光路長と参照との差）
+lensbench bom      project.json --save bom.csv                       # 部品表（品ごとの個数。--by placement で置いた品ごとの大域の座標）
 lensbench rays     system.zmx --fan grid --rays 7 --save rays.npz
 lensbench zernike  system.zmx --save zernike.csv
 lensbench ghost    system.zmx --coatings coat_models.lbcm --out ghosts

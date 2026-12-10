@@ -362,6 +362,15 @@ enum Cmd {
         /// Draw mechanical parts with the detailed shape of their fetched STEP (3D glTF, OBJ, STL and STEP; parts with no STEP in the cache get the simple outline; fetch STEPs with lensbench cad-step)
         #[arg(long)]
         mech_detail: bool,
+        /// Notes on the 2D drawing (svg, png, dxf): labels (block ids, catalog part numbers and mechanical part names with leader lines, projects only), dims (air spaces and total track as dimension lines), comma-separated, or all
+        #[arg(long)]
+        notes: Option<lensbench_engine::layout::NoteSel>,
+        /// Text height of the notes [px] (for a 1600 px wide drawing)
+        #[arg(long)]
+        note_size: Option<f64>,
+        /// Decimals of the dimensions
+        #[arg(long)]
+        note_digits: Option<usize>,
     },
     Report(Box<report_cmd::ReportArgs>),
     Drawing(Box<report_cmd::DrawingArgs>),
@@ -785,7 +794,18 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             rings,
             tube,
             mech_detail,
+            notes,
+            note_size,
+            note_digits,
         } => {
+            let notes = notes.unwrap_or_default();
+            if notes.any() && l.sel.overlay().any() {
+                return Err(AppError::usage(
+                    "--notes can't be used when configurations are overlaid",
+                ));
+            }
+            lensbench_engine::layout::check_notes(note_size, note_digits)
+                .map_err(AppError::Usage)?;
             let systems = overlay_systems(&c, &l.sel)?;
             let offset = match &l.offset {
                 None => [0.0; 3],
@@ -801,11 +821,21 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                 rings: Some(rings),
                 tube,
                 mech_detail: mech_detail.then(lensbench_cad::detail::details).flatten(),
+                notes,
+                note_size,
+                note_digits,
             };
-            let (o2, o3) = draw
+            let (mut o2, o3) = draw
                 .options(l.sel.overlay().any())
                 .map_err(AppError::usage_of)?;
             let rsel = l.ray_sel()?;
+            if let Some(n) = o2.notes.as_mut().filter(|_| notes.labels) {
+                let spec = c.spec();
+                let placed = lensbench_engine::defs::bom::placements(
+                    &lensbench_engine::source::FileSource::new(&spec, None),
+                )?;
+                n.labels = lensbench_engine::layout::note_labels(&placed);
+            }
             // 拡張子を先に確かめ、2D 用と 3D 用の場面を要るものだけ作る
             let fmts = out
                 .iter()

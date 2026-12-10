@@ -857,6 +857,7 @@ Settings file (OS location; put lensbench.portable next to the exe to make it po
 Tubes, cage plates and so on. Adding a mechanical part row from the catalog places it at the selected element. Check vignetting with the "Mechanical vignetting" analysis	チューブ・ケージプレートなど。カタログの機構部品の行を追加すると、選択している要素に置きます。ケラレは解析の「機構のケラレ」で見ます
 Holds nothing	保持なし
 Mechanical vignetting	機構のケラレ
+Parts list	部品表
 Mechanical parts	機構部品
 Offset from the placement surface along the light direction	置いた面から光の進む向きへのずれ
 Element to place at	置く要素
@@ -929,6 +930,13 @@ Number of arms	アームの本数
 Drawn radius	図の半径
 The values could not be decided from the page, so the window is shown	ページから値が決まらなかったので、ウィンドウに出しました
 PNG width [px]	PNG の横幅 [px]
+Notes (2D export)	注記（2D のエクスポート）
+Part labels	品の名前
+Block ids, catalog part numbers and mechanical part names with leader lines (projects)	ブロックの id・カタログの型番・機構部品の名前を引き出し線で（プロジェクト）
+Dimensions	寸法
+Air spaces and the total track as dimension lines	空気の間隔と全長を寸法線で
+Text size [px]	文字の大きさ [px]
+Decimals	小数の桁
 Primary wavelength	主波長
 Ray tube radius [mm]	光線の管の半径 [mm]
 Rays and export settings	光線・エクスポートの設定
@@ -1174,6 +1182,7 @@ System data: focal length, F-number, pupils, image height, etc.	システムデ�
 Lens mode: the system split into lenses, mirrors, coordinate breaks and air gaps	レンズモード: システムをレンズ・ミラー・座標ブレーク・空気間隔に分けて示す
 Ghosts: paraxial focus, blur at the image and intensity ratio of double bounces	ゴースト: 2 回反射の近軸の焦点の位置・像面でのぼけと強度の比
 Mechanical vignetting: share of rays outside the mechanical apertures	機構のケラレ: 機構部品の穴の外に出た光線の割合
+Parts list: the parts placed in the project with their makers, part numbers, counts and places	部品表: プロジェクトに置いた品のメーカー・型番・個数・置いた所
 Save (Ctrl+S)	保存（Ctrl+S）
 Save As… (Ctrl+Shift+S)	名前を付けて保存…（Ctrl+Shift+S）
 A combination is saved with the combination in a project .json (opening it restores the combination). An opened system is saved as a system file	組合せのシステムは組合せごとプロジェクトの .json に保存（開くと組合せに戻ります）。開いたシステムはシステムファイルに

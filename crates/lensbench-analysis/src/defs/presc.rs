@@ -290,6 +290,33 @@ fn props(s: &System, m: &Material) -> (f64, f64) {
     }
 }
 
+/// 系のガラスの要素（媒質の面から次の面まで）ごとの体積・密度・質量（処方の `elements`。小さい方の面の縁は大きい方の
+/// 有効半径まで角に延ばす。密度はガラスカタログから、値の無いガラスは NaN）
+pub fn glass_elements(s: &System) -> Vec<PrescElement> {
+    let img = s.image();
+    let mut elements = Vec::new();
+    for j in 1..img {
+        let d = &s.surfaces[j];
+        if d.ignore || d.mat.is_air() || !d.mat.is_medium() {
+            continue;
+        }
+        let Some(k) = next_surface(s, j) else {
+            continue;
+        };
+        let (_, density) = props(s, &d.mat);
+        let v = volume(s, j, k);
+        elements.push(PrescElement {
+            first: j,
+            last: k,
+            glass: d.mat.name(),
+            volume: v,
+            density,
+            mass: v * density,
+        });
+    }
+    elements
+}
+
 /// 視野 f・波長 w の作動 F 値（タンジェンシャル・サジタル）: 主光線と瞳の縁の光線（±Py・±Px）の像空間の向きの角 θ±
 /// から 1 / (n′ (sin θ₊ + sin θ₋))（OpticStudio 2026 R1.01 の F/# Data と 4 桁で一致。けられ係数を入れ、面の開口は見ない）
 fn fno_at(s: &System, f: usize, w: usize) -> [f64; 2] {
@@ -442,26 +469,7 @@ impl Analysis for Prescription {
                 tce,
             });
         }
-        let mut elements = Vec::new();
-        for j in 1..img {
-            let d = &s.surfaces[j];
-            if d.ignore || d.mat.is_air() || !d.mat.is_medium() {
-                continue;
-            }
-            let Some(k) = next_surface(s, j) else {
-                continue;
-            };
-            let (_, density) = props(s, &d.mat);
-            let v = volume(s, j, k);
-            elements.push(PrescElement {
-                first: j,
-                last: k,
-                glass: d.mat.name(),
-                volume: v,
-                density,
-                mass: v * density,
-            });
-        }
+        let elements = glass_elements(s);
         if !glass_warned.is_empty() {
             let names: Vec<String> = glass_warned.into_iter().collect();
             warnings.push(format!(

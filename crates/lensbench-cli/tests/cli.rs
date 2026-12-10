@@ -457,10 +457,30 @@ fn report_writes_one_html() {
     ]);
     assert!(ok, "{err}");
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(v["catalog_parts"], 4);
+    assert_eq!(v["parts"], 4);
     let h = std::fs::read_to_string(&f).unwrap();
     assert!(h.contains("examples/projects/P10_catalog_four.json · Date: 2026-12-01"));
     assert_eq!(h.matches("<svg").count(), 4);
+    // 注記つきのレイアウト図を足す
+    let (ok, _, err) = run(&[
+        "report",
+        "examples/projects/P10_catalog_four.json",
+        "--glass-dir",
+        "tests/glass",
+        "--lens-catalog",
+        "examples/lenses",
+        "-o",
+        &f,
+        "--layout-notes",
+        "all",
+        "--no-analyses",
+    ]);
+    assert!(ok, "{err}");
+    let h = std::fs::read_to_string(&f).unwrap();
+    assert!(
+        h.contains("class=\"layout\"") && h.contains(">LB ACH-45</text>"),
+        "{h}"
+    );
     let (ok, _, _) = run(&[
         "report",
         ZMX,
@@ -996,6 +1016,151 @@ fn layout_uses_catalog_lenses() {
         "0,1",
     ]);
     assert!(ok, "{err}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// SVG の注記の文字（中身と枠 [x0, y0, x1, y1]、SVG の座標で y は下向き）
+fn note_texts(svg: &str) -> Vec<(String, [f64; 4])> {
+    let g = svg.split("<g id=\"notes-text\"").nth(1).unwrap_or("");
+    let g = g.split("</g>").next().unwrap_or("");
+    let attr = |t: &str, k: &str| -> f64 {
+        let i = t.find(&format!(" {k}=\"")).unwrap() + k.len() + 3;
+        t[i..].split('"').next().unwrap().parse().unwrap()
+    };
+    g.split("<text")
+        .skip(1)
+        .map(|t| {
+            let text = t
+                .split('>')
+                .nth(1)
+                .unwrap()
+                .split('<')
+                .next()
+                .unwrap()
+                .to_string();
+            let (x, y) = (attr(t, "x"), attr(t, "y"));
+            let (h, w) = (attr(t, "font-size"), attr(t, "textLength"));
+            (text, [x, y - h, x + w, y])
+        })
+        .collect()
+}
+
+#[test]
+fn layout_notes_label_every_part_without_overlap() {
+    // 部品の名前・型番と主な間隔の注記（折り返し・機構部品・カタログ品の例）。文字が重ならず、DXF は NOTES の層
+    let dir = std::env::temp_dir().join(format!("lensbench-notes-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cases: [(&str, &[&str]); 3] = [
+        (
+            "P10_catalog_four",
+            &[
+                "LB PCX-100",
+                "LB ACH-45",
+                "LB BCX-50",
+                "Total track 130.00",
+                "65.00",
+            ],
+        ),
+        (
+            "P19_tube_cage",
+            &["L1", "tube: LB TUBE-25-30", "cage: LB CP-30", "50.00"],
+        ),
+        (
+            "P20_mach_zehnder",
+            &["BS1", "M1", "BS2", "Total track 150.00"],
+        ),
+    ];
+    for (name, want) in cases {
+        let svg = dir.join(format!("{name}.svg")).display().to_string();
+        let (ok, _, err) = run(&[
+            "layout",
+            &format!("examples/projects/{name}.json"),
+            "--glass-dir",
+            "tests/glass",
+            "--lens-catalog",
+            "examples/lenses",
+            "--notes",
+            "all",
+            "--out",
+            &svg,
+        ]);
+        assert!(ok, "{name}: {err}");
+        let texts = note_texts(&std::fs::read_to_string(&svg).unwrap());
+        for w in want {
+            assert!(
+                texts.iter().any(|(t, _)| t == w),
+                "{name}: {w} not in {texts:?}"
+            );
+        }
+        for (i, (a, p)) in texts.iter().enumerate() {
+            for (b, q) in &texts[i + 1..] {
+                let apart = p[2] <= q[0] || q[2] <= p[0] || p[3] <= q[1] || q[3] <= p[1];
+                assert!(apart, "{name}: {a} {p:?} overlaps {b} {q:?}");
+            }
+        }
+    }
+    // P10 のカタログ品は 4 つとも（ACH-45 は 2 つ）注記される
+    let svg = std::fs::read_to_string(dir.join("P10_catalog_four.svg")).unwrap();
+    let n = note_texts(&svg)
+        .iter()
+        .filter(|(t, _)| t.starts_with("LB "))
+        .count();
+    assert_eq!(n, 4);
+    // 小数の桁と DXF・PNG
+    let dxf = dir.join("a.dxf").display().to_string();
+    let png = dir.join("a.png").display().to_string();
+    let svg = dir.join("a.svg").display().to_string();
+    for out in [&dxf, &png, &svg] {
+        let (ok, _, err) = run(&[
+            "layout",
+            "examples/projects/P10_catalog_four.json",
+            "--glass-dir",
+            "tests/glass",
+            "--lens-catalog",
+            "examples/lenses",
+            "--notes",
+            "dims",
+            "--note-digits",
+            "1",
+            "--note-size",
+            "20",
+            "--out",
+            out,
+        ]);
+        assert!(ok, "{err}");
+    }
+    let d = std::fs::read_to_string(&dxf).unwrap();
+    assert!(
+        d.contains("NOTES") && d.contains("\nTEXT\n") && d.contains("65.0"),
+        "DXF"
+    );
+    let texts = note_texts(&std::fs::read_to_string(&svg).unwrap());
+    assert!(texts.iter().any(|(t, _)| t == "65.0"), "{texts:?}");
+    assert!(
+        !texts.iter().any(|(t, _)| t.starts_with("LB ")),
+        "dims only: {texts:?}"
+    );
+    assert!(std::fs::metadata(&png).unwrap().len() > 1000);
+    let (ok, _, err) = run(&[
+        "layout",
+        "examples/projects/P10_catalog_four.json",
+        "--notes",
+        "all",
+        "--note-digits",
+        "9",
+        "--out",
+        &svg,
+    ]);
+    assert!(!ok && err.contains("note_digits"), "{err}");
+    let (ok, _, err) = run(&[
+        "layout",
+        "examples/projects/P10_catalog_four.json",
+        "--notes",
+        "bogus",
+        "--out",
+        &svg,
+    ]);
+    assert!(!ok, "{err}");
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -2152,5 +2317,185 @@ fn optimize_reads_the_project_design() {
     std::fs::write(f, v.to_string()).unwrap();
     let (ok, _, err) = opt(&[]);
     assert!(!ok && err.contains("--var"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 部品表（bom）の行を (種類, 出所, 型番, 個数, 置いた所) で
+fn bom_rows(v: &serde_json::Value) -> Vec<(String, String, String, u64, String)> {
+    v["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["kind"].as_str().unwrap().to_string(),
+                r["origin"].as_str().unwrap().to_string(),
+                r["part"].as_str().unwrap().to_string(),
+                r["count"].as_u64().unwrap(),
+                r["at"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+fn row(k: &str, o: &str, p: &str, n: u64, at: &str) -> (String, String, String, u64, String) {
+    (k.into(), o.into(), p.into(), n, at.into())
+}
+
+/// 部品表: 例題の品を手で数えた個数と合う（機構部品・カタログの玉・BS・鏡）
+#[test]
+fn bom_counts_the_example_parts() {
+    let (ok, out, err) = run(&["bom", "examples/projects/P19_tube_cage.json", "--json"]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        bom_rows(&v),
+        vec![
+            row("lens", "custom", "", 1, "L1"),
+            row("tube", "catalog", "TUBE-25-30", 1, "tube"),
+            row("cage_plate", "catalog", "CP-30", 1, "cage"),
+        ]
+    );
+    assert_eq!(v["rows"][1]["vendor"], "LB");
+    assert_eq!(v["total_count"], 3);
+
+    // 同じ型番の玉 2 つは 1 行に個数 2。玉の質量はガラスの体積と密度から
+    let (ok, out, err) = run(&[
+        "bom",
+        "examples/projects/P10_catalog_four.json",
+        "--glass-dir",
+        "tests/glass",
+        "--lens-catalog",
+        "examples/lenses",
+        "--json",
+    ]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let rows = bom_rows(&v);
+    assert_eq!(rows.len(), 3);
+    assert_eq!(
+        rows[1],
+        row("lens", "catalog", "ACH-45", 2, "ACH-45, ACH-45")
+    );
+    assert!(v["rows"][1]["mass_g"].as_f64().unwrap() > 0.0, "{v}");
+    assert_eq!(v["total_count"], 4);
+
+    // BS の口の先の鏡・BS も数える
+    let (ok, out, err) = run(&["bom", "examples/projects/P20_mach_zehnder.json", "--json"]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let kinds: Vec<String> = bom_rows(&v).into_iter().map(|r| r.0).collect();
+    assert_eq!(kinds, ["splitter", "mirror", "splitter", "mirror"]);
+
+    // .zmx には部品表が無い
+    let (ok, _, err) = run(&["bom", ZMX, "--glass-dir", "tests/glass"]);
+    assert!(!ok && err.contains("only for project files"), "{err}");
+}
+
+/// 部品表: ユーザーカタログの波長板・偏光子、状態で入れ替わる玉（状態ごとと和集合）、置いた品ごとの座標
+#[test]
+fn bom_follows_states_and_catalog_items() {
+    let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let parts = root.join("examples/lenses/LBP/parts.json");
+    let parts = parts.to_str().unwrap();
+    let dir = std::env::temp_dir().join(format!("lensbench-bom-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let lens = |id: &str, on: bool| {
+        serde_json::json!({"type": "lens", "id": id, "on": on, "source": {"surfaces": [
+            {"radius": 50, "semi": 10, "t": 4, "medium": "N-BK7"}, {"radius": -50, "semi": 10}]}})
+    };
+    let p = serde_json::json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.633}], "aperture": {"type": "epd", "value": 4},
+        "blocks": [
+            {"type": "stop", "id": "stop", "semi": 2},
+            {"type": "air", "t": 10},
+            {"type": "import", "id": "QWP", "source": {"user": {"path": parts, "item": "QWP-254-633"}}},
+            {"type": "air", "t": 5},
+            {"type": "import", "id": "POL", "source": {"user": {"path": parts, "item": "POL-254"}}},
+            {"type": "air", "t": 5},
+            {"type": "surfaces", "id": "dummy", "surfaces": [{"comment": "dummy"}]},
+            {"type": "air", "t": 5},
+            lens("A", true),
+            lens("B", false),
+            {"type": "air", "t": 50}
+        ],
+        "states": [
+            {"name": "a"},
+            {"name": "b", "set": {"A": {"on": false}, "B": {"on": true}}}
+        ],
+        "mechanics": [
+            {"name": "t1", "source": {"user": {"path": parts, "item": "TUBE-25-30"}}, "on": {"block": "stop"}},
+            {"name": "t2", "source": {"user": {"path": parts, "item": "TUBE-25-30"}}, "after": "t1"},
+            {"name": "ring", "mech": {"bores": [{"diameter": 20, "z1": 2}], "outer_diameter": 30}, "on": {"block": "stop"}}
+        ]
+    });
+    let f = dir.join("p.json");
+    std::fs::write(&f, p.to_string()).unwrap();
+    let f = f.to_str().unwrap();
+    let (ok, out, err) = run(&["bom", f, "--state", "a", "--json"]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        bom_rows(&v),
+        vec![
+            row("waveplate", "catalog", "QWP-254-633", 1, "QWP"),
+            row("polarizer", "catalog", "POL-254", 1, "POL"),
+            row("lens", "custom", "", 1, "A"),
+            row("tube", "catalog", "TUBE-25-30", 2, "t1, t2"),
+            row("mount", "custom", "", 1, "ring"),
+        ],
+        "the dummy surfaces and the lens B that is off are not parts"
+    );
+    assert_eq!(v["rows"][0]["state"], "a");
+
+    let (ok, out, err) = run(&["bom", f, "--all-states", "--json"]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["states"], serde_json::json!(["a", "b", "*"]));
+    let lenses = |st: &str| -> Vec<String> {
+        v["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["state"] == st && r["kind"] == "lens")
+            .map(|r| r["at"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(lenses("a"), ["A"]);
+    assert_eq!(lenses("b"), ["B"]);
+    assert_eq!(lenses("*"), ["A", "B"]);
+    assert_eq!(v["total_count"], 7, "the union: 2 + A + B + 2 tubes + ring");
+
+    // 置いた品ごと: 系の面と大域の頂点・向き（玉 A は絞りから 10 + 5 + 5 + 5 mm の所）
+    let csv = dir.join("bom.csv");
+    let (ok, _, err) = run(&[
+        "bom",
+        f,
+        "--state",
+        "a",
+        "--by",
+        "placement",
+        "--save",
+        csv.to_str().unwrap(),
+    ]);
+    assert!(ok, "{err}");
+    let t = std::fs::read_to_string(&csv).unwrap();
+    let head: Vec<&str> = t.lines().next().unwrap().split(',').collect();
+    for c in ["state", "kind", "part", "count", "at", "vertex_3", "axis_3"] {
+        assert!(head.contains(&c), "{c} in {head:?}");
+    }
+    let (ok, out, err) = run(&["bom", f, "--state", "a", "--by", "placement", "--json"]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let a = v["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["at"] == "A")
+        .unwrap();
+    let z = a["vertex"][2].as_f64().unwrap();
+    assert!((z - 25.0).abs() < 1e-9, "{a}");
+    assert_eq!(a["axis"], serde_json::json!([0.0, 0.0, 1.0]));
     let _ = std::fs::remove_dir_all(&dir);
 }

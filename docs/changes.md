@@ -5,6 +5,10 @@
 
 ## 次の版（v0.21.0 の後）
 
+- レポート（CLI の `report --json`・serve の `report`）の結果の `catalog_parts`（カタログの玉の数）は `parts`（部品表の置いた品の数、
+  機構部品・特注の品も含む）になった。レポートの「カタログ品」の節は「部品表」（`bom` を品ごとにまとめた表）に置き換わった。
+  Rust の `lensbench_engine::report::html` は `CatalogPart` の並びの代わりに部品表の置いた品ごとの行（`defs::bom::placements`）を取る
+
 ## v0.20.0 の後・v0.21.0 まで
 
 ### 先にすること: ファイルを一度だけ書き換える

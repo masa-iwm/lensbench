@@ -152,6 +152,108 @@ pub struct Draw {
     pub tube: Option<f64>,
     /// 機構部品を取った STEP の詳しい形（None で簡易外形）
     pub mech_detail: Option<lensbench_export::detail::Details>,
+    /// 2D の注記（品の名前・型番、空気の間隔・全長の寸法）
+    pub notes: NoteSel,
+    /// 注記の文字の高さ [px]（横幅 1600 px の図で。None で既定）
+    pub note_size: Option<f64>,
+    /// 寸法の小数の桁（None で既定）
+    pub note_digits: Option<usize>,
+}
+
+/// 2D の注記に書くもの
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct NoteSel {
+    /// 品（ブロックの id・カタログの型番・機構部品の名前）を引き出し線で
+    pub labels: bool,
+    /// 空気の間隔と全長を寸法線で
+    pub dims: bool,
+}
+
+impl NoteSel {
+    pub fn any(self) -> bool {
+        self.labels || self.dims
+    }
+}
+
+impl std::str::FromStr for NoteSel {
+    type Err = String;
+    /// `labels`・`dims` のカンマ区切りか `all`・`none`
+    fn from_str(t: &str) -> std::result::Result<NoteSel, String> {
+        let mut n = NoteSel::default();
+        for w in t.split(',').map(str::trim).filter(|w| !w.is_empty()) {
+            match w.to_ascii_lowercase().as_str() {
+                "labels" => n.labels = true,
+                "dims" => n.dims = true,
+                "all" => {
+                    n = NoteSel {
+                        labels: true,
+                        dims: true,
+                    }
+                }
+                "none" => n = NoteSel::default(),
+                _ => return Err(format!("notes {w} must be labels, dims, all or none")),
+            }
+        }
+        Ok(n)
+    }
+}
+
+/// 寸法の小数の桁の既定
+pub fn default_note_digits() -> usize {
+    lensbench_export::notes::Notes::default().digits
+}
+
+/// 注記の文字の高さの範囲 [px]
+pub const NOTE_SIZE: (f64, f64) = (4.0, 200.0);
+/// 寸法の小数の桁の上限
+pub const NOTE_DIGITS: usize = 6;
+
+/// 注記の文字の高さと桁の範囲を確かめる（範囲の外は誤り）
+pub fn check_notes(size: Option<f64>, digits: Option<usize>) -> std::result::Result<(), String> {
+    if let Some(v) = size.filter(|v| !(NOTE_SIZE.0..=NOTE_SIZE.1).contains(v)) {
+        return Err(format!(
+            "note_size must be {}..{} px (got {v})",
+            NOTE_SIZE.0, NOTE_SIZE.1
+        ));
+    }
+    if let Some(v) = digits.filter(|&v| v > NOTE_DIGITS) {
+        return Err(format!("note_digits must be 0..{NOTE_DIGITS} (got {v})"));
+    }
+    Ok(())
+}
+
+/// 部品表の置いた品ごとの行（[`crate::defs::bom::placements`]）から、引き出し線で書く品の文字（`id: メーカー 型番`。
+/// 特注は id だけ、id の無い特注の品は書かない）
+pub fn note_labels(placed: &[crate::defs::bom::BomRow]) -> Vec<lensbench_export::notes::NoteLabel> {
+    use lensbench_project::bom::Origin;
+    placed
+        .iter()
+        .filter_map(|r| {
+            let part = match r.origin {
+                Origin::Catalog => format!("{} {}", r.vendor, r.part).trim().to_string(),
+                Origin::Custom => String::new(),
+            };
+            let text = match (r.at.is_empty(), part.is_empty()) {
+                (true, true) => return None,
+                (true, false) => part,
+                (false, true) => r.at.clone(),
+                (false, false) if r.at.eq_ignore_ascii_case(&r.part) => part,
+                (false, false) => format!("{}: {part}", r.at),
+            };
+            let mech = r.surfaces.is_none() && r.spans.is_empty() && is_mech_kind(&r.kind);
+            Some(lensbench_export::notes::NoteLabel {
+                text,
+                surfs: r.spans.clone(),
+                mech: mech.then(|| r.at.clone()),
+            })
+        })
+        .collect()
+}
+
+/// 機構部品の種類か（[`lensbench_project::catalog_spec::ItemKind::is_mech`] と同じ）
+fn is_mech_kind(k: &str) -> bool {
+    matches!(k, "tube" | "cage_plate" | "mount" | "rod" | "adapter")
 }
 
 impl Default for Draw {
@@ -164,6 +266,9 @@ impl Default for Draw {
             rings: None,
             tube: None,
             mech_detail: None,
+            notes: NoteSel::default(),
+            note_size: None,
+            note_digits: None,
         }
     }
 }
@@ -197,6 +302,18 @@ impl Draw {
                 color,
                 width: self.width.unwrap_or(a.width).clamp(WIDTH.0, WIDTH.1),
                 segments,
+                notes: self.notes.any().then(|| {
+                    let d = lensbench_export::notes::Notes::default();
+                    lensbench_export::notes::Notes {
+                        labels: Vec::new(),
+                        gaps: self.notes.dims,
+                        size: self
+                            .note_size
+                            .unwrap_or(d.size)
+                            .clamp(NOTE_SIZE.0, NOTE_SIZE.1),
+                        digits: self.note_digits.unwrap_or(d.digits).min(NOTE_DIGITS),
+                    }
+                }),
             },
             mesh::Options3D {
                 segments,

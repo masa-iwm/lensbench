@@ -2,6 +2,8 @@
 //! 同梱の解析と並べて足す（lensbench-analysis は書き出しの lensbench-export より下の層なので、ここに置く。段階 2-3 の engine 層へ移す）
 
 mod beams;
+#[doc(hidden)]
+pub mod bom;
 pub mod figs;
 mod imagesim;
 mod interference;
@@ -30,6 +32,7 @@ pub fn register(a: &mut lensbench_analysis::Analyses) {
     a.add(interference::Interference);
     a.add(imagesim::ImageSim);
     a.add(beams::Beams);
+    a.add(bom::Bom);
     a.add(nsc::Nsc);
     a.add(pst::Pst);
     a.add(universal::UniversalPlot);

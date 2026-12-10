@@ -25,6 +25,9 @@ pub(crate) struct ReportArgs {
     /// Analysis figures to put in, in this order (analysis names with a figure, e.g. spot,mtf,wavefront,psf; default spot,mtf,field-curvature)
     #[arg(long, value_delimiter = ',')]
     analyses: Vec<String>,
+    /// Add a section drawing with notes: labels (part labels with leader lines), dims (air spaces and total track), comma-separated, or all (the same as layout --notes)
+    #[arg(long)]
+    layout_notes: Option<lensbench_engine::layout::NoteSel>,
 }
 
 /// システムを読み、レポートを --out に書く。プロジェクトならカタログの玉の表も
@@ -34,19 +37,19 @@ pub(crate) fn report(a: ReportArgs) -> Result<Value, AppError> {
     for w in &r.notes {
         eprintln!("{}", lensbench_core::i18n::warning(w));
     }
-    let parts = r
-        .src
-        .project()
-        .map(|p| lensbench_engine::report::catalog_parts(p, &r.blocks))
-        .unwrap_or_default();
+    let spec = c.spec();
+    let placed = lensbench_engine::defs::bom::placements(
+        &lensbench_engine::source::FileSource::new(&spec, None),
+    )?;
     let o = lensbench_engine::report::Options {
         title: a.title.unwrap_or_default(),
         source: c.file.display().to_string(),
         date: a.date.unwrap_or_else(lensbench_engine::report::today),
         no_analyses: a.no_analyses,
         analyses: a.analyses,
+        layout_notes: a.layout_notes.unwrap_or_default(),
     };
-    let rep = lensbench_engine::report::html(&r.sys, &parts, &o)?;
+    let rep = lensbench_engine::report::html(&r.sys, &placed, &o)?;
     lensbench_core::vfs::write(&a.out, rep.html.as_bytes())
         .map_err(|e| format!("{}: {e}", a.out.display()))?;
     if !c.json {
@@ -56,7 +59,7 @@ pub(crate) fn report(a: ReportArgs) -> Result<Value, AppError> {
     }
     Ok(json!({
         "written": a.out.display().to_string(),
-        "catalog_parts": parts.len(),
+        "parts": placed.len(),
         "notes": rep.notes,
     }))
 }

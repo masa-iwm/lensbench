@@ -136,6 +136,22 @@ fn flow_prescription() {
     d.expect_result("prescription");
 }
 
+/// 部品表: 機構部品のあるプロジェクトで足す → 置いた品が計算される
+#[test]
+fn flow_bom() {
+    let mut d = Drive::new("bom", open("examples/projects/P19_tube_cage.json"));
+    d.add_analysis("Parts list");
+    d.expect_result("bom");
+    let v = d
+        .result("bom")
+        .and_then(|r| r.1)
+        .cloned()
+        .unwrap_or_default();
+    let t = v.to_string();
+    assert!(t.contains("TUBE-25-30") && t.contains("CP-30"), "{t}");
+    assert_eq!(v["total_count"], 3, "{t}");
+}
+
 /// 面のデータ: 足す → 計算される → 設定で面を変える → 計算し直す
 #[test]
 fn flow_surface_data() {

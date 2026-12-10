@@ -41,7 +41,7 @@ pub(crate) const LABELS: [&str; 9] = [
     n_("Config"),
 ];
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct RaySet {
     /// 描く視野の番号（1 始まり）。空は全視野
@@ -65,6 +65,37 @@ pub(crate) struct RaySet {
     pub tube: f64,
     /// 機構部品を、取った品の STEP の詳しい形で描く（3D の表示と、3D・STEP の書き出し）
     pub mech_detail: bool,
+    /// 2D の書き出しに、品の名前・型番を引き出し線で書く
+    pub note_labels: bool,
+    /// 2D の書き出しに、空気の間隔と全長を寸法線で書く
+    pub note_dims: bool,
+    /// 注記の文字の高さ [px]（0 は既定 14）
+    pub note_size: usize,
+    /// 寸法の小数の桁
+    pub note_digits: usize,
+}
+
+impl Default for RaySet {
+    fn default() -> Self {
+        RaySet {
+            fields: Vec::new(),
+            waves: Vec::new(),
+            fan: String::new(),
+            rays: 0,
+            first: 0,
+            last: 0,
+            color: String::new(),
+            width: 0,
+            segments: 0,
+            rings: 0,
+            tube: 0.0,
+            mech_detail: false,
+            note_labels: false,
+            note_dims: false,
+            note_size: 0,
+            note_digits: lensbench_engine::layout::default_note_digits(),
+        }
+    }
 }
 
 impl RaySet {
@@ -101,6 +132,12 @@ impl RaySet {
             segments: pos(self.segments),
             rings: pos(self.rings),
             tube: (self.tube > 0.0 && self.tube.is_finite()).then_some(self.tube),
+            notes: lensbench_engine::layout::NoteSel {
+                labels: self.note_labels,
+                dims: self.note_dims,
+            },
+            note_size: pos(self.note_size).map(|x| x as f64),
+            note_digits: Some(self.note_digits),
         }
     }
 
@@ -189,6 +226,18 @@ impl RaySet {
                     }),
             )
             .labelled_by(lbl.id);
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.weak(tr("Notes (2D export)"));
+            ui.checkbox(&mut self.note_labels, tr("Part labels"))
+                .on_hover_text(tr("Block ids, catalog part numbers and mechanical part names with leader lines (projects)"));
+            ui.checkbox(&mut self.note_dims, tr("Dimensions"))
+                .on_hover_text(tr("Air spaces and the total track as dimension lines"));
+            let lbl = ui.label(tr("Text size [px]"));
+            zero_auto(ui, &mut self.note_size, 4..=200, lbl.id);
+            let lbl = ui.label(tr("Decimals"));
+            ui.add(crate::widgets::Num::new(&mut self.note_digits).range(0..=6))
+                .labelled_by(lbl.id);
             if !self.is_default() && ui.small_button(tr("Reset to default")).clicked() {
                 *self = RaySet::default();
             }
@@ -200,6 +249,10 @@ impl RaySet {
             r.segments = 0;
             r.rings = 0;
             r.tube = 0.0;
+            r.note_labels = false;
+            r.note_dims = false;
+            r.note_size = 0;
+            r.note_digits = 0;
         }
         a != b
     }

@@ -116,21 +116,39 @@ fn chosen_analyses_in_order() {
 }
 
 #[test]
-fn catalog_parts_mark_the_lens_table() {
+fn parts_list_marks_the_lens_table() {
+    use lensbench_engine::defs::bom::BomRow;
+    use lensbench_project::bom::Origin;
     let s = a0();
-    let parts = vec![CatalogPart {
-        id: "L1".into(),
+    let row = |at: &str, part: &str, spans: Vec<[usize; 2]>| BomRow {
+        state: String::new(),
+        kind: "lens".into(),
+        origin: Origin::Catalog,
         vendor: "LB".into(),
-        part: "X-1".into(),
-        reversed: true,
-        spans: vec![[1, 2]],
-    }];
-    let r = html(&s, &parts, &Options::default()).unwrap();
+        part: part.into(),
+        title: String::new(),
+        count: 1,
+        at: at.into(),
+        mass_g: Some(2.5),
+        url: String::new(),
+        reversed: Some(false),
+        surfaces: None,
+        spans,
+        vertex: None,
+        axis: None,
+    };
+    let placed = vec![
+        row("L1", "X-1", vec![[1, 2]]),
+        row("L2", "X-1", vec![[3, 4]]),
+    ];
+    let r = html(&s, &placed, &Options::default()).unwrap();
     assert!(r.html.contains(r#"<h2 id="parts">"#));
     assert!(
         r.html.contains("<td>LB X-1</td>"),
         "the lens of surfaces 1–2"
     );
+    // 同じ型番の 2 つは 1 行に、個数 2 と置いた所
+    assert!(r.html.contains("<td>2</td><td>L1, L2</td>"), "{}", r.html);
 }
 
 /// 回転対称でない系: 歪曲の図は出さず、求められない理由を Notes に

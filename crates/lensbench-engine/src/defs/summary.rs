@@ -183,7 +183,7 @@ fn section(s: &System) -> Result<Section> {
                 outlines.push(p);
             }
             Layer::Surface => surfaces.push(sh.pts),
-            Layer::Rays => {}
+            Layer::Rays | Layer::Notes => {}
         }
     }
     let rays = sc

@@ -33,7 +33,7 @@ fn each_runs_with_defaults() {
                 .message()
                 .unwrap_or_default()
                 .contains("no mechanical parts")),
-            "interference" | "beams" => assert!(r
+            "interference" | "beams" | "bom" => assert!(r
                 .unwrap_err()
                 .message()
                 .unwrap_or_default()

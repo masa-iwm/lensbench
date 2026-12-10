@@ -20,6 +20,9 @@ workspace = true
 [dependencies]
 lensbench-core = { path = "../lensbench-core" }
 png = "0.18"
+# PNG の注記の文字（等幅の Hack。GUI と同じ字形の束）
+ab_glyph = "0.2"
+epaint_default_fonts = "0.38"
 serde_json = { version = "1", features = ["preserve_order"] }
 # 品の STEP の読み（測りと同じ表で写す）
 lensbench-step = { path = "../lensbench-step" }

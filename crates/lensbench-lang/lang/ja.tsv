@@ -2262,6 +2262,16 @@ beams are only for project files (.json)	光束はプロジェクトファイル
 the project has no beams	プロジェクトに光束がありません
 every beam is analyze: false (give all to include them)	光束がすべて analyze: false です（含めるには all を渡してください）
 no beam {n} ({names})	光束 {n} はありません（{names}）
+notes {w} must be labels, dims, all or none	注記 {w} は labels・dims・all・none のどれかです
+note_size must be {}..{} px (got {v})	note_size は {}〜{} px です（{v}）
+note_digits must be 0..{NOTE_DIGITS} (got {v})	note_digits は 0〜{NOTE_DIGITS} です（{v}）
+--notes can't be used when configurations are overlaid	構成を重ねて描くときは --notes を使えません
+Parts list: every part placed in a project (blocks and mechanical parts) with its maker, part number, count, place and mass	部品表: プロジェクトに置いた品（ブロックと機構部品）ごとのメーカー・型番・個数・置いた所・質量
+Parts list (bill of materials) of a project file: every placed part (lenses, mirrors, beam splitters, waveplates, polarizers, filters, detectors and mechanical parts, also inside groups, beam splitter branches and imported projects) with its kind, maker, part number, title, product page, count, place (block id or mechanical part name) and the mass of one piece from its glass volume and density. Parts that are not in a catalog (custom lenses, mirrors and parts written in place) get origin custom. by placement gives one row per placed part with its surfaces and global vertex and axis. all_states gives the rows of every state and of the union of all states (state *)	プロジェクトファイルの部品表: 置いた品（レンズ・ミラー・ビームスプリッター・波長板・偏光子・フィルタ・検出器・機構部品。群・ビームスプリッターの口の先・インポートしたプロジェクトの中も）ごとの種類・メーカー・型番・名前・製品ページ・個数・置いた所（ブロックの id か機構部品の名前）と、硝材の体積と密度から求めた 1 つの質量。カタログに無い品（特注のレンズ・その場で書いたミラーや部品）は出所が custom。by が placement なら置いた品ごとに 1 行で、面と大域の頂点・向きも出す。all_states で全部の状態ごとの行と、全部の状態の和集合（状態 *）の行
+Rows: part (one row per part with its count) or placement (one row per placed item with its global vertex and axis)	行の単位: part（品ごとに 1 行、個数つき）か placement（置いた品ごとに 1 行、大域の頂点と向きつき）
+All states: the rows of each state and of the union of all states (state *)	全部の状態: 状態ごとの行と、全部の状態の和集合（状態 *）の行
+the parts list is only for project files (.json)	部品表はプロジェクトファイル（.json）だけです
+parts list: {e}	部品表: {e}
 Beam 1 (sample): a configuration number (from 1) for .zmx, a state or beam name for a project file	光束 1（試料）: .zmx は構成の番号（1 始まり）、プロジェクトファイルは状態か光束の名前
 Beam 2 (reference): the same; 0 or ref for the reference sphere (mode pupil only)	光束 2（参照）: 同上。0 か ref で参照球（mode pupil だけ）
 On the pupil or on the image surface	瞳上か像面上か
@@ -3361,7 +3371,28 @@ System data	システムデータ
 Fields and wavelengths	視野と波長
 Surfaces	面
 Lenses	レンズ
-Catalog parts	カタログ品
+Parts list	部品表
+Kind	種類
+Count	個数
+Place	置いた所
+Total parts	品の数
+Description	説明
+Mirror	ミラー
+Beam splitter	ビームスプリッター
+Polarizer	偏光子
+Waveplate	波長板
+Window	ウィンドウ
+Filter	フィルタ
+Prism	プリズム
+Detector	検出器
+Paraxial lens	理想レンズ
+Imported system	インポートしたシステム
+Lens tube	レンズチューブ
+Cage plate	ケージプレート
+Mount	マウント
+Rod	ロッド
+Adapter	アダプタ
+Other	その他
 Cardinal points	基点
 Spot diagram	スポットダイアグラム
 MTF	MTF
@@ -3417,7 +3448,6 @@ Mass	質量
 Block	ブロック
 Maker	メーカー
 Part number	型番
-Reversed	反転
 yes	はい
 surfaces	面
 Object space from the first surface, image space from the last surface.	物体空間は最初の面から、像空間は最後の面から。

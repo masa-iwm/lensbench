@@ -43,6 +43,13 @@ pub struct LayoutExportReq {
     pub segments: Option<usize>,
     pub rings: Option<usize>,
     pub tube: Option<f64>,
+    /// 2D の注記（`notes`: "labels"・"dims" のカンマ区切りか "all"）
+    #[serde(default)]
+    pub notes: crate::layout::NoteSel,
+    #[serde(default)]
+    pub note_size: Option<f64>,
+    #[serde(default)]
+    pub note_digits: Option<usize>,
 }
 
 impl LayoutReq {
@@ -201,6 +208,21 @@ impl LayoutExportReq {
             segments: opt_usize(p, "segments")?,
             rings: opt_usize(p, "rings")?,
             tube: opt_f64(p, "tube")?,
+            notes: match p.get("notes") {
+                None | Some(Value::Null) => Default::default(),
+                Some(Value::String(t)) => t.parse().map_err(RpcErr::params)?,
+                Some(_) => {
+                    return Err(RpcErr::params(
+                        "notes must be a string (labels, dims, all or none)",
+                    ))
+                }
+            },
+            note_size: opt_f64(p, "note_size")?,
+            note_digits: opt_usize(p, "note_digits")?,
+        })
+        .and_then(|r| {
+            crate::layout::check_notes(r.note_size, r.note_digits).map_err(RpcErr::params)?;
+            Ok(r)
         })
     }
 }
@@ -277,8 +299,17 @@ pub fn layout_export(sess: &Session, r: &LayoutExportReq) -> Result<Value, RpcEr
         rings: r.rings,
         tube: r.tube,
         mech_detail: r.layout.details(),
+        notes: r.notes,
+        note_size: r.note_size,
+        note_digits: r.note_digits,
     };
-    let (o2, o3) = draw.options(r.layout.overlay().any())?;
+    let (mut o2, o3) = draw.options(r.layout.overlay().any())?;
+    if f.is_2d() && r.notes.labels {
+        let placed = crate::session::with_source(sess, crate::defs::bom::placements)??;
+        if let Some(n) = o2.notes.as_mut() {
+            n.labels = crate::layout::note_labels(&placed);
+        }
+    }
     let w = lensbench_export::write_layout(&path, &sc, &o2, &o3).map_err(RpcErr::app)?;
     notes.extend(w.notes);
     Ok(json!({

@@ -109,7 +109,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `layout` | （下の節） | （下の節） |
 | `layout_export` | （下の節） | （下の節） |
 | `drawing` | `file`（`.html` は全部の図面を 1 つに、`.svg` は要素ごと）、`tolerance`（tolerance の JSON のオブジェクトか、そのファイル）・`catalog`（true でカタログ品も）・`elements`（描く要素の名前の並び）・`title`・`date` | `written`（書いたファイルの並び）・`elements`（`name`・`surfaces` [前, 後]・`part`）・`notes`。中身は CLI の `drawing`（[書き出し](export.md)）と同じ。GUI の「要素の図面（ISO 10110）…」 |
-| `report` | `file`（書き出す .html）、`title`（省略はシステムの名前）・`date`（省略は今日、UTC）・`no_analyses`（true で解析の図を省く）・`analyses`（載せる図の解析の名前の並び、省略は `spot`・`mtf`・`field-curvature`） | `written`・`catalog_parts`（カタログ品の数）・`notes`（書けなかった節）。読み込んだシステム（`set`・`edit` の後）のレポート。中身は CLI の `report`（[書き出し](export.md)）と同じ。GUI の「システムのレポート（HTML）…」 |
+| `report` | `file`（書き出す .html）、`title`（省略はシステムの名前）・`date`（省略は今日、UTC）・`no_analyses`（true で解析の図を省く）・`analyses`（載せる図の解析の名前の並び、省略は `spot`・`mtf`・`field-curvature`）・`layout_notes`（`"labels,dims"`・`"all"` で注記つきのレイアウト図を足す） | `written`・`parts`（部品表の置いた品の数）・`notes`（書けなかった節）。読み込んだシステム（`set`・`edit` の後）のレポート。中身は CLI の `report`（[書き出し](export.md)）と同じ。GUI の「システムのレポート（HTML）…」 |
 | `optimize` | （下の節） | （下の節） |
 | `tolerance` | （下の節） | （下の節） |
 | `zoom` | （下の節） | （下の節） |
@@ -204,7 +204,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 
 #### `layout_export`
 
-- params: `file`（書き出すファイル。形式は拡張子で `svg`・`png`・`dxf`・`gltf`・`glb`・`obj`・`stl`・`step`・`stp`）と `layout` と同じ引数（構成の重ね描き・`offset` も）。2D の形式は `plane` の面（`3d` なら `yz`）、3D の形式は 3D の場面（`unfold` は無視）。`color`（既定は重ね描きなら `cfg`、ほかは `field`）・`width`（PNG の横幅 px、既定 1600）・`segments`（周方向・面の線の分割数、既定 64）・`rings`（3D の半径方向の分割数、既定 16）・`tube`（3D の光線の管の半径 mm）・`mech_detail`（true で機構部品を取った品の STEP の形で書く。3D の形式は三角形、STEP は元の立体を写す）。CLI の `layout -o` と同じ書き出し
+- params: `file`（書き出すファイル。形式は拡張子で `svg`・`png`・`dxf`・`gltf`・`glb`・`obj`・`stl`・`step`・`stp`）と `layout` と同じ引数（構成の重ね描き・`offset` も）。2D の形式は `plane` の面（`3d` なら `yz`）、3D の形式は 3D の場面（`unfold` は無視）。`color`（既定は重ね描きなら `cfg`、ほかは `field`）・`width`（PNG の横幅 px、既定 1600）・`segments`（周方向・面の線の分割数、既定 64）・`rings`（3D の半径方向の分割数、既定 16）・`tube`（3D の光線の管の半径 mm）・`mech_detail`（true で機構部品を取った品の STEP の形で書く。3D の形式は三角形、STEP は元の立体を写す）・`notes`（2D の注記: `"labels,dims"`・`"all"`・`"none"`）・`note_size`（文字の高さ px、4〜200）・`note_digits`（寸法の小数の桁、0〜6）。CLI の `layout -o` と同じ書き出し
 - result: `written`（パス）・`format`・`solids`（立体の数）・`rays`（光線の数）・`notes`（構成を当てられなかった説明、STEP に写した品の長さを mm に直せなかった実体など）。GUI のレイアウトの書き出し
 
 #### `optimize`

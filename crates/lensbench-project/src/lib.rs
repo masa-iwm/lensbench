@@ -25,6 +25,7 @@ pub const BLOCK_LISTS: [&str; 4] = ["/blocks", "/ports/b", "/ports/c", "/ports/d
 /// BS の口 B・C・D の先の並びの JSON ポインター
 pub const PORT_LISTS: [&str; 3] = ["/ports/b", "/ports/c", "/ports/d"];
 
+pub mod bom;
 pub mod catalog_spec;
 mod design;
 pub mod detectors;

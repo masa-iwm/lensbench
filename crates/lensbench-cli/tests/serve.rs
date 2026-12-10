@@ -880,7 +880,7 @@ fn report_writes_html() {
         "report",
         json!({ "file": f.display().to_string(), "title": "Relay", "date": "2026-12-01" }),
     );
-    assert_eq!(v["catalog_parts"], 4, "{v}");
+    assert_eq!(v["parts"], 4, "{v}");
     assert_eq!(v["notes"], json!([]), "{v}");
     let h = std::fs::read_to_string(&f).unwrap();
     assert!(h.contains("<h1>Relay</h1>") && h.contains("2026-12-01"));
@@ -973,6 +973,23 @@ fn layout_export_writes_formats() {
     assert!(std::fs::read_to_string(dir.join("a.step"))
         .unwrap()
         .contains("ISO-10303-21"));
+    // 注記（品の名前と間隔）は 2D の書き出しに
+    let f = dir.join("n.svg");
+    sv.call(
+        "layout_export",
+        json!({ "file": f.display().to_string(), "notes": "all", "note_size": 10, "note_digits": 1 }),
+    );
+    let svg = std::fs::read_to_string(&f).unwrap();
+    assert!(
+        svg.contains("<g id=\"notes-text\"") && svg.contains(">BS<"),
+        "{svg}"
+    );
+    assert!(sv
+        .error(
+            "layout_export",
+            json!({ "file": f.display().to_string(), "notes": "all", "note_digits": 9 })
+        )
+        .contains("note_digits"));
     assert!(sv
         .error(
             "layout_export",

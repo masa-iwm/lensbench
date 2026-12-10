@@ -6,6 +6,7 @@ use std::io::Write;
 
 use lensbench_core::math::V3;
 
+use crate::notes::Text;
 use crate::scene::{
     face_section, face_section_xz, solid_section, solid_section_xz, PlateKind, Scene, SolidKind,
 };
@@ -57,6 +58,8 @@ pub struct Options2D {
     pub width: u32,
     /// 面の線の分割数
     pub segments: usize,
+    /// 注記（品の名前・型番、空気の間隔・全長の寸法。None で書かない）
+    pub notes: Option<crate::notes::Notes>,
 }
 
 impl Default for Options2D {
@@ -66,6 +69,7 @@ impl Default for Options2D {
             color: ColorBy::Field,
             width: 1600,
             segments: 64,
+            notes: None,
         }
     }
 }
@@ -79,6 +83,8 @@ pub enum Layer {
     /// 機構部品
     Mech,
     Rays,
+    /// 注記（引き出し線・寸法線と文字）
+    Notes,
 }
 
 impl Layer {
@@ -89,6 +95,7 @@ impl Layer {
             Layer::Surface => "SURFACE",
             Layer::Mech => "MECH",
             Layer::Rays => "RAYS",
+            Layer::Notes => "NOTES",
         }
     }
 }
@@ -104,6 +111,8 @@ pub struct Shape {
     /// 線の太さ [px]
     pub width: f64,
     pub name: String,
+    /// 玉・鏡・面の形の系の面の範囲 [最初, 最後]（注記の引き出し線の先を探す）。ほかは None
+    pub surfs: Option<[usize; 2]>,
 }
 
 /// 場面を投影した図形の並び（塗りつぶしを先、光線を後）
@@ -135,6 +144,7 @@ pub fn shapes(sc: &Scene, o: &Options2D) -> Vec<Shape> {
             stroke: black,
             width: 1.2,
             name: sd.name.clone(),
+            surfs: Some([sd.front.surf, sd.back.surf]),
         });
     }
     for m in &sc.mechs {
@@ -147,6 +157,7 @@ pub fn shapes(sc: &Scene, o: &Options2D) -> Vec<Shape> {
                 stroke: Rgb(110, 96, 80),
                 width: 1.0,
                 name: m.name.clone(),
+                surfs: None,
             });
         }
     }
@@ -168,6 +179,7 @@ pub fn shapes(sc: &Scene, o: &Options2D) -> Vec<Shape> {
             },
             width: 1.2,
             name: p.name.clone(),
+            surfs: Some([p.face.surf, p.face.surf]),
         });
     }
     for r in &sc.rays {
@@ -193,6 +205,7 @@ pub fn shapes(sc: &Scene, o: &Options2D) -> Vec<Shape> {
                 stroke,
                 width: 1.0,
                 name: ray_name(sc, r),
+                surfs: None,
             });
         }
     }
@@ -234,11 +247,33 @@ pub fn bbox(v: &[Shape]) -> ([f64; 2], [f64; 2]) {
     (lo, hi)
 }
 
+/// 図形と文字の箱
+fn bbox_all(v: &[Shape], t: &[Text]) -> ([f64; 2], [f64; 2]) {
+    let (mut lo, mut hi) = bbox(v);
+    for x in t {
+        let b = x.bounds();
+        lo = [lo[0].min(b[0]), lo[1].min(b[1])];
+        hi = [hi[0].max(b[2]), hi[1].max(b[3])];
+    }
+    (lo, hi)
+}
+
 /// 余白（大きい方の辺の 4%）を付けた箱
-fn framed(v: &[Shape]) -> ([f64; 2], [f64; 2]) {
-    let (lo, hi) = bbox(v);
+fn framed(v: &[Shape], t: &[Text]) -> ([f64; 2], [f64; 2]) {
+    let (lo, hi) = bbox_all(v, t);
     let m = 0.04 * (hi[0] - lo[0]).max(hi[1] - lo[1]);
     ([lo[0] - m, lo[1] - m], [hi[0] + m, hi[1] + m])
+}
+
+/// 図形（注記の線は後ろに）と注記の文字（[`crate::notes::annotate`]。注記なしなら文字は空）
+pub fn full(sc: &Scene, o: &Options2D) -> (Vec<Shape>, Vec<Text>) {
+    let mut v = shapes(sc, o);
+    let Some(n) = &o.notes else {
+        return (v, Vec::new());
+    };
+    let (extra, texts) = crate::notes::annotate(sc, o.plane, &v, n, o.width);
+    v.extend(extra);
+    (v, texts)
 }
 
 #[doc(hidden)]
@@ -255,8 +290,8 @@ pub fn num(v: f64) -> String {
 
 /// SVG（viewBox は mm、縦は上向きが正になるよう反転して書く）
 pub fn write_svg<W: Write>(w: &mut W, sc: &Scene, o: &Options2D) -> std::io::Result<()> {
-    let v = shapes(sc, o);
-    let (lo, hi) = framed(&v);
+    let (v, texts) = full(sc, o);
+    let (lo, hi) = framed(&v, &texts);
     let (dw, dh) = (hi[0] - lo[0], hi[1] - lo[1]);
     let px_w = o.width.max(16) as f64;
     let px_h = (px_w * dh / dw).round().max(1.0);
@@ -311,6 +346,25 @@ pub fn write_svg<W: Write>(w: &mut W, sc: &Scene, o: &Options2D) -> std::io::Res
     if cur.is_some() {
         writeln!(w, "</g>")?;
     }
+    if !texts.is_empty() {
+        writeln!(
+            w,
+            r##"<g id="notes-text" font-family="Hack, 'DejaVu Sans Mono', monospace" fill="#3c3c3c">"##
+        )?;
+        for t in &texts {
+            // 箱の下から字の下がりの分（高さの 0.22）だけ上が基準線
+            writeln!(
+                w,
+                r#"<text x="{}" y="{}" font-size="{}" textLength="{}" lengthAdjust="spacingAndGlyphs">{}</text>"#,
+                num(t.pos[0]),
+                num(-(t.pos[1] + 0.22 * t.h)),
+                num(t.h),
+                num(t.bounds()[2] - t.pos[0]),
+                xml_escape(&t.text)
+            )?;
+        }
+        writeln!(w, "</g>")?;
+    }
     writeln!(w, "</svg>")
 }
 
@@ -346,10 +400,10 @@ fn aci(c: Rgb, layer: Layer) -> i32 {
         .0
 }
 
-/// DXF（R12 の ASCII、単位 mm。レイヤー LENS・MIRROR・SURFACE・MECH・RAYS に分ける）
+/// DXF（R12 の ASCII、単位 mm。レイヤー LENS・MIRROR・SURFACE・MECH・RAYS・NOTES（注記の線と文字）に分ける）
 pub fn write_dxf<W: Write>(w: &mut W, sc: &Scene, o: &Options2D) -> std::io::Result<()> {
-    let v = shapes(sc, o);
-    let (lo, hi) = bbox(&v);
+    let (v, texts) = full(sc, o);
+    let (lo, hi) = bbox_all(&v, &texts);
     let g = |w: &mut W, code: i32, val: &str| writeln!(w, "{code:>3}\n{val}");
     g(w, 0, "SECTION")?;
     g(w, 2, "HEADER")?;
@@ -366,13 +420,14 @@ pub fn write_dxf<W: Write>(w: &mut W, sc: &Scene, o: &Options2D) -> std::io::Res
     g(w, 2, "TABLES")?;
     g(w, 0, "TABLE")?;
     g(w, 2, "LAYER")?;
-    g(w, 70, "5")?;
+    g(w, 70, "6")?;
     for (l, c) in [
         (Layer::Lens, 5),
         (Layer::Mirror, 8),
         (Layer::Surface, 7),
         (Layer::Mech, 9),
         (Layer::Rays, 1),
+        (Layer::Notes, 7),
     ] {
         g(w, 0, "LAYER")?;
         g(w, 2, l.name())?;
@@ -402,6 +457,15 @@ pub fn write_dxf<W: Write>(w: &mut W, sc: &Scene, o: &Options2D) -> std::io::Res
         }
         g(w, 0, "SEQEND")?;
         g(w, 8, s.layer.name())?;
+    }
+    for t in &texts {
+        g(w, 0, "TEXT")?;
+        g(w, 8, Layer::Notes.name())?;
+        g(w, 10, &num(t.pos[0]))?;
+        g(w, 20, &num(t.pos[1] + 0.22 * t.h))?;
+        g(w, 30, "0")?;
+        g(w, 40, &num(t.h * 0.72))?;
+        g(w, 1, &t.text)?;
     }
     g(w, 0, "ENDSEC")?;
     g(w, 0, "EOF")
@@ -551,6 +615,38 @@ impl Raster {
         }
     }
 
+    /// 等幅の字（Hack）の文字列。at は文字の箱の左下 [px]、h は箱の高さ [px]
+    #[doc(hidden)]
+    pub fn text(&mut self, at: [f64; 2], s: &str, h: f64, c: Rgb) {
+        use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
+        let Ok(font) = FontRef::try_from_slice(epaint_default_fonts::HACK_REGULAR) else {
+            return;
+        };
+        // 字の大きさ（em）は箱の高さ（上がり＋下がり）に合わせる
+        let em = h as f32 / (font.ascent_unscaled() - font.descent_unscaled())
+            * font.units_per_em().unwrap_or(2048.0);
+        let scale = PxScale::from(em);
+        let sf = font.as_scaled(scale);
+        let base = at[1] as f32 + sf.descent();
+        let mut x = at[0] as f32;
+        for ch in s.chars() {
+            let gid = font.glyph_id(ch);
+            let g = gid.with_scale_and_position(scale, ab_glyph::point(x, base));
+            x += sf.h_advance(gid);
+            if let Some(o) = font.outline_glyph(g) {
+                let bb = o.px_bounds();
+                o.draw(|gx, gy, a| {
+                    self.blend(
+                        bb.min.x as i64 + gx as i64,
+                        bb.min.y as i64 + gy as i64,
+                        c,
+                        a,
+                    );
+                });
+            }
+        }
+    }
+
     fn rgb8(&self) -> Vec<u8> {
         self.px
             .iter()
@@ -572,8 +668,8 @@ fn seg_dist(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
 
 /// 場面を画素に描く
 pub fn rasterize(sc: &Scene, o: &Options2D) -> Raster {
-    let v = shapes(sc, o);
-    let (lo, hi) = framed(&v);
+    let (v, texts) = full(sc, o);
+    let (lo, hi) = framed(&v, &texts);
     let w = o.width.max(16) as usize;
     let sc_px = w as f64 / (hi[0] - lo[0]);
     let h = ((hi[1] - lo[1]) * sc_px).round().max(1.0) as usize;
@@ -595,6 +691,10 @@ pub fn rasterize(sc: &Scene, o: &Options2D) -> Raster {
         for i in 0..m {
             r.line(pts[i], pts[(i + 1) % n], s.stroke, s.width * k);
         }
+    }
+    for t in &texts {
+        let p = tr([t.pos[0], t.pos[1]]);
+        r.text(p, &t.text, t.h * sc_px, Rgb(60, 60, 60));
     }
     r
 }

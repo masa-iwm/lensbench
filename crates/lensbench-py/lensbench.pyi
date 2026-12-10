@@ -478,6 +478,19 @@ class System:
         `load(path, state=name)` or several with `load_beams`
         """
 
+    def bom(self, by: Literal["part", "placement"] = "part", all_states: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Parts list: every part placed in a project (blocks and mechanical parts) with its maker, part number, count, place and mass
+
+        Parts list (bill of materials) of a project file: every placed part (lenses, mirrors, beam splitters, waveplates, polarizers, filters, detectors and mechanical parts, also inside groups, beam splitter branches and imported projects) with its kind, maker, part number, title, product page, count, place (block id or mechanical part name) and the mass of one piece from its glass volume and density. Parts that are not in a catalog (custom lenses, mirrors and parts written in place) get origin custom. by placement gives one row per placed part with its surfaces and global vertex and axis. all_states gives the rows of every state and of the union of all states (state *)
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            by: Rows: part (one row per part with its count) or placement (one row per placed item with its global vertex and axis)
+            all_states: All states: the rows of each state and of the union of all states (state *)
+
+        The same as System.run("bom", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def cardinal(self, wave: int | None = None, first: int | None = None, last: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Cardinal points: focal, principal, anti-principal, nodal and anti-nodal planes, and focal lengths
 

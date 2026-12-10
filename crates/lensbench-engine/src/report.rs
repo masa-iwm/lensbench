@@ -81,6 +81,8 @@ pub struct Options {
     pub no_analyses: bool,
     /// 載せる解析の図（解析の名前の順、`spot` も。拡張の解析も図の記述があれば）。空なら [`DEFAULT_ANALYSES`]
     pub analyses: Vec<String>,
+    /// レイアウトの断面図の注記（CLI の `layout --notes` と同じ）
+    pub layout_notes: crate::layout::NoteSel,
 }
 
 /// レポートに既定で載せる解析の図
@@ -254,8 +256,32 @@ nav ol { columns: 2; margin: 4px 0; }
 }
 "#;
 
-/// 系のレポートの HTML。parts はプロジェクトのカタログの玉（[`catalog_parts`]。.zmx などは空）
-pub fn html(s: &System, parts: &[CatalogPart], o: &Options) -> Result<Report> {
+/// 部品表の種類の名前（訳す元の英語）
+fn kind_label(kind: &str) -> &str {
+    match kind {
+        "lens" => "Lens",
+        "mirror" => "Mirror",
+        "splitter" => "Beam splitter",
+        "polarizer" => "Polarizer",
+        "waveplate" => "Waveplate",
+        "window" => "Window",
+        "filter" => "Filter",
+        "prism" => "Prism",
+        "detector" => "Detector",
+        "paraxial" => "Paraxial lens",
+        "assembly" => "Imported system",
+        "tube" => "Lens tube",
+        "cage_plate" => "Cage plate",
+        "mount" => "Mount",
+        "rod" => "Rod",
+        "adapter" => "Adapter",
+        _ => "Other",
+    }
+}
+
+/// 系のレポートの HTML。placed はプロジェクトの部品表の置いた品ごとの行（[`crate::defs::bom::placements`]。.zmx などは空）
+pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Result<Report> {
+    let parts = crate::defs::bom::parts(placed);
     let names = o.analysis_names();
     for n in &names {
         check_analysis(n)?;
@@ -305,7 +331,7 @@ pub fn html(s: &System, parts: &[CatalogPart], o: &Options) -> Result<Report> {
         ("lenses", tr("Lenses")),
     ];
     if !parts.is_empty() {
-        toc.push(("parts", tr("Catalog parts")));
+        toc.push(("parts", tr("Parts list")));
     }
     toc.push(("cardinal", tr("Cardinal points")));
     // 解析の図（目次に題が要るので先に作る）
@@ -336,12 +362,23 @@ pub fn html(s: &System, parts: &[CatalogPart], o: &Options) -> Result<Report> {
         }
         Err(e) => {
             notes.push(format!("system-summary: {e}"));
-            match layout_svg(s) {
-                Ok(svg) => {
-                    let _ = writeln!(body, "<figure>{svg}</figure>");
+            if !o.layout_notes.any() {
+                match layout_svg(s, placed, o.layout_notes) {
+                    Ok(svg) => {
+                        let _ = writeln!(body, "<figure>{svg}</figure>");
+                    }
+                    Err(e) => notes.push(format!("layout: {e}")),
                 }
-                Err(e) => notes.push(format!("layout: {e}")),
             }
+        }
+    }
+    // 注記つきの断面図（品の名前・型番、間隔の寸法）
+    if o.layout_notes.any() {
+        match layout_svg(s, placed, o.layout_notes) {
+            Ok(svg) => {
+                let _ = writeln!(body, r#"<figure class="layout">{svg}</figure>"#);
+            }
+            Err(e) => notes.push(format!("layout: {e}")),
         }
     }
 
@@ -503,8 +540,9 @@ pub fn html(s: &System, parts: &[CatalogPart], o: &Options) -> Result<Report> {
     // 玉
     h2(&mut body, "lenses", &tr("Lenses"));
     let part_of = |a: usize, b: usize| -> String {
-        parts
+        placed
             .iter()
+            .filter(|p| p.origin == lensbench_project::bom::Origin::Catalog)
             .find(|p| p.spans.iter().any(|r| r[0] <= b && a <= r[1]))
             .map(|p| format!("{} {}", p.vendor, p.part))
             .unwrap_or_default()
@@ -567,24 +605,26 @@ pub fn html(s: &System, parts: &[CatalogPart], o: &Options) -> Result<Report> {
         );
     }
 
-    // カタログ品
+    // 部品表（置いた品を品ごとにまとめたもの）
     if !parts.is_empty() {
-        h2(&mut body, "parts", &tr("Catalog parts"));
+        h2(&mut body, "parts", &tr("Parts list"));
         let rows: Vec<Vec<String>> = parts
             .iter()
             .enumerate()
             .map(|(i, p)| {
                 vec![
                     (i + 1).to_string(),
-                    p.id.clone(),
+                    tr(kind_label(&p.kind)),
                     p.vendor.clone(),
-                    p.part.clone(),
-                    if p.reversed { tr("yes") } else { String::new() },
-                    p.spans
-                        .iter()
-                        .map(|r| format!("{}–{}", r[0], r[1]))
-                        .collect::<Vec<_>>()
-                        .join(", "),
+                    if p.origin == lensbench_project::bom::Origin::Custom {
+                        tr("custom")
+                    } else {
+                        p.part.clone()
+                    },
+                    p.title.clone(),
+                    p.count.to_string(),
+                    p.at.clone(),
+                    p.mass_g.map(|m| num(m, 4)).unwrap_or_default(),
                 ]
             })
             .collect();
@@ -592,13 +632,21 @@ pub fn html(s: &System, parts: &[CatalogPart], o: &Options) -> Result<Report> {
             &mut body,
             &[
                 "#".to_string(),
-                tr("Block"),
+                tr("Kind"),
                 tr("Maker"),
                 tr("Part number"),
-                tr("Reversed"),
-                tr("Surfaces"),
+                tr("Description"),
+                tr("Count"),
+                tr("Place"),
+                format!("{} [g]", tr("Mass")),
             ],
             &rows,
+        );
+        let n: usize = parts.iter().map(|p| p.count).sum();
+        let _ = writeln!(
+            body,
+            "<p>{}</p>",
+            esc(&format!("{}: {n}", tr("Total parts")))
         );
     }
 
@@ -692,10 +740,21 @@ fn field_type_text(k: &str) -> String {
 }
 
 /// レイアウト（YZ の断面、視野ごとの光線）の SVG（XML の宣言を除き、幅は CSS で）
-fn layout_svg(s: &System) -> Result<String> {
+fn layout_svg(
+    s: &System,
+    placed: &[crate::defs::bom::BomRow],
+    notes: crate::layout::NoteSel,
+) -> Result<String> {
     let so = crate::layout::RaySel::default().options(s, crate::layout::View::YZ)?;
     let sc = scene::build(s, &so)?;
-    let (o2, _) = crate::layout::Draw::default().options(false)?;
+    let (mut o2, _) = crate::layout::Draw {
+        notes,
+        ..Default::default()
+    }
+    .options(false)?;
+    if let Some(n) = o2.notes.as_mut().filter(|_| notes.labels) {
+        n.labels = crate::layout::note_labels(placed);
+    }
     let mut buf = Vec::new();
     d2::write_svg(&mut buf, &sc, &o2).map_err(|e| e.to_string())?;
     let t = String::from_utf8(buf).map_err(|e| e.to_string())?;

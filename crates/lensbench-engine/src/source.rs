@@ -249,6 +249,68 @@ impl lensbench_analysis::Source for FileSource<'_> {
         };
         Ok(Some((s, keys)))
     }
+    fn bom_items(
+        &self,
+        v: &lensbench_analysis::Variant,
+        notes: &mut Vec<String>,
+    ) -> Result<Option<(Vec<serde_json::Value>, System)>> {
+        if !self.is_project() {
+            return Ok(None);
+        }
+        let state = v.beam.clone().or_else(|| self.c.state.clone());
+        let own_path = state.as_deref().is_some_and(|n| {
+            self.src()
+                .ok()
+                .and_then(|s| s.project())
+                .and_then(|p| p.beam(n))
+                .is_some_and(|b| b.path.is_some())
+        });
+        let c = SysSpec {
+            cfg: 1,
+            path: if own_path {
+                None
+            } else {
+                v.path.clone().or_else(|| self.c.path.clone())
+            },
+            state,
+            ..self.c.clone()
+        };
+        let Some((items, _)) = self.src()?.bom_items(&c.open_spec())? else {
+            return Ok(None);
+        };
+        // メーカーのカタログの品の製品ページ・説明は、同じメーカーのユーザーカタログの url_template・overlay から
+        let cats: Vec<std::sync::Arc<lensbench_project::UserCatalog>> =
+            lensbench_project::catalog_json_files(&self.c.lens_catalog)
+                .iter()
+                .filter_map(|f| lensbench_project::UserCatalog::load_shared(f).ok())
+                .collect();
+        let refs: Vec<&lensbench_project::UserCatalog> = cats.iter().map(|c| &**c).collect();
+        let rows = items
+            .iter()
+            .map(|it| {
+                let mut row = serde_json::to_value(it).unwrap_or_default();
+                if it.origin == lensbench_project::bom::Origin::Catalog && !refs.is_empty() {
+                    let mut o = serde_json::json!({
+                        "vendor": it.vendor, "part": it.part, "url": it.url, "description": it.title,
+                    });
+                    lensbench_catalog::spec::apply_overlays(&mut o, &refs);
+                    row["url"] = o["url"].clone();
+                    row["title"] = o["description"].clone();
+                }
+                row
+            })
+            .collect();
+        let s = lensbench_analysis::Source::load(
+            self,
+            &lensbench_analysis::Variant {
+                beam: v.beam.clone(),
+                path: v.path.clone(),
+                ..Default::default()
+            },
+            notes,
+        )?;
+        Ok(Some((rows, s)))
+    }
     fn project_text(&self) -> Result<Option<String>> {
         if !self.is_project() {
             return Ok(None);

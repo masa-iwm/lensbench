@@ -19,11 +19,24 @@ pub struct ReportReq {
     /// 載せる解析の図（解析の名前の順。省略は spot・mtf・field-curvature）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub analyses: Vec<String>,
+    /// 注記つきの断面図（`labels`・`dims` のカンマ区切りか `all`。空なら注記なし、layout の `notes` と同じ）
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub layout_notes: String,
 }
 
 impl ReportReq {
     pub(crate) fn parse(p: &Value) -> Result<ReportReq, RpcErr> {
-        known_keys(p, &["file", "title", "date", "no_analyses", "analyses"])?;
+        known_keys(
+            p,
+            &[
+                "file",
+                "title",
+                "date",
+                "no_analyses",
+                "analyses",
+                "layout_notes",
+            ],
+        )?;
         let file = p["file"]
             .as_str()
             .ok_or_else(|| RpcErr::params("report needs file"))?
@@ -58,12 +71,17 @@ impl ReportReq {
         for n in &analyses {
             crate::report::check_analysis(n).map_err(RpcErr::params)?;
         }
+        let layout_notes = s("layout_notes")?.unwrap_or_default();
+        layout_notes
+            .parse::<crate::layout::NoteSel>()
+            .map_err(RpcErr::params)?;
         Ok(ReportReq {
             file,
             title: s("title")?.unwrap_or_default(),
             date: s("date")?,
             no_analyses,
             analyses,
+            layout_notes,
         })
     }
 }
@@ -73,29 +91,21 @@ impl ReportReq {
 pub fn report(sess: &Session, r: &ReportReq) -> Result<Value, RpcErr> {
     let path = sess.files.check_path(Path::new(&r.file), true)?;
     let c = sess.current_full()?;
-    let blocks = sess
-        .served()
-        .as_ref()
-        .map(|x| x.blocks.clone())
-        .unwrap_or_default();
-    let parts = c
-        .src
-        .project()
-        .map(|p| crate::report::catalog_parts(p, &blocks))
-        .unwrap_or_default();
+    let placed = crate::session::with_source(sess, crate::defs::bom::placements)??;
     let o = crate::report::Options {
         title: r.title.clone(),
         source: c.src.path().display().to_string(),
         date: r.date.clone().unwrap_or_else(crate::report::today),
         no_analyses: r.no_analyses,
         analyses: r.analyses.clone(),
+        layout_notes: r.layout_notes.parse().map_err(RpcErr::params)?,
     };
-    let rep = crate::report::html(&c.sys, &parts, &o)?;
+    let rep = crate::report::html(&c.sys, &placed, &o)?;
     lensbench_core::vfs::write(&path, rep.html.as_bytes())
         .map_err(|e| RpcErr::app(format!("{}: {e}", path.display())))?;
     Ok(json!({
         "written": path.display().to_string(),
-        "catalog_parts": parts.len(),
+        "parts": placed.len(),
         "notes": rep.notes,
     }))
 }

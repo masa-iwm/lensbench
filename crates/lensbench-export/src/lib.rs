@@ -10,6 +10,7 @@ pub mod d2;
 pub mod detail;
 pub mod image;
 pub mod mesh;
+pub mod notes;
 pub mod scene;
 pub mod step;
 pub mod step_embed;

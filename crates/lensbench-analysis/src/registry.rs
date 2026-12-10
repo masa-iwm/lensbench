@@ -106,6 +106,16 @@ pub trait Source {
     ) -> Result<Option<(System, Vec<Option<serde_json::Value>>)>> {
         Ok(None)
     }
+    /// プロジェクトに置いた品（部品表の元）: 別の読み方 v（光束・状態）で置いた品の並び（lensbench-project の
+    /// `bom::Item` の JSON に、メーカーのカタログの製品ページを足したもの）と、その読み方の系（[`Source::load`] と同じ。
+    /// serve では読み込んだ後の変更も当てる）。.zmx・系ファイルなら None
+    fn bom_items(
+        &self,
+        _v: &Variant,
+        _notes: &mut Vec<String>,
+    ) -> Result<Option<(Vec<serde_json::Value>, System)>> {
+        Ok(None)
+    }
     /// プロジェクトファイルの JSON の文字列（状態は当てない。.zmx・系ファイルなら None）
     fn project_text(&self) -> Result<Option<String>>;
     /// 系の hash（系ファイルの形の。結果・書き出しの provenance に刻む）
