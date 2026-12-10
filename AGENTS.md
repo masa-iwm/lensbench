@@ -8,7 +8,7 @@ AI エージェントと、このリポジトリに初めて入る人のため�
 - lensbench は、カタログレンズを組み合わせた光学系の評価・最適化のための光線追跡ツール（.zmx を読む。Windows の GUI、
   Linux と Windows の CLI、Python、Web 版）。概要は `README.md`、マニュアルの元は `docs/`（目次は `docs/SUMMARY.md`）
 - 開発は非公開側でまとめて行い、この木はそこから書き出される。**このリポジトリは Pull Request を受け付けていない**ので、
-  直したい所・足したい所は Issue に書く。main はリリースのときにだけ進む
+  直したい所・足したい所は Issue に書く。main は書き出しのとき（ふつうはリリース）にだけ進む
 - ドキュメント・コメント・Issue は日本語、識別子は英語（`CONTRIBUTING.md`）
 
 ## lensbench を使う側のエージェントへ
