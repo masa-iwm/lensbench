@@ -63,7 +63,7 @@ mimalloc = { version = "0.1", default-features = false }
 [dev-dependencies]
 # 試験で置き場の gzip・zip を作る
 flate2 = "1"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 # 結合テストは tests/it.rs の 1 つの exe にまとめる（ファイルごとの exe を作らない）
 [[test]]

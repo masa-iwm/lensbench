@@ -37,8 +37,8 @@ rustfft = { version = "6", features = ["wasm_simd"] }
 gpu = ["dep:lensbench-gpu"]
 
 [dev-dependencies]
-ndarray = "0.16"
-ndarray-npy = "0.9"
+ndarray = "0.17"
+ndarray-npy = "0.11"
 
 # 速さを測る examples だけ。wasm の試験（wasm32-wasip1）では C を作れないので外す
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

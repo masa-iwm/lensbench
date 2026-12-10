@@ -610,11 +610,11 @@ fn zip_steps(f: &Path) -> Vec<String> {
     };
     let mut v: Vec<String> = z
         .file_names()
+        .filter_map(|n| n.ok().map(|n| n.into_owned()))
         .filter(|n| {
             let l = n.to_ascii_lowercase();
             !n.ends_with('/') && (l.ends_with(".step") || l.ends_with(".stp"))
         })
-        .map(str::to_string)
         .collect();
     v.sort();
     v
@@ -859,12 +859,12 @@ pub fn step_bytes(b: Vec<u8>) -> lensbench_core::Result<Vec<u8>> {
             .map_err(|e| format!("the zip can't be read: {e}"))?;
         let name = z
             .file_names()
+            .filter_map(|n| n.ok().map(|n| n.into_owned()))
             .filter(|n| {
                 let l = n.to_ascii_lowercase();
                 l.ends_with(".step") || l.ends_with(".stp")
             })
             .min()
-            .map(str::to_string)
             .ok_or("no .step or .stp in the zip")?;
         let f = z
             .by_name(&name)

@@ -35,5 +35,5 @@ truck-meshalgo = { version = "0.4", optional = true, default-features = false, f
 # 品の STEP を公式の配布元から 1 件取る。証明書は OS の信頼する証明書で確かめる
 # 3.6 は rustls の暗号の既定を aws-lc-rs（cmake と C で組む）に変える。Windows のビルドで確かめるまで 3.5 に止める（#1809）
 ureq = { version = ">=3, <3.6", features = ["platform-verifier"] }
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 serde_json = { version = "1", features = ["preserve_order"] }
