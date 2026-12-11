@@ -25,6 +25,8 @@
 
 ### 変更履歴
 
+- **4.1**: 足したもの: 解析のメソッド `System.dispersion`（1 本の光線の群路長・GDD・TOD）・`System.curvature_centers`（見かけの曲率中心）・
+  `System.bom`（部品表。プロジェクトのファイルからは `System.run_file(path, "bom")`）、スクリプトのパネルの `lensbench_client.jobs(commands, parallel=…)`
 - **4.0**: プロジェクトの書式の版 2 に合わせた、互換を壊す変更（非推奨の期間を置かずに変えた）。`beams()` の辞書の鍵 `off` を `analyze` に
   した（意味が逆。`analyze` が False の光束が既定の組から外れる）。`from_project` に渡す辞書は版 2 の書式
   （[壊れる変更](changes.md)）。足したもの: Python の関数を面にする `register_surface(name, func, params=None)`・`unregister_surface(name)`

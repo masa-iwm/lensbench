@@ -3,8 +3,16 @@
 版を上げるときに読むための、使い方が変わる変更の一覧（新しい順）。細かい経緯は各 PR。版ごとのまとめは
 [CHANGELOG](https://github.com/masa-iwm/lensbench/blob/main/CHANGELOG.md)、版の付け方は [版の付け方](versioning.md)。
 
-## 次の版（v0.21.0 の後）
+## v0.21.0 の後・v0.22.0 まで
 
+- CLI の `project upgrade` は無くなった。v0.21.0 より前に書いたプロジェクト・ユーザーカタログ・システムファイルは、v0.21.0 の
+  `lensbench project upgrade <ファイル>…` で一度だけ書き換えてから読む（古い書式を読んだときの誤りの文がこの手順を案内する）。
+  Rust の `lensbench_project::upgrade` も無い
+- GUI の「ファイル > 操作を記録」のファイルは版 3（文書の変更を serve の `doc_edit` と同じ操作で持つ）。0.21.0 までに記録した
+  ファイル（版 2）は流し直せないので、要るものは記録し直す
+- GUI が次に開いたときに戻す作業の状態は、前の版で保存したものを戻さない（空の組合せで始まる。開いていたファイルは開き直す）。
+  保存していない組合せは、版を上げる前にプロジェクトとして保存しておく
+- 拡張（`lensbench-sdk` の `gui` 機能）が再輸出する `egui` は 0.38 になった。パネルを持つ拡張は、egui 0.38 に合わせて組み直す
 - レポート（CLI の `report --json`・serve の `report`）の結果の `catalog_parts`（カタログの玉の数）は `parts`（部品表の置いた品の数、
   機構部品・特注の品も含む）になった。レポートの「カタログ品」の節は「部品表」（`bom` を品ごとにまとめた表）に置き換わった。
   Rust の `lensbench_engine::report::html` は `CatalogPart` の並びの代わりに部品表の置いた品ごとの行（`defs::bom::placements`）を取る
