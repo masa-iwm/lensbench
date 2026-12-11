@@ -1385,6 +1385,50 @@
         },
         {
           "additionalProperties": false,
+          "description": "同じ並びのブロック `first` から `last` まで（間の空気も）を、id `group` の群にまとめる（その場所に置く）",
+          "properties": {
+            "first": {
+              "type": "string"
+            },
+            "group": {
+              "type": "string"
+            },
+            "last": {
+              "type": "string"
+            },
+            "op": {
+              "const": "group",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "first",
+            "last",
+            "group"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "群 `group` を解く: 中のブロックをその場所に戻し、群を指す参照（状態の値など）を消す",
+          "properties": {
+            "group": {
+              "type": "string"
+            },
+            "op": {
+              "const": "ungroup",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "group"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "状態 `state` を足す。`from` があればその状態の値を写す。`after` の状態のすぐ後（無ければ最後）に置く",
           "properties": {
             "after": {

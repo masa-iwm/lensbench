@@ -299,3 +299,126 @@ impl crate::combo::Combo {
         walk(&mut self.picks, id)
     }
 }
+
+/// 並び blocks の中で id のブロックのある並び（群・BS の口の先も）
+fn list_of<'x>(blocks: &'x [Block], id: &str) -> Option<&'x [Block]> {
+    if blocks.iter().any(|b| b.id() == id) {
+        return Some(blocks);
+    }
+    blocks.iter().find_map(|b| {
+        let kids: Vec<&Vec<Block>> = match b {
+            Block::Group { blocks, .. } => vec![blocks],
+            Block::Splitter { spec, .. } => vec![&spec.ports.b, &spec.ports.c, &spec.ports.d],
+            _ => Vec::new(),
+        };
+        kids.into_iter().find_map(|k| list_of(k, id))
+    })
+}
+
+/// 要素 first から last まで（同じ並びの、間の空気も）を群 name にまとめる操作。まとめられなければ理由の誤り
+pub fn group_ops(p: &Project, first: &str, last: &str, name: &str) -> Result<Vec<DocOp>, String> {
+    use crate::i18n::{tr, trf};
+    let name = name.trim();
+    crate::combo_groups::name_ok(name)?;
+    match find_block(&p.blocks, name) {
+        Some(Block::Group { .. }) => return Err(trf("A group named {} already exists", &[&name])),
+        Some(_) => return Err(trf("{} is the same as an element name", &[&name])),
+        None => {}
+    }
+    let across = || {
+        tr("A group must be consecutive elements in one path (not across a beam splitter)")
+            .to_string()
+    };
+    // 範囲の端の要素が群の端なら群ごと（群をまるごと含む範囲）。両端が同じ並びに来るまで外の群へ上がる
+    let (pa, pb) = (
+        path_to(&p.blocks, first).ok_or_else(across)?,
+        path_to(&p.blocks, last).ok_or_else(across)?,
+    );
+    // 同じブロックを通る段の次の段が、両端が同じ並びにある段（同じ要素なら最後の段）
+    let k = pa.iter().zip(&pb).take_while(|(x, y)| x.1 == y.1).count();
+    let k = k.min(pa.len().min(pb.len()).saturating_sub(1));
+    let (Some(a), Some(b)) = (pa.get(k), pb.get(k)) else {
+        return Err(across());
+    };
+    let partial = || {
+        tr("The range covers only part of a group (select the whole group, or only inside it)")
+            .to_string()
+    };
+    if pa[k + 1..].iter().any(|x| !x.2) || pb[k + 1..].iter().any(|x| !x.3) {
+        return Err(partial());
+    }
+    let (first, last) = (a.1.as_str(), b.1.as_str());
+    let list = list_of(&p.blocks, first).ok_or_else(across)?;
+    let i = list
+        .iter()
+        .position(|b| b.id() == first)
+        .ok_or_else(across)?;
+    let j = list
+        .iter()
+        .position(|b| b.id() == last)
+        .filter(|&j| j >= i)
+        .ok_or_else(across)?;
+    if list[i..=j].iter().any(nested_bs) {
+        return Err(tr("A beam splitter with arms cannot be put in a group").into());
+    }
+    Ok(vec![DocOp::Group {
+        first: first.to_string(),
+        last: last.to_string(),
+        group: name.to_string(),
+    }])
+}
+
+/// 並び blocks の中の id のブロックへの道: 段ごとに（入っている並びの印、その段のブロックの id、その段のブロックが
+/// 並びの最初の要素か、最後の要素か）。並びの印は外の群・BS の id と口（最上位は空）
+fn path_to(blocks: &[Block], id: &str) -> Option<Vec<(String, String, bool, bool)>> {
+    fn walk(
+        blocks: &[Block],
+        id: &str,
+        at: &str,
+        out: &mut Vec<(String, String, bool, bool)>,
+    ) -> bool {
+        let elems: Vec<usize> = (0..blocks.len())
+            .filter(|&i| !matches!(blocks[i], Block::Air { .. }))
+            .collect();
+        for (i, b) in blocks.iter().enumerate() {
+            let edge = (elems.first() == Some(&i), elems.last() == Some(&i));
+            out.push((at.to_string(), b.id().to_string(), edge.0, edge.1));
+            if b.id() == id {
+                return true;
+            }
+            let kids: Vec<(String, &Vec<Block>)> = match b {
+                Block::Group { blocks, .. } => vec![(b.id().to_string(), blocks)],
+                Block::Splitter { spec, .. } => vec![
+                    (format!("{}/b", b.id()), &spec.ports.b),
+                    (format!("{}/c", b.id()), &spec.ports.c),
+                    (format!("{}/d", b.id()), &spec.ports.d),
+                ],
+                _ => Vec::new(),
+            };
+            for (k, list) in kids {
+                if walk(list, id, &k, out) {
+                    return true;
+                }
+            }
+            out.pop();
+        }
+        false
+    }
+    let mut out = Vec::new();
+    walk(blocks, id, "", &mut out).then_some(out)
+}
+
+/// 分岐した BS
+fn nested_bs(b: &Block) -> bool {
+    matches!(b, Block::Splitter { spec, .. } if !spec.ports.is_empty())
+}
+
+/// 群 name を解く操作（文書に id が name の群が無ければ None）
+pub fn ungroup_ops(p: &Project, name: &str) -> Option<Vec<DocOp>> {
+    match find_block(&p.blocks, name)? {
+        Block::Group { .. } => Some(vec![DocOp::Ungroup {
+            group: name.to_string(),
+        }]),
+        _ => None,
+    }
+}

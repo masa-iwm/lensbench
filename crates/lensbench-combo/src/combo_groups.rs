@@ -14,7 +14,7 @@ pub fn group_path_of(text: &str) -> Vec<String> {
 }
 
 /// 群の名前に使えるか（空・`/` を含む名前は使えない）
-fn name_ok(name: &str) -> Result<(), String> {
+pub(crate) fn name_ok(name: &str) -> Result<(), String> {
     if name.is_empty() {
         return Err(tr("Enter a group name").into());
     }

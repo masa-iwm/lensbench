@@ -149,6 +149,57 @@ fn move_block_in_and_out_of_groups() {
     assert!(e.contains("itself"), "{e}");
 }
 
+/// 群にする（同じ並びの範囲を間の空気ごと）・群を解く（中をその場所に戻し、群を指す状態の値を消す）
+#[test]
+fn group_and_ungroup() {
+    let mut d = doc();
+    d["states"][0]["set"]["G"] = json!({"shift": 1.5});
+    let p = Project::from_json(&d.to_string()).unwrap();
+    let q = apply(
+        &p,
+        &ops(json!([{"op": "group", "first": "L1", "last": "G", "group": "H"}])),
+    )
+    .unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    assert_eq!(v["blocks"][2]["id"], "H");
+    let ids: Vec<_> = v["blocks"][2]["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["id"].clone())
+        .collect();
+    assert_eq!(ids, [json!("L1"), json!("A1"), json!("G")]);
+    assert_eq!(v["blocks"].as_array().unwrap().len(), 4);
+    // 解くと元の並びに戻り、群の状態の値は消える
+    let back = apply(&q, &ops(json!([{"op": "ungroup", "group": "H"}]))).unwrap();
+    assert_eq!(
+        serde_json::to_value(&back).unwrap(),
+        serde_json::to_value(&p).unwrap()
+    );
+    let u = apply(&p, &ops(json!([{"op": "ungroup", "group": "G"}]))).unwrap();
+    let v = serde_json::to_value(&u).unwrap();
+    assert_eq!(v["blocks"][4]["id"], "L2");
+    assert!(v["states"][0]["set"].get("G").is_none(), "{v}");
+    for (o, want) in [
+        (
+            json!({"op": "group", "first": "G", "last": "L1", "group": "H"}),
+            "not after",
+        ),
+        (
+            json!({"op": "group", "first": "L1", "last": "L2", "group": "H"}),
+            "not after",
+        ),
+        (
+            json!({"op": "group", "first": "L1", "last": "G", "group": "A1"}),
+            "already used",
+        ),
+        (json!({"op": "ungroup", "group": "L1"}), "not a group"),
+    ] {
+        let e = apply(&p, &ops(json!([o]))).unwrap_err();
+        assert!(e.contains(want), "{o}: {e}");
+    }
+}
+
 /// 状態を足す・名前を変える・消す・値を変える
 #[test]
 fn state_operations() {

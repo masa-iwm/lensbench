@@ -3856,6 +3856,7 @@ set_state can't change blocks or states	set_state では blocks・states を変�
 states is not a list	states が並びではありません
 {} is already a beam name	{} はもう光束の名前です
 the change can't be written as document operations	この変更は文書の操作に書けません
+{} is not after {} in the same list	{} は同じ並びで {} の後にありません
 Range check: values outside the ranges, mechanical collisions and vignetting for every state and beam	範囲の確かめ: 状態・光束ごとに、範囲の外の値・機構部品の当たり・ケラレ
 Range check of a project file over every state and beam (the project itself if it has neither): the values of the quantities given in ranges (air thickness, group shift, decenter, tilt, system values) and whether each is inside its range, the mechanical fit issues of mech-check (collision, overlap, protrude, loose, rod) and the largest fraction of rays first clipped by a mechanical part over the fields and wavelengths (mech_clipped_max_pct). ok is false when a value is outside its range or a fit issue is an error	プロジェクトファイルの状態と光束を全部回した範囲の確かめ（どちらも無ければプロジェクトそのもの）: ranges に書いた量（空気の厚み・群の移動・偏心・チルト・システムの値）の値と範囲に入るか、mech-check の機構部品の当たり（collision・overlap・protrude・loose・rod）、部品が最初に切った光線の割合の視野・波長での最大（mech_clipped_max_pct）。範囲の外の値かエラーの当たりがあれば ok は false
 Rays on a side of the pupil grid for the mechanical vignetting (points inside the unit circle are used)	機構のケラレを見る瞳のグリッドの一辺の光線の数（単位円の中の点を使う）

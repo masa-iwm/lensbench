@@ -59,6 +59,14 @@ pub enum DocOp {
     },
     /// ブロック `block` の id を `to` にする。id を指す参照（状態の値の鍵・面の参照など）も一緒に直す
     RenameBlock { block: String, to: String },
+    /// 同じ並びのブロック `first` から `last` まで（間の空気も）を、id `group` の群にまとめる（その場所に置く）
+    Group {
+        first: String,
+        last: String,
+        group: String,
+    },
+    /// 群 `group` を解く: 中のブロックをその場所に戻し、群を指す参照（状態の値など）を消す
+    Ungroup { group: String },
     /// 状態 `state` を足す。`from` があればその状態の値を写す。`after` の状態のすぐ後（無ければ最後）に置く
     AddState {
         state: String,
@@ -306,6 +314,37 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             place(blocks, b, after, before, into)?;
         }
         DocOp::RenameBlock { block, to } => crate::refs::rename_block(v, block, to)?,
+        DocOp::Group { first, last, group } => {
+            if group.is_empty() || count_id(blocks, group) > 0 {
+                return Err(format!("block id {group} is already used"));
+            }
+            let (list, i) = find(blocks, first).ok_or_else(|| format!("no block {first}"))?;
+            let j = list
+                .iter()
+                .position(|b| b["id"] == last.as_str())
+                .filter(|&j| j >= i)
+                .ok_or_else(|| format!("{} is not after {} in the same list", last, first))?;
+            let inner: Vec<Value> = list.drain(i..=j).collect();
+            list.insert(
+                i,
+                serde_json::json!({ "type": "group", "id": group, "blocks": inner }),
+            );
+        }
+        DocOp::Ungroup { group } => {
+            let (list, i) = find(blocks, group).ok_or_else(|| format!("no block {group}"))?;
+            if list[i]["type"] != "group" {
+                return Err(format!("block {group} is not a group"));
+            }
+            let inner = match list.remove(i).get_mut("blocks").map(Value::take) {
+                Some(Value::Array(a)) => a,
+                _ => Vec::new(),
+            };
+            list.splice(i..i, inner);
+            let gone = std::iter::once(group.clone()).collect();
+            if let Some(e) = crate::refs::forget(v, &gone).into_iter().next() {
+                return Err(format!("ungroup {group}: {e}"));
+            }
+        }
         DocOp::AddState { state, from, after } => states::add(v, state, from, after)?,
         DocOp::RenameState { state, to } => states::rename(v, state, to)?,
         DocOp::RemoveState { state } => states::remove(v, state)?,

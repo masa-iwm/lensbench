@@ -419,24 +419,39 @@ impl Core {
                         ks.push(k);
                     }
                 }
-                let chain = self.d.doc.combo.chain();
-                let locs: Vec<_> = match (ks.first(), ks.last()) {
-                    (Some(&a), Some(&b)) => (a..=b)
-                        .filter_map(|k| chain.get(k).map(|s| s.loc.clone()))
-                        .collect(),
-                    _ => Vec::new(),
+                let (Some(&a), Some(&b)) = (ks.first(), ks.last()) else {
+                    self.fail(tr("Select whole elements to make a group"));
+                    return;
                 };
-                if let Err(e) = self.d.doc.combo.make_group(&locs, &name) {
-                    self.fail(e);
-                } else if !self.s.auto_build {
-                    {
+                let r =
+                    self.d.doc.truth().ok_or_else(|| {
+                        tr("The combination can't be written as a project").to_string()
+                    });
+                let r = r.and_then(|t| {
+                    let ids = self.d.doc.view().span_ids();
+                    let id = |k: usize| ids.get(k).cloned().unwrap_or_default();
+                    lensbench_combo::doc_edit::group_ops(&t, &id(a), &id(b), &name)
+                });
+                match r.and_then(|ops| self.apply_doc_ops(&ops)) {
+                    Err(e) => self.fail(e),
+                    Ok(()) if !self.s.auto_build => {
                         let p = self.d.doc.project();
                         self.build_combo(p);
                     }
+                    Ok(()) => {}
                 }
             }
             Act::Ungroup(name) => {
-                if let Err(e) = self.d.doc.combo.ungroup(&name) {
+                let ops = self
+                    .d
+                    .doc
+                    .truth()
+                    .and_then(|t| lensbench_combo::doc_edit::ungroup_ops(&t, &name));
+                let r = match ops {
+                    Some(ops) => self.apply_doc_ops(&ops),
+                    None => Err(trf("{} is not a group of the combination", &[&name])),
+                };
+                if let Err(e) = r {
                     self.fail(e);
                 } else if !self.s.auto_build {
                     {
