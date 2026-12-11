@@ -10,6 +10,7 @@ fn face_ops_match_the_combination_edit() {
     let _g = serial();
     let r = root();
     let mut native = 0;
+    let (mut ends, mut state_gaps) = (0, 0);
     for (f, state) in [
         ("P3_fold", None),
         ("P5_triplet_blocks", None),
@@ -53,7 +54,8 @@ fn face_ops_match_the_combination_edit() {
             use lensbench_combo::block_read::BlockRead;
             lensbench_combo::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())
         };
-        for (j, row) in rows.iter().enumerate().take(rows.len() - 1).skip(1) {
+        // 物体面（0）と像面（最後）の行も
+        for (j, row) in rows.iter().enumerate() {
             let tries = [
                 ("r", json!(if row.r == 0.0 { 50.0 } else { row.r * 1.1 })),
                 ("c", json!(0.01)),
@@ -102,6 +104,12 @@ fn face_ops_match_the_combination_edit() {
                     (Ok(a), Ok(b)) => {
                         assert_eq!(a, b, "{f} {st:?} surface {j} {key}={value}");
                         native += 1;
+                        ends +=
+                            usize::from(writes.iter().any(|w| matches!(w, FaceWrite::End { .. })));
+                        state_gaps += usize::from(
+                            st.is_some()
+                                && writes.iter().any(|w| matches!(w, FaceWrite::Gap { .. })),
+                        );
                     }
                     (Err(_), Err(_)) => {}
                     (a, b) => panic!("{f} {st:?} surface {j} {key}={value}: {a:?} / {b:?}"),
@@ -110,6 +118,8 @@ fn face_ops_match_the_combination_edit() {
         }
     }
     assert!(native > 300, "{native}");
+    // 物体面・像面の値と、状態を選んだときの間隔も操作になる
+    assert!(ends > 20 && state_gaps > 0, "{ends} {state_gaps}");
 }
 
 /// 組合せの系で表の値を変えると元に戻す段が 1 つ積まれ、元に戻す・やり直すで文書の正と組合せが前・後に戻る

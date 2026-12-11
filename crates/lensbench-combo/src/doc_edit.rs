@@ -135,6 +135,7 @@ pub fn face_ops(
 ) -> Option<Result<Vec<DocOp>, String>> {
     let mut ed = Edited::new();
     let mut airs = Vec::new();
+    let mut ends: Option<Project> = None;
     for w in writes {
         match w {
             FaceWrite::Face { k, rel, key, value } => {
@@ -143,8 +144,8 @@ pub fn face_ops(
                     return Some(Err(e));
                 }
             }
-            // 状態を選んでいれば間隔は状態の値（名前の無い空気には名前を付ける）なので、前の当て方に回す
-            FaceWrite::Gap { k, t } if state.is_none() => {
+            // 要素の後の空気。状態を選んでいれば状態の値（名前の無い空気には「要素の id_air」の名前を付ける）
+            FaceWrite::Gap { k, t } => {
                 let id = ids.get(*k)?;
                 let b = find_block(&p.blocks, id)?;
                 if nested(b) {
@@ -152,17 +153,57 @@ pub fn face_ops(
                 }
                 // id のある空気はそのブロックの項目、無い空気は前のブロックで指す
                 let air = air_after(&p.blocks, id)??;
-                airs.push(if air.id().is_empty() {
-                    DocOp::SetAir {
+                let Some(n) = state else {
+                    airs.push(if air.id().is_empty() {
+                        DocOp::SetAir {
+                            after: Some(id.clone()),
+                            fields: one("t", *t),
+                        }
+                    } else {
+                        DocOp::SetBlock {
+                            block: air.id().to_string(),
+                            fields: one("t", *t),
+                        }
+                    });
+                    continue;
+                };
+                let name = if air.id().is_empty() {
+                    let v = serde_json::to_value(p).ok()?;
+                    let taken = lensbench_project::refs::ids(&v);
+                    let base = format!("{id}_air");
+                    let name = std::iter::once(base.clone())
+                        .chain((2..).map(|j| format!("{base}#{j}")))
+                        .find(|x| !taken.contains(x))?;
+                    let mut f = Map::new();
+                    f.insert("id".into(), Value::from(name.clone()));
+                    airs.push(DocOp::SetAir {
                         after: Some(id.clone()),
-                        fields: one("t", *t),
-                    }
+                        fields: f,
+                    });
+                    name
                 } else {
-                    DocOp::SetBlock {
-                        block: air.id().to_string(),
-                        fields: one("t", *t),
-                    }
+                    air.id().to_string()
+                };
+                airs.push(DocOp::SetState {
+                    state: n.to_string(),
+                    block: Some(name),
+                    fields: one("t", *t),
                 });
+            }
+            // 物体面・像面の面の値（物体面の厚さ＝物体距離は状態の系の値と絡むので前の当て方に回す）
+            FaceWrite::End {
+                image, j, fields, ..
+            } if !fields.contains_key("t") => {
+                let mut q = ends.take().unwrap_or_else(|| p.clone());
+                let end = if *image {
+                    lensbench_project::edit_spec::EndSurf::Image
+                } else {
+                    lensbench_project::edit_spec::EndSurf::Object
+                };
+                if let Err(e) = q.set_end_fields(end, *j, fields) {
+                    return Some(Err(e));
+                }
+                ends = Some(q);
             }
             FaceWrite::StopGap(x)
                 if lensbench_project::rows::lead_stop(p)
@@ -177,6 +218,20 @@ pub fn face_ops(
         }
     }
     let mut ops = ed.ops()?;
+    if let Some(q) = ends {
+        let mut f = Map::new();
+        for (k, a, b) in [
+            ("object", &p.object, &q.object),
+            ("image", &p.image, &q.image),
+        ] {
+            if serde_json::to_value(a).ok()? != serde_json::to_value(b).ok()? {
+                f.insert(k.into(), serde_json::to_value(b).ok()?);
+            }
+        }
+        if !f.is_empty() {
+            ops.push(DocOp::SetProject { fields: f });
+        }
+    }
     ops.extend(airs);
     Some(Ok(ops))
 }
