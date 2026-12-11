@@ -6,6 +6,9 @@
 //   node scripts/web_smoke.mjs target/web shot.png
 //
 // 要るもの: npm の playwright（Chromium）
+//
+// STORE=/store/ のように端末をまたいで合わせる置き場の URL を渡すと、その下に約束（lensbench-gui の web_remote.rs）どおりの
+// 置き場をメモリに立てる（置き場を組み込んだ入口の Web 版を回すとき。無いと一覧の GET が 404 で誤りになる）
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -14,8 +17,38 @@ import { chromium } from "playwright";
 const [dir = "target/web", shot = "web-smoke.png"] = process.argv.slice(2);
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm",
   ".png": "image/png", ".ttf": "font/ttf" };
+const storeAt = process.env.STORE;
+const store = new Map(); // パス → [版, 中身]
+let storeVer = 0;
+function serveStore(req, res, rel) {
+  const m = req.method;
+  if (rel === "") {
+    const list = [...store].map(([p, [etag, b]]) => ({ path: p, etag, size: b.length }));
+    return res.writeHead(m === "GET" ? 200 : 405, { "Content-Type": "application/json" }).end(JSON.stringify(list));
+  }
+  const cur = store.get(rel);
+  const im = req.headers["if-match"];
+  if (m === "GET") return cur ? res.writeHead(200, { ETag: cur[0] }).end(cur[1]) : res.writeHead(404).end();
+  if (m === "DELETE") {
+    if (!cur || im !== cur[0]) return res.writeHead(412).end();
+    store.delete(rel);
+    return res.writeHead(204).end();
+  }
+  if (m !== "PUT") return res.writeHead(405).end();
+  const ok = req.headers["if-none-match"] === "*" ? !cur : !!cur && im === cur[0];
+  const chunks = [];
+  req.on("data", c => chunks.push(c));
+  req.on("end", () => {
+    if (!ok) return res.writeHead(412).end();
+    const etag = `"${++storeVer}"`;
+    store.set(rel, [etag, Buffer.concat(chunks)]);
+    res.writeHead(200, { ETag: etag, "Content-Type": "application/json" }).end(JSON.stringify({ etag }));
+  });
+}
 const server = http.createServer((req, res) => {
-  const p = path.join(dir, decodeURIComponent(new URL(req.url, "http://x").pathname));
+  const pathname = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  if (storeAt && pathname.startsWith(storeAt)) return serveStore(req, res, pathname.slice(storeAt.length));
+  const p = path.join(dir, pathname);
   const f = fs.existsSync(p) && fs.statSync(p).isDirectory() ? path.join(p, "index.html") : p;
   if (!fs.existsSync(f)) {
     res.writeHead(404).end();
@@ -264,6 +297,7 @@ if (!process.env.NO_POPUP) {
   }
 }
 console.log(`画面が止まった最長 ${gap.toFixed(0)} ms`);
+if (storeAt) console.log(`置き場のファイル: ${[...store.keys()].join(", ") || "なし"}`);
 await page.screenshot({ path: shot });
 await browser.close();
 server.close();
