@@ -42,6 +42,7 @@ use sys_copy::SysCopy;
 pub(crate) use view_plane::ViewPlane;
 mod ana_menu;
 mod analysis_ui;
+mod bom_edit;
 mod calc_panel;
 mod compare;
 mod copy_panel;

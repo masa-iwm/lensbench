@@ -78,6 +78,10 @@ impl Core {
                 && r.since
                     .is_some_and(|t| t.elapsed().as_secs_f64() > BUSY_AFTER)
         });
+        // 部品表は、表の上に利用者の欄（価格・メモ）を入れる所
+        if cfg.cmd == "bom" && cfg.compare.is_none() {
+            self.bom_edit_ui(ui, id);
+        }
         let top = ui.cursor().min;
         self.result_body(ui, id, cfg);
         if self.d.results.get(&id).is_some_and(|r| r.inflight > 0) {

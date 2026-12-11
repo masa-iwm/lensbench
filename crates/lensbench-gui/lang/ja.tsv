@@ -2498,3 +2498,12 @@ configurations change its shift	構成ごとに移動を変えている
 The combination can't be written as a project	組合せをプロジェクトとして書けません
 {}: this element keeps its contents; unlock it and make it a custom lens to change this	{}: この要素は中身を変えません。ロックを外して自作のレンズにすると変えられます
 The element can't be written back	要素に書き戻せません
+Prices and notes	価格とメモ
+Saved in the project's parts: by part number (every place of the part) or by place (that place only)	プロジェクトの parts に保存する。型番で書くと同じ品のどの置いた所にも当たり、置いた所で書くとそこだけに当たる
+For	書く先
+Price	価格
+Currency	通貨
+Lead time	納期
+Note	メモ
+This place	この置いた所
+Part number	型番

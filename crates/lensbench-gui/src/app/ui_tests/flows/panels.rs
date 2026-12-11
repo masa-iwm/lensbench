@@ -173,6 +173,67 @@ fn flow_bom() {
     assert_eq!(v["total_count"], 3, "{t}");
 }
 
+/// 部品表の価格・メモ: 欄を開く → 特注の玉（置いた所で書く）とカタログの筒（型番で書く）に価格・通貨・メモを打つ →
+/// プロジェクトの parts に入り、部品表の列と合計に出る → 価格を消すとほかの値は残る
+#[test]
+fn flow_bom_prices() {
+    let mut d = Drive::new("bom prices", open("examples/projects/P19_tube_cage.json"));
+    d.add_analysis("Parts list");
+    d.expect_result("bom");
+    d.press("Prices and notes");
+    // 行は部品表の順: 特注の L1、カタログの TUBE-25-30、CP-30
+    d.type_into("Price", 0, "12.5");
+    d.type_into("Currency", 0, "USD");
+    d.type_into("Note", 0, "spare");
+    d.type_into("Price", 1, "40");
+    d.type_into("Currency", 1, "USD");
+    let parts = d.app().c.d.doc.combo.sys.parts.clone();
+    assert_eq!(parts.len(), 2, "[bom prices] {parts:?}");
+    let (l1, tube) = (&parts[0], &parts[1]);
+    assert_eq!(
+        (l1.at.as_str(), l1.price, l1.note.as_str()),
+        ("L1", Some(12.5), "spare"),
+        "{l1:?}"
+    );
+    assert_eq!(
+        (tube.part.as_str(), tube.at.as_str(), tube.price),
+        ("TUBE-25-30", "", Some(40.0))
+    );
+    // 保存するプロジェクトに入る
+    let saved = d.h.state_mut().c.d.doc.project();
+    assert_eq!(saved["parts"][0]["price"], 12.5, "{}", saved["parts"]);
+    // 部品表の列と合計に出る
+    d.expect_result("bom");
+    let v = d
+        .result("bom")
+        .and_then(|r| r.1)
+        .cloned()
+        .unwrap_or_default();
+    let row = |at: &str| {
+        v["rows"]
+            .as_array()
+            .and_then(|r| r.iter().find(|r| r["at"] == at))
+            .cloned()
+            .unwrap_or_default()
+    };
+    assert_eq!(
+        (&row("L1")["price"], &row("L1")["note"]),
+        (&json!(12.5), &json!("spare")),
+        "{v}"
+    );
+    assert_eq!(row("tube")["price"], json!(40.0), "{v}");
+    let total = &v["total_price"][0];
+    assert_eq!(
+        (&total["currency"], &total["amount"]),
+        (&json!("USD"), &json!(52.5)),
+        "{v}"
+    );
+    // 価格を消すと、ほかの値は残る
+    d.type_into("Price", 0, "");
+    let parts = &d.app().c.d.doc.combo.sys.parts;
+    assert_eq!((parts.len(), parts[0].price), (2, None), "{parts:?}");
+}
+
 /// 面のデータ: 足す → 計算される → 設定で面を変える → 計算し直す
 #[test]
 fn flow_surface_data() {

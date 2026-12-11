@@ -310,6 +310,11 @@ impl Drive {
         self.h
             .key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
         self.h.run_steps(1);
+        // 空の文字は欄を消す（選んだ字を消してから Enter）
+        if text.is_empty() {
+            self.h.key_press(egui::Key::Backspace);
+            self.h.run_steps(1);
+        }
         self.type_cell(text);
     }
 
