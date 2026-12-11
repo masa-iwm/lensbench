@@ -53,8 +53,9 @@ fn edge(s: &System, j: usize) -> [f64; 2] {
 }
 
 /// 要素（面 j から k までのガラス）の体積 [cm³]: 小さい方の面の縁を大きい方のクリア半径まで平らに延ばす（OpticStudio と同じ）。
-/// y の向きの断面を回したもの（回転対称な面で正確、Simpson 則）
-fn volume(s: &System, j: usize, k: usize) -> f64 {
+/// y の向きの断面を回したもの（回転対称な面で正確、Simpson 則）。鏡の数が奇数の空間では厚さ・矢高の向きが逆なので、
+/// 符号 sgn（その空間で −1）をかけて正にする
+fn volume(s: &System, j: usize, k: usize, sgn: f64) -> f64 {
     let t = s.surfaces[j].t;
     let (rj, rk) = (s.surfaces[j].semi, s.surfaces[k].semi);
     let r = rj.max(rk);
@@ -71,7 +72,7 @@ fn volume(s: &System, j: usize, k: usize) -> f64 {
         acc * dx / 3.0
     };
     let m = rj.min(rk);
-    (simpson(0.0, m) + simpson(m, r)) / 1000.0
+    sgn * (simpson(0.0, m) + simpson(m, r)) / 1000.0
 }
 
 /// 回転行列 r = Rx(a)·Ry(b)·Rz(c) の角 [deg]（OpticStudio の大域の頂点の Tilt X・Y・Z）
@@ -295,8 +296,13 @@ fn props(s: &System, m: &Material) -> (f64, f64) {
 pub fn glass_elements(s: &System) -> Vec<PrescElement> {
     let img = s.image();
     let mut elements = Vec::new();
+    // 面 j の後ろの空間の符号（鏡の数が奇数なら −1）
+    let mut sgn = 1.0;
     for j in 1..img {
         let d = &s.surfaces[j];
+        if !d.ignore && d.is_mirror() {
+            sgn = -sgn;
+        }
         if d.ignore || d.mat.is_air() || !d.mat.is_medium() {
             continue;
         }
@@ -304,7 +310,7 @@ pub fn glass_elements(s: &System) -> Vec<PrescElement> {
             continue;
         };
         let (_, density) = props(s, &d.mat);
-        let v = volume(s, j, k);
+        let v = volume(s, j, k, sgn);
         elements.push(PrescElement {
             first: j,
             last: k,

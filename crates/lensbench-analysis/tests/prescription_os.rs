@@ -328,3 +328,38 @@ fn surface_data() {
     assert!(r["situated"]["element"].is_null());
     assert!(r["in_air"].is_null());
 }
+
+/// 鏡で折り返した後の玉の体積・質量は、折り返しの無い同じ玉と等しい（鏡の後は厚さと曲率の符号が逆）
+#[test]
+fn element_volume_after_fold() {
+    use lensbench_analysis::defs::presc::glass_elements;
+    use lensbench_core::material::Material;
+    let s = load("A0");
+    let plain = glass_elements(&s);
+    assert!(!plain.is_empty());
+    // 物体の後に平面鏡を立て、その後ろの面を全部 −z の向きに書き直す
+    let mut f = s.clone();
+    f.edit_raw(|p| {
+        for d in p.surfaces.iter_mut().skip(1) {
+            d.c = -d.c;
+            if d.t.is_finite() {
+                d.t = -d.t;
+            }
+        }
+        Ok(())
+    })
+    .unwrap();
+    let mut m = s.surfaces[1].clone();
+    m.c = 0.0;
+    m.t = -10.0;
+    m.mat = Material::Mirror;
+    m.stop = false;
+    f.insert_surface(1, m).unwrap();
+    let folded = glass_elements(&f);
+    assert_eq!(folded.len(), plain.len());
+    for (a, b) in folded.iter().zip(&plain) {
+        assert_eq!(a.first, b.first + 1);
+        assert!(a.volume > 0.0, "volume {} after the mirror", a.volume);
+        near(a.volume, b.volume, 1e-12, 0.0, "volume after the mirror");
+    }
+}
