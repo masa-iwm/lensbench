@@ -452,8 +452,9 @@ pub struct JonesGrid {
     /// ほかは空）。縁は瞳の単位円と、光線をける開口。値（位置・光路長・方向・Jones）のある光線（けられた光線と単位円の
     /// すぐ外の光線を含む）は有限、ほかは NaN。`rays.ok` は値があって距離が 0 以上の光線
     pub edge: Vec<f64>,
-    /// [`JonesGrid::edge`] を決めた開口の面（0 は単位円）と、距離のその面の交点 (x, y) についての勾配（瞳の単位 / mm、
-    /// 縁までの距離のパラメータ微分 = 勾配 · 交点の動き）。[`trace_jones_edge`] だけ、ほかは空
+    /// [`JonesGrid::edge`] を決めた開口の面（0 は単位円）と、距離のその面の交点 (x, y) についての勾配（瞳の単位 / mm）。
+    /// 縁までの距離のパラメータ微分は、勾配 · 交点の動きに、瞳から開口の面への倍率の変化の分を足したもの
+    /// （[`edge_distance_tangent`]）。[`trace_jones_edge`] だけ、ほかは空
     pub edge_surf: Vec<usize>,
     pub edge_dm: Vec<[f64; 2]>,
 }
@@ -499,28 +500,14 @@ pub fn trace_jones_edge(
 /// （勾配は NaN）。勾配が 0 の中の点は無限大（この開口では距離を決めない）
 fn distance_by_gradient(g: usize, m: &[f64]) -> Vec<(f64, f64)> {
     let h = 2.0 / (g - 1) as f64;
-    let at = |i: i64, j: i64| -> Option<f64> {
-        if i < 0 || j < 0 || i >= g as i64 || j >= g as i64 {
-            return None;
-        }
-        let v = m[j as usize * g + i as usize];
-        v.is_finite().then_some(v)
-    };
-    let diff = |c: f64, lo: Option<f64>, hi: Option<f64>| match (lo, hi) {
-        (Some(a), Some(b)) => Some((b - a) / (2.0 * h)),
-        (None, Some(b)) => Some((b - c) / h),
-        (Some(a), None) => Some((c - a) / h),
-        (None, None) => None,
-    };
+    let at = |q: usize| Some(m[q]).filter(|v| v.is_finite());
     (0..g * g)
         .map(|q| {
             let c = m[q];
             if !c.is_finite() {
                 return (c, f64::NAN);
             }
-            let (i, j) = ((q % g) as i64, (q / g) as i64);
-            let gx = diff(c, at(i - 1, j), at(i + 1, j));
-            let gy = diff(c, at(i, j - 1), at(i, j + 1));
+            let [gx, gy] = grid_gradient(g, q, &at);
             let n = gx.unwrap_or(0.0).hypot(gy.unwrap_or(0.0));
             if gx.is_none() && gy.is_none() {
                 (0.5 * h * c.signum(), f64::NAN)
@@ -541,6 +528,61 @@ fn distance_by_gradient(g: usize, m: &[f64]) -> Vec<(f64, f64)> {
             }
         })
         .collect()
+}
+
+/// 瞳の格子 g × g の点 q での値 `at`（値のない点は None）の差分の勾配 (x, y) [瞳の半径あたり]: 両隣に値があれば
+/// 中心差分、片方だけなら片側差分、どちらも無ければ None。[`distance_by_gradient`] と、その変化
+/// （[`edge_distance_tangent`]）が同じ差分を使うための共通の形
+pub fn grid_gradient(g: usize, q: usize, at: &dyn Fn(usize) -> Option<f64>) -> [Option<f64>; 2] {
+    let h = 2.0 / (g - 1) as f64;
+    let Some(c) = at(q) else {
+        return [None, None];
+    };
+    let (i, j) = (q % g, q / g);
+    let diff = |lo: Option<f64>, hi: Option<f64>| match (lo, hi) {
+        (Some(a), Some(b)) => Some((b - a) / (2.0 * h)),
+        (None, Some(b)) => Some((b - c) / h),
+        (Some(a), None) => Some((c - a) / h),
+        (None, None) => None,
+    };
+    [
+        diff(
+            (i > 0).then(|| at(q - 1)).flatten(),
+            (i + 1 < g).then(|| at(q + 1)).flatten(),
+        ),
+        diff(
+            (j > 0).then(|| at(q - g)).flatten(),
+            (j + 1 < g).then(|| at(q + g)).flatten(),
+        ),
+    ]
+}
+
+/// 開口の縁までの距離 d = m / n（[`distance_by_gradient`]、n = |∇m| は格子の差分の勾配の大きさ）の、開口までの
+/// 余裕 m の変化 `dm`（m と同じ点に値がある）による 1 次の変化 dd = dm / n − d (∇m · ∇dm) / n²。
+/// 第 2 項は瞳から開口の面への倍率（勾配の大きさ）の変化で、縁から離れた点（d が大きい点）ほど効く。
+/// 距離を勾配で決めない点（隣が無い・勾配が 0）は 0
+pub fn edge_distance_tangent(
+    g: usize,
+    q: usize,
+    m: &dyn Fn(usize) -> Option<f64>,
+    dm: &dyn Fn(usize) -> Option<f64>,
+) -> f64 {
+    let (Some(c), Some(dc)) = (m(q), dm(q)) else {
+        return 0.0;
+    };
+    let [gx, gy] = grid_gradient(g, q, m);
+    let n = gx.unwrap_or(0.0).hypot(gy.unwrap_or(0.0));
+    if !(n > 0.0 && n.is_finite()) {
+        return 0.0;
+    }
+    let [ex, ey] = grid_gradient(g, q, dm);
+    let dn = (gx.unwrap_or(0.0) * ex.unwrap_or(0.0) + gy.unwrap_or(0.0) * ey.unwrap_or(0.0)) / n;
+    let v = dc / n - c / n * dn / n;
+    if v.is_finite() {
+        v
+    } else {
+        0.0
+    }
 }
 
 fn trace_jones_in(
