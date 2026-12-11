@@ -161,57 +161,6 @@ pub(crate) fn ideal_face(t: f64) -> String {
     format!("I.{f:08}")
 }
 
-/// 面の並びのブロックの面の後の媒質: 空気（座標ブレークも）のほかは、複屈折材の板の入口の後（結晶）と、
-/// 貼り合わせの出口の後（次の入口へ厚さ 0）だけ。板の入口と出口は交互に並び、最後は空気
-pub(crate) fn check_crystal_order(v: &[Surface]) -> lensbench_core::Result<()> {
-    use lensbench_core::surface::Bire;
-    let mut inside = false;
-    for (i, s) in v.iter().enumerate() {
-        match (&s.bire, inside) {
-            (Some(Bire::In { .. }), false) => inside = true,
-            (Some(Bire::Out), true) => {
-                inside = false;
-                if !is_air(&s.mat) {
-                    let next_in = matches!(
-                        v.get(i + 1).and_then(|n| n.bire.as_ref()),
-                        Some(Bire::In { .. })
-                    );
-                    if !next_in || s.t != 0.0 || v[i + 1].mat != s.mat {
-                        return Err(
-                            "the glass after the exit of a birefringent plate goes to the entrance of the next plate of the same material with thickness 0"
-                                .into(),
-                        );
-                    }
-                }
-            }
-            (Some(Bire::In { .. }), true) => {
-                return Err("two birefringent plate entrances in a row (an exit is needed)".into())
-            }
-            (Some(Bire::Out), false) => {
-                return Err("no entrance before the exit of a birefringent plate".into())
-            }
-            (None, true) => {
-                return Err(
-                    "no other surface can go between the entrance and exit of a birefringent plate"
-                        .into(),
-                )
-            }
-            (None, false) => {
-                if !s.is_coord_break() && !is_air(&s.mat) {
-                    return Err(
-                        "a surface list block holds only surfaces in air (glass goes in lenses)"
-                            .into(),
-                    );
-                }
-            }
-        }
-    }
-    if inside {
-        return Err("a birefringent plate has no exit".into());
-    }
-    Ok(())
-}
-
 /// (dx, dy, tx, ty, tz) の座標ブレーク
 pub(crate) fn cb(d: [f64; 5], order: u8, t: f64) -> Surface {
     Surface {
@@ -727,10 +676,12 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 let (g, dir, key) = self.user_group(b)?;
                 let base = std::mem::replace(&mut self.base, dir);
                 self.loading.push(key);
+                let start = self.sf.len();
                 let r = self.back_block(&g);
                 self.loading.pop();
                 self.base = base;
                 r?;
+                self.qualify_item(block_id(b), start);
             }
             Block::Mirror { .. } => return Err("a mirror on the return path".into()),
             Block::Prism { place, .. } => self.prism_back(self.prism_key(b), place.on)?,
@@ -749,14 +700,12 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 return Err(format!("join to {splitter}: the way back can't pass a join").into())
             }
             Block::Import {
-                source: ImportSource::File(_),
+                source: ImportSource::File(f),
+                groups,
+                place,
+                faces,
                 ..
-            } => {
-                return Err(
-                    "importing a .zmx on the return path is not supported (use a lens block)"
-                        .into(),
-                )
-            }
+            } => self.back_file(b, f, groups, place, faces.stop)?,
         }
         Ok(())
     }
@@ -817,6 +766,16 @@ impl<'a, 'b> Ctx<'a, 'b> {
         cfg: usize,
         pick: (Option<&str>, Option<&str>),
     ) -> lensbench_core::Result<System> {
+        self.load_file(path, cfg, pick).map(|x| x.0)
+    }
+
+    /// [`Self::load_zmx`] と、取り込んだのがプロジェクトなら、その展開の面ごとの出どころ（中のブロックの id で面を引く）
+    pub(crate) fn load_file(
+        &mut self,
+        path: &str,
+        cfg: usize,
+        pick: (Option<&str>, Option<&str>),
+    ) -> lensbench_core::Result<(System, Option<Vec<SurfOrigin>>)> {
         if cfg == 0 {
             return Err(format!("{path}: the configuration number must be 1 or more").into());
         }
@@ -839,7 +798,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 lensbench_core::vfs::record(std::slice::from_ref(&p));
                 let mut s = s;
                 self.merge_glasses(&mut s, path)?;
-                return Ok(s);
+                return Ok((s, None));
             }
         }
         let keep = |me: &Self, s: &System| {
@@ -867,14 +826,14 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 let mut s = sysfile::load_text_with(&p, &txt, &self.env.glass_dirs)?.0;
                 keep(self, &s);
                 self.merge_glasses(&mut s, path)?;
-                return Ok(s);
+                return Ok((s, None));
             }
             let me = Loading { file, item: None };
             self.not_loading(&me)?;
             let mut within = self.loading.clone();
             within.push(me);
             // 入れ子のプロジェクトは中のファイルが変わりうるので系は覚えず、中の葉だけ覚える
-            let mut s = Project::from_json(&txt)
+            let (mut s, inner) = Project::from_json(&txt)
                 .and_then(|q| {
                     let env = Env::for_file(&p, &self.env.glass_dirs, self.env.catalog);
                     let o = ExpandOpts {
@@ -884,12 +843,12 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         within: &within,
                     };
                     expand(&q, &env, &o)
-                        .map(|x| x.system)
+                        .map(|x| (x.system, x.map))
                         .map_err(lensbench_core::Error::from)
                 })
                 .map_err(|e| e.at(p.display()))?;
             self.merge_glasses(&mut s, path)?;
-            return Ok(s);
+            return Ok((s, Some(inner)));
         }
         let opt = zmx::LoadOptions {
             cfg,
@@ -899,7 +858,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
         let mut s = zmx::load_with(&p, &opt).map_err(|e| format!("{}: {e}", p.display()))?;
         keep(self, &s);
         self.merge_glasses(&mut s, path)?;
-        Ok(s)
+        Ok((s, None))
     }
 
     /// 取り込んだ系 s のガラスを表に足す。表に同じ名前で値の違うガラスがあれば（プロジェクトの glass_catalogs と
@@ -1124,12 +1083,13 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 }
                 // 中身の絞りは使わない（絞りはブロックの stop: i）
                 e.surfaces.iter_mut().for_each(|s| s.stop = false);
-                if let Some(k) = self.turn_here(b) {
+                if let Some(at) = self.turn_here(b) {
+                    let k = at.lens(block_id(b))?;
                     if !place.on {
                         return Err("turn: the block is OFF".into());
                     }
                     // 戻る道で玉の前へ出たら、玉のブロックを覚えてから前のブロックを戻る（[`Ctx::block`]）
-                    if !self.turn_walk(block_id(b), &e, place, true, k)? {
+                    if !self.turn_walk(block_id(b), &e, place, true, k, None)? {
                         self.turn.pending = true;
                     }
                     return Ok(());
@@ -1162,7 +1122,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     return Err("a surface list can't have a mirror (use a mirror block)".into());
                 }
                 let v = self.crystal_plates(v)?;
-                check_crystal_order(&v)?;
+                crate::surface::check_crystal_order(&v)?;
                 let m = self.medium();
                 self.media.insert(b as *const Block as usize, m);
                 self.placed(place, &mut |c: &mut Self| {
@@ -1255,7 +1215,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 faces,
                 ..
             } => {
-                let s = self.load_zmx(path, *config, (state.as_deref(), beam_path.as_deref()))?;
+                let (s, inner) =
+                    self.load_file(path, *config, (state.as_deref(), beam_path.as_deref()))?;
                 self.zenv.push((
                     path.clone(),
                     s.temperature,
@@ -1291,20 +1252,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     .filter(|&j| !s.surfaces[j].is_coord_break())
                     .collect();
                 // 範囲の中の要素と、その直後の空気だけを取る（範囲の外の要素の後の空気は除く）
-                let mut keep = Vec::new();
-                let mut last_in = false;
-                for e in els {
-                    if e.kind == Kind::Air {
-                        if last_in {
-                            keep.push(e);
-                        }
-                    } else {
-                        last_in = e.from >= a && e.from <= z;
-                        if last_in {
-                            keep.push(e);
-                        }
-                    }
-                }
+                let mut keep = crate::import_turn::kept(els, a, z);
                 // .zmx の絞りは使わない。ブロックの stop: i があれば、その面（.zmx の面番号で引く）を絞りに
                 let stop_at = match faces.stop {
                     Some(i) => {
@@ -1321,7 +1269,18 @@ impl<'a, 'b> Ctx<'a, 'b> {
                         d.stop = Some(from + k) == stop_at;
                     }
                 }
+                if let Some(at) = self.turn_here(b) {
+                    if !groups.is_empty() {
+                        let id = block_id(b);
+                        return Err(
+                            format!("turn: import {id} has groups, so it can't be turned in").into()
+                        );
+                    }
+                    let t = crate::import_turn::FileTurn::new(&keep, inner);
+                    return self.turn_file(block_id(b), &t, place, &at, inst);
+                }
                 let spans = zmx_group_spans(&keep, groups).map_err(|e| format!("{path}: {e}"))?;
+                let first = self.sf.len();
                 self.placed(place, &mut |c: &mut Self| {
                     let sign = c.parity;
                     c.zpicks[inst].sign = sign;
@@ -1352,6 +1311,13 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     }
                     Ok(())
                 })?;
+                if let Some(m) = &inner {
+                    let src: Vec<Option<usize>> = self.map[first..]
+                        .iter()
+                        .map(|o| o.zmx.filter(|z| z.0 == inst).map(|z| z.1))
+                        .collect();
+                    self.qualify(block_id(b), m, first, &src);
+                }
             }
             Block::Import {
                 id,
@@ -1364,13 +1330,20 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     ImportSource::File(_) => unreachable!(),
                 };
                 let (g, dir, key, frame) = self.user_group_frame(b)?;
+                if let Some(at) = self.turn_here(b) {
+                    self.item_turn(block_id(b), &g, &at)?;
+                }
                 let base = std::mem::replace(&mut self.base, dir);
                 self.loading.push(key);
                 let start = self.sf.len();
-                let r = self.block(&g, &[], 0);
+                // 品の群は取り込みのブロックの所に置く: 群の中の玉で光束の turn の戻る道が群の前へ出たら、取り込みの前の
+                // ブロック（siblings の idx より前）を戻る。群の範囲（turn.left）と id は取り込みのブロックの展開が覚える
+                let r = self.in_node(&g, |c| c.block_inner(&g, siblings, idx));
+                self.turn.alias = None;
                 self.loading.pop();
                 self.base = base;
                 r?;
+                self.qualify_item(id, start);
                 // 品の枠は、外側の品（項目の中の項目でない）だけ置く
                 if let Some((f, rev)) =
                     frame.filter(|_| self.loading.len() == self.outer && self.sf.len() > start)

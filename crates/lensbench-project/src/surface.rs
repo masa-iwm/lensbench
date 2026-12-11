@@ -1198,3 +1198,56 @@ impl JsonSchema for Row {
         SurfSpec::json_schema(g)
     }
 }
+
+/// 面の並びのブロックの面の後の媒質: 空気（座標ブレークも）のほかは、複屈折材の板の入口の後（結晶）と、
+/// 貼り合わせの出口の後（次の入口へ厚さ 0）だけ。板の入口と出口は交互に並び、最後は空気
+pub(crate) fn check_crystal_order(
+    v: &[lensbench_core::surface::Surface],
+) -> lensbench_core::Result<()> {
+    use lensbench_core::surface::Bire;
+    let mut inside = false;
+    for (i, s) in v.iter().enumerate() {
+        match (&s.bire, inside) {
+            (Some(Bire::In { .. }), false) => inside = true,
+            (Some(Bire::Out), true) => {
+                inside = false;
+                if !crate::is_air(&s.mat) {
+                    let next_in = matches!(
+                        v.get(i + 1).and_then(|n| n.bire.as_ref()),
+                        Some(Bire::In { .. })
+                    );
+                    if !next_in || s.t != 0.0 || v[i + 1].mat != s.mat {
+                        return Err(
+                            "the glass after the exit of a birefringent plate goes to the entrance of the next plate of the same material with thickness 0"
+                                .into(),
+                        );
+                    }
+                }
+            }
+            (Some(Bire::In { .. }), true) => {
+                return Err("two birefringent plate entrances in a row (an exit is needed)".into())
+            }
+            (Some(Bire::Out), false) => {
+                return Err("no entrance before the exit of a birefringent plate".into())
+            }
+            (None, true) => {
+                return Err(
+                    "no other surface can go between the entrance and exit of a birefringent plate"
+                        .into(),
+                )
+            }
+            (None, false) => {
+                if !s.is_coord_break() && !crate::is_air(&s.mat) {
+                    return Err(
+                        "a surface list block holds only surfaces in air (glass goes in lenses)"
+                            .into(),
+                    );
+                }
+            }
+        }
+    }
+    if inside {
+        return Err("a birefringent plate has no exit".into());
+    }
+    Ok(())
+}

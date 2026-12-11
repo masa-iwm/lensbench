@@ -96,7 +96,8 @@ pub enum Ref {
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct BlockFace {
-    /// ブロックの id
+    /// ブロックの id。光束の `turn` では、取り込み（`import`）の中のブロックを道 `取り込み/ブロック` で指せる（取り込んだ
+    /// プロジェクト・カタログの品の中。入れ子の取り込みは `T/U/L2`）
     pub block: String,
     /// ブロックの面の番号（0 始まり、座標ブレークを除く。往復するブロックは往路の面）
     pub surface: usize,

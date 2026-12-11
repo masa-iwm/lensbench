@@ -1,0 +1,359 @@
+//! 光束の `turn` で取り込み（`import`）の面で折り返す: .zmx・系ファイル・プロジェクト（中のブロックの id でも）で、
+//! 同じ玉を玉のブロックで書いた折り返しと同じ系になる。取り込みを戻る道でたどる（鏡の `back`）のも玉と同じ
+
+use lensbench_core::system::FieldSel;
+use lensbench_core::System;
+use lensbench_project::{expand, Env, ExpandOpts, Project};
+use std::path::{Path, PathBuf};
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn env() -> Env<'static> {
+    Env {
+        step_files: None,
+        base: root().join("tests/refs"),
+        glass_dirs: vec![root().join("tests/glass")],
+        catalog: None,
+    }
+}
+
+const HEAD: &str = r#""wavelengths": [{"um": 0.5875618}, {"um": 0.4861327}], "glass_catalogs": ["SCHOTT"],
+  "fields": {"type": "object_height", "points": [[0, 0], [0, 2]]}, "aperture": {"type": "epd", "value": 4}, "object_distance": 100,"#;
+
+/// 被検レンズ: 玉 A（R 40・R −60、N-BK7）、空気 2、玉 B（R 30・R 100、F2）。B の後ろに空気 5
+const LENSES: &str = r#"{"type": "lens", "id": "A", "source": {"surfaces": [
+      {"radius": 40, "t": 4, "medium": "N-BK7", "semi": 8}, {"radius": -60, "semi": 8}]}},
+    {"type": "air", "t": 2},
+    {"type": "lens", "id": "B", "source": {"surfaces": [
+      {"radius": 30, "t": 3, "medium": "F2", "semi": 7}, {"radius": 100, "semi": 7}]}},
+    {"type": "air", "t": 5}"#;
+
+/// 一時のフォルダに被検レンズのプロジェクト・系ファイル・.zmx を書く
+fn files(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("lb-import-turn-{}-{tag}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // 被検レンズだけの系の絞りは A の面 0（取り込むと絞りは使わない）
+    let lens = LENSES.replacen(r#""id": "A","#, r#""id": "A", "stop": 0,"#, 1);
+    let lens = format!(r#"{{ {HEAD} "blocks": [{lens}] }}"#);
+    std::fs::write(dir.join("lens.json"), &lens).unwrap();
+    let s = expand(
+        &Project::from_json(&lens).unwrap(),
+        &env(),
+        &ExpandOpts::default(),
+    )
+    .unwrap()
+    .system;
+    lensbench_project::sysfile::save(&dir.join("lens_sys.json"), &s, &[]).unwrap();
+    // 被検レンズのプロジェクトを取り込んだプロジェクト（入れ子の取り込み U）
+    std::fs::write(
+        dir.join("outer.json"),
+        format!(
+            r#"{{ {HEAD} "blocks": [{{"type": "import", "id": "U", "stop": 0, "source": {{"file": {{"path": {}}}}}}}] }}"#,
+            path(&dir.join("lens.json"))
+        ),
+    )
+    .unwrap();
+    // ユーザーカタログの品
+    std::fs::write(
+        dir.join("cat.json"),
+        format!(
+            r#"{{"items": {{"DBL": {{"glass_catalogs": ["SCHOTT"], "blocks": [{LENSES}]}},
+              "SGL": {{"glass_catalogs": ["SCHOTT"], "blocks": [{}]}}}}}}"#,
+            LENSES.split_once(r#"{"type": "air", "t": 2},"#).unwrap().1
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("lens.zmx"),
+        lensbench_formats::zmx_write::write(&s).unwrap(),
+    )
+    .unwrap();
+    dir
+}
+
+fn path(p: &Path) -> String {
+    serde_json::to_string(&p.display().to_string()).unwrap()
+}
+
+/// 絞り・空気 10 の後に被検レンズ（f が無ければ玉のブロック、あればファイル f の取り込み T）、その後に after を置き、
+/// 光束 g の turn で折り返した系（turn が `null` なら光束なし）
+fn turned(f: Option<&Path>, turn: &str, after: &str) -> Result<System, String> {
+    let body = match f {
+        None => LENSES.to_string(),
+        Some(f) => format!(
+            r#"{{"type": "import", "id": "T", "source": {{"file": {{"path": {}}}}}}}"#,
+            path(f)
+        ),
+    };
+    let beams = if turn == "null" {
+        String::new()
+    } else {
+        format!(r#", "beams": [{{"name": "g", "turn": {turn}}}]"#)
+    };
+    let txt = format!(
+        r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {body} {after}] {beams} }}"#
+    );
+    let p = Project::from_json(&txt).map_err(|e| e.to_string())?;
+    expand(
+        &p,
+        &env(),
+        &ExpandOpts {
+            state: (turn != "null").then_some("g"),
+            ..Default::default()
+        },
+    )
+    .map(|x| x.system)
+    .map_err(|e| e.to_string())
+}
+
+/// [`turned`] の被検レンズの玉 B（SGL）か両方（DBL）を、ユーザーカタログ cat の品 item の取り込み T にした系
+fn turned_item(cat: &Path, item: &str, turn: &str) -> Result<System, String> {
+    let front = if item == "SGL" {
+        LENSES
+            .split_once(r#"{"type": "lens", "id": "B""#)
+            .unwrap()
+            .0
+    } else {
+        ""
+    };
+    let txt = format!(
+        r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {front}
+          {{"type": "import", "id": "T", "source": {{"user": {{"path": {}, "item": "{item}"}}}}}}],
+          "beams": [{{"name": "g", "turn": {turn}}}]}}"#,
+        path(cat)
+    );
+    let p = Project::from_json(&txt).map_err(|e| e.to_string())?;
+    expand(
+        &p,
+        &env(),
+        &ExpandOpts {
+            state: Some("g"),
+            ..Default::default()
+        },
+    )
+    .map(|x| x.system)
+    .map_err(|e| e.to_string())
+}
+
+const PX: [f64; 5] = [0.0, 0.7, -0.5, 0.3, 0.0];
+const PY: [f64; 5] = [0.0, 0.2, 0.6, -0.9, -1.0];
+
+/// 全視野・全波長の光線（像面の位置・方向・光路長・けられ）と面の値が tol で同じ
+fn same(a: &System, b: &System, tol: f64, what: &str) {
+    assert_eq!(a.surfaces.len(), b.surfaces.len(), "{what}");
+    for (j, (x, y)) in a.surfaces.iter().zip(&b.surfaces).enumerate() {
+        assert!(
+            (x.c - y.c).abs() <= tol && (x.t - y.t).abs() <= tol,
+            "{what}: surface {j}: c {} {}, t {} {}",
+            x.c,
+            y.c,
+            x.t,
+            y.t
+        );
+        assert_eq!(x.is_mirror(), y.is_mirror(), "{what}: surface {j}");
+    }
+    // 往復の同じ面のピックアップも同じ（往路の面を変えると戻りの面も同じに動く）
+    let only = |x: &System, y: &System| {
+        x.pickups
+            .iter()
+            .filter(|p| !y.pickups.contains(p))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        a.pickups.len(),
+        b.pickups.len(),
+        "{what}: {:?} / {:?}",
+        only(a, b),
+        only(b, a)
+    );
+    assert!(
+        only(a, b).is_empty(),
+        "{what}: {:?} / {:?}",
+        only(a, b),
+        only(b, a)
+    );
+    for f in 0..a.fields.len() {
+        for w in 0..a.wavelengths.len() {
+            let ta = a
+                .try_trace(FieldSel::Index(f), &PX, &PY, Some(w), None, false)
+                .unwrap();
+            let tb = b
+                .try_trace(FieldSel::Index(f), &PX, &PY, Some(w), None, false)
+                .unwrap();
+            for (ra, rb) in ta.rays.iter().zip(&tb.rays) {
+                assert_eq!((ra.status, ra.vig), (rb.status, rb.vig), "{what}");
+                for i in 0..3 {
+                    assert!(
+                        (ra.p[i] - rb.p[i]).abs() <= tol && (ra.k[i] - rb.k[i]).abs() <= tol,
+                        "{what}: field {f} wavelength {w}: {:?} {:?}",
+                        ra.p,
+                        rb.p
+                    );
+                }
+                assert!((ra.opl - rb.opl).abs() <= tol, "{what}: opl");
+            }
+        }
+    }
+}
+
+/// 取り込みの面の番号（A の 2 面・B の 2 面の並び）で折り返すと、玉のブロックの面で折り返した系と同じ。取り込んだ
+/// プロジェクトでは中のブロックへの道（`T/B`）でも指せる
+#[test]
+fn a_turn_in_an_import_equals_the_lens_blocks() {
+    let dir = files("same");
+    let cases = [
+        // (玉のブロックの turn, 取り込みの turn, 道での turn)
+        (
+            r#"{"block": "B", "surface": 0}"#,
+            r#"{"block": "T", "surface": 2}"#,
+            r#"{"block": "T/B", "surface": 0}"#,
+        ),
+        (
+            r#"{"block": "B", "surface": 1}"#,
+            r#"{"block": "T", "surface": 3}"#,
+            r#"{"block": "T/B", "surface": 1}"#,
+        ),
+        (
+            r#"{"block": "A", "surface": 1}"#,
+            r#"{"block": "T", "surface": 1}"#,
+            r#"{"block": "T/A", "surface": 1}"#,
+        ),
+        // 往路で B の面 1、戻る道で A の面 1 で再び往路へ（2 回反射のゴースト。取り込みの中で 2 回折り返す）
+        (
+            r#"[{"block": "B", "surface": 1}, {"block": "A", "surface": 1}]"#,
+            r#"[{"block": "T", "surface": 3}, {"block": "T", "surface": 1}]"#,
+            r#"[{"block": "T/B", "surface": 1}, {"block": "T/A", "surface": 1}]"#,
+        ),
+    ];
+    for (lens, imp, inner) in cases {
+        let want = turned(None, lens, "").unwrap();
+        for f in ["lens.json", "lens_sys.json", "lens.zmx"] {
+            let got = turned(Some(&dir.join(f)), imp, "").unwrap();
+            same(&got, &want, 1e-11, &format!("{f} {imp}"));
+        }
+        let got = turned(Some(&dir.join("lens.json")), inner, "").unwrap();
+        same(&got, &want, 1e-11, &format!("path {inner}"));
+        // 入れ子の取り込みの中は道を重ねる（T/U/B）
+        let nested = inner.replace("\"T/", "\"T/U/");
+        let got = turned(Some(&dir.join("outer.json")), &nested, "").unwrap();
+        same(&got, &want, 1e-11, &format!("nested {nested}"));
+    }
+    // カタログの品（玉 B と空気 5）の取り込み T: 玉の面の番号でも、品の中の玉への道でも
+    for (lens, imp) in [
+        (
+            r#"{"block": "B", "surface": 0}"#,
+            r#"{"block": "T", "surface": 0}"#,
+        ),
+        (
+            r#"{"block": "B", "surface": 1}"#,
+            r#"{"block": "T/B", "surface": 1}"#,
+        ),
+        (
+            r#"[{"block": "B", "surface": 1}, {"block": "B", "surface": 0}]"#,
+            r#"[{"block": "T", "surface": 1}, {"block": "T/B", "surface": 0}]"#,
+        ),
+    ] {
+        let want = turned(None, lens, "").unwrap();
+        let got = turned_item(&dir.join("cat.json"), "SGL", imp).unwrap();
+        same(&got, &want, 1e-11, &format!("item {imp}"));
+    }
+    // 玉が 2 つの品では折り返せない
+    let e = turned_item(
+        &dir.join("cat.json"),
+        "DBL",
+        r#"{"block": "T/B", "surface": 0}"#,
+    )
+    .unwrap_err();
+    assert!(e.contains("blocks other than one lens and air"), "{e}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 鏡の `back` で取り込みを戻る道でたどる（取り込みの後ろの鏡）と、玉のブロックを戻る系と同じ。戻る道の取り込みの
+/// 面でも折り返せる
+#[test]
+fn an_import_on_the_way_back() {
+    let dir = files("back");
+    let mirror = r#", {"type": "air", "t": 7}, {"type": "mirror", "back": true, "surface": {"radius": -50, "semi": 10}}"#;
+    let want = turned(None, "null", mirror).unwrap();
+    for f in ["lens.json", "lens_sys.json", "lens.zmx"] {
+        let got = turned(Some(&dir.join(f)), "null", mirror).unwrap();
+        same(&got, &want, 1e-11, f);
+    }
+    // 後ろの玉 C の面 0 で折り返し、戻る道で取り込みの B の面 0 で再び往路へ
+    let c = r#", {"type": "air", "t": 7}, {"type": "lens", "id": "C", "source": {"surfaces": [
+      {"radius": 50, "t": 3, "medium": "N-BK7", "semi": 9}, {"radius": -50, "semi": 9}]}}, {"type": "air", "t": 20}"#;
+    let want = turned(
+        None,
+        r#"[{"block": "C", "surface": 0}, {"block": "B", "surface": 0}]"#,
+        c,
+    )
+    .unwrap();
+    for f in ["lens.json", "lens_sys.json", "lens.zmx"] {
+        let got = turned(
+            Some(&dir.join(f)),
+            r#"[{"block": "C", "surface": 0}, {"block": "T", "surface": 2}]"#,
+            c,
+        )
+        .unwrap();
+        same(&got, &want, 1e-11, f);
+    }
+    let got = turned(
+        Some(&dir.join("lens.json")),
+        r#"[{"block": "C", "surface": 0}, {"block": "T/B", "surface": 0}]"#,
+        c,
+    )
+    .unwrap();
+    same(&got, &want, 1e-11, "path on the way back");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 取り込みの turn の誤り: 面の番号の外、.zmx・系ファイルの中への道、無いブロック、玉の中への道、空の道
+#[test]
+fn import_turn_errors() {
+    let dir = files("err");
+    let cases = [
+        (
+            "lens.zmx",
+            r#"{"block": "T", "surface": 4}"#,
+            "turn: surface 4 (4 surfaces in the block)",
+        ),
+        (
+            "lens.zmx",
+            r#"{"block": "T/B", "surface": 0}"#,
+            "is a .zmx or a system file, so T/B can't be written",
+        ),
+        (
+            "lens_sys.json",
+            r#"{"block": "T/B", "surface": 0}"#,
+            "is a .zmx or a system file",
+        ),
+        (
+            "lens.json",
+            r#"{"block": "T/X", "surface": 0}"#,
+            "turn: import T has no block X in the imported surfaces",
+        ),
+        (
+            "lens.json",
+            r#"{"block": "T/B", "surface": 2}"#,
+            "turn: block T/B surface 2 (2 surfaces)",
+        ),
+    ];
+    for (f, turn, want) in cases {
+        let e = turned(Some(&dir.join(f)), turn, "").unwrap_err();
+        assert!(e.contains(want), "{f} {turn}: {e}");
+    }
+    let e = turned(None, r#"{"block": "A/B", "surface": 0}"#, "").unwrap_err();
+    assert!(
+        e.contains("block A is a lens, so A/B can't be written"),
+        "{e}"
+    );
+    let e = turned(None, r#"{"block": "A/", "surface": 0}"#, "").unwrap_err();
+    assert!(
+        e.contains("write a path into an import as import/block"),
+        "{e}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

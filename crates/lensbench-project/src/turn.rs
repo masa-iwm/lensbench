@@ -1,6 +1,7 @@
 //! 復路: 往路を戻る面の並び（鏡の `back`）と、光束の `turn`（玉の面の部分反射で来た道を戻る、[`Beam::turn`]）
 
 use super::*;
+use crate::import_turn::FileTurn;
 use lensbench_core::surface::Reflect;
 use splitter::Level;
 
@@ -77,6 +78,30 @@ pub(crate) struct TurnState {
     pub(crate) exit: bool,
     /// 戻る道で前へ出た群の面の終わり（面の数）。その後に足した群の前のブロックの戻りの面を、群の範囲に入れない
     pub(crate) left: Option<usize>,
+    /// カタログの品（取り込み）で折り返す: 品の中の玉のブロック（展開中の品の群の中のアドレス）とその面
+    pub(crate) redirect: Option<(*const Block, usize)>,
+    /// カタログの品の取り込みで折り返している間: (取り込みの id, 品の中の玉の id)。同じ玉の中の次の折り返しを道でも引く
+    pub(crate) alias: Option<(String, String)>,
+}
+
+/// 折り返す面（[`Ctx::turn_here`]）: ブロックの面の番号と、取り込みの中のブロック（道 `T/L2` の `T/` の後）
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TurnAt {
+    pub(crate) surface: usize,
+    pub(crate) inner: Option<String>,
+}
+
+impl TurnAt {
+    /// 玉のブロックで折り返す面の番号（`inner` は取り込みにだけ書ける）
+    pub(crate) fn lens(self, id: &str) -> lensbench_core::Result<usize> {
+        match self.inner {
+            None => Ok(self.surface),
+            Some(x) => Err(format!(
+                "turn: block {id} is a lens, so {id}/{x} can't be written (a path is for an import)"
+            )
+            .into()),
+        }
+    }
 }
 
 /// 光束の `turn` で折り返しながらたどったブロック id の玉の面: (系の面, 玉の面の番号)
@@ -151,33 +176,68 @@ impl Ctx<'_, '_> {
     ) -> lensbench_core::Result<()> {
         for j in (0..upto).rev() {
             let x = &seq[j];
-            let Some(k) = self.turn_back_here(x) else {
+            let Some(at) = self.turn_back_here(x) else {
                 self.back_block(x)?;
                 if self.split.stopped {
                     return Ok(());
                 }
                 continue;
             };
-            let Block::Lens {
-                source,
-                reversed,
-                place,
-                ..
-            } = x
-            else {
-                return Err("turn: only a lens block can be turned in".into());
+            let id = block_id(x).to_string();
+            let mut file: Option<FileTurn> = None;
+            let (e, place, k) = match x {
+                Block::Lens {
+                    source,
+                    reversed,
+                    place,
+                    ..
+                } => {
+                    let mut e = self.lens_element(source)?;
+                    if *reversed {
+                        e = elements::reverse(&e)?;
+                    }
+                    e.surfaces.iter_mut().for_each(|s| s.stop = false);
+                    (e, place, at.lens(&id)?)
+                }
+                Block::Import {
+                    source: ImportSource::File(f),
+                    groups,
+                    place,
+                    ..
+                } => {
+                    if !groups.is_empty() {
+                        return Err(format!(
+                            "turn: import {id} has groups, so it can't be turned in"
+                        )
+                        .into());
+                    }
+                    let t = self.file_turn(f, None)?;
+                    let k = t.face(&id, &at)?;
+                    // 取り込みの後ろの空気は取り込みの中（玉のブロックでは後ろの空気のブロック）
+                    if place.on {
+                        self.gap(t.trail());
+                    }
+                    let e = t.e.clone();
+                    file = Some(t);
+                    (e, place, k)
+                }
+                Block::Import { .. } => {
+                    return Err(format!(
+                    "turn: import {id} is a catalog item, which is turned in only on the way out"
+                )
+                    .into())
+                }
+                _ => return Err("turn: only a lens or an import block can be turned in".into()),
             };
             if !place.on {
                 return Err("turn: the block is OFF".into());
             }
-            let mut e = self.lens_element(source)?;
-            if *reversed {
-                e = elements::reverse(&e)?;
-            }
-            e.surfaces.iter_mut().for_each(|s| s.stop = false);
             let start = self.sf.len();
-            let id = block_id(x).to_string();
-            let out = self.in_node(x, |c| c.turn_walk(&id, &e, place, false, k))?;
+            let out = self.in_node(x, |c| c.turn_walk(&id, &e, place, false, k, file.as_ref()))?;
+            if let Some((t, m)) = file.as_ref().and_then(|t| Some((t, t.inner.as_ref()?))) {
+                let src = self.turned_src(t, start);
+                self.qualify(&id, m, start, &src);
+            }
             self.note(&id, x.faces(), start);
             if !out {
                 continue;
@@ -211,52 +271,96 @@ impl Ctx<'_, '_> {
         Ok(())
     }
 
-    /// ブロック b を往路でたどるとき、そこで折り返すならその面の番号（ブロックの面、0 始まり）
-    pub(crate) fn turn_here(&mut self, b: &Block) -> Option<usize> {
+    /// ブロック b を往路でたどるとき、そこで折り返すならその面（ブロックの面、0 始まり）
+    pub(crate) fn turn_here(&mut self, b: &Block) -> Option<TurnAt> {
         if self.turn.next_back() {
             return None;
         }
         self.turn_at(b)
     }
 
-    /// ブロック b を戻る道でたどるとき、そこで折り返すならその面の番号
-    fn turn_back_here(&mut self, b: &Block) -> Option<usize> {
+    /// ブロック b を戻る道でたどるとき、そこで折り返すならその面
+    fn turn_back_here(&mut self, b: &Block) -> Option<TurnAt> {
         if !self.turn.next_back() {
             return None;
         }
         self.turn_at(b)
     }
 
-    fn turn_at(&mut self, b: &Block) -> Option<usize> {
+    fn turn_at(&mut self, b: &Block) -> Option<TurnAt> {
+        // カタログの品の中の玉へ振り替えた折り返し（[`Self::item_turn`]）
+        if let Some((ptr, surface)) = self.turn.redirect {
+            if std::ptr::eq(ptr, b) {
+                self.turn.redirect = None;
+                return Some(TurnAt {
+                    surface,
+                    inner: None,
+                });
+            }
+        }
         let at = self.turn.next()?;
-        if at.block.is_empty() || block_id(b) != at.block {
+        // 取り込みの中のブロックは道 `取り込み/ブロック` で指す
+        let (outer, inner) = match at.block.split_once('/') {
+            Some((o, r)) => (o, Some(r.to_string())),
+            None => (at.block.as_str(), None),
+        };
+        if outer.is_empty() || block_id(b) != outer {
             return None;
         }
-        let (pass, surface) = (at.pass, at.surface);
+        let at = TurnAt {
+            surface: at.surface,
+            inner,
+        };
+        let pass = self.turn.next()?.pass;
         let k = self.turn.seen;
         self.turn.seen += 1;
-        (k == pass).then_some(surface)
+        (k == pass).then_some(at)
     }
 
     /// 折り返した玉 id の中で、次の折り返しがこの向き（back なら戻る道）の今のたどりにあればその面。from は
-    /// このたどりで次に通る面（戻る道なら面 from から 0 へ、往路なら from から最後の面へ）
-    fn turn_in_lens(&mut self, id: &str, back: bool, from: i64) -> Option<usize> {
-        let t = self.turn.next()?;
-        if t.block != id {
-            return None;
+    /// このたどりで次に通る面（戻る道なら面 from から 0 へ、往路なら from から最後の面へ）。file は取り込みの並び
+    /// （面を取り込みの番号・中のブロックへの道で引く）
+    fn turn_in_lens(
+        &mut self,
+        id: &str,
+        back: bool,
+        from: i64,
+        file: Option<&FileTurn>,
+    ) -> lensbench_core::Result<Option<usize>> {
+        let Some(t) = self.turn.next() else {
+            return Ok(None);
+        };
+        let (outer, inner) = match t.block.split_once('/') {
+            Some((o, r)) => (o, Some(r.to_string())),
+            None => (t.block.as_str(), None),
+        };
+        // カタログの品の中の玉は、取り込みの id（`T`・`T/玉`）でも指す
+        let alias = self.turn.alias.as_ref().is_some_and(|(imp, lens)| {
+            imp == outer && lens == id && inner.as_deref().is_none_or(|x| x == lens)
+        });
+        if outer != id && !alias {
+            return Ok(None);
         }
+        let pass = t.pass;
+        let at = TurnAt {
+            surface: t.surface,
+            inner: if alias { None } else { inner },
+        };
+        let surface = match file {
+            Some(f) => f.face(id, &at)?,
+            None => at.lens(id)?,
+        } as i64;
         // 玉の中を続けて通るのは、この向きで 0 回目
-        let (pass, surface) = (t.pass, t.surface as i64);
         self.turn.seen = 1;
         let reach = if back {
             surface <= from
         } else {
             surface >= from
         };
-        (pass == 0 && reach).then(|| {
+        Ok((pass == 0 && reach).then(|| {
             self.turn.seen = 0;
             surface as usize
-        })
+        }))
     }
 
     /// 玉の面を足し、玉の面の番号を覚える（back なら戻る道）
@@ -290,6 +394,7 @@ impl Ctx<'_, '_> {
         place: &Place,
         fwd: bool,
         k: usize,
+        file: Option<&FileTurn>,
     ) -> lensbench_core::Result<bool> {
         let n = e.surfaces.len();
         // 群の中の BS の腕は、戻る道で群の前へ出られない
@@ -310,7 +415,8 @@ impl Ctx<'_, '_> {
             .any(|s| s.is_mirror() || s.is_coord_break())
         {
             return Err(
-                "turn: a lens with a mirror or a coordinate break can't be turned in".into(),
+                "turn: a lens or an import with a mirror or a coordinate break can't be turned in"
+                    .into(),
             );
         }
         if place.moved() {
@@ -318,7 +424,7 @@ impl Ctx<'_, '_> {
                 .turn
                 .at
                 .get(self.turn.turned.len() + 1)
-                .is_some_and(|t| t.block == id);
+                .is_some_and(|t| t.block.split('/').next() == Some(id));
             if !fwd || again {
                 return Err(
                     "turn: a lens with a decenter or tilt is turned in only once, on the way out"
@@ -363,7 +469,7 @@ impl Ctx<'_, '_> {
                 }
                 fwd = false;
                 from = t as i64 - 1;
-                target = self.turn_in_lens(id, true, from);
+                target = self.turn_in_lens(id, true, from, file)?;
             } else {
                 let lo = target.map_or(0, |t| t as i64 + 1);
                 let mut j = from;
@@ -393,7 +499,7 @@ impl Ctx<'_, '_> {
                 self.gap(e.surfaces[t].t);
                 fwd = true;
                 from = t as i64 + 1;
-                target = self.turn_in_lens(id, false, from);
+                target = self.turn_in_lens(id, false, from, file)?;
                 // 往路の続きの折り返しも玉の面の中（1 つ目と同じ誤り）
                 if let Some(k) = target.filter(|&k| k >= n) {
                     return Err(format!("turn: surface {k} ({n} surfaces in the block)").into());

@@ -1034,7 +1034,6 @@ a mirror on the return path	往路を戻る範囲にミラーがあります
 a mirror with source takes its surface from the catalog (change it with surface_edits)	source のあるミラーの面はカタログから引きます（変えるときは surface_edits）
 BS {id}: a BS with branches is never passed backwards (internal error)	BS {id}: 分岐のある BS を後ろから戻ることはありません（内部エラー）
 a detector must be the last block	検出器は最後のブロックだけ
-importing a .zmx on the return path is not supported (use a lens block)	往路を戻る範囲の .zmx のインポートは未対応（レンズのブロックにしてください）
 {path}: the configuration number must be 1 or more	{path}: 構成の番号は 1 以上
 {path}: a .json system has only configuration 1	{path}: .json のシステムでは構成の番号は 1 だけ
 {}: no item {item}	{}: 項目 {item} はありません
@@ -1233,7 +1232,19 @@ beam {name}: a block has the same id (parameters such as {name}.dx would mix up)
 {name}: beam {bm} has its own state {own}, so another state can't be added	{name}: 光束 {bm} は状態 {own} を持つので別の状態は足せません
 aperture: {x}	開口: {x}
 turn: surface {k} ({n} surfaces in the block)	turn: 面 {k}（ブロックの面は {n} 面）
-turn: a lens with a mirror or a coordinate break can't be turned in	turn: ミラー・座標ブレークを含むレンズでは折り返せません
+turn: a lens or an import with a mirror or a coordinate break can't be turned in	turn: ミラー・座標ブレークを含むレンズ・インポートでは折り返せません
+turn: only a lens or an import block can be turned in	turn: 折り返せるのはレンズとインポートのブロックだけです
+turn: block {id} is a lens, so {id}/{x} can't be written (a path is for an import)	turn: ブロック {id} はレンズなので {id}/{x} とは書けません（道はインポートの中を指すものです）
+turn: import {id} has groups, so it can't be turned in	turn: インポート {id} は群を持つので折り返せません
+turn: import {id} is a catalog item, which is turned in only on the way out	turn: インポート {id} はカタログの品なので、往路でしか折り返せません
+turn: import {id} is a .zmx or a system file, so {id}/{x} can't be written (number the surface in the import)	turn: インポート {id} は .zmx かシステムファイルなので {id}/{x} とは書けません（インポートの面の番号で指してください）
+turn: import {id} has no block {x} in the imported surfaces	turn: インポート {id} の面にブロック {x} がありません
+turn: block {id}/{x} surface {} ({} surfaces)	turn: ブロック {id}/{x} の面 {}（面は {} 面）
+turn: import {id} is a catalog item with blocks other than one lens and air, which can't be turned in	turn: インポート {id} はレンズ 1 つと空気のほかのブロックを持つカタログの品なので、折り返せません
+turn: import {id} has no lens {x}	turn: インポート {id} にレンズ {x} がありません
+an import with groups on the return path is not supported	往路を戻る範囲の群を持つインポートは未対応
+a decentered or tilted import on the return path is not supported	往路を戻る範囲の偏心・チルトのあるインポートは未対応
+beam {name}: turn block {}: write a path into an import as import/block	光束 {name}: turn のブロック {}: インポートの中への道は インポート/ブロック と書いてください
 turn: a lens in a BS branch inside a group can't be turned in	turn: 群の中の BS の分岐のレンズでは折り返せません
 turn: going out again from a lens in a group (put the turns outside the group, or turn once in it)	turn: 群の中のレンズからもう一度往路へは折り返せません（折り返しを群の外に置くか、群の中では 1 回だけにしてください）
 turn: the return path leaves a BS without branches (write the arms as the BS ports b, c and d)	turn: 戻りの道が分岐の無い BS から出ます（腕を BS の口の先 b・c・d に書いてください）

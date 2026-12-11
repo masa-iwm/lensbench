@@ -108,6 +108,13 @@ impl Project {
                 if t.block.is_empty() {
                     return Err(format!("beam {name}: turn needs a block id").into());
                 }
+                if t.block.split('/').any(str::is_empty) {
+                    return Err(format!(
+                        "beam {name}: turn block {}: write a path into an import as import/block",
+                        t.block
+                    )
+                    .into());
+                }
             }
         }
         Ok(())
@@ -210,7 +217,7 @@ pub fn face_surfaces(
     Ok(out)
 }
 
-/// 展開した系の面ごとの、光束の `turn` で指せる玉（`lens` ブロック）の面（id のあるブロック、往路の面だけ。BS の腕の
+/// 展開した系の面ごとの、光束の `turn` で指せる玉（`lens` ブロック）・取り込み（`import`）の面（id のあるブロック、往路の面だけ。BS の腕の
 /// 中の玉も）。map は展開の面の出どころ（[`crate::Expansion::map`]）
 pub fn turn_points(
     p: &Project,
@@ -240,13 +247,22 @@ pub fn turn_points(
             if o.back || o.placed {
                 return None;
             }
-            let id = o.blocks.first()?;
-            if !matches!(find(&p.blocks, id), Some(crate::Block::Lens { .. })) {
+            // 折り返せるのは玉と取り込みの面（取り込みの中の座標ブレークは面に数えない）
+            let cb = |i: usize| map[i].face.as_ref().is_some_and(|f| f.cb);
+            if cb(j) {
                 return None;
             }
+            let id = o.blocks.iter().find(|id| {
+                matches!(
+                    find(&p.blocks, id),
+                    Some(crate::Block::Lens { .. } | crate::Block::Import { .. })
+                )
+            })?;
             let runs = crate::block_runs(map, id, Some(false));
             let pass = runs.iter().position(|r| r[0] <= j && j <= r[1])?;
-            let surface = (runs[pass][0]..j).filter(|&i| !map[i].placed).count();
+            let surface = (runs[pass][0]..j)
+                .filter(|&i| !map[i].placed && !cb(i))
+                .count();
             Some(crate::edit_spec::BlockFace {
                 block: id.clone(),
                 surface,

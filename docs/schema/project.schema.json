@@ -1473,7 +1473,7 @@
           "type": "boolean"
         },
         "block": {
-          "description": "ブロックの id",
+          "description": "ブロックの id。光束の `turn` では、取り込み（`import`）の中のブロックを道 `取り込み/ブロック` で指せる（取り込んだ\nプロジェクト・カタログの品の中。入れ子の取り込みは `T/U/L2`）",
           "type": "string"
         },
         "coordbrk": {
