@@ -1080,6 +1080,41 @@ impl crate::combo::Combo {
         for l in &edited {
             *x.get_mut(l)? = self.get(l)?.clone();
         }
+        // 群の値（役割・移動・置き方）。名前と並びは変わっていないこと
+        let (ga, gb) = (self.groups(), after.groups());
+        if ga.len() != gb.len()
+            || ga
+                .iter()
+                .zip(&gb)
+                .any(|(a, b)| a.name != b.name || a.anon != b.anon)
+        {
+            return None;
+        }
+        let regrouped: Vec<usize> = (0..ga.len())
+            .filter(|&k| {
+                let (a, b) = (ga[k], gb[k]);
+                a.role != b.role || a.shift != b.shift || a.place != b.place
+            })
+            .collect();
+        let group_out: Vec<(String, Value, Value)> = regrouped
+            .iter()
+            .map(|&k| {
+                let (a, b) = (ga[k], gb[k]);
+                Some((
+                    a.name.clone(),
+                    serde_json::to_value(crate::combo_tree::group_block(a, Vec::new())).ok()?,
+                    serde_json::to_value(crate::combo_tree::group_block(b, Vec::new())).ok()?,
+                ))
+            })
+            .collect::<Option<_>>()?;
+        if regrouped.iter().any(|&k| ga[k].anon) {
+            return None;
+        }
+        for &k in &regrouped {
+            let a = ga[k];
+            let g = x.group_at_mut(k)?;
+            (g.role, g.shift, g.place) = (a.role.clone(), a.shift, a.place.clone());
+        }
         x.sys = self.sys.clone();
         x.field_solve = self.field_solve.clone();
         x.states = self.states.clone();
@@ -1159,6 +1194,33 @@ impl crate::combo::Combo {
                     done.insert(k.clone());
                 }
             }
+        }
+        // 群の項目と、その状態の値（群の値は書いたまま持つ）
+        for (name, a, b) in &group_out {
+            find_block(&p.blocks, name)?;
+            let f = changed(a, b)?;
+            if !f.is_empty() {
+                ops.push(DocOp::SetBlock {
+                    block: name.clone(),
+                    fields: f,
+                });
+            }
+            for n in self.state_list() {
+                let empty = Map::new();
+                let (u, v) = (self.state_ref(&n)?, after.state_ref(&n)?);
+                let f = map_diff(
+                    u.set.get(name).unwrap_or(&empty),
+                    v.set.get(name).unwrap_or(&empty),
+                );
+                if !f.is_empty() {
+                    ops.push(DocOp::SetState {
+                        state: n.clone(),
+                        block: Some(name.clone()),
+                        fields: f,
+                    });
+                }
+            }
+            done.insert(name.clone());
         }
         // 書いたまま持つ状態の値は、変わった要素のものだけが変わっていてよい
         for n in self.state_list() {

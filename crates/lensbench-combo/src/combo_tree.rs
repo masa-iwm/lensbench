@@ -873,7 +873,7 @@ fn emit(
 }
 
 /// 群のブロック（中のブロック inner。id の無い群は id を書かない）
-fn group_block(g: &GroupNode, inner: Vec<Block>) -> Block {
+pub(crate) fn group_block(g: &GroupNode, inner: Vec<Block>) -> Block {
     Block::Group {
         id: if g.anon {
             String::new()

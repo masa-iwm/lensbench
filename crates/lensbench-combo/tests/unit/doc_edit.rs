@@ -572,6 +572,37 @@ fn local_ops_match_the_combination() {
             a.set_path(if c.path().is_empty() { "R" } else { "" });
             sys_edits.push(a);
         }
+        // 群の移動・役割・偏心（名前のある群は操作に）
+        for k in 0..c.groups().len() {
+            let named = !c.groups()[k].anon;
+            for e in 0..3 {
+                let mut a = c.clone();
+                let g = a.group_at_mut(k).unwrap();
+                match e {
+                    0 => g.shift += 0.5,
+                    1 => {
+                        g.role = if g.role == "zoom" {
+                            "focus".into()
+                        } else {
+                            "zoom".into()
+                        }
+                    }
+                    _ => g.place.decenter = [0.1, 0.2],
+                }
+                match c.local_ops(&p, &a) {
+                    Some(ops) => {
+                        let x = serde_json::to_value(a.to_project().unwrap()).unwrap();
+                        let y = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
+                        assert_eq!(x, y, "{f} group {k} {e}");
+                        same += 1;
+                    }
+                    None => {
+                        assert!(!named, "{f} group {k} {e}");
+                        skipped += 1;
+                    }
+                }
+            }
+        }
         for a in sys_edits {
             let ops = c.local_ops(&p, &a).expect("system values");
             let x = a.to_project().map(|q| serde_json::to_value(q).unwrap());

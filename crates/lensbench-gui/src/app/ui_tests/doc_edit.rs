@@ -529,7 +529,7 @@ fn system_settings_go_through_document_ops() {
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
 
-/// 組合せの窓の要素の設定（偏心・傾き・状態のある系の ON/OFF・後の空気）が文書の操作で当たり、元に戻せる
+/// 組合せの窓の要素の設定（偏心・傾き・後の空気）と群の値（移動・役割）が文書の操作で当たり、元に戻せる
 #[test]
 fn element_settings_go_through_document_ops() {
     let _g = serial();
@@ -557,6 +557,8 @@ fn element_settings_go_through_document_ops() {
                 *t = 44.0;
             }
         }),
+        Box::new(|c| c.group_mut("front").unwrap().shift = 0.25),
+        Box::new(|c| c.group_mut("front").unwrap().role = "zoom".into()),
     ];
     let n = edits.len();
     for (k, e) in edits.into_iter().enumerate() {
@@ -582,6 +584,17 @@ fn element_settings_go_through_document_ops() {
         .find(|b| b["id"] == "L3")
         .unwrap();
     assert_eq!(l["decenter"][0], json!(0.2), "{l}");
+    let g = p["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["id"] == "front")
+        .unwrap();
+    assert_eq!(
+        (g["shift"].clone(), g["role"].clone()),
+        (json!(0.25), json!("zoom")),
+        "{g}"
+    );
     for _ in 0..n {
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
         settle(&mut h);
