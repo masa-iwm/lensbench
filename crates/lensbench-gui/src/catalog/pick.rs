@@ -25,6 +25,21 @@ pub(crate) fn pick_from(r: &LensRow) -> (Pick, f64) {
         let air = p.kind().new_air();
         return (p, air);
     }
+    if r.kind == RowKind::Prism {
+        // 登録されたカタログで引ければメーカーと型番、ほかはカタログのファイルの項目
+        let src = match &r.source {
+            Some(f) if !f.is_empty() && !registered(&r.vendor, &r.part, f) => {
+                PartSource::User(lensbench_project::UserRef {
+                    path: f.clone(),
+                    item: r.part.clone(),
+                })
+            }
+            _ => src(),
+        };
+        let p = Pick::catalog_prism(src);
+        let air = p.kind().new_air();
+        return (p, air);
+    }
     if r.mirror.is_some() {
         let m = crate::combo::ElemKind::Mirror;
         return (Pick::catalog_mirror(src()), m.new_air());

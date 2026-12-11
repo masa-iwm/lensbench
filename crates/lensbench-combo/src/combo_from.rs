@@ -757,8 +757,8 @@ fn elem(b: &Block, names: &mut Vec<String>) -> R<Pick> {
         | Block::Join { .. }
         | Block::Air { .. }
         | Block::Detector(_)
-        | Block::Prism { .. }
         | Block::Pass { .. } => held(ElemKind::Raw, b),
+        Block::Prism { .. } => held(ElemKind::Prism, b),
     })
 }
 

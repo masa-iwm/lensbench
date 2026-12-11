@@ -66,6 +66,7 @@ pub(super) fn add_menu(ui: &mut Ui, picks: &mut lensbench_combo::combo::Elems, b
         ElemKind::Stop,
         ElemKind::Aperture,
         ElemKind::Splitter,
+        ElemKind::Prism,
     ] {
         if ui.button(kind.label()).clicked() {
             let mut e = Pick::new(kind);

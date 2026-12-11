@@ -24,6 +24,7 @@ pub fn holds_block(kind: ElemKind) -> bool {
             | ElemKind::ZmxRange
             | ElemKind::Surfaces
             | ElemKind::Splitter
+            | ElemKind::Prism
     )
 }
 

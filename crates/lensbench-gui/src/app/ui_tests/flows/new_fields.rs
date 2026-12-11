@@ -311,3 +311,87 @@ fn flow_catalog_bs_detach() {
     d.settle();
     assert!(el(&d).splitter_source().is_some());
 }
+
+/// プリズムの要素: 見本 P5 の後ろに「追加」と同じ既定のプリズム（直角プリズム）を置く → 図で選ぶ → 種類を
+/// コーナーキューブ・ダハに替える。替えた種類で書けない項目は消え（ダハは硝材なし）、系は誤りなく組み直る
+#[test]
+fn flow_prism_fields() {
+    let mut d = Drive::new(
+        "prism fields",
+        open("examples/projects/P5_triplet_blocks.json"),
+    );
+    {
+        let c = &mut d.h.state_mut().c.d.doc.combo;
+        let n = c.elems().len();
+        let p = crate::combo::Pick::new(crate::combo::ElemKind::Prism);
+        crate::combo::insert_pick(c, n, p, 10.0);
+    }
+    d.settle();
+    let ids = d.app().c.d.doc.combo.ids();
+    let id = ids.last().cloned().expect("ids");
+    d.select_element(&id);
+    let k = ids.len() - 1;
+    let el = |d: &Drive| d.app().c.d.doc.combo.elems()[k].block_json();
+    assert_eq!(el(&d)["glass"], "N-BK7", "{}", el(&d));
+    let gen = d.app().c.d.sys_gen;
+    d.choose("Prism kind", 0, "Corner cube");
+    assert_eq!(el(&d)["kind"], "corner_cube", "{}", el(&d));
+    assert_eq!(el(&d)["glass"], "N-BK7", "{}", el(&d));
+    let ok = |d: &Drive| {
+        assert_eq!(
+            d.app().test_state()["status_error"],
+            false,
+            "{}",
+            d.app().test_state()
+        );
+    };
+    ok(&d);
+    assert!(d.app().c.d.sys_gen > gen, "[prism fields] not rebuilt");
+    d.choose("Prism kind", 0, "Roof (hollow)");
+    assert_eq!(el(&d)["kind"], "roof", "{}", el(&d));
+    assert!(el(&d).get("glass").is_none(), "{}", el(&d));
+    ok(&d);
+}
+
+/// カタログのプリズムをカタログから外す: 見本 P5 の後ろにカタログの直角プリズム（LBP の RAP-10）を置く → 図で
+/// 選ぶ →「カタログから外す」→ 出どころが消え、品の形（脚 10 mm・N-BK7）がブロックに写る。元に戻すで出どころが戻る
+#[test]
+fn flow_catalog_prism_detach() {
+    let mut d = Drive::new(
+        "catalog prism detach",
+        open("examples/projects/P5_triplet_blocks.json"),
+    );
+    let cat = root().join("examples/lenses/LBP/parts.json");
+    let u = lensbench_project::UserRef {
+        path: cat.display().to_string(),
+        item: "RAP-10".into(),
+    };
+    let p = crate::combo::Pick::catalog_prism(lensbench_project::PartSource::User(u));
+    let s0 = p.prism().expect("prism");
+    assert_eq!((s0.size, s0.glass.as_str()), (10.0, "N-BK7"));
+    {
+        let c = &mut d.h.state_mut().c.d.doc.combo;
+        let n = c.elems().len();
+        crate::combo::insert_pick(c, n, p, 10.0);
+    }
+    d.settle();
+    let ids = d.app().c.d.doc.combo.ids();
+    let id = ids.last().cloned().expect("ids");
+    d.select_element(&id);
+    let k = ids.len() - 1;
+    d.press("Detach from catalog");
+    d.settle();
+    let el = |d: &Drive| d.app().c.d.doc.combo.elems()[k].clone();
+    assert!(el(&d).prism_source().is_none(), "{}", el(&d).block_json());
+    assert_eq!(el(&d).prism(), Some(s0));
+    assert_eq!(el(&d).block_json()["size"], 10.0, "{}", el(&d).block_json());
+    assert_eq!(
+        d.app().test_state()["status_error"],
+        false,
+        "{}",
+        d.app().test_state()
+    );
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert!(el(&d).prism_source().is_some());
+}

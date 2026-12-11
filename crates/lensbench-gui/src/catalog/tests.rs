@@ -471,3 +471,54 @@ fn detached_splitter_expands_the_same() {
     assert_ne!(q.block("BS1")["angle"], serde_json::json!([30.0, 0.0]));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// カタログのプリズムの行は品を引くプリズムの要素（形は品から、ブロックは出どころだけ）。外すと同じ系に展開される
+#[test]
+fn catalog_prism_row_and_detach() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cat = root.join("examples/lenses/LBP/parts.json");
+    let mut r = lens("X", "RAP-10", f64::NAN, 10.0);
+    r.kind = RowKind::Prism;
+    let (p, _) = pick_from(&r);
+    assert_eq!(p.kind(), crate::combo::ElemKind::Prism);
+    assert_eq!(p.block("PR1")["source"]["catalog"]["part"], "RAP-10");
+    // 登録されていないファイルの行はファイルの項目
+    r.source = Some(cat.display().to_string());
+    let (p, _) = pick_from(&r);
+    assert_eq!(
+        p.block("PR1")["source"]["user"]["item"],
+        "RAP-10",
+        "{}",
+        p.block("PR1")
+    );
+    assert_eq!(p.prism().map(|s| s.size), Some(10.0));
+    assert!(p.block("PR1").get("size").is_none());
+    let env = lensbench_project::Env {
+        base: root.clone(),
+        glass_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let sys = |p: &crate::combo::Pick| {
+        let mut c = crate::combo::Combo::default();
+        c.push_elem_air(crate::combo::Pick::new(crate::combo::ElemKind::Lens), 20.0);
+        c.push_elem_air(p.clone(), 10.0);
+        let pr = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
+        let s = lensbench_project::expand(&pr, &env, &Default::default())
+            .unwrap()
+            .system;
+        serde_json::to_value(&s).unwrap()
+    };
+    let mut p = p;
+    let mut s = p.prism().unwrap();
+    s.roll = 90.0;
+    p.set_prism(&s);
+    assert_eq!(p.block("PR1")["roll"], 90.0);
+    let before = sys(&p);
+    let mut q = p.clone();
+    q.detach_prism().unwrap();
+    assert!(q.prism_source().is_none());
+    assert_eq!(q.prism(), p.prism());
+    assert_eq!(sys(&q), before);
+    // カタログのものでないプリズムは断る
+    assert!(q.detach_prism().is_err());
+}

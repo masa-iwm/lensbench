@@ -172,6 +172,8 @@ pub(crate) enum RowKind {
     Lens,
     Mirror,
     Splitter,
+    /// プリズム（直角プリズム・ダハ・コーナーキューブ・ナイフエッジ）
+    Prism,
     /// 機構部品（チューブ・ケージ板など）。組合せの「機構部品」に足す
     Mech,
 }
@@ -236,6 +238,7 @@ pub(crate) fn parse_lenses(v: &Value) -> Vec<LensRow> {
                     kind: match l["kind"].as_str() {
                         Some("splitter") => RowKind::Splitter,
                         Some("mirror") => RowKind::Mirror,
+                        Some("prism") => RowKind::Prism,
                         Some("mech") => RowKind::Mech,
                         _ if l["mirror"] == true && l["radius"].is_number() => RowKind::Mirror,
                         _ => RowKind::Lens,

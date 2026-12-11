@@ -35,6 +35,7 @@ pub mod join;
 pub mod layout_json;
 pub mod mech;
 mod mirror;
+mod prism;
 #[doc(hidden)]
 pub mod raw;
 #[doc(hidden)]
@@ -76,6 +77,8 @@ pub enum ElemKind {
     Stop,
     /// ビームスプリッター（キューブ）
     Splitter,
+    /// プリズム（直角プリズム・ダハ・コーナーキューブ・ナイフエッジ）: prism のブロックをそのまま持つ
+    Prism,
     /// .zmx の k 番目の玉
     Zmx,
     /// 開口・遮蔽（空気中の面に開口を付ける）
@@ -286,7 +289,7 @@ impl ElemKind {
     pub fn new_air(self) -> f64 {
         match self {
             ElemKind::Mirror | ElemKind::ZmxRange => 20.0,
-            ElemKind::Splitter | ElemKind::Aperture => 10.0,
+            ElemKind::Splitter | ElemKind::Prism | ElemKind::Aperture => 10.0,
             ElemKind::Stop => 2.0,
             _ => crate::combo::NEW_AIR,
         }
@@ -300,6 +303,7 @@ impl ElemKind {
             ElemKind::Mirror => tr("Mirror"),
             ElemKind::Stop => tr("Aperture stop"),
             ElemKind::Splitter => tr("Beam splitter"),
+            ElemKind::Prism => tr("Prism"),
             ElemKind::Zmx => tr("Element from .zmx"),
             ElemKind::Aperture => tr("Aperture / obscuration"),
             ElemKind::Surfaces => tr("Surfaces"),
@@ -324,6 +328,7 @@ impl ElemKind {
             ElemKind::Mirror => "M",
             ElemKind::Stop => "STO",
             ElemKind::Splitter => "BS",
+            ElemKind::Prism => "PR",
             ElemKind::Zmx => "Z",
             ElemKind::Aperture => "AP",
             ElemKind::Surfaces => "S",
@@ -507,6 +512,14 @@ impl Pick {
             ElemKind::Aperture => {
                 aperture::new_aperture(&mut p);
             }
+            ElemKind::Prism => {
+                p.set_block(
+                    raw::read_block(
+                        &json!({ "type": "prism", "kind": "right_angle", "size": 10, "glass": "N-BK7" }),
+                    )
+                    .expect("prism block"),
+                );
+            }
             _ => {}
         }
         p
@@ -532,6 +545,12 @@ impl Pick {
                     .to_string()
             }
             ElemKind::Aperture => self.ap().shape.label().to_string(),
+            // カタログのプリズムは型番
+            ElemKind::Prism => match self.prism_source().map(|s| s.name()) {
+                Some(("", p)) => p.to_string(),
+                Some((v, p)) => format!("{v} {p}"),
+                None => ElemKind::Prism.label().to_string(),
+            },
             ElemKind::Raw => self.raw_label(),
             ElemKind::ZmxRange => {
                 let f = std::path::Path::new(self.source_file())
@@ -1097,6 +1116,7 @@ pub fn place_fields(kind: ElemKind) -> bool {
             | ElemKind::Lens
             | ElemKind::Plate
             | ElemKind::Splitter
+            | ElemKind::Prism
             | ElemKind::Surfaces
             | ElemKind::ZmxRange
     )

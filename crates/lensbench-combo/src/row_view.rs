@@ -79,8 +79,8 @@ pub fn kind(b: &Block) -> ElemKind {
         | Block::Group { .. }
         | Block::Join { .. }
         | Block::Detector(_)
-        | Block::Prism { .. }
         | Block::Pass { .. } => ElemKind::Raw,
+        Block::Prism { .. } => ElemKind::Prism,
     }
 }
 
@@ -116,12 +116,16 @@ pub fn label(r: &Row) -> String {
         }
         | Block::Splitter {
             source: Some(src), ..
+        }
+        | Block::Prism {
+            source: Some(src), ..
         } => match src.name() {
             ("", p) => p.to_string(),
             (v, p) => format!("{v} {p}"),
         },
         Block::Mirror { .. } => ElemKind::Mirror.label().to_string(),
         Block::Splitter { .. } => ElemKind::Splitter.label().to_string(),
+        Block::Prism { .. } => ElemKind::Prism.label().to_string(),
         b @ Block::Surfaces { .. } => match ap_shape(b) {
             Some(s) => s.label().to_string(),
             None => ElemKind::Surfaces.label().to_string(),

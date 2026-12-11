@@ -2523,6 +2523,34 @@ The gap {} of the pair has no value (the set was not optimized)	2 枚組の間�
 Spacer in air {}	間隔環として空気 {} に
 Spacer in air {}, z {} mm	間隔環として空気 {} に、z {} mm
 A spacer ring in this air: the air thickness is solved so that the ring's length is the edge thickness where it touches the lenses (give the air an id to list it here)	この空気に間隔環を入れる: 環がレンズに当たる所のコバ厚が環の長さになるように、空気の厚みを解きます（ここに出すには空気に id を付けてください）
+0 is the same as the size	0 はサイズと同じです
+Clip to the faces	面で切る
+Corner cube	コーナーキューブ
+Depth	深さ
+Diameter of the entrance circle	入口の円の直径です
+Empty is a hollow corner cube (three mirrors)	空なら中空のコーナーキューブ（ミラー 3 枚）です
+Face order	反射の順
+Fold 90°	90° 折り曲げ
+Hollow	中空
+Knife-edge mirror	ナイフエッジミラー
+Offset x	オフセット x
+Offset y	オフセット y
+Prism kind	プリズムの種類
+Prism use	プリズムの使い方
+Reflecting faces' coating	反射面のコーティング
+Retro (enter the hypotenuse)	折り返し（斜面から入る）
+Ridge length	稜の長さ
+Right-angle prism	直角プリズム
+Roll	ロール
+Roof (hollow)	ダハ（中空）
+The catalog item of this prism can't be read	このプリズムのカタログの製品を読めません
+The shape comes from the catalog item	形はカタログの製品の値です
+Width of a leg face (from the ridge to the edge)	脚の面の幅（稜から縁まで）です
+Copy the catalog item's kind, size and glass into this element so they can be edited (the system does not change)	カタログの製品の種類・寸法・硝材をこの要素に写し、編集できるようにします（システムは変わりません）
+From the entrance face to the apex. 0 is size/√2 (the shallowest)	入口の面から頂点まで。0 はサイズ/√2（いちばん浅い）です
+Reflecting faces in the order they are hit (e.g. bca). Empty follows the optical axis	当たる順に並べた反射面（例 bca）。空なら光軸が通る順です
+Cut the reflecting faces to their real shape so only light through this order's section remains	反射面を実際の形で切り、この順の区画を通る光だけを残します
+Empty is total internal reflection for a solid prism and an ideal mirror for a hollow one	空なら、中実のプリズムは内部全反射、中空のものは理想ミラーです
 Remove the file	ファイルを外す
 + Add a file…	+ ファイルを足す…
 Coating table or model	コーティングの表・モデル

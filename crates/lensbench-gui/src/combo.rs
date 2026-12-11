@@ -23,6 +23,7 @@ mod figure;
 pub(crate) mod join;
 pub(crate) mod mech;
 mod paths;
+mod prism_fields;
 mod raw;
 mod solved_gap;
 pub(crate) use bs_fields::bs_fields;
@@ -456,6 +457,7 @@ pub(crate) fn ui(
                 ElemKind::Stop,
                 ElemKind::Aperture,
                 ElemKind::Splitter,
+                ElemKind::Prism,
                 ElemKind::Surfaces,
             ] {
                 if ui.button(k.label()).clicked() {
@@ -1453,6 +1455,7 @@ fn kind_fields(
                 p.set_zmx_config(k);
             }
         }
+        ElemKind::Prism => prism_fields::prism_fields(ui, p, k, weak, coats),
         ElemKind::Catalog => {}
         ElemKind::Raw => raw::raw_fields(ui, p, k),
     }
