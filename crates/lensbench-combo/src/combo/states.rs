@@ -315,6 +315,14 @@ impl Combo {
         true
     }
 
+    /// 状態 n を最初（いちばん左）に置く
+    pub fn place_state_first(&mut self, n: &str) {
+        if let Some(i) = self.states.iter().position(|s| s.name == n) {
+            let s = self.states.remove(i);
+            self.states.insert(0, s);
+        }
+    }
+
     /// 状態 n を状態 after のすぐ右に置く
     pub fn place_state_after(&mut self, n: &str, after: &str) {
         if let Some(i) = self.states.iter().position(|s| s.name == n) {

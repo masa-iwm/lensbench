@@ -30,6 +30,8 @@ pub(super) enum Act {
     Swap(usize),
     /// 行を足す（None はコメントの行）
     Add(Option<Item>),
+    /// 行・列（None は基本）の値を変える
+    Set(usize, Option<String>, Val),
 }
 
 pub(super) struct McSheet<'a> {
@@ -56,6 +58,26 @@ impl McSheet<'_> {
     }
     fn act(&self, a: Act) {
         self.acts.borrow_mut().push(a);
+    }
+    /// 試験だけ: 値の変更（Set・Clear）を組合せに当てる（表を描いた後に当てる側がすることの代わり）
+    #[cfg(test)]
+    pub(super) fn flush(&mut self) {
+        let (now, cache) = (self.now, self.cache);
+        for a in self.acts.take() {
+            match &a {
+                Act::Set(r, st, v) => {
+                    if let Row::It(it) = &self.rows[*r] {
+                        it.set(self.c, st.as_deref(), v.clone(), &Cx { now, cache });
+                    }
+                }
+                Act::Clear(r, n) => {
+                    if let Row::It(it) = &self.rows[*r] {
+                        it.clear_cx(self.c, n, &Cx { now, cache });
+                    }
+                }
+                _ => self.acts.borrow_mut().push(a.clone()),
+            }
+        }
     }
     /// 絞りの面の候補（表示の名前・値）
     fn stop_items(&self, base: bool) -> Vec<(String, Option<(Loc, usize)>)> {
@@ -372,8 +394,7 @@ impl Sheet for McSheet<'_> {
         if t.is_empty() {
             return match &st {
                 Some(n) => {
-                    let (now, cache) = (self.now, self.cache);
-                    it.clear_cx(self.c, n, &Cx { now, cache });
+                    self.act(Act::Clear(row, n.clone()));
                     Ok(())
                 }
                 None => Err(trf("Enter a value for {}", &[&it.label(self.c)])),
@@ -386,8 +407,7 @@ impl Sheet for McSheet<'_> {
         let what = it.label(self.c);
         let v = parse_as(&old, t, &what, &self.stop_items(st.is_none()))?;
         check(&it, &v, &what)?;
-        let (now, cache) = (self.now, self.cache);
-        it.set(self.c, st.as_deref(), v, &Cx { now, cache });
+        self.act(Act::Set(row, st, v));
         Ok(())
     }
     fn can_insert(&self) -> bool {

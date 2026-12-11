@@ -145,51 +145,7 @@ pub fn face_ops(
                 }
             }
             // 要素の後の空気。状態を選んでいれば状態の値（名前の無い空気には「要素の id_air」の名前を付ける）
-            FaceWrite::Gap { k, t } => {
-                let id = ids.get(*k)?;
-                let b = find_block(&p.blocks, id)?;
-                if nested(b) {
-                    return None;
-                }
-                // id のある空気はそのブロックの項目、無い空気は前のブロックで指す
-                let air = air_after(&p.blocks, id)??;
-                let Some(n) = state else {
-                    airs.push(if air.id().is_empty() {
-                        DocOp::SetAir {
-                            after: Some(id.clone()),
-                            fields: one("t", *t),
-                        }
-                    } else {
-                        DocOp::SetBlock {
-                            block: air.id().to_string(),
-                            fields: one("t", *t),
-                        }
-                    });
-                    continue;
-                };
-                let name = if air.id().is_empty() {
-                    let v = serde_json::to_value(p).ok()?;
-                    let taken = lensbench_project::refs::ids(&v);
-                    let base = format!("{id}_air");
-                    let name = std::iter::once(base.clone())
-                        .chain((2..).map(|j| format!("{base}#{j}")))
-                        .find(|x| !taken.contains(x))?;
-                    let mut f = Map::new();
-                    f.insert("id".into(), Value::from(name.clone()));
-                    airs.push(DocOp::SetAir {
-                        after: Some(id.clone()),
-                        fields: f,
-                    });
-                    name
-                } else {
-                    air.id().to_string()
-                };
-                airs.push(DocOp::SetState {
-                    state: n.to_string(),
-                    block: Some(name),
-                    fields: one("t", *t),
-                });
-            }
+            FaceWrite::Gap { k, t } => airs.extend(air_ops(p, ids.get(*k)?, state, Some(*t))?),
             // 物体面・像面の面の値（物体面の厚さ＝物体距離は状態の系の値と絡むので前の当て方に回す）
             FaceWrite::End {
                 image, j, fields, ..
@@ -243,6 +199,60 @@ pub fn drop_override(p: &Project, id: &str, surface: usize, fields: &[&str]) -> 
         v.retain(|e| !(e.surface == surface && fields.contains(&e.field.as_str())))
     });
     ed.ops()
+}
+
+/// 要素 id の後の空気の厚さを t にする操作（None は状態 state の値をやめる）。state を選んでいれば状態の値に
+/// （id の無い空気には「要素の id_air」の名前を付ける）。基本の値はやめられない。操作にできなければ None
+pub fn air_ops(p: &Project, id: &str, state: Option<&str>, t: Option<f64>) -> Option<Vec<DocOp>> {
+    let b = find_block(&p.blocks, id)?;
+    if nested(b) {
+        return None;
+    }
+    // id のある空気はそのブロックの項目、無い空気は前のブロックで指す
+    let air = air_after(&p.blocks, id)??;
+    let Some(n) = state else {
+        let t = t?;
+        return Some(vec![if air.id().is_empty() {
+            DocOp::SetAir {
+                after: Some(id.to_string()),
+                fields: one("t", t),
+            }
+        } else {
+            DocOp::SetBlock {
+                block: air.id().to_string(),
+                fields: one("t", t),
+            }
+        }]);
+    };
+    let mut ops = Vec::new();
+    let name = match (air.id(), t) {
+        // 名前の無い空気は状態の値を持たない
+        ("", None) => return Some(ops),
+        ("", Some(_)) => {
+            let v = serde_json::to_value(p).ok()?;
+            let taken = lensbench_project::refs::ids(&v);
+            let base = format!("{id}_air");
+            let name = std::iter::once(base.clone())
+                .chain((2..).map(|j| format!("{base}#{j}")))
+                .find(|x| !taken.contains(x))?;
+            let mut f = Map::new();
+            f.insert("id".into(), Value::from(name.clone()));
+            ops.push(DocOp::SetAir {
+                after: Some(id.to_string()),
+                fields: f,
+            });
+            name
+        }
+        (a, _) => a.to_string(),
+    };
+    let mut f = Map::new();
+    f.insert("t".into(), t.map_or(Value::Null, Value::from));
+    ops.push(DocOp::SetState {
+        state: n.to_string(),
+        block: Some(name),
+        fields: f,
+    });
+    Some(ops)
 }
 
 fn one(k: &str, v: f64) -> Map<String, Value> {
@@ -324,6 +334,40 @@ impl crate::combo::Combo {
                     };
                     self.stop_air = x;
                 }
+                // 状態の値のうち、組合せが書いたまま持つ項目（要素の ON/OFF・空気の厚さ・群の移動）
+                DocOp::SetState {
+                    state,
+                    block: Some(id),
+                    fields,
+                } if fields
+                    .keys()
+                    .all(|k| ["on", "t", "shift"].contains(&k.as_str()))
+                    && self.state_ref(state).is_some() =>
+                {
+                    for (k, v) in fields {
+                        self.set_state_item(state, id, k, Some(v.clone()).filter(|v| !v.is_null()));
+                    }
+                }
+                // 状態（列）を足す・動かす・名前を変える・消す。組合せの見え方の値（コメント行・ピックアップの行）も
+                DocOp::AddState { state, from, after } => {
+                    if !self.add_state(state, from.as_deref()) {
+                        return false;
+                    }
+                    if let Some(a) = after.as_deref().filter(|a| Some(*a) != from.as_deref()) {
+                        self.place_state_after(state, a);
+                    }
+                }
+                DocOp::MoveState { state, after } => match after {
+                    Some(a) => self.place_state_after(state, a),
+                    None => self.place_state_first(state),
+                },
+                DocOp::RenameState { state, to } => {
+                    if self.rename_state(state, to).is_err() {
+                        return false;
+                    }
+                    self.sys.beams = q.beams.clone();
+                }
+                DocOp::RemoveState { state } => self.remove_state(state),
                 // 系の名前だけ（名前の欄は 1 文字ごとに当てるので、組合せを作り直さない）
                 DocOp::SetProject { fields }
                     if fields.len() == 1 && fields.contains_key("name") =>
@@ -897,4 +941,29 @@ pub fn reverse_ops(p: &Project, id: &str, on: bool) -> Option<Vec<DocOp>> {
     let mut ed = Edited::new();
     ed.pick(p, id)?.set_reversed(on);
     ed.ops()
+}
+
+/// 要素 id の ON/OFF を on にする操作。state を選んでいれば状態の値（None はやめる）、でなければ基本の値（None は
+/// 何もしない）。ON/OFF の無い種類・操作にできなければ None
+pub fn on_ops(p: &Project, id: &str, state: Option<&str>, on: Option<bool>) -> Option<Vec<DocOp>> {
+    let b = find_block(&p.blocks, id)?;
+    if nested(b) {
+        return None;
+    }
+    let pk = Pick::of_block(&serde_json::to_value(b).ok()?).ok()?;
+    if !pk.kind.has_on() {
+        return None;
+    }
+    let Some(n) = state else {
+        let mut ed = Edited::new();
+        ed.pick(p, id)?.set_on(on?);
+        return ed.ops();
+    };
+    let mut f = Map::new();
+    f.insert("on".into(), on.map_or(Value::Null, Value::from));
+    Some(vec![DocOp::SetState {
+        state: n.to_string(),
+        block: Some(id.to_string()),
+        fields: f,
+    }])
 }

@@ -227,6 +227,25 @@ fn state_operations() {
     assert_eq!(v["states"][1]["system"], json!({"object_distance": 500}));
     assert_eq!(v["states"][2]["picks"][0]["from"], "close");
     assert_eq!(v["gui"]["view"]["state"], "close");
+    // 動かす: after の後へ、省くと最初へ（値はそのまま）
+    let names = |q: &Project| -> Vec<String> { q.states.iter().map(|s| s.name.clone()).collect() };
+    let m = apply(
+        &q,
+        &ops(json!([{"op": "move_state", "state": "close", "after": "far"}])),
+    )
+    .unwrap();
+    assert_eq!(names(&m), ["mid", "far", "close"]);
+    let m = apply(&m, &ops(json!([{"op": "move_state", "state": "far"}]))).unwrap();
+    assert_eq!(names(&m), ["far", "mid", "close"]);
+    assert_eq!(
+        serde_json::to_value(&m.states[1]).unwrap()["set"],
+        json!({"A1": {"t": 6}})
+    );
+    assert!(apply(
+        &m,
+        &ops(json!([{"op": "move_state", "state": "far", "after": "x"}]))
+    )
+    .is_err());
     // 消すと、その状態から写すピックアップも消える
     let q = apply(&q, &ops(json!([{"op": "remove_state", "state": "close"}]))).unwrap();
     let v = serde_json::to_value(&q).unwrap();

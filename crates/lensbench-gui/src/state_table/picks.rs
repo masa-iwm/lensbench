@@ -702,3 +702,11 @@ pub(crate) fn zgroup_removed(p: &mut crate::combo::Pick, i: usize) {
     remap_index_picks(p.mc_picks_mut(), "zshift", &map);
     remap_index_rank(p.mc_rank_mut(), "zshift", &map);
 }
+
+/// 多重構成のピックアップがあるか（組合せの行の・要素の行の）
+pub(super) fn any(c: &Combo) -> bool {
+    !c.mc_picks.is_empty()
+        || c.all()
+            .iter()
+            .any(|l| c.get(l).is_some_and(|p| !p.mc_picks().is_empty()))
+}

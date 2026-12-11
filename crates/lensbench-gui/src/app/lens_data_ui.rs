@@ -234,6 +234,38 @@ impl Core {
         edit::stage(&mut self.d.doc.combo, &mut self.msgs, |c| {
             crate::state_table::ui(ui, c, &mut self.d.p.states, &now, &stops, &surf_no)
         });
+        self.apply_mc_edits();
+    }
+
+    /// 多重構成の表の編集を文書の操作にして当てる。操作にできない編集（ピックアップのある表、面・系の値の行など）は
+    /// 組合せに当てる
+    pub(super) fn apply_mc_edits(&mut self) {
+        for e in std::mem::take(&mut self.d.p.states.pending) {
+            let ops = match self.d.doc.truth() {
+                Some(t) => e.ops(&t, &self.d.doc.combo),
+                None => None,
+            };
+            match ops {
+                Some(Ok(ops)) if ops.is_empty() => {}
+                Some(Ok(ops)) => {
+                    if let Err(x) = self.apply_doc_ops(&ops) {
+                        self.fail(x);
+                    }
+                }
+                Some(Err(x)) => self.fail(x),
+                None => {
+                    let (faces, cbs) = (self.face_index(), self.face_index_of(true));
+                    let rows = &self.d.sys.ld_rows;
+                    let now = |f: &crate::state_table::Face| -> Option<Value> {
+                        face_now(rows, &faces, &cbs, f)
+                    };
+                    let view = &self.d.p.states;
+                    edit::stage(&mut self.d.doc.combo, &mut self.msgs, |c| {
+                        e.apply_combo(c, view, &now)
+                    });
+                }
+            }
+        }
     }
 
     /// 多重構成のピックアップを当てる（組合せを変えたあと・面の表を受け取ったあと）。変えたか

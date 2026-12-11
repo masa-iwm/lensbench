@@ -1617,6 +1617,32 @@
         },
         {
           "additionalProperties": false,
+          "description": "状態 `state` を `after` の状態のすぐ後へ動かす（省くと最初へ）。状態は名前で指すので値はそのまま",
+          "properties": {
+            "after": {
+              "description": "この状態のすぐ後へ（省くと最初）",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "op": {
+              "const": "move_state",
+              "type": "string"
+            },
+            "state": {
+              "description": "動かす状態の名前",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "状態の名前を変える（光束の `state`・ピックアップの `from` も）",
           "properties": {
             "op": {

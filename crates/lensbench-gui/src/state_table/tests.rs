@@ -440,13 +440,16 @@ fn sheet_cells_and_set() {
     assert_eq!(sh.cell(1, 2).kind, Kind::Bool);
     assert!(matches!(sh.cell(2, 2).kind, Kind::List { .. }));
     sh.set(0, 2, "4").unwrap();
+    sh.flush();
     assert!(sh.cell(0, 2).mark);
     assert!(sh.set(0, 2, "x").is_err());
     assert!(sh.set(2, 2, "nope").is_err());
     sh.set(2, 2, "fnum").unwrap();
+    sh.flush();
     // 受け付けない値は理由を返す（黙って捨てない）
     assert!(sh.set(1, 2, "maybe").is_err());
     sh.set(1, 2, "0").unwrap();
+    sh.flush();
     // inf は読めるが、無限大は面の曲率半径だけ（空気の厚みは誤り）
     assert!(sh.set(0, 2, "inf").is_err());
     assert!(sh.set(0, 2, "-1").is_err());
@@ -454,6 +457,7 @@ fn sheet_cells_and_set() {
     assert!(sh.cell(0, 3).ro.is_some());
     // 空にすると基本の値
     sh.set(0, 2, "").unwrap();
+    sh.flush();
     assert!(!sh.cell(0, 2).mark);
     assert!(sh.swap(0));
     assert!(matches!(sh.acts.borrow()[0], sheet_view::Act::Swap(0)));
@@ -541,6 +545,10 @@ fn sheet_keys_reach_state_values() {
                     super::ui(ui, c, view, &none, &[], &|_, _, _| None);
                 });
             });
+            // 当てる側の代わりに、表の編集を組合せに当てる
+            for e in std::mem::take(&mut view.pending) {
+                e.apply_combo(c, view, &none);
+            }
         };
     frame(&mut c, &mut view, vec![], Default::default());
     frame(&mut c, &mut view, vec![], Default::default());
@@ -1202,4 +1210,95 @@ fn group_shift_and_field_weight_picks_go_to_states() {
     // id の無い群の移動はブロックの住所が無いので、ピックアップを持てない
     d.group_at_mut(0).expect("group").anon = true;
     assert!(!picks::pickable(&d, &sh));
+}
+
+/// 表の編集（列の足す・写す・動かす・名前・消す、ON/OFF・後の空気・群の移動のセル）を文書の操作で当てた文書が、
+/// 組合せに当てて書き出した文書と同じ（例題の全部、状態が無い例題は状態を 2 つ足して）
+#[test]
+fn table_edits_match_the_combination() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let mut names: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
+        .collect();
+    names.sort();
+    let none = |_: &Face| None;
+    let view = View::default();
+    let (mut same, mut skipped) = (0, 0);
+    for f in names {
+        let v: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
+                .unwrap();
+        let Ok(mut c) = Combo::from_project(&v, &dir) else {
+            continue;
+        };
+        c.freeze_ids();
+        if c.state_count() == 0 {
+            c.add_state("Config 1", None);
+            c.add_state("Config 2", Some("Config 1"));
+        }
+        let Ok(p) = c.to_project() else { continue };
+        let states = c.state_list();
+        let (s0, s1) = (states[0].clone(), states[states.len() - 1].clone());
+        let mut edits = vec![
+            McEdit::AddState {
+                name: "copy".into(),
+                from: Some(s0.clone()),
+                after: Some(s0.clone()),
+            },
+            McEdit::AddState {
+                name: "fresh".into(),
+                from: None,
+                after: Some(s0.clone()),
+            },
+            McEdit::MoveState(s0.clone(), 1),
+            McEdit::MoveState(s1.clone(), -1),
+            McEdit::RemoveState(s1.clone()),
+            McEdit::RenameState(s0.clone(), "renamed".into()),
+        ];
+        for l in c.all() {
+            let Some(pk) = c.get(&l) else { continue };
+            for st in [None, Some(s0.clone()), Some(s1.clone())] {
+                if pk.kind().has_on() {
+                    let on = !c.on_in(&l, st.as_deref());
+                    edits.push(McEdit::Set(Item::On(l.clone()), st.clone(), Val::Bool(on)));
+                }
+                edits.push(McEdit::Set(
+                    Item::Air(l.clone()),
+                    st.clone(),
+                    Val::Num(6.25),
+                ));
+            }
+            edits.push(McEdit::Clear(Item::On(l.clone()), s1.clone()));
+            edits.push(McEdit::Clear(Item::Air(l.clone()), s1.clone()));
+        }
+        for g in 0..c.groups().len() {
+            edits.push(McEdit::Set(Item::Shift(g), Some(s0.clone()), Val::Num(1.5)));
+            edits.push(McEdit::Clear(Item::Shift(g), s1.clone()));
+        }
+        for e in edits {
+            let Some(ops) = e.ops(&p, &c) else {
+                skipped += 1;
+                continue;
+            };
+            let mut old = c.clone();
+            e.apply_combo(&mut old, &view, &none);
+            let x = old.to_project().map(|q| serde_json::to_value(q).unwrap());
+            let y = ops
+                .and_then(|ops| lensbench_project::doc_ops::apply(&p, &ops))
+                .map(|q| serde_json::to_value(q).unwrap());
+            match (x, y) {
+                (Ok(x), Ok(y)) => {
+                    assert_eq!(x, y, "{f} {e:?}");
+                    same += 1;
+                }
+                (Err(_), Err(_)) => {}
+                // 光束が当てる状態を消す・光束と同じ名前にするのは、組合せは通すが操作は断る
+                (Ok(_), Err(e2)) if e2.contains("beam") => {}
+                (x, y) => panic!("{f} {e:?}: {:?} / {:?}", x.err(), y.err()),
+            }
+        }
+    }
+    eprintln!("same {same} skipped {skipped}");
+    assert!(same > 100, "{same} {skipped}");
 }

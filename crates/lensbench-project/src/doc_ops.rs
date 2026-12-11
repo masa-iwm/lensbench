@@ -130,6 +130,14 @@ pub enum DocOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<String>,
     },
+    /// 状態 `state` を `after` の状態のすぐ後へ動かす（省くと最初へ）。状態は名前で指すので値はそのまま
+    MoveState {
+        /// 動かす状態の名前
+        state: String,
+        /// この状態のすぐ後へ（省くと最初）
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
+    },
     /// 状態の名前を変える（光束の `state`・ピックアップの `from` も）
     RenameState {
         /// 今の名前
@@ -451,6 +459,7 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             }
         }
         DocOp::AddState { state, from, after } => states::add(v, state, from, after)?,
+        DocOp::MoveState { state, after } => states::move_to(v, state, after)?,
         DocOp::RenameState { state, to } => states::rename(v, state, to)?,
         DocOp::RemoveState { state } => states::remove(v, state)?,
         DocOp::SetState {

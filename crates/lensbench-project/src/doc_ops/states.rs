@@ -1,4 +1,4 @@
-//! 状態の操作（[`super::DocOp`] の `add_state`・`rename_state`・`remove_state`・`set_state`）
+//! 状態の操作（[`super::DocOp`] の `add_state`・`move_state`・`rename_state`・`remove_state`・`set_state`）
 
 use super::merge;
 use serde_json::{Map, Value};
@@ -47,6 +47,21 @@ pub(super) fn add(
     let at = match after {
         Some(a) => position(sts, a).ok_or_else(|| format!("no state {a}"))? + 1,
         None => sts.len(),
+    };
+    sts.insert(at, st);
+    Ok(())
+}
+
+pub(super) fn move_to(v: &mut Value, name: &str, after: &Option<String>) -> Result<(), String> {
+    let sts = states(v)?;
+    let i = position(sts, name).ok_or_else(|| format!("no state {name}"))?;
+    if after.as_deref() == Some(name) {
+        return Ok(());
+    }
+    let st = sts.remove(i);
+    let at = match after {
+        Some(a) => position(sts, a).ok_or_else(|| format!("no state {a}"))? + 1,
+        None => 0,
     };
     sts.insert(at, st);
     Ok(())

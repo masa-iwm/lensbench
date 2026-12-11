@@ -375,3 +375,66 @@ fn combination_list_edits_go_through_document_ops() {
     }
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
+
+/// 多重構成の表の編集（列の操作と、ON/OFF・後の空気・群の移動のセル）が文書の操作で当たり、元に戻せる
+#[test]
+fn table_edits_go_through_document_ops() {
+    use crate::state_table::{Item, McEdit, Val};
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P6_states_focus_group.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let p0 = h.state_mut().c.d.doc.project();
+    let c = h.state().c.d.doc.combo.clone();
+    let l3 = c
+        .all()
+        .into_iter()
+        .find(|l| c.get(l).is_some_and(|p| p.id() == "L3"))
+        .expect("L3");
+    let edits = [
+        McEdit::Set(Item::Shift(0), Some("near".into()), Val::Num(0.7)),
+        McEdit::Set(Item::On(l3.clone()), Some("far".into()), Val::Bool(false)),
+        McEdit::Set(Item::Air(l3.clone()), Some("near".into()), Val::Num(40.0)),
+        McEdit::Clear(Item::On(l3.clone()), "no L3".into()),
+        McEdit::AddState {
+            name: "far 2".into(),
+            from: Some("far".into()),
+            after: Some("far".into()),
+        },
+        McEdit::MoveState("near".into(), 1),
+        McEdit::RenameState("far".into(), "distant".into()),
+        McEdit::RemoveState("no L3".into()),
+    ];
+    let n = edits.len();
+    for e in edits {
+        let before = h.state_mut().c.d.doc.project();
+        // 操作にできる編集（ピックアップの無い表）
+        let d = &mut h.state_mut().c.d.doc;
+        let t = d.truth().unwrap();
+        assert!(e.ops(&t, &d.combo).is_some(), "{e:?}");
+        h.state_mut().c.d.p.states.pending.push(e.clone());
+        h.state_mut().c.apply_mc_edits();
+        settle(&mut h);
+        assert_eq!(h.state().test_state()["status_error"], false, "{e:?}");
+        let after = h.state_mut().c.d.doc.project();
+        assert_ne!(before, after, "{e:?}");
+    }
+    let p = h.state_mut().c.d.doc.project();
+    let names: Vec<&str> = p["states"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["distant", "far 2", "near"]);
+    assert_eq!(p["states"][2]["set"]["L3_air"]["t"], json!(40.0), "{p}");
+    for _ in 0..n {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+    }
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+}

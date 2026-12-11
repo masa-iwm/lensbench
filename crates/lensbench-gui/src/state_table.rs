@@ -16,8 +16,10 @@ use crate::i18n::{tr, trf};
 use crate::sysset::{ApertureField, ApertureKind, Choice, FieldKind, SysSnap};
 use crate::theme;
 
+mod edits;
 mod picks;
 mod sheet_view;
+pub(crate) use edits::McEdit;
 pub(crate) use picks::{
     from_states as picks_from_states, order_from_json, order_json, to_states as picks_to_states,
     zgroup_removed,
@@ -44,6 +46,8 @@ pub(crate) struct View {
     pub picks_rebuilt: bool,
     /// 表の選択と書き換え中の文字
     pub sheet: crate::widgets::sheet::SheetState,
+    /// 描いた後に当てる編集（[`McEdit`]。当てる側が取り出す）
+    pub pending: Vec<McEdit>,
 }
 
 /// 要素の面の値（多重構成の面の行）。面は要素の面のうち座標ブレークを除いた番号、field は面の値の名前
@@ -111,7 +115,7 @@ pub(crate) const PLACE: [&str; 5] = ["dx", "dy", "tx", "ty", "tz"];
 
 /// 状態 st（None は基本）での行の値
 #[derive(Debug, Clone, PartialEq)]
-enum Val {
+pub(crate) enum Val {
     Bool(bool),
     Num(f64),
     Int(usize),
@@ -1159,14 +1163,17 @@ pub(crate) fn ui(
             } else {
                 name
             };
-            c.add_state(&name, from.as_deref());
-            changed = true;
+            view.pending.push(McEdit::AddState {
+                name,
+                after: from.clone(),
+                from,
+            });
         }
         changed |= add_row_menu(ui, c, view, now);
         if c.state_count() != 0 {
             ui.checkbox(&mut view.all, tr("Show values not changed in any state"));
         }
-        changed |= rename_ui(ui, c, view);
+        rename_ui(ui, c, view);
         if let Some(e) = &view.rename_err {
             ui.colored_label(ui.visuals().error_fg_color, e);
         }
@@ -1237,13 +1244,9 @@ pub(crate) fn ui(
                 view.renaming = Some((n.clone(), n));
                 view.rename_err = None;
             }
-            sheet_view::Act::Clear(i, n) => {
-                let cx = Cx {
-                    now,
-                    cache: &view.base_cache,
-                };
-                rows[i].clear_cx(c, &n, &cx);
-                changed = true;
+            sheet_view::Act::Clear(i, n) => view.pending.push(McEdit::Clear(rows[i].clone(), n)),
+            sheet_view::Act::Set(i, st, v) => {
+                view.pending.push(McEdit::Set(rows[i].clone(), st, v))
             }
             sheet_view::Act::Pick(i, n, a) => {
                 match a {
@@ -1275,25 +1278,21 @@ pub(crate) fn ui(
         }
     }
     match head {
-        Some(HeadAct::Copy(n)) => {
-            let name = c.free_state_name(&n);
-            c.add_state(&name, Some(&n));
-            changed = true;
-        }
-        Some(HeadAct::NewBase(n)) => {
-            let name = c.next_config_name();
-            c.add_state(&name, None);
-            c.place_state_after(&name, &n);
-            changed = true;
-        }
+        Some(HeadAct::Copy(n)) => view.pending.push(McEdit::AddState {
+            name: c.free_state_name(&n),
+            from: Some(n.clone()),
+            after: Some(n),
+        }),
+        Some(HeadAct::NewBase(n)) => view.pending.push(McEdit::AddState {
+            name: c.next_config_name(),
+            from: None,
+            after: Some(n),
+        }),
         Some(HeadAct::WithPicks(n)) => {
             changed |= picks::add_state_with_picks(c, &n, &rows).is_some();
         }
-        Some(HeadAct::Move(n, d)) => changed |= c.move_state(&n, d),
-        Some(HeadAct::Remove(n)) => {
-            c.remove_state(&n);
-            changed = true;
-        }
+        Some(HeadAct::Move(n, d)) => view.pending.push(McEdit::MoveState(n, d)),
+        Some(HeadAct::Remove(n)) => view.pending.push(McEdit::RemoveState(n)),
         None => {}
     }
     // 変えた値をピックアップの先にも
@@ -1304,11 +1303,10 @@ pub(crate) fn ui(
 }
 
 /// 名前を変えている構成の欄（Enter で決める、Esc でやめる）
-fn rename_ui(ui: &mut Ui, c: &mut Combo, view: &mut View) -> bool {
+fn rename_ui(ui: &mut Ui, c: &Combo, view: &mut View) {
     let Some((from, to)) = view.renaming.as_mut() else {
-        return false;
+        return;
     };
-    let mut changed = false;
     let lbl = ui.label(trf("Rename {}", &[&from.as_str()]));
     let r = ui
         .add(egui::TextEdit::singleline(to).desired_width(100.0))
@@ -1318,15 +1316,18 @@ fn rename_ui(ui: &mut Ui, c: &mut Combo, view: &mut View) -> bool {
     }
     if r.lost_focus() {
         if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-            let (from, to) = (from.clone(), to.clone());
-            match c.rename_state(&from, &to) {
-                Ok(()) => changed = true,
-                Err(e) => view.rename_err = Some(e),
+            let (from, to) = (from.clone(), to.trim().to_string());
+            // 確かめは組合せの名前を変えるときと同じ（Combo::rename_state）
+            if to.is_empty() {
+                view.rename_err = Some(tr("The state name is empty").into());
+            } else if to != from && c.has_state(&to) {
+                view.rename_err = Some(trf("There is already a state named {}", &[&to]));
+            } else if to != from {
+                view.pending.push(McEdit::RenameState(from, to));
             }
         }
         view.renaming = None;
     }
-    changed
 }
 
 /// ピックアップを全部当てる（値を変えたあと）。変えたか
