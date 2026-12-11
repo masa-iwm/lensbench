@@ -353,6 +353,7 @@ fn body(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
     if focus {
         r.header_response.scroll_to_me(Some(egui::Align::Min));
     }
+    coating_tables_ui(ui, c, id, weak, tables);
     // 硝材置換のテンプレート（プロジェクトの glass_template、.zmx の GSTD）
     let head = if c.sys.glass_template.enabled {
         tr("Glass substitution template (on)").to_string()
@@ -378,6 +379,65 @@ fn body(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
             macros::ui(ui, c, weak);
         });
     detector_ui(ui, c, id);
+}
+
+/// 膜の実測表・モデルのファイル（プロジェクトの `coating_tables`、後のものが勝つ）: 足す・外す
+fn coating_tables_ui(
+    ui: &mut Ui,
+    c: &mut Combo,
+    id: egui::Id,
+    weak: Color32,
+    tables: &mut SysTables,
+) {
+    let before = c.sys.coating_tables.len();
+    let head = match c.sys.coating_tables.len() {
+        0 => tr("Measured coating tables").to_string(),
+        n => format!("{} ({n})", tr("Measured coating tables")),
+    };
+    egui::CollapsingHeader::new(RichText::new(head).strong())
+        .id_salt(id.with("coat_tables"))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(tr(
+                    "Coating tables and models (LBCT, LBCM) with amplitudes and phases per angle and wavelength, used by polarization traces. Later files win",
+                ))
+                .small()
+                .color(weak),
+            );
+            let mut drop = None;
+            for (k, p) in c.sys.coating_tables.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    if ui
+                        .small_button("✖")
+                        .on_hover_text(tr("Remove the file"))
+                        .clicked()
+                    {
+                        drop = Some(k);
+                    }
+                    ui.label(p);
+                });
+            }
+            if let Some(k) = drop {
+                c.sys.coating_tables.remove(k);
+            }
+            let start = ui.button(tr("+ Add a file…")).clicked();
+            if let Some(p) = crate::files::open("sysset-coat-table", start, || {
+                crate::files::FileDialog::new().add_filter(
+                    tr("Coating table or model"),
+                    &["lbct", "ctab", "lbcm", "lbcb"],
+                )
+            }) {
+                let p = p.display().to_string();
+                if !c.sys.coating_tables.contains(&p) {
+                    c.sys.coating_tables.push(p);
+                }
+            }
+        });
+    // 「システムの表のコーティングを写す」の一覧を開いていれば、変わった表で読み直す
+    if c.sys.coating_tables.len() != before && tables.open {
+        tables.want = true;
+        tables.list = None;
+    }
 }
 
 /// 硝材カタログ: 前ほど優先。硝材のフォルダの AGF から足す・外す・順を変える

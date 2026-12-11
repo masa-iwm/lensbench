@@ -443,7 +443,7 @@ fn remove_and_swap_ops_match_the_combination() {
     assert!(same > 50, "{same} {skipped}");
 }
 
-/// 系の設定の窓の編集（基本の系の値・状態の系の値・ガラスカタログ・状態だけの値を使う印）の操作が、組合せに当てて
+/// 系の設定の窓の編集（基本の系の値・状態の系の値・ガラスカタログ・膜の実測表・状態だけの値を使う印）の操作が、組合せに当てて
 /// 書き出した文書と同じ（例題の全部）。操作にできない形は数える
 #[test]
 fn system_ops_match_the_combination() {
@@ -493,6 +493,10 @@ fn system_ops_match_the_combination() {
             (
                 "catalogs",
                 Box::new(|c: &mut Combo| c.sys.glass_catalogs.push("OHARA".into())),
+            ),
+            (
+                "coating tables",
+                Box::new(|c: &mut Combo| c.sys.coating_tables.push("/coat/meas.lbct".into())),
             ),
         ];
         if let Some(n) = st {

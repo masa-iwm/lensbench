@@ -662,3 +662,63 @@ fn flow_project_coating_tables() {
     std::fs::remove_dir_all(&dir).ok();
     assert_eq!(ray_t, "[[0.9,0.3],[0.8,-0.4]]", "[coating tables] {v}");
 }
+
+/// 系の設定の膜の実測表: ファイルを足す → 文書の `coating_tables` に入り、偏光の追跡が表の値になる → 外す → 文書から消える
+#[test]
+fn flow_sysset_coating_tables() {
+    let dir = std::env::temp_dir().join(format!("lb_gui_sysset_tables_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut t = "LBCT 1\nKEY MEAS2|AIR|N-BK7\nWAVE 0.55\n".to_string();
+    for a in 0..=80 {
+        t += &format!("{a}.0 0.7 0.2 0.6 -0.1\n");
+    }
+    let table = dir.join("meas2.lbct");
+    std::fs::write(&table, t).unwrap();
+    let p = json!({
+        "format": "lensbench-project", "format_version": 2, "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": [
+            {"type": "stop", "semi": 2}, {"type": "air", "t": 5},
+            {"type": "lens", "id": "L", "source": {"surfaces": [
+                {"radius": 50.0, "semi": 5.0, "t": 4.0, "medium": "N-BK7", "coating": "MEAS2"},
+                {"radius": -50.0, "semi": 5.0}]}},
+            {"type": "air", "t": 40}
+        ]
+    });
+    std::fs::write(dir.join("p.json"), p.to_string()).unwrap();
+    let args = Args {
+        open: Some(dir.join("p.json")),
+        glass_dirs: vec![root().join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    };
+    let mut d = Drive::new("sysset coating tables", args);
+    d.menu(&["Panels", "System settings"]);
+    d.press("Measured coating tables");
+    crate::files::answer_next(Some(table.clone()));
+    d.press("+ Add a file…");
+    d.settle();
+    let doc = d.h.state_mut().c.d.doc.project();
+    assert_eq!(
+        doc["coating_tables"],
+        json!([table.display().to_string()]),
+        "[sysset coating tables] {doc}"
+    );
+    d.add_analysis("Polarization ray trace");
+    d.settle();
+    let (_, v, e) = d
+        .result("pol-ray-trace")
+        .expect("[sysset coating tables] no result");
+    assert!(e.is_none(), "[sysset coating tables] {e:?}");
+    let ray_t = v.expect("[sysset coating tables] no value")["surfaces"][1]["ray_t"].to_string();
+    assert_eq!(ray_t, "[[0.7,0.2],[0.6,-0.1]]", "[sysset coating tables]");
+    d.menu(&["Panels", "System settings"]);
+    d.press_near("✖", "Measured coating tables (1)");
+    d.settle();
+    let doc = d.h.state_mut().c.d.doc.project();
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(
+        doc.get("coating_tables").is_none(),
+        "[sysset coating tables] {doc}"
+    );
+}

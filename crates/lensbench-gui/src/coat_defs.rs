@@ -176,7 +176,7 @@ impl SysTables {
         let r = ui
             .toggle_value(&mut self.open, tr("Copy a table coating from the system"))
             .on_hover_text(tr(
-                "Copy a TABLE coating of the system (the coating file of a .zmx, or coatings of a system file) into the definitions, to edit it here",
+                "Copy a TABLE coating of the system (the coating file of a .zmx, or the measured coating tables) into the definitions, to edit it here",
             ));
         if r.clicked() && self.open {
             self.want = true;

@@ -2397,7 +2397,7 @@ Macro solve	マクロのソルブ
 macro {}	マクロ {}
 Memory for analyses	解析のメモリ
 Copy a table coating from the system	システムの表のコーティングを写す
-Copy a TABLE coating of the system (the coating file of a .zmx, or coatings of a system file) into the definitions, to edit it here	システムの TABLE コーティング（.zmx のコーティングファイル、システムファイルの coatings）を定義に写し、ここで編集できるようにする
+Copy a TABLE coating of the system (the coating file of a .zmx, or the measured coating tables) into the definitions, to edit it here	システムの TABLE コーティング（.zmx のコーティングファイル、コーティングの実測表）を定義に写し、ここで編集できるようにする
 Reading the system	システムを読んでいます
 The system has no table coatings	システムに表のコーティングはありません
 Copied	写し済み
@@ -2523,4 +2523,8 @@ The gap {} of the pair has no value (the set was not optimized)	2 枚組の間�
 Spacer in air {}	間隔環として空気 {} に
 Spacer in air {}, z {} mm	間隔環として空気 {} に、z {} mm
 A spacer ring in this air: the air thickness is solved so that the ring's length is the edge thickness where it touches the lenses (give the air an id to list it here)	この空気に間隔環を入れる: 環がレンズに当たる所のコバ厚が環の長さになるように、空気の厚みを解きます（ここに出すには空気に id を付けてください）
+Remove the file	ファイルを外す
++ Add a file…	+ ファイルを足す…
+Coating table or model	コーティングの表・モデル
+Coating tables and models (LBCT, LBCM) with amplitudes and phases per angle and wavelength, used by polarization traces. Later files win	入射角・波長ごとの振幅と位相を持つコーティングの表・モデル（LBCT・LBCM）。偏光の追跡で使う。後のファイルが勝つ
 Can't undo or redo this step: {}	この段は元に戻す・やり直すことができません: {}
