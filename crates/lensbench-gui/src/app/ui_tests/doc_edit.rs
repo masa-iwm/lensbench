@@ -237,3 +237,77 @@ fn face_insert_follows_face_references() {
     settle(&mut h);
     assert_eq!(h.state_mut().c.d.doc.project(), p1);
 }
+
+/// 面を足せない要素の前に平面を置き、その平面を消すと元の文書。絞りを要素の面にして、元に戻せる
+#[test]
+fn plane_and_stop_edits_go_through_document_ops() {
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P5_triplet_blocks.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let spans = |h: &Harness<'static, App>| {
+        let core = &h.state().c;
+        let view = core.d.doc.view();
+        let ids = view.span_ids();
+        let s = lens_data::elem_spans(
+            &ids,
+            &core.d.sys.elem_blocks,
+            view.lead_stop,
+            &core.d.sys.ld_rows,
+        );
+        (ids, s)
+    };
+    let ops = |h: &mut Harness<'static, App>, o: serde_json::Value| {
+        h.state_mut()
+            .update(Msg::LensData(lens_data::Act::Ops(vec![o])));
+        settle(h);
+        assert_eq!(h.state().test_state()["status_error"], false);
+    };
+    let p0 = h.state_mut().c.d.doc.project();
+    let (ids, s) = spans(&h);
+    // 面を足せない L2（.zmx の玉）の前。消すと間隔は前の Z1 の後の空気に戻る
+    let k = ids.iter().position(|id| id == "L2").expect("L2");
+    ops(
+        &mut h,
+        json!({"op": "insert_surface", "at": s[k].unwrap()[0]}),
+    );
+    let p1 = h.state_mut().c.d.doc.project();
+    let (ids, s) = spans(&h);
+    let k = ids.iter().position(|id| id == "S1").expect("S1 placed");
+    let order: Vec<_> = p1["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["id"].clone())
+        .collect();
+    assert!(order.contains(&json!("S1")), "{order:?}");
+    ops(
+        &mut h,
+        json!({"op": "delete_surface", "surface": s[k].unwrap()[0]}),
+    );
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+    // 絞りを L2 の表の 2 行目の面に（絞りの要素 STO1 があるので前の絞りは出入りしない）
+    let (ids, s) = spans(&h);
+    let k = ids.iter().position(|id| id == "L2").expect("L2");
+    ops(
+        &mut h,
+        json!({"op": "set_stop", "surface": s[k].unwrap()[0] + 1}),
+    );
+    let p2 = h.state_mut().c.d.doc.project();
+    let l2 = p2["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["id"] == "L2")
+        .unwrap();
+    // L2 は裏返しなので、表の 2 行目は玉の面 0
+    assert_eq!(l2["stop"], 0, "{l2}");
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    settle(&mut h);
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+}

@@ -188,6 +188,7 @@ mod tests {
         let e = Edit {
             ops: vec![DocOp::RemoveBlock {
                 block: "nothing".into(),
+                air: false,
             }],
             view: None,
             sys_own: None,

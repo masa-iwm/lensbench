@@ -899,6 +899,7 @@ fn field_edits_are_messages() {
     let bad = edit::Edit {
         ops: vec![lensbench_project::doc_ops::DocOp::RemoveBlock {
             block: "nothing".into(),
+            air: false,
         }],
         view: None,
         sys_own: None,

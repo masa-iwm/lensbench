@@ -30,6 +30,31 @@ impl Core {
         r
     }
 
+    /// 系の絞りを経路の要素 k の面 i にする（None なら面の絞りをやめる）。文書の操作にできれば操作で（前の絞りが
+    /// 出入りするときと id の無い要素は組合せに当てる）
+    fn stop_to(&mut self, at: Option<(usize, usize)>, ids: &[String]) -> Result<(), String> {
+        let id = match at {
+            Some((k, i)) => ids
+                .get(k)
+                .filter(|id| !id.is_empty())
+                .map(|id| Some((id.as_str(), i))),
+            None => Some(None),
+        };
+        let ops = match (id, self.d.doc.truth()) {
+            (Some(at), Some(t)) => lensbench_combo::doc_edit::stop_ops(&t, at),
+            _ => None,
+        };
+        match ops {
+            Some(ops) => self.apply_doc_ops(&ops),
+            None => {
+                let c = &mut self.d.doc.combo;
+                let at = at.map(|(k, i)| (c.chain()[k].loc.clone(), i));
+                c.set_stop_face(at);
+                Ok(())
+            }
+        }
+    }
+
     fn combo_ops_inner(
         &mut self,
         spans: &[Option<[usize; 2]>],
@@ -41,7 +66,7 @@ impl Core {
         for op in ops {
             // 絞りをやめる（GUI だけの操作）
             if op["op"] == "unset_stop" {
-                self.d.doc.combo.set_stop_face(None);
+                self.stop_to(None, ids)?;
                 continue;
             }
             // 面の挿入・削除: 自作の玉・面の並びの中身の面を足し引きする。"after" は面 at−1 の後に足す
@@ -92,7 +117,20 @@ impl Core {
                                 pos
                             }
                         };
-                        self.d.doc.combo.insert_plane(pos);
+                        // 要素の前なら文書の操作で置く（像面の前・id の無い要素の前は組合せに置く）
+                        match ids.get(pos).filter(|id| !id.is_empty()) {
+                            Some(id) => {
+                                let t = self.d.doc.truth().ok_or_else(|| {
+                                    tr("The combination can't be written as a project").to_string()
+                                })?;
+                                let (ops, _) = lensbench_combo::doc_edit::plane_ops(&t, id)
+                                    .ok_or_else(outside)?;
+                                self.apply_doc_ops(&ops)?;
+                            }
+                            None => {
+                                self.d.doc.combo.insert_plane(pos);
+                            }
+                        }
                         continue;
                     }
                     _ => return Err(tr(
@@ -106,7 +144,14 @@ impl Core {
                         p.kind() == crate::combo::ElemKind::Surfaces && p.surf_count() == 1
                     })
                 {
-                    self.d.doc.combo.remove_plane(k)?;
+                    let t = self.d.doc.truth().ok_or_else(|| {
+                        tr("The combination can't be written as a project").to_string()
+                    })?;
+                    match lensbench_combo::doc_edit::remove_plane_ops(&t, &ids[k]) {
+                        Some(ops) => self.apply_doc_ops(&ops?)?,
+                        // 前の間隔が前の要素の後の空気・前の絞りの後でないときは組合せに当てる
+                        None => self.d.doc.combo.remove_plane(k)?,
+                    }
                     continue;
                 }
                 if self.d.doc.combo.el(k).ok_or_else(outside)?.locked() {
@@ -146,13 +191,12 @@ impl Core {
                         .all(|l| !c.get(l).is_some_and(|p| p.kind() == combo::ElemKind::Stop));
                     match self.combo_face(spans, j) {
                         Some((k, i)) => {
-                            let c = &mut self.d.doc.combo;
+                            let c = &self.d.doc.combo;
                             if c.el(k).is_some_and(|p| p.kind() == combo::ElemKind::Stop) {
                                 // 絞りの要素そのもの
-                                c.set_stop_face(None);
+                                self.stop_to(None, ids)?;
                             } else {
-                                let loc = c.chain()[k].loc.clone();
-                                c.set_stop_face(Some((loc, i)));
+                                self.stop_to(Some((k, i)), ids)?;
                             }
                         }
                         // 前の絞り（要素の外）に戻す
@@ -164,7 +208,7 @@ impl Core {
                                 .get(j)
                                 .is_some_and(|r| r.comment == "STOP") =>
                         {
-                            self.d.doc.combo.set_stop_face(None)
+                            self.stop_to(None, ids)?
                         }
                         None => return Err(outside()),
                     }
@@ -189,59 +233,15 @@ impl Core {
     /// serve の write_back の返事: 面の操作が変わったブロックを、同じ id の要素の edits・ops にする。固定した要素は
     /// 変えない
     pub(super) fn take_write_back(&mut self, v: &Value) -> Result<bool, String> {
-        let ids = self.d.doc.combo.ids_all();
-        let mut changed = false;
-        let mut locked = false;
-        for b in v["blocks"].as_array().into_iter().flatten() {
-            let Some(loc) = ids
-                .iter()
-                .find(|(_, id)| b["id"].as_str() == Some(id.as_str()))
-                .map(|(l, _)| l.clone())
-            else {
-                continue;
-            };
-            let Some(p) = self.d.doc.combo.get_mut(&loc) else {
-                continue;
-            };
-            if p.locked() {
-                locked = true;
-                continue;
-            }
-            let f = &b["faces"];
-            let ops = match f.get("surface_ops") {
-                Some(x) => serde_json::from_value(x.clone()).map_err(|e| e.to_string())?,
-                None => Vec::new(),
-            };
-            let mut edits = Vec::new();
-            for e in f["surface_edits"].as_array().into_iter().flatten() {
-                for (surface, field, value) in lensbench_combo::combo_tree::edit_items(e)? {
-                    edits.push(combo::SurfEdit {
-                        surface,
-                        field,
-                        value,
-                    });
-                }
-            }
-            // 上書きは面ごとにまとめて返るので、並びだけ違うなら今のままに
-            let key = |e: &combo::SurfEdit| (e.surface, e.field.clone(), e.value.to_string());
-            let mut a: Vec<_> = p.edits().iter().map(key).collect();
-            let mut b: Vec<_> = edits.iter().map(key).collect();
-            a.sort();
-            b.sort();
-            let mut moved = false;
-            if a != b {
-                p.set_edits(&edits);
-                moved = true;
-            }
-            if let Some(o) = p.ops_mut().filter(|o| **o != ops) {
-                *o = ops;
-                moved = true;
-            }
-            // 中身に書ける値（自作の玉の面の値など）は中身へ（面の数え方の印も付け直す）
-            if moved {
-                p.bake_edits();
-                changed = true;
-            }
+        let t = self
+            .d
+            .doc
+            .truth()
+            .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
+        let (ops, locked) = lensbench_combo::doc_edit::write_back_ops(&t, v)?;
+        let changed = !ops.is_empty();
+        if changed {
+            self.apply_doc_ops(&ops)?;
         }
         if locked {
             return Err(tr("A locked element cannot be changed").into());

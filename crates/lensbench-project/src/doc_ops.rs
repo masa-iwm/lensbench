@@ -52,10 +52,14 @@ pub enum DocOp {
         fields: Map<String, Value>,
     },
     /// ブロック `block`（id）を消す（群・BS は中のブロックごと）。消えたブロックを指す参照（状態の値・ピックアップ・
-    /// 光束の折り返し・`surface_ops`・機構部品の `on`・`holds`・`glrs`）も消す。視野の条件の面・合流（`join`）が指していれば誤り
+    /// 光束の折り返し・`surface_ops`・機構部品の `on`・`holds`・`glrs`）も消す。視野の条件の面・合流（`join`）が指していれば誤り。
+    /// `air` ならすぐ後に続く id の無い空気も消す（間隔を前の空気に足してから要素を外すとき）
     RemoveBlock {
         /// 消すブロックの id
         block: String,
+        /// すぐ後に続く id の無い空気も消す
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        air: bool,
     },
     /// ブロック `block`（id）を動かす。`after`・`before`・`into` は insert_block と同じ（群への出し入れもこれで）
     MoveBlock {
@@ -339,9 +343,17 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
                 format!("air after {}: {e}", after.as_deref().unwrap_or("the stop"))
             })?;
         }
-        DocOp::RemoveBlock { block } => {
+        DocOp::RemoveBlock { block, air } => {
             let (list, i) = find(blocks, block).ok_or_else(|| format!("no block {block}"))?;
             let b = list.remove(i);
+            while *air
+                && list.get(i).is_some_and(|x| {
+                    x["type"] == "air"
+                        && x.get("id").and_then(Value::as_str).unwrap_or("").is_empty()
+                })
+            {
+                list.remove(i);
+            }
             let gone = crate::refs::ids_in(&b);
             if let Some(e) = crate::refs::forget(v, &gone).into_iter().next() {
                 return Err(format!("remove {block}: {e}"));

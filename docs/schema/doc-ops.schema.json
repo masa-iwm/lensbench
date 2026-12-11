@@ -1391,8 +1391,12 @@
         },
         {
           "additionalProperties": false,
-          "description": "ブロック `block`（id）を消す（群・BS は中のブロックごと）。消えたブロックを指す参照（状態の値・ピックアップ・\n光束の折り返し・`surface_ops`・機構部品の `on`・`holds`・`glrs`）も消す。視野の条件の面・合流（`join`）が指していれば誤り",
+          "description": "ブロック `block`（id）を消す（群・BS は中のブロックごと）。消えたブロックを指す参照（状態の値・ピックアップ・\n光束の折り返し・`surface_ops`・機構部品の `on`・`holds`・`glrs`）も消す。視野の条件の面・合流（`join`）が指していれば誤り。\n`air` ならすぐ後に続く id の無い空気も消す（間隔を前の空気に足してから要素を外すとき）",
           "properties": {
+            "air": {
+              "description": "すぐ後に続く id の無い空気も消す",
+              "type": "boolean"
+            },
             "block": {
               "description": "消すブロックの id",
               "type": "string"

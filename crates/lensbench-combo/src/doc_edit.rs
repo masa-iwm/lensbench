@@ -454,3 +454,295 @@ pub fn face_count_ops(
     );
     Ok(ops)
 }
+
+/// 要素 before（id）の前に、平面 1 枚の面の並び（後の空気 0）を置く操作と、置いた要素の id（`S1` から空いている
+/// 番号。組合せが付ける名前と同じ）。before が群の先頭なら群の前に置く（組合せの群は行の範囲で、先頭の前に足した
+/// 要素は群に入らない）。BS の口の先頭なら口の中
+pub fn plane_ops(p: &Project, before: &str) -> Option<(Vec<DocOp>, String)> {
+    let path = path_to(&p.blocks, before)?;
+    let mut i = path.len() - 1;
+    while i > 0 && path[i].2 && !path[i].0.contains('/') {
+        i -= 1;
+    }
+    let before = path[i].1.as_str();
+    let v = serde_json::to_value(p).ok()?;
+    let taken = lensbench_project::refs::ids(&v);
+    let base = crate::combo::ElemKind::Surfaces.prefix();
+    let id = (1..)
+        .map(|k| format!("{base}{k}"))
+        .find(|id| !taken.contains(id))?;
+    let block = Pick::new(crate::combo::ElemKind::Surfaces).out_block(&id);
+    let air = crate::combo::Air::new(0.0).block();
+    let at = |b: Block| DocOp::InsertBlock {
+        block: Box::new(b),
+        after: None,
+        before: Some(before.to_string()),
+        into: None,
+    };
+    Some((vec![at(block), at(air)], id))
+}
+
+/// 面の並び id（1 面）を外す操作: 面の厚さと後の空気を前の空気（状態ごとの値にも）か前の絞りの後の間隔に足し、
+/// 要素と後の空気を消す。外せなければ理由の誤り。前の間隔が前の要素の後の空気でも前の絞りの後でもない（群・BS の
+/// 口の先頭、最初の空気）か、後の空気に id があるときは None（GUI は組合せに当てる）
+pub fn remove_plane_ops(p: &Project, id: &str) -> Option<Result<Vec<DocOp>, String>> {
+    use crate::i18n::tr;
+    let v = serde_json::to_value(p).ok()?;
+    let list = list_of(&p.blocks, id)?;
+    let i = list.iter().position(|b| b.id() == id)?;
+    let Block::Surfaces {
+        surfaces,
+        place,
+        faces,
+        ..
+    } = &list[i]
+    else {
+        return None;
+    };
+    let airs: Vec<&Block> = list[i + 1..]
+        .iter()
+        .take_while(|b| matches!(b, Block::Air { .. }))
+        .collect();
+    if airs.iter().any(|b| !b.id().is_empty()) {
+        return None;
+    }
+    let locked = v
+        .pointer("/gui/view/locked")
+        .and_then(Value::as_array)
+        .is_some_and(|l| l.iter().any(|x| x.as_str() == Some(id)));
+    if locked {
+        return Some(Err(tr("A locked element cannot be changed").into()));
+    }
+    // ほかの要素の面の操作・大域座標の基準が指している、自分に面の操作がある
+    let names = |o: &Value| {
+        let mut hit = false;
+        let mut stack = vec![o];
+        while let Some(x) = stack.pop() {
+            match x {
+                Value::Object(m) => {
+                    hit |= m.get("block").and_then(Value::as_str) == Some(id);
+                    stack.extend(m.values());
+                }
+                Value::Array(a) => stack.extend(a),
+                _ => {}
+            }
+        }
+        hit
+    };
+    let mut referred = v.get("glrs").is_some_and(names);
+    let mut stack: Vec<&Value> = vec![&v["blocks"]];
+    while let Some(x) = stack.pop() {
+        match x {
+            Value::Object(m) => {
+                referred |= m.get("surface_ops").is_some_and(names);
+                stack.extend(
+                    m.iter()
+                        .filter(|(k, _)| *k != "surface_ops")
+                        .map(|(_, y)| y),
+                );
+            }
+            Value::Array(a) => stack.extend(a),
+            _ => {}
+        }
+    }
+    if referred || !faces.surface_ops.is_empty() {
+        return Some(Err(tr(
+            "This surface has a stop, solve or pickup; remove them first",
+        )
+        .into()));
+    }
+    let in_state = |k: &str| {
+        p.states
+            .iter()
+            .any(|s| s.set.get(id).is_some_and(|m| m.get(k).is_some()))
+    };
+    if !place.on || in_state("on") || in_state("surface_edits") || in_state("stop") {
+        return Some(Err(tr(
+            "This surface list is turned off in some states, so it cannot be removed",
+        )
+        .into()));
+    }
+    let gap = surfaces.iter().map(|s| s.t).sum::<f64>()
+        + airs
+            .iter()
+            .map(|b| match b {
+                Block::Air { t, .. } => *t,
+                _ => 0.0,
+            })
+            .sum::<f64>();
+    let mut ops = Vec::new();
+    // 前の要素と、その後の最初の空気
+    match list[..i]
+        .iter()
+        .rposition(|b| !matches!(b, Block::Air { .. }))
+    {
+        Some(j) if j + 1 < i => {
+            let prev = list[j].id();
+            let Block::Air { id: air, t, .. } = &list[j + 1] else {
+                return None;
+            };
+            let set = |t: f64| Map::from_iter([("t".to_string(), Value::from(t))]);
+            if matches!(list[j], Block::Stop { .. }) && prev.is_empty() && j == 0 {
+                // 前の絞りの後の間隔（並びの最初の絞り）
+                if !std::ptr::eq(list, p.blocks.as_slice()) || !air.is_empty() {
+                    return None;
+                }
+                ops.push(DocOp::SetAir {
+                    after: None,
+                    fields: set(t + gap),
+                });
+            } else if !air.is_empty() {
+                ops.push(DocOp::SetBlock {
+                    block: air.clone(),
+                    fields: set(t + gap),
+                });
+                for s in &p.states {
+                    if let Some(x) = s
+                        .set
+                        .get(air)
+                        .and_then(|m| m.get("t"))
+                        .and_then(Value::as_f64)
+                    {
+                        ops.push(DocOp::SetState {
+                            state: s.name.clone(),
+                            block: Some(air.clone()),
+                            fields: set(x + gap),
+                        });
+                    }
+                }
+            } else if !prev.is_empty() {
+                ops.push(DocOp::SetAir {
+                    after: Some(prev.to_string()),
+                    fields: set(t + gap),
+                });
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    }
+    ops.push(DocOp::RemoveBlock {
+        block: id.to_string(),
+        air: true,
+    });
+    Some(Ok(ops))
+}
+
+/// 系の絞りを要素 id の面 i にする（None なら面の絞りをやめる）操作: 絞りの面を持つブロックの `stop` を消し、id に
+/// `stop` を書く。前の絞り（先頭の id の無い絞り）が出入りするとき（前の絞りがあるのに面を絞りにする、面の絞りを
+/// やめると絞りが無くなる）は None（GUI は組合せに当てる。前の絞りの後の間隔は組合せが持っている）
+pub fn stop_ops(p: &Project, at: Option<(&str, usize)>) -> Option<Vec<DocOp>> {
+    fn walk(bs: &[Block], f: &mut dyn FnMut(&Block)) {
+        for b in bs {
+            f(b);
+            match b {
+                Block::Group { blocks, .. } => walk(blocks, f),
+                Block::Splitter { spec, .. } => {
+                    for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                        walk(l, f);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let lead = matches!(p.blocks.first(), Some(Block::Stop { id, .. }) if id.is_empty());
+    let mut stops = Vec::new();
+    let mut elem_stop = false;
+    walk(&p.blocks, &mut |b| {
+        if b.faces().and_then(|f| f.stop).is_some() {
+            stops.push(b.id().to_string());
+        }
+        elem_stop |= matches!(b, Block::Stop { id, .. } if !id.is_empty());
+    });
+    if stops.iter().any(String::is_empty) {
+        return None;
+    }
+    let after_lead = match at {
+        Some(_) => false,
+        None => !elem_stop,
+    };
+    if (at.is_some() && lead) || after_lead {
+        return None;
+    }
+    let set = |v: Value| Map::from_iter([("stop".to_string(), v)]);
+    let mut ops: Vec<DocOp> = stops
+        .into_iter()
+        .filter(|id| at.is_none_or(|(a, _)| a != id))
+        .map(|id| DocOp::SetBlock {
+            block: id,
+            fields: set(Value::Null),
+        })
+        .collect();
+    if let Some((id, i)) = at {
+        find_block(&p.blocks, id)?.faces()?;
+        ops.push(DocOp::SetBlock {
+            block: id.to_string(),
+            fields: set(Value::from(i)),
+        });
+    }
+    Some(ops)
+}
+
+/// serve の write_back の返事（`blocks` の各ブロックの `faces` の `surface_edits`・`surface_ops`）を、同じ id の
+/// 要素の面の上書き・操作にする操作（中身に書ける値は中身へ）。固定した要素は変えず、返す真偽値を true に
+pub fn write_back_ops(p: &Project, v: &Value) -> Result<(Vec<DocOp>, bool), String> {
+    let locked: Vec<&str> = p
+        .gui
+        .as_ref()
+        .and_then(|g| g.pointer("/view/locked"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let mut ed = Edited::new();
+    let mut hit_locked = false;
+    for b in v["blocks"].as_array().into_iter().flatten() {
+        let Some(id) = b["id"].as_str().filter(|id| !id.is_empty()) else {
+            continue;
+        };
+        let Some(pk) = ed.pick(p, id) else { continue };
+        if locked.contains(&id) {
+            hit_locked = true;
+            continue;
+        }
+        let f = &b["faces"];
+        let ops: Vec<lensbench_project::SurfaceOp> = match f.get("surface_ops") {
+            Some(x) => serde_json::from_value(x.clone()).map_err(|e| e.to_string())?,
+            None => Vec::new(),
+        };
+        let mut edits = Vec::new();
+        for e in f["surface_edits"].as_array().into_iter().flatten() {
+            for (surface, field, value) in crate::combo_tree::edit_items(e)? {
+                edits.push(crate::combo::SurfEdit {
+                    surface,
+                    field,
+                    value,
+                });
+            }
+        }
+        // 上書きは面ごとにまとめて返るので、並びだけ違うなら今のままに
+        let key = |e: &crate::combo::SurfEdit| (e.surface, e.field.clone(), e.value.to_string());
+        let mut a: Vec<_> = pk.edits().iter().map(key).collect();
+        let mut bb: Vec<_> = edits.iter().map(key).collect();
+        a.sort();
+        bb.sort();
+        let mut moved = false;
+        if a != bb {
+            pk.set_edits(&edits);
+            moved = true;
+        }
+        if let Some(o) = pk.ops_mut().filter(|o| **o != ops) {
+            *o = ops;
+            moved = true;
+        }
+        if moved {
+            pk.bake_edits();
+        }
+    }
+    let ops = ed
+        .ops()
+        .ok_or_else(|| crate::i18n::tr("The element can't be written back").to_string())?;
+    Ok((ops, hit_locked))
+}

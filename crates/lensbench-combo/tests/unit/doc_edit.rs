@@ -174,3 +174,174 @@ fn first_diff(a: &serde_json::Value, b: &serde_json::Value, at: String) -> Strin
         _ => format!("{at}: {a} / {b}"),
     }
 }
+
+/// 要素の前に平面 1 枚の面の並びを置く操作が、組合せの insert_plane と同じ文書になる
+#[test]
+fn plane_ops_match_the_combination() {
+    use lensbench_combo::doc_edit::plane_ops;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let mut names: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
+        .collect();
+    names.sort();
+    let mut same = 0;
+    for f in names {
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
+                .unwrap();
+        let Ok(mut c) = Combo::from_project(&v, &dir) else {
+            continue;
+        };
+        c.freeze_ids();
+        let Ok(p) = c.to_project() else { continue };
+        for (k, id) in c.span_ids().iter().enumerate() {
+            if id.is_empty() {
+                continue;
+            }
+            let mut old = c.clone();
+            old.insert_plane(k);
+            old.freeze_ids();
+            let (ops, _) = plane_ops(&p, id).unwrap_or_else(|| panic!("{f} {id}"));
+            let new = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
+            let x = json(&old);
+            if x != new {
+                panic!("{f} before {id}: {}", first_diff(&x, &new, String::new()));
+            }
+            same += 1;
+        }
+    }
+    assert!(same > 30, "{same}");
+}
+
+/// 1 面の面の並びを外す操作が、組合せの remove_plane と同じ文書になる（断るときは両方）。例題の要素の前ごとに
+/// 後の空気 1.5 の平面を置いてから、その平面と例題にある 1 面の並びを外す
+#[test]
+fn remove_plane_ops_match_the_combination() {
+    use lensbench_combo::combo::{ElemKind, Pick};
+    use lensbench_combo::doc_edit::remove_plane_ops;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let mut names: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
+        .collect();
+    names.sort();
+    let (mut same, mut refused, mut skipped) = (0, 0, 0);
+    for f in names {
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
+                .unwrap();
+        let Ok(mut c0) = Combo::from_project(&v, &dir) else {
+            continue;
+        };
+        c0.freeze_ids();
+        for at in 0..=c0.span_ids().len() {
+            let mut c = c0.clone();
+            c.insert_chain_with(at, Pick::new(ElemKind::Surfaces), 1.5, false);
+            c.freeze_ids();
+            let Ok(p) = c.to_project() else { continue };
+            for (k, id) in c.span_ids().iter().enumerate() {
+                let one = c
+                    .el(k)
+                    .is_some_and(|e| e.kind() == ElemKind::Surfaces && e.surf_count() == 1);
+                if id.is_empty() || !one {
+                    continue;
+                }
+                let mut old = c.clone();
+                let o = old.remove_plane(k).map(|()| json(&old));
+                let Some(new) = remove_plane_ops(&p, id) else {
+                    skipped += 1;
+                    continue;
+                };
+                let new = new
+                    .and_then(|ops| apply(&p, &ops))
+                    .map(|q| serde_json::to_value(q).unwrap());
+                match (o, new) {
+                    (Ok(x), Ok(y)) => {
+                        if x != y {
+                            panic!(
+                                "{f} at {at} remove {id}: {}",
+                                first_diff(&x, &y, String::new())
+                            );
+                        }
+                        same += 1;
+                    }
+                    (Err(_), Err(_)) => refused += 1,
+                    (x, y) => panic!("{f} at {at} remove {id}: {:?} / {:?}", x.err(), y.err()),
+                }
+            }
+        }
+    }
+    assert!(same > 30, "{same} {refused} {skipped}");
+    // 断る形: 固定した要素、状態で外す要素、ほかの面の操作が指す要素
+    let c = open("P5_triplet_blocks");
+    let p = c.to_project().unwrap();
+    let first = c.span_ids().into_iter().find(|id| !id.is_empty()).unwrap();
+    let (ops, s) = lensbench_combo::doc_edit::plane_ops(&p, &first).unwrap();
+    let q = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
+    let refuse = |w: serde_json::Value, want: &str| {
+        let p = lensbench_project::Project::from_json(&w.to_string()).unwrap();
+        let e = remove_plane_ops(&p, &s).unwrap().unwrap_err();
+        assert!(e.contains(want), "{e}");
+    };
+    let mut w = q.clone();
+    w["gui"] = serde_json::json!({"view": {"locked": [s.clone()]}});
+    refuse(w, "locked");
+    let mut w = q.clone();
+    w["states"] = serde_json::json!([{"name": "a", "set": {s.clone(): {"on": false}}}]);
+    refuse(w, "turned off");
+    let mut w = q.clone();
+    w["glrs"] = serde_json::json!({"block": s.clone(), "surface": 0});
+    refuse(w, "stop, solve or pickup");
+}
+
+/// 絞りを要素の面にする・やめる操作が、組合せの set_stop_face と同じ文書になる。前の絞りが出入りする形は操作に
+/// しない（組合せは消した前の絞りの半径と後の間隔を覚えていて、戻すとその値で置く。文書には残らない）
+#[test]
+fn stop_ops_match_the_combination() {
+    use lensbench_combo::doc_edit::stop_ops;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let mut names: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
+        .collect();
+    names.sort();
+    let (mut same, mut skipped) = (0, 0);
+    for f in names {
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
+                .unwrap();
+        let Ok(mut c) = Combo::from_project(&v, &dir) else {
+            continue;
+        };
+        c.freeze_ids();
+        let Ok(p) = c.to_project() else { continue };
+        let chain = c.chain();
+        let mut cases: Vec<Option<(usize, usize)>> = vec![None];
+        for (k, id) in c.span_ids().iter().enumerate() {
+            let Some(e) = c.el(k) else { continue };
+            if id.is_empty() || e.is_stop() {
+                continue;
+            }
+            let n = e.lens_rows().len().max(e.surf_rows().len());
+            cases.extend((0..n).map(|i| Some((k, i))));
+        }
+        let ids = c.span_ids();
+        for case in cases {
+            let mut old = c.clone();
+            old.set_stop_face(case.map(|(k, i)| (chain[k].loc.clone(), i)));
+            let Some(ops) = stop_ops(&p, case.map(|(k, i)| (ids[k].as_str(), i))) else {
+                skipped += 1;
+                continue;
+            };
+            let x = json(&old);
+            let y = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
+            if x != y {
+                panic!("{f} {case:?}: {}", first_diff(&x, &y, String::new()));
+            }
+            same += 1;
+        }
+    }
+    // 前の絞りのある例題が多いので、操作にするのは 18 通り（前の絞りが出入りする 29 通りは組合せに当てる）
+    assert!(same >= 18, "{same} {skipped}");
+}
