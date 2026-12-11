@@ -5,8 +5,8 @@ use super::*;
 use lensbench_project::doc_ops::DocOp;
 
 /// 組合せの書き換え: 文書の操作（serve の `doc_edit` と同じ）と、変わった見え方（`gui.view`）。同じ窓の欄が出した
-/// 書き換えは、前後の組合せ（`local`）だけを持ち、当てるときに前が今の組合せと同じなら後をそのまま使う（組合せを
-/// 作り直さない）。別の窓へ送るときに操作にする（[`Edit::resolve`]）
+/// 書き換えは、前後の組合せ（`local`）だけを持ち、当てるときに前が今の組合せと同じなら後と文書の正の差を操作にして
+/// 当てる（[`Core::apply_combo`]）。別の窓へ送るときも操作にする（[`Edit::resolve`]）
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Edit {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

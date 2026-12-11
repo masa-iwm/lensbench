@@ -487,10 +487,14 @@ impl App {
                 self.c.d.pending_set.insert(p, x);
             }
             Msg::Edit(e) => {
-                // 同じ窓の欄の書き換えで、前が今の組合せのままなら後をそのまま使う（作り直さない）
+                // 同じ窓の欄の書き換えで、前が今の組合せのままなら、後と正の差を操作にして当てる
                 let e = match &e.local {
                     Some(l) if l.0 == self.c.d.doc.combo => {
-                        self.c.d.doc.combo = l.1.clone();
+                        if let Err(why) = self.c.apply_combo(l.1.clone()) {
+                            self.c
+                                .fail(format!("{}: {why}", tr("The change could not be applied")));
+                            return;
+                        }
                         None
                     }
                     Some(_) => e.resolve(),
