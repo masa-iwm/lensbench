@@ -277,6 +277,31 @@ impl Core {
     }
 }
 
+impl Core {
+    /// 組合せを組み直さない（[`Core::auto_build`]）: 組んだ組合せのままか、系の設定の問題で組めない。組めないときは
+    /// 前の系のままなことを下の行に出し（毎フレーム呼ぶので誤りの数は数えない）、組めるようになったら消す
+    pub(super) fn build_blocked(&mut self) -> bool {
+        let head = trf("The system is not rebuilt: {}", &[&""]);
+        let shown = self.d.status.error && self.d.status.text.starts_with(&head);
+        let same = self.d.loc.built_combo.same(&self.d.doc);
+        // 問題を出していないときは、組んだままの組合せの問題を毎フレーム調べない
+        if same && !shown {
+            return true;
+        }
+        let Some(why) = self.d.doc.combo.settings_problems().into_iter().next() else {
+            if shown {
+                self.d.status = Status::default();
+            }
+            return same;
+        };
+        let text = trf("The system is not rebuilt: {}", &[&why]);
+        if self.d.status.text != text {
+            self.d.status = Status { text, error: true };
+        }
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

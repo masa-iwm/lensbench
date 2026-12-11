@@ -271,7 +271,7 @@ System settings	システムの設定
 Stop diameter [mm]	絞りの径 [mm]
 Float by stop size	絞りの径で決まる
 Stop diameter (drawing only) [mm]	絞りの径（図だけ）[mm]
-{} stop elements (keep only one)	絞りの要素が {} 個（1 つだけにする）
+{} stop elements on the path (keep only one)	経路の上に絞りの要素が {} 個（1 つだけにする）
 Place a "Stop" from the element palette anywhere in the sequence to set the stop there. Without one, a stop is placed automatically before the first element.	絞りは要素パレットの「絞り」を並びの好きな所に置くとそこになります。置かなければ最初の要素の前に自動で置きます。
 Make the stop an element	絞りを要素にする
 No fields	視野がありません
@@ -2505,6 +2505,9 @@ Lead time	納期
 Note	メモ
 This place	この置いた所
 Part number	型番
+No stop on the path (the stops are on other arms of the beam splitter)	経路の上に絞りが無い（絞りは BS のほかの腕にだけある）
+None on this path (put one on each arm of the beam splitter)	この経路には無い（BS の腕ごとに 1 つ置く）
+The system is not rebuilt: {}	システムを組み直していない: {}
 Pair	2 枚組
 Mix parts	別の品も
 Gap [mm]	間隔 [mm]

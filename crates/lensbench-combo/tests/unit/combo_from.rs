@@ -293,7 +293,7 @@ fn examples_build_the_same() {
         }
         n += 1;
     }
-    assert_eq!(n, 24);
+    assert_eq!(n, 25);
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
@@ -497,7 +497,7 @@ fn blocks_are_the_saved_form() {
             n += 1;
         }
     }
-    assert_eq!(n, 27);
+    assert_eq!(n, 28);
 }
 
 /// 多重構成の .zmx は、構成ごとの状態「Config k」を持つ組合せになる（書ければ構成 1 で要素に分け、構成の違いを状態の

@@ -1115,12 +1115,10 @@ impl Core {
                 self.open(&p);
             }
         }
-        if !self.s.auto_build
-            || self.preview_busy()
-            || self.d.doc.view().is_empty()
-            || self.d.loc.built_combo.same(&self.d.doc)
-            || !self.d.doc.combo.settings_problems().is_empty()
-        {
+        if !self.s.auto_build || self.preview_busy() || self.d.doc.view().is_empty() {
+            return;
+        }
+        if self.build_blocked() {
             return;
         }
         self.d.combo_edit = Some(web_time::Instant::now());

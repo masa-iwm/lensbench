@@ -256,8 +256,12 @@ impl Combo {
 
     /// 今の経路（[`Combo::path`]）に沿った要素の並び。往路を戻る鏡で戻り、BS で口 D へ出れば D の先へ続く
     pub fn chain(&self) -> Vec<Step> {
-        let letters: Vec<char> = self
-            .path()
+        self.chain_on(self.path())
+    }
+
+    /// 経路 path（BS の経路の文字）に沿った要素の並び（[`Combo::chain`]）
+    pub fn chain_on(&self, path: &str) -> Vec<Step> {
+        let letters: Vec<char> = path
             .chars()
             .map(|c| c.to_ascii_uppercase())
             .filter(|c| matches!(c, 'T' | 'R'))

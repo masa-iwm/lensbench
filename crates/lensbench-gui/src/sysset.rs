@@ -258,6 +258,12 @@ impl form::Extra for ComboExtra<'_> {
                             .color(crate::theme::error(ui.visuals())),
                     );
                 }
+                StopAt::Off => {
+                    ui.label(
+                        RichText::new(tr("None on this path (put one on each arm of the beam splitter)"))
+                            .color(crate::theme::error(ui.visuals())),
+                    );
+                }
             }
         });
         ui.label(
@@ -692,5 +698,38 @@ mod tests {
         assert!(!c.settings_problems().is_empty());
         assert!(build(&c).is_err());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// BS の腕ごとの絞り（P26）: 経路ごとに 1 つなら組める。腕の絞りを消すと、その腕を通る経路だけ「絞りが無い」
+    #[test]
+    fn stops_are_counted_on_the_path() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let f = root.join("examples/projects/P26_arm_stops.json");
+        let mut v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        let mut c = Combo::from_project(&v, f.parent().unwrap()).unwrap();
+        let at = |c: &Combo, k: usize| c.get(&c.all()[k]).map(|p| p.id().to_string());
+        // 状態が経路を持つ（test arm は TR、reference arm は RT）。基本の経路は TR のまま
+        let mut seen = Vec::new();
+        for st in ["test arm", "reference arm"] {
+            c.state = Some(st.into());
+            let StopAt::Pick(k) = c.stop_at() else {
+                panic!("{st}: {:?}", c.stop_at());
+            };
+            assert!(c.settings_problems().is_empty(), "{st}");
+            seen.push(at(&c, k));
+        }
+        assert_eq!(c.path(), "TR");
+        assert_eq!(seen, [Some("STOP_TEST".into()), Some("STOP_REF".into())]);
+        // 参照の腕（口 c）の絞りを消す: 参照の腕の状態だけ作れない
+        let arm = v["blocks"][1]["ports"]["c"].as_array_mut().unwrap();
+        arm.retain(|b| b["type"] != "stop");
+        let mut c = Combo::from_project(&v, f.parent().unwrap()).unwrap();
+        assert!(!c.lead_stop());
+        c.state = Some("test arm".into());
+        assert!(matches!(c.stop_at(), StopAt::Pick(_)));
+        c.state = Some("reference arm".into());
+        assert_eq!(c.stop_at(), StopAt::Off);
+        assert!(!c.settings_problems().is_empty());
     }
 }

@@ -388,6 +388,12 @@ fn remove_and_swap_ops_match_the_combination() {
                     skipped += 1;
                     continue;
                 };
+                // 絞りを全部持つ要素（腕ごとに絞りを置いた BS）を外すと、組合せは前に自動の絞りを置くが、文書には
+                // 絞りが無くなる（系として組めない）。比べない
+                if d == 0 && old.lead_stop() && !c.lead_stop() {
+                    skipped += 1;
+                    continue;
+                }
                 // 組合せはカタログの品の id を型番から付け直す（同じ型番が 1 つになると `#2` が外れる）が、
                 // 操作は id を変えない（ほかから指す id が切れない）。比べるときは `#n` を外す
                 fn bare(v: &mut serde_json::Value) {

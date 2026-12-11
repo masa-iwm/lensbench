@@ -1,0 +1,140 @@
+{
+ "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.23/project.schema.json",
+ "format": "lensbench-project",
+ "format_version": 2,
+ "name": "P26 Twyman-Green with a stop in each arm: each path has its own aperture stop",
+ "glass_catalogs": [
+  "SCHOTT"
+ ],
+ "wavelengths": [
+  {
+   "um": 0.6328
+  }
+ ],
+ "aperture": {
+  "type": "na",
+  "value": 0.02
+ },
+ "fields": {
+  "type": "object_height",
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    0.5
+   ]
+  ]
+ },
+ "object_distance": 100,
+ "blocks": [
+  {
+   "type": "air",
+   "t": 20
+  },
+  {
+   "type": "splitter",
+   "id": "BS",
+   "form": "cube",
+   "size": 20,
+   "glass": "N-BK7",
+   "ratio": 0.5,
+   "ar": "I.s=1,p=1",
+   "ports": {
+    "b": [
+     {
+      "type": "air",
+      "t": 10
+     },
+     {
+      "type": "stop",
+      "id": "STOP_TEST",
+      "semi": 4
+     },
+     {
+      "type": "air",
+      "t": 20
+     },
+     {
+      "type": "lens",
+      "id": "TEST",
+      "source": {
+       "surfaces": [
+        {
+         "radius": 60.0,
+         "semi": 10.0,
+         "t": 5.0,
+         "medium": "N-BK7"
+        },
+        {
+         "radius": -60.0,
+         "semi": 10.0
+        }
+       ]
+      }
+     },
+     {
+      "type": "air",
+      "t": 40
+     },
+     {
+      "type": "mirror",
+      "id": "M_TEST",
+      "back": true,
+      "surface": {
+       "semi": 15,
+       "coating": "I.s=0,p=0"
+      }
+     }
+    ],
+    "c": [
+     {
+      "type": "air",
+      "t": 10
+     },
+     {
+      "type": "stop",
+      "id": "STOP_REF",
+      "semi": 2
+     },
+     {
+      "type": "air",
+      "t": 65
+     },
+     {
+      "type": "mirror",
+      "id": "M_REF",
+      "back": true,
+      "surface": {
+       "semi": 15,
+       "coating": "I.s=0,p=0"
+      }
+     }
+    ],
+    "d": [
+     {
+      "type": "air",
+      "t": 50
+     }
+    ]
+   }
+  }
+ ],
+ "path": "TR",
+ "states": [
+  {
+   "name": "test arm",
+   "system": {
+    "path": "TR"
+   }
+  },
+  {
+   "name": "reference arm",
+   "system": {
+    "path": "RT"
+   }
+  }
+ ]
+}

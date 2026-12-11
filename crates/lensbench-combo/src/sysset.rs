@@ -266,29 +266,51 @@ impl Combo {
     }
 }
 
-/// 絞りがどこにあるか
+/// 絞りがどこにあるか（今の状態の経路の上で。展開と同じく、BS の腕ごとに別の絞りを置ける）
 #[derive(Debug, Clone, PartialEq)]
 pub enum StopAt {
     /// 絞りの要素が無く、最初の要素の前に置く
     Lead,
-    /// k 番目（0 始まり）の絞りの要素
+    /// k 番目（[`Combo::all`] の順、0 始まり）の絞りの要素
     Pick(usize),
-    /// 絞りの要素が 2 つ以上（系を作れない）
+    /// 今の経路に絞りの要素が 2 つ以上（系を作れない）
     Many(Vec<usize>),
+    /// 絞りの要素はほかの経路（BS の別の腕）にだけあり、今の経路に無い（系を作れない）
+    Off,
 }
 
 impl Combo {
     pub fn stop_at(&self) -> StopAt {
-        // 分岐の先も含めた全部の要素（[`Combo::all`] の順。分岐が無ければ並びの番号）
-        let ks: Vec<usize> = self
-            .all()
-            .iter()
-            .enumerate()
-            .filter(|(_, l)| self.get(l).is_some_and(Pick::is_stop))
-            .map(|(k, _)| k)
-            .collect();
+        // 今の経路が通る要素（往復で 2 度通る要素は 1 つ）。番号は分岐の先も含めた [`Combo::all`] の順。展開と同じく、
+        // 面を絞りにした要素（stop: i）があればそれを数え（絞りの要素は絞りでない面になる）、無ければ絞りの要素を数える
+        // 経路は今の状態のもの（状態が `system.path` を持てばそれ、無ければ基本の経路。系を組むときと同じ）
+        let all = self.all();
+        let path = self.active_state().and_then(|n| self.state_path(n));
+        let mut on_path: Vec<usize> = Vec::new();
+        for st in self.chain_on(path.as_deref().unwrap_or(self.path())) {
+            if let Some(k) = all.iter().position(|l| *l == st.loc) {
+                if !on_path.contains(&k) {
+                    on_path.push(k);
+                }
+            }
+        }
+        on_path.sort_unstable();
+        let of = |f: &dyn Fn(&Pick) -> bool| -> Vec<usize> {
+            on_path
+                .iter()
+                .copied()
+                .filter(|&k| self.get(&all[k]).is_some_and(f))
+                .collect()
+        };
+        let ops = of(&|p| p.stop().is_some());
+        let ks = if ops.is_empty() {
+            of(&Pick::is_stop)
+        } else {
+            ops
+        };
         match ks.as_slice() {
-            [] => StopAt::Lead,
+            [] if self.lead_stop() => StopAt::Lead,
+            [] => StopAt::Off,
             [k] => StopAt::Pick(*k),
             _ => StopAt::Many(ks),
         }
@@ -501,8 +523,16 @@ impl Combo {
         {
             out.push(tr("Enter the surfaces for the field condition").to_string());
         }
-        if let StopAt::Many(ks) = self.stop_at() {
-            out.push(trf("{} stop elements (keep only one)", &[&ks.len()]));
+        match self.stop_at() {
+            StopAt::Many(ks) => out.push(trf(
+                "{} stop elements on the path (keep only one)",
+                &[&ks.len()],
+            )),
+            StopAt::Off => out.push(
+                tr("No stop on the path (the stops are on other arms of the beam splitter)")
+                    .to_string(),
+            ),
+            StopAt::Lead | StopAt::Pick(_) => {}
         }
         out
     }

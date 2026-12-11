@@ -98,6 +98,71 @@ fn flow_combo_states() {
     );
 }
 
+/// BS の腕ごとに絞りがある系（P26）: 状態を選び直すたびに経路が変わり、系を組み直す（絞りは経路ごとに 1 つ）
+#[test]
+fn flow_arm_stops_rebuild() {
+    let mut d = Drive::new("arm stops", open("examples/projects/P26_arm_stops.json"));
+    let probs = d.app().c.d.doc.combo.settings_problems();
+    assert!(probs.is_empty(), "[arm stops] {probs:?}");
+    for st in ["reference arm", "test arm"] {
+        let gen = d.app().c.d.sys_gen;
+        d.choose("State", 0, st);
+        let c = &d.app().c.d.doc.combo;
+        assert_eq!(c.state.as_deref(), Some(st), "[arm stops] not selected");
+        assert!(
+            c.settings_problems().is_empty(),
+            "[arm stops] {st}: {:?}",
+            c.settings_problems()
+        );
+        assert!(
+            d.app().c.d.sys_gen > gen,
+            "[arm stops] {st}: the system was not rebuilt"
+        );
+    }
+    // 参照の腕の絞りを消した写し: 参照の腕の状態は組めず、組み直さない訳を下の行に出す
+    let p26 = root().join("examples/projects/P26_arm_stops.json");
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&p26).unwrap()).unwrap();
+    v["blocks"][1]["ports"]["c"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|b| b["type"] != "stop");
+    let dir = std::env::temp_dir().join(format!("lensbench-armstops-{}", std::process::id()));
+    lensbench_core::vfs::create_dir_all(&dir).unwrap();
+    let f = dir.join("p26.json");
+    lensbench_core::vfs::write(&f, v.to_string()).unwrap();
+    drop(d);
+    let mut a = open("examples/projects/P26_arm_stops.json");
+    a.open = Some(f);
+    let mut d = Drive::new("arm stops (one removed)", a);
+    // 被検の腕の状態で組んでから、参照の腕へ
+    d.choose("State", 0, "test arm");
+    let gen = d.app().c.d.sys_gen;
+    d.choose("State", 0, "reference arm");
+    assert_eq!(
+        d.app().c.d.sys_gen,
+        gen,
+        "[arm stops] rebuilt without a stop"
+    );
+    let s = d.app().test_state();
+    assert!(
+        s["status_error"] == true
+            && s["status"]
+                .as_str()
+                .is_some_and(|t| t.contains("not rebuilt")),
+        "[arm stops] {s}"
+    );
+    // 組んだ被検の腕の状態へ戻す（組み直さない）と、止める文は消える
+    d.choose("State", 0, "test arm");
+    let s = d.app().test_state();
+    assert!(
+        !s["status"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("not rebuilt"),
+        "[arm stops] {s}"
+    );
+}
+
 /// 機構部品（カタログのパネル）: 品番を押して選ぶ → 軸の位置を打つ → 部品が動き、系を組み直す
 #[test]
 fn flow_mech_parts() {
