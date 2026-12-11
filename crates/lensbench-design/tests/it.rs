@@ -13,6 +13,7 @@ mod swap_ideal;
 mod tolerance;
 mod tolerance_os;
 mod unit;
+mod var_ranges;
 
 /// tests/ の .rs が全部上の一覧にある（autotests = false なので、足し忘れると黙って回らなくなる）
 #[test]

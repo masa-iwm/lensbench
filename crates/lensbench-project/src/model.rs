@@ -831,6 +831,10 @@ pub struct Project {
     /// 機構部品（チューブ・ケージ板・マウント）。光線の追跡は変えず、ケラレの確認（`mech-check`）と描画に使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mechanics: Vec<MechPlacement>,
+    /// 動かす量（状態が `set` する値）の範囲（[`crate::ranges::Range`]）。展開には使わず、範囲の確かめ（`range-check`）と
+    /// 最適化・ズームの変数の既定の範囲に使う
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ranges: Vec<crate::ranges::Range>,
     /// 大域座標の基準の面（.zmx の GLRS。書き出し・3D の座標の原点）。ブロックの面 `{"block": id, "surface": i}`
     /// （座標ブレークは `"coordbrk": true`）か、物体面 `"object"`・像面 `"image"`。省略で面 1
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1026,6 +1030,7 @@ impl Project {
         check_branches(&p.blocks)?;
         crate::finish::specs(&p)?;
         p.check_beams()?;
+        p.check_ranges()?;
         // 状態の set・project は当てる先の型で読むときに確かめる（綴りの誤り・変えられない項目を、展開の前に出す）
         for st in &p.states {
             p.state_values(st)?;

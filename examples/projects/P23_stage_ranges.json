@@ -1,0 +1,140 @@
+{
+ "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.23/project.schema.json",
+ "format": "lensbench-project",
+ "format_version": 2,
+ "name": "P22 ranges of moving quantities (range-check)",
+ "glass_catalogs": [
+  "SCHOTT"
+ ],
+ "wavelengths": [
+  {
+   "um": 0.5875618
+  }
+ ],
+ "aperture": {
+  "type": "epd",
+  "value": 12
+ },
+ "fields": {
+  "type": "angle",
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    10
+   ],
+   [
+    0,
+    20
+   ]
+  ]
+ },
+ "blocks": [
+  {
+   "type": "stop",
+   "id": "stop",
+   "semi": 6
+  },
+  {
+   "type": "air",
+   "t": 20
+  },
+  {
+   "type": "lens",
+   "id": "L1",
+   "source": {
+    "surfaces": [
+     {
+      "radius": 60.0,
+      "semi": 12.7,
+      "t": 5.0,
+      "medium": "N-BK7"
+     },
+     {
+      "radius": -60.0,
+      "semi": 12.7
+     }
+    ]
+   }
+  },
+  {
+   "type": "air",
+   "t": 50,
+   "id": "A2"
+  }
+ ],
+ "states": [
+  {
+   "name": "home"
+  },
+  {
+   "name": "far",
+   "set": {
+    "A2": {
+     "t": 70
+    }
+   }
+  },
+  {
+   "name": "pushed",
+   "set": {
+    "L1": {
+     "decenter": [
+      0,
+      0.5
+     ]
+    }
+   }
+  }
+ ],
+ "mechanics": [
+  {
+   "name": "tube",
+   "source": {
+    "user": {
+     "path": "../lenses/LBP/parts.json",
+     "item": "TUBE-25-30"
+    }
+   },
+   "on": {
+    "block": "stop"
+   },
+   "holds": [
+    "L1"
+   ]
+  },
+  {
+   "name": "cage",
+   "source": {
+    "user": {
+     "path": "../lenses/LBP/parts.json",
+     "item": "CP-30"
+    }
+   },
+   "on": {
+    "block": "L1",
+    "surface": 1
+   },
+   "offset": [
+    0,
+    0,
+    25
+   ]
+  }
+ ],
+ "ranges": [
+  {
+   "value": "A2.t",
+   "min": 40,
+   "max": 60
+  },
+  {
+   "value": "L1.decenter/1",
+   "min": -1,
+   "max": 1
+  }
+ ]
+}

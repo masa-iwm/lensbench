@@ -62,6 +62,7 @@ lensbench catalog-step item.step --json                       # 品の STEP を�
 lensbench cad-step --catalog thorlabs.json --item CP02F       # 品の公式の STEP を 1 件だけ取ってキャッシュし、簡易外形と比べる
 lensbench layout project.json --mech-detail --out tubes.glb --out tubes.step   # 機構部品を取った STEP の詳しい形で
 lensbench mech-check project.json --grid 31                    # 機構部品（チューブ・ケージ板）で切れる光線の割合
+lensbench range-check project.json                            # 状態・光束ごとに、動かす量の範囲の外・機構の当たり・ケラレ
 lensbench coat-kinks scan.ctab
 lensbench coat-model measured.ctab --out coat_models.lbcm --kinks 0.45,0.5
 lensbench layout   system.zmx --out layout.svg --out layout.png --out lens.glb --out lens.step

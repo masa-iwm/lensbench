@@ -46,14 +46,25 @@ pub(crate) fn overlay_systems(
 }
 
 /// 最適化する構成の系と、構成ごとのプロジェクトのブロックの面の範囲（変数 `ブロック:面.種類`）。構成を選ばなければ
-/// 今の系 1 つ。読んだときの注意は標準エラーへ
-pub(crate) fn optimize_systems(
-    c: &Common,
-    l: &ConfigSel,
-) -> lensbench_core::Result<(Vec<System>, Vec<Vec<lensbench_project::BlockSpans>>)> {
+/// 今の系 1 つ。構成ごとの状態（光束）の名前も（変数の既定の範囲を状態を当てた値から引く）。読んだときの注意は
+/// 標準エラーへ
+pub(crate) fn optimize_systems(c: &Common, l: &ConfigSel) -> lensbench_core::Result<OptSystems> {
     let (v, notes) = lensbench_engine::load::overlay_systems_spans(&c.spec(), &l.overlay())?;
     for w in notes {
         eprintln!("{}", lensbench_core::i18n::warning(&w));
     }
-    Ok(v.into_iter().unzip())
+    let mut out = OptSystems::default();
+    for (s, sp, st) in v {
+        out.0.push(s);
+        out.1.push(sp);
+        out.2.push(st);
+    }
+    Ok(out)
 }
+
+/// [`optimize_systems`] の構成ごとの系・ブロックの面の範囲・状態の名前
+pub(crate) type OptSystems = (
+    Vec<System>,
+    Vec<Vec<lensbench_project::BlockSpans>>,
+    Vec<Option<String>>,
+);

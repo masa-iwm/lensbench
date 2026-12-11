@@ -609,11 +609,20 @@ pub(crate) fn zoom(a: &ZoomArgs) -> Result<Value, crate::error::AppError> {
     };
     let b = base.unwrap_or_default();
     let g = &a.given;
-    let vars: Vec<VarSpec> = if g.has("vars") {
+    let mut vars: Vec<VarSpec> = if g.has("vars") {
         a.vars.iter().map(|v| VarSpec::from(v.as_str())).collect()
     } else {
         b.vars.clone()
     };
+    // 範囲を書いていない変数は、プロジェクトの ranges の範囲
+    let src = lensbench_project::open::Source::read(&a.file).ok();
+    for w in lensbench_design::dls_spec::fill_ranges(
+        &mut vars,
+        src.as_ref().and_then(|s| s.project()),
+        &names.iter().cloned().map(Some).collect::<Vec<_>>(),
+    ) {
+        eprintln!("{}", lensbench_core::i18n::warning(&w));
+    }
     if vars.is_empty() {
         return Err(crate::error::AppError::usage(
             "zoom: give --var, or the parameters to solve in design.zoom of the project",

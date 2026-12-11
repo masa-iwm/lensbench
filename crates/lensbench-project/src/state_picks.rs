@@ -344,6 +344,12 @@ fn owner_value<'r>(
     }
 }
 
+/// プロジェクト p の住所 r の値（省いた既定の値も読む。面の欄は読めない）。無ければ None
+pub(crate) fn value_of(p: &Project, r: &ValueAt) -> lensbench_core::Result<Option<Value>> {
+    let (v, path) = owner_value(p, r, "")?;
+    Ok(v.pointer(&format!("/{path}")).cloned())
+}
+
 /// プロジェクト p の行の値（ブロックの項目・系の値。道は `/` で区切る: `decenter/0`・`wavelengths/1/um`）
 fn pick_read(p: &Project, r: &ValueAt, name: &str) -> lensbench_core::Result<Value> {
     let (v, path) = owner_value(p, r, name)?;

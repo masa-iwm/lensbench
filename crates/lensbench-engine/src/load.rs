@@ -282,6 +282,8 @@ pub(crate) struct OverlaidSys {
     pub faces: Faces,
     /// プロジェクトの id のあるブロックの面の範囲（最適化の変数 `ブロック:面.種類`。ほかは空）
     pub spans: Vec<lensbench_project::BlockSpans>,
+    /// プロジェクトの状態（光束）の名前（None は状態を当てない。.zmx の構成も None）
+    pub state: Option<String>,
 }
 
 impl OverlaidSys {
@@ -292,13 +294,14 @@ impl OverlaidSys {
             edited,
             faces: Vec::new(),
             spans: Vec::new(),
+            state: None,
         }
     }
 }
 
-/// 構成の系とブロックの面の範囲（[`overlay_systems_spans`]）と、読んだときの注意
+/// 構成の系とブロックの面の範囲と状態の名前（[`overlay_systems_spans`]）と、読んだときの注意
 pub type OverlaidSpans = (
-    Vec<(System, Vec<lensbench_project::BlockSpans>)>,
+    Vec<(System, Vec<lensbench_project::BlockSpans>, Option<String>)>,
     Vec<String>,
 );
 
@@ -307,10 +310,13 @@ pub fn overlay_systems_spans(c: &SysSpec, l: &Overlay) -> lensbench_core::Result
     if !l.any() {
         let (s, notes, spans) = load_source_spans(&Source::read(&c.file)?, c)?;
         crate::provenance::set(&s);
-        return Ok((vec![(s, spans)], notes));
+        return Ok((vec![(s, spans, c.state.clone())], notes));
     }
     let (v, notes) = overlay_in(c, l, None)?;
-    Ok((v.into_iter().map(|o| (o.sys, o.spans)).collect(), notes))
+    Ok((
+        v.into_iter().map(|o| (o.sys, o.spans, o.state)).collect(),
+        notes,
+    ))
 }
 
 /// 読み込んだ系（serve）: 読んだときのファイル src と、読み込んだ後の変更の入った系 cur
@@ -480,7 +486,9 @@ pub(crate) fn overlay_in(
             }
             // 今の状態・経路は読み込んだ系そのもの
             if let Some((_, cur)) = loaded.filter(|_| *st == c.state && *pa == c.path) {
-                out.push(OverlaidSys::new(name.join("/"), cur.clone(), true));
+                let mut o = OverlaidSys::new(name.join("/"), cur.clone(), true);
+                o.state = st.clone();
+                out.push(o);
                 continue;
             }
             let (s, warn, map) = lensbench_project::expand(
@@ -509,6 +517,7 @@ pub(crate) fn overlay_in(
                 edited: false,
                 spans: lensbench_project::block_spans(&map),
                 faces: map.into_iter().map(|o| o.face).collect(),
+                state: st.clone(),
             });
         }
     }

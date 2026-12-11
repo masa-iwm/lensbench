@@ -40,6 +40,7 @@ pub mod lenient;
 pub mod open;
 mod place_motion;
 pub mod prism;
+pub mod ranges;
 pub mod raypath;
 pub mod refs;
 pub mod retarget;

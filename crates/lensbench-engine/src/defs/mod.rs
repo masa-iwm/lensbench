@@ -11,6 +11,7 @@ mod nsc;
 mod nsc_seq;
 mod pop_beam;
 mod pst;
+mod ranges;
 #[doc(hidden)]
 pub mod summary;
 #[doc(hidden)]
@@ -28,6 +29,7 @@ pub fn register(a: &mut lensbench_analysis::Analyses) {
     a.add(trace::Pop);
     a.add(pop_beam::PopBeam);
     a.add(trace::MechCheck);
+    a.add(ranges::RangeCheck);
     a.add(trace::Elements);
     a.add(interference::Interference);
     a.add(imagesim::ImageSim);

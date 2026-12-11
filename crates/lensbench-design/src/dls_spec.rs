@@ -125,6 +125,81 @@ impl VarSpec {
     }
 }
 
+/// 範囲を書いていない変数（名前だけ、範囲の両側を省いたもの）に、プロジェクトの `ranges` の範囲を入れる
+/// （[`lensbench_project::Project::var_range`]）。states は最適化する構成ごとの状態（光束）の名前（None は状態を
+/// 当てないプロジェクト、空なら 1 つの None）。偏心・傾きの範囲は構成の状態を当てた今の値からの動きなので、変数が
+/// 効く構成（変数の configs、省けば全部）で今の値が違えば 1 つの範囲で書けず、入れずに注意を返す（範囲を書いてもらう）。
+/// .zmx・系ファイルの系では何もしない
+pub fn fill_ranges(
+    vars: &mut [VarSpec],
+    p: Option<&lensbench_project::Project>,
+    states: &[Option<String>],
+) -> Vec<String> {
+    let mut notes = Vec::new();
+    let Some(p) = p else {
+        return notes;
+    };
+    let none = [None];
+    let states = if states.is_empty() { &none[..] } else { states };
+    // 状態を当てたプロジェクトは状態ごとに 1 度だけ
+    let mut applied: Vec<(Option<String>, Option<lensbench_project::Project>)> = Vec::new();
+    for v in vars.iter_mut() {
+        let (name, configs) = match v {
+            VarSpec::Name(n) if !n.contains('=') => (n.trim().to_string(), None),
+            VarSpec::Full {
+                name,
+                lo: None,
+                hi: None,
+                configs,
+            } => (name.clone(), configs.clone()),
+            _ => continue,
+        };
+        let on: Vec<&Option<String>> = match &configs {
+            Some(ks) if ks.iter().all(|&k| (1..=states.len()).contains(&k)) => {
+                ks.iter().map(|&k| &states[k - 1]).collect()
+            }
+            _ => states.iter().collect(),
+        };
+        let mut range: Option<(f64, f64)> = None;
+        let mut differ = false;
+        for st in on {
+            let i = match applied.iter().position(|(n, _)| n == st) {
+                Some(i) => i,
+                None => {
+                    let q = match st {
+                        Some(n) => p.with_state(n).ok(),
+                        None => Some(p.clone()),
+                    };
+                    applied.push((st.clone(), q));
+                    applied.len() - 1
+                }
+            };
+            let Some((lo, hi)) = applied[i].1.as_ref().and_then(|q| q.var_range(&name)) else {
+                continue;
+            };
+            match range {
+                Some(r) if r != (lo, hi) => differ = true,
+                _ => range = Some((lo, hi)),
+            }
+        }
+        if differ {
+            notes.push(format!(
+                "{name}: the states move it to different values, so its range in ranges isn't used (give the range with the variable)"
+            ));
+            continue;
+        }
+        if let Some((lo, hi)) = range {
+            *v = VarSpec::Full {
+                name,
+                lo: lo.is_finite().then_some(lo),
+                hi: hi.is_finite().then_some(hi),
+                configs,
+            };
+        }
+    }
+    notes
+}
+
 macro_rules! str_enum {
     ($(#[$m:meta])* $name:ident ($label:literal) { $($(#[$vm:meta])* $v:ident = $s:literal $(| $alias:literal)*),+ $(,)? }) => {
         $(#[$m])*

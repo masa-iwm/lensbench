@@ -1395,6 +1395,18 @@ class System:
     def pupil_reversed(self) -> bool:
         """Whether the entrance pupil of a finite object is before the object (systems where pupil="normalized" is reversed from "signed")"""
 
+    def range_check(self, grid: int = 11, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Range check: values outside the ranges, mechanical collisions and vignetting for every state and beam
+
+        Range check of a project file over every state and beam (the project itself if it has neither): the values of the quantities given in ranges (air thickness, group shift, decenter, tilt, system values) and whether each is inside its range, the mechanical fit issues of mech-check (collision, overlap, protrude, loose, rod) and the largest fraction of rays first clipped by a mechanical part over the fields and wavelengths (mech_clipped_max_pct). ok is false when a value is outside its range or a fit issue is an error
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            grid: Rays on a side of the pupil grid for the mechanical vignetting (points inside the unit circle are used)
+
+        The same as System.run("range-check", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def ray_fan(self, field: int | None = None, wave: int | None = None, rays: int = 20, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Ray aberration fans: transverse ray error versus pupil coordinate (tangential ey vs Py, sagittal ex vs Px)
 

@@ -2613,3 +2613,87 @@ fn bom_follows_states_and_catalog_items() {
     assert_eq!(a["axis"], serde_json::json!([0.0, 0.0, 1.0]));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 動かす量の範囲の確かめ（例題 P23）: 状態 3 つのうち far だけが範囲の外（A2.t = 70 > 60）、pushed だけが
+/// 機構部品に当たる（L1 を 0.5 mm 偏心するとチューブの壁に当たる）
+#[test]
+fn range_check_finds_the_state_out_of_range_and_the_collision() {
+    let p = "examples/projects/P23_stage_ranges.json";
+    let (ok, out, err) = run(&["range-check", p, "--glass-dir", "tests/glass", "--json"]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["ok"], false);
+    let rows = v["states"].as_array().unwrap();
+    let names: Vec<&str> = rows.iter().map(|r| r["state"].as_str().unwrap()).collect();
+    assert_eq!(names, ["home", "far", "pushed"]);
+    let out_of_range: Vec<u64> = rows
+        .iter()
+        .map(|r| r["out_of_range"].as_u64().unwrap())
+        .collect();
+    assert_eq!(out_of_range, [0, 1, 0]);
+    assert_eq!(rows[1]["values"][0]["v"].as_f64(), Some(70.0));
+    assert_eq!(rows[1]["values"][0]["ok"], false);
+    assert_eq!(rows[2]["values"][1]["v"].as_f64(), Some(0.5));
+    let collisions = |r: &serde_json::Value| {
+        r["fit"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["kind"] == "collision")
+            .count()
+    };
+    assert_eq!(collisions(&rows[0]), 0);
+    assert_eq!(collisions(&rows[1]), 0);
+    assert!(collisions(&rows[2]) > 0, "{}", rows[2]);
+    assert_eq!(
+        rows.iter()
+            .map(|r| r["ok"].as_bool().unwrap())
+            .collect::<Vec<_>>(),
+        [true, false, false]
+    );
+}
+
+/// 偏心の変数の既定の範囲は、最適化する状態を当てた今の値からの動き（状態 pushed が偏心を 0.5 にしていれば、範囲
+/// [−0.2, 1] は動き [−0.7, 0.5]。像の spot が最小になる偏心 0 は動き −0.5）。状態ごとに値が違えば範囲を入れず注意
+#[test]
+fn optimize_ranges_start_from_the_state() {
+    let dir = std::env::temp_dir().join(format!("lensbench-opt-range-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("p.json");
+    std::fs::write(
+        &f,
+        r#"{"wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+ "blocks": [{"type": "stop", "semi": 2}, {"type": "air", "id": "A1", "t": 20},
+  {"type": "lens", "id": "L1", "source": {"surfaces": [{"radius": 50, "t": 4, "medium": "N-BK7", "semi": 6}, {"semi": 6}]}},
+  {"type": "air", "id": "A2", "t": 95}],
+ "states": [{"name": "home", "set": {}}, {"name": "pushed", "set": {"L1": {"decenter": [0, 0.5]}}}],
+ "ranges": [{"value": "L1.decenter/1", "min": -0.2, "max": 1}]}"#,
+    )
+    .unwrap();
+    let f = f.to_str().unwrap();
+    let opt = |extra: &[&str]| {
+        let mut a = vec![
+            "optimize",
+            f,
+            "--glass-dir",
+            "tests/glass",
+            "--var",
+            "L1.dy",
+            "--json",
+        ];
+        a.extend_from_slice(extra);
+        let (ok, o, err) = run(&a);
+        assert!(ok, "{err}");
+        let o: serde_json::Value = serde_json::from_str(&o).unwrap();
+        (o["vars"][0]["x"].as_f64().unwrap(), err)
+    };
+    let (x, _) = opt(&["--state", "pushed"]);
+    assert!((x + 0.5).abs() < 1e-3, "{x}");
+    // 状態を当てなければ今の偏心は 0 で、範囲の下限 −0.2 まで
+    let (x, _) = opt(&[]);
+    assert!(x.abs() < 1e-3, "{x}");
+    let (x, err) = opt(&["--states", "home,pushed"]);
+    assert!(x.is_finite());
+    assert!(err.contains("states move it to different values"), "{err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

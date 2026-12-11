@@ -102,7 +102,7 @@ pub(crate) fn optimize(a: OptimizeArgs) -> Result<(bool, Value), AppError> {
     );
     search.seed(&given, &base);
     base_configs(&c, &given, &base.configs, &mut sel);
-    let vars = if given.has("vars") {
+    let mut vars = if given.has("vars") {
         VarSpec::parse_all(&vars).map_err(AppError::usage_of)?
     } else {
         base.vars.clone()
@@ -112,7 +112,16 @@ pub(crate) fn optimize(a: OptimizeArgs) -> Result<(bool, Value), AppError> {
             "optimize: give --var, or the variables in --spec or design.optimize of the project",
         ));
     }
-    let (mut systems, mut spans) = config_sel::optimize_systems(&c, &sel)?;
+    let (mut systems, mut spans, states) = config_sel::optimize_systems(&c, &sel)?;
+    // 範囲を書いていない変数は、プロジェクトの ranges の範囲（構成ごとの状態を当てた値から）
+    let src = lensbench_project::open::Source::read(&c.file).ok();
+    for w in lensbench_design::dls_spec::fill_ranges(
+        &mut vars,
+        src.as_ref().and_then(|s| s.project()),
+        &states,
+    ) {
+        eprintln!("{}", lensbench_core::i18n::warning(&w));
+    }
     let s = systems[0].clone();
     let mut specs: Vec<Value> = Vec::new();
     let mut zmx_rows = Vec::new();

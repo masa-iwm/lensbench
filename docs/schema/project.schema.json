@@ -3248,6 +3248,36 @@
         }
       ]
     },
+    "Range": {
+      "additionalProperties": false,
+      "description": "動かす量の範囲（[`Project::ranges`]）",
+      "properties": {
+        "max": {
+          "description": "上限（省略で上限なし）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "min": {
+          "description": "下限（省略で下限なし）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "value": {
+          "description": "量の住所: ブロックの項目 `ブロック.項目`（状態の `set` と同じ名前。並びの中は `/`: `L1.decenter/0`・\n`G1.shift`・`A3.t`）か、系の値（`object_distance` など）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object"
+    },
     "Ref": {
       "anyOf": [
         {
@@ -4774,6 +4804,13 @@
               "format": "uint",
               "minimum": 0,
               "type": "integer"
+            },
+            "ranges": {
+              "description": "動かす量（状態が `set` する値）の範囲（[`crate::ranges::Range`]）。展開には使わず、範囲の確かめ（`range-check`）と\n最適化・ズームの変数の既定の範囲に使う",
+              "items": {
+                "$ref": "#/$defs/Range"
+              },
+              "type": "array"
             },
             "ropd": {
               "description": "OPD の基準（.zmx の ROPD。省略は 2: 出射瞳の参照球）",
@@ -6585,6 +6622,13 @@
       "format": "uint",
       "minimum": 0,
       "type": "integer"
+    },
+    "ranges": {
+      "description": "動かす量（状態が `set` する値）の範囲（[`crate::ranges::Range`]）。展開には使わず、範囲の確かめ（`range-check`）と\n最適化・ズームの変数の既定の範囲に使う",
+      "items": {
+        "$ref": "#/$defs/Range"
+      },
+      "type": "array"
     },
     "ropd": {
       "description": "OPD の基準（.zmx の ROPD。省略は 2: 出射瞳の参照球）",

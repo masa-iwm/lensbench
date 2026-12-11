@@ -210,7 +210,17 @@ pub fn optimize(
         faces,
         log,
     } = sess.current_full()?;
-    let mut notes = Vec::new();
+    // 範囲を書いていない変数は、プロジェクトの ranges の範囲
+    // （構成ごとの状態を当てた値から。configs を省けば読み込んだ状態）
+    let states: Vec<Option<String>> = if op.configs.is_empty() {
+        vec![spec.state.clone()]
+    } else {
+        op.configs
+            .iter()
+            .map(|b| b.as_str().map(str::to_string))
+            .collect()
+    };
+    let mut notes = lensbench_design::dls_spec::fill_ranges(&mut op.vars, src.project(), &states);
     let (systems, cur_idx) = if op.configs.is_empty() {
         (vec![(*cur).clone()], Some(0))
     } else {
@@ -574,6 +584,18 @@ pub fn zoom(
     } else {
         zp.configs.clone()
     };
+    // 範囲を書いていない変数は、プロジェクトの ranges の範囲（解く状態ごとの値から）
+    let mut zp = zp.clone();
+    let states: Vec<Option<String>> = cfgs
+        .iter()
+        .map(|b| b.as_str().map(str::to_string))
+        .collect();
+    notes.extend(lensbench_design::dls_spec::fill_ranges(
+        &mut zp.vars,
+        src.project(),
+        &states,
+    ));
+    let zp = &zp;
     let systems = cfgs
         .iter()
         .map(|b| config_system(b, &cur, &spec, &src, (&log, &faces), &mut notes))
