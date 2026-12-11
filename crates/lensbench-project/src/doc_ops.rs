@@ -61,6 +61,14 @@ pub enum DocOp {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         air: bool,
     },
+    /// ブロック `block`（id）を `with` に置き換える（同じ場所・同じ id。種類が変わってもよい）。ほかの所からの参照は
+    /// そのまま（無くなった面を指していれば誤り）
+    ReplaceBlock {
+        /// 置き換えるブロックの id
+        block: String,
+        /// 新しいブロック（id は `block` にする）
+        with: Box<Block>,
+    },
     /// ブロック `block`（id）を動かす。`after`・`before`・`into` は insert_block と同じ（群への出し入れもこれで）
     MoveBlock {
         /// 動かすブロックの id
@@ -356,6 +364,12 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             if let Some(e) = crate::refs::forget(v, &gone).into_iter().next() {
                 return Err(format!("remove {block}: {e}"));
             }
+        }
+        DocOp::ReplaceBlock { block, with } => {
+            let (list, i) = find(blocks, block).ok_or_else(|| format!("no block {block}"))?;
+            let mut b = serde_json::to_value(with).map_err(|e| e.to_string())?;
+            b["id"] = Value::from(block.as_str());
+            list[i] = b;
         }
         DocOp::MoveBlock {
             block,

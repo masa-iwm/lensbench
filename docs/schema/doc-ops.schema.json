@@ -1414,6 +1414,30 @@
         },
         {
           "additionalProperties": false,
+          "description": "ブロック `block`（id）を `with` に置き換える（同じ場所・同じ id。種類が変わってもよい）。ほかの所からの参照は\nそのまま（無くなった面を指していれば誤り）",
+          "properties": {
+            "block": {
+              "description": "置き換えるブロックの id",
+              "type": "string"
+            },
+            "op": {
+              "const": "replace_block",
+              "type": "string"
+            },
+            "with": {
+              "$ref": "#/$defs/Block",
+              "description": "新しいブロック（id は `block` にする）"
+            }
+          },
+          "required": [
+            "op",
+            "block",
+            "with"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "ブロック `block`（id）を動かす。`after`・`before`・`into` は insert_block と同じ（群への出し入れもこれで）",
           "properties": {
             "after": {

@@ -324,6 +324,12 @@ impl crate::combo::Combo {
                     };
                     self.stop_air = x;
                 }
+                // 系の名前だけ（名前の欄は 1 文字ごとに当てるので、組合せを作り直さない）
+                DocOp::SetProject { fields }
+                    if fields.len() == 1 && fields.contains_key("name") =>
+                {
+                    self.name = q.name.clone();
+                }
                 _ => return false,
             }
         }

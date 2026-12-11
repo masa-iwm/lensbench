@@ -11,13 +11,14 @@
 use egui::{RichText, Ui};
 use serde_json::{json, Value};
 
-use lensbench_design::swap::{SwapCand, SwapPart, SwapReply, SwapResult};
+use lensbench_design::swap::{SwapCand, SwapPart, SwapReply};
 
-use crate::combo::{Combo, ElemKind, Pick};
+use crate::combo::{Combo, ElemKind};
 use crate::i18n::{tr, trf};
 use crate::json_view::fmt_num;
 use crate::optim_panel::{section, small_edit, term_rows, terms_json, terms_ui, text_of, TermRow};
 use crate::param_pick::{self as pp, Set};
+pub(crate) use crate::swap_insert::{insert_row, insert_row_ops};
 use crate::theme;
 use crate::widgets::sheet::{self, Cell, Sheet, SheetState};
 
@@ -480,65 +481,6 @@ pub(crate) fn combo_project(c: &Combo) -> (Value, Cands) {
         }
     }
     (p, cands)
-}
-
-/// 結果の行の組を組合せに入れる（玉の型番・向き、変数の間隔 dK.t）。`ids` は回したときの組合せの id。
-/// 入れられなければ理由
-pub(crate) fn insert_row(c: &mut Combo, ids: &[String], row: &SwapResult) -> Result<(), String> {
-    let mut n = c.clone();
-    for l in &row.lenses {
-        let b = &l.block;
-        if l.second.is_some() {
-            return Err(trf(
-                "{} is a pair of lenses, which can't be put into the combination yet (use swap --write)",
-                &[&b],
-            ));
-        }
-        let k = ids
-            .iter()
-            .position(|x| x == b)
-            .filter(|&k| k < n.elems().len())
-            .ok_or_else(|| {
-                trf(
-                    "{} is not in the combination (run again after changing the combination)",
-                    &[&b],
-                )
-            })?;
-        // カタログの玉に替える。前の玉のファイル（.zmx・ユーザーカタログ）・面の上書き・面の操作は持ち越さない
-        let pk = n.elem_mut(k);
-        let cat = Pick::new_catalog(&l.vendor, &l.part);
-        let old = pk.clone();
-        *pk = pk.retyped(ElemKind::Catalog);
-        pk.set_block(cat.typed_block().clone());
-        // 置き方・ON/OFF・前面の絞りはブロックの中なので、新しいブロックへ移す
-        pk.keep_place(&old);
-        pk.set_reversed(l.reversed);
-        pk.set_stop_front(old.stop_front());
-    }
-    // 間隔の名前（回したときと同じ付け方）
-    let gaps = lensbench_project::swap_gaps(&mut c.project());
-    for v in row.fit.iter().flat_map(|f| &f.vars) {
-        let name = &v.name;
-        let x = v.x.unwrap_or(f64::NAN);
-        let k = name
-            .strip_suffix(".t")
-            .and_then(|s| gaps.iter().find(|(_, id)| id == s))
-            .map(|(k, _)| *k)
-            .filter(|&k| k <= n.elems().len() && x.is_finite())
-            .ok_or_else(|| {
-                trf(
-                    "Variable {} cannot be put into the combination (only gaps dK.t)",
-                    &[&name],
-                )
-            })?;
-        if k == 0 {
-            *n.stop_gap_mut() = x;
-        } else {
-            n.set_air_after(k - 1, x);
-        }
-    }
-    *c = n;
-    Ok(())
 }
 
 /// パネルを描く。`progress` は走っている間の (終えた組, 組の数)
@@ -1184,6 +1126,7 @@ fn result_ui(
 mod tests {
     use super::*;
     use crate::combo::Pick;
+    use lensbench_design::swap::SwapResult;
 
     /// 差し替え探索の 1 組（足りない鍵は既定で埋める）
     fn swap_row(mut v: Value) -> SwapResult {
@@ -1388,6 +1331,7 @@ mod tests {
             "lenses": [{"block": ids[1], "vendor": "LB", "part": "BCX-50", "reversed": true}],
             "vars": [{"name": "d1.t", "param": "", "x": 7.5}, {"name": "d2.t", "param": "", "x": 40.0}],
         }));
+        same_as_ops(&c, &ids, &row);
         let mut d = c.clone();
         insert_row(&mut d, &ids, &row).unwrap();
         assert_eq!(d.elems()[1].part_no(), "BCX-50");
@@ -1397,6 +1341,7 @@ mod tests {
         // 入れられない変数なら何も変えない
         let bad =
             swap_row(json!({"lenses": [], "vars": [{"name": "G2.shift", "param": "", "x": 1.0}]}));
+        same_as_ops(&c, &ids, &bad);
         let mut e = c.clone();
         assert!(insert_row(&mut e, &ids, &bad).is_err());
         assert_eq!(e.air_after(0), 5.0);
@@ -1414,6 +1359,7 @@ mod tests {
             "lenses": [{"block": ids[0], "vendor": "LB", "part": "BCX-50", "reversed": false}],
             "vars": [],
         }));
+        same_as_ops(&c, &ids, &row);
         let mut d = c.clone();
         insert_row(&mut d, &ids, &row).unwrap();
         let p = &d.elems()[0];
@@ -1454,7 +1400,48 @@ mod tests {
         let mut d = c.clone();
         let row =
             swap_row(json!({"lenses": [], "vars": [{"name": "d2.t", "param": "", "x": 4.0}]}));
+        same_as_ops(&c, &ids, &row);
         insert_row(&mut d, &ids, &row).unwrap();
         assert_eq!(d.air_after(1), 4.0);
+    }
+
+    #[test]
+    fn insert_into_group() {
+        // 群の中の玉の差し替えも入る（文書の操作でも入れ子の玉を探す）
+        let mut c = Combo::with_elems(vec![
+            cat("LB", "PCX-100"),
+            cat("LB", "ACH-45"),
+            cat("LB", "PCX-50"),
+        ]);
+        c.make_group(&[vec![1], vec![2]], "G1").unwrap();
+        let ids = c.ids();
+        let row = swap_row(json!({
+            "lenses": [{"block": ids[1], "vendor": "LB", "part": "BCX-50", "reversed": true}],
+            "vars": [],
+        }));
+        same_as_ops(&c, &ids, &row);
+        let mut d = c.clone();
+        insert_row(&mut d, &ids, &row).unwrap();
+        assert_eq!(d.elems()[1].part_no(), "BCX-50");
+    }
+
+    /// 文書の操作（[`insert_row_ops`]）で入れた文書が、組合せに入れて書き出した文書と同じ（断るときは両方）。
+    /// GUI の組合せは id を固めている（固めないと組合せはカタログの品の id を新しい型番から付け直す）
+    fn same_as_ops(c: &Combo, ids: &[String], row: &SwapResult) {
+        let mut c = c.clone();
+        c.freeze_ids();
+        let mut old = c.clone();
+        let o = insert_row(&mut old, ids, row)
+            .map(|()| serde_json::to_value(old.to_project().unwrap()).unwrap());
+        let t = c.to_project().unwrap();
+        let n = insert_row_ops(&t, row)
+            .expect("the document is in the combination's shape")
+            .and_then(|ops| lensbench_project::doc_ops::apply(&t, &ops))
+            .map(|q| serde_json::to_value(q).unwrap());
+        match (o, n) {
+            (Ok(a), Ok(b)) => assert_eq!(a, b),
+            (Err(a), Err(b)) => assert_eq!(a, b),
+            (a, b) => panic!("{a:?} / {b:?}"),
+        }
     }
 }

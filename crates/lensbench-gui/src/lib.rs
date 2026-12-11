@@ -62,6 +62,7 @@ mod scripts;
 mod split;
 mod state_table;
 mod surf_edit;
+mod swap_insert;
 mod swap_panel;
 mod sysset;
 /// 試験用の口（非公開 CI の lensbench-pubtest-gui が tests/argform_titles.rs から呼ぶ。利用者向けの API ではない）

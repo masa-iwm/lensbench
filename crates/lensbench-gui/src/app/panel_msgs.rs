@@ -147,7 +147,17 @@ impl Core {
                     return;
                 };
                 let before = self.d.doc.combo.clone();
-                match sp::insert_row(&mut self.d.doc.combo, &self.d.swap_ids, &row) {
+                // 文書の操作にして当てる（文書の並びが組合せの形でなければ組合せに当てる）
+                let ops = self
+                    .d
+                    .doc
+                    .truth()
+                    .and_then(|t| sp::insert_row_ops(&t, &row));
+                let r = match ops {
+                    Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
+                    None => sp::insert_row(&mut self.d.doc.combo, &self.d.swap_ids, &row),
+                };
+                match r {
                     Ok(()) => {
                         if self.d.p.swap.undo.is_none() {
                             self.d.p.swap.undo = Some(before);
