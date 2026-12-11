@@ -446,4 +446,28 @@ fn detached_splitter_expands_the_same() {
     assert_eq!(sys(&q), before);
     // カタログのものでない BS は断る
     assert!(q.detach_splitter().is_err());
+    // 品が使い方（angle・arm）を持つユーザーカタログ: 展開は品の使い方を使わないので、外しても写さない（前は写して系が
+    // 変わった）
+    let mut v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&cat).unwrap()).unwrap();
+    v["items"]["BS-127"]["blocks"][0]["angle"] = serde_json::json!([30.0, 0.0]);
+    v["items"]["BS-127"]["blocks"][0]["arm"] = "r".into();
+    let dir = std::env::temp_dir().join(format!("lb-detach-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cat2 = dir.join("parts.json");
+    std::fs::write(&cat2, v.to_string()).unwrap();
+    // プロジェクトに使い方を書いていないカタログの BS
+    let p = crate::combo::Pick::held(
+        crate::combo::ElemKind::Splitter,
+        &serde_json::json!({"type": "splitter", "id": "BS1",
+            "source": {"user": {"path": cat2.display().to_string(), "item": "BS-127"}}}),
+    )
+    .unwrap();
+    assert!(p.splitter_source().is_some());
+    let before = sys(&p);
+    let mut q = p.clone();
+    q.detach_splitter().unwrap();
+    assert_eq!(sys(&q), before);
+    assert_ne!(q.block("BS1")["angle"], serde_json::json!([30.0, 0.0]));
+    std::fs::remove_dir_all(&dir).ok();
 }

@@ -349,6 +349,32 @@ fn import_groups_live_in_the_block() {
     assert_eq!(p.zgroup_shift(0), Some(0.0));
 }
 
+/// 取り込みの中の群の面の上書き（群の最初の面から数える）は、範囲を後ろへ広げても残り、最初の面を動かす・範囲を
+/// 狭めると外れる（前は残って指す面がずれた）
+#[test]
+fn import_group_faces_follow_the_range() {
+    use serde_json::json;
+    let edits = |p: &Pick| p.block("Z")["groups"][0]["surface_edits"].clone();
+    let fresh = || {
+        Pick::held(
+            ElemKind::ZmxRange,
+            &json!({"type": "import", "source": {"file": {"path": ""}},
+                "groups": [{"id": "G1", "from": 2, "to": 4,
+                    "surface_edits": [{"surface": 1, "set": {"radius": 50.0}}]}]}),
+        )
+        .unwrap()
+    };
+    let mut p = fresh();
+    assert!(edits(&p).is_array());
+    p.with_zgroups(|gs| gs[0].to = 6);
+    assert!(edits(&p).is_array(), "grown at the back");
+    for (from, to) in [(3, 6), (2, 3)] {
+        let mut p = fresh();
+        p.with_zgroups(|gs| (gs[0].from, gs[0].to) = (from, to));
+        assert!(edits(&p).is_null(), "{from}..{to}");
+    }
+}
+
 /// 要素のブロックを作り直しても（BS の欄・ブロックの差し替え）要素の id は変わらない
 #[test]
 fn replacing_a_block_keeps_the_element_id() {

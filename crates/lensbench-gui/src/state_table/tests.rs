@@ -1325,3 +1325,32 @@ fn table_edits_match_the_combination() {
     eprintln!("same {same} skipped {skipped}");
     assert!(same > 100, "{same} {skipped}");
 }
+
+/// 取り込みの中の群の移動の行は、基本の列に打ち込むと群の基本の移動になる（前は黙って元に戻った）。状態の列は
+/// 状態の値
+#[test]
+fn zgroup_shift_base_column_sets_the_group() {
+    let mut c = Combo::default();
+    let p = Pick::held(
+        ElemKind::ZmxRange,
+        &serde_json::json!({"type": "import", "id": "Z", "source": {"file": {"path": ""}},
+            "groups": [{"id": "G1", "from": 2, "to": 3, "shift": 1.5}]}),
+    )
+    .unwrap();
+    c.push_elem(p);
+    c.set_state_names(&["A"]);
+    let none = |_: &Face| None;
+    let cache = HashMap::new();
+    let cx = Cx {
+        now: &none,
+        cache: &cache,
+    };
+    let it = Item::ZShift(vec![0], 0);
+    it.set(&mut c, None, Val::Num(2.5), &cx);
+    assert_eq!(c.elems()[0].zgroup_shift(0), Some(2.5));
+    assert_eq!(it.get(&c, None, &cx), Some(Val::Num(2.5)));
+    // 状態の列はその状態の値で、基本は変えない
+    it.set(&mut c, Some("A"), Val::Num(4.0), &cx);
+    assert_eq!(c.elems()[0].zgroup_shift(0), Some(2.5));
+    assert_eq!(it.get(&c, Some("A"), &cx), Some(Val::Num(4.0)));
+}

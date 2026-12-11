@@ -46,7 +46,7 @@ impl ZGroup {
         }
     }
 
-    /// ブロックの群に（基本の移動・置き方・面の上書きは old から引き継ぐ）
+    /// ブロックの群に（基本の移動・置き方は old から引き継ぐ。面の上書きは面の範囲が同じか後ろへ広げただけのとき）
     fn to_block(&self, old: Option<&ZmxGroup>) -> ZmxGroup {
         let role: Option<Role> = (!self.role.is_empty())
             .then(|| serde_json::from_value(json!(self.role)).ok())
@@ -59,7 +59,12 @@ impl ZGroup {
             to: self.to,
             shift: old.map_or(0.0, |g| g.shift),
             place: old.map(|g| g.place.clone()).unwrap_or_default(),
-            faces: old.map(|g| g.faces.clone()).unwrap_or_default(),
+            // 面の上書きは群の最初の面から数えるので、最初の面が同じで範囲が狭まらないときだけ残す（動かすと指す面が
+            // ずれる）
+            faces: old
+                .filter(|g| g.from == self.from && self.to >= g.to)
+                .map(|g| g.faces.clone())
+                .unwrap_or_default(),
         }
     }
 
@@ -83,6 +88,15 @@ impl Pick {
         match &self.block {
             Block::Import { groups, .. } => groups.get(g).map(|x| x.shift),
             _ => None,
+        }
+    }
+
+    /// 群 g の基本の移動を x [mm] に（取り込みでない・群が無ければ何もしない）
+    pub fn set_zgroup_shift(&mut self, g: usize, x: f64) {
+        if let Block::Import { groups, .. } = &mut self.block {
+            if let Some(z) = groups.get_mut(g) {
+                z.shift = x;
+            }
         }
     }
 

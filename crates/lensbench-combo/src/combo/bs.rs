@@ -344,8 +344,8 @@ impl Pick {
         };
         m.remove("source");
         for (k, x) in item {
-            // 使い方はブロックの値（書いていなければ品の値）、中身は品の値
-            if k == "source" || (USAGE.contains(&k.as_str()) && m.contains_key(k)) {
+            // 使い方はブロックの値（書いていなければ既定。展開は品の使い方を使わないので写さない）、中身は品の値
+            if k == "source" || USAGE.contains(&k.as_str()) {
                 continue;
             }
             m.insert(k.clone(), x.clone());

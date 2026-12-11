@@ -670,11 +670,14 @@ impl Item {
                     }
                 }
             },
-            (Item::ZShift(l, g), Val::Num(x)) => {
-                if let Some(n) = key {
-                    c.set_zgroup_state_shift(l, *g, &n, Some(x));
+            (Item::ZShift(l, g), Val::Num(x)) => match key {
+                Some(n) => c.set_zgroup_state_shift(l, *g, &n, Some(x)),
+                None => {
+                    if let Some(p) = c.get_mut(l) {
+                        p.set_zgroup_shift(*g, x);
+                    }
                 }
-            }
+            },
             (Item::Path, Val::Text(t)) => match key {
                 Some(n) => {
                     c.set_state_path(&n, Some(t));
