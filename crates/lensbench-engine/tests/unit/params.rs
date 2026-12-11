@@ -49,8 +49,11 @@ fn gui_analyses_have_args() {
         for a in analysis_args(c).unwrap_or_else(|| panic!("{c}")) {
             let t = a["type"].as_str().unwrap();
             assert!(
-                ["num", "count", "int", "flag", "str", "choice", "nums", "path", "paths", "json"]
-                    .contains(&t),
+                [
+                    "num", "count", "int", "flag", "str", "choice", "nums", "path", "paths",
+                    "json", "surface"
+                ]
+                .contains(&t),
                 "{c} {a}"
             );
             assert_eq!(t == "choice", a.get("choices").is_some(), "{a}");

@@ -16,10 +16,10 @@ use crate::registry::{Analysis, Cx, Meta};
 pub(super) struct CardinalParams {
     /// Wavelength number (from 1; the primary wavelength if omitted)
     pub wave: Option<usize>,
-    /// First surface (from 1; 1 if omitted)
-    pub first: Option<usize>,
-    /// Last surface (the image surface if omitted). Image-space points are measured from its vertex
-    pub last: Option<usize>,
+    /// First surface (number from 1, or name; 1 if omitted)
+    pub first: Option<lensbench_core::SurfSel>,
+    /// Last surface (number or name; the image surface if omitted). Image-space points are measured from its vertex
+    pub last: Option<lensbench_core::SurfSel>,
 }
 
 /// 物体空間・像空間の 1 組
@@ -78,7 +78,10 @@ impl Analysis for CardinalPoints {
     fn run(&self, cx: &Cx<'_>, p: &CardinalParams) -> Result<CardinalOut> {
         let s = cx.system;
         let w = wave(s, p.wave)?.unwrap_or(s.primary);
-        cardinal_out(s, w, p.first.unwrap_or(1), p.last.unwrap_or(s.image()))
+        let at = |x: &Option<lensbench_core::SurfSel>, d: usize| {
+            x.as_ref().map_or(Ok(d), |x| x.index(s))
+        };
+        cardinal_out(s, w, at(&p.first, 1)?, at(&p.last, s.image())?)
     }
 }
 

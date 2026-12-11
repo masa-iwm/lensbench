@@ -18,7 +18,7 @@ use crate::theme;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ArgSpec {
     pub name: String,
-    /// num・count・int・flag・str・choice・nums・path
+    /// num・count・int・flag・str・choice・nums・path・json・surface
     pub ty: String,
     pub default: Value,
     pub unit: String,
@@ -187,6 +187,11 @@ impl ArgSpec {
                     _ => Value::Array(v.into_iter().map(num_json).collect()),
                 }
             }
+            // 面: 数字だけなら番号、ほかは名前（ブロックの面 `L1:0` など）
+            "surface" => match t.parse::<u64>() {
+                Ok(j) => json!(j),
+                Err(_) => json!(t),
+            },
             // JSON の設定（センサなど）は値にして渡す（serve は文字列の JSON を読み替えない）
             "json" => serde_json::from_str(t).map_err(|_| bad())?,
             _ if self.repeat => json!(split(t).map(str::to_string).collect::<Vec<_>>()),
@@ -632,7 +637,7 @@ pub(crate) fn step_text(t: &str, default: &Value, ty: &str, d: f64) -> Option<St
     };
     let x: f64 = base.parse().ok().filter(|x: &f64| x.is_finite())?;
     match ty {
-        "count" | "int" => {
+        "count" | "int" | "surface" => {
             let y = (x + d).round();
             (ty == "int" || y >= 0.0).then(|| format!("{}", y as i64))
         }
@@ -733,7 +738,7 @@ pub(crate) fn form(
                                 _ if s.required => tr("required").to_string(),
                                 _ => tr("Auto").to_string(),
                             };
-                            let w = if s.ty == "path" || s.ty == "str" || s.ty == "nums" {
+                            let w = if matches!(s.ty.as_str(), "path" | "str" | "nums" | "surface") {
                                 180.0
                             } else {
                                 90.0
@@ -743,7 +748,7 @@ pub(crate) fn form(
                                     .hint_text(hint)
                                     .desired_width(w),
                             );
-                            let num = matches!(s.ty.as_str(), "num" | "count" | "int");
+                            let num = matches!(s.ty.as_str(), "num" | "count" | "int" | "surface");
                             if num && r.has_focus() {
                                 // ほかの数の欄と同じ刻み（素の ↑↓・Alt+↑↓ は 0.1、Shift で 1、Ctrl で 0.01、整数は 1・Shift 10。
                                 // PageUp/PageDown は 10 倍）
@@ -1089,6 +1094,15 @@ mod tests {
         );
         assert_eq!(spec("a", "count", None).value("3").unwrap(), Some(json!(3)));
         assert!(spec("a", "count", None).value("-1").is_err());
+        // 面: 数字だけなら番号の数、ほかは名前（ブロックの面）
+        assert_eq!(
+            spec("s", "surface", None).value("3").unwrap(),
+            Some(json!(3))
+        );
+        assert_eq!(
+            spec("s", "surface", None).value(" T/L2:1:back ").unwrap(),
+            Some(json!("T/L2:1:back"))
+        );
         assert!(spec("a", "num", None).value("x").is_err());
         assert_eq!(spec("a", "num", None).value("").unwrap(), None);
         assert_eq!(

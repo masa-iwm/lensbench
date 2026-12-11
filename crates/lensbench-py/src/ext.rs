@@ -17,7 +17,8 @@ use pyo3::prelude::*;
 
 pub use crate::plugin::{arrays_to_py, PyPlugin};
 pub use crate::{
-    err, field_sel, obj_out, obj_spec, parse_changes, wave_index, FieldArg, ObjArg, PySystem,
+    err, field_sel, obj_out, obj_spec, parse_changes, residual_of, surf_of, wave_index, FieldArg,
+    ObjArg, PySystem, SurfArg,
 };
 
 /// A simulation run in Rust on the systems of sets (without the GIL)

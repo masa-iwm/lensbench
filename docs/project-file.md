@@ -66,6 +66,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 知らない鍵、`radius` と `c` の両方、種類の値の項目と `shape` の食い違いは誤りにする。絞り・物体・像（`stop`・`object`・`image`）は
   システムファイルの面だけ（プロジェクトの絞りは絞りのブロックか、ブロックの `stop`）
 - 面の番号（面の上書き・面の操作・ピックアップが指す面）はブロックの面を 0 から数え、座標ブレークは数えない
+- 展開した系の面には、ブロックの面の名前 `id:i`・`id:i:back`・`T/L2:1` が付く。解析に渡す面（CLI・serve・Python）をこの名前で
+  書けて、光束を替えて面の番号が変わっても同じ面を指す（[番号の約束](conventions.md)）。システムファイルに書き出しても残る
 
 ## 状態・面の上書き・ソルブとピックアップ
 
@@ -77,7 +79,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   `{"block": id, "item": 名前}`（`set` と同じ名前）、系の値 `{"system": 名前}`（状態の `system` と同じ名前）、ブロックの面の欄
   `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号。欄は `surface_edits` の `set` の鍵 `radius`・`c`・`conic`・`asph`・`t`・`medium`・`semi`・`mech`・
   `dn`・`disp`・`chip`・`coating`・`comment`・`ignore`・`aperture` で、値もブロックを光が進む向きの符号（平面の `radius` は null）。
-  並びの値は `"index"` で何番目か）。
+  並びの値は `"index"` で何番目か）。面の欄の `block` は、取り込み（`import`）の中のブロックへの道 `T/L2`（入れ子は `T/U/L2`）でもよく、
+  取り込んだプロジェクト・カタログの品の中の玉の値を状態で変えられる（状態の `set` とブロックの `surface_edits` は道を受けない）。
   `set`・`system` の後に当て、面の欄は中身（カタログ・.zmx）の値から求める。元の状態のピックアップもたどり、輪は誤り。
   GUI の多重構成の表のピックアップもここに保存する。群の移動は群のブロックの項目 `{"block": "G1", "item": "shift"}`、視野の重みは
   `{"system": "fields/weights/0"}`（`weights` を省いた視野は 1 として読む）

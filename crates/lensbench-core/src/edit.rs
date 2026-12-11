@@ -670,6 +670,7 @@ impl System {
 /// 面 j を消す前に、j を参照するピックアップ・ソルブ・表の行・玉・群の範囲を外す。説明を返す
 fn drop_refs(s: &mut System, j: usize) -> Vec<String> {
     let mut notes = Vec::new();
+    s.rx_mut().surface_names.retain(|n| n.surface != j);
     for (k, d) in s.rx_mut().surfaces.iter_mut().enumerate() {
         if d.coord_return.is_some_and(|c| c.surf == j) {
             d.coord_return = None;
@@ -812,6 +813,9 @@ fn renumber(s: &mut System, m: impl Fn(usize) -> Option<usize>, at: usize, inser
     for p in s.rx_mut().pickups.iter_mut() {
         p.src = mm(p.src);
         p.dst = mm(p.dst);
+    }
+    for n in s.rx_mut().surface_names.iter_mut() {
+        n.surface = mm(n.surface);
     }
     for q in s.rx_mut().solves.iter_mut() {
         q.surf = mm(q.surf);

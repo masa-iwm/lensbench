@@ -159,6 +159,10 @@ pub struct Prescription {
     /// 名前で引けるパラメータ（プロジェクトの空気・絞りなどのブロックの id で `L.t`・`FP.semi`）。[`System::param`]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub names: Vec<crate::param::ParamName>,
+    /// 面の名前（プロジェクトの展開が付けるブロックの面 `L1:0`・`L1:0:back`・`L1:0:p1`・`T/L2:1`）。
+    /// [`Prescription::find_surface`] が番号の次に引く。1 つの面に名前がいくつあってもよい
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub surface_names: Vec<SurfName>,
     /// 機構部品（[`crate::mech`]）。[`System::mech_clip`] なら光線の追跡で穴の外の光線をける。切ならケラレの確認と
     /// 描画だけに使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -211,8 +215,124 @@ impl Clone for System {
     }
 }
 
+/// 面の名前（[`Prescription::surface_names`]）
+#[derive(
+    Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+pub struct SurfName {
+    /// 名前（`L1:0`・`L1:0:back` など）
+    pub name: String,
+    /// 面の番号
+    pub surface: usize,
+}
+
+/// 解析・操作に渡す面: 番号か、名前（ブロックの面 `L1:0`・`L1:0:back`・`T/L2:1`、面のコメント。数字だけの文字は番号）。
+/// [`Prescription::find_surface`] で番号にする
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub enum SurfSel {
+    /// 番号
+    Index(usize),
+    /// 名前
+    Name(String),
+}
+
+impl SurfSel {
+    /// 系の面の番号
+    pub fn index(&self, s: &Prescription) -> Result<usize> {
+        match self {
+            SurfSel::Index(j) => s.find_surface(&j.to_string()),
+            SurfSel::Name(t) => s.find_surface(t),
+        }
+    }
+}
+
+impl From<usize> for SurfSel {
+    fn from(j: usize) -> Self {
+        SurfSel::Index(j)
+    }
+}
+
+impl std::fmt::Display for SurfSel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SurfSel::Index(j) => write!(f, "{j}"),
+            SurfSel::Name(t) => f.write_str(t),
+        }
+    }
+}
+
+impl schemars::JsonSchema for SurfSel {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "SurfSel".into()
+    }
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "description": "Surface: a number, or a name (a block surface such as L1:0, L1:0:back or T/L2:1, or a surface comment)",
+            "x-kind": "surface",
+            "anyOf": [
+                {"type": "integer", "minimum": 0},
+                {"type": "string"}
+            ]
+        })
+    }
+}
+
+/// 面の並び（[`SurfSel`] の配列、またはカンマで区切った文字 `3,L1:0:back`。コマンド行の値は文字で来る）
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize)]
+#[serde(transparent)]
+pub struct SurfList(pub Vec<SurfSel>);
+
+impl SurfList {
+    /// 系の面の番号
+    pub fn indices(&self, s: &Prescription) -> Result<Vec<usize>> {
+        self.0.iter().map(|x| x.index(s)).collect()
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for SurfList {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        #[derive(serde::Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            List(Vec<SurfSel>),
+            Text(String),
+        }
+        Ok(SurfList(match Raw::deserialize(d)? {
+            Raw::List(v) => v,
+            Raw::Text(t) => t
+                .split(',')
+                .map(str::trim)
+                .filter(|x| !x.is_empty())
+                .map(|x| match x.parse::<usize>() {
+                    Ok(j) => SurfSel::Index(j),
+                    Err(_) => SurfSel::Name(x.to_string()),
+                })
+                .collect(),
+        }))
+    }
+}
+
+impl schemars::JsonSchema for SurfList {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "SurfList".into()
+    }
+    fn json_schema(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let one = g.subschema_for::<SurfSel>();
+        schemars::json_schema!({
+            "description": "Surfaces: an array of numbers or names, or the same separated by commas",
+            "x-kind": "surfaces",
+            "anyOf": [
+                {"type": "array", "items": one},
+                {"type": "string"}
+            ]
+        })
+    }
+}
+
 impl Prescription {
-    /// 面を番号か名前（コメント、前後の空白と大文字小文字は区別しない）で探す。名前が複数の面にあれば不正
+    /// 面を番号か、面の名前（[`Prescription::surface_names`]、プロジェクトのブロックの面 `L1:0`。大文字小文字を区別する）か、
+    /// コメント（前後の空白と大文字小文字は区別しない）で探す。コメントが複数の面にあれば不正
     pub fn find_surface(&self, target: &str) -> Result<usize> {
         let t = target.trim();
         if let Ok(j) = t.parse::<usize>() {
@@ -221,6 +341,10 @@ impl Prescription {
                 invalid!("surface {j} (surfaces are 0 to {last})");
             }
             return Ok(j);
+        }
+        let named = self.surface_names.iter().find(|n| n.name == t);
+        if let Some(n) = named.filter(|n| n.surface < self.surfaces.len()) {
+            return Ok(n.surface);
         }
         let hits: Vec<usize> = (0..self.surfaces.len())
             .filter(|&j| self.surfaces[j].comment.trim().eq_ignore_ascii_case(t))
@@ -523,6 +647,7 @@ impl System {
             import_notes: Vec::new(),
             units: Vec::new(),
             names: Vec::new(),
+            surface_names: Vec::new(),
             mechanics: Vec::new(),
             solids: Vec::new(),
             finishes: Vec::new(),

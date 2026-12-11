@@ -3190,6 +3190,13 @@
           },
           "type": "array"
         },
+        "surface_names": {
+          "description": "面の名前（プロジェクトのブロックの面 `L1:0`・`L1:0:back`・`T/L2:1`。解析に渡す面をこの名前で引ける）",
+          "items": {
+            "$ref": "#/$defs/SurfName"
+          },
+          "type": "array"
+        },
         "surfaces": {
           "description": "面の列（面とその後の間隔）。0 が物体面、最後が像面",
           "items": {
@@ -4822,6 +4829,26 @@
           "type": "object"
         }
       ]
+    },
+    "SurfName": {
+      "description": "面の名前（[`Prescription::surface_names`]）",
+      "properties": {
+        "name": {
+          "description": "名前（`L1:0`・`L1:0:back` など）",
+          "type": "string"
+        },
+        "surface": {
+          "description": "面の番号",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "surface"
+      ],
+      "type": "object"
     },
     "SurfSpec": {
       "additionalProperties": false,

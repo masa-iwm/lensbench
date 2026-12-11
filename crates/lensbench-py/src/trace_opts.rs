@@ -27,7 +27,7 @@ impl TraceOpts {
     pub(crate) fn new(
         s: &System,
         wavelengths: Option<Vec<usize>>,
-        last: Option<usize>,
+        last: Option<SurfArg>,
         record: RecArg,
         pol: Option<PolArg>,
         pol_phase: bool,
@@ -37,7 +37,7 @@ impl TraceOpts {
         dz: Option<f64>,
         land: bool,
     ) -> PyResult<TraceOpts> {
-        let (record, rec_surfs) = record.surfs();
+        let (record, rec_surfs) = record.surfs(s)?;
         let ws: Vec<usize> = match wavelengths {
             None => (0..s.wavelengths.len()).collect(),
             Some(v) => v
@@ -46,6 +46,12 @@ impl TraceOpts {
                 .collect::<PyResult<_>>()?,
         };
         let img = s.image();
+        let last = match last {
+            // 番号の範囲は下で確かめる（find_surface より詳しい文）
+            Some(SurfArg::Index(l)) => Some(l),
+            Some(a) => Some(surf_of(s, a)?),
+            None => None,
+        };
         if let Some(l) = last {
             if l == 0 || l > img {
                 return Err(index_err(format!("no surface {l} (1 to {img})")));

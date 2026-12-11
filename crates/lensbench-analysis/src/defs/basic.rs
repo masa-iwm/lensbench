@@ -316,8 +316,8 @@ pub(super) struct ZernikeParams {
     pub subaperture: Option<[f64; 3]>,
     /// Reference the OPD to the image surface vertex instead of the chief ray: adds the tilt of the chief ray's offset from the vertex (OpticStudio's Ref OPD To Vertex)
     pub vertex: bool,
-    /// Surface to evaluate at (the image if omitted): the surfaces after it are removed and a flat image is put at its paraxial focus (OpticStudio's Surface; for a surface before the stop, the stop is moved to the entrance pupil). Fields by angle or object height only
-    pub surface: Option<usize>,
+    /// Surface to evaluate at (number or name; the image if omitted): the surfaces after it are removed and a flat image is put at its paraxial focus (OpticStudio's Surface; for a surface before the stop, the stop is moved to the entrance pupil). Fields by angle or object height only
+    pub surface: Option<lensbench_core::SurfSel>,
 }
 
 impl Default for ZernikeParams {
@@ -338,13 +338,13 @@ impl Default for ZernikeParams {
 
 /// zernike・zernike-field・full-field-aberration の部分開口・頂点の基準・評価する面。評価する面が像面でなければ
 /// その面で評価する系（[`analysis::at_surface`]）を 1 度だけ作って返す（視野ごとに作り直さない）
-pub(super) fn zern_opts(
-    s: &lensbench_core::System,
+pub(super) fn zern_opts<'s>(
+    s: &'s lensbench_core::System,
     sub: Option<[f64; 3]>,
     vertex: bool,
-    surface: Option<usize>,
+    surface: Option<&lensbench_core::SurfSel>,
 ) -> Result<(
-    std::borrow::Cow<'_, lensbench_core::System>,
+    std::borrow::Cow<'s, lensbench_core::System>,
     analysis::ZernOpts,
 )> {
     let o = analysis::ZernOpts {
@@ -352,6 +352,7 @@ pub(super) fn zern_opts(
         vertex,
         surface: None,
     };
+    let surface = surface.map(|x| x.index(s)).transpose()?;
     match surface {
         Some(k) if k == 0 || k > s.image() => Err(lensbench_core::Error::Invalid(format!(
             "surface {k} (1 to the image surface {})",
@@ -425,7 +426,7 @@ pub(super) struct ZernikeFieldParams {
     /// Reference the OPD to the image surface vertex (as zernike)
     pub vertex: bool,
     /// Surface to evaluate at (as zernike; the image if omitted)
-    pub surface: Option<usize>,
+    pub surface: Option<lensbench_core::SurfSel>,
 }
 
 impl Default for ZernikeFieldParams {
@@ -513,7 +514,7 @@ impl Analysis for ZernikeField {
             })
             .collect();
         let mut warnings = Vec::new();
-        let (t, o) = zern_opts(s, p.subaperture, p.vertex, p.surface)?;
+        let (t, o) = zern_opts(s, p.subaperture, p.vertex, p.surface.as_ref())?;
         for &hh in &h {
             let r = analysis::zernike_with(
                 &t,
@@ -590,7 +591,7 @@ impl Analysis for Zernike {
         let s = cx.system;
         let w = wave(s, p.wave)?;
         let mut rows = Vec::new();
-        let (t, o) = zern_opts(s, p.subaperture, p.vertex, p.surface)?;
+        let (t, o) = zern_opts(s, p.subaperture, p.vertex, p.surface.as_ref())?;
         for i in fields(s, p.field)? {
             let f = FieldSel::Index(i);
             let r = analysis::zernike_with(&t, f, w, k, p.terms, p.n, false, p.obscuration, &o)
@@ -622,10 +623,10 @@ impl Analysis for Zernike {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct GhostParams {
-    /// First surface to reflect at
-    pub first: usize,
-    /// Last surface to reflect at (the image surface if omitted; the image surface reflects only when it has a coating)
-    pub last: Option<usize>,
+    /// First surface to reflect at (number or name)
+    pub first: lensbench_core::SurfSel,
+    /// Last surface to reflect at (number or name; the image surface if omitted; the image surface reflects only when it has a coating)
+    pub last: Option<lensbench_core::SurfSel>,
     /// Measured coating tables (LBCT) and models (LBCM) (more than one allowed)
     #[schemars(extend("x-kind" = "path"))]
     pub coatings: Vec<PathBuf>,
@@ -640,7 +641,7 @@ pub(super) struct GhostParams {
 impl Default for GhostParams {
     fn default() -> Self {
         GhostParams {
-            first: 1,
+            first: 1.into(),
             last: None,
             coatings: Vec::new(),
             out: None,
@@ -702,7 +703,11 @@ impl Analysis for Ghost {
     }
     fn run(&self, cx: &Cx<'_>, p: &GhostParams) -> Result<GhostOut> {
         let s = cx.system;
-        let last = p.last.unwrap_or(s.image());
+        let first = p.first.index(s)?;
+        let last = match &p.last {
+            Some(x) => x.index(s)?,
+            None => s.image(),
+        };
         let mut co = Coatings::for_system(s)?;
         for f in &p.coatings {
             co.load_file(f)?;
@@ -714,7 +719,7 @@ impl Analysis for Ghost {
                 )));
             }
         }
-        let v = crate::ghost::survey(s, p.first, last, &co)?;
+        let v = crate::ghost::survey(s, first, last, &co)?;
         let ps: Vec<(usize, usize)> = v.iter().map(|g| (g.par.a, g.par.b)).collect();
         let diffs = crate::ghost::path_differences(s, &ps);
         let (mut written, mut warnings) = (Vec::new(), co.notes.clone());
@@ -754,7 +759,7 @@ impl Analysis for Ghost {
             });
         }
         Ok(GhostOut {
-            first: p.first,
+            first,
             last,
             ghosts,
             written,

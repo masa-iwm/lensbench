@@ -976,3 +976,21 @@ def test_renamed_arguments():
     assert s.trace(1, px, py, waves=[1])["x"].shape[0] == 1
     with pytest.raises(TypeError):
         s.trace(1, px, py, wavelengths=[1])
+
+
+def test_surfaces_by_block_names():
+    # プロジェクトの系の面はブロックの面の名前でも渡せる（L:0:back は鏡で戻る道の玉 L の面 0）。番号と同じ結果
+    s = lb.System.load(str(ROOT / "examples" / "projects" / "P4_double_pass.json"), glass_dirs=GLASS)
+    f, b = s.find_surface("L:0"), s.find_surface("L:0:back")
+    assert 0 < f < b <= s.image
+    px, py = grid(4)
+    by_number = s.trace(1, px, py, record=[f, b], last=b)
+    by_name = s.trace(1, px, py, record=["L:0", "L:0:back"], last="L:0:back")
+    for k in by_number:
+        assert np.array_equal(by_number[k], by_name[k], equal_nan=True), k
+    assert s.footprint(surface="L:0:back")["surface"] == b
+    a1 = s.solve_ray("pupil", ("dirsum", f, b), pupil=(0.0, 0.3))
+    a2 = s.solve_ray("pupil", ("dirsum", "L:0", "L:0:back"), pupil=(0.0, 0.3))
+    assert a1["pupil"] == a2["pupil"]
+    with pytest.raises(lb.InvalidError):
+        s.find_surface("L:9")

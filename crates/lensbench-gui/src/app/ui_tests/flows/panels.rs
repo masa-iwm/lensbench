@@ -248,6 +248,28 @@ fn flow_surface_data() {
     d.expect("Surface", "the settings closed after a change");
 }
 
+/// 面のデータ: 面をブロックの面の名前で打つ（鏡で往復する P4 の戻りの玉 L の面 0）
+#[test]
+fn flow_surface_data_by_name() {
+    let mut d = Drive::new(
+        "surface-data",
+        open("examples/projects/P4_double_pass.json"),
+    );
+    d.add_analysis("Surface data");
+    d.expect_result("surface-data");
+    d.press_near("⚙ Settings", "Surface data");
+    d.type_into("Surface", 0, "L:0:back");
+    let after = d.expect_result("surface-data");
+    assert!(
+        after.to_string().contains("\"surf\":\"L:0:back\""),
+        "{after}"
+    );
+    // 戻りの面は往きの面 L:0（物体面・絞り・空気の後の面 2）より後ろ
+    let v = d.result("surface-data").and_then(|r| r.1).cloned();
+    let j = v.as_ref().and_then(|v| v["surf"].as_u64()).unwrap_or(0);
+    assert!(j > 2, "{v:?}");
+}
+
 /// 系の設定: パネルを開く → 波長を「F d C」に → 系の波長が 3 つになる → 入射瞳径を打つ → 系に入る
 #[test]
 fn flow_system_settings() {

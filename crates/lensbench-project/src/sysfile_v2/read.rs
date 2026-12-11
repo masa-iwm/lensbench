@@ -122,6 +122,7 @@ pub(crate) fn system(
     s.macro_parms = p.macro_parms;
     s.units = p.units;
     s.names = p.names;
+    s.surface_names = p.surface_names;
     s.mechanics = p.mechanics;
     for f in &p.finishes {
         f.check()?;

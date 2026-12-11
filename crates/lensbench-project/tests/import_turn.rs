@@ -357,3 +357,83 @@ fn import_turn_errors() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 面の名前（`find_surface`）: 玉のブロックで書いた系の `A:0:back` などと、取り込みの中の道 `T/A:0:back` が同じ面。
+/// 取り込み自身の面の番号 `T:i` も引ける
+#[test]
+fn surface_names_reach_the_faces_inside_an_import() {
+    let dir = files("names");
+    let turn = r#"{"block": "B", "surface": 1}"#;
+    let lens = turned(None, turn, "").unwrap();
+    let names = |s: &System| {
+        s.surface_names
+            .iter()
+            .map(|n| format!("{}={}", n.name, n.surface))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    eprintln!("lens: {}", names(&lens));
+    let f = |s: &System, t: &str| s.find_surface(t).unwrap();
+    // 往路の A の面 0 は空気 10 の後（物体面・絞りの面の次）、折り返しの鏡は B の面 1、戻りの A の面 0 は鏡の 3 つ後
+    assert_eq!(f(&lens, "A:0"), 2);
+    assert!(lens.surfaces[f(&lens, "B:1")].is_mirror());
+    assert_eq!(f(&lens, "A:0:back"), f(&lens, "B:1") + 3);
+    assert_eq!(f(&lens, "B:0:back"), f(&lens, "B:1") + 1);
+    for file in ["lens.json", "lens_sys.json", "lens.zmx"] {
+        let t = r#"{"block": "T", "surface": 3}"#;
+        let s = turned(Some(&dir.join(file)), t, "").unwrap();
+        eprintln!("{file}: {}", names(&s));
+        for i in 0..4 {
+            assert_eq!(f(&s, &format!("T:{i}")), 2 + i, "{file}");
+        }
+        assert_eq!(f(&s, "T:0:back"), f(&lens, "A:0:back"), "{file}");
+        if file == "lens.json" {
+            for n in &lens.surface_names {
+                assert_eq!(
+                    f(&s, &format!("T/{}", n.name)),
+                    n.surface,
+                    "{file} {}",
+                    n.name
+                );
+            }
+        }
+    }
+    // 名前の無い面・誤った名前は誤り、番号とコメントは今までどおり
+    assert!(lens.find_surface("C:0").is_err());
+    assert!(lens.find_surface("A:9").is_err());
+    assert_eq!(f(&lens, "3"), 3);
+}
+
+/// 状態のピックアップの面の欄は、取り込みの中のブロックへの道 `T/B` でも書ける: 玉のブロックで書いた系と同じ値になる
+#[test]
+fn a_state_pick_reaches_a_block_inside_an_import() {
+    let dir = files("picks");
+    let sys = |body: &str, block: &str| {
+        let txt = format!(
+            r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {body}],
+              "states": [{{"name": "s", "picks": [{{"to": {{"block": "{block}", "surface": 0, "field": "radius"}},
+                "scale": 1.1}}]}}] }}"#
+        );
+        let p = Project::from_json(&txt).unwrap();
+        let o = ExpandOpts {
+            state: Some("s"),
+            ..Default::default()
+        };
+        expand(&p, &env(), &o).unwrap().system
+    };
+    let lens = sys(LENSES, "B");
+    let imp = sys(
+        &format!(
+            r#"{{"type": "import", "id": "T", "source": {{"file": {{"path": {}}}}}}}"#,
+            path(&dir.join("lens.json"))
+        ),
+        "T/B",
+    );
+    let j = lens.find_surface("B:0").unwrap();
+    assert!(
+        (lens.surfaces[j].c - 1.0 / 33.0).abs() < 1e-15,
+        "{}",
+        lens.surfaces[j].c
+    );
+    same(&lens, &imp, 1e-11, "pick T/B");
+}

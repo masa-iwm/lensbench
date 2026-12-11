@@ -25,6 +25,7 @@ mod serve_optimize;
 mod serve_rev;
 mod serve_swap;
 mod serve_tolerance;
+mod surface_names;
 mod user_catalog;
 mod vignetted_field;
 

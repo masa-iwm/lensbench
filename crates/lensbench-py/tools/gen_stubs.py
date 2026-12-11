@@ -25,9 +25,9 @@ OUT = HERE / "lensbench.pyi"
 # Rust の型が Any になるもの・意味の決まっているものの上書き。キーは "関数" か "クラス.メソッド"、
 # 値は {"引数名": "型", "return": "型"}
 OVERRIDES: dict[str, dict[str, str]] = {
-    "System.trace": {"record": "bool | Sequence[int]", "pol": "bool | int | None", "dz": "float | ArrayLike | None"},
-    "System.trace_rays": {"record": "bool | Sequence[int]", "pol": "bool | int | None", "dz": "float | ArrayLike | None"},
-    "trace_many": {"systems": "Sequence[System]", "record": "bool | Sequence[int]", "pol": "bool | int | None", "dz": "float | ArrayLike | None"},
+    "System.trace": {"record": "bool | Sequence[int | str]", "pol": "bool | int | None", "dz": "float | ArrayLike | None"},
+    "System.trace_rays": {"record": "bool | Sequence[int | str]", "pol": "bool | int | None", "dz": "float | ArrayLike | None"},
+    "trace_many": {"systems": "Sequence[System]", "record": "bool | Sequence[int | str]", "pol": "bool | int | None", "dz": "float | ArrayLike | None"},
     "System.set_params": {"changes": "Mapping[str, float] | Sequence[tuple[str, float]]"},
     "System.with_params": {"changes": "Mapping[str, float] | Sequence[tuple[str, float]]"},
     "System.insert_surface": {"kw": "Any"},

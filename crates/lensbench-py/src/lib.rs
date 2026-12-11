@@ -18,6 +18,7 @@ mod imagesim;
 mod interference;
 mod many;
 mod names;
+mod surfs;
 use crate::errors::{index_err, runtime_err, type_err, value_err};
 use names::warn_all;
 mod analyses;
@@ -34,6 +35,9 @@ mod runs;
 mod search;
 mod soa;
 mod trace_opts;
+pub use surfs::residual_of;
+use surfs::RecArg;
+pub use surfs::{surf_of, SurfArg};
 use trace_opts::{compute, TraceOpts, TraceOut};
 mod usermodels;
 use soa::{a2, to_dict, Soa, Traced};
@@ -176,22 +180,6 @@ enum PolArg {
 enum GridArg {
     N(usize),
     Nxy((usize, usize)),
-}
-
-/// record: True (all surfaces) or a list of surface numbers (from 1)
-#[derive(FromPyObject, Clone)]
-enum RecArg {
-    Flag(bool),
-    Surfs(Vec<usize>),
-}
-
-impl RecArg {
-    fn surfs(self) -> (bool, Option<Vec<usize>>) {
-        match self {
-            RecArg::Flag(b) => (b, None),
-            RecArg::Surfs(v) => (true, Some(v)),
-        }
-    }
 }
 
 /// Where the rays come from
@@ -363,20 +351,6 @@ pub fn parse_changes(s: &System, c: &Bound<'_, PyAny>) -> PyResult<Vec<(Param, f
 fn floats(a: &PyArrayLike1<'_, f64, AllowTypeChange>) -> Vec<f64> {
     a.as_slice()
         .map_or_else(|_| a.as_array().iter().copied().collect(), <[f64]>::to_vec)
-}
-
-/// A surface by number or name
-#[derive(FromPyObject)]
-enum SurfArg {
-    Index(usize),
-    Name(String),
-}
-
-fn surf_of(s: &System, a: SurfArg) -> PyResult<usize> {
-    match a {
-        SurfArg::Index(j) => s.find_surface(&j.to_string()).map_err(err),
-        SurfArg::Name(n) => s.find_surface(&n).map_err(err),
-    }
 }
 
 impl PySystem {
@@ -1378,12 +1352,16 @@ impl PySystem {
         Ok((g.origin, g.at))
     }
 
-    /// Pairs of double reflections [(a, b), ...] (a > b, a reflects first). Surfaces first..=last (1 to the image surface if omitted; the image surface only with a coating)
-    #[pyo3(signature = (first=1, last=None))]
-    fn ghost_pairs(&self, first: usize, last: Option<usize>) -> Vec<(usize, usize)> {
+    /// Pairs of double reflections [(a, b), ...] (a > b, a reflects first). Surfaces first..=last (numbers or names; 1 to the image surface if omitted; the image surface only with a coating)
+    #[pyo3(signature = (first=SurfArg::Index(1), last=None))]
+    fn ghost_pairs(&self, first: SurfArg, last: Option<SurfArg>) -> PyResult<Vec<(usize, usize)>> {
         let s = self.sys();
-        let last = last.unwrap_or(s.image());
-        lensbench_analysis::ghost::pairs(&s, first, last)
+        let first = surf_of(&s, first)?;
+        let last = match last {
+            Some(a) => surf_of(&s, a)?,
+            None => s.image(),
+        };
+        Ok(lensbench_analysis::ghost::pairs(&s, first, last))
     }
 
     /// The field type: "angle", "object_height", "paraxial_image_height", "real_image_height",
@@ -1452,9 +1430,9 @@ impl PySystem {
     /// - field: a field number (from 1) or a normalized field (hx, hy). None when object is given
     /// - px, py: normalized pupil coordinates (1-D, same length; lists and float32 also work)
     /// - waves: a list of wavelength numbers (from 1). All wavelengths if omitted
-    /// - last: stop at this surface (the image surface if omitted)
-    /// - record: True also returns the intersections at all surfaces on the way (`rec_*`, shape (wavelength, surface, ray)). A list of surface numbers
-    ///   gives only those surfaces (except ignored surfaces and those after last; faster for systems with many surfaces)
+    /// - last: stop at this surface (number or name; the image surface if omitted)
+    /// - record: True also returns the intersections at all surfaces on the way (`rec_*`, shape (wavelength, surface, ray)). A list of surfaces
+    ///   (numbers or names such as "L1:0:back") gives only those surfaces (except ignored surfaces and those after last; faster for systems with many surfaces)
     /// - pol: the wavelength number for a polarization trace (True for the primary wavelength). Returns complex128 (ray, 2, 2) in `jones`.
     ///   Columns are the input polarization (unit vectors of local x and y on the object side), rows the x and y components of the exit field in local coordinates of the last surface.
     ///   The z components are `jones_z` ((ray, 2)). With coating amplitudes and phases; the phase convention is E ∝ exp(−ikL). NaN for stopped rays
@@ -1496,7 +1474,7 @@ impl PySystem {
         px: PyArrayLike1<'py, f64, AllowTypeChange>,
         py: PyArrayLike1<'py, f64, AllowTypeChange>,
         waves: Option<Vec<usize>>,
-        last: Option<usize>,
+        last: Option<SurfArg>,
         record: RecArg,
         pol: Option<PolArg>,
         pol_phase: bool,
@@ -1555,7 +1533,7 @@ impl PySystem {
         start: PyArrayLike2<'py, f64, AllowTypeChange>,
         direction: PyArrayLike2<'py, f64, AllowTypeChange>,
         waves: Option<Vec<usize>>,
-        last: Option<usize>,
+        last: Option<SurfArg>,
         record: RecArg,
         pol: Option<PolArg>,
         pol_phase: bool,
@@ -1618,7 +1596,7 @@ impl PySystem {
     ///
     /// - unknown: "object" (x and y of the object point [mm], finite object) or "pupil" (pupil coordinates px and py)
     /// - residual: one of ("position", surface, (x, y)) (local position on the surface − target), ("dirsum", surface1, surface2) (sum of the direction cosines
-    ///   l and m) and ("dirdiff", surface1, surface2) (difference)
+    ///   l and m) and ("dirdiff", surface1, surface2) (difference). Surfaces by number or name (a block surface such as "FP:0:back", or a comment)
     /// - object: the object (an object point (x, y) or a direction (l, m, n)). The initial value when the unknown is the object point. The object of field if omitted
     /// - field: the field when object is omitted (number or (hx, hy); on axis if omitted)
     /// - pupil: pupil coordinates. The initial value when the unknown is the pupil coordinates
@@ -1645,29 +1623,7 @@ impl PySystem {
             "pupil" => Unknown::Pupil,
             u => return Err(value_err(format!("unknown must be object or pupil ({u})"))),
         };
-        let kind: String = residual.get_item(0)?.extract()?;
-        let res = match (kind.to_ascii_lowercase().as_str(), residual.len()) {
-            ("position", 3) => Residual::Position {
-                surf: residual.get_item(1)?.extract()?,
-                target: {
-                    let (x, y): (f64, f64) = residual.get_item(2)?.extract()?;
-                    [x, y]
-                },
-            },
-            ("dirsum", 3) => Residual::DirSum {
-                s1: residual.get_item(1)?.extract()?,
-                s2: residual.get_item(2)?.extract()?,
-            },
-            ("dirdiff", 3) => Residual::DirDiff {
-                s1: residual.get_item(1)?.extract()?,
-                s2: residual.get_item(2)?.extract()?,
-            },
-            _ => {
-                return Err(value_err(
-                    "residual must be (\"position\", surface, (x, y)), (\"dirsum\", surface1, surface2) or (\"dirdiff\", surface1, surface2)",
-                ))
-            }
-        };
+        let res = residual_of(residual, &s, "residual")?;
         let obj = match (object, field) {
             (Some(o), None) => obj_spec(&s, o)?,
             (None, f) => {

@@ -94,7 +94,9 @@ pub mod prelude {
     pub use crate::ext::{self, Ext};
     pub use crate::grid::Grid2;
     pub use crate::par::{with_threads, CancelToken};
-    pub use crate::system::{FieldSel, Prescription, RecSel, System, TraceOpts};
+    pub use crate::system::{
+        FieldSel, Prescription, RecSel, SurfList, SurfName, SurfSel, System, TraceOpts,
+    };
     pub use crate::tansag::TanSag;
     pub use crate::vfs;
     pub use crate::waves::Waves;
@@ -120,7 +122,7 @@ pub fn init_from_env() {
     zpl_solve::set_default_dirs(dirs("LENSBENCH_MACROS"));
 }
 pub use sync::{LockExt, RwLockExt};
-pub use system::{FieldSel, Prescription, RecSel, System, TraceOpts};
+pub use system::{FieldSel, Prescription, RecSel, SurfList, SurfName, SurfSel, System, TraceOpts};
 pub use tansag::TanSag;
 pub use waves::Waves;
 

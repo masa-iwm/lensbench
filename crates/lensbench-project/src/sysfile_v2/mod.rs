@@ -170,6 +170,9 @@ pub struct Prescription {
     /// 名前で引けるパラメータ（プロジェクトの空気・絞りなどのブロックの id で `L.t`・`FP.semi`）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub names: Vec<lensbench_core::param::ParamName>,
+    /// 面の名前（プロジェクトのブロックの面 `L1:0`・`L1:0:back`・`T/L2:1`。解析に渡す面をこの名前で引ける）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub surface_names: Vec<lensbench_core::SurfName>,
     /// 機構部品
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mechanics: Vec<MechPart>,

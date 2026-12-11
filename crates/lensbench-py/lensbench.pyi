@@ -491,15 +491,15 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def cardinal(self, wave: int | None = None, first: int | None = None, last: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def cardinal(self, wave: int | None = None, first: int | str | None = None, last: int | str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Cardinal points: focal, principal, anti-principal, nodal and anti-nodal planes, and focal lengths
 
         Cardinal points (OpticStudio's Cardinal Points) of the paraxial system from surface first to surface last (Y-Z plane): the focal lengths in the media (negative in object space) and in air (EFFL), and the focal, principal, anti-principal, nodal and anti-nodal planes. Object-space points are measured from the vertex of surface first and image-space points from the vertex of surface last, each along its local z in lens units (with an odd number of mirrors the image-space index and focal length are negative, as in OpticStudio). Infinite for an afocal system
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             wave: Wavelength number (from 1; the primary wavelength if omitted)
-            first: First surface (from 1; 1 if omitted)
-            last: Last surface (the image surface if omitted). Image-space points are measured from its vertex
+            first: First surface (number from 1, or name; 1 if omitted)
+            last: Last surface (number or name; the image surface if omitted). Image-space points are measured from its vertex
 
         The same as System.run("cardinal", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
@@ -680,13 +680,13 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def footprint(self, surface: int | None = None, field: int | None = None, wave: int | None = None, rays: int = 21, no_vignetting_factors: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def footprint(self, surface: int | str | None = None, field: int | None = None, wave: int | None = None, rays: int = 21, no_vignetting_factors: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Footprint diagram: where the beam of each field and wavelength crosses a surface, against its aperture
 
         Footprint diagram (OpticStudio's Footprint Diagram): the local intersections on a surface of a grid of pupil rays for each field and wavelength, with the outline of the surface aperture, the largest radius and its fraction of the semi-diameter, the fraction of rays that reach the image unvignetted and the fraction clipped at this surface. Rays clipped before the surface are not drawn. The vignetting factors of the fields are used unless no_vignetting_factors
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
-            surface: Surface number (the stop surface if omitted)
+            surface: Surface (number or name; the stop surface if omitted)
             field: Field number (from 1; all fields if omitted)
             wave: Wavelength number (from 1; every wavelength if omitted)
             rays: Pupil ray grid (rays across the pupil diameter)
@@ -712,7 +712,7 @@ class System:
           fixed at their values and reported in warnings
         """
 
-    def full_field_aberration(self, field: int = 1, wave: int | None = None, shape: Literal["rectangular", "elliptical"] = "elliptical", half_x: float | None = None, half_y: float | None = None, nx: int = 11, ny: int = 11, aberration: Literal["defocus", "astigmatism", "coma", "term"] = "defocus", term: int | None = None, display: Literal["absolute", "relative", "average"] = "absolute", terms: int = 37, n: int = 32, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def full_field_aberration(self, field: int = 1, wave: int | None = None, shape: Literal["rectangular", "elliptical"] = "elliptical", half_x: float | None = None, half_y: float | None = None, nx: int = 11, ny: int = 11, aberration: Literal["defocus", "astigmatism", "coma", "term"] = "defocus", term: int | None = None, display: Literal["absolute", "relative", "average"] = "absolute", terms: int = 37, n: int = 32, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Zernike aberration over a grid of fields [waves]
 
         Full-field aberration (OpticStudio's Full-Field Aberration): the Zernike Standard fit of the wavefront (as zernike) at an nx × ny grid of fields centered on field, and the defocus (Z4), the astigmatism (Z5, Z6) or coma (Z7, Z8) magnitude and angle, or one term. Points outside the grid shape or the field normalization are null
@@ -785,8 +785,8 @@ class System:
     def ghost_origin(self, a: _Surf, b: _Surf) -> Any:
         """For each surface of a ghost system (ghost(a, b)) the original surface number (None for coordinate breaks put in between), and the reflecting surfaces (a, b)"""
 
-    def ghost_pairs(self, first: int = 1, last: int | None = None) -> list[tuple[int, int]]:
-        """Pairs of double reflections [(a, b), ...] (a > b, a reflects first). Surfaces first..=last (1 to the image surface if omitted; the image surface only with a coating)"""
+    def ghost_pairs(self, first: _Surf = ..., last: _Surf | None = None) -> list[tuple[int, int]]:
+        """Pairs of double reflections [(a, b), ...] (a > b, a reflects first). Surfaces first..=last (numbers or names; 1 to the image surface if omitted; the image surface only with a coating)"""
 
     def grid_distortion(self, wave: int | None = None, grid: int = 9, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Grid distortion: real chief ray image points of a square grid of fields against the paraxial ideal grid
@@ -1260,7 +1260,7 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def pop(self, surf: int | None = None, field: int = 1, wave: int | None = None, dist: float | None = None, to: int | None = None, method: Literal["auto", "fresnel", "angular", "direct"] = "auto", rays: int = 65, n: int = 256, half: float | None = None, no_aperture: bool = False, out_n: int | None = None, out_half: float | None = None, center: Sequence[float] | None = None, grid: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def pop(self, surf: int | str | None = None, field: int = 1, wave: int | None = None, dist: float | None = None, to: int | str | None = None, method: Literal["auto", "fresnel", "angular", "direct"] = "auto", rays: int = 65, n: int = 256, half: float | None = None, no_aperture: bool = False, out_n: int | None = None, out_half: float | None = None, center: Sequence[float] | None = None, grid: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Simple POP: irradiance of a field built from rays, propagated in a uniform medium
 
         Simple POP: build a field from rays on the tangent plane of a surface (with the surface aperture applied) and propagate it in a uniform medium over the distance dist (to the vertex plane of the next surface if omitted); the irradiance. --save writes the grid (csv, npz) or everything (json)
@@ -1286,7 +1286,7 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def pop_beam(self, start: int = 1, end: int | None = None, beam: Literal["gauss", "top-hat", "top-hat-rect", "rays", "file"] = "gauss", waist: Sequence[float] = ..., waist_z: Sequence[float] = ..., decenter: Sequence[float] = ..., field: int | None = None, wave: int | None = None, power: float = 1.0, n: int = 256, half: float | None = None, method: Literal["auto", "fresnel", "angular", "direct"] = "auto", stop_clip: bool = False, end_plane: Literal["normal", "tangent"] = "normal", thin: bool = False, fiber: Sequence[float] | None = None, fiber_decenter: Sequence[float] = ..., fiber_tilt: Sequence[float] = ..., beam_file: str | PathLike[str] | None = None, rays: int = 65, grid: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def pop_beam(self, start: int | str = 1, end: int | str | None = None, beam: Literal["gauss", "top-hat", "top-hat-rect", "rays", "file"] = "gauss", waist: Sequence[float] = ..., waist_z: Sequence[float] = ..., decenter: Sequence[float] = ..., field: int | None = None, wave: int | None = None, power: float = 1.0, n: int = 256, half: float | None = None, method: Literal["auto", "fresnel", "angular", "direct"] = "auto", stop_clip: bool = False, end_plane: Literal["normal", "tangent"] = "normal", thin: bool = False, fiber: Sequence[float] | None = None, fiber_decenter: Sequence[float] = ..., fiber_tilt: Sequence[float] = ..., beam_file: str | PathLike[str] | None = None, rays: int = 65, grid: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """POP through the system: a beam propagated surface by surface
 
         Physical optics propagation through the system: place an initial beam (gauss, top-hat, a field from rays, or a beam file) on the start surface and propagate it through the start surface to the end surface, with free-space diffraction between surfaces and a ray-traced phase at each surface (apertures, mirrors and coordinate breaks included); the irradiance on the end surface and a record per surface. --save writes the grid (csv, npz), everything (json) or the field as an OpticStudio beam file (zbf)
@@ -1438,7 +1438,7 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def rays(self, fields: Sequence[float] | None = None, waves: Sequence[float] | None = None, all_waves: bool = False, fan: Literal["y", "x", "cross", "grid", "ring"] = "grid", rays: int = 5, pupil: Sequence[float] | None = None, surface: Sequence[float] | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def rays(self, fields: Sequence[float] | None = None, waves: Sequence[float] | None = None, all_waves: bool = False, fan: Literal["y", "x", "cross", "grid", "ring"] = "grid", rays: int = 5, pupil: Sequence[float] | None = None, surface: str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Intersections, directions and optical path lengths of rays at each surface (1 row = 1 ray × 1 surface)
 
         Intersections, directions and optical path lengths of rays at each surface (1 row = 1 ray × 1 surface). --save writes csv, json or npz
@@ -1450,7 +1450,7 @@ class System:
             fan: Ray pattern
             rays: Number of rays (rays per direction for a fan or cross, the side for grid, the rays around for ring, plus the chief ray: n+1)
             pupil: Pupil coordinates directly (px,py,px,py,…). Takes precedence over fan and rays
-            surface: Surfaces to write (comma-separated; all if omitted)
+            surface: Surfaces to write (numbers or names, comma-separated; all if omitted)
 
         The same as System.run("rays", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
@@ -1627,7 +1627,7 @@ class System:
 
         - unknown: "object" (x and y of the object point [mm], finite object) or "pupil" (pupil coordinates px and py)
         - residual: one of ("position", surface, (x, y)) (local position on the surface − target), ("dirsum", surface1, surface2) (sum of the direction cosines
-          l and m) and ("dirdiff", surface1, surface2) (difference)
+          l and m) and ("dirdiff", surface1, surface2) (difference). Surfaces by number or name (a block surface such as "FP:0:back", or a comment)
         - object: the object (an object point (x, y) or a direction (l, m, n)). The initial value when the unknown is the object point. The object of field if omitted
         - field: the field when object is omitted (number or (hx, hy); on axis if omitted)
         - pupil: pupil coordinates. The initial value when the unknown is the pupil coordinates
@@ -1665,13 +1665,13 @@ class System:
     def surface_count(self) -> int:
         """Number of surfaces (including the object and image surfaces)"""
 
-    def surface_data(self, surf: int = 1, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def surface_data(self, surf: int | str = 1, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Surface data: thickness, diameter, edge thickness, index, and surface and element powers of one surface
 
         Surface data (OpticStudio's Surface Data) of surface surf at the primary wavelength: thickness, clear diameter, edge thickness to the next surface (x and y), the index of the medium after it at each wavelength, the power of the surface (n′ − n)·c as situated (the index after a mirror is negative), and when the surface is a face of a glass element (the glass after it, or the glass before it) the powers of both faces and of the element, its focal length and F-number (focal length / mechanical diameter), the same with the element in air, and the shape factor (R2 + R1)/(R2 − R1)
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
-            surf: Surface number (from 1 to the image surface)
+            surf: Surface (number from 1 to the image surface, or name)
 
         The same as System.run("surface-data", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
@@ -1778,15 +1778,15 @@ class System:
         errors (with samples true, also deltas and eval per trial)
         """
 
-    def trace(self, field: _Field | None, px: ArrayLike, py: ArrayLike, waves: Sequence[int] | None = None, last: int | None = None, record: bool | Sequence[int] = ..., pol: bool | int | None = None, pol_phase: bool = False, globals: bool = False, object: _ObjectPoint | None = None, grad: Sequence[str] | None = None, threads: int | None = None, pupil: str = "normalized", dz: float | ArrayLike | None = None, land: bool = False, pol_grid: Any = None) -> _TraceResult:
+    def trace(self, field: _Field | None, px: ArrayLike, py: ArrayLike, waves: Sequence[int] | None = None, last: _Surf | None = None, record: bool | Sequence[int | str] = ..., pol: bool | int | None = None, pol_phase: bool = False, globals: bool = False, object: _ObjectPoint | None = None, grad: Sequence[str] | None = None, threads: int | None = None, pupil: str = "normalized", dz: float | ArrayLike | None = None, land: bool = False, pol_grid: Any = None) -> _TraceResult:
         """Trace rays and return a dict of numpy arrays.
 
         - field: a field number (from 1) or a normalized field (hx, hy). None when object is given
         - px, py: normalized pupil coordinates (1-D, same length; lists and float32 also work)
         - waves: a list of wavelength numbers (from 1). All wavelengths if omitted
-        - last: stop at this surface (the image surface if omitted)
-        - record: True also returns the intersections at all surfaces on the way (`rec_*`, shape (wavelength, surface, ray)). A list of surface numbers
-          gives only those surfaces (except ignored surfaces and those after last; faster for systems with many surfaces)
+        - last: stop at this surface (number or name; the image surface if omitted)
+        - record: True also returns the intersections at all surfaces on the way (`rec_*`, shape (wavelength, surface, ray)). A list of surfaces
+          (numbers or names such as "L1:0:back") gives only those surfaces (except ignored surfaces and those after last; faster for systems with many surfaces)
         - pol: the wavelength number for a polarization trace (True for the primary wavelength). Returns complex128 (ray, 2, 2) in `jones`.
           Columns are the input polarization (unit vectors of local x and y on the object side), rows the x and y components of the exit field in local coordinates of the last surface.
           The z components are `jones_z` ((ray, 2)). With coating amplitudes and phases; the phase convention is E ∝ exp(−ikL). NaN for stopped rays
@@ -1821,7 +1821,7 @@ class System:
         object for an object. With record, rec_surfaces and rec_x … rec_opl (rec_gx, rec_gy, rec_gz are global)
         """
 
-    def trace_rays(self, start: ArrayLike, direction: ArrayLike, waves: Sequence[int] | None = None, last: int | None = None, record: bool | Sequence[int] = ..., pol: bool | int | None = None, pol_phase: bool = False, globals: bool = False, frame: str = "object", grad: Sequence[str] | None = None, threads: int | None = None, dz: float | ArrayLike | None = None, land: bool = False) -> _TraceResult:
+    def trace_rays(self, start: ArrayLike, direction: ArrayLike, waves: Sequence[int] | None = None, last: _Surf | None = None, record: bool | Sequence[int | str] = ..., pol: bool | int | None = None, pol_phase: bool = False, globals: bool = False, frame: str = "object", grad: Sequence[str] | None = None, threads: int | None = None, dz: float | ArrayLike | None = None, land: bool = False) -> _TraceResult:
         """Trace from start positions and directions given directly. The returned dict is the same as [`trace`] (without hx, hy and object).
 
         - start, direction: (ray, 3) arrays. Directions are normalized (a zero vector is a stopped ray). The optical path length is from the start position
@@ -1928,7 +1928,7 @@ class System:
     def with_params(self, changes: Mapping[str, float] | Sequence[tuple[str, float]]) -> System:
         """Return a new changed system (the original system is not changed; a light copy)"""
 
-    def zernike(self, field: int | None = None, wave: int | None = None, kind: Literal["standard", "fringe", "annular"] = "standard", obscuration: float = 0.0, terms: int = 37, n: int = 64, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def zernike(self, field: int | None = None, wave: int | None = None, kind: Literal["standard", "fringe", "annular"] = "standard", obscuration: float = 0.0, terms: int = 37, n: int = 64, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Zernike coefficients [waves]
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
@@ -1940,13 +1940,13 @@ class System:
             n: Grid side
             subaperture: Subaperture [Sx, Sy, Sr]: fit only over the circle of normalized radius Sr centered at (Sx, Sy) of the normalized pupil, with the grid and terms in that circle's coordinates (OpticStudio's Sx, Sy, Sr). The OPD is referenced to the ray at the subaperture center
             vertex: Reference the OPD to the image surface vertex instead of the chief ray: adds the tilt of the chief ray's offset from the vertex (OpticStudio's Ref OPD To Vertex)
-            surface: Surface to evaluate at (the image if omitted): the surfaces after it are removed and a flat image is put at its paraxial focus (OpticStudio's Surface; for a surface before the stop, the stop is moved to the entrance pupil). Fields by angle or object height only
+            surface: Surface to evaluate at (number or name; the image if omitted): the surfaces after it are removed and a flat image is put at its paraxial focus (OpticStudio's Surface; for a surface before the stop, the stop is moved to the entrance pupil). Fields by angle or object height only
 
         The same as System.run("zernike", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def zernike_field(self, wave: int | None = None, kind: Literal["standard", "fringe", "annular"] = "standard", obscuration: float = 0.0, terms: int = 37, coefs: Sequence[float] = ..., points: int = 21, axis: Literal["y", "x", "-y", "-x"] = "y", n: int = 64, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def zernike_field(self, wave: int | None = None, kind: Literal["standard", "fringe", "annular"] = "standard", obscuration: float = 0.0, terms: int = 37, coefs: Sequence[float] = ..., points: int = 21, axis: Literal["y", "x", "-y", "-x"] = "y", n: int = 64, subaperture: Sequence[float] | None = None, vertex: bool = False, surface: int | str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Zernike coefficients versus field [waves]
 
         Zernike coefficients versus field (OpticStudio's Zernike Coefficients vs. Field): the Zernike fit of the wavefront (the same as zernike) at points steps of the normalized field 0 to 1 along axis, and the coefficients of the terms coefs. Polychromatic if wave is omitted. A point whose fit fails is null with a warning
@@ -2142,7 +2142,7 @@ def swap_search(project: _StrPath, spec: Any, glass_dirs: Sequence[_StrPath] | N
     """
 
 
-def trace_many(systems: Sequence[System], field: _Field | None, px: ArrayLike, py: ArrayLike, waves: Sequence[int] | None = None, last: int | None = None, record: bool | Sequence[int] = ..., pol: bool | int | None = None, pol_phase: bool = False, globals: bool = False, object: _ObjectPoint | None = None, grad: Sequence[str] | None = None, threads: int | None = None, pupil: str = "normalized", dz: float | ArrayLike | None = None, land: bool = False) -> list[_TraceResult]:
+def trace_many(systems: Sequence[System], field: _Field | None, px: ArrayLike, py: ArrayLike, waves: Sequence[int] | None = None, last: _Surf | None = None, record: bool | Sequence[int | str] = ..., pol: bool | int | None = None, pol_phase: bool = False, globals: bool = False, object: _ObjectPoint | None = None, grad: Sequence[str] | None = None, threads: int | None = None, pupil: str = "normalized", dz: float | ArrayLike | None = None, land: bool = False) -> list[_TraceResult]:
     """Trace many systems together in one call. Returns a list of dicts, one per system,
     each bit for bit the same as `systems[i].trace(field, px, py, ...)` (for any number of threads).
 

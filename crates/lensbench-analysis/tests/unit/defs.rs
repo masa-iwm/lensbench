@@ -34,6 +34,12 @@ fn params_from_schema() {
         g.iter().find(|p| p.name == "out").unwrap().ty,
         ParamTy::Path
     );
+    // 面（番号か名前）: 省けないもの・省けるもの
+    let first = g.iter().find(|p| p.name == "first").unwrap();
+    assert_eq!((first.ty, first.optional), (ParamTy::Surface, false));
+    assert_eq!(first.default, json!(1));
+    let last = g.iter().find(|p| p.name == "last").unwrap();
+    assert_eq!((last.ty, last.optional), (ParamTy::Surface, true));
 }
 
 fn a0() -> lensbench_core::System {

@@ -25,6 +25,7 @@ ANNOTATIONS = {
     "choice": "str",
     "str": "str",
     "path": "str | PathLike[str]",
+    "surface": "int | str",
 }
 
 

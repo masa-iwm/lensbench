@@ -265,7 +265,7 @@ pub fn same_system(a: &System, b: &System) -> lensbench_core::Result<()> {
 fn comparable(s: &System) -> lensbench_core::Result<Value> {
     let mut v = sysfile::internal_value(s)?;
     let m = v.as_object_mut().ok_or("system is not an object")?;
-    // パラメータの別名（ブロックの id）は値を変えないので比べない
+    // パラメータ・面の別名（ブロックの id）は値を変えないので比べない
     for k in [
         "name",
         "import_notes",
@@ -273,6 +273,7 @@ fn comparable(s: &System) -> lensbench_core::Result<Value> {
         "units",
         "configs",
         "names",
+        "surface_names",
     ] {
         m.remove(k);
     }

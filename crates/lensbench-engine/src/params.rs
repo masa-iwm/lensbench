@@ -2,7 +2,7 @@
 //!
 //! 形はプラグインの設定の項目（[`lensbench_core::plugin::ParamSpec`]）の JSON と同じ:
 //! `{"name", "type", "default", "unit", "doc", "choices"?, "len"?, "min"?, "required"?}`。`type` は `num`（実数）・`count`
-//! （0 以上の整数）・`int`・`flag`（旗）・`str`・`choice`・`nums`（数の並び）・`path`・`paths`・`json`。
+//! （0 以上の整数）・`int`・`flag`（旗）・`str`・`choice`・`nums`（数の並び）・`path`・`paths`・`json`・`surface`（面の番号か名前）。
 
 use lensbench_core::plugin::{ParamSpec, ParamType, Value as PVal};
 use serde_json::{json, Value};

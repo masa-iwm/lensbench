@@ -78,8 +78,8 @@ pub(super) struct RaysParams {
     pub rays: usize,
     /// Pupil coordinates directly (px,py,px,py,…). Takes precedence over fan and rays
     pub pupil: Option<Vec<f64>>,
-    /// Surfaces to write (comma-separated; all if omitted)
-    pub surface: Option<Vec<usize>>,
+    /// Surfaces to write (numbers or names, comma-separated; all if omitted)
+    pub surface: Option<lensbench_core::SurfList>,
 }
 
 impl Default for RaysParams {
@@ -166,7 +166,8 @@ fn ray_options(s: &lensbench_core::System, p: &RaysParams) -> Result<table::RayO
         None => scene::pupil(p.fan.scene(), p.rays),
     };
     let img = s.image();
-    if let Some(j) = p.surface.iter().flatten().find(|&&j| j == 0 || j > img) {
+    let surfaces = p.surface.as_ref().map(|x| x.indices(s)).transpose()?;
+    if let Some(j) = surfaces.iter().flatten().find(|&&j| j == 0 || j > img) {
         return Err(Error::Invalid(format!(
             "surface {j} can't be written (1 to {img})"
         )));
@@ -181,7 +182,7 @@ fn ray_options(s: &lensbench_core::System, p: &RaysParams) -> Result<table::RayO
         waves,
         px,
         py,
-        surfaces: p.surface.clone(),
+        surfaces,
     })
 }
 
@@ -208,7 +209,7 @@ pub(super) enum PopHow {
 pub(super) struct PopParams {
     /// Surface to build the field at (from 1; in the medium after it, on the tangent plane). If omitted, with only plane dummy surfaces in between
     /// The last surface that can be propagated to the image (propagates to the image if neither dist nor to is given)
-    pub surf: Option<usize>,
+    pub surf: Option<lensbench_core::SurfSel>,
     /// Field number (from 1)
     #[schemars(extend("x-min" = 1))]
     pub field: usize,
@@ -218,7 +219,7 @@ pub(super) struct PopParams {
     #[schemars(extend("x-unit" = "mm"))]
     pub dist: Option<f64>,
     /// Surface to propagate to (only plane dummy surfaces in between). The next surface if neither dist nor to is given
-    pub to: Option<usize>,
+    pub to: Option<lensbench_core::SurfSel>,
     /// Method
     pub method: PopHow,
     /// Number of rays on a side of the pupil grid
@@ -346,9 +347,10 @@ impl Analysis for Pop {
     }
     fn run(&self, cx: &Cx<'_>, p: &PopParams) -> Result<PopOut> {
         let s = cx.system;
-        let (surf, to) = match p.surf {
-            Some(j) => (j, p.to),
-            None => pop_surfaces(s, p.dist, p.to)?,
+        let to = p.to.as_ref().map(|x| x.index(s)).transpose()?;
+        let (surf, to) = match &p.surf {
+            Some(x) => (x.index(s)?, to),
+            None => pop_surfaces(s, p.dist, to)?,
         };
         let fi = fields(s, Some(p.field))?[0];
         let w = wave(s, p.wave)?;

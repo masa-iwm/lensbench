@@ -18,7 +18,7 @@ pub(crate) fn trace_many<'py>(
     px: PyArrayLike1<'py, f64, AllowTypeChange>,
     py: PyArrayLike1<'py, f64, AllowTypeChange>,
     waves: Option<Vec<usize>>,
-    last: Option<usize>,
+    last: Option<SurfArg>,
     record: RecArg,
     pol: Option<PolArg>,
     pol_phase: bool,
@@ -41,7 +41,7 @@ pub(crate) fn trace_many<'py>(
         let o = TraceOpts::new(
             &s,
             waves.clone(),
-            last,
+            last.clone(),
             record.clone(),
             pol.clone(),
             pol_phase,

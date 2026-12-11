@@ -48,10 +48,9 @@ pub(super) enum EndHow {
 #[serde(default, deny_unknown_fields)]
 pub(super) struct PopBeamParams {
     /// Surface the initial beam starts at (in the medium before it, normal to the chief ray of the field; the beam passes this surface first)
-    #[schemars(extend("x-min" = 1))]
-    pub start: usize,
+    pub start: lensbench_core::SurfSel,
     /// Surface to propagate to (the image if omitted)
-    pub end: Option<usize>,
+    pub end: Option<lensbench_core::SurfSel>,
     /// Initial beam
     pub beam: BeamKind,
     /// Waist radius x[,y] (gauss), radius x[,y] (top-hat) or half width x[,y] (top-hat-rect)
@@ -106,7 +105,7 @@ pub(super) struct PopBeamParams {
 impl Default for PopBeamParams {
     fn default() -> Self {
         PopBeamParams {
-            start: 1,
+            start: 1.into(),
             end: None,
             beam: BeamKind::Gauss,
             waist: vec![1.0],
@@ -239,8 +238,11 @@ impl Analysis for PopBeam {
             }
         };
         let o = PopSysOpts {
-            start: p.start,
-            end: p.end.unwrap_or(s.image()),
+            start: p.start.index(s)?,
+            end: match &p.end {
+                Some(x) => x.index(s)?,
+                None => s.image(),
+            },
             field: if p.beam == BeamKind::Rays {
                 field.or(Some(FieldSel::Index(0)))
             } else {
@@ -284,7 +286,7 @@ impl Analysis for PopBeam {
         let last = r.steps.last();
         let mut v = json!({
             "unit": "mm, W/mm²",
-            "start": p.start, "end": o.end, "surface": o.end,
+            "start": o.start, "end": o.end, "surface": o.end,
             "wavelength_um": s.wavelengths[w], "beam": p.beam,
             "distance": last.map_or(0.0, |st| st.distance),
             "method": last.and_then(|st| st.method).map(|m| format!("{m:?}").to_lowercase()),

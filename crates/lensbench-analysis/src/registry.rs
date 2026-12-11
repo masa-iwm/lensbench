@@ -270,6 +270,8 @@ pub enum ParamTy {
     Paths,
     /// JSON のオブジェクト（センサの設定など。スキーマの `x-kind = "json"`。CLI は JSON の文字列、GUI は項目の欄）
     Json,
+    /// 面（[`lensbench_core::SurfSel`]、スキーマの `x-kind = "surface"`）: 番号か名前。数字だけなら番号の数で渡す
+    Surface,
 }
 
 impl ParamTy {
@@ -286,6 +288,7 @@ impl ParamTy {
             ParamTy::Path => "path",
             ParamTy::Paths => "path",
             ParamTy::Json => "json",
+            ParamTy::Surface => "surface",
         }
     }
 }
@@ -615,8 +618,20 @@ pub fn params_of(schema: &Value, defaults: &Value) -> Vec<Param> {
             let t = types(s);
             let ch = choices(s);
             let ext = |k: &str| s.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+            // 省ける面（Option）は anyOf の中に x-kind がある
+            let surface = [s]
+                .into_iter()
+                .chain(
+                    s.get("anyOf")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten(),
+                )
+                .any(|x| x.get("x-kind").and_then(Value::as_str) == Some("surface"));
             let item_ty = s.get("items").map(types).unwrap_or_default();
-            let ty = if ext("x-kind") == "json" {
+            let ty = if surface {
+                ParamTy::Surface
+            } else if ext("x-kind") == "json" {
                 ParamTy::Json
             } else if ext("x-kind") == "path" {
                 if t.contains(&"array") {

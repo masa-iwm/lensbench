@@ -538,13 +538,13 @@ impl Analysis for Prescription {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct SurfaceDataParams {
-    /// Surface number (from 1 to the image surface)
-    pub surf: usize,
+    /// Surface (number from 1 to the image surface, or name)
+    pub surf: lensbench_core::SurfSel,
 }
 
 impl Default for SurfaceDataParams {
     fn default() -> Self {
-        SurfaceDataParams { surf: 1 }
+        SurfaceDataParams { surf: 1.into() }
     }
 }
 
@@ -615,7 +615,7 @@ impl Analysis for SurfaceData {
     fn run(&self, cx: &Cx<'_>, p: &SurfaceDataParams) -> Result<SurfaceDataOut> {
         let s = cx.system;
         let img = s.image();
-        let j = p.surf;
+        let j = p.surf.index(s)?;
         if j < 1 || j > img {
             return Err(Error::Invalid(format!(
                 "surface {j} (from 1 to the image surface {img})"

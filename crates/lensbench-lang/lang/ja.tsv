@@ -1584,7 +1584,7 @@ the shape of {name} must be (rays, 3) ({:?})	{name} の形は (光線, 3)（{:?}
 start and direction have different numbers of rays ({} and {})	start と direction の本数が違います（{} と {}）
 frame must be "object" or "global" ({f})	frame は "object" か "global"（{f}）
 unknown must be object or pupil ({u})	unknown は object か pupil（{u}）
-residual must be ("position", surface, (x, y)), ("dirsum", surface1, surface2) or ("dirdiff", surface1, surface2)	residual は ("position", 面, (x, y))、("dirsum", 面1, 面2)、("dirdiff", 面1, 面2)
+{what} must be ("position", surface, (x, y)), ("dirsum", surface1, surface2) or ("dirdiff", surface1, surface2)	{what} は ("position", 面, (x, y))、("dirsum", 面1, 面2)、("dirdiff", 面1, 面2)
 not both object and field	object と field は一緒に与えません
 reloading the system: {e}	システムの再読み込み: {e}
 setting {k} must be a number, bool, string or list of numbers	設定 {k} は数・真偽・文字列・数の並びに
@@ -2208,8 +2208,8 @@ Zernike coefficients [waves]	Zernike 係数 [波]
 standard, fringe or annular	standard・fringe・annular
 Number of terms	項数
 Ghosts (double reflections): focus position, blur at the image and intensity ratio	ゴースト（2 回反射）の一覧: 焦点の位置・像面でのぼけ・強度の比
-First surface to reflect at	反射させる最初の面
-Last surface to reflect at (the image surface if omitted; the image surface reflects only when it has a coating)	反射させる最後の面（省略で像面。像面はコーティングがあるときだけ反射させる）
+First surface to reflect at (number or name)	反射させる最初の面（番号か名前）
+Last surface to reflect at (number or name; the image surface if omitted; the image surface reflects only when it has a coating)	反射させる最後の面（番号か名前、省略で像面。像面はコーティングがあるときだけ反射させる）
 Measured coating tables (LBCT) and models (LBCM) (more than one allowed)	コーティングの実測表（LBCT）・モデル（LBCM）のファイル（複数可）
 Folder to write the expanded ghost systems to (ghost_a_b.zmx)	展開したゴーストのシステムを書くフォルダ（ghost_a_b.zmx）
 Diffraction MTF (modulation, tangential and sagittal). Polychromatic if wave is omitted	回折 MTF（変調度、タンジェンシャル・サジタル）。wave を省くと多色
@@ -2266,7 +2266,7 @@ All wavelengths (takes precedence over waves)	全波長（waves より優先）
 Ray pattern	光線の並び
 Number of rays (rays per direction for a fan or cross, the side for grid, the rays around for ring, plus the chief ray: n+1)	光線の本数（扇・十字は片方向の本数、grid は一辺、ring は周の本数で、主光線を追加した n+1 本）
 Pupil coordinates directly (px,py,px,py,…). Takes precedence over fan and rays	瞳座標を直接（px,py,px,py,…）。fan・rays より優先
-Surfaces to write (comma-separated; all if omitted)	書く面（カンマ区切り、省略で全部）
+Surfaces to write (numbers or names, comma-separated; all if omitted)	書く面（番号か名前のカンマ区切り、省略で全部）
 Simple POP: irradiance of a field built from rays, propagated in a uniform medium	簡易 POP: 光線から作った場を一様な媒質の中で伝えた放射照度
 Surface to build the field at (from 1; in the medium after it, on the tangent plane). If omitted, with only plane dummy surfaces in between	場を作る面（1 始まり。その面の後の媒質の中、接平面の上）。省略で、間に平面のダミー面だけを挟んで
 The last surface that can be propagated to the image (propagates to the image if neither dist nor to is given)	像面まで伝えられる最後の面（dist も to もなければ像面まで伝える）
@@ -2913,7 +2913,7 @@ distortion	歪曲
 lateral color needs two or more wavelengths	倍率色収差には 2 つ以上の波長が必要です
 wavelength range {lo} to {hi} µm	波長の範囲 {lo} から {hi} µm
 field ({}, {})	視野 ({}, {})
-Surface number (the stop surface if omitted)	面の番号（省略で絞りの面）
+Surface (number or name; the stop surface if omitted)	面（番号か名前、省略で絞りの面）
 Pupil ray grid (rays across the pupil diameter)	瞳の光線のグリッド（瞳の直径の光線の数）
 Ignore the vignetting factors of the fields (only the surface apertures clip the full pupil)	視野のケラレ係数を使わない（瞳全体を面の開口だけでケラす）
 Ignore the vignetting factors of the fields (only the surface apertures clip the full pupil; when remove_vignetting_factors is off)	視野のケラレ係数を使わない（瞳全体を面の開口だけでケラす。remove_vignetting_factors を切ったとき）
@@ -3206,8 +3206,8 @@ Obscuration ratio of the annular pupil (annular only; 0 or more and below 1, ray
 Obscuration ratio of the annular pupil (annular only)	円環の瞳の遮蔽比（annular だけ）
 Number of terms of the fit	フィッティングの項数
 Term numbers to show (from 1; every fitted term if empty)	表示する項の番号（1 始まり、空ならフィッティングした項の全部）
-First surface (from 1; 1 if omitted)	最初の面（1 始まり、省略で 1）
-Last surface (the image surface if omitted). Image-space points are measured from its vertex	最後の面（省略で像面）。像空間の点はその頂点から測る
+First surface (number from 1, or name; 1 if omitted)	最初の面（1 始まりの番号か名前、省略で 1）
+Last surface (number or name; the image surface if omitted). Image-space points are measured from its vertex	最後の面（番号か名前、省略で像面）。像空間の点はその頂点から測る
 term {t} is not among the fitted terms 1 to {}	項 {t} はフィッティングの項 1〜{} にありません
 obscuration is only for kind annular	obscuration は kind が annular のときだけ使えます
 obscuration must be 0 or more and below 1 ({obscuration})	obscuration は 0 以上 1 未満にしてください（{obscuration}）
@@ -3239,7 +3239,7 @@ Prescription data: system data, surfaces, edge thicknesses, indices, global coor
 Prescription data (OpticStudio's Prescription Data): the general data of the system (focal lengths, F-numbers, NA, pupils, total track and the like at the primary wavelength), the fields and wavelengths, the surface table (type, radius, thickness, glass, clear and mechanical diameters, conic), the edge thickness to the next surface (thickness + sag of the next surface at its clear semi-diameter − sag of this surface at its clear semi-diameter, along x and y), the index of each medium at each wavelength and its thermal expansion, the global vertex, rotation matrix and tilts and the center of curvature of each surface (relative to the global reference surface), the volume, density and mass of each glass element (the edge of the smaller face is squared up to the larger clear semi-diameter), the working F-number of each field and wavelength (tangential and sagittal) and the cardinal points of each wavelength. Densities and thermal expansions come from the glass catalogs (none for model glasses)	処方のまとめ（OpticStudio の Prescription Data）: システムの一般のデータ（主波長の焦点距離・F 値・NA・瞳・全長など）、視野と波長、面の表（種類・半径・厚み・硝材・有効径とレンズの径・コーニック）、次の面までの縁の厚み（厚み + 次の面のクリア半径での矢高 − この面のクリア半径での矢高、x と y の向き）、各媒質の波長ごとの屈折率と熱膨張係数、各面のグローバル座標の頂点・回転行列・チルトと曲率中心（グローバル座標の基準の面に対して）、硝材の要素ごとの体積・密度・質量（小さい方の面の縁を大きい方のクリア半径まで平らに延ばす）、視野・波長ごとの作動 F 値（タンジェンシャルとサジタル）、波長ごとの基点。密度と熱膨張係数は硝材のカタログから（モデル硝材には無い）
 Surface data: thickness, diameter, edge thickness, index, and surface and element powers of one surface	面のデータ: 1 つの面の厚み・径・縁の厚み・屈折率と、面・要素のパワー
 Surface data (OpticStudio's Surface Data) of surface surf at the primary wavelength: thickness, clear diameter, edge thickness to the next surface (x and y), the index of the medium after it at each wavelength, the power of the surface (n′ − n)·c as situated (the index after a mirror is negative), and when the surface is a face of a glass element (the glass after it, or the glass before it) the powers of both faces and of the element, its focal length and F-number (focal length / mechanical diameter), the same with the element in air, and the shape factor (R2 + R1)/(R2 − R1)	面のデータ（OpticStudio の Surface Data）: 面 surf の主波長での厚み、クリア径、次の面までの縁の厚み（x と y）、面の後ろの媒質の波長ごとの屈折率、置かれたままの面のパワー (n′ − n)·c（ミラーの後ろの屈折率は負）。面が硝材の要素の面なら（後ろか前が硝材）、両面と要素のパワー、焦点距離と F 値（焦点距離 / レンズの径）、要素を空気中に置いたときの同じ値、形状係数 (R2 + R1)/(R2 − R1)
-Surface number (from 1 to the image surface)	面の番号（1 から像面まで）
+Surface (number from 1 to the image surface, or name)	面（1 から像面までの番号か名前）
 surface {j} (from 1 to the image surface {img})	面 {j}（1 から像面 {img} まで）
 no thermal expansion or density for {} in the glass catalogs	硝材のカタログに {} の熱膨張係数・密度がありません
 no angular magnification: the paraxial chief ray is parallel to the axis in object space	角倍率は決まりません: 物体空間の近軸主光線が光軸に平行です
@@ -3293,7 +3293,7 @@ Reference the OPD to the image surface vertex (as zernike)	OPD を像面の頂�
 Surface to evaluate at (as zernike; the image if omitted)	評価する面（zernike と同じ、省くと像面）
 Subaperture [Sx, Sy, Sr]: fit only over the circle of normalized radius Sr centered at (Sx, Sy) of the normalized pupil, with the grid and terms in that circle's coordinates (OpticStudio's Sx, Sy, Sr). The OPD is referenced to the ray at the subaperture center	部分開口 [Sx, Sy, Sr]: 正規化瞳の (Sx, Sy) を中心とする正規化半径 Sr の円の上だけでフィッティングする。グリッドと項はその円の座標（OpticStudio の Sx・Sy・Sr）。OPD は部分開口の中心の光線を基準にする
 Reference the OPD to the image surface vertex instead of the chief ray: adds the tilt of the chief ray's offset from the vertex (OpticStudio's Ref OPD To Vertex)	頂点を基準: OPD を主光線でなく像面の頂点に対して測る。主光線の像点の頂点からのずれの分のチルトを足す（OpticStudio の Ref OPD To Vertex）
-Surface to evaluate at (the image if omitted): the surfaces after it are removed and a flat image is put at its paraxial focus (OpticStudio's Surface; for a surface before the stop, the stop is moved to the entrance pupil). Fields by angle or object height only	評価する面（省くと像面）: その後ろの面を除き、その面の近軸の焦点に平らな像面を置く（OpticStudio の Surface。絞りより前の面では絞りを入射瞳に移す）。視野は角度か物体高のときだけ
+Surface to evaluate at (number or name; the image if omitted): the surfaces after it are removed and a flat image is put at its paraxial focus (OpticStudio's Surface; for a surface before the stop, the stop is moved to the entrance pupil). Fields by angle or object height only	評価する面（番号か名前、省くと像面）: その後ろの面を除き、その面の近軸の焦点に平らな像面を置く（OpticStudio の Surface。絞りより前の面では絞りを入射瞳に移す）。視野は角度か物体高のときだけ
 Subaperture [Sx, Sy, Sr] (as zernike)	部分開口 [Sx, Sy, Sr]（zernike と同じ）
 Zernike aberration over a grid of fields [waves]	視野のグリッドの上の Zernike の収差 [波]
 Full-field aberration (OpticStudio's Full-Field Aberration): the Zernike Standard fit of the wavefront (as zernike) at an nx × ny grid of fields centered on field, and the defocus (Z4), the astigmatism (Z5, Z6) or coma (Z7, Z8) magnitude and angle, or one term. Points outside the grid shape or the field normalization are null	視野全体の収差（OpticStudio の Full-Field Aberration）: field を中心とする nx × ny の視野のグリッドの各点で波面を Zernike Standard でフィッティング（zernike と同じ）、焦点ずれ（Z4）、非点（Z5・Z6）かコマ（Z7・Z8）の大きさと向き、または 1 つの項を出す。グリッドの形・視野の正規化の外の点は null

@@ -88,7 +88,7 @@ fn arg_of(p: &Param) -> Arg {
                     .map(|c| leak(c.clone()))
                     .collect::<Vec<_>>(),
             )),
-        ParamTy::Str | ParamTy::Nums | ParamTy::Json => {
+        ParamTy::Str | ParamTy::Nums | ParamTy::Json | ParamTy::Surface => {
             a.allow_hyphen_values(p.ty == ParamTy::Nums)
         }
         ParamTy::Path => a.value_parser(clap::value_parser!(PathBuf)),
@@ -261,6 +261,13 @@ pub(crate) fn parse(a: &dyn DynAnalysis, m: &ArgMatches) -> lensbench_core::Resu
             ParamTy::Choice | ParamTy::Str => {
                 m.get_one::<String>(id).map(|x| Value::from(x.clone()))
             }
+            // 面: 数字だけなら番号、ほかは名前
+            ParamTy::Surface => m
+                .get_one::<String>(id)
+                .map(|x| match x.trim().parse::<u64>() {
+                    Ok(j) => Value::from(j),
+                    Err(_) => Value::from(x.clone()),
+                }),
             ParamTy::Nums => m.get_one::<String>(id).map(|x| nums(x, &p)).transpose()?,
             ParamTy::Json => m
                 .get_one::<String>(id)

@@ -17,8 +17,8 @@ use crate::sweep::steps01;
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct FootprintParams {
-    /// Surface number (the stop surface if omitted)
-    pub surface: Option<usize>,
+    /// Surface (number or name; the stop surface if omitted)
+    pub surface: Option<lensbench_core::SurfSel>,
     /// Field number (from 1; all fields if omitted)
     pub field: Option<usize>,
     /// Wavelength number (from 1; every wavelength if omitted)
@@ -107,8 +107,8 @@ impl Analysis for Footprint {
     }
     fn run(&self, cx: &Cx<'_>, p: &FootprintParams) -> Result<FootprintOut> {
         let s = cx.system;
-        let j = match p.surface {
-            Some(j) => j,
+        let j = match &p.surface {
+            Some(x) => x.index(s)?,
             None => s.surfaces.iter().position(|d| d.stop).unwrap_or(1),
         };
         if j == 0 || j > s.image() {

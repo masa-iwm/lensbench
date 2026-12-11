@@ -86,7 +86,7 @@ pub(super) struct FullFieldParams {
     /// Reference the OPD to the image surface vertex (as zernike)
     pub vertex: bool,
     /// Surface to evaluate at (as zernike; the image if omitted)
-    pub surface: Option<usize>,
+    pub surface: Option<lensbench_core::SurfSel>,
 }
 
 impl Default for FullFieldParams {
@@ -211,7 +211,7 @@ impl Analysis for FullField {
         let mut ys = steps(c.y, hy, p.ny.max(1));
         ys.sort_by(f64::total_cmp);
         let (fnx, fny) = s.field_norm_values();
-        let (t, o) = zern_opts(s, p.subaperture, p.vertex, p.surface)?;
+        let (t, o) = zern_opts(s, p.subaperture, p.vertex, p.surface.as_ref())?;
         let pts: Vec<(usize, usize)> = (0..ys.len())
             .flat_map(|iy| (0..xs.len()).map(move |ix| (ix, iy)))
             .collect();

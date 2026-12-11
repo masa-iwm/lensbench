@@ -158,7 +158,8 @@ pub(crate) fn link(
 
 /// 空気・絞りのブロックの id で引くパラメータ（[`lensbench_core::param::ParamName`]）: 空気 `id.t` は空気が入る最初の面の
 /// 厚さ（鏡・BS の反射の後は系の厚さの符号で負）、絞り `id.semi` は絞りの面の半直径。同じ空気をまた通る面（往復・BS の
-/// 道）は最初の面の厚さのピックアップ（ずれが同じだけ入るよう倍率は向きの符号、差はオフセット）にする。足したピックアップを返す
+/// 道）は最初の面の厚さのピックアップ（ずれが同じだけ入るよう倍率は向きの符号、差はオフセット）にする。面の名前（[`crate::faces::surface_names`]）も
+/// 付ける。足したピックアップを返す
 pub(crate) fn name_blocks(
     s: &mut System,
     map: &[SurfOrigin],
@@ -261,9 +262,11 @@ pub(crate) fn name_blocks(
             }
         }
     }
+    let surface_names = crate::faces::surface_names(s, map);
     s.edit_raw(|rx| {
         rx.pickups.extend(add.iter().copied());
         rx.names = names;
+        rx.surface_names = surface_names;
         Ok(())
     })?;
     Ok(add)
