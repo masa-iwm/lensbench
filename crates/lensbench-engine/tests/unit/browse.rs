@@ -195,7 +195,7 @@ fn catalog_mirror_is_listed() {
     assert!((m["efl"].as_f64().unwrap() - 100.0).abs() < 1e-9, "{m}");
     assert!((m["diameter"].as_f64().unwrap() - 25.4).abs() < 1e-9, "{m}");
 }
-/// lensbench 形式のカタログ（ユーザーカタログの .json）: BS・鏡・玉
+/// lensbench 形式のカタログ（ユーザーカタログの .json）: BS・鏡・プリズム・玉
 #[test]
 fn json_catalog_parts() {
     let v = lenses(
@@ -252,6 +252,24 @@ fn json_catalog_parts() {
     assert_eq!(pol["jones"], true);
     assert_eq!(pol["diameter"], 25.4);
     assert!(pol.get("error").is_none(), "{pol}");
+    // プリズムの品: 形の中身（使い方は出さない）、外形は入口の径と奥行き
+    let cc = get("CC-254");
+    assert_eq!(cc["kind"], "prism");
+    assert_eq!(cc["category"], "prism");
+    assert!(cc.get("error").is_none(), "{cc}");
+    assert_eq!(cc["prism"]["kind"], "corner_cube");
+    assert_eq!(cc["diameter"], 25.4);
+    assert_eq!(cc["thickness"], 19.1);
+    assert_eq!(cc["glasses"], json!(["N-BK7"]));
+    assert_eq!(cc["pieces"], 1);
+    assert!(cc["prism"].get("order").is_none());
+    let hrr = get("HRR-254");
+    assert_eq!(hrr["pieces"], 0);
+    assert!((hrr["thickness"].as_f64().unwrap() - 25.4 / 2f64.sqrt()).abs() < 1e-12);
+    // 直角プリズムは既定の種類なので書かない
+    assert!(get("RAP-10")["prism"].get("kind").is_none());
+    assert_eq!(get("RM-25")["prism"]["kind"], "roof");
+    assert_eq!(get("KEM-10")["prism"]["kind"], "knife_edge");
     // 系のファイルなど、ユーザーカタログでない .json は出さない
     let w = lenses(
         &[root().join("examples/projects")],

@@ -1141,7 +1141,9 @@
               "type": "string"
             },
             "kind": {
-              "$ref": "#/$defs/PrismKind"
+              "$ref": "#/$defs/PrismKind",
+              "default": "right_angle",
+              "description": "種類（省略は `right_angle`）"
             },
             "length": {
               "default": 0.0,
@@ -1189,9 +1191,21 @@
               "type": "number"
             },
             "size": {
+              "default": 0.0,
               "description": "寸法 [mm]: 直角プリズム・ダハ・ナイフエッジは脚の面の幅（稜から縁まで）、コーナーキューブは入口の円の直径",
               "format": "double",
               "type": "number"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PartSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "カタログのプリズム: 形（種類・寸法・硝材・膜）は品から引き、ブロックには使い方（mode・roll・offset・order・clip）\nと置き方だけを書く"
             },
             "tilt": {
               "default": [
@@ -1214,9 +1228,7 @@
             }
           },
           "required": [
-            "type",
-            "kind",
-            "size"
+            "type"
           ],
           "type": "object"
         },
@@ -4853,7 +4865,9 @@
                     "type": "string"
                   },
                   "kind": {
-                    "$ref": "#/$defs/PrismKind"
+                    "$ref": "#/$defs/PrismKind",
+                    "default": "right_angle",
+                    "description": "種類（省略は `right_angle`）"
                   },
                   "length": {
                     "default": 0.0,
@@ -4901,9 +4915,21 @@
                     "type": "number"
                   },
                   "size": {
+                    "default": 0.0,
                     "description": "寸法 [mm]: 直角プリズム・ダハ・ナイフエッジは脚の面の幅（稜から縁まで）、コーナーキューブは入口の円の直径",
                     "format": "double",
                     "type": "number"
+                  },
+                  "source": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/PartSource"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "カタログのプリズム: 形（種類・寸法・硝材・膜）は品から引き、ブロックには使い方（mode・roll・offset・order・clip）\nと置き方だけを書く"
                   },
                   "tilt": {
                     "default": [

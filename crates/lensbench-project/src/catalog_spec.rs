@@ -129,6 +129,11 @@ pub const SPEC_NAMES: &[(&str, &str, &str)] = &[
     ("order", "", "波長板の次数（zero・multi・achromatic など）"),
     ("wedge", "arcmin", "くさび角"),
     (
+        "deviation",
+        "arcsec",
+        "戻りの向きのずれ（レトロリフレクター・直角プリズムの角度の誤差）",
+    ),
+    (
         "flatness",
         "λ",
         "面精度（λ@633nm の分母でなく λ の値、例 0.1 は λ/10）",

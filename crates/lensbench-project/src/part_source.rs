@@ -1,4 +1,4 @@
-//! カタログの品の出どころ（鏡・BS の `source`）: 鏡の面と BS の中身を品から引く
+//! カタログの品の出どころ（鏡・BS・プリズムの `source`）: 鏡の面と BS・プリズムの中身を品から引く
 
 use crate::blocks::{mirror_spec_surface, Ctx};
 use crate::*;
@@ -119,13 +119,14 @@ fn sourced(v: &[Block]) -> bool {
                     .into_iter()
                     .any(|l| sourced(l))
         }
+        Block::Prism { source, .. } => source.is_some(),
         Block::Group { blocks, .. } => sourced(blocks),
         _ => false,
     })
 }
 
-/// カタログの BS（`source`）の中身を品から引いたプロジェクト（`source` のある BS が無ければ None）
-pub(crate) fn resolve_splitters(p: &Project, env: &Env) -> lensbench_core::Result<Option<Project>> {
+/// カタログの BS・プリズム（`source`）の中身を品から引いたプロジェクト（`source` のある BS・プリズムが無ければ None）
+pub(crate) fn resolve_parts(p: &Project, env: &Env) -> lensbench_core::Result<Option<Project>> {
     if !sourced(&p.blocks) {
         return Ok(None);
     }
@@ -157,6 +158,29 @@ fn fill(v: &mut [Block], env: &Env) -> lensbench_core::Result<()> {
                 body.at = spec.at.take();
                 *spec = body;
             }
+            Block::Prism {
+                id, source, spec, ..
+            } => {
+                let Some(src) = source.take() else { continue };
+                let use_ = prism_usage(spec);
+                if *spec != use_ {
+                    let name = if id.is_empty() { "prism" } else { id };
+                    return Err(format!(
+                        "prism {name}: a prism with source takes its kind, size, glass and coatings from the catalog (write only mode, roll, offset, order and clip)"
+                    )
+                    .into());
+                }
+                let mut body = prism_item(&src, env).map_err(|e| {
+                    let name = if id.is_empty() { "prism" } else { id };
+                    format!("prism {name}: {e}")
+                })?;
+                body.mode = use_.mode;
+                body.roll = use_.roll;
+                body.offset = use_.offset;
+                body.order = use_.order;
+                body.clip = use_.clip;
+                *spec = body;
+            }
             Block::Group { blocks, .. } => fill(blocks, env)?,
             _ => {}
         }
@@ -178,6 +202,36 @@ fn splitter_item(src: &PartSource, env: &Env) -> lensbench_core::Result<Splitter
         None => {
             let (vendor, part) = src.name();
             Err(format!("{vendor} {part}: no such BS in the catalogs").into())
+        }
+    }
+}
+
+/// プリズムの使い方の項目（`source` のあるブロックに書けるもの: mode・roll・offset・order・clip）だけを残した中身
+fn prism_usage(spec: &crate::prism::PrismSpec) -> crate::prism::PrismSpec {
+    let mut u: crate::prism::PrismSpec =
+        serde_json::from_value(serde_json::json!({})).expect("the default prism");
+    u.mode = spec.mode;
+    u.roll = spec.roll;
+    u.offset = spec.offset;
+    u.order = spec.order.clone();
+    u.clip = spec.clip;
+    u
+}
+
+/// 品のプリズムの形（使い方は品に書いたまま。ブロックの使い方で上書きする）
+fn prism_item(src: &PartSource, env: &Env) -> lensbench_core::Result<crate::prism::PrismSpec> {
+    match item_block(&env.base, env, src)? {
+        Some((
+            _,
+            _,
+            Block::Prism {
+                spec, source: None, ..
+            },
+        )) => Ok(spec),
+        Some((f, item, _)) => Err(format!("{}: item {item} is not a prism", f.display()).into()),
+        None => {
+            let (vendor, part) = src.name();
+            Err(format!("{vendor} {part}: no such prism in the catalogs").into())
         }
     }
 }

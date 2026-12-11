@@ -444,7 +444,7 @@ pub fn absolutize(v: &mut Value, base: &std::path::Path) {
                     }
                 }
                 Some("group") => walk(&mut b["blocks"], abs),
-                Some("mirror") => {
+                Some("mirror" | "prism") => {
                     if let Some(x) = b.pointer_mut("/source/user/path") {
                         abs(x);
                     }

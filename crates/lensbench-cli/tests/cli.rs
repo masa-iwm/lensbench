@@ -2388,7 +2388,7 @@ fn row(k: &str, o: &str, p: &str, n: u64, at: &str) -> (String, String, String, 
     (k.into(), o.into(), p.into(), n, at.into())
 }
 
-/// 部品表: 例題の品を手で数えた個数と合う（機構部品・カタログの玉・BS・鏡）
+/// 部品表: 例題の品を手で数えた個数と合う（機構部品・カタログの玉・BS・鏡・プリズム）
 #[test]
 fn bom_counts_the_example_parts() {
     let (ok, out, err) = run(&["bom", "examples/projects/P19_tube_cage.json", "--json"]);
@@ -2432,6 +2432,42 @@ fn bom_counts_the_example_parts() {
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
     let kinds: Vec<String> = bom_rows(&v).into_iter().map(|r| r.0).collect();
     assert_eq!(kinds, ["splitter", "mirror", "splitter", "mirror"]);
+
+    // プリズムも数える（もう 1 度通る pass は数えない）。カタログのプリズムは型番で
+    let (ok, out, err) = run(&["bom", "examples/projects/P25_delay_line.json", "--json"]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        bom_rows(&v),
+        vec![
+            row("prism", "custom", "", 1, "V1"),
+            row("prism", "custom", "", 1, "R1"),
+        ]
+    );
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let dir = std::env::temp_dir().join(format!("lensbench-cli-bomp-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("p.json");
+    let cat = format!("{root}/examples/lenses/LBP/parts.json");
+    std::fs::write(
+        &f,
+        serde_json::json!({
+            "wavelengths": [{"um": 0.6328}], "aperture": {"type": "epd", "value": 2},
+            "blocks": [{"type": "stop", "semi": 1}, {"type": "air", "t": 20},
+                {"type": "prism", "id": "C", "source": {"user": {"path": cat, "item": "HRR-254"}}},
+                {"type": "air", "t": 20}]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let (ok, out, err) = run(&["bom", f.to_str().unwrap(), "--json"]);
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        bom_rows(&v),
+        vec![row("prism", "catalog", "HRR-254", 1, "C")]
+    );
 
     // .zmx には部品表が無い
     let (ok, _, err) = run(&["bom", ZMX, "--glass-dir", "tests/glass"]);

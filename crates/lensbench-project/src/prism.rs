@@ -55,8 +55,11 @@ pub enum RightUse {
 /// prism ブロックの中身（[`crate::Block::Prism`]）
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 pub struct PrismSpec {
+    /// 種類（省略は `right_angle`）
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub kind: PrismKind,
     /// 寸法 [mm]: 直角プリズム・ダハ・ナイフエッジは脚の面の幅（稜から縁まで）、コーナーキューブは入口の円の直径
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub size: f64,
     /// 稜の長さ [mm]（直角プリズム・ダハ・ナイフエッジ。0 か省略で size と同じ）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]

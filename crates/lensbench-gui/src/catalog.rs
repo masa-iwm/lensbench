@@ -146,6 +146,7 @@ impl LensRow {
             "polarizer" => &["extinction_ratio", "wavelength_nm", "transmittance"],
             "waveplate" => &["retardance", "wavelength_nm", "order"],
             "window" => &["material", "wavelength_nm", "coating", "wedge"],
+            "prism" => &["material", "coating", "deviation", "wavelength_nm"],
             _ => &["coating", "wavelength_nm"],
         };
         let specs = self.specs();

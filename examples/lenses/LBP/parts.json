@@ -355,6 +355,132 @@
         "retardance": 0.25,
         "order": "zero"
       }
+    },
+    "CC-254": {
+      "description": "中実のコーナーキューブ 入口の径 25.4 mm、N-BK7、無コート（内部全反射）",
+      "glass_catalogs": [
+        "SCHOTT"
+      ],
+      "blocks": [
+        {
+          "type": "prism",
+          "kind": "corner_cube",
+          "size": 25.4,
+          "depth": 19.1,
+          "glass": "N-BK7"
+        }
+      ],
+      "kind": "prism",
+      "specs": {
+        "wavelength_nm": [
+          400,
+          700
+        ],
+        "diameter": 25.4,
+        "thickness": 19.1,
+        "material": "N-BK7",
+        "deviation": 5
+      },
+      "tags": [
+        "retroreflector",
+        "solid"
+      ]
+    },
+    "HRR-254": {
+      "description": "中空のコーナーキューブ（レトロリフレクター）入口の径 25.4 mm、鏡 3 枚",
+      "blocks": [
+        {
+          "type": "prism",
+          "kind": "corner_cube",
+          "size": 25.4
+        }
+      ],
+      "kind": "prism",
+      "specs": {
+        "wavelength_nm": [
+          400,
+          2000
+        ],
+        "diameter": 25.4,
+        "coating": "保護銀",
+        "deviation": 5
+      },
+      "tags": [
+        "retroreflector",
+        "hollow"
+      ]
+    },
+    "RAP-10": {
+      "description": "直角プリズム 脚 10 mm、N-BK7、脚の面に AR",
+      "glass_catalogs": [
+        "SCHOTT"
+      ],
+      "blocks": [
+        {
+          "type": "prism",
+          "kind": "right_angle",
+          "size": 10,
+          "glass": "N-BK7"
+        }
+      ],
+      "kind": "prism",
+      "specs": {
+        "wavelength_nm": [
+          400,
+          700
+        ],
+        "thickness": 10,
+        "material": "N-BK7",
+        "coating": "AR 400-700 nm",
+        "surface_quality": "40-20"
+      },
+      "tags": [
+        "right-angle"
+      ]
+    },
+    "RM-25": {
+      "description": "ダハミラー（直交する鏡 2 枚の V ブロック）脚 25 mm、長さ 25 mm",
+      "blocks": [
+        {
+          "type": "prism",
+          "kind": "roof",
+          "size": 25,
+          "length": 25
+        }
+      ],
+      "kind": "prism",
+      "specs": {
+        "wavelength_nm": [
+          450,
+          2000
+        ],
+        "coating": "保護アルミ"
+      },
+      "tags": [
+        "roof",
+        "hollow"
+      ]
+    },
+    "KEM-10": {
+      "description": "ナイフエッジの直角プリズムミラー 脚 10 mm、長さ 10 mm",
+      "blocks": [
+        {
+          "type": "prism",
+          "kind": "knife_edge",
+          "size": 10
+        }
+      ],
+      "kind": "prism",
+      "specs": {
+        "wavelength_nm": [
+          450,
+          2000
+        ],
+        "coating": "保護アルミ"
+      },
+      "tags": [
+        "knife-edge"
+      ]
     }
   }
 }

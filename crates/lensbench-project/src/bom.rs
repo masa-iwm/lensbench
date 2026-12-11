@@ -305,6 +305,15 @@ impl Walk<'_, '_, '_> {
                     self.blocks(list, base, prefix, Some(a as u8));
                 }
             }
+            Block::Prism {
+                id, source, place, ..
+            } if place.on => {
+                let mut it = self.item(id, prefix, "prism");
+                if let Some(src) = source {
+                    self.catalog(&mut it, src, base, ItemKind::Prism);
+                }
+                self.out.push(it);
+            }
             Block::Surfaces {
                 id,
                 surfaces,
@@ -390,6 +399,7 @@ fn item_kind_of(v: &[Block]) -> Option<&'static str> {
     match v {
         [Block::Mirror { .. }] => Some("mirror"),
         [Block::Splitter { .. }] => Some("splitter"),
+        [Block::Prism { .. }] => Some("prism"),
         [Block::Surfaces { surfaces, .. }] => surfaces_kind(surfaces),
         _ => None,
     }

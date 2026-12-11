@@ -1403,7 +1403,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
             } => {
                 self.splitter_forward(id, spec, place, siblings, idx)?;
             }
-            Block::Prism { id, spec, place } => {
+            Block::Prism { id, spec, place, .. } => {
                 self.prism_forward(self.prism_key(b), id, spec, place)?
             }
             Block::Pass { prism, order, .. } => self.prism_pass(self.prism_key(b), prism, order)?,

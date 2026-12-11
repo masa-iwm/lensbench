@@ -528,6 +528,22 @@ pub(crate) fn portable(
                 faces,
             }
         }
+        Block::Prism {
+            id,
+            mut source,
+            spec,
+            place,
+        } => {
+            if let Some(PartSource::User(u)) = &mut source {
+                u.path = abs(c, &u.path);
+            }
+            Block::Prism {
+                id,
+                source,
+                spec,
+                place,
+            }
+        }
         x => x,
     })
 }

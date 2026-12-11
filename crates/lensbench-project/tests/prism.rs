@@ -495,3 +495,49 @@ fn pass_of_an_off_prism_is_skipped() {
     let p = Project::from_json(&j.to_string()).unwrap();
     assert_eq!(v1(&p, None), 0);
 }
+
+/// カタログのプリズム（`source`）: 形は品から引き、使い方（roll・offset）はブロックのもの。中身を書いた
+/// プリズムと同じ系になる。形を書くと誤り、プリズムでない品も誤り
+#[test]
+fn a_catalog_prism_takes_its_shape_from_the_item() {
+    let src =
+        r#""source": {"user": {"path": "../../examples/lenses/LBP/parts.json", "item": "CC-254"}}"#;
+    let usage = r#""roll": 10, "offset": [1, -0.5]"#;
+    let own = sys(&project(
+        "[[0, 0], [0.5, -0.3]]",
+        &format!(
+            r#"{{"type": "prism", "id": "C", "kind": "corner_cube", "size": 25.4, "depth": 19.1, "glass": "N-BK7", {usage}}}"#
+        ),
+    ));
+    let cat = sys(&project(
+        "[[0, 0], [0.5, -0.3]]",
+        &format!(r#"{{"type": "prism", "id": "C", {src}, {usage}}}"#),
+    ));
+    assert_eq!(cat.surfaces.len(), own.surfaces.len());
+    for f in 0..2 {
+        for (px, py) in [(0.0, 0.0), (0.5, -0.4), (-0.7, 0.2)] {
+            let (a, ka) = ray(&cat, f, px, py, None);
+            let (b, kb) = ray(&own, f, px, py, None);
+            for i in 0..3 {
+                assert!((a[i] - b[i]).abs() < 1e-12 && (ka[i] - kb[i]).abs() < 1e-12);
+            }
+        }
+    }
+    let err = |b: &str| {
+        let p = project("[[0, 0]]", b);
+        expand(&p, &env(), &ExpandOpts::default())
+            .unwrap_err()
+            .to_string()
+    };
+    let e = err(&format!(
+        r#"{{"type": "prism", "id": "C", {src}, "size": 10}}"#
+    ));
+    assert!(
+        e.contains("write only mode, roll, offset, order and clip"),
+        "{e}"
+    );
+    let e = err(
+        r#"{"type": "prism", "id": "C", "source": {"user": {"path": "../../examples/lenses/LBP/parts.json", "item": "PM-254"}}}"#,
+    );
+    assert!(e.contains("not a prism"), "{e}");
+}

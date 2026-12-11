@@ -659,6 +659,37 @@ fn user_item_row(
                 "coat": spec.coat, "splitter": sp,
             }))
         }
+        (_, [Block::Prism { spec, .. }]) => {
+            use lensbench_project::prism::PrismKind;
+            let length = if spec.length > 0.0 {
+                spec.length
+            } else {
+                spec.size
+            };
+            // 外形: 入口の幅（コーナーキューブは円の直径）と、光軸の向きの奥行き
+            let (d, t) = match spec.kind {
+                PrismKind::CornerCube => (
+                    spec.size,
+                    if spec.depth > 0.0 {
+                        spec.depth
+                    } else {
+                        spec.size / std::f64::consts::SQRT_2
+                    },
+                ),
+                _ => (spec.size.max(length), spec.size),
+            };
+            let mut pr = serde_json::to_value(spec).unwrap_or_default();
+            for k in ["mode", "roll", "offset", "order", "clip"] {
+                pr.as_object_mut().map(|m| m.remove(k));
+            }
+            Ok(json!({
+                "kind": "prism", "mirror": false,
+                "efl": Value::Null, "diameter": num(d), "thickness": num(t),
+                "elements": 0, "pieces": if spec.glass.is_empty() { 0 } else { 1 },
+                "glasses": if spec.glass.is_empty() { vec![] } else { vec![spec.glass.clone()] },
+                "coat": spec.coat, "prism": pr,
+            }))
+        }
         // 空気中の面の並びだけ（Jones 面の偏光子・波長板など）: 玉が無いので面から。ガラスのある面の
         // 並びは玉の要約へ回し、そこで「面の並びは空気中の面だけ」のエラーにする
         (_, [Block::Surfaces { surfaces, .. }])
