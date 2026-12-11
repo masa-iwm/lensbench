@@ -30,6 +30,57 @@ impl Core {
         r
     }
 
+    /// 組合せの欄の編集を文書の操作にして当てる。操作にできない形（id の無い要素、群の端、最後の絞りを外すなど）は
+    /// 組合せに当てる
+    pub(super) fn combo_edit(&mut self, e: crate::catalog::ComboEdit) -> Result<(), String> {
+        use crate::catalog::ComboEdit as E;
+        use lensbench_combo::doc_edit as de;
+        let ids = self.d.doc.view().span_ids();
+        let t = self
+            .d
+            .doc
+            .truth()
+            .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
+        let id = |k: usize| ids.get(k).filter(|x| !x.is_empty()).map(String::as_str);
+        let state = self.d.doc.combo.active_state().map(str::to_string);
+        let ops = match &e {
+            E::Name(n) => Some(Ok(vec![lensbench_project::doc_ops::DocOp::SetProject {
+                fields: Map::from_iter([("name".to_string(), json!(n))]),
+            }])),
+            E::Reverse(k, on) => id(*k).and_then(|i| de::reverse_ops(&t, i, *on)).map(Ok),
+            E::Air(k, x) => {
+                let w = lensbench_combo::face_edit::FaceWrite::Gap { k: *k, t: *x };
+                de::face_ops(&t, &ids, state.as_deref(), &[w])
+            }
+            E::Remove(k) => id(*k).and_then(|i| de::remove_elem_ops(&t, i)).map(Ok),
+            E::Swap(k, d) => id(*k).and_then(|i| de::swap_ops(&t, i, *d)).map(Ok),
+        };
+        if let Some(ops) = ops {
+            return self.apply_doc_ops(&ops?);
+        }
+        let c = &mut self.d.doc.combo;
+        let st = c.active_state().map(str::to_string);
+        match e {
+            E::Name(n) => c.name = n,
+            E::Reverse(k, on) => {
+                if let Some(p) = c.el_mut(k) {
+                    p.set_reversed(on);
+                }
+            }
+            E::Air(k, x) => {
+                let loc = c.chain().get(k).map(|s| s.loc.clone());
+                if let Some(mut air) = loc.and_then(|l| c.air_at_mut(&l, st.as_deref())) {
+                    *air = x;
+                }
+            }
+            E::Remove(k) => c.remove_chain(k),
+            E::Swap(k, d) => {
+                c.swap_chain(k, d);
+            }
+        }
+        Ok(())
+    }
+
     /// 系の絞りを経路の要素 k の面 i にする（None なら面の絞りをやめる）。文書の操作にできれば操作で（前の絞りが
     /// 出入りするときと id の無い要素は組合せに当てる）
     fn stop_to(&mut self, at: Option<(usize, usize)>, ids: &[String]) -> Result<(), String> {

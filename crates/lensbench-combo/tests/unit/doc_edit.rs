@@ -345,3 +345,94 @@ fn stop_ops_match_the_combination() {
     // 前の絞りのある例題が多いので、操作にするのは 18 通り（前の絞りが出入りする 29 通りは組合せに当てる）
     assert!(same >= 18, "{same} {skipped}");
 }
+
+/// 要素を外す・前後と入れ替える操作が、組合せの remove_chain・swap_chain と同じ文書になる
+#[test]
+fn remove_and_swap_ops_match_the_combination() {
+    use lensbench_combo::doc_edit::{remove_elem_ops, swap_ops};
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let mut names: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
+        .collect();
+    names.sort();
+    let (mut same, mut skipped) = (0, 0);
+    for f in names {
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
+                .unwrap();
+        let Ok(mut c) = Combo::from_project(&v, &dir) else {
+            continue;
+        };
+        c.freeze_ids();
+        let Ok(p) = c.to_project() else { continue };
+        for (k, id) in c.span_ids().iter().enumerate() {
+            if id.is_empty() {
+                continue;
+            }
+            let mut cases: Vec<(i32, Option<Vec<lensbench_project::doc_ops::DocOp>>)> =
+                vec![(0, remove_elem_ops(&p, id))];
+            for d in [-1, 1] {
+                if c.can_swap(k, d) {
+                    cases.push((d, swap_ops(&p, id, d)));
+                }
+            }
+            for (d, ops) in cases {
+                let mut old = c.clone();
+                if d == 0 {
+                    old.remove_chain(k);
+                } else {
+                    old.swap_chain(k, d);
+                }
+                let Some(ops) = ops else {
+                    skipped += 1;
+                    continue;
+                };
+                // 組合せはカタログの品の id を型番から付け直す（同じ型番が 1 つになると `#2` が外れる）が、
+                // 操作は id を変えない（ほかから指す id が切れない）。比べるときは `#n` を外す
+                fn bare(v: &mut serde_json::Value) {
+                    match v {
+                        serde_json::Value::String(s) => {
+                            if let Some((a, b)) = s.rsplit_once('#') {
+                                if b.chars().all(|c| c.is_ascii_digit()) {
+                                    *s = a.to_string();
+                                }
+                            }
+                        }
+                        serde_json::Value::Array(a) => a.iter_mut().for_each(bare),
+                        serde_json::Value::Object(o) => o.values_mut().for_each(bare),
+                        _ => {}
+                    }
+                }
+                // 外した要素を指す機構部品の on・holds は、組合せは残す（切れた参照）が操作は消す。比べから外す
+                let norm = |q: lensbench_project::Project| {
+                    let mut v = serde_json::to_value(q).unwrap();
+                    bare(&mut v);
+                    if d == 0 {
+                        v.as_object_mut().unwrap().remove("mechanics");
+                    }
+                    v
+                };
+                let y = apply(&p, &ops).map(norm);
+                let x = old.to_project().map(norm);
+                match (x, y) {
+                    (Ok(x), Ok(y)) => {
+                        if x != y {
+                            panic!("{f} {id} {d}: {}", first_diff(&x, &y, String::new()));
+                        }
+                        same += 1;
+                    }
+                    (Err(_), Err(_)) => {}
+                    // 往路を戻る鏡を BS の腕の最後から動かす入れ替えは、組合せは並べてしまうが文書として読めない。
+                    // 操作は断る
+                    (Ok(_), Err(e)) if e.contains("must be the last block") => {}
+                    // 合流・視野の条件が指すブロックを外すのも、組合せは切れた参照のまま並べるが操作は断る
+                    (Ok(_), Err(e)) if d == 0 && e.contains("reference") => {}
+                    (x, y) => panic!("{f} {id} {d}: {:?} / {:?}", x.err(), y.err()),
+                }
+            }
+        }
+    }
+    eprintln!("same {same} skipped {skipped}");
+    assert!(same > 50, "{same} {skipped}");
+}

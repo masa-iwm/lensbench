@@ -500,6 +500,20 @@ pub(crate) enum Action {
     /// 状態の行に出す知らせ（差し替えた品など）と誤り
     Notice(String),
     Fail(String),
+    /// 組合せの欄の編集（GUI が文書の操作にして当てる）
+    Edit(ComboEdit),
+}
+
+/// 組合せの欄の編集。要素は経路に沿った番号
+#[derive(Clone, Debug)]
+pub(crate) enum ComboEdit {
+    Name(String),
+    Reverse(usize, bool),
+    /// 要素の後の空気（状態を選んでいれば状態の値）
+    Air(usize, f64),
+    Remove(usize),
+    /// 前（-1）・後（+1）と入れ替える
+    Swap(usize, i32),
 }
 
 #[derive(Default)]

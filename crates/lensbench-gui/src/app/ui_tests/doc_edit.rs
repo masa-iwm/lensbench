@@ -321,3 +321,57 @@ fn plane_and_stop_edits_go_through_document_ops() {
     settle(&mut h);
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
+
+/// 組合せの欄の編集（名前・裏返し・後の空気・入れ替え・外す）が文書の操作で当たり、元に戻せる
+#[test]
+fn combination_list_edits_go_through_document_ops() {
+    use crate::catalog::{Action, ComboEdit as E};
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P8_catalog_two.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let p0 = h.state_mut().c.d.doc.project();
+    let ids = h.state().c.d.doc.view().span_ids();
+    let k = ids.iter().position(|x| !x.is_empty()).expect("an element");
+    let order = |p: &serde_json::Value| -> Vec<String> {
+        p["blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|b| b["type"] != "air")
+            .map(|b| b["id"].as_str().unwrap_or("").to_string())
+            .collect()
+    };
+    let edits = [
+        E::Name("renamed".into()),
+        E::Reverse(k, true),
+        E::Air(k, 7.5),
+        E::Swap(k, 1),
+        E::Remove(k),
+    ];
+    for e in edits {
+        let before = h.state_mut().c.d.doc.project();
+        h.state_mut().c.on_catalog(Action::Edit(e.clone()));
+        settle(&mut h);
+        assert_eq!(h.state().test_state()["status_error"], false, "{e:?}");
+        let after = h.state_mut().c.d.doc.project();
+        assert_ne!(before, after, "{e:?}");
+        match &e {
+            E::Name(n) => assert_eq!(after["name"], json!(n)),
+            E::Swap(..) => assert_ne!(order(&before), order(&after)),
+            E::Remove(_) => assert_eq!(order(&after).len() + 1, order(&before).len()),
+            _ => {}
+        }
+    }
+    // 全部元に戻すと開いたときの文書
+    for _ in 0..5 {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+    }
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+}

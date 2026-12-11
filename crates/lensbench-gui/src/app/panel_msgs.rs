@@ -236,6 +236,11 @@ impl Core {
             catalog::Action::Build(p) => self.build_combo(p),
             catalog::Action::Notice(t) => self.info(t),
             catalog::Action::Fail(e) => self.fail(e),
+            catalog::Action::Edit(e) => {
+                if let Err(e) = self.combo_edit(e) {
+                    self.fail(e);
+                }
+            }
         }
     }
 

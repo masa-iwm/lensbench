@@ -53,11 +53,11 @@ pub enum DocOp {
     },
     /// ブロック `block`（id）を消す（群・BS は中のブロックごと）。消えたブロックを指す参照（状態の値・ピックアップ・
     /// 光束の折り返し・`surface_ops`・機構部品の `on`・`holds`・`glrs`）も消す。視野の条件の面・合流（`join`）が指していれば誤り。
-    /// `air` ならすぐ後に続く id の無い空気も消す（間隔を前の空気に足してから要素を外すとき）
+    /// `air` ならすぐ後に続く空気（id のあるものも）も消す（要素を後の空気ごと外すとき）
     RemoveBlock {
         /// 消すブロックの id
         block: String,
-        /// すぐ後に続く id の無い空気も消す
+        /// すぐ後に続く空気も消す
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         air: bool,
     },
@@ -74,6 +74,9 @@ pub enum DocOp {
         /// この群（id）の並びの最後へ
         #[serde(default, skip_serializing_if = "Option::is_none")]
         into: Option<String>,
+        /// すぐ後に続く空気もいっしょに動かす
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        air: bool,
     },
     /// ブロック `block` の id を `to` にする。id を指す参照（状態の値の鍵・面の参照など）も一緒に直す
     RenameBlock {
@@ -346,15 +349,10 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
         DocOp::RemoveBlock { block, air } => {
             let (list, i) = find(blocks, block).ok_or_else(|| format!("no block {block}"))?;
             let b = list.remove(i);
-            while *air
-                && list.get(i).is_some_and(|x| {
-                    x["type"] == "air"
-                        && x.get("id").and_then(Value::as_str).unwrap_or("").is_empty()
-                })
-            {
-                list.remove(i);
+            let mut gone = crate::refs::ids_in(&b);
+            while *air && list.get(i).is_some_and(|x| x["type"] == "air") {
+                gone.extend(crate::refs::ids_in(&list.remove(i)));
             }
-            let gone = crate::refs::ids_in(&b);
             if let Some(e) = crate::refs::forget(v, &gone).into_iter().next() {
                 return Err(format!("remove {block}: {e}"));
             }
@@ -364,6 +362,7 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             after,
             before,
             into,
+            air,
         } => {
             if [after, before, into]
                 .iter()
@@ -373,14 +372,22 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             }
             let (list, i) = find(blocks, block).ok_or_else(|| format!("no block {block}"))?;
             let b = list.remove(i);
+            let mut airs = Vec::new();
+            while *air && list.get(i).is_some_and(|x| x["type"] == "air") {
+                airs.push(list.remove(i));
+            }
             if [after, before, into]
                 .iter()
                 .filter_map(|x| x.as_deref())
-                .any(|x| crate::refs::ids_in(&b).contains(x))
+                .any(|x| crate::refs::ids_in(&b).contains(x) || airs.iter().any(|a| a["id"] == x))
             {
                 return Err(format!("can't move {} into itself", block));
             }
             place(blocks, b, after, before, into)?;
+            let (list, i) = find(blocks, block).ok_or_else(|| format!("no block {block}"))?;
+            for (n, a) in airs.into_iter().enumerate() {
+                list.insert(i + 1 + n, a);
+            }
         }
         DocOp::RenameBlock { block, to } => crate::refs::rename_block(v, block, to)?,
         DocOp::Group { first, last, group } => {

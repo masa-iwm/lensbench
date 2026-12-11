@@ -5,14 +5,21 @@ use super::*;
 impl Browser {
     pub(super) fn combo_ui(&mut self, ui: &mut Ui, doc: &mut ComboDoc) -> Option<Action> {
         let mut act = None;
+        let mut edit = None;
         let c = &mut doc.combo;
         ui.heading(tr("Combination"));
         ui.label(tr("Double-click a row in the list (or \"Add to combination\") to add it right after the element selected in the layout figure (or at the end). The list is in the order light travels (indented rows are behind a BS branch)."));
         ui.horizontal(|ui| {
             let lbl = ui.label(tr("Name"));
             // 欄はパネルの幅に合わせる（既定の幅だと狭いパネルで中身全体が広がる）
-            ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(ui.available_width()))
-                .labelled_by(lbl.id);
+            let mut name = c.name.clone();
+            if ui
+                .add(egui::TextEdit::singleline(&mut name).desired_width(ui.available_width()))
+                .labelled_by(lbl.id)
+                .changed()
+            {
+                act = Some(Action::Edit(ComboEdit::Name(name)));
+            }
         });
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -79,9 +86,7 @@ impl Browser {
                                     .on_hover_text(tr("Place the lens reversed"))
                                     .changed()
                                 {
-                                    if let Some(p) = c.get_mut(&step.loc) {
-                                        p.set_reversed(rev);
-                                    }
+                                    edit = Some(ComboEdit::Reverse(k, rev));
                                 }
                             } else {
                                 ui.label("");
@@ -104,9 +109,7 @@ impl Browser {
                                     )
                                     .labelled_by(lbl.id);
                                     if t != was {
-                                        if let Some(mut air) = c.air_at_mut(&step.loc, st) {
-                                            *air = t;
-                                        }
+                                        edit = Some(ComboEdit::Air(k, t));
                                     }
                                 }
                             });
@@ -135,11 +138,12 @@ impl Browser {
                 }
             });
         match op {
-            Some((k, 0)) => c.remove_chain(k),
-            Some((k, d)) => {
-                c.swap_chain(k, d);
-            }
+            Some((k, 0)) => edit = Some(ComboEdit::Remove(k)),
+            Some((k, d)) => edit = Some(ComboEdit::Swap(k, d)),
             None => {}
+        }
+        if let Some(e) = edit {
+            act = Some(Action::Edit(e));
         }
         ui.horizontal_wrapped(|ui| {
             let ok = !c.elems().is_empty() && c.settings_problems().is_empty();

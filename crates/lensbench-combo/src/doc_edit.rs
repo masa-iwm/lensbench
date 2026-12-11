@@ -801,3 +801,94 @@ pub fn write_back_ops(p: &Project, v: &Value) -> Result<(Vec<DocOp>, bool), Stri
         .ok_or_else(|| crate::i18n::tr("The element can't be written back").to_string())?;
     Ok((ops, hit_locked))
 }
+
+/// 要素 id を後の空気ごと外す操作（組合せの `remove_chain` と同じ。分岐した BS は分岐ごと）。id が無いときと、
+/// 外すと系の絞りが無くなって前の絞りが出るとき（組合せが覚えている前の絞りの値で置く、[`stop_ops`]）は None
+pub fn remove_elem_ops(p: &Project, id: &str) -> Option<Vec<DocOp>> {
+    let b = find_block(&p.blocks, id)?;
+    // 群の端の要素: 組合せでは群は行の範囲で、群の後の空気は群の最後の要素の後の空気なので、組合せに当てる
+    let path = path_to(&p.blocks, id)?;
+    let (at, _, first, last) = path.last()?;
+    if !at.is_empty() && !at.contains('/') && (*first || *last) {
+        return None;
+    }
+    let holds_stop =
+        |x: &Block| matches!(x, Block::Stop { .. }) || x.faces().and_then(|f| f.stop).is_some();
+    if holds_stop(b) {
+        let mut others = false;
+        let mut stack: Vec<&Block> = p.blocks.iter().collect();
+        while let Some(x) = stack.pop() {
+            if x.id() == id {
+                continue;
+            }
+            others |= holds_stop(x);
+            match x {
+                Block::Group { blocks, .. } => stack.extend(blocks),
+                Block::Splitter { spec, .. } => stack.extend(
+                    spec.ports
+                        .b
+                        .iter()
+                        .chain(&spec.ports.c)
+                        .chain(&spec.ports.d),
+                ),
+                _ => {}
+            }
+        }
+        if !others {
+            return None;
+        }
+    }
+    Some(vec![DocOp::RemoveBlock {
+        block: id.to_string(),
+        air: true,
+    }])
+}
+
+/// 要素 id を同じ並びの前（dir < 0）・後の要素と、後の空気ごと入れ替える操作（組合せの `swap_chain` と同じ）。
+/// 入れ替えられなければ（並びの端、分岐した BS）None
+pub fn swap_ops(p: &Project, id: &str, dir: i32) -> Option<Vec<DocOp>> {
+    let list = list_of(&p.blocks, id)?;
+    let elems: Vec<&Block> = list
+        .iter()
+        .filter(|b| !matches!(b, Block::Air { .. }))
+        .collect();
+    let i = elems.iter().position(|b| b.id() == id)?;
+    let j = if dir < 0 { i.checked_sub(1)? } else { i + 1 };
+    let (a, b) = (elems[i.min(j)], *elems.get(i.max(j))?);
+    // 群は組合せでは行の範囲（群の最後の要素の後の空気は群の外）なので、群や群の端の要素との入れ替えは組合せに当てる
+    let group = |x: &Block| matches!(x, Block::Group { .. });
+    let edge = |x: &Block| {
+        path_to(&p.blocks, x.id())
+            .and_then(|q| q.last().cloned())
+            .is_none_or(|(at, _, first, last)| {
+                !at.is_empty() && !at.contains('/') && (first || last)
+            })
+    };
+    if edge(a) || edge(b) {
+        return None;
+    }
+    if nested_bs(a)
+        || nested_bs(b)
+        || group(a)
+        || group(b)
+        || b.id().is_empty()
+        || a.id().is_empty()
+    {
+        return None;
+    }
+    // 後ろの要素を前の要素の前へ
+    Some(vec![DocOp::MoveBlock {
+        block: b.id().to_string(),
+        after: None,
+        before: Some(a.id().to_string()),
+        into: None,
+        air: true,
+    }])
+}
+
+/// 要素 id を裏返す・戻す操作（変わらなければ空）。操作にできなければ None
+pub fn reverse_ops(p: &Project, id: &str, on: bool) -> Option<Vec<DocOp>> {
+    let mut ed = Edited::new();
+    ed.pick(p, id)?.set_reversed(on);
+    ed.ops()
+}

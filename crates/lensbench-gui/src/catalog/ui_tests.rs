@@ -52,6 +52,7 @@ fn name(a: &Action) -> &'static str {
         Action::New => "new",
         Action::Notice(_) => "notice",
         Action::Fail(_) => "fail",
+        Action::Edit(_) => "edit",
     }
 }
 
