@@ -1131,12 +1131,11 @@ impl crate::combo::Combo {
         for l in &edited {
             let (a, b) = (self.get(l)?, after.get(l)?);
             let id = a.id();
-            if id.is_empty() || b.id() != id || a.is_branched() || b.is_branched() {
+            // 分岐した BS は口の並び（ports）が同じときだけ（`changed` が断る）
+            if id.is_empty() || b.id() != id || a.is_branched() != b.is_branched() {
                 return None;
             }
-            if nested(find_block(&p.blocks, id)?) {
-                return None;
-            }
+            find_block(&p.blocks, id)?;
             let (va, vb) = (
                 serde_json::to_value(a.out_block(id)).ok()?,
                 serde_json::to_value(b.out_block(id)).ok()?,

@@ -532,12 +532,15 @@ fn system_ops_match_the_combination() {
 #[test]
 fn local_ops_match_the_combination() {
     use lensbench_combo::combo::Pick;
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
-    let mut names: Vec<_> = std::fs::read_dir(&dir)
-        .unwrap()
-        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
+    // 例題と、分岐した BS の照合の系
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files: Vec<std::path::PathBuf> = ["examples/projects", "tests/splitter"]
+        .iter()
+        .flat_map(|d| std::fs::read_dir(root.join(d)).unwrap())
+        .filter_map(|e| Some(e.ok()?.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
         .collect();
-    names.sort();
+    files.sort();
     let (mut same, mut skipped) = (0, 0);
     type Edit = (&'static str, fn(&mut Pick));
     let edits: [Edit; 6] = [
@@ -548,11 +551,14 @@ fn local_ops_match_the_combination() {
         ("stop front", |p| p.set_stop_front(!p.stop_front())),
         ("reverse", |p| p.set_reversed(!p.reversed())),
     ];
-    for f in names {
-        let v: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
-                .unwrap();
-        let Ok(mut c) = Combo::from_project(&v, &dir) else {
+    for file in files {
+        let f = file.file_stem().unwrap().to_string_lossy().into_owned();
+        let Ok(v) =
+            serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(&file).unwrap())
+        else {
+            continue;
+        };
+        let Ok(mut c) = Combo::from_project(&v, file.parent().unwrap()) else {
             continue;
         };
         c.freeze_ids();
