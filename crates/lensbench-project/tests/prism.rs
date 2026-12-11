@@ -541,3 +541,43 @@ fn a_catalog_prism_takes_its_shape_from_the_item() {
     );
     assert!(e.contains("not a prism"), "{e}");
 }
+
+/// カタログのプリズム・BS（`source`）は、品の `glass_catalogs` をプロジェクトのガラスのカタログに足す（取り込みと同じ）。
+/// プロジェクトは SCHOTT だけで、品は OHARA のガラス
+#[test]
+fn catalog_parts_bring_their_glass_catalogs() {
+    let dir = std::env::temp_dir().join(format!("lensbench-partcats-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cat = dir.join("cat.json");
+    std::fs::write(
+        &cat,
+        serde_json::json!({"version": 1, "vendor": "T", "items": {
+            "RA": {"glass_catalogs": ["OHARA"], "kind": "prism",
+                   "blocks": [{"type": "prism", "kind": "right_angle", "size": 10, "glass": "S-FSL5"}]},
+            "BS": {"glass_catalogs": ["OHARA"], "kind": "splitter",
+                   "blocks": [{"type": "splitter", "form": "cube", "size": 10, "glass": "S-FSL5", "ratio": 0.5}]}
+        }})
+        .to_string(),
+    )
+    .unwrap();
+    let path = cat.display().to_string().replace('\\', "/");
+    for b in [
+        format!(
+            r#"{{"type": "prism", "id": "P", "source": {{"user": {{"path": "{path}", "item": "RA"}}}}}}"#
+        ),
+        format!(
+            r#"{{"type": "splitter", "id": "B", "source": {{"user": {{"path": "{path}", "item": "BS"}}}}, "angle": [-45, 0]}}"#
+        ),
+    ] {
+        let p = project("[[0, 0]]", &b);
+        let s = expand(&p, &env(), &ExpandOpts::default()).unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            s.system
+                .surfaces
+                .iter()
+                .any(|q| format!("{:?}", q.mat).contains("S-FSL5")),
+            "{b}"
+        );
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}

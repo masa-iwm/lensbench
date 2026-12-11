@@ -314,7 +314,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   並びとして描く
 - カタログのプリズム: `{"type": "prism", "id": "C", "source": {"catalog": {"vendor": "LB", "part": "CC-254"}}}`（ユーザーカタログの
   項目なら `{"user": {"path", "item"}}`）。形（`kind`・寸法・`glass`・膜）はプリズムのブロック 1 つだけの品から引き、ブロックには
-  使い方（`mode`・`roll`・`offset`・`order`・`clip`）と置き方だけを書く（形を書くと誤り。品に書いた使い方は使わない）。部品表では
+  使い方（`mode`・`roll`・`offset`・`order`・`clip`）と置き方だけを書く（形を書くと誤り。品に書いた使い方は使わない）。品の `glass_catalogs` はプロジェクトのガラスのカタログに足す（カタログの BS も同じ）。部品表では
   プリズムを 1 行ずつ数え（`pass` は数えない）、カタログの品は型番で出す。例: `examples/lenses/LBP/parts.json` の CC-254（中実の
   コーナーキューブ）・HRR-254（中空のコーナーキューブ）・RAP-10（直角プリズム）・RM-25（ダハミラー）・KEM-10（ナイフエッジ）。
   `kind` の省略は `right_angle`

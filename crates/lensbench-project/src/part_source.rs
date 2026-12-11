@@ -131,18 +131,33 @@ pub(crate) fn resolve_parts(p: &Project, env: &Env) -> lensbench_core::Result<Op
         return Ok(None);
     }
     let mut q = p.clone();
-    fill(&mut q.blocks, env)?;
+    // 品のガラスのカタログは、取り込み（import）と同じにプロジェクトのものに足す
+    let mut cats = std::mem::take(&mut q.glass_catalogs);
+    fill(&mut q.blocks, env, &mut cats)?;
+    q.glass_catalogs = cats;
     Ok(Some(q))
 }
 
-fn fill(v: &mut [Block], env: &Env) -> lensbench_core::Result<()> {
+/// 品（src）のガラスのカタログを cats に足す（同じ名前は 1 つ）
+fn item_cats(src: &PartSource, env: &Env, cats: &mut Vec<String>) -> lensbench_core::Result<()> {
+    if let Some((_, _, it)) = user_item(&env.base, env, src)? {
+        for c in it.glass_catalogs {
+            if !cats.contains(&c) {
+                cats.push(c);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn fill(v: &mut [Block], env: &Env, cats: &mut Vec<String>) -> lensbench_core::Result<()> {
     for b in v {
         match b {
             Block::Splitter {
                 id, source, spec, ..
             } => {
                 for l in [&mut spec.ports.b, &mut spec.ports.c, &mut spec.ports.d] {
-                    fill(l, env)?;
+                    fill(l, env, cats)?;
                 }
                 let Some(src) = source.take() else { continue };
                 if *spec != usage(spec) {
@@ -152,6 +167,7 @@ fn fill(v: &mut [Block], env: &Env) -> lensbench_core::Result<()> {
                     .into());
                 }
                 let mut body = splitter_item(&src, env).map_err(|e| format!("BS {id}: {e}"))?;
+                item_cats(&src, env, cats)?;
                 body.angle = spec.angle;
                 body.arm = spec.arm;
                 body.ports = std::mem::take(&mut spec.ports);
@@ -174,6 +190,7 @@ fn fill(v: &mut [Block], env: &Env) -> lensbench_core::Result<()> {
                     let name = if id.is_empty() { "prism" } else { id };
                     format!("prism {name}: {e}")
                 })?;
+                item_cats(&src, env, cats)?;
                 body.mode = use_.mode;
                 body.roll = use_.roll;
                 body.offset = use_.offset;
@@ -181,7 +198,7 @@ fn fill(v: &mut [Block], env: &Env) -> lensbench_core::Result<()> {
                 body.clip = use_.clip;
                 *spec = body;
             }
-            Block::Group { blocks, .. } => fill(blocks, env)?,
+            Block::Group { blocks, .. } => fill(blocks, env, cats)?,
             _ => {}
         }
     }
