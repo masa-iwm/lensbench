@@ -137,6 +137,7 @@ pub mod zmx_links;
 pub mod zmx_wrap;
 pub use back::*;
 pub use beams::{face_surfaces, face_var, turn_points, Beam, BeamRole};
+pub use block_access::name_groups;
 pub use blocks::*;
 pub use catalog::*;
 pub use design::{swap_gaps, Design, ZoomNotNumber, ZoomSaved, ZoomStateRow, ZoomVarRow};

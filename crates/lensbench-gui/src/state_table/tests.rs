@@ -1211,9 +1211,6 @@ fn group_shift_and_field_weight_picks_go_to_states() {
     assert!(picks::pick_of(&d, &sh, "B").is_some());
     assert!(picks::pick_of(&d, &fw, "B").is_some());
     assert!(d.state_picks("B").is_empty());
-    // id の無い群の移動はブロックの住所が無いので、ピックアップを持てない
-    d.group_at_mut(0).expect("group").anon = true;
-    assert!(!picks::pickable(&d, &sh));
 }
 
 /// 表の編集（列の足す・写す・動かす・名前・消す、ON/OFF・後の空気・群の移動のセル）を文書の操作で当てた文書が、

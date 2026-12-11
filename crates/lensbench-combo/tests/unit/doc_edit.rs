@@ -590,7 +590,6 @@ fn local_ops_match_the_combination() {
         }
         // 群の移動・役割・偏心（名前のある群は操作に）
         for k in 0..c.groups().len() {
-            let named = !c.groups()[k].anon;
             for e in 0..3 {
                 let mut a = c.clone();
                 let g = a.group_at_mut(k).unwrap();
@@ -612,10 +611,8 @@ fn local_ops_match_the_combination() {
                         assert_eq!(x, y, "{f} group {k} {e}");
                         same += 1;
                     }
-                    None => {
-                        assert!(!named, "{f} group {k} {e}");
-                        skipped += 1;
-                    }
+                    // 群は必ず id を持つので、操作にできる
+                    None => panic!("{f} group {k} {e}"),
                 }
             }
         }

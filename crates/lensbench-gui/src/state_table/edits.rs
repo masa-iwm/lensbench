@@ -225,7 +225,7 @@ impl McEdit {
             }
             // 残り: 名前のある群の値（書いたまま）。ほかは操作にしない
             for k in raw {
-                if !c.groups().iter().any(|g| &g.name == k && !g.anon) {
+                if !c.groups().iter().any(|g| &g.name == k) {
                     return None;
                 }
                 push(
@@ -258,9 +258,7 @@ fn shift_ops(
     x: Option<f64>,
 ) -> Option<Vec<lensbench_project::doc_ops::DocOp>> {
     let d = c.groups().into_iter().nth(g)?;
-    if d.anon || lensbench_project::doc_ops::find_block(&t.blocks, &d.name).is_none() {
-        return None;
-    }
+    lensbench_project::doc_ops::find_block(&t.blocks, &d.name)?;
     let mut f = serde_json::Map::new();
     f.insert("shift".into(), x.map_or(Value::Null, Value::from));
     Some(vec![lensbench_project::doc_ops::DocOp::SetState {

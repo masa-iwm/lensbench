@@ -1032,11 +1032,11 @@ impl Combo {
                 }
             }
         }
-        // 群の移動・ON/OFF・偏心・傾き（id の無い群は書かない）
+        // 群の移動・ON/OFF・偏心・傾き
         for d in self
             .groups()
             .into_iter()
-            .filter(|d| grouped.contains(&d.name) && !d.anon)
+            .filter(|d| grouped.contains(&d.name))
         {
             for (n, set) in states.iter_mut() {
                 if let Some(m) = self.state_block(n, &d.name) {

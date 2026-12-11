@@ -1082,12 +1082,7 @@ impl crate::combo::Combo {
         }
         // 群の値（役割・移動・置き方）。名前と並びは変わっていないこと
         let (ga, gb) = (self.groups(), after.groups());
-        if ga.len() != gb.len()
-            || ga
-                .iter()
-                .zip(&gb)
-                .any(|(a, b)| a.name != b.name || a.anon != b.anon)
-        {
+        if ga.len() != gb.len() || ga.iter().zip(&gb).any(|(a, b)| a.name != b.name) {
             return None;
         }
         let regrouped: Vec<usize> = (0..ga.len())
@@ -1107,9 +1102,6 @@ impl crate::combo::Combo {
                 ))
             })
             .collect::<Option<_>>()?;
-        if regrouped.iter().any(|&k| ga[k].anon) {
-            return None;
-        }
         for &k in &regrouped {
             let a = ga[k];
             let g = x.group_at_mut(k)?;

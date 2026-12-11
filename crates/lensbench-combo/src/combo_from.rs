@@ -264,7 +264,9 @@ impl Combo {
     pub fn from_project(v: &Value, base: &Path) -> R<Combo> {
         let v = prepare(v, base);
         // ふつうの読込と同じ検査（知らないキー・検出器）。黙って落とさない
-        let p = Project::from_json(&v.to_string())?;
+        let mut p = Project::from_json(&v.to_string())?;
+        // 開いた文書の群は必ず id を持つ（文書の操作が id で指す）
+        lensbench_project::name_groups(&mut p.blocks);
         let mut c = Combo {
             name: p.name.clone(),
 
@@ -495,7 +497,7 @@ fn settings(c: &mut Combo, fs: &FieldsSpec) {
 }
 
 /// ブロックの並びを要素の並びにする（群は群のノード、分岐のある BS は口の先）。branch は BS の口の先の並び。
-/// names は読んだ群の名前（同じ名前の群・id の無い群の仮の名前を避ける）
+/// names は読んだ群の名前（同じ名前の群を見つけ、id の無い群の名前と重ならないように）
 fn list(bs: &[Block], branch: bool, names: &mut Vec<String>) -> R<Elems> {
     let e = Elems(items(bs, names)?);
     let n = e.len();
@@ -558,11 +560,10 @@ fn items(bs: &[Block], names: &mut Vec<String>) -> R<Vec<Node>> {
                 place,
                 faces,
             } => {
-                // id の無い群は仮の名前（書き出しで id を書かない）
-                let anon = id.is_empty();
-                let name = if anon {
+                // id の無い群（文書を開くときに振る。ブロック 1 つから作るときだけ残る）は、ほかの群と重ならない名前
+                let name = if id.is_empty() {
                     (1..)
-                        .map(|k| format!("(group{k})"))
+                        .map(|k| format!("G{k}"))
                         .find(|n| !names.contains(n))
                         .expect("名前")
                 } else {
@@ -594,7 +595,6 @@ fn items(bs: &[Block], names: &mut Vec<String>) -> R<Vec<Node>> {
                         .rev()
                         .take_while(|x| matches!(x, Block::Air { .. }))
                         .count(),
-                    anon,
                     label: label.clone(),
                     items: Elems(inner),
                 }));
@@ -936,7 +936,7 @@ fn states(c: &mut Combo, p: &Project) -> R<()> {
         }
         c.sys_own.remove(&n);
         for (id, set) in &st.set {
-            if c.group(id).is_some_and(|g| !g.anon) {
+            if c.group(id).is_some() {
                 for (k, x) in set {
                     let x = match k.as_str() {
                         "shift" => json!(f(x, 0.0)),

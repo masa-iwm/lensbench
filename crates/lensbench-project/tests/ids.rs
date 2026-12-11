@@ -91,3 +91,34 @@ fn a_path_reads_as_the_block_of_a_value_address() {
         x => panic!("{x:?}"),
     }
 }
+
+/// id の無い群に振る id: `G1`・`G2` … の、文書のほかの id（入れ子の群・BS の口の先も）と重ならない最初の名前を並びの順に
+#[test]
+fn unnamed_groups_get_ids() {
+    let air = r#"{"type": "air", "t": 2}"#;
+    let g = |inner: &str| format!(r#"{{"type": "group", "blocks": [{inner}]}}"#);
+    let named = format!(
+        r#"{{"type": "group", "id": "G1", "blocks": [{}]}}"#,
+        lens("A")
+    );
+    let blocks = format!(
+        "[{}, {air}, {}, {air}, {}, {air}, {}]",
+        lens("G2"),
+        g(&g(&lens("B"))),
+        named,
+        g(&lens("C"))
+    );
+    let mut p = read(&blocks).unwrap();
+    assert_eq!(lensbench_project::name_groups(&mut p.blocks), 3);
+    let ids: Vec<&str> = [2, 6]
+        .iter()
+        .map(|&k| p.blocks[k].id())
+        .chain(match &p.blocks[2] {
+            lensbench_project::Block::Group { blocks, .. } => Some(blocks[0].id()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ids, ["G3", "G5", "G4"]);
+    // 振った後はもう振らない（開き直しても id は変わらない）
+    assert_eq!(lensbench_project::name_groups(&mut p.blocks), 0);
+}

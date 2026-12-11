@@ -876,14 +876,10 @@ fn emit(
     (trailing, false)
 }
 
-/// 群のブロック（中のブロック inner。id の無い群は id を書かない）
+/// 群のブロック（中のブロック inner）
 pub(crate) fn group_block(g: &GroupNode, inner: Vec<Block>) -> Block {
     Block::Group {
-        id: if g.anon {
-            String::new()
-        } else {
-            g.name.clone()
-        },
+        id: g.name.clone(),
         name: g.label.clone(),
         role: serde_json::from_value(json!(g.role)).ok(),
         shift: g.shift,

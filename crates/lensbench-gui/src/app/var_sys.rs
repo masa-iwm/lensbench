@@ -44,7 +44,7 @@ impl Core {
             c.groups()
                 .into_iter()
                 .enumerate()
-                .filter(|(_, g)| !g.anon && units.contains(&g.name))
+                .filter(|(_, g)| units.contains(&g.name))
                 .map(|(i, g)| {
                     let place = c.state_item_count(&g.name, "decenter")
                         + c.state_item_count(&g.name, "tilt")
@@ -177,7 +177,7 @@ impl Core {
             let g = c
                 .groups()
                 .iter()
-                .position(|g| g.name == *id && !g.anon)
+                .position(|g| g.name == *id)
                 .ok_or_else(|| cant(tr("no element or group with this id")))?;
             if let Some(x) = m[5] {
                 if c.group_has_state_shift(g) {

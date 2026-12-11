@@ -18,7 +18,7 @@ pub enum Node {
 /// 群のブロック（id・役割・移動・置き方と中の並び）
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct GroupNode {
-    /// 群のブロックの id（id の無い群は仮の名前で、書き出しでは id を書かない）
+    /// 群のブロックの id（id の無い群には文書を開くときに振る）
     pub name: String,
     /// zoom・focus・fixed（空は無し）
     pub role: String,
@@ -28,8 +28,6 @@ pub struct GroupNode {
     pub place: Place,
     /// 群の最後の要素の後の空気のうち、群の中にあるものの数（ほかは群の後）
     pub tail_air: usize,
-    /// プロジェクトの群に id が無い（name は仮の名前）
-    pub anon: bool,
     /// 群のブロックの表示の名前（ブロックの `name`。表示だけ）
     pub label: String,
     pub(crate) items: Elems,
@@ -60,7 +58,6 @@ impl GroupNode {
             shift: self.shift,
             place: self.place.clone(),
             tail_air: self.tail_air,
-            anon: self.anon,
             label: self.label.clone(),
             items: Elems::default(),
         }

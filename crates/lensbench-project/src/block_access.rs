@@ -85,3 +85,54 @@ impl Block {
         }
     }
 }
+
+/// id の無い群のブロックに id を振る（`G1`・`G2` … の、文書のどの id とも重ならない最初の名前。並びの順）。
+/// 開いた文書の群は必ず id を持ち、文書の操作は id で群を指す。振った数を返す
+pub fn name_groups(blocks: &mut [Block]) -> usize {
+    fn taken(bs: &[Block], out: &mut std::collections::BTreeSet<String>) {
+        for b in bs {
+            out.insert(b.id().to_string());
+            if let Block::Import { groups, .. } = b {
+                out.extend(groups.iter().map(|g| g.id.clone()));
+            }
+            match b {
+                Block::Group { blocks, .. } => taken(blocks, out),
+                Block::Splitter { spec, .. } => {
+                    for k in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                        taken(k, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    fn go(bs: &mut [Block], used: &mut std::collections::BTreeSet<String>, n: &mut usize) {
+        for b in bs {
+            let kids: Vec<&mut Vec<Block>> = match b {
+                Block::Group { id, blocks, .. } => {
+                    if id.is_empty() {
+                        *id = (1..)
+                            .map(|k| format!("G{k}"))
+                            .find(|x| !used.contains(x))
+                            .expect("名前");
+                        used.insert(id.clone());
+                        *n += 1;
+                    }
+                    vec![blocks]
+                }
+                Block::Splitter { spec, .. } => {
+                    vec![&mut spec.ports.b, &mut spec.ports.c, &mut spec.ports.d]
+                }
+                _ => Vec::new(),
+            };
+            for k in kids {
+                go(k, used, n);
+            }
+        }
+    }
+    let mut used = std::collections::BTreeSet::new();
+    taken(blocks, &mut used);
+    let mut n = 0;
+    go(blocks, &mut used, &mut n);
+    n
+}

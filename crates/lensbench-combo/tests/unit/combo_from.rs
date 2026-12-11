@@ -100,6 +100,7 @@ fn refuses_what_it_cannot_write() {
         ["G", "H"]
     );
     // 偏心・傾けた群・OFF の群・id の無い群・空気で終わる群も群の欄で持ち、保存すると同じブロックに戻る
+    // （id の無い群は開くときに振った id を書く）
     let moved = json!({ "type": "group", "id": "G", "decenter": [1, 0], "tilt": [0, 2, 0], "blocks": [lens] });
     let off = json!({ "type": "group", "id": "F", "on": false, "off": "air", "blocks": [lens] });
     let anon = json!({ "type": "group", "blocks": [lens] });
@@ -162,7 +163,11 @@ fn refuses_what_it_cannot_write() {
             no_lens_id(&mut v);
             v
         };
-        assert_eq!(block(&out[2]), block(&g), "{g}: {out}");
+        let mut want: Vec<lensbench_project::Block> =
+            serde_json::from_value(blocks.clone()).unwrap();
+        lensbench_project::name_groups(&mut want);
+        let want = serde_json::to_value(&want[2]).unwrap();
+        assert_eq!(block(&out[2]), block(&want), "{g}: {out}");
     }
     // 最上位に id の無い入れ子の群を 2 つ並べても開ける
     let n = json!({ "type": "group", "blocks": [{ "type": "group", "blocks": [lens2] }] });

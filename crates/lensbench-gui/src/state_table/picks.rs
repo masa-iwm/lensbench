@@ -167,7 +167,7 @@ pub(super) fn set_pick(c: &mut Combo, it: &Item, to: &str, src: &Src, scale: f64
 pub(super) fn pickable(c: &Combo, it: &Item) -> bool {
     match it {
         Item::Stop | Item::Comment(_) => false,
-        Item::Shift(g) => c.groups().get(*g).is_some_and(|d| !d.anon),
+        Item::Shift(g) => c.groups().get(*g).is_some(),
         Item::Face(f) => !f.field.starts_with(crate::combo_tree::CB_FIELD),
         _ => true,
     }
@@ -529,9 +529,7 @@ fn item_row(c: &Combo, grouped: &BTreeSet<String>, it: &Item) -> Option<ValueAt>
         // 群の移動は群のブロック（名前の無い群・ブロックにならない群は書けない）
         Item::Shift(g) => {
             let gs = c.groups();
-            let d = gs
-                .get(*g)
-                .filter(|d| !d.anon && grouped.contains(&d.name))?;
+            let d = gs.get(*g).filter(|d| grouped.contains(&d.name))?;
             Some(ValueAt::Item(ItemAt {
                 block: d.name.clone(),
                 item: "shift".into(),
@@ -584,7 +582,7 @@ fn row_item_of(c: &Combo, r: &ValueAt) -> Option<(Option<Loc>, Item)> {
         }
         ValueAt::Item(i) => {
             if i.item == "shift" {
-                if let Some(g) = c.groups().iter().position(|d| d.name == i.block && !d.anon) {
+                if let Some(g) = c.groups().iter().position(|d| d.name == i.block) {
                     return Some((None, Item::Shift(g)));
                 }
             }
