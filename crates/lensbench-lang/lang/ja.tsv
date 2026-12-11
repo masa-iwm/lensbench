@@ -2078,6 +2078,10 @@ Number of divisions around (3D) and of surface lines (2D)	周方向の分割数�
 Number of radial divisions (3D)	半径方向の分割数（3D）
 Radius of the ray tubes [mm] (3D; for STL, 0.1% of the scene size if omitted)	光線を管にする半径 [mm]（3D。STL は省略時に場面の大きさの 0.1%）
 Draw mechanical parts with the detailed shape of their fetched STEP (3D glTF, OBJ, STL and STEP; parts with no STEP in the cache get the simple outline; fetch STEPs with lensbench cad-step)	機構部品を、取った製品の STEP の詳しい形で描く（3D の glTF・OBJ・STL と STEP。キャッシュに STEP の無い部品は簡易外形。STEP は lensbench cad-step で取る）
+Notes on the 2D drawing (svg, png, dxf): labels (block ids, catalog part numbers and mechanical part names with leader lines, projects only), dims (air spaces and total track as dimension lines), comma-separated, or all	2D の図（svg・png・dxf）の注記: labels（ブロックの id・カタログの型番・機構部品の名前を引き出し線で。プロジェクトだけ）、dims（空気の間隔と全長を寸法線で）をカンマ区切りで、または all
+Text height of the notes [px] (for a 1600 px wide drawing)	注記の文字の高さ [px]（幅 1600 px の図で）
+Decimals of the dimensions	寸法の小数の桁数
+Add a section drawing with notes: labels (part labels with leader lines), dims (air spaces and total track), comma-separated, or all (the same as layout --notes)	注記つきの断面図を足す: labels（部品の名前を引き出し線で）、dims（空気の間隔と全長）をカンマ区切りで、または all（layout --notes と同じ）
 Write a system report (HTML): prescription, lenses, catalog parts, cardinal points, layout and the main analyses	システムのレポート（HTML）をエクスポート: 処方・レンズ・カタログ品・基点・レイアウトと主な解析
 One self-contained HTML file (figures are SVG inside it) that prints to PDF from a browser (A4 portrait). The analyses are the spot diagram, the polychromatic MTF and the field curvature and distortion with their default settings, or those given with --analyses	1 つで完結する HTML ファイル（図は中の SVG）で、ブラウザーの印刷で PDF にできる（A4 縦）。解析はスポットダイアグラム・多色の MTF・像面湾曲と歪曲（--analyses で選べる）で、どれもデフォルトの設定
 HTML file to write	エクスポートする HTML ファイル
@@ -3797,6 +3801,7 @@ block {label} stop: surface {i} is not in the system	ブロック {label} の st
 stop: surface {i} ({} surfaces in the block)	stop: 面 {i}（ブロックの面は {} 枚）
 table phase has {} rows (the table has {})	表の位相が {} 行あります（表は {} 行）
 mirror {m} goes back in a BS branch, so it must be the last block of the branch	ミラー {m} は BS の口の先で往路を戻るので、口の先の並びの最後に置きます
+the combination holds only one air before the first element (join the airs before it into one block)	組合せは最初の要素の前に空気を 1 つだけ持てます（前の空気を 1 つのブロックにまとめます）
 a block id can't be empty	ブロックの id は空にできません
 a state name can't be empty	状態の名前は空にできません
 beam {} uses state {}	光束 {} が状態 {} を使っています

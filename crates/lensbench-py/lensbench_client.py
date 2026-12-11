@@ -794,6 +794,75 @@ def figure(fig: dict, name: str = "figure") -> None:
 # ---- ジョブ（同じスクリプトを抽選ごとなどに並べて流し、パネルのジョブの表で進みを見る） ----
 
 
+_KILL_JOB = None  # Windows: 子を入れるジョブオブジェクト（親のプロセスが終わると閉じ、中の子も終わる）
+
+
+def _kill_on_close_job():
+    """Windows の、親が終わると中のプロセスも終わるジョブオブジェクト（JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE）。プロセスに
+    1 つ作って閉じずに持つ（親が外から強制終了されても OS がハンドルを閉じ、子も止まる）。作れなければ None"""
+    global _KILL_JOB
+    if _KILL_JOB is not None or not _WIN:
+        return _KILL_JOB or None
+    import ctypes
+    from ctypes import wintypes
+
+    class Basic(ctypes.Structure):
+        _fields_ = [
+            ("PerProcessUserTimeLimit", ctypes.c_int64),
+            ("PerJobUserTimeLimit", ctypes.c_int64),
+            ("LimitFlags", wintypes.DWORD),
+            ("MinimumWorkingSetSize", ctypes.c_size_t),
+            ("MaximumWorkingSetSize", ctypes.c_size_t),
+            ("ActiveProcessLimit", wintypes.DWORD),
+            ("Affinity", ctypes.c_size_t),
+            ("PriorityClass", wintypes.DWORD),
+            ("SchedulingClass", wintypes.DWORD),
+        ]
+
+    class Extended(ctypes.Structure):
+        _fields_ = [
+            ("BasicLimitInformation", Basic),
+            ("IoInfo", ctypes.c_uint64 * 6),
+            ("ProcessMemoryLimit", ctypes.c_size_t),
+            ("JobMemoryLimit", ctypes.c_size_t),
+            ("PeakProcessMemoryUsed", ctypes.c_size_t),
+            ("PeakJobMemoryUsed", ctypes.c_size_t),
+        ]
+
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateJobObjectW.restype = wintypes.HANDLE
+        k32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+        k32.SetInformationJobObject.restype = wintypes.BOOL
+        k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        k32.AssignProcessToJobObject.restype = wintypes.BOOL
+        k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+        h = k32.CreateJobObjectW(None, None)
+        if not h:
+            _KILL_JOB = False
+            return None
+        info = Extended()
+        info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        # 9 = JobObjectExtendedLimitInformation
+        if not k32.SetInformationJobObject(h, 9, ctypes.byref(info), ctypes.sizeof(info)):
+            k32.CloseHandle(h)
+            _KILL_JOB = False
+            return None
+        _KILL_JOB = (k32, h)
+    except (OSError, AttributeError):
+        _KILL_JOB = False
+    return _KILL_JOB or None
+
+
+def _tie_to_parent(p: subprocess.Popen) -> None:
+    """子 p を、親（このプロセス）が終わると一緒に終わるようにする（Windows だけ。入れられなくても流す）。シェルで流した
+    コマンドの孫も、ジョブの中で作られるので入る"""
+    j = _kill_on_close_job()
+    if j is not None:
+        k32, h = j
+        k32.AssignProcessToJobObject(h, int(p._handle))  # type: ignore[attr-defined]
+
+
 def jobs(commands, *, parallel: int | None = None, names=None, env: dict | None = None, cwd=None) -> dict:
     """コマンドの並びを、同時に parallel 本まで子のプロセスで流して全部終わるまで待つ（MC の抽選を並べて流すときなど）。
 
@@ -804,8 +873,9 @@ def jobs(commands, *, parallel: int | None = None, names=None, env: dict | None 
     GUI のスクリプトのパネルから流すと、ジョブごとの状態（待ち・実行中・終わり・失敗）と、子が progress で知らせた
     進み具合がパネルのジョブの表に出る。子のログの行は頭に「[名前] 」を付けてパネルのログに、子が table・figure・show
     で出した結果・系は名前の頭に「名前/」を付けて結果に出る（ジョブの表で選ぶと、そのジョブの結果とログだけになる）。
-    窓の外でも同じように流し、ログを「[名前] 」付きで書く。パネルの停止は子も止める。返すのはジョブの名前から
-    終了コードへの dict（始める前に止まったものは None）
+    窓の外でも同じように流し、ログを「[名前] 」付きで書く。パネルの停止は子も止める。Windows では、親の Python が
+    外から強制終了されても子は一緒に終わる（ジョブオブジェクトに入れる）。返すのはジョブの名前から終了コードへの dict
+    （始める前に止まったものは None）
     """
     import threading
 
@@ -886,6 +956,7 @@ def jobs(commands, *, parallel: int | None = None, names=None, env: dict | None 
                     **kw,
                 )
                 procs[name] = p
+                _tie_to_parent(p)
             state(name, "running")
             ts = [
                 threading.Thread(target=pump, args=(name, p.stdout, sys.stdout, log), daemon=True),

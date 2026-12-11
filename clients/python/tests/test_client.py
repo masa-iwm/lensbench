@@ -390,6 +390,39 @@ def test_jobs_in_the_gui_write_job_lines(tmp_path):
     assert "[x] hello 3 x 7" in out, (out, err)
 
 
+def _alive(pid: int) -> bool:
+    """Windows でプロセス pid が動いているか（tasklist の表に出るか）"""
+    out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"], capture_output=True, text=True).stdout
+    return f'"{pid}"' in out
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows のジョブオブジェクトだけ")
+def test_jobs_children_end_with_a_killed_parent(tmp_path):
+    """jobs を流す親の Python を外から強制終了すると、子も終わる（親が終わると閉じるジョブオブジェクトに入れる）"""
+    pidf = tmp_path / "pid.txt"
+    child = f"import os, time; open(r'{pidf}', 'w').write(str(os.getpid())); time.sleep(120)"
+    lib = ROOT / "crates" / "lensbench-py"
+    parent = (
+        f"import sys; sys.path.insert(0, r'{lib}'); import lensbench_client as lc; "
+        f"lc.jobs([[sys.executable, '-c', {child!r}]])"
+    )
+    p = subprocess.Popen([sys.executable, "-c", parent])
+    try:
+        t0 = time.monotonic()
+        while not (pidf.exists() and pidf.read_text().strip()):
+            assert time.monotonic() - t0 < 60, "the child didn't start"
+            time.sleep(0.1)
+        pid = int(pidf.read_text())
+        assert _alive(pid)
+    finally:
+        p.kill()
+        p.wait()
+    t0 = time.monotonic()
+    while _alive(pid):
+        assert time.monotonic() - t0 < 20, f"child {pid} still runs after the parent was killed"
+        time.sleep(0.2)
+
+
 def test_jobs_rejects_duplicate_names():
     import lensbench_client as lc
 

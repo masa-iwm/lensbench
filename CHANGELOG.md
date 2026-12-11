@@ -50,6 +50,8 @@
 
 ### 足したもの
 
+- **Python の API は 4.1**: 下の `System.dispersion`・`System.curvature_centers`・`System.bom` と `lensbench_client.jobs` を足したので、
+  `lensbench.API_VERSION` の minor を上げた（4.0 → 4.1）。前の関数・引数は変わらない
 - **serve の `doc_edit` に `replace_blocks`**: ブロックの並びをまるごと置き換える操作。ほかの操作で書けない形の変更（id の無いブロックの値など）に使う。消えたブロックを指す参照は直さない
 - **スクリプトのパネル: ジョブを並べて流す**: `lensbench_client.jobs(commands, parallel=…)` がコマンド（MC の抽選ごとの
   スクリプトなど）を同時に parallel 本まで子のプロセスで流して待ち、ジョブの名前から終了コードの dict を返す。窓から流すと
