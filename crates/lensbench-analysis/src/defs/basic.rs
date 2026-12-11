@@ -632,7 +632,7 @@ pub(super) struct GhostParams {
     /// Folder to write the expanded ghost systems to (ghost_a_b.zmx)
     #[schemars(extend("x-kind" = "path", "x-write" = true))]
     pub out: Option<PathBuf>,
-    /// Keep only the ghosts whose group path differs from the nominal one by at most this [mm] (the coherence envelope of a low-coherence measurement)
+    /// Keep only the ghosts whose group path differs from the nominal one by at most this [mm] (for example the coherence length of a broadband source)
     #[schemars(extend("x-min" = 0))]
     pub within: Option<f64>,
 }

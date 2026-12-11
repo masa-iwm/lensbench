@@ -13,7 +13,7 @@
 
 use crate::error::{Error, Result};
 use crate::jet::{Jet3, Re};
-use crate::math::{norm, sub};
+use crate::math::{dot, mv, norm, normalize, scale, sub, V3};
 use crate::system::{System, TraceOpts};
 
 /// 光速 [mm/fs]
@@ -91,6 +91,18 @@ pub fn path_jet(segs: &[Segment]) -> Jet3 {
         .fold(Jet3::k(0.0), |a, s| a + Jet3::k(s.length) * s.n)
 }
 
+/// 1 本の光線の区間（[`System::ray_segments`] の元）と、始まり・終わりの点と向き（大域）
+struct RayPath {
+    lens: Vec<f64>,
+    surfs: Vec<usize>,
+    /// 始まりの点（無限遠の物体は面 1 の z = 0 の面の上、有限の物体は物点）と入射の向き
+    start: V3,
+    k0: V3,
+    /// 像面に着く点と、着く光線の向き
+    end: V3,
+    dir: V3,
+}
+
 impl System {
     /// 面 k の直前の媒質を決める面（[`System::index_before`] と同じ規則）
     pub fn medium_owner_before(&self, k: usize) -> usize {
@@ -155,7 +167,7 @@ impl System {
     /// 有限の物体は物点から、像面まで）。光線が届かなければ誤り
     pub fn ray_segments(&self, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Result<Vec<Segment>> {
         let lam = self.wavelengths[w];
-        let (lens, surfs) = self.ray_lengths(w, hxy, pxy)?;
+        let RayPath { lens, surfs, .. } = self.ray_lengths(w, hxy, pxy)?;
         let owner = self.medium_owner();
         // 媒質ごとに 1 回だけ式を評価する（面数の多い系で区間ごとに数え直さない）
         let mut jets: Vec<Option<Jet3>> = vec![None; self.surfaces.len()];
@@ -178,12 +190,7 @@ impl System {
     }
 
     /// 光線の区間の長さと区間の終わりの面
-    fn ray_lengths(
-        &self,
-        w: usize,
-        (hx, hy): (f64, f64),
-        (px, py): (f64, f64),
-    ) -> Result<(Vec<f64>, Vec<usize>)> {
+    fn ray_lengths(&self, w: usize, (hx, hy): (f64, f64), (px, py): (f64, f64)) -> Result<RayPath> {
         let spec = self.object_spec(hx, hy)?;
         let vig = self.vig_factors(hx, hy)?;
         let t = self.trace_spec(
@@ -203,6 +210,9 @@ impl System {
         let mut pg = t.p0[0];
         let mut first = true;
         let (mut lens, mut surfs) = (Vec::new(), Vec::new());
+        let k0 = normalize(t.k0[0]);
+        let mut start = t.p0[0];
+        let (mut end, mut dir) = (t.p0[0], k0);
         for rec in &t.rec {
             let k = rec.surf;
             if self.surfaces[k].is_coord_break() || fr.surf[k].is_none() {
@@ -212,7 +222,9 @@ impl System {
                 // 面 1 の局所座標の z = 0 の面から（OpticStudio の生の光路長と同じ始まり）
                 let f = fr.surf[k].as_ref().expect("checked above");
                 let kin = crate::math::mtv(&f.r, crate::math::normalize(t.k0[0]));
-                rec.xyz[0][2] / kin[2]
+                let len = rec.xyz[0][2] / kin[2];
+                start = sub(rec.p[0], scale(k0, len));
+                len
             } else {
                 norm(sub(rec.p[0], pg))
             };
@@ -220,8 +232,19 @@ impl System {
             pg = rec.p[0];
             lens.push(len);
             surfs.push(k);
+            end = rec.p[0];
+            // 面の後の向き（局所座標の物理的な向き）を大域へ。像面では着く光線の向き
+            let f = fr.surf[k].as_ref().expect("checked above");
+            dir = mv(&f.r, rec.lmn[0]);
         }
-        Ok((lens, surfs))
+        Ok(RayPath {
+            lens,
+            surfs,
+            start,
+            k0,
+            end,
+            dir,
+        })
     }
 }
 
@@ -229,21 +252,30 @@ impl System {
 /// E(λ) = Σ ΔLⱼ nⱼ(λ) の 2 階差分。区間の数が変わる（別の面を通る）なら None
 pub fn path_gdd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Result<Option<f64>> {
     let lam = s.wavelengths[w];
-    let (l0, k0) = s.ray_lengths(w, hxy, pxy)?;
+    let r0 = s.ray_lengths(w, hxy, pxy)?;
     let h = lam * 1e-3;
     let owner = s.medium_owner();
+    let first = r0.surfs.first().copied().unwrap_or(1);
+    let last = r0.surfs.last().copied().unwrap_or(1);
     let mut e = 0.0;
     for sg in [-1.0, 1.0] {
         let lw = lam + sg * h;
         let (d, wi) = s.with_wavelength(lw)?;
-        let (l1, k1) = d.ray_lengths(wi, hxy, pxy)?;
-        if k1 != k0 {
+        let r1 = d.ray_lengths(wi, hxy, pxy)?;
+        if r1.surfs != r0.surfs {
             return Ok(None);
         }
-        for ((a, b), &k) in l1.iter().zip(&l0).zip(&k0) {
+        for ((a, b), &k) in r1.lens.iter().zip(&r0.lens).zip(&r0.surfs) {
             let n = s.owner_jet(s.owner_before(&owner, k), lw)?.v();
             e += (a - b) * n;
         }
+        // 決まった 2 点の間の位相に直す: 波長で動いた始まりの点・着く点を、その波長の光線の向きに写した分を足し引きする
+        // （始まりは入射の平面波の上、終わりは中心波長の着く点を通りその波長の光線に垂直な面まで）。着く点が横に
+        // ずれても、像面の向きによらない
+        let n0 = s.owner_jet(s.owner_before(&owner, first), lw)?.v();
+        let nl = s.owner_jet(s.owner_before(&owner, last), lw)?.v();
+        e += n0 * dot(r1.k0, sub(r1.start, r0.start));
+        e -= nl * dot(r1.dir, sub(r1.end, r0.end));
     }
     let p2 = e / (h * h);
     Ok(Some(Disp::of(Jet3([0.0, 0.0, p2 / 2.0, 0.0]), lam).gdd))
