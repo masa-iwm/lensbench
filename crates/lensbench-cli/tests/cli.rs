@@ -2438,6 +2438,39 @@ fn bom_counts_the_example_parts() {
     assert!(!ok && err.contains("only for project files"), "{err}");
 }
 
+/// 部品表の質量: 同梱のカタログは密度を持つ（N-BK7 2.51 g/cm³）。密度の無いガラス（試験のカタログの N-BK7）の品があれば、
+/// 質量の和はそれを入れず、注意に数と置いた所を出す
+#[test]
+fn bom_mass_and_unknown_density() {
+    let f = "examples/projects/P19_tube_cage.json";
+    let (ok, out, err) = run(&["bom", f, "--json"]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let m = v["rows"][0]["mass_g"].as_f64().unwrap();
+    assert!(m > 1.0 && m < 10.0, "{v}");
+    assert_eq!(v["total_mass_g"].as_f64().unwrap(), m);
+    let notes = v["notes"].to_string();
+    assert!(!notes.contains("no density"), "{notes}");
+
+    let (ok, out, err) = run(&["bom", f, "--glass-dir", "tests/glass", "--json"]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert!(v["rows"][0]["mass_g"].is_null(), "{v}");
+    assert_eq!(v["total_mass_g"], 0.0);
+    let notes: Vec<&str> = v["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n.as_str().unwrap())
+        .collect();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("leaves out 1 part(s)") && n.contains("(L1)")),
+        "{notes:?}"
+    );
+}
+
 /// 部品表: id の無いブロック（折り返しの鏡）の置いた品ごとの行にも、木の中の位置・系の面・大域の頂点と向きが出る
 #[test]
 fn bom_places_blocks_without_id() {

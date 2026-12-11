@@ -88,7 +88,7 @@ pub struct BomOut {
     pub states: Vec<String>,
     /// 品の数（品ごとの行の個数の和、特注も含む）
     pub total_count: usize,
-    /// 質量の和 [g]（質量の分かる品だけ）
+    /// 質量の和 [g]（質量の分かる品だけ。鏡・機構部品・検出器は数えず、密度の分からないガラスの品は注意に出す）
     pub total_mass_g: f64,
     /// 読んだときの注意
     pub notes: Vec<String>,
@@ -116,6 +116,8 @@ pub fn placements(src: &dyn lensbench_analysis::Source) -> Result<Vec<BomRow>> {
 struct Placed {
     item: Item,
     mass: Option<f64>,
+    /// ガラスの要素はあるが、密度の分からないガラスがあって質量を出せない
+    no_density: bool,
     vertex: Option<[f64; 3]>,
     axis: Option<[f64; 3]>,
 }
@@ -145,6 +147,7 @@ fn place(s: &System, items: Vec<Item>) -> Vec<Placed> {
             let mass = (!mine.is_empty())
                 .then(|| mine.iter().map(|e| e.mass).sum::<f64>())
                 .filter(|m| m.is_finite());
+            let no_density = !mine.is_empty() && mass.is_none();
             let (vertex, axis) = if let Some(name) = &item.mech {
                 s.mechanics
                     .iter()
@@ -167,6 +170,7 @@ fn place(s: &System, items: Vec<Item>) -> Vec<Placed> {
             Placed {
                 item,
                 mass,
+                no_density,
                 vertex,
                 axis,
             }
@@ -360,6 +364,25 @@ fn build(src: &dyn lensbench_analysis::Source, a: &BomParams) -> Result<BomOut> 
     let last = tables.last().map(|t| t.1.as_slice()).unwrap_or_default();
     let total_count = last.len();
     let total_mass_g = last.iter().filter_map(|p| p.mass).sum::<f64>() + 0.0;
+    let unknown: Vec<&Placed> = last.iter().filter(|p| p.no_density).collect();
+    if !unknown.is_empty() {
+        let mut at: Vec<&str> = unknown
+            .iter()
+            .map(|p| {
+                if p.item.at.is_empty() {
+                    p.item.kind.as_str()
+                } else {
+                    p.item.at.as_str()
+                }
+            })
+            .collect();
+        at.dedup();
+        notes.push(format!(
+            "the total mass leaves out {} part(s) whose glass has no density in the glass catalogs ({})",
+            unknown.len(),
+            at.join(", ")
+        ));
+    }
     notes.sort();
     notes.dedup();
     Ok(BomOut {

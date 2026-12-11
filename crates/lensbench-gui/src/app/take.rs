@@ -489,7 +489,7 @@ impl Core {
                     );
                     if !used.is_empty() && !self.d.status.error {
                         self.info(trf(
-                                "Glass {} came from the built-in catalog (index only; no internal transmittance or thermal expansion). Add the maker catalogs in File > Catalog folders…",
+                                "Glass {} came from the built-in catalog (dispersion, thermal expansion and density only; no internal transmittance). Add the maker catalogs in File > Catalog folders…",
                                 &[&used.join(crate::i18n::tr(", "))],
                             ));
                     }

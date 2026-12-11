@@ -265,7 +265,7 @@ pub(crate) fn load(
         }
         if let (None, Some(g)) = (&pick, glass::builtin::catalog(&r.name)) {
             notes.push(format!(
-                "glass catalog {} was not found in the folders; the built-in catalog is used (index only; no internal transmittance or thermal expansion). Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT",
+                "glass catalog {} was not found in the folders; the built-in catalog is used (dispersion, thermal expansion and density only; no internal transmittance). Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT",
                 r.name
             ));
             if !r.hash.is_empty() && builtin_hash(&r.name).as_deref() != Some(r.hash.as_str()) {

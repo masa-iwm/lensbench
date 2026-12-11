@@ -376,7 +376,7 @@ impl Analysis for Prescription {
         Meta {
             name: "prescription",
             about: "Prescription data: system data, surfaces, edge thicknesses, indices, global coordinates, element volumes, F-numbers and cardinal points",
-            help: "Prescription data (OpticStudio's Prescription Data): the general data of the system (focal lengths, F-numbers, NA, pupils, total track and the like at the primary wavelength), the fields and wavelengths, the surface table (type, radius, thickness, glass, clear and mechanical diameters, conic), the edge thickness to the next surface (thickness + sag of the next surface at its clear semi-diameter − sag of this surface at its clear semi-diameter, along x and y), the index of each medium at each wavelength and its thermal expansion, the global vertex, rotation matrix and tilts and the center of curvature of each surface (relative to the global reference surface), the volume, density and mass of each glass element (the edge of the smaller face is squared up to the larger clear semi-diameter), the working F-number of each field and wavelength (tangential and sagittal) and the cardinal points of each wavelength. Densities and thermal expansions come from the glass catalogs (none for the built-in catalog or model glasses)",
+            help: "Prescription data (OpticStudio's Prescription Data): the general data of the system (focal lengths, F-numbers, NA, pupils, total track and the like at the primary wavelength), the fields and wavelengths, the surface table (type, radius, thickness, glass, clear and mechanical diameters, conic), the edge thickness to the next surface (thickness + sag of the next surface at its clear semi-diameter − sag of this surface at its clear semi-diameter, along x and y), the index of each medium at each wavelength and its thermal expansion, the global vertex, rotation matrix and tilts and the center of curvature of each surface (relative to the global reference surface), the volume, density and mass of each glass element (the edge of the smaller face is squared up to the larger clear semi-diameter), the working F-number of each field and wavelength (tangential and sagittal) and the cardinal points of each wavelength. Densities and thermal expansions come from the glass catalogs (none for model glasses)",
         }
     }
     fn run(&self, cx: &Cx<'_>, _p: &PrescriptionParams) -> Result<PrescriptionOut> {
@@ -479,7 +479,7 @@ impl Analysis for Prescription {
         if !glass_warned.is_empty() {
             let names: Vec<String> = glass_warned.into_iter().collect();
             warnings.push(format!(
-                "no thermal expansion or density for {} (pass the maker glass catalogs)",
+                "no thermal expansion or density for {} in the glass catalogs",
                 names.join(", ")
             ));
         }

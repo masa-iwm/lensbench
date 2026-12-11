@@ -25,8 +25,8 @@ pub fn catalogs() -> impl Iterator<Item = &'static str> {
 /// 同梱の AGF の本文の sha256（[`FILES`] と同じ順、`sha256:` と 16 進）。系のファイルに書くカタログの hash を
 /// 起動のたびに求めないよう、ここに持つ（中身と合うことは lensbench-project の試験で確かめる。AGF を作り直したら直す）
 pub const SHA256: [&str; 2] = [
-    "sha256:a4d4e7e0bc2802044118e1a08befb4f8d7cdb2385c4d20dcc2660ad6a73ecf20",
-    "sha256:f699cbfe20731c294c36e25053a98f360e17874d80d89168d8658f89137fb600",
+    "sha256:16859a208c9b9fa2f760cee101240be4639682c12431fa08023b11a5239d8aa6",
+    "sha256:08a5bb697275648a566ccbf982aa5ecafe1909a6f17a7d6ab6dfaac560dfb6d4",
 ];
 
 /// 同梱のカタログ `name`（大文字小文字は問わない）の [`FILES`] の位置
@@ -105,7 +105,7 @@ pub fn note(materials: &[&str], names: &[String], dirs: &[PathBuf]) -> Option<St
     let used = used_glasses(materials, names, dirs);
     (!used.is_empty()).then(|| {
         format!(
-            "glass {} came from the built-in catalog (index only; no internal transmittance or thermal expansion). Pass the maker catalogs with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT",
+            "glass {} came from the built-in catalog (dispersion, thermal expansion and density only; no internal transmittance). Pass the maker catalogs with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT",
             used.join(", ")
         )
     })

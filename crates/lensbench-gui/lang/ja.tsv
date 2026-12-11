@@ -1483,7 +1483,7 @@ Select	選択単位
 Insert	挿入
 Fold	開閉
 Current	今の値
-Glass {} came from the built-in catalog (index only; no internal transmittance or thermal expansion). Add the maker catalogs in File > Catalog folders…	硝材 {} は同梱のカタログ（屈折率だけ。内部透過率・熱膨張なし）から取りました。メーカーのカタログはファイル > カタログのフォルダ… で追加できます
+Glass {} came from the built-in catalog (dispersion, thermal expansion and density only; no internal transmittance). Add the maker catalogs in File > Catalog folders…	硝材 {} は同梱のカタログ（分散式・熱膨張・密度だけ。内部透過率なし）から取りました。メーカーのカタログはファイル > カタログのフォルダ… で追加できます
 Vignette rays outside fixed semi-diameters	クリア半径を固定した面の外の光線をケラレとする
 Vignette rays at mechanical parts	機構部品の穴の外の光線をケラレとする
 Rays leaving the bores of the mechanical parts (tubes, cage plates, mounts) are vignetted in all analyses and stop at the part in the layout. Uncheck to see the vignetting only in the mechanical vignetting analysis; the layout then draws the rays faint after the part	機構部品（チューブ・ケージプレート・マウント）の穴の外に出た光線を、すべての解析でケラレとし、レイアウト図でも部品で止めます。外すと、ケラレは機構のケラレの解析だけで見ます。レイアウト図では部品より後ろの光線を薄く描きます
