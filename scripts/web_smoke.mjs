@@ -168,7 +168,8 @@ if (!process.env.NO_POPUP) {
     const p0 = await settle("文書の窓が写しを受ける",
       s => s.calc_window && s.copy_ready && s.system && s.combo.picks === before.combo.picks, 120000, popup);
     const gap2 = Math.round((p0.combo.stop_gap + 1.25) * 100) / 100;
-    const op = JSON.stringify({ op: "edit", ops: [{ path: ["stop_gap"], value: gap2 }] });
+    // 前の絞りの後の空気を変える文書の操作（serve の doc_edit と同じ形）
+    const op = JSON.stringify({ op: "edit", edit: { ops: [{ op: "set_air", fields: { t: gap2 } }] } });
     const sent = await popup.evaluate(async o => (await import("./lensbench_web.js")).test_send(o), op);
     if (!sent) errors.push("文書の窓: 操作を入れられない");
     for (let i = 0; i < 3; i++) await popup.mouse.move(200 + 10 * i, 200);
