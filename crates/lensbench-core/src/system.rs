@@ -134,6 +134,10 @@ pub struct Prescription {
     /// 膜ファイルの同じ名前より優先する
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub coat_tables: HashMap<String, crate::coating::Table>,
+    /// 膜の実測表・モデルのファイル（LBCT・LBCM・拡張の形式、[`crate::coating::Coatings::load_file`]）。
+    /// [`crate::coating::Coatings::for_system`] が膜ファイル・その隣の自動の表の後に、この順に読む（後のものが勝つ）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coating_tables: Vec<PathBuf>,
     pub name: String,
     pub adjust_index: bool,
     /// ピックアップ（.zmx の PZUP・PPAR・PKUP・曲率のピックアップ）。パラメータを変えると解決し直す（[`crate::param`]）
@@ -637,6 +641,7 @@ impl System {
             field_wave: None,
             coating_file: None,
             coat_tables: HashMap::new(),
+            coating_tables: Vec::new(),
             name: String::new(),
             adjust_index: true,
             pickups: Vec::new(),

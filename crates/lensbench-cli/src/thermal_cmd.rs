@@ -44,7 +44,7 @@ pub(crate) fn make_thermal(a: &MakeThermalArgs) -> Result<Value, AppError> {
     {
         warn_notes(zmx_write::save(out, &th.system)?);
     } else {
-        lensbench_project::sysfile::save(out, &th.system, &[])?;
+        lensbench_project::sysfile::save(out, &th.system)?;
         warn_notes(lensbench_project::sysfile::save_notes(&th.system));
     }
     Ok(json!({

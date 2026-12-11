@@ -8,7 +8,7 @@
 
 use crate::errors::value_err;
 use lensbench_core::LockExt;
-use std::path::PathBuf;
+
 use std::sync::{Arc, Mutex};
 
 use lensbench_core::param::Param;
@@ -25,7 +25,6 @@ pub(crate) struct PyUserTerm {
     rows: usize,
     f: Py<PyAny>,
     jac: Option<Py<PyAny>>,
-    coat_files: Vec<PathBuf>,
     error: Mutex<Option<PyErr>>,
 }
 
@@ -70,7 +69,7 @@ impl PyUserTerm {
     ) -> PyResult<Bound<'py, PyList>> {
         let v: Vec<PySystem> = systems
             .iter()
-            .map(|s| PySystem::new((*s).clone(), self.coat_files.clone(), Default::default()))
+            .map(|s| PySystem::new((*s).clone(), Default::default()))
             .collect();
         PyList::new(py, v)
     }
@@ -99,7 +98,7 @@ impl UserTerm for PyUserTerm {
         let names: Vec<String> = params.iter().map(|p| s.param_name(*p)).collect();
         Python::attach(|py| {
             py.check_signals()?;
-            let ps = PySystem::new(s.clone(), self.coat_files.clone(), Default::default());
+            let ps = PySystem::new(s.clone(), Default::default());
             let r = jac.call1(py, (ps, names))?;
             // (残差, 変数) を「系」の代わりに残差を行にして読む
             let j = to_rows(r.bind(py), self.rows, Some(params.len()))?;
@@ -124,7 +123,6 @@ pub(crate) fn add_terms(
     py: Python<'_>,
     p: &mut Problem,
     terms: &Bound<'_, PyAny>,
-    coat_files: &[PathBuf],
 ) -> PyResult<Vec<Arc<PyUserTerm>>> {
     let mut users = Vec::new();
     for (i, t) in terms.try_iter()?.enumerate() {
@@ -171,11 +169,7 @@ pub(crate) fn add_terms(
                 )));
             };
             // 残差の数は今の系で 1 回呼んで決める
-            let s0 = PySystem::new(
-                p.configs[config].clone(),
-                coat_files.to_vec(),
-                Default::default(),
-            );
+            let s0 = PySystem::new(p.configs[config].clone(), Default::default());
             let l = PyList::new(py, [s0])?;
             let r0 = f.call1(py, (l,))?;
             let rows = to_rows(r0.bind(py), 1, None)?[0].len();
@@ -184,7 +178,6 @@ pub(crate) fn add_terms(
                 rows,
                 f,
                 jac,
-                coat_files: coat_files.to_vec(),
                 error: Mutex::new(None),
             });
             users.push(u.clone());

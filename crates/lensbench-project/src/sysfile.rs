@@ -2,7 +2,7 @@
 //!
 //! ```json
 //! {"format": "lensbench-system", "format_version": 3, "lensbench": "0.1.0",
-//!  "hash": "sha256:…", "coatings": ["膜の表.json"], "system": { … }}
+//!  "hash": "sha256:…", "system": { … }}
 //! ```
 //!
 //! - `system` は処方（利用者が書いた値だけ、[`crate::sysfile_v2::Prescription`]）。形は core の内部の構造体と
@@ -12,9 +12,10 @@
 //!   カタログをフォルダから探して今のカタログの値で追い、hash が違えば注意を返す。
 //! - JSON に書けない数（無限遠の物体距離の inf、NaN）は `{"$f": "inf"}`・`{"$f": "-inf"}`・`{"$f": "nan"}`。
 //!   実数の欄は整数の書き方でも読め、誤りには欄の道が付く（[`crate::lenient`]）。
-//! - `hash` は `system` の部分（キーを名前の順にした空白なしの JSON）の SHA-256。解析の結果に刻んで、後から同じ系か確かめる。
+//! - `hash` は `system` の部分（キーを名前の順にした空白なしの JSON）の SHA-256（膜の表のファイル `coating_tables` は除く。パスは置き場所で変わるため）。解析の結果に刻んで、後から同じ系か確かめる。
 //!   読むときに合わなければ（手で直したなど）注意を返す。
-//! - `coatings` は膜の実測表・モデルのファイル（相対パスは系ファイルのフォルダから）。系の `coating_file` は系の中。
+//! - 膜の実測表・モデルのファイルは系の `coating_tables`（相対パスは系ファイルのフォルダから。膜ファイル `coating_file` と同じく系の中）。
+//! - 上の鍵のほかは誤り（書いた鍵が黙って使われないことを防ぐ）。
 //! - 版 1（core の System の serde をそのまま書いた形）は読まない（0.5 までの lensbench で開いて保存し直すと版 2 になる）。
 
 use lensbench_core::System;
@@ -26,6 +27,15 @@ use std::path::{Path, PathBuf};
 pub const FORMAT: &str = "lensbench-system";
 /// 書く版（読めるのはこの版だけ）
 pub const FORMAT_VERSION: u64 = 3;
+/// 系ファイルの一番上の鍵
+const TOP_KEYS: [&str; 6] = [
+    "$schema",
+    "format",
+    "format_version",
+    "lensbench",
+    "hash",
+    "system",
+];
 
 /// 系ファイルの中身（系以外）
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -34,8 +44,6 @@ pub struct Meta {
     pub lensbench: String,
     /// 系の hash（"sha256:…"）
     pub hash: String,
-    /// 膜の実測表・モデルのファイル
-    pub coatings: Vec<PathBuf>,
 }
 
 /// JSON の文字列が系ファイルか（`format` を見る）
@@ -212,28 +220,32 @@ pub fn hash_value(v: &Value) -> String {
 
 /// 系の hash（"sha256:…"、系ファイルの `hash` と同じ）。同じ系なら同じ値
 pub fn system_hash(s: &System) -> lensbench_core::Result<String> {
-    Ok(hash_value(&system_value(s)?))
+    Ok(system_value_hash(&system_value(s)?))
+}
+
+/// 系の部分 sv の hash。膜の表のファイル `coating_tables` は入れない（パスは置き場所で変わり、メモリでは絶対・
+/// 系ファイルでは相対なので、入れると同じ系の hash が置き場所と読み書きで変わる）
+fn system_value_hash(sv: &Value) -> String {
+    match sv.as_object() {
+        Some(o) if o.contains_key("coating_tables") => {
+            let mut o = o.clone();
+            o.remove("coating_tables");
+            hash_value(&Value::Object(o))
+        }
+        _ => hash_value(sv),
+    }
 }
 
 /// 系を系ファイルの JSON（整形した文字列）にする
-pub fn to_string(s: &System, coatings: &[PathBuf]) -> lensbench_core::Result<String> {
+pub fn to_string(s: &System) -> lensbench_core::Result<String> {
     let sv = system_value(s)?;
-    let hash = hash_value(&sv);
+    let hash = system_value_hash(&sv);
     let mut o = Map::new();
     o.insert("$schema".into(), Value::from(crate::schema::url("system")));
     o.insert("format".into(), Value::from(FORMAT));
     o.insert("format_version".into(), Value::from(FORMAT_VERSION));
     o.insert("lensbench".into(), Value::from(lensbench_core::VERSION));
     o.insert("hash".into(), Value::from(hash));
-    o.insert(
-        "coatings".into(),
-        Value::Array(
-            coatings
-                .iter()
-                .map(|p| Value::from(p.to_string_lossy().to_string()))
-                .collect(),
-        ),
-    );
     o.insert("system".into(), sv);
     // キーは名前の順（serde_json の preserve_order の有無によらず同じ文字列）
     Ok(crate::schema::to_text(&Value::Object(o)))
@@ -272,9 +284,16 @@ pub fn from_str_with(
         let hint = crate::OLD_FORMAT_HINT;
         return Err(format!("system file: version {ver} is no longer read ({hint})").into());
     }
+    if let Some(k) = o.keys().find(|k| !TOP_KEYS.contains(&k.as_str())) {
+        return Err(format!(
+            "system file: unknown key {k} (only {})",
+            TOP_KEYS.join(", ")
+        )
+        .into());
+    }
     let sv = o.remove("system").ok_or("system file: no system")?;
     let mut warn = Vec::new();
-    let hash_now = hash_value(&sv);
+    let hash_now = system_value_hash(&sv);
     let hash = o
         .get("hash")
         .and_then(Value::as_str)
@@ -306,18 +325,6 @@ pub fn from_str_with(
             "the hash of the system file doesn't match its content (edited after writing? recorded {hash}, now {hash_sys})"
         ));
     }
-    let coatings = match o.get("coatings") {
-        None | Some(Value::Null) => Vec::new(),
-        Some(Value::Array(a)) => a
-            .iter()
-            .map(|x| {
-                x.as_str()
-                    .map(PathBuf::from)
-                    .ok_or_else(|| "system file: coatings must be a list of strings".to_string())
-            })
-            .collect::<Result<_, _>>()?,
-        Some(_) => return Err("system file: coatings must be a list of strings".into()),
-    };
     let meta = Meta {
         lensbench: o
             .get("lensbench")
@@ -325,7 +332,6 @@ pub fn from_str_with(
             .unwrap_or("")
             .to_string(),
         hash: hash_sys,
-        coatings,
     };
     Ok((sys, meta, warn))
 }
@@ -382,9 +388,25 @@ pub(crate) fn check_refs(sys: &lensbench_core::Prescription) -> lensbench_core::
     Ok(())
 }
 
-/// 系ファイルに書く（coatings は書いたとおりに残す）
-pub fn save(path: &Path, s: &System, coatings: &[PathBuf]) -> lensbench_core::Result<()> {
-    let txt = to_string(s, coatings)?;
+/// 系ファイルに書く。膜の表のファイル `coating_tables` の絶対パスは、書く先のフォルダからの相対パスにする
+/// （読むときはファイルのフォルダから引くので、フォルダごと動かしても読める）
+pub fn save(path: &Path, s: &System) -> lensbench_core::Result<()> {
+    let dir = path.parent().filter(|d| !d.as_os_str().is_empty());
+    let dir = dir.and_then(|d| std::path::absolute(d).ok());
+    let rel: Vec<PathBuf> = match &dir {
+        Some(d) => s.coating_tables.iter().map(|t| relative_to(t, d)).collect(),
+        None => s.coating_tables.clone(),
+    };
+    let txt = if rel == s.coating_tables {
+        to_string(s)?
+    } else {
+        let mut c = s.clone();
+        c.edit_raw(|rx| {
+            rx.coating_tables = rel;
+            Ok(())
+        })?;
+        to_string(&c)?
+    };
     lensbench_core::vfs::write_atomic(path, txt)
         .map_err(lensbench_core::Error::io_at(path.display()))
 }
@@ -395,7 +417,29 @@ pub fn save_notes(s: &System) -> Vec<String> {
     crate::sysfile_v2::catalogs::unverified(s)
 }
 
-/// 系ファイルを読む。coatings の相対パスはファイルのフォルダからにする。ガラスのカタログはファイルのフォルダ・
+/// 絶対パス t を、絶対パスのフォルダ dir からの相対パスにする（根が違えば t のまま）
+fn relative_to(t: &Path, dir: &Path) -> PathBuf {
+    use std::path::Component;
+    if !t.is_absolute() {
+        return t.to_path_buf();
+    }
+    let (a, b): (Vec<Component>, Vec<Component>) =
+        (t.components().collect(), dir.components().collect());
+    if a.first() != b.first() {
+        return t.to_path_buf();
+    }
+    let n = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let mut r = PathBuf::new();
+    for _ in n..b.len() {
+        r.push("..");
+    }
+    for c in &a[n..] {
+        r.push(c);
+    }
+    r
+}
+
+/// 系ファイルを読む。膜の表のファイル（`coating_tables`）の相対パスはファイルのフォルダからにする。ガラスのカタログはファイルのフォルダ・
 /// 既定のフォルダ・このプロセスで読んだ AGF から探す
 pub fn load(path: &Path) -> lensbench_core::Result<(System, Meta, Vec<String>)> {
     load_with(path, &[])
@@ -424,11 +468,14 @@ pub fn load_text_with(
         .unwrap_or(Path::new("."));
     let mut dirs = glass_dirs.to_vec();
     dirs.push(base.to_path_buf());
-    let (s, mut m, w) = from_str_with(txt, &dirs).map_err(|e| e.at(path.display()))?;
-    for c in m.coatings.iter_mut() {
-        if c.is_relative() {
-            *c = base.join(&*c);
-        }
+    let (mut s, m, w) = from_str_with(txt, &dirs).map_err(|e| e.at(path.display()))?;
+    if s.coating_tables.iter().any(|c| c.is_relative()) {
+        s.edit_raw(|rx| {
+            for c in rx.coating_tables.iter_mut().filter(|c| c.is_relative()) {
+                *c = base.join(&*c);
+            }
+            Ok(())
+        })?;
     }
     Ok((s, m, w))
 }

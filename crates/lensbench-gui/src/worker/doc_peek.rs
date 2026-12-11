@@ -141,11 +141,7 @@ fn doc_peek_reads_gui_and_blocks() {
     .unwrap();
     // 作業フォルダ（メモリ）でなく本物のファイルに書く（組合せのブロックはファイルの名前で指す）
     let real = std::env::temp_dir().join(format!("lb-doc-peek-sys-{}.json", std::process::id()));
-    std::fs::write(
-        &real,
-        lensbench_project::sysfile::to_string(&a0, &[]).unwrap(),
-    )
-    .unwrap();
+    std::fs::write(&real, lensbench_project::sysfile::to_string(&a0).unwrap()).unwrap();
     let v = doc_peek(&serde_json::json!({ "file": real.display().to_string(),
         "glass_dirs": [glass.display().to_string()] }))
     .unwrap();

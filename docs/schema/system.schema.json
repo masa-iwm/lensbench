@@ -3071,6 +3071,13 @@
             "null"
           ]
         },
+        "coating_tables": {
+          "description": "膜の実測表・モデルのファイル（LBCT・LBCM など。相対パスは系ファイルのフォルダから）",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "coatings": {
           "additionalProperties": {
             "$ref": "#/$defs/CoatSpec"

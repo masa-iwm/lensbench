@@ -620,3 +620,45 @@ fn flow_window_menu() {
         d.app().test_state()
     );
 }
+
+/// プロジェクトの膜の実測表（`coating_tables`、相対パス）: GUI は作業フォルダで展開するので、開くときにプロジェクトの
+/// フォルダからの絶対パスにする → 偏光の光線追跡が表の位相を使って通る
+#[test]
+fn flow_project_coating_tables() {
+    let dir = std::env::temp_dir().join(format!("lb_gui_coat_tables_{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("coat")).unwrap();
+    let mut t = "LBCT 1\nKEY MEAS|AIR|N-BK7\nWAVE 0.55\n".to_string();
+    for a in 0..=80 {
+        t += &format!("{a}.0 0.9 0.3 0.8 -0.4\n");
+    }
+    std::fs::write(dir.join("coat/meas.lbct"), t).unwrap();
+    let p = json!({
+        "format": "lensbench-project", "format_version": 2, "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]}, "coating_tables": ["coat/meas.lbct"],
+        "blocks": [
+            {"type": "stop", "semi": 2}, {"type": "air", "t": 5},
+            {"type": "lens", "id": "L", "source": {"surfaces": [
+                {"radius": 50.0, "semi": 5.0, "t": 4.0, "medium": "N-BK7", "coating": "MEAS"},
+                {"radius": -50.0, "semi": 5.0}]}},
+            {"type": "air", "t": 40}
+        ]
+    });
+    std::fs::write(dir.join("p.json"), p.to_string()).unwrap();
+    let args = Args {
+        open: Some(dir.join("p.json")),
+        glass_dirs: vec![root().join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    };
+    let mut d = Drive::new("coating tables", args);
+    d.add_analysis("Polarization ray trace");
+    d.settle();
+    let (_, v, e) = d
+        .result("pol-ray-trace")
+        .expect("[coating tables] no result");
+    assert!(e.is_none(), "[coating tables] {e:?}");
+    let v = v.expect("[coating tables] no value").clone();
+    let ray_t = v["surfaces"][1]["ray_t"].to_string();
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(ray_t, "[[0.9,0.3],[0.8,-0.4]]", "[coating tables] {v}");
+}

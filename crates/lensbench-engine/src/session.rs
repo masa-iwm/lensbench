@@ -320,7 +320,7 @@ impl Session {
         let Ok((s, _)) = self.current() else {
             return Ok(None);
         };
-        let txt = lensbench_project::sysfile::to_string(&s, &[])?;
+        let txt = lensbench_project::sysfile::to_string(&s)?;
         Ok(Some((txt, lensbench_project::sysfile::catalog_files(&s))))
     }
 

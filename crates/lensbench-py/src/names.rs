@@ -69,17 +69,10 @@ pub(crate) fn load_configs_of(
     let v = py
         .detach(|| zmx::load_configs(&path, &opt, &cfgs))
         .map_err(err)?;
-    let coat = coatings.unwrap_or_else(crate::env_coatings);
     v.into_iter()
         .map(|mut s| {
-            if coating_file.is_some() {
-                s.edit_raw(|r| {
-                    r.coating_file = coating_file.clone();
-                    Ok(())
-                })
-                .map_err(err)?;
-            }
-            Ok(PySystem::new(s, coat.clone(), Default::default()))
+            crate::set_coatings(&mut s, coating_file.clone(), coatings.clone())?;
+            Ok(PySystem::new(s, Default::default()))
         })
         .collect()
 }

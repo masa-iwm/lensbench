@@ -250,11 +250,22 @@ impl TableCoat {
             .any(|(_, rows)| rows.iter().any(|r| r[5..].iter().any(|p| *p != 0.0)))
     }
 
-    /// 行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]（位相は落とす）
+    /// 行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]（位相は [`TableCoat::phases`]）
     pub fn rows(&self) -> Vec<[f64; 6]> {
         self.table
             .iter()
             .flat_map(|(a, rows)| rows.iter().map(|r| [*a, r[0], r[1], r[2], r[3], r[4]]))
+            .collect()
+    }
+
+    /// 行ごとの位相 [rs, rp, ts, tp]（deg、[`TableCoat::rows`] と同じ並び）。位相が無ければ空
+    pub fn phases(&self) -> Vec<[f64; 4]> {
+        if !self.has_phase() {
+            return Vec::new();
+        }
+        self.table
+            .iter()
+            .flat_map(|(_, rows)| rows.iter().map(|r| [r[5], r[6], r[7], r[8]]))
             .collect()
     }
 }
@@ -296,7 +307,8 @@ pub fn table_coats(sys: &System) -> Vec<TableCoat> {
 }
 
 impl Coatings {
-    /// 系の膜ファイル（zmx の COFN）。なければ空（膜なし・理想膜・実測表だけ）
+    /// 系の膜: 膜ファイル（zmx の COFN）、系に書いた表、登録した膜の一覧、膜ファイルの隣の自動の表、
+    /// 系の実測表・モデルのファイル（[`System::coating_tables`]）。どれもなければ空（膜なし・理想膜）
     pub fn for_system(sys: &System) -> Result<Coatings> {
         let mut file = match &sys.coating_file {
             Some(p) => CoatingFile::load(p)?,
@@ -323,6 +335,9 @@ impl Coatings {
         c.apply_registered(sys);
         if let Some(dir) = sys.coating_file.as_ref().and_then(|p| p.parent()) {
             c.load_dir_for(sys, dir)?;
+        }
+        for p in &sys.coating_tables {
+            c.load_file(p)?;
         }
         Ok(c)
     }

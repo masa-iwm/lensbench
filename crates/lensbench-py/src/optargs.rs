@@ -1,6 +1,5 @@
 //! 最適化の引数（変数・既定の評価関数）を設定の型（`lensbench_design::dls_spec`）にする
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use lensbench_core::System;
@@ -26,7 +25,6 @@ pub(crate) fn opt_problem(
     rings: usize,
     jac: &str,
     terms: Option<&Bound<'_, PyAny>>,
-    coat_files: &[PathBuf],
 ) -> PyResult<(optim::Problem, Vec<Arc<userterm::PyUserTerm>>, usize)> {
     use crate::search::pick;
     use lensbench_design::dls_spec::{Merit, OptimizeParams};
@@ -43,7 +41,7 @@ pub(crate) fn opt_problem(
     };
     let (mut p, n_default) = op.problem(vec![s.clone()]).map_err(err)?;
     let users = match terms {
-        Some(t) => userterm::add_terms(py, &mut p, t, coat_files)?,
+        Some(t) => userterm::add_terms(py, &mut p, t)?,
         None => Vec::new(),
     };
     p.check().map_err(err)?;

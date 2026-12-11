@@ -782,11 +782,19 @@ fn absolutize_fixes_mirror_and_bs_sources() {
     );
     let mut v: serde_json::Value =
         serde_json::from_str(&format!("{{ {HEAD} \"blocks\": {blocks} }}")).unwrap();
+    v["coating_tables"] = serde_json::json!(["coat/a.lbct"]);
     lensbench_project::doc_ops::absolutize(&mut v, &root().join("tests/refs"));
     for k in [2, 4] {
         let p = v["blocks"][k]["source"]["user"]["path"].as_str().unwrap();
         assert!(std::path::Path::new(p).is_absolute(), "{p}");
     }
+    // 膜の実測表も
+    let t = v["coating_tables"][0].as_str().unwrap();
+    assert_eq!(
+        std::path::Path::new(t),
+        root().join("tests/refs/coat/a.lbct")
+    );
+    v["coating_tables"] = serde_json::json!([]);
     // 別のフォルダを基準にしても展開できる
     let p = Project::from_json(&v.to_string()).unwrap();
     let e = Env {

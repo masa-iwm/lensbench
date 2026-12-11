@@ -180,7 +180,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 - result: CLI の `--json` と同じ結果。`figure: true` なら `figure`（GUI・レポート・CLI の `--plot` が描くのと同じ図の記述。形は下の「図の記述」、図の無い解析は null）を足す。干渉（`interference`）は下の「干渉の解析」。`coatings` は読み込んだシステム（今の構成・状態、.zmx でなくても）のコーティングの境界で、引数は `table`（実測表・モデルを足す）と `table_rows`（true で表のコーティングの行も返す）だけ: `coating_file_path`・`wavelengths_um`・`interfaces`（`surface`・`key`・`kind`・`note`）・`needs_table`（実測表が要る境界の KEY）・`auto_coatings`・`registered_coatings`・`notes`（同じ名前の膜の優先などの注意）・
   `available`（システムで使える膜の名前 `coat` と由来 `origin`: `system`（システムに書いた表）・登録した膜の一覧の名前・膜ファイルやフォルダのファイルの名前・`store`（フォルダの目録 `lbcb-remote.json` で共有の保管場所から取る膜）。
   使われる順に並び、同じ名前は先のものだけ。GUI のレンズデータのコーティングの列の候補）。
-  `table_rows` が true なら `tables`（表のコーティング: `coat`・`origin`（`system` はシステムに書いた表で、プロジェクト・カタログのコーティングを表にしたものも含む。ほかは膜ファイルの名前）・`rows`（`[入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]`）・`phase`（元の表に位相があるか。`rows` には入らない）。GUI の「システムの表のコーティングを写す」）
+  `table_rows` が true なら `tables`（表のコーティング: `coat`・`origin`（`system` はシステムに書いた表で、プロジェクト・カタログのコーティングを表にしたものも含む。ほかは膜ファイルの名前）・`rows`（`[入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]`）・`phase`（行ごとの位相 `[rs, rp, ts, tp]` deg。位相が無ければ空）。GUI の「システムの表のコーティングを写す」）
 
 #### `catalog_add`
 

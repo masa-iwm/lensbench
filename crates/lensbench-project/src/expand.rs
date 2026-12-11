@@ -478,6 +478,7 @@ pub(crate) fn expand_body(
         prisms: Default::default(),
         frames: Vec::new(),
         zenv: Vec::new(),
+        import_tables: Vec::new(),
         nodes: node_paths(&p.blocks),
         leaf: Vec::new(),
         failed: None,
@@ -781,6 +782,13 @@ pub(crate) fn expand_body(
         &env.glass_dirs,
         &mut warn,
     );
+    // 膜の実測表: 取り込んだプロジェクト・系ファイルのもの、その後にプロジェクトのもの（後のものが勝つ）
+    rx.coating_tables = c.import_tables.clone();
+    // 系に入れるパスは絶対に（系ファイルに書くときに書く先のフォルダからの相対にする、sysfile::save）
+    rx.coating_tables.extend(p.coating_tables.iter().map(|f| {
+        let f = env.base.join(f);
+        std::path::absolute(&f).unwrap_or(f)
+    }));
     let mut s = rx.build_raw()?;
     for id in &c.noted {
         let id = id.as_str();

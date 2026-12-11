@@ -803,6 +803,9 @@ pub struct Project {
     /// 相対パスはプロジェクトのフォルダから、そこに無ければ材料の検索フォルダから。取り込んだ .zmx の膜ファイルより優先
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coating_file: Option<String>,
+    /// 膜の実測表・モデルのファイル（LBCT・LBCM など、位相つき）。相対パスはプロジェクトのフォルダから。並びの後のものが勝つ
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coating_tables: Vec<String>,
     /// ZPL のマクロ（名前 `name` と文 `source`、.ZPL の中身）。ブロックの `surface_ops` の `add_solve` で種類
     /// `macro_curv`・`macro_thick` の `param` にこの並びの番号（0 始まり）を書いて使う。マクロのファイルは読まない
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -840,7 +843,7 @@ pub struct Project {
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub mech_clip: bool,
     /// 瞳の振幅の分布（`"uniform"`・`{"gaussian": G}`・`"cosine_cubed"`。省略は一様）
-    #[serde(default, skip_serializing_if = "is_uniform")]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub apodization: lensbench_core::pupil::Apodization,
     /// OPD の基準（.zmx の ROPD。省略は 2: 出射瞳の参照球）
     #[serde(default = "two_i64", skip_serializing_if = "is_two_i64")]
@@ -1484,10 +1487,6 @@ pub fn unknown_keys<T: serde::de::DeserializeOwned + Serialize>(
         check(p, input, &ignored, &mut found);
     }
     found.into_iter().map(|p| p.join("/")).collect()
-}
-
-fn is_uniform(a: &lensbench_core::pupil::Apodization) -> bool {
-    *a == lensbench_core::pupil::Apodization::Uniform
 }
 
 fn two_i64() -> i64 {

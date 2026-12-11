@@ -57,3 +57,70 @@ def test_pickle_is_system_file():
     r = pickle.loads(b)
     assert r.hash == s.hash
     assert np.array_equal(rays(r), rays(s), equal_nan=True)
+
+
+def _coat_project(tmp_path, tables):
+    """面 1 に膜 MEAS（膜ファイルに無い）を付けた単レンズのプロジェクトと、位相のある実測表"""
+    import math
+
+    (tmp_path / "coat").mkdir(exist_ok=True)
+    t = "LBCT 1\nKEY MEAS|AIR|N-BK7\nWAVE 0.55\n"
+    for a in range(81):
+        ps, pp = 0.3 + 0.002 * a, -0.4 + 0.004 * a
+        m, n = 0.97, 0.96 - 0.0005 * a
+        t += f"{float(a)} {m * math.cos(ps)} {m * math.sin(ps)} {n * math.cos(pp)} {n * math.sin(pp)}\n"
+    (tmp_path / "coat" / "meas.lbct").write_text(t, encoding="utf-8")
+    p = {
+        "format": "lensbench-project",
+        "format_version": 2,
+        "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.55}],
+        "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0], [0, 5]]},
+        "coating_tables": tables,
+        "blocks": [
+            {"type": "stop", "semi": 2},
+            {"type": "air", "t": 5},
+            {"type": "lens", "id": "L", "source": {"surfaces": [
+                {"radius": 50.0, "semi": 5.0, "t": 4.0, "medium": "N-BK7", "coating": "MEAS"},
+                {"radius": -50.0, "semi": 5.0},
+            ]}},
+            {"type": "air", "t": 40},
+        ],
+    }
+    f = tmp_path / ("with.json" if tables else "without.json")
+    f.write_text(json.dumps(p), encoding="utf-8")
+    return f
+
+
+def _same_surfaces(a, b):
+    assert len(a) == len(b)
+    for x, y in zip(a, b):
+        assert x.keys() == y.keys()
+        for k in x:
+            u, v = np.asarray(x[k]), np.asarray(y[k])
+            assert np.array_equal(u, v, equal_nan=u.dtype.kind in "fc"), k
+
+
+def test_project_coating_tables(tmp_path, monkeypatch):
+    """プロジェクトの coating_tables は開くだけで使い、coatings= で渡したのと同じ。保存・pickle にも残る"""
+    monkeypatch.delenv("LENSBENCH_COATINGS", raising=False)
+    w = lb.System.load(str(_coat_project(tmp_path, ["coat/meas.lbct"])), glass_dirs=GLASS)
+    o = lb.System.load(
+        str(_coat_project(tmp_path, [])),
+        glass_dirs=GLASS,
+        coatings=[str(tmp_path / "coat" / "meas.lbct")],
+    )
+    a = w.pol_ray_trace(py=0.7)["surfaces"]
+    _same_surfaces(a, o.pol_ray_trace(py=0.7)["surfaces"])
+    t = a[1]["ray_t"]
+    assert t[0][1] > 0.28 and t[1][1] < -0.35
+    # 系ファイルの coating_tables に残り、読み直しても pickle しても同じ
+    f = tmp_path / "sys.json"
+    w.save(str(f))
+    d = json.loads(f.read_text(encoding="utf-8"))
+    # 書く先のフォルダからの相対パス
+    assert d["system"]["coating_tables"] == ["coat/meas.lbct"]
+    assert "coatings" not in d
+    _same_surfaces(lb.System.load(str(f), glass_dirs=GLASS).pol_ray_trace(py=0.7)["surfaces"], a)
+    _same_surfaces(pickle.loads(pickle.dumps(w)).pol_ray_trace(py=0.7)["surfaces"], a)

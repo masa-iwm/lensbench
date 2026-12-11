@@ -43,7 +43,7 @@ fn system_file_keeps_the_catalog_name() {
             "{:?}",
             sysfile::save_notes(&s)
         );
-        let txt = sysfile::to_string(&s, &[]).unwrap();
+        let txt = sysfile::to_string(&s).unwrap();
         let (s2, _, notes) = sysfile::from_str(&txt).unwrap();
         assert!(notes.is_empty(), "{notes:?}");
         let t1 = s

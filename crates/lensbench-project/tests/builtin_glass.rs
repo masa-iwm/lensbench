@@ -31,7 +31,7 @@ fn builtin_catalog_roundtrip() {
     );
     // 同梱のデータと値が同じなので、保存の注意は無く hash を書く
     assert!(sysfile::save_notes(&s).is_empty());
-    let txt = sysfile::to_string(&s, &[]).unwrap();
+    let txt = sysfile::to_string(&s).unwrap();
     let v: serde_json::Value = serde_json::from_str(&txt).unwrap();
     let cats = v["system"]["glass_catalogs"].as_array().unwrap();
     let schott = cats.iter().find(|c| c["name"] == "SCHOTT").unwrap();

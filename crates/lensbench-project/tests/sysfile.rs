@@ -124,7 +124,7 @@ fn validator() -> &'static jsonschema::Validator {
 
 /// 保存 → 読込 → 保存: 追跡がビット一致、2 回目の文字列も同じ、注意なし、hash も同じ、スキーマに合う
 fn roundtrip(name: &str, s: &System, dirs: &[PathBuf]) {
-    let txt = sysfile::to_string(s, &[]).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let txt = sysfile::to_string(s).unwrap_or_else(|e| panic!("{name}: {e}"));
     assert!(sysfile::is_system_json(&txt));
     let errs: Vec<String> = validator()
         .iter_errors(&serde_json::from_str(&txt).unwrap())
@@ -145,7 +145,7 @@ fn roundtrip(name: &str, s: &System, dirs: &[PathBuf]) {
     }
     assert_eq!(meta.hash, sysfile::system_hash(s).unwrap(), "{name}");
     assert_eq!(meta.lensbench, lensbench_core::VERSION);
-    let txt2 = sysfile::to_string(&t, &[]).unwrap();
+    let txt2 = sysfile::to_string(&t).unwrap();
     assert_eq!(txt2, txt, "{name}");
     for c in 2..=s.configs().map_or(1, |c| c.n) {
         let (a, b) = (s.config(c).unwrap(), t.config(c).unwrap());
@@ -240,7 +240,7 @@ fn apodization_roundtrip() {
         })
         .unwrap();
         roundtrip(&format!("A0 {a:?}"), &s, &dirs);
-        let txt = sysfile::to_string(&s, &[]).unwrap();
+        let txt = sysfile::to_string(&s).unwrap();
         assert_eq!(
             txt.contains("apodization"),
             a != Apodization::Uniform,
@@ -252,7 +252,7 @@ fn apodization_roundtrip() {
 #[test]
 fn v3_shape() {
     let s = load("A0");
-    let txt = sysfile::to_string(&s, &[]).unwrap();
+    let txt = sysfile::to_string(&s).unwrap();
     let v: serde_json::Value = serde_json::from_str(&txt).unwrap();
     assert_eq!(v["format_version"], 3);
     let sys = &v["system"];
@@ -277,7 +277,7 @@ fn v3_shape() {
 #[test]
 fn catalog_hash_note() {
     let s = load("A0");
-    let txt = sysfile::to_string(&s, &[]).unwrap();
+    let txt = sysfile::to_string(&s).unwrap();
     let dir = std::env::temp_dir().join(format!("lb_sysfile_cat_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let v: serde_json::Value = serde_json::from_str(&txt).unwrap();
@@ -341,7 +341,7 @@ fn catalog_without_hash() {
         notes.len() == 1 && notes[0].contains(&cat) && notes[0].contains(&name),
         "{notes:?}"
     );
-    let txt = sysfile::to_string(&s, &[]).unwrap();
+    let txt = sysfile::to_string(&s).unwrap();
     let v: serde_json::Value = serde_json::from_str(&txt).unwrap();
     // hash の無いカタログは名前だけ（プロジェクトの glass_catalogs と同じ書き方）
     assert!(
@@ -379,7 +379,7 @@ fn integers_in_float_fields() {
     }
     for name in ["A0", "B0"] {
         let s = load(name);
-        let txt = sysfile::to_string(&s, &[]).unwrap();
+        let txt = sysfile::to_string(&s).unwrap();
         let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
         let before = v.to_string();
         ints(&mut v["system"]);
@@ -391,7 +391,7 @@ fn integers_in_float_fields() {
         assert_eq!(fingerprint(&s), fingerprint(&t), "{name}");
     }
     let s = load("A0");
-    let txt = sysfile::to_string(&s, &[]).unwrap();
+    let txt = sysfile::to_string(&s).unwrap();
     let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
     v["system"]["surfaces"][1]["t"] = serde_json::json!("x");
     let e = sysfile::from_str(&v.to_string()).unwrap_err();
@@ -433,10 +433,15 @@ fn edited_system_roundtrip() {
     s.set_param(s.param("G.tx").unwrap(), 0.1).unwrap();
     let h1 = sysfile::system_hash(&s).unwrap();
     assert_ne!(h0, h1);
-    let txt = sysfile::to_string(&s, &[PathBuf::from("coat.json")]).unwrap();
+    s.edit_raw(|rx| {
+        rx.coating_tables = vec![PathBuf::from("coat.lbct")];
+        Ok(())
+    })
+    .unwrap();
+    let txt = sysfile::to_string(&s).unwrap();
     assert!(txt.contains("\"dn\": 0.0001"), "{txt}");
-    let (t, meta, _) = sysfile::from_str(&txt).unwrap();
-    assert_eq!(meta.coatings, vec![PathBuf::from("coat.json")]);
+    let (t, _, _) = sysfile::from_str(&txt).unwrap();
+    assert_eq!(t.coating_tables, vec![PathBuf::from("coat.lbct")]);
     assert_eq!(fingerprint(&s), fingerprint(&t));
     assert_eq!(t.pickups, s.pickups);
     assert_eq!(t.solves, s.solves);
@@ -459,8 +464,13 @@ fn edited_system_roundtrip() {
 /// 手で直したら注意、新しい版・別の format はエラー、ファイルの読み書き
 #[test]
 fn errors_and_files() {
-    let s = load("B0");
-    let txt = sysfile::to_string(&s, &[PathBuf::from("c.json")]).unwrap();
+    let mut s = load("B0");
+    s.edit_raw(|rx| {
+        rx.coating_tables = vec![PathBuf::from("c.lbct")];
+        Ok(())
+    })
+    .unwrap();
+    let txt = sysfile::to_string(&s).unwrap();
     let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
     v["system"]["name"] = serde_json::json!("changed");
     let (_, _, warn) = sysfile::from_str(&v.to_string()).unwrap();
@@ -470,6 +480,11 @@ fn errors_and_files() {
     v["format"] = serde_json::json!("other");
     assert!(sysfile::from_str(&v.to_string()).is_err());
     assert!(!sysfile::is_system_json("{\"blocks\": []}"));
+    // 一番上の知らない鍵（前の版の coatings など）は誤り
+    let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
+    v["coatings"] = serde_json::json!(["c.lbct"]);
+    let e = sysfile::from_str(&v.to_string()).unwrap_err().to_string();
+    assert!(e.contains("unknown key coatings"), "{e}");
     // 鏡に媒質は書けない、座標ブレークに形は書けない
     let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
     v["system"]["surfaces"][1]["action"] = serde_json::json!("reflect");
@@ -478,10 +493,19 @@ fn errors_and_files() {
     let dir = std::env::temp_dir().join(format!("lb_sysfile_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("b0.json");
-    sysfile::save(&p, &s, &[PathBuf::from("c.json")]).unwrap();
+    sysfile::save(&p, &s).unwrap();
     assert!(sysfile::is_system_file(&p));
-    let (t, meta, _) = sysfile::load(&p).unwrap();
-    assert_eq!(meta.coatings, vec![dir.join("c.json")]);
+    // 膜の表のファイルの相対パスは系ファイルのフォルダから
+    let (t, meta, warn) = sysfile::load(&p).unwrap();
+    assert_eq!(t.coating_tables, vec![dir.join("c.lbct")]);
+    // hash は表のパスによらない（メモリの絶対パス、系ファイルの相対パス、読み直した系、書いた hash で同じ）
+    let h = sysfile::system_hash(&s).unwrap();
+    assert!(warn.is_empty(), "{warn:?}");
+    assert_eq!(meta.hash, h);
+    assert_eq!(sysfile::system_hash(&t).unwrap(), h);
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+    assert_eq!(saved["hash"], serde_json::json!(h));
     assert_eq!(fingerprint(&s), fingerprint(&t));
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -519,7 +543,7 @@ SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
     };
     let s = zmx::build(&raw, &opt, &[], None).unwrap();
     assert_eq!(s.surfaces[2].t, 12.0);
-    let j = sysfile::to_string(&s, &[]).unwrap();
+    let j = sysfile::to_string(&s).unwrap();
     assert!(j.contains("SOLVERETURN THIC(1)"), "{j}");
     assert!(!j.contains(&*d.to_string_lossy()), "{j}");
     // モデルガラスは値で書く

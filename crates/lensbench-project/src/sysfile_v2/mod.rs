@@ -150,6 +150,9 @@ pub struct Prescription {
     /// 膜ファイルの外で定めた膜（名前 → 膜。プロジェクトの `coatings` と同じ形）
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub coatings: BTreeMap<String, crate::filter::CoatSpec>,
+    /// 膜の実測表・モデルのファイル（LBCT・LBCM など。相対パスは系ファイルのフォルダから）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coating_tables: Vec<String>,
     /// 面の列（面とその後の間隔）。0 が物体面、最後が像面
     pub surfaces: Vec<Row>,
     /// ピックアップの並び

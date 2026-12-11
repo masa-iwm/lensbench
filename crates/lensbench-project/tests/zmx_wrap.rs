@@ -702,7 +702,7 @@ fn zmx_project_keeps_glass_catalogs() {
     // 付け替えた名前のまま書いても読み直せる: システムファイル（catalogs は SCHOTT・LBX）と、玉 1 枚の
     // ユーザーカタログの項目（glass_catalogs は LBX だけ。N-SK16@LBX は LBX の N-SK16）
     let dirs = vec![g.clone(), z.clone()];
-    let txt = lensbench_project::sysfile::to_string(&d, &[]).unwrap();
+    let txt = lensbench_project::sysfile::to_string(&d).unwrap();
     let back = lensbench_project::sysfile::from_str_with(&txt, &dirs)
         .unwrap()
         .0;

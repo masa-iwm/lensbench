@@ -99,9 +99,8 @@ fn zoom<'py>(
     }
     d.set_item("path", path)?;
     let sys = PyList::empty(py);
-    for (k, s) in r.systems.into_iter().enumerate() {
-        let src = &systems[k];
-        sys.append(PySystem::new(s, src.coat_files.clone(), Default::default()))?;
+    for s in r.systems {
+        sys.append(PySystem::new(s, Default::default()))?;
     }
     d.set_item("systems", sys)?;
     d.set_item("warnings", r.warnings)?;

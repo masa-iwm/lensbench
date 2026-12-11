@@ -45,7 +45,7 @@ fn files(tag: &str) -> PathBuf {
     )
     .unwrap()
     .system;
-    lensbench_project::sysfile::save(&dir.join("lens_sys.json"), &s, &[]).unwrap();
+    lensbench_project::sysfile::save(&dir.join("lens_sys.json"), &s).unwrap();
     // 被検レンズのプロジェクトを取り込んだプロジェクト（入れ子の取り込み U）
     std::fs::write(
         dir.join("outer.json"),

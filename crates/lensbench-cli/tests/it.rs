@@ -8,6 +8,7 @@ mod cad_step;
 mod catalog_fill_step;
 mod catalog_search;
 mod cli;
+mod coat_tables;
 mod config_table;
 mod extend;
 mod load_notes;

@@ -485,8 +485,8 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
     Ok(())
 }
 
-/// プロジェクトの JSON の中のファイルのパス（.zmx の玉・取り込み、ユーザーカタログ、機構部品のカタログ。膜ファイルは探す
-/// フォルダからも引くのでそのまま）の
+/// プロジェクトの JSON の中のファイルのパス（.zmx の玉・取り込み、ユーザーカタログ、機構部品のカタログ、膜の実測表
+/// `coating_tables`。膜ファイルは探すフォルダからも引くのでそのまま）の
 /// 相対パスを base からの絶対パスにする（別のフォルダに書き直して読むとき。`%`・`$` で始まる名前はそのまま）
 pub fn absolutize(v: &mut Value, base: &std::path::Path) {
     let abs = |x: &mut Value| {
@@ -533,6 +533,14 @@ pub fn absolutize(v: &mut Value, base: &std::path::Path) {
         }
     }
     walk(&mut v["blocks"], &abs);
+    for x in v
+        .get_mut("coating_tables")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        abs(x);
+    }
     // 状態の set の出どころ（取り込み・玉の source をまるごと書き換える）
     for st in v
         .get_mut("states")

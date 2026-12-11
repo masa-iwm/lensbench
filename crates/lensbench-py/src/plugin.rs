@@ -292,7 +292,6 @@ impl Instance for PyFuncInstance {
                     }
                     let ps = PySystem {
                         sys: RwLock::new(sys.clone()),
-                        coat_files: Vec::new(),
                         coat: RwLock::new(Arc::new(coat)),
                         semi_stale: Default::default(),
                     };

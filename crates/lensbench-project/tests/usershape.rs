@@ -67,7 +67,7 @@ fn edit_and_system_file_round_trip() {
         assert_eq!(d["data"]["shape"]["model"], json!("lbtest_cubic"));
         assert_eq!(d["data"]["shape"]["mirror_x"], json!(true));
         // 系ファイルに書いて読み直すと同じ追跡
-        let txt = sysfile::to_string(&s, &[]).unwrap();
+        let txt = sysfile::to_string(&s).unwrap();
         assert!(txt.contains("\"mirror_x\": true"), "{txt}");
         let (s2, _, _) = sysfile::from_str(&txt).unwrap();
         let (px, py) = ([0.0, 0.7, -0.4], [0.0, -0.5, 0.6]);

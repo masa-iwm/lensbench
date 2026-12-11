@@ -130,8 +130,8 @@ pub(crate) struct SysTable {
     pub(crate) origin: String,
     /// 行 [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]
     pub(crate) rows: Vec<[f64; 6]>,
-    /// 元の表に位相がある（写すと落ちる）
-    pub(crate) phase: bool,
+    /// 行ごとの位相 [rs, rp, ts, tp]（deg。位相の無い表は空）
+    pub(crate) phase: Vec<[f64; 4]>,
 }
 
 /// 「系の表の膜を写す」の一覧。開くたびに系から読み直す
@@ -156,7 +156,7 @@ impl SysTables {
                     coat: t["coat"].as_str()?.to_string(),
                     origin: t["origin"].as_str().unwrap_or_default().to_string(),
                     rows: serde_json::from_value(t["rows"].clone()).ok()?,
-                    phase: t["phase"].as_bool().unwrap_or(false),
+                    phase: serde_json::from_value(t["phase"].clone()).unwrap_or_default(),
                 })
             })
             .collect();
@@ -205,8 +205,9 @@ impl SysTables {
             Some(Ok(l)) => {
                 for t in l {
                     ui.horizontal_wrapped(|ui| {
+                        // 位相も写す（表の欄で行の数を変えると位相は外れる）
                         let same = coatings.get(&t.coat).is_some_and(
-                            |c| matches!(c, CoatSpec::Table { rows, .. } if *rows == t.rows),
+                            |c| matches!(c, CoatSpec::Table { rows, phase } if *rows == t.rows && *phase == t.phase),
                         );
                         let label = if same {
                             tr("Copied")
@@ -223,7 +224,7 @@ impl SysTables {
                                 t.coat.clone(),
                                 CoatSpec::Table {
                                     rows: t.rows.clone(),
-                                    phase: Vec::new(),
+                                    phase: t.phase.clone(),
                                 },
                             );
                         }
@@ -241,16 +242,6 @@ impl SysTables {
                             .color(weak),
                         );
                     });
-                    if t.phase {
-                        ui.label(
-                            RichText::new(format!(
-                                "⚠ {}",
-                                tr("This table has phases; the copy drops them (the table type has no phase)")
-                            ))
-                            .small()
-                            .color(ui.visuals().warn_fg_color),
-                        );
-                    }
                 }
             }
         }
@@ -628,12 +619,13 @@ mod tests {
         t.failed("x");
         assert!(t.list.is_none());
         t.took(&serde_json::json!([
-            { "coat": "A", "origin": "system", "rows": [[0, 0.55, 0.1, 0.1, 0.9, 0.9]], "phase": true },
+            { "coat": "A", "origin": "system", "rows": [[0, 0.55, 0.1, 0.1, 0.9, 0.9]], "phase": [[0, 180, 0, 0]] },
             { "coat": "B", "rows": "bad" },
         ]));
         let l = t.list.clone().unwrap().unwrap();
         assert_eq!(l.len(), 1);
-        assert!(l[0].phase && l[0].rows == [[0.0, 0.55, 0.1, 0.1, 0.9, 0.9]]);
+        assert_eq!(l[0].phase, [[0.0, 180.0, 0.0, 0.0]]);
+        assert_eq!(l[0].rows, [[0.0, 0.55, 0.1, 0.1, 0.9, 0.9]]);
         (t.open, t.list) = (true, None);
         t.failed("no system");
         assert_eq!(t.list, Some(Err("no system".to_string())));

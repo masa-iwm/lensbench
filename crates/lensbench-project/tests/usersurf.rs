@@ -38,7 +38,7 @@ fn edit_and_system_file_round_trip() {
     assert_eq!(d["data"]["user"]["model"], json!("ideal_mapping"));
     assert_eq!(d["data"]["user"]["config"]["mapping"], json!("theta"));
     // 系ファイルに書いて読み直すと同じ追跡
-    let txt = sysfile::to_string(&s, &[]).unwrap();
+    let txt = sysfile::to_string(&s).unwrap();
     let (s2, _, _) = sysfile::from_str(&txt).unwrap();
     let t2 = s2
         .try_trace(

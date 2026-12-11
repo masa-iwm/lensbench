@@ -106,6 +106,8 @@ pub(crate) struct Ctx<'a, 'b> {
     /// 取り込んだ .zmx の環境（パス, 温度, 気圧, 補正, 膜ファイル）。プロジェクトの環境と違えば注意を出す。
     /// 膜ファイルは展開した系の膜ファイルになる
     pub(crate) zenv: Vec<(String, f64, f64, bool, Option<std::path::PathBuf>)>,
+    /// 取り込んだプロジェクト・系ファイルの膜の実測表のファイル（展開した系の `coating_tables` の先頭に、取り込んだ順）
+    pub(crate) import_tables: Vec<std::path::PathBuf>,
     /// プロジェクトの木のブロック（アドレス）とその位置（[`node_paths`]）。木の外（ユーザーカタログの品の中、写した BS の腕）は無い
     pub(crate) nodes: HashMap<usize, NodePath>,
     /// たどっている木のブロック（外から内へ。アドレス）。足した面の出どころ [`SurfOrigin::leaf`] は最後のもの
@@ -1224,6 +1226,11 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     s.adjust_index,
                     s.coating_file.clone(),
                 ));
+                for t in &s.coating_tables {
+                    if !self.import_tables.contains(t) {
+                        self.import_tables.push(t.clone());
+                    }
+                }
                 // 物体空間・像空間が空気でない .zmx（液浸など）もまるごと取り込む（媒質は物体面・最後の要素が持ち越す）
                 let els = elements::split_any(&s);
                 // 取り込んだ .zmx の読込の注意（解けないソルブを保存された値で固定したもの・読めなかった行など）も

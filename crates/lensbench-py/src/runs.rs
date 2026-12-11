@@ -113,7 +113,6 @@ struct PlanBase {
     plan: PlanKind,
     names: Vec<String>,
     base: Arc<System>,
-    coat_files: Vec<PathBuf>,
     describe: serde_json::Value,
 }
 
@@ -165,7 +164,6 @@ impl PySampler {
             plan: PlanKind::Sampler(s),
             names,
             base,
-            coat_files: system.coat_files.clone(),
             describe: serde_json::json!({ "sampler": desc, "corr": corr, "seed": seed }),
         }))
     }
@@ -213,7 +211,6 @@ impl PyGrid {
             plan: PlanKind::Grid(g),
             names,
             base,
-            coat_files: system.coat_files.clone(),
             describe: serde_json::json!({ "grid": desc }),
         }))
     }
@@ -235,7 +232,7 @@ impl PyGrid {
 
 fn system_at(p: &PlanBase, i: usize) -> PyResult<PySystem> {
     let s = p.base.with_params(&p.changes(i)?).map_err(err)?;
-    Ok(PySystem::new(s, p.coat_files.clone(), Default::default()))
+    Ok(PySystem::new(s, Default::default()))
 }
 
 #[derive(FromPyObject)]
@@ -392,7 +389,7 @@ fn run_batch<'py>(
                 Ok(s) => s,
                 Err(e) => return Err(fail(err(e))),
             };
-            let ps = PySystem::new(sys, pb.coat_files.clone(), Default::default());
+            let ps = PySystem::new(sys, Default::default());
             let r = func.call1(py, (i, ps, s)).map_err(fail)?;
             let t = crate::pyjson::from_py_nan_null(r.bind(py))
                 .map_err(fail)?

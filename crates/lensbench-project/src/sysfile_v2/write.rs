@@ -55,6 +55,11 @@ pub(crate) fn prescription(s: &System) -> lensbench_core::Result<Prescription> {
             .iter()
             .map(|(k, v)| (k.clone(), crate::filter::CoatSpec::from_table(v)))
             .collect(),
+        coating_tables: s
+            .coating_tables
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect(),
         surfaces,
         pickups: s.pickups.clone(),
         solves: s.solves.clone(),

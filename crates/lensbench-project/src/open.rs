@@ -127,8 +127,6 @@ pub struct Opened {
     pub system: System,
     /// 注意（呼ぶ側が表示する）
     pub warnings: Vec<String>,
-    /// 系ファイルに書いてあった膜の実測表・モデルのパス
-    pub coatings: Vec<PathBuf>,
     /// プロジェクトの id のあるブロック・群ごとの系の面の範囲（[`crate::block_spans`]。プロジェクトでなければ空）
     pub blocks: Vec<crate::BlockSpans>,
     /// プロジェクトの展開した系の面ごとの名前（[`crate::SurfOrigin::face`]。別の状態・経路へ編集を当て直す
@@ -383,12 +381,11 @@ impl Source {
                         "wavelengths is only for .zmx and project files".into(),
                     ));
                 }
-                let (system, m, warnings) =
+                let (system, _, warnings) =
                     crate::sysfile::load_text_with(path, text, o.glass_dirs)?;
                 Ok(Opened {
                     system,
                     warnings,
-                    coatings: m.coatings,
                     blocks: Vec::new(),
                     faces: Vec::new(),
                     turns: Vec::new(),
@@ -450,7 +447,6 @@ impl Source {
                 Ok(Opened {
                     system: x.system,
                     warnings: x.notes.into_iter().map(String::from).collect(),
-                    coatings: Vec::new(),
                     blocks,
                     faces,
                     turns,
@@ -478,7 +474,6 @@ impl Source {
                 Ok(Opened {
                     system: zmx::load_text_with(text, path, &opt)?,
                     warnings: Vec::new(),
-                    coatings: Vec::new(),
                     blocks: Vec::new(),
                     faces: Vec::new(),
                     turns: Vec::new(),

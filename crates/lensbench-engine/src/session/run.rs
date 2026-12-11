@@ -157,7 +157,7 @@ pub(super) fn run(
         // 系ファイルに保存する（編集・set の後の系をそのまま）
         Request::Save { path } => {
             let (s, _) = sess.current()?;
-            lensbench_project::sysfile::save(&sess.files.check_path(&path, true)?, &s, &[])
+            lensbench_project::sysfile::save(&sess.files.check_path(&path, true)?, &s)
                 .map_err(RpcErr::app)?;
             let hash = lensbench_project::sysfile::system_hash(&s).map_err(RpcErr::app)?;
             let notes = lensbench_project::sysfile::save_notes(&s);
@@ -168,7 +168,7 @@ pub(super) fn run(
         Request::SaveRange { path, from, to } => {
             let (s, _) = sess.current()?;
             let s = range_system(&s, from, to).map_err(|e| RpcErr::app(e.to_string()))?;
-            lensbench_project::sysfile::save(&sess.files.check_path(&path, true)?, &s, &[])
+            lensbench_project::sysfile::save(&sess.files.check_path(&path, true)?, &s)
                 .map_err(RpcErr::app)?;
             let notes = lensbench_project::sysfile::save_notes(&s);
             json!({ "written": path, "surfaces": s.surfaces.len(), "notes": notes })

@@ -156,10 +156,10 @@ pub(crate) fn coatings_loaded(sess: &Session, m: &Map<String, Value>) -> Result<
         "available": lensbench_core::coating::coat_choices(&s),
     });
     if rows {
-        // 表の膜の行（GUI の「系の表の膜を写す」。プロジェクトの膜の定義の表の種類は位相を持たない）
+        // 表の膜の行と位相（GUI の「系の表の膜を写す」。プロジェクトの膜の定義の表の種類と同じ形）
         v["tables"] = lensbench_core::coating::table_coats(&s)
             .iter()
-            .map(|t| json!({ "coat": t.coat, "origin": t.origin, "rows": t.rows(), "phase": t.has_phase() }))
+            .map(|t| json!({ "coat": t.coat, "origin": t.origin, "rows": t.rows(), "phase": t.phases() }))
             .collect();
     }
     Ok(v)

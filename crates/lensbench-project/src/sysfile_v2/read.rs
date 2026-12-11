@@ -107,6 +107,7 @@ pub(crate) fn system(
     s.floating_clip = p.floating_clip;
     s.mech_clip = p.mech_clip;
     s.coating_file = p.coating_file.map(PathBuf::from);
+    s.coating_tables = p.coating_tables.iter().map(PathBuf::from).collect();
     s.coat_tables = p
         .coatings
         .into_iter()

@@ -5,6 +5,11 @@
 
 ## 次の版（v0.22.0 の後）
 
+- システムファイルの一番上の `coatings`（コーティングの実測表・モデルのパス）は、システムの中の `system.coating_tables` に移った。
+  一番上に知らない鍵があると誤りになるので、`coatings` を書いたファイルはその並びを `system` の中の `coating_tables` へ移す
+  （相対パスは前と同じくファイルのフォルダから）。Python の `coatings=` は置き換えではなく、プロジェクト・システムファイルの
+  `coating_tables` の後に足す。Rust の `sysfile::save`・`to_string` は膜のパスの引数を取らず、`sysfile::Meta`・`open::Opened` の
+  `coatings` は無い（`System::coating_tables` を使う）
 - ブロック・群・取り込みの群の `id` に `/`・`:`・前後の空白を使えなくなり、木の中で同じ id を 2 回使うと誤りになった（前は BS の
   id だけ検査していた）。読めなくなったプロジェクトは、誤りの文が示す id を書き換える（状態の `set`・光束の `turn`・面の参照・
   値の住所などでその id を指している所も一緒に）

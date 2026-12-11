@@ -730,7 +730,7 @@ fn a_zmx_block_takes_a_lensbench_system_json() {
     let dir = std::env::temp_dir().join(format!("lb-json-block-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let f = dir.join("a0.json");
-    lensbench_project::sysfile::save(&f, &a, &[]).unwrap();
+    lensbench_project::sysfile::save(&f, &a).unwrap();
     let s = project(&format!(
         r#"[{{"type": "import", "source": {{"file": {{"path": {}}}}}, "stop": 4}}]"#,
         serde_json::to_string(&f.display().to_string()).unwrap()
@@ -1021,7 +1021,7 @@ fn source_cache_reuses_files_until_they_change() {
     std::fs::create_dir_all(&dir).unwrap();
     let f = dir.join("a0.json");
     let a = a0();
-    lensbench_project::sysfile::save(&f, &a, &[]).unwrap();
+    lensbench_project::sysfile::save(&f, &a).unwrap();
     let txt = format!(
         "{{ {HEAD} \"blocks\": [{{\"type\": \"import\", \"source\": {{\"file\": {{\"path\": {}}}}}, \"stop\": 4}}] }}",
         serde_json::to_string(&f.display().to_string()).unwrap()
@@ -1046,7 +1046,7 @@ fn source_cache_reuses_files_until_they_change() {
             Ok(())
         })
         .unwrap();
-    lensbench_project::sysfile::save(&f, &fewer, &[]).unwrap();
+    lensbench_project::sysfile::save(&f, &fewer).unwrap();
     let s3 = expand(&p, &env(), &o).unwrap().system;
     assert_eq!(s3.surfaces.len(), fewer.surfaces.len());
     // 入れ子のプロジェクト: 中の .zmx は覚え、プロジェクトの系は覚えない

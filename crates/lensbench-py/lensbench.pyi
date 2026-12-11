@@ -698,7 +698,7 @@ class System:
 
     @staticmethod
     def from_json(text: str, glass_dirs: Sequence[_StrPath] | None = None) -> System:
-        """Make a system from the JSON string of a system file (the coatings paths are used as they are).
+        """Make a system from the JSON string of a system file (relative paths of its coating tables are used as they are).
         glass_dirs: folders to search for the glass catalogs first (then LENSBENCH_GLASSCAT and the catalogs already read)
         """
 
@@ -942,7 +942,8 @@ class System:
         - beam_path: the beam splitter path of a project file (T and R in the order the BSs are passed, e.g. "TR").
           The possible paths are `System.beam_paths(path)`
         - lens_catalogs: lens catalogs (.zmx or folders) to search for the catalog lenses of a project file
-        - coatings: files of coating tables (LBCT) and models (LBCM) used in polarization traces
+        - coatings: files of coating tables (LBCT) and models (LBCM) used in polarization traces, added after the system's own
+          (coating_tables of a project or system file; the later ones win)
         - coating_file: replaces the system's coating file (COATING.DAT format)
         - wavelengths: replaces the wavelengths [µm] (.zmx only; InvalidError for a system file or project file. Weights are 1, the primary wavelength number is kept)
         """
@@ -1563,7 +1564,7 @@ class System:
         """Save to a system file (lensbench's own JSON, format version 2). What you wrote is saved: surfaces, glass names, parameter changes, pickups,
         solves, lenses and groups, the multi-configuration table, dn and disp; reading it back with System.load traces bit for bit the same.
         Glasses are written by name with the name and hash of their catalogs (the catalogs are searched again when reading).
-        The paths of the coating tables and models (coatings=) are written too
+        The paths of the coating tables and models (coating_tables, with coatings= added) are written too, relative to the file's folder
         A warning is given for a catalog with no file whose values match the system's glasses (its hash is left empty and can't be checked on reading)
         """
 
@@ -1973,7 +1974,7 @@ class UnsupportedError(Error):
     """Uses an unsupported feature"""
 
 
-def _system_from_state(state: Any, coatings: Sequence[_StrPath], glass_dirs: Sequence[_StrPath]) -> System:
+def _system_from_state(state: Any, glass_dirs: Sequence[_StrPath]) -> System:
     """Rebuild a system from a pickle (the values of [`PySystem::__reduce__`])"""
 
 

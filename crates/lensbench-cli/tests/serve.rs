@@ -32,7 +32,7 @@ fn core_system(path: &Path) -> System {
     zmx::load_with(path, &opt).unwrap()
 }
 
-struct Server {
+pub(crate) struct Server {
     child: Child,
     r: BufReader<TcpStream>,
     w: TcpStream,
@@ -40,7 +40,7 @@ struct Server {
 }
 
 impl Server {
-    fn start(args: &[&str]) -> Server {
+    pub(crate) fn start(args: &[&str]) -> Server {
         let mut child = exe()
             .args(["--threads", "1", "serve", "--port", "0"])
             .args(args)
@@ -122,7 +122,7 @@ impl Server {
         (h, arrs)
     }
 
-    fn call(&mut self, method: &str, params: Value) -> Value {
+    pub(crate) fn call(&mut self, method: &str, params: Value) -> Value {
         let (h, _) = self.call_bin(method, params, &[]);
         if let Some(e) = h.get("error") {
             panic!("{method}: {e}");
@@ -138,7 +138,7 @@ impl Server {
             .to_string()
     }
 
-    fn stop(mut self) {
+    pub(crate) fn stop(mut self) {
         self.call("shutdown", json!({}));
         let st = self.child.wait().unwrap();
         assert!(st.success());
@@ -1306,7 +1306,7 @@ fn coatings_of_loaded_project() {
     let t = r["tables"].as_array().unwrap();
     let bp = t.iter().find(|x| x["coat"] == "BP550").unwrap();
     assert_eq!(bp["origin"], "system");
-    assert_eq!(bp["phase"], false);
+    assert_eq!(bp["phase"], json!([]));
     let rows = bp["rows"].as_array().unwrap();
     assert!(!rows.is_empty() && rows.iter().all(|x| x.as_array().unwrap().len() == 6));
     assert!(sv

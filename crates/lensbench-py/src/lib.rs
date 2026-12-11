@@ -71,6 +71,27 @@ fn env_coatings() -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
+/// The coating_file= and coatings= of loading: coating_file replaces the system's coating file, and the coating tables and models
+/// (coatings=, LENSBENCH_COATINGS if omitted) are added after the system's own (its coating_tables; the later ones win)
+pub(crate) fn set_coatings(
+    sys: &mut System,
+    coating_file: Option<PathBuf>,
+    coatings: Option<Vec<PathBuf>>,
+) -> PyResult<()> {
+    let extra = coatings.unwrap_or_else(env_coatings);
+    if coating_file.is_none() && extra.is_empty() {
+        return Ok(());
+    }
+    sys.edit_raw(|r| {
+        if coating_file.is_some() {
+            r.coating_file = coating_file;
+        }
+        r.coating_tables.extend(extra);
+        Ok(())
+    })
+    .map_err(err)
+}
+
 /// Run a long calculation in another thread and watch for Ctrl-C (signals) in the calling thread (Python's main thread).
 /// When a signal comes, set stop, wait for the calculation to end and return an exception such as KeyboardInterrupt.
 /// The calculation runs under a cancel token (lensbench_core::par::with_cancel) and stops at the next check (each iteration or trial)
@@ -120,7 +141,6 @@ pub struct PySystem {
     /// The system. The lock is held only while cloning or replacing the Arc (tracing uses the cloned Arc without the GIL).
     /// Changes are made to a cloned system that then replaces it, so a running trace keeps the previous system
     sys: RwLock<Arc<System>>,
-    coat_files: Vec<PathBuf>,
     /// The coatings of the system (read when first needed). Emptied by edits that change coatings, media or the coating file
     coat: RwLock<CoatCell>,
     /// 自動の半直径の求め直しが残っている（set_param などが半直径の追跡に効かない系で後回しにした）。系を読む・直すときに
@@ -149,6 +169,7 @@ impl std::ops::Deref for CoatRef {
 /// Whether the parts of the system that coating loading depends on changed (coatings, media boundaries, coating file, the system's coating table)
 fn coat_changed(a: &System, b: &System) -> bool {
     a.coating_file != b.coating_file
+        || a.coating_tables != b.coating_tables
         || a.coat_tables != b.coat_tables
         || lensbench_core::coating::media_keys(a).0 != lensbench_core::coating::media_keys(b).0
 }
@@ -388,10 +409,9 @@ impl PySystem {
     }
 
     /// Make from a system (the coating file, the coatings read)
-    pub fn new(sys: System, coat_files: Vec<PathBuf>, coat: CoatCell) -> Self {
+    pub fn new(sys: System, coat: CoatCell) -> Self {
         PySystem {
             sys: RwLock::new(Arc::new(sys)),
-            coat_files,
             coat: RwLock::new(coat),
             semi_stale: AtomicBool::new(false),
         }
@@ -418,15 +438,9 @@ impl PySystem {
     /// The coatings of the system (read on the first call)
     pub fn coatings(&self, s: &System) -> PyResult<CoatRef> {
         let cell = self.coat_cell();
-        cell.get_or_init(|| {
-            let mut c = Coatings::for_system(s)?;
-            for p in &self.coat_files {
-                c.load_file(p)?;
-            }
-            Ok(c)
-        })
-        .as_ref()
-        .map_err(err)?;
+        cell.get_or_init(|| Ok(Coatings::for_system(s)?))
+            .as_ref()
+            .map_err(err)?;
         Ok(CoatRef(cell))
     }
 }
@@ -444,7 +458,8 @@ impl PySystem {
     /// - beam_path: the beam splitter path of a project file (T and R in the order the BSs are passed, e.g. "TR").
     ///   The possible paths are `System.beam_paths(path)`
     /// - lens_catalogs: lens catalogs (.zmx or folders) to search for the catalog lenses of a project file
-    /// - coatings: files of coating tables (LBCT) and models (LBCM) used in polarization traces
+    /// - coatings: files of coating tables (LBCT) and models (LBCM) used in polarization traces, added after the system's own
+    ///   (coating_tables of a project or system file; the later ones win)
     /// - coating_file: replaces the system's coating file (COATING.DAT format)
     /// - wavelengths: replaces the wavelengths [µm] (.zmx only; InvalidError for a system file or project file. Weights are 1, the primary wavelength number is kept)
     #[staticmethod]
@@ -482,38 +497,21 @@ impl PySystem {
         let lensbench_project::open::Opened {
             system: mut sys,
             warnings: warn,
-            coatings: saved_coatings,
             ..
         } = o.map_err(err)?;
         warn_all(py, &warn)?;
-        if coating_file.is_some() {
-            sys.edit_raw(|r| {
-                r.coating_file = coating_file;
-                Ok(())
-            })
-            .map_err(err)?;
-        }
-        Ok(PySystem::new(
-            sys,
-            coatings.unwrap_or_else(|| {
-                if saved_coatings.is_empty() {
-                    env_coatings()
-                } else {
-                    saved_coatings
-                }
-            }),
-            Default::default(),
-        ))
+        set_coatings(&mut sys, coating_file, coatings)?;
+        Ok(PySystem::new(sys, Default::default()))
     }
 
     /// Save to a system file (lensbench's own JSON, format version 2). What you wrote is saved: surfaces, glass names, parameter changes, pickups,
     /// solves, lenses and groups, the multi-configuration table, dn and disp; reading it back with System.load traces bit for bit the same.
     /// Glasses are written by name with the name and hash of their catalogs (the catalogs are searched again when reading).
-    /// The paths of the coating tables and models (coatings=) are written too
+    /// The paths of the coating tables and models (coating_tables, with coatings= added) are written too, relative to the file's folder
     /// A warning is given for a catalog with no file whose values match the system's glasses (its hash is left empty and can't be checked on reading)
     fn save(&self, py: Python<'_>, path: PathBuf) -> PyResult<()> {
         let s = self.sys();
-        lensbench_project::sysfile::save(&path, &s, &self.coat_files).map_err(err)?;
+        lensbench_project::sysfile::save(&path, &s).map_err(err)?;
         warn_all(py, &lensbench_project::sysfile::save_notes(&s))
     }
 
@@ -521,10 +519,10 @@ impl PySystem {
     fn to_json(&self, py: Python<'_>) -> PyResult<String> {
         let s = self.sys();
         warn_all(py, &lensbench_project::sysfile::save_notes(&s))?;
-        lensbench_project::sysfile::to_string(&s, &self.coat_files).map_err(err)
+        lensbench_project::sysfile::to_string(&s).map_err(err)
     }
 
-    /// Make a system from the JSON string of a system file (the coatings paths are used as they are).
+    /// Make a system from the JSON string of a system file (relative paths of its coating tables are used as they are).
     /// glass_dirs: folders to search for the glass catalogs first (then LENSBENCH_GLASSCAT and the catalogs already read)
     #[staticmethod]
     #[pyo3(signature = (text, glass_dirs=None))]
@@ -533,11 +531,11 @@ impl PySystem {
         text: &str,
         glass_dirs: Option<Vec<PathBuf>>,
     ) -> PyResult<PySystem> {
-        let (s, m, w) =
+        let (s, _, w) =
             lensbench_project::sysfile::from_str_with(text, &glass_dirs.unwrap_or_default())
                 .map_err(err)?;
         warn_all(py, &w)?;
-        Ok(PySystem::new(s, m.coatings, Default::default()))
+        Ok(PySystem::new(s, Default::default()))
     }
 
     /// The hash of the system ("sha256:…", the same as the system file). Stamp it on analysis results to check later that the system is the same
@@ -593,18 +591,8 @@ impl PySystem {
         });
         let (mut sys, warn) = r.map_err(err)?;
         warn_all(py, &warn)?;
-        if coating_file.is_some() {
-            sys.edit_raw(|r| {
-                r.coating_file = coating_file;
-                Ok(())
-            })
-            .map_err(err)?;
-        }
-        Ok(PySystem::new(
-            sys,
-            coatings.unwrap_or_else(env_coatings),
-            Default::default(),
-        ))
+        set_coatings(&mut sys, coating_file, coatings)?;
+        Ok(PySystem::new(sys, Default::default()))
     }
 
     /// The beam splitter paths of a project file (.json) (strings of T and R in the order the BSs are passed).
@@ -1026,7 +1014,7 @@ impl PySystem {
         let s = self.sys();
         let c = parse_changes(&s, changes)?;
         let n = s.with_params(&c).map_err(err)?;
-        Ok(PySystem::new(n, self.coat_files.clone(), self.coat_cell()))
+        Ok(PySystem::new(n, self.coat_cell()))
     }
 
     // ---------------------------------------------------------------------- 系の編集
@@ -1297,7 +1285,7 @@ impl PySystem {
     /// A new system with the values of configuration k (from 1) (the original system is not changed)
     fn config(&self, k: usize) -> PyResult<PySystem> {
         let n = self.sys().config(k).map_err(err)?;
-        Ok(PySystem::new(n, self.coat_files.clone(), self.coat_cell()))
+        Ok(PySystem::new(n, self.coat_cell()))
     }
 
     /// Thermal configurations (OpticStudio's Make Thermal): a new system whose configuration 1 is this system (its current
@@ -1317,10 +1305,7 @@ impl PySystem {
             pressures: pressures.unwrap_or_default(),
         };
         let t = lensbench_core::thermal::make_thermal(&s, base, &spec).map_err(err)?;
-        Ok((
-            PySystem::new(t.system, self.coat_files.clone(), self.coat_cell()),
-            t.warnings,
-        ))
+        Ok((PySystem::new(t.system, self.coat_cell()), t.warnings))
     }
 
     /// Switch the current system to configuration k
@@ -1337,11 +1322,7 @@ impl PySystem {
         let s = self.sys();
         let (a, b) = (surf_of(&s, a)?, surf_of(&s, b)?);
         let g = lensbench_analysis::ghost::ghost_system(&s, a, b).map_err(err)?;
-        Ok(PySystem::new(
-            g.sys,
-            self.coat_files.clone(),
-            self.coat_cell(),
-        ))
+        Ok(PySystem::new(g.sys, self.coat_cell()))
     }
 
     /// For each surface of a ghost system (ghost(a, b)) the original surface number (None for coordinate breaks put in between), and the reflecting surfaces (a, b)
@@ -1724,17 +1705,8 @@ impl PySystem {
         let glass = optargs::glass_arg(glass.as_ref())?;
         let hammer = optargs::hammer_arg(hammer.as_ref())?;
         let best_asphere = optargs::asphere_arg(best_asphere.as_ref())?;
-        let (mut p, users, n_default) = opt_problem(
-            py,
-            &s,
-            &vars,
-            merit,
-            reference,
-            rings,
-            jac,
-            terms.as_ref(),
-            &self.coat_files,
-        )?;
+        let (mut p, users, n_default) =
+            opt_problem(py, &s, &vars, merit, reference, rings, jac, terms.as_ref())?;
         p.stopped_as_vignetted = stopped_as_vignetted;
         let op = lensbench_design::dls_spec::OptimizeParams {
             iters,
@@ -1755,10 +1727,7 @@ impl PySystem {
         let run = run.map_err(err)?;
         let d = optargs::result_dict(py, &s, &p, &run, n_default, &users, threads)?;
         let sys = run.result.systems[0].clone();
-        d.set_item(
-            "system",
-            PySystem::new(sys, self.coat_files.clone(), self.coat_cell()),
-        )?;
+        d.set_item("system", PySystem::new(sys, self.coat_cell()))?;
         Ok(d)
     }
 
@@ -1806,7 +1775,7 @@ impl PySystem {
                 .map_err(err)?;
         let oo = lensbench_design::tolerance::out_opts(&v).map_err(err)?;
         let users = match &terms {
-            Some(t) => userterm::add_terms(py, &mut ms.problem, t, &self.coat_files)?,
+            Some(t) => userterm::add_terms(py, &mut ms.problem, t)?,
             None => Vec::new(),
         };
         let th = threads.or(oo.threads);
@@ -1836,17 +1805,8 @@ impl PySystem {
         terms: Option<Bound<'py, PyAny>>,
     ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
         let s = self.sys();
-        let (p, users, _) = opt_problem(
-            py,
-            &s,
-            &vars,
-            merit,
-            reference,
-            rings,
-            jac,
-            terms.as_ref(),
-            &self.coat_files,
-        )?;
+        let (p, users, _) =
+            opt_problem(py, &s, &vars, merit, reference, rings, jac, terms.as_ref())?;
         let x = p.x0().map_err(err)?;
         let rj = py.detach(|| with_threads(threads, || p.jacobian(&x)));
         userterm::raise_user_errors(&users)?;

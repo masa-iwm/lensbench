@@ -22,7 +22,7 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
 - `last=`（途中の面で止める）、`record=True`（全面の交点 `rec_*`、(波長, 面, 光線)）、`globals=True`（大域の位置・方向と開始点）
 - `pol=`: True で主波長、または波長の番号。列は入射偏光（物体側の局所 x・y）、行は最後の面の局所座標の出射電場の x・y。
   コーティングの振幅・位相込み、E ∝ exp(−ikL)。`pol_phase=True` で伝搬の位相 exp(−ik·OPL) も掛ける（既定は掛けない）
-- 偏光で使うコーティングの表・モデルは `load(..., coatings=[...])`、コーティングファイルの置き換えは `coating_file=`
+- 偏光で使うコーティングの表・モデルは、プロジェクト・システムファイルの `coating_tables` に書くか `load(..., coatings=[...])`（`coating_tables` の後に足す）、コーティングファイルの置き換えは `coating_file=`
 - `pol_grid=25`（または `(nx, ny)`）: 偏光追跡を正規化瞳座標 [−1, 1]² の粗い格子で行い、伝搬の位相を除いた Jones を 3 次スプライン
   （not-a-knot）で全光線へ補間する。テスト系 37 本（121² の瞳、主波長、最大視野）で全光線の偏光追跡との差は 25² で 3.4e-6 以下
   （高次の Zernike 面の Z3 だけ 1e-3。瞳の上で急に変わるシステムでは格子を細かくするか使わない）。止まった格子点は最も近い有効な点で埋め、
@@ -53,7 +53,7 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
   ピックアップ・ソルブ・玉と群・多重構成の表・dn と disp・`coatings=` のパス）、`lb.System.load("x.json")` で読み直す（追跡はビット一致）。
   ガラスは名前と、使ったカタログの名前・ファイルの hash だけを書き、読むときにカタログを探す（`glass_dirs=`・システムファイルのフォルダ・
   LENSBENCH_GLASSCAT・そのプロセスで読んだカタログの順。中身が保存時と違えば警告を出し、今のカタログの値で追う）。
-  `s.to_json()`・`lb.System.from_json(txt, glass_dirs=None)`、`s.hash`（システムの SHA-256、同じシステムなら同じ値。結果に刻んで後から確かめる）。
+  `s.to_json()`・`lb.System.from_json(txt, glass_dirs=None)`、`s.hash`（システムの SHA-256、同じシステムなら同じ値。結果に刻んで後から確かめる。コーティングの表のファイルのパス `coating_tables` は置き場所で変わるので入れない）。
   形は [JSON スキーマ](reference/schema.md) の system。
   CLI は `lensbench convert x.zmx -o x.json`（.zmx・プロジェクトから）、どの解析もシステムファイルを読め、`--save` の JSON と `info` に
   `lensbench`（版）と `system_hash` を書く。serve は `save`・`edit`・`surface`（docs/serve.md）

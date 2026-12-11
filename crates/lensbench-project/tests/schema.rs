@@ -216,7 +216,7 @@ fn system_file_matches_schema() {
         else {
             continue;
         };
-        let txt = sysfile::to_string(&sys, &[]).unwrap();
+        let txt = sysfile::to_string(&sys).unwrap();
         let x: Value = serde_json::from_str(&txt).unwrap();
         check(&v, &p.display().to_string(), &x);
         check_by_schema_key("system", &p.display().to_string(), &x);

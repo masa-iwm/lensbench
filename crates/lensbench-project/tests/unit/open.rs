@@ -46,7 +46,7 @@ fn file_kinds() {
         },
     )
     .unwrap();
-    let s = lensbench_project::sysfile::to_string(&a0, &[]).unwrap();
+    let s = lensbench_project::sysfile::to_string(&a0).unwrap();
     let dir = std::env::temp_dir().join(format!("lb_open_kind_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let f = dir.join("sys.JSON");
