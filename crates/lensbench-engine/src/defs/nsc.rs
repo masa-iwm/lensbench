@@ -76,8 +76,8 @@ pub(super) struct NscParams {
     /// Side of the pupil ray grid of the source for each field
     #[schemars(extend("x-min" = 1))]
     pub grid: usize,
-    /// Total source power [W] (shared equally by the source rays)
-    pub power: f64,
+    /// Total source power [W] (shared equally by the source rays; if omitted, the part of the project's light source (sources) at this wavelength that enters the aperture, else 1 W)
+    pub power: Option<f64>,
     /// Source polarization
     pub polarization: Polarization,
     /// Ray splitting at boundaries: deterministic (follow both the reflected and the transmitted rays), monte-carlo (choose one by the power ratio) or auto (deterministic unless a sample of the source rays shows that the branches would be too many, as in systems with many surfaces)
@@ -122,7 +122,7 @@ impl Default for NscParams {
             field: None,
             wave: None,
             grid: 21,
-            power: 1.0,
+            power: None,
             polarization: Polarization::Unpolarized,
             split: NscSplit::Auto,
             seed: 1,
@@ -325,7 +325,11 @@ impl Analysis for Nsc {
             Polarization::X => Some([C64::new(1.0, 0.0), C64::new(0.0, 0.0)]),
             Polarization::Y => Some([C64::new(0.0, 0.0), C64::new(1.0, 0.0)]),
         };
-        let src: Vec<StartRay> = system_source(s0, &fs, a.grid, w, a.power, pol)?;
+        let (power, light) = match a.power {
+            Some(p) => (p, Value::Null),
+            None => source_power(cx, s0, &fs, w)?,
+        };
+        let src: Vec<StartRay> = system_source(s0, &fs, a.grid, w, power, pol)?;
         let mut tr = Tracer::new(&sc, &refs, &co, &opts)?;
         if a.split == NscSplit::Auto {
             // 決まった分岐の枝は、反射の多い経路が残るほど面数の何乗にも増える（膜の無い面の 4 % の反射が 4 回で
@@ -480,6 +484,7 @@ impl Analysis for Nsc {
             "wavelength_um": r.wavelength,
             "split": used,
             "source_rays": r.launched,
+            "light_source": light,
             "scene": { "systems": sc.systems, "objects": sc.objects.len(), "faces": sc.faces.len() },
             "budget": {
                 "source_w": b.source, "detected_w": b.detected, "absorbed_w": b.absorbed,
@@ -493,4 +498,31 @@ impl Analysis for Nsc {
             "warnings": notes,
         }))
     }
+}
+
+/// 光源のパワーを省いたとき: プロジェクトの光源（`sources`。光束を選ばない系の光源 [`Project::beam_source`]）の、
+/// 波長 w のスペクトルの重みの分のうち開口に入るパワー（出方と最初の視野の物体側の開口から、`power-budget` と同じ）。
+/// 光源の無いプロジェクト・.zmx は 1 W。光源から決めたら、その内訳（結果の `light_source`）も返す
+fn source_power(cx: &Cx<'_>, s: &System, fields: &[usize], w: usize) -> Result<(f64, Value)> {
+    let Some(text) = cx.source.map(|x| x.project_text()).transpose()?.flatten() else {
+        return Ok((1.0, Value::Null));
+    };
+    let p = lensbench_project::Project::from_json(&text)?;
+    if p.sources.is_empty() {
+        return Ok((1.0, Value::Null));
+    }
+    let src = p.beam_source(None)?;
+    let sw = src.spectral_weights(&s.wavelengths, &s.weights)?[w];
+    let frac = match &src.emission {
+        Some(e) => {
+            let f = lensbench_core::FieldSel::Index(fields.first().copied().unwrap_or(0));
+            e.fraction(super::power::aperture_size(s, f)?, s.wavelengths[w])?
+        }
+        None => 1.0,
+    };
+    let pw = src.power_w * sw * frac;
+    let info = json!({
+        "id": src.id, "power_w": src.power_w, "spectral_weight": sw, "coupled": frac, "traced_w": pw,
+    });
+    Ok((pw, info))
 }

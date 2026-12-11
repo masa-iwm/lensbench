@@ -1110,7 +1110,7 @@ class System:
     @property
     def name(self) -> str: ...
 
-    def nsc(self, field: int | None = None, wave: int | None = None, grid: int = 21, power: float = 1.0, polarization: Literal["unpolarized", "x", "y"] = "unpolarized", split: Literal["auto", "deterministic", "monte-carlo"] = "auto", seed: int = 1, threshold: float = 1e-06, max_events: int | None = None, half: Sequence[float] | None = None, pixels: int = 64, reflections: Sequence[float] | None = None, paths: int = 20, scatter_rays: int = 1, layout_rays: int = 0, sequential: bool = False, out: str | PathLike[str] | None = None, coatings: Sequence[str | PathLike[str]] = ..., finishes: str | PathLike[str] | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def nsc(self, field: int | None = None, wave: int | None = None, grid: int = 21, power: float | None = None, polarization: Literal["unpolarized", "x", "y"] = "unpolarized", split: Literal["auto", "deterministic", "monte-carlo"] = "auto", seed: int = 1, threshold: float = 1e-06, max_events: int | None = None, half: Sequence[float] | None = None, pixels: int = 64, reflections: Sequence[float] | None = None, paths: int = 20, scatter_rays: int = 1, layout_rays: int = 0, sequential: bool = False, out: str | PathLike[str] | None = None, coatings: Sequence[str | PathLike[str]] = ..., finishes: str | PathLike[str] | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Non-sequential trace: detector irradiance and power by ray path (reflections, ghosts)
 
         Non-sequential ray trace in the scene of the objects of the system (lenses closed by their edges, mirrors, stops, mechanical parts and the image surface as a detector; for a project, the objects of all beams or beam splitter paths): the next surface is the nearest one, and the rays split into reflected and transmitted rays at each boundary (Fresnel with coatings, polarization, glass absorption). Surfaces, lens edges and mechanical parts can scatter (Lambert, Gauss, ABg) and opaque ones can reflect, by the finishes of the project or of the finishes file. The source is the pupil ray grid of each field with the total power shared equally. Returns the detector irradiance [W/mm²], the table of ray paths (events in order) by detected power with the irradiance of each path, the energy budget and the detected branches of some source rays to draw on the layout
@@ -1119,7 +1119,7 @@ class System:
             field: Field number of the source (from 1; all fields if omitted)
             wave: Wavelength number (from 1; the primary wavelength if omitted)
             grid: Side of the pupil ray grid of the source for each field
-            power: Total source power [W] (shared equally by the source rays)
+            power: Total source power [W] (shared equally by the source rays; if omitted, the part of the project's light source (sources) at this wavelength that enters the aperture, else 1 W)
             polarization: Source polarization
             split: Ray splitting at boundaries: deterministic (follow both the reflected and the transmitted rays), monte-carlo (choose one by the power ratio) or auto (deterministic unless a sample of the source rays shows that the branches would be too many, as in systems with many surfaces)
             seed: Random seed (monte-carlo, and scatter directions)

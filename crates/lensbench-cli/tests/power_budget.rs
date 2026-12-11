@@ -215,6 +215,44 @@ fn two_beams_on_a_port_detector() {
 }
 
 #[test]
+fn nsc_takes_the_source_power() {
+    // 理想レンズ（非順次で扱えない）を外した手で追える系: 非順次の光源のパワーは、光源のうち開口に入る分
+    let mut v = hand_system();
+    let blocks = v["blocks"].as_array_mut().unwrap();
+    blocks.retain(|b| b["id"] != "L" && b["type"] != "camera");
+    let dir = std::env::temp_dir().join(format!("lensbench-power-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("nsc.json");
+    std::fs::write(&f, v.to_string()).unwrap();
+    let p = f.to_str().unwrap();
+    let (ok, r, err) = run(&["nsc", p, "--glass-dir", "tests/glass", "--json"]);
+    assert!(ok, "{err}");
+    let coupled = 1.0 - (-0.5f64).exp();
+    assert!(
+        close(
+            r["budget"]["source_w"].as_f64().unwrap(),
+            0.01 * coupled,
+            1e-12
+        ),
+        "{r}"
+    );
+    assert_eq!(r["light_source"]["id"], "fib");
+    // 与えたパワーが勝つ
+    let (ok, r, err) = run(&[
+        "nsc",
+        p,
+        "--glass-dir",
+        "tests/glass",
+        "--power",
+        "2",
+        "--json",
+    ]);
+    assert!(ok, "{err}");
+    assert!(close(r["budget"]["source_w"].as_f64().unwrap(), 2.0, 1e-12));
+    assert!(r["light_source"].is_null());
+}
+
+#[test]
 fn vignetting_factors_do_not_change_the_budget() {
     // ケラレ係数は追跡の瞳を縮める約束で、光源のパワー・開口に入る割合・像面の分布は変えない（瞳の光線も、縁の
     // 4 本も、像面の点も、ケラレ係数なしで打つ）。像を少しぼかし、明るい画素が光線の位置に効くようにする

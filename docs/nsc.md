@@ -24,7 +24,7 @@
 | `field` | 全視野 | 光源の視野の番号（1 始まり） |
 | `wave` | 主波長 | 波長の番号 |
 | `grid` | 21 | 視野ごとの瞳の光線のグリッドの一辺 |
-| `power` | 1 | 光源の全体のパワー [W] |
+| `power` | 光源から | 光源の全体のパワー [W]。省くと、プロジェクトの光源（`sources`、[光源と検出器のセンサ](project-file.md)）のその波長のスペクトルの重みの分のうち開口に入るパワー（`power-budget` と同じ求め方。内訳は結果の `light_source`）。光源の無いプロジェクト・.zmx は 1 W |
 | `polarization` | `unpolarized` | 光源の偏光（`unpolarized`・`x`・`y`。物体の座標系） |
 | `split` | `auto` | 分け方（`auto`・`deterministic`・`monte-carlo`。下の「分け方」） |
 | `seed` | 1 | 乱数シード（モンテカルロ） |

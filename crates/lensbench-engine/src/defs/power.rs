@@ -80,7 +80,7 @@ fn boundaries(s: &System, map: Option<&BlockMap>) -> Vec<Boundary> {
 }
 
 /// 物体側の開口の大きさ（視野 f、主波長）: 有限の物体は主光線と瞳の縁の 4 本の光線の角の sin の平均、無限遠は入射瞳の径
-fn aperture_size(s: &System, f: FieldSel) -> Result<ApertureSize> {
+pub(super) fn aperture_size(s: &System, f: FieldSel) -> Result<ApertureSize> {
     if s.infinite() {
         return Ok(ApertureSize::Pupil {
             diameter_mm: s.paraxial().epd,
