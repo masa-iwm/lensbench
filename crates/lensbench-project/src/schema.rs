@@ -76,7 +76,11 @@ pub fn schema(name: &str) -> Option<Value> {
 /// 名前のスキーマ。検出器は `kinds` だけ（空なら組み込みのブロックと、何でもよい検出器のブロックだけ）
 pub fn schema_with(name: &str, kinds: &[detectors::DetectorKind]) -> Option<Value> {
     let (mut v, title) = match name {
-        "project" => (gen::<Project>(), "lensbench プロジェクトファイル"),
+        "project" => {
+            let mut v = gen::<Project>();
+            type_states(&mut v);
+            (v, "lensbench プロジェクトファイル")
+        }
         "system" => {
             let mut v = gen::<SystemFile>();
             allow_nonfinite(&mut v);
@@ -154,6 +158,58 @@ fn sorted(v: &Value) -> Value {
         }
         Value::Array(a) => Value::Array(a.iter().map(sorted).collect()),
         x => x.clone(),
+    }
+}
+
+/// 状態の `system`・`set` の値に型を付ける（Rust では自由な表で持ち、変えてよいかは読むときに型で確かめる。
+/// [`crate::Project::with_state`]）。`system` はプロジェクトの最上位の項目（`blocks`・`states`・`beams` を除く）、
+/// `set` の値は組み込みのブロックか取り込みの群の項目（`type`・`id`・`blocks`・`groups` を除く）のどれかの種類の
+/// 項目だけ。どれも省いてよい
+fn type_states(v: &mut Value) {
+    let partial = |props: &Map<String, Value>, skip: &[&str]| -> Value {
+        let p: Map<String, Value> = props
+            .iter()
+            .filter(|(k, _)| !skip.contains(&k.as_str()))
+            .map(|(k, x)| (k.clone(), x.clone()))
+            .collect();
+        json!({"type": "object", "properties": p, "additionalProperties": false})
+    };
+    let Some(Value::Object(top)) = v.get("properties") else {
+        return;
+    };
+    let system = partial(top, &["blocks", "states", "beams"]);
+    let mut kinds = Vec::new();
+    if let Some(Value::Array(a)) = v.pointer("/$defs/Block/oneOf") {
+        for b in a {
+            let (Some(Value::Object(props)), Some(name)) = (
+                b.get("properties"),
+                b.pointer("/properties/type/const").and_then(Value::as_str),
+            ) else {
+                continue;
+            };
+            let mut k = partial(props, &["type", "id", "blocks", "groups"]);
+            k["description"] = json!(format!("{name} のブロックの項目"));
+            kinds.push(k);
+        }
+    }
+    if let Some(Value::Object(props)) = v.pointer("/$defs/ZmxGroup/properties") {
+        let mut k = partial(props, &["type", "id", "blocks", "groups"]);
+        k["description"] = json!("取り込みの中の群の項目");
+        kinds.push(k);
+    }
+    let Some(Value::Object(st)) = v.pointer_mut("/$defs/State/properties") else {
+        return;
+    };
+    if let Some(Value::Object(o)) = st.get_mut("system") {
+        let d = o.get("description").cloned();
+        *o = system.as_object().cloned().unwrap_or_default();
+        if let Some(d) = d {
+            o.insert("description".into(), d);
+        }
+        o.insert("default".into(), json!({}));
+    }
+    if let Some(Value::Object(o)) = st.get_mut("set") {
+        o.insert("additionalProperties".into(), json!({"anyOf": kinds}));
     }
 }
 

@@ -52,15 +52,15 @@ pub(crate) struct ZoomPanel {
 
 impl Default for ZoomPanel {
     fn default() -> Self {
-        // 既定値は設定の型（CLI・serve・Python と同じ）
-        let d = lensbench_design::dls_spec::ZoomParams::default();
+        // 既定値はプロジェクトの design.zoom の既定（CLI・serve・Python の設定の既定と同じ）
+        let d = ZoomSaved::default();
         ZoomPanel {
-            states: BTreeMap::new(),
-            vars: Vec::new(),
-            pmag: false,
+            states: d.states,
+            vars: d.vars,
+            pmag: d.pmag,
             steps: d.steps,
-            merit: d.merit.to_string(),
-            reference: d.reference.to_string(),
+            merit: d.merit,
+            reference: d.reference,
             rings: d.rings,
             iters: d.iters,
             tol: d.tol,

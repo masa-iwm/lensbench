@@ -282,6 +282,7 @@
             },
             "semi": {
               "default": 0.0,
+              "description": "絞りの面の半直径 [mm]（数だけで、面の `semi` と違い \"auto\" は書けない。省略は 0）。光線は切らない（切るのは `aperture`）",
               "format": "double",
               "type": "number"
             },
@@ -1013,15 +1014,19 @@
     "BlockRef": {
       "anyOf": [
         {
-          "$ref": "#/$defs/BlockFace",
-          "description": "ブロックの面"
+          "$ref": "#/$defs/BlockFace"
         },
         {
-          "$ref": "#/$defs/Ref",
-          "description": "展開した系の面"
+          "description": "このブロックの面の番号（当てる面 surface・dst だけ）",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "description": "面の名前（展開した系の面のコメント。当てる面 surface・dst だけ）",
+          "type": "string"
         }
       ],
-      "description": "ブロックの `surface_ops` の面: ブロックの面 `{\"block\": id, \"surface\": i}` か、展開した系の面の番号か名前"
+      "description": "面の操作の面: 当てる面（surface・dst）はこのブロックの面の番号（0 始まり、座標ブレークを除く）か 面の名前かブロックの面 {\"block\": id, \"surface\": i}、ほかの面（src・other）はブロックの面だけ"
     },
     "BoreSpec": {
       "description": "機構部品の穴（部品の基準面からの z の範囲と内径）",

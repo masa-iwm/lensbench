@@ -410,6 +410,7 @@ pub enum Block {
     Stop {
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
+        /// 絞りの面の半直径 [mm]（数だけで、面の `semi` と違い "auto" は書けない。省略は 0）。光線は切らない（切るのは `aperture`）
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         semi: f64,
         /// 絞りの面の開口（面の `aperture` と同じ形。省略なら開口なし: 絞りの径は semi だけで、絞りの外へ打った光線は切らない）
@@ -826,7 +827,7 @@ pub struct Project {
     /// 温度・気圧（ガラスの屈折率の計算）。省略で 20 °C・1 atm・屈折率を補正する
     #[serde(default, skip_serializing_if = "Environment::is_default")]
     pub environment: Environment,
-    /// 像面（省略は平面で傾きなし）。システムファイル（版 2）の面の行で、形・面の前の傾き偏心・開口などを書く。
+    /// 像面（省略は平面で傾きなし）。玉の面と同じ面の書き方（`SurfSpec`）で、形・面の前の傾き偏心・開口などを書く。
     /// 厚さ・媒質・絞りの印は書けない
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<Box<crate::sysfile_v2::Row>>,

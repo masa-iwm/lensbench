@@ -511,6 +511,7 @@
             },
             "semi": {
               "default": 0.0,
+              "description": "絞りの面の半直径 [mm]（数だけで、面の `semi` と違い \"auto\" は書けない。省略は 0）。光線は切らない（切るのは `aperture`）",
               "format": "double",
               "type": "number"
             },
@@ -1242,15 +1243,19 @@
     "BlockRef": {
       "anyOf": [
         {
-          "$ref": "#/$defs/BlockFace",
-          "description": "ブロックの面"
+          "$ref": "#/$defs/BlockFace"
         },
         {
-          "$ref": "#/$defs/Ref",
-          "description": "展開した系の面"
+          "description": "このブロックの面の番号（当てる面 surface・dst だけ）",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "description": "面の名前（展開した系の面のコメント。当てる面 surface・dst だけ）",
+          "type": "string"
         }
       ],
-      "description": "ブロックの `surface_ops` の面: ブロックの面 `{\"block\": id, \"surface\": i}` か、展開した系の面の番号か名前"
+      "description": "面の操作の面: 当てる面（surface・dst）はこのブロックの面の番号（0 始まり、座標ブレークを除く）か 面の名前かブロックの面 {\"block\": id, \"surface\": i}、ほかの面（src・other）はブロックの面だけ"
     },
     "BoreSpec": {
       "description": "機構部品の穴（部品の基準面からの z の範囲と内径）",
@@ -3447,17 +3452,1070 @@
         },
         "set": {
           "additionalProperties": {
-            "additionalProperties": true,
-            "type": "object"
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "description": "lens のブロックの項目",
+                "properties": {
+                  "decenter": {
+                    "default": [
+                      0.0,
+                      0.0
+                    ],
+                    "description": "偏心 [mm]",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "edge": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Finishing"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "玉の縁（縁の輪と円柱）の仕上げ（非順次の追跡だけ）。反射率を書くと縁は光を通さない（塗った縁）"
+                  },
+                  "off": {
+                    "$ref": "#/$defs/OffMode",
+                    "default": "collapse"
+                  },
+                  "on": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "reversed": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "source": {
+                    "$ref": "#/$defs/LensSource"
+                  },
+                  "stop": {
+                    "description": "このブロックの面 i（座標ブレークを除いて 0 から、[`SurfaceEdit`] と同じ数え方）を絞りにする。玉の前面は 0。\n中身（.zmx・カタログ）の絞りは使わない。系の絞り（絞りのブロックと `stop`）はちょうど 1 つ",
+                    "format": "uint",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "surface_edits": {
+                    "description": "面の値の上書き",
+                    "items": {
+                      "$ref": "#/$defs/SurfaceEdit"
+                    },
+                    "type": "array"
+                  },
+                  "surface_ops": {
+                    "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はブロックの面 `{\"block\": id, \"surface\": i}` だけ（系の面の番号・名前は誤り）。\n往復するブロックは往路の面を指す",
+                    "items": {
+                      "$ref": "#/$defs/SurfaceOp"
+                    },
+                    "type": "array"
+                  },
+                  "tilt": {
+                    "default": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "description": "傾き x・y・z [deg]（前面の頂点のまわり、x → y → z の順）",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "air のブロックの項目",
+                "properties": {
+                  "medium": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/MediumSpec"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "間隔を満たす媒質（液浸の油・水など、硝材の名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質"
+                  },
+                  "t": {
+                    "format": "double",
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "stop のブロックの項目",
+                "properties": {
+                  "aperture": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/SurfAperture"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "絞りの面の開口（面の `aperture` と同じ形。省略なら開口なし: 絞りの径は semi だけで、絞りの外へ打った光線は切らない）"
+                  },
+                  "decenter": {
+                    "default": [
+                      0.0,
+                      0.0
+                    ],
+                    "description": "偏心 [mm]",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "off": {
+                    "$ref": "#/$defs/OffMode",
+                    "default": "collapse"
+                  },
+                  "on": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "reflectance": {
+                    "description": "開口の外の板の反射率（0〜1、省略で 0 = 黒。非順次の追跡だけ）",
+                    "format": "double",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "scatter": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Scatter"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "開口の外の板の散乱（非順次の追跡だけ）"
+                  },
+                  "semi": {
+                    "default": 0.0,
+                    "description": "絞りの面の半直径 [mm]（数だけで、面の `semi` と違い \"auto\" は書けない。省略は 0）。光線は切らない（切るのは `aperture`）",
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "stop": {
+                    "description": "このブロックの面 i（座標ブレークを除いて 0 から、[`SurfaceEdit`] と同じ数え方）を絞りにする。玉の前面は 0。\n中身（.zmx・カタログ）の絞りは使わない。系の絞り（絞りのブロックと `stop`）はちょうど 1 つ",
+                    "format": "uint",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "surface_edits": {
+                    "description": "面の値の上書き",
+                    "items": {
+                      "$ref": "#/$defs/SurfaceEdit"
+                    },
+                    "type": "array"
+                  },
+                  "surface_ops": {
+                    "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はブロックの面 `{\"block\": id, \"surface\": i}` だけ（系の面の番号・名前は誤り）。\n往復するブロックは往路の面を指す",
+                    "items": {
+                      "$ref": "#/$defs/SurfaceOp"
+                    },
+                    "type": "array"
+                  },
+                  "tilt": {
+                    "default": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "description": "傾き x・y・z [deg]（前面の頂点のまわり、x → y → z の順）",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "mirror のブロックの項目",
+                "properties": {
+                  "back": {
+                    "default": false,
+                    "description": "往路を戻る: 同じ並び（群）で鏡より前のブロックを、逆の順・逆の向きにたどる",
+                    "type": "boolean"
+                  },
+                  "decenter": {
+                    "default": [
+                      0.0,
+                      0.0
+                    ],
+                    "description": "偏心 [mm]",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "fold": {
+                    "default": [
+                      0.0,
+                      0.0
+                    ],
+                    "description": "折り曲げの角 x・y [deg]。鏡の前後で同じ角だけ回し、光軸が反射した向きに従う（後ろは回す順を逆にして、\n2 軸でも後の軸が反射した光軸に乗る）。`back` では書けない（鏡の傾きは置き方の `tilt`）",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "off": {
+                    "$ref": "#/$defs/OffMode",
+                    "default": "collapse"
+                  },
+                  "on": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "source": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/PartSource"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "カタログの鏡: 面は品から引く（変えるのは `surface_edits`）"
+                  },
+                  "stop": {
+                    "description": "このブロックの面 i（座標ブレークを除いて 0 から、[`SurfaceEdit`] と同じ数え方）を絞りにする。玉の前面は 0。\n中身（.zmx・カタログ）の絞りは使わない。系の絞り（絞りのブロックと `stop`）はちょうど 1 つ",
+                    "format": "uint",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "surface": {
+                    "$ref": "#/$defs/SurfSpec",
+                    "default": {
+                      "asph": [],
+                      "chip": 0.0,
+                      "conic": 0.0,
+                      "disp": 0.0,
+                      "dn": 0.0,
+                      "dnd": 0.0,
+                      "dvd": 0.0,
+                      "ignore": false,
+                      "image": false,
+                      "object": false,
+                      "shape": "standard",
+                      "stop": false,
+                      "t": 0.0,
+                      "tce": 0.0
+                    },
+                    "description": "鏡の面（曲率・形・半直径・開口・膜など）。`source` があれば書けない"
+                  },
+                  "surface_edits": {
+                    "description": "面の値の上書き",
+                    "items": {
+                      "$ref": "#/$defs/SurfaceEdit"
+                    },
+                    "type": "array"
+                  },
+                  "surface_ops": {
+                    "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はブロックの面 `{\"block\": id, \"surface\": i}` だけ（系の面の番号・名前は誤り）。\n往復するブロックは往路の面を指す",
+                    "items": {
+                      "$ref": "#/$defs/SurfaceOp"
+                    },
+                    "type": "array"
+                  },
+                  "tilt": {
+                    "default": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "description": "傾き x・y・z [deg]（前面の頂点のまわり、x → y → z の順）",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "surfaces のブロックの項目",
+                "properties": {
+                  "decenter": {
+                    "default": [
+                      0.0,
+                      0.0
+                    ],
+                    "description": "偏心 [mm]",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "off": {
+                    "$ref": "#/$defs/OffMode",
+                    "default": "collapse"
+                  },
+                  "on": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "stop": {
+                    "description": "このブロックの面 i（座標ブレークを除いて 0 から、[`SurfaceEdit`] と同じ数え方）を絞りにする。玉の前面は 0。\n中身（.zmx・カタログ）の絞りは使わない。系の絞り（絞りのブロックと `stop`）はちょうど 1 つ",
+                    "format": "uint",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "surface_edits": {
+                    "description": "面の値の上書き",
+                    "items": {
+                      "$ref": "#/$defs/SurfaceEdit"
+                    },
+                    "type": "array"
+                  },
+                  "surface_ops": {
+                    "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はブロックの面 `{\"block\": id, \"surface\": i}` だけ（系の面の番号・名前は誤り）。\n往復するブロックは往路の面を指す",
+                    "items": {
+                      "$ref": "#/$defs/SurfaceOp"
+                    },
+                    "type": "array"
+                  },
+                  "surfaces": {
+                    "items": {
+                      "$ref": "#/$defs/SurfSpec"
+                    },
+                    "type": "array"
+                  },
+                  "tilt": {
+                    "default": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "description": "傾き x・y・z [deg]（前面の頂点のまわり、x → y → z の順）",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "import のブロックの項目",
+                "properties": {
+                  "decenter": {
+                    "default": [
+                      0.0,
+                      0.0
+                    ],
+                    "description": "偏心 [mm]",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "off": {
+                    "$ref": "#/$defs/OffMode",
+                    "default": "collapse"
+                  },
+                  "on": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "source": {
+                    "$ref": "#/$defs/ImportSource"
+                  },
+                  "stop": {
+                    "description": "このブロックの面 i（座標ブレークを除いて 0 から、[`SurfaceEdit`] と同じ数え方）を絞りにする。玉の前面は 0。\n中身（.zmx・カタログ）の絞りは使わない。系の絞り（絞りのブロックと `stop`）はちょうど 1 つ",
+                    "format": "uint",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "surface_edits": {
+                    "description": "面の値の上書き",
+                    "items": {
+                      "$ref": "#/$defs/SurfaceEdit"
+                    },
+                    "type": "array"
+                  },
+                  "surface_ops": {
+                    "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はブロックの面 `{\"block\": id, \"surface\": i}` だけ（系の面の番号・名前は誤り）。\n往復するブロックは往路の面を指す",
+                    "items": {
+                      "$ref": "#/$defs/SurfaceOp"
+                    },
+                    "type": "array"
+                  },
+                  "tilt": {
+                    "default": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "description": "傾き x・y・z [deg]（前面の頂点のまわり、x → y → z の順）",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "splitter のブロックの項目",
+                "properties": {
+                  "angle": {
+                    "default": [
+                      45.0,
+                      0.0
+                    ],
+                    "description": "分ける面の傾き x・y [deg]（鏡の tilt と同じ約束）。キューブは ±45 の一方だけ",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "ar": {
+                    "description": "分ける面以外の面の膜の既定（空なら膜なし）",
+                    "type": "string"
+                  },
+                  "arm": {
+                    "$ref": "#/$defs/Arm",
+                    "default": "t",
+                    "description": "経路の文字がないときに選ぶ口"
+                  },
+                  "at": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/At"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "大域の座標に置く（省くと、ブロックの並びで前のブロックの後に置く）。前のブロックから BS の口 A までは\n座標ブレークで移す（前の air の長さは位置に効かない）"
+                  },
+                  "coat": {
+                    "description": "分ける面の膜（膜ファイル・LBCM の名前）",
+                    "type": "string"
+                  },
+                  "decenter": {
+                    "default": [
+                      0.0,
+                      0.0
+                    ],
+                    "description": "偏心 [mm]",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "faces": {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "面ごとの膜（キューブは a・b・c・d、平板は front・back。分ける面には付けない）",
+                    "type": "object"
+                  },
+                  "form": {
+                    "$ref": "#/$defs/SplitForm",
+                    "default": "cube"
+                  },
+                  "glass": {
+                    "default": "",
+                    "description": "キューブ・平板の硝材",
+                    "type": "string"
+                  },
+                  "off": {
+                    "$ref": "#/$defs/OffMode",
+                    "default": "collapse"
+                  },
+                  "on": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "pbs": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/PbsSpec"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "理想の偏光ビームスプリッター"
+                  },
+                  "ports": {
+                    "$ref": "#/$defs/Ports",
+                    "description": "口 B・C・D の先のブロック（分岐）"
+                  },
+                  "ratio": {
+                    "description": "分岐比（偏光によらない理想膜の強度の透過率）。ratio・coat・pbs のどれもなければ 0.5",
+                    "format": "double",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "semi": {
+                    "default": 0.0,
+                    "description": "平板・理想面の半径 [mm]（0 なら切らない）",
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "size": {
+                    "default": 0.0,
+                    "description": "キューブの一辺 [mm]",
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "source": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/PartSource"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "カタログの BS: 中身（形・寸法・硝材・膜・分岐比）は品から引き、ブロックには使い方（angle・arm・ports・at）\nだけを書く"
+                  },
+                  "split_face": {
+                    "$ref": "#/$defs/SplitFace",
+                    "default": "front",
+                    "description": "平板で分ける面（front: 表、back: 裏）"
+                  },
+                  "thickness": {
+                    "default": 0.0,
+                    "description": "平板の中心の厚さ [mm]（表の法線の向き）",
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "tilt": {
+                    "default": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "description": "傾き x・y・z [deg]（前面の頂点のまわり、x → y → z の順）",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "wedge": {
+                    "default": [
+                      0.0,
+                      0.0
+                    ],
+                    "description": "平板のくさび: 裏面を表面に対して傾ける角 x・y [deg]（裏面の頂点のまわり）",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "group のブロックの項目",
+                "properties": {
+                  "decenter": {
+                    "default": [
+                      0.0,
+                      0.0
+                    ],
+                    "description": "偏心 [mm]",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "name": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "off": {
+                    "$ref": "#/$defs/OffMode",
+                    "default": "collapse"
+                  },
+                  "on": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "role": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Role"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "shift": {
+                    "default": 0.0,
+                    "description": "群の移動 [mm]（光の進む向きが正）。前の間隔に足し、後の間隔から引く",
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "stop": {
+                    "description": "このブロックの面 i（座標ブレークを除いて 0 から、[`SurfaceEdit`] と同じ数え方）を絞りにする。玉の前面は 0。\n中身（.zmx・カタログ）の絞りは使わない。系の絞り（絞りのブロックと `stop`）はちょうど 1 つ",
+                    "format": "uint",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "surface_edits": {
+                    "description": "面の値の上書き",
+                    "items": {
+                      "$ref": "#/$defs/SurfaceEdit"
+                    },
+                    "type": "array"
+                  },
+                  "surface_ops": {
+                    "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はブロックの面 `{\"block\": id, \"surface\": i}` だけ（系の面の番号・名前は誤り）。\n往復するブロックは往路の面を指す",
+                    "items": {
+                      "$ref": "#/$defs/SurfaceOp"
+                    },
+                    "type": "array"
+                  },
+                  "tilt": {
+                    "default": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "description": "傾き x・y・z [deg]（前面の頂点のまわり、x → y → z の順）",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "join のブロックの項目",
+                "properties": {
+                  "port": {
+                    "$ref": "#/$defs/JoinPort",
+                    "description": "入る口（a・b・c・d）"
+                  },
+                  "splitter": {
+                    "description": "入る BS の id",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "取り込みの中の群の項目",
+                "properties": {
+                  "decenter": {
+                    "default": [
+                      0.0,
+                      0.0
+                    ],
+                    "description": "偏心 [mm]",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "from": {
+                    "format": "uint",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "name": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "off": {
+                    "$ref": "#/$defs/OffMode",
+                    "default": "collapse"
+                  },
+                  "on": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "role": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Role"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "shift": {
+                    "default": 0.0,
+                    "description": "群の移動 [mm]。前の間隔の値（.zmx の厚さの向き）に足し、後の間隔から引く",
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "stop": {
+                    "description": "このブロックの面 i（座標ブレークを除いて 0 から、[`SurfaceEdit`] と同じ数え方）を絞りにする。玉の前面は 0。\n中身（.zmx・カタログ）の絞りは使わない。系の絞り（絞りのブロックと `stop`）はちょうど 1 つ",
+                    "format": "uint",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "surface_edits": {
+                    "description": "面の値の上書き",
+                    "items": {
+                      "$ref": "#/$defs/SurfaceEdit"
+                    },
+                    "type": "array"
+                  },
+                  "surface_ops": {
+                    "description": "面のソルブ・ピックアップ。serve の `edit` の `add_solve`・`add_pickup`・`remove_solve`・\n`remove_pickup` と同じ形で、`surface`・`dst` の番号はこのブロックの面（[`SurfaceEdit`] と同じ数え方）。\n`src`・`other` はブロックの面 `{\"block\": id, \"surface\": i}` だけ（系の面の番号・名前は誤り）。\n往復するブロックは往路の面を指す",
+                    "items": {
+                      "$ref": "#/$defs/SurfaceOp"
+                    },
+                    "type": "array"
+                  },
+                  "tilt": {
+                    "default": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "description": "傾き x・y・z [deg]（前面の頂点のまわり、x → y → z の順）",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "to": {
+                    "format": "uint",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            ]
           },
           "default": {},
           "description": "ブロックの id → 変える値（ブロックの JSON の項目名と値）。群・.zmx の中の群も id で指す",
           "type": "object"
         },
         "system": {
-          "additionalProperties": true,
+          "additionalProperties": false,
           "default": {},
           "description": "系の値（物体距離・開口・視野など、プロジェクトの JSON の項目名と値）",
+          "properties": {
+            "afocal": {
+              "description": "像空間をアフォーカルにする",
+              "type": "boolean"
+            },
+            "afocal_unit": {
+              "$ref": "#/$defs/AfocalUnit",
+              "default": "milliradians",
+              "description": "アフォーカルの像空間の角度の単位（既定はミリラジアン）"
+            },
+            "aim_pupil": {
+              "$ref": "#/$defs/AimPupil",
+              "description": "光線エイミングの瞳のずれ・圧縮（.zmx の PUSH と RAIM の 10 番目。追跡には効かない）。省略は全部 0"
+            },
+            "aiming": {
+              "$ref": "#/$defs/Aiming",
+              "default": "off",
+              "description": "光線エイミング（省略はなし）"
+            },
+            "aperture": {
+              "$ref": "#/$defs/ApertureSpec",
+              "description": "系の開口"
+            },
+            "apodization": {
+              "$ref": "#/$defs/Apodization",
+              "description": "瞳の振幅の分布（`\"uniform\"`・`{\"gaussian\": G}`・`\"cosine_cubed\"`。省略は一様）"
+            },
+            "coating_file": {
+              "description": "膜ファイル（OpticStudio の COATING.DAT の形）。面の `coat` の名前を、`coatings` に無ければこのファイルで引く。\n相対パスはプロジェクトのフォルダから、そこに無ければ材料の検索フォルダから。取り込んだ .zmx の膜ファイルより優先",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "coatings": {
+              "additionalProperties": {
+                "$ref": "#/$defs/CoatSpec"
+              },
+              "description": "膜（名前 → フィルタの透過特性・表）。面の `coat` に名前を書いて使う。ユーザーカタログの同じ名前より優先",
+              "type": "object"
+            },
+            "design": {
+              "$ref": "#/$defs/Design",
+              "description": "設計の設定（最適化・公差・差し替え探索・ズーム）。展開には使わない"
+            },
+            "environment": {
+              "$ref": "#/$defs/Environment",
+              "description": "温度・気圧（ガラスの屈折率の計算）。省略で 20 °C・1 atm・屈折率を補正する"
+            },
+            "fields": {
+              "$ref": "#/$defs/FieldsSpec",
+              "default": {
+                "points": [
+                  [
+                    0.0,
+                    0.0
+                  ]
+                ],
+                "type": "angle",
+                "weights": []
+              },
+              "description": "視野"
+            },
+            "floating_clip": {
+              "default": true,
+              "description": "浮動開口（半直径を固定した面）の外の光線をけるか（既定はける。OpticStudio と同じ）",
+              "type": "boolean"
+            },
+            "format": {
+              "description": "形式の印 \"lensbench-project\"。書くときはいつも付ける（省略したファイルは今の版として読む）",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "format_version": {
+              "description": "形式の版（今は 2）。読める版より新しい・古い（版 1）なら誤り",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "glass_catalogs": {
+              "default": [
+                "SCHOTT"
+              ],
+              "description": "使うガラスカタログの名前の並び（省略は [\"SCHOTT\"]）",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "glass_template": {
+              "$ref": "#/$defs/GlassTemplate",
+              "description": "ガラス置換のテンプレート（OpticStudio の Glass Substitution Template、.zmx の GSTD）。最適化のガラスの置き換えの候補を絞る"
+            },
+            "glrs": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SurfAt"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "大域座標の基準の面（.zmx の GLRS。書き出し・3D の座標の原点）。ブロックの面 `{\"block\": id, \"surface\": i}`\n（座標ブレークは `\"coordbrk\": true`）か、物体面 `\"object\"`・像面 `\"image\"`。省略で面 1"
+            },
+            "gui": {
+              "description": "GUI の見え方（組合せの表・窓など）を残す欄。展開には使わない"
+            },
+            "image": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SurfSpec"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "像面（省略は平面で傾きなし）。玉の面と同じ面の書き方（`SurfSpec`）で、形・面の前の傾き偏心・開口などを書く。\n厚さ・媒質・絞りの印は書けない"
+            },
+            "input_pol": {
+              "$ref": "#/$defs/InputPolarization",
+              "description": "系の入射偏光（.zmx の POLS。膜・偏光を入れる解析の入射の偏光）。省略は偏光なし"
+            },
+            "macros": {
+              "description": "ZPL のマクロ（名前 `name` と文 `source`、.ZPL の中身）。ブロックの `surface_ops` の `add_solve` で種類\n`macro_curv`・`macro_thick` の `param` にこの並びの番号（0 始まり）を書いて使う。マクロのファイルは読まない",
+              "items": {
+                "$ref": "#/$defs/Macro"
+              },
+              "type": "array"
+            },
+            "mech_clip": {
+              "default": true,
+              "description": "機構部品（`mechanics`）の穴の外に出た光線を、解析の光線追跡でもけるか（既定はける。false ならけられは\n機構のケラレの解析だけで見て、レイアウト図では切られる点から後ろを薄く描く）",
+              "type": "boolean"
+            },
+            "mechanics": {
+              "description": "機構部品（チューブ・ケージ板・マウント）。光線の追跡は変えず、ケラレの確認（`mech-check`）と描画に使う",
+              "items": {
+                "$ref": "#/$defs/MechPlacement"
+              },
+              "type": "array"
+            },
+            "name": {
+              "default": "",
+              "description": "系の名前",
+              "type": "string"
+            },
+            "object": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SurfSpec"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "物体面の形・開口・物体空間の媒質（省略は平面で開口なし・空気）。`image` と同じ面の行で、厚さは\n`object_distance`。`medium` は物体空間の媒質（液浸など）。厚さ・絞りの印・傾き偏心は書けない"
+            },
+            "object_distance": {
+              "default": null,
+              "description": "物体面から最初のブロックまで [mm]（省略で無限遠）",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "path": {
+              "description": "ビームスプリッターの経路（BS を通る順の T・R）。省略で各 BS の arm。状態の system でも変えられる",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "primary": {
+              "default": 1,
+              "description": "主波長の番号（1 始まり）",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "ropd": {
+              "description": "OPD の基準（.zmx の ROPD。省略は 2: 出射瞳の参照球）",
+              "format": "int64",
+              "type": "integer"
+            },
+            "telecentric": {
+              "description": "物体側テレセントリック（物体距離が有限のときだけ）",
+              "type": "boolean"
+            },
+            "vig_interp": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/VigInterp"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "定義した視野以外の点のケラレ係数の求め方（`\"continuous\"`・`\"opticstudio\"`。省略は連続）"
+            },
+            "wavelengths": {
+              "description": "波長の並び",
+              "items": {
+                "$ref": "#/$defs/Wave"
+              },
+              "type": "array"
+            }
+          },
           "type": "object"
         }
       },
@@ -4027,292 +5085,6 @@
       "description": "プロジェクトの中の面の指し方（視野の条件・GLRS）: ブロックの面 `{\"block\": id, \"surface\": i}` か、物体面\n`\"object\"`・像面 `\"image\"`。展開した系の面の番号では書かない（前にブロックを足すと別の面を指すため）"
     },
     "SurfSpec": {
-      "additionalProperties": false,
-      "description": "面 1 つと、その後の間隔（光の進む向きで書く）",
-      "properties": {
-        "action": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SurfAction"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "面の働き（無しは屈折）"
-        },
-        "after": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/After"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "面の後の傾き・偏心（\"reverse\" は前の変換を戻す）"
-        },
-        "aperture": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SurfAperture"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "面の開口（無しは開口なし）"
-        },
-        "asph": {
-          "default": [],
-          "description": "形の多項式の係数（種類ごとの意味はモジュールの説明）",
-          "items": {
-            "format": "double",
-            "type": "number"
-          },
-          "type": "array"
-        },
-        "before": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Tilt"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "面の前の傾き・偏心（面だけ）"
-        },
-        "c": {
-          "description": "曲率 [1/mm]。`radius` と一方だけ（システムファイル・書き戻しはこちら。往復で値が変わらない）",
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "chip": {
-          "default": 0.0,
-          "description": "チップ域の幅 [mm]",
-          "format": "double",
-          "type": "number"
-        },
-        "coating": {
-          "description": "膜（膜ファイル・LBCM の名前）",
-          "type": "string"
-        },
-        "comment": {
-          "description": "コメント",
-          "type": "string"
-        },
-        "conic": {
-          "default": 0.0,
-          "description": "円錐係数（省略は 0）",
-          "format": "double",
-          "type": "number"
-        },
-        "coordinate_break": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Tilt"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "座標ブレーク（形・働き・媒質は持たない）"
-        },
-        "disp": {
-          "default": 0.0,
-          "description": "媒質の分散の相対変化（公差）: n = n0(λ) + dn + disp·(n0(λ) − n0(主波長))",
-          "format": "double",
-          "type": "number"
-        },
-        "dn": {
-          "default": 0.0,
-          "description": "屈折率・分散・nd・vd のずれ（公差）",
-          "format": "double",
-          "type": "number"
-        },
-        "dnd": {
-          "default": 0.0,
-          "description": "ガラスの d 線の屈折率のずれ（公差。モデルガラスの式で波長ごとの差を足す）",
-          "format": "double",
-          "type": "number"
-        },
-        "dvd": {
-          "default": 0.0,
-          "description": "ガラスのアッベ数のずれ（公差。モデルガラスの式で波長ごとの差を足す）",
-          "format": "double",
-          "type": "number"
-        },
-        "grid": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/GridSpec"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Grid Sag の格子（`grid_sag`）"
-        },
-        "ignore": {
-          "default": false,
-          "description": "光線追跡で通り抜ける",
-          "type": "boolean"
-        },
-        "image": {
-          "default": false,
-          "description": "像面（システムファイルの行だけ）",
-          "type": "boolean"
-        },
-        "irregular": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/IrregularSpec"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Irregular の値（`irregular`）"
-        },
-        "mech": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Semi"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "機械半径 [mm] か \"auto\"（無しは auto）"
-        },
-        "medium": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/MediumSpec"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "次の面までの媒質（無しは空気）"
-        },
-        "object": {
-          "default": false,
-          "description": "物体面・像面（システムファイルの行だけ）",
-          "type": "boolean"
-        },
-        "radius": {
-          "description": "曲率半径 [mm]（0 は平面）。`c` と一方だけ",
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "reflectance": {
-          "description": "光を通さない所の反射率（0〜1、残りは吸収。空気中の絞り・遮光板の、開口の外の板だけ。非順次の追跡だけ）",
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "scatter": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Scatter"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "散乱（非順次の追跡だけ。光学面では反射と透過の光、空気中の板では開口の外の板で反射した光）"
-        },
-        "semi": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Semi"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "半直径 [mm] か \"auto\"（無しは auto）"
-        },
-        "shape": {
-          "$ref": "#/$defs/ShapeKind",
-          "default": "standard",
-          "description": "面の種類（無しは標準面・偶数次非球面）"
-        },
-        "stop": {
-          "default": false,
-          "description": "系の絞り（システムファイルの行だけ。プロジェクトはブロックの `stop`）",
-          "type": "boolean"
-        },
-        "t": {
-          "default": 0.0,
-          "description": "次の面までの厚さ [mm]",
-          "format": "double",
-          "type": "number"
-        },
-        "tce": {
-          "default": 0.0,
-          "description": "間隔の材料の熱膨張係数 [1e-6/K]",
-          "format": "double",
-          "type": "number"
-        },
-        "tilted": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TiltedSpec"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Tilted の傾き（`tilted`）"
-        },
-        "toroid": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ToroidSpec"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "トロイダル面の回転の曲率（`shape: \"toroid\"`）"
-        },
-        "user": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/UserShapeSpec"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "利用者定義の形（`user`）"
-        },
-        "zernike": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ZernSag"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Zernike の項（`zernike_standard`・`zernike_fringe`・`grid_sag`）"
-        }
-      },
-      "type": "object"
-    },
-    "SurfSpec2": {
       "additionalProperties": false,
       "description": "面 1 つと、その後の間隔（光の進む向きで書く）",
       "properties": {
@@ -5457,13 +6229,13 @@
     "image": {
       "anyOf": [
         {
-          "$ref": "#/$defs/SurfSpec2"
+          "$ref": "#/$defs/SurfSpec"
         },
         {
           "type": "null"
         }
       ],
-      "description": "像面（省略は平面で傾きなし）。システムファイル（版 2）の面の行で、形・面の前の傾き偏心・開口などを書く。\n厚さ・媒質・絞りの印は書けない"
+      "description": "像面（省略は平面で傾きなし）。玉の面と同じ面の書き方（`SurfSpec`）で、形・面の前の傾き偏心・開口などを書く。\n厚さ・媒質・絞りの印は書けない"
     },
     "input_pol": {
       "$ref": "#/$defs/InputPolarization",
@@ -5496,7 +6268,7 @@
     "object": {
       "anyOf": [
         {
-          "$ref": "#/$defs/SurfSpec2"
+          "$ref": "#/$defs/SurfSpec"
         },
         {
           "type": "null"

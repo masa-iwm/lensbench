@@ -212,14 +212,34 @@ impl SurfAt {
     }
 }
 
-/// ブロックの `surface_ops` の面: ブロックの面 `{"block": id, "surface": i}` か、展開した系の面の番号か名前
-#[derive(Serialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
+/// ブロックの `surface_ops` の面。当てる面（`surface`・`dst`）はこのブロックの面の番号 i（0 始まり、座標ブレークを除く）か
+/// 面の名前（展開した系の面のコメント）かブロックの面 `{"block": id, "surface": i}`、ほかの面（`src`・`other`）はブロックの面
+/// `{"block": id, "surface": i}` だけ（展開した系の面の番号・名前は読むときに誤り）。展開の中では番号を系の面の番号に読み替える
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum BlockRef {
     /// ブロックの面
     Block(BlockFace),
-    /// 展開した系の面
+    /// 番号（ファイルでは当てる面のブロックの面の番号。展開の中では系の面）
     Sys(Ref),
+}
+
+impl JsonSchema for BlockRef {
+    fn schema_name() -> Cow<'static, str> {
+        "BlockRef".into()
+    }
+    fn json_schema(g: &mut SchemaGenerator) -> Schema {
+        let face = g.subschema_for::<BlockFace>();
+        json_schema!({
+            "description": "面の操作の面: 当てる面（surface・dst）はこのブロックの面の番号（0 始まり、座標ブレークを除く）か \
+                面の名前かブロックの面 {\"block\": id, \"surface\": i}、ほかの面（src・other）はブロックの面だけ",
+            "anyOf": [
+                face,
+                {"description": "このブロックの面の番号（当てる面 surface・dst だけ）", "type": "integer", "minimum": 0},
+                {"description": "面の名前（展開した系の面のコメント。当てる面 surface・dst だけ）", "type": "string"}
+            ]
+        })
+    }
 }
 
 fn ref_of<E: serde::de::Error>(v: Value, surface: bool) -> Result<Ref, E> {

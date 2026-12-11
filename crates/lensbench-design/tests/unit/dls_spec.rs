@@ -96,3 +96,17 @@ fn targets_text_and_list() {
         "{e}"
     );
 }
+
+/// プロジェクトの `design.zoom` の既定（[`lensbench_project::ZoomSaved::default`]）は `ZoomParams` の既定と同じ値。
+/// 欄を省いた `design.zoom` も読める
+#[test]
+fn zoom_saved_defaults_match_zoom_params() {
+    let z = lensbench_project::ZoomSaved::default();
+    let p: ZoomParams = read(&z.params(&[]).unwrap()).unwrap();
+    assert_eq!(p, ZoomParams::default());
+    let part: lensbench_project::ZoomSaved =
+        serde_json::from_value(json!({"states": {"wide": {"target": "20"}}, "steps": 4})).unwrap();
+    assert_eq!(part.steps, 4);
+    assert_eq!(part.rings, z.rings);
+    assert_eq!(part.merit, z.merit);
+}

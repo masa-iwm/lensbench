@@ -240,3 +240,32 @@ fn base_surface_edits_follow_into_states() {
     assert_eq!(floats(&w["states"][1]), floats(&c["states"][1]));
     assert_eq!(w["states"][2], json!({"name": "C"}));
 }
+
+/// 並びの値（`asph`）の中の数も 1 と 1.0 を同じに比べる: 整数で書いた状態の並びも受け継いだ値として合わせる
+#[test]
+fn inherited_array_values_follow_with_integers() {
+    let mut a = doc();
+    a["blocks"][2]["surface_edits"] = json!([{"surface": 0, "set": {"asph": [0.0, 1.0]}}]);
+    a["states"] = json!([
+        {"name": "A", "set": {"L1": {"off": true, "surface_edits": [{"surface": 0, "set": {"asph": [0, 1]}}]}}}
+    ]);
+    let p = apply(
+        &read(&a),
+        &[DocOp::SetBlock {
+            block: "L1".into(),
+            fields: json!({"surface_edits": [{"surface": 0, "set": {"asph": [0.0, 2.0]}}]})
+                .as_object()
+                .unwrap()
+                .clone(),
+        }],
+    )
+    .unwrap();
+    let v = serde_json::to_value(&p).unwrap();
+    // 状態の並びは基本と同じになって消え、off だけ残る
+    assert_eq!(
+        v["states"][0]["set"]["L1"],
+        json!({"off": true}),
+        "{}",
+        v["states"]
+    );
+}

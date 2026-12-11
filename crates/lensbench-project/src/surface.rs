@@ -1186,9 +1186,13 @@ impl TryFrom<SurfSpec> for Row {
     }
 }
 
+// ファイルでは SurfSpec と同じ書き方なので、スキーマも同じ定義を指す（id も同じにしないと別の名前の定義が増える）
 impl JsonSchema for Row {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         SurfSpec::schema_name()
+    }
+    fn schema_id() -> std::borrow::Cow<'static, str> {
+        SurfSpec::schema_id()
     }
     fn json_schema(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
         SurfSpec::json_schema(g)

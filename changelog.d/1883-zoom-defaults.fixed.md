@@ -1,0 +1,1 @@
+- **`design.zoom` の欄を省ける**: プロジェクトの `design.zoom`（ズームの軌跡の設定）で欄を 1 つでも省くと、CLI の `zoom` が `missing field` で止まっていた。省いた欄は既定（`zoom` の設定の既定と同じ値）で読む

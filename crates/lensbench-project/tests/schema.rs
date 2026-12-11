@@ -139,6 +139,26 @@ fn project_schema_rejects_mistakes() {
     let mut bad = ok.clone();
     bad["blocks"][0].as_object_mut().unwrap().remove("t");
     assert!(!v.is_valid(&bad));
+    // 状態の系の値・ブロックの値の鍵（読むときと同じく、綴りの誤りと変えられない項目は外れる）
+    let mut st = ok.clone();
+    st["blocks"][0]["id"] = "A".into();
+    st["states"] = serde_json::from_str(
+        r#"[{"name": "S", "system": {"object_distance": 100}, "set": {"A": {"t": 6}}}]"#,
+    )
+    .unwrap();
+    check(&v, "state", &st);
+    Project::from_json(&st.to_string()).unwrap();
+    for (k, x) in [
+        ("/states/0/system", r#"{"object_distanse": 100}"#),
+        ("/states/0/system", r#"{"blocks": []}"#),
+        ("/states/0/set/A", r#"{"tt": 6}"#),
+        ("/states/0/set/A", r#"{"type": "stop"}"#),
+    ] {
+        let mut bad = st.clone();
+        *bad.pointer_mut(k).unwrap() = serde_json::from_str(x).unwrap();
+        assert!(!v.is_valid(&bad), "{k} {x}");
+        assert!(Project::from_json(&bad.to_string()).is_err(), "{k} {x}");
+    }
     // 検出器のブロック（登録した種類の項目はスキーマに載らない）
     let mut det = ok.clone();
     det["blocks"] = serde_json::from_str(r#"[{"type": "camera", "id": "S", "pixel": 5}]"#).unwrap();

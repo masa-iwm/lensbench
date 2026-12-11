@@ -60,8 +60,10 @@ pub struct ZoomVarRow {
 }
 
 /// プロジェクトの `design.zoom` の形（GUI のズームのパネルが保存する）。状態の行は状態の名前（.zmx は構成の番号）で引き、
-/// 目標・範囲は書いたままの文字で持つ。CLI・serve の設定（`ZoomParams`）にするのは [`ZoomSaved::params`]
+/// 目標・範囲は書いたままの文字で持つ。CLI・serve の設定（`ZoomParams`）にするのは [`ZoomSaved::params`]。
+/// 省いた欄は既定（[`ZoomSaved::default`]。`ZoomParams` の既定と同じ値）
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ZoomSaved {
     pub states: BTreeMap<String, ZoomStateRow>,
     pub vars: Vec<ZoomVarRow>,
@@ -73,6 +75,24 @@ pub struct ZoomSaved {
     pub rings: usize,
     pub iters: usize,
     pub tol: f64,
+}
+
+impl Default for ZoomSaved {
+    /// 状態・変数の行は無し、目標は焦点距離。数の欄は CLI・serve の `ZoomParams` の既定と同じ（lensbench-design の
+    /// 試験で確かめる。このクレートは lensbench-design より下にあり、型を引けない）
+    fn default() -> Self {
+        ZoomSaved {
+            states: BTreeMap::new(),
+            vars: Vec::new(),
+            pmag: false,
+            steps: 0,
+            merit: "spot".into(),
+            reference: "centroid".into(),
+            rings: 3,
+            iters: 50,
+            tol: 1e-8,
+        }
+    }
 }
 
 /// [`ZoomSaved::params`] の誤り: 目標か範囲の文字が数でない
