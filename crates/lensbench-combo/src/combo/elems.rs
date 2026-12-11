@@ -30,6 +30,8 @@ pub struct GroupNode {
     pub tail_air: usize,
     /// プロジェクトの群に id が無い（name は仮の名前）
     pub anon: bool,
+    /// 群のブロックの表示の名前（ブロックの `name`。表示だけ）
+    pub label: String,
     pub(crate) items: Elems,
 }
 
@@ -59,6 +61,7 @@ impl GroupNode {
             place: self.place.clone(),
             tail_air: self.tail_air,
             anon: self.anon,
+            label: self.label.clone(),
             items: Elems::default(),
         }
     }

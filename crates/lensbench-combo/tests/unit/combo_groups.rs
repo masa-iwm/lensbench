@@ -470,3 +470,17 @@ fn a_group_led_by_a_branching_splitter_moves_into_the_port() {
     assert_eq!(c.group_path(&[0, port, 1]), ["G"]);
     assert_eq!(c.group("G").map(|g| g.shift), Some(1.5));
 }
+
+/// 群のブロックの表示の名前（`name`）は、開いて書き出しても残る（前は落ちた）
+#[test]
+fn group_label_round_trips() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let f = root.join("examples/projects/P6_states_focus_group.json");
+    let mut v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    v["blocks"][0]["name"] = "Front group".into();
+    let c = Combo::from_project(&v, f.parent().unwrap()).unwrap();
+    assert_eq!(c.groups()[0].label, "Front group");
+    let p = serde_json::to_value(c.to_project().unwrap()).unwrap();
+    assert_eq!(p["blocks"][0]["name"], "Front group");
+}

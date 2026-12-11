@@ -551,12 +551,12 @@ fn items(bs: &[Block], names: &mut Vec<String>) -> R<Vec<Node>> {
             }
             Block::Group {
                 id,
+                name: label,
                 role,
                 shift,
                 blocks,
                 place,
                 faces,
-                ..
             } => {
                 // id の無い群は仮の名前（書き出しで id を書かない）
                 let anon = id.is_empty();
@@ -595,6 +595,7 @@ fn items(bs: &[Block], names: &mut Vec<String>) -> R<Vec<Node>> {
                         .take_while(|x| matches!(x, Block::Air { .. }))
                         .count(),
                     anon,
+                    label: label.clone(),
                     items: Elems(inner),
                 }));
             }

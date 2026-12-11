@@ -884,7 +884,7 @@ pub(crate) fn group_block(g: &GroupNode, inner: Vec<Block>) -> Block {
         } else {
             g.name.clone()
         },
-        name: String::new(),
+        name: g.label.clone(),
         role: serde_json::from_value(json!(g.role)).ok(),
         shift: g.shift,
         blocks: inner,
