@@ -3872,6 +3872,8 @@ ranges: {}: min and max must be finite	ranges: {}: min・max は有限の数に�
 ranges: {}: no block {b}	ranges: {}: ブロック {b} はありません
 ranges: {}: the value is not a number	ranges: {}: 値が数ではありません
 ranges: {}: no such value	ranges: {}: その値はありません
+{} needs a spacer {need:.3} mm long between surfaces {a} and {b} (at the lens edges)	{} の面 {a} と面 {b} の間に長さ {need:.3} mm の間隔環が要ります（レンズの縁で）
+; the nearest in the catalog is {names} ({sum:.3} mm, {diff:+.3} mm)	。カタログでいちばん近いのは {names}（{sum:.3} mm、{diff:+.3} mm）です
 the beam a source links from needs a finite object (its fiber sits at the object point)	光源がつなぐ元の光束は有限の物体にしてください（そのファイバーは物点にあります）
 the chief ray of the beam a source links from doesn't reach the image	光源がつなぐ元の光束の主光線が像面に届きません
 the sources link the beams in a loop ({})	光源が光束を輪につないでいます（{}）

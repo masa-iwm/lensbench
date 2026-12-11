@@ -604,6 +604,8 @@ impl Analysis for MechCheck {
                     "part": s.mechanics[f.part].name,
                     "other": f.other.map(|o| s.mechanics[o].name.clone()),
                     "surface": f.surface, "value": f.value, "message": f.message,
+                    "items": f.pick.as_ref().map(|p| p.0.clone()),
+                    "items_length": f.pick.as_ref().map(|p| p.1),
                 })
             })
             .collect();

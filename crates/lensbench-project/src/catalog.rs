@@ -521,6 +521,7 @@ impl MechSpec {
             step: String::new(),
             step_flip: false,
             holds: Vec::new(),
+            spacers: Vec::new(),
         }
     }
 }

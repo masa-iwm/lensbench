@@ -1026,6 +1026,13 @@
           "format": "double",
           "type": "number"
         },
+        "spacers": {
+          "description": "この部品に入る間隔環の品（同じカタログの同じねじの系列）。保持する玉の間に要る長さに近い組を\n[`fit_check`] が選ぶ",
+          "items": {
+            "$ref": "#/$defs/SpacerStock"
+          },
+          "type": "array"
+        },
         "square": {
           "description": "外形が角（`outer_radius` は正方形の一辺の半分、辺は部品の x・y 軸に沿う）。false は丸",
           "type": "boolean"
@@ -1120,6 +1127,25 @@
           "type": "string"
         }
       ]
+    },
+    "SpacerStock": {
+      "description": "部品に入る間隔環の品",
+      "properties": {
+        "length": {
+          "description": "長さ [mm]",
+          "format": "double",
+          "type": "number"
+        },
+        "name": {
+          "description": "品の名前（型番）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "length"
+      ],
+      "type": "object"
     }
   },
   "$id": "https://masa-iwm.github.io/lensbench/schema/v0.23/edit-ops.schema.json",

@@ -195,3 +195,43 @@ pub(crate) fn notes(
     }
     w
 }
+
+/// 寸法のねじの系列: `thread`（チューブの内側のねじ）、無ければ前の端、後ろの端のねじの名前
+pub(crate) fn thread_of(spec: &MechSpec) -> Option<String> {
+    std::iter::once(spec.thread.as_str())
+        .chain(spec.front_thread.iter().map(|t| t.thread.as_str()))
+        .chain(spec.back_thread.iter().map(|t| t.thread.as_str()))
+        .map(str::trim)
+        .find(|t| !t.is_empty())
+        .map(str::to_string)
+}
+
+/// カタログのファイル f の、ねじの系列 thread の間隔環（種類 `spacer`）の品と長さ（[`ring_size`]）。
+/// ねじは寸法の端のねじか仕様の `thread` で見る（大文字・小文字は区別しない）。読めなければ空
+pub(crate) fn stock(f: &std::path::Path, thread: &str) -> Vec<lensbench_core::mech::SpacerStock> {
+    let Ok(cat) = crate::UserCatalog::load_shared(f) else {
+        return Vec::new();
+    };
+    let want = thread.trim().to_uppercase();
+    cat.items
+        .iter()
+        .filter(|(_, it)| it.kind == Some(crate::catalog_spec::ItemKind::Spacer))
+        .filter_map(|(name, it)| {
+            let spec = it.mech()?;
+            let t = thread_of(spec).or_else(|| {
+                it.specs
+                    .get("thread")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string)
+            })?;
+            if t.trim().to_uppercase() != want {
+                return None;
+            }
+            let (_, length) = ring_size(spec)?;
+            Some(lensbench_core::mech::SpacerStock {
+                name: name.clone(),
+                length,
+            })
+        })
+        .collect()
+}

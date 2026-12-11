@@ -143,3 +143,89 @@ fn spacer_errors() {
     v["states"] = serde_json::json!([{"name": "c", "set": {"L2": {"decenter": [0.1, 0]}}}]);
     run(&Project::from_json(&v.to_string()).unwrap());
 }
+
+/// 単レンズ L1（R 50 / −50）と L2（R 40 / −80）が空気 d（12 mm）をはさんでチューブに入る系。チューブ T1 はユーザー
+/// カタログの品（内側が SM1 のねじ、前の端は C マウント）で、同じカタログに SM1 の間隔環 2・5・10 mm と SM05 の間隔環 15 mm がある
+fn tube_project(extra: &str) -> (Project, PathBuf) {
+    let dir = std::env::temp_dir().join(format!("lensbench-spacer-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cat = dir.join("tubes.json");
+    let ring = |thread: &str, len: f64| {
+        format!(
+            r#"{{"kind": "spacer", "mech": {{"bores": [{{"z0": 0, "z1": {len}, "diameter": 22}}], "length": {len},
+            "outer_diameter": 25.4, "front_thread": {{"thread": "{thread}", "male": true}}}}}}"#
+        )
+    };
+    std::fs::write(
+        &cat,
+        format!(
+            r#"{{"version": 2, "vendor": "LB", "items": {{
+            "T1": {{"kind": "tube", "mech": {{"bores": [{{"z0": 0, "z1": 40, "diameter": 25.4}}], "length": 40, "outer_diameter": 30.5,
+                   "holds": {{"diameter": 25.4}}, "thread": "SM1", "front_thread": {{"thread": "C-Mount", "male": true}}}}}},
+            "SP02": {}, "SP05": {}, "SP10": {}, "HALF15": {}}}}}"#,
+            ring("SM1", 2.0),
+            ring("SM1", 5.0),
+            ring("sm1", 10.0),
+            ring("SM05", 15.0),
+        ),
+    )
+    .unwrap();
+    let p = Project::from_json(&format!(
+        r#"{{"wavelengths": [{{"um": 0.5876}}], "aperture": {{"type": "epd", "value": 6}},
+        "fields": {{"points": [[0, 0]]}},
+        "blocks": [{{"type": "stop"}}, {{"type": "air", "t": 5}},
+          {{"type": "lens", "id": "L1", "source": {{"surfaces": [{{"radius": 50, "t": 4, "medium": "N-BK7", "semi": 10, "mech": 12}}, {{"radius": -50, "semi": 10, "mech": 12}}]}}}},
+          {{"type": "air", "id": "d", "t": 12}},
+          {{"type": "lens", "id": "L2", "source": {{"surfaces": [{{"radius": 40, "t": 3, "medium": "N-BK7", "semi": 10, "mech": 12}}, {{"radius": -80, "semi": 10, "mech": 12}}]}}}},
+          {{"type": "air", "t": 40}}],
+        "mechanics": [{{"name": "T", "source": {{"user": {{"path": {:?}, "item": "T1"}}}}, "on": {{"block": "L1"}},
+          "offset": [0, 0, -3], "holds": ["L1", "L2"]}}{extra}]}}"#,
+        cat.to_str().unwrap()
+    ))
+    .unwrap();
+    (p, dir)
+}
+
+fn spacer_fits(x: &Expansion) -> Vec<lensbench_core::mech::FitIssue> {
+    lensbench_core::mech::fit_check(&x.system, &x.system.mechanics)
+        .unwrap()
+        .into_iter()
+        .filter(|f| f.kind == "spacer")
+        .collect()
+}
+
+#[test]
+fn fit_gives_the_spacer_length_and_the_nearest_catalog_rings() {
+    let (p, dir) = tube_project("");
+    let x = run(&p);
+    // チューブの間隔環の品は同じねじの系列だけ（大文字・小文字は区別しない）
+    let names: Vec<&str> = x.system.mechanics[0]
+        .spacers
+        .iter()
+        .map(|s| s.name.as_str())
+        .collect();
+    assert_eq!(names, ["SP02", "SP05", "SP10"]);
+    let f = spacer_fits(&x);
+    assert_eq!(f.len(), 1, "{f:?}");
+    // 縁（半径 10）の間: 空気 12 + 面 4 の縁の矢高 − 面 3 の縁の矢高
+    let want = 12.0 + sag(40.0, 10.0) - sag(-50.0, 10.0);
+    assert!((f[0].value - want).abs() < 1e-9, "{} vs {want}", f[0].value);
+    assert_eq!(f[0].surface, Some(3));
+    assert!(!f[0].error);
+    // 14.27 mm にいちばん近いのは 5 + 10 = 15（2 + 10 = 12、10 + 10 = 20 より近い）
+    let (items, len) = f[0].pick.clone().unwrap();
+    assert_eq!(items, ["SP05", "SP10"]);
+    assert_eq!(len, 15.0);
+    assert!(
+        f[0].message.contains("SP05 + SP10 (15.000 mm, +"),
+        "{}",
+        f[0].message
+    );
+    // 間隔環を gap で置けば出さない（間が埋まっている）
+    let (p, _) = tube_project(
+        r#", {"name": "S", "mech": {"bores": [{"z0": 0, "z1": 3, "diameter": 22}], "length": 3, "outer_diameter": 25.4}, "gap": "d"}"#,
+    );
+    let x = run(&p);
+    assert!(spacer_fits(&x).is_empty());
+    std::fs::remove_dir_all(dir).ok();
+}

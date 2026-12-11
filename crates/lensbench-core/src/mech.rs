@@ -78,6 +78,19 @@ pub struct MechPart {
     /// 保持する素子の面（系の面の番号）。はみ出し・保持径の確認に使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holds: Vec<usize>,
+    /// この部品に入る間隔環の品（同じカタログの同じねじの系列）。保持する玉の間に要る長さに近い組を
+    /// [`fit_check`] が選ぶ
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spacers: Vec<SpacerStock>,
+}
+
+/// 部品に入る間隔環の品
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct SpacerStock {
+    /// 品の名前（型番）
+    pub name: String,
+    /// 長さ [mm]
+    pub length: f64,
 }
 
 impl MechPart {
@@ -196,7 +209,7 @@ impl MechPart {
 pub struct FitIssue {
     /// "collision"（素子の縁が部品の壁に当たる）・"protrude"（保持する素子が部品の外にはみ出す）・
     /// "loose"（保持径より素子が細い、注意）・"overlap"（部品どうしが重なる）・"rod"（ケージのロッドの長さ、注意）・
-    /// "rod_mismatch"（同じ軸のケージ板でロッドの間隔が違う）
+    /// "rod_mismatch"（同じ軸のケージ板でロッドの間隔が違う）・"spacer"（保持する玉の間に要る間隔環の長さ、注意）
     pub kind: &'static str,
     /// 誤り（false は注意）
     pub error: bool,
@@ -205,8 +218,10 @@ pub struct FitIssue {
     pub other: Option<usize>,
     /// 素子の面（collision・protrude・loose）
     pub surface: Option<usize>,
-    /// 量 [mm]: 当たる・はみ出す・すき間の大きさ、ロッドの要る長さ
+    /// 量 [mm]: 当たる・はみ出す・すき間の大きさ、ロッド・間隔環の要る長さ
     pub value: f64,
+    /// spacer: 部品の間隔環の品から、要る長さにいちばん近い 1 個か 2 個の組（品の名前、長さの和）
+    pub pick: Option<(Vec<String>, f64)>,
     pub message: String,
 }
 
@@ -281,6 +296,7 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
                     other: None,
                     surface: Some(*j),
                     value: worst,
+                    pick: None,
                     message: format!(
                         "the edge of surface {j} (radius {semi:.3}) hits the wall of {} by {worst:.3} mm",
                         part.name
@@ -308,6 +324,7 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
                     other: None,
                     surface: Some(*j),
                     value: out_by,
+                    pick: None,
                     message: format!(
                         "held surface {j} sticks out of {} by {out_by:.3} mm (part length {:.3})",
                         part.name,
@@ -324,6 +341,7 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
                     other: None,
                     surface: Some(*j),
                     value: gap,
+                    pick: None,
                     message: format!(
                         "surface {j} (diameter {:.3}) is smaller than {}, whose holding diameter is {:.3} (needs an adapter)",
                         2.0 * semi,
@@ -361,6 +379,7 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
                     other: Some(b),
                     surface: None,
                     value: 0.0,
+                    pick: None,
                     message: format!("{} and {} overlap", parts[a].name, parts[b].name),
                 });
             }
@@ -413,6 +432,7 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
                     other: Some(b),
                     surface: None,
                     value: (parts[b].rod_spacing - parts[a].rod_spacing).abs(),
+                    pick: None,
                     message: format!(
                         "the rod spacing of {} and {} differs ({:.3} and {:.3})",
                         parts[a].name, parts[b].name, parts[a].rod_spacing, parts[b].rod_spacing
@@ -427,6 +447,7 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
             other: Some(last),
             surface: None,
             value: zmax - zmin,
+            pick: None,
             message: format!(
                 "the rods of the cage ({}) need {:.3} mm or more (spacing {:.3})",
                 group
@@ -439,7 +460,135 @@ pub fn fit_check(s: &System, parts: &[MechPart]) -> Result<Vec<FitIssue>> {
             ),
         });
     }
+    out.extend(spacer_fits(s, parts, &frames, &rims));
     Ok(out)
+}
+
+/// 保持する玉の間の間隔環: 同じ部品が保持する、空気をはさんで隣り合う 2 つの面の縁（半径 semi）の間の部品の軸に
+/// 沿った長さ（前の面の縁のいちばん後ろから、後の面の縁のいちばん前まで）。その間に同じ軸の別の部品（置いた
+/// 間隔環など、玉を保持しないもの）の z の範囲が重なれば出さない。部品に間隔環の品があれば、1 個か 2 個の組でいちばん近いものを添える
+fn spacer_fits(
+    s: &System,
+    parts: &[MechPart],
+    frames: &[(V3, M3)],
+    rims: &[(usize, f64, Vec<V3>)],
+) -> Vec<FitIssue> {
+    const TOL: f64 = 1e-6;
+    let fr = s.frames();
+    let glass = |m: &crate::surface::Material| {
+        !matches!(
+            m,
+            crate::surface::Material::Air | crate::surface::Material::Inherit
+        )
+    };
+    let mut out = Vec::new();
+    for (k, part) in parts.iter().enumerate() {
+        let (o, m) = frames[k];
+        let local = |g: V3| mtv(&m, sub(g, o));
+        let mut held: Vec<usize> = part.holds.clone();
+        held.sort_unstable();
+        held.dedup();
+        for w in held.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            // 間が空気だけ（ミラー・ガラスをはさまない）
+            if (a..b).any(|j| glass(&s.surfaces[j].mat) || s.surfaces[j].is_mirror()) {
+                continue;
+            }
+            let (Some(ra), Some(rb)) = (
+                rims.iter().find(|r| r.0 == a),
+                rims.iter().find(|r| r.0 == b),
+            ) else {
+                continue;
+            };
+            let (Some(fa), Some(fb)) = (
+                fr.surf.get(a).copied().flatten(),
+                fr.surf.get(b).copied().flatten(),
+            ) else {
+                continue;
+            };
+            let dir = if local(fb.o)[2] >= local(fa.o)[2] {
+                1.0
+            } else {
+                -1.0
+            };
+            let back =
+                ra.2.iter()
+                    .map(|&g| dir * local(g)[2])
+                    .fold(f64::NEG_INFINITY, f64::max);
+            let front =
+                rb.2.iter()
+                    .map(|&g| dir * local(g)[2])
+                    .fold(f64::INFINITY, f64::min);
+            let need = front - back;
+            if !need.is_finite() || need <= TOL {
+                continue;
+            }
+            // 間に同じ軸の別の部品（玉を保持しないもの）が入っている
+            let filled = parts.iter().enumerate().any(|(q, p)| {
+                if q == k || !p.holds.is_empty() {
+                    return false;
+                }
+                let (oq, mq) = frames[q];
+                let lat = local(oq);
+                if dot(col(&mq, 2), col(&m, 2)).abs() < 1.0 - 1e-9 || lat[0].hypot(lat[1]) > 1e-3 {
+                    return false;
+                }
+                let [l, h] = p.z_range();
+                let [tl, th] = [l, h].map(|z| dir * local(to_global(&frames[q], [0.0, 0.0, z]))[2]);
+                tl.min(th).max(back) < tl.max(th).min(front) - 1e-3
+            });
+            if filled {
+                continue;
+            }
+            let pick = nearest_stack(&part.spacers, need);
+            let mut message = format!(
+                "{} needs a spacer {need:.3} mm long between surfaces {a} and {b} (at the lens edges)",
+                part.name
+            );
+            if let Some((names, sum)) = &pick {
+                let names = names.join(" + ");
+                let diff = sum - need;
+                message += &format!(
+                    "; the nearest in the catalog is {names} ({sum:.3} mm, {diff:+.3} mm)"
+                );
+            }
+            out.push(FitIssue {
+                kind: "spacer",
+                error: false,
+                part: k,
+                other: None,
+                surface: Some(a),
+                value: need,
+                pick,
+                message,
+            });
+        }
+    }
+    out
+}
+
+/// 品 1 個か 2 個（同じ品 2 個も）の長さの和で need にいちばん近い組（同じ差なら個数の少ない方）
+fn nearest_stack(stock: &[SpacerStock], need: f64) -> Option<(Vec<String>, f64)> {
+    let ok: Vec<&SpacerStock> = stock
+        .iter()
+        .filter(|x| x.length.is_finite() && x.length > 0.0)
+        .collect();
+    let mut best: Option<(f64, Vec<String>, f64)> = None;
+    let mut take = |names: Vec<String>, sum: f64| {
+        let d = (sum - need).abs();
+        if best.as_ref().is_none_or(|b| d < b.0 - 1e-9) {
+            best = Some((d, names, sum));
+        }
+    };
+    for x in &ok {
+        take(vec![x.name.clone()], x.length);
+    }
+    for (i, x) in ok.iter().enumerate() {
+        for y in &ok[i..] {
+            take(vec![x.name.clone(), y.name.clone()], x.length + y.length);
+        }
+    }
+    best.map(|(_, n, s)| (n, s))
 }
 
 /// 部品の壁の面の上の点（部品の座標）: 輪ごとに内外の円柱の面と両端の輪の面

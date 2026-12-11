@@ -38,6 +38,7 @@ pub mod finish;
 pub mod finish_json;
 pub mod lenient;
 pub mod light;
+mod mech_source;
 pub mod open;
 mod place_motion;
 pub mod prism;

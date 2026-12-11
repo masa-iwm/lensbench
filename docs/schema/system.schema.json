@@ -2663,6 +2663,13 @@
           "default": 0.0,
           "description": "ケージのロッドの間隔 [mm]（0 はケージ板でない）"
         },
+        "spacers": {
+          "description": "この部品に入る間隔環の品（同じカタログの同じねじの系列）。保持する玉の間に要る長さに近い組を\n[`fit_check`] が選ぶ",
+          "items": {
+            "$ref": "#/$defs/SpacerStock"
+          },
+          "type": "array"
+        },
         "square": {
           "description": "外形が角（`outer_radius` は正方形の一辺の半分、辺は部品の x・y 軸に沿う）。false は丸",
           "type": "boolean"
@@ -4115,6 +4122,32 @@
       },
       "required": [
         "surf"
+      ],
+      "type": "object"
+    },
+    "SpacerStock": {
+      "description": "部品に入る間隔環の品",
+      "properties": {
+        "length": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonFinite"
+            }
+          ],
+          "description": "長さ [mm]"
+        },
+        "name": {
+          "description": "品の名前（型番）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "length"
       ],
       "type": "object"
     },

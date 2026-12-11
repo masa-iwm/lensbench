@@ -107,6 +107,7 @@ fn with_parts(n: usize, seed: u64) -> System {
             step: String::new(),
             step_flip: false,
             holds: Vec::new(),
+            spacers: Vec::new(),
         });
     }
     s.edit(|p| {
