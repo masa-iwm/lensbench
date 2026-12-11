@@ -24,53 +24,9 @@ use crate::widgets::sheet::{self, Cell, Sheet, SheetState};
 
 mod starts;
 pub(crate) use starts::Start;
-
-/// 差し替える所の行
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-pub(crate) struct SlotRow {
-    /// 玉のブロックの id
-    pub block: String,
-    pub vendor: String,
-    pub efl: [String; 2],
-    pub dia: [String; 2],
-    pub flip: bool,
-    /// 候補の型番（「メーカー:型番」をカンマ区切り。空なら絞り込みで選ぶ）
-    pub parts: String,
-}
-
-/// 候補の型番の欄（「メーカー:型番, …」）を spec の parts に
-fn parts_json(t: &str, block: &str) -> Result<Vec<Value>, String> {
-    t.split(',')
-        .map(str::trim)
-        .filter(|x| !x.is_empty())
-        .map(|x| match x.split_once(':') {
-            Some((v, q)) if !v.trim().is_empty() && !q.trim().is_empty() => {
-                Ok(json!({ "vendor": v.trim(), "part": q.trim() }))
-            }
-            _ => Err(trf(
-                "{}: write candidate parts as Vendor:Part separated by commas: {}",
-                &[&block, &x],
-            )),
-        })
-        .collect()
-}
-
-/// spec の parts を欄の文字に
-fn parts_text(v: &Value) -> String {
-    v.as_array()
-        .into_iter()
-        .flatten()
-        .map(|x| {
-            format!(
-                "{}:{}",
-                x["vendor"].as_str().unwrap_or_default(),
-                x["part"].as_str().unwrap_or_default()
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(", ")
-}
+mod slots;
+use slots::slots_ui;
+pub(crate) use slots::SlotRow;
 
 /// 組ごとに最適化する変数の行
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -244,26 +200,7 @@ fn num_text(v: &Value) -> String {
 impl SwapPanel {
     /// `lensbench swap --spec` の JSON（保存するファイルと同じ）
     pub(crate) fn spec(&self) -> Result<Value, String> {
-        let mut slots = Vec::new();
-        for s in &self.slots {
-            if s.block.trim().is_empty() {
-                continue;
-            }
-            let b = s.block.trim();
-            let mut f = json!({
-                "efl": [crate::widgets::parse_num(&s.efl[0], b)?, crate::widgets::parse_num(&s.efl[1], b)?],
-                "diameter": [crate::widgets::parse_num(&s.dia[0], b)?, crate::widgets::parse_num(&s.dia[1], b)?],
-            });
-            if !s.vendor.trim().is_empty() {
-                f["vendor"] = json!(s.vendor.trim());
-            }
-            let mut o = json!({ "block": b, "filter": f, "flip": s.flip });
-            let parts = parts_json(&s.parts, b)?;
-            if !parts.is_empty() {
-                o["parts"] = json!(parts);
-            }
-            slots.push(o);
-        }
+        let slots = slots::slots_json(&self.slots)?;
         let mut p = json!({
             "slots": slots,
             "vars": vars_json(&self.vars)?,
@@ -333,20 +270,7 @@ impl SwapPanel {
             match k.as_str() {
                 // エディタの検査用（保存するときに付け直す）
                 "$schema" => {}
-                "slots" => {
-                    for s in v.as_array().into_iter().flatten() {
-                        let f = &s["filter"];
-                        let pair = |a: &Value| [num_text(&a[0]), num_text(&a[1])];
-                        n.slots.push(SlotRow {
-                            block: s["block"].as_str().unwrap_or_default().into(),
-                            vendor: f["vendor"].as_str().unwrap_or_default().into(),
-                            efl: pair(&f["efl"]),
-                            dia: pair(&f["diameter"]),
-                            flip: s["flip"].as_bool().unwrap_or(false),
-                            parts: parts_text(&s["parts"]),
-                        });
-                    }
-                }
+                "slots" => n.slots = slots::slot_rows(v),
                 "vars" => n.vars = var_rows(v),
                 "merit" => n.merit = text_of(v),
                 "reference" => n.reference = text_of(v),
@@ -476,7 +400,10 @@ pub(crate) fn combo_project(c: &Combo) -> (Value, Cands) {
         cands.gaps.push((id, desc));
     }
     for (pk, id) in c.elems().iter().zip(&ids) {
-        if pk.kind() == ElemKind::Catalog && !pk.is_user_item() {
+        // カタログの玉と理想レンズ（1 面だけの paraxial の面の要素）
+        let ideal = pk.kind() == ElemKind::Surfaces
+            && lensbench_design::swap::is_ideal_lens(&pk.out_block(id));
+        if (pk.kind() == ElemKind::Catalog && !pk.is_user_item()) || ideal {
             cands.blocks.push((id.clone(), pk.label()));
         }
     }
@@ -577,158 +504,6 @@ pub(crate) fn ui(
             });
         });
     acts
-}
-
-fn slots_ui(ui: &mut Ui, p: &mut SwapPanel, c: &Cands, weak: egui::Color32) {
-    if c.blocks.is_empty() {
-        ui.label(
-            RichText::new(tr(
-                "No lens can be swapped (add catalog lenses to the combination, or open a project with lens blocks that have ids).",
-            ))
-            .small()
-            .color(weak),
-        );
-    }
-    if !p.slots.is_empty() {
-        let mut ss = SlotSheet {
-            slots: &mut p.slots,
-            blocks: &c.blocks,
-        };
-        sheet::show(ui, "swap_slots", &mut p.slots_sheet, &mut ss);
-    }
-    let free: Vec<&(String, String)> = c
-        .blocks
-        .iter()
-        .filter(|b| !p.slots.iter().any(|s| s.block == b.0))
-        .collect();
-    if ui
-        .add_enabled(!free.is_empty(), egui::Button::new(tr("Add lens")))
-        .clicked()
-    {
-        p.slots.push(SlotRow {
-            block: free[0].0.clone(),
-            ..Default::default()
-        });
-    }
-    ui.label(
-        RichText::new(tr(
-            "Candidates are catalog lenses filtered by focal length, diameter and vendor (empty fields do not filter; focal length may be negative).",
-        ))
-        .small()
-        .color(weak),
-    );
-}
-
-/// 差し替える所の表（レンズ・メーカー・焦点距離と径の範囲・反転も）
-struct SlotSheet<'a> {
-    slots: &'a mut Vec<SlotRow>,
-    blocks: &'a [(String, String)],
-}
-
-impl Sheet for SlotSheet<'_> {
-    fn rows(&self) -> usize {
-        self.slots.len()
-    }
-    fn cols(&self) -> usize {
-        8
-    }
-    fn header(&self, col: usize, _cur: Option<usize>) -> String {
-        match col {
-            0 => tr("Lens").into(),
-            1 => tr("Vendor").into(),
-            2 => trf("{} min", &[&tr("Focal length [mm]")]),
-            3 => trf("{} max", &[&tr("Focal length [mm]")]),
-            4 => trf("{} min", &[&tr("Diameter [mm]")]),
-            5 => trf("{} max", &[&tr("Diameter [mm]")]),
-            6 => tr("Flip too").into(),
-            _ => tr("Candidate parts").into(),
-        }
-    }
-    fn width(&self, col: usize) -> f32 {
-        [140.0, 70.0, 64.0, 64.0, 56.0, 56.0, 56.0, 160.0][col]
-    }
-    fn cell(&self, row: usize, col: usize) -> Cell {
-        let s = &self.slots[row];
-        match col {
-            0 => Cell::list(s.block.clone(), self.blocks.to_vec(), false).tip(
-                self.blocks
-                    .iter()
-                    .find(|b| b.0 == s.block)
-                    .map(|b| b.1.clone())
-                    .unwrap_or_default(),
-            ),
-            1 => Cell::text(s.vendor.clone()).hint(tr("All")),
-            2 => Cell::num(s.efl[0].clone()).hint("−∞"),
-            3 => Cell::num(s.efl[1].clone()).hint("∞"),
-            4 => Cell::num(s.dia[0].clone()).hint("0"),
-            5 => Cell::num(s.dia[1].clone()).hint("∞"),
-            6 => {
-                Cell::boolean(s.flip).tip(tr("Try both orientations (doubles the number of sets)"))
-            }
-            _ => Cell::text(s.parts.clone()).hint(tr("Filtered")).tip(tr(
-                "Candidate part numbers as Vendor:Part separated by commas (empty uses the filter)",
-            )),
-        }
-    }
-    fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
-        let t = text.trim();
-        if col == 0 && !self.blocks.iter().any(|b| b.0 == t) {
-            return Err(trf("No lens {}", &[&t]));
-        }
-        if (2..=5).contains(&col) {
-            crate::widgets::parse_num(t, &self.header(col, None))?;
-        }
-        if col == 7 {
-            parts_json(t, &self.slots[row].block)?;
-        }
-        let s = &mut self.slots[row];
-        match col {
-            0 => s.block = t.into(),
-            1 => s.vendor = t.into(),
-            2 | 3 => s.efl[col - 2] = t.into(),
-            4 | 5 => s.dia[col - 4] = t.into(),
-            6 => s.flip = t == "true",
-            _ => s.parts = t.into(),
-        }
-        Ok(())
-    }
-    /// 最後の空の行（左端に書くと行を足す）
-    fn new_row(&self, full: bool) -> Option<Cell> {
-        Some(Cell::list(
-            "",
-            if full {
-                self.blocks.to_vec()
-            } else {
-                Vec::new()
-            },
-            false,
-        ))
-    }
-    fn insert(&mut self, at: usize) -> bool {
-        // まだ表に無い玉
-        let Some(b) = self
-            .blocks
-            .iter()
-            .find(|b| !self.slots.iter().any(|s| s.block == b.0))
-        else {
-            return false;
-        };
-        self.slots.insert(
-            at,
-            SlotRow {
-                block: b.0.clone(),
-                ..Default::default()
-            },
-        );
-        true
-    }
-    fn remove(&mut self, rows: std::ops::RangeInclusive<usize>) {
-        self.slots.drain(rows);
-    }
-    fn swap(&mut self, a: usize) -> bool {
-        self.slots.swap(a, a + 1);
-        true
-    }
 }
 
 /// 組ごとに最適化する変数の表
@@ -1154,6 +929,16 @@ mod tests {
             dia: ["".into(), "25.4".into()],
             flip: true,
             parts: "LB:LA1131, LB : LA1433".into(),
+            ..Default::default()
+        });
+        // 2 枚組の所（別の品も）
+        p.slots.push(SlotRow {
+            block: "B".into(),
+            pair: true,
+            mixed: true,
+            gap: "2".into(),
+            gap_range: ["0".into(), "8".into()],
+            ..Default::default()
         });
         p.vars.push(VarRow {
             name: "d1.t".into(),
@@ -1172,6 +957,11 @@ mod tests {
         assert_eq!(s["prescreen"], json!({"rings": 2, "keep": 500}));
         assert_eq!(s["vars"], json!(["d1.t=0.5:20", "G2.shift"]));
         assert_eq!(s["slots"][0]["filter"]["efl"], json!([50.5, null]));
+        assert!(s["slots"][0].get("pair").is_none());
+        assert_eq!(
+            s["slots"][1]["pair"],
+            json!({"same": false, "gap": 2.0, "gap_range": [0.0, 8.0]})
+        );
         assert_eq!(s["efl"], json!(100.0));
         // 保存するファイル（先頭に $schema）を読み戻しても同じ。$schema は計算の設定に入れない
         let saved = lensbench_project::schema::pretty_with_schema(&s, "swap");

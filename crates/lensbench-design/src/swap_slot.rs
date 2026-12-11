@@ -166,9 +166,16 @@ impl Site {
         }
     }
 
-    /// 所の id が block のブロックの代わりに置くブロックの並び（[`Self::replaces`] のときだけ）
-    pub(super) fn blocks(&self, block: &str, pk: &Pick, pair: Option<&Pair>) -> Vec<Block> {
-        let lens = |id: String, c: &Candidate, reversed: bool, place: Place, stop: bool| {
+    /// 所の id が block のブロックの代わりに置くブロックの並び（[`Self::replaces`] のときだけ）。second があれば
+    /// 2 枚組で、間の空気は gap
+    pub(super) fn blocks(
+        &self,
+        block: &str,
+        first: &SwapPart,
+        second: Option<&SwapPart>,
+        gap: f64,
+    ) -> Vec<Block> {
+        let lens = |id: String, c: &SwapPart, place: Place, stop: bool| {
             let mut faces = FaceMods::default();
             faces.stop = stop.then_some(0);
             Block::Lens {
@@ -177,40 +184,33 @@ impl Site {
                     vendor: c.vendor.clone(),
                     part: c.part.clone(),
                 },
-                reversed,
+                reversed: c.reversed,
                 edge: None,
                 place,
                 faces,
             }
         };
-        let mut out = match (&pk.second, pair) {
-            (Some((b, rb)), Some(pr)) => vec![Block::Group {
+        let mut out = match second {
+            Some(b) => vec![Block::Group {
                 id: block.to_string(),
                 name: String::new(),
                 role: None,
                 shift: 0.0,
                 blocks: vec![
-                    lens(
-                        format!("{block}-1"),
-                        &pk.lens,
-                        pk.reversed,
-                        Place::default(),
-                        self.stop,
-                    ),
+                    lens(format!("{block}-1"), first, Place::default(), self.stop),
                     Block::Air {
                         id: gap_id(block),
-                        t: pr.gap,
+                        t: gap,
                         medium: None,
                     },
-                    lens(format!("{block}-2"), b, *rb, Place::default(), false),
+                    lens(format!("{block}-2"), b, Place::default(), false),
                 ],
                 place: self.place.clone(),
                 faces: FaceMods::default(),
             }],
-            _ => vec![lens(
+            None => vec![lens(
                 block.to_string(),
-                &pk.lens,
-                pk.reversed,
+                first,
                 self.place.clone(),
                 self.stop,
             )],
@@ -239,7 +239,7 @@ pub(super) fn gap_id(block: &str) -> String {
 /// 2 枚組の間の空気の変数（範囲つき）
 pub(super) fn gap_var(block: &str, pr: &Pair) -> VarSpec {
     VarSpec::Full(VarRange {
-        name: format!("{}.t", gap_id(block)),
+        name: pair_gap_var(block),
         min: Some(pr.gap_range[0]),
         max: Some(pr.gap_range[1]),
     })
@@ -357,4 +357,36 @@ pub(super) fn replace_block(blocks: &mut Vec<Block>, id: &str, new: Vec<Block>) 
         }
     }
     false
+}
+
+/// 結果の所の玉 l を置くブロックの並び（[`SwapSearch::fitted_project`] と同じ形）。プロジェクト p のブロック `l.block` が
+/// 理想レンズか、l が 2 枚組（間の空気 `<所>-gap` の厚さは gap）なら、そのブロックの代わりに置く並び（理想レンズの面の
+/// 厚さは後ろの id の無い空気）。玉のブロックに 1 枚なら None（品と向きだけ替える）
+pub fn placed_blocks(
+    p: &Project,
+    l: &SwapLens,
+    gap: f64,
+) -> lensbench_core::Result<Option<Vec<Block>>> {
+    let b = lensbench_project::doc_ops::find_block(&p.blocks, &l.block)
+        .ok_or_else(|| format!("no block {}", l.block))?;
+    let site = Site::of(b, &l.block)?;
+    if site.ideal.is_none() && l.second.is_none() {
+        return Ok(None);
+    }
+    let first = SwapPart {
+        vendor: l.vendor.clone(),
+        part: l.part.clone(),
+        reversed: l.reversed,
+    };
+    Ok(Some(site.blocks(&l.block, &first, l.second.as_ref(), gap)))
+}
+
+/// ブロック b が理想レンズ（面のブロックの 1 面だけの、ミラーでない `paraxial`）で、差し替えの所にできるか
+pub fn is_ideal_lens(b: &Block) -> bool {
+    Site::of(b, "").is_ok_and(|s| s.ideal.is_some())
+}
+
+/// 2 枚組の間の空気の変数の名前（`<所>-gap.t`）
+pub fn pair_gap_var(block: &str) -> String {
+    format!("{}.t", gap_id(block))
 }

@@ -342,8 +342,8 @@ pub use result::{
 };
 #[path = "swap_slot.rs"]
 mod slot;
-pub use slot::Pair;
 use slot::Site;
+pub use slot::{is_ideal_lens, pair_gap_var, placed_blocks, Pair};
 
 fn three() -> usize {
     3
@@ -774,7 +774,22 @@ impl<'a> SwapSearch<'a> {
             let pk = &self.picks[k][c];
             let sl = &self.spec.slots[k];
             if self.sites[k].replaces(sl.pair.as_ref()) {
-                let new = self.sites[k].blocks(&sl.block, pk, sl.pair.as_ref());
+                let part = |c: &Candidate, reversed: bool| SwapPart {
+                    vendor: c.vendor.clone(),
+                    part: c.part.clone(),
+                    reversed,
+                };
+                let second = match (&pk.second, &sl.pair) {
+                    (Some((b, rb)), Some(_)) => Some(part(b, *rb)),
+                    _ => None,
+                };
+                let gap = sl.pair.as_ref().map_or(0.0, |pr| pr.gap);
+                let new = self.sites[k].blocks(
+                    &sl.block,
+                    &part(&pk.lens, pk.reversed),
+                    second.as_ref(),
+                    gap,
+                );
                 if !slot::replace_block(&mut p.blocks, &sl.block, new) {
                     return Err(format!("no block {}", sl.block).into());
                 }

@@ -674,7 +674,7 @@ Use	入れる
 Undo use	入れる前に戻す
 Try both orientations (doubles the number of sets)	向きを両方試す（組の数が 2 倍）
 Variable {} cannot be put into the combination (only gaps dK.t)	変数 {} は組合せに入れられません（間隔 dK.t だけ）
-No lens can be swapped (add catalog lenses to the combination, or open a project with lens blocks that have ids).	差し替えられるレンズがありません（カタログのレンズを組合せに入れるか、id のあるレンズのブロックを持つプロジェクトを開いて）。
+No lens can be swapped (add catalog lenses or ideal lenses to the combination, or open a project with lens blocks or ideal lenses that have ids).	差し替えられるレンズがありません（カタログのレンズか理想レンズを組合せに入れるか、id のあるレンズのブロックか理想レンズを持つプロジェクトを開いて）。
 Lenses to swap	差し替えるレンズ
 Swap search	差し替え探索
 Swap search done ({} ms)	差し替え探索 完了（{} ms）
@@ -695,7 +695,6 @@ Max sets	組の上限
 Count sets	組の数を数える
 Build a system from a combination to run a swap search.	組合せでシステムを作ると差し替え探索ができます。
 {} is not in the combination (run again after changing the combination)	組合せに {} がありません（組合せを変えた後は再実行して）
-{} is a pair of lenses, which can't be put into the combination yet (use swap --write)	{} は 2 枚組で、まだ組合せに入れられません（swap --write を使って）
 Combination gaps are d0 (after the stop), d1 (after the first element), ... Only gaps can be put back into the combination.	組合せの間隔は d0（絞りの後）・d1（1 つ目の要素の後）… です。組合せに入れられるのは間隔だけです。
 Table rows	表の行
 Flip too	反転も
@@ -2507,3 +2506,15 @@ Lead time	納期
 Note	メモ
 This place	この置いた所
 Part number	型番
+Pair	2 枚組
+Mix parts	別の品も
+Gap [mm]	間隔 [mm]
+Gap range [mm]	間隔の範囲 [mm]
+Put two lenses with an air gap between them (the focal length filter is for the pair)	2 枚のレンズを空気をはさんで置きます（焦点距離の絞り込みは組の合成の値）
+Pair different parts too (otherwise two of the same part)	別の品どうしも組みます（オフなら同じ品 2 枚）
+Initial air gap between the two lenses (vertex to vertex), optimized per set	2 枚の間の空気の初期値（頂点の間）。組ごとに最適化します
+Range of the gap between the two lenses as min:max	2 枚の間の空気の範囲（下限:上限）
+{}: write the range as min:max	{}: 範囲は 下限:上限 と書いてください
+{} is a pair of lenses, which can only be put into a combination of blocks (use swap --write)	{} は 2 枚組で、ブロックの組合せにだけ入れられます（swap --write を使って）
+{} is an ideal lens, which can only be put into a combination of blocks (use swap --write)	{} は理想レンズで、ブロックの組合せにだけ入れられます（swap --write を使って）
+The gap {} of the pair has no value (the set was not optimized)	2 枚組の間隔 {} に値がありません（組を最適化していません）
