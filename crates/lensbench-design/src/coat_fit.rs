@@ -572,7 +572,7 @@ pub fn detect_kinks_with(m: &Measured, min_score: f64) -> Vec<Kink> {
             .iter()
             .map(|&i| {
                 let t = x[i] - xk;
-                (0..6).map(|k| t.powi(k)).collect()
+                (0..6).map(|k| lensbench_core::jet::powi(t, k)).collect()
             })
             .collect();
         let a2: Vec<Vec<f64>> = idx
@@ -580,7 +580,7 @@ pub fn detect_kinks_with(m: &Measured, min_score: f64) -> Vec<Kink> {
             .map(|&i| {
                 let t = x[i] - xk;
                 let tp = t.max(0.0);
-                let mut row: Vec<f64> = (0..5).map(|k| t.powi(k)).collect();
+                let mut row: Vec<f64> = (0..5).map(|k| lensbench_core::jet::powi(t, k)).collect();
                 row.extend([tp, tp * tp, tp * tp * tp]);
                 row
             })
@@ -607,7 +607,7 @@ pub fn detect_kinks_with(m: &Measured, min_score: f64) -> Vec<Kink> {
             .map(|&i| {
                 let t = x[i] - q1;
                 let (p1, p2) = (t.max(0.0), (x[i] - q2).max(0.0));
-                let mut row: Vec<f64> = (0..5).map(|k| t.powi(k)).collect();
+                let mut row: Vec<f64> = (0..5).map(|k| lensbench_core::jet::powi(t, k)).collect();
                 row.extend([p1, p1 * p1, p1 * p1 * p1, p2, p2 * p2, p2 * p2 * p2]);
                 row
             })

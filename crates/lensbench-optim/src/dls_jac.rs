@@ -206,7 +206,7 @@ pub(super) fn typical(k: Kind) -> f64 {
         Kind::Curv => 1e-2,
         Kind::Radius => 10.0,
         Kind::Conic => 1.0,
-        Kind::Asph(i) => 1e-3 / 10f64.powi(2 * i as i32 + 2),
+        Kind::Asph(i) => 1e-3 / lensbench_core::jet::powi(10f64, 2 * i as i32 + 2),
         Kind::Zern(_) => 1e-3,
         Kind::Dn => 1e-3,
         Kind::Disp => 1e-2,

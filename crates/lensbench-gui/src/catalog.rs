@@ -1647,7 +1647,7 @@ fn ticks(lo: f64, hi: f64, n: usize) -> (Vec<f64>, usize) {
     let digits = (-step.log10().floor()).max(0.0) as usize;
     let mut v = vec![];
     let mut k = (lo / step).ceil();
-    let q = 10f64.powi(digits as i32);
+    let q = lensbench_core::jet::powi(10f64, digits as i32);
     while k * step <= hi + step * 1e-9 {
         v.push((k * step * q).round() / q);
         k += 1.0;

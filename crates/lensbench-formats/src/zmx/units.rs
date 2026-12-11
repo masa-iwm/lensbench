@@ -260,9 +260,9 @@ fn parm_scale(typ: &str, i: i64, f: f64) -> Result<f64> {
     Ok(match typ {
         "STANDARD" | "TILTSURF" => 1.0,
         // r^{2i} の係数: [長さ]^{1−2i}
-        "EVENASPH" => f.powi(1 - 2 * i as i32),
+        "EVENASPH" => lensbench_core::jet::powi(f, 1 - 2 * i as i32),
         // r^i の係数: [長さ]^{1−i}
-        "ODDASPHE" => f.powi(1 - i as i32),
+        "ODDASPHE" => lensbench_core::jet::powi(f, 1 - i as i32),
         // 偏心 x・y（1・2）と Zs・Za・Zc（5〜7）は長さ、傾き（3・4）・角度（8）はそのまま
         "IRREGULA" => {
             if matches!(i, 1 | 2 | 5 | 6 | 7) {

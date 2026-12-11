@@ -990,7 +990,7 @@ pub fn sig(x: f64, n: i32) -> String {
         return num(x);
     }
     let e = x.abs().log10().floor() as i32;
-    let k = 10f64.powi(n - 1 - e);
+    let k = lensbench_core::jet::powi(10f64, n - 1 - e);
     num((x * k).round() / k)
 }
 

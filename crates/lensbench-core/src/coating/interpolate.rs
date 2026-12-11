@@ -157,10 +157,10 @@ pub(in crate::coating) fn rational_solve(
         let u = t[r] / h;
         let fv = f(i + r);
         for (k, v) in row.iter_mut().enumerate().take(np) {
-            *v = C64::new(u.powi(k as i32), 0.0);
+            *v = C64::new(crate::jet::powi(u, k as i32), 0.0);
         }
         for k in 1..=nq {
-            row[np + k - 1] = -fv * u.powi(k as i32);
+            row[np + k - 1] = -fv * crate::jet::powi(u, k as i32);
         }
         row[m] = fv;
     }

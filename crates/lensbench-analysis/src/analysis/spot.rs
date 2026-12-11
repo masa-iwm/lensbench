@@ -115,7 +115,7 @@ fn apodized_pow(
     Ok(wts
         .iter()
         .zip(px.iter().zip(py))
-        .map(|(&w, (&x, &y))| w * a.amp(x, y).powi(pow))
+        .map(|(&w, (&x, &y))| w * lensbench_core::jet::powi(a.amp(x, y), pow))
         .collect())
 }
 

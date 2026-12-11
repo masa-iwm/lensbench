@@ -118,7 +118,7 @@ fn annular_radials(nmax: usize, m: usize, eps: f64) -> Vec<Vec<f64>> {
     let area = 0.5 * (1.0 - eps * eps);
     let val = |c: &[f64], r: f64| {
         let r2 = r * r;
-        c.iter().fold(0.0, |h, &ck| h * r2 + ck) * r.powi(m as i32)
+        c.iter().fold(0.0, |h, &ck| h * r2 + ck) * lensbench_core::jet::powi(r, m as i32)
     };
     // 長さ L の係数（高次から）に、短い係数を低次の側にそろえて足す
     let len = |n: usize| (n - m) / 2 + 1;

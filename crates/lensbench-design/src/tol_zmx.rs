@@ -503,7 +503,10 @@ fn parm(s: &System, j: usize, n: i64, lu: f64) -> Result<(String, f64), String> 
     if !(1..=8).contains(&n) {
         return Err(format!("even asphere parameter {n} (1 to 8)"));
     }
-    Ok((format!("{j}.a{}", 2 * n), lu.powi(1 - 2 * n as i32)))
+    Ok((
+        format!("{j}.a{}", 2 * n),
+        lensbench_core::jet::powi(lu, 1 - 2 * n as i32),
+    ))
 }
 
 /// 玉の偏心・傾きの回転の中心

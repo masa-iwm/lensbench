@@ -846,7 +846,7 @@ fn weight_by(
         let t = e.amp(w, px, py);
         if t.is_finite() {
             let fa = sm.wt[q] * apod.amp(px, py).powi(2);
-            num += fa * t.powi(power);
+            num += fa * crate::jet::powi(t, power);
             den += fa;
         }
     }

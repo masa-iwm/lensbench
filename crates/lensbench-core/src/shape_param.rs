@@ -28,7 +28,7 @@ pub(crate) fn dsag(c: f64, k: f64, kind: Kind, r2: f64) -> f64 {
             }
         }
         Kind::Conic => c * c * c * r2 * r2 / (2.0 * root * (1.0 + root) * (1.0 + root)),
-        Kind::Asph(i) => r2.powi(i as i32 + 1),
+        Kind::Asph(i) => crate::jet::powi(r2, i as i32 + 1),
         _ => 0.0,
     }
 }
@@ -47,7 +47,7 @@ pub fn dsag_u(c: f64, k: f64, kind: Kind, u: f64) -> f64 {
             }
         }
         Kind::Conic => c * c * c * u / (4.0 * root * root * root),
-        Kind::Asph(i) => (i as f64 + 1.0) * u.powi(i as i32),
+        Kind::Asph(i) => (i as f64 + 1.0) * crate::jet::powi(u, i as i32),
         _ => 0.0,
     }
 }
@@ -65,7 +65,7 @@ pub fn sag_uu(c: f64, k: f64, asph: &[f64], u: f64) -> f64 {
     for (i, &ai) in asph.iter().enumerate() {
         let p = (i + 1) as i32;
         if ai != 0.0 && p >= 2 {
-            v += ai * (p * (p - 1)) as f64 * u.powi(p - 2);
+            v += ai * (p * (p - 1)) as f64 * crate::jet::powi(u, p - 2);
         }
     }
     v
@@ -135,10 +135,10 @@ impl Shape<'_> {
                 let n = i as i32 + 1;
                 let r = (x * x + y * y).sqrt();
                 if r > 0.0 {
-                    let ar = n as f64 * r.powi(n - 1) / r;
-                    [r.powi(n), ar * x, ar * y]
+                    let ar = n as f64 * crate::jet::powi(r, n - 1) / r;
+                    [crate::jet::powi(r, n), ar * x, ar * y]
                 } else {
-                    [r.powi(n), 0.0, 0.0]
+                    [crate::jet::powi(r, n), 0.0, 0.0]
                 }
             }
             (Shape::Irregular(ir), _) => ir.dsag(kind, x, y),

@@ -138,7 +138,7 @@ fn inv_vandermonde() -> &'static [[f64; P]; P] {
         for (j, row) in a.iter_mut().enumerate() {
             let u = j as f64 / (P - 1) as f64;
             for i in 0..P {
-                row[i] = u.powi(i as i32);
+                row[i] = crate::jet::powi(u, i as i32);
             }
             row[P + j] = 1.0;
         }
