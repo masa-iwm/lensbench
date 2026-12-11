@@ -11,7 +11,7 @@ mod nsc;
 mod nsc_seq;
 mod pop_beam;
 mod power;
-pub use power::detector_light;
+pub use power::{beam_source, detector_light};
 mod power_link;
 mod pst;
 mod ranges;

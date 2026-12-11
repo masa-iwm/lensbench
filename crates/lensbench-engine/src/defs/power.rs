@@ -500,22 +500,21 @@ impl Analysis for PowerBudget {
     }
 }
 
-/// 系 s（光束 beam、視野 field）の像面（検出器の最初の面）に届く光。power を与えればそのパワー [W] を
-/// 出方を書かない光源 1 つとして（`nsc` の `power` と同じ）、無ければプロジェクトの光源（光束の光源、光束をつなぐ
-/// 光源も解く）を、`power-budget` と同じ計算で像面まで追う。光源も power も無ければ None
-pub fn detector_light(
+/// 光束 beam の光源。power を与えればそのパワー [W] を出方・スペクトルを書かない光源 1 つとして（`nsc` の `power` と
+/// 同じ。返す種類は "power"）、無ければプロジェクトの光源（光束をつなぐ光源は、つなぐ元の光束を追って全パワーと
+/// スペクトルの表にしたもの。種類は "sources"）。光源も power も無ければ None。2 つ目の値は光束をつなぐ光源の
+/// 追った内訳（無ければ null）
+pub fn beam_source(
     file: Option<&dyn lensbench_analysis::Source>,
-    s: &System,
     beam: Option<&str>,
-    field: FieldSel,
     power: Option<f64>,
     notes: &mut Vec<String>,
-) -> Result<Option<DetectorLight>> {
+) -> Result<Option<(LightSource, Value, &'static str)>> {
     let project = match file.map(|f| f.project_text()).transpose()?.flatten() {
         Some(t) => Some(Project::from_json(&t)?),
         None => None,
     };
-    let (source, link, from) = match (power, &project, file) {
+    Ok(match (power, &project, file) {
         (Some(p), _, _) => {
             if !(p > 0.0 && p.is_finite()) {
                 return Err(Error::Invalid(format!("power {p} (more than 0)")));
@@ -527,14 +526,29 @@ pub fn detector_light(
                 spectrum: None,
                 emission: None,
             };
-            (given, Value::Null, "power")
+            Some((given, Value::Null, "power"))
         }
         (None, Some(p), Some(f)) if !p.sources.is_empty() => {
             let src = p.beam_source(beam)?;
             let (r, link) = power_link::resolve(f, p, src, notes)?;
-            (r, link, "sources")
+            Some((r, link, "sources"))
         }
-        _ => return Ok(None),
+        _ => None,
+    })
+}
+
+/// 系 s（光束 beam、視野 field）の像面（検出器の最初の面）に届く光。光源は [`beam_source`] で決め、
+/// `power-budget` と同じ計算で像面まで追う。光源も power も無ければ None
+pub fn detector_light(
+    file: Option<&dyn lensbench_analysis::Source>,
+    s: &System,
+    beam: Option<&str>,
+    field: FieldSel,
+    power: Option<f64>,
+    notes: &mut Vec<String>,
+) -> Result<Option<DetectorLight>> {
+    let Some((source, link, from)) = beam_source(file, beam, power, notes)? else {
+        return Ok(None);
     };
     let a = PowerParams::default();
     let b = BeamIn {
