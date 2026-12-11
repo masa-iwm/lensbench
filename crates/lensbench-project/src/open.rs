@@ -352,7 +352,7 @@ impl Source {
         };
         let opened = self.open(o)?;
         let look = crate::Registered::load(o.lens_catalogs)?;
-        let items = crate::bom::items(&p, &self.env(o, Some(&look)), &opened.blocks);
+        let items = crate::bom::items(&p, &self.env(o, Some(&look)), &opened.faces);
         Ok(Some((items, opened)))
     }
 

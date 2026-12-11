@@ -224,7 +224,7 @@ pub fn check_notes(size: Option<f64>, digits: Option<usize>) -> std::result::Res
 }
 
 /// 部品表の置いた品ごとの行（[`crate::defs::bom::placements`]）から、引き出し線で書く品の文字（`id: メーカー 型番`。
-/// 特注は id だけ、id の無い特注の品は書かない）
+/// 特注は id だけ、id の無い特注の品は書かない。id の無いカタログの品は `メーカー 型番`）
 pub fn note_labels(placed: &[crate::defs::bom::BomRow]) -> Vec<lensbench_export::notes::NoteLabel> {
     use lensbench_project::bom::Origin;
     placed
@@ -234,7 +234,8 @@ pub fn note_labels(placed: &[crate::defs::bom::BomRow]) -> Vec<lensbench_export:
                 Origin::Catalog => format!("{} {}", r.vendor, r.part).trim().to_string(),
                 Origin::Custom => String::new(),
             };
-            let text = match (r.at.is_empty(), part.is_empty()) {
+            let named = !r.at.is_empty() && !r.positional;
+            let text = match (!named, part.is_empty()) {
                 (true, true) => return None,
                 (true, false) => part,
                 (false, true) => r.at.clone(),

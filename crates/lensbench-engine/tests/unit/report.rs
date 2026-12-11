@@ -129,6 +129,7 @@ fn parts_list_marks_the_lens_table() {
         title: String::new(),
         count: 1,
         at: at.into(),
+        positional: false,
         mass_g: Some(2.5),
         url: String::new(),
         reversed: Some(false),

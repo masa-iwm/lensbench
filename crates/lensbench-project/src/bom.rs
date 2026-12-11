@@ -22,8 +22,12 @@ pub enum Origin {
 /// 置いた品 1 つ
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Item {
-    /// 置いた所: ブロックの id（群・取り込みの中は `外の id/中の id`）か機構部品の名前。id の無いブロックは空
+    /// 置いた所: ブロックの id（取り込みの中は `外の id/中の id`）か機構部品の名前。id の無いブロックは木の中の位置
+    /// （各段の id、id の無い段は「#番号」、BS の腕は口の名前 b・c・d。例 `#3`・`G1/#2`・`BS/c/#1`）
     pub at: String,
+    /// `at` が id でなく木の中の位置（id の無いブロック）
+    #[serde(default)]
+    pub positional: bool,
     /// 種類（[`ItemKind`] の名前と、`detector`・`paraxial`・`assembly`）
     pub kind: String,
     pub origin: Origin,
@@ -37,32 +41,28 @@ pub struct Item {
     pub url: String,
     /// 裏返して置いた
     pub reversed: bool,
-    /// 系の面の範囲 [最初, 最後]（往路。id の無いブロック・取り込んだプロジェクトの中は空）
+    /// 系の面の範囲 [最初, 最後]（往路。取り込んだプロジェクトの中は空）
     pub spans: Vec<[usize; 2]>,
     /// 機構部品なら、展開した系の機構部品の名前（[`lensbench_core::mech::MechPart::name`]）
     pub mech: Option<String>,
 }
 
-/// プロジェクト p（状態を当てたもの）に置いた品の並び。`blocks` は同じ展開の [`BlockSpans`]、品の情報は env の
-/// カタログ（`base` はユーザーカタログの相対パスの基準）から引く
-pub fn items(p: &Project, env: &Env, blocks: &[BlockSpans]) -> Vec<Item> {
-    let mut ids = std::collections::HashMap::new();
-    count_ids(&p.blocks, &mut ids);
+/// プロジェクト p（状態を当てたもの）に置いた品の並び。`faces` は同じ展開の面ごとの名前（[`SurfOrigin::face`]。
+/// 品の面の範囲を木の中の位置で引く）、品の情報は env のカタログ（`base` はユーザーカタログの相対パスの基準）から引く
+pub fn items(p: &Project, env: &Env, faces: &[Option<FaceId>]) -> Vec<Item> {
     let mut w = Walk {
         env,
-        spans: blocks,
+        faces,
         out: Vec::new(),
         depth: 0,
-        dup: ids
-            .into_iter()
-            .filter(|(_, n)| *n > 1)
-            .map(|(k, _)| (k, 0))
-            .collect(),
+        node: Vec::new(),
+        names: Vec::new(),
     };
-    w.blocks(&p.blocks, &env.base, "");
+    w.blocks(&p.blocks, &env.base, "", None);
     for (k, m) in p.mechanics.iter().enumerate() {
         let mut it = Item {
             at: String::new(),
+            positional: false,
             kind: "mount".into(),
             origin: Origin::Custom,
             vendor: String::new(),
@@ -113,44 +113,35 @@ fn mech_kind(m: Option<&MechSpec>) -> String {
     .into()
 }
 
-struct Walk<'e, 'a, 's> {
+struct Walk<'e, 'a, 'f> {
     env: &'e Env<'a>,
-    spans: &'s [BlockSpans],
+    faces: &'f [Option<FaceId>],
     out: Vec<Item>,
     /// 取り込んだプロジェクトの深さ（循環を止める）
     depth: usize,
-    /// 同じ id を持つブロック（id → 前に出た数）。k 番目のブロックに k 番目の範囲を当てる
-    dup: std::collections::HashMap<String, usize>,
-}
-
-/// 並び（群・BS の口の先も）のブロックの id ごとの数
-fn count_ids(v: &[Block], out: &mut std::collections::HashMap<String, usize>) {
-    for b in v {
-        let id = crate::model::block_id(b);
-        if !id.is_empty() {
-            *out.entry(id.to_string()).or_default() += 1;
-        }
-        match b {
-            Block::Group { blocks, .. } => count_ids(blocks, out),
-            Block::Splitter { spec, .. } => {
-                for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
-                    count_ids(l, out);
-                }
-            }
-            _ => {}
-        }
-    }
+    /// たどっているブロックの木の中の位置（[`FaceId::node`] と同じ。取り込んだプロジェクトの中はその木の中の位置）
+    node: Vec<NodeStep>,
+    /// node の各段の表示の名前（id か「#番号」、BS の腕の段は前に口の名前）
+    names: Vec<String>,
 }
 
 impl Walk<'_, '_, '_> {
     fn item(&mut self, id: &str, prefix: &str, kind: &str) -> Item {
-        let spans = if prefix.is_empty() && self.depth == 0 {
-            self.span(id)
+        // 取り込んだプロジェクトの中の品は外の系の面の名前に無い
+        let spans = if self.depth == 0 {
+            self.span()
         } else {
             Vec::new()
         };
+        let positional = id.is_empty();
+        let at = if positional {
+            self.names.join("/")
+        } else {
+            id.to_string()
+        };
         Item {
-            at: join(prefix, id),
+            at: join(prefix, &at),
+            positional,
             kind: kind.into(),
             origin: Origin::Custom,
             vendor: String::new(),
@@ -164,25 +155,20 @@ impl Walk<'_, '_, '_> {
         }
     }
 
-    fn span(&mut self, id: &str) -> Vec<[usize; 2]> {
-        if id.is_empty() {
-            return Vec::new();
-        }
-        let all = self
-            .spans
-            .iter()
-            .find(|x| x.id == id)
-            .map(|x| x.forward.clone())
-            .unwrap_or_default();
-        match self.dup.get_mut(id) {
-            // 同じ id のブロックが複数: 範囲は並びの順に 1 つずつ（往復するブロックは無い前提の近似）
-            Some(k) => {
-                let r = all.get(*k).map(|r| vec![*r]).unwrap_or_default();
-                *k += 1;
-                r
+    /// たどっているブロック（いちばん内の木のブロックとして面を足したもの）の往路の面の範囲。続けてたどった範囲ごとに、たどった順
+    fn span(&self) -> Vec<[usize; 2]> {
+        let mut out: Vec<[usize; 2]> = Vec::new();
+        for (j, f) in self.faces.iter().enumerate() {
+            let mine = f.as_ref().is_some_and(|f| !f.back && f.node.0 == self.node);
+            if !mine {
+                continue;
             }
-            None => all,
+            match out.last_mut() {
+                Some(r) if r[1] + 1 == j => r[1] = j,
+                _ => out.push([j, j]),
+            }
         }
+        out
     }
 
     /// カタログの品の欄を埋める。カタログに無い（読めない）品も型番は書く（種類は dflt）
@@ -215,9 +201,27 @@ impl Walk<'_, '_, '_> {
         }
     }
 
-    fn blocks(&mut self, v: &[Block], base: &Path, prefix: &str) {
-        for b in v {
+    /// 並び v（arm が Some なら BS の腕 0 b・1 c・2 d の並び）
+    fn blocks(&mut self, v: &[Block], base: &Path, prefix: &str, arm: Option<u8>) {
+        for (i, b) in v.iter().enumerate() {
+            let id = crate::model::block_id(b);
+            let mut name = String::new();
+            if let Some(a) = arm {
+                name = format!("{}/", ["b", "c", "d"][usize::from(a).min(2)]);
+            }
+            if id.is_empty() {
+                name.push_str(&format!("#{}", i + 1));
+            } else {
+                name.push_str(id);
+            }
+            self.node.push(match arm {
+                Some(a) => NodeStep::Arm(a, i),
+                None => NodeStep::Block(i),
+            });
+            self.names.push(name);
             self.block(b, base, prefix);
+            self.node.pop();
+            self.names.pop();
         }
     }
 
@@ -261,8 +265,11 @@ impl Walk<'_, '_, '_> {
                     self.catalog(&mut it, src, base, ItemKind::Splitter);
                 }
                 self.out.push(it);
-                for list in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
-                    self.blocks(list, base, prefix);
+                for (a, list) in [&spec.ports.b, &spec.ports.c, &spec.ports.d]
+                    .into_iter()
+                    .enumerate()
+                {
+                    self.blocks(list, base, prefix, Some(a as u8));
                 }
             }
             Block::Surfaces {
@@ -276,7 +283,9 @@ impl Walk<'_, '_, '_> {
                     self.out.push(it);
                 }
             }
-            Block::Group { blocks, place, .. } if place.on => self.blocks(blocks, base, prefix),
+            Block::Group { blocks, place, .. } if place.on => {
+                self.blocks(blocks, base, prefix, None)
+            }
             Block::Import {
                 id, source, place, ..
             } if place.on => match source {
@@ -317,9 +326,14 @@ impl Walk<'_, '_, '_> {
             Some(q) => {
                 let sub = join(prefix, if id.is_empty() { path } else { id });
                 let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+                // 中の品の位置は取り込んだプロジェクトの木の中で数える
+                let node = std::mem::take(&mut self.node);
+                let names = std::mem::take(&mut self.names);
                 self.depth += 1;
-                self.blocks(&q.blocks, &dir, &sub);
+                self.blocks(&q.blocks, &dir, &sub, None);
                 self.depth -= 1;
+                self.node = node;
+                self.names = names;
             }
             None => {
                 let mut it = self.item(id, prefix, "assembly");

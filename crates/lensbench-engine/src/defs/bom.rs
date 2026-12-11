@@ -49,8 +49,13 @@ pub struct BomRow {
     pub title: String,
     /// 個数（置いた品ごとの行は 1）
     pub count: usize,
-    /// 置いた所: ブロックの id か機構部品の名前（群・取り込みの中は `外/中`）。品ごとの行は置いた所をカンマで並べる
+    /// 置いた所: ブロックの id か機構部品の名前（取り込みの中は `外/中`）。id の無いブロックは木の中の位置（各段の id か
+    /// 「#番号」、BS の腕は口の名前 b・c・d。例 `#3`・`G1/#2`）。品ごとの行は置いた所をカンマで並べる
     pub at: String,
+    /// `at` が木の中の位置（id の無いブロック。レイアウト図の注記に書かない。書き出さない）
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub positional: bool,
     /// 1 つの質量 [g]（ガラスの要素の体積と密度から。密度の分からないガラス・鏡の面・機構部品は無し）
     pub mass_g: Option<f64>,
     /// 製品ページ
@@ -196,6 +201,7 @@ fn row(state: &str, p: &Placed, by: BomBy) -> BomRow {
         title: it.title.clone(),
         count: 1,
         at: it.at.clone(),
+        positional: it.positional,
         mass_g: p.mass,
         url: it.url.clone(),
         reversed: None,

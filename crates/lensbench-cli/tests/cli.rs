@@ -2438,6 +2438,41 @@ fn bom_counts_the_example_parts() {
     assert!(!ok && err.contains("only for project files"), "{err}");
 }
 
+/// 部品表: id の無いブロック（折り返しの鏡）の置いた品ごとの行にも、木の中の位置・系の面・大域の頂点と向きが出る
+#[test]
+fn bom_places_blocks_without_id() {
+    let rows = |f: &str| -> Vec<serde_json::Value> {
+        let (ok, out, err) = run(&["bom", f, "--by", "placement", "--json"]);
+        assert!(ok, "{err}");
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        v["rows"].as_array().unwrap().clone()
+    };
+    // P3: 3 番目のブロックの 45° の鏡（座標ブレーク 2 つと鏡の面）の頂点は絞りから 10 mm、面の向きは 45° 傾く
+    let r = rows("examples/projects/P3_fold.json");
+    let m = r.iter().find(|r| r["kind"] == "mirror").unwrap();
+    assert_eq!(m["at"], "#3");
+    assert_eq!(m["surfaces"], "2–4");
+    let z = m["vertex"][2].as_f64().unwrap();
+    assert!((z - 10.0).abs() < 1e-9, "{m}");
+    let a: Vec<f64> = m["axis"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_f64().unwrap())
+        .collect();
+    let h = std::f64::consts::FRAC_1_SQRT_2;
+    assert!(
+        (a[1] + h).abs() < 1e-12 && (a[2] - h).abs() < 1e-12,
+        "{a:?}"
+    );
+    // P4: 往復する系の最後の鏡（往路の 1 面だけ）
+    let r = rows("examples/projects/P4_double_pass.json");
+    let m = r.iter().find(|r| r["kind"] == "mirror").unwrap();
+    assert_eq!(m["at"], "#5");
+    assert_eq!(m["surfaces"], "6");
+    assert!(m["vertex"].is_array(), "{m}");
+}
+
 /// 部品表: ユーザーカタログの波長板・偏光子、状態で入れ替わる玉（状態ごとと和集合）、置いた品ごとの座標
 #[test]
 fn bom_follows_states_and_catalog_items() {
