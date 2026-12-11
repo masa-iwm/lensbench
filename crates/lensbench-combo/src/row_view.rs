@@ -79,7 +79,8 @@ pub fn kind(b: &Block) -> ElemKind {
         | Block::Group { .. }
         | Block::Join { .. }
         | Block::Detector(_)
-        | Block::Prism { .. } => ElemKind::Raw,
+        | Block::Prism { .. }
+        | Block::Pass { .. } => ElemKind::Raw,
     }
 }
 

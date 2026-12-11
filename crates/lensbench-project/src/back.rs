@@ -75,6 +75,7 @@ pub fn block_item(
                 | Block::Splitter { id, .. }
                 | Block::Prism { id, .. }
                 | Block::Join { id, .. }
+                | Block::Pass { id, .. }
                 | Block::Group { id, .. } => id,
             };
             if !id.is_empty() && bid == id {

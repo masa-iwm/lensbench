@@ -1109,6 +1109,32 @@
           "type": "object"
         },
         {
+          "description": "プリズムをもう 1 度通る: 前に置いたプリズムのブロック `prism`（id）の面へ座標ブレークで移って通り、出口の軸に\n続く（プリズムの位置・ずれはそのブロックを書いた所で決まる。間の空気の長さは位置に効かない）。`order` を\n省くと今の光軸が通る順（[`crate::prism`]）",
+          "properties": {
+            "id": {
+              "default": "",
+              "type": "string"
+            },
+            "order": {
+              "description": "反射面の順（面の名前を当たる順に）。省くと今の光軸が通る順",
+              "type": "string"
+            },
+            "prism": {
+              "description": "通るプリズムのブロックの id",
+              "type": "string"
+            },
+            "type": {
+              "const": "pass",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "prism"
+          ],
+          "type": "object"
+        },
+        {
           "additionalProperties": false,
           "description": "カメラ: 像面のセンサ（画素・量子効率・飽和・雑音）。光量の通し計算（power-budget）に使う。最後のブロックか BS の口の先の並びの最後だけに置け、面は足さない",
           "properties": {
@@ -1159,6 +1185,7 @@
                   "import",
                   "splitter",
                   "prism",
+                  "pass",
                   "group",
                   "join",
                   "camera"

@@ -733,10 +733,8 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 r?;
             }
             Block::Mirror { .. } => return Err("a mirror on the return path".into()),
-            Block::Prism { place, .. } => {
-                let key = self.prism_key(b);
-                self.prism_back(key, place)?;
-            }
+            Block::Prism { place, .. } => self.prism_back(self.prism_key(b), place.on)?,
+            Block::Pass { prism, .. } => self.pass_back(self.prism_key(b), prism)?,
             Block::Splitter { id, spec, .. } => {
                 if spec.has_branches() {
                     return Err(format!(
@@ -1406,9 +1404,9 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 self.splitter_forward(id, spec, place, siblings, idx)?;
             }
             Block::Prism { id, spec, place } => {
-                let key = self.prism_key(b);
-                self.prism_forward(key, id, spec, place)?;
+                self.prism_forward(self.prism_key(b), id, spec, place)?
             }
+            Block::Pass { prism, order, .. } => self.prism_pass(self.prism_key(b), prism, order)?,
             Block::Join { splitter, port, .. } => {
                 if idx + 1 != siblings.len() {
                     return Err(format!(

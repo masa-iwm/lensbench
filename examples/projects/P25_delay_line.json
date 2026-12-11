@@ -1,0 +1,42 @@
+{
+ "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.23/project.schema.json",
+ "format": "lensbench-project",
+ "format_version": 2,
+ "name": "P25 delay line: a moving V-block passed twice and a fixed right-angle prism mirror",
+ "glass_catalogs": [
+  "SCHOTT"
+ ],
+ "wavelengths": [
+  {
+   "um": 0.6328
+  }
+ ],
+ "aperture": {
+  "type": "epd",
+  "value": 2
+ },
+ "fields": {
+  "type": "angle",
+  "points": [
+   [0, 0],
+   [0, 0.3]
+  ]
+ },
+ "blocks": [
+  {"type": "stop", "semi": 1},
+  {"type": "air", "id": "A1", "t": 50},
+  {"type": "prism", "id": "V1", "kind": "roof", "size": 20, "length": 20, "offset": [0, 3]},
+  {"type": "air", "id": "A2", "t": 40},
+  {"type": "prism", "id": "R1", "kind": "right_angle", "mode": "retro", "size": 6, "length": 6, "glass": "N-BK7", "offset": [0, -2]},
+  {"type": "air", "t": 30},
+  {"type": "pass", "prism": "V1"},
+  {"type": "air", "t": 20}
+ ],
+ "states": [
+  {"name": "home", "set": {}},
+  {"name": "far", "set": {"A1": {"t": 55}, "A2": {"t": 45}}}
+ ],
+ "ranges": [
+  {"value": "A1.t", "min": 40, "max": 60}
+ ]
+}

@@ -787,3 +787,47 @@ fn solid_prisms_are_closed() {
         main.hits[side].p
     );
 }
+
+/// 遅延線（例題 P25）: もう 1 度通った V ブロック（`pass`）の面は場面で 1 回目の面にまとまり、非順次の枝が順次の展開と
+/// 光線ごとに一致する
+#[test]
+fn delay_line_scene_matches_the_passes() {
+    let f = root().join("examples/projects/P25_delay_line.json");
+    let p = Project::from_json(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    let env = Env::for_file(&f, &[root().join("tests/glass")], None);
+    let sc = Scene::from_project(&p, &env).unwrap();
+    assert!(sc.notes.is_empty(), "{:?}", sc.notes);
+    // V ブロックの鏡 2 枚（4 回の反射）と直角プリズムミラーの立体 1 つ
+    let kinds: Vec<(ObjectKind, usize)> = sc
+        .objects
+        .iter()
+        .filter(|o| matches!(o.kind, ObjectKind::Lens | ObjectKind::Mirror))
+        .map(|o| (o.kind, o.faces.len()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (ObjectKind::Mirror, 1),
+            (ObjectKind::Mirror, 1),
+            (ObjectKind::Lens, 5)
+        ]
+    );
+    // 小さな検出器（大きな検出器では、像面の近くを通る行きの光が先に当たる）
+    let xs = expansions(&p, &env).unwrap();
+    let s = &xs[0].1.system;
+    let coat = Coatings::for_system(s).unwrap();
+    let small = NscOpts {
+        detector: DetectorSpec {
+            half: Some([3.0, 3.0]),
+            pixels: [8, 8],
+        },
+        ..Default::default()
+    };
+    let tr = Tracer::new(&sc, &[s], &coat, &small).unwrap();
+    let want = expected(&sc, &RayPath::sequential(s, None).unwrap(), |j| {
+        sc.face_of(0, j)
+    });
+    let rays = rays_of(s);
+    let n = compare("P25", &tr, s, &coat, &want, &rays, 1e-9, 1e-9);
+    assert_eq!(n, 2 * rays.len(), "{n}");
+}

@@ -543,6 +543,18 @@ pub enum Block {
         /// 入る口（a・b・c・d）
         port: JoinPort,
     },
+    /// プリズムをもう 1 度通る: 前に置いたプリズムのブロック `prism`（id）の面へ座標ブレークで移って通り、出口の軸に
+    /// 続く（プリズムの位置・ずれはそのブロックを書いた所で決まる。間の空気の長さは位置に効かない）。`order` を
+    /// 省くと今の光軸が通る順（[`crate::prism`]）
+    Pass {
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+        id: String,
+        /// 通るプリズムのブロックの id
+        prism: String,
+        /// 反射面の順（面の名前を当たる順に）。省くと今の光軸が通る順
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        order: String,
+    },
     /// 検出器（登録した種類、[`DetectorBlock`]）。`"type"` は種類の名前（このクレートの組み込みの名前でないもの）。
     /// 読み書きは下の Deserialize・Serialize の実装で、スキーマは [`crate::schema`] が足す
     #[serde(skip)]
@@ -550,8 +562,9 @@ pub enum Block {
 }
 
 /// 組み込みのブロックの `"type"`（[`Block`] の検出器以外の種類）。これ以外の名前は検出器（[`detectors`]）
-pub const BUILTIN_BLOCKS: [&str; 10] = [
-    "lens", "air", "stop", "mirror", "surfaces", "import", "splitter", "prism", "group", "join",
+pub const BUILTIN_BLOCKS: [&str; 11] = [
+    "lens", "air", "stop", "mirror", "surfaces", "import", "splitter", "prism", "pass", "group",
+    "join",
 ];
 
 /// ブロックの id
@@ -567,6 +580,7 @@ pub(crate) fn block_id(b: &Block) -> &str {
         | Block::Splitter { id, .. }
         | Block::Prism { id, .. }
         | Block::Join { id, .. }
+        | Block::Pass { id, .. }
         | Block::Group { id, .. } => id,
     }
 }

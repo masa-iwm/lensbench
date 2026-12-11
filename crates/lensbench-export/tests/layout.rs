@@ -1066,3 +1066,13 @@ fn prisms_draw_their_real_shapes() {
         );
     }
 }
+
+/// 遅延線（例題 P25）: もう 1 度通った V ブロック（`pass`）の面も 1 回目の形に入り、描く立体は V ブロックの鏡の板 2 枚と
+/// 直角プリズムミラー 1 つだけ
+#[test]
+fn delay_line_draws_each_prism_once() {
+    let s = project("P25_delay_line");
+    let sc = scene::build(&s, &Options::default()).unwrap();
+    let names: Vec<&str> = sc.solids.iter().map(|x| x.name.as_str()).collect();
+    assert_eq!(names, ["V1 a", "V1 b", "R1"]);
+}

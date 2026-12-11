@@ -53,11 +53,16 @@ fn faces(x: &mut Value, f: &mut dyn FnMut(&mut Value)) {
     }
 }
 
-/// ブロックの並び（入れ子も）の中の参照: `surface_ops` の面と、合流（`join`）の入る BS
+/// ブロックの並び（入れ子も）の中の参照: `surface_ops` の面と、合流（`join`）の入る BS、もう 1 度通る（`pass`）プリズム
 fn block_ops(bs: &mut Value, f: &mut dyn FnMut(&mut Value)) {
     for b in bs.as_array_mut().into_iter().flatten() {
         if b["type"] == "join" {
             if let Some(x) = b.get_mut("splitter").filter(|x| x.is_string()) {
+                f(x);
+            }
+        }
+        if b["type"] == "pass" {
+            if let Some(x) = b.get_mut("prism").filter(|x| x.is_string()) {
                 f(x);
             }
         }

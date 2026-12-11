@@ -1907,6 +1907,7 @@ order lists each of the faces {all} once	order には面 {all} をそれぞれ 1
 prism {name}: the optical axis hits the edge (move it with offset or write order)	プリズム {name}: 光軸が稜に当たります（offset でずらすか order を書いてください）
 prism {name}: the optical axis misses the faces (move it with offset or write order)	プリズム {name}: 光軸が面に当たりません（offset でずらすか order を書いてください）
 prism: not passed on the way out	プリズム: 往路で通っていません
+pass: no prism {prism} before it (write the prism block with id {prism} first)	pass: その前にプリズム {prism} がありません（id が {prism} のプリズムのブロックを先に書いてください）
 prism: the optical axis misses a face (internal error)	プリズム: 光軸が面に当たりません（内部エラー）
 a plate needs thickness	平板の thickness が必要です
 a plate needs glass	平板の glass が必要です

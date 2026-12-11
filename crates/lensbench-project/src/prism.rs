@@ -718,6 +718,8 @@ pub(crate) struct Prisms {
     pub(crate) passes: std::collections::HashMap<String, PrismPass>,
     /// 順次の面の並びでは形の決まらない立体の描く形（系の `solids`）
     pub(crate) drawn: Vec<lensbench_core::mech::DrawnSolid>,
+    /// OFF のプリズムの id（それを指す `pass` は素通り）
+    pub(crate) off: std::collections::HashSet<String>,
 }
 
 /// 展開中のプリズム（復路で同じ面をたどる）
@@ -727,10 +729,14 @@ pub(crate) struct PrismPass {
     placed: (V3, M3),
     /// ブロックの基準の座標（ずれの無い形、大域。z は入る光の向き）
     nominal: (V3, M3),
+    /// 光軸をたどり始める座標（往路の 1 回目は nominal、`pass` は通る前の今の座標。z が入る光の向き）
+    axis: (V3, M3),
     order: Vec<usize>,
     spec: PrismSpec,
     id: String,
-    /// 描く形（[`Prisms::drawn`] の番号）。往路が作り、復路は面を足す
+    /// もう 1 度通る（`pass`）か
+    revisit: bool,
+    /// 描く形（[`Prisms::drawn`] の番号）。往路の 1 回目が作り、ほかの通り方は面を足す
     drawn: Vec<usize>,
 }
 
@@ -767,6 +773,9 @@ impl Ctx<'_, '_> {
     ) -> lensbench_core::Result<()> {
         spec.check(id)?;
         if !place.on {
+            if !id.is_empty() {
+                self.prisms.off.insert(id.to_string());
+            }
             return Ok(());
         }
         if self.sf.is_empty() {
@@ -789,46 +798,16 @@ impl Ctx<'_, '_> {
                 order: 0,
             },
         );
-        let (through, mirrors) = spec.faces();
         let name = if id.is_empty() { "prism" } else { id };
-        let order = match spec
-            .order_list()
-            .map_err(|m| format!("prism {name}: {m}"))?
-        {
-            Some(v) => v,
-            None => {
-                // 光軸（ずれを当てた形で）が面の中を通る最初の順
-                let n = self.prism_index(&spec.glass);
-                let d0 = col(&r, 2);
-                let tol = EDGE_TOL * spec.size;
-                let hits: Vec<Vec<usize>> = spec
-                    .orders()
-                    .into_iter()
-                    .filter(|ord| {
-                        let seq = spec.seq(&through, &mirrors, ord);
-                        walk(&seq, &placed, o, d0, n, Some(tol)).is_some()
-                    })
-                    .collect();
-                if hits.len() > 1 && !spec.ordered() {
-                    // ナイフエッジの稜に当たる: どちらの面かで向きが変わる
-                    return Err(format!(
-                        "prism {name}: the optical axis hits the edge (move it with offset or write order)"
-                    )
-                    .into());
-                }
-                hits.into_iter().next().ok_or_else(|| {
-                    format!(
-                        "prism {name}: the optical axis misses the faces (move it with offset or write order)"
-                    )
-                })?
-            }
-        };
+        let order = self.prism_order(spec, name, &placed, (o, col(&r, 2)))?;
         let mut pass = PrismPass {
             placed,
             nominal,
+            axis: nominal,
             order,
             spec: spec.clone(),
             id: id.to_string(),
+            revisit: false,
             drawn: Vec::new(),
         };
         pass.drawn = self.prism_faces(&pass, false)?;
@@ -836,9 +815,100 @@ impl Ctx<'_, '_> {
         Ok(())
     }
 
+    /// 反射面の順: 書いた順か、光軸 (o, d)（ずれを当てた形 placed で）が面の中を通る最初の順
+    fn prism_order(
+        &self,
+        spec: &PrismSpec,
+        name: &str,
+        placed: &(V3, M3),
+        (o, d0): (V3, V3),
+    ) -> lensbench_core::Result<Vec<usize>> {
+        if let Some(v) = spec
+            .order_list()
+            .map_err(|m| format!("prism {name}: {m}"))?
+        {
+            return Ok(v);
+        }
+        let (through, mirrors) = spec.faces();
+        let n = self.prism_index(&spec.glass);
+        let tol = EDGE_TOL * spec.size;
+        let hits: Vec<Vec<usize>> = spec
+            .orders()
+            .into_iter()
+            .filter(|ord| {
+                let seq = spec.seq(&through, &mirrors, ord);
+                walk(&seq, placed, o, d0, n, Some(tol)).is_some()
+            })
+            .collect();
+        if hits.len() > 1 && !spec.ordered() {
+            // ナイフエッジの稜に当たる: どちらの面かで向きが変わる
+            return Err(format!(
+                "prism {name}: the optical axis hits the edge (move it with offset or write order)"
+            )
+            .into());
+        }
+        Ok(hits.into_iter().next().ok_or_else(|| {
+            format!(
+                "prism {name}: the optical axis misses the faces (move it with offset or write order)"
+            )
+        })?)
+    }
+
+    /// 前に置いたプリズム `prism`（id）をもう 1 度通る（`pass` のブロック）
+    pub(crate) fn prism_pass(
+        &mut self,
+        key: String,
+        prism: &str,
+        order: &str,
+    ) -> lensbench_core::Result<()> {
+        if self.prisms.off.contains(prism) {
+            return Ok(());
+        }
+        let Some(base) = self
+            .prisms
+            .passes
+            .values()
+            .find(|p| !p.revisit && !p.id.is_empty() && p.id == prism)
+            .cloned()
+        else {
+            return Err(format!(
+                "pass: no prism {prism} before it (write the prism block with id {prism} first)"
+            )
+            .into());
+        };
+        if self.sf.is_empty() {
+            self.put(crate::cb([0.0; 5], 0, 0.0));
+        }
+        let (o, r) = self.current_frame();
+        let r = if self.parity < 0.0 {
+            mm(&r, &crate::splitter::Y180)
+        } else {
+            r
+        };
+        let mut spec = base.spec.clone();
+        spec.order = order.to_string();
+        let order = self.prism_order(&spec, prism, &base.placed, (o, col(&r, 2)))?;
+        let pass = PrismPass {
+            axis: (o, r),
+            order,
+            spec,
+            revisit: true,
+            ..base
+        };
+        self.prism_faces(&pass, false)?;
+        self.prisms.passes.insert(key, pass);
+        Ok(())
+    }
+
     /// 復路でプリズムを通る（往路の面を逆の順に）
-    pub(crate) fn prism_back(&mut self, key: String, place: &Place) -> lensbench_core::Result<()> {
-        if !place.on {
+    /// もう 1 度通る（`pass`）の復路。指すプリズムが OFF なら素通り
+    pub(crate) fn pass_back(&mut self, key: String, prism: &str) -> lensbench_core::Result<()> {
+        let on = !self.prisms.off.contains(prism);
+        self.prism_back(key, on)
+    }
+
+    pub(crate) fn prism_back(&mut self, key: String, on: bool) -> lensbench_core::Result<()> {
+        if !on {
             return Ok(());
         }
         let Some(pass) = self.prisms.passes.get(&key).cloned() else {
@@ -847,14 +917,14 @@ impl Ctx<'_, '_> {
         self.prism_faces(&pass, true).map(|_| ())
     }
 
-    /// 面を足して、出口の座標へ移す（back なら逆の順で、入口へ）。往路なら描く形を作ってその番号を返す（復路は
-    /// 往路の描く形に復路の面を入れる）
+    /// 面を足して、出口の座標へ移す（back なら逆の順で、入口へ）。往路の 1 回目なら描く形を作ってその番号を返す
+    /// （ほかの通り方は、1 回目の描く形に足した面を入れる）
     fn prism_faces(&mut self, pass: &PrismPass, back: bool) -> lensbench_core::Result<Vec<usize>> {
         let sp = &pass.spec;
         let (through, mirrors) = sp.faces();
         let mut seq = sp.seq(&through, &mirrors, &pass.order);
         // 後ろのブロックの光軸: ずれの無い形で光軸をたどる（反射面は切らない）
-        let (o0, r0) = pass.nominal;
+        let (o0, r0) = pass.axis;
         let d0 = col(&r0, 2);
         let mut m = lensbench_core::math::I3;
         for (f, act) in &seq {
@@ -926,8 +996,8 @@ impl Ctx<'_, '_> {
             }
         }
         let mut made = Vec::new();
-        if back {
-            // 往路の描く形に、復路の面も入れる（玉・鏡の円板として描かない）
+        if back || pass.revisit {
+            // 1 回目の描く形に、この通り方の面も入れる（玉・鏡の円板として描かない）
             let new: Vec<usize> = (first + 1..=self.sf.len()).collect();
             for &i in &pass.drawn {
                 if let Some(d) = self.prisms.drawn.get_mut(i) {

@@ -44,7 +44,8 @@ impl Block {
             | Block::Splitter { id, .. }
             | Block::Prism { id, .. }
             | Block::Group { id, .. }
-            | Block::Join { id, .. } => id,
+            | Block::Join { id, .. }
+            | Block::Pass { id, .. } => id,
             Block::Detector(d) => &d.id,
         }
     }
@@ -60,7 +61,8 @@ impl Block {
             | Block::Splitter { id, .. }
             | Block::Prism { id, .. }
             | Block::Group { id, .. }
-            | Block::Join { id, .. } => id,
+            | Block::Join { id, .. }
+            | Block::Pass { id, .. } => id,
             Block::Detector(d) => &mut d.id,
         }
     }
@@ -78,6 +80,7 @@ impl Block {
             Block::Prism { .. } => "prism",
             Block::Group { .. } => "group",
             Block::Join { .. } => "join",
+            Block::Pass { .. } => "pass",
             Block::Detector(d) => &d.kind,
         }
     }

@@ -355,6 +355,15 @@ fn prism_errors() {
             "hits the edge",
         ),
         (
+            r#"{"type": "pass", "prism": "V9"}"#,
+            "no prism V9 before it",
+        ),
+        (
+            r#"{"type": "prism", "id": "V", "kind": "roof", "size": 10, "offset": [0, 2]},
+               {"type": "air", "t": 10}, {"type": "pass", "prism": "V", "order": "ac"}"#,
+            "no face c",
+        ),
+        (
             r#"{"type": "prism", "kind": "roof", "size": 10, "offset": [0, 30]}"#,
             "misses",
         ),
@@ -403,4 +412,86 @@ fn hollow_mirrors_without_a_coating_are_ideal() {
     for x in p {
         assert!((x - 0.25).abs() < 1e-12, "{x}");
     }
+}
+
+/// 遅延線（例題 P25）: 可動の V ブロックを固定の直角プリズムミラーの前後で 2 回通る（`pass`）。V ブロックを 5 mm
+/// 動かすと主光線の光路長は 4 × 5 mm 変わり、出る光線は 3 回の稜の折り返しで入りの y・z を返した向き（稜は x に平行）
+#[test]
+fn delay_line_passes_the_v_block_twice() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let f = root.join("examples/projects/P25_delay_line.json");
+    let p = Project::from_json(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    let env = Env::for_file(&f, &[root.join("tests/glass")], None);
+    let at = |state: &str| {
+        let s = expand(
+            &p,
+            &env,
+            &ExpandOpts {
+                state: Some(state),
+                ..Default::default()
+            },
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+        .system;
+        // V ブロックの面は 2 回の通りで 4 面（座標ブレークを除く）
+        let v = (0..s.surfaces.len())
+            .filter(|&j| s.surfaces[j].comment.starts_with("V1 "))
+            .count();
+        assert_eq!(v, 4, "{state}");
+        let t = s
+            .try_trace(FieldSel::Index(0), &[0.0], &[0.0], None, None, false)
+            .unwrap();
+        assert!(t.traced(0), "{state}: {:?}", t.rays[0].status);
+        let opl = t.rays[0].opl;
+        let (_, k0) = ray(&s, 1, 0.3, -0.2, Some(1));
+        let (_, k1) = ray(&s, 1, 0.3, -0.2, None);
+        for (a, b) in [(k1[0], k0[0]), (k1[1], -k0[1]), (k1[2], -k0[2])] {
+            assert!((a - b).abs() < 1e-12, "{state}: {k0:?} {k1:?}");
+        }
+        opl
+    };
+    let d = at("far") - at("home");
+    assert!((d - 20.0).abs() < 1e-9, "{d}");
+}
+
+/// プリズムを OFF にすると、それを指す `pass` も素通り（ブロックの `on` でも、状態の `set` でも）
+#[test]
+fn pass_of_an_off_prism_is_skipped() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let f = root.join("examples/projects/P25_delay_line.json");
+    let txt = std::fs::read_to_string(&f).unwrap();
+    let env = Env::for_file(&f, &[root.join("tests/glass")], None);
+    let v1 = |p: &Project, state: Option<&str>| {
+        let s = expand(
+            p,
+            &env,
+            &ExpandOpts {
+                state,
+                ..Default::default()
+            },
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+        .system;
+        (0..s.surfaces.len())
+            .filter(|&j| s.surfaces[j].comment.starts_with("V1 "))
+            .count()
+    };
+    // 状態の set
+    let mut j: serde_json::Value = serde_json::from_str(&txt).unwrap();
+    j["states"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({"name": "off", "set": {"V1": {"on": false}}}));
+    let p = Project::from_json(&j.to_string()).unwrap();
+    assert_eq!(v1(&p, Some("home")), 4);
+    assert_eq!(v1(&p, Some("off")), 0);
+    // ブロックの on
+    let mut j: serde_json::Value = serde_json::from_str(&txt).unwrap();
+    for b in j["blocks"].as_array_mut().unwrap() {
+        if b["id"] == "V1" {
+            b["on"] = serde_json::json!(false);
+        }
+    }
+    let p = Project::from_json(&j.to_string()).unwrap();
+    assert_eq!(v1(&p, None), 0);
 }

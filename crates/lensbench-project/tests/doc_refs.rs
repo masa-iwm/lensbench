@@ -288,6 +288,24 @@ fn join_follows_its_splitter() {
     assert_eq!(refs::dangling(&w), ["reference: no block NONE"]);
 }
 
+/// もう 1 度通る（pass）プリズムも参照: id を変えると付いていき、プリズムを消すと誤り
+#[test]
+fn pass_follows_its_prism() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let txt = std::fs::read_to_string(root.join("examples/projects/P25_delay_line.json")).unwrap();
+    let p = Project::from_json(&txt).unwrap();
+    let q = apply(
+        &p,
+        &ops(json!([{"op": "rename_block", "block": "V1", "to": "VX"}])),
+    )
+    .unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    assert_eq!(v.to_string().matches(r#""prism":"VX""#).count(), 1);
+    assert_eq!(v.to_string().matches(r#""prism":"V1""#).count(), 0);
+    let e = apply(&p, &ops(json!([{"op": "remove_block", "block": "V1"}]))).unwrap_err();
+    assert!(e.contains("no block V1"), "{e}");
+}
+
 /// 部品表の利用者の欄（`parts`）の置いた所 `at`: ブロックの id を変えると付いていき、消すと項目が外れ、切れた参照は一覧に出る。
 /// 型番で書いた項目・機構部品の名前・id の無いブロックの位置（`#3`）は触らない
 #[test]
