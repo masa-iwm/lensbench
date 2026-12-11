@@ -16,6 +16,8 @@ use lensbench_project::rows::{self, Row};
 #[derive(Default)]
 pub(crate) struct ViewCache {
     view: std::cell::RefCell<Option<std::rc::Rc<DocView>>>,
+    /// 仕上げの一覧と選べる対象（[`ViewCache::finishes`]）
+    finishes: std::cell::RefCell<Option<std::rc::Rc<crate::combo::beams::finishes::FinishView>>>,
     /// 組合せの版（[`ViewCache::set_rev`]）
     rev: std::cell::Cell<u64>,
 }
@@ -39,10 +41,24 @@ impl ViewCache {
         }
     }
 
+    /// 組合せ c の仕上げの一覧と選べる対象（道具の列の「仕上げ」が毎画面読む。版が進むまで作り直さない）
+    pub(crate) fn finishes(
+        &self,
+        c: &Combo,
+    ) -> std::rc::Rc<crate::combo::beams::finishes::FinishView> {
+        self.finishes
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                std::rc::Rc::new(crate::combo::beams::finishes::FinishView::build(c))
+            })
+            .clone()
+    }
+
     /// 組合せの版が進んだ（次に読むとき作り直す）
     pub(crate) fn set_rev(&self, rev: u64) {
         if self.rev.replace(rev) != rev {
             self.view.borrow_mut().take();
+            self.finishes.borrow_mut().take();
         }
     }
 }

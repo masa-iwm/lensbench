@@ -38,32 +38,19 @@ impl Combo {
             .filter(|s| !s.is_empty())
     }
 
-    /// 場所 l の要素の後の k 番目の空気の id（固めていなければ [`Combo::freeze_air`] が付ける名前。空気が無ければ None）
+    /// 場所 l の要素の後の k 番目の空気の id（固めていなければ [`Combo::freeze_air`] が付ける名前。空気が無ければ None）。
+    /// 多くの空気の名前を引くときは [`Combo::air_names`] で（id の表を 1 度だけ作る）
     pub fn air_name(&self, l: &[usize], k: usize) -> Option<String> {
-        if let Some(id) = self.air_key(l, k) {
-            return Some(id.to_string());
+        self.air_names().name(l, k)
+    }
+
+    /// 空気の名前（[`Combo::air_name`]）を引く表。要素の id とほかの id の集まりを 1 度だけ作る
+    pub fn air_names(&self) -> AirNames<'_> {
+        AirNames {
+            c: self,
+            elems: self.ids_all().into_iter().collect(),
+            taken: self.all_ids(),
         }
-        if k > 0 && self.get(l)?.after.get(k).is_none() {
-            return None;
-        }
-        let elem = self
-            .ids_all()
-            .into_iter()
-            .find(|(x, _)| x.as_slice() == l)?
-            .1;
-        let base = if k == 0 {
-            format!("{elem}_air")
-        } else {
-            format!("{elem}_air{}", k + 1)
-        };
-        let taken = self.all_ids();
-        let mut id = base.clone();
-        let mut j = 2;
-        while taken.contains(&id) {
-            id = format!("{base}#{j}");
-            j += 1;
-        }
-        Some(id)
     }
 
     /// 場所 l の要素の後の k 番目の空気の id を固めて返す（最初の空気は無ければ作る）。名前は「要素の id_air」
@@ -659,5 +646,39 @@ impl Combo {
                 .get_mut(k)
                 .map(|b| F64Mut::Plain(&mut first_mut(&mut b.lead).t)),
         }
+    }
+}
+
+/// 空気の名前の表（[`Combo::air_names`]）
+pub struct AirNames<'a> {
+    c: &'a Combo,
+    /// 要素の場所と id
+    elems: std::collections::HashMap<crate::combo_tree::Loc, String>,
+    /// 要素・空気・群の id の全部（付ける名前が重ならないよう）
+    taken: std::collections::BTreeSet<String>,
+}
+
+impl AirNames<'_> {
+    /// 場所 l の要素の後の k 番目の空気の id（[`Combo::air_name`]）
+    pub fn name(&self, l: &[usize], k: usize) -> Option<String> {
+        if let Some(id) = self.c.air_key(l, k) {
+            return Some(id.to_string());
+        }
+        if k > 0 && self.c.get(l)?.after.get(k).is_none() {
+            return None;
+        }
+        let elem = self.elems.get(l)?;
+        let base = if k == 0 {
+            format!("{elem}_air")
+        } else {
+            format!("{elem}_air{}", k + 1)
+        };
+        let mut id = base.clone();
+        let mut j = 2;
+        while self.taken.contains(&id) {
+            id = format!("{base}#{j}");
+            j += 1;
+        }
+        Some(id)
     }
 }

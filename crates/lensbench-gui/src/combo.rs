@@ -494,7 +494,8 @@ pub(crate) fn ui(
         }
         // 光束の組（名前を付けた経路・部分反射で戻る光束）と面の仕上げ（散乱・反射率）
         if !combo.is_empty() {
-            let _ = beams::menu(ui, combo) | beams::finishes::menu(ui, combo);
+            let fv = views.finishes(combo);
+            let _ = beams::menu(ui, combo) | beams::finishes::menu(ui, combo, &fv);
         }
         ui.checkbox(auto, tr("Rebuild on every change"));
         if (!*auto || (data.is_none() && !building)) && ui.button(tr("▶ Build system")).clicked()

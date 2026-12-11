@@ -12,6 +12,8 @@
 - 画面を組む: 何もしない 1 フレームの画面を組む時間（描画は入らない。面数に比例して重くなっていないかを見る）
 - 1 フレーム: フレームの始まりから次の始まりまで（描画を含む。GPU の無いランナーではソフトウェア描画の時間が大半）
 - 値を変えてから結果まで: 面の値を 1 つ変えてから、開いている解析が出そろうまで
+- 変えた後の画面を組む・同 95 %: 値を変えてから結果が出そろうまでのフレームの画面を組む時間の中央値と 95 % 点
+  （解析の結果を受け取るたびに作り直す見え方が、面数に比例して重くなっていないかを見る）
 
 系は 9 面（tests/refs/A0）と、scripts/bench_systems.py が作る 249 面・489 面（板を並べた系。面の多い測定系の代わり）。
 小さい系だけでは、面数に比例する画面の重さが見えない。
@@ -37,6 +39,8 @@ METRICS = [
     ("画面を組む", lambda j: j["idle"]["ui_ms"]["med"], "ms"),
     ("1 フレーム", lambda j: j["idle"]["frame_ms"]["med"], "ms"),
     ("値を変えてから結果まで", lambda j: statistics.median(j["edit"]["settled_ms"]), "ms"),
+    ("変えた後の画面を組む", lambda j: j["edit"]["frames"]["ui_ms"]["med"], "ms"),
+    ("同 95 %", lambda j: j["edit"]["frames"]["ui_ms"]["p95"], "ms"),
 ]
 # ガラスの探し場所は旗で渡す。環境の LENSBENCH_GLASSCAT・LENSBENCH_THREADS は使わない
 ENV = {k: v for k, v in os.environ.items() if k not in ("LENSBENCH_GLASSCAT", "LENSBENCH_THREADS")}

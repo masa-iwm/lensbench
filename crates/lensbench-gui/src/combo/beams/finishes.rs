@@ -106,10 +106,46 @@ struct Choices {
     mechs: Vec<String>,
 }
 
-/// 道具の列の「仕上げ」のメニュー: 仕上げの一覧と、足す・消す・変える欄。変えたら true
-pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
-    let now = match finishes_of(c) {
-        Ok(v) => v,
+/// 組合せの仕上げの一覧と選べる対象（組合せの版ごとに 1 度だけ作る、[`crate::doc_view::ViewCache::finishes`]）。
+/// 一覧は要素のブロック・機構部品を全部読んで集めるので、毎画面は作らない
+pub(crate) struct FinishView {
+    now: Result<Vec<FinishSpec>, String>,
+    ch: Choices,
+}
+
+impl FinishView {
+    pub(crate) fn build(c: &Combo) -> FinishView {
+        let ids = c.ids_all();
+        FinishView {
+            now: finishes_of(c),
+            ch: Choices {
+                blocks: ids
+                    .iter()
+                    .map(|x| x.1.clone())
+                    .filter(|id| !id.is_empty())
+                    .collect(),
+                // 縁の仕上げは玉のブロック（カタログ・自作・.zmx の玉）に書ける
+                lenses: ids
+                    .iter()
+                    .filter(|(l, id)| {
+                        !id.is_empty()
+                            && c.get(l).is_some_and(|p| {
+                                matches!(p.typed_block(), lensbench_project::Block::Lens { .. })
+                            })
+                    })
+                    .map(|(_, id)| id.clone())
+                    .collect(),
+                mechs: c.sys.mechanics.iter().map(|m| m.name.clone()).collect(),
+            },
+        }
+    }
+}
+
+/// 道具の列の「仕上げ」のメニュー: 仕上げの一覧と、足す・消す・変える欄。変えたら true。fv は組合せの版の
+/// 一覧（同じ画面で組合せを書き換えた後は次の画面で作り直される）
+pub(crate) fn menu(ui: &mut Ui, c: &mut Combo, fv: &FinishView) -> bool {
+    let now = match &fv.now {
+        Ok(v) => v.clone(),
         Err(e) => {
             ui.label(RichText::new(tr("Finishes")).color(theme::weak_text(ui.visuals())))
                 .on_hover_text(trf(
@@ -135,27 +171,7 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
         format!("{} ({})", tr("Finishes"), v.len())
     };
     let before = v.clone();
-    let ch = Choices {
-        blocks: c
-            .ids_all()
-            .into_iter()
-            .map(|x| x.1)
-            .filter(|id| !id.is_empty())
-            .collect(),
-        // 縁の仕上げは玉のブロック（カタログ・自作・.zmx の玉）に書ける
-        lenses: c
-            .ids_all()
-            .into_iter()
-            .filter(|(l, id)| {
-                !id.is_empty()
-                    && c.get(l).is_some_and(|p| {
-                        matches!(p.typed_block(), lensbench_project::Block::Lens { .. })
-                    })
-            })
-            .map(|(_, id)| id)
-            .collect(),
-        mechs: c.sys.mechanics.iter().map(|m| m.name.clone()).collect(),
-    };
+    let ch = &fv.ch;
     super::tool_window(ui, &title, "combo-finishes", 640.0, |ui| {
         ui.label(
             RichText::new(tr(
@@ -181,7 +197,7 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
                 }
                 ui.end_row();
                 for (i, f) in v.iter_mut().enumerate() {
-                    row(ui, i, f, &ch);
+                    row(ui, i, f, ch);
                     if ui
                         .small_button("✖")
                         .on_hover_text(tr("Remove the finish"))
@@ -539,7 +555,8 @@ mod tests {
                 |ui, c: &mut Combo| {
                     // ボタンを下げておく（窓が左上に出るとボタンより上にかぶる）
                     ui.add_space(200.0);
-                    menu(ui, c);
+                    let fv = FinishView::build(c);
+                    menu(ui, c, &fv);
                 },
                 Combo::with_elems(vec![crate::combo::Pick::new(crate::combo::ElemKind::Lens)]),
             );
@@ -571,5 +588,24 @@ mod tests {
         h.get_by_label("+ Add a finish").click();
         h.run_steps(2);
         assert_eq!(finishes_of(h.state()).unwrap().len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod view_tests {
+    use super::*;
+
+    /// 仕上げの一覧は組合せの版ごとに 1 度だけ作る（毎画面、要素のブロックを全部読んで集め直さない）
+    #[test]
+    fn finish_view_is_built_once_per_revision() {
+        let c = Combo::with_elems(vec![crate::combo::Pick::new(crate::combo::ElemKind::Lens)]);
+        let views = crate::doc_view::ViewCache::default();
+        views.set_rev(1);
+        let a = views.finishes(&c);
+        assert!(std::rc::Rc::ptr_eq(&a, &views.finishes(&c)));
+        views.set_rev(1);
+        assert!(std::rc::Rc::ptr_eq(&a, &views.finishes(&c)));
+        views.set_rev(2);
+        assert!(!std::rc::Rc::ptr_eq(&a, &views.finishes(&c)));
     }
 }

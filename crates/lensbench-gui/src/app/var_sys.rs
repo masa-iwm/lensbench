@@ -24,8 +24,9 @@ impl Core {
             view.lead_stop,
             rows,
         );
+        let air_names = c.air_names();
         for (step, span) in c.chain().iter().zip(spans) {
-            if let (Some([_, b]), Some(a)) = (span, c.air_name(&step.loc, 0)) {
+            if let (Some([_, b]), Some(a)) = (span, air_names.name(&step.loc, 0)) {
                 if let Some(x) = airs.get_mut(b).filter(|_| b + 1 < n) {
                     *x = Some(a);
                 }
@@ -85,12 +86,13 @@ impl Core {
         }
         let c = &self.d.doc.combo;
         let mut freeze = Vec::new();
+        let air_names = c.air_names();
         for v in &self.d.p.opt.vars {
             let Some(air) = v.name.trim().strip_suffix(".t") else {
                 continue;
             };
             for l in c.chain().into_iter().map(|s| s.loc) {
-                if c.air_key(&l, 0).is_none() && c.air_name(&l, 0).as_deref() == Some(air) {
+                if c.air_key(&l, 0).is_none() && air_names.name(&l, 0).as_deref() == Some(air) {
                     freeze.push(l);
                 }
             }
