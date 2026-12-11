@@ -23,7 +23,8 @@ pub(crate) struct ViewCache {
 }
 
 impl ViewCache {
-    /// 組合せ c の行
+    /// 組合せ c の行。版の行（[`ViewCache::put`]）があれば、経路の要素の数と前の絞りの有無が同じ間はそれを使う。
+    /// 無いか違えば（同じ画面の中で並びを変えた後）、組合せの文書から作る
     pub(crate) fn get(&self, c: &Combo) -> std::rc::Rc<DocView> {
         let mut v = self.view.borrow_mut();
         let rev = self.rev.get();
@@ -32,13 +33,18 @@ impl ViewCache {
                 x.clone()
             }
             _ => {
-                let mut x = DocView::build(c);
-                x.rev = rev;
-                let x = std::rc::Rc::new(x);
+                let x = std::rc::Rc::new(DocView::of_combo(c, rev));
                 *v = Some(x.clone());
                 x
             }
         }
+    }
+
+    /// 版 rev の行を置く（[`crate::combo_doc::ComboDoc::sync`] が文書の正から作る）
+    pub(crate) fn put(&self, rev: u64, mut x: DocView) {
+        x.rev = rev;
+        self.set_rev(rev);
+        *self.view.borrow_mut() = Some(std::rc::Rc::new(x));
     }
 
     /// 組合せ c の仕上げの一覧と選べる対象（道具の列の「仕上げ」が毎画面読む。版が進むまで作り直さない）
@@ -79,30 +85,17 @@ pub(crate) struct DocView {
 }
 
 impl DocView {
-    /// 組合せ c の保存の形から作る
-    pub(crate) fn build(c: &Combo) -> DocView {
-        let v = crate::app::project_file(c);
-        let mut lead_stop = false;
-        let rows = match serde_json::from_value::<lensbench_project::Project>(v.clone()) {
-            Ok(p) => {
-                lead_stop = rows::lead_stop(&p);
-                let q = c
-                    .active_state()
-                    .and_then(|n| p.with_state(n).ok())
-                    .map(|mut q| {
-                        q.path = p.path.clone();
-                        q
-                    });
-                rows::rows(q.as_ref().unwrap_or(&p))
-            }
-            Err(_) => Vec::new(),
-        };
-        let view = &v["gui"]["view"];
-        let has = |k: &str, id: &str| {
-            view[k]
-                .as_array()
-                .is_some_and(|a| a.iter().any(|x| x.as_str() == Some(id)))
-        };
+    /// 文書 p（文書の正）から作る。state は今の状態、組合せの見え方（`gui.view` のロック）は lock から
+    pub(crate) fn build(
+        p: &lensbench_project::Project,
+        state: Option<&str>,
+        lock: &Lock,
+    ) -> DocView {
+        let q = state.and_then(|n| p.with_state(n).ok()).map(|mut q| {
+            q.path = p.path.clone();
+            q
+        });
+        let rows = rows::rows(q.as_ref().unwrap_or(p));
         let labels = rows.iter().map(lensbench_combo::row_view::label).collect();
         DocView {
             rev: 0,
@@ -111,11 +104,21 @@ impl DocView {
                 .iter()
                 .map(|r| lensbench_combo::row_view::kind(&r.block))
                 .collect(),
-            locked: rows.iter().map(|r| has("locked", &r.id)).collect(),
-            lock_place: rows.iter().map(|r| has("lock_place", &r.id)).collect(),
+            locked: rows.iter().map(|r| lock.locked.contains(&r.id)).collect(),
+            lock_place: rows.iter().map(|r| lock.place.contains(&r.id)).collect(),
             rows,
-            lead_stop,
+            lead_stop: rows::lead_stop(p),
         }
+    }
+
+    /// 組合せ c の文書から作る（文書の正がまだ無い・同じ画面の中で並びを変えた後）
+    fn of_combo(c: &Combo, rev: u64) -> DocView {
+        let mut x = match crate::app::doc_file::doc_of(c) {
+            Ok(p) => DocView::build(&p, c.active_state(), &Lock::of(c)),
+            Err(_) => DocView::default(),
+        };
+        x.rev = rev;
+        x
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -188,5 +191,76 @@ impl DocView {
     /// 位置もロックしている（図・キーで動かせない）
     pub(crate) fn fixed(&self, k: usize) -> bool {
         self.locked(k) && self.lock_place.get(k).copied().unwrap_or(false)
+    }
+}
+
+/// 組合せの見え方のロック（`gui.view` の `locked`・`lock_place`。段 5c で文書に移すまで組合せが持つ）
+#[derive(Default)]
+pub(crate) struct Lock {
+    locked: std::collections::HashSet<String>,
+    place: std::collections::HashSet<String>,
+}
+
+impl Lock {
+    pub(crate) fn of(c: &Combo) -> Lock {
+        let mut l = Lock::default();
+        for (loc, id) in c.ids_all() {
+            let Some(p) = c.get(&loc) else { continue };
+            if p.locked() {
+                l.locked.insert(id.clone());
+            }
+            if p.lock_place() {
+                l.place.insert(id);
+            }
+        }
+        l
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::combo_doc::ComboDoc;
+
+    /// 画面の行は、開いた後と変えた後に文書の正から作る（組合せの文書を書き直して読まない）。作った行は、組合せの
+    /// 文書から作った行と同じ（今の状態・ロックも）
+    #[test]
+    fn rows_come_from_the_document() {
+        let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+        let dir = root.join("examples/projects");
+        let mut n = 0;
+        for f in ["P3_fold", "P8_catalog_two", "P17_zoom_three_groups"] {
+            let v: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap(),
+            )
+            .unwrap();
+            let mut c = Combo::from_project(&v, &dir).unwrap();
+            crate::app::doc_file::apply_view(&mut c, v.get("gui"));
+            let mut doc = ComboDoc::new(c);
+            doc.sync();
+            for edit in 0..3 {
+                let a = doc.view();
+                // 同じ版のうちは置いた行のまま（作り直さない）
+                assert!(std::rc::Rc::ptr_eq(&a, &doc.view()), "{f}");
+                let b = DocView::of_combo(&doc.combo, 0);
+                assert_eq!(a.ids(), b.ids(), "{f}");
+                assert_eq!(a.labels, b.labels, "{f}");
+                assert_eq!(a.kinds, b.kinds, "{f}");
+                assert_eq!(
+                    (&a.locked, &a.lock_place),
+                    (&b.locked, &b.lock_place),
+                    "{f}"
+                );
+                assert_eq!(a.lead_stop, b.lead_stop, "{f}");
+                // 変える: 状態を切り替える・最初の要素をロックする
+                match edit {
+                    0 => doc.combo.state = doc.combo.state_list().first().cloned(),
+                    _ => doc.combo.elem_mut(edit - 1).set_locked(true),
+                }
+                doc.sync();
+                n += 1;
+            }
+        }
+        assert_eq!(n, 9);
     }
 }

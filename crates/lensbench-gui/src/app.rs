@@ -8,7 +8,6 @@ mod ask;
 use export_menu::{copy_menu, layout_export_menu, result_export_menu, ResOut};
 mod doc;
 pub(crate) mod doc_file;
-pub(crate) use doc_file::project_file;
 mod doc_loc;
 mod doc_tabs;
 mod edit;

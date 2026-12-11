@@ -175,6 +175,12 @@ impl ComboDoc {
             self.seen = Some(self.combo.clone());
             self.rev += 1;
             self.absorb();
+            // 画面の行は文書の正から作る（正が無ければ、読むときに組合せの文書から）
+            if let Some(t) = self.truth.as_ref().filter(|_| self.truth_err.is_none()) {
+                let lock = crate::doc_view::Lock::of(&self.combo);
+                let x = crate::doc_view::DocView::build(t, self.combo.active_state(), &lock);
+                self.views.put(self.rev, x);
+            }
         } else if let Some(s) = &mut self.seen {
             // 作り直して中身が同じ組合せは、同じ中身を指させる（次の画面から中まで比べない）
             s.share_with(&self.combo);
