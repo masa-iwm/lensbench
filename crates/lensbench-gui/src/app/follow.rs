@@ -53,7 +53,7 @@ impl Core {
         };
         self.d.combo_hist.commit(&mut self.d.doc);
         self.d.combo_hist.kind = Some(tr("From serve"));
-        self.d.doc.combo = c;
+        self.adopt_project(&v["project"], c);
         // 場はもうこの組合せ（GUI の段にはこの後「serve から」で積み、serve の段には積まない）
         self.d.combo_hist.serve_step = None;
         self.d.combo_hist.from_serve = true;
@@ -82,6 +82,30 @@ impl Core {
         next: Option<Combo>,
     ) -> Result<(), String> {
         self.d.doc.apply_ops(ops, next, &self.d.work, |_| {})
+    }
+
+    /// serve の場の文書 p（プロジェクトの JSON）を今の文書にする: 正との差を操作にして当てる（組合せは正から
+    /// 合わせ、見え方は今のまま）。操作にできなければ、p から作った組合せ c をそのまま置く
+    pub(super) fn adopt_project(&mut self, p: &Value, c: Combo) {
+        let ops = match (
+            self.d.doc.truth(),
+            lensbench_project::Project::from_json(&p.to_string()),
+        ) {
+            (Some(t), Ok(q)) => lensbench_project::doc_ops::diff(&t, &q).ok(),
+            _ => None,
+        };
+        let done = match ops {
+            Some(ops) if ops.is_empty() => true,
+            Some(ops) => self
+                .d
+                .doc
+                .apply_ops(&ops, None, &self.d.work, |_| {})
+                .is_ok(),
+            None => false,
+        };
+        if !done {
+            self.d.doc.combo = c;
+        }
     }
 
     /// 窓が描いた組合せの写し a を、正との差の操作で当てる（組合せを直接置かない）。文書が同じなら見え方だけを
