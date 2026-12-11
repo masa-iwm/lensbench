@@ -68,42 +68,6 @@ pub struct FaceMap {
 }
 
 impl FaceMap {
-    /// 組合せ c を組んだ系の面の表 rows と serve の `blocks`（往路 fwd・復路 back）から
-    pub fn new(
-        c: &Combo,
-        rows: Vec<FaceAt>,
-        fwd: Vec<(String, Vec<[usize; 2]>)>,
-        back: Vec<(String, Vec<[usize; 2]>)>,
-    ) -> FaceMap {
-        let ids = c.span_ids();
-        let stop = rows.iter().position(|r| r.stop);
-        let spans = crate::combo::spans_in(&fwd, stop, &ids, c.lead_stop());
-        FaceMap {
-            rows,
-            spans,
-            ids,
-            fwd,
-            back,
-        }
-    }
-
-    /// 要素ごとの面の範囲を与えて（呼ぶ側で計算済みのとき）
-    pub fn with_spans(
-        c: &Combo,
-        rows: Vec<FaceAt>,
-        spans: Vec<Option<[usize; 2]>>,
-        fwd: Vec<(String, Vec<[usize; 2]>)>,
-        back: Vec<(String, Vec<[usize; 2]>)>,
-    ) -> FaceMap {
-        FaceMap {
-            rows,
-            spans,
-            ids: c.span_ids(),
-            fwd,
-            back,
-        }
-    }
-
     /// 面 j を含む要素（経路に沿った番号）
     pub fn elem_at(&self, j: usize) -> Option<usize> {
         self.spans
@@ -200,31 +164,81 @@ impl PassRow {
     }
 }
 
-/// [`Combo::surface_fields`] の結果
+/// [`FaceMap::route`] の結果
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FaceEdit {
     /// 知らせ（往路・復路のほかの通りにも当たる、など）
     pub notes: Vec<String>,
 }
 
-impl Combo {
-    /// 組合せを組んだ系の面 j の値 fields を、組合せの要素に当てる（往路の 2 回目以降・復路の行は、同じ面の往路の行へ書く）。
-    /// solved は面の行と値の名前から、ソルブ・ピックアップで決まっていて変えられない理由。当てられなければ理由の誤りで、
-    /// そのときは組合せを変えない
-    pub fn surface_fields(
-        &mut self,
-        m: &FaceMap,
+/// 面の表の値の変更の当て先（[`FaceMap::route`]。組合せに当てるのは [`Combo::apply_face_write`]、文書の操作に
+/// するのは [`crate::doc_edit::face_ops`]）
+#[derive(Debug, Clone, PartialEq)]
+pub enum FaceWrite {
+    /// 物体面（image でない）・像面の値。row_t は今の系の物体面の厚さ
+    End {
+        image: bool,
+        j: usize,
+        row_t: f64,
+        fields: Map<String, Value>,
+    },
+    /// 前の絞りから最初の要素までの間隔
+    StopGap(f64),
+    /// 経路に沿った要素 k の後の空気（0 以上）
+    Gap { k: usize, t: f64 },
+    /// 要素 k の面 rel（座標ブレークを除く、系の並びの向き）の値。値はブロックを光が進む向きの符号
+    Face {
+        k: usize,
+        rel: usize,
+        key: String,
+        value: Value,
+    },
+    /// 硝材の変更で要素を分け直す（glass が空なら自作の玉の中を空気に）
+    Reshape { k: usize, rel: usize, glass: String },
+}
+
+/// 硝材の変更が要素の分け直しになるか（kind は要素 k の種類）: 面の並びにガラスを入れる、または自作の玉の最後で
+/// ない面の後を空気にする
+pub fn material_reshapes(
+    kind: Option<ElemKind>,
+    m: &FaceMap,
+    k: usize,
+    j: usize,
+    value: &Value,
+) -> bool {
+    let air = value.as_str().is_none_or(|g| g.trim().is_empty());
+    let last = m.spans[k].is_some_and(|s| s[1] == j);
+    match kind {
+        Some(ElemKind::Surfaces) => !air,
+        Some(ElemKind::Lens) => air && !last,
+        _ => false,
+    }
+}
+
+impl FaceMap {
+    /// 組んだ系の面 j の値 fields の当て先（往路の 2 回目以降・復路の行は、同じ面の往路の行へ）。solved は面の行と
+    /// 値の名前から、ソルブ・ピックアップで決まっていて変えられない理由、kind は経路に沿った要素の種類。当てられ
+    /// なければ理由の誤り
+    pub fn route(
+        &self,
         j: usize,
         fields: Map<String, Value>,
         solved: &dyn Fn(usize, &str) -> Option<String>,
-    ) -> Result<FaceEdit, String> {
+        kind: &dyn Fn(usize) -> Option<ElemKind>,
+    ) -> Result<(Vec<FaceWrite>, FaceEdit), String> {
+        let m = self;
         let mut out = FaceEdit::default();
         // 物体面・像面はプロジェクトの object・image と物体距離
         let last = m.rows.len().saturating_sub(1);
         if j == 0 || (j == last && last > 0) {
             let row_t = m.rows.get(j).map_or(0.0, |r| r.t);
-            self.end_fields(j != 0, j, row_t, fields)?;
-            return Ok(out);
+            let w = FaceWrite::End {
+                image: j != 0,
+                j,
+                row_t,
+                fields,
+            };
+            return Ok((vec![w], out));
         }
         let mut to: Vec<(usize, String, Value)> = Vec::new();
         match m.pass_row(j) {
@@ -252,25 +266,127 @@ impl Combo {
                 );
             }
         }
-        let n = to.len();
-        let fields: Vec<(usize, &str, &Value)> =
-            to.iter().map(|(r, k, v)| (*r, k.as_str(), v)).collect();
-        if n > 1 {
-            self.reshape_alone(m, &fields)?;
+        if to.len() > 1 {
+            let fields: Vec<(usize, &str, &Value)> =
+                to.iter().map(|(r, k, v)| (*r, k.as_str(), v)).collect();
+            m.reshape_alone(&fields, kind)?;
         }
         if let Some(why) = to.iter().find_map(|(row, k, _)| solved(*row, k)) {
             return Err(why);
         }
-        let mut c = self.clone();
-        for (row, key, value) in to {
-            c.system_face(m, row, &key, value)?;
-        }
-        *self = c;
-        Ok(out)
+        let writes = to
+            .into_iter()
+            .map(|(row, key, value)| m.write_of(row, &key, value, kind))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok((writes, out))
     }
 
-    /// 組合せの系の面 j の値 key を、組合せの要素に当てる（要素の最後の面の厚さは後の空気、ほかは要素の中身か面の上書き）。
-    /// 往路の 2 回目以降・復路の行の写し替えとソルブの確かめはしない（[`Combo::surface_fields`]）
+    /// 系の面 j の値 key の当て先（要素の最後の面の厚さは後の空気、ほかは要素の中身か面の上書き）。往路の 2 回目以降・
+    /// 復路の行の写し替えとソルブの確かめはしない（[`FaceMap::route`]）
+    pub fn write_of(
+        &self,
+        j: usize,
+        key: &str,
+        value: Value,
+        kind: &dyn Fn(usize) -> Option<ElemKind>,
+    ) -> Result<FaceWrite, String> {
+        let m = self;
+        let cannot = || tr("This value cannot be changed here").to_string();
+        let row = m.rows.get(j).ok_or_else(cannot)?;
+        let k = m.elem_at(j);
+        let x = value.as_f64();
+        Ok(match (k, key, x) {
+            // 前の絞りの厚さ = 絞りから最初の要素まで
+            (None, "t", Some(x)) if x >= 0.0 && row.stop => FaceWrite::StopGap(x),
+            (Some(k), "t", Some(x)) if m.spans[k].is_some_and(|s| s[1] == j) => {
+                // 要素の最後の面の厚さ = 後の空気（鏡の後は符号が逆）
+                let t = if row.t < 0.0 { -x } else { x };
+                if t < 0.0 {
+                    return Err(tr("The spacing must be 0 or more").into());
+                }
+                FaceWrite::Gap { k, t }
+            }
+            (Some(k), "material", _) if material_reshapes(kind(k), m, k, j, &value) => {
+                // 面の並びにガラスを入れる・自作の玉の中を空気にする: 要素を玉と面の並びに分け直す（11/16 masa 決定）
+                let a = m.spans[k].map(|s| s[0]).unwrap_or(j);
+                let glass = value
+                    .as_str()
+                    .map(str::trim)
+                    .unwrap_or_default()
+                    .to_string();
+                FaceWrite::Reshape {
+                    k,
+                    rel: m.rel(a, j),
+                    glass,
+                }
+            }
+            (Some(k), _, _) => {
+                let a = m.spans[k].map(|s| s[0]).unwrap_or(j);
+                // 表の値は系の符号、要素の値はブロックを光が進む向きの符号
+                FaceWrite::Face {
+                    k,
+                    rel: m.rel(a, j),
+                    key: key.to_string(),
+                    value: m.block_value(j, key, value),
+                }
+            }
+            _ => return Err(cannot()),
+        })
+    }
+
+    /// 面の値の変更の並び（系の面の番号・値の名前・値）に、要素を分け直す硝材の変更（[`material_reshapes`]）が
+    /// あれば誤り（分け直すと要素の番号と面の範囲が変わり、続く値が別の要素に当たるので、分け直しは 1 つの値だけで）
+    pub fn reshape_alone(
+        &self,
+        changes: &[(usize, &str, &Value)],
+        kind: &dyn Fn(usize) -> Option<ElemKind>,
+    ) -> Result<(), String> {
+        let reshape = changes.iter().any(|(j, key, v)| {
+            *key == "material"
+                && self
+                    .elem_at(*j)
+                    .is_some_and(|k| material_reshapes(kind(k), self, k, *j, v))
+        });
+        if reshape && changes.len() > 1 {
+            return Err(tr("A glass change that splits an element must be made alone (change the other values separately)").into());
+        }
+        Ok(())
+    }
+}
+
+impl Combo {
+    /// 経路に沿った要素の種類（[`FaceMap::route`] の kind）
+    pub fn elem_kind_at(&self, k: usize) -> Option<ElemKind> {
+        self.el(k).map(|p| p.kind)
+    }
+
+    /// 当て先 w を組合せに当てる。当てられなければ誤り（途中まで変えていることがあるので、呼ぶ側は写しに当てる）
+    pub fn apply_face_write(&mut self, w: FaceWrite) -> Result<(), String> {
+        let cannot = || tr("This value cannot be changed here").to_string();
+        match w {
+            FaceWrite::End {
+                image,
+                j,
+                row_t,
+                fields,
+            } => self.end_fields(image, j, row_t, fields)?,
+            FaceWrite::StopGap(x) => *self.stop_gap_mut() = x,
+            FaceWrite::Gap { k, t } => *self.gap_after(k).ok_or_else(cannot)? = t,
+            FaceWrite::Reshape { k, rel, glass } if glass.is_empty() => {
+                self.glass_out_of_lens(k, rel)?
+            }
+            FaceWrite::Reshape { k, rel, glass } => self.glass_into_surfaces(k, rel, &glass)?,
+            FaceWrite::Face { k, rel, key, value } => {
+                if let Some(p) = self.el_mut(k) {
+                    p.write_face(rel, &key, value)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// 組合せの系の面 j の値 key を、組合せの要素に当てる（[`FaceMap::write_of`] と [`Combo::apply_face_write`]）。
+    /// 往路の 2 回目以降・復路の行の写し替えとソルブの確かめはしない
     pub fn system_face(
         &mut self,
         m: &FaceMap,
@@ -278,77 +394,7 @@ impl Combo {
         key: &str,
         value: Value,
     ) -> Result<(), String> {
-        let rows = &m.rows;
-        let cannot = || tr("This value cannot be changed here").to_string();
-        let row = rows.get(j).ok_or_else(cannot)?;
-        let k = m.elem_at(j);
-        let x = value.as_f64();
-        match (k, key, x) {
-            // 前の絞りの厚さ = 絞りから最初の要素まで
-            (None, "t", Some(x)) if x >= 0.0 && row.stop => *self.stop_gap_mut() = x,
-            (Some(k), "t", Some(x)) if m.spans[k].is_some_and(|s| s[1] == j) => {
-                // 要素の最後の面の厚さ = 後の空気（鏡の後は符号が逆）
-                let air = if row.t < 0.0 { -x } else { x };
-                if air < 0.0 {
-                    return Err(tr("The spacing must be 0 or more").into());
-                }
-                *self.gap_after(k).ok_or_else(cannot)? = air;
-            }
-            (Some(k), "material", _) if self.material_reshapes(m, k, j, &value) => {
-                // 面の並びにガラスを入れる・自作の玉の中を空気にする: 要素を玉と面の並びに分け直す（11/16 masa 決定）
-                let a = m.spans[k].map(|s| s[0]).unwrap_or(j);
-                let rel = m.rel(a, j);
-                let glass = value
-                    .as_str()
-                    .map(str::trim)
-                    .unwrap_or_default()
-                    .to_string();
-                if glass.is_empty() {
-                    self.glass_out_of_lens(k, rel)?;
-                } else {
-                    self.glass_into_surfaces(k, rel, &glass)?;
-                }
-            }
-            (Some(k), _, _) => {
-                let a = m.spans[k].map(|s| s[0]).unwrap_or(j);
-                let rel = m.rel(a, j);
-                // 表の値は系の符号、要素の値はブロックを光が進む向きの符号
-                let value = m.block_value(j, key, value);
-                if let Some(p) = self.el_mut(k) {
-                    p.write_face(rel, key, value)?;
-                }
-            }
-            _ => return Err(cannot()),
-        }
-        Ok(())
-    }
-
-    /// 面の値の変更の並び（系の面の番号・値の名前・値）に、要素を分け直す硝材の変更（[`Combo::material_reshapes`]）が
-    /// あれば誤り（分け直すと要素の番号と面の範囲が変わり、続く値が別の要素に当たるので、分け直しは 1 つの値だけで）
-    pub fn reshape_alone(
-        &self,
-        m: &FaceMap,
-        changes: &[(usize, &str, &Value)],
-    ) -> Result<(), String> {
-        let reshape = changes.iter().any(|(j, key, v)| {
-            *key == "material"
-                && m.elem_at(*j)
-                    .is_some_and(|k| self.material_reshapes(m, k, *j, v))
-        });
-        if reshape && changes.len() > 1 {
-            return Err(tr("A glass change that splits an element must be made alone (change the other values separately)").into());
-        }
-        Ok(())
-    }
-
-    /// 硝材の変更が要素の分け直しになるか: 面の並びにガラスを入れる、または自作の玉の最後でない面の後を空気にする
-    pub fn material_reshapes(&self, m: &FaceMap, k: usize, j: usize, value: &Value) -> bool {
-        let air = value.as_str().is_none_or(|g| g.trim().is_empty());
-        let last = m.spans[k].is_some_and(|s| s[1] == j);
-        match self.el(k).map(|p| p.kind) {
-            Some(ElemKind::Surfaces) => !air,
-            Some(ElemKind::Lens) => air && !last,
-            _ => false,
-        }
+        let w = m.write_of(j, key, value, &|k| self.elem_kind_at(k))?;
+        self.apply_face_write(w)
     }
 }

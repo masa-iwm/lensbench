@@ -164,6 +164,33 @@ impl ComboDoc {
         self.views.get(&self.combo)
     }
 
+    /// 文書の操作を当てた正 truth と、それから作った組合せ combo にする（組合せと正の差を取り直さない）。版を進め、
+    /// 画面の行も正から作る
+    pub(crate) fn set_truth(&mut self, mut combo: Combo, truth: lensbench_project::Project) {
+        combo.freeze_ids();
+        self.combo = combo;
+        self.seen = Some(self.combo.clone());
+        self.rev += 1;
+        #[cfg(test)]
+        assert_eq!(
+            crate::app::doc_file::doc_of(&self.combo)
+                .ok()
+                .map(|p| serde_json::to_value(p).unwrap()),
+            Some(serde_json::to_value(&truth).unwrap()),
+            "the combination made from the document doesn't write it back"
+        );
+        self.truth = Some(truth);
+        self.truth_err = None;
+        #[cfg(test)]
+        self.check_round_trip();
+        if let Some(t) = &self.truth {
+            let lock = crate::doc_view::Lock::of(&self.combo);
+            let x = crate::doc_view::DocView::build(t, self.combo.active_state(), &lock);
+            self.views.put(self.rev, x);
+        }
+        self.views.set_rev(self.rev);
+    }
+
     /// 画面ごとに 1 回呼ぶ: 組合せが前の版と違えば版を進める（組合せを比べるのはここだけ）
     pub(crate) fn sync(&mut self) {
         if self.seen.as_ref() != Some(&self.combo) {

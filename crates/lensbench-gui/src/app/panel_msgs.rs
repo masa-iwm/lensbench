@@ -377,10 +377,20 @@ impl Core {
                         self.fail(tr("A locked element cannot be changed"));
                         return;
                     }
-                    if let Some(p) = self.d.doc.combo.el_mut(k) {
-                        p.with_edits(|v| {
-                            v.retain(|e| !(e.surface == i && names.contains(&e.field.as_str())))
-                        });
+                    let id = self.d.doc.view().span_ids().get(k).cloned();
+                    let ops = self.d.doc.truth().zip(id).and_then(|(t, id)| {
+                        lensbench_combo::doc_edit::drop_override(&t, &id, i, names)
+                    });
+                    let Some(ops) = ops else {
+                        self.fail(tr("This value cannot be changed here"));
+                        return;
+                    };
+                    if ops.is_empty() {
+                        return;
+                    }
+                    if let Err(e) = self.apply_doc_ops(&ops) {
+                        self.fail(e);
+                        return;
                     }
                     if !self.s.auto_build {
                         {

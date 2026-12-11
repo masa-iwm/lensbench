@@ -304,16 +304,37 @@ impl Core {
         let m = self.face_map(spans);
         let rows = &self.d.sys.ld_rows;
         let solved = |row: usize, k: &str| ld_combo::solved_reason(rows.get(row)?, k);
-        match self.d.doc.combo.surface_fields(&m, j, fields, &solved) {
-            Ok(r) => {
-                for n in r.notes {
-                    self.info(n);
-                }
-            }
+        let Some(t) = self.d.doc.truth() else {
+            self.fail(tr("The combination can't be written as a project"));
+            return;
+        };
+        let kind = |k: usize| {
+            use lensbench_combo::block_read::BlockRead;
+            lensbench_combo::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())
+        };
+        let (writes, out) = match m.route(j, fields, &solved, &kind) {
+            Ok(x) => x,
             Err(e) => {
                 self.fail(e);
                 return;
             }
+        };
+        // 文書の操作にして当てる。操作にできない変更（物体面・像面・要素の分け直し・状態の間隔）は組合せの写しに当てる
+        let state = self.d.doc.combo.active_state();
+        let r = match lensbench_combo::doc_edit::face_ops(&t, &m.ids, state, &writes) {
+            Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
+            None => {
+                let mut c = self.d.doc.combo.clone();
+                let r = writes.into_iter().try_for_each(|w| c.apply_face_write(w));
+                r.map(|()| self.d.doc.combo = c)
+            }
+        };
+        if let Err(e) = r {
+            self.fail(e);
+            return;
+        }
+        for n in out.notes {
+            self.info(n);
         }
         if !self.s.auto_build {
             {
@@ -337,13 +358,13 @@ impl Core {
                 mirror: r.material.eq_ignore_ascii_case("MIRROR"),
             })
             .collect();
-        FaceMap::with_spans(
-            &self.d.doc.combo,
+        FaceMap {
             rows,
-            spans.to_vec(),
-            self.d.sys.elem_blocks.clone(),
-            self.d.sys.elem_back.clone(),
-        )
+            spans: spans.to_vec(),
+            ids: self.d.doc.view().span_ids(),
+            fwd: self.d.sys.elem_blocks.clone(),
+            back: self.d.sys.elem_back.clone(),
+        }
     }
 
     /// 組合せの系の面 j（系の面の番号）の要素と、要素の面の番号（座標ブレークを除く）

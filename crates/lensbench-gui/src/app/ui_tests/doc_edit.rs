@@ -1,0 +1,186 @@
+//! レンズデータの表の値の変更を文書の操作にする口（[`lensbench_combo::doc_edit::face_ops`]）が、前の当て方（組合せに
+//! 当てて文書にする）と同じ文書になる
+
+use super::*;
+use lensbench_combo::face_edit::FaceWrite;
+
+/// 面の表の行ごと・値ごとに、操作にした変更と組合せに当てた変更が同じ文書になり、当てられない変更はどちらも断る
+#[test]
+fn face_ops_match_the_combination_edit() {
+    let _g = serial();
+    let r = root();
+    let mut native = 0;
+    for (f, state) in [
+        ("P3_fold", None),
+        ("P5_triplet_blocks", None),
+        ("P6_states_focus_group", None),
+        ("P6_states_focus_group", Some("near")),
+        ("P7_zmx_groups", None),
+        ("P8_catalog_two", None),
+        ("P11_flat_double_pass", None),
+        ("P13_spherical_fold", None),
+        ("P17_zoom_three_groups", None),
+        ("P19_tube_cage", None),
+        ("P20_mach_zehnder", None),
+    ] {
+        let mut h = harness(Args {
+            open: Some(r.join(format!("examples/projects/{f}.json"))),
+            glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+            lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+            ..Args::default()
+        });
+        settle(&mut h);
+        if let Some(s) = state {
+            h.state_mut().c.d.doc.combo.state = Some(s.into());
+            h.run_steps(1);
+            settle(&mut h);
+        }
+        let core = &mut h.state_mut().c;
+        let t = core.d.doc.truth().expect("truth");
+        let view = core.d.doc.view();
+        let spans = lens_data::elem_spans(
+            &view.span_ids(),
+            &core.d.sys.elem_blocks,
+            view.lead_stop,
+            &core.d.sys.ld_rows,
+        );
+        let m = core.face_map(&spans);
+        let combo = core.d.doc.combo.clone();
+        let st = combo.active_state();
+        let rows = core.d.sys.ld_rows.clone();
+        assert!(rows.len() > 2, "{f}");
+        let kind = |k: usize| {
+            use lensbench_combo::block_read::BlockRead;
+            lensbench_combo::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())
+        };
+        for (j, row) in rows.iter().enumerate().take(rows.len() - 1).skip(1) {
+            let tries = [
+                ("r", json!(if row.r == 0.0 { 50.0 } else { row.r * 1.1 })),
+                ("c", json!(0.01)),
+                ("k", json!(-0.5)),
+                ("semi", json!(row.semi + 0.5)),
+                ("semi", json!("auto")),
+                ("t", json!(row.t.abs() + 0.25)),
+                ("material", json!("N-BK7")),
+                ("coating", json!("AR")),
+                ("asph", json!([0.0, 1e-5])),
+                ("comment", json!("x")),
+            ];
+            for (key, value) in tries {
+                let mut fields = Map::new();
+                fields.insert(key.into(), value.clone());
+                let Ok((writes, _)) = m.route(j, fields, &|_, _| None, &kind) else {
+                    continue;
+                };
+                let mut c = combo.clone();
+                let old = writes
+                    .iter()
+                    .try_for_each(|w| c.apply_face_write(w.clone()))
+                    .map(|()| {
+                        c.freeze_ids();
+                        c.follow_base_edits(&t);
+                        serde_json::to_value(crate::app::doc_file::doc_of(&c).unwrap()).unwrap()
+                    });
+                let Some(new) = lensbench_combo::doc_edit::face_ops(&t, &m.ids, st, &writes) else {
+                    // 中に並びを持つ要素（分岐した BS）の面だけが前の当て方に回る
+                    let nested = |k: &usize| {
+                        let b = lensbench_combo::doc_edit::find_block(&t.blocks, &m.ids[*k]);
+                        matches!(b, Some(lensbench_project::Block::Splitter { spec, .. }) if !spec.ports.is_empty())
+                    };
+                    assert!(
+                        writes.iter().any(|w| match w {
+                            FaceWrite::Face { k, .. } => nested(k),
+                            _ => true,
+                        }),
+                        "{f} {st:?} surface {j} {key}: a face value falls back"
+                    );
+                    continue;
+                };
+                let new = new.and_then(|ops| lensbench_project::doc_ops::apply(&t, &ops));
+                let new = new.map(|p| serde_json::to_value(p).unwrap());
+                match (old, new) {
+                    (Ok(a), Ok(b)) => {
+                        assert_eq!(a, b, "{f} {st:?} surface {j} {key}={value}");
+                        native += 1;
+                    }
+                    (Err(_), Err(_)) => {}
+                    (a, b) => panic!("{f} {st:?} surface {j} {key}={value}: {a:?} / {b:?}"),
+                }
+            }
+        }
+    }
+    assert!(native > 300, "{native}");
+}
+
+/// 組合せの系で表の値を変えると元に戻す段が 1 つ積まれ、元に戻す・やり直すで文書の正と組合せが前・後に戻る
+#[test]
+fn face_edit_undoes_and_redoes() {
+    let _g = serial();
+    let r = root();
+    for (f, state) in [
+        ("P6_states_focus_group", Some("near")),
+        ("P20_mach_zehnder", None),
+    ] {
+        let mut h = harness(Args {
+            open: Some(r.join(format!("examples/projects/{f}.json"))),
+            glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+            lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+            ..Args::default()
+        });
+        settle(&mut h);
+        if let Some(s) = state {
+            h.state_mut().c.d.doc.combo.state = Some(s.into());
+            h.run_steps(1);
+            settle(&mut h);
+        }
+        // 要素の中の面の半径と、要素の最後の面の厚さ（後の空気）
+        let core = &h.state().c;
+        let view = core.d.doc.view();
+        let spans = lens_data::elem_spans(
+            &view.span_ids(),
+            &core.d.sys.elem_blocks,
+            view.lead_stop,
+            &core.d.sys.ld_rows,
+        );
+        let rows = core.d.sys.ld_rows.clone();
+        // 曲率を持つ面のある要素（BS・鏡の面は平面）
+        let s = spans
+            .iter()
+            .flatten()
+            .find(|s| rows[s[0]].r.is_finite() && rows[s[0]].r != 0.0)
+            .or(spans.iter().flatten().next())
+            .copied()
+            .expect("an element");
+        let mut edits = vec![(s[1], lens_data::Col::T, json!(rows[s[1]].t.abs() + 0.5))];
+        if rows[s[0]].r.is_finite() && rows[s[0]].r != 0.0 {
+            edits.insert(0, (s[0], lens_data::Col::R, json!(rows[s[0]].r * 1.2)));
+        }
+        for (j, col, value) in edits {
+            let c0 = h.state().c.d.doc.combo.clone();
+            let p0 = h.state_mut().c.d.doc.project();
+            let depth0 = h.state().c.undo_list(true).len();
+            h.state_mut().update(Msg::LensData(lens_data::Act::Edit {
+                j,
+                col,
+                value: value.clone(),
+            }));
+            settle(&mut h);
+            let c1 = h.state().c.d.doc.combo.clone();
+            let p1 = h.state_mut().c.d.doc.project();
+            assert_ne!(p0, p1, "{f} surface {j} {col:?}={value}");
+            assert_eq!(
+                h.state().c.undo_list(true).len(),
+                depth0 + 1,
+                "{f} surface {j}"
+            );
+            h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+            settle(&mut h);
+            assert_eq!(h.state().c.d.doc.combo, c0, "{f} surface {j}: undo");
+            assert_eq!(h.state_mut().c.d.doc.project(), p0, "{f} surface {j}: undo");
+            h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
+            settle(&mut h);
+            assert_eq!(h.state().c.d.doc.combo, c1, "{f} surface {j}: redo");
+            assert_eq!(h.state_mut().c.d.doc.project(), p1, "{f} surface {j}: redo");
+        }
+    }
+}

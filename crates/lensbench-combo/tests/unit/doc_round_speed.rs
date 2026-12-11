@@ -106,3 +106,61 @@ fn round_trip_speed() {
         124 * 2
     );
 }
+
+/// 面の表の値の変更 1 回: 前の当て方（組合せに書いてプロジェクトの差を取る）と、文書の操作にして当て組合せを作り直す
+/// 当て方（[`lensbench_combo::doc_edit::face_ops`]）と、組合せを変わった所だけ合わせる当て方（`Combo::follow_doc`）。普段は回さない:
+/// `cargo test --profile ci -p lensbench-combo -- --ignored face_edit_speed --nocapture`
+#[test]
+#[ignore]
+fn face_edit_speed() {
+    use lensbench_combo::face_edit::FaceWrite;
+    let mut base = big();
+    base.freeze_ids();
+    let p0 = project(&base);
+    let ids = base.span_ids();
+    let n = 20;
+    let time = |f: &mut dyn FnMut(usize)| {
+        let t = std::time::Instant::now();
+        for k in 0..n {
+            f(k);
+        }
+        t.elapsed().as_secs_f64() * 1e3 / n as f64
+    };
+    let w = |k: usize| FaceWrite::Gap {
+        k: 3,
+        t: 10.0 + k as f64,
+    };
+    let old = time(&mut |k| {
+        let mut c = base.clone();
+        c.apply_face_write(w(k)).unwrap();
+        let (_, _q) = diff_applied(&p0, &project(&c)).unwrap();
+    });
+    let new = time(&mut |k| {
+        let ops = lensbench_combo::doc_edit::face_ops(&p0, &ids, None, &[w(k)])
+            .unwrap()
+            .unwrap();
+        let q = apply(&p0, &ops).unwrap();
+        let _ = Combo::from_project(
+            &serde_json::to_value(&q).unwrap(),
+            std::path::Path::new("."),
+        )
+        .unwrap();
+    });
+    let follow = time(&mut |k| {
+        let ops = lensbench_combo::doc_edit::face_ops(&p0, &ids, None, &[w(k)])
+            .unwrap()
+            .unwrap();
+        let q = apply(&p0, &ops).unwrap();
+        let mut c = base.clone();
+        assert!(c.follow_doc(&q, &ops), "{ops:?}");
+    });
+    let ops_only = time(&mut |k| {
+        let ops = lensbench_combo::doc_edit::face_ops(&p0, &ids, None, &[w(k)])
+            .unwrap()
+            .unwrap();
+        let _ = apply(&p0, &ops).unwrap();
+    });
+    println!(
+        "combination edit + diff {old:.2} ms, ops + rebuild {new:.2} ms, ops + follow {follow:.2} ms (ops alone {ops_only:.2} ms)"
+    );
+}

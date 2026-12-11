@@ -23,6 +23,8 @@ mod follow;
 mod flows;
 // 文書の行の写しの古さ
 mod doc_view;
+// 面の表の値の変更を文書の操作に
+mod doc_edit;
 
 /// リポジトリの根（public/）
 fn root() -> PathBuf {
