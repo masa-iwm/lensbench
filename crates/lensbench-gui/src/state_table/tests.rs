@@ -432,6 +432,7 @@ fn sheet_cells_and_set() {
         cache: &cache,
         stops: &[],
         surf_no: &|_, _, _| None,
+        ranges: &[],
         acts: Default::default(),
     };
     assert_eq!(sh.cols(), 4);
@@ -484,6 +485,7 @@ fn sheet_move_cols_and_add_rows() {
         cache: &cache,
         stops: &[],
         surf_no: &|_, _, _| None,
+        ranges: &[],
         acts: Default::default(),
     };
     assert!(!sh.can_move_col(0) && !sh.can_move_col(1));
@@ -542,7 +544,7 @@ fn sheet_keys_reach_state_values() {
             };
             let _ = ctx.run_ui(raw, |root| {
                 egui::CentralPanel::default().show(root, |ui| {
-                    super::ui(ui, c, view, &none, &[], &|_, _, _| None);
+                    super::ui(ui, c, view, &none, &[], &|_, _, _| None, &[]);
                 });
             });
             // 当てる側の代わりに、表の編集を組合せに当てる
@@ -1060,6 +1062,7 @@ fn zmx_ops_filter_and_add() {
         cache: &cache,
         stops: &[],
         surf_no: &surf_no,
+        ranges: &[],
         acts: Default::default(),
     };
     let Some(crate::widgets::sheet::Cell {
@@ -1112,6 +1115,7 @@ fn zmx_op_thic_of_last_surface_adds_air() {
         cache: &cache,
         stops: &[],
         surf_no: &surf_no,
+        ranges: &[],
         acts: Default::default(),
     };
     let ops = sh.addable_ops();
@@ -1324,6 +1328,77 @@ fn table_edits_match_the_combination() {
     }
     eprintln!("same {same} skipped {skipped}");
     assert!(same > 100, "{same} {skipped}");
+}
+
+/// 動かす量の範囲（ranges）の外の値のセルに注意を出す: 見本 P6 の群 front の移動を −0.3〜0.5、物体距離を 1000 以上に
+/// すると、状態 near の 2 つ（−0.4・500）だけが外。範囲を書いていない行・範囲の中の値には出さない
+#[test]
+fn out_of_range_cells_warn() {
+    use crate::widgets::sheet::Sheet;
+    use lensbench_project::ranges::Range;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let v: Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("P6_states_focus_group.json")).unwrap(),
+    )
+    .unwrap();
+    let mut c = Combo::from_project(&v, &root).unwrap();
+    let ranges = vec![
+        Range {
+            value: "front.shift".into(),
+            min: Some(-0.3),
+            max: Some(0.5),
+        },
+        Range {
+            value: "object_distance".into(),
+            min: Some(1000.0),
+            max: None,
+        },
+    ];
+    let g = c
+        .groups()
+        .iter()
+        .position(|g| g.name == "front")
+        .expect("front");
+    let rows = [
+        Item::Shift(g),
+        Item::Sys(SysQ::ObjDist),
+        Item::Sys(SysQ::Telecentric),
+    ];
+    let cols: Vec<Option<String>> = std::iter::once(None)
+        .chain(c.state_list().into_iter().map(Some))
+        .collect();
+    let near = 1 + cols
+        .iter()
+        .position(|x| x.as_deref() == Some("near"))
+        .unwrap();
+    let far = 1 + cols
+        .iter()
+        .position(|x| x.as_deref() == Some("far"))
+        .unwrap();
+    let none = |_: &Face| None;
+    let cache = HashMap::new();
+    let sh = sheet_view::McSheet {
+        c: &mut c,
+        rows: rows.iter().cloned().map(sheet_view::Row::It).collect(),
+        cols,
+        now: &none,
+        cache: &cache,
+        stops: &[],
+        surf_no: &|_, _, _| None,
+        ranges: &ranges,
+        acts: Default::default(),
+    };
+    for r in 0..2 {
+        let cell = sh.cell(r, near);
+        assert!(cell.warn, "row {r}: {:?}", cell.text);
+        assert!(
+            cell.tip.contains("-0.3") || cell.tip.contains("1000"),
+            "{}",
+            cell.tip
+        );
+        assert!(!sh.cell(r, far).warn, "row {r} far");
+    }
+    assert!(!sh.cell(2, near).warn);
 }
 
 /// 取り込みの中の群の移動の行は、基本の列に打ち込むと群の基本の移動になる（前は黙って元に戻った）。状態の列は

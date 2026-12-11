@@ -116,6 +116,15 @@ impl ComboDoc {
         self.truth.clone().filter(|_| self.truth_err.is_none())
     }
 
+    /// 動かす量の範囲（文書の正の `ranges`）。組合せは範囲を持たず、組合せの変更で範囲は変わらないので、前の
+    /// [`ComboDoc::sync`] の正のものを借りる（毎フレーム描く表から呼ぶので、組み直しも写しもしない）
+    pub(crate) fn ranges(&self) -> &[lensbench_project::ranges::Range] {
+        match &self.truth {
+            Some(p) => &p.ranges,
+            None => &[],
+        }
+    }
+
     /// 組合せの変更を正に当てる（組合せのプロジェクトとの差を操作にして）
     fn absorb(&mut self) {
         let p = match crate::app::doc_file::doc_of(&self.combo) {

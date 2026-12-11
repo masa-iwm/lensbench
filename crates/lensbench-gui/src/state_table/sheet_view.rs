@@ -43,6 +43,8 @@ pub(super) struct McSheet<'a> {
     pub cache: &'a HashMap<Face, Value>,
     pub stops: &'a [(Loc, usize)],
     pub surf_no: SurfNo<'a>,
+    /// 動かす量の範囲（プロジェクトの `ranges`）。外の値のセルに注意を出す
+    pub ranges: &'a [lensbench_project::ranges::Range],
     pub acts: RefCell<Vec<Act>>,
 }
 
@@ -379,6 +381,10 @@ impl Sheet for McSheet<'_> {
             Val::Unknown => Cell::text("").hint("—").tip(tr(
                 "The base value is read from the built system; select Base once to read it",
             )),
+        };
+        let cell = match it.out_of_range(self.c, self.ranges, &v) {
+            Some(why) => cell.warn(why),
+            None => cell,
         };
         cell.mark(own).ro(locked)
     }

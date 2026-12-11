@@ -231,8 +231,10 @@ impl Core {
             let map = if cb { &cbs } else { &faces };
             map.get(&(l.clone(), i)).copied()
         };
+        // 動かす量の範囲（文書の正が持つ。組合せは持たない。数行なので写して表に渡す）
+        let ranges = self.d.doc.ranges().to_vec();
         edit::stage(&mut self.d.doc.combo, &mut self.msgs, |c| {
-            crate::state_table::ui(ui, c, &mut self.d.p.states, &now, &stops, &surf_no)
+            crate::state_table::ui(ui, c, &mut self.d.p.states, &now, &stops, &surf_no, &ranges)
         });
         self.apply_mc_edits();
     }

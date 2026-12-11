@@ -293,3 +293,39 @@ fn flow_lens_data_object_image() {
     assert!(rows[0].material.starts_with("1.333"), "{:?}", rows[0]);
     assert_eq!(rows[rows.len() - 1].r, -120.0);
 }
+
+/// 動かす量の範囲: 見本 P6 に範囲（群 front の移動は −0.3〜0.5）を書いたプロジェクトを開く → 多重構成の表を出す →
+/// 表が文書の範囲を受け取り、状態 near の移動（−0.4）のセルが範囲の外になる
+#[test]
+fn flow_multi_config_out_of_range() {
+    let r = root();
+    let text = std::fs::read_to_string(r.join(P6))
+        .unwrap()
+        .replace("../../tests/", &format!("{}/", r.join("tests").display()));
+    let mut v: Value = serde_json::from_str(&text).unwrap();
+    v["ranges"] = serde_json::json!([{ "value": "front.shift", "min": -0.3, "max": 0.5 }]);
+    let f = std::env::temp_dir().join(format!("lb_ranges_flow_{}.json", std::process::id()));
+    std::fs::write(&f, v.to_string()).unwrap();
+    let mut d = Drive::new(
+        "multi-config out of range",
+        Args {
+            open: Some(f.clone()),
+            glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+            ..Args::default()
+        },
+    );
+    let _ = std::fs::remove_file(&f);
+    d.press_role("Multi-Config", egui::accesskit::Role::Tab);
+    d.settle();
+    let ranges = d.app().c.d.doc.ranges().to_vec();
+    assert_eq!(ranges.len(), 1, "{}", d.app().test_state());
+    let c = &d.app().c.d.doc.combo;
+    let g = c
+        .groups()
+        .iter()
+        .position(|g| g.name == "front")
+        .expect("front");
+    let shift = c.group_state_shift(g, "near").expect("near shift");
+    assert!(!ranges[0].contains(shift), "{shift}");
+    d.expect("Row 1 near", "the multi-config table is not shown");
+}

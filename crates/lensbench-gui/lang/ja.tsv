@@ -2523,6 +2523,7 @@ The gap {} of the pair has no value (the set was not optimized)	2 枚組の間�
 Spacer in air {}	間隔環として空気 {} に
 Spacer in air {}, z {} mm	間隔環として空気 {} に、z {} mm
 A spacer ring in this air: the air thickness is solved so that the ring's length is the edge thickness where it touches the lenses (give the air an id to list it here)	この空気に間隔環を入れる: 環がレンズに当たる所のコバ厚が環の長さになるように、空気の厚みを解きます（ここに出すには空気に id を付けてください）
+Out of the range of {} ({} to {})	{} の範囲（{}〜{}）の外です
 0 is the same as the size	0 はサイズと同じです
 Clip to the faces	面で切る
 Corner cube	コーナーキューブ

@@ -558,6 +558,46 @@ impl Item {
         })
     }
 
+    /// 動かす量の範囲（プロジェクトの `ranges`）の住所。範囲を書ける行（後の空気・偏心と傾き・群の移動・物体距離）
+    /// でなければ None
+    fn range_key(&self, c: &Combo) -> Option<String> {
+        const KEYS: [&str; 5] = ["decenter/0", "decenter/1", "tilt/0", "tilt/1", "tilt/2"];
+        match self {
+            Item::Air(l) => Some(format!("{}.t", c.air_key(l, 0)?)),
+            Item::Place(l, k) => Some(format!("{}.{}", c.elem_key(l)?, KEYS.get(*k)?)),
+            Item::Shift(g) => Some(format!("{}.shift", c.groups().get(*g)?.name)),
+            Item::Sys(SysQ::ObjDist) => Some("object_distance".into()),
+            _ => None,
+        }
+    }
+
+    /// 値 v がこの行の範囲（ranges）の外なら、注意の文
+    fn out_of_range(
+        &self,
+        c: &Combo,
+        ranges: &[lensbench_project::ranges::Range],
+        v: &Val,
+    ) -> Option<String> {
+        if ranges.is_empty() {
+            return None;
+        }
+        let x = match v {
+            Val::Num(x) => *x,
+            Val::Text(t) => t.trim().parse().ok()?,
+            _ => return None,
+        };
+        let key = self.range_key(c)?;
+        let r = ranges.iter().find(|r| r.value == key)?;
+        if r.contains(x) {
+            return None;
+        }
+        let end = |v: Option<f64>| v.map_or("—".to_string(), crate::json_view::fmt_num);
+        Some(trf(
+            "Out of the range of {} ({} to {})",
+            &[&key, &end(r.min), &end(r.max)],
+        ))
+    }
+
     /// ロックで変えられない行（ロックした要素の面の値、位置もロックした要素の空気・偏心・傾き）
     fn locked(&self, c: &Combo) -> bool {
         match self {
@@ -1161,6 +1201,7 @@ pub(crate) fn ui(
     now: FaceNow,
     stops: &[(Loc, usize)],
     surf_no: SurfNo,
+    ranges: &[lensbench_project::ranges::Range],
 ) -> bool {
     let weak = theme::weak_text(ui.visuals());
     let mut changed = false;
@@ -1246,6 +1287,7 @@ pub(crate) fn ui(
         cache: &view.base_cache,
         stops,
         surf_no,
+        ranges,
         acts: Default::default(),
     };
     changed |= crate::widgets::sheet::show(ui, "state_table", &mut view.sheet, &mut sh);

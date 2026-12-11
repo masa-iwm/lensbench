@@ -55,6 +55,8 @@ pub(crate) struct Cell {
     pub mark: bool,
     /// 文字を右のセルへはみ出して描く（コメントの行。右のセルは空にしておく）
     pub overflow: bool,
+    /// 注意の色の枠で目立たせる（動かす量の範囲の外の値など。理由は tip に）
+    pub warn: bool,
 }
 
 impl Cell {
@@ -68,6 +70,7 @@ impl Cell {
             shown: None,
             mark: false,
             overflow: false,
+            warn: false,
         }
     }
     pub(crate) fn text(t: impl Into<String>) -> Cell {
@@ -106,6 +109,12 @@ impl Cell {
     }
     pub(crate) fn overflow(mut self) -> Cell {
         self.overflow = true;
+        self
+    }
+    /// 注意の枠と、その理由（ポインタを当てたときの説明）
+    pub(crate) fn warn(mut self, why: impl Into<String>) -> Cell {
+        self.warn = true;
+        self.tip = why.into();
         self
     }
     pub(crate) fn mark(mut self, m: bool) -> Cell {
@@ -824,6 +833,13 @@ fn cell_ui(
             rect,
             2.0,
             egui::Stroke::new(1.5_f32, accent),
+            egui::StrokeKind::Inside,
+        );
+    } else if cell.warn {
+        ui.painter().rect_stroke(
+            rect.shrink(1.0),
+            2.0,
+            egui::Stroke::new(1.5_f32, ui.visuals().warn_fg_color),
             egui::StrokeKind::Inside,
         );
     } else if cell.mark {
