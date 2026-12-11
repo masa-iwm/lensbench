@@ -201,6 +201,29 @@ fn a_tilted_lens_before_a_medium_gap_is_a_unit() {
     for id in ["L", "L2"] {
         assert!(s.find_unit(id).is_some(), "{id}");
     }
+    // 後ろの玉に id が無くても、読込の玉（lens1）は残った範囲で作り直す
+    let p = Project::from_json(&format!(
+        r#"{{ {HEAD} "blocks": [{{"type": "stop"}}, {{"type": "air", "t": 5}},
+          {{"type": "lens", "id": "L", "tilt": [5, 0, 0], "source": {{"surfaces": [{{"radius": 20, "t": 3, "medium": "N-BK7"}}, {{"radius": -20}}]}}}},
+          {{"type": "air", "t": 40, "medium": 1.33}},
+          {{"type": "lens", "source": {{"surfaces": [{{"radius": 30, "t": 2, "medium": "N-BK7"}}, {{"radius": -30}}]}}}},
+          {{"type": "air", "t": 20}}] }}"#
+    ))
+    .unwrap();
+    let s = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+    let l = &s.units[s.find_unit("L").unwrap()];
+    let a = &s.units[s.find_unit("lens1").unwrap()];
+    assert!(a.auto);
+    // 後ろの玉の 2 面だけ（L の範囲と重ならない）
+    assert_eq!(a.spans.len(), 1);
+    assert_eq!(
+        a.spans[0][1] - a.spans[0][0],
+        1,
+        "{:?} {:?}",
+        a.spans,
+        l.spans
+    );
+    assert!(a.spans[0][0] > l.spans[0][1]);
 }
 
 /// 玉 L1（置き方 place）の展開の面（座標ブレークを除く）の頂点と光軸の向き。vars は展開した系に当てる玉の動き

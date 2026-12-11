@@ -801,7 +801,9 @@ pub(crate) fn expand_body(
                     })
                 })
         };
+        let mut dropped = Vec::new();
         while let Some(u) = s.units.iter().position(partly) {
+            dropped.push(s.units[u].clone());
             s.remove_unit(u)?;
         }
         match s.define_unit(id, &spans, [0.0; 3]) {
@@ -812,7 +814,10 @@ pub(crate) fn expand_body(
                 s.edit_raw(|rx| {
                     rx.units[u].shift = shift;
                     Ok(())
-                })?
+                })?;
+                for d in &dropped {
+                    leftover_autos(&mut s, d, &spans)?;
+                }
             }
             Err(e) => warn.push(Note::new(
                 NoteKind::Unit,
@@ -1375,4 +1380,55 @@ pub(crate) fn surf_at_index(
         SurfAt::End(EndSurf::Image) => Ok(Some(s.image())),
         SurfAt::Block(f) => block_face_of(s, f, map),
     }
+}
+
+/// 外した読込の玉 d の範囲のうち、ブロックの範囲 taken の外に残った所（端の座標ブレークを除き、面が 2 つ以上）を、
+/// 読込の玉に作り直す（液浸の間隔の後ろの id の無い玉が、玉のパラメータを失わないように）。名前は d の名前、
+/// 2 つ目からは `_2` … を付ける。作れなければ（名前・範囲が重なる）作らない
+fn leftover_autos(
+    s: &mut System,
+    d: &lensbench_core::units::Unit,
+    taken: &[[usize; 2]],
+) -> lensbench_core::Result<()> {
+    let mut pieces = Vec::new();
+    for b in &d.spans {
+        let mut lo = b[0];
+        let mut cuts: Vec<[usize; 2]> = taken
+            .iter()
+            .filter(|a| !(a[1] < b[0] || b[1] < a[0]))
+            .copied()
+            .collect();
+        cuts.sort();
+        for a in cuts.iter().chain(std::iter::once(&[b[1] + 1, b[1] + 1])) {
+            if a[0] > lo {
+                pieces.push([lo, a[0] - 1]);
+            }
+            lo = lo.max(a[1] + 1);
+        }
+    }
+    let mut k = 0;
+    for [mut lo, mut hi] in pieces {
+        while lo < hi && s.surfaces[lo].is_coord_break() {
+            lo += 1;
+        }
+        while hi > lo && s.surfaces[hi].is_coord_break() {
+            hi -= 1;
+        }
+        if hi <= lo {
+            continue;
+        }
+        k += 1;
+        let name = if k == 1 {
+            d.name.clone()
+        } else {
+            format!("{}_{k}", d.name)
+        };
+        if let Ok(u) = s.define_unit(&name, &[[lo, hi]], [0.0; 3]) {
+            s.edit_raw(|rx| {
+                rx.units[u].auto = true;
+                Ok(())
+            })?;
+        }
+    }
+    Ok(())
 }

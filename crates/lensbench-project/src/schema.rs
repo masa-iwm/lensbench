@@ -76,11 +76,7 @@ pub fn schema(name: &str) -> Option<Value> {
 /// 名前のスキーマ。検出器は `kinds` だけ（空なら組み込みのブロックと、何でもよい検出器のブロックだけ）
 pub fn schema_with(name: &str, kinds: &[detectors::DetectorKind]) -> Option<Value> {
     let (mut v, title) = match name {
-        "project" => {
-            let mut v = gen::<Project>();
-            type_states(&mut v);
-            (v, "lensbench プロジェクトファイル")
-        }
+        "project" => (gen::<Project>(), "lensbench プロジェクトファイル"),
         "system" => {
             let mut v = gen::<SystemFile>();
             allow_nonfinite(&mut v);
@@ -105,6 +101,10 @@ pub fn schema_with(name: &str, kinds: &[detectors::DetectorKind]) -> Option<Valu
         _ => return None,
     };
     add_detectors(&mut v, kinds);
+    // 状態の値の型は検出器を足した後に（登録した種類の項目も状態で変えられる）
+    if name == "project" {
+        type_states(&mut v);
+    }
     finish(&mut v, name, title);
     Some(v)
 }
@@ -163,8 +163,8 @@ fn sorted(v: &Value) -> Value {
 
 /// 状態の `system`・`set` の値に型を付ける（Rust では自由な表で持ち、変えてよいかは読むときに型で確かめる。
 /// [`crate::Project::with_state`]）。`system` はプロジェクトの最上位の項目（`blocks`・`states`・`beams` を除く）、
-/// `set` の値は組み込みのブロックか取り込みの群の項目（`type`・`id`・`blocks`・`groups` を除く）のどれかの種類の
-/// 項目だけ。どれも省いてよい
+/// `set` の値は組み込みのブロック・登録した検出器の種類か取り込みの群の項目（`type`・`id`・`blocks`・`groups` を除く）の
+/// どれかの種類の項目だけ。どれも省いてよい。登録していない検出器の種類の項目はスキーマには載らない（読むときは受ける）
 fn type_states(v: &mut Value) {
     let partial = |props: &Map<String, Value>, skip: &[&str]| -> Value {
         let p: Map<String, Value> = props

@@ -107,6 +107,14 @@ fn detector_is_read_written() {
     assert!(blocks
         .iter()
         .any(|b| b.pointer("/properties/type/const") == Some(&json!("toy_camera"))));
+    // 状態で登録した種類の項目を変えられる（スキーマも読む側も）。知らない項目はスキーマで誤り
+    let val = jsonschema::validator_for(&sc).unwrap();
+    let mut st = v.clone();
+    st["states"] = json!([{"name": "S", "set": {"C": {"pixel": 0.01}}}]);
+    assert!(val.is_valid(&st));
+    Project::from_json(&st.to_string()).unwrap();
+    st["states"][0]["set"]["C"] = json!({"pixle": 0.01});
+    assert!(!val.is_valid(&st));
 }
 
 #[test]
