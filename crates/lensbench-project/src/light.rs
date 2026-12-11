@@ -11,6 +11,26 @@ use serde_json::{Map, Value};
 
 use crate::Project;
 
+/// 検出器の最初の面に届く光（光量の通し計算から。検出器が電子数の像を作るのに使う）
+#[derive(Debug, Clone, PartialEq)]
+pub struct DetectorLight {
+    /// 光源の id（パワーを与えたときは "power"）
+    pub source: String,
+    /// どこから決めたか: "sources"（プロジェクトの光源）か "power"（与えたパワー）
+    pub from: String,
+    /// システムの波長 [µm]
+    pub waves_um: Vec<f64>,
+    /// その波長で届くパワー [W]
+    pub power_w: Vec<f64>,
+}
+
+impl DetectorLight {
+    /// 届くパワーの和 [W]
+    pub fn total_w(&self) -> f64 {
+        self.power_w.iter().sum()
+    }
+}
+
 /// プランク定数 [J s]
 const PLANCK: f64 = 6.626_070_15e-34;
 /// 光速 [m/s]
@@ -497,6 +517,17 @@ impl Sensor {
     /// 波長 l [µm] の光 1 J が作る電子の数（QE × λ / (h c)）
     pub fn electrons_per_joule(&self, l: f64) -> lensbench_core::Result<f64> {
         Ok(self.qe_at(l)? * l * 1e-6 / (PLANCK * LIGHT_SPEED))
+    }
+
+    /// 届く光 l の電子の数の毎秒（波長ごとに QE × λ / (h c) を掛けて足す）
+    pub fn electron_rate(&self, l: &DetectorLight) -> lensbench_core::Result<f64> {
+        let mut e = 0.0;
+        for (&um, &w) in l.waves_um.iter().zip(&l.power_w) {
+            if w > 0.0 {
+                e += w * self.electrons_per_joule(um)?;
+            }
+        }
+        Ok(e)
     }
 
     /// 値の誤り

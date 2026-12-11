@@ -11,7 +11,7 @@ use lensbench_analysis::defs::ray_transmissions;
 use lensbench_analysis::{Analysis, BlockMap, Cx, Meta, Variant};
 
 use super::power_link;
-use lensbench_project::light::{ApertureSize, Camera, Sensor};
+use lensbench_project::light::{ApertureSize, Camera, DetectorLight, Sensor};
 use lensbench_project::{LightSource, Project};
 
 /// 光量の通し計算の設定
@@ -124,7 +124,7 @@ pub(super) fn aperture_size(s: &System, f: FieldSel) -> Result<ApertureSize> {
 /// 光束 1 本の計算に要るもの
 struct BeamIn<'a> {
     name: Option<&'a str>,
-    system: System,
+    system: std::borrow::Cow<'a, System>,
     map: Option<BlockMap>,
     source: &'a LightSource,
 }
@@ -139,11 +139,14 @@ struct Resolved {
 struct BeamOut {
     row: Value,
     peak_e_s: Option<f64>,
+    /// 像面に届くパワー [W]（システムの波長ごと）
+    at_image: Vec<f64>,
 }
 
 fn run_beam(
     b: &BeamIn<'_>,
     r: &Resolved,
+    f: FieldSel,
     a: &PowerParams,
     camera: Option<(&str, &str, &Camera)>,
     exposure: Option<f64>,
@@ -151,14 +154,7 @@ fn run_beam(
     let s = &b.system;
     let src = &r.source;
     let src_w = src.power()?;
-    if a.field == 0 || a.field > s.fields.len() {
-        return Err(Error::Invalid(format!(
-            "no field {} (1 to {})",
-            a.field,
-            s.fields.len()
-        )));
-    }
-    let f = FieldSel::Index(a.field - 1);
+    s.field_sel_norm(f, s.primary)?;
     let spec = src.spectral_weights(&s.wavelengths, &s.weights)?;
     let ap = match &src.emission {
         Some(_) => Some(aperture_size(s, f)?),
@@ -186,6 +182,7 @@ fn run_beam(
     let mut waves = Vec::new();
     // 像面の光線: (x, y, 波長ごとのパワー [W] の和, 電子数の毎秒)
     let mut hits: Vec<(f64, f64, f64, f64)> = Vec::new();
+    let mut at_image = vec![0.0; spec.len()];
     for (w, &sw) in spec.iter().enumerate() {
         let l = s.wavelengths[w];
         waves.push(json!({ "um": l, "weight": sw }));
@@ -233,6 +230,7 @@ fn run_beam(
                 }
             }
         }
+        at_image[w] = prev.iter().sum();
         if let Some((_, _, cam)) = camera {
             let epj = cam.sensor.electrons_per_joule(l)?;
             let t = s.trace_launch(&launch, w, None, false);
@@ -276,7 +274,11 @@ fn run_beam(
             o.extend(dd.clone());
         }
     }
-    Ok(BeamOut { row, peak_e_s })
+    Ok(BeamOut {
+        row,
+        peak_e_s,
+        at_image,
+    })
 }
 
 /// センサの面に落ちた光線 hits（x, y [mm], パワー [W], 電子数の毎秒）から、面に入るパワー・照度・画素の電子数
@@ -412,7 +414,7 @@ impl Analysis for PowerBudget {
         if p.beams.is_empty() {
             ins.push(BeamIn {
                 name: None,
-                system: cx.system.clone(),
+                system: std::borrow::Cow::Borrowed(cx.system),
                 map: src.block_map(&Variant::default())?,
                 source: p.beam_source(None)?,
             });
@@ -424,7 +426,7 @@ impl Analysis for PowerBudget {
                 };
                 ins.push(BeamIn {
                     name: Some(&b.name),
-                    system: src.load(&v, &mut notes)?,
+                    system: std::borrow::Cow::Owned(src.load(&v, &mut notes)?),
                     map: src.block_map(&v)?,
                     source: p
                         .beam_source(Some(&b.name))
@@ -441,6 +443,11 @@ impl Analysis for PowerBudget {
         // 検出器の id ごとの (id, 種類, [(光束, 最大の画素の電子数の毎秒)])
         let mut on_detector: Vec<OnDetector> = Vec::new();
         for b in &ins {
+            let nf = b.system.fields.len();
+            if a.field == 0 || a.field > nf {
+                return Err(Error::Invalid(format!("no field {} (1 to {nf})", a.field)));
+            }
+            let f = FieldSel::Index(a.field - 1);
             let det = b.map.as_ref().and_then(|m| m.detector.as_ref());
             let cam = det.map(detector_camera).transpose()?.flatten();
             let exposure = a.exposure.or(cam.as_ref().and_then(|c| c.2.exposure_s));
@@ -452,6 +459,7 @@ impl Analysis for PowerBudget {
             let o = run_beam(
                 b,
                 &Resolved { source, link },
+                f,
                 a,
                 cam.as_ref()
                     .map(|(id, kind, c)| (id.as_str(), kind.as_str(), c)),
@@ -490,4 +498,60 @@ impl Analysis for PowerBudget {
         out["notes"] = json!(notes);
         Ok(out)
     }
+}
+
+/// 系 s（光束 beam、視野 field）の像面（検出器の最初の面）に届く光。power を与えればそのパワー [W] を
+/// 出方を書かない光源 1 つとして（`nsc` の `power` と同じ）、無ければプロジェクトの光源（光束の光源、光束をつなぐ
+/// 光源も解く）を、`power-budget` と同じ計算で像面まで追う。光源も power も無ければ None
+pub fn detector_light(
+    file: Option<&dyn lensbench_analysis::Source>,
+    s: &System,
+    beam: Option<&str>,
+    field: FieldSel,
+    power: Option<f64>,
+    notes: &mut Vec<String>,
+) -> Result<Option<DetectorLight>> {
+    let project = match file.map(|f| f.project_text()).transpose()?.flatten() {
+        Some(t) => Some(Project::from_json(&t)?),
+        None => None,
+    };
+    let (source, link, from) = match (power, &project, file) {
+        (Some(p), _, _) => {
+            if !(p > 0.0 && p.is_finite()) {
+                return Err(Error::Invalid(format!("power {p} (more than 0)")));
+            }
+            let given = LightSource {
+                id: "power".into(),
+                power_w: Some(p),
+                from_beam: None,
+                spectrum: None,
+                emission: None,
+            };
+            (given, Value::Null, "power")
+        }
+        (None, Some(p), Some(f)) if !p.sources.is_empty() => {
+            let src = p.beam_source(beam)?;
+            let (r, link) = power_link::resolve(f, p, src, notes)?;
+            (r, link, "sources")
+        }
+        _ => return Ok(None),
+    };
+    let a = PowerParams::default();
+    let b = BeamIn {
+        name: beam,
+        system: std::borrow::Cow::Borrowed(s),
+        map: None,
+        source: &source,
+    };
+    let r = Resolved {
+        source: source.clone(),
+        link,
+    };
+    let o = run_beam(&b, &r, field, &a, None, None)?;
+    Ok(Some(DetectorLight {
+        source: source.id.clone(),
+        from: from.into(),
+        waves_um: s.wavelengths.clone(),
+        power_w: o.at_image,
+    }))
 }
