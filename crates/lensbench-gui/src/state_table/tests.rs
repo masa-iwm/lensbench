@@ -1272,12 +1272,35 @@ fn table_edits_match_the_combination() {
             edits.push(McEdit::Clear(Item::On(l.clone()), s1.clone()));
             edits.push(McEdit::Clear(Item::Air(l.clone()), s1.clone()));
         }
+        // 状態の列のほかの行（系の値・面の値・絞り・置き方・構成・経路）: 今の値を少し変える・やめる
+        let cx = Cx {
+            now: &none,
+            cache: &view.base_cache,
+        };
+        for it in items(&c, true, &[]) {
+            if matches!(
+                it,
+                Item::On(_) | Item::Air(_) | Item::Shift(_) | Item::Comment(_)
+            ) {
+                continue;
+            }
+            let v = match it.get(&c, Some(&s0), &cx) {
+                Some(Val::Num(x)) => Val::Num(x + 0.5),
+                Some(Val::Bool(b)) => Val::Bool(!b),
+                Some(Val::Int(k)) => Val::Int(k + 1),
+                Some(Val::Choice(i, ks)) => Val::Choice((i + 1) % ks.len(), ks),
+                Some(Val::Text(t)) => Val::Text(format!("{t}x")),
+                _ => continue,
+            };
+            edits.push(McEdit::Set(it.clone(), Some(s0.clone()), v));
+            edits.push(McEdit::Clear(it, s1.clone()));
+        }
         for g in 0..c.groups().len() {
             edits.push(McEdit::Set(Item::Shift(g), Some(s0.clone()), Val::Num(1.5)));
             edits.push(McEdit::Clear(Item::Shift(g), s1.clone()));
         }
         for e in edits {
-            let Some(ops) = e.ops(&p, &c) else {
+            let Some(ops) = e.ops(&p, &c, &view, &none) else {
                 skipped += 1;
                 continue;
             };
@@ -1285,7 +1308,7 @@ fn table_edits_match_the_combination() {
             e.apply_combo(&mut old, &view, &none);
             let x = old.to_project().map(|q| serde_json::to_value(q).unwrap());
             let y = ops
-                .and_then(|ops| lensbench_project::doc_ops::apply(&p, &ops))
+                .and_then(|(ops, _)| lensbench_project::doc_ops::apply(&p, &ops))
                 .map(|q| serde_json::to_value(q).unwrap());
             match (x, y) {
                 (Ok(x), Ok(y)) => {

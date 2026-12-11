@@ -5,6 +5,9 @@ use crate::combo::Combo;
 use crate::combo_tree::Loc;
 use serde_json::Value;
 
+/// 編集の文書の操作と、窓が同じ編集を当てた組合せ（あれば当てる側が合わせる代わりに使う）
+pub(crate) type EditOps = (Vec<lensbench_project::doc_ops::DocOp>, Option<Combo>);
+
 /// 表の編集のうち文書を変えるもの。窓を描いた後に当てる側が文書の操作にして当て（[`McEdit::ops`]）、操作に
 /// できなければ組合せに当てる（[`McEdit::apply_combo`]）
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +30,14 @@ pub(crate) enum McEdit {
 }
 
 impl McEdit {
+    /// 編集する行
+    fn item(&self) -> Option<&Item> {
+        match self {
+            McEdit::Set(it, ..) | McEdit::Clear(it, _) => Some(it),
+            _ => None,
+        }
+    }
+
     /// 組合せに当てる（前の当て方）。値を変えたらピックアップの先にも当てる
     pub(crate) fn apply_combo(&self, c: &mut Combo, view: &View, now: FaceNow) {
         let cx = Cx {
@@ -58,7 +69,9 @@ impl McEdit {
         &self,
         t: &lensbench_project::Project,
         c: &Combo,
-    ) -> Option<Result<Vec<lensbench_project::doc_ops::DocOp>, String>> {
+        view: &View,
+        now: FaceNow,
+    ) -> Option<Result<EditOps, String>> {
         use lensbench_combo::doc_edit as de;
         use lensbench_project::doc_ops::DocOp;
         // 多重構成のピックアップは値を変えるたびに組合せの上で当てる
@@ -89,11 +102,11 @@ impl McEdit {
             McEdit::MoveState(n, d) => {
                 let mut names = c.state_list();
                 let Some(i) = names.iter().position(|x| x == n) else {
-                    return Some(Ok(Vec::new()));
+                    return Some(Ok((Vec::new(), None)));
                 };
                 let j = i as isize + d;
                 if j < 0 || j as usize >= names.len() {
-                    return Some(Ok(Vec::new()));
+                    return Some(Ok((Vec::new(), None)));
                 }
                 names.remove(i);
                 let j = j as usize;
@@ -107,9 +120,132 @@ impl McEdit {
                 state: a.clone(),
                 to: b.clone(),
             }],
+            McEdit::Set(_, Some(n), _) | McEdit::Clear(_, n) => {
+                let (ops, a) = self.state_cell_ops(t, c, n, view, now)?;
+                return Some(Ok((ops, Some(a))));
+            }
             _ => return None,
         };
-        Some(Ok(ops))
+        Some(Ok((ops, None)))
+    }
+
+    /// 状態 n の列のほかの行: 組合せの写しに当て（当てた写しも返す）、状態 n の値（組合せは書いたまま持つ）の差を `set_state` にする。
+    /// 要素・空気の id が付く（文書に無い id を指す）・ほかの状態が変わる・値の無い「状態の系の値を使う」の印だけが
+    /// 変わる編集は None
+    fn state_cell_ops(
+        &self,
+        t: &lensbench_project::Project,
+        c: &Combo,
+        n: &str,
+        view: &View,
+        now: FaceNow,
+    ) -> Option<(Vec<lensbench_project::doc_ops::DocOp>, Combo)> {
+        use lensbench_project::doc_ops::DocOp;
+        let cx = Cx {
+            now,
+            cache: &view.base_cache,
+        };
+        let mut a = c.clone();
+        match self {
+            McEdit::Set(it, _, v) => it.set(&mut a, Some(n), v.clone(), &cx),
+            McEdit::Clear(it, _) => it.clear_cx(&mut a, n, &cx),
+            _ => return None,
+        }
+        let names = c.state_list();
+        if a.state_list() != names
+            || names
+                .iter()
+                .filter(|x| *x != n)
+                .any(|x| a.state_ref(x) != c.state_ref(x))
+        {
+            return None;
+        }
+        let (x, y) = (c.state_ref(n)?, a.state_ref(n)?);
+        if a.sys_own() != c.sys_own() {
+            // 印が付いても、状態が系の値を持てば文書から同じに読める
+            let keys = crate::combo::state_sys::SNAP_KEYS;
+            let gone = c.sys_own().difference(a.sys_own()).next().is_some();
+            if gone || !keys.iter().any(|k| y.system.contains_key(*k)) {
+                return None;
+            }
+        }
+        let diff = |p: &serde_json::Map<String, Value>, q: &serde_json::Map<String, Value>| {
+            let mut f = serde_json::Map::new();
+            for (k, v) in q {
+                if p.get(k) != Some(v) {
+                    f.insert(k.clone(), v.clone());
+                }
+            }
+            for k in p.keys().filter(|k| !q.contains_key(*k)) {
+                f.insert(k.clone(), Value::Null);
+            }
+            f
+        };
+        let empty = serde_json::Map::new();
+        let obj = |v: Option<&Value>| v.and_then(Value::as_object).cloned().unwrap_or_default();
+        let mut ops = Vec::new();
+        let mut push = |k: &String, f: serde_json::Map<String, Value>| -> Option<()> {
+            if !f.is_empty() {
+                lensbench_project::doc_ops::find_block(&t.blocks, k)?;
+                ops.push(DocOp::SetState {
+                    state: n.to_string(),
+                    block: Some(k.clone()),
+                    fields: f,
+                });
+            }
+            Some(())
+        };
+        // 組合せが書いたまま持つ値のうち変わった id。要素とその空気の値は文書に書く形で比べる
+        let mut raw: std::collections::BTreeSet<&String> = x
+            .set
+            .keys()
+            .chain(y.set.keys())
+            .filter(|k| x.set.get(*k) != y.set.get(*k))
+            .collect();
+        if !raw.is_empty() {
+            let locs = match self.item().and_then(Item::loc) {
+                Some(l) => vec![l.clone()],
+                None => c.all(),
+            };
+            let airs = c.air_ids();
+            for l in locs {
+                let (p, q) = (c.elem_state_doc(&l, n), a.elem_state_doc(&l, n));
+                let keys: std::collections::BTreeSet<String> =
+                    p.keys().chain(q.keys()).cloned().collect();
+                for k in &keys {
+                    push(k, diff(&obj(p.get(k)), &obj(q.get(k))))?;
+                }
+                if let Some(e) = c.get(&l) {
+                    raw.retain(|k| {
+                        !keys.contains(*k)
+                            && *k != e.id()
+                            && !airs.iter().any(|(m, x)| *m == l && x == *k)
+                    });
+                }
+            }
+            // 残り: 名前のある群の値（書いたまま）。ほかは操作にしない
+            for k in raw {
+                if !c.groups().iter().any(|g| &g.name == k && !g.anon) {
+                    return None;
+                }
+                push(
+                    k,
+                    diff(
+                        x.set.get(k).unwrap_or(&empty),
+                        y.set.get(k).unwrap_or(&empty),
+                    ),
+                )?;
+            }
+        }
+        let f = diff(&c.state_project(n), &a.state_project(n));
+        if !f.is_empty() {
+            ops.push(DocOp::SetState {
+                state: n.to_string(),
+                block: None,
+                fields: f,
+            });
+        }
+        Some((ops, a))
     }
 }
 

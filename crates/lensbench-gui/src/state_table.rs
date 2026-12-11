@@ -111,6 +111,21 @@ pub(crate) enum Item {
     Comment(usize),
 }
 
+impl Item {
+    /// 行の値を持つ要素の場所（要素の行でなければ None）
+    pub(crate) fn loc(&self) -> Option<&Loc> {
+        match self {
+            Item::Face(f) => Some(&f.loc),
+            Item::On(l)
+            | Item::Air(l)
+            | Item::Config(l)
+            | Item::Place(l, _)
+            | Item::ZShift(l, _) => Some(l),
+            _ => None,
+        }
+    }
+}
+
 pub(crate) const PLACE: [&str; 5] = ["dx", "dy", "tx", "ty", "tz"];
 
 /// 状態 st（None は基本）での行の値

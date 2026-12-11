@@ -113,7 +113,8 @@ impl Combo {
             .collect();
     }
 
-    pub(crate) fn state_ref(&self, n: &str) -> Option<&State> {
+    /// 状態 n（組合せが持つ形。要素・空気・群の値は書いたまま）
+    pub fn state_ref(&self, n: &str) -> Option<&State> {
         self.states.iter().find(|s| s.name == n)
     }
 

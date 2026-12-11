@@ -900,6 +900,58 @@ impl Combo {
         }
     }
 
+    /// 場所 loc の要素（id）の、状態ごとの値（文書に書く形）を states（状態の名前と set）に足す。要素の値・後の空気・
+    /// 分岐した BS の口の空気
+    fn elem_states_out(
+        &self,
+        loc: &[usize],
+        id: &str,
+        states: &mut [(String, serde_json::Map<String, Value>)],
+    ) {
+        let Some(p) = self.get(loc) else { return };
+        let faces = (self.has_state_stop() || self.has_state_faces(loc))
+            && p.out_block(id).faces().is_some();
+        let own = p.id() == id;
+        for (n, set) in states.iter_mut() {
+            if let Some(m) = self.state_block(n, id).filter(|_| own) {
+                let e = state_elem::elem_out(p, id, m);
+                if !e.is_empty() {
+                    set.insert(id.to_string(), Value::Object(e));
+                }
+            }
+            for a in p.after.iter().filter(|a| !a.id.is_empty()) {
+                if let Some(m) = self.state_block(n, &a.id).filter(|m| !m.is_empty()) {
+                    set.insert(a.id.clone(), Value::Object(m.clone()));
+                }
+            }
+            if faces {
+                self.state_faces(p, n, id, set);
+            }
+            for a in p
+                .ports
+                .iter()
+                .filter(|_| p.is_branched())
+                .flat_map(|b| &b.lead)
+                .filter(|a| !a.id.is_empty())
+            {
+                if let Some(m) = self.state_block(n, &a.id).filter(|m| !m.is_empty()) {
+                    set.insert(a.id.clone(), Value::Object(m.clone()));
+                }
+            }
+        }
+    }
+
+    /// 場所 loc の要素の、状態 n の値（文書の状態の `set` に書く形。要素・後の空気・BS の口の空気の id ごと）
+    pub fn elem_state_doc(&self, loc: &[usize], n: &str) -> serde_json::Map<String, Value> {
+        let Some(id) = self.ids_all().into_iter().find(|x| x.0 == loc).map(|x| x.1) else {
+            return serde_json::Map::new();
+        };
+        let mut st = [(n.to_string(), serde_json::Map::new())];
+        self.elem_states_out(loc, &id, &mut st);
+        let [(_, m)] = st;
+        m
+    }
+
     /// ブロックの並びと状態（[`Combo::to_project`]）
     fn blocks_and_states(&self) -> (Vec<lensbench_project::Block>, Vec<lensbench_project::State>) {
         let mut blocks = Vec::new();
@@ -921,37 +973,7 @@ impl Combo {
             .map(|s| (s.name.clone(), serde_json::Map::new()))
             .collect();
         for (loc, id) in self.ids_all() {
-            let Some(p) = self.get(&loc) else { continue };
-            let faces = (self.has_state_stop() || self.has_state_faces(&loc))
-                && p.out_block(&id).faces().is_some();
-            let own = p.id() == id;
-            for (n, set) in states.iter_mut() {
-                if let Some(m) = self.state_block(n, &id).filter(|_| own) {
-                    let e = state_elem::elem_out(p, &id, m);
-                    if !e.is_empty() {
-                        set.insert(id.clone(), Value::Object(e));
-                    }
-                }
-                for a in p.after.iter().filter(|a| !a.id.is_empty()) {
-                    if let Some(m) = self.state_block(n, &a.id).filter(|m| !m.is_empty()) {
-                        set.insert(a.id.clone(), Value::Object(m.clone()));
-                    }
-                }
-                if faces {
-                    self.state_faces(p, n, &id, set);
-                }
-                for a in p
-                    .ports
-                    .iter()
-                    .filter(|_| p.is_branched())
-                    .flat_map(|b| &b.lead)
-                    .filter(|a| !a.id.is_empty())
-                {
-                    if let Some(m) = self.state_block(n, &a.id).filter(|m| !m.is_empty()) {
-                        set.insert(a.id.clone(), Value::Object(m.clone()));
-                    }
-                }
-            }
+            self.elem_states_out(&loc, &id, &mut states);
         }
         for g in self
             .all()

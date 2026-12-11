@@ -241,14 +241,21 @@ impl Core {
     /// 組合せに当てる
     pub(super) fn apply_mc_edits(&mut self) {
         for e in std::mem::take(&mut self.d.p.states.pending) {
-            let ops = match self.d.doc.truth() {
-                Some(t) => e.ops(&t, &self.d.doc.combo),
-                None => None,
+            let ops = {
+                let (faces, cbs) = (self.face_index(), self.face_index_of(true));
+                let rows = &self.d.sys.ld_rows;
+                let now = |f: &crate::state_table::Face| -> Option<Value> {
+                    face_now(rows, &faces, &cbs, f)
+                };
+                match self.d.doc.truth() {
+                    Some(t) => e.ops(&t, &self.d.doc.combo, &self.d.p.states, &now),
+                    None => None,
+                }
             };
             match ops {
-                Some(Ok(ops)) if ops.is_empty() => {}
-                Some(Ok(ops)) => {
-                    if let Err(x) = self.apply_doc_ops(&ops) {
+                Some(Ok((ops, _))) if ops.is_empty() => {}
+                Some(Ok((ops, next))) => {
+                    if let Err(x) = self.apply_doc_ops_to(&ops, next) {
                         self.fail(x);
                     }
                 }

@@ -74,6 +74,15 @@ impl Core {
         &mut self,
         ops: &[lensbench_project::doc_ops::DocOp],
     ) -> Result<(), String> {
+        self.apply_doc_ops_to(ops, None)
+    }
+
+    /// [`Core::apply_doc_ops`]。next は窓が同じ編集を当てた組合せ（あれば合わせる代わりに使う）
+    pub(super) fn apply_doc_ops_to(
+        &mut self,
+        ops: &[lensbench_project::doc_ops::DocOp],
+        next: Option<Combo>,
+    ) -> Result<(), String> {
         let t = self
             .d
             .doc
@@ -81,10 +90,16 @@ impl Core {
             .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
         let q = lensbench_project::doc_ops::apply(&t, ops)?;
         // 変わった要素と空気だけを当てた文書から作り直す（できなければ組合せを丸ごと作り直す）
-        let mut c = self.d.doc.combo.clone();
-        if !c.follow_doc(&q, ops) {
-            c = self.combo_of_truth(&q)?;
-        }
+        let c = match next {
+            Some(c) => c,
+            None => {
+                let mut c = self.d.doc.combo.clone();
+                if !c.follow_doc(&q, ops) {
+                    c = self.combo_of_truth(&q)?;
+                }
+                c
+            }
+        };
         // 試験だけ: 作り直した組合せと要素が同じ（面の上書きを付けたときの面の並びの印は、作り直すと付けない）
         #[cfg(test)]
         {

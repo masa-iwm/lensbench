@@ -376,10 +376,10 @@ fn combination_list_edits_go_through_document_ops() {
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
 
-/// 多重構成の表の編集（列の操作と、ON/OFF・後の空気・群の移動のセル）が文書の操作で当たり、元に戻せる
+/// 多重構成の表の編集（列の操作と、ON/OFF・後の空気・群の移動・系の値・置き方のセル）が文書の操作で当たり、元に戻せる
 #[test]
 fn table_edits_go_through_document_ops() {
-    use crate::state_table::{Item, McEdit, Val};
+    use crate::state_table::{Item, McEdit, SysQ, Val};
     let _g = serial();
     let r = root();
     let mut h = harness(Args {
@@ -400,6 +400,17 @@ fn table_edits_go_through_document_ops() {
         McEdit::Set(Item::On(l3.clone()), Some("far".into()), Val::Bool(false)),
         McEdit::Set(Item::Air(l3.clone()), Some("near".into()), Val::Num(40.0)),
         McEdit::Clear(Item::On(l3.clone()), "no L3".into()),
+        McEdit::Set(
+            Item::Sys(SysQ::ObjDist),
+            Some("near".into()),
+            Val::Text("800".into()),
+        ),
+        McEdit::Set(
+            Item::Place(l3.clone(), 0),
+            Some("near".into()),
+            Val::Num(0.2),
+        ),
+        McEdit::Clear(Item::Sys(SysQ::ObjDist), "far".into()),
         McEdit::AddState {
             name: "far 2".into(),
             from: Some("far".into()),
@@ -415,7 +426,8 @@ fn table_edits_go_through_document_ops() {
         // 操作にできる編集（ピックアップの無い表）
         let d = &mut h.state_mut().c.d.doc;
         let t = d.truth().unwrap();
-        assert!(e.ops(&t, &d.combo).is_some(), "{e:?}");
+        let view = crate::state_table::View::default();
+        assert!(e.ops(&t, &d.combo, &view, &|_| None).is_some(), "{e:?}");
         h.state_mut().c.d.p.states.pending.push(e.clone());
         h.state_mut().c.apply_mc_edits();
         settle(&mut h);
@@ -432,6 +444,17 @@ fn table_edits_go_through_document_ops() {
         .collect();
     assert_eq!(names, ["distant", "far 2", "near"]);
     assert_eq!(p["states"][2]["set"]["L3_air"]["t"], json!(40.0), "{p}");
+    assert_eq!(
+        p["states"][2]["system"]["object_distance"],
+        json!(800.0),
+        "{p}"
+    );
+    assert!(p["states"][0].get("system").is_none(), "{p}");
+    assert_eq!(
+        p["states"][2]["set"]["L3"]["decenter"][0],
+        json!(0.2),
+        "{p}"
+    );
     for _ in 0..n {
         h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
         settle(&mut h);
