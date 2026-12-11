@@ -3,7 +3,6 @@
 use std::path::PathBuf;
 
 use clap::Args;
-use lensbench_core::catalog::LensCatalog;
 use lensbench_core::System;
 use lensbench_design::dls_spec::{ImageMerit, Reference, Targets, VarSpec, ZoomMethod, ZoomParams};
 use lensbench_design::swap::{SwapSearch, SwapSpec};
@@ -705,7 +704,7 @@ pub(crate) fn swap(a: &SwapArgs) -> Result<Value, crate::error::AppError> {
         spec.state = a.state.clone();
     }
     spec.check_stops()?;
-    let cat = LensCatalog::load_registered(&a.lens_catalog)?;
+    let cat = lensbench_project::load_lens_catalog(&a.lens_catalog)?;
     let env = Env {
         step_files: None,
         base: a.file.parent().map(|p| p.to_path_buf()).unwrap_or_default(),

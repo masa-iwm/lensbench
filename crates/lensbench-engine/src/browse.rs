@@ -377,7 +377,7 @@ fn cache_key(
 
 #[doc(hidden)]
 pub fn read_lenses(paths: &[PathBuf], glass_dirs: &[PathBuf]) -> lensbench_core::Result<Value> {
-    let cat = LensCatalog::load_registered(paths)?;
+    let cat = lensbench_project::load_lens_catalog(paths)?;
     // 玉ごとの要約は独立（1 本ごとに系を組むので重い）。並列に作り、行はカタログの順のまま。
     // 1) 文を読む（並列） 2) 使うガラスカタログを玉の順に 1 度ずつ読む（逐次。読んだファイルの記録は
     // このスレッドに残る） 3) 系を組んで要約する（並列。記録はスレッドごとなので玉ごとに取って戻す）

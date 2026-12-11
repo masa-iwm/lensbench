@@ -182,8 +182,14 @@ fn catalog_files(
     let mut out = Vec::new();
     for p in paths {
         if !crate::vfs::is_dir(p) {
+            let name = p.to_string_lossy().to_ascii_lowercase();
+            let gz = std::path::PathBuf::from(format!("{}.gz", p.display()));
+            let there = crate::vfs::is_file(p) || crate::vfs::is_file(&gz);
             match source_of(p) {
                 Some(s) => out.push((p.clone(), s)),
+                // lensbench の .json のカタログは、ここではなくカタログの .json の読み（project の
+                // `load_lens_catalog`・`catalog_json_files`）が読む。フォルダの中の .json と同じに、ここでは飛ばす
+                None if there && (name.ends_with(".json") || name.ends_with(".json.gz")) => {}
                 None => {
                     return Err(Error::Invalid(format!(
                         "{}: a lens catalog in a format that can't be read",

@@ -126,7 +126,7 @@ mod replace_ret;
 use replace_ret::*;
 mod part_source;
 mod registered;
-pub use registered::{catalog_json_files, folder_name, Registered};
+pub use registered::{catalog_json_files, folder_name, load_lens_catalog, Registered};
 mod twins;
 mod user_items;
 #[doc(hidden)]

@@ -705,7 +705,7 @@ pub fn swap(sess: &Session, r: &SwapReq) -> Result<lensbench_design::swap::SwapR
     for t in spec.terms.iter_mut() {
         sess.files.check_term_paths(t)?;
     }
-    let cat = lensbench_core::catalog::LensCatalog::load_registered(&ls.lens_catalog)?;
+    let cat = lensbench_project::load_lens_catalog(&ls.lens_catalog)?;
     let env = lensbench_project::Env {
         step_files: None,
         base: ls

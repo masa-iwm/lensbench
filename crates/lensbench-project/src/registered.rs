@@ -23,11 +23,35 @@ fn key(vendor: &str, part: &str) -> (VendorKey, String) {
     (VendorKey::new(vendor), part.trim().to_uppercase())
 }
 
+/// レンズカタログのフォルダ・ファイルのメーカーのカタログを読む（[`LensCatalog::load_registered`]）。名指しの .json・
+/// .json.gz のファイルは、lensbench 形式のカタログとして読めることを確かめる（無いファイル・カタログでない .json は誤り。
+/// フォルダの中のカタログでない .json は飛ばす）
+pub fn load_lens_catalog(paths: &[PathBuf]) -> lensbench_core::Result<Arc<LensCatalog>> {
+    for p in paths
+        .iter()
+        .filter(|p| !vfs::is_dir(p) && is_catalog_file(p))
+    {
+        // 品か overlay を持つものがカタログ（一覧の読みと同じ見分け方）
+        let v: serde_json::Value = serde_json::from_str(&crate::read_text(p)?)
+            .map_err(|e| format!("{}: {e}", p.display()))?;
+        if !["items", "overlay"]
+            .iter()
+            .any(|k| v.get(k).is_some_and(|x| x.is_object()))
+        {
+            return Err(
+                format!("{}: not a lens catalog (no items or overlay)", p.display()).into(),
+            );
+        }
+        UserCatalog::load_shared(p)?;
+    }
+    LensCatalog::load_registered(paths)
+}
+
 impl Registered {
-    /// フォルダ（1 階層）・ファイルのカタログを読む（メーカーのカタログは [`LensCatalog::load_registered`]、
+    /// フォルダ（1 階層）・ファイルのカタログを読む（メーカーのカタログは [`load_lens_catalog`]、
     /// lensbench 形式のカタログは [`UserCatalog::load_shared`] で、どちらも更新時刻で覚える）
     pub fn load(paths: &[PathBuf]) -> lensbench_core::Result<Registered> {
-        let lens = LensCatalog::load_registered(paths)?;
+        let lens = load_lens_catalog(paths)?;
         let r = Registered {
             lens,
             paths: Arc::new(paths.to_vec()),

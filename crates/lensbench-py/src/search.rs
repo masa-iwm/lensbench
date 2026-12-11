@@ -3,7 +3,6 @@
 use crate::errors::{type_err, value_err};
 use std::path::PathBuf;
 
-use lensbench_core::catalog::LensCatalog;
 use lensbench_core::with_threads;
 use lensbench_design::dls_spec::{Targets, ZoomParams};
 use lensbench_design::swap::{SwapSearch, SwapSpec};
@@ -150,7 +149,7 @@ fn swap_search<'py>(
             let p = Project::from_json(&txt)?;
             let spec = SwapSpec::from_json(&st)?;
             spec.check_stops()?;
-            let cat = LensCatalog::load_registered(&lens_catalogs)?;
+            let cat = lensbench_project::load_lens_catalog(&lens_catalogs)?;
             let base = project
                 .parent()
                 .map(|p| p.to_path_buf())

@@ -269,3 +269,33 @@ fn parent_of_vendor_folder() {
     let v: Value = serde_json::from_str(&out).unwrap();
     assert!(parts(&v).contains(&"PCX-100"), "{out}");
 }
+
+/// lensbench の .json のカタログはファイルを直に渡しても読める（フォルダを渡したときと同じ品）。読めない形式のファイルは誤り
+#[test]
+fn cli_search_json_file() {
+    let run = |cat: &str| -> Value {
+        let (ok, out) = cli(&[
+            "catalog-search",
+            cat,
+            "--glass-dir",
+            "tests/glass",
+            "--json",
+        ]);
+        assert!(ok, "{cat}: {out}");
+        serde_json::from_str(&out).unwrap()
+    };
+    let file = run("examples/lenses/LBP/parts.json");
+    assert!(!parts(&file).is_empty(), "{file}");
+    assert_eq!(parts(&file), parts(&run("examples/lenses/LBP")));
+    let (ok, out) = cli(&["catalog-search", "README.md", "--json"]);
+    assert!(!ok && out.contains("can't be read"), "{out}");
+    // 無いファイル（打ち間違い）と、カタログでない .json（プロジェクト）を名指しすると誤り
+    let (ok, out) = cli(&["catalog-search", "examples/lenses/LBP/part.json", "--json"]);
+    assert!(!ok && out.contains("part.json"), "{out}");
+    let (ok, out) = cli(&[
+        "catalog-search",
+        "examples/projects/P25_delay_line.json",
+        "--json",
+    ]);
+    assert!(!ok && out.contains("P25_delay_line.json"), "{out}");
+}
