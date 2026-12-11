@@ -1955,6 +1955,7 @@ PSF grid size	PSF のグリッドの一辺
 Detector pixel	検出器の画素
 Detector width	検出器の幅
 Detector height	検出器の高さ
+Real ray height	実光線の高さ
 RGB wavelengths	RGB の波長
 Center field	中心の視野
 Flip source	元の画像の反転

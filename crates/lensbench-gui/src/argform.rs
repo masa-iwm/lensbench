@@ -399,6 +399,7 @@ fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         ("image-sim", "pixel") => "Detector pixel",
         ("image-sim", "width") => "Detector width",
         ("image-sim", "height") => "Detector height",
+        ("curvature-centers", "height") => "Real ray height",
         ("image-sim", "relative_illumination") => "Relative illumination",
         ("image-sim", "rgb_waves") => "RGB wavelengths",
         ("image-sim", "field") => "Center field",

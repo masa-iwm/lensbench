@@ -589,6 +589,24 @@ def test_cardinal_and_system_data():
 
 
 
+def test_curvature_centers_real_rays():
+    """見かけの曲率中心: 細い実光線（height）は近軸の表に合い、height は結果に残る"""
+    s = lb.System.load(zmx("A5"), glass_dirs=GLASS)
+    p = s.curvature_centers()
+    r = s.curvature_centers(height=1e-4)
+    assert p["height"] is None and r["height"] == 1e-4
+    for a, b in zip(p["surfaces"], r["surfaces"]):
+        for k in ("front_center", "back_center"):
+            if a[k]["position"] is None:
+                assert b[k]["position"] is None
+            else:
+                assert b[k]["position"] == pytest.approx(a[k]["position"], rel=1e-5, abs=1e-6)
+    # 前に面のある面は、実光線では横倍率を出さない
+    assert r["surfaces"][-1]["front_center"]["lateral"] is None
+    with pytest.raises(ValueError):
+        s.curvature_centers(height=-1.0)
+
+
 def test_floating_clip_setting():
     """浮動開口でけるかは系の設定（既定はける）。系ファイルの JSON にも残る"""
     s = lb.System.load(zmx("A5"), glass_dirs=GLASS)
