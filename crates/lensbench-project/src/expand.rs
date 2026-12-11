@@ -128,6 +128,8 @@ pub struct Expansion {
     pub map: Vec<SurfOrigin>,
     /// 往復でたどった同じ面を最初のたどりへつないだピックアップ（`system.pickups` の中の、展開が足したもの）
     pub linked: Vec<lensbench_core::pickup::Pickup>,
+    /// 像面に置いた検出器のブロック（プロジェクトの最後のブロックか、経路が終わる BS の口の先の並びの最後）
+    pub detector: Option<crate::DetectorBlock>,
 }
 
 /// 展開した系の面 1 つの出どころ（[`Expansion::map`]）
@@ -482,14 +484,18 @@ pub(crate) fn expand_body(
         leaf: Vec::new(),
         failed: None,
         notes: Vec::new(),
+        end_detector: None,
     };
     for (i, b) in p.blocks.iter().enumerate() {
         if c.split.done {
             break;
         }
         // 検出器（最後のブロック）は面を足さない。像面に置く
-        if matches!(b, Block::Detector(_)) && i + 1 == p.blocks.len() {
-            continue;
+        if let Block::Detector(d) = b {
+            if i + 1 == p.blocks.len() {
+                c.end_detector = Some(d.clone());
+                continue;
+            }
         }
         match c.block(b, &p.blocks, i) {
             // 経路の文字が足りない（経路を探すとき。paths が次の文字を試す）
@@ -512,6 +518,9 @@ pub(crate) fn expand_body(
         }
         return Err(e.into());
     }
+    // 像面の検出器: 最上位の並びの最後まで進んだか、BS の口の先の並びの最後の検出器で経路が終わった。折り返しで
+    // 戻って終わる経路・検出器の無い口で終わる経路には無い
+    let detector = c.end_detector.take();
     if c.split.pos < c.split.path.len() {
         return Err(format!(
             "path {}: too many letters (the BS is passed {} times)",
@@ -920,6 +929,7 @@ pub(crate) fn expand_body(
         gaps: c.gaps,
         map,
         linked,
+        detector,
     })))
 }
 

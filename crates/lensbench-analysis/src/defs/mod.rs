@@ -77,7 +77,9 @@ pub use energy::{
     LineSpreadRow, Shape as EnergyShapeSel,
 };
 pub use full_field::{FfAberration, FfDisplay, FieldShape as FullFieldShape, FullFieldOut};
-pub use illum::{mean_transmission, FootprintOut, FootprintRow, RelIllumOut, VignettingOut};
+pub use illum::{
+    mean_transmission, ray_transmissions, FootprintOut, FootprintRow, RelIllumOut, VignettingOut,
+};
 pub use image::{
     OtfType, PhaseUnit, Plane as PsfPlane, PsfAxes, PsfOut, PsfPoint, PsfSampling,
     Reference as RmsReference, RmsMapOut, RmsOut, RmsRow, SurfaceMtfOut, SurfaceMtfRow,

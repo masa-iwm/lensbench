@@ -34,6 +34,9 @@ pub struct Beam {
     /// 役割（`sample`・`reference`・`stray`）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<BeamRole>,
+    /// 光源の id（[`Project::sources`]、光量の通し計算）。省略で光源が 1 つならそれ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     /// 玉の面での部分反射で折り返す（ゴーストの経路、干渉計の裏面反射など）。面の反射は境界（膜込み）の反射。
     /// 1 つ（オブジェクト）か並び: 1 つ目は往路で、2 つ目は戻る道で、3 つ目はまた往路で…と向きを替えながら順に
     /// 折り返す。戻りは鏡の `back` と同じく前のブロックをたどり、BS では経路の文字で口を選ぶ。戻ったまま終われば

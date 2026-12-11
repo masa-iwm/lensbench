@@ -1075,7 +1075,38 @@
           "type": "object"
         },
         {
-          "description": "検出器（登録した種類。最後のブロックだけに置け、面は足さない）。項目は種類ごと",
+          "additionalProperties": false,
+          "description": "カメラ: 像面のセンサ（画素・量子効率・飽和・雑音）。光量の通し計算（power-budget）に使う。最後のブロックか BS の口の先の並びの最後だけに置け、面は足さない",
+          "properties": {
+            "exposure_s": {
+              "description": "露光時間 [s]（省略で露光あたりの電子数は出さない）",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "id": {
+              "default": "",
+              "type": "string"
+            },
+            "sensor": {
+              "$ref": "#/$defs/Sensor",
+              "description": "センサ"
+            },
+            "type": {
+              "const": "camera",
+              "type": "string"
+            }
+          },
+          "required": [
+            "sensor",
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "検出器（登録した種類。最後のブロックか BS の口の先の並びの最後だけに置け、面は足さない）。項目は種類ごと",
           "properties": {
             "id": {
               "default": "",
@@ -1093,7 +1124,8 @@
                   "splitter",
                   "prism",
                   "group",
-                  "join"
+                  "join",
+                  "camera"
                 ]
               },
               "type": "string"
@@ -2212,6 +2244,24 @@
       },
       "type": "object"
     },
+    "PixelPitch": {
+      "anyOf": [
+        {
+          "format": "double",
+          "type": "number"
+        },
+        {
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      ],
+      "description": "画素の大きさ（[`Sensor::pixel_um`]）: 正方形なら数 1 つ、長方形なら [x, y]"
+    },
     "Plate": {
       "additionalProperties": false,
       "description": "波長板の複屈折材の板",
@@ -2338,6 +2388,27 @@
           "type": "string"
         }
       ]
+    },
+    "Qe": {
+      "anyOf": [
+        {
+          "format": "double",
+          "type": "number"
+        },
+        {
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "量子効率（[`Sensor::qe`]）: 波長によらない数か、表 `[[波長 µm, QE], …]`（間は線形の補間）"
     },
     "Ref": {
       "anyOf": [
@@ -2538,6 +2609,53 @@
         }
       ],
       "description": "面の半直径: 数 [mm] か \"auto\"（全視野・全波長の主光線と瞳の縁の光線から求める）"
+    },
+    "Sensor": {
+      "additionalProperties": false,
+      "description": "検出器のセンサ（画素・量子効率・飽和・雑音・AD 変換）。検出器の種類が共通に持つ項目 `sensor`",
+      "properties": {
+        "bits": {
+          "description": "AD 変換のビット数（0 か省略で丸めない。飽和 full_well が全幅）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "full_well": {
+          "description": "飽和の電子数 [e⁻]（0 か省略で飽和しない）",
+          "format": "double",
+          "type": "number"
+        },
+        "pixel_um": {
+          "$ref": "#/$defs/PixelPitch",
+          "description": "画素の大きさ [µm]（数か [x, y]）"
+        },
+        "pixels": {
+          "description": "画素の数 [x, y]。センサの面は像面の頂点を中心にした 画素の大きさ × 数 の長方形",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "qe": {
+          "$ref": "#/$defs/Qe",
+          "description": "量子効率（数か `[[波長 µm, QE], …]`）。表の波長の外の波長は誤り"
+        },
+        "read_noise": {
+          "description": "読み出し雑音 [e⁻ rms]",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "pixel_um",
+        "pixels",
+        "qe"
+      ],
+      "type": "object"
     },
     "Sgrin": {
       "description": "Gradient 5 の分散（SGRIN.DAT の組）",

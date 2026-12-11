@@ -108,6 +108,7 @@ pub(crate) fn add_stray(
         path,
         state: None,
         role: Some(BeamRole::Stray),
+        source: None,
         turn,
         analyze: true,
     });
@@ -243,6 +244,7 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
                 path: None,
                 state: None,
                 role: None,
+                source: None,
                 turn: Vec::new(),
                 analyze: true,
             });
@@ -265,6 +267,7 @@ pub(crate) fn tour_sample(c: &mut Combo) {
         path: Some(path.into()),
         state: None,
         role: Some(role),
+        source: None,
         turn: Vec::new(),
         analyze: true,
     };
@@ -454,6 +457,7 @@ mod tests {
                 path: Some("TR".into()),
                 state: None,
                 role: Some(BeamRole::Sample),
+                source: None,
                 turn: Vec::new(),
                 analyze: true,
             },
@@ -462,6 +466,7 @@ mod tests {
                 path: None,
                 state: None,
                 role: Some(BeamRole::Stray),
+                source: None,
                 turn: vec![BlockFace {
                     block: "L1".into(),
                     surface: 1,

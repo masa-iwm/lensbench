@@ -214,6 +214,34 @@ impl lensbench_analysis::Source for FileSource<'_> {
         let o = crate::load::load_source_turns(self.src()?, &c)?;
         Ok(Some(turn_keys(&o.turns)))
     }
+    fn block_map(
+        &self,
+        v: &lensbench_analysis::Variant,
+    ) -> Result<Option<lensbench_analysis::BlockMap>> {
+        let Some(p) = self.src()?.project() else {
+            return Ok(None);
+        };
+        let state = v.beam.clone().or_else(|| self.c.state.clone());
+        let own_path = state
+            .as_deref()
+            .is_some_and(|n| p.beam(n).is_some_and(|b| b.path.is_some()));
+        // 構成・経路は load と同じ
+        let c = SysSpec {
+            cfg: if v.beam.is_some() { 1 } else { self.c.cfg },
+            path: if own_path {
+                None
+            } else {
+                v.path.clone().or_else(|| self.c.path.clone())
+            },
+            state,
+            ..self.c.clone()
+        };
+        let o = crate::load::load_source_turns(self.src()?, &c)?;
+        Ok(Some(lensbench_analysis::BlockMap {
+            owners: o.owners,
+            detector: o.detector.and_then(|d| serde_json::to_value(d).ok()),
+        }))
+    }
     fn load_extra_beam(
         &self,
         beam: &serde_json::Value,

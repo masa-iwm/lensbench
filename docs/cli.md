@@ -74,6 +74,7 @@ lensbench zmx      project.json --beam-paths all --out paths.zmx     # 経路ご
 lensbench zmx-beams paths.zmx --out project.json                    # 腕ごとの構成の .zmx を BS と往路を戻るミラーのプロジェクトに（構成 k が光束 C<k>）
 lensbench layout   project.json --beams all --out beams.svg          # プロジェクトの光束（beams）を重ねて描く
 lensbench beams    project.json                                      # 光束の表（透過・けられ・主光線の光路長と参照との差）
+lensbench power-budget project.json                                  # 光量の通し計算（光源のパワーをブロックごと・センサの画素の電子数まで）
 lensbench bom      project.json --save bom.csv                       # 部品表（品ごとの個数。--by placement で置いた品ごとの大域の座標）
 lensbench rays     system.zmx --fan grid --rays 7 --save rays.npz
 lensbench zernike  system.zmx --save zernike.csv

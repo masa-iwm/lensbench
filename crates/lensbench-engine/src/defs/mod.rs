@@ -10,6 +10,7 @@ mod interference;
 mod nsc;
 mod nsc_seq;
 mod pop_beam;
+mod power;
 mod pst;
 mod ranges;
 #[doc(hidden)]
@@ -34,6 +35,7 @@ pub fn register(a: &mut lensbench_analysis::Analyses) {
     a.add(interference::Interference);
     a.add(imagesim::ImageSim);
     a.add(beams::Beams);
+    a.add(power::PowerBudget);
     a.add(bom::Bom);
     a.add(nsc::Nsc);
     a.add(pst::Pst);

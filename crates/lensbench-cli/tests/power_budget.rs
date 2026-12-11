@@ -1,0 +1,237 @@
+//! 光量の通し計算（`power-budget`）: 手で追える系（ファイバー → ND → BS → 理想レンズ → カメラ）で式の値と合う、
+//! BS の口の先の検出器に落ちる 2 本の光束の干渉の山、出方と物体の食い違い
+
+use serde_json::{json, Value};
+use std::process::Command;
+
+fn run(args: &[&str]) -> (bool, Value, String) {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let o = Command::new(env!("CARGO_BIN_EXE_lensbench"))
+        .current_dir(root)
+        .args(args)
+        .env_remove("LENSBENCH_GLASSCAT")
+        .output()
+        .unwrap();
+    (
+        o.status.success(),
+        serde_json::from_slice(&o.stdout).unwrap_or(Value::Null),
+        String::from_utf8_lossy(&o.stderr).into_owned(),
+    )
+}
+
+/// プロジェクト v を一時のフォルダに書いて power-budget を回す
+fn budget(name: &str, v: &Value, extra: &[&str]) -> (bool, Value, String) {
+    let dir = std::env::temp_dir().join(format!("lensbench-power-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join(format!("{name}.json"));
+    std::fs::write(&f, v.to_string()).unwrap();
+    let p = f.to_str().unwrap();
+    let mut a = vec!["power-budget", p, "--glass-dir", "tests/glass", "--json"];
+    a.extend(extra);
+    run(&a)
+}
+
+/// 波長 λ [µm] の光 1 W の光子の数 [1/s]
+fn photons_per_joule(l: f64) -> f64 {
+    l * 1e-6 / (6.626_070_15e-34 * 299_792_458.0)
+}
+
+fn close(a: f64, b: f64, rel: f64) -> bool {
+    (a - b).abs() <= rel * b.abs()
+}
+
+/// 物点の NA 0.1 のファイバー（10 mW）→ ND（OD 1）→ 理想 BS（0.5）→ f 25 mm の理想レンズ → 像面のカメラ。
+/// 物体側の開口 NA 0.05、レンズの前後 50 mm で等倍の結像（点に集まる）
+fn hand_system() -> Value {
+    json!({
+        "wavelengths": [{"um": 0.6328}],
+        "aperture": {"type": "na", "value": 0.05},
+        "fields": {"type": "object_height", "points": [[0, 0]]},
+        "object_distance": 35,
+        "coatings": {"ND1": {"type": "nd", "od": 1}},
+        "sources": [{"id": "fib", "power_w": 0.01, "emission": {"fiber": {"na": 0.1}}}],
+        "blocks": [
+            {"type": "stop", "semi": 10},
+            {"type": "air", "t": 5},
+            {"type": "surfaces", "id": "ND", "surfaces": [{"coating": "ND1", "t": 5}]},
+            {"type": "splitter", "id": "BS", "form": "ideal", "ratio": 0.5},
+            {"type": "air", "t": 5},
+            {"type": "surfaces", "id": "L", "surfaces": [{"action": {"paraxial": {"f": 25}}}]},
+            {"type": "air", "t": 50},
+            {"type": "camera", "id": "cam",
+             "sensor": {"pixel_um": 5, "pixels": [101, 101], "qe": 0.5, "full_well": 10000},
+             "exposure_s": 1e-12}
+        ]
+    })
+}
+
+#[test]
+fn hand_traceable_chain() {
+    let (ok, v, err) = budget("hand", &hand_system(), &[]);
+    assert!(ok, "{err}");
+    let b = &v["beams"][0];
+    // ガウスの遠視野（1/e² の半角の sin 0.1）の NA 0.05 の円錐に入る割合 1 − exp(−2 (0.05/0.1)²)
+    let coupled = 1.0 - (-0.5f64).exp();
+    assert!(close(b["coupled"].as_f64().unwrap(), coupled, 1e-12), "{b}");
+    let rows = b["rows"].as_array().unwrap();
+    let at: Vec<&str> = rows.iter().map(|r| r["at"].as_str().unwrap()).collect();
+    assert_eq!(at, ["source", "aperture", "ND", "BS", "L", "image"]);
+    let p0 = 0.01 * coupled;
+    for (i, want) in [(1, p0), (2, p0 * 0.1), (3, p0 * 0.05), (5, p0 * 0.05)] {
+        let p = rows[i]["power_w"].as_f64().unwrap();
+        assert!(close(p, want, 1e-12), "{}: {p} {want}", at[i]);
+    }
+    // ND で減った分は膜（けられではない）。偏光なしの x・y は同じで、和は斜めの光線の z の成分（NA 0.05 で
+    // sin² の平均ほど）だけ全体より小さい
+    assert!(close(
+        rows[2]["attenuated_w"].as_f64().unwrap(),
+        p0 * 0.9,
+        1e-12
+    ));
+    assert_eq!(rows[2]["vignetted_w"].as_f64().unwrap(), 0.0);
+    let (px, py) = (
+        rows[2]["power_x_w"].as_f64().unwrap(),
+        rows[2]["power_y_w"].as_f64().unwrap(),
+    );
+    assert!(close(px, py, 1e-12), "{px} {py}");
+    let xy = (px + py) / (p0 * 0.1);
+    assert!(xy < 1.0 && xy > 1.0 - 0.05f64.powi(2), "{xy}");
+    // 像は点で、101 画素の中央の 1 画素に全部落ちる。電子数 = P × QE × λ / (h c)
+    let d = &b["detector"];
+    assert_eq!(d["id"], "cam");
+    let p_img = p0 * 0.05;
+    assert!(
+        close(d["on_sensor_w"].as_f64().unwrap(), p_img, 1e-12),
+        "{d}"
+    );
+    let rate = p_img * 0.5 * photons_per_joule(0.6328);
+    let peak = d["peak_pixel_e_per_s"].as_f64().unwrap();
+    assert!(close(peak, rate, 1e-9), "{peak} {rate}");
+    assert!(close(
+        d["saturation_s"].as_f64().unwrap(),
+        10000.0 / rate,
+        1e-9
+    ));
+    // 露光時間はカメラの exposure_s、--exposure で変えられる
+    assert!(close(
+        d["peak_pixel_e"].as_f64().unwrap(),
+        rate * 1e-12,
+        1e-9
+    ));
+    assert_eq!(d["saturated"], false);
+    let (ok, v, err) = budget("hand", &hand_system(), &["--exposure", "1e-6"]);
+    assert!(ok, "{err}");
+    assert_eq!(v["beams"][0]["detector"]["saturated"], true);
+}
+
+#[test]
+fn collimated_source_and_mismatch() {
+    // 無限遠の物体（入射瞳の径 10 mm）に径 20 mm の平らな平行光: 開口に入る割合 (10/20)²
+    let v = json!({
+        "wavelengths": [{"um": 0.55}],
+        "aperture": {"type": "epd", "value": 10},
+        "sources": [{"id": "c", "power_w": 2, "emission": {"collimated": {"diameter_mm": 20, "profile": "flat"}}}],
+        "blocks": [
+            {"type": "stop", "semi": 5},
+            {"type": "air", "t": 5},
+            {"type": "surfaces", "id": "L", "surfaces": [{"action": {"paraxial": {"f": 50}}}]},
+            {"type": "air", "t": 50}
+        ]
+    });
+    let (ok, r, err) = budget("coll", &v, &[]);
+    assert!(ok, "{err}");
+    let b = &r["beams"][0];
+    assert!(close(b["coupled"].as_f64().unwrap(), 0.25, 1e-12), "{b}");
+    let last = b["rows"].as_array().unwrap().last().unwrap();
+    assert!(
+        close(last["power_w"].as_f64().unwrap(), 0.5, 1e-12),
+        "{last}"
+    );
+    // 検出器の無い系は detector を出さない
+    assert!(b.get("detector").is_none());
+    // 点光源は有限の物体だけ
+    let mut pt = v.clone();
+    pt["sources"][0]["emission"] = json!({"point": "lambertian"});
+    let (ok, _, err) = budget("pt", &pt, &[]);
+    assert!(!ok && err.contains("finite object distance"), "{err}");
+    // 光源の無いプロジェクト
+    let mut none = v.clone();
+    none.as_object_mut().unwrap().remove("sources");
+    let (ok, _, err) = budget("none", &none, &[]);
+    assert!(!ok && err.contains("no sources"), "{err}");
+}
+
+#[test]
+fn two_beams_on_a_port_detector() {
+    // Twyman-Green（P16）の D の口の先にカメラ。参照の腕は分岐 0.5 の往復で 0.25（キューブの面は AR で 1）
+    let src = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/projects/P16_twyman_green.json"
+    ))
+    .unwrap();
+    let mut v: Value = serde_json::from_str(&src).unwrap();
+    v["blocks"][2]["ports"]["d"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "type": "camera", "id": "cam",
+            "sensor": {"pixel_um": 5, "pixels": [101, 101], "qe": 0.5}
+        }));
+    v["sources"] = json!([{"id": "laser", "power_w": 0.001}]);
+    v["beams"] = json!([
+        {"name": "test", "path": "TR", "role": "sample"},
+        {"name": "refb", "path": "RT", "role": "reference"}
+    ]);
+    v.as_object_mut().unwrap().remove("path");
+    let (ok, r, err) = budget("tg", &v, &[]);
+    assert!(ok, "{err}");
+    let beams = r["beams"].as_array().unwrap();
+    let refb = beams.iter().find(|b| b["name"] == "refb").unwrap();
+    let rows = refb["rows"].as_array().unwrap();
+    let at: Vec<&str> = rows.iter().map(|r| r["at"].as_str().unwrap()).collect();
+    assert_eq!(at, ["source", "aperture", "BS", "M_REF", "BS", "image"]);
+    let p = rows.last().unwrap()["power_w"].as_f64().unwrap();
+    assert!(close(p, 0.00025, 1e-3), "{p}");
+    // 被検の腕は玉（膜なし）を往復: 復路の玉の行は back
+    let test = beams.iter().find(|b| b["name"] == "test").unwrap();
+    assert!(test["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r["at"] == "TEST" && r["back"] == true));
+    // 同じ検出器の 2 本: 干渉の山の上限は (√a + √b)²
+    let d = &r["detectors"][0];
+    assert_eq!(d["id"], "cam");
+    assert_eq!(d["beams"], json!(["test", "refb"]));
+    let a = test["detector"]["peak_pixel_e_per_s"].as_f64().unwrap();
+    let b = refb["detector"]["peak_pixel_e_per_s"].as_f64().unwrap();
+    let coh = d["peak_pixel_e_per_s_interference"].as_f64().unwrap();
+    assert!(close(coh, (a.sqrt() + b.sqrt()).powi(2), 1e-12), "{d}");
+    assert!(close(
+        d["peak_pixel_e_per_s_sum"].as_f64().unwrap(),
+        a + b,
+        1e-12
+    ));
+}
+
+#[test]
+fn vignetting_factors_do_not_change_the_budget() {
+    // ケラレ係数は追跡の瞳を縮める約束で、光源のパワー・開口に入る割合・像面の分布は変えない（瞳の光線も、縁の
+    // 4 本も、像面の点も、ケラレ係数なしで打つ）。像を少しぼかし、明るい画素が光線の位置に効くようにする
+    let mut v = hand_system();
+    v["blocks"][6]["t"] = json!(47);
+    v["blocks"][7]["sensor"]["pixels"] = json!([1001, 1001]);
+    let (ok, base, err) = budget("vig0", &v, &[]);
+    assert!(ok, "{err}");
+    for f in [json!([0.5, 0.5, 0, 0, 0]), json!([0, 0, 0, 0.5, 0])] {
+        let mut w = v.clone();
+        w["fields"]["vignetting"] = json!([f]);
+        let (ok, r, err) = budget("vig1", &w, &[]);
+        assert!(ok, "{err}");
+        let (a, b) = (&base["beams"][0], &r["beams"][0]);
+        assert_eq!(a["coupled"], b["coupled"], "{f}");
+        for k in ["on_sensor_w", "peak_w_mm2", "peak_pixel_e_per_s"] {
+            assert_eq!(a["detector"][k], b["detector"][k], "{f} {k}");
+        }
+    }
+}

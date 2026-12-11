@@ -254,6 +254,13 @@
           ],
           "description": "役割（`sample`・`reference`・`stray`）"
         },
+        "source": {
+          "description": "光源の id（[`Project::sources`]、光量の通し計算）。省略で光源が 1 つならそれ",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "state": {
           "description": "この光束に当てる状態の名前（経路ごとに系の設定を変える）。省略で状態を当てない",
           "type": [
@@ -270,6 +277,21 @@
         "name"
       ],
       "type": "object"
+    },
+    "BeamProfile": {
+      "description": "平行光の断面の強度の分布（[`Collimated::profile`]）",
+      "oneOf": [
+        {
+          "const": "gaussian",
+          "description": "ガウス形",
+          "type": "string"
+        },
+        {
+          "const": "flat",
+          "description": "径の中で一様",
+          "type": "string"
+        }
+      ]
     },
     "BeamRole": {
       "description": "光束の役割（[`Beam::role`]）。表示の色と既定の組み合わせだけに使い、計算は変えない",
@@ -1304,7 +1326,38 @@
           "type": "object"
         },
         {
-          "description": "検出器（登録した種類。最後のブロックだけに置け、面は足さない）。項目は種類ごと",
+          "additionalProperties": false,
+          "description": "カメラ: 像面のセンサ（画素・量子効率・飽和・雑音）。光量の通し計算（power-budget）に使う。最後のブロックか BS の口の先の並びの最後だけに置け、面は足さない",
+          "properties": {
+            "exposure_s": {
+              "description": "露光時間 [s]（省略で露光あたりの電子数は出さない）",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "id": {
+              "default": "",
+              "type": "string"
+            },
+            "sensor": {
+              "$ref": "#/$defs/Sensor",
+              "description": "センサ"
+            },
+            "type": {
+              "const": "camera",
+              "type": "string"
+            }
+          },
+          "required": [
+            "sensor",
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "検出器（登録した種類。最後のブロックか BS の口の先の並びの最後だけに置け、面は足さない）。項目は種類ごと",
           "properties": {
             "id": {
               "default": "",
@@ -1322,7 +1375,8 @@
                   "splitter",
                   "prism",
                   "group",
-                  "join"
+                  "join",
+                  "camera"
                 ]
               },
               "type": "string"
@@ -1733,6 +1787,26 @@
         }
       ]
     },
+    "Collimated": {
+      "additionalProperties": false,
+      "description": "平行光の出方（[`Emission::Collimated`]）",
+      "properties": {
+        "diameter_mm": {
+          "description": "光束の径 [mm]（ガウスは 1/e² の径、平らなら縁の径）",
+          "format": "double",
+          "type": "number"
+        },
+        "profile": {
+          "$ref": "#/$defs/BeamProfile",
+          "default": "gaussian",
+          "description": "断面の強度の分布（既定 gaussian）"
+        }
+      },
+      "required": [
+        "diameter_mm"
+      ],
+      "type": "object"
+    },
     "CylFresnel": {
       "description": "Cylinder Fresnel の屈折に使う面: z = c y² / (1 + √(1 − (1 + k) c² y²)) + Σ coef[i] y^{2(i+1)}",
       "properties": {
@@ -1780,6 +1854,50 @@
         }
       },
       "type": "object"
+    },
+    "Emission": {
+      "description": "光源の出方（[`LightSource::emission`]）",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "ファイバーの端（ガウス形の遠視野）。有限の物体の物点に置く",
+          "properties": {
+            "fiber": {
+              "$ref": "#/$defs/Fiber"
+            }
+          },
+          "required": [
+            "fiber"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "点光源（物点に置く。有限の物体だけ）",
+          "properties": {
+            "point": {
+              "$ref": "#/$defs/PointLaw"
+            }
+          },
+          "required": [
+            "point"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "平行光（無限遠の物体だけ）。光束の中心は主光線",
+          "properties": {
+            "collimated": {
+              "$ref": "#/$defs/Collimated"
+            }
+          },
+          "required": [
+            "collimated"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "EndSurf": {
       "description": "物体面・像面（[`SurfAt::End`]）",
@@ -1839,6 +1957,29 @@
         "surface",
         "field"
       ],
+      "type": "object"
+    },
+    "Fiber": {
+      "additionalProperties": false,
+      "description": "ファイバーの端の出方（[`Emission::Fiber`]）: `na` か `mfd_um` のどちらか一方",
+      "properties": {
+        "mfd_um": {
+          "description": "モードフィールド径 [µm]（1/e² の径）。遠視野の半角の sin は波長ごとに λ/(π w₀)、w₀ は径の半分",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "na": {
+          "description": "遠視野の強度が 1/e² になる半角の sin",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "FieldKind": {
@@ -2727,6 +2868,48 @@
         }
       ]
     },
+    "LightSource": {
+      "additionalProperties": false,
+      "description": "光源（[`Project::sources`]）: パワー・スペクトル・出方。光束（`beams`）が `source` に id を書いて選ぶ",
+      "properties": {
+        "emission": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Emission"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "出方（ファイバー・点・平行光）。省略で全パワーが系の開口に入る（瞳の重みは系のアポダイゼーション）"
+        },
+        "id": {
+          "description": "光源の id（光束の `source` が指す）",
+          "type": "string"
+        },
+        "power_w": {
+          "description": "光源が出す全パワー [W]",
+          "format": "double",
+          "type": "number"
+        },
+        "spectrum": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Spectrum"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "スペクトルの形。省略でシステムの波長と重み"
+        }
+      },
+      "required": [
+        "id",
+        "power_w"
+      ],
+      "type": "object"
+    },
     "Macro": {
       "description": "系に付けたマクロ（名前と文）。系ファイル（JSON）には文をそのまま入れ、戻すときにファイルは読まない",
       "properties": {
@@ -3121,6 +3304,24 @@
       },
       "type": "object"
     },
+    "PixelPitch": {
+      "anyOf": [
+        {
+          "format": "double",
+          "type": "number"
+        },
+        {
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      ],
+      "description": "画素の大きさ（[`Sensor::pixel_um`]）: 正方形なら数 1 つ、長方形なら [x, y]"
+    },
     "Plate": {
       "additionalProperties": false,
       "description": "波長板の複屈折材の板",
@@ -3171,6 +3372,21 @@
         "thickness_mm"
       ],
       "type": "object"
+    },
+    "PointLaw": {
+      "description": "点光源の放射強度の角度の分布（[`Emission::Point`]）",
+      "oneOf": [
+        {
+          "const": "isotropic",
+          "description": "どの向きにも同じ強さ（全立体角 4π に出す）",
+          "type": "string"
+        },
+        {
+          "const": "lambertian",
+          "description": "ランバート（強度が cos θ、前の半球に出す）",
+          "type": "string"
+        }
+      ]
     },
     "PolarizerSpec": {
       "description": "直線偏光子（理想）: 透過軸の向きの強度透過率 `transmittance`、直交する向きは `transmittance / extinction_ratio`",
@@ -3247,6 +3463,27 @@
           "type": "string"
         }
       ]
+    },
+    "Qe": {
+      "anyOf": [
+        {
+          "format": "double",
+          "type": "number"
+        },
+        {
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "量子効率（[`Sensor::qe`]）: 波長によらない数か、表 `[[波長 µm, QE], …]`（間は線形の補間）"
     },
     "Range": {
       "additionalProperties": false,
@@ -3478,6 +3715,53 @@
       ],
       "description": "面の半直径: 数 [mm] か \"auto\"（全視野・全波長の主光線と瞳の縁の光線から求める）"
     },
+    "Sensor": {
+      "additionalProperties": false,
+      "description": "検出器のセンサ（画素・量子効率・飽和・雑音・AD 変換）。検出器の種類が共通に持つ項目 `sensor`",
+      "properties": {
+        "bits": {
+          "description": "AD 変換のビット数（0 か省略で丸めない。飽和 full_well が全幅）",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "full_well": {
+          "description": "飽和の電子数 [e⁻]（0 か省略で飽和しない）",
+          "format": "double",
+          "type": "number"
+        },
+        "pixel_um": {
+          "$ref": "#/$defs/PixelPitch",
+          "description": "画素の大きさ [µm]（数か [x, y]）"
+        },
+        "pixels": {
+          "description": "画素の数 [x, y]。センサの面は像面の頂点を中心にした 画素の大きさ × 数 の長方形",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "qe": {
+          "$ref": "#/$defs/Qe",
+          "description": "量子効率（数か `[[波長 µm, QE], …]`）。表の波長の外の波長は誤り"
+        },
+        "read_noise": {
+          "description": "読み出し雑音 [e⁻ rms]",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "pixel_um",
+        "pixels",
+        "qe"
+      ],
+      "type": "object"
+    },
     "Sgrin": {
       "description": "Gradient 5 の分散（SGRIN.DAT の組）",
       "properties": {
@@ -3604,6 +3888,61 @@
           "const": "c",
           "description": "曲率",
           "type": "string"
+        }
+      ]
+    },
+    "Spectrum": {
+      "description": "光源のスペクトルの形（[`LightSource::spectrum`]）。光量の計算はシステムの波長の点で重みを取り、和を 1 にする\n（システムの波長の点が求積の点）",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "ガウス形（中心と半値全幅 [µm]）",
+          "properties": {
+            "gaussian": {
+              "additionalProperties": false,
+              "properties": {
+                "center_um": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "fwhm_um": {
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "center_um",
+                "fwhm_um"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "gaussian"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "表 `[[波長 µm, 重み], …]`（波長の順。間は線形に補間し、外は 0）",
+          "properties": {
+            "table": {
+              "items": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "table"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -4514,6 +4853,25 @@
               },
               {
                 "additionalProperties": false,
+                "description": "camera のブロックの項目",
+                "properties": {
+                  "exposure_s": {
+                    "description": "露光時間 [s]（省略で露光あたりの電子数は出さない）",
+                    "format": "double",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "sensor": {
+                    "$ref": "#/$defs/Sensor",
+                    "description": "センサ"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
                 "description": "取り込みの中の群の項目",
                 "properties": {
                   "decenter": {
@@ -4816,6 +5174,13 @@
               "description": "OPD の基準（.zmx の ROPD。省略は 2: 出射瞳の参照球）",
               "format": "int64",
               "type": "integer"
+            },
+            "sources": {
+              "description": "光源（パワー・スペクトル・出方）。光束の `source` が id で選ぶ（光量の通し計算 `power-budget`）",
+              "items": {
+                "$ref": "#/$defs/LightSource"
+              },
+              "type": "array"
             },
             "telecentric": {
               "description": "物体側テレセントリック（物体距離が有限のときだけ）",
@@ -6634,6 +6999,13 @@
       "description": "OPD の基準（.zmx の ROPD。省略は 2: 出射瞳の参照球）",
       "format": "int64",
       "type": "integer"
+    },
+    "sources": {
+      "description": "光源（パワー・スペクトル・出方）。光束の `source` が id で選ぶ（光量の通し計算 `power-budget`）",
+      "items": {
+        "$ref": "#/$defs/LightSource"
+      },
+      "type": "array"
     },
     "states": {
       "default": [],

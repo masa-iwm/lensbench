@@ -1317,6 +1317,22 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
+    def power_budget(self, field: int = 1, grid: int = 32, bins: int = 32, exposure: float | None = None, all: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+        """Power budget: the power of the project's light sources through each beam, block by block, to the sensor
+
+        Power budget of a project file: for each beam (or the loaded system when the project has no beams), the power of its light source (sources; the beam's source, or the only source), the part that enters the system aperture (from the source's emission and the object-side aperture), and the power after each block with an id (the innermost block, each pass of a round trip separately) and at the image surface, with the x and y components (local axes of that surface), the vignetted part and the part lost to coatings, absorption and splitting. When a detector block with a sensor (camera) sits at the image surface, also the power on the sensor area (pixel size times pixel count, centred on the image surface vertex), the peak and mean irradiance, the electrons per second of the brightest pixel (integrated over the spectrum with the quantum efficiency), the exposure time to saturation, and with an exposure time the electrons of that pixel. The detector can also be the last block of a BS port. Beams that fall on the same detector also give the interference peak bound (sum of the square roots)². Beams marked analyze: false are left out unless all
+
+        Settings (only the ones given are passed; the others take the defaults of the definition):
+            field: Field number (from 1)
+            grid: Side of the pupil ray grid
+            bins: Bins across the spot on the sensor for the peak irradiance (a bin is never smaller than a pixel)
+            exposure: Exposure time [s] (the camera's exposure_s if omitted)
+            all: Include the beams marked analyze: false
+
+        The same as System.run("power-budget", ...): threads is the number of threads, figure=True adds the figure
+        description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
+        """
+
     def prescription(self, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Prescription data: system data, surfaces, edge thicknesses, indices, global coordinates, element volumes, F-numbers and cardinal points
 

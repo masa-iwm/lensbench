@@ -72,3 +72,21 @@ def test_beam_table_is_the_same_as_the_analysis(project):
     assert every["reference"] == "test"
     with pytest.raises(lb.InvalidError, match="no beam x"):
         lb.System.beam_table(project, reference="x", glass_dirs=GLASS)
+
+
+def test_power_budget_of_the_beams_on_a_port_camera(tmp_path):
+    # 光源 1 mW、D の口の先のカメラ: 参照の腕（RT）は分岐 0.5 の往復で 0.25
+    v = json.loads(TG.read_text(encoding="utf-8"))
+    v["beams"] = BEAMS[:2]
+    v.pop("path", None)
+    v["sources"] = [{"id": "laser", "power_w": 1e-3}]
+    v["blocks"][2]["ports"]["d"].append(
+        {"type": "camera", "id": "cam", "sensor": {"pixel_um": 5, "pixels": [101, 101], "qe": 0.5}}
+    )
+    p = tmp_path / "tg_cam.json"
+    p.write_text(json.dumps(v), encoding="utf-8")
+    r = lb.System.run_file(str(p), "power-budget", glass_dirs=GLASS)
+    ref = next(b for b in r["beams"] if b["name"] == "refb")
+    assert ref["rows"][-1]["power_w"] == pytest.approx(2.5e-4, rel=1e-3)
+    assert ref["detector"]["id"] == "cam"
+    assert r["detectors"][0]["beams"] == ["test", "refb"]

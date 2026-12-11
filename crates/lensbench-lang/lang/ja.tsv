@@ -1047,7 +1047,28 @@ lens surface {}: not glass after it	レンズの面 {}: 後が硝材ではあり
 lens surface {}: the first and last surfaces of a lens can't be mirrors	レンズの面 {}: レンズの最初と最後の面はミラーにできません
 both blocks after a mirror and BS branches (a return path going into a BS branch)	ミラーの後のブロックと、BS の分岐の両方があります（復路が BS の分岐へ進む経路）
 a group with a mirror can't be moved (set shift to 0)	ミラーを含む群は動かせません（shift は 0 に）
-a detector must be the last block (not inside a group or user catalog)	検出器は最後のブロックだけ（群・ユーザーカタログの中には置けません）
+a detector must be the last block of the project or of a BS port (not inside a group or user catalog)	検出器はプロジェクトか BS の口の先の並びの最後のブロックだけに置けます（群・ユーザーカタログの中には置けません）
+the object-side aperture angle can't be found (the marginal rays don't start)	物体側の開口の角を求められません（周辺光線が出ません）
+the source puts no power on the pupil rays	光源が瞳の光線にパワーを与えません
+exposure {t} (more than 0)	露光時間 {t}（0 より大きい値）
+the source spectrum is zero at every system wavelength (add wavelengths under the spectrum)	光源のスペクトルがシステムのどの波長でも 0 です（スペクトルの中に波長を足してください）
+spectrum center_um {center_um} (more than 0)	スペクトルの center_um {center_um}（0 より大きい値）
+spectrum fwhm_um {fwhm_um} (more than 0)	スペクトルの fwhm_um {fwhm_um}（0 より大きい値）
+fiber na {na} (more than 0, at most 1)	ファイバーの na {na}（0 より大きく 1 以下）
+fiber mfd_um {m} (more than 0)	ファイバーの mfd_um {m}（0 より大きい値）
+fiber takes one of na and mfd_um	ファイバーには na と mfd_um のどちらか一方を書いてください
+collimated diameter_mm {} (more than 0)	平行光の diameter_mm {}（0 より大きい値）
+sensor pixel_um must be more than 0	センサの pixel_um は 0 より大きい値にしてください
+sensor qe {q} (0 to 1)	センサの qe {q}（0〜1）
+sensor qe {} at {} µm (0 to 1)	センサの qe {}（{} µm、0〜1）
+sensor full_well {} (0 or more)	センサの full_well {}（0 以上）
+sensor read_noise {} (0 or more)	センサの read_noise {}（0 以上）
+sensor bits need full_well (the AD conversion range)	センサの bits には full_well（AD 変換の範囲）が必要です
+sensor bits {} (at most 32)	センサの bits {}（32 以下）
+exposure_s {t} (more than 0)	exposure_s {t}（0 より大きい値）
+two or more sources with id {}	id {} の光源が 2 つ以上あります
+no source {id}	光源 {id} がありません
+{who} has no source and the project has two or more ({}); give the beam a source	{who} に光源が無く、プロジェクトの光源が 2 つ以上あります（{}）。光束に source を書いてください
 mechanism bore {}: inner diameter {}	機構の穴 {}: 内径 {}
 mechanism bore {}: z range {} to {}	機構の穴 {}: z の範囲 {}〜{}
 negative mechanism length or outer diameter	機構の長さ・外径が負
@@ -1175,8 +1196,7 @@ waveplate plate {} thickness {} mm	波長板の板 {} の厚み {} mm
 the waveplate plate axis is not a number	波長板の板の軸が数ではありません
 write the waveplate thickness together with material	波長板の厚みは material と一緒に書いてください
 empty birefringent material name of the waveplate	波長板の複屈折材の名前が空
-unknown block type {:?} ({} or a registered detector: {})	不明なブロックの種類 {:?}（{} か、登録した検出器: {}）
-unknown block type {:?} ({})	不明なブロックの種類 {:?}（{}）
+unknown block type {:?} ({} or a detector: {})	不明なブロックの種類 {:?}（{} か、検出器: {}）
 project file: {e}	プロジェクトファイル: {e}
 no state {name} ({})	状態 {name} はありません（{}）
 no state {name} (the project has no states)	状態 {name} はありません（プロジェクトに状態がありません）

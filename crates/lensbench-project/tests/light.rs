@@ -1,0 +1,198 @@
+//! 光源（`sources`）と検出器のセンサ（`camera` の `sensor`）: 書式の誤り、スペクトルの重み、開口に入る割合、電子数
+
+use lensbench_project::light::{ApertureSize, BeamProfile, Collimated, Emission, Fiber, PointLaw};
+use lensbench_project::{LightSource, Project, Sensor};
+use serde_json::json;
+
+fn project(extra: serde_json::Value) -> serde_json::Value {
+    let mut v = json!({
+        "wavelengths": [{"um": 0.6}, {"um": 0.8, "weight": 3}],
+        "aperture": {"type": "epd", "value": 10},
+        "blocks": [{"type": "stop", "semi": 5}, {"type": "air", "t": 10}]
+    });
+    for (k, x) in extra.as_object().unwrap() {
+        v[k] = x.clone();
+    }
+    v
+}
+
+fn read(v: &serde_json::Value) -> Result<Project, String> {
+    Project::from_json(&v.to_string()).map_err(|e| e.to_string())
+}
+
+#[test]
+fn source_checks() {
+    let ok = read(&project(json!({"sources": [{"id": "a", "power_w": 1e-3}]}))).unwrap();
+    assert_eq!(ok.sources[0].power_w, 1e-3);
+    for (v, msg) in [
+        (json!({"sources": [{"id": "a", "power_w": 0}]}), "power_w 0"),
+        (
+            json!({"sources": [{"id": "a", "power_w": 1}, {"id": "a", "power_w": 2}]}),
+            "two or more sources with id a",
+        ),
+        (
+            json!({"sources": [{"id": "a", "power_w": 1, "emission": {"fiber": {"na": 0.1, "mfd_um": 5}}}]}),
+            "one of na and mfd_um",
+        ),
+        (
+            json!({"sources": [{"id": "a", "power_w": 1, "spectrum": {"table": [[0.8, 1], [0.6, 1]]}}]}),
+            "must increase",
+        ),
+        (
+            json!({"sources": [{"id": "a", "power_w": 1}], "beams": [{"name": "b", "source": "x"}]}),
+            "beam b: no source x",
+        ),
+    ] {
+        let e = read(&project(v)).unwrap_err();
+        assert!(e.contains(msg), "{e}");
+    }
+}
+
+#[test]
+fn beam_source_choice() {
+    let one = read(&project(json!({"sources": [{"id": "a", "power_w": 1}]}))).unwrap();
+    assert_eq!(one.beam_source(None).unwrap().id, "a");
+    let two = read(&project(json!({
+        "sources": [{"id": "a", "power_w": 1}, {"id": "b", "power_w": 2}],
+        "beams": [{"name": "x", "source": "b"}, {"name": "y"}]
+    })))
+    .unwrap();
+    assert_eq!(two.beam_source(Some("x")).unwrap().id, "b");
+    let e = two.beam_source(Some("y")).unwrap_err().to_string();
+    assert!(e.contains("beam y has no source"), "{e}");
+    let none = read(&project(json!({}))).unwrap();
+    assert!(none.beam_source(None).is_err());
+}
+
+#[test]
+fn spectral_weights() {
+    let src = |spectrum: serde_json::Value| -> LightSource {
+        serde_json::from_value(json!({"id": "s", "power_w": 1, "spectrum": spectrum})).unwrap()
+    };
+    // 省略はシステムの重みを和 1 に
+    let plain: LightSource = serde_json::from_value(json!({"id": "s", "power_w": 1})).unwrap();
+    assert_eq!(
+        plain.spectral_weights(&[0.6, 0.8], &[1.0, 3.0]).unwrap(),
+        vec![0.25, 0.75]
+    );
+    // ガウス: 中心から半値半幅の点の重みは中心の半分
+    let g = src(json!({"gaussian": {"center_um": 0.7, "fwhm_um": 0.2}}));
+    let w = g.spectral_weights(&[0.7, 0.8], &[1.0, 1.0]).unwrap();
+    assert!((w[1] / w[0] - 0.5).abs() < 1e-15, "{w:?}");
+    // 表: 間は線形、外は 0
+    let t = src(json!({"table": [[0.6, 1], [0.8, 3]]}));
+    let w = t.spectral_weights(&[0.7, 0.9], &[1.0, 1.0]).unwrap();
+    assert_eq!(w, vec![1.0, 0.0]);
+    let e = t.spectral_weights(&[0.5], &[1.0]).unwrap_err().to_string();
+    assert!(e.contains("zero at every system wavelength"), "{e}");
+}
+
+#[test]
+fn aperture_fraction() {
+    let cone = ApertureSize::Cone { sin: 0.05 };
+    let fiber = Emission::Fiber(Fiber {
+        na: Some(0.1),
+        mfd_um: None,
+    });
+    let f = fiber.fraction(cone, 0.6).unwrap();
+    assert!((f - (1.0 - (-0.5f64).exp())).abs() < 1e-15);
+    // モードフィールド径から: θ = λ / (π w₀)
+    let mfd = Emission::Fiber(Fiber {
+        na: None,
+        mfd_um: Some(2.0 * 0.6 / (std::f64::consts::PI * 0.1)),
+    });
+    assert!((mfd.fraction(cone, 0.6).unwrap() - f).abs() < 1e-15);
+    let lam = Emission::Point(PointLaw::Lambertian);
+    assert!((lam.fraction(cone, 0.6).unwrap() - 0.0025).abs() < 1e-17);
+    let iso = Emission::Point(PointLaw::Isotropic);
+    let a = 0.05f64.asin();
+    assert!((iso.fraction(cone, 0.6).unwrap() - 0.5 * (1.0 - a.cos())).abs() < 1e-15);
+    let pupil = ApertureSize::Pupil { diameter_mm: 2.0 };
+    let flat = Emission::Collimated(Collimated {
+        diameter_mm: 4.0,
+        profile: BeamProfile::Flat,
+    });
+    assert_eq!(flat.fraction(pupil, 0.6).unwrap(), 0.25);
+    let gauss = Emission::Collimated(Collimated {
+        diameter_mm: 2.0,
+        profile: BeamProfile::Gaussian,
+    });
+    assert!((gauss.fraction(pupil, 0.6).unwrap() - (1.0 - (-2.0f64).exp())).abs() < 1e-15);
+    // 物体の種類と出方が食い違う
+    let e = fiber.fraction(pupil, 0.6).unwrap_err().to_string();
+    assert!(e.contains("finite object distance"), "{e}");
+    assert!(flat.fraction(cone, 0.6).is_err());
+}
+
+#[test]
+fn sensor_electrons() {
+    let s: Sensor = serde_json::from_value(json!({
+        "pixel_um": [3, 4], "pixels": [10, 20], "qe": [[0.5, 0.2], [0.7, 0.6]], "full_well": 1000, "bits": 10
+    }))
+    .unwrap();
+    s.check().unwrap();
+    assert_eq!(s.size_mm(), [0.03, 0.08]);
+    assert!((s.qe_at(0.6).unwrap() - 0.4).abs() < 1e-15);
+    assert!(s.qe_at(0.8).is_err());
+    // 1 J の光子の数 λ / (h c) × QE
+    let n = s.electrons_per_joule(0.6).unwrap();
+    let want = 0.4 * 0.6e-6 / (6.626_070_15e-34 * 299_792_458.0);
+    assert!((n / want - 1.0).abs() < 1e-14, "{n} {want}");
+    let bad: Sensor =
+        serde_json::from_value(json!({"pixel_um": 3, "pixels": [1, 1], "qe": 0.5, "bits": 8}))
+            .unwrap();
+    assert!(bad.check().unwrap_err().contains("bits need full_well"));
+}
+
+#[test]
+fn camera_block() {
+    let cam = json!({"type": "camera", "id": "cam", "sensor": {"pixel_um": 5, "pixels": [100, 100], "qe": 0.5}, "exposure_s": 0.01});
+    let mut v = project(json!({}));
+    v["blocks"].as_array_mut().unwrap().push(cam.clone());
+    let p = read(&v).unwrap();
+    assert_eq!(p.detector().unwrap().kind, "camera");
+    // センサの値の誤りは読むときに
+    let mut bad = cam.clone();
+    bad["sensor"]["qe"] = json!(1.5);
+    let mut v = project(json!({}));
+    v["blocks"].as_array_mut().unwrap().push(bad);
+    let e = read(&v).unwrap_err();
+    assert!(e.contains("sensor qe 1.5"), "{e}");
+    // BS の口の先の並びの最後にも置ける
+    let v = project(json!({"blocks": [
+        {"type": "stop", "semi": 5},
+        {"type": "air", "t": 10},
+        {"type": "splitter", "id": "BS", "form": "ideal", "ports": {
+            "b": [{"type": "air", "t": 10}],
+            "c": [{"type": "air", "t": 20}, cam.clone()]
+        }}
+    ]}));
+    let p = read(&v).unwrap();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let env = lensbench_project::Env {
+        step_files: None,
+        base: root.clone(),
+        glass_dirs: vec![root.join("tests/glass")],
+        catalog: None,
+    };
+    let x = lensbench_project::expand(
+        &p,
+        &env,
+        &lensbench_project::ExpandOpts {
+            path: Some("R"),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(x.detector.as_ref().unwrap().id, "cam");
+    let t = lensbench_project::expand(
+        &p,
+        &env,
+        &lensbench_project::ExpandOpts {
+            path: Some("T"),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(t.detector.is_none());
+}

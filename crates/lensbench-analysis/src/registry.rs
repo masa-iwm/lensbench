@@ -64,6 +64,16 @@ pub struct Variant {
     pub path: Option<String>,
 }
 
+/// プロジェクトの系の面とブロックの対応（[`Source::block_map`]、光量の通し計算の行）
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BlockMap {
+    /// 面ごとの、面を足したいちばん内の id のあるブロックの id と、鏡の `back` で復路にたどった面か。物体面・像面・
+    /// id の無いブロックの面は None
+    pub owners: Vec<Option<(String, bool)>>,
+    /// 像面に置いた検出器のブロックの JSON（プロジェクトの最後のブロックか、経路が終わる BS の口の先の並びの最後）
+    pub detector: Option<serde_json::Value>,
+}
+
 /// 系の読み方（CLI はコマンドラインの引数、serve は load で選んだもの）。干渉の 2 つの光束・系の一覧の解析が使う
 pub trait Source {
     /// プロジェクトファイル（光束・状態を名前で選ぶ）か。.zmx・系ファイルなら false
@@ -114,6 +124,10 @@ pub trait Source {
         _v: &Variant,
         _notes: &mut Vec<String>,
     ) -> Result<Option<(Vec<serde_json::Value>, System)>> {
+        Ok(None)
+    }
+    /// 別の読み方 v の系の面ごとの、面を足したいちばん内の id のあるブロック（[`BlockMap`]）。.zmx・系ファイルなら None
+    fn block_map(&self, _v: &Variant) -> Result<Option<BlockMap>> {
         Ok(None)
     }
     /// プロジェクトファイルの JSON の文字列（状態は当てない。.zmx・系ファイルなら None）

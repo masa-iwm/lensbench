@@ -247,9 +247,7 @@ pub struct RelIllumOut {
 /// [`crate::polgrid::basis_coeffs`]）。入力の偏光の強度を 1 にそろえる（斜めの光線で射影の分だけ小さく出さない。
 /// OpticStudio の Relative Illumination の Use Polarization と同じく、軸外でも透過率だけの比になる）
 pub fn mean_transmission(s: &System, f: FieldSel, w: usize) -> Result<f64> {
-    use lensbench_core::coating::C64;
-    use lensbench_core::system::{Launch, PolIn, RecSel};
-    let co = lensbench_core::coating::Coatings::for_system(s)?;
+    use lensbench_core::system::Launch;
     let c = s.try_trace(f, &[0.0], &[0.0], Some(w), None, false)?;
     let (hx, hy) = c.hx_hy;
     let (px, py) = lensbench_core::opd::pupil_grid(21);
@@ -261,40 +259,10 @@ pub fn mean_transmission(s: &System, f: FieldSel, w: usize) -> Result<f64> {
         vig: Some(s.vig_factors(hx, hy)?),
         hxy: Some((hx, hy)),
     };
-    let (one, zero) = (C64::new(1.0, 0.0), C64::new(0.0, 0.0));
-    let pol = s.input_pol.jones();
-    if pol.is_some_and(|j| !(j[0].norm_sqr() + j[1].norm_sqr() > 0.0)) {
-        return Err(Error::Invalid(
-            "the input polarization (Ex, Ey) must not be zero".into(),
-        ));
-    }
-    let p = s.trace_pol_launch(
-        &l,
-        w,
-        PolIn::new(&[[one, zero], [zero, one]], &co).no_phase(),
-        RecSel::Off,
-    )?;
     let (mut sum, mut n) = (0.0, 0usize);
-    for k in 0..px.len() {
-        if !p.trace.ok(k) {
-            continue;
-        }
-        let [kx, ky] = crate::polgrid::obj_dir(s, p.trace.k0[k]);
-        let e = &p.e[k];
-        // 正規直交の基底 e_x'・e_y' の 2 つの偏光の平均（OpticStudio の系の偏光と同じ基底）
-        let i = |j: [C64; 2]| {
-            let c = crate::polgrid::basis_coeffs(j, kx, ky);
-            (0..3)
-                .map(|q| (e[0][q] * c[0] + e[1][q] * c[1]).norm_sqr())
-                .sum::<f64>()
-        };
-        // 系の入射偏光（強度を 1 にそろえる）、偏光なしは 2 つの偏光の平均
-        let t = match pol {
-            Some(j) => i(j) / (j[0].norm_sqr() + j[1].norm_sqr()),
-            None => 0.5 * (i([one, zero]) + i([zero, one])),
-        };
-        if t.is_finite() {
-            sum += t;
+    for t in ray_transmissions(s, &l, w, None)?.into_iter().flatten() {
+        if t[0].is_finite() {
+            sum += t[0];
             n += 1;
         }
     }
@@ -304,6 +272,62 @@ pub fn mean_transmission(s: &System, f: FieldSel, w: usize) -> Result<f64> {
         ));
     }
     Ok(sum / n as f64)
+}
+
+/// 光線の始め方 l の光線ごとの、面 last（None は像面）までの強度の透過率 [全体, x, y]（膜・フレネル・吸収・分岐、
+/// 系の入射偏光。x・y は面 last の局所座標の成分、偏光なしは 2 つの偏光の平均。[`mean_transmission`] と同じ約束）。
+/// 面 last までに止まった・けられた光線は None
+pub fn ray_transmissions(
+    s: &System,
+    l: &lensbench_core::system::Launch,
+    w: usize,
+    last: Option<usize>,
+) -> Result<Vec<Option<[f64; 3]>>> {
+    use lensbench_core::coating::C64;
+    use lensbench_core::system::{PolIn, RecSel};
+    let co = lensbench_core::coating::Coatings::for_system(s)?;
+    let (one, zero) = (C64::new(1.0, 0.0), C64::new(0.0, 0.0));
+    let pol = s.input_pol.jones();
+    if pol.is_some_and(|j| !(j[0].norm_sqr() + j[1].norm_sqr() > 0.0)) {
+        return Err(Error::Invalid(
+            "the input polarization (Ex, Ey) must not be zero".into(),
+        ));
+    }
+    let p = s.trace_pol_launch_to(
+        l,
+        w,
+        last,
+        PolIn::new(&[[one, zero], [zero, one]], &co).no_phase(),
+        RecSel::Off,
+    )?;
+    let mut out = Vec::with_capacity(p.trace.rays.len());
+    for k in 0..p.trace.rays.len() {
+        if !p.trace.ok(k) {
+            out.push(None);
+            continue;
+        }
+        let [kx, ky] = crate::polgrid::obj_dir(s, p.trace.k0[k]);
+        let e = &p.e[k];
+        // 正規直交の基底 e_x'・e_y' の 2 つの偏光の成分ごとの強度（OpticStudio の系の偏光と同じ基底）
+        let i = |j: [C64; 2]| {
+            let c = crate::polgrid::basis_coeffs(j, kx, ky);
+            let q: [f64; 3] = std::array::from_fn(|q| (e[0][q] * c[0] + e[1][q] * c[1]).norm_sqr());
+            [q.iter().sum::<f64>(), q[0], q[1]]
+        };
+        // 系の入射偏光（強度を 1 にそろえる）、偏光なしは 2 つの偏光の平均
+        let t = match pol {
+            Some(j) => {
+                let n = j[0].norm_sqr() + j[1].norm_sqr();
+                i(j).map(|v| v / n)
+            }
+            None => {
+                let (a, b) = (i([one, zero]), i([zero, one]));
+                std::array::from_fn(|q| 0.5 * (a[q] + b[q]))
+            }
+        };
+        out.push(Some(t));
+    }
+    Ok(out)
 }
 
 pub(super) struct RelIllum;

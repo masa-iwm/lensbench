@@ -13,6 +13,7 @@ mod extend;
 mod load_notes;
 mod nsc_auto;
 mod nsc_seq;
+mod power_budget;
 mod run;
 mod search;
 mod serve;

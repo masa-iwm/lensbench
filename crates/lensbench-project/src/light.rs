@@ -1,0 +1,543 @@
+//! 光量の通し計算（解析 `power-budget`）の単位の入口と出口: 光源（[`Project::sources`]、[`LightSource`]）と
+//! 検出器のセンサ（[`Sensor`]、組み込みの検出器の種類 `camera` の項目 [`Camera`]）。
+//!
+//! 光源の出方（[`Emission`]）は追跡の入口（開口の種類・アポダイゼーション）を置き換えない。開口に入る割合と、
+//! 光量の計算の中での瞳の光線の重みだけに使う。
+
+use lensbench_core::error::Error;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::Project;
+
+/// プランク定数 [J s]
+const PLANCK: f64 = 6.626_070_15e-34;
+/// 光速 [m/s]
+const LIGHT_SPEED: f64 = 299_792_458.0;
+
+/// 光源（[`Project::sources`]）: パワー・スペクトル・出方。光束（`beams`）が `source` に id を書いて選ぶ
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LightSource {
+    /// 光源の id（光束の `source` が指す）
+    pub id: String,
+    /// 光源が出す全パワー [W]
+    pub power_w: f64,
+    /// スペクトルの形。省略でシステムの波長と重み
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spectrum: Option<Spectrum>,
+    /// 出方（ファイバー・点・平行光）。省略で全パワーが系の開口に入る（瞳の重みは系のアポダイゼーション）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emission: Option<Emission>,
+}
+
+/// 光源のスペクトルの形（[`LightSource::spectrum`]）。光量の計算はシステムの波長の点で重みを取り、和を 1 にする
+/// （システムの波長の点が求積の点）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Spectrum {
+    /// ガウス形（中心と半値全幅 [µm]）
+    Gaussian { center_um: f64, fwhm_um: f64 },
+    /// 表 `[[波長 µm, 重み], …]`（波長の順。間は線形に補間し、外は 0）
+    Table(Vec<[f64; 2]>),
+}
+
+/// 光源の出方（[`LightSource::emission`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Emission {
+    /// ファイバーの端（ガウス形の遠視野）。有限の物体の物点に置く
+    Fiber(Fiber),
+    /// 点光源（物点に置く。有限の物体だけ）
+    Point(PointLaw),
+    /// 平行光（無限遠の物体だけ）。光束の中心は主光線
+    Collimated(Collimated),
+}
+
+/// ファイバーの端の出方（[`Emission::Fiber`]）: `na` か `mfd_um` のどちらか一方
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Fiber {
+    /// 遠視野の強度が 1/e² になる半角の sin
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub na: Option<f64>,
+    /// モードフィールド径 [µm]（1/e² の径）。遠視野の半角の sin は波長ごとに λ/(π w₀)、w₀ は径の半分
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mfd_um: Option<f64>,
+}
+
+/// 点光源の放射強度の角度の分布（[`Emission::Point`]）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PointLaw {
+    /// どの向きにも同じ強さ（全立体角 4π に出す）
+    Isotropic,
+    /// ランバート（強度が cos θ、前の半球に出す）
+    Lambertian,
+}
+
+/// 平行光の出方（[`Emission::Collimated`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Collimated {
+    /// 光束の径 [mm]（ガウスは 1/e² の径、平らなら縁の径）
+    pub diameter_mm: f64,
+    /// 断面の強度の分布（既定 gaussian）
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    pub profile: BeamProfile,
+}
+
+/// 平行光の断面の強度の分布（[`Collimated::profile`]）
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BeamProfile {
+    /// ガウス形
+    #[default]
+    Gaussian,
+    /// 径の中で一様
+    Flat,
+}
+
+/// 系の開口の大きさ（[`Emission::fraction`]・[`Emission::weight`]）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ApertureSize {
+    /// 有限の物体: 物体側の開口の半角の sin（主光線と瞳の縁の光線の角）
+    Cone { sin: f64 },
+    /// 無限遠の物体: 入射瞳の径 [mm]
+    Pupil { diameter_mm: f64 },
+}
+
+impl Spectrum {
+    /// システムの波長 waves [µm] の点での重み（和を 1 にする）
+    pub fn weights(&self, waves: &[f64]) -> lensbench_core::Result<Vec<f64>> {
+        let w: Vec<f64> = waves.iter().map(|&l| self.at(l)).collect();
+        normalize(w).ok_or_else(|| {
+            Error::Invalid(
+                "the source spectrum is zero at every system wavelength (add wavelengths under the spectrum)"
+                    .into(),
+            )
+        })
+    }
+
+    /// 波長 l [µm] の重み
+    fn at(&self, l: f64) -> f64 {
+        match self {
+            Spectrum::Gaussian { center_um, fwhm_um } => {
+                // 半値全幅 → σ: FWHM = 2 √(2 ln 2) σ
+                let s = fwhm_um / (2.0 * (2.0 * std::f64::consts::LN_2).sqrt());
+                (-0.5 * ((l - center_um) / s).powi(2)).exp()
+            }
+            Spectrum::Table(t) => interp(t, l).unwrap_or(0.0),
+        }
+    }
+
+    fn check(&self) -> Result<(), String> {
+        match self {
+            Spectrum::Gaussian { center_um, fwhm_um } => {
+                if !(*center_um > 0.0 && center_um.is_finite()) {
+                    return Err(format!("spectrum center_um {center_um} (more than 0)"));
+                }
+                if !(*fwhm_um > 0.0 && fwhm_um.is_finite()) {
+                    return Err(format!("spectrum fwhm_um {fwhm_um} (more than 0)"));
+                }
+            }
+            Spectrum::Table(t) => check_table(t, "spectrum table")?,
+        }
+        Ok(())
+    }
+}
+
+/// 表 t（[x, y] の並び）の線形の補間。範囲の外は None
+fn interp(t: &[[f64; 2]], x: f64) -> Option<f64> {
+    let (first, last) = (t.first()?, t.last()?);
+    if x < first[0] || x > last[0] {
+        return None;
+    }
+    if t.len() == 1 {
+        return Some(first[1]);
+    }
+    let i = t.partition_point(|p| p[0] <= x).clamp(1, t.len() - 1);
+    let ([x0, y0], [x1, y1]) = (t[i - 1], t[i]);
+    if x1 == x0 {
+        return Some(y1);
+    }
+    Some(y0 + (y1 - y0) * (x - x0) / (x1 - x0))
+}
+
+/// 波長の表（[µm, 値]）の誤り: 空・波長が増えない・値が負か数でない
+fn check_table(t: &[[f64; 2]], what: &str) -> Result<(), String> {
+    if t.is_empty() {
+        return Err(format!("{what} is empty"));
+    }
+    for (i, p) in t.iter().enumerate() {
+        if !(p[0] > 0.0 && p[0].is_finite()) || !(p[1] >= 0.0 && p[1].is_finite()) {
+            return Err(format!(
+                "{what} row {}: [{}, {}] (a wavelength more than 0 and a value of 0 or more)",
+                i + 1,
+                p[0],
+                p[1]
+            ));
+        }
+        if i > 0 && p[0] <= t[i - 1][0] {
+            return Err(format!(
+                "{what}: the wavelengths must increase (row {})",
+                i + 1
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// 和を 1 にする（和が 0 なら None）
+fn normalize(mut w: Vec<f64>) -> Option<Vec<f64>> {
+    let s: f64 = w.iter().sum();
+    if !(s > 0.0 && s.is_finite()) {
+        return None;
+    }
+    for x in &mut w {
+        *x /= s;
+    }
+    Some(w)
+}
+
+impl Emission {
+    /// 有限の物体（物点）に置く出方か（平行光は無限遠の物体）
+    pub fn needs_finite_object(&self) -> bool {
+        !matches!(self, Emission::Collimated(_))
+    }
+
+    /// ファイバーの遠視野の 1/e² の半角の sin（波長 l [µm]）
+    fn fiber_na(f: &Fiber, l: f64) -> f64 {
+        match (f.na, f.mfd_um) {
+            (Some(na), _) => na,
+            // θ = λ / (π w₀)、w₀ = MFD / 2
+            (None, Some(mfd)) => l / (std::f64::consts::PI * 0.5 * mfd),
+            (None, None) => f64::NAN,
+        }
+    }
+
+    /// 光源が出す全パワーのうち、大きさ a の開口に入る割合（波長 l [µm]）。開口は主光線のまわりに回転対称とみる
+    /// （点・ファイバーは開口の半角の円錐、平行光は入射瞳の円）。ファイバーの遠視野は sin θ の上のガウスとみる
+    pub fn fraction(&self, a: ApertureSize, l: f64) -> lensbench_core::Result<f64> {
+        let f = match (self, a) {
+            (Emission::Fiber(fb), ApertureSize::Cone { sin }) => {
+                let na = Self::fiber_na(fb, l);
+                1.0 - (-2.0 * (sin / na).powi(2)).exp()
+            }
+            (Emission::Point(PointLaw::Isotropic), ApertureSize::Cone { sin }) => {
+                // 立体角 2π (1 − cos α) / 4π
+                0.5 * (1.0 - (1.0 - sin * sin).max(0.0).sqrt())
+            }
+            (Emission::Point(PointLaw::Lambertian), ApertureSize::Cone { sin }) => sin * sin,
+            (Emission::Collimated(c), ApertureSize::Pupil { diameter_mm }) => {
+                let q = diameter_mm / c.diameter_mm;
+                match c.profile {
+                    // 1/e² の半径 w の中の割合 1 − exp(−2 R²/w²)
+                    BeamProfile::Gaussian => 1.0 - (-2.0 * q * q).exp(),
+                    BeamProfile::Flat => (q * q).min(1.0),
+                }
+            }
+            (e, _) => return Err(Error::Invalid(e.object_mismatch())),
+        };
+        Ok(f.clamp(0.0, 1.0))
+    }
+
+    /// 正規化瞳の半径 rho（主光線から）の光線 1 本が運ぶパワーの重み（相対値。波長 l [µm]）。瞳の光線は物体側の
+    /// 向きの sin（点・ファイバー）か入射瞳の位置（平行光）で等間隔に並ぶとみる。点・ファイバーは立体角の
+    /// ヤコビアン 1/cos θ を掛ける
+    pub fn weight(&self, a: ApertureSize, rho: f64, l: f64) -> f64 {
+        match (self, a) {
+            (Emission::Fiber(fb), ApertureSize::Cone { sin }) => {
+                let s = (rho * sin).min(1.0);
+                let na = Self::fiber_na(fb, l);
+                (-2.0 * (s / na).powi(2)).exp() / cos_of(s)
+            }
+            (Emission::Point(PointLaw::Isotropic), ApertureSize::Cone { sin }) => {
+                1.0 / cos_of((rho * sin).min(1.0))
+            }
+            (Emission::Point(PointLaw::Lambertian), ApertureSize::Cone { .. }) => 1.0,
+            (Emission::Collimated(c), ApertureSize::Pupil { diameter_mm }) => {
+                let r = rho * diameter_mm / c.diameter_mm;
+                match c.profile {
+                    BeamProfile::Gaussian => (-2.0 * r * r).exp(),
+                    BeamProfile::Flat => {
+                        if r <= 1.0 {
+                            1.0
+                        } else {
+                            0.0
+                        }
+                    }
+                }
+            }
+            _ => f64::NAN,
+        }
+    }
+
+    /// 物体の種類と出方が合わないときの誤りの文
+    fn object_mismatch(&self) -> String {
+        if self.needs_finite_object() {
+            "a point or fiber source needs a finite object distance (the source sits at the object point)"
+                .into()
+        } else {
+            "a collimated source needs the object at infinity".into()
+        }
+    }
+
+    fn check(&self) -> Result<(), String> {
+        match self {
+            Emission::Fiber(f) => match (f.na, f.mfd_um) {
+                (Some(na), None) if na > 0.0 && na <= 1.0 => Ok(()),
+                (Some(na), None) => Err(format!("fiber na {na} (more than 0, at most 1)")),
+                (None, Some(m)) if m > 0.0 && m.is_finite() => Ok(()),
+                (None, Some(m)) => Err(format!("fiber mfd_um {m} (more than 0)")),
+                _ => Err("fiber takes one of na and mfd_um".into()),
+            },
+            Emission::Point(_) => Ok(()),
+            Emission::Collimated(c) => {
+                if c.diameter_mm > 0.0 && c.diameter_mm.is_finite() {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "collimated diameter_mm {} (more than 0)",
+                        c.diameter_mm
+                    ))
+                }
+            }
+        }
+    }
+}
+
+/// sin s の角の cos
+fn cos_of(s: f64) -> f64 {
+    (1.0 - s * s).max(1e-12).sqrt()
+}
+
+impl LightSource {
+    /// 値の誤り
+    pub fn check(&self) -> lensbench_core::Result<()> {
+        let id = &self.id;
+        if id.trim().is_empty() {
+            return Err("source: the id is empty".into());
+        }
+        if !(self.power_w > 0.0 && self.power_w.is_finite()) {
+            return Err(format!("source {id}: power_w {} (more than 0)", self.power_w).into());
+        }
+        if let Some(s) = &self.spectrum {
+            s.check().map_err(|e| format!("source {id}: {e}"))?;
+        }
+        if let Some(e) = &self.emission {
+            e.check().map_err(|e| format!("source {id}: {e}"))?;
+        }
+        Ok(())
+    }
+
+    /// システムの波長 waves [µm]・重み weights の点でのスペクトルの重み（和を 1 にする）
+    pub fn spectral_weights(
+        &self,
+        waves: &[f64],
+        weights: &[f64],
+    ) -> lensbench_core::Result<Vec<f64>> {
+        match &self.spectrum {
+            Some(s) => s
+                .weights(waves)
+                .map_err(|e| format!("source {}: {e}", self.id).into()),
+            None => normalize(weights.to_vec()).ok_or_else(|| {
+                format!(
+                    "source {}: the system wavelength weights are all zero",
+                    self.id
+                )
+                .into()
+            }),
+        }
+    }
+}
+
+/// 画素の大きさ（[`Sensor::pixel_um`]）: 正方形なら数 1 つ、長方形なら [x, y]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum PixelPitch {
+    Square(f64),
+    Rect([f64; 2]),
+}
+
+/// 量子効率（[`Sensor::qe`]）: 波長によらない数か、表 `[[波長 µm, QE], …]`（間は線形の補間）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum Qe {
+    Flat(f64),
+    Table(Vec<[f64; 2]>),
+}
+
+/// 検出器のセンサ（画素・量子効率・飽和・雑音・AD 変換）。検出器の種類が共通に持つ項目 `sensor`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Sensor {
+    /// 画素の大きさ [µm]（数か [x, y]）
+    pub pixel_um: PixelPitch,
+    /// 画素の数 [x, y]。センサの面は像面の頂点を中心にした 画素の大きさ × 数 の長方形
+    pub pixels: [u32; 2],
+    /// 量子効率（数か `[[波長 µm, QE], …]`）。表の波長の外の波長は誤り
+    pub qe: Qe,
+    /// 飽和の電子数 [e⁻]（0 か省略で飽和しない）
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    pub full_well: f64,
+    /// 読み出し雑音 [e⁻ rms]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    pub read_noise: f64,
+    /// AD 変換のビット数（0 か省略で丸めない。飽和 full_well が全幅）
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    pub bits: u32,
+}
+
+impl Sensor {
+    /// 画素の大きさ [mm]（x, y）
+    pub fn pixel_mm(&self) -> [f64; 2] {
+        match self.pixel_um {
+            PixelPitch::Square(p) => [p * 1e-3; 2],
+            PixelPitch::Rect([x, y]) => [x * 1e-3, y * 1e-3],
+        }
+    }
+
+    /// センサの面の大きさ [mm]（x, y）
+    pub fn size_mm(&self) -> [f64; 2] {
+        let p = self.pixel_mm();
+        [p[0] * self.pixels[0] as f64, p[1] * self.pixels[1] as f64]
+    }
+
+    /// 波長 l [µm] の量子効率
+    pub fn qe_at(&self, l: f64) -> lensbench_core::Result<f64> {
+        match &self.qe {
+            Qe::Flat(q) => Ok(*q),
+            Qe::Table(t) => interp(t, l)
+                .ok_or_else(|| format!("sensor qe: wavelength {l} µm is outside the table").into()),
+        }
+    }
+
+    /// 波長 l [µm] の光 1 J が作る電子の数（QE × λ / (h c)）
+    pub fn electrons_per_joule(&self, l: f64) -> lensbench_core::Result<f64> {
+        Ok(self.qe_at(l)? * l * 1e-6 / (PLANCK * LIGHT_SPEED))
+    }
+
+    /// 値の誤り
+    pub fn check(&self) -> Result<(), String> {
+        let p = self.pixel_mm();
+        if !(p[0] > 0.0 && p[1] > 0.0 && p[0].is_finite() && p[1].is_finite()) {
+            return Err("sensor pixel_um must be more than 0".into());
+        }
+        if self.pixels[0] == 0 || self.pixels[1] == 0 {
+            return Err("sensor pixels must be 1 or more".into());
+        }
+        match &self.qe {
+            Qe::Flat(q) if !(*q >= 0.0 && *q <= 1.0) => {
+                return Err(format!("sensor qe {q} (0 to 1)"));
+            }
+            Qe::Flat(_) => {}
+            Qe::Table(t) => {
+                check_table(t, "sensor qe table")?;
+                if let Some(r) = t.iter().find(|r| r[1] > 1.0) {
+                    return Err(format!("sensor qe {} at {} µm (0 to 1)", r[1], r[0]));
+                }
+            }
+        }
+        if !(self.full_well >= 0.0 && self.full_well.is_finite()) {
+            return Err(format!("sensor full_well {} (0 or more)", self.full_well));
+        }
+        if !(self.read_noise >= 0.0 && self.read_noise.is_finite()) {
+            return Err(format!("sensor read_noise {} (0 or more)", self.read_noise));
+        }
+        if self.bits > 0 && self.full_well == 0.0 {
+            return Err("sensor bits need full_well (the AD conversion range)".into());
+        }
+        if self.bits > 32 {
+            return Err(format!("sensor bits {} (at most 32)", self.bits));
+        }
+        Ok(())
+    }
+}
+
+/// 組み込みの検出器の種類 `camera` の名前
+pub const CAMERA: &str = "camera";
+
+/// 検出器の種類 `camera` の項目（`"type"`・`"id"` のほか）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Camera {
+    /// センサ
+    pub sensor: Sensor,
+    /// 露光時間 [s]（省略で露光あたりの電子数は出さない）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exposure_s: Option<f64>,
+}
+
+impl Camera {
+    /// 検出器のブロックの項目から
+    pub fn from_params(m: &Map<String, Value>) -> lensbench_core::Result<Camera> {
+        let c: Camera = serde_json::from_value(Value::Object(m.clone()))
+            .map_err(|e| Error::Invalid(e.to_string()))?;
+        c.sensor.check()?;
+        if let Some(t) = c.exposure_s {
+            if !(t > 0.0 && t.is_finite()) {
+                return Err(format!("exposure_s {t} (more than 0)").into());
+            }
+        }
+        Ok(c)
+    }
+}
+
+/// 検出器の種類 `camera`（[`crate::detectors`] の組み込みの種類）
+pub(crate) fn camera_kind() -> crate::detectors::DetectorKind {
+    crate::detectors::DetectorKind {
+        name: CAMERA,
+        doc: "カメラ: 像面のセンサ（画素・量子効率・飽和・雑音）。光量の通し計算（power-budget）に使う。最後のブロックか BS の口の先の並びの最後だけに置け、面は足さない",
+        check: |m| Camera::from_params(m).map(|_| ()),
+        schema: Some(|| serde_json::to_value(schemars::schema_for!(Camera)).unwrap_or_default()),
+    }
+}
+
+impl Project {
+    /// 光源の誤り: id の空・重なり、値。光束の `source` が無い光源を指す
+    pub fn check_sources(&self) -> lensbench_core::Result<()> {
+        for (i, s) in self.sources.iter().enumerate() {
+            s.check()?;
+            if self.sources[..i].iter().any(|t| t.id == s.id) {
+                return Err(format!("two or more sources with id {}", s.id).into());
+            }
+        }
+        for b in &self.beams {
+            if let Some(id) = &b.source {
+                if !self.sources.iter().any(|s| s.id == *id) {
+                    return Err(format!("beam {}: no source {id}", b.name).into());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// 光束 beam（None は光束を選ばない系）の光源: 光束の `source`、省略なら光源が 1 つならそれ
+    pub fn beam_source(&self, beam: Option<&str>) -> lensbench_core::Result<&LightSource> {
+        let named = beam
+            .and_then(|n| self.beam(n))
+            .and_then(|b| b.source.as_deref());
+        if let Some(id) = named {
+            return self
+                .sources
+                .iter()
+                .find(|s| s.id == id)
+                .ok_or_else(|| format!("no source {id}").into());
+        }
+        match self.sources.as_slice() {
+            [s] => Ok(s),
+            [] => Err("the project has no sources (sources: [{\"id\": …, \"power_w\": …}])".into()),
+            _ => {
+                let ids: Vec<&str> = self.sources.iter().map(|s| s.id.as_str()).collect();
+                let who = beam.map_or("the system".to_string(), |n| format!("beam {n}"));
+                Err(format!(
+                    "{who} has no source and the project has two or more ({}); give the beam a source",
+                    ids.join(", ")
+                )
+                .into())
+            }
+        }
+    }
+}

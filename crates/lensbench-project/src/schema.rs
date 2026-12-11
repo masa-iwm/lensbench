@@ -221,10 +221,20 @@ fn add_detectors(v: &mut Value, kinds: &[detectors::DetectorKind]) {
     };
     let id = json!({"type": "string", "default": ""});
     let mut taken: Vec<&str> = BUILTIN_BLOCKS.to_vec();
-    for k in kinds {
+    // 組み込みのカメラはいつも（docs/schema にも）。登録の表の同じ名前は重ねない
+    let camera = crate::light::camera_kind();
+    let all = std::iter::once(&camera).chain(kinds.iter().filter(|k| k.name != camera.name));
+    let mut defs = Map::new();
+    for k in all {
         let Some(f) = k.schema else { continue };
         let mut sc = f();
         if let Some(o) = sc.as_object_mut() {
+            // 種類のスキーマの $defs は根の $defs へ移す（`#/$defs/…` の参照が根から引ける）
+            if let Some(Value::Object(d)) = o.remove("$defs") {
+                defs.extend(d);
+            }
+            o.remove("$schema");
+            o.remove("title");
             o.insert("description".into(), json!(k.doc));
             let props = o
                 .entry("properties")
@@ -241,8 +251,16 @@ fn add_detectors(v: &mut Value, kinds: &[detectors::DetectorKind]) {
         a.push(sc);
         taken.push(k.name);
     }
+    if let Some(Value::Object(root)) = v.pointer_mut("/$defs") {
+        for (k, d) in defs {
+            root.entry(k).or_insert(d);
+        }
+    }
+    let Some(Value::Array(a)) = v.pointer_mut("/$defs/Block/oneOf") else {
+        return;
+    };
     a.push(json!({
-        "description": "検出器（登録した種類。最後のブロックだけに置け、面は足さない）。項目は種類ごと",
+        "description": "検出器（登録した種類。最後のブロックか BS の口の先の並びの最後だけに置け、面は足さない）。項目は種類ごと",
         "type": "object",
         "properties": {
             "type": {"type": "string", "not": {"enum": taken}},

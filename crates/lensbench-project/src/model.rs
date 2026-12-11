@@ -624,12 +624,17 @@ impl Serialize for Block {
     }
 }
 
-/// 検出器のブロックの種類・項目を確かめる（群の中も。置き場所は展開で確かめる）
+/// 検出器のブロックの種類・項目を確かめる（群の中・BS の口の先も。置き場所は展開で確かめる）
 pub(crate) fn check_detectors(blocks: &[Block]) -> lensbench_core::Result<()> {
     for b in blocks {
         match b {
             Block::Detector(d) => d.check()?,
             Block::Group { blocks, .. } => check_detectors(blocks)?,
+            Block::Splitter { spec, .. } => {
+                for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                    check_detectors(l)?;
+                }
+            }
             _ => {}
         }
     }
@@ -824,6 +829,9 @@ pub struct Project {
     /// 光束の組（名前つきの経路）。光束の名前は状態の名前の代わりに使え、光束の状態を当てて経路を選んだ系になる
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub beams: Vec<Beam>,
+    /// 光源（パワー・スペクトル・出方）。光束の `source` が id で選ぶ（光量の通し計算 `power-budget`）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<crate::light::LightSource>,
     /// 当てた光束の `turn`（[`Beam::turn`]、折り返す順）。[`Project::with_state`] で光束から写す（ファイルには書かない）
     #[serde(skip)]
     #[schemars(skip)]
@@ -1030,6 +1038,7 @@ impl Project {
         check_branches(&p.blocks)?;
         crate::finish::specs(&p)?;
         p.check_beams()?;
+        p.check_sources()?;
         p.check_ranges()?;
         // 状態の set・project は当てる先の型で読むときに確かめる（綴りの誤り・変えられない項目を、展開の前に出す）
         for st in &p.states {

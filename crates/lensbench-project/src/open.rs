@@ -136,6 +136,11 @@ pub struct Opened {
     pub faces: Vec<Option<crate::FaceId>>,
     /// 面ごとの、光束の `turn` で指せる玉の面（[`crate::turn_points`]）。プロジェクトでなければ空
     pub turns: Vec<Option<crate::edit_spec::BlockFace>>,
+    /// 面ごとの、面を足したいちばん内の id のあるブロックと、鏡の `back` で復路にたどった面か（光量の通し計算の
+    /// 行）。物体面・像面・id の無いブロックの面は None。プロジェクトでなければ空
+    pub owners: Vec<Option<(String, bool)>>,
+    /// 像面に置いた検出器のブロック（[`crate::Expansion::detector`]）。プロジェクトでなければ None
+    pub detector: Option<crate::DetectorBlock>,
 }
 
 /// 系ファイル（lensbench 独自の JSON）・プロジェクトファイル（.json）・.zmx を読む（[`Source::read`] と [`Source::open`]）。
@@ -387,6 +392,8 @@ impl Source {
                     blocks: Vec::new(),
                     faces: Vec::new(),
                     turns: Vec::new(),
+                    owners: Vec::new(),
+                    detector: None,
                 })
             }
             Source::Project {
@@ -434,6 +441,11 @@ impl Source {
                 .map_err(|e| at(e.into()))?;
                 let blocks = x.block_spans();
                 let turns = crate::turn_points(&p, &x.map);
+                let owners = x
+                    .map
+                    .iter()
+                    .map(|o| o.blocks.first().map(|b| (b.clone(), o.back)))
+                    .collect();
                 let faces = x.map.into_iter().map(|o| o.face).collect();
                 Ok(Opened {
                     system: x.system,
@@ -442,6 +454,8 @@ impl Source {
                     blocks,
                     faces,
                     turns,
+                    owners,
+                    detector: x.detector,
                 })
             }
             Source::Zmx { path, text } => {
@@ -468,6 +482,8 @@ impl Source {
                     blocks: Vec::new(),
                     faces: Vec::new(),
                     turns: Vec::new(),
+                    owners: Vec::new(),
+                    detector: None,
                 })
             }
         }

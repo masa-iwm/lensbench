@@ -114,6 +114,8 @@ pub(crate) struct Ctx<'a, 'b> {
     pub(crate) failed: Option<NodePath>,
     /// 展開の注意（取り込んだ系のガラスの名前の付け替えなど）。系の import_notes へ
     pub(crate) notes: Vec<String>,
+    /// 経路の終わり（像面）に置いた検出器のブロック（最上位の並びか BS の口の先の並びの最後。面は足さない）
+    pub(crate) end_detector: Option<DetectorBlock>,
     /// 往路で面の並びのブロック（アドレス）の前にあった媒質。復路で並びを逆にするときの最後の面の後の媒質
     pub(crate) media: HashMap<usize, Material>,
     /// 往路で通したプリズム（木の位置か、木の外ならアドレス → 置き方と順）。復路で同じ面をたどる
@@ -1416,9 +1418,15 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 }
                 self.join_forward(splitter, port.index())?;
             }
+            Block::Detector(d)
+                if idx + 1 == siblings.len()
+                    && matches!(self.split.levels.last(), Some(Level::Branch { .. })) =>
+            {
+                self.end_detector = Some(d.clone());
+            }
             Block::Detector(_) => {
                 return Err(
-                    "a detector must be the last block (not inside a group or user catalog)".into(),
+                    "a detector must be the last block of the project or of a BS port (not inside a group or user catalog)".into(),
                 )
             }
             Block::Group {

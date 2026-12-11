@@ -25,6 +25,8 @@
 
 ### 変更履歴
 
+- **4.2**: 足したもの: 解析のメソッド `System.power_budget`（プロジェクトの光源の光量の通し計算。プロジェクトのファイルからは
+  `System.run_file(path, "power-budget")`。CLI の `power-budget`・serve の解析 `power-budget` と同じ）
 - **4.1**: 足したもの: 解析のメソッド `System.dispersion`（1 本の光線の群路長・GDD・TOD）・`System.curvature_centers`（見かけの曲率中心）・
   `System.bom`（部品表。プロジェクトのファイルからは `System.run_file(path, "bom")`）、スクリプトのパネルの `lensbench_client.jobs(commands, parallel=…)`
 - **4.0**: プロジェクトの書式の版 2 に合わせた、互換を壊す変更（非推奨の期間を置かずに変えた）。`beams()` の辞書の鍵 `off` を `analyze` に

@@ -382,9 +382,21 @@ impl System {
         pol: PolIn,
         rec: RecSel<'r>,
     ) -> Result<PolTrace> {
+        self.trace_pol_launch_to(l, w, None, pol, rec)
+    }
+
+    /// [`Self::trace_pol_launch`] を面 last まで（None は像面まで）。電場は面 last の局所座標
+    pub fn trace_pol_launch_to<'r>(
+        &self,
+        l: &Launch,
+        w: usize,
+        last: Option<usize>,
+        pol: PolIn,
+        rec: RecSel<'r>,
+    ) -> Result<PolTrace> {
         let ps = self.pol_surfaces(w, pol.coat)?;
         let (t, e, err) =
-            self.trace_launch_inner(l, w, None, rec, Some((pol.pols, &ps, pol.phase)));
+            self.trace_launch_inner(l, w, last, rec, Some((pol.pols, &ps, pol.phase)));
         if let Some(e) = err {
             return Err(e);
         }

@@ -128,6 +128,7 @@ pub fn block_item(
         leaf: Vec::new(),
         failed: None,
         notes: Vec::new(),
+        end_detector: None,
     };
     let mut cats = p.glass_catalogs.clone();
     let b = portable(&mut c, b, &mut cats)?;

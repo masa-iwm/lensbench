@@ -161,8 +161,15 @@ fn project_schema_rejects_mistakes() {
     }
     // 検出器のブロック（登録した種類の項目はスキーマに載らない）
     let mut det = ok.clone();
-    det["blocks"] = serde_json::from_str(r#"[{"type": "camera", "id": "S", "pixel": 5}]"#).unwrap();
+    det["blocks"] =
+        serde_json::from_str(r#"[{"type": "toy_sensor", "id": "S", "pixel": 5}]"#).unwrap();
     check(&v, "detector", &det);
+    // 組み込みのカメラは項目がスキーマに載る
+    let mut cam = ok.clone();
+    cam["blocks"] = serde_json::json!([{"type": "camera", "id": "S", "sensor": {"pixel_um": 5, "pixels": [10, 10], "qe": 0.5}}]);
+    check(&v, "camera", &cam);
+    cam["blocks"][0]["sensor"]["pixel"] = serde_json::json!(5);
+    assert!(!v.is_valid(&cam));
 }
 
 #[test]
