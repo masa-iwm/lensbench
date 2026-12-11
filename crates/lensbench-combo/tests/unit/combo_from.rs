@@ -131,11 +131,23 @@ fn refuses_what_it_cannot_write() {
         anon_after,
         anon_before,
     ] {
+        // 同じ玉を並べた例: 玉の id は木の中で重ならないように付け直す（id の決まり）
+        fn uniq(v: &mut serde_json::Value, n: &mut usize) {
+            if v["type"] == "lens" {
+                *n += 1;
+                v["id"] = json!(format!("L{n}"));
+            }
+            if let Some(a) = v.get_mut("blocks").and_then(|a| a.as_array_mut()) {
+                a.iter_mut().for_each(|x| uniq(x, n));
+            }
+        }
+        let mut g = g;
+        uniq(&mut g, &mut 0);
         let blocks = json!([stop, air, g, air]);
         let c = with(blocks.clone()).unwrap();
         assert!(c.elems().iter().all(|p| p.kind() != ElemKind::Raw), "{g}");
         let out = &c.project()["blocks"];
-        // 玉の id は比べない（同じ id の玉を並べた例は、書き出しで別の id になる）
+        // 玉の id は比べない
         fn no_lens_id(v: &mut serde_json::Value) {
             if v["type"] == "lens" {
                 v.as_object_mut().map(|o| o.remove("id"));
@@ -154,7 +166,10 @@ fn refuses_what_it_cannot_write() {
     }
     // 最上位に id の無い入れ子の群を 2 つ並べても開ける
     let n = json!({ "type": "group", "blocks": [{ "type": "group", "blocks": [lens2] }] });
-    let c = with(json!([stop, air, n, air, n, air])).unwrap();
+    let mut lens3 = lens.clone();
+    lens3["id"] = json!("C");
+    let n2 = json!({ "type": "group", "blocks": [{ "type": "group", "blocks": [lens3] }] });
+    let c = with(json!([stop, air, n, air, n2, air])).unwrap();
     assert!(c.elems().iter().all(|p| p.kind() != ElemKind::Raw));
     let out = c.project()["blocks"].clone();
     assert_eq!(out[4]["blocks"][0]["type"], "group", "{out}");
@@ -195,7 +210,7 @@ fn refuses_what_it_cannot_write() {
     );
     // 並びの途中で続く空気も、保存すると同じブロックに戻る
     let blocks = json!([stop, air, lens, { "type": "air", "t": 10 }, { "type": "air", "t": 5 },
-        { "type": "air", "t": 3 }, lens, air]);
+        { "type": "air", "t": 3 }, lens2, air]);
     let c = with(blocks.clone()).unwrap();
     let out = c.project()["blocks"].clone();
     let ts: Vec<_> = out
@@ -223,29 +238,9 @@ fn refuses_what_it_cannot_write() {
     v["apertur"] = json!(1);
     v["blocks"] = json!([stop, air, lens, air]);
     assert!(Combo::from_project(&v, Path::new("/")).is_err());
-    // 重なった id: 指されていなければ組合せにする（同じカタログの玉 2 つなど）。状態・面の上書き・面の操作・機構部品が
-    // 指すなら誤り
-    assert!(with(json!([stop, air, lens, air, lens, air])).is_ok());
-    let two = |k: &str, x: Value| {
-        let mut v = base.clone();
-        v["blocks"] = json!([stop, air, lens, air, lens, air]);
-        v[k] = x;
-        Combo::from_project(&v, Path::new("/"))
-    };
-    assert!(two(
-        "states",
-        json!([{ "name": "s", "set": { "A": { "on": false } } }])
-    )
-    .unwrap_err()
-    .contains("two or more"));
-    // ほかのブロックの面を指す面の操作
-    let mut picked = lens.clone();
-    picked["id"] = json!("B");
-    picked["surface_ops"] = json!([{ "op": "add_pickup", "dst": 0,
-        "src": { "block": "A", "surface": 1 }, "what": "c", "scale": -1 }]);
-    assert!(with(json!([stop, air, lens, air, lens, air, picked, air]))
-        .unwrap_err()
-        .contains("two or more"));
+    // 重なった id は読込の誤り（id の決まり。前は指されていなければ組合せにして付け直していた）
+    let e = with(json!([stop, air, lens, air, lens, air])).unwrap_err();
+    assert!(e.contains("block id A is used twice or more"), "{e}");
 }
 
 /// 組合せにした examples は、元のファイルと同じ図（面の並び・光線）になる。.zmx・カタログの相対パスも読める

@@ -1099,11 +1099,11 @@ fn layout_notes_label_every_part_without_overlap() {
             }
         }
     }
-    // P10 のカタログ品は 4 つとも（ACH-45 は 2 つ）注記される
+    // P10 のカタログ品は 4 つとも（ACH-45 は 2 つ。id が型番と違う 2 つ目は「id: 品」）注記される
     let svg = std::fs::read_to_string(dir.join("P10_catalog_four.svg")).unwrap();
     let n = note_texts(&svg)
         .iter()
-        .filter(|(t, _)| t.starts_with("LB "))
+        .filter(|(t, _)| t.starts_with("LB ") || t.contains(": LB "))
         .count();
     assert_eq!(n, 4);
     // 小数の桁と DXF・PNG
@@ -2421,7 +2421,7 @@ fn bom_counts_the_example_parts() {
     assert_eq!(rows.len(), 3);
     assert_eq!(
         rows[1],
-        row("lens", "catalog", "ACH-45", 2, "ACH-45, ACH-45")
+        row("lens", "catalog", "ACH-45", 2, "ACH-45, ACH-45-2")
     );
     assert!(v["rows"][1]["mass_g"].as_f64().unwrap() > 0.0, "{v}");
     assert_eq!(v["total_count"], 4);

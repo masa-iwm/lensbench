@@ -316,7 +316,6 @@ impl Combo {
             rest = head;
         }
         c.picks = list(rest, false, &mut Vec::new())?.into();
-        refs_unique(&c, &v)?;
         states(&mut c, &p)?;
         Ok(c)
     }
@@ -854,54 +853,6 @@ pub(crate) fn row(x: &Value) -> SurfRow {
         }
     }
     r
-}
-
-/// 状態・面の上書き・面の操作・機構部品が指す id は、要素 1 つだけのもの（重なった id は組合せが付け直すので、
-/// 指す先が 1 つ目だけになる。元の読込は誤り）
-fn refs_unique(c: &Combo, v: &Value) -> R<()> {
-    let mut seen = BTreeSet::new();
-    let dup: BTreeSet<String> = c
-        .all()
-        .iter()
-        .filter_map(|l| c.get(l))
-        .filter(|p| !p.id().is_empty() && !seen.insert(p.id().to_string()))
-        .map(|p| p.id().to_string())
-        .collect();
-    if dup.is_empty() {
-        return Ok(());
-    }
-    let mut used: Vec<String> = Vec::new();
-    for st in v["states"].as_array().into_iter().flatten() {
-        used.extend(
-            st["set"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .map(|(k, _)| k.clone()),
-        );
-    }
-    fn blocks_in(x: &Value, out: &mut Vec<String>) {
-        match x {
-            Value::Object(o) => {
-                if let Some(b) = o.get("block").and_then(Value::as_str) {
-                    out.push(b.to_string());
-                }
-                o.values().for_each(|y| blocks_in(y, out));
-            }
-            Value::Array(a) => a.iter().for_each(|y| blocks_in(y, out)),
-            _ => {}
-        }
-    }
-    // ブロックの surface_ops のほかのブロックの面
-    blocks_in(&v["blocks"], &mut used);
-    for m in v["mechanics"].as_array().into_iter().flatten() {
-        blocks_in(&m["on"], &mut used);
-        used.extend(m["holds"].as_array().into_iter().flatten().map(s));
-    }
-    match used.into_iter().find(|u| dup.contains(u)) {
-        Some(id) => Err(format!("two or more blocks with id {id}")),
-        None => Ok(()),
-    }
 }
 
 /// 要素（分岐の先も）を id で

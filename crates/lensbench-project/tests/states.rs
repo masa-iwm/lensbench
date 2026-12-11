@@ -228,7 +228,10 @@ fn bad_states_are_errors() {
     ))
     .map(|_| ())
     .unwrap_err();
-    assert!(e.to_string().contains("two or more blocks"), "{e}");
+    assert!(
+        e.to_string().contains("block id L1 is used twice or more"),
+        "{e}"
+    );
 }
 
 #[test]

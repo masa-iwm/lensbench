@@ -1131,7 +1131,6 @@ tilt is not a number	tilt が数ではありません
 more than 1024 paths	経路が 1024 より多いです
 path {q}: {e}	経路 {q}: {e}
 a BS (splitter) needs an id	BS（splitter）には id が必要です
-BS id {id} appears twice or more	BS の id {id} が 2 つ以上あります
 primary wavelength {} (there are {} wavelengths)	主波長 {}（波長は {} 個）
 glass catalog not found: {}. Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	硝材カタログが見つかりません: {}。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
 path {}: too many letters (the BS is passed {} times)	経路 {}: 文字が多いです（BS を通るのは {} 回）
@@ -2754,6 +2753,9 @@ no macro {} (the system has {})	マクロ {} がありません（システム�
 no macro named {n}	{n} という名前のマクロがありません
 macro is only for macro_curv or macro_thick (not {kind})	macro は macro_curv・macro_thick だけに書けます（{kind} ではありません）
 macros: the name {} is used twice	macros: 名前 {} が 2 回使われています
+block id {id:?}: an id can't contain / or : (/ goes into an import, : separates a surface)	ブロックの id {id:?}: id に / と : は使えません（/ はインポートの中へ入る区切り、: は面の区切りです）
+block id {id:?}: an id can't start or end with a space	ブロックの id {id:?}: id の前後に空白は置けません
+block id {id} is used twice or more	ブロックの id {id} が 2 つ以上あります
 {} of the ray at surface {j} is not finite	面 {j} での光線の {} が有限でない
 term {i}: surfaces {surf} to {to} ({first} to {})	項 {i}: 面 {surf}〜{to}（{first}〜{}）
 term {i}: a ray term with to is opth, or aoi or aoe with min or max	項 {i}: to のある ray の項は opth か、min・max のある aoi・aoe です

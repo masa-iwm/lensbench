@@ -27,6 +27,8 @@ pub mod code {
     pub const STATE_NOT_FOUND: &str = "project.state_not_found";
     /// プロジェクトに無いブロックの id（種類 invalid）
     pub const BLOCK_NOT_FOUND: &str = "project.block_not_found";
+    /// ブロックの id が決まりに合わない（`/`・`:`・前後の空白を含む、木の中で重なる。種類 invalid）
+    pub const BAD_ID: &str = "project.bad_id";
     /// レンズカタログに無い品（種類 invalid）
     pub const LENS_NOT_FOUND: &str = "catalog.lens_not_found";
     /// 引数の組み合わせ・値の誤り（読み方の構成・状態・経路の指定など。種類 invalid）
@@ -39,12 +41,13 @@ pub mod code {
     pub const MEMORY: &str = "resource.memory";
 
     /// 符号の一覧（docs・試験で使う）
-    pub const ALL: [&str; 10] = [
+    pub const ALL: [&str; 11] = [
         FILE_NOT_FOUND,
         IS_FOLDER,
         GLASS_NOT_FOUND,
         STATE_NOT_FOUND,
         BLOCK_NOT_FOUND,
+        BAD_ID,
         LENS_NOT_FOUND,
         BAD_ARGUMENT,
         PUPIL_VIGNETTED,

@@ -431,18 +431,13 @@ fn off_splitter_is_removed_and_path_letters_are_checked() {
     );
     let dup = r#"[{"type": "stop"}, {"type": "splitter", "id": "BS", "form": "ideal"},
         {"type": "splitter", "id": "BS", "form": "ideal"}, {"type": "air", "t": 5}]"#;
-    assert!(expand(
-        &proj(dup),
-        &env(),
-        &ExpandOpts {
-            path: None,
-            ..Default::default()
-        }
-    )
-    .map(|x| (x.system, x.notes))
-    .unwrap_err()
-    .to_string()
-    .contains("twice or more"));
+    // 同じ id の BS は読込で誤り（id の決まり）
+    let e = Project::from_json(&format!("{{ {HEAD} \"blocks\": {dup} }}")).unwrap_err();
+    assert_eq!(e.code(), "project.bad_id", "{e}");
+    assert!(
+        e.to_string().contains("block id BS is used twice or more"),
+        "{e}"
+    );
 }
 
 /// 状態で経路を選ぶ

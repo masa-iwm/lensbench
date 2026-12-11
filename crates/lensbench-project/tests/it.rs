@@ -13,6 +13,7 @@ mod edit_ops;
 mod expand;
 mod field_solve;
 mod filter;
+mod ids;
 mod join;
 mod light;
 mod mech;

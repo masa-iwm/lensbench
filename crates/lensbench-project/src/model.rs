@@ -1107,6 +1107,7 @@ impl Project {
             )
             .into());
         }
+        crate::ids::check_ids(&p.blocks)?;
         check_detectors(&p.blocks)?;
         check_branches(&p.blocks)?;
         crate::finish::specs(&p)?;

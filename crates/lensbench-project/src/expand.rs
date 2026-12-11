@@ -415,14 +415,11 @@ pub(crate) fn expand_body(
     {
         let mut ids = Vec::new();
         splitter_ids(&p.blocks, &mut ids);
-        for (i, id) in ids.iter().enumerate() {
-            if id.is_empty() {
-                return Err("a BS (splitter) needs an id".into());
-            }
-            if ids[..i].contains(id) {
-                return Err(format!("BS id {id} appears twice or more").into());
-            }
+        if ids.iter().any(|id| id.is_empty()) {
+            return Err("a BS (splitter) needs an id".into());
         }
+        // 重なり・禁則の文字は、GUI・Python が組んだプロジェクト（読込を通らない）もここで止める
+        crate::ids::check_ids(&p.blocks)?;
     }
     if p.wavelengths.is_empty() {
         return Err("no wavelengths".into());
