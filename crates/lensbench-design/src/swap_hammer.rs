@@ -137,7 +137,7 @@ impl SwapSearch<'_> {
             .map(|v| {
                 let mut o: Vec<usize> = (0..v.len()).collect();
                 o.sort_by(|&a, &b| {
-                    let (x, y) = (v[a].lens.efl, v[b].lens.efl);
+                    let (x, y) = (v[a].efl, v[b].efl);
                     // 焦点距離の無い候補は後ろ
                     let key = |e: f64| if e.is_finite() { e } else { f64::INFINITY };
                     key(x).total_cmp(&key(y)).then(a.cmp(&b))
@@ -161,7 +161,8 @@ impl SwapSearch<'_> {
                         reversed,
                         ..
                     }) => self.picks[k].iter().position(|pk| {
-                        pk.lens.vendor == *vendor
+                        pk.second.is_none()
+                            && pk.lens.vendor == *vendor
                             && pk.lens.part == *part
                             && pk.reversed == *reversed
                     }),

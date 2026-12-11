@@ -41,7 +41,11 @@ pub(super) fn same_shapes(
     let mut parts: Vec<(&str, &str)> = picks
         .iter()
         .flatten()
-        .map(|p| (p.lens.vendor.as_str(), p.lens.part.as_str()))
+        .flat_map(|p| {
+            std::iter::once(&p.lens)
+                .chain(p.second.as_ref().map(|x| &x.0))
+                .map(|l| (l.vendor.as_str(), l.part.as_str()))
+        })
         .collect();
     parts.sort_unstable();
     parts.dedup();
@@ -56,15 +60,28 @@ pub(super) fn same_shapes(
     picks
         .iter()
         .map(|v| {
-            let mut first: HashMap<&String, usize> = HashMap::new();
+            // 置いた玉の形の鍵（向きを当てたもの）。2 枚組は 2 枚の鍵の並び
+            fn key<'s, 'k>(
+                shape: &'s HashMap<(&'k str, &'k str), (String, String)>,
+                l: &'k super::Candidate,
+                rev: bool,
+            ) -> Option<&'s str> {
+                shape
+                    .get(&(l.vendor.as_str(), l.part.as_str()))
+                    .map(|(f, r)| if rev { r.as_str() } else { f.as_str() })
+            }
+            let mut first: HashMap<(&str, Option<&str>), usize> = HashMap::new();
             v.iter()
                 .enumerate()
-                .map(
-                    |(c, p)| match shape.get(&(p.lens.vendor.as_str(), p.lens.part.as_str())) {
-                        Some((f, r)) => *first.entry(if p.reversed { r } else { f }).or_insert(c),
-                        None => c,
-                    },
-                )
+                .map(|(c, p)| {
+                    let k1 = key(&shape, &p.lens, p.reversed);
+                    let k2 = p.second.as_ref().map(|(b, rb)| key(&shape, b, *rb));
+                    match (k1, k2) {
+                        (Some(a), None) => *first.entry((a, None)).or_insert(c),
+                        (Some(a), Some(Some(b))) => *first.entry((a, Some(b))).or_insert(c),
+                        _ => c,
+                    }
+                })
                 .collect()
         })
         .collect()

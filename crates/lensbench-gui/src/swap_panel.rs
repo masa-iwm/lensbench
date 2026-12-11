@@ -11,7 +11,7 @@
 use egui::{RichText, Ui};
 use serde_json::{json, Value};
 
-use lensbench_design::swap::{SwapCand, SwapReply, SwapResult};
+use lensbench_design::swap::{SwapCand, SwapPart, SwapReply, SwapResult};
 
 use crate::combo::{Combo, ElemKind, Pick};
 use crate::i18n::{tr, trf};
@@ -488,6 +488,12 @@ pub(crate) fn insert_row(c: &mut Combo, ids: &[String], row: &SwapResult) -> Res
     let mut n = c.clone();
     for l in &row.lenses {
         let b = &l.block;
+        if l.second.is_some() {
+            return Err(trf(
+                "{} is a pair of lenses, which can't be put into the combination yet (use swap --write)",
+                &[&b],
+            ));
+        }
         let k = ids
             .iter()
             .position(|x| x == b)
@@ -1045,8 +1051,17 @@ fn lens_text(vendor: &str, part: &str, reversed: bool) -> String {
     format!("{vendor} {part}{}", if reversed { " ↺" } else { "" })
 }
 
+/// 玉（2 枚組なら「前 + 後」）
+fn pair_text(vendor: &str, part: &str, reversed: bool, second: Option<&SwapPart>) -> String {
+    let a = lens_text(vendor, part, reversed);
+    match second {
+        Some(b) => format!("{a} + {}", lens_text(&b.vendor, &b.part, b.reversed)),
+        None => a,
+    }
+}
+
 fn cand_text(l: &SwapCand) -> String {
-    lens_text(&l.vendor, &l.part, l.reversed)
+    pair_text(&l.vendor, &l.part, l.reversed, l.second.as_ref())
 }
 
 fn result_ui(
@@ -1126,7 +1141,7 @@ fn result_ui(
                     let ls: Vec<String> = x
                         .lenses
                         .iter()
-                        .map(|l| lens_text(&l.vendor, &l.part, l.reversed))
+                        .map(|l| pair_text(&l.vendor, &l.part, l.reversed, l.second.as_ref()))
                         .collect();
                     ui.label(ls.join(" / "));
                     let fit = match (&x.error, &x.fit) {

@@ -124,9 +124,10 @@ fn json_text(v: &Bound<'_, PyAny>, what: &str) -> PyResult<String> {
 /// optimizes the variables of each set. Returns a list of result dicts per set (smallest merit first; the first top if top > 0).
 /// Each dict is the same as the results of the CLI's swap --json (i, lenses, merit0, merit, image_merit, vars, efl, stop,
 /// iterations, total_track; error if it can't be evaluated). With out (JSONL) each set is written as it finishes; with resume
-/// it continues from the file of the same search (the batch form)
+/// it continues from the file of the same search (the batch form). With write the project of the best set is written there
+/// (lenses swapped in, ideal lenses and pairs replaced by lens blocks, optimized air gaps id.t and group shifts id.shift)
 #[pyfunction]
-#[pyo3(signature = (project, spec, glass_dirs=None, lens_catalogs=None, top=0, threads=None, out=None, resume=true))]
+#[pyo3(signature = (project, spec, glass_dirs=None, lens_catalogs=None, top=0, threads=None, out=None, resume=true, write=None))]
 #[allow(clippy::too_many_arguments)]
 fn swap_search<'py>(
     py: Python<'py>,
@@ -138,6 +139,7 @@ fn swap_search<'py>(
     threads: Option<usize>,
     out: Option<PathBuf>,
     resume: bool,
+    write: Option<PathBuf>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let st = json_text(spec, "spec")?;
     let glass_dirs = glass_dirs.unwrap_or_default();
@@ -165,6 +167,15 @@ fn swap_search<'py>(
                 SwapSearch::new(&p, &env, &cat, spec)
             })?;
             let mut r = s.run_to(out.as_deref(), resume, threads)?;
+            if let Some(path) = &write {
+                let best = r
+                    .first()
+                    .filter(|x| x.fit.is_some())
+                    .ok_or("swap_search write: no set was evaluated")?;
+                let (proj, _) = s.fitted_project(best)?;
+                std::fs::write(path, proj.to_json())
+                    .map_err(lensbench_core::Error::io_at(path.display()))?;
+            }
             if top > 0 {
                 r.truncate(top);
             }

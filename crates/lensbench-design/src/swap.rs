@@ -64,7 +64,8 @@ pub struct PartRef {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Slot {
-    /// 玉のブロック（type lens）の id
+    /// 玉のブロック（type lens）か理想レンズ（面のブロックの 1 面だけの `paraxial`）の id。理想レンズは玉（と面の厚さの
+    /// 空気）のブロックに置き換える
     pub block: String,
     /// 候補の型番（空なら filter で絞ったカタログのすべて）
     #[serde(default)]
@@ -72,9 +73,12 @@ pub struct Slot {
     /// 候補の絞り込み（parts が空のとき）
     #[serde(default)]
     pub filter: Filter,
-    /// 向き（reversed）を両方試す（false ならブロックの向きのまま）
+    /// 向き（reversed）を両方試す（false ならブロックの向きのまま）。2 枚組なら 2 枚それぞれの向き
     #[serde(default)]
     pub flip: bool,
+    /// 2 枚組を置く（省けば 1 枚）。`filter.efl` は組の合成の焦点距離の範囲になる
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pair: Option<Pair>,
 }
 
 /// 差し替え探索の設定（CLI の --spec の JSON）
@@ -330,6 +334,16 @@ pub use hammer::{SwapHammer, SwapHammerRun};
 #[path = "swap_shape.rs"]
 mod shape;
 use shape::same_shapes;
+#[path = "swap_result.rs"]
+mod result;
+use result::fin;
+pub use result::{
+    sort_results, SwapCand, SwapFit, SwapLens, SwapPart, SwapReply, SwapResult, SwapState, SwapVar,
+};
+#[path = "swap_slot.rs"]
+mod slot;
+pub use slot::Pair;
+use slot::Site;
 
 fn three() -> usize {
     3
@@ -379,6 +393,8 @@ pub struct Candidate {
     pub diameter: f64,
     /// 中心厚の合計
     pub thickness: f64,
+    /// 前面の頂点から後面の頂点までの近軸の行列（主波長、[y; n u] に掛ける。2 枚組の合成の焦点距離に使う）
+    pub abcd: [[f64; 2]; 2],
 }
 
 /// カタログのレンズの要約（焦点距離・径・中心厚）。efl_cat が有限ならそれを焦点距離にする
@@ -387,6 +403,15 @@ pub fn lens_info(
     efl_cat: f64,
     glass_dirs: &[PathBuf],
 ) -> lensbench_core::Result<(f64, f64, f64)> {
+    summary(zmx_text, efl_cat, glass_dirs).map(|x| (x.0, x.1, x.2))
+}
+
+/// [`lens_info`] と、玉の近軸の行列（[`Candidate::abcd`]）
+fn summary(
+    zmx_text: &str,
+    efl_cat: f64,
+    glass_dirs: &[PathBuf],
+) -> lensbench_core::Result<(f64, f64, f64, [[f64; 2]; 2])> {
     let s = lensbench_project::catalog_system(&zmx::parse_text(zmx_text)?, glass_dirs, None)?;
     let els = elements::split(&s)?;
     let e = els
@@ -399,7 +424,8 @@ pub fn lens_info(
         e.efl(s.primary)
     };
     let semi = e.surfaces.iter().map(|q| q.semi).fold(0.0, f64::max);
-    Ok((efl, 2.0 * semi, e.length()))
+    let abcd = e.abcd(s.primary).unwrap_or([[f64::NAN; 2]; 2]);
+    Ok((efl, 2.0 * semi, e.length(), abcd))
 }
 
 fn in_range(x: f64, r: &[Option<f64>; 2]) -> bool {
@@ -410,7 +436,7 @@ fn in_range(x: f64, r: &[Option<f64>; 2]) -> bool {
 }
 
 /// レンズの要約（焦点距離・径・中心厚）。作れないレンズは None
-type Info = Option<(f64, f64, f64)>;
+type Info = Option<(f64, f64, f64, [[f64; 2]; 2])>;
 
 /// メーカーの絞り込みに合うカタログのレンズの番号（カタログの順）
 fn vendor_indices(cat: &LensCatalog, f: &Filter) -> Vec<usize> {
@@ -441,29 +467,31 @@ fn fill_infos(
     let lenses = cat.lenses();
     let r = par::map(&todo, |&i| {
         let l = &lenses[i];
-        lens_info(&l.zmx, l.efl, glass_dirs).ok()
+        summary(&l.zmx, l.efl, glass_dirs).ok()
     });
     infos.extend(todo.into_iter().zip(r));
 }
 
-/// 要約済みのレンズから、絞り込みに合うもの（idx の順）
+/// 要約済みのレンズから、絞り込みに合うもの（idx の順）。焦点距離の範囲は efl（`f.efl` は使わない）
 fn filter_candidates(
     cat: &LensCatalog,
     f: &Filter,
+    efl_range: &[Option<f64>; 2],
     idx: &[usize],
     infos: &HashMap<usize, Info>,
 ) -> Vec<Candidate> {
     let lenses = cat.lenses();
     idx.iter()
         .filter_map(|i| {
-            let (efl, diameter, thickness) = infos.get(i).copied().flatten()?;
+            let (efl, diameter, thickness, abcd) = infos.get(i).copied().flatten()?;
             let l = &lenses[*i];
-            (in_range(efl, &f.efl) && in_range(diameter, &f.diameter)).then(|| Candidate {
+            (in_range(efl, efl_range) && in_range(diameter, &f.diameter)).then(|| Candidate {
                 vendor: l.vendor.clone(),
                 part: l.part.clone(),
                 efl,
                 diameter,
                 thickness,
+                abcd,
             })
         })
         .collect()
@@ -475,7 +503,7 @@ pub fn candidates(cat: &LensCatalog, f: &Filter, glass_dirs: &[PathBuf]) -> Vec<
     let idx = vendor_indices(cat, f);
     let mut infos = HashMap::new();
     fill_infos(cat, &idx, glass_dirs, &mut infos);
-    filter_candidates(cat, f, &idx, &infos)
+    filter_candidates(cat, f, &f.efl, &idx, &infos)
 }
 
 /// 1 つの所の選び方
@@ -483,6 +511,10 @@ pub fn candidates(cat: &LensCatalog, f: &Filter, glass_dirs: &[PathBuf]) -> Vec<
 pub struct Pick {
     pub lens: Candidate,
     pub reversed: bool,
+    /// 2 枚組の後ろの玉と向き（[`Slot::pair`]）
+    pub second: Option<(Candidate, bool)>,
+    /// 置くものの焦点距離（1 枚なら玉の値、2 枚組なら間の空気の初期値での合成の値）
+    pub efl: f64,
 }
 
 /// 差し替え探索
@@ -499,6 +531,10 @@ pub struct SwapSearch<'a> {
     spec: SwapSpec,
     /// 所ごとの選び方
     pub picks: Vec<Vec<Pick>>,
+    /// 所ごとの元のブロック
+    sites: Vec<Site>,
+    /// 所ごとの、2 枚組の間の空気の変数（2 枚組でない所は None）
+    gap_vars: Vec<Option<VarSpec>>,
     /// 所ごとの選び方の代表: 置いた玉の面が同じ（型番違いの同じ玉、対称な玉の向き違い）選び方は最初の
     /// 選び方の番号。同じ形の組は 1 回だけ最適化し、結果を使い回す
     same: Vec<Vec<usize>>,
@@ -572,6 +608,8 @@ impl<'a> SwapSearch<'a> {
             fill_infos(cat, &all, &env.glass_dirs, &mut infos);
         }
         let mut picks = Vec::new();
+        let mut sites = Vec::new();
+        let mut gap_vars = Vec::new();
         for (k, sl) in spec.slots.iter().enumerate() {
             if spec.slots[..k].iter().any(|x| x.block == sl.block) {
                 return Err(format!("place {} appears twice", sl.block).into());
@@ -582,15 +620,29 @@ impl<'a> SwapSearch<'a> {
                 [] => return Err(format!("no block {}", sl.block).into()),
                 _ => return Err(format!("two or more blocks with id {}", sl.block).into()),
             };
-            let b = base
-                .pointer(&ptr)
-                .expect("the pointer comes from block_pointers on the same document");
-            if b["type"] != "lens" {
-                return Err(format!("block {} is not a lens (type lens)", sl.block).into());
+            let b: Block = serde_json::from_value(
+                base.pointer(&ptr)
+                    .expect("the pointer comes from block_pointers on the same document")
+                    .clone(),
+            )
+            .map_err(|e| format!("block {}: {e}", sl.block))?;
+            let site = Site::of(&b, &sl.block)?;
+            site.check_states(&p, &sl.block)?;
+            if let Some(pr) = &sl.pair {
+                slot::check_pair(&sl.block, pr)?;
+                if !site.plain {
+                    return Err(format!(
+                        "place {}: surface edits and operations of the lens can't be carried to a pair (remove them)",
+                        sl.block
+                    )
+                    .into());
+                }
             }
-            let rev0 = b["reversed"].as_bool().unwrap_or(false);
+            // 置くものの焦点距離の範囲（2 枚組なら合成の値に当て、1 枚ずつの候補は焦点距離で絞らない）
+            let efl = site.efl_range(&sl.filter);
+            let member_efl = if sl.pair.is_some() { [None, None] } else { efl };
             let lenses = if let Some(idx) = &slot_idx[k] {
-                filter_candidates(cat, &sl.filter, idx, &infos)
+                filter_candidates(cat, &sl.filter, &member_efl, idx, &infos)
             } else {
                 sl.parts
                     .iter()
@@ -598,14 +650,16 @@ impl<'a> SwapSearch<'a> {
                         let l = cat.get(&q.vendor, &q.part).ok_or_else(|| {
                             format!("no {} {} in the lens catalogs", q.vendor, q.part)
                         })?;
-                        let (efl, diameter, thickness) = lens_info(&l.zmx, l.efl, &env.glass_dirs)
-                            .map_err(|e| e.at(format!("{} {}", q.vendor, q.part)))?;
+                        let (efl, diameter, thickness, abcd) =
+                            summary(&l.zmx, l.efl, &env.glass_dirs)
+                                .map_err(|e| e.at(format!("{} {}", q.vendor, q.part)))?;
                         Ok(Candidate {
                             vendor: l.vendor.clone(),
                             part: l.part.clone(),
                             efl,
                             diameter,
                             thickness,
+                            abcd,
                         })
                     })
                     .collect::<lensbench_core::Result<Vec<_>>>()?
@@ -625,20 +679,25 @@ impl<'a> SwapSearch<'a> {
                     .into()
                 });
             }
-            let mut v = Vec::new();
-            for l in lenses {
-                v.push(Pick {
-                    lens: l.clone(),
-                    reversed: rev0,
-                });
-                if sl.flip {
-                    v.push(Pick {
-                        lens: l,
-                        reversed: !rev0,
-                    });
-                }
+            let v = slot::picks_of(&sl.block, &site, lenses, sl.flip, sl.pair.as_ref(), &efl)?;
+            if v.is_empty() {
+                return Err(format!(
+                    "slot {}: no pairs whose focal length is in the range",
+                    sl.block
+                )
+                .into());
             }
             picks.push(v);
+            gap_vars.push(sl.pair.as_ref().map(|pr| slot::gap_var(&sl.block, pr)));
+            sites.push(site);
+        }
+        if spec.paraxial.is_some() {
+            let n = spec.vars.len() + spec.state_vars.len() + gap_vars.iter().flatten().count();
+            if n > 12 {
+                return Err(
+                    "paraxial: 12 variables at most (it tries every corner of the ranges)".into(),
+                );
+            }
         }
         let same = same_shapes(cat, &picks, &env.glass_dirs);
         let s = SwapSearch {
@@ -649,6 +708,8 @@ impl<'a> SwapSearch<'a> {
             glass_dirs: env.glass_dirs.clone(),
             cat,
             picks,
+            sites,
+            gap_vars,
             same,
             fits: Default::default(),
             spec,
@@ -711,6 +772,14 @@ impl<'a> SwapSearch<'a> {
         for (k, c) in a.iter().enumerate() {
             let Some(c) = *c else { continue };
             let pk = &self.picks[k][c];
+            let sl = &self.spec.slots[k];
+            if self.sites[k].replaces(sl.pair.as_ref()) {
+                let new = self.sites[k].blocks(&sl.block, pk, sl.pair.as_ref());
+                if !slot::replace_block(&mut p.blocks, &sl.block, new) {
+                    return Err(format!("no block {}", sl.block).into());
+                }
+                continue;
+            }
             // new で id が 1 つだけの玉のブロックであることを確かめてある
             if let Some(Block::Lens {
                 source, reversed, ..
@@ -783,13 +852,7 @@ impl<'a> SwapSearch<'a> {
         let s = systems[0].clone();
         let mut pr = Problem::new(systems.clone());
         pr.jac = self.spec.jac.core();
-        // 共通の変数（全状態）と、状態ごとの変数（状態 k だけに効く）
-        let mut specs: Vec<(&VarSpec, Option<usize>)> =
-            self.spec.vars.iter().map(|v| (v, None)).collect();
-        for k in 0..self.spec.states.len() {
-            specs.extend(self.spec.state_vars.iter().map(|v| (v, Some(k))));
-        }
-        for (v, cfg) in specs {
+        for (v, cfg) in self.var_specs(a) {
             let (spec, range) = v.parts()?;
             let c = cfg.unwrap_or(0);
             let param = var_param(&systems[c], &gapss[c], spec)?;
@@ -905,8 +968,9 @@ impl<'a> SwapSearch<'a> {
                     vendor: pk.lens.vendor.clone(),
                     part: pk.lens.part.clone(),
                     reversed: pk.reversed,
-                    efl: fin(pk.lens.efl),
-                    diameter: fin(pk.lens.diameter),
+                    second: pk.second.as_ref().map(SwapPart::of),
+                    efl: fin(pk.efl),
+                    diameter: fin(pk.diameter()),
                 }
             })
             .collect();
@@ -969,18 +1033,37 @@ impl<'a> SwapSearch<'a> {
             .product()
     }
 
+    /// 選び方 a で最適化する変数（書き方, 状態の番号）: 共通の変数（全状態）、2 枚組を置いた所の間の空気（`vars` に
+    /// 同じ名前が無ければ）、状態ごとの変数（状態 k だけに効く）の順
+    fn var_specs(&self, a: &[Option<usize>]) -> Vec<(&VarSpec, Option<usize>)> {
+        let mut specs: Vec<(&VarSpec, Option<usize>)> =
+            self.spec.vars.iter().map(|v| (v, None)).collect();
+        for (g, c) in self.gap_vars.iter().zip(a) {
+            if let (Some(g), Some(_)) = (g, c) {
+                if !self.spec.vars.iter().any(|v| v.name() == g.name()) {
+                    specs.push((g, None));
+                }
+            }
+        }
+        for k in 0..self.spec.states.len() {
+            specs.extend(self.spec.state_vars.iter().map(|v| (v, Some(k))));
+        }
+        specs
+    }
+
     fn optimize_one(&self, a: &[Option<usize>]) -> lensbench_core::Result<SwapFit> {
         let (s, pr0, n_image) = self.problem_of(a, self.spec.rings)?;
         self.efl_reachable(&pr0)?;
-        let (start, pr, r, names) = self.best_start(pr0)?;
+        let (start, pr, r, names) = self.best_start(a, pr0)?;
         self.report(&s, n_image, start, pr, r, names)
     }
 
     /// 粗いふるいの評価関数（リング数 `prescreen.rings` で最適化した値。評価できなければ None）
     fn coarse_merit(&self, i: usize, rings: usize) -> Option<f64> {
-        let (_, pr0, _) = self.problem_of(&self.assign(i), rings).ok()?;
+        let a = self.assign(i);
+        let (_, pr0, _) = self.problem_of(&a, rings).ok()?;
         self.efl_reachable(&pr0).ok()?;
-        let (_, _, r, _) = self.best_start(pr0).ok()?;
+        let (_, _, r, _) = self.best_start(&a, pr0).ok()?;
         r.merit.is_finite().then_some(r.merit)
     }
 
@@ -1048,6 +1131,7 @@ impl<'a> SwapSearch<'a> {
     #[allow(clippy::type_complexity)]
     fn best_start(
         &self,
+        a: &[Option<usize>],
         pr0: Problem,
     ) -> Result<
         (
@@ -1064,12 +1148,11 @@ impl<'a> SwapSearch<'a> {
         };
         // 出発点ごとに最適化して、評価関数の最も小さい解を採る
         // pr.vars と同じ順の (名前, 状態の番号)
-        let vname = |v: &VarSpec| v.name().to_string();
-        let mut names: Vec<(String, Option<usize>)> =
-            self.spec.vars.iter().map(|v| (vname(v), None)).collect();
-        for k in 0..self.spec.states.len() {
-            names.extend(self.spec.state_vars.iter().map(|v| (vname(v), Some(k))));
-        }
+        let names: Vec<(String, Option<usize>)> = self
+            .var_specs(a)
+            .into_iter()
+            .map(|(v, k)| (v.name().to_string(), k))
+            .collect();
         let empty = std::collections::BTreeMap::new();
         let starts: Vec<&std::collections::BTreeMap<String, f64>> = if self.spec.starts.is_empty() {
             vec![&empty]
@@ -1201,7 +1284,12 @@ impl<'a> SwapSearch<'a> {
             .iter()
             .map(|v| {
                 v.iter()
-                    .map(|p| json!([p.lens.vendor, p.lens.part, p.reversed]))
+                    .map(|p| match &p.second {
+                        None => json!([p.lens.vendor, p.lens.part, p.reversed]),
+                        Some((b, rb)) => {
+                            json!([p.lens.vendor, p.lens.part, p.reversed, b.vendor, b.part, rb])
+                        }
+                    })
                     .collect()
             })
             .collect();
@@ -1314,148 +1402,6 @@ impl SwapStage {
 /// 結果のファイル out に対する、粗いふるいの段の結果のファイル（`r.jsonl` なら `r.pre.jsonl`）
 pub fn screen_path(out: &std::path::Path) -> PathBuf {
     out.with_extension("pre.jsonl")
-}
-
-/// 評価関数の小さい順（評価できなかった組は後ろ）、同じなら番号の順
-pub fn sort_results(v: &mut [SwapResult]) {
-    v.sort_by(|a, b| a.merit().total_cmp(&b.merit()).then(a.i.cmp(&b.i)));
-}
-
-/// 差し替え探索の 1 組の結果（JSON はこの形。鍵の並びも同じ）
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct SwapResult {
-    /// 組の番号（0 始まり）
-    pub i: usize,
-    pub lenses: Vec<SwapLens>,
-    /// 最適化の結果（評価できなければ None で error に理由）
-    #[serde(flatten, default, skip_serializing_if = "Option::is_none")]
-    pub fit: Option<SwapFit>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
-
-impl SwapResult {
-    /// 並べる評価関数（評価できなければ無限大）
-    pub fn merit(&self) -> f64 {
-        self.fit
-            .as_ref()
-            .and_then(|f| f.merit)
-            .unwrap_or(f64::INFINITY)
-    }
-
-    pub fn to_value(&self) -> Value {
-        serde_json::to_value(self).unwrap_or(Value::Null)
-    }
-}
-
-/// 差し替え探索の返事（serve の swap の結果。JSON はこの形で鍵の並びも同じ）。count_only なら
-/// count と slots だけ
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct SwapReply {
-    /// 組の数
-    pub count: usize,
-    /// 粗いふるいで残った組の数
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub screened: Option<usize>,
-    /// 評価した組・失敗した組の数
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub done: Option<usize>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub failed: Option<usize>,
-    /// 途中で止めた
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cancelled: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seconds: Option<f64>,
-    /// 所ごとの候補
-    pub slots: Vec<Vec<SwapCand>>,
-    /// 評価関数の順に上位の組
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub results: Option<Vec<SwapResult>>,
-}
-
-/// 所の候補の玉
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct SwapCand {
-    pub vendor: String,
-    pub part: String,
-    pub reversed: bool,
-    pub efl: Option<f64>,
-    pub diameter: Option<f64>,
-}
-
-impl SwapSearch<'_> {
-    /// 所ごとの候補（[`SwapReply::slots`]）
-    pub fn slots(&self) -> Vec<Vec<SwapCand>> {
-        self.picks
-            .iter()
-            .map(|v| {
-                v.iter()
-                    .map(|k| SwapCand {
-                        vendor: k.lens.vendor.clone(),
-                        part: k.lens.part.clone(),
-                        reversed: k.reversed,
-                        efl: fin(k.lens.efl),
-                        diameter: fin(k.lens.diameter),
-                    })
-                    .collect()
-            })
-            .collect()
-    }
-}
-
-/// 組の所ごとの玉
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct SwapLens {
-    pub block: String,
-    pub vendor: String,
-    pub part: String,
-    pub reversed: bool,
-    pub efl: Option<f64>,
-    pub diameter: Option<f64>,
-}
-
-/// 組を最適化した結果（数が有限でなければ None = JSON の null）
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct SwapFit {
-    pub merit0: Option<f64>,
-    pub merit: Option<f64>,
-    /// 像の項だけの評価関数
-    pub image_merit: Option<f64>,
-    /// 採った出発点の番号（starts が無ければ None）
-    pub start: Option<usize>,
-    pub stop: String,
-    pub iterations: usize,
-    pub vars: Vec<SwapVar>,
-    pub efl: Option<f64>,
-    pub total_track: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub states: Option<Vec<SwapState>>,
-}
-
-/// 最適化した変数
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct SwapVar {
-    pub name: String,
-    pub param: String,
-    pub x0: Option<f64>,
-    pub x: Option<f64>,
-    /// 状態ごとの変数の状態の名前
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub state: Option<String>,
-}
-
-/// 状態ごとの像の評価関数と焦点距離
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct SwapState {
-    pub state: String,
-    pub image_merit: Option<f64>,
-    pub efl: Option<f64>,
-}
-
-/// 有限なら Some（JSON は数、そうでなければ null）
-fn fin(x: f64) -> Option<f64> {
-    x.is_finite().then_some(x)
 }
 
 /// 変数の書き方: id のある空気は `id.t`、ほかは [`System::param`]

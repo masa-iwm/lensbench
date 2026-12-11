@@ -695,6 +695,7 @@ Max sets	組の上限
 Count sets	組の数を数える
 Build a system from a combination to run a swap search.	組合せでシステムを作ると差し替え探索ができます。
 {} is not in the combination (run again after changing the combination)	組合せに {} がありません（組合せを変えた後は再実行して）
+{} is a pair of lenses, which can't be put into the combination yet (use swap --write)	{} は 2 枚組で、まだ組合せに入れられません（swap --write を使って）
 Combination gaps are d0 (after the stop), d1 (after the first element), ... Only gaps can be put back into the combination.	組合せの間隔は d0（絞りの後）・d1（1 つ目の要素の後）… です。組合せに入れられるのは間隔だけです。
 Table rows	表の行
 Flip too	反転も

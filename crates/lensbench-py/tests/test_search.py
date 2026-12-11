@@ -106,3 +106,17 @@ def test_swap_search_matches_cli(tmp_path):
     assert lb.swap_search(SWAP, spec, glass_dirs=GLASS, lens_catalogs=LB, top=5, out=str(out)) == r
     with pytest.raises(ValueError):
         lb.swap_search(SWAP, {"slots": [{"block": "X"}]}, glass_dirs=GLASS, lens_catalogs=LB)
+
+
+def test_swap_search_writes_the_best_project_of_an_ideal_lens_pair(tmp_path):
+    proj = str(ROOT / "examples" / "projects" / "P22_swap_ideal_pair.json")
+    spec = json.loads(Path(proj).read_text())["design"]["swap"]
+    best = tmp_path / "best.json"
+    r = lb.swap_search(proj, spec, glass_dirs=GLASS, lens_catalogs=LB, write=str(best))
+    assert r[0]["lenses"][0]["second"]["part"] == "PCX-100"
+    w = json.loads(best.read_text())
+    g = next(b for b in w["blocks"] if b.get("id") == "L")
+    assert g["type"] == "group"
+    assert [b["id"] for b in g["blocks"]] == ["L-1", "L-gap", "L-2"]
+    gap = next(v["x"] for v in r[0]["vars"] if v["name"] == "L-gap.t")
+    assert g["blocks"][1]["t"] == gap

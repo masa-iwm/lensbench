@@ -1,0 +1,92 @@
+{
+ "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.23/project.schema.json",
+ "format": "lensbench-project",
+ "format_version": 2,
+ "name": "P22 swap search from an ideal lens (a pair of the same lens in its place)",
+ "glass_catalogs": [
+  "SCHOTT"
+ ],
+ "wavelengths": [
+  {
+   "um": 0.4861327
+  },
+  {
+   "um": 0.5875618
+  },
+  {
+   "um": 0.6562725
+  }
+ ],
+ "primary": 2,
+ "aperture": {
+  "type": "epd",
+  "value": 8
+ },
+ "fields": {
+  "type": "angle",
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    2
+   ],
+   [
+    0,
+    4
+   ]
+  ]
+ },
+ "blocks": [
+  {
+   "type": "stop",
+   "semi": 4
+  },
+  {
+   "type": "air",
+   "t": 5
+  },
+  {
+   "type": "surfaces",
+   "id": "L",
+   "surfaces": [
+    {
+     "action": {
+      "paraxial": {
+       "f": 50
+      }
+     }
+    }
+   ]
+  },
+  {
+   "type": "air",
+   "id": "bfl",
+   "t": 50
+  }
+ ],
+ "design": {
+  "swap": {
+   "slots": [
+    {
+     "block": "L",
+     "flip": true,
+     "pair": {
+      "gap": 1,
+      "gap_range": [
+       0,
+       10
+      ]
+     }
+    }
+   ],
+   "vars": [
+    "bfl.t=1:200"
+   ],
+   "iters": 20,
+   "efl": 50
+  }
+ }
+}

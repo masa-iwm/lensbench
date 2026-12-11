@@ -1464,7 +1464,18 @@ beam search: no candidate of place {} could be evaluated (first: {})	ビーム�
 place {} appears twice	所 {} が 2 回あります
 no block {}	ブロック {} がありません
 two or more blocks with id {}	id {} のブロックが 2 つ以上あります
-block {} is not a lens (type lens)	ブロック {} はレンズ（type lens）ではありません
+block {block} is not a lens (type lens) nor an ideal lens (a surfaces block of one paraxial surface)	ブロック {block} はレンズ（type lens）でも理想レンズ（paraxial の面 1 つだけの面のブロック）でもありません
+ideal lens {block}: surface edits and operations can't be carried to the lenses (remove them)	理想レンズ {block}: 面の上書き・操作はレンズへ持ち越せません（外してください）
+ideal lens {block}: the focal length must be finite and nonzero	理想レンズ {block}: 焦点距離は有限で 0 以外にしてください
+ideal lens {block}: it can be turned off, so its surface thickness can't be carried to the air after the lens (move the thickness to an air block)	理想レンズ {block}: OFF にできるので、面の厚みをレンズの後ろの空気へ持ち越せません（厚みを空気のブロックへ移してください）
+ideal lens {block}: state {} changes it, which can't be carried to the lenses	理想レンズ {block}: 状態 {} がこれを変えていて、レンズへ持ち越せません
+place {}: surface edits and operations of the lens can't be carried to a pair (remove them)	所 {}: レンズの面の上書き・操作は 2 枚組へ持ち越せません（外してください）
+slot {}: no pairs whose focal length is in the range	所 {}: 焦点距離が範囲に入る組がありません
+pair of {block}: gap_range must be finite with min ≤ gap ≤ max	{block} の 2 枚組: gap_range は有限で、下限 ≤ gap ≤ 上限にしてください
+pair of {block}: too many pairs to try ({trials}, limit {MAX_PAIR_TRIALS}; narrow the filter or use same)	{block} の 2 枚組: 試す組が多すぎます（{trials}、上限 {MAX_PAIR_TRIALS}。filter で絞るか same にしてください）
+swap --write: no combination was evaluated	swap --write: 評価できた組がありません
+variable {} is not written (per-state value)	変数 {} は書き込みません（状態ごとの値）
+variable {} is not written (only air thickness id.t and group shift id.shift)	変数 {} は書き込みません（書き込むのは空気の厚み id.t と群の移動 id.shift だけ）
 no {} {} in the lens catalogs	レンズカタログに {} {} がありません
 place {}: no candidates (0 items in the lens catalogs; give the maker folder or a folder with .zmx or ZMF)	所 {}: 候補がありません（レンズカタログが 0 製品。メーカーのフォルダか .zmx・ZMF のあるフォルダを指定してください）
 too many combinations ({}, limit {}; raise it with max_count)	組が多すぎます（{}、上限 {}。max_count で上げられます）
@@ -1997,6 +2008,7 @@ JSONL to write each combination's result to as it goes (the batch run format). C
 Rewrite the --out file instead of continuing from it	--out のファイルがあっても続きからにせず書き直す
 Number of combinations to output (in order of merit). 0 for all	出力する組の数（メリットファンクションの小さい順）。0 ならすべて
 Write the result (json, csv or npz)	結果をエクスポート（json・csv・npz）
+Write the project of the best combination (lenses swapped in, ideal lenses and pairs replaced by lens blocks, optimized air gaps and group shifts written)	メリットファンクションが最も小さい組のプロジェクトを出力（レンズを差し替え、理想レンズと 2 枚組はレンズのブロックに置き換え、最適化した空気の間隔と群の移動を入れる）
 Save a lens or block to a user catalog (JSON) (the file is created if missing)	ユーザーカタログ（JSON）にレンズかブロックを保存する（ファイルがなければ作る）
 User catalog file	ユーザーカタログのファイル
 Description of the item	製品の説明

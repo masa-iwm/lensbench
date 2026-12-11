@@ -70,6 +70,38 @@
       },
       "type": "object"
     },
+    "Pair": {
+      "additionalProperties": false,
+      "description": "2 枚組（[`Slot::pair`]）: 所に玉を 2 枚、間に空気を挟んで置く。間の空気は変数 `<所>-gap.t` として組ごとに最適化する",
+      "properties": {
+        "gap": {
+          "default": 1.0,
+          "description": "2 枚の間の空気の初期値 [mm]（頂点の間）。合成の焦点距離の絞り込みもこの値で求める",
+          "format": "double",
+          "type": "number"
+        },
+        "gap_range": {
+          "default": [
+            0.0,
+            10.0
+          ],
+          "description": "間の空気の範囲 [mm]",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "same": {
+          "default": true,
+          "description": "同じ品 2 枚だけ（false なら候補の 2 枚のすべての並び。前後を入れ替えた組も別の組）",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "Paraxial": {
       "additionalProperties": false,
       "description": "近軸の前ふるいの設定（[`SwapSpec::paraxial`]）",
@@ -130,7 +162,7 @@
       "description": "差し替える所",
       "properties": {
         "block": {
-          "description": "玉のブロック（type lens）の id",
+          "description": "玉のブロック（type lens）か理想レンズ（面のブロックの 1 面だけの `paraxial`）の id。理想レンズは玉（と面の厚さの\n空気）のブロックに置き換える",
           "type": "string"
         },
         "filter": {
@@ -150,8 +182,19 @@
         },
         "flip": {
           "default": false,
-          "description": "向き（reversed）を両方試す（false ならブロックの向きのまま）",
+          "description": "向き（reversed）を両方試す（false ならブロックの向きのまま）。2 枚組なら 2 枚それぞれの向き",
           "type": "boolean"
+        },
+        "pair": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pair"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "2 枚組を置く（省けば 1 枚）。`filter.efl` は組の合成の焦点距離の範囲になる"
         },
         "parts": {
           "default": [],

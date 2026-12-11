@@ -47,6 +47,7 @@ fn slot(block: &str) -> Slot {
         parts: Vec::new(),
         filter: Filter::default(),
         flip: false,
+        pair: None,
     }
 }
 

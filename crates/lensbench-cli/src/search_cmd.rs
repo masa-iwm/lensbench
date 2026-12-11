@@ -464,6 +464,9 @@ pub(crate) struct SwapArgs {
     /// Write the result (json, csv or npz)
     #[arg(long)]
     pub save: Option<PathBuf>,
+    /// Write the project of the best combination (lenses swapped in, ideal lenses and pairs replaced by lens blocks, optimized air gaps and group shifts written)
+    #[arg(long)]
+    pub write: Option<PathBuf>,
 }
 
 /// プロジェクトファイル（系ファイルは状態を持たないので .zmx と同じに扱う）
@@ -708,14 +711,28 @@ pub(crate) fn swap(a: &SwapArgs) -> Result<Value, crate::error::AppError> {
         eprintln!();
     }
     let failed = r.iter().filter(|x| x.error.is_some()).count();
+    let mut written = Value::Null;
+    if let Some(path) = &a.write {
+        let best = r.first().filter(|x| x.fit.is_some()).ok_or_else(|| {
+            crate::error::AppError::usage("swap --write: no combination was evaluated")
+        })?;
+        let (proj, notes) = s.fitted_project(best)?;
+        lensbench_core::vfs::write(path, proj.to_json().as_bytes())
+            .map_err(crate::error::AppError::io_at(path))?;
+        written = json!({"file": path, "i": best.i, "notes": notes});
+    }
     if a.top > 0 {
         r.truncate(a.top);
     }
-    Ok(json!({
+    let mut out = json!({
         "count": n,
         "failed": failed,
         "seconds": t0.elapsed().as_secs_f64(),
         "slots": s.picks.iter().map(|v| v.len()).collect::<Vec<_>>(),
         "results": r,
-    }))
+    });
+    if !written.is_null() {
+        out["written"] = written;
+    }
+    Ok(out)
 }

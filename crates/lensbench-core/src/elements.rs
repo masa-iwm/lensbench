@@ -70,8 +70,20 @@ impl Element {
 
     /// 前後を空気とした玉だけの近軸の焦点距離（波長 w）。無限大なら inf、鏡を含む玉は NaN
     pub fn efl(&self, w: usize) -> f64 {
-        if self.surfaces.iter().any(|s| s.is_mirror()) {
+        let Some(m) = self.abcd(w) else {
             return f64::NAN;
+        };
+        if m[1][0] == 0.0 {
+            f64::INFINITY
+        } else {
+            -1.0 / m[1][0]
+        }
+    }
+
+    /// 前後を空気とした玉の、前面の頂点から後面の頂点までの近軸の行列（波長 w、[y; n u] に掛ける）。鏡を含む玉は None
+    pub fn abcd(&self, w: usize) -> Option<[[f64; 2]; 2]> {
+        if self.surfaces.iter().any(|s| s.is_mirror()) {
+            return None;
         }
         // [y; n u] の行列
         let mut m = [[1.0, 0.0], [0.0, 1.0]];
@@ -95,11 +107,7 @@ impl Element {
             }
             n0 = n1;
         }
-        if m[1][0] == 0.0 {
-            f64::INFINITY
-        } else {
-            -1.0 / m[1][0]
-        }
+        Some(m)
     }
 }
 

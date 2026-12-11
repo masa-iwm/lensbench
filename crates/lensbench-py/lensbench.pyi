@@ -2102,13 +2102,14 @@ def source_rays(system: System, name: str, config: Mapping[str, Any] | None = No
     """
 
 
-def swap_search(project: _StrPath, spec: Any, glass_dirs: Sequence[_StrPath] | None = None, lens_catalogs: Sequence[_StrPath] | None = None, top: int = 0, threads: int | None = None, out: _StrPath | None = None, resume: bool = True) -> Any:
+def swap_search(project: _StrPath, spec: Any, glass_dirs: Sequence[_StrPath] | None = None, lens_catalogs: Sequence[_StrPath] | None = None, top: int = 0, threads: int | None = None, out: _StrPath | None = None, resume: bool = True, write: _StrPath | None = None) -> Any:
     """Catalog lens swap search: runs in parallel the sets with the lens blocks of project (path of a project file) swapped for the candidates of spec (a dict or JSON
     string; the same as the CLI's swap --spec: slots, vars, merit, iters, efl, state and so on) and
     optimizes the variables of each set. Returns a list of result dicts per set (smallest merit first; the first top if top > 0).
     Each dict is the same as the results of the CLI's swap --json (i, lenses, merit0, merit, image_merit, vars, efl, stop,
     iterations, total_track; error if it can't be evaluated). With out (JSONL) each set is written as it finishes; with resume
-    it continues from the file of the same search (the batch form)
+    it continues from the file of the same search (the batch form). With write the project of the best set is written there
+    (lenses swapped in, ideal lenses and pairs replaced by lens blocks, optimized air gaps id.t and group shifts id.shift)
     """
 
 
