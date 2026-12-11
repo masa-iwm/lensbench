@@ -120,6 +120,12 @@ impl MechExt for MechPlacement {
 
     fn out(&self) -> MechPlacement {
         let mut m = self.clone();
+        // 間隔環は空気の中に置く（置く面・つなぎ・座は使わない）
+        if m.gap.is_some() {
+            m.on = None;
+            m.after = None;
+            m.seat = false;
+        }
         if m.after.is_some() {
             m.on = None;
             m.tilt = [0.0; 3];
@@ -165,7 +171,9 @@ impl MechExt for MechPlacement {
     /// 置いた所の 1 行（要素・面・z、つなぎ・座・反転）
     fn placement(&self) -> String {
         let z = fmt_num(self.offset[2]);
-        let mut t = if !self.after_name().is_empty() {
+        let mut t = if let Some(g) = &self.gap {
+            trf("Spacer in air {}, z {} mm", &[g, &z])
+        } else if !self.after_name().is_empty() {
             trf("Connected after {}, z {} mm", &[&self.after_name(), &z])
         } else if self.seat && !self.holds.is_empty() {
             trf("Seated on {}, z {} mm", &[&self.holds[0], &z])

@@ -2518,3 +2518,6 @@ Range of the gap between the two lenses as min:max	2 枚の間の空気の範囲
 {} is a pair of lenses, which can only be put into a combination of blocks (use swap --write)	{} は 2 枚組で、ブロックの組合せにだけ入れられます（swap --write を使って）
 {} is an ideal lens, which can only be put into a combination of blocks (use swap --write)	{} は理想レンズで、ブロックの組合せにだけ入れられます（swap --write を使って）
 The gap {} of the pair has no value (the set was not optimized)	2 枚組の間隔 {} に値がありません（組を最適化していません）
+Spacer in air {}	間隔環として空気 {} に
+Spacer in air {}, z {} mm	間隔環として空気 {} に、z {} mm
+A spacer ring in this air: the air thickness is solved so that the ring's length is the edge thickness where it touches the lenses (give the air an id to list it here)	この空気に間隔環を入れる: 環がレンズに当たる所のコバ厚が環の長さになるように、空気の厚みを解きます（ここに出すには空気に id を付けてください）

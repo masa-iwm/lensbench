@@ -75,3 +75,30 @@ fn mech_card_lines_while_computing_and_on_error() {
         ["⚠ cage: held element protrudes", "tube and cage overlap"]
     );
 }
+
+/// 見本 P24（間隔環で空気 d を決める）を開くと、組合せの部品は空気 d の間隔環のままで、置く所の一覧に空気 d が出る。
+/// 文書に書き戻しても `gap` が残る
+#[test]
+fn spacer_gap_survives_the_combination() {
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P24_tube_spacer.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    assert_eq!(h.state().test_state()["system"], true);
+    let combo = h.state().c.d.doc.combo.clone();
+    let spacer = combo
+        .sys
+        .mechanics
+        .iter()
+        .find(|m| m.gap.is_some())
+        .expect("the spacer");
+    assert_eq!(spacer.gap.as_deref(), Some("d"));
+    assert!(combo.air_ids().iter().any(|x| x.1 == "d"));
+    let t = h.state_mut().c.d.doc.truth().expect("truth");
+    assert!(t.mechanics.iter().any(|m| m.gap.as_deref() == Some("d")));
+}

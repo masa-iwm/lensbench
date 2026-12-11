@@ -134,7 +134,9 @@ impl Browser {
                 if !c.sys.mechanics.is_empty() {
                     ui.separator();
                     let held = mech_rows::held_diameters(c, &ids, &self.lenses);
-                    mech_ui(ui, &mut c.sys.mechanics, &ids, &self.lenses, &held);
+                    // 間隔環を置ける空気（id のあるもの）
+                    let airs: Vec<String> = c.air_ids().into_iter().map(|x| x.1).collect();
+                    mech_ui(ui, &mut c.sys.mechanics, &ids, &airs, &self.lenses, &held);
                 }
             });
         match op {

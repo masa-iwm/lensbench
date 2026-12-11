@@ -8,6 +8,7 @@ pub(super) fn mech_ui(
     ui: &mut Ui,
     ms: &mut Vec<MechPlacement>,
     ids: &[String],
+    airs: &[String],
     lenses: &[LensRow],
     held: &[Option<f64>],
 ) {
@@ -85,7 +86,7 @@ pub(super) fn mech_ui(
             // （字の途中では折り返さない。前は列の幅が足りずチェックの字が 1 字ずつ縦に並んでいた）
             ui.horizontal_wrapped(|ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                place_ui(ui, m, k, &names[..k], ids);
+                place_ui(ui, m, k, &names[..k], ids, airs);
                 change_ui(ui, m, lenses, held.get(k).copied().flatten());
             });
         });
@@ -95,7 +96,14 @@ pub(super) fn mech_ui(
     }
 }
 
-fn place_ui(ui: &mut Ui, m: &mut MechPlacement, k: usize, prev: &[String], ids: &[String]) {
+fn place_ui(
+    ui: &mut Ui,
+    m: &mut MechPlacement,
+    k: usize,
+    prev: &[String],
+    ids: &[String],
+    airs: &[String],
+) {
     let none = tr("(surface 1)").to_string();
     // 消した・名前の変わった要素は ⚠ を付けて選び直してもらう
     let show = |id: &str| {
@@ -106,12 +114,21 @@ fn place_ui(ui: &mut Ui, m: &mut MechPlacement, k: usize, prev: &[String], ids: 
         }
     };
     let gone = tr("The element is gone (removed or renamed). Choose it again");
-    // 置く所: 要素か、前の機構部品の後ろ（つなぐ）
+    // 置く所: 要素か、前の機構部品の後ろ（つなぐ）か、間隔環として id のある空気の中（空気の厚さを決める）
     let after_text = |n: &str| trf("Connect after {}", &[&n]);
+    let gap_text = |n: &str| trf("Spacer in air {}", &[&n]);
     let (cur_at, cur_after) = (m.at().to_string(), m.after_name().to_string());
+    let cur_gap = m.gap.clone().unwrap_or_default();
     let stale_after = !cur_after.is_empty() && !prev.contains(&cur_after);
+    let stale_gap = !cur_gap.is_empty() && !airs.contains(&cur_gap);
     egui::ComboBox::from_id_salt(("mech-at", k))
-        .selected_text(if !cur_after.is_empty() {
+        .selected_text(if !cur_gap.is_empty() {
+            if stale_gap {
+                format!("⚠ {}", gap_text(&cur_gap))
+            } else {
+                gap_text(&cur_gap)
+            }
+        } else if !cur_after.is_empty() {
             if stale_after {
                 format!("⚠ {}", after_text(&cur_after))
             } else {
@@ -123,29 +140,37 @@ fn place_ui(ui: &mut Ui, m: &mut MechPlacement, k: usize, prev: &[String], ids: 
             show(&cur_at)
         })
         .show_ui(ui, |ui| {
-            let mut pick = |ui: &mut Ui, at: &str, after: &str, label: String| {
-                let sel = m.at() == at && m.after_name() == after;
+            let mut pick = |ui: &mut Ui, at: &str, after: &str, gap: &str, label: String| {
+                let sel = m.at() == at
+                    && m.after_name() == after
+                    && m.gap.as_deref().unwrap_or("") == gap;
                 if ui.selectable_label(sel, label).clicked() {
                     let face = m.face();
                     m.set_on(at, face);
                     m.set_after(after);
-                    if !after.is_empty() {
+                    m.gap = (!gap.is_empty()).then(|| gap.to_string());
+                    if !after.is_empty() || !gap.is_empty() {
                         m.seat = false;
                     }
                 }
             };
-            pick(ui, "", "", none.clone());
+            pick(ui, "", "", "", none.clone());
             for id in ids {
-                pick(ui, id, "", id.clone());
+                pick(ui, id, "", "", id.clone());
             }
             for n in prev {
-                pick(ui, "", n, after_text(n));
+                pick(ui, "", n, "", after_text(n));
+            }
+            for a in airs {
+                pick(ui, "", "", a, gap_text(a));
             }
         })
         .response
         .accessible_name(tr("Placement"))
-        .on_hover_text(if stale_id(&cur_at, ids) || stale_after {
+        .on_hover_text(if stale_id(&cur_at, ids) || stale_after || stale_gap {
             gone
+        } else if !cur_gap.is_empty() {
+            tr("A spacer ring in this air: the air thickness is solved so that the ring's length is the edge thickness where it touches the lenses (give the air an id to list it here)")
         } else if !cur_after.is_empty() {
             tr("Connects to the back end of the earlier part. If both ends have threads, checks that they mate and overlaps by the male thread length")
         } else {
@@ -156,7 +181,7 @@ fn place_ui(ui: &mut Ui, m: &mut MechPlacement, k: usize, prev: &[String], ids: 
         let mut face = m.face();
         // 置く要素が無い（系の面 1）間は面の番号を持てないので、欄は触れなくする
         ui.add_enabled(
-            !m.at().is_empty(),
+            !m.at().is_empty() && m.gap.is_none(),
             crate::widgets::Num::new(&mut face).range(0..=99),
         )
         .on_hover_text(tr("Which surface of the element to place at (0-based)"))
@@ -201,7 +226,7 @@ fn place_ui(ui: &mut Ui, m: &mut MechPlacement, k: usize, prev: &[String], ids: 
         };
     }
     ui.add_enabled(
-        !m.holds.is_empty() && m.after_name().is_empty(),
+        !m.holds.is_empty() && m.after_name().is_empty() && m.gap.is_none(),
         egui::Checkbox::new(&mut m.seat, tr("Seat on element")),
     )
     .on_hover_text(tr("Places the part so that its seat (the face the held element rests on) meets the front of the held element (instead of the element and face to place on; z is an offset from there)"));

@@ -237,7 +237,7 @@ fn mech_rows_show_item_and_stay_short_when_narrow() {
             .with_size(egui::vec2(w, 600.0))
             .build_ui_state(
                 |ui, ms: &mut Vec<crate::combo::MechPlacement>| {
-                    mech_rows::mech_ui(ui, ms, &ids, &[], &[])
+                    mech_rows::mech_ui(ui, ms, &ids, &[], &[], &[])
                 },
                 ms.clone(),
             );
@@ -268,6 +268,61 @@ fn mech_rows_show_item_and_stay_short_when_narrow() {
         let max = if w > 500.0 { 70.0 } else { 120.0 };
         assert!(step > 0.0 && step < max, "w {w}: {step}");
     }
+}
+
+/// 置く所の一覧から「Spacer in air d」を選ぶと、部品は空気 d の間隔環になる（置く面・座は外れ、座のチェックは押せない）。
+/// 一覧に無い空気を指す部品は ⚠ で選び直しを促す
+#[test]
+fn mech_placement_picks_a_spacer_air() {
+    let _g = serial();
+    let cat = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/lenses/LBP/parts.json")
+        .display()
+        .to_string();
+    let ms = vec![
+        {
+            let mut m = lensbench_combo::combo::mech::new_mech("ring", "", &cat, "TUBE-25-30");
+            m.set_on("L1", 1);
+            m.holds = vec!["L1".into()];
+            m.seat = true;
+            m
+        },
+        {
+            let mut m = lensbench_combo::combo::mech::new_mech("old", "", &cat, "TUBE-25-30");
+            m.gap = Some("gone".into());
+            m
+        },
+    ];
+    let ids = vec!["stop".to_string(), "L1".to_string(), "L2".to_string()];
+    let airs = vec!["d".to_string()];
+    let mut h = Harness::builder()
+        .allow_missing_glyphs()
+        .with_size(egui::vec2(900.0, 600.0))
+        .build_ui_state(
+            |ui, ms: &mut Vec<crate::combo::MechPlacement>| {
+                mech_rows::mech_ui(ui, ms, &ids, &airs, &[], &[])
+            },
+            ms,
+        );
+    h.run_steps(2);
+    let places: Vec<_> = h.query_all_by_label("Placement").collect();
+    assert_eq!(places.len(), 2);
+    assert_eq!(
+        places[1].accesskit_node().value().as_deref(),
+        Some("⚠ Spacer in air gone")
+    );
+    places[0].click_accesskit();
+    h.run_steps(2);
+    h.get_by_label("Spacer in air d").click_accesskit();
+    h.run_steps(2);
+    let m = &h.state()[0];
+    assert_eq!(m.gap.as_deref(), Some("d"));
+    assert!(m.on.is_none() && !m.seat && m.after.is_none());
+    use crate::combo::MechExt;
+    assert_eq!(m.placement(), "Spacer in air d, z 0 mm");
+    assert!(m.out().on.is_none());
+    let seat = h.query_all_by_label("Seat on element").next().unwrap();
+    assert!(seat.accesskit_node().is_disabled());
 }
 
 /// 組合せの図で玉を選び（insert_after）、一覧でカタログの玉を選ぶと「⇄ Replace L1」が出て、押すと差し替えて
