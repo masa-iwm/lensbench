@@ -447,6 +447,125 @@ impl PrismSpec {
         )
     }
 
+    /// 立体の本当の形（場面で使う）を形の座標で: 内側の条件と、中実の立体を閉じる順次の系に無い面
+    fn outline_shape(&self) -> (Vec<crate::solid::Cut>, Vec<crate::solid::Side>) {
+        use crate::solid::{Cut, Side, SideShape};
+        let s2 = std::f64::consts::FRAC_1_SQRT_2;
+        let a = self.size;
+        let hl = 0.5 * self.len();
+        let half = |n: V3, d: f64| Cut::Half { n, d };
+        // |x| ≤ 稜の長さの半分
+        let ends = [half([1.0, 0.0, 0.0], hl), half([-1.0, 0.0, 0.0], hl)];
+        // 稜の両端の面（法線 ±x、原点は x = ±l/2 の (y, z)）
+        let end_faces = |y: f64, z: f64, extent: f64| {
+            vec![
+                Side {
+                    o: [hl, y, z],
+                    r: frame([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+                    shape: SideShape::Plane { extent },
+                },
+                Side {
+                    o: [-hl, y, z],
+                    r: frame([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]),
+                    shape: SideShape::Plane { extent },
+                },
+            ]
+        };
+        let below = half([0.0, 0.0, -1.0], 0.0);
+        match (self.kind, self.mode) {
+            (PrismKind::CornerCube, _) => {
+                let h = self.depth();
+                let apex = [0.0, 0.0, h];
+                let s23 = (2.0f64 / 3.0).sqrt();
+                let s13 = (1.0f64 / 3.0).sqrt();
+                let mut cuts = vec![
+                    below,
+                    Cut::Round {
+                        o: [0.0; 3],
+                        u: [0.0, 0.0, 1.0],
+                        r: 0.5 * a,
+                    },
+                ];
+                // 3 本の稜の張る角の中: (p − 頂点)·e_k ≥ 0
+                for k in 0..3 {
+                    let t = (90.0 + 120.0 * k as f64).to_radians();
+                    let e = [s23 * t.cos(), s23 * t.sin(), -s13];
+                    cuts.push(half(scale(e, -1.0), -dot(e, apex)));
+                }
+                let sides = if self.solid() {
+                    vec![Side {
+                        o: [0.0; 3],
+                        r: lensbench_core::math::I3,
+                        shape: SideShape::Cylinder {
+                            r: 0.5 * a,
+                            z0: 0.0,
+                            z1: h,
+                        },
+                    }]
+                } else {
+                    Vec::new()
+                };
+                (cuts, sides)
+            }
+            (PrismKind::Roof, _) | (PrismKind::RightAngle, RightUse::Retro) => {
+                // 稜は z = a/√2、脚の面 z ± y = a/√2、縁が z = 0
+                let d = a * s2;
+                let mut cuts = vec![below, half([0.0, 1.0, 1.0], d), half([0.0, -1.0, 1.0], d)];
+                cuts.extend(ends);
+                let sides = if self.solid() {
+                    end_faces(0.0, 0.5 * d, 2.0 * a)
+                } else {
+                    Vec::new()
+                };
+                (cuts, sides)
+            }
+            (PrismKind::RightAngle, RightUse::Fold) => {
+                // 入口 z = 0、出口 y = a/2、斜面 z − y = a/2
+                let h = 0.5 * a;
+                let mut cuts = vec![below, half([0.0, 1.0, 0.0], h), half([0.0, -1.0, 1.0], h)];
+                cuts.extend(ends);
+                (cuts, end_faces(0.0, h, 2.0 * a))
+            }
+            (PrismKind::KnifeEdge, _) => {
+                // 面 a は z = y（y ≥ 0）、面 b は z = −y、縁は z = a/√2
+                let mut cuts = vec![
+                    half([0.0, 1.0, -1.0], 0.0),
+                    half([0.0, -1.0, -1.0], 0.0),
+                    half([0.0, 0.0, 1.0], a * s2),
+                ];
+                cuts.extend(ends);
+                (cuts, Vec::new())
+            }
+        }
+    }
+
+    /// 置いた形（大域の座標 placed）の本当の形
+    fn outline(&self, placed: &(V3, M3)) -> crate::solid::Outline {
+        let rz = rot(2, self.roll);
+        let off = [self.offset[0], self.offset[1], 0.0];
+        // 形の座標 → 大域: o + m p
+        let m = mm(&placed.1, &rz);
+        let o = add(placed.0, mv(&placed.1, off));
+        let (cuts, sides) = self.outline_shape();
+        crate::solid::Outline {
+            cuts: cuts.iter().map(|c| c.placed(o, &m)).collect(),
+            sides: sides
+                .into_iter()
+                .map(|x| crate::solid::Side {
+                    o: add(o, mv(&m, x.o)),
+                    r: mm(&m, &x.r),
+                    ..x
+                })
+                .collect(),
+            glass: if self.solid() {
+                self.glass.clone()
+            } else {
+                String::new()
+            },
+            size: self.size.max(self.len()),
+        }
+    }
+
     /// 順 order で通る面と作用の並び
     fn seq<'f>(
         &self,
@@ -694,6 +813,7 @@ impl Ctx<'_, '_> {
             }
         }
         let glass = sp.glass.clone();
+        let outline = std::sync::Arc::new(sp.outline(&pass.placed));
         for (f, act) in &seq {
             let (o, r) = to_global(f, &pass.placed);
             self.goto(o, r);
@@ -733,6 +853,9 @@ impl Ctx<'_, '_> {
                 self.parity = -self.parity;
             }
             self.put(s);
+            if let Some(m) = self.map.last_mut() {
+                m.outline = Some(outline.clone());
+            }
         }
         // 出口の座標（z が光の進む向き）
         let (po, pr) = if back {

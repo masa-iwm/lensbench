@@ -32,6 +32,14 @@ pub enum EventKind {
 }
 
 impl EventKind {
+    /// 経路を比べるときの種類: 全反射は反射と同じ（順次の境の反射は、非順次では角度により全反射になる）
+    pub fn folded(self) -> EventKind {
+        match self {
+            EventKind::Tir => EventKind::Reflect,
+            k => k,
+        }
+    }
+
     /// 短い記号（T・R・TIR・S・SR・A・D）
     pub fn code(self) -> &'static str {
         match self {

@@ -47,6 +47,7 @@ pub mod retarget;
 pub mod rows;
 pub mod scene;
 pub mod schema;
+pub mod solid;
 #[doc(hidden)]
 pub mod splitter;
 pub mod state_picks;

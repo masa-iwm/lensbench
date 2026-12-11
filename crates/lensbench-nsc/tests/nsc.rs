@@ -140,7 +140,7 @@ fn compare(
                 .filter(|b| {
                     let ev: Vec<(usize, EventKind)> =
                         b.hits.iter().map(|h| (h.face, h.kind)).collect();
-                    ev == want
+                    lensbench_nsc::seq::same_events(&ev, want)
                 })
                 .collect();
             // 縁・機構部品などで順次と違う所に当たった枝は無いことがある（順次の追跡は縁を見ない）
@@ -626,4 +626,152 @@ fn ring_branches_match_the_ring_paths() {
         let p = crate::fixtures::ring(s, port, r_loop);
         project_paths(&format!("ring {port}"), &p, &env(), None);
     }
+}
+
+/// プリズムの見本のプロジェクト: 絞りの後ろ 20 mm にプリズム、後ろの空気 back（戻る形では絞りより手前で止める）
+fn prism_project(prism: &str, back: f64) -> Project {
+    let txt = format!(
+        r#"{{"wavelengths": [{{"um": 0.5875618}}],
+          "aperture": {{"type": "epd", "value": 4}},
+          "fields": {{"type": "angle", "points": [[0, 0], [0, 1.5], [1, -0.7]]}},
+          "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 20}},
+            {prism}, {{"type": "air", "t": {back}}}]}}"#
+    );
+    Project::from_json(&txt).unwrap()
+}
+
+/// 立体として置いたプリズム（面の本当の形で切り、中実は閉じる面で閉じる）を非順次で追った枝が、順次の展開と光線
+/// 1 本ずつ位置 1e-9 mm・パワー 1e-9 で一致する。順の区画で切った（clip）ものは、順次で通った光線が全部同じ経路で届く
+#[test]
+fn prisms_as_solids_match_the_sequential_passes() {
+    let cases = [
+        (
+            "hollow corner cube",
+            r#"{"type": "prism", "kind": "corner_cube", "size": 12, "offset": [0.37, 4], "roll": 10, "clip": true}"#,
+            10.0,
+        ),
+        (
+            "solid corner cube",
+            r#"{"type": "prism", "kind": "corner_cube", "size": 12, "glass": "N-BK7", "offset": [0.37, 4], "roll": 10, "order": "acb", "clip": true}"#,
+            10.0,
+        ),
+        (
+            "roof",
+            r#"{"type": "prism", "kind": "roof", "size": 6, "length": 8, "offset": [0, 3], "clip": true}"#,
+            10.0,
+        ),
+        (
+            "retro right angle",
+            r#"{"type": "prism", "kind": "right_angle", "mode": "retro", "size": 6, "length": 8, "glass": "N-BK7", "offset": [0, 3], "clip": true}"#,
+            10.0,
+        ),
+        (
+            "fold",
+            r#"{"type": "prism", "kind": "right_angle", "size": 10, "glass": "N-BK7"}"#,
+            30.0,
+        ),
+        (
+            "knife edge",
+            r#"{"type": "prism", "kind": "knife_edge", "size": 10, "offset": [0, -4]}"#,
+            30.0,
+        ),
+    ];
+    for (label, prism, back) in cases {
+        let p = prism_project(prism, back);
+        let env = env();
+        let xs = expansions(&p, &env).unwrap();
+        let sc = Scene::from_project(&p, &env).unwrap();
+        assert!(sc.notes.is_empty(), "{label}: {:?}", sc.notes);
+        let s = &xs[0].1.system;
+        let coat = Coatings::for_system(s).unwrap();
+        let tr = Tracer::new(&sc, &[s], &coat, &wide()).unwrap();
+        let want = expected(&sc, &RayPath::sequential(s, None).unwrap(), |j| {
+            sc.face_of(0, j)
+        });
+        let rays = rays_of(s);
+        // 順次で像面まで届く光線（偏光 2 つずつ比べる）
+        let ok = rays
+            .iter()
+            .filter(|&&(p, k)| {
+                let t = s.trace_launch(
+                    &Launch::Rays { p: &[p], k: &[k] },
+                    s.primary,
+                    None,
+                    RecSel::Off,
+                );
+                t.rays[0].status.is_ok() && t.rays[0].vig == 0
+            })
+            .count();
+        assert!(ok > 5, "{label}: {ok} rays");
+        let n = compare(label, &tr, s, &coat, &want, &rays, 1e-9, 1e-9);
+        assert_eq!(n, 2 * ok, "{label}");
+    }
+}
+
+/// 中実のプリズムは閉じた 1 つの立体（順次の系に無い端の面・側面も）、中空は鏡が 1 枚ずつ。端の面へ向かう光線は
+/// 端の面に当たる（立体の外へ抜けない）
+#[test]
+fn solid_prisms_are_closed() {
+    let env = env();
+    let count = |prism: &str| {
+        let p = prism_project(prism, 30.0);
+        let sc = Scene::from_project(&p, &env).unwrap();
+        let mut v: Vec<(ObjectKind, usize, bool)> = sc
+            .objects
+            .iter()
+            .filter(|o| matches!(o.kind, ObjectKind::Lens | ObjectKind::Mirror))
+            .map(|o| (o.kind, o.faces.len(), o.closed))
+            .collect();
+        v.sort_by_key(|x| x.1);
+        v
+    };
+    assert_eq!(
+        count(
+            r#"{"type": "prism", "kind": "corner_cube", "size": 12, "glass": "N-BK7", "offset": [0.3, 0.2]}"#
+        ),
+        [(ObjectKind::Lens, 5, true)]
+    );
+    assert_eq!(
+        count(r#"{"type": "prism", "kind": "right_angle", "size": 10, "glass": "N-BK7"}"#),
+        [(ObjectKind::Lens, 5, true)]
+    );
+    assert_eq!(
+        count(r#"{"type": "prism", "kind": "corner_cube", "size": 12, "offset": [0.3, 0.2]}"#),
+        [(ObjectKind::Mirror, 1, true); 3]
+    );
+    // 直角プリズム（稜の長さ 10）の入口の x = 4 へ、x へ 40° 傾けて入れる: 斜面の前に端の面 x = 5 に当たり、
+    // 入射角 90° − asin(sin 40° / 1.5168) = 64.9° は臨界角 41.2° を超えるので全反射する
+    let p = prism_project(
+        r#"{"type": "prism", "kind": "right_angle", "size": 10, "glass": "N-BK7"}"#,
+        30.0,
+    );
+    let xs = expansions(&p, &env).unwrap();
+    let sc = Scene::from_project(&p, &env).unwrap();
+    let s = &xs[0].1.system;
+    let coat = Coatings::for_system(s).unwrap();
+    let tr = Tracer::new(&sc, &[s], &coat, &wide()).unwrap();
+    let t = 40f64.to_radians();
+    let k = [t.sin(), 0.0, t.cos()];
+    let p0 = [4.0 - 2.0 * k[0] / k[2], 0.0, 20.0 - 2.0];
+    let r = s.frames().obj.r;
+    let mut out = Vec::new();
+    for st in StartRay::unpolarized(p0, k, &r, 1.0) {
+        tr.trace(&st, 0, true, &mut out);
+    }
+    let main = out
+        .iter()
+        .max_by(|a, b| a.power.total_cmp(&b.power))
+        .unwrap();
+    let ends: Vec<usize> = main.hits.iter().map(|h| h.face).collect();
+    let side = main
+        .hits
+        .iter()
+        .position(|h| sc.faces[h.face].refs.is_empty())
+        .unwrap_or_else(|| panic!("no end face: {ends:?}"));
+    assert_eq!(main.hits[side].kind, EventKind::Tir, "{ends:?}");
+    assert!(
+        (main.hits[side].p[0] - 5.0).abs() < 1e-9,
+        "{:?}",
+        main.hits[side].p
+    );
 }

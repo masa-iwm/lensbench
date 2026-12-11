@@ -5,6 +5,14 @@ use lensbench_core::{Result, System};
 use lensbench_project::raypath::{EventKind, RayPath};
 use lensbench_project::scene::{ObjectKind, Scene};
 
+/// 出来事の列が同じか（全反射は反射と同じ、[`EventKind::folded`]）
+pub fn same_events(a: &[(usize, EventKind)], b: &[(usize, EventKind)]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(x, y)| x.0 == y.0 && x.1.folded() == y.1.folded())
+}
+
 /// 非順次で出来事にならない面（絞り、ガラスの中の働きの無い面）か
 fn silent(sc: &Scene, f: usize) -> bool {
     let face = &sc.faces[f];
@@ -39,7 +47,10 @@ pub fn is_system_path(
     events: &[(usize, EventKind)],
 ) -> Result<bool> {
     let p = RayPath::sequential(s, None)?;
-    Ok(scene_events(sc, &p, |j| sc.face_of(k, j)) == events)
+    Ok(same_events(
+        &scene_events(sc, &p, |j| sc.face_of(k, j)),
+        events,
+    ))
 }
 
 /// 場面の系 k の面 a・b（b < a）で反射するゴーストのうち、events と同じ経路の (a, b)。events の反射の面（どれも系 k
@@ -72,7 +83,7 @@ pub fn ghost_of(
             let Ok(p) = RayPath::ghost(s, None, a, b) else {
                 continue;
             };
-            if scene_events(sc, &p, |j| sc.face_of(k, j)) == events {
+            if same_events(&scene_events(sc, &p, |j| sc.face_of(k, j)), events) {
                 return Ok(Some((a, b)));
             }
         }
@@ -120,7 +131,7 @@ pub fn is_placed_path(sc: &Scene, s: &System, events: &[(usize, EventKind)]) -> 
     let Some((_, last)) = events.last() else {
         return Ok(false);
     };
-    Ok(*last == EventKind::Detect && got[..] == events[..events.len() - 1])
+    Ok(*last == EventKind::Detect && same_events(&got, &events[..events.len() - 1]))
 }
 
 /// 順次の系の面の座標 f と同じ所の場面の面（頂点が 1e-7 mm、軸が向きを問わず 1e-9 で合うもの）

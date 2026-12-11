@@ -160,6 +160,8 @@ pub struct SurfOrigin {
     pub(crate) part: Option<(usize, usize)>,
     /// 偏心・傾きのある玉の面で 1 回だけ折り返したときの、玉の面の番号（往復の同じ面をつなぐ、[`crate::twins`]）
     pub(crate) lens_face: Option<usize>,
+    /// 順次の面だけでは閉じない立体（プリズム）の面なら、その立体の本当の形（場面で面を切り、立体を閉じる）
+    pub outline: Option<std::sync::Arc<crate::solid::Outline>>,
 }
 
 /// プロジェクトのブロックの木の中の位置（上から順の段）

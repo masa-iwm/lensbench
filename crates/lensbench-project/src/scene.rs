@@ -83,6 +83,8 @@ pub struct Face {
     pub coat: String,
     /// 来た順次の系の面（縁の面は空）
     pub refs: Vec<SurfRef>,
+    /// 順次の面だけでは閉じない立体（プリズム）の面・閉じる面なら、その本当の形（面は立体の内側だけ）
+    pub outline: Option<std::sync::Arc<crate::solid::Outline>>,
 }
 
 impl Face {
@@ -97,6 +99,12 @@ impl Face {
     /// 局所の z 軸（大域）
     pub fn axis(&self) -> V3 {
         col(&self.frame.r, 2)
+    }
+    /// 局所座標の点 p が面の形の中か（立体の本当の形で切る）
+    pub fn keeps(&self, p: V3) -> bool {
+        self.outline
+            .as_ref()
+            .is_none_or(|o| o.keeps(self.to_global(p)))
     }
     /// 面の名前（来た面の名前のうち最初のもの）
     pub fn name(&self) -> Option<&FaceId> {
@@ -389,6 +397,7 @@ impl Scene {
                             flipped: false,
                             face,
                         }],
+                        outline: map.and_then(|m| m[j].outline.clone()),
                     });
                     self.edge.push(edge);
                     let k = self.faces.len() - 1;
@@ -414,7 +423,9 @@ impl Scene {
                 .regions
                 .iter()
                 .any(|r| (r.a == a && r.b == b) || (r.a == b && r.b == a));
-            if !dup {
+            // 立体の本当の形を持つ面（プリズム）の間は縁を作らない（閉じる面は下で足す）
+            let solid = self.faces[a].outline.is_some() && self.faces[b].outline.is_some();
+            if !dup && !solid {
                 self.regions.push(Region { a, b, material: m });
             }
             // 検出器（像面）はガラスに接していても玉にまとめない（種類が消えないように）
@@ -424,6 +435,13 @@ impl Scene {
             {
                 self.join(oa, ob);
             }
+        }
+        // 中実のプリズムを閉じる面（同じ立体は 1 度だけ）
+        for j in 1..=img {
+            let (Some(k), Some(o)) = (at[j], map.and_then(|m| m[j].outline.clone())) else {
+                continue;
+            };
+            self.add_sides(self.faces[k].object, &o);
         }
         // 機構部品
         for part in &s.mechanics {
@@ -623,6 +641,7 @@ impl Scene {
                     plus,
                     coat: String::new(),
                     refs: Vec::new(),
+                    outline: None,
                 });
             }
         }
@@ -640,6 +659,7 @@ impl Scene {
                 plus: out_a,
                 coat: String::new(),
                 refs: Vec::new(),
+                outline: None,
             });
         }
         for f in new {
@@ -647,6 +667,50 @@ impl Scene {
             self.edge.push(None);
             let k = self.faces.len() - 1;
             self.objects[o].faces.push(k);
+        }
+    }
+
+    /// 立体（プリズム）を閉じる、順次の系に無い面（同じ形は 1 度だけ）
+    fn add_sides(&mut self, object: usize, o: &std::sync::Arc<crate::solid::Outline>) {
+        use crate::solid::SideShape;
+        if o.sides.is_empty() || o.glass.is_empty() {
+            return;
+        }
+        let q = |v: f64| (v * 1e6).round() as i64;
+        let mut key: Vec<i64> = vec![-1];
+        for x in &o.sides {
+            key.extend(x.o.iter().chain(x.r.iter().flatten()).map(|&v| q(v)));
+        }
+        if self.mech_keys.contains(&key) {
+            return;
+        }
+        self.mech_keys.push(key);
+        let glass = Material::Glass(o.glass.clone());
+        for x in &o.sides {
+            let shape = match x.shape {
+                SideShape::Plane { extent } => Shape::Optical {
+                    surface: Box::new(Surface {
+                        semi: extent,
+                        ..Default::default()
+                    }),
+                    extent,
+                },
+                SideShape::Cylinder { r, z0, z1 } => Shape::Cylinder { r, z0, z1 },
+            };
+            self.faces.push(Face {
+                object,
+                frame: Frame { o: x.o, r: x.r },
+                shape,
+                // 平面の +z・円柱の外向きが立体の外
+                minus: glass.clone(),
+                plus: Material::Air,
+                coat: String::new(),
+                refs: Vec::new(),
+                outline: Some(o.clone()),
+            });
+            self.edge.push(None);
+            let k = self.faces.len() - 1;
+            self.objects[object].faces.push(k);
         }
     }
 
@@ -678,6 +742,7 @@ impl Scene {
                 plus: Material::Air,
                 coat: String::new(),
                 refs: Vec::new(),
+                outline: None,
             });
             sc.edge.push(None);
             let k = sc.faces.len() - 1;

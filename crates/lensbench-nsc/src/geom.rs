@@ -29,8 +29,25 @@ pub(super) enum Bound {
     Rect { hx: f64, hy: f64 },
 }
 
-/// 大域の光線 (p, k) と面 f の最も近い交点（距離 > tmin）
+/// 大域の光線 (p, k) と面 f の最も近い交点（距離 > tmin）。立体の本当の形を持つ面（プリズム）は、その内側の交点だけ
 pub(super) fn intersect(f: &Face, bound: Bound, p: V3, k: V3, tmin: f64) -> Option<LocalHit> {
+    if f.outline.is_none() {
+        return shape_hit(f, bound, p, k, tmin);
+    }
+    // 外れた交点の先を探す（平面は 1 つ、円柱は 2 つまで）
+    let mut t0 = tmin;
+    for _ in 0..3 {
+        let h = shape_hit(f, bound, p, k, t0)?;
+        if f.keeps(h.p) {
+            return Some(h);
+        }
+        t0 = h.t + SELF_EPS;
+    }
+    None
+}
+
+/// 面の形だけの交点（[`intersect`]）
+fn shape_hit(f: &Face, bound: Bound, p: V3, k: V3, tmin: f64) -> Option<LocalHit> {
     let pl = f.to_local(p);
     let kl = mtv(&f.frame.r, k);
     match &f.shape {
