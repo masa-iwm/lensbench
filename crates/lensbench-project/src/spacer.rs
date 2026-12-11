@@ -1,0 +1,197 @@
+//! 間隔環で空気の厚さを決める（[`MechPlacement::gap`]）: 環が前後の面に当たる半径（環の内径の半分）でのコバ厚が
+//! 環の長さになるように、空気の厚さを系のコバ厚のソルブ（[`SolveKind::Edge`]）で解く。ソルブなので、玉の向き・面の形が
+//! 変われば解き直しで追従する。環は `on` を省けば前の面の当たる所に置く
+
+use crate::{Gap, MechPlacement, MechSpec};
+use lensbench_core::solves::{Solve, SolveKind};
+use lensbench_core::surface::{SurfType, Surface};
+use lensbench_core::System;
+
+/// 空気を決める間隔環（[`apply`] の結果、[`crate::expand::place_mechanics`] が使う）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Spacer {
+    /// `mechanics` の番号
+    pub item: usize,
+    /// 厚さを決める面（空気が入る面。環はこの面と次の面に当たる）
+    pub surf: usize,
+    /// 当たる半径 [mm]（環の内径の半分）
+    pub radius: f64,
+}
+
+/// 環の当たる半径と長さ: (半径, 長さ)。長さは寸法の `length`（0 なら穴の z の範囲）
+pub(crate) fn ring_size(spec: &MechSpec) -> Option<(f64, f64)> {
+    let d = spec
+        .bores
+        .iter()
+        .map(|b| b.diameter)
+        .fold(f64::INFINITY, f64::min);
+    let len = if spec.length > 0.0 {
+        spec.length
+    } else {
+        let z0 = spec
+            .bores
+            .iter()
+            .map(|b| b.z0)
+            .fold(f64::INFINITY, f64::min);
+        let z1 = spec
+            .bores
+            .iter()
+            .map(|b| b.z1)
+            .fold(f64::NEG_INFINITY, f64::max);
+        z1 - z0
+    };
+    (d.is_finite() && d > 0.0 && len.is_finite() && len > 0.0).then_some((d / 2.0, len))
+}
+
+/// 面の半径 r での矢高（回転対称の面だけ。コバ厚のソルブと同じ式）
+pub(crate) fn sag_at(d: &Surface, r: f64) -> f64 {
+    match d.typ() {
+        SurfType::OddAsph => lensbench_core::freeform::sag_xy(d, 0.0, r).0,
+        _ => lensbench_core::trace::sag(d.c, d.k, d.asph(), r * r).0,
+    }
+}
+
+/// `gap` のある機構部品について、その空気の厚さをコバ厚のソルブにする。spec は部品 k の寸法（解けなければ誤り）
+pub(crate) fn apply(
+    s: &mut System,
+    ms: &[MechPlacement],
+    specs: &dyn Fn(usize) -> lensbench_core::Result<MechSpec>,
+    gaps: &[Gap],
+    states: &[crate::State],
+) -> lensbench_core::Result<Vec<Spacer>> {
+    let mut out: Vec<Spacer> = Vec::new();
+    for (k, m) in ms.iter().enumerate() {
+        let Some(id) = &m.gap else { continue };
+        let tag = format!("mechanics {}", k + 1);
+        if m.on.is_some() || m.seat || m.after.is_some() {
+            return Err(format!(
+                "{tag}: gap can't be used with on, seat or after (the spacer is placed in the gap)"
+            )
+            .into());
+        }
+        // 環が決める厚さを状態が変えると、ソルブに黙って上書きされる
+        if let Some(st) = states.iter().find(|st| {
+            st.set.get(id).is_some_and(|m| m.contains_key("t"))
+                || st.picks.iter().any(|q| {
+                    matches!(&q.to, crate::value_at::ValueAt::Item(i) if i.block == *id && i.item == "t")
+                })
+        }) {
+            return Err(format!(
+                "{tag}: state {} changes the thickness of air {id}, which the spacer sets",
+                st.name
+            )
+            .into());
+        }
+        let hits: Vec<&Gap> = gaps.iter().filter(|g| g.0 == *id).collect();
+        let surf = match hits.as_slice() {
+            [g] if g.2 > 0.0 => g.1,
+            [] => return Err(format!("{tag}: no air block {id} for gap").into()),
+            [_] => {
+                return Err(
+                    format!("{tag}: air {id} is after a mirror (gap needs a forward air)").into(),
+                )
+            }
+            _ => {
+                return Err(format!(
+                    "{tag}: air {id} is passed twice (gap needs an air passed once)"
+                )
+                .into())
+            }
+        };
+        if out.iter().any(|x| x.surf == surf) {
+            return Err(format!("{tag}: air {id} is set by two spacers").into());
+        }
+        if surf + 1 >= s.image() {
+            return Err(format!(
+                "{tag}: air {id} is before the image surface (a spacer goes between two surfaces)"
+            )
+            .into());
+        }
+        let (radius, len) = ring_size(&specs(k)?).ok_or_else(|| {
+            format!("{tag}: the spacer needs a bore (inner diameter) and a length")
+        })?;
+        if s.solves.iter().any(|q| q.surf == surf && !q.kind.is_curv())
+            || s.pickups
+                .iter()
+                .any(|p| p.dst == surf && p.what == lensbench_core::param::Kind::Thick)
+        {
+            return Err(
+                format!("{tag}: the thickness of air {id} already has a solve or pickup").into(),
+            );
+        }
+        s.edit_raw(|rx| {
+            rx.solves.push(Solve {
+                surf,
+                kind: SolveKind::Edge {
+                    thickness: len,
+                    radius,
+                },
+            });
+            Ok(())
+        })?;
+        out.push(Spacer {
+            item: k,
+            surf,
+            radius,
+        });
+    }
+    if !out.is_empty() {
+        s.resolve_links()?;
+    }
+    Ok(out)
+}
+
+/// 間隔環の注意: 環が当たる半径で面に当たらない（凹面で、外へ行くほど環の側へ出る）・環の内径が面の有効径より小さい
+/// （有効径が機械半径より小さく書いてある面だけ）・環の内径が玉の縁の径以上。
+/// 自動の半直径を求めた後に呼ぶ
+pub(crate) fn notes(
+    s: &System,
+    sp: &[Spacer],
+    specs: &[(usize, MechSpec)],
+    names: &dyn Fn(usize) -> String,
+) -> Vec<String> {
+    let mut w = Vec::new();
+    for x in sp {
+        let name = names(x.item);
+        let outer = specs
+            .iter()
+            .find(|(k, _)| *k == x.item)
+            .map_or(0.0, |(_, m)| m.outer_diameter / 2.0);
+        for (j, side) in [(x.surf, 1.0), (x.surf + 1, -1.0)] {
+            let d = &s.surfaces[j];
+            let semi = d.semi;
+            // 有効径は、玉の縁（機械半径）より小さく書いてあるときだけ見る（縁と同じなら有効径は分からないので、光を
+            // 切るかは mech-check のケラレで見る）
+            let clear_known = d.mech_semi.is_some_and(|m| m > semi + 1e-9);
+            if clear_known && semi.is_finite() && semi > 0.0 && x.radius < semi - 1e-9 {
+                w.push(format!(
+                    "spacer {name}: the inner diameter {:.4} is smaller than the clear diameter {:.4} of surface {j}",
+                    2.0 * x.radius,
+                    2.0 * semi
+                ));
+            }
+            // 環の端より外の面の点が環の側へ出れば、環は内径の縁でなく外で当たる（前の面は z が大きい側、次の面は小さい側）。
+            // 面は機械半径（無ければ半直径）まで、環は外径まで
+            let edge = d.mech_semi.unwrap_or(semi);
+            if edge.is_finite() && edge > 0.0 && x.radius >= edge - 1e-9 {
+                w.push(format!(
+                    "spacer {name}: the inner diameter {:.4} is not smaller than the edge diameter {:.4} of surface {j} (it doesn't touch the lens)",
+                    2.0 * x.radius,
+                    2.0 * edge
+                ));
+                continue;
+            }
+            let r_out = if outer > 0.0 { outer.min(edge) } else { edge };
+            if r_out.is_finite() && r_out > x.radius {
+                let z0 = sag_at(d, x.radius);
+                let z1 = sag_at(d, r_out);
+                if (z1 - z0) * side > 1e-9 {
+                    w.push(format!(
+                        "spacer {name}: surface {j} is concave toward the spacer, so the spacer doesn't touch it at the inner edge (the gap is not the solved value)"
+                    ));
+                }
+            }
+        }
+    }
+    w
+}

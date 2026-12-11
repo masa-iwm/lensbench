@@ -49,6 +49,7 @@ pub mod rows;
 pub mod scene;
 pub mod schema;
 pub mod solid;
+mod spacer;
 #[doc(hidden)]
 pub mod splitter;
 pub mod state_picks;

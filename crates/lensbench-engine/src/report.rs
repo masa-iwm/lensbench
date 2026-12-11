@@ -274,6 +274,8 @@ fn kind_label(kind: &str) -> &str {
         "cage_plate" => "Cage plate",
         "mount" => "Mount",
         "rod" => "Rod",
+        "spacer" => "Spacer",
+        "retaining_ring" => "Retaining ring",
         "adapter" => "Adapter",
         _ => "Other",
     }

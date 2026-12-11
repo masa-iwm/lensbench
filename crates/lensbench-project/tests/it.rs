@@ -27,6 +27,7 @@ mod ring;
 mod scene;
 mod schema;
 mod solve;
+mod spacer;
 mod splitter;
 mod states;
 mod surface_edits;

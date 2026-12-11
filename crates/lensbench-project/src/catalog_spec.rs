@@ -38,7 +38,12 @@ pub enum ItemKind {
     Mount,
     /// ケージのロッド
     Rod,
-    /// アダプタ・スペーサ・止め輪など
+    /// 間隔環（チューブの中で玉の間に挟み、空気の間隔を決める。[`crate::MechPlacement::gap`]）
+    Spacer,
+    /// 止め輪（チューブ・マウントの中で玉を押さえる）
+    #[serde(rename = "retaining_ring")]
+    RetainingRing,
+    /// アダプタなど
     Adapter,
     /// その他
     Other,
@@ -59,6 +64,8 @@ impl ItemKind {
             ItemKind::CagePlate => "cage_plate",
             ItemKind::Mount => "mount",
             ItemKind::Rod => "rod",
+            ItemKind::Spacer => "spacer",
+            ItemKind::RetainingRing => "retaining_ring",
             ItemKind::Adapter => "adapter",
             ItemKind::Other => "other",
         }
@@ -71,10 +78,12 @@ impl ItemKind {
                 | ItemKind::CagePlate
                 | ItemKind::Mount
                 | ItemKind::Rod
+                | ItemKind::Spacer
+                | ItemKind::RetainingRing
                 | ItemKind::Adapter
         )
     }
-    pub const ALL: [ItemKind; 14] = [
+    pub const ALL: [ItemKind; 16] = [
         ItemKind::Lens,
         ItemKind::Mirror,
         ItemKind::Splitter,
@@ -87,6 +96,8 @@ impl ItemKind {
         ItemKind::CagePlate,
         ItemKind::Mount,
         ItemKind::Rod,
+        ItemKind::Spacer,
+        ItemKind::RetainingRing,
         ItemKind::Adapter,
         ItemKind::Other,
     ];

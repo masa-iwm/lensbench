@@ -254,7 +254,10 @@ pub fn note_labels(placed: &[crate::defs::bom::BomRow]) -> Vec<lensbench_export:
 
 /// 機構部品の種類か（[`lensbench_project::catalog_spec::ItemKind::is_mech`] と同じ）
 fn is_mech_kind(k: &str) -> bool {
-    matches!(k, "tube" | "cage_plate" | "mount" | "rod" | "adapter")
+    matches!(
+        k,
+        "tube" | "cage_plate" | "mount" | "rod" | "spacer" | "retaining_ring" | "adapter"
+    )
 }
 
 impl Default for Draw {

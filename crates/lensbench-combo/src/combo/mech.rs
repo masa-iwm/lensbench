@@ -36,6 +36,7 @@ pub fn new_mech(name: &str, vendor: &str, catalog: &str, item: &str) -> MechPlac
         seat: false,
         after: None,
         reversed: false,
+        gap: None,
     }
 }
 

@@ -415,7 +415,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 
 ## 機構部品と品の形
 
-- 機構部品: ユーザーカタログの品に `kind`（tube・cage_plate・mount・rod・adapter）と `mech`
+- 機構部品: ユーザーカタログの品に `kind`（tube・cage_plate・mount・rod・spacer（間隔環）・retaining_ring（止め輪）・adapter）と `mech`
   （`bores`: 光の通る穴 `{"z0", "z1", "diameter"}` の並び、z は部品の基準面から光の進む向き。`length`・`outer_diameter`・
   `thread`・`rod_spacing`・`holds` `{"diameter", "seat_z", "max_diameter"}`（`max_diameter` は上下から挟むホルダー（バー型・ジョー型）のように径を選ばない部品の入る径の上限で、`diameter`〜`max_diameter` の素子が入る。保持径が太すぎる確認はしない）・`front_thread`・`back_thread`・`outline`）を書く（`blocks` は省略できる）。プロジェクトの `mechanics` に
   `{"name", "source": {"catalog": {"vendor", "part"}}, "on": {"block": id, "surface": i}, "offset": [dx, dy, dz], "tilt": [tx, ty, tz]}`
@@ -460,6 +460,14 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   `holds.seat_z`）を保持する最初の素子の前面に合わせて置く（`on` は要らない。`offset` はそこからのずれ）。GUI では機構部品の欄の
   「座に合わせる」。素子が入る機構部品は `lensbench catalog-search <カタログ> --fits <径>`（保持径が径以上で 0.25 mm より
   太くないもの）で探せ、GUI のカタログの詳細にも「入る機構部品」を出す
+- 間隔環で空気の間隔を決める: `mechanics` の項目に `"gap": "空気のブロックの id"` で、その部品（間隔環。寸法の最小の穴の径が内径、
+  `length`（0 なら穴の z の範囲）が長さ）がその空気の厚みを決める。チューブに玉を落とし込む組み方で、環は前後の面に内径の縁で
+  当たるので、前の面と次の面の、内径の半分の高さでのコバ厚が環の長さになるように厚みを解く（系のコバ厚のソルブ `edge`、
+  `radius` は内径の半分、値は長さ。面の厚みのソルブと同じに系の `solves` に入るので、玉の向き・面の形・品を替えても解き直しで
+  追従する）。部品は前の面の当たる所（内径の半分の高さの矢高）に置く（`on`・`seat`・`after` は使えない。`offset` はそこからのずれ）。
+  空気には id が要り、厚みにほかのソルブ・ピックアップがある、状態がその空気の `t` を変える（`set`・`picks`）ならエラー。面が環の側へ凹で内径の縁でなく外で当たる（解いた間隔に
+  ならない）・環の内径が面の有効径より小さい（光を切る。有効径を機械半径 `mech` より小さく書いた面だけ。縁と同じなら `mech-check` のケラレで見る）・環の内径が玉の縁の径（機械半径の 2 倍）以上（当たらない）は注意を出す。例は
+  `examples/projects/P24_tube_spacer.json`（チューブに玉 2 枚と間隔環）
 - 機構部品をつなぐ: `mechanics` の項目に `"after": "前の部品の名前"` で、前に書いた部品の z の大きい端につなぐ（`on`・`seat` は
   使わない。同じ面・傾きに置き、`offset` は前の部品の座標でのずれ、`tilt` は使えない。同じ名前が複数あれば最後のもの）。
   寸法の `front_thread`（z 0 の端）・`back_thread`（z の大きい端）に `{"thread": "SM1", "male": true, "length": 3.0}` を書くと、

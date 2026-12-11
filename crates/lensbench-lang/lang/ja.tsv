@@ -1148,6 +1148,19 @@ block {id} is not made a lens or group parameter: {e}	ブロック {id} をレ�
 {tag}: item {item} in {} is not a mechanical part (no mech)	{tag}: {} の製品 {item} は機構部品ではありません（mech がありません）
 {tag}: write a part with mech or with source, not both	{tag}: 部品は mech か source のどちらか一方で書いてください
 {tag}: after can't be used with on or seat	{tag}: after は on・seat と一緒に使えません
+{tag}: gap can't be used with on, seat or after (the spacer is placed in the gap)	{tag}: gap は on・seat・after と一緒に使えません（間隔環は間隔に置きます）
+{tag}: no air block {id} for gap	{tag}: gap の空気のブロック {id} がありません
+{tag}: air {id} is after a mirror (gap needs a forward air)	{tag}: 空気 {id} はミラーの後ろです（gap は往路の空気にしてください）
+{tag}: air {id} is passed twice (gap needs an air passed once)	{tag}: 空気 {id} を 2 回通ります（gap は 1 回だけ通る空気にしてください）
+{tag}: air {id} is set by two spacers	{tag}: 空気 {id} を 2 つの間隔環が決めています
+{tag}: air {id} is before the image surface (a spacer goes between two surfaces)	{tag}: 空気 {id} は像面の前です（間隔環は 2 つの面の間に置きます）
+{tag}: the spacer needs a bore (inner diameter) and a length	{tag}: 間隔環には穴（内径）と長さが要ります
+{tag}: the thickness of air {id} already has a solve or pickup	{tag}: 空気 {id} の厚みには、すでにソルブかピックアップがあります
+{tag}: state {} changes the thickness of air {id}, which the spacer sets	{tag}: 状態 {} が、間隔環が決める空気 {id} の厚みを変えています
+spacer {name}: the inner diameter {:.4} is smaller than the clear diameter {:.4} of surface {j}	間隔環 {name}: 内径 {:.4} が面 {j} の有効径 {:.4} より小さいです
+spacer {name}: the inner diameter {:.4} is not smaller than the edge diameter {:.4} of surface {j} (it doesn't touch the lens)	間隔環 {name}: 内径 {:.4} が面 {j} の縁の径 {:.4} より小さくありません（レンズに当たりません）
+spacer {name}: surface {j} is concave toward the spacer, so the spacer doesn't touch it at the inner edge (the gap is not the solved value)	間隔環 {name}: 面 {j} が環の側へ凹なので、環は内径の縁で当たりません（間隔は解いた値になりません）
+of mechanics {}	（機構部品 {}）
 {tag}: tilt can't be used with after (it takes the previous part's tilt)	{tag}: after では tilt は使えません（前の部品のチルトになります）
 {tag}: the after part {prev_name} is not before it	{tag}: after の部品 {prev_name} が前にありません
 {tag}: offset is not a number	{tag}: offset が数ではありません
@@ -3470,6 +3483,8 @@ Lens tube	レンズチューブ
 Cage plate	ケージプレート
 Mount	マウント
 Rod	ロッド
+Spacer	間隔環
+Retaining ring	止め輪
 Adapter	アダプタ
 Other	その他
 Cardinal points	基点

@@ -16,6 +16,8 @@ pub(crate) const CATEGORIES: &[(&str, &str)] = &[
     ("cage_plate", n_("Cage plate")),
     ("mount", n_("Mount")),
     ("rod", n_("Rod")),
+    ("spacer", n_("Spacer")),
+    ("retaining_ring", n_("Retaining ring")),
     ("adapter", n_("Adapter")),
     ("other", n_("Other")),
 ];

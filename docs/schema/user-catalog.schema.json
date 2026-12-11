@@ -2178,8 +2178,18 @@
           "type": "string"
         },
         {
+          "const": "spacer",
+          "description": "間隔環（チューブの中で玉の間に挟み、空気の間隔を決める。[`crate::MechPlacement::gap`]）",
+          "type": "string"
+        },
+        {
+          "const": "retaining_ring",
+          "description": "止め輪（チューブ・マウントの中で玉を押さえる）",
+          "type": "string"
+        },
+        {
           "const": "adapter",
-          "description": "アダプタ・スペーサ・止め輪など",
+          "description": "アダプタなど",
           "type": "string"
         },
         {

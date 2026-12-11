@@ -570,6 +570,10 @@ pub struct MechPlacement {
     /// 部品を裏返して置く（寸法の z の大きい端から光が入る。穴・座・両端のねじも入れ替わる）
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reversed: bool,
+    /// 間隔環: この部品が厚さを決める空気のブロックの id。前後の面の、環の内径の半分の高さでのコバ厚が環の長さになるように
+    /// 空気の厚さを解き（コバ厚のソルブ）、部品は前の面の当たる所に置く（`on`・`seat`・`after` の代わり。`offset` はそこからのずれ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gap: Option<String>,
 }
 
 /// 機構を置く基準の面（[`MechPlacement::on`]）: ブロック id の面

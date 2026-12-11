@@ -876,6 +876,14 @@ pub(crate) fn expand_body(
     apply_surface_edits(&mut s, &sites, &map)?;
     replace_returns(&mut s, &map, &rets)?;
     let (w, stopped) = apply_surface_ops(&mut s, &sites, &map, &zpicks)?;
+    // 間隔環で決まる空気の厚さ（コバ厚のソルブ）。部品の寸法は place_mechanics と同じに引く
+    let spacers = crate::spacer::apply(
+        &mut s,
+        &p.mechanics,
+        &|k| mech_spec(&p.mechanics[k], env, &format!("mechanics {}", k + 1)).map(|x| x.0),
+        &c.gaps,
+        &p.states,
+    )?;
     // 往復でたどった同じ面を、最初のたどりの面のピックアップに（面の上書き・操作で置いたピックアップは残す）
     let mut linked = crate::twins::link(&mut s, &map, &p.blocks)?;
     linked.extend(crate::twins::name_blocks(&mut s, &map, &p.blocks, &c.gaps)?);
@@ -919,7 +927,21 @@ pub(crate) fn expand_body(
     s.update_semi();
     let mut mw = Vec::new();
     let mut fins = crate::finish::specs(p)?;
-    let mut mech = place_mechanics(&s, &p.mechanics, env, &map, &mut mw, &mut fins)?;
+    let mut mech = place_mechanics(&s, &p.mechanics, env, &map, &spacers, &mut mw, &mut fins)?;
+    {
+        let specs: Vec<(usize, MechSpec)> = spacers
+            .iter()
+            .filter_map(|x| {
+                let m = &p.mechanics[x.item];
+                mech_spec(m, env, "").ok().map(|r| (x.item, r.0))
+            })
+            .collect();
+        let name = |k: usize| match p.mechanics[k].name.as_str() {
+            "" => format!("of mechanics {}", k + 1),
+            x => x.to_string(),
+        };
+        mw.extend(crate::spacer::notes(&s, &spacers, &specs, &name));
+    }
     mech.extend(place_frames(&s, &c.frames, &map, &mut mw));
     warn.extend(Note::all(NoteKind::Mechanics, None, mw));
     s.edit_raw(|rx| {
@@ -945,12 +967,48 @@ pub(crate) fn expand_body(
     })))
 }
 
-/// 機構部品を系の面に置く（[`Project::mechanics`]）。ブロックが無い（状態で外したなど）部品は置かずに注意を出す
+/// 機構部品の寸法・品の名前・取ってある STEP のファイル（寸法か品のどちらか一方。tag は誤りの頭）
+pub(crate) fn mech_spec(
+    m: &MechPlacement,
+    env: &Env<'_>,
+    tag: &str,
+) -> lensbench_core::Result<(MechSpec, String, String)> {
+    // 取ってキャッシュにある品の STEP（詳しい形の描画に使う）
+    let mut step_file = String::new();
+    let (spec, item_name) = match (&m.mech, &m.source) {
+        (Some(x), None) => (x.clone(), String::new()),
+        (None, Some(part)) => {
+            let (path, item, it) = crate::part_source::user_item(&env.base, env, part)?
+                .ok_or_else(|| {
+                    let (v, p) = part.name();
+                    format!("{tag}: no {v} {p} in the catalogs")
+                })?;
+            let x = it.mech().cloned().ok_or_else(|| {
+                format!(
+                    "{tag}: item {item} in {} is not a mechanical part (no mech)",
+                    path.display()
+                )
+            })?;
+            // URL の無い品も、共有の置き場から取ってあればキャッシュにある（引き方は呼ぶ側が渡す）
+            if let Some(f) = env.step_files.and_then(|look| look(&item, &it.cad.step)) {
+                step_file = f.display().to_string();
+            }
+            (x, item)
+        }
+        _ => return Err(format!("{tag}: write a part with mech or with source, not both").into()),
+    };
+    spec.validate().map_err(|e| format!("{tag}: {e}"))?;
+    Ok((spec, item_name, step_file))
+}
+
+/// 機構部品を系の面に置く（[`Project::mechanics`]）。ブロックが無い（状態で外したなど）部品は置かずに注意を出す。
+/// spacers は空気を決める間隔環（[`crate::spacer::apply`]）で、前の面の当たる所に置く
 pub(crate) fn place_mechanics(
     s: &System,
     ms: &[MechPlacement],
     env: &Env<'_>,
     map: &[SurfOrigin],
+    spacers: &[crate::spacer::Spacer],
     warn: &mut Vec<String>,
     fins: &mut Vec<crate::finish::FinishSpec>,
 ) -> lensbench_core::Result<Vec<lensbench_core::mech::MechPart>> {
@@ -959,35 +1017,7 @@ pub(crate) fn place_mechanics(
     let mut specs: Vec<MechSpec> = Vec::new();
     for (k, m) in ms.iter().enumerate() {
         let tag = format!("mechanics {}", k + 1);
-        // 取ってキャッシュにある品の STEP（詳しい形の描画に使う）
-        let mut step_file = String::new();
-        let (spec, item_name) = match (&m.mech, &m.source) {
-            (Some(x), None) => (x.clone(), String::new()),
-            (None, Some(part)) => {
-                let (path, item, it) = crate::part_source::user_item(&env.base, env, part)?
-                    .ok_or_else(|| {
-                        let (v, p) = part.name();
-                        format!("{tag}: no {v} {p} in the catalogs")
-                    })?;
-                let x = it.mech().cloned().ok_or_else(|| {
-                    format!(
-                        "{tag}: item {item} in {} is not a mechanical part (no mech)",
-                        path.display()
-                    )
-                })?;
-                // URL の無い品も、共有の置き場から取ってあればキャッシュにある（引き方は呼ぶ側が渡す）
-                if let Some(f) = env.step_files.and_then(|look| look(&item, &it.cad.step)) {
-                    step_file = f.display().to_string();
-                }
-                (x, item)
-            }
-            _ => {
-                return Err(
-                    format!("{tag}: write a part with mech or with source, not both").into(),
-                )
-            }
-        };
-        spec.validate().map_err(|e| format!("{tag}: {e}"))?;
+        let (spec, item_name, step_file) = mech_spec(m, env, &tag)?;
         // 裏返す（z の大きい端から光が入る）。座に合わせるなら、座は保持する素子の後ろの面に当たる
         let spec = if m.reversed {
             let t = if m.seat {
@@ -1113,7 +1143,13 @@ pub(crate) fn place_mechanics(
         } else {
             None
         };
-        let surface = match (seat_at, &m.on) {
+        // 間隔環: 前の面の、環の当たる半径の点（の z）に部品の z の小さい端を合わせる
+        let spacer_at = spacers.iter().find(|x| x.item == k).map(|x| {
+            let z0 = spec.part(&name, x.surf, [0.0; 3], [0.0; 3]).z_range()[0];
+            offset[2] += crate::spacer::sag_at(&s.surfaces[x.surf], x.radius) - z0;
+            x.surf
+        });
+        let surface = match (seat_at.or(spacer_at), &m.on) {
             (Some(j), _) => j,
             (None, Some(on)) => {
                 match block_face(s, &on.block, on.surface, map)
