@@ -461,3 +461,70 @@ fn table_edits_go_through_document_ops() {
     }
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
+
+/// 系の設定の窓の編集（基本の物体距離・状態の物体距離・ガラスカタログ・状態だけの値をやめる）が文書の操作で当たり、
+/// 元に戻せる
+#[test]
+fn system_settings_go_through_document_ops() {
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P6_states_focus_group.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let p0 = h.state_mut().c.d.doc.project();
+    type Edit = Box<dyn Fn(&mut crate::combo::Combo)>;
+    let edits: Vec<Edit> = vec![
+        Box::new(|c| {
+            let mut s = c.snap();
+            s.object_distance = Some(2000.0);
+            c.set_base_snap(&s);
+        }),
+        Box::new(|c| {
+            let mut s = c.state_snap("near").unwrap();
+            s.object_distance = Some(700.0);
+            c.set_state_snap("near", &s);
+        }),
+        Box::new(|c| c.sys.glass_catalogs.push("OHARA".into())),
+        Box::new(|c| c.set_state_has_sys("far", false)),
+    ];
+    let n = edits.len();
+    for (k, e) in edits.into_iter().enumerate() {
+        let before = h.state_mut().c.d.doc.project();
+        let mut a = h.state().c.d.doc.combo.clone();
+        e(&mut a);
+        assert!(
+            h.state()
+                .c
+                .d
+                .doc
+                .combo
+                .system_ops(&a)
+                .is_some_and(|o| !o.is_empty()),
+            "{k}"
+        );
+        h.state_mut().c.apply_sysset(a);
+        settle(&mut h);
+        assert_eq!(h.state().test_state()["status_error"], false, "{k}");
+        assert_ne!(before, h.state_mut().c.d.doc.project(), "{k}");
+    }
+    let p = h.state_mut().c.d.doc.project();
+    assert_eq!(p["object_distance"], json!(2000.0), "{p}");
+    assert_eq!(
+        p["states"][1]["system"]["object_distance"],
+        json!(700.0),
+        "{p}"
+    );
+    assert!(p["states"][0].get("system").is_none(), "{p}");
+    assert!(p["glass_catalogs"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("OHARA")));
+    for _ in 0..n {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+    }
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+}

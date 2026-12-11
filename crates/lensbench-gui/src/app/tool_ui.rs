@@ -413,18 +413,37 @@ impl Core {
         self.ask_folders();
         let cats = &self.folders.agf;
         let tables = &mut self.d.p.sys_tables;
+        // 写しに描き、変わった系の値を文書の操作で当てる（操作にできなければ前と同じく組合せの書き換えに）
+        let mut a = self.d.doc.combo.clone();
         egui::ScrollArea::vertical()
             .id_salt("sysset_scroll")
-            .show(ui, |ui| {
-                edit::stage(&mut self.d.doc.combo, &mut self.msgs, |c| {
-                    crate::sysset::ui(ui, c, cats, tables)
-                })
-            });
+            .show(ui, |ui| crate::sysset::ui(ui, &mut a, cats, tables));
+        self.apply_sysset(a);
         if std::mem::take(&mut self.d.p.sys_tables.want) {
             self.calc(
                 Tag::Coatings,
                 serde_json::json!({ "cmd": "coatings", "table_rows": true }),
             );
+        }
+    }
+
+    /// 系の設定の窓が書き換えた組合せ a を当てる: 変わった系の値を文書の操作で、操作にできなければ前と同じく
+    /// 組合せの書き換えで
+    pub(super) fn apply_sysset(&mut self, a: Combo) {
+        if a == self.d.doc.combo {
+            return;
+        }
+        match self.d.doc.combo.system_ops(&a) {
+            Some(ops) if !ops.is_empty() => {
+                if let Err(e) = self.apply_doc_ops_to(&ops, Some(a)) {
+                    self.fail(e);
+                }
+            }
+            _ => {
+                let before = self.d.doc.combo.clone();
+                self.msgs
+                    .extend(edit::Edit::local(before, a).map(Msg::Edit));
+            }
         }
     }
 }

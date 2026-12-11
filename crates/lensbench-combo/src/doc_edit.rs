@@ -967,3 +967,66 @@ pub fn on_ops(p: &Project, id: &str, state: Option<&str>, on: Option<bool>) -> O
         fields: f,
     }])
 }
+
+impl crate::combo::Combo {
+    /// 系の設定の窓の編集（self から after へ）の文書の操作: 系の値の `set_project` と、状態の系の値の
+    /// `set_state`。系の値と状態の系の値のほかが変わる編集（ブロック・状態の要素の値・前の絞りの半径）は None
+    pub fn system_ops(&self, after: &crate::combo::Combo) -> Option<Vec<DocOp>> {
+        // 系の値・状態・印を戻すと同じ組合せ（ほかは変わっていない）
+        let mut x = after.clone();
+        x.sys = self.sys.clone();
+        x.field_solve = self.field_solve.clone();
+        x.states = self.states.clone();
+        x.sys_own = self.sys_own.clone();
+        if x != *self || (self.lead_stop() && self.lead_semi() != after.lead_semi()) {
+            return None;
+        }
+        let names = self.state_list();
+        if after.state_list() != names
+            || names
+                .iter()
+                .any(|n| self.state_ref(n).map(|s| &s.set) != after.state_ref(n).map(|s| &s.set))
+        {
+            return None;
+        }
+        let diff = |p: &Map<String, Value>, q: &Map<String, Value>| {
+            let mut f = Map::new();
+            for (k, v) in q {
+                if p.get(k) != Some(v) {
+                    f.insert(k.clone(), v.clone());
+                }
+            }
+            for k in p.keys().filter(|k| !q.contains_key(*k)) {
+                f.insert(k.clone(), Value::Null);
+            }
+            f
+        };
+        let doc = |c: &crate::combo::Combo| -> Option<Map<String, Value>> {
+            match serde_json::to_value(c.settings_project().ok()?).ok()? {
+                Value::Object(mut m) => {
+                    for k in ["blocks", "states", "mechanics", "name", "path"] {
+                        m.remove(k);
+                    }
+                    Some(m)
+                }
+                _ => None,
+            }
+        };
+        let mut ops = Vec::new();
+        let f = diff(&doc(self)?, &doc(after)?);
+        if !f.is_empty() {
+            ops.push(DocOp::SetProject { fields: f });
+        }
+        for n in &names {
+            let f = diff(&self.state_project(n), &after.state_project(n));
+            if !f.is_empty() {
+                ops.push(DocOp::SetState {
+                    state: n.clone(),
+                    block: None,
+                    fields: f,
+                });
+            }
+        }
+        Some(ops)
+    }
+}
