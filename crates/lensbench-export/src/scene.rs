@@ -910,9 +910,15 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
     let mut keys: Vec<Vec<i64>> = Vec::new();
     let mut nl = 0;
     let key_of = face_key;
+    // 形を別に持つ立体（プリズム）の面は、玉・鏡としては描かない
+    let drawn: Vec<usize> = s
+        .solids
+        .iter()
+        .flat_map(|d| d.surfaces.iter().copied())
+        .collect();
     for w in active.windows(2) {
         let (a, b) = (w[0], w[1]);
-        if air[a] {
+        if air[a] || drawn.contains(&a) || drawn.contains(&b) {
             continue;
         }
         let (da, db) = (&s.surfaces[a], &s.surfaces[b]);
@@ -966,7 +972,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
     let mut nm = 0;
     for (i, &j) in active.iter().enumerate() {
         let d = &s.surfaces[j];
-        if !d.is_mirror() || !air[j] || j == img {
+        if !d.is_mirror() || !air[j] || j == img || drawn.contains(&j) {
             continue;
         }
         let semi = semi_of(j);
@@ -1018,6 +1024,38 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             back,
             rim: semi,
             poly: None,
+        });
+    }
+    // 形を別に持つ立体（プリズム）: 基準の面の座標の点を囲む凸多面体
+    for d in &s.solids {
+        let j = d.surface;
+        if !active.contains(&j) {
+            continue;
+        }
+        let Some(f) = f_in(j) else { continue };
+        let pts: Vec<V3> = d.pts.iter().map(|&p| add(f.o, mv(&f.r, p))).collect();
+        let Some(poly) = Poly::hull(&pts) else {
+            continue;
+        };
+        let rim = pts.iter().map(|&p| norm(sub(p, f.o))).fold(0.0, f64::max);
+        let face = Face::from_surface(&s.surfaces[j], f, rim, j);
+        let mirror = d.glass.is_empty();
+        solids.push(Solid {
+            kind: if mirror {
+                SolidKind::Mirror
+            } else {
+                SolidKind::Glass
+            },
+            name: d.name.clone(),
+            material: if mirror {
+                "MIRROR".into()
+            } else {
+                d.glass.clone()
+            },
+            front: face.clone(),
+            back: face,
+            rim,
+            poly: Some(poly),
         });
     }
     // 厚さのない面

@@ -23,6 +23,22 @@ pub struct Bore {
     pub radius: f64,
 }
 
+/// 順次の面の並びでは形の決まらない立体（プリズム）の描く形: 凸な立体 1 つ（中空のプリズムは鏡の板ごとに 1 つ）。
+/// 描画・書き出しは、面 surfaces を玉・鏡として描く代わりに、点 pts を囲む凸多面体を描く
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct DrawnSolid {
+    /// 表示用の名前
+    pub name: String,
+    /// 硝材（空なら鏡の板）
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub glass: String,
+    /// 形を置く基準の面（点はこの面の局所座標）
+    pub surface: usize,
+    /// 代わりに描く面
+    pub surfaces: Vec<usize>,
+    /// 凸多面体の頂点（基準の面の局所座標）
+    pub pts: Vec<[f64; 3]>,
+}
 /// 系に置いた機構部品
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct MechPart {

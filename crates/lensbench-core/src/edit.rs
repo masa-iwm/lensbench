@@ -787,6 +787,10 @@ fn drop_refs(s: &mut System, j: usize) -> Vec<String> {
         }
         true
     });
+    // 描く立体: 代わりに描く面を消したら外す（面の並びで描く）
+    s.rx_mut()
+        .solids
+        .retain(|d| d.surface != j && !d.surfaces.contains(&j));
     if s.glrs == j {
         notes.push(format!(
             "the global coordinate reference surface {j} was deleted, so it is now surface 1"
@@ -813,6 +817,12 @@ fn renumber(s: &mut System, m: impl Fn(usize) -> Option<usize>, at: usize, inser
         q.surf = mm(q.surf);
         if let Some(o) = q.kind.other_surface() {
             q.kind = q.kind.with_other_surface(mm(o));
+        }
+    }
+    for d in s.rx_mut().solids.iter_mut() {
+        d.surface = mm(d.surface);
+        for k in d.surfaces.iter_mut() {
+            *k = mm(*k);
         }
     }
     for m in s.rx_mut().mechanics.iter_mut() {

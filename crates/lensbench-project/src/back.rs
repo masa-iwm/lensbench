@@ -121,7 +121,7 @@ pub fn block_item(
         split: SplitState::default(),
         turn: Default::default(),
         media: HashMap::new(),
-        prisms: HashMap::new(),
+        prisms: Default::default(),
         frames: Vec::new(),
         zenv: Vec::new(),
         nodes: HashMap::new(),

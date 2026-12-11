@@ -545,6 +545,49 @@ impl PrismSpec {
         }
     }
 
+    /// 立体の内側の条件（ブロックの座標: 形の回し・ずらしを当てたもの）
+    fn block_cuts(&self) -> Vec<crate::solid::Cut> {
+        let rz = rot(2, self.roll);
+        let off = [self.offset[0], self.offset[1], 0.0];
+        self.outline_shape()
+            .0
+            .iter()
+            .map(|c| c.placed(off, &rz))
+            .collect()
+    }
+
+    /// 描く形（ブロックの座標の凸な立体の頂点と硝材の並び）: 中実は立体 1 つ、中空は反射面ごとの板（厚さは寸法の
+    /// 1/20、光の来ない側へ）
+    fn drawn_pieces(&self) -> Vec<(Vec<V3>, String, &'static str)> {
+        let cuts = self.block_cuts();
+        let size = self.size.max(self.len());
+        let all = crate::solid::solid_vertices(&cuts, size);
+        if self.solid() {
+            return vec![(all, self.glass.clone(), "")];
+        }
+        let c = scale(
+            all.iter().fold([0.0; 3], |a, &p| add(a, p)),
+            1.0 / all.len().max(1) as f64,
+        );
+        let th = size / 20.0;
+        self.faces()
+            .1
+            .into_iter()
+            .filter_map(|f| {
+                let n = col(&f.r, 2);
+                let poly = crate::solid::plane_polygon(&cuts, f.o, n, size);
+                if poly.len() < 3 {
+                    return None;
+                }
+                // 光の来る側（立体の内側の中心の側）の逆へ厚さを付ける
+                let out = if dot(n, sub(f.o, c)) >= 0.0 { th } else { -th };
+                let mut pts = poly.clone();
+                pts.extend(poly.iter().map(|&p| add(p, scale(n, out))));
+                Some((pts, String::new(), f.name))
+            })
+            .collect()
+    }
+
     /// 置いた形（大域の座標 placed）の本当の形
     fn outline(&self, placed: &(V3, M3)) -> crate::solid::Outline {
         let rz = rot(2, self.roll);
@@ -668,6 +711,15 @@ fn walk(
     Some((p, d))
 }
 
+/// 展開の中のプリズム（[`Ctx::prisms`]）
+#[derive(Default)]
+pub(crate) struct Prisms {
+    /// 通ったプリズム（鍵ごと、[`Ctx::prism_key`]）
+    pub(crate) passes: std::collections::HashMap<String, PrismPass>,
+    /// 順次の面の並びでは形の決まらない立体の描く形（系の `solids`）
+    pub(crate) drawn: Vec<lensbench_core::mech::DrawnSolid>,
+}
+
 /// 展開中のプリズム（復路で同じ面をたどる）
 #[derive(Clone)]
 pub(crate) struct PrismPass {
@@ -678,6 +730,8 @@ pub(crate) struct PrismPass {
     order: Vec<usize>,
     spec: PrismSpec,
     id: String,
+    /// 描く形（[`Prisms::drawn`] の番号）。往路が作り、復路は面を足す
+    drawn: Vec<usize>,
 }
 
 impl Ctx<'_, '_> {
@@ -769,15 +823,16 @@ impl Ctx<'_, '_> {
                 })?
             }
         };
-        let pass = PrismPass {
+        let mut pass = PrismPass {
             placed,
             nominal,
             order,
             spec: spec.clone(),
             id: id.to_string(),
+            drawn: Vec::new(),
         };
-        self.prism_faces(&pass, false)?;
-        self.prisms.insert(key, pass);
+        pass.drawn = self.prism_faces(&pass, false)?;
+        self.prisms.passes.insert(key, pass);
         Ok(())
     }
 
@@ -786,14 +841,15 @@ impl Ctx<'_, '_> {
         if !place.on {
             return Ok(());
         }
-        let Some(pass) = self.prisms.get(&key).cloned() else {
+        let Some(pass) = self.prisms.passes.get(&key).cloned() else {
             return Err("prism: not passed on the way out".into());
         };
-        self.prism_faces(&pass, true)
+        self.prism_faces(&pass, true).map(|_| ())
     }
 
-    /// 面を足して、出口の座標へ移す（back なら逆の順で、入口へ）
-    fn prism_faces(&mut self, pass: &PrismPass, back: bool) -> lensbench_core::Result<()> {
+    /// 面を足して、出口の座標へ移す（back なら逆の順で、入口へ）。往路なら描く形を作ってその番号を返す（復路は
+    /// 往路の描く形に復路の面を入れる）
+    fn prism_faces(&mut self, pass: &PrismPass, back: bool) -> lensbench_core::Result<Vec<usize>> {
         let sp = &pass.spec;
         let (through, mirrors) = sp.faces();
         let mut seq = sp.seq(&through, &mirrors, &pass.order);
@@ -820,6 +876,9 @@ impl Ctx<'_, '_> {
         }
         let glass = sp.glass.clone();
         let outline = std::sync::Arc::new(sp.outline(&pass.placed));
+        // 描く形は往路だけ（最初の面の局所座標で、面の番号は系の番号: 展開の面の前に物体面が入る）
+        let first = self.sf.len();
+        let mut first_frame: Option<((V3, M3), usize)> = None;
         for (f, act) in &seq {
             let (o, r) = to_global(f, &pass.placed);
             self.goto(o, r);
@@ -858,9 +917,49 @@ impl Ctx<'_, '_> {
             if refl {
                 self.parity = -self.parity;
             }
+            if first_frame.is_none() {
+                first_frame = Some((self.current_frame(), self.sf.len() + 1));
+            }
             self.put(s);
             if let Some(m) = self.map.last_mut() {
                 m.outline = Some(outline.clone());
+            }
+        }
+        let mut made = Vec::new();
+        if back {
+            // 往路の描く形に、復路の面も入れる（玉・鏡の円板として描かない）
+            let new: Vec<usize> = (first + 1..=self.sf.len()).collect();
+            for &i in &pass.drawn {
+                if let Some(d) = self.prisms.drawn.get_mut(i) {
+                    d.surfaces.extend(new.iter().copied());
+                }
+            }
+        } else if let Some(((fo, fr), j0)) = first_frame {
+            let surfaces: Vec<usize> = (first + 1..=self.sf.len()).collect();
+            let (po_, pr_) = pass.placed;
+            let name = if pass.id.is_empty() {
+                "prism"
+            } else {
+                &pass.id
+            };
+            for (pts, glass, face) in sp.drawn_pieces() {
+                // ブロック → 展開の大域 → 最初の面の局所
+                let pts = pts
+                    .iter()
+                    .map(|&p| mtv(&fr, sub(add(po_, mv(&pr_, p)), fo)))
+                    .collect();
+                made.push(self.prisms.drawn.len());
+                self.prisms.drawn.push(lensbench_core::mech::DrawnSolid {
+                    name: if face.is_empty() {
+                        name.to_string()
+                    } else {
+                        format!("{name} {face}")
+                    },
+                    glass,
+                    surface: j0,
+                    surfaces: surfaces.clone(),
+                    pts,
+                });
             }
         }
         // 出口の座標（z が光の進む向き）
@@ -887,6 +986,6 @@ impl Ctx<'_, '_> {
             pr
         };
         self.goto(po, pr);
-        Ok(())
+        Ok(made)
     }
 }

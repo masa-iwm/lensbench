@@ -676,8 +676,20 @@ fn prisms_as_solids_match_the_sequential_passes() {
             30.0,
         ),
     ];
-    for (label, prism, back) in cases {
-        let p = prism_project(prism, back);
+    for (label, prism, back, glrs) in cases.iter().map(|&(l, p, b)| (l, p, b, false)).chain([(
+        "solid corner cube with glrs",
+        cases[1].1,
+        10.0,
+        true,
+    )]) {
+        let mut p = prism_project(prism, back);
+        if glrs {
+            // 大域の基準の面をプリズムの後ろの空気に（場面の大域の座標が展開の座標と違う）
+            let mut v: serde_json::Value = serde_json::from_str(&p.to_json()).unwrap();
+            v["blocks"][3]["id"] = "A9".into();
+            v["glrs"] = serde_json::json!({"block": "A9", "surface": 0});
+            p = Project::from_json(&v.to_string()).unwrap();
+        }
         let env = env();
         let xs = expansions(&p, &env).unwrap();
         let sc = Scene::from_project(&p, &env).unwrap();

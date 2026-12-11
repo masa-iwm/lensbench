@@ -477,7 +477,7 @@ pub(crate) fn expand_body(
         split: mode.split_state(p, env, cache, within, path, search)?,
         turn: TurnState::new(p),
         media: HashMap::new(),
-        prisms: HashMap::new(),
+        prisms: Default::default(),
         frames: Vec::new(),
         zenv: Vec::new(),
         nodes: node_paths(&p.blocks),
@@ -944,8 +944,10 @@ pub(crate) fn expand_body(
     }
     mech.extend(place_frames(&s, &c.frames, &map, &mut mw));
     warn.extend(Note::all(NoteKind::Mechanics, None, mw));
+    let drawn = std::mem::take(&mut c.prisms.drawn);
     s.edit_raw(|rx| {
         rx.mechanics = mech;
+        rx.solids = drawn;
         Ok(())
     })?;
     if !fins.is_empty() {

@@ -932,3 +932,137 @@ fn rays_clipped_by_mechanics_stop_or_turn_faint() {
     };
     assert_eq!(thin(&b), thin(&a) + cut);
 }
+
+/// プリズムのブロックは本当の形の凸多面体で描く: 中実は立体 1 つ（直角プリズムは三角柱、体積は a²/2 × 稜の長さ）、
+/// 中空は反射面ごとの鏡の板。プリズムの面は玉・鏡の円板として描かない。光線がプリズムに当たる点は立体・板の中にある
+/// （反射面を切らない形では、光線は面を延ばした所で反射することがあるので、clip を立てて見る）。
+/// STEP にも書ける
+#[test]
+fn prisms_draw_their_real_shapes() {
+    let cases = [
+        (
+            r#"{"type": "prism", "kind": "right_angle", "size": 10, "length": 8, "glass": "N-BK7"}"#,
+            1,
+            Some(400.0),
+        ),
+        (
+            r#"{"type": "prism", "kind": "right_angle", "mode": "retro", "size": 6, "length": 8, "glass": "N-BK7", "offset": [0, 3], "clip": true}"#,
+            1,
+            Some(0.5 * 6.0 * 6.0 * 8.0),
+        ),
+        (
+            r#"{"type": "prism", "kind": "corner_cube", "size": 12, "glass": "N-BK7", "offset": [0.3, 0.2], "roll": 10, "clip": true}"#,
+            1,
+            None,
+        ),
+        (
+            r#"{"type": "prism", "kind": "corner_cube", "size": 12, "offset": [0.3, 0.2], "clip": true}"#,
+            3,
+            None,
+        ),
+        (
+            r#"{"type": "prism", "kind": "roof", "size": 6, "length": 8, "offset": [0, 1], "clip": true}"#,
+            2,
+            None,
+        ),
+        (
+            r#"{"type": "prism", "kind": "knife_edge", "size": 10, "offset": [0, -3]}"#,
+            2,
+            None,
+        ),
+    ];
+    // 戻る鏡（`back`）の後ろでもう 1 度通る面も、プリズムの形に入る（円板として重ねて描かない）
+    for ((prism, pieces, volume), back) in cases.iter().flat_map(|&c| [(c, false), (c, true)]) {
+        let tail = if back {
+            r#", {"type": "mirror", "back": true, "surface": {"semi": 30}}"#
+        } else {
+            ""
+        };
+        let txt = format!(
+            r#"{{"wavelengths": [{{"um": 0.5875618}}], "aperture": {{"type": "epd", "value": 4}},
+              "fields": {{"type": "angle", "points": [[0, 0], [0, 1.5]]}},
+              "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 20}}, {prism}, {{"type": "air", "t": 10}}{tail}]}}"#
+        );
+        let p = lensbench_project::Project::from_json(&txt).unwrap();
+        let env = lensbench_project::Env {
+            step_files: None,
+            base: format!("{ROOT}/examples/projects").into(),
+            glass_dirs: vec![format!("{ROOT}/tests/glass").into()],
+            catalog: None,
+        };
+        let s = lensbench_project::expand(&p, &env, &Default::default())
+            .unwrap()
+            .system;
+        assert_eq!(s.solids.len(), pieces, "{prism}");
+        let sc = scene::build(&s, &Options::default()).unwrap();
+        // プリズムの形だけ（ほかの玉・鏡の円板は無い。戻る鏡は 1 枚）
+        let names: Vec<&String> = sc.solids.iter().map(|x| &x.name).collect();
+        assert_eq!(
+            sc.solids.len(),
+            pieces + usize::from(back),
+            "{prism} {back}: {names:?}"
+        );
+        for sd in sc.solids.iter().filter(|x| x.poly.is_some()) {
+            let poly = sd.poly.as_ref().unwrap();
+            assert_eq!(sd.kind == SolidKind::Mirror, pieces > 1, "{prism}");
+            let o = Options3D::default();
+            let one = scene::Scene {
+                solids: vec![sd.clone()],
+                plates: vec![],
+                rays: vec![],
+                ..sc.clone()
+            };
+            let vol = closed_volume(&mesh::meshes(&one, &o, None)[0]).abs();
+            if let Some(v) = volume {
+                assert!((vol - v).abs() < 1e-6 * v, "{prism}: {vol}");
+            }
+            assert!(vol > 0.0 && poly.faces.len() >= 4, "{prism}");
+        }
+        // 光線がプリズムの面に当たる点は、どれかの立体・板の中（面の上を含む）
+        let inside = |q: V3| {
+            sc.solids.iter().filter(|x| x.poly.is_some()).any(|sd| {
+                let pl = sd.poly.as_ref().unwrap();
+                pl.faces
+                    .iter()
+                    .all(|(n, ix)| dot(*n, sub(q, pl.pts[ix[0]])) <= 1e-7)
+            })
+        };
+        let mut n = 0;
+        for r in &sc.rays {
+            if r.vig != 0 || r.err != 0 {
+                continue;
+            }
+            for &j in &s.solids[0].surfaces {
+                if s.surfaces[j].is_coord_break() {
+                    continue;
+                }
+                let t = s
+                    .try_trace(
+                        lensbench_core::FieldSel::Index(r.field),
+                        &[r.px],
+                        &[r.py],
+                        None,
+                        Some(j),
+                        false,
+                    )
+                    .unwrap();
+                if !t.traced(0) {
+                    continue;
+                }
+                assert!(
+                    inside(t.rays[0].p),
+                    "{prism}: surface {j} at {:?}",
+                    t.rays[0].p
+                );
+                n += 1;
+            }
+        }
+        assert!(n > 4, "{prism}: {n}");
+        let mut buf = Vec::new();
+        step::write_step(&mut buf, &sc, &step::OptionsStep::default()).unwrap();
+        assert!(
+            String::from_utf8(buf).unwrap().contains("CLOSED_SHELL"),
+            "{prism}"
+        );
+    }
+}

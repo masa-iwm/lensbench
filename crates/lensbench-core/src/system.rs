@@ -163,6 +163,9 @@ pub struct Prescription {
     /// 描画だけに使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mechanics: Vec<crate::mech::MechPart>,
+    /// 順次の面の並びでは形の決まらない立体（プリズム）の描く形（[`crate::mech::DrawnSolid`]）。描画・書き出しだけに使う
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub solids: Vec<crate::mech::DrawnSolid>,
     /// 面・玉の縁・機構部品の仕上げ（散乱・光を通さない面の反射率。非順次の追跡だけが使う）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub finishes: Vec<crate::scatter::Finish>,
@@ -521,6 +524,7 @@ impl System {
             units: Vec::new(),
             names: Vec::new(),
             mechanics: Vec::new(),
+            solids: Vec::new(),
             finishes: Vec::new(),
             configs: None,
         }

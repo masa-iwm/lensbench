@@ -119,7 +119,7 @@ pub(crate) struct Ctx<'a, 'b> {
     /// 往路で面の並びのブロック（アドレス）の前にあった媒質。復路で並びを逆にするときの最後の面の後の媒質
     pub(crate) media: HashMap<usize, Material>,
     /// 往路で通したプリズム（木の位置か、木の外ならアドレス → 置き方と順）。復路で同じ面をたどる
-    pub(crate) prisms: HashMap<String, crate::prism::PrismPass>,
+    pub(crate) prisms: crate::prism::Prisms,
 }
 
 /// 品の枠（向きを当てる前）と向き
