@@ -137,6 +137,11 @@ fn parts_list_marks_the_lens_table() {
         spans,
         vertex: None,
         axis: None,
+        price: None,
+        currency: String::new(),
+        amount: None,
+        lead_time: String::new(),
+        note: String::new(),
     };
     let placed = vec![
         row("L1", "X-1", vec![[1, 2]]),
@@ -150,6 +155,29 @@ fn parts_list_marks_the_lens_table() {
     );
     // 同じ型番の 2 つは 1 行に、個数 2 と置いた所
     assert!(r.html.contains("<td>2</td><td>L1, L2</td>"), "{}", r.html);
+    assert!(
+        !r.html.contains("Lead time"),
+        "no user columns without parts"
+    );
+
+    // 利用者の欄（価格・納期・メモ）を書いた品があれば列と通貨ごとの和
+    let priced = |at: &str, price: f64, cur: &str| BomRow {
+        price: Some(price),
+        amount: Some(price),
+        currency: cur.into(),
+        lead_time: "2 weeks".into(),
+        ..row(at, "X-1", vec![[1, 2]])
+    };
+    let placed = vec![priced("L1", 120.0, "USD"), priced("L2", 120.0, "USD")];
+    let r = html(&s, &placed, &Options::default()).unwrap();
+    assert!(r.html.contains("<th>Lead time</th>"), "{}", r.html);
+    assert!(
+        r.html
+            .contains("<td>120 USD</td><td>240 USD</td><td>2 weeks</td>"),
+        "{}",
+        r.html
+    );
+    assert!(r.html.contains("Total price: 240 USD"), "{}", r.html);
 }
 
 /// 回転対称でない系: 歪曲の図は出さず、求められない理由を Notes に

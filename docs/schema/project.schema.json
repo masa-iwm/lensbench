@@ -3238,6 +3238,45 @@
         }
       ]
     },
+    "PartInfo": {
+      "additionalProperties": false,
+      "description": "部品表の利用者の欄 1 つ（[`Project::parts`]）。カタログの品は `part`（と `vendor`）で、特注の品と置いた所ごとの値は `at`\n（部品表の置いた所: ブロックの id か機構部品の名前）で指す。両方に当たる品は `at` の方を使う",
+      "properties": {
+        "at": {
+          "description": "置いた所（部品表の `at`）",
+          "type": "string"
+        },
+        "currency": {
+          "description": "通貨（`JPY`・`USD` など。合計は通貨ごと）",
+          "type": "string"
+        },
+        "lead_time": {
+          "description": "納期（自由な文字。例 `2 weeks`・`在庫`）",
+          "type": "string"
+        },
+        "note": {
+          "description": "メモ",
+          "type": "string"
+        },
+        "part": {
+          "description": "型番（カタログの品。大文字小文字は問わない）",
+          "type": "string"
+        },
+        "price": {
+          "description": "1 つの価格（`currency` の単位）",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "vendor": {
+          "description": "メーカー（カタログの品。省略はどのメーカーの同じ型番にも当たる。大文字小文字は問わない）",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "PartRef": {
       "additionalProperties": false,
       "description": "登録されたカタログの品（メーカーと型番）",
@@ -5149,6 +5188,13 @@
                 "null"
               ]
             },
+            "parts": {
+              "description": "部品表（`bom`）の利用者の欄: 品ごとの価格・通貨・納期・メモ。同じ品は 1 か所に書けば全部の行に出る。展開には使わない",
+              "items": {
+                "$ref": "#/$defs/PartInfo"
+              },
+              "type": "array"
+            },
             "path": {
               "description": "ビームスプリッターの経路（BS を通る順の T・R）。省略で各 BS の arm。状態の system でも変えられる",
               "type": [
@@ -6973,6 +7019,13 @@
         "number",
         "null"
       ]
+    },
+    "parts": {
+      "description": "部品表（`bom`）の利用者の欄: 品ごとの価格・通貨・納期・メモ。同じ品は 1 か所に書けば全部の行に出る。展開には使わない",
+      "items": {
+        "$ref": "#/$defs/PartInfo"
+      },
+      "type": "array"
     },
     "path": {
       "description": "ビームスプリッターの経路（BS を通る順の T・R）。省略で各 BS の arm。状態の system でも変えられる",

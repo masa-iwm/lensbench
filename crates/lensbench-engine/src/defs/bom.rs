@@ -76,6 +76,25 @@ pub struct BomRow {
     /// 大域の向き（光の進む向きの単位ベクトル: 局所の z 軸、鏡で奇数回折り返した後は逆向き）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub axis: Option<[f64; 3]>,
+    /// 1 つの価格（プロジェクトの `parts` から。無ければ空）
+    pub price: Option<f64>,
+    /// 価格の通貨
+    pub currency: String,
+    /// 価格 × 個数
+    pub amount: Option<f64>,
+    /// 納期（プロジェクトの `parts` から）
+    pub lead_time: String,
+    /// メモ（プロジェクトの `parts` から）
+    pub note: String,
+}
+
+/// 通貨ごとの価格の和（[`BomOut::total_price`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PriceTotal {
+    /// 通貨（書いていない品は空）
+    pub currency: String,
+    /// 価格 × 個数の和
+    pub amount: f64,
 }
 
 /// 部品表の結果
@@ -90,6 +109,8 @@ pub struct BomOut {
     pub total_count: usize,
     /// 質量の和 [g]（質量の分かる品だけ。鏡・機構部品・検出器は数えず、密度の分からないガラスの品は注意に出す）
     pub total_mass_g: f64,
+    /// 価格の和（通貨ごと、価格を書いた品だけ。最後の表の品から）
+    pub total_price: Vec<PriceTotal>,
     /// 読んだときの注意
     pub notes: Vec<String>,
 }
@@ -213,6 +234,11 @@ fn row(state: &str, p: &Placed, by: BomBy) -> BomRow {
         vertex: None,
         axis: None,
         spans: it.spans.clone(),
+        price: it.info.price,
+        currency: it.info.currency.clone(),
+        amount: it.info.price,
+        lead_time: it.info.lead_time.clone(),
+        note: it.info.note.clone(),
     };
     if by == BomBy::Placement {
         r.reversed = Some(it.reversed);
@@ -245,20 +271,32 @@ fn item_key(it: &Item) -> [String; 4] {
     part_key(&it.kind, it.origin, &it.vendor, &it.part, &it.at)
 }
 
+/// 品ごとの行にまとめる鍵: [`part_key`] と利用者の欄（置いた所ごとに違う価格を書いた品は別の行）
+fn row_key(p: &BomRow) -> (String, [String; 4], [String; 4]) {
+    (
+        p.state.clone(),
+        part_key(&p.kind, p.origin, &p.vendor, &p.part, &p.at),
+        [
+            p.price.map(|x| format!("{x:?}")).unwrap_or_default(),
+            p.currency.clone(),
+            p.lead_time.clone(),
+            p.note.clone(),
+        ],
+    )
+}
+
 /// 置いた品ごとの行（[`BomBy::Placement`]）を品ごとの行にまとめる（状態ごと。並びは最初に出た品の位置、
 /// 個数を数え、置いた所をカンマで並べる）
 pub fn parts(placed: &[BomRow]) -> Vec<BomRow> {
     let mut out: Vec<BomRow> = Vec::new();
-    let mut index: BTreeMap<(String, [String; 4]), usize> = BTreeMap::new();
+    let mut index: BTreeMap<(String, [String; 4], [String; 4]), usize> = BTreeMap::new();
     for p in placed {
-        let k = (
-            p.state.clone(),
-            part_key(&p.kind, p.origin, &p.vendor, &p.part, &p.at),
-        );
+        let k = row_key(p);
         match index.get(&k) {
             Some(&i) => {
                 let r = &mut out[i];
                 r.count += p.count;
+                r.amount = r.price.map(|x| x * r.count as f64);
                 if !p.at.is_empty() {
                     if !r.at.is_empty() {
                         r.at.push_str(", ");
@@ -289,8 +327,11 @@ fn union(tables: &[(String, Vec<Placed>)]) -> Vec<Placed> {
     let mut out: Vec<Placed> = Vec::new();
     for (_, v) in tables {
         for p in v {
-            let same =
-                |q: &Placed| q.item.at == p.item.at && item_key(&q.item) == item_key(&p.item);
+            let same = |q: &Placed| {
+                q.item.at == p.item.at
+                    && item_key(&q.item) == item_key(&p.item)
+                    && q.item.info == p.item.info
+            };
             if !out.iter().any(same) {
                 let mut q = p.clone();
                 q.vertex = None;
@@ -383,6 +424,24 @@ fn build(src: &dyn lensbench_analysis::Source, a: &BomParams) -> Result<BomOut> 
             at.join(", ")
         ));
     }
+    let mut total_price: Vec<PriceTotal> = Vec::new();
+    for p in last {
+        let Some(x) = p.item.info.price else { continue };
+        let c = &p.item.info.currency;
+        match total_price.iter_mut().find(|t| &t.currency == c) {
+            Some(t) => t.amount += x,
+            None => total_price.push(PriceTotal {
+                currency: c.clone(),
+                amount: x,
+            }),
+        }
+    }
+    let unpriced = last.iter().filter(|p| p.item.info.price.is_none()).count();
+    if !total_price.is_empty() && unpriced > 0 {
+        notes.push(format!(
+            "the total price leaves out {unpriced} part(s) without a price"
+        ));
+    }
     notes.sort();
     notes.dedup();
     Ok(BomOut {
@@ -391,6 +450,7 @@ fn build(src: &dyn lensbench_analysis::Source, a: &BomParams) -> Result<BomOut> 
         states: tables.iter().map(|t| t.0.clone()).collect(),
         total_count,
         total_mass_g,
+        total_price,
         notes,
     })
 }

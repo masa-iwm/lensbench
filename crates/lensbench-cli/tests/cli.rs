@@ -2506,6 +2506,75 @@ fn bom_places_blocks_without_id() {
     assert!(m["vertex"].is_array(), "{m}");
 }
 
+/// 部品表の利用者の欄: プロジェクトの `parts` の価格・通貨・納期・メモが、型番で書いた品は同じ品の全部の行に、置いた所で
+/// 書いた品はその行に出る。金額は価格 × 個数、合計は通貨ごと、価格の無い品があれば注意
+#[test]
+fn bom_user_columns_from_parts() {
+    let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let mut p: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("examples/projects/P10_catalog_four.json")).unwrap(),
+    )
+    .unwrap();
+    p["parts"] = serde_json::json!([
+        {"vendor": "lb", "part": "ach-45", "price": 120, "currency": "USD", "lead_time": "2 weeks"},
+        {"at": "BCX-50", "price": 5000, "currency": "JPY", "note": "spare"}
+    ]);
+    let dir = std::env::temp_dir().join(format!("lensbench-bom-user-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("p.json");
+    std::fs::write(&f, p.to_string()).unwrap();
+    let lenses = root.join("examples/lenses");
+    let args = |extra: &[&str]| -> serde_json::Value {
+        let mut a = vec![
+            "bom",
+            f.to_str().unwrap(),
+            "--lens-catalog",
+            lenses.to_str().unwrap(),
+            "--json",
+        ];
+        a.extend_from_slice(extra);
+        let (ok, out, err) = run(&a);
+        assert!(ok, "{err}");
+        serde_json::from_str(&out).unwrap()
+    };
+    let v = args(&[]);
+    let rows = v["rows"].as_array().unwrap();
+    let by = |part: &str| rows.iter().find(|r| r["part"] == part).unwrap();
+    let ach = by("ACH-45");
+    assert_eq!(ach["count"], 2);
+    assert_eq!(ach["price"], 120.0);
+    assert_eq!(ach["amount"], 240.0);
+    assert_eq!(ach["currency"], "USD");
+    assert_eq!(ach["lead_time"], "2 weeks");
+    let bcx = by("BCX-50");
+    assert_eq!(
+        (bcx["price"].clone(), bcx["note"].clone()),
+        (5000.0.into(), "spare".into())
+    );
+    assert!(by("PCX-100")["price"].is_null());
+    assert_eq!(
+        v["total_price"],
+        serde_json::json!([{"currency": "USD", "amount": 240.0}, {"currency": "JPY", "amount": 5000.0}])
+    );
+    assert!(
+        v["notes"]
+            .to_string()
+            .contains("leaves out 1 part(s) without a price"),
+        "{}",
+        v["notes"]
+    );
+    // 置いた品ごとの行: 2 つの ACH-45 のどちらにも出る
+    let v = args(&["--by", "placement"]);
+    let n = v["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["part"] == "ACH-45" && r["price"] == 120.0 && r["amount"] == 120.0)
+        .count();
+    assert_eq!(n, 2, "{v}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 部品表: ユーザーカタログの波長板・偏光子、状態で入れ替わる玉（状態ごとと和集合）、置いた品ごとの座標
 #[test]
 fn bom_follows_states_and_catalog_items() {

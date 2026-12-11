@@ -236,3 +236,35 @@ fn join_follows_its_splitter() {
     refs::rename(&mut w, "BS2", "NONE");
     assert_eq!(refs::dangling(&w), ["reference: no block NONE"]);
 }
+
+/// 部品表の利用者の欄（`parts`）の置いた所 `at`: ブロックの id を変えると付いていき、消すと項目が外れ、切れた参照は一覧に出る。
+/// 型番で書いた項目・機構部品の名前・id の無いブロックの位置（`#3`）は触らない
+#[test]
+fn parts_follow_block_ids() {
+    let mut v = doc();
+    v["mechanics"] = json!([{"name": "tube", "mech": {"outer_diameter": 30, "length": 40}}]);
+    v["parts"] = json!([
+        {"at": "L1", "price": 10},
+        {"at": "G/L2", "price": 20},
+        {"at": "tube", "price": 30},
+        {"at": "#1", "note": "stop"},
+        {"vendor": "LB", "part": "X-1", "price": 40}
+    ]);
+    assert!(refs::dangling(&v).is_empty(), "{:?}", refs::dangling(&v));
+    refs::rename_block(&mut v, "L1", "F1").unwrap();
+    refs::rename_block(&mut v, "G", "H").unwrap();
+    let at: Vec<&str> = v["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["at"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(at, ["F1", "H/L2", "tube", "#1", ""]);
+    let mut w = v.clone();
+    w["parts"][0]["at"] = json!("Z");
+    assert_eq!(refs::dangling(&w), ["parts: no block Z"]);
+    let gone = ["F1".to_string()].into_iter().collect();
+    refs::forget(&mut v, &gone);
+    assert_eq!(v["parts"].as_array().unwrap().len(), 4);
+    assert_eq!(v["parts"][0]["at"], "H/L2");
+}

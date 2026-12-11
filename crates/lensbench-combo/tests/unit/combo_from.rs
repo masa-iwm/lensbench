@@ -1445,3 +1445,19 @@ fn an_inline_mech_opens_and_is_kept() {
     m.set_part("", "parts.json", "TUBE");
     assert!(m.mech.is_none());
 }
+
+/// 部品表の利用者の欄（プロジェクトの `parts`）は組合せを通っても残る（GUI で開いて保存しても消えない）
+#[test]
+fn keeps_parts_list_user_columns() {
+    let dir = root().join("examples/projects");
+    let mut v: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("P10_catalog_four.json")).unwrap())
+            .unwrap();
+    let parts = json!([
+        {"vendor": "LB", "part": "ACH-45", "price": 120.0, "currency": "USD", "lead_time": "2 weeks"},
+        {"at": "BCX-50", "note": "spare"}
+    ]);
+    v["parts"] = parts.clone();
+    let c = Combo::from_project(&v, &dir).unwrap();
+    assert_eq!(c.project()["parts"], parts);
+}

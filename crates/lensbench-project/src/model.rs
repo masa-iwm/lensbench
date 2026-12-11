@@ -839,6 +839,9 @@ pub struct Project {
     /// 機構部品（チューブ・ケージ板・マウント）。光線の追跡は変えず、ケラレの確認（`mech-check`）と描画に使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mechanics: Vec<MechPlacement>,
+    /// 部品表（`bom`）の利用者の欄: 品ごとの価格・通貨・納期・メモ。同じ品は 1 か所に書けば全部の行に出る。展開には使わない
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<PartInfo>,
     /// 動かす量（状態が `set` する値）の範囲（[`crate::ranges::Range`]）。展開には使わず、範囲の確かめ（`range-check`）と
     /// 最適化・ズームの変数の既定の範囲に使う
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -868,6 +871,34 @@ pub struct Project {
     #[serde(skip)]
     #[schemars(skip)]
     pub(crate) pending_picks: Option<std::sync::Arc<crate::state_picks::PendingPicks>>,
+}
+
+/// 部品表の利用者の欄 1 つ（[`Project::parts`]）。カタログの品は `part`（と `vendor`）で、特注の品と置いた所ごとの値は `at`
+/// （部品表の置いた所: ブロックの id か機構部品の名前）で指す。両方に当たる品は `at` の方を使う
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct PartInfo {
+    /// メーカー（カタログの品。省略はどのメーカーの同じ型番にも当たる。大文字小文字は問わない）
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub vendor: String,
+    /// 型番（カタログの品。大文字小文字は問わない）
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub part: String,
+    /// 置いた所（部品表の `at`）
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub at: String,
+    /// 1 つの価格（`currency` の単位）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub price: Option<f64>,
+    /// 通貨（`JPY`・`USD` など。合計は通貨ごと）
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub currency: String,
+    /// 納期（自由な文字。例 `2 weeks`・`在庫`）
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub lead_time: String,
+    /// メモ
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 /// 系の環境（[`Project::environment`]・システムファイルの `system.environment`）。.zmx の ENVD（温度・気圧・

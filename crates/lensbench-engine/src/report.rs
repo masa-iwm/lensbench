@@ -628,26 +628,67 @@ pub fn html(s: &System, placed: &[crate::defs::bom::BomRow], o: &Options) -> Res
                 ]
             })
             .collect();
-        table(
-            &mut body,
-            &[
-                "#".to_string(),
-                tr("Kind"),
-                tr("Maker"),
-                tr("Part number"),
-                tr("Description"),
-                tr("Count"),
-                tr("Place"),
-                format!("{} [g]", tr("Mass")),
-            ],
-            &rows,
-        );
+        let mut head = vec![
+            "#".to_string(),
+            tr("Kind"),
+            tr("Maker"),
+            tr("Part number"),
+            tr("Description"),
+            tr("Count"),
+            tr("Place"),
+            format!("{} [g]", tr("Mass")),
+        ];
+        // 利用者の欄（プロジェクトの parts）を書いた品があれば、価格・金額・納期・メモの列
+        let user = parts
+            .iter()
+            .any(|p| p.price.is_some() || !p.lead_time.is_empty() || !p.note.is_empty());
+        let mut rows = rows;
+        if user {
+            head.extend([tr("Price"), tr("Amount"), tr("Lead time"), tr("Note")]);
+            for (r, p) in rows.iter_mut().zip(parts.iter()) {
+                let money = |x: Option<f64>| {
+                    x.map(|x| {
+                        format!("{} {}", money_text(x), p.currency)
+                            .trim()
+                            .to_string()
+                    })
+                    .unwrap_or_default()
+                };
+                r.extend([
+                    money(p.price),
+                    money(p.amount),
+                    p.lead_time.clone(),
+                    p.note.clone(),
+                ]);
+            }
+        }
+        table(&mut body, &head, &rows);
         let n: usize = parts.iter().map(|p| p.count).sum();
         let _ = writeln!(
             body,
             "<p>{}</p>",
             esc(&format!("{}: {n}", tr("Total parts")))
         );
+        // 価格の和（通貨ごと。品ごとの行は状態が 1 つの表）
+        let mut totals: Vec<(String, f64)> = Vec::new();
+        for p in parts.iter() {
+            let Some(a) = p.amount else { continue };
+            match totals.iter_mut().find(|t| t.0 == p.currency) {
+                Some(t) => t.1 += a,
+                None => totals.push((p.currency.clone(), a)),
+            }
+        }
+        if !totals.is_empty() {
+            let t: Vec<String> = totals
+                .iter()
+                .map(|(c, a)| format!("{} {c}", money_text(*a)).trim().to_string())
+                .collect();
+            let _ = writeln!(
+                body,
+                "<p>{}</p>",
+                esc(&format!("{}: {}", tr("Total price"), t.join(", ")))
+            );
+        }
     }
 
     // 基点
@@ -927,4 +968,13 @@ fn figure_of(
 /// 図の記述の SVG（文字は今の言語）。CLI の `--plot`・レポートが使う
 pub fn figure_svg(f: &lensbench_analysis::figure::Figure) -> String {
     plot::figure_svg(f, &|k| tr(k))
+}
+
+/// 価格の文字（整数なら小数なし、ほかは小数 2 桁）
+fn money_text(x: f64) -> String {
+    if x.fract() == 0.0 && x.abs() < 1e15 {
+        format!("{x:.0}")
+    } else {
+        format!("{x:.2}")
+    }
 }

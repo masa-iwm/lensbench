@@ -2333,6 +2333,7 @@ All states: the rows of each state and of the union of all states (state *)	全�
 the parts list is only for project files (.json)	部品表はプロジェクトファイル（.json）だけです
 parts list: {e}	部品表: {e}
 the total mass leaves out {} part(s) whose glass has no density in the glass catalogs ({})	質量の和には、硝材のカタログに密度の無い硝材の品 {} 個を入れていません（{}）
+the total price leaves out {unpriced} part(s) without a price	価格の和には、価格の無い品 {unpriced} 個を入れていません
 Beam 1 (sample): a configuration number (from 1) for .zmx, a state or beam name for a project file	光束 1（試料）: .zmx は構成の番号（1 始まり）、プロジェクトファイルは状態か光束の名前
 Beam 2 (reference): the same; 0 or ref for the reference sphere (mode pupil only)	光束 2（参照）: 同上。0 か ref で参照球（mode pupil だけ）
 On the pupil or on the image surface	瞳上か像面上か
@@ -3446,6 +3447,11 @@ Kind	種類
 Count	個数
 Place	置いた所
 Total parts	品の数
+Price	価格
+Amount	金額
+Lead time	納期
+Note	メモ
+Total price	価格の和
 Description	説明
 Mirror	ミラー
 Beam splitter	ビームスプリッター

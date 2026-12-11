@@ -45,6 +45,9 @@ pub struct Item {
     pub spans: Vec<[usize; 2]>,
     /// 機構部品なら、展開した系の機構部品の名前（[`lensbench_core::mech::MechPart::name`]）
     pub mech: Option<String>,
+    /// 利用者の欄（[`Project::parts`] の当たったもの。無ければ空）
+    #[serde(default)]
+    pub info: PartInfo,
 }
 
 /// プロジェクト p（状態を当てたもの）に置いた品の並び。`faces` は同じ展開の面ごとの名前（[`SurfOrigin::face`]。
@@ -72,6 +75,7 @@ pub fn items(p: &Project, env: &Env, faces: &[Option<FaceId>]) -> Vec<Item> {
             reversed: m.reversed,
             spans: Vec::new(),
             mech: None,
+            info: PartInfo::default(),
         };
         let mut item_name = String::new();
         match &m.source {
@@ -95,7 +99,35 @@ pub fn items(p: &Project, env: &Env, faces: &[Option<FaceId>]) -> Vec<Item> {
         it.mech = Some(name);
         w.out.push(it);
     }
+    for it in &mut w.out {
+        if let Some(i) = info_for(&p.parts, it) {
+            it.info = PartInfo {
+                vendor: String::new(),
+                part: String::new(),
+                at: String::new(),
+                ..i.clone()
+            };
+        }
+    }
     w.out
+}
+
+/// 品 it に当たる利用者の欄（[`Project::parts`]）: `at` の同じものが先、無ければカタログの品の型番（とメーカー）の同じもの。
+/// 同じ品に当たるものが複数なら前のもの
+pub fn info_for<'p>(parts: &'p [PartInfo], it: &Item) -> Option<&'p PartInfo> {
+    let by_at = parts.iter().find(|i| !i.at.is_empty() && i.at == it.at);
+    by_at.or_else(|| {
+        (it.origin == Origin::Catalog)
+            .then(|| {
+                parts.iter().find(|i| {
+                    i.at.is_empty()
+                        && !i.part.is_empty()
+                        && i.part.eq_ignore_ascii_case(&it.part)
+                        && (i.vendor.is_empty() || i.vendor.eq_ignore_ascii_case(&it.vendor))
+                })
+            })
+            .flatten()
+    })
 }
 
 /// その場で書いた機構部品の種類（ロッドの間隔があればケージ板、長いものはチューブ、ほかはマウント）
@@ -152,6 +184,7 @@ impl Walk<'_, '_, '_> {
             // 取り込んだプロジェクトの中の id は外の系の範囲に無い
             spans,
             mech: None,
+            info: PartInfo::default(),
         }
     }
 

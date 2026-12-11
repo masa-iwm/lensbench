@@ -153,8 +153,34 @@ fn keyed(v: &mut Value, f: &mut dyn FnMut(&mut Map<String, Value>)) {
     }
 }
 
+/// 部品表の利用者の欄（`parts`）の `at` の、ブロックを指す頭の段（`外/中` の `外`）。機構部品の名前・id の無いブロックの位置
+/// （`#3` など、`#` の段を含むもの）・空は None
+fn part_at_head(at: &str) -> Option<&str> {
+    if at.is_empty() || at.split('/').any(|x| x.starts_with('#')) {
+        return None;
+    }
+    at.split('/').next()
+}
+
+/// 機構部品の名前（`mechanics[].name`）
+fn mech_names(v: &Value) -> BTreeSet<String> {
+    v["mechanics"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| m["name"].as_str().map(str::to_string))
+        .collect()
+}
+
 /// id `from` を指す参照を全部 `to` にする（ブロックの id そのものは変えない）
 pub fn rename(v: &mut Value, from: &str, to: &str) {
+    let mechs = mech_names(v);
+    for p in arr_mut(v, "parts") {
+        let Some(at) = p["at"].as_str() else { continue };
+        if part_at_head(at) == Some(from) && !mechs.contains(at) {
+            p["at"] = Value::from(format!("{to}{}", &at[from.len()..]));
+        }
+    }
     strings(v, &mut |x| {
         if x == from {
             *x = Value::from(to);
@@ -284,6 +310,14 @@ pub fn forget(v: &mut Value, gone: &BTreeSet<String>) -> Vec<String> {
         }
     }
     keyed(v, &mut |m| m.retain(|k, _| !gone.contains(k)));
+    // 部品表の利用者の欄: 消えたブロックを置いた所で指す項目を外す
+    let mechs = mech_names(v);
+    if let Some(Value::Array(a)) = v.get_mut("parts") {
+        a.retain(|p| {
+            let at = p["at"].as_str().unwrap_or_default();
+            mechs.contains(at) || !part_at_head(at).is_some_and(|h| gone.contains(h))
+        });
+    }
     dangling(v)
 }
 
@@ -310,6 +344,13 @@ pub fn dangling(v: &Value) -> Vec<String> {
     keyed(&mut w, &mut |m| keys.extend(m.keys().cloned()));
     for k in keys.into_iter().filter(|k| !all.contains(k)) {
         out.insert(format!("state: no block {k}"));
+    }
+    let mechs = mech_names(v);
+    for p in v["parts"].as_array().into_iter().flatten() {
+        let at = p["at"].as_str().unwrap_or_default();
+        if let Some(h) = part_at_head(at).filter(|h| !all.contains(*h) && !mechs.contains(at)) {
+            out.insert(format!("parts: no block {h}"));
+        }
     }
     out.into_iter().collect()
 }
