@@ -422,3 +422,35 @@ pub fn ungroup_ops(p: &Project, name: &str) -> Option<Vec<DocOp>> {
         _ => None,
     }
 }
+
+/// 要素 id（自作の玉・面の並び）の面 pos（座標ブレークを除く、系の並びの向き）の前に面を足す（remove なら面 pos を
+/// 消す）操作: ほかの所の面の番号を付け替え（`renumber_surfaces`）、要素の中身を書く（`set_block`）。足せなければ
+/// 理由の誤り
+pub fn face_count_ops(
+    p: &Project,
+    id: &str,
+    pos: usize,
+    remove: bool,
+) -> Result<Vec<DocOp>, String> {
+    let renum = DocOp::RenumberSurfaces {
+        block: id.to_string(),
+        at: pos,
+        remove,
+    };
+    let q = lensbench_project::doc_ops::apply(p, std::slice::from_ref(&renum))?;
+    let mut ed = Edited::new();
+    let pk = ed
+        .pick(&q, id)
+        .ok_or_else(|| crate::i18n::tr("Surface outside the combination elements").to_string())?;
+    if remove {
+        pk.delete_face(pos)?;
+    } else {
+        pk.insert_face(pos)?;
+    }
+    let mut ops = vec![renum];
+    ops.extend(
+        ed.ops()
+            .ok_or_else(|| crate::i18n::tr("The element can't be written back").to_string())?,
+    );
+    Ok(ops)
+}

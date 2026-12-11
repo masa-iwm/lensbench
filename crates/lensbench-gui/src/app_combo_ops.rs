@@ -109,24 +109,25 @@ impl Core {
                     self.d.doc.combo.remove_plane(k)?;
                     continue;
                 }
-                let p = self.d.doc.combo.el_mut(k).ok_or_else(outside)?;
-                if p.locked() {
+                if self.d.doc.combo.el(k).ok_or_else(outside)?.locked() {
                     return Err(tr("A locked element cannot be changed").into());
                 }
-                // ほかの要素の操作がこの要素の面を指していれば、番号を合わせる
-                if ins {
-                    let pos = i + usize::from(after);
-                    p.insert_face(pos)?;
-                    self.d
-                        .doc
-                        .combo
-                        .shift_block_refs(&ids[k], &|x| Some(if x >= pos { x + 1 } else { x }));
+                // 文書の操作にする: ほかの所の面の参照の番号を付け替え（renumber_surfaces）、要素の中身を書く。
+                // id の無い要素は操作で指せない（ほかから指されることも無い）ので、組合せの要素に当てる
+                let pos = if ins { i + usize::from(after) } else { i };
+                if ids[k].is_empty() {
+                    let p = self.d.doc.combo.el_mut(k).ok_or_else(outside)?;
+                    if ins {
+                        p.insert_face(pos)?;
+                    } else {
+                        p.delete_face(pos)?;
+                    }
                 } else {
-                    p.delete_face(i)?;
-                    self.d
-                        .doc
-                        .combo
-                        .shift_block_refs(&ids[k], &|x| (x != i).then(|| x - usize::from(x > i)));
+                    let t = self.d.doc.truth().ok_or_else(|| {
+                        tr("The combination can't be written as a project").to_string()
+                    })?;
+                    let ops = lensbench_combo::doc_edit::face_count_ops(&t, &ids[k], pos, !ins)?;
+                    self.apply_doc_ops(&ops)?;
                 }
                 continue;
             }

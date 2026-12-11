@@ -2497,3 +2497,4 @@ no element or group with this id	この id の要素・群が無い
 configurations change its shift	構成ごとに移動を変えている
 The combination can't be written as a project	組合せをプロジェクトとして書けません
 {}: this element keeps its contents; unlock it and make it a custom lens to change this	{}: この要素は中身を変えません。ロックを外して自作のレンズにすると変えられます
+The element can't be written back	要素に書き戻せません

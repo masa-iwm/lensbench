@@ -92,6 +92,18 @@ pub enum DocOp {
         /// 解く群の id
         group: String,
     },
+    /// ブロック `block` の面 `at`（座標ブレークを除く番号）の前に面を 1 つ足した（`remove` なら面 `at` を消した）
+    /// ように、その面を指す所（ほかのブロックの面の参照・状態の上書き・ピックアップなど）の番号を付け替える。消した面を
+    /// 指すものは外す。ブロックの中身は変えない（面の行と自分の上書き・操作は `set_block` で書く）
+    RenumberSurfaces {
+        /// 面を足す・消すブロックの id
+        block: String,
+        /// 足す面の位置（この番号の面の前に足す）か、消す面の番号
+        at: usize,
+        /// 面を消す（省くと足す）
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        remove: bool,
+    },
     /// 状態 `state` を足す。`from` があればその状態の値を写す。`after` の状態のすぐ後（無ければ最後）に置く
     AddState {
         /// 足す状態の名前
@@ -374,6 +386,21 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
                 i,
                 serde_json::json!({ "type": "group", "id": group, "blocks": inner }),
             );
+        }
+        DocOp::RenumberSurfaces { block, at, remove } => {
+            if find(blocks, block).is_none() {
+                return Err(format!("no block {block}"));
+            }
+            let (at, remove) = (*at, *remove);
+            let map = move |i: usize| -> Option<usize> {
+                match (remove, i.cmp(&at)) {
+                    (_, std::cmp::Ordering::Less) => Some(i),
+                    (false, _) => Some(i + 1),
+                    (true, std::cmp::Ordering::Equal) => None,
+                    (true, std::cmp::Ordering::Greater) => Some(i - 1),
+                }
+            };
+            crate::refs::renumber_faces(v, block, &map)?;
         }
         DocOp::Ungroup { group } => {
             let (list, i) = find(blocks, group).ok_or_else(|| format!("no block {group}"))?;

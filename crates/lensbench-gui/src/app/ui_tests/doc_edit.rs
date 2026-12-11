@@ -184,3 +184,56 @@ fn face_edit_undoes_and_redoes() {
         }
     }
 }
+
+/// 自作の玉に面を足す・消すと、ほかの所の面の参照（ここでは機構部品の `on`）も番号が付いて来て、元に戻せる
+#[test]
+fn face_insert_follows_face_references() {
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P19_tube_cage.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let core = &h.state().c;
+    let view = core.d.doc.view();
+    let ids = view.span_ids();
+    let spans = lens_data::elem_spans(
+        &ids,
+        &core.d.sys.elem_blocks,
+        view.lead_stop,
+        &core.d.sys.ld_rows,
+    );
+    let k = ids.iter().position(|id| id == "L1").expect("L1");
+    let s = spans[k].expect("L1 rows");
+    let p0 = h.state_mut().c.d.doc.project();
+    assert_eq!(
+        p0["mechanics"][1]["on"],
+        json!({"block": "L1", "surface": 1})
+    );
+    h.state_mut().update(Msg::LensData(lens_data::Act::Ops(vec![
+        json!({"op": "insert_surface", "at": s[0]}),
+    ])));
+    settle(&mut h);
+    let p1 = h.state_mut().c.d.doc.project();
+    assert_eq!(
+        p1["mechanics"][1]["on"],
+        json!({"block": "L1", "surface": 2})
+    );
+    h.state_mut().update(Msg::LensData(lens_data::Act::Ops(vec![
+        json!({"op": "delete_surface", "surface": s[0]}),
+    ])));
+    settle(&mut h);
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+    // 機構部品が載る面は消せない
+    h.state_mut().update(Msg::LensData(lens_data::Act::Ops(vec![
+        json!({"op": "delete_surface", "surface": s[0] + 1}),
+    ])));
+    settle(&mut h);
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    settle(&mut h);
+    assert_eq!(h.state_mut().c.d.doc.project(), p1);
+}

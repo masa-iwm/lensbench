@@ -337,3 +337,62 @@ fn parts_follow_block_ids() {
     assert_eq!(v["parts"].as_array().unwrap().len(), 4);
     assert_eq!(v["parts"][0]["at"], "H/L2");
 }
+
+/// 面の番号の付け替え（面を足す・消す前）: 面の参照（視野の条件・glrs・ピックアップ・光束の turn・機構部品の `on`・
+/// MC の並び）が付いて来る。消える面を指す項目は外し、視野の条件・機構部品が指していれば誤り
+#[test]
+fn renumber_surfaces_follows_face_references() {
+    let mut d = doc();
+    d["mechanics"] = json!([{"name": "m", "source": {"user": {"path": "p.json", "item": "x"}},
+        "on": {"block": "L2", "surface": 1}}]);
+    d["gui"]["view"]["mc_order"] = json!([
+        ["L2", "face:1:radius"],
+        ["L2", "face:0:cb:dx"],
+        ["L1", "face:1:radius"]
+    ]);
+    let p = Project::from_json(&d.to_string()).unwrap();
+    let ins = apply(
+        &p,
+        &ops(json!([{"op": "renumber_surfaces", "block": "L2", "at": 1}])),
+    )
+    .unwrap();
+    let v = serde_json::to_value(&ins).unwrap();
+    assert_eq!(v["fields"]["solve"]["surface"]["surface"], 0);
+    assert_eq!(v["mechanics"][0]["on"]["surface"], 2);
+    assert_eq!(v["blocks"][2]["surface_ops"][0]["src"]["surface"], 0);
+    assert_eq!(
+        v["gui"]["view"]["mc_order"],
+        json!([
+            ["L2", "face:2:radius"],
+            ["L2", "face:0:cb:dx"],
+            ["L1", "face:1:radius"]
+        ])
+    );
+    // L1 の面 1 を消す: glrs は既定に、それを指すピックアップと turn の項目は外れる
+    let del = apply(
+        &p,
+        &ops(json!([{"op": "renumber_surfaces", "block": "L1", "at": 1, "remove": true}])),
+    )
+    .unwrap();
+    let v = serde_json::to_value(&del).unwrap();
+    assert!(v.get("glrs").is_none(), "{v}");
+    assert!(
+        v["blocks"][2]
+            .get("surface_ops")
+            .is_none_or(|o| o == &json!([])),
+        "{v}"
+    );
+    assert_eq!(v["beams"][0]["turn"], json!({"block": "L2", "surface": 0}));
+    assert_eq!(
+        v["gui"]["view"]["mc_order"],
+        json!([["L2", "face:1:radius"], ["L2", "face:0:cb:dx"]])
+    );
+    for (at, want) in [(0, "field condition"), (1, "mechanical part")] {
+        let e = apply(
+            &p,
+            &ops(json!([{"op": "renumber_surfaces", "block": "L2", "at": at, "remove": true}])),
+        )
+        .unwrap_err();
+        assert!(e.contains(want), "{at}: {e}");
+    }
+}

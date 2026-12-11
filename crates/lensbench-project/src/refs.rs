@@ -364,3 +364,178 @@ pub fn dangling(v: &Value) -> Vec<String> {
 pub fn ids_in(b: &Value) -> BTreeSet<String> {
     ids(&serde_json::json!({ "blocks": [b] }))
 }
+
+/// ブロック `id` の面（座標ブレークを除く番号）を map で付け替えたときに、その面を指す所を合わせる: 面の参照
+/// `{"block": id, "surface": i}`（座標ブレークの参照は除く。ほかのブロックと `id` 自身の `surface_ops`、`glrs`、
+/// 視野の条件、光束の `turn`、機構部品の `on`、状態のピックアップと `system`・`set` の中）、状態の `set[id]` の
+/// `surface_edits`、`gui.view.mc_order` の面の行（`face:i:欄`）。無くなった面を指す `surface_ops`・ピックアップ・
+/// `turn` の項目と状態の上書きは外し、`glrs` は既定に戻す。視野の条件・機構部品が無くなった面を指していれば誤り。
+/// ブロック `id` の中身（面の行・自分の `surface_edits`・`stop`・`surface_ops` の自分の面の番号）は変えない
+pub fn renumber_faces(
+    v: &mut Value,
+    id: &str,
+    map: &dyn Fn(usize) -> Option<usize>,
+) -> Result<(), String> {
+    /// x の中の面の参照を付け替える。無くなった面を指すものがあれば true
+    fn renum(x: &mut Value, id: &str, map: &dyn Fn(usize) -> Option<usize>) -> bool {
+        let mut dead = false;
+        match x {
+            Value::Object(o) => {
+                let me = o.get("block").and_then(Value::as_str) == Some(id)
+                    && o.get("coordbrk").and_then(Value::as_bool) != Some(true);
+                if me {
+                    if let Some(i) = o.get("surface").and_then(Value::as_u64) {
+                        match map(i as usize) {
+                            Some(j) => {
+                                o.insert("surface".into(), Value::from(j));
+                            }
+                            None => dead = true,
+                        }
+                    }
+                }
+                for (k, y) in o.iter_mut() {
+                    if !(me && (k == "block" || k == "surface")) {
+                        dead |= renum(y, id, map);
+                    }
+                }
+            }
+            Value::Array(a) => {
+                for y in a.iter_mut() {
+                    dead |= renum(y, id, map);
+                }
+            }
+            _ => {}
+        }
+        dead
+    }
+    /// 並びの項目ごとに付け替え、無くなった面を指す項目を外す
+    fn list(x: &mut Value, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
+        if let Value::Array(a) = x {
+            a.retain_mut(|y| !renum(y, id, map));
+        }
+    }
+    fn ops(bs: &mut Value, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
+        for b in bs.as_array_mut().into_iter().flatten() {
+            if let Some(o) = b.get_mut("surface_ops") {
+                list(o, id, map);
+            }
+            for g in b
+                .get_mut("groups")
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+            {
+                if let Some(o) = g.get_mut("surface_ops") {
+                    list(o, id, map);
+                }
+            }
+            for k in crate::BLOCK_LISTS {
+                if let Some(sub) = b.pointer_mut(k) {
+                    ops(sub, id, map);
+                }
+            }
+        }
+    }
+    ops(&mut v["blocks"], id, map);
+    if let Some(g) = v.get_mut("glrs") {
+        if renum(g, id, map) {
+            if let Some(o) = v.as_object_mut() {
+                o.remove("glrs");
+            }
+        }
+    }
+    if let Some(f) = v.get_mut("fields") {
+        if renum(f, id, map) {
+            return Err(format!(
+                "the removed surface of {} is named by the field condition",
+                id
+            ));
+        }
+    }
+    for b in arr_mut(v, "beams") {
+        if let Some(t) = b.get_mut("turn") {
+            list(t, id, map);
+        }
+    }
+    for m in arr_mut(v, "mechanics") {
+        if let Some(on) = m.get_mut("on") {
+            if renum(on, id, map) {
+                return Err(format!(
+                    "the removed surface of {} is named by a mechanical part",
+                    id
+                ));
+            }
+        }
+    }
+    for st in arr_mut(v, "states") {
+        if let Some(p) = st.get_mut("picks") {
+            list(p, id, map);
+        }
+        if let Some(s) = st.get_mut("system") {
+            for k in ["fields", "glrs"] {
+                if let Some(x) = s.get_mut(k) {
+                    if renum(x, id, map) {
+                        return Err(format!("the removed surface of {} is named by a state", id));
+                    }
+                }
+            }
+        }
+        for (k, part) in st
+            .get_mut("set")
+            .and_then(Value::as_object_mut)
+            .into_iter()
+            .flat_map(|m| m.iter_mut())
+        {
+            if let Some(o) = part.get_mut("surface_ops") {
+                list(o, id, map);
+            }
+            if k != id {
+                continue;
+            }
+            if let Some(Value::Array(es)) = part.get_mut("surface_edits") {
+                es.retain_mut(|e| {
+                    if e.get("coordbrk").and_then(Value::as_bool) == Some(true) {
+                        return true;
+                    }
+                    match e
+                        .get("surface")
+                        .and_then(Value::as_u64)
+                        .map(|i| map(i as usize))
+                    {
+                        Some(Some(j)) => {
+                            e["surface"] = Value::from(j);
+                            true
+                        }
+                        Some(None) => false,
+                        None => true,
+                    }
+                });
+            }
+        }
+    }
+    if let Some(Value::Array(a)) = v.pointer_mut("/gui/view/mc_order") {
+        a.retain_mut(|x| {
+            if x[0].as_str() != Some(id) {
+                return true;
+            }
+            let Some(key) = x[1].as_str().and_then(|k| k.strip_prefix("face:")) else {
+                return true;
+            };
+            let Some((i, field)) = key.split_once(':') else {
+                return true;
+            };
+            if field.starts_with("cb:") {
+                return true;
+            }
+            match i.parse::<usize>().ok().map(map) {
+                Some(Some(j)) => {
+                    x[1] = Value::from(format!("face:{j}:{field}"));
+                    true
+                }
+                Some(None) => false,
+                None => true,
+            }
+        });
+    }
+    Ok(())
+}
