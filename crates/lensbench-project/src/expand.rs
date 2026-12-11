@@ -787,6 +787,22 @@ pub(crate) fn expand_body(
                 joins
             });
         }
+        // 読込で作る玉（lens1 …）は液浸の間隔（空気でない媒質）をまたいで前後の玉を 1 つに数える。id のあるブロックの
+        // 範囲と半端に重なるものは外す（ブロックの玉・群が優先。外さないと重なりの誤りでブロックのパラメータができない）
+        let partly = |u: &lensbench_core::units::Unit| {
+            u.auto
+                && spans.iter().any(|a| {
+                    u.spans.iter().any(|b| {
+                        let apart = a[1] < b[0] || b[1] < a[0];
+                        let nested =
+                            (a[0] <= b[0] && b[1] <= a[1]) || (b[0] <= a[0] && a[1] <= b[1]);
+                        !apart && !nested
+                    })
+                })
+        };
+        while let Some(u) = s.units.iter().position(partly) {
+            s.remove_unit(u)?;
+        }
         match s.define_unit(id, &spans, [0.0; 3]) {
             // 群の移動はもう厚さに入っているので、その分を玉・群の shift の今の値にする（状態ごとの群の位置を
             // `id.shift` で比べられるように）

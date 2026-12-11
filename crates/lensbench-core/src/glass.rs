@@ -77,7 +77,9 @@ impl Glass {
         if self.formula == crate::usermaterial::USER_FORMULA {
             return l.map_num(&|x| crate::usermaterial::index(self, x, self.td[6], 1.0));
         }
-        let c: Vec<T> = self.c.iter().map(|&x| T::k(x)).collect();
+        // 式が使う係数は 10 個まで（11 の c[9]）。屈折率の評価ごとにヒープを確保しないよう配列に写す。足りない係数は
+        // NaN（手で組んだ Glass だけ。追跡は NaN の屈折率を不正として止める）
+        let c: [T; 10] = std::array::from_fn(|i| T::k(self.c.get(i).copied().unwrap_or(f64::NAN)));
         let one = T::k(1.0);
         let l2 = l * l;
         match self.formula {

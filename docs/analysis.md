@@ -109,6 +109,9 @@ FFT の `psf`・`encircled`・`line-spread`・`image-sim` は、瞳の格子が 
   `--exact` はいつも CPU。バックエンドは環境変数 `WGPU_BACKEND`（`vulkan`・`dx12`・`metal`）で選べる（`WGPU_POWER_PREF=low` にすると外付けの GPU より内蔵の GPU を選ぶ。内蔵は `auto` では使わないので `--device gpu` と合わせる）。Web 版は CPU だけ。
   結果の `device` に和を計算した装置（`cpu` か `gpu: アダプタの名前`、Python の dict も同じ鍵、GUI は計算時間の横）を出す。
   `--device auto` で使う GPU は `lensbench devices` で確かめられる（`gpu` が null なら CPU で計算する）。
+  `--device auto` では、同じ系・同じ設定でも、プロセスがもう GPU を起動したか（GUI・serve で前に GPU を使ったか）で CPU と GPU の
+  どちらで足すかが変わり、単精度の差で強度が 1e-7 倍程度違うことがある。結果をビットでそろえたいとき（照合・比べる試験）は
+  `--device cpu` に固定する。
 - 横軸のある点で計算できない（瞳の縁がけられるなど）ときはその点を空（NaN）にして `warnings` に理由を残す。
 - OpticStudio 26.1 との照合は `tests/refs/<システム>/mtf_family.json`・`psf_os.npz`（24 本、許容差と理由は `crates/lensbench-verify/src/mtf_refs.rs`）。
 - Python は `System.mtf`（`method="fft"`・`each_wave=True`・`axes=`・`polarization=`）・`mtf_focus`・`mtf_field`・`rms`（`vs=`）・`psf`（`huygens=True`）・`geo_mtf`・`huygens_mtf`（設定と結果は CLI と同じ）。
@@ -473,10 +476,12 @@ Jones ベクトル `--jx`・`--jy`（規格化する。既定は y の直線偏�
 - 波長の微分は、中心波長で追跡した道のまま、分散式（AGF の 1〜13・温度と気圧の換算・モデルガラス・nd と vd のずれ・`dn`・`disp`）
   から正確に求める（差分ではない）。拡張の材料（屈折率の式を持たない）だけは差分で、注意が出る
 - 道そのものが波長で変わる分（プリズム対・回折格子対の角度分散）は合計に入らない。その GDD の見積り（中心波長の ±0.1 % で
-  追跡し直した区間の長さの変化から）を `path_gdd` に出し、合計の GDD の 0.1 %（か 1 fs²）より大きければ注意を出す。位相は決まった 2 点の間で測る:
+  追跡し直した区間の長さの変化から）を `path_gdd` に出し、合計の GDD の 0.1 %（か 1 fs²）より大きければ注意を出す。ずらした波長で
+  光線が通らないか別の面を通るときは `path_gdd` が null で、注意だけ出す（中心波長の量は求める）。位相は決まった 2 点の間で測る:
   入射の平面波の上の始まりから、中心波長の光線の着く点を通りその波長の光線に垂直な面まで（波長で着く点が像面の上を
   ずれた分は入れないので、像面の向きによらない）
 - `--other` に別の光束（.zmx は構成の番号、プロジェクトは光束か状態の名前）を書くと、その光束の合計と差（この光束 − 相手）も出す。
+  相手の光束に同じ中心波長（相対 1e-9 の違いまで）が要る。
   評価関数の項 `dispersion` と `diff` で、2 本の光束の群路長・GDD・TOD の差を 0 にする最適化ができる（[最適化](optimize.md)、見本
   `examples/projects/P21_dispersion_balance.json`）
 - GRIN と複屈折材の媒質は扱わない（誤り）

@@ -109,16 +109,20 @@ const analysesOk = (what, s) => {
 const s0 = await settle("見本の系の解析", s => s.system && (s.analyses ?? []).some(a => a.ok || a.error));
 analysesOk("見本の系", s0);
 // 開く: 例題のプロジェクトを canvas に落とす（窓にファイルを落とすのと同じ道。ファイル選択の窓は CI で出ないことがある）
+const drop = async file => {
+  const n = path.basename(file);
+  await page.evaluate(([n, text]) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([text], n, { type: "application/json" }));
+    const c = document.querySelector("canvas");
+    for (const type of ["dragenter", "dragover", "drop"]) {
+      c.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }
+  }, [n, fs.readFileSync(file, "utf8")]);
+  return n;
+};
 const file = path.resolve("examples/projects/P8_catalog_two.json");
-const name = path.basename(file);
-await page.evaluate(([n, text]) => {
-  const dt = new DataTransfer();
-  dt.items.add(new File([text], n, { type: "application/json" }));
-  const c = document.querySelector("canvas");
-  for (const type of ["dragenter", "dragover", "drop"]) {
-    c.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
-  }
-}, [name, fs.readFileSync(file, "utf8")]);
+const name = await drop(file);
 // 開いたファイルの名前が題に出て、その系の解析が回り終わるまで待つ
 await page.waitForFunction(n => document.title.includes(n), name, { timeout: 60000 })
   .catch(async () => errors.push(`落としたのに題が「${name}」にならない（題: ${await page.title()}）`));
@@ -203,8 +207,11 @@ if (!process.env.NO_POPUP) {
     }
   }
 }
-// 長い計算のパネル（ズーム）の別の窓: 設定は窓と元のタブで写し合い、「解く」は元のタブが回して走り・結果が窓に戻る
+// 長い計算のパネル（ズーム）の別の窓: 設定は窓と元のタブで写し合い、「解く」は元のタブが回して走り・結果が窓に戻る。
+// ズームは状態を名前で解くので、状態を持つ見本（3 群のズーム）を開いてから
 if (!process.env.NO_POPUP) {
+  const zname = await drop(path.resolve("examples/projects/P17_zoom_three_groups.json"));
+  await settle("状態を持つ見本の解析", s => s.system && (s.file === zname || s.doc === zname) && (s.analyses ?? []).some(a => a.ok || a.error));
   const popupP = context.waitForEvent("page", { timeout: 60000 });
   const moved = await page.evaluate(async () => (await import("./lensbench_web.js")).test_detach_panel('"Zoom"'));
   for (let i = 0; i < 5; i++) await page.mouse.move(300 + 10 * i, 360);
@@ -224,10 +231,12 @@ if (!process.env.NO_POPUP) {
     await send({ op: "tool", kind: "Zoom", set: { steps } });
     await settle("窓の設定が元のタブに写る", s => s.zoom.steps === steps);
     // 解く（元のタブが回し、結果か誤りが窓に戻る）
-    await send({ op: "zoom", params: { configs: [1], vars: [{ name: "3.t" }], steps: 1 } });
+    await send({ op: "zoom", params: { configs: ["wide", "tele"], vars: [{ name: "G2.shift" }], steps: 1 } });
     await settle("元のタブがズームを回し終える", s => !s.zoom.running && (s.zoom.result || s.zoom.error), 120000);
     const zw = await settle("ズームの結果が窓に写る", s => !s.zoom.running && (s.zoom.result || s.zoom.error), 60000, popup);
     console.log(`ズーム（窓）: 結果 ${zw.zoom.result}、誤り ${zw.zoom.error}`);
+    // 誤りで終わっても緑にしない（前は送る形の誤りで毎回誤りになっていたのに気づけなかった）
+    if (!zw.zoom.result || zw.zoom.error) errors.push(`ズーム（窓）が結果を返さない（誤り: ${zw.zoom.error}）`);
   }
 }
 // 最適化のパネルの別の窓も同じ（設定を写し合い、「始める」は元のタブが回して結果が窓に戻る）

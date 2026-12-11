@@ -102,7 +102,7 @@ pub struct DispersionOut {
     pub py: f64,
     pub total: DispQty,
     pub segments: Vec<DispSegment>,
-    /// 道が波長で変わる分（角度分散）の GDD の見積り [fs²]（total に入っていない）。光線が波長で別の面を通るなら null
+    /// 道が波長で変わる分（角度分散）の GDD の見積り [fs²]（total に入っていない）。近い波長で光線が通らないか別の面を通るなら null
     pub path_gdd: Option<f64>,
     pub other: Option<DispOther>,
     pub warnings: Vec<String>,
@@ -133,10 +133,11 @@ impl Analysis for Dispersion {
                 let mut notes = Vec::new();
                 let o = cx.source()?.variant(b, &mut notes)?;
                 warnings.extend(notes);
+                // 相手の波長は同じ値を書いても丸めで最後の桁が違いうる（単位の換算・別のファイル）ので、相対 1e-9 で探す
                 let wo = o
                     .wavelengths
                     .iter()
-                    .position(|&x| x == lam)
+                    .position(|&x| (x - lam).abs() <= 1e-9 * lam)
                     .ok_or_else(|| {
                         lensbench_core::Error::Invalid(format!(
                             "beam {b} has no wavelength {lam} µm"
@@ -211,7 +212,7 @@ fn beam_disp(
             "the ray path changes with wavelength (angular dispersion): about {g:.3} fs² of GDD is not included"
         )),
         None => warnings.push(
-            "the ray passes other surfaces at nearby wavelengths: the angular dispersion was not estimated"
+            "the ray fails or passes other surfaces at nearby wavelengths: the angular dispersion was not estimated"
                 .into(),
         ),
         _ => {}

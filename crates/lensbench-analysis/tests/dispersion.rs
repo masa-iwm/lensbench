@@ -367,3 +367,41 @@ fn prism_pair_path_gdd_is_unchanged() {
         close(got, est, 0.02, &format!("sep {sep} vs −L·θ′²"));
     }
 }
+
+/// 中心波長では通り、短い側（λ₀(1 − 10⁻³)）では全反射になる光線: 解析は誤りにせず、`path_gdd` を null にして注意を出す。
+/// N-BK7 から空気へ出る面を、内側の入射角が中心波長の臨界角よりわずかに小さくなるように傾ける
+#[test]
+fn path_gdd_is_null_when_a_nearby_wavelength_fails() {
+    let lam = 0.55;
+    let rel = |l: f64| n_abs("N-BK7", l) / air(l);
+    let (n0, n1) = (rel(lam), rel(lam * (1.0 - 1e-3)));
+    assert!(n1 > n0);
+    // n0 sin θ < 1 < n1 sin θ
+    let theta = (2.0 / (n0 + n1)).asin().to_degrees();
+    let t = format!(
+        "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 1\nFTYP 0 0 1 1 0 0 0\n\
+         YFLN 0\nFWGN 1\nWAVM 1 {lam} 1\nPWAV 1\nGCAT SCHOTT OHARA\n\
+         SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+         SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 5\n\
+         SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 5\n  GLAS N-BK7 0 0 0 0 0 0 0 0 0\n\
+         SURF 3\n  TYPE COORDBRK\n  DISZ 0\n  PARM 3 {theta}\n\
+         SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 1\n\
+         SURF 5\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+    );
+    let raw = zmx::parse_text(&t).unwrap();
+    let s = zmx::build(
+        &raw,
+        &Default::default(),
+        &[root().join("tests/glass")],
+        None,
+    )
+    .unwrap();
+    let o = run(&s, json!({}));
+    assert!(o.path_gdd.is_none(), "{:?}", o.path_gdd);
+    assert!(
+        o.warnings.iter().any(|w| w.contains("nearby wavelengths")),
+        "{:?}",
+        o.warnings
+    );
+    assert!(o.total.gdd.is_finite());
+}

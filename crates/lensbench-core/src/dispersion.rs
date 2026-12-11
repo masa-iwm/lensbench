@@ -249,7 +249,8 @@ impl System {
 }
 
 /// 道が波長で変わる分（角度分散）の GDD の見積り [fs²]: λ₀(1 ± 10⁻³) で追跡し直した区間の長さの変化 ΔLⱼ から、
-/// E(λ) = Σ ΔLⱼ nⱼ(λ) の 2 階差分。区間の数が変わる（別の面を通る）なら None
+/// E(λ) = Σ ΔLⱼ nⱼ(λ) の 2 階差分。ずらした波長で光線が通らない（届かない・全反射など）か、区間の数が変わる
+/// （別の面を通る）なら None（見積りが無いだけで、中心波長の量は求まる）
 pub fn path_gdd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Result<Option<f64>> {
     let lam = s.wavelengths[w];
     let r0 = s.ray_lengths(w, hxy, pxy)?;
@@ -261,7 +262,9 @@ pub fn path_gdd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Resul
     for sg in [-1.0, 1.0] {
         let lw = lam + sg * h;
         let (d, wi) = s.with_wavelength(lw)?;
-        let r1 = d.ray_lengths(wi, hxy, pxy)?;
+        let Ok(r1) = d.ray_lengths(wi, hxy, pxy) else {
+            return Ok(None);
+        };
         if r1.surfs != r0.surfs {
             return Ok(None);
         }

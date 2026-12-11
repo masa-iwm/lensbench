@@ -158,7 +158,7 @@ dispersion {} is not finite	分散の {} が有限ではありません
 beam {b} has no wavelength {lam} µm	光束 {b} に波長 {lam} µm がありません
 {}: the wavelength derivatives of a user material are by finite differences	{}: ユーザー定義の材料の波長の微分は差分で求めました
 the ray path changes with wavelength (angular dispersion): about {g:.3} fs² of GDD is not included	光線の道が波長で変わります（角度分散）: 約 {g:.3} fs² の GDD は入っていません
-the ray passes other surfaces at nearby wavelengths: the angular dispersion was not estimated	近くの波長で光線が別の面を通ります: 角度分散は見積もっていません
+the ray fails or passes other surfaces at nearby wavelengths: the angular dispersion was not estimated	近くの波長で光線が通らないか別の面を通ります: 角度分散は見積もっていません
 paraxial {s} ({})	近軸量 {s}（{}）
 user term {}: {} results for {} systems	ユーザーの項 {}: システム {} 個に結果 {} 個
 user term {}: {} residuals (expected {})	ユーザーの項 {}: 残差 {} 個（{} 個のはず）

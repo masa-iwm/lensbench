@@ -150,6 +150,30 @@ fn ids_that_cannot_be_units_are_warned() {
     assert!(warn.iter().any(|w| w.text.contains("block 3")), "{warn:?}");
 }
 
+/// 傾けた玉の後が液浸の間隔（空気でない媒質）でも、玉の id は玉のパラメータになる。読込で作る玉（lens1）は間隔を
+/// またいで後ろの玉まで 1 つに数えるので、半端に重なるものを外す
+#[test]
+fn a_tilted_lens_before_a_medium_gap_is_a_unit() {
+    let p = Project::from_json(&format!(
+        r#"{{ {HEAD} "blocks": [{{"type": "stop"}}, {{"type": "air", "t": 5}},
+          {{"type": "lens", "id": "L", "tilt": [5, 0, 0], "source": {{"surfaces": [{{"radius": 20, "t": 3, "medium": "N-BK7"}}, {{"radius": -20}}]}}}},
+          {{"type": "air", "t": 40, "medium": 1.33}},
+          {{"type": "lens", "id": "L2", "source": {{"surfaces": [{{"radius": 30, "t": 2, "medium": "N-BK7"}}, {{"radius": -30}}]}}}},
+          {{"type": "air", "t": 20}}] }}"#
+    ))
+    .unwrap();
+    let (s, warn) = expand(&p, &env(), &ExpandOpts::default())
+        .map(|x| (x.system, x.notes))
+        .unwrap();
+    assert!(
+        !warn.iter().any(|w| w.text.contains("not made a lens")),
+        "{warn:?}"
+    );
+    for id in ["L", "L2"] {
+        assert!(s.find_unit(id).is_some(), "{id}");
+    }
+}
+
 /// 玉 L1（置き方 place）の展開の面（座標ブレークを除く）の頂点と光軸の向き。vars は展開した系に当てる玉の動き
 fn placed_faces(place: &lensbench_project::Place, vars: &[(&str, f64)]) -> Vec<[f64; 6]> {
     let mut l1 = serde_json::json!({"type": "lens", "id": "L1", "source": {"surfaces": [
