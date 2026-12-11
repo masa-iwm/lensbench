@@ -1,6 +1,7 @@
 //! 鏡の要素（[`ElemKind::Mirror`]）: 鏡のブロックをそのまま持つ（文書モデル 3 段目）。欄（半径・円錐係数・傾き・
 //! 半直径・膜・往路を戻る）はブロックの項目（面 `surface`・`fold`・置き方）を読み書きし、欄の無い項目は残す
 
+use crate::block_read::BlockRead;
 use lensbench_project::{Block, PartSource, Semi, SurfAction, SurfSpec};
 use serde_json::{json, Value};
 
@@ -49,10 +50,7 @@ impl Pick {
 
     /// カタログの鏡の出どころ
     pub fn mirror_source(&self) -> Option<&PartSource> {
-        match &self.block {
-            Block::Mirror { source, .. } => source.as_ref(),
-            _ => None,
-        }
+        self.block.mirror_source()
     }
 
     /// 欄で書けない鏡（Zernike・Grid Sag・非球面・働きつきなど、.zmx を分けた鏡）の面。欄（半径・半直径・膜）は使わない
@@ -160,19 +158,7 @@ impl Pick {
 
     /// 鏡の半直径（自動は 0）
     pub fn mirror_semi(&self) -> f64 {
-        if self.mirror_source().is_some() {
-            return self
-                .face_set(0, "semi")
-                .and_then(Value::as_f64)
-                .unwrap_or(0.0);
-        }
-        match &self.block {
-            Block::Mirror { surface, .. } => match surface.semi {
-                Some(Semi::Value(v)) => v,
-                _ => 0.0,
-            },
-            _ => 0.0,
-        }
+        self.block.mirror_semi()
     }
 
     /// 鏡の半直径を書く（0 は自動）

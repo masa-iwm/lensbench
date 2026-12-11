@@ -249,7 +249,7 @@ impl Fig {
                         rect,
                         inner,
                         xf,
-                        combo,
+                        combo.lead_semi(),
                         &views.get(combo),
                         d,
                         view,
@@ -753,4 +753,65 @@ fn low_figure_keeps_a_sensible_scale() {
     // 高さに合わせた縮尺（どちらも高さで決まるので、内側の高さに比例）
     let want = s_big * f64::from(inner.height() / in_big.height());
     assert!(s > 0.0 && (s - want).abs() < 0.05 * want, "{s} vs {want}");
+}
+
+/// 図は行（今の状態を当てたブロック）から描く: 要素の半径・開口の広がり・BS の大きさ・間隔の値と、描く間隔は、
+/// 組合せの要素と経路から読んだものと同じ（見本のプロジェクトの全部の状態で）
+#[test]
+fn figure_reads_rows_like_the_elements() {
+    let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let mut files: Vec<_> = ["examples/projects", "tests/splitter"]
+        .iter()
+        .flat_map(|d| std::fs::read_dir(root.join(d)).unwrap())
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    files.sort();
+    let mut n = 0;
+    for f in files {
+        let dir = f.parent().unwrap().to_path_buf();
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        let Ok(c0) = Combo::from_project(&v, &dir) else {
+            continue;
+        };
+        let states: Vec<Option<String>> = std::iter::once(None)
+            .chain(c0.state_list().into_iter().map(Some))
+            .collect();
+        for st in states {
+            let mut c = c0.clone();
+            c.state = st.clone();
+            let mut doc = crate::combo_doc::ComboDoc::new(c);
+            doc.sync();
+            let dv = doc.view();
+            let c = &doc.combo;
+            let crate::combo_tree::ChainView { steps, elems } = c.chain_view();
+            let at = format!("{} {st:?}", f.display());
+            assert_eq!(dv.len(), elems.len(), "{at}");
+            assert_eq!(dv.lead_stop, c.lead_stop(), "{at}");
+            for (k, p) in elems.iter().enumerate() {
+                let b = &dv.rows[k].block;
+                assert_eq!(b.drawn_semi(), p.drawn_semi(), "{at} {k}");
+                assert_eq!(b.ap_extent(), p.ap_extent(), "{at} {k}");
+                assert_eq!(b.bs(), p.bs(), "{at} {k}");
+                let skip = steps[k].after.is_none()
+                    || steps.get(k + 1).is_some_and(|x| x.before != steps[k].after);
+                let skip_rows = figure::skips_gap(&dv, k);
+                assert_eq!(skip_rows, skip, "{at} {k}");
+                if !skip {
+                    let g = steps[k]
+                        .after
+                        .as_ref()
+                        .and_then(|x| c.gap_val(x))
+                        .unwrap_or(0.0);
+                    assert_eq!(figure::gap_of(&dv, k), g, "{at} {k}");
+                }
+            }
+            if c.lead_stop() {
+                assert_eq!(figure::gap_of(&dv, STOP_GAP), c.stop_gap(), "{at}");
+            }
+            n += 1;
+        }
+    }
+    assert!(n >= 25, "{n}");
 }

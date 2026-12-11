@@ -11,6 +11,7 @@
 use super::*;
 use crate::doc_view::{DocView, ViewCache};
 use ap_seg::ap_segments;
+use lensbench_combo::block_read::BlockRead;
 mod ap_seg;
 use egui::{Align2, FontId, Galley, Painter};
 use std::sync::Arc;
@@ -141,7 +142,18 @@ pub(super) fn figure(
     view.surf_pos = d.vertices.iter().map(|v| v.map(|p| xf.to(p))).collect();
     view.xz = d.xz;
     view.low = rect.height() < LOW_FIGURE;
-    let sc = scene(&painter, rect, inner, xf, ro, &dv, d, view, accent, weak);
+    let sc = scene(
+        &painter,
+        rect,
+        inner,
+        xf,
+        ro.lead_semi(),
+        &dv,
+        d,
+        view,
+        accent,
+        weak,
+    );
     view.axes = sc.axes.clone();
     view.mids = sc.mids.clone();
     let h = hits(&sc, resp.interact_pointer_pos().or(resp.hover_pos()));
@@ -353,6 +365,28 @@ pub(super) struct Scene {
     mids: Vec<Option<Pos2>>,
 }
 
+/// 行 k の後の寸法線を描かない: 後の空気の無い行（往路を戻る鏡・合流）と、次の行の前の空気が別のもの（戻って
+/// 口 D へ）。最後の行は空気のブロックが無くても像面までを描く（値は 0、選ぶと空気を足せる）
+pub(super) fn skips_gap(dv: &DocView, k: usize) -> bool {
+    let rows = &dv.rows;
+    let turns = matches!(
+        rows[k].block,
+        lensbench_project::Block::Mirror { back: true, .. } | lensbench_project::Block::Join { .. }
+    );
+    (rows[k].air.is_none() && (turns || k + 1 < rows.len()))
+        || rows.get(k + 1).is_some_and(|n| n.lead.is_some())
+}
+
+/// 寸法線 g の今の値（行の後ろの空気。前の絞りの後は最初の行の前の空気）。今の状態を当てた行から読む
+pub(super) fn gap_of(dv: &DocView, g: usize) -> f64 {
+    let air = if g == STOP_GAP {
+        dv.rows.first().and_then(|r| r.lead.as_ref())
+    } else {
+        dv.rows.get(g).and_then(|r| r.air.as_ref())
+    };
+    air.map_or(0.0, |a| a.t)
+}
+
 /// 画面の上の形を求める（painter は文字の大きさを測るのにだけ使う）
 #[allow(clippy::too_many_arguments)]
 fn scene(
@@ -360,7 +394,7 @@ fn scene(
     rect: Rect,
     inner: Rect,
     xf: Xform,
-    combo: &Combo,
+    lead_semi: f64,
     dv: &DocView,
     d: &LayoutData,
     view: &View,
@@ -373,10 +407,8 @@ fn scene(
     let view_area = rect.shrink(6.0);
     // 要素（今の経路に沿った並び）と玉の対応
     let ids = dv.span_ids();
-    let crate::combo_tree::ChainView {
-        steps: chain,
-        elems: els,
-    } = combo.chain_view();
+    // 行のブロック（今の状態を当てたもの）
+    let rows = &dv.rows;
     let spans = d.spans_for(&ids, dv.lead_stop);
     // 要素ごとの、画面の上での光軸の向き（矢印キー・ドラッグを画面の向きに合わせる）
     let vtx = |j: usize| d.vertices.get(j).copied().flatten().map(to);
@@ -416,8 +448,8 @@ fn scene(
     // 反射側へ進むと、通るのは片方の半分だけなので、もう半分は直角の頂点を斜辺の中点で折り返して補う
     let is_bs = |k: Option<usize>| k.is_some_and(|k| dv.kind(k) == ElemKind::Splitter);
     let mut cubes = Vec::new();
-    let mut bs_center: Vec<Option<Pos2>> = vec![None; els.len()];
-    for k in 0..els.len() {
+    let mut bs_center: Vec<Option<Pos2>> = vec![None; rows.len()];
+    for k in 0..rows.len() {
         if dv.kind(k) != ElemKind::Splitter {
             continue;
         }
@@ -479,7 +511,7 @@ fn scene(
     // 絞り（面の上下に短い線）。絞りの要素なら、その光軸に垂直に
     let stop = d.stop.and_then(|j| {
         let c = vtx(j)?;
-        let r = (d.stop_semi.unwrap_or(combo.lead_semi()) * s) as f32;
+        let r = (d.stop_semi.unwrap_or(lead_semi) * s) as f32;
         let u = spans
             .iter()
             .position(|sp| sp.is_some_and(|sp| sp[0] <= j && j <= sp[1]))
@@ -488,9 +520,10 @@ fn scene(
         Some((c, Vec2::new(u.y, -u.x), r))
     });
     // 要素の名前（鏡・絞り・BS など玉で描かれない要素は頂点の位置に）
-    let mut mids = vec![None; els.len()];
+    let mut mids = vec![None; rows.len()];
     let mut marks = Vec::new();
-    for (k, p) in els.iter().enumerate() {
+    for (k, row) in rows.iter().enumerate() {
+        let p = &row.block;
         let Some(sp) = spans[k] else { continue };
         let Some(front) = vtx(sp[0]) else {
             continue;
@@ -500,14 +533,14 @@ fn scene(
         let pos = if let Some(c) = bs_center[k] {
             // BS は立方体の中心（反射側へ進むと、出る面は光軸の先にない）
             c
-        } else if p.kind() == ElemKind::Splitter {
+        } else if dv.kind(k) == ElemKind::Splitter {
             front + u * (p.bs().size * s) as f32 / 2.0
         } else {
             vtx(sp[1]).map_or(front, |b| front + (b - front) / 2.0)
         };
         mids[k] = Some(pos);
         let sel = view.sel == Some(k);
-        let r = (if p.kind() == ElemKind::Aperture {
+        let r = (if dv.kind(k) == ElemKind::Aperture {
             p.ap_extent() + 14.0 / s
         } else {
             p.drawn_semi()
@@ -516,12 +549,12 @@ fn scene(
             * s) as f32;
         // 名前は光軸に垂直に、要素の外へ（折り曲げなしなら上。鏡は折れた先と重ならないよう反対側）
         let n = Vec2::new(u.y, -u.x)
-            * if p.kind() == ElemKind::Mirror {
+            * if dv.kind(k) == ElemKind::Mirror {
                 -1.0
             } else {
                 1.0
             };
-        let ap = if p.kind() == ElemKind::Aperture {
+        let ap = if dv.kind(k) == ElemKind::Aperture {
             let iv = if d.xz { 0 } else { 1 };
             ap_segments(p, iv, s)
                 .iter()
@@ -592,22 +625,21 @@ fn scene(
     }
     // 寸法線（要素の後の空気。最後は像面まで）
     let mut gaps: Vec<(usize, Pos2, Pos2)> = Vec::new();
-    if combo.lead_stop() {
+    if dv.lead_stop {
         if let (Some(j), Some(sp)) = (d.stop, spans.first().copied().flatten()) {
             if let (Some(a), Some(b)) = (vtx(j), vtx(sp[0])) {
                 gaps.push((STOP_GAP, a, b));
             }
         }
     }
-    for k in 0..els.len() {
+    for k in 0..rows.len() {
         let Some(sp) = spans[k] else { continue };
         // 後の間隔の無い要素（往路を戻る鏡）・後の要素の前の間隔が別のもの（戻って口 D へ）は描かない
-        if chain[k].after.is_none() || chain.get(k + 1).is_some_and(|n| n.before != chain[k].after)
-        {
+        if skips_gap(dv, k) {
             continue;
         }
         let a = d.vertices.get(sp[1]).copied().flatten();
-        let b = if k + 1 < els.len() {
+        let b = if k + 1 < rows.len() {
             spans[k + 1].and_then(|n| d.vertices.get(n[0]).copied().flatten())
         } else {
             d.image_vertex()
@@ -618,10 +650,10 @@ fn scene(
     }
     let dim_y = inner.bottom() + 26.0;
     // 縦の寸法線を光軸からどれだけ離すか（要素の半径の最大 + 余白）
-    let vr = (els
+    let vr = (rows
         .iter()
-        .map(|p| p.drawn_semi())
-        .fold(combo.lead_semi(), f64::max)
+        .map(|r| r.block.drawn_semi())
+        .fold(lead_semi, f64::max)
         * s) as f32
         + 24.0;
     // 寸法線は、間隔の両側の要素（光軸の区間を要素の半径の最大だけ広げた所）が少しでも見えている間だけ描く
@@ -631,7 +663,7 @@ fn scene(
         .map(|&(g, a, b)| {
             // ソルブ・ピックアップで決まる寸法は系の今の値に「S」・「P」（レンズデータの表の印と同じ）
             let solved = super::SolvedGap::find(&view.solved, g);
-            let val = solved.map_or(super::solved_gap::gap_in(combo, &chain, g), |x| x.value);
+            let val = solved.map_or_else(|| gap_of(dv, g), |x| x.value);
             let sel = view.dim == Some(g);
             let col = if sel { accent } else { weak };
             let num = fmt_num((val * 1e3).round() / 1e3);
@@ -719,8 +751,8 @@ fn scene(
         hl_vertex,
         mechs,
         stop,
-        lead: combo.lead_stop(),
-        lead_sel: combo.lead_stop() && view.lead(),
+        lead: dv.lead_stop,
+        lead_sel: dv.lead_stop && view.lead(),
         marks,
         dims,
         sel: view.sel,

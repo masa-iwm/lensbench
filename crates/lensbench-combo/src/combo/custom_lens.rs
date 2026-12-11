@@ -1,6 +1,7 @@
 //! 自作の玉・平板の要素（[`ElemKind::Lens`]・[`ElemKind::Plate`]）: 玉のブロック（`type: lens`、`source.surfaces`）を
 //! そのまま持つ（文書モデル 3 段目）。面の表（[`Pick::lens_rows`]）と 2 面の単玉の欄（[`CustomLens`]）はブロックの
 //! 面から読み、書くとブロックの面へ戻す（欄の無い面の項目は残す）
+use crate::block_read::BlockRead;
 
 use lensbench_project::{Block, LensSource};
 use serde_json::Value;
@@ -37,25 +38,9 @@ impl Default for CustomLens {
 }
 
 impl Pick {
-    fn lens_surfaces(&self) -> Vec<Value> {
-        match &self.block {
-            Block::Lens {
-                source: LensSource::Surfaces { surfaces },
-                ..
-            } => surfaces
-                .iter()
-                .map(|q| serde_json::to_value(q).unwrap_or_default())
-                .collect(),
-            _ => Vec::new(),
-        }
-    }
-
     /// 自作の玉・平板の面の表（ブロックの面。最後の面の後は要素の後の空気）
     pub fn lens_rows(&self) -> Vec<SurfRow> {
-        self.lens_surfaces()
-            .iter()
-            .map(crate::combo_from::row)
-            .collect()
+        self.block.lens_rows()
     }
 
     /// 面の表をブロックの面に書く（玉の中の面は欄の面か座標ブレーク。最後の面の後の厚さ・ガラスは書かない）

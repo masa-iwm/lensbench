@@ -2,6 +2,7 @@
 //!
 //! GUI は Combo・Pick の欄を直に触らず、ここのメソッドを使う。段 2b〜3c で欄が Block の木・状態に移っても、
 //! 呼ぶ側は変えずに中身だけを入れ替える。`Pick` の欄は crate の中だけで見える
+use crate::block_read::BlockRead;
 
 use std::collections::BTreeMap;
 
@@ -75,15 +76,9 @@ impl Pick {
             .collect()
     }
 
-    /// ブロックの面 surface（座標ブレークでない）の上書きの面の鍵 key の値（`surface_edits` の `set` のまま）
+    /// 面の上書きのうち、面 surface の項目 key の最後の値
     pub fn face_set(&self, surface: usize, key: &str) -> Option<&Value> {
-        self.block
-            .faces()?
-            .surface_edits
-            .iter()
-            .rev()
-            .filter(|e| e.surface == surface && !e.coordbrk)
-            .find_map(|e| e.set.get(key))
+        self.block.face_set(surface, key)
     }
 
     /// 面の値の上書きがあるか

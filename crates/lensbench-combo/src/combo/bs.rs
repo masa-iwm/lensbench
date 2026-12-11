@@ -1,6 +1,7 @@
 //! BS（ビームスプリッター）の要素（[`ElemKind::Splitter`]）: splitter のブロックをそのまま持つ（文書モデル 3 段目）。
 //! 欄（[`Bs`]）はブロックの項目から読み、変えたら項目に書き戻す（欄の無い項目は残す）
 
+use crate::block_read::BlockRead;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -300,8 +301,7 @@ impl Bs {
     }
 }
 
-/// カタログの BS のブロックに書く使い方の項目
-const USAGE: [&str; 6] = ["id", "source", "angle", "arm", "ports", "at"];
+use crate::block_read::USAGE;
 
 impl Pick {
     /// カタログの BS: 中身は品から引き、ブロックには使い方（傾き・腕・口の先）だけを書く
@@ -315,27 +315,12 @@ impl Pick {
 
     /// カタログの BS の出どころ
     pub fn splitter_source(&self) -> Option<&lensbench_project::PartSource> {
-        match &self.block {
-            lensbench_project::Block::Splitter { source, .. } => source.as_ref(),
-            _ => None,
-        }
+        self.block.splitter_source()
     }
 
-    /// カタログの BS の品の中身（ユーザーカタログのファイル、登録されたカタログは最後に読んだものから。読めなければ None）
+    /// カタログの BS の品の中身（読めなければ None）
     fn splitter_item(&self) -> Option<Value> {
-        use lensbench_project::{CatalogAccess, PartSource};
-        let (f, item) = match self.splitter_source()? {
-            PartSource::User(u) => (std::path::PathBuf::from(&u.path), &u.item),
-            PartSource::Catalog(r) => (
-                lensbench_project::Registered::last()?.item_file(&r.vendor, &r.part)?,
-                &r.part,
-            ),
-        };
-        let c = lensbench_project::UserCatalog::load_shared(&f).ok()?;
-        match c.items.get(item)?.blocks() {
-            [b @ lensbench_project::Block::Splitter { .. }] => serde_json::to_value(b).ok(),
-            _ => None,
-        }
+        crate::block_read::splitter_item(&self.block)
     }
 
     /// カタログの BS をカタログから外す: 品の中身（形・寸法・硝材・分け方・膜）をブロックに写して `source` を消す。
@@ -371,19 +356,7 @@ impl Pick {
 
     /// BS の欄（BS でなければ既定）。カタログの BS は品の中身に、ブロックの使い方を重ねる
     pub fn bs(&self) -> Bs {
-        if self.kind != ElemKind::Splitter {
-            return Bs::DEFAULT;
-        }
-        let mut v = serde_json::to_value(&self.block).unwrap_or_default();
-        if let Some(mut m) = self.splitter_item() {
-            for k in USAGE {
-                if let Some(x) = v.get(k) {
-                    m[k] = x.clone();
-                }
-            }
-            v = m;
-        }
-        Bs::from_block(&v)
+        self.block.bs()
     }
 
     /// BS の欄をブロックに書く（変わらなければ書かない。読んだブロックの形を残す）

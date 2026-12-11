@@ -1,6 +1,7 @@
 //! 組合せの欄で書けないブロックをそのまま持つ要素（[`ElemKind::Raw`]）。開いたプロジェクトのブロックを失わない
 //! ために使う（文書モデル 1 段目）。中身は [`Pick::block`]
 
+use crate::block_read::BlockRead;
 use lensbench_project::{Block, LensSource};
 use serde_json::{json, Value};
 
@@ -72,11 +73,7 @@ impl Pick {
 
     /// 絞り・鏡のブロックの半直径（ほかの種類は 0）
     pub fn semi(&self) -> f64 {
-        match &self.block {
-            Block::Stop { semi, .. } => *semi,
-            Block::Mirror { .. } => self.mirror_semi(),
-            _ => 0.0,
-        }
+        self.block.semi()
     }
 
     /// 絞り・鏡のブロックの半直径を書く（ほかの種類は何もしない）
@@ -90,18 +87,7 @@ impl Pick {
 
     /// 図に描く半径（ブロックを持つ種類はブロックの semi）
     pub fn drawn_semi(&self) -> f64 {
-        match self.kind {
-            ElemKind::Aperture => self.ap_semi(),
-            ElemKind::Stop => self.semi(),
-            // カタログの鏡は径を品が持つ（上書きが無ければ 1 インチの半分で描く）
-            ElemKind::Mirror if self.mirror_semi() == 0.0 && self.mirror_source().is_some() => 12.7,
-            ElemKind::Mirror => self.mirror_semi(),
-            ElemKind::Lens | ElemKind::Plate => {
-                self.lens_rows().iter().map(|r| r.semi).fold(0.0, f64::max)
-            }
-            ElemKind::Splitter => self.bs().semi,
-            _ => 12.7,
-        }
+        self.block.drawn_semi()
     }
 
     /// 持っているブロック（id 付き）の JSON

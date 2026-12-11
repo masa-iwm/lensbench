@@ -1,10 +1,11 @@
 //! 開口・遮蔽の要素が図の断面で光を遮る区間
+use lensbench_combo::block_read::BlockRead;
 
 use super::*;
 
 /// 開口・遮蔽が断面（縦 iv: 0 = x, 1 = y）で光を遮る区間 [mm]（要素の真ん中から縦の向き）。
 /// 開口は縁から外へ 14 pt（s は図の 1 mm の画面の長さ）
-pub(super) fn ap_segments(p: &Pick, iv: usize, s: f64) -> Vec<(f64, f64)> {
+pub(super) fn ap_segments(p: &lensbench_project::Block, iv: usize, s: f64) -> Vec<(f64, f64)> {
     let dy = p.ap_dec()[iv];
     let (ap, semi) = (p.ap(), p.ap_semi());
     match ap.shape {
