@@ -391,6 +391,7 @@ fn result_table(ui: &mut Ui, name: &str, columns: &[String], rows: &[Vec<String>
         .auto_shrink([false, false])
         .show(ui, |ui| {
             egui_extras::TableBuilder::new(ui)
+                .edge_margin(false)
                 .id_salt(("scripts_table_rows", name))
                 .striped(true)
                 .columns(

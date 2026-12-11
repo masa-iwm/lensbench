@@ -553,9 +553,9 @@ fn arrow_opens_choices() {
         });
     };
     run(&mut st, &mut sh, vec![]);
-    // ▼ の真ん中: 番号の列（26＋左右の余白）の後の列の中身（左の余白から幅 70）の右端から ARROW_W の半分
+    // ▼ の真ん中: 番号の列（26＋左右の余白。表の左の縁の余白は表の外）の後の列の中身（幅 70）の右端から ARROW_W の半分
     let p = Pos2::new(
-        8.0 + (26.0 + 2.0 * MX) + MX + 70.0 - ARROW_W / 2.0,
+        8.0 + (26.0 + 2.0 * MX) + 70.0 - ARROW_W / 2.0,
         8.0 + PITCH * 1.5,
     );
     run(&mut st, &mut sh, vec![Event::PointerMoved(p)]);
@@ -687,4 +687,34 @@ fn test_geometry_matches_default_table_style() {
     let m = egui::style::TableStyle::default().cell_margin;
     assert_eq!(PITCH, ROW_H + f32::from(m.top) + f32::from(m.bottom));
     assert_eq!(MX, f32::from(m.left));
+}
+
+/// 表の中身は表の周りと左を揃える（外の縁の余白は表の外へ出す）。縁にも余白を取ると中身が右へずれ、右端の列が欠ける
+#[test]
+fn table_contents_line_up_with_the_content_around() {
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    let mut h = egui_kittest::Harness::builder()
+        .allow_missing_glyphs()
+        .with_size(egui::vec2(400.0, 200.0))
+        .build_ui_state(
+            |ui, (st, rows): &mut (SheetState, Rows)| {
+                ui.label("above");
+                show(ui, "t", st, rows);
+            },
+            (SheetState::default(), Bench::new(2).rows),
+        );
+    h.run_steps(2);
+    let x0 = |n: &str| {
+        h.get_by_label(n)
+            .accesskit_node()
+            .bounding_box()
+            .unwrap()
+            .x0
+    };
+    assert!(
+        (x0("#") - x0("above")).abs() < 0.5,
+        "{} {}",
+        x0("#"),
+        x0("above")
+    );
 }

@@ -206,6 +206,7 @@ fn table(ui: &mut Ui, u: Units, id: egui::Id, cols: &[String], rows: &[Value]) {
     let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
     egui::ScrollArea::horizontal().id_salt(id).show(ui, |ui| {
         let mut t = TableBuilder::new(ui)
+            .edge_margin(false)
             .id_salt(id.with("table"))
             .striped(true)
             .resizable(true)

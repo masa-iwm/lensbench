@@ -239,7 +239,8 @@ pub(crate) fn apply(ctx: &egui::Context, look: &Look) {
     ctx.all_styles_mut(|s| {
         s.spacing.item_spacing = egui::vec2(8.0, 6.0);
         // 表（egui_extras 0.38）のセルの余白。0.37 までは item_spacing をセルの間に空けていたので、その半分を余白にして
-        // 行の間隔（行の高さ＋6）と列の間隔（＋8）を前と同じにする
+        // 行の間隔（行の高さ＋6）と列の間隔（＋8）を前と同じにする。表はどれも `edge_margin(false)` で外の縁の余白を
+        // 表の外へ出し、中身を表の周りと揃える（縁にも余白を取ると中身が右下へずれ、右端の列が欠ける）
         s.visuals.table.cell_margin = egui::Margin::symmetric(4, 3);
         s.spacing.button_padding = egui::vec2(8.0, 3.0);
         s.spacing.interact_size.y = 22.0;

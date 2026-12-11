@@ -533,6 +533,7 @@ fn table(
             ui.style_mut().interaction.selectable_labels = false;
             out.view = Some(ui.clip_rect());
             let mut tb = TableBuilder::new(ui)
+                .edge_margin(false)
                 .id_salt(id.with("t"))
                 .vscroll(false)
                 .striped(true)

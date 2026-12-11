@@ -1283,6 +1283,7 @@ impl Browser {
             .id_salt("lens_table_h")
             .show(ui, |ui| {
                 let mut tb = TableBuilder::new(ui)
+                    .edge_margin(false)
                     .striped(true)
                     .resizable(true)
                     .max_scroll_height(table_h)
@@ -1575,6 +1576,7 @@ impl Browser {
         // 狭いパネルで残りの列（波長）が細くなっても折り返さない（折り返すと行が高くなり、表が間延びした）
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
         TableBuilder::new(ui)
+            .edge_margin(false)
             .striped(true)
             .resizable(true)
             // 低いパネルでもパネルの中に収める（既定の最低 200 だとはみ出し、最後の行までスクロールできない）
