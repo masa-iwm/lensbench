@@ -26,6 +26,32 @@ pub trait Re:
     fn map_num(self, f: &dyn Fn(f64) -> f64) -> Self;
 }
 
+/// x の n 乗を、2 乗と掛け算の並びで求める（n の 2 進の桁を下から見る。負の n は逆数）。
+///
+/// `f64::powi` は丸めが 1 通りに決まっていない。指数がコンパイル時に決まればコンパイラがこの並びに展開するが、
+/// 実行時の値のときは OS によって数学ライブラリの pow になり、最後の 1 ビットが変わることがある。屈折率の式の
+/// 整数乗は、f64 でも [`Jet3`] でも、指数の渡し方や OS によらず同じビットにしたいので、[`Re::powi`] はどちらの型も
+/// この関数で掛ける
+#[inline]
+pub fn powi(x: f64, n: i32) -> f64 {
+    let (mut r, mut a, mut b) = (1.0, x, n.unsigned_abs());
+    loop {
+        if b & 1 == 1 {
+            r *= a;
+        }
+        b >>= 1;
+        if b == 0 {
+            break;
+        }
+        a *= a;
+    }
+    if n < 0 {
+        1.0 / r
+    } else {
+        r
+    }
+}
+
 impl Re for f64 {
     #[inline(always)]
     fn k(x: f64) -> f64 {
@@ -41,7 +67,7 @@ impl Re for f64 {
     }
     #[inline(always)]
     fn powi(self, n: i32) -> f64 {
-        f64::powi(self, n)
+        powi(self, n)
     }
     #[inline(always)]
     fn powf(self, a: f64) -> f64 {
@@ -148,10 +174,10 @@ impl Re for Jet3 {
         let x = self.0[0];
         let nf = n as f64;
         self.compose([
-            x.powi(n),
-            nf * x.powi(n - 1),
-            nf * (nf - 1.0) / 2.0 * x.powi(n - 2),
-            nf * (nf - 1.0) * (nf - 2.0) / 6.0 * x.powi(n - 3),
+            powi(x, n),
+            nf * powi(x, n - 1),
+            nf * (nf - 1.0) / 2.0 * powi(x, n - 2),
+            nf * (nf - 1.0) * (nf - 2.0) / 6.0 * powi(x, n - 3),
         ])
     }
     fn powf(self, a: f64) -> Jet3 {

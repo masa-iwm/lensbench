@@ -172,6 +172,33 @@ fn xct01_unreadable_catalog_reason_reaches_missing_glass_error() {
         "{ja}"
     );
 }
+/// 屈折率の式の整数乗は決まった掛け算の並び（2 乗と掛け算）で、f64 と Jet3 が同じビット。指数が実行時の値でも
+/// 数学ライブラリの pow に替わらない（OS で最後の 1 ビットが変わらない）
+#[test]
+fn index_powers_are_a_fixed_multiplication_chain() {
+    use lensbench_core::jet::{powi, Jet3, Re};
+    for x in [0.36, 1.21, 0.360_028_741_2, 2.937_104_55, 1e-3] {
+        let x2 = x * x;
+        let x4 = x2 * x2;
+        assert_eq!(powi(x, 0), 1.0);
+        assert_eq!(powi(x, 1).to_bits(), x.to_bits());
+        assert_eq!(powi(x, 2).to_bits(), x2.to_bits());
+        assert_eq!(powi(x, 3).to_bits(), (x * x2).to_bits());
+        assert_eq!(powi(x, 5).to_bits(), (x * x4).to_bits());
+        assert_eq!(powi(x, 6).to_bits(), (x2 * x4).to_bits());
+        assert_eq!(powi(x, 7).to_bits(), ((x * x2) * x4).to_bits());
+        assert_eq!(powi(x, -3).to_bits(), (1.0 / (x * x2)).to_bits());
+        for n in -8..=8 {
+            let n = std::hint::black_box(n);
+            assert_eq!(
+                Re::powi(Jet3::var(x), n).v().to_bits(),
+                Re::powi(x, n).to_bits(),
+                "{x} to the {n}"
+            );
+            assert_eq!(Re::powi(x, n).to_bits(), powi(x, n).to_bits());
+        }
+    }
+}
 /// 屈折率の式を Jet3 で呼ぶと、値は f64 と同じビット、1〜3 階の微分は差分（Richardson）と合う。分散式 1〜13・
 /// 温度と気圧の換算・空気・モデルガラス
 #[test]
