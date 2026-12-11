@@ -374,22 +374,27 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "reversed": {
               "default": false,
+              "description": "玉を裏返して置く（面の並びを逆にする）",
               "type": "boolean"
             },
             "source": {
-              "$ref": "#/$defs/LensSource"
+              "$ref": "#/$defs/LensSource",
+              "description": "玉の中身: 面を直接並べる（`surfaces`）・レンズカタログの品（`catalog`）・ファイルの玉（`file`）"
             },
             "stop": {
               "description": "このブロックの面 i（座標ブレークを除いて 0 から、[`SurfaceEdit`] と同じ数え方）を絞りにする。玉の前面は 0。\n中身（.zmx・カタログ）の絞りは使わない。系の絞り（絞りのブロックと `stop`）はちょうど 1 つ",
@@ -444,6 +449,7 @@
           "properties": {
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "medium": {
@@ -458,6 +464,7 @@
               "description": "間隔を満たす媒質（液浸の油・水など、硝材の名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質"
             },
             "t": {
+              "description": "間隔 [mm]（光の進む向きが正）",
               "format": "double",
               "type": "number"
             },
@@ -502,14 +509,17 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "reflectance": {
@@ -623,14 +633,17 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "source": {
@@ -731,14 +744,17 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "stop": {
@@ -765,6 +781,7 @@
               "type": "array"
             },
             "surfaces": {
+              "description": "面（前から順に。最後の面の厚さが次のブロックまでの間隔）",
               "items": {
                 "$ref": "#/$defs/SurfSpec"
               },
@@ -823,14 +840,17 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "source": {
@@ -949,7 +969,8 @@
             },
             "form": {
               "$ref": "#/$defs/SplitForm",
-              "default": "cube"
+              "default": "cube",
+              "description": "形: キューブ（`cube`、既定）・平板（`plate`）・厚さのない理想の面（`ideal`）"
             },
             "glass": {
               "default": "",
@@ -958,14 +979,17 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "pbs": {
@@ -1113,6 +1137,7 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "kind": {
@@ -1131,7 +1156,8 @@
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "offset": {
               "default": [
@@ -1149,6 +1175,7 @@
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "order": {
@@ -1197,6 +1224,7 @@
           "description": "ブロックの置き方（ON/OFF、偏心・傾き）",
           "properties": {
             "blocks": {
+              "description": "群の中のブロック（前から順に）",
               "items": {
                 "$ref": "#/$defs/Block"
               },
@@ -1218,18 +1246,22 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "name": {
               "default": "",
+              "description": "群の名前（表示だけ）",
               "type": "string"
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "role": {
@@ -1241,7 +1273,8 @@
                   "type": "null"
                 }
               ],
-              "default": null
+              "default": null,
+              "description": "群の役割（ズーム・フォーカス・固定。表示と既定の変数の組だけに使う）"
             },
             "shift": {
               "default": 0.0,
@@ -1303,6 +1336,7 @@
           "properties": {
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "port": {
@@ -1339,6 +1373,7 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "sensor": {
@@ -1361,6 +1396,7 @@
           "properties": {
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "type": {
@@ -1933,12 +1969,15 @@
       "description": "ブロックの面の欄（`surface_edits` と同じ数え方の面の番号と欄の名前。`index` は並びの値の何番目か）",
       "properties": {
         "block": {
+          "description": "ブロックの id",
           "type": "string"
         },
         "field": {
+          "description": "面の欄の名前（`c`・`t`・`k` など、`surface_edits` の項目の名前）",
           "type": "string"
         },
         "index": {
+          "description": "並びの値（非球面係数など）の何番目か（0 始まり）。並びでない欄は省く",
           "format": "uint",
           "minimum": 0,
           "type": [
@@ -1947,6 +1986,7 @@
           ]
         },
         "surface": {
+          "description": "ブロックの面の番号（`surface_edits` と同じ数え方、座標ブレークを除いて 0 から）",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -2799,9 +2839,11 @@
       "description": "ブロックの項目（状態の `set` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `decenter/0`）",
       "properties": {
         "block": {
+          "description": "ブロックの id",
           "type": "string"
         },
         "item": {
+          "description": "項目の名前（`t`・`shift`・`decenter/0` など）",
           "type": "string"
         }
       },
@@ -3948,10 +3990,12 @@
               "additionalProperties": false,
               "properties": {
                 "center_um": {
+                  "description": "中心の波長 [µm]",
                   "format": "double",
                   "type": "number"
                 },
                 "fwhm_um": {
+                  "description": "半値全幅 [µm]",
                   "format": "double",
                   "type": "number"
                 }
@@ -4069,18 +4113,22 @@
                   },
                   "off": {
                     "$ref": "#/$defs/OffMode",
-                    "default": "collapse"
+                    "default": "collapse",
+                    "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
                   },
                   "on": {
                     "default": true,
+                    "description": "系に入れるか（false で外す。外し方は `off`）",
                     "type": "boolean"
                   },
                   "reversed": {
                     "default": false,
+                    "description": "玉を裏返して置く（面の並びを逆にする）",
                     "type": "boolean"
                   },
                   "source": {
-                    "$ref": "#/$defs/LensSource"
+                    "$ref": "#/$defs/LensSource",
+                    "description": "玉の中身: 面を直接並べる（`surfaces`）・レンズカタログの品（`catalog`）・ファイルの玉（`file`）"
                   },
                   "stop": {
                     "description": "このブロックの面 i（座標ブレークを除いて 0 から、[`SurfaceEdit`] と同じ数え方）を絞りにする。玉の前面は 0。\n中身（.zmx・カタログ）の絞りは使わない。系の絞り（絞りのブロックと `stop`）はちょうど 1 つ",
@@ -4139,6 +4187,7 @@
                     "description": "間隔を満たす媒質（液浸の油・水など、硝材の名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質"
                   },
                   "t": {
+                    "description": "間隔 [mm]（光の進む向きが正）",
                     "format": "double",
                     "type": "number"
                   }
@@ -4176,10 +4225,12 @@
                   },
                   "off": {
                     "$ref": "#/$defs/OffMode",
-                    "default": "collapse"
+                    "default": "collapse",
+                    "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
                   },
                   "on": {
                     "default": true,
+                    "description": "系に入れるか（false で外す。外し方は `off`）",
                     "type": "boolean"
                   },
                   "reflectance": {
@@ -4287,10 +4338,12 @@
                   },
                   "off": {
                     "$ref": "#/$defs/OffMode",
-                    "default": "collapse"
+                    "default": "collapse",
+                    "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
                   },
                   "on": {
                     "default": true,
+                    "description": "系に入れるか（false で外す。外し方は `off`）",
                     "type": "boolean"
                   },
                   "source": {
@@ -4385,10 +4438,12 @@
                   },
                   "off": {
                     "$ref": "#/$defs/OffMode",
-                    "default": "collapse"
+                    "default": "collapse",
+                    "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
                   },
                   "on": {
                     "default": true,
+                    "description": "系に入れるか（false で外す。外し方は `off`）",
                     "type": "boolean"
                   },
                   "stop": {
@@ -4415,6 +4470,7 @@
                     "type": "array"
                   },
                   "surfaces": {
+                    "description": "面（前から順に。最後の面の厚さが次のブロックまでの間隔）",
                     "items": {
                       "$ref": "#/$defs/SurfSpec"
                     },
@@ -4458,10 +4514,12 @@
                   },
                   "off": {
                     "$ref": "#/$defs/OffMode",
-                    "default": "collapse"
+                    "default": "collapse",
+                    "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
                   },
                   "on": {
                     "default": true,
+                    "description": "系に入れるか（false で外す。外し方は `off`）",
                     "type": "boolean"
                   },
                   "source": {
@@ -4573,7 +4631,8 @@
                   },
                   "form": {
                     "$ref": "#/$defs/SplitForm",
-                    "default": "cube"
+                    "default": "cube",
+                    "description": "形: キューブ（`cube`、既定）・平板（`plate`）・厚さのない理想の面（`ideal`）"
                   },
                   "glass": {
                     "default": "",
@@ -4582,10 +4641,12 @@
                   },
                   "off": {
                     "$ref": "#/$defs/OffMode",
-                    "default": "collapse"
+                    "default": "collapse",
+                    "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
                   },
                   "on": {
                     "default": true,
+                    "description": "系に入れるか（false で外す。外し方は `off`）",
                     "type": "boolean"
                   },
                   "pbs": {
@@ -4741,7 +4802,8 @@
                   },
                   "off": {
                     "$ref": "#/$defs/OffMode",
-                    "default": "collapse"
+                    "default": "collapse",
+                    "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
                   },
                   "offset": {
                     "default": [
@@ -4759,6 +4821,7 @@
                   },
                   "on": {
                     "default": true,
+                    "description": "系に入れるか（false で外す。外し方は `off`）",
                     "type": "boolean"
                   },
                   "order": {
@@ -4814,14 +4877,17 @@
                   },
                   "name": {
                     "default": "",
+                    "description": "群の名前（表示だけ）",
                     "type": "string"
                   },
                   "off": {
                     "$ref": "#/$defs/OffMode",
-                    "default": "collapse"
+                    "default": "collapse",
+                    "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
                   },
                   "on": {
                     "default": true,
+                    "description": "系に入れるか（false で外す。外し方は `off`）",
                     "type": "boolean"
                   },
                   "role": {
@@ -4833,7 +4899,8 @@
                         "type": "null"
                       }
                     ],
-                    "default": null
+                    "default": null,
+                    "description": "群の役割（ズーム・フォーカス・固定。表示と既定の変数の組だけに使う）"
                   },
                   "shift": {
                     "default": 0.0,
@@ -4935,20 +5002,24 @@
                     "type": "array"
                   },
                   "from": {
+                    "description": "群の最初の面（.zmx の面の番号）。この面に始まる玉・鏡・面から",
                     "format": "uint",
                     "minimum": 0,
                     "type": "integer"
                   },
                   "name": {
                     "default": "",
+                    "description": "群の名前（表示だけ）",
                     "type": "string"
                   },
                   "off": {
                     "$ref": "#/$defs/OffMode",
-                    "default": "collapse"
+                    "default": "collapse",
+                    "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
                   },
                   "on": {
                     "default": true,
+                    "description": "系に入れるか（false で外す。外し方は `off`）",
                     "type": "boolean"
                   },
                   "role": {
@@ -4960,7 +5031,8 @@
                         "type": "null"
                       }
                     ],
-                    "default": null
+                    "default": null,
+                    "description": "群の役割（ズーム・フォーカス・固定）"
                   },
                   "shift": {
                     "default": 0.0,
@@ -5007,6 +5079,7 @@
                     "type": "array"
                   },
                   "to": {
+                    "description": "群の最後の面（.zmx の面の番号）。この面に始まる玉・鏡・面まで",
                     "format": "uint",
                     "minimum": 0,
                     "type": "integer"
@@ -5271,15 +5344,18 @@
       "properties": {
         "from": {
           "default": "",
+          "description": "元の状態の名前（省くと基本）",
           "type": "string"
         },
         "offset": {
           "default": 0.0,
+          "description": "足す値（既定 0）",
           "format": "double",
           "type": "number"
         },
         "scale": {
           "default": 1.0,
+          "description": "倍率（既定 1）",
           "format": "double",
           "type": "number"
         },
@@ -5291,10 +5367,12 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "元の行（省くと `to` と同じ行）"
         },
         "to": {
-          "$ref": "#/$defs/ValueAt"
+          "$ref": "#/$defs/ValueAt",
+          "description": "値を写される行"
         }
       },
       "required": [
@@ -6314,6 +6392,7 @@
               "$ref": "#/$defs/BlockRef"
             },
             "what": {
+              "description": "外す量（k・semi・mech・p1 …）",
               "type": "string"
             }
           },
@@ -6336,7 +6415,8 @@
             },
             "what": {
               "$ref": "#/$defs/SolveWhat",
-              "default": "t"
+              "default": "t",
+              "description": "外す量（`t` は厚さ、既定・`c` は曲率）"
             }
           },
           "required": [
@@ -6356,6 +6436,7 @@
               "type": "string"
             },
             "what": {
+              "description": "外す量（`add_pickup` の what と同じ名前）",
               "type": "string"
             }
           },
@@ -6372,6 +6453,7 @@
       "description": "系の値（状態の `system` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `wavelengths/1/um`）",
       "properties": {
         "system": {
+          "description": "系の値の名前（`wavelengths/1/um` など）",
           "type": "string"
         }
       },
@@ -6748,24 +6830,29 @@
           "type": "array"
         },
         "from": {
+          "description": "群の最初の面（.zmx の面の番号）。この面に始まる玉・鏡・面から",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "id": {
           "default": "",
+          "description": "群の id（状態の `set` などから指す名前）。省略は無名",
           "type": "string"
         },
         "name": {
           "default": "",
+          "description": "群の名前（表示だけ）",
           "type": "string"
         },
         "off": {
           "$ref": "#/$defs/OffMode",
-          "default": "collapse"
+          "default": "collapse",
+          "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
         },
         "on": {
           "default": true,
+          "description": "系に入れるか（false で外す。外し方は `off`）",
           "type": "boolean"
         },
         "role": {
@@ -6777,7 +6864,8 @@
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "description": "群の役割（ズーム・フォーカス・固定）"
         },
         "shift": {
           "default": 0.0,
@@ -6824,6 +6912,7 @@
           "type": "array"
         },
         "to": {
+          "description": "群の最後の面（.zmx の面の番号）。この面に始まる玉・鏡・面まで",
           "format": "uint",
           "minimum": 0,
           "type": "integer"

@@ -442,7 +442,9 @@ pub enum SolveWhat {
 pub enum EditOp {
     /// 面 at の前に面を入れる（surface は面の値の名前と値、[`lensbench_core::edit::SURF_FIELDS`]）
     InsertSurface {
+        /// 入れる位置（この番号の面の前。0 始まりの系の面）
         at: usize,
+        /// 入れる面の値（名前と値。省くと既定の面: 空気の平面）
         #[serde(default, skip_serializing_if = "Map::is_empty")]
         surface: Map<String, Value>,
     },
@@ -451,6 +453,7 @@ pub enum EditOp {
     /// 面の値を変える（名前と値、[`lensbench_core::edit::SURF_FIELDS`]。aperture は {"type": "circular", "max": 3, …} か null）
     SetSurface {
         surface: Ref,
+        /// 変える値（名前と値、書いた分だけ）
         fields: Map<String, Value>,
     },
     /// 面タイプを変える
@@ -460,22 +463,35 @@ pub enum EditOp {
         typ: String,
     },
     /// 材料を変える
-    SetMaterial { surface: Ref, material: String },
+    SetMaterial {
+        surface: Ref,
+        /// 材料の名前（硝材・MIRROR・モデルガラス `nd,vd` など。空か AIR は空気）
+        material: String,
+    },
     /// 面を絞りにする
     SetStop(StopOp<Ref>),
     /// ピックアップを置く
     AddPickup(PickupOp<Ref>),
     /// ピックアップを外す
-    RemovePickup { dst: Ref, what: String },
+    RemovePickup {
+        dst: Ref,
+        /// 外す量（`add_pickup` の what と同じ名前）
+        what: String,
+    },
     /// ソルブを置く
     AddSolve(SolveOp<Ref>),
     /// 円錐係数・半直径・機械半径・面タイプのパラメータのマクロのソルブを置く
     AddMacroSolve(MacroSolveOp<Ref>),
     /// 円錐係数・半直径・機械半径・面タイプのパラメータのマクロのソルブを外す（what は k・semi・mech・p1 …）
-    RemoveMacroSolve { surface: Ref, what: String },
+    RemoveMacroSolve {
+        surface: Ref,
+        /// 外す量（k・semi・mech・p1 …）
+        what: String,
+    },
     /// ソルブを外す
     RemoveSolve {
         surface: Ref,
+        /// 外す量（`t` は厚さ、既定・`c` は曲率）
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         what: SolveWhat,
     },
@@ -484,26 +500,40 @@ pub enum EditOp {
     /// before・after もここで
     SetSurfaceData {
         surface: Ref,
+        /// 面のデータ（serve の `surface_data` の data と同じ項目の名前、書いた分だけ）
         data: Map<String, Value>,
     },
     /// パラメータの値を変える（名前は set と同じ）
-    SetParam { param: String, value: Num },
+    SetParam {
+        /// パラメータの名前（`3.c`・`2.t` など、set と同じ）
+        param: String,
+        value: Num,
+    },
     /// 系の設定の項目を変える（[`crate::edit_ops::SYSTEM_KEYS`] の書いた分だけ。形は serve の `system_data` と同じ）
-    SetSystemData { data: Map<String, Value> },
+    SetSystemData {
+        /// 系の設定の項目（serve の `system_data` と同じ名前、書いた分だけ）
+        data: Map<String, Value>,
+    },
     /// 玉・群を作る（spans は面の範囲 [[最初, 最後], …]、pivot は既定 [0, 0, 0]）
     DefineUnit {
+        /// 玉・群の名前
         name: String,
+        /// 面の範囲 [[最初, 最後], …]（系の面の番号）
         spans: Vec<[usize; 2]>,
+        /// 回転の中心 [mm]（最初の範囲の最初の面の頂点が原点、その面の直前の座標系。既定 [0, 0, 0]）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pivot: Option<[Num; 3]>,
     },
     /// 玉・群を変える（書いた分だけ。範囲を変えるのは動き・移動が 0 のときだけ）
     SetUnit {
         unit: Ref,
+        /// 新しい名前
         #[serde(default, skip_serializing_if = "Option::is_none")]
         name: Option<String>,
+        /// 新しい面の範囲 [[最初, 最後], …]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         spans: Option<Vec<[usize; 2]>>,
+        /// 新しい回転の中心 [mm]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pivot: Option<[Num; 3]>,
     },
@@ -512,52 +542,102 @@ pub enum EditOp {
     /// 機構部品を置く（系ファイルの mechanics の要素と同じ形）
     AddMech { part: MechPart },
     /// 機構部品を変える（part は書いた項目だけ）
-    SetMech { mech: Ref, part: Map<String, Value> },
+    SetMech {
+        mech: Ref,
+        /// 変える項目（系ファイルの mechanics の要素と同じ名前、書いた分だけ）
+        part: Map<String, Value>,
+    },
     /// 機構部品を外す
     RemoveMech { mech: Ref },
     /// 多重構成の数
-    SetConfigCount { n: usize },
+    SetConfigCount {
+        /// 構成の数（1 以上）
+        n: usize,
+    },
     /// 多重構成の表の行（パラメータの構成ごとの値）
-    SetConfigRow { param: String, values: Vec<Num> },
+    SetConfigRow {
+        /// 行のパラメータの名前（`3.c`・`2.t` など）
+        param: String,
+        /// 構成ごとの値（構成 1 から順に）
+        values: Vec<Num>,
+    },
     /// 多重構成の表の材料の行（param は `N.material`、構成ごとの材料の名前）
-    SetConfigMaterials { param: String, names: Vec<String> },
+    SetConfigMaterials {
+        /// 行の名前（`N.material`）
+        param: String,
+        /// 構成ごとの材料の名前（構成 1 から順に）
+        names: Vec<String>,
+    },
     /// 多重構成の表の膜の行（param は `N.coating`、構成ごとの膜の名前。空は膜なし）
-    SetConfigCoatings { param: String, names: Vec<String> },
+    SetConfigCoatings {
+        /// 行の名前（`N.coating`）
+        param: String,
+        /// 構成ごとの膜の名前（構成 1 から順に、空は膜なし）
+        names: Vec<String>,
+    },
     /// 多重構成の表に行を足す（どの構成も今の値）
-    AddConfigRow { param: String },
+    AddConfigRow {
+        /// 足す行のパラメータの名前
+        param: String,
+    },
     /// 多重構成の表の行を外す
-    RemoveConfigRow { param: String },
+    RemoveConfigRow {
+        /// 外す行のパラメータの名前
+        param: String,
+    },
     /// 構成 k（1 始まり）を系に入れる
-    SetConfig { k: usize },
+    SetConfig {
+        /// 構成の番号（1 始まり）
+        k: usize,
+    },
     /// 構成を at（1 始まり）に入れる。from の構成の値で（既定は今の構成、pickup なら 1）、pickup なら from を写す
     InsertConfig {
+        /// 入れる位置（1 始まり、この番号の構成になる）
         at: usize,
+        /// 値を取る構成（1 始まり。既定は今の構成、pickup なら 1）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<usize>,
+        /// 値を写すだけでなく、from の構成のピックアップにする
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         pickup: bool,
     },
     /// 構成 k を外す
-    RemoveConfig { k: usize },
+    RemoveConfig {
+        /// 外す構成の番号（1 始まり）
+        k: usize,
+    },
     /// 表の行 param の構成 k を構成 from から写す（× scale + offset）。row があれば表の別の行 row（同じ量の種類の行）の
     /// 構成 from から写す（OpticStudio の構成のピックアップの元の行。OpticStudio が拾わない下の行・後の構成からのものは .zmx に値だけ書く）
     SetConfigPickup {
+        /// 行のパラメータの名前
         param: String,
+        /// 写される構成（1 始まり）
         k: usize,
+        /// 元の構成（1 始まり）
         from: usize,
+        /// 元の行（省くと param と同じ行）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         row: Option<String>,
+        /// 倍率（既定 1）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         scale: Option<Num>,
+        /// 足す値（既定 0）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         offset: Option<Num>,
     },
     /// 表の行 param の構成 k の写しをやめる
-    RemoveConfigPickup { param: String, k: usize },
+    RemoveConfigPickup {
+        /// 行のパラメータの名前
+        param: String,
+        /// 写しをやめる構成（1 始まり）
+        k: usize,
+    },
     /// 熱の構成を作る（OpticStudio の Make Thermal、[`lensbench_core::thermal`]）。今の構成を構成 1 にし、temps の温度
     /// [°C] ごとに構成を足す。pressures は足す構成の気圧 [atm]（省くと今の気圧）
     MakeThermal {
+        /// 足す構成の温度 [°C]
         temps: Vec<Num>,
+        /// 足す構成の気圧 [atm]（temps と同じ数。省くと今の気圧）
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pressures: Vec<Num>,
     },
@@ -607,15 +687,24 @@ pub enum SurfaceOp {
     /// ピックアップを置く
     AddPickup(PickupOp<BlockRef>),
     /// マクロのソルブを外す（what は k・semi・mech・p1 …）
-    RemoveMacroSolve { surface: BlockRef, what: String },
+    RemoveMacroSolve {
+        surface: BlockRef,
+        /// 外す量（k・semi・mech・p1 …）
+        what: String,
+    },
     /// ソルブを外す
     RemoveSolve {
         surface: BlockRef,
+        /// 外す量（`t` は厚さ、既定・`c` は曲率）
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         what: SolveWhat,
     },
     /// ピックアップを外す
-    RemovePickup { dst: BlockRef, what: String },
+    RemovePickup {
+        dst: BlockRef,
+        /// 外す量（`add_pickup` の what と同じ名前）
+        what: String,
+    },
 }
 
 impl SurfaceOp {

@@ -17,16 +17,21 @@ use std::sync::Arc;
 /// にする。数でない値は写すだけ
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct StatePick {
+    /// 値を写される行
     pub to: ValueAt,
+    /// 元の状態の名前（省くと基本）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub from: String,
+    /// 元の行（省くと `to` と同じ行）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub src: Option<ValueAt>,
+    /// 倍率（既定 1）
     #[serde(
         default = "crate::defaults::one_f64",
         skip_serializing_if = "crate::defaults::is_one"
     )]
     pub scale: f64,
+    /// 足す値（既定 0）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub offset: f64,
 }

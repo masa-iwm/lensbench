@@ -22,76 +22,121 @@ pub enum DocOp {
     /// `type` と `id` は変えられない（別の種類にするときは remove_block と insert_block）。`surface_edits` を変えると、
     /// 状態の `surface_edits` のうち基本と同じ値の項目は新しい値に合わせる（状態で変えた項目は残す）
     SetBlock {
+        /// 変えるブロックの id
         block: String,
+        /// 変える項目（ブロックの JSON の項目名と値、null は既定に戻す）
         fields: Map<String, Value>,
     },
     /// ブロックを足す。`after`・`before` は同じ並びのブロックの id（どちらも無ければ最上位の並びの最後、
     /// `into` があればその群の並びの最後）。id は文書の中で別々に
     InsertBlock {
+        /// 足すブロック
         block: Box<Block>,
+        /// このブロック（id）のすぐ後に置く
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<String>,
+        /// このブロック（id）のすぐ前に置く
         #[serde(default, skip_serializing_if = "Option::is_none")]
         before: Option<String>,
-        /// 群の id
+        /// この群（id）の並びの最後に置く
         #[serde(default, skip_serializing_if = "Option::is_none")]
         into: Option<String>,
     },
     /// ブロック `after`（id）のすぐ後の空気（id の無い間隔）の項目を変える（`t`・`medium` など。null は項目を消す）。
     /// 空気が無ければ足す。`after` が無ければ前の絞り（先頭の id の無い絞り）の後の空気
     SetAir {
+        /// この id のブロックのすぐ後の空気（省くと前の絞りの後の空気）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<String>,
+        /// 変える項目（`t`・`medium` など、null は項目を消す）
         fields: Map<String, Value>,
     },
     /// ブロック `block`（id）を消す（群・BS は中のブロックごと）。消えたブロックを指す参照（状態の値・ピックアップ・
     /// 光束の折り返し・`surface_ops`・機構部品の `on`・`holds`・`glrs`）も消す。視野の条件の面・合流（`join`）が指していれば誤り
-    RemoveBlock { block: String },
+    RemoveBlock {
+        /// 消すブロックの id
+        block: String,
+    },
     /// ブロック `block`（id）を動かす。`after`・`before`・`into` は insert_block と同じ（群への出し入れもこれで）
     MoveBlock {
+        /// 動かすブロックの id
         block: String,
+        /// このブロック（id）のすぐ後へ
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<String>,
+        /// このブロック（id）のすぐ前へ
         #[serde(default, skip_serializing_if = "Option::is_none")]
         before: Option<String>,
+        /// この群（id）の並びの最後へ
         #[serde(default, skip_serializing_if = "Option::is_none")]
         into: Option<String>,
     },
     /// ブロック `block` の id を `to` にする。id を指す参照（状態の値の鍵・面の参照など）も一緒に直す
-    RenameBlock { block: String, to: String },
+    RenameBlock {
+        /// 今の id
+        block: String,
+        /// 新しい id
+        to: String,
+    },
     /// 同じ並びのブロック `first` から `last` まで（間の空気も）を、id `group` の群にまとめる（その場所に置く）
     Group {
+        /// まとめる最初のブロックの id
         first: String,
+        /// まとめる最後のブロックの id
         last: String,
+        /// 作る群の id
         group: String,
     },
     /// 群 `group` を解く: 中のブロックをその場所に戻し、群を指す参照（状態の値など）を消す
-    Ungroup { group: String },
+    Ungroup {
+        /// 解く群の id
+        group: String,
+    },
     /// 状態 `state` を足す。`from` があればその状態の値を写す。`after` の状態のすぐ後（無ければ最後）に置く
     AddState {
+        /// 足す状態の名前
         state: String,
+        /// 値を写す状態の名前（省くと空の状態）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<String>,
+        /// この状態のすぐ後に置く（省くと最後）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<String>,
     },
     /// 状態の名前を変える（光束の `state`・ピックアップの `from` も）
-    RenameState { state: String, to: String },
+    RenameState {
+        /// 今の名前
+        state: String,
+        /// 新しい名前
+        to: String,
+    },
     /// 状態を消す（ほかの状態のピックアップでこの状態から写すものも消す）。光束が当てていれば誤り
-    RemoveState { state: String },
+    RemoveState {
+        /// 消す状態の名前
+        state: String,
+    },
     /// 状態 `state` の値を変える。`block` があればそのブロックの項目（状態の `set`）、無ければ系の値（状態の
     /// `system`）。null はその項目を状態から外す（基本の値に戻る）
     SetState {
+        /// 状態の名前
         state: String,
+        /// 値を変えるブロックの id（省くと系の値）
         #[serde(default, skip_serializing_if = "Option::is_none")]
         block: Option<String>,
+        /// 変える項目と値（null は状態から外す）
         fields: Map<String, Value>,
     },
     /// 系の値を変える（プロジェクトの JSON の最上位の項目名と値。null は項目を消して既定に戻す）。`blocks` は変えられない
-    SetProject { fields: Map<String, Value> },
+    SetProject {
+        /// 変える項目（プロジェクトの JSON の最上位の項目名と値、null は既定に戻す）
+        fields: Map<String, Value>,
+    },
     /// ブロックの並びをまるごと置き換える（id の無いブロックの形が変わるときなど、ほかの操作で書けない変更）。
     /// 消えたブロックを指す参照は直さない（残っていれば誤り）
-    ReplaceBlocks { blocks: Vec<Block> },
+    ReplaceBlocks {
+        /// 新しいブロックの並び
+        blocks: Vec<Block>,
+    },
 }
 
 /// 並び v（JSON）の中で id のブロックの道（群・BS の口の先も）: 途中の (番号, 鍵) と最後の番号

@@ -34,6 +34,7 @@
           "description": "面 at の前に面を入れる（surface は面の値の名前と値、[`lensbench_core::edit::SURF_FIELDS`]）",
           "properties": {
             "at": {
+              "description": "入れる位置（この番号の面の前。0 始まりの系の面）",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -44,6 +45,7 @@
             },
             "surface": {
               "additionalProperties": true,
+              "description": "入れる面の値（名前と値。省くと既定の面: 空気の平面）",
               "type": "object"
             }
           },
@@ -77,6 +79,7 @@
           "properties": {
             "fields": {
               "additionalProperties": true,
+              "description": "変える値（名前と値、書いた分だけ）",
               "type": "object"
             },
             "op": {
@@ -121,6 +124,7 @@
           "description": "材料を変える",
           "properties": {
             "material": {
+              "description": "材料の名前（硝材・MIRROR・モデルガラス `nd,vd` など。空か AIR は空気）",
               "type": "string"
             },
             "op": {
@@ -226,6 +230,7 @@
               "type": "string"
             },
             "what": {
+              "description": "外す量（`add_pickup` の what と同じ名前）",
               "type": "string"
             }
           },
@@ -345,6 +350,7 @@
               "$ref": "#/$defs/Ref"
             },
             "what": {
+              "description": "外す量（k・semi・mech・p1 …）",
               "type": "string"
             }
           },
@@ -368,7 +374,8 @@
             },
             "what": {
               "$ref": "#/$defs/SolveWhat",
-              "default": "t"
+              "default": "t",
+              "description": "外す量（`t` は厚さ、既定・`c` は曲率）"
             }
           },
           "required": [
@@ -383,6 +390,7 @@
           "properties": {
             "data": {
               "additionalProperties": true,
+              "description": "面のデータ（serve の `surface_data` の data と同じ項目の名前、書いた分だけ）",
               "type": "object"
             },
             "op": {
@@ -409,6 +417,7 @@
               "type": "string"
             },
             "param": {
+              "description": "パラメータの名前（`3.c`・`2.t` など、set と同じ）",
               "type": "string"
             },
             "value": {
@@ -428,6 +437,7 @@
           "properties": {
             "data": {
               "additionalProperties": true,
+              "description": "系の設定の項目（serve の `system_data` と同じ名前、書いた分だけ）",
               "type": "object"
             },
             "op": {
@@ -446,6 +456,7 @@
           "description": "玉・群を作る（spans は面の範囲 [[最初, 最後], …]、pivot は既定 [0, 0, 0]）",
           "properties": {
             "name": {
+              "description": "玉・群の名前",
               "type": "string"
             },
             "op": {
@@ -453,6 +464,7 @@
               "type": "string"
             },
             "pivot": {
+              "description": "回転の中心 [mm]（最初の範囲の最初の面の頂点が原点、その面の直前の座標系。既定 [0, 0, 0]）",
               "items": {
                 "$ref": "#/$defs/Num"
               },
@@ -464,6 +476,7 @@
               ]
             },
             "spans": {
+              "description": "面の範囲 [[最初, 最後], …]（系の面の番号）",
               "items": {
                 "items": {
                   "format": "uint",
@@ -489,6 +502,7 @@
           "description": "玉・群を変える（書いた分だけ。範囲を変えるのは動き・移動が 0 のときだけ）",
           "properties": {
             "name": {
+              "description": "新しい名前",
               "type": [
                 "string",
                 "null"
@@ -499,6 +513,7 @@
               "type": "string"
             },
             "pivot": {
+              "description": "新しい回転の中心 [mm]",
               "items": {
                 "$ref": "#/$defs/Num"
               },
@@ -510,6 +525,7 @@
               ]
             },
             "spans": {
+              "description": "新しい面の範囲 [[最初, 最後], …]",
               "items": {
                 "items": {
                   "format": "uint",
@@ -584,6 +600,7 @@
             },
             "part": {
               "additionalProperties": true,
+              "description": "変える項目（系ファイルの mechanics の要素と同じ名前、書いた分だけ）",
               "type": "object"
             }
           },
@@ -617,6 +634,7 @@
           "description": "多重構成の数",
           "properties": {
             "n": {
+              "description": "構成の数（1 以上）",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -641,9 +659,11 @@
               "type": "string"
             },
             "param": {
+              "description": "行のパラメータの名前（`3.c`・`2.t` など）",
               "type": "string"
             },
             "values": {
+              "description": "構成ごとの値（構成 1 から順に）",
               "items": {
                 "$ref": "#/$defs/Num"
               },
@@ -662,6 +682,7 @@
           "description": "多重構成の表の材料の行（param は `N.material`、構成ごとの材料の名前）",
           "properties": {
             "names": {
+              "description": "構成ごとの材料の名前（構成 1 から順に）",
               "items": {
                 "type": "string"
               },
@@ -672,6 +693,7 @@
               "type": "string"
             },
             "param": {
+              "description": "行の名前（`N.material`）",
               "type": "string"
             }
           },
@@ -687,6 +709,7 @@
           "description": "多重構成の表の膜の行（param は `N.coating`、構成ごとの膜の名前。空は膜なし）",
           "properties": {
             "names": {
+              "description": "構成ごとの膜の名前（構成 1 から順に、空は膜なし）",
               "items": {
                 "type": "string"
               },
@@ -697,6 +720,7 @@
               "type": "string"
             },
             "param": {
+              "description": "行の名前（`N.coating`）",
               "type": "string"
             }
           },
@@ -716,6 +740,7 @@
               "type": "string"
             },
             "param": {
+              "description": "足す行のパラメータの名前",
               "type": "string"
             }
           },
@@ -734,6 +759,7 @@
               "type": "string"
             },
             "param": {
+              "description": "外す行のパラメータの名前",
               "type": "string"
             }
           },
@@ -748,6 +774,7 @@
           "description": "構成 k（1 始まり）を系に入れる",
           "properties": {
             "k": {
+              "description": "構成の番号（1 始まり）",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -768,11 +795,13 @@
           "description": "構成を at（1 始まり）に入れる。from の構成の値で（既定は今の構成、pickup なら 1）、pickup なら from を写す",
           "properties": {
             "at": {
+              "description": "入れる位置（1 始まり、この番号の構成になる）",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
             },
             "from": {
+              "description": "値を取る構成（1 始まり。既定は今の構成、pickup なら 1）",
               "format": "uint",
               "minimum": 0,
               "type": [
@@ -785,6 +814,7 @@
               "type": "string"
             },
             "pickup": {
+              "description": "値を写すだけでなく、from の構成のピックアップにする",
               "type": "boolean"
             }
           },
@@ -799,6 +829,7 @@
           "description": "構成 k を外す",
           "properties": {
             "k": {
+              "description": "外す構成の番号（1 始まり）",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -819,11 +850,13 @@
           "description": "表の行 param の構成 k を構成 from から写す（× scale + offset）。row があれば表の別の行 row（同じ量の種類の行）の\n構成 from から写す（OpticStudio の構成のピックアップの元の行。OpticStudio が拾わない下の行・後の構成からのものは .zmx に値だけ書く）",
           "properties": {
             "from": {
+              "description": "元の構成（1 始まり）",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
             },
             "k": {
+              "description": "写される構成（1 始まり）",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -836,16 +869,19 @@
                 {
                   "type": "null"
                 }
-              ]
+              ],
+              "description": "足す値（既定 0）"
             },
             "op": {
               "const": "set_config_pickup",
               "type": "string"
             },
             "param": {
+              "description": "行のパラメータの名前",
               "type": "string"
             },
             "row": {
+              "description": "元の行（省くと param と同じ行）",
               "type": [
                 "string",
                 "null"
@@ -859,7 +895,8 @@
                 {
                   "type": "null"
                 }
-              ]
+              ],
+              "description": "倍率（既定 1）"
             }
           },
           "required": [
@@ -875,6 +912,7 @@
           "description": "表の行 param の構成 k の写しをやめる",
           "properties": {
             "k": {
+              "description": "写しをやめる構成（1 始まり）",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
@@ -884,6 +922,7 @@
               "type": "string"
             },
             "param": {
+              "description": "行のパラメータの名前",
               "type": "string"
             }
           },
@@ -903,12 +942,14 @@
               "type": "string"
             },
             "pressures": {
+              "description": "足す構成の気圧 [atm]（temps と同じ数。省くと今の気圧）",
               "items": {
                 "$ref": "#/$defs/Num"
               },
               "type": "array"
             },
             "temps": {
+              "description": "足す構成の温度 [°C]",
               "items": {
                 "$ref": "#/$defs/Num"
               },

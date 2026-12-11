@@ -9,9 +9,13 @@ use std::fmt;
 /// ブロックの面の欄（`surface_edits` と同じ数え方の面の番号と欄の名前。`index` は並びの値の何番目か）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FaceAt {
+    /// ブロックの id
     pub block: String,
+    /// ブロックの面の番号（`surface_edits` と同じ数え方、座標ブレークを除いて 0 から）
     pub surface: usize,
+    /// 面の欄の名前（`c`・`t`・`k` など、`surface_edits` の項目の名前）
     pub field: String,
+    /// 並びの値（非球面係数など）の何番目か（0 始まり）。並びでない欄は省く
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub index: Option<usize>,
 }
@@ -19,13 +23,16 @@ pub struct FaceAt {
 /// ブロックの項目（状態の `set` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `decenter/0`）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ItemAt {
+    /// ブロックの id
     pub block: String,
+    /// 項目の名前（`t`・`shift`・`decenter/0` など）
     pub item: String,
 }
 
 /// 系の値（状態の `system` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `wavelengths/1/um`）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SystemAt {
+    /// 系の値の名前（`wavelengths/1/um` など）
     pub system: String,
 }
 

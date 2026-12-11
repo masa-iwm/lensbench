@@ -114,8 +114,10 @@ pub enum OffMode {
 /// ブロックの置き方（ON/OFF、偏心・傾き）
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 pub struct Place {
+    /// 系に入れるか（false で外す。外し方は `off`）
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub on: bool,
+    /// `on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub off: OffMode,
     /// 偏心 [mm]
@@ -385,9 +387,12 @@ impl JsonSchema for LensSource {
 #[serde(remote = "Self", tag = "type", rename_all = "snake_case")]
 pub enum Block {
     Lens {
+        /// ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
+        /// 玉の中身: 面を直接並べる（`surfaces`）・レンズカタログの品（`catalog`）・ファイルの玉（`file`）
         source: LensSource,
+        /// 玉を裏返して置く（面の並びを逆にする）
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         reversed: bool,
         /// 玉の縁（縁の輪と円柱）の仕上げ（非順次の追跡だけ）。反射率を書くと縁は光を通さない（塗った縁）
@@ -399,8 +404,10 @@ pub enum Block {
         faces: FaceMods,
     },
     Air {
+        /// ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
+        /// 間隔 [mm]（光の進む向きが正）
         t: f64,
         /// 間隔を満たす媒質（液浸の油・水など、硝材の名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -408,6 +415,7 @@ pub enum Block {
     },
     /// 絞り（空気中のダミー面）
     Stop {
+        /// ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
         /// 絞りの面の半直径 [mm]（数だけで、面の `semi` と違い "auto" は書けない。省略は 0）。光線は切らない（切るのは `aperture`）
@@ -429,6 +437,7 @@ pub enum Block {
     },
     /// 鏡。面は `surface`（[`SurfSpec`]。働きを書かなければ反射、厚さ・媒質は書けない）
     Mirror {
+        /// ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
         /// 折り曲げの角 x・y [deg]。鏡の前後で同じ角だけ回し、光軸が反射した向きに従う（後ろは回す順を逆にして、
@@ -452,8 +461,10 @@ pub enum Block {
     },
     /// 空気中の面の並び（玉に分けない）
     Surfaces {
+        /// ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
+        /// 面（前から順に。最後の面の厚さが次のブロックまでの間隔）
         surfaces: Vec<SurfSpec>,
         #[serde(flatten)]
         place: Place,
@@ -462,6 +473,7 @@ pub enum Block {
     },
     /// 取り込み: .zmx・lensbench の系（`source.file`）か、ユーザーカタログの項目（`source.user`、群と同じに入れる）
     Import {
+        /// ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
         source: ImportSource,
@@ -475,6 +487,7 @@ pub enum Block {
     },
     /// ビームスプリッター（[`SplitterSpec`]）。id が要る
     Splitter {
+        /// ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
         /// カタログの BS: 中身（形・寸法・硝材・膜・分岐比）は品から引き、ブロックには使い方（angle・arm・ports・at）
@@ -488,6 +501,7 @@ pub enum Block {
     },
     /// プリズム（直角プリズム・ダハ・コーナーキューブ・ナイフエッジの直角プリズムミラー、[`crate::prism::PrismSpec`]）
     Prism {
+        /// ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
         #[serde(flatten)]
@@ -497,15 +511,19 @@ pub enum Block {
         place: Place,
     },
     Group {
+        /// ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
+        /// 群の名前（表示だけ）
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         name: String,
+        /// 群の役割（ズーム・フォーカス・固定。表示と既定の変数の組だけに使う）
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         role: Option<Role>,
         /// 群の移動 [mm]（光の進む向きが正）。前の間隔に足し、後の間隔から引く
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         shift: f64,
+        /// 群の中のブロック（前から順に）
         blocks: Vec<Block>,
         #[serde(flatten)]
         place: Place,
@@ -517,6 +535,7 @@ pub enum Block {
     /// 並びの最後に置く。BS を通った後は、出た口の分岐へ進む（分岐の無い BS で、1 回目に出た口へ出れば BS の後の
     /// ブロックへ続く。ほかの口へ出ればシステムはそこで終わる）
     Join {
+        /// ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
         /// 入る BS の id
@@ -695,13 +714,18 @@ pub enum Role {
 /// .zmx の取り込みの中の群（玉モード）: 面 from〜to に始まる玉・鏡・面と、その間の空気
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 pub struct ZmxGroup {
+    /// 群の id（状態の `set` などから指す名前）。省略は無名
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub id: String,
+    /// 群の名前（表示だけ）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub name: String,
+    /// 群の役割（ズーム・フォーカス・固定）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub role: Option<Role>,
+    /// 群の最初の面（.zmx の面の番号）。この面に始まる玉・鏡・面から
     pub from: usize,
+    /// 群の最後の面（.zmx の面の番号）。この面に始まる玉・鏡・面まで
     pub to: usize,
     /// 群の移動 [mm]。前の間隔の値（.zmx の厚さの向き）に足し、後の間隔から引く
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]

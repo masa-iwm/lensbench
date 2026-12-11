@@ -126,6 +126,7 @@ impl Ports {
 /// splitter ブロックの中身（[`Block::Splitter`]）
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 pub struct SplitterSpec {
+    /// 形: キューブ（`cube`、既定）・平板（`plate`）・厚さのない理想の面（`ideal`）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub form: SplitForm,
     /// キューブの一辺 [mm]

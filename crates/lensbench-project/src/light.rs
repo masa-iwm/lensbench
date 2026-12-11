@@ -38,7 +38,12 @@ pub struct LightSource {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Spectrum {
     /// ガウス形（中心と半値全幅 [µm]）
-    Gaussian { center_um: f64, fwhm_um: f64 },
+    Gaussian {
+        /// 中心の波長 [µm]
+        center_um: f64,
+        /// 半値全幅 [µm]
+        fwhm_um: f64,
+    },
     /// 表 `[[波長 µm, 重み], …]`（波長の順。間は線形に補間し、外は 0）
     Table(Vec<[f64; 2]>),
 }

@@ -123,22 +123,27 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "reversed": {
               "default": false,
+              "description": "玉を裏返して置く（面の並びを逆にする）",
               "type": "boolean"
             },
             "source": {
-              "$ref": "#/$defs/LensSource"
+              "$ref": "#/$defs/LensSource",
+              "description": "玉の中身: 面を直接並べる（`surfaces`）・レンズカタログの品（`catalog`）・ファイルの玉（`file`）"
             },
             "stop": {
               "description": "このブロックの面 i（座標ブレークを除いて 0 から、[`SurfaceEdit`] と同じ数え方）を絞りにする。玉の前面は 0。\n中身（.zmx・カタログ）の絞りは使わない。系の絞り（絞りのブロックと `stop`）はちょうど 1 つ",
@@ -193,6 +198,7 @@
           "properties": {
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "medium": {
@@ -207,6 +213,7 @@
               "description": "間隔を満たす媒質（液浸の油・水など、硝材の名前か屈折率の数）。省略は空気。最後の間隔なら像空間の媒質"
             },
             "t": {
+              "description": "間隔 [mm]（光の進む向きが正）",
               "format": "double",
               "type": "number"
             },
@@ -251,14 +258,17 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "reflectance": {
@@ -372,14 +382,17 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "source": {
@@ -480,14 +493,17 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "stop": {
@@ -514,6 +530,7 @@
               "type": "array"
             },
             "surfaces": {
+              "description": "面（前から順に。最後の面の厚さが次のブロックまでの間隔）",
               "items": {
                 "$ref": "#/$defs/SurfSpec"
               },
@@ -572,14 +589,17 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "source": {
@@ -698,7 +718,8 @@
             },
             "form": {
               "$ref": "#/$defs/SplitForm",
-              "default": "cube"
+              "default": "cube",
+              "description": "形: キューブ（`cube`、既定）・平板（`plate`）・厚さのない理想の面（`ideal`）"
             },
             "glass": {
               "default": "",
@@ -707,14 +728,17 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "pbs": {
@@ -862,6 +886,7 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "kind": {
@@ -880,7 +905,8 @@
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "offset": {
               "default": [
@@ -898,6 +924,7 @@
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "order": {
@@ -946,6 +973,7 @@
           "description": "ブロックの置き方（ON/OFF、偏心・傾き）",
           "properties": {
             "blocks": {
+              "description": "群の中のブロック（前から順に）",
               "items": {
                 "$ref": "#/$defs/Block"
               },
@@ -967,18 +995,22 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "name": {
               "default": "",
+              "description": "群の名前（表示だけ）",
               "type": "string"
             },
             "off": {
               "$ref": "#/$defs/OffMode",
-              "default": "collapse"
+              "default": "collapse",
+              "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
             },
             "on": {
               "default": true,
+              "description": "系に入れるか（false で外す。外し方は `off`）",
               "type": "boolean"
             },
             "role": {
@@ -990,7 +1022,8 @@
                   "type": "null"
                 }
               ],
-              "default": null
+              "default": null,
+              "description": "群の役割（ズーム・フォーカス・固定。表示と既定の変数の組だけに使う）"
             },
             "shift": {
               "default": 0.0,
@@ -1052,6 +1085,7 @@
           "properties": {
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set`・面のピックアップ・`join` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "port": {
@@ -1088,6 +1122,7 @@
             },
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "sensor": {
@@ -1110,6 +1145,7 @@
           "properties": {
             "id": {
               "default": "",
+              "description": "ブロックの id（状態の `set` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない",
               "type": "string"
             },
             "type": {
@@ -1227,10 +1263,12 @@
           "description": "ブロック `block`（id）の項目を変える（ブロックの JSON の項目名と値。null はその項目を消して既定に戻す）。\n`type` と `id` は変えられない（別の種類にするときは remove_block と insert_block）。`surface_edits` を変えると、\n状態の `surface_edits` のうち基本と同じ値の項目は新しい値に合わせる（状態で変えた項目は残す）",
           "properties": {
             "block": {
+              "description": "変えるブロックの id",
               "type": "string"
             },
             "fields": {
               "additionalProperties": true,
+              "description": "変える項目（ブロックの JSON の項目名と値、null は既定に戻す）",
               "type": "object"
             },
             "op": {
@@ -1250,22 +1288,25 @@
           "description": "ブロックを足す。`after`・`before` は同じ並びのブロックの id（どちらも無ければ最上位の並びの最後、\n`into` があればその群の並びの最後）。id は文書の中で別々に",
           "properties": {
             "after": {
+              "description": "このブロック（id）のすぐ後に置く",
               "type": [
                 "string",
                 "null"
               ]
             },
             "before": {
+              "description": "このブロック（id）のすぐ前に置く",
               "type": [
                 "string",
                 "null"
               ]
             },
             "block": {
-              "$ref": "#/$defs/Block"
+              "$ref": "#/$defs/Block",
+              "description": "足すブロック"
             },
             "into": {
-              "description": "群の id",
+              "description": "この群（id）の並びの最後に置く",
               "type": [
                 "string",
                 "null"
@@ -1287,6 +1328,7 @@
           "description": "ブロック `after`（id）のすぐ後の空気（id の無い間隔）の項目を変える（`t`・`medium` など。null は項目を消す）。\n空気が無ければ足す。`after` が無ければ前の絞り（先頭の id の無い絞り）の後の空気",
           "properties": {
             "after": {
+              "description": "この id のブロックのすぐ後の空気（省くと前の絞りの後の空気）",
               "type": [
                 "string",
                 "null"
@@ -1294,6 +1336,7 @@
             },
             "fields": {
               "additionalProperties": true,
+              "description": "変える項目（`t`・`medium` など、null は項目を消す）",
               "type": "object"
             },
             "op": {
@@ -1312,6 +1355,7 @@
           "description": "ブロック `block`（id）を消す（群・BS は中のブロックごと）。消えたブロックを指す参照（状態の値・ピックアップ・\n光束の折り返し・`surface_ops`・機構部品の `on`・`holds`・`glrs`）も消す。視野の条件の面・合流（`join`）が指していれば誤り",
           "properties": {
             "block": {
+              "description": "消すブロックの id",
               "type": "string"
             },
             "op": {
@@ -1330,21 +1374,25 @@
           "description": "ブロック `block`（id）を動かす。`after`・`before`・`into` は insert_block と同じ（群への出し入れもこれで）",
           "properties": {
             "after": {
+              "description": "このブロック（id）のすぐ後へ",
               "type": [
                 "string",
                 "null"
               ]
             },
             "before": {
+              "description": "このブロック（id）のすぐ前へ",
               "type": [
                 "string",
                 "null"
               ]
             },
             "block": {
+              "description": "動かすブロックの id",
               "type": "string"
             },
             "into": {
+              "description": "この群（id）の並びの最後へ",
               "type": [
                 "string",
                 "null"
@@ -1366,6 +1414,7 @@
           "description": "ブロック `block` の id を `to` にする。id を指す参照（状態の値の鍵・面の参照など）も一緒に直す",
           "properties": {
             "block": {
+              "description": "今の id",
               "type": "string"
             },
             "op": {
@@ -1373,6 +1422,7 @@
               "type": "string"
             },
             "to": {
+              "description": "新しい id",
               "type": "string"
             }
           },
@@ -1388,12 +1438,15 @@
           "description": "同じ並びのブロック `first` から `last` まで（間の空気も）を、id `group` の群にまとめる（その場所に置く）",
           "properties": {
             "first": {
+              "description": "まとめる最初のブロックの id",
               "type": "string"
             },
             "group": {
+              "description": "作る群の id",
               "type": "string"
             },
             "last": {
+              "description": "まとめる最後のブロックの id",
               "type": "string"
             },
             "op": {
@@ -1414,6 +1467,7 @@
           "description": "群 `group` を解く: 中のブロックをその場所に戻し、群を指す参照（状態の値など）を消す",
           "properties": {
             "group": {
+              "description": "解く群の id",
               "type": "string"
             },
             "op": {
@@ -1432,12 +1486,14 @@
           "description": "状態 `state` を足す。`from` があればその状態の値を写す。`after` の状態のすぐ後（無ければ最後）に置く",
           "properties": {
             "after": {
+              "description": "この状態のすぐ後に置く（省くと最後）",
               "type": [
                 "string",
                 "null"
               ]
             },
             "from": {
+              "description": "値を写す状態の名前（省くと空の状態）",
               "type": [
                 "string",
                 "null"
@@ -1448,6 +1504,7 @@
               "type": "string"
             },
             "state": {
+              "description": "足す状態の名前",
               "type": "string"
             }
           },
@@ -1466,9 +1523,11 @@
               "type": "string"
             },
             "state": {
+              "description": "今の名前",
               "type": "string"
             },
             "to": {
+              "description": "新しい名前",
               "type": "string"
             }
           },
@@ -1488,6 +1547,7 @@
               "type": "string"
             },
             "state": {
+              "description": "消す状態の名前",
               "type": "string"
             }
           },
@@ -1502,6 +1562,7 @@
           "description": "状態 `state` の値を変える。`block` があればそのブロックの項目（状態の `set`）、無ければ系の値（状態の\n`system`）。null はその項目を状態から外す（基本の値に戻る）",
           "properties": {
             "block": {
+              "description": "値を変えるブロックの id（省くと系の値）",
               "type": [
                 "string",
                 "null"
@@ -1509,6 +1570,7 @@
             },
             "fields": {
               "additionalProperties": true,
+              "description": "変える項目と値（null は状態から外す）",
               "type": "object"
             },
             "op": {
@@ -1516,6 +1578,7 @@
               "type": "string"
             },
             "state": {
+              "description": "状態の名前",
               "type": "string"
             }
           },
@@ -1532,6 +1595,7 @@
           "properties": {
             "fields": {
               "additionalProperties": true,
+              "description": "変える項目（プロジェクトの JSON の最上位の項目名と値、null は既定に戻す）",
               "type": "object"
             },
             "op": {
@@ -1550,6 +1614,7 @@
           "description": "ブロックの並びをまるごと置き換える（id の無いブロックの形が変わるときなど、ほかの操作で書けない変更）。\n消えたブロックを指す参照は直さない（残っていれば誤り）",
           "properties": {
             "blocks": {
+              "description": "新しいブロックの並び",
               "items": {
                 "$ref": "#/$defs/Block"
               },
@@ -3857,6 +3922,7 @@
               "$ref": "#/$defs/BlockRef"
             },
             "what": {
+              "description": "外す量（k・semi・mech・p1 …）",
               "type": "string"
             }
           },
@@ -3879,7 +3945,8 @@
             },
             "what": {
               "$ref": "#/$defs/SolveWhat",
-              "default": "t"
+              "default": "t",
+              "description": "外す量（`t` は厚さ、既定・`c` は曲率）"
             }
           },
           "required": [
@@ -3899,6 +3966,7 @@
               "type": "string"
             },
             "what": {
+              "description": "外す量（`add_pickup` の what と同じ名前）",
               "type": "string"
             }
           },
@@ -4185,24 +4253,29 @@
           "type": "array"
         },
         "from": {
+          "description": "群の最初の面（.zmx の面の番号）。この面に始まる玉・鏡・面から",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "id": {
           "default": "",
+          "description": "群の id（状態の `set` などから指す名前）。省略は無名",
           "type": "string"
         },
         "name": {
           "default": "",
+          "description": "群の名前（表示だけ）",
           "type": "string"
         },
         "off": {
           "$ref": "#/$defs/OffMode",
-          "default": "collapse"
+          "default": "collapse",
+          "description": "`on` が false のときの外し方: `collapse` は長さごと除き、`air` は同じ長さの空気で残す"
         },
         "on": {
           "default": true,
+          "description": "系に入れるか（false で外す。外し方は `off`）",
           "type": "boolean"
         },
         "role": {
@@ -4214,7 +4287,8 @@
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "description": "群の役割（ズーム・フォーカス・固定）"
         },
         "shift": {
           "default": 0.0,
@@ -4261,6 +4335,7 @@
           "type": "array"
         },
         "to": {
+          "description": "群の最後の面（.zmx の面の番号）。この面に始まる玉・鏡・面まで",
           "format": "uint",
           "minimum": 0,
           "type": "integer"

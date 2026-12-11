@@ -219,7 +219,7 @@ fn add_detectors(v: &mut Value, kinds: &[detectors::DetectorKind]) {
     let Some(Value::Array(a)) = v.pointer_mut("/$defs/Block/oneOf") else {
         return;
     };
-    let id = json!({"type": "string", "default": ""});
+    let id = json!({"type": "string", "default": "", "description": "ブロックの id（状態の `set` などから指す名前、プロジェクトの中で重ならない）。省略は無名で、指せない"});
     let mut taken: Vec<&str> = BUILTIN_BLOCKS.to_vec();
     // 組み込みのカメラはいつも（docs/schema にも）。登録の表の同じ名前は重ねない
     let camera = crate::light::camera_kind();
