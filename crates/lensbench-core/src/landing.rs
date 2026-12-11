@@ -160,7 +160,7 @@ pub enum Sel {
 }
 
 /// 面の勾配 (−z_x, −z_y, 1) とサグの 2 階微分 (z_xx, z_xy, z_yy)（局所の交点 q で）
-fn surf_gh(d: &crate::surface::Surface, pass: bool, q: V3) -> (V3, [f64; 3]) {
+pub(crate) fn surf_gh(d: &crate::surface::Surface, pass: bool, q: V3) -> (V3, [f64; 3]) {
     if pass {
         return ([0.0, 0.0, 1.0], [0.0; 3]);
     }

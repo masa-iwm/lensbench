@@ -274,12 +274,15 @@ fn path_gdd_does_not_depend_on_the_image_tilt() {
     let s0 = air(lam) * th.sin();
     let n0 = n_abs("N-BK7", lam);
     let (st, ct) = (s0 / n0, (1.0 - (s0 / n0).powi(2)).sqrt());
-    let p = |l: f64| {
-        let s = air(l) * th.sin();
-        let n = n_abs("N-BK7", l);
-        s * d * st / ct + d * (n * n - s * s).sqrt() - n * d / ct
-    };
-    let [_, d2, _] = derivs(&p, lam);
+    // p(λ) = s·d·tan θ′₀ + d·√(n² − s²) − n·d / cos θ′₀（s = n_a sin θ）の 2 階微分を、n・s の微分から式で
+    // （p 全体を差分すると打ち消しの丸めが相対 1e-5 ほど残る）
+    let [s1, s2, _] = derivs(&|l| air(l) * th.sin(), lam);
+    let [n1, n2, _] = derivs(&|l| n_abs("N-BK7", l), lam);
+    let q = n0 * n0 - s0 * s0;
+    let q1 = 2.0 * (n0 * n1 - s0 * s1);
+    let q2 = 2.0 * (n1 * n1 + n0 * n2 - s1 * s1 - s0 * s2);
+    let d2 = s2 * d * st / ct + d * (q2 / (2.0 * q.sqrt()) - q1 * q1 / (4.0 * q.powf(1.5)))
+        - n2 * d / ct;
     let c = 299_792_458.0;
     let l = lam * 1e-6;
     let want = l.powi(3) / (2.0 * std::f64::consts::PI * c * c) * d2 * 1e9 * 1e30;
@@ -287,7 +290,7 @@ fn path_gdd_does_not_depend_on_the_image_tilt() {
     for (tilt, hy) in [(false, 1.0), (true, 0.0)] {
         let out = run(&oblique_plate(tilt), json!({"hy": hy}));
         let got = out.path_gdd.expect("path_gdd");
-        close(got, want, 1e-3, &format!("tilt {tilt}"));
+        close(got, want, 1e-7, &format!("tilt {tilt}"));
         // 材料の項は 20° の板の中の長さ d / cos θ′ の分
         let mat = by_hand(lam, &[("N-BK7", d / ct)]).1;
         let glass: f64 = out
@@ -340,20 +343,95 @@ fn prism_pair(sep: f64) -> System {
     .unwrap()
 }
 
-/// プリズム対の path_gdd（出た光束が像面に垂直に着く系）は、着く点のずれを入れなかった前の見積りと同じで、
-/// 間の空気の道の長さ L と出る角の波長の微分 θ′ による −L·θ′² の見積りに近い
+/// 平面だけの系を平面波が通るときの、入射の平面波から決まった点 b までの位相（光路長）。面 i の点 oᵢ・法線 nᵢ と
+/// 各媒質の屈折率 ns（入射側から。ns.len() = 面の数 + 1）、入射の向き k。面の上で位相がつながるので、
+/// φ = Σ nⱼ kⱼ·(oⱼ₊₁ − oⱼ)（o₀ は原点、最後は b）で、向き kⱼ はベクトルの Snell の式だけで決まり、光線を追わずに書ける
+fn plane_wave_phase(faces: &[([f64; 3], [f64; 3])], ns: &[f64], k: [f64; 3], b: [f64; 3]) -> f64 {
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let (mut k, mut prev, mut phi) = (k, [0.0; 3], 0.0);
+    for (i, &(o, n)) in faces.iter().enumerate() {
+        phi += ns[i] * dot(k, sub(o, prev));
+        let c = dot(k, n);
+        let n = if c < 0.0 { n.map(|v| -v) } else { n };
+        let c = c.abs();
+        let mu = ns[i] / ns[i + 1];
+        let g = (1.0 - mu * mu * (1.0 - c * c)).sqrt() - mu * c;
+        k = std::array::from_fn(|a| mu * k[a] + g * n[a]);
+        prev = o;
+    }
+    phi + ns[faces.len()] * dot(k, sub(b, prev))
+}
+
+/// プリズム対の path_gdd（解析的な形）は、平面波の位相を光線を追わずに書いた式（[`plane_wave_phase`]）の 2 階微分
+/// （Richardson の差分）から材料の項を引いた残りと合う。λ₀(1 ± 10⁻³) の差分の見積りとは差分の打ち切りの分（相対 1e-5）
+/// まで、間の空気の道の長さ L と出る角の波長の微分 θ′ による −L·θ′² の見積りとは 2 % で合う。瞳の端の光線も同じ値
 #[test]
-fn prism_pair_path_gdd_is_unchanged() {
+fn prism_pair_path_gdd_matches_the_plane_wave_phase() {
+    use lensbench_core::dispersion::path_gdd_fd;
     let lam = 0.8;
-    // 前の見積り（着く点のずれを入れない）の値
-    for (sep, before) in [
-        (60.0, -68.536187732),
-        (100.0, -114.227015745),
-        (140.0, -159.917840237),
-    ] {
-        let out = run(&prism_pair(sep), json!({}));
+    let c = 299_792_458.0;
+    let fs2 = |p2: f64| {
+        let l: f64 = lam * 1e-6;
+        l.powi(3) / (2.0 * std::f64::consts::PI * c * c) * p2 * 1e9 * 1e30
+    };
+    for sep in [60.0, 100.0, 140.0] {
+        let s = prism_pair(sep);
+        let fr = s.frames();
+        let faces: Vec<([f64; 3], [f64; 3])> = [3, 6, 9, 12]
+            .iter()
+            .map(|&k| {
+                let f = fr.surf[k].as_ref().unwrap();
+                (f.o, [f.r[0][2], f.r[1][2], f.r[2][2]])
+            })
+            .collect();
+        let glass = ["", "F2", "", "F2", ""];
+        let ns = |l: f64| glass.map(|g| n_abs(g, l));
+        let out = run(&s, json!({}));
+        // 中心波長の光線が像面に着く点 b（像面は軸に垂直な平面）と、区間ごとの長さ（材料の項）
+        let img = fr.surf[14].as_ref().unwrap();
+        let k0 = [0.0, 0.0, 1.0];
+        let b = {
+            let n0 = ns(lam);
+            let (mut p, mut k) = ([0.0f64; 3], k0);
+            let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+            let hit = |o: [f64; 3], n: [f64; 3], p: &mut [f64; 3], k: [f64; 3]| {
+                let t = dot([o[0] - p[0], o[1] - p[1], o[2] - p[2]], n) / dot(k, n);
+                *p = std::array::from_fn(|a| p[a] + t * k[a]);
+            };
+            for (i, &(o, n)) in faces.iter().enumerate() {
+                hit(o, n, &mut p, k);
+                let cc = dot(k, n);
+                let n = if cc < 0.0 { n.map(|v| -v) } else { n };
+                let cc = cc.abs();
+                let mu = n0[i] / n0[i + 1];
+                let g = (1.0 - mu * mu * (1.0 - cc * cc)).sqrt() - mu * cc;
+                k = std::array::from_fn(|a| mu * k[a] + g * n[a]);
+            }
+            hit(img.o, [img.r[0][2], img.r[1][2], img.r[2][2]], &mut p, k);
+            p
+        };
+        let phi = |l: f64| plane_wave_phase(&faces, &ns(l), k0, b);
+        let [_, p2, _] = derivs(&phi, lam);
+        let mat: f64 = out
+            .segments
+            .iter()
+            .map(|g| {
+                let m = if g.medium == "AIR" {
+                    ""
+                } else {
+                    g.medium.as_str()
+                };
+                g.length * derivs(&|l| n_abs(m, l), lam)[1]
+            })
+            .sum();
+        let want = fs2(p2 - mat);
         let got = out.path_gdd.expect("path_gdd");
-        close(got, before, 1e-8, &format!("sep {sep}"));
+        close(got, want, 1e-7, &format!("sep {sep}"));
+        let fd = path_gdd_fd(&s, 0, (0.0, 0.0), (0.0, 0.0)).unwrap().unwrap();
+        close(fd, got, 2e-5, &format!("sep {sep} differencing"));
+        let edge = run(&s, json!({"py": 0.7})).path_gdd.unwrap();
+        close(edge, got, 1e-9, &format!("sep {sep} pupil edge"));
         // −L·θ′²: sin θ = n sin 30°、θ′ = n′ sin 30° / cos θ（空気の分散は小さいので入れない）
         let n = |l: f64| n_abs("F2", l) / air(l);
         let [n1, _, _] = derivs(&n, lam);
@@ -361,17 +439,21 @@ fn prism_pair_path_gdd_is_unchanged() {
         let ct = (1.0 - st * st).sqrt();
         let len = sep * 30f64.to_radians().cos() / ct;
         let th1 = n1 * 0.5 / ct;
-        let c = 299_792_458.0;
-        let l = lam * 1e-6;
-        let est = -len * th1 * th1 * l.powi(3) / (2.0 * std::f64::consts::PI * c * c) * 1e9 * 1e30;
-        close(got, est, 0.02, &format!("sep {sep} vs −L·θ′²"));
+        close(
+            got,
+            fs2(-len * th1 * th1),
+            0.02,
+            &format!("sep {sep} vs −L·θ′²"),
+        );
     }
 }
 
-/// 中心波長では通り、短い側（λ₀(1 − 10⁻³)）では全反射になる光線: 解析は誤りにせず、`path_gdd` を null にして注意を出す。
-/// N-BK7 から空気へ出る面を、内側の入射角が中心波長の臨界角よりわずかに小さくなるように傾ける
+/// 中心波長では通り、短い側（λ₀(1 − 10⁻³)）では全反射になる光線: 解析的な形は中心波長の道だけで決まるので
+/// `path_gdd` が出る（差分の見積りは出せない）。N-BK7 から空気へ出る面を、内側の入射角が中心波長の臨界角よりわずかに
+/// 小さくなるように傾ける
 #[test]
-fn path_gdd_is_null_when_a_nearby_wavelength_fails() {
+fn path_gdd_is_given_when_a_nearby_wavelength_fails() {
+    use lensbench_core::dispersion::path_gdd_fd;
     let lam = 0.55;
     let rel = |l: f64| n_abs("N-BK7", l) / air(l);
     let (n0, n1) = (rel(lam), rel(lam * (1.0 - 1e-3)));
@@ -396,12 +478,119 @@ fn path_gdd_is_null_when_a_nearby_wavelength_fails() {
         None,
     )
     .unwrap();
+    assert!(path_gdd_fd(&s, 0, (0.0, 0.0), (0.0, 0.0))
+        .unwrap()
+        .is_none());
     let o = run(&s, json!({}));
-    assert!(o.path_gdd.is_none(), "{:?}", o.path_gdd);
+    assert!(o.path_gdd.is_some_and(f64::is_finite), "{:?}", o.path_gdd);
     assert!(
-        o.warnings.iter().any(|w| w.contains("nearby wavelengths")),
+        !o.warnings.iter().any(|w| w.contains("nearby wavelengths")),
         "{:?}",
         o.warnings
     );
     assert!(o.total.gdd.is_finite());
+}
+
+/// 位相を持つ面（Binary 2）を通る光線は解析的な形が無いので、`path_gdd` は差分の見積りになる
+#[test]
+fn path_gdd_falls_back_to_differencing_on_a_phase_surface() {
+    use lensbench_core::dispersion::{path_gdd_exact, path_gdd_fd};
+    let t = "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 1 1 0 0 0\n\
+         YFLN 0\nFWGN 1\nWAVM 1 0.8 1\nPWAV 1\nGCAT SCHOTT OHARA\n\
+         SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+         SURF 1\n  STOP\n  TYPE BINARY_2\n  CURV 0.0\n  PARM 0 1\n  XDAT 1 1\n  XDAT 2 1\n  XDAT 3 -200\n  DISZ 50\n\
+         SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
+    let raw = zmx::parse_text(t).unwrap();
+    let s = zmx::build(
+        &raw,
+        &Default::default(),
+        &[root().join("tests/glass")],
+        None,
+    )
+    .unwrap();
+    let (h, p) = ((0.0, 0.0), (0.0, 0.8));
+    assert!(path_gdd_exact(&s, 0, h, p).unwrap().is_none());
+    let fd = path_gdd_fd(&s, 0, h, p).unwrap().expect("differencing");
+    assert!(fd.abs() > 1e-6, "{fd}");
+    let out = run(&s, json!({"py": 0.8}));
+    assert_eq!(out.path_gdd, Some(fd));
+}
+
+/// 系の .zmx の本文（物体は無限遠、0.8 µm、視野 0・5°）
+fn small(body: &str) -> System {
+    let t = format!(
+        "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 1 1 0 0 0\n\
+         YFLN 0 5\nFWGN 1 1\nWAVM 1 0.8 1\nPWAV 1\nGCAT SCHOTT OHARA\n\
+         SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n{body}"
+    );
+    let raw = zmx::parse_text(&t).unwrap();
+    zmx::build(
+        &raw,
+        &Default::default(),
+        &[root().join("tests/glass")],
+        None,
+    )
+    .unwrap()
+}
+
+/// 単レンズの後の、偏心させて傾けた像面。座標ブレークで置いたもの・面が自分で持つ偏心と傾き（SCBD）で置いたもの・
+/// 長さ 0 の空気のダミー面の後に置いたもの（光線によっては像面がダミー面より手前にあり、戻って進む虚の区間になる）は
+/// 同じ幾何なので、区間の長さの和（符号つき）・合計の GDD・`path_gdd` が同じ。長さ 0 の区間で解析的な形が落ちず、
+/// 虚の区間を正の長さで数えない
+#[test]
+fn tilted_image_gives_the_same_dispersion_however_it_is_placed() {
+    let lens =
+        "SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.02\n  DISZ 5\n  GLAS N-BK7 0 0 0 0 0 0 0 0 0\n\
+                SURF 2\n  TYPE STANDARD\n  CURV -0.02\n  DISZ 30\n";
+    let cb = small(&format!(
+        "{lens}SURF 3\n  TYPE COORDBRK\n  DISZ 0\n  PARM 2 0.5\n  PARM 3 5\nSURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+    ));
+    let scbd = small(&format!(
+        "{lens}SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  SCBD 1 0 0 0 0.5 5 0 0\n  DISZ 0\n"
+    ));
+    let dummy = small(&format!(
+        "{lens}SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n\
+         SURF 4\n  TYPE COORDBRK\n  DISZ 0\n  PARM 2 0.5\n  PARM 3 5\nSURF 5\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+    ));
+    for p in [
+        json!({"hy": 1.0, "py": 0.7}),
+        json!({"py": 0.9}),
+        json!({"hy": 1.0, "px": 0.6, "py": -0.3}),
+    ] {
+        let a = run(&cb, p.clone());
+        let ga = a.path_gdd.expect("path_gdd");
+        assert!(ga < -0.1, "{p}: {ga}");
+        let len = |o: &DispersionOut| o.segments.iter().map(|g| g.length).sum::<f64>();
+        for (what, s) in [("scbd", &scbd), ("dummy", &dummy)] {
+            let b = run(s, p.clone());
+            close(
+                b.path_gdd.expect("path_gdd"),
+                ga,
+                1e-9,
+                &format!("{what} {p} path_gdd"),
+            );
+            close(b.total.gdd, a.total.gdd, 1e-12, &format!("{what} {p} GDD"));
+            close(len(&b), len(&a), 1e-12, &format!("{what} {p} length"));
+        }
+    }
+}
+
+/// OpticStudio と照合する系（長さ 0 のダミー面・面の偏心と傾き・鏡を含む）で、解析的な形が None にならない
+/// （差分の見積りに落ちない）
+#[test]
+fn path_gdd_is_exact_on_the_reference_systems() {
+    use lensbench_core::dispersion::path_gdd_exact;
+    for name in ["A0", "A3", "B0", "C0", "E0", "F0", "G0"] {
+        let opt = zmx::LoadOptions {
+            cfg: 1,
+            catalog_dirs: vec![root().join("tests/glass")],
+            ..Default::default()
+        };
+        let s =
+            zmx::load_with(&root().join(format!("tests/refs/{name}/system.zmx")), &opt).unwrap();
+        for (h, p) in [((0.0, 0.0), (0.0, 0.0)), ((0.0, 0.7), (0.5, -0.5))] {
+            let g = path_gdd_exact(&s, 0, h, p).unwrap();
+            assert!(g.is_some_and(f64::is_finite), "{name} {h:?} {p:?}: {g:?}");
+        }
+    }
 }
