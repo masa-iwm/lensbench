@@ -1,5 +1,5 @@
 {
- "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.22/project.schema.json",
+ "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.23/project.schema.json",
  "format": "lensbench-project",
  "format_version": 2,
  "name": "P21 dispersion balance: a lens in one arm of a Mach-Zehnder, two compensator plates in the other; solve the plate thicknesses so that GDD and TOD of the two beams match",

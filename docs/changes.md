@@ -3,6 +3,8 @@
 版を上げるときに読むための、使い方が変わる変更の一覧（新しい順）。細かい経緯は各 PR。版ごとのまとめは
 [CHANGELOG](https://github.com/masa-iwm/lensbench/blob/main/CHANGELOG.md)、版の付け方は [版の付け方](versioning.md)。
 
+## 次の版（v0.22.0 の後）
+
 ## v0.21.0 の後・v0.22.0 まで
 
 - CLI の `project upgrade` は無くなった。v0.21.0 より前に書いたプロジェクト・ユーザーカタログ・システムファイルは、v0.21.0 の
