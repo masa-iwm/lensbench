@@ -136,6 +136,35 @@ fn a_lens_in_a_double_pass_is_one_unit_with_two_spans() {
     assert_eq!(&t[1..7], &[22.5, 4.0, 27.5, -27.5, -4.0, -22.5]);
 }
 
+/// 往復でたどる Zernike の面: 復路の面の項の係数は往路の面へピックアップでつながり（往路を変えると復路も変わる）、
+/// 鏡の面の項の係数は鏡のブロックの id で引ける（`M.z5`）
+#[test]
+fn zernike_terms_of_a_double_pass_are_linked() {
+    let z = r#""shape": "zernike_standard", "zernike": {"fringe": false, "norm": 5, "coef": [0, 0, 0, 1e-4, 2e-5], "extrapolate": false, "dx": 0, "dy": 0}"#;
+    let s = project(&format!(
+        r#"[{{"type": "stop", "semi": 5}}, {{"type": "air", "t": 20}},
+            {{"type": "lens", "id": "L", "source": {{"surfaces": [{{"radius": 40, "t": 4, "medium": "N-BK7", {z}}}, {{"radius": -60}}]}}}},
+            {{"type": "air", "t": 30}}, {{"type": "mirror", "id": "M", "back": true, "surface": {{{z}}}}}]"#
+    ));
+    // 面 2 の復路は面 6
+    let zp: Vec<_> = s
+        .pickups
+        .iter()
+        .filter(|q| matches!(q.what, lensbench_core::param::Kind::Zern(_)))
+        .collect();
+    assert!(
+        zp.iter().any(|q| q.src == 2 && q.dst == 6),
+        "{:?}",
+        s.pickups
+    );
+    let coef = |s: &System, j: usize| s.surfaces[j].zern().unwrap().coef.clone();
+    let m = s.with_params(&[(s.param("2.z4").unwrap(), 3e-4)]).unwrap();
+    assert_eq!(coef(&m, 2)[3], 3e-4);
+    assert_eq!(coef(&m, 6)[3], 3e-4);
+    let m = s.with_params(&[(s.param("M.z5").unwrap(), 7e-5)]).unwrap();
+    assert_eq!(coef(&m, 4)[4], 7e-5);
+}
+
 #[test]
 fn ids_that_cannot_be_units_are_warned() {
     // id「3」（数字だけ）は玉・群の名前にできない

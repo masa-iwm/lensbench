@@ -14,6 +14,11 @@ fn shape_kinds(a: &Surface, b: &Surface) -> Vec<Kind> {
             .filter(|&i| a.parm(i).is_some() && b.parm(i).is_some())
             .map(Kind::Parm),
     );
+    // Zernike の項の係数（PARM でなく項の並びに持つので別に）
+    if let (Some(za), Some(zb)) = (a.zern(), b.zern()) {
+        let n = za.coef.len().max(zb.coef.len()).min(u16::MAX as usize);
+        v.extend((1..=n as u16).map(Kind::Zern));
+    }
     if !a.is_coord_break() && !b.is_coord_break() {
         v.extend((0..5).map(Kind::Before));
     }
@@ -228,7 +233,7 @@ pub(crate) fn name_blocks(
             });
         }
     }
-    // 鏡のブロックの鏡の面の形（曲率・半径・円錐係数。動きの dx dy tx ty は玉・群のパラメータ）
+    // 鏡のブロックの鏡の面の形（曲率・半径・円錐係数、Zernike の面なら項の係数 z1 …。動きの dx dy tx ty は玉・群のパラメータ）
     let mut mirrors = Vec::new();
     mirror_ids(blocks, &mut mirrors);
     for id in mirrors {
@@ -237,7 +242,13 @@ pub(crate) fn name_blocks(
         else {
             continue;
         };
-        for k in [Kind::Curv, Kind::Radius, Kind::Conic] {
+        let nz = sf[j]
+            .zern()
+            .map_or(0, |z| z.coef.len().min(u16::MAX as usize));
+        let kinds = [Kind::Curv, Kind::Radius, Kind::Conic]
+            .into_iter()
+            .chain((1..=nz as u16).map(Kind::Zern));
+        for k in kinds {
             let p = Param::new(j, k);
             if !names.iter().any(|n| n.name == id && n.param.kind == k)
                 && !dst_of(&s.pickups, j, k)

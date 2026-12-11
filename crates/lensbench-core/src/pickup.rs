@@ -170,6 +170,13 @@ pub fn pick_get(d: &Surface, what: Kind) -> Option<f64> {
         // 膜は名前を写すだけ（[`System::pick_names`]）。数の値は無いので一定の 0
         Kind::Coating => Some(0.0),
         Kind::Before(i) => Some(d.before.map(|t| t.d[i as usize]).unwrap_or(0.0)),
+        // Zernike の項の係数（Zernike の項を持つ面だけ。往復でたどる同じ面のつなぎに使う。.zmx には書かない）
+        Kind::Zern(n) => d.zern().map(|z| {
+            z.coef
+                .get((n as usize).wrapping_sub(1))
+                .copied()
+                .unwrap_or(0.0)
+        }),
         Kind::After(i) => match d.after {
             After::Tilt(t) => Some(t.d[i as usize]),
             // 面の後の変換がない = 値が 0
@@ -188,6 +195,21 @@ pub fn pick_set(d: &mut Surface, what: Kind, v: f64) -> bool {
         Kind::Thick => d.t = v,
         Kind::Conic => d.k = v,
         Kind::Parm(i) => return d.set_parm(i, v),
+        Kind::Zern(n) if n >= 1 => {
+            let Some(z) = d.zern_mut().and_then(|z| z.as_mut()) else {
+                return false;
+            };
+            let i = n as usize - 1;
+            if z.coef.get(i) == Some(&v) {
+                return true;
+            }
+            let z = std::sync::Arc::make_mut(z);
+            if z.coef.len() <= i {
+                z.coef.resize(i + 1, 0.0);
+            }
+            z.coef[i] = v;
+            z.rebuild();
+        }
         Kind::Dn => d.dn = v,
         Kind::Disp => d.disp = v,
         Kind::Semi => {
@@ -252,6 +274,7 @@ pub fn pick_kind(d: &Surface, kind: Kind) -> Option<Kind> {
         Kind::Dn => Some(Kind::Dn),
         Kind::Disp => Some(Kind::Disp),
         Kind::Asph(i) if takes_asph(d) => asph_parm_base(d.typ()).map(|b| Kind::Parm(i + b as u8)),
+        Kind::Zern(n) if d.zern().is_some() => Some(Kind::Zern(n)),
         k if d.is_coord_break() => k.tilt_index().map(|i| Kind::Parm(i as u8 + 1)),
         k => k.tilt_index().map(|i| Kind::Before(i as u8)),
     }
@@ -262,7 +285,9 @@ pub fn kind_of_pick(d: &Surface, what: Kind) -> Option<Kind> {
     match what {
         // 半径はピックアップの元にだけなる（パラメータ r は曲率のピックアップを動かす）
         Kind::Radius => None,
-        w @ (Kind::Curv | Kind::Thick | Kind::Conic | Kind::Dn | Kind::Disp) => Some(w),
+        w @ (Kind::Curv | Kind::Thick | Kind::Conic | Kind::Dn | Kind::Disp | Kind::Zern(_)) => {
+            Some(w)
+        }
         Kind::Before(i) => [Kind::Dx, Kind::Dy, Kind::Tx, Kind::Ty, Kind::Tz]
             .get(i as usize)
             .copied(),
