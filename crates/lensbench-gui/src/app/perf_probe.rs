@@ -79,7 +79,7 @@ pub(super) struct Probe {
     /// 値を変える直前の時刻と、その後のフレームの数
     edit: Option<(Instant, u32)>,
     /// 値を変えるごとの、組合せを作り直す時間と、変えてから落ち着くまで [ms]
-    builds: Vec<f64>,
+    applies: Vec<f64>,
     edits: Vec<f64>,
     /// 描画に使っている OpenGL の実装の名前（GPU かソフトウェア描画か）
     gl: String,
@@ -105,7 +105,7 @@ impl Probe {
             idle: None,
             hover: None,
             edit: None,
-            builds: Vec::new(),
+            applies: Vec::new(),
             edits: Vec::new(),
             gl: gl_name(cc),
         }
@@ -201,22 +201,22 @@ impl App {
                 None => {
                     let k = p.edits.len() as f64 + 1.0;
                     let at = Instant::now();
-                    // 像面までの空気を少し変えて組合せを作り直す（値の欄を書き換えたときと同じ道）
-                    let moved = match self.c.d.doc.combo.image_gap() {
-                        Some(mut v) => {
-                            *v += 0.001 * k;
-                            true
-                        }
-                        None => false,
-                    };
-                    match moved {
-                        true => {
-                            let project = self.c.d.doc.combo.project();
-                            self.c.build_combo(project);
-                            p.builds.push(at.elapsed().as_secs_f64() * 1e3);
+                    // 像面の前の行の厚みを少し変える（値の欄を書き換えたときと同じ道）
+                    let rows = &self.c.d.sys.ld_rows;
+                    match rows.len().checked_sub(2).map(|j| (j, rows[j].t)) {
+                        Some((j, t)) if t.is_finite() => {
+                            let fails = self.c.fails;
+                            let act = crate::lens_data::Act::Edit {
+                                j,
+                                col: crate::lens_data::Col::T,
+                                value: json!(t + 0.001 * k),
+                            };
+                            self.dispatch(ctx, super::Msg::LensData(act));
+                            p.applies.push(at.elapsed().as_secs_f64() * 1e3);
                             p.edit = Some((at, 0));
+                            done |= self.c.fails != fails;
                         }
-                        false => done = true,
+                        _ => done = true,
                     }
                 }
             },
@@ -255,7 +255,7 @@ impl App {
             "idle": p.idle,
             "hover": p.hover,
             "edit": {
-                "build_ms": p.builds.iter().map(|x| r3(*x)).collect::<Vec<_>>(),
+                "apply_ms": p.applies.iter().map(|x| r3(*x)).collect::<Vec<_>>(),
                 "settled_ms": p.edits.iter().map(|x| r3(*x)).collect::<Vec<_>>(),
                 "frames": p.cur.json(0),
             },

@@ -5,6 +5,7 @@
     python3 scripts/bench_systems.py pswitch 16 out.zmx       # 多重構成 16（450 面）
     python3 scripts/bench_systems.py kind fresnel out.zmx     # 板 40 枚の表を Fresnel にした系
     python3 scripts/bench_systems.py mech 10 out.json         # 機構部品 20 個のプロジェクト
+    python3 scripts/bench_systems.py blocks 16 out.json       # ブロック 123 個・状態 16 のプロジェクト（249 面）
 
 - plates N: 平行光の中に、ほぼ度数のない貼り合わせ（N-SK16 と F2、内側の面だけ曲面）を N 組並べ、後ろに
   Cooke トリプレット（tests/refs/A0）。面数は 3N + 9
@@ -13,6 +14,8 @@
   空気中に置く種類（paraxial・coordbrk・jones）は板の間に入れる
 - mech N: 弱いレンズ N 枚にそれぞれ鏡筒（TUBE-25-30）とケージ板（CP-30）を付けたプロジェクト
   （examples/lenses/LBP/parts.json、部品は 2N 個）。--no-clip で mech_clip を切る（部品で光線をけらない）
+- blocks K: 絞りの後に弱いレンズのブロック 122 個（間の空気に id）と集光レンズ（249 面）。状態 k は空気 7k 番の
+  厚みを変える（K 個）。GUI の組合せの編集の道（ブロックと状態の文書）を測る
 """
 import json
 import sys
@@ -202,6 +205,26 @@ def make_mech(root, n, path, clip=True):
     return 2 * n
 
 
+def make_blocks(k, path, n=122):
+    blocks = [{"type": "stop", "id": "stop", "semi": 6}, {"type": "air", "id": "A0", "t": 5}]
+    for j in range(n):
+        r = 3000.0 if j % 2 == 0 else -3000.0
+        blocks += [{"type": "lens", "id": f"L{j + 1}", "source": {"surfaces": [
+            {"radius": r, "t": 1.5, "medium": "N-BK7", "semi": 12.7}, {"radius": -r, "semi": 12.7}]}},
+                   {"type": "air", "id": f"A{j + 1}", "t": 1.0}]
+    blocks[-1]["t"] = 5.0
+    blocks += [{"type": "lens", "id": "LF", "source": {"surfaces": [
+        {"radius": 60, "t": 5, "medium": "N-BK7", "semi": 12.7}, {"radius": -60, "semi": 12.7}]}},
+               {"type": "air", "id": "AF", "t": 50}]
+    states = [{"name": f"C{i + 1}", "set": {f"A{7 * i + 1}": {"t": 3.0 + i}}} for i in range(k)]
+    d = {"name": f"blocks {k}", "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+         "aperture": {"type": "epd", "value": 8},
+         "fields": {"type": "angle", "points": [[0, 0], [0, 0.05], [0, 0.1]]},
+         "blocks": blocks, "states": states}
+    Path(path).write_text(json.dumps(d, indent=1), encoding="utf-8")
+    return 2 * n + 5
+
+
 def main():
     a = sys.argv[1:]
     if len(a) < 3:
@@ -211,6 +234,8 @@ def main():
         print(make_plates(ROOT, int(arg), out), "面")
     elif what == "pswitch":
         print(make_pswitch(ROOT, int(arg), out), "面")
+    elif what == "blocks":
+        print(make_blocks(int(arg), out), "面")
     elif what == "kind":
         print(make_kind(ROOT, arg, out, int(a[3]) if len(a) > 3 else 40), "面")
     elif what == "mech":
