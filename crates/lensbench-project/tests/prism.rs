@@ -367,3 +367,40 @@ fn prism_errors() {
         assert!(e.contains(want), "{b}: {e}");
     }
 }
+
+/// 膜を書かない中空の反射面（ダハ・中空のコーナーキューブ・ナイフエッジ）は理想の鏡: 偏光 x・y とも強度が 1 のまま
+/// 戻る（直す前は膜の無い鏡の面として金属の基板の Fresnel で反射し、反射ごとに約 0.94 だった）。膜を書けばその膜
+#[test]
+fn hollow_mirrors_without_a_coating_are_ideal() {
+    let cases = [
+        r#"{"type": "prism", "kind": "roof", "size": 10}"#,
+        r#"{"type": "prism", "kind": "corner_cube", "size": 25.4}"#,
+        r#"{"type": "prism", "kind": "knife_edge", "size": 10, "offset": [0, -3]}"#,
+    ];
+    let power = |blocks: &str| -> [f64; 2] {
+        let s = sys(&project("[[0, 0]]", blocks));
+        let co = Coatings::for_system(&s).unwrap();
+        let one = C64::new(1.0, 0.0);
+        let zero = C64::new(0.0, 0.0);
+        let t = s
+            .try_trace_pol(
+                FieldSel::Index(0),
+                &[0.3],
+                &[0.2],
+                None,
+                PolIn::new(&[[one, zero], [zero, one]], &co).no_phase(),
+            )
+            .unwrap();
+        [0, 1].map(|i| t.e[0][i].iter().map(|z| z.norm_sqr()).sum())
+    };
+    for b in cases {
+        for p in power(b) {
+            assert!((p - 1.0).abs() < 1e-12, "{b}: {p}");
+        }
+    }
+    // 膜を書いた面はその膜
+    let p = power(r#"{"type": "prism", "kind": "roof", "size": 10, "coat": "I.5"}"#);
+    for x in p {
+        assert!((x - 0.25).abs() < 1e-12, "{x}");
+    }
+}

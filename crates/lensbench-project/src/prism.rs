@@ -304,13 +304,19 @@ impl PrismSpec {
     }
 
     fn coat_of(&self, name: &str, reflect: bool) -> String {
-        self.faces.get(name).cloned().unwrap_or_else(|| {
+        let c = self.faces.get(name).cloned().unwrap_or_else(|| {
             if reflect {
                 self.coat.clone()
             } else {
                 self.ar.clone()
             }
-        })
+        });
+        // 中空の反射面は、膜が無ければ理想の鏡（膜の無い鏡の面は金属の基板の Fresnel で反射するので、理想膜で）
+        if c.is_empty() && reflect && !self.solid() {
+            "I.0".into()
+        } else {
+            c
+        }
     }
 
     /// 透過する面（入口・出口）と反射面（[`Self::mirrors`] の順）。ブロックの座標で、`roll`・`offset` を当てた形
