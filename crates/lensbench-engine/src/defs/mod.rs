@@ -11,6 +11,7 @@ mod nsc;
 mod nsc_seq;
 mod pop_beam;
 mod power;
+mod power_link;
 mod pst;
 mod ranges;
 #[doc(hidden)]

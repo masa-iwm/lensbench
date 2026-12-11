@@ -273,3 +273,60 @@ fn vignetting_factors_do_not_change_the_budget() {
         }
     }
 }
+
+#[test]
+fn a_source_linked_from_a_fiber_coupled_beam() {
+    // 光束 a は手で追える系をそのまま通り、等倍の完全な結像で像面のファイバー（同じ NA）に入る。系の絞り（NA 0.05）が
+    // ガウスのモードを切るので、重なりは (1 − exp(−2 (0.05/0.1)²))²、それに膜（ND 0.1 × BS 0.5）。光束 b の光源は
+    // その結合 × 接続の損失 3 dB を出す
+    let mut v = hand_system();
+    v["blocks"].as_array_mut().unwrap().pop();
+    v["sources"] = json!([
+        {"id": "fib", "power_w": 0.01, "emission": {"fiber": {"na": 0.1}}},
+        {"id": "fib2", "from_beam": {"beam": "a", "loss_db": 3}, "emission": {"fiber": {"na": 0.1}}}
+    ]);
+    v["beams"] = json!([{"name": "a", "source": "fib"}, {"name": "b", "source": "fib2"}]);
+    let (ok, r, err) = budget("link", &v, &[]);
+    assert!(ok, "{err}");
+    let b = &r["beams"][1];
+    let link = &b["from_beam"];
+    assert_eq!(link["beam"], "a");
+    let eta = link["wavelengths"][0]["eta"].as_f64().unwrap();
+    let clip = (1.0 - (-0.5f64).exp()).powi(2);
+    assert!(close(eta, 0.05 * clip, 3e-3), "{link}");
+    let want = 0.01 * eta * 10f64.powf(-0.3);
+    assert!(
+        close(b["source_power_w"].as_f64().unwrap(), want, 1e-12),
+        "{b}"
+    );
+    let coupled = 1.0 - (-0.5f64).exp();
+    assert!(close(b["coupled"].as_f64().unwrap(), coupled, 1e-12));
+    // ファイバーを置く点はつなぎの視野で決まり、解析で選ぶ視野によらない（視野 2 は光束 a の軸外の物点）
+    v["fields"]["points"] = json!([[0, 0], [0, 0.5]]);
+    let (ok, f1, err) = budget("link-f1", &v, &["--field", "1"]);
+    assert!(ok, "{err}");
+    let (ok, f2, err) = budget("link-f2", &v, &["--field", "2"]);
+    assert!(ok, "{err}");
+    assert_eq!(
+        f1["beams"][1]["source_power_w"],
+        f2["beams"][1]["source_power_w"]
+    );
+    assert_eq!(f2["beams"][1]["from_beam"]["field"], 1);
+    // つなぎの視野 2: 軸外の物点のファイバーから、その像の点のファイバーへ（等倍の完全な結像で結合は同じ程度）
+    v["sources"][1]["from_beam"]["field"] = json!(2);
+    let (ok, g, err) = budget("link-g", &v, &[]);
+    assert!(ok, "{err}");
+    let link = &g["beams"][1]["from_beam"];
+    assert_eq!(link["field"], 2);
+    assert!(link["fiber_at"][1].as_f64().unwrap() < -0.4, "{link}");
+    v["sources"][1]["from_beam"]["field"] = json!(3);
+    let (ok, _, err) = budget("link-f3", &v, &[]);
+    assert!(!ok && err.contains("from_beam field 3"), "{err}");
+    v["sources"][1]["from_beam"]["field"] = json!(1);
+    // 輪になるつなぎは読むときに断る
+    v["sources"][0] =
+        json!({"id": "fib", "from_beam": {"beam": "b"}, "emission": {"fiber": {"na": 0.1}}});
+    let (ok, _, err) = budget("loop", &v, &[]);
+    assert!(!ok);
+    assert!(err.contains("loop"), "{err}");
+}

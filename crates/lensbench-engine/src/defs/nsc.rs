@@ -511,18 +511,22 @@ fn source_power(cx: &Cx<'_>, s: &System, fields: &[usize], w: usize) -> Result<(
     if p.sources.is_empty() {
         return Ok((1.0, Value::Null));
     }
-    let src = p.beam_source(None)?;
+    let field = lensbench_core::FieldSel::Index(fields.first().copied().unwrap_or(0));
+    let mut notes = Vec::new();
+    let (src, link) = match cx.source {
+        Some(file) => super::power_link::resolve(file, &p, p.beam_source(None)?, &mut notes)?,
+        None => (p.beam_source(None)?.clone(), Value::Null),
+    };
+    let src_w = src.power()?;
     let sw = src.spectral_weights(&s.wavelengths, &s.weights)?[w];
     let frac = match &src.emission {
-        Some(e) => {
-            let f = lensbench_core::FieldSel::Index(fields.first().copied().unwrap_or(0));
-            e.fraction(super::power::aperture_size(s, f)?, s.wavelengths[w])?
-        }
+        Some(e) => e.fraction(super::power::aperture_size(s, field)?, s.wavelengths[w])?,
         None => 1.0,
     };
-    let pw = src.power_w * sw * frac;
+    let pw = src_w * sw * frac;
     let info = json!({
-        "id": src.id, "power_w": src.power_w, "spectral_weight": sw, "coupled": frac, "traced_w": pw,
+        "id": src.id, "power_w": src_w, "from_beam": link, "spectral_weight": sw, "coupled": frac,
+        "traced_w": pw,
     });
     Ok((pw, info))
 }

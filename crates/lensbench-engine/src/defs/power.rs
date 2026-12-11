@@ -9,6 +9,8 @@ use serde_json::{json, Value};
 
 use lensbench_analysis::defs::ray_transmissions;
 use lensbench_analysis::{Analysis, BlockMap, Cx, Meta, Variant};
+
+use super::power_link;
 use lensbench_project::light::{ApertureSize, Camera, Sensor};
 use lensbench_project::{LightSource, Project};
 
@@ -127,6 +129,12 @@ struct BeamIn<'a> {
     source: &'a LightSource,
 }
 
+/// 光束 1 本の光源（光束をつなぐ光源は解いた後）と、つないだときの内訳
+struct Resolved {
+    source: LightSource,
+    link: Value,
+}
+
 /// 光束 1 本の結果と、センサの最大の画素の電子数の毎秒（干渉の山）
 struct BeamOut {
     row: Value,
@@ -135,12 +143,14 @@ struct BeamOut {
 
 fn run_beam(
     b: &BeamIn<'_>,
+    r: &Resolved,
     a: &PowerParams,
     camera: Option<(&str, &str, &Camera)>,
     exposure: Option<f64>,
 ) -> Result<BeamOut> {
     let s = &b.system;
-    let src = b.source;
+    let src = &r.source;
+    let src_w = src.power()?;
     if a.field == 0 || a.field > s.fields.len() {
         return Err(Error::Invalid(format!(
             "no field {} (1 to {})",
@@ -186,7 +196,7 @@ fn run_beam(
             (Some(e), Some(ap)) => e.fraction(ap, l)?,
             _ => 1.0,
         };
-        let p_in = src.power_w * sw * frac;
+        let p_in = src_w * sw * frac;
         coupled += p_in;
         // 瞳の光線の重み（和を p_in に）
         let mut wt: Vec<f64> = (0..n)
@@ -236,11 +246,11 @@ fn run_beam(
         }
     }
     let mut table = vec![json!({
-        "at": "source", "power_w": src.power_w, "transmission": 1.0,
+        "at": "source", "power_w": src_w, "transmission": 1.0,
     })];
     table.push(json!({
-        "at": "aperture", "power_w": coupled, "transmission": coupled / src.power_w,
-        "lost_w": src.power_w - coupled,
+        "at": "aperture", "power_w": coupled, "transmission": coupled / src_w,
+        "lost_w": src_w - coupled,
     }));
     let mut before = coupled;
     for (i, bd) in bounds.iter().enumerate() {
@@ -248,14 +258,14 @@ fn run_beam(
         table.push(json!({
             "at": bd.at, "back": bd.back, "surface": bd.last.unwrap_or(s.image()),
             "power_w": p, "power_x_w": x, "power_y_w": y,
-            "transmission": p / src.power_w,
+            "transmission": p / src_w,
             "vignetted_w": vign[i], "attenuated_w": before - p - vign[i],
         }));
         before = p;
     }
     let mut row = json!({
-        "name": b.name, "source": src.id, "source_power_w": src.power_w,
-        "coupled": coupled / src.power_w, "wavelengths": waves, "rows": table,
+        "name": b.name, "source": src.id, "source_power_w": src_w, "from_beam": r.link,
+        "coupled": coupled / src_w, "wavelengths": waves, "rows": table,
     });
     let mut peak_e_s = None;
     if let Some((id, kind, cam)) = camera {
@@ -434,8 +444,14 @@ impl Analysis for PowerBudget {
             let det = b.map.as_ref().and_then(|m| m.detector.as_ref());
             let cam = det.map(detector_camera).transpose()?.flatten();
             let exposure = a.exposure.or(cam.as_ref().and_then(|c| c.2.exposure_s));
+            let (source, link) =
+                power_link::resolve(src, &p, b.source, &mut notes).map_err(|e| match b.name {
+                    Some(n) => Error::Invalid(format!("beam {n}: {e}")),
+                    None => e,
+                })?;
             let o = run_beam(
                 b,
+                &Resolved { source, link },
                 a,
                 cam.as_ref()
                     .map(|(id, kind, c)| (id.as_str(), kind.as_str(), c)),

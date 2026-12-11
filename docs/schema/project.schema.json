@@ -2253,6 +2253,32 @@
       },
       "type": "object"
     },
+    "FromBeam": {
+      "additionalProperties": false,
+      "description": "光束をつなぐ光源（[`LightSource::from_beam`]）: 光束 `beam`（光源はファイバーの端）の像面の点（視野 `field` の\n主光線が届く点）に、この光源のファイバーの端を置き、単一モードの結合効率（`fiber-coupling` と同じ重なり積分、\n膜の透過と入射の偏光を含む）× 接続の損失 をパワーにする。波長ごとのパワーが、この光源のスペクトルになる",
+      "properties": {
+        "beam": {
+          "description": "つなぐ元の光束の名前",
+          "type": "string"
+        },
+        "field": {
+          "description": "つなぐ元の光束の視野の番号（1 始まり、既定 1）。その視野の物点に元のファイバーがあり、その主光線が像面に\n届く点にこの光源のファイバーを置く（解析で選ぶ視野によらない）",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "loss_db": {
+          "default": 0.0,
+          "description": "接続（コネクタ・融着・ファイバーの長さ）の損失 [dB]",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "beam"
+      ],
+      "type": "object"
+    },
     "GlassTemplate": {
       "description": "ガラス置換のテンプレート（OpticStudio の Glass Substitution Template、.zmx の GSTD）。最適化のガラスの置き換えの候補の\n絞り込みに使う（lensbench-design の `glass_sub`）。並びは GSTD と同じで、OpticStudio 2026 R1.01 で 1 欄ずつ確かめた",
       "properties": {
@@ -2925,14 +2951,28 @@
           ],
           "description": "出方（ファイバー・点・平行光）。省略で全パワーが系の開口に入る（瞳の重みは系のアポダイゼーション）"
         },
+        "from_beam": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FromBeam"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "光束をつなぐ光源: ほかの光束がこの光源のファイバーに結合したパワーを出す（`power_w` と一方だけ。出方は\n`fiber` に限り、スペクトルはつなぐ元の光束から決まる）"
+        },
         "id": {
           "description": "光源の id（光束の `source` が指す）",
           "type": "string"
         },
         "power_w": {
-          "description": "光源が出す全パワー [W]",
+          "description": "光源が出す全パワー [W]（`from_beam` と一方だけ）",
           "format": "double",
-          "type": "number"
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "spectrum": {
           "anyOf": [
@@ -2947,8 +2987,7 @@
         }
       },
       "required": [
-        "id",
-        "power_w"
+        "id"
       ],
       "type": "object"
     },

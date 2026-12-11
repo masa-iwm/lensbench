@@ -23,7 +23,7 @@ fn read(v: &serde_json::Value) -> Result<Project, String> {
 #[test]
 fn source_checks() {
     let ok = read(&project(json!({"sources": [{"id": "a", "power_w": 1e-3}]}))).unwrap();
-    assert_eq!(ok.sources[0].power_w, 1e-3);
+    assert_eq!(ok.sources[0].power_w, Some(1e-3));
     for (v, msg) in [
         (json!({"sources": [{"id": "a", "power_w": 0}]}), "power_w 0"),
         (
@@ -41,6 +41,52 @@ fn source_checks() {
         (
             json!({"sources": [{"id": "a", "power_w": 1}], "beams": [{"name": "b", "source": "x"}]}),
             "beam b: no source x",
+        ),
+        (
+            json!({"sources": [{"id": "a"}]}),
+            "one of power_w and from_beam",
+        ),
+        (
+            json!({"sources": [{"id": "a", "power_w": 1, "from_beam": {"beam": "x"}}]}),
+            "one of power_w and from_beam",
+        ),
+        (
+            json!({"sources": [{"id": "a", "from_beam": {"beam": "x"}}]}),
+            "is the end of a fiber",
+        ),
+        (
+            json!({"sources": [{"id": "a", "from_beam": {"beam": "x"}, "emission": {"fiber": {"na": 0.1}}}]}),
+            "from_beam: no beam x",
+        ),
+        (
+            json!({
+                "sources": [
+                    {"id": "a", "power_w": 1},
+                    {"id": "f", "from_beam": {"beam": "x"}, "emission": {"fiber": {"na": 0.1}}}
+                ],
+                "beams": [{"name": "x", "source": "a"}]
+            }),
+            "the source of beam x (a) must be the end of a fiber",
+        ),
+        (
+            json!({
+                "sources": [
+                    {"id": "a", "power_w": 1, "emission": {"fiber": {"na": 0.1}}},
+                    {"id": "f", "from_beam": {"beam": "x", "loss_db": -1}, "emission": {"fiber": {"na": 0.1}}}
+                ],
+                "beams": [{"name": "x", "source": "a"}]
+            }),
+            "loss_db -1",
+        ),
+        (
+            json!({
+                "sources": [
+                    {"id": "a", "power_w": 1, "emission": {"fiber": {"na": 0.1}}},
+                    {"id": "f", "from_beam": {"beam": "x", "field": 0}, "emission": {"fiber": {"na": 0.1}}}
+                ],
+                "beams": [{"name": "x", "source": "a"}]
+            }),
+            "from_beam field 0",
         ),
     ] {
         let e = read(&project(v)).unwrap_err();

@@ -22,14 +22,44 @@ const LIGHT_SPEED: f64 = 299_792_458.0;
 pub struct LightSource {
     /// 光源の id（光束の `source` が指す）
     pub id: String,
-    /// 光源が出す全パワー [W]
-    pub power_w: f64,
+    /// 光源が出す全パワー [W]（`from_beam` と一方だけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power_w: Option<f64>,
+    /// 光束をつなぐ光源: ほかの光束がこの光源のファイバーに結合したパワーを出す（`power_w` と一方だけ。出方は
+    /// `fiber` に限り、スペクトルはつなぐ元の光束から決まる）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_beam: Option<FromBeam>,
     /// スペクトルの形。省略でシステムの波長と重み
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spectrum: Option<Spectrum>,
     /// 出方（ファイバー・点・平行光）。省略で全パワーが系の開口に入る（瞳の重みは系のアポダイゼーション）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub emission: Option<Emission>,
+}
+
+/// 光束をつなぐ光源（[`LightSource::from_beam`]）: 光束 `beam`（光源はファイバーの端）の像面の点（視野 `field` の
+/// 主光線が届く点）に、この光源のファイバーの端を置き、単一モードの結合効率（`fiber-coupling` と同じ重なり積分、
+/// 膜の透過と入射の偏光を含む）× 接続の損失 をパワーにする。波長ごとのパワーが、この光源のスペクトルになる
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FromBeam {
+    /// つなぐ元の光束の名前
+    pub beam: String,
+    /// 接続（コネクタ・融着・ファイバーの長さ）の損失 [dB]
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    pub loss_db: f64,
+    /// つなぐ元の光束の視野の番号（1 始まり、既定 1）。その視野の物点に元のファイバーがあり、その主光線が像面に
+    /// 届く点にこの光源のファイバーを置く（解析で選ぶ視野によらない）
+    #[serde(default = "first_field", skip_serializing_if = "is_first_field")]
+    pub field: usize,
+}
+
+fn first_field() -> usize {
+    1
+}
+
+fn is_first_field(f: &usize) -> bool {
+    *f == 1
 }
 
 /// 光源のスペクトルの形（[`LightSource::spectrum`]）。光量の計算はシステムの波長の点で重みを取り、和を 1 にする
@@ -213,7 +243,7 @@ impl Emission {
     }
 
     /// ファイバーの遠視野の 1/e² の半角の sin（波長 l [µm]）
-    fn fiber_na(f: &Fiber, l: f64) -> f64 {
+    pub(crate) fn fiber_na(f: &Fiber, l: f64) -> f64 {
         match (f.na, f.mfd_um) {
             (Some(na), _) => na,
             // θ = λ / (π w₀)、w₀ = MFD / 2
@@ -325,8 +355,34 @@ impl LightSource {
         if id.trim().is_empty() {
             return Err("source: the id is empty".into());
         }
-        if !(self.power_w > 0.0 && self.power_w.is_finite()) {
-            return Err(format!("source {id}: power_w {} (more than 0)", self.power_w).into());
+        match (self.power_w, &self.from_beam) {
+            (Some(p), None) if p > 0.0 && p.is_finite() => {}
+            (Some(p), None) => return Err(format!("source {id}: power_w {p} (more than 0)").into()),
+            (None, Some(f)) => {
+                if f.field == 0 {
+                    return Err(format!("source {id}: from_beam field 0 (from 1)").into());
+                }
+                if !(f.loss_db >= 0.0 && f.loss_db.is_finite()) {
+                    return Err(format!(
+                        "source {id}: from_beam loss_db {} (0 or more)",
+                        f.loss_db
+                    )
+                    .into());
+                }
+                if self.spectrum.is_some() {
+                    return Err(format!(
+                        "source {id}: a source with from_beam takes its spectrum from the beam (leave out spectrum)"
+                    )
+                    .into());
+                }
+                if !matches!(self.emission, Some(Emission::Fiber(_))) {
+                    return Err(format!(
+                        "source {id}: a source with from_beam is the end of a fiber (emission fiber)"
+                    )
+                    .into());
+                }
+            }
+            _ => return Err(format!("source {id}: give one of power_w and from_beam").into()),
         }
         if let Some(s) = &self.spectrum {
             s.check().map_err(|e| format!("source {id}: {e}"))?;
@@ -335,6 +391,25 @@ impl LightSource {
             e.check().map_err(|e| format!("source {id}: {e}"))?;
         }
         Ok(())
+    }
+
+    /// 光源の全パワー [W]。光束をつなぐ光源（`from_beam`）は、解析がつなぐ元の光束から解いた後にだけ持つ
+    pub fn power(&self) -> lensbench_core::Result<f64> {
+        self.power_w.ok_or_else(|| {
+            format!(
+                "source {}: the power from the beam isn't resolved (from_beam)",
+                self.id
+            )
+            .into()
+        })
+    }
+
+    /// ファイバーの端の遠視野の 1/e² の半角の sin（波長 l [µm]）。出方がファイバーでなければ None
+    pub fn fiber_na(&self, l: f64) -> Option<f64> {
+        match &self.emission {
+            Some(Emission::Fiber(f)) => Some(Emission::fiber_na(f, l)),
+            _ => None,
+        }
     }
 
     /// システムの波長 waves [µm]・重み weights の点でのスペクトルの重み（和を 1 にする）
@@ -515,6 +590,42 @@ impl Project {
                     return Err(format!("beam {}: no source {id}", b.name).into());
                 }
             }
+        }
+        for s in &self.sources {
+            self.check_from_beam(s)?;
+        }
+        Ok(())
+    }
+
+    /// 光束をつなぐ光源の誤り: つなぐ元の光束が無い・その光源がファイバーでない・つなぎが輪になる
+    fn check_from_beam(&self, s: &LightSource) -> lensbench_core::Result<()> {
+        let mut seen = vec![s.id.as_str()];
+        let mut cur = s;
+        while let Some(f) = &cur.from_beam {
+            let who = &cur.id;
+            if self.beam(&f.beam).is_none() {
+                return Err(format!("source {who}: from_beam: no beam {}", f.beam).into());
+            }
+            let up = self
+                .beam_source(Some(&f.beam))
+                .map_err(|e| format!("source {who}: from_beam: beam {}: {e}", f.beam))?;
+            if !matches!(up.emission, Some(Emission::Fiber(_))) {
+                return Err(format!(
+                    "source {who}: from_beam: the source of beam {} ({}) must be the end of a fiber (emission fiber)",
+                    f.beam, up.id
+                )
+                .into());
+            }
+            if seen.contains(&up.id.as_str()) {
+                seen.push(&up.id);
+                return Err(format!(
+                    "the sources link the beams in a loop ({})",
+                    seen.join(" → ")
+                )
+                .into());
+            }
+            seen.push(&up.id);
+            cur = up;
         }
         Ok(())
     }
