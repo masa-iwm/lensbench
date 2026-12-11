@@ -433,7 +433,26 @@ impl Core {
         if a == self.d.doc.combo {
             return;
         }
-        match self.d.doc.combo.system_ops(&a) {
+        let ops = self.d.doc.combo.system_ops(&a);
+        self.apply_drawn(a, ops);
+    }
+
+    /// 組合せの窓が写しに当てた組合せ a を当てる: 要素・後の空気・その状態の値・系の値の変更を文書の操作で
+    /// （[`Combo::local_ops`]）、操作にできなければ前と同じく組合せの書き換えで
+    pub(super) fn apply_local(&mut self, a: Combo) {
+        if a == self.d.doc.combo {
+            return;
+        }
+        let ops = match self.d.doc.truth() {
+            Some(t) => self.d.doc.combo.local_ops(&t, &a),
+            None => None,
+        };
+        self.apply_drawn(a, ops);
+    }
+
+    /// 窓が写しに当てた組合せ a を、操作 ops（無ければ組合せの書き換え）で当てる
+    fn apply_drawn(&mut self, a: Combo, ops: Option<Vec<lensbench_project::doc_ops::DocOp>>) {
+        match ops {
             Some(ops) if !ops.is_empty() => {
                 if let Err(e) = self.apply_doc_ops_to(&ops, Some(a)) {
                     self.fail(e);

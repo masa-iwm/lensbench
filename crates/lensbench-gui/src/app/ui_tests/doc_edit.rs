@@ -528,3 +528,63 @@ fn system_settings_go_through_document_ops() {
     }
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
+
+/// 組合せの窓の要素の設定（偏心・傾き・状態のある系の ON/OFF・後の空気）が文書の操作で当たり、元に戻せる
+#[test]
+fn element_settings_go_through_document_ops() {
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P6_states_focus_group.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let p0 = h.state_mut().c.d.doc.project();
+    let c = h.state().c.d.doc.combo.clone();
+    let l3 = c
+        .all()
+        .into_iter()
+        .find(|l| c.get(l).is_some_and(|p| p.id() == "L3"))
+        .expect("L3");
+    type Edit = Box<dyn Fn(&mut crate::combo::Combo)>;
+    let (a, b, d) = (l3.clone(), l3.clone(), l3.clone());
+    let edits: Vec<Edit> = vec![
+        Box::new(move |c| c.get_mut(&a).unwrap().set_decenter([0.2, 0.0])),
+        Box::new(move |c| c.get_mut(&b).unwrap().set_tilt([0.5, 0.0, 0.0])),
+        Box::new(move |c| {
+            if let Some(mut t) = c.air_at_mut(&d, None) {
+                *t = 44.0;
+            }
+        }),
+    ];
+    let n = edits.len();
+    for (k, e) in edits.into_iter().enumerate() {
+        let before = h.state_mut().c.d.doc.project();
+        let mut a = h.state().c.d.doc.combo.clone();
+        e(&mut a);
+        let d = &mut h.state_mut().c.d.doc;
+        let t = d.truth().unwrap();
+        assert!(
+            d.combo.local_ops(&t, &a).is_some_and(|o| !o.is_empty()),
+            "{k}"
+        );
+        h.state_mut().c.apply_local(a);
+        settle(&mut h);
+        assert_eq!(h.state().test_state()["status_error"], false, "{k}");
+        assert_ne!(before, h.state_mut().c.d.doc.project(), "{k}");
+    }
+    let p = h.state_mut().c.d.doc.project();
+    let l = p["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["id"] == "L3")
+        .unwrap();
+    assert_eq!(l["decenter"][0], json!(0.2), "{l}");
+    for _ in 0..n {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+    }
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+}

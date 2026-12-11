@@ -526,3 +526,105 @@ fn system_ops_match_the_combination() {
     eprintln!("same {same} skipped {skipped}");
     assert!(same > 80, "{same} {skipped}");
 }
+
+/// 要素の設定の窓の編集（偏心・傾き・ON/OFF・OFF のとき空気で残す・前に絞り・後の空気、機構部品・BS の経路）を組合せの写しに当てた差の
+/// 操作（`local_ops`）が、組合せに当てて書き出した文書と同じ（例題の全部の id のある要素）
+#[test]
+fn local_ops_match_the_combination() {
+    use lensbench_combo::combo::Pick;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let mut names: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
+        .collect();
+    names.sort();
+    let (mut same, mut skipped) = (0, 0);
+    type Edit = (&'static str, fn(&mut Pick));
+    let edits: [Edit; 6] = [
+        ("decenter", |p| p.set_decenter([0.3, -0.1])),
+        ("tilt", |p| p.set_tilt([1.0, 0.0, 0.5])),
+        ("off", |p| p.set_on(!p.on())),
+        ("off air", |p| p.set_off_air(!p.off_air())),
+        ("stop front", |p| p.set_stop_front(!p.stop_front())),
+        ("reverse", |p| p.set_reversed(!p.reversed())),
+    ];
+    for f in names {
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
+                .unwrap();
+        let Ok(mut c) = Combo::from_project(&v, &dir) else {
+            continue;
+        };
+        c.freeze_ids();
+        let Ok(p) = c.to_project() else { continue };
+        // 機構部品を外す・BS の経路を変える（系の値に入る）
+        let mut sys_edits: Vec<Combo> = Vec::new();
+        if !c.sys.mechanics.is_empty() {
+            let mut a = c.clone();
+            a.sys.mechanics.pop();
+            sys_edits.push(a);
+        }
+        if c.all()
+            .iter()
+            .any(|l| c.get(l).is_some_and(|x| x.is_branched()))
+        {
+            let mut a = c.clone();
+            a.set_path(if c.path().is_empty() { "R" } else { "" });
+            sys_edits.push(a);
+        }
+        for a in sys_edits {
+            let ops = c.local_ops(&p, &a).expect("system values");
+            let x = a.to_project().map(|q| serde_json::to_value(q).unwrap());
+            let y = apply(&p, &ops).map(|q| serde_json::to_value(q).unwrap());
+            match (x, y) {
+                (Ok(x), Ok(y)) => {
+                    assert_eq!(x, y, "{f} system");
+                    same += 1;
+                }
+                (Err(_), Err(_)) => {}
+                (x, y) => panic!("{f} system: {:?} / {:?}", x.err(), y.err()),
+            }
+        }
+        for l in c.all() {
+            if c.get(&l).is_none_or(|x| x.id().is_empty()) {
+                continue;
+            }
+            for (what, e) in &edits {
+                let mut a = c.clone();
+                e(a.get_mut(&l).unwrap());
+                if a == c {
+                    continue;
+                }
+                let Some(ops) = c.local_ops(&p, &a) else {
+                    skipped += 1;
+                    continue;
+                };
+                let x = a.to_project().map(|q| serde_json::to_value(q).unwrap());
+                let y = apply(&p, &ops).map(|q| serde_json::to_value(q).unwrap());
+                match (x, y) {
+                    (Ok(x), Ok(y)) => {
+                        assert_eq!(x, y, "{f} {l:?} {what}");
+                        same += 1;
+                    }
+                    (Err(_), Err(_)) => {}
+                    (x, y) => panic!("{f} {l:?} {what}: {:?} / {:?}", x.err(), y.err()),
+                }
+            }
+            // 後の空気
+            let mut a = c.clone();
+            if let Some(mut t) = a.air_at_mut(&l, None) {
+                *t += 1.25;
+            }
+            if let Some(ops) = c.local_ops(&p, &a) {
+                let x = serde_json::to_value(a.to_project().unwrap()).unwrap();
+                let y = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
+                assert_eq!(x, y, "{f} {l:?} air");
+                same += 1;
+            } else {
+                skipped += 1;
+            }
+        }
+    }
+    eprintln!("same {same} skipped {skipped}");
+    assert!(same > 100, "{same} {skipped}");
+}

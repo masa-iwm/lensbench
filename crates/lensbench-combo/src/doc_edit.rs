@@ -989,6 +989,12 @@ impl crate::combo::Combo {
         {
             return None;
         }
+        self.system_part(after)
+    }
+
+    /// 系の値（`set_project`）と状態ごとの系の値（`set_state`）の差の操作
+    fn system_part(&self, after: &crate::combo::Combo) -> Option<Vec<DocOp>> {
+        let names = self.state_list();
         let diff = |p: &Map<String, Value>, q: &Map<String, Value>| {
             let mut f = Map::new();
             for (k, v) in q {
@@ -1001,10 +1007,21 @@ impl crate::combo::Combo {
             }
             f
         };
+        // 系の値は `to_project` が書く形で（機構部品・BS の経路も）
         let doc = |c: &crate::combo::Combo| -> Option<Map<String, Value>> {
-            match serde_json::to_value(c.settings_project().ok()?).ok()? {
+            use crate::combo::mech::MechExt;
+            let mut q = c.settings_project().ok()?;
+            q.mechanics = c.sys.mechanics.iter().map(MechExt::out).collect();
+            let path: String = c
+                .path()
+                .chars()
+                .map(|x| x.to_ascii_uppercase())
+                .filter(|x| matches!(x, 'T' | 'R'))
+                .collect();
+            q.path = (!path.is_empty()).then_some(path);
+            match serde_json::to_value(q).ok()? {
                 Value::Object(mut m) => {
-                    for k in ["blocks", "states", "mechanics", "name", "path"] {
+                    for k in ["blocks", "states", "name"] {
                         m.remove(k);
                     }
                     Some(m)
@@ -1027,6 +1044,137 @@ impl crate::combo::Combo {
                 });
             }
         }
+        Some(ops)
+    }
+}
+
+/// 値の差（q で変わった・足した項目と、消えた項目の null）
+fn map_diff(p: &Map<String, Value>, q: &Map<String, Value>) -> Map<String, Value> {
+    let mut f = Map::new();
+    for (k, v) in q {
+        if p.get(k) != Some(v) {
+            f.insert(k.clone(), v.clone());
+        }
+    }
+    for k in p.keys().filter(|k| !q.contains_key(*k)) {
+        f.insert(k.clone(), Value::Null);
+    }
+    f
+}
+
+impl crate::combo::Combo {
+    /// 窓が組合せの写しに当てた編集（self から after へ）の文書の操作: 要素の項目（`set_block`）・要素の後の空気・
+    /// その要素の状態の値（`set_state`）・系の値と状態の系の値。並び・群・前の絞り・見え方など、ほかが変わる編集と、
+    /// id の無い要素・中に並びを持つ要素の編集は None
+    pub fn local_ops(&self, p: &Project, after: &crate::combo::Combo) -> Option<Vec<DocOp>> {
+        let locs = self.all();
+        if after.all() != locs || after.state_list() != self.state_list() {
+            return None;
+        }
+        let edited: Vec<&crate::combo_tree::Loc> = locs
+            .iter()
+            .filter(|l| self.get(l) != after.get(l))
+            .collect();
+        // 変わった要素・系の値・状態を戻すと同じ組合せ（ほかは変わっていない）
+        let mut x = after.clone();
+        for l in &edited {
+            *x.get_mut(l)? = self.get(l)?.clone();
+        }
+        x.sys = self.sys.clone();
+        x.field_solve = self.field_solve.clone();
+        x.states = self.states.clone();
+        x.sys_own = self.sys_own.clone();
+        // 前の絞りが出入りする・半径が変わる編集は組合せで（前の絞りは文書に id の無いブロックで書く）
+        if x != *self
+            || self.lead_stop() != after.lead_stop()
+            || (self.lead_stop() && self.lead_semi() != after.lead_semi())
+        {
+            return None;
+        }
+        let mut ops = Vec::new();
+        let mut done: std::collections::BTreeSet<String> = Default::default();
+        for l in &edited {
+            let (a, b) = (self.get(l)?, after.get(l)?);
+            let id = a.id();
+            if id.is_empty() || b.id() != id || a.is_branched() || b.is_branched() {
+                return None;
+            }
+            if nested(find_block(&p.blocks, id)?) {
+                return None;
+            }
+            let (va, vb) = (
+                serde_json::to_value(a.out_block(id)).ok()?,
+                serde_json::to_value(b.out_block(id)).ok()?,
+            );
+            let f = changed(&va, &vb)?;
+            if !f.is_empty() {
+                ops.push(DocOp::SetBlock {
+                    block: id.to_string(),
+                    fields: f,
+                });
+            }
+            // 後の空気（id のあるものはそのブロック、最初の id の無いものは要素の後で指す）
+            if a.after.len() != b.after.len() {
+                return None;
+            }
+            for (k, (x, y)) in a.after.iter().zip(&b.after).enumerate() {
+                if x == y {
+                    continue;
+                }
+                let (bx, by) = (
+                    serde_json::to_value(x.block()).ok()?,
+                    serde_json::to_value(y.block()).ok()?,
+                );
+                let f = changed(&bx, &by)?;
+                match (x.id.as_str(), f.contains_key("id")) {
+                    (_, true) => return None,
+                    ("", false) if k == 0 => ops.push(DocOp::SetAir {
+                        after: Some(id.to_string()),
+                        fields: f,
+                    }),
+                    ("", false) => return None,
+                    (a, false) => ops.push(DocOp::SetBlock {
+                        block: a.to_string(),
+                        fields: f,
+                    }),
+                }
+            }
+            // 状態の値（文書に書く形。要素の種類などで書き方が変わる）
+            for n in self.state_list() {
+                let (sa, sb) = (self.elem_state_doc(l, &n), after.elem_state_doc(l, &n));
+                let keys: std::collections::BTreeSet<&String> =
+                    sa.keys().chain(sb.keys()).collect();
+                for k in keys {
+                    let empty = Value::Object(Map::new());
+                    let (u, v) = (sa.get(k).unwrap_or(&empty), sb.get(k).unwrap_or(&empty));
+                    let f = map_diff(u.as_object()?, v.as_object()?);
+                    if !f.is_empty() {
+                        find_block(&p.blocks, k)?;
+                        ops.push(DocOp::SetState {
+                            state: n.clone(),
+                            block: Some(k.clone()),
+                            fields: f,
+                        });
+                    }
+                    done.insert(k.clone());
+                }
+            }
+        }
+        // 書いたまま持つ状態の値は、変わった要素のものだけが変わっていてよい
+        for n in self.state_list() {
+            let (sa, sb) = (self.state_ref(&n)?, after.state_ref(&n)?);
+            for k in sa.set.keys().chain(sb.set.keys()) {
+                if sa.set.get(k) != sb.set.get(k)
+                    && !done.contains(k)
+                    && !edited
+                        .iter()
+                        .any(|l| self.get(l).is_some_and(|q| q.id() == k))
+                {
+                    return None;
+                }
+            }
+        }
+        ops.extend(self.system_part(after)?);
         Some(ops)
     }
 }

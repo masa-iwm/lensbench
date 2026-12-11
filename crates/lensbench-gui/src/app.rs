@@ -1080,7 +1080,10 @@ impl Core {
         // 面の表で選んだ面を図で目立たせる
         self.d.p.combo_view.hl_surf = self.d.p.ld.cur.map(|x| x.0);
         let busy = self.busy_short();
-        let act = edit::stage(&mut self.d.doc.combo, &mut self.msgs, |c| {
+        // 写しに描き、要素・空気・系の値の変更は文書の操作で当てる（[`Core::apply_local`]）
+        let mut c = self.d.doc.combo.clone();
+        let act = {
+            let c = &mut c;
             combo::ui(
                 ui,
                 c,
@@ -1092,7 +1095,8 @@ impl Core {
                 &paths,
                 &self.d.doc.views,
             )
-        });
+        };
+        self.apply_local(c);
         if let Some(r) = self.d.p.combo_view.fig_rect {
             self.fig_rects.insert(id, r);
         }
