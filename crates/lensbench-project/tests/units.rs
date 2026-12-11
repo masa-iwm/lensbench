@@ -226,6 +226,35 @@ fn a_tilted_lens_before_a_medium_gap_is_a_unit() {
     assert!(a.spans[0][0] > l.spans[0][1]);
 }
 
+/// 傾けた玉の id が玉のパラメータにならない（名前が数字だけ）ときも、重なりで外した読込の玉（lens1）は元に戻る
+#[test]
+fn a_dropped_auto_lens_comes_back_when_the_id_is_refused() {
+    let p = Project::from_json(&format!(
+        r#"{{ {HEAD} "blocks": [{{"type": "stop"}}, {{"type": "air", "t": 5}},
+          {{"type": "lens", "id": "12", "tilt": [5, 0, 0], "source": {{"surfaces": [{{"radius": 20, "t": 3, "medium": "N-BK7"}}, {{"radius": -20}}]}}}},
+          {{"type": "air", "t": 40, "medium": 1.33}},
+          {{"type": "lens", "source": {{"surfaces": [{{"radius": 30, "t": 2, "medium": "N-BK7"}}, {{"radius": -30}}]}}}},
+          {{"type": "air", "t": 20}}] }}"#
+    ))
+    .unwrap();
+    let x = expand(&p, &env(), &ExpandOpts::default()).unwrap();
+    assert!(
+        x.notes.iter().any(|w| w.text.contains("not made a lens")),
+        "{:?}",
+        x.notes
+    );
+    let s = x.system;
+    let names: Vec<&str> = s.units.iter().map(|u| u.name.as_str()).collect();
+    let a = &s.units[s.find_unit("lens1").unwrap_or_else(|| panic!("{names:?}"))];
+    assert!(a.auto);
+    // 液浸の間隔をまたいで両方の玉（4 面と座標ブレーク）
+    assert!(
+        a.spans.iter().map(|r| r[1] - r[0] + 1).sum::<usize>() >= 4,
+        "{:?}",
+        a.spans
+    );
+}
+
 /// 玉 L1（置き方 place）の展開の面（座標ブレークを除く）の頂点と光軸の向き。vars は展開した系に当てる玉の動き
 fn placed_faces(place: &lensbench_project::Place, vars: &[(&str, f64)]) -> Vec<[f64; 6]> {
     let mut l1 = serde_json::json!({"type": "lens", "id": "L1", "source": {"surfaces": [

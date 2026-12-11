@@ -830,11 +830,23 @@ pub(crate) fn expand_body(
                     leftover_autos(&mut s, d, &spans)?;
                 }
             }
-            Err(e) => warn.push(Note::new(
-                NoteKind::Unit,
-                Some(id.to_string()),
-                format!("block {id} is not made a lens or group parameter: {e}"),
-            )),
+            Err(e) => {
+                // 玉・群にならなければ、外した読込の玉を元に戻す
+                for d in &dropped {
+                    if let Ok(u) = s.define_unit(&d.name, &d.spans, d.pivot) {
+                        let d = d.clone();
+                        s.edit_raw(|rx| {
+                            rx.units[u] = d;
+                            Ok(())
+                        })?;
+                    }
+                }
+                warn.push(Note::new(
+                    NoteKind::Unit,
+                    Some(id.to_string()),
+                    format!("block {id} is not made a lens or group parameter: {e}"),
+                ));
+            }
         }
     }
     // 裏返して置いた玉（id の無い玉の lens1 … も）: 最初の範囲の面（偏心・傾きの座標ブレークを除く）が、ちょうど
