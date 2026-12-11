@@ -1,10 +1,12 @@
 //! 元に戻す・やり直す。1 本の履歴で、今の文書の中の段（組合せの段）の先に、文書を替えた段（新規・開く）が続く。
 //! 文書を替えた段を戻すと前の文書（とその中の段）に戻る。組合せの文書の中の段は serve の段 1 本: GUI で変えて組み直すと
 //! その名前で serve の段に積み、元に戻す・やり直すは serve の undo・redo（[`ServeHist`]。serve の外から戻しても同じ段）。
-//! GUI の組合せの段（[`ComboHist`]）は、変更を落ち着いたところで 1 段にまとめて名前を付ける役
+//! GUI の組合せの段（[`ComboHist`]）は、変更を落ち着いたところで 1 段にまとめて名前を付ける役。段は文書の操作
+//! （戻す・やり直す）と前後の見え方で持ち（[`Undo`]）、戻すときは操作を文書に当てて組合せを合わせる
 
 use super::*;
 use lensbench_core::history::History;
+use lensbench_project::doc_ops::DocOp;
 
 #[path = "hist_names.rs"]
 pub(super) mod hist_names;
@@ -16,14 +18,14 @@ pub(crate) use hist_names::Step;
 #[derive(Default)]
 pub(super) struct ComboHist {
     /// まだ serve に積んでいない段（組み直す前の変更。組み直して serve に積んだら消す、[`Self::sent_to_serve`]）
-    hist: History<Combo, Step>,
+    hist: History<Undo, Step>,
     /// serve の段より前の段（serve に初めて読む前の変更。serve の段が尽きたらここで戻す）
-    base: History<Combo, Step>,
+    base: History<Undo, Step>,
     /// 次に積む段の操作の種類（[`App::update`] が操作の前に決める。積んだら・変わらなければ消す）
     pub(super) kind: Option<&'static str>,
     /// 最後に段に積んだ（落ち着いた）組合せ
     last: Option<Combo>,
-    /// last の文書（積んだときに手元にあれば。段の名前の差に使い回す）
+    /// last の文書（段の操作と名前の差の元。組合せがプロジェクトとして書けなければ None）
     last_doc: Option<lensbench_project::Project>,
     /// last が今の組合せと同じと確かめた版（版が同じ間は比べない）
     last_at: std::cell::Cell<Option<u64>>,
@@ -39,6 +41,121 @@ pub(super) struct ComboHist {
     pub(super) serve_keep: bool,
     /// serve の段に積んだ GUI の段（名前と変わった所。serve の一覧の `{"gui": 名前}` に当てる。新しい方が後ろ）
     pub(super) sent: Vec<Step>,
+}
+
+/// 組合せの元に戻すの 1 段
+pub(super) enum Undo {
+    /// 文書の操作: ops は今いる側の文書を段の向こう側の文書にする（元に戻す段なら前の文書へ、やり直す段なら後へ）。
+    /// to・from は向こう側・今いる側の見え方（[`doc_file::view_of`]）と最初の要素の前の値（見えていない前の絞り・
+    /// 空気も覚えている、[`Combo::lead`]）。当てたら逆向きの操作を作って反対の段に移す（[`Undo::apply`]。積むときに
+    /// 作る操作は片向きだけ）
+    Ops {
+        ops: Vec<DocOp>,
+        to: Box<(Map<String, Value>, crate::combo::Lead)>,
+        from: Box<(Map<String, Value>, crate::combo::Lead)>,
+        /// 試験だけ: 向こう側・今いる側の組合せ（戻した組合せが同じかを見る）
+        #[cfg(test)]
+        combos: Box<[Combo; 2]>,
+    },
+    /// プロジェクトとして書けない組合せの段（向こう側の組合せの写し。当てると今の組合せと入れ替える）
+    Snap(Box<Combo>),
+}
+
+impl Undo {
+    /// 組合せ a（文書 da）から b（文書 db）に変えた後の、a に戻す段
+    fn between(
+        a: &Combo,
+        da: Option<&lensbench_project::Project>,
+        b: &Combo,
+        db: Option<&lensbench_project::Project>,
+    ) -> Undo {
+        let ops = da
+            .zip(db)
+            .and_then(|(da, db)| lensbench_project::doc_ops::diff(db, da).ok());
+        match ops {
+            Some(ops) => Undo::Ops {
+                ops,
+                to: Box::new((doc_file::view_of(a), a.lead())),
+                from: Box::new((doc_file::view_of(b), b.lead())),
+                #[cfg(test)]
+                combos: Box::new([a.clone(), b.clone()]),
+            },
+            None => Undo::Snap(Box::new(a.clone())),
+        }
+    }
+
+    /// 文書 doc に当てて段の向こう側へ移る（当てられなければ誤り、文書は変えない）。当てた段は逆向きになり、
+    /// そのまま反対の段に積める
+    fn apply(&mut self, doc: &mut crate::combo_doc::ComboDoc, work: &Path) -> Result<(), String> {
+        let Undo::Ops {
+            ops,
+            to,
+            from,
+            #[cfg(test)]
+            combos,
+        } = self
+        else {
+            let Undo::Snap(x) = self else { unreachable!() };
+            std::mem::swap(&mut **x, &mut doc.combo);
+            return Ok(());
+        };
+        let (prev, t) = (doc.combo.clone(), doc.truth());
+        doc.apply_ops(ops, None, work, |c| {
+            doc_file::set_view(c, &to.0);
+            c.set_lead(to.1.clone());
+        })?;
+        // 試験だけ: 戻した組合せは段を積んだときの組合せと同じ
+        #[cfg(test)]
+        if crate::combo_doc::checking() {
+            same_combo(&doc.combo, &combos[0], ops);
+        }
+        let back = t
+            .zip(doc.truth())
+            .and_then(|(t, q)| lensbench_project::doc_ops::diff(&q, &t).ok());
+        match back {
+            Some(back) => {
+                *ops = back;
+                std::mem::swap(to, from);
+                #[cfg(test)]
+                combos.swap(0, 1);
+            }
+            None => *self = Undo::Snap(Box::new(prev)),
+        }
+        Ok(())
+    }
+}
+
+/// 試験だけ: 元に戻した組合せ x が段を積んだときの組合せ y と同じ。面の上書きの印と、基本と同じ状態の BS の経路
+/// （書いたままの値。文書には出ない）は比べない
+#[cfg(test)]
+fn same_combo(x: &Combo, y: &Combo, ops: &[DocOp]) {
+    let strip = |c: &Combo| {
+        let mut c = c.clone();
+        for l in c.all() {
+            if let Some(p) = c.get_mut(&l) {
+                p.edits_for_mut().clear();
+            }
+        }
+        let names: Vec<String> = c.state_names().map(str::to_string).collect();
+        for n in names {
+            if !c.state_project(&n).contains_key("path") {
+                c.set_state_path(&n, None);
+            }
+        }
+        c
+    };
+    let (x, y) = (strip(x), strip(y));
+    if x != y {
+        let (x, y) = (format!("{x:#?}"), format!("{y:#?}"));
+        let d: Vec<_> = x
+            .lines()
+            .zip(y.lines())
+            .enumerate()
+            .filter(|(_, (a, b))| a != b)
+            .take(6)
+            .collect();
+        panic!("undo doesn't restore the combination: {ops:?}\n{d:#?}");
+    }
 }
 
 /// [`ComboHist::sent`] に覚えておく段の数（serve の段の上限と同じ）
@@ -186,55 +303,62 @@ impl ComboHist {
     /// 画面ごとに呼ぶ。組合せが変わって操作が終わったら（ポインタを離し入力欄を離れたか、別の欄へ移ったら）前を
     /// 積む。時間では区切らない。操作（[`Msg`]）の前後でも区切る（[`App::update`]）。busy はポインタを押しているか
     /// 欄が入力を受けている、focus はその欄
-    /// doc は cur の文書（手元にあれば）
     pub(super) fn track(
         &mut self,
-        cur: &Combo,
-        rev: u64,
+        doc: &mut crate::combo_doc::ComboDoc,
         (busy, focus): (bool, Option<egui::Id>),
-        doc: Option<&lensbench_project::Project>,
     ) {
         let moved = std::mem::replace(&mut self.focus, focus) != focus;
-        let Some(last) = &self.last else {
-            self.last = Some(cur.clone());
-            self.last_doc = doc.cloned();
-            self.last_at.set(Some(rev));
+        let rev = doc.rev;
+        if self.last.is_none() {
+            self.settle(doc);
             return;
-        };
+        }
         if self.last_at.get() == Some(rev) {
             return;
         }
-        if last == cur {
+        if self.last.as_ref() == Some(&doc.combo) {
             self.last_at.set(Some(rev));
             return;
         }
         if !busy || moved {
-            self.commit(cur, doc);
-            self.last_at.set(Some(rev));
+            self.commit(doc);
+            self.last_at.set(Some(doc.rev));
         }
     }
 
-    /// 前の落ち着いた組合せを積む（変わっていなければ何もしない）。doc は cur の文書（手元にあれば、
-    /// [`crate::combo_doc::ComboDoc::synced_truth`]）
-    pub(super) fn commit(&mut self, cur: &Combo, doc: Option<&lensbench_project::Project>) {
+    /// 前の落ち着いた組合せからの変更を積む（変わっていなければ何もしない）
+    pub(super) fn commit(&mut self, doc: &mut crate::combo_doc::ComboDoc) {
         let kind = self.kind.take();
-        if self.last.as_ref() == Some(cur) {
+        if self.last.as_ref() == Some(&doc.combo) {
             return;
         }
+        let last = self.last.take();
+        let last_doc = self.last_doc.take();
+        self.settle(doc);
         self.last_at.set(None);
-        let last_doc = std::mem::replace(&mut self.last_doc, doc.cloned());
-        if let Some(last) = self.last.replace(cur.clone()) {
-            let what = hist_names::describe_docs(&last, cur, [last_doc.as_ref(), doc], kind);
-            if !std::mem::take(&mut self.from_serve) {
-                self.serve_step = Some(what.title.clone());
-            }
-            // 新しく変えたら、どの層のやり直す段も捨てる（serve のやり直す段は次に積んだときに serve が捨てる）
-            self.base.clear_redo();
-            self.sent.push(what.clone());
-            let over = self.sent.len().saturating_sub(SENT_KEEP);
-            self.sent.drain(..over);
-            self.hist.record(last, what);
+        let (Some(last), Some(cur)) = (last, self.last.as_ref()) else {
+            return;
+        };
+        let cur_doc = self.last_doc.as_ref();
+        let what = hist_names::describe_docs(&last, cur, [last_doc.as_ref(), cur_doc], kind);
+        if !std::mem::take(&mut self.from_serve) {
+            self.serve_step = Some(what.title.clone());
         }
+        // 新しく変えたら、どの層のやり直す段も捨てる（serve のやり直す段は次に積んだときに serve が捨てる）
+        self.base.clear_redo();
+        self.sent.push(what.clone());
+        let over = self.sent.len().saturating_sub(SENT_KEEP);
+        self.sent.drain(..over);
+        let undo = Undo::between(&last, last_doc.as_ref(), cur, cur_doc);
+        self.hist.record(undo, what);
+    }
+
+    /// 今の組合せ（と文書）を落ち着いた組合せにする（段にしない）
+    fn settle(&mut self, doc: &mut crate::combo_doc::ComboDoc) {
+        self.last_doc = doc.truth();
+        self.last = Some(doc.combo.clone());
+        self.last_at.set(Some(doc.rev));
     }
 
     /// まだ段にしていない変更がある（最後に落ち着いた組合せと今の組合せが違う）
@@ -242,11 +366,9 @@ impl ComboHist {
         self.last.as_ref().is_some_and(|l| l != cur)
     }
 
-    /// serve の段を戻した・進めた後の組合せ c を、段にせずに今の組合せにする
-    pub(super) fn adopt(&mut self, c: &Combo) {
-        self.last = Some(c.clone());
-        self.last_doc = None;
-        self.last_at.set(None);
+    /// serve の段を戻した・進めた後の組合せ（doc の今の組合せ）を、段にせずに今の組合せにする
+    pub(super) fn adopt(&mut self, doc: &mut crate::combo_doc::ComboDoc) {
+        self.settle(doc);
         self.serve_step = None;
     }
 
@@ -273,27 +395,41 @@ impl ComboHist {
         self.hist.labels(back).cloned().collect()
     }
 
-    /// まだ serve に積んでいない段を n 段戻す（back）・やり直す。戻した後の組合せ（組み直すと、残った変更を
-    /// 一番上の段の名前で serve に積む）
-    pub(super) fn step(&mut self, cur: &Combo, back: bool, n: usize) -> Option<Combo> {
-        self.commit(cur, None);
-        let c = walk(&mut self.hist, cur, back, n)?;
-        self.serve_step = self.hist.top(true).map(|t| t.1.title.clone());
-        self.last = Some(c.clone());
-        self.last_doc = None;
-        self.last_at.set(None);
-        Some(c)
+    /// まだ serve に積んでいない段を n 段戻す（back）・やり直す（doc に当てる、work は相対パスの元）。動かした段の数と
+    /// 当てられなかった誤り（組み直すと、残った変更を一番上の段の名前で serve に積む）
+    pub(super) fn step(
+        &mut self,
+        doc: &mut crate::combo_doc::ComboDoc,
+        work: &Path,
+        back: bool,
+        n: usize,
+    ) -> (usize, Option<String>) {
+        self.commit(doc);
+        let r = walk(&mut self.hist, doc, work, back, n);
+        if r.0 > 0 {
+            self.serve_step = self.hist.top(true).map(|t| t.1.title.clone());
+            self.settle(doc);
+            self.last_at.set(None);
+        }
+        r
     }
 
-    /// serve の段より前の段を n 段戻す・やり直す（戻した組合せは serve の段を空から読む）
-    pub(super) fn step_base(&mut self, cur: &Combo, back: bool, n: usize) -> Option<Combo> {
-        let c = walk(&mut self.base, cur, back, n)?;
-        self.serve_keep = false;
-        self.serve_step = None;
-        self.last = Some(c.clone());
-        self.last_doc = None;
-        self.last_at.set(None);
-        Some(c)
+    /// serve の段より前の段を n 段戻す・やり直す（戻した組合せは serve の段を空から読む）。[`Self::step`] と同じ
+    pub(super) fn step_base(
+        &mut self,
+        doc: &mut crate::combo_doc::ComboDoc,
+        work: &Path,
+        back: bool,
+        n: usize,
+    ) -> (usize, Option<String>) {
+        let r = walk(&mut self.base, doc, work, back, n);
+        if r.0 > 0 {
+            self.serve_keep = false;
+            self.serve_step = None;
+            self.settle(doc);
+            self.last_at.set(None);
+        }
+        r
     }
 
     /// 組合せを serve に読みに出した: push（段に積む・段をそのまま）なら、まだ積んでいない段は serve の 1 段に
@@ -323,18 +459,28 @@ impl ComboHist {
     }
 }
 
-/// 段 h を n 段戻す（back）・やり直す: 今の組合せ cur を反対の段に積み、戻した先の組合せ（段が無ければ None）
-fn walk(h: &mut History<Combo, Step>, cur: &Combo, back: bool, n: usize) -> Option<Combo> {
-    let mut c = cur.clone();
-    let mut moved = false;
+/// 段 h を n 段戻す（back）・やり直す: 段を文書 doc に当て、反対の段に積む。動かした段の数と、当てられなかった
+/// 誤り（その段で止め、段はそのまま残す）
+fn walk(
+    h: &mut History<Undo, Step>,
+    doc: &mut crate::combo_doc::ComboDoc,
+    work: &Path,
+    back: bool,
+    n: usize,
+) -> (usize, Option<String>) {
+    let mut moved = 0;
     for _ in 0..n.max(1) {
-        let Some((x, what)) = h.pop(back) else {
+        let Some((mut x, what)) = h.pop(back) else {
             break;
         };
-        h.pass(back, (std::mem::replace(&mut c, x), what));
-        moved = true;
+        if let Err(e) = x.apply(doc, work) {
+            h.pass(!back, (x, what));
+            return (moved, Some(e));
+        }
+        h.pass(back, (x, what));
+        moved += 1;
     }
-    moved.then_some(c)
+    (moved, None)
 }
 
 /// 文書を替えた段の履歴
@@ -604,9 +750,7 @@ impl Core {
     pub(super) fn undo(&mut self, back: bool, n: usize) {
         // 戻して要素が減っても「外しました」は出さない
         self.d.combo_census = None;
-        self.d
-            .combo_hist
-            .commit(&self.d.doc.combo, self.d.doc.synced_truth());
+        self.d.combo_hist.commit(&mut self.d.doc);
         let n = n.max(1);
         let (local, serve, base) = (
             self.d.combo_hist.list(back).len(),
@@ -634,16 +778,20 @@ impl Core {
             self.d.pending_undo = Some((back, n.min(k)));
             return;
         }
-        let c = if layer == 0 {
-            self.d.combo_hist.step(&self.d.doc.combo, back, n.min(k))
+        let (moved, err) = if layer == 0 {
+            self.d
+                .combo_hist
+                .step(&mut self.d.doc, &self.d.work, back, n.min(k))
         } else {
             self.d.serve_hist.clear();
             self.d
                 .combo_hist
-                .step_base(&self.d.doc.combo, back, n.min(k))
+                .step_base(&mut self.d.doc, &self.d.work, back, n.min(k))
         };
-        if let Some(c) = c {
-            self.d.doc.combo = c;
+        if let Some(e) = err {
+            self.info(trf("Can't undo or redo this step: {}", &[&e]));
+        }
+        if moved > 0 {
             if !self.s.auto_build {
                 {
                     let p = self.d.doc.project();
@@ -689,8 +837,8 @@ impl Core {
             ));
             return;
         };
-        self.d.combo_hist.adopt(&c);
         self.d.doc.combo = c;
+        self.d.combo_hist.adopt(&mut self.d.doc);
         {
             let p = self.d.doc.project();
             self.build_combo(p);
@@ -700,102 +848,104 @@ impl Core {
 }
 
 #[cfg(test)]
+#[path = "history_undo_tests.rs"]
+mod undo_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     /// 組合せの段: 入力・ドラッグの途中は積まず、落ち着いたら 1 段。戻す・やり直す、戻した後に変えるとやり直す段は消える
     #[test]
     fn combo_history_steps() {
+        use crate::combo_doc::ComboDoc;
         let mut h = ComboHist::default();
         // 版は文書が画面ごとに進める（ここでは変えるたびに sync）
-        let mut d = crate::combo_doc::ComboDoc::default();
-        let mut at = |c: &Combo| {
-            d.combo = c.clone();
+        let mut d = ComboDoc::default();
+        let set = |d: &mut ComboDoc, name: &str| {
+            d.combo.name = name.into();
             d.sync();
-            d.rev
         };
-        let mut c = Combo::default();
-        let name0 = c.name.clone();
-        let r = at(&c);
-        h.track(&c, r, (false, None), None);
-        assert!(!h.can(&c, r, true));
-        c.name = "a".into();
-        let r = at(&c);
-        h.track(&c, r, (true, None), None);
-        c.name = "ab".into();
-        let r = at(&c);
-        h.track(&c, r, (true, None), None);
-        assert!(h.hist.is_empty(true) && h.can(&c, r, true));
-        h.track(&c, r, (false, None), None);
+        let w = Path::new("");
+        let step =
+            |h: &mut ComboHist, d: &mut ComboDoc, back: bool, n: usize| h.step(d, w, back, n).0 > 0;
+        d.sync();
+        let name0 = d.combo.name.clone();
+        h.track(&mut d, (false, None));
+        assert!(!h.can(&d.combo, d.rev, true));
+        set(&mut d, "a");
+        h.track(&mut d, (true, None));
+        set(&mut d, "ab");
+        h.track(&mut d, (true, None));
+        assert!(h.hist.is_empty(true) && h.can(&d.combo, d.rev, true));
+        h.track(&mut d, (false, None));
         assert_eq!(h.hist.len(true), 1);
         // 同じ版のままなら比べ直さず、元に戻す段も増えない
-        h.track(&c, r, (false, None), None);
+        h.track(&mut d, (false, None));
         assert_eq!(h.hist.len(true), 1);
-        c.name = "x".into();
-        let r = at(&c);
-        h.track(&c, r, (false, None), None);
+        // 段は文書の操作で持つ
+        assert!(matches!(h.hist.top(true), Some((Undo::Ops { .. }, _))));
+        set(&mut d, "x");
+        h.track(&mut d, (false, None));
         assert_eq!(h.list(true).len(), 2);
         assert!(
             h.list(true)[0].title.contains("name"),
             "{:?}",
             h.list(true)[0]
         );
-        let b = h.step(&c, true, 1).unwrap();
-        assert_eq!(b.name, "ab");
-        let b = h.step(&b, true, 1).unwrap();
-        assert_eq!(b.name, name0);
-        assert!(h.step(&b, true, 1).is_none());
-        let f = h.step(&b, false, 1).unwrap();
-        assert_eq!(f.name, "ab");
-        let r = at(&f);
-        h.track(&f, r, (false, None), None);
-        assert!(h.can(&f, r, true));
-        let mut g = f.clone();
-        g.name = "y".into();
-        let r = at(&g);
-        h.track(&g, r, (false, None), None);
-        assert!(!h.can(&g, r, false));
-        assert_eq!(h.step(&g, true, 1).unwrap().name, "ab");
+        assert!(step(&mut h, &mut d, true, 1));
+        assert_eq!(d.combo.name, "ab");
+        assert!(step(&mut h, &mut d, true, 1));
+        assert_eq!(d.combo.name, name0);
+        assert!(!step(&mut h, &mut d, true, 1));
+        assert!(step(&mut h, &mut d, false, 1));
+        assert_eq!(d.combo.name, "ab");
+        h.track(&mut d, (false, None));
+        assert!(h.can(&d.combo, d.rev, true));
+        set(&mut d, "y");
+        h.track(&mut d, (false, None));
+        assert!(!h.can(&d.combo, d.rev, false));
+        assert!(step(&mut h, &mut d, true, 1));
+        assert_eq!(d.combo.name, "ab");
         // まとめて 2 段戻す
-        assert_eq!(h.step(&f, true, 2).map(|c| c.name), Some(name0.clone()));
+        assert!(step(&mut h, &mut d, true, 2));
+        assert_eq!(d.combo.name, name0);
+        assert!(step(&mut h, &mut d, false, 2));
+        assert_eq!(d.combo.name, "y");
     }
 
     /// 段は時間では区切らない: 欄に入力している間は 1 段のまま、別の欄へ移るか欄を離れたら区切る。
     /// 操作の前後の commit も区切り（変わっていなければ段を足さない）
     #[test]
     fn steps_split_by_focus_not_time() {
+        use crate::combo_doc::ComboDoc;
         let mut h = ComboHist::default();
-        let mut d = crate::combo_doc::ComboDoc::default();
-        let mut at = |c: &Combo| {
-            d.combo = c.clone();
+        let mut d = ComboDoc::default();
+        let set = |d: &mut ComboDoc, name: &str| {
+            d.combo.name = name.into();
             d.sync();
-            d.rev
         };
         let (fa, fb) = (Some(egui::Id::unique("a")), Some(egui::Id::unique("b")));
-        let mut c = Combo::default();
-        let r = at(&c);
-        h.track(&c, r, (false, None), None);
+        d.sync();
+        h.track(&mut d, (false, None));
         // 欄に入った（まだ変えていない）
-        h.track(&c, r, (true, fa), None);
-        c.name = "a".into();
-        let r = at(&c);
-        h.track(&c, r, (true, fa), None);
+        h.track(&mut d, (true, fa));
+        set(&mut d, "a");
+        h.track(&mut d, (true, fa));
         std::thread::sleep(std::time::Duration::from_millis(900));
-        c.name = "ab".into();
-        let r = at(&c);
-        h.track(&c, r, (true, fa), None);
+        set(&mut d, "ab");
+        h.track(&mut d, (true, fa));
         assert!(h.hist.is_empty(true));
         // 別の欄へ移った: 前の欄の入力が 1 段
-        c.name = "abc".into();
-        let r = at(&c);
-        h.track(&c, r, (true, fb), None);
+        set(&mut d, "abc");
+        h.track(&mut d, (true, fb));
         assert_eq!(h.hist.len(true), 1);
-        h.track(&c, r, (false, None), None);
+        h.track(&mut d, (false, None));
         assert_eq!(h.hist.len(true), 1);
-        h.commit(&c, None);
+        h.commit(&mut d);
         assert_eq!(h.hist.len(true), 1);
-        c.name = "x".into();
-        h.commit(&c, None);
+        d.combo.name = "x".into();
+        h.commit(&mut d);
         assert_eq!(h.hist.len(true), 2);
     }
 

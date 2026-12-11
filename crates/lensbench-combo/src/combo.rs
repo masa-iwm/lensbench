@@ -610,7 +610,8 @@ pub struct Combo {
     pub(crate) states: crate::shared::Shared<Vec<lensbench_project::State>>,
     /// 今の状態（None は基本）
     pub state: Option<String>,
-    /// 状態の系の値を使う（GUI の「この状態だけの値」）と選んだが、まだ基本と同じ値の状態（保存しない見え方）
+    /// 状態の系の値を使う（GUI の「この状態だけの値」）と選んだ状態（まだ基本と同じ値のものも。見え方として
+    /// `gui.view.sys_own` に保存）
     pub(crate) sys_own: std::collections::BTreeSet<String>,
     /// 多重構成のピックアップ（要素の行でないもの。要素の行は [`Pick::mc_picks`]）
     pub mc_picks: Vec<McPick>,
@@ -644,6 +645,14 @@ fn default_sys() -> lensbench_project::Project {
 }
 
 /// 半径 semi の id の無い絞りのブロック
+/// 最初の要素の前の値（[`Combo::lead`]）
+#[derive(Debug, Clone, PartialEq)]
+pub struct Lead {
+    stop: lensbench_project::Block,
+    stop_air: Air,
+    front_air: Option<Air>,
+}
+
 fn lead_stop_block(semi: f64) -> lensbench_project::Block {
     lensbench_project::Block::Stop {
         id: String::new(),
@@ -788,6 +797,23 @@ impl Combo {
             Some(t) => self.front_air.get_or_insert_with(Air::default).t = t,
             None => self.front_air = None,
         }
+    }
+
+    /// 最初の要素の前の値（前の絞り・その後の空気・先頭の空気）。見えていない方も覚えていて文書には出ないので、
+    /// 元に戻すの段が文書の操作と一緒に運ぶ（[`Combo::set_lead`]）
+    pub fn lead(&self) -> Lead {
+        Lead {
+            stop: self.lead_stop.clone(),
+            stop_air: self.stop_air.clone(),
+            front_air: self.front_air.clone(),
+        }
+    }
+
+    /// [`Combo::lead`] で取った値に戻す
+    pub fn set_lead(&mut self, l: Lead) {
+        self.lead_stop = l.stop;
+        self.stop_air = l.stop_air;
+        self.front_air = l.front_air;
     }
 
     /// 前の絞りの径 [mm]（開口が EPD なら入射瞳径）

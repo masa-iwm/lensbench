@@ -66,7 +66,7 @@ pub(crate) fn doc_of(c: &Combo) -> Result<lensbench_project::Project, String> {
     serde_json::from_value(v).map_err(|e| e.to_string())
 }
 
-/// 組合せの見え方（`gui.view`。ロック・今の状態・多重構成の表の注記と並び）
+/// 組合せの見え方（`gui.view`。ロック・今の状態・多重構成の表の注記と並び・状態だけの値を使うと選んだ状態）
 pub(crate) fn view_of(c: &Combo) -> Map<String, Value> {
     let mut view = Map::new();
     let (mut locked, mut place) = (Vec::new(), Vec::new());
@@ -95,6 +95,9 @@ pub(crate) fn view_of(c: &Combo) -> Map<String, Value> {
     if !order.is_empty() {
         view.insert("mc_order".into(), json!(order));
     }
+    if !c.sys_own().is_empty() {
+        view.insert("sys_own".into(), json!(c.sys_own()));
+    }
     view
 }
 
@@ -102,16 +105,27 @@ pub(crate) fn view_of(c: &Combo) -> Map<String, Value> {
 pub(crate) fn apply_view(c: &mut Combo, gui: Option<&Value>) {
     // 状態のピックアップ（states[].picks）を表の行に戻す
     crate::state_table::picks_from_states(c);
-    let Some(view) = gui.and_then(|g| g.get("view")) else {
-        return;
-    };
+    if let Some(view) = gui.and_then(|g| g.get("view")).and_then(Value::as_object) {
+        set_view(c, view);
+    }
+}
+
+/// 組合せの見え方を view（[`view_of`] の形）にする。view に無い項目は既定に戻す（元に戻すの段が見え方ごと戻す）
+pub(crate) fn set_view(c: &mut Combo, view: &Map<String, Value>) {
     let has = |k: &str, id: &str| {
-        view[k]
-            .as_array()
+        view.get(k)
+            .and_then(Value::as_array)
             .is_some_and(|a| a.iter().any(|x| x.as_str() == Some(id)))
     };
-    if let Some(v) = view.get("mc_comments") {
-        c.mc_comments = serde_json::from_value(v.clone()).unwrap_or_default();
+    c.mc_comments = view
+        .get("mc_comments")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default();
+    c.mc_rank.clear();
+    for loc in c.all() {
+        if let Some(p) = c.get_mut(&loc) {
+            p.mc_rank_mut().clear();
+        }
     }
     if let Some(v) = view.get("mc_order") {
         let v: Vec<(Option<String>, String)> =
@@ -125,10 +139,21 @@ pub(crate) fn apply_view(c: &mut Combo, gui: Option<&Value>) {
             p.set_lock_place(pl);
         }
     }
-    c.state = view["state"]
-        .as_str()
+    c.state = view
+        .get("state")
+        .and_then(Value::as_str)
         .filter(|s| c.has_state(s))
         .map(str::to_string);
+    let own = view
+        .get("sys_own")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|s| c.has_state(s))
+        .map(str::to_string)
+        .collect();
+    c.set_sys_own(own);
 }
 
 #[cfg(test)]
@@ -151,6 +176,8 @@ mod tests {
         c.set_elems(vec![a, b]);
         c.set_state_names(&["near"]);
         c.state = Some("near".into());
+        // 状態だけの値を使うと選んだ（まだ基本と同じ値の）状態も残る
+        c.set_state_has_sys("near", true);
         c.mc_rank = [("stop".to_string(), 0), ("comment:0".to_string(), 1)].into();
         *c.elem_mut(1).mc_rank_mut() = [("air".to_string(), 2)].into();
         let v = project_file(&c);
@@ -175,6 +202,7 @@ mod tests {
             ("TH", "CM254-100")
         );
         assert_eq!(d.state.as_deref(), Some("near"));
+        assert!(d.state_has_sys("near"));
         // 多重構成の表で入れ替えた行の並びも戻る
         assert_eq!(d.mc_rank, c.mc_rank);
         assert_eq!(d.elems()[1].mc_rank(), c.elems()[1].mc_rank());

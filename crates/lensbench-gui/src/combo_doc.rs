@@ -8,8 +8,15 @@ use crate::i18n::{tr, trf};
 
 #[cfg(test)]
 thread_local! {
-    /// 試験だけ: 往復の確かめ（[`ComboDoc::check_round_trip`]）を外す（時間を測る試験）
+    /// 試験だけ: 往復の確かめ（[`ComboDoc::check_round_trip`]）と、操作を当てた組合せ・元に戻した組合せの確かめを
+    /// 外す（時間を測る試験）
     pub(crate) static SKIP_ROUND_TRIP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 試験だけの確かめをする（[`SKIP_ROUND_TRIP`] で外していない）
+#[cfg(test)]
+pub(crate) fn checking() -> bool {
+    !SKIP_ROUND_TRIP.with(std::cell::Cell::get)
 }
 
 /// 組合せと、カタログから足すときの位置
@@ -109,15 +116,6 @@ impl ComboDoc {
         self.truth.clone().filter(|_| self.truth_err.is_none())
     }
 
-    /// 文書の正が今の組合せの文書と同じなら（[`ComboDoc::sync`] の後で組合せを変えていない）、その正。
-    /// 組合せから文書を作り直さずに使える
-    pub(crate) fn synced_truth(&self) -> Option<&lensbench_project::Project> {
-        let synced = self.seen.as_ref() == Some(&self.combo);
-        self.truth
-            .as_ref()
-            .filter(|_| synced && self.truth_err.is_none())
-    }
-
     /// 組合せの変更を正に当てる（組合せのプロジェクトとの差を操作にして）
     fn absorb(&mut self) {
         let p = match crate::app::doc_file::doc_of(&self.combo) {
@@ -172,13 +170,15 @@ impl ComboDoc {
         self.seen = Some(self.combo.clone());
         self.rev += 1;
         #[cfg(test)]
-        assert_eq!(
-            crate::app::doc_file::doc_of(&self.combo)
-                .ok()
-                .map(|p| serde_json::to_value(p).unwrap()),
-            Some(serde_json::to_value(&truth).unwrap()),
-            "the combination made from the document doesn't write it back"
-        );
+        if checking() {
+            assert_eq!(
+                crate::app::doc_file::doc_of(&self.combo)
+                    .ok()
+                    .map(|p| serde_json::to_value(p).unwrap()),
+                Some(serde_json::to_value(&truth).unwrap()),
+                "the combination made from the document doesn't write it back"
+            );
+        }
         self.truth = Some(truth);
         self.truth_err = None;
         #[cfg(test)]
@@ -189,6 +189,63 @@ impl ComboDoc {
             self.views.put(self.rev, x);
         }
         self.views.set_rev(self.rev);
+    }
+
+    /// 文書の操作を正に当て、組合せを合わせる（[`Combo::follow_doc`]。できなければ当てた文書から作り直す。GUI だけの
+    /// 見る状態は今の組合せから）。next は同じ編集を当てた組合せ（あれば合わせる代わりに使う）、work は相対パスの元、
+    /// view は合わせた組合せに見え方を当てる（元に戻すの段）。正は当てた文書のまま（組合せとの差を取り直さない）
+    pub(crate) fn apply_ops(
+        &mut self,
+        ops: &[lensbench_project::doc_ops::DocOp],
+        next: Option<Combo>,
+        work: &std::path::Path,
+        view: impl FnOnce(&mut Combo),
+    ) -> Result<(), String> {
+        let t = self.truth().ok_or_else(|| {
+            crate::i18n::tr("The combination can't be written as a project").to_string()
+        })?;
+        let q = lensbench_project::doc_ops::apply(&t, ops)?;
+        let mut c = match next {
+            Some(c) => c,
+            None => {
+                let mut c = self.combo.clone();
+                if !c.follow_doc(&q, ops) {
+                    c = self.combo_of(&q, work)?;
+                }
+                c
+            }
+        };
+        // 試験だけ: 作り直した組合せと要素が同じ（面の上書きを付けたときの面の並びの印は、作り直すと付けない）
+        #[cfg(test)]
+        if checking() {
+            let want = self.combo_of(&q, work)?;
+            let el = |c: &Combo| {
+                let mut c = c.clone();
+                for l in c.all() {
+                    if let Some(p) = c.get_mut(&l) {
+                        p.edits_for_mut().clear();
+                    }
+                }
+                format!("{:?}", c.elems())
+            };
+            assert_eq!(el(&c), el(&want), "the combination doesn't follow {ops:?}");
+        }
+        view(&mut c);
+        self.set_truth(c, q);
+        Ok(())
+    }
+
+    /// 文書 q から作り直した組合せ（GUI だけの見る状態は今の組合せから）
+    fn combo_of(
+        &self,
+        q: &lensbench_project::Project,
+        work: &std::path::Path,
+    ) -> Result<Combo, String> {
+        let v = serde_json::to_value(q).map_err(|e| e.to_string())?;
+        let mut c = Combo::from_project(&v, work)?;
+        let view = crate::app::doc_file::view_of(&self.combo);
+        crate::app::doc_file::apply_view(&mut c, Some(&serde_json::json!({ "view": view })));
+        Ok(c)
     }
 
     /// 画面ごとに 1 回呼ぶ: 組合せが前の版と違えば版を進める（組合せを比べるのはここだけ）

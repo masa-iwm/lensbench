@@ -135,7 +135,7 @@ impl Combo {
                 .is_some_and(|s| SNAP_KEYS.iter().any(|k| s.system.contains_key(*k)))
     }
 
-    /// 自分の系の値を使うと決めて、まだ値を持たない状態（文書には出ない印。GUI の書き換えが運ぶ）
+    /// 自分の系の値を使うと決めた状態（まだ値を持たないものも。ブロックと状態には出ず、見え方の `gui.view.sys_own`）
     pub fn sys_own(&self) -> &std::collections::BTreeSet<String> {
         &self.sys_own
     }

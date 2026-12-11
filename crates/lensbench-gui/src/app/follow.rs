@@ -51,9 +51,7 @@ impl Core {
         let Some(c) = self.doc_combo(&v["project"], true) else {
             return;
         };
-        self.d
-            .combo_hist
-            .commit(&self.d.doc.combo, self.d.doc.synced_truth());
+        self.d.combo_hist.commit(&mut self.d.doc);
         self.d.combo_hist.kind = Some(tr("From serve"));
         self.d.doc.combo = c;
         // 場はもうこの組合せ（GUI の段にはこの後「serve から」で積み、serve の段には積まない）
@@ -83,50 +81,7 @@ impl Core {
         ops: &[lensbench_project::doc_ops::DocOp],
         next: Option<Combo>,
     ) -> Result<(), String> {
-        let t = self
-            .d
-            .doc
-            .truth()
-            .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
-        let q = lensbench_project::doc_ops::apply(&t, ops)?;
-        // 変わった要素と空気だけを当てた文書から作り直す（できなければ組合せを丸ごと作り直す）
-        let c = match next {
-            Some(c) => c,
-            None => {
-                let mut c = self.d.doc.combo.clone();
-                if !c.follow_doc(&q, ops) {
-                    c = self.combo_of_truth(&q)?;
-                }
-                c
-            }
-        };
-        // 試験だけ: 作り直した組合せと要素が同じ（面の上書きを付けたときの面の並びの印は、作り直すと付けない）
-        #[cfg(test)]
-        {
-            let want = self.combo_of_truth(&q)?;
-            let el = |c: &Combo| {
-                let mut c = c.clone();
-                for l in c.all() {
-                    if let Some(p) = c.get_mut(&l) {
-                        p.edits_for_mut().clear();
-                    }
-                }
-                format!("{:?}", c.elems())
-            };
-            assert_eq!(el(&c), el(&want), "the combination doesn't follow {ops:?}");
-        }
-        self.d.doc.set_truth(c, q);
-        Ok(())
-    }
-
-    /// 文書 q から作り直した組合せ（GUI だけの見る状態と、文書に出ない「状態だけの値を使う」の印は今の組合せから）
-    fn combo_of_truth(&self, q: &lensbench_project::Project) -> Result<Combo, String> {
-        let v = serde_json::to_value(q).map_err(|e| e.to_string())?;
-        let mut c = Combo::from_project(&v, &self.d.work)?;
-        let view = super::doc_file::view_of(&self.d.doc.combo);
-        super::doc_file::apply_view(&mut c, Some(&json!({ "view": view })));
-        c.set_sys_own(self.d.doc.combo.sys_own().clone());
-        Ok(c)
+        self.d.doc.apply_ops(ops, next, &self.d.work, |_| {})
     }
 
     /// 場の文書 p（プロジェクトの JSON）の組合せ（GUI だけの見る状態（ロック・品名・状態など）は今の組合せから

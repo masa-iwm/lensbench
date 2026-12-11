@@ -193,8 +193,8 @@ fn gui_undo_moves_the_serve_history() {
         *h.state_mut().c.d.doc.combo.stop_gap_mut() = gap + d;
         settle(&mut h);
         // 次の変更を別の段に（落ち着いたところで 1 段）
-        let c = h.state().c.d.doc.combo.clone();
-        h.state_mut().c.d.combo_hist.commit(&c, None);
+        let st = &mut h.state_mut().c.d;
+        st.combo_hist.commit(&mut st.doc);
         settle(&mut h);
     }
     let n = call("history")["undo"].as_u64().unwrap();
