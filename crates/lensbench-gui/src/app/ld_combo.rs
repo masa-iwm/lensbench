@@ -185,7 +185,7 @@ pub(super) use lensbench_combo::face_edit::PassRow;
 pub(super) fn overridden(
     rows: &[lens_data::Row],
     spans: &[Option<[usize; 2]>],
-    picks: &[&combo::Pick],
+    edits: &dyn Fn(usize) -> Vec<combo::SurfEdit>,
     j: usize,
     col: lens_data::Col,
 ) -> bool {
@@ -193,11 +193,9 @@ pub(super) fn overridden(
         return false;
     };
     let names = override_fields(col);
-    picks.get(k).is_some_and(|p| {
-        p.edits()
-            .iter()
-            .any(|e| e.surface == i && names.contains(&e.field.as_str()))
-    })
+    edits(k)
+        .iter()
+        .any(|e| e.surface == i && names.contains(&e.field.as_str()))
 }
 
 #[cfg(test)]
@@ -226,7 +224,7 @@ mod tests {
             field: "semi".into(),
             value: serde_json::json!("auto"),
         }]);
-        let picks = vec![&p];
+        let picks = |k: usize| if k == 0 { p.edits() } else { Vec::new() };
         assert_eq!(face_of(&rows, &spans, 3), Some((0, 1)));
         assert_eq!(face_of(&rows, &spans, 2), None);
         assert!(overridden(&rows, &spans, &picks, 3, Col::Semi));

@@ -53,7 +53,7 @@ impl Core {
         let lead = view.lead_stop;
         let live = view.span_ids();
         // 面の上書きの印は要素の基本の上書き（状態の上書きは多重構成の表）
-        let picks = &self.d.doc.combo.chain_view().elems;
+        let base_edits = |k: usize| view.base_edits(k).to_vec();
         let spans =
             lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, &self.d.sys.ld_rows);
         // 図で別の要素を選んだら、その要素の外の今の面は外す（図の目立たせと表を合わせる）
@@ -128,7 +128,7 @@ impl Core {
             }
         };
         let overridden = |j: usize, col: Col| {
-            pass_to(j, col).is_ok_and(|r| ld_combo::overridden(rows, &spans, picks, r, col))
+            pass_to(j, col).is_ok_and(|r| ld_combo::overridden(rows, &spans, &base_edits, r, col))
         };
         // 群（要素の名前と同じ名前は群にしない）と、解除で消える役割・移動
         let groups: Vec<(String, Option<String>)> = self

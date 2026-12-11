@@ -82,6 +82,8 @@ pub(crate) struct DocView {
     lock_place: Vec<bool>,
     /// 最上位の頭に系の入射の絞りがある（その後の空気は最初の行の前の空気）
     pub(crate) lead_stop: bool,
+    /// 行ごとの基本（状態を当てる前）のブロックの面の上書き（レンズデータの表の印。状態の上書きは多重構成の表）
+    base_edits: Vec<Vec<lensbench_combo::combo::SurfEdit>>,
 }
 
 impl DocView {
@@ -96,6 +98,18 @@ impl DocView {
             q
         });
         let rows = rows::rows(q.as_ref().unwrap_or(p));
+        use lensbench_combo::block_read::BlockRead;
+        let base_edits = match &q {
+            // 状態を当てたら、基本のブロックの上書きを id で引く
+            Some(_) => {
+                let base: std::collections::HashMap<String, lensbench_project::Block> =
+                    rows::rows(p).into_iter().map(|r| (r.id, r.block)).collect();
+                rows.iter()
+                    .map(|r| base.get(&r.id).map(|b| b.edits()).unwrap_or_default())
+                    .collect()
+            }
+            None => rows.iter().map(|r| r.block.edits()).collect(),
+        };
         let labels = rows.iter().map(lensbench_combo::row_view::label).collect();
         DocView {
             rev: 0,
@@ -108,6 +122,7 @@ impl DocView {
             lock_place: rows.iter().map(|r| lock.place.contains(&r.id)).collect(),
             rows,
             lead_stop: rows::lead_stop(p),
+            base_edits,
         }
     }
 
@@ -183,6 +198,11 @@ impl DocView {
         }
     }
 
+    /// 行 k の基本（状態を当てる前）の面の上書き
+    pub(crate) fn base_edits(&self, k: usize) -> &[lensbench_combo::combo::SurfEdit] {
+        self.base_edits.get(k).map_or(&[], Vec::as_slice)
+    }
+
     /// 中身をロックしている
     pub(crate) fn locked(&self, k: usize) -> bool {
         self.locked.get(k).copied().unwrap_or(false)
@@ -252,6 +272,11 @@ mod tests {
                     "{f}"
                 );
                 assert_eq!(a.lead_stop, b.lead_stop, "{f}");
+                // 面の上書きの印は基本のブロックの上書き（今の状態を選んでいても）
+                let elems = doc.combo.chain_view().elems;
+                for (k, p) in elems.iter().enumerate() {
+                    assert_eq!(a.base_edits(k), p.edits().as_slice(), "{f} {k}");
+                }
                 // 変える: 状態を切り替える・最初の要素をロックする
                 match edit {
                     0 => doc.combo.state = doc.combo.state_list().first().cloned(),
@@ -262,5 +287,29 @@ mod tests {
             }
         }
         assert_eq!(n, 9);
+    }
+
+    /// 状態で面の上書きを変えても、行の基本の上書き（レンズデータの表の印）は基本のブロックのもの
+    #[test]
+    fn base_edits_ignore_state_edits() {
+        use lensbench_combo::combo::{ElemKind, Pick};
+        use serde_json::json;
+        let mut c = Combo::default();
+        c.push_elem(Pick::new(ElemKind::Plate));
+        c.set_state_names(&["A"]);
+        c.elem_mut(0).set_edit(0, "k", json!(-0.5));
+        c.freeze_ids();
+        c.set_state_edit(&[0], "A", 0, "r", json!(40.0));
+        let mut doc = ComboDoc::new(c);
+        doc.sync();
+        let base = doc.view().base_edits(0).to_vec();
+        doc.combo.state = Some("A".into());
+        doc.sync();
+        let v = doc.view();
+        assert_eq!(v.base_edits(0), base.as_slice());
+        assert_eq!(base.len(), 1);
+        // 行のブロック（状態を当てたもの）は状態の上書きも持つ
+        use lensbench_combo::block_read::BlockRead;
+        assert_eq!(v.rows[0].block.edits().len(), 2);
     }
 }

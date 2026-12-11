@@ -60,20 +60,7 @@ impl Pick {
 
     /// 面の値の上書き（ブロックの `surface_edits` を GUI の欄の名前に開いたもの。読めない上書きは無いものに）
     pub fn edits(&self) -> Vec<SurfEdit> {
-        let Some(f) = self.block.faces().filter(|f| !f.surface_edits.is_empty()) else {
-            return Vec::new();
-        };
-        let v = serde_json::to_value(&f.surface_edits).unwrap_or_default();
-        v.as_array()
-            .into_iter()
-            .flatten()
-            .flat_map(|e| crate::combo_tree::edit_items(e).unwrap_or_default())
-            .map(|(surface, field, value)| SurfEdit {
-                surface,
-                field,
-                value,
-            })
-            .collect()
+        self.block.edits()
     }
 
     /// 面の上書きのうち、面 surface の項目 key の最後の値

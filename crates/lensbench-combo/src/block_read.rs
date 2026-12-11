@@ -4,12 +4,14 @@
 use lensbench_project::{Block, PartSource, Semi, SurfSpec};
 use serde_json::Value;
 
-use crate::combo::{ApData, ApShape, Bs, ElemKind, SurfRow};
+use crate::combo::{ApData, ApShape, Bs, ElemKind, SurfEdit, SurfRow};
 
 /// ブロックから読む見え方
 pub trait BlockRead {
     /// 要素の種類（[`crate::row_view::kind`]）
     fn elem_kind(&self) -> ElemKind;
+    /// 面の上書き（面・項目・値の並び）
+    fn edits(&self) -> Vec<SurfEdit>;
     /// 面の上書きのうち、面 surface の項目 key の最後の値
     fn face_set(&self, surface: usize, key: &str) -> Option<&Value>;
     /// 開口の形と寸法（開口の要素でなければ既定）
@@ -89,6 +91,23 @@ pub(crate) fn splitter_item(b: &Block) -> Option<Value> {
 impl BlockRead for Block {
     fn elem_kind(&self) -> ElemKind {
         crate::row_view::kind(self)
+    }
+
+    fn edits(&self) -> Vec<SurfEdit> {
+        let Some(f) = self.faces().filter(|f| !f.surface_edits.is_empty()) else {
+            return Vec::new();
+        };
+        let v = serde_json::to_value(&f.surface_edits).unwrap_or_default();
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|e| crate::combo_tree::edit_items(e).unwrap_or_default())
+            .map(|(surface, field, value)| SurfEdit {
+                surface,
+                field,
+                value,
+            })
+            .collect()
     }
 
     fn face_set(&self, surface: usize, key: &str) -> Option<&Value> {
