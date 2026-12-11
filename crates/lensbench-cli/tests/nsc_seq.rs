@@ -56,7 +56,7 @@ fn ghost_rows_write_their_systems() {
 }
 
 /// トワイマン・グリーン: BS の経路は系そのもの、玉の面で折り返す経路は光束（BS の腕の中の玉も）。2 回以上の
-/// 折り返しは turn の並び
+/// 折り返しは turn の並び（経路の系の鏡の前後の面 2 つで反射する経路は、その系のゴースト）
 #[test]
 fn turn_rows_are_beams() {
     let mut a = vec!["nsc", "examples/projects/P16_twyman_green.json"];
@@ -86,7 +86,82 @@ fn turn_rows_are_beams() {
     assert!(
         beams
             .iter()
-            .any(|q| q["turn"].as_array().is_some_and(|v| v.len() == 2)),
+            .any(|q| q["turn"].as_array().is_some_and(|v| v.len() >= 2)),
         "{beams:?}"
     );
+}
+
+/// 鏡で折り返す系（往復）: 主の経路の鏡の反射を含む 3 回・5 回反射の経路もゴーストの行になり、その組はゴーストの
+/// 解析の一覧にある。鏡の面はゴーストの反射の面にならない（鏡で戻るだけの経路は none）
+#[test]
+fn round_trip_ghost_rows_are_ghosts() {
+    let dir = std::env::temp_dir().join(format!("lb-nsc-rt-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut t = String::from(
+        "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 4\nFTYP 0 0 1 1 0 0 0\n\
+         XFLN 0 0\nYFLN 0 1\nFWGN 1 1\nWAVM 1 0.8 1\nPWAV 1\n\
+         SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n",
+    );
+    let glass = "  GLAS ___BLANK 1 0 1.5 0 0 0 0 0 0\n";
+    let mirror = "  GLAS MIRROR 0 0 0 0 0 0 0 0 0\n";
+    let surfs = [
+        (0.0, 5.0, ""),
+        (0.02, 10.0, glass),
+        (0.0, 20.0, ""),
+        (0.0, -20.0, mirror),
+        (0.0, -10.0, glass),
+        (0.02, -5.0, ""),
+    ];
+    for (k, (c, d, g)) in surfs.iter().enumerate() {
+        t += &format!("SURF {}\n", k + 1);
+        if k == 0 {
+            t += "  STOP\n";
+        }
+        t += &format!("  TYPE STANDARD\n  CURV {c}\n  DISZ {d}\n{g}");
+    }
+    t += "SURF 7\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
+    let f = dir.join("rt.zmx");
+    std::fs::write(&f, t).unwrap();
+    let f = f.display().to_string();
+    let mut a = vec!["nsc", &f];
+    a.extend(OPTS);
+    let v = run(&a);
+    let rows = v["paths"].as_array().unwrap();
+    let got: Vec<(u64, u64, u64)> = rows
+        .iter()
+        .filter(|r| r["sequential"]["kind"] == "ghost")
+        .map(|r| {
+            let q = &r["sequential"];
+            (
+                r["reflections"].as_u64().unwrap(),
+                q["a"].as_u64().unwrap(),
+                q["b"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    // 往きの面 2 で戻す 3 回反射、戻りの面 5・3、6・2 の 5 回反射（鏡を 3 回）、戻りの面 6・5 の 3 回反射
+    for want in [(3, 3, 2), (5, 5, 3), (5, 6, 2), (3, 6, 5)] {
+        assert!(got.contains(&want), "{want:?} not in {got:?}");
+    }
+    let g = run(&["ghost", &f, "--json"]);
+    let pairs: Vec<(u64, u64)> = g["ghosts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["a"].as_u64().unwrap(), r["b"].as_u64().unwrap()))
+        .collect();
+    for (_, a, b) in &got {
+        assert!(pairs.contains(&(*a, *b)), "({a}, {b}) not in {pairs:?}");
+    }
+    // 鏡（面 4）で戻るだけの 3 回反射（戻りの面 3 で反射して鏡へ）はゴーストでない
+    let back = rows
+        .iter()
+        .find(|r| {
+            r["events"].as_str().unwrap().starts_with(
+                "lens1.S2 T > lens1.S3 T > mirror1.S4 R > lens1.S3 R > mirror1.S4 R > lens1.S3 T",
+            ) && r["reflections"] == 3
+        })
+        .expect("the path back from the mirror");
+    assert_eq!(back["sequential"]["kind"], "none", "{back}");
+    let _ = std::fs::remove_dir_all(&dir);
 }
