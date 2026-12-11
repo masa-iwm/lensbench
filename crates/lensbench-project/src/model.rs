@@ -486,6 +486,16 @@ pub enum Block {
         #[serde(flatten)]
         place: Place,
     },
+    /// プリズム（直角プリズム・ダハ・コーナーキューブ・ナイフエッジの直角プリズムミラー、[`crate::prism::PrismSpec`]）
+    Prism {
+        #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+        id: String,
+        #[serde(flatten)]
+        spec: crate::prism::PrismSpec,
+        /// 置き方。偏心・傾きはプリズムだけを動かす取り付けのずれで、後ろの光軸はずれの無い形のまま
+        #[serde(flatten)]
+        place: Place,
+    },
     Group {
         #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
         id: String,
@@ -521,8 +531,8 @@ pub enum Block {
 }
 
 /// 組み込みのブロックの `"type"`（[`Block`] の検出器以外の種類）。これ以外の名前は検出器（[`detectors`]）
-pub const BUILTIN_BLOCKS: [&str; 9] = [
-    "lens", "air", "stop", "mirror", "surfaces", "import", "splitter", "group", "join",
+pub const BUILTIN_BLOCKS: [&str; 10] = [
+    "lens", "air", "stop", "mirror", "surfaces", "import", "splitter", "prism", "group", "join",
 ];
 
 /// ブロックの id
@@ -536,6 +546,7 @@ pub(crate) fn block_id(b: &Block) -> &str {
         | Block::Import { id, .. }
         | Block::Detector(DetectorBlock { id, .. })
         | Block::Splitter { id, .. }
+        | Block::Prism { id, .. }
         | Block::Join { id, .. }
         | Block::Group { id, .. } => id,
     }

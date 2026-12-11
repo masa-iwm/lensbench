@@ -814,6 +814,135 @@
           "type": "object"
         },
         {
+          "description": "プリズム（直角プリズム・ダハ・コーナーキューブ・ナイフエッジの直角プリズムミラー、[`crate::prism::PrismSpec`]）",
+          "properties": {
+            "ar": {
+              "description": "透過する面の膜の既定（空なら膜なし）",
+              "type": "string"
+            },
+            "clip": {
+              "default": false,
+              "description": "反射面を本当の形で切る（その順の区画を通る光だけを残す）。省くと、順を選べるダハ・コーナーキューブ・直角\nプリズム（retro）の反射面は切らない（光線は順によらず同じ）",
+              "type": "boolean"
+            },
+            "coat": {
+              "description": "反射面の膜の既定（膜ファイル・LBCM の名前）。空なら中実は内部全反射、中空・ナイフエッジは理想の鏡",
+              "type": "string"
+            },
+            "decenter": {
+              "default": [
+                0.0,
+                0.0
+              ],
+              "description": "偏心 [mm]",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "depth": {
+              "default": 0.0,
+              "description": "コーナーキューブの入口の面（中空では縁の面）から頂点までの深さ [mm]。0 か省略で size/√2（入口の円が 3 面の\n縁の三角形に内接する深さ）。それより浅くはできない",
+              "format": "double",
+              "type": "number"
+            },
+            "faces": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "面ごとの膜（面の名前: 反射面 a・b・c、入口 front（コーナーキューブ）、直角プリズムは in・hyp・out（fold）か\nhyp・a・b（retro））",
+              "type": "object"
+            },
+            "glass": {
+              "description": "硝材（直角プリズムは要る。コーナーキューブは書けば中実。ダハ・ナイフエッジは書けない）",
+              "type": "string"
+            },
+            "id": {
+              "default": "",
+              "type": "string"
+            },
+            "kind": {
+              "$ref": "#/$defs/PrismKind"
+            },
+            "length": {
+              "default": 0.0,
+              "description": "稜の長さ [mm]（直角プリズム・ダハ・ナイフエッジ。0 か省略で size と同じ）",
+              "format": "double",
+              "type": "number"
+            },
+            "mode": {
+              "$ref": "#/$defs/RightUse",
+              "default": "fold",
+              "description": "直角プリズムの使い方（fold・retro）"
+            },
+            "off": {
+              "$ref": "#/$defs/OffMode",
+              "default": "collapse"
+            },
+            "offset": {
+              "default": [
+                0.0,
+                0.0
+              ],
+              "description": "形の位置 x・y [mm]（光軸からのずらし。稜・頂点の位置）。光軸は通った光線に従う（遅延線で V ブロックの片側に\n当てるなど）",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "on": {
+              "default": true,
+              "type": "boolean"
+            },
+            "order": {
+              "description": "反射面の順（面の名前を当たる順に並べる、例 \"bca\"）。省くと光軸が通る順",
+              "type": "string"
+            },
+            "roll": {
+              "default": 0.0,
+              "description": "形を光軸のまわりに回す角 [deg]。0 では、直角プリズム（fold）・ナイフエッジは y–z の面の中で曲げ、ダハ・\n直角プリズム（retro）の稜は x に平行、コーナーキューブの稜の 1 本（面 b と c の間）は y–z の面の −y の側",
+              "format": "double",
+              "type": "number"
+            },
+            "size": {
+              "description": "寸法 [mm]: 直角プリズム・ダハ・ナイフエッジは脚の面の幅（稜から縁まで）、コーナーキューブは入口の円の直径",
+              "format": "double",
+              "type": "number"
+            },
+            "tilt": {
+              "default": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "description": "傾き x・y・z [deg]（前面の頂点のまわり、x → y → z の順）",
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "type": {
+              "const": "prism",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "kind",
+            "size"
+          ],
+          "type": "object"
+        },
+        {
           "description": "ブロックの置き方（ON/OFF、偏心・傾き）",
           "properties": {
             "blocks": {
@@ -962,6 +1091,7 @@
                   "surfaces",
                   "import",
                   "splitter",
+                  "prism",
                   "group",
                   "join"
                 ]
@@ -2184,6 +2314,31 @@
       },
       "type": "object"
     },
+    "PrismKind": {
+      "description": "プリズムの種類",
+      "oneOf": [
+        {
+          "const": "right_angle",
+          "description": "直角プリズム（中実）。使い方は `mode`",
+          "type": "string"
+        },
+        {
+          "const": "roof",
+          "description": "ダハ（直交する 2 枚の鏡、中空の V ブロック）。稜は光軸に直交し、稜に直交する面の中だけで折り返す",
+          "type": "string"
+        },
+        {
+          "const": "corner_cube",
+          "description": "コーナーキューブ（互いに直交する 3 面）。`glass` があれば中実（入口の面と内部全反射）、無ければ中空（鏡 3 枚）",
+          "type": "string"
+        },
+        {
+          "const": "knife_edge",
+          "description": "ナイフエッジの直角プリズムミラー: 2 つの脚の面の外側が鏡で、稜が光に向く。当たった側の面で 90° 曲げる",
+          "type": "string"
+        }
+      ]
+    },
     "Ref": {
       "anyOf": [
         {
@@ -2257,6 +2412,21 @@
         "reverse"
       ],
       "type": "string"
+    },
+    "RightUse": {
+      "description": "直角プリズムの使い方",
+      "oneOf": [
+        {
+          "const": "fold",
+          "description": "脚の面から入り、斜面の内部反射で 90° 曲げて、もう一方の脚の面から出る",
+          "type": "string"
+        },
+        {
+          "const": "retro",
+          "description": "斜面から入り、2 つの脚の面の内部反射で折り返して斜面から出る（稜に直交する面の中だけで戻る）",
+          "type": "string"
+        }
+      ]
     },
     "Role": {
       "description": "群の役割",

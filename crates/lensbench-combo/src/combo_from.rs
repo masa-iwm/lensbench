@@ -753,9 +753,11 @@ fn elem(b: &Block, names: &mut Vec<String>) -> R<Pick> {
             }
             p
         }
-        Block::Group { .. } | Block::Join { .. } | Block::Air { .. } | Block::Detector(_) => {
-            held(ElemKind::Raw, b)
-        }
+        Block::Group { .. }
+        | Block::Join { .. }
+        | Block::Air { .. }
+        | Block::Detector(_)
+        | Block::Prism { .. } => held(ElemKind::Raw, b),
     })
 }
 

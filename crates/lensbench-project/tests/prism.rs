@@ -1,0 +1,369 @@
+//! プリズムのブロック（`prism`）: コーナーキューブは入射の向きによらず平行に戻り、横ずれは頂点について点対称。ダハは
+//! 稜に直交する面の中だけで折り返す。傾けたときの戻りの角度は鏡を手で並べた系と合い、中実のコーナーキューブの戻りの
+//! 偏光は手で出した Jones 行列（内部全反射 3 回）と合う
+
+use lensbench_core::coating::{Coatings, C64};
+use lensbench_core::math::{cross, dot, norm, normalize, scale, sub, V3};
+use lensbench_core::system::{FieldSel, PolIn};
+use lensbench_core::System;
+use lensbench_project::{expand, Env, ExpandOpts, Project};
+use std::path::PathBuf;
+
+fn env() -> Env<'static> {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    Env {
+        step_files: None,
+        base: root.join("tests/refs"),
+        glass_dirs: vec![root.join("tests/glass")],
+        catalog: None,
+    }
+}
+
+/// 角度の視野 fields（[x, y] deg）で、絞りの後に blocks を置いた系
+fn project(fields: &str, blocks: &str) -> Project {
+    let txt = format!(
+        r#"{{"wavelengths": [{{"um": 0.6328}}], "glass_catalogs": ["SCHOTT"],
+          "aperture": {{"type": "epd", "value": 4}},
+          "fields": {{"type": "angle", "points": {fields}}},
+          "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 30}}, {blocks}, {{"type": "air", "t": 40}}]}}"#
+    );
+    Project::from_json(&txt).unwrap_or_else(|e| panic!("{e}\n{txt}"))
+}
+
+fn sys(p: &Project) -> System {
+    expand(p, &env(), &ExpandOpts::default())
+        .unwrap_or_else(|e| panic!("{e}"))
+        .system
+}
+
+/// 視野 f・瞳 (px, py) の光線の、面 last（None で像面）の後の大域の点と向き
+fn ray(s: &System, f: usize, px: f64, py: f64, last: Option<usize>) -> (V3, V3) {
+    let t = s
+        .try_trace(FieldSel::Index(f), &[px], &[py], None, last, false)
+        .unwrap();
+    assert!(t.traced(0), "{:?}", t.rays[0].status);
+    (t.rays[0].p, t.rays[0].k)
+}
+
+/// 点 p を通る向き k の直線が平面（点 o、法線 n）を切る点
+fn cut(p: V3, k: V3, o: V3, n: V3) -> V3 {
+    let t = dot(sub(o, p), n) / dot(k, n);
+    [p[0] + t * k[0], p[1] + t * k[1], p[2] + t * k[2]]
+}
+
+const FIELDS: &str = "[[0, 0], [3, 0], [0, -4], [2.5, 1.5], [-6, 5]]";
+
+/// コーナーキューブ（中実・中空、回した・ずらした・傾けたもの）: どの視野・瞳の光線も入りと逆向きに戻り（1e-12）、
+/// 戻りの光線は入りの光線と頂点について点対称（入口の面の上で）
+#[test]
+fn corner_cube_returns_parallel() {
+    for (glass, extra) in [
+        (r#", "glass": "N-BK7""#, ""),
+        ("", ""),
+        (
+            r#", "glass": "N-BK7""#,
+            r#", "roll": 17, "offset": [1.5, -0.7]"#,
+        ),
+        ("", r#", "tilt": [4, -3, 10], "decenter": [0.4, 0.2]"#),
+        (
+            r#", "glass": "N-BK7""#,
+            r#", "tilt": [2, 5, 0], "order": "cab""#,
+        ),
+    ] {
+        let p = project(
+            FIELDS,
+            &format!(
+                r#"{{"type": "prism", "id": "cc", "kind": "corner_cube", "size": 25.4{glass}{extra}}}"#
+            ),
+        );
+        let s = sys(&p);
+        // 入りの光線（絞りの面の後）
+        for f in 0..5 {
+            for (px, py) in [(0.0, 0.0), (0.7, 0.2), (-0.3, -0.8)] {
+                let (p0, k0) = ray(&s, f, px, py, Some(1));
+                let (p1, k1) = ray(&s, f, px, py, None);
+                let d = norm(sub(k1, scale(k0, -1.0)));
+                assert!(
+                    d < 1e-12,
+                    "{glass}{extra} f{f} ({px}, {py}): {k0:?} {k1:?} {d:e}"
+                );
+                if extra.contains("tilt") || extra.contains("offset") {
+                    continue;
+                }
+                // 頂点（中実は入口の面の後ろ size/√2 の深さ、z は絞りから 30 mm）について点対称: 入口の面の上で、
+                // 入りの点と戻りの点の中点は頂点の真下（光軸に沿う向きに頂点を入口の面へ写した所）
+                let n = [0.0, 0.0, 1.0];
+                let o = [0.0, 0.0, 30.0];
+                let a = cut(p0, k0, o, n);
+                let b = cut(p1, k1, o, n);
+                let mid = scale([a[0] + b[0], a[1] + b[1], a[2] + b[2]], 0.5);
+                let apex = [0.0, 0.0, 30.0 + 25.4 / 2f64.sqrt()];
+                // 中実はガラスの中の向き（入口の面の屈折）で写す
+                let ng = if glass.is_empty() {
+                    1.0
+                } else {
+                    s.n(front(&s))[0]
+                };
+                let kg = [
+                    k0[0] / ng,
+                    k0[1] / ng,
+                    (1.0 - (k0[0] * k0[0] + k0[1] * k0[1]) / (ng * ng)).sqrt(),
+                ];
+                let foot = cut(apex, kg, o, n);
+                assert!(
+                    norm(sub(mid, foot)) < 1e-9,
+                    "{glass}{extra} f{f}: {mid:?} {foot:?}"
+                );
+            }
+        }
+    }
+}
+
+/// ダハ（中空の V ブロック）と直角プリズム（retro）: 稜（x）に直交する面（y–z）の中だけで折り返す。戻りの向きは
+/// x 成分が入りと同じで、y・z 成分が逆
+#[test]
+fn roof_folds_across_the_ridge_only() {
+    for b in [
+        r#"{"type": "prism", "kind": "roof", "size": 20, "length": 30}"#,
+        r#"{"type": "prism", "kind": "right_angle", "mode": "retro", "glass": "N-BK7", "size": 20, "length": 30}"#,
+        r#"{"type": "prism", "kind": "roof", "size": 20, "order": "ba", "offset": [0, 3]}"#,
+    ] {
+        let s = sys(&project(FIELDS, b));
+        for f in 0..5 {
+            let (_, k0) = ray(&s, f, 0.3, 0.4, Some(1));
+            let (_, k1) = ray(&s, f, 0.3, 0.4, None);
+            let want = [k0[0], -k0[1], -k0[2]];
+            assert!(norm(sub(k1, want)) < 1e-12, "{b} f{f}: {k0:?} {k1:?}");
+        }
+    }
+}
+
+/// 直角プリズム（fold）とナイフエッジ: 光軸を 90° 曲げ、像面は曲げた先にある
+#[test]
+fn folds_turn_the_axis() {
+    for (b, want) in [
+        (
+            r#"{"type": "prism", "kind": "right_angle", "glass": "N-BK7", "size": 20}"#,
+            [0.0, 1.0, 0.0],
+        ),
+        (
+            r#"{"type": "prism", "kind": "knife_edge", "size": 20, "offset": [0, -5]}"#,
+            [0.0, 1.0, 0.0],
+        ),
+        (
+            r#"{"type": "prism", "kind": "knife_edge", "size": 20, "offset": [0, 5]}"#,
+            [0.0, -1.0, 0.0],
+        ),
+        (
+            r#"{"type": "prism", "kind": "right_angle", "glass": "N-BK7", "size": 20, "roll": 90}"#,
+            [-1.0, 0.0, 0.0],
+        ),
+    ] {
+        let s = sys(&project("[[0, 0]]", b));
+        let (p, k) = ray(&s, 0, 0.0, 0.0, None);
+        assert!(norm(sub(k, want)) < 1e-12, "{b}: {k:?}");
+        // 像面は曲げた先 40 mm（光軸の上）
+        assert!(
+            (dot(p, want) - 40.0).abs() < 1e-9 || dot(p, want) > 39.0,
+            "{b}: {p:?}"
+        );
+    }
+}
+
+/// 傾けた中空のダハの戻りの角度は、同じ所に鏡 2 枚を手で並べた系（座標ブレークと鏡の面）と合う
+#[test]
+fn tilted_roof_matches_hand_mirrors() {
+    let (tx, ty) = (0.8, -1.3);
+    let roof = sys(&project(
+        FIELDS,
+        &format!(
+            r#"{{"type": "prism", "kind": "roof", "size": 20, "order": "ab", "tilt": [{tx}, {ty}, 0]}}"#
+        ),
+    ));
+    // 手で: ブロックの傾き → 稜まで a/√2 → 面 a（法線 (0, 1, −1)/√2 → x のまわりに −45°）→ 面 b
+    let d = 20.0 / 2f64.sqrt();
+    let hand = sys(&project(
+        FIELDS,
+        &format!(
+            r#"{{"type": "surfaces", "surfaces": [{{"coordinate_break": {{"decenter": [0, 0], "tilt": [{tx}, {ty}, 0]}}, "t": {d}}}]}},
+               {{"type": "mirror", "surface": {{}}, "tilt": [-45, 0, 0]}},
+               {{"type": "mirror", "surface": {{}}, "tilt": [45, 0, 0]}}"#
+        ),
+    ));
+    for f in 0..5 {
+        let (_, k0) = ray(&roof, f, 0.2, -0.1, None);
+        let (_, k1) = ray(&hand, f, 0.2, -0.1, None);
+        // 手の系は鏡の後の座標が違うので、向きは大域で比べる
+        assert!(norm(sub(k0, k1)) < 1e-12, "f{f}: {k0:?} {k1:?}");
+    }
+}
+
+/// 中実のコーナーキューブの 6 つの順（区画）の戻りの偏光が、手で出した Jones 行列（入口・出口の Fresnel の透過と
+/// 3 回の内部全反射、面ごとの s・p の基底）と合う
+#[test]
+fn corner_cube_polarization_matches_hand_jones() {
+    for order in ["abc", "acb", "bac", "bca", "cab", "cba"] {
+        let p = project(
+            "[[0, 0]]",
+            &format!(
+                r#"{{"type": "prism", "kind": "corner_cube", "glass": "N-BK7", "size": 25.4, "order": "{order}"}}"#
+            ),
+        );
+        let s = sys(&p);
+        let co = Coatings::for_system(&s).unwrap();
+        let one = C64::new(1.0, 0.0);
+        let zero = C64::new(0.0, 0.0);
+        let pols = [[one, zero], [zero, one]];
+        let t = s
+            .try_trace_pol(
+                FieldSel::Index(0),
+                &[0.0],
+                &[0.0],
+                None,
+                PolIn::new(&pols, &co).no_phase(),
+            )
+            .unwrap();
+        // 硝材の屈折率（入口の面の後）
+        let n = s.n(front(&s))[0];
+        let normals: Vec<V3> = order.chars().map(face_normal).collect();
+        // 行列は全体の位相 1 つを除いて同じ（全体の位相は反射の係数の符号の約束で変わる。2 つの入力で同じ位相）
+        let mut phase: Option<C64> = None;
+        for (i, e_in) in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]].iter().enumerate() {
+            let want = hand_cube(*e_in, &normals, n);
+            let got = t.e[0][i];
+            let k = (0..3)
+                .max_by(|&a, &b| want[a].norm().total_cmp(&want[b].norm()))
+                .unwrap();
+            let ph = *phase.get_or_insert(got[k] / want[k]);
+            assert!((ph.norm() - 1.0).abs() < 1e-9, "{order}: {ph}");
+            for k in 0..3 {
+                assert!(
+                    (got[k] - ph * want[k]).norm() < 1e-9,
+                    "{order} pol {i}: {got:?} {want:?}"
+                );
+            }
+        }
+    }
+}
+
+/// 入口の面（コメントが front で終わる面）の番号
+fn front(s: &System) -> usize {
+    (0..s.surfaces.len())
+        .find(|&j| s.surfaces[j].comment.ends_with("front"))
+        .unwrap()
+}
+
+/// コーナーキューブの面 a・b・c の法線（ブロックの座標、roll 0）: 稜 k は (√(2/3) cos θ, √(2/3) sin θ, −1/√3)、
+/// θ = 90° + 120°k、面 k の法線は稜 k
+fn face_normal(c: char) -> V3 {
+    let k = (c as u8 - b'a') as f64;
+    let t = (90.0 + 120.0 * k).to_radians();
+    let s23 = (2.0f64 / 3.0).sqrt();
+    [s23 * t.cos(), s23 * t.sin(), -(1.0f64 / 3.0).sqrt()]
+}
+
+/// 手で: 垂直入射の入口（t = 2/(1+n)）、法線の順に内部全反射（Fresnel、時間の約束 e^{+iωt}・減衰の枝 Im(cos) ≤ 0）、
+/// 出口（t = 2n/(n+1)）。s = k×n̂、p = s×k の基底で r_s・r_p をかける（Hecht の約束）
+fn hand_cube(e_in: V3, normals: &[V3], n: f64) -> [C64; 3] {
+    let c = |v: f64| C64::new(v, 0.0);
+    let mut e: [C64; 3] = [c(e_in[0]), c(e_in[1]), c(e_in[2])];
+    let t_in = 2.0 / (1.0 + n);
+    e.iter_mut().for_each(|x| *x *= t_in);
+    let mut k = [0.0, 0.0, 1.0];
+    for nv in normals {
+        let cos_i = dot(k, *nv).abs();
+        let sin_i = (1.0 - cos_i * cos_i).sqrt();
+        let k2 = sub(k, scale(*nv, 2.0 * dot(k, *nv)));
+        let s = normalize(cross(k, *nv));
+        let p_in = cross(s, k);
+        let p_out = cross(s, k2);
+        let st = n * sin_i;
+        let cos_t = if st > 1.0 {
+            C64::new(0.0, -(st * st - 1.0).sqrt())
+        } else {
+            c((1.0 - st * st).sqrt())
+        };
+        let ci = c(cos_i);
+        let rs = (c(n) * ci - cos_t) / (c(n) * ci + cos_t);
+        let rp = (ci - c(n) * cos_t) / (ci + c(n) * cos_t);
+        let es: C64 = (0..3).map(|j| e[j] * s[j]).sum();
+        let ep: C64 = (0..3).map(|j| e[j] * p_in[j]).sum();
+        for j in 0..3 {
+            e[j] = rs * es * s[j] + rp * ep * p_out[j];
+        }
+        k = k2;
+    }
+    let t_out = 2.0 * n / (n + 1.0);
+    e.iter_mut().for_each(|x| *x *= t_out);
+    e
+}
+
+/// 中空のダハを置いて往路を戻る鏡: 復路もダハを逆の順に通り、絞りへ戻る（像面の光線は入りと逆向き）
+#[test]
+fn roof_on_the_way_back() {
+    let s = sys(&project(
+        "[[0, 0], [0, 2]]",
+        r#"{"type": "prism", "id": "v", "kind": "roof", "size": 20, "offset": [0, 4]},
+           {"type": "air", "t": 25}, {"type": "mirror", "back": true, "surface": {"semi": 20}}"#,
+    ));
+    for f in 0..2 {
+        let (_, k0) = ray(&s, f, 0.2, 0.3, Some(1));
+        let (_, k1) = ray(&s, f, 0.2, 0.3, None);
+        // ダハ・鏡・ダハ: 稜の折り返し 2 回で鏡 1 枚の分だけ逆
+        assert!(dot(k0, k1) < -0.99, "f{f}: {k0:?} {k1:?}");
+    }
+}
+
+/// 誤り: 寸法・硝材・順・面の名前
+#[test]
+fn prism_errors() {
+    let err = |b: &str| {
+        let p = project("[[0, 0]]", b);
+        expand(&p, &env(), &ExpandOpts::default())
+            .err()
+            .unwrap_or_else(|| panic!("no error: {b}"))
+            .to_string()
+    };
+    for (b, want) in [
+        (r#"{"type": "prism", "kind": "roof", "size": 0}"#, "size"),
+        (
+            r#"{"type": "prism", "kind": "right_angle", "size": 10}"#,
+            "needs glass",
+        ),
+        (
+            r#"{"type": "prism", "kind": "roof", "size": 10, "glass": "N-BK7"}"#,
+            "no glass",
+        ),
+        (
+            r#"{"type": "prism", "kind": "corner_cube", "size": 10, "order": "ab"}"#,
+            "order",
+        ),
+        (
+            r#"{"type": "prism", "kind": "corner_cube", "size": 10, "order": "abd"}"#,
+            "no face d",
+        ),
+        (
+            r#"{"type": "prism", "kind": "corner_cube", "size": 10, "depth": 5}"#,
+            "depth",
+        ),
+        (
+            r#"{"type": "prism", "kind": "roof", "size": 10, "faces": {"c": "X"}}"#,
+            "no c in faces",
+        ),
+        (
+            r#"{"type": "prism", "kind": "knife_edge", "size": 10}"#,
+            "hits the edge",
+        ),
+        (
+            r#"{"type": "prism", "kind": "roof", "size": 10, "offset": [0, 30]}"#,
+            "misses",
+        ),
+        (
+            r#"{"type": "prism", "kind": "roof", "size": 10, "mode": "retro"}"#,
+            "mode",
+        ),
+    ] {
+        let e = err(b);
+        assert!(e.contains(want), "{b}: {e}");
+    }
+}

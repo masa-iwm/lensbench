@@ -29,7 +29,7 @@ pub fn ap_shape(b: &Block) -> Option<ApShape> {
     })
 }
 
-/// ブロックの要素の種類（合流・検出器・群は [`ElemKind::Raw`]）
+/// ブロックの要素の種類（合流・検出器・群・プリズムは [`ElemKind::Raw`]）
 pub fn kind(b: &Block) -> ElemKind {
     match b {
         Block::Lens { source, .. } => match source {
@@ -75,9 +75,11 @@ pub fn kind(b: &Block) -> ElemKind {
             ..
         } => ElemKind::ZmxRange,
         Block::Splitter { .. } => ElemKind::Splitter,
-        Block::Air { .. } | Block::Group { .. } | Block::Join { .. } | Block::Detector(_) => {
-            ElemKind::Raw
-        }
+        Block::Air { .. }
+        | Block::Group { .. }
+        | Block::Join { .. }
+        | Block::Detector(_)
+        | Block::Prism { .. } => ElemKind::Raw,
     }
 }
 

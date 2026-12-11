@@ -10,6 +10,7 @@ impl Block {
             | Block::Surfaces { place, .. }
             | Block::Import { place, .. }
             | Block::Splitter { place, .. }
+            | Block::Prism { place, .. }
             | Block::Stop { place, .. }
             | Block::Mirror { place, .. }
             | Block::Group { place, .. } => Some(place),
@@ -23,6 +24,7 @@ impl Block {
             | Block::Surfaces { place, .. }
             | Block::Import { place, .. }
             | Block::Splitter { place, .. }
+            | Block::Prism { place, .. }
             | Block::Stop { place, .. }
             | Block::Mirror { place, .. }
             | Block::Group { place, .. } => Some(place),
@@ -40,6 +42,7 @@ impl Block {
             | Block::Surfaces { id, .. }
             | Block::Import { id, .. }
             | Block::Splitter { id, .. }
+            | Block::Prism { id, .. }
             | Block::Group { id, .. }
             | Block::Join { id, .. } => id,
             Block::Detector(d) => &d.id,
@@ -55,6 +58,7 @@ impl Block {
             | Block::Surfaces { id, .. }
             | Block::Import { id, .. }
             | Block::Splitter { id, .. }
+            | Block::Prism { id, .. }
             | Block::Group { id, .. }
             | Block::Join { id, .. } => id,
             Block::Detector(d) => &mut d.id,
@@ -71,6 +75,7 @@ impl Block {
             Block::Surfaces { .. } => "surfaces",
             Block::Import { .. } => "import",
             Block::Splitter { .. } => "splitter",
+            Block::Prism { .. } => "prism",
             Block::Group { .. } => "group",
             Block::Join { .. } => "join",
             Block::Detector(d) => &d.kind,

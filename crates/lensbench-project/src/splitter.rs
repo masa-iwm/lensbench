@@ -181,7 +181,7 @@ pub(crate) const B: usize = 1;
 const TPAIR: [usize; 4] = [1, 0, 3, 2];
 const RPAIR: [usize; 4] = [2, 3, 0, 1];
 /// z を逆に（y のまわりに 180°）
-const Y180: M3 = [[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]];
+pub(crate) const Y180: M3 = [[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]];
 const MAX_PASSES: usize = 64;
 
 /// 経路の一覧（[`paths`]）に入れる輪の周回の数。同じ経路で一度通った BS へ合流で戻る（リング: サニャック・リング
@@ -607,7 +607,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
     }
 
     /// 今の位置の座標系（次の面へ渡す座標系、面 1 の前が原点）
-    fn current_frame(&self) -> (V3, M3) {
+    pub(crate) fn current_frame(&self) -> (V3, M3) {
         let (mut o, mut r) = ([0.0; 3], I3);
         for d in &self.sf {
             (_, (o, r)) = step_frame(o, r, d);
@@ -616,7 +616,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
     }
 
     /// 座標系を (ot, rt) へ移す: 直前の面の厚さで z を、座標ブレーク（順序 0）で x・y と向きを
-    fn goto(&mut self, ot: V3, rt: M3) {
+    pub(crate) fn goto(&mut self, ot: V3, rt: M3) {
         if self.sf.is_empty() {
             self.put(crate::cb([0.0; 5], 0, 0.0));
         }

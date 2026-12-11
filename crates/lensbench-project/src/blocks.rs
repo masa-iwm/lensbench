@@ -116,6 +116,8 @@ pub(crate) struct Ctx<'a, 'b> {
     pub(crate) notes: Vec<String>,
     /// 往路で面の並びのブロック（アドレス）の前にあった媒質。復路で並びを逆にするときの最後の面の後の媒質
     pub(crate) media: HashMap<usize, Material>,
+    /// 往路で通したプリズム（木の位置か、木の外ならアドレス → 置き方と順）。復路で同じ面をたどる
+    pub(crate) prisms: HashMap<String, crate::prism::PrismPass>,
 }
 
 /// 品の枠（向きを当てる前）と向き
@@ -729,6 +731,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 r?;
             }
             Block::Mirror { .. } => return Err("a mirror on the return path".into()),
+            Block::Prism { place, .. } => {
+                let key = self.prism_key(b);
+                self.prism_back(key, place)?;
+            }
             Block::Splitter { id, spec, .. } => {
                 if spec.has_branches() {
                     return Err(format!(
@@ -1396,6 +1402,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 id, spec, place, ..
             } => {
                 self.splitter_forward(id, spec, place, siblings, idx)?;
+            }
+            Block::Prism { id, spec, place } => {
+                let key = self.prism_key(b);
+                self.prism_forward(key, id, spec, place)?;
             }
             Block::Join { splitter, port, .. } => {
                 if idx + 1 != siblings.len() {

@@ -73,6 +73,7 @@ pub fn block_item(
                 | Block::Import { id, .. }
                 | Block::Detector(DetectorBlock { id, .. })
                 | Block::Splitter { id, .. }
+                | Block::Prism { id, .. }
                 | Block::Join { id, .. }
                 | Block::Group { id, .. } => id,
             };
@@ -120,6 +121,7 @@ pub fn block_item(
         split: SplitState::default(),
         turn: Default::default(),
         media: HashMap::new(),
+        prisms: HashMap::new(),
         frames: Vec::new(),
         zenv: Vec::new(),
         nodes: HashMap::new(),

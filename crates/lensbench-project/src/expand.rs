@@ -473,6 +473,7 @@ pub(crate) fn expand_body(
         split: mode.split_state(p, env, cache, within, path, search)?,
         turn: TurnState::new(p),
         media: HashMap::new(),
+        prisms: HashMap::new(),
         frames: Vec::new(),
         zenv: Vec::new(),
         nodes: node_paths(&p.blocks),

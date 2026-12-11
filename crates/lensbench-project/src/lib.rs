@@ -39,6 +39,7 @@ pub mod finish_json;
 pub mod lenient;
 pub mod open;
 mod place_motion;
+pub mod prism;
 pub mod raypath;
 pub mod refs;
 pub mod retarget;
