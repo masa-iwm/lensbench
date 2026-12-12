@@ -38,15 +38,10 @@ impl Browser {
         }
         ui.separator();
         let ids: Vec<String> = c.ids().into_iter().filter(|x| !x.is_empty()).collect();
-        // 図・要素の設定と同じ経路に沿った並び（分岐の先も）。ロック・状態・分岐を尊重する
-        let chain = c.chain();
-        let n = chain.len();
-        let st = c.active_state().map(str::to_string);
-        let st = st.as_deref();
+        // 文書の行（図・要素の設定と同じ経路に沿った並び。分岐の先も）。ロック・状態・分岐を尊重する
+        let w = doc.view();
+        let n = w.len();
         let mut op: Option<(usize, i32)> = None; // (行, -1 上へ / +1 下へ / 0 消す)
-        let can: Vec<(bool, bool)> = (0..n)
-            .map(|k| (c.can_swap(k, -1), c.can_swap(k, 1)))
-            .collect();
         egui::ScrollArea::vertical()
             .max_height(ui.available_height() - 40.0)
             .show(ui, |ui| {
@@ -54,33 +49,22 @@ impl Browser {
                     .striped(true)
                     .num_columns(4)
                     .show(ui, |ui| {
-                        for (k, step) in chain.iter().enumerate() {
-                            let air_gap =
-                                matches!(step.after, Some(crate::combo_tree::Gap::Air(_)));
-                            let Some(p) = c.get(&step.loc) else {
-                                continue;
-                            };
-                            let indent = "  ".repeat(step.loc.len().saturating_sub(1));
-                            ui.label(if p.is_branched() {
+                        for k in 0..n {
+                            let indent = "  ".repeat(2 * w.depth(k));
+                            ui.label(if w.branched(k) {
                                 // 分岐の先は組合せの図・要素の設定で
                                 trf(
                                     "{}. {} (branched)",
-                                    &[&format!("{indent}{}", k + 1), &p.label()],
+                                    &[&format!("{indent}{}", k + 1), &w.label(k)],
                                 )
                             } else {
-                                format!("{indent}{}. {}", k + 1, p.label())
+                                format!("{indent}{}. {}", k + 1, w.label(k))
                             });
-                            if matches!(
-                                p.kind(),
-                                crate::combo::ElemKind::Catalog
-                                    | crate::combo::ElemKind::Lens
-                                    | crate::combo::ElemKind::Zmx
-                            ) && !p.is_user_item()
-                            {
-                                let mut rev = p.reversed();
+                            if w.reversible(k) {
+                                let mut rev = w.reversed(k);
                                 if ui
                                     .add_enabled(
-                                        !p.locked(),
+                                        !w.locked(k),
                                         egui::Checkbox::new(&mut rev, tr("Reverse")),
                                     )
                                     .on_hover_text(tr("Place the lens reversed"))
@@ -91,18 +75,16 @@ impl Browser {
                             } else {
                                 ui.label("");
                             }
-                            let fixed = c.get(&step.loc).is_some_and(|p| p.fixed());
                             ui.horizontal(|ui| {
-                                if air_gap {
+                                if let Some(was) = w.air(k) {
                                     let lbl = ui.label(if k + 1 == n {
                                         tr("To image")
                                     } else {
                                         tr("Air after")
                                     });
-                                    let was = c.air_at(&step.loc, st);
                                     let mut t = was;
                                     ui.add_enabled(
-                                        !fixed,
+                                        !w.fixed(k),
                                         crate::widgets::Num::new(&mut t)
                                             .range(0.0..=f64::INFINITY)
                                             .suffix(" mm"),
@@ -114,10 +96,16 @@ impl Browser {
                                 }
                             });
                             ui.horizontal(|ui| {
-                                if ui.add_enabled(can[k].0, egui::Button::new("↑")).clicked() {
+                                if ui
+                                    .add_enabled(w.can_swap(k, -1), egui::Button::new("↑"))
+                                    .clicked()
+                                {
                                     op = Some((k, -1));
                                 }
-                                if ui.add_enabled(can[k].1, egui::Button::new("↓")).clicked() {
+                                if ui
+                                    .add_enabled(w.can_swap(k, 1), egui::Button::new("↓"))
+                                    .clicked()
+                                {
                                     op = Some((k, 1));
                                 }
                                 if ui
@@ -153,7 +141,7 @@ impl Browser {
             act = Some(Action::Edit(e));
         }
         ui.horizontal_wrapped(|ui| {
-            let ok = !c.elems().is_empty() && c.settings_problems().is_empty();
+            let ok = !w.is_empty() && c.settings_problems().is_empty();
             if ui
                 .add_enabled(
                     ok,
@@ -167,7 +155,7 @@ impl Browser {
                 act = Some(Action::Build(c.project()));
             }
             if ui
-                .add_enabled(!c.elems().is_empty(), egui::Button::new(tr("Clear")))
+                .add_enabled(!w.is_empty(), egui::Button::new(tr("Clear")))
                 .on_hover_text(tr("Same as New (Ctrl+N). Ctrl+Z to undo"))
                 .clicked()
             {

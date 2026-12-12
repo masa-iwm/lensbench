@@ -212,6 +212,86 @@ impl DocView {
     pub(crate) fn fixed(&self, k: usize) -> bool {
         self.locked(k) && self.lock_place.get(k).copied().unwrap_or(false)
     }
+
+    /// 行 k の玉を反転して置いている
+    pub(crate) fn reversed(&self, k: usize) -> bool {
+        matches!(
+            self.rows.get(k).map(|r| &r.block),
+            Some(lensbench_project::Block::Lens { reversed: true, .. })
+        )
+    }
+
+    /// 行 k を反転できる種類（玉。lensbench 形式の品は群として入るので除く）
+    pub(crate) fn reversible(&self, k: usize) -> bool {
+        self.lens_like(k)
+            && self
+                .rows
+                .get(k)
+                .is_some_and(|r| r.block.item_source().is_none())
+    }
+
+    /// 行 k が口の先に並びを持つ BS（分岐の先は組合せの図・要素の設定で）
+    pub(crate) fn branched(&self, k: usize) -> bool {
+        match self.rows.get(k).map(|r| &r.block) {
+            Some(lensbench_project::Block::Splitter { spec, .. }) => {
+                [&spec.ports.b, &spec.ports.c, &spec.ports.d]
+                    .iter()
+                    .any(|l| !l.is_empty())
+            }
+            _ => false,
+        }
+    }
+
+    /// 行 k の入れ子の深さ（BS の口の先に入るたびに 1）
+    pub(crate) fn depth(&self, k: usize) -> usize {
+        self.rows.get(k).map_or(0, |r| {
+            r.node
+                .0
+                .iter()
+                .filter(|s| matches!(s, lensbench_project::NodeStep::Arm(..)))
+                .count()
+        })
+    }
+
+    /// 行 k の後ろの空気の厚さ（今の状態の値。空気のブロックが無ければ 0）。空気を持てない行（往路を戻る鏡・合流・
+    /// 口の先に並びを持つ BS。BS の空気は口の先の頭の空気で、組合せの図・要素の設定で）は None
+    pub(crate) fn air(&self, k: usize) -> Option<f64> {
+        use lensbench_project::Block;
+        let r = self.rows.get(k)?;
+        let none = self.branched(k)
+            || matches!(
+                r.block,
+                Block::Mirror { back: true, .. } | Block::Join { .. }
+            );
+        (!none).then(|| r.air_t().unwrap_or(0.0))
+    }
+
+    /// 行 k を同じ並び（最上位か、同じ BS の同じ口の先。群は行の範囲なので越えられる）の前（-1）・後（+1）の行と
+    /// 入れ替えられるか。口の先に並びを持つ BS は動かさない
+    pub(crate) fn can_swap(&self, k: usize, dir: i32) -> bool {
+        let Some(j) = k.checked_add_signed(dir as isize) else {
+            return false;
+        };
+        let list = |k: usize| {
+            self.rows.get(k).map(|r| {
+                let s = &r.node.0;
+                let end = s
+                    .iter()
+                    .rposition(|x| matches!(x, lensbench_project::NodeStep::Arm(..)));
+                match end {
+                    Some(e) => {
+                        let mut v = s[..e].to_vec();
+                        if let lensbench_project::NodeStep::Arm(a, _) = s[e] {
+                            v.push(lensbench_project::NodeStep::Arm(a, 0));
+                        }
+                        v
+                    }
+                    None => Vec::new(),
+                }
+            })
+        };
+        list(k).is_some() && list(k) == list(j) && !self.branched(k) && !self.branched(j)
+    }
 }
 
 /// 組合せの見え方のロック（`gui.view` の `locked`・`lock_place`。段 5c で文書に移すまで組合せが持つ）
@@ -311,5 +391,64 @@ mod tests {
         // 行のブロック（状態を当てたもの）は状態の上書きも持つ
         use lensbench_combo::block_read::BlockRead;
         assert_eq!(v.rows[0].block.edits().len(), 2);
+    }
+
+    /// 組合せの窓が読む行の値（反転・分岐・深さ・後ろの空気・入れ替えられるか）は、組合せから読んだ値と同じ。
+    /// 例題全部と、そのそれぞれの状態で
+    #[test]
+    fn window_rows_match_the_combination() {
+        let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+        let dir = root.join("examples/projects");
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|x| x == "json"))
+            .collect();
+        files.sort();
+        let (mut rows, mut swaps, mut airs, mut branched) = (0, 0, 0, 0);
+        for f in &files {
+            let v: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
+            let Ok(mut c) = Combo::from_project(&v, &dir) else {
+                continue;
+            };
+            crate::app::doc_file::apply_view(&mut c, v.get("gui"));
+            let states: Vec<Option<String>> = std::iter::once(None)
+                .chain(c.state_list().into_iter().map(Some))
+                .collect();
+            for st in states {
+                let mut c = c.clone();
+                c.state = st.clone();
+                let mut doc = ComboDoc::new(c);
+                doc.sync();
+                let (c, w) = (doc.combo(), doc.view());
+                let chain = c.chain();
+                assert_eq!(w.len(), chain.len(), "{f:?} {st:?}");
+                for (k, step) in chain.iter().enumerate() {
+                    let at = format!("{f:?} {st:?} row {k}");
+                    let p = c.get(&step.loc).unwrap();
+                    let lens =
+                        matches!(p.kind(), ElemKind::Catalog | ElemKind::Lens | ElemKind::Zmx);
+                    assert_eq!(w.reversible(k), lens && !p.is_user_item(), "{at}");
+                    assert_eq!(w.reversed(k), p.reversed(), "{at}");
+                    assert_eq!(w.branched(k), p.is_branched(), "{at}");
+                    assert_eq!(w.depth(k) * 2, step.loc.len() - 1, "{at}");
+                    let air = matches!(step.after, Some(crate::combo_tree::Gap::Air(_)))
+                        .then(|| c.air_at(&step.loc, c.active_state()));
+                    assert_eq!(w.air(k), air, "{at}");
+                    for d in [-1, 1] {
+                        assert_eq!(w.can_swap(k, d), c.can_swap(k, d), "{at} swap {d}");
+                        swaps += usize::from(w.can_swap(k, d));
+                    }
+                    airs += usize::from(air.is_some());
+                    branched += usize::from(p.is_branched());
+                    rows += 1;
+                }
+            }
+        }
+        assert!(
+            rows >= 100 && swaps >= 100 && airs >= 80 && branched >= 5,
+            "{rows} {swaps} {airs} {branched}"
+        );
     }
 }
