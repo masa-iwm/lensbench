@@ -46,13 +46,12 @@ pub(super) struct ComboHist {
 /// 組合せの元に戻すの 1 段
 pub(super) enum Undo {
     /// 文書の操作: ops は今いる側の文書を段の向こう側の文書にする（元に戻す段なら前の文書へ、やり直す段なら後へ）。
-    /// to・from は向こう側・今いる側の見え方（[`doc_file::view_of`]）と最初の要素の前の値（見えていない前の絞り・
-    /// 空気も覚えている、[`Combo::lead`]）。当てたら逆向きの操作を作って反対の段に移す（[`Undo::apply`]。積むときに
-    /// 作る操作は片向きだけ）
+    /// to・from は向こう側・今いる側の見え方（[`doc_file::view_of`]）。当てたら逆向きの操作を作って反対の段に移す
+    /// （[`Undo::apply`]。積むときに作る操作は片向きだけ）
     Ops {
         ops: Vec<DocOp>,
-        to: Box<(Map<String, Value>, crate::combo::Lead)>,
-        from: Box<(Map<String, Value>, crate::combo::Lead)>,
+        to: Box<Map<String, Value>>,
+        from: Box<Map<String, Value>>,
         /// 試験だけ: 向こう側・今いる側の組合せ（戻した組合せが同じかを見る）
         #[cfg(test)]
         combos: Box<[Combo; 2]>,
@@ -75,8 +74,8 @@ impl Undo {
         match ops {
             Some(ops) => Undo::Ops {
                 ops,
-                to: Box::new((doc_file::view_of(a), a.lead())),
-                from: Box::new((doc_file::view_of(b), b.lead())),
+                to: Box::new(doc_file::view_of(a)),
+                from: Box::new(doc_file::view_of(b)),
                 #[cfg(test)]
                 combos: Box::new([a.clone(), b.clone()]),
             },
@@ -100,10 +99,7 @@ impl Undo {
             return Ok(());
         };
         let (prev, t) = (doc.combo.clone(), doc.truth());
-        doc.apply_ops(ops, None, work, |c| {
-            doc_file::set_view(c, &to.0);
-            c.set_lead(to.1.clone());
-        })?;
+        doc.apply_ops(ops, None, work, |c| doc_file::set_view(c, to))?;
         // 試験だけ: 戻した組合せは段を積んだときの組合せと同じ
         #[cfg(test)]
         if crate::combo_doc::checking() {
@@ -126,11 +122,12 @@ impl Undo {
 }
 
 /// 試験だけ: 元に戻した組合せ x が段を積んだときの組合せ y と同じ。面の上書きの印と、基本と同じ状態の BS の経路
-/// （書いたままの値。文書には出ない）は比べない
+/// （書いたままの値。文書には出ない）、見えていない前の絞り・先頭の空気（[`Combo::drop_hidden_lead`]）は比べない
 #[cfg(test)]
 fn same_combo(x: &Combo, y: &Combo, ops: &[DocOp]) {
     let strip = |c: &Combo| {
         let mut c = c.clone();
+        c.drop_hidden_lead();
         for l in c.all() {
             if let Some(p) = c.get_mut(&l) {
                 p.edits_for_mut().clear();

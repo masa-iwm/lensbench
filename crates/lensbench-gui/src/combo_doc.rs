@@ -191,6 +191,7 @@ impl ComboDoc {
     /// 画面の行も正から作る
     pub(crate) fn set_truth(&mut self, mut combo: Combo, truth: lensbench_project::Project) {
         combo.freeze_ids();
+        combo.drop_hidden_lead();
         self.combo = combo;
         self.seen = Some(self.combo.clone());
         self.rev += 1;

@@ -664,14 +664,6 @@ fn default_sys() -> lensbench_project::Project {
 }
 
 /// 半径 semi の id の無い絞りのブロック
-/// 最初の要素の前の値（[`Combo::lead`]）
-#[derive(Debug, Clone, PartialEq)]
-pub struct Lead {
-    stop: lensbench_project::Block,
-    stop_air: Air,
-    front_air: Option<Air>,
-}
-
 fn lead_stop_block(semi: f64) -> lensbench_project::Block {
     lensbench_project::Block::Stop {
         id: String::new(),
@@ -818,21 +810,15 @@ impl Combo {
         }
     }
 
-    /// 最初の要素の前の値（前の絞り・その後の空気・先頭の空気）。見えていない方も覚えていて文書には出ないので、
-    /// 元に戻すの段が文書の操作と一緒に運ぶ（[`Combo::set_lead`]）
-    pub fn lead(&self) -> Lead {
-        Lead {
-            stop: self.lead_stop.clone(),
-            stop_air: self.stop_air.clone(),
-            front_air: self.front_air.clone(),
+    /// 見えていない最初の要素の前の値を既定に戻す（前の絞りがあれば先頭の空気を、無ければ前の絞りとその後の空気を）。
+    /// 文書に出ない値を組合せが覚えないため（文書から作った組合せと同じになる）
+    pub fn drop_hidden_lead(&mut self) {
+        if self.lead_stop() {
+            self.front_air = None;
+        } else {
+            self.lead_stop = lead_stop_block(STOP_SEMI);
+            self.stop_air = Air::new(2.0);
         }
-    }
-
-    /// [`Combo::lead`] で取った値に戻す
-    pub fn set_lead(&mut self, l: Lead) {
-        self.lead_stop = l.stop;
-        self.stop_air = l.stop_air;
-        self.front_air = l.front_air;
     }
 
     /// 前の絞りの径 [mm]（開口が EPD なら入射瞳径）
