@@ -333,7 +333,7 @@ impl Coatings {
             cos_tables: CosTables::default(),
         };
         c.apply_registered(sys);
-        if let Some(dir) = sys.coating_file.as_ref().and_then(|p| p.parent()) {
+        if let Some(dir) = sys.coating_file.as_deref().map(coating_dir) {
             c.load_dir_for(sys, dir)?;
         }
         for p in &sys.coating_tables {
@@ -495,36 +495,7 @@ impl Coatings {
             return Ok(0);
         }
         let ext = crate::ext::current();
-        // 拡張子の順位: 同梱の 4 つ、続けて足した形式だけの拡張子（新しい形式が先）
-        let mut exts: Vec<String> = ["lbcb", "lbcm", "lbct", "lbcs"]
-            .iter()
-            .map(|e| e.to_string())
-            .collect();
-        for s in ext.coating_sources() {
-            for e in s.extensions() {
-                let e = e.to_ascii_lowercase();
-                if !exts.contains(&e) {
-                    exts.push(e);
-                }
-            }
-        }
-        let files =
-            crate::vfs::read_dir(dir).map_err(|e| Error::Io(format!("{}: {e}", dir.display())))?;
-        // 膜の名前（大文字）→ (拡張子の順位, パス)
-        let mut found: HashMap<String, (usize, PathBuf)> = HashMap::new();
-        for p in files {
-            let (Some(stem), Some(ext)) = (p.file_stem(), p.extension()) else {
-                continue;
-            };
-            let ext = ext.to_string_lossy().to_ascii_lowercase();
-            let Some(rank) = exts.iter().position(|e| *e == ext) else {
-                continue;
-            };
-            let name = stem.to_string_lossy().to_uppercase();
-            if found.get(&name).is_none_or(|(r, _)| rank < *r) {
-                found.insert(name, (rank, p));
-            }
-        }
+        let found = dir_files(dir)?;
         // 登録した一覧の膜と同じ名前のファイルは使わない（一覧が先）
         for (coat, cat) in &self.registered {
             if let Some((_, p)) = found.get(&coat.to_uppercase()) {
@@ -908,4 +879,77 @@ pub fn internal_t(g: &glass::Glass, wl: f64) -> Option<f64> {
         it[i][k] + t * (it[i + 1][k] - it[i][k])
     };
     Some(col(1).powf(1.0 / col(2)))
+}
+
+/// 膜ファイル p のフォルダ（作業フォルダの中のファイル名だけなら "."）
+fn coating_dir(p: &Path) -> &Path {
+    match p.parent() {
+        Some(d) if !d.as_os_str().is_empty() => d,
+        _ => Path::new("."),
+    }
+}
+
+/// 膜のフォルダ dir の膜のファイル: 膜の名前（大文字）→ (拡張子の順位, パス)。拡張子の順位は同梱の 4 つ、続けて
+/// 足した形式だけの拡張子（新しい形式が先）で、同じ名前なら順位の前のもの
+fn dir_files(dir: &Path) -> Result<HashMap<String, (usize, PathBuf)>> {
+    let ext = crate::ext::current();
+    let mut exts: Vec<String> = ["lbcb", "lbcm", "lbct", "lbcs"]
+        .iter()
+        .map(|e| e.to_string())
+        .collect();
+    for s in ext.coating_sources() {
+        for e in s.extensions() {
+            let e = e.to_ascii_lowercase();
+            if !exts.contains(&e) {
+                exts.push(e);
+            }
+        }
+    }
+    let files =
+        crate::vfs::read_dir(dir).map_err(|e| Error::Io(format!("{}: {e}", dir.display())))?;
+    let mut found: HashMap<String, (usize, PathBuf)> = HashMap::new();
+    for p in files {
+        let (Some(stem), Some(ext)) = (p.file_stem(), p.extension()) else {
+            continue;
+        };
+        let ext = ext.to_string_lossy().to_ascii_lowercase();
+        let Some(rank) = exts.iter().position(|e| *e == ext) else {
+            continue;
+        };
+        let name = stem.to_string_lossy().to_uppercase();
+        if found.get(&name).is_none_or(|(r, _)| rank < *r) {
+            found.insert(name, (rank, p));
+        }
+    }
+    Ok(found)
+}
+
+/// 系 sys の膜の値を決めるファイル（[`Coatings::for_system`] が読む順）: 膜ファイル、膜ファイルのフォルダの、系の膜と
+/// 同じ名前のファイル、実測表・モデル（`coating_tables`）。フォルダのファイルは、膜ファイル・系の表・登録した一覧で
+/// 決まる膜でも名前が同じなら入れる（多めに数える。系の hash に入れて、膜のファイルを替えたことを見分けるため）。
+/// 見つからないファイル（膜ファイル・表）もそのまま入れる
+pub fn coating_files(sys: &System) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    if let Some(p) = &sys.coating_file {
+        out.push(p.clone());
+        if let Ok(found) = dir_files(coating_dir(p)) {
+            let (keys, _) = media_keys(sys);
+            let mut coats: Vec<String> = keys
+                .iter()
+                .flatten()
+                .map(|k| IfaceKey::parse(k).coat.to_uppercase())
+                .filter(|c| !c.is_empty() && c != "-" && !c.starts_with("I."))
+                .collect();
+            coats.sort();
+            coats.dedup();
+            out.extend(
+                coats
+                    .iter()
+                    .filter_map(|c| found.get(c))
+                    .map(|x| x.1.clone()),
+            );
+        }
+    }
+    out.extend(sys.coating_tables.iter().cloned());
+    out
 }

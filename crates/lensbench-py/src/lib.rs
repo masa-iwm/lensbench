@@ -82,11 +82,13 @@ pub(crate) fn set_coatings(
     if coating_file.is_none() && extra.is_empty() {
         return Ok(());
     }
+    // 絶対パスに（系の値・hash が作業フォルダによらない。系ファイルには書く先からの相対パスで書く）
+    let abs = |p: PathBuf| std::path::absolute(&p).unwrap_or(p);
     sys.edit_raw(|r| {
         if coating_file.is_some() {
-            r.coating_file = coating_file;
+            r.coating_file = coating_file.map(abs);
         }
-        r.coating_tables.extend(extra);
+        r.coating_tables.extend(extra.into_iter().map(abs));
         Ok(())
     })
     .map_err(err)

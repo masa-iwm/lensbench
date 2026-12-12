@@ -316,7 +316,7 @@
           "$ref": "#/$defs/CatalogRefFull"
         }
       ],
-      "description": "使ったガラスのカタログ。ファイルでは名前だけ（プロジェクトの `glass_catalogs` と同じ）か、hash のあるとき\n`{\"name\", \"hash\"}`"
+      "description": "使ったガラスのカタログ・膜のファイル。ファイルでは名前だけ（プロジェクトの `glass_catalogs` と同じ）か、hash の\nあるとき `{\"name\", \"hash\"}`"
     },
     "CatalogRefFull": {
       "additionalProperties": false,
@@ -326,7 +326,7 @@
           "type": "string"
         },
         "name": {
-          "description": "カタログの名前（AGF のファイル名から拡張子を除いたもの）",
+          "description": "カタログの名前（AGF のファイル名から拡張子を除いたもの）、膜のファイルはファイル名",
           "type": "string"
         }
       },
@@ -3070,6 +3070,13 @@
             "string",
             "null"
           ]
+        },
+        "coating_files": {
+          "description": "膜の値を決めるファイル（膜ファイル・そのフォルダの膜の名前のファイル・実測表とモデル、読む順）の名前と、\n保存したときの中身の hash。系の hash はパスの代わりにこれを入れる。読むときは今のファイルと比べるだけ",
+          "items": {
+            "$ref": "#/$defs/CatalogRef"
+          },
+          "type": "array"
         },
         "coating_tables": {
           "description": "膜の実測表・モデルのファイル（LBCT・LBCM など。相対パスは系ファイルのフォルダから）",

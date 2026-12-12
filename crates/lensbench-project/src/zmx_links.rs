@@ -191,6 +191,12 @@ pub(crate) fn coating_file(
         }
         rx.coating_file = Some(f);
     }
+    // 絶対パスにする（作業フォルダによらない。系ファイルには書く先からの相対パスで書く）
+    if let Some(f) = rx.coating_file.as_mut().filter(|f| f.is_relative()) {
+        if let Ok(a) = std::path::absolute(&*f) {
+            *f = a;
+        }
+    }
 }
 
 /// プロジェクトの `macros`。名前で指すので、同じ名前（大文字・小文字を区別しない）のマクロは 2 つ置かない

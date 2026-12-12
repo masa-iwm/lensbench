@@ -172,3 +172,68 @@ fn project_coating_tables_match_cli_and_serve() {
     assert_eq!(c3["needs_table"], json!([]), "{c3}");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// 膜ファイル（プロジェクトの相対パスの `coating_file`）を使う系の hash は作業フォルダによらず、隣の自動の表も入る。
+/// 系ファイルには書く先からの相対パスで書き、別の作業フォルダで読んでも注意は出ず hash も同じ
+#[test]
+fn coating_file_hash_is_independent_of_the_working_folder() {
+    let dir = std::env::temp_dir().join(format!("lb_coat_cwd_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(
+        Path::new(ROOT).join("tests/ghost/LBGHOST.DAT"),
+        dir.join("COAT.DAT"),
+    )
+    .unwrap();
+    std::fs::write(dir.join("MEAS.lbct"), table()).unwrap();
+    let mut p = project(&[]);
+    p["coating_file"] = json!("COAT.DAT");
+    std::fs::write(dir.join("p.json"), p.to_string()).unwrap();
+    let glass = Path::new(ROOT).join("tests/glass").display().to_string();
+    let up = dir.parent().unwrap();
+    let name = dir.file_name().unwrap().to_str().unwrap().to_string();
+    let convert = |cwd: &Path, src: &str, out: &str| {
+        run_in(
+            cwd,
+            &["convert", src, "--glass-dir", &glass, "-o", out, "--json"],
+        );
+        let o = if cwd == up {
+            up.join(out)
+        } else {
+            dir.join(out)
+        };
+        serde_json::from_str::<Value>(&std::fs::read_to_string(o).unwrap()).unwrap()
+    };
+    let a = convert(&dir, "p.json", "a.json");
+    let b = convert(up, &format!("{name}/p.json"), &format!("{name}/b.json"));
+    assert_eq!(a["hash"], b["hash"]);
+    assert_eq!(
+        a["system"]["coating_file"],
+        json!("COAT.DAT"),
+        "{}",
+        a["system"]
+    );
+    let files: Vec<&str> = a["system"]["coating_files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(files, ["COAT.DAT", "MEAS.lbct"]);
+    // 系ファイルを別の作業フォルダで読む
+    let c = convert(up, &format!("{name}/a.json"), &format!("{name}/c.json"));
+    assert_eq!(c["hash"], a["hash"]);
+    let info = run_in(
+        up,
+        &[
+            "info",
+            &format!("{name}/a.json"),
+            "--glass-dir",
+            &glass,
+            "--json",
+        ],
+    );
+    assert_eq!(info["system_hash"], a["hash"], "{info}");
+    let notes = info["notes"].to_string();
+    assert!(!notes.contains("coating file"), "{notes}");
+    std::fs::remove_dir_all(&dir).ok();
+}

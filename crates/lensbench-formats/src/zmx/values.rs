@@ -302,6 +302,8 @@ pub(super) fn settings(raw: &Raw, dirs: &[PathBuf], base: Option<&Path>) -> Resu
             .chain(dirs.iter().map(|d| d.as_path()))
             .map(|d| d.join(&c))
             .find(|p| lensbench_core::vfs::exists(p))
+            // 絶対パスに（系の値・hash が作業フォルダによらない）
+            .map(|p| std::path::absolute(&p).unwrap_or(p))
     });
     let name = raw
         .sysl

@@ -53,7 +53,7 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
   ピックアップ・ソルブ・玉と群・多重構成の表・dn と disp・`coatings=` のパス）、`lb.System.load("x.json")` で読み直す（追跡はビット一致）。
   ガラスは名前と、使ったカタログの名前・ファイルの hash だけを書き、読むときにカタログを探す（`glass_dirs=`・システムファイルのフォルダ・
   LENSBENCH_GLASSCAT・そのプロセスで読んだカタログの順。中身が保存時と違えば警告を出し、今のカタログの値で追う）。
-  `s.to_json()`・`lb.System.from_json(txt, glass_dirs=None)`、`s.hash`（システムの SHA-256、同じシステムなら同じ値。結果に刻んで後から確かめる。コーティングの表のファイルのパス `coating_tables` は置き場所で変わるので入れない）。
+  `s.to_json()`・`lb.System.from_json(txt, glass_dirs=None)`、`s.hash`（システムの SHA-256、同じシステムなら同じ値。結果に刻んで後から確かめる。コーティングのファイル（コーティングファイル・その隣の自動の表・`coating_tables`）はパスでなく名前と中身の SHA-256 で入るので、フォルダごと写しても同じで、表を測り直すと変わる）。
   形は [JSON スキーマ](reference/schema.md) の system。
   CLI は `lensbench convert x.zmx -o x.json`（.zmx・プロジェクトから）、どの解析もシステムファイルを読め、`--save` の JSON と `info` に
   `lensbench`（版）と `system_hash` を書く。serve は `save`・`edit`・`surface`（docs/serve.md）

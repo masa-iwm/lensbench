@@ -12,6 +12,7 @@
 
 #[doc(hidden)]
 pub mod catalogs;
+pub(crate) mod coat_files;
 pub(crate) mod read;
 pub(crate) mod write;
 
@@ -188,6 +189,10 @@ pub struct Prescription {
     /// 使ったガラスのカタログ（名前で引く順）と、保存したときのファイルの hash
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub glass_catalogs: Vec<CatalogRef>,
+    /// 膜の値を決めるファイル（膜ファイル・そのフォルダの膜の名前のファイル・実測表とモデル、読む順）の名前と、
+    /// 保存したときの中身の hash。系の hash はパスの代わりにこれを入れる。読むときは今のファイルと比べるだけ
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coating_files: Vec<CatalogRef>,
 }
 
 /// 波長
@@ -237,12 +242,12 @@ pub struct ApertureSpec {
     pub value: f64,
 }
 
-/// 使ったガラスのカタログ。ファイルでは名前だけ（プロジェクトの `glass_catalogs` と同じ）か、hash のあるとき
-/// `{"name", "hash"}`
+/// 使ったガラスのカタログ・膜のファイル。ファイルでは名前だけ（プロジェクトの `glass_catalogs` と同じ）か、hash の
+/// あるとき `{"name", "hash"}`
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(from = "CatalogRefRepr", into = "CatalogRefRepr")]
 pub struct CatalogRef {
-    /// カタログの名前（AGF のファイル名から拡張子を除いたもの）
+    /// カタログの名前（AGF のファイル名から拡張子を除いたもの）、膜のファイルはファイル名
     pub name: String,
     /// 保存したときのカタログのファイルの中身の SHA-256（"sha256:…"）。ファイルが見つからなかったときは空
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -260,7 +265,7 @@ enum CatalogRefRepr {
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct CatalogRefFull {
-    /// カタログの名前（AGF のファイル名から拡張子を除いたもの）
+    /// カタログの名前（AGF のファイル名から拡張子を除いたもの）、膜のファイルはファイル名
     name: String,
     /// 保存したときのカタログのファイルの中身の SHA-256（"sha256:…"）
     #[serde(default, skip_serializing_if = "String::is_empty")]

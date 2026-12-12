@@ -555,3 +555,68 @@ SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
         .unwrap();
     assert_eq!(back.surfaces[2].t, 16.0);
 }
+
+/// 膜のファイル（膜ファイル・そのフォルダの膜の名前のファイル・実測表）は名前と中身で hash に入る: 中身だけ替えれば
+/// hash が変わり、フォルダごと写しても hash は同じ。読むときに中身が保存時と違えば注意
+#[test]
+fn coating_files_in_hash() {
+    let base = std::env::temp_dir().join(format!("lb_coat_hash_{}", std::process::id()));
+    let (a, b) = (base.join("a"), base.join("b"));
+    std::fs::create_dir_all(a.join("coat")).unwrap();
+    std::fs::write(a.join("COAT.DAT"), "COAT AR\nMGF2 0.25 0 0\n").unwrap();
+    std::fs::write(a.join("MEAS.lbct"), "LBCT 1\nKEY MEAS|AIR|N-BK7\n").unwrap();
+    std::fs::write(a.join("coat/t.lbct"), "LBCT 1\nKEY T|AIR|N-BK7\n").unwrap();
+    let s0 = load("B0");
+    let k = (1..s0.surfaces.len())
+        .find(|&k| !s0.surfaces[k].is_coord_break())
+        .unwrap();
+    let sys_in = |dir: &Path| {
+        let mut s = s0.clone();
+        s.edit_raw(|rx| {
+            rx.coating_file = Some(dir.join("COAT.DAT"));
+            rx.coating_tables = vec![dir.join("coat/t.lbct")];
+            rx.surfaces[k].coat = "MEAS".into();
+            Ok(())
+        })
+        .unwrap();
+        s
+    };
+    let s = sys_in(&a);
+    let files = lensbench_core::coating::coating_files(&s);
+    assert_eq!(
+        files,
+        vec![
+            a.join("COAT.DAT"),
+            a.join("MEAS.lbct"),
+            a.join("coat/t.lbct")
+        ]
+    );
+    let h = sysfile::system_hash(&s).unwrap();
+    // 系ファイルに書いて読み直しても、フォルダごと写しても同じ hash
+    let pa = a.join("s.json");
+    sysfile::save(&pa, &s).unwrap();
+    std::fs::create_dir_all(b.join("coat")).unwrap();
+    for f in ["COAT.DAT", "MEAS.lbct", "coat/t.lbct"] {
+        std::fs::copy(a.join(f), b.join(f)).unwrap();
+    }
+    let (ta, ma, wa) = sysfile::load(&pa).unwrap();
+    assert!(wa.is_empty(), "{wa:?}");
+    assert_eq!(ma.hash, h);
+    assert_eq!(sysfile::system_hash(&ta).unwrap(), h);
+    assert_eq!(sysfile::system_hash(&sys_in(&b)).unwrap(), h);
+    // 中身だけ替えると hash が変わる（膜ファイル・フォルダの膜・実測表のどれでも）
+    for f in ["COAT.DAT", "MEAS.lbct", "coat/t.lbct"] {
+        let old = std::fs::read_to_string(b.join(f)).unwrap();
+        std::fs::write(b.join(f), format!("{old}# remeasured\n")).unwrap();
+        assert_ne!(sysfile::system_hash(&sys_in(&b)).unwrap(), h, "{f}");
+        std::fs::write(b.join(f), old).unwrap();
+    }
+    // 読むときに中身が保存時と違えば注意（値は今のファイルで）
+    std::fs::write(a.join("coat/t.lbct"), "LBCT 1\nKEY T|AIR|N-SF11\n").unwrap();
+    let (t, m, w) = sysfile::load(&pa).unwrap();
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert!(w[0].contains("coating file t.lbct differs"), "{w:?}");
+    assert_ne!(m.hash, h);
+    assert_eq!(sysfile::system_hash(&t).unwrap(), m.hash);
+    std::fs::remove_dir_all(&base).unwrap();
+}
