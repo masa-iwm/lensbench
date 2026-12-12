@@ -1,6 +1,7 @@
 //! 通し確認（--tour）の各段の操作（app.rs から分けた）
 
 use super::*;
+use lensbench_combo::sys_parts::SysParts;
 
 impl App {
     /// 通し確認を 1 フレーム進める

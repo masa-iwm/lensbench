@@ -3,6 +3,7 @@
 //! 組合せは GUI の文書で、変えるたびにプロジェクトファイル（ブロック）にして読み直す（[`Combo::project`]）。
 //! 要素のブロックの id（= 玉・群の名前）で、レイアウト図の玉と組合せの要素を結ぶ。画面（図・欄）は GUI のクレート
 
+use crate::sys_parts::SysParts;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;

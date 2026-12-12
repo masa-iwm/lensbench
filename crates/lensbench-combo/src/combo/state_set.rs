@@ -1,6 +1,7 @@
 //! 状態のブロックの値（プロジェクトの `states[].set`）: ブロックの id → 項目 → 値を、プロジェクトの形のまま持つ
 
 use super::Combo;
+use crate::sys_parts::SysParts;
 use serde_json::{Map, Value};
 
 impl Combo {

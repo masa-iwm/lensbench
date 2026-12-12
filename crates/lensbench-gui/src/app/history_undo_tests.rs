@@ -5,6 +5,7 @@
 use super::*;
 use crate::combo::Pick;
 use crate::combo_doc::ComboDoc;
+use lensbench_combo::sys_parts::SysParts;
 
 /// 例題とその系の変え方: 要素（先頭の 3 つまで）の置き方・向き・絞り、群の移動、ロック・今の状態・状態だけの値・
 /// 多重構成のコメント

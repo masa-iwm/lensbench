@@ -3,6 +3,7 @@
 
 use super::*;
 use lensbench_combo::face_edit::FaceWrite;
+use lensbench_combo::sys_parts::SysParts;
 
 /// 面の表の行ごと・値ごとに、操作にした変更と組合せに当てた変更が同じ文書になり、当てられない変更はどちらも断る
 #[test]

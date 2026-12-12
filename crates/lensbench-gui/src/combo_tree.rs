@@ -30,6 +30,7 @@ pub(crate) fn lead_air_row(ui: &mut egui::Ui, c: &mut Combo) {
 mod tests {
     use super::*;
     use crate::combo::{ElemKind, Pick};
+    use lensbench_combo::sys_parts::SysParts;
     use serde_json::json;
 
     fn twyman() -> Combo {

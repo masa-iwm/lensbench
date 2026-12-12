@@ -6,6 +6,7 @@
 use super::*;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::Harness;
+use lensbench_combo::sys_parts::SysParts;
 use std::time::{Duration, Instant};
 
 // ガラスの置き換えの反映（多重構成の材料の行）

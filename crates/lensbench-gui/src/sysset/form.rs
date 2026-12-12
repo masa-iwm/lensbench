@@ -6,6 +6,7 @@
 //! ケラレ係数）・波長（重み・主波長・既定の組）・環境（温度・気圧・屈折率の補正）。
 
 use egui::{RichText, Ui};
+use lensbench_combo::sys_parts::SysParts;
 use lensbench_core::system::{AfocalUnit, FieldNorm, VigInterp};
 use lensbench_project::Environment;
 

@@ -1,6 +1,7 @@
 //! 下の行（状態・系の数値）と状態の履歴（app.rs から分けた）
 
 use super::*;
+use lensbench_combo::sys_parts::SysParts;
 
 impl App {
     /// 下の状態の行: 状態、面・視野・波長の数、焦点距離・F 値・NA・全長・像高、版

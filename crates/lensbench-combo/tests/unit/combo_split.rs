@@ -1,6 +1,7 @@
 //! `lensbench_combo::combo_split` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
 mod tests {
+    use lensbench_combo::sys_parts::SysParts;
     use lensbench_core::solves::SolveKind;
     use std::collections::BTreeSet;
     use std::path::PathBuf;

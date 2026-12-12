@@ -18,6 +18,7 @@ pub mod doc_edit;
 pub mod face_edit;
 pub mod i18n;
 pub mod row_view;
+pub mod sys_parts;
 pub mod sysset;
 
 /// 数の表示（整数はそのまま、とても小さい・大きい値は指数、ほかは小数 6 桁まで末尾の 0 を落とす）

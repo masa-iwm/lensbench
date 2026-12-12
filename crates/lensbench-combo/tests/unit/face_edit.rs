@@ -1,6 +1,7 @@
 //! `lensbench_combo::face_edit` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
 use lensbench_combo::face_edit::*;
+use lensbench_combo::sys_parts::SysParts;
 
 fn map(
     rows: Vec<FaceAt>,

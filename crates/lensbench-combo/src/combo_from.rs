@@ -3,6 +3,7 @@
 //! 試験が確かめる（実行のたびに比べない）。.zmx は zmx ブロック 1 つのプロジェクトにして、作り直した系が元の系と
 //! 同じときだけ組合せにする（文書モデルの 2 段目）
 
+use crate::sys_parts::SysParts;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 

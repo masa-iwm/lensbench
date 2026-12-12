@@ -2,6 +2,7 @@
 //! 値は組合せの系の設定（`Combo::sys` の `beams`）にプロジェクトの形のまま持ち、保存・読み込みはそのまま往復する
 
 use egui::{RichText, Ui};
+use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::edit_ops::BlockFace;
 use lensbench_project::{Beam, BeamRole};
 

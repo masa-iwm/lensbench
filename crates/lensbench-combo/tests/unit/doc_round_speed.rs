@@ -2,6 +2,7 @@
 //! 5 ms 以下）。時間は環境で変わるので普段は回さない: `cargo test --profile ci -p lensbench-combo -- --ignored round_trip_speed --nocapture`
 
 use lensbench_combo::combo::*;
+use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::doc_ops::{apply, diff, diff_applied};
 use lensbench_project::Project;
 

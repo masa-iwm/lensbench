@@ -4,6 +4,7 @@
 //! 名前（serde）はプロジェクトファイルと同じ。
 
 use egui::{Color32, RichText, Ui};
+use lensbench_combo::sys_parts::SysParts;
 
 use crate::coat_defs::SysTables;
 use crate::combo::Combo;

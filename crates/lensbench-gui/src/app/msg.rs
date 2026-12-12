@@ -5,6 +5,7 @@
 //! 終わりに当てる（[`App::flush_fx`]）
 
 use super::*;
+use lensbench_combo::sys_parts::SysParts;
 
 /// パレット・メニュー・キー・パネルから出す操作
 #[derive(Clone, Debug)]

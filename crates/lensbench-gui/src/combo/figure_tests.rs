@@ -1,6 +1,7 @@
 //! レイアウト図の当たり判定とクリック・ドラッグ・キーの試験
 
 use super::*;
+use lensbench_combo::sys_parts::SysParts;
 use serde_json::json;
 
 fn sq(x0: f32, y0: f32, w: f32) -> Vec<Pos2> {

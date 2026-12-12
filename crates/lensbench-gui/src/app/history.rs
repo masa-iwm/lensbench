@@ -5,6 +5,8 @@
 //! （戻す・やり直す）と前後の見え方で持ち（[`Undo`]）、戻すときは操作を文書に当てて組合せを合わせる
 
 use super::*;
+#[cfg(test)]
+use lensbench_combo::sys_parts::SysParts;
 use lensbench_core::history::History;
 use lensbench_project::doc_ops::DocOp;
 

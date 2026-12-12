@@ -2,6 +2,7 @@
 
 use lensbench_combo::combo::{Combo, ElemKind, Pick};
 use lensbench_combo::combo_tree::Loc;
+use lensbench_combo::sys_parts::SysParts;
 
 use lensbench_combo::combo_groups::*;
 

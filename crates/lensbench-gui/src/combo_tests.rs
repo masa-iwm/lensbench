@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::sysset::{Aiming, Wave};
+use lensbench_combo::sys_parts::SysParts;
 use serde_json::json;
 
 /// ポータブル保存の相対パス: 機構部品のカタログのパスも写す

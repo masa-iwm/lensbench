@@ -5,6 +5,8 @@
 //! 状態を選んでいれば、その状態を当てたブロックから作る。経路は組合せの経路（要素の番号を組合せと合わせる）
 
 use crate::combo::{Combo, ElemKind};
+#[cfg(test)]
+use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::rows::{self, Row};
 
 /// 文書の行の写し（組合せと別に借りられるよう、文書と別の値）。組合せの版（[`ComboDoc::sync`] が画面ごとに 1 回

@@ -1,6 +1,7 @@
 //! 状態（多重構成の構成に当たる）を足す・写す・名前を変える・消す（状態の表・配置のパネルから）
 
 use super::*;
+use crate::sys_parts::SysParts;
 
 /// 状態の名前 → 値の表の、状態 from の値を to にも（from が無ければ to を外す）
 fn copy_key<V: Clone>(m: &mut BTreeMap<String, V>, from: &str, to: &str) {

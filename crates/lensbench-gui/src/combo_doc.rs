@@ -5,6 +5,8 @@ use crate::catalog::{pick_from, LensRow, RowKind};
 use crate::combo::{Combo, MechExt};
 use crate::doc_view::{DocView, ViewCache};
 use crate::i18n::{tr, trf};
+#[cfg(test)]
+use lensbench_combo::sys_parts::SysParts;
 
 #[cfg(test)]
 thread_local! {

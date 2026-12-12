@@ -1,6 +1,7 @@
 //! `lensbench_combo::combo::write_face` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
 use lensbench_combo::combo::*;
+use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::edit_ops::{BlockRef, SurfaceOp};
 use serde_json::json;
 

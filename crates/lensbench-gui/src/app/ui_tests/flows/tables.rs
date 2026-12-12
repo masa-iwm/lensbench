@@ -1,6 +1,7 @@
 //! 表の操作: レンズデータ・多重構成
 
 use super::*;
+use lensbench_combo::sys_parts::SysParts;
 
 const P6: &str = "examples/projects/P6_states_focus_group.json";
 

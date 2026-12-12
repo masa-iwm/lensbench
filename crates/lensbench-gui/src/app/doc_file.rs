@@ -3,6 +3,7 @@
 //! ブロックから組合せを作る
 
 use super::*;
+use lensbench_combo::sys_parts::SysParts;
 
 /// 組合せを書くプロジェクト（ブロックと `gui.view`）
 pub(crate) fn project_file(c: &Combo) -> Value {

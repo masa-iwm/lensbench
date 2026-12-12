@@ -2,6 +2,7 @@
 
 use super::*;
 use lensbench_combo::face_edit::{FaceAt, FaceMap};
+use lensbench_combo::sys_parts::SysParts;
 
 impl Core {
     /// ガラスの候補を要素の欄（ガラス・媒質の補完）へ渡す。欄が頼んだら、まだ読んでいなければカタログを読む

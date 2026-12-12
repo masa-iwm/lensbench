@@ -3,13 +3,13 @@
 //! 値は [`Combo`] が持ち、[`Combo::project`] でプロジェクトファイル（lensbench-project）の項目にする。
 //! 名前（serde）はプロジェクトファイルと同じ。
 
+use crate::sys_parts::SysParts;
 use lensbench_core::system::AfocalUnit;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::combo::{Combo, ElemKind, Pick};
-use crate::fmt_num;
-use crate::i18n::{tr, trf};
+use crate::i18n::tr;
 
 #[doc(hidden)]
 pub mod diff;
@@ -234,38 +234,6 @@ impl Default for SysSnap {
     }
 }
 
-impl Combo {
-    /// 状態ごとに変えられる系の値
-    pub fn snap(&self) -> SysSnap {
-        SysSnap {
-            aperture: self.sys.aperture,
-            field_kind: self.sys.fields.kind,
-            field_solve: self.field_solve.clone(),
-            fields: self.fields().clone(),
-            waves: self.sys.wavelengths.clone(),
-            primary: self.sys.primary,
-            object_distance: self.sys.object_distance,
-            telecentric: self.sys.telecentric,
-            aiming: self.sys.aiming,
-            afocal: self.afocal(),
-        }
-    }
-
-    /// [`Self::snap`] の値を当てる
-    pub fn apply_snap(&mut self, s: &SysSnap) {
-        self.sys.aperture = s.aperture;
-        self.sys.fields.kind = s.field_kind;
-        self.field_solve = s.field_solve.clone();
-        self.set_fields(&s.fields);
-        self.sys.wavelengths = s.waves.clone();
-        self.sys.primary = s.primary;
-        self.sys.object_distance = s.object_distance;
-        self.sys.telecentric = s.telecentric;
-        self.sys.aiming = s.aiming;
-        self.set_afocal(s.afocal);
-    }
-}
-
 /// 絞りがどこにあるか（今の状態の経路の上で。展開と同じく、BS の腕ごとに別の絞りを置ける）
 #[derive(Debug, Clone, PartialEq)]
 pub enum StopAt {
@@ -328,213 +296,6 @@ impl Combo {
         p.after = vec![self.stop_air.clone()];
         self.picks.insert(0, p);
         Some(0)
-    }
-
-    /// 視野の点（[`Combo::sys`] の `fields` の点・重み・ケラレ係数）
-    pub fn fields(&self) -> Vec<FieldPt> {
-        let f = &self.sys.fields;
-        f.points
-            .iter()
-            .enumerate()
-            .map(|(i, p)| FieldPt {
-                vig: f.vignetting.get(i).copied().unwrap_or_default(),
-                ..FieldPt::xyw(p[0], p[1], f.weights.get(i).copied().unwrap_or(1.0))
-            })
-            .collect()
-    }
-
-    /// 視野の点を置き換える
-    pub fn set_fields(&mut self, pts: &[FieldPt]) {
-        let f = &mut self.sys.fields;
-        f.points = pts.iter().map(|p| [p.x, p.y]).collect();
-        f.weights = if pts.iter().any(|p| p.w != 1.0) {
-            pts.iter().map(|p| p.w).collect()
-        } else {
-            Vec::new()
-        };
-        f.vignetting = if pts.iter().any(FieldPt::has_vig) {
-            pts.iter().map(|p| p.vig).collect()
-        } else {
-            Vec::new()
-        };
-    }
-
-    /// 視野の種類
-    pub fn field_kind(&self) -> FieldKind {
-        self.sys.fields.kind
-    }
-
-    /// BS を通る順の透過 T・反射 R の並び（プロジェクトの `path`、打った文字のまま。足りない文字は BS の既定の口）
-    pub fn path(&self) -> &str {
-        self.sys.path.as_deref().unwrap_or_default()
-    }
-
-    pub fn set_path(&mut self, p: &str) {
-        self.sys.path = (!p.is_empty()).then(|| p.to_string());
-    }
-
-    /// アフォーカルの単位（アフォーカルでなければ None）
-    pub fn afocal(&self) -> Option<AfocalUnit> {
-        self.sys.afocal.then_some(self.sys.afocal_unit)
-    }
-
-    pub fn set_afocal(&mut self, u: Option<AfocalUnit>) {
-        self.sys.afocal = u.is_some();
-        self.sys.afocal_unit = u.unwrap_or_default();
-    }
-
-    /// プロジェクトの系の値（[`Combo::sys`] を書く形にそろえ、視野の条件の下書きを読んだもの。ブロック・状態は
-    /// 含まない）。視野が条件で決まる（solve）のに条件の面の下書きが読めなければ誤り
-    pub fn settings_project(&self) -> Result<lensbench_project::Project, String> {
-        let mut s = self.sys.clone();
-        s.primary = s.primary.clamp(1, s.wavelengths.len().max(1));
-        if s.object_distance.is_none() {
-            s.telecentric = false;
-        }
-        s.glass_catalogs = s
-            .glass_catalogs
-            .iter()
-            .map(|c| c.trim().to_string())
-            .filter(|c| !c.is_empty())
-            .collect();
-        if s.glass_catalogs.is_empty() {
-            s.glass_catalogs = Combo::default().sys.glass_catalogs;
-        }
-        if s.aperture.kind == ApertureKind::Float {
-            s.aperture.value = 0.0;
-        }
-        s.fields.solve = match s.fields.kind {
-            FieldKind::Solve => Some(self.field_solve.spec()?),
-            _ => None,
-        };
-        Ok(s)
-    }
-
-    /// 系の値の JSON（[`Self::settings_project`] の、ブロック・機構部品・状態を除いた項目）を v に足す。状態の
-    /// `system` と比べる形で、重み 1 の波長は重みを書かない。条件の面の下書きが読めなければ条件を書かない
-    pub fn put_settings(&self, v: &mut Value) {
-        let s = match self.settings_project() {
-            Ok(s) => s,
-            Err(_) => {
-                let mut t = self.clone();
-                t.sys.fields.kind = FieldKind::Angle;
-                let mut s = t.settings_project().unwrap_or_else(|_| t.sys.clone());
-                s.fields.kind = FieldKind::Solve;
-                s
-            }
-        };
-        if let (Value::Object(o), Value::Object(to)) =
-            (serde_json::to_value(&s).unwrap_or_default(), &mut *v)
-        {
-            for (k, x) in o {
-                if !matches!(
-                    k.as_str(),
-                    "blocks"
-                        | "mechanics"
-                        | "states"
-                        | "path"
-                        | "format"
-                        | "format_version"
-                        | "name"
-                ) {
-                    to.insert(k, x);
-                }
-            }
-        }
-        v["wavelengths"] = json!(s
-            .wavelengths
-            .iter()
-            .map(|w| if w.weight == 1.0 {
-                json!({ "um": w.um })
-            } else {
-                json!({ "um": w.um, "weight": w.weight })
-            })
-            .collect::<Vec<_>>());
-    }
-
-    /// 設定の一行の要約（開口・視野・波長・物体）
-    pub fn settings_summary(&self) -> String {
-        let ap = match self.sys.aperture.kind {
-            ApertureKind::Epd => format!("EPD {} mm", fmt_num(self.sys.aperture.value)),
-            ApertureKind::Float => format!(
-                "{} {} mm",
-                tr("Stop diameter"),
-                fmt_num(2.0 * self.lead_semi())
-            ),
-            k => format!(
-                "{} {}{}",
-                k.label(),
-                fmt_num(self.sys.aperture.value),
-                k.unit()
-            ),
-        };
-        let obj = match self.sys.object_distance {
-            None => tr("Infinity").to_string(),
-            Some(d) => format!("{} {} mm", tr("Object"), fmt_num(d)),
-        };
-        trf(
-            "{} · {} {} points · {} wavelengths · {}",
-            &[
-                &ap,
-                &self.sys.fields.kind.label(),
-                &self.fields().len(),
-                &self.sys.wavelengths.len(),
-                &obj,
-            ],
-        )
-    }
-
-    /// 系を作れない設定の説明（作る前に画面で示す）
-    pub fn settings_problems(&self) -> Vec<String> {
-        let mut out = Vec::new();
-        if let Some(Err(e)) = self.detector.as_ref().map(|d| d.check()) {
-            out.push(trf("Detector settings: {}", &[&e.to_string()]));
-        }
-        if self.sys.wavelengths.is_empty() {
-            out.push(tr("No wavelengths").to_string());
-        }
-        if self.fields().is_empty() {
-            out.push(tr("No fields").to_string());
-        }
-        if self.sys.object_distance.is_none() {
-            if self.sys.aperture.kind.needs_finite() {
-                out.push(tr("This aperture type needs a finite object").to_string());
-            }
-            if self.sys.fields.kind == FieldKind::ObjectHeight {
-                out.push(tr("Object-height fields need a finite object").to_string());
-            }
-        }
-        if self.sys.telecentric && self.sys.object_distance.is_some() {
-            if self.sys.aiming != Aiming::Off {
-                out.push(
-                    tr("Ray aiming cannot be used with object-space telecentricity").to_string(),
-                );
-            }
-            if !self.sys.aperture.kind.needs_finite() {
-                out.push(
-                    tr("Object-space telecentricity needs an object space NA or object cone angle aperture").to_string(),
-                );
-            }
-        }
-        if self.sys.fields.kind == FieldKind::Solve
-            && (self.field_solve.s1.trim().is_empty()
-                || (self.field_solve.cond != SolveCond::Position
-                    && self.field_solve.s2.trim().is_empty()))
-        {
-            out.push(tr("Enter the surfaces for the field condition").to_string());
-        }
-        match self.stop_at() {
-            StopAt::Many(ks) => out.push(trf(
-                "{} stop elements on the path (keep only one)",
-                &[&ks.len()],
-            )),
-            StopAt::Off => out.push(
-                tr("No stop on the path (the stops are on other arms of the beam splitter)")
-                    .to_string(),
-            ),
-            StopAt::Lead | StopAt::Pick(_) => {}
-        }
-        out
     }
 }
 

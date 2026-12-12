@@ -6,6 +6,7 @@
 
 use crate::combo::Pick;
 use crate::face_edit::FaceWrite;
+use crate::sys_parts::SysParts;
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::{Block, Project};
 use serde_json::{Map, Value};

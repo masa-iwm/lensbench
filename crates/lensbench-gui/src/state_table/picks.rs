@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::combo::McPick;
+use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::state_picks::{FaceAt, ItemAt, StatePick, SystemAt, ValueAt};
 use std::collections::{BTreeMap, BTreeSet};
 

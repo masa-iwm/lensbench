@@ -4,6 +4,7 @@
 //! 図の玉と組合せの要素を結ぶ。間隔は CAD 風の寸法線で示し、選んだときだけ入力欄とスライダーを出す。
 
 use egui::{Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
+use lensbench_combo::sys_parts::SysParts;
 use serde_json::Value;
 
 use crate::doc_view::ViewCache;

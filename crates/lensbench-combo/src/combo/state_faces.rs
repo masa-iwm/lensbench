@@ -3,6 +3,7 @@
 //! [`Combo::follow_base_edits`] で状態の並びの受け継いだ項目を合わせる
 
 use super::*;
+use crate::sys_parts::SysParts;
 
 /// 値が同じか（数は 1 と 1.0 を同じに）
 fn same(a: Option<&Value>, b: Option<&Value>) -> bool {

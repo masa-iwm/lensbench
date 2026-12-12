@@ -3,6 +3,7 @@
 use super::{apply_picks, picks, Cx, FaceNow, Item, Val, View};
 use crate::combo::Combo;
 use crate::combo_tree::Loc;
+use lensbench_combo::sys_parts::SysParts;
 use serde_json::Value;
 
 /// 編集の文書の操作と、窓が同じ編集を当てた組合せ（あれば当てる側が合わせる代わりに使う）

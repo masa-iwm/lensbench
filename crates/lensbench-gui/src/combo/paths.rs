@@ -1,6 +1,7 @@
 //! 組合せの道具の列の BS の経路を選ぶ欄（combo.rs から分けた）
 
 use super::*;
+use lensbench_combo::sys_parts::SysParts;
 
 /// BS の経路（T・R の並び）を選ぶ欄（BS が無ければ出さない）。変えたら true
 pub(super) fn path_select(ui: &mut Ui, combo: &mut Combo, paths: &[String]) -> bool {

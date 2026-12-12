@@ -1,6 +1,7 @@
 //! 最適化・ズーム・公差・差し替え・系の設定のパネル（app.rs から分けた）
 
 use super::*;
+use lensbench_combo::sys_parts::SysParts;
 
 impl Core {
     /// 最適化

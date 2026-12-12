@@ -1,6 +1,7 @@
 //! 状態の表（多重構成の表）の試験
 
 use super::*;
+use lensbench_combo::sys_parts::SysParts;
 
 /// 状態で変えた値の行だけを出し、状態の列のセルを変えるとその状態の値、基本に戻すと外れる
 #[test]

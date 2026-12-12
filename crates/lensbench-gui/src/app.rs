@@ -6,6 +6,8 @@
 
 mod ask;
 use export_menu::{copy_menu, layout_export_menu, result_export_menu, ResOut};
+#[cfg(test)]
+use lensbench_combo::sys_parts::SysParts;
 mod doc;
 pub(crate) mod doc_file;
 mod doc_loc;

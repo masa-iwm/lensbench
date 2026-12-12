@@ -11,6 +11,7 @@
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
 use super::*;
+use lensbench_combo::sys_parts::SysParts;
 
 /// 組合せの写しも要るパネルか（解析・ズーム・最適化・公差のパネルは系の写しだけで描ける）。どのパネルも別の窓は
 /// 元のタブの写しを持って自分で描き、長い計算のパネルは設定と走りも写す（[`super::tool_copy`]）

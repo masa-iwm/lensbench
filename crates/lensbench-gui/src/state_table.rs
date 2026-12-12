@@ -6,6 +6,7 @@
 //! 右クリックで写して足す・名前を変える・消す
 
 use egui::{RichText, Ui};
+use lensbench_combo::sys_parts::SysParts;
 
 use serde_json::{json, Value};
 use std::collections::HashMap;

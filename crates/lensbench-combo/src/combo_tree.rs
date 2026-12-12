@@ -6,6 +6,7 @@
 //! [`Branch`] を持つ。図・キー・面の表は「今の経路に沿った要素の並び」を番号で扱う（分岐が無ければ
 //! 最上位の並びそのもの）。
 
+use crate::sys_parts::SysParts;
 use lensbench_project::Block;
 
 use serde_json::{json, Value};

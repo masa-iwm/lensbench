@@ -1,6 +1,7 @@
 //! `lensbench_combo::combo_from` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
 use lensbench_combo::combo::{Combo, ElemKind};
+use lensbench_combo::sys_parts::SysParts;
 use serde_json::{json, Value};
 use std::path::Path;
 

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::combo::beams::{self, finishes};
+use lensbench_combo::sys_parts::SysParts;
 
 /// 光束: 開く → 足す → 役割を選ぶ → 窓は開いたまま、もう 1 つ足せる → 閉じる。組合せの光束に入る
 #[test]

@@ -2,6 +2,7 @@
 //! 書き換え（[`Edit`]: 文書の操作と見え方）として [`Msg::Edit`] に出す（[`stage`]）。当てるのは [`App::update`]
 
 use super::*;
+use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::doc_ops::DocOp;
 
 /// 組合せの書き換え: 文書の操作（serve の `doc_edit` と同じ）と、変わった見え方（`gui.view`）。同じ窓の欄が出した

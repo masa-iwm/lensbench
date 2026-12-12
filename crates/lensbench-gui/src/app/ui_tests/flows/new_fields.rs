@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::combo::beams;
+use lensbench_combo::sys_parts::SysParts;
 
 /// 見本 P20（マッハツェンダー）: 反射の腕の端に BS2 の口 D へ入る合流、BS2 はグローバル座標に置いてある
 const P20: &str = "examples/projects/P20_mach_zehnder.json";

@@ -1,6 +1,7 @@
 //! 状態の表を表の部品（[`crate::widgets::sheet`]）で描く: 列 = 値の名前・基本・状態（構成）、行 = 状態で変えた値。
 //! 見出し・セルの右クリックの操作は貯めて、表を描いた後に当てる
 
+use lensbench_combo::sys_parts::SysParts;
 use std::cell::RefCell;
 use std::ops::RangeInclusive;
 

@@ -2,6 +2,7 @@
 
 use lensbench_combo::combo::Combo;
 use lensbench_combo::doc_edit::{group_ops, ungroup_ops};
+use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::doc_ops::apply;
 
 fn open(name: &str) -> Combo {

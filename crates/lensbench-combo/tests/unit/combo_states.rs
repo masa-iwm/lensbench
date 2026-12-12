@@ -1,6 +1,7 @@
 //! `lensbench_combo::combo::states` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
 use lensbench_combo::combo::*;
+use lensbench_combo::sys_parts::SysParts;
 
 /// 状態を写して足すと状態ごとの値も写り、名前を変える・消すと値も付いていく
 #[test]
