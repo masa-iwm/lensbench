@@ -508,10 +508,142 @@ pub fn path_gdd_exact(
     Ok(Some(Disp::of(Jet3([0.0, 0.0, p2 / 2.0, 0.0]), lam).gdd))
 }
 
+/// 着く点が光束の焦点の近く（回折の焦点深度の中）にあること（[`near_focus`]）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NearFocus {
+    /// 着く点から、波面の曲がりのいちばん強い向きの焦点までの距離 [mm]（幾何光学の 1/κ）
+    pub distance_mm: f64,
+    /// 焦点深度の目安 λ₀ / (n (sin²θ + (λ₀ / (n a))²)) [mm]（θ は光束の開きの半角、a は光束の幅の目安＝像面より前の面での
+    /// いちばん大きい半径）
+    pub depth_mm: f64,
+}
+
+/// 着く点が光束の焦点の近くにあるか。着く点を固定した幾何光学の位相（[`path_gdd`]）は、波面の曲率 κ に比例する項を
+/// 持ち、焦点（κ → ∞）で発散する。実際の波面の曲率は回折で頭打ちになる（焦点深度の中では幾何光学の 1/κ が成り立たない）
+/// ので、幾何光学の曲率の最大 κ が 1 / 焦点深度を超えれば Some。曲率は瞳の座標をずらした光線の着く点と向きの差から
+/// （向きの変化 = κ × 着く点の横の変化）、光束の開きと幅は同じ視野の瞳の縁の 4 本と瞳の中心の光線から。
+/// 平行の光束は半径の回折の開き λ₀/(n a) で焦点深度が決まり、曲率は 0 なので、近くにならない。光線が届かなければ None
+pub fn near_focus(
+    s: &System,
+    w: usize,
+    hxy: (f64, f64),
+    pxy: (f64, f64),
+) -> Result<Option<NearFocus>> {
+    let lam_mm = s.wavelengths[w] * 1e-3;
+    let (hx, hy) = hxy;
+    let spec = s.object_spec(hx, hy)?;
+    let vig = s.vig_factors(hx, hy)?;
+    let d = 1e-3;
+    let (px, py) = pxy;
+    let xs = [px, px + d, px - d, px, px, 0.0, 1.0, -1.0, 0.0, 0.0];
+    let ys = [py, py, py, py + d, py - d, 0.0, 0.0, 0.0, 1.0, -1.0];
+    let t = s.trace_spec(
+        spec,
+        &xs,
+        &ys,
+        w,
+        TraceOpts::new().vig(vig).hxy(hxy).record(),
+    );
+    if (0..6).any(|i| !t.rays[i].status.is_ok()) {
+        return Ok(None);
+    }
+    let k0 = normalize(t.rays[0].k);
+    // 光線 k0 に垂直な 2 つの向き
+    let a = if k0[0].abs() < 0.9 {
+        [1.0, 0.0, 0.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
+    let b1 = normalize(sub(a, scale(k0, dot(a, k0))));
+    let b2 = [
+        k0[1] * b1[2] - k0[2] * b1[1],
+        k0[2] * b1[0] - k0[0] * b1[2],
+        k0[0] * b1[1] - k0[1] * b1[0],
+    ];
+    // 瞳の x・y の中心差分: 着く点の横の変化（k0 に垂直な面へ k0 に沿って写す）と向きの変化
+    let diff = |i: usize, j: usize| {
+        let (ri, rj) = (&t.rays[i], &t.rays[j]);
+        let (ki, kj) = (normalize(ri.k), normalize(rj.k));
+        let de = sub(ri.p, rj.p);
+        let de = sub(de, scale(k0, dot(de, k0)));
+        let dk = sub(ki, kj);
+        ([dot(b1, de), dot(b2, de)], [dot(b1, dk), dot(b2, dk)])
+    };
+    let (ex, kx) = diff(1, 2);
+    let (ey, ky) = diff(3, 4);
+    // K = Jk Je⁻¹（列が瞳の x・y）。最大の特異値を曲率の最大に
+    let det = ex[0] * ey[1] - ey[0] * ex[1];
+    let kappa = if det == 0.0 {
+        f64::INFINITY
+    } else {
+        // Je⁻¹ = adj / det
+        let inv = [[ey[1] / det, -ey[0] / det], [-ex[1] / det, ex[0] / det]];
+        let k = [
+            [
+                kx[0] * inv[0][0] + ky[0] * inv[1][0],
+                kx[0] * inv[0][1] + ky[0] * inv[1][1],
+            ],
+            [
+                kx[1] * inv[0][0] + ky[1] * inv[1][0],
+                kx[1] * inv[0][1] + ky[1] * inv[1][1],
+            ],
+        ];
+        let f2 = k[0][0].powi(2) + k[0][1].powi(2) + k[1][0].powi(2) + k[1][1].powi(2);
+        let dk = (k[0][0] * k[1][1] - k[0][1] * k[1][0]).abs();
+        ((f2 + ((f2 * f2 - 4.0 * dk * dk).max(0.0)).sqrt()) / 2.0).sqrt()
+    };
+    // 光束の開き（瞳の中心の光線との角の正弦の 2 乗の平均）と着く所の半径（瞳の縁の光線の横の離れの平均）
+    let kc = normalize(t.rays[5].k);
+    let edges: Vec<usize> = (6..10).filter(|&i| t.rays[i].status.is_ok()).collect();
+    if edges.is_empty() {
+        return Ok(None);
+    }
+    let m = edges.len() as f64;
+    let sin2 = edges
+        .iter()
+        .map(|&i| {
+            let c = dot(normalize(t.rays[i].k), kc).clamp(-1.0, 1.0);
+            1.0 - c * c
+        })
+        .sum::<f64>()
+        / m;
+    // 光束の幅の目安: 像面より前の面のうち、縁の光線と中心の光線の離れの平均がいちばん大きい所（集光する光束は
+    // レンズの所の半径、平行の光束はその幅）。着く所の半径は焦点の近くで 0 になり、回折の開きを過大にするので使わない
+    let img = s.image();
+    let rad = t
+        .rec
+        .iter()
+        .filter(|r| r.surf < img)
+        .map(|r| {
+            edges
+                .iter()
+                .map(|&i| norm(sub(r.p[i], r.p[5])))
+                .sum::<f64>()
+                / m
+        })
+        .filter(|x| x.is_finite())
+        .fold(0.0, f64::max);
+    let n = s.image_index(w).abs();
+    let diffr = if rad > 0.0 {
+        (lam_mm / (n * rad)).powi(2)
+    } else {
+        0.0
+    };
+    let depth = lam_mm / (n * (sin2 + diffr));
+    let distance = 1.0 / kappa;
+    Ok((distance < depth).then_some(NearFocus {
+        distance_mm: distance,
+        depth_mm: depth,
+    }))
+}
+
 /// 道が波長で変わる分（角度分散）の GDD [fs²]。ふつうは交点のヘッセ行列から解析的に求め（[`path_gdd_exact`]）、
 /// それができない面（位相を持つ面など）を通る光線だけ差分で見積る（[`path_gdd_fd`]）。どちらも無ければ None
-/// （中心波長の量は求まる）
+/// （中心波長の量は求まる）。着く点が光束の焦点の近く（[`near_focus`]）なら、幾何光学では決まらないので None
 pub fn path_gdd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Result<Option<f64>> {
+    if near_focus(s, w, hxy, pxy)?.is_some() {
+        return Ok(None);
+    }
     match path_gdd_exact(s, w, hxy, pxy)? {
         Some(g) => Ok(Some(g)),
         None => path_gdd_fd(s, w, hxy, pxy),

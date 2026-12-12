@@ -1,7 +1,7 @@
 //! 分散の表: 1 本の光線の位相の光路長・群路長・群遅延・GDD・TOD と、区間ごとの内訳、別の光束との差
 //! （計算は [`lensbench_core::dispersion`]）
 
-use lensbench_core::dispersion::{path_gdd, Disp, Segment};
+use lensbench_core::dispersion::{near_focus, path_gdd, Disp, Segment};
 use lensbench_core::jet::{Jet3, Re};
 use lensbench_core::{Result, System};
 use schemars::JsonSchema;
@@ -206,8 +206,16 @@ fn beam_disp(
             s.surf_label(m)
         ));
     }
+    let near = near_focus(s, w, hxy, pxy)?;
     let pg = path_gdd(s, w, hxy, pxy)?;
     match pg {
+        None if near.is_some() => {
+            let f = near.expect("checked");
+            warnings.push(format!(
+                "the ray lands {:.3e} mm from the focus of the beam, within its depth of focus (about {:.3e} mm): the angular dispersion is not determined by geometric optics there and was not estimated",
+                f.distance_mm, f.depth_mm
+            ))
+        }
         Some(g) if g.abs() > 1e-3 * total.gdd.abs().max(1.0) => warnings.push(format!(
             "the ray path changes with wavelength (angular dispersion): about {g:.3} fs² of GDD is not included"
         )),

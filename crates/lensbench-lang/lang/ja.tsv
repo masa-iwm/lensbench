@@ -159,6 +159,7 @@ beam {b} has no wavelength {lam} µm	光束 {b} に波長 {lam} µm がありま
 {}: the wavelength derivatives of a user material are by finite differences	{}: ユーザー定義の材料の波長の微分は差分で求めました
 the ray path changes with wavelength (angular dispersion): about {g:.3} fs² of GDD is not included	光線の道が波長で変わります（角度分散）: 約 {g:.3} fs² の GDD は入っていません
 the ray fails or passes other surfaces at nearby wavelengths: the angular dispersion was not estimated	近くの波長で光線が通らないか別の面を通ります: 角度分散は見積もっていません
+the ray lands {:.3e} mm from the focus of the beam, within its depth of focus (about {:.3e} mm): the angular dispersion is not determined by geometric optics there and was not estimated	光線は光束の焦点から {:.3e} mm の所に着き、焦点深度（約 {:.3e} mm）の中です。そこでは角度分散は幾何光学では決まらないので、見積っていません
 paraxial {s} ({})	近軸量 {s}（{}）
 user term {}: {} results for {} systems	ユーザーの項 {}: システム {} 個に結果 {} 個
 user term {}: {} residuals (expected {})	ユーザーの項 {}: 残差 {} 個（{} 個のはず）

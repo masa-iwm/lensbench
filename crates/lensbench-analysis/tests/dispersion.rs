@@ -637,3 +637,78 @@ fn differencing_matches_the_exact_form_for_focused_beams() {
         }
     }
 }
+
+/// 着く点が光束の焦点の近く（回折の焦点深度の中）では、着く点を固定した幾何光学の path_gdd は波面の曲率 1/R で
+/// 発散し、像面の 0.1 µm の位置で符号まで変わる（P0 の像面は近軸の焦点で、極は 0.12 µm 手前）。焦点深度の中では
+/// None（注意を出す）、外では今の値で、焦点から離れるほど 1/R で小さくなる
+#[test]
+fn path_gdd_is_none_within_the_depth_of_focus() {
+    use lensbench_core::dispersion::{near_focus, path_gdd};
+    use lensbench_core::param::{Kind, Param};
+    let opt = zmx::LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let mut s = zmx::load_with(&root().join("tests/projects/P0/expanded.zmx"), &opt).unwrap();
+    // 像面の厚さのソルブを外して像面を動かす
+    s.remove_solve(10, Kind::Thick).unwrap();
+    let w = s.primary;
+    let th = Param::new(10, Kind::Thick);
+    let t0 = s.surfaces[10].t;
+    let at = |dz: f64| {
+        let s2 = s.with_params(&[(th, t0 + dz)]).unwrap();
+        (
+            near_focus(&s2, w, (0.0, 0.0), (0.0, 0.0)).unwrap(),
+            path_gdd(&s2, w, (0.0, 0.0), (0.0, 0.0)).unwrap(),
+        )
+    };
+    // 焦点深度（F/1.7 で約 7 µm）の中: 前は 13.05・−49・+84 fs² のような値
+    for dz in [0.0, -1e-4, -1.5e-4, -2e-4, 1e-3, -1e-3] {
+        let (n, g) = at(dz);
+        let f = n.unwrap_or_else(|| panic!("{dz}: not near focus, {g:?}"));
+        assert!(f.depth_mm > 3e-3 && f.depth_mm < 1.5e-2, "{dz}: {f:?}");
+        assert!(g.is_none(), "{dz}: {g:?}");
+    }
+    // 極の位置（焦点までの距離）は像面の 0.12 µm 手前
+    let (n, _) = at(0.0);
+    assert!((n.unwrap().distance_mm - 1.2e-4).abs() < 1e-5, "{n:?}");
+    // 外: 値が残り、1/R で小さくなる（像面 ±0.01 mm で ±0.15 fs²、±1 mm で ±0.0016 fs²）
+    for (dz, want) in [
+        (0.01, 0.153),
+        (-0.01, -0.156),
+        (1.0, 0.0016),
+        (-1.0, -0.0015),
+    ] {
+        let (n, g) = at(dz);
+        assert!(n.is_none(), "{dz}: {n:?}");
+        let g = g.unwrap();
+        assert!((g - want).abs() < 0.03 * want.abs() + 1e-4, "{dz}: {g}");
+    }
+    // 開口を絞っても（焦点深度が広がる。前は着く所の光束の半径で回折の開きを見ていて、焦点の近くで半径が 0 になり
+    // 近いと判定されず、0.03 倍で −1016 fs² が出た）
+    for f in [0.3, 0.1, 0.03] {
+        let a = s.aperture.1;
+        let sf = s
+            .with_params(&[(Param::new(0, Kind::Aper), a * f)])
+            .unwrap();
+        for dz in [0.0, -1.2e-4, 1e-3] {
+            let s2 = sf.with_params(&[(th, t0 + dz)]).unwrap();
+            let n = near_focus(&s2, w, (0.0, 0.0), (0.0, 0.0)).unwrap();
+            let g = path_gdd(&s2, w, (0.0, 0.0), (0.0, 0.0)).unwrap();
+            assert!(n.is_some() && g.is_none(), "{f} {dz}: {n:?} {g:?}");
+        }
+    }
+    // ふつうの結像レンズの軸外も（A0 の hy 0.7 は像面がその視野の非点の焦線から 0.05 mm）
+    let a0 = zmx::load_with(&root().join("tests/refs/A0/system.zmx"), &opt).unwrap();
+    let w = a0.primary;
+    assert!(near_focus(&a0, w, (0.0, 0.7), (0.0, 0.0))
+        .unwrap()
+        .is_some());
+    assert!(path_gdd(&a0, w, (0.0, 0.7), (0.0, 0.0)).unwrap().is_none());
+    // 焦点から離れた像面（C0 の軸上）は近くにならない
+    let c0 = zmx::load_with(&root().join("tests/refs/C0/system.zmx"), &opt).unwrap();
+    assert!(near_focus(&c0, c0.primary, (0.0, 0.0), (0.0, 0.0))
+        .unwrap()
+        .is_none());
+}
