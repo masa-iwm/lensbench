@@ -358,8 +358,11 @@ fn reverse_with(e: &Element, mirror: bool) -> Result<Element> {
         } else {
             0.0
         };
+        // 屈折率・分散のずれ（dn・disp・dnd・dvd）は媒質のものなので、媒質と一緒に移す
         if !inherit {
-            s.mat = e.surfaces[medium].mat.clone();
+            let q = &e.surfaces[medium];
+            s.mat = q.mat.clone();
+            (s.dn, s.disp, s.dnd, s.dvd) = (q.dn, q.disp, q.dnd, q.dvd);
         }
         nv.extend(e.n.get(medium).cloned());
         v.push(s);

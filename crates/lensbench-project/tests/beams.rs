@@ -611,6 +611,153 @@ fn media_return() {
     }
 }
 
+/// 像面の x・y と方向・光路長が同じ（面の数は違ってよい）
+fn same_rays(a: &System, b: &System, tol: f64) {
+    for f in 0..a.fields.len() {
+        let ta = a
+            .try_trace(FieldSel::Index(f), &PX, &PY, None, None, false)
+            .unwrap();
+        let tb = b
+            .try_trace(FieldSel::Index(f), &PX, &PY, None, None, false)
+            .unwrap();
+        for (ra, rb) in ta.rays.iter().zip(&tb.rays) {
+            assert_eq!(ra.status, rb.status);
+            for k in 0..2 {
+                assert!((ra.p[k] - rb.p[k]).abs() < tol, "{:?} {:?}", ra.p, rb.p);
+                assert!((ra.k[k] - rb.k[k]).abs() < tol, "{:?} {:?}", ra.k, rb.k);
+            }
+            assert!((ra.opl - rb.opl).abs() < tol, "{} {}", ra.opl, rb.opl);
+        }
+    }
+}
+
+/// 玉の面の行に書いた屈折率・分散のずれ（dn・disp・dnd・dvd）は、その面の後ろの媒質のもの。玉を戻る道・逆向きで
+/// たどるときも媒質と一緒に動く: ミラーで折り返した系・逆向きに置いた玉は、同じ媒質を逆の順に手で並べた系と
+/// 光線が同じで、面の途中で折り返した戻りの面も媒質ごとに往路と同じずれを持つ
+#[test]
+fn index_offsets_follow_the_medium_on_the_return() {
+    const LENS: &str = r#"{ "radius": 40, "t": 4, "medium": "N-BK7", "dn": 0.01, "disp": 0.02, "semi": 8 },
+        { "radius": -30, "t": 2, "medium": "F2", "dn": -0.004, "dnd": 0.001, "dvd": -0.3, "semi": 8 }, { "radius": -60, "semi": 8 }"#;
+    // 同じ玉を逆の順に手で書いたもの（面の後ろの媒質は 1 つ前の面のもの）
+    const BACK: &str = r#"{ "radius": 60, "t": 2, "medium": "F2", "dn": -0.004, "dnd": 0.001, "dvd": -0.3, "semi": 8 },
+        { "radius": 30, "t": 4, "medium": "N-BK7", "dn": 0.01, "disp": 0.02, "semi": 8 }, { "radius": -40, "semi": 8 }"#;
+    let sys = |blocks: &str, extra: &str, state: Option<&str>| {
+        let txt = format!(
+            r#"{{ {HEAD} "fields": {{"type": "angle", "points": [[0, 0], [0, 2]]}}, {extra} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {blocks}]}}"#
+        );
+        let p = Project::from_json(&txt).unwrap();
+        expand(
+            &p,
+            &env(),
+            &ExpandOpts {
+                state,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .system
+    };
+    let lens = |id: &str, rows: &str, more: &str| {
+        format!(r#"{{"type": "lens", "id": "{id}", {more} "source": {{"surfaces": [{rows}]}}}}"#)
+    };
+    let open = sys(
+        &format!(
+            r#"{}, {{"type": "air", "t": 40}}, {}, {{"type": "air", "t": 10}}"#,
+            lens("A", LENS, ""),
+            lens("B", BACK, "")
+        ),
+        "",
+        None,
+    );
+    // ミラーで来た道を戻る
+    let folded = sys(
+        &format!(
+            r#"{}, {{"type": "air", "t": 20}}, {{"type": "mirror", "back": true, "surface": {{ "semi": 10 }} }}"#,
+            lens("A", LENS, "")
+        ),
+        "",
+        None,
+    );
+    same_rays(&folded, &open, 1e-9);
+    // 逆向きに置いた玉
+    let reversed = sys(
+        &format!(
+            r#"{}, {{"type": "air", "t": 40}}, {}, {{"type": "air", "t": 10}}"#,
+            lens("A", LENS, ""),
+            lens("B", LENS, r#""reversed": true,"#)
+        ),
+        "",
+        None,
+    );
+    identical(&reversed, &open);
+    // 最後の面の部分反射で折り返す: 戻りの面の後ろの媒質ごとに、往路と同じずれ
+    let turned = sys(
+        &format!(r#"{}, {{"type": "air", "t": 20}}"#, lens("L", LENS, "")),
+        r#""beams": [{"name": "g", "turn": {"block": "L", "surface": 2}}],"#,
+        Some("g"),
+    );
+    let j = turned.surfaces.iter().position(|d| d.is_mirror()).unwrap();
+    let offsets = |d: &lensbench_core::surface::Surface| (d.dn, d.disp, d.dnd, d.dvd);
+    let ret = &turned.surfaces[j + 1..j + 3];
+    assert_eq!(ret[0].mat.glass(), Some("N-BK7"));
+    assert_eq!(offsets(&ret[0]), (0.01, 0.02, 0.0, 0.0));
+    assert!(ret[1].mat.glass().is_none(), "{:?}", ret[1].mat);
+    assert_eq!(offsets(&ret[1]), (0.0, 0.0, 0.0, 0.0));
+    // 往路の F2 の中を戻る間隔は、折り返した面の前の媒質（F2 とそのずれ）のまま
+    assert_eq!(offsets(&turned.surfaces[j - 1]), (-0.004, 0.0, 0.001, -0.3));
+}
+
+/// 面の前の偏心・傾き（後ろで戻す）を書いた面で折り返すと、反射の後で偏心・傾きを戻す（戻る道の面は往路と同じ
+/// 座標に並ぶ）。面 0 で折り返す系は、玉ごと同じだけ偏心・傾けた系と光線が同じで、戻りに座標ブレークは足さない
+#[test]
+fn a_decentered_face_turns_back_onto_the_axis() {
+    let sys = |row: &str, place: &str, turn: usize| {
+        let txt = format!(
+            r#"{{ {HEAD} "fields": {{"type": "angle", "points": [[0, 0], [0, 2]]}},
+              "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
+              {{"type": "lens", "id": "L", {place} "source": {{"surfaces": [
+                 {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 {row} }}, {{"radius": -60, "semi": 8 {row}}}]}}}},
+              {{"type": "air", "t": 20}}],
+              "beams": [{{"name": "g", "turn": {{"block": "L", "surface": {turn}}}}}]}}"#
+        );
+        let p = Project::from_json(&txt).unwrap();
+        expand(
+            &p,
+            &env(),
+            &ExpandOpts {
+                state: Some("g"),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .system
+    };
+    const ROW: &str =
+        r#", "before": {"decenter": [0.3, -0.2], "tilt": [0.5, -0.3, 0]}, "after": "reverse""#;
+    let face = sys(ROW, "", 0);
+    let block = sys("", r#""decenter": [0.3, -0.2], "tilt": [0.5, -0.3, 0],"#, 0);
+    same_rays(&face, &block, 1e-11);
+    // 偏心・傾きの無い系とは違う（比べているものが効いている）
+    let plain = sys("", "", 0);
+    let chief = |s: &System| {
+        s.try_trace(FieldSel::Index(0), &[0.0], &[0.0], None, None, false)
+            .unwrap()
+            .rays[0]
+            .p
+    };
+    assert!((chief(&face)[0] - chief(&plain)[0]).abs() > 1e-3);
+    for turn in 0..2 {
+        let s = sys(ROW, "", turn);
+        assert!(
+            s.surfaces.iter().all(|d| !d.is_coord_break()),
+            "turn {turn}"
+        );
+        let j = s.surfaces.iter().position(|d| d.is_mirror()).unwrap();
+        assert_eq!(s.surfaces[j].after, lensbench_core::surface::After::Reverse);
+        assert!(s.surfaces[j].before.is_some());
+    }
+}
+
 /// 状態と光束を別々に選ぶ（`状態+光束`）: 状態を当ててから光束の経路・折り返し。光束の名前とブロックの id の重なりは誤り
 #[test]
 fn a_state_and_a_beam_together() {

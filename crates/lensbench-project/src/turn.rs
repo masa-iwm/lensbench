@@ -27,20 +27,21 @@ pub(crate) fn reverse_surfaces(
     before: &Material,
 ) -> lensbench_core::Result<Vec<Surface>> {
     let n = v.len();
-    // 往路の各面の前の媒質（屈折率のずれ dn・分散の変化 disp も媒質と一緒に）
+    // 往路の各面の前の媒質（屈折率・分散のずれ dn・disp・dnd・dvd も媒質と一緒に）
     let mut front = Vec::with_capacity(n);
-    let mut cur = (before.clone(), 0.0, 0.0);
+    let mut cur = (before.clone(), [0.0; 4]);
     for s in v {
         front.push(cur.clone());
         if s.mat != Material::Inherit {
-            cur = (s.mat.clone(), s.dn, s.disp);
+            cur = (s.mat.clone(), [s.dn, s.disp, s.dnd, s.dvd]);
         }
     }
     (0..n)
         .map(|i| {
             let mut s = v[n - 1 - i].clone();
             if s.mat != Material::Inherit {
-                (s.mat, s.dn, s.disp) = front[n - 1 - i].clone();
+                let (mat, [dn, disp, dnd, dvd]) = front[n - 1 - i].clone();
+                (s.mat, s.dn, s.disp, s.dnd, s.dvd) = (mat, dn, disp, dnd, dvd);
             }
             if let Some((cb, _)) = s.cb_mut() {
                 if cb[..4].iter().any(|&x| x != 0.0) {
@@ -61,6 +62,16 @@ pub(crate) fn reverse_surfaces(
             Ok(s)
         })
         .collect()
+}
+
+/// 折り返す面 g の後の座標: 面の前の偏心・傾きがあれば、反射の後で戻す（戻る道の面は往路と同じ座標に並ぶので、
+/// 往路の面の後の書き方によらない）。無ければ何もしない
+fn turned_after(g: &Surface) -> After {
+    if g.before.is_some() {
+        After::Reverse
+    } else {
+        After::None
+    }
 }
 
 /// 光束の `turn` の展開中の状態（[`Ctx::turn`]）
@@ -460,7 +471,7 @@ impl Ctx<'_, '_> {
                 g.dn = 0.0;
                 g.disp = 0.0;
                 g.t = 0.0;
-                g.after = After::None;
+                g.after = turned_after(&g);
                 self.push_part(g, t, n, false, true);
                 self.turn.turned.push((self.sf.len() - 1, after));
                 self.turn.seen = 0;
@@ -492,7 +503,7 @@ impl Ctx<'_, '_> {
                 g.dn = 0.0;
                 g.disp = 0.0;
                 g.t = 0.0;
-                g.after = After::None;
+                g.after = turned_after(&g);
                 self.push_part(g, t, n, true, true);
                 self.turn.turned.push((self.sf.len() - 1, after));
                 self.turn.seen = 0;
@@ -534,7 +545,7 @@ impl Ctx<'_, '_> {
         g.dn = 0.0;
         g.disp = 0.0;
         g.t = 0.0;
-        g.after = After::None;
+        g.after = turned_after(&g);
         self.push_mirror(g);
         self.lens_face(k);
         self.turn.turned.push((self.sf.len() - 1, after));
@@ -549,7 +560,9 @@ impl Ctx<'_, '_> {
                 ..e.clone()
             };
             if let Some(l) = part.surfaces.last_mut() {
-                l.mat = e.surfaces[n - 1].mat.clone();
+                let out = &e.surfaces[n - 1];
+                l.mat = out.mat.clone();
+                (l.dn, l.disp, l.dnd, l.dvd) = (out.dn, out.disp, out.dnd, out.dvd);
                 l.t = 0.0;
             }
             if e.n.len() == n {
