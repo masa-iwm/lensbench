@@ -389,6 +389,15 @@ fn table_edits_go_through_document_ops() {
         ..Args::default()
     });
     settle(&mut h);
+    // この試験が見るのは文書の操作で、解析の結果ではない。解析のパネルを閉じる（開いたままだと、`no L3` の状態に戻るたびに
+    // 重い MTF を回し直し、CPU を取り合う公開の CI では settle の 30 秒を超える）
+    h.state_mut()
+        .c
+        .d
+        .lay
+        .dock
+        .retain_tabs(|p| !matches!(p.kind, Kind::Analysis(_)));
+    settle(&mut h);
     let p0 = h.state_mut().c.d.doc.project();
     let c = h.state().c.d.doc.combo().clone();
     let l3 = c
