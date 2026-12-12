@@ -743,6 +743,20 @@ impl PySystem {
         self.sys().wavelengths.clone()
     }
 
+    /// Refractive index of a material at the system's wavelengths, or at `wavelengths` [µm]: a glass name from the system's
+    /// catalogs (the ones the system was read with), "nd,vd[,dpgf]" for a model glass, a number, or AIR. Uses the system's
+    /// temperature, pressure and adjust_index, so it is the index a surface of that material gets (before dn)
+    #[pyo3(signature = (material, wavelengths=None))]
+    fn material_index(&self, material: &str, wavelengths: Option<Vec<f64>>) -> PyResult<Vec<f64>> {
+        let s = self.sys();
+        let m = lensbench_core::material::Material::parse(material);
+        match wavelengths {
+            Some(w) => s.material_index_at(&m, &w),
+            None => s.material_index(&m),
+        }
+        .map_err(err)
+    }
+
     /// Warnings for materials whose index is computed at wavelengths outside the valid range of the dispersion formula (LD of the AGF; the formula is extended)
     fn dispersion_warnings(&self) -> Vec<String> {
         self.sys().dispersion_warnings()

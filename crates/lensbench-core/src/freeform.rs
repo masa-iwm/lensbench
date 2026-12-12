@@ -52,9 +52,11 @@ struct ZernSagData {
     coef: Vec<f64>,
     /// 正規化半径の外でも Zernike の項を使うか
     extrapolate: bool,
-    /// Zernike の項の中心の偏心（Zern Decenter X・Y）[mm]
+    /// Zernike の項の中心の偏心（Zern Decenter X・Y）[mm]。省けば 0
+    #[serde(default)]
     dx: f64,
-    /// Zernike の項の中心の偏心 y [mm]
+    /// Zernike の項の中心の偏心 y [mm]。省けば 0
+    #[serde(default)]
     dy: f64,
 }
 

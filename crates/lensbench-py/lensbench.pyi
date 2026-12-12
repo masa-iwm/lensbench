@@ -987,6 +987,12 @@ class System:
         (the TCE column of the surface). Returns (system, warnings)
         """
 
+    def material_index(self, material: str, wavelengths: Sequence[float] | None = None) -> list[float]:
+        """Refractive index of a material at the system's wavelengths, or at `wavelengths` [µm]: a glass name from the system's
+        catalogs (the ones the system was read with), "nd,vd[,dpgf]" for a model glass, a number, or AIR. Uses the system's
+        temperature, pressure and adjust_index, so it is the index a surface of that material gets (before dn)
+        """
+
     def mech_check(self, fields: Sequence[float] | None = None, waves: Sequence[float] | None = None, grid: int = 21, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Mechanical part vignetting: fraction of rays outside the part bores
 

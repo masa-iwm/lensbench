@@ -208,6 +208,9 @@ mod native {
         /// 窓が待ち受けを始めた（窓が serve の文書の表を追い始める。[`Runner::take_hosted`]）
         hosted: bool,
         repaint: Option<egui::Context>,
+        /// 窓のガラスとレンズカタログのフォルダー（{glass_dirs, lens_catalogs}）。子に環境変数 `LENSBENCH_GUI_FOLDERS` で
+        /// 渡し、スクリプトの `show`・`connect` が開く文書は、フォルダーを書かなければ窓と同じものを使う
+        pub(crate) folders: serde_json::Value,
     }
 
     impl Default for Runner {
@@ -236,6 +239,7 @@ mod native {
                 list: None,
                 hosted: false,
                 repaint: None,
+                folders: serde_json::Value::Null,
             }
         }
     }
@@ -480,6 +484,7 @@ mod native {
                 .current_dir(dir)
                 .env(lensbench_engine::serve::gui::SCRIPT_PIPE, &pipe)
                 .env("LENSBENCH_GUI_TMP", client.join("show"))
+                .env("LENSBENCH_GUI_FOLDERS", self.folders.to_string())
                 .env("PYTHONPATH", pp)
                 .env("PYTHONUNBUFFERED", "1")
                 .env("PYTHONIOENCODING", "utf-8")
@@ -786,6 +791,8 @@ mod tests {
              z = sys.argv[-1]\nc.load(z, glass_dirs=[sys.argv[-1] + '/../../../glass'])\n\
              lensbench_client.figure(c.analyze('mtf', figure=True)['figure'], 'mtf')\nlensbench_client.show(z, 'a0')\nd = lensbench_client.show(z, 'a0')\n\
              print('shown', [x['doc'] for x in c.doc_list() if not x.get('default')] == [d])\n\
+             print('folders', lensbench_client._gui_folders({}) == {'glass_dirs': ['/g'], 'lens_catalogs': ['/l']}, \
+             lensbench_client._gui_folders({'glass_dirs': ['/x']})['glass_dirs'])\n\
              c.close_doc(d)\n\
              try:\n    c.shutdown()\nexcept RpcError as e:\n    print('refused', 'shutdown' in str(e))\n",
         )
@@ -798,6 +805,8 @@ mod tests {
         let zmx =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/refs/A0/system.zmx");
         let args = format!(r#"a "b c" "{}""#, zmx.display());
+        // 窓のフォルダー（show・connect が開く文書の既定）
+        r.folders = serde_json::json!({"glass_dirs": ["/g"], "lens_catalogs": ["/l"]});
         r.run(&py, dir.to_str().unwrap(), "hello.py", &args, &ctx);
         let t0 = std::time::Instant::now();
         while r.running() && t0.elapsed().as_secs() < 60 {
@@ -845,6 +854,7 @@ mod tests {
             res[2]
         );
         assert!(log.contains("shown True"), "{log}");
+        assert!(log.contains("folders True ['/x']"), "{log}");
         assert!(log.contains("refused True"), "{log}");
         assert!(
             !log.contains("half way"),

@@ -125,6 +125,9 @@ pub(crate) struct Ctx<'a, 'b> {
     pub(crate) media: HashMap<usize, Material>,
     /// 往路で通したプリズム（木の位置か、木の外ならアドレス → 置き方と順）。復路で同じ面をたどる
     pub(crate) prisms: crate::prism::Prisms,
+    /// 往路で偏心・傾きをつけた群（アドレス）の戻りの座標ブレークの (dx2, dy2, t2, tail)（[`Ctx::placed`]）。
+    /// 復路で群を逆にたどるときに同じ点へ戻る
+    pub(crate) group_ret: HashMap<usize, [f64; 4]>,
 }
 
 /// 品の枠（向きを当てる前）と向き
@@ -440,12 +443,26 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 "a mirror can't go in a decentered or tilted block (tilt the mirror itself)".into(),
             );
         }
-        // 中身の最後の面の厚さを戻りの後へ回す
-        let tail = self.sf.last().map(|s| s.t).unwrap_or(0.0);
+        // 中身の最後の面の厚さを戻りの後へ回す。中身の最後が置き方の戻りの座標ブレーク（入れ子の群・偏心した玉）なら、
+        // その戻りの厚さ t2 は傾けた座標の中の動きなので残し、後ろの空気だけを回す
+        let keep = (self.sf.len() > start)
+            .then(|| self.map.last().and_then(|m| m.ret.as_ref()))
+            .flatten()
+            .filter(|r| r.tail.is_some())
+            .map(|r| r.t2)
+            .unwrap_or(0.0);
+        let tail = self.sf.last().map(|s| s.t).unwrap_or(0.0) - keep;
         if let Some(s) = self.sf.last_mut() {
-            s.t = 0.0;
+            s.t = keep;
         }
-        let l: f64 = self.sf[start..].iter().map(|s| s.t).sum(); // 今の座標の z で
+        // 今の座標の z で。中身の先頭の空気（置き方の座標ブレークの厚さ）も傾けた座標で進む。中の置き方は戻りの
+        // 厚さ t2 の分だけ厚さの和より z が短い（戻りの点は傾けた座標で進んだ長さの所）
+        let inner: f64 = self.map[start..]
+            .iter()
+            .filter_map(|m| m.ret.as_ref().filter(|r| r.tail.is_some()))
+            .map(|r| r.t2)
+            .sum();
+        let l: f64 = self.sf[start - 1..].iter().map(|s| s.t).sum::<f64>() - inner;
         let (dx2, dy2, t2) = cb_return(place, l);
         // 戻りの座標ブレークの x・y の偏心は傾きを戻したあとの（元の）座標で
         self.put(cb([dx2, dy2, -tx, -ty, -tz], 1, t2 + tail));
@@ -461,7 +478,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
     }
 
     /// 最後に足した面を置き方の戻りの座標ブレークにする（入口は span 面前、[`SurfOrigin::ret`]）
-    fn mark_ret(&mut self, place: &Place, span: usize, t2: f64, tail: Option<f64>) {
+    pub(crate) fn mark_ret(&mut self, place: &Place, span: usize, t2: f64, tail: Option<f64>) {
         if let Some(m) = self.map.last_mut() {
             m.placed = true;
             m.ret = Some(PlacedRet {
@@ -655,23 +672,19 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 shift,
                 ..
             } => {
-                if place.moved() {
-                    return Err(
-                        "decentered or tilted groups are not supported on the return path (put it on the lenses in the group)"
-                            .into(),
-                    );
-                }
                 if !place.on {
                     return Err("groups that are OFF are not supported on the return path".into());
                 }
                 // 復路では後の間隔が先: 往路で引いた分を引き、群の後（往路の前の間隔）で足す
                 self.gap(-shift);
+                let moved = self.back_group_enter(b, place)?;
                 for x in blocks.iter().rev() {
                     self.back_block(x)?;
                     if self.split.stopped {
                         return Ok(());
                     }
                 }
+                self.back_group_leave(place, moved);
                 self.gap(*shift);
             }
             Block::Import {
@@ -990,8 +1003,9 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 Ok(el)
             }
             LensSource::Surfaces { surfaces } => {
-                if surfaces.len() < 2 {
-                    return Err("a lens needs 2 or more surfaces".into());
+                // 面 1 枚の玉は空気の中の面（平面鏡・基準球のような被検物を turn で折り返す。反射は膜から）
+                if surfaces.is_empty() {
+                    return Err("a lens needs 1 or more surfaces".into());
                 }
                 let n = surfaces.len();
                 let mut v = Vec::new();
@@ -1451,6 +1465,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
                 if *shift != 0.0 && self.has_mirror_since(start) {
                     return Err("a group with a mirror can't be moved (set shift to 0)".into());
                 }
+                self.note_group_ret(b, place);
                 self.gap(-shift);
             }
         }

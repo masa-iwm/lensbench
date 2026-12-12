@@ -135,6 +135,14 @@ def test_glass_catalog():
     s.insert_surface(st + 1, t=5.0)
     assert s.add_glass_catalogs(["NOPE"], dirs=GLASS) == ["NOPE"]
     s.set_material(st + 1, "N-BK7")
+    # 材料の屈折率を名前で引く: 面に置いた材料の n と同じ。波長を与えればその波長で
+    assert s.material_index("N-BK7") == s.surface(st + 1)["n"]
+    n = s.material_index("N-BK7", [0.5875618])
+    assert n[0] == pytest.approx(1.5168, abs=1e-5)
+    assert s.material_index("1.6,40", [0.5875618])[0] == pytest.approx(1.6, abs=1e-5)
+    assert s.material_index("AIR") == [1.0] * len(s.wavelengths)
+    with pytest.raises(ValueError, match="no glass"):
+        s.material_index("NO-SUCH-GLASS")
 
 
 def test_make_thermal():

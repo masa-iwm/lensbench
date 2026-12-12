@@ -14,6 +14,11 @@ impl Core {
         use crate::scripts::State;
         let weak = crate::theme::weak_text(ui.visuals());
         let ctx = ui.ctx().clone();
+        // スクリプトが開く文書のフォルダーは窓と同じ（[`crate::scripts::Runner::folders`]）
+        let folders = serde_json::json!({
+            "glass_dirs": self.s.glass_dirs,
+            "lens_catalogs": self.s.lens_catalogs(),
+        });
         let r = &mut self.p.scripts;
         r.poll();
         let set = &mut self.s.scripts;
@@ -170,6 +175,7 @@ impl Core {
                 .clicked()
             {
                 if let Some(py) = &py {
+                    r.folders = folders.clone();
                     r.run(py, &folder, &set.script, &set.args, &ctx);
                 }
             }

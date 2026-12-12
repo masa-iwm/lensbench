@@ -214,7 +214,7 @@ class Client:
         if file is None:
             return c
         keys = ("glass_dirs", "lens_catalogs", "cfg", "state", "beam_path")
-        d = c.open_doc(file, **{k: kw[k] for k in keys if k in kw})
+        d = c.open_doc(file, **_gui_folders({k: kw[k] for k in keys if k in kw}))
         c.close()
         return d
 
@@ -582,12 +582,26 @@ def _safe(name: str) -> str:
     return f"{s}~{h:08x}"
 
 
+def _gui_folders(kw: dict) -> dict:
+    """窓の文書を開く引数に、書いていないガラス・レンズカタログのフォルダーを窓のもの（GUI のスクリプトのパネルが
+    環境変数 LENSBENCH_GUI_FOLDERS で渡す）で足す"""
+    try:
+        f = json.loads(os.environ.get("LENSBENCH_GUI_FOLDERS") or "null") or {}
+    except ValueError:
+        f = {}
+    out = dict(kw)
+    for k in ("glass_dirs", "lens_catalogs"):
+        if out.get(k) is None and f.get(k):
+            out[k] = list(f[k])
+    return out
+
+
 def show(system, name: str = "script", *, glass_dirs=None, panel: str | None = None, params: dict | None = None) -> str | None:
     """スクリプトの中の系（``lensbench.System``、か系のファイルのパス）を窓のタブに出す。同じ name は前のタブを置き換える。
 
     GUI のスクリプトのパネルから流したときだけ窓に出し、窓の外では出さない（None を返す）ので、同じスクリプトが窓の外でも動く。
-    System は ``to_json()`` の系のファイルにして窓が開く（ガラスはカタログの名前で探し直すので、既定でないフォルダの
-    カタログは glass_dirs に）。panel に解析の名前（"spot" など）を与えるとそのパネルも出し、params（serve の analyze と
+    System は ``to_json()`` の系のファイルにして窓が開く（ガラスはカタログの名前で探し直す。glass_dirs を省けば窓の
+    ガラスのフォルダー）。panel に解析の名前（"spot" など）を与えるとそのパネルも出し、params（serve の analyze と
     同じ引数の dict）でパネルの設定を置き換える（同じ解析のパネルがあればそれを）。record() で残しているときは、窓の外でも
     系のファイルを（panel・params と一緒に）束に書く。返すのは窓の文書の id
     """
@@ -624,7 +638,7 @@ def show(system, name: str = "script", *, glass_dirs=None, panel: str | None = N
     old = _SHOWN.pop(name, None)
     if old is not None and any(x.get("doc") == old for x in _GUI.doc_list()):
         _GUI.close_doc(old)
-    kw = {"glass_dirs": glass_dirs} if glass_dirs is not None else {}
+    kw = _gui_folders({"glass_dirs": glass_dirs} if glass_dirs is not None else {})
     c = _GUI.open_doc(path, **kw)
     doc = c.doc
     c.close()

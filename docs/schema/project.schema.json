@@ -6910,12 +6910,14 @@
           "type": "array"
         },
         "dx": {
-          "description": "Zernike の項の中心の偏心（Zern Decenter X・Y）[mm]",
+          "default": 0.0,
+          "description": "Zernike の項の中心の偏心（Zern Decenter X・Y）[mm]。省けば 0",
           "format": "double",
           "type": "number"
         },
         "dy": {
-          "description": "Zernike の項の中心の偏心 y [mm]",
+          "default": 0.0,
+          "description": "Zernike の項の中心の偏心 y [mm]。省けば 0",
           "format": "double",
           "type": "number"
         },
@@ -6937,9 +6939,7 @@
         "fringe",
         "norm",
         "coef",
-        "extrapolate",
-        "dx",
-        "dy"
+        "extrapolate"
       ],
       "type": "object"
     },

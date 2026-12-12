@@ -199,3 +199,13 @@ fn grid_bicubic_reproduces_cubic() {
     }
     assert_eq!(g.eval(1.8, 0.0), Some((0.0, 0.0, 0.0)));
 }
+
+#[test]
+fn zernike_decenter_defaults_to_zero() {
+    // 項の中心の偏心 dx・dy は省けば 0（ファイルに書くのは偏心させるときだけでよい）
+    let z: ZernSag = serde_json::from_str(
+        r#"{"fringe": false, "norm": 5.0, "coef": [0.0, 1e-3], "extrapolate": false}"#,
+    )
+    .unwrap();
+    assert_eq!(z, ZernSag::new(false, 5.0, vec![0.0, 1e-3], false));
+}

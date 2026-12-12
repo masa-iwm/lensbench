@@ -477,6 +477,7 @@ pub(crate) fn expand_body(
         turn: TurnState::new(p),
         media: HashMap::new(),
         prisms: Default::default(),
+        group_ret: HashMap::new(),
         frames: Vec::new(),
         zenv: Vec::new(),
         item_coats,

@@ -418,8 +418,8 @@ d = Client.connect("other.zmx")    # 窓から流せば新しいタブに開く
 ```
 
 - **系をタブに出す・進み具合**: `lensbench_client.show(system, name)` はスクリプトの中で組んだ系（`lensbench.System`、か系のファイルの
-  パス）を窓のタブに出し、そのタブを前に出す（同じ name は前のタブを置き換える。System は `to_json()` の系のファイルにして開くので、
-  既定でないフォルダのガラスは `glass_dirs=` で渡す）。`lensbench_client.progress(割合, 文)` はパネルに進み具合の棒を出す（割合 None は
+  パス）を窓のタブに出し、そのタブを前に出す（同じ name は前のタブを置き換える。System は `to_json()` の系のファイルにして開く。
+  ガラス・レンズカタログのフォルダは、`glass_dirs=` を省けば窓の設定のフォルダ。`Client.connect(file)` で開く文書も同じ）。`lensbench_client.progress(割合, 文)` はパネルに進み具合の棒を出す（割合 None は
   割合なし）。どちらも窓の外では何もしないので、同じスクリプトをそのまま窓の外でも流せる
 
 ```python

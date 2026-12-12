@@ -1028,7 +1028,7 @@ a mirror can't go in a decentered or tilted block (tilt the mirror itself)	偏�
 birefringent surfaces are not supported in a surface list on the return path	往路を戻る範囲の面の並びに複屈折材の面は未対応
 a coordinate break with a decenter or a tilt about x or y on the return path (only rotations about z)	往路を戻る範囲に偏心か x・y 軸まわりのチルトのある座標ブレーク（z 軸まわりの回転だけ使える）
 GRIN and user-defined surfaces are not supported in a surface list on the return path	復路の面の並びに GRIN・ユーザー定義の面は未対応
-decentered or tilted groups are not supported on the return path (put it on the lenses in the group)	往路を戻る範囲の、偏心・チルトをつけた群は未対応（群の中のレンズに付けてください）
+a decentered or tilted group on the return path that the forward path did not pass	往路で通らなかった、偏心・チルトをつけた群を戻る道でたどろうとしました
 groups that are OFF are not supported on the return path	往路を戻る範囲の、OFF の群は未対応
 a mirror on the return path	往路を戻る範囲にミラーがあります
 a mirror with source takes its surface from the catalog (change it with surface_edits)	source のあるミラーの面はカタログから引きます（変えるときは surface_edits）
@@ -1041,7 +1041,7 @@ a detector must be the last block	検出器は最後のブロックだけ
 {}: coating {k}: {e}	{}: コーティング {k}: {e}
 {}: coating {k} differs from another catalog	{}: コーティング {k} がほかのカタログと違います
 lens catalog {vendor} {part}: the catalog can't be read	レンズカタログ {vendor} {part}: カタログを読めません
-a lens needs 2 or more surfaces	レンズには面が 2 つ以上必要です
+a lens needs 1 or more surfaces	レンズには面が 1 つ以上必要です
 lens surface {}: not glass after it	レンズの面 {}: 後が硝材ではありません
 lens surface {}: the first and last surfaces of a lens can't be mirrors	レンズの面 {}: レンズの最初と最後の面はミラーにできません
 both blocks after a mirror and BS branches (a return path going into a BS branch)	ミラーの後のブロックと、BS の分岐の両方があります（復路が BS の分岐へ進む経路）

@@ -41,7 +41,7 @@ pub(crate) fn unplace_returns(
             // 外の戻りから戻した後の値（置き直しで変わらなければこの値に）
             before[k] = sf[*j].t;
             if let Some(tail) = r.tail.filter(|_| *j > 0) {
-                sf[j - 1].t = tail;
+                sf[j - 1].t += tail;
                 sf[*j].t -= tail;
             }
         }
@@ -63,19 +63,39 @@ pub(crate) fn replace_returns(
     }
     s.edit_raw(|rx| {
         let sf = &mut rx.surfaces;
+        // 置き直した往路の戻りの t2（面の番号ごと）。外の置き方の中身の最後が内の戻りなら、その t2 は残す
+        let mut fwd_t2: HashMap<usize, f64> = HashMap::new();
+        let mut back_t2: HashMap<usize, f64> = HashMap::new();
         for ((j, r), &was) in rets.into_iter().zip(before) {
             let Some(entry) = j.checked_sub(r.span) else {
                 continue;
             };
-            // 往路: 中身の最後の面の厚さ（[`unplace_returns`] で戻した値か、上書きした値）を戻りの後へ
-            let tail = match r.tail {
-                Some(_) => std::mem::take(&mut sf[j - 1].t),
-                None => 0.0,
+            // 往路: 中身の最後の面の厚さ（[`unplace_returns`] で戻した値か、上書きした値）を戻りの後へ。
+            // 中身の先頭の空気（入口の座標ブレークの厚さ）も傾けた座標で進む（[`Ctx::placed`]）
+            let (tail, sum) = match r.tail {
+                Some(_) => {
+                    let keep = fwd_t2.get(&(j - 1)).copied().unwrap_or(0.0);
+                    let tail = sf[j - 1].t - keep;
+                    sf[j - 1].t = keep;
+                    // 中の置き方は戻りの厚さ t2 の分だけ z が短い（[`Ctx::placed`]）
+                    let inner: f64 = (entry + 1..j).filter_map(|i| fwd_t2.get(&i)).sum();
+                    (tail, sf[entry..j].iter().map(|f| f.t).sum::<f64>() - inner)
+                }
+                // 復路: 入口の厚さは逆にたどる中身の始まり（群の [`Ctx::back_group_enter`]。玉は 0）。中の置き方の
+                // t2 の分だけ厚さの和が長い（符号は逆）
+                None => {
+                    let inner: f64 = (entry + 1..j).filter_map(|i| back_t2.get(&i)).sum();
+                    (0.0, sf[entry..j].iter().map(|f| f.t).sum::<f64>() + inner)
+                }
             };
-            let sum: f64 = sf[entry + 1..j].iter().map(|f| f.t).sum();
             // 往路は今の座標の z の長さ、復路は往路の長さを逆向きに（[`Ctx::back_placed`]）
             let l = if r.tail.is_some() { sum } else { -sum };
             let (dx2, dy2, t2) = cb_return(&r.place, l);
+            if r.tail.is_some() {
+                fwd_t2.insert(j, t2);
+            } else {
+                back_t2.insert(j, t2);
+            }
             let dt = t2 - r.t2;
             if r.tail.is_some() {
                 if let Form::CoordBrk { cb, .. } = &mut sf[j].form {

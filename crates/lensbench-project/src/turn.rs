@@ -652,3 +652,53 @@ pub(crate) fn fill_turned(
     }
     Ok(())
 }
+
+impl Ctx<'_, '_> {
+    /// 往路で偏心・傾きをつけた群 b を置き終えた後: 戻りの座標ブレークの (dx2, dy2, t2, tail) を覚える（復路で群を
+    /// 逆にたどるとき同じ点へ戻る、[`Self::back_group_enter`]）
+    pub(crate) fn note_group_ret(&mut self, b: &Block, place: &Place) {
+        if !(place.on && place.moved()) {
+            return;
+        }
+        if let (Some(s), Some(r)) = (self.sf.last(), self.map.last().and_then(|m| m.ret.as_ref())) {
+            let [dx2, dy2, ..] = s.cb();
+            let v = [dx2, dy2, r.t2, r.tail.unwrap_or(0.0)];
+            self.group_ret.insert(b as *const Block as usize, v);
+        }
+    }
+
+    /// 復路で偏心・傾きをつけた群 b に入る: 往路の戻りの座標ブレーク（順序 1、(dx2, dy2)・−t、厚さ t2 + tail）を逆に
+    /// たどる。元の軸で t2 + tail 戻り、傾けた座標の中身の終わりへ（順序 0、−(dx2, dy2)・t）。往路では中身の最後の
+    /// 厚さ tail を戻りの後へ回したので、中身の終わりの間隔の分を先に引いておく。動かしていない群は None
+    pub(crate) fn back_group_enter(
+        &mut self,
+        b: &Block,
+        place: &Place,
+    ) -> lensbench_core::Result<Option<(usize, f64)>> {
+        if !place.moved() {
+            return Ok(None);
+        }
+        let Some(&[dx2, dy2, t2, tail]) = self.group_ret.get(&(b as *const Block as usize)) else {
+            return Err(
+                "a decentered or tilted group on the return path that the forward path did not pass"
+                    .into(),
+            );
+        };
+        let [tx, ty, tz] = place.tilt;
+        self.gap(-(t2 + tail) * self.parity);
+        self.put(crate::cb([-dx2, -dy2, tx, ty, tz], 0, 0.0));
+        self.mark_placed();
+        self.gap(tail * self.parity);
+        Ok(Some((self.sf.len() - 1, t2)))
+    }
+
+    /// 復路で群の中身を逆にたどった後: 置き方を逆にして群の前の元の軸へ（[`Self::back_group_enter`] の答え moved）
+    pub(crate) fn back_group_leave(&mut self, place: &Place, moved: Option<(usize, f64)>) {
+        if let Some((start, t2)) = moved {
+            let [dx, dy] = place.decenter;
+            let [tx, ty, tz] = place.tilt;
+            self.put(crate::cb([-dx, -dy, -tx, -ty, -tz], 1, 0.0));
+            self.mark_ret(place, self.sf.len() - 1 - start, t2, None);
+        }
+    }
+}

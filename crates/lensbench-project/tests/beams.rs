@@ -1,6 +1,6 @@
 //! 光束の組（`beams`）: 名前で経路・状態を選ぶ、名前の誤り、戻りの面の参照（`back`・`pass`）。
 
-use lensbench_core::system::FieldSel;
+use lensbench_core::system::{FieldSel, Frame};
 use lensbench_core::System;
 use lensbench_project::{expand, Env, ExpandOpts, Project};
 use std::path::PathBuf;
@@ -793,4 +793,237 @@ fn a_state_and_a_beam_together() {
         .unwrap_err()
         .to_string();
     assert!(e.contains("a block has the same id"), "{e}");
+}
+
+/// 偏心・傾きをつけた群を戻る道でたどる: 群の後ろの玉で turn して群を逆に通ると、往路の戻りの座標ブレークを
+/// 逆にたどって同じ点へ戻る。玉 1 つと後ろの空気の群は、その玉に同じ偏心・傾きをつけて空気を群の外に置いた系と光線が
+/// 同じ。偏心だけなら、群の中の玉ごとに同じ偏心をつけた系と同じ
+#[test]
+fn a_decentered_or_tilted_group_is_traced_back() {
+    const W: &str = r#"{"type": "lens", "id": "W", %P "source": {"surfaces": [
+        { "radius": 60, "t": 2, "medium": "N-BK7", "semi": 8 }, {"radius": -90, "semi": 8}]}}"#;
+    const X: &str = r#"{"type": "lens", "id": "X", %P "source": {"surfaces": [
+        { "radius": -40, "t": 2, "medium": "F2", "semi": 8 }, {"radius": 70, "semi": 8}]}}"#;
+    let sys = |mid: &str| {
+        let txt = format!(
+            r#"{{ {HEAD} "fields": {{"type": "angle", "points": [[0, 0], [0, 1]]}},
+              "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {mid},
+              {{"type": "air", "t": 6}},
+              {{"type": "lens", "id": "L", "source": {{"surfaces": [
+                 {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}},
+              {{"type": "air", "t": 20}}],
+              "beams": [{{"name": "g", "turn": {{"block": "L", "surface": 1}}}}]}}"#
+        );
+        let p = Project::from_json(&txt).unwrap();
+        expand(
+            &p,
+            &env(),
+            &ExpandOpts {
+                state: Some("g"),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .system
+    };
+    const PLACE: &str = r#""decenter": [0.3, -0.2], "tilt": [0.5, -0.3, 0.2],"#;
+    let w = |p: &str| W.replace("%P", p);
+    let x = |p: &str| X.replace("%P", p);
+    // 玉 1 つと後ろの空気の群（中身の終わりの間隔は往路で戻りの後へ回す）
+    let group = sys(&format!(
+        r#"{{"type": "group", "id": "G", {PLACE} "blocks": [{}, {{"type": "air", "t": 5}}]}}"#,
+        w("")
+    ));
+    let lens = sys(&format!(r#"{}, {{"type": "air", "t": 5}}"#, w(PLACE)));
+    same_rays(&group, &lens, 1e-11);
+    let plain = sys(&format!(r#"{}, {{"type": "air", "t": 5}}"#, w("")));
+    let chief = |s: &System| {
+        s.try_trace(FieldSel::Index(1), &[0.0], &[0.0], None, None, false)
+            .unwrap()
+            .rays[0]
+            .p
+    };
+    assert!((chief(&group)[0] - chief(&plain)[0]).abs() > 1e-3);
+    // 偏心だけの群は、中の玉ごとに同じ偏心
+    const D: &str = r#""decenter": [0.3, -0.2],"#;
+    let group = sys(&format!(
+        r#"{{"type": "group", "id": "G", {D} "blocks": [{}, {{"type": "air", "t": 3}}, {}]}}"#,
+        w(""),
+        x("")
+    ));
+    let each = sys(&format!(r#"{}, {{"type": "air", "t": 3}}, {}"#, w(D), x(D)));
+    same_rays(&group, &each, 1e-11);
+}
+
+/// 面 1 枚の玉（空気の中の面）: turn で折り返せ、媒質 1.0 の 2 面目を足した玉と光線が同じ。往路で通り抜けても同じ
+#[test]
+fn a_one_surface_lens_turns_back() {
+    let sys = |rows: &str, beams: &str| {
+        let txt = format!(
+            r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
+              {{"type": "lens", "id": "L", "source": {{"surfaces": [
+                 {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}},
+              {{"type": "air", "t": 20}},
+              {{"type": "lens", "id": "M", "source": {{"surfaces": [{rows}]}}}},
+              {{"type": "air", "t": 5}}] {beams} }}"#
+        );
+        let p = Project::from_json(&txt).unwrap();
+        let state = (!beams.is_empty()).then_some("g");
+        expand(
+            &p,
+            &env(),
+            &ExpandOpts {
+                state,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .system
+    };
+    const ONE: &str = r#"{ "radius": -30, "semi": 8 }"#;
+    const TWO: &str =
+        r#"{ "radius": -30, "t": 0, "medium": 1.0, "semi": 8 }, { "radius": 0, "semi": 8 }"#;
+    const TURN: &str = r#", "beams": [{"name": "g", "turn": {"block": "M", "surface": 0}}]"#;
+    let one = sys(ONE, TURN);
+    same_rays(&one, &sys(TWO, TURN), 1e-12);
+    assert!(one.surfaces.iter().any(|s| s.is_mirror()));
+    same_rays(&sys(ONE, ""), &sys(TWO, ""), 1e-12);
+}
+
+/// 偏心・傾きをつけた群を往復すると、戻る道の面は往路の対になる面と同じ大域の位置に並び、群の後ろの軸は元の軸に
+/// 戻る。群の中身の先頭の空気・後ろの空気・入れ子の群（中身の最後が動かした群）・傾けた玉を中に持つ群と、面の上書きで
+/// 中の厚さを変えた群で
+#[test]
+fn a_placed_group_returns_through_the_same_vertices() {
+    const W: &str = r#"{"type": "lens", "id": "W", %E "source": {"surfaces": [
+        { "radius": 60, "t": %T, "medium": "N-BK7", "semi": 8 }, {"radius": -90, "semi": 8}]}}"#;
+    const X: &str = r#"{"type": "lens", "id": "X", "source": {"surfaces": [
+        { "radius": -40, "t": 2, "medium": "F2", "semi": 8 }, {"radius": 70, "semi": 8}]}}"#;
+    let w = |t: &str, e: &str| W.replace("%T", t).replace("%E", e);
+    let air = |t: f64| format!(r#"{{"type": "air", "t": {t}}}"#);
+    let sys = |mid: &str, beam: bool| {
+        let beams = if beam {
+            r#", "beams": [{"name": "g", "turn": {"block": "L", "surface": 1}}]"#
+        } else {
+            ""
+        };
+        let txt = format!(
+            r#"{{ {HEAD} "fields": {{"type": "angle", "points": [[0, 0], [0, 1]]}},
+              "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {mid},
+              {{"type": "air", "t": 6}},
+              {{"type": "lens", "id": "L", "source": {{"surfaces": [
+                 {{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }}, {{"radius": -60, "semi": 8}}]}}}},
+              {{"type": "air", "t": 20}}] {beams} }}"#
+        );
+        let p = Project::from_json(&txt).unwrap();
+        expand(
+            &p,
+            &env(),
+            &ExpandOpts {
+                state: beam.then_some("g"),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .system
+    };
+    const PLACE: &str = r#""decenter": [0.3, -0.2], "tilt": [2.5, -1.3, 7],"#;
+    let group = |place: &str, blocks: &[String]| {
+        format!(
+            r#"{{"type": "group", {place} "blocks": [{}]}}"#,
+            blocks.join(", ")
+        )
+    };
+    let inner = group(
+        r#""decenter": [-0.1, 0.4], "tilt": [-1.5, 3, -2],"#,
+        &[air(2.0), X.into(), air(1.5)],
+    );
+    let cases: Vec<(&str, Vec<String>)> = vec![
+        (
+            "leading air",
+            vec![air(2.0), w("2", ""), air(3.0), X.into()],
+        ),
+        ("trailing air", vec![w("2", ""), air(5.0)]),
+        ("both", vec![air(2.0), X.into(), air(1.5)]),
+        ("nested bare", vec![inner.clone()]),
+        (
+            "nested",
+            vec![air(1.0), w("2", ""), air(2.0), inner.clone(), air(2.0)],
+        ),
+        ("nested last", vec![w("2", ""), air(2.0), inner.clone()]),
+        (
+            "tilted lens inside",
+            vec![
+                air(1.0),
+                w("2", r#""decenter": [0.2, 0.1], "tilt": [-2, 1, 4],"#),
+                air(3.0),
+                X.into(),
+            ],
+        ),
+        (
+            "edited",
+            vec![
+                air(2.0),
+                w(
+                    "2",
+                    r#""surface_edits": [{"surface": 0, "set": {"t": 3.5}}],"#,
+                ),
+                air(3.0),
+                X.into(),
+            ],
+        ),
+    ];
+    let vertices = |s: &System| -> Vec<Frame> {
+        let fr = s.frames();
+        s.surfaces
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| !d.is_coord_break())
+            .filter_map(|(i, _)| fr.surf[i])
+            .collect()
+    };
+    let near = |a: &Frame, b: &Frame| {
+        (0..3).all(|k| (a.o[k] - b.o[k]).abs() < 1e-11)
+            && (0..3).all(|r| (0..3).all(|c| (a.r[r][c] - b.r[r][c]).abs() < 1e-12))
+    };
+    for (name, blocks) in &cases {
+        // 往路: 群の後ろの玉 L は、動かしていない群の後ろと同じ位置・向き
+        let moved = vertices(&sys(&group(PLACE, blocks), false));
+        let plain = vertices(&sys(&group("", blocks), false));
+        let n = moved.len();
+        for k in [n - 3, n - 2, n - 1] {
+            assert!(
+                near(&moved[k], &plain[k]),
+                "{name}: {:?} {:?}",
+                moved[k],
+                plain[k]
+            );
+        }
+        // 往復: 折り返す面（L の面 1）を挟む対の面が同じ大域の位置・向き。絞りまで
+        let s = sys(&group(PLACE, blocks), true);
+        let v = vertices(&s);
+        let m = s
+            .surfaces
+            .iter()
+            .filter(|d| !d.is_coord_break())
+            .position(|d| d.is_mirror())
+            .unwrap();
+        // 物体面は無限遠でない（0 番が物体、1 番が絞り）
+        for k in 1..m {
+            assert!(m + (m - k) < v.len(), "{name}");
+            assert!(
+                near(&v[k], &v[m + (m - k)]),
+                "{name}: {k} {:?} {:?}",
+                v[k],
+                v[m + (m - k)]
+            );
+        }
+    }
+    // 面の上書きは、中身にその厚さを書いた群と同じ
+    let edited = sys(&group(PLACE, &cases[7].1), true);
+    let written = sys(
+        &group(PLACE, &[air(2.0), w("3.5", ""), air(3.0), X.into()]),
+        true,
+    );
+    same_rays(&edited, &written, 1e-11);
 }

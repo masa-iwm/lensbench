@@ -123,6 +123,7 @@ pub fn block_item(
         turn: Default::default(),
         media: HashMap::new(),
         prisms: Default::default(),
+        group_ret: HashMap::new(),
         frames: Vec::new(),
         zenv: Vec::new(),
         item_coats: Vec::new(),
