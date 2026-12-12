@@ -594,3 +594,39 @@ fn path_gdd_is_exact_on_the_reference_systems() {
         }
     }
 }
+
+/// 差分の見積り（位相を持つ面などを通る光線に使う）は、ずらした波長でも中心波長の光線と同じ点に着く光線で測るので、
+/// 集光する光束でも解析的な形と合う（前は終わりを着く光線に垂直な面にして、波面の曲がりの分が抜け、単レンズで
+/// 3 倍違った）。単レンズ（球面・偶数次非球面）と、傾けた像面で、差分の打ち切りの分（相対 2e-5）まで
+#[test]
+fn differencing_matches_the_exact_form_for_focused_beams() {
+    use lensbench_core::dispersion::{path_gdd_exact, path_gdd_fd};
+    let lens = |front: &str| {
+        format!(
+            "SURF 1\n  STOP\n{front}  DISZ 5\n  GLAS N-BK7 0 0 0 0 0 0 0 0 0\n\
+             SURF 2\n  TYPE STANDARD\n  CURV -0.02\n  DISZ 30\n"
+        )
+    };
+    let sphere = "  TYPE STANDARD\n  CURV 0.02\n";
+    let asph = "  TYPE EVENASPH\n  CURV 0.02\n  PARM 2 2e-6\n  PARM 3 -1.5e-8\n  CONI -0.3\n";
+    let image = "SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
+    let tilted = "SURF 3\n  TYPE COORDBRK\n  DISZ 0\n  PARM 2 0.5\n  PARM 3 5\n\
+                  SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
+    for (what, body) in [
+        ("sphere", format!("{}{image}", lens(sphere))),
+        ("asphere", format!("{}{image}", lens(asph))),
+        ("tilted image", format!("{}{tilted}", lens(sphere))),
+    ] {
+        let s = small(&body);
+        for (h, p) in [
+            ((0.0, 1.0), (0.0, 0.7)),
+            ((0.0, 0.0), (0.0, 0.9)),
+            ((0.0, 1.0), (0.6, -0.3)),
+        ] {
+            let exact = path_gdd_exact(&s, 0, h, p).unwrap().unwrap();
+            let fd = path_gdd_fd(&s, 0, h, p).unwrap().unwrap();
+            assert!(exact < -0.3, "{what}: {exact}");
+            close(fd, exact, 5e-5, &format!("{what} {h:?} {p:?}"));
+        }
+    }
+}

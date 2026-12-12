@@ -518,9 +518,10 @@ pub fn path_gdd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Resul
     }
 }
 
-/// 道が波長で変わる分の GDD の差分の見積り [fs²]: λ₀(1 ± 10⁻³) で追跡し直した区間の長さの変化 ΔLⱼ から、
-/// E(λ) = Σ ΔLⱼ nⱼ(λ) の 2 階差分。ずらした波長で光線が通らない（届かない・全反射など）か、区間の数が変わる
-/// （別の面を通る）なら None
+/// 道が波長で変わる分の GDD の差分の見積り [fs²]: λ₀(1 ± 10⁻³) で、中心波長の光線と同じ点に着く光線（瞳の座標を
+/// ニュートン法で合わせる）を追跡し、区間の長さの変化 ΔLⱼ から E(λ) = Σ ΔLⱼ nⱼ(λ) の 2 階差分。位相は決まった 2 点の
+/// 間で測る（始まりは入射の平面波の上か物点、終わりは中心波長の光線の着く点）。合わせきれない残りは着く光線の向きに
+/// 写して 1 次で直す。ずらした波長で光線が通らない（届かない・全反射など）か、区間の数が変わる（別の面を通る）なら None
 pub fn path_gdd_fd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Result<Option<f64>> {
     let lam = s.wavelengths[w];
     let r0 = s.ray_lengths(w, hxy, pxy)?;
@@ -528,13 +529,43 @@ pub fn path_gdd_fd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Re
     let owner = s.medium_owner();
     let first = r0.surfs.first().copied().unwrap_or(1);
     let last = r0.surfs.last().copied().unwrap_or(1);
+    // 着く点の瞳の座標についての微分（中心波長で 1 回だけ。ずらした波長でも使う）
+    let dp = 1e-6;
+    let jac = |q: (f64, f64)| -> Option<V3> {
+        s.ray_lengths(w, hxy, q)
+            .ok()
+            .map(|r| scale(sub(r.end, r0.end), 1.0 / dp))
+    };
+    let jac = jac((pxy.0 + dp, pxy.1)).zip(jac((pxy.0, pxy.1 + dp)));
     let mut e = 0.0;
     for sg in [-1.0, 1.0] {
         let lw = lam + sg * h;
         let (d, wi) = s.with_wavelength(lw)?;
-        let Ok(r1) = d.ray_lengths(wi, hxy, pxy) else {
+        let Ok(mut r1) = d.ray_lengths(wi, hxy, pxy) else {
             return Ok(None);
         };
+        // 中心波長の着く点に合わせる（最小二乗の 2 × 2）
+        if let Some((jx, jy)) = jac {
+            let (aa, ab, bb) = (dot(jx, jx), dot(jx, jy), dot(jy, jy));
+            let det = aa * bb - ab * ab;
+            let tol = 1e-12 * (1.0 + norm(r0.end));
+            let mut p = pxy;
+            for _ in 0..12 {
+                let res = sub(r1.end, r0.end);
+                if !(det.abs() > 1e-30 * aa.max(bb).powi(2)) || norm(res) <= tol {
+                    break;
+                }
+                let (u, v) = (dot(jx, res), dot(jy, res));
+                let q = (p.0 - (bb * u - ab * v) / det, p.1 - (aa * v - ab * u) / det);
+                match d.ray_lengths(wi, hxy, q) {
+                    Ok(r) if r.surfs == r0.surfs && norm(sub(r.end, r0.end)) < norm(res) => {
+                        p = q;
+                        r1 = r;
+                    }
+                    _ => break,
+                }
+            }
+        }
         if r1.surfs != r0.surfs {
             return Ok(None);
         }
@@ -542,9 +573,7 @@ pub fn path_gdd_fd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Re
             let n = s.owner_jet(s.owner_before(&owner, k), lw)?.v();
             e += (a - b) * n;
         }
-        // 決まった 2 点の間の位相に直す: 波長で動いた始まりの点・着く点を、その波長の光線の向きに写した分を足し引きする
-        // （始まりは入射の平面波の上、終わりは中心波長の着く点を通りその波長の光線に垂直な面まで）。着く点が横に
-        // ずれても、像面の向きによらない
+        // 始まりの点（平面波の上で動いた分。物点なら動かない）と、着く点の残りのずれを、その波長の光線の向きに写す
         let n0 = s.owner_jet(s.owner_before(&owner, first), lw)?.v();
         let nl = s.owner_jet(s.owner_before(&owner, last), lw)?.v();
         e += n0 * dot(r1.k0, sub(r1.start, r0.start));
