@@ -31,11 +31,8 @@ impl Core {
                     ))
                     .clicked()
                 {
-                    {
- let (r, ch) = self.d.doc.draft(|c| c.insert_plane(0));
- self.apply_draft(ch);
- r
- };
+                    let (_, ch) = self.d.doc.draft(|c| c.insert_plane(0));
+                    self.apply_draft(ch);
                 }
             }
             return;
@@ -250,14 +247,11 @@ impl Core {
         // 表の行と値は文書の正から読む（版が進むまで作り直さない）
         let mc = self.d.doc.mc_doc();
         let read = mc.as_deref().map(|d| d as &dyn crate::state_table::McRead);
-        {
-            let (r, ch) = self.d.doc.draft(|c| {
-                let st = &mut self.d.p.states;
-                crate::state_table::ui(ui, c, st, &now, &stops, &surf_no, &ranges, read)
-            });
-            self.apply_draft(ch);
-            r
-        };
+        let (_, ch) = self.d.doc.draft(|c| {
+            let st = &mut self.d.p.states;
+            crate::state_table::ui(ui, c, st, &now, &stops, &surf_no, &ranges, read)
+        });
+        self.apply_draft(ch);
         self.apply_mc_edits();
     }
 
@@ -291,11 +285,8 @@ impl Core {
                         face_now(rows, &faces, &cbs, f)
                     };
                     let view = &self.d.p.states;
-                    {
-                        let (r, ch) = self.d.doc.draft(|c| e.apply_combo(c, view, &now));
-                        self.apply_draft(ch);
-                        r
-                    };
+                    let (_, ch) = self.d.doc.draft(|c| e.apply_combo(c, view, &now));
+                    self.apply_draft(ch);
                 }
             }
         }

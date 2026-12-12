@@ -316,9 +316,14 @@ impl App {
         pos.sort_by(|a, b| a.efl.total_cmp(&b.efl));
         b.lens_sel = b.lenses.iter().position(|l| Some(l) == pos.first());
         self.tour_edit(|c| c.set_elems(Vec::new()));
-        for l in pos.iter().take(2) {
-            self.c.browser.add_pick(&mut self.c.d.doc, l);
-        }
+        // カタログのパネルと同じく、下書きに足して差の操作で当てる
+        let browser = &mut self.c.browser;
+        let ((), ch) = self.c.d.doc.draft_doc(|doc| {
+            for l in pos.iter().take(2) {
+                browser.add_pick(doc, l);
+            }
+        });
+        self.c.apply_draft(ch);
         if !self.c.d.doc.combo().elems().is_empty() {
             self.tour_edit(|c| c.set_air_after(0, 3.0));
         }
