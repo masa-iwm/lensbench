@@ -20,6 +20,9 @@ use crate::theme;
 mod edits;
 mod faces;
 mod picks;
+// 表を文書に描くまでは照合の試験だけが使う
+#[cfg(test)]
+mod read;
 mod sheet_view;
 pub(crate) use edits::McEdit;
 use faces::face_items;
