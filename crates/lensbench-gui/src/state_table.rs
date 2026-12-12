@@ -170,7 +170,7 @@ const FT_KEYS: [&str; 5] = [
     "solve",
 ];
 
-fn snap_in(c: &Combo, st: Option<&str>) -> SysSnap {
+fn snap_in(c: &impl SysParts, st: Option<&str>) -> SysSnap {
     st.and_then(|n| c.state_snap(n)).unwrap_or_else(|| c.snap())
 }
 
