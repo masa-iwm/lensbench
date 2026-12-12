@@ -18,6 +18,7 @@ pub mod doc_edit;
 pub mod face_edit;
 pub mod i18n;
 pub mod row_view;
+pub mod sys_doc;
 pub mod sys_parts;
 pub mod sysset;
 

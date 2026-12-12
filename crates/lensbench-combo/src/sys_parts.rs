@@ -497,6 +497,64 @@ pub trait SysParts {
     }
 }
 
+/// 系の窓が読み書きする、要素の並びに関わる系の項目（前の絞り・その後の空気・最初の空気・絞りの要素・検出器）
+pub trait SysHead {
+    /// 系の入射の絞り（id の無い先頭の絞り）を置いている
+    fn lead_stop(&self) -> bool;
+    /// 前の絞りの半径（開口が EPD なら使わない）
+    fn stop_semi(&self) -> f64;
+    fn set_stop_semi(&mut self, r: f64);
+    /// 前の絞りから最初の要素まで [mm]
+    fn stop_gap(&self) -> f64;
+    fn set_stop_gap(&mut self, t: f64);
+    /// 最初の要素の前の空気 [mm]（前の絞りが無いとき）
+    fn front_air(&self) -> Option<f64>;
+    fn set_front_air(&mut self, t: Option<f64>);
+    /// 前の絞りを並びの先頭の絞りの要素にする
+    fn make_stop_element(&mut self) -> Option<usize>;
+    /// [`StopAt::Pick`] の番号の要素の名前
+    fn stop_label(&self, k: usize) -> String;
+    /// 最後に置く検出器を替える
+    fn set_detector(&mut self, d: Option<DetectorBlock>);
+}
+
+impl SysHead for Combo {
+    fn lead_stop(&self) -> bool {
+        Combo::lead_stop(self)
+    }
+    fn stop_semi(&self) -> f64 {
+        Combo::stop_semi(self)
+    }
+    fn set_stop_semi(&mut self, r: f64) {
+        Combo::set_stop_semi(self, r);
+    }
+    fn stop_gap(&self) -> f64 {
+        Combo::stop_gap(self)
+    }
+    fn set_stop_gap(&mut self, t: f64) {
+        *self.stop_gap_mut() = t;
+    }
+    fn front_air(&self) -> Option<f64> {
+        Combo::front_air(self)
+    }
+    fn set_front_air(&mut self, t: Option<f64>) {
+        Combo::set_front_air(self, t);
+    }
+    fn make_stop_element(&mut self) -> Option<usize> {
+        Combo::make_stop_element(self)
+    }
+    fn stop_label(&self, k: usize) -> String {
+        self.all()
+            .get(k)
+            .and_then(|l| self.get(l))
+            .map(|p| p.label())
+            .unwrap_or_default()
+    }
+    fn set_detector(&mut self, d: Option<DetectorBlock>) {
+        self.detector = d;
+    }
+}
+
 impl SysParts for Combo {
     fn sys(&self) -> &Project {
         &self.sys
