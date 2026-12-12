@@ -31,6 +31,7 @@ impl<'a, 'b> Ctx<'a, 'b> {
             return Err(format!("{label}: groups are only for an imported .zmx").into());
         }
         // 登録されたカタログの品はメーカーと型番でファイルを引く（無い品は誤り）
+        crate::part_source::item_coats(&self.base, self.env, &src, &mut self.item_coats)?;
         let (path, item, it) = crate::part_source::user_item(&self.base, self.env, &src)?
             .ok_or_else(|| {
                 let (v, p) = src.name();

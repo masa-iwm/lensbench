@@ -1128,7 +1128,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "面ごとの膜（面の名前: 反射面 a・b・c、入口 front（コーナーキューブ）、直角プリズムは in・hyp・out（fold）か\nhyp・a・b（retro））",
+              "description": "面ごとの膜（面の名前: 反射面 a・b・c、入口 front（コーナーキューブ）、直角プリズムは in・hyp・out（fold）か\nhyp・a・b（retro）。直角プリズムの脚の面はどちらの名前でも書け、使い方の名前の膜が当たる）",
               "type": "object"
             },
             "glass": {
@@ -4865,7 +4865,7 @@
                     "additionalProperties": {
                       "type": "string"
                     },
-                    "description": "面ごとの膜（面の名前: 反射面 a・b・c、入口 front（コーナーキューブ）、直角プリズムは in・hyp・out（fold）か\nhyp・a・b（retro））",
+                    "description": "面ごとの膜（面の名前: 反射面 a・b・c、入口 front（コーナーキューブ）、直角プリズムは in・hyp・out（fold）か\nhyp・a・b（retro）。直角プリズムの脚の面はどちらの名前でも書け、使い方の名前の膜が当たる）",
                     "type": "object"
                   },
                   "glass": {

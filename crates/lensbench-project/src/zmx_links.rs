@@ -153,11 +153,14 @@ pub(crate) fn object_surface(r: Option<&crate::sysfile_v2::Row>) -> Result<Surfa
 
 /// 系の膜ファイル: プロジェクトの `coating_file`（base から。そこに無い相対パスは .zmx の膜ファイルと同じく
 /// 材料の検索フォルダ dirs からも探す）、無ければ取り込んだ .zmx の膜ファイル（違うファイルの .zmx が
-/// 2 つ以上なら最初のもの）。違えば注意
+/// 2 つ以上なら最初のもの）、無ければ置いた品のカタログの膜ファイル（items の最初の、あるもの）。違えば注意。
+/// 品の膜が系の膜ファイルに無い（ファイルが無い・読めないを含む）ときも注意（偏光・透過の計算がその面で止まる）
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn coating_file(
     rx: &mut lensbench_core::Prescription,
     zenv: &[(String, f64, f64, bool, Option<std::path::PathBuf>)],
     project: Option<&str>,
+    items: &[crate::part_source::ItemCoats],
     base: &std::path::Path,
     dirs: &[std::path::PathBuf],
     warn: &mut Vec<crate::Note>,
@@ -191,12 +194,109 @@ pub(crate) fn coating_file(
         }
         rx.coating_file = Some(f);
     }
+    item_coating_file(rx, items, warn);
+}
+
+/// 品の膜ファイル（[`coating_file`] の最後の段）。系の膜ファイルを絶対パスにするのもここ
+fn item_coating_file(
+    rx: &mut lensbench_core::Prescription,
+    items: &[crate::part_source::ItemCoats],
+    warn: &mut Vec<crate::Note>,
+) {
+    use crate::{Note, NoteKind};
+    if rx.coating_file.is_none() {
+        rx.coating_file = items
+            .iter()
+            .find(|it| lensbench_core::vfs::exists(&it.file))
+            .map(|it| it.file.clone());
+    }
     // 絶対パスにする（作業フォルダによらない。系ファイルには書く先からの相対パスで書く）
     if let Some(f) = rx.coating_file.as_mut().filter(|f| f.is_relative()) {
         if let Ok(a) = std::path::absolute(&*f) {
             *f = a;
         }
     }
+    // 系の膜ファイルの膜の名前（大文字・小文字は区別しない。読めなければ空）。品のカタログと同じファイルなら見ない
+    // （品の膜はそのファイルにある約束。展開のたびにファイルを読まないため）。違うファイルのときだけ 1 回読む
+    let mut known: Option<Vec<String>> = None;
+    for it in items {
+        if !it.unmodeled.is_empty() {
+            warn.push(Note::new(NoteKind::Coating, None, format!(
+                "{}: the coating {} has no model and is left out; light, polarization and ghost results treat those faces as uncoated",
+                it.label, it.unmodeled
+            )));
+        }
+        let file = std::path::absolute(&it.file).unwrap_or_else(|_| it.file.clone());
+        if it.names.is_empty() || rx.coating_file.as_ref() == Some(&file) {
+            continue;
+        }
+        let known = known.get_or_insert_with(|| {
+            rx.coating_file
+                .as_deref()
+                .map(coat_names_near)
+                .unwrap_or_default()
+        });
+        let miss: Vec<&str> = it
+            .names
+            .iter()
+            .filter(|n| {
+                let u = n.to_uppercase();
+                !known.contains(&u)
+                    && !rx.coat_tables.contains_key(n.as_str())
+                    && !rx
+                        .coating_file
+                        .as_deref()
+                        .is_some_and(|f| model_beside(f, n))
+            })
+            .map(|n| n.as_str())
+            .collect();
+        if miss.is_empty() {
+            continue;
+        }
+        let place = match &rx.coating_file {
+            Some(f) => format!("not in the coating file {}", f.display()),
+            None => "not found (no coating file)".to_string(),
+        };
+        warn.push(Note::new(NoteKind::Coating, None, format!(
+            "{}: coating {} {place}; the catalog's coating file is {}. Polarization and transmission stop at those faces (set coating_file)",
+            it.label,
+            miss.join(", "),
+            it.file.display()
+        )));
+    }
+}
+
+/// 膜ファイル f の膜の名前と、隣の目録 `lbcb-remote.json`（共有の置き場から取る膜）の名前（大文字。読めなければ空）
+fn coat_names_near(f: &std::path::Path) -> Vec<String> {
+    let mut v: Vec<String> = lensbench_core::coating::CoatingFile::load(f)
+        .map(|f| {
+            f.coat
+                .keys()
+                .chain(f.table.keys())
+                .map(|k| k.to_uppercase())
+                .collect()
+        })
+        .unwrap_or_default();
+    let index = f
+        .parent()
+        .unwrap_or(std::path::Path::new(""))
+        .join("lbcb-remote.json");
+    if let Some(files) = lensbench_core::vfs::read(&index)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .and_then(|j| j.get("files")?.as_object().cloned())
+    {
+        v.extend(files.keys().map(|k| k.to_uppercase()));
+    }
+    v
+}
+
+/// 膜ファイル f の隣に膜 name のモデル・表（`<name>.lbcb`・`.lbcm`・`.lbct`・`.lbcs`）があるか
+fn model_beside(f: &std::path::Path, name: &str) -> bool {
+    let d = f.parent().unwrap_or(std::path::Path::new(""));
+    ["lbcb", "lbcm", "lbct", "lbcs"]
+        .iter()
+        .any(|e| lensbench_core::vfs::exists(d.join(format!("{name}.{e}"))))
 }
 
 /// プロジェクトの `macros`。名前で指すので、同じ名前（大文字・小文字を区別しない）のマクロは 2 つ置かない

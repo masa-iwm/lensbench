@@ -877,7 +877,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "面ごとの膜（面の名前: 反射面 a・b・c、入口 front（コーナーキューブ）、直角プリズムは in・hyp・out（fold）か\nhyp・a・b（retro））",
+              "description": "面ごとの膜（面の名前: 反射面 a・b・c、入口 front（コーナーキューブ）、直角プリズムは in・hyp・out（fold）か\nhyp・a・b（retro）。直角プリズムの脚の面はどちらの名前でも書け、使い方の名前の膜が当たる）",
               "type": "object"
             },
             "glass": {
@@ -4450,6 +4450,10 @@
           "description": "品の名前（一覧のページの見出しなど）",
           "type": "string"
         },
+        "unmodeled_coating": {
+          "description": "膜のモデル（膜ファイルの名前）の無い、品の膜（仕様の文字。誘電体の鏡・合う定義の無い帯域の AR など）。\nその面は膜なしで計算し、品を置くと展開の注意に出る（光量・偏光・ゴーストの結果がその面で実物と違う）",
+          "type": "string"
+        },
         "url": {
           "description": "製品ページ",
           "type": "string"
@@ -4756,6 +4760,10 @@
   "properties": {
     "$schema": {
       "description": "このファイルのスキーマ（エディタの補完・検査用。読むときは無視する）",
+      "type": "string"
+    },
+    "coating_file": {
+      "description": "品の面の膜の名前（プリズム・BS の `coat`・`ar`・`faces`、鏡の面の `coating`）を引く膜ファイル（COATING.DAT の形）。\nこのカタログのファイルのフォルダからの相対パス。品を置いたプロジェクトに膜ファイル（プロジェクトの `coating_file`、\n取り込んだ .zmx の膜ファイル）が無ければ、展開した系の膜ファイルになる。あって品の膜がそこに無ければ注意",
       "type": "string"
     },
     "coatings": {

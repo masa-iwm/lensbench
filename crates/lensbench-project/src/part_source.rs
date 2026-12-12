@@ -18,6 +18,7 @@ impl Ctx<'_, '_> {
             );
         }
         if let Some((f, item, b)) = item_block(&self.base, self.env, src)? {
+            item_coats(&self.base, self.env, src, &mut self.item_coats)?;
             return match b {
                 Block::Mirror {
                     surface,
@@ -85,6 +86,97 @@ pub(crate) fn user_item(
     Ok(Some((f.clone(), name.clone(), it.clone())))
 }
 
+/// 品の膜: 品のカタログの膜ファイル（[`UserCatalog::coating_file`]）と、品の面が使う膜の名前
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ItemCoats {
+    /// 品（メーカー・型番か、ファイルと品の名前）
+    pub label: String,
+    /// 膜ファイル（カタログのフォルダから引いたパス）
+    pub file: PathBuf,
+    /// 品の面が使う膜の名前（膜なし・理想膜 `I.xx` を除く。カタログに膜ファイルが無ければ空）
+    pub names: Vec<String>,
+    /// 膜のモデルの無い、品の膜（[`crate::catalog::RawItem::unmodeled_coating`]）
+    pub unmodeled: String,
+}
+
+/// 品 src のカタログに膜ファイルがあり、品が膜の名前を使っていれば、その膜（coats に足す。同じ品は 1 つ）。
+/// 膜のモデルの無い品の膜（`unmodeled_coating`）も
+pub(crate) fn item_coats(
+    base: &Path,
+    env: &Env,
+    src: &PartSource,
+    coats: &mut Vec<ItemCoats>,
+) -> lensbench_core::Result<()> {
+    let Some((f, name, it)) = user_item(base, env, src)? else {
+        return Ok(());
+    };
+    let cat = UserCatalog::load_shared(&f)?;
+    let mut names = Vec::new();
+    if !cat.coating_file.is_empty() {
+        for b in it.blocks() {
+            coat_names(b, &mut names);
+        }
+    }
+    let unmodeled = it.unmodeled_coating.trim().to_string();
+    if names.is_empty() && unmodeled.is_empty() {
+        return Ok(());
+    }
+    let (vendor, part) = src.name();
+    let label = match src {
+        PartSource::Catalog(_) => format!("{vendor} {part}"),
+        PartSource::User(_) => format!("{} {name}", f.display()),
+    };
+    let file = match cat.coating_file.as_str() {
+        "" => PathBuf::new(),
+        c => f.parent().unwrap_or(Path::new("")).join(c),
+    };
+    let c = ItemCoats {
+        label,
+        file,
+        names,
+        unmodeled,
+    };
+    if !coats.contains(&c) {
+        coats.push(c);
+    }
+    Ok(())
+}
+
+/// ブロック b の面が使う膜の名前（プリズム・BS の `coat`・`ar`・`faces`、鏡の面の `coating`、群の中も）を out に足す
+fn coat_names(b: &Block, out: &mut Vec<String>) {
+    let mut add = |c: &str| {
+        let c = c.trim();
+        if !c.is_empty() && !c.starts_with("I.") && !out.iter().any(|o| o == c) {
+            out.push(c.to_string());
+        }
+    };
+    match b {
+        Block::Prism { spec, .. } => {
+            for c in [&spec.coat, &spec.ar]
+                .into_iter()
+                .chain(spec.faces.values())
+            {
+                add(c);
+            }
+        }
+        Block::Splitter { spec, .. } => {
+            for c in [&spec.coat, &spec.ar]
+                .into_iter()
+                .chain(spec.faces.values())
+            {
+                add(c);
+            }
+        }
+        Block::Mirror { surface, .. } => add(&surface.coating),
+        Block::Group { blocks, .. } => {
+            for b in blocks {
+                coat_names(b, out);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// [`user_item`] の品のブロック（ブロック 1 つの品だけ。ほかは誤り）
 pub(crate) fn item_block(
     base: &Path,
@@ -126,16 +218,21 @@ fn sourced(v: &[Block]) -> bool {
 }
 
 /// カタログの BS・プリズム（`source`）の中身を品から引いたプロジェクト（`source` のある BS・プリズムが無ければ None）
-pub(crate) fn resolve_parts(p: &Project, env: &Env) -> lensbench_core::Result<Option<Project>> {
+/// と、品の膜（[`ItemCoats`]）
+pub(crate) fn resolve_parts(
+    p: &Project,
+    env: &Env,
+) -> lensbench_core::Result<(Option<Project>, Vec<ItemCoats>)> {
     if !sourced(&p.blocks) {
-        return Ok(None);
+        return Ok((None, Vec::new()));
     }
     let mut q = p.clone();
     // 品のガラスのカタログは、取り込み（import）と同じにプロジェクトのものに足す
     let mut cats = std::mem::take(&mut q.glass_catalogs);
-    fill(&mut q.blocks, env, &mut cats)?;
+    let mut coats = Vec::new();
+    fill(&mut q.blocks, env, &mut cats, &mut coats)?;
     q.glass_catalogs = cats;
-    Ok(Some(q))
+    Ok((Some(q), coats))
 }
 
 /// 品（src）のガラスのカタログを cats に足す（同じ名前は 1 つ）
@@ -150,14 +247,19 @@ fn item_cats(src: &PartSource, env: &Env, cats: &mut Vec<String>) -> lensbench_c
     Ok(())
 }
 
-fn fill(v: &mut [Block], env: &Env, cats: &mut Vec<String>) -> lensbench_core::Result<()> {
+fn fill(
+    v: &mut [Block],
+    env: &Env,
+    cats: &mut Vec<String>,
+    coats: &mut Vec<ItemCoats>,
+) -> lensbench_core::Result<()> {
     for b in v {
         match b {
             Block::Splitter {
                 id, source, spec, ..
             } => {
                 for l in [&mut spec.ports.b, &mut spec.ports.c, &mut spec.ports.d] {
-                    fill(l, env, cats)?;
+                    fill(l, env, cats, coats)?;
                 }
                 let Some(src) = source.take() else { continue };
                 if *spec != usage(spec) {
@@ -168,6 +270,7 @@ fn fill(v: &mut [Block], env: &Env, cats: &mut Vec<String>) -> lensbench_core::R
                 }
                 let mut body = splitter_item(&src, env).map_err(|e| format!("BS {id}: {e}"))?;
                 item_cats(&src, env, cats)?;
+                item_coats(&env.base, env, &src, coats)?;
                 body.angle = spec.angle;
                 body.arm = spec.arm;
                 body.ports = std::mem::take(&mut spec.ports);
@@ -191,6 +294,7 @@ fn fill(v: &mut [Block], env: &Env, cats: &mut Vec<String>) -> lensbench_core::R
                     format!("prism {name}: {e}")
                 })?;
                 item_cats(&src, env, cats)?;
+                item_coats(&env.base, env, &src, coats)?;
                 body.mode = use_.mode;
                 body.roll = use_.roll;
                 body.offset = use_.offset;
@@ -198,7 +302,7 @@ fn fill(v: &mut [Block], env: &Env, cats: &mut Vec<String>) -> lensbench_core::R
                 body.clip = use_.clip;
                 *spec = body;
             }
-            Block::Group { blocks, .. } => fill(blocks, env, cats)?,
+            Block::Group { blocks, .. } => fill(blocks, env, cats, coats)?,
             _ => {}
         }
     }

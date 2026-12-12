@@ -1027,16 +1027,25 @@ pub(crate) fn expand_mode(
     mode: Mode,
 ) -> Result<crate::expand::Walk, crate::ExpandError> {
     // カタログの BS・プリズムの中身を品から（ブロックの位置は変わらないので、誤りのブロックの道はそのまま）
-    let resolved = crate::part_source::resolve_parts(p, env)
+    let (resolved, coats) = crate::part_source::resolve_parts(p, env)
         .map_err(|error| crate::ExpandError { error, block: None })?;
     let p = resolved.as_ref().unwrap_or(p);
     let mut failed = None;
-    crate::expand::expand_body(p, env, path, search, cache, within, &mut failed, mode).map_err(
-        |error| crate::ExpandError {
-            error,
-            block: failed.map(|n| crate::BlockAt::new(&p.blocks, n)),
-        },
+    crate::expand::expand_body(
+        p,
+        env,
+        path,
+        search,
+        cache,
+        within,
+        &mut failed,
+        mode,
+        coats,
     )
+    .map_err(|error| crate::ExpandError {
+        error,
+        block: failed.map(|n| crate::BlockAt::new(&p.blocks, n)),
+    })
 }
 
 /// BS の置き方（[`splitter_places`]）を cache に覚えて使い回す（合流のある系は展開のたびに置き方が要るので、

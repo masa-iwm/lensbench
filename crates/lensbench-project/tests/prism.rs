@@ -581,3 +581,204 @@ fn catalog_parts_bring_their_glass_catalogs() {
     }
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// 品のカタログの膜ファイル（`coating_file`）: 斜面に金属膜（`faces` の `hyp`）の直角プリズムの品を置くと、系の膜ファイルが
+/// カタログのものになり、斜面の反射は硝材と金属の境の Fresnel（手計算）になる（膜ファイルが無いと内部全反射の 1）。
+/// プロジェクトの膜ファイルに品の膜が無いとき・カタログの膜ファイルが無いときは注意。金属の層は厚く（2 波長）して、
+/// 鏡の基板（既定の金属）が効かないようにする
+#[test]
+fn catalog_coating_file_brings_metal_faces() {
+    let dir = std::env::temp_dir().join(format!("lensbench-itemcoat-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (nm, km) = (0.8, 6.0);
+    std::fs::write(
+        dir.join("coat.dat"),
+        format!("MATE ALX\n0.4 {nm} -{km}\n0.9 {nm} -{km}\n\nCOAT METALX\nALX 2\n"),
+    )
+    .unwrap();
+    std::fs::write(dir.join("other.dat"), "COAT AR1\nMGF2 0.25\n").unwrap();
+    let item = serde_json::json!({"kind": "prism", "glass_catalogs": ["SCHOTT"],
+        "blocks": [{"type": "prism", "kind": "right_angle", "size": 10, "glass": "N-BK7",
+                    "faces": {"hyp": "METALX"}}]});
+    let write = |name: &str, coat: &str| {
+        std::fs::write(
+            dir.join(name),
+            serde_json::json!({"version": 1, "vendor": "T", "coating_file": coat,
+                               "items": {"RA": item, "M": {"kind": "mirror", "blocks": [
+                                   {"type": "mirror", "surface": {"semi": 10, "coating": "METALX"}}]}}})
+            .to_string(),
+        )
+        .unwrap();
+        dir.join(name).display().to_string().replace('\\', "/")
+    };
+    let cat = write("cat.json", "coat.dat");
+    let missing = write("missing.json", "none.dat");
+    let block = |path: &str| {
+        format!(
+            r#"{{"type": "prism", "id": "P", "source": {{"user": {{"path": "{path}", "item": "RA"}}}}}}"#
+        )
+    };
+    let x = expand(
+        &project("[[0, 0]]", &block(&cat)),
+        &env(),
+        &ExpandOpts::default(),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let s = x.system;
+    assert_eq!(
+        s.coating_file.as_deref(),
+        Some(dir.join("coat.dat").as_path())
+    );
+    assert!(
+        x.notes.iter().all(|n| !n.text.contains("METALX")),
+        "{:?}",
+        x.notes
+    );
+    // 偏光 x（斜面の s）・y（p）の強度: 入口・出口の垂直の透過 T² と斜面の |r|²
+    let co = Coatings::for_system(&s).unwrap();
+    let one = C64::new(1.0, 0.0);
+    let zero = C64::new(0.0, 0.0);
+    let t = s
+        .try_trace_pol(
+            FieldSel::Index(0),
+            &[0.0],
+            &[0.0],
+            None,
+            PolIn::new(&[[one, zero], [zero, one]], &co).no_phase(),
+        )
+        .unwrap();
+    let power: [f64; 2] = [0, 1].map(|i| t.e[0][i].iter().map(|z| z.norm_sqr()).sum());
+    let k = s.surfaces.iter().position(|q| q.is_mirror()).unwrap();
+    let n1 = s.n(k)[0];
+    let n2 = C64::new(nm, km);
+    let (c1, s1) = (0.5f64.sqrt(), 0.5f64.sqrt());
+    let c2 = (C64::new(1.0, 0.0) - (n1 * s1 / n2).powi(2)).sqrt();
+    let rs = (n1 * c1 - n2 * c2) / (n1 * c1 + n2 * c2);
+    let rp = (n2 * c1 - n1 * c2) / (n2 * c1 + n1 * c2);
+    let tt = (4.0 * n1 / (1.0 + n1).powi(2)).powi(2);
+    for (p, r) in power.iter().zip([rs, rp]) {
+        let want = tt * r.norm_sqr();
+        assert!((p - want).abs() < 1e-9, "{p} vs {want}");
+        assert!(want < 0.95 * tt, "{want}");
+    }
+    // プロジェクトの膜ファイルに品の膜が無い: 系の膜ファイルはプロジェクトのもので、注意
+    let mut p = project("[[0, 0]]", &block(&cat));
+    p.coating_file = Some(dir.join("other.dat").display().to_string());
+    let x = expand(&p, &env(), &ExpandOpts::default()).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        x.system.coating_file.as_deref(),
+        Some(dir.join("other.dat").as_path())
+    );
+    assert!(
+        x.notes
+            .iter()
+            .any(|n| n.text.contains("METALX") && n.text.contains("other.dat")),
+        "{:?}",
+        x.notes
+    );
+    // 鏡の品も同じ
+    let m = format!(
+        r#"{{"type": "mirror", "fold": [45, 0], "source": {{"user": {{"path": "{cat}", "item": "M"}}}}}}"#
+    );
+    let x = expand(&project("[[0, 0]]", &m), &env(), &ExpandOpts::default())
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        x.system.coating_file.as_deref(),
+        Some(dir.join("coat.dat").as_path())
+    );
+    // カタログの膜ファイルが無い: 膜ファイルなしで、注意
+    let x = expand(
+        &project("[[0, 0]]", &block(&missing)),
+        &env(),
+        &ExpandOpts::default(),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert!(x.system.coating_file.is_none());
+    assert!(
+        x.notes
+            .iter()
+            .any(|n| n.text.contains("METALX") && n.text.contains("none.dat")),
+        "{:?}",
+        x.notes
+    );
+    // 膜ファイルの隣の目録（lbcb-remote.json）にある膜は、その膜ファイルにあるとみなす（注意なし）
+    let sub = dir.join("store");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::write(sub.join("plain.dat"), "COAT AR1\nMGF2 0.25\n").unwrap();
+    std::fs::write(
+        sub.join("lbcb-remote.json"),
+        r#"{"version": 1, "files": {"METALX": "0000000000000000"}}"#,
+    )
+    .unwrap();
+    let mut p = project("[[0, 0]]", &block(&cat));
+    p.coating_file = Some(sub.join("plain.dat").display().to_string());
+    let x = expand(&p, &env(), &ExpandOpts::default()).unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        x.notes.iter().all(|n| !n.text.contains("METALX")),
+        "{:?}",
+        x.notes
+    );
+    // 膜のモデルの無い品の膜（unmodeled_coating）: 置くと注意
+    std::fs::write(
+        dir.join("unmod.json"),
+        serde_json::json!({"version": 1, "vendor": "T", "items": {"RA": {
+            "kind": "prism", "glass_catalogs": ["SCHOTT"], "unmodeled_coating": "V-Coat Multilayer",
+            "blocks": [{"type": "prism", "kind": "right_angle", "size": 10, "glass": "N-BK7"}]}}})
+        .to_string(),
+    )
+    .unwrap();
+    let unmod = dir
+        .join("unmod.json")
+        .display()
+        .to_string()
+        .replace('\\', "/");
+    let x = expand(
+        &project("[[0, 0]]", &block(&unmod)),
+        &env(),
+        &ExpandOpts::default(),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert!(x.system.coating_file.is_none());
+    assert!(
+        x.notes
+            .iter()
+            .any(|n| n.text.contains("V-Coat Multilayer") && n.text.contains("uncoated")),
+        "{:?}",
+        x.notes
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// 直角プリズムの脚の面は fold の in・out と retro の a・b のどちらの名前でも膜を書け、使い方の名前の膜が当たる（カタログの
+/// 品は 4 つとも書けば、置くときの使い方によらない）。理想膜 I.5 の脚: fold は入口・出口の透過 0.5 × 0.5、retro は脚の反射
+/// 0.5 × 0.5（斜面の入口・出口は膜なしの Fresnel）
+#[test]
+fn right_angle_legs_take_both_names() {
+    let faces = r#""faces": {"in": "I.5", "out": "I.5", "a": "I.5", "b": "I.5"}"#;
+    let power = |mode: &str| -> f64 {
+        let s = sys(&project(
+            "[[0, 0]]",
+            &format!(
+                r#"{{"type": "prism", "kind": "right_angle", "size": 10, "glass": "N-BK7", "mode": "{mode}", "offset": [0, 2], {faces}}}"#
+            ),
+        ));
+        let co = Coatings::for_system(&s).unwrap();
+        let one = C64::new(1.0, 0.0);
+        let zero = C64::new(0.0, 0.0);
+        let t = s
+            .try_trace_pol(
+                FieldSel::Index(0),
+                &[0.0],
+                &[0.0],
+                None,
+                PolIn::new(&[[one, zero]], &co).no_phase(),
+            )
+            .unwrap();
+        t.e[0][0].iter().map(|z| z.norm_sqr()).sum()
+    };
+    assert!((power("fold") - 0.25).abs() < 1e-12, "{}", power("fold"));
+    let n = 1.515089_f64;
+    let t = 4.0 * n / (1.0 + n).powi(2);
+    let r = power("retro");
+    assert!((r - 0.25 * t * t).abs() < 1e-4, "{r}");
+}

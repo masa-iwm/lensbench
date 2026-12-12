@@ -411,6 +411,7 @@ pub(crate) fn expand_body(
     within: &[Loading],
     failed: &mut Option<NodePath>,
     mode: splitter::Mode,
+    item_coats: Vec<crate::part_source::ItemCoats>,
 ) -> lensbench_core::Result<Walk> {
     {
         let mut ids = Vec::new();
@@ -478,6 +479,7 @@ pub(crate) fn expand_body(
         prisms: Default::default(),
         frames: Vec::new(),
         zenv: Vec::new(),
+        item_coats,
         import_tables: Vec::new(),
         nodes: node_paths(&p.blocks),
         leaf: Vec::new(),
@@ -778,6 +780,7 @@ pub(crate) fn expand_body(
         &mut rx,
         &c.zenv,
         p.coating_file.as_deref(),
+        &c.item_coats,
         &env.base,
         &env.glass_dirs,
         &mut warn,

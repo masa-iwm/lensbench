@@ -89,7 +89,7 @@ pub struct PrismSpec {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub ar: String,
     /// 面ごとの膜（面の名前: 反射面 a・b・c、入口 front（コーナーキューブ）、直角プリズムは in・hyp・out（fold）か
-    /// hyp・a・b（retro））
+    /// hyp・a・b（retro）。直角プリズムの脚の面はどちらの名前でも書け、使い方の名前の膜が当たる）
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub faces: BTreeMap<String, String>,
     /// 反射面の順（面の名前を当たる順に並べる、例 "bca"）。省くと光軸が通る順
@@ -190,14 +190,14 @@ impl PrismSpec {
         }
     }
 
-    /// 膜を書ける面の名前
+    /// 膜を書ける面の名前。直角プリズムの脚の面は fold で in・out、retro で a・b と呼び、どちらの名前も書ける（使い方の
+    /// 名前の膜が当たる。カタログの品は両方に書けば、置くときの使い方によらず脚に膜が付く）
     fn face_names(&self) -> Vec<&'static str> {
-        match (self.kind, self.mode) {
-            (PrismKind::CornerCube, _) if self.solid() => vec!["front", "a", "b", "c"],
-            (PrismKind::CornerCube, _) => vec!["a", "b", "c"],
-            (PrismKind::RightAngle, RightUse::Fold) => vec!["in", "hyp", "out"],
-            (PrismKind::RightAngle, RightUse::Retro) => vec!["hyp", "a", "b"],
-            (PrismKind::Roof, _) | (PrismKind::KnifeEdge, _) => vec!["a", "b"],
+        match self.kind {
+            PrismKind::CornerCube if self.solid() => vec!["front", "a", "b", "c"],
+            PrismKind::CornerCube => vec!["a", "b", "c"],
+            PrismKind::RightAngle => vec!["in", "hyp", "out", "a", "b"],
+            PrismKind::Roof | PrismKind::KnifeEdge => vec!["a", "b"],
         }
     }
 

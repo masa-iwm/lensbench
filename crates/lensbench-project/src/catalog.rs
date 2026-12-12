@@ -23,6 +23,11 @@ pub struct UserCatalog {
     /// カタログの品が使う膜（名前 → フィルタの透過特性・表）。品の面の `coat` に名前を書く
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub coatings: BTreeMap<String, filter::CoatSpec>,
+    /// 品の面の膜の名前（プリズム・BS の `coat`・`ar`・`faces`、鏡の面の `coating`）を引く膜ファイル（COATING.DAT の形）。
+    /// このカタログのファイルのフォルダからの相対パス。品を置いたプロジェクトに膜ファイル（プロジェクトの `coating_file`、
+    /// 取り込んだ .zmx の膜ファイル）が無ければ、展開した系の膜ファイルになる。あって品の膜がそこに無ければ注意
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub coating_file: String,
 }
 
 impl Default for UserCatalog {
@@ -34,6 +39,7 @@ impl Default for UserCatalog {
             url_template: String::new(),
             overlay: BTreeMap::new(),
             coatings: BTreeMap::new(),
+            coating_file: String::new(),
         }
     }
 }
@@ -65,6 +71,8 @@ pub struct UserItem {
     pub title: String,
     /// データを作ったときのメモ（読めなかった欄など）
     pub notes: Vec<String>,
+    /// 膜のモデルの無い、品の膜（[`RawItem::unmodeled_coating`]）
+    pub unmodeled_coating: String,
 }
 
 /// 品の中身
@@ -160,6 +168,10 @@ pub struct RawItem {
     /// データを作ったときのメモ（読めなかった欄など）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
+    /// 膜のモデル（膜ファイルの名前）の無い、品の膜（仕様の文字。誘電体の鏡・合う定義の無い帯域の AR など）。
+    /// その面は膜なしで計算し、品を置くと展開の注意に出る（光量・偏光・ゴーストの結果がその面で実物と違う）
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub unmodeled_coating: String,
 }
 
 impl TryFrom<RawItem> for UserItem {
@@ -206,6 +218,7 @@ impl TryFrom<RawItem> for UserItem {
             checked: r.checked,
             title: r.title,
             notes: r.notes,
+            unmodeled_coating: r.unmodeled_coating,
         })
     }
 }
@@ -224,6 +237,7 @@ impl From<UserItem> for RawItem {
             checked: u.checked,
             title: u.title,
             notes: u.notes,
+            unmodeled_coating: u.unmodeled_coating,
             ..Default::default()
         };
         match u.body {
