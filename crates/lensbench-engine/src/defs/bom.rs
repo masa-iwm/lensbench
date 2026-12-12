@@ -143,6 +143,38 @@ struct Placed {
     axis: Option<[f64; 3]>,
 }
 
+/// 凸多面体（点を囲む形、mm）の体積 [cm³]（面ごとの錐の和。処方の要素の体積と同じ単位。点が足りない・平らなら NaN）
+fn solid_volume(pts: &[[f64; 3]]) -> f64 {
+    use lensbench_core::math::{cross, dot, sub};
+    let Some(p) = lensbench_export::scene::Poly::hull(pts) else {
+        return f64::NAN;
+    };
+    p.faces
+        .iter()
+        .map(|(n, ix)| {
+            // 面の多角形の面積（頂点は法線のまわりに並ぶ。最初の頂点からの扇）× 原点からの高さ / 3
+            let o = p.pts[ix[0]];
+            let area = ix
+                .windows(2)
+                .skip(1)
+                .map(|w| dot(*n, cross(sub(p.pts[w[0]], o), sub(p.pts[w[1]], o))))
+                .sum::<f64>()
+                / 2.0;
+            area * dot(*n, p.pts[ix[0]]) / 3.0
+        })
+        .sum::<f64>()
+        .abs()
+        / 1000.0
+}
+
+/// 硝材の密度 [g/cm³]（ガラスカタログの値、無ければ NaN）
+fn glass_density(s: &System, glass: &str) -> f64 {
+    s.glasses
+        .get(glass)
+        .and_then(|g| g.props)
+        .map_or(f64::NAN, |p| p.density)
+}
+
 /// 系 s の品の質量・大域の座標を足す
 fn place(s: &System, items: Vec<Item>) -> Vec<Placed> {
     let els = lensbench_analysis::defs::presc::glass_elements(s);
@@ -164,9 +196,26 @@ fn place(s: &System, items: Vec<Item>) -> Vec<Placed> {
         .into_iter()
         .map(|item| {
             let inside = |j: usize| item.spans.iter().any(|r| r[0] <= j && j <= r[1]);
-            let mine: Vec<_> = els.iter().filter(|e| inside(e.first)).collect();
+            // 面の並びで形の決まらない立体（プリズム）は描く形（凸多面体）の体積で、その面の要素は数えない
+            let solids: Vec<_> = s
+                .solids
+                .iter()
+                .filter(|d| inside(d.surface) || d.surfaces.iter().any(|&j| inside(j)))
+                .collect();
+            let in_solid = |j: usize| solids.iter().any(|d| d.surfaces.contains(&j));
+            let mine: Vec<f64> = els
+                .iter()
+                .filter(|e| inside(e.first) && !in_solid(e.first))
+                .map(|e| e.mass)
+                .chain(
+                    solids
+                        .iter()
+                        .filter(|d| !d.glass.is_empty())
+                        .map(|d| solid_volume(&d.pts) * glass_density(s, &d.glass)),
+                )
+                .collect();
             let mass = (!mine.is_empty())
-                .then(|| mine.iter().map(|e| e.mass).sum::<f64>())
+                .then(|| mine.iter().sum::<f64>())
                 .filter(|m| m.is_finite());
             let no_density = !mine.is_empty() && mass.is_none();
             let (vertex, axis) = if let Some(name) = &item.mech {

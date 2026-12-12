@@ -2802,3 +2802,67 @@ fn optimize_ranges_start_from_the_state() {
     assert!(err.contains("states move it to different values"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// プリズムの質量は形（描く凸多面体）の体積 × 密度: 直角プリズム（脚 6・長さ 6 の三角柱）と、中実のコーナーキューブ
+/// （入口の径の円柱と 3 面の角の重なり、体積は数値積分）。中空のプリズム（鏡の板）は質量なし
+#[test]
+fn bom_prism_mass_from_its_shape() {
+    // 組み込みの SCHOTT の N-BK7 の密度
+    let rho = 2.51;
+    let (ok, out, err) = run(&["bom", "examples/projects/P25_delay_line.json", "--json"]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let mass = |at: &str| {
+        v["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["at"] == at)
+            .map(|r| r["mass_g"].clone())
+            .unwrap()
+    };
+    let want = 6.0 * 6.0 / 2.0 * 6.0 / 1000.0 * rho;
+    let got = mass("R1").as_f64().unwrap();
+    assert!((got - want).abs() < 1e-9 * want, "R1 {got} {want}");
+    assert!(mass("V1").is_null(), "{v}");
+    // コーナーキューブ: 径 a・深さ h。頂点の下の点の高さは h + √2 (x cos t + y sin t) の 3 方向の最小
+    let (a, h) = (25.4, 19.1);
+    let dir = std::env::temp_dir().join(format!("lensbench-bom-cc-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("cc.json");
+    let p = serde_json::json!({
+        "format": "lensbench-project", "format_version": 2, "glass_catalogs": ["SCHOTT"],
+        "wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 4},
+        "blocks": [
+            {"type": "stop", "semi": 2}, {"type": "air", "t": 10},
+            {"type": "prism", "id": "CC", "kind": "corner_cube", "size": a, "depth": h, "glass": "N-BK7"},
+            {"type": "air", "t": 10}
+        ]
+    });
+    std::fs::write(&f, p.to_string()).unwrap();
+    let (ok, out, err) = run(&["bom", f.to_str().unwrap(), "--json"]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let got = v["rows"][0]["mass_g"].as_f64().unwrap();
+    let (nr, nt) = (600, 720);
+    let r0 = a / 2.0;
+    let mut vol = 0.0;
+    for i in 0..nr {
+        let r = (i as f64 + 0.5) / nr as f64 * r0;
+        for j in 0..nt {
+            let th = (j as f64 + 0.5) / nt as f64 * std::f64::consts::TAU;
+            let (x, y) = (r * th.cos(), r * th.sin());
+            let z = (0..3)
+                .map(|k| {
+                    let t = (90.0 + 120.0 * k as f64).to_radians();
+                    h + 2f64.sqrt() * (x * t.cos() + y * t.sin())
+                })
+                .fold(f64::INFINITY, f64::min);
+            vol += z.max(0.0) * r * (r0 / nr as f64) * (std::f64::consts::TAU / nt as f64);
+        }
+    }
+    let want = vol / 1000.0 * rho;
+    // 描く形は円を多角形で近づける
+    assert!((got - want).abs() < 3e-3 * want, "CC {got} {want}");
+    std::fs::remove_dir_all(&dir).ok();
+}
