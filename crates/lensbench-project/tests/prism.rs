@@ -605,7 +605,11 @@ fn catalog_coating_file_brings_metal_faces() {
             dir.join(name),
             serde_json::json!({"version": 1, "vendor": "T", "coating_file": coat,
                                "items": {"RA": item, "M": {"kind": "mirror", "blocks": [
-                                   {"type": "mirror", "surface": {"semi": 10, "coating": "METALX"}}]}}})
+                                   {"type": "mirror", "surface": {"semi": 10, "coating": "METALX"}}]},
+                                 "W": {"kind": "window", "glass_catalogs": ["SCHOTT"], "blocks": [
+                                   {"type": "lens", "source": {"surfaces": [
+                                       {"semi": 5, "t": 2, "medium": "N-BK7", "coating": "METALX"},
+                                       {"semi": 5, "coating": "METALX"}]}}]}}})
             .to_string(),
         )
         .unwrap();
@@ -681,6 +685,15 @@ fn catalog_coating_file_brings_metal_faces() {
         r#"{{"type": "mirror", "fold": [45, 0], "source": {{"user": {{"path": "{cat}", "item": "M"}}}}}}"#
     );
     let x = expand(&project("[[0, 0]]", &m), &env(), &ExpandOpts::default())
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        x.system.coating_file.as_deref(),
+        Some(dir.join("coat.dat").as_path())
+    );
+    // 面を直接書いた玉の品（窓）も同じ
+    let w =
+        format!(r#"{{"type": "import", "source": {{"user": {{"path": "{cat}", "item": "W"}}}}}}"#);
+    let x = expand(&project("[[0, 0]]", &w), &env(), &ExpandOpts::default())
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
         x.system.coating_file.as_deref(),

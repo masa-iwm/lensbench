@@ -142,7 +142,8 @@ pub(crate) fn item_coats(
     Ok(())
 }
 
-/// ブロック b の面が使う膜の名前（プリズム・BS の `coat`・`ar`・`faces`、鏡の面の `coating`、群の中も）を out に足す
+/// ブロック b の面が使う膜の名前（プリズム・BS の `coat`・`ar`・`faces`、鏡の面・面を直接書いた玉の面の `coating`、群の中も）を
+/// out に足す
 fn coat_names(b: &Block, out: &mut Vec<String>) {
     let mut add = |c: &str| {
         let c = c.trim();
@@ -168,6 +169,14 @@ fn coat_names(b: &Block, out: &mut Vec<String>) {
             }
         }
         Block::Mirror { surface, .. } => add(&surface.coating),
+        Block::Lens {
+            source: LensSource::Surfaces { surfaces },
+            ..
+        } => {
+            for q in surfaces {
+                add(&q.coating);
+            }
+        }
         Block::Group { blocks, .. } => {
             for b in blocks {
                 coat_names(b, out);
