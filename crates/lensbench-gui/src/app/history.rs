@@ -837,7 +837,9 @@ impl Core {
             ));
             return;
         };
-        self.d.doc.combo = c;
+        // 戻した段の文書をそのまま正と組合せにする（段は文書の写しなので、差の操作にしない。組合せは前に作った
+        // ものなので、作り直すと文書に出ない値（空気の id の残りなど）が変わる）
+        self.d.doc.replace(c);
         self.d.combo_hist.adopt(&mut self.d.doc);
         {
             let p = self.d.doc.project();

@@ -286,7 +286,16 @@ impl Core {
         let rows = &self.d.sys.ld_rows;
         let now =
             |f: &crate::state_table::Face| -> Option<Value> { face_now(rows, &faces, &cbs, f) };
-        crate::state_table::apply_picks(&mut self.d.doc.combo, &self.d.p.states.base_cache, &now)
+        let mut c = self.d.doc.combo.clone();
+        if !crate::state_table::apply_picks(&mut c, &self.d.p.states.base_cache, &now) {
+            return false;
+        }
+        // 正との差の操作で当てる（組合せを直接置かない）
+        if let Err(e) = self.apply_combo(c) {
+            self.fail(e);
+            return false;
+        }
+        true
     }
 
     /// 組合せの要素の面（場所・要素の面の番号）→ 今の系の面の番号（今の経路の要素だけ）

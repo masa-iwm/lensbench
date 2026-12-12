@@ -171,6 +171,22 @@ impl ComboDoc {
         self.views.get(&self.combo)
     }
 
+    /// 文書を丸ごと組合せ c のものにする（元に戻すの段の写し・開いた文書）。正は c の文書（書けなければ正なし）
+    pub(crate) fn replace(&mut self, mut c: Combo) {
+        c.freeze_ids();
+        match crate::app::doc_file::doc_of(&c) {
+            Ok(t) => self.set_truth(c, t),
+            Err(e) => {
+                self.combo = c;
+                self.seen = Some(self.combo.clone());
+                self.rev += 1;
+                self.truth = None;
+                self.truth_err = Some(e);
+                self.views.set_rev(self.rev);
+            }
+        }
+    }
+
     /// 文書の操作を当てた正 truth と、それから作った組合せ combo にする（組合せと正の差を取り直さない）。版を進め、
     /// 画面の行も正から作る
     pub(crate) fn set_truth(&mut self, mut combo: Combo, truth: lensbench_project::Project) {
