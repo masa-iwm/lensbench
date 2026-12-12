@@ -221,6 +221,20 @@ impl ComboDoc {
         );
     }
 
+    /// 多重構成の表が読む文書（文書の正と、状態を当てた写し）。正が無い・組合せと合っていなければ None
+    pub(crate) fn mc_doc(&self) -> Option<std::rc::Rc<crate::state_table::McDoc>> {
+        let t = self.truth.as_ref().filter(|_| self.truth_err.is_none())?;
+        let c = &self.combo_;
+        Some(self.views.mc(self.rev, || {
+            crate::state_table::McDoc::of(
+                t,
+                c.active_state(),
+                lensbench_combo::sys_parts::SysParts::sys_own(c),
+            )
+            .with_comments(c.mc_comments.clone())
+        }))
+    }
+
     /// 文書の行（今の組合せの保存の形から作る。組合せが前に作ったときと同じなら作り直さない）
     pub(crate) fn view(&self) -> std::rc::Rc<DocView> {
         self.views.get(&self.combo_)

@@ -3,11 +3,8 @@
 
 use super::*;
 use crate::combo::McComment;
-#[cfg(test)]
 use lensbench_combo::block_read::BlockRead;
-#[cfg(test)]
 use lensbench_combo::sys_doc::SysDoc;
-#[cfg(test)]
 use lensbench_project::{Block, ImportSource, Project};
 
 /// 表が読む要素の値。要素はブロックの id で指し、st は状態（None は基本）。要素が無い・値を持たない要素は None
@@ -261,20 +258,26 @@ impl McRead for Combo {
     }
 }
 
-#[cfg(test)]
+/// 要素の一覧と、要素ごとの後の空気の id・折り返しの角度で置く鏡か
+type ElemIndex = (Vec<McElem>, HashMap<Id, (Option<Id>, bool)>);
+
 /// 文書の読み口: 文書の正と、状態ごとにそれを当てた写し
 pub(crate) struct McDoc {
     base: Project,
-    states: Vec<(String, Project)>,
+    /// 状態ごとにそれを当てた写し（読むときに作る。当てられない状態は None）
+    states: Vec<(String, std::cell::OnceCell<Option<Project>>)>,
     /// 系の値（状態ごとの値の規則は組合せと同じ [`SysParts`]）
     sys: SysDoc,
+    /// 読んだ系の値（基本と状態ごと。表は行ごと・状態ごとに読むので覚える）
+    snaps: std::cell::RefCell<HashMap<Option<String>, SysSnap>>,
+    /// 要素（[`McRead::elems`]）と、要素ごとの後の空気の id・折り返しの角度で置く鏡か（読むときに作る）
+    elems: std::cell::OnceCell<ElemIndex>,
     /// 群の名前と役目を持つか（[`McRead::groups`]）
     groups: Vec<(String, bool)>,
     /// コメント行（見え方の `gui.view.mc_comments`）
     comments: Vec<McComment>,
 }
 
-#[cfg(test)]
 /// 並び blocks の中の id の要素と、同じ並びの次の空気（要素の後の空気）
 fn find<'a>(blocks: &'a [Block], id: &str) -> Option<(&'a Block, Option<&'a Block>)> {
     for (i, b) in blocks.iter().enumerate() {
@@ -303,7 +306,6 @@ fn find<'a>(blocks: &'a [Block], id: &str) -> Option<(&'a Block, Option<&'a Bloc
     None
 }
 
-#[cfg(test)]
 impl McDoc {
     /// 文書 p と見え方（今の状態 state・この状態だけの系の値を使う状態 sys_own）から作る（当てられない状態は
     /// 読めない状態にする）
@@ -315,12 +317,14 @@ impl McDoc {
         let states = p
             .states
             .iter()
-            .filter_map(|s| Some((s.name.clone(), p.with_state(&s.name).ok()?)))
+            .map(|s| (s.name.clone(), std::cell::OnceCell::new()))
             .collect();
         McDoc {
             base: p.clone(),
             states,
             sys: SysDoc::new(p, state, sys_own),
+            snaps: Default::default(),
+            elems: Default::default(),
             groups: group_names(&p.blocks),
             comments: p
                 .gui
@@ -332,10 +336,69 @@ impl McDoc {
         }
     }
 
+    /// 要素の一覧と、要素ごとの後の空気の id・折り返しの角度で置く鏡か
+    fn index(&self) -> &ElemIndex {
+        self.elems.get_or_init(|| {
+            let es = self.make_elems();
+            let at = es
+                .iter()
+                .filter_map(|e| {
+                    let (b, air) = self.block(&e.id, None)?;
+                    let fold = matches!(b, Block::Mirror { back: false, .. });
+                    Some((e.id.clone(), (air.map(|a| a.id().to_string()), fold)))
+                })
+                .collect();
+            (es, at)
+        })
+    }
+
+    fn make_elems(&self) -> Vec<McElem> {
+        let mut out = Vec::new();
+        walk_elems(&self.base.blocks, &mut |b| {
+            // id の無いブロック（先頭の絞り）は表から指せない
+            if b.id().is_empty() {
+                return;
+            }
+            let file = matches!(
+                b,
+                Block::Import {
+                    source: ImportSource::File(_),
+                    ..
+                }
+            );
+            let mirror = matches!(b, Block::Mirror { .. });
+            // つなぎ・通過は組合せで編めない要素（ON/OFF・置き方の行が無い）
+            let stop = matches!(
+                b,
+                Block::Stop { .. } | Block::Join { .. } | Block::Pass { .. }
+            );
+            out.push(McElem {
+                id: b.id().to_string(),
+                on: !stop,
+                range: file,
+                place: place_ks(mirror, !stop && !aperture(b)),
+                zgroups: match b {
+                    Block::Import { groups, .. } => groups.len(),
+                    _ => 0,
+                },
+            });
+        });
+        out
+    }
+
+    /// 多重構成の表のコメント行を cs に（GUI の文書の正は見え方 `gui.view` を持たない）
+    pub(crate) fn with_comments(mut self, cs: Vec<McComment>) -> McDoc {
+        self.comments = cs;
+        self
+    }
+
     fn doc(&self, st: Option<&str>) -> Option<&Project> {
         match st {
             None => Some(&self.base),
-            Some(n) => self.states.iter().find(|(x, _)| x == n).map(|(_, p)| p),
+            Some(n) => {
+                let (_, q) = self.states.iter().find(|(x, _)| x == n)?;
+                q.get_or_init(|| self.base.with_state(n).ok()).as_ref()
+            }
         }
     }
 
@@ -365,7 +428,6 @@ impl McDoc {
     }
 }
 
-#[cfg(test)]
 impl McRead for McDoc {
     fn on(&self, id: &str, st: Option<&str>) -> Option<bool> {
         let (b, _) = self.block(id, st)?;
@@ -462,7 +524,13 @@ impl McRead for McDoc {
     }
 
     fn sys_at(&self, st: Option<&str>) -> SysSnap {
-        snap_in(&self.sys, st)
+        let k = st.map(str::to_string);
+        if let Some(x) = self.snaps.borrow().get(&k) {
+            return x.clone();
+        }
+        let x = snap_in(&self.sys, st);
+        self.snaps.borrow_mut().insert(k, x.clone());
+        x
     }
 
     fn stop(&self, st: Option<&str>) -> Option<(Id, usize)> {
@@ -514,37 +582,7 @@ impl McRead for McDoc {
     }
 
     fn elems(&self) -> Vec<McElem> {
-        let mut out = Vec::new();
-        walk_elems(&self.base.blocks, &mut |b| {
-            // id の無いブロック（先頭の絞り）は表から指せない
-            if b.id().is_empty() {
-                return;
-            }
-            let file = matches!(
-                b,
-                Block::Import {
-                    source: ImportSource::File(_),
-                    ..
-                }
-            );
-            let mirror = matches!(b, Block::Mirror { .. });
-            // つなぎ・通過は組合せで編めない要素（ON/OFF・置き方の行が無い）
-            let stop = matches!(
-                b,
-                Block::Stop { .. } | Block::Join { .. } | Block::Pass { .. }
-            );
-            out.push(McElem {
-                id: b.id().to_string(),
-                on: !stop,
-                range: file,
-                place: place_ks(mirror, !stop && !aperture(b)),
-                zgroups: match b {
-                    Block::Import { groups, .. } => groups.len(),
-                    _ => 0,
-                },
-            });
-        });
-        out
+        self.index().0.clone()
     }
 
     fn surf_edits(&self, id: &str) -> Vec<(usize, String, Value)> {
@@ -579,18 +617,14 @@ impl McRead for McDoc {
     }
 
     fn air_owner(&self, air: &str) -> Option<Id> {
-        self.elems()
-            .into_iter()
-            .find(|e| {
-                self.block(&e.id, None)
-                    .and_then(|x| x.1)
-                    .is_some_and(|a| a.id() == air)
-            })
-            .map(|e| e.id)
+        self.index()
+            .1
+            .iter()
+            .find(|(_, (a, _))| a.as_deref() == Some(air))
+            .map(|(id, _)| id.clone())
     }
 }
 
-#[cfg(test)]
 /// 開口・遮蔽の面のブロック（置き方の行が無い）
 fn aperture(b: &Block) -> bool {
     lensbench_combo::combo::aperture::is_aperture_block(
@@ -598,7 +632,6 @@ fn aperture(b: &Block) -> bool {
     )
 }
 
-#[cfg(test)]
 /// 要素のブロックを木の順に（群の中・分岐のある BS の口の先も。空気・検出器・群は要素でない）
 fn walk_elems(blocks: &[Block], f: &mut dyn FnMut(&Block)) {
     for b in blocks {
@@ -616,21 +649,20 @@ fn walk_elems(blocks: &[Block], f: &mut dyn FnMut(&Block)) {
     }
 }
 
-#[cfg(test)]
 impl McDoc {
     /// [`McRead::own`]（読めない行は None）
     fn own_of(&self, it: &Item, n: &str) -> Option<bool> {
         let st = self.base.states.iter().find(|s| s.name == n);
         Some(match it {
             Item::On(id) => self.sets(n, id, "on"),
-            Item::Air(id) => match self.block(id, None)?.1 {
-                Some(a) => self.sets(n, a.id(), "t"),
+            Item::Air(id) => match &self.index().1.get(id)?.0 {
+                Some(a) => self.sets(n, a, "t"),
                 None => false,
             },
             Item::Config(id) => self.sets(n, id, "source"),
-            Item::Place(id, k) => match self.block(id, None)?.0 {
-                Block::Mirror { back: false, .. } => self.sets(n, id, "fold"),
-                _ => self.sets(n, id, if *k < 2 { "decenter" } else { "tilt" }),
+            Item::Place(id, k) => match self.index().1.get(id)?.1 {
+                true => self.sets(n, id, "fold"),
+                false => self.sets(n, id, if *k < 2 { "decenter" } else { "tilt" }),
             },
             Item::ZShift(id, g) => {
                 let b = self.json(id, None)?;
@@ -649,7 +681,6 @@ impl McDoc {
     }
 }
 
-#[cfg(test)]
 /// 群の名前と役目を持つか: 並びごとに、並びの中の群（入れ子は外から）を先に、それから並びの BS の口 B・C・D の先
 fn group_names(blocks: &[Block]) -> Vec<(String, bool)> {
     type Out = Vec<(String, bool)>;
@@ -681,7 +712,6 @@ fn group_names(blocks: &[Block]) -> Vec<(String, bool)> {
     out
 }
 
-#[cfg(test)]
 /// 基本の絞り: 木の順で最初に `stop` を書いたブロックの面、無ければ最初の id のある絞りのブロック
 fn first_stop(blocks: &[Block]) -> Option<(Id, usize)> {
     fn walk(blocks: &[Block], f: &mut dyn FnMut(&Block)) {
@@ -890,5 +920,42 @@ mod tests {
                 && picks >= 45,
             "{files} {vals} {faces} {stops} {rows} {lists} {picks}"
         );
+    }
+}
+
+#[cfg(test)]
+mod doc_tests {
+    use super::*;
+    use crate::combo_doc::ComboDoc;
+
+    /// GUI の表は文書の正から読む: 版が同じ間は同じ読み口を使い、編集で版が進むと作り直す。行は組合せと同じ
+    #[test]
+    fn the_table_reads_the_document_of_the_gui() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+        let v: Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.join("P6_states_focus_group.json")).unwrap(),
+        )
+        .unwrap();
+        let mut doc = ComboDoc::new(Combo::from_project(&v, &dir).unwrap());
+        doc.sync();
+        let a = doc.mc_doc().expect("the document");
+        assert!(std::rc::Rc::ptr_eq(&a, &doc.mc_doc().unwrap()));
+        assert!(!items(&*a, false, &[]).is_empty());
+        assert_eq!(items(&*a, true, &[]), items(doc.combo(), true, &[]));
+        // 状態を変える編集で版が進むと読み直す
+        let n = doc.combo().state_list()[0].clone();
+        let id = doc.combo().ids_all()[0].1.clone();
+        let none = |_: &Face| None;
+        let cache = HashMap::new();
+        let cx = Cx {
+            now: &none,
+            cache: &cache,
+        };
+        Item::Air(id.clone()).set(doc.combo_mut(), Some(&n), Val::Num(12.5), &cx);
+        doc.sync();
+        let b = doc.mc_doc().unwrap();
+        assert!(!std::rc::Rc::ptr_eq(&a, &b));
+        assert_eq!(b.air(&id, Some(&n)), Some(12.5));
+        assert!(items(&*b, false, &[]).contains(&Item::Air(id)));
     }
 }

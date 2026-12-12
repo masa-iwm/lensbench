@@ -22,6 +22,8 @@ pub(crate) struct ViewCache {
     finishes: std::cell::RefCell<Option<std::rc::Rc<crate::combo::beams::finishes::FinishView>>>,
     /// 組合せの版（[`ViewCache::set_rev`]）
     rev: std::cell::Cell<u64>,
+    /// 多重構成の表が読む文書と、作ったときの版（[`ViewCache::mc`]）
+    mc: std::cell::RefCell<Option<(u64, std::rc::Rc<crate::state_table::McDoc>)>>,
 }
 
 impl ViewCache {
@@ -37,6 +39,23 @@ impl ViewCache {
             _ => {
                 let x = std::rc::Rc::new(DocView::of_combo(c, rev));
                 *v = Some(x.clone());
+                x
+            }
+        }
+    }
+
+    /// 版 rev の多重構成の表の読み口（版が進むまで作り直さない）
+    pub(crate) fn mc(
+        &self,
+        rev: u64,
+        make: impl FnOnce() -> crate::state_table::McDoc,
+    ) -> std::rc::Rc<crate::state_table::McDoc> {
+        let mut m = self.mc.borrow_mut();
+        match &*m {
+            Some((r, x)) if *r == rev => x.clone(),
+            _ => {
+                let x = std::rc::Rc::new(make());
+                *m = Some((rev, x.clone()));
                 x
             }
         }

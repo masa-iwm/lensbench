@@ -30,7 +30,7 @@ pub(crate) use picks::{
 };
 #[cfg(test)]
 use picks::{remap_index_picks, remap_index_rank};
-pub(crate) use read::McRead;
+pub(crate) use read::{McDoc, McRead};
 
 /// 表の表示の設定
 #[derive(Debug, Clone, Default)]
@@ -1101,6 +1101,7 @@ enum HeadAct {
 
 /// 状態の表。値を変えたら true（呼ぶ側が組み直す）。now は今の系の面の値（面の行の基本の値）、stops は絞りにできる
 /// 要素の面（今の系の要素の面）
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn ui(
     ui: &mut Ui,
     c: &mut Combo,
@@ -1109,6 +1110,7 @@ pub(crate) fn ui(
     stops: &[(Id, usize)],
     surf_no: SurfNo,
     ranges: &[lensbench_project::ranges::Range],
+    read: Option<&dyn McRead>,
 ) -> bool {
     let weak = theme::weak_text(ui.visuals());
     let mut changed = false;
@@ -1160,14 +1162,17 @@ pub(crate) fn ui(
     );
     // 面の行の基本の値を覚える（今の状態が上書きしていないときの今の系の値）
     let cur = c.active_state().map(str::to_string);
-    let rows = items(c, view.all, &view.pinned);
+    // 行と値は文書から読む（文書の正が無いときは組合せから）
+    let rows = items(read.unwrap_or(&*c), view.all, &view.pinned);
     for it in &rows {
         if let Item::Face(f) = it {
             let key = Face {
                 idx: None,
                 ..f.clone()
             };
-            let own = cur.as_deref().is_some_and(|n| McRead::own(c, it, n));
+            let own = cur
+                .as_deref()
+                .is_some_and(|n| read.unwrap_or(&*c).own(it, n));
             if !own {
                 if let Some(v) = now(&key) {
                     view.base_cache.insert(key, v);
@@ -1188,6 +1193,7 @@ pub(crate) fn ui(
     // 覚えた値は表を描く間だけ借りる（毎フレーム写さない）
     let mut sh = sheet_view::McSheet {
         c: &mut *c,
+        read,
         rows: srows,
         cols,
         now,

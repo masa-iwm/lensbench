@@ -434,6 +434,7 @@ fn sheet_cells_and_set() {
     let ap = Item::Sys(SysQ::ApType);
     picks::set_pick(&mut c, &air, "B", &picks::Src::conf("A"), 2.0, 0.0);
     let mut sh = sheet_view::McSheet {
+        read: None,
         c: &mut c,
         rows: [&air, &tele, &ap]
             .into_iter()
@@ -491,6 +492,7 @@ fn sheet_move_cols_and_add_rows() {
     let cache = HashMap::new();
     let tele = Item::Sys(SysQ::Telecentric);
     let mut sh = sheet_view::McSheet {
+        read: None,
         c: &mut c,
         rows: vec![sheet_view::Row::It(tele.clone())],
         cols: vec![None, Some("A".into()), Some("B".into())],
@@ -557,7 +559,7 @@ fn sheet_keys_reach_state_values() {
             };
             let _ = ctx.run_ui(raw, |root| {
                 egui::CentralPanel::default().show(root, |ui| {
-                    super::ui(ui, c, view, &none, &[], &|_, _, _| None, &[]);
+                    super::ui(ui, c, view, &none, &[], &|_, _, _| None, &[], None);
                 });
             });
             // 当てる側の代わりに、表の編集を組合せに当てる
@@ -1073,6 +1075,7 @@ fn zmx_ops_filter_and_add() {
     let none = |_: &Face| None;
     let cache = HashMap::new();
     let mut sh = sheet_view::McSheet {
+        read: None,
         c: &mut c,
         rows: Vec::new(),
         cols: vec![None, Some("A".into()), Some("B".into())],
@@ -1126,6 +1129,7 @@ fn zmx_op_thic_of_last_surface_adds_air() {
     };
     let cache = HashMap::new();
     let mut sh = sheet_view::McSheet {
+        read: None,
         c: &mut c,
         rows: Vec::new(),
         cols: vec![None, Some("A".into())],
@@ -1393,6 +1397,7 @@ fn out_of_range_cells_warn() {
     let none = |_: &Face| None;
     let cache = HashMap::new();
     let sh = sheet_view::McSheet {
+        read: None,
         c: &mut c,
         rows: rows.iter().cloned().map(sheet_view::Row::It).collect(),
         cols,

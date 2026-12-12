@@ -37,6 +37,8 @@ pub(super) enum Act {
 
 pub(super) struct McSheet<'a> {
     pub c: &'a mut Combo,
+    /// 値を読む文書（None は組合せから）
+    pub read: Option<&'a dyn McRead>,
     pub rows: Vec<Row>,
     /// 列 1.. の状態（None は基本）
     pub cols: Vec<Option<String>>,
@@ -50,6 +52,14 @@ pub(super) struct McSheet<'a> {
 }
 
 impl McSheet<'_> {
+    /// 値を読む口（文書があれば文書）
+    fn r(&self) -> &dyn McRead {
+        match self.read {
+            Some(d) => d,
+            None => &*self.c,
+        }
+    }
+
     fn cx(&self) -> Cx<'_> {
         Cx {
             now: self.now,
@@ -87,11 +97,11 @@ impl McSheet<'_> {
         let mut v = Vec::new();
         // 先頭に自動で置く絞りは基本だけ（状態から指せるブロックが無い）
         if base {
-            v.push((stop_label(self.c, &None), None));
+            v.push((stop_label(self.r(), &None), None));
         }
         for f in self.stops {
             let x = Some(f.clone());
-            v.push((stop_label(self.c, &x), x));
+            v.push((stop_label(self.r(), &x), x));
         }
         v
     }
@@ -325,14 +335,14 @@ impl Sheet for McSheet<'_> {
             Row::It(it) => it,
         };
         let Some(st) = self.col(col) else {
-            return Cell::text(it.label(self.c)).ro(ro());
+            return Cell::text(it.label(self.r())).ro(ro());
         };
         let st = st.as_deref();
         let cx = self.cx();
-        let Some(v) = it.get(self.c, st, &cx) else {
+        let Some(v) = it.get(self.r(), st, &cx) else {
             return Cell::empty();
         };
-        let own = st.is_some_and(|n| McRead::own(&*self.c, it, n));
+        let own = st.is_some_and(|n| self.r().own(it, n));
         if let Some(m) = st.and_then(|n| picks::pick_of(self.c, it, n)) {
             let mut from = if m.from.is_empty() {
                 tr("Base").to_string()
@@ -344,7 +354,7 @@ impl Sheet for McSheet<'_> {
                 .then(|| picks::src_item(owner.as_deref(), m))
                 .flatten()
             {
-                from = format!("{from} {}", r.label(self.c));
+                from = format!("{from} {}", r.label(self.r()));
             }
             let why = trf(
                 "Pickup: {} × {} + {}",
@@ -372,7 +382,7 @@ impl Sheet for McSheet<'_> {
                 false,
             ),
             Val::Stop(at) => Cell::list(
-                stop_label(self.c, at),
+                stop_label(self.r(), at),
                 self.stop_items(st.is_none())
                     .into_iter()
                     .map(|(l, _)| (l, String::new()))
@@ -404,14 +414,14 @@ impl Sheet for McSheet<'_> {
                     self.act(Act::Clear(row, n.clone()));
                     Ok(())
                 }
-                None => Err(trf("Enter a value for {}", &[&it.label(self.c)])),
+                None => Err(trf("Enter a value for {}", &[&it.label(self.r())])),
             };
         }
         let old = {
             let cx = self.cx();
-            it.get(self.c, st.as_deref(), &cx).unwrap_or(Val::Unknown)
+            it.get(self.r(), st.as_deref(), &cx).unwrap_or(Val::Unknown)
         };
-        let what = it.label(self.c);
+        let what = it.label(self.r());
         let v = parse_as(&old, t, &what, &self.stop_items(st.is_none()))?;
         check(&it, &v, &what)?;
         self.act(Act::Set(row, st, v));
@@ -530,8 +540,7 @@ impl Sheet for McSheet<'_> {
             return;
         };
         let pk = picks::pick_of(self.c, it, n);
-        if McRead::own(&*self.c, it, n) && pk.is_none() && ui.button(tr("Use base value")).clicked()
-        {
+        if self.r().own(it, n) && pk.is_none() && ui.button(tr("Use base value")).clicked() {
             self.act(Act::Clear(row, n.clone()));
             ui.close();
         }
@@ -543,7 +552,7 @@ impl Sheet for McSheet<'_> {
                 .filter_map(|r| match r {
                     Row::It(r) => picks::row_key(self.c, it, r)
                         .filter(|k| !k.is_empty())
-                        .map(|k| (r.label(self.c), k)),
+                        .map(|k| (r.label(self.r()), k)),
                     Row::More => None,
                 })
                 .collect();

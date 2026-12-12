@@ -240,8 +240,12 @@ impl Core {
         };
         // 動かす量の範囲（文書の正が持つ。組合せは持たない。数行なので写して表に渡す）
         let ranges = self.d.doc.ranges().to_vec();
+        // 表の行と値は文書の正から読む（版が進むまで作り直さない）
+        let mc = self.d.doc.mc_doc();
+        let read = mc.as_deref().map(|d| d as &dyn crate::state_table::McRead);
         edit::stage(&mut self.d.doc, &mut self.msgs, |c| {
-            crate::state_table::ui(ui, c, &mut self.d.p.states, &now, &stops, &surf_no, &ranges)
+            let st = &mut self.d.p.states;
+            crate::state_table::ui(ui, c, st, &now, &stops, &surf_no, &ranges, read)
         });
         self.apply_mc_edits();
     }
