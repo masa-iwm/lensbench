@@ -345,11 +345,17 @@ impl Core {
                 base.push((j, m));
                 base_old.push((j, from));
             }
-            for (n, m) in writes {
-                self.d
-                    .doc
-                    .combo
-                    .set_state_edit(&loc, &n, face, "material", json!(m));
+            if !writes.is_empty() {
+                let r = self.edit_combo(|c| {
+                    for (n, m) in writes {
+                        c.set_state_edit(&loc, &n, face, "material", json!(m));
+                    }
+                    Ok(())
+                });
+                if let Err(e) = r {
+                    self.fail(e);
+                    return None;
+                }
             }
         }
         if !kept.is_empty() {

@@ -1151,8 +1151,8 @@ impl Core {
     fn focus_from(&mut self, v: &Value) {
         match combo::paraxial_focus(v) {
             Some(t) => {
-                if let Some(mut g) = self.d.doc.combo.image_gap() {
-                    *g = t;
+                if let Err(e) = self.edit_combo(|c| Ok(c.image_gap().map(|mut g| *g = t))) {
+                    return self.fail(e);
                 }
                 self.info(trf(
                     "Image at paraxial focus (last air {} mm)",

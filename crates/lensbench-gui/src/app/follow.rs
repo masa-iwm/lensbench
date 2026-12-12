@@ -108,6 +108,17 @@ impl Core {
         }
     }
 
+    /// 組合せの写しに f を当て、正との差の操作で当てる（[`Core::apply_combo`]）。f が断れば何も変えない
+    pub(super) fn edit_combo<R>(
+        &mut self,
+        f: impl FnOnce(&mut Combo) -> Result<R, String>,
+    ) -> Result<R, String> {
+        let mut c = self.d.doc.combo.clone();
+        let r = f(&mut c)?;
+        self.apply_combo(c)?;
+        Ok(r)
+    }
+
     /// 窓が描いた組合せの写し a を、正との差の操作で当てる（組合せを直接置かない）。文書が同じなら見え方だけを
     /// 替える。組合せが文書に書けない（正が無い）ときだけ組合せをそのまま置く
     pub(super) fn apply_combo(&mut self, mut a: Combo) -> Result<(), String> {

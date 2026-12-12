@@ -171,7 +171,7 @@ impl ComboDoc {
         self.views.get(&self.combo)
     }
 
-    /// 文書を丸ごと組合せ c のものにする（元に戻すの段の写し・開いた文書）。正は c の文書（書けなければ正なし）
+    /// 文書を丸ごと組合せ c のものにする（serve の元に戻すの段の写し）。正は c の文書（書けなければ正なし）
     pub(crate) fn replace(&mut self, mut c: Combo) {
         c.freeze_ids();
         match crate::app::doc_file::doc_of(&c) {

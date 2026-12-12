@@ -435,7 +435,7 @@ impl Core {
         value: Value,
     ) -> bool {
         let m = self.face_map(spans);
-        match self.d.doc.combo.system_face(&m, j, key, value) {
+        match self.edit_combo(|c| c.system_face(&m, j, key, value)) {
             Ok(()) => true,
             Err(e) => {
                 self.fail(e);
