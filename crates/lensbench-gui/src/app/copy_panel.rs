@@ -149,7 +149,7 @@ impl Fwd {
     /// 元のタブへ送る操作なら、その形
     pub(super) fn from_msg(m: &Msg) -> Option<Fwd> {
         Some(match m {
-            Msg::Edit(e) => Fwd::Edit { edit: e.resolve()? },
+            Msg::Edit(e) => Fwd::Edit { edit: e.clone() },
             Msg::DocOps(ops) => Fwd::DocOps { ops: ops.clone() },
             Msg::LensData(a) if !local(m) => Fwd::LensData { act: a.clone() },
             Msg::Undo(back, steps) => Fwd::Undo {

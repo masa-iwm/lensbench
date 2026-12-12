@@ -1188,7 +1188,7 @@ impl Core {
         let (gd, ld) = (self.s.glass_dirs.len(), self.s.lens_dirs.len());
         let browser = &mut self.browser;
         let (act, ch) = self.d.doc.draft_doc(|doc| browser.ui(ui, doc, gd, ld));
-        edit::push(ch, &mut self.msgs);
+        self.apply_draft(ch);
         self.s.lens_hide.clone_from(&self.browser.lens_hide);
         if let Some(k) = self.d.doc.added.take() {
             self.d.p.combo_view.select(k);

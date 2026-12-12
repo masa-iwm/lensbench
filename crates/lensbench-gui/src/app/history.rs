@@ -507,7 +507,13 @@ impl Core {
     /// 印だけが変わると、1 回の操作で段が 2 つ積まれ、1 段戻しても印を付け直して戻らなかった
     pub(super) fn tidy_combo(&mut self) -> usize {
         // 消した要素・空気の状態の値は、後から足した要素に付かないよう外す（伝えない: 書き出しにも出ない値）
-        let dropped = self.d.doc.tidy();
+        let Some((c, dropped)) = self.d.doc.tidy() else {
+            return 0;
+        };
+        if let Err(e) = self.apply_combo(c) {
+            self.fail(e);
+            return 0;
+        }
         if dropped > 0 {
             self.info(trf(
                 "The element's surfaces changed, so the values changed in Lens Data ({}) were dropped (Ctrl+Z to undo)",

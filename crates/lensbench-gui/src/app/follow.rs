@@ -124,6 +124,16 @@ impl Core {
         Ok(r)
     }
 
+    /// [`crate::combo_doc::ComboDoc::draft`] が返した変更（前, 後）を当てる（後と正の差の操作で）。当てられなければ
+    /// 誤りを出す
+    pub(super) fn apply_draft(&mut self, ch: Option<(Combo, Combo)>) {
+        if let Some((_, after)) = ch {
+            if let Err(why) = self.apply_combo(after) {
+                self.fail(format!("{}: {why}", tr("The change could not be applied")));
+            }
+        }
+    }
+
     /// 窓が描いた組合せの写し a を、正との差の操作で当てる（組合せを直接置かない）。文書が同じなら見え方だけを
     /// 替える。組合せが文書に書けない（正が無い）ときだけ組合せをそのまま置く
     pub(super) fn apply_combo(&mut self, mut a: Combo) -> Result<(), String> {
@@ -132,9 +142,8 @@ impl Core {
         }
         // Web 版の別の窓は元のタブへ送る（[`Core::apply_doc_ops_to`] と同じ）
         if self.d.popup_doc.copies.follower {
-            let before = self.d.doc.combo().clone();
-            self.msgs
-                .extend(super::edit::Edit::local(before, a).map(Msg::Edit));
+            let e = super::edit::Edit::between(self.d.doc.combo(), &a);
+            self.msgs.extend(e.map(Msg::Edit));
             return Ok(());
         }
         let Some(t) = self.d.doc.truth() else {

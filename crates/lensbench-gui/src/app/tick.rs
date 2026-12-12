@@ -240,9 +240,9 @@ impl App {
             lensbench_project::splitter_frames(&p, &env, None).map_err(|e| e.to_string())
         });
         let r = frames.and_then(|f| {
-            edit::stage(&mut self.c.d.doc, &mut self.c.msgs, |c| {
-                combo::join::place_at(c, &loc, &f)
-            })
+            let (r, ch) = self.c.d.doc.draft(|c| combo::join::place_at(c, &loc, &f));
+            self.c.apply_draft(ch);
+            r
         });
         if let Err(e) = r {
             self.c.fail(e);
@@ -253,9 +253,15 @@ impl App {
     fn nsc_request(&mut self, ctx: &egui::Context) {
         match crate::nsc_view::take_request(ctx) {
             Some(crate::nsc_view::NscAct::AddBeam { path, turn }) => {
-                let r = edit::stage(&mut self.c.d.doc, &mut self.c.msgs, |c| {
-                    combo::beams::add_stray(c, path, turn)
-                });
+                let r = {
+                    let (r, ch) = self
+                        .c
+                        .d
+                        .doc
+                        .draft(|c| combo::beams::add_stray(c, path, turn));
+                    self.c.apply_draft(ch);
+                    r
+                };
                 match r {
                     Ok((name, true)) => self.c.info(trf("Added the beam {}", &[&name])),
                     Ok((name, false)) => self

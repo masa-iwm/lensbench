@@ -488,27 +488,14 @@ impl App {
                 self.c.d.pending_set.insert(p, x);
             }
             Msg::Edit(e) => {
-                // 同じ窓の欄の書き換えで、前が今の組合せのままなら、後と正の差を操作にして当てる
-                let e = match &e.local {
-                    Some(l) if l.0 == *self.c.d.doc.combo() => {
-                        if let Err(why) = self.c.apply_combo(l.1.clone()) {
-                            self.c
-                                .fail(format!("{}: {why}", tr("The change could not be applied")));
-                            return;
-                        }
-                        None
-                    }
-                    Some(_) => e.resolve(),
-                    None => Some(e),
-                };
-                let r = match &e {
-                    Some(e) if !e.ops.is_empty() => self.c.apply_doc_ops(&e.ops),
-                    _ => Ok(()),
+                // Web 版の別の窓から届いた書き換え（文書の操作と見え方）
+                let r = match e.ops.is_empty() {
+                    true => Ok(()),
+                    false => self.c.apply_doc_ops(&e.ops),
                 };
                 match r {
                     Ok(()) => {
-                        let view = e.as_ref().and_then(|e| e.view.clone());
-                        let own = e.as_ref().and_then(|e| e.sys_own.clone());
+                        let (view, own) = (e.view, e.sys_own);
                         if view.is_some() || own.is_some() {
                             let r = self.c.edit_combo(|c| {
                                 if let Some(v) = view {

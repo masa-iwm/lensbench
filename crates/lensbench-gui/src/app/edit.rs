@@ -1,13 +1,11 @@
-//! 欄の値の書き換え: 文書（組合せ）を書き換えるウィジェットは組合せの下書きを変え、描いた後に変わった所だけを
-//! 書き換え（[`Edit`]: 文書の操作と見え方）として [`Msg::Edit`] に出す（[`stage`]）。当てるのは [`App::update`]
+//! 組合せの書き換えを送る形（[`Edit`]: 文書の操作と見え方）。Web 版の別の窓が元のタブへ送る（[`Msg::Edit`]）。
+//! 窓の欄は組合せの下書きに描き、描いた後すぐ差の操作で当てる（`Core::apply_draft`）
 
 use super::*;
 use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::doc_ops::DocOp;
 
-/// 組合せの書き換え: 文書の操作（serve の `doc_edit` と同じ）と、変わった見え方（`gui.view`）。同じ窓の欄が出した
-/// 書き換えは、前後の組合せ（`local`）だけを持ち、当てるときに前が今の組合せと同じなら後と文書の正の差を操作にして
-/// 当てる（[`Core::apply_combo`]）。別の窓へ送るときも操作にする（[`Edit::resolve`]）
+/// 組合せの書き換え: 文書の操作（serve の `doc_edit` と同じ）と、変わった見え方（`gui.view`）
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Edit {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -17,8 +15,6 @@ pub(crate) struct Edit {
     /// 自分の系の値を使うと決めて、まだ値を持たない状態（[`Combo::sys_own`]。文書にも見え方にも出ない）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sys_own: Option<std::collections::BTreeSet<String>>,
-    #[serde(skip)]
-    pub local: Option<Box<(Combo, Combo)>>,
 }
 
 impl Edit {
@@ -38,41 +34,12 @@ impl Edit {
             ops,
             view,
             sys_own,
-            local: None,
         })
-    }
-
-    /// 同じ窓の欄の書き換え: 前 a と後 b（同じなら None）
-    pub(crate) fn local(a: Combo, b: Combo) -> Option<Edit> {
-        (a != b).then(|| Edit {
-            ops: Vec::new(),
-            view: None,
-            sys_own: None,
-            local: Some(Box::new((a, b))),
-        })
-    }
-
-    /// 操作と見え方の形（同じ窓の書き換えは前後の差から。文書にも見え方にも出ない違いだけなら None）
-    pub(crate) fn resolve(&self) -> Option<Edit> {
-        match &self.local {
-            Some(l) => Edit::between(&l.0, &l.1),
-            None => Some(self.clone()),
-        }
     }
 
     /// 組合せに当てる（文書の操作を当てて組合せを作り直し、見え方を戻す）。base は相対パスの基点。
     /// 当てられなければ何も変えずに誤りを返す
     pub(crate) fn apply(&self, c: &mut Combo, base: &Path) -> Result<(), String> {
-        if let Some(l) = &self.local {
-            if l.0 == *c {
-                *c = l.1.clone();
-                return Ok(());
-            }
-            return match self.resolve() {
-                Some(e) => e.apply(c, base),
-                None => Ok(()),
-            };
-        }
         let mut next = if self.ops.is_empty() {
             c.clone()
         } else {
@@ -88,27 +55,6 @@ impl Edit {
         next.set_sys_own(self.sys_own.clone().unwrap_or_else(|| c.sys_own().clone()));
         *c = next;
         Ok(())
-    }
-}
-
-/// 組合せを書き換えるウィジェット f を描く: f が組合せを変えたら、変えた所を [`Msg::Edit`] として msgs に足し、
-/// 組合せは描く前に戻す（当てるのは [`App::update`]）
-pub(super) fn stage<R>(
-    doc: &mut crate::combo_doc::ComboDoc,
-    msgs: &mut Vec<Msg>,
-    f: impl FnOnce(&mut Combo) -> R,
-) -> R {
-    let (r, ch) = doc.draft(f);
-    push(ch, msgs);
-    r
-}
-
-/// [`ComboDoc::draft`] の変えた所（前, 後）を [`Msg::Edit`] として msgs に足す
-///
-/// [`ComboDoc::draft`]: crate::combo_doc::ComboDoc::draft
-pub(super) fn push(ch: Option<(Combo, Combo)>, msgs: &mut Vec<Msg>) {
-    if let Some((before, after)) = ch {
-        msgs.extend(Edit::local(before, after).map(Msg::Edit));
     }
 }
 
@@ -154,7 +100,7 @@ mod tests {
         assert!(c.elems()[0].locked());
     }
 
-    /// 文書にも見え方にも出ない「状態だけの値を使う」の印も運び、同じ画面で重なった書き換えでも落ちない
+    /// 文書にも見え方にも出ない「状態だけの値を使う」の印も運ぶ
     #[test]
     fn the_own_values_mark_travels_with_the_edit() {
         let mut a = sample();
@@ -166,18 +112,6 @@ mod tests {
         let e: Edit = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
         let mut c = a.clone();
         e.apply(&mut c, Path::new("")).unwrap();
-        assert!(c.state_has_sys("S"));
-        // 同じ前から 2 つの欄が書き換えた（1 つ目が空気、2 つ目が印）
-        let mut gap = a.clone();
-        *gap.stop_gap_mut() = 4.0;
-        let (e1, e2) = (
-            Edit::local(a.clone(), gap).unwrap(),
-            Edit::local(a.clone(), b).unwrap(),
-        );
-        let mut c = a.clone();
-        e1.apply(&mut c, Path::new("")).unwrap();
-        e2.apply(&mut c, Path::new("")).unwrap();
-        assert_eq!(c.stop_gap(), 4.0);
         assert!(c.state_has_sys("S"));
     }
 
@@ -192,35 +126,10 @@ mod tests {
             }],
             view: None,
             sys_own: None,
-            local: None,
         };
         let mut c = a.clone();
         assert!(e.apply(&mut c, Path::new("")).is_err());
         assert_eq!(c, a);
-    }
-
-    /// stage: 変えたウィジェットは書き換えを出し、組合せは描く前のまま
-    #[test]
-    fn stage_turns_widget_changes_into_messages() {
-        let mut doc = crate::combo_doc::ComboDoc::new(sample());
-        let before = doc.combo().clone();
-        let mut msgs = Vec::new();
-        let r = stage(&mut doc, &mut msgs, |c| {
-            *c.stop_gap_mut() = 4.0;
-            7
-        });
-        assert_eq!(r, 7);
-        assert_eq!(*doc.combo(), before);
-        let [Msg::Edit(e)] = msgs.as_slice() else {
-            panic!("{msgs:?}");
-        };
-        let mut c = before;
-        e.apply(&mut c, Path::new("")).unwrap();
-        assert_eq!(c.stop_gap(), 4.0);
-        // 変えなければ何も出さない
-        let mut msgs = Vec::new();
-        stage(&mut doc, &mut msgs, |_| ());
-        assert!(msgs.is_empty());
     }
 
     /// 欄の書き換え 1 回（下書きと比べる → 当てる → 正に当てる）の時間。249 面・16 構成。
@@ -289,7 +198,7 @@ mod tests {
             let mut d = doc.combo().clone();
             d.set_state_air(&[3], "C2", Some(10.0 + k as f64));
             let t = web_time::Instant::now();
-            let e = Edit::local(doc.combo().clone(), d).unwrap();
+            let e = Edit::between(doc.combo(), &d).unwrap();
             tb += t.elapsed().as_secs_f64();
             let t = web_time::Instant::now();
             e.apply(doc.combo_mut(), Path::new("")).unwrap();

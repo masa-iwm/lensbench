@@ -31,15 +31,19 @@ pub(crate) struct ComboDoc {
     pub added: Option<usize>,
     /// 最後に玉を足した: 系ができたら像面を近軸の焦点へ動かす
     pub refocus: bool,
-    /// 組合せの版。[`ComboDoc::sync`] が前の画面から変わったのを見たら 1 つ進める（写しと同じかは版で見て、
-    /// 毎フレーム組合せを丸ごと比べない）
+    /// 組合せの版。組合せを置くたび（[`ComboDoc::set_truth`]・[`ComboDoc::replace`]）に 1 つ進める（写しと
+    /// 同じかは版で見て、毎フレーム組合せを丸ごと比べない）
     pub rev: u64,
-    /// 版を進めたときの組合せ
+    /// 試験だけ: 版を進めたときの組合せ（[`ComboDoc::combo_mut`] で直接書いた変更を正に当てる）
+    #[cfg(test)]
     seen: Option<Combo>,
+    /// 試験だけ: 組合せを直接書いた（[`ComboDoc::combo_mut`]・下書きの中で呼ぶ口）。書いていないのに組合せが
+    /// 変わっていたら [`ComboDoc::sync`] が落ちる（正に届かない書き換えを試験が見逃さない）
+    #[cfg(test)]
+    touched: bool,
     /// 文書の行（組合せが変わったら作り直す、[`ComboDoc::view`]）
     pub views: ViewCache,
-    /// 文書の正（型つきのプロジェクト）。組合せはこの見え方で、組合せの変更は [`ComboDoc::sync`] が差の操作
-    /// （serve の `doc_edit` と同じ）にして当てる。None は次の sync で今の組合せから作る（開いたとき）
+    /// 文書の正（型つきのプロジェクト）。組合せはこの見え方。None は組合せがプロジェクトとして読めない
     truth: Option<lensbench_project::Project>,
     /// 組合せの変更を正に当てられなかった理由（組合せがプロジェクトとして読めない）
     pub truth_err: Option<String>,
@@ -123,31 +127,40 @@ impl ComboDoc {
         })
     }
 
-    /// 組合せの中の古くなった印を外す: 消した要素・空気の状態の値と、面の並びが変わった要素の面の上書き（外した
-    /// 上書きの数）。上書きを外したら次の [`ComboDoc::sync`] が正に当てる
-    pub(crate) fn tidy(&mut self) -> usize {
-        self.combo_.drop_stale_state_ids();
-        self.combo_.drop_stale_edits()
+    /// 組合せの中の古くなった印を外した写しと、外した面の上書きの数: 消した要素・空気の状態の値と、面の並びが
+    /// 変わった要素の面の上書き。変わらなければ None（呼び手が写しを当てる、`Core::tidy_combo`）
+    pub(crate) fn tidy(&self) -> Option<(Combo, usize)> {
+        let mut c = self.combo_.clone();
+        c.drop_stale_state_ids();
+        let n = c.drop_stale_edits();
+        (c != self.combo_).then_some((c, n))
     }
 
     /// 試験だけ: 組合せを直接書く（次の [`ComboDoc::sync`] が差の操作にして正に当てる）
     #[cfg(test)]
     pub(crate) fn combo_mut(&mut self) -> &mut Combo {
+        self.touch();
         &mut self.combo_
     }
 
-    pub(crate) fn new(combo: Combo) -> Self {
-        Self {
-            combo_: combo,
-            ..Default::default()
+    /// 組合せを直接書く口の印（試験だけ [`ComboDoc::sync`] が見る）。直接書く口（カタログの玉を足す・差し替える）は
+    /// 下書き（[`ComboDoc::draft_doc`]）の中で呼ぶ
+    fn touch(&mut self) {
+        #[cfg(test)]
+        {
+            self.touched = true;
         }
     }
 
-    /// 別の文書を開いた: 正は今の組合せから作り直し、前の文書との差を操作にしない
+    pub(crate) fn new(combo: Combo) -> Self {
+        let mut d = Self::default();
+        d.replace(combo);
+        d
+    }
+
+    /// 別の文書を開いた: 正は組合せから作り直し、前の文書との差を操作にしない
     pub(crate) fn open(&mut self, combo: Combo) {
-        self.combo_ = combo;
-        self.truth = None;
-        self.truth_err = None;
+        self.replace(combo);
     }
 
     /// 文書の正（組合せの変更を当ててから）。組合せがプロジェクトとして読めなければ、その JSON
@@ -180,7 +193,8 @@ impl ComboDoc {
         }
     }
 
-    /// 組合せの変更を正に当てる（組合せのプロジェクトとの差を操作にして）
+    /// 試験だけ: 直接書いた組合せの変更を正に当てる（組合せのプロジェクトとの差を操作にして）
+    #[cfg(test)]
     fn absorb(&mut self) {
         let p = match crate::app::doc_file::doc_of(&self.combo_) {
             Ok(p) => p,
@@ -198,7 +212,6 @@ impl ComboDoc {
             Ok((_, q)) => self.truth = Some(q),
             Err(e) => self.truth_err = Some(e),
         }
-        #[cfg(test)]
         self.check_round_trip();
     }
 
@@ -247,7 +260,10 @@ impl ComboDoc {
             Ok(t) => self.set_truth(c, t),
             Err(e) => {
                 self.combo_ = c;
-                self.seen = Some(self.combo_.clone());
+                #[cfg(test)]
+                {
+                    self.seen = Some(self.combo_.clone());
+                }
                 self.rev += 1;
                 self.truth = None;
                 self.truth_err = Some(e);
@@ -262,7 +278,10 @@ impl ComboDoc {
         combo.freeze_ids();
         combo.drop_hidden_lead();
         self.combo_ = combo;
-        self.seen = Some(self.combo_.clone());
+        #[cfg(test)]
+        {
+            self.seen = Some(self.combo_.clone());
+        }
         self.rev += 1;
         #[cfg(test)]
         if checking() {
@@ -343,32 +362,36 @@ impl ComboDoc {
         Ok(c)
     }
 
-    /// 画面ごとに 1 回呼ぶ: 組合せが前の版と違えば版を進める（組合せを比べるのはここだけ）
+    /// 画面ごとに 1 回呼ぶ: 画面の行の覚えを今の版にする。組合せは置くとき（[`ComboDoc::set_truth`]・
+    /// [`ComboDoc::replace`]）にだけ変わるので、ここでは比べない。試験だけ、[`ComboDoc::combo_mut`] で直接書いた
+    /// 変更を差の操作にして正に当てる
     pub(crate) fn sync(&mut self) {
+        #[cfg(test)]
         if self.seen.as_ref() != Some(&self.combo_) {
+            // 既定の文書（まだ置いていない）は最初の sync で正を作る
+            assert!(
+                std::mem::take(&mut self.touched) || self.seen.is_none(),
+                "the combination changed without an operation"
+            );
             self.combo_.freeze_ids();
-            // 基本の面の上書きを変えた要素は、状態の並びの受け継いだ項目を合わせる（文書の操作と同じ規則）
             if let Some(t) = &self.truth {
                 self.combo_.follow_base_edits(t);
             }
             self.seen = Some(self.combo_.clone());
             self.rev += 1;
             self.absorb();
-            // 画面の行は文書の正から作る（正が無ければ、読むときに組合せの文書から）
             if let Some(t) = self.truth.as_ref().filter(|_| self.truth_err.is_none()) {
                 let lock = crate::doc_view::Lock::of(&self.combo_);
                 let x = crate::doc_view::DocView::build(t, self.combo_.active_state(), &lock);
                 self.views.put(self.rev, x);
             }
-        } else if let Some(s) = &mut self.seen {
-            // 作り直して中身が同じ組合せは、同じ中身を指させる（次の画面から中まで比べない）
-            s.share_with(&self.combo_);
         }
         self.views.set_rev(self.rev);
     }
 
     /// 素子 `lens` に合わせて機構部品を足す: 組合せにその素子があれば、そこに置いて保持する
     pub(crate) fn add_mech_for(&mut self, mech: &LensRow, lens: &LensRow, lenses: &[LensRow]) {
+        self.touch();
         let view = self.view();
         let same = |k: usize| view.catalog_part(k) == Some((&lens.vendor, &lens.part));
         // 同じ玉が 2 つ以上あれば、選んでいる方を優先
@@ -386,6 +409,7 @@ impl ComboDoc {
 
     /// カタログの行を足す（未完の品は呼び手が除く）。`lenses` は機構部品が保持する玉を探す一覧
     pub(crate) fn add_row(&mut self, r: &LensRow, lenses: &[LensRow]) {
+        self.touch();
         // 機構部品は要素の並びでなく「機構部品」へ（選んでいる要素に置く）
         if r.kind == RowKind::Mech {
             let ids = self.view().ids();
@@ -459,6 +483,7 @@ impl ComboDoc {
 impl ComboDoc {
     /// 経路の k 番目の玉をカタログの玉の行 `r` に差し替える（id・前後の間隔・反転・群は残す）。返すのは状態の行に出す文
     pub(crate) fn replace_row(&mut self, k: usize, r: &LensRow) -> Result<String, String> {
+        self.touch();
         let old = self
             .combo()
             .el(k)
@@ -479,6 +504,7 @@ impl ComboDoc {
 
     /// 機構部品 `name` の品をカタログの行 `r`（機構部品）に差し替える（置く所・保持・座・つなぎ・反転は残す）
     pub(crate) fn replace_mech(&mut self, name: &str, r: &LensRow) -> Result<String, String> {
+        self.touch();
         if r.kind != RowKind::Mech {
             return Err(tr("Only a mechanical part can replace a mechanical part").into());
         }

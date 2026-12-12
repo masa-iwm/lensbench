@@ -906,7 +906,6 @@ fn field_edits_are_messages() {
         }],
         view: None,
         sys_own: None,
-        local: None,
     };
     let fx = app.update(Msg::Edit(bad));
     assert!(fx.is_empty(), "{fx:?}");
@@ -914,8 +913,8 @@ fn field_edits_are_messages() {
     assert!(app.c.d.status.error, "{}", app.test_state());
 }
 
-/// 「状態だけの値を使う」の印（文書に出ない）も、画面で当てる書き換えで落ちない: 別の窓から送った形と、同じ画面で
-/// 重なった 2 つの書き換え
+/// 「状態だけの値を使う」の印（文書に出ない）も、別の窓から送った書き換えで運ばれ、後で文書の操作で作り直しても
+/// 落ちない
 #[test]
 fn the_own_values_mark_survives_app_edits() {
     let _g = serial();
@@ -937,22 +936,9 @@ fn the_own_values_mark_survives_app_edits() {
     let mut ticked = before.clone();
     ticked.set_state_has_sys(&st, true);
     // 別の窓から送った形（操作と印）
-    let e = edit::Edit::local(before.clone(), ticked.clone())
-        .unwrap()
-        .resolve()
-        .unwrap();
+    let e = edit::Edit::between(&before, &ticked).unwrap();
     let e: edit::Edit = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
     app.update(Msg::Edit(e));
-    assert!(app.c.d.doc.combo().state_has_sys(&st));
-    // 同じ前から 2 つ（開口を変える、印を付ける）。2 つ目は文書の操作で作り直す道
-    *app.c.d.doc.combo_mut() = before.clone();
-    let mut epd = before.clone();
-    epd.set_lead_dia(before.lead_dia() + 1.0);
-    app.update(Msg::Edit(edit::Edit::local(before.clone(), epd).unwrap()));
-    app.update(Msg::Edit(
-        edit::Edit::local(before.clone(), ticked).unwrap(),
-    ));
-    assert_eq!(app.c.d.doc.combo().lead_dia(), before.lead_dia() + 1.0);
     assert!(app.c.d.doc.combo().state_has_sys(&st));
     // 印を付けた後に文書の操作で作り直しても残る
     let mut epd2 = app.c.d.doc.combo().clone();

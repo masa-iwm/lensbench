@@ -524,7 +524,7 @@ impl Core {
         self.apply_drawn(a, ops);
     }
 
-    /// 窓が写しに当てた組合せ a を、操作 ops（無ければ組合せの書き換え）で当てる
+    /// 窓が写しに当てた組合せ a を、操作 ops（無ければ a と正の差の操作）で当てる
     fn apply_drawn(&mut self, a: Combo, ops: Option<Vec<lensbench_project::doc_ops::DocOp>>) {
         match ops {
             Some(ops) if !ops.is_empty() => {
@@ -533,9 +533,9 @@ impl Core {
                 }
             }
             _ => {
-                let before = self.d.doc.combo().clone();
-                self.msgs
-                    .extend(edit::Edit::local(before, a).map(Msg::Edit));
+                if let Err(e) = self.apply_combo(a) {
+                    self.fail(e);
+                }
             }
         }
     }
