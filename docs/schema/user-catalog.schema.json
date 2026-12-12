@@ -1151,7 +1151,15 @@
           "description": "カメラ: 像面のセンサ（画素・量子効率・飽和・雑音）。光量の通し計算（power-budget）に使う。最後のブロックか BS の口の先の並びの最後だけに置け、面は足さない",
           "properties": {
             "exposure_s": {
-              "description": "露光時間 [s]（省略で露光あたりの電子数は出さない）",
+              "description": "露光時間 [s]（省略で露光あたりの電子数は出さない）。`exposure_target_e` とどちらか 1 つ",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "exposure_target_e": {
+              "description": "露光の目標 [e⁻]: 最も明るい画素の 1 露光の電子数。要る露光時間を出す。`exposure_s` とどちらか 1 つ",
               "format": "double",
               "type": [
                 "number",

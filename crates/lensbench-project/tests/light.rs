@@ -204,6 +204,26 @@ fn camera_block() {
     v["blocks"].as_array_mut().unwrap().push(bad);
     let e = read(&v).unwrap_err();
     assert!(e.contains("sensor qe 1.5"), "{e}");
+    // 露光は時間か目標のどちらか 1 つ（0 より大きい）
+    for (extra, want) in [
+        (
+            json!({"exposure_target_e": 8000}),
+            "exposure_s and exposure_target_e",
+        ),
+        (
+            json!({"exposure_s": null, "exposure_target_e": 0}),
+            "exposure_target_e 0",
+        ),
+    ] {
+        let mut bad = cam.clone();
+        for (k, x) in extra.as_object().unwrap() {
+            bad[k] = x.clone();
+        }
+        let mut v = project(json!({}));
+        v["blocks"].as_array_mut().unwrap().push(bad);
+        let e = read(&v).unwrap_err();
+        assert!(e.contains(want), "{e}");
+    }
     // BS の口の先の並びの最後にも置ける
     let v = project(json!({"blocks": [
         {"type": "stop", "semi": 5},

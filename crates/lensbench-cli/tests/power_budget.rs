@@ -122,6 +122,32 @@ fn hand_traceable_chain() {
     let (ok, v, err) = budget("hand", &hand_system(), &["--exposure", "1e-6"]);
     assert!(ok, "{err}");
     assert_eq!(v["beams"][0]["detector"]["saturated"], true);
+    assert_eq!(v["beams"][0]["detector"]["exposure_from"], "time");
+    // 露光の目標: 最も明るい画素の 1 露光の電子数から要る露光時間。飽和を超える目標は注意
+    let mut s = hand_system();
+    let cam = s["blocks"].as_array_mut().unwrap().last_mut().unwrap();
+    cam.as_object_mut().unwrap().remove("exposure_s");
+    cam["exposure_target_e"] = json!(12000.0);
+    let (ok, v, err) = budget("hand", &s, &[]);
+    assert!(ok, "{err}");
+    let d = &v["beams"][0]["detector"];
+    assert_eq!(d["exposure_from"], "target");
+    assert!(
+        close(d["exposure_s"].as_f64().unwrap(), 12000.0 / rate, 1e-9),
+        "{d}"
+    );
+    assert!(
+        close(d["peak_pixel_e"].as_f64().unwrap(), 12000.0, 1e-12),
+        "{d}"
+    );
+    assert_eq!(d["saturated"], true);
+    let notes = v["notes"].as_array().unwrap();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.as_str().unwrap().contains("above the full well")),
+        "{notes:?}"
+    );
 }
 
 #[test]

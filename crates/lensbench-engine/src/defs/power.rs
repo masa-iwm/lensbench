@@ -11,7 +11,7 @@ use lensbench_analysis::defs::ray_transmissions;
 use lensbench_analysis::{Analysis, BlockMap, Cx, Meta, Variant};
 
 use super::power_link;
-use lensbench_project::light::{ApertureSize, Camera, DetectorLight, Sensor};
+use lensbench_project::light::{ApertureSize, Camera, DetectorLight, Exposure, Sensor};
 use lensbench_project::{LightSource, Project};
 
 /// 光量の通し計算の設定
@@ -27,7 +27,7 @@ pub(super) struct PowerParams {
     /// Bins across the spot on the sensor for the peak irradiance (a bin is never smaller than a pixel)
     #[schemars(extend("x-min" = 1))]
     pub bins: usize,
-    /// Exposure time [s] (the camera's exposure_s if omitted)
+    /// Exposure time [s] (the camera's exposure_s or exposure_target_e if omitted)
     pub exposure: Option<f64>,
     /// Include the beams marked analyze: false
     pub all: bool,
@@ -149,7 +149,7 @@ fn run_beam(
     f: FieldSel,
     a: &PowerParams,
     camera: Option<(&str, &str, &Camera)>,
-    exposure: Option<f64>,
+    exposure: Exposure,
 ) -> Result<BeamOut> {
     let s = &b.system;
     let src = &r.source;
@@ -286,7 +286,7 @@ fn sensor_stats(
     sn: &Sensor,
     hits: &[(f64, f64, f64, f64)],
     bins: usize,
-    exposure: Option<f64>,
+    exposure: Exposure,
 ) -> Value {
     let [w, h] = sn.size_mm();
     let [pxm, pym] = sn.pixel_mm();
@@ -342,9 +342,16 @@ fn sensor_stats(
     if sn.full_well > 0.0 && peak_pixel_e > 0.0 {
         out["saturation_s"] = json!(sn.full_well / peak_pixel_e);
     }
-    if let Some(t) = exposure {
+    // 露光時間か、最も明るい画素の目標の電子数から要る露光時間
+    let t = match exposure {
+        Exposure::Time(t) => Some((t, "time")),
+        Exposure::Target(e) if peak_pixel_e > 0.0 => Some((e / peak_pixel_e, "target")),
+        _ => None,
+    };
+    if let Some((t, from)) = t {
         let e = peak_pixel_e * t;
         out["exposure_s"] = json!(t);
+        out["exposure_from"] = json!(from);
         out["peak_pixel_e"] = json!(e);
         out["saturated"] = json!(sn.full_well > 0.0 && e >= sn.full_well);
     }
@@ -354,7 +361,7 @@ fn sensor_stats(
 /// 検出器 1 つに落ちる光束: (id, 種類, [(光束の名前, 最も明るい画素の電子数の毎秒)])
 type OnDetector = (String, String, Vec<(String, f64)>);
 
-/// 検出器のブロックの JSON から、センサ（項目 `sensor` と `exposure_s`）: (id, 種類, センサ)。sensor の無い種類は None
+/// 検出器のブロックの JSON から、センサ（項目 `sensor` と `exposure_s`・`exposure_target_e`）: (id, 種類, センサ)。sensor の無い種類は None
 fn detector_camera(d: &Value) -> Result<Option<(String, String, Camera)>> {
     let Some(m) = d.as_object() else {
         return Ok(None);
@@ -374,7 +381,7 @@ fn detector_camera(d: &Value) -> Result<Option<(String, String, Camera)>> {
         .to_string();
     // camera 以外の種類も、項目 sensor と exposure_s だけを読む
     let mut c = serde_json::Map::new();
-    for k in ["sensor", "exposure_s"] {
+    for k in ["sensor", "exposure_s", "exposure_target_e"] {
         if let Some(v) = m.get(k) {
             c.insert(k.into(), v.clone());
         }
@@ -390,7 +397,7 @@ impl Analysis for PowerBudget {
         Meta {
             name: "power-budget",
             about: "Power budget: the power of the project's light sources through each beam, block by block, to the sensor",
-            help: "Power budget of a project file: for each beam (or the loaded system when the project has no beams), the power of its light source (sources; the beam's source, or the only source), the part that enters the system aperture (from the source's emission and the object-side aperture), and the power after each block with an id (the innermost block, each pass of a round trip separately) and at the image surface, with the x and y components (local axes of that surface), the vignetted part and the part lost to coatings, absorption and splitting. When a detector block with a sensor (camera) sits at the image surface, also the power on the sensor area (pixel size times pixel count, centred on the image surface vertex), the peak and mean irradiance, the electrons per second of the brightest pixel (integrated over the spectrum with the quantum efficiency), the exposure time to saturation, and with an exposure time the electrons of that pixel. The detector can also be the last block of a BS port. Beams that fall on the same detector also give the interference peak bound (sum of the square roots)². Beams marked analyze: false are left out unless all",
+            help: "Power budget of a project file: for each beam (or the loaded system when the project has no beams), the power of its light source (sources; the beam's source, or the only source), the part that enters the system aperture (from the source's emission and the object-side aperture), and the power after each block with an id (the innermost block, each pass of a round trip separately) and at the image surface, with the x and y components (local axes of that surface), the vignetted part and the part lost to coatings, absorption and splitting. When a detector block with a sensor (camera) sits at the image surface, also the power on the sensor area (pixel size times pixel count, centred on the image surface vertex), the peak and mean irradiance, the electrons per second of the brightest pixel (integrated over the spectrum with the quantum efficiency), the exposure time to saturation, and with an exposure time (or the camera's exposure target, the electrons of the brightest pixel per exposure, which gives the exposure time) the electrons of that pixel. The detector can also be the last block of a BS port. Beams that fall on the same detector also give the interference peak bound (sum of the square roots)². Beams marked analyze: false are left out unless all",
         }
     }
     fn run(&self, cx: &Cx<'_>, a: &PowerParams) -> Result<Value> {
@@ -450,7 +457,17 @@ impl Analysis for PowerBudget {
             let f = FieldSel::Index(a.field - 1);
             let det = b.map.as_ref().and_then(|m| m.detector.as_ref());
             let cam = det.map(detector_camera).transpose()?.flatten();
-            let exposure = a.exposure.or(cam.as_ref().and_then(|c| c.2.exposure_s));
+            // 引数の露光時間が検出器の露光（時間か目標）に勝つ
+            let exposure = match (a.exposure, &cam) {
+                (Some(t), _) => Exposure::Time(t),
+                (None, Some((_, _, c))) => {
+                    if let Some(n) = c.exposure().ok().and_then(|e| e.note(&c.sensor)) {
+                        notes.push(n);
+                    }
+                    c.exposure().map_err(Error::Invalid)?
+                }
+                (None, None) => Exposure::Rate,
+            };
             let (source, link) =
                 power_link::resolve(src, &p, b.source, &mut notes).map_err(|e| match b.name {
                     Some(n) => Error::Invalid(format!("beam {n}: {e}")),
@@ -561,7 +578,7 @@ pub fn detector_light(
         source: source.clone(),
         link,
     };
-    let o = run_beam(&b, &r, field, &a, None, None)?;
+    let o = run_beam(&b, &r, field, &a, None, Exposure::Rate)?;
     Ok(Some(DetectorLight {
         source: source.id.clone(),
         from: from.into(),

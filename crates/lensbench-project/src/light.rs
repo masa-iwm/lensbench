@@ -567,6 +567,127 @@ impl Sensor {
     }
 }
 
+/// 画像の値の単位（検出器に共通）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageUnit {
+    /// 電子数 [e⁻]（露光時間か露光の目標から）
+    Electrons,
+    /// 電子数の毎秒 [e⁻/s]（届く光があり、露光時間も目標も無いとき）
+    ElectronsPerSecond,
+    /// 相対の強度（届く光も露光の目標も無いとき）
+    Relative,
+}
+
+impl ImageUnit {
+    /// 結果に書く名前
+    pub fn name(self) -> &'static str {
+        match self {
+            ImageUnit::Electrons => "e-",
+            ImageUnit::ElectronsPerSecond => "e-/s",
+            ImageUnit::Relative => "relative",
+        }
+    }
+}
+
+/// 露光の決め方。検出器の項目 `exposure_s`（露光時間 [s]）か `exposure_target_e`（目標の電子数 [e⁻]）のどちらか 1 つ。
+/// 目標は 1 露光（1 フレーム）あたりの雑音なしの値で、どこで取るかは検出器が決める（多くは雑音なしの像の
+/// 最大の画素）
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum Exposure {
+    /// どちらも無い（届く光があれば電子数の毎秒、無ければ相対の値）
+    #[default]
+    Rate,
+    /// 露光時間 [s]
+    Time(f64),
+    /// 目標の電子数 [e⁻]
+    Target(f64),
+}
+
+/// 決めた露光（[`Exposure::resolve`]）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Exposed {
+    /// 画像の値 = 雑音なしの強度（検出器の決める単位）× scale
+    pub scale: f64,
+    pub unit: ImageUnit,
+    /// 露光時間 [s]（与えたもの、目標から決めたもの。光が無ければ None）
+    pub exposure_s: Option<f64>,
+    /// どちらで決めたか（`time`・`target`。どちらも無ければ None）
+    pub from: Option<&'static str>,
+}
+
+impl Exposure {
+    /// 項目 `exposure_s`・`exposure_target_e` から（両方あれば誤り、値は 0 より大きい有限）
+    pub fn from_keys(exposure_s: Option<f64>, target_e: Option<f64>) -> Result<Exposure, String> {
+        match (exposure_s, target_e) {
+            (Some(_), Some(_)) => Err("give only one of exposure_s and exposure_target_e".into()),
+            (Some(t), None) if !(t > 0.0 && t.is_finite()) => {
+                Err(format!("exposure_s {t} (more than 0)"))
+            }
+            (Some(t), None) => Ok(Exposure::Time(t)),
+            (None, Some(e)) if !(e > 0.0 && e.is_finite()) => {
+                Err(format!("exposure_target_e {e} (more than 0)"))
+            }
+            (None, Some(e)) => Ok(Exposure::Target(e)),
+            (None, None) => Ok(Exposure::Rate),
+        }
+    }
+
+    /// 目標がセンサの飽和（0 でないとき）を超えていれば注意の文
+    pub fn note(&self, sensor: &Sensor) -> Option<String> {
+        match *self {
+            Exposure::Target(e) if sensor.full_well > 0.0 && e > sensor.full_well => Some(format!(
+                "the exposure target {e} e- is above the full well {} e- of the sensor",
+                sensor.full_well
+            )),
+            _ => None,
+        }
+    }
+
+    /// 露光を決める。rate は雑音なしの強度 1 あたりの電子数の毎秒（届く光が無ければ None）、peak は目標を取る所の
+    /// 雑音なしの強度（目標のときだけ呼ぶ）。目標は光が無くても電子数を決め、光があれば要る露光時間も出す
+    pub fn resolve(
+        &self,
+        rate: Option<f64>,
+        peak: impl FnOnce() -> f64,
+    ) -> lensbench_core::Result<Exposed> {
+        Ok(match (*self, rate) {
+            (Exposure::Target(e), _) => {
+                let p = peak();
+                if !(p > 0.0 && p.is_finite()) {
+                    return Err(format!(
+                        "no light where the exposure target is taken ({p}); give exposure_s instead"
+                    )
+                    .into());
+                }
+                Exposed {
+                    scale: e / p,
+                    unit: ImageUnit::Electrons,
+                    exposure_s: rate.map(|r| e / (p * r)),
+                    from: Some("target"),
+                }
+            }
+            (Exposure::Time(t), Some(r)) => Exposed {
+                scale: r * t,
+                unit: ImageUnit::Electrons,
+                exposure_s: Some(t),
+                from: Some("time"),
+            },
+            (Exposure::Rate, Some(r)) => Exposed {
+                scale: r,
+                unit: ImageUnit::ElectronsPerSecond,
+                exposure_s: None,
+                from: None,
+            },
+            (_, None) => Exposed {
+                scale: 1.0,
+                unit: ImageUnit::Relative,
+                exposure_s: None,
+                from: None,
+            },
+        })
+    }
+}
+
 /// 組み込みの検出器の種類 `camera` の名前
 pub const CAMERA: &str = "camera";
 
@@ -576,9 +697,12 @@ pub const CAMERA: &str = "camera";
 pub struct Camera {
     /// センサ
     pub sensor: Sensor,
-    /// 露光時間 [s]（省略で露光あたりの電子数は出さない）
+    /// 露光時間 [s]（省略で露光あたりの電子数は出さない）。`exposure_target_e` とどちらか 1 つ
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exposure_s: Option<f64>,
+    /// 露光の目標 [e⁻]: 最も明るい画素の 1 露光の電子数。要る露光時間を出す。`exposure_s` とどちらか 1 つ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exposure_target_e: Option<f64>,
 }
 
 impl Camera {
@@ -587,12 +711,13 @@ impl Camera {
         let c: Camera = serde_json::from_value(Value::Object(m.clone()))
             .map_err(|e| Error::Invalid(e.to_string()))?;
         c.sensor.check()?;
-        if let Some(t) = c.exposure_s {
-            if !(t > 0.0 && t.is_finite()) {
-                return Err(format!("exposure_s {t} (more than 0)").into());
-            }
-        }
+        c.exposure()?;
         Ok(c)
+    }
+
+    /// 露光の決め方
+    pub fn exposure(&self) -> Result<Exposure, String> {
+        Exposure::from_keys(self.exposure_s, self.exposure_target_e)
     }
 }
 

@@ -1065,6 +1065,10 @@ sensor read_noise {} (0 or more)	センサの read_noise {}（0 以上）
 sensor bits need full_well (the AD conversion range)	センサの bits には full_well（AD 変換の範囲）が必要です
 sensor bits {} (at most 32)	センサの bits {}（32 以下）
 exposure_s {t} (more than 0)	exposure_s {t}（0 より大きい値）
+give only one of exposure_s and exposure_target_e	exposure_s と exposure_target_e はどちらか 1 つだけにしてください
+exposure_target_e {e} (more than 0)	exposure_target_e {e}（0 より大きい値）
+no light where the exposure target is taken ({p}); give exposure_s instead	露光の目標を取る所に光が届いていません（{p}）。代わりに exposure_s を与えてください
+the exposure target {e} e- is above the full well {} e- of the sensor	露光の目標 {e} e- がセンサの飽和 {} e- を超えています
 two or more sources with id {}	id {} の光源が 2 つ以上あります
 no source {id}	光源 {id} がありません
 {who} has no source and the project has two or more ({}); give the beam a source	{who} に光源が無く、プロジェクトの光源が 2 つ以上あります（{}）。光束に source を書いてください
