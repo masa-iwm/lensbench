@@ -27,7 +27,8 @@
 
 - **4.2**: 足したもの: 解析のメソッド `System.power_budget`（プロジェクトの光源の光量の通し計算。プロジェクトのファイルからは
   `System.run_file(path, "power-budget")`。CLI の `power-budget`・serve の解析 `power-budget` と同じ）、`System.curvature_centers` の
-  引数 `height`（実光線で求める）
+  引数 `height`（実光線で求める）、`System.range_check`（範囲の検査。プロジェクトのファイルの範囲・機構の干渉・ケラレを
+  状態と光束ごとに見る）・`System.material_index`（材料の屈折率。系の波長か `wavelengths` [µm] で、系の温度・気圧の下の値）
 - **4.1**: 足したもの: 解析のメソッド `System.dispersion`（1 本の光線の群路長・GDD・TOD）・`System.curvature_centers`（見かけの曲率中心）・
   `System.bom`（部品表。プロジェクトのファイルからは `System.run_file(path, "bom")`）、スクリプトのパネルの `lensbench_client.jobs(commands, parallel=…)`
 - **4.0**: プロジェクトの書式の版 2 に合わせた、互換を壊す変更（非推奨の期間を置かずに変えた）。`beams()` の辞書の鍵 `off` を `analyze` に
