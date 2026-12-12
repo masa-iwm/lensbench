@@ -1,1 +1,0 @@
-- **`layout --notes`・`--note-size`・`--note-digits` と `report --layout-notes` の説明に日本語の訳が無かった**。組合せとして開けないプロジェクトの誤りの文（最初の要素の前に空気が 2 つ以上）の訳も足した

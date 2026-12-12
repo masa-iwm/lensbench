@@ -1,2 +1,0 @@
-- **`curvature-centers` の `--height`**: 見かけの曲率中心・頂点を、近軸の代わりに実光線で求める（基準の面の頂点の接平面でその高さ [mm] の光線が、基準の面の軸と交わる所）。強い面で近軸の値からずれる所の確かめ用。実光線は面の傾き・偏心のまま追う。横倍率は null、角倍率はその光線の傾きの正接の比
-- Python の API は 4.2（`System.power_budget` と、`System.curvature_centers` の引数 `height`）
