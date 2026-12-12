@@ -42,7 +42,7 @@ impl Core {
             .truth()
             .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
         let id = |k: usize| ids.get(k).filter(|x| !x.is_empty()).map(String::as_str);
-        let state = self.d.doc.combo().active_state().map(str::to_string);
+        let state = self.d.doc.gui_view().state.clone();
         let ops = match &e {
             E::Name(n) => Some(Ok(vec![lensbench_project::doc_ops::DocOp::SetProject {
                 fields: Map::from_iter([("name".to_string(), json!(n))]),

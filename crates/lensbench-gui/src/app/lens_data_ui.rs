@@ -389,8 +389,8 @@ impl Core {
             }
         };
         // 文書の操作にして当てる。操作にできない変更（物体面・像面・要素の分け直し・状態の間隔）は組合せの写しに当てる
-        let state = self.d.doc.combo().active_state();
-        let r = match lensbench_combo::doc_edit::face_ops(&t, &m.ids, state, &writes) {
+        let state = self.d.doc.gui_view().state.clone();
+        let r = match lensbench_combo::doc_edit::face_ops(&t, &m.ids, state.as_deref(), &writes) {
             Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
             None => {
                 let mut c = self.d.doc.combo().clone();

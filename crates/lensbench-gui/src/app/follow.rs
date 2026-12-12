@@ -166,10 +166,10 @@ impl Core {
             return Ok(());
         }
         // 組合せは正から合わせる（写しの組合せの、文書に出ない値は持ち込まない）。見え方は写しのもの
-        let view = super::doc_file::view_of(&a);
-        self.d.doc.apply_ops(&ops, None, &self.d.work, |c| {
-            super::doc_file::set_view(c, &view)
-        })
+        let view = crate::gui_view::GuiView::of(&a);
+        self.d
+            .doc
+            .apply_ops(&ops, None, &self.d.work, |c| view.apply_to(c))
     }
 
     /// 場の文書 p（プロジェクトの JSON）の組合せ（GUI だけの見る状態（ロック・品名・状態など）は今の組合せから

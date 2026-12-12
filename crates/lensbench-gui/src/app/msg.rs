@@ -5,7 +5,6 @@
 //! 終わりに当てる（[`App::flush_fx`]）
 
 use super::*;
-use lensbench_combo::sys_parts::SysParts;
 
 /// パレット・メニュー・キー・パネルから出す操作
 #[derive(Clone, Debug)]
@@ -495,15 +494,9 @@ impl App {
                 };
                 match r {
                     Ok(()) => {
-                        let (view, own) = (e.view, e.sys_own);
-                        if view.is_some() || own.is_some() {
+                        if let Some(v) = e.view {
                             let r = self.c.edit_combo(|c| {
-                                if let Some(v) = view {
-                                    super::doc_file::apply_view(c, Some(&json!({ "view": v })));
-                                }
-                                if let Some(s) = own {
-                                    c.set_sys_own(s);
-                                }
+                                v.apply_to(c);
                                 Ok(())
                             });
                             if let Err(e) = r {
@@ -539,14 +532,7 @@ impl App {
                 let fails = self.c.fails;
                 // 記録した書き換えは記録を始めた組合せから順に当てるので、必ず何かを変える（変えなければ当たっていない）
                 // 文書（正）と見え方で比べる（組合せの形の違いを変わったと見ない）
-                let now = |c: &Core| {
-                    let combo = c.d.doc.combo();
-                    (
-                        c.d.doc.truth_ref().cloned(),
-                        super::doc_file::view_of(combo),
-                        combo.sys_own().clone(),
-                    )
-                };
+                let now = |c: &Core| (c.d.doc.truth_ref().cloned(), c.d.doc.gui_view().clone());
                 let before = matches!(*m, Msg::Edit(_) | Msg::DocOps(_)).then(|| now(&self.c));
                 self.update_state(*m);
                 if self.c.fails == fails && before.is_some_and(|b| b == now(&self.c)) {

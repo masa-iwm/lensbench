@@ -47,6 +47,8 @@ pub(crate) struct ComboDoc {
     truth: Option<lensbench_project::Project>,
     /// 組合せの変更を正に当てられなかった理由（組合せがプロジェクトとして読めない）
     pub truth_err: Option<String>,
+    /// 見え方（ロック・今の状態・表のコメント行と行の順・状態だけの値の印）。組合せを置くたびに組合せから取る
+    gui_view: crate::gui_view::GuiView,
     /// 画面に出した [`ComboDoc::truth_err`]（同じ理由を毎画面出さない）
     told_err: Option<String>,
 }
@@ -248,15 +250,16 @@ impl ComboDoc {
     /// 多重構成の表が読む文書（文書の正と、状態を当てた写し）。正が無い・組合せと合っていなければ None
     pub(crate) fn mc_doc(&self) -> Option<std::rc::Rc<crate::state_table::McDoc>> {
         let t = self.truth.as_ref().filter(|_| self.truth_err.is_none())?;
-        let c = &self.combo_;
+        let v = &self.gui_view;
         Some(self.views.mc(self.rev, || {
-            crate::state_table::McDoc::of(
-                t,
-                c.active_state(),
-                lensbench_combo::sys_parts::SysParts::sys_own(c),
-            )
-            .with_comments(c.mc_comments.clone())
+            crate::state_table::McDoc::of(t, v.state.as_deref(), &v.sys_own)
+                .with_comments(v.mc_comments.clone())
         }))
+    }
+
+    /// 見え方（保存の `gui.view`）
+    pub(crate) fn gui_view(&self) -> &crate::gui_view::GuiView {
+        &self.gui_view
     }
 
     /// 文書の行（今の組合せの保存の形から作る。組合せが前に作ったときと同じなら作り直さない）
@@ -270,6 +273,7 @@ impl ComboDoc {
         match crate::app::doc_file::doc_of(&c) {
             Ok(t) => self.set_truth(c, t),
             Err(e) => {
+                self.gui_view = crate::gui_view::GuiView::of(&c);
                 self.combo_ = c;
                 #[cfg(test)]
                 {
@@ -288,6 +292,7 @@ impl ComboDoc {
     pub(crate) fn set_truth(&mut self, mut combo: Combo, truth: lensbench_project::Project) {
         combo.freeze_ids();
         combo.drop_hidden_lead();
+        self.gui_view = crate::gui_view::GuiView::of(&combo);
         self.combo_ = combo;
         #[cfg(test)]
         {
@@ -309,8 +314,8 @@ impl ComboDoc {
         #[cfg(test)]
         self.check_round_trip();
         if let Some(t) = &self.truth {
-            let lock = crate::doc_view::Lock::of(&self.combo_);
-            let x = crate::doc_view::DocView::build(t, self.combo_.active_state(), &lock);
+            let v = &self.gui_view;
+            let x = crate::doc_view::DocView::build(t, v.state.as_deref(), v);
             self.views.put(self.rev, x);
         }
         self.views.set_rev(self.rev);
@@ -390,10 +395,11 @@ impl ComboDoc {
             }
             self.seen = Some(self.combo_.clone());
             self.rev += 1;
+            self.gui_view = crate::gui_view::GuiView::of(&self.combo_);
             self.absorb();
             if let Some(t) = self.truth.as_ref().filter(|_| self.truth_err.is_none()) {
-                let lock = crate::doc_view::Lock::of(&self.combo_);
-                let x = crate::doc_view::DocView::build(t, self.combo_.active_state(), &lock);
+                let v = &self.gui_view;
+                let x = crate::doc_view::DocView::build(t, v.state.as_deref(), v);
                 self.views.put(self.rev, x);
             }
         }

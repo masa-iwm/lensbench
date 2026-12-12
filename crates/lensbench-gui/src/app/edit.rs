@@ -2,19 +2,16 @@
 //! 窓の欄は組合せの下書きに描き、描いた後すぐ差の操作で当てる（`Core::apply_draft`）
 
 use super::*;
-use lensbench_combo::sys_parts::SysParts;
+use crate::gui_view::GuiView;
 use lensbench_project::doc_ops::DocOp;
 
-/// 組合せの書き換え: 文書の操作（serve の `doc_edit` と同じ）と、変わった見え方（`gui.view`）
+/// 組合せの書き換え: 文書の操作（serve の `doc_edit` と同じ）と、変わった見え方（`gui.view`。状態だけの値の印も）
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Edit {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ops: Vec<DocOp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub view: Option<Map<String, Value>>,
-    /// 自分の系の値を使うと決めて、まだ値を持たない状態（[`Combo::sys_own`]。文書にも見え方にも出ない）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sys_own: Option<std::collections::BTreeSet<String>>,
+    pub view: Option<GuiView>,
 }
 
 impl Edit {
@@ -27,14 +24,9 @@ impl Edit {
             (Ok(p), Ok(q)) => lensbench_project::doc_ops::diff(&p, &q).ok()?,
             _ => return None,
         };
-        let view = doc_file::view_of(b);
-        let view = (view != doc_file::view_of(a)).then_some(view);
-        let sys_own = (a.sys_own() != b.sys_own()).then(|| b.sys_own().clone());
-        (!ops.is_empty() || view.is_some() || sys_own.is_some()).then_some(Edit {
-            ops,
-            view,
-            sys_own,
-        })
+        let view = GuiView::of(b);
+        let view = (view != GuiView::of(a)).then_some(view);
+        (!ops.is_empty() || view.is_some()).then_some(Edit { ops, view })
     }
 
     /// 組合せに当てる（文書の操作を当てて組合せを作り直し、見え方を戻す）。base は相対パスの基点。
@@ -46,13 +38,13 @@ impl Edit {
             let p = lensbench_project::doc_ops::apply(&doc_file::doc_of(c)?, &self.ops)?;
             let v = serde_json::to_value(&p).map_err(|e| e.to_string())?;
             let mut n = Combo::from_project(&v, base)?;
-            doc_file::apply_view(&mut n, Some(&json!({ "view": doc_file::view_of(c) })));
+            doc_file::apply_view(&mut n, None);
             n
         };
-        if let Some(v) = &self.view {
-            doc_file::apply_view(&mut next, Some(&json!({ "view": v })));
-        }
-        next.set_sys_own(self.sys_own.clone().unwrap_or_else(|| c.sys_own().clone()));
+        self.view
+            .clone()
+            .unwrap_or_else(|| GuiView::of(c))
+            .apply_to(&mut next);
         *c = next;
         Ok(())
     }
@@ -61,6 +53,7 @@ impl Edit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lensbench_combo::sys_parts::SysParts;
 
     fn sample() -> Combo {
         let mut c = Combo::default();
@@ -125,7 +118,6 @@ mod tests {
                 air: false,
             }],
             view: None,
-            sys_own: None,
         };
         let mut c = a.clone();
         assert!(e.apply(&mut c, Path::new("")).is_err());

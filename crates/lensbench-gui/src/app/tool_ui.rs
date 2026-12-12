@@ -454,11 +454,11 @@ impl Core {
         let Some(t) = self.d.doc.truth_ref() else {
             return;
         };
-        let c = self.d.doc.combo();
+        let v = self.d.doc.gui_view();
         let mut sd = match self.d.p.sys_doc.take() {
             Some((r, sd)) if r == rev => sd,
             old => {
-                let mut sd = SysDoc::new(t, c.active_state(), c.sys_own());
+                let mut sd = SysDoc::new(t, v.state.as_deref(), &v.sys_own);
                 // 打ちかけ（読めない）の視野の条件は作り直しても残す
                 if let Some((_, o)) = old.filter(|(_, o)| o.field_solve.spec().is_err()) {
                     sd.field_solve = o.field_solve;
@@ -486,7 +486,7 @@ impl Core {
         // この状態だけの値を使う状態は見え方
         let own = sd.sys_own.clone();
         let r = r.and_then(|()| {
-            if own == *self.d.doc.combo().sys_own() {
+            if own == self.d.doc.gui_view().sys_own {
                 return Ok(());
             }
             self.edit_combo(|c| {

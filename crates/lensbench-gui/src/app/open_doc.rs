@@ -179,9 +179,7 @@ impl Core {
             glass_dirs: dirs(&self.s.glass_dirs),
             lens_catalogs: dirs(&self.s.lens_catalogs()),
             // 組合せの今の状態
-            state: combo
-                .then(|| self.d.doc.combo().active_state().map(str::to_string))
-                .flatten(),
+            state: combo.then(|| self.d.doc.gui_view().state.clone()).flatten(),
             // serve の段: 開いた・作ったばかりの組合せは空から、GUI で変えた・戻した組み直しはその名前で積む、
             // ほか（設定のフォルダが変わった・serve から追ったなど）は段をそのまま
             history: match (

@@ -48,12 +48,12 @@ pub(super) struct ComboHist {
 /// 組合せの元に戻すの 1 段
 pub(super) enum Undo {
     /// 文書の操作: ops は今いる側の文書を段の向こう側の文書にする（元に戻す段なら前の文書へ、やり直す段なら後へ）。
-    /// to・from は向こう側・今いる側の見え方（[`doc_file::view_of`]）。当てたら逆向きの操作を作って反対の段に移す
+    /// to・from は向こう側・今いる側の見え方（[`crate::gui_view::GuiView`]）。当てたら逆向きの操作を作って反対の段に移す
     /// （[`Undo::apply`]。積むときに作る操作は片向きだけ）
     Ops {
         ops: Vec<DocOp>,
-        to: Box<Map<String, Value>>,
-        from: Box<Map<String, Value>>,
+        to: Box<crate::gui_view::GuiView>,
+        from: Box<crate::gui_view::GuiView>,
         /// 試験だけ: 向こう側・今いる側の組合せ（戻した組合せが同じかを見る）
         #[cfg(test)]
         combos: Box<[Combo; 2]>,
@@ -76,8 +76,8 @@ impl Undo {
         match ops {
             Some(ops) => Undo::Ops {
                 ops,
-                to: Box::new(doc_file::view_of(a)),
-                from: Box::new(doc_file::view_of(b)),
+                to: Box::new(crate::gui_view::GuiView::of(a)),
+                from: Box::new(crate::gui_view::GuiView::of(b)),
                 #[cfg(test)]
                 combos: Box::new([a.clone(), b.clone()]),
             },
@@ -102,7 +102,7 @@ impl Undo {
             return Ok(());
         };
         let (prev, t) = (doc.combo().clone(), doc.truth());
-        doc.apply_ops(ops, None, work, |c| doc_file::set_view(c, to))?;
+        doc.apply_ops(ops, None, work, |c| to.apply_to(c))?;
         // 試験だけ: 戻した組合せは段を積んだときの組合せと同じ
         #[cfg(test)]
         if crate::combo_doc::checking() {

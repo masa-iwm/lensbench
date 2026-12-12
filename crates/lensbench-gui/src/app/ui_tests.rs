@@ -905,7 +905,6 @@ fn field_edits_are_messages() {
             air: false,
         }],
         view: None,
-        sys_own: None,
     };
     let fx = app.update(Msg::Edit(bad));
     assert!(fx.is_empty(), "{fx:?}");

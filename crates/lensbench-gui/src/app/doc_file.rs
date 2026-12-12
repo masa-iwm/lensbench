@@ -3,7 +3,6 @@
 //! ブロックから組合せを作る
 
 use super::*;
-use lensbench_combo::sys_parts::SysParts;
 
 /// 組合せを書くプロジェクト（ブロックと `gui.view`）
 pub(crate) fn project_file(c: &Combo) -> Value {
@@ -69,37 +68,7 @@ pub(crate) fn doc_of(c: &Combo) -> Result<lensbench_project::Project, String> {
 
 /// 組合せの見え方（`gui.view`。ロック・今の状態・多重構成の表の注記と並び・状態だけの値を使うと選んだ状態）
 pub(crate) fn view_of(c: &Combo) -> Map<String, Value> {
-    let mut view = Map::new();
-    let (mut locked, mut place) = (Vec::new(), Vec::new());
-    for (loc, id) in c.ids_all() {
-        let Some(p) = c.get(&loc) else { continue };
-        if p.locked() {
-            locked.push(Value::from(id.clone()));
-        }
-        if p.lock_place() {
-            place.push(Value::from(id));
-        }
-    }
-    if !locked.is_empty() {
-        view.insert("locked".into(), locked.into());
-    }
-    if !place.is_empty() {
-        view.insert("lock_place".into(), place.into());
-    }
-    if let Some(s) = &c.state {
-        view.insert("state".into(), s.clone().into());
-    }
-    if !c.mc_comments.is_empty() {
-        view.insert("mc_comments".into(), json!(c.mc_comments));
-    }
-    let order = crate::state_table::order_json(c);
-    if !order.is_empty() {
-        view.insert("mc_order".into(), json!(order));
-    }
-    if !c.sys_own().is_empty() {
-        view.insert("sys_own".into(), json!(c.sys_own()));
-    }
-    view
+    crate::gui_view::GuiView::of(c).to_map()
 }
 
 /// 開いたプロジェクトの `gui.view` を、ブロックから作った組合せに戻す
@@ -113,53 +82,13 @@ pub(crate) fn apply_view(c: &mut Combo, gui: Option<&Value>) {
 
 /// 組合せの見え方を view（[`view_of`] の形）にする。view に無い項目は既定に戻す（元に戻すの段が見え方ごと戻す）
 pub(crate) fn set_view(c: &mut Combo, view: &Map<String, Value>) {
-    let has = |k: &str, id: &str| {
-        view.get(k)
-            .and_then(Value::as_array)
-            .is_some_and(|a| a.iter().any(|x| x.as_str() == Some(id)))
-    };
-    c.mc_comments = view
-        .get("mc_comments")
-        .and_then(|v| serde_json::from_value(v.clone()).ok())
-        .unwrap_or_default();
-    c.mc_rank.clear();
-    for loc in c.all() {
-        if let Some(p) = c.get_mut(&loc) {
-            p.mc_rank_mut().clear();
-        }
-    }
-    if let Some(v) = view.get("mc_order") {
-        let v: Vec<(Option<String>, String)> =
-            serde_json::from_value(v.clone()).unwrap_or_default();
-        crate::state_table::order_from_json(c, &v);
-    }
-    for (loc, id) in c.ids_all() {
-        let (l, pl) = (has("locked", &id), has("lock_place", &id));
-        if let Some(p) = c.get_mut(&loc) {
-            p.set_locked(l);
-            p.set_lock_place(pl);
-        }
-    }
-    c.state = view
-        .get("state")
-        .and_then(Value::as_str)
-        .filter(|s| c.has_state(s))
-        .map(str::to_string);
-    let own = view
-        .get("sys_own")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .filter(|s| c.has_state(s))
-        .map(str::to_string)
-        .collect();
-    c.set_sys_own(own);
+    crate::gui_view::GuiView::from_map(view).apply_to(c);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lensbench_combo::sys_parts::SysParts;
 
     /// 保存の形からブロックで組合せに戻すと、見る状態も戻る
     #[test]

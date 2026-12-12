@@ -108,11 +108,11 @@ pub(crate) struct DocView {
 }
 
 impl DocView {
-    /// 文書 p（文書の正）から作る。state は今の状態、組合せの見え方（`gui.view` のロック）は lock から
+    /// 文書 p（文書の正）から作る。state は今の状態、見え方（`gui.view` のロック）は view から
     pub(crate) fn build(
         p: &lensbench_project::Project,
         state: Option<&str>,
-        lock: &Lock,
+        view: &crate::gui_view::GuiView,
     ) -> DocView {
         let q = state.and_then(|n| p.with_state(n).ok()).map(|mut q| {
             q.path = p.path.clone();
@@ -139,8 +139,8 @@ impl DocView {
                 .iter()
                 .map(|r| lensbench_combo::row_view::kind(&r.block))
                 .collect(),
-            locked: rows.iter().map(|r| lock.locked.contains(&r.id)).collect(),
-            lock_place: rows.iter().map(|r| lock.place.contains(&r.id)).collect(),
+            locked: rows.iter().map(|r| view.is_locked(&r.id)).collect(),
+            lock_place: rows.iter().map(|r| view.place_locked(&r.id)).collect(),
             rows,
             lead_stop: rows::lead_stop(p),
             base_edits,
@@ -150,7 +150,7 @@ impl DocView {
     /// 組合せ c の文書から作る（文書の正がまだ無い・同じ画面の中で並びを変えた後）
     fn of_combo(c: &Combo, rev: u64) -> DocView {
         let mut x = match crate::app::doc_file::doc_of(c) {
-            Ok(p) => DocView::build(&p, c.active_state(), &Lock::of(c)),
+            Ok(p) => DocView::build(&p, c.active_state(), &crate::gui_view::GuiView::of(c)),
             Err(_) => DocView::default(),
         };
         x.rev = rev;
@@ -312,29 +312,6 @@ impl DocView {
             })
         };
         list(k).is_some() && list(k) == list(j) && !self.branched(k) && !self.branched(j)
-    }
-}
-
-/// 組合せの見え方のロック（`gui.view` の `locked`・`lock_place`。段 5c で文書に移すまで組合せが持つ）
-#[derive(Default)]
-pub(crate) struct Lock {
-    locked: std::collections::HashSet<String>,
-    place: std::collections::HashSet<String>,
-}
-
-impl Lock {
-    pub(crate) fn of(c: &Combo) -> Lock {
-        let mut l = Lock::default();
-        for (loc, id) in c.ids_all() {
-            let Some(p) = c.get(&loc) else { continue };
-            if p.locked() {
-                l.locked.insert(id.clone());
-            }
-            if p.lock_place() {
-                l.place.insert(id);
-            }
-        }
-        l
     }
 }
 
