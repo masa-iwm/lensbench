@@ -489,6 +489,22 @@ impl<'a> Tracer<'a> {
         if px == 0 || py == 0 || px * py > 16_000_000 {
             invalid!("nsc: detector pixels {px} × {py}");
         }
+        // 空気と空気の間の膜（ND・理想の BS の分岐比）は場面の物にならず、黙って全部通ってしまう
+        for (si, sy) in systems.iter().enumerate() {
+            if let Some(&j) = lensbench_project::scene::air_coated(sy).first() {
+                let d = &sy.surfaces[j];
+                let what = if d.comment.is_empty() {
+                    format!("surface {j}")
+                } else {
+                    format!("surface {j} ({})", d.comment)
+                };
+                invalid!(
+                    "nsc: {what} of {} has the coating {} between air and air (an ND filter or an ideal beam splitter), which the non-sequential trace doesn't handle",
+                    sc.systems[si],
+                    d.coat
+                );
+            }
+        }
         let wl = s0.wavelengths[w];
         let mut nmap = HashMap::new();
         indices(systems, w, &mut nmap);

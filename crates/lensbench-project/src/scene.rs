@@ -216,6 +216,27 @@ pub(crate) fn is_object(s: &System, j: usize) -> bool {
     kind_of(s, j, &before, &after).is_some()
 }
 
+/// 系 s の面のうち、膜を書いた空気と空気の間の面で、場面が膜を効かせないもの（ダミー面・空気どうしの部分反射＝理想の
+/// BS・絞り）。非順次の追跡はこの膜（ND・BS の分岐比）を扱えないので誤りにする
+pub fn air_coated(s: &System) -> Vec<usize> {
+    let md = media(s);
+    (1..s.image().min(s.surfaces.len()))
+        .filter(|&j| {
+            let d = &s.surfaces[j];
+            if !counts(s, j) || d.coat.is_empty() {
+                return false;
+            }
+            let (before, after) = sides(d, &md[j]);
+            before.is_air()
+                && after.is_air()
+                && matches!(
+                    kind_of(s, j, &before, &after),
+                    None | Some(ObjectKind::Stop)
+                )
+        })
+        .collect()
+}
+
 /// 面が光学面として場面に入るか（物体面・無視・座標ブレークを除く）
 fn counts(s: &System, j: usize) -> bool {
     j >= 1 && !s.surfaces[j].ignore && !s.surfaces[j].is_coord_break()

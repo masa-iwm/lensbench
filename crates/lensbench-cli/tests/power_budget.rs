@@ -240,19 +240,51 @@ fn two_beams_on_a_port_detector() {
     ));
 }
 
-#[test]
-fn nsc_takes_the_source_power() {
-    // 理想レンズ（非順次で扱えない）を外した手で追える系: 非順次の光源のパワーは、光源のうち開口に入る分
+/// 手で追える系から ids のブロックとカメラを外したプロジェクトのファイル（name.json）
+fn nsc_file(name: &str) -> String {
+    let dir = std::env::temp_dir().join(format!("lensbench-power-{}", std::process::id()));
+    dir.join(format!("{name}.json"))
+        .to_str()
+        .unwrap()
+        .to_string()
+}
+
+/// 手で追える系から ids のブロックとカメラを外して nsc を回す
+fn nsc_without(name: &str, ids: &[&str]) -> (bool, Value, String) {
     let mut v = hand_system();
     let blocks = v["blocks"].as_array_mut().unwrap();
-    blocks.retain(|b| b["id"] != "L" && b["type"] != "camera");
-    let dir = std::env::temp_dir().join(format!("lensbench-power-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let f = dir.join("nsc.json");
+    blocks.retain(|b| !ids.iter().any(|i| b["id"] == *i) && b["type"] != "camera");
+    let f = nsc_file(name);
+    std::fs::create_dir_all(std::path::Path::new(&f).parent().unwrap()).unwrap();
     std::fs::write(&f, v.to_string()).unwrap();
-    let p = f.to_str().unwrap();
-    let (ok, r, err) = run(&["nsc", p, "--glass-dir", "tests/glass", "--json"]);
+    run(&["nsc", &f, "--glass-dir", "tests/glass", "--json"])
+}
+
+#[test]
+fn nsc_rejects_coatings_between_air() {
+    // 空気と空気の間の膜（ND）と理想の BS は非順次の場面の物にならない。黙って全部通す（検出が power-budget の
+    // 10・2・20 倍）のでなく誤りにする
+    for (name, out, what) in [
+        ("nsc-nd", &["L", "BS"][..], "ND1"),
+        ("nsc-bs", &["L", "ND"][..], "BS"),
+        ("nsc-ndbs", &["L"][..], "ND1"),
+    ] {
+        let (ok, r, err) = nsc_without(name, out);
+        assert!(!ok, "{name}: {r}");
+        assert!(
+            err.contains("between air and air") && err.contains(what),
+            "{name}: {err}"
+        );
+    }
+}
+
+#[test]
+fn nsc_takes_the_source_power() {
+    // 理想レンズと空気の間の ND・理想の BS（非順次で扱えない）を外した手で追える系: 非順次の光源のパワーは、光源の
+    // うち開口に入る分
+    let (ok, r, err) = nsc_without("nsc", &["L", "ND", "BS"]);
     assert!(ok, "{err}");
+    let p = &nsc_file("nsc");
     let coupled = 1.0 - (-0.5f64).exp();
     assert!(
         close(
