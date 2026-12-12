@@ -2557,3 +2557,36 @@ Remove the file	ファイルを外す
 Coating table or model	コーティングの表・モデル
 Coating tables and models (LBCT, LBCM) with amplitudes and phases per angle and wavelength, used by polarization traces. Later files win	入射角・波長ごとの振幅と位相を持つコーティングの表・モデル（LBCT・LBCM）。偏光の追跡で使う。後のファイルが勝つ
 Can't undo or redo this step: {}	この段は元に戻す・やり直すことができません: {}
+Power budget	光量の通し計算
+Power budget: the power of the project's light sources through each beam, block by block, to the sensor	光量の通し計算: プロジェクトの光源のパワーを光束ごとにブロックを追ってセンサまで
+Light sources	光源
+Saved in the project's sources. A beam uses its source, or the only source	プロジェクトの sources に保存します。光束は自分の光源を、無ければただ 1 つの光源を使います
+Add source	光源を足す
+Id	id
+Source id	光源の id
+From a beam	光束から
+Power from	パワーの決め方
+Loss [dB]	損失 [dB]
+Field {} (a number from 1)	視野 {}（1 からの番号）
+{} is empty	{}が空です
+Spectrum	スペクトル
+System wavelengths	システムの波長
+Table ({} points)	表（{} 点）
+Center [µm]	中心 [µm]
+FWHM [µm]	半値全幅 [µm]
+Emission	出方
+System aperture	システムの開口
+Fiber end	ファイバーの端
+Point source	点光源
+Collimated	平行光
+NA	NA
+MFD [µm]	MFD [µm]
+Isotropic	等方
+Angular law	角度の分布
+Flat	平ら
+Profile	断面
+Only source	ただ 1 つの光源
+Source	光源
+Source of the beam	光束の光源
+Irradiance bins	照度の区分の数
+All beams	すべての光束

@@ -42,6 +42,7 @@ pub(crate) const ANALYSES: &[(&str, &str, bool)] = &[
     ("pst", n_("Stray light PST"), false),
     ("mech-check", n_("Mechanical vignetting"), false),
     ("bom", n_("Parts list"), false),
+    ("power-budget", n_("Power budget"), false),
     ("ray-fan", n_("Ray fan"), true),
     ("opd-fan", n_("OPD fan"), true),
     ("pupil-fan", n_("Pupil aberration fan"), true),
@@ -131,6 +132,7 @@ pub(crate) fn analysis_help(cmd: &str) -> Option<&'static str> {
         "pst" => "Stray light: point source transmittance (PST) by source angle, with the paths that bring the light",
         "mech-check" => "Mechanical vignetting: share of rays outside the mechanical apertures",
         "bom" => "Parts list: the parts placed in the project with their makers, part numbers, counts and places",
+        "power-budget" => "Power budget: the power of the project's light sources through each beam, block by block, to the sensor",
         "ray-fan" => "Ray fan: transverse ray error versus pupil coordinate (tangential and sagittal) per field and wavelength",
         "opd-fan" => "OPD fan: optical path difference [waves] versus pupil coordinate (tangential and sagittal)",
         "pupil-fan" => "Pupil aberration fan: where real rays aimed at the paraxial entrance pupil cross the stop, against the paraxial point [% of the stop radius]",
@@ -191,8 +193,8 @@ pub(crate) fn analysis_group(cmd: &str) -> &'static str {
         | "lateral-color" | "focal-shift" | "grid-distortion" | "seidel" => "Aberrations",
         "rays" | "coatings" | "coating-curve" | "info" | "elements" | "cardinal" | "dispersion"
         | "curvature-centers" | "prescription" | "surface-data" | "ghost" | "mech-check"
-        | "bom" | "surface-map" | "surface-section" | "sag-table" | "pol-pupil-map"
-        | "transmission" | "transmission-fan" | "pol-phase" | "pol-ray-trace"
+        | "bom" | "power-budget" | "surface-map" | "surface-section" | "sag-table"
+        | "pol-pupil-map" | "transmission" | "transmission-fan" | "pol-phase" | "pol-ray-trace"
         | "universal-plot" | "system-summary" => "Tables / system",
         _ => "Extra analyses",
     }

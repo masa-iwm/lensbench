@@ -234,6 +234,63 @@ fn flow_bom_prices() {
     assert_eq!((parts.len(), parts[0].price), (2, None), "{parts:?}");
 }
 
+/// 光量の通し計算の光源: 光源の無い系で足す → 光源を足す → 計算される → パワーとスペクトル・出方を変える →
+/// プロジェクトの sources に入り、計算し直す → 消すと光源が無くなる
+#[test]
+fn flow_power_budget_sources() {
+    let mut d = Drive::new("power budget sources", open(P6));
+    d.add_analysis("Power budget");
+    d.press("Add source");
+    // 系を組み直した後、重い解析は止まってから回る
+    let rest = |d: &mut Drive| {
+        d.settle();
+        std::thread::sleep(crate::app::timing::SETTLE);
+        d.settle();
+    };
+    rest(&mut d);
+    d.expect_result("power-budget");
+    d.type_into("Power [W]", 0, "0.002");
+    d.choose("Spectrum", 0, "Gaussian");
+    d.type_into("Center [µm]", 0, "0.6");
+    d.choose("Emission", 0, "Point source");
+    rest(&mut d);
+    let src =
+        d.h.state_mut()
+            .c
+            .d
+            .doc
+            .truth()
+            .map(|p| p.sources)
+            .unwrap_or_default();
+    assert_eq!(src.len(), 1, "{src:?}");
+    let s = &src[0];
+    assert_eq!((s.id.as_str(), s.power_w), ("S1", Some(0.002)), "{s:?}");
+    assert!(
+        matches!(
+            s.spectrum,
+            Some(lensbench_project::light::Spectrum::Gaussian { center_um, .. }) if center_um == 0.6
+        ),
+        "{s:?}"
+    );
+    assert!(
+        matches!(
+            s.emission,
+            Some(lensbench_project::light::Emission::Point(_))
+        ),
+        "{s:?}"
+    );
+    d.expect_result("power-budget");
+    let v = d
+        .result("power-budget")
+        .and_then(|r| r.1)
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(v["beams"][0]["source_power_w"], 0.002, "{v}");
+    d.press("Remove");
+    let n = d.h.state_mut().c.d.doc.truth().map(|p| p.sources.len());
+    assert_eq!(n, Some(0));
+}
+
 /// 面のデータ: 足す → 計算される → 設定で面を変える → 計算し直す
 #[test]
 fn flow_surface_data() {

@@ -82,6 +82,10 @@ impl Core {
         if cfg.cmd == "bom" && cfg.compare.is_none() {
             self.bom_edit_ui(ui, id);
         }
+        // 光量の通し計算は、表の上に光源の欄を入れる所（光源が無くて結果が誤りでも出す）
+        if cfg.cmd == "power-budget" && cfg.compare.is_none() {
+            self.source_edit_ui(ui, id);
+        }
         let top = ui.cursor().min;
         self.result_body(ui, id, cfg);
         if self.d.results.get(&id).is_some_and(|r| r.inflight > 0) {

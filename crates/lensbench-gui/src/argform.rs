@@ -234,6 +234,8 @@ fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         ("zernike-field", "coefs") => "Terms shown",
         (_, "obscuration") => "Obscuration ratio",
         ("cardinal", "first") => "First surface",
+        ("power-budget", "bins") => "Irradiance bins",
+        ("power-budget", "all") => "All beams",
         ("cardinal", "last") => "Last surface",
         ("surface-data", "surf") => "Surface",
         ("mtf-map" | "rms-map" | "full-field-aberration", "nx") => "Field points x",

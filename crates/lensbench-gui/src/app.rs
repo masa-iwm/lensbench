@@ -54,6 +54,7 @@ mod script_results_ui;
 mod scripts_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod serve_gui;
+mod source_edit;
 mod take;
 #[cfg(any(target_arch = "wasm32", test))]
 mod test_state;

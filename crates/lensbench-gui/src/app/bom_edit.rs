@@ -139,7 +139,13 @@ pub(super) fn parts_ops(parts: &[PartInfo]) -> Vec<DocOp> {
 }
 
 /// 入力欄（Enter・フォーカスを外したときに、今の値と違えば新しい文字を返す）。打っている間の字は egui の記憶に置く
-fn text_cell(ui: &mut Ui, key: egui::Id, name: &str, cur: &str, width: f32) -> Option<String> {
+pub(super) fn text_cell(
+    ui: &mut Ui,
+    key: egui::Id,
+    name: &str,
+    cur: &str,
+    width: f32,
+) -> Option<String> {
     let mut buf = ui
         .data(|d| d.get_temp::<String>(key))
         .unwrap_or_else(|| cur.to_string());
