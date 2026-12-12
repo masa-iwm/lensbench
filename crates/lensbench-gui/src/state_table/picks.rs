@@ -545,12 +545,9 @@ fn item_row(c: &Combo, grouped: &BTreeSet<String>, it: &Item) -> Option<ValueAt>
 }
 
 /// [`item_row`] の逆: 行の持ち主と行
-fn row_item_of(c: &Combo, r: &ValueAt) -> Option<(Option<Id>, Item)> {
+fn row_item_of(c: &dyn McRead, r: &ValueAt) -> Option<(Option<Id>, Item)> {
     // 今の系にある要素の id
-    let loc = |id: &str| {
-        c.loc_of(id)?;
-        Some(id.to_string())
-    };
+    let loc = |id: &str| c.has(id).then(|| id.to_string());
     let num = |s: &str| s.parse::<usize>().ok();
     Some(match r {
         ValueAt::System(s) => {
@@ -586,13 +583,12 @@ fn row_item_of(c: &Combo, r: &ValueAt) -> Option<(Option<Id>, Item)> {
         }
         ValueAt::Item(i) => {
             if i.item == "shift" {
-                if let Some(g) = c.groups().iter().position(|d| d.name == i.block) {
+                if let Some(g) = c.groups().iter().position(|d| *d == i.block) {
                     return Some((None, Item::Shift(g)));
                 }
             }
             if i.item == "t" {
-                if let Some(l) = c.all().into_iter().find(|l| c.air_id_at(l) == i.block) {
-                    let id = c.id_at(&l)?;
+                if let Some(id) = c.air_owner(&i.block) {
                     return Some((Some(id.clone()), Item::Air(id)));
                 }
             }
@@ -652,6 +648,23 @@ fn to_state(
     true
 }
 
+/// 状態のピックアップ pk の、表の行にできる持ち主と行と元の行の名前（元の行が先と違う要素の行なら None）
+pub(super) fn pick_row(c: &dyn McRead, pk: &StatePick) -> Option<(Option<Id>, Item, String)> {
+    let (owner, it) = row_item_of(c, &pk.to)?;
+    let row = match &pk.src {
+        None => String::new(),
+        Some(r) => {
+            let (o, src) = row_item_of(c, r)?;
+            // 元の行は先と同じ持ち主か組合せの行だけ（行の名前は持ち主の中で引く、[`row_item`]）
+            if o.is_some() && o != owner {
+                return None;
+            }
+            key_of(&src).1
+        }
+    };
+    Some((owner, it, row))
+}
+
 /// 組合せが持つ状態のピックアップ（[`Combo::state_picks`]）のうち、組合せの行にできるものを行のピックアップにする
 /// （行にできないものは組合せに残り、書き出しで状態に戻る）
 pub(crate) fn from_states(c: &mut Combo) {
@@ -659,22 +672,10 @@ pub(crate) fn from_states(c: &mut Combo) {
     for (st, picks) in all {
         let mut rest = Vec::new();
         for pk in picks {
-            let to = row_item_of(c, &pk.to);
-            let src = pk.src.as_ref().map(|r| row_item_of(c, r));
-            let (Some((owner, it)), Some(src)) = (to, src.unwrap_or(Some((None, Item::Path))))
-            else {
+            // 行にできないもの（ほかの要素の行を元にするものなど）は組合せに残して状態に戻す
+            let Some((owner, it, row)) = pick_row(c, &pk) else {
                 rest.push(pk);
                 continue;
-            };
-            // 元の行は先と同じ持ち主か組合せの行だけ（行の名前は持ち主の中で引く、[`row_item`]）。ほかの要素の行を
-            // 元にするものは組合せに残して状態に戻す
-            if pk.src.is_some() && src.0.is_some() && src.0 != owner {
-                rest.push(pk);
-                continue;
-            }
-            let row = match &pk.src {
-                Some(_) => key_of(&src.1).1,
-                None => String::new(),
             };
             let m = McPick {
                 key: key_of(&it).1,

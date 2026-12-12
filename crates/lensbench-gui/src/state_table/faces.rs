@@ -49,23 +49,30 @@ impl Face {
 }
 
 /// 場所 l（id）の要素の面の行: どれかの状態が上書きしている面の値（asph は値の入った番号ごと）
-pub(super) fn face_items(c: &Combo, l: &Loc, id: &str) -> Vec<Face> {
-    let own = c.state_edits(l);
+pub(super) fn face_items(c: &dyn McRead, id: &str) -> Vec<Face> {
+    let own: Vec<Edit> = c
+        .surf_edits(id)
+        .into_iter()
+        .map(|(surface, field, value)| Edit {
+            surface,
+            field,
+            value,
+        })
+        .collect();
     let mut out: Vec<Face> = Vec::new();
-    for e in own.values().flatten() {
+    for e in &own {
         // 並びの値（非球面の係数・座標ブレークの偏心と傾き）は 0 でない番号ごとの行
         let listed = e.field == "asph" || e.field == format!("{CB_FIELD}cb");
         let idxs: Vec<Option<usize>> = if listed {
             let n = own
-                .values()
-                .flatten()
+                .iter()
                 .filter(|x| x.surface == e.surface && x.field == e.field)
                 .filter_map(|x| x.value.as_array().map(Vec::len))
                 .max()
                 .unwrap_or(0);
             (0..n)
                 .filter(|&i| {
-                    own.values().flatten().any(|x| {
+                    own.iter().any(|x| {
                         x.surface == e.surface
                             && x.field == e.field
                             && x.value
@@ -93,4 +100,11 @@ pub(super) fn face_items(c: &Combo, l: &Loc, id: &str) -> Vec<Face> {
     }
     out.sort_by(|a, b| (a.surf, &a.field, a.idx).cmp(&(b.surf, &b.field, b.idx)));
     out
+}
+
+/// 状態が上書きした面の値 1 つ
+struct Edit {
+    surface: usize,
+    field: String,
+    value: Value,
 }

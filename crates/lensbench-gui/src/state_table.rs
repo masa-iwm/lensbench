@@ -289,9 +289,9 @@ impl SysQ {
     }
 
     /// 系の値の行の全部（波長・視野は基本と状態の最大の数まで）
-    fn all(c: &Combo) -> Vec<SysQ> {
-        let snaps: Vec<SysSnap> = std::iter::once(c.snap())
-            .chain(c.state_names().filter_map(|n| c.state_snap(n)))
+    fn all(c: &dyn McRead) -> Vec<SysQ> {
+        let snaps: Vec<SysSnap> = std::iter::once(c.sys_at(None))
+            .chain(c.states().iter().map(|n| c.sys_at(Some(n))))
             .collect();
         let nw = snaps.iter().map(|s| s.waves.len()).max().unwrap_or(0);
         let nf = snaps.iter().map(|s| s.fields.len()).max().unwrap_or(0);
@@ -761,70 +761,72 @@ pub(crate) fn face_rows(c: &Combo) -> Vec<String> {
 }
 
 /// 表の行。all なら状態で変えていない値（要素の ON/OFF・後の空気・構成、群の移動、系の値）も。pinned は足した行
-fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
+fn items(c: &dyn McRead, all: bool, pinned: &[Item]) -> Vec<Item> {
     // ピックアップのある行は値が基本と同じでも出す
     let mut pinned = pinned.to_vec();
-    pinned.extend(picks::rows(c));
+    pinned.extend(c.pick_rows());
     let pinned = &pinned[..];
     let pin = |it: &Item| pinned.contains(it);
+    let states = c.states();
+    // どれかの状態が変えている行
+    let owned = |it: &Item| states.iter().any(|n| c.own(it, n));
     let mut out = Vec::new();
     for q in SysQ::all(c) {
         let it = Item::Sys(q);
-        if all || pinned.contains(&it) || c.state_names().any(|n| McRead::own(c, &it, n)) {
+        if all || pin(&it) || owned(&it) {
             out.push(it);
         }
     }
     let stop = Item::Stop;
-    if all || pinned.contains(&stop) || c.state_names().any(|n| McRead::own(c, &stop, n)) {
+    if all || pin(&stop) || owned(&stop) {
         out.push(stop);
     }
-    for (l, id) in c.ids_all() {
-        let Some(p) = c.get(&l) else { continue };
+    for e in c.elems() {
+        let id = &e.id;
         let on = Item::On(id.clone());
-        if p.kind().has_on() && (all || c.has_state_on(&l) || pin(&on)) {
+        if e.on && (all || owned(&on) || pin(&on)) {
             out.push(on);
         }
         let air = Item::Air(id.clone());
-        if all || c.has_state_air(&l) || pin(&air) {
+        if all || owned(&air) || pin(&air) {
             out.push(air);
         }
         let cf = Item::Config(id.clone());
-        if p.kind() == ElemKind::ZmxRange && (all || c.has_state_config(&l) || pin(&cf)) {
+        if e.range && (all || owned(&cf) || pin(&cf)) {
             out.push(cf);
         }
-        let placed = (0..5).any(|k| pin(&Item::Place(id.clone(), k)));
-        if p.has_state_place() && (c.has_state_place_values(&l) || placed) {
-            let ks: &[usize] = if p.kind() == ElemKind::Mirror {
-                &[2, 3]
-            } else {
-                &[0, 1, 2, 3, 4]
-            };
-            out.extend(ks.iter().map(|&k| Item::Place(id.clone(), k)));
+        let place: Vec<Item> = e
+            .place
+            .iter()
+            .map(|&k| Item::Place(id.clone(), k))
+            .collect();
+        if place.iter().any(|it| owned(it) || pin(it)) {
+            out.extend(place);
         }
-        for g in 0..p.zgroups().len() {
-            if p.kind() == ElemKind::ZmxRange
-                && (c.zgroup_has_state_shift(&l, g) || pin(&Item::ZShift(id.clone(), g)))
-            {
-                out.push(Item::ZShift(id.clone(), g));
+        for g in 0..e.zgroups {
+            let it = Item::ZShift(id.clone(), g);
+            if e.range && (owned(&it) || pin(&it)) {
+                out.push(it);
             }
         }
-        let mut faces: Vec<Item> = face_items(c, &l, &id).into_iter().map(Item::Face).collect();
+        let mut faces: Vec<Item> = face_items(c, id).into_iter().map(Item::Face).collect();
         for it in pinned {
-            if matches!(it, Item::Face(f) if f.id == id) && !faces.contains(it) {
+            if matches!(it, Item::Face(f) if &f.id == id) && !faces.contains(it) {
                 faces.push(it.clone());
             }
         }
         out.extend(faces);
     }
-    for (g, d) in c.groups().into_iter().enumerate() {
-        if c.group_has_state_shift(g) || (all && !d.role.is_empty()) || pin(&Item::Shift(g)) {
-            out.push(Item::Shift(g));
+    for (g, _) in c.groups().into_iter().enumerate() {
+        let it = Item::Shift(g);
+        if owned(&it) || (all && c.group_role(g)) || pin(&it) {
+            out.push(it);
         }
     }
-    if c.any_state_path() || (all && !c.path().is_empty()) || pin(&Item::Path) {
+    if owned(&Item::Path) || (all && !c.path_at(None).is_empty()) || pin(&Item::Path) {
         out.push(Item::Path);
     }
-    out.extend((0..c.mc_comments.len()).map(Item::Comment));
+    out.extend((0..c.comment_count()).map(Item::Comment));
     out
 }
 

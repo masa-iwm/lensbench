@@ -8,7 +8,7 @@ use lensbench_combo::block_read::BlockRead;
 #[cfg(test)]
 use lensbench_combo::sys_doc::SysDoc;
 #[cfg(test)]
-use lensbench_project::{Block, Project};
+use lensbench_project::{Block, ImportSource, Project};
 
 /// 表が読む要素の値。要素はブロックの id で指し、st は状態（None は基本）。要素が無い・値を持たない要素は None
 pub(crate) trait McRead {
@@ -48,6 +48,43 @@ pub(crate) trait McRead {
     fn group_shift(&self, g: &str, st: Option<&str>) -> Option<f64>;
     /// 状態 n が変えた要素 id の面 surf の値 field（基本の上書きと違う値だけ）
     fn face(&self, id: &str, n: &str, surf: usize, field: &str) -> Option<Value>;
+    /// 状態の名前（並びの順）
+    fn states(&self) -> Vec<String>;
+    /// 表の行になる要素（木の順）
+    fn elems(&self) -> Vec<McElem>;
+    /// どれかの状態が上書きした要素 id の面の値（面・欄・値。状態ごとに並べる）
+    fn surf_edits(&self, id: &str) -> Vec<(usize, String, Value)>;
+    /// ピックアップのある行
+    fn pick_rows(&self) -> Vec<Item>;
+    /// 群 g（[`McRead::groups`] の番号）が役目（zoom・focus・fixed）を持つか
+    fn group_role(&self, g: usize) -> bool;
+    /// コメント行の数
+    fn comment_count(&self) -> usize;
+    /// id の空気のブロックが後にある要素
+    fn air_owner(&self, air: &str) -> Option<Id>;
+}
+
+/// 表の行になる要素の種類の違い
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct McElem {
+    pub id: Id,
+    /// ON/OFF の行がある
+    pub on: bool,
+    /// .zmx の面の範囲の取り込み（構成・群の移動の行がある）
+    pub range: bool,
+    /// 状態で変えられる置き方の欄（[`Item::Place`] の k）
+    pub place: &'static [usize],
+    /// 取り込みの中の群の数
+    pub zgroups: usize,
+}
+
+/// 置き方の欄: 鏡は傾きだけ
+fn place_ks(mirror: bool, placed: bool) -> &'static [usize] {
+    match (placed, mirror) {
+        (false, _) => &[],
+        (true, true) => &[2, 3],
+        (true, false) => &[0, 1, 2, 3, 4],
+    }
 }
 
 impl McRead for Combo {
@@ -171,6 +208,57 @@ impl McRead for Combo {
     fn face(&self, id: &str, n: &str, surf: usize, field: &str) -> Option<Value> {
         self.state_edit(&self.loc_of(id)?, n, surf, field)
     }
+
+    fn states(&self) -> Vec<String> {
+        self.state_list()
+    }
+
+    fn elems(&self) -> Vec<McElem> {
+        self.ids_all()
+            .into_iter()
+            .filter_map(|(l, id)| {
+                let p = self.get(&l)?;
+                let k = p.kind();
+                Some(McElem {
+                    id,
+                    on: k.has_on(),
+                    range: k == ElemKind::ZmxRange,
+                    place: place_ks(k == ElemKind::Mirror, p.has_state_place()),
+                    zgroups: p.zgroups().len(),
+                })
+            })
+            .collect()
+    }
+
+    fn surf_edits(&self, id: &str) -> Vec<(usize, String, Value)> {
+        let Some(l) = self.loc_of(id) else {
+            return Vec::new();
+        };
+        self.state_edits(&l)
+            .values()
+            .flatten()
+            .map(|e| (e.surface, e.field.clone(), e.value.clone()))
+            .collect()
+    }
+
+    fn pick_rows(&self) -> Vec<Item> {
+        picks::rows(self)
+    }
+
+    fn group_role(&self, g: usize) -> bool {
+        Combo::groups(self)
+            .get(g)
+            .is_some_and(|d| !d.role.is_empty())
+    }
+
+    fn comment_count(&self) -> usize {
+        self.mc_comments.len()
+    }
+
+    fn air_owner(&self, air: &str) -> Option<Id> {
+        let l = self.all().into_iter().find(|l| self.air_id_at(l) == air)?;
+        self.id_at(&l)
+    }
 }
 
 #[cfg(test)]
@@ -180,8 +268,8 @@ pub(crate) struct McDoc {
     states: Vec<(String, Project)>,
     /// 系の値（状態ごとの値の規則は組合せと同じ [`SysParts`]）
     sys: SysDoc,
-    /// 群の名前（[`McRead::groups`]）
-    groups: Vec<String>,
+    /// 群の名前と役目を持つか（[`McRead::groups`]）
+    groups: Vec<(String, bool)>,
     /// コメント行（見え方の `gui.view.mc_comments`）
     comments: Vec<McComment>,
 }
@@ -366,7 +454,7 @@ impl McRead for McDoc {
     }
 
     fn groups(&self) -> Vec<String> {
-        self.groups.clone()
+        self.groups.iter().map(|g| g.0.clone()).collect()
     }
 
     fn comment(&self, k: usize) -> Option<McComment> {
@@ -420,6 +508,112 @@ impl McRead for McDoc {
         };
         (!same).then_some(own)
     }
+
+    fn states(&self) -> Vec<String> {
+        self.base.states.iter().map(|s| s.name.clone()).collect()
+    }
+
+    fn elems(&self) -> Vec<McElem> {
+        let mut out = Vec::new();
+        walk_elems(&self.base.blocks, &mut |b| {
+            // id の無いブロック（先頭の絞り）は表から指せない
+            if b.id().is_empty() {
+                return;
+            }
+            let file = matches!(
+                b,
+                Block::Import {
+                    source: ImportSource::File(_),
+                    ..
+                }
+            );
+            let mirror = matches!(b, Block::Mirror { .. });
+            // つなぎ・通過は組合せで編めない要素（ON/OFF・置き方の行が無い）
+            let stop = matches!(
+                b,
+                Block::Stop { .. } | Block::Join { .. } | Block::Pass { .. }
+            );
+            out.push(McElem {
+                id: b.id().to_string(),
+                on: !stop,
+                range: file,
+                place: place_ks(mirror, !stop && !aperture(b)),
+                zgroups: match b {
+                    Block::Import { groups, .. } => groups.len(),
+                    _ => 0,
+                },
+            });
+        });
+        out
+    }
+
+    fn surf_edits(&self, id: &str) -> Vec<(usize, String, Value)> {
+        self.base
+            .states
+            .iter()
+            .filter_map(|s| s.set.get(id)?.get("surface_edits")?.as_array())
+            .flatten()
+            .flat_map(|e| lensbench_combo::combo_tree::edit_items(e).unwrap_or_default())
+            .collect()
+    }
+
+    fn pick_rows(&self) -> Vec<Item> {
+        let mut out: Vec<Item> = Vec::new();
+        for s in &self.base.states {
+            for pk in &s.picks {
+                if let Some((_, it, _)) = picks::pick_row(self, pk) {
+                    out.push(it);
+                }
+            }
+        }
+        out.dedup();
+        out
+    }
+
+    fn group_role(&self, g: usize) -> bool {
+        self.groups.get(g).is_some_and(|x| x.1)
+    }
+
+    fn comment_count(&self) -> usize {
+        self.comments.len()
+    }
+
+    fn air_owner(&self, air: &str) -> Option<Id> {
+        self.elems()
+            .into_iter()
+            .find(|e| {
+                self.block(&e.id, None)
+                    .and_then(|x| x.1)
+                    .is_some_and(|a| a.id() == air)
+            })
+            .map(|e| e.id)
+    }
+}
+
+#[cfg(test)]
+/// 開口・遮蔽の面のブロック（置き方の行が無い）
+fn aperture(b: &Block) -> bool {
+    lensbench_combo::combo::aperture::is_aperture_block(
+        &serde_json::to_value(b).unwrap_or_default(),
+    )
+}
+
+#[cfg(test)]
+/// 要素のブロックを木の順に（群の中・分岐のある BS の口の先も。空気・検出器・群は要素でない）
+fn walk_elems(blocks: &[Block], f: &mut dyn FnMut(&Block)) {
+    for b in blocks {
+        match b {
+            Block::Group { blocks, .. } => walk_elems(blocks, f),
+            Block::Air { .. } | Block::Detector(_) => {}
+            Block::Splitter { spec, .. } => {
+                f(b);
+                for k in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                    walk_elems(k, f);
+                }
+            }
+            _ => f(b),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -446,7 +640,7 @@ impl McDoc {
             Item::Sys(q) => q.get(&self.sys_at(Some(n))) != q.get(&self.sys_at(None)),
             Item::Stop => st?.set.values().any(|m| m.contains_key("stop")),
             Item::Face(f) => self.face(&f.id, n, f.surf, &f.field).is_some(),
-            Item::Shift(g) => self.sets(n, self.groups.get(*g)?, "shift"),
+            Item::Shift(g) => self.sets(n, &self.groups.get(*g)?.0, "shift"),
             Item::Path => {
                 st?.system.contains_key("path") && self.path_at(Some(n)) != self.path_at(None)
             }
@@ -456,13 +650,14 @@ impl McDoc {
 }
 
 #[cfg(test)]
-/// 群の名前: 並びごとに、並びの中の群（入れ子は外から）を先に、それから並びの BS の口 B・C・D の先
-fn group_names(blocks: &[Block]) -> Vec<String> {
-    fn local<'a>(blocks: &'a [Block], out: &mut Vec<String>, bss: &mut Vec<&'a Block>) {
+/// 群の名前と役目を持つか: 並びごとに、並びの中の群（入れ子は外から）を先に、それから並びの BS の口 B・C・D の先
+fn group_names(blocks: &[Block]) -> Vec<(String, bool)> {
+    type Out = Vec<(String, bool)>;
+    fn local<'a>(blocks: &'a [Block], out: &mut Out, bss: &mut Vec<&'a Block>) {
         for b in blocks {
             match b {
-                Block::Group { blocks, .. } => {
-                    out.push(b.id().to_string());
+                Block::Group { blocks, role, .. } => {
+                    out.push((b.id().to_string(), role.is_some()));
                     local(blocks, out, bss);
                 }
                 Block::Splitter { .. } => bss.push(b),
@@ -470,7 +665,7 @@ fn group_names(blocks: &[Block]) -> Vec<String> {
             }
         }
     }
-    fn go(blocks: &[Block], out: &mut Vec<String>) {
+    fn go(blocks: &[Block], out: &mut Out) {
         let mut bss = Vec::new();
         local(blocks, out, &mut bss);
         for b in bss {
@@ -538,7 +733,8 @@ mod tests {
             now: &none,
             cache: &cache,
         };
-        let (mut files, mut vals, mut faces, mut stops, mut rows) = (0, 0, 0, 0, 0);
+        let (mut files, mut vals, mut faces, mut stops, mut rows, mut lists, mut picks) =
+            (0, 0, 0, 0, 0, 0, 0);
         for f in names {
             let v: Value = serde_json::from_str(
                 &std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap(),
@@ -590,7 +786,26 @@ mod tests {
                 let stop = Val::Stop(Some((id.clone(), 1)));
                 Item::Stop.set(&mut c, last.as_deref(), stop, &cx);
             }
-            let Ok(p) = c.to_project() else { continue };
+            // ピックアップ（行が出る）: 系の値と、空気のある最後の要素の後の空気
+            let picked: Vec<Item> = std::iter::once(Item::Sys(SysQ::Wave(0)))
+                .chain(c.ids_all().into_iter().rev().find_map(|(l, id)| {
+                    let p = c.get(&l)?;
+                    (c.has_air_at(&l) && !p.is_branched()).then_some(Item::Air(id))
+                }))
+                .collect();
+            if let Some(n) = &last {
+                for it in &picked {
+                    picks::set_pick(&mut c, it, n, &picks::Src::conf(""), 1.0, 0.5);
+                    picks += 1;
+                }
+                picks::apply(&mut c, &cx);
+            }
+            // 保存の形（ピックアップは状態の picks に）
+            let mut v = c.project();
+            picks::to_states(&c, &mut v);
+            let Ok(p) = serde_json::from_value::<Project>(v) else {
+                continue;
+            };
             let d = McDoc::of(&p, c.active_state(), c.sys_own());
             let sts: Vec<Option<&str>> = std::iter::once(None)
                 .chain(states.iter().map(|s| Some(s.as_str())))
@@ -634,6 +849,13 @@ mod tests {
                     assert_eq!(x, d.group_shift(&g.name, *st), "group {} {at}", g.name);
                 }
             }
+            // 表の行の並び（状態が変えた行だけと全部）
+            for all in [false, true] {
+                let rows = items(&c, all, &[]);
+                assert_eq!(rows, items(&d, all, &[]), "items {all} {f}");
+                assert!(picked.iter().all(|it| rows.contains(it)), "picked {f}");
+                lists += 1;
+            }
             // 表の行の値・名前・状態が変えているか（表が読む口）
             for it in items(&c, true, &[]) {
                 assert_eq!(it.label(&c), it.label(&d), "label {f} {it:?}");
@@ -659,8 +881,14 @@ mod tests {
             files += 1;
         }
         assert!(
-            files >= 25 && vals >= 230 && faces >= 5 && stops >= 20 && rows >= 1000,
-            "{files} {vals} {faces} {stops} {rows}"
+            files >= 25
+                && vals >= 230
+                && faces >= 5
+                && stops >= 20
+                && rows >= 1000
+                && lists >= 50
+                && picks >= 45,
+            "{files} {vals} {faces} {stops} {rows} {lists} {picks}"
         );
     }
 }
