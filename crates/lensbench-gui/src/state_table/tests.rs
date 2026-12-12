@@ -3,6 +3,11 @@
 use super::*;
 use lensbench_combo::sys_parts::SysParts;
 
+/// 場所 l の要素の id（表の行の鍵）
+fn at(c: &Combo, l: &[usize]) -> String {
+    c.id_at(l).expect("要素")
+}
+
 /// 状態で変えた値の行だけを出し、状態の列のセルを変えるとその状態の値、基本に戻すと外れる
 #[test]
 fn rows_follow_state_values() {
@@ -13,7 +18,7 @@ fn rows_follow_state_values() {
     assert!(items(&c, false, &[]).is_empty());
     c.set_state_config(&[0], "Config 2", Some(2));
     let rows = items(&c, false, &[]);
-    assert_eq!(rows, vec![Item::Config(vec![0])]);
+    assert_eq!(rows, vec![Item::Config(at(&c, &[0]))]);
     let none = |_: &Face| None;
     let cache = HashMap::new();
     let cx = Cx {
@@ -27,8 +32,8 @@ fn rows_follow_state_values() {
     assert_eq!(c.config_in(&[0], Some("Config 2")), 1);
     // 全部: 要素の ON/OFF・後の空気・構成
     let all = items(&c, true, &[]);
-    assert!(all.contains(&Item::On(vec![1])) && all.contains(&Item::Air(vec![1])));
-    Item::Air(vec![1]).set(&mut c, Some("Config 2"), Val::Num(7.0), &cx);
+    assert!(all.contains(&Item::On(at(&c, &[1]))) && all.contains(&Item::Air(at(&c, &[1]))));
+    Item::Air(at(&c, &[1])).set(&mut c, Some("Config 2"), Val::Num(7.0), &cx);
     assert_eq!(c.air_at(&[1], Some("Config 2")), 7.0);
     assert_eq!(c.air_at(&[1], None), c.air_after(1));
 }
@@ -91,7 +96,7 @@ fn face_rows() {
         _ => None,
     };
     let f = Face {
-        loc: vec![0],
+        id: at(&c, &[0]),
         surf: 0,
         field: "t".into(),
         idx: None,
@@ -163,7 +168,7 @@ fn current_state_value_is_not_base() {
     c.set_state_edit(&[0], "A", 0, "t", json!(5.0));
     let now = |f: &Face| (f.field == "t").then(|| json!(5.0));
     let f = Face {
-        loc: vec![0],
+        id: at(&c, &[0]),
         surf: 0,
         field: "t".into(),
         idx: None,
@@ -211,13 +216,13 @@ fn stop_tele_rows() {
         now: &none,
         cache: &cache,
     };
-    let at = Some((vec![0], 1));
-    Item::Stop.set(&mut c, Some("A"), Val::Stop(at.clone()), &cx);
+    let stop = Some((at(&c, &[0]), 1));
+    Item::Stop.set(&mut c, Some("A"), Val::Stop(stop.clone()), &cx);
     assert!(Item::Stop.own(&c, "A"));
-    assert_eq!(Item::Stop.get(&c, Some("A"), &cx), Some(Val::Stop(at)));
+    assert_eq!(Item::Stop.get(&c, Some("A"), &cx), Some(Val::Stop(stop)));
     assert!(items(&c, false, &[]).contains(&Item::Stop));
     // 基本と同じ絞りにすると状態の値は外れる
-    let base = c.base_stop();
+    let base = c.base_stop().map(|(l, i)| (at(&c, &l), i));
     Item::Stop.set(&mut c, Some("A"), Val::Stop(base), &cx);
     assert!(!Item::Stop.own(&c, "A"));
     let tele = Item::Sys(SysQ::Telecentric);
@@ -240,7 +245,7 @@ fn config_pickups() {
         now: &now,
         cache: &cache,
     };
-    let air = Item::Air(vec![0]);
+    let air = Item::Air(at(&c, &[0]));
     picks::set_pick(&mut c, &air, "B", &picks::Src::conf("A"), 2.0, 1.0);
     air.set(&mut c, Some("A"), Val::Num(3.0), &cx);
     assert!(picks::apply(&mut c, &cx));
@@ -248,7 +253,7 @@ fn config_pickups() {
     assert!(!picks::apply(&mut c, &cx), "変わらなければ書かない");
     // 面の値・システムの値も（基本から）
     let t = Item::Face(Face {
-        loc: vec![0],
+        id: at(&c, &[0]),
         surf: 0,
         field: "t".into(),
         idx: None,
@@ -263,9 +268,9 @@ fn config_pickups() {
     // ピックアップのある行は値が基本と同じでも出す
     assert!(items(&c, false, &[]).contains(&w));
     // 行の名前と行は行き来できる
-    for it in [&air, &t, &w, &Item::Stop, &Item::Place(vec![0], 3)] {
+    for it in [&air, &t, &w, &Item::Stop, &Item::Place(at(&c, &[0]), 3)] {
         let (loc, key) = picks::key_of(it);
-        assert_eq!(picks::item_of(loc.as_ref(), &key).as_ref(), Some(it));
+        assert_eq!(picks::item_of(loc.as_deref(), &key).as_ref(), Some(it));
     }
     // 保存の形: 状態のピックアップは状態の picks に（状態の値を持つ空気は id を固めてあるので、空気の行も書ける）
     let mut v = c.project();
@@ -326,7 +331,7 @@ fn insert_and_move_configs() {
     };
     c.push_elem(Pick::new(ElemKind::Plate));
     c.set_state_air(&[0], "A", Some(9.0));
-    let air = Item::Air(vec![0]);
+    let air = Item::Air(at(&c, &[0]));
     let n = picks::add_state_with_picks(&mut c, "A", std::slice::from_ref(&air)).unwrap();
     assert_eq!(c.state_list(), ["A", n.as_str(), "B"]);
     assert_eq!(c.air_at(&[0], Some(&n)), 9.0);
@@ -417,7 +422,7 @@ fn sheet_cells_and_set() {
     c.push_elem(Pick::new(ElemKind::Plate));
     let none = |_: &Face| None;
     let cache = HashMap::new();
-    let air = Item::Air(vec![0]);
+    let air = Item::Air(at(&c, &[0]));
     let tele = Item::Sys(SysQ::Telecentric);
     let ap = Item::Sys(SysQ::ApType);
     picks::set_pick(&mut c, &air, "B", &picks::Src::conf("A"), 2.0, 0.0);
@@ -591,20 +596,21 @@ fn pickups_from_another_row() {
         now: &now,
         cache: &cache,
     };
+    let id0 = at(&c, &[0]);
     let face = |surf: usize, field: &str| {
         Item::Face(Face {
-            loc: vec![0],
+            id: id0.clone(),
             surf,
             field: field.into(),
             idx: None,
         })
     };
-    let (t0, air) = (face(0, "t"), Item::Air(vec![0]));
+    let (t0, air) = (face(0, "t"), Item::Air(at(&c, &[0])));
     let w = Item::Sys(SysQ::Wave(0));
     assert_eq!(picks::row_key(&c, &t0, &air).as_deref(), Some("air"));
     assert_eq!(picks::row_key(&c, &t0, &w).as_deref(), Some("sys:wave:0"));
     assert_eq!(picks::row_key(&c, &t0, &t0).as_deref(), Some(""));
-    assert_eq!(picks::row_key(&c, &t0, &Item::Air(vec![1])), None);
+    assert_eq!(picks::row_key(&c, &t0, &Item::Air(at(&c, &[1]))), None);
     // 構成 A の厚さ = 構成 A の後の空気 × 0.5
     air.set(&mut c, Some("A"), Val::Num(4.0), &cx);
     let src = picks::Src {
@@ -668,7 +674,7 @@ fn element_names_have_ids() {
     let mut c = Combo::default();
     c.push_elem(Pick::new(ElemKind::Lens));
     c.push_elem(Pick::new(ElemKind::Lens));
-    let (a, b) = (el_name(&c, &vec![0]), el_name(&c, &vec![1]));
+    let (a, b) = (el_name(&c, &at(&c, &[0])), el_name(&c, &at(&c, &[1])));
     assert_ne!(a, b);
     let ids = c.ids_all();
     assert!(
@@ -694,12 +700,12 @@ fn looped_pickups_are_not_applied() {
         cache: &cache,
     };
     let t0 = Item::Face(Face {
-        loc: vec![0],
+        id: at(&c, &[0]),
         surf: 0,
         field: "t".into(),
         idx: None,
     });
-    let air = Item::Air(vec![0]);
+    let air = Item::Air(at(&c, &[0]));
     air.set(&mut c, Some("A"), Val::Num(4.0), &cx);
     let src = picks::Src {
         from: "A".into(),
@@ -758,14 +764,17 @@ fn comment_rows() {
     // コメント行・絞りの面の行はピックアップを持たず、元にもならない（プロジェクトの値の住所で書けない）
     assert!(!picks::pickable(&c, &a) && !picks::pickable(&c, &Item::Stop));
     assert_eq!(picks::row_key(&c, &a, &a), None);
-    assert_eq!(picks::row_key(&c, &Item::Air(vec![0]), &Item::Stop), None);
+    assert_eq!(
+        picks::row_key(&c, &Item::Air("P1".into()), &Item::Stop),
+        None
+    );
     // 行を消すと詰まる
     let mut view = View::default();
     remove_row(&mut c, &mut view, &a, &now);
     assert_eq!(c.mc_comments.len(), 1);
     assert_eq!(c.mc_comments[0].values["W"], "wide");
     let (loc, key) = picks::key_of(&Item::Comment(0));
-    assert_eq!(picks::item_of(loc.as_ref(), &key), Some(Item::Comment(0)));
+    assert_eq!(picks::item_of(loc.as_deref(), &key), Some(Item::Comment(0)));
 }
 
 /// コメント行を 2 行まとめて消すと、選んだ 2 行が消える（番号が詰まっても別の行を消さない）
@@ -931,7 +940,7 @@ fn state_keeps_only_changed_system_values() {
 fn infinite_only_for_radius() {
     let face = |field: &str| {
         Item::Face(Face {
-            loc: vec![0],
+            id: "P1".into(),
             surf: 0,
             field: field.into(),
             idx: None,
@@ -953,9 +962,10 @@ fn row_rank_follows_face_numbers() {
         c0.set_state_names(&["A"]);
         c0
     };
+    let id0 = at(&c, &[0]);
     let face = |surf: usize| {
         Item::Face(Face {
-            loc: vec![0],
+            id: id0.clone(),
             surf,
             field: "r".into(),
             idx: None,
@@ -1006,10 +1016,10 @@ fn remove_reordered_comment_rows() {
 #[test]
 fn zmx_ops_filter_and_add() {
     use crate::widgets::sheet::Sheet;
-    let l: Loc = vec![1];
-    // 要素 [1] の面 0・1 は系の面 3・4、座標ブレークの 0 番は系の面 2
-    let surf_no = |loc: &Loc, i: usize, cb: bool| -> Option<usize> {
-        (loc == &vec![1]).then_some(())?;
+    let l = "L2".to_string();
+    // 要素 L2 の面 0・1 は系の面 3・4、座標ブレークの 0 番は系の面 2
+    let surf_no = |id: &str, i: usize, cb: bool| -> Option<usize> {
+        (id == "L2").then_some(())?;
         match (cb, i) {
             (false, 0) => Some(3),
             (false, 1) => Some(4),
@@ -1019,7 +1029,7 @@ fn zmx_ops_filter_and_add() {
     };
     let face = |surf: usize, field: &str, idx: Option<usize>| {
         Item::Face(Face {
-            loc: l.clone(),
+            id: l.clone(),
             surf,
             field: field.into(),
             idx,
@@ -1100,12 +1110,12 @@ fn zmx_op_thic_of_last_surface_adds_air() {
         c0
     };
     c.insert_plane(0);
-    let l = c.all().into_iter().next().expect("要素");
+    let l = at(&c, &[0]);
     // 要素の面 0・1 は系の面 1・2
     let now = |f: &Face| (f.surf < 2 && !f.field.starts_with(CB_FIELD)).then(|| json!(1.0));
     let l2 = l.clone();
-    let surf_no = move |loc: &Loc, i: usize, cb: bool| -> Option<usize> {
-        (loc == &l2 && !cb && i < 2).then_some(i + 1)
+    let surf_no = move |id: &str, i: usize, cb: bool| -> Option<usize> {
+        (id == l2 && !cb && i < 2).then_some(i + 1)
     };
     let cache = HashMap::new();
     let mut sh = sheet_view::McSheet {
@@ -1258,21 +1268,21 @@ fn table_edits_match_the_combination() {
             McEdit::RemoveState(s1.clone()),
             McEdit::RenameState(s0.clone(), "renamed".into()),
         ];
-        for l in c.all() {
+        for (l, id) in c.ids_all() {
             let Some(pk) = c.get(&l) else { continue };
             for st in [None, Some(s0.clone()), Some(s1.clone())] {
                 if pk.kind().has_on() {
                     let on = !c.on_in(&l, st.as_deref());
-                    edits.push(McEdit::Set(Item::On(l.clone()), st.clone(), Val::Bool(on)));
+                    edits.push(McEdit::Set(Item::On(id.clone()), st.clone(), Val::Bool(on)));
                 }
                 edits.push(McEdit::Set(
-                    Item::Air(l.clone()),
+                    Item::Air(id.clone()),
                     st.clone(),
                     Val::Num(6.25),
                 ));
             }
-            edits.push(McEdit::Clear(Item::On(l.clone()), s1.clone()));
-            edits.push(McEdit::Clear(Item::Air(l.clone()), s1.clone()));
+            edits.push(McEdit::Clear(Item::On(id.clone()), s1.clone()));
+            edits.push(McEdit::Clear(Item::Air(id.clone()), s1.clone()));
         }
         // 状態の列のほかの行（系の値・面の値・絞り・置き方・構成・経路）: 今の値を少し変える・やめる
         let cx = Cx {
@@ -1418,7 +1428,7 @@ fn zgroup_shift_base_column_sets_the_group() {
         now: &none,
         cache: &cache,
     };
-    let it = Item::ZShift(vec![0], 0);
+    let it = Item::ZShift(at(&c, &[0]), 0);
     it.set(&mut c, None, Val::Num(2.5), &cx);
     assert_eq!(c.elems()[0].zgroup_shift(0), Some(2.5));
     assert_eq!(it.get(&c, None, &cx), Some(Val::Num(2.5)));
@@ -1426,4 +1436,28 @@ fn zgroup_shift_base_column_sets_the_group() {
     it.set(&mut c, Some("A"), Val::Num(4.0), &cx);
     assert_eq!(c.elems()[0].zgroup_shift(0), Some(2.5));
     assert_eq!(it.get(&c, Some("A"), &cx), Some(Val::Num(4.0)));
+}
+
+/// 表の行は要素をブロックの id で指す: 前に要素を足しても、足した行・値は同じ要素のまま
+#[test]
+fn rows_follow_the_element_by_id() {
+    let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Plate), Pick::new(ElemKind::Plate)]);
+    c.set_state_names(&["A"]);
+    c.freeze_ids();
+    let none = |_: &Face| None;
+    let cache = HashMap::new();
+    let cx = Cx {
+        now: &none,
+        cache: &cache,
+    };
+    let air = Item::Air(at(&c, &[1]));
+    air.set(&mut c, Some("A"), Val::Num(7.0), &cx);
+    let pinned = [Item::On(at(&c, &[1]))];
+    c.insert_plane(0);
+    assert_eq!(at(&c, &[2]), *air.id().unwrap(), "後ろへずれた要素の id");
+    assert_eq!(air.get(&c, Some("A"), &cx), Some(Val::Num(7.0)));
+    assert!(air.own(&c, "A"));
+    let rows = items(&c, false, &pinned);
+    assert!(rows.contains(&air) && rows.contains(&pinned[0]), "{rows:?}");
+    assert!(air.label(&c).starts_with(air.id().unwrap()));
 }

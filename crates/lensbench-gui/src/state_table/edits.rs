@@ -79,10 +79,12 @@ impl McEdit {
         if picks::any(c) || t.states.iter().any(|s| !s.picks.is_empty()) {
             return None;
         }
-        let id = |l: &Loc| {
-            c.get(l)
-                .map(|p| p.id().to_string())
-                .filter(|i| !i.is_empty())
+        // 文書のブロックの id（要素が持つ id。組合せが付けた id は文書に無い）
+        let id = |l: &str| {
+            c.loc_of(l)
+                .and_then(|x| c.get(&x))
+                .filter(|p| p.id() == l)
+                .map(|_| l.to_string())
         };
         let ops = match self {
             McEdit::Set(Item::On(l), st, Val::Bool(b)) => {
@@ -204,8 +206,8 @@ impl McEdit {
             .filter(|k| x.set.get(*k) != y.set.get(*k))
             .collect();
         if !raw.is_empty() {
-            let locs = match self.item().and_then(Item::loc) {
-                Some(l) => vec![l.clone()],
+            let locs: Vec<Loc> = match self.item().and_then(Item::id) {
+                Some(id) => c.loc_of(id).into_iter().collect(),
                 None => c.all(),
             };
             let airs = c.air_ids();

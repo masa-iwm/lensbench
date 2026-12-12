@@ -231,12 +231,12 @@ impl Core {
         let now =
             |f: &crate::state_table::Face| -> Option<Value> { face_now(rows, &faces, &cbs, f) };
         // 絞りにできる面: 今の系の要素の面（経路の順、面の順）
-        let mut stops: Vec<(crate::combo_tree::Loc, usize)> = faces.keys().cloned().collect();
+        let mut stops: Vec<(String, usize)> = faces.keys().cloned().collect();
         stops.sort_by_key(|k| faces[k]);
         // 面の表の行の番号が系の通しの面番号（物体面が 0）
-        let surf_no = |l: &crate::combo_tree::Loc, i: usize, cb: bool| -> Option<usize> {
+        let surf_no = |id: &str, i: usize, cb: bool| -> Option<usize> {
             let map = if cb { &cbs } else { &faces };
-            map.get(&(l.clone(), i)).copied()
+            map.get(&(id.to_string(), i)).copied()
         };
         // 動かす量の範囲（文書の正が持つ。組合せは持たない。数行なので写して表に渡す）
         let ranges = self.d.doc.ranges().to_vec();
@@ -306,12 +306,12 @@ impl Core {
     }
 
     /// 組合せの要素の面（場所・要素の面の番号）→ 今の系の面の番号（今の経路の要素だけ）
-    pub(super) fn face_index(&self) -> HashMap<(crate::combo_tree::Loc, usize), usize> {
+    pub(super) fn face_index(&self) -> HashMap<(String, usize), usize> {
         self.face_index_of(false)
     }
 
     /// 今の系の要素の面（cb なら座標ブレークだけを数えた番号、でなければ座標ブレークを除いた番号）→ 系の面
-    fn face_index_of(&self, cb: bool) -> HashMap<(crate::combo_tree::Loc, usize), usize> {
+    fn face_index_of(&self, cb: bool) -> HashMap<(String, usize), usize> {
         let mut out = HashMap::new();
         let rows = &self.d.sys.ld_rows;
         if rows.is_empty() {
@@ -322,8 +322,12 @@ impl Core {
         let live = view.span_ids();
         let spans = lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, rows);
         let c = &self.d.doc.combo();
+        let ids: HashMap<crate::combo_tree::Loc, String> = c.ids_all().into_iter().collect();
         for (step, span) in c.chain().iter().zip(spans) {
             let Some([a, b]) = span else { continue };
+            let Some(id) = ids.get(&step.loc) else {
+                continue;
+            };
             let mut js: Vec<usize> = (a..=b)
                 .filter(|&j| rows.get(j).is_some_and(|r| r.is_cb() == cb))
                 .collect();
@@ -345,7 +349,7 @@ impl Core {
                 js.remove(0);
             }
             for (i, j) in js.into_iter().enumerate() {
-                out.insert((step.loc.clone(), i), j);
+                out.insert((id.clone(), i), j);
             }
         }
         out
@@ -455,14 +459,14 @@ impl Core {
 /// 状態の表の面の行の今の系の値（座標ブレークの項目は座標ブレークの番号で引く）
 fn face_now(
     rows: &[crate::lens_data::Row],
-    faces: &HashMap<(crate::combo_tree::Loc, usize), usize>,
-    cbs: &HashMap<(crate::combo_tree::Loc, usize), usize>,
+    faces: &HashMap<(String, usize), usize>,
+    cbs: &HashMap<(String, usize), usize>,
     f: &crate::state_table::Face,
 ) -> Option<Value> {
     let (map, field) = match f.field.strip_prefix(crate::combo_tree::CB_FIELD) {
         Some(k) => (cbs, k),
         None => (faces, f.field.as_str()),
     };
-    let j = *map.get(&(f.loc.clone(), f.surf))?;
+    let j = *map.get(&(f.id.clone(), f.surf))?;
     ld_combo::face_value(rows.get(j)?, field)
 }

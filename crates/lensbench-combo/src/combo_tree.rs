@@ -416,6 +416,32 @@ impl Combo {
         ids
     }
 
+    /// id（[`Combo::ids_all`] の）の要素の場所。要素が持つ id は木を一度歩くだけで引く
+    pub fn loc_of(&self, id: &str) -> Option<Loc> {
+        if id.is_empty() {
+            return None;
+        }
+        let all = self.all();
+        if let Some(l) = all
+            .iter()
+            .find(|l| self.get(l).is_some_and(|p| p.id() == id))
+        {
+            return Some(l.clone());
+        }
+        self.ids_all()
+            .into_iter()
+            .find(|(_, x)| x == id)
+            .map(|(l, _)| l)
+    }
+
+    /// 場所 l の要素の id（[`Combo::ids_all`] の）
+    pub fn id_at(&self, l: &[usize]) -> Option<String> {
+        self.ids_all()
+            .into_iter()
+            .find(|(x, _)| x == l)
+            .map(|(_, id)| id)
+    }
+
     /// id を持たない要素に [`Combo::ids_all`] の id を持たせる（文書の正のブロックの id は、利用者が変えるまで
     /// 変わらない。前に要素を足しても後の要素の id はずれない）
     /// 共有で持つ大きい欄（要素の並び・状態）が other と同じ中身なら、other と同じ中身を指す。組合せを作り直して

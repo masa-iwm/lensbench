@@ -44,15 +44,15 @@ fn sys_of(k: &str) -> Option<SysQ> {
     })
 }
 
-/// 行の持ち主（要素の場所。組合せの行は None）と、持ち主の中での行の名前
-pub(super) fn key_of(it: &Item) -> (Option<Loc>, String) {
+/// 行の持ち主（要素の id。組合せの行は None）と、持ち主の中での行の名前
+pub(super) fn key_of(it: &Item) -> (Option<Id>, String) {
     match it {
         Item::Sys(q) => (None, format!("sys:{}", sys_key(*q))),
         Item::Stop => (None, "stop".into()),
         Item::Path => (None, "path".into()),
         Item::Shift(g) => (None, format!("shift:{g}")),
         Item::Face(f) => (
-            Some(f.loc.clone()),
+            Some(f.id.clone()),
             match f.idx {
                 Some(i) => format!("face:{}:{}:{i}", f.surf, f.field),
                 None => format!("face:{}:{}", f.surf, f.field),
@@ -68,7 +68,7 @@ pub(super) fn key_of(it: &Item) -> (Option<Loc>, String) {
 }
 
 /// [`key_of`] の逆
-pub(super) fn item_of(loc: Option<&Loc>, key: &str) -> Option<Item> {
+pub(super) fn item_of(loc: Option<&str>, key: &str) -> Option<Item> {
     let (h, rest) = key.split_once(':').unwrap_or((key, ""));
     let num = |s: &str| s.parse::<usize>().ok();
     Some(match (loc, h) {
@@ -86,32 +86,35 @@ pub(super) fn item_of(loc: Option<&Loc>, key: &str) -> Option<Item> {
                 None => None,
             };
             Item::Face(Face {
-                loc: l.clone(),
+                id: l.to_string(),
                 surf,
                 field,
                 idx,
             })
         }
-        (Some(l), "on") => Item::On(l.clone()),
-        (Some(l), "air") => Item::Air(l.clone()),
-        (Some(l), "config") => Item::Config(l.clone()),
-        (Some(l), "place") => Item::Place(l.clone(), num(rest)?),
-        (Some(l), "zshift") => Item::ZShift(l.clone(), num(rest)?),
+        (Some(l), "on") => Item::On(l.to_string()),
+        (Some(l), "air") => Item::Air(l.to_string()),
+        (Some(l), "config") => Item::Config(l.to_string()),
+        (Some(l), "place") => Item::Place(l.to_string(), num(rest)?),
+        (Some(l), "zshift") => Item::ZShift(l.to_string(), num(rest)?),
         _ => return None,
     })
 }
 
-fn list<'a>(c: &'a Combo, loc: &Option<Loc>) -> Option<&'a Vec<McPick>> {
-    match loc {
+fn list<'a>(c: &'a Combo, owner: &Option<Id>) -> Option<&'a Vec<McPick>> {
+    match owner {
         None => Some(&c.mc_picks),
-        Some(l) => c.get(l).map(|p| p.mc_picks()),
+        Some(id) => c.loc_of(id).and_then(|l| c.get(&l)).map(|p| p.mc_picks()),
     }
 }
 
-fn list_mut<'a>(c: &'a mut Combo, loc: &Option<Loc>) -> Option<&'a mut Vec<McPick>> {
-    match loc {
+fn list_mut<'a>(c: &'a mut Combo, owner: &Option<Id>) -> Option<&'a mut Vec<McPick>> {
+    match owner {
         None => Some(&mut c.mc_picks),
-        Some(l) => c.get_mut(l).map(|p| p.mc_picks_mut()),
+        Some(id) => {
+            let l = c.loc_of(id)?;
+            c.get_mut(&l).map(|p| p.mc_picks_mut())
+        }
     }
 }
 
@@ -143,11 +146,11 @@ pub(super) fn set_pick(c: &mut Combo, it: &Item, to: &str, src: &Src, scale: f64
     let (loc, key) = key_of(it);
     // 空気の行はプロジェクトの空気の id で指すので、先と元の空気の id を固める
     let from = (!src.row.is_empty())
-        .then(|| row_item(loc.as_ref(), &src.row))
+        .then(|| row_item(loc.as_deref(), &src.row))
         .flatten();
     for r in std::iter::once(it).chain(from.as_ref()) {
-        if let Item::Air(l) = r {
-            c.freeze_air(l, 0);
+        if let Some(l) = matches!(r, Item::Air(_)).then(|| r.at(c)).flatten() {
+            c.freeze_air(&l, 0);
         }
     }
     if let Some(v) = list_mut(c, &loc) {
@@ -188,7 +191,7 @@ pub(super) fn row_key(c: &Combo, it: &Item, r: &Item) -> Option<String> {
 }
 
 /// ピックアップ m（持ち主 owner）の元の行
-pub(super) fn src_item(owner: Option<&Loc>, m: &McPick) -> Option<Item> {
+pub(super) fn src_item(owner: Option<&str>, m: &McPick) -> Option<Item> {
     if m.row.is_empty() {
         return item_of(owner, &m.key);
     }
@@ -196,7 +199,7 @@ pub(super) fn src_item(owner: Option<&Loc>, m: &McPick) -> Option<Item> {
 }
 
 /// 持ち主 owner の行の名前 row（同じ持ち主か組合せの行）の行
-pub(super) fn row_item(owner: Option<&Loc>, row: &str) -> Option<Item> {
+pub(super) fn row_item(owner: Option<&str>, row: &str) -> Option<Item> {
     item_of(owner, row).or_else(|| item_of(None, row))
 }
 
@@ -216,7 +219,7 @@ pub(super) fn would_loop(c: &Combo, it: &Item, to: &str, src: &Item, from: &str)
             return false;
         };
         let (owner, _) = key_of(&cur);
-        let Some(s) = src_item(owner.as_ref(), m) else {
+        let Some(s) = src_item(owner.as_deref(), m) else {
             return false;
         };
         (cur, st) = (s, m.from.clone());
@@ -242,10 +245,10 @@ pub(super) fn remove_row_picks(c: &mut Combo, it: &Item) {
 
 pub(crate) use lensbench_combo::combo::{remap_index_picks, remap_index_rank};
 
-fn rank_map<'a>(c: &'a Combo, loc: &Option<Loc>) -> Option<&'a BTreeMap<String, u32>> {
-    match loc {
+fn rank_map<'a>(c: &'a Combo, owner: &Option<Id>) -> Option<&'a BTreeMap<String, u32>> {
+    match owner {
         None => Some(&c.mc_rank),
-        Some(l) => c.get(l).map(|p| p.mc_rank()),
+        Some(id) => c.loc_of(id).and_then(|l| c.get(&l)).map(|p| p.mc_rank()),
     }
 }
 
@@ -257,11 +260,15 @@ pub(super) fn set_order(c: &mut Combo, rows: &[Item]) {
             p.mc_rank_mut().clear();
         }
     }
+    let locs: HashMap<String, Loc> = c.ids_all().into_iter().map(|(l, id)| (id, l)).collect();
     for (r, it) in rows.iter().enumerate() {
-        let (loc, key) = key_of(it);
-        let m = match &loc {
+        let (owner, key) = key_of(it);
+        let m = match &owner {
             None => Some(&mut c.mc_rank),
-            Some(l) => c.get_mut(l).map(|p| p.mc_rank_mut()),
+            Some(id) => locs
+                .get(id)
+                .and_then(|l| c.get_mut(l))
+                .map(|p| p.mc_rank_mut()),
         };
         if let Some(m) = m {
             m.insert(key, r as u32);
@@ -334,12 +341,12 @@ pub(super) fn rows(c: &Combo) -> Vec<Item> {
         .iter()
         .filter_map(|m| item_of(None, &m.key))
         .collect();
-    for l in c.all() {
+    for (l, id) in c.ids_all() {
         if let Some(p) = c.get(&l) {
             out.extend(
                 p.mc_picks()
                     .iter()
-                    .filter_map(|m| item_of(Some(&l), &m.key)),
+                    .filter_map(|m| item_of(Some(&id), &m.key)),
             );
         }
     }
@@ -358,11 +365,10 @@ fn picked(m: &McPick, v: Val) -> Option<Val> {
 
 /// ピックアップを全部当てる（ピックアップの先からのピックアップもあるので、変わらなくなるまで数回）。変えたか
 pub(super) fn apply(c: &mut Combo, cx: &Cx) -> bool {
-    let mut all: Vec<(Option<Loc>, McPick)> =
-        c.mc_picks.iter().map(|m| (None, m.clone())).collect();
-    for l in c.all() {
+    let mut all: Vec<(Option<Id>, McPick)> = c.mc_picks.iter().map(|m| (None, m.clone())).collect();
+    for (l, id) in c.ids_all() {
         if let Some(p) = c.get(&l) {
-            all.extend(p.mc_picks().iter().map(|m| (Some(l.clone()), m.clone())));
+            all.extend(p.mc_picks().iter().map(|m| (Some(id.clone()), m.clone())));
         }
     }
     let mut changed = false;
@@ -370,14 +376,14 @@ pub(super) fn apply(c: &mut Combo, cx: &Cx) -> bool {
     for _ in 0..=all.len() {
         let mut any = false;
         for (loc, m) in &all {
-            let Some(it) = item_of(loc.as_ref(), &m.key) else {
+            let Some(it) = item_of(loc.as_deref(), &m.key) else {
                 continue;
             };
             if !c.has_state(&m.to) || it.locked(c) {
                 continue;
             }
             let from = (!m.from.is_empty()).then_some(m.from.as_str());
-            let Some(src) = src_item(loc.as_ref(), m) else {
+            let Some(src) = src_item(loc.as_deref(), m) else {
                 continue;
             };
             // 輪になったピックアップ（前の版で作ったものなど）は当てない
@@ -427,15 +433,15 @@ pub(super) fn add_state_with_picks(c: &mut Combo, from: &str, rows: &[Item]) -> 
 /// 書けないもの（元の要素・群がブロックにならないなど）は書かない
 pub(crate) fn to_states(c: &Combo, v: &mut Value) {
     let grouped = c.blocks(&mut Vec::new());
-    let put = |owner: Option<Loc>, list: &[McPick], v: &mut Value| {
+    let put = |owner: Option<&str>, list: &[McPick], v: &mut Value| {
         for pk in list {
-            to_state(c, &grouped, owner.as_ref(), pk, v);
+            to_state(c, &grouped, owner, pk, v);
         }
     };
     put(None, &c.mc_picks, v);
-    for l in c.all() {
+    for (l, id) in c.ids_all() {
         if let Some(p) = c.get(&l).filter(|p| !p.mc_picks().is_empty()) {
-            put(Some(l.clone()), p.mc_picks(), v);
+            put(Some(&id), p.mc_picks(), v);
         }
     }
 }
@@ -465,14 +471,12 @@ fn face_field(key: &str) -> Option<&'static str> {
 
 /// 組合せの行 it の、プロジェクトの状態のピックアップの行（書けなければ None）
 fn item_row(c: &Combo, grouped: &BTreeSet<String>, it: &Item) -> Option<ValueAt> {
-    let id = |l: &Loc| {
-        c.ids_all()
-            .into_iter()
-            .find(|(x, _)| x == l)
-            .map(|(_, id)| id)
-            .filter(|id| !id.is_empty())
+    // 今の系にある要素の id
+    let id = |id: &str| {
+        c.loc_of(id)?;
+        Some(id.to_string())
     };
-    let item = |l: &Loc, item: String| -> Option<ValueAt> {
+    let item = |l: &str, item: String| -> Option<ValueAt> {
         Some(ValueAt::Item(ItemAt {
             block: id(l)?,
             item,
@@ -499,7 +503,7 @@ fn item_row(c: &Combo, grouped: &BTreeSet<String>, it: &Item) -> Option<ValueAt>
         })),
         Item::Face(f) if !f.field.starts_with(crate::combo_tree::CB_FIELD) => {
             Some(ValueAt::Face(FaceAt {
-                block: id(&f.loc)?,
+                block: id(&f.id)?,
                 surface: f.surf,
                 field: face_key(&f.field)?.to_string(),
                 index: f.idx,
@@ -507,8 +511,8 @@ fn item_row(c: &Combo, grouped: &BTreeSet<String>, it: &Item) -> Option<ValueAt>
         }
         Item::On(l) => item(l, "on".into()),
         Item::Air(l) => {
-            c.get(l)?;
-            let a = c.air_id_at(l);
+            let l = c.loc_of(l)?;
+            let a = c.air_id_at(&l);
             (!a.is_empty()).then(|| {
                 ValueAt::Item(ItemAt {
                     block: a.to_string(),
@@ -518,7 +522,7 @@ fn item_row(c: &Combo, grouped: &BTreeSet<String>, it: &Item) -> Option<ValueAt>
         }
         Item::Config(l) => item(
             l,
-            if c.get(l)?.kind() == crate::combo::ElemKind::Zmx {
+            if c.get(&c.loc_of(l)?)?.kind() == crate::combo::ElemKind::Zmx {
                 "source/config".into()
             } else {
                 "config".into()
@@ -541,12 +545,11 @@ fn item_row(c: &Combo, grouped: &BTreeSet<String>, it: &Item) -> Option<ValueAt>
 }
 
 /// [`item_row`] の逆: 行の持ち主と行
-fn row_item_of(c: &Combo, r: &ValueAt) -> Option<(Option<Loc>, Item)> {
+fn row_item_of(c: &Combo, r: &ValueAt) -> Option<(Option<Id>, Item)> {
+    // 今の系にある要素の id
     let loc = |id: &str| {
-        c.ids_all()
-            .into_iter()
-            .find(|(_, x)| x == id)
-            .map(|(l, _)| l)
+        c.loc_of(id)?;
+        Some(id.to_string())
     };
     let num = |s: &str| s.parse::<usize>().ok();
     Some(match r {
@@ -574,7 +577,7 @@ fn row_item_of(c: &Combo, r: &ValueAt) -> Option<(Option<Loc>, Item)> {
             (
                 Some(l.clone()),
                 Item::Face(Face {
-                    loc: l,
+                    id: l,
                     surf: f.surface,
                     field: face_field(&f.field)?.to_string(),
                     idx: f.index,
@@ -589,7 +592,8 @@ fn row_item_of(c: &Combo, r: &ValueAt) -> Option<(Option<Loc>, Item)> {
             }
             if i.item == "t" {
                 if let Some(l) = c.all().into_iter().find(|l| c.air_id_at(l) == i.block) {
-                    return Some((Some(l.clone()), Item::Air(l)));
+                    let id = c.id_at(&l)?;
+                    return Some((Some(id.clone()), Item::Air(id)));
                 }
             }
             let l = loc(&i.block)?;
@@ -611,7 +615,7 @@ fn row_item_of(c: &Combo, r: &ValueAt) -> Option<(Option<Loc>, Item)> {
 fn to_state(
     c: &Combo,
     grouped: &BTreeSet<String>,
-    owner: Option<&Loc>,
+    owner: Option<&str>,
     pk: &McPick,
     v: &mut Value,
 ) -> bool {

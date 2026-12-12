@@ -10,9 +10,9 @@ impl Core {
         let n = rows.len();
         let ids: HashMap<crate::combo_tree::Loc, String> = c.ids_all().into_iter().collect();
         let mut faces = vec![None; n];
-        for ((l, i), j) in self.face_index() {
-            if let (Some(id), Some(f)) = (ids.get(&l), faces.get_mut(j)) {
-                *f = Some((id.clone(), i));
+        for ((id, i), j) in self.face_index() {
+            if let Some(f) = faces.get_mut(j) {
+                *f = Some((id, i));
             }
         }
         // 要素の後の空気の厚さは、要素の面の範囲の最後の面（置き方の戻りの座標ブレークを含む）の厚さ

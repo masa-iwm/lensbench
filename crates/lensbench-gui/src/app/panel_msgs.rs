@@ -382,11 +382,14 @@ impl Core {
                 let faces = self.face_index();
                 let rows = self.d.sys.ld_rows.clone();
                 let now = |f: &crate::state_table::Face| -> Option<Value> {
-                    let j = *faces.get(&(f.loc.clone(), f.surf))?;
+                    let j = *faces.get(&(f.id.clone(), f.surf))?;
                     ld_combo::face_value(rows.get(j)?, &f.field)
                 };
+                let Some(id) = self.d.doc.combo().id_at(&loc) else {
+                    return;
+                };
                 let it = crate::state_table::Item::Face(crate::state_table::Face {
-                    loc,
+                    id,
                     surf: i,
                     field: field.to_string(),
                     idx,

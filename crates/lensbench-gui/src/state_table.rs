@@ -18,9 +18,11 @@ use crate::sysset::{ApertureField, ApertureKind, Choice, FieldKind, SysSnap};
 use crate::theme;
 
 mod edits;
+mod faces;
 mod picks;
 mod sheet_view;
 pub(crate) use edits::McEdit;
+use faces::face_items;
 pub(crate) use picks::{
     from_states as picks_from_states, order_from_json, order_json, to_states as picks_to_states,
     zgroup_removed,
@@ -55,7 +57,8 @@ pub(crate) struct View {
 /// （[`lensbench_core::edit::SURF_FIELDS`]）、idx は並びの値（asph）の何番目か
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Face {
-    pub loc: Loc,
+    /// 要素のブロックの id（[`Combo::ids_all`]）
+    pub id: Id,
     pub surf: usize,
     pub field: String,
     pub idx: Option<usize>,
@@ -90,6 +93,9 @@ pub(crate) enum SysQ {
     Telecentric,
 }
 
+/// 行の値を持つ要素（ブロックの id、[`Combo::ids_all`]）。要素を足しても消しても同じ要素を指す
+pub(crate) type Id = String;
+
 /// 表の 1 行が指す値
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Item {
@@ -97,15 +103,16 @@ pub(crate) enum Item {
     /// 絞りの面（多重構成の STPS）
     Stop,
     Face(Face),
-    On(Loc),
-    Air(Loc),
-    Config(Loc),
+    On(Id),
+    /// 要素の後の空気
+    Air(Id),
+    Config(Id),
     /// 偏心・傾き（0〜4 = dx dy tx ty tz）
-    Place(Loc, usize),
+    Place(Id, usize),
     /// 組合せの群の移動（groups の番号）
     Shift(usize),
     /// .zmx の取り込みの中の群の移動（取り込み, 群の番号）
-    ZShift(Loc, usize),
+    ZShift(Id, usize),
     /// BS の経路
     Path,
     /// コメント行（[`Combo::mc_comments`] の番号。OpticStudio の MCOM）
@@ -113,10 +120,10 @@ pub(crate) enum Item {
 }
 
 impl Item {
-    /// 行の値を持つ要素の場所（要素の行でなければ None）
-    pub(crate) fn loc(&self) -> Option<&Loc> {
+    /// 行の値を持つ要素の id（要素の行でなければ None）
+    pub(crate) fn id(&self) -> Option<&str> {
         match self {
-            Item::Face(f) => Some(&f.loc),
+            Item::Face(f) => Some(&f.id),
             Item::On(l)
             | Item::Air(l)
             | Item::Config(l)
@@ -139,7 +146,7 @@ pub(crate) enum Val {
     /// 選ぶ値（番号と並び）
     Choice(usize, &'static [&'static str]),
     /// 絞りの面（要素の場所と要素の面の番号。None は先頭に自動で置く絞り）
-    Stop(Option<(Loc, usize)>),
+    Stop(Option<(Id, usize)>),
     /// 読めない（今の系に無い面の基本の値など）。打ち込めば値になる
     Unknown,
 }
@@ -147,9 +154,9 @@ pub(crate) enum Val {
 /// 面の値を読む: 今の系の面の値（基本の値。読めなければ None）
 pub(crate) type FaceNow<'a> = &'a dyn Fn(&Face) -> Option<Value>;
 
-/// 要素の面の、今の系の通しの面番号（OpticStudio の面番号、物体面が 0）。`cb` は座標ブレークだけを数えた要素の面の番号。
+/// 要素（id）の面の、今の系の通しの面番号（OpticStudio の面番号、物体面が 0）。`cb` は座標ブレークだけを数えた要素の面の番号。
 /// 今の系に無い面（面の表がまだ無いときも）は None
-pub(crate) type SurfNo<'a> = &'a dyn Fn(&Loc, usize, bool) -> Option<usize>;
+pub(crate) type SurfNo<'a> = &'a dyn Fn(&str, usize, bool) -> Option<usize>;
 
 const AP_KEYS: [&str; 6] = ["epd", "fnum", "na", "float", "pwfn", "cone"];
 const FT_KEYS: [&str; 5] = [
@@ -379,56 +386,6 @@ fn face_json(field: &str, v: &Val, idx: Option<usize>, old: Option<&Value>) -> O
     })
 }
 
-impl Face {
-    fn label(&self, c: &Combo) -> String {
-        let what = field_label(&self.field, self.idx);
-        if self.field.starts_with(CB_FIELD) {
-            return trf(
-                "{} coordinate break {} {}",
-                &[&el_name(c, &self.loc), &(self.surf + 1), &what],
-            );
-        }
-        trf(
-            "{} surface {} {}",
-            &[&el_name(c, &self.loc), &(self.surf + 1), &what],
-        )
-    }
-
-    /// 基本の値（基本の上書き、無ければ今の系の値か覚えた値）。今の状態がこの値を上書きしているときは
-    /// 今の系の値は基本の値ではないので読まない（覚えた値が無ければ分からない）
-    fn base(
-        &self,
-        c: &Combo,
-        p: &Pick,
-        now: FaceNow,
-        cache: &HashMap<Face, Value>,
-    ) -> Option<Value> {
-        let key = Face {
-            idx: None,
-            ..self.clone()
-        };
-        let cur_own = c
-            .active_state()
-            .is_some_and(|n| c.state_edit(&self.loc, n, self.surf, &self.field).is_some());
-        p.base_edit(self.surf, &self.field)
-            .or_else(|| if cur_own { None } else { now(&key) })
-            .or_else(|| cache.get(&key).cloned())
-    }
-
-    /// 状態 st（None は基本）の値の JSON（並びは並びのまま）
-    fn raw(
-        &self,
-        c: &Combo,
-        st: Option<&str>,
-        now: FaceNow,
-        cache: &HashMap<Face, Value>,
-    ) -> Option<Value> {
-        let p = c.get(&self.loc)?;
-        st.and_then(|n| c.state_edit(&self.loc, n, self.surf, &self.field))
-            .or_else(|| self.base(c, p, now, cache))
-    }
-}
-
 /// 表を描くときに読むもの
 struct Cx<'a> {
     now: FaceNow<'a>,
@@ -456,16 +413,20 @@ pub(crate) fn field_label(field: &str, idx: Option<usize>) -> String {
 }
 
 /// 要素の表示の名前（プロジェクトの id と種類・品名。同じ種類の要素を見分けられるように）
-fn el_name(c: &Combo, l: &Loc) -> String {
-    let label = c.get(l).map(Pick::label).unwrap_or_default();
-    match c.ids_all().into_iter().find(|(x, _)| x == l) {
-        Some((_, id)) if !id.is_empty() => format!("{id} {label}"),
-        _ => label,
+fn el_name(c: &Combo, id: &str) -> String {
+    let label = c
+        .loc_of(id)
+        .and_then(|l| c.get(&l).map(Pick::label))
+        .unwrap_or_default();
+    if id.is_empty() {
+        label
+    } else {
+        format!("{id} {label}")
     }
 }
 
 /// 絞りの面の表示（要素の名前と面の番号）
-fn stop_label(c: &Combo, at: &Option<(Loc, usize)>) -> String {
+fn stop_label(c: &Combo, at: &Option<(Id, usize)>) -> String {
     match at {
         Some((l, i)) => trf("{} surface {}", &[&el_name(c, l), &(i + 1)]),
         None => tr("Before the first element (automatic)").into(),
@@ -482,16 +443,31 @@ fn place_get(c: &Combo, l: &[usize], st: Option<&str>, k: usize) -> f64 {
 }
 
 impl Item {
+    /// 行の要素の場所（要素の行でない・要素が無ければ None）
+    fn at(&self, c: &Combo) -> Option<Loc> {
+        c.loc_of(self.id()?)
+    }
+
+    /// 要素の行なら要素の場所（要素が無ければ None）、要素の行でなければ空の場所
+    fn at_or_none(&self, c: &Combo) -> Option<Loc> {
+        match self.id() {
+            Some(id) => c.loc_of(id),
+            None => Some(Vec::new()),
+        }
+    }
+
     fn label(&self, c: &Combo) -> String {
-        let el = |l: &Loc| el_name(c, l);
+        let at = self.at(c).unwrap_or_default();
+        let l = &at;
+        let el = |_: &Loc| el_name(c, self.id().unwrap_or_default());
         match self {
             Item::Sys(q) => q.label(),
             Item::Stop => tr("Stop surface").into(),
             Item::Face(f) => f.label(c),
-            Item::On(l) => format!("{} ON", el(l)),
-            Item::Air(l) => format!("{} {}", el(l), tr("air")),
-            Item::Config(l) => format!("{} {}", el(l), tr("Config")),
-            Item::Place(l, k) => format!("{} {}", el(l), PLACE[*k]),
+            Item::On(_) => format!("{} ON", el(l)),
+            Item::Air(_) => format!("{} {}", el(l), tr("air")),
+            Item::Config(_) => format!("{} {}", el(l), tr("Config")),
+            Item::Place(_, k) => format!("{} {}", el(l), PLACE[*k]),
             Item::Shift(g) => format!(
                 "{} {}",
                 c.groups()
@@ -500,7 +476,7 @@ impl Item {
                     .unwrap_or_default(),
                 tr("shift")
             ),
-            Item::ZShift(l, g) => format!(
+            Item::ZShift(_, g) => format!(
                 "{} {} {}",
                 el(l),
                 c.get(l)
@@ -514,23 +490,28 @@ impl Item {
     }
 
     fn get(&self, c: &Combo, st: Option<&str>, cx: &Cx) -> Option<Val> {
+        let at = self.at(c).unwrap_or_default();
+        let l = &at;
         Some(match self {
             Item::Sys(q) => q.get(&snap_in(c, st))?,
-            Item::Stop => Val::Stop(c.stop_in(st)),
+            Item::Stop => Val::Stop(match c.stop_in(st) {
+                Some((l, i)) => Some((c.id_at(&l)?, i)),
+                None => None,
+            }),
             Item::Face(f) => face_val(&f.field, f.idx, f.raw(c, st, cx.now, cx.cache).as_ref()),
-            Item::On(l) => {
+            Item::On(_) => {
                 c.get(l)?;
                 Val::Bool(c.on_in(l, st))
             }
-            Item::Air(l) => {
+            Item::Air(_) => {
                 c.get(l)?;
                 Val::Num(c.air_at(l, st))
             }
-            Item::Config(l) => {
+            Item::Config(_) => {
                 c.get(l)?;
                 Val::Int(c.config_in(l, st))
             }
-            Item::Place(l, k) => {
+            Item::Place(_, k) => {
                 c.get(l)?;
                 Val::Num(place_get(c, l, st, *k))
             }
@@ -538,7 +519,7 @@ impl Item {
                 let base = c.groups().get(*g)?.shift;
                 Val::Num(st.and_then(|n| c.group_state_shift(*g, n)).unwrap_or(base))
             }
-            Item::ZShift(l, g) => {
+            Item::ZShift(_, g) => {
                 let base = c.get(l)?.zgroup_shift(*g)?;
                 Val::Num(
                     st.and_then(|n| c.zgroup_state_shift(l, *g, n))
@@ -562,10 +543,12 @@ impl Item {
     /// 動かす量の範囲（プロジェクトの `ranges`）の住所。範囲を書ける行（後の空気・偏心と傾き・群の移動・物体距離）
     /// でなければ None
     fn range_key(&self, c: &Combo) -> Option<String> {
+        let at = self.at(c).unwrap_or_default();
+        let l = &at;
         const KEYS: [&str; 5] = ["decenter/0", "decenter/1", "tilt/0", "tilt/1", "tilt/2"];
         match self {
-            Item::Air(l) => Some(format!("{}.t", c.air_key(l, 0)?)),
-            Item::Place(l, k) => Some(format!("{}.{}", c.elem_key(l)?, KEYS.get(*k)?)),
+            Item::Air(_) => Some(format!("{}.t", c.air_key(l, 0)?)),
+            Item::Place(_, k) => Some(format!("{}.{}", c.elem_key(l)?, KEYS.get(*k)?)),
             Item::Shift(g) => Some(format!("{}.shift", c.groups().get(*g)?.name)),
             Item::Sys(SysQ::ObjDist) => Some("object_distance".into()),
             _ => None,
@@ -601,27 +584,31 @@ impl Item {
 
     /// ロックで変えられない行（ロックした要素の面の値、位置もロックした要素の空気・偏心・傾き）
     fn locked(&self, c: &Combo) -> bool {
+        let at = self.at(c).unwrap_or_default();
+        let l = &at;
         match self {
-            Item::Face(f) => c.get(&f.loc).is_some_and(|p| p.locked()),
-            Item::Air(l) | Item::Place(l, _) => c.get(l).is_some_and(Pick::fixed),
+            Item::Face(_) => c.get(l).is_some_and(|p| p.locked()),
+            Item::Air(_) | Item::Place(_, _) => c.get(l).is_some_and(Pick::fixed),
             _ => false,
         }
     }
 
     /// 状態 n で値を変えているか
     fn own(&self, c: &Combo, n: &str) -> bool {
+        let at = self.at(c).unwrap_or_default();
+        let l = &at;
         match self {
             Item::Sys(q) => c
                 .state_snap(n)
                 .is_some_and(|s| q.get(&s) != q.get(&c.snap())),
             Item::Stop => c.all().iter().any(|l| c.state_stops(l).contains_key(n)),
-            Item::Face(f) => c.state_edit(&f.loc, n, f.surf, &f.field).is_some(),
-            Item::On(l) => c.state_on(l, n).is_some(),
-            Item::Air(l) => c.state_air(l, n).is_some(),
-            Item::Config(l) => c.state_config(l, n).is_some(),
-            Item::Place(l, _) => c.state_place(l, n).is_some(),
+            Item::Face(f) => c.state_edit(l, n, f.surf, &f.field).is_some(),
+            Item::On(_) => c.state_on(l, n).is_some(),
+            Item::Air(_) => c.state_air(l, n).is_some(),
+            Item::Config(_) => c.state_config(l, n).is_some(),
+            Item::Place(_, _) => c.state_place(l, n).is_some(),
             Item::Shift(g) => c.group_state_shift(*g, n).is_some(),
-            Item::ZShift(l, g) => c.zgroup_state_shift(l, *g, n).is_some(),
+            Item::ZShift(_, g) => c.zgroup_state_shift(l, *g, n).is_some(),
             Item::Path => c.state_path(n).is_some(),
             Item::Comment(k) => c
                 .mc_comments
@@ -632,6 +619,9 @@ impl Item {
 
     /// 状態 st（None は基本）の値を v に
     fn set(&self, c: &mut Combo, st: Option<&str>, v: Val, cx: &Cx) {
+        // 要素の行の要素が無ければ何もしない
+        let Some(at) = self.at_or_none(c) else { return };
+        let l = &at;
         let key = st.map(str::to_string);
         match (self, v) {
             // 基本の開口の種類は前の絞りの径も付いていく（EPD から替えても絞りの径は同じ）
@@ -648,13 +638,22 @@ impl Item {
                     None => c.set_base_snap(&s),
                 }
             }
-            (Item::Stop, Val::Stop(at)) => match st {
-                Some(n) if at == c.base_stop() => c.set_state_stop(n, None),
-                Some(n) => c.set_state_stop(n, at),
-                None => c.set_stop_face(at),
-            },
+            (Item::Stop, Val::Stop(at)) => {
+                let at = match at {
+                    Some((id, i)) => match c.loc_of(&id) {
+                        Some(l) => Some((l, i)),
+                        None => return,
+                    },
+                    None => None,
+                };
+                match st {
+                    Some(n) if at == c.base_stop() => c.set_state_stop(n, None),
+                    Some(n) => c.set_state_stop(n, at),
+                    None => c.set_stop_face(at),
+                }
+            }
             (Item::Face(f), v) => {
-                if c.get(&f.loc).is_none_or(|p| p.locked()) {
+                if c.get(l).is_none_or(|p| p.locked()) {
                     return;
                 }
                 let old = f.raw(c, st, cx.now, cx.cache);
@@ -662,13 +661,13 @@ impl Item {
                     return;
                 };
                 if let Some(n) = st {
-                    c.set_state_edit(&f.loc, n, f.surf, &f.field, x);
-                } else if let Some(p) = c.get_mut(&f.loc) {
+                    c.set_state_edit(l, n, f.surf, &f.field, x);
+                } else if let Some(p) = c.get_mut(l) {
                     // 表の欄は数の値で、面の種類を変えない（上書きで書けない値にならない）
                     let _ = p.write_face(f.surf, &f.field, x);
                 }
             }
-            (Item::On(l), Val::Bool(b)) => match key {
+            (Item::On(_), Val::Bool(b)) => match key {
                 Some(n) => c.set_state_on(l, &n, Some(b)),
                 None => {
                     if let Some(p) = c.get_mut(l) {
@@ -676,12 +675,12 @@ impl Item {
                     }
                 }
             },
-            (Item::Air(l), Val::Num(x)) => {
+            (Item::Air(_), Val::Num(x)) => {
                 if let Some(mut v) = c.air_at_mut(l, st) {
                     *v = x.max(0.0);
                 }
             }
-            (Item::Config(l), Val::Int(k)) => {
+            (Item::Config(_), Val::Int(k)) => {
                 let k = k.max(1);
                 match key {
                     Some(n) => c.set_state_config(l, &n, Some(k)),
@@ -692,7 +691,7 @@ impl Item {
                     }
                 }
             }
-            (Item::Place(l, k), Val::Num(x)) => {
+            (Item::Place(_, k), Val::Num(x)) => {
                 if c.get(l).is_some() {
                     let mut pl = c.place_in(l, st);
                     if *k < 2 {
@@ -711,7 +710,7 @@ impl Item {
                     }
                 }
             },
-            (Item::ZShift(l, g), Val::Num(x)) => match key {
+            (Item::ZShift(_, g), Val::Num(x)) => match key {
                 Some(n) => c.set_zgroup_state_shift(l, *g, &n, Some(x)),
                 None => {
                     if let Some(p) = c.get_mut(l) {
@@ -747,17 +746,19 @@ impl Item {
     /// （状態の上書きは並びごとなので、ほかの番号の状態の値は残す）
     fn clear_cx(&self, c: &mut Combo, n: &str, cx: &Cx) {
         if let Item::Face(f @ Face { idx: Some(i), .. }) = self {
+            let Some(at) = c.loc_of(&f.id) else { return };
+            let l = &at;
             let base = f.raw(c, None, cx.now, cx.cache);
-            let own = c.state_edit(&f.loc, n, f.surf, &f.field);
+            let own = c.state_edit(l, n, f.surf, &f.field);
             if let (Some(Value::Array(mut a)), Some(Value::Array(b))) = (own, base) {
                 let bi = b.get(*i).cloned().unwrap_or(json!(0.0));
                 if *i < a.len() {
                     a[*i] = bi;
                 }
                 if a == b {
-                    c.clear_state_edit(&f.loc, n, f.surf, &f.field);
+                    c.clear_state_edit(l, n, f.surf, &f.field);
                 } else {
-                    c.set_state_edit(&f.loc, n, f.surf, &f.field, Value::Array(a));
+                    c.set_state_edit(l, n, f.surf, &f.field, Value::Array(a));
                 }
                 return;
             }
@@ -767,6 +768,8 @@ impl Item {
 
     /// 状態 n で変えた値をやめる（基本の値に戻す）
     fn clear(&self, c: &mut Combo, n: &str) {
+        let Some(at) = self.at_or_none(c) else { return };
+        let l = &at;
         match self {
             Item::Sys(q) => {
                 let base = c.snap();
@@ -785,14 +788,14 @@ impl Item {
                     }
                 }
             }
-            Item::Face(f) => c.clear_state_edit(&f.loc, n, f.surf, &f.field),
+            Item::Face(f) => c.clear_state_edit(l, n, f.surf, &f.field),
             Item::Stop => c.set_state_stop(n, None),
-            Item::On(l) => c.set_state_on(l, n, None),
-            Item::Air(l) => c.set_state_air(l, n, None),
-            Item::Config(l) => c.set_state_config(l, n, None),
-            Item::Place(l, _) => c.set_state_place(l, n, None),
+            Item::On(_) => c.set_state_on(l, n, None),
+            Item::Air(_) => c.set_state_air(l, n, None),
+            Item::Config(_) => c.set_state_config(l, n, None),
+            Item::Place(_, _) => c.set_state_place(l, n, None),
             Item::Shift(g) => c.set_group_state_shift(*g, n, None),
-            Item::ZShift(l, g) => c.set_zgroup_state_shift(l, *g, n, None),
+            Item::ZShift(_, g) => c.set_zgroup_state_shift(l, *g, n, None),
             Item::Path => {
                 c.set_state_path(n, None);
             }
@@ -803,53 +806,6 @@ impl Item {
             }
         }
     }
-}
-
-/// 場所 l の要素の面の行: どれかの状態が上書きしている面の値（asph は値の入った番号ごと）
-fn face_items(c: &Combo, l: &Loc) -> Vec<Face> {
-    let own = c.state_edits(l);
-    let mut out: Vec<Face> = Vec::new();
-    for e in own.values().flatten() {
-        // 並びの値（非球面の係数・座標ブレークの偏心と傾き）は 0 でない番号ごとの行
-        let listed = e.field == "asph" || e.field == format!("{CB_FIELD}cb");
-        let idxs: Vec<Option<usize>> = if listed {
-            let n = own
-                .values()
-                .flatten()
-                .filter(|x| x.surface == e.surface && x.field == e.field)
-                .filter_map(|x| x.value.as_array().map(Vec::len))
-                .max()
-                .unwrap_or(0);
-            (0..n)
-                .filter(|&i| {
-                    own.values().flatten().any(|x| {
-                        x.surface == e.surface
-                            && x.field == e.field
-                            && x.value
-                                .get(i)
-                                .and_then(Value::as_f64)
-                                .is_some_and(|v| v != 0.0)
-                    })
-                })
-                .map(Some)
-                .collect()
-        } else {
-            vec![None]
-        };
-        for idx in idxs {
-            let f = Face {
-                loc: l.clone(),
-                surf: e.surface,
-                field: e.field.clone(),
-                idx,
-            };
-            if !out.contains(&f) {
-                out.push(f);
-            }
-        }
-    }
-    out.sort_by(|a, b| (a.surf, &a.field, a.idx).cmp(&(b.surf, &b.field, b.idx)));
-    out
 }
 
 /// 状態で変えた面の行の表示（試験用。言語の設定によらず英語の名前）
@@ -880,39 +836,39 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
     if all || pinned.contains(&stop) || c.state_names().any(|n| stop.own(c, n)) {
         out.push(stop);
     }
-    for l in c.all() {
+    for (l, id) in c.ids_all() {
         let Some(p) = c.get(&l) else { continue };
-        let on = Item::On(l.clone());
+        let on = Item::On(id.clone());
         if p.kind().has_on() && (all || c.has_state_on(&l) || pin(&on)) {
             out.push(on);
         }
-        let air = Item::Air(l.clone());
+        let air = Item::Air(id.clone());
         if all || c.has_state_air(&l) || pin(&air) {
             out.push(air);
         }
-        let cf = Item::Config(l.clone());
+        let cf = Item::Config(id.clone());
         if p.kind() == ElemKind::ZmxRange && (all || c.has_state_config(&l) || pin(&cf)) {
             out.push(cf);
         }
-        let placed = (0..5).any(|k| pin(&Item::Place(l.clone(), k)));
+        let placed = (0..5).any(|k| pin(&Item::Place(id.clone(), k)));
         if p.has_state_place() && (c.has_state_place_values(&l) || placed) {
             let ks: &[usize] = if p.kind() == ElemKind::Mirror {
                 &[2, 3]
             } else {
                 &[0, 1, 2, 3, 4]
             };
-            out.extend(ks.iter().map(|&k| Item::Place(l.clone(), k)));
+            out.extend(ks.iter().map(|&k| Item::Place(id.clone(), k)));
         }
         for g in 0..p.zgroups().len() {
             if p.kind() == ElemKind::ZmxRange
-                && (c.zgroup_has_state_shift(&l, g) || pin(&Item::ZShift(l.clone(), g)))
+                && (c.zgroup_has_state_shift(&l, g) || pin(&Item::ZShift(id.clone(), g)))
             {
-                out.push(Item::ZShift(l.clone(), g));
+                out.push(Item::ZShift(id.clone(), g));
             }
         }
-        let mut faces: Vec<Item> = face_items(c, &l).into_iter().map(Item::Face).collect();
+        let mut faces: Vec<Item> = face_items(c, &l, &id).into_iter().map(Item::Face).collect();
         for it in pinned {
-            if matches!(it, Item::Face(f) if f.loc == l) && !faces.contains(it) {
+            if matches!(it, Item::Face(f) if f.id == id) && !faces.contains(it) {
                 faces.push(it.clone());
             }
         }
@@ -935,7 +891,10 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
 pub(crate) fn add_row(c: &mut Combo, view: &mut View, it: Item, now: FaceNow) {
     // ロックした要素の面の値は変えない
     if let Item::Face(f) = &it {
-        if c.get(&f.loc).is_none_or(|p| p.locked()) {
+        if c.loc_of(&f.id)
+            .and_then(|l| c.get(&l))
+            .is_none_or(|p| p.locked())
+        {
             return;
         }
     }
@@ -943,7 +902,10 @@ pub(crate) fn add_row(c: &mut Combo, view: &mut View, it: Item, now: FaceNow) {
         c.add_state("Config 1", None);
         c.add_state("Config 2", Some("Config 1"));
     }
-    if let Item::Face(f) = &it {
+    if let Some((f, l)) = match &it {
+        Item::Face(f) => c.loc_of(&f.id).map(|l| (f, l)),
+        _ => None,
+    } {
         let cx = Cx {
             now,
             cache: &view.base_cache,
@@ -954,8 +916,8 @@ pub(crate) fn add_row(c: &mut Combo, view: &mut View, it: Item, now: FaceNow) {
                 ..f.clone()
             };
             if let Some(v) = key.raw(c, Some(&n), cx.now, cx.cache) {
-                if c.state_edit(&f.loc, &n, f.surf, &f.field).is_none() {
-                    c.set_state_edit(&f.loc, &n, f.surf, &f.field, v);
+                if c.state_edit(&l, &n, f.surf, &f.field).is_none() {
+                    c.set_state_edit(&l, &n, f.surf, &f.field, v);
                 }
             }
         }
@@ -1041,10 +1003,10 @@ fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bo
             ui.close();
         }
         ui.separator();
-        let locs: Vec<Loc> = c
-            .all()
+        let locs: Vec<(Loc, Id)> = c
+            .ids_all()
             .into_iter()
-            .filter(|l| {
+            .filter(|(l, _)| {
                 c.get(l)
                     .is_some_and(|p| !matches!(p.kind(), ElemKind::Splitter | ElemKind::Aperture))
             })
@@ -1052,15 +1014,15 @@ fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bo
         if locs.is_empty() {
             ui.weak(tr("No elements"));
         }
-        for l in &locs {
+        for (l, id) in &locs {
             let Some(p) = c.get(l) else { continue };
-            crate::widgets::menu::menu_button(ui, el_name(c, l), |ui| {
+            crate::widgets::menu::menu_button(ui, el_name(c, id), |ui| {
                 if p.kind().has_on() {
-                    pick(ui, Item::On(l.clone()), tr("ON / OFF").into());
+                    pick(ui, Item::On(id.clone()), tr("ON / OFF").into());
                 }
-                pick(ui, Item::Air(l.clone()), tr("Air after").into());
+                pick(ui, Item::Air(id.clone()), tr("Air after").into());
                 if p.kind() == ElemKind::ZmxRange {
-                    pick(ui, Item::Config(l.clone()), tr("Config").into());
+                    pick(ui, Item::Config(id.clone()), tr("Config").into());
                 }
                 if p.has_state_place() {
                     let ks: &[usize] = if p.kind() == ElemKind::Mirror {
@@ -1069,7 +1031,7 @@ fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bo
                         &[0, 1, 2, 3, 4]
                     };
                     for &k in ks {
-                        pick(ui, Item::Place(l.clone(), k), PLACE[k].to_string());
+                        pick(ui, Item::Place(id.clone(), k), PLACE[k].to_string());
                     }
                 }
                 if p.locked() {
@@ -1077,7 +1039,7 @@ fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bo
                     return;
                 }
                 ui.separator();
-                face_menu(ui, l, now, view, &mut |f| {
+                face_menu(ui, id, now, view, &mut |f| {
                     *add.borrow_mut() = Some(Item::Face(f));
                 });
             });
@@ -1115,9 +1077,9 @@ fn add_comment(c: &mut Combo) {
 }
 
 /// 要素 l の面ごとの値の欄（面は今の系から読めた面。読めなければ番号を打つ）。選んだ面の値を add へ
-fn face_menu(ui: &mut Ui, l: &Loc, now: FaceNow, view: &mut View, add: &mut dyn FnMut(Face)) {
+fn face_menu(ui: &mut Ui, id: &str, now: FaceNow, view: &mut View, add: &mut dyn FnMut(Face)) {
     let face = |surf: usize, field: &str, idx: Option<usize>| Face {
-        loc: l.clone(),
+        id: id.to_string(),
         surf,
         field: field.to_string(),
         idx,
@@ -1200,7 +1162,7 @@ pub(crate) fn ui(
     c: &mut Combo,
     view: &mut View,
     now: FaceNow,
-    stops: &[(Loc, usize)],
+    stops: &[(Id, usize)],
     surf_no: SurfNo,
     ranges: &[lensbench_project::ranges::Range],
 ) -> bool {

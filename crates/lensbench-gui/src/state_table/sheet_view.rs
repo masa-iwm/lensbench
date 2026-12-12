@@ -42,7 +42,7 @@ pub(super) struct McSheet<'a> {
     pub cols: Vec<Option<String>>,
     pub now: FaceNow<'a>,
     pub cache: &'a HashMap<Face, Value>,
-    pub stops: &'a [(Loc, usize)],
+    pub stops: &'a [(Id, usize)],
     pub surf_no: SurfNo<'a>,
     /// 動かす量の範囲（プロジェクトの `ranges`）。外の値のセルに注意を出す
     pub ranges: &'a [lensbench_project::ranges::Range],
@@ -83,7 +83,7 @@ impl McSheet<'_> {
         }
     }
     /// 絞りの面の候補（表示の名前・値）
-    fn stop_items(&self, base: bool) -> Vec<(String, Option<(Loc, usize)>)> {
+    fn stop_items(&self, base: bool) -> Vec<(String, Option<(Id, usize)>)> {
         let mut v = Vec::new();
         // 先頭に自動で置く絞りは基本だけ（状態から指せるブロックが無い）
         if base {
@@ -122,17 +122,17 @@ impl McSheet<'_> {
             push(Item::Sys(q));
         }
         push(Item::Stop);
-        for l in c.all() {
+        for (l, id) in c.ids_all() {
             let Some(p) = c.get(&l) else { continue };
             if matches!(p.kind(), ElemKind::Splitter | ElemKind::Aperture) {
                 continue;
             }
             if p.kind().has_on() {
-                push(Item::On(l.clone()));
+                push(Item::On(id.clone()));
             }
-            push(Item::Air(l.clone()));
+            push(Item::Air(id.clone()));
             if p.kind() == ElemKind::ZmxRange {
-                push(Item::Config(l.clone()));
+                push(Item::Config(id.clone()));
             }
             if p.has_state_place() {
                 let ks: &[usize] = if p.kind() == ElemKind::Mirror {
@@ -141,14 +141,14 @@ impl McSheet<'_> {
                     &[0, 1, 2, 3, 4]
                 };
                 for &k in ks {
-                    push(Item::Place(l.clone(), k));
+                    push(Item::Place(id.clone(), k));
                 }
             }
             if p.locked() {
                 continue;
             }
             let face = |surf: usize, field: &str, idx: Option<usize>| Face {
-                loc: l.clone(),
+                id: id.clone(),
                 surf,
                 field: field.to_string(),
                 idx,
@@ -188,7 +188,7 @@ fn parse_as(
     old: &Val,
     t: &str,
     what: &str,
-    stops: &[(String, Option<(Loc, usize)>)],
+    stops: &[(String, Option<(Id, usize)>)],
 ) -> Result<Val, String> {
     let num = |t: &str| -> Result<f64, String> {
         // 平面の曲率半径などは inf と出るので、打つ・貼り戻すのも受ける
@@ -341,7 +341,7 @@ impl Sheet for McSheet<'_> {
             };
             let (owner, _) = picks::key_of(it);
             if let Some(r) = (!m.row.is_empty())
-                .then(|| picks::src_item(owner.as_ref(), m))
+                .then(|| picks::src_item(owner.as_deref(), m))
                 .flatten()
             {
                 from = format!("{from} {}", r.label(self.c));
@@ -552,7 +552,7 @@ impl Sheet for McSheet<'_> {
                 let src = if row.is_empty() {
                     Some(it.clone())
                 } else {
-                    picks::row_item(owner.as_ref(), row)
+                    picks::row_item(owner.as_deref(), row)
                 };
                 src.is_some_and(|s| !picks::would_loop(self.c, it, n, &s, from))
             };
@@ -590,7 +590,7 @@ impl Item {
                     Some(k) => (true, k),
                     None => (false, f.field.as_str()),
                 };
-                let j = surf_no(&f.loc, f.surf, cb)?;
+                let j = surf_no(&f.id, f.surf, cb)?;
                 match (cb, field, f.idx) {
                     (true, "cb", Some(k)) if k < PLACE.len() => format!("PRAM {j} {}", k + 1),
                     (true, "ignore", _) | (false, "ignore", _) => format!("IGNR {j}"),

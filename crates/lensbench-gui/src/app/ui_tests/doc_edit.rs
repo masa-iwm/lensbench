@@ -395,6 +395,7 @@ fn table_edits_go_through_document_ops() {
         .all()
         .into_iter()
         .find(|l| c.get(l).is_some_and(|p| p.id() == "L3"))
+        .and_then(|l| c.id_at(&l))
         .expect("L3");
     let edits = [
         McEdit::Set(Item::Shift(0), Some("near".into()), Val::Num(0.7)),
