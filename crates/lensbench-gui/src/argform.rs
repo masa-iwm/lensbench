@@ -573,6 +573,8 @@ pub(crate) fn value_text(v: &Value) -> String {
     match v {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),
+        // 入れ子の並び（量子効率の表など）は JSON のまま（"json" の欄が読み戻せる）
+        Value::Array(a) if a.iter().any(|x| x.is_array() || x.is_object()) => v.to_string(),
         Value::Array(a) => a.iter().map(value_text).collect::<Vec<_>>().join(", "),
         Value::Bool(b) => b.to_string(),
         x => x.to_string(),
@@ -924,6 +926,16 @@ fn choice_group(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 入れ子の並び（量子効率の表）は JSON の文字にし、"json" の欄で読み戻せる。数の並びは「, 」でつなぐ
+    #[test]
+    fn nested_arrays_round_trip_as_json() {
+        let t = json!([[0.5, 0.6], [0.7, 0.8]]);
+        assert_eq!(value_text(&t), "[[0.5,0.6],[0.7,0.8]]");
+        assert_eq!(value_text(&json!([1, 2])), "1, 2");
+        let s = ArgSpec::parse(&json!({"name": "qe", "type": "json"})).unwrap_or_else(|| panic!());
+        assert_eq!(s.value(&value_text(&t)), Ok(Some(t)));
+    }
 
     fn spec(name: &str, ty: &str, len: Option<usize>) -> ArgSpec {
         ArgSpec {

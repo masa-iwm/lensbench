@@ -201,6 +201,8 @@ fn num_cell(
     w: f32,
 ) -> Option<Result<Option<f64>, String>> {
     let s = cur.map(fmt_num).unwrap_or_default();
+    // 単位も見えるように、欄の名前を前に出す
+    ui.label(name);
     text_cell(ui, key, name, &s, w).map(|t| crate::widgets::parse_num(&t, name))
 }
 
@@ -239,6 +241,12 @@ impl Core {
                     let mut l = cur.clone();
                     l.add();
                     new = Some(Ok(l));
+                }
+                if cur.beams.is_empty() && cur.sources.len() > 1 {
+                    ui.colored_label(
+                        ui.visuals().error_fg_color,
+                        tr("A project without beams uses its only source: keep one source, or add beams and choose their sources"),
+                    );
                 }
                 if !cur.beams.is_empty() && !cur.sources.is_empty() {
                     ui.separator();
@@ -468,6 +476,8 @@ fn beam_rows(ui: &mut Ui, id: u64, cur: &Lights) -> Option<Lights> {
             .iter()
             .map(|s| (Some(s.id.clone()), s.id.clone())),
     );
+    // 光源が 2 つ以上なら、光束ごとに選ばないと解析が誤りにする
+    let must = cur.sources.len() > 1;
     egui::Grid::new(("source-beams", id)).show(ui, |ui| {
         ui.label(RichText::new(tr("Beam")).strong());
         ui.label(RichText::new(tr("Source")).strong());
@@ -484,6 +494,12 @@ fn beam_rows(ui: &mut Ui, id: u64, cur: &Lights) -> Option<Lights> {
                 let mut l = cur.clone();
                 l.beams[k].source = v;
                 out = Some(l);
+            }
+            if must && b.source.is_none() {
+                ui.colored_label(
+                    ui.visuals().error_fg_color,
+                    tr("Choose a source: there is more than one"),
+                );
             }
             ui.end_row();
         }

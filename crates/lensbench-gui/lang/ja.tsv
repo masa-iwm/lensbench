@@ -2590,3 +2590,9 @@ Source	光源
 Source of the beam	光束の光源
 Irradiance bins	照度の区分の数
 All beams	すべての光束
+Camera	カメラ
+Sensor	センサ
+Exposure	露光
+Sensor of the power budget. It starts with placeholder values (5 µm, 1000 × 1000, QE 1): set those of your camera. The quantum efficiency is a number or a table [[wavelength µm, QE], …]. Give the exposure time or the exposure target, not both	光量の通し計算のセンサです。仮の値（5 µm・1000 × 1000・QE 1）で始まるので、お使いのカメラの値にしてください。量子効率は数か表 [[波長 µm, QE], …]。露光時間と露光の目標はどちらか一方を入れてください
+Choose a source: there is more than one	光源を選んでください（光源が 2 つ以上あります）
+A project without beams uses its only source: keep one source, or add beams and choose their sources	光束の無いプロジェクトは、ただ 1 つの光源を使います。光源を 1 つにするか、光束を足して光源を選んでください

@@ -29,7 +29,7 @@ pub(crate) const MECH_CLIP_HINT: &str = "Rays leaving the bores of the mechanica
 
 /// 系の設定の欄。cats は硝材のフォルダにある AGF の名前（硝材カタログの候補）。状態を選んでいれば、
 /// その状態だけの値（開口・視野・波長・物体距離・エイミング・アフォーカル）にもできる
-/// 最後に置く検出器（拡張が足した検出器のブロック。無ければ出さない）
+/// 最後に置く検出器（組み込みのカメラと、拡張が足した検出器のブロック）
 fn detector_ui(ui: &mut Ui, det: &mut Option<crate::combo::DetectorBlock>, id: egui::Id) {
     let kinds = crate::ext::detectors();
     if kinds.is_empty() && det.is_none() {

@@ -346,6 +346,49 @@ fn flow_system_settings() {
     d.expect("F d C", "the panel closed");
 }
 
+/// 系の設定の検出器: カメラを選ぶ → センサ（画素・数・量子効率）と露光の目標を打つ → 文書の最後に camera のブロック →
+/// 露光時間も打つと誤り（どちらか一方）
+#[test]
+fn flow_system_settings_camera() {
+    let mut d = Drive::new("system settings camera", open(P6));
+    d.menu(&["Panels", "System settings"]);
+    d.press("Detector");
+    d.press("Camera");
+    d.press("Sensor");
+    // 仮の値で始まる
+    d.type_into("pixel_um", 0, "5");
+    d.type_into("pixels", 0, "100, 80");
+    d.type_into("qe", 0, "0.5");
+    d.press("Exposure");
+    d.type_into("exposure_target_e", 0, "8000");
+    let last = |d: &mut Drive| {
+        d.h.state_mut()
+            .c
+            .d
+            .doc
+            .truth()
+            .and_then(|p| serde_json::to_value(p).ok())
+            .and_then(|v| v["blocks"].as_array().and_then(|b| b.last().cloned()))
+            .unwrap_or_default()
+    };
+    let b = last(&mut d);
+    assert_eq!(b["type"], "camera", "[camera] {b}");
+    assert_eq!(
+        (
+            &b["sensor"]["pixel_um"],
+            &b["sensor"]["pixels"],
+            &b["sensor"]["qe"]
+        ),
+        (&json!([5, 5]), &json!([100, 80]), &json!(0.5)),
+        "[camera] {b}"
+    );
+    assert_eq!(b["exposure_target_e"], 8000.0, "[camera] {b}");
+    // 露光時間と目標は一緒に書けない
+    d.type_into("exposure_s", 0, "0.01");
+    let b = last(&mut d);
+    assert!(b.get("exposure_s").is_none(), "[camera] {b}");
+}
+
 /// 最適化: パネルを開く → 既定の評価関数を「RMS spot」に → 評価する → 評価関数に項を足す
 #[test]
 fn flow_optimize() {
