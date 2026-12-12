@@ -47,6 +47,8 @@ pub(crate) struct ComboDoc {
     truth: Option<lensbench_project::Project>,
     /// 組合せの変更を正に当てられなかった理由（組合せがプロジェクトとして読めない）
     pub truth_err: Option<String>,
+    /// 画面に出した [`ComboDoc::truth_err`]（同じ理由を毎画面出さない）
+    told_err: Option<String>,
 }
 
 /// 組合せの写し（最後に系を作った・保存した組合せ）と、今の組合せと比べた版とその答え。版が同じ間は比べ直さない
@@ -213,6 +215,15 @@ impl ComboDoc {
             Err(e) => self.truth_err = Some(e),
         }
         self.check_round_trip();
+    }
+
+    /// まだ画面に出していない、正に当てられない理由（[`ComboDoc::truth_err`]。同じ理由は 1 回だけ）
+    pub(crate) fn new_truth_err(&mut self) -> Option<String> {
+        if self.truth_err == self.told_err {
+            return None;
+        }
+        self.told_err.clone_from(&self.truth_err);
+        self.truth_err.clone()
     }
 
     /// 試験だけ: 正から組合せを作り直してプロジェクトにしても正と同じ（往復で落ちる所が無い）。時間を測る試験は
@@ -531,6 +542,32 @@ impl ComboDoc {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 組合せがプロジェクトとして読めない理由は、理由ごとに 1 回だけ画面に出す
+    #[test]
+    fn a_document_error_is_told_once() {
+        use crate::combo::{ElemKind, Pick};
+        let unreadable = |c: &mut Combo| {
+            c.sys.fields.kind = lensbench_core::system::FieldKind::Solve;
+            c.field_solve.s1 = "nowhere:".into();
+        };
+        let mut c = Combo::default();
+        c.push_elem(Pick::new(ElemKind::Plate));
+        unreadable(&mut c);
+        let mut d = ComboDoc::new(c);
+        let e = d.new_truth_err().expect("an error");
+        assert!(d.truth_ref().is_none(), "{e}");
+        assert_eq!(d.new_truth_err(), None);
+        // 読めるようになると消え、また読めなくなると出す
+        let mut ok = Combo::default();
+        ok.push_elem(Pick::new(ElemKind::Plate));
+        d.replace(ok);
+        assert_eq!(d.new_truth_err(), None);
+        let mut bad = d.combo().clone();
+        unreadable(&mut bad);
+        d.replace(bad);
+        assert_eq!(d.new_truth_err(), Some(e));
+    }
 
     /// 基本の面の上書きを変えると、正の状態の並びの受け継いだ項目も付いていく（状態で変えた項目は残る）
     #[test]

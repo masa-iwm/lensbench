@@ -68,6 +68,11 @@ impl App {
             }
         }
         let dropped = self.c.tidy_combo();
+        // 組合せがプロジェクトとして読めない（文書の操作で当てられない）ことは理由ごとに 1 回知らせる
+        if let Some(e) = self.c.d.doc.new_truth_err() {
+            let t = tr("The combination can't be written as a project");
+            self.c.fail(format!("{t}: {e}"));
+        }
         // 消す操作（要素・状態・面の上書き）の後は、戻し方を状態の行に出す（確認の窓は出さない）
         let census = self.c.d.doc.combo().census();
         if let Some(prev) = self.c.d.combo_census.replace(census) {
