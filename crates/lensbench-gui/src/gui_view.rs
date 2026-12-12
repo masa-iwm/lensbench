@@ -46,7 +46,8 @@ impl GuiView {
                 v.lock_place.push(id);
             }
         }
-        v.state.clone_from(&c.state);
+        // 組合せに無い状態の名前は持たない（読み手は今の状態として使う）
+        v.state = c.active_state().map(str::to_string);
         v.mc_comments.clone_from(&c.mc_comments);
         v.mc_order = crate::state_table::order_json(c);
         v.sys_own.clone_from(c.sys_own());
@@ -133,5 +134,16 @@ mod tests {
         );
         assert_eq!(GuiView::from_map(&m), v);
         assert!(GuiView::default().to_map().is_empty());
+    }
+
+    /// 組合せに無い状態を指していても、見え方の今の状態は基本（読み手は前の `active_state` と同じ値を読む）
+    #[test]
+    fn the_view_drops_a_state_the_combination_lacks() {
+        let mut c = Combo::default();
+        c.set_state_names(&["S"]);
+        c.state = Some("S".into());
+        assert_eq!(GuiView::of(&c).state.as_deref(), Some("S"));
+        c.state = Some("gone".into());
+        assert_eq!(GuiView::of(&c).state, None);
     }
 }
