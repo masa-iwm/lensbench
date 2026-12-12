@@ -303,7 +303,11 @@ fn flow_multi_config_out_of_range() {
     let r = root();
     let text = std::fs::read_to_string(r.join(P6))
         .unwrap()
-        .replace("../../tests/", &format!("{}/", r.join("tests").display()));
+        // JSON の文字列に埋めるので / 区切りに（Windows の \ は JSON の誤ったエスケープになる）
+        .replace(
+            "../../tests/",
+            &format!("{}/", r.join("tests").display()).replace('\\', "/"),
+        );
     let mut v: Value = serde_json::from_str(&text).unwrap();
     v["ranges"] = serde_json::json!([{ "value": "front.shift", "min": -0.3, "max": 0.5 }]);
     let f = std::env::temp_dir().join(format!("lb_ranges_flow_{}.json", std::process::id()));

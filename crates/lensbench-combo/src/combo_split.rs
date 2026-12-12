@@ -97,11 +97,20 @@ fn finish(
     // .zmx の膜ファイル（フォルダの中なら相対パス。材料の検索フォルダで見つけたものはそこからの相対パスで、
     // 開くときも検索フォルダから引く。別の PC へ持っていっても絶対パスが残らないように）
     if let Some(f) = &s.coating_file {
-        let f = std::iter::once(base)
+        // 読み込みは見つけたパスを std::path::absolute で絶対にしているので、フォルダも同じ形にしてから比べる（相対の
+        // 検索フォルダ・Windows の区切りと `..` の整え方で前が合わず、絶対パスが残っていた）。相対は / 区切りで書く
+        let abs = |d: &Path| std::path::absolute(d).unwrap_or_else(|_| d.to_path_buf());
+        let rel = std::iter::once(base)
             .chain(glass_dirs.iter().map(|d| d.as_path()))
-            .find_map(|d| f.strip_prefix(d).ok())
-            .unwrap_or(f);
-        v["coating_file"] = json!(f.to_string_lossy());
+            .find_map(|d| f.strip_prefix(abs(d)).ok().map(|r| r.to_path_buf()));
+        v["coating_file"] = json!(match rel {
+            Some(r) => r
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/"),
+            None => f.to_string_lossy().into_owned(),
+        });
     }
     let c = Combo::from_project(&v, base).ok()?;
     if c.picks.iter().any(|q| q.kind == ElemKind::Raw) {

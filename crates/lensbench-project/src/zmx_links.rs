@@ -210,8 +210,10 @@ fn item_coating_file(
             .find(|it| lensbench_core::vfs::exists(&it.file))
             .map(|it| it.file.clone());
     }
-    // 絶対パスにする（作業フォルダによらない。系ファイルには書く先からの相対パスで書く）
-    if let Some(f) = rx.coating_file.as_mut().filter(|f| f.is_relative()) {
+    // 絶対パスにする（作業フォルダによらない。系ファイルには書く先からの相対パスで書く）。絶対パスも通す: .zmx の
+    // 読み込みと同じ形にそろえる（Windows の std::path::absolute は `..` と区切りを整えるので、整っていない検索
+    // フォルダから引いたパスは .zmx から読んだ系と違って見えた）
+    if let Some(f) = rx.coating_file.as_mut() {
         if let Ok(a) = std::path::absolute(&*f) {
             *f = a;
         }

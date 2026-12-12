@@ -273,6 +273,17 @@ mod tests {
             c.elems().iter().map(|p| p.kind()).collect::<Vec<_>>()
         );
         assert_eq!(c.sys.coating_file.as_deref(), Some("LBBS.DAT"));
+        // 検索フォルダが相対パス（設定のフォルダ・ポータブル設定）でも絶対パスを残さない。試験は crate のフォルダで回る。
+        // 直す前は "/…/crates/lensbench-combo/../../tests/splitter/LBBS.DAT"
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::copy(root().join("tests/splitter/cube_T.zmx"), &f).unwrap();
+        let rel = vec![
+            PathBuf::from("../../tests/glass"),
+            PathBuf::from("../../tests/splitter"),
+        ];
+        let c = Combo::from_zmx(&f, &rel, &[]).unwrap();
+        std::fs::remove_dir_all(&tmp).ok();
+        assert_eq!(c.sys.coating_file.as_deref(), Some("LBBS.DAT"));
     }
 
     /// 多重構成の .zmx（ズームのように間隔・曲率・厚さ・材料・波長・絞りの面を構成で変える）は、構成 1 で

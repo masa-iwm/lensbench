@@ -253,7 +253,7 @@ pub fn to_string(s: &System) -> lensbench_core::Result<String> {
 fn to_string_in(s: &System, dir: Option<&Path>) -> lensbench_core::Result<String> {
     let mut sv = system_value(s)?;
     if let (Some(d), Some(o)) = (dir, sv.as_object_mut()) {
-        let rel = |t: &Path| Value::from(relative_to(t, d).to_string_lossy().into_owned());
+        let rel = |t: &Path| Value::from(slashed(&relative_to(t, d)));
         if let Some(f) = &s.coating_file {
             o.insert("coating_file".into(), rel(f));
         }
@@ -459,6 +459,18 @@ pub fn save_notes(s: &System) -> Vec<String> {
 }
 
 /// 絶対パス t を、絶対パスのフォルダ dir からの相対パスにする（根が違えば t のまま）
+/// 相対パスを `/` 区切りの文字列に（Windows で書いた系ファイルを Linux・Web 版でも読めるように。Windows は `/` も読む）。
+/// 絶対パスはそのまま
+fn slashed(p: &Path) -> String {
+    if p.is_absolute() {
+        return p.to_string_lossy().into_owned();
+    }
+    p.components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 fn relative_to(t: &Path, dir: &Path) -> PathBuf {
     use std::path::Component;
     if !t.is_absolute() {
