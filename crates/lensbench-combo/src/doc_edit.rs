@@ -41,20 +41,35 @@ fn nested(b: &Block) -> bool {
     }
 }
 
-/// 並び blocks の中で id のブロックのすぐ後の空気（群・BS の口の先も）。ブロックが無ければ None、空気が無ければ
-/// Some(None)
-fn air_after<'x>(blocks: &'x [Block], id: &str) -> Option<Option<&'x Block>> {
+/// id のブロックの後の空気: 空気（無ければ None）と、空気を置く・指す前のブロックの id
+type AirAfter<'x> = (Option<&'x Block>, &'x str);
+
+/// 並び blocks の中で id のブロックのすぐ後の空気（群・BS の口の先も）。群の最後のブロックの後の空気は群の後の
+/// 空気（多重構成の表と組合せの読み方）。ブロックが無ければ None
+fn air_after<'x>(blocks: &'x [Block], id: &str) -> Option<AirAfter<'x>> {
+    let next = |i: usize| blocks.get(i + 1).filter(|a| matches!(a, Block::Air { .. }));
     for (i, b) in blocks.iter().enumerate() {
         if b.id() == id {
-            return Some(blocks.get(i + 1).filter(|a| matches!(a, Block::Air { .. })));
+            return Some((next(i), b.id()));
         }
-        let kids: Vec<&Vec<Block>> = match b {
-            Block::Group { blocks, .. } => vec![blocks],
-            Block::Splitter { spec, .. } => vec![&spec.ports.b, &spec.ports.c, &spec.ports.d],
-            _ => Vec::new(),
-        };
-        if let Some(x) = kids.into_iter().find_map(|k| air_after(k, id)) {
-            return Some(x);
+        match b {
+            Block::Group { blocks: kids, .. } => {
+                if let Some((air, at)) = air_after(kids, id) {
+                    let last = kids.last().is_some_and(|k| k.id() == id);
+                    return Some(if air.is_none() && last && !b.id().is_empty() {
+                        (next(i), b.id())
+                    } else {
+                        (air, at)
+                    });
+                }
+            }
+            Block::Splitter { spec, .. } => {
+                let ports = [&spec.ports.b, &spec.ports.c, &spec.ports.d];
+                if let Some(x) = ports.into_iter().find_map(|k| air_after(k, id)) {
+                    return Some(x);
+                }
+            }
+            _ => {}
         }
     }
     None
@@ -209,24 +224,29 @@ pub fn air_ops(p: &Project, id: &str, state: Option<&str>, t: Option<f64>) -> Op
     if nested(b) {
         return None;
     }
-    // id のある空気はそのブロックの項目、無い空気は前のブロックで指す
-    let air = air_after(&p.blocks, id)??;
+    // id のある空気はそのブロックの項目、無い空気は前のブロックで指す（空気が無ければ置く）
+    let (air, at) = air_after(&p.blocks, id)?;
+    // 往路を戻る鏡・口へのつなぎの後には空気を置けない（並びの最後）
+    if air.is_none() && matches!(b, Block::Mirror { back: true, .. } | Block::Join { .. }) {
+        return None;
+    }
+    let air_id = air.map_or("", Block::id);
     let Some(n) = state else {
         let t = t?;
-        return Some(vec![if air.id().is_empty() {
+        return Some(vec![if air_id.is_empty() {
             DocOp::SetAir {
-                after: Some(id.to_string()),
+                after: Some(at.to_string()),
                 fields: one("t", t),
             }
         } else {
             DocOp::SetBlock {
-                block: air.id().to_string(),
+                block: air_id.to_string(),
                 fields: one("t", t),
             }
         }]);
     };
     let mut ops = Vec::new();
-    let name = match (air.id(), t) {
+    let name = match (air_id, t) {
         // 名前の無い空気は状態の値を持たない
         ("", None) => return Some(ops),
         ("", Some(_)) => {
@@ -239,7 +259,7 @@ pub fn air_ops(p: &Project, id: &str, state: Option<&str>, t: Option<f64>) -> Op
             let mut f = Map::new();
             f.insert("id".into(), Value::from(name.clone()));
             ops.push(DocOp::SetAir {
-                after: Some(id.to_string()),
+                after: Some(at.to_string()),
                 fields: f,
             });
             name
@@ -314,7 +334,7 @@ impl crate::combo::Combo {
                 DocOp::SetAir {
                     after: Some(id), ..
                 } => {
-                    let Some(Some(b)) = air_after(&q.blocks, id) else {
+                    let Some((Some(b), _)) = air_after(&q.blocks, id) else {
                         return false;
                     };
                     let (Some(p), Some(x)) =

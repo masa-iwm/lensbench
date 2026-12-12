@@ -959,3 +959,61 @@ mod doc_tests {
         assert!(items(&*b, false, &[]).contains(&Item::Air(id)));
     }
 }
+
+#[cfg(test)]
+mod air_tests {
+    use super::*;
+
+    /// 要素の後の空気（空気のブロックが後に無い要素・群の最後の要素は群の後の空気も。往路を戻る鏡・つなぎは除く）の
+    /// 表の編集が文書の操作で当たる: 例題の全部の要素で、基本と最後の状態の値を変えると、文書の読み口がその値を読み、状態が当たる
+    #[test]
+    fn air_edits_go_through_document_ops() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+        let mut names: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
+            .collect();
+        names.sort();
+        let view = View::default();
+        let none = |_: &Face| None;
+        let (mut n, mut bare) = (0, 0);
+        for f in names {
+            let v: Value = serde_json::from_str(
+                &std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap(),
+            )
+            .unwrap();
+            let Ok(mut c) = Combo::from_project(&v, &dir) else {
+                continue;
+            };
+            c.freeze_ids();
+            if c.state_count() == 0 {
+                c.add_state("Config 1", None);
+            }
+            let st = c.state_list().last().cloned().unwrap();
+            let Ok(t) = c.to_project() else { continue };
+            for (l, id) in c.ids_all() {
+                let Some(p) = c.get(&l) else { continue };
+                // 往路を戻る鏡・口へのつなぎの後には空気を置けない
+                let v = p.block("");
+                let back = (v["type"] == "mirror" && v["back"] == true) || v["type"] == "join";
+                if p.is_branched() || p.id() != id || back {
+                    continue;
+                }
+                for (s, x) in [(None, 3.5), (Some(st.clone()), 6.25)] {
+                    let e = McEdit::Set(Item::Air(id.clone()), s.clone(), Val::Num(x));
+                    let at = format!("{f} {id} {s:?}");
+                    let Some(Ok((ops, _))) = e.ops(&t, &c, &view, &none) else {
+                        panic!("no ops {at}");
+                    };
+                    let q = lensbench_project::doc_ops::apply(&t, &ops).unwrap();
+                    q.with_state(&st).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+                    let d = McDoc::of(&q, None, c.sys_own());
+                    assert_eq!(d.air(&id, s.as_deref()), Some(x), "{at}");
+                    n += 1;
+                    bare += !c.has_air_at(&l) as usize;
+                }
+            }
+        }
+        assert!(n >= 100 && bare >= 2, "{n} {bare}");
+    }
+}
