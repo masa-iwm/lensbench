@@ -989,6 +989,24 @@ fn state_pickups_take_items_and_system_values() {
     assert_eq!(picks[0]["scale"], 2.0);
 }
 
+/// 状態のピックアップ: 整数の欄（主の波長）は整数で写す。整数にならない値は誤り
+#[test]
+fn state_pickups_write_integer_fields_as_integers() {
+    let a = a0();
+    let blocks = a0_blocks(a.surfaces[2].t, a.surfaces[4].t, "");
+    let states = r#""states": [
+        {"name": "w", "system": {"primary": 3}},
+        {"name": "pk", "picks": [{"to": {"system": "primary"}, "from": "w"}]},
+        {"name": "up", "picks": [{"to": {"system": "primary"}, "offset": -1}]},
+        {"name": "bad", "picks": [{"to": {"system": "primary"}, "offset": 0.5}]}
+      ]"#;
+    let p = parse(&format!("\"blocks\": {blocks}, {states}"));
+    assert_eq!(p.with_state("pk").unwrap().primary, 3);
+    assert_eq!(p.with_state("up").unwrap().primary, 1);
+    let e = p.with_state("bad").unwrap_err().to_string();
+    assert!(e.contains("integer"), "{e}");
+}
+
 /// 状態のピックアップ: 面の欄は中身（.zmx）の値から求め、元の状態のピックアップもたどる
 #[test]
 fn state_pickups_take_surface_values_from_the_contents() {

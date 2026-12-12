@@ -370,9 +370,12 @@ fn pick_write(p: &mut Project, r: &ValueAt, v: Value, name: &str) -> lensbench_c
     }
     let (mut whole, path) = owner_value(p, r, name)?;
     let top = path.split('/').next().unwrap_or(path);
-    *whole
+    let slot = whole
         .pointer_mut(&format!("/{path}"))
-        .ok_or_else(|| format!("state {name}: pickup: no value {path}"))? = v;
+        .ok_or_else(|| format!("state {name}: pickup: no value {path}"))?;
+    *slot = as_slot_type(slot, v).ok_or_else(|| {
+        format!("state {name}: pickup: {path} takes an integer, but the picked value is not one")
+    })?;
     let mut m = Map::new();
     m.insert(top.to_string(), whole[top].take());
     match r {
@@ -400,6 +403,25 @@ fn pick_write(p: &mut Project, r: &ValueAt, v: Value, name: &str) -> lensbench_c
         }
         ValueAt::Face(_) => Ok(()),
     }
+}
+
+/// 写す値 v を、書く先の今の値 old と同じ数の型に（整数の欄（主の波長・構成の番号）には整数で書く）。
+/// 整数の欄に整数でない値を書くときは None
+fn as_slot_type(old: &Value, v: Value) -> Option<Value> {
+    if !(old.is_u64() || old.is_i64()) {
+        return Some(v);
+    }
+    let Some(x) = v.as_f64().filter(|_| !(v.is_u64() || v.is_i64())) else {
+        return Some(v);
+    };
+    if x.fract() != 0.0 || !x.is_finite() || x.abs() > 9.0e15 {
+        return None;
+    }
+    Some(if x >= 0.0 {
+        Value::from(x as u64)
+    } else {
+        Value::from(x as i64)
+    })
 }
 
 /// 型を問わず JSON にする（[`pick_read`]）

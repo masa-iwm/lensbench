@@ -842,6 +842,16 @@ mod tests {
                     picks::set_pick(&mut c, it, n, &picks::Src::conf(""), 1.0, 0.5);
                     picks += 1;
                 }
+                // 整数の欄（主の波長）も整数のまま写る
+                picks::set_pick(
+                    &mut c,
+                    &Item::Sys(SysQ::Primary),
+                    n,
+                    &picks::Src::conf(""),
+                    1.0,
+                    0.0,
+                );
+                picks += 1;
                 picks::apply(&mut c, &cx);
             }
             // 保存の形（ピックアップは状態の picks に）
