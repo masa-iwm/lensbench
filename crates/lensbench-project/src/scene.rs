@@ -32,7 +32,7 @@ pub enum ObjectKind {
     Mirror,
     /// 空気中の開口（絞り・遮光板）。開口の外は遮る
     Stop,
-    /// 空気中の働きのある面（理想レンズ・Jones 面など）
+    /// 空気中の働きのある面（理想レンズ・Jones 面・理想の BS の分ける面など）
     Plane,
     /// 検出器（像面）
     Detector,
@@ -187,8 +187,8 @@ fn sides(d: &Surface, md: &(Material, Material)) -> (Material, Material) {
     (before, after)
 }
 
-/// 系 s の面 j（両側の媒質は [`sides`]）が場面で作る物の種類。空気中のダミー面（空気どうしの部分反射も）は物では
-/// ない（None）
+/// 系 s の面 j（両側の媒質は [`sides`]）が場面で作る物の種類。空気中のダミー面は物ではない（None）。空気どうしの
+/// 部分反射（理想の BS の分ける面）は働きのある面
 fn kind_of(s: &System, j: usize, before: &Material, after: &Material) -> Option<ObjectKind> {
     let d = &s.surfaces[j];
     let partial = d.is_mirror() && d.reflect.is_some();
@@ -201,6 +201,10 @@ fn kind_of(s: &System, j: usize, before: &Material, after: &Material) -> Option<
     } else if j == s.stop() || !matches!(d.ap, Aperture::None | Aperture::Floating { .. }) {
         ObjectKind::Stop
     } else if !matches!(d.action(), lensbench_core::action::Action::Refract) && !partial {
+        ObjectKind::Plane
+    } else if partial {
+        // 空気どうしの部分反射（理想の BS の分ける面）: 反射で光の向きを変えるので物（通る側の経路では空気中の
+        // ダミー面のまま。反射の経路の面と同じ所に重なる）
         ObjectKind::Plane
     } else {
         return None;
@@ -217,7 +221,7 @@ pub(crate) fn is_object(s: &System, j: usize) -> bool {
 }
 
 /// 系 s の面のうち、膜を書いた空気と空気の間の面で、場面が膜を効かせないもの（ダミー面・空気どうしの部分反射＝理想の
-/// BS・絞り）。非順次の追跡はこの膜（ND・BS の分岐比）を扱えないので誤りにする
+/// BS（場面では働きのある面）・絞り）。非順次の追跡はこの膜（ND・BS の分岐比）を扱えないので誤りにする
 pub fn air_coated(s: &System) -> Vec<usize> {
     let md = media(s);
     (1..s.image().min(s.surfaces.len()))
@@ -229,10 +233,10 @@ pub fn air_coated(s: &System) -> Vec<usize> {
             let (before, after) = sides(d, &md[j]);
             before.is_air()
                 && after.is_air()
-                && matches!(
+                && (matches!(
                     kind_of(s, j, &before, &after),
                     None | Some(ObjectKind::Stop)
-                )
+                ) || (d.is_mirror() && d.reflect.is_some()))
         })
         .collect()
 }
@@ -352,7 +356,7 @@ impl Scene {
                 dir = [0, 1, 2].map(|i| dir[i] - 2.0 * along * n[i]);
             }
             let (before, after) = sides(d, &md[j]);
-            // 空気中のダミー面（空気どうしの部分反射も）: 物ではない
+            // 空気中のダミー面: 物ではない
             let Some(kind) = kind_of(s, j, &before, &after) else {
                 continue;
             };

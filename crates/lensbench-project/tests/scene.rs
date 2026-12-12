@@ -279,6 +279,50 @@ fn a_turn_is_the_lens_face() {
     );
 }
 
+/// 理想の BS（厚みなし）の分ける面は、反射する経路では働きのある面として場面に入る（前は空気中のダミー面として外れ、
+/// 鏡のように光を折る面が図に無かった）。通る経路の同じ面はダミー面のまま。半径を持てば開口（Stop）
+#[test]
+fn an_ideal_splitter_face_is_in_the_scene() {
+    let p = project(
+        &format!(
+            r#"[{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}},
+                {{"type": "splitter", "id": "BS", "form": "ideal", "ratio": 0.5}},
+                {{"type": "air", "t": 10}}, {LENS}, {{"type": "air", "t": 20}}]"#
+        ),
+        "",
+    );
+    let xs = expansions(&p, &env()).unwrap();
+    assert_eq!(
+        xs.len(),
+        2,
+        "{:?}",
+        xs.iter().map(|x| &x.0).collect::<Vec<_>>()
+    );
+    let sc = Scene::from_project(&p, &env()).unwrap();
+    check_frames("ideal", &sc, &xs);
+    let planes: Vec<_> = sc
+        .faces
+        .iter()
+        .filter(|f| sc.objects[f.object].kind == ObjectKind::Plane)
+        .collect();
+    assert_eq!(planes.len(), 1);
+    let f = planes[0];
+    assert!(f.minus.is_air() && f.plus.is_air());
+    // 反射する経路の面だけが指す
+    let (i, x) = xs
+        .iter()
+        .enumerate()
+        .find(|(_, x)| x.1.system.surfaces.iter().any(|d| d.is_mirror()))
+        .unwrap();
+    let j = (1..x.1.system.surfaces.len())
+        .find(|&j| x.1.system.surfaces[j].is_mirror())
+        .unwrap();
+    assert_eq!(
+        sc.face_of(i, j),
+        Some(sc.faces.iter().position(|g| std::ptr::eq(g, f)).unwrap())
+    );
+}
+
 /// 機構部品は壁の面を持つ物になる
 #[test]
 fn mechanics_become_walls() {
