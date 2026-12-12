@@ -182,9 +182,12 @@ impl Core {
                 .show(&mut bottom, |ui| {
                     if let Some(name) = &view {
                         match ids.iter().position(|i| i == name) {
-                            Some(k) => edit::stage(&mut self.d.doc, &mut self.msgs, |c| {
-                                combo::block_settings(ui, c, k)
-                            }),
+                            // 写しに描き、要素・空気の変更は文書の操作で当てる（[`Core::apply_local`]）
+                            Some(k) => {
+                                let mut c = self.d.doc.combo().clone();
+                                combo::block_settings(ui, &mut c, k);
+                                self.apply_local(c);
+                            }
                             None => {
                                 ui.weak(trf(
                                     "{} is not a combination element (select the element for its settings)",
