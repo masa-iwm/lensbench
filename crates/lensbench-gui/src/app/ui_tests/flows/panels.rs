@@ -202,7 +202,8 @@ fn flow_bom_prices() {
     // 保存するプロジェクトに入る
     let saved = d.h.state_mut().c.d.doc.project();
     assert_eq!(saved["parts"][0]["price"], 12.5, "{}", saved["parts"]);
-    // 部品表の列と合計に出る
+    // 部品表の列と合計に出る。価格を打った後の回し直しを待つ
+    d.settle_rest();
     d.expect_result("bom");
     let v = d
         .result("bom")

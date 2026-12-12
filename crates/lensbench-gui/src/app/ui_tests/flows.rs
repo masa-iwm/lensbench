@@ -55,6 +55,25 @@ impl Drive {
         self.h.state()
     }
 
+    /// [`settle`] に加えて、値を変えた後の操作中の回し直し（`c.d.rerun`）が済むまで待つ。結果の中身を見る試験はこちら
+    /// （遅い機械では、解析が `LIGHT_MS` を超えて粗い格子の下書きで返るため。`docs.rs` の `settle_rest` と同じ）
+    fn settle_rest(&mut self) {
+        let t0 = Instant::now();
+        loop {
+            self.settle();
+            if self.app().c.d.rerun.is_none() {
+                return;
+            }
+            assert!(
+                t0.elapsed() < Duration::from_secs(30),
+                "[{}] the analyses after the edit never ran: {}",
+                self.flow,
+                self.app().test_state()
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     /// 計算と下書きの要求が片付くまで回す（30 秒で諦める）
     fn settle(&mut self) {
         let t0 = Instant::now();
