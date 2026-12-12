@@ -33,6 +33,8 @@ pub(super) struct DocPanels {
     pub(super) zoom: crate::zoom_panel::ZoomPanel,
     /// 系の設定の「系の表の膜を写す」の一覧
     pub(super) sys_tables: crate::coat_defs::SysTables,
+    /// 系の設定の窓が描く文書の写しと、作ったときの文書の版（版が進めば正から作り直す）
+    pub(super) sys_doc: Option<(u64, lensbench_combo::sys_doc::SysDoc)>,
 }
 
 impl Default for DocPanels {
@@ -46,6 +48,7 @@ impl Default for DocPanels {
             tol: Default::default(),
             zoom: Default::default(),
             sys_tables: Default::default(),
+            sys_doc: None,
         }
     }
 }

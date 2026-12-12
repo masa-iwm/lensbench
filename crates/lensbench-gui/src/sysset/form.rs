@@ -6,7 +6,6 @@
 //! ケラレ係数）・波長（重み・主波長・既定の組）・環境（温度・気圧・屈折率の補正）。
 
 use egui::{RichText, Ui};
-use lensbench_combo::sys_parts::SysParts;
 use lensbench_core::system::{AfocalUnit, FieldNorm, VigInterp};
 use lensbench_project::Environment;
 
@@ -14,9 +13,9 @@ use super::{
     Aiming, ApertureKind, FieldKind, FieldPt, FieldSolve, SolveCond, Wave, AFOCAL_UNITS, PRESETS,
 };
 use super::{ApertureField, Choice};
-use crate::combo::Combo;
 use crate::i18n::tr;
 use crate::theme;
+use lensbench_combo::sys_parts::{SysHead, SysParts};
 
 #[path = "form_sheets.rs"]
 mod sheets;
@@ -63,34 +62,34 @@ pub(crate) trait Extra {
 
 impl SysForm {
     /// 組合せの値から
-    pub(crate) fn of_combo(c: &Combo) -> SysForm {
+    pub(crate) fn of_combo<C: SysParts + SysHead>(c: &C) -> SysForm {
         SysForm {
-            aperture: c.sys.aperture.kind,
-            ap_value: if c.sys.aperture.kind.has_value() {
-                c.sys.aperture.value
+            aperture: c.sys().aperture.kind,
+            ap_value: if c.sys().aperture.kind.has_value() {
+                c.sys().aperture.value
             } else {
                 0.0
             },
-            epd: 2.0 * c.lead_semi(),
-            field_kind: c.sys.fields.kind,
-            field_solve: c.field_solve.clone(),
-            field_rect: c.sys.fields.norm == FieldNorm::Rect,
+            epd: 2.0 * SysParts::lead_semi(c),
+            field_kind: c.sys().fields.kind,
+            field_solve: c.field_solve().clone(),
+            field_rect: c.sys().fields.norm == FieldNorm::Rect,
             fields: c.fields().clone(),
-            waves: c.sys.wavelengths.clone(),
-            primary: c.sys.primary,
-            telecentric: c.sys.telecentric,
-            aiming: c.sys.aiming,
+            waves: c.sys().wavelengths.clone(),
+            primary: c.sys().primary,
+            telecentric: c.sys().telecentric,
+            aiming: c.sys().aiming,
             afocal: c.afocal(),
-            floating_clip: c.sys.floating_clip,
-            mech_clip: c.sys.mech_clip,
-            env: c.sys.environment,
-            vig_os: c.sys.vig_interp == Some(VigInterp::OpticStudio),
+            floating_clip: c.sys().floating_clip,
+            mech_clip: c.sys().mech_clip,
+            env: c.sys().environment,
+            vig_os: c.sys().vig_interp == Some(VigInterp::OpticStudio),
         }
     }
 
     /// 組合せへ書き戻す
-    pub(crate) fn apply_to(&self, c: &mut Combo) {
-        c.sys.aperture = lensbench_project::ApertureSpec {
+    pub(crate) fn apply_to<C: SysParts + SysHead>(&self, c: &mut C) {
+        c.sys_mut().aperture = lensbench_project::ApertureSpec {
             kind: self.aperture,
             value: match self.aperture {
                 ApertureKind::Epd => self.epd,
@@ -103,23 +102,23 @@ impl SysForm {
         } else {
             self.epd / 2.0
         });
-        c.sys.fields.kind = self.field_kind;
-        c.field_solve = self.field_solve.clone();
-        c.sys.fields.norm = if self.field_rect {
+        c.sys_mut().fields.kind = self.field_kind;
+        *c.field_solve_mut() = self.field_solve.clone();
+        c.sys_mut().fields.norm = if self.field_rect {
             FieldNorm::Rect
         } else {
             FieldNorm::Radial
         };
         c.set_fields(&self.fields.clone());
-        c.sys.wavelengths = self.waves.clone();
-        c.sys.primary = self.primary;
-        c.sys.telecentric = self.telecentric;
-        c.sys.aiming = self.aiming;
+        c.sys_mut().wavelengths = self.waves.clone();
+        c.sys_mut().primary = self.primary;
+        c.sys_mut().telecentric = self.telecentric;
+        c.sys_mut().aiming = self.aiming;
         c.set_afocal(self.afocal);
-        c.sys.floating_clip = self.floating_clip;
-        c.sys.mech_clip = self.mech_clip;
-        c.sys.environment = self.env;
-        c.sys.vig_interp = self.vig_os.then_some(VigInterp::OpticStudio);
+        c.sys_mut().floating_clip = self.floating_clip;
+        c.sys_mut().mech_clip = self.mech_clip;
+        c.sys_mut().environment = self.env;
+        c.sys_mut().vig_interp = self.vig_os.then_some(VigInterp::OpticStudio);
     }
 }
 
@@ -374,6 +373,7 @@ fn waves_ui(ui: &mut Ui, f: &mut SysForm, id: egui::Id, busy: &mut bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::combo::Combo;
 
     #[test]
     fn combo_round_trips() {

@@ -779,3 +779,36 @@ fn flow_sysset_coating_tables() {
         "[sysset coating tables] {doc}"
     );
 }
+
+/// 系の設定の窓は文書の写しに描く: 打ちかけ（読めない）の視野の条件の面は写しの下書きにだけあり、文書を変えず、
+/// 文書の版が進んで写しを作り直しても残る。窓の書き換えは組合せを通らずに正に当たる
+#[test]
+fn flow_system_settings_draws_on_the_document() {
+    let mut d = Drive::new("system settings doc", open(P6));
+    d.menu(&["Panels", "System settings"]);
+    let truth =
+        |d: &mut Drive| serde_json::to_value(d.h.state_mut().c.d.doc.truth().unwrap()).unwrap();
+    let t0 = truth(&mut d);
+    let (rev, mut sd) = d
+        .app()
+        .c
+        .d
+        .p
+        .sys_doc
+        .clone()
+        .expect("the window keeps a copy");
+    sd.field_solve.s1 = "nowhere:".into();
+    // 前の版の写し（作り直すときに下書きを持ち越す）
+    d.h.state_mut().c.d.p.sys_doc = Some((rev.wrapping_sub(1), sd));
+    d.settle();
+    assert_eq!(truth(&mut d), t0);
+    let (_, sd) = d.app().c.d.p.sys_doc.clone().unwrap();
+    assert_eq!(sd.field_solve.s1, "nowhere:");
+    // 窓で波長を変えると正に当たる（組合せの書き換えの知らせを通らない）
+    d.press("He-Ne");
+    let t1 = truth(&mut d);
+    assert_ne!(t1, t0);
+    assert_eq!(t1["wavelengths"].as_array().map(Vec::len), Some(1), "{t1}");
+    let (_, sd) = d.app().c.d.p.sys_doc.clone().unwrap();
+    assert_eq!(sd.field_solve.s1, "nowhere:");
+}

@@ -5,6 +5,7 @@
 use crate::combo::{DetectorBlock, ElemKind, Pick, STOP_SEMI};
 use crate::sys_parts::{SysHead, SysParts};
 use crate::sysset::{ApertureKind, FieldSolve, SolveCond, StopAt};
+use lensbench_project::edit_ops::SurfaceOp;
 use lensbench_project::{Block, FieldSolveSpec, Project, State};
 use std::collections::BTreeSet;
 
@@ -16,6 +17,8 @@ pub struct SysDoc {
     p: Project,
     /// 条件の視野の面の下書き（打った文字のまま）
     pub field_solve: FieldSolve,
+    /// 文書の視野の条件（下書きが読めない間はこれを書く）
+    solve: Option<FieldSolveSpec>,
     /// この状態だけの値を使うと選んだ状態（見え方の `gui.view.sys_own`）
     pub sys_own: BTreeSet<String>,
     /// 今の状態（None は基本）
@@ -27,17 +30,19 @@ impl SysDoc {
     pub fn new(p: &Project, state: Option<&str>, sys_own: &BTreeSet<String>) -> SysDoc {
         let has = |n: &str| p.states.iter().any(|s| s.name == n);
         let mut p = p.clone();
-        let field_solve = draft_of(p.fields.solve.take());
+        let solve = p.fields.solve.take();
+        let field_solve = draft_of(solve.clone());
         SysDoc {
             p,
             field_solve,
+            solve,
             sys_own: sys_own.iter().filter(|n| has(n)).cloned().collect(),
             state: state.filter(|n| has(n)).map(str::to_string),
         }
     }
 
-    /// 書いた文書（視野の条件は下書きが読めれば下書きから、読めなければ書かない。開口が EPD なら前の絞りの半径は
-    /// 入射瞳径の半分。組合せと同じ）
+    /// 書いた文書（視野の条件は下書きが読めれば下書きから、読めない間は前の文書のまま。開口が EPD なら前の絞りの
+    /// 半径は入射瞳径の半分。組合せと同じ）
     pub fn doc(&self) -> Project {
         let mut q = self.p.clone();
         if q.aperture.kind == ApertureKind::Epd && self.lead_stop() {
@@ -46,15 +51,12 @@ impl SysDoc {
             }
         }
         q.fields.solve = match q.fields.kind {
-            lensbench_project::FieldKind::Solve => self.field_solve.spec().ok(),
+            lensbench_project::FieldKind::Solve => {
+                self.field_solve.spec().ok().or_else(|| self.solve.clone())
+            }
             _ => None,
         };
         q
-    }
-
-    /// 今の状態（あるものだけ）
-    pub fn active_state(&self) -> Option<&str> {
-        self.state.as_deref()
     }
 
     /// 最初の要素の前の空気のブロック（前の絞りが無いとき）
@@ -242,6 +244,52 @@ impl SysHead for SysDoc {
             .get(k)
             .map(crate::row_view::label)
             .unwrap_or_default()
+    }
+
+    fn active_state(&self) -> Option<&str> {
+        self.state.as_deref()
+    }
+
+    fn each_op(&self, f: &mut dyn FnMut(&SurfaceOp)) {
+        fn go(bs: &[Block], f: &mut dyn FnMut(&SurfaceOp)) {
+            for b in bs {
+                for o in b.faces().map_or(&[][..], |x| &x.surface_ops) {
+                    f(o);
+                }
+                match b {
+                    Block::Group { blocks, .. } => go(blocks, f),
+                    Block::Splitter { spec, .. } => {
+                        for k in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                            go(k, f);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        go(&self.p.blocks, f);
+    }
+
+    fn each_op_mut(&mut self, f: &mut dyn FnMut(&mut SurfaceOp)) {
+        fn go(bs: &mut [Block], f: &mut dyn FnMut(&mut SurfaceOp)) {
+            for b in bs {
+                if let Some(x) = b.faces_mut() {
+                    for o in &mut x.surface_ops {
+                        f(o);
+                    }
+                }
+                match b {
+                    Block::Group { blocks, .. } => go(blocks, f),
+                    Block::Splitter { spec, .. } => {
+                        for k in [&mut spec.ports.b, &mut spec.ports.c, &mut spec.ports.d] {
+                            go(k, f);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        go(&mut self.p.blocks, f);
     }
 
     fn set_detector(&mut self, d: Option<DetectorBlock>) {

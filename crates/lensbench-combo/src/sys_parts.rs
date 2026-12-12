@@ -516,6 +516,12 @@ pub trait SysHead {
     fn stop_label(&self, k: usize) -> String;
     /// 最後に置く検出器を替える
     fn set_detector(&mut self, d: Option<DetectorBlock>);
+    /// 今の状態（あるものだけ。None は基本）
+    fn active_state(&self) -> Option<&str>;
+    /// 要素の面の操作を全部読む（マクロのソルブが指すマクロを数える）
+    fn each_op(&self, f: &mut dyn FnMut(&lensbench_project::edit_ops::SurfaceOp));
+    /// 要素の面の操作を全部書き換える（マクロの名前・番号を付け替える）
+    fn each_op_mut(&mut self, f: &mut dyn FnMut(&mut lensbench_project::edit_ops::SurfaceOp));
 }
 
 impl SysHead for Combo {
@@ -552,6 +558,22 @@ impl SysHead for Combo {
     }
     fn set_detector(&mut self, d: Option<DetectorBlock>) {
         self.detector = d;
+    }
+    fn active_state(&self) -> Option<&str> {
+        Combo::active_state(self)
+    }
+    fn each_op(&self, f: &mut dyn FnMut(&lensbench_project::edit_ops::SurfaceOp)) {
+        for o in self.elems().iter().flat_map(|p| p.ops()) {
+            f(o);
+        }
+    }
+    fn each_op_mut(&mut self, f: &mut dyn FnMut(&mut lensbench_project::edit_ops::SurfaceOp)) {
+        for o in self
+            .elems_mut()
+            .flat_map(|p| p.ops_mut().into_iter().flatten())
+        {
+            f(o);
+        }
     }
 }
 

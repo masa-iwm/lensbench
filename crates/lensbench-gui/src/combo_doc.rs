@@ -165,6 +165,12 @@ impl ComboDoc {
         self.truth.clone().filter(|_| self.truth_err.is_none())
     }
 
+    /// 文書の正を借りる（前の [`ComboDoc::sync`] のもの。毎画面描く窓が写さずに読む）。正が無い・組合せが
+    /// プロジェクトとして読めないときは None
+    pub(crate) fn truth_ref(&self) -> Option<&lensbench_project::Project> {
+        self.truth.as_ref().filter(|_| self.truth_err.is_none())
+    }
+
     /// 動かす量の範囲（文書の正の `ranges`）。組合せは範囲を持たず、組合せの変更で範囲は変わらないので、前の
     /// [`ComboDoc::sync`] の正のものを借りる（毎フレーム描く表から呼ぶので、組み直しも写しもしない）
     pub(crate) fn ranges(&self) -> &[lensbench_project::ranges::Range] {

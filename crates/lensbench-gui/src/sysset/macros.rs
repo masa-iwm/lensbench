@@ -6,11 +6,11 @@ use egui::{RichText, Ui};
 use lensbench_core::zpl_solve::Macro;
 use lensbench_project::edit_spec::{Ref, SurfaceOp};
 
-use crate::combo::Combo;
 use crate::i18n::{tr, trf};
+use lensbench_combo::sys_parts::{SysHead, SysParts};
 
 /// 欄を描く。変えたら true
-pub(crate) fn ui(ui: &mut Ui, c: &mut Combo, weak: egui::Color32) -> bool {
+pub(crate) fn ui<C: SysParts + SysHead>(ui: &mut Ui, c: &mut C, weak: egui::Color32) -> bool {
     let mut changed = false;
     ui.label(
         RichText::new(tr(
@@ -21,9 +21,9 @@ pub(crate) fn ui(ui: &mut Ui, c: &mut Combo, weak: egui::Color32) -> bool {
     );
     let mut drop = None;
     let mut rename = None;
-    for i in 0..c.sys.macros.len() {
-        let name = c.sys.macros[i].name.clone();
-        let mut src = c.sys.macros[i].source.clone();
+    for i in 0..c.sys().macros.len() {
+        let name = c.sys().macros[i].name.clone();
+        let mut src = c.sys().macros[i].source.clone();
         ui.add_space(4.0);
         let used = uses(c, i, &name);
         let lbl = ui.label(RichText::new(format!("{}. {name}", i + 1)).strong());
@@ -59,7 +59,7 @@ pub(crate) fn ui(ui: &mut Ui, c: &mut Combo, weak: egui::Color32) -> bool {
         }
         if r.changed() {
             // 解釈した文を捨てる（次に使うときに解釈し直す）
-            c.sys.macros[i] = Macro::unparsed(&name, &src);
+            c.sys_mut().macros[i] = Macro::unparsed(&name, &src);
             changed = true;
         }
     }
@@ -104,12 +104,10 @@ fn name_field(ui: &mut Ui, i: usize, name: &str) -> Option<String> {
 }
 
 /// マクロ i を指すソルブの数（名前か番号で指すもの。組合せの要素の面の操作）
-fn uses(c: &Combo, i: usize, name: &str) -> usize {
-    c.elems()
-        .iter()
-        .flat_map(|p| p.ops())
-        .filter(|o| macro_ref_of(o).is_some_and(|r| refers(&r, i, name)))
-        .count()
+fn uses(c: &impl SysHead, i: usize, name: &str) -> usize {
+    let mut n = 0;
+    c.each_op(&mut |o| n += usize::from(macro_ref_of(o).is_some_and(|r| refers(&r, i, name))));
+    n
 }
 
 /// 操作の指すマクロ（マクロのソルブでなければ None）。番号を param で書いた macro_curv・macro_thick も
@@ -136,12 +134,12 @@ fn refers(r: &Ref, i: usize, name: &str) -> bool {
 }
 
 /// マクロ i の名前を n に（空・「"」入り・ほかのマクロと同じ名前は断る）。ソルブの指す名前も変える
-fn rename_macro(c: &mut Combo, i: usize, n: &str) -> Result<(), String> {
+fn rename_macro<C: SysParts + SysHead>(c: &mut C, i: usize, n: &str) -> Result<(), String> {
     if n.is_empty() || n.contains('"') {
         return Err(tr("A macro name must not be empty or contain \"").into());
     }
     let taken = c
-        .sys
+        .sys()
         .macros
         .iter()
         .enumerate()
@@ -149,53 +147,45 @@ fn rename_macro(c: &mut Combo, i: usize, n: &str) -> Result<(), String> {
     if taken {
         return Err(trf("The macro name {} is used", &[&n]));
     }
-    let old = c.sys.macros[i].name.clone();
-    for o in c
-        .elems_mut()
-        .flat_map(|p| p.ops_mut().into_iter().flatten())
-    {
+    let old = c.sys().macros[i].name.clone();
+    c.each_op_mut(&mut |o| {
         let r = match o {
             SurfaceOp::AddMacroSolve(m) => &mut m.macro_ref,
             SurfaceOp::AddSolve(s) => match &mut s.macro_ref {
                 Some(r) => r,
-                None => continue,
+                None => return,
             },
-            _ => continue,
+            _ => return,
         };
         if matches!(r, Ref::Name(x) if x.trim().eq_ignore_ascii_case(&old)) {
             *r = Ref::Name(n.to_string());
         }
-    }
-    c.sys.macros[i].name = n.to_string();
+    });
+    c.sys_mut().macros[i].name = n.to_string();
     Ok(())
 }
 
 /// マクロ i を消す（指すソルブがあれば消さない）。後ろのマクロを番号で指すソルブは番号を詰める
-fn remove_macro(c: &mut Combo, i: usize) -> bool {
-    let name = c.sys.macros[i].name.clone();
+fn remove_macro<C: SysParts + SysHead>(c: &mut C, i: usize) -> bool {
+    let name = c.sys().macros[i].name.clone();
     if uses(c, i, &name) > 0 {
         return false;
     }
-    for o in c
-        .elems_mut()
-        .flat_map(|p| p.ops_mut().into_iter().flatten())
-    {
-        match o {
-            SurfaceOp::AddMacroSolve(m) => shift(&mut m.macro_ref, i),
-            SurfaceOp::AddSolve(s) if is_macro_kind(s.kind.as_deref()) => match &mut s.macro_ref {
-                Some(r) => shift(r, i),
-                None => {
-                    if let Some(p) = &mut s.param {
-                        if p.0 as usize > i {
-                            p.0 -= 1.0;
-                        }
+    c.each_op_mut(&mut |o| match o {
+        SurfaceOp::AddMacroSolve(m) => shift(&mut m.macro_ref, i),
+        SurfaceOp::AddSolve(s) if is_macro_kind(s.kind.as_deref()) => match &mut s.macro_ref {
+            Some(r) => shift(r, i),
+            None => {
+                if let Some(p) = &mut s.param {
+                    if p.0 as usize > i {
+                        p.0 -= 1.0;
                     }
                 }
-            },
-            _ => {}
-        }
-    }
-    c.sys.macros.remove(i);
+            }
+        },
+        _ => {}
+    });
+    c.sys_mut().macros.remove(i);
     true
 }
 
@@ -208,13 +198,18 @@ fn shift(r: &mut Ref, i: usize) {
 }
 
 /// 新しいマクロ（名前は MACRO1 … のうち空いているもの、文は 0 を返すだけ）
-fn add_macro(c: &mut Combo) {
-    let free = |n: &str| !c.sys.macros.iter().any(|m| m.name.eq_ignore_ascii_case(n));
+fn add_macro(c: &mut impl SysParts) {
+    let free = |n: &str| {
+        !c.sys()
+            .macros
+            .iter()
+            .any(|m| m.name.eq_ignore_ascii_case(n))
+    };
     let name = (1..)
         .map(|k| format!("MACRO{k}"))
         .find(|n| free(n))
         .unwrap_or_default();
-    c.sys.macros.push(Macro::unparsed(
+    c.sys_mut().macros.push(Macro::unparsed(
         &name,
         "! the value of the solve\nSOLVERETURN 0\n",
     ));
@@ -231,6 +226,7 @@ fn problem(src: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::combo::Combo;
     use lensbench_project::edit_spec::{BlockRef, MacroSolveOp, SolveOp};
 
     #[test]
@@ -272,13 +268,13 @@ mod tests {
     #[test]
     fn add_rename_and_refuse_a_used_name() {
         let mut c = combo();
-        assert_eq!(c.sys.macros[1].name, "MACRO2");
+        assert_eq!(c.sys().macros[1].name, "MACRO2");
         assert_eq!(uses(&c, 1, "MACRO2"), 2);
         assert_eq!(uses(&c, 0, "MACRO1"), 0);
         assert!(rename_macro(&mut c, 1, "macro1").is_err());
         assert!(rename_macro(&mut c, 1, "").is_err());
         rename_macro(&mut c, 1, "FOCUS").unwrap();
-        assert_eq!(c.sys.macros[1].name, "FOCUS");
+        assert_eq!(c.sys().macros[1].name, "FOCUS");
         assert!(matches!(&c.elems()[0].ops()[0], SurfaceOp::AddSolve(s)
             if s.macro_ref == Some(Ref::Name("FOCUS".into()))));
         assert_eq!(uses(&c, 1, "FOCUS"), 2);
@@ -290,7 +286,7 @@ mod tests {
         let mut c = combo();
         assert!(!remove_macro(&mut c, 1));
         assert!(remove_macro(&mut c, 0));
-        assert_eq!(c.sys.macros.len(), 1);
+        assert_eq!(c.sys().macros.len(), 1);
         assert!(matches!(&c.elems()[0].ops()[1], SurfaceOp::AddMacroSolve(m)
             if m.macro_ref == Ref::Index(0)));
         assert_eq!(uses(&c, 0, "MACRO2"), 2);

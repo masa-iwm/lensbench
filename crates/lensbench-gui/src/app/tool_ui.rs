@@ -424,19 +424,80 @@ impl Core {
     /// 組合せの系の設定
     pub(super) fn sysset_ui(&mut self, ui: &mut Ui) {
         self.ask_folders();
-        let cats = &self.folders.agf;
-        let tables = &mut self.d.p.sys_tables;
-        // 写しに描き、変わった系の値を文書の操作で当てる（操作にできなければ前と同じく組合せの書き換えに）
-        let mut a = self.d.doc.combo().clone();
-        egui::ScrollArea::vertical()
-            .id_salt("sysset_scroll")
-            .show(ui, |ui| crate::sysset::ui(ui, &mut a, cats, tables));
-        self.apply_sysset(a);
+        if self.d.doc.truth_ref().is_some() {
+            self.sysset_doc_ui(ui);
+        } else {
+            // 組合せがプロジェクトとして読めない: 組合せの写しに描き、前と同じく組合せの書き換えで当てる
+            let cats = &self.folders.agf;
+            let tables = &mut self.d.p.sys_tables;
+            let mut a = self.d.doc.combo().clone();
+            egui::ScrollArea::vertical()
+                .id_salt("sysset_scroll")
+                .show(ui, |ui| crate::sysset::ui(ui, &mut a, cats, tables));
+            self.apply_sysset(a);
+        }
         if std::mem::take(&mut self.d.p.sys_tables.want) {
             self.calc(
                 Tag::Coatings,
                 serde_json::json!({ "cmd": "coatings", "table_rows": true }),
             );
+        }
+    }
+
+    /// 系の設定の窓を文書の写し（[`SysDoc`]）に描き、変えたら正との差を文書の操作で当てる。写しは文書の版が
+    /// 進むまで持つ（条件の視野の打ちかけの面は、読めるまで写しの下書きにだけある）
+    ///
+    /// [`SysDoc`]: lensbench_combo::sys_doc::SysDoc
+    fn sysset_doc_ui(&mut self, ui: &mut Ui) {
+        use lensbench_combo::sys_doc::SysDoc;
+        let rev = self.d.doc.rev;
+        let Some(t) = self.d.doc.truth_ref() else {
+            return;
+        };
+        let c = self.d.doc.combo();
+        let mut sd = match self.d.p.sys_doc.take() {
+            Some((r, sd)) if r == rev => sd,
+            old => {
+                let mut sd = SysDoc::new(t, c.active_state(), c.sys_own());
+                // 打ちかけ（読めない）の視野の条件は作り直しても残す
+                if let Some((_, o)) = old.filter(|(_, o)| o.field_solve.spec().is_err()) {
+                    sd.field_solve = o.field_solve;
+                }
+                sd
+            }
+        };
+        let before = sd.clone();
+        let cats = &self.folders.agf;
+        let tables = &mut self.d.p.sys_tables;
+        egui::ScrollArea::vertical()
+            .id_salt("sysset_scroll")
+            .show(ui, |ui| crate::sysset::ui(ui, &mut sd, cats, tables));
+        if sd == before {
+            self.d.p.sys_doc = Some((rev, sd));
+            return;
+        }
+        let r = lensbench_project::doc_ops::diff(t, &sd.doc()).and_then(|ops| {
+            if ops.is_empty() {
+                Ok(())
+            } else {
+                self.apply_doc_ops(&ops)
+            }
+        });
+        // この状態だけの値を使う状態は見え方
+        let own = sd.sys_own.clone();
+        let r = r.and_then(|()| {
+            if own == *self.d.doc.combo().sys_own() {
+                return Ok(());
+            }
+            self.edit_combo(|c| {
+                c.set_sys_own(own);
+                Ok(())
+            })
+        });
+        match r {
+            // 当てたら版が進むので、次の画面で正から作り直す（下書きは残る）
+            Ok(()) => self.d.p.sys_doc = Some((self.d.doc.rev, sd)),
+            Err(e) => self.fail(e),
         }
     }
 

@@ -7,15 +7,19 @@ use egui::{Color32, RichText, Ui};
 use lensbench_combo::sys_parts::SysParts;
 
 use crate::coat_defs::SysTables;
-use crate::combo::Combo;
 use crate::i18n::{tr, trf};
 use crate::theme;
+use lensbench_combo::sys_parts::SysHead;
 
 pub(crate) mod form;
 mod glass_tpl;
 mod macros;
 /// 系の設定の値と組合せの系の値（画面に依らない所は lensbench-combo）
 pub(crate) use lensbench_combo::sysset::*;
+
+/// 系の設定の窓が描くもの（組合せか文書の写し [`lensbench_combo::sys_doc::SysDoc`]）
+pub(crate) trait SysWin: SysParts + SysHead + Clone + PartialEq {}
+impl<T: SysParts + SysHead + Clone + PartialEq> SysWin for T {}
 
 /// 浮動開口の欄の説明
 pub(crate) const FLOATING_CLIP_HINT: &str = "Floating apertures (FLAP in .zmx etc.). Uncheck to ignore semi-diameters (to compare with models that do not clip at semi-diameters)";
@@ -26,17 +30,13 @@ pub(crate) const MECH_CLIP_HINT: &str = "Rays leaving the bores of the mechanica
 /// 系の設定の欄。cats は硝材のフォルダにある AGF の名前（硝材カタログの候補）。状態を選んでいれば、
 /// その状態だけの値（開口・視野・波長・物体距離・エイミング・アフォーカル）にもできる
 /// 最後に置く検出器（拡張が足した検出器のブロック。無ければ出さない）
-fn detector_ui(ui: &mut Ui, c: &mut Combo, id: egui::Id) {
+fn detector_ui(ui: &mut Ui, det: &mut Option<crate::combo::DetectorBlock>, id: egui::Id) {
     let kinds = crate::ext::detectors();
-    if kinds.is_empty() && c.detector.is_none() {
+    if kinds.is_empty() && det.is_none() {
         return;
     }
     ui.add_space(6.0);
-    let head = match c
-        .detector
-        .as_ref()
-        .and_then(|d| crate::ext::detector(&d.kind))
-    {
+    let head = match det.as_ref().and_then(|d| crate::ext::detector(&d.kind)) {
         Some(d) => format!("{} ({})", tr("Detector"), tr(d.object.title)),
         None => tr("Detector").to_string(),
     };
@@ -44,10 +44,10 @@ fn detector_ui(ui: &mut Ui, c: &mut Combo, id: egui::Id) {
         .id_salt(id.with("detector"))
         .show(ui, |ui| {
             let weak = theme::weak_text(ui.visuals());
-            let cur = c.detector.as_ref().map(|d| d.kind.clone());
+            let cur = det.as_ref().map(|d| d.kind.clone());
             ui.horizontal_wrapped(|ui| {
                 if ui.selectable_label(cur.is_none(), tr("Off")).clicked() {
-                    c.detector = None;
+                    *det = None;
                 }
                 for d in &kinds {
                     if ui
@@ -55,7 +55,7 @@ fn detector_ui(ui: &mut Ui, c: &mut Combo, id: egui::Id) {
                         .clicked()
                         && cur.as_deref() != Some(d.kind)
                     {
-                        c.detector = Some(crate::combo::new_detector(d.kind));
+                        *det = Some(crate::combo::new_detector(d.kind));
                     }
                 }
             });
@@ -66,7 +66,7 @@ fn detector_ui(ui: &mut Ui, c: &mut Combo, id: egui::Id) {
                 .small()
                 .color(weak),
             );
-            let Some(d) = c.detector.as_mut() else {
+            let Some(d) = det.as_mut() else {
                 return;
             };
             let Some(kind) = crate::ext::detector(&d.kind) else {
@@ -141,7 +141,7 @@ struct DetectorDraft {
     err: Option<String>,
 }
 
-pub(crate) fn ui(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
+pub(crate) fn ui<C: SysWin>(ui: &mut Ui, c: &mut C, cats: &[String], tables: &mut SysTables) {
     let Some(n) = c.active_state().map(str::to_string) else {
         base_body(ui, c, cats, tables);
         return;
@@ -180,7 +180,7 @@ pub(crate) fn ui(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTa
 }
 
 /// 基本の値の欄。状態の値のうち基本と同じものは付いていき、視野・波長を足す・消す・入れ替えたら状態で変えた点も同じ点に付いていく
-fn base_body(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
+fn base_body<C: SysWin>(ui: &mut Ui, c: &mut C, cats: &[String], tables: &mut SysTables) {
     let before = c.any_state_sys().then(|| c.snap());
     body(ui, c, cats, tables);
     if let Some(b) = before {
@@ -189,9 +189,9 @@ fn base_body(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables
 }
 
 /// 組合せだけの項目（絞りの径と位置・物体・最初の空気）を共通の欄に差し込む
-struct ComboExtra<'a>(&'a mut Combo);
+struct ComboExtra<'a, C>(&'a mut C);
 
-impl form::Extra for ComboExtra<'_> {
+impl<C: SysWin> form::Extra for ComboExtra<'_, C> {
     fn aperture_rows(&mut self, ui: &mut Ui, f: &mut form::SysForm) {
         let c = &*self.0;
         // 前に自動で置く絞りの径（EPD は入射瞳径の欄が兼ねる。絞りが要素なら要素の半径）
@@ -226,11 +226,15 @@ impl form::Extra for ComboExtra<'_> {
                         Some(sv) => sv.show(ui, tr("Gap")),
                         None => {
                             let lbl = ui.label(tr("Gap"));
+                            let mut t = c.stop_gap();
                             ui.add(
-                                crate::widgets::Num::new(c.stop_gap_mut())
+                                crate::widgets::Num::new(&mut t)
                                     .range(0.0..=1e5)
                                     .suffix(" mm"),
                             ).labelled_by(lbl.id);
+                            if t != c.stop_gap() {
+                                c.set_stop_gap(t);
+                            }
                         }
                     }
                     if ui
@@ -244,12 +248,7 @@ impl form::Extra for ComboExtra<'_> {
                     }
                 }
                 StopAt::Pick(k) => {
-                    let label = c
-                        .all()
-                        .get(k)
-                        .and_then(|l| c.get(l))
-                        .map(|p| p.label())
-                        .unwrap_or_default();
+                    let label = c.stop_label(k);
                     ui.label(trf("Element {}: \"{}\"", &[&(k + 1), &label]));
                 }
                 StopAt::Many(ks) => {
@@ -287,15 +286,15 @@ impl form::Extra for ComboExtra<'_> {
         let c = &mut *self.0;
         ui.label(tr("Object"));
         ui.horizontal(|ui| {
-            let mut finite = c.sys.object_distance.is_some();
+            let mut finite = c.sys().object_distance.is_some();
             ui.radio_value(&mut finite, false, tr("Infinity"));
             ui.radio_value(&mut finite, true, tr("Finite"));
-            match (finite, c.sys.object_distance) {
-                (true, None) => c.sys.object_distance = Some(100.0),
-                (false, Some(_)) => c.sys.object_distance = None,
+            match (finite, c.sys().object_distance) {
+                (true, None) => c.sys_mut().object_distance = Some(100.0),
+                (false, Some(_)) => c.sys_mut().object_distance = None,
                 _ => {}
             }
-            if let Some(d) = c.sys.object_distance.as_mut() {
+            if let Some(d) = c.sys_mut().object_distance.as_mut() {
                 ui.add(
                     crate::widgets::Num::new(d)
                         .range(0.0..=1e9)
@@ -312,18 +311,18 @@ impl form::Extra for ComboExtra<'_> {
     }
 
     fn telecentric(&self) -> bool {
-        self.0.sys.object_distance.is_some()
+        self.0.sys().object_distance.is_some()
     }
 }
 
-fn body(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
+fn body<C: SysWin>(ui: &mut Ui, c: &mut C, cats: &[String], tables: &mut SysTables) {
     let weak = theme::weak_text(ui.visuals());
     let id = ui.scope_id().with("sysset");
     let mut f = form::SysForm::of_combo(c);
     form::ui(ui, &mut f, &mut ComboExtra(c));
     f.apply_to(c);
     ui.separator();
-    glass_catalogs_ui(ui, c, cats, weak);
+    glass_catalogs_ui(ui, c.sys_mut(), cats, weak);
     let probs = c.settings_problems();
     if !probs.is_empty() {
         ui.separator();
@@ -334,13 +333,13 @@ fn body(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
     }
     // 膜（フィルタ）の定義（プロジェクトの coatings）
     ui.add_space(6.0);
-    let head = if c.sys.coatings.is_empty() {
+    let head = if c.sys().coatings.is_empty() {
         tr("Coating (filter) definitions").to_string()
     } else {
         format!(
             "{} ({})",
             tr("Coating (filter) definitions"),
-            c.sys.coatings.len()
+            c.sys().coatings.len()
         )
     };
     // 通し確認では開いて見せる（[`crate::coat_defs::focus`]）
@@ -349,14 +348,14 @@ fn body(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
         .id_salt(id.with("coat_defs"))
         .open(focus.then_some(true))
         .show(ui, |ui| {
-            crate::coat_defs::ui(ui, &mut c.sys.coatings, tables);
+            crate::coat_defs::ui(ui, &mut c.sys_mut().coatings, tables);
         });
     if focus {
         r.header_response.scroll_to_me(Some(egui::Align::Min));
     }
-    coating_tables_ui(ui, c, id, weak, tables);
+    coating_tables_ui(ui, c.sys_mut(), id, weak, tables);
     // 硝材置換のテンプレート（プロジェクトの glass_template、.zmx の GSTD）
-    let head = if c.sys.glass_template.enabled {
+    let head = if c.sys().glass_template.enabled {
         tr("Glass substitution template (on)").to_string()
     } else {
         tr("Glass substitution template").to_string()
@@ -365,12 +364,12 @@ fn body(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
         .id_salt(id.with("glass_tpl"))
         .show(ui, |ui| {
             // 既定のテンプレートは書かない（無いのと同じ）
-            let mut g = (!c.sys.glass_template.is_default()).then_some(c.sys.glass_template);
+            let mut g = (!c.sys().glass_template.is_default()).then_some(c.sys().glass_template);
             glass_tpl::ui(ui, &mut g, weak);
-            c.sys.glass_template = g.unwrap_or_default();
+            c.sys_mut().glass_template = g.unwrap_or_default();
         });
     // ZPL マクロ（マクロのソルブが呼ぶもの）
-    let head = match c.sys.macros.len() {
+    let head = match c.sys().macros.len() {
         0 => tr("ZPL macros").to_string(),
         n => format!("{} ({n})", tr("ZPL macros")),
     };
@@ -379,19 +378,23 @@ fn body(ui: &mut Ui, c: &mut Combo, cats: &[String], tables: &mut SysTables) {
         .show(ui, |ui| {
             macros::ui(ui, c, weak);
         });
-    detector_ui(ui, c, id);
+    let mut det = c.detector().cloned();
+    detector_ui(ui, &mut det, id);
+    if det.as_ref() != c.detector() {
+        c.set_detector(det);
+    }
 }
 
 /// 膜の実測表・モデルのファイル（プロジェクトの `coating_tables`、後のものが勝つ）: 足す・外す
 fn coating_tables_ui(
     ui: &mut Ui,
-    c: &mut Combo,
+    s: &mut lensbench_project::Project,
     id: egui::Id,
     weak: Color32,
     tables: &mut SysTables,
 ) {
-    let before = c.sys.coating_tables.len();
-    let head = match c.sys.coating_tables.len() {
+    let before = s.coating_tables.len();
+    let head = match s.coating_tables.len() {
         0 => tr("Measured coating tables").to_string(),
         n => format!("{} ({n})", tr("Measured coating tables")),
     };
@@ -406,7 +409,7 @@ fn coating_tables_ui(
                 .color(weak),
             );
             let mut drop = None;
-            for (k, p) in c.sys.coating_tables.iter().enumerate() {
+            for (k, p) in s.coating_tables.iter().enumerate() {
                 ui.horizontal(|ui| {
                     if ui
                         .small_button("✖")
@@ -419,7 +422,7 @@ fn coating_tables_ui(
                 });
             }
             if let Some(k) = drop {
-                c.sys.coating_tables.remove(k);
+                s.coating_tables.remove(k);
             }
             let start = ui.button(tr("+ Add a file…")).clicked();
             if let Some(p) = crate::files::open("sysset-coat-table", start, || {
@@ -429,25 +432,30 @@ fn coating_tables_ui(
                 )
             }) {
                 let p = p.display().to_string();
-                if !c.sys.coating_tables.contains(&p) {
-                    c.sys.coating_tables.push(p);
+                if !s.coating_tables.contains(&p) {
+                    s.coating_tables.push(p);
                 }
             }
         });
     // 「システムの表のコーティングを写す」の一覧を開いていれば、変わった表で読み直す
-    if c.sys.coating_tables.len() != before && tables.open {
+    if s.coating_tables.len() != before && tables.open {
         tables.want = true;
         tables.list = None;
     }
 }
 
 /// 硝材カタログ: 前ほど優先。硝材のフォルダの AGF から足す・外す・順を変える
-fn glass_catalogs_ui(ui: &mut Ui, c: &mut Combo, cats: &[String], weak: Color32) {
+fn glass_catalogs_ui(
+    ui: &mut Ui,
+    s: &mut lensbench_project::Project,
+    cats: &[String],
+    weak: Color32,
+) {
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(tr("Glass catalogs")).strong());
-        let n = c.sys.glass_catalogs.len();
+        let n = s.glass_catalogs.len();
         let (mut up, mut del) = (None, None);
-        for (i, name) in c.sys.glass_catalogs.iter().enumerate() {
+        for (i, name) in s.glass_catalogs.iter().enumerate() {
             let missing = !cats.is_empty() && !cats.iter().any(|x| x.eq_ignore_ascii_case(name));
             let t = RichText::new(name.as_str());
             ui.label(if missing {
@@ -471,25 +479,20 @@ fn glass_catalogs_ui(ui: &mut Ui, c: &mut Combo, cats: &[String], weak: Color32)
             }
         }
         if let Some(i) = up {
-            c.sys.glass_catalogs.swap(i - 1, i);
+            s.glass_catalogs.swap(i - 1, i);
         }
         if let Some(i) = del {
-            c.sys.glass_catalogs.remove(i);
+            s.glass_catalogs.remove(i);
         }
         let rest: Vec<&String> = cats
             .iter()
-            .filter(|x| {
-                !c.sys
-                    .glass_catalogs
-                    .iter()
-                    .any(|y| y.eq_ignore_ascii_case(x))
-            })
+            .filter(|x| !s.glass_catalogs.iter().any(|y| y.eq_ignore_ascii_case(x)))
             .collect();
         if !rest.is_empty() {
             crate::widgets::menu::menu_button(ui, tr("+ Add"), |ui| {
                 for x in rest {
                     if ui.button(x.as_str()).clicked() {
-                        c.sys.glass_catalogs.push(x.clone());
+                        s.glass_catalogs.push(x.clone());
                         ui.close();
                     }
                 }
@@ -516,6 +519,7 @@ const PRESETS: &[(&str, &[f64])] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::combo::Combo;
     use crate::combo::{ElemKind, Pick};
     use serde_json::json;
 
