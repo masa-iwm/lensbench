@@ -269,3 +269,35 @@ fn inherited_array_values_follow_with_integers() {
         v["states"]
     );
 }
+
+/// 前の絞りを外す・置く・値を変える差は `set_lead`（外すと後の空気は先頭の空気に残り、置くと先頭の空気がその後の
+/// 空気になる。先頭の空気が無ければ厚み 0 の空気を足す）。後の空気の値の変更は前の絞りがある間の `set_air`
+#[test]
+fn lead_stop_changes_are_set_lead() {
+    let a = doc();
+    // 外す（後の空気の値も変える）
+    let mut b = a.clone();
+    b["blocks"].as_array_mut().unwrap().remove(0);
+    b["blocks"][0]["t"] = json!(7);
+    assert_eq!(kinds(&round(&a, &b)), ["set_air", "set_lead"]);
+    // 置く（先頭の空気がその後の空気になる）
+    assert_eq!(kinds(&round(&b, &a)), ["set_lead", "set_air"]);
+    // 先頭の空気が無い文書に置くと、厚み 0 の空気を足す
+    let mut c = b.clone();
+    c["blocks"].as_array_mut().unwrap().remove(0);
+    let mut d = c.clone();
+    let head = [
+        json!({"type": "stop", "semi": 2}),
+        json!({"type": "air", "t": 0}),
+    ];
+    d["blocks"].as_array_mut().unwrap().splice(0..0, head);
+    assert_eq!(kinds(&round(&c, &d)), ["set_lead"]);
+    // 半径だけを変える
+    let mut e = a.clone();
+    e["blocks"][0]["semi"] = json!(3);
+    e["aperture"]["value"] = json!(6);
+    assert_eq!(kinds(&round(&a, &e)), ["set_project", "set_lead"]);
+    // 外す操作は前の絞りの無い文書では誤り
+    let r = apply(&read(&c), &[DocOp::SetLead { stop: None }]);
+    assert!(r.is_err());
+}

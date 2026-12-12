@@ -28,16 +28,7 @@ pub fn changes(a: &Project, b: &Project) -> Result<Vec<DocOp>, String> {
     }
     let n = ops.len();
     let ids = (crate::refs::ids(&va), crate::refs::ids(&vb));
-    let lead = lead_stop(&va["blocks"]);
-    if blocks(
-        list(&va["blocks"]),
-        list(&vb["blocks"]),
-        lead,
-        &ids,
-        &mut ops,
-    )
-    .is_none()
-    {
+    if top_blocks(&va["blocks"], &vb["blocks"], &ids, &mut ops).is_none() {
         ops.truncate(n);
         ops.push(DocOp::ReplaceBlocks {
             blocks: b.blocks.clone(),
@@ -58,17 +49,8 @@ pub fn diff_applied(a: &Project, b: &Project) -> Result<(Vec<DocOp>, Project), S
         head.push(DocOp::SetProject { fields });
     }
     let mut fine = head.clone();
-    let lead = lead_stop(&va["blocks"]);
     let ids = (crate::refs::ids(&va), crate::refs::ids(&vb));
-    if blocks(
-        list(&va["blocks"]),
-        list(&vb["blocks"]),
-        lead,
-        &ids,
-        &mut fine,
-    )
-    .is_some()
-    {
+    if top_blocks(&va["blocks"], &vb["blocks"], &ids, &mut fine).is_some() {
         if let Some(p) = applied(&va, &fine, &vb) {
             return Ok((fine, p));
         }
@@ -96,11 +78,37 @@ fn list(v: &Value) -> &[Value] {
     v.as_array().map(Vec::as_slice).unwrap_or_default()
 }
 
-/// 最上位の並びの先頭が id の無い絞り（前の絞り。後の空気は `set_air` の after 無しで指す）
-fn lead_stop(v: &Value) -> bool {
-    list(v)
-        .first()
+/// 並びの先頭が id の無い絞り（前の絞り。後の空気は `set_air` の after 無しで指す）
+fn lead_stop(v: &[Value]) -> bool {
+    v.first()
         .is_some_and(|b| b["type"] == "stop" && id(b).is_empty())
+}
+
+/// 最上位の並びの差。前の絞りが出入りするときは `set_lead` で置く・外す（置くのは先に、外すのは後の空気の値を
+/// 変えた後に。どちらも後の空気は after 無しの `set_air` で指す）
+fn top_blocks(a: &Value, b: &Value, ids: &Ids, ops: &mut Vec<DocOp>) -> Option<()> {
+    let (a, b) = (list(a), list(b));
+    match (lead_stop(a), lead_stop(b)) {
+        (true, false) => {
+            blocks(&a[1..], b, Some(0), ids, ops)?;
+            ops.push(DocOp::SetLead { stop: None });
+            Some(())
+        }
+        (false, true) => {
+            ops.push(DocOp::SetLead {
+                stop: Some(Box::new(serde_json::from_value(b[0].clone()).ok()?)),
+            });
+            let head_air = a
+                .first()
+                .is_some_and(|x| x["type"] == "air" && id(x).is_empty());
+            let mut a = a.to_vec();
+            if !head_air {
+                a.insert(0, serde_json::json!({ "type": "air", "t": 0.0 }));
+            }
+            blocks(&a, &b[1..], Some(0), ids, ops)
+        }
+        (lead, _) => blocks(a, b, lead.then_some(1), ids, ops),
+    }
 }
 
 fn id(b: &Value) -> &str {
@@ -138,7 +146,14 @@ type Ids = (
 
 /// 同じ形（同じ並び・同じ種類）のブロックの並びの、項目の差を操作にする。同じ場所で id だけが違い、前の id が後に
 /// 無く後の id が前に無ければ id の変更（参照も付け替わる）。形が違えば None
-fn blocks(a: &[Value], b: &[Value], lead: bool, ids: &Ids, ops: &mut Vec<DocOp>) -> Option<()> {
+/// lead_air は after 無しの `set_air` で指す空気（前の絞りの後の空気）の番号
+fn blocks(
+    a: &[Value],
+    b: &[Value],
+    lead_air: Option<usize>,
+    ids: &Ids,
+    ops: &mut Vec<DocOp>,
+) -> Option<()> {
     if a.len() != b.len() {
         return None;
     }
@@ -162,7 +177,7 @@ fn blocks(a: &[Value], b: &[Value], lead: bool, ids: &Ids, ops: &mut Vec<DocOp>)
         // 中の並び（群の blocks、BS の口の先）
         match (x.get("blocks"), y.get("blocks")) {
             (None, None) => {}
-            (Some(p), Some(q)) => blocks(list(p), list(q), false, ids, ops)?,
+            (Some(p), Some(q)) => blocks(list(p), list(q), None, ids, ops)?,
             _ => return None,
         }
         match (x.get("ports"), y.get("ports")) {
@@ -175,7 +190,7 @@ fn blocks(a: &[Value], b: &[Value], lead: bool, ids: &Ids, ops: &mut Vec<DocOp>)
                 for k in ["b", "c", "d"] {
                     match (p.get(k), q.get(k)) {
                         (None, None) => {}
-                        (Some(s), Some(t)) => blocks(list(s), list(t), false, ids, ops)?,
+                        (Some(s), Some(t)) => blocks(list(s), list(t), None, ids, ops)?,
                         _ => return None,
                     }
                 }
@@ -194,11 +209,16 @@ fn blocks(a: &[Value], b: &[Value], lead: bool, ids: &Ids, ops: &mut Vec<DocOp>)
         } else if x["type"] == "air" {
             // id の無い空気は前のブロックの id で指す（前の絞りの後なら after 無し）
             let after = match i.checked_sub(1).map(|j| &b[j]) {
+                _ if lead_air == Some(i) => None,
                 Some(p) if !id(p).is_empty() => Some(id(p).to_string()),
-                Some(_) if i == 1 && lead => None,
                 _ => return None,
             };
             ops.push(DocOp::SetAir { after, fields: f });
+        } else if x["type"] == "stop" && i == 0 && lead_air == Some(1) {
+            // 前の絞りの値
+            ops.push(DocOp::SetLead {
+                stop: Some(Box::new(serde_json::from_value(y.clone()).ok()?)),
+            });
         } else {
             return None;
         }

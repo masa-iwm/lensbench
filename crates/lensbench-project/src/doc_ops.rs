@@ -51,6 +51,14 @@ pub enum DocOp {
         /// 変える項目（`t`・`medium` など、null は項目を消す）
         fields: Map<String, Value>,
     },
+    /// 前の絞り（最上位の先頭の id の無い絞り）を置く・外す。`stop`（id の無い絞り）があれば置き（あれば置き換える）、
+    /// 無ければ外す。置くとき、先頭が id の無い空気ならそれを絞りの後の空気にし、無ければ厚み 0 の空気を足す。
+    /// 外すとき、絞りの後の空気は先頭の空気として残る（物体から最初の要素までの長さは変わらない）
+    SetLead {
+        /// 置く絞り（省くと外す）
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stop: Option<Box<Block>>,
+    },
     /// ブロック `block`（id）を消す（群・BS は中のブロックごと）。消えたブロックを指す参照（状態の値・ピックアップ・
     /// 光束の折り返し・`surface_ops`・機構部品の `on`・`holds`・`glrs`）も消す。視野の条件の面・合流（`join`）が指していれば誤り。
     /// `air` ならすぐ後に続く空気（id のあるものも）も消す（要素を後の空気ごと外すとき）
@@ -361,6 +369,34 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             serde_json::from_value::<Block>(list[i + 1].clone()).map_err(|e| {
                 format!("air after {}: {e}", after.as_deref().unwrap_or("the stop"))
             })?;
+        }
+        DocOp::SetLead { stop } => {
+            let lead = blocks
+                .first()
+                .is_some_and(|b| b["type"] == "stop" && no_id(b));
+            match stop {
+                Some(s) => {
+                    let s = serde_json::to_value(s).map_err(|e| e.to_string())?;
+                    if s["type"] != "stop" || !no_id(&s) {
+                        return Err("set_lead takes a stop without id".into());
+                    }
+                    if lead {
+                        blocks[0] = s;
+                    } else {
+                        let air = blocks
+                            .first()
+                            .is_some_and(|b| b["type"] == "air" && no_id(b));
+                        if !air {
+                            blocks.insert(0, serde_json::json!({ "type": "air", "t": 0.0 }));
+                        }
+                        blocks.insert(0, s);
+                    }
+                }
+                None if lead => {
+                    blocks.remove(0);
+                }
+                None => return Err("the project has no lead stop".into()),
+            }
         }
         DocOp::RemoveBlock { block, air } => {
             let (list, i) = find(blocks, block).ok_or_else(|| format!("no block {block}"))?;

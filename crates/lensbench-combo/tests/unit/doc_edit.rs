@@ -295,8 +295,9 @@ fn remove_plane_ops_match_the_combination() {
     refuse(w, "stop, solve or pickup");
 }
 
-/// 絞りを要素の面にする・やめる操作が、組合せの set_stop_face と同じ文書になる。前の絞りが出入りする形は操作に
-/// しない（組合せは消した前の絞りの半径と後の間隔を覚えていて、戻すとその値で置く。文書には残らない）
+/// 絞りを要素の面にする・やめる操作が、組合せの set_stop_face と同じ文書になる。前の絞りが出入りする形は
+/// `set_lead` で、先頭の空気（前の絞りの後の空気）の厚さを保つ（組合せの set_stop_face は覚えた値・既定の値で置く
+/// ので、先頭のほかが同じことを見る）
 #[test]
 fn stop_ops_match_the_combination() {
     use lensbench_combo::doc_edit::stop_ops;
@@ -306,7 +307,7 @@ fn stop_ops_match_the_combination() {
         .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
         .collect();
     names.sort();
-    let (mut same, mut skipped) = (0, 0);
+    let (mut same, mut skipped, mut leads) = (0, 0, 0);
     for f in names {
         let v: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
@@ -334,16 +335,45 @@ fn stop_ops_match_the_combination() {
                 skipped += 1;
                 continue;
             };
-            let x = json(&old);
-            let y = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
+            let mut x = json(&old);
+            let mut y = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
+            if old.lead_stop() != c.lead_stop() {
+                // 先頭（前の絞りと後の空気、または先頭の空気）を外して比べ、先頭の空気の厚さは前と同じ
+                let head = |v: &mut serde_json::Value| -> f64 {
+                    let b = v["blocks"].as_array_mut().unwrap();
+                    let bare = |x: &serde_json::Value| x["id"].as_str().unwrap_or("").is_empty();
+                    let n = match b.first() {
+                        Some(x) if x["type"] == "stop" && bare(x) => 2,
+                        Some(x) if x["type"] == "air" && bare(x) => 1,
+                        _ => 0,
+                    };
+                    let t = b[..n]
+                        .last()
+                        .map_or(0.0, |a| a["t"].as_f64().unwrap_or(0.0));
+                    b.drain(..n);
+                    t
+                };
+                let t0 = head(&mut serde_json::to_value(&p).unwrap());
+                head(&mut x);
+                assert_eq!(head(&mut y), t0, "{f} {case:?}");
+                assert_eq!(
+                    old.lead_stop(),
+                    lensbench_project::rows::lead_stop(&apply(&p, &ops).unwrap()),
+                    "{f} {case:?}"
+                );
+                leads += 1;
+            }
             if x != y {
                 panic!("{f} {case:?}: {}", first_diff(&x, &y, String::new()));
             }
             same += 1;
         }
     }
-    // 前の絞りのある例題が多いので、操作にするのは 18 通り（前の絞りが出入りする 29 通りは組合せに当てる）
-    assert!(same >= 18, "{same} {skipped}");
+    // 全部が操作になる（前の絞りが出入りする形は 17 通り）
+    assert!(
+        same >= 50 && leads >= 17 && skipped == 0,
+        "{same} {leads} {skipped}"
+    );
 }
 
 /// 要素を外す・前後と入れ替える操作が、組合せの remove_chain・swap_chain と同じ文書になる

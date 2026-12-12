@@ -735,7 +735,8 @@ pub fn remove_plane_ops(p: &Project, id: &str) -> Option<Result<Vec<DocOp>, Stri
 
 /// 系の絞りを要素 id の面 i にする（None なら面の絞りをやめる）操作: 絞りの面を持つブロックの `stop` を消し、id に
 /// `stop` を書く。前の絞り（先頭の id の無い絞り）が出入りするとき（前の絞りがあるのに面を絞りにする、面の絞りを
-/// やめると絞りが無くなる）は None（GUI は組合せに当てる。前の絞りの後の間隔は組合せが持っている）
+/// やめると絞りが無くなる）は `set_lead` で外す・置く（後の空気は先頭の空気と入れ替わるので、物体から最初の要素までの
+/// 長さは変わらない。置く絞りの半径は開口が EPD なら入射瞳の半径、ほかは既定）。id の無いブロックの面が絞りなら None
 pub fn stop_ops(p: &Project, at: Option<(&str, usize)>) -> Option<Vec<DocOp>> {
     fn walk(bs: &[Block], f: &mut dyn FnMut(&Block)) {
         for b in bs {
@@ -763,13 +764,6 @@ pub fn stop_ops(p: &Project, at: Option<(&str, usize)>) -> Option<Vec<DocOp>> {
     if stops.iter().any(String::is_empty) {
         return None;
     }
-    let after_lead = match at {
-        Some(_) => false,
-        None => !elem_stop,
-    };
-    if (at.is_some() && lead) || after_lead {
-        return None;
-    }
     let set = |v: Value| Map::from_iter([("stop".to_string(), v)]);
     let mut ops: Vec<DocOp> = stops
         .into_iter()
@@ -784,6 +778,19 @@ pub fn stop_ops(p: &Project, at: Option<(&str, usize)>) -> Option<Vec<DocOp>> {
         ops.push(DocOp::SetBlock {
             block: id.to_string(),
             fields: set(Value::from(i)),
+        });
+        if lead {
+            ops.push(DocOp::SetLead { stop: None });
+        }
+    } else if !elem_stop && !lead {
+        let semi = match p.aperture.kind {
+            crate::sysset::ApertureKind::Epd => p.aperture.value / 2.0,
+            _ => crate::combo::STOP_SEMI,
+        };
+        let stop =
+            serde_json::from_value(serde_json::json!({ "type": "stop", "semi": semi })).ok()?;
+        ops.push(DocOp::SetLead {
+            stop: Some(Box::new(stop)),
         });
     }
     Some(ops)
@@ -852,8 +859,8 @@ pub fn write_back_ops(p: &Project, v: &Value) -> Result<(Vec<DocOp>, bool), Stri
     Ok((ops, hit_locked))
 }
 
-/// 要素 id を後の空気ごと外す操作（組合せの `remove_chain` と同じ。分岐した BS は分岐ごと）。id が無いときと、
-/// 外すと系の絞りが無くなって前の絞りが出るとき（組合せが覚えている前の絞りの値で置く、[`stop_ops`]）は None
+/// 要素 id を後の空気ごと外す操作（組合せの `remove_chain` と同じ。分岐した BS は分岐ごと）。id が無いときは None。
+/// 外すと系の絞りが無くなるときは前の絞りを置く（[`stop_ops`] と同じ既定の値）
 pub fn remove_elem_ops(p: &Project, id: &str) -> Option<Vec<DocOp>> {
     let b = find_block(&p.blocks, id)?;
     // 群の端の要素: 組合せでは群は行の範囲で、群の後の空気は群の最後の要素の後の空気なので、組合せに当てる
@@ -885,7 +892,13 @@ pub fn remove_elem_ops(p: &Project, id: &str) -> Option<Vec<DocOp>> {
             }
         }
         if !others {
-            return None;
+            let mut ops = vec![DocOp::RemoveBlock {
+                block: id.to_string(),
+                air: true,
+            }];
+            let q = lensbench_project::doc_ops::apply(p, &ops).ok()?;
+            ops.extend(stop_ops(&q, None)?);
+            return Some(ops);
         }
     }
     Some(vec![DocOp::RemoveBlock {

@@ -1399,6 +1399,31 @@
         },
         {
           "additionalProperties": false,
+          "description": "前の絞り（最上位の先頭の id の無い絞り）を置く・外す。`stop`（id の無い絞り）があれば置き（あれば置き換える）、\n無ければ外す。置くとき、先頭が id の無い空気ならそれを絞りの後の空気にし、無ければ厚み 0 の空気を足す。\n外すとき、絞りの後の空気は先頭の空気として残る（物体から最初の要素までの長さは変わらない）",
+          "properties": {
+            "op": {
+              "const": "set_lead",
+              "type": "string"
+            },
+            "stop": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Block"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "置く絞り（省くと外す）"
+            }
+          },
+          "required": [
+            "op"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "ブロック `block`（id）を消す（群・BS は中のブロックごと）。消えたブロックを指す参照（状態の値・ピックアップ・\n光束の折り返し・`surface_ops`・機構部品の `on`・`holds`・`glrs`）も消す。視野の条件の面・合流（`join`）が指していれば誤り。\n`air` ならすぐ後に続く空気（id のあるものも）も消す（要素を後の空気ごと外すとき）",
           "properties": {
             "air": {

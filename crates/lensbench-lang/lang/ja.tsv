@@ -3233,6 +3233,8 @@ block {g} is not a group	ブロック {g} は群ではありません
 give at most one of after, before and into	after・before・into はどれか 1 つだけにしてください
 set_air can't change type	set_air では type を変えられません
 the project has no lead stop (give after)	プロジェクトに前の絞りがありません（after を指定してください）
+the project has no lead stop	プロジェクトに前の絞りがありません
+set_lead takes a stop without id	set_lead には id の無い絞りを渡してください
 air after {}: {e}	{} の後の空気: {e}
 set_project can't change blocks (use the block operations)	set_project では blocks を変えられません（ブロックの操作を使います）
 doc_set needs project	doc_set には project が要ります
