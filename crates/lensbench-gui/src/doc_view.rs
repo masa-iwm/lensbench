@@ -262,7 +262,7 @@ mod tests {
                 let a = doc.view();
                 // 同じ版のうちは置いた行のまま（作り直さない）
                 assert!(std::rc::Rc::ptr_eq(&a, &doc.view()), "{f}");
-                let b = DocView::of_combo(&doc.combo, 0);
+                let b = DocView::of_combo(doc.combo(), 0);
                 assert_eq!(a.ids(), b.ids(), "{f}");
                 assert_eq!(a.labels, b.labels, "{f}");
                 assert_eq!(a.kinds, b.kinds, "{f}");
@@ -273,14 +273,14 @@ mod tests {
                 );
                 assert_eq!(a.lead_stop, b.lead_stop, "{f}");
                 // 面の上書きの印は基本のブロックの上書き（今の状態を選んでいても）
-                let elems = doc.combo.chain_view().elems;
+                let elems = doc.combo().chain_view().elems;
                 for (k, p) in elems.iter().enumerate() {
                     assert_eq!(a.base_edits(k), p.edits().as_slice(), "{f} {k}");
                 }
                 // 変える: 状態を切り替える・最初の要素をロックする
                 match edit {
-                    0 => doc.combo.state = doc.combo.state_list().first().cloned(),
-                    _ => doc.combo.elem_mut(edit - 1).set_locked(true),
+                    0 => doc.combo_mut().state = doc.combo_mut().state_list().first().cloned(),
+                    _ => doc.combo_mut().elem_mut(edit - 1).set_locked(true),
                 }
                 doc.sync();
                 n += 1;
@@ -303,7 +303,7 @@ mod tests {
         let mut doc = ComboDoc::new(c);
         doc.sync();
         let base = doc.view().base_edits(0).to_vec();
-        doc.combo.state = Some("A".into());
+        doc.combo_mut().state = Some("A".into());
         doc.sync();
         let v = doc.view();
         assert_eq!(v.base_edits(0), base.as_slice());

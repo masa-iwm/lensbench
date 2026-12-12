@@ -187,7 +187,7 @@ fn flow_bom_prices() {
     d.type_into("Note", 0, "spare");
     d.type_into("Price", 1, "40");
     d.type_into("Currency", 1, "USD");
-    let parts = d.app().c.d.doc.combo.sys.parts.clone();
+    let parts = d.app().c.d.doc.combo().sys.parts.clone();
     assert_eq!(parts.len(), 2, "[bom prices] {parts:?}");
     let (l1, tube) = (&parts[0], &parts[1]);
     assert_eq!(
@@ -230,7 +230,7 @@ fn flow_bom_prices() {
     );
     // 価格を消すと、ほかの値は残る
     d.type_into("Price", 0, "");
-    let parts = &d.app().c.d.doc.combo.sys.parts;
+    let parts = &d.app().c.d.doc.combo().sys.parts;
     assert_eq!((parts.len(), parts[0].price), (2, None), "{parts:?}");
 }
 
@@ -333,10 +333,10 @@ fn flow_system_settings() {
     let mut d = Drive::new("system settings", open(P6));
     d.menu(&["Panels", "System settings"]);
     d.press("F d C");
-    let w = &d.app().c.d.doc.combo.sys.wavelengths;
+    let w = &d.app().c.d.doc.combo().sys.wavelengths;
     assert_eq!(w.len(), 3, "[system settings] {w:?}");
     d.type_into("Entrance pupil diameter [mm]", 0, "4.5");
-    let c = &d.app().c.d.doc.combo;
+    let c = &d.app().c.d.doc.combo();
     assert!(
         c.sys.aperture.value == 4.5,
         "[system settings] {:?} {}",
@@ -409,7 +409,7 @@ fn flow_optimize_block_vars() {
         [format!("{id}:{i}.r"), format!("{air}.t")],
         "[optimize vars]"
     );
-    let c = &d.app().c.d.doc.combo;
+    let c = &d.app().c.d.doc.combo();
     assert!(
         c.chain()
             .iter()
@@ -428,7 +428,7 @@ fn flow_optimize_block_vars() {
         .iter()
         .find(|(m, place, _)| {
             *place && {
-                let c = &d.app().c.d.doc.combo;
+                let c = &d.app().c.d.doc.combo();
                 c.ids_all()
                     .into_iter()
                     .find(|x| x.1 == *m)
@@ -438,11 +438,11 @@ fn flow_optimize_block_vars() {
         .cloned()
         .expect("a movable element");
     let loc = |d: &Drive| {
-        let c = &d.app().c.d.doc.combo;
+        let c = &d.app().c.d.doc.combo();
         c.ids_all().into_iter().find(|x| x.1 == mv).unwrap().0
     };
     let before = {
-        let c = &d.app().c.d.doc.combo;
+        let c = &d.app().c.d.doc.combo();
         c.get(&loc(&d)).unwrap().base_place()
     };
     let ok = d.h.state_mut().c.apply_values(&[
@@ -451,7 +451,7 @@ fn flow_optimize_block_vars() {
     ]);
     assert!(ok, "[optimize vars] {}", d.app().c.d.status.text);
     d.settle();
-    let after = d.app().c.d.doc.combo.get(&loc(&d)).unwrap().base_place();
+    let after = d.app().c.d.doc.combo().get(&loc(&d)).unwrap().base_place();
     assert!(
         (after.decenter[1] - before.decenter[1] - 0.25).abs() < 1e-12,
         "{after:?}"
@@ -460,7 +460,7 @@ fn flow_optimize_block_vars() {
     let undo = d.app().c.d.p.opt.undo_place.clone().expect("undo");
     d.h.state_mut().c.undo_motions(&undo);
     assert_eq!(
-        d.app().c.d.doc.combo.get(&loc(&d)).unwrap().base_place(),
+        d.app().c.d.doc.combo().get(&loc(&d)).unwrap().base_place(),
         before
     );
     d.expect("Evaluate", "the panel closed");

@@ -30,7 +30,7 @@ impl Core {
                     ))
                     .clicked()
                 {
-                    edit::stage(&mut self.d.doc.combo, &mut self.msgs, |c| c.insert_plane(0));
+                    edit::stage(&mut self.d.doc, &mut self.msgs, |c| c.insert_plane(0));
                 }
             }
             return;
@@ -134,12 +134,12 @@ impl Core {
         let groups: Vec<(String, Option<String>)> = self
             .d
             .doc
-            .combo
+            .combo()
             .group_names()
             .into_iter()
             .filter(|g| !ids.contains(g))
             .map(|g| {
-                let lost = self.d.doc.combo.group_settings(&g);
+                let lost = self.d.doc.combo().group_settings(&g);
                 (g, lost)
             })
             .collect();
@@ -147,7 +147,7 @@ impl Core {
         let macros: Vec<String> = self
             .d
             .doc
-            .combo
+            .combo()
             .sys
             .macros
             .iter()
@@ -181,7 +181,7 @@ impl Core {
                 .show(&mut bottom, |ui| {
                     if let Some(name) = &view {
                         match ids.iter().position(|i| i == name) {
-                            Some(k) => edit::stage(&mut self.d.doc.combo, &mut self.msgs, |c| {
+                            Some(k) => edit::stage(&mut self.d.doc, &mut self.msgs, |c| {
                                 combo::block_settings(ui, c, k)
                             }),
                             None => {
@@ -198,7 +198,7 @@ impl Core {
 
     /// 組合せの次（back なら前）の状態にする（Ctrl+A・Ctrl+Shift+A、最後の次は最初）
     pub(super) fn cycle_config(&mut self, back: bool) {
-        let c = &mut self.d.doc.combo;
+        let c = self.d.doc.combo();
         let n = c.state_count();
         if n < 2 {
             return;
@@ -213,7 +213,13 @@ impl Core {
             (now + 1) % n
         };
         let name = c.state_list()[k].clone();
-        c.state = Some(name.clone());
+        let r = self.edit_combo(|c| {
+            c.state = Some(name.clone());
+            Ok(())
+        });
+        if let Err(e) = r {
+            return self.fail(e);
+        }
         self.info(trf("State {} ({} / {})", &[&name, &(k + 1), &n]));
     }
 
@@ -233,7 +239,7 @@ impl Core {
         };
         // 動かす量の範囲（文書の正が持つ。組合せは持たない。数行なので写して表に渡す）
         let ranges = self.d.doc.ranges().to_vec();
-        edit::stage(&mut self.d.doc.combo, &mut self.msgs, |c| {
+        edit::stage(&mut self.d.doc, &mut self.msgs, |c| {
             crate::state_table::ui(ui, c, &mut self.d.p.states, &now, &stops, &surf_no, &ranges)
         });
         self.apply_mc_edits();
@@ -250,7 +256,7 @@ impl Core {
                     face_now(rows, &faces, &cbs, f)
                 };
                 match self.d.doc.truth() {
-                    Some(t) => e.ops(&t, &self.d.doc.combo, &self.d.p.states, &now),
+                    Some(t) => e.ops(&t, self.d.doc.combo(), &self.d.p.states, &now),
                     None => None,
                 }
             };
@@ -269,7 +275,7 @@ impl Core {
                         face_now(rows, &faces, &cbs, f)
                     };
                     let view = &self.d.p.states;
-                    edit::stage(&mut self.d.doc.combo, &mut self.msgs, |c| {
+                    edit::stage(&mut self.d.doc, &mut self.msgs, |c| {
                         e.apply_combo(c, view, &now)
                     });
                 }
@@ -279,14 +285,14 @@ impl Core {
 
     /// 多重構成のピックアップを当てる（組合せを変えたあと・面の表を受け取ったあと）。変えたか
     pub(super) fn apply_mc_picks(&mut self) -> bool {
-        if self.d.doc.combo.state_count() == 0 {
+        if self.d.doc.combo().state_count() == 0 {
             return false;
         }
         let (faces, cbs) = (self.face_index(), self.face_index_of(true));
         let rows = &self.d.sys.ld_rows;
         let now =
             |f: &crate::state_table::Face| -> Option<Value> { face_now(rows, &faces, &cbs, f) };
-        let mut c = self.d.doc.combo.clone();
+        let mut c = self.d.doc.combo().clone();
         if !crate::state_table::apply_picks(&mut c, &self.d.p.states.base_cache, &now) {
             return false;
         }
@@ -314,7 +320,7 @@ impl Core {
         let lead = view.lead_stop;
         let live = view.span_ids();
         let spans = lens_data::elem_spans(&live, &self.d.sys.elem_blocks, lead, rows);
-        let c = &self.d.doc.combo;
+        let c = &self.d.doc.combo();
         for (step, span) in c.chain().iter().zip(spans) {
             let Some([a, b]) = span else { continue };
             let mut js: Vec<usize> = (a..=b)
@@ -370,11 +376,11 @@ impl Core {
             }
         };
         // 文書の操作にして当てる。操作にできない変更（物体面・像面・要素の分け直し・状態の間隔）は組合せの写しに当てる
-        let state = self.d.doc.combo.active_state();
+        let state = self.d.doc.combo().active_state();
         let r = match lensbench_combo::doc_edit::face_ops(&t, &m.ids, state, &writes) {
             Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
             None => {
-                let mut c = self.d.doc.combo.clone();
+                let mut c = self.d.doc.combo().clone();
                 let r = writes.into_iter().try_for_each(|w| c.apply_face_write(w));
                 r.and_then(|()| self.apply_combo(c))
             }

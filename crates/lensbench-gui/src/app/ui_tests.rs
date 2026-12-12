@@ -98,15 +98,15 @@ fn click_icon(h: &mut Harness<'static, App>, sym: &str, word: &str) {
 fn empty_doc_add_surface() {
     let _g = serial();
     let mut h = harness(Args::default());
-    assert!(h.state().c.d.doc.combo.elems().is_empty());
+    assert!(h.state().c.d.doc.combo().elems().is_empty());
     assert!(h.state().c.d.sys.ld_rows.is_empty());
     click(&mut h, "+ Add a surface");
     let app = h.state();
     assert_eq!(
-        app.c.d.doc.combo.elems().len(),
+        app.c.d.doc.combo().elems().len(),
         1,
         "{:?}",
-        app.c.d.doc.combo.elems()
+        app.c.d.doc.combo().elems()
     );
     assert!(app.c.d.sys.summary.is_some(), "{}", app.test_state());
     assert!(!app.c.d.sys.ld_rows.is_empty(), "{}", app.test_state());
@@ -134,7 +134,7 @@ fn open_zmx_shows_system() {
         h.state().c.d.loc.file.is_some() && h.state().c.d.loc.file == h.state().c.d.loc.combo_path,
         "{st}"
     );
-    assert!(!h.state().c.d.doc.combo.elems().is_empty());
+    assert!(!h.state().c.d.doc.combo().elems().is_empty());
 }
 
 fn a0() -> Args {
@@ -191,18 +191,18 @@ fn undo_redo_add_surface() {
     let _g = serial();
     let mut h = harness(Args::default());
     click(&mut h, "+ Add a surface");
-    assert_eq!(h.state().c.d.doc.combo.elems().len(), 1);
+    assert_eq!(h.state().c.d.doc.combo().elems().len(), 1);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     settle(&mut h);
     assert!(
-        h.state().c.d.doc.combo.elems().is_empty(),
+        h.state().c.d.doc.combo().elems().is_empty(),
         "{}",
         h.state().test_state()
     );
     h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
     settle(&mut h);
     assert_eq!(
-        h.state().c.d.doc.combo.elems().len(),
+        h.state().c.d.doc.combo().elems().len(),
         1,
         "{}",
         h.state().test_state()
@@ -228,7 +228,7 @@ fn remove_thickness_solve() {
             .collect()
     };
     let solve_ops = |h: &Harness<'static, App>| -> usize {
-        let c = &h.state().c.d.doc.combo;
+        let c = &h.state().c.d.doc.combo();
         c.all()
             .iter()
             .filter_map(|l| c.get(l))
@@ -287,7 +287,7 @@ fn layout_solved_gap_is_read_only() {
     h.get_by_label(&why);
     // 要素を選んだときの欄の「後の空気」（最後の要素は「像まで」）も、数の欄ではなく今の値（S 付き）だけ
     let x = sv.iter().find(|x| x.gap == g).unwrap().clone();
-    let chain = h.state().c.d.doc.combo.chain_view().elems.len();
+    let chain = h.state().c.d.doc.combo().chain_view().elems.len();
     h.state_mut().c.d.p.combo_view.select(g);
     h.run_steps(2);
     h.get_by_label(if g + 1 == chain {
@@ -394,9 +394,9 @@ fn ctrl_a_selects_rows_in_the_table() {
         ..Args::default()
     });
     let state =
-        |h: &Harness<'static, App>| h.state().c.d.doc.combo.active_state().map(str::to_string);
+        |h: &Harness<'static, App>| h.state().c.d.doc.combo().active_state().map(str::to_string);
     assert!(
-        h.state().c.d.doc.combo.state_count() >= 2,
+        h.state().c.d.doc.combo().state_count() >= 2,
         "{}",
         h.state().test_state()
     );
@@ -452,9 +452,9 @@ fn update_applies_a_message_and_returns_effects() {
         "{fx:?}"
     );
     // 多重構成の次の構成: 状態はすぐ替わる（系の作り直しは次のフレームで組合せの変更として）
-    let s0 = app.c.d.doc.combo.active_state().map(str::to_string);
+    let s0 = app.c.d.doc.combo().active_state().map(str::to_string);
     app.update(Msg::CycleConfig(false));
-    assert_ne!(app.c.d.doc.combo.active_state().map(str::to_string), s0);
+    assert_ne!(app.c.d.doc.combo().active_state().map(str::to_string), s0);
     // まだ当てていない作用も待っている数に入る
     app.c.calc(Tag::Configs, json!({}));
     assert!(app.c.busy() && app.c.busy_core());
@@ -629,11 +629,11 @@ fn nested_group_rows_keep_their_height() {
     i18n::set(i18n::Lang::En);
     settle(&mut h);
     let app = h.state_mut();
-    let mut want = app.c.d.doc.combo.clone();
+    let mut want = app.c.d.doc.combo().clone();
     assert!(want.elems().len() >= 3, "{}", want.elems().len());
     want.make_group(&[vec![0], vec![1], vec![2]], "G1")
         .expect("group");
-    let e = edit::Edit::between(&app.c.d.doc.combo, &want).expect("changed");
+    let e = edit::Edit::between(app.c.d.doc.combo(), &want).expect("changed");
     app.update(Msg::Edit(e));
     settle(&mut h);
     h.run_steps(4);
@@ -690,7 +690,7 @@ fn nested_group_rows_keep_their_height() {
 fn make_and_remove_groups_from_the_table() {
     let _g = serial();
     let mut h = harness(a0());
-    let ids = h.state().c.d.doc.combo.ids();
+    let ids = h.state().c.d.doc.combo().ids();
     assert!(ids.len() >= 3, "{ids:?}");
     let span = |h: &Harness<'static, App>, id: &str| {
         let b = h
@@ -709,7 +709,7 @@ fn make_and_remove_groups_from_the_table() {
         ]
     };
     let paths = |h: &Harness<'static, App>| -> Vec<String> {
-        let c = &h.state().c.d.doc.combo;
+        let c = &h.state().c.d.doc.combo();
         (0..c.elems().len())
             .map(|i| c.group_path(&[i]).join("/"))
             .collect()
@@ -775,12 +775,12 @@ fn make_and_remove_groups_from_the_table() {
     settle(&mut h);
     assert_eq!(paths(&h)[1..3], ["G1", "G1"], "{}", h.state().test_state());
     // 群を解除: 中の要素は残り、群のブロックは消える
-    let n = h.state().c.d.doc.combo.elems().len();
+    let n = h.state().c.d.doc.combo().elems().len();
     h.state_mut()
         .update(Msg::LensData(lens_data::Act::Ungroup("G1".into())));
     settle(&mut h);
     assert!(paths(&h).iter().all(|p| p.is_empty()));
-    assert_eq!(h.state().c.d.doc.combo.elems().len(), n);
+    assert_eq!(h.state().c.d.doc.combo().elems().len(), n);
     assert!(!h.state().c.d.sys.ld_blocks.iter().any(|b| b.name == "G1"));
 }
 
@@ -826,7 +826,7 @@ fn layout_selection_marks_bs_and_lead_stop_rows() {
         glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
         ..Args::default()
     });
-    assert_eq!(h.state().c.d.doc.combo.ids(), ["BS", "TEST", "M_TEST"]);
+    assert_eq!(h.state().c.d.doc.combo().ids(), ["BS", "TEST", "M_TEST"]);
     let comments = |h: &Harness<'static, App>| -> Vec<String> {
         let c = &h.state().c;
         c.d.p
@@ -873,31 +873,31 @@ fn field_edits_are_messages() {
     h.run_steps(4);
     assert_eq!(h.state().c.d.doc.rev, rev);
     let app = h.state_mut();
-    let epd0 = app.c.d.doc.combo.lead_dia();
-    let mut want = app.c.d.doc.combo.clone();
+    let epd0 = app.c.d.doc.combo().lead_dia();
+    let mut want = app.c.d.doc.combo().clone();
     want.set_lead_dia(epd0 + 1.0);
-    let e = edit::Edit::between(&app.c.d.doc.combo, &want).expect("changed");
+    let e = edit::Edit::between(app.c.d.doc.combo(), &want).expect("changed");
     assert_eq!(e.ops.len(), 1, "{e:?}");
     let fx = app.update(Msg::Edit(e.clone()));
     assert_eq!(fx, vec![msg::Effect::Repaint]);
-    assert_eq!(app.c.d.doc.combo, want);
+    assert_eq!(*app.c.d.doc.combo(), want);
     // 2 つ目の書き換えも同じ段（入力の途中）
     let mut want2 = want.clone();
     want2.set_lead_dia(epd0 + 2.0);
     app.update(Msg::Edit(edit::Edit::between(&want, &want2).unwrap()));
     h.run_steps(2);
-    assert_eq!(h.state().c.d.doc.combo.lead_dia(), epd0 + 2.0);
+    assert_eq!(h.state().c.d.doc.combo().lead_dia(), epd0 + 2.0);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     settle(&mut h);
     assert_eq!(
-        h.state().c.d.doc.combo.lead_dia(),
+        h.state().c.d.doc.combo().lead_dia(),
         epd0,
         "{}",
         h.state().test_state()
     );
     // 場所の無い書き換えは誤りを出し、文書を変えない
     let app = h.state_mut();
-    let before = app.c.d.doc.combo.clone();
+    let before = app.c.d.doc.combo().clone();
     let bad = edit::Edit {
         ops: vec![lensbench_project::doc_ops::DocOp::RemoveBlock {
             block: "nothing".into(),
@@ -909,7 +909,7 @@ fn field_edits_are_messages() {
     };
     let fx = app.update(Msg::Edit(bad));
     assert!(fx.is_empty(), "{fx:?}");
-    assert_eq!(app.c.d.doc.combo, before);
+    assert_eq!(*app.c.d.doc.combo(), before);
     assert!(app.c.d.status.error, "{}", app.test_state());
 }
 
@@ -926,13 +926,13 @@ fn the_own_values_mark_survives_app_edits() {
     });
     h.run_steps(2);
     let app = h.state_mut();
-    let c = &app.c.d.doc.combo;
+    let c = &app.c.d.doc.combo();
     let st = c
         .state_list()
         .into_iter()
         .find(|n| !c.state_has_sys(n))
         .expect("a state without its own values");
-    let before = app.c.d.doc.combo.clone();
+    let before = app.c.d.doc.combo().clone();
     let mut ticked = before.clone();
     ticked.set_state_has_sys(&st, true);
     // 別の窓から送った形（操作と印）
@@ -942,24 +942,24 @@ fn the_own_values_mark_survives_app_edits() {
         .unwrap();
     let e: edit::Edit = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
     app.update(Msg::Edit(e));
-    assert!(app.c.d.doc.combo.state_has_sys(&st));
+    assert!(app.c.d.doc.combo().state_has_sys(&st));
     // 同じ前から 2 つ（開口を変える、印を付ける）。2 つ目は文書の操作で作り直す道
-    app.c.d.doc.combo = before.clone();
+    *app.c.d.doc.combo_mut() = before.clone();
     let mut epd = before.clone();
     epd.set_lead_dia(before.lead_dia() + 1.0);
     app.update(Msg::Edit(edit::Edit::local(before.clone(), epd).unwrap()));
     app.update(Msg::Edit(
         edit::Edit::local(before.clone(), ticked).unwrap(),
     ));
-    assert_eq!(app.c.d.doc.combo.lead_dia(), before.lead_dia() + 1.0);
-    assert!(app.c.d.doc.combo.state_has_sys(&st));
+    assert_eq!(app.c.d.doc.combo().lead_dia(), before.lead_dia() + 1.0);
+    assert!(app.c.d.doc.combo().state_has_sys(&st));
     // 印を付けた後に文書の操作で作り直しても残る
-    let mut epd2 = app.c.d.doc.combo.clone();
+    let mut epd2 = app.c.d.doc.combo().clone();
     epd2.set_lead_dia(before.lead_dia() + 2.0);
-    let e = edit::Edit::between(&app.c.d.doc.combo, &epd2).unwrap();
+    let e = edit::Edit::between(app.c.d.doc.combo(), &epd2).unwrap();
     app.update(Msg::Edit(e));
-    assert_eq!(app.c.d.doc.combo.lead_dia(), before.lead_dia() + 2.0);
-    assert!(app.c.d.doc.combo.state_has_sys(&st));
+    assert_eq!(app.c.d.doc.combo().lead_dia(), before.lead_dia() + 2.0);
+    assert!(app.c.d.doc.combo().state_has_sys(&st));
 }
 
 /// 面のタイプを変える操作は元に戻す段を 1 つだけ積み、1 回で戻り、やり直せる（11/20 masa の報告: 面の上書きの印を
@@ -971,7 +971,7 @@ fn surface_type_change_undoes_in_one_step() {
     let j = 3;
     let typ0 = h.state().c.d.sys.ld_rows[j].typ.clone();
     assert_ne!(typ0, "EVENASPH");
-    let c0 = h.state().c.d.doc.combo.clone();
+    let c0 = h.state().c.d.doc.combo().clone();
     let depth0 = h.state().c.undo_list(true).len();
     h.state_mut().update(Msg::LensData(lens_data::Act::Edit {
         j,
@@ -980,7 +980,7 @@ fn surface_type_change_undoes_in_one_step() {
     }));
     settle(&mut h);
     assert_eq!(h.state().c.d.sys.ld_rows[j].typ, "EVENASPH");
-    let c1 = h.state().c.d.doc.combo.clone();
+    let c1 = h.state().c.d.doc.combo().clone();
     assert_eq!(
         h.state().c.undo_list(true).len(),
         depth0 + 1,
@@ -993,11 +993,11 @@ fn surface_type_change_undoes_in_one_step() {
     assert!(top.tip().contains("EVENASPH"), "{top:?}");
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     settle(&mut h);
-    assert_eq!(h.state().c.d.doc.combo, c0, "{}", h.state().test_state());
+    assert_eq!(*h.state().c.d.doc.combo(), c0, "{}", h.state().test_state());
     assert_eq!(h.state().c.d.sys.ld_rows[j].typ, typ0);
     h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
     settle(&mut h);
-    assert_eq!(h.state().c.d.doc.combo, c1, "{}", h.state().test_state());
+    assert_eq!(*h.state().c.d.doc.combo(), c1, "{}", h.state().test_state());
     assert_eq!(h.state().c.d.sys.ld_rows[j].typ, "EVENASPH");
 }
 
@@ -1098,12 +1098,12 @@ fn sysset_wave_and_field_cells_edit() {
     press(&mut h, p);
     let p = center(&h, 1, "Wavelength");
     edit(&mut h, p, "0.5");
-    let w = h.state().c.d.doc.combo.sys.wavelengths.clone();
+    let w = h.state().c.d.doc.combo().sys.wavelengths.clone();
     assert!((w[0].um - 0.5).abs() < 1e-9, "{w:?}");
     // 視野の表（2 行目の y）
     let p = center(&h, 2, "y [");
     edit(&mut h, p, "3");
-    let f = h.state().c.d.doc.combo.fields().clone();
+    let f = h.state().c.d.doc.combo().fields().clone();
     assert!(format!("{f:?}").contains("3.0"), "{f:?}");
 }
 
@@ -1136,8 +1136,8 @@ fn coating_column_gets_the_coatings_of_the_system() {
     let bad = std::env::temp_dir().join(format!("lb_gui_bad_coat_{}", std::process::id()));
     std::fs::create_dir_all(&bad).unwrap();
     let cof = bad.join("NO_SUCH.DAT").to_string_lossy().into_owned();
-    h.state_mut().c.d.doc.combo.sys.coating_file = Some(cof);
-    let p = h.state().c.d.doc.combo.project();
+    h.state_mut().c.d.doc.combo_mut().sys.coating_file = Some(cof);
+    let p = h.state().c.d.doc.combo().project();
     h.state_mut().c.build_combo(p);
     settle(&mut h);
     h.state_mut()
@@ -1159,7 +1159,7 @@ fn coating_column_gets_the_coatings_of_the_system() {
 fn selecting_cells_changes_nothing() {
     let _g = serial();
     let mut h = harness(a0());
-    let ids = h.state().c.d.doc.combo.ids();
+    let ids = h.state().c.d.doc.combo().ids();
     let first = h
         .state()
         .c
@@ -1170,7 +1170,7 @@ fn selecting_cells_changes_nothing() {
         .find(|b| b.name == ids[2])
         .and_then(|b| b.surfs.iter().min().copied())
         .expect("element 2 surfaces");
-    let before = h.state().c.d.doc.combo.clone();
+    let before = h.state().c.d.doc.combo().clone();
     h.get_by_label(&format!("Surface {first} Thickness"))
         .click_accesskit();
     h.run_steps(2);
@@ -1188,7 +1188,7 @@ fn selecting_cells_changes_nothing() {
         .collect();
     assert!(steps.is_empty(), "{steps:?}");
     assert_eq!(
-        format!("{:?}", h.state().c.d.doc.combo),
+        format!("{:?}", h.state().c.d.doc.combo()),
         format!("{before:?}")
     );
 }
@@ -1219,12 +1219,12 @@ fn history_panel_jumps_to_a_step() {
     let mut h = harness(a0());
     h.state_mut().c.msgs.push(Msg::FocusKind(Kind::History));
     settle(&mut h);
-    let epd0 = h.state().c.d.doc.combo.lead_dia();
+    let epd0 = h.state().c.d.doc.combo().lead_dia();
     for d in [1.0, 2.0, 3.0] {
         let app = h.state_mut();
-        let mut want = app.c.d.doc.combo.clone();
+        let mut want = app.c.d.doc.combo().clone();
         want.set_lead_dia(epd0 + d);
-        let e = edit::Edit::between(&app.c.d.doc.combo, &want).expect("changed");
+        let e = edit::Edit::between(app.c.d.doc.combo(), &want).expect("changed");
         app.c.msgs.push(Msg::Edit(e));
         settle(&mut h);
     }
@@ -1251,7 +1251,7 @@ fn history_panel_jumps_to_a_step() {
     .click_accesskit();
     settle(&mut h);
     assert_eq!(
-        h.state().c.d.doc.combo.lead_dia(),
+        h.state().c.d.doc.combo().lead_dia(),
         epd0,
         "{}",
         h.state().test_state()
@@ -1266,7 +1266,7 @@ fn history_panel_jumps_to_a_step() {
     )
     .click_accesskit();
     settle(&mut h);
-    assert_eq!(h.state().c.d.doc.combo.lead_dia(), epd0 + 2.0);
+    assert_eq!(h.state().c.d.doc.combo().lead_dia(), epd0 + 2.0);
 }
 
 /// 往路を戻る鏡のある組合せで、復路の面にピックアップを置ける（serve の書き戻しがブロックの面の back で要素の操作に
@@ -1299,7 +1299,7 @@ fn pickup_on_a_return_face_of_a_double_pass() {
     settle(&mut h);
     let st = h.state().test_state();
     assert_eq!(st["status_error"], false, "{st}");
-    let c = &h.state().c.d.doc.combo;
+    let c = &h.state().c.d.doc.combo();
     let l = c
         .all()
         .into_iter()
@@ -1365,8 +1365,8 @@ fn bs_place_in_global_coordinates_keeps_the_system() {
             .unwrap();
         (t.rays[0].p, t.rays[0].k)
     };
-    let before = h.state().c.d.doc.combo.project();
-    let ids = h.state().c.d.doc.combo.ids();
+    let before = h.state().c.d.doc.combo().project();
+    let ids = h.state().c.d.doc.combo().ids();
     let k = ids
         .iter()
         .position(|x| x == "BS2")
@@ -1376,7 +1376,7 @@ fn bs_place_in_global_coordinates_keeps_the_system() {
     h.get_by_label("Place in global coordinates")
         .click_accesskit();
     settle(&mut h);
-    let after = h.state().c.d.doc.combo.project();
+    let after = h.state().c.d.doc.combo().project();
     let bs2 = &after["blocks"][2]["ports"]["b"];
     let bs2 = bs2
         .as_array()
@@ -1403,7 +1403,7 @@ fn bs_place_in_global_coordinates_keeps_the_system() {
     }
     // 合流の要素の名前
     let names: Vec<String> = {
-        let c = &h.state().c.d.doc.combo;
+        let c = &h.state().c.d.doc.combo();
         c.ids_all()
             .into_iter()
             .filter_map(|(l, _)| c.get(&l).map(|p| p.label()))
@@ -1413,7 +1413,7 @@ fn bs_place_in_global_coordinates_keeps_the_system() {
     // 元に戻す
     h.state_mut().update(Msg::Undo(true, 1));
     settle(&mut h);
-    let back = h.state().c.d.doc.combo.project();
+    let back = h.state().c.d.doc.combo().project();
     assert_eq!(back, before);
     let _ = std::fs::remove_dir_all(&dir);
 }

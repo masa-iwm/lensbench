@@ -14,10 +14,10 @@ impl Core {
         ids: &[String],
         ops: &[Value],
     ) -> Result<bool, String> {
-        let lead0 = self.d.doc.combo.lead_stop();
+        let lead0 = self.d.doc.combo().lead_stop();
         let r = self.combo_ops_inner(spans, ids, ops);
         // 前の絞りが出入りすると面の番号がずれるので、選んだ面も合わせる
-        let lead1 = self.d.doc.combo.lead_stop();
+        let lead1 = self.d.doc.combo().lead_stop();
         if lead0 != lead1 {
             if let Some((j, c)) = self.d.p.ld.cur {
                 self.d.p.ld.cur = Some(if lead1 {
@@ -42,7 +42,7 @@ impl Core {
             .truth()
             .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
         let id = |k: usize| ids.get(k).filter(|x| !x.is_empty()).map(String::as_str);
-        let state = self.d.doc.combo.active_state().map(str::to_string);
+        let state = self.d.doc.combo().active_state().map(str::to_string);
         let ops = match &e {
             E::Name(n) => Some(Ok(vec![lensbench_project::doc_ops::DocOp::SetProject {
                 fields: Map::from_iter([("name".to_string(), json!(n))]),
@@ -54,12 +54,13 @@ impl Core {
             }
             E::Remove(k) => id(*k).and_then(|i| de::remove_elem_ops(&t, i)).map(Ok),
             E::Swap(k, d) => id(*k).and_then(|i| de::swap_ops(&t, i, *d)).map(Ok),
+            E::Mechanics(_) => None,
         };
         if let Some(ops) = ops {
             return self.apply_doc_ops(&ops?);
         }
         // 操作にできない形は写しに当て、正との差の操作にする
-        let mut copy = self.d.doc.combo.clone();
+        let mut copy = self.d.doc.combo().clone();
         let c = &mut copy;
         let st = c.active_state().map(str::to_string);
         match e {
@@ -79,6 +80,7 @@ impl Core {
             E::Swap(k, d) => {
                 c.swap_chain(k, d);
             }
+            E::Mechanics(ms) => c.sys.mechanics = ms,
         }
         self.apply_combo(copy)
     }
@@ -100,7 +102,7 @@ impl Core {
         match ops {
             Some(ops) => self.apply_doc_ops(&ops),
             None => {
-                let mut c = self.d.doc.combo.clone();
+                let mut c = self.d.doc.combo().clone();
                 let at = at.map(|(k, i)| (c.chain()[k].loc.clone(), i));
                 c.set_stop_face(at);
                 self.apply_combo(c)
@@ -140,7 +142,7 @@ impl Core {
                     })
                 };
                 let (k, i) = match self.combo_face(spans, at) {
-                    Some((k, i)) if editable(&self.d.doc.combo, k) => (k, i),
+                    Some((k, i)) if editable(self.d.doc.combo(), k) => (k, i),
                     // 要素の外（前の絞り・像面の前・要素の間の空気）や、面を足せない要素の端: 平面 1 枚の面の並びを
                     // 置く（11/16 masa 決定: 表から自由に面を足す）
                     found if ins && j > 0 => {
@@ -181,7 +183,7 @@ impl Core {
                                 self.apply_doc_ops(&ops)?;
                             }
                             None => {
-                                let mut c = self.d.doc.combo.clone();
+                                let mut c = self.d.doc.combo().clone();
                                 c.insert_plane(pos);
                                 self.apply_combo(c)?;
                             }
@@ -195,7 +197,7 @@ impl Core {
                 };
                 // 面の並びの最後の 1 面を消すと、要素ごと外す（後の空気は前の要素の後の空気に足す）
                 if !ins
-                    && self.d.doc.combo.el(k).is_some_and(|p| {
+                    && self.d.doc.combo().el(k).is_some_and(|p| {
                         p.kind() == crate::combo::ElemKind::Surfaces && p.surf_count() == 1
                     })
                 {
@@ -206,21 +208,21 @@ impl Core {
                         Some(ops) => self.apply_doc_ops(&ops?)?,
                         // 前の間隔が前の要素の後の空気・前の絞りの後でないときは組合せに当てる
                         None => {
-                            let mut c = self.d.doc.combo.clone();
+                            let mut c = self.d.doc.combo().clone();
                             c.remove_plane(k)?;
                             self.apply_combo(c)?;
                         }
                     }
                     continue;
                 }
-                if self.d.doc.combo.el(k).ok_or_else(outside)?.locked() {
+                if self.d.doc.combo().el(k).ok_or_else(outside)?.locked() {
                     return Err(tr("A locked element cannot be changed").into());
                 }
                 // 文書の操作にする: ほかの所の面の参照の番号を付け替え（renumber_surfaces）、要素の中身を書く。
                 // id の無い要素は操作で指せない（ほかから指されることも無い）ので、組合せの要素に当てる
                 let pos = if ins { i + usize::from(after) } else { i };
                 if ids[k].is_empty() {
-                    let mut c = self.d.doc.combo.clone();
+                    let mut c = self.d.doc.combo().clone();
                     let p = c.el_mut(k).ok_or_else(outside)?;
                     if ins {
                         p.insert_face(pos)?;
@@ -245,14 +247,14 @@ impl Core {
                         Ref::Index(j) => j,
                         Ref::Name(_) => return Err(outside()),
                     };
-                    let c = &self.d.doc.combo;
+                    let c = &self.d.doc.combo();
                     let lead = c
                         .all()
                         .iter()
                         .all(|l| !c.get(l).is_some_and(|p| p.kind() == combo::ElemKind::Stop));
                     match self.combo_face(spans, j) {
                         Some((k, i)) => {
-                            let c = &self.d.doc.combo;
+                            let c = &self.d.doc.combo();
                             if c.el(k).is_some_and(|p| p.kind() == combo::ElemKind::Stop) {
                                 // 絞りの要素そのもの
                                 self.stop_to(None, ids)?;

@@ -38,7 +38,7 @@ impl Core {
             self.d.follow_rev = r;
         }
         let built = self.d.loc.built_combo.get();
-        if self.busy_core() || built != Some(&self.d.doc.combo) {
+        if self.busy_core() || built != Some(self.d.doc.combo()) {
             return;
         }
         // 組合せに書き戻せない変更（ブロックに当たらない面の値など）は追わない（窓は組合せのまま、図・表は場の系）
@@ -104,7 +104,7 @@ impl Core {
             None => false,
         };
         if !done {
-            self.d.doc.combo = c;
+            self.d.doc.replace(c);
         }
     }
 
@@ -113,7 +113,7 @@ impl Core {
         &mut self,
         f: impl FnOnce(&mut Combo) -> Result<R, String>,
     ) -> Result<R, String> {
-        let mut c = self.d.doc.combo.clone();
+        let mut c = self.d.doc.combo().clone();
         let r = f(&mut c)?;
         self.apply_combo(c)?;
         Ok(r)
@@ -122,8 +122,11 @@ impl Core {
     /// 窓が描いた組合せの写し a を、正との差の操作で当てる（組合せを直接置かない）。文書が同じなら見え方だけを
     /// 替える。組合せが文書に書けない（正が無い）ときだけ組合せをそのまま置く
     pub(super) fn apply_combo(&mut self, mut a: Combo) -> Result<(), String> {
+        if a == *self.d.doc.combo() {
+            return Ok(());
+        }
         let Some(t) = self.d.doc.truth() else {
-            self.d.doc.combo = a;
+            self.d.doc.replace(a);
             return Ok(());
         };
         // 正に合わせるときと同じ整え（[`crate::combo_doc::ComboDoc::sync`]）
@@ -132,7 +135,7 @@ impl Core {
         let q = match super::doc_file::doc_of(&a) {
             Ok(q) => q,
             Err(_) => {
-                self.d.doc.combo = a;
+                self.d.doc.replace(a);
                 return Ok(());
             }
         };
@@ -163,7 +166,7 @@ impl Core {
             return Some(c.clone());
         }
         let mut c = Combo::from_project(p, &self.d.work).ok()?;
-        let view = super::doc_file::project_file(&self.d.doc.combo);
+        let view = super::doc_file::project_file(self.d.doc.combo());
         super::doc_file::apply_view(&mut c, view.get("gui"));
         Some(c)
     }

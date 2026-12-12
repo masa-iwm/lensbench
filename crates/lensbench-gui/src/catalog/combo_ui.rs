@@ -3,10 +3,10 @@
 use super::*;
 
 impl Browser {
-    pub(super) fn combo_ui(&mut self, ui: &mut Ui, doc: &mut ComboDoc) -> Option<Action> {
+    pub(super) fn combo_ui(&mut self, ui: &mut Ui, doc: &ComboDoc) -> Option<Action> {
         let mut act = None;
         let mut edit = None;
-        let c = &mut doc.combo;
+        let c = doc.combo();
         ui.heading(tr("Combination"));
         ui.label(tr("Double-click a row in the list (or \"Add to combination\") to add it right after the element selected in the layout figure (or at the end). The list is in the order light travels (indented rows are behind a BS branch)."));
         ui.horizontal(|ui| {
@@ -136,7 +136,12 @@ impl Browser {
                     let held = mech_rows::held_diameters(c, &ids, &self.lenses);
                     // 間隔環を置ける空気（id のあるもの）
                     let airs: Vec<String> = c.air_ids().into_iter().map(|x| x.1).collect();
-                    mech_ui(ui, &mut c.sys.mechanics, &ids, &airs, &self.lenses, &held);
+                    // 写しに描き、変えたら編集にする（組合せを直接書かない）
+                    let mut ms = c.sys.mechanics.clone();
+                    mech_ui(ui, &mut ms, &ids, &airs, &self.lenses, &held);
+                    if ms != c.sys.mechanics {
+                        edit = Some(ComboEdit::Mechanics(ms));
+                    }
                 }
             });
         match op {

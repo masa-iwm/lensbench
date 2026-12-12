@@ -126,7 +126,7 @@ impl Core {
                 if count {
                     v["count_only"] = json!(true);
                 }
-                v["project"] = sp::combo_project(&self.d.doc.combo).0;
+                v["project"] = sp::combo_project(self.d.doc.combo()).0;
                 v["top"] = json!(self.d.p.swap.top);
                 self.d.swap_ids = self.d.doc.view().ids();
                 self.d.p.swap.running = true;
@@ -146,7 +146,7 @@ impl Core {
                 let Some(row) = res.and_then(|r| r.get(i)).cloned() else {
                     return;
                 };
-                let before = self.d.doc.combo.clone();
+                let before = self.d.doc.combo().clone();
                 // 文書の操作にして当てる（文書の並びが組合せの形でなければ組合せに当てる）
                 let ops = self
                     .d
@@ -156,7 +156,7 @@ impl Core {
                 let r = match ops {
                     Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
                     None => {
-                        let mut c = self.d.doc.combo.clone();
+                        let mut c = self.d.doc.combo().clone();
                         sp::insert_row(&mut c, &self.d.swap_ids, &row)
                             .and_then(|()| self.apply_combo(c))
                     }
@@ -216,7 +216,7 @@ impl Core {
     pub(super) fn on_combo(&mut self, act: combo::Act) {
         match act {
             combo::Act::Catalog => self.msgs.push(Msg::FocusKind(Kind::Catalog)),
-            combo::Act::Build => self.build_combo(self.d.doc.combo.project()),
+            combo::Act::Build => self.build_combo(self.d.doc.combo().project()),
             combo::Act::Focus => self.request_focus(),
             combo::Act::SaveToCatalog(k) => {
                 self.p.cat_save.open_for(k, &self.d.doc);
@@ -280,8 +280,14 @@ impl Core {
             }
             Act::Lock(name, on) => match ids.iter().position(|i| *i == name) {
                 Some(k) => {
-                    if let Some(p) = self.d.doc.combo.el_mut(k) {
-                        p.set_locked(on);
+                    let r = self.edit_combo(|c| {
+                        if let Some(p) = c.el_mut(k) {
+                            p.set_locked(on);
+                        }
+                        Ok(())
+                    });
+                    if let Err(e) = r {
+                        self.fail(e);
                     }
                 }
                 None => self.fail(tr("In a combination, lock whole elements")),
@@ -313,7 +319,7 @@ impl Core {
             Act::Batch(acts) => {
                 // 1 つでも当てられなければ全部やめる（組合せを前に戻し、最初の理由を出す）
                 // 自動で組み直さない設定でも、組み直すのは全部を当てた後の 1 回だけ
-                let before = self.d.doc.combo.clone();
+                let before = self.d.doc.combo().clone();
                 let fails = self.fails;
                 let auto = std::mem::replace(&mut self.s.auto_build, true);
                 for a in acts {
@@ -365,11 +371,11 @@ impl Core {
                     ));
                     return;
                 };
-                let Some(loc) = self.d.doc.combo.chain().get(k).map(|s| s.loc.clone()) else {
+                let Some(loc) = self.d.doc.combo().chain().get(k).map(|s| s.loc.clone()) else {
                     return;
                 };
                 // ロックした要素の面の値は構成で変えない（add_row も足さない）
-                if self.d.doc.combo.get(&loc).is_some_and(|p| p.locked()) {
+                if self.d.doc.combo().get(&loc).is_some_and(|p| p.locked()) {
                     self.fail(tr("A locked element cannot be changed"));
                     return;
                 }
@@ -385,7 +391,7 @@ impl Core {
                     field: field.to_string(),
                     idx,
                 });
-                let mut c = self.d.doc.combo.clone();
+                let mut c = self.d.doc.combo().clone();
                 crate::state_table::add_row(&mut c, &mut self.d.p.states, it, &now);
                 if let Err(e) = self.apply_combo(c) {
                     self.fail(e);
@@ -495,7 +501,7 @@ impl Core {
                     .iter()
                     .rposition(|s| s.is_some_and(|s| s[0] <= after))
                     .map_or(0, |k| k + 1);
-                let mut c = self.d.doc.combo.clone();
+                let mut c = self.d.doc.combo().clone();
                 let k = combo::insert_pick(&mut c, at, *pick, air);
                 match self.apply_combo(c) {
                     Ok(()) => self.d.p.combo_view.select(k),

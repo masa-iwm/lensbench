@@ -75,7 +75,7 @@ fn add_pick_goes_after_selected() {
     }
     d.insert_after = None;
     let order = |d: &ComboDoc| {
-        d.combo
+        d.combo()
             .elems()
             .iter()
             .map(|p| p.part_no().to_string())
@@ -101,10 +101,10 @@ fn catalog_mirror_becomes_mirror_block() {
     let mut b = Browser::default();
     let mut d = ComboDoc::default();
     b.add_pick(&mut d, &rows[0]);
-    let p = &d.combo.elems()[0];
+    let p = &d.combo().elems()[0];
     assert_eq!(p.kind(), crate::combo::ElemKind::Mirror);
     assert_eq!(p.label(), "TL CM254-100");
-    let blocks = d.combo.project()["blocks"].clone();
+    let blocks = d.combo().project()["blocks"].clone();
     let m = blocks
         .as_array()
         .unwrap()
@@ -254,7 +254,7 @@ fn mech_group_and_fit_filters() {
     b.add_pick(&mut d, &rows[1]);
     b.add_pick(&mut d, &rows[0]);
     b.add_mech_for(&mut d, &rows[2], &rows[0]);
-    let mp = &d.combo.sys.mechanics[0];
+    let mp = &d.combo().sys.mechanics[0];
     assert_eq!(
         (mp.at(), mp.holds.clone(), mp.seat),
         ("L25", vec!["L25".to_string()], true)
@@ -262,7 +262,7 @@ fn mech_group_and_fit_filters() {
     // 入らない玉の所に置くときは保持しない
     d.insert_after = Some(0);
     b.add_pick(&mut d, &rows[2]);
-    let mp = &d.combo.sys.mechanics[1];
+    let mp = &d.combo().sys.mechanics[1];
     assert_eq!(
         (mp.at(), mp.holds.is_empty(), mp.seat),
         ("L12", true, false)
@@ -284,11 +284,11 @@ fn catalog_mech_becomes_mechanics() {
     b.add_pick(&mut d, &lens("LB", "B", 50.0, 25.4));
     d.insert_after = Some(1);
     b.add_pick(&mut d, &rows[0]);
-    assert_eq!(d.combo.elems().len(), 2);
-    let m = &mut d.combo.sys.mechanics[0];
+    assert_eq!(d.combo().elems().len(), 2);
+    let m = &mut d.combo_mut().sys.mechanics[0];
     assert_eq!((m.item(), m.at()), ("SM1L10", "B"));
     m.holds = vec!["A".into()];
-    let p = d.combo.project();
+    let p = d.combo().project();
     let j = &p["mechanics"][0];
     assert_eq!(
         j["source"],
@@ -298,9 +298,9 @@ fn catalog_mech_becomes_mechanics() {
     assert_eq!(j["on"], json!({ "block": "B" }));
     assert_eq!(j["holds"], json!(["A"]));
     // 置く要素が空なら on を書かない（系の最初の面）、保持なしなら holds は出さない
-    d.combo.sys.mechanics[0].set_on("", 0);
-    d.combo.sys.mechanics[0].holds.clear();
-    let j = &d.combo.project()["mechanics"][0];
+    d.combo_mut().sys.mechanics[0].set_on("", 0);
+    d.combo_mut().sys.mechanics[0].holds.clear();
+    let j = &d.combo().project()["mechanics"][0];
     assert!(j.get("on").is_none());
     assert!(j.get("holds").is_none());
     // 消した要素の id は古い id

@@ -9,7 +9,7 @@ const P20: &str = "examples/projects/P20_mach_zehnder.json";
 impl Drive {
     /// 組合せの図で、今の経路の要素 id をポインタで押して選ぶ
     fn select_element(&mut self, id: &str) {
-        let ids = self.app().c.d.doc.combo.ids();
+        let ids = self.app().c.d.doc.combo().ids();
         let k = ids
             .iter()
             .position(|x| x == id)
@@ -58,7 +58,7 @@ impl Drive {
             .c
             .d
             .doc
-            .combo
+            .combo()
             .get(loc)
             .expect("element")
             .block_json()
@@ -69,10 +69,10 @@ impl Drive {
 #[test]
 fn flow_combo_join() {
     let mut d = Drive::new("join", open(P20));
-    let before = d.app().c.d.doc.combo.project();
+    let before = d.app().c.d.doc.combo().project();
     d.choose("Path", 0, "RT");
     assert_eq!(
-        d.app().c.d.doc.combo.path(),
+        d.app().c.d.doc.combo().path(),
         "RT",
         "[join] the path was not set"
     );
@@ -91,7 +91,7 @@ fn flow_combo_join() {
     d.choose("Join BS", 0, "BS2");
     d.choose("Port", 0, "D");
     d.choose("Path", 0, "Default");
-    assert_eq!(d.app().c.d.doc.combo.project(), before, "[join] not back");
+    assert_eq!(d.app().c.d.doc.combo().project(), before, "[join] not back");
 }
 
 /// 合流を足す: BS1 の反射の腕の合流を ✖ で外し、腕の「＋」のメニューの「Join a BS」で足し直す
@@ -100,7 +100,7 @@ fn flow_combo_join_add() {
     let mut d = Drive::new("join add", open(P20));
     d.select_element("BS1");
     let arm = |d: &Drive| {
-        d.app().c.d.doc.combo.get(&[0]).expect("BS1").ports()[1]
+        d.app().c.d.doc.combo().get(&[0]).expect("BS1").ports()[1]
             .elems()
             .iter()
             .cloned()
@@ -161,13 +161,13 @@ fn flow_combo_bs_global() {
 #[test]
 fn flow_combo_beam_turns() {
     let mut d = Drive::new("beam turns", open("examples/projects/P18_swap_two.json"));
-    let lenses = beams::lens_ids(&d.app().c.d.doc.combo);
+    let lenses = beams::lens_ids(d.app().c.d.doc.combo());
     assert!(lenses.len() >= 2, "{lenses:?}");
     d.press("Beams");
     d.press("+ Add a beam");
     d.choose("Turn back at", 0, &lenses[1]);
     let turn = |d: &Drive| {
-        beams::beams_of(&d.app().c.d.doc.combo).expect("beams")[0]
+        beams::beams_of(d.app().c.d.doc.combo()).expect("beams")[0]
             .turn
             .clone()
     };
@@ -199,7 +199,7 @@ fn flow_glass_template() {
     d.press("Glass substitution template");
     d.press("Use the template");
     d.type_into("Max", 0, "2.5");
-    let g = d.app().c.d.doc.combo.sys.glass_template;
+    let g = d.app().c.d.doc.combo().sys.glass_template;
     assert!(
         g.enabled && g.check[0] && g.max[0] == 2.5,
         "[glass template] {g:?}"
@@ -218,10 +218,11 @@ fn flow_zpl_macros() {
         open("examples/projects/P6_states_focus_group.json"),
     );
     // 見本にマクロのソルブは無いので、組合せにマクロを 1 つ置いてから（欄はマクロがあるときだけ出る）
-    d.h.state_mut().c.d.doc.combo.sys.macros = vec![lensbench_core::zpl_solve::Macro::unparsed(
-        "M1",
-        "x = 1\nSOLVERETURN x",
-    )];
+    d.h.state_mut().c.d.doc.combo_mut().sys.macros =
+        vec![lensbench_core::zpl_solve::Macro::unparsed(
+            "M1",
+            "x = 1\nSOLVERETURN x",
+        )];
     d.h.run_steps(2);
     d.menu(&["Panels", "System settings"]);
     d.press("ZPL macros (1)");
@@ -229,7 +230,7 @@ fn flow_zpl_macros() {
     let r = d.find("1. M1", Some(egui::accesskit::Role::MultilineTextInput));
     d.click_at(r.center());
     d.type_enter("SOLVERETURN (");
-    let src = d.app().c.d.doc.combo.sys.macros[0]
+    let src = d.app().c.d.doc.combo().sys.macros[0]
         .source
         .as_str()
         .to_string();
@@ -252,7 +253,7 @@ fn flow_copy_system_table_coating() {
     d.expect("Copied", "the table coating TB is not marked as copied");
     let x = d.nth_rect("Overwrite", 0);
     d.click_at(x.center());
-    let c = &d.app().c.d.doc.combo.sys.coatings;
+    let c = &d.app().c.d.doc.combo().sys.coatings;
     assert!(
         matches!(&c["BP550"], lensbench_project::filter::CoatSpec::Table { rows, .. } if !rows.is_empty()),
         "[copy table coating] {:?}",
@@ -280,19 +281,19 @@ fn flow_catalog_bs_detach() {
     let p = crate::combo::Pick::catalog_splitter(lensbench_project::PartSource::User(u));
     let bs0 = p.bs();
     {
-        let c = &mut d.h.state_mut().c.d.doc.combo;
+        let c = d.h.state_mut().c.d.doc.combo_mut();
         let n = c.elems().len();
         crate::combo::insert_pick(c, n, p, 10.0);
     }
     d.settle();
-    let ids = d.app().c.d.doc.combo.ids();
+    let ids = d.app().c.d.doc.combo().ids();
     let id = ids.last().cloned().expect("ids");
     d.select_element(&id);
     let k = ids.len() - 1;
     let gen = d.app().c.d.sys_gen;
     d.press("Detach from catalog");
     d.settle();
-    let el = |d: &Drive| d.app().c.d.doc.combo.elems()[k].clone();
+    let el = |d: &Drive| d.app().c.d.doc.combo().elems()[k].clone();
     assert!(
         el(&d).splitter_source().is_none(),
         "{}",
@@ -321,17 +322,17 @@ fn flow_prism_fields() {
         open("examples/projects/P5_triplet_blocks.json"),
     );
     {
-        let c = &mut d.h.state_mut().c.d.doc.combo;
+        let c = d.h.state_mut().c.d.doc.combo_mut();
         let n = c.elems().len();
         let p = crate::combo::Pick::new(crate::combo::ElemKind::Prism);
         crate::combo::insert_pick(c, n, p, 10.0);
     }
     d.settle();
-    let ids = d.app().c.d.doc.combo.ids();
+    let ids = d.app().c.d.doc.combo().ids();
     let id = ids.last().cloned().expect("ids");
     d.select_element(&id);
     let k = ids.len() - 1;
-    let el = |d: &Drive| d.app().c.d.doc.combo.elems()[k].block_json();
+    let el = |d: &Drive| d.app().c.d.doc.combo().elems()[k].block_json();
     assert_eq!(el(&d)["glass"], "N-BK7", "{}", el(&d));
     let gen = d.app().c.d.sys_gen;
     d.choose("Prism kind", 0, "Corner cube");
@@ -370,18 +371,18 @@ fn flow_catalog_prism_detach() {
     let s0 = p.prism().expect("prism");
     assert_eq!((s0.size, s0.glass.as_str()), (10.0, "N-BK7"));
     {
-        let c = &mut d.h.state_mut().c.d.doc.combo;
+        let c = d.h.state_mut().c.d.doc.combo_mut();
         let n = c.elems().len();
         crate::combo::insert_pick(c, n, p, 10.0);
     }
     d.settle();
-    let ids = d.app().c.d.doc.combo.ids();
+    let ids = d.app().c.d.doc.combo().ids();
     let id = ids.last().cloned().expect("ids");
     d.select_element(&id);
     let k = ids.len() - 1;
     d.press("Detach from catalog");
     d.settle();
-    let el = |d: &Drive| d.app().c.d.doc.combo.elems()[k].clone();
+    let el = |d: &Drive| d.app().c.d.doc.combo().elems()[k].clone();
     assert!(el(&d).prism_source().is_none(), "{}", el(&d).block_json());
     assert_eq!(el(&d).prism(), Some(s0));
     assert_eq!(el(&d).block_json()["size"], 10.0, "{}", el(&d).block_json());

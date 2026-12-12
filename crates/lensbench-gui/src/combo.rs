@@ -389,7 +389,7 @@ impl View {
         self.edit = None;
     }
 
-    pub(crate) fn start_edit(&mut self, combo: &mut Combo, g: usize) {
+    pub(crate) fn start_edit(&mut self, combo: &Combo, g: usize) {
         let v = gap_get(combo, g).unwrap_or(0.0);
         self.dim = Some(g);
         self.set_sel(None);

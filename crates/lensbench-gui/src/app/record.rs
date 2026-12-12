@@ -220,7 +220,7 @@ pub(super) struct Recording {
 
 /// 文書の正（組合せの変更を当ててから。組合せが空なら None）
 fn truth(doc: &mut crate::combo_doc::ComboDoc) -> Option<Project> {
-    (!doc.combo.elems().is_empty())
+    (!doc.combo().elems().is_empty())
         .then(|| doc.truth())
         .flatten()
 }

@@ -32,11 +32,11 @@ fn combo_loads_through_serve_api() {
         .unwrap()
         .clone();
     b.add_pick(&mut d, &pcx);
-    assert_eq!(d.combo.air_after(0), (pcx.efl * 1e3).round() / 1e3);
+    assert_eq!(d.combo().air_after(0), (pcx.efl * 1e3).round() / 1e3);
     let dir = std::env::temp_dir().join(format!("lensbench-gui-test-{}", std::process::id()));
     lensbench_core::vfs::create_dir_all(&dir).unwrap();
     let f = dir.join("combo.json");
-    lensbench_core::vfs::write(&f, d.combo.project().to_string()).unwrap();
+    lensbench_core::vfs::write(&f, d.combo().project().to_string()).unwrap();
     let s = call(
         "load",
         json!({ "file": f.display().to_string(), "glass_dirs": [glass], "lens_catalogs": [lb] }),
@@ -60,8 +60,8 @@ fn combo_loads_through_serve_api() {
     let t = crate::combo::paraxial_focus(&card).unwrap();
     // 平凸の後ろの焦点はほぼ焦点距離（主点のずれの分だけ短い）
     assert!(t > 0.9 * pcx.efl && t < pcx.efl, "{t}");
-    d.combo.set_air_after(0, t);
-    lensbench_core::vfs::write(&f, d.combo.project().to_string()).unwrap();
+    d.combo_mut().set_air_after(0, t);
+    lensbench_core::vfs::write(&f, d.combo().project().to_string()).unwrap();
     call(
         "load",
         json!({ "file": f.display().to_string(), "glass_dirs": [glass], "lens_catalogs": [lb] }),

@@ -7,7 +7,7 @@ use crate::combo::beams::{self, finishes};
 #[test]
 fn flow_combo_beams() {
     let mut d = Drive::new("beams", open("examples/projects/P5_triplet_blocks.json"));
-    let beams = |d: &Drive| beams::beams_of(&d.app().c.d.doc.combo).expect("beams");
+    let beams = |d: &Drive| beams::beams_of(d.app().c.d.doc.combo()).expect("beams");
     assert!(beams(&d).is_empty());
     d.press("Beams");
     d.press("+ Add a beam");
@@ -57,7 +57,7 @@ fn flow_combo_beams() {
 #[test]
 fn flow_combo_finishes() {
     let mut d = Drive::new("finishes", open("examples/projects/P5_triplet_blocks.json"));
-    let fin = |d: &Drive| finishes::finishes_of(&d.app().c.d.doc.combo).expect("finishes");
+    let fin = |d: &Drive| finishes::finishes_of(d.app().c.d.doc.combo()).expect("finishes");
     assert!(fin(&d).is_empty());
     d.press("Finishes");
     d.press("+ Add a finish");
@@ -87,12 +87,12 @@ fn flow_combo_finishes() {
 fn flow_combo_states() {
     let mut d = Drive::new("states", open("examples/projects/P5_triplet_blocks.json"));
     d.type_into("State name", 0, "wide");
-    let c = &d.app().c.d.doc.combo;
+    let c = &d.app().c.d.doc.combo();
     assert!(c.has_state("wide"), "[states] {:?}", c.state_list());
     assert_eq!(c.state.as_deref(), Some("wide"), "[states] not selected");
     d.choose("State", 0, "Base");
     assert_eq!(
-        d.app().c.d.doc.combo.state,
+        d.app().c.d.doc.combo().state,
         None,
         "[states] Base was not chosen"
     );
@@ -102,12 +102,12 @@ fn flow_combo_states() {
 #[test]
 fn flow_arm_stops_rebuild() {
     let mut d = Drive::new("arm stops", open("examples/projects/P26_arm_stops.json"));
-    let probs = d.app().c.d.doc.combo.settings_problems();
+    let probs = d.app().c.d.doc.combo().settings_problems();
     assert!(probs.is_empty(), "[arm stops] {probs:?}");
     for st in ["reference arm", "test arm"] {
         let gen = d.app().c.d.sys_gen;
         d.choose("State", 0, st);
-        let c = &d.app().c.d.doc.combo;
+        let c = &d.app().c.d.doc.combo();
         assert_eq!(c.state.as_deref(), Some(st), "[arm stops] not selected");
         assert!(
             c.settings_problems().is_empty(),
@@ -171,8 +171,8 @@ fn flow_mech_parts() {
         open("examples/projects/P19_tube_cage.json"),
     );
     d.press_role("Catalog", egui::accesskit::Role::Tab);
-    let name = d.app().c.d.doc.combo.sys.mechanics[0].name.clone();
-    let item = crate::combo::MechExt::item(&d.app().c.d.doc.combo.sys.mechanics[0]).to_string();
+    let name = d.app().c.d.doc.combo().sys.mechanics[0].name.clone();
+    let item = crate::combo::MechExt::item(&d.app().c.d.doc.combo().sys.mechanics[0]).to_string();
     d.press(&item);
     assert_eq!(
         crate::combo::mech::selected(&d.h.ctx).as_deref(),
@@ -181,7 +181,7 @@ fn flow_mech_parts() {
     );
     let gen = d.app().c.d.sys_gen;
     d.type_into("z", 0, "1.5");
-    let m = &d.app().c.d.doc.combo.sys.mechanics[0];
+    let m = &d.app().c.d.doc.combo().sys.mechanics[0];
     assert_eq!(m.offset[2], 1.5, "[mechanical parts] {:?}", m.offset);
     assert!(
         d.app().c.d.sys_gen > gen,

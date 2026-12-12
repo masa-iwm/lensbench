@@ -32,7 +32,7 @@ fn face_ops_match_the_combination_edit() {
         });
         settle(&mut h);
         if let Some(s) = state {
-            h.state_mut().c.d.doc.combo.state = Some(s.into());
+            h.state_mut().c.d.doc.combo_mut().state = Some(s.into());
             h.run_steps(1);
             settle(&mut h);
         }
@@ -46,7 +46,7 @@ fn face_ops_match_the_combination_edit() {
             &core.d.sys.ld_rows,
         );
         let m = core.face_map(&spans);
-        let combo = core.d.doc.combo.clone();
+        let combo = core.d.doc.combo().clone();
         let st = combo.active_state();
         let rows = core.d.sys.ld_rows.clone();
         assert!(rows.len() > 2, "{f}");
@@ -139,7 +139,7 @@ fn face_edit_undoes_and_redoes() {
         });
         settle(&mut h);
         if let Some(s) = state {
-            h.state_mut().c.d.doc.combo.state = Some(s.into());
+            h.state_mut().c.d.doc.combo_mut().state = Some(s.into());
             h.run_steps(1);
             settle(&mut h);
         }
@@ -166,7 +166,7 @@ fn face_edit_undoes_and_redoes() {
             edits.insert(0, (s[0], lens_data::Col::R, json!(rows[s[0]].r * 1.2)));
         }
         for (j, col, value) in edits {
-            let c0 = h.state().c.d.doc.combo.clone();
+            let c0 = h.state().c.d.doc.combo().clone();
             let p0 = h.state_mut().c.d.doc.project();
             let depth0 = h.state().c.undo_list(true).len();
             h.state_mut().update(Msg::LensData(lens_data::Act::Edit {
@@ -175,7 +175,7 @@ fn face_edit_undoes_and_redoes() {
                 value: value.clone(),
             }));
             settle(&mut h);
-            let c1 = h.state().c.d.doc.combo.clone();
+            let c1 = h.state().c.d.doc.combo().clone();
             let p1 = h.state_mut().c.d.doc.project();
             assert_ne!(p0, p1, "{f} surface {j} {col:?}={value}");
             assert_eq!(
@@ -185,11 +185,11 @@ fn face_edit_undoes_and_redoes() {
             );
             h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
             settle(&mut h);
-            assert_eq!(h.state().c.d.doc.combo, c0, "{f} surface {j}: undo");
+            assert_eq!(*h.state().c.d.doc.combo(), c0, "{f} surface {j}: undo");
             assert_eq!(h.state_mut().c.d.doc.project(), p0, "{f} surface {j}: undo");
             h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
             settle(&mut h);
-            assert_eq!(h.state().c.d.doc.combo, c1, "{f} surface {j}: redo");
+            assert_eq!(*h.state().c.d.doc.combo(), c1, "{f} surface {j}: redo");
             assert_eq!(h.state_mut().c.d.doc.project(), p1, "{f} surface {j}: redo");
         }
     }
@@ -389,7 +389,7 @@ fn table_edits_go_through_document_ops() {
     });
     settle(&mut h);
     let p0 = h.state_mut().c.d.doc.project();
-    let c = h.state().c.d.doc.combo.clone();
+    let c = h.state().c.d.doc.combo().clone();
     let l3 = c
         .all()
         .into_iter()
@@ -427,7 +427,7 @@ fn table_edits_go_through_document_ops() {
         let d = &mut h.state_mut().c.d.doc;
         let t = d.truth().unwrap();
         let view = crate::state_table::View::default();
-        assert!(e.ops(&t, &d.combo, &view, &|_| None).is_some(), "{e:?}");
+        assert!(e.ops(&t, d.combo(), &view, &|_| None).is_some(), "{e:?}");
         h.state_mut().c.d.p.states.pending.push(e.clone());
         h.state_mut().c.apply_mc_edits();
         settle(&mut h);
@@ -493,14 +493,14 @@ fn system_settings_go_through_document_ops() {
     let n = edits.len();
     for (k, e) in edits.into_iter().enumerate() {
         let before = h.state_mut().c.d.doc.project();
-        let mut a = h.state().c.d.doc.combo.clone();
+        let mut a = h.state().c.d.doc.combo().clone();
         e(&mut a);
         assert!(
             h.state()
                 .c
                 .d
                 .doc
-                .combo
+                .combo()
                 .system_ops(&a)
                 .is_some_and(|o| !o.is_empty()),
             "{k}"
@@ -541,7 +541,7 @@ fn element_settings_go_through_document_ops() {
     });
     settle(&mut h);
     let p0 = h.state_mut().c.d.doc.project();
-    let c = h.state().c.d.doc.combo.clone();
+    let c = h.state().c.d.doc.combo().clone();
     let l3 = c
         .all()
         .into_iter()
@@ -563,12 +563,12 @@ fn element_settings_go_through_document_ops() {
     let n = edits.len();
     for (k, e) in edits.into_iter().enumerate() {
         let before = h.state_mut().c.d.doc.project();
-        let mut a = h.state().c.d.doc.combo.clone();
+        let mut a = h.state().c.d.doc.combo().clone();
         e(&mut a);
         let d = &mut h.state_mut().c.d.doc;
         let t = d.truth().unwrap();
         assert!(
-            d.combo.local_ops(&t, &a).is_some_and(|o| !o.is_empty()),
+            d.combo().local_ops(&t, &a).is_some_and(|o| !o.is_empty()),
             "{k}"
         );
         h.state_mut().c.apply_local(a);
@@ -640,5 +640,41 @@ fn refused_batch_restores_the_document() {
     settle(&mut h);
     assert_eq!(h.state().test_state()["status_error"], true);
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
+    assert_eq!(truth(&mut h), t0);
+}
+
+/// 組合せの窓の機構部品の欄は、写しに描いた並びを編集として返し、正の文書に当たる（組合せを直接書かない）。
+/// 元に戻すと前の並びに戻る
+#[test]
+fn mechanics_field_edits_the_document() {
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P19_tube_cage.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let truth = |h: &mut Harness<'static, App>| {
+        serde_json::to_value(h.state_mut().c.d.doc.truth().expect("truth")).unwrap()
+    };
+    let t0 = truth(&mut h);
+    let n = t0["mechanics"].as_array().map_or(0, Vec::len);
+    assert!(n >= 2, "{t0}");
+    let mut ms = h.state().c.d.doc.combo().sys.mechanics.clone();
+    ms.pop();
+    h.state_mut().c.on_catalog(crate::catalog::Action::Edit(
+        crate::catalog::ComboEdit::Mechanics(ms),
+    ));
+    settle(&mut h);
+    let t1 = truth(&mut h);
+    assert_eq!(
+        t1["mechanics"].as_array().map_or(0, Vec::len),
+        n - 1,
+        "{t1}"
+    );
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    settle(&mut h);
     assert_eq!(truth(&mut h), t0);
 }

@@ -15,13 +15,13 @@ fn recorded_operations_replay_to_the_same_combination() {
     };
     let mut h = harness(args());
     let app = h.state_mut();
-    let start = app.c.d.doc.combo.clone();
+    let start = app.c.d.doc.combo().clone();
     assert!(app.update(Msg::Record).is_empty());
     assert!(app.c.rec.is_some());
     let edit = |app: &mut App, f: &dyn Fn(&mut Combo)| {
-        let mut b = app.c.d.doc.combo.clone();
+        let mut b = app.c.d.doc.combo().clone();
         f(&mut b);
-        let e = edit::Edit::between(&app.c.d.doc.combo, &b).expect("changed");
+        let e = edit::Edit::between(app.c.d.doc.combo(), &b).expect("changed");
         app.update(Msg::Edit(e));
     };
     edit(app, &|c| *c.air_after_mut(0) += 1.5);
@@ -34,15 +34,15 @@ fn recorded_operations_replay_to_the_same_combination() {
     app.update(Msg::CycleConfig(false));
     // 返事を待って当たる変更（像面を焦点へ・差し替えの挿入など）は操作の外で組合せを変える: 次の操作の前に
     // 変わった所として残り、その後の書き換えより先に当たる
-    *app.c.d.doc.combo.air_after_mut(1) += 3.0;
+    *app.c.d.doc.combo_mut().air_after_mut(1) += 3.0;
     edit(app, &|c| {
         let d = c.elems()[1].decenter();
         c.elem_mut(1).set_decenter([d[0], d[1] + 0.5]);
     });
     // 文書を変えない操作は残らない
     app.update(Msg::Theme(Mode::Light));
-    *app.c.d.doc.combo.air_after_mut(0) += 0.125;
-    let end = app.c.d.doc.combo.clone();
+    *app.c.d.doc.combo_mut().air_after_mut(0) += 0.125;
+    let end = app.c.d.doc.combo().clone();
     assert_ne!(end, start);
     // やめるときに最後の変更も残る（保存の窓は出さずに中身を取る）
     let mut rec = app.c.rec.take().expect("recording");
@@ -94,13 +94,13 @@ fn recorded_operations_replay_to_the_same_combination() {
         },
         record::Rec::CycleConfig { back: false },
     ];
-    let state = h.state().c.d.doc.combo.state.clone();
+    let state = h.state().c.d.doc.combo().state.clone();
     h.state_mut().c.replay(bad);
     h.state_mut().dispatch_queued(&ctx);
     let app = h.state();
     assert!(app.c.d.status.error, "{}", app.c.d.status.text);
     assert!(app.c.d.status.text.contains('1'), "{}", app.c.d.status.text);
-    assert_eq!(app.c.d.doc.combo.state, state);
+    assert_eq!(app.c.d.doc.combo().state, state);
     assert_eq!(truth(h.state_mut()), end_doc);
     // 何も変えない書き換え（当たっていない）でも止まる
     let mut moved = end.clone();
@@ -119,6 +119,6 @@ fn recorded_operations_replay_to_the_same_combination() {
     assert!(app.c.d.status.error, "{}", app.c.d.status.text);
     assert_eq!(truth(app), moved_doc);
     let app = h.state();
-    assert_eq!(app.c.d.doc.combo.state, state);
+    assert_eq!(app.c.d.doc.combo().state, state);
     settle(&mut h);
 }

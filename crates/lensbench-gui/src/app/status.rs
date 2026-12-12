@@ -288,7 +288,7 @@ impl Core {
         if same && !shown {
             return true;
         }
-        let Some(why) = self.d.doc.combo.settings_problems().into_iter().next() else {
+        let Some(why) = self.d.doc.combo().settings_problems().into_iter().next() else {
             if shown {
                 self.d.status = Status::default();
             }

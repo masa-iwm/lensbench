@@ -908,9 +908,9 @@ fn solved_gaps_are_not_edited() {
     };
     assert!(v.before_solved(1) && !v.before_solved(0));
     // 数字のクリックでも書き換えの欄を出さない（選ぶだけ）
-    v.start_edit(&mut c, 0);
+    v.start_edit(&c, 0);
     assert_eq!((v.dim, v.edit.is_none()), (Some(0), true));
-    v.start_edit(&mut c, 1);
+    v.start_edit(&c, 1);
     assert!(v.edit.is_some());
     assert!(SolvedGap::find(&v.solved, 0)
         .unwrap()

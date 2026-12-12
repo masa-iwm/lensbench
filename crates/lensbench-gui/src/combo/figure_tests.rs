@@ -784,7 +784,7 @@ fn figure_reads_rows_like_the_elements() {
             let mut doc = crate::combo_doc::ComboDoc::new(c);
             doc.sync();
             let dv = doc.view();
-            let c = &doc.combo;
+            let c = &doc.combo();
             let crate::combo_tree::ChainView { steps, elems } = c.chain_view();
             let at = format!("{} {st:?}", f.display());
             assert_eq!(dv.len(), elems.len(), "{at}");

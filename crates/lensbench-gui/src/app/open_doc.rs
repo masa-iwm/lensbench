@@ -68,7 +68,7 @@ impl Core {
                 && self
                     .d
                     .doc
-                    .combo
+                    .combo()
                     .elems()
                     .iter()
                     .any(|q| q.kind() == combo::ElemKind::ZmxRange)
@@ -180,7 +180,7 @@ impl Core {
             lens_catalogs: dirs(&self.s.lens_catalogs()),
             // 組合せの今の状態
             state: combo
-                .then(|| self.d.doc.combo.active_state().map(str::to_string))
+                .then(|| self.d.doc.combo().active_state().map(str::to_string))
                 .flatten(),
             // serve の段: 開いた・作ったばかりの組合せは空から、GUI で変えた・戻した組み直しはその名前で積む、
             // ほか（設定のフォルダが変わった・serve から追ったなど）は段をそのまま

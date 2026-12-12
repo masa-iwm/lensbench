@@ -24,7 +24,7 @@ fn swap_panel_puts_a_pair_into_the_ideal_lens() {
     });
     settle(&mut h);
     // 理想レンズ L が差し替えの所に選べる
-    let (sent, cands) = crate::swap_panel::combo_project(&h.state().c.d.doc.combo);
+    let (sent, cands) = crate::swap_panel::combo_project(h.state().c.d.doc.combo());
     assert!(
         cands.blocks.iter().any(|b| b.0 == "L"),
         "{:?}",

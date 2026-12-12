@@ -373,7 +373,7 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     h.get_by_label("⇄ Replace L1").click_accesskit();
     h.run_steps(2);
     assert_eq!(h.state().acts, ["notice"]);
-    let p = h.state().doc.combo.el(k).unwrap().clone();
+    let p = h.state().doc.combo().el(k).unwrap().clone();
     assert_eq!((p.part_no(), p.id()), ("SL-254-50", "L1"));
     // 機構部品: 選ばなければボタンは出ない。tube を選ぶと出て、押すと品番だけ替わる
     h.state_mut().b.lens_sel = Some(1);
@@ -383,7 +383,7 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     h.run_steps(2);
     h.get_by_label("⇄ Replace tube").click_accesskit();
     h.run_steps(2);
-    let m = &h.state().doc.combo.sys.mechanics[0];
+    let m = &h.state().doc.combo().sys.mechanics[0];
     assert_eq!((m.item(), m.at()), ("CP-30", "stop"));
     assert_eq!(h.state().acts, ["notice", "notice"]);
 }

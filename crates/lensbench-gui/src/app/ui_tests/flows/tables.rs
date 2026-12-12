@@ -8,17 +8,17 @@ const P6: &str = "examples/projects/P6_states_focus_group.json";
 #[test]
 fn flow_lens_data_cell() {
     let mut d = Drive::new("lens data", open(P6));
-    let before = d.app().c.d.doc.combo.clone();
+    let before = d.app().c.d.doc.combo().clone();
     let gen = d.app().c.d.sys_gen;
     d.press_where("the thickness of surface 4", |l| l == "Surface 4 Thickness");
     d.type_cell("7.25");
     let c = &d.app().c;
     assert!(
-        c.d.doc.combo != before,
+        *c.d.doc.combo() != before,
         "[lens data] the combination did not change"
     );
-    let air: Vec<f64> = (0..c.d.doc.combo.elems().len())
-        .map(|i| c.d.doc.combo.air_after(i))
+    let air: Vec<f64> = (0..c.d.doc.combo().elems().len())
+        .map(|i| c.d.doc.combo().air_after(i))
         .collect();
     assert!(air.contains(&7.25), "[lens data] {air:?}");
     assert!(c.d.sys_gen > gen, "[lens data] the system was not rebuilt");
@@ -35,10 +35,10 @@ fn flow_lens_data_cell() {
 fn flow_multi_config_cell() {
     let mut d = Drive::new("multi-config", open(P6));
     d.press_role("Multi-Config", egui::accesskit::Role::Tab);
-    let before = d.app().c.d.doc.combo.clone();
+    let before = d.app().c.d.doc.combo().clone();
     d.press_where("row 1 of far", |l| l == "Row 1 far");
     d.type_cell("0.55");
-    let c = &d.app().c.d.doc.combo;
+    let c = d.app().c.d.doc.combo();
     assert!(
         *c != before,
         "[multi-config] the combination did not change"
@@ -69,10 +69,11 @@ fn flow_multi_config_cell() {
 fn flow_macro_solve() {
     use lensbench_project::edit_spec::{Ref, SurfaceOp};
     let mut d = Drive::new("macro solve", open(P6));
-    d.h.state_mut().c.d.doc.combo.sys.macros = vec![lensbench_core::zpl_solve::Macro::unparsed(
-        "M1",
-        "SOLVERETURN 3",
-    )];
+    d.h.state_mut().c.d.doc.combo_mut().sys.macros =
+        vec![lensbench_core::zpl_solve::Macro::unparsed(
+            "M1",
+            "SOLVERETURN 3",
+        )];
     d.h.run_steps(2);
     d.press_where("the thickness of surface 2", |l| l == "Surface 2 Thickness");
     d.h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
@@ -85,7 +86,7 @@ fn flow_macro_solve() {
             .c
             .d
             .doc
-            .combo
+            .combo()
             .elems()
             .iter()
             .flat_map(|p| p.ops())
@@ -114,7 +115,7 @@ fn flow_macro_solve() {
             .c
             .d
             .doc
-            .combo
+            .combo()
             .elems()
             .iter()
             .flat_map(|p| p.ops())
@@ -143,7 +144,7 @@ fn flow_macro_solve() {
     d.menu(&["Panels", "System settings"]);
     d.press("ZPL macros (1)");
     d.type_into("Macro name", 0, "FOCUS");
-    assert_eq!(d.app().c.d.doc.combo.sys.macros[0].name, "FOCUS");
+    assert_eq!(d.app().c.d.doc.combo().sys.macros[0].name, "FOCUS");
     assert_eq!(solve_of(&d), Some(Ref::Name("FOCUS".into())));
 }
 
@@ -155,7 +156,7 @@ fn flow_lens_data_fill_selected_rows() {
         "fill selected rows",
         open("examples/projects/P5_triplet_blocks.json"),
     );
-    let c0 = d.app().c.d.doc.combo.clone();
+    let c0 = d.app().c.d.doc.combo().clone();
     let depth0 = d.app().c.undo_list(true).len();
     semi_cell(&mut d, 3);
     for _ in 0..2 {
@@ -179,7 +180,7 @@ fn flow_lens_data_fill_selected_rows() {
     );
     d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
     d.settle();
-    assert_eq!(d.app().c.d.doc.combo, c0, "{}", d.app().test_state());
+    assert_eq!(*d.app().c.d.doc.combo(), c0, "{}", d.app().test_state());
     // 貼り付け（1 つの値を選んだ 3 行へ）も 1 段
     semi_cell(&mut d, 3);
     for _ in 0..2 {
@@ -194,7 +195,7 @@ fn flow_lens_data_fill_selected_rows() {
     }
     d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
     d.settle();
-    assert_eq!(d.app().c.d.doc.combo, c0, "{}", d.app().test_state());
+    assert_eq!(*d.app().c.d.doc.combo(), c0, "{}", d.app().test_state());
 }
 
 /// 面 j のクリア半径の升を今のセルにする（厚さの升を押して → で。右の列は押す前に横に送られないことがある）
@@ -230,14 +231,14 @@ fn flow_lens_data_object_image() {
         l == "Surface 0 Thickness"
     });
     d.type_cell("250");
-    assert_eq!(d.app().c.d.doc.combo.sys.object_distance, Some(250.0));
+    assert_eq!(d.app().c.d.doc.combo().sys.object_distance, Some(250.0));
     assert_eq!(d.app().c.d.sys.ld_rows[0].t, 250.0);
     // 厚さの升から → で材料の升へ（キーボードだけで）
     d.h.key_press(egui::Key::ArrowRight);
     d.h.run_steps(2);
     d.type_cell("1.333,55.8");
     assert!(
-        d.app().c.d.doc.combo.sys.object.is_some(),
+        d.app().c.d.doc.combo().sys.object.is_some(),
         "{}",
         d.app().test_state()
     );
@@ -274,7 +275,7 @@ fn flow_lens_data_object_image() {
     d.h.run_steps(1);
     assert_eq!(d.app().c.d.p.ld.cur, Some((0, lens_data::Col::T)));
     d.type_cell("Infinity");
-    assert_eq!(d.app().c.d.doc.combo.sys.object_distance, None);
+    assert_eq!(d.app().c.d.doc.combo().sys.object_distance, None);
     assert!(d.app().c.d.sys.ld_rows[0].t.is_infinite());
     d.type_cell("250");
     // 保存して開き直す
@@ -319,7 +320,7 @@ fn flow_multi_config_out_of_range() {
     d.settle();
     let ranges = d.app().c.d.doc.ranges().to_vec();
     assert_eq!(ranges.len(), 1, "{}", d.app().test_state());
-    let c = &d.app().c.d.doc.combo;
+    let c = d.app().c.d.doc.combo();
     let g = c
         .groups()
         .iter()

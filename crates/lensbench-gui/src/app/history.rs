@@ -95,15 +95,16 @@ impl Undo {
         } = self
         else {
             let Undo::Snap(x) = self else { unreachable!() };
-            std::mem::swap(&mut **x, &mut doc.combo);
+            let now = doc.combo().clone();
+            doc.replace(std::mem::replace(&mut **x, now));
             return Ok(());
         };
-        let (prev, t) = (doc.combo.clone(), doc.truth());
+        let (prev, t) = (doc.combo().clone(), doc.truth());
         doc.apply_ops(ops, None, work, |c| doc_file::set_view(c, to))?;
         // 試験だけ: 戻した組合せは段を積んだときの組合せと同じ
         #[cfg(test)]
         if crate::combo_doc::checking() {
-            same_combo(&doc.combo, &combos[0], ops);
+            same_combo(doc.combo(), &combos[0], ops);
         }
         let back = t
             .zip(doc.truth())
@@ -314,7 +315,7 @@ impl ComboHist {
         if self.last_at.get() == Some(rev) {
             return;
         }
-        if self.last.as_ref() == Some(&doc.combo) {
+        if self.last.as_ref() == Some(doc.combo()) {
             self.last_at.set(Some(rev));
             return;
         }
@@ -327,7 +328,7 @@ impl ComboHist {
     /// 前の落ち着いた組合せからの変更を積む（変わっていなければ何もしない）
     pub(super) fn commit(&mut self, doc: &mut crate::combo_doc::ComboDoc) {
         let kind = self.kind.take();
-        if self.last.as_ref() == Some(&doc.combo) {
+        if self.last.as_ref() == Some(doc.combo()) {
             return;
         }
         let last = self.last.take();
@@ -354,7 +355,7 @@ impl ComboHist {
     /// 今の組合せ（と文書）を落ち着いた組合せにする（段にしない）
     fn settle(&mut self, doc: &mut crate::combo_doc::ComboDoc) {
         self.last_doc = doc.truth();
-        self.last = Some(doc.combo.clone());
+        self.last = Some(doc.combo().clone());
         self.last_at.set(Some(doc.rev));
     }
 
@@ -504,15 +505,14 @@ impl Core {
     /// 印だけが変わると、1 回の操作で段が 2 つ積まれ、1 段戻しても印を付け直して戻らなかった
     pub(super) fn tidy_combo(&mut self) -> usize {
         // 消した要素・空気の状態の値は、後から足した要素に付かないよう外す（伝えない: 書き出しにも出ない値）
-        self.d.doc.combo.drop_stale_state_ids();
-        let dropped = self.d.doc.combo.drop_stale_edits();
+        let dropped = self.d.doc.tidy();
         if dropped > 0 {
             self.info(trf(
                 "The element's surfaces changed, so the values changed in Lens Data ({}) were dropped (Ctrl+Z to undo)",
                 &[&dropped],
             ));
             // 外した数は上の文で伝えた（画面ごとの「外した」の文で重ねて出さない）
-            self.d.combo_census = Some(self.d.doc.combo.census());
+            self.d.combo_census = Some(self.d.doc.combo().census());
         }
         dropped
     }
@@ -525,7 +525,11 @@ impl Core {
     /// 今の文書を写しに移す（文書の欄は空になる）
     fn take_snap(&mut self) -> NewSnap {
         NewSnap {
-            combo: std::mem::take(&mut self.d.doc.combo),
+            combo: {
+                let c = self.d.doc.combo().clone();
+                self.d.doc.replace(Combo::default());
+                c
+            },
             combo_hist: std::mem::take(&mut self.d.combo_hist),
             file: self.d.loc.file.take(),
             summary: self.d.sys.summary.take(),
@@ -608,7 +612,7 @@ impl Core {
 
     /// 写しの文書の欄（系の要約・ファイルを除く）を戻す
     fn apply_snap(&mut self, n: NewSnap) -> (Option<Value>, Option<PathBuf>) {
-        self.d.doc.combo = n.combo;
+        self.d.doc.replace(n.combo);
         self.d.combo_hist = n.combo_hist;
         // serve の段は今の文書のもの: 戻した文書は serve の段を空から
         self.d.combo_hist.serve_keep = false;
@@ -660,7 +664,7 @@ impl Core {
         let cur = self.take_snap();
         self.d.docs.hist.pass(back, (cur, label));
         self.restore_doc(snap, was_empty);
-        self.d.docs.at = Some(self.d.doc.combo.clone());
+        self.d.docs.at = Some(self.d.doc.combo().clone());
         self.info(tr(if back { "Undone" } else { "Redone" }));
         true
     }
@@ -673,7 +677,7 @@ impl Core {
                 .docs
                 .at
                 .as_ref()
-                .is_none_or(|c| *c == self.d.doc.combo)
+                .is_none_or(|c| *c == *self.d.doc.combo())
     }
 
     /// 元に戻す（back）・やり直すことができるか
@@ -685,7 +689,7 @@ impl Core {
         let inner = self
             .d
             .combo_hist
-            .can(&self.d.doc.combo, self.d.doc.rev, back)
+            .can(self.d.doc.combo(), self.d.doc.rev, back)
             || !self.serve_list(back).is_empty()
             || !self.d.combo_hist.base_list(back).is_empty();
         inner
@@ -707,7 +711,7 @@ impl Core {
     fn serve_list(&self, back: bool) -> &[Step] {
         let ok = self.serve_doc()
             && (back
-                || !self.d.combo_hist.unsent(&self.d.doc.combo, self.d.doc.rev)
+                || !self.d.combo_hist.unsent(self.d.doc.combo(), self.d.doc.rev)
                     && self.d.loc.built_combo.same(&self.d.doc));
         if ok {
             self.d.serve_hist.list(back)
@@ -815,7 +819,7 @@ impl Core {
         }
         if self.busy_core()
             || self.d.load_stale
-            || self.d.loc.built_combo.get() != Some(&self.d.doc.combo)
+            || self.d.loc.built_combo.get() != Some(self.d.doc.combo())
         {
             return;
         }
@@ -862,21 +866,21 @@ mod tests {
         // 版は文書が画面ごとに進める（ここでは変えるたびに sync）
         let mut d = ComboDoc::default();
         let set = |d: &mut ComboDoc, name: &str| {
-            d.combo.name = name.into();
+            d.combo_mut().name = name.into();
             d.sync();
         };
         let w = Path::new("");
         let step =
             |h: &mut ComboHist, d: &mut ComboDoc, back: bool, n: usize| h.step(d, w, back, n).0 > 0;
         d.sync();
-        let name0 = d.combo.name.clone();
+        let name0 = d.combo().name.clone();
         h.track(&mut d, (false, None));
-        assert!(!h.can(&d.combo, d.rev, true));
+        assert!(!h.can(d.combo(), d.rev, true));
         set(&mut d, "a");
         h.track(&mut d, (true, None));
         set(&mut d, "ab");
         h.track(&mut d, (true, None));
-        assert!(h.hist.is_empty(true) && h.can(&d.combo, d.rev, true));
+        assert!(h.hist.is_empty(true) && h.can(d.combo(), d.rev, true));
         h.track(&mut d, (false, None));
         assert_eq!(h.hist.len(true), 1);
         // 同じ版のままなら比べ直さず、元に戻す段も増えない
@@ -893,24 +897,24 @@ mod tests {
             h.list(true)[0]
         );
         assert!(step(&mut h, &mut d, true, 1));
-        assert_eq!(d.combo.name, "ab");
+        assert_eq!(d.combo().name, "ab");
         assert!(step(&mut h, &mut d, true, 1));
-        assert_eq!(d.combo.name, name0);
+        assert_eq!(d.combo().name, name0);
         assert!(!step(&mut h, &mut d, true, 1));
         assert!(step(&mut h, &mut d, false, 1));
-        assert_eq!(d.combo.name, "ab");
+        assert_eq!(d.combo().name, "ab");
         h.track(&mut d, (false, None));
-        assert!(h.can(&d.combo, d.rev, true));
+        assert!(h.can(d.combo(), d.rev, true));
         set(&mut d, "y");
         h.track(&mut d, (false, None));
-        assert!(!h.can(&d.combo, d.rev, false));
+        assert!(!h.can(d.combo(), d.rev, false));
         assert!(step(&mut h, &mut d, true, 1));
-        assert_eq!(d.combo.name, "ab");
+        assert_eq!(d.combo().name, "ab");
         // まとめて 2 段戻す
         assert!(step(&mut h, &mut d, true, 2));
-        assert_eq!(d.combo.name, name0);
+        assert_eq!(d.combo().name, name0);
         assert!(step(&mut h, &mut d, false, 2));
-        assert_eq!(d.combo.name, "y");
+        assert_eq!(d.combo().name, "y");
     }
 
     /// 段は時間では区切らない: 欄に入力している間は 1 段のまま、別の欄へ移るか欄を離れたら区切る。
@@ -921,7 +925,7 @@ mod tests {
         let mut h = ComboHist::default();
         let mut d = ComboDoc::default();
         let set = |d: &mut ComboDoc, name: &str| {
-            d.combo.name = name.into();
+            d.combo_mut().name = name.into();
             d.sync();
         };
         let (fa, fb) = (Some(egui::Id::unique("a")), Some(egui::Id::unique("b")));
@@ -943,7 +947,7 @@ mod tests {
         assert_eq!(h.hist.len(true), 1);
         h.commit(&mut d);
         assert_eq!(h.hist.len(true), 1);
-        d.combo.name = "x".into();
+        d.combo_mut().name = "x".into();
         h.commit(&mut d);
         assert_eq!(h.hist.len(true), 2);
     }
@@ -954,13 +958,13 @@ mod tests {
         use crate::combo_doc::{ComboDoc, Snap};
         let mut d = ComboDoc::default();
         d.sync();
-        let s = Snap::new(Some(d.combo.clone()));
+        let s = Snap::new(Some(d.combo().clone()));
         assert!(s.same(&d));
-        let name0 = d.combo.name.clone();
-        d.combo.name = "changed".into();
+        let name0 = d.combo().name.clone();
+        d.combo_mut().name = "changed".into();
         d.sync();
         assert!(!s.same(&d));
-        d.combo.name = name0;
+        d.combo_mut().name = name0;
         d.sync();
         assert!(s.same(&d));
         assert!(!Snap::default().same(&d));

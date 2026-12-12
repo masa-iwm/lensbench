@@ -108,7 +108,7 @@ impl Doc {
             .unwrap_or_else(|| Preset::Analysis.build());
         translate_dock(&mut lay.dock);
         // 系のファイルを指定して開いたときは、前の組合せを作り直さない（指定が無ければ前の組合せで系を作る）
-        let built_combo = open.then(|| doc.combo.clone());
+        let built_combo = open.then(|| doc.combo().clone());
         // 戻した文書の保存先・元のファイルと保存した形（タブの名前と変更の印）
         let doc_path = ses.doc_path.take().map(PathBuf::from);
         let doc_from = ses.doc_from.take().map(PathBuf::from);

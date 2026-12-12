@@ -48,7 +48,7 @@ fn undo_steps_restore_each_document() {
         let mut h = ComboHist::default();
         h.track(&mut d, (false, None));
         let mut changes: Vec<Change> = Vec::new();
-        for l in d.combo.all().into_iter().take(3) {
+        for l in d.combo().all().into_iter().take(3) {
             for e in picks {
                 let l = l.clone();
                 changes.push(Box::new(move |c| {
@@ -64,10 +64,10 @@ fn undo_steps_restore_each_document() {
                 }
             }));
         }
-        if !d.combo.groups().is_empty() {
+        if !d.combo().groups().is_empty() {
             changes.push(Box::new(|c| c.group_at_mut(0).unwrap().shift += 0.5));
         }
-        if let Some(s) = d.combo.state_names().next().map(str::to_string) {
+        if let Some(s) = d.combo().state_names().next().map(str::to_string) {
             let t = s.clone();
             changes.push(Box::new(move |c| c.state = Some(t.clone())));
             changes.push(Box::new(move |c| c.set_state_has_sys(&s, true)));
@@ -79,12 +79,12 @@ fn undo_steps_restore_each_document() {
             })
         }));
         let json = |d: &mut ComboDoc| d.truth().map(|p| serde_json::to_value(p).unwrap());
-        let mut docs = vec![(json(&mut d), d.combo.clone())];
+        let mut docs = vec![(json(&mut d), d.combo().clone())];
         for e in &changes {
-            e(&mut d.combo);
+            e(d.combo_mut());
             d.sync();
             h.commit(&mut d);
-            let x = (json(&mut d), d.combo.clone());
+            let x = (json(&mut d), d.combo().clone());
             if x.1 != docs.last().unwrap().1 {
                 docs.push(x);
             }
@@ -129,7 +129,7 @@ fn undo_step_speed() {
     let (mut commit, mut back, mut fwd) = (0.0, 0.0, 0.0);
     let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1e3;
     for k in 0..n {
-        if let Some(mut t) = d.combo.air_at_mut(&[3], None) {
+        if let Some(mut t) = d.combo_mut().air_at_mut(&[3], None) {
             *t = 10.0 + k as f64;
         }
         d.sync();

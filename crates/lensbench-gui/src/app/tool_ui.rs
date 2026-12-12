@@ -125,9 +125,9 @@ impl Core {
             ));
             return;
         }
-        let (_, mut cands) = sp::combo_project(&self.d.doc.combo);
+        let (_, mut cands) = sp::combo_project(self.d.doc.combo());
         // 同時に評価できる状態
-        cands.states = self.d.doc.combo.state_list();
+        cands.states = self.d.doc.combo().state_list();
         let progress = if self.d.p.swap.running {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(150));
@@ -268,7 +268,7 @@ impl Core {
         undo: &mut Vec<crate::optim_panel::GlassUndo>,
     ) -> Option<()> {
         use crate::optim_panel::GlassUndo;
-        let c = &self.d.doc.combo;
+        let c = &self.d.doc.combo();
         // 問題の構成の状態（状態の無い組合せ・基本を開いて構成を並べなかったときは面の材料だけ）
         let probs: Vec<String> = match (states, &c.state) {
             _ if c.state_count() == 0 => Vec::new(),
@@ -302,7 +302,7 @@ impl Core {
                 .iter()
                 .zip(&g.per)
                 .filter_map(|(n, x)| x.as_ref().map(|(a, b)| (n, a, b)))
-                .filter(|(n, _, _)| self.d.doc.combo.has_state(n))
+                .filter(|(n, _, _)| self.d.doc.combo().has_state(n))
                 .collect();
             if hits.is_empty() {
                 continue;
@@ -311,18 +311,18 @@ impl Core {
                 self.fail(tr("This value cannot be changed here"));
                 return None;
             };
-            let loc = self.d.doc.combo.chain().get(k)?.loc.clone();
-            let c = &self.d.doc.combo;
+            let loc = self.d.doc.combo().chain().get(k)?.loc.clone();
+            let c = &self.d.doc.combo();
             let p = c.get(&loc)?;
             let own = |n: &str| c.state_edit(&loc, n, face, "material");
             // 面の材料に従う状態と、その .zmx の構成
             let users: Vec<(String, usize)> = self
                 .d
                 .doc
-                .combo
+                .combo()
                 .state_names()
                 .filter(|n| own(n).is_none())
-                .map(|n| (n.to_string(), self.d.doc.combo.config_in(&loc, Some(n))))
+                .map(|n| (n.to_string(), self.d.doc.combo().config_in(&loc, Some(n))))
                 .collect();
             let hits: Vec<(String, String, String)> = hits
                 .into_iter()
@@ -387,7 +387,7 @@ impl Core {
     pub(super) fn undo_glass(&mut self, undo: &[crate::optim_panel::GlassUndo]) {
         use crate::optim_panel::GlassUndo;
         let mut base = Vec::new();
-        let mut copy = self.d.doc.combo.clone();
+        let mut copy = self.d.doc.combo().clone();
         for u in undo {
             match u {
                 GlassUndo::Base(j, m) => base.push((*j, m.clone())),
@@ -405,7 +405,7 @@ impl Core {
                 }
             }
         }
-        if copy != self.d.doc.combo {
+        if copy != *self.d.doc.combo() {
             if let Err(e) = self.apply_combo(copy) {
                 self.fail(e);
             }
@@ -426,7 +426,7 @@ impl Core {
         let cats = &self.folders.agf;
         let tables = &mut self.d.p.sys_tables;
         // 写しに描き、変わった系の値を文書の操作で当てる（操作にできなければ前と同じく組合せの書き換えに）
-        let mut a = self.d.doc.combo.clone();
+        let mut a = self.d.doc.combo().clone();
         egui::ScrollArea::vertical()
             .id_salt("sysset_scroll")
             .show(ui, |ui| crate::sysset::ui(ui, &mut a, cats, tables));
@@ -442,21 +442,21 @@ impl Core {
     /// 系の設定の窓が書き換えた組合せ a を当てる: 変わった系の値を文書の操作で、操作にできなければ前と同じく
     /// 組合せの書き換えで
     pub(super) fn apply_sysset(&mut self, a: Combo) {
-        if a == self.d.doc.combo {
+        if a == *self.d.doc.combo() {
             return;
         }
-        let ops = self.d.doc.combo.system_ops(&a);
+        let ops = self.d.doc.combo().system_ops(&a);
         self.apply_drawn(a, ops);
     }
 
     /// 組合せの窓が写しに当てた組合せ a を当てる: 要素・後の空気・その状態の値・系の値の変更を文書の操作で
     /// （[`Combo::local_ops`]）、操作にできなければ前と同じく組合せの書き換えで
     pub(super) fn apply_local(&mut self, a: Combo) {
-        if a == self.d.doc.combo {
+        if a == *self.d.doc.combo() {
             return;
         }
         let ops = match self.d.doc.truth() {
-            Some(t) => self.d.doc.combo.local_ops(&t, &a),
+            Some(t) => self.d.doc.combo().local_ops(&t, &a),
             None => None,
         };
         self.apply_drawn(a, ops);
@@ -471,7 +471,7 @@ impl Core {
                 }
             }
             _ => {
-                let before = self.d.doc.combo.clone();
+                let before = self.d.doc.combo().clone();
                 self.msgs
                     .extend(edit::Edit::local(before, a).map(Msg::Edit));
             }

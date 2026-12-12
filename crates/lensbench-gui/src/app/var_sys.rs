@@ -6,7 +6,7 @@ use super::*;
 impl Core {
     pub(super) fn build_param_sys(&self) -> crate::param_pick::Sys {
         let rows = &self.d.sys.ld_rows;
-        let c = &self.d.doc.combo;
+        let c = &self.d.doc.combo();
         let n = rows.len();
         let ids: HashMap<crate::combo_tree::Loc, String> = c.ids_all().into_iter().collect();
         let mut faces = vec![None; n];
@@ -84,7 +84,7 @@ impl Core {
                 v.name = b;
             }
         }
-        let c = &self.d.doc.combo;
+        let c = &self.d.doc.combo();
         let mut freeze = Vec::new();
         let air_names = c.air_names();
         for v in &self.d.p.opt.vars {
@@ -100,8 +100,14 @@ impl Core {
         if freeze.is_empty() {
             return;
         }
-        for l in freeze {
-            self.d.doc.combo.freeze_air(&l, 0);
+        let r = self.edit_combo(|c| {
+            for l in freeze {
+                c.freeze_air(&l, 0);
+            }
+            Ok(())
+        });
+        if let Err(e) = r {
+            return self.fail(e);
         }
         if !self.s.auto_build {
             {
@@ -137,7 +143,7 @@ impl Core {
                 )),
             }
         }
-        let mut c = self.d.doc.combo.clone();
+        let mut c = self.d.doc.combo().clone();
         let mut undo = Vec::new();
         let ids: HashMap<String, crate::combo_tree::Loc> =
             c.ids_all().into_iter().map(|(l, id)| (id, l)).collect();
@@ -214,7 +220,7 @@ impl Core {
 
     /// [`Core::apply_motions`] の前の置き方に戻す
     pub(super) fn undo_motions(&mut self, undo: &[(String, combo::StatePlace)]) {
-        let mut c = self.d.doc.combo.clone();
+        let mut c = self.d.doc.combo().clone();
         let ids: HashMap<String, crate::combo_tree::Loc> =
             c.ids_all().into_iter().map(|(l, id)| (id, l)).collect();
         for (id, pl) in undo {

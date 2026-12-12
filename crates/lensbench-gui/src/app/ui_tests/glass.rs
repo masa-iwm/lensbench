@@ -9,7 +9,7 @@ fn lens_edit(
     surface: usize,
     field: &str,
 ) -> Option<serde_json::Value> {
-    let c = &h.state().c.d.doc.combo;
+    let c = &h.state().c.d.doc.combo();
     let k = c
         .elems()
         .iter()
@@ -108,8 +108,8 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
     assert_eq!(lens_edit(&h, "Tele", 0, "material"), Some(json!("F2")));
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
     // 状態 Tele を開いて構成を並べずに置き換えた: Tele の上書きだけ替え、面の材料（Wide）はそのまま
-    h.state_mut().c.d.doc.combo.state = Some("Tele".into());
-    let p = h.state().c.d.doc.combo.project();
+    h.state_mut().c.d.doc.combo_mut().state = Some("Tele".into());
+    let p = h.state().c.d.doc.combo().project();
     h.state_mut().c.build_combo(p);
     settle(&mut h);
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "F2");
@@ -123,8 +123,8 @@ LTTL 0 1 Wide 0 0 0 1 1 0 0.0 \"\" 0\nLTTL 0 2 Tele 0 0 0 1 1 0 0.0 \"\" 0\n",
     apply(&mut h, one, &[]);
     assert_eq!(lens_edit(&h, "Tele", 0, "material"), Some(json!("N-LAK9")));
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-LAK9");
-    h.state_mut().c.d.doc.combo.state = None;
-    let p = h.state().c.d.doc.combo.project();
+    h.state_mut().c.d.doc.combo_mut().state = None;
+    let p = h.state().c.d.doc.combo().project();
     h.state_mut().c.build_combo(p);
     settle(&mut h);
     assert_eq!(h.state().c.d.sys.ld_rows[4].material, "N-BK7");
@@ -265,7 +265,7 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
         ..Default::default()
     };
     let lens_states = |h: &Harness<'static, App>| {
-        let c = &h.state().c.d.doc.combo;
+        let c = &h.state().c.d.doc.combo();
         let l = c
             .all()
             .into_iter()
@@ -287,7 +287,7 @@ SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
             .c
             .d
             .doc
-            .combo
+            .combo()
             .elems()
             .iter()
             .map(|p| p.kind())

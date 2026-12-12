@@ -83,7 +83,7 @@ impl Core {
     /// 組合せをプロジェクトの .json として path に書く（[`Core::save`] が書き先を決めてから）
     pub(super) fn save_to(&mut self, path: PathBuf) {
         {
-            let mut v = doc_file::project_file(&self.d.doc.combo);
+            let mut v = doc_file::project_file(self.d.doc.combo());
             let panels = self.panels_value();
             if let Some(o) = panels.as_object() {
                 for (k, x) in o {
@@ -97,7 +97,7 @@ impl Core {
             match r {
                 Ok(()) => {
                     self.d.loc.doc_path = Some(path.clone());
-                    self.d.loc.saved_combo = Snap::new(Some(self.d.doc.combo.clone()));
+                    self.d.loc.saved_combo = Snap::new(Some(self.d.doc.combo().clone()));
                     self.push_recent(&path.display().to_string());
                     self.info(trf("Saved to {}", &[&path.display()]));
                 }

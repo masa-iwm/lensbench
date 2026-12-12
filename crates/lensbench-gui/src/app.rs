@@ -820,7 +820,7 @@ impl Core {
         let name: String = self
             .d
             .doc
-            .combo
+            .combo()
             .name
             .chars()
             .map(|c| {
@@ -840,7 +840,7 @@ impl Core {
             }
         ));
         // 失敗しても同じ組合せを毎フレーム書き直さない
-        self.d.loc.built_combo = Snap::new(Some(self.d.doc.combo.clone()));
+        self.d.loc.built_combo = Snap::new(Some(self.d.doc.combo().clone()));
         // 作業フォルダはメモリ（work_fs）: 書きかけを読まれることも、読み中で置き換えられないことも無い
         let res = crate::work_fs::with(|| {
             lensbench_core::vfs::create_dir_all(&dir).and_then(|_| {
@@ -852,7 +852,7 @@ impl Core {
         });
         match res {
             Ok(()) => {
-                self.d.loc.remember(&project, &self.d.doc.combo);
+                self.d.loc.remember(&project, self.d.doc.combo());
                 self.d.loc.built = Some(project);
                 self.d.loc.combo_path = Some(path.clone());
                 // 図は下書きで先に。系の読み込みは、前の読み込みが終わってから最新のファイルを読む
@@ -893,7 +893,7 @@ impl Core {
                     .map(|x| x.to_string_lossy().into_owned())
                     .filter(|x| !x.is_empty())
                     .or_else(|| {
-                        let n = self.d.doc.combo.name.trim();
+                        let n = self.d.doc.combo().name.trim();
                         (!n.is_empty()).then(|| n.to_string())
                     })
                     .unwrap_or_else(|| "project".into());
@@ -1082,7 +1082,7 @@ impl Core {
         self.d.p.combo_view.hl_surf = self.d.p.ld.cur.map(|x| x.0);
         let busy = self.busy_short();
         // 写しに描き、要素・空気・系の値の変更は文書の操作で当てる（[`Core::apply_local`]）
-        let mut c = self.d.doc.combo.clone();
+        let mut c = self.d.doc.combo().clone();
         let act = {
             let c = &mut c;
             combo::ui(
@@ -1180,17 +1180,13 @@ impl Core {
             .p
             .combo_view
             .sel()
-            .filter(|&k| k < self.d.doc.combo.len());
+            .filter(|&k| k < self.d.doc.combo().len());
         self.browser.lens_hide.clone_from(&self.s.lens_hide);
         // カタログから足した玉も欄の書き換えとして当てる（足した番号・像面合わせの印は文書の外の印なのでそのまま）
-        let before = self.d.doc.combo.clone();
-        let act = self.browser.ui(
-            ui,
-            &mut self.d.doc,
-            self.s.glass_dirs.len(),
-            self.s.lens_dirs.len(),
-        );
-        edit::unstage(before, &mut self.d.doc.combo, &mut self.msgs);
+        let (gd, ld) = (self.s.glass_dirs.len(), self.s.lens_dirs.len());
+        let browser = &mut self.browser;
+        let (act, ch) = self.d.doc.draft_doc(|doc| browser.ui(ui, doc, gd, ld));
+        edit::push(ch, &mut self.msgs);
         self.s.lens_hide.clone_from(&self.browser.lens_hide);
         if let Some(k) = self.d.doc.added.take() {
             self.d.p.combo_view.select(k);

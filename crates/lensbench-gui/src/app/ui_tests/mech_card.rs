@@ -90,7 +90,7 @@ fn spacer_gap_survives_the_combination() {
     });
     settle(&mut h);
     assert_eq!(h.state().test_state()["system"], true);
-    let combo = h.state().c.d.doc.combo.clone();
+    let combo = h.state().c.d.doc.combo().clone();
     let spacer = combo
         .sys
         .mechanics

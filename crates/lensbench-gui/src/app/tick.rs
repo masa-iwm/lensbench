@@ -69,7 +69,7 @@ impl App {
         }
         let dropped = self.c.tidy_combo();
         // 消す操作（要素・状態・面の上書き）の後は、戻し方を状態の行に出す（確認の窓は出さない）
-        let census = self.c.d.doc.combo.census();
+        let census = self.c.d.doc.combo().census();
         if let Some(prev) = self.c.d.combo_census.replace(census) {
             let lost: Vec<String> = [
                 (prev[0].saturating_sub(census[0]), tr("{} elements")),
@@ -229,7 +229,7 @@ impl App {
             .and_then(|p| p.parent())
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| self.c.d.work.clone());
-        let project = self.c.d.doc.combo.project().to_string();
+        let project = self.c.d.doc.combo().project().to_string();
         let frames = crate::work_fs::with(|| {
             let look = cat.map_err(|e| e.to_string())?;
             let env = lensbench_project::Env {
@@ -240,7 +240,7 @@ impl App {
             lensbench_project::splitter_frames(&p, &env, None).map_err(|e| e.to_string())
         });
         let r = frames.and_then(|f| {
-            edit::stage(&mut self.c.d.doc.combo, &mut self.c.msgs, |c| {
+            edit::stage(&mut self.c.d.doc, &mut self.c.msgs, |c| {
                 combo::join::place_at(c, &loc, &f)
             })
         });
@@ -253,7 +253,7 @@ impl App {
     fn nsc_request(&mut self, ctx: &egui::Context) {
         match crate::nsc_view::take_request(ctx) {
             Some(crate::nsc_view::NscAct::AddBeam { path, turn }) => {
-                let r = edit::stage(&mut self.c.d.doc.combo, &mut self.c.msgs, |c| {
+                let r = edit::stage(&mut self.c.d.doc, &mut self.c.msgs, |c| {
                     combo::beams::add_stray(c, path, turn)
                 });
                 match r {
@@ -482,7 +482,7 @@ impl App {
                 c.d.popup_doc
                     .copies
                     .sync
-                    .combo_for(id, c.d.doc.rev, &c.d.doc.combo)
+                    .combo_for(id, c.d.doc.rev, c.d.doc.combo())
             {
                 t.send_copy(id, &json!({ "combo": v }));
             }

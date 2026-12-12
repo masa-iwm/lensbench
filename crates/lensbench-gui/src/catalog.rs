@@ -517,6 +517,8 @@ pub(crate) enum ComboEdit {
     Remove(usize),
     /// 前（-1）・後（+1）と入れ替える
     Swap(usize, i32),
+    /// 機構部品の並び（欄で書き換えた後）
+    Mechanics(Vec<crate::combo::MechPlacement>),
 }
 
 #[derive(Default)]

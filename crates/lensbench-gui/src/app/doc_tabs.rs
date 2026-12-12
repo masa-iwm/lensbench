@@ -292,7 +292,7 @@ impl Core {
     /// 今の文書の開いていた様子（作業の保存。パネルの並び・設定・レンズデータの見せ方も）
     pub(super) fn doc_session(&self) -> Session {
         Session {
-            combo: self.d.doc.combo.clone(),
+            combo: self.d.doc.combo().clone(),
             layout: Some(self.d.lay.clone()),
             params: self.d.ses.params.clone(),
             view_plane: self.d.ses.view_plane,

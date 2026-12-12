@@ -489,7 +489,7 @@ impl App {
             Msg::Edit(e) => {
                 // 同じ窓の欄の書き換えで、前が今の組合せのままなら、後と正の差を操作にして当てる
                 let e = match &e.local {
-                    Some(l) if l.0 == self.c.d.doc.combo => {
+                    Some(l) if l.0 == *self.c.d.doc.combo() => {
                         if let Err(why) = self.c.apply_combo(l.1.clone()) {
                             self.c
                                 .fail(format!("{}: {why}", tr("The change could not be applied")));
@@ -506,14 +506,21 @@ impl App {
                 };
                 match r {
                     Ok(()) => {
-                        if let Some(v) = e.as_ref().and_then(|e| e.view.as_ref()) {
-                            super::doc_file::apply_view(
-                                &mut self.c.d.doc.combo,
-                                Some(&json!({ "view": v })),
-                            );
-                        }
-                        if let Some(s) = e.as_ref().and_then(|e| e.sys_own.clone()) {
-                            self.c.d.doc.combo.set_sys_own(s);
+                        let view = e.as_ref().and_then(|e| e.view.clone());
+                        let own = e.as_ref().and_then(|e| e.sys_own.clone());
+                        if view.is_some() || own.is_some() {
+                            let r = self.c.edit_combo(|c| {
+                                if let Some(v) = view {
+                                    super::doc_file::apply_view(c, Some(&json!({ "view": v })));
+                                }
+                                if let Some(s) = own {
+                                    c.set_sys_own(s);
+                                }
+                                Ok(())
+                            });
+                            if let Err(e) = r {
+                                self.c.fail(e);
+                            }
                         }
                         // 変えた値を多重構成のピックアップの先にも
                         // 組合せを変えたので、面の表からの当て直しもまたできる（組み直しが失敗したままにしない）
@@ -543,10 +550,10 @@ impl App {
                 }
                 let fails = self.c.fails;
                 // 記録した書き換えは記録を始めた組合せから順に当てるので、必ず何かを変える（変えなければ当たっていない）
-                let before =
-                    matches!(*m, Msg::Edit(_) | Msg::DocOps(_)).then(|| self.c.d.doc.combo.clone());
+                let before = matches!(*m, Msg::Edit(_) | Msg::DocOps(_))
+                    .then(|| self.c.d.doc.combo().clone());
                 self.update_state(*m);
-                if self.c.fails == fails && before.is_some_and(|b| b == self.c.d.doc.combo) {
+                if self.c.fails == fails && before.is_some_and(|b| b == *self.c.d.doc.combo()) {
                     self.c
                         .fail(tr("The recorded change did not change the document"));
                 }

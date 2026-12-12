@@ -116,8 +116,10 @@ impl App {
             }
             Step::ComboBeams => {
                 // 光束（試験・参照の腕）と仕上げ（縁・面）の行を入れ、道具の列の「光束」の窓を開く
-                combo::beams::tour_sample(&mut self.c.d.doc.combo);
-                combo::beams::finishes::tour_sample(&mut self.c.d.doc.combo);
+                self.tour_edit(|c| {
+                    combo::beams::tour_sample(c);
+                    combo::beams::finishes::tour_sample(c);
+                });
                 combo::beams::set_tool_window(ctx, "combo-beams", true);
                 self.c.d.overlay.items.clear();
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
@@ -148,14 +150,14 @@ impl App {
             }
             Step::Combo => self.tour_combo(),
             Step::Build => {
-                let p = self.c.d.doc.combo.project();
+                let p = self.c.d.doc.combo().project();
                 self.c.build_combo(p);
             }
             Step::Layout => {
                 // レイアウト図: 2 枚目を選び、1 枚目の後の空気の寸法を選ぶ
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
                 // 1 枚目の後の空気の寸法を、その場で書き換えるところ
-                self.c.d.p.combo_view.start_edit(&mut self.c.d.doc.combo, 0);
+                self.c.d.p.combo_view.start_edit(self.c.d.doc.combo(), 0);
             }
             Step::Layout3d => {
                 // 3D 表示: 2 枚目を選んだまま
@@ -212,14 +214,15 @@ impl App {
     /// 通し確認の段 States
     fn tour_states(&mut self, ctx: &egui::Context) {
         // 干渉計の組合せに状態を足し、状態だけの系の値（物体距離）と経路（参照の腕）にする
-        let c = &mut self.c.d.doc.combo;
+        let mut c = self.c.d.doc.combo().clone();
         c.set_state_names(&["参照"]);
         c.state = Some("参照".into());
         let mut s = c.snap();
         s.object_distance = Some(200.0);
         c.set_state_snap("参照", &s);
         c.set_state_path("参照", Some("RR".into()));
-        let p = c.project();
+        self.tour_set(c);
+        let p = self.c.d.doc.combo().project();
         self.c.build_combo(p);
         self.dispatch(ctx, Msg::FocusKind(Kind::SysSettings));
     }
@@ -227,7 +230,7 @@ impl App {
     /// 通し確認の段 Coatings
     fn tour_coatings(&mut self, ctx: &egui::Context) {
         // 膜（フィルタ）の定義: バンドパスを定義して BS の膜にし、系の設定の膜の欄を開いて見せる
-        let c = &mut self.c.d.doc.combo;
+        let mut c = self.c.d.doc.combo().clone();
         c.sys.coatings.insert(
             "BP633".into(),
             lensbench_project::filter::CoatSpec::Bandpass {
@@ -242,7 +245,8 @@ impl App {
                 },
             },
         );
-        let p = c.project();
+        self.tour_set(c);
+        let p = self.c.d.doc.combo().project();
         self.c.build_combo(p);
         crate::coat_defs::focus(ctx);
         self.dispatch(ctx, Msg::FocusKind(Kind::SysSettings));
@@ -309,15 +313,14 @@ impl App {
             .cloned()
             .collect();
         pos.sort_by(|a, b| a.efl.total_cmp(&b.efl));
-        let d = &mut self.c.d.doc;
-        d.combo.set_elems(Vec::new());
-        for l in pos.iter().take(2) {
-            b.add_pick(d, l);
-        }
-        if !d.combo.elems().is_empty() {
-            d.combo.set_air_after(0, 3.0);
-        }
         b.lens_sel = b.lenses.iter().position(|l| Some(l) == pos.first());
+        self.tour_edit(|c| c.set_elems(Vec::new()));
+        for l in pos.iter().take(2) {
+            self.c.browser.add_pick(&mut self.c.d.doc, l);
+        }
+        if !self.c.d.doc.combo().elems().is_empty() {
+            self.tour_edit(|c| c.set_air_after(0, 3.0));
+        }
     }
 
     /// 通し確認の段 LensData
@@ -334,7 +337,7 @@ impl App {
         if let Some(Some([a, _])) = spans.first().copied() {
             self.c.combo_surface_edit(&spans, a, "semi", json!(6.0));
             if !self.c.s.auto_build {
-                let p = self.c.d.doc.combo.project();
+                let p = self.c.d.doc.combo().project();
                 self.c.build_combo(p);
             }
         }
@@ -423,7 +426,7 @@ impl App {
     fn tour_swap(&mut self, ctx: &egui::Context) {
         // 差し替え探索: 2 枚目をカタログの全部（裏返しも）で差し替え、間の空気と像面までを最適化
         self.dispatch(ctx, Msg::FocusKind(Kind::Swap));
-        let (proj, cands) = crate::swap_panel::combo_project(&self.c.d.doc.combo);
+        let (proj, cands) = crate::swap_panel::combo_project(self.c.d.doc.combo());
         let sw = &mut self.c.d.p.swap;
         sw.slots = cands
             .blocks
@@ -436,7 +439,7 @@ impl App {
                 ..Default::default()
             })
             .collect();
-        let n = self.c.d.doc.combo.elems().len();
+        let n = self.c.d.doc.combo().elems().len();
         sw.vars = [(1, "0.5"), (n, "1")]
             .iter()
             .map(|(k, lo)| crate::swap_panel::VarRow {
@@ -466,17 +469,19 @@ impl App {
             .as_ref()
             .and_then(|r| r.results.as_ref()?.first())
             .cloned();
-        let before = self.c.d.doc.combo.clone();
+        let before = self.c.d.doc.combo().clone();
+        let ids = self.c.d.swap_ids.clone();
         let r = row
             .ok_or_else(|| "差し替え探索の結果がない".to_string())
             .and_then(|row| {
-                crate::swap_panel::insert_row(&mut self.c.d.doc.combo, &self.c.d.swap_ids, &row)
+                self.c
+                    .edit_combo(|c| crate::swap_panel::insert_row(c, &ids, &row))
             });
         match r {
             Ok(()) => {
                 self.c.d.p.swap.undo = Some(before);
                 self.c.d.p.swap.inserted = Some(0);
-                let p = self.c.d.doc.combo.project();
+                let p = self.c.d.doc.combo().project();
                 self.c.build_combo(p);
             }
             Err(e) => self.c.fail(e),
@@ -546,7 +551,7 @@ impl App {
         self.dispatch(ctx, Msg::Lang(Lang::Ja));
         self.dispatch(ctx, Msg::Theme(Mode::Dark));
         self.dispatch(ctx, Msg::FocusKind(Kind::SysSettings));
-        let c = &mut self.c.d.doc.combo;
+        let mut c = self.c.d.doc.combo().clone();
         let mut f = c.fields();
         if let Some(p) = f.last_mut() {
             p.w = 0.5;
@@ -557,6 +562,7 @@ impl App {
             weight: 2.0,
         });
         c.sys.aiming = crate::sysset::Aiming::Real;
+        self.tour_set(c);
     }
 
     /// 通し確認の段 Interferometer
@@ -573,7 +579,7 @@ impl App {
         };
         c.sys.wavelengths = vec![crate::sysset::Wave::um(0.6328)];
         c.sys.primary = 1;
-        self.c.d.doc.combo = c;
+        self.c.d.doc.replace(c);
         // 参照の腕（RR）も重ねて描く。光線は視野 1 の十字で、光線・書き出しの設定の欄も開いて見せる
         self.c.d.overlay.items = ["TR", "RR"]
             .map(|x| ("paths", x.to_string(), true))
@@ -581,7 +587,7 @@ impl App {
         self.c.s.rays.fields = vec![1];
         self.c.s.rays.fan = "cross".into();
         self.c.rays_open = true;
-        let p = self.c.d.doc.combo.project();
+        let p = self.c.d.doc.combo().project();
         self.c.build_combo(p);
         self.c.d.p.combo_view.select(1);
         self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
@@ -627,11 +633,28 @@ impl App {
             *v = 40.0;
         }
         c.insert_plane(1);
-        self.c.d.doc.combo = c;
+        self.c.d.doc.replace(c);
         self.c.d.overlay.items.clear();
-        let p = self.c.d.doc.combo.project();
+        let p = self.c.d.doc.combo().project();
         self.c.build_combo(p);
         self.c.d.p.combo_view.select(0);
         self.dispatch(ctx, Msg::FocusKind(Kind::LensData));
+    }
+
+    /// 通し確認の段の組合せの書き換え f を、写しに当てて正との差の操作で当てる（`Core::edit_combo`）
+    fn tour_edit(&mut self, f: impl FnOnce(&mut combo::Combo)) {
+        if let Err(e) = self.c.edit_combo(|c| {
+            f(c);
+            Ok(())
+        }) {
+            self.c.fail(e);
+        }
+    }
+
+    /// 通し確認の段で書き換えた組合せの写し c を当てる（`Core::apply_combo`）
+    fn tour_set(&mut self, c: combo::Combo) {
+        if let Err(e) = self.c.apply_combo(c) {
+            self.c.fail(e);
+        }
     }
 }

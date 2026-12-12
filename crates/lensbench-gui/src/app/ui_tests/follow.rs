@@ -8,7 +8,7 @@ fn gui_follows_combination_changed_through_serve() {
     let _g = serial();
     let mut h = harness(Args::default());
     click(&mut h, "+ Add a surface");
-    let gap = h.state().c.d.doc.combo.stop_gap();
+    let gap = h.state().c.d.doc.combo().stop_gap();
     lensbench_engine::global()
         .call(
             "doc_edit",
@@ -19,12 +19,12 @@ fn gui_follows_combination_changed_through_serve() {
     settle(&mut h);
     let app = h.state();
     assert_eq!(
-        app.c.d.doc.combo.stop_gap(),
+        app.c.d.doc.combo().stop_gap(),
         gap + 3.0,
         "{}",
         app.test_state()
     );
-    assert_eq!(app.c.d.loc.built_combo.get(), Some(&app.c.d.doc.combo));
+    assert_eq!(app.c.d.loc.built_combo.get(), Some(app.c.d.doc.combo()));
     // serve の set も文書に書き戻り、GUI が追う（絞りの後の間隔）
     lensbench_engine::global()
         .call(
@@ -34,11 +34,11 @@ fn gui_follows_combination_changed_through_serve() {
         )
         .unwrap();
     settle(&mut h);
-    assert_eq!(h.state().c.d.doc.combo.stop_gap(), gap + 4.0);
+    assert_eq!(h.state().c.d.doc.combo().stop_gap(), gap + 4.0);
     // GUI の元に戻すで戻る
     h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     settle(&mut h);
-    assert_eq!(h.state().c.d.doc.combo.stop_gap(), gap + 3.0);
+    assert_eq!(h.state().c.d.doc.combo().stop_gap(), gap + 3.0);
     // 外の変更の後、追う前に GUI の読むだけの要求の返事を受けても追う（返事で版を見たことにしない）
     let r = lensbench_engine::session::global().rev();
     lensbench_engine::global()
@@ -54,7 +54,7 @@ fn gui_follows_combination_changed_through_serve() {
         .call(Tag::Info, Call::json("system", serde_json::json!({})));
     settle(&mut h);
     assert_eq!(
-        h.state().c.d.doc.combo.stop_gap(),
+        h.state().c.d.doc.combo().stop_gap(),
         gap + 6.0,
         "{}",
         h.state().test_state()
@@ -149,13 +149,13 @@ fn gui_changes_go_to_serve_history() {
             .call(m, &json!({}), None)
             .unwrap()
     };
-    let gap = h.state().c.d.doc.combo.stop_gap();
-    *h.state_mut().c.d.doc.combo.stop_gap_mut() = gap + 2.0;
+    let gap = h.state().c.d.doc.combo().stop_gap();
+    *h.state_mut().c.d.doc.combo_mut().stop_gap_mut() = gap + 2.0;
     settle(&mut h);
     let st = h.state();
     assert_eq!(
         st.c.d.loc.built_combo.get(),
-        Some(&st.c.d.doc.combo),
+        Some(st.c.d.doc.combo()),
         "{}",
         st.test_state()
     );
@@ -168,7 +168,7 @@ fn gui_changes_go_to_serve_history() {
     call("undo");
     settle(&mut h);
     assert_eq!(
-        h.state().c.d.doc.combo.stop_gap(),
+        h.state().c.d.doc.combo().stop_gap(),
         gap,
         "{}",
         h.state().test_state()
@@ -188,9 +188,9 @@ fn gui_undo_moves_the_serve_history() {
             .call(m, &json!({}), None)
             .unwrap()
     };
-    let gap = h.state().c.d.doc.combo.stop_gap();
+    let gap = h.state().c.d.doc.combo().stop_gap();
     for d in [2.0, 4.0] {
-        *h.state_mut().c.d.doc.combo.stop_gap_mut() = gap + d;
+        *h.state_mut().c.d.doc.combo_mut().stop_gap_mut() = gap + d;
         settle(&mut h);
         // 次の変更を別の段に（落ち着いたところで 1 段）
         let st = &mut h.state_mut().c.d;
@@ -203,7 +203,7 @@ fn gui_undo_moves_the_serve_history() {
     settle(&mut h);
     let st = h.state();
     assert_eq!(
-        st.c.d.doc.combo.stop_gap(),
+        st.c.d.doc.combo().stop_gap(),
         gap + 2.0,
         "{}",
         st.test_state()
@@ -216,7 +216,7 @@ fn gui_undo_moves_the_serve_history() {
     // やり直すも serve の段で
     h.key_press_modifiers(Modifiers::COMMAND, Key::Y);
     settle(&mut h);
-    assert_eq!(h.state().c.d.doc.combo.stop_gap(), gap + 4.0);
+    assert_eq!(h.state().c.d.doc.combo().stop_gap(), gap + 4.0);
     assert_eq!(call("history")["undo"].as_u64().unwrap(), n);
 }
 
@@ -239,7 +239,7 @@ fn serve_changes_wake_the_window() {
     App::wake_on_rev(&ctx, lensbench_engine::global().clone());
     std::thread::sleep(std::time::Duration::from_millis(200));
     let before = woke.load(Ordering::SeqCst);
-    let gap = h.state().c.d.doc.combo.stop_gap();
+    let gap = h.state().c.d.doc.combo().stop_gap();
     lensbench_engine::global()
         .call(
             "doc_edit",

@@ -93,21 +93,20 @@ impl Edit {
 /// 組合せを書き換えるウィジェット f を描く: f が組合せを変えたら、変えた所を [`Msg::Edit`] として msgs に足し、
 /// 組合せは描く前に戻す（当てるのは [`App::update`]）
 pub(super) fn stage<R>(
-    combo: &mut Combo,
+    doc: &mut crate::combo_doc::ComboDoc,
     msgs: &mut Vec<Msg>,
     f: impl FnOnce(&mut Combo) -> R,
 ) -> R {
-    let before = combo.clone();
-    let r = f(combo);
-    unstage(before, combo, msgs);
+    let (r, ch) = doc.draft(f);
+    push(ch, msgs);
     r
 }
 
-/// [`stage`] の後半: before から変わっていれば、変えた所を [`Msg::Edit`] として msgs に足し、組合せを before に戻す
-/// （組合せの外の状態も一緒に渡すウィジェットのため）
-pub(super) fn unstage(before: Combo, combo: &mut Combo, msgs: &mut Vec<Msg>) {
-    if before != *combo {
-        let after = std::mem::replace(combo, before.clone());
+/// [`ComboDoc::draft`] の変えた所（前, 後）を [`Msg::Edit`] として msgs に足す
+///
+/// [`ComboDoc::draft`]: crate::combo_doc::ComboDoc::draft
+pub(super) fn push(ch: Option<(Combo, Combo)>, msgs: &mut Vec<Msg>) {
+    if let Some((before, after)) = ch {
         msgs.extend(Edit::local(before, after).map(Msg::Edit));
     }
 }
@@ -202,23 +201,24 @@ mod tests {
     /// stage: 変えたウィジェットは書き換えを出し、組合せは描く前のまま
     #[test]
     fn stage_turns_widget_changes_into_messages() {
-        let mut c = sample();
-        let before = c.clone();
+        let mut doc = crate::combo_doc::ComboDoc::new(sample());
+        let before = doc.combo().clone();
         let mut msgs = Vec::new();
-        let r = stage(&mut c, &mut msgs, |c| {
+        let r = stage(&mut doc, &mut msgs, |c| {
             *c.stop_gap_mut() = 4.0;
             7
         });
         assert_eq!(r, 7);
-        assert_eq!(c, before);
+        assert_eq!(*doc.combo(), before);
         let [Msg::Edit(e)] = msgs.as_slice() else {
             panic!("{msgs:?}");
         };
+        let mut c = before;
         e.apply(&mut c, Path::new("")).unwrap();
         assert_eq!(c.stop_gap(), 4.0);
         // 変えなければ何も出さない
         let mut msgs = Vec::new();
-        stage(&mut c, &mut msgs, |_| ());
+        stage(&mut doc, &mut msgs, |_| ());
         assert!(msgs.is_empty());
     }
 
@@ -246,23 +246,23 @@ mod tests {
         // 毎フレームの写しと比べ（欄 1 つの stage と sync の比べ）
         let t = web_time::Instant::now();
         for _ in 0..n {
-            let b = doc.combo.clone();
-            assert!(b == doc.combo);
+            let b = doc.combo().clone();
+            assert!(b == *doc.combo());
         }
         println!(
             "clone+eq {:.3} ms",
             t.elapsed().as_secs_f64() * 1e3 / n as f64
         );
-        let t0 = doc_file::doc_of(&doc.combo).unwrap();
+        let t0 = doc_file::doc_of(doc.combo()).unwrap();
         let t = web_time::Instant::now();
         for _ in 0..n {
-            let _ = doc_file::doc_of(&doc.combo).unwrap();
+            let _ = doc_file::doc_of(doc.combo()).unwrap();
         }
         println!(
             "doc_of {:.3} ms",
             t.elapsed().as_secs_f64() * 1e3 / n as f64
         );
-        let mut d = doc.combo.clone();
+        let mut d = doc.combo().clone();
         d.set_state_air(&[3], "C2", Some(10.0));
         let p1 = doc_file::doc_of(&d).unwrap();
         let t = web_time::Instant::now();
@@ -285,34 +285,34 @@ mod tests {
         );
         let (mut tb, mut ta, mut ts) = (0.0, 0.0, 0.0);
         for k in 0..n {
-            let mut d = doc.combo.clone();
+            let mut d = doc.combo().clone();
             d.set_state_air(&[3], "C2", Some(10.0 + k as f64));
             let t = web_time::Instant::now();
-            let e = Edit::local(doc.combo.clone(), d).unwrap();
+            let e = Edit::local(doc.combo().clone(), d).unwrap();
             tb += t.elapsed().as_secs_f64();
             let t = web_time::Instant::now();
-            e.apply(&mut doc.combo, Path::new("")).unwrap();
+            e.apply(doc.combo_mut(), Path::new("")).unwrap();
             ta += t.elapsed().as_secs_f64();
             let t = web_time::Instant::now();
             doc.sync();
             ts += t.elapsed().as_secs_f64();
         }
         let ms = |x: f64| x * 1e3 / n as f64;
-        let mut d = doc.combo.clone();
+        let mut d = doc.combo().clone();
         d.set_state_air(&[3], "C2", Some(99.0));
         let t = web_time::Instant::now();
         for _ in 0..n {
-            let _ = super::super::history::hist_names::describe(&doc.combo, &d, None);
+            let _ = super::super::history::hist_names::describe(doc.combo(), &d, None);
         }
         println!("describe {:.2} ms", ms(t.elapsed().as_secs_f64()));
         let (pa, pb) = (
-            doc_file::doc_of(&doc.combo).unwrap(),
+            doc_file::doc_of(doc.combo()).unwrap(),
             doc_file::doc_of(&d).unwrap(),
         );
         let t = web_time::Instant::now();
         for _ in 0..n {
             let _ = super::super::history::hist_names::describe_docs(
-                &doc.combo,
+                doc.combo(),
                 &d,
                 [Some(&pa), Some(&pb)],
                 None,
