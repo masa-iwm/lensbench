@@ -7,13 +7,22 @@ impl Browser {
     pub(super) fn combo_ui(&mut self, ui: &mut Ui, doc: &ComboDoc) -> Option<Action> {
         let mut act = None;
         let mut edit = None;
+        // 名前・設定の要約・機構部品は文書の正から読む（組合せがプロジェクトとして読めないときは名前と要約だけ
+        // 組合せから）
+        let md = doc.mc_doc();
+        let truth = doc.truth_ref();
         let c = doc.combo();
+        let (summary, problems) = match &md {
+            Some(m) => (m.sys().settings_summary(), m.sys().settings_problems()),
+            None => (c.settings_summary(), c.settings_problems()),
+        };
+        let name0 = truth.map_or(&c.name, |t| &t.name);
         ui.heading(tr("Combination"));
         ui.label(tr("Double-click a row in the list (or \"Add to combination\") to add it right after the element selected in the layout figure (or at the end). The list is in the order light travels (indented rows are behind a BS branch)."));
         ui.horizontal(|ui| {
             let lbl = ui.label(tr("Name"));
             // 欄はパネルの幅に合わせる（既定の幅だと狭いパネルで中身全体が広がる）
-            let mut name = c.name.clone();
+            let mut name = name0.clone();
             if ui
                 .add(egui::TextEdit::singleline(&mut name).desired_width(ui.available_width()))
                 .labelled_by(lbl.id)
@@ -32,13 +41,12 @@ impl Browser {
             {
                 act = Some(Action::SysSettings);
             }
-            ui.label(RichText::new(c.settings_summary()).small().weak());
+            ui.label(RichText::new(summary).small().weak());
         });
-        for p in c.settings_problems() {
+        for p in &problems {
             ui.label(RichText::new(format!("⚠ {p}")).color(theme::error(ui.visuals())));
         }
         ui.separator();
-        let ids: Vec<String> = c.ids().into_iter().filter(|x| !x.is_empty()).collect();
         // 文書の行（図・要素の設定と同じ経路に沿った並び。分岐の先も）。ロック・状態・分岐を尊重する
         let w = doc.view();
         let n = w.len();
@@ -120,15 +128,16 @@ impl Browser {
                             ui.end_row();
                         }
                     });
-                if !c.sys.mechanics.is_empty() {
+                if let (Some(t), Some(md)) = (truth.filter(|t| !t.mechanics.is_empty()), &md) {
                     ui.separator();
-                    let held = mech_rows::held_diameters(c, &ids, &self.lenses);
-                    // 間隔環を置ける空気（id のあるもの）
-                    let airs: Vec<String> = c.air_ids().into_iter().map(|x| x.1).collect();
-                    // 写しに描き、変えたら編集にする（組合せを直接書かない）
-                    let mut ms = c.sys.mechanics.clone();
+                    let held = mech_rows::held_diameters(t, &self.lenses);
+                    // 保持する要素（id のあるもの）と、間隔環を置ける空気（id のあるもの）
+                    let ids: Vec<String> = w.ids().into_iter().filter(|x| !x.is_empty()).collect();
+                    let airs = md.air_ids();
+                    // 写しに描き、変えたら編集にする（文書を直接書かない）
+                    let mut ms = t.mechanics.clone();
                     mech_ui(ui, &mut ms, &ids, &airs, &self.lenses, &held);
-                    if ms != c.sys.mechanics {
+                    if ms != t.mechanics {
                         edit = Some(ComboEdit::Mechanics(ms));
                     }
                 }
@@ -142,7 +151,7 @@ impl Browser {
             act = Some(Action::Edit(e));
         }
         ui.horizontal_wrapped(|ui| {
-            let ok = !w.is_empty() && c.settings_problems().is_empty();
+            let ok = !w.is_empty() && problems.is_empty();
             if ui
                 .add_enabled(
                     ok,

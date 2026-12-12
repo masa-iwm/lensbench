@@ -234,33 +234,26 @@ fn place_ui(
         .on_hover_text(tr("Places the part reversed (light enters from its back end; bores, seat and end threads are swapped too)"));
 }
 
-/// 部品ごとの、保持する要素（holds の最初）の径。自作の玉は面の半径の最大の 2 倍、カタログの玉は一覧の径
+/// 部品ごとの、保持する要素（holds の最初）の径。文書 p のブロックから読む。自作の玉は面の半径の最大の 2 倍、
+/// カタログの品（玉・鏡）は一覧の径
 pub(super) fn held_diameters(
-    c: &crate::combo::Combo,
-    ids: &[String],
+    p: &lensbench_project::Project,
     lenses: &[LensRow],
 ) -> Vec<Option<f64>> {
-    c.sys
-        .mechanics
+    use lensbench_combo::block_read::BlockRead;
+    p.mechanics
         .iter()
         .map(|m| {
-            let id = m.holds.first()?;
-            let p = c.el(ids.iter().position(|x| x == id)?)?;
-            let d = match p.kind() {
-                // 自作の玉は面の表があれば面の半径の最大、無ければ（面を書かない簡単な玉）玉の半径
-                crate::combo::ElemKind::Lens => 2.0 * p.drawn_semi(),
-                // カタログの品（玉・鏡）は品の径
-                _ if p.kind() == crate::combo::ElemKind::Catalog || p.mirror_source().is_some() => {
+            let b = lensbench_combo::doc_edit::find_block(&p.blocks, m.holds.first()?)?;
+            let d = match lensbench_combo::row_view::part(b) {
+                Some((vendor, part)) => {
                     lenses
                         .iter()
-                        .find(|l| {
-                            l.vendor == p.part_vendor()
-                                && l.part == p.part_no()
-                                && l.kind != RowKind::Mech
-                        })?
+                        .find(|l| l.vendor == vendor && l.part == part && l.kind != RowKind::Mech)?
                         .diameter
                 }
-                _ => 2.0 * p.drawn_semi(),
+                // 自作の玉は面の表があれば面の半径の最大、無ければ（面を書かない簡単な玉）玉の半径
+                None => 2.0 * b.drawn_semi(),
             };
             (d.is_finite() && d > 0.0).then_some(d)
         })

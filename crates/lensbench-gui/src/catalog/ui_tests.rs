@@ -351,6 +351,7 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
     b.set_lenses(vec![sl, cp]);
     b.lens_sel = Some(0);
     let mut doc = ComboDoc::new(combo);
+    doc.sync();
     doc.insert_after = Some(k);
     let mut h = Harness::builder()
         .allow_missing_glyphs()
@@ -451,7 +452,15 @@ fn replace_mech_from_list_warns_when_held_element_does_not_fit() {
                         st.2 = Some(a);
                     }
                 },
-                (ComboDoc::new(combo.clone()), r, None),
+                (
+                    {
+                        let mut d = ComboDoc::new(combo.clone());
+                        d.sync();
+                        d
+                    },
+                    r,
+                    None,
+                ),
             );
         h.run_steps(2);
         h.get_by_label("⇄ Replace tube").click_accesskit();
@@ -481,5 +490,8 @@ fn held_diameter_of_a_stop_is_its_block_semi() {
     let mut m = lensbench_combo::combo::mech::new_mech("M", "", "", "");
     m.holds = vec![id];
     c.sys.mechanics.push(m);
-    assert_eq!(mech_rows::held_diameters(&c, &ids, &[]), [Some(8.0)]);
+    assert_eq!(
+        mech_rows::held_diameters(&c.to_project().unwrap(), &[]),
+        [Some(8.0)]
+    );
 }

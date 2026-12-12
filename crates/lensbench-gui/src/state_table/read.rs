@@ -386,6 +386,20 @@ impl McDoc {
         out
     }
 
+    /// 系の値（文書の正と今の状態）
+    pub(crate) fn sys(&self) -> &SysDoc {
+        &self.sys
+    }
+
+    /// id のある空気の、要素の並びの順の一覧
+    pub(crate) fn air_ids(&self) -> Vec<Id> {
+        let (es, at) = self.index();
+        es.iter()
+            .filter_map(|e| at.get(&e.id)?.0.clone())
+            .filter(|a| !a.is_empty())
+            .collect()
+    }
+
     /// 多重構成の表のコメント行を cs に（GUI の文書の正は見え方 `gui.view` を持たない）
     pub(crate) fn with_comments(mut self, cs: Vec<McComment>) -> McDoc {
         self.comments = cs;
@@ -957,6 +971,66 @@ mod doc_tests {
         assert!(!std::rc::Rc::ptr_eq(&a, &b));
         assert_eq!(b.air(&id, Some(&n)), Some(12.5));
         assert!(items(&*b, false, &[]).contains(&Item::Air(id)));
+    }
+
+    /// 組合せの欄が文書から読む値（設定の要約・作れない設定の説明・間隔環を置ける空気・保持する要素の径）が、
+    /// 例題の全部で組合せから読んだものと同じ
+    #[test]
+    fn combination_list_reads_match_the_combination() {
+        use lensbench_combo::sys_parts::SysParts;
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+        let mut names: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
+            .collect();
+        names.sort();
+        let (mut files, mut airs, mut held) = (0, 0, 0);
+        for f in names {
+            let v: Value = serde_json::from_str(
+                &std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap(),
+            )
+            .unwrap();
+            let Ok(c) = Combo::from_project(&v, &dir) else {
+                continue;
+            };
+            let mut doc = ComboDoc::new(c);
+            doc.sync();
+            let (Some(md), Some(t)) = (doc.mc_doc(), doc.truth_ref()) else {
+                continue;
+            };
+            let c = doc.combo();
+            assert_eq!(md.sys().settings_summary(), c.settings_summary(), "{f}");
+            assert_eq!(md.sys().settings_problems(), c.settings_problems(), "{f}");
+            let ca: Vec<String> = c.air_ids().into_iter().map(|x| x.1).collect();
+            assert_eq!(md.air_ids(), ca, "{f}");
+            assert_eq!(t.name, c.name, "{f}");
+            assert_eq!(t.mechanics, c.sys.mechanics, "{f}");
+            // 保持する要素の径（カタログの品は一覧が無いので None、自作の玉は面の半径）は組合せの要素の図の半径と同じ
+            let ds = crate::catalog::held_diameters_for_tests(t);
+            for (m, d) in t.mechanics.iter().zip(&ds) {
+                let Some(p) = m
+                    .holds
+                    .first()
+                    .and_then(|id| c.loc_of(id))
+                    .and_then(|l| c.get(&l))
+                else {
+                    assert_eq!(*d, None, "{f}");
+                    continue;
+                };
+                let want = (p.kind() != crate::combo::ElemKind::Catalog
+                    && p.mirror_source().is_none())
+                .then(|| 2.0 * p.drawn_semi())
+                .filter(|d| d.is_finite() && *d > 0.0);
+                assert_eq!(*d, want, "{f} {}", m.name);
+                held += 1;
+            }
+            files += 1;
+            airs += ca.len();
+        }
+        assert!(
+            files >= 20 && airs >= 10 && held >= 3,
+            "{files} {airs} {held}"
+        );
     }
 }
 

@@ -54,7 +54,12 @@ impl Core {
             }
             E::Remove(k) => id(*k).and_then(|i| de::remove_elem_ops(&t, i)).map(Ok),
             E::Swap(k, d) => id(*k).and_then(|i| de::swap_ops(&t, i, *d)).map(Ok),
-            E::Mechanics(_) => None,
+            // 機構部品の並びは正の写しに置いた差の操作
+            E::Mechanics(ms) => {
+                let mut d = t.clone();
+                d.mechanics = ms.clone();
+                Some(lensbench_project::doc_ops::diff(&t, &d))
+            }
         };
         if let Some(ops) = ops {
             return self.apply_doc_ops(&ops?);
@@ -64,7 +69,8 @@ impl Core {
         let c = &mut copy;
         let st = c.active_state().map(str::to_string);
         match e {
-            E::Name(n) => c.name = n,
+            // 名前と機構部品はいつも操作で当てている
+            E::Name(_) | E::Mechanics(_) => {}
             E::Reverse(k, on) => {
                 if let Some(p) = c.el_mut(k) {
                     p.set_reversed(on);
@@ -80,7 +86,6 @@ impl Core {
             E::Swap(k, d) => {
                 c.swap_chain(k, d);
             }
-            E::Mechanics(ms) => c.sys.mechanics = ms,
         }
         self.apply_combo(copy)
     }

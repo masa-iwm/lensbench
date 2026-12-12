@@ -91,6 +91,32 @@ fn file_name(p: &str) -> String {
         .unwrap_or_default()
 }
 
+/// カタログの品（社の名前と型番）: カタログの玉・登録されたカタログとユーザーカタログの品・カタログの鏡。
+/// ユーザーカタログの社名はカタログの vendor（無ければフォルダの名前）。品でなければ None
+pub fn part(b: &Block) -> Option<(String, String)> {
+    match b {
+        Block::Lens {
+            source: LensSource::Catalog { vendor, part },
+            ..
+        } => Some((vendor.clone(), part.clone())),
+        Block::Import {
+            source: ImportSource::User(UserRef { path, item }),
+            ..
+        } => Some((crate::combo::catalog_vendor(path), item.clone())),
+        Block::Import {
+            source: ImportSource::Catalog(r),
+            ..
+        } => Some((r.vendor.clone(), r.part.clone())),
+        Block::Mirror {
+            source: Some(src), ..
+        } => {
+            let (v, p) = src.name();
+            Some((v.to_string(), p.to_string()))
+        }
+        _ => None,
+    }
+}
+
 /// 一覧・図に出す名前。part はブロックに書かないカタログの品名（鏡・BS など。保存の `gui.view.parts`）
 pub fn label(r: &Row) -> String {
     match &r.block {

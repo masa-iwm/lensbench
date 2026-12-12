@@ -1806,3 +1806,9 @@ mod sel_tests;
 mod serve_tests;
 #[cfg(test)]
 mod ui_tests;
+
+/// 機構部品が保持する要素の径（試験用。カタログの一覧なし）
+#[cfg(test)]
+pub(crate) fn held_diameters_for_tests(p: &lensbench_project::Project) -> Vec<Option<f64>> {
+    mech_rows::held_diameters(p, &[])
+}
