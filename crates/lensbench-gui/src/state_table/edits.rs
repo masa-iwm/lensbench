@@ -30,13 +30,20 @@ pub(crate) enum McEdit {
     RenameState(String, String),
     /// 行の、状態の値を元（[`picks::Src`]）× 倍率 ＋ オフセットにする（None はピックアップを外す）
     Pick(Item, String, Option<(picks::Src, f64, f64)>),
+    /// 行を足す: どの状態も今の値を持つ（面の行。ほかの行は見え方の足した行だけ）
+    AddRow(Item),
+    /// 行を消す: どの状態の値も基本の値に戻し、行のピックアップも外す（コメント行は含まない）
+    RemoveRows(Vec<Item>),
 }
 
 impl McEdit {
     /// 編集する行
     fn item(&self) -> Option<&Item> {
         match self {
-            McEdit::Set(it, ..) | McEdit::Clear(it, _) | McEdit::Pick(it, ..) => Some(it),
+            McEdit::Set(it, ..)
+            | McEdit::Clear(it, _)
+            | McEdit::Pick(it, ..)
+            | McEdit::AddRow(it) => Some(it),
             _ => None,
         }
     }
@@ -64,6 +71,12 @@ impl McEdit {
                 let _ = c.rename_state(a, b);
             }
             McEdit::Pick(it, n, a) => pick_combo(c, it, n, a),
+            McEdit::AddRow(it) => super::add_row_values(c, it, &view.base_cache, now),
+            McEdit::RemoveRows(its) => {
+                for it in its {
+                    super::remove_row_values(c, it, &view.base_cache, now);
+                }
+            }
         }
         apply_picks(c, &view.base_cache, now);
     }
@@ -85,6 +98,7 @@ impl McEdit {
                 McEdit::Set(_, Some(n), _) | McEdit::Clear(_, n) | McEdit::Pick(_, n, _) => {
                     self.named_cell_ops(t, c, n, view, now)
                 }
+                McEdit::AddRow(_) | McEdit::RemoveRows(_) => self.rows_ops(t, c, view, now),
                 _ => None,
             };
         }
@@ -135,9 +149,35 @@ impl McEdit {
             McEdit::Set(_, Some(n), _) | McEdit::Clear(_, n) | McEdit::Pick(_, n, _) => {
                 return self.named_cell_ops(t, c, n, view, now);
             }
+            McEdit::AddRow(_) | McEdit::RemoveRows(_) => return self.rows_ops(t, c, view, now),
             _ => return None,
         };
         Some(Ok((ops, None)))
+    }
+
+    /// 行を足す・消す: 組合せの写しに当て、状態ごとの差を操作にする（状態が無ければ足す編集は組合せの道）
+    fn rows_ops(
+        &self,
+        t: &lensbench_project::Project,
+        c: &Combo,
+        view: &View,
+        now: FaceNow,
+    ) -> Option<Result<EditOps, String>> {
+        let names = c.state_list();
+        if names.is_empty() {
+            return None;
+        }
+        let mut a = c.clone();
+        self.apply_combo(&mut a, view, now);
+        if a.state_list() != names {
+            return None;
+        }
+        let (pc, pa) = (all_picks(c), all_picks(&a));
+        let mut ops = Vec::new();
+        for n in &names {
+            ops.extend(self.diff_ops(t, c, &a, n, (pc.get(n), pa.get(n)))?);
+        }
+        Some(Ok((ops, Some(a))))
     }
 
     /// [`McEdit::state_cell_ops`] の前に、ピックアップの先と元の空気の行で id の無い空気に id を付ける（組合せは
@@ -185,7 +225,6 @@ impl McEdit {
         view: &View,
         now: FaceNow,
     ) -> Option<(Vec<lensbench_project::doc_ops::DocOp>, Combo)> {
-        use lensbench_project::doc_ops::DocOp;
         let cx = Cx {
             now,
             cache: &view.base_cache,
@@ -208,6 +247,26 @@ impl McEdit {
         {
             return None;
         }
+        let (pc, pa) = (all_picks(c), all_picks(&a));
+        // ほかの状態のピックアップは変わらない
+        if names.iter().any(|x| x != n && pc.get(x) != pa.get(x)) {
+            return None;
+        }
+        let ops = self.diff_ops(t, c, &a, n, (pc.get(n), pa.get(n)))?;
+        Some((ops, a))
+    }
+
+    /// 組合せ c と、編集を当てた写し a の状態 n の差の操作（状態の値・系の値・ピックアップ。p は n のピックアップの
+    /// 前と後）。文書に書けない差なら None
+    fn diff_ops(
+        &self,
+        t: &lensbench_project::Project,
+        c: &Combo,
+        a: &Combo,
+        n: &str,
+        p: (Option<&Value>, Option<&Value>),
+    ) -> Option<Vec<lensbench_project::doc_ops::DocOp>> {
+        use lensbench_project::doc_ops::DocOp;
         let (x, y) = (c.state_ref(n)?, a.state_ref(n)?);
         if a.sys_own() != c.sys_own() {
             // 印が付いても、状態が系の値を持てば文書から同じに読める
@@ -293,21 +352,15 @@ impl McEdit {
                 fields: f,
             });
         }
-        // 状態 n のピックアップ（文書に書く形で比べる。ほかの状態のピックアップは変わらない）
-        let (p, q) = (state_picks(c, n), state_picks(&a, n));
-        if p != q {
-            if names
-                .iter()
-                .any(|x| x != n && state_picks(c, x) != state_picks(&a, x))
-            {
-                return None;
-            }
+        // 状態 n のピックアップ（文書に書く形で比べる）
+        if p.0 != p.1 {
+            let q = p.1.cloned().unwrap_or_else(|| Value::Array(Vec::new()));
             ops.push(DocOp::SetPicks {
                 state: n.to_string(),
                 picks: serde_json::from_value(q).ok()?,
             });
         }
-        Some((ops, a))
+        Some(ops)
     }
 }
 
@@ -338,13 +391,14 @@ fn pick_combo(c: &mut Combo, it: &Item, n: &str, a: &Option<(picks::Src, f64, f6
     }
 }
 
-/// 組合せの状態 n のピックアップを文書に書く形で（無ければ空の並び）
-fn state_picks(c: &Combo, n: &str) -> Value {
+/// 組合せの状態ごとのピックアップを文書に書く形で（無い状態は入れない。書き出しは 1 回）
+fn all_picks(c: &Combo) -> std::collections::BTreeMap<String, Value> {
     let mut v = c.project();
     picks::to_states(c, &mut v);
     v["states"]
         .as_array()
-        .and_then(|a| a.iter().find(|s| s["name"] == n))
-        .and_then(|s| s.get("picks").cloned())
-        .unwrap_or_else(|| Value::Array(Vec::new()))
+        .into_iter()
+        .flatten()
+        .filter_map(|s| Some((s["name"].as_str()?.to_string(), s.get("picks")?.clone())))
+        .collect()
 }

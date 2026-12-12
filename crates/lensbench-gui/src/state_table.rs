@@ -833,27 +833,37 @@ fn items(c: &dyn McRead, all: bool, pinned: &[Item]) -> Vec<Item> {
 /// 行を足す: どの状態も今の値（状態の値・無ければ基本の値）を持つ行にする（OpticStudio で行を足したときと同じ）。
 /// 状態が無ければ構成を 2 つ（Config 1・Config 2）足す
 pub(crate) fn add_row(c: &mut Combo, view: &mut View, it: Item, now: FaceNow) {
-    // ロックした要素の面の値は変えない
-    if let Item::Face(f) = &it {
-        if c.loc_of(&f.id)
-            .and_then(|l| c.get(&l))
-            .is_none_or(|p| p.locked())
-        {
-            return;
-        }
+    if !row_addable(c, &it) {
+        return;
     }
+    add_row_values(c, &it, &view.base_cache, now);
+    if !view.pinned.contains(&it) {
+        view.pinned.push(it);
+    }
+}
+
+/// 行を足せるか（ロックした要素の面の値は変えない）
+fn row_addable(c: &Combo, it: &Item) -> bool {
+    match it {
+        Item::Face(f) => c
+            .loc_of(&f.id)
+            .and_then(|l| c.get(&l))
+            .is_some_and(|p| !p.locked()),
+        _ => true,
+    }
+}
+
+/// [`add_row`] の組合せの値の側（見え方の足した行は呼ぶ側）
+pub(crate) fn add_row_values(c: &mut Combo, it: &Item, cache: &HashMap<Face, Value>, now: FaceNow) {
     if c.state_count() == 0 {
         c.add_state("Config 1", None);
         c.add_state("Config 2", Some("Config 1"));
     }
-    if let Some((f, l)) = match &it {
+    if let Some((f, l)) = match it {
         Item::Face(f) => c.loc_of(&f.id).map(|l| (f, l)),
         _ => None,
     } {
-        let cx = Cx {
-            now,
-            cache: &view.base_cache,
-        };
+        let cx = Cx { now, cache };
         for n in c.state_list() {
             let key = Face {
                 idx: None,
@@ -865,9 +875,6 @@ pub(crate) fn add_row(c: &mut Combo, view: &mut View, it: Item, now: FaceNow) {
                 }
             }
         }
-    }
-    if !view.pinned.contains(&it) {
-        view.pinned.push(it);
     }
 }
 
@@ -894,6 +901,17 @@ fn remove_rows(
 
 /// 行を消す: どの状態の値も基本の値に戻す（コメント行は行ごと消す）
 fn remove_row(c: &mut Combo, view: &mut View, it: &Item, now: FaceNow) {
+    remove_row_values(c, it, &view.base_cache, now);
+    view.pinned.retain(|x| x != it);
+}
+
+/// [`remove_row`] の組合せの側（見え方の足した行は呼ぶ側）
+pub(crate) fn remove_row_values(
+    c: &mut Combo,
+    it: &Item,
+    cache: &HashMap<Face, Value>,
+    now: FaceNow,
+) {
     picks::remove_row_picks(c, it);
     if let Item::Comment(k) = it {
         if *k < c.mc_comments.len() {
@@ -902,14 +920,10 @@ fn remove_row(c: &mut Combo, view: &mut View, it: &Item, now: FaceNow) {
         }
         return;
     }
-    let cx = Cx {
-        now,
-        cache: &view.base_cache,
-    };
+    let cx = Cx { now, cache };
     for n in c.state_list() {
         it.clear_cx(c, &n, &cx);
     }
-    view.pinned.retain(|x| x != it);
 }
 
 /// 「+ 行」のメニュー: 系の値（波長・開口・視野・その他）、絞りの面、要素ごと（ON/OFF・後の空気・偏心と傾き・
@@ -1002,13 +1016,13 @@ fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bo
         add_comment(c);
         return true;
     }
-    match add.into_inner() {
-        Some(it) => {
-            add_row(c, view, it, now);
-            true
+    if let Some(it) = add.into_inner().filter(|it| row_addable(c, it)) {
+        if !view.pinned.contains(&it) {
+            view.pinned.push(it.clone());
         }
-        None => false,
+        view.pending.push(McEdit::AddRow(it));
     }
+    false
 }
 
 /// コメントの行を足す（状態が無ければ構成を 2 つ足す）
@@ -1225,12 +1239,23 @@ pub(crate) fn ui(
                 view.pending.push(McEdit::Pick(rows[i].clone(), n, a))
             }
             sheet_view::Act::Remove(r) => {
-                remove_rows(c, view, &rows, r, now);
-                changed = true;
+                let sel: Vec<Item> = r.clone().filter_map(|i| rows.get(i).cloned()).collect();
+                // コメント行は見え方だけ（番号で指すので組合せの上で消す）
+                if sel.iter().any(|it| matches!(it, Item::Comment(_))) {
+                    remove_rows(c, view, &rows, r, now);
+                    changed = true;
+                } else {
+                    view.pinned.retain(|x| !sel.contains(x));
+                    view.pending.push(McEdit::RemoveRows(sel));
+                }
             }
             sheet_view::Act::Add(Some(it)) => {
-                add_row(c, view, it, now);
-                changed = true;
+                if row_addable(c, &it) {
+                    if !view.pinned.contains(&it) {
+                        view.pinned.push(it.clone());
+                    }
+                    view.pending.push(McEdit::AddRow(it));
+                }
             }
             sheet_view::Act::Add(None) => {
                 add_comment(c);

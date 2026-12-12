@@ -544,6 +544,71 @@ fn table_picks_go_through_document_ops() {
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
 
+/// 多重構成の表の行を足す（面の行はどの状態も今の値を持つ）・消す（どの状態の値も基本に戻す）編集が文書の操作で
+/// 当たり、元に戻せる
+#[test]
+fn table_rows_go_through_document_ops() {
+    use crate::state_table::{Face, Item, McEdit};
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P6_states_focus_group.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let p0 = h.state_mut().c.d.doc.project();
+    let face = Item::Face(Face {
+        id: "L3".into(),
+        surf: 0,
+        field: "r".into(),
+        idx: None,
+    });
+    let edits = [
+        McEdit::AddRow(face.clone()),
+        McEdit::RemoveRows(vec![Item::On("L3".into()), face]),
+    ];
+    let n = edits.len();
+    let mut seen = Vec::new();
+    for e in edits {
+        let d = &mut h.state_mut().c.d.doc;
+        let t = d.truth().unwrap();
+        let view = crate::state_table::View::default();
+        let now = |_: &Face| Some(json!(25.0));
+        assert!(
+            matches!(e.ops(&t, d.combo(), &view, &now), Some(Ok(_))),
+            "{e:?}"
+        );
+        h.state_mut().c.d.p.states.pending.push(e.clone());
+        h.state_mut().c.apply_mc_edits();
+        settle(&mut h);
+        assert_eq!(h.state().test_state()["status_error"], false, "{e:?}");
+        seen.push(h.state_mut().c.d.doc.project());
+    }
+    // 足すと、どの状態も L3 の面 0 の曲率半径を持つ
+    for st in seen[0]["states"].as_array().unwrap() {
+        let e = &st["set"]["L3"]["surface_edits"];
+        assert!(
+            e.as_array()
+                .is_some_and(|a| a.iter().any(|x| x["surface"] == 0)),
+            "{st}"
+        );
+    }
+    // 消すと、どの状態も L3 の ON/OFF と面の値を持たない
+    for st in seen[1]["states"].as_array().unwrap() {
+        let l3 = &st["set"]["L3"];
+        assert!(
+            l3.get("on").is_none() && l3.get("surface_edits").is_none(),
+            "{st}"
+        );
+    }
+    for _ in 0..n {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+    }
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+}
+
 /// 系の設定の窓の編集（基本の物体距離・状態の物体距離・ガラスカタログ・状態だけの値をやめる）が文書の操作で当たり、
 /// 元に戻せる
 #[test]
