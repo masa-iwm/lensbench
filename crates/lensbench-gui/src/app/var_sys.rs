@@ -207,13 +207,14 @@ impl Core {
                 ));
             }
         }
-        self.d.doc.combo = c;
+        // 正との差の操作で当てる（組合せを直接置かない）
+        self.apply_combo(c)?;
         Ok((rest, undo))
     }
 
     /// [`Core::apply_motions`] の前の置き方に戻す
     pub(super) fn undo_motions(&mut self, undo: &[(String, combo::StatePlace)]) {
-        let c = &mut self.d.doc.combo;
+        let mut c = self.d.doc.combo.clone();
         let ids: HashMap<String, crate::combo_tree::Loc> =
             c.ids_all().into_iter().map(|(l, id)| (id, l)).collect();
         for (id, pl) in undo {
@@ -223,6 +224,9 @@ impl Core {
                 g.place.decenter = pl.decenter;
                 g.place.tilt = pl.tilt;
             }
+        }
+        if let Err(e) = self.apply_combo(c) {
+            self.fail(e);
         }
     }
 }

@@ -155,7 +155,11 @@ impl Core {
                     .and_then(|t| sp::insert_row_ops(&t, &row));
                 let r = match ops {
                     Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
-                    None => sp::insert_row(&mut self.d.doc.combo, &self.d.swap_ids, &row),
+                    None => {
+                        let mut c = self.d.doc.combo.clone();
+                        sp::insert_row(&mut c, &self.d.swap_ids, &row)
+                            .and_then(|()| self.apply_combo(c))
+                    }
                 };
                 match r {
                     Ok(()) => {
@@ -175,7 +179,9 @@ impl Core {
             }
             Action::Undo => {
                 if let Some(c) = self.d.p.swap.undo.take() {
-                    self.d.doc.combo = c;
+                    if let Err(e) = self.apply_combo(c) {
+                        self.fail(e);
+                    }
                     self.d.p.swap.inserted = None;
                     if !self.s.auto_build {
                         {
@@ -313,7 +319,10 @@ impl Core {
                 for a in acts {
                     self.on_ld(a);
                     if self.fails != fails {
-                        self.d.doc.combo = before;
+                        // 前の部分が正に当てた操作も戻す（組合せだけ戻すと正とずれる）
+                        if let Err(e) = self.apply_combo(before) {
+                            self.fail(e);
+                        }
                         break;
                     }
                 }
@@ -376,7 +385,12 @@ impl Core {
                     field: field.to_string(),
                     idx,
                 });
-                crate::state_table::add_row(&mut self.d.doc.combo, &mut self.d.p.states, it, &now);
+                let mut c = self.d.doc.combo.clone();
+                crate::state_table::add_row(&mut c, &mut self.d.p.states, it, &now);
+                if let Err(e) = self.apply_combo(c) {
+                    self.fail(e);
+                    return;
+                }
                 self.msgs.push(Msg::FocusKind(Kind::MultiConfig));
                 if !self.s.auto_build {
                     {
@@ -481,8 +495,12 @@ impl Core {
                     .iter()
                     .rposition(|s| s.is_some_and(|s| s[0] <= after))
                     .map_or(0, |k| k + 1);
-                let k = combo::insert_pick(&mut self.d.doc.combo, at, *pick, air);
-                self.d.p.combo_view.select(k);
+                let mut c = self.d.doc.combo.clone();
+                let k = combo::insert_pick(&mut c, at, *pick, air);
+                match self.apply_combo(c) {
+                    Ok(()) => self.d.p.combo_view.select(k),
+                    Err(e) => self.fail(e),
+                }
             }
             Act::NeedGlasses => {
                 if !self.browser.glasses_pending {

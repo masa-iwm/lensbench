@@ -381,6 +381,7 @@ impl Core {
     pub(super) fn undo_glass(&mut self, undo: &[crate::optim_panel::GlassUndo]) {
         use crate::optim_panel::GlassUndo;
         let mut base = Vec::new();
+        let mut copy = self.d.doc.combo.clone();
         for u in undo {
             match u {
                 GlassUndo::Base(j, m) => base.push((*j, m.clone())),
@@ -390,12 +391,17 @@ impl Core {
                     state,
                     old,
                 } => {
-                    let c = &mut self.d.doc.combo;
+                    let c = &mut copy;
                     match old {
                         Some(v) => c.set_state_edit(loc, state, *face, "material", v.clone()),
                         None => c.clear_state_edit(loc, state, *face, "material"),
                     }
                 }
+            }
+        }
+        if copy != self.d.doc.combo {
+            if let Err(e) = self.apply_combo(copy) {
+                self.fail(e);
             }
         }
         if !base.is_empty() {

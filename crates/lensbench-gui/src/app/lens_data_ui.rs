@@ -367,7 +367,7 @@ impl Core {
             None => {
                 let mut c = self.d.doc.combo.clone();
                 let r = writes.into_iter().try_for_each(|w| c.apply_face_write(w));
-                r.map(|()| self.d.doc.combo = c)
+                r.and_then(|()| self.apply_combo(c))
             }
         };
         if let Err(e) = r {

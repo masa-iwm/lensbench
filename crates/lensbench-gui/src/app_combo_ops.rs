@@ -58,7 +58,9 @@ impl Core {
         if let Some(ops) = ops {
             return self.apply_doc_ops(&ops?);
         }
-        let c = &mut self.d.doc.combo;
+        // 操作にできない形は写しに当て、正との差の操作にする
+        let mut copy = self.d.doc.combo.clone();
+        let c = &mut copy;
         let st = c.active_state().map(str::to_string);
         match e {
             E::Name(n) => c.name = n,
@@ -78,7 +80,7 @@ impl Core {
                 c.swap_chain(k, d);
             }
         }
-        Ok(())
+        self.apply_combo(copy)
     }
 
     /// 系の絞りを経路の要素 k の面 i にする（None なら面の絞りをやめる）。文書の操作にできれば操作で（前の絞りが
@@ -98,10 +100,10 @@ impl Core {
         match ops {
             Some(ops) => self.apply_doc_ops(&ops),
             None => {
-                let c = &mut self.d.doc.combo;
+                let mut c = self.d.doc.combo.clone();
                 let at = at.map(|(k, i)| (c.chain()[k].loc.clone(), i));
                 c.set_stop_face(at);
-                Ok(())
+                self.apply_combo(c)
             }
         }
     }
@@ -179,7 +181,9 @@ impl Core {
                                 self.apply_doc_ops(&ops)?;
                             }
                             None => {
-                                self.d.doc.combo.insert_plane(pos);
+                                let mut c = self.d.doc.combo.clone();
+                                c.insert_plane(pos);
+                                self.apply_combo(c)?;
                             }
                         }
                         continue;
@@ -201,7 +205,11 @@ impl Core {
                     match lensbench_combo::doc_edit::remove_plane_ops(&t, &ids[k]) {
                         Some(ops) => self.apply_doc_ops(&ops?)?,
                         // 前の間隔が前の要素の後の空気・前の絞りの後でないときは組合せに当てる
-                        None => self.d.doc.combo.remove_plane(k)?,
+                        None => {
+                            let mut c = self.d.doc.combo.clone();
+                            c.remove_plane(k)?;
+                            self.apply_combo(c)?;
+                        }
                     }
                     continue;
                 }
@@ -212,12 +220,14 @@ impl Core {
                 // id の無い要素は操作で指せない（ほかから指されることも無い）ので、組合せの要素に当てる
                 let pos = if ins { i + usize::from(after) } else { i };
                 if ids[k].is_empty() {
-                    let p = self.d.doc.combo.el_mut(k).ok_or_else(outside)?;
+                    let mut c = self.d.doc.combo.clone();
+                    let p = c.el_mut(k).ok_or_else(outside)?;
                     if ins {
                         p.insert_face(pos)?;
                     } else {
                         p.delete_face(pos)?;
                     }
+                    self.apply_combo(c)?;
                 } else {
                     let t = self.d.doc.truth().ok_or_else(|| {
                         tr("The combination can't be written as a project").to_string()

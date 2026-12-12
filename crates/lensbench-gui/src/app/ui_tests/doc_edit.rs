@@ -601,3 +601,44 @@ fn element_settings_go_through_document_ops() {
     }
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
+
+/// まとめた表の編集（貼り付けなど）の途中で断られたら、先に当てた操作も戻す: 組合せだけでなく正の文書も前のまま
+#[test]
+fn refused_batch_restores_the_document() {
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P5_triplet_blocks.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let truth = |h: &mut Harness<'static, App>| {
+        serde_json::to_value(h.state_mut().c.d.doc.truth().expect("truth")).unwrap()
+    };
+    let (p0, t0) = (h.state_mut().c.d.doc.project(), truth(&mut h));
+    let rows = h.state().c.d.sys.ld_rows.len();
+    let edit = lens_data::Act::Edit {
+        j: rows - 2,
+        col: lens_data::Col::T,
+        value: json!(7.77),
+    };
+    // 1 つ目だけなら当たる
+    h.state_mut()
+        .update(Msg::LensData(lens_data::Act::Batch(vec![edit.clone()])));
+    settle(&mut h);
+    assert_ne!(truth(&mut h), t0);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    settle(&mut h);
+    assert_eq!(truth(&mut h), t0);
+    h.state_mut()
+        .update(Msg::LensData(lens_data::Act::Batch(vec![
+            edit,
+            lens_data::Act::Refused("x".into()),
+        ])));
+    settle(&mut h);
+    assert_eq!(h.state().test_state()["status_error"], true);
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+    assert_eq!(truth(&mut h), t0);
+}
