@@ -1751,6 +1751,33 @@
         },
         {
           "additionalProperties": false,
+          "description": "状態 `state` のピックアップ（状態の `picks`）を `picks` に置き換える（空は外す）",
+          "properties": {
+            "op": {
+              "const": "set_picks",
+              "type": "string"
+            },
+            "picks": {
+              "description": "新しいピックアップの並び",
+              "items": {
+                "$ref": "#/$defs/StatePick"
+              },
+              "type": "array"
+            },
+            "state": {
+              "description": "状態の名前",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "state",
+            "picks"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "系の値を変える（プロジェクトの JSON の最上位の項目名と値。null は項目を消して既定に戻す）。`blocks` は変えられない",
           "properties": {
             "fields": {
@@ -1792,6 +1819,40 @@
           "type": "object"
         }
       ]
+    },
+    "FaceAt": {
+      "description": "ブロックの面の欄（`surface_edits` と同じ数え方の面の番号と欄の名前。`index` は並びの値の何番目か）",
+      "properties": {
+        "block": {
+          "description": "ブロックの id",
+          "type": "string"
+        },
+        "field": {
+          "description": "面の欄の名前（`c`・`t`・`k` など、`surface_edits` の項目の名前）",
+          "type": "string"
+        },
+        "index": {
+          "description": "並びの値（非球面係数など）の何番目か（0 始まり）。並びでない欄は省く",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "surface": {
+          "description": "ブロックの面の番号（`surface_edits` と同じ数え方、座標ブレークを除いて 0 から）",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "block",
+        "surface",
+        "field"
+      ],
+      "type": "object"
     },
     "FileLens": {
       "additionalProperties": false,
@@ -2301,6 +2362,24 @@
           "type": "number"
         }
       },
+      "type": "object"
+    },
+    "ItemAt": {
+      "description": "ブロックの項目（状態の `set` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `decenter/0`）",
+      "properties": {
+        "block": {
+          "description": "ブロックの id",
+          "type": "string"
+        },
+        "item": {
+          "description": "項目の名前（`t`・`shift`・`decenter/0` など）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "block",
+        "item"
+      ],
       "type": "object"
     },
     "JoinPort": {
@@ -3082,6 +3161,47 @@
           "type": "string"
         }
       ]
+    },
+    "StatePick": {
+      "description": "状態のピックアップ 1 つ: 行 `to` の値を、状態 `from`（省略は基本）の行 `src`（省略は `to`）の値 × `scale` ＋ `offset`\nにする。数でない値は写すだけ",
+      "properties": {
+        "from": {
+          "default": "",
+          "description": "元の状態の名前（省くと基本）",
+          "type": "string"
+        },
+        "offset": {
+          "default": 0.0,
+          "description": "足す値（既定 0）",
+          "format": "double",
+          "type": "number"
+        },
+        "scale": {
+          "default": 1.0,
+          "description": "倍率（既定 1）",
+          "format": "double",
+          "type": "number"
+        },
+        "src": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ValueAt"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "元の行（省くと `to` と同じ行）"
+        },
+        "to": {
+          "$ref": "#/$defs/ValueAt",
+          "description": "値を写される行"
+        }
+      },
+      "required": [
+        "to"
+      ],
+      "type": "object"
     },
     "SurfAction": {
       "description": "面の働き（無しは屈折）。mirror は反射してから位相・傾きを加える",
@@ -4139,6 +4259,19 @@
         }
       ]
     },
+    "SystemAt": {
+      "description": "系の値（状態の `system` と同じ項目の名前。並び・入れ子の中は `/` で区切る: `wavelengths/1/um`）",
+      "properties": {
+        "system": {
+          "description": "系の値の名前（`wavelengths/1/um` など）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "system"
+      ],
+      "type": "object"
+    },
     "Tilt": {
       "additionalProperties": false,
       "description": "傾き・偏心（座標ブレーク・面の前後）",
@@ -4288,6 +4421,20 @@
         }
       ],
       "description": "設定の値（系ファイルの JSON では数・真偽・文字列・数の並びをそのまま書く）"
+    },
+    "ValueAt": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FaceAt"
+        },
+        {
+          "$ref": "#/$defs/ItemAt"
+        },
+        {
+          "$ref": "#/$defs/SystemAt"
+        }
+      ],
+      "description": "値の住所"
     },
     "WaveplateSpec": {
       "description": "波長板: 速い軸 `axis_deg` に対する遅い軸の遅延。理想（材料なし）は (order + retardance)·wavelength_um/λ 波長。\n`material`（複屈折材、常光はガラス material、異常光は material-E）か `plates`（2 材の組など）があれば\n遅延は板ごとの Δn(λ)·d/λ。`material` で厚さを省くと、設計波長の遅延 order + retardance から決める",

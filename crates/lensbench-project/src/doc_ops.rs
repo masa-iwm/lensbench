@@ -169,6 +169,13 @@ pub enum DocOp {
         /// 変える項目と値（null は状態から外す）
         fields: Map<String, Value>,
     },
+    /// 状態 `state` のピックアップ（状態の `picks`）を `picks` に置き換える（空は外す）
+    SetPicks {
+        /// 状態の名前
+        state: String,
+        /// 新しいピックアップの並び
+        picks: Vec<crate::state_picks::StatePick>,
+    },
     /// 系の値を変える（プロジェクトの JSON の最上位の項目名と値。null は項目を消して既定に戻す）。`blocks` は変えられない
     SetProject {
         /// 変える項目（プロジェクトの JSON の最上位の項目名と値、null は既定に戻す）
@@ -503,6 +510,7 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             block,
             fields,
         } => states::set(v, state, block.as_deref(), fields)?,
+        DocOp::SetPicks { state, picks } => states::set_picks(v, state, picks)?,
         DocOp::ReplaceBlocks { blocks: new } => {
             *blocks = new
                 .iter()

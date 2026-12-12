@@ -181,3 +181,25 @@ pub(super) fn set(
     }
     Ok(())
 }
+
+/// 状態 name のピックアップを picks に置き換える（空なら `picks` を書かない）
+pub(super) fn set_picks(
+    v: &mut Value,
+    name: &str,
+    picks: &[crate::state_picks::StatePick],
+) -> Result<(), String> {
+    let sts = states(v)?;
+    let i = position(sts, name).ok_or_else(|| format!("no state {name}"))?;
+    let st = sts[i]
+        .as_object_mut()
+        .ok_or_else(|| format!("state {name} is not an object"))?;
+    if picks.is_empty() {
+        st.remove("picks");
+    } else {
+        st.insert(
+            "picks".into(),
+            serde_json::to_value(picks).map_err(|e| e.to_string())?,
+        );
+    }
+    Ok(())
+}

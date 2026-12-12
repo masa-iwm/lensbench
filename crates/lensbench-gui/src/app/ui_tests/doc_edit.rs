@@ -464,6 +464,86 @@ fn table_edits_go_through_document_ops() {
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
 
+/// 多重構成の表のピックアップを置く・外す編集と、ピックアップのある表の状態の列の編集が文書の操作で当たり、元に戻せる
+#[test]
+fn table_picks_go_through_document_ops() {
+    use crate::state_table::{picks::Src, Item, McEdit, Val};
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P6_states_focus_group.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let p0 = h.state_mut().c.d.doc.project();
+    let l3 = "L3".to_string();
+    let air = Item::Air(l3.clone());
+    let edits = [
+        McEdit::Pick(
+            air.clone(),
+            "far".into(),
+            Some((Src::conf("near"), 2.0, 1.0)),
+        ),
+        McEdit::Set(Item::On(l3.clone()), Some("near".into()), Val::Bool(false)),
+        McEdit::Pick(air.clone(), "far".into(), None),
+    ];
+    let n = edits.len();
+    let mut seen = Vec::new();
+    for e in edits {
+        let d = &mut h.state_mut().c.d.doc;
+        let t = d.truth().unwrap();
+        let view = crate::state_table::View::default();
+        assert!(
+            matches!(e.ops(&t, d.combo(), &view, &|_| None), Some(Ok(_))),
+            "{e:?}"
+        );
+        h.state_mut().c.d.p.states.pending.push(e.clone());
+        h.state_mut().c.apply_mc_edits();
+        settle(&mut h);
+        assert_eq!(h.state().test_state()["status_error"], false, "{e:?}");
+        seen.push(h.state_mut().c.d.doc.project());
+    }
+    let far = |p: &Value| {
+        p["states"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["name"] == "far")
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        far(&seen[0])["picks"],
+        json!([{"to": {"block": "L3_air", "item": "t"}, "from": "near", "scale": 2.0, "offset": 1.0}]),
+        "{}",
+        seen[0]
+    );
+    // 文書の写しの値もピックアップを当てた値
+    let p: lensbench_project::Project = serde_json::from_value(seen[0].clone()).unwrap();
+    let near = p.with_state("near").unwrap();
+    let farp = p.with_state("far").unwrap();
+    let t = |q: &lensbench_project::Project| {
+        let v = serde_json::to_value(&q.blocks).unwrap();
+        fn find(v: &Value) -> Option<f64> {
+            v.as_array()?.iter().find_map(|b| {
+                if b["id"] == "L3_air" {
+                    return b["t"].as_f64();
+                }
+                find(&b["blocks"])
+            })
+        }
+        find(&v).unwrap()
+    };
+    assert_eq!(t(&farp), 2.0 * t(&near) + 1.0);
+    assert!(far(&seen[2]).get("picks").is_none(), "{}", seen[2]);
+    for _ in 0..n {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+    }
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+}
+
 /// 系の設定の窓の編集（基本の物体距離・状態の物体距離・ガラスカタログ・状態だけの値をやめる）が文書の操作で当たり、
 /// 元に戻せる
 #[test]

@@ -19,7 +19,7 @@ use crate::theme;
 
 mod edits;
 mod faces;
-mod picks;
+pub(crate) mod picks;
 mod read;
 mod sheet_view;
 pub(crate) use edits::McEdit;
@@ -1222,11 +1222,7 @@ pub(crate) fn ui(
                 view.pending.push(McEdit::Set(rows[i].clone(), st, v))
             }
             sheet_view::Act::Pick(i, n, a) => {
-                match a {
-                    Some((src, k, o)) => picks::set_pick(c, &rows[i], &n, &src, k, o),
-                    None => picks::remove_pick(c, &rows[i], &n),
-                }
-                changed = true;
+                view.pending.push(McEdit::Pick(rows[i].clone(), n, a))
             }
             sheet_view::Act::Remove(r) => {
                 remove_rows(c, view, &rows, r, now);

@@ -28,13 +28,15 @@ pub(crate) enum McEdit {
     RemoveState(String),
     /// 状態の名前を変える（名前は確かめてある）
     RenameState(String, String),
+    /// 行の、状態の値を元（[`picks::Src`]）× 倍率 ＋ オフセットにする（None はピックアップを外す）
+    Pick(Item, String, Option<(picks::Src, f64, f64)>),
 }
 
 impl McEdit {
     /// 編集する行
     fn item(&self) -> Option<&Item> {
         match self {
-            McEdit::Set(it, ..) | McEdit::Clear(it, _) => Some(it),
+            McEdit::Set(it, ..) | McEdit::Clear(it, _) | McEdit::Pick(it, ..) => Some(it),
             _ => None,
         }
     }
@@ -61,6 +63,7 @@ impl McEdit {
             McEdit::RenameState(a, b) => {
                 let _ = c.rename_state(a, b);
             }
+            McEdit::Pick(it, n, a) => pick_combo(c, it, n, a),
         }
         apply_picks(c, &view.base_cache, now);
     }
@@ -75,9 +78,15 @@ impl McEdit {
     ) -> Option<Result<EditOps, String>> {
         use lensbench_combo::doc_edit as de;
         use lensbench_project::doc_ops::DocOp;
-        // 多重構成のピックアップは値を変えるたびに組合せの上で当てる
+        // ピックアップのある表は、状態の列の編集だけを組合せの写しに当てて（ピックアップの先も当てて）差を操作に
+        // する（基本の列の編集はピックアップの先の状態も変わる）
         if picks::any(c) || t.states.iter().any(|s| !s.picks.is_empty()) {
-            return None;
+            return match self {
+                McEdit::Set(_, Some(n), _) | McEdit::Clear(_, n) | McEdit::Pick(_, n, _) => {
+                    self.named_cell_ops(t, c, n, view, now)
+                }
+                _ => None,
+            };
         }
         // 文書のブロックの id（要素が持つ id。組合せが付けた id は文書に無い）
         let id = |l: &str| {
@@ -123,13 +132,46 @@ impl McEdit {
                 state: a.clone(),
                 to: b.clone(),
             }],
-            McEdit::Set(_, Some(n), _) | McEdit::Clear(_, n) => {
-                let (ops, a) = self.state_cell_ops(t, c, n, view, now)?;
-                return Some(Ok((ops, Some(a))));
+            McEdit::Set(_, Some(n), _) | McEdit::Clear(_, n) | McEdit::Pick(_, n, _) => {
+                return self.named_cell_ops(t, c, n, view, now);
             }
             _ => return None,
         };
         Some(Ok((ops, None)))
+    }
+
+    /// [`McEdit::state_cell_ops`] の前に、ピックアップの先と元の空気の行で id の無い空気に id を付ける（組合せは
+    /// ピックアップを置くときに空気の id を固める）
+    fn named_cell_ops(
+        &self,
+        t: &lensbench_project::Project,
+        c: &Combo,
+        n: &str,
+        view: &View,
+        now: FaceNow,
+    ) -> Option<Result<EditOps, String>> {
+        let mut names = Vec::new();
+        let mut q = std::borrow::Cow::Borrowed(t);
+        if let McEdit::Pick(it, _, Some((src, ..))) = self {
+            let owner = it.id();
+            let from = (!src.row.is_empty())
+                .then(|| picks::row_item(owner, &src.row))
+                .flatten();
+            for r in std::iter::once(it).chain(from.as_ref()) {
+                if let Item::Air(id) = r {
+                    let (o, _) = lensbench_combo::doc_edit::name_air_ops(&q, id)?;
+                    if !o.is_empty() {
+                        q = std::borrow::Cow::Owned(
+                            lensbench_project::doc_ops::apply(&q, &o).ok()?,
+                        );
+                        names.extend(o);
+                    }
+                }
+            }
+        }
+        let (ops, a) = self.state_cell_ops(&q, c, n, view, now)?;
+        names.extend(ops);
+        Some(Ok((names, Some(a))))
     }
 
     /// 状態 n の列のほかの行: 組合せの写しに当て（当てた写しも返す）、状態 n の値（組合せは書いたまま持つ）の差を `set_state` にする。
@@ -152,8 +194,11 @@ impl McEdit {
         match self {
             McEdit::Set(it, _, v) => it.set(&mut a, Some(n), v.clone(), &cx),
             McEdit::Clear(it, _) => it.clear_cx(&mut a, n, &cx),
+            McEdit::Pick(it, _, p) => pick_combo(&mut a, it, n, p),
             _ => return None,
         }
+        // 変えた値をピックアップの先にも（組合せはピックアップの値を状態の値に書いて持つ）
+        apply_picks(&mut a, &view.base_cache, now);
         let names = c.state_list();
         if a.state_list() != names
             || names
@@ -248,6 +293,20 @@ impl McEdit {
                 fields: f,
             });
         }
+        // 状態 n のピックアップ（文書に書く形で比べる。ほかの状態のピックアップは変わらない）
+        let (p, q) = (state_picks(c, n), state_picks(&a, n));
+        if p != q {
+            if names
+                .iter()
+                .any(|x| x != n && state_picks(c, x) != state_picks(&a, x))
+            {
+                return None;
+            }
+            ops.push(DocOp::SetPicks {
+                state: n.to_string(),
+                picks: serde_json::from_value(q).ok()?,
+            });
+        }
         Some((ops, a))
     }
 }
@@ -269,4 +328,23 @@ fn shift_ops(
         block: Some(d.name.clone()),
         fields: f,
     }])
+}
+
+/// ピックアップを組合せに置く・外す
+fn pick_combo(c: &mut Combo, it: &Item, n: &str, a: &Option<(picks::Src, f64, f64)>) {
+    match a {
+        Some((src, k, o)) => picks::set_pick(c, it, n, src, *k, *o),
+        None => picks::remove_pick(c, it, n),
+    }
+}
+
+/// 組合せの状態 n のピックアップを文書に書く形で（無ければ空の並び）
+fn state_picks(c: &Combo, n: &str) -> Value {
+    let mut v = c.project();
+    picks::to_states(c, &mut v);
+    v["states"]
+        .as_array()
+        .and_then(|a| a.iter().find(|s| s["name"] == n))
+        .and_then(|s| s.get("picks").cloned())
+        .unwrap_or_else(|| Value::Array(Vec::new()))
 }

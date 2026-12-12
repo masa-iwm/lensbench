@@ -217,6 +217,35 @@ pub fn drop_override(p: &Project, id: &str, surface: usize, fields: &[&str]) -> 
     ed.ops()
 }
 
+/// 要素 id の後の空気に id を付ける操作（付いていれば無し）と空気の id。名前は「要素の id_air」で、ほかの id と
+/// 重なれば `#2`… を付ける（組合せの `Combo::freeze_air` と同じ）。空気が無ければ置く。操作にできなければ None
+pub fn name_air_ops(p: &Project, id: &str) -> Option<(Vec<DocOp>, String)> {
+    let b = find_block(&p.blocks, id)?;
+    if nested(b) {
+        return None;
+    }
+    let (air, at) = air_after(&p.blocks, id)?;
+    if air.is_none() && matches!(b, Block::Mirror { back: true, .. } | Block::Join { .. }) {
+        return None;
+    }
+    if let Some(a) = air.filter(|a| !a.id().is_empty()) {
+        return Some((Vec::new(), a.id().to_string()));
+    }
+    let v = serde_json::to_value(p).ok()?;
+    let taken = lensbench_project::refs::ids(&v);
+    let base = format!("{id}_air");
+    let name = std::iter::once(base.clone())
+        .chain((2..).map(|j| format!("{base}#{j}")))
+        .find(|x| !taken.contains(x))?;
+    let mut f = Map::new();
+    f.insert("id".into(), Value::from(name.clone()));
+    let op = DocOp::SetAir {
+        after: Some(at.to_string()),
+        fields: f,
+    };
+    Some((vec![op], name))
+}
+
 /// 要素 id の後の空気の厚さを t にする操作（None は状態 state の値をやめる）。state を選んでいれば状態の値に
 /// （id の無い空気には「要素の id_air」の名前を付ける）。基本の値はやめられない。操作にできなければ None
 pub fn air_ops(p: &Project, id: &str, state: Option<&str>, t: Option<f64>) -> Option<Vec<DocOp>> {
@@ -245,27 +274,11 @@ pub fn air_ops(p: &Project, id: &str, state: Option<&str>, t: Option<f64>) -> Op
             }
         }]);
     };
-    let mut ops = Vec::new();
-    let name = match (air_id, t) {
-        // 名前の無い空気は状態の値を持たない
-        ("", None) => return Some(ops),
-        ("", Some(_)) => {
-            let v = serde_json::to_value(p).ok()?;
-            let taken = lensbench_project::refs::ids(&v);
-            let base = format!("{id}_air");
-            let name = std::iter::once(base.clone())
-                .chain((2..).map(|j| format!("{base}#{j}")))
-                .find(|x| !taken.contains(x))?;
-            let mut f = Map::new();
-            f.insert("id".into(), Value::from(name.clone()));
-            ops.push(DocOp::SetAir {
-                after: Some(at.to_string()),
-                fields: f,
-            });
-            name
-        }
-        (a, _) => a.to_string(),
-    };
+    // 名前の無い空気は状態の値を持たない
+    if air_id.is_empty() && t.is_none() {
+        return Some(Vec::new());
+    }
+    let (mut ops, name) = name_air_ops(p, id)?;
     let mut f = Map::new();
     f.insert("t".into(), t.map_or(Value::Null, Value::from));
     ops.push(DocOp::SetState {

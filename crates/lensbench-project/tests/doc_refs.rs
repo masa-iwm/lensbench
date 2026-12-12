@@ -270,6 +270,55 @@ fn state_operations() {
     assert!(e.contains("beam ghost uses state far"), "{e}");
 }
 
+/// 状態のピックアップを置き換える・外す。無いブロックを指せば誤り、当てた状態は写した値になる
+#[test]
+fn set_picks_replaces_the_state_picks() {
+    let p = Project::from_json(&doc().to_string()).unwrap();
+    let q = apply(
+        &p,
+        &ops(json!([{"op": "set_picks", "state": "far", "picks": [
+            {"to": {"block": "A1", "item": "t"}, "scale": 2.0}]}])),
+    )
+    .unwrap();
+    let v = serde_json::to_value(&q).unwrap();
+    assert_eq!(
+        v["states"][1]["picks"],
+        json!([{"to": {"block": "A1", "item": "t"}, "scale": 2.0}])
+    );
+    let far = q.with_state("far").unwrap();
+    let bs = serde_json::to_value(&far.blocks).unwrap();
+    let t = bs
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["id"] == "A1")
+        .unwrap()["t"]
+        .clone();
+    assert_eq!(t, json!(8.0), "{t}");
+    // 空にすると picks を書かない
+    let q = apply(
+        &q,
+        &ops(json!([{"op": "set_picks", "state": "near", "picks": []}])),
+    )
+    .unwrap();
+    assert!(serde_json::to_value(&q).unwrap()["states"][0]
+        .get("picks")
+        .is_none());
+    for (o, want) in [
+        (
+            json!({"op": "set_picks", "state": "far", "picks": [{"to": {"block": "Q", "item": "t"}}]}),
+            "Q",
+        ),
+        (
+            json!({"op": "set_picks", "state": "x", "picks": []}),
+            "no state x",
+        ),
+    ] {
+        let e = apply(&p, &ops(json!([o]))).unwrap_err();
+        assert!(e.contains(want), "{e}");
+    }
+}
+
 /// 操作で参照が切れたら誤り（前から切れていた参照は問わない）
 #[test]
 fn operations_must_not_break_references() {
