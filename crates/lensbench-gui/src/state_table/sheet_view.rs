@@ -332,7 +332,7 @@ impl Sheet for McSheet<'_> {
         let Some(v) = it.get(self.c, st, &cx) else {
             return Cell::empty();
         };
-        let own = st.is_some_and(|n| it.own(self.c, n));
+        let own = st.is_some_and(|n| McRead::own(&*self.c, it, n));
         if let Some(m) = st.and_then(|n| picks::pick_of(self.c, it, n)) {
             let mut from = if m.from.is_empty() {
                 tr("Base").to_string()
@@ -530,7 +530,8 @@ impl Sheet for McSheet<'_> {
             return;
         };
         let pk = picks::pick_of(self.c, it, n);
-        if it.own(self.c, n) && pk.is_none() && ui.button(tr("Use base value")).clicked() {
+        if McRead::own(&*self.c, it, n) && pk.is_none() && ui.button(tr("Use base value")).clicked()
+        {
             self.act(Act::Clear(row, n.clone()));
             ui.close();
         }

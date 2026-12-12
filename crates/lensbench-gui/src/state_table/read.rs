@@ -1,9 +1,13 @@
 //! 多重構成の表が読む値の口（[`McRead`]）。組合せ（[`Combo`]）と文書（[`McDoc`]、文書の正と状態を当てた写し）で
-//! 同じ答えになる。表を文書に描くまでは組合せで描き、文書の側は照合の試験で確かめる
+//! 同じ答えになる。表の行の読み方（[`Item::get`] など）はこの口だけを読む
 
 use super::*;
+use crate::combo::McComment;
+#[cfg(test)]
 use lensbench_combo::block_read::BlockRead;
+#[cfg(test)]
 use lensbench_combo::sys_doc::SysDoc;
+#[cfg(test)]
 use lensbench_project::{Block, Project};
 
 /// 表が読む要素の値。要素はブロックの id で指し、st は状態（None は基本）。要素が無い・値を持たない要素は None
@@ -18,14 +22,28 @@ pub(crate) trait McRead {
     fn place(&self, id: &str, st: Option<&str>, k: usize) -> Option<f64>;
     /// 取り込みの中の群 g の移動
     fn zshift(&self, id: &str, g: usize, st: Option<&str>) -> Option<f64>;
-    /// 要素の行 it の値を状態 n が変えているか（要素の行でなければ None）
-    fn own(&self, it: &Item, n: &str) -> Option<bool>;
+    /// 行 it の値を状態 n が変えているか
+    fn own(&self, it: &Item, n: &str) -> bool;
+    /// 要素があるか
+    fn has(&self, id: &str) -> bool;
+    /// 要素の表示の名前（種類・品名）
+    fn label(&self, id: &str) -> Option<String>;
+    /// 取り込みの中の群 g の id
+    fn zgroup_key(&self, id: &str, g: usize) -> Option<String>;
+    /// 要素の面 surf の値 field の基本の上書き
+    fn face_base(&self, id: &str, surf: usize, field: &str) -> Option<Value>;
+    /// 今の状態
+    fn active(&self) -> Option<String>;
+    /// 群の名前（[`Item::Shift`] の番号の順）
+    fn groups(&self) -> Vec<String>;
+    /// コメント行 k
+    fn comment(&self, k: usize) -> Option<McComment>;
     /// 系の値（状態の値。状態が系の値を持たなければ基本の値）
-    fn snap(&self, st: Option<&str>) -> SysSnap;
+    fn sys_at(&self, st: Option<&str>) -> SysSnap;
     /// 絞りの面（要素の id と要素の面の番号。None は先頭に自動で置く絞り）
     fn stop(&self, st: Option<&str>) -> Option<(Id, usize)>;
     /// BS の経路
-    fn path(&self, st: Option<&str>) -> String;
+    fn path_at(&self, st: Option<&str>) -> String;
     /// 名前 g の群の移動
     fn group_shift(&self, g: &str, st: Option<&str>) -> Option<f64>;
     /// 状態 n が変えた要素 id の面 surf の値 field（基本の上書きと違う値だけ）
@@ -66,15 +84,68 @@ impl McRead for Combo {
         )
     }
 
-    fn own(&self, it: &Item, n: &str) -> Option<bool> {
-        matches!(
-            it,
-            Item::On(_) | Item::Air(_) | Item::Config(_) | Item::Place(..) | Item::ZShift(..)
-        )
-        .then(|| it.own(self, n))
+    fn own(&self, it: &Item, n: &str) -> bool {
+        let at = it.at(self).unwrap_or_default();
+        let l = &at;
+        match it {
+            Item::Sys(q) => self
+                .state_snap(n)
+                .is_some_and(|s| q.get(&s) != q.get(&SysParts::snap(self))),
+            Item::Stop => self
+                .all()
+                .iter()
+                .any(|l| self.state_stops(l).contains_key(n)),
+            Item::Face(f) => self.state_edit(l, n, f.surf, &f.field).is_some(),
+            Item::On(_) => self.state_on(l, n).is_some(),
+            Item::Air(_) => self.state_air(l, n).is_some(),
+            Item::Config(_) => self.state_config(l, n).is_some(),
+            Item::Place(_, _) => self.state_place(l, n).is_some(),
+            Item::Shift(g) => self.group_state_shift(*g, n).is_some(),
+            Item::ZShift(_, g) => self.zgroup_state_shift(l, *g, n).is_some(),
+            // 基本と同じ経路は文書に書かない（書き出すと落ちる）ので、変えていないとする
+            Item::Path => self
+                .state_path(n)
+                .is_some_and(|p| p != SysParts::path(self)),
+            Item::Comment(k) => self
+                .mc_comments
+                .get(*k)
+                .is_some_and(|m| m.values.contains_key(n)),
+        }
     }
 
-    fn snap(&self, st: Option<&str>) -> SysSnap {
+    fn has(&self, id: &str) -> bool {
+        self.loc_of(id).is_some_and(|l| self.get(&l).is_some())
+    }
+
+    fn label(&self, id: &str) -> Option<String> {
+        Some(self.get(&self.loc_of(id)?)?.label())
+    }
+
+    fn zgroup_key(&self, id: &str, g: usize) -> Option<String> {
+        let p = self.get(&self.loc_of(id)?)?;
+        Some(p.zgroups().get(g)?.key().to_string())
+    }
+
+    fn face_base(&self, id: &str, surf: usize, field: &str) -> Option<Value> {
+        self.get(&self.loc_of(id)?)?.base_edit(surf, field)
+    }
+
+    fn active(&self) -> Option<String> {
+        self.active_state().map(str::to_string)
+    }
+
+    fn groups(&self) -> Vec<String> {
+        Combo::groups(self)
+            .into_iter()
+            .map(|g| g.name.clone())
+            .collect()
+    }
+
+    fn comment(&self, k: usize) -> Option<McComment> {
+        self.mc_comments.get(k).cloned()
+    }
+
+    fn sys_at(&self, st: Option<&str>) -> SysSnap {
         snap_in(self, st)
     }
 
@@ -83,7 +154,7 @@ impl McRead for Combo {
         Some((self.id_at(&l)?, i))
     }
 
-    fn path(&self, st: Option<&str>) -> String {
+    fn path_at(&self, st: Option<&str>) -> String {
         st.and_then(|n| self.state_path(n))
             .unwrap_or_else(|| SysParts::path(self).to_string())
     }
@@ -102,14 +173,20 @@ impl McRead for Combo {
     }
 }
 
+#[cfg(test)]
 /// 文書の読み口: 文書の正と、状態ごとにそれを当てた写し
 pub(crate) struct McDoc {
     base: Project,
     states: Vec<(String, Project)>,
     /// 系の値（状態ごとの値の規則は組合せと同じ [`SysParts`]）
     sys: SysDoc,
+    /// 群の名前（[`McRead::groups`]）
+    groups: Vec<String>,
+    /// コメント行（見え方の `gui.view.mc_comments`）
+    comments: Vec<McComment>,
 }
 
+#[cfg(test)]
 /// 並び blocks の中の id の要素と、同じ並びの次の空気（要素の後の空気）
 fn find<'a>(blocks: &'a [Block], id: &str) -> Option<(&'a Block, Option<&'a Block>)> {
     for (i, b) in blocks.iter().enumerate() {
@@ -138,9 +215,15 @@ fn find<'a>(blocks: &'a [Block], id: &str) -> Option<(&'a Block, Option<&'a Bloc
     None
 }
 
+#[cfg(test)]
 impl McDoc {
-    /// 文書 p と見え方（この状態だけの系の値を使う状態 sys_own）から作る（当てられない状態は読めない状態にする）
-    pub(crate) fn of(p: &Project, sys_own: &std::collections::BTreeSet<String>) -> McDoc {
+    /// 文書 p と見え方（今の状態 state・この状態だけの系の値を使う状態 sys_own）から作る（当てられない状態は
+    /// 読めない状態にする）
+    pub(crate) fn of(
+        p: &Project,
+        state: Option<&str>,
+        sys_own: &std::collections::BTreeSet<String>,
+    ) -> McDoc {
         let states = p
             .states
             .iter()
@@ -149,7 +232,15 @@ impl McDoc {
         McDoc {
             base: p.clone(),
             states,
-            sys: SysDoc::new(p, None, sys_own),
+            sys: SysDoc::new(p, state, sys_own),
+            groups: group_names(&p.blocks),
+            comments: p
+                .gui
+                .as_ref()
+                .and_then(|g| g.get("view"))
+                .and_then(|v| v.get("mc_comments"))
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default(),
         }
     }
 
@@ -186,6 +277,7 @@ impl McDoc {
     }
 }
 
+#[cfg(test)]
 impl McRead for McDoc {
     fn on(&self, id: &str, st: Option<&str>) -> Option<bool> {
         let (b, _) = self.block(id, st)?;
@@ -234,28 +326,54 @@ impl McRead for McDoc {
             .map(|x| x["shift"].as_f64().unwrap_or(0.0))
     }
 
-    fn own(&self, it: &Item, n: &str) -> Option<bool> {
-        Some(match it {
-            Item::On(id) => self.sets(n, id, "on"),
-            Item::Air(id) => match self.block(id, None)?.1 {
-                Some(a) => self.sets(n, a.id(), "t"),
-                None => false,
-            },
-            Item::Config(id) => self.sets(n, id, "source"),
-            Item::Place(id, k) => match self.block(id, None)?.0 {
-                Block::Mirror { back: false, .. } => self.sets(n, id, "fold"),
-                _ => self.sets(n, id, if *k < 2 { "decenter" } else { "tilt" }),
-            },
-            Item::ZShift(id, g) => {
-                let b = self.json(id, None)?;
-                let key = b["groups"].get(*g)?["id"].as_str()?.to_string();
-                self.sets(n, &key, "shift")
-            }
-            _ => return None,
-        })
+    fn own(&self, it: &Item, n: &str) -> bool {
+        self.own_of(it, n).unwrap_or(false)
     }
 
-    fn snap(&self, st: Option<&str>) -> SysSnap {
+    fn has(&self, id: &str) -> bool {
+        self.block(id, None).is_some()
+    }
+
+    fn label(&self, id: &str) -> Option<String> {
+        let (b, _) = self.block(id, None)?;
+        let r = lensbench_project::rows::Row {
+            id: id.to_string(),
+            node: Default::default(),
+            block: b.clone(),
+            port: None,
+            groups: Vec::new(),
+            air: None,
+            lead: None,
+        };
+        Some(lensbench_combo::row_view::label(&r))
+    }
+
+    fn zgroup_key(&self, id: &str, g: usize) -> Option<String> {
+        let b = self.json(id, None)?;
+        Some(b["groups"].get(g)?["id"].as_str()?.to_string())
+    }
+
+    fn face_base(&self, id: &str, surf: usize, field: &str) -> Option<Value> {
+        let (b, _) = self.block(id, None)?;
+        b.edits()
+            .into_iter()
+            .find(|e| e.surface == surf && e.field == field)
+            .map(|e| e.value)
+    }
+
+    fn active(&self) -> Option<String> {
+        self.sys.state.clone()
+    }
+
+    fn groups(&self) -> Vec<String> {
+        self.groups.clone()
+    }
+
+    fn comment(&self, k: usize) -> Option<McComment> {
+        self.comments.get(k).cloned()
+    }
+
+    fn sys_at(&self, st: Option<&str>) -> SysSnap {
         snap_in(&self.sys, st)
     }
 
@@ -270,7 +388,7 @@ impl McRead for McDoc {
         own.or_else(|| first_stop(&self.base.blocks))
     }
 
-    fn path(&self, st: Option<&str>) -> String {
+    fn path_at(&self, st: Option<&str>) -> String {
         self.doc(st)
             .or(Some(&self.base))
             .and_then(|p| p.path.clone())
@@ -304,6 +422,71 @@ impl McRead for McDoc {
     }
 }
 
+#[cfg(test)]
+impl McDoc {
+    /// [`McRead::own`]（読めない行は None）
+    fn own_of(&self, it: &Item, n: &str) -> Option<bool> {
+        let st = self.base.states.iter().find(|s| s.name == n);
+        Some(match it {
+            Item::On(id) => self.sets(n, id, "on"),
+            Item::Air(id) => match self.block(id, None)?.1 {
+                Some(a) => self.sets(n, a.id(), "t"),
+                None => false,
+            },
+            Item::Config(id) => self.sets(n, id, "source"),
+            Item::Place(id, k) => match self.block(id, None)?.0 {
+                Block::Mirror { back: false, .. } => self.sets(n, id, "fold"),
+                _ => self.sets(n, id, if *k < 2 { "decenter" } else { "tilt" }),
+            },
+            Item::ZShift(id, g) => {
+                let b = self.json(id, None)?;
+                let key = b["groups"].get(*g)?["id"].as_str()?.to_string();
+                self.sets(n, &key, "shift")
+            }
+            Item::Sys(q) => q.get(&self.sys_at(Some(n))) != q.get(&self.sys_at(None)),
+            Item::Stop => st?.set.values().any(|m| m.contains_key("stop")),
+            Item::Face(f) => self.face(&f.id, n, f.surf, &f.field).is_some(),
+            Item::Shift(g) => self.sets(n, self.groups.get(*g)?, "shift"),
+            Item::Path => {
+                st?.system.contains_key("path") && self.path_at(Some(n)) != self.path_at(None)
+            }
+            Item::Comment(k) => self.comments.get(*k)?.values.contains_key(n),
+        })
+    }
+}
+
+#[cfg(test)]
+/// 群の名前: 並びごとに、並びの中の群（入れ子は外から）を先に、それから並びの BS の口 B・C・D の先
+fn group_names(blocks: &[Block]) -> Vec<String> {
+    fn local<'a>(blocks: &'a [Block], out: &mut Vec<String>, bss: &mut Vec<&'a Block>) {
+        for b in blocks {
+            match b {
+                Block::Group { blocks, .. } => {
+                    out.push(b.id().to_string());
+                    local(blocks, out, bss);
+                }
+                Block::Splitter { .. } => bss.push(b),
+                _ => {}
+            }
+        }
+    }
+    fn go(blocks: &[Block], out: &mut Vec<String>) {
+        let mut bss = Vec::new();
+        local(blocks, out, &mut bss);
+        for b in bss {
+            if let Block::Splitter { spec, .. } = b {
+                for k in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                    go(k, out);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    go(blocks, &mut out);
+    out
+}
+
+#[cfg(test)]
 /// 基本の絞り: 木の順で最初に `stop` を書いたブロックの面、無ければ最初の id のある絞りのブロック
 fn first_stop(blocks: &[Block]) -> Option<(Id, usize)> {
     fn walk(blocks: &[Block], f: &mut dyn FnMut(&Block)) {
@@ -355,7 +538,7 @@ mod tests {
             now: &none,
             cache: &cache,
         };
-        let (mut files, mut vals, mut faces, mut stops) = (0, 0, 0, 0);
+        let (mut files, mut vals, mut faces, mut stops, mut rows) = (0, 0, 0, 0, 0);
         for f in names {
             let v: Value = serde_json::from_str(
                 &std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap(),
@@ -408,7 +591,7 @@ mod tests {
                 Item::Stop.set(&mut c, last.as_deref(), stop, &cx);
             }
             let Ok(p) = c.to_project() else { continue };
-            let d = McDoc::of(&p, c.sys_own());
+            let d = McDoc::of(&p, c.active_state(), c.sys_own());
             let sts: Vec<Option<&str>> = std::iter::once(None)
                 .chain(states.iter().map(|s| Some(s.as_str())))
                 .collect();
@@ -442,13 +625,25 @@ mod tests {
             }
             for st in &sts {
                 let at = format!("{f} {st:?}");
-                assert_eq!(McRead::snap(&c, *st), d.snap(*st), "snap {at}");
+                assert_eq!(McRead::sys_at(&c, *st), d.sys_at(*st), "snap {at}");
                 assert_eq!(McRead::stop(&c, *st), d.stop(*st), "stop {at}");
                 stops += McRead::stop(&c, *st).is_some() as usize;
-                assert_eq!(McRead::path(&c, *st), d.path(*st), "path {at}");
+                assert_eq!(McRead::path_at(&c, *st), d.path_at(*st), "path {at}");
                 for g in c.groups() {
                     let x = McRead::group_shift(&c, &g.name, *st);
                     assert_eq!(x, d.group_shift(&g.name, *st), "group {} {at}", g.name);
+                }
+            }
+            // 表の行の値・名前・状態が変えているか（表が読む口）
+            for it in items(&c, true, &[]) {
+                assert_eq!(it.label(&c), it.label(&d), "label {f} {it:?}");
+                for st in &sts {
+                    let at = format!("{f} {it:?} {st:?}");
+                    assert_eq!(it.get(&c, *st, &cx), it.get(&d, *st, &cx), "get {at}");
+                }
+                for n in &states {
+                    assert_eq!(McRead::own(&c, &it, n), d.own(&it, n), "own {f} {it:?} {n}");
+                    rows += 1;
                 }
             }
             for it in items(&c, true, &[]) {
@@ -460,16 +655,12 @@ mod tests {
                         faces += x.is_some() as usize;
                     }
                 }
-                for n in &states {
-                    let at = format!("{f} {it:?} {n}");
-                    assert_eq!(McRead::own(&c, &it, n), d.own(&it, n), "own {at}");
-                }
             }
             files += 1;
         }
         assert!(
-            files >= 25 && vals >= 230 && faces >= 5 && stops >= 20,
-            "{files} {vals} {faces} {stops}"
+            files >= 25 && vals >= 230 && faces >= 5 && stops >= 20 && rows >= 1000,
+            "{files} {vals} {faces} {stops} {rows}"
         );
     }
 }

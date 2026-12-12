@@ -3,6 +3,13 @@
 use super::*;
 use lensbench_combo::sys_parts::SysParts;
 
+impl Item {
+    /// 状態 n で値を変えているか（組合せから読む）
+    fn own(&self, c: &Combo, n: &str) -> bool {
+        McRead::own(c, self, n)
+    }
+}
+
 /// 場所 l の要素の id（表の行の鍵）
 fn at(c: &Combo, l: &[usize]) -> String {
     c.id_at(l).expect("要素")

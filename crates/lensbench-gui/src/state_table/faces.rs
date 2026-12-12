@@ -3,7 +3,7 @@
 use super::*;
 
 impl Face {
-    pub(super) fn label(&self, c: &Combo) -> String {
+    pub(super) fn label(&self, c: &dyn McRead) -> String {
         let what = field_label(&self.field, self.idx);
         if self.field.starts_with(CB_FIELD) {
             return trf(
@@ -19,22 +19,15 @@ impl Face {
 
     /// 基本の値（基本の上書き、無ければ今の系の値か覚えた値）。今の状態がこの値を上書きしているときは
     /// 今の系の値は基本の値ではないので読まない（覚えた値が無ければ分からない）
-    fn base(
-        &self,
-        c: &Combo,
-        p: &Pick,
-        now: FaceNow,
-        cache: &HashMap<Face, Value>,
-    ) -> Option<Value> {
+    fn base(&self, c: &dyn McRead, now: FaceNow, cache: &HashMap<Face, Value>) -> Option<Value> {
         let key = Face {
             idx: None,
             ..self.clone()
         };
-        let cur_own = c.active_state().is_some_and(|n| {
-            c.loc_of(&self.id)
-                .is_some_and(|l| c.state_edit(&l, n, self.surf, &self.field).is_some())
-        });
-        p.base_edit(self.surf, &self.field)
+        let cur_own = c
+            .active()
+            .is_some_and(|n| c.face(&self.id, &n, self.surf, &self.field).is_some());
+        c.face_base(&self.id, self.surf, &self.field)
             .or_else(|| if cur_own { None } else { now(&key) })
             .or_else(|| cache.get(&key).cloned())
     }
@@ -42,15 +35,16 @@ impl Face {
     /// 状態 st（None は基本）の値の JSON（並びは並びのまま）
     pub(super) fn raw(
         &self,
-        c: &Combo,
+        c: &dyn McRead,
         st: Option<&str>,
         now: FaceNow,
         cache: &HashMap<Face, Value>,
     ) -> Option<Value> {
-        let l = c.loc_of(&self.id)?;
-        let p = c.get(&l)?;
-        st.and_then(|n| c.state_edit(&l, n, self.surf, &self.field))
-            .or_else(|| self.base(c, p, now, cache))
+        if !c.has(&self.id) {
+            return None;
+        }
+        st.and_then(|n| c.face(&self.id, n, self.surf, &self.field))
+            .or_else(|| self.base(c, now, cache))
     }
 }
 

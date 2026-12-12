@@ -20,8 +20,6 @@ use crate::theme;
 mod edits;
 mod faces;
 mod picks;
-// 表を文書に描くまでは照合の試験だけが使う
-#[cfg(test)]
 mod read;
 mod sheet_view;
 pub(crate) use edits::McEdit;
@@ -32,6 +30,7 @@ pub(crate) use picks::{
 };
 #[cfg(test)]
 use picks::{remap_index_picks, remap_index_rank};
+pub(crate) use read::McRead;
 
 /// 表の表示の設定
 #[derive(Debug, Clone, Default)]
@@ -416,11 +415,8 @@ pub(crate) fn field_label(field: &str, idx: Option<usize>) -> String {
 }
 
 /// 要素の表示の名前（プロジェクトの id と種類・品名。同じ種類の要素を見分けられるように）
-fn el_name(c: &Combo, id: &str) -> String {
-    let label = c
-        .loc_of(id)
-        .and_then(|l| c.get(&l).map(Pick::label))
-        .unwrap_or_default();
+fn el_name(c: &dyn McRead, id: &str) -> String {
+    let label = c.label(id).unwrap_or_default();
     if id.is_empty() {
         label
     } else {
@@ -429,7 +425,7 @@ fn el_name(c: &Combo, id: &str) -> String {
 }
 
 /// 絞りの面の表示（要素の名前と面の番号）
-fn stop_label(c: &Combo, at: &Option<(Id, usize)>) -> String {
+fn stop_label(c: &dyn McRead, at: &Option<(Id, usize)>) -> String {
     match at {
         Some((l, i)) => trf("{} surface {}", &[&el_name(c, l), &(i + 1)]),
         None => tr("Before the first element (automatic)").into(),
@@ -459,32 +455,25 @@ impl Item {
         }
     }
 
-    fn label(&self, c: &Combo) -> String {
-        let at = self.at(c).unwrap_or_default();
-        let l = &at;
-        let el = |_: &Loc| el_name(c, self.id().unwrap_or_default());
+    fn label(&self, c: &dyn McRead) -> String {
+        let el = || el_name(c, self.id().unwrap_or_default());
         match self {
             Item::Sys(q) => q.label(),
             Item::Stop => tr("Stop surface").into(),
             Item::Face(f) => f.label(c),
-            Item::On(_) => format!("{} ON", el(l)),
-            Item::Air(_) => format!("{} {}", el(l), tr("air")),
-            Item::Config(_) => format!("{} {}", el(l), tr("Config")),
-            Item::Place(_, k) => format!("{} {}", el(l), PLACE[*k]),
+            Item::On(_) => format!("{} ON", el()),
+            Item::Air(_) => format!("{} {}", el(), tr("air")),
+            Item::Config(_) => format!("{} {}", el(), tr("Config")),
+            Item::Place(_, k) => format!("{} {}", el(), PLACE[*k]),
             Item::Shift(g) => format!(
                 "{} {}",
-                c.groups()
-                    .get(*g)
-                    .map(|g| g.name.as_str())
-                    .unwrap_or_default(),
+                c.groups().get(*g).cloned().unwrap_or_default(),
                 tr("shift")
             ),
-            Item::ZShift(_, g) => format!(
+            Item::ZShift(id, g) => format!(
                 "{} {} {}",
-                el(l),
-                c.get(l)
-                    .and_then(|p| p.zgroups().get(*g).map(|g| g.key().to_string()))
-                    .unwrap_or_default(),
+                el(),
+                c.zgroup_key(id, *g).unwrap_or_default(),
                 tr("shift")
             ),
             Item::Path => tr("BS path").to_string(),
@@ -492,49 +481,23 @@ impl Item {
         }
     }
 
-    fn get(&self, c: &Combo, st: Option<&str>, cx: &Cx) -> Option<Val> {
-        let at = self.at(c).unwrap_or_default();
-        let l = &at;
+    fn get(&self, c: &dyn McRead, st: Option<&str>, cx: &Cx) -> Option<Val> {
         Some(match self {
-            Item::Sys(q) => q.get(&snap_in(c, st))?,
-            Item::Stop => Val::Stop(match c.stop_in(st) {
-                Some((l, i)) => Some((c.id_at(&l)?, i)),
-                None => None,
-            }),
-            Item::Face(f) => face_val(&f.field, f.idx, f.raw(c, st, cx.now, cx.cache).as_ref()),
-            Item::On(_) => {
-                c.get(l)?;
-                Val::Bool(c.on_in(l, st))
+            Item::Sys(q) => q.get(&c.sys_at(st))?,
+            Item::Stop => Val::Stop(c.stop(st)),
+            Item::Face(f) => {
+                c.has(&f.id).then_some(())?;
+                face_val(&f.field, f.idx, f.raw(c, st, cx.now, cx.cache).as_ref())
             }
-            Item::Air(_) => {
-                c.get(l)?;
-                Val::Num(c.air_at(l, st))
-            }
-            Item::Config(_) => {
-                c.get(l)?;
-                Val::Int(c.config_in(l, st))
-            }
-            Item::Place(_, k) => {
-                c.get(l)?;
-                Val::Num(place_get(c, l, st, *k))
-            }
-            Item::Shift(g) => {
-                let base = c.groups().get(*g)?.shift;
-                Val::Num(st.and_then(|n| c.group_state_shift(*g, n)).unwrap_or(base))
-            }
-            Item::ZShift(_, g) => {
-                let base = c.get(l)?.zgroup_shift(*g)?;
-                Val::Num(
-                    st.and_then(|n| c.zgroup_state_shift(l, *g, n))
-                        .unwrap_or(base),
-                )
-            }
-            Item::Path => Val::Text(
-                st.and_then(|n| c.state_path(n))
-                    .unwrap_or_else(|| c.path().to_string()),
-            ),
+            Item::On(id) => Val::Bool(c.on(id, st)?),
+            Item::Air(id) => Val::Num(c.air(id, st)?),
+            Item::Config(id) => Val::Int(c.config(id, st)?),
+            Item::Place(id, k) => Val::Num(c.place(id, st, *k)?),
+            Item::Shift(g) => Val::Num(c.group_shift(c.groups().get(*g)?, st)?),
+            Item::ZShift(id, g) => Val::Num(c.zshift(id, *g, st)?),
+            Item::Path => Val::Text(c.path_at(st)),
             Item::Comment(k) => {
-                let m = c.mc_comments.get(*k)?;
+                let m = c.comment(*k)?;
                 Val::Text(
                     st.and_then(|n| m.values.get(n).cloned())
                         .unwrap_or_else(|| m.base.clone()),
@@ -593,30 +556,6 @@ impl Item {
             Item::Face(_) => c.get(l).is_some_and(|p| p.locked()),
             Item::Air(_) | Item::Place(_, _) => c.get(l).is_some_and(Pick::fixed),
             _ => false,
-        }
-    }
-
-    /// 状態 n で値を変えているか
-    fn own(&self, c: &Combo, n: &str) -> bool {
-        let at = self.at(c).unwrap_or_default();
-        let l = &at;
-        match self {
-            Item::Sys(q) => c
-                .state_snap(n)
-                .is_some_and(|s| q.get(&s) != q.get(&c.snap())),
-            Item::Stop => c.all().iter().any(|l| c.state_stops(l).contains_key(n)),
-            Item::Face(f) => c.state_edit(l, n, f.surf, &f.field).is_some(),
-            Item::On(_) => c.state_on(l, n).is_some(),
-            Item::Air(_) => c.state_air(l, n).is_some(),
-            Item::Config(_) => c.state_config(l, n).is_some(),
-            Item::Place(_, _) => c.state_place(l, n).is_some(),
-            Item::Shift(g) => c.group_state_shift(*g, n).is_some(),
-            Item::ZShift(_, g) => c.zgroup_state_shift(l, *g, n).is_some(),
-            Item::Path => c.state_path(n).is_some(),
-            Item::Comment(k) => c
-                .mc_comments
-                .get(*k)
-                .is_some_and(|m| m.values.contains_key(n)),
         }
     }
 
@@ -831,12 +770,12 @@ fn items(c: &Combo, all: bool, pinned: &[Item]) -> Vec<Item> {
     let mut out = Vec::new();
     for q in SysQ::all(c) {
         let it = Item::Sys(q);
-        if all || pinned.contains(&it) || c.state_names().any(|n| it.own(c, n)) {
+        if all || pinned.contains(&it) || c.state_names().any(|n| McRead::own(c, &it, n)) {
             out.push(it);
         }
     }
     let stop = Item::Stop;
-    if all || pinned.contains(&stop) || c.state_names().any(|n| stop.own(c, n)) {
+    if all || pinned.contains(&stop) || c.state_names().any(|n| McRead::own(c, &stop, n)) {
         out.push(stop);
     }
     for (l, id) in c.ids_all() {
@@ -1226,7 +1165,7 @@ pub(crate) fn ui(
                 idx: None,
                 ..f.clone()
             };
-            let own = cur.as_deref().is_some_and(|n| it.own(c, n));
+            let own = cur.as_deref().is_some_and(|n| McRead::own(c, it, n));
             if !own {
                 if let Some(v) = now(&key) {
                     view.base_cache.insert(key, v);
