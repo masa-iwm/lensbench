@@ -81,6 +81,11 @@ impl Core {
         ops: &[lensbench_project::doc_ops::DocOp],
         next: Option<Combo>,
     ) -> Result<(), String> {
+        // Web 版の別の窓は文書を自分では変えず、操作を元のタブへ送る（当てた結果が写しで戻る）
+        if self.d.popup_doc.copies.follower {
+            self.msgs.push(Msg::DocOps(ops.to_vec()));
+            return Ok(());
+        }
         self.d.doc.apply_ops(ops, next, &self.d.work, |_| {})
     }
 
@@ -123,6 +128,13 @@ impl Core {
     /// 替える。組合せが文書に書けない（正が無い）ときだけ組合せをそのまま置く
     pub(super) fn apply_combo(&mut self, mut a: Combo) -> Result<(), String> {
         if a == *self.d.doc.combo() {
+            return Ok(());
+        }
+        // Web 版の別の窓は元のタブへ送る（[`Core::apply_doc_ops_to`] と同じ）
+        if self.d.popup_doc.copies.follower {
+            let before = self.d.doc.combo().clone();
+            self.msgs
+                .extend(super::edit::Edit::local(before, a).map(Msg::Edit));
             return Ok(());
         }
         let Some(t) = self.d.doc.truth() else {

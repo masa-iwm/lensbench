@@ -825,3 +825,50 @@ fn mechanics_field_edits_the_document() {
     settle(&mut h);
     assert_eq!(truth(&mut h), t0);
 }
+
+/// Web 版の別の窓は文書を自分では変えない: 窓が当てようとした操作・組合せの写しは元のタブへ送る形になり、
+/// 元のタブで当たる
+#[test]
+fn a_follower_window_forwards_document_edits() {
+    use super::super::copy_panel::Fwd;
+    let _g = serial();
+    let r = root();
+    let args = || Args {
+        open: Some(r.join("examples/projects/P19_tube_cage.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+        ..Args::default()
+    };
+    let mut h = harness(args());
+    settle(&mut h);
+    let c = &mut h.state_mut().c;
+    c.d.popup_doc.copies.follower = true;
+    c.msgs.clear();
+    let t0 = c.d.doc.truth().expect("truth");
+    let name = lensbench_project::doc_ops::DocOp::SetProject {
+        fields: Map::from_iter([("name".to_string(), json!("forwarded"))]),
+    };
+    c.apply_doc_ops(std::slice::from_ref(&name)).unwrap();
+    // 組合せの写しの変更（組合せの窓・レンズデータの欄の道）
+    let mut a = c.d.doc.combo().clone();
+    a.sys.mechanics.pop();
+    c.apply_combo(a).unwrap();
+    assert_eq!(
+        c.d.doc.truth(),
+        Some(t0),
+        "the follower changed its own document"
+    );
+    let fwd: Vec<Fwd> = c.msgs.iter().filter_map(Fwd::from_msg).collect();
+    assert_eq!(fwd.len(), 2, "{:?}", c.msgs);
+    // 元のタブが受けると当たる
+    let mut m = harness(args());
+    settle(&mut m);
+    let n = m.state().c.d.doc.combo().sys.mechanics.len();
+    for f in fwd {
+        let f: Fwd = serde_json::from_value(serde_json::to_value(f).unwrap()).unwrap();
+        m.state_mut().c.msgs.push(f.into_msg().expect("a message"));
+    }
+    settle(&mut m);
+    let t = m.state_mut().c.d.doc.truth().unwrap();
+    assert_eq!((t.name.as_str(), t.mechanics.len()), ("forwarded", n - 1));
+}

@@ -30,6 +30,10 @@ pub(super) enum Fwd {
     Edit {
         edit: super::edit::Edit,
     },
+    /// 文書の操作（窓が写しに描いて差から作った操作）
+    DocOps {
+        ops: Vec<lensbench_project::doc_ops::DocOp>,
+    },
     /// 面の表の操作
     LensData {
         act: lens_data::Act,
@@ -146,6 +150,7 @@ impl Fwd {
     pub(super) fn from_msg(m: &Msg) -> Option<Fwd> {
         Some(match m {
             Msg::Edit(e) => Fwd::Edit { edit: e.resolve()? },
+            Msg::DocOps(ops) => Fwd::DocOps { ops: ops.clone() },
             Msg::LensData(a) if !local(m) => Fwd::LensData { act: a.clone() },
             Msg::Undo(back, steps) => Fwd::Undo {
                 back: *back,
@@ -188,6 +193,7 @@ impl Fwd {
     pub(super) fn into_msg(self) -> Option<Msg> {
         Some(match self {
             Fwd::Edit { edit } => Msg::Edit(edit),
+            Fwd::DocOps { ops } => Msg::DocOps(ops),
             Fwd::LensData { act } => Msg::LensData(act),
             Fwd::Undo { back, steps } => Msg::Undo(back, steps),
             Fwd::SetParam { param, value } => Msg::SetParam(param, value),
