@@ -516,6 +516,12 @@ pub struct NearFocus {
     /// 焦点深度の目安 λ₀ / (n (sin²θ + (λ₀ / (n a))²)) [mm]（θ は光束の開きの半角、a は光束の幅の目安＝像面より前の面での
     /// いちばん大きい半径）
     pub depth_mm: f64,
+    /// 着く点の横の色ずれ |dx/dλ| [mm/µm]（瞳の座標を固めて波長を変えたときの、光線に垂直な向きの動き）。波長をずらした光線が通らなければ ∞
+    pub lateral_color: f64,
+    /// 道の変化の分の GDD の大きさの上限 [fs²]: 値は −n (dx/dλ)² × 波面の曲率で（n は像側の屈折率。
+    /// 発散する項はアイコナールのヘッセ行列 = n × 曲率から来る）、回折で頭打ちになった曲率は
+    /// 1/(2 z_R) = π/(2 × 焦点深度) を超えない。色ずれが無ければ 0、測れなければ ∞
+    pub bound_fs2: f64,
 }
 
 /// 着く点が光束の焦点の近くにあるか。着く点を固定した幾何光学の位相（[`path_gdd`]）は、波面の曲率 κ に比例する項を
@@ -631,18 +637,50 @@ pub fn near_focus(
     };
     let depth = lam_mm / (n * (sin2 + diffr));
     let distance = 1.0 / kappa;
-    Ok((distance < depth).then_some(NearFocus {
+    if !(distance < depth) {
+        return Ok(None);
+    }
+    // 着く点の横の色ずれ（λ₀(1 ± 10⁻³) で同じ瞳の座標の光線）。届かなければ上限は決まらない（無限大）
+    let lam = s.wavelengths[w];
+    let h = lam * 1e-3;
+    let mut ends = Vec::new();
+    for sg in [-1.0, 1.0] {
+        let (d, wi) = s.with_wavelength(lam + sg * h)?;
+        match d.ray_lengths(wi, hxy, pxy) {
+            Ok(r) => ends.push(r.end),
+            Err(_) => break,
+        }
+    }
+    let (lateral, bound) = if let [a, b] = ends[..] {
+        let de = sub(b, a);
+        let lat = norm(sub(de, scale(k0, dot(de, k0)))) / (2.0 * h);
+        let p2 = n * lat * lat * std::f64::consts::PI / (2.0 * depth);
+        (
+            lat,
+            Disp::of(Jet3([0.0, 0.0, p2 / 2.0, 0.0]), lam).gdd.abs(),
+        )
+    } else {
+        (f64::INFINITY, f64::INFINITY)
+    };
+    Ok(Some(NearFocus {
         distance_mm: distance,
         depth_mm: depth,
+        lateral_color: lateral,
+        bound_fs2: bound,
     }))
 }
 
+/// 横の色ずれがこれ以下 [mm/µm] なら、焦点の近くでも道の変化の分は 0（軸対称の系の軸上など。差分の丸めの分より大きく、
+/// 上限が 1e-10 fs² の程度より小さい）
+const NO_LATERAL_COLOR: f64 = 1e-9;
+
 /// 道が波長で変わる分（角度分散）の GDD [fs²]。ふつうは交点のヘッセ行列から解析的に求め（[`path_gdd_exact`]）、
 /// それができない面（位相を持つ面など）を通る光線だけ差分で見積る（[`path_gdd_fd`]）。どちらも無ければ None
-/// （中心波長の量は求まる）。着く点が光束の焦点の近く（[`near_focus`]）なら、幾何光学では決まらないので None
+/// （中心波長の量は求まる）。着く点が光束の焦点の近く（[`near_focus`]）なら、幾何光学では決まらないので None（着く点に
+/// 横の色ずれが無ければ、道の変化の分は 0）
 pub fn path_gdd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Result<Option<f64>> {
-    if near_focus(s, w, hxy, pxy)?.is_some() {
-        return Ok(None);
+    if let Some(f) = near_focus(s, w, hxy, pxy)? {
+        return Ok((f.lateral_color <= NO_LATERAL_COLOR).then_some(0.0));
     }
     match path_gdd_exact(s, w, hxy, pxy)? {
         Some(g) => Ok(Some(g)),

@@ -208,15 +208,21 @@ fn beam_disp(
     }
     let near = near_focus(s, w, hxy, pxy)?;
     let pg = path_gdd(s, w, hxy, pxy)?;
+    // 注意の線: 合計の GDD の 0.1 % か 1 fs²
+    let line = 1e-3 * total.gdd.abs().max(1.0);
     match pg {
-        None if near.is_some() => {
+        // 焦点の近く: 値は幾何光学では決まらないが、大きさの上限が線より小さければ注意しない
+        None if near.is_some_and(|f| !(f.bound_fs2 <= line)) => {
             let f = near.expect("checked");
             warnings.push(format!(
-                "the ray lands {:.3e} mm from the focus of the beam, within its depth of focus (about {:.3e} mm): the angular dispersion is not determined by geometric optics there and was not estimated",
-                f.distance_mm, f.depth_mm
+                "the ray lands {} mm from the focus of the beam, within its depth of focus (about {} mm): the angular dispersion is not determined by geometric optics there (at most about {} fs² from the lateral color) and was not estimated",
+                num(f.distance_mm),
+                num(f.depth_mm),
+                num(f.bound_fs2)
             ))
         }
-        Some(g) if g.abs() > 1e-3 * total.gdd.abs().max(1.0) => warnings.push(format!(
+        None if near.is_some() => {}
+        Some(g) if g.abs() > line => warnings.push(format!(
             "the ray path changes with wavelength (angular dispersion): about {g:.3} fs² of GDD is not included"
         )),
         None => warnings.push(
@@ -226,4 +232,19 @@ fn beam_disp(
         _ => {}
     }
     Ok((total, rows, pg))
+}
+
+/// 注意の数: 0.001〜1000 は有効 4 桁のふつうの小数、外は指数（1.234e-5）
+fn num(x: f64) -> String {
+    let a = x.abs();
+    if !(a.is_finite() && (1e-3..1e3).contains(&a)) {
+        return format!("{x:.3e}");
+    }
+    let dec = (3 - a.log10().floor() as i32).max(0) as usize;
+    let t = format!("{x:.dec$}");
+    if t.contains('.') {
+        t.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        t
+    }
 }

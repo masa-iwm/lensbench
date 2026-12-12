@@ -712,3 +712,106 @@ fn path_gdd_is_none_within_the_depth_of_focus() {
         .unwrap()
         .is_none());
 }
+
+/// 焦点深度の中でも、道の変化の分の大きさは −(着く点の横の色ずれ)² × 曲率で、回折で頭打ちになった曲率は
+/// π/(2 × 焦点深度) を超えない。横の色ずれが無ければ（軸対称の系の軸上）path_gdd は 0 で注意なし（前の版と同じ）。
+/// 上限が注意の線（合計の GDD の 0.1 % か 1 fs²）より小さければ注意なし（P0 の軸上は上限 0.4 fs²、合計 1272 fs²）、
+/// 大きければ上限つきの注意（A0 の hy 0.7 は 3 fs²、合計 808 fs²）
+#[test]
+fn near_focus_warns_only_when_the_lateral_color_can_matter() {
+    use lensbench_core::dispersion::near_focus;
+    let opt = zmx::LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let load = |f: &str| zmx::load_with(&root().join(f), &opt).unwrap();
+    let a0 = load("tests/refs/A0/system.zmx");
+    let o = run(&a0, json!({}));
+    assert_eq!(o.path_gdd, Some(0.0));
+    assert!(o.warnings.is_empty(), "{:?}", o.warnings);
+    let f = near_focus(&a0, a0.primary, (0.0, 0.0), (0.0, 0.0))
+        .unwrap()
+        .unwrap();
+    assert!(f.lateral_color < 1e-9 && f.bound_fs2 < 1e-10, "{f:?}");
+    // P0 の軸上: 色ずれ 2.08e-3 mm/µm、上限 0.4 fs² < 1.27 fs²
+    let p0 = load("tests/projects/P0/expanded.zmx");
+    let o = run(&p0, json!({}));
+    assert_eq!(o.path_gdd, None);
+    assert!(o.warnings.is_empty(), "{:?}", o.warnings);
+    let f = near_focus(&p0, p0.primary, (0.0, 0.0), (0.0, 0.0))
+        .unwrap()
+        .unwrap();
+    assert!((f.lateral_color - 2.08e-3).abs() < 5e-5, "{f:?}");
+    assert!(f.bound_fs2 > 0.2 && f.bound_fs2 < 0.8, "{f:?}");
+    // A0 の hy 0.7: 上限 3 fs² > 0.81 fs² で注意（数はふつうの小数）
+    let o = run(&a0, json!({"hy": 0.7}));
+    assert_eq!(o.path_gdd, None);
+    let w: Vec<_> = o.warnings.iter().filter(|w| w.contains("focus")).collect();
+    assert_eq!(w.len(), 1, "{:?}", o.warnings);
+    assert!(
+        w[0].contains("0.05299 mm") && w[0].contains("at most about 3.0"),
+        "{}",
+        w[0]
+    );
+}
+
+/// N-BK7 の球面 R=20 の 1 面で、像を面から z の所に置く（像がガラスの中なら glass、0.8 µm、視野 3°）
+fn single_surface(z: f64, glass: bool) -> System {
+    let g = if glass {
+        "  GLAS N-BK7 0 0 0 0 0 0 0 0 0\n"
+    } else {
+        ""
+    };
+    let t = format!(
+        "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 4\nFTYP 0 0 1 1 0 0 0\n\
+         YFLN 3\nFWGN 1\nWAVM 1 0.8 1\nPWAV 1\nGCAT SCHOTT OHARA\n\
+         SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+         SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 5\n\
+         SURF 2\n  TYPE STANDARD\n  CURV 0.05\n  DISZ {z}\n{g}\
+         SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+    );
+    let raw = zmx::parse_text(&t).unwrap();
+    zmx::build(
+        &raw,
+        &Default::default(),
+        &[root().join("tests/glass")],
+        None,
+    )
+    .unwrap()
+}
+
+/// 焦点の近くの上限は像側の屈折率 n を含む（着く点を固定した位相の発散する項はアイコナールのヘッセ行列 = n × 波面の曲率
+/// から来る）。像がガラスの中の系で、焦点から ±R（焦点深度の 10 倍）の `path_gdd` の奇の部分 n (dx/dλ)²/R を
+/// 曲率 π/(2 × 焦点深度) の所へ伸ばした値と、上限が合う
+#[test]
+fn near_focus_bound_includes_the_image_index() {
+    use lensbench_core::dispersion::{near_focus, path_gdd};
+    let at = |z: f64| {
+        let s = single_surface(z, true);
+        let f = near_focus(&s, s.primary, (0.0, 1.0), (0.0, 0.0)).unwrap();
+        (s, f)
+    };
+    // 焦点: 59 mm から distance だけ前か後ろの、distance の小さい方
+    let d = at(59.0).1.unwrap().distance_mm;
+    let zf = [59.0 - d, 59.0 + d]
+        .into_iter()
+        .min_by(|&a, &b| {
+            let g = |z| at(z).1.map_or(f64::INFINITY, |f| f.distance_mm);
+            g(a).total_cmp(&g(b))
+        })
+        .unwrap();
+    let f = at(zf).1.unwrap();
+    assert!(f.distance_mm < 0.1 * f.depth_mm, "{f:?}");
+    let r = 10.0 * f.depth_mm;
+    let g = |z: f64| {
+        let (s, _) = at(z);
+        path_gdd(&s, s.primary, (0.0, 1.0), (0.0, 0.0))
+            .unwrap()
+            .unwrap()
+    };
+    let odd = (g(zf + r) - g(zf - r)).abs() / 2.0;
+    let est = odd * r * std::f64::consts::PI / (2.0 * f.depth_mm);
+    let ratio = f.bound_fs2 / est;
+    assert!((ratio - 1.0).abs() < 0.03, "{ratio} {f:?} odd {odd}");
+}
