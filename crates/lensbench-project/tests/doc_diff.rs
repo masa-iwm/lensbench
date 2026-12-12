@@ -151,7 +151,8 @@ fn example_projects_round_trip() {
         if let Some(x) = blocks
             .iter_mut()
             .rev()
-            .find(|x| x["id"].is_string() && x["type"] != "air")
+            // カメラは傾きを持たない（面に付くだけ）
+            .find(|x| x["id"].is_string() && x["type"] != "air" && x["type"] != "camera")
         {
             x["tilt"] = json!([0.5, 0.25, 0]);
             // 型で読み直して変わらない（傾きを持たない種類）なら数えない

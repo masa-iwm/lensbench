@@ -133,7 +133,7 @@ impl Browser {
                     let held = mech_rows::held_diameters(t, &self.lenses);
                     // 保持する要素（id のあるもの）と、間隔環を置ける空気（id のあるもの）
                     let ids: Vec<String> = w.ids().into_iter().filter(|x| !x.is_empty()).collect();
-                    let airs = md.air_ids();
+                    let airs = md.spacer_airs();
                     // 写しに描き、変えたら編集にする（文書を直接書かない）
                     let mut ms = t.mechanics.clone();
                     mech_ui(ui, &mut ms, &ids, &airs, &self.lenses, &held);

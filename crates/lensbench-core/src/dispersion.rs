@@ -518,8 +518,8 @@ pub fn path_gdd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Resul
     }
 }
 
-/// 道が波長で変わる分の GDD の差分の見積り [fs²]: λ₀(1 ± 10⁻³) で、中心波長の光線と同じ点に着く光線（瞳の座標を
-/// ニュートン法で合わせる）を追跡し、区間の長さの変化 ΔLⱼ から E(λ) = Σ ΔLⱼ nⱼ(λ) の 2 階差分。位相は決まった 2 点の
+/// 道が波長で変わる分の GDD の差分の見積り [fs²]: λ₀(1 ± 10⁻³)・λ₀(1 ± 2 × 10⁻³) で、中心波長の光線と同じ点に着く光線（瞳の座標を
+/// ニュートン法で合わせる）を追跡し、区間の長さの変化 ΔLⱼ から E(λ) = Σ ΔLⱼ nⱼ(λ) の 5 点の 2 階差分。位相は決まった 2 点の
 /// 間で測る（始まりは入射の平面波の上か物点、終わりは中心波長の光線の着く点）。合わせきれない残りは着く光線の向きに
 /// 写して 1 次で直す。ずらした波長で光線が通らない（届かない・全反射など）か、区間の数が変わる（別の面を通る）なら None
 pub fn path_gdd_fd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Result<Option<f64>> {
@@ -529,41 +529,45 @@ pub fn path_gdd_fd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Re
     let owner = s.medium_owner();
     let first = r0.surfs.first().copied().unwrap_or(1);
     let last = r0.surfs.last().copied().unwrap_or(1);
-    // 着く点の瞳の座標についての微分（中心波長で 1 回だけ。ずらした波長でも使う）
     let dp = 1e-6;
-    let jac = |q: (f64, f64)| -> Option<V3> {
-        s.ray_lengths(w, hxy, q)
-            .ok()
-            .map(|r| scale(sub(r.end, r0.end), 1.0 / dp))
-    };
-    let jac = jac((pxy.0 + dp, pxy.1)).zip(jac((pxy.0, pxy.1 + dp)));
-    let mut e = 0.0;
-    for sg in [-1.0, 1.0] {
+    let tol = 1e-12 * (1.0 + norm(r0.end));
+    // e[k] = E(λ₀ + (k+1)h) + E(λ₀ − (k+1)h)（E(λ₀) = 0）
+    let mut e = [0.0; 2];
+    for (side, sg) in [(0, -1.0), (0, 1.0), (1, -2.0), (1, 2.0)] {
         let lw = lam + sg * h;
         let (d, wi) = s.with_wavelength(lw)?;
         let Ok(mut r1) = d.ray_lengths(wi, hxy, pxy) else {
             return Ok(None);
         };
-        // 中心波長の着く点に合わせる（最小二乗の 2 × 2）
-        if let Some((jx, jy)) = jac {
+        // 中心波長の着く点に合わせる（ニュートン法、最小二乗の 2 × 2）。着く点の瞳の座標についての微分は、その波長で
+        // 毎回取り直す（焦点の近くでは着く点が瞳でほとんど動かず、中心波長の微分を使い回すと合わせきれない）
+        let mut p = pxy;
+        for _ in 0..12 {
+            let res = sub(r1.end, r0.end);
+            if norm(res) <= tol {
+                break;
+            }
+            let jac = |q: (f64, f64)| -> Option<V3> {
+                d.ray_lengths(wi, hxy, q)
+                    .ok()
+                    .map(|r| scale(sub(r.end, r1.end), 1.0 / dp))
+            };
+            let Some((jx, jy)) = jac((p.0 + dp, p.1)).zip(jac((p.0, p.1 + dp))) else {
+                break;
+            };
             let (aa, ab, bb) = (dot(jx, jx), dot(jx, jy), dot(jy, jy));
             let det = aa * bb - ab * ab;
-            let tol = 1e-12 * (1.0 + norm(r0.end));
-            let mut p = pxy;
-            for _ in 0..12 {
-                let res = sub(r1.end, r0.end);
-                if !(det.abs() > 1e-30 * aa.max(bb).powi(2)) || norm(res) <= tol {
-                    break;
+            if !(det.abs() > 1e-30 * aa.max(bb).powi(2)) {
+                break;
+            }
+            let (u, v) = (dot(jx, res), dot(jy, res));
+            let q = (p.0 - (bb * u - ab * v) / det, p.1 - (aa * v - ab * u) / det);
+            match d.ray_lengths(wi, hxy, q) {
+                Ok(r) if r.surfs == r0.surfs && norm(sub(r.end, r0.end)) < norm(res) => {
+                    p = q;
+                    r1 = r;
                 }
-                let (u, v) = (dot(jx, res), dot(jy, res));
-                let q = (p.0 - (bb * u - ab * v) / det, p.1 - (aa * v - ab * u) / det);
-                match d.ray_lengths(wi, hxy, q) {
-                    Ok(r) if r.surfs == r0.surfs && norm(sub(r.end, r0.end)) < norm(res) => {
-                        p = q;
-                        r1 = r;
-                    }
-                    _ => break,
-                }
+                _ => break,
             }
         }
         if r1.surfs != r0.surfs {
@@ -571,14 +575,15 @@ pub fn path_gdd_fd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Re
         }
         for ((a, b), &k) in r1.lens.iter().zip(&r0.lens).zip(&r0.surfs) {
             let n = s.owner_jet(s.owner_before(&owner, k), lw)?.v();
-            e += (a - b) * n;
+            e[side] += (a - b) * n;
         }
         // 始まりの点（平面波の上で動いた分。物点なら動かない）と、着く点の残りのずれを、その波長の光線の向きに写す
         let n0 = s.owner_jet(s.owner_before(&owner, first), lw)?.v();
         let nl = s.owner_jet(s.owner_before(&owner, last), lw)?.v();
-        e += n0 * dot(r1.k0, sub(r1.start, r0.start));
-        e -= nl * dot(r1.dir, sub(r1.end, r0.end));
+        e[side] += n0 * dot(r1.k0, sub(r1.start, r0.start));
+        e[side] -= nl * dot(r1.dir, sub(r1.end, r0.end));
     }
-    let p2 = e / (h * h);
+    // 5 点の 2 階差分（刻みの誤差 O(h⁴)）。3 点（O(h²)）では、GDD が波長で速く変わる焦点の近くで相対 6e-3 外れた
+    let p2 = (16.0 * e[0] - e[1]) / (12.0 * h * h);
     Ok(Some(Disp::of(Jet3([0.0, 0.0, p2 / 2.0, 0.0]), lam).gdd))
 }

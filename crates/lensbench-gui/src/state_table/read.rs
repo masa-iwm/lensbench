@@ -391,13 +391,35 @@ impl McDoc {
         &self.sys
     }
 
-    /// id のある空気の、要素の並びの順の一覧
+    /// id のある空気の、要素の並びの順の一覧（要素ごとに後ろの 1 つ。組合せの読み口との照合用）
+    #[cfg(test)]
     pub(crate) fn air_ids(&self) -> Vec<Id> {
         let (es, at) = self.index();
         es.iter()
             .filter_map(|e| at.get(&e.id)?.0.clone())
             .filter(|a| !a.is_empty())
             .collect()
+    }
+
+    /// 間隔環を置ける、id のある空気のブロック（並びの順、群・BS の口の中も。要素の後ろに空気が 2 つ以上続けば全部）
+    pub(crate) fn spacer_airs(&self) -> Vec<Id> {
+        fn walk(blocks: &[Block], out: &mut Vec<Id>) {
+            for b in blocks {
+                match b {
+                    Block::Air { id, .. } if !id.is_empty() => out.push(id.clone()),
+                    Block::Group { blocks, .. } => walk(blocks, out),
+                    Block::Splitter { spec, .. } => {
+                        for k in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                            walk(k, out);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.base.blocks, &mut out);
+        out
     }
 
     /// 多重構成の表のコメント行を cs に（GUI の文書の正は見え方 `gui.view` を持たない）
@@ -1034,6 +1056,9 @@ mod doc_tests {
                 assert_eq!(*d, want, "{f} {}", m.name);
                 held += 1;
             }
+            // 間隔環を置ける空気は、要素の後の最初の空気を全部含む
+            let sp = md.spacer_airs();
+            assert!(ca.iter().all(|a| sp.contains(a)), "{f}: {ca:?} {sp:?}");
             files += 1;
             airs += ca.len();
         }
@@ -1041,6 +1066,32 @@ mod doc_tests {
             files >= 20 && airs >= 10 && held >= 3,
             "{files} {airs} {held}"
         );
+    }
+
+    /// 要素の後ろに空気を 2 つ並べた所は、2 つ目も間隔環の置き先に出る（要素の後の空気の口は最初の空気だけを読む）
+    #[test]
+    fn second_air_after_an_element_takes_a_spacer() {
+        let v = serde_json::json!({
+            "wavelengths": [{"um": 0.55}],
+            "aperture": {"type": "epd", "value": 10},
+            "fields": {"type": "angle", "points": [[0, 0]]},
+            "blocks": [
+                {"type": "stop", "semi": 5},
+                {"type": "air", "t": 2},
+                {"type": "lens", "id": "L1", "source": {"surfaces": [{"radius": 50, "t": 4, "medium": "N-BK7"}, {"radius": -50}]}},
+                {"type": "air", "id": "a1", "t": 2},
+                {"type": "air", "id": "a2", "t": 3},
+                {"type": "lens", "id": "L2", "source": {"surfaces": [{"radius": 50, "t": 4, "medium": "N-BK7"}, {"radius": -50}]}},
+                {"type": "air", "t": 40}
+            ]
+        });
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/glass");
+        let c = Combo::from_project(&v, &dir).unwrap_or_else(|e| panic!("{e}"));
+        let mut doc = ComboDoc::new(c);
+        doc.sync();
+        let md = doc.mc_doc().expect("document");
+        assert_eq!(md.spacer_airs(), ["a1", "a2"]);
+        assert!(!md.air_ids().iter().any(|a| a == "a2"));
     }
 }
 

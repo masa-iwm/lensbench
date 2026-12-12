@@ -46,3 +46,41 @@ fn cli31_fallback_and_note() {
         assert!(used_glasses(&["N-BK7"], &names, &[dir]).is_empty());
     }
 }
+
+/// 同梱のカタログの ΔPgF（ED の 4 番目）は分散式から出した値と合う: PgF = (n_g − n_F) / (n_F − n_C) からメーカーの
+/// 正常線（SCHOTT 0.6438 − 0.001682 νd、OHARA 0.6415 − 0.001618 νd）を引いた値と 0.0035 以内。元データの桁の誤り
+/// （SF6G05 の 0.108）と θgF そのものの値（L-BAL43 の 0.5415）は、生成のときに分散式の値へ置き換えている
+#[test]
+fn builtin_dpgf_matches_the_dispersion_formula() {
+    let (g, f, d, c) = (0.435835, 0.486134, 0.5875618, 0.656273);
+    let mut n_checked = 0;
+    for (cat, a, b) in [("SCHOTT", 0.6438, 0.001682), ("OHARA", 0.6415, 0.001618)] {
+        let gs = catalog(cat).unwrap();
+        for (name, gl) in gs.iter() {
+            let Some(p) = gl.props else { continue };
+            let (ng, nf, nd, nc) = (gl.n_cat(g), gl.n_cat(f), gl.n_cat(d), gl.n_cat(c));
+            let vd = (nd - 1.0) / (nf - nc);
+            let want = (ng - nf) / (nf - nc) - (a - b * vd);
+            assert!(
+                (p.dpgf - want).abs() <= 0.0035,
+                "{cat} {name}: ΔPgF {} vs {want} from the formula",
+                p.dpgf
+            );
+            n_checked += 1;
+        }
+    }
+    assert!(n_checked > 300, "{n_checked}");
+    let s = catalog("SCHOTT").unwrap();
+    let o = catalog("OHARA").unwrap();
+    let dp = |g: &lensbench_core::glass::Glass| g.props.unwrap().dpgf;
+    assert!(
+        (dp(&s["SF6G05"]) - 0.0108).abs() < 1e-4,
+        "{}",
+        dp(&s["SF6G05"])
+    );
+    assert!(
+        (dp(&o["L-BAL43"]) + 0.0033).abs() < 1e-4,
+        "{}",
+        dp(&o["L-BAL43"])
+    );
+}

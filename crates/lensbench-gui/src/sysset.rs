@@ -30,7 +30,12 @@ pub(crate) const MECH_CLIP_HINT: &str = "Rays leaving the bores of the mechanica
 /// 系の設定の欄。cats は硝材のフォルダにある AGF の名前（硝材カタログの候補）。状態を選んでいれば、
 /// その状態だけの値（開口・視野・波長・物体距離・エイミング・アフォーカル）にもできる
 /// 最後に置く検出器（組み込みのカメラと、拡張が足した検出器のブロック）
-fn detector_ui(ui: &mut Ui, det: &mut Option<crate::combo::DetectorBlock>, id: egui::Id) {
+fn detector_ui(
+    ui: &mut Ui,
+    det: &mut Option<crate::combo::DetectorBlock>,
+    blocked: Option<&'static str>,
+    id: egui::Id,
+) {
     let kinds = crate::ext::detectors();
     if kinds.is_empty() && det.is_none() {
         return;
@@ -66,9 +71,22 @@ fn detector_ui(ui: &mut Ui, det: &mut Option<crate::combo::DetectorBlock>, id: e
                 .small()
                 .color(weak),
             );
+            // 並びの終わりが分岐のある BS・合流なら、検出器は置かれない（状態の行の短い文だけでは分かりにくい）
+            if let Some(b) = blocked {
+                ui.colored_label(theme::error(ui.visuals()), tr(b));
+            }
             let Some(d) = det.as_mut() else {
                 return;
             };
+            if d.kind == "camera" {
+                ui.label(
+                    RichText::new(tr(
+                        "The camera starts with placeholder values: set those of your camera under Sensor",
+                    ))
+                    .small()
+                    .color(weak),
+                );
+            }
             let Some(kind) = crate::ext::detector(&d.kind) else {
                 ui.label(trf("Detector {} is not available in this build (its settings are kept)", &[&d.kind]));
                 return;
@@ -379,7 +397,7 @@ fn body<C: SysWin>(ui: &mut Ui, c: &mut C, cats: &[String], tables: &mut SysTabl
             macros::ui(ui, c, weak);
         });
     let mut det = c.detector().cloned();
-    detector_ui(ui, &mut det, id);
+    detector_ui(ui, &mut det, c.detector_blocked(), id);
     if det.as_ref() != c.detector() {
         c.set_detector(det);
     }

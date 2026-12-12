@@ -466,7 +466,9 @@ fn build(src: &dyn lensbench_analysis::Source, a: &BomParams) -> Result<BomOut> 
                 }
             })
             .collect();
-        at.dedup();
+        // 並びの順のまま重なりを消す（隣り合わない重なりも。dedup は隣どうしだけ）
+        let mut seen = std::collections::HashSet::new();
+        at.retain(|a| seen.insert(*a));
         notes.push(format!(
             "the total mass leaves out {} part(s) whose glass has no density in the glass catalogs ({})",
             unknown.len(),

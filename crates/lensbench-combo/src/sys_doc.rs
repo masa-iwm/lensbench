@@ -121,6 +121,18 @@ impl SysParts for SysDoc {
             _ => None,
         }
     }
+    fn detector_blocked(&self) -> Option<&'static str> {
+        let last = self
+            .p
+            .blocks
+            .iter()
+            .rev()
+            .find(|b| !matches!(b, Block::Air { .. } | Block::Detector(_)))?;
+        crate::sys_parts::blocked_after(
+            matches!(last, Block::Splitter { spec, .. } if !spec.ports.is_empty()),
+            matches!(last, Block::Join { .. }),
+        )
+    }
     fn lead_semi(&self) -> f64 {
         match self.p.aperture.kind {
             ApertureKind::Epd => self.p.aperture.value / 2.0,

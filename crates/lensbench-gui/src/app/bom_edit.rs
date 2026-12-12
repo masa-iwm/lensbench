@@ -45,6 +45,7 @@ impl BomItem {
         match (&self.at, self.catalog) {
             (Some(at), true) => format!("{} {} ({at})", self.vendor, self.part),
             (None, _) => format!("{} {}", self.vendor, self.part),
+            (Some(at), false) if self.title.is_empty() => at.clone(),
             (Some(at), false) => format!("{at} ({})", self.title),
         }
     }
@@ -150,7 +151,11 @@ pub(super) fn text_cell(
         .data(|d| d.get_temp::<String>(key))
         .unwrap_or_else(|| cur.to_string());
     let r = ui
-        .add(egui::TextEdit::singleline(&mut buf).desired_width(width))
+        // Grid のセルは使える幅で入力欄を縮めるので、幅は大きさで決める（desired_width だけだと 40 px ほどになる）
+        .add_sized(
+            [width, ui.spacing().interact_size.y],
+            egui::TextEdit::singleline(&mut buf),
+        )
         .accessible_name(name);
     if r.has_focus() {
         ui.data_mut(|d| d.insert_temp(key, buf.clone()));
@@ -344,5 +349,12 @@ mod tests {
             (None, Some("W1".into()))
         );
         assert!(it[1].by_place(&[]));
+        // 特注の品の名前は、題があれば括弧に、無ければ置いた所だけ（空の括弧を出さない）
+        assert_eq!(it[1].label(), "W1 (window)");
+        let bare = BomItem {
+            title: String::new(),
+            ..it[1].clone()
+        };
+        assert_eq!(bare.label(), "W1");
     }
 }

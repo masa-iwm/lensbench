@@ -1089,6 +1089,9 @@ from the spec table; the glass is assumed centered	仕様表から。座の位�
 Also save the mount (placed as a mechanical part when the item is added to a combination)	マウントも保存します（組合せに置くと、機構部品として付きます）
 Others	そのほか
 Detector block at the image surface (the last block of the project; the last air is the distance to the detector). Empty fields use the defaults	像面に置く検出器のブロック（プロジェクトの最後のブロック、最後の空気が検出器までの距離）。空の欄はデフォルト値
+The last element is a beam splitter with branches: the light goes on into its ports, so a detector cannot follow it. Put the detector at the end of a port	最後の要素が分岐のある BS です。光は口の先へ進むので、後に検出器は置けません。検出器は口の先の最後に置いてください
+The last element is a join: a detector cannot follow it. Put the detector at the end of the port the light leaves by	最後の要素が合流です。後に検出器は置けません。検出器は光が出ていく口の先の最後に置いてください
+The camera starts with placeholder values: set those of your camera under Sensor	カメラは仮の値で始まります。「センサ」の欄でお使いのカメラの値にしてください
 Detector	検出器
 Detector {} is not available in this build (its settings are kept)	検出器 {} はこの版で使えません（設定はそのまま残します）
 Detector settings: {}	検出器の設定: {}

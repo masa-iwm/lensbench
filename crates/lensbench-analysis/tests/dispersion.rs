@@ -597,7 +597,8 @@ fn path_gdd_is_exact_on_the_reference_systems() {
 
 /// 差分の見積り（位相を持つ面などを通る光線に使う）は、ずらした波長でも中心波長の光線と同じ点に着く光線で測るので、
 /// 集光する光束でも解析的な形と合う（前は終わりを着く光線に垂直な面にして、波面の曲がりの分が抜け、単レンズで
-/// 3 倍違った）。単レンズ（球面・偶数次非球面）と、傾けた像面で、差分の打ち切りの分（相対 2e-5）まで
+/// 3 倍違った）。単レンズ（球面・偶数次非球面）と、傾けた像面で、差分の打ち切りの分（相対 5e-5）まで。焦点のすぐ近く
+/// （像面 46 mm）では 1e-3 まで
 #[test]
 fn differencing_matches_the_exact_form_for_focused_beams() {
     use lensbench_core::dispersion::{path_gdd_exact, path_gdd_fd};
@@ -616,6 +617,10 @@ fn differencing_matches_the_exact_form_for_focused_beams() {
         ("sphere", format!("{}{image}", lens(sphere))),
         ("asphere", format!("{}{image}", lens(asph))),
         ("tilted image", format!("{}{tilted}", lens(sphere))),
+        (
+            "near focus",
+            format!("{}{image}", lens(sphere).replace("DISZ 30", "DISZ 46")),
+        ),
     ] {
         let s = small(&body);
         for (h, p) in [
@@ -626,7 +631,9 @@ fn differencing_matches_the_exact_form_for_focused_beams() {
             let exact = path_gdd_exact(&s, 0, h, p).unwrap().unwrap();
             let fd = path_gdd_fd(&s, 0, h, p).unwrap().unwrap();
             assert!(exact < -0.3, "{what}: {exact}");
-            close(fd, exact, 5e-5, &format!("{what} {h:?} {p:?}"));
+            // 焦点のすぐ近くでは GDD が波長で速く変わり、差分の刻みの誤差が残る（3 点の差分では 6e-3 だった）
+            let tol = if what == "near focus" { 1e-3 } else { 5e-5 };
+            close(fd, exact, tol, &format!("{what} {h:?} {p:?}"));
         }
     }
 }

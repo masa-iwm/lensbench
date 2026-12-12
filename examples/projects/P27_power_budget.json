@@ -1,0 +1,108 @@
+{
+ "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.23/project.schema.json",
+ "format": "lensbench-project",
+ "format_version": 2,
+ "name": "P27 power budget: a fiber source through an ND filter, a beam splitter and a lens to a camera",
+ "glass_catalogs": [
+  "SCHOTT"
+ ],
+ "wavelengths": [
+  {
+   "um": 0.6328
+  }
+ ],
+ "aperture": {
+  "type": "na",
+  "value": 0.05
+ },
+ "fields": {
+  "type": "object_height",
+  "points": [
+   [
+    0,
+    0
+   ]
+  ]
+ },
+ "object_distance": 35,
+ "coatings": {
+  "ND1": {
+   "type": "nd",
+   "od": 1
+  }
+ },
+ "sources": [
+  {
+   "id": "fiber",
+   "power_w": 0.01,
+   "emission": {
+    "fiber": {
+     "na": 0.1
+    }
+   }
+  }
+ ],
+ "blocks": [
+  {
+   "type": "stop",
+   "semi": 10
+  },
+  {
+   "type": "air",
+   "t": 5
+  },
+  {
+   "type": "surfaces",
+   "id": "ND",
+   "surfaces": [
+    {
+     "coating": "ND1",
+     "t": 5
+    }
+   ]
+  },
+  {
+   "type": "splitter",
+   "id": "BS",
+   "form": "cube",
+   "size": 10,
+   "glass": "N-BK7",
+   "ratio": 0.5
+  },
+  {
+   "type": "air",
+   "t": 5
+  },
+  {
+   "type": "surfaces",
+   "id": "L",
+   "surfaces": [
+    {
+     "action": {
+      "paraxial": {
+       "f": 25
+      }
+     }
+    }
+   ]
+  },
+  {
+   "type": "air",
+   "t": 50
+  },
+  {
+   "type": "camera",
+   "id": "cam",
+   "sensor": {
+    "pixel_um": 5,
+    "pixels": [
+     101,
+     101
+    ],
+    "qe": 0.5,
+    "full_well": 10000
+   },
+   "exposure_s": 1e-09
+  }
+ ]
+}

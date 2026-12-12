@@ -32,6 +32,8 @@ pub trait SysParts {
     fn sys_own_mut(&mut self) -> &mut BTreeSet<String>;
     /// 最後に置く検出器
     fn detector(&self) -> Option<&DetectorBlock>;
+    /// 最後に検出器を置けない理由（最上位の並びの終わりが分岐のある BS か合流のとき。光は口の先へ進む）
+    fn detector_blocked(&self) -> Option<&'static str>;
     /// 前の絞りの半径（開口が EPD なら入射瞳径の半分）
     fn lead_semi(&self) -> f64;
     /// 絞りの場所（今の状態の経路の上で）
@@ -605,6 +607,10 @@ impl SysParts for Combo {
     fn detector(&self) -> Option<&DetectorBlock> {
         self.detector.as_ref()
     }
+    fn detector_blocked(&self) -> Option<&'static str> {
+        let p = self.elems().last()?;
+        blocked_after(p.is_branched(), p.is_join())
+    }
     fn lead_semi(&self) -> f64 {
         Combo::lead_semi(self)
     }
@@ -637,4 +643,15 @@ fn settings_of(sys: &Project, fs: &FieldSolve) -> Result<Project, String> {
         _ => None,
     };
     Ok(s)
+}
+
+/// 並びの終わりの要素が分岐のある BS・合流なら、後に検出器を置けない理由
+pub(crate) fn blocked_after(branched: bool, join: bool) -> Option<&'static str> {
+    if branched {
+        Some("The last element is a beam splitter with branches: the light goes on into its ports, so a detector cannot follow it. Put the detector at the end of a port")
+    } else if join {
+        Some("The last element is a join: a detector cannot follow it. Put the detector at the end of the port the light leaves by")
+    } else {
+        None
+    }
 }
