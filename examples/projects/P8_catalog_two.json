@@ -1,5 +1,5 @@
 {
- "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.23/project.schema.json",
+ "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.24/project.schema.json",
  "format": "lensbench-project",
  "format_version": 2,
  "name": "P8 two catalog lenses (the second reversed)",

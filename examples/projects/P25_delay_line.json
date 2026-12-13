@@ -1,5 +1,5 @@
 {
- "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.23/project.schema.json",
+ "$schema": "https://masa-iwm.github.io/lensbench/schema/v0.24/project.schema.json",
  "format": "lensbench-project",
  "format_version": 2,
  "name": "P25 delay line: a moving V-block passed twice and a fixed right-angle prism mirror",
