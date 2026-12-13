@@ -308,17 +308,13 @@ pub fn zmx_beams(cfgs: &[System], path: &str, env: &Env) -> lensbench_core::Resu
         p["coating_file"] = json!(f.display().to_string());
     }
     p["blocks"] = json!(blocks);
-    let ids: Vec<String> = blocks_with_ids(&p["blocks"]);
     let states = p["states"].as_array_mut().ok_or("no states")?;
     let mut beams = Vec::new();
     for (k, st) in states.iter_mut().enumerate() {
+        // 構成の絞り（状態の絞りがあると基本の絞りは外れる）
         let mut set = serde_json::Map::new();
-        for id in &ids {
-            let stop = match &stops[k] {
-                Some((sid, face)) if sid == id => json!(face),
-                _ => Value::Null,
-            };
-            set.insert(id.clone(), json!({ "stop": stop }));
+        if let Some((sid, face)) = &stops[k] {
+            set.insert(sid.clone(), json!({ "stop": face }));
         }
         st["set"] = Value::Object(set);
         let m = &mids[k];
@@ -643,27 +639,6 @@ fn runs(
         i += 1;
     }
     Ok(())
-}
-
-/// 木のブロックの id（BS の分岐の中も）
-fn blocks_with_ids(v: &Value) -> Vec<String> {
-    let mut out = Vec::new();
-    fn walk(v: &Value, out: &mut Vec<String>) {
-        for b in v.as_array().into_iter().flatten() {
-            if let Some(id) = b["id"].as_str().filter(|x| !x.is_empty()) {
-                if matches!(b["type"].as_str(), Some("surfaces" | "lens")) {
-                    out.push(id.to_string());
-                }
-            }
-            for k in crate::BLOCK_LISTS {
-                if let Some(x) = b.pointer(k) {
-                    walk(x, out);
-                }
-            }
-        }
-    }
-    walk(v, &mut out);
-    out
 }
 
 /// id のブロックの絞りの面を face にする

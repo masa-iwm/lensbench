@@ -53,7 +53,10 @@ impl McEdit {
             }),
             Item::Shift(g) => shift_ops(t, c, *g, st, v),
             Item::ZShift(id, g) => zshift_ops(t, id, *g, st, v),
-            Item::Stop if st.is_none() => stop_ops(t, v?),
+            Item::Stop => match st {
+                None => stop_ops(t, v?),
+                Some(n) => state_stop_ops(t, n, v),
+            },
             Item::Face(f) => face_ops(t, gv, f, st, v, view, now),
             _ => None,
         }
@@ -259,6 +262,64 @@ fn stop_ops(t: &Project, v: &Val) -> Option<Result<CellOps, String>> {
     }
     let ops = lensbench_combo::doc_edit::stop_ops(t, at)?;
     Some(Ok((ops, None)))
+}
+
+/// 状態 n の絞りの面の行: 状態のどのブロックの `stop` もやめ、移す先に `stop: i` を書く（基本の絞りと同じ面なら
+/// やめるだけ。文書は状態の絞りがあると基本の絞りを外す）。文書に無い id の面・状態は None
+fn state_stop_ops(t: &Project, n: &str, v: Option<&Val>) -> Option<Result<CellOps, String>> {
+    let at = match v {
+        Some(Val::Stop(at)) => at.as_ref(),
+        Some(_) => return Some(Ok((Vec::new(), None))),
+        None => None,
+    };
+    if let Some((id, _)) = at {
+        find_block(&t.blocks, id)?;
+    }
+    let st = t.states.iter().find(|s| s.name == n)?;
+    let at = at.filter(|(id, i)| base_stop(&t.blocks) != Some((id.as_str(), *i)));
+    let one = |id: &str, v: Value| DocOp::SetState {
+        state: n.to_string(),
+        block: Some(id.to_string()),
+        fields: Map::from_iter([("stop".to_string(), v)]),
+    };
+    let mut ops: Vec<DocOp> = (st.set.iter())
+        .filter(|(id, f)| f.contains_key("stop") && at.is_none_or(|(a, _)| a != *id))
+        .map(|(id, _)| one(id, Value::Null))
+        .collect();
+    if let Some((id, i)) = at {
+        ops.push(one(id, Value::from(*i)));
+    }
+    Some(Ok((ops, None)))
+}
+
+/// 文書の基本の絞り（ブロックの id と面）: 面を絞りにしたブロック（`stop`）か、id のある絞りのブロックの面 0
+fn base_stop(bs: &[lensbench_project::Block]) -> Option<(&str, usize)> {
+    use lensbench_project::Block;
+    let mut stop = None;
+    let mut elem = None;
+    fn walk<'a>(bs: &'a [Block], f: &mut dyn FnMut(&'a Block)) {
+        for b in bs {
+            f(b);
+            match b {
+                Block::Group { blocks, .. } => walk(blocks, f),
+                Block::Splitter { spec, .. } => {
+                    for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                        walk(l, f);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    walk(bs, &mut |b| {
+        if let Some(i) = b.faces().and_then(|f| f.stop) {
+            stop.get_or_insert((b.id(), i));
+        }
+        if matches!(b, Block::Stop { id, .. } if !id.is_empty()) {
+            elem.get_or_insert((b.id(), 0));
+        }
+    });
+    stop.or(elem)
 }
 
 /// 要素の面の値の行: 基本は要素のブロックの写しに書き（[`ElemDoc::ops`]）、状態は状態の面の上書きの並び

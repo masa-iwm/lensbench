@@ -297,25 +297,11 @@ impl Combo {
         }
     }
 
-    /// 状態 n での要素 p のブロックの stop（状態の絞りが無ければ None。どこかの要素が状態の絞りを持てば、
-    /// その要素は Some(Some(面))、基本の絞りの要素は Some(None) で基本の絞りをやめる）
-    pub fn state_stop_value(&self, p: &Pick, n: &str) -> Option<Option<usize>> {
-        let st = self.state_ref(n)?;
-        if !st
-            .set
-            .values()
-            .any(|m| m.get("stop").is_some_and(Value::is_u64))
-        {
-            return None;
-        }
-        let own = (!p.id().is_empty())
-            .then(|| st.set.get(p.id())?.get("stop")?.as_u64())
-            .flatten();
-        match own {
-            Some(i) => Some(Some(i as usize)),
-            None if p.stop().is_some() => Some(None),
-            None => None,
-        }
+    /// 状態 n での要素 p のブロックの stop（状態の絞りの面。無ければ None。文書は状態の絞りがあると基本の絞りを外す）
+    pub fn state_stop_value(&self, p: &Pick, n: &str) -> Option<usize> {
+        let id = Some(p.id()).filter(|id| !id.is_empty())?;
+        let i = self.state_ref(n)?.set.get(id)?.get("stop")?.as_u64()?;
+        Some(i as usize)
     }
 
     /// 状態 n の set のブロック id の項目に、状態の絞りの面（stop）と面の上書き（surface_edits）を書く

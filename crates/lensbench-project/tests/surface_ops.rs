@@ -273,7 +273,7 @@ fn remove_solve_of_block_source() {
     }
 }
 
-/// ブロックの stop: 2 つあれば誤り。状態で移す（元は null）と、状態の系だけ絞りが移る
+/// ブロックの stop: 2 つあれば誤り。状態で移すと、状態の系だけ絞りが移る（基本の絞りは外れる。同じブロックの別の面にも）
 #[test]
 fn block_stops_are_one_and_move_by_state() {
     let e = project_with(false, &[("L1", "0"), ("L2", "1")], &[]).unwrap_err();
@@ -287,8 +287,8 @@ fn block_stops_are_one_and_move_by_state() {
           {"type": "lens", "id": "L2", "source": {"surfaces": [
             { "radius": 40, "t": 3, "medium": "N-BK7", "semi": 10 }, {"radius": -60, "semi": 10}]}},
           {"type": "air", "t": 30}],
-        "states": [{"name": "b", "set": {"L1": {"stop": null}, "L2": {"stop": 1}}},
-                   {"name": "two", "set": {"L2": {"stop": 1}}}] }"#;
+        "states": [{"name": "b", "set": {"L2": {"stop": 1}}},
+                   {"name": "same", "set": {"L1": {"stop": 1}}}] }"#;
     let p = Project::from_json(txt).unwrap();
     let at = |st: Option<&str>| {
         let o = ExpandOpts {
@@ -299,7 +299,58 @@ fn block_stops_are_one_and_move_by_state() {
     };
     assert_eq!(at(None).unwrap(), 1);
     assert_eq!(at(Some("b")).unwrap(), 4);
-    assert!(at(Some("two")).unwrap_err().to_string().contains("2 stops"));
+    assert_eq!(at(Some("same")).unwrap(), 2);
+}
+
+/// 状態が BS の腕の面の絞りを移しても、ほかの腕の経路は基本の絞りのまま（腕ごとに絞りを置ける。状態の絞りが勝つ
+/// のは、その絞りのブロックを通る経路だけ）
+#[test]
+fn state_stop_keeps_other_arm_stops() {
+    let dir = root().join("examples/projects");
+    let txt = std::fs::read_to_string(dir.join("P26_arm_stops.json")).unwrap();
+    let env = Env {
+        base: dir.clone(),
+        ..env()
+    };
+    let mut v: serde_json::Value = serde_json::from_str(&txt).unwrap();
+    let ports = &mut v["blocks"][1]["ports"];
+    for (arm, id) in [("b", "TEST"), ("c", "M_REF")] {
+        for b in ports[arm].as_array_mut().unwrap() {
+            if b["id"] == id {
+                b["stop"] = serde_json::json!(0);
+            }
+        }
+    }
+    v["states"] = serde_json::json!([
+        {"name": "move", "set": {"TEST": {"stop": 1}}},
+        {"name": "same_ref", "set": {"M_REF": {"stop": 0}}},
+        {"name": "same_test", "set": {"TEST": {"stop": 0}}}
+    ]);
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let at = |st: &str, path: &str| {
+        let o = ExpandOpts {
+            state: Some(st),
+            path: Some(path),
+            ..Default::default()
+        };
+        expand(&p, &env, &o).map(|x| x.system.stop())
+    };
+    let base = |path: &str| {
+        let o = ExpandOpts {
+            path: Some(path),
+            ..Default::default()
+        };
+        expand(&p, &env, &o).unwrap().system.stop()
+    };
+    let (tr, rt) = (base("TR"), base("RT"));
+    // 移した腕は状態の面、ほかの腕は基本の絞り
+    assert_eq!(at("move", "TR").unwrap(), tr + 1);
+    assert_eq!(at("move", "RT").unwrap(), rt);
+    // 基本と同じ値を書いただけなら、どの経路も基本と同じ
+    for st in ["same_ref", "same_test"] {
+        assert_eq!(at(st, "TR").unwrap(), tr, "{st}");
+        assert_eq!(at(st, "RT").unwrap(), rt, "{st}");
+    }
 }
 
 /// .zmx の取り込みの stop は .zmx の面で数える: 前の群を OFF にしても同じ面、絞りの面の群を OFF にすると誤り

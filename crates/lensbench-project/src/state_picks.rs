@@ -3,7 +3,7 @@
 //! （カタログ・.zmx）の値が要るので [`crate::expand`] が当てる
 
 use crate::expand::{expand, ExpandOpts, Expansion};
-use crate::model::{find_node_mut, unknown_keys, NodeMut, State};
+use crate::model::{count_id, find_node_mut, unknown_keys, NodeMut, State, STATE_FIXED};
 pub use crate::value_at::{FaceAt, ItemAt, SystemAt, ValueAt};
 use crate::{Env, Project};
 use lensbench_core::error::{code, Error};
@@ -239,6 +239,58 @@ pub(crate) fn apply_face_picks(
 }
 
 impl Project {
+    /// 状態 st の系の値（`system`）とブロックの値（`set`）を当てたプロジェクト（ピックアップは当てない）
+    pub(crate) fn state_values(&self, st: &State) -> lensbench_core::Result<Project> {
+        let name = st.name.as_str();
+        // 当てるのは変える項目を持つ所（系の値、id のブロック・群）だけで、プロジェクト全体を JSON に往復させない。
+        // 変えてよいかは型が読むか（unknown_keys）で決める（前は書き出した JSON にキーがあるかで決めたので、
+        // 既定値で省かれる項目は変えられなかった）
+        let mut p = self.clone();
+        if !st.system.is_empty() {
+            let blocks = std::mem::take(&mut p.blocks);
+            let states = std::mem::take(&mut p.states);
+            let beams = std::mem::take(&mut p.beams);
+            patch(
+                &mut p,
+                &st.system,
+                &["blocks", "states", "beams"],
+                name,
+                |k| format!("state {name}: system value {k} can't be changed"),
+            )?;
+            p.blocks = blocks;
+            p.states = states;
+            p.beams = beams;
+        }
+        for (id, fields) in &st.set {
+            let n = count_id(&p.blocks, id);
+            if n == 0 {
+                return Err(Error::Invalid(format!("state {name}: no block {id}"))
+                    .with_code(code::BLOCK_NOT_FOUND));
+            }
+            if n > 1 {
+                return Err(format!("state {name}: two or more blocks with id {id}").into());
+            }
+            let fixed = STATE_FIXED;
+            let msg = |k: &str| format!("state {name}: {k} of block {id} can't be changed");
+            let r = match find_node_mut(&mut p.blocks, id).expect("counted above") {
+                NodeMut::Block(b) => patch(b, fields, &fixed, name, msg),
+                NodeMut::ZmxGroup(g) => patch(g, fields, &fixed, name, msg),
+            };
+            r?;
+            // 状態が書いた絞りは、展開で同じ経路のほかのブロックの基本の絞りに勝つ（[`crate::FaceMods::state_stop`]）
+            if fields.get("stop").is_some_and(Value::is_u64) {
+                let f = match find_node_mut(&mut p.blocks, id).expect("counted above") {
+                    NodeMut::Block(b) => b.faces_mut(),
+                    NodeMut::ZmxGroup(g) => Some(&mut g.faces),
+                };
+                if let Some(f) = f {
+                    f.state_stop = true;
+                }
+            }
+        }
+        Ok(p)
+    }
+
     /// 状態 st のピックアップを p（st の `set`・`project` を当てたもの）に当てる。面の欄は展開に残す
     /// （[`crate::state_picks`]）
     pub(crate) fn apply_picks(&self, p: &mut Project, st: &State) -> lensbench_core::Result<()> {

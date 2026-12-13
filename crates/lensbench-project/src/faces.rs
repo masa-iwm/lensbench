@@ -299,8 +299,14 @@ pub(crate) fn apply_surface_ops(
         },
         _ => true,
     };
+    // 経路を通るブロックが状態の絞りを持てば、ほかのブロックの基本の絞りは使わない（BS のほかの腕の絞りは残る）
+    let on_path =
+        |site: usize| !runs_where(map, |o| o.mods.contains(&site), Some(false)).is_empty();
+    let by_state = (sites.iter().enumerate())
+        .any(|(k, (_, f, _))| f.state_stop && f.stop.is_some() && on_path(k));
     for (site, (label, f, _)) in sites.iter().enumerate() {
-        if f.surface_ops.is_empty() && f.stop.is_none() {
+        let stop = f.stop.filter(|_| !by_state || f.state_stop);
+        if f.surface_ops.is_empty() && stop.is_none() {
             continue;
         }
         // このブロックの往路の面（往路をたどらなければ当てない: 状態で外した・通らない経路など）
@@ -333,7 +339,7 @@ pub(crate) fn apply_surface_ops(
             Ok(())
         };
         let mut out = Vec::new();
-        if let Some(i) = f.stop {
+        if let Some(i) = stop {
             let n_err =
                 |n: usize| format!("block {label} stop: surface {i} ({n} surfaces in the block)");
             // 取り込みは .zmx の面番号で引く（OFF の群で面が抜けても番号はずれない）。展開が中身の面に絞りを置いて

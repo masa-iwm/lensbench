@@ -256,13 +256,10 @@ fn config_set(
         }
         set.entry(id).or_insert_with(|| json!({}))["surface_edits"] = json!(es);
     }
-    // 絞りの面（移した先のブロックに stop、元のブロックは stop: null）
+    // 絞りの面（移した先のブロックに stop。文書は状態の絞りがあると基本の絞りを外す）
     let stop = |s: &System| s.surfaces.iter().position(|d| d.stop);
     if stop(s0) != stop(sk) {
         let (nb, ni) = a.face.get(stop(sk)?)?.clone()?;
-        if let Some((ob, _)) = stop(s0).and_then(|j| a.face.get(j)?.clone()) {
-            set.entry(ob).or_insert_with(|| json!({}))["stop"] = Value::Null;
-        }
         set.entry(nb).or_insert_with(|| json!({}))["stop"] = json!(ni);
     }
     Some(set)

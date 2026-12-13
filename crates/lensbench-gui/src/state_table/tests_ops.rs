@@ -82,7 +82,26 @@ fn table_edits_match_the_combination() {
                 edits.push(McEdit::Set(face(0, "semi", None), st, Val::Num(4.5)));
             }
             edits.push(McEdit::Clear(face(0, "r", None), s1.clone()));
+            // 状態の絞りを要素の面に移す
+            if pk.out_block(&id).faces().is_some() {
+                for i in [0, 1] {
+                    let at = Val::Stop(Some((id.clone(), i)));
+                    edits.push(McEdit::Set(Item::Stop, Some(s0.clone()), at));
+                }
+            }
         }
+        // 状態の絞りを基本の絞りに戻す・やめる
+        if let Some(b) = c
+            .base_stop()
+            .and_then(|(l, i)| Some((c.get(&l)?.id().to_string(), i)))
+        {
+            edits.push(McEdit::Set(
+                Item::Stop,
+                Some(s0.clone()),
+                Val::Stop(Some(b)),
+            ));
+        }
+        edits.push(McEdit::Clear(Item::Stop, s0.clone()));
         // 状態の列のほかの行（系の値・面の値・絞り・置き方・構成・経路）: 今の値を少し変える・やめる
         let cx = Cx {
             now: &none,

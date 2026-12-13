@@ -1018,6 +1018,10 @@ pub struct FaceMods {
     #[serde(skip)]
     #[schemars(skip)]
     pub(crate) site: usize,
+    /// 状態が書いた `stop`。展開は経路に状態の絞りがあれば、経路のほかのブロックの `stop` を使わない。読み書きしない
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub(crate) state_stop: bool,
 }
 
 impl PartialEq for FaceMods {
@@ -1216,52 +1220,10 @@ impl Project {
         self.apply_picks(&mut p, st)?;
         Ok(p)
     }
-
-    /// 状態 st の系の値（`system`）とブロックの値（`set`）を当てたプロジェクト（ピックアップは当てない）
-    pub(crate) fn state_values(&self, st: &State) -> lensbench_core::Result<Project> {
-        let name = st.name.as_str();
-        // 当てるのは変える項目を持つ所（系の値、id のブロック・群）だけで、プロジェクト全体を JSON に往復させない。
-        // 変えてよいかは型が読むか（unknown_keys）で決める（前は書き出した JSON にキーがあるかで決めたので、
-        // 既定値で省かれる項目は変えられなかった）
-        let mut p = self.clone();
-        if !st.system.is_empty() {
-            let blocks = std::mem::take(&mut p.blocks);
-            let states = std::mem::take(&mut p.states);
-            let beams = std::mem::take(&mut p.beams);
-            patch(
-                &mut p,
-                &st.system,
-                &["blocks", "states", "beams"],
-                name,
-                |k| format!("state {name}: system value {k} can't be changed"),
-            )?;
-            p.blocks = blocks;
-            p.states = states;
-            p.beams = beams;
-        }
-        for (id, fields) in &st.set {
-            let n = count_id(&p.blocks, id);
-            if n == 0 {
-                return Err(Error::Invalid(format!("state {name}: no block {id}"))
-                    .with_code(code::BLOCK_NOT_FOUND));
-            }
-            if n > 1 {
-                return Err(format!("state {name}: two or more blocks with id {id}").into());
-            }
-            let fixed = STATE_FIXED;
-            let msg = |k: &str| format!("state {name}: {k} of block {id} can't be changed");
-            let r = match find_node_mut(&mut p.blocks, id).expect("counted above") {
-                NodeMut::Block(b) => patch(b, fields, &fixed, name, msg),
-                NodeMut::ZmxGroup(g) => patch(g, fields, &fixed, name, msg),
-            };
-            r?;
-        }
-        Ok(p)
-    }
 }
 
 /// 状態で変えられないブロックの項目
-const STATE_FIXED: [&str; 4] = ["type", "id", "blocks", "groups"];
+pub(crate) const STATE_FIXED: [&str; 4] = ["type", "id", "blocks", "groups"];
 
 impl Block {
     /// 状態の set でこのブロックの項目 k を値 v に変えられるか（読むときと同じ確かめ）
@@ -1304,7 +1266,7 @@ fn kids(b: &Block) -> Vec<&Vec<Block>> {
 }
 
 /// id のブロック・群の数（[`block_pointers`] と同じ所を探す）
-fn count_id(blocks: &[Block], id: &str) -> usize {
+pub(crate) fn count_id(blocks: &[Block], id: &str) -> usize {
     if id.is_empty() {
         return 0;
     }
