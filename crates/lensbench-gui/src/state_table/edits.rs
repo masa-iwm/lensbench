@@ -7,8 +7,12 @@ use crate::gui_view::GuiView;
 use lensbench_combo::sys_parts::SysParts;
 use serde_json::Value;
 
-/// 編集の文書の操作と、窓が同じ編集を当てた組合せ（あれば当てる側が合わせる代わりに使う）
-pub(crate) type EditOps = (Vec<lensbench_project::doc_ops::DocOp>, Option<Combo>);
+/// 編集の文書の操作と、窓が同じ編集を当てた組合せ（あれば当てる側が合わせる代わりに使う）と、変わった見え方
+pub(crate) type EditOps = (
+    Vec<lensbench_project::doc_ops::DocOp>,
+    Option<Combo>,
+    Option<GuiView>,
+);
 
 /// 表の編集のうち文書を変えるもの。窓を描いた後に当てる側が文書の操作にして当て（[`McEdit::ops`]）、操作に
 /// できなければ組合せに当てる（[`McEdit::apply_combo`]）
@@ -217,16 +221,20 @@ impl McEdit {
         Some((ops, v))
     }
 
-    /// 文書 t の操作（組合せ c は行の場所を id に引くため）。操作にできなければ None
+    /// 文書 t の操作（組合せ c は行の場所を id に引くため、gv は今の見え方）。操作にできなければ None
     pub(crate) fn ops(
         &self,
         t: &lensbench_project::Project,
         c: &Combo,
+        gv: &GuiView,
         view: &View,
         now: FaceNow,
     ) -> Option<Result<EditOps, String>> {
         use lensbench_combo::doc_edit as de;
         use lensbench_project::doc_ops::DocOp;
+        if let Some(r) = self.cell_ops(t, c, gv) {
+            return Some(r.map(|(ops, v)| (ops, None, v)));
+        }
         if let McEdit::WithPicks(n, rows) = self {
             return Some(Ok(with_picks_ops(t, c, n, rows)?));
         }
@@ -257,8 +265,6 @@ impl McEdit {
                 de::air_ops(t, &id(l)?, st.as_deref(), Some(x.max(0.0)))?
             }
             McEdit::Clear(Item::Air(l), n) => de::air_ops(t, &id(l)?, Some(n), None)?,
-            McEdit::Set(Item::Shift(g), Some(n), Val::Num(x)) => shift_ops(t, c, *g, n, Some(*x))?,
-            McEdit::Clear(Item::Shift(g), n) => shift_ops(t, c, *g, n, None)?,
             McEdit::AddState { name, from, after } => vec![DocOp::AddState {
                 state: name.clone(),
                 from: from.clone(),
@@ -267,11 +273,11 @@ impl McEdit {
             McEdit::MoveState(n, d) => {
                 let mut names = c.state_list();
                 let Some(i) = names.iter().position(|x| x == n) else {
-                    return Some(Ok((Vec::new(), None)));
+                    return Some(Ok((Vec::new(), None, None)));
                 };
                 let j = i as isize + d;
                 if j < 0 || j as usize >= names.len() {
-                    return Some(Ok((Vec::new(), None)));
+                    return Some(Ok((Vec::new(), None, None)));
                 }
                 names.remove(i);
                 let j = j as usize;
@@ -291,7 +297,7 @@ impl McEdit {
             McEdit::AddRow(_) | McEdit::RemoveRows(_) => return self.rows_ops(t, c, view, now),
             _ => return None,
         };
-        Some(Ok((ops, None)))
+        Some(Ok((ops, None, None)))
     }
 
     /// 行を足す・消す: 組合せの写しに当て、状態ごとの差を操作にする（状態が無ければ足す編集は組合せの道）
@@ -317,7 +323,7 @@ impl McEdit {
         for n in &names {
             ops.extend(self.diff_ops(t, c, &a, n, (pc.get(n), pa.get(n)))?);
         }
-        Some(Ok((ops, Some(a))))
+        Some(Ok((ops, Some(a), None)))
     }
 
     /// [`McEdit::state_cell_ops`] の前に、ピックアップの先と元の空気の行で id の無い空気に id を付ける（組合せは
@@ -351,7 +357,7 @@ impl McEdit {
         }
         let (ops, a) = self.state_cell_ops(&q, c, n, view, now)?;
         names.extend(ops);
-        Some(Ok((names, Some(a))))
+        Some(Ok((names, Some(a), None)))
     }
 
     /// 状態 n の列のほかの行: 組合せの写しに当て（当てた写しも返す）、状態 n の値（組合せは書いたまま持つ）の差を `set_state` にする。
@@ -505,25 +511,6 @@ impl McEdit {
     }
 }
 
-/// 群 g（組合せの群の番号）の状態 n の移動を x にする操作（None はやめる）。名前の無い群・文書に無い群は None
-fn shift_ops(
-    t: &lensbench_project::Project,
-    c: &Combo,
-    g: usize,
-    n: &str,
-    x: Option<f64>,
-) -> Option<Vec<lensbench_project::doc_ops::DocOp>> {
-    let d = c.groups().into_iter().nth(g)?;
-    lensbench_project::doc_ops::find_block(&t.blocks, &d.name)?;
-    let mut f = serde_json::Map::new();
-    f.insert("shift".into(), x.map_or(Value::Null, Value::from));
-    Some(vec![lensbench_project::doc_ops::DocOp::SetState {
-        state: n.to_string(),
-        block: Some(d.name.clone()),
-        fields: f,
-    }])
-}
-
 /// ピックアップの先の値を今の元の値にした組合せ（組合せはピックアップの値を書いて持つが、基本の値が変わっても
 /// 書き直さない。文書は状態を当てるときにピックアップを当てるので、差を取る前にそろえる）
 fn fresh(c: &Combo, view: &View, now: FaceNow) -> Combo {
@@ -587,5 +574,5 @@ fn with_picks_ops(
             picks: serde_json::from_value(q).ok()?,
         });
     }
-    Some((ops, None))
+    Some((ops, None, None))
 }

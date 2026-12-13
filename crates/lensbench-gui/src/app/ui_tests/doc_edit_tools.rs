@@ -410,7 +410,13 @@ fn face_picks_follow_the_base_value() {
     let t = core.d.doc.truth().unwrap();
     assert!(
         matches!(
-            e.ops(&t, core.d.doc.combo(), &core.d.p.states, &now),
+            e.ops(
+                &t,
+                core.d.doc.combo(),
+                core.d.doc.gui_view(),
+                &core.d.p.states,
+                &now
+            ),
             Some(Ok(_))
         ),
         "{e:?}"

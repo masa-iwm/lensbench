@@ -286,15 +286,22 @@ impl Core {
                     face_now(rows, &faces, &cbs, f)
                 };
                 match self.d.doc.truth() {
-                    Some(t) => e.ops(&t, self.d.doc.combo(), &self.d.p.states, &now),
+                    Some(t) => e.ops(
+                        &t,
+                        self.d.doc.combo(),
+                        self.d.doc.gui_view(),
+                        &self.d.p.states,
+                        &now,
+                    ),
                     None => None,
                 }
             };
             match ops {
-                Some(Ok((ops, _))) if ops.is_empty() => {}
-                Some(Ok((ops, next))) => {
-                    // 状態の列を足す・消す・名前を変える編集は見え方（今の状態・コメント行）も一緒に
-                    let v = e.view_after(self.d.doc.gui_view(), self.d.doc.combo());
+                Some(Ok((ops, _, None))) if ops.is_empty() => {}
+                Some(Ok((ops, next, v))) => {
+                    // 状態の列を足す・消す・名前を変える編集は見え方（今の状態・コメント行）も一緒に。系の値の
+                    // セルは「状態だけの系の値を使う」の印も
+                    let v = v.or_else(|| e.view_after(self.d.doc.gui_view(), self.d.doc.combo()));
                     let r = match v {
                         Some(v) => self.apply_doc_view(&ops, v),
                         None => self.apply_doc_ops_to(&ops, next),

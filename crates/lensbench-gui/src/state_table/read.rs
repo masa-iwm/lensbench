@@ -1180,7 +1180,8 @@ mod air_tests {
                 for (s, x) in [(None, 3.5), (Some(st.clone()), 6.25)] {
                     let e = McEdit::Set(Item::Air(id.clone()), s.clone(), Val::Num(x));
                     let at = format!("{f} {id} {s:?}");
-                    let Some(Ok((ops, _))) = e.ops(&t, &c, &view, &none) else {
+                    let gv = crate::gui_view::GuiView::of(&c);
+                    let Some(Ok((ops, ..))) = e.ops(&t, &c, &gv, &view, &none) else {
                         panic!("no ops {at}");
                     };
                     let q = lensbench_project::doc_ops::apply(&t, &ops).unwrap();

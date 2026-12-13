@@ -267,6 +267,57 @@ fn one_shift(map: &[Option<usize>]) -> Option<Option<(usize, bool)>> {
     ok.then_some(Some((at, false)))
 }
 
+/// 状態でやめられる要素の値（多重構成の表の行）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ElemItem {
+    /// 偏心・傾き（鏡は傾きか折り返しの角度）
+    Place,
+    /// .zmx の取り込みの構成の番号
+    Config,
+}
+
+impl ElemDoc {
+    /// 文書 p の状態 n の、要素の値 what をやめる操作（基本の値に従う）。状態が書いていなければ空。取り込みの
+    /// 出どころは構成の番号だけを変えたときだけやめる（ほかも変えた出どころは構成の欄からは外さない）
+    pub fn clear_item_ops(&self, p: &Project, n: &str, what: ElemItem) -> Vec<DocOp> {
+        let id = self.id.as_str();
+        let Some(m) = p
+            .states
+            .iter()
+            .find(|s| s.name == n)
+            .and_then(|s| s.set.get(id))
+        else {
+            return Vec::new();
+        };
+        let keys: Vec<&str> = match what {
+            ElemItem::Place if self.pick.has_state_place() => place_items(&self.pick, None)
+                .into_iter()
+                .map(|(k, _)| k)
+                .collect(),
+            ElemItem::Config
+                if m.get("source")
+                    .is_some_and(|s| config_of(&self.pick, s).is_some()) =>
+            {
+                vec!["source"]
+            }
+            _ => Vec::new(),
+        };
+        let fields: Map<String, Value> = keys
+            .into_iter()
+            .filter(|k| m.contains_key(*k))
+            .map(|k| (k.to_string(), Value::Null))
+            .collect();
+        if fields.is_empty() {
+            return Vec::new();
+        }
+        vec![DocOp::SetState {
+            state: n.to_string(),
+            block: Some(id.to_string()),
+            fields,
+        }]
+    }
+}
+
 /// 状態 n の、要素 id と後の空気の値・その要素への多重構成のピックアップをやめる操作
 fn clear_ops(p: &Project, n: &str, id: &str) -> Vec<DocOp> {
     let Some(s) = p.states.iter().find(|s| s.name == n) else {

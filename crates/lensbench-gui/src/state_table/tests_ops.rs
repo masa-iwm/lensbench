@@ -1,0 +1,187 @@
+//! 多重構成の表の編集を文書の操作で当てた文書と、前の当て方（組合せに当てて書き出す）との照合
+
+use super::*;
+use lensbench_combo::sys_parts::SysParts;
+
+/// 表の編集（列の足す・写す・動かす・名前・消す、ON/OFF・後の空気・群の移動のセル）を文書の操作で当てた文書が、
+/// 組合せに当てて書き出した文書と同じ（例題の全部、状態が無い例題は状態を 2 つ足して）
+#[test]
+fn table_edits_match_the_combination() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let mut names: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
+        .collect();
+    names.sort();
+    let none = |_: &Face| None;
+    let view = View::default();
+    let (mut same, mut skipped) = (0, 0);
+    for f in names {
+        let v: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
+                .unwrap();
+        let Ok(mut c) = Combo::from_project(&v, &dir) else {
+            continue;
+        };
+        c.freeze_ids();
+        if c.state_count() == 0 {
+            c.add_state("Config 1", None);
+            c.add_state("Config 2", Some("Config 1"));
+        }
+        let Ok(p) = c.to_project() else { continue };
+        // 組合せは文書に出ない値（基本と同じ状態の BS の経路など）を持つので、文書から作り直して比べる
+        let Ok(mut c) = Combo::from_project(&serde_json::to_value(&p).unwrap(), &dir) else {
+            continue;
+        };
+        c.freeze_ids();
+        let states = c.state_list();
+        let (s0, s1) = (states[0].clone(), states[states.len() - 1].clone());
+        let mut edits = vec![
+            McEdit::AddState {
+                name: "copy".into(),
+                from: Some(s0.clone()),
+                after: Some(s0.clone()),
+            },
+            McEdit::AddState {
+                name: "fresh".into(),
+                from: None,
+                after: Some(s0.clone()),
+            },
+            McEdit::MoveState(s0.clone(), 1),
+            McEdit::MoveState(s1.clone(), -1),
+            McEdit::RemoveState(s1.clone()),
+            McEdit::RenameState(s0.clone(), "renamed".into()),
+        ];
+        for (l, id) in c.ids_all() {
+            let Some(pk) = c.get(&l) else { continue };
+            for st in [None, Some(s0.clone()), Some(s1.clone())] {
+                if pk.kind().has_on() {
+                    let on = !c.on_in(&l, st.as_deref());
+                    edits.push(McEdit::Set(Item::On(id.clone()), st.clone(), Val::Bool(on)));
+                }
+                edits.push(McEdit::Set(
+                    Item::Air(id.clone()),
+                    st.clone(),
+                    Val::Num(6.25),
+                ));
+            }
+            edits.push(McEdit::Clear(Item::On(id.clone()), s1.clone()));
+            edits.push(McEdit::Clear(Item::Air(id.clone()), s1.clone()));
+        }
+        // 状態の列のほかの行（系の値・面の値・絞り・置き方・構成・経路）: 今の値を少し変える・やめる
+        let cx = Cx {
+            now: &none,
+            cache: &view.base_cache,
+        };
+        for it in items(&c, true, &[]) {
+            if matches!(
+                it,
+                Item::On(_) | Item::Air(_) | Item::Shift(_) | Item::Comment(_)
+            ) {
+                continue;
+            }
+            let bump = |v: Option<Val>| -> Option<Val> {
+                Some(match v? {
+                    Val::Num(x) => Val::Num(x + 0.5),
+                    Val::Bool(b) => Val::Bool(!b),
+                    Val::Int(k) => Val::Int(k + 1),
+                    Val::Choice(i, ks) => Val::Choice((i + 1) % ks.len(), ks),
+                    // BS の経路は透過と反射を入れ替える
+                    Val::Text(t) if it == Item::Path => Val::Text(
+                        t.chars()
+                            .map(|c| if c == 'T' { 'R' } else { 'T' })
+                            .collect(),
+                    ),
+                    Val::Text(t) => Val::Text(format!("{t}x")),
+                    // 基本の絞りは先頭に自動で置く絞りと、要素の面の絞りを行き来する
+                    Val::Stop(Some(_)) => Val::Stop(None),
+                    _ => return None,
+                })
+            };
+            // 基本の列も
+            if let Some(v) = bump(it.get(&c, None, &cx)) {
+                edits.push(McEdit::Set(it.clone(), None, v));
+            }
+            let Some(v) = bump(it.get(&c, Some(&s0), &cx)) else {
+                continue;
+            };
+            edits.push(McEdit::Set(it.clone(), Some(s0.clone()), v));
+            edits.push(McEdit::Clear(it, s1.clone()));
+        }
+        for g in 0..c.groups().len() {
+            edits.push(McEdit::Set(Item::Shift(g), None, Val::Num(0.75)));
+            edits.push(McEdit::Set(Item::Shift(g), Some(s0.clone()), Val::Num(1.5)));
+            edits.push(McEdit::Clear(Item::Shift(g), s1.clone()));
+        }
+        // 基本の絞りを要素の面へ（自動で置く絞りからも）: 面を持つ要素ごとに最初の面
+        for (l, id) in c.ids_all() {
+            if c.get(&l)
+                .is_some_and(|p| p.out_block(&id).faces().is_some())
+            {
+                edits.push(McEdit::Set(Item::Stop, None, Val::Stop(Some((id, 0)))));
+            }
+        }
+        for e in edits {
+            let gv = crate::gui_view::GuiView::of(&c);
+            let Some(ops) = e.ops(&p, &c, &gv, &view, &none) else {
+                skipped += 1;
+                continue;
+            };
+            let mut old = c.clone();
+            e.apply_combo(&mut old, &view, &none);
+            let x = old.to_project().map(|q| serde_json::to_value(q).unwrap());
+            let y = ops
+                .and_then(|(ops, ..)| lensbench_project::doc_ops::apply(&p, &ops))
+                .map(|q| serde_json::to_value(q).unwrap())
+                .map(|mut y| {
+                    // 基本の経路を変えても文書は状態の経路を残す（組合せは基本と同じになった状態の経路を書かない）
+                    if matches!(e, McEdit::Set(Item::Path, None, _)) {
+                        let base = y["path"].clone();
+                        for s in y["states"].as_array_mut().into_iter().flatten() {
+                            if let Some(m) = s.get_mut("system").and_then(Value::as_object_mut) {
+                                m.retain(|k, v| k != "path" || *v != base);
+                                if m.is_empty() {
+                                    s.as_object_mut().unwrap().remove("system");
+                                }
+                            }
+                        }
+                    }
+                    y
+                });
+            match (x, y) {
+                // 先頭に自動で置く絞りの出し入れ: 組合せは覚えた前の絞りの間隔に戻し、文書は物体から最初の要素までの
+                // 長さを変えない（絞りの後の空気と先頭の空気を入れ替える）。先頭の id の無い絞り・空気のほかは同じ
+                (Ok(mut x), Ok(mut y))
+                    if x != y && matches!(e, McEdit::Set(Item::Stop, None, _)) =>
+                {
+                    let head = |v: &mut Value| {
+                        let bs = v["blocks"].as_array_mut().unwrap();
+                        let n = bs
+                            .iter()
+                            .take_while(|b| {
+                                (b["type"] == "stop" || b["type"] == "air") && b.get("id").is_none()
+                            })
+                            .count();
+                        bs.drain(..n).collect::<Vec<_>>()
+                    };
+                    let (hx, hy) = (head(&mut x), head(&mut y));
+                    assert_eq!(x, y, "{f} {e:?}");
+                    // 自動の絞りにしたときは文書の先頭が絞り
+                    if matches!(e, McEdit::Set(_, _, Val::Stop(None))) {
+                        assert!(hx[0]["type"] == "stop" && hy[0]["type"] == "stop", "{f}");
+                    }
+                }
+                (Ok(x), Ok(y)) => {
+                    assert_eq!(x, y, "{f} {e:?}");
+                    same += 1;
+                }
+                (Err(_), Err(_)) => {}
+                // 光束が当てる状態を消す・光束と同じ名前にするのは、組合せは通すが操作は断る
+                (Ok(_), Err(e2)) if e2.contains("beam") => {}
+                (x, y) => panic!("{f} {e:?}: {:?} / {:?}", x.err(), y.err()),
+            }
+        }
+    }
+    eprintln!("same {same} skipped {skipped}");
+    assert!(same > 100, "{same} {skipped}");
+}

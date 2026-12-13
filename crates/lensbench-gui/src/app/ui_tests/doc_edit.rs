@@ -461,7 +461,11 @@ fn table_edits_go_through_document_ops() {
         let d = &mut h.state_mut().c.d.doc;
         let t = d.truth().unwrap();
         let view = crate::state_table::View::default();
-        assert!(e.ops(&t, d.combo(), &view, &|_| None).is_some(), "{e:?}");
+        assert!(
+            e.ops(&t, d.combo(), d.gui_view(), &view, &|_| None)
+                .is_some(),
+            "{e:?}"
+        );
         h.state_mut().c.d.p.states.pending.push(e.clone());
         h.state_mut().c.apply_mc_edits();
         settle(&mut h);
@@ -527,7 +531,10 @@ fn table_picks_go_through_document_ops() {
         let t = d.truth().unwrap();
         let view = crate::state_table::View::default();
         assert!(
-            matches!(e.ops(&t, d.combo(), &view, &|_| None), Some(Ok(_))),
+            matches!(
+                e.ops(&t, d.combo(), d.gui_view(), &view, &|_| None),
+                Some(Ok(_))
+            ),
             "{e:?}"
         );
         h.state_mut().c.d.p.states.pending.push(e.clone());
@@ -608,7 +615,7 @@ fn table_rows_go_through_document_ops() {
         let view = crate::state_table::View::default();
         let now = |_: &Face| Some(json!(25.0));
         assert!(
-            matches!(e.ops(&t, d.combo(), &view, &now), Some(Ok(_))),
+            matches!(e.ops(&t, d.combo(), d.gui_view(), &view, &now), Some(Ok(_))),
             "{e:?}"
         );
         h.state_mut().c.d.p.states.pending.push(e.clone());

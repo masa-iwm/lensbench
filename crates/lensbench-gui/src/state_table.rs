@@ -17,6 +17,7 @@ use crate::i18n::{tr, trf};
 use crate::sysset::{ApertureField, ApertureKind, Choice, FieldKind, SysSnap};
 use crate::theme;
 
+mod cells;
 mod edits;
 mod faces;
 pub(crate) mod picks;
@@ -283,6 +284,39 @@ impl SysQ {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// 系 c（組合せか文書の系の値）の、状態 st（None は基本）の値を v にする（None は状態 st の値をやめる。基本の
+    /// 値はやめられない）。基本の開口の種類は呼ぶ側（前の絞りの径も付いていく）
+    pub(crate) fn write<S: SysParts>(self, c: &mut S, st: Option<&str>, v: Option<&Val>) {
+        match (st, v) {
+            (st, Some(v)) => {
+                let mut s = snap_in(c, st);
+                self.set(&mut s, v, 2.0 * c.lead_semi());
+                match st {
+                    Some(n) => c.set_state_snap(n, &s),
+                    None => c.set_base_snap(&s),
+                }
+            }
+            (Some(n), None) => {
+                let base = c.snap();
+                if let (Some(mut s), Some(v)) = (c.state_snap(n), self.get(&base)) {
+                    match self {
+                        // 種類を戻すと値も基本の値（種類ごとに意味が違うので）
+                        SysQ::ApType => s.aperture = base.aperture,
+                        q => q.set(&mut s, &v, 2.0 * c.lead_semi()),
+                    }
+                    c.set_state_snap(n, &s);
+                    if c.state_project(n)
+                        .keys()
+                        .all(|k| !crate::combo::state_sys::SNAP_KEYS.contains(&k.as_str()))
+                    {
+                        c.set_state_has_sys(n, false);
+                    }
+                }
+            }
+            (None, None) => {}
         }
     }
 
@@ -615,14 +649,7 @@ impl Item {
                     c.set_aperture_kind(k);
                 }
             }
-            (Item::Sys(q), v) => {
-                let mut s = snap_in(c, st);
-                q.set(&mut s, &v, 2.0 * c.lead_semi());
-                match key {
-                    Some(n) => c.set_state_snap(&n, &s),
-                    None => c.set_base_snap(&s),
-                }
-            }
+            (Item::Sys(q), v) => q.write(c, st, Some(&v)),
             (Item::Stop, Val::Stop(at)) => {
                 let at = match at {
                     Some((id, i)) => match c.loc_of(&id) {
@@ -756,23 +783,7 @@ impl Item {
         let Some(at) = self.at_or_none(c) else { return };
         let l = &at;
         match self {
-            Item::Sys(q) => {
-                let base = c.snap();
-                if let (Some(mut s), Some(v)) = (c.state_snap(n), q.get(&base)) {
-                    match q {
-                        // 種類を戻すと値も基本の値（種類ごとに意味が違うので）
-                        SysQ::ApType => s.aperture = base.aperture,
-                        q => q.set(&mut s, &v, 2.0 * c.lead_semi()),
-                    }
-                    c.set_state_snap(n, &s);
-                    if c.state_project(n)
-                        .keys()
-                        .all(|k| !crate::combo::state_sys::SNAP_KEYS.contains(&k.as_str()))
-                    {
-                        c.set_state_has_sys(n, false);
-                    }
-                }
-            }
+            Item::Sys(q) => q.write(c, Some(n), None),
             Item::Face(f) => c.clear_state_edit(l, n, f.surf, &f.field),
             Item::Stop => c.set_state_stop(n, None),
             Item::On(_) => c.set_state_on(l, n, None),
@@ -1440,3 +1451,5 @@ fn pick_menu(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_ops;
