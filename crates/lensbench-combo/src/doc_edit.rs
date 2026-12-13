@@ -509,7 +509,7 @@ pub fn group_ops(p: &Project, first: &str, last: &str, name: &str) -> Result<Vec
 
 /// 並び blocks の中の id のブロックへの道: 段ごとに（入っている並びの印、その段のブロックの id、その段のブロックが
 /// 並びの最初の要素か、最後の要素か）。並びの印は外の群・BS の id と口（最上位は空）
-fn path_to(blocks: &[Block], id: &str) -> Option<Vec<(String, String, bool, bool)>> {
+pub(crate) fn path_to(blocks: &[Block], id: &str) -> Option<Vec<(String, String, bool, bool)>> {
     fn walk(
         blocks: &[Block],
         id: &str,

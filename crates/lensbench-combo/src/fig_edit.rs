@@ -6,9 +6,9 @@ use lensbench_project::rows::{self, Row};
 use lensbench_project::{Block, Project};
 use serde_json::Map;
 
-use crate::combo::{Combo, ElemKind};
+use crate::combo::{Combo, ElemKind, Pick};
 use crate::combo_tree::Gap;
-use crate::doc_edit::{air_ops, nested, remove_elem_ops, reverse_ops};
+use crate::doc_edit::{air_ops, nested, path_to, remove_elem_ops, reverse_ops, swap_ops};
 use crate::elem_doc::ElemDoc;
 
 /// 図・キーの編集 1 つ
@@ -43,6 +43,18 @@ pub enum FigEdit {
         from: f64,
         d: f64,
     },
+    /// 行 k を同じ並びの前（dir < 0）・後の要素と、後の空気ごと入れ替える（図の下の ◀ ▶）
+    Swap { k: usize, dir: i32 },
+    /// 行 at の前（at が行の数以上なら最後の行の後）に要素 pick を後の空気 air で差し込む。split なら前の空気を
+    /// 半分ずつ分ける（＋足す・カタログの行を落とす）
+    Insert {
+        at: usize,
+        pick: Box<Pick>,
+        air: f64,
+        split: bool,
+    },
+    /// 前の絞り（先頭の id の無い絞り）を、後の空気ごと先頭の要素にする
+    MakeStop,
 }
 
 /// 行の前と後の間隔（無い側は None）
@@ -166,7 +178,143 @@ pub fn fig_ops(
             x.es.place.decenter[*vert] = from + d;
             Some(x.ops(&d0, p, state))
         }
+        FigEdit::Swap { k, dir } => swap_ops(p, id(*k)?, *dir).map(Ok),
+        FigEdit::Insert {
+            at,
+            pick,
+            air,
+            split,
+        } => insert_ops(p, &rs, state, *at, pick, *air, *split),
+        FigEdit::MakeStop => make_stop_ops(p).map(Ok),
     }
+}
+
+/// 要素 pick に付ける id（文書に無い最初の `L1`・`L2`…、カタログの品は型番・`型番#2`…。組合せの `ids_all` と同じ）
+pub fn new_id(p: &Project, pick: &Pick) -> String {
+    let mut taken = std::collections::BTreeSet::new();
+    fn walk<'x>(bs: &'x [Block], out: &mut std::collections::BTreeSet<&'x str>) {
+        for b in bs {
+            out.insert(b.id());
+            match b {
+                Block::Group { blocks, .. } => walk(blocks, out),
+                Block::Splitter { spec, .. } => {
+                    for l in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                        walk(l, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    walk(&p.blocks, &mut taken);
+    let catalog = pick.kind() == ElemKind::Catalog;
+    let base = if catalog && !pick.part_no().is_empty() {
+        pick.part_no().to_string()
+    } else {
+        pick.kind().prefix().to_string()
+    };
+    let at = |k: usize| match (catalog, k) {
+        (false, _) => format!("{base}{k}"),
+        (true, 1) => base.clone(),
+        (true, _) => format!("{base}#{k}"),
+    };
+    (1..)
+        .map(at)
+        .find(|id| !taken.contains(id.as_str()))
+        .expect("id")
+}
+
+/// 行 at の前に pick を差し込む操作（[`FigEdit::Insert`]、組合せの `insert_chain_with` と同じ）。足した要素は群の
+/// 外（群の頭の前・群の後ろ）。群の途中・BS の口の先の頭・口の先の並びの最後は操作にしない（None）
+fn insert_ops(
+    p: &Project,
+    rs: &[Row],
+    state: Option<&str>,
+    at: usize,
+    pick: &Pick,
+    air: f64,
+    split: bool,
+) -> Option<Result<Vec<DocOp>, String>> {
+    let n = rs.len();
+    let mut at = at.min(n);
+    // 往路を戻る鏡の後ろには置けない（鏡の前、腕の中へ）
+    if at == n && n > 0 && after_of(rs, n - 1)?.is_none() {
+        at -= 1;
+    }
+    let id = new_id(p, pick);
+    let block = Box::new(pick.out_block(&id));
+    let mut ops = Vec::new();
+    let mut new_air = air;
+    let before = if at < n {
+        // 前の空気を分ける（前の絞りの後の空気は分けない。BS の口の先の頭の空気は操作にしない）
+        if split && at > 0 {
+            if let Some(b) = before_of(p, rs, at)? {
+                let half = gap_val(p, rs, state, &b)? / 2.0;
+                match gap(p, rs, state, &b, half)? {
+                    Ok(o) => ops.extend(o),
+                    Err(e) => return Some(Err(e)),
+                }
+                new_air = half;
+            }
+        }
+        // 群の頭なら群の前へ（群の途中は操作にしない）。道の段は（入っている並び, id, 並びの頭か, 最後か）
+        let path = path_to(&p.blocks, &rs[at].id)?;
+        let mut cur = path.len() - 1;
+        while !path[cur].0.is_empty() && !path[cur].0.contains('/') {
+            if !path[cur].2 {
+                return None;
+            }
+            cur -= 1;
+        }
+        Some(path[cur].1.clone())
+    } else if n == 0 {
+        before_detector(p)?
+    } else {
+        // 最後の行の後: 最上位の並びの最後（群の最後なら群の後ろ、検出器の前）。分岐した BS の後・口の先の並びの最後は操作に
+        // しない
+        let last = &rs[n - 1];
+        if nested(&last.block) {
+            return None;
+        }
+        let path = path_to(&p.blocks, &last.id)?;
+        if path.iter().any(|x| x.0.contains('/')) || !path.iter().skip(1).all(|x| x.3) {
+            return None;
+        }
+        before_detector(p)?
+    };
+    ops.push(DocOp::InsertBlock {
+        block,
+        after: None,
+        before,
+        into: None,
+    });
+    let mut f = Map::new();
+    f.insert("t".into(), new_air.into());
+    ops.push(DocOp::SetAir {
+        after: Some(id),
+        fields: f,
+    });
+    Some(Ok(ops))
+}
+
+/// 最上位の並びの最後に足すときの置き場: 検出器（最後のブロック）があればその前（id の無い検出器は None）
+fn before_detector(p: &Project) -> Option<Option<String>> {
+    match p.blocks.last() {
+        Some(Block::Detector(d)) if d.id.is_empty() => None,
+        Some(Block::Detector(d)) => Some(Some(d.id.clone())),
+        _ => Some(None),
+    }
+}
+
+/// 前の絞りを、後の空気ごと先頭の要素にする操作（[`FigEdit::MakeStop`]）。前の絞りが無ければ None
+fn make_stop_ops(p: &Project) -> Option<Vec<DocOp>> {
+    if !rows::lead_stop(p) {
+        return None;
+    }
+    let mut blocks = p.blocks.clone();
+    let id = new_id(p, &Pick::new(ElemKind::Stop));
+    *blocks[0].id_mut() = id;
+    Some(vec![DocOp::ReplaceBlocks { blocks }])
 }
 
 /// 行の後の間隔が要素の後の空気（往路を戻る鏡・合流は None で間隔なし、分岐した BS の口の先の頭の空気は操作に
@@ -308,6 +456,20 @@ pub fn fig_on_combo(c: &mut Combo, e: &FigEdit) {
                     *v = v0 - d;
                 }
             }
+        }
+        FigEdit::Swap { k, dir } => {
+            c.swap_chain(*k, *dir);
+        }
+        FigEdit::Insert {
+            at,
+            pick,
+            air,
+            split,
+        } => {
+            c.insert_chain_with(*at, (**pick).clone(), *air, *split);
+        }
+        FigEdit::MakeStop => {
+            c.make_stop_element();
         }
         FigEdit::Decenter { k, vert, from, d } => {
             let Some(l) = c.chain().get(*k).map(|s| s.loc.clone()) else {

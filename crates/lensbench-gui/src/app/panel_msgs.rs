@@ -504,12 +504,14 @@ impl Core {
                     .iter()
                     .rposition(|s| s.is_some_and(|s| s[0] <= after))
                     .map_or(0, |k| k + 1);
-                let mut c = self.d.doc.combo().clone();
-                let k = combo::insert_pick(&mut c, at, *pick, air);
-                match self.apply_combo(c) {
-                    Ok(()) => self.d.p.combo_view.select(k),
-                    Err(e) => self.fail(e),
-                }
+                self.apply_fig(combo::FigAct::Edit(
+                    lensbench_combo::fig_edit::FigEdit::Insert {
+                        at,
+                        pick,
+                        air,
+                        split: true,
+                    },
+                ));
             }
             Act::NeedGlasses => {
                 if !self.browser.glasses_pending {

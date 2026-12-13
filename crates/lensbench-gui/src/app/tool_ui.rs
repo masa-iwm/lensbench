@@ -538,7 +538,8 @@ impl Core {
 
     /// 図・キーの編集を当てる: 文書の操作で（操作にできない形は前と同じく組合せの写しで）、ロックは見え方で
     pub(super) fn apply_fig(&mut self, a: crate::combo::FigAct) {
-        use lensbench_combo::fig_edit::{fig_on_combo, fig_ops};
+        use lensbench_combo::combo::Pick;
+        use lensbench_combo::fig_edit::{fig_on_combo, fig_ops, new_id, FigEdit};
         let e = match a {
             crate::combo::FigAct::Lock(k) => {
                 let Some(id) = self.d.doc.view().ids().get(k).cloned() else {
@@ -552,14 +553,30 @@ impl Core {
             crate::combo::FigAct::Edit(e) => {
                 let t = self.d.doc.truth();
                 let st = self.d.doc.gui_view().state.clone();
-                match t.and_then(|t| fig_ops(&t, st.as_deref(), &e)) {
+                // 足した・入れ替えた要素は、当てた後に id で選び直す
+                let sel = match &e {
+                    FigEdit::Insert { pick, .. } => t.as_ref().map(|t| new_id(t, pick)),
+                    FigEdit::MakeStop => t
+                        .as_ref()
+                        .map(|t| new_id(t, &Pick::new(lensbench_combo::combo::ElemKind::Stop))),
+                    FigEdit::Swap { k, .. } => self.d.doc.view().ids().get(*k).cloned(),
+                    _ => None,
+                };
+                let r = match t.and_then(|t| fig_ops(&t, st.as_deref(), &e)) {
                     Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
                     None => {
                         let mut c = self.d.doc.combo().clone();
                         fig_on_combo(&mut c, &e);
                         self.apply_combo(c)
                     }
+                };
+                if let (Ok(()), Some(id)) = (&r, sel) {
+                    let k = self.d.doc.view().ids().iter().position(|x| *x == id);
+                    if let Some(k) = k {
+                        self.d.p.combo_view.select(k);
+                    }
                 }
+                r
             }
         };
         if let Err(e) = e {

@@ -360,6 +360,31 @@ impl View {
         }
     }
 
+    /// 経路の at 番目の前に要素 p（後の空気 air）を差し込む編集を積む。間に入れるときは前の空気を半分ずつ分ける
+    /// （カタログの行を落とす）。足した要素は呼ぶ側が当てた後に選ぶ（`Core::apply_fig`）
+    fn insert_at(&mut self, at: usize, p: Pick, air: f64) {
+        self.push(FigEdit::Insert {
+            at,
+            pick: Box::new(p),
+            air,
+            split: true,
+        });
+    }
+
+    /// 選んだ要素の後（無ければ最後）に要素 p を足す編集を積む（＋足す）。間に入れても空気は分けない（足した
+    /// 要素の後の空気は初めの値）
+    fn insert(&mut self, combo: &Combo, p: Pick) {
+        let n = combo.len();
+        let at = self.sel.map(|k| k + 1).unwrap_or(n).min(n);
+        let air = p.kind().new_air();
+        self.push(FigEdit::Insert {
+            at,
+            pick: Box::new(p),
+            air,
+            split: false,
+        });
+    }
+
     /// 図の要素のドラッグの 1 フレーム: 押した点から今の点 p（図の 1 mm が画面の s）までの動きを、光軸に沿う量
     /// （Shift なら縦の偏心）にして、前のフレームから変わった分だけ編集に積む。始めの値から置き直すので、Shift を
     /// 離せば偏心は戻る。fixed(k) は動かさない要素
@@ -561,7 +586,7 @@ pub(crate) fn ui(
                 ElemKind::Surfaces,
             ] {
                 if ui.button(k.label()).clicked() {
-                    insert(combo, view, Pick::new(k));
+                    view.insert(combo, Pick::new(k));
                     ui.close();
                 }
             }
@@ -619,7 +644,7 @@ pub(crate) fn ui(
             } else {
                 Pick::new_zmx_range(&file)
             };
-            insert(combo, view, e);
+            view.insert(combo, e);
         }
     }
     if !combo.elems().is_empty() {
@@ -634,8 +659,7 @@ pub(crate) fn ui(
             ))
             .union(ui.allocate_response(ui.available_size(), Sense::hover()));
         if let Some(p) = r.dnd_release_payload::<DropPick>() {
-            combo.push_elem(p.0.clone());
-            view.set_sel(Some(0));
+            view.insert_at(0, p.0.clone(), p.1);
         } else if r.dnd_hover_payload::<DropPick>().is_some() {
             ui.painter().rect_stroke(
                 r.rect,
@@ -718,7 +742,7 @@ pub(crate) fn ui(
         }
         if let Some(p) = resp.dnd_release_payload::<DropPick>() {
             let at = drop_index(view, q, combo.len());
-            insert_at(combo, view, at, p.0.clone(), p.1);
+            view.insert_at(at, p.0.clone(), p.1);
         }
     }
     let opened = egui::ScrollArea::both()
@@ -770,9 +794,7 @@ fn lead_stop_settings(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
             ))
             .clicked()
         {
-            if let Some(k) = combo.make_stop_element() {
-                view.select(k);
-            }
+            view.push(FigEdit::MakeStop);
         }
     });
 }
@@ -862,20 +884,6 @@ fn drop_marker(ui: &Ui, rect: Rect, view: &View, at: usize, accent: Color32) {
 /// 経路に沿った at 番目に差し込む。間に入れるときは前の要素の後ろの空気を半分ずつ分ける。差し込んだ番号を返す
 pub(crate) fn insert_pick(combo: &mut Combo, at: usize, p: Pick, air: f64) -> usize {
     combo.insert_chain(at, p, air)
-}
-
-fn insert_at(combo: &mut Combo, view: &mut View, at: usize, p: Pick, air: f64) {
-    let at = insert_pick(combo, at, p, air);
-    view.select(at);
-}
-
-fn insert(combo: &mut Combo, view: &mut View, p: Pick) {
-    let n = combo.len();
-    let at = view.sel.map(|k| k + 1).unwrap_or(n).min(n);
-    // 間に入れても空気は分けない（足した要素の後の空気は初めの値）
-    let k = combo.insert_chain_with(at, p.clone(), p.kind().new_air(), false);
-    view.set_sel(Some(k));
-    view.dim = None;
 }
 
 /// キーボード: [ ] で要素を選ぶ、← → で光軸に沿って動かす（寸法を選んでいればその間隔）、↑ ↓ で偏心、

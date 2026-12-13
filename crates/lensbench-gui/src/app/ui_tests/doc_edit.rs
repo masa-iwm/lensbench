@@ -1007,6 +1007,73 @@ fn a_follower_window_forwards_document_edits() {
     assert_eq!((t.name.as_str(), t.mechanics.len()), ("forwarded", n - 1));
 }
 
+/// 要素を足す・落とす・入れ替える・消す・前の絞りを要素にする（図の下のボタンと＋足す）が文書の操作で当たり、
+/// 足した・入れ替えた要素を選び、元に戻せる
+#[test]
+fn element_buttons_go_through_document_ops() {
+    use crate::combo::FigAct;
+    use lensbench_combo::combo::{ElemKind, Pick};
+    use lensbench_combo::fig_edit::FigEdit;
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P18_swap_two.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let p0 = h.state_mut().c.d.doc.project();
+    let ids = |h: &Harness<'static, App>| h.state().c.d.doc.view().ids();
+    let n = ids(&h).len();
+    assert!(n >= 2, "{:?}", ids(&h));
+    let acts = [
+        FigEdit::Insert {
+            at: 1,
+            pick: Box::new(Pick::new(ElemKind::Plate)),
+            air: 4.0,
+            split: true,
+        },
+        FigEdit::Insert {
+            at: 99,
+            pick: Box::new(Pick::new(ElemKind::Lens)),
+            air: 5.0,
+            split: false,
+        },
+        FigEdit::Swap { k: 0, dir: 1 },
+        FigEdit::Remove(1),
+        FigEdit::MakeStop,
+    ];
+    for (i, e) in acts.iter().enumerate() {
+        let before = h.state_mut().c.d.doc.project();
+        let t = h.state_mut().c.d.doc.truth().unwrap();
+        // 前と同じく組合せの写しで当てる形ではない
+        assert!(
+            lensbench_combo::fig_edit::fig_ops(&t, None, e).is_some(),
+            "{i}"
+        );
+        let want = match e {
+            FigEdit::Insert { pick, .. } => Some(lensbench_combo::fig_edit::new_id(&t, pick)),
+            FigEdit::Swap { k, .. } => ids(&h).get(*k).cloned(),
+            _ => None,
+        };
+        h.state_mut().c.apply_fig(FigAct::Edit(e.clone()));
+        settle(&mut h);
+        assert_eq!(h.state().test_state()["status_error"], false, "{i}");
+        assert_ne!(before, h.state_mut().c.d.doc.project(), "{i}");
+        if let Some(id) = want {
+            let k = h.state().c.d.p.combo_view.sel();
+            assert_eq!(k.and_then(|k| ids(&h).get(k).cloned()), Some(id), "{i}");
+        }
+    }
+    assert_eq!(ids(&h).len(), n + 2, "{:?}", ids(&h));
+    for _ in 0..acts.len() {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+    }
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+}
+
 /// 寸法（前の絞りの後も）を選んだまま図・キーで寸法を変えると、実際の窓で当たる（下の寸法の欄が、同じフレームに
 /// 積んだ編集を欄の前の値で打ち消さない）
 #[test]

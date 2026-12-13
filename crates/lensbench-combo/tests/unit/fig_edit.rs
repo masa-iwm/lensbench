@@ -1,7 +1,7 @@
 //! `lensbench_combo::fig_edit` の試験: 図・キーの編集の操作が、組合せに当てて書き出した文書と同じになる（前の当て方、
 //! 例題の全部）
 
-use lensbench_combo::combo::{Combo, ElemKind};
+use lensbench_combo::combo::{Combo, ElemKind, Pick};
 use lensbench_combo::fig_edit::{drag_from, fig_on_combo, fig_ops, FigEdit};
 use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::doc_ops::apply;
@@ -98,8 +98,20 @@ fn fig_ops_match_the_combination() {
                 if pk.kind() == ElemKind::Splitter {
                     edits.push(FigEdit::Flip(k));
                 }
-                // 消すのは remove_and_swap_ops_match_the_combination（組合せが id を付け直す違いを除いて比べる）
+                // 消す・入れ替えるのは remove_and_swap_ops_match_the_combination（組合せが id を付け直す違いを除いて比べる）
             }
+            // 差し込む: 全部の位置（最後の後も）に、間を分ける・分けない
+            for at in 0..=ids.len() {
+                for (kind, split) in [(ElemKind::Lens, true), (ElemKind::Mirror, false)] {
+                    edits.push(FigEdit::Insert {
+                        at,
+                        pick: Box::new(Pick::new(kind)),
+                        air: 7.5,
+                        split,
+                    });
+                }
+            }
+            edits.push(FigEdit::MakeStop);
             for e in &edits {
                 let Some(ops) = fig_ops(&p, st, e) else {
                     refused += 1;
@@ -173,4 +185,35 @@ fn diff(a: &serde_json::Value, b: &serde_json::Value, at: String) -> String {
         }
         _ => format!("{at}: {a} / {b}"),
     }
+}
+
+/// 要素の無い系（検出器だけ）に足すと、検出器の前に入る（組合せと同じ）
+#[test]
+fn insert_into_an_empty_system_goes_before_the_detector() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let file = root.join("examples/projects/P27_power_budget.json");
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let mut c = Combo::from_project(&v, file.parent().unwrap()).unwrap();
+    while !c.chain().is_empty() {
+        c.remove_chain(0);
+    }
+    c.freeze_ids();
+    let p = c.to_project().unwrap();
+    assert!(matches!(
+        p.blocks.last(),
+        Some(lensbench_project::Block::Detector(_))
+    ));
+    let e = FigEdit::Insert {
+        at: 0,
+        pick: Box::new(Pick::new(ElemKind::Lens)),
+        air: 7.5,
+        split: true,
+    };
+    let ops = fig_ops(&p, None, &e).unwrap().unwrap();
+    let y = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
+    let mut a = c.clone();
+    fig_on_combo(&mut a, &e);
+    let x = serde_json::to_value(a.to_project().unwrap()).unwrap();
+    assert!(x == y, "{}", diff(&x, &y, String::new()));
 }

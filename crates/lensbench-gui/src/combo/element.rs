@@ -357,10 +357,11 @@ pub(super) fn editor(
         view.save = Some(k);
     }
     if remove {
-        combo.remove_chain(k);
+        view.push(FigEdit::Remove(k));
         view.set_sel(None);
-    } else if let Some(d) = swap {
-        view.set_sel(combo.swap_chain(k, d).or(Some(k)));
+    } else if let Some(dir) = swap {
+        // 入れ替えた要素は呼ぶ側が当てた後に選び直す（`Core::apply_fig`）
+        view.push(FigEdit::Swap { k, dir });
     }
     open
 }
