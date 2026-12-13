@@ -525,10 +525,45 @@ impl Core {
     }
 
     /// 組合せの窓を当てる: 要素の欄の下書き elem は文書の操作で（[`Core::apply_elem`]）、ほかは写し c の差で
+    /// キーの編集（[`crate::combo::View::edits`]）は文書の操作で（[`Core::apply_fig`]）
     pub(super) fn apply_window(&mut self, c: Combo, elem: Option<crate::combo::ElemChange>) {
         match elem {
             Some(ch) => self.apply_elem(ch),
             None => self.apply_local(c),
+        }
+        for a in std::mem::take(&mut self.d.p.combo_view.edits) {
+            self.apply_fig(a);
+        }
+    }
+
+    /// 図・キーの編集を当てる: 文書の操作で（操作にできない形は前と同じく組合せの写しで）、ロックは見え方で
+    pub(super) fn apply_fig(&mut self, a: crate::combo::FigAct) {
+        use lensbench_combo::fig_edit::{fig_on_combo, fig_ops};
+        let e = match a {
+            crate::combo::FigAct::Lock(k) => {
+                let Some(id) = self.d.doc.view().ids().get(k).cloned() else {
+                    return;
+                };
+                let mut v = self.d.doc.gui_view().clone();
+                let (l, p) = (v.is_locked(&id), v.place_locked(&id));
+                v.set_lock(&id, !l, p);
+                self.apply_doc_view(&[], v)
+            }
+            crate::combo::FigAct::Edit(e) => {
+                let t = self.d.doc.truth();
+                let st = self.d.doc.gui_view().state.clone();
+                match t.and_then(|t| fig_ops(&t, st.as_deref(), &e)) {
+                    Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
+                    None => {
+                        let mut c = self.d.doc.combo().clone();
+                        fig_on_combo(&mut c, &e);
+                        self.apply_combo(c)
+                    }
+                }
+            }
+        };
+        if let Err(e) = e {
+            self.fail(format!("{}: {e}", tr("The change could not be applied")));
         }
     }
 

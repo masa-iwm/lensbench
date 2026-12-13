@@ -13,6 +13,7 @@ use crate::json_view::fmt_num;
 use crate::theme;
 /// 組合せの値（要素・系の条件）とプロジェクトへの書き出し
 pub(crate) use lensbench_combo::combo::*;
+use lensbench_combo::fig_edit::FigEdit;
 
 pub(crate) mod beams;
 mod bs_fields;
@@ -267,6 +268,17 @@ pub(crate) struct View {
     pub fig_rect: Option<egui::Rect>,
     /// ソルブ・ピックアップで決まる寸法。図・欄・キーでは変えず、系の今の値を出す
     pub solved: Vec<SolvedGap>,
+    /// キーで頼んだ編集（呼ぶ側が文書の操作で当てる、`Core::apply_fig`）
+    pub edits: Vec<FigAct>,
+}
+
+/// 図・キーの編集
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum FigAct {
+    /// 文書の操作にする編集
+    Edit(lensbench_combo::fig_edit::FigEdit),
+    /// 経路の k 番目の要素のロックを切り替える（見え方）
+    Lock(usize),
 }
 
 /// カタログの行をレイアウト図へドラッグするときの荷物
@@ -326,6 +338,41 @@ impl View {
             pl.decenter[self.vert()] += d;
         }
         c.set_place(l, st, pl);
+    }
+
+    /// 編集を積む
+    fn push(&mut self, e: FigEdit) {
+        self.edits.push(FigAct::Edit(e));
+    }
+
+    /// 寸法 g を d 増やす編集を積む（0 で止める。ソルブで決まる寸法・位置もロックした要素の後は変えない）
+    fn gap_by(&mut self, combo: &Combo, g: usize, d: f64) {
+        if SolvedGap::find(&self.solved, g).is_some()
+            || (g != STOP_GAP && combo.el(g).is_some_and(|p| p.fixed()))
+        {
+            return;
+        }
+        let k = (g != STOP_GAP).then_some(g);
+        // 同じ画面で前に積んだ同じ寸法の値から（写しは書き換えないので、刻みを落とさない）
+        let last = self.edits.iter().rev().find_map(|a| match a {
+            FigAct::Edit(FigEdit::Gap { k: x, t }) if *x == k => Some(*t),
+            _ => None,
+        });
+        if let Some(v) = last.or_else(|| gap_get(combo, g)) {
+            self.push(FigEdit::Gap {
+                k,
+                t: (v + d).max(0.0),
+            });
+        }
+    }
+
+    /// 経路の k 番目の要素の図の縦の偏心 d mm と傾き a° を足す編集を積む（[`View::nudge`] と同じ向き）
+    fn nudge_key(&mut self, k: usize, d: f64, a: f64) {
+        if self.fixed || (d == 0.0 && a == 0.0) {
+            return;
+        }
+        let (vert, xz) = (self.vert(), self.xz);
+        self.push(FigEdit::Nudge { k, vert, xz, d, a });
     }
 
     /// 画面の向き d（矢印キー・ドラッグ）を、要素 k の光軸に沿う量と、それに垂直な量（画面で光軸の左手、
@@ -778,6 +825,7 @@ fn insert(combo: &mut Combo, view: &mut View, p: Pick) {
 /// キーボード: [ ] で要素を選ぶ、← → で光軸に沿って動かす（寸法を選んでいればその間隔）、↑ ↓ で偏心、
 /// Shift+↑ ↓ で傾き、R で反転、Delete で外す、Ctrl+L でロック（表と同じ）、Esc でやめる。刻みは表と同じ。
 /// 寸法を選んで数を打てば書き換えを始める（表のセルと同じ）
+/// 図のキー: 選ぶ・寸法と要素を動かす・ロック・反転・消す。編集は [`View::edits`] に積む（組合せは変えない）
 fn keys(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
     let n = combo.len();
     // 経路に沿った要素（ロックしていない）。ロックは中身だけを止め、動かすのはできる
@@ -822,8 +870,8 @@ fn keys(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
             // PageUp/PageDown は選んだ寸法を矢印の 10 倍で増減する（表と同じ）
             Key::PageUp | Key::PageDown if view.dim.is_some() => {
                 let d = crate::widgets::num::PAGE * if key == Key::PageUp { step } else { -step };
-                if let Some(mut v) = view.dim.and_then(|g| gap_mut(combo, &view.solved, g)) {
-                    *v = (*v + d).max(0.0);
+                if let Some(g) = view.dim {
+                    view.gap_by(combo, g, d);
                 }
             }
             // 3D 表示では矢印キーは図を回す（view3d）
@@ -842,9 +890,7 @@ fn keys(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
                     } else {
                         -step
                     };
-                    if let Some(mut v) = gap_mut(combo, &view.solved, g) {
-                        *v = (*v + d).max(0.0);
-                    }
+                    view.gap_by(combo, g, d);
                 } else if let Some(k) = view
                     .sel
                     .filter(|&k| combo.el(k).is_some_and(|p| !p.fixed()))
@@ -854,51 +900,42 @@ fn keys(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
                     let (a, n) = view.along_key(k, dv);
                     if a != 0.0 {
                         if !view.before_solved(k) {
-                            combo.shift(k, step * a.signum() as f64);
+                            view.push(FigEdit::Shift {
+                                k,
+                                d: step * a.signum() as f64,
+                            });
                         }
                     } else {
                         let d = fine * n.signum() as f64;
-                        let st = combo.active_state().map(str::to_string);
-                        let Some(l) = combo.chain().get(k).map(|s| s.loc.clone()) else {
-                            continue;
-                        };
-                        let Some(kind) = combo.get(&l).map(Pick::kind) else {
+                        let Some(kind) = combo.el(k).map(Pick::kind) else {
                             continue;
                         };
                         if m.shift {
-                            view.nudge(combo, &l, st.as_deref(), 0.0, d * 10.0);
+                            view.nudge_key(k, 0.0, d * 10.0);
                         } else if kind != ElemKind::Mirror && kind != ElemKind::Stop {
-                            view.nudge(combo, &l, st.as_deref(), d, 0.0);
+                            view.nudge_key(k, d, 0.0);
                         }
                     }
                 }
             }
             Key::L if m.command => {
-                if let Some(p) = view.sel.and_then(|k| combo.el_mut(k)) {
-                    p.set_locked(!p.locked());
+                if let Some(k) = view.sel.filter(|&k| k < n) {
+                    view.edits.push(FigAct::Lock(k));
                 }
             }
             Key::R if m.is_none() => {
-                if let Some(p) = view
+                if let Some(k) = view
                     .sel
-                    .filter(|&k| free(combo, k))
-                    .and_then(|k| combo.el_mut(k))
-                    .filter(|p| p.can_reverse())
+                    .filter(|&k| free(combo, k) && combo.el(k).is_some_and(|p| p.can_reverse()))
                 {
-                    {
-                        let v = !p.reversed();
-                        p.set_reversed(v);
-                    }
+                    view.push(FigEdit::Reverse(k));
                 }
             }
             Key::F if m.is_none() => {
-                if let Some(p) = view
-                    .sel
-                    .filter(|&k| free(combo, k))
-                    .and_then(|k| combo.el_mut(k))
-                    .filter(|p| p.kind() == ElemKind::Splitter)
-                {
-                    p.edit_bs(|b| b.bs_flip = !b.bs_flip);
+                if let Some(k) = view.sel.filter(|&k| {
+                    free(combo, k) && combo.el(k).is_some_and(|p| p.kind() == ElemKind::Splitter)
+                }) {
+                    view.push(FigEdit::Flip(k));
                 }
             }
             Key::Delete => {
@@ -907,7 +944,7 @@ fn keys(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
                     .sel
                     .filter(|&k| combo.el(k).is_some_and(|p| !p.fixed()))
                 {
-                    combo.remove_chain(k);
+                    view.push(FigEdit::Remove(k));
                     view.set_sel(None);
                     view.dim = None;
                 }

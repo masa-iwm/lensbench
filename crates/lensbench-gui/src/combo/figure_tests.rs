@@ -240,6 +240,17 @@ impl Fig {
                         )
                     });
                     keys(ui, combo, view);
+                    // 呼ぶ側（`Core::apply_fig`）の代わりに、キーの編集を組合せに当てる
+                    for a in std::mem::take(&mut view.edits) {
+                        match a {
+                            FigAct::Edit(e) => lensbench_combo::fig_edit::fig_on_combo(combo, &e),
+                            FigAct::Lock(k) => {
+                                if let Some(p) = combo.el_mut(k) {
+                                    p.set_locked(!p.locked());
+                                }
+                            }
+                        }
+                    }
                 }
                 let painter = ui.painter_at(rect);
                 let (xf, inner) = xform(ui, rect, &resp, combo, d, view).unwrap();
@@ -486,6 +497,16 @@ fn figure_keys() {
     assert!(close(gap_get(&f.combo, 1), v + 10.1));
     f.key(Key::PageDown, none);
     assert!(close(gap_get(&f.combo, 1), v + 9.1));
+    // 1 つの画面に 2 回来たキーは 2 回分（積んだ値から足す）
+    let right = egui::Event::Key {
+        key: Key::ArrowRight,
+        physical_key: None,
+        pressed: true,
+        repeat: true,
+        modifiers: none,
+    };
+    f.frame(vec![right.clone(), right]);
+    assert!(close(gap_get(&f.combo, 1), v + 9.3));
     f.key(Key::Enter, none);
     assert_eq!(f.view.edit.as_ref().map(|e| e.0), Some(1));
     f.frame(Vec::new());

@@ -806,6 +806,73 @@ fn element_drafts_go_through_document_ops() {
     assert!(!h.state().c.d.doc.gui_view().is_locked("L3"));
 }
 
+/// 図のキーの編集（寸法・動かす・偏心と傾き・反転・ロック）が文書の操作と見え方で当たり、元に戻せる
+#[test]
+fn figure_keys_go_through_document_ops() {
+    use crate::combo::FigAct;
+    use lensbench_combo::fig_edit::FigEdit;
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P6_states_focus_group.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let p0 = h.state_mut().c.d.doc.project();
+    let k = h
+        .state()
+        .c
+        .d
+        .doc
+        .view()
+        .ids()
+        .iter()
+        .position(|x| x == "L3")
+        .expect("L3");
+    let acts = [
+        FigAct::Edit(FigEdit::Gap {
+            k: Some(k),
+            t: 30.0,
+        }),
+        FigAct::Edit(FigEdit::Shift { k, d: 0.5 }),
+        FigAct::Edit(FigEdit::Nudge {
+            k,
+            vert: 1,
+            xz: false,
+            d: 0.1,
+            a: 0.5,
+        }),
+        FigAct::Edit(FigEdit::Reverse(k)),
+        FigAct::Lock(k),
+    ];
+    for (i, a) in acts.iter().enumerate() {
+        let before = h.state_mut().c.d.doc.project();
+        // 前と同じく組合せの写しで当てる形ではない
+        if let FigAct::Edit(e) = a {
+            let t = h.state_mut().c.d.doc.truth().unwrap();
+            assert!(
+                lensbench_combo::fig_edit::fig_ops(&t, None, e).is_some(),
+                "{i}"
+            );
+        }
+        h.state_mut().c.apply_fig(a.clone());
+        settle(&mut h);
+        assert_eq!(h.state().test_state()["status_error"], false, "{i}");
+        if matches!(a, FigAct::Lock(_)) {
+            assert!(h.state().c.d.doc.gui_view().is_locked("L3"));
+        } else {
+            assert_ne!(before, h.state_mut().c.d.doc.project(), "{i}");
+        }
+    }
+    for _ in 0..acts.len() {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+    }
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+    assert!(!h.state().c.d.doc.gui_view().is_locked("L3"));
+}
+
 /// まとめた表の編集（貼り付けなど）の途中で断られたら、先に当てた操作も戻す: 組合せだけでなく正の文書も前のまま
 #[test]
 fn refused_batch_restores_the_document() {

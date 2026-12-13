@@ -14,6 +14,7 @@ mod doc_edit;
 mod doc_round_speed;
 mod elem_doc;
 mod face_edit;
+mod fig_edit;
 mod rows;
 mod sys_doc;
 mod sysset_diff;

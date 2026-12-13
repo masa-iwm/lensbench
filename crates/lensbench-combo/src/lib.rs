@@ -17,6 +17,7 @@ pub mod shared;
 pub mod doc_edit;
 pub mod elem_doc;
 pub mod face_edit;
+pub mod fig_edit;
 pub mod i18n;
 pub mod row_view;
 pub mod sys_doc;
