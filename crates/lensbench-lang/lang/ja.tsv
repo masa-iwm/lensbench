@@ -168,6 +168,7 @@ user term {}: non-finite residual	ユーザーの項 {}: 有限でない残差
 no configurations	構成がありません
 no merit function terms	メリットファンクションの項がありません
 {k} must be 0 or more ({v})	{k} は 0 以上に（{v}）
+n_max must be 16 or more	n_max は 16 以上に
 must be 0 or more ({v})	0 以上に（{v}）
 damping must be a positive number ({})	damping は正の数に（{}）
 variable {q}: moving the object point is not system data	変数 {q}: 物点の移動はシステムのデータではありません
@@ -3225,6 +3226,7 @@ surfaces {first} to {last} (from 1 to the image surface {img}, first ≤ last)	�
 no field point could be fitted ({why})	フィッティングできた視野の点がありません（{why}）
 no point inside the grid	グリッドの中に点がありません
 the automatic pupil sampling is large (up to {n} at field {f1}, chosen from the wavefront slope) and takes long; setting a smaller {param} is faster but undersamples the wavefront phase	自動で選んだ瞳の標本が多く（最大 {n}、視野 {f1}。波面の勾配から選んだ値）、計算に時間がかかります。{param} を小さく指定すると速くなりますが、波面の位相の標本が足りなくなります
+the automatic pupil sampling was capped at n_max {} (the wavefront slope asks for {want} at field {}): the wavefront phase is undersampled and the MTF may be wrong; omit n_max or give n to sample it fully	瞳の自動の標本数を n_max {} で止めました（波面の勾配からは視野 {} で {want}）: 波面の位相の標本が足りず、MTF が誤っているかもしれません。n_max を省くか n を指定すると十分に標本を取ります
 the shared session was already created	共通の場はもう作られています
 gui_open needs a GUI in the same process (start with lensbench serve --gui)	gui_open には同じプロセスの GUI が要ります（lensbench serve --gui で起動）
 the air block is not in the project	空気のブロックがプロジェクトにありません

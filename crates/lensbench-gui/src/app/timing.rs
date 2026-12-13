@@ -44,6 +44,24 @@ impl Coarse {
     }
 }
 
+/// GUI の回折 MTF の自動の点数の上限（`mtf` の `n_max`）
+const GUI_MTF_N_MAX: usize = 256;
+
+/// 解析の要求の引数（[`Core::analysis_params`] の値 p から取り出し、[`cap_mtf_points`] を当てる）
+pub(super) fn request_args(cmd: &str, p: &mut Value) -> Map<String, Value> {
+    let mut a = p.as_object_mut().map(std::mem::take).unwrap_or_default();
+    cap_mtf_points(cmd, &mut a);
+    a
+}
+
+/// 回折 MTF の要求の引数に、自動の点数の上限 [`GUI_MTF_N_MAX`] を足す（収差の大きい途中の系で、開いた直後に数十秒
+/// かからないように。超えた視野は解析が注意を出す）。点数・上限を書いていれば足さない。設定のファイルには入れない
+pub(super) fn cap_mtf_points(cmd: &str, args: &mut Map<String, Value>) {
+    if cmd == "mtf" && !args.contains_key("n") && !args.contains_key("n_max") {
+        args.insert("n_max".into(), json!(GUI_MTF_N_MAX));
+    }
+}
+
 /// 粗い格子の上限（瞳・像の格子の一辺、重なりの積分の点 n）
 const COARSE_GRID: u64 = 64;
 
@@ -236,6 +254,22 @@ pub(super) fn result_line(r: &AnaRes) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 回折 MTF の要求だけ、点数も上限も書いていなければ上限を足す
+    #[test]
+    fn mtf_requests_cap_the_automatic_points() {
+        let mut a = Map::new();
+        cap_mtf_points("mtf", &mut a);
+        assert_eq!(a.get("n_max"), Some(&json!(GUI_MTF_N_MAX)));
+        for given in [json!({"n": 64}), json!({"n_max": 1024})] {
+            let mut a = given.as_object().unwrap().clone();
+            cap_mtf_points("mtf", &mut a);
+            assert_eq!(Value::Object(a), given);
+        }
+        let mut a = Map::new();
+        cap_mtf_points("mtf-focus", &mut a);
+        assert!(a.is_empty());
+    }
 
     /// 指定のない格子・上限より大きい格子だけ粗くし、何も粗くしなければ下書きにしない
     #[test]

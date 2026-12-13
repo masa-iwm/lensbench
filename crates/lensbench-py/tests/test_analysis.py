@@ -104,7 +104,7 @@ def test_errors(b0):
     with pytest.raises(TypeError):
         b0.mtf(nosuch=1)
     with pytest.raises(TypeError):
-        b0.mtf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+        b0.mtf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
     with pytest.raises(ValueError):
         b0.mtf(2, freqs=[20.0], method="x")
     with pytest.raises(ValueError):

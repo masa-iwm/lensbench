@@ -415,3 +415,46 @@ fn huygens_mtf_part_agrees_with_fft() {
         }
     }
 }
+
+/// 自動の点数の上限 n_max（GUI が 256 を渡す）: 波面の傾きが上限より多くを求める視野だけ上限で求め、注意を出す。上限が
+/// 足りれば上限なしと同じ値で注意なし。n を書けば使わない
+#[test]
+fn mtf_n_max_caps_only_the_automatic_points() {
+    let (s, _) = load("A0");
+    let base = run(&s, "mtf", json!({"freq_steps": 4}));
+    let pupils = |v: &Value| -> Vec<u64> {
+        v["mtf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["pupil"].as_u64().unwrap())
+            .collect()
+    };
+    let auto = pupils(&base);
+    let top = *auto.iter().max().unwrap();
+    assert!(top > 16, "{auto:?}");
+    let same = run(&s, "mtf", json!({"freq_steps": 4, "n_max": top}));
+    assert_eq!(same["mtf"], base["mtf"]);
+    assert!(
+        same["warnings"].as_array().is_none_or(|w| w.is_empty()),
+        "{}",
+        same["warnings"]
+    );
+    let cap = run(&s, "mtf", json!({"freq_steps": 4, "n_max": 16}));
+    assert!(pupils(&cap).iter().all(|&n| n == 16), "{:?}", pupils(&cap));
+    let w = cap["warnings"].as_array().unwrap();
+    assert_eq!(w.len(), 1, "{w:?}");
+    let w = w[0].as_str().unwrap();
+    assert!(
+        w.contains("capped at n_max 16") && w.contains(&format!("asks for {top}")),
+        "{w}"
+    );
+    let given = run(&s, "mtf", json!({"freq_steps": 4, "n_max": 16, "n": 32}));
+    assert!(pupils(&given).iter().all(|&n| n == 32));
+    let e = Analyses::builtin()
+        .get("mtf")
+        .unwrap()
+        .run_json(&Cx::new(&s), &json!({"n_max": 8}))
+        .unwrap_err();
+    assert!(e.to_string().contains("n_max"), "{e}");
+}

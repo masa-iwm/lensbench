@@ -1022,7 +1022,7 @@ class System:
         (terms of the default merit, then terms in order), each multiplied by the square root of its weight
         """
 
-    def mtf(self, field: int | None = None, wave: int | None = None, freqs: Sequence[float] | None = None, max_freq: float | None = None, freq_steps: int = 20, n: int | None = None, method: Literal["auto", "interp", "direct", "fft"] = "auto", each_wave: bool = False, polarization: bool = False, axes: Literal["field", "pupil"] = "field", part: Literal["modulus", "real", "imaginary", "phase", "square"] = "modulus", phase_unit: Literal["deg", "rad"] = "deg", show_diff_limit: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def mtf(self, field: int | None = None, wave: int | None = None, freqs: Sequence[float] | None = None, max_freq: float | None = None, freq_steps: int = 20, n: int | None = None, method: Literal["auto", "interp", "direct", "fft"] = "auto", each_wave: bool = False, polarization: bool = False, axes: Literal["field", "pupil"] = "field", part: Literal["modulus", "real", "imaginary", "phase", "square"] = "modulus", phase_unit: Literal["deg", "rad"] = "deg", show_diff_limit: bool = False, n_max: int | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Diffraction MTF (modulation, tangential and sagittal). Polychromatic if wave is omitted
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
@@ -1039,6 +1039,7 @@ class System:
             part: Value: modulus (MTF, default), real, imaginary or phase of the OTF (OpticStudio's MTF type). The phase is relative to the chief ray image point of each wavelength. square: the square-wave MTF (response to a bar target, from the series 4/π Σ (−1)^((k−1)/2) MTF(k f)/k over odd k up to the cutoff, as in OpticStudio's Square Wave type)
             phase_unit: Unit of the phase (part phase): deg (default, as in OpticStudio) or rad
             show_diff_limit: Also output the diffraction-limited MTF ("diffraction_limit": an aberration-free circular pupil with the on-axis cutoff of each wavelength, weighted by the wavelength weights when polychromatic; the square-wave MTF of it with part square), as OpticStudio's Show Diffraction Limit. Only with part modulus or square
+            n_max: Upper limit of the automatic n (when n is omitted). If the OPD slope of a field asks for more, that field uses n_max and a warning says the wavefront phase is undersampled (the GUI sets 256 so that a strongly aberrated system opens quickly)
 
         The same as System.run("mtf", ...): threads is the number of threads, figure=True adds the figure
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.

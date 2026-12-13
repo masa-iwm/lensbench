@@ -222,6 +222,7 @@ fn doc_unit(doc: &str) -> Option<String> {
 fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
     Some(match (cmd, name) {
         ("mtf" | "mtf-focus" | "mtf-field" | "mtf-map" | "geo-mtf", "n") => "Quadrature points",
+        ("mtf", "n_max") => "Max automatic points",
         ("wavefront" | "zernike" | "zernike-field" | "full-field-aberration", "n") => "Grid size",
         ("zernike" | "zernike-field" | "full-field-aberration", "vertex") => "Reference to vertex",
         ("zernike" | "zernike-field" | "full-field-aberration", "subaperture") => "Subaperture",

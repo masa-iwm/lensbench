@@ -755,7 +755,7 @@ impl Core {
         }
         match Self::analysis_params(cfg, self.cutoff()) {
             Ok(mut p) => {
-                let mut args = p.as_object_mut().map(std::mem::take).unwrap_or_default();
+                let mut args = timing::request_args(&cfg.cmd, &mut p);
                 let coarse = coarse
                     && timing::coarse_args(&cfg.cmd, &args, self.full_result(id)).is_some_and(
                         |a| {

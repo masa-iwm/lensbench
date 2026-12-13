@@ -446,6 +446,7 @@ Interference / propagation	干渉・伝搬
 Tables / system	表・システム
 Extra analyses	追加の解析
 Quadrature points	求積点の数
+Max automatic points	自動の求積点の数の上限
 Grid size	グリッドサイズ
 Pupil grid	瞳のグリッドサイズ
 Input samples	入力のサンプル数

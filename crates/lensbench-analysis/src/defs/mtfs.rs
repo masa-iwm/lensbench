@@ -69,6 +69,9 @@ pub(super) struct MtfParams {
     pub phase_unit: PhaseUnit,
     /// Also output the diffraction-limited MTF ("diffraction_limit": an aberration-free circular pupil with the on-axis cutoff of each wavelength, weighted by the wavelength weights when polychromatic; the square-wave MTF of it with part square), as OpticStudio's Show Diffraction Limit. Only with part modulus or square
     pub show_diff_limit: bool,
+    /// Upper limit of the automatic n (when n is omitted). If the OPD slope of a field asks for more, that field uses n_max and a warning says the wavefront phase is undersampled (the GUI sets 256 so that a strongly aberrated system opens quickly)
+    #[schemars(extend("x-min" = 16))]
+    pub n_max: Option<usize>,
 }
 
 impl Default for MtfParams {
@@ -80,6 +83,7 @@ impl Default for MtfParams {
             max_freq: None,
             freq_steps: 20,
             n: None,
+            n_max: None,
             method: MtfHow::Auto,
             each_wave: false,
             polarization: false,
@@ -300,11 +304,37 @@ impl Analysis for Mtf {
                 "show_diff_limit is for part modulus and square".into(),
             ));
         }
+        if p.n_max.is_some_and(|m| m < 16) {
+            return Err(Error::Invalid("n_max must be 16 or more".into()));
+        }
         let square = p.part == OtfType::Square;
         let fl = fields(s, p.field)?;
-        let mtf_row = |i: usize| -> Result<MtfRow> {
+        // 視野 i の点数: n か、自動（n_max があれば、波長ごとの自動の点数の最大が n_max を超えるとき n_max）と、上限で
+        // 止めたときの自動の点数
+        let points = |f: FieldSel| -> Result<(Option<usize>, Option<usize>)> {
+            let (None, Some(m)) = (p.n, p.n_max) else {
+                return Ok((p.n, None));
+            };
+            let ws: Vec<usize> = match w {
+                Some(w) => vec![w],
+                None => (0..s.wavelengths.len())
+                    .filter(|&k| s.weights[k] > 0.0)
+                    .collect(),
+            };
+            let mut want = 0;
+            for k in ws {
+                want = want.max(analysis::mtf_points(analysis::opd_slope_max(s, f, k)?));
+            }
+            Ok(if want > m {
+                (Some(m), Some(want))
+            } else {
+                (None, None)
+            })
+        };
+        let mtf_row = |i: usize| -> Result<(MtfRow, Option<usize>)> {
             let fs0 = freqs_for(s, i, w, &p.freqs, p.max_freq, p.freq_steps, p.axes)?;
             let f = FieldSel::Index(i);
+            let (n, capped) = points(f)?;
             // 矩形波は級数の k f の正弦波の MTF も求める（遮断周波数まで）
             let top = if square {
                 top_cutoff(s, f, w, p.axes)?
@@ -326,7 +356,7 @@ impl Analysis for Mtf {
             let pa = pol_amp(s, i, w, p.polarization)?;
             let pa = pa.as_ref().map(|a| a as &dyn PupilAmp);
             let row = if p.each_wave {
-                let mw = analysis::mtf_waves_amp(s, f, p.n, &fs, method, pa, p.axes.core())?;
+                let mw = analysis::mtf_waves_amp(s, f, n, &fs, method, pa, p.axes.core())?;
                 let mut r = MtfRow::of(i, fin(mw.poly)?);
                 let waves = mw
                     .waves
@@ -350,7 +380,7 @@ impl Analysis for Mtf {
                         s,
                         f,
                         Waves::all_or(w),
-                        p.n,
+                        n,
                         &fs,
                         method,
                         None,
@@ -360,7 +390,7 @@ impl Analysis for Mtf {
                     .and_then(fin)?,
                 )
             };
-            Ok(row)
+            Ok((row, capped))
         };
         // 進み具合は視野 × 波長ごと（each_wave も波長ごと）
         let rows = lensbench_core::par::with_steps("mtf", steps_total(s, fl.len(), w), || {
@@ -368,6 +398,20 @@ impl Analysis for Mtf {
         })?;
         let mut warnings = coat_notes(s, p.polarization)?;
         let v = skip_vignetted(rows, &mut warnings)?;
+        // 上限で止めた視野（自動の点数のいちばん大きい視野、同じなら番号の小さい方）
+        if let Some((r, want)) = v
+            .iter()
+            .rev()
+            .filter_map(|(r, c)| Some((r, (*c)?)))
+            .max_by_key(|x| x.1)
+        {
+            warnings.push(format!(
+                "the automatic pupil sampling was capped at n_max {} (the wavefront slope asks for {want} at field {}): the wavefront phase is undersampled and the MTF may be wrong; omit n_max or give n to sample it fully",
+                p.n_max.unwrap_or(0),
+                r.field
+            ));
+        }
+        let v: Vec<MtfRow> = v.into_iter().map(|x| x.0).collect();
         let used: Vec<(usize, usize)> = v
             .iter()
             .filter_map(|r| Some((r.field - 1, r.pupil?)))
