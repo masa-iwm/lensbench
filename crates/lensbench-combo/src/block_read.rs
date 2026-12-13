@@ -248,9 +248,20 @@ impl BlockRead for Block {
             // カタログの鏡は径を品が持つ（上書きが無ければ 1 インチの半分で描く）
             ElemKind::Mirror if self.mirror_semi() == 0.0 && self.mirror_source().is_some() => 12.7,
             ElemKind::Mirror => self.mirror_semi(),
-            ElemKind::Lens | ElemKind::Plate => {
-                self.lens_rows().iter().map(|r| r.semi).fold(0.0, f64::max)
-            }
+            // 面の半直径の最大（"auto" は 0）。図が毎画面読むので、面を JSON の行にしない
+            ElemKind::Lens | ElemKind::Plate => match self {
+                Block::Lens {
+                    source: lensbench_project::LensSource::Surfaces { surfaces },
+                    ..
+                } => surfaces
+                    .iter()
+                    .map(|q| match q.semi {
+                        Some(Semi::Value(v)) => v,
+                        _ => 0.0,
+                    })
+                    .fold(0.0, f64::max),
+                _ => 0.0,
+            },
             ElemKind::Splitter => self.bs().semi,
             _ => 12.7,
         }

@@ -4,7 +4,7 @@
 
 use lensbench_project::doc_ops::{self, DocOp};
 use lensbench_project::finish::FinishSpec;
-use lensbench_project::{Beam, Project};
+use lensbench_project::{Beam, Block, Project};
 use serde_json::{Map, Value};
 
 /// 要素のブロックの種類（[`lensbench_project::Block`] の空気・群・検出器のほか）
@@ -15,26 +15,28 @@ const ELEMS: [&str; 9] = [
 /// 文書 p の要素のブロック（空気・群・検出器を除き、群の中と BS の口の先も）の id と種類（`type`）を、id のある
 /// ものだけ文書の順に
 pub fn elem_types(p: &Project) -> Vec<(String, String)> {
-    fn walk(bs: &Value, out: &mut Vec<(String, String)>) {
-        for b in bs.as_array().into_iter().flatten() {
-            let ty = b["type"].as_str().unwrap_or_default();
+    // 型のまま辿る（図・欄が毎画面読むので、ブロックを JSON にしない）。順は JSON の
+    // `lensbench_project::BLOCK_LISTS`（群の中、BS の口 B・C・D の先）と同じ
+    fn walk(bs: &[Block], out: &mut Vec<(String, String)>) {
+        for b in bs {
             // 検出器のブロックは登録した種類の名前を `type` に持つ（組合せでは要素でなく系の検出器）
-            if ELEMS.contains(&ty) {
-                if let Some(id) = b["id"].as_str().filter(|s| !s.is_empty()) {
-                    out.push((id.to_string(), ty.to_string()));
-                }
+            let ty = b.type_name();
+            if ELEMS.contains(&ty) && !b.id().is_empty() {
+                out.push((b.id().to_string(), ty.to_string()));
             }
-            for k in lensbench_project::BLOCK_LISTS {
-                if let Some(sub) = b.pointer(k) {
-                    walk(sub, out);
+            match b {
+                Block::Group { blocks, .. } => walk(blocks, out),
+                Block::Splitter { spec, .. } => {
+                    for k in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                        walk(k, out);
+                    }
                 }
+                _ => {}
             }
         }
     }
     let mut out = Vec::new();
-    if let Ok(v) = serde_json::to_value(&p.blocks) {
-        walk(&v, &mut out);
-    }
+    walk(&p.blocks, &mut out);
     out
 }
 

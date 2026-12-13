@@ -1,5 +1,6 @@
 //! 文書の行（`lensbench_project::rows`）が、組合せの経路に沿った要素の並び（`Combo::chain`）と同じになる
 
+use lensbench_combo::block_read::BlockRead;
 use lensbench_combo::combo::{Combo, ElemKind};
 use lensbench_combo::combo_tree::Gap;
 use lensbench_combo::row_view;
@@ -40,6 +41,23 @@ fn same_rows(c: &Combo, name: &str, bad: &mut Vec<String>) {
                 if a != b {
                     bad.push(format!("{name} {k} {}: kind {a:?} != {b:?}", x.id));
                     return;
+                }
+                // 図の要素の半径（面を JSON の行にせず読む）が、面の行の半直径の最大と同じ
+                if matches!(a, ElemKind::Lens | ElemKind::Plate) {
+                    let rs = x
+                        .block
+                        .lens_rows()
+                        .iter()
+                        .map(|r| r.semi)
+                        .fold(0.0, f64::max);
+                    if x.block.drawn_semi() != rs {
+                        bad.push(format!(
+                            "{name} {k} {}: semi {} != {rs}",
+                            x.id,
+                            x.block.drawn_semi()
+                        ));
+                        return;
+                    }
                 }
                 let (a, b) = (row_view::label(x), pk.label().trim().to_string());
                 if a != b {
