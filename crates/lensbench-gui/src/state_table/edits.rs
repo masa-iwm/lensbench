@@ -3,6 +3,7 @@
 use super::{apply_picks, picks, Cx, FaceNow, Item, Val, View};
 use crate::combo::Combo;
 use crate::combo_tree::Loc;
+use crate::gui_view::GuiView;
 use lensbench_combo::sys_parts::SysParts;
 use serde_json::Value;
 
@@ -34,6 +35,16 @@ pub(crate) enum McEdit {
     AddRow(Item),
     /// 行を消す: どの状態の値も基本の値に戻し、行のピックアップも外す（コメント行は含まない）
     RemoveRows(Vec<Item>),
+    /// 今の状態（None は基本）にする（見え方）
+    Current(Option<String>),
+    /// コメント行を足す（見え方。状態が無ければ構成を 2 つ足す）
+    AddComment,
+    /// コメント行（番号）を消す（見え方。後ろの行の番号が詰まる）
+    RemoveComments(Vec<usize>),
+    /// 表の行の並びをこの順にする（見え方）
+    Order(Vec<Item>),
+    /// 状態を写し、行 rows をどれもその状態のピックアップにした状態をその右に足す
+    WithPicks(String, Vec<Item>),
 }
 
 impl McEdit {
@@ -77,8 +88,133 @@ impl McEdit {
                     super::remove_row_values(c, it, &view.base_cache, now);
                 }
             }
+            McEdit::Current(s) => c.state.clone_from(s),
+            McEdit::AddComment => super::add_comment(c),
+            McEdit::RemoveComments(ks) => {
+                let mut ks = ks.clone();
+                ks.sort_unstable_by(|a, b| b.cmp(a));
+                for k in ks {
+                    super::remove_row_values(c, &Item::Comment(k), &view.base_cache, now);
+                }
+            }
+            McEdit::Order(rows) => picks::set_order(c, rows),
+            McEdit::WithPicks(n, rows) => {
+                picks::add_state_with_picks(c, n, rows);
+            }
         }
         apply_picks(c, &view.base_cache, now);
+    }
+
+    /// 状態の列を足す・消す・名前を変える編集の後の見え方（[`Combo::add_state`]・`remove_state`・`rename_state` と
+    /// 同じく、足した状態を今の状態にし、写した状態のコメントと「状態だけの値を使う」の印を写す）。見え方が変わら
+    /// ない編集は None
+    pub(crate) fn view_after(&self, v: &GuiView, c: &Combo) -> Option<GuiView> {
+        let mut v = v.clone();
+        let add = |v: &mut GuiView, name: &str, from: Option<&str>| {
+            if let Some(f) = from.filter(|f| c.has_state(f)) {
+                for m in &mut v.mc_comments {
+                    if let Some(t) = m.values.get(f).cloned() {
+                        m.values.insert(name.to_string(), t);
+                    }
+                }
+                if v.sys_own.contains(f) {
+                    v.sys_own.insert(name.to_string());
+                }
+            }
+            v.state = Some(name.to_string());
+        };
+        match self {
+            McEdit::AddState { name, from, .. } => add(&mut v, name, from.as_deref()),
+            McEdit::WithPicks(n, _) => add(&mut v, &c.free_state_name(n), Some(n)),
+            McEdit::RemoveState(n) => {
+                for m in &mut v.mc_comments {
+                    m.values.remove(n);
+                }
+                v.sys_own.remove(n);
+                if v.state.as_deref() == Some(n) {
+                    v.state = None;
+                }
+            }
+            McEdit::RenameState(a, b) => {
+                for m in &mut v.mc_comments {
+                    if let Some(t) = m.values.remove(a) {
+                        m.values.insert(b.clone(), t);
+                    }
+                }
+                if v.sys_own.remove(a) {
+                    v.sys_own.insert(b.clone());
+                }
+                if v.state.as_deref() == Some(a) {
+                    v.state = Some(b.clone());
+                }
+            }
+            _ => return None,
+        }
+        Some(v)
+    }
+
+    /// 見え方の編集（今の状態・コメント行・行の並び）: 文書の操作（コメント行を足すときに足す状態）と、編集した
+    /// 見え方 v。見え方の編集でなければ None
+    pub(crate) fn view_edit(
+        &self,
+        v: &GuiView,
+        c: &Combo,
+    ) -> Option<(Vec<lensbench_project::doc_ops::DocOp>, GuiView)> {
+        use lensbench_project::doc_ops::DocOp;
+        let mut v = v.clone();
+        let mut ops = Vec::new();
+        match self {
+            McEdit::Current(s) => v.state.clone_from(s),
+            McEdit::AddComment => {
+                // 状態が無ければ構成を 2 つ足す（組合せの add_comment と同じ）
+                if c.state_count() == 0 {
+                    ops.push(DocOp::AddState {
+                        state: "Config 1".into(),
+                        from: None,
+                        after: None,
+                    });
+                    ops.push(DocOp::AddState {
+                        state: "Config 2".into(),
+                        from: Some("Config 1".into()),
+                        after: None,
+                    });
+                    v.state = Some("Config 2".into());
+                }
+                v.mc_comments.push(Default::default());
+            }
+            McEdit::RemoveComments(ks) => {
+                // 番号の大きい順に消す（消すと後ろの番号が詰まる）
+                let mut ks = ks.clone();
+                ks.sort_unstable_by(|a, b| b.cmp(a));
+                ks.dedup();
+                for k in ks {
+                    if k >= v.mc_comments.len() {
+                        continue;
+                    }
+                    v.mc_comments.remove(k);
+                    v.mc_order = picks::comment_removed(&v.mc_order, k);
+                }
+            }
+            McEdit::Order(rows) => v.mc_order = picks::order_of(c, rows),
+            McEdit::Set(Item::Comment(k), st, Val::Text(t)) => {
+                let m = v.mc_comments.get_mut(*k)?;
+                match st {
+                    // 基本と同じ文は状態の値にしない
+                    Some(n) if *t == m.base => {
+                        m.values.remove(n);
+                    }
+                    Some(n) => {
+                        m.values.insert(n.clone(), t.clone());
+                    }
+                    None => m.base.clone_from(t),
+                }
+            }
+            McEdit::Clear(Item::Comment(k), n) => {
+                v.mc_comments.get_mut(*k)?.values.remove(n);
+            }
+            _ => return None,
+        }
+        Some((ops, v))
     }
 
     /// 文書 t の操作（組合せ c は行の場所を id に引くため）。操作にできなければ None
@@ -91,6 +227,9 @@ impl McEdit {
     ) -> Option<Result<EditOps, String>> {
         use lensbench_combo::doc_edit as de;
         use lensbench_project::doc_ops::DocOp;
+        if let McEdit::WithPicks(n, rows) = self {
+            return Some(Ok(with_picks_ops(t, c, n, rows)?));
+        }
         // ピックアップのある表は、状態の列の編集だけを組合せの写しに当てて（ピックアップの先も当てて）差を操作に
         // する（基本の列の編集はピックアップの先の状態も変わる）
         if picks::any(c) || t.states.iter().any(|s| !s.picks.is_empty()) {
@@ -401,4 +540,42 @@ fn all_picks(c: &Combo) -> std::collections::BTreeMap<String, Value> {
         .flatten()
         .filter_map(|s| Some((s["name"].as_str()?.to_string(), s.get("picks")?.clone())))
         .collect()
+}
+
+/// 状態 n を写し、行 rows をどれも n のピックアップにした状態を n の右に足す操作（足した状態の値は n と同じ）。
+/// ピックアップは組合せの写しに置いて文書に書く形にする。id の無い空気の行は先に空気に id を付ける
+fn with_picks_ops(
+    t: &lensbench_project::Project,
+    c: &Combo,
+    n: &str,
+    rows: &[Item],
+) -> Option<EditOps> {
+    use lensbench_project::doc_ops::DocOp;
+    let mut a = c.clone();
+    let name = picks::add_state_with_picks(&mut a, n, rows)?;
+    let mut ops = Vec::new();
+    let mut q = std::borrow::Cow::Borrowed(t);
+    for it in rows {
+        let Item::Air(id) = it else { continue };
+        if picks::pick_of(&a, it, &name).is_none() {
+            continue;
+        }
+        let (o, _) = lensbench_combo::doc_edit::name_air_ops(&q, id)?;
+        if !o.is_empty() {
+            q = std::borrow::Cow::Owned(lensbench_project::doc_ops::apply(&q, &o).ok()?);
+            ops.extend(o);
+        }
+    }
+    ops.extend([DocOp::AddState {
+        state: name.clone(),
+        from: Some(n.to_string()),
+        after: Some(n.to_string()),
+    }]);
+    if let Some(q) = all_picks(&a).remove(&name) {
+        ops.push(DocOp::SetPicks {
+            state: name,
+            picks: serde_json::from_value(q).ok()?,
+        });
+    }
+    Some((ops, None))
 }

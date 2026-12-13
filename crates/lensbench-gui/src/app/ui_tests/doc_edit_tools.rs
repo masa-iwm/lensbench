@@ -141,3 +141,111 @@ fn motions_go_through_document_ops() {
     }
     assert!(n > 5, "{n}");
 }
+
+/// 多重構成の表の見え方の編集（今の状態・コメント行・行の並び）とピックアップつきの構成を足す編集は、文書の操作と
+/// 見え方で当たり、前の当て方（組合せに当てる）と同じ文書と見え方になる。元に戻すと前の文書に戻る
+#[test]
+fn table_view_edits_match_the_combo_path() {
+    use crate::state_table::{Item, McEdit, Val};
+    let _g = serial();
+    let r = root();
+    let l3 = || "L3".to_string();
+    let rows = vec![Item::On(l3()), Item::Air(l3()), Item::Shift(0)];
+    let cases: [(&str, Vec<McEdit>); 2] = [
+        (
+            "P6_states_focus_group",
+            vec![
+                McEdit::AddComment,
+                McEdit::Set(Item::Comment(0), None, Val::Text("base".into())),
+                McEdit::Set(Item::Comment(0), Some("near".into()), Val::Text("n".into())),
+                McEdit::Set(
+                    Item::Comment(0),
+                    Some("far".into()),
+                    Val::Text("base".into()),
+                ),
+                McEdit::AddComment,
+                McEdit::Set(Item::Comment(1), Some("far".into()), Val::Text("f".into())),
+                McEdit::Clear(Item::Comment(0), "near".into()),
+                McEdit::Order(vec![
+                    Item::Comment(1),
+                    Item::Shift(0),
+                    Item::Comment(0),
+                    Item::On(l3()),
+                ]),
+                McEdit::RemoveComments(vec![0]),
+                McEdit::Current(Some("near".into())),
+                McEdit::Current(None),
+                McEdit::WithPicks("far".into(), rows.clone()),
+                McEdit::Current(Some("far".into())),
+                McEdit::WithPicks("near".into(), rows),
+                // 状態の列の編集はコメント行の値と今の状態も
+                McEdit::AddState {
+                    name: "far 3".into(),
+                    from: Some("far".into()),
+                    after: Some("far".into()),
+                },
+                McEdit::AddState {
+                    name: "plain".into(),
+                    from: None,
+                    after: None,
+                },
+                McEdit::RenameState("far".into(), "distant".into()),
+                McEdit::Current(Some("far 2".into())),
+                McEdit::RemoveState("far 2".into()),
+                McEdit::MoveState("near".into(), 1),
+            ],
+        ),
+        // 状態の無い系にコメント行を足すと構成を 2 つ足す
+        (
+            "P5_triplet_blocks",
+            vec![
+                McEdit::AddComment,
+                McEdit::Set(
+                    Item::Comment(0),
+                    Some("Config 2".into()),
+                    Val::Text("x".into()),
+                ),
+            ],
+        ),
+    ];
+    let strip = |mut v: Value| {
+        v.as_object_mut().unwrap().remove("gui");
+        v
+    };
+    for (f, edits) in cases {
+        let mut h = harness(Args {
+            open: Some(r.join(format!("examples/projects/{f}.json"))),
+            glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+            lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+            ..Args::default()
+        });
+        settle(&mut h);
+        let p0 = h.state_mut().c.d.doc.project();
+        let n = edits.len();
+        for e in edits {
+            let core = &mut h.state_mut().c;
+            assert!(core.d.doc.truth().is_some(), "{f}");
+            // 前の当て方: 組合せの写しに当てる
+            let mut c = core.d.doc.combo().clone();
+            e.apply_combo(&mut c, &core.d.p.states, &|_| None);
+            c.freeze_ids();
+            let old =
+                strip(serde_json::to_value(crate::app::doc_file::doc_of(&c).unwrap()).unwrap());
+            let old_view = crate::gui_view::GuiView::of(&c);
+            core.d.p.states.pending.push(e.clone());
+            core.apply_mc_edits();
+            settle(&mut h);
+            let st = h.state().test_state();
+            assert_eq!(st["status_error"], false, "{f} {e:?} {}", st["status"]);
+            let core = &mut h.state_mut().c;
+            let new = strip(serde_json::to_value(core.d.doc.truth().unwrap()).unwrap());
+            assert_eq!(old, new, "{f} {e:?}");
+            assert_eq!(&old_view, core.d.doc.gui_view(), "{f} {e:?}");
+        }
+        for _ in 0..n {
+            h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+            settle(&mut h);
+        }
+        assert_eq!(h.state_mut().c.d.doc.project(), p0, "{f}");
+    }
+}

@@ -251,18 +251,32 @@ impl Core {
         // 表の行と値は文書の正から読む（版が進むまで作り直さない）
         let mc = self.d.doc.mc_doc();
         let read = mc.as_deref().map(|d| d as &dyn crate::state_table::McRead);
-        let (_, ch) = self.d.doc.draft(|c| {
-            let st = &mut self.d.p.states;
-            crate::state_table::ui(ui, c, st, &now, &stops, &surf_no, &ranges, read)
-        });
-        self.apply_draft(ch);
+        let st = &mut self.d.p.states;
+        crate::state_table::ui(
+            ui,
+            self.d.doc.combo(),
+            st,
+            &now,
+            &stops,
+            &surf_no,
+            &ranges,
+            read,
+        );
         self.apply_mc_edits();
     }
 
-    /// 多重構成の表の編集を文書の操作にして当てる。操作にできない編集（ピックアップのある表、面・系の値の行など）は
-    /// 組合せに当てる
+    /// 多重構成の表の編集を文書の操作と見え方にして当てる。操作にできない編集（ピックアップのある表、面・系の値の
+    /// 行など）と正が無いときは組合せに当てる
     pub(super) fn apply_mc_edits(&mut self) {
         for e in std::mem::take(&mut self.d.p.states.pending) {
+            if self.d.doc.truth().is_some() {
+                if let Some((ops, v)) = e.view_edit(self.d.doc.gui_view(), self.d.doc.combo()) {
+                    if let Err(x) = self.apply_doc_view(&ops, v) {
+                        self.fail(x);
+                    }
+                    continue;
+                }
+            }
             let ops = {
                 let (faces, cbs) = (self.face_index(), self.face_index_of(true));
                 let rows = &self.d.sys.ld_rows;
@@ -277,7 +291,13 @@ impl Core {
             match ops {
                 Some(Ok((ops, _))) if ops.is_empty() => {}
                 Some(Ok((ops, next))) => {
-                    if let Err(x) = self.apply_doc_ops_to(&ops, next) {
+                    // 状態の列を足す・消す・名前を変える編集は見え方（今の状態・コメント行）も一緒に
+                    let v = e.view_after(self.d.doc.gui_view(), self.d.doc.combo());
+                    let r = match v {
+                        Some(v) => self.apply_doc_view(&ops, v),
+                        None => self.apply_doc_ops_to(&ops, next),
+                    };
+                    if let Err(x) = r {
                         self.fail(x);
                     }
                 }

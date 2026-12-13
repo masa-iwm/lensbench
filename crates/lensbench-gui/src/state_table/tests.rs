@@ -433,38 +433,56 @@ fn sheet_cells_and_set() {
     let tele = Item::Sys(SysQ::Telecentric);
     let ap = Item::Sys(SysQ::ApType);
     picks::set_pick(&mut c, &air, "B", &picks::Src::conf("A"), 2.0, 0.0);
-    let mut sh = sheet_view::McSheet {
-        read: None,
-        c: &mut c,
-        rows: [&air, &tele, &ap]
-            .into_iter()
-            .cloned()
-            .map(sheet_view::Row::It)
-            .collect(),
-        cols: vec![None, Some("A".into()), Some("B".into())],
-        now: &none,
-        cache: &cache,
-        stops: &[],
-        surf_no: &|_, _, _| None,
-        ranges: &[],
-        acts: Default::default(),
+    let rows: Vec<sheet_view::Row> = [&air, &tele, &ap]
+        .into_iter()
+        .cloned()
+        .map(sheet_view::Row::It)
+        .collect();
+    let cols = vec![None, Some("A".into()), Some("B".into())];
+    macro_rules! mk {
+        ($c:expr) => {
+            sheet_view::McSheet {
+                read: None,
+                c: $c,
+                rows: rows.clone(),
+                cols: cols.clone(),
+                now: &none,
+                cache: &cache,
+                stops: &[],
+                surf_no: &|_, _, _| None,
+                ranges: &[],
+                acts: Default::default(),
+            }
+        };
+    }
+    // 書いた値（Set・Clear）を組合せに当てる（表を描いた後に当てる側がすることの代わり）
+    let flush = |c: &mut Combo, acts: Vec<sheet_view::Act>| {
+        sheet_view::flush(c, &rows, acts, &none, &cache);
     };
+    let sh = mk!(&c);
     assert_eq!(sh.cols(), 4);
     assert!(sh.cell(0, 0).ro.is_some());
     assert!(matches!(sh.cell(0, 2).kind, Kind::Num { .. }));
     assert_eq!(sh.cell(1, 2).kind, Kind::Bool);
     assert!(matches!(sh.cell(2, 2).kind, Kind::List { .. }));
+    let mut sh = mk!(&c);
     sh.set(0, 2, "4").unwrap();
-    sh.flush();
+    let a = sh.acts.take();
+    flush(&mut c, a);
+    let mut sh = mk!(&c);
     assert!(sh.cell(0, 2).mark);
     assert!(sh.set(0, 2, "x").is_err());
     assert!(sh.set(2, 2, "nope").is_err());
     sh.set(2, 2, "fnum").unwrap();
-    sh.flush();
+    let a = sh.acts.take();
+    flush(&mut c, a);
+    let mut sh = mk!(&c);
     // 受け付けない値は理由を返す（黙って捨てない）
     assert!(sh.set(1, 2, "maybe").is_err());
     sh.set(1, 2, "0").unwrap();
-    sh.flush();
+    let a = sh.acts.take();
+    flush(&mut c, a);
+    let mut sh = mk!(&c);
     // inf は読めるが、無限大は面の曲率半径だけ（空気の厚みは誤り）
     assert!(sh.set(0, 2, "inf").is_err());
     assert!(sh.set(0, 2, "-1").is_err());
@@ -472,18 +490,20 @@ fn sheet_cells_and_set() {
     assert!(sh.cell(0, 3).ro.is_some());
     // 空にすると基本の値
     sh.set(0, 2, "").unwrap();
-    sh.flush();
+    let a = sh.acts.take();
+    flush(&mut c, a);
+    let mut sh = mk!(&c);
     assert!(!sh.cell(0, 2).mark);
     assert!(sh.swap(0));
     assert!(matches!(sh.acts.borrow()[0], sheet_view::Act::Swap(0)));
-    assert!(sh.c.state_snap("A").unwrap().aperture.kind == ApertureKind::FNum);
+    assert!(c.state_snap("A").unwrap().aperture.kind == ApertureKind::FNum);
 }
 
 /// 構成の列だけを見出しのドラッグで動かせ、最後の空の行に書いた名前の行を足す（表にある行・知らない名前は足さない）
 #[test]
 fn sheet_move_cols_and_add_rows() {
     use crate::widgets::sheet::Sheet;
-    let mut c = {
+    let c = {
         let mut c0 = Combo::with_elems(Vec::new());
         c0.set_state_names(&["A", "B"]);
         c0
@@ -493,7 +513,7 @@ fn sheet_move_cols_and_add_rows() {
     let tele = Item::Sys(SysQ::Telecentric);
     let mut sh = sheet_view::McSheet {
         read: None,
-        c: &mut c,
+        c: &c,
         rows: vec![sheet_view::Row::It(tele.clone())],
         cols: vec![None, Some("A".into()), Some("B".into())],
         now: &none,
@@ -805,9 +825,9 @@ fn remove_several_comment_rows() {
         let k = c.mc_comments.len() - 1;
         Item::Comment(k).set(&mut c, None, Val::Text(t.into()), &cx);
     }
-    let rows: Vec<Item> = (0..3).map(Item::Comment).collect();
-    let mut view = View::default();
-    remove_rows(&mut c, &mut view, &rows, 0..=1, &now);
+    let view = View::default();
+    // 表の 0・1 行目を消す（窓が作る編集）
+    McEdit::RemoveComments(vec![0, 1]).apply_combo(&mut c, &view, &now);
     assert_eq!(c.mc_comments.len(), 1);
     assert_eq!(
         Item::Comment(0).get(&c, None, &cx),
@@ -1011,8 +1031,9 @@ fn remove_reordered_comment_rows() {
     }
     let rows = vec![Item::Comment(1), Item::Comment(0), Item::Comment(2)];
     picks::set_order(&mut c, &rows);
-    let mut view = View::default();
-    remove_rows(&mut c, &mut view, &rows, 0..=1, &now);
+    let view = View::default();
+    // 表の 0・1 行目（コメント行 1・0）を消す（窓が作る編集。番号の大きい順に消す）
+    McEdit::RemoveComments(vec![1, 0]).apply_combo(&mut c, &view, &now);
     assert_eq!(c.mc_comments.len(), 1);
     assert_eq!(
         Item::Comment(0).get(&c, None, &cx),
@@ -1067,7 +1088,7 @@ fn zmx_ops_filter_and_add() {
     assert_eq!(op(&Item::Place(l.clone(), 0)), None);
 
     // 最後の空の行: 演算子名（大小を問わない）で絞り、演算子と番号で足す
-    let mut c = {
+    let c = {
         let mut c0 = Combo::with_elems(Vec::new());
         c0.set_state_names(&["A", "B"]);
         c0
@@ -1076,7 +1097,7 @@ fn zmx_ops_filter_and_add() {
     let cache = HashMap::new();
     let mut sh = sheet_view::McSheet {
         read: None,
-        c: &mut c,
+        c: &c,
         rows: Vec::new(),
         cols: vec![None, Some("A".into()), Some("B".into())],
         now: &none,
@@ -1130,7 +1151,7 @@ fn zmx_op_thic_of_last_surface_adds_air() {
     let cache = HashMap::new();
     let mut sh = sheet_view::McSheet {
         read: None,
-        c: &mut c,
+        c: &c,
         rows: Vec::new(),
         cols: vec![None, Some("A".into())],
         now: &now,
@@ -1360,7 +1381,7 @@ fn out_of_range_cells_warn() {
         &std::fs::read_to_string(root.join("P6_states_focus_group.json")).unwrap(),
     )
     .unwrap();
-    let mut c = Combo::from_project(&v, &root).unwrap();
+    let c = Combo::from_project(&v, &root).unwrap();
     let ranges = vec![
         Range {
             value: "front.shift".into(),
@@ -1398,7 +1419,7 @@ fn out_of_range_cells_warn() {
     let cache = HashMap::new();
     let sh = sheet_view::McSheet {
         read: None,
-        c: &mut c,
+        c: &c,
         rows: rows.iter().cloned().map(sheet_view::Row::It).collect(),
         cols,
         now: &none,

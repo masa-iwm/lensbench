@@ -325,6 +325,34 @@ pub(crate) fn order_from_json(c: &mut Combo, v: &[(Option<String>, String)]) {
     }
 }
 
+/// 表の並び rows を保存の形（[`order_json`]）に（組合せに無い要素の行は捨てる。[`set_order`] と同じ）
+pub(super) fn order_of(c: &Combo, rows: &[Item]) -> Vec<(Option<String>, String)> {
+    let ids: BTreeSet<String> = c.ids_all().into_iter().map(|(_, id)| id).collect();
+    rows.iter()
+        .map(key_of)
+        .filter(|(o, _)| o.as_ref().is_none_or(|id| ids.contains(id)))
+        .collect()
+}
+
+/// 保存の形の並び v から、コメント行 k を消したときの並び（後ろのコメント行の番号を詰める。[`shift_comment_order`] と同じ）
+pub(super) fn comment_removed(
+    v: &[(Option<String>, String)],
+    k: usize,
+) -> Vec<(Option<String>, String)> {
+    v.iter()
+        .filter_map(|(o, key)| {
+            let j = (o.is_none())
+                .then(|| key.strip_prefix("comment:")?.parse::<usize>().ok())
+                .flatten();
+            match j {
+                Some(j) if j == k => None,
+                Some(j) if j > k => Some((None, format!("comment:{}", j - 1))),
+                _ => Some((o.clone(), key.clone())),
+            }
+        })
+        .collect()
+}
+
 /// コメント行 k を消したとき、後ろのコメント行の順位の番号を詰める
 pub(super) fn shift_comment_order(c: &mut Combo, k: usize) {
     remap_index_rank(&mut c.mc_rank, "comment", &|j| match j.cmp(&k) {

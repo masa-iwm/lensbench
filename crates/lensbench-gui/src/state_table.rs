@@ -878,34 +878,14 @@ pub(crate) fn add_row_values(c: &mut Combo, it: &Item, cache: &HashMap<Face, Val
     }
 }
 
-/// 表の行 r（描いた時の rows の番号）を消す。後ろから消す（コメント行を消すと後ろのコメント行の番号が詰まる）
-fn remove_rows(
-    c: &mut Combo,
-    view: &mut View,
-    rows: &[Item],
-    r: std::ops::RangeInclusive<usize>,
-    now: FaceNow,
-) {
-    let mut sel: Vec<&Item> = r.filter_map(|i| rows.get(i)).collect();
-    // コメント行は番号で指し、消すと後ろの番号が詰まるので、表の並び（入れ替えた順）でなく番号の大きい順に消す
-    sel.sort_by_key(|it| {
-        std::cmp::Reverse(match it {
-            Item::Comment(k) => Some(*k),
-            _ => None,
-        })
-    });
-    for it in sel {
-        remove_row(c, view, it, now);
-    }
-}
-
-/// 行を消す: どの状態の値も基本の値に戻す（コメント行は行ごと消す）
+/// 行を組合せの上で消す（試験用。窓は [`McEdit::RemoveRows`]・[`McEdit::RemoveComments`]）
+#[cfg(test)]
 fn remove_row(c: &mut Combo, view: &mut View, it: &Item, now: FaceNow) {
     remove_row_values(c, it, &view.base_cache, now);
     view.pinned.retain(|x| x != it);
 }
 
-/// [`remove_row`] の組合せの側（見え方の足した行は呼ぶ側）
+/// 行を消す: どの状態の値も基本の値に戻す（コメント行は行ごと消す）。組合せの側（見え方の足した行は呼ぶ側）
 pub(crate) fn remove_row_values(
     c: &mut Combo,
     it: &Item,
@@ -928,7 +908,7 @@ pub(crate) fn remove_row_values(
 
 /// 「+ 行」のメニュー: 系の値（波長・開口・視野・その他）、絞りの面、要素ごと（ON/OFF・後の空気・偏心と傾き・
 /// 面ごとの値）、群の移動をグループの下の欄で選ぶ
-fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bool {
+fn add_row_menu(ui: &mut Ui, c: &Combo, view: &mut View, now: FaceNow) {
     let add: std::cell::RefCell<Option<Item>> = Default::default();
     let comment = std::cell::Cell::new(false);
     crate::widgets::menu::menu_button(ui, tr("+ Row"), |ui| {
@@ -1013,8 +993,8 @@ fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bo
         }
     });
     if comment.get() {
-        add_comment(c);
-        return true;
+        view.pending.push(McEdit::AddComment);
+        return;
     }
     if let Some(it) = add.into_inner().filter(|it| row_addable(c, it)) {
         if !view.pinned.contains(&it) {
@@ -1022,11 +1002,10 @@ fn add_row_menu(ui: &mut Ui, c: &mut Combo, view: &mut View, now: FaceNow) -> bo
         }
         view.pending.push(McEdit::AddRow(it));
     }
-    false
 }
 
-/// コメントの行を足す（状態が無ければ構成を 2 つ足す）
-fn add_comment(c: &mut Combo) {
+/// コメントの行を組合せに足す（状態が無ければ構成を 2 つ足す）
+pub(super) fn add_comment(c: &mut Combo) {
     if c.state_count() == 0 {
         c.add_state("Config 1", None);
         c.add_state("Config 2", Some("Config 1"));
@@ -1113,12 +1092,12 @@ enum HeadAct {
     Remove(String),
 }
 
-/// 状態の表。値を変えたら true（呼ぶ側が組み直す）。now は今の系の面の値（面の行の基本の値）、stops は絞りにできる
+/// 状態の表。組合せは読むだけで、変える所は編集（[`View::pending`]）にする。表の欄で値を変えたら true。now は今の系の面の値（面の行の基本の値）、stops は絞りにできる
 /// 要素の面（今の系の要素の面）
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn ui(
     ui: &mut Ui,
-    c: &mut Combo,
+    c: &Combo,
     view: &mut View,
     now: FaceNow,
     stops: &[(Id, usize)],
@@ -1151,7 +1130,7 @@ pub(crate) fn ui(
                 from,
             });
         }
-        changed |= add_row_menu(ui, c, view, now);
+        add_row_menu(ui, c, view, now);
         if c.state_count() != 0 {
             ui.checkbox(&mut view.all, tr("Show values not changed in any state"));
         }
@@ -1177,16 +1156,14 @@ pub(crate) fn ui(
     // 面の行の基本の値を覚える（今の状態が上書きしていないときの今の系の値）
     let cur = c.active_state().map(str::to_string);
     // 行と値は文書から読む（文書の正が無いときは組合せから）
-    let rows = items(read.unwrap_or(&*c), view.all, &view.pinned);
+    let rows = items(read.unwrap_or(c), view.all, &view.pinned);
     for it in &rows {
         if let Item::Face(f) = it {
             let key = Face {
                 idx: None,
                 ..f.clone()
             };
-            let own = cur
-                .as_deref()
-                .is_some_and(|n| read.unwrap_or(&*c).own(it, n));
+            let own = cur.as_deref().is_some_and(|n| read.unwrap_or(c).own(it, n));
             if !own {
                 if let Some(v) = now(&key) {
                     view.base_cache.insert(key, v);
@@ -1194,7 +1171,7 @@ pub(crate) fn ui(
             }
         }
     }
-    // 行の並び（右クリック・Ctrl+Shift+↑↓ で入れ替えた順。組合せに保存し、元に戻すの対象）
+    // 行の並び（右クリック・Ctrl+Shift+↑↓ で入れ替えた順。見え方の `mc_order` に保存し、元に戻すの対象）
     let mut rows = rows;
     picks::sort_rows(c, &mut rows);
     let mut srows: Vec<sheet_view::Row> = rows.iter().cloned().map(sheet_view::Row::It).collect();
@@ -1206,7 +1183,7 @@ pub(crate) fn ui(
         .collect();
     // 覚えた値は表を描く間だけ借りる（毎フレーム写さない）
     let mut sh = sheet_view::McSheet {
-        c: &mut *c,
+        c,
         read,
         rows: srows,
         cols,
@@ -1223,10 +1200,7 @@ pub(crate) fn ui(
     for a in acts {
         match a {
             sheet_view::Act::Head(h) => head = Some(h),
-            sheet_view::Act::Current(s) => {
-                c.state = s;
-                changed = true;
-            }
+            sheet_view::Act::Current(s) => view.pending.push(McEdit::Current(s)),
             sheet_view::Act::Rename(n) => {
                 view.renaming = Some((n.clone(), n));
                 view.rename_err = None;
@@ -1239,14 +1213,24 @@ pub(crate) fn ui(
                 view.pending.push(McEdit::Pick(rows[i].clone(), n, a))
             }
             sheet_view::Act::Remove(r) => {
-                let sel: Vec<Item> = r.clone().filter_map(|i| rows.get(i).cloned()).collect();
-                // コメント行は見え方だけ（番号で指すので組合せの上で消す）
-                if sel.iter().any(|it| matches!(it, Item::Comment(_))) {
-                    remove_rows(c, view, &rows, r, now);
-                    changed = true;
-                } else {
-                    view.pinned.retain(|x| !sel.contains(x));
+                let sel: Vec<Item> = r.filter_map(|i| rows.get(i).cloned()).collect();
+                view.pinned.retain(|x| !sel.contains(x));
+                // コメント行は見え方（番号で指す）、ほかは文書の値
+                let (cm, sel): (Vec<Item>, Vec<Item>) = sel
+                    .into_iter()
+                    .partition(|it| matches!(it, Item::Comment(_)));
+                if !sel.is_empty() {
                     view.pending.push(McEdit::RemoveRows(sel));
+                }
+                let ks: Vec<usize> = cm
+                    .iter()
+                    .filter_map(|it| match it {
+                        Item::Comment(k) => Some(*k),
+                        _ => None,
+                    })
+                    .collect();
+                if !ks.is_empty() {
+                    view.pending.push(McEdit::RemoveComments(ks));
                 }
             }
             sheet_view::Act::Add(Some(it)) => {
@@ -1257,16 +1241,12 @@ pub(crate) fn ui(
                     view.pending.push(McEdit::AddRow(it));
                 }
             }
-            sheet_view::Act::Add(None) => {
-                add_comment(c);
-                changed = true;
-            }
+            sheet_view::Act::Add(None) => view.pending.push(McEdit::AddComment),
             sheet_view::Act::Swap(a) => {
-                // 並べた順は組合せに持つ（保存し、元に戻すの対象）
+                // 並べた順は見え方に持つ（保存し、元に戻すの対象）
                 if a + 1 < rows.len() {
                     rows.swap(a, a + 1);
-                    picks::set_order(c, &rows);
-                    changed = true;
+                    view.pending.push(McEdit::Order(rows.clone()));
                 }
             }
         }
@@ -1282,16 +1262,10 @@ pub(crate) fn ui(
             from: None,
             after: Some(n),
         }),
-        Some(HeadAct::WithPicks(n)) => {
-            changed |= picks::add_state_with_picks(c, &n, &rows).is_some();
-        }
+        Some(HeadAct::WithPicks(n)) => view.pending.push(McEdit::WithPicks(n, rows.clone())),
         Some(HeadAct::Move(n, d)) => view.pending.push(McEdit::MoveState(n, d)),
         Some(HeadAct::Remove(n)) => view.pending.push(McEdit::RemoveState(n)),
         None => {}
-    }
-    // 変えた値をピックアップの先にも
-    if changed {
-        apply_picks(c, &view.base_cache, now);
     }
     changed
 }

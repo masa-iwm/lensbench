@@ -36,7 +36,7 @@ pub(super) enum Act {
 }
 
 pub(super) struct McSheet<'a> {
-    pub c: &'a mut Combo,
+    pub c: &'a Combo,
     /// 値を読む文書（None は組合せから）
     pub read: Option<&'a dyn McRead>,
     pub rows: Vec<Row>,
@@ -56,7 +56,7 @@ impl McSheet<'_> {
     fn r(&self) -> &dyn McRead {
         match self.read {
             Some(d) => d,
-            None => &*self.c,
+            None => self.c,
         }
     }
 
@@ -71,26 +71,6 @@ impl McSheet<'_> {
     }
     fn act(&self, a: Act) {
         self.acts.borrow_mut().push(a);
-    }
-    /// 試験だけ: 値の変更（Set・Clear）を組合せに当てる（表を描いた後に当てる側がすることの代わり）
-    #[cfg(test)]
-    pub(super) fn flush(&mut self) {
-        let (now, cache) = (self.now, self.cache);
-        for a in self.acts.take() {
-            match &a {
-                Act::Set(r, st, v) => {
-                    if let Row::It(it) = &self.rows[*r] {
-                        it.set(self.c, st.as_deref(), v.clone(), &Cx { now, cache });
-                    }
-                }
-                Act::Clear(r, n) => {
-                    if let Row::It(it) = &self.rows[*r] {
-                        it.clear_cx(self.c, n, &Cx { now, cache });
-                    }
-                }
-                _ => self.acts.borrow_mut().push(a.clone()),
-            }
-        }
     }
     /// 絞りの面の候補（表示の名前・値）
     fn stop_items(&self, base: bool) -> Vec<(String, Option<(Id, usize)>)> {
@@ -121,7 +101,7 @@ impl McSheet<'_> {
             .collect()
     }
     pub(super) fn addable(&self) -> Vec<(String, Option<Item>)> {
-        let c = &*self.c;
+        let c = self.c;
         let mut v = vec![(tr("Comment row").to_string(), None)];
         let mut push = |it: Item| {
             if !self.rows.contains(&Row::It(it.clone())) {
@@ -624,5 +604,32 @@ impl Item {
             }
             _ => return None,
         })
+    }
+}
+
+/// 試験だけ: 表の値の変更（Set・Clear）を組合せに当てる（表を描いた後に当てる側がすることの代わり）
+#[cfg(test)]
+pub(super) fn flush(
+    c: &mut Combo,
+    rows: &[Row],
+    acts: Vec<Act>,
+    now: FaceNow,
+    cache: &HashMap<Face, Value>,
+) {
+    let cx = Cx { now, cache };
+    for a in acts {
+        match &a {
+            Act::Set(r, st, v) => {
+                if let Row::It(it) = &rows[*r] {
+                    it.set(c, st.as_deref(), v.clone(), &cx);
+                }
+            }
+            Act::Clear(r, n) => {
+                if let Row::It(it) = &rows[*r] {
+                    it.clear_cx(c, n, &cx);
+                }
+            }
+            _ => {}
+        }
     }
 }
