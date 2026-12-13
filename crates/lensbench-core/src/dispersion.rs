@@ -236,9 +236,12 @@ impl System {
             lens.push(len);
             surfs.push(k);
             end = rec.p[0];
-            // 面の後の向き（局所座標の物理的な向き）を大域へ。像面では着く光線の向き
-            let f = fr.surf[k].as_ref().expect("checked above");
-            dir = mv(&f.r, rec.lmn[0]);
+            // 面の後の向き（局所座標の物理的な向き）を大域へ。像面の記録の向きは像面の後ろの媒質へ屈折した後なので、
+            // 像面では前の面の後の向き（着く光線の向き）のまま
+            if k != self.image() {
+                let f = fr.surf[k].as_ref().expect("checked above");
+                dir = mv(&f.r, rec.lmn[0]);
+            }
         }
         Ok(RayPath {
             lens,
@@ -508,41 +511,91 @@ pub fn path_gdd_exact(
     Ok(Some(Disp::of(Jet3([0.0, 0.0, p2 / 2.0, 0.0]), lam).gdd))
 }
 
-/// 着く点が光束の焦点の近く（回折の焦点深度の中）にあること（[`near_focus`]）
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct NearFocus {
-    /// 着く点から、波面の曲がりのいちばん強い向きの焦点までの距離 [mm]（幾何光学の 1/κ）
-    pub distance_mm: f64,
-    /// 焦点深度の目安 λ₀ / (n (sin²θ + (λ₀ / (n a))²)) [mm]（θ は光束の開きの半角、a は光束の幅の目安＝像面より前の面での
-    /// いちばん大きい半径）
-    pub depth_mm: f64,
-    /// 着く点の横の色ずれ |dx/dλ| [mm/µm]（瞳の座標を固めて波長を変えたときの、光線に垂直な向きの動き）。波長をずらした光線が通らなければ ∞
-    pub lateral_color: f64,
-    /// 道の変化の分の GDD の大きさの上限 [fs²]: 値は −n (dx/dλ)² × 波面の曲率で（n は像側の屈折率。
-    /// 発散する項はアイコナールのヘッセ行列 = n × 曲率から来る）、回折で頭打ちになった曲率は
-    /// 1/(2 z_R) = π/(2 × 焦点深度) を超えない。色ずれが無ければ 0、測れなければ ∞
-    pub bound_fs2: f64,
+/// 光路長の 2 階の波長微分 P″ [mm/µm²] の GDD [fs²]
+fn gdd_of(p2: f64, lam: f64) -> f64 {
+    Disp::of(Jet3([0.0, 0.0, p2 / 2.0, 0.0]), lam).gdd
 }
 
-/// 着く点が光束の焦点の近くにあるか。着く点を固定した幾何光学の位相（[`path_gdd`]）は、波面の曲率 κ に比例する項を
-/// 持ち、焦点（κ → ∞）で発散する。実際の波面の曲率は回折で頭打ちになる（焦点深度の中では幾何光学の 1/κ が成り立たない）
-/// ので、幾何光学の曲率の最大 κ が 1 / 焦点深度を超えれば Some。曲率は瞳の座標をずらした光線の着く点と向きの差から
-/// （向きの変化 = κ × 着く点の横の変化）、光束の開きと幅は同じ視野の瞳の縁の 4 本と瞳の中心の光線から。
-/// 平行の光束は半径の回折の開き λ₀/(n a) で焦点深度が決まり、曲率は 0 なので、近くにならない。光線が届かなければ None
-pub fn near_focus(
-    s: &System,
-    w: usize,
-    hxy: (f64, f64),
-    pxy: (f64, f64),
-) -> Result<Option<NearFocus>> {
-    let lam_mm = s.wavelengths[w] * 1e-3;
+/// 着く点の波面と、曲率を回折で頭打ちにした分（[`focus`]）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Focus {
+    /// 着く点から、波面の曲がりのいちばん強い向きの幾何光学の焦点までの距離 [mm]（1/κ。平行の光束は ∞）
+    pub distance_mm: f64,
+    /// その向きのガウスビームのレイリー長 z_R [mm]（最後に光を曲げる面での光束の半径と幾何光学の曲率から）
+    pub rayleigh_mm: f64,
+    /// 着く点の横の色ずれ |dx/dλ| [mm/µm]（瞳の座標を固めて波長を変えたときの、光線に垂直な向きの動き）。曲率の補正が
+    /// 効かない（焦点から十分離れた）とき・波長をずらした光線が通らないときは None
+    pub lateral_color: Option<f64>,
+    /// 幾何光学の値（[`path_gdd_exact`]）に足す、曲率を頭打ちにした分の GDD [fs²]。色ずれが測れなければ None
+    pub correction_fs2: Option<f64>,
+}
+
+impl Focus {
+    /// 着く点が焦点の近く（幾何光学の焦点までの距離がレイリー長より短い）か
+    pub fn near(&self) -> bool {
+        self.distance_mm < self.rayleigh_mm
+    }
+}
+
+/// 対称な 2 × 2 の固有値と固有ベクトル（列）
+fn sym2_eig(a: [[f64; 2]; 2]) -> ([f64; 2], [[f64; 2]; 2]) {
+    let (p, q, r) = (a[0][0], 0.5 * (a[0][1] + a[1][0]), a[1][1]);
+    let m = 0.5 * (p + r);
+    let d = (0.25 * (p - r) * (p - r) + q * q).sqrt();
+    let th = 0.5 * (2.0 * q).atan2(p - r);
+    let (c, sn) = (th.cos(), th.sin());
+    ([m + d, m - d], [[c, -sn], [sn, c]])
+}
+
+/// 着く点の波面の曲率を、回折で頭打ちにした形（ガウスビーム）にした分。着く点を固定した幾何光学の位相（[`path_gdd_exact`]）は
+/// −n lᵀ K l（l は着く点の横の色ずれ dx/dλ、K は波面の曲率の行列、n は像側の屈折率）の項を持ち、焦点（K → ∞）で発散する。
+/// 曲率の主方向ごとに、幾何光学の焦点を腰にしたガウスビームの曲率 κ / (1 + (κ z_R)²)（z_R = λ₀ / (π n θ²)、θ は最後に光を曲げる
+/// 面での光束の半径から焦点へ向かう開きの半角）を頭打ちにした曲率とする。焦点で 0、焦点から離れると幾何光学の曲率に
+/// つながり、平行の光束は変わらない。一様な瞳の光束をガウスビームで近似した値。曲率は瞳の座標をずらした光線の着く点と
+/// 向きの差から（向きの変化 = −曲率 × 着く点の横の変化）、光束の半径は同じ視野の瞳の縁の 4 本と瞳の中心の光線から。
+/// 光線が届かなければ None
+pub fn focus(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Result<Option<Focus>> {
+    let lam = s.wavelengths[w];
+    let lam_mm = lam * 1e-3;
     let (hx, hy) = hxy;
     let spec = s.object_spec(hx, hy)?;
     let vig = s.vig_factors(hx, hy)?;
-    let d = 1e-3;
+    // 瞳の座標の差分の幅: ふつうは 10⁻³。焦点の近く（着く点の横の変化が小さい）は 10⁻³ の打ち切りの誤差が大きいので 10⁻⁵
+    // （平行の光束で 10⁻⁵ にすると丸めの誤差が曲率に見える）
+    let (d1, d2) = (1e-3, 1e-5);
     let (px, py) = pxy;
-    let xs = [px, px + d, px - d, px, px, 0.0, 1.0, -1.0, 0.0, 0.0];
-    let ys = [py, py, py, py + d, py - d, 0.0, 0.0, 0.0, 1.0, -1.0];
+    let xs = [
+        px,
+        px + d1,
+        px - d1,
+        px,
+        px,
+        0.0,
+        1.0,
+        -1.0,
+        0.0,
+        0.0,
+        px + d2,
+        px - d2,
+        px,
+        px,
+    ];
+    let ys = [
+        py,
+        py,
+        py,
+        py + d1,
+        py - d1,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        -1.0,
+        py,
+        py,
+        py + d2,
+        py - d2,
+    ];
     let t = s.trace_spec(
         spec,
         &xs,
@@ -550,10 +603,27 @@ pub fn near_focus(
         w,
         TraceOpts::new().vig(vig).hxy(hxy).record(),
     );
-    if (0..6).any(|i| !t.rays[i].status.is_ok()) {
+    if [0, 1, 2, 3, 4, 5, 10, 11, 12, 13]
+        .iter()
+        .any(|&i| !t.rays[i].status.is_ok())
+    {
         return Ok(None);
     }
-    let k0 = normalize(t.rays[0].k);
+    // 着く光線の向き: 像面の前の最後の面の後の向き（像面の前の媒質での向き）。追跡の結果と像面の記録の向きは像面の
+    // 後ろの媒質へ屈折した後で、像が硝子の中にあると曲率が n 倍に見える
+    let img = s.image();
+    let fr = s.frames();
+    let Some((irec, ifr)) = t
+        .rec
+        .iter()
+        .filter(|r| r.surf < img)
+        .filter_map(|r| fr.surf[r.surf].as_ref().map(|f| (r, f)))
+        .next_back()
+    else {
+        return Ok(None);
+    };
+    let kdir = |i: usize| normalize(mv(&ifr.r, irec.lmn[i]));
+    let k0 = kdir(0);
     // 光線 k0 に垂直な 2 つの向き
     let a = if k0[0].abs() < 0.9 {
         [1.0, 0.0, 0.0]
@@ -569,123 +639,150 @@ pub fn near_focus(
     // 瞳の x・y の中心差分: 着く点の横の変化（k0 に垂直な面へ k0 に沿って写す）と向きの変化
     let diff = |i: usize, j: usize| {
         let (ri, rj) = (&t.rays[i], &t.rays[j]);
-        let (ki, kj) = (normalize(ri.k), normalize(rj.k));
+        let (ki, kj) = (kdir(i), kdir(j));
         let de = sub(ri.p, rj.p);
         let de = sub(de, scale(k0, dot(de, k0)));
         let dk = sub(ki, kj);
         ([dot(b1, de), dot(b2, de)], [dot(b1, dk), dot(b2, dk)])
     };
-    let (ex, kx) = diff(1, 2);
-    let (ey, ky) = diff(3, 4);
-    // K = Jk Je⁻¹（列が瞳の x・y）。最大の特異値を曲率の最大に
-    let det = ex[0] * ey[1] - ey[0] * ex[1];
-    let kappa = if det == 0.0 {
-        f64::INFINITY
-    } else {
-        // Je⁻¹ = adj / det
+    // 曲率の行列 −Jk Je⁻¹（列が瞳の x・y。集まる光束が正）。光線の組 (x+, x−, y+, y−) から
+    let curvature = |q: [usize; 4]| -> Option<[[f64; 2]; 2]> {
+        let (ex, kx) = diff(q[0], q[1]);
+        let (ey, ky) = diff(q[2], q[3]);
+        let det = ex[0] * ey[1] - ey[0] * ex[1];
+        if det == 0.0 || !det.is_finite() {
+            return None;
+        }
         let inv = [[ey[1] / det, -ey[0] / det], [-ex[1] / det, ex[0] / det]];
-        let k = [
+        Some([
             [
-                kx[0] * inv[0][0] + ky[0] * inv[1][0],
-                kx[0] * inv[0][1] + ky[0] * inv[1][1],
+                -(kx[0] * inv[0][0] + ky[0] * inv[1][0]),
+                -(kx[0] * inv[0][1] + ky[0] * inv[1][1]),
             ],
             [
-                kx[1] * inv[0][0] + ky[1] * inv[1][0],
-                kx[1] * inv[0][1] + ky[1] * inv[1][1],
+                -(kx[1] * inv[0][0] + ky[1] * inv[1][0]),
+                -(kx[1] * inv[0][1] + ky[1] * inv[1][1]),
             ],
-        ];
-        let f2 = k[0][0].powi(2) + k[0][1].powi(2) + k[1][0].powi(2) + k[1][1].powi(2);
-        let dk = (k[0][0] * k[1][1] - k[0][1] * k[1][0]).abs();
-        ((f2 + ((f2 * f2 - 4.0 * dk * dk).max(0.0)).sqrt()) / 2.0).sqrt()
+        ])
     };
-    // 光束の開き（瞳の中心の光線との角の正弦の 2 乗の平均）と着く所の半径（瞳の縁の光線の横の離れの平均）
-    let kc = normalize(t.rays[5].k);
+    // 粗い幅で決まらない（着く点が焦点にごく近い）か、曲率の大きい向きの焦点までがレイリー長の 100 倍より近ければ細かい幅
+    let coarse = curvature([1, 2, 3, 4]);
+    let fine = || curvature([10, 11, 12, 13]);
+    // 光束の半径（縁の光線と中心の光線の離れの平均）と、着く点までの距離: 最後に光を曲げる面（反射・媒質の変わる屈折・
+    // 働きのある面）で測る。そこより後は一様な媒質で、ガウスビームがそのまま進む。曲げる面が無ければ最初の面
+    let kc = 5;
     let edges: Vec<usize> = (6..10).filter(|&i| t.rays[i].status.is_ok()).collect();
     if edges.is_empty() {
         return Ok(None);
     }
-    let m = edges.len() as f64;
-    let sin2 = edges
-        .iter()
-        .map(|&i| {
-            let c = dot(normalize(t.rays[i].k), kc).clamp(-1.0, 1.0);
-            1.0 - c * c
-        })
-        .sum::<f64>()
-        / m;
-    // 光束の幅の目安: 像面より前の面のうち、縁の光線と中心の光線の離れの平均がいちばん大きい所（集光する光束は
-    // レンズの所の半径、平行の光束はその幅）。着く所の半径は焦点の近くで 0 になり、回折の開きを過大にするので使わない
-    let img = s.image();
-    let rad = t
+    let bends = |j: usize| {
+        let dj = &s.surfaces[j];
+        !dj.is_coord_break()
+            && (dj.is_mirror()
+                || !matches!(dj.action(), crate::action::Action::Refract)
+                || s.n(j - 1)[w].abs() != s.n(j)[w].abs())
+    };
+    let recs: Vec<_> = t
         .rec
         .iter()
-        .filter(|r| r.surf < img)
-        .map(|r| {
-            edges
-                .iter()
-                .map(|&i| norm(sub(r.p[i], r.p[5])))
-                .sum::<f64>()
-                / m
-        })
-        .filter(|x| x.is_finite())
-        .fold(0.0, f64::max);
-    let n = s.image_index(w).abs();
-    let diffr = if rad > 0.0 {
-        (lam_mm / (n * rad)).powi(2)
-    } else {
-        0.0
-    };
-    let depth = lam_mm / (n * (sin2 + diffr));
-    let distance = 1.0 / kappa;
-    if !(distance < depth) {
+        .filter(|r| r.surf >= 1 && r.surf < img)
+        .collect();
+    let Some(last) = recs
+        .iter()
+        .rev()
+        .find(|r| bends(r.surf))
+        .or_else(|| recs.first())
+    else {
         return Ok(None);
+    };
+    let m = edges.len() as f64;
+    let rad = edges
+        .iter()
+        .map(|&i| norm(sub(last.p[i], last.p[kc])))
+        .sum::<f64>()
+        / m;
+    let len = norm(sub(t.rays[0].p, last.p[0]));
+    let n = s.image_index(w).abs();
+    // 主方向ごと: 着く点の幾何光学の曲率 κ（集まる光束が正）。焦点を腰にしたガウスビームの曲率 κ / (1 + (κ z_R)²) に
+    // する。z_R = λ₀ / (π n θ²) は腰の大きさ λ₀ / (π n θ) のレイリー長で、θ = a / |1/κ + L| は最後に光を曲げる面での光束の
+    // 半径 a から焦点へ向かう開きの半角。平行の光束（κ = 0）は 0 のまま
+    let wave = |k: f64| -> (f64, f64) {
+        if k == 0.0 || !(rad > 0.0) {
+            return (k, f64::INFINITY);
+        }
+        let rs = 1.0 / k + len;
+        let zr = lam_mm * rs * rs / (std::f64::consts::PI * n * rad * rad);
+        (k / (1.0 + (k * zr) * (k * zr)), zr)
+    };
+    let pick = |k: Option<[[f64; 2]; 2]>| k.map(sym2_eig);
+    let (kap, ev) = match pick(coarse) {
+        Some((kap, ev)) if (0..2).all(|i| !(kap[i].abs() * wave(kap[i]).1 > 1e-2)) => (kap, ev),
+        _ => match pick(fine()) {
+            Some(x) => x,
+            None => return Ok(None),
+        },
+    };
+    let reg = kap.map(wave);
+    // いちばん強い向き
+    let i0 = usize::from(kap[1].abs() > kap[0].abs());
+    let distance = 1.0 / kap[i0].abs();
+    let zr = reg[i0].1;
+    let dk = [reg[0].0 - kap[0], reg[1].0 - kap[1]];
+    let mut out = Focus {
+        distance_mm: distance,
+        rayleigh_mm: zr,
+        lateral_color: None,
+        correction_fs2: None,
+    };
+    // 曲率がほとんど変わらなければ（焦点から十分離れた光束・平行の光束）補正は 0
+    if (0..2).all(|i| !(dk[i].abs() > 1e-9 * kap[i].abs().max(1.0 / reg[i].1.max(1e-300)))) {
+        out.correction_fs2 = Some(0.0);
+        return Ok(Some(out));
     }
-    // 着く点の横の色ずれ（λ₀(1 ± 10⁻³) で同じ瞳の座標の光線）。届かなければ上限は決まらない（無限大）
-    let lam = s.wavelengths[w];
+    // 着く点の横の色ずれ（λ₀(1 ± 10⁻³) で同じ瞳の座標の光線）
     let h = lam * 1e-3;
     let mut ends = Vec::new();
     for sg in [-1.0, 1.0] {
         let (d, wi) = s.with_wavelength(lam + sg * h)?;
         match d.ray_lengths(wi, hxy, pxy) {
             Ok(r) => ends.push(r.end),
-            Err(_) => break,
+            Err(_) => return Ok(Some(out)),
         }
     }
-    let (lateral, bound) = if let [a, b] = ends[..] {
-        let de = sub(b, a);
-        let lat = norm(sub(de, scale(k0, dot(de, k0)))) / (2.0 * h);
-        let p2 = n * lat * lat * std::f64::consts::PI / (2.0 * depth);
-        (
-            lat,
-            Disp::of(Jet3([0.0, 0.0, p2 / 2.0, 0.0]), lam).gdd.abs(),
-        )
-    } else {
-        (f64::INFINITY, f64::INFINITY)
-    };
-    Ok(Some(NearFocus {
-        distance_mm: distance,
-        depth_mm: depth,
-        lateral_color: lateral,
-        bound_fs2: bound,
-    }))
+    let de = sub(ends[1], ends[0]);
+    let l = [dot(b1, de) / (2.0 * h), dot(b2, de) / (2.0 * h)];
+    // 主方向の成分
+    let li = [
+        l[0] * ev[0][0] + l[1] * ev[1][0],
+        l[0] * ev[0][1] + l[1] * ev[1][1],
+    ];
+    // 光路長の屈折率は真空に対して（空気の屈折率を掛ける。path_gdd_exact と同じ）
+    let na = s.owner_jet(s.owner_before(&s.medium_owner(), img), lam)?.0[0].abs();
+    let p2 = -na * (li[0] * li[0] * dk[0] + li[1] * li[1] * dk[1]);
+    out.lateral_color = Some(l[0].hypot(l[1]));
+    out.correction_fs2 = Some(gdd_of(PATH_SIGN * p2, lam));
+    Ok(Some(out))
 }
 
-/// 横の色ずれがこれ以下 [mm/µm] なら、焦点の近くでも道の変化の分は 0（軸対称の系の軸上など。差分の丸めの分より大きく、
-/// 上限が 1e-10 fs² の程度より小さい）
-const NO_LATERAL_COLOR: f64 = 1e-9;
+const PATH_SIGN: f64 = 1.0;
 
 /// 道が波長で変わる分（角度分散）の GDD [fs²]。ふつうは交点のヘッセ行列から解析的に求め（[`path_gdd_exact`]）、
 /// それができない面（位相を持つ面など）を通る光線だけ差分で見積る（[`path_gdd_fd`]）。どちらも無ければ None
-/// （中心波長の量は求まる）。着く点が光束の焦点の近く（[`near_focus`]）なら、幾何光学では決まらないので None（着く点に
-/// 横の色ずれが無ければ、道の変化の分は 0）
+/// （中心波長の量は求まる）。どちらにも、波面の曲率を回折で頭打ちにした分（[`focus`]）を足す。焦点の近くで横の色ずれが
+/// 測れなければ None
 pub fn path_gdd(s: &System, w: usize, hxy: (f64, f64), pxy: (f64, f64)) -> Result<Option<f64>> {
-    if let Some(f) = near_focus(s, w, hxy, pxy)? {
-        return Ok((f.lateral_color <= NO_LATERAL_COLOR).then_some(0.0));
-    }
-    match path_gdd_exact(s, w, hxy, pxy)? {
-        Some(g) => Ok(Some(g)),
-        None => path_gdd_fd(s, w, hxy, pxy),
-    }
+    let f = focus(s, w, hxy, pxy)?;
+    let g = match path_gdd_exact(s, w, hxy, pxy)? {
+        Some(g) => Some(g),
+        None => path_gdd_fd(s, w, hxy, pxy)?,
+    };
+    Ok(match (g, f) {
+        (Some(g), Some(f)) => match f.correction_fs2 {
+            Some(c) => Some(g + c).filter(|v| v.is_finite()),
+            None => (!f.near()).then_some(g),
+        },
+        (g, _) => g,
+    })
 }
 
 /// 道が波長で変わる分の GDD の差分の見積り [fs²]: λ₀(1 ± 10⁻³)・λ₀(1 ± 2 × 10⁻³) で、中心波長の光線と同じ点に着く光線（瞳の座標を

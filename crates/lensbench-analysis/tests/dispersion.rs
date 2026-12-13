@@ -638,138 +638,18 @@ fn differencing_matches_the_exact_form_for_focused_beams() {
     }
 }
 
-/// 着く点が光束の焦点の近く（回折の焦点深度の中）では、着く点を固定した幾何光学の path_gdd は波面の曲率 1/R で
-/// 発散し、像面の 0.1 µm の位置で符号まで変わる（P0 の像面は近軸の焦点で、極は 0.12 µm 手前）。焦点深度の中では
-/// None（注意を出す）、外では今の値で、焦点から離れるほど 1/R で小さくなる
-#[test]
-fn path_gdd_is_none_within_the_depth_of_focus() {
-    use lensbench_core::dispersion::{near_focus, path_gdd};
-    use lensbench_core::param::{Kind, Param};
-    let opt = zmx::LoadOptions {
-        cfg: 1,
-        catalog_dirs: vec![root().join("tests/glass")],
-        ..Default::default()
-    };
-    let mut s = zmx::load_with(&root().join("tests/projects/P0/expanded.zmx"), &opt).unwrap();
-    // 像面の厚さのソルブを外して像面を動かす
-    s.remove_solve(10, Kind::Thick).unwrap();
-    let w = s.primary;
-    let th = Param::new(10, Kind::Thick);
-    let t0 = s.surfaces[10].t;
-    let at = |dz: f64| {
-        let s2 = s.with_params(&[(th, t0 + dz)]).unwrap();
-        (
-            near_focus(&s2, w, (0.0, 0.0), (0.0, 0.0)).unwrap(),
-            path_gdd(&s2, w, (0.0, 0.0), (0.0, 0.0)).unwrap(),
-        )
-    };
-    // 焦点深度（F/1.7 で約 7 µm）の中: 前は 13.05・−49・+84 fs² のような値
-    for dz in [0.0, -1e-4, -1.5e-4, -2e-4, 1e-3, -1e-3] {
-        let (n, g) = at(dz);
-        let f = n.unwrap_or_else(|| panic!("{dz}: not near focus, {g:?}"));
-        assert!(f.depth_mm > 3e-3 && f.depth_mm < 1.5e-2, "{dz}: {f:?}");
-        assert!(g.is_none(), "{dz}: {g:?}");
-    }
-    // 極の位置（焦点までの距離）は像面の 0.12 µm 手前
-    let (n, _) = at(0.0);
-    assert!((n.unwrap().distance_mm - 1.2e-4).abs() < 1e-5, "{n:?}");
-    // 外: 値が残り、1/R で小さくなる（像面 ±0.01 mm で ±0.15 fs²、±1 mm で ±0.0016 fs²）
-    for (dz, want) in [
-        (0.01, 0.153),
-        (-0.01, -0.156),
-        (1.0, 0.0016),
-        (-1.0, -0.0015),
-    ] {
-        let (n, g) = at(dz);
-        assert!(n.is_none(), "{dz}: {n:?}");
-        let g = g.unwrap();
-        assert!((g - want).abs() < 0.03 * want.abs() + 1e-4, "{dz}: {g}");
-    }
-    // 開口を絞っても（焦点深度が広がる。前は着く所の光束の半径で回折の開きを見ていて、焦点の近くで半径が 0 になり
-    // 近いと判定されず、0.03 倍で −1016 fs² が出た）
-    for f in [0.3, 0.1, 0.03] {
-        let a = s.aperture.1;
-        let sf = s
-            .with_params(&[(Param::new(0, Kind::Aper), a * f)])
-            .unwrap();
-        for dz in [0.0, -1.2e-4, 1e-3] {
-            let s2 = sf.with_params(&[(th, t0 + dz)]).unwrap();
-            let n = near_focus(&s2, w, (0.0, 0.0), (0.0, 0.0)).unwrap();
-            let g = path_gdd(&s2, w, (0.0, 0.0), (0.0, 0.0)).unwrap();
-            assert!(n.is_some() && g.is_none(), "{f} {dz}: {n:?} {g:?}");
-        }
-    }
-    // ふつうの結像レンズの軸外も（A0 の hy 0.7 は像面がその視野の非点の焦線から 0.05 mm）
-    let a0 = zmx::load_with(&root().join("tests/refs/A0/system.zmx"), &opt).unwrap();
-    let w = a0.primary;
-    assert!(near_focus(&a0, w, (0.0, 0.7), (0.0, 0.0))
-        .unwrap()
-        .is_some());
-    assert!(path_gdd(&a0, w, (0.0, 0.7), (0.0, 0.0)).unwrap().is_none());
-    // 焦点から離れた像面（C0 の軸上）は近くにならない
-    let c0 = zmx::load_with(&root().join("tests/refs/C0/system.zmx"), &opt).unwrap();
-    assert!(near_focus(&c0, c0.primary, (0.0, 0.0), (0.0, 0.0))
-        .unwrap()
-        .is_none());
-}
-
-/// 焦点深度の中でも、道の変化の分の大きさは −(着く点の横の色ずれ)² × 曲率で、回折で頭打ちになった曲率は
-/// π/(2 × 焦点深度) を超えない。横の色ずれが無ければ（軸対称の系の軸上）path_gdd は 0 で注意なし（前の版と同じ）。
-/// 上限が注意の線（合計の GDD の 0.1 % か 1 fs²）より小さければ注意なし（P0 の軸上は上限 0.4 fs²、合計 1272 fs²）、
-/// 大きければ上限つきの注意（A0 の hy 0.7 は 3 fs²、合計 808 fs²）
-#[test]
-fn near_focus_warns_only_when_the_lateral_color_can_matter() {
-    use lensbench_core::dispersion::near_focus;
-    let opt = zmx::LoadOptions {
-        cfg: 1,
-        catalog_dirs: vec![root().join("tests/glass")],
-        ..Default::default()
-    };
-    let load = |f: &str| zmx::load_with(&root().join(f), &opt).unwrap();
-    let a0 = load("tests/refs/A0/system.zmx");
-    let o = run(&a0, json!({}));
-    assert_eq!(o.path_gdd, Some(0.0));
-    assert!(o.warnings.is_empty(), "{:?}", o.warnings);
-    let f = near_focus(&a0, a0.primary, (0.0, 0.0), (0.0, 0.0))
-        .unwrap()
-        .unwrap();
-    assert!(f.lateral_color < 1e-9 && f.bound_fs2 < 1e-10, "{f:?}");
-    // P0 の軸上: 色ずれ 2.08e-3 mm/µm、上限 0.4 fs² < 1.27 fs²
-    let p0 = load("tests/projects/P0/expanded.zmx");
-    let o = run(&p0, json!({}));
-    assert_eq!(o.path_gdd, None);
-    assert!(o.warnings.is_empty(), "{:?}", o.warnings);
-    let f = near_focus(&p0, p0.primary, (0.0, 0.0), (0.0, 0.0))
-        .unwrap()
-        .unwrap();
-    assert!((f.lateral_color - 2.08e-3).abs() < 5e-5, "{f:?}");
-    assert!(f.bound_fs2 > 0.2 && f.bound_fs2 < 0.8, "{f:?}");
-    // A0 の hy 0.7: 上限 3 fs² > 0.81 fs² で注意（数はふつうの小数）
-    let o = run(&a0, json!({"hy": 0.7}));
-    assert_eq!(o.path_gdd, None);
-    let w: Vec<_> = o.warnings.iter().filter(|w| w.contains("focus")).collect();
-    assert_eq!(w.len(), 1, "{:?}", o.warnings);
-    assert!(
-        w[0].contains("0.05299 mm") && w[0].contains("at most about 3.0"),
-        "{}",
-        w[0]
-    );
-}
-
-/// N-BK7 の球面 R=20 の 1 面で、像を面から z の所に置く（像がガラスの中なら glass、0.8 µm、視野 3°）
-fn single_surface(z: f64, glass: bool) -> System {
-    let g = if glass {
-        "  GLAS N-BK7 0 0 0 0 0 0 0 0 0\n"
-    } else {
-        ""
-    };
+/// 縮める望遠鏡（f 100 → f 10、口 20 mm）の後ろの細い光束。sep は 2 枚の間（107.2 mm でほぼ無焦点）
+fn reducer(sep: f64) -> System {
     let t = format!(
-        "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 4\nFTYP 0 0 1 1 0 0 0\n\
-         YFLN 3\nFWGN 1\nWAVM 1 0.8 1\nPWAV 1\nGCAT SCHOTT OHARA\n\
+        "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 20\nFTYP 0 0 1 1 0 0 0\n\
+         YFLN 0.5\nFWGN 1\nWAVM 1 0.8 1\nPWAV 1\nGCAT SCHOTT OHARA\n\
          SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
          SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 5\n\
-         SURF 2\n  TYPE STANDARD\n  CURV 0.05\n  DISZ {z}\n{g}\
-         SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+         SURF 2\n  TYPE STANDARD\n  CURV 0.01935\n  DISZ 4\n  GLAS N-BK7 0 0 0 0 0 0 0 0 0\n\
+         SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ {sep}\n\
+         SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 2\n  GLAS N-BK7 0 0 0 0 0 0 0 0 0\n\
+         SURF 5\n  TYPE STANDARD\n  CURV -0.1935\n  DISZ 50\n\
+         SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
     );
     let raw = zmx::parse_text(&t).unwrap();
     zmx::build(
@@ -781,37 +661,236 @@ fn single_surface(z: f64, glass: bool) -> System {
     .unwrap()
 }
 
-/// 焦点の近くの上限は像側の屈折率 n を含む（着く点を固定した位相の発散する項はアイコナールのヘッセ行列 = n × 波面の曲率
-/// から来る）。像がガラスの中の系で、焦点から ±R（焦点深度の 10 倍）の `path_gdd` の奇の部分 n (dx/dλ)²/R を
-/// 曲率 π/(2 × 焦点深度) の所へ伸ばした値と、上限が合う
+/// 着く点を固定した幾何光学の path_gdd は波面の曲率 1/R で発散し、焦点の近くで像面の 0.1 µm の位置で符号まで変わる
+/// （P0 の像面は近軸の焦点で、極は 0.12 µm 手前。前は 13.05・−49・+84 fs²、その後は焦点深度の中で null）。曲率を
+/// ガウスビームの形で頭打ちにすると、値は焦点を通して連続で、大きさは n (dx/dλ)² / (2 z_R) の程度（P0 の軸上で約
+/// 0.4 fs²）。焦点から離れた所は幾何光学の値につながる
 #[test]
-fn near_focus_bound_includes_the_image_index() {
-    use lensbench_core::dispersion::{near_focus, path_gdd};
-    let at = |z: f64| {
-        let s = single_surface(z, true);
-        let f = near_focus(&s, s.primary, (0.0, 1.0), (0.0, 0.0)).unwrap();
-        (s, f)
+fn path_gdd_is_continuous_through_the_focus() {
+    use lensbench_core::dispersion::{focus, path_gdd, path_gdd_exact};
+    use lensbench_core::param::{Kind, Param};
+    let opt = zmx::LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
     };
-    // 焦点: 59 mm から distance だけ前か後ろの、distance の小さい方
-    let d = at(59.0).1.unwrap().distance_mm;
-    let zf = [59.0 - d, 59.0 + d]
-        .into_iter()
-        .min_by(|&a, &b| {
-            let g = |z| at(z).1.map_or(f64::INFINITY, |f| f.distance_mm);
-            g(a).total_cmp(&g(b))
-        })
+    let scan = |s: &System, surf: usize, hy: f64, dzs: &[f64], cap: f64, step: f64| {
+        let th = Param::new(surf, Kind::Thick);
+        let t0 = s.surfaces[surf].t;
+        let mut prev: Option<(f64, f64)> = None;
+        for &dz in dzs {
+            let s2 = s.with_params(&[(th, t0 + dz)]).unwrap();
+            let w = s2.primary;
+            let g = path_gdd(&s2, w, (0.0, hy), (0.0, 0.0)).unwrap().unwrap();
+            assert!(g.abs() < cap, "{dz}: {g}");
+            // 細かく動かした所で跳ばない
+            if let Some((z, p)) = prev.filter(|&(z, _)| (dz - z).abs() <= 0.02) {
+                assert!((g - p).abs() < step, "{z} → {dz}: {p} → {g}");
+            }
+            prev = Some((dz, g));
+            // 焦点から離れた所（レイリー長の 40 倍より遠い）は幾何光学の値と 0.2 % で合う
+            let f = focus(&s2, w, (0.0, hy), (0.0, 0.0)).unwrap().unwrap();
+            if f.distance_mm > 40.0 * f.rayleigh_mm {
+                let e = path_gdd_exact(&s2, w, (0.0, hy), (0.0, 0.0))
+                    .unwrap()
+                    .unwrap();
+                assert!((g - e).abs() <= 2e-3 * e.abs() + 1e-9, "{dz}: {g} {e}");
+            }
+        }
+    };
+    let mut p0 = zmx::load_with(&root().join("tests/projects/P0/expanded.zmx"), &opt).unwrap();
+    p0.remove_solve(10, Kind::Thick).unwrap();
+    let dz = [
+        -1.0, -0.1, -0.01, -1e-3, -3e-4, -2e-4, -1.5e-4, -1.3e-4, -1.2e-4, -1.1e-4, -1e-4, -5e-5,
+        0.0, 1e-4, 1e-3, 1e-2, 0.1, 1.0,
+    ];
+    // 幾何光学の極のすぐ近く（0.1 µm の中）は、発散する 2 つの値の差なので 0.3 fs² ほどの誤差が残る
+    scan(&p0, 10, 0.0, &dz, 0.4, 0.35);
+    // 開口を絞ってもレイリー長が延びるだけで頭打ちのまま（前の版の焦点深度の判定では、0.03 倍で −1016 fs² が出たことがある）
+    for f in [0.3, 0.1, 0.03] {
+        let a = p0.aperture.1;
+        let sf = p0
+            .with_params(&[(Param::new(0, Kind::Aper), a * f)])
+            .unwrap();
+        scan(&sf, 10, 0.0, &[-1e-3, -1.2e-4, 0.0, 1e-3], 0.4, 0.4);
+    }
+    // ふつうの結像レンズの軸外（A0 の hy 0.7 は、像面がその視野の非点の焦線から 0.053 mm。極の所で前は 206 fs²）
+    let mut a0 = zmx::load_with(&root().join("tests/refs/A0/system.zmx"), &opt).unwrap();
+    let img = a0.image();
+    let k = a0
+        .solves
+        .iter()
+        .find(|q| q.surf < img)
+        .map(|q| q.surf)
         .unwrap();
-    let f = at(zf).1.unwrap();
-    assert!(f.distance_mm < 0.1 * f.depth_mm, "{f:?}");
-    let r = 10.0 * f.depth_mm;
-    let g = |z: f64| {
-        let (s, _) = at(z);
-        path_gdd(&s, s.primary, (0.0, 1.0), (0.0, 0.0))
-            .unwrap()
-            .unwrap()
+    a0.remove_solve(k, Kind::Thick).unwrap();
+    let dz = [
+        -1.0, -0.1, 0.0, 0.03, 0.045, 0.05, 0.052, 0.053, 0.054, 0.056, 0.06, 0.08, 0.1, 1.0,
+    ];
+    scan(&a0, k, 0.7, &dz, 4.0, 1.5);
+}
+
+/// 平行の光束と焦点から離れた集光の光束は、幾何光学の値のまま（相対 1e-4）。軸対称の系の軸上は 0。大きい光束を細い
+/// ほぼ平行の光束に縮める系も値が出る（前は焦点深度を光束のいちばん太い所の半径で見積もり、細い側のわずかな曲率で
+/// null になった）
+#[test]
+fn path_gdd_keeps_the_geometric_value_away_from_focus() {
+    use lensbench_core::dispersion::{path_gdd, path_gdd_exact};
+    let opt = zmx::LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
     };
-    let odd = (g(zf + r) - g(zf - r)).abs() / 2.0;
-    let est = odd * r * std::f64::consts::PI / (2.0 * f.depth_mm);
-    let ratio = f.bound_fs2 / est;
-    assert!((ratio - 1.0).abs() < 0.03, "{ratio} {f:?} odd {odd}");
+    let c0 = zmx::load_with(&root().join("tests/refs/C0/system.zmx"), &opt).unwrap();
+    let a0 = zmx::load_with(&root().join("tests/refs/A0/system.zmx"), &opt).unwrap();
+    let r = reducer(107.2);
+    // 細い側の光束は焦点が数 m 先で、そこを腰にしたガウスビームのレイリー長も同じほどなので、曲率の項が半分ほどになり、
+    // 値は 1 % ほど変わる
+    for (s, hy, rel) in [
+        (&c0, 0.0, 1e-4),
+        (&c0, 1.0, 1e-4),
+        (&r, 1.0, 1e-2),
+        (&r, 0.5, 1e-2),
+    ] {
+        let w = s.primary;
+        let g = path_gdd(s, w, (0.0, hy), (0.0, 0.0)).unwrap().unwrap();
+        let e = path_gdd_exact(s, w, (0.0, hy), (0.0, 0.0))
+            .unwrap()
+            .unwrap();
+        assert!((g - e).abs() <= rel * e.abs(), "{hy}: {g} {e}");
+    }
+    let g = path_gdd(&a0, a0.primary, (0.0, 0.0), (0.0, 0.0))
+        .unwrap()
+        .unwrap();
+    assert!(g.abs() < 1e-12, "{g}");
+}
+
+/// 1 枚の平凸（R 20、N-BK7、口 4 mm）の 2° の主光線。glass が真なら平面の側を厚さ d の硝子にして像面をその中に置き、
+/// 偽なら厚さ 3 の後ろの空気 d に置く
+fn plano_convex(d: f64, glass: bool) -> System {
+    let tail = if glass {
+        format!(
+            "SURF 2\n  TYPE STANDARD\n  CURV 0.05\n  DISZ {d}\n  GLAS N-BK7 0 0 0 0 0 0 0 0 0\n\
+             SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+        )
+    } else {
+        format!(
+            "SURF 2\n  TYPE STANDARD\n  CURV 0.05\n  DISZ 3\n  GLAS N-BK7 0 0 0 0 0 0 0 0 0\n\
+             SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ {d}\n\
+             SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+        )
+    };
+    let t = format!(
+        "VERS 190000 0 0\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 4\nFTYP 0 0 1 1 0 0 0\n\
+         XFLN 0\nYFLN 2\nWAVM 1 0.8 1\n\
+         SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+         SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 5\n{tail}"
+    );
+    let raw = zmx::parse_text(&t).unwrap();
+    zmx::build(
+        &raw,
+        &Default::default(),
+        &[root().join("tests/glass")],
+        None,
+    )
+    .unwrap()
+}
+
+/// 像が硝子の中にあっても、補正の項は幾何光学の発散する項を打ち消す。前は着く光線の向きを像面の後ろの空気へ屈折した後で
+/// 測っていて、曲率（と焦点までの距離）が n 倍に見え、メリディオナルの焦線（硝子の中の 59.0582 mm）を横切ると
+/// +1178 fs²（59.058）から −206 fs²（59.06）へ飛んでいた。光路長の屈折率に空気の屈折率を掛け忘れた分（2.7 × 10⁻⁴）も
+/// 極の近くで残っていた。空気の中の焦点（37.08 mm）の同じ走査と同じほどの大きさで連続になる
+#[test]
+fn path_gdd_is_continuous_through_a_focus_inside_glass() {
+    use lensbench_core::dispersion::{focus, path_gdd, path_gdd_exact};
+    let scan = |glass: bool, from: f64, step: f64| -> (f64, f64) {
+        let (mut prev, mut amax, mut emax) = (None::<f64>, 0.0_f64, 0.0_f64);
+        for i in 0..=20 {
+            let d = from + step * i as f64;
+            let s = plano_convex(d, glass);
+            let w = s.primary;
+            let g = path_gdd(&s, w, (0.0, 1.0), (0.0, 0.0)).unwrap().unwrap();
+            let e = path_gdd_exact(&s, w, (0.0, 1.0), (0.0, 0.0))
+                .unwrap()
+                .unwrap();
+            if let Some(p) = prev {
+                assert!((g - p).abs() < 0.1, "glass {glass}, {d}: {p} -> {g}");
+            }
+            prev = Some(g);
+            amax = amax.max(g.abs());
+            emax = emax.max(e.abs());
+        }
+        (amax, emax)
+    };
+    // 刻みは極（59.0582・37.0766 ほど）をまたいで、幾何光学の値が千 fs² を超える所を通る
+    let (glass, ge) = scan(true, 59.0482, 0.00099);
+    let (air, ae) = scan(false, 37.0666, 0.00099);
+    assert!(ge > 1e3 && ae > 10.0, "{ge} {ae}");
+    assert!(glass < 0.5 && air < 0.5, "{glass} {air}");
+    // 焦点までの距離は硝子の中の長さ（0.0582 mm）
+    let s = plano_convex(59.0, true);
+    let f = focus(&s, s.primary, (0.0, 1.0), (0.0, 0.0))
+        .unwrap()
+        .unwrap();
+    assert!((f.distance_mm - 0.0582).abs() < 2e-3, "{}", f.distance_mm);
+}
+
+/// 像が硝子の中の系で、焦点から離れた所（焦線から 3 mm 以上、レイリー長 0.15 mm の 20 倍より先）の値を、波長ごとに
+/// 同じ点へ着く光線を探す差分（総当たり）と照合する。差分は合わせきれない着く点の残りを着く光線の向きに写して直すが、
+/// 前はその向きが像面の後ろの空気へ屈折した後で、52 mm と 66〜70 mm で 1.5〜3 % 外れていた
+#[test]
+fn path_gdd_in_glass_matches_differencing_away_from_focus() {
+    use lensbench_core::dispersion::{path_gdd, path_gdd_exact, path_gdd_fd};
+    for d in [50.0, 52.0, 54.0, 56.0, 64.0, 66.0, 68.0, 70.0] {
+        let s = plano_convex(d, true);
+        let w = s.primary;
+        let h = (0.0, 1.0);
+        let fd = path_gdd_fd(&s, w, h, (0.0, 0.0)).unwrap().unwrap();
+        let e = path_gdd_exact(&s, w, h, (0.0, 0.0)).unwrap().unwrap();
+        let g = path_gdd(&s, w, h, (0.0, 0.0)).unwrap().unwrap();
+        assert!((e - fd).abs() <= 2e-3 * fd.abs(), "{d}: {e} {fd}");
+        assert!((g - fd).abs() <= 1e-2 * fd.abs(), "{d}: {g} {fd}");
+    }
+}
+
+/// 焦点の近くの注意: 頭打ちにした分が注意の線（合計の GDD の 0.1 % か 1 fs²）を超えれば、その大きさと焦点までの距離・
+/// レイリー長を書く（P0 の軸上は幾何光学の 13.05 fs² が 0.11 fs² になる）。線より小さければ書かない（A0 の hy 0.7 は
+/// 0.35 fs²、線は 0.81 fs²。値 −2.54 fs² は合計に入らない注意だけ）
+#[test]
+fn near_focus_warns_with_the_change() {
+    let opt = zmx::LoadOptions {
+        cfg: 1,
+        catalog_dirs: vec![root().join("tests/glass")],
+        ..Default::default()
+    };
+    let load = |f: &str| zmx::load_with(&root().join(f), &opt).unwrap();
+    let p0 = load("tests/projects/P0/expanded.zmx");
+    let o = run(&p0, json!({}));
+    let g = o.path_gdd.unwrap();
+    assert!(g.abs() < 0.4, "{g}");
+    let w: Vec<_> = o
+        .warnings
+        .iter()
+        .filter(|w| w.contains("Rayleigh"))
+        .collect();
+    assert_eq!(w.len(), 1, "{:?}", o.warnings);
+    let c: f64 = w[0]
+        .split("by about ")
+        .nth(1)
+        .and_then(|x| x.split(" fs²").next())
+        .and_then(|x| x.parse().ok())
+        .unwrap();
+    assert!(c > -14.0 && c < -12.0, "{}", w[0]);
+    let a0 = load("tests/refs/A0/system.zmx");
+    let o = run(&a0, json!({"hy": 0.7}));
+    assert!(
+        (o.path_gdd.unwrap() + 2.537).abs() < 1e-3,
+        "{:?}",
+        o.path_gdd
+    );
+    assert_eq!(o.warnings.len(), 1, "{:?}", o.warnings);
+    assert!(o.warnings[0].contains("not included"), "{:?}", o.warnings);
+    // 軸上は注意なし
+    let o = run(&a0, json!({}));
+    assert!(o.warnings.is_empty(), "{:?}", o.warnings);
 }

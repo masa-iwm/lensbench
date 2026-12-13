@@ -1,7 +1,7 @@
 //! 分散の表: 1 本の光線の位相の光路長・群路長・群遅延・GDD・TOD と、区間ごとの内訳、別の光束との差
 //! （計算は [`lensbench_core::dispersion`]）
 
-use lensbench_core::dispersion::{near_focus, path_gdd, Disp, Segment};
+use lensbench_core::dispersion::{focus, path_gdd, Disp, Segment};
 use lensbench_core::jet::{Jet3, Re};
 use lensbench_core::{Result, System};
 use schemars::JsonSchema;
@@ -206,26 +206,32 @@ fn beam_disp(
             s.surf_label(m)
         ));
     }
-    let near = near_focus(s, w, hxy, pxy)?;
+    let near = focus(s, w, hxy, pxy)?.filter(|f| f.near());
     let pg = path_gdd(s, w, hxy, pxy)?;
     // 注意の線: 合計の GDD の 0.1 % か 1 fs²
     let line = 1e-3 * total.gdd.abs().max(1.0);
-    match pg {
-        // 焦点の近く: 値は幾何光学では決まらないが、大きさの上限が線より小さければ注意しない
-        None if near.is_some_and(|f| !(f.bound_fs2 <= line)) => {
-            let f = near.expect("checked");
-            warnings.push(format!(
-                "the ray lands {} mm from the focus of the beam, within its depth of focus (about {} mm): the angular dispersion is not determined by geometric optics there (at most about {} fs² from the lateral color) and was not estimated",
+    // 焦点の近く: 曲率を回折で頭打ちにした（ガウスビームで近似した）分が線を超えれば、その大きさを書く
+    if let Some(f) = near {
+        match f.correction_fs2 {
+            Some(c) if c.abs() > line => warnings.push(format!(
+                "the ray lands {} mm from the focus of the beam, within its Rayleigh range (about {} mm): the angular dispersion uses the wavefront curvature limited by diffraction (a Gaussian beam approximation), which changes it by about {} fs²",
                 num(f.distance_mm),
-                num(f.depth_mm),
-                num(f.bound_fs2)
-            ))
+                num(f.rayleigh_mm),
+                num(c)
+            )),
+            Some(_) => {}
+            None => warnings.push(format!(
+                "the ray lands {} mm from the focus of the beam, within its Rayleigh range (about {} mm), and the rays at nearby wavelengths fail: the angular dispersion was not estimated",
+                num(f.distance_mm),
+                num(f.rayleigh_mm)
+            )),
         }
-        None if near.is_some() => {}
+    }
+    match pg {
         Some(g) if g.abs() > line => warnings.push(format!(
             "the ray path changes with wavelength (angular dispersion): about {g:.3} fs² of GDD is not included"
         )),
-        None => warnings.push(
+        None if near.is_none() => warnings.push(
             "the ray fails or passes other surfaces at nearby wavelengths: the angular dispersion was not estimated"
                 .into(),
         ),
