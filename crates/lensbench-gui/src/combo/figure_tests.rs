@@ -249,6 +249,7 @@ impl Fig {
                                     p.set_locked(!p.locked());
                                 }
                             }
+                            FigAct::Doc(_) => {}
                         }
                     }
                 }
@@ -261,6 +262,7 @@ impl Fig {
                                 p.set_locked(!p.locked());
                             }
                         }
+                        FigAct::Doc(_) => {}
                     }
                 }
                 let painter = ui.painter_at(rect);

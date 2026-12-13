@@ -4,9 +4,9 @@
 use egui::{RichText, Ui};
 use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::edit_ops::BlockFace;
-use lensbench_project::{Beam, BeamRole};
+use lensbench_project::{Beam, BeamRole, Project};
 
-use super::{Combo, ElemKind};
+use super::Combo;
 
 pub(crate) mod finishes;
 use crate::i18n::{tr, trf};
@@ -23,8 +23,8 @@ pub(crate) fn set_beams(c: &mut Combo, v: &[Beam]) {
 }
 
 /// 光束の組の誤り（プロジェクトの検査と同じ: 名前の空・重なり・状態の名前と同じ・干渉の参照球の名前・無い状態・
-/// 経路の文字・折り返す面のブロック）
-pub(crate) fn problems(c: &Combo, v: &[Beam]) -> Vec<String> {
+/// 経路の文字・折り返す面のブロック）。has_state は状態の名前があるか
+pub(crate) fn problems(has_state: impl Fn(&str) -> bool, v: &[Beam]) -> Vec<String> {
     let mut out = Vec::new();
     for (i, b) in v.iter().enumerate() {
         let n = b.name.trim();
@@ -41,11 +41,11 @@ pub(crate) fn problems(c: &Combo, v: &[Beam]) -> Vec<String> {
         if v[..i].iter().any(|x| x.name.trim() == n) {
             out.push(trf("Two or more beams are named {}", &[&n]));
         }
-        if c.has_state(n) {
+        if has_state(n) {
             out.push(trf("Beam {}: a state has the same name", &[&n]));
         }
         if let Some(st) = &b.state {
-            if !c.has_state(st) {
+            if !has_state(st) {
                 out.push(trf("Beam {}: no state {}", &[&n, st]));
             }
         }
@@ -54,19 +54,6 @@ pub(crate) fn problems(c: &Combo, v: &[Beam]) -> Vec<String> {
         }
     }
     out
-}
-
-/// 折り返せる要素（玉・自作の玉）の id
-pub(crate) fn lens_ids(c: &Combo) -> Vec<String> {
-    c.ids_all()
-        .into_iter()
-        .filter(|(l, id)| {
-            !id.is_empty()
-                && c.get(l)
-                    .is_some_and(|p| matches!(p.kind(), ElemKind::Lens | ElemKind::Catalog))
-        })
-        .map(|(_, id)| id)
-        .collect()
 }
 
 fn role_label(r: Option<BeamRole>) -> &'static str {
@@ -79,10 +66,10 @@ fn role_label(r: Option<BeamRole>) -> &'static str {
 }
 
 /// 新しい光束の名前（beam1、beam2…で、光束・状態と重ならないもの）
-fn new_name(c: &Combo, v: &[Beam]) -> String {
+fn new_name(has_state: impl Fn(&str) -> bool, v: &[Beam]) -> String {
     (1..)
         .map(|k| format!("beam{k}"))
-        .find(|n| !v.iter().any(|b| b.name == *n) && !c.has_state(n))
+        .find(|n| !v.iter().any(|b| b.name == *n) && !has_state(n))
         .unwrap_or_default()
 }
 
@@ -117,27 +104,18 @@ pub(crate) fn add_stray(
     Ok((name, true))
 }
 
-/// 道具の列の「光束」のメニュー: 光束の一覧と、足す・消す・変える欄。変えたら true
-pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
-    let mut v = match beams_of(c) {
-        Ok(v) => v,
-        Err(e) => {
-            ui.label(RichText::new(tr("Beams")).color(theme::weak_text(ui.visuals())))
-                .on_hover_text(trf(
-                    "The beams of this project can't be edited here ({})",
-                    &[&e],
-                ));
-            return false;
-        }
-    };
+/// 道具の列の「光束」のメニュー: 文書 p の光束の一覧と、足す・消す・変える欄。変えたら新しい光束の並び
+pub(crate) fn menu(ui: &mut Ui, p: &Project) -> Option<Vec<Beam>> {
+    let mut v = p.beams.clone();
     let title = if v.is_empty() {
         tr("Beams").to_string()
     } else {
         format!("{} ({})", tr("Beams"), v.len())
     };
     let before = v.clone();
-    let lenses = lens_ids(c);
-    let states = c.state_list();
+    let lenses = lensbench_combo::beam_doc::lens_ids(p);
+    let states: Vec<String> = p.states.iter().map(|s| s.name.clone()).collect();
+    let has_state = |n: &str| states.iter().any(|s| s == n);
     tool_window(ui, &title, "combo-beams", 560.0, |ui| {
         ui.label(
             RichText::new(tr(
@@ -239,7 +217,7 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
             v.remove(i);
         }
         if ui.button(trf("+ {}", &[&tr("Add a beam")])).clicked() {
-            let name = new_name(c, &v);
+            let name = new_name(has_state, &v);
             v.push(Beam {
                 name,
                 path: None,
@@ -250,15 +228,11 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo) -> bool {
                 analyze: true,
             });
         }
-        for p in problems(c, &v) {
-            ui.colored_label(theme::error(ui.visuals()), p);
+        for e in problems(has_state, &v) {
+            ui.colored_label(theme::error(ui.visuals()), e);
         }
     });
-    if v == before {
-        return false;
-    }
-    set_beams(c, &v);
-    true
+    (v != before).then_some(v)
 }
 
 /// tour の見本: 試験の腕（TR）と参照の腕（RR）の光束
@@ -486,15 +460,16 @@ mod tests {
         );
         let e: Vec<lensbench_project::Beam> = serde_json::from_value(p["beams"].clone()).unwrap();
         assert_eq!(e, c.sys.beams);
-        assert!(problems(&c, &v).is_empty());
+        let has = |n: &str| c.has_state(n);
+        assert!(problems(has, &v).is_empty());
         let mut bad = v.clone();
         bad[1].name = "test".into();
         bad[0].state = Some("near".into());
-        let p = problems(&c, &bad);
+        let p = problems(has, &bad);
         assert_eq!(p.len(), 2, "{p:?}");
         set_beams(&mut c, &[]);
         assert!(c.sys.beams.is_empty() && c.project().get("beams").is_none());
-        assert_eq!(new_name(&c, &v), "beam1");
+        assert_eq!(new_name(|n| c.has_state(n), &v), "beam1");
     }
 
     /// 非順次の表から足す迷光の光束: 名前は stray1…、同じ光束は二度足さない
@@ -540,7 +515,11 @@ mod tests {
         let v = beams_of(&c).unwrap();
         assert_eq!(v.len(), 3);
         assert_eq!(v[0].role, Some(BeamRole::Stray));
-        assert!(problems(&c, &v).is_empty(), "{:?}", problems(&c, &v));
+        assert!(
+            problems(|n| c.has_state(n), &v).is_empty(),
+            "{:?}",
+            problems(|n| c.has_state(n), &v)
+        );
     }
 
     /// 「＋」の既定: 戻る道は手前の面（同じ玉の前の面、面 0 なら前の玉の面 0）、往路は先の面

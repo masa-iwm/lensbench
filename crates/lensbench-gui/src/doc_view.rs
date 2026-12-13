@@ -68,15 +68,15 @@ impl ViewCache {
         *self.view.borrow_mut() = Some(std::rc::Rc::new(x));
     }
 
-    /// 組合せ c の仕上げの一覧と選べる対象（道具の列の「仕上げ」が毎画面読む。版が進むまで作り直さない）
+    /// 文書 p の仕上げの一覧と選べる対象（道具の列の「仕上げ」が毎画面読む。版が進むまで作り直さない）
     pub(crate) fn finishes(
         &self,
-        c: &Combo,
+        p: &lensbench_project::Project,
     ) -> std::rc::Rc<crate::combo::beams::finishes::FinishView> {
         self.finishes
             .borrow_mut()
             .get_or_insert_with(|| {
-                std::rc::Rc::new(crate::combo::beams::finishes::FinishView::build(c))
+                std::rc::Rc::new(crate::combo::beams::finishes::FinishView::build(p))
             })
             .clone()
     }

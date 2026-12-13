@@ -1121,3 +1121,65 @@ fn figure_gap_edits_survive_the_selected_dimension_field() {
         assert!((w - (v + 1.0)).abs() < 1e-9, "{g}: {v} → {w}");
     }
 }
+
+/// 道具の列の光束・仕上げの窓は文書の操作で当て（組合せの写しを通らない）、元に戻すで戻る
+#[test]
+fn beams_and_finishes_go_through_document_ops() {
+    use crate::combo::FigAct;
+    use lensbench_combo::beam_doc::{beam_ops, finish_ops, finishes, lens_ids};
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P18_swap_two.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let p0 = h.state_mut().c.d.doc.project();
+    let t = h.state_mut().c.d.doc.truth().unwrap();
+    let lens = lens_ids(&t)[0].clone();
+    let face = lensbench_project::edit_ops::BlockFace {
+        block: lens.clone(),
+        surface: 1,
+        coordbrk: false,
+        back: false,
+        pass: 0,
+    };
+    let mut beams = t.beams.clone();
+    beams.push(lensbench_project::Beam {
+        name: "ghost".into(),
+        path: None,
+        state: None,
+        role: Some(lensbench_project::BeamRole::Stray),
+        source: None,
+        turn: vec![face.clone()],
+        analyze: true,
+    });
+    h.state_mut().c.apply_fig(FigAct::Doc(beam_ops(&t, &beams)));
+    settle(&mut h);
+    let t = h.state_mut().c.d.doc.truth().unwrap();
+    assert_eq!(t.beams, beams);
+    let mut list = finishes(&t).unwrap();
+    // 縁の仕上げは面 0 で指す
+    list.push(lensbench_project::finish::FinishSpec {
+        edge: Some(lensbench_project::edit_ops::BlockFace { surface: 0, ..face }),
+        reflect: Some(0.04),
+        ..Default::default()
+    });
+    let (ops, back) = finish_ops(&t, &list).unwrap();
+    assert_eq!(back, list);
+    h.state_mut().c.apply_fig(FigAct::Doc(Ok(ops)));
+    settle(&mut h);
+    assert_eq!(h.state().test_state()["status_error"], false);
+    let t = h.state_mut().c.d.doc.truth().unwrap();
+    assert_eq!(finishes(&t).unwrap(), list);
+    // 組合せも文書に合わせて変わる
+    let c = h.state().c.d.doc.combo();
+    assert_eq!(c.sys.beams, beams);
+    for _ in 0..2 {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+    }
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+}

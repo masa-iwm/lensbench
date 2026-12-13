@@ -550,6 +550,13 @@ impl Core {
                 v.set_lock(&id, !l, p);
                 self.apply_doc_view(&[], v)
             }
+            crate::combo::FigAct::Doc(r) => r.and_then(|ops| {
+                if ops.is_empty() {
+                    Ok(())
+                } else {
+                    self.apply_doc_ops(&ops)
+                }
+            }),
             crate::combo::FigAct::Edit(e) => {
                 let t = self.d.doc.truth();
                 let st = self.d.doc.gui_view().state.clone();

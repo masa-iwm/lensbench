@@ -162,7 +162,7 @@ fn flow_combo_bs_global() {
 #[test]
 fn flow_combo_beam_turns() {
     let mut d = Drive::new("beam turns", open("examples/projects/P18_swap_two.json"));
-    let lenses = beams::lens_ids(d.app().c.d.doc.combo());
+    let lenses = lensbench_combo::beam_doc::lens_ids(d.app().c.d.doc.truth_ref().expect("doc"));
     assert!(lenses.len() >= 2, "{lenses:?}");
     d.press("Beams");
     d.press("+ Add a beam");

@@ -4,8 +4,10 @@
 
 use egui::{RichText, Ui};
 use lensbench_core::scatter::{Finish, Scatter, ScatterModel, ScatterSide};
+use lensbench_project::doc_ops::DocOp;
 use lensbench_project::edit_ops::BlockFace;
 use lensbench_project::finish::FinishSpec;
+use lensbench_project::Project;
 use serde_json::Value;
 
 use super::super::Combo;
@@ -13,6 +15,7 @@ use crate::i18n::{tr, trf};
 use crate::theme;
 
 /// 組合せの仕上げ（無ければ空）。読めない値は誤り
+#[cfg(test)]
 pub(crate) fn finishes_of(c: &Combo) -> Result<Vec<FinishSpec>, String> {
     serde_json::from_value(Value::Array(c.finishes())).map_err(|e| e.to_string())
 }
@@ -114,36 +117,27 @@ pub(crate) struct FinishView {
 }
 
 impl FinishView {
-    pub(crate) fn build(c: &Combo) -> FinishView {
-        let ids = c.ids_all();
+    /// 文書 p の仕上げと選べる対象
+    pub(crate) fn build(p: &Project) -> FinishView {
         FinishView {
-            now: finishes_of(c),
+            now: lensbench_combo::beam_doc::finishes(p),
             ch: Choices {
-                blocks: ids
-                    .iter()
-                    .map(|x| x.1.clone())
-                    .filter(|id| !id.is_empty())
-                    .collect(),
+                blocks: lensbench_combo::beam_doc::elem_ids(p),
                 // 縁の仕上げは玉のブロック（カタログ・自作・.zmx の玉）に書ける
-                lenses: ids
-                    .iter()
-                    .filter(|(l, id)| {
-                        !id.is_empty()
-                            && c.get(l).is_some_and(|p| {
-                                matches!(p.typed_block(), lensbench_project::Block::Lens { .. })
-                            })
-                    })
-                    .map(|(_, id)| id.clone())
-                    .collect(),
-                mechs: c.sys.mechanics.iter().map(|m| m.name.clone()).collect(),
+                lenses: lensbench_combo::beam_doc::lens_ids(p),
+                mechs: p.mechanics.iter().map(|m| m.name.clone()).collect(),
             },
         }
     }
 }
 
-/// 道具の列の「仕上げ」のメニュー: 仕上げの一覧と、足す・消す・変える欄。変えたら true。fv は組合せの版の
-/// 一覧（同じ画面で組合せを書き換えた後は次の画面で作り直される）
-pub(crate) fn menu(ui: &mut Ui, c: &mut Combo, fv: &FinishView) -> bool {
+/// 道具の列の「仕上げ」のメニュー: 仕上げの一覧と、足す・消す・変える欄。変えたら文書 p の操作。fv は文書の版の
+/// 一覧（当てた後は次の画面で作り直される）
+pub(crate) fn menu(
+    ui: &mut Ui,
+    p: &Project,
+    fv: &FinishView,
+) -> Option<Result<Vec<DocOp>, String>> {
     let now = match &fv.now {
         Ok(v) => v.clone(),
         Err(e) => {
@@ -152,7 +146,7 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo, fv: &FinishView) -> bool {
                     "The finishes of this project can't be edited here ({})",
                     &[&e],
                 ));
-            return false;
+            return None;
         }
     };
     // 行は下書き（足した順・まだ書けない行も持つ）。組合せの仕上げが外で変わったら（元に戻す・開き直し）作り直す
@@ -228,16 +222,18 @@ pub(crate) fn menu(ui: &mut Ui, c: &mut Combo, fv: &FinishView) -> bool {
     });
     if v == before {
         ui.data_mut(|m| m.insert_temp(did, draft));
-        return false;
+        return None;
     }
-    set_finishes(c, &v);
-    draft.synced = finishes_of(c).unwrap_or_default();
+    let r = lensbench_combo::beam_doc::finish_ops(p, &v).map(|(ops, back)| {
+        draft.synced = back;
+        ops
+    });
     draft.rows = v;
     ui.data_mut(|m| m.insert_temp(did, draft));
-    true
+    Some(r)
 }
 
-/// 仕上げの窓の行の下書き: 最後に組合せから読んだ（書いた）一覧と、窓の行
+/// 仕上げの窓の行の下書き: 最後に文書から読んだ（書いた）一覧と、窓の行
 #[derive(Clone, Default)]
 struct FinishDraft {
     synced: Vec<FinishSpec>,
@@ -246,7 +242,17 @@ struct FinishDraft {
 
 /// tour の見本: 最初の玉の縁を黒く塗り（反射率 4 %）、最初の要素の面に Lambert の散乱（1 %）を置く
 pub(crate) fn tour_sample(c: &mut Combo) {
-    let lenses = super::lens_ids(c);
+    let lenses: Vec<String> = c
+        .ids_all()
+        .into_iter()
+        .filter(|(l, id)| {
+            !id.is_empty()
+                && c.get(l).is_some_and(|p| {
+                    matches!(p.typed_block(), lensbench_project::Block::Lens { .. })
+                })
+        })
+        .map(|(_, id)| id)
+        .collect();
     let blocks: Vec<String> = c
         .ids_all()
         .into_iter()
@@ -542,6 +548,17 @@ mod tests {
         );
     }
 
+    /// 玉 1 枚の文書
+    pub(super) fn one_lens() -> Project {
+        let mut c = Combo::with_elems(vec![crate::combo::Pick::new(crate::combo::ElemKind::Lens)]);
+        c.freeze_ids();
+        c.to_project().unwrap()
+    }
+
+    fn now(p: &Project) -> Vec<FinishSpec> {
+        lensbench_combo::beam_doc::finishes(p).unwrap()
+    }
+
     /// 仕上げの窓は中のクリック（足す・入れ子の一覧で選ぶ）で閉じない。メニューだった頃は押すたびに閉じていた
     #[test]
     fn finishes_window_stays_open_while_editing() {
@@ -552,13 +569,15 @@ mod tests {
             .allow_missing_glyphs()
             .with_size(egui::vec2(900.0, 900.0))
             .build_ui_state(
-                |ui, c: &mut Combo| {
+                |ui, p: &mut Project| {
                     // ボタンを下げておく（窓が左上に出るとボタンより上にかぶる）
                     ui.add_space(200.0);
-                    let fv = FinishView::build(c);
-                    menu(ui, c, &fv);
+                    let fv = FinishView::build(p);
+                    if let Some(r) = menu(ui, p, &fv) {
+                        *p = lensbench_project::doc_ops::apply(p, &r.unwrap()).unwrap();
+                    }
                 },
-                Combo::with_elems(vec![crate::combo::Pick::new(crate::combo::ElemKind::Lens)]),
+                one_lens(),
             );
         h.run_steps(1);
         let button = h.get_by_label("Finishes").rect();
@@ -573,7 +592,7 @@ mod tests {
         );
         add.click();
         h.run_steps(2);
-        assert_eq!(finishes_of(h.state()).unwrap().len(), 1);
+        assert_eq!(now(h.state()).len(), 1);
         h.get(
             by().label("Applies to")
                 .role(egui::accesskit::Role::ComboBox),
@@ -582,23 +601,21 @@ mod tests {
         h.run_steps(2);
         h.get_by_label("Lens edge").click();
         h.run_steps(2);
-        let v = finishes_of(h.state()).unwrap();
+        let v = now(h.state());
         assert!(v[0].edge.is_some(), "{v:?}");
         // 窓はまだ開いていて、もう 1 つ足せる
         h.get_by_label("+ Add a finish").click();
         h.run_steps(2);
-        assert_eq!(finishes_of(h.state()).unwrap().len(), 2);
+        assert_eq!(now(h.state()).len(), 2);
     }
 }
 
 #[cfg(test)]
 mod view_tests {
-    use super::*;
-
-    /// 仕上げの一覧は組合せの版ごとに 1 度だけ作る（毎画面、要素のブロックを全部読んで集め直さない）
+    /// 仕上げの一覧は文書の版ごとに 1 度だけ作る（毎画面、要素のブロックを全部読んで集め直さない）
     #[test]
     fn finish_view_is_built_once_per_revision() {
-        let c = Combo::with_elems(vec![crate::combo::Pick::new(crate::combo::ElemKind::Lens)]);
+        let c = super::tests::one_lens();
         let views = crate::doc_view::ViewCache::default();
         views.set_rev(1);
         let a = views.finishes(&c);

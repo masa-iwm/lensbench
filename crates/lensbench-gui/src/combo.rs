@@ -279,6 +279,8 @@ pub(crate) enum FigAct {
     Edit(lensbench_combo::fig_edit::FigEdit),
     /// 経路の k 番目の要素のロックを切り替える（見え方）
     Lock(usize),
+    /// 文書の操作そのもの（光束・仕上げの窓。作れなければ誤り）
+    Doc(Result<Vec<lensbench_project::doc_ops::DocOp>, String>),
 }
 
 /// 図の要素のドラッグの始まり
@@ -620,9 +622,16 @@ pub(crate) fn ui(
             view.dim = None;
         }
         // 光束の組（名前を付けた経路・部分反射で戻る光束）と面の仕上げ（散乱・反射率）
-        if !combo.is_empty() {
-            let fv = views.finishes(combo);
-            let _ = beams::menu(ui, combo) | beams::finishes::menu(ui, combo, &fv);
+        // 文書の正を描き、変えたら文書の操作（正が無ければ出さない）
+        if let Some((p, _)) = doc.filter(|_| !combo.is_empty()) {
+            if let Some(v) = beams::menu(ui, p) {
+                view.edits
+                    .push(FigAct::Doc(lensbench_combo::beam_doc::beam_ops(p, &v)));
+            }
+            let fv = views.finishes(p);
+            if let Some(r) = beams::finishes::menu(ui, p, &fv) {
+                view.edits.push(FigAct::Doc(r));
+            }
         }
         ui.checkbox(auto, tr("Rebuild on every change"));
         if (!*auto || (data.is_none() && !building)) && ui.button(tr("▶ Build system")).clicked()
