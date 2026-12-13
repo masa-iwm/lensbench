@@ -76,8 +76,9 @@ pub fn light_specs(l: &LightItem) -> Map<String, Value> {
     if c.is_finite() {
         m.insert("wavelength_nm".into(), json!(r(c)));
     }
+    // 幅は有効 4 桁（0.01 nm に丸めると狭い線幅のレーザーが 0 になる）。幅 0（半値を横切らない表）は 0 のまま
     if w.is_finite() {
-        m.insert("fwhm_nm".into(), json!(r(w)));
+        m.insert("fwhm_nm".into(), json!(sig4(w * 1e3)));
     }
     if let Some(p) = l.power_max_w {
         m.insert("power_mw".into(), json!(p * 1e3));
@@ -88,6 +89,21 @@ pub fn light_specs(l: &LightItem) -> Map<String, Value> {
     }
     m.insert("spectrum_from".into(), json!(l.spectrum_from.name()));
     m
+}
+
+/// 有効 4 桁に丸める（0 はそのまま）。10 の負の冪を掛けないので 12350.000000000002 のような端数が出ない
+fn sig4(x: f64) -> f64 {
+    if x == 0.0 {
+        return 0.0;
+    }
+    let e = 3 - x.abs().log10().floor() as i32;
+    if e >= 0 {
+        let k = 10f64.powi(e);
+        (x * k).round() / k
+    } else {
+        let k = 10f64.powi(-e);
+        (x / k).round() * k
+    }
 }
 
 /// 行の量子効率 `qe`（[`qe_row`]）の、色 ch（空はモノクロ・偏光）・波長 l [µm] の値。表の外は None

@@ -33,6 +33,27 @@ fn camera_specs_come_from_the_sensor_and_the_default_mode() {
     assert_eq!(l["wavelength_nm"], json!(633.0));
     assert_eq!(l["power_mw"], json!(5.0));
     assert_eq!(l["class"], json!("laser"));
+    assert_eq!(l["fwhm_nm"], json!(1.0));
+}
+
+#[test]
+fn a_narrow_linewidth_keeps_four_significant_digits() {
+    // 直す前は 0.01 nm に丸めて 1e-5 nm（0.01 pm）の線幅が 0 になっていた
+    let l: lensbench_project::device_item::LightItem = serde_json::from_value(json!({
+        "class": "laser",
+        "spectrum": {"gaussian": {"center_um": 1.064, "fwhm_um": 1.2346e-8}},
+        "spectrum_from": "gaussian_approx"
+    }))
+    .unwrap();
+    let s = light_specs(&l);
+    assert_eq!(s["fwhm_nm"], json!(1.235e-5));
+    // 広い幅も端数を出さない（12345.6 nm → 12350）
+    let mut w = l.clone();
+    w.spectrum =
+        serde_json::from_value(json!({"gaussian": {"center_um": 10.6, "fwhm_um": 12.3456}}))
+            .unwrap();
+    assert_eq!(light_specs(&w)["fwhm_nm"], json!(12350.0));
+    assert_eq!(s["wavelength_nm"], json!(1064.0));
 }
 
 #[test]

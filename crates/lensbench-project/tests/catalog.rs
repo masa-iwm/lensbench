@@ -714,6 +714,30 @@ fn camera_and_source_items_are_checked_when_read() {
         "{}",
     );
     assert!(e.contains("power_max_w 0"), "{e}");
+    // 同じセンサの曲線は、測った点が無ければ合わせる波長を書かずに写せる。書いたなら 0 より大きい
+    let copied = |at: &str| {
+        format!(
+            r#"{{"S": {{"pixel_um": 3.45, "pixels": [10, 10], "qe": [[0.5, 0.5]], "qe_from": {{"same_sensor": {{"vendor": "V", "sensor": "X"{at}}}}}}}}}"#
+        )
+    };
+    let c = UserCatalog::from_json(&format!(
+        r#"{{"sensors": {}, "items": {{"C": {{"camera": {{"sensor_model": "S"}}}}}}}}"#,
+        copied("")
+    ))
+    .unwrap();
+    let notes = c.items["C"]
+        .camera()
+        .unwrap()
+        .sensor_spec(&c.sensors)
+        .unwrap()
+        .qe_from
+        .note();
+    assert_eq!(
+        notes.as_deref(),
+        Some("the QE curve is copied from V X (not measured on this camera)")
+    );
+    let e = bad("{}", &copied(r#", "scaled_at_um": 0"#));
+    assert!(e.contains("qe_from wavelength 0"), "{e}");
     // 見本は読めて、書き戻しても同じ
     let c = devices();
     let again = UserCatalog::from_json(&c.to_json()).unwrap();

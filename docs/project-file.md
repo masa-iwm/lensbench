@@ -371,7 +371,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
     で引く（`sensors` に無いセンサは品の `camera.sensor` に同じ形で書く。両方は誤り）。`filter` は `mono`（既定）・`{"bayer": "RGGB"}`
     （`qe` は `{"r": 表, "g": 表, "b": 表}`）・`{"polarizer": {"layout": [90, 45, 135, 0], "extinction": 数か表}}`
   - `qe_from`（必ず書く）: `{"vendor_table": {"url"}}`（メーカーの数の曲線）・`{"same_sensor": {"vendor", "sensor", "scaled_at_um"}}`
-    （同じセンサの別の品の曲線を形にし、その波長で縦に合わせた）・`{"digitized": {"url", "error"}}`（グラフを読み取った。`error` は
+    （同じセンサの別の品の曲線を形にし、その波長で縦に合わせた。測った点が無く縦に合わせずに写したときは `scaled_at_um` を書かない）・`{"digitized": {"url", "error"}}`（グラフを読み取った。`error` は
     量子効率の絶対値の見込みの誤差）・`{"single_point": {"um"}}`（`qe` は数 1 つ）。`vendor_table` 以外は品からセンサを作るときに注意を出す
   - `camera.modes`: 測った条件ごとの値の組（名前 → `bits`・`gain`・`from`（`emva1288` か `spec_sheet`）・`full_well`（飽和容量）・
     `read_noise`（暗時の時間雑音）・`k_dn_per_e`・`dark_current_e_s`・`dsnu_e`・`prnu_pct`・`qe_at`（[µm, QE]）・`snr_max_db`・

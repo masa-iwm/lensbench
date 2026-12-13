@@ -3942,6 +3942,7 @@ mode {}: no such mode in modes	モード {}: modes にそのモードがあり�
 mode {name}: no such mode (modes: {})	モード {name}: そのモードがありません（モード: {}）
 the camera has no modes: the sensor has no full well, read noise or AD conversion	カメラにモードがありません。センサの飽和・読み出し雑音・AD 変換は無しになります
 the QE curve is the shape of {vendor} {sensor} scaled at {scaled_at_um} µm	量子効率の曲線は {vendor} {sensor} の形を {scaled_at_um} µm で合わせたものです
+the QE curve is copied from {vendor} {sensor} (not measured on this camera)	量子効率の曲線は {vendor} {sensor} の値をそのまま写したものです（この機種では測っていません）
 the QE curve is read from a graph (about ±{error} in QE)	量子効率の曲線はグラフから読み取ったものです（量子効率で ±{error} 程度）
 the QE is a single value measured at {um} µm (taken as flat)	量子効率は {um} µm で測った値 1 つです（波長によらない値として使います）
 the QE curve gives {v:.3} at {l} µm, while the EMVA 1288 value is {q}	量子効率の曲線は {l} µm で {v:.3} ですが、EMVA 1288 の値は {q} です

@@ -3337,15 +3337,18 @@
         },
         {
           "additionalProperties": false,
-          "description": "同じセンサの別の品の曲線を形に使い、この品の EMVA 1288 の 1 点で縦に合わせた",
+          "description": "同じセンサの別の品の曲線を形に使い、この品の EMVA 1288 の 1 点で縦に合わせた（測った点が無ければそのまま写した）",
           "properties": {
             "same_sensor": {
               "additionalProperties": false,
               "properties": {
                 "scaled_at_um": {
-                  "description": "合わせた波長 [µm]",
+                  "description": "合わせた波長 [µm]。無ければ縦に合わせずにそのまま写した",
                   "format": "double",
-                  "type": "number"
+                  "type": [
+                    "number",
+                    "null"
+                  ]
                 },
                 "sensor": {
                   "description": "形を写した元のセンサ（そのカタログの `sensors` の名前）",
@@ -3358,8 +3361,7 @@
               },
               "required": [
                 "vendor",
-                "sensor",
-                "scaled_at_um"
+                "sensor"
               ],
               "type": "object"
             }

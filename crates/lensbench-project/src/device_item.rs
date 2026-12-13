@@ -199,14 +199,15 @@ pub enum QeFrom {
         /// 数を取った所
         url: String,
     },
-    /// 同じセンサの別の品の曲線を形に使い、この品の EMVA 1288 の 1 点で縦に合わせた
+    /// 同じセンサの別の品の曲線を形に使い、この品の EMVA 1288 の 1 点で縦に合わせた（測った点が無ければそのまま写した）
     SameSensor {
         /// 形を写した元のメーカー
         vendor: String,
         /// 形を写した元のセンサ（そのカタログの `sensors` の名前）
         sensor: String,
-        /// 合わせた波長 [µm]
-        scaled_at_um: f64,
+        /// 合わせた波長 [µm]。無ければ縦に合わせずにそのまま写した
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scaled_at_um: Option<f64>,
     },
     /// グラフを読み取った
     Digitized {
@@ -240,9 +241,16 @@ impl QeFrom {
             QeFrom::SameSensor {
                 vendor,
                 sensor,
-                scaled_at_um,
+                scaled_at_um: Some(scaled_at_um),
             } => Some(format!(
                 "the QE curve is the shape of {vendor} {sensor} scaled at {scaled_at_um} µm"
+            )),
+            QeFrom::SameSensor {
+                vendor,
+                sensor,
+                scaled_at_um: None,
+            } => Some(format!(
+                "the QE curve is copied from {vendor} {sensor} (not measured on this camera)"
             )),
             QeFrom::Digitized { error, .. } => Some(format!(
                 "the QE curve is read from a graph (about ±{error} in QE)"
@@ -305,7 +313,8 @@ impl SensorSpec {
         }
         match &self.qe_from {
             QeFrom::SameSensor {
-                scaled_at_um: l, ..
+                scaled_at_um: Some(l),
+                ..
             }
             | QeFrom::SinglePoint { um: l }
                 if !(*l > 0.0 && l.is_finite()) =>
