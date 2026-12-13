@@ -152,6 +152,7 @@ impl Combo {
                 .glrs
                 .as_ref()
                 .is_some_and(|g| matches!(g, lensbench_project::SurfAt::Block(f) if f.block == id.as_str()))
+            || solve_refers(&self.sys.fields, &id)
             // 機構部品は要素の id と面の番号で置くので、面が別の要素へ移るとずれる
             || self
                 .sys
@@ -358,6 +359,17 @@ fn nth_face(rows: &[SurfRow], rel: usize) -> Option<usize> {
         .nth(rel)
 }
 
+/// 視野の条件（`fields.solve`）がブロック id の面を指しているか
+fn solve_refers(f: &lensbench_project::FieldsSpec, id: &str) -> bool {
+    use lensbench_project::FieldSolveSpec as S;
+    let hit = |s: &lensbench_project::SurfAt| matches!(s, lensbench_project::SurfAt::Block(f) if f.block == id);
+    match &f.solve {
+        Some(S::Position { surface }) => hit(surface),
+        Some(S::DirSum { s1, s2 } | S::DirDiff { s1, s2 }) => hit(s1) || hit(s2),
+        None => false,
+    }
+}
+
 /// 操作がブロック id の面を指しているか
 fn refers_to(o: &SurfaceOp, id: &str) -> bool {
     let mut hit = false;
@@ -457,6 +469,7 @@ pub fn reshape_doc(
         .glrs
         .as_ref()
         .is_some_and(|g| matches!(g, lensbench_project::SurfAt::Block(f) if f.block == id))
+        || solve_refers(&p.fields, id)
         || p.mechanics
             .iter()
             .any(|m| crate::combo::MechExt::at(m) == id || m.holds.iter().any(|h| h == id));

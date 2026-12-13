@@ -619,13 +619,21 @@ impl Core {
         }
     }
 
-    /// 前に写した正と見え方 (t, v) に戻す（今の正から t への差の操作と、見え方 v で）。正が無ければ何もしない
+    /// 前に写した正と見え方 (t, v) に戻す（今の正から t への差の操作と、見え方 v で）。前の正が無ければ何もしない。
+    /// 途中の段が組合せの写しの道（[`Core::apply_combo`]）で正を失っていれば、前の組合せ c を丸ごと当て直す
     pub(super) fn back_to_doc(
         &mut self,
-        (t, v): (Option<lensbench_project::Project>, crate::gui_view::GuiView),
+        (t, v, c): (
+            Option<lensbench_project::Project>,
+            crate::gui_view::GuiView,
+            crate::combo::Combo,
+        ),
     ) -> Result<(), String> {
-        let (Some(t), Some(now)) = (t, self.d.doc.truth()) else {
+        let Some(t) = t else {
             return Ok(());
+        };
+        let Some(now) = self.d.doc.truth() else {
+            return self.apply_combo(c);
         };
         let ops = lensbench_project::doc_ops::diff(&now, &t)?;
         self.apply_doc_view(&ops, v)

@@ -317,7 +317,11 @@ impl Core {
             Act::Batch(acts) => {
                 // 1 つでも当てられなければ全部やめる（組合せを前に戻し、最初の理由を出す）
                 // 自動で組み直さない設定でも、組み直すのは全部を当てた後の 1 回だけ
-                let before = (self.d.doc.truth(), self.d.doc.gui_view().clone());
+                let before = (
+                    self.d.doc.truth(),
+                    self.d.doc.gui_view().clone(),
+                    self.d.doc.combo().clone(),
+                );
                 let fails = self.fails;
                 let auto = std::mem::replace(&mut self.s.auto_build, true);
                 for a in acts {

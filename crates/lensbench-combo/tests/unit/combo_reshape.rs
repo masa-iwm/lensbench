@@ -241,3 +241,26 @@ fn referred_elements_are_not_split() {
     assert!(c.glass_into_surfaces(0, 0, "N-BK7").is_err());
     assert_eq!(c.elems().len(), 2);
 }
+
+/// 視野の条件（`fields.solve`）が面を指している要素も分けない（組合せと文書の道の両方）
+#[test]
+fn elements_named_by_the_field_solve_are_not_split() {
+    let mut c = base();
+    *c.elem_mut(0).id_mut() = "S".into();
+    let face = lensbench_project::edit_ops::BlockFace {
+        block: "S".into(),
+        surface: 0,
+        coordbrk: false,
+        back: false,
+        pass: 0,
+    };
+    let solve = lensbench_project::FieldSolveSpec::Position {
+        surface: lensbench_project::SurfAt::Block(face),
+    };
+    let mut p = lensbench_project::Project::from_json(&c.project().to_string()).unwrap();
+    p.fields.solve = Some(solve.clone());
+    c.sys.fields.solve = Some(solve);
+    assert!(c.glass_into_surfaces(0, 0, "N-BK7").is_err());
+    let r = lensbench_combo::combo_reshape::reshape_doc(&p, "S", 0, "N-BK7", false);
+    assert!(matches!(r, Some(Err(_))), "{r:?}");
+}
