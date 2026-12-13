@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 公開の CI のジョブの中身（コマンド）。公開の CI（.github/workflows/ci.yml）と、書き出す前に非公開の中で回す
-# 手動の workflow（非公開側の .github/workflows/public-rehearsal.yml）の両方から呼ぶ。食い違いを防ぐため、
+# 手動の workflow（非公開側）の両方から呼ぶ。食い違いを防ぐため、
 # コマンドはここだけに置く。ツールチェーン・キャッシュ・Python・Node・mdbook などの用意は呼ぶ側の workflow が行う。
 #   scripts/ci_steps.sh <段>   段: test | readback | extension | web | python
 # 環境変数: FEAT（test の cargo の追加引数。Windows は --no-default-features）、P（python のプロファイル。既定 ci）

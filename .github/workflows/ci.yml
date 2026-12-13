@@ -104,7 +104,7 @@ jobs:
       - if: startsWith(matrix.os, 'ubuntu')
         run: .github/scripts/apt_install.sh mesa-vulkan-drivers
       # fmt・clippy・テスト（ci プロファイル。release と同じ最適化、LTO なし・オーバーフロー検査あり。Cargo.toml）・doctest。
-      # コマンドは scripts/ci_steps.sh（非公開側の手動の予行 public-rehearsal.yml と共通）
+      # コマンドは scripts/ci_steps.sh（非公開側の手動の予行と共通）
       - run: scripts/ci_steps.sh test
         shell: bash
       - if: always()
