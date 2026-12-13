@@ -4,10 +4,9 @@
 //! 図の玉と組合せの要素を結ぶ。間隔は CAD 風の寸法線で示し、選んだときだけ入力欄とスライダーを出す。
 
 use egui::{Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
-use lensbench_combo::sys_parts::SysParts;
 use serde_json::Value;
 
-use crate::doc_view::ViewCache;
+use crate::doc_view::{DocView, ViewCache};
 use crate::i18n::{n_, tr, trf};
 use crate::json_view::fmt_num;
 use crate::theme;
@@ -28,6 +27,7 @@ mod paths;
 mod prism_fields;
 mod raw;
 mod solved_gap;
+mod win;
 pub(crate) use bs_fields::{bs_fields, bs_ports};
 use custom_lens::semi_edit;
 use figure::figure;
@@ -36,6 +36,9 @@ use figure::{cube_of_prism, inside};
 use lensbench_combo::bar_edit::BarEdit;
 use paths::path_select;
 pub(crate) use solved_gap::SolvedGap;
+pub(crate) use win::Win;
+#[cfg(test)]
+pub(crate) use win::{gap_get, TestWin};
 
 /// serve の `layout` の結果
 #[derive(Debug, Clone, Default)]
@@ -334,36 +337,51 @@ impl View {
     }
 
     /// 寸法 g を d 増やす編集を積む（0 で止める。[`View::gap_to`]）
-    fn gap_by(&mut self, combo: &Combo, g: usize, d: f64) {
-        if let Some(v) = self.gap_now(combo, g) {
-            self.gap_to(combo, g, (v + d).max(0.0));
+    fn gap_by(&mut self, w: Win, g: usize, d: f64) {
+        if let Some(v) = self.gap_now(w, g) {
+            self.gap_to(w, g, (v + d).max(0.0));
         }
     }
 
-    /// 寸法 g の、このフレームで積んだ編集の後の値（積んだ編集はまだ組合せに当たっていない。同じフレームで寸法と
-    /// 動かすが続いても、前の分を見て足す）
-    fn gap_now(&self, combo: &Combo, g: usize) -> Option<f64> {
-        if self.edits.is_empty() {
-            return gap_get(combo, g);
+    /// 寸法 g の、このフレームで積んだ編集の後の値（積んだ編集はまだ文書に当たっていない。同じフレームで寸法と
+    /// 動かすが続いても、前の分を見て足す）。積んだ図の編集を正の写しに当て、その行から読む
+    fn gap_now(&self, w: Win, g: usize) -> Option<f64> {
+        let edits: Vec<&FigEdit> = self
+            .edits
+            .iter()
+            .filter_map(|a| match a {
+                FigAct::Edit(e) => Some(e),
+                _ => None,
+            })
+            .collect();
+        if edits.is_empty() {
+            return w.gap(g);
         }
-        let mut c = combo.clone();
-        for a in &self.edits {
-            if let FigAct::Edit(e) = a {
-                lensbench_combo::fig_edit::fig_on_combo(&mut c, e);
+        let mut q = w.p.clone();
+        // 文書の操作にできない編集は、当てる側（`Core::apply_fig`）も断って文書を変えないので、ここでも飛ばす
+        for e in edits {
+            if let Some(Ok(ops)) = lensbench_combo::fig_edit::fig_ops(&q, w.state(), e) {
+                if let Ok(x) = lensbench_project::doc_ops::apply(&q, &ops) {
+                    q = x;
+                }
             }
         }
-        gap_get(&c, g)
+        let rows = DocView::build(&q, w.state(), w.v);
+        Win {
+            p: &q,
+            rows: &rows,
+            ..w
+        }
+        .gap(g)
     }
 
     /// 寸法 g を t にする編集を積む。ソルブで決まる寸法（組合せの値を変えても系ではソルブが値を決め直すので、
     /// 変えたように見えて図が変わらない）と、位置もロックした要素の後の間隔は変えない。今と同じなら積まない
-    pub(crate) fn gap_to(&mut self, combo: &Combo, g: usize, t: f64) {
-        if SolvedGap::find(&self.solved, g).is_some()
-            || (g != STOP_GAP && combo.el(g).is_some_and(|p| p.fixed()))
-        {
+    pub(crate) fn gap_to(&mut self, w: Win, g: usize, t: f64) {
+        if SolvedGap::find(&self.solved, g).is_some() || (g != STOP_GAP && w.rows.fixed(g)) {
             return;
         }
-        if self.gap_now(combo, g).is_some_and(|v| v != t) {
+        if self.gap_now(w, g).is_some_and(|v| v != t) {
             let k = (g != STOP_GAP).then_some(g);
             self.push(FigEdit::Gap { k, t });
         }
@@ -382,8 +400,8 @@ impl View {
 
     /// 選んだ要素の後（無ければ最後）に要素 p を足す編集を積む（＋足す）。間に入れても空気は分けない（足した
     /// 要素の後の空気は初めの値）
-    fn insert(&mut self, combo: &Combo, p: Pick) {
-        let n = combo.len();
+    fn insert(&mut self, w: Win, p: Pick) {
+        let n = w.len();
         let at = self.sel.map(|k| k + 1).unwrap_or(n).min(n);
         let air = p.kind().new_air();
         self.push(FigEdit::Insert {
@@ -397,14 +415,7 @@ impl View {
     /// 図の要素のドラッグの 1 フレーム: 押した点から今の点 p（図の 1 mm が画面の s）までの動きを、光軸に沿う量
     /// （Shift なら縦の偏心）にして、前のフレームから変わった分だけ編集に積む。始めの値から置き直すので、Shift を
     /// 離せば偏心は戻る。fixed(k) は動かさない要素
-    fn drag_frame(
-        &mut self,
-        combo: &Combo,
-        p: Pos2,
-        s: f64,
-        shift: bool,
-        fixed: impl Fn(usize) -> bool,
-    ) {
+    fn drag_frame(&mut self, w: Win, p: Pos2, s: f64, shift: bool, fixed: impl Fn(usize) -> bool) {
         let Some((p0, (k, gaps, dec), last)) = self
             .drag0
             .as_ref()
@@ -419,9 +430,8 @@ impl View {
         let now = if shift {
             // 鏡・絞りは偏心で動かさない
             let ok = !self.fixed
-                && combo
-                    .el(k)
-                    .is_some_and(|p| !matches!(p.kind(), ElemKind::Mirror | ElemKind::Stop));
+                && k < w.len()
+                && !matches!(w.rows.kind(k), ElemKind::Mirror | ElemKind::Stop);
             (0.0, if ok { dy } else { 0.0 })
         } else if !self.before_solved(k) {
             (dz, 0.0)
@@ -527,8 +537,8 @@ impl View {
         self.edit = None;
     }
 
-    pub(crate) fn start_edit(&mut self, combo: &Combo, g: usize) {
-        let v = gap_get(combo, g).unwrap_or(0.0);
+    pub(crate) fn start_edit(&mut self, w: Win, g: usize) {
+        let v = w.gap(g).unwrap_or(0.0);
         self.dim = Some(g);
         self.set_sel(None);
         // ソルブで決まる寸法は選ぶだけ（欄に理由を出す）
@@ -561,7 +571,7 @@ pub(crate) const STOP_GAP: usize = usize::MAX;
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn ui(
     ui: &mut Ui,
-    combo: &Combo,
+    w: Option<Win>,
     data: Option<&LayoutData>,
     view: &mut View,
     auto: &mut bool,
@@ -569,11 +579,15 @@ pub(crate) fn ui(
     accent: Color32,
     paths: &[String],
     views: &ViewCache,
-    doc: Option<(&lensbench_project::Project, &crate::gui_view::GuiView)>,
     changed: &mut Option<element::ElemChange>,
 ) -> Option<Act> {
     let mut act = None;
     let weak = theme::weak_text(ui.visuals());
+    // 窓は文書の正を描く（正が無ければ理由だけ。多重構成の表と同じ）
+    let Some(w) = w else {
+        ui.label(tr("The combination can't be written as a project"));
+        return None;
+    };
     // 要素のパレット: 足すものは 1 つのメニューに（図の高さを取らない）
     const ZMX: [ElemKind; 2] = [ElemKind::Zmx, ElemKind::ZmxRange];
     let mut zmx_start = [false; 2];
@@ -600,7 +614,7 @@ pub(crate) fn ui(
                 ElemKind::Surfaces,
             ] {
                 if ui.button(k.label()).clicked() {
-                    view.insert(combo, Pick::new(k));
+                    view.insert(w, Pick::new(k));
                     ui.close();
                 }
             }
@@ -619,7 +633,7 @@ pub(crate) fn ui(
         ui.separator();
         if ui
             .add_enabled(
-                !combo.is_empty(),
+                !w.rows.is_empty(),
                 egui::Button::new(tr("Image at paraxial focus")),
             )
             .on_hover_text(tr("Set the last air gap to where a thin on-axis ray crosses the axis"))
@@ -628,12 +642,13 @@ pub(crate) fn ui(
             act = Some(Act::Focus);
         }
         // 経路を変えたら、選んでいた要素を新しい経路の中で探し直す（当てた後に `Core::apply_fig` が）
-        if let Some(e) = path_select(ui, combo, paths) {
+        if let Some(e) = path_select(ui, w, paths) {
             view.edits.push(FigAct::Bar(e));
         }
         // 光束の組（名前を付けた経路・部分反射で戻る光束）と面の仕上げ（散乱・反射率）
-        // 文書の正を描き、変えたら文書の操作（正が無ければ出さない）
-        if let Some((p, _)) = doc.filter(|_| !combo.is_empty()) {
+        // 文書の正を描き、変えたら文書の操作
+        if !w.rows.is_empty() {
+            let p = w.p;
             if let Some(v) = beams::menu(ui, p) {
                 view.edits
                     .push(FigAct::Doc(lensbench_combo::beam_doc::beam_ops(p, &v)));
@@ -663,18 +678,18 @@ pub(crate) fn ui(
             } else {
                 Pick::new_zmx_range(&file)
             };
-            view.insert(combo, e);
+            view.insert(w, e);
         }
     }
-    if !combo.elems().is_empty() {
-        ui.horizontal_wrapped(|ui| states_ui(ui, combo, views, view, weak));
-        let g = ui.horizontal_wrapped(|ui| groups_ui(ui, combo, weak, None));
+    if !w.rows.is_empty() {
+        ui.horizontal_wrapped(|ui| states_ui(ui, w, view, weak));
+        let g = ui.horizontal_wrapped(|ui| groups_ui(ui, w, weak, None));
         if let Some(e) = g.inner {
             view.edits.push(FigAct::Bar(e));
         }
     }
     ui.separator();
-    if combo.elems().is_empty() {
+    if w.rows.is_empty() {
         let r = ui
             .weak(tr(
                 "Add elements to see the layout here (light travels left to right).",
@@ -694,7 +709,7 @@ pub(crate) fn ui(
     }
     // 図の下に、選んだ要素・寸法の設定。欄の高さは選んだ要素ではなく組合せ全体で決める（選ぶたびに図の高さ＝全体表示の縮尺が変わらないように。
     // 欄に収まらなければスクロール）
-    let editor_h = editor_height(combo);
+    let editor_h = editor_height(w.rows);
     // 図と設定に残りを分ける（パネルが低くても設定が押し出されないように。横に広く低いと左右に並べる）
     let avail = ui.available_height().max(1.0);
     let (mut top, mut bottom) = crate::split::two(
@@ -720,7 +735,7 @@ pub(crate) fn ui(
     let focused = resp.has_focus();
     if let Some(d) = data {
         view.nav = true;
-        figure(ui, rect, &resp, Some((combo, views)), d, view, accent);
+        figure(ui, rect, &resp, Some(w), d, view, accent);
     } else {
         ui.painter().text(
             rect.center(),
@@ -747,7 +762,7 @@ pub(crate) fn ui(
                 },
             )
         });
-        keys(ui, combo, view);
+        keys(ui, w, view);
         ui.painter().rect_stroke(
             rect,
             4.0,
@@ -759,11 +774,11 @@ pub(crate) fn ui(
     // 別のウィジェット（カタログの行）をドラッグ中は hover_pos が無いので、ポインタの位置を直に見る
     if let Some(q) = ui.ctx().pointer_latest_pos().filter(|q| rect.contains(*q)) {
         if resp.dnd_hover_payload::<DropPick>().is_some() {
-            let at = drop_index(view, q, combo.len());
+            let at = drop_index(view, q, w.len());
             drop_marker(ui, rect, view, at, accent);
         }
         if let Some(p) = resp.dnd_release_payload::<DropPick>() {
-            let at = drop_index(view, q, combo.len());
+            let at = drop_index(view, q, w.len());
             view.insert_at(at, p.0.clone(), p.1);
         }
     }
@@ -771,7 +786,7 @@ pub(crate) fn ui(
         .id_salt("combo_editor")
         .auto_shrink([false, false])
         .show(&mut bottom, |ui| {
-            let opened = element::editor(ui, combo, views, view, doc, changed);
+            let opened = element::editor(ui, w, view, changed);
             // 横のスクロールバーが最後の要素に重ならない
             crate::widgets::scroll_gap(ui);
             opened
@@ -788,7 +803,7 @@ pub(crate) fn ui(
 
 /// 先頭に自動で置く絞り（図でクリックして選んだ）の設定: 最初の要素までの間隔と、要素にするボタン
 /// （径・偏心・傾きを変えるには要素にする。システムの設定の「開口絞り」と同じ）
-fn lead_stop_settings(ui: &mut Ui, combo: &Combo, view: &mut View) {
+fn lead_stop_settings(ui: &mut Ui, w: Win, view: &mut View) {
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(tr("Aperture stop")).strong());
         ui.label(tr("Before the first element (automatic)"));
@@ -796,7 +811,7 @@ fn lead_stop_settings(ui: &mut Ui, combo: &Combo, view: &mut View) {
             sv.show(ui, tr("Gap"));
         } else {
             let lbl = ui.label(tr("Gap"));
-            let t0 = combo.stop_gap();
+            let t0 = w.rows.stop_gap().unwrap_or(0.0);
             let mut t = t0;
             ui.add(
                 crate::widgets::Num::new(&mut t)
@@ -806,7 +821,7 @@ fn lead_stop_settings(ui: &mut Ui, combo: &Combo, view: &mut View) {
             ).labelled_by(lbl.id);
             // 欄で変えたときだけ（同じフレームに積んだ寸法の編集を打ち消さない）
             if t != t0 {
-                view.gap_to(combo, STOP_GAP, t);
+                view.gap_to(w, STOP_GAP, t);
             }
         }
         if ui
@@ -822,20 +837,10 @@ fn lead_stop_settings(ui: &mut Ui, combo: &Combo, view: &mut View) {
 }
 
 /// 図の下の要素の設定の欄に取る高さ。いちばん高い欄（BS の欄・面の並びの表）に合わせ、どの要素を選んでも同じ
-/// （面の並びの表の行は 8 行まで。それより多ければ欄の中でスクロール）
-pub(crate) fn editor_height(combo: &Combo) -> f32 {
-    let mut bs = false;
-    let mut rows = 0;
-    for l in combo.all() {
-        if let Some(p) = combo.get(&l) {
-            bs |= p.kind() == ElemKind::Splitter;
-            if p.kind() == ElemKind::Surfaces {
-                rows = rows.max(p.surf_count() + 1);
-            }
-        }
-    }
-    let base = if bs { 200.0 } else { 96.0 };
-    base + 24.0 * rows.min(8) as f32
+/// （面の並びの表の行は 8 行まで。それより多ければ欄の中でスクロール）。経路の外の口の先も数える
+pub(crate) fn editor_height(rows: &DocView) -> f32 {
+    let base = if rows.has_bs() { 200.0 } else { 96.0 };
+    base + 24.0 * rows.surf_rows().min(8) as f32
 }
 
 /// レイアウト図の AccessKit の名前（2D か 3D か）
@@ -907,10 +912,10 @@ fn drop_marker(ui: &Ui, rect: Rect, view: &View, at: usize, accent: Color32) {
 /// Shift+↑ ↓ で傾き、R で反転、Delete で外す、Ctrl+L でロック（表と同じ）、Esc でやめる。刻みは表と同じ。
 /// 寸法を選んで数を打てば書き換えを始める（表のセルと同じ）
 /// 図のキー: 選ぶ・寸法と要素を動かす・ロック・反転・消す。編集は [`View::edits`] に積む（組合せは変えない）
-fn keys(ui: &mut Ui, combo: &Combo, view: &mut View) {
-    let n = combo.len();
+fn keys(ui: &mut Ui, w: Win, view: &mut View) {
+    let n = w.len();
     // 経路に沿った要素（ロックしていない）。ロックは中身だけを止め、動かすのはできる
-    let free = |combo: &Combo, k: usize| combo.el(k).is_some_and(|p| !p.locked());
+    let free = |k: usize| k < n && !w.rows.locked(k);
     let ev: Vec<(Key, Modifiers)> = ui.input(|i| {
         i.events
             .iter()
@@ -925,7 +930,7 @@ fn keys(ui: &mut Ui, combo: &Combo, view: &mut View) {
             })
             .collect()
     });
-    figure::type_to_edit(ui, combo, view);
+    figure::type_to_edit(ui, w, view);
     for (key, m) in ev {
         // 刻みは表と同じ（widgets::num::key_step）。Shift は傾きに使う所では刻みに数えない
         let step = crate::widgets::num::key_step(m, false);
@@ -945,14 +950,14 @@ fn keys(ui: &mut Ui, combo: &Combo, view: &mut View) {
             }
             Key::Enter | Key::F2 => {
                 if let Some(g) = view.dim {
-                    view.start_edit(combo, g);
+                    view.start_edit(w, g);
                 }
             }
             // PageUp/PageDown は選んだ寸法を矢印の 10 倍で増減する（表と同じ）
             Key::PageUp | Key::PageDown if view.dim.is_some() => {
                 let d = crate::widgets::num::PAGE * if key == Key::PageUp { step } else { -step };
                 if let Some(g) = view.dim {
-                    view.gap_by(combo, g, d);
+                    view.gap_by(w, g, d);
                 }
             }
             // 3D 表示では矢印キーは図を回す（view3d）
@@ -971,11 +976,8 @@ fn keys(ui: &mut Ui, combo: &Combo, view: &mut View) {
                     } else {
                         -step
                     };
-                    view.gap_by(combo, g, d);
-                } else if let Some(k) = view
-                    .sel
-                    .filter(|&k| combo.el(k).is_some_and(|p| !p.fixed()))
-                {
+                    view.gap_by(w, g, d);
+                } else if let Some(k) = view.sel.filter(|&k| k < n && !w.rows.fixed(k)) {
                     // 要素: 光軸に近い向きの矢印（光軸が斜めでも ← → か ↑ ↓ のどちらか一方）で光軸に沿って
                     // 動かし、もう一方で偏心（Shift で傾き）
                     let (a, n) = view.along_key(k, dv);
@@ -988,9 +990,7 @@ fn keys(ui: &mut Ui, combo: &Combo, view: &mut View) {
                         }
                     } else {
                         let d = fine * n.signum() as f64;
-                        let Some(kind) = combo.el(k).map(Pick::kind) else {
-                            continue;
-                        };
+                        let kind = w.rows.kind(k);
                         if m.shift {
                             view.nudge_key(k, 0.0, d * 10.0);
                         } else if kind != ElemKind::Mirror && kind != ElemKind::Stop {
@@ -1005,26 +1005,21 @@ fn keys(ui: &mut Ui, combo: &Combo, view: &mut View) {
                 }
             }
             Key::R if m.is_none() => {
-                if let Some(k) = view
-                    .sel
-                    .filter(|&k| free(combo, k) && combo.el(k).is_some_and(|p| p.can_reverse()))
-                {
+                if let Some(k) = view.sel.filter(|&k| free(k) && can_reverse(w, k)) {
                     view.push(FigEdit::Reverse(k));
                 }
             }
             Key::F if m.is_none() => {
-                if let Some(k) = view.sel.filter(|&k| {
-                    free(combo, k) && combo.el(k).is_some_and(|p| p.kind() == ElemKind::Splitter)
-                }) {
+                if let Some(k) = view
+                    .sel
+                    .filter(|&k| free(k) && w.rows.kind(k) == ElemKind::Splitter)
+                {
                     view.push(FigEdit::Flip(k));
                 }
             }
             Key::Delete => {
                 // 外すのは中身だけのロック（カタログの玉の既定）でもできる。「位置も」ロックした要素は外さない
-                if let Some(k) = view
-                    .sel
-                    .filter(|&k| combo.el(k).is_some_and(|p| !p.fixed()))
-                {
+                if let Some(k) = view.sel.filter(|&k| k < n && !w.rows.fixed(k)) {
                     view.push(FigEdit::Remove(k));
                     view.set_sel(None);
                     view.dim = None;
@@ -1035,13 +1030,16 @@ fn keys(ui: &mut Ui, combo: &Combo, view: &mut View) {
     }
 }
 
-/// 寸法 g の今の値（今の状態の値）
-fn gap_get(combo: &Combo, g: usize) -> Option<f64> {
-    if g == STOP_GAP {
-        Some(combo.stop_gap())
-    } else {
-        combo.gap_after_val(g)
-    }
+/// 行 k の要素を反転できる（要素の欄の読み方で文書から読む。R のキーを押したときだけ）
+fn can_reverse(w: Win, k: usize) -> bool {
+    let id = w
+        .rows
+        .rows
+        .get(k)
+        .map(|r| r.id.as_str())
+        .unwrap_or_default();
+    lensbench_combo::elem_doc::ElemDoc::read(w.p, w.state(), id)
+        .is_some_and(|d| d.pick.can_reverse())
 }
 
 pub(crate) use element::block_settings;
@@ -1114,30 +1112,22 @@ fn zgroups_ui(ui: &mut Ui, p: &mut Pick, weak: Color32) {
 
 /// 群の役割と移動。群の名前は要素の設定の「群」で付ける。状態を選んでいれば移動はその状態の値。
 /// only はその群だけ（面の表の要素の設定: 要素の入っている群）。変えたら編集（文書の操作にする）
-fn groups_ui(
-    ui: &mut Ui,
-    combo: &Combo,
-    weak: Color32,
-    only: Option<&[String]>,
-) -> Option<BarEdit> {
-    let mut names = combo.group_names();
-    if let Some(o) = only {
-        names.retain(|n| o.contains(n));
-    }
-    if names.is_empty() {
+fn groups_ui(ui: &mut Ui, w: Win, weak: Color32, only: Option<&[String]>) -> Option<BarEdit> {
+    let groups: Vec<&crate::doc_view::DocGroup> = w
+        .rows
+        .groups()
+        .iter()
+        .filter(|g| only.is_none_or(|o| o.contains(&g.id)))
+        .collect();
+    if groups.is_empty() {
         return None;
     }
-    let st = combo.active_state().map(str::to_string);
+    let st = w.state().map(str::to_string);
     let mut edit = None;
     ui.label(RichText::new(tr("Group")).small().color(weak));
-    for n in names {
-        let Some(gi) = combo.groups().iter().position(|d| d.name == n) else {
-            continue;
-        };
-        let state_shift = st.as_deref().and_then(|s| combo.group_state_shift(gi, s));
-        let Some(d) = combo.groups().get(gi).cloned() else {
-            continue;
-        };
+    for d in groups {
+        let n = d.id.clone();
+        let state_shift = st.as_ref().and(d.state_shift);
         ui.label(RichText::new(&n).strong());
         let mut role = d.role.clone();
         role_combo(ui, ("g_role", n.as_str()), &mut role);
@@ -1172,16 +1162,16 @@ fn groups_ui(
 
 /// 状態（多重構成に当たるプロジェクトの states）を選ぶ・足す・消す。状態を選ぶと、要素の ON/OFF と
 /// 後の空気（図の寸法・要素の設定）はその状態の値を変える
-fn states_ui(ui: &mut Ui, combo: &Combo, views: &ViewCache, view: &mut View, weak: Color32) {
+fn states_ui(ui: &mut Ui, w: Win, view: &mut View, weak: Color32) {
     let lbl = ui.label(RichText::new(tr("State")).small().color(weak));
-    let cur = combo.active_state().map(str::to_string);
+    let cur = w.state().map(str::to_string);
     let mut sel = cur.clone();
     egui::ComboBox::from_id_salt("combo_state")
         .selected_text(cur.clone().unwrap_or_else(|| tr("Base").into()))
         .show_ui(ui, |ui| {
             ui.selectable_value(&mut sel, None, tr("Base"));
-            for n in combo.state_list() {
-                ui.selectable_value(&mut sel, Some(n.clone()), n);
+            for s in &w.p.states {
+                ui.selectable_value(&mut sel, Some(s.name.clone()), &s.name);
             }
         })
         .response
@@ -1201,7 +1191,7 @@ fn states_ui(ui: &mut Ui, combo: &Combo, views: &ViewCache, view: &mut View, wea
         )
         .accessible_name(tr("State name"));
     let name = view.new_state.trim().to_string();
-    let ok = !name.is_empty() && !combo.has_state(&name);
+    let ok = !name.is_empty() && !w.p.states.iter().any(|s| s.name == name);
     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
     let add = ui
         .add_enabled(ok, egui::Button::new(tr("+ State")))
@@ -1223,7 +1213,7 @@ fn states_ui(ui: &mut Ui, combo: &Combo, views: &ViewCache, view: &mut View, wea
         }
     }
     // OFF の要素は図に出ないので、ここから選ぶ（ON に戻すなど）
-    let dv = views.get(combo);
+    let dv = w.rows;
     let off: Vec<usize> = (0..dv.len()).filter(|&k| !dv.rows[k].on()).collect();
     if !off.is_empty() {
         ui.separator();

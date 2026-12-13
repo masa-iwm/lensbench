@@ -476,7 +476,7 @@ fn nudge(c: &mut Combo, k: usize, vert: usize, xz: bool, d: f64, a: f64) {
     c.set_place(&l, st.as_deref(), pl);
 }
 
-/// 組合せの写しに同じ編集を当てる（前の当て方。照合の試験と、窓が同じフレームで積んだ編集の後の値を読むのに。5d-3e で消す）
+/// 組合せの写しに同じ編集を当てる（前の当て方。照合の試験だけ、5d-3e で消す）
 pub fn fig_on_combo(c: &mut Combo, e: &FigEdit) {
     match e {
         FigEdit::Gap { k: None, t } => *c.stop_gap_mut() = *t,
@@ -554,7 +554,26 @@ pub fn fig_on_combo(c: &mut Combo, e: &FigEdit) {
 }
 
 /// 図のドラッグの始めの値: 行 k の前と後の間隔（[`FigEdit::Drag`] の from）と、偏心 vert（[`FigEdit::Decenter`]
-/// の from。開口・遮蔽は面の開口の偏心）
+/// の from。開口・遮蔽は面の開口の偏心）。文書 p の状態 state の値（[`fig_ops`] が当てる所と同じ所を読む）
+pub fn drag_from_doc(
+    p: &Project,
+    state: Option<&str>,
+    k: usize,
+    vert: usize,
+) -> Option<(Gaps, f64)> {
+    let rs = rows::rows(p);
+    let val = |at: Option<At>| at.and_then(|a| gap_val(p, &rs, state, &a));
+    let gaps = (val(before_of(p, &rs, k)?), val(after_of(&rs, k)?));
+    let d = ElemDoc::read(p, state, rs.get(k).map(|r| r.id.as_str())?)?;
+    let dec = if d.pick.kind() == ElemKind::Aperture {
+        d.pick.ap_dec()[vert]
+    } else {
+        d.es.place.decenter[vert]
+    };
+    Some((gaps, dec))
+}
+
+/// 図のドラッグの始めの値の前の読み方（組合せから。照合の試験だけ、5d-3e で消す）
 pub fn drag_from(c: &Combo, k: usize, vert: usize) -> Option<(Gaps, f64)> {
     let s = c.chain().get(k)?.clone();
     let gaps = (

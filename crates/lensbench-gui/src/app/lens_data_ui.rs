@@ -202,10 +202,9 @@ impl Core {
                         match ids.iter().position(|i| i == name) {
                             // 要素の欄は文書の下書きに描き、BS の分岐・群の欄は編集を返す（[`Core::apply_elem`]・[`Core::apply_fig`]）
                             Some(k) => {
-                                let doc =
-                                    self.d.doc.truth_ref().map(|t| (t, self.d.doc.gui_view()));
-                                let r =
-                                    combo::block_settings(ui, self.d.doc.combo(), doc, name, k);
+                                let rows = self.d.doc.view();
+                                let w = self.d.doc.win(&rows);
+                                let r = combo::block_settings(ui, w, name, k);
                                 match r {
                                     (Some(ch), _) => self.apply_elem(ch),
                                     (None, Some(a)) => self.apply_fig(a),

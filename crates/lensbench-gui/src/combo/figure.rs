@@ -9,7 +9,7 @@
 //! 3D の図は [`crate::view3d::show`] が描き、要素の選択だけを返す。
 
 use super::*;
-use crate::doc_view::{DocView, ViewCache};
+use crate::doc_view::DocView;
 use ap_seg::ap_segments;
 use lensbench_combo::block_read::BlockRead;
 mod ap_seg;
@@ -58,20 +58,20 @@ pub(super) fn figure(
     ui: &mut Ui,
     rect: Rect,
     resp: &egui::Response,
-    combo: Option<(&Combo, &ViewCache)>,
+    w: Option<Win>,
     d: &LayoutData,
     view: &mut View,
     accent: Color32,
 ) {
-    let (combo, views) = combo.map_or((None, None), |(c, v)| (Some(c), Some(v)));
-    // 開いた系・カタログのプレビュー（combo なし）は描くだけ。読むのは空の組合せ（毎フレーム作らない）
-    static EMPTY: std::sync::LazyLock<Combo> =
-        std::sync::LazyLock::new(|| Combo::with_elems(Vec::new()));
+    // 開いた系・カタログのプレビュー（w なし）は描くだけ。行は空、機構部品は無い
+    static EMPTY: std::sync::LazyLock<DocView> = std::sync::LazyLock::new(DocView::default);
     view.d3 = d.d3.is_some();
     view.fixed = d.unfold || view.d3;
-    let ro: &Combo = combo.unwrap_or(&EMPTY);
-    // 文書の行（読むだけの所はこちら）
-    let dv = views.map_or_else(|| std::rc::Rc::new(DocView::default()), |v| v.get(ro));
+    let combo = w;
+    let dv: &DocView = w.map_or(&*EMPTY, |w| w.rows);
+    let mechanics: &[lensbench_project::MechPlacement] = w.map_or(&[], |w| &w.p.mechanics);
+    // 前の絞りの半径（描くだけの図は組合せの初めの値と同じ STOP_SEMI）
+    let lead_semi = w.map_or(lensbench_combo::combo::STOP_SEMI, |w| w.lead_semi());
     if let Some(sc) = &d.d3 {
         // 3D: 要素の選択だけ（寸法線・ドラッグでの移動はなし）
         let spans = d.spans_for(&dv.ids(), dv.lead_stop);
@@ -120,7 +120,7 @@ pub(super) fn figure(
             }
             None => {}
         }
-        if let Some(m) = ms.and_then(|n| ro.sys.mechanics.iter().find(|m| m.name == n)) {
+        if let Some(m) = ms.and_then(|n| mechanics.iter().find(|m| m.name == n)) {
             let vis = ui.visuals().clone();
             mech_card(
                 &ui.painter_at(rect),
@@ -136,23 +136,14 @@ pub(super) fn figure(
     let weak = theme::weak_text(&vis);
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 8.0, vis.extreme_bg_color);
-    let Some((xf, inner)) = xform(ui, rect, resp, ro, d, view) else {
+    let Some((xf, inner)) = xform(ui, rect, resp, dv.is_empty(), d, view) else {
         return;
     };
     view.surf_pos = d.vertices.iter().map(|v| v.map(|p| xf.to(p))).collect();
     view.xz = d.xz;
     view.low = rect.height() < LOW_FIGURE;
     let sc = scene(
-        &painter,
-        rect,
-        inner,
-        xf,
-        ro.lead_semi(),
-        &dv,
-        d,
-        view,
-        accent,
-        weak,
+        &painter, rect, inner, xf, lead_semi, dv, d, view, accent, weak,
     );
     view.axes = sc.axes.clone();
     view.mids = sc.mids.clone();
@@ -165,7 +156,7 @@ pub(super) fn figure(
         .is_some()
         .then(|| super::mech::selected(ui.ctx()))
         .flatten();
-    let pick = |n: &str| ro.sys.mechanics.iter().find(|m| m.name == n);
+    let pick = |n: &str| mechanics.iter().find(|m| m.name == n);
     let mech_hover = h.mech.as_deref().map(|n| match pick(n) {
         Some(m) => format!("{n}  {}", super::mech::MechExt::item(m)),
         None => n.to_string(),
@@ -200,7 +191,7 @@ pub(super) fn figure(
         crate::widgets::paint_zoom_tools(ui, resp);
     }
     // 組合せを変える操作（寸法の書き換え・ドラッグで動かす）は組合せの図だけ
-    interact(ui, resp, combo, &dv, view, &h, xf.s);
+    interact(ui, resp, combo, dv, view, &h, xf.s);
     let editable = combo.is_some();
     if let Some(combo) = combo {
         dim_edit(ui, resp, combo, view, &sc.dims);
@@ -235,7 +226,7 @@ fn xform(
     ui: &mut Ui,
     rect: Rect,
     resp: &egui::Response,
-    combo: &Combo,
+    empty: bool,
     d: &LayoutData,
     view: &mut View,
 ) -> Option<(Xform, Rect)> {
@@ -266,7 +257,7 @@ fn xform(
         16.0_f32.min(rect.height() * 0.08),
     );
     let inner = rect.shrink2(pad);
-    let dim_room = if combo.is_empty() {
+    let dim_room = if empty {
         0.0
     } else {
         44.0_f32.min(rect.height() * 0.25)
@@ -1126,11 +1117,11 @@ fn paint(
 }
 
 /// クリック・ドラッグ（要素を選ぶ・開く・光軸に沿って動かす・Shift で偏心、寸法を選ぶ・書き換えを始める）。
-/// s は図の 1 mm の画面の長さ。combo が無ければ（描くだけの図）選ぶ・開く・全体表示だけ
+/// s は図の 1 mm の画面の長さ。combo（窓の文書）が無ければ（描くだけの図）選ぶ・開く・全体表示だけ
 fn interact(
     ui: &mut Ui,
     resp: &egui::Response,
-    combo: Option<&Combo>,
+    combo: Option<Win>,
     dv: &DocView,
     view: &mut View,
     h: &Hits,
@@ -1214,7 +1205,7 @@ fn interact(
             // ソルブで決まる寸法はドラッグで変えない（選んで理由を出す）
             view.dim = Some(g);
             view.set_sel(None);
-        } else if let Some(v) = super::gap_get(c, g) {
+        } else if let Some(v) = c.gap(g) {
             ui.data_mut(|d| d.insert_temp(dd, (g, v, 0.0_f32)));
             view.dim = Some(g);
             view.set_sel(None);
@@ -1252,7 +1243,11 @@ fn interact(
             let vert = view.vert();
             let from = view
                 .sel
-                .and_then(|k| Some((k, lensbench_combo::fig_edit::drag_from(combo, k, vert)?)))
+                .and_then(|k| {
+                    let from =
+                        lensbench_combo::fig_edit::drag_from_doc(combo.p, combo.state(), k, vert)?;
+                    Some((k, from))
+                })
                 .map(|(k, (gaps, dec))| (k, gaps, dec));
             view.drag0 = Some(super::Drag0 {
                 p,
@@ -1276,7 +1271,7 @@ fn interact(
 }
 
 /// 寸法の数字のその場の入力欄（Enter・Tab・外をクリックで決める、Esc でやめる）
-fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: &Combo, view: &mut View, dims: &[Dim]) {
+fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: Win, view: &mut View, dims: &[Dim]) {
     let mut done = None;
     if let Some((g, text, focused)) = view.edit.as_mut() {
         if let Some(r) = dims.iter().find(|dm| dm.g == *g).map(|dm| dm.text) {
@@ -1456,7 +1451,7 @@ mod tests;
 mod poly_fill;
 
 /// 寸法を選んでいるときに数を打てば、その字から書き換えを始める（表のセルと同じ。後ろにカーソル）
-pub(super) fn type_to_edit(ui: &mut Ui, combo: &Combo, view: &mut View) {
+pub(super) fn type_to_edit(ui: &mut Ui, combo: Win, view: &mut View) {
     if let (Some(g), None) = (view.dim, view.edit.as_ref()) {
         let t: String = ui.input(|i| {
             i.events

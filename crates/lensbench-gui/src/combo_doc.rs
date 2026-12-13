@@ -239,6 +239,15 @@ impl ComboDoc {
         self.views.get(&self.combo_)
     }
 
+    /// 組合せの窓が読む文書（正・見え方と行 rows＝[`ComboDoc::view`]）。正が無ければ None
+    pub(crate) fn win<'a>(&'a self, rows: &'a DocView) -> Option<crate::combo::Win<'a>> {
+        Some(crate::combo::Win {
+            p: self.truth_ref()?,
+            v: &self.gui_view,
+            rows,
+        })
+    }
+
     /// 文書を丸ごと組合せ c のものにする（serve の元に戻すの段の写し）。正は c の文書（書けなければ正なし）
     pub(crate) fn replace(&mut self, mut c: Combo) {
         c.freeze_ids();

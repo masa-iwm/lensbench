@@ -1,5 +1,5 @@
 //! 要素の設定欄（図の下の欄とレンズデータの下の欄の 1 つの作り）。欄は文書の下書き（[`ElemDoc`]）に描き、BS の分岐と
-//! 口の先の並びと群の役割・移動は編集（`FigAct`）を積む。組合せは読むだけ。図の下は置き方を偏心 y・傾き x
+//! 口の先の並びと群の役割・移動は編集（`FigAct`）を積む。読むのは文書の正・見え方・行（[`Win`]）。図の下は置き方を偏心 y・傾き x
 //! だけにした [`Detail::Compact`]、レンズデータの下は置き方を全部と群の欄を出す [`Detail::Full`]
 
 use egui::{RichText, Ui};
@@ -176,28 +176,31 @@ pub(crate) fn element_settings(
 /// 要素の欄の下書きの変更と、BS の分岐・群の欄の編集（[`Core::apply_fig`] で当てる）を返す
 pub(crate) fn block_settings(
     ui: &mut Ui,
-    combo: &Combo,
-    doc: Option<(&lensbench_project::Project, &crate::gui_view::GuiView)>,
+    w: Option<Win>,
     id: &str,
     k: usize,
 ) -> (Option<ElemChange>, Option<FigAct>) {
-    let last = k + 1 == combo.chain().len();
-    let ch = elem_doc_ui(ui, doc, id, k, last, Detail::Full, |_, _| {});
-    let a = elem_extras(ui, combo, doc.map(|d| d.0), id, k, Detail::Full);
+    let Some(w) = w else {
+        ui.weak(tr("This element can't be edited here"));
+        return (None, None);
+    };
+    let last = k + 1 == w.len();
+    let ch = elem_doc_ui(ui, w, id, k, last, Detail::Full, |_, _| {});
+    let a = elem_extras(ui, w, id, k, Detail::Full);
     (ch, a)
 }
 
 /// 要素 id（経路の k 番目）の欄を文書の下書きに描き、変えたら（前, 後）の下書き。下書きにできない要素は断り書き
 pub(super) fn elem_doc_ui(
     ui: &mut Ui,
-    doc: Option<(&lensbench_project::Project, &crate::gui_view::GuiView)>,
+    w: Win,
     id: &str,
     k: usize,
     last: bool,
     detail: Detail,
     head: impl FnOnce(&mut Ui, &mut Pick),
 ) -> Option<ElemChange> {
-    let Some((mut d, cx)) = doc.and_then(|(t, v)| draft_of(t, v, id, k, last)) else {
+    let Some((mut d, cx)) = draft_of(w.p, w.v, id, k, last) else {
         ui.weak(tr("This element can't be edited here"));
         return None;
     };
@@ -210,28 +213,28 @@ pub(super) fn elem_doc_ui(
 /// 変えたら編集
 pub(super) fn elem_extras(
     ui: &mut Ui,
-    combo: &Combo,
-    t: Option<&lensbench_project::Project>,
+    w: Win,
     id: &str,
     k: usize,
     detail: Detail,
 ) -> Option<FigAct> {
-    let step = combo.chain().get(k).cloned()?;
+    if k >= w.len() {
+        return None;
+    }
     let weak = theme::weak_text(ui.visuals());
-    let p = combo.get(&step.loc)?;
-    let locked = p.locked();
+    let locked = w.rows.locked(k);
     let mut edit = None;
-    if let (ElemKind::Splitter, Some(t)) = (p.kind(), t) {
+    if w.rows.kind(k) == ElemKind::Splitter {
         edit = ui
-            .add_enabled_ui(!locked, |ui| bs_ports(ui, t, id, weak))
+            .add_enabled_ui(!locked, |ui| bs_ports(ui, w.p, id, weak))
             .inner
             .map(FigAct::Port);
     }
     // 要素の群の役割・移動（レイアウトのパネルの「群」と同じ）
-    let g = combo.group_path(&step.loc);
+    let g = w.rows.group_path(k);
     if detail == Detail::Full && !g.is_empty() {
         if let Some(e) = ui
-            .horizontal_wrapped(|ui| groups_ui(ui, combo, weak, Some(&g)))
+            .horizontal_wrapped(|ui| groups_ui(ui, w, weak, Some(g)))
             .inner
         {
             edit = Some(FigAct::Bar(e));
@@ -243,15 +246,13 @@ pub(super) fn elem_extras(
 /// 選んだ寸法（入力欄とスライダー）・要素の設定。面の表で見る要素を返す
 pub(super) fn editor(
     ui: &mut Ui,
-    combo: &Combo,
-    views: &ViewCache,
+    w: Win,
     view: &mut View,
-    doc: Option<(&lensbench_project::Project, &crate::gui_view::GuiView)>,
     changed: &mut Option<ElemChange>,
 ) -> Option<usize> {
     let weak = theme::weak_text(ui.visuals());
     ui.add_space(4.0);
-    let dv = views.get(combo);
+    let dv = w.rows;
     let n = dv.len();
     if let Some(g) = view.dim {
         if g != STOP_GAP && g >= n {
@@ -265,7 +266,7 @@ pub(super) fn editor(
         } else {
             trf("{} → {}", &[&dv.label(g), &dv.label(g + 1)])
         };
-        let Some(v0) = gap_get(combo, g) else {
+        let Some(v0) = w.gap(g) else {
             view.dim = None;
             return None;
         };
@@ -296,7 +297,7 @@ pub(super) fn editor(
         });
         // 欄で変えたときだけ（図・キーが同じフレームに積んだ寸法の編集を、欄の前の値で打ち消さない）
         if x != v0 {
-            view.gap_to(combo, g, x);
+            view.gap_to(w, g, x);
         }
         ui.label(
             RichText::new(tr("← → also move it (Shift: 1 mm, Ctrl: 0.01 mm, PageUp/PageDown ×10), or type or drag its number"))
@@ -306,10 +307,10 @@ pub(super) fn editor(
         return None;
     }
     if view.lead {
-        if !combo.lead_stop() {
+        if !dv.lead_stop {
             view.lead = false;
         } else {
-            lead_stop_settings(ui, combo, view);
+            lead_stop_settings(ui, w, view);
             return None;
         }
     }
@@ -322,20 +323,16 @@ pub(super) fn editor(
         ui.label(RichText::new(t).small().color(weak));
         return None;
     };
-    let where_ = combo
-        .chain()
-        .get(k)
-        .map(|s| combo.where_label(&s.loc))
-        .unwrap_or_default();
-    let can_prev = combo.can_swap(k, -1);
-    let can_next = combo.can_swap(k, 1);
+    let where_ = dv.where_label(k).to_string();
+    let can_prev = dv.can_swap(k, -1);
+    let can_next = dv.can_swap(k, 1);
     let mut remove = false;
     let mut swap: Option<i32> = None;
     let mut open = None;
     let mut save = false;
     let id = dv.ids().get(k).cloned().unwrap_or_default();
     let last = k + 1 == n;
-    *changed = elem_doc_ui(ui, doc, &id, k, last, Detail::Compact, |ui, _| {
+    *changed = elem_doc_ui(ui, w, &id, k, last, Detail::Compact, |ui, _| {
         if !where_.is_empty() {
             ui.label(RichText::new(trf("(beyond {})", &[&where_])).color(weak))
                 .on_hover_text(tr("An element in the row beyond a BS port"));
@@ -376,7 +373,7 @@ pub(super) fn editor(
             remove = true;
         }
     });
-    if let Some(a) = elem_extras(ui, combo, doc.map(|d| d.0), &id, k, Detail::Compact) {
+    if let Some(a) = elem_extras(ui, w, &id, k, Detail::Compact) {
         view.edits.push(a);
     }
     if save {

@@ -105,6 +105,109 @@ pub(crate) struct DocView {
     pub(crate) lead_stop: bool,
     /// 行ごとの基本（状態を当てる前）のブロックの面の上書き（レンズデータの表の印。状態の上書きは多重構成の表）
     base_edits: Vec<Vec<lensbench_combo::combo::SurfEdit>>,
+    /// 行ごとの BS の口の先の場所（「BS1:C › BS2:B」。最上位は空）
+    wheres: Vec<String>,
+    /// 木の群（[`DocView::groups`]）
+    groups: Vec<DocGroup>,
+    /// 行ごとの入っている群の id（外から内、行の並びの中だけ。[`DocView::group_path`]）
+    group_paths: Vec<Vec<String>>,
+    /// 木（経路の外の口の先も）に BS がある
+    has_bs: bool,
+    /// 木の面の並び（Surfaces）の表のいちばん多い行の数（面の数＋足す行、面の並びが無ければ 0）
+    surf_rows: usize,
+}
+
+/// 木の群 1 つ（組合せの窓の上の並びと要素の欄の「群」）
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct DocGroup {
+    /// 群のブロックの id（群の名前として出す）
+    pub(crate) id: String,
+    /// 役割（`zoom`・`focus`・`fixed`、無ければ空）
+    pub(crate) role: String,
+    /// 基本の移動 [mm]
+    pub(crate) shift: f64,
+    /// 今の状態の移動（状態が書いていなければ None）
+    pub(crate) state_shift: Option<f64>,
+}
+
+/// 木を見て、群（並びごとに、並びの群を前から入れ子ごと、その後に並びの BS の口の先）・BS の有無・面の並びの
+/// 表のいちばん多い行の数・id ごとの口の先の場所を集める。群の順は組合せの `groups` と同じ
+struct TreeScan<'a> {
+    state: Option<&'a lensbench_project::State>,
+    groups: Vec<DocGroup>,
+    has_bs: bool,
+    surf_rows: usize,
+    wheres: std::collections::HashMap<String, String>,
+    /// id ごとの入っている群（同じ並びの中だけ）
+    group_paths: std::collections::HashMap<String, Vec<String>>,
+}
+
+impl TreeScan<'_> {
+    fn list(&mut self, blocks: &[lensbench_project::Block], at: &[String]) {
+        self.groups_in(blocks);
+        self.elems_in(blocks, at, &[]);
+    }
+
+    fn groups_in(&mut self, blocks: &[lensbench_project::Block]) {
+        for b in blocks {
+            if let lensbench_project::Block::Group {
+                id,
+                role,
+                shift,
+                blocks,
+                ..
+            } = b
+            {
+                let role = role
+                    .and_then(|r| serde_json::to_value(r).ok())
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default();
+                let state_shift = self
+                    .state
+                    .and_then(|s| s.set.get(id))
+                    .and_then(|m| m.get("shift"))
+                    .and_then(serde_json::Value::as_f64);
+                self.groups.push(DocGroup {
+                    id: id.clone(),
+                    role,
+                    shift: *shift,
+                    state_shift,
+                });
+                self.groups_in(blocks);
+            }
+        }
+    }
+
+    /// 並びの要素（gp は並びの中で入っている群、BS の口の先で空に戻る）
+    fn elems_in(&mut self, blocks: &[lensbench_project::Block], at: &[String], gp: &[String]) {
+        use lensbench_project::Block;
+        for b in blocks {
+            if !b.id().is_empty() {
+                self.wheres.insert(b.id().to_string(), at.join(" › "));
+                self.group_paths.insert(b.id().to_string(), gp.to_vec());
+            }
+            match b {
+                Block::Group { id, blocks, .. } => {
+                    let mut g = gp.to_vec();
+                    g.push(id.clone());
+                    self.elems_in(blocks, at, &g);
+                }
+                Block::Surfaces { surfaces, .. } => {
+                    self.surf_rows = self.surf_rows.max(surfaces.len() + 1)
+                }
+                Block::Splitter { id, spec, .. } => {
+                    self.has_bs = true;
+                    let ports = [&spec.ports.b, &spec.ports.c, &spec.ports.d];
+                    for (i, list) in ports.into_iter().enumerate() {
+                        let mut sub = at.to_vec();
+                        sub.push(format!("{id}:{}", lensbench_combo::combo_tree::PORTS[i]));
+                        self.list(list, &sub);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
 }
 
 impl DocView {
@@ -132,7 +235,33 @@ impl DocView {
             None => rows.iter().map(|r| r.block.edits()).collect(),
         };
         let labels = rows.iter().map(lensbench_combo::row_view::label).collect();
+        let mut scan = TreeScan {
+            state: state.and_then(|n| p.states.iter().find(|s| s.name == n)),
+            groups: Vec::new(),
+            has_bs: false,
+            surf_rows: 0,
+            wheres: Default::default(),
+            group_paths: Default::default(),
+        };
+        scan.list(&p.blocks, &[]);
+        let mut groups: Vec<DocGroup> = Vec::new();
+        for g in scan.groups {
+            if !groups.iter().any(|x| x.id == g.id) {
+                groups.push(g);
+            }
+        }
         DocView {
+            wheres: rows
+                .iter()
+                .map(|r| scan.wheres.get(&r.id).cloned().unwrap_or_default())
+                .collect(),
+            group_paths: rows
+                .iter()
+                .map(|r| scan.group_paths.get(&r.id).cloned().unwrap_or_default())
+                .collect(),
+            groups,
+            has_bs: scan.has_bs,
+            surf_rows: scan.surf_rows,
             rev: 0,
             labels,
             kinds: rows
@@ -287,6 +416,57 @@ impl DocView {
         (!none).then(|| r.air_t().unwrap_or(0.0))
     }
 
+    /// 行 k の後の間隔の今の値（状態の値。図の寸法 k）。分岐した BS は出る口の先の頭の空気、空気のブロックが
+    /// 無ければ 0。往路を戻る鏡・合流は間隔が無いので None
+    pub(crate) fn gap_after(&self, k: usize) -> Option<f64> {
+        use lensbench_project::Block;
+        let r = self.rows.get(k)?;
+        match r.block {
+            Block::Mirror { back: true, .. } | Block::Join { .. } => None,
+            _ if self.branched(k) => r.air_t(),
+            _ => Some(r.air_t().unwrap_or(0.0)),
+        }
+    }
+
+    /// 前の絞りから最初の要素までの間隔（前の絞りが無ければ None）
+    pub(crate) fn stop_gap(&self) -> Option<f64> {
+        if !self.lead_stop {
+            return None;
+        }
+        Some(
+            self.rows
+                .first()
+                .and_then(|r| r.lead.as_ref())
+                .map_or(0.0, |a| a.t),
+        )
+    }
+
+    /// 行 k の BS の口の先の場所（「BS1:C › BS2:B」。最上位は空）
+    pub(crate) fn where_label(&self, k: usize) -> &str {
+        self.wheres.get(k).map_or("", String::as_str)
+    }
+
+    /// 行 k の入っている群の id（外から内）。行の並びの中の群だけ（BS の口の先の要素に、BS を入れた外の群は
+    /// 入れない。要素の欄の「群」の役割・移動に出す群）
+    pub(crate) fn group_path(&self, k: usize) -> &[String] {
+        self.group_paths.get(k).map_or(&[], Vec::as_slice)
+    }
+
+    /// 木の群（外の群から、出てくる順に 1 回ずつ。BS の口の先の群も）
+    pub(crate) fn groups(&self) -> &[DocGroup] {
+        &self.groups
+    }
+
+    /// 木（経路の外の口の先も）に BS がある
+    pub(crate) fn has_bs(&self) -> bool {
+        self.has_bs
+    }
+
+    /// 木の面の並びの表のいちばん多い行の数（面の数＋足す行、面の並びが無ければ 0）
+    pub(crate) fn surf_rows(&self) -> usize {
+        self.surf_rows
+    }
+
     /// 行 k を同じ並び（最上位か、同じ BS の同じ口の先。群は行の範囲なので越えられる）の前（-1）・後（+1）の行と
     /// 入れ替えられるか。口の先に並びを持つ BS は動かさない
     pub(crate) fn can_swap(&self, k: usize, dir: i32) -> bool {
@@ -391,8 +571,8 @@ mod tests {
         assert_eq!(v.rows[0].block.edits().len(), 2);
     }
 
-    /// 組合せの窓が読む行の値（反転・分岐・深さ・後ろの空気・入れ替えられるか）は、組合せから読んだ値と同じ。
-    /// 例題全部と、そのそれぞれの状態で
+    /// 組合せの窓が読む行の値（反転・分岐・深さ・後ろの空気・入れ替えられるか・寸法・口の先の場所・群・BS の有無・
+    /// 面の並びの行の数・前の絞りの半径・状態と経路）は、組合せから読んだ値と同じ。例題全部と、そのそれぞれの状態で
     #[test]
     fn window_rows_match_the_combination() {
         let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
@@ -403,11 +583,14 @@ mod tests {
             .filter(|p| p.extension().is_some_and(|x| x == "json"))
             .collect();
         files.sort();
+        // 群の中に分岐した BS を置いた系（群の順と口の先の場所）
+        files.push(root.join("crates/lensbench-combo/tests/data/bs_in_group.json"));
         let (mut rows, mut swaps, mut airs, mut branched) = (0, 0, 0, 0);
+        let (mut wheres, mut grouped, mut group_lists) = (0, 0, 0);
         for f in &files {
             let v: serde_json::Value =
                 serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
-            let Ok(mut c) = Combo::from_project(&v, &dir) else {
+            let Ok(mut c) = Combo::from_project(&v, f.parent().unwrap()) else {
                 continue;
             };
             crate::app::doc_file::apply_view(&mut c, v.get("gui"));
@@ -422,6 +605,46 @@ mod tests {
                 let (c, w) = (doc.combo(), doc.view());
                 let chain = c.chain();
                 assert_eq!(w.len(), chain.len(), "{f:?} {st:?}");
+                let win = doc.win(&w).unwrap_or_else(|| panic!("{f:?} no document"));
+                // 上の並び: 群（名前・役割・移動・状態の移動）・状態・経路・BS の有無・面の並びの行の数
+                let gs: Vec<_> = c.groups().into_iter().cloned().collect();
+                let names = c.group_names();
+                let doc_names: Vec<String> = w.groups().iter().map(|g| g.id.clone()).collect();
+                assert_eq!(doc_names, names, "{f:?} {st:?} groups");
+                for (i, n) in names.iter().enumerate() {
+                    let gi = gs.iter().position(|d| &d.name == n).unwrap();
+                    let d = &w.groups()[i];
+                    assert_eq!(
+                        (&d.role, d.shift),
+                        (&gs[gi].role, gs[gi].shift),
+                        "{f:?} {n}"
+                    );
+                    let ss = st.as_deref().and_then(|s| c.group_state_shift(gi, s));
+                    assert_eq!(st.as_ref().and(d.state_shift), ss, "{f:?} {st:?} {n}");
+                }
+                group_lists += usize::from(!names.is_empty());
+                let states: Vec<String> = win.p.states.iter().map(|s| s.name.clone()).collect();
+                assert_eq!(states, c.state_list(), "{f:?}");
+                assert_eq!(win.state(), c.active_state(), "{f:?}");
+                assert_eq!(win.p.path.clone().unwrap_or_default(), c.path(), "{f:?}");
+                let any_bs = c
+                    .all()
+                    .iter()
+                    .any(|l| c.get(l).is_some_and(|p| p.kind() == ElemKind::Splitter));
+                assert_eq!(w.has_bs(), any_bs, "{f:?}");
+                let surf_rows = c
+                    .all()
+                    .iter()
+                    .filter_map(|l| c.get(l))
+                    .filter(|p| p.kind() == ElemKind::Surfaces)
+                    .map(|p| p.surf_count() + 1)
+                    .max()
+                    .unwrap_or(0);
+                assert_eq!(w.surf_rows(), surf_rows, "{f:?}");
+                if c.lead_stop() {
+                    assert_eq!(w.stop_gap(), Some(c.stop_gap()), "{f:?} {st:?}");
+                }
+                assert_eq!(win.lead_semi(), c.lead_semi(), "{f:?}");
                 for (k, step) in chain.iter().enumerate() {
                     let at = format!("{f:?} {st:?} row {k}");
                     let p = c.get(&step.loc).unwrap();
@@ -434,6 +657,11 @@ mod tests {
                     let air = matches!(step.after, Some(crate::combo_tree::Gap::Air(_)))
                         .then(|| c.air_at(&step.loc, c.active_state()));
                     assert_eq!(w.air(k), air, "{at}");
+                    assert_eq!(w.gap_after(k), c.gap_after_val(k), "{at} gap");
+                    assert_eq!(w.where_label(k), c.where_label(&step.loc), "{at} where");
+                    assert_eq!(w.group_path(k), c.group_path(&step.loc).as_slice(), "{at}");
+                    wheres += usize::from(!w.where_label(k).is_empty());
+                    grouped += usize::from(!w.group_path(k).is_empty());
                     for d in [-1, 1] {
                         assert_eq!(w.can_swap(k, d), c.can_swap(k, d), "{at} swap {d}");
                         swaps += usize::from(w.can_swap(k, d));
@@ -447,6 +675,10 @@ mod tests {
         assert!(
             rows >= 100 && swaps >= 100 && airs >= 80 && branched >= 5,
             "{rows} {swaps} {airs} {branched}"
+        );
+        assert!(
+            wheres >= 5 && grouped >= 10 && group_lists >= 3,
+            "{wheres} {grouped} {group_lists}"
         );
     }
 }

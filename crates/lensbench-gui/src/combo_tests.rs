@@ -502,7 +502,8 @@ fn can_gap(c: &Combo, solved: &[SolvedGap], g: usize) -> bool {
         solved: solved.to_vec(),
         ..Default::default()
     };
-    v.gap_to(c, g, gap_get(c, g).unwrap_or(0.0) + 1.0);
+    let w = TestWin::of(c);
+    v.gap_to(w.win(), g, gap_get(c, g).unwrap_or(0.0) + 1.0);
     !v.edits.is_empty()
 }
 
@@ -906,7 +907,8 @@ fn image_space_glass_zmx_fills_the_last_gap() {
         modifiers: egui::Modifiers::NONE,
     });
     let _ = ctx.run_ui(input, |root| {
-        egui::CentralPanel::default().show(root, |ui| keys(ui, &c, &mut view));
+        let w = TestWin::of(&c);
+        egui::CentralPanel::default().show(root, |ui| keys(ui, w.win(), &mut view));
     });
     assert!(!c.elems()[0].reversed());
 }
@@ -931,9 +933,10 @@ fn solved_gaps_are_not_edited() {
     };
     assert!(v.before_solved(1) && !v.before_solved(0));
     // 数字のクリックでも書き換えの欄を出さない（選ぶだけ）
-    v.start_edit(&c, 0);
+    let w = TestWin::of(&c);
+    v.start_edit(w.win(), 0);
     assert_eq!((v.dim, v.edit.is_none()), (Some(0), true));
-    v.start_edit(&c, 1);
+    v.start_edit(w.win(), 1);
     assert!(v.edit.is_some());
     assert!(SolvedGap::find(&v.solved, 0)
         .unwrap()
@@ -1003,7 +1006,7 @@ fn gap_keys_see_edits_of_the_same_frame() {
     let g0 = gap_get(&c, 0).unwrap();
     let mut v = View::default();
     v.push(FigEdit::Shift { k: 0, d: 1.0 });
-    v.gap_by(&c, 0, 0.5);
+    v.gap_by(TestWin::of(&c).win(), 0, 0.5);
     take_edits(&mut v, &mut c);
     assert!((gap_get(&c, 0).unwrap() - (g0 - 0.5)).abs() < 1e-12);
 }

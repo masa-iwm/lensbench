@@ -2,7 +2,7 @@
 //! 例題の全部）
 
 use lensbench_combo::combo::{Combo, ElemKind, Pick};
-use lensbench_combo::fig_edit::{drag_from, fig_on_combo, fig_ops, FigEdit};
+use lensbench_combo::fig_edit::{drag_from, drag_from_doc, fig_on_combo, fig_ops, FigEdit};
 use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::doc_ops::apply;
 
@@ -18,7 +18,7 @@ fn fig_ops_match_the_combination() {
         .collect();
     files.sort();
     files.push(root.join("crates/lensbench-combo/tests/data/bs_in_group.json"));
-    let (mut same, mut both_err) = (0, 0);
+    let (mut same, mut both_err, mut drags) = (0, 0, 0);
     for file in files {
         let f = file.file_stem().unwrap().to_string_lossy().into_owned();
         let Ok(v) =
@@ -85,6 +85,13 @@ fn fig_ops_match_the_combination() {
                 edits.push(FigEdit::Drag { k, from, d: -50.0 });
                 for vert in [0, 1] {
                     let (_, dec) = drag_from(&c, k, vert).unwrap();
+                    // 窓が文書から読む始めの値は、組合せから読んだ値と同じ
+                    assert_eq!(
+                        drag_from_doc(&p, st, k, vert),
+                        drag_from(&c, k, vert),
+                        "{f} {st:?} drag_from {k} {vert}"
+                    );
+                    drags += 1;
                     edits.push(FigEdit::Decenter {
                         k,
                         vert,
@@ -156,8 +163,8 @@ fn fig_ops_match_the_combination() {
             }
         }
     }
-    eprintln!("same {same} both refused {both_err}");
-    assert!(same > 1000, "{same}");
+    eprintln!("same {same} both refused {both_err} drags {drags}");
+    assert!(same > 1000 && drags > 100, "{same} {drags}");
 }
 
 fn diff(a: &serde_json::Value, b: &serde_json::Value, at: String) -> String {

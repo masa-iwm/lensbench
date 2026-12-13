@@ -205,7 +205,6 @@ impl Fig {
             ..Default::default()
         };
         let (combo, view, d) = (&mut self.combo, &mut self.view, &self.d);
-        let views = crate::doc_view::ViewCache::default();
         let mut shot = None;
         let mut fit = None;
         let _ = self.ctx.run_ui(raw, |root| {
@@ -218,15 +217,8 @@ impl Fig {
                     resp.request_focus();
                 }
                 let focused = resp.has_focus();
-                figure(
-                    ui,
-                    rect,
-                    &resp,
-                    Some((&mut *combo, &views)),
-                    d,
-                    view,
-                    accent,
-                );
+                let w = TestWin::of(combo);
+                figure(ui, rect, &resp, Some(w.win()), d, view, accent);
                 if focused {
                     ui.memory_mut(|m| {
                         m.set_focus_lock_filter(
@@ -239,7 +231,7 @@ impl Fig {
                             },
                         )
                     });
-                    keys(ui, combo, view);
+                    keys(ui, w.win(), view);
                     // 呼ぶ側（`Core::apply_fig`）の代わりに、キーの編集を組合せに当てる
                     for a in std::mem::take(&mut view.edits) {
                         match a {
@@ -272,7 +264,8 @@ impl Fig {
                     }
                 }
                 let painter = ui.painter_at(rect);
-                let (xf, inner) = xform(ui, rect, &resp, combo, d, view).unwrap();
+                let w = TestWin::of(combo);
+                let (xf, inner) = xform(ui, rect, &resp, w.win().rows.is_empty(), d, view).unwrap();
                 fit = Some((xf.s, inner));
                 shot = Some(Shot {
                     sc: scene(
@@ -280,8 +273,8 @@ impl Fig {
                         rect,
                         inner,
                         xf,
-                        combo.lead_semi(),
-                        &views.get(combo),
+                        w.win().lead_semi(),
+                        w.win().rows,
                         d,
                         view,
                         accent,
