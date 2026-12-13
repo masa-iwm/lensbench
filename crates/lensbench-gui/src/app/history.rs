@@ -25,11 +25,9 @@ pub(super) struct ComboHist {
     base: History<Undo, Step>,
     /// 次に積む段の操作の種類（[`App::update`] が操作の前に決める。積んだら・変わらなければ消す）
     pub(super) kind: Option<&'static str>,
-    /// 最後に段に積んだ（落ち着いた）組合せ
-    last: Option<Combo>,
-    /// last の文書（段の操作と名前の差の元。組合せがプロジェクトとして書けなければ None）
-    last_doc: Option<lensbench_project::Project>,
-    /// last が今の組合せと同じと確かめた版（版が同じ間は比べない）
+    /// 最後に段に積んだ（落ち着いた）文書と見え方
+    last: Option<Side>,
+    /// last が今の文書と同じと確かめた版（版が同じ間は比べない）
     last_at: std::cell::Cell<Option<u64>>,
     /// 前の画面で入力を受けていた欄（欄を移ったら、前の欄の入力を 1 段にする）
     focus: Option<egui::Id>,
@@ -45,6 +43,61 @@ pub(super) struct ComboHist {
     pub(super) sent: Vec<Step>,
 }
 
+/// 段の一方の側（落ち着いた文書）: 文書の正と見え方、段の名前に使う行。正が無ければ（組合せがプロジェクトとして
+/// 書けない）組合せの写し
+#[derive(Clone)]
+pub(super) struct Side {
+    doc: Option<lensbench_project::Project>,
+    view: crate::gui_view::GuiView,
+    rows: std::rc::Rc<crate::doc_view::DocView>,
+    /// 正が無いときだけ: 組合せ
+    snap: Option<Box<Combo>>,
+    /// 試験だけ: 組合せ（戻した組合せが同じかを見る）
+    #[cfg(test)]
+    combo: Box<Combo>,
+}
+
+impl Side {
+    /// 文書の今の側（組合せの変更を当ててから）
+    fn of(d: &mut crate::combo_doc::ComboDoc) -> Side {
+        let doc = d.truth();
+        // 名前の行は基本の文書から（今の状態を替えただけで要素の変更に見えない）
+        let rows = std::rc::Rc::new(match &doc {
+            Some(p) => crate::doc_view::DocView::build(p, None, d.gui_view()),
+            None => crate::doc_view::DocView::default(),
+        });
+        Side {
+            snap: doc.is_none().then(|| Box::new(d.combo().clone())),
+            doc,
+            rows,
+            view: d.gui_view().clone(),
+            #[cfg(test)]
+            combo: Box::new(d.combo().clone()),
+        }
+    }
+
+    /// 文書 d の今の側と同じ（正と見え方。正が無ければ組合せ）
+    fn is(&self, d: &crate::combo_doc::ComboDoc) -> bool {
+        match (&self.doc, d.truth_ref()) {
+            (Some(a), Some(b)) => a == b && self.view == *d.gui_view(),
+            (None, None) => self.snap.as_deref() == Some(d.combo()),
+            _ => false,
+        }
+    }
+
+    /// 文書 d をこの側にする（work は相対パスの元）
+    fn put(self, d: &mut crate::combo_doc::ComboDoc, work: &Path) -> Result<(), String> {
+        match (self.doc, self.snap) {
+            (Some(q), _) => d.put_doc(q, &self.view, work),
+            (None, Some(c)) => {
+                d.replace(*c);
+                Ok(())
+            }
+            (None, None) => Err("no document".into()),
+        }
+    }
+}
+
 /// 組合せの元に戻すの 1 段
 pub(super) enum Undo {
     /// 文書の操作: ops は今いる側の文書を段の向こう側の文書にする（元に戻す段なら前の文書へ、やり直す段なら後へ）。
@@ -58,28 +111,25 @@ pub(super) enum Undo {
         #[cfg(test)]
         combos: Box<[Combo; 2]>,
     },
-    /// プロジェクトとして書けない組合せの段（向こう側の組合せの写し。当てると今の組合せと入れ替える）
-    Snap(Box<Combo>),
+    /// 前後の片方が差の操作にできない段（向こう側の写し。当てると今の側と入れ替える）
+    Snap(Box<Side>),
 }
 
 impl Undo {
-    /// 組合せ a（文書 da）から b（文書 db）に変えた後の、a に戻す段
-    fn between(
-        a: &Combo,
-        da: Option<&lensbench_project::Project>,
-        b: &Combo,
-        db: Option<&lensbench_project::Project>,
-    ) -> Undo {
-        let ops = da
-            .zip(db)
+    /// a から b に変えた後の、a に戻す段
+    fn between(a: &Side, b: &Side) -> Undo {
+        let ops = a
+            .doc
+            .as_ref()
+            .zip(b.doc.as_ref())
             .and_then(|(da, db)| lensbench_project::doc_ops::diff(db, da).ok());
         match ops {
             Some(ops) => Undo::Ops {
                 ops,
-                to: Box::new(crate::gui_view::GuiView::of(a)),
-                from: Box::new(crate::gui_view::GuiView::of(b)),
+                to: Box::new(a.view.clone()),
+                from: Box::new(b.view.clone()),
                 #[cfg(test)]
-                combos: Box::new([a.clone(), b.clone()]),
+                combos: Box::new([(*a.combo).clone(), (*b.combo).clone()]),
             },
             None => Undo::Snap(Box::new(a.clone())),
         }
@@ -97,11 +147,12 @@ impl Undo {
         } = self
         else {
             let Undo::Snap(x) = self else { unreachable!() };
-            let now = doc.combo().clone();
-            doc.replace(std::mem::replace(&mut **x, now));
+            let now = Side::of(doc);
+            std::mem::replace(&mut **x, now).put(doc, work)?;
             return Ok(());
         };
-        let (prev, t) = (doc.combo().clone(), doc.truth());
+        let prev = Side::of(doc);
+        let t = prev.doc.clone();
         doc.apply_ops(ops, None, work, |c| to.apply_to(c))?;
         // 試験だけ: 戻した組合せは段を積んだときの組合せと同じ
         #[cfg(test)]
@@ -268,33 +319,37 @@ pub(super) struct NewSnap {
     saved_combo: crate::combo_doc::Snap,
 }
 
-/// 組合せの変更の名前（要素の追加・削除・どの要素か・系の設定）
-pub(super) fn combo_change(a: &Combo, b: &Combo) -> String {
+/// 変更の名前（要素の追加・削除・どの要素か・系の設定）。a・b は前後の文書の行
+pub(super) fn combo_change(a: &crate::doc_view::DocView, b: &crate::doc_view::DocView) -> String {
     use std::cmp::Ordering;
-    match b.elems().len().cmp(&a.elems().len()) {
+    let first_diff = |n: usize| (0..n).find(|&k| a.rows[k].id != b.rows[k].id).unwrap_or(n);
+    match b.len().cmp(&a.len()) {
         Ordering::Greater => {
-            let k = (0..a.elems().len())
-                .find(|&k| a.elems()[k] != b.elems()[k])
-                .unwrap_or(a.elems().len());
-            return trf("Add element ({})", &[&b.elems()[k].label()]);
+            let k = first_diff(a.len());
+            return trf("Add element ({})", &[&b.label(k)]);
         }
         Ordering::Less => {
-            let k = (0..b.elems().len())
-                .find(|&k| a.elems()[k] != b.elems()[k])
-                .unwrap_or(b.elems().len());
-            return trf("Remove element ({})", &[&a.elems()[k].label()]);
+            let k = first_diff(b.len());
+            return trf("Remove element ({})", &[&a.label(k)]);
         }
         Ordering::Equal => {}
     }
-    let diff: Vec<usize> = (0..a.elems().len())
-        .filter(|&k| a.elems()[k] != b.elems()[k])
+    let same = |x: &lensbench_project::rows::Row, y: &lensbench_project::rows::Row| {
+        x.id == y.id
+            && x.block == y.block
+            && x.air == y.air
+            && x.lead == y.lead
+            && x.groups == y.groups
+            && x.port == y.port
+    };
+    let diff: Vec<usize> = (0..a.len())
+        .filter(|&k| {
+            !same(&a.rows[k], &b.rows[k]) || a.locked(k) != b.locked(k) || a.fixed(k) != b.fixed(k)
+        })
         .collect();
     match diff.as_slice() {
         [] => tr("Combination settings").into(),
-        [k] => trf(
-            "Change element {} ({})",
-            &[&(k + 1), &b.elems()[*k].label()],
-        ),
+        [k] => trf("Change element {} ({})", &[&(k + 1), &b.label(*k)]),
         _ => trf("Change {} elements", &[&diff.len()]),
     }
 }
@@ -317,7 +372,8 @@ impl ComboHist {
         if self.last_at.get() == Some(rev) {
             return;
         }
-        if self.last.as_ref() == Some(doc.combo()) {
+        doc.sync();
+        if self.last.as_ref().is_some_and(|l| l.is(doc)) {
             self.last_at.set(Some(rev));
             return;
         }
@@ -330,18 +386,21 @@ impl ComboHist {
     /// 前の落ち着いた組合せからの変更を積む（変わっていなければ何もしない）
     pub(super) fn commit(&mut self, doc: &mut crate::combo_doc::ComboDoc) {
         let kind = self.kind.take();
-        if self.last.as_ref() == Some(doc.combo()) {
+        doc.sync();
+        if self.last.as_ref().is_some_and(|l| l.is(doc)) {
             return;
         }
         let last = self.last.take();
-        let last_doc = self.last_doc.take();
         self.settle(doc);
         self.last_at.set(None);
         let (Some(last), Some(cur)) = (last, self.last.as_ref()) else {
             return;
         };
-        let cur_doc = self.last_doc.as_ref();
-        let what = hist_names::describe_docs(&last, cur, [last_doc.as_ref(), cur_doc], kind);
+        let what = hist_names::describe_docs(
+            [last.doc.as_ref(), cur.doc.as_ref()],
+            [&last.rows, &cur.rows],
+            kind,
+        );
         if !std::mem::take(&mut self.from_serve) {
             self.serve_step = Some(what.title.clone());
         }
@@ -350,20 +409,19 @@ impl ComboHist {
         self.sent.push(what.clone());
         let over = self.sent.len().saturating_sub(SENT_KEEP);
         self.sent.drain(..over);
-        let undo = Undo::between(&last, last_doc.as_ref(), cur, cur_doc);
+        let undo = Undo::between(&last, cur);
         self.hist.record(undo, what);
     }
 
-    /// 今の組合せ（と文書）を落ち着いた組合せにする（段にしない）
+    /// 今の文書を落ち着いた文書にする（段にしない）
     fn settle(&mut self, doc: &mut crate::combo_doc::ComboDoc) {
-        self.last_doc = doc.truth();
-        self.last = Some(doc.combo().clone());
+        self.last = Some(Side::of(doc));
         self.last_at.set(Some(doc.rev));
     }
 
-    /// まだ段にしていない変更がある（最後に落ち着いた組合せと今の組合せが違う）
-    pub(super) fn pending(&self, cur: &Combo) -> bool {
-        self.last.as_ref().is_some_and(|l| l != cur)
+    /// まだ段にしていない変更がある（最後に落ち着いた文書と今の文書が違う）
+    fn pending(&self, cur: &crate::combo_doc::ComboDoc) -> bool {
+        self.last.as_ref().is_some_and(|l| !l.is(cur))
     }
 
     /// serve の段を戻した・進めた後の組合せ（doc の今の組合せ）を、段にせずに今の組合せにする
@@ -372,15 +430,16 @@ impl ComboHist {
         self.serve_step = None;
     }
 
-    pub(super) fn can(&self, cur: &Combo, rev: u64, back: bool) -> bool {
+    pub(super) fn can(&self, cur: &crate::combo_doc::ComboDoc, back: bool) -> bool {
         if back {
             if !self.hist.is_empty(true) {
                 return true;
             }
+            let rev = cur.rev;
             if self.last_at.get() == Some(rev) {
                 return false;
             }
-            let differs = self.last.as_ref().is_some_and(|l| l != cur);
+            let differs = self.pending(cur);
             if !differs && self.last.is_some() {
                 self.last_at.set(Some(rev));
             }
@@ -454,8 +513,8 @@ impl ComboHist {
 
     /// まだ serve に積んでいない変更がある（段・段にしていない変更）
     /// 画面ごとに何度も読むので、組合せの版 rev で段の後に変わっていないと分かれば丸ごと比べない
-    pub(super) fn unsent(&self, cur: &Combo, rev: u64) -> bool {
-        !self.hist.is_empty(true) || (self.last_at.get() != Some(rev) && self.pending(cur))
+    pub(super) fn unsent(&self, cur: &crate::combo_doc::ComboDoc) -> bool {
+        !self.hist.is_empty(true) || (self.last_at.get() != Some(cur.rev) && self.pending(cur))
     }
 }
 
@@ -671,10 +730,7 @@ impl Core {
         if let Some((h, _)) = &self.d.popup_doc.copies.recv.hist {
             return h.can[usize::from(!back)];
         }
-        let inner = self
-            .d
-            .combo_hist
-            .can(self.d.doc.combo(), self.d.doc.rev, back)
+        let inner = self.d.combo_hist.can(&self.d.doc, back)
             || !self.serve_list(back).is_empty()
             || !self.d.combo_hist.base_list(back).is_empty();
         inner
@@ -696,7 +752,7 @@ impl Core {
     fn serve_list(&self, back: bool) -> &[Step] {
         let ok = self.serve_doc()
             && (back
-                || !self.d.combo_hist.unsent(self.d.doc.combo(), self.d.doc.rev)
+                || !self.d.combo_hist.unsent(&self.d.doc)
                     && self.d.loc.built_combo.same(&self.d.doc));
         if ok {
             self.d.serve_hist.list(back)
@@ -860,12 +916,12 @@ mod tests {
         d.sync();
         let name0 = d.combo().name.clone();
         h.track(&mut d, (false, None));
-        assert!(!h.can(d.combo(), d.rev, true));
+        assert!(!h.can(&d, true));
         set(&mut d, "a");
         h.track(&mut d, (true, None));
         set(&mut d, "ab");
         h.track(&mut d, (true, None));
-        assert!(h.hist.is_empty(true) && h.can(d.combo(), d.rev, true));
+        assert!(h.hist.is_empty(true) && h.can(&d, true));
         h.track(&mut d, (false, None));
         assert_eq!(h.hist.len(true), 1);
         // 同じ版のままなら比べ直さず、元に戻す段も増えない
@@ -889,10 +945,10 @@ mod tests {
         assert!(step(&mut h, &mut d, false, 1));
         assert_eq!(d.combo().name, "ab");
         h.track(&mut d, (false, None));
-        assert!(h.can(d.combo(), d.rev, true));
+        assert!(h.can(&d, true));
         set(&mut d, "y");
         h.track(&mut d, (false, None));
-        assert!(!h.can(d.combo(), d.rev, false));
+        assert!(!h.can(&d, false));
         assert!(step(&mut h, &mut d, true, 1));
         assert_eq!(d.combo().name, "ab");
         // まとめて 2 段戻す
@@ -935,6 +991,29 @@ mod tests {
         d.combo_mut().name = "x".into();
         h.commit(&mut d);
         assert_eq!(h.hist.len(true), 2);
+    }
+
+    /// 段は文書の正と見え方で比べる: 見え方（ロック）だけ変えても 1 段、戻すと見え方も戻る
+    #[test]
+    fn view_only_change_is_a_step() {
+        use crate::combo_doc::ComboDoc;
+        let mut c = Combo::default();
+        c.insert_plane(0);
+        let mut d = ComboDoc::new(c);
+        let mut h = ComboHist::default();
+        h.track(&mut d, (false, None));
+        let id = d.view().ids()[0].clone();
+        let mut v = d.gui_view().clone();
+        v.set_lock(&id, true, false);
+        let w = Path::new("");
+        d.apply_ops(&[], None, w, |c| v.apply_to(c)).unwrap();
+        assert!(d.gui_view().is_locked(&id));
+        h.track(&mut d, (false, None));
+        assert_eq!(h.hist.len(true), 1);
+        assert!(h.step(&mut d, w, true, 1).0 > 0);
+        assert!(!d.gui_view().is_locked(&id));
+        assert!(h.step(&mut d, w, false, 1).0 > 0);
+        assert!(d.gui_view().is_locked(&id));
     }
 
     /// 写しが今の組合せと同じかは、版が同じ間は比べ直さず、組合せが変わって版が進めば比べ直す

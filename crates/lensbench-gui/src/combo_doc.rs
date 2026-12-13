@@ -358,6 +358,19 @@ impl ComboDoc {
         Ok(())
     }
 
+    /// 文書を丸ごと q と見え方 view にする（元に戻すの段で、差の操作にできない側。work は相対パスの元）
+    pub(crate) fn put_doc(
+        &mut self,
+        q: lensbench_project::Project,
+        view: &crate::gui_view::GuiView,
+        work: &std::path::Path,
+    ) -> Result<(), String> {
+        let mut c = self.combo_of(&q, work)?;
+        view.apply_to(&mut c);
+        self.set_truth(c, q);
+        Ok(())
+    }
+
     /// 文書 q から作り直した組合せ（GUI だけの見る状態は今の組合せから）
     fn combo_of(
         &self,

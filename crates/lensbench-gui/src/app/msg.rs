@@ -486,23 +486,9 @@ impl App {
             }
             Msg::Edit(e) => {
                 // Web 版の別の窓から届いた書き換え（文書の操作と見え方）
-                let r = match e.ops.is_empty() {
-                    true => Ok(()),
-                    false => self.c.apply_doc_ops(&e.ops),
-                };
-                match r {
-                    Ok(()) => {
-                        if let Some(v) = e.view {
-                            let r = self.c.edit_combo(|c| {
-                                v.apply_to(c);
-                                Ok(())
-                            });
-                            if let Err(e) = r {
-                                self.c.fail(e);
-                            }
-                        }
-                        self.c.fx.push(Effect::Repaint)
-                    }
+                let v = e.view.unwrap_or_else(|| self.c.d.doc.gui_view().clone());
+                match self.c.apply_doc_view(&e.ops, v) {
+                    Ok(()) => self.c.fx.push(Effect::Repaint),
                     Err(why) => self
                         .c
                         .fail(format!("{}: {why}", tr("The change could not be applied"))),

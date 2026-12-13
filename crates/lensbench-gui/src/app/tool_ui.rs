@@ -832,16 +832,12 @@ impl Core {
         if ops.is_empty() && same {
             return Ok(());
         }
-        // Web 版の別の窓は操作を元のタブへ送る。見え方だけは組合せの写しで送る
+        // Web 版の別の窓は操作と見え方を元のタブへ送る
         if self.d.popup_doc.copies.follower {
-            if !ops.is_empty() {
-                self.msgs.push(Msg::DocOps(ops.to_vec()));
-            }
-            if !same {
-                let mut c = self.d.doc.combo().clone();
-                v.apply_to(&mut c);
-                self.apply_combo(c)?;
-            }
+            self.msgs.push(Msg::Edit(super::edit::Edit {
+                ops: ops.to_vec(),
+                view: (!same).then_some(v),
+            }));
             return Ok(());
         }
         self.d

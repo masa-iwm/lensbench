@@ -211,12 +211,15 @@ mod tests {
             doc_file::doc_of(doc.combo()).unwrap(),
             doc_file::doc_of(&d).unwrap(),
         );
+        let rows = |p: &lensbench_project::Project, c: &Combo| {
+            crate::doc_view::DocView::build(p, c.active_state(), &GuiView::of(c))
+        };
+        let (ra, rb) = (rows(&pa, doc.combo()), rows(&pb, &d));
         let t = web_time::Instant::now();
         for _ in 0..n {
             let _ = super::super::history::hist_names::describe_docs(
-                doc.combo(),
-                &d,
                 [Some(&pa), Some(&pb)],
+                [&ra, &rb],
                 None,
             );
         }

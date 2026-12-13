@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
+use crate::doc_view::DocView;
 use crate::state_table::{field_label, SysQ, PLACE};
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::Project;
@@ -65,22 +66,32 @@ impl Step {
     }
 }
 
-/// a から b への変更の段（試験用。docs を作る [`describe_docs`]）
+/// 組合せ a から b への変更の段（試験用。文書と行を作って [`describe_docs`]）
 #[cfg(test)]
 pub(crate) fn describe(a: &Combo, b: &Combo, kind: Option<&str>) -> Step {
-    describe_docs(a, b, [None, None], kind)
+    let side = |c: &Combo| {
+        let p = doc_file::doc_of(c).ok();
+        let v = crate::gui_view::GuiView::of(c);
+        let rows = p
+            .as_ref()
+            .map(|p| crate::doc_view::DocView::build(p, None, &v))
+            .unwrap_or_default();
+        (p, rows)
+    };
+    let ((pa, ra), (pb, rb)) = (side(a), side(b));
+    describe_docs([pa.as_ref(), pb.as_ref()], [&ra, &rb], kind)
 }
 
-/// a から b への変更の段（kind は操作の種類。最適化の反映・差し替えなど、欄の書き換えは None）。docs は a・b の文書（[`doc_file::doc_of`]）が手元にあれば渡す（無ければ作る）
+/// 文書 docs[0] から docs[1] への変更の段（kind は操作の種類。最適化の反映・差し替えなど、欄の書き換えは None）。
+/// rows は前後の文書の行（要素の名前と番号）。文書が無ければ（プロジェクトとして書けない）行の出し入れだけ
 pub(crate) fn describe_docs(
-    a: &Combo,
-    b: &Combo,
     docs: [Option<&Project>; 2],
+    rows: [&DocView; 2],
     kind: Option<&str>,
 ) -> Step {
-    let base = super::combo_change(a, b);
-    let mut details = if a.elems().len() == b.elems().len() {
-        changes(a, b, docs)
+    let base = super::combo_change(rows[0], rows[1]);
+    let mut details = if rows[0].len() == rows[1].len() {
+        changes(rows[1], docs)
     } else {
         Vec::new()
     };
@@ -101,21 +112,15 @@ pub(crate) fn describe_docs(
     Step::new(title, details)
 }
 
-/// 変わった所の行（「何: 前 → 後」）。前後の文書（[`doc_file::doc_of`]）の差の操作から作る。面の上書きは面と値の名前ごと
-fn changes(a: &Combo, b: &Combo, docs: [Option<&Project>; 2]) -> Vec<String> {
-    fn doc<'a>(c: &Combo, d: Option<&'a Project>) -> Result<std::borrow::Cow<'a, Project>, String> {
-        match d {
-            Some(p) => Ok(std::borrow::Cow::Borrowed(p)),
-            None => doc_file::doc_of(c).map(std::borrow::Cow::Owned),
-        }
-    }
-    let (Ok(pa), Ok(pb)) = (doc(a, docs[0]), doc(b, docs[1])) else {
+/// 変わった所の行（「何: 前 → 後」）。前後の文書の差の操作から作る（b は後の文書の行）。面の上書きは面と値の名前ごと
+fn changes(b: &DocView, docs: [Option<&Project>; 2]) -> Vec<String> {
+    let [Some(pa), Some(pb)] = docs else {
         return Vec::new();
     };
-    let Ok(ops) = lensbench_project::doc_ops::changes(&pa, &pb) else {
+    let Ok(ops) = lensbench_project::doc_ops::changes(pa, pb) else {
         return Vec::new();
     };
-    let va = serde_json::to_value(&pa).unwrap_or(Value::Null);
+    let va = serde_json::to_value(pa).unwrap_or(Value::Null);
     let mut out = Vec::new();
     for op in &ops {
         match op {
@@ -288,10 +293,10 @@ fn air_after<'a>(bs: &'a Value, id: &str) -> Option<&'a Value> {
     })
 }
 
-/// 要素のブロック id の名前（群をまたいで数えた番号と品名。要素でなければ id）
-fn el_label(c: &Combo, id: &str) -> String {
-    match c.elems().iter().position(|p| p.id() == id) {
-        Some(k) => trf("Element {} ({})", &[&(k + 1), &c.elems()[k].label()]),
+/// 要素のブロック id の名前（群をまたいで数えた行の番号と品名。行でなければ id）
+fn el_label(rows: &DocView, id: &str) -> String {
+    match rows.rows.iter().position(|r| r.id == id) {
+        Some(k) => trf("Element {} ({})", &[&(k + 1), &rows.label(k)]),
         None => id.to_string(),
     }
 }
@@ -480,15 +485,6 @@ mod tests {
         b.set_air_after(1, 12.5);
         let s = describe(&a, &b, Some("Optimize"));
         assert!(s.title.starts_with("Optimize: Element 2 ("), "{s:?}");
-        // 手元の文書を渡しても同じ名前
-        let docs = [doc_file::doc_of(&a).ok(), doc_file::doc_of(&b).ok()];
-        let d = describe_docs(
-            &a,
-            &b,
-            [docs[0].as_ref(), docs[1].as_ref()],
-            Some("Optimize"),
-        );
-        assert_eq!((d.title, d.details), (s.title.clone(), s.details.clone()));
         assert!(
             s.title.ends_with("air: 1 → 12.5") || s.title.contains("→ 12.5"),
             "{s:?}"
@@ -536,6 +532,12 @@ mod tests {
         assert_eq!(s.details.len(), 3, "{s:?}");
         assert!(s.title.contains("2 more"), "{s:?}");
         assert!(s.tip().lines().count() == 4);
+        // ロックだけ変えたら、その要素の変更
+        let mut b = a.clone();
+        b.elem_mut(1).set_locked(true);
+        assert!(describe(&a, &b, None)
+            .title
+            .starts_with("Change element 2 ("));
         // 要素の追加・削除は今までの名前
         let mut b = a.clone();
         b.insert_plane(2);
