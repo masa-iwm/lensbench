@@ -4,7 +4,6 @@ use lensbench_project::Block;
 use serde_json::{json, Value};
 
 use super::{Combo, ElemKind, Pick};
-use crate::i18n::tr;
 
 /// 合流の口（BS の口 A・B・C・D）
 pub const PORTS: [&str; 4] = ["a", "b", "c", "d"];
@@ -78,26 +77,9 @@ pub fn set_at(p: &mut Pick, v: [f64; 6]) {
     }
 }
 
-/// 場所 loc の BS を、今の置き方 frames（BS の id → 置き方）で大域に置く。BS の偏心・傾きは置き方に入っているので
-/// 外す（`at` とは一緒に書けない）
-pub fn place_at(
-    combo: &mut Combo,
-    loc: &[usize],
-    frames: &std::collections::BTreeMap<String, lensbench_project::At>,
-) -> Result<(), String> {
-    let id = combo
-        .ids_all()
-        .into_iter()
-        .find(|(l, _)| l == loc)
-        .map(|(_, id)| id)
-        .ok_or_else(|| tr("The beam splitter is no longer there").to_string())?;
-    let f = frames
-        .get(&id)
-        .ok_or_else(|| format!("BS {id}: {}", tr("not on any path")))?;
-    let p = combo
-        .get_mut(loc)
-        .filter(|p| p.kind == ElemKind::Splitter)
-        .ok_or_else(|| tr("The beam splitter is no longer there").to_string())?;
+/// BS の要素 p を、今の置き方 f（[`lensbench_project::splitter_frames`]）で大域に置く。BS の偏心・傾きは置き方に
+/// 入っているので外す（`at` とは一緒に書けない）
+pub fn put_at(p: &mut Pick, f: &lensbench_project::At) {
     let r = |x: f64| (x * 1e9).round() / 1e9;
     set_at(
         p,
@@ -105,5 +87,4 @@ pub fn place_at(
     );
     p.set_decenter([0.0; 2]);
     p.set_tilt([0.0; 3]);
-    Ok(())
 }

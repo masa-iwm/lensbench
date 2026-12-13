@@ -1183,3 +1183,81 @@ fn beams_and_finishes_go_through_document_ops() {
     }
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
+
+/// BS の中身・大域の置き方と合流の先の欄は要素の下書きに描き、文書の操作で当てて元に戻せる（組合せの写しを通らない）
+#[test]
+fn bs_and_join_drafts_go_through_document_ops() {
+    use lensbench_combo::combo::join::{at_values, clear_at};
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P20_mach_zehnder.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let p0 = h.state_mut().c.d.doc.project();
+    let join = lensbench_combo::beam_doc::elem_types(h.state().c.d.doc.truth_ref().unwrap())
+        .into_iter()
+        .find(|(_, ty)| ty == "join")
+        .expect("join")
+        .0;
+    fn draft(h: &Harness<'static, App>, id: &str) -> lensbench_combo::elem_doc::ElemDoc {
+        let d = &h.state().c.d.doc;
+        let k = d.view().ids().iter().position(|x| x == id).unwrap_or(0);
+        crate::combo::element::draft_of(d.truth_ref().unwrap(), d.gui_view(), id, k, false)
+            .expect("draft")
+            .0
+    }
+    type Edit = fn(&mut lensbench_combo::elem_doc::ElemDoc);
+    let edits: [(&str, Edit); 2] = [
+        ("BS2", |d| {
+            let mut b = d.pick.bs();
+            b.ratio = 0.3;
+            b.ar = "AR1".into();
+            d.pick.set_bs(&b);
+        }),
+        ("BS2", |d| clear_at(&mut d.pick)),
+    ];
+    for (k, (id, e)) in edits.iter().enumerate() {
+        let before = h.state_mut().c.d.doc.project();
+        let d0 = draft(&h, id);
+        let mut d = d0.clone();
+        e(&mut d);
+        assert_ne!(d, d0, "{k}");
+        h.state_mut().c.apply_elem((d0, d));
+        settle(&mut h);
+        assert_eq!(
+            h.state().test_state()["status_error"],
+            false,
+            "{k} {}",
+            h.state().test_state()["status"]
+        );
+        assert_ne!(before, h.state_mut().c.d.doc.project(), "{k}");
+    }
+    let d = draft(&h, "BS2");
+    assert_eq!((d.pick.bs().ratio, at_values(&d.pick)), (0.3, None));
+    // 合流の先を変える: 文書の操作（合流のブロックの set_block）で当てる。光が向かわない口でも文書には書き、
+    // 系を作るときに誤りになる（前の当て方と同じ）
+    let d0 = draft(&h, &join);
+    assert_eq!(d0.pick.join_target(), Some(("BS2".into(), "d".into())));
+    let mut d = d0.clone();
+    d.pick.set_join("BS2", "a");
+    let t = h.state_mut().c.d.doc.truth().unwrap();
+    let ops = d.ops(&d0, &t, None).unwrap();
+    assert!(
+        matches!(&ops[..], [lensbench_project::doc_ops::DocOp::SetBlock { block, .. }] if *block == join),
+        "{ops:?}"
+    );
+    h.state_mut().c.apply_elem((d0, d));
+    settle(&mut h);
+    assert_eq!(
+        draft(&h, &join).pick.join_target(),
+        Some(("BS2".into(), "a".into()))
+    );
+    for _ in 0..edits.len() + 1 {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+    }
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+}

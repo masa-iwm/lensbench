@@ -222,9 +222,13 @@ impl App {
         self.c.flush_set();
     }
 
-    /// BS の欄で「大域の座標に置く」を入れた: 組合せを展開して BS の今の置き方を求め、`at` に書く（元に戻せる書き換え）
+    /// BS の欄で「大域の座標に置く」を入れた: 文書を展開して BS の今の置き方を求め、`at` に書く（文書の操作で、
+    /// 元に戻せる）
     fn bs_at_request(&mut self, ctx: &egui::Context) {
-        let Some(loc) = combo::join::take_at_request(ctx) else {
+        let Some(id) = combo::join::take_at_request(ctx) else {
+            return;
+        };
+        let Some(t) = self.c.d.doc.truth() else {
             return;
         };
         let paths = |v: &[String]| v.iter().map(std::path::PathBuf::from).collect::<Vec<_>>();
@@ -234,20 +238,25 @@ impl App {
             .and_then(|p| p.parent())
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| self.c.d.work.clone());
-        let project = self.c.d.doc.combo().project().to_string();
         let frames = crate::work_fs::with(|| {
             let look = cat.map_err(|e| e.to_string())?;
             let env = lensbench_project::Env {
                 catalog: Some(&look),
                 ..lensbench_project::Env::in_dir(&base, &glass, None)
             };
-            let p = lensbench_project::Project::from_json(&project).map_err(|e| e.to_string())?;
-            lensbench_project::splitter_frames(&p, &env, None).map_err(|e| e.to_string())
+            lensbench_project::splitter_frames(&t, &env, None).map_err(|e| e.to_string())
         });
         let r = frames.and_then(|f| {
-            let (r, ch) = self.c.d.doc.draft(|c| combo::join::place_at(c, &loc, &f));
-            self.c.apply_draft(ch);
-            r
+            let gone = || tr("The beam splitter is no longer there").to_string();
+            let before =
+                lensbench_combo::elem_doc::ElemDoc::read(&t, None, &id).ok_or_else(gone)?;
+            let at = f
+                .get(&id)
+                .ok_or_else(|| format!("BS {id}: {}", tr("not on any path")))?;
+            let mut after = before.clone();
+            lensbench_combo::combo::join::put_at(&mut after.pick, at);
+            let ops = after.ops(&before, &t, None)?;
+            self.c.apply_doc_ops(&ops)
         });
         if let Err(e) = r {
             self.c.fail(e);

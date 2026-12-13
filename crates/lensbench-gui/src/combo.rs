@@ -28,7 +28,7 @@ mod paths;
 mod prism_fields;
 mod raw;
 mod solved_gap;
-pub(crate) use bs_fields::bs_fields;
+pub(crate) use bs_fields::{bs_fields, bs_ports};
 use custom_lens::semi_edit;
 use figure::figure;
 #[cfg(test)]

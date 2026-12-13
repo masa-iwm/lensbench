@@ -2,15 +2,11 @@
 
 use super::*;
 
-/// BS の残りの項目（形ごとの欄・面ごとの膜）と、口 B・C・D の先の並び
-pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Color32) {
-    let coats = crate::coat_defs::candidates(combo.sys.coatings.keys());
-    let Some(p) = combo.get_mut(loc) else {
-        return;
-    };
+/// BS の残りの項目（形ごとの欄・面ごとの膜）を要素 id の下書き p に。coats は選べる膜の名前
+pub(crate) fn bs_fields(ui: &mut Ui, p: &mut Pick, id: &str, coats: &[String], weak: Color32) {
     // カタログの BS: 中身の欄は品の値（変えられない）。「カタログから外す」で中身をブロックに写して自作の BS にする
     if p.splitter_source().is_some() {
-        let err_id = egui::Id::unique(("bs_detach_err", loc.to_vec()));
+        let err_id = egui::Id::unique(("bs_detach_err", id.to_string()));
         ui.horizontal_wrapped(|ui| {
             ui.label(
                 RichText::new(tr("The contents come from the catalog item"))
@@ -53,7 +49,7 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
         }
         if b.form != BsForm::Ideal {
             ui.label(RichText::new(tr("Other faces' coating")).color(weak));
-            crate::widgets::name_edit::name_edit(ui, &mut b.ar, 70.0, tr("no coating"), &coats, |_| true, "")
+            crate::widgets::name_edit::name_edit(ui, &mut b.ar, 70.0, tr("no coating"), coats, |_| true, "")
                 .on_hover_text(tr("Default coating of faces other than the splitting face (faces without their own coating)"));
             for f in b.form.faces() {
                 let name = match *f {
@@ -63,7 +59,7 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
                 };
                 ui.label(RichText::new(trf("Surface {}", &[&name])).color(weak));
                 let mut v = b.faces.get(*f).cloned().unwrap_or_default();
-                if crate::widgets::name_edit::name_edit(ui, &mut v, 56.0, tr("Default"), &coats, |_| true, "")
+                if crate::widgets::name_edit::name_edit(ui, &mut v, 56.0, tr("Default"), coats, |_| true, "")
                     .on_hover_text(if b.form == BsForm::Cube {
                         tr("Coating of cube face a (port A), b (B), c (C), d (D). Empty uses the other faces' coating")
                     } else {
@@ -81,7 +77,13 @@ pub(crate) fn bs_fields(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Col
         }
     });
     p.set_bs(&b);
-    // 分岐
+}
+
+/// 分岐の欄と、口 B・C・D の先の並び（組合せの写しの場所 loc の BS に）
+pub(crate) fn bs_ports(ui: &mut Ui, combo: &mut Combo, loc: &[usize], weak: Color32) {
+    let Some(p) = combo.get(loc) else {
+        return;
+    };
     let mut branched = p.is_branched();
     ui.horizontal_wrapped(|ui| {
         if ui

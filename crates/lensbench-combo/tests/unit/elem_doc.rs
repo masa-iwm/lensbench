@@ -1,7 +1,8 @@
 //! `lensbench_combo::elem_doc` の試験: 要素の設定の窓の下書きが組合せと同じ値を読み、変えた所の操作が組合せに
 //! 当てて書き出した文書と同じになる（前の当て方、例題の全部）
 
-use lensbench_combo::combo::{Combo, ElemKind};
+use lensbench_combo::combo::join::{at_values, clear_at, set_at, splitter_ids};
+use lensbench_combo::combo::{Combo, ElemKind, Pick};
 use lensbench_combo::elem_doc::ElemDoc;
 use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::doc_ops::apply;
@@ -95,7 +96,78 @@ fn edits() -> Vec<Edit> {
             },
             |c, l, _, d| c.get_mut(l).unwrap().set_reversed(d.pick.reversed()),
         ),
+        // BS とつなぎの欄（図の下の欄の BS の中身・大域の置き方・合流の先）
+        (
+            "bs fields",
+            |d, _, _| bs_edit(&mut d.pick),
+            |c, l, _, _| bs_edit(c.get_mut(l).unwrap()),
+        ),
+        (
+            "bs at",
+            |d, _, _| at_edit(&mut d.pick),
+            |c, l, _, _| at_edit(c.get_mut(l).unwrap()),
+        ),
+        (
+            "bs detach",
+            |d, _, _| detach(&mut d.pick),
+            |c, l, _, _| detach(c.get_mut(l).unwrap()),
+        ),
+        (
+            "join",
+            |d, c, _| join_edit(&mut d.pick, c),
+            |c, l, _, _| {
+                let a = c.clone();
+                join_edit(c.get_mut(l).unwrap(), &a)
+            },
+        ),
     ]
+}
+
+/// BS の欄の値を変える（分ける面の傾き・くさび・裏で分ける・ほかの面と面ごとの膜・反射の向き・分岐比）
+fn bs_edit(p: &mut Pick) {
+    if p.kind() != ElemKind::Splitter {
+        return;
+    }
+    let mut b = p.bs();
+    b.bs_angle[0] += 1.0;
+    b.bs_angle[1] -= 0.5;
+    b.wedge[0] += 0.25;
+    b.split_back = !b.split_back;
+    b.ar = if b.ar.is_empty() {
+        "AR1".into()
+    } else {
+        String::new()
+    };
+    b.faces.insert("a".into(), "AR2".into());
+    b.bs_flip = !b.bs_flip;
+    b.ratio = 0.3;
+    p.set_bs(&b);
+}
+
+/// BS を大域の座標に置く・置いたのを外す
+fn at_edit(p: &mut Pick) {
+    if p.kind() != ElemKind::Splitter {
+        return;
+    }
+    match at_values(p) {
+        Some(_) => clear_at(p),
+        None => set_at(p, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]),
+    }
+}
+
+/// カタログの BS をカタログから外す（読めなければ変えない）
+fn detach(p: &mut Pick) {
+    let _ = p.detach_splitter();
+}
+
+/// 合流の先を最初の BS の口 B にする
+fn join_edit(p: &mut Pick, c: &Combo) {
+    if !p.is_join() {
+        return;
+    }
+    if let Some(bs) = splitter_ids(c).first() {
+        p.set_join(bs, "b");
+    }
 }
 
 /// 要素の欄の下書きが組合せの値を読み、変更の操作が組合せに当てた文書と同じ（例題と BS の照合の系の、全部の id

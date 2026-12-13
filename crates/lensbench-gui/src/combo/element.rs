@@ -1,5 +1,5 @@
-//! 要素の設定欄（図の下の欄とレンズデータの下の欄の 1 つの作り）。欄は文書の下書き（[`ElemDoc`]）に描き、BS・つなぎの
-//! 欄と群の役割・移動は呼ぶ側が組合せの写しに描く。図の下は置き方を偏心 y・傾き x
+//! 要素の設定欄（図の下の欄とレンズデータの下の欄の 1 つの作り）。欄は文書の下書き（[`ElemDoc`]）に描き、BS の分岐と
+//! 口の先の並びと群の役割・移動は呼ぶ側が組合せの写しに描く。図の下は置き方を偏心 y・傾き x
 //! だけにした [`Detail::Compact`]、レンズデータの下は置き方を全部と群の欄を出す [`Detail::Full`]
 
 use egui::{RichText, Ui};
@@ -29,6 +29,8 @@ pub(crate) struct ElemCx {
     pub(crate) coats: Vec<String>,
     /// 群の欄の補完の候補
     pub(crate) groups: Vec<String>,
+    /// 合流の欄で選べる BS の id
+    pub(crate) splitters: Vec<String>,
 }
 
 /// 文書の正 t の経路の k 番目の要素（id）の下書きと欄の周り。見え方 v のロックを写しに置く
@@ -49,6 +51,11 @@ pub(crate) fn draft_of(
         st,
         coats: crate::coat_defs::candidates(t.coatings.keys()),
         groups: lensbench_combo::elem_doc::group_choices(t, id),
+        splitters: lensbench_combo::beam_doc::elem_types(t)
+            .into_iter()
+            .filter(|(_, ty)| ty == "splitter")
+            .map(|(id, _)| id)
+            .collect(),
     };
     Some((d, cx))
 }
@@ -118,6 +125,13 @@ pub(crate) fn element_settings(
         });
         if p.kind() == ElemKind::Surfaces {
             remap = surf_table(ui, p, k, weak);
+        }
+        // BS の大域の置き方・中身の欄と、合流の先
+        if p.kind() == ElemKind::Splitter {
+            join::at_fields(ui, p, &d.id, weak);
+            bs_fields(ui, p, &d.id, &cx.coats, weak);
+        } else if p.is_join() {
+            join::join_fields(ui, p, &cx.splitters, k, weak);
         }
     });
     let (air, medium) = (&mut d.air, &mut d.medium);
@@ -191,7 +205,7 @@ pub(super) fn elem_doc_ui(
     (d != before).then_some((before, d))
 }
 
-/// 要素の欄のうち組合せの写しに描く所: BS・つなぎの欄と、群の役割・移動（Full だけ）
+/// 要素の欄のうち組合せの写しに描く所: BS の分岐と口の先の並びと、群の役割・移動（Full だけ）
 pub(super) fn elem_extras(ui: &mut Ui, combo: &mut Combo, k: usize, detail: Detail) {
     let Some(step) = combo.chain().get(k).cloned() else {
         return;
@@ -202,12 +216,7 @@ pub(super) fn elem_extras(ui: &mut Ui, combo: &mut Combo, k: usize, detail: Deta
     };
     let locked = p.locked();
     if p.kind() == ElemKind::Splitter {
-        ui.add_enabled_ui(!locked, |ui| {
-            join::at_fields(ui, combo, &step.loc, weak);
-            bs_fields(ui, combo, &step.loc, weak)
-        });
-    } else if p.is_join() {
-        ui.add_enabled_ui(!locked, |ui| join::join_fields(ui, combo, &step.loc, weak));
+        ui.add_enabled_ui(!locked, |ui| bs_ports(ui, combo, &step.loc, weak));
     }
     // 要素の群の役割・移動（レイアウトのパネルの「群」と同じ）
     let g = combo.group_path(&step.loc);
