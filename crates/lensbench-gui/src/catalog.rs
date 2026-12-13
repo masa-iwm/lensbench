@@ -523,6 +523,8 @@ pub(crate) enum ComboEdit {
 
 #[derive(Default)]
 pub(crate) struct Browser {
+    /// 組合せへの編集（足す・差し替える。GUI が描いた後に文書の操作で当てる）
+    pub edits: Vec<crate::combo_doc::CatEdit>,
     pub tab: Tab,
     pub glasses: Vec<GlassRow>,
     pub lenses: Vec<LensRow>,
@@ -988,7 +990,7 @@ impl Browser {
     pub(crate) fn ui(
         &mut self,
         ui: &mut Ui,
-        doc: &mut ComboDoc,
+        doc: &ComboDoc,
         n_glass_dirs: usize,
         n_lens_dirs: usize,
     ) -> Option<Action> {
@@ -1059,7 +1061,7 @@ impl Browser {
         act
     }
 
-    fn lens_ui(&mut self, ui: &mut Ui, doc: &mut ComboDoc) -> Option<Action> {
+    fn lens_ui(&mut self, ui: &mut Ui, doc: &ComboDoc) -> Option<Action> {
         let mut act = None;
         // 右に組合せ、左に一覧（狭ければ上に一覧、下に組合せ）
         let w = ui.available_width();
@@ -1102,7 +1104,7 @@ impl Browser {
         act.or(self.pending.take())
     }
 
-    fn lens_list(&mut self, ui: &mut Ui, doc: &mut ComboDoc) {
+    fn lens_list(&mut self, ui: &mut Ui, doc: &ComboDoc) {
         let (vendors, kinds) = self.lens_meta();
         let q = &mut self.lens_q;
         // 検索の欄は 1 行に（欄の幅は行の残り。後ろに欄を続けると、狭いパネルで欄の枠の分だけはみ出し、
@@ -1246,7 +1248,7 @@ impl Browser {
                     } else if ui.button(tr("➕ Add to combination")).clicked() {
                         self.add_pick(doc, r);
                     }
-                    if let Some(a) = replace::replace_ui(ui, doc, r, &self.lenses) {
+                    if let Some(a) = replace::replace_ui(ui, doc, r, &self.lenses, &mut self.edits) {
                         self.pending = Some(a);
                     }
                     self.fit_ui(ui, doc, r);
@@ -1389,7 +1391,7 @@ impl Browser {
     }
 
     /// 玉と機構部品の対応: 素子の行は「入る機構部品」、機構部品の行は「入る素子」
-    fn fit_ui(&mut self, ui: &mut Ui, doc: &mut ComboDoc, r: &LensRow) {
+    fn fit_ui(&mut self, ui: &mut Ui, doc: &ComboDoc, r: &LensRow) {
         if r.kind == RowKind::Mech {
             let Some(h) = hold_diameter(r) else { return };
             let n = self.lens_fit(self.lens_sel.unwrap_or(usize::MAX), r).len();
@@ -1476,24 +1478,6 @@ impl Browser {
         if let Some(m) = add {
             self.add_mech_for(doc, &m, r);
         }
-    }
-
-    /// 素子 `lens` に合わせて機構部品を足す（[`ComboDoc::add_mech_for`]）
-    pub(crate) fn add_mech_for(&mut self, doc: &mut ComboDoc, mech: &LensRow, lens: &LensRow) {
-        if mech.is_incomplete() {
-            self.fill_req = Some(mech.clone());
-            return;
-        }
-        doc.add_mech_for(mech, lens, &self.lenses);
-    }
-
-    /// 組合せに足す。未完の品は置かず、補う窓を開く
-    pub(crate) fn add_pick(&mut self, doc: &mut ComboDoc, r: &LensRow) {
-        if r.is_incomplete() {
-            self.fill_req = Some(r.clone());
-            return;
-        }
-        doc.add_row(r, &self.lenses);
     }
 
     fn glass_ui(&mut self, ui: &mut Ui) {

@@ -31,7 +31,10 @@ fn combo_loads_through_serve_api() {
         .find(|x| x.part == "PCX-100")
         .unwrap()
         .clone();
-    b.add_pick(&mut d, &pcx);
+    b.add_pick(&d, &pcx);
+    for e in std::mem::take(&mut b.edits) {
+        d.apply_cat(e);
+    }
     assert_eq!(d.combo().air_after(0), (pcx.efl * 1e3).round() / 1e3);
     let dir = std::env::temp_dir().join(format!("lensbench-gui-test-{}", std::process::id()));
     lensbench_core::vfs::create_dir_all(&dir).unwrap();

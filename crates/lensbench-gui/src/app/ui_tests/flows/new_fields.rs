@@ -284,7 +284,7 @@ fn flow_catalog_bs_detach() {
     {
         let c = d.h.state_mut().c.d.doc.combo_mut();
         let n = c.elems().len();
-        crate::combo::insert_pick(c, n, p, 10.0);
+        c.insert_chain(n, p, 10.0);
     }
     d.settle();
     let ids = d.app().c.d.doc.combo().ids();
@@ -326,7 +326,7 @@ fn flow_prism_fields() {
         let c = d.h.state_mut().c.d.doc.combo_mut();
         let n = c.elems().len();
         let p = crate::combo::Pick::new(crate::combo::ElemKind::Prism);
-        crate::combo::insert_pick(c, n, p, 10.0);
+        c.insert_chain(n, p, 10.0);
     }
     d.settle();
     let ids = d.app().c.d.doc.combo().ids();
@@ -374,7 +374,7 @@ fn flow_catalog_prism_detach() {
     {
         let c = d.h.state_mut().c.d.doc.combo_mut();
         let n = c.elems().len();
-        crate::combo::insert_pick(c, n, p, 10.0);
+        c.insert_chain(n, p, 10.0);
     }
     d.settle();
     let ids = d.app().c.d.doc.combo().ids();

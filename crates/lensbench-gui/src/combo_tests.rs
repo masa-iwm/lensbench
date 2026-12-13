@@ -64,9 +64,9 @@ fn insert_pick_splits_air() {
     let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
     c.set_air_after(0, 10.0);
     let p = Pick::new(ElemKind::Plate);
-    assert_eq!(insert_pick(&mut c, 1, p.clone(), 7.0), 1);
+    assert_eq!(c.insert_chain(1, p.clone(), 7.0), 1);
     assert_eq!((c.air_after(0), c.air_after(1)), (5.0, 5.0));
-    assert_eq!(insert_pick(&mut c, 99, p, 7.0), 3);
+    assert_eq!(c.insert_chain(99, p, 7.0), 3);
     assert_eq!(c.air_after(3), 7.0);
 }
 

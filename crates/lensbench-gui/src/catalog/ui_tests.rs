@@ -68,8 +68,11 @@ fn harness_w(b: Browser, dirs: (usize, usize), w: f32) -> Harness<'static, St> {
         .with_size(egui::vec2(w, 900.0))
         .build_ui_state(
             |ui, st: &mut St| {
-                if let Some(a) = st.b.ui(ui, &mut st.doc, st.dirs.0, st.dirs.1) {
+                if let Some(a) = st.b.ui(ui, &st.doc, st.dirs.0, st.dirs.1) {
                     st.acts.push(name(&a));
+                }
+                for e in std::mem::take(&mut st.b.edits) {
+                    st.doc.apply_cat(e);
                 }
             },
             St {
@@ -359,8 +362,11 @@ fn replace_buttons_swap_the_selected_lens_and_part() {
         .build_ui_state(
             |ui, st: &mut St| {
                 st.doc.insert_after = Some(k);
-                if let Some(a) = st.b.ui(ui, &mut st.doc, st.dirs.0, st.dirs.1) {
+                if let Some(a) = st.b.ui(ui, &st.doc, st.dirs.0, st.dirs.1) {
                     st.acts.push(name(&a));
+                }
+                for e in std::mem::take(&mut st.b.edits) {
+                    st.doc.apply_cat(e);
                 }
             },
             St {
@@ -448,8 +454,12 @@ fn replace_mech_from_list_warns_when_held_element_does_not_fit() {
             .build_ui_state(
                 |ui, st: &mut (ComboDoc, LensRow, Option<Action>)| {
                     crate::combo::mech::select(ui.ctx(), Some("tube"));
-                    if let Some(a) = replace::replace_ui(ui, &mut st.0, &st.1, &[]) {
+                    let mut edits = Vec::new();
+                    if let Some(a) = replace::replace_ui(ui, &st.0, &st.1, &[], &mut edits) {
                         st.2 = Some(a);
+                    }
+                    for e in edits {
+                        st.0.apply_cat(e);
                     }
                 },
                 (

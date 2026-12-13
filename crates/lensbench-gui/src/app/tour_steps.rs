@@ -316,14 +316,12 @@ impl App {
         pos.sort_by(|a, b| a.efl.total_cmp(&b.efl));
         b.lens_sel = b.lenses.iter().position(|l| Some(l) == pos.first());
         self.tour_edit(|c| c.set_elems(Vec::new()));
-        // カタログのパネルと同じく、下書きに足して差の操作で当てる
-        let browser = &mut self.c.browser;
-        let ((), ch) = self.c.d.doc.draft_doc(|doc| {
-            for l in pos.iter().take(2) {
-                browser.add_pick(doc, l);
-            }
-        });
-        self.c.apply_draft(ch);
+        // カタログのパネルと同じく、足した玉の後ろへ続けて足す編集を文書の操作で当てる
+        for l in pos.iter().take(2) {
+            self.c.d.doc.insert_after = self.c.d.p.combo_view.sel();
+            let e = self.c.d.doc.add_row(l, &self.c.browser.lenses);
+            self.c.apply_cat(e);
+        }
         if !self.c.d.doc.combo().elems().is_empty() {
             self.tour_edit(|c| c.set_air_after(0, 3.0));
         }

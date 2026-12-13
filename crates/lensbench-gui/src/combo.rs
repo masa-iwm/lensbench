@@ -903,11 +903,6 @@ fn drop_marker(ui: &Ui, rect: Rect, view: &View, at: usize, accent: Color32) {
     p.circle_filled(pos, 4.0, accent);
 }
 
-/// 経路に沿った at 番目に差し込む。間に入れるときは前の要素の後ろの空気を半分ずつ分ける。差し込んだ番号を返す
-pub(crate) fn insert_pick(combo: &mut Combo, at: usize, p: Pick, air: f64) -> usize {
-    combo.insert_chain(at, p, air)
-}
-
 /// キーボード: [ ] で要素を選ぶ、← → で光軸に沿って動かす（寸法を選んでいればその間隔）、↑ ↓ で偏心、
 /// Shift+↑ ↓ で傾き、R で反転、Delete で外す、Ctrl+L でロック（表と同じ）、Esc でやめる。刻みは表と同じ。
 /// 寸法を選んで数を打てば書き換えを始める（表のセルと同じ）

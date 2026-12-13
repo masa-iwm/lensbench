@@ -499,3 +499,99 @@ fn glass_state_writes_go_through_document_ops() {
     }
     assert!(n > 10, "{n}");
 }
+
+/// カタログのパネルの編集（選んだ要素の後・最後に玉を足す、玉を差し替える、機構部品を足す）は文書の操作で当たり、
+/// 前の当て方（組合せに直接）と同じ文書になる
+#[test]
+fn catalog_edits_go_through_document_ops() {
+    use crate::catalog::{LensRow, RowKind};
+    use crate::combo_doc::CatEdit;
+    let _g = serial();
+    let r = root();
+    let lens = LensRow {
+        vendor: "V".into(),
+        part: "X-50".into(),
+        efl: 50.0,
+        diameter: 25.4,
+        thickness: 3.0,
+        pieces: 1,
+        kind: RowKind::Lens,
+        ..Default::default()
+    };
+    let mech = LensRow {
+        vendor: "V".into(),
+        part: "TUBE".into(),
+        diameter: 30.0,
+        thickness: 20.0,
+        kind: RowKind::Mech,
+        ..Default::default()
+    };
+    let (mut n, mut replaced) = (0, 0);
+    for f in [
+        "P3_fold",
+        "P5_triplet_blocks",
+        "P6_states_focus_group",
+        "P7_zmx_groups",
+        "P8_catalog_two",
+        "P11_flat_double_pass",
+        "P17_zoom_three_groups",
+        "P20_mach_zehnder",
+    ] {
+        let mut h = harness(Args {
+            open: Some(r.join(format!("examples/projects/{f}.json"))),
+            glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+            lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+            ..Args::default()
+        });
+        settle(&mut h);
+        let core = &mut h.state_mut().c;
+        let len = core.d.doc.combo().len();
+        let mut cases: Vec<(Option<usize>, bool)> = vec![(None, false), (None, true)];
+        cases.extend((0..len).flat_map(|k| [(Some(k), false), (Some(k), true)]));
+        for (at, repl) in cases {
+            let mark = core.d.doc.mark();
+            core.d.doc.insert_after = at;
+            let e = match (repl, at) {
+                (true, Some(k)) => match core.d.doc.replace_row(k, &lens) {
+                    Ok((_, e)) => e,
+                    Err(_) => continue,
+                },
+                (true, None) => core.d.doc.add_row(&mech, &[]),
+                (false, _) => core.d.doc.add_row(&lens, &[]),
+            };
+            let t0 = core.d.doc.truth().expect("truth");
+            let mut c = core.d.doc.combo().clone();
+            match &e {
+                CatEdit::Fig { edits, .. } => {
+                    for x in edits {
+                        lensbench_combo::fig_edit::fig_on_combo(&mut c, x);
+                    }
+                }
+                CatEdit::Mechanics(ms) => c.sys.mechanics = ms.clone(),
+                CatEdit::Replace(k, p) => {
+                    *c.el_mut(*k).unwrap() = (**p).clone();
+                    replaced += 1;
+                }
+            }
+            c.freeze_ids();
+            c.follow_base_edits(&t0);
+            let Ok(old) = crate::app::doc_file::doc_of(&c) else {
+                continue;
+            };
+            let fails = core.fails;
+            core.apply_cat(e);
+            assert_eq!(core.fails, fails, "{f} {at:?} {repl}");
+            let mut old = serde_json::to_value(old).unwrap();
+            let mut new = serde_json::to_value(core.d.doc.truth().expect("truth")).unwrap();
+            for v in [&mut old, &mut new] {
+                v.as_object_mut().unwrap().remove("gui");
+            }
+            assert_eq!(old, new, "{f} {at:?} {repl}");
+            core.back_to_doc(mark).expect(f);
+            let back = serde_json::to_value(core.d.doc.truth().expect("truth")).unwrap();
+            assert_eq!(back, serde_json::to_value(&t0).unwrap(), "{f} {at:?} back");
+            n += 1;
+        }
+    }
+    assert!(n > 40 && replaced > 5, "{n} {replaced}");
+}

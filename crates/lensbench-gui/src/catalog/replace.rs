@@ -1,13 +1,35 @@
-//! 組合せの要素・機構部品を、カタログで選んだ品に差し替える（id・間隔・置き方などは残す）。catalog.rs から分けた
+//! カタログで選んだ品を組合せに足す・組合せの要素と機構部品を差し替える（id・間隔・置き方などは残す）編集を
+//! 返す。catalog.rs から分けた
 
 use super::*;
+
+impl Browser {
+    /// 素子 `lens` に合わせて機構部品を足す（[`ComboDoc::add_mech_for`]）
+    pub(crate) fn add_mech_for(&mut self, doc: &ComboDoc, mech: &LensRow, lens: &LensRow) {
+        if mech.is_incomplete() {
+            self.fill_req = Some(mech.clone());
+            return;
+        }
+        self.edits.push(doc.add_mech_for(mech, lens, &self.lenses));
+    }
+
+    /// 組合せに足す。未完の品は置かず、補う窓を開く
+    pub(crate) fn add_pick(&mut self, doc: &ComboDoc, r: &LensRow) {
+        if r.is_incomplete() {
+            self.fill_req = Some(r.clone());
+            return;
+        }
+        self.edits.push(doc.add_row(r, &self.lenses));
+    }
+}
 
 /// 選んだ品 `r` で、組合せの図で選んでいる玉（`doc.insert_after`）か、選んでいる機構部品を差し替えるボタン
 pub(super) fn replace_ui(
     ui: &mut Ui,
-    doc: &mut ComboDoc,
+    doc: &ComboDoc,
     r: &LensRow,
     lenses: &[LensRow],
+    edits: &mut Vec<crate::combo_doc::CatEdit>,
 ) -> Option<Action> {
     if r.error.is_some() || r.is_incomplete() {
         return None;
@@ -28,7 +50,10 @@ pub(super) fn replace_ui(
             if !b.clicked() {
                 return None;
             }
-            doc.replace_row(k, r)
+            doc.replace_row(k, r).map(|(t, e)| {
+                edits.push(e);
+                t
+            })
         }
         RowKind::Mech => {
             let name = crate::combo::mech::selected(ui.ctx()).filter(|n| {
@@ -41,8 +66,10 @@ pub(super) fn replace_ui(
             if !b.clicked() {
                 return None;
             }
-            doc.replace_mech(&name, r).map(|mut t| {
-                // 保持する要素が新しい品の保持径に入らなければ一言（欄の「品を変える…」の ⚠ と同じ判定）
+            doc.replace_mech(&name, r).map(|(mut t, e)| {
+                edits.push(e);
+                // 保持する要素が新しい品の保持径に入らなければ一言（欄の「品を変える…」の ⚠ と同じ判定。保持する
+                // 要素は差し替えで変わらないので、今の文書で見る）
                 let d = doc.truth_ref().and_then(|t| {
                     let k = t.mechanics.iter().position(|m| m.name == name)?;
                     mech_rows::held_diameters(t, lenses)

@@ -1184,15 +1184,13 @@ impl Core {
             .sel()
             .filter(|&k| k < self.d.doc.combo().len());
         self.browser.lens_hide.clone_from(&self.s.lens_hide);
-        // カタログから足した玉も欄の書き換えとして当てる（足した番号・像面合わせの印は文書の外の印なのでそのまま）
+        // カタログのパネルは文書を読むだけで、足す・差し替えるは編集を返す（文書の操作にして当てる）
         let (gd, ld) = (self.s.glass_dirs.len(), self.s.lens_dirs.len());
-        let browser = &mut self.browser;
-        let (act, ch) = self.d.doc.draft_doc(|doc| browser.ui(ui, doc, gd, ld));
-        self.apply_draft(ch);
-        self.s.lens_hide.clone_from(&self.browser.lens_hide);
-        if let Some(k) = self.d.doc.added.take() {
-            self.d.p.combo_view.select(k);
+        let act = self.browser.ui(ui, &self.d.doc, gd, ld);
+        for e in std::mem::take(&mut self.browser.edits) {
+            self.apply_cat(e);
         }
+        self.s.lens_hide.clone_from(&self.browser.lens_hide);
         self.lens_preview();
         if let Some(a) = act {
             self.msgs.push(Msg::Catalog(a));

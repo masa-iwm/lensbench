@@ -35,8 +35,6 @@ pub(crate) struct ComboDoc {
     combo_: Combo,
     /// 足す玉をこの要素の直後へ（組合せの図で選んでいる要素。無ければ後ろ）
     pub insert_after: Option<usize>,
-    /// 最後に足した要素（経路の番号。呼び手が受け取る）
-    pub added: Option<usize>,
     /// 最後に玉を足した: 系ができたら像面を近軸の焦点へ動かす
     pub refocus: bool,
     /// 組合せの版。組合せを置くたび（[`ComboDoc::set_truth`]・[`ComboDoc::replace`]）に 1 つ進める（写しと
@@ -122,16 +120,6 @@ impl ComboDoc {
         (r, self.undraft(before))
     }
 
-    /// [`ComboDoc::draft`] の文書ごと渡す形（カタログのパネルは玉を足す口を文書に持つ）
-    pub(crate) fn draft_doc<R>(
-        &mut self,
-        f: impl FnOnce(&mut ComboDoc) -> R,
-    ) -> (R, Option<(Combo, Combo)>) {
-        let before = self.combo_.clone();
-        let r = f(self);
-        (r, self.undraft(before))
-    }
-
     fn undraft(&mut self, before: Combo) -> Option<(Combo, Combo)> {
         (before != self.combo_).then(|| {
             let after = std::mem::replace(&mut self.combo_, before.clone());
@@ -155,13 +143,10 @@ impl ComboDoc {
         &mut self.combo_
     }
 
-    /// 組合せを直接書く口の印（試験だけ [`ComboDoc::sync`] が見る）。直接書く口（カタログの玉を足す・差し替える）は
-    /// 下書き（[`ComboDoc::draft_doc`]）の中で呼ぶ
+    /// 組合せを直接書いた印（[`ComboDoc::sync`] が見る。[`ComboDoc::combo_mut`] だけが付ける）
+    #[cfg(test)]
     fn touch(&mut self) {
-        #[cfg(test)]
-        {
-            self.touched = true;
-        }
+        self.touched = true;
     }
 
     pub(crate) fn new(combo: Combo) -> Self {
@@ -423,9 +408,13 @@ impl ComboDoc {
         self.views.set_rev(self.rev);
     }
 
-    /// 素子 `lens` に合わせて機構部品を足す: 組合せにその素子があれば、そこに置いて保持する
-    pub(crate) fn add_mech_for(&mut self, mech: &LensRow, lens: &LensRow, lenses: &[LensRow]) {
-        self.touch();
+    /// 素子 `lens` に合わせて機構部品を足す編集: 組合せにその素子があれば、そこに置いて保持する
+    pub(crate) fn add_mech_for(
+        &self,
+        mech: &LensRow,
+        lens: &LensRow,
+        lenses: &[LensRow],
+    ) -> CatEdit {
         let view = self.view();
         let same = |k: usize| view.catalog_part(k) == Some((&lens.vendor, &lens.part));
         // 同じ玉が 2 つ以上あれば、選んでいる方を優先
@@ -433,29 +422,29 @@ impl ComboDoc {
             .insert_after
             .filter(|&k| same(k))
             .or_else(|| (0..view.len()).find(|&k| same(k)));
-        let keep = self.insert_after;
-        if k.is_some() {
-            self.insert_after = k;
-        }
-        self.add_row(mech, lenses);
-        self.insert_after = keep;
+        self.add_row_at(k.or(self.insert_after), mech, lenses)
     }
 
-    /// カタログの行を足す（未完の品は呼び手が除く）。`lenses` は機構部品が保持する玉を探す一覧
-    pub(crate) fn add_row(&mut self, r: &LensRow, lenses: &[LensRow]) {
-        self.touch();
+    /// カタログの行を足す編集（未完の品は呼び手が除く）。`lenses` は機構部品が保持する玉を探す一覧
+    pub(crate) fn add_row(&self, r: &LensRow, lenses: &[LensRow]) -> CatEdit {
+        self.add_row_at(self.insert_after, r, lenses)
+    }
+
+    /// [`ComboDoc::add_row`] の、選んでいる要素を after とした形
+    fn add_row_at(&self, after: Option<usize>, r: &LensRow, lenses: &[LensRow]) -> CatEdit {
+        use lensbench_combo::fig_edit::FigEdit;
         // 機構部品は要素の並びでなく「機構部品」へ（選んでいる要素に置く）
         if r.kind == RowKind::Mech {
             let ids = self.view().ids();
-            let at = self
-                .insert_after
+            let at = after
                 .and_then(|k| ids.get(k).cloned())
                 .or_else(|| ids.iter().find(|x| !x.is_empty()).cloned())
                 .unwrap_or_default();
             // 名前は組合せの中で別々に（つなぐ相手を名前で選ぶので）
+            let mut ms = self.combo_.sys.mechanics.clone();
             let mut name = r.part.clone();
             let mut n = 2;
-            while self.combo_.sys.mechanics.iter().any(|m| m.name == name) {
+            while ms.iter().any(|m| m.name == name) {
                 name = format!("{} {n}", r.part);
                 n += 1;
             }
@@ -478,46 +467,60 @@ impl ComboDoc {
             m.holds = if held { vec![at.clone()] } else { Vec::new() };
             m.seat = held;
             m.set_on(&at, 0);
-            self.combo_.sys.mechanics.push(m);
-            return;
+            ms.push(m);
+            return CatEdit::Mechanics(ms);
         }
-        let at = self.insert_after.map_or(self.combo_.len(), |k| k + 1);
         let n = self.combo_.len();
-        let at = if at >= n && n > 0 {
-            // 最後に足す: 前の最後の要素の後（像面までだった空気）は小さな間隔にし、足した玉の後の空気は
-            // 系ができたら近軸の焦点まで（2 枚目で像面が遠くに残って像が崩れない）
+        let at = after.map_or(n, |k| k + 1);
+        let (pick, air) = pick_from(r);
+        let mut edits = Vec::new();
+        // 最後に足す: 前の最後の要素の後（像面までだった空気）は小さな間隔にし、足した玉の後の空気は系ができたら
+        // 近軸の焦点まで（2 枚目で像面が遠くに残って像が崩れない）。間に入れるときは前の空気を半分ずつ分ける
+        let last = at >= n && n > 0;
+        if last {
             let chain = self.combo_.chain();
-            if let Some(g) = chain.last().and_then(|s| s.after.clone()) {
-                if matches!(g, crate::combo_tree::Gap::Air(_)) {
-                    if let Some(mut v) = self.combo_.gap(&g) {
-                        *v = 5.0;
-                    }
-                }
+            let air_after = chain
+                .last()
+                .and_then(|s| s.after.clone())
+                .is_some_and(|g| matches!(g, crate::combo_tree::Gap::Air(_)));
+            if air_after {
+                edits.push(FigEdit::Gap {
+                    k: Some(n - 1),
+                    t: 5.0,
+                });
             }
-            self.refocus = true;
-            {
-                let (p, air) = pick_from(r);
-                self.combo_.insert_chain_with(at, p, air, false)
-            }
-        } else {
-            if n == 0 {
-                self.refocus = true;
-            }
-            {
-                let (p, air) = pick_from(r);
-                crate::combo::insert_pick(&mut self.combo_, at, p, air)
-            }
-        };
-        // 続けて足すと、足した玉の後ろへ
-        self.insert_after = Some(at);
-        self.added = Some(at);
+        }
+        edits.push(FigEdit::Insert {
+            at,
+            pick: Box::new(pick),
+            air,
+            split: !last,
+        });
+        CatEdit::Fig {
+            edits,
+            refocus: last || n == 0,
+        }
     }
 }
 
+/// カタログのパネルから組合せへの編集（GUI が文書の操作にして当てる、`Core::apply_cat`）
+#[derive(Clone, Debug)]
+pub(crate) enum CatEdit {
+    /// 図の編集（玉を足す）。refocus なら系ができたら像面を近軸の焦点へ動かす
+    Fig {
+        edits: Vec<lensbench_combo::fig_edit::FigEdit>,
+        refocus: bool,
+    },
+    /// 機構部品の並び（足した・差し替えた後）
+    Mechanics(Vec<crate::combo::MechPlacement>),
+    /// 経路の k 番目の要素を pick に差し替える（id が空なら品の型番から付け直す）
+    Replace(usize, Box<crate::combo::Pick>),
+}
+
 impl ComboDoc {
-    /// 経路の k 番目の玉をカタログの玉の行 `r` に差し替える（id・前後の間隔・反転・群は残す）。返すのは状態の行に出す文
-    pub(crate) fn replace_row(&mut self, k: usize, r: &LensRow) -> Result<String, String> {
-        self.touch();
+    /// 経路の k 番目の玉をカタログの玉の行 `r` に差し替える編集（id・前後の間隔・反転・群は残す）と、状態の行に
+    /// 出す文
+    pub(crate) fn replace_row(&self, k: usize, r: &LensRow) -> Result<(String, CatEdit), String> {
         let old = self
             .combo()
             .el(k)
@@ -530,25 +533,23 @@ impl ComboDoc {
         let label = old.label();
         let p = old.replaced_by(new);
         let msg = trf("Replaced {} with {}", &[&label, &p.label()]);
-        if let Some(x) = self.combo_.el_mut(k) {
-            *x = p;
-        }
-        Ok(msg)
+        Ok((msg, CatEdit::Replace(k, Box::new(p))))
     }
 
-    /// 機構部品 `name` の品をカタログの行 `r`（機構部品）に差し替える（置く所・保持・座・つなぎ・反転は残す）
-    pub(crate) fn replace_mech(&mut self, name: &str, r: &LensRow) -> Result<String, String> {
-        self.touch();
+    /// 機構部品 `name` の品をカタログの行 `r`（機構部品）に差し替える編集（置く所・保持・座・つなぎ・反転は残す）
+    pub(crate) fn replace_mech(
+        &self,
+        name: &str,
+        r: &LensRow,
+    ) -> Result<(String, CatEdit), String> {
         if r.kind != RowKind::Mech {
             return Err(tr("Only a mechanical part can replace a mechanical part").into());
         }
         let Some(cat) = r.source.clone() else {
             return Err(trf("{} has no catalog file", &[&r.part]));
         };
-        let m = self
-            .combo_
-            .sys
-            .mechanics
+        let mut ms = self.combo_.sys.mechanics.clone();
+        let m = ms
             .iter_mut()
             .find(|m| m.name == name)
             .ok_or_else(|| trf("No mechanical part {}", &[&name]))?;
@@ -558,7 +559,33 @@ impl ComboDoc {
         );
         let vendor = m.vendor().to_string();
         m.set_part(&vendor, &cat, &r.part);
-        Ok(msg)
+        Ok((msg, CatEdit::Mechanics(ms)))
+    }
+
+    /// 試験だけ: カタログの編集 e を前の当て方（組合せに直接）で当てる。足した要素を選ぶ（続けて足すとその後ろへ）
+    #[cfg(test)]
+    pub(crate) fn apply_cat(&mut self, e: CatEdit) {
+        use lensbench_combo::fig_edit::{fig_on_combo, FigEdit};
+        match e {
+            CatEdit::Fig { edits, refocus } => {
+                for e in &edits {
+                    let c = self.combo_mut();
+                    fig_on_combo(c, e);
+                    let n = c.len();
+                    if let FigEdit::Insert { at, .. } = e {
+                        self.insert_after = Some((*at).min(n.saturating_sub(1)));
+                    }
+                }
+                self.refocus |= refocus;
+            }
+            CatEdit::Mechanics(ms) => self.combo_mut().sys.mechanics = ms,
+            CatEdit::Replace(k, p) => {
+                if let Some(x) = self.combo_mut().el_mut(k) {
+                    *x = *p;
+                }
+            }
+        }
+        self.sync();
     }
 }
 
@@ -648,7 +675,8 @@ mod tests {
         let t2 = serde_json::to_value(d.truth().unwrap()).unwrap();
         assert!(t2.to_string().contains("\"id\":\"AAA\""), "{t2}");
         let k = d.combo().elems().len() - 1;
-        d.replace_row(k, &row("BBB")).unwrap();
+        let (_, e) = d.replace_row(k, &row("BBB")).unwrap();
+        d.apply_cat(e);
         let t3 = serde_json::to_value(d.truth().unwrap()).unwrap();
         assert!(t3.to_string().contains("\"id\":\"BBB\""), "{t3}");
         assert!(!t3.to_string().contains("\"id\":\"AAA\""), "{t3}");
@@ -668,9 +696,11 @@ mod tests {
             ..Default::default()
         };
         let mut d = ComboDoc::default();
-        d.add_row(&row("A", 45.0), &[]);
+        let e = d.add_row(&row("A", 45.0), &[]);
+        d.apply_cat(e);
         assert!(std::mem::take(&mut d.refocus));
-        d.add_row(&row("B", 100.0), &[]);
+        let e = d.add_row(&row("B", 100.0), &[]);
+        d.apply_cat(e);
         assert!(d.refocus);
         assert_eq!(d.combo().elems().len(), 2);
         assert_eq!(d.combo().air_after(0), 5.0);
@@ -716,7 +746,8 @@ mod tests {
             pieces: 1,
             ..Default::default()
         };
-        let msg = d.replace_row(k, &lens).unwrap();
+        let (msg, e) = d.replace_row(k, &lens).unwrap();
+        d.apply_cat(e);
         assert!(
             msg.starts_with("Replaced ") && msg.ends_with("LB SL-254-50"),
             "{msg}"
@@ -737,7 +768,8 @@ mod tests {
             kind: RowKind::Mech,
             ..Default::default()
         };
-        d.replace_mech("tube", &tube).unwrap();
+        let (_, e) = d.replace_mech("tube", &tube).unwrap();
+        d.apply_cat(e);
         // 機構部品でない行・玉でない要素は差し替えない
         assert!(d.replace_mech("tube", &lens).is_err());
         assert!(d.replace_mech("nope", &tube).is_err());

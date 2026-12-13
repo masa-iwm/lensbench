@@ -71,7 +71,8 @@ fn add_pick_goes_after_selected() {
     let mut b = Browser::default();
     let mut d = ComboDoc::default();
     for p in ["A", "B", "C"] {
-        b.add_pick(&mut d, &lens("LB", p, 50.0, 25.4));
+        b.add_pick(&d, &lens("LB", p, 50.0, 25.4));
+        flush(&mut b, &mut d);
     }
     d.insert_after = None;
     let order = |d: &ComboDoc| {
@@ -83,10 +84,12 @@ fn add_pick_goes_after_selected() {
     };
     assert_eq!(order(&d), ["A", "B", "C"]);
     d.insert_after = Some(0);
-    b.add_pick(&mut d, &lens("LB", "X", 50.0, 25.4));
-    b.add_pick(&mut d, &lens("LB", "Y", 50.0, 25.4));
+    b.add_pick(&d, &lens("LB", "X", 50.0, 25.4));
+    flush(&mut b, &mut d);
+    b.add_pick(&d, &lens("LB", "Y", 50.0, 25.4));
+    flush(&mut b, &mut d);
     assert_eq!(order(&d), ["A", "X", "Y", "B", "C"]);
-    assert_eq!(d.added, Some(2));
+    assert_eq!(d.insert_after, Some(2));
 }
 
 /// カタログの鏡は鏡のブロック（面は品から引く）として組合せに入る
@@ -100,7 +103,8 @@ fn catalog_mirror_becomes_mirror_block() {
     assert_eq!(rows[0].mirror, Some((-200.0, -1.0)));
     let mut b = Browser::default();
     let mut d = ComboDoc::default();
-    b.add_pick(&mut d, &rows[0]);
+    b.add_pick(&d, &rows[0]);
+    flush(&mut b, &mut d);
     let p = &d.combo().elems()[0];
     assert_eq!(p.kind(), crate::combo::ElemKind::Mirror);
     assert_eq!(p.label(), "TL CM254-100");
@@ -251,9 +255,12 @@ fn mech_group_and_fit_filters() {
         ..Default::default()
     };
     let mut d = ComboDoc::default();
-    b.add_pick(&mut d, &rows[1]);
-    b.add_pick(&mut d, &rows[0]);
-    b.add_mech_for(&mut d, &rows[2], &rows[0]);
+    b.add_pick(&d, &rows[1]);
+    flush(&mut b, &mut d);
+    b.add_pick(&d, &rows[0]);
+    flush(&mut b, &mut d);
+    b.add_mech_for(&d, &rows[2], &rows[0]);
+    flush(&mut b, &mut d);
     let mp = &d.combo().sys.mechanics[0];
     assert_eq!(
         (mp.at(), mp.holds.clone(), mp.seat),
@@ -261,7 +268,8 @@ fn mech_group_and_fit_filters() {
     );
     // 入らない玉の所に置くときは保持しない
     d.insert_after = Some(0);
-    b.add_pick(&mut d, &rows[2]);
+    b.add_pick(&d, &rows[2]);
+    flush(&mut b, &mut d);
     let mp = &d.combo().sys.mechanics[1];
     assert_eq!(
         (mp.at(), mp.holds.is_empty(), mp.seat),
@@ -280,10 +288,13 @@ fn catalog_mech_becomes_mechanics() {
     assert_eq!(rows[0].kind, RowKind::Mech);
     let mut b = Browser::default();
     let mut d = ComboDoc::default();
-    b.add_pick(&mut d, &lens("LB", "A", 50.0, 25.4));
-    b.add_pick(&mut d, &lens("LB", "B", 50.0, 25.4));
+    b.add_pick(&d, &lens("LB", "A", 50.0, 25.4));
+    flush(&mut b, &mut d);
+    b.add_pick(&d, &lens("LB", "B", 50.0, 25.4));
+    flush(&mut b, &mut d);
     d.insert_after = Some(1);
-    b.add_pick(&mut d, &rows[0]);
+    b.add_pick(&d, &rows[0]);
+    flush(&mut b, &mut d);
     assert_eq!(d.combo().elems().len(), 2);
     let m = &mut d.combo_mut().sys.mechanics[0];
     assert_eq!((m.item(), m.at()), ("SM1L10", "B"));
@@ -521,4 +532,11 @@ fn catalog_prism_row_and_detach() {
     assert_eq!(sys(&q), before);
     // カタログのものでないプリズムは断る
     assert!(q.detach_prism().is_err());
+}
+
+/// 試験だけ: パネルが返した編集を組合せに当てる（GUI は文書の操作で当てる、`Core::apply_cat`）
+fn flush(b: &mut Browser, d: &mut ComboDoc) {
+    for e in std::mem::take(&mut b.edits) {
+        d.apply_cat(e);
+    }
 }
