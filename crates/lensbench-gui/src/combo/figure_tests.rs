@@ -252,6 +252,17 @@ impl Fig {
                         }
                     }
                 }
+                // 呼ぶ側（`Core::apply_fig`）の代わりに、図・キーの編集を組合せに当てる
+                for a in std::mem::take(&mut view.edits) {
+                    match a {
+                        FigAct::Edit(e) => lensbench_combo::fig_edit::fig_on_combo(combo, &e),
+                        FigAct::Lock(k) => {
+                            if let Some(p) = combo.el_mut(k) {
+                                p.set_locked(!p.locked());
+                            }
+                        }
+                    }
+                }
                 let painter = ui.painter_at(rect);
                 let (xf, inner) = xform(ui, rect, &resp, combo, d, view).unwrap();
                 fit = Some((xf.s, inner));

@@ -235,8 +235,8 @@ pub(crate) struct View {
     pub new_state: String,
     /// 選んだ寸法（要素 k の後の空気。usize::MAX は絞りから最初の要素）
     pub dim: Option<usize>,
-    /// ドラッグの始まりの組合せ（ドラッグ中の動きを始まりからの差で決める）
-    drag0: Option<(Pos2, Combo)>,
+    /// ドラッグの始まり（ドラッグ中の動きを始まりからの差で決める）
+    drag0: Option<Drag0>,
     /// 寸法の数字をその場で書き換え中（寸法、文字、入力欄にフォーカスを渡したか）
     edit: Option<(usize, String, bool)>,
     /// 要素ごとの画面の上の光軸の向き（単位ベクトル、画面の座標）
@@ -281,6 +281,16 @@ pub(crate) enum FigAct {
     Lock(usize),
 }
 
+/// 図の要素のドラッグの始まり
+struct Drag0 {
+    /// 押した画面の点
+    p: Pos2,
+    /// 動かす要素と、その始めの前後の間隔と縦の偏心（[`lensbench_combo::fig_edit::drag_from`]）
+    from: Option<(usize, lensbench_combo::fig_edit::Gaps, f64)>,
+    /// 最後に積んだ（光軸に沿う量, 縦の偏心の量）
+    last: (f64, f64),
+}
+
 /// カタログの行をレイアウト図へドラッグするときの荷物
 pub(crate) struct DropPick(pub Pick, pub f64);
 
@@ -309,64 +319,104 @@ impl View {
         }
     }
 
-    /// 図の縦の向きの偏心 d mm と傾き（縦へ光軸を向ける向き）a° を足す。xz 面では y 軸まわりの傾き
-    /// （yz 面の x 軸まわりと、画面で同じ向きに回るよう符号を変える）
-    /// 状態 st を選んでいれば、その状態の値を変える
-    fn nudge(&self, c: &mut Combo, l: &[usize], st: Option<&str>, d: f64, a: f64) {
-        if self.fixed || (d == 0.0 && a == 0.0) {
-            return;
-        }
-        let Some(p) = c.get_mut(l) else {
-            return;
-        };
-        // 開口・遮蔽の偏心は面の開口の値（状態ごとには変えない。傾きは無い）
-        if p.kind() == ElemKind::Aperture {
-            let mut dec = p.ap_dec();
-            dec[self.vert()] += d;
-            p.set_ap(p.ap(), p.ap_semi(), dec);
-            return;
-        }
-        let mut pl = c.place_in(l, st);
-        if a != 0.0 {
-            if self.xz {
-                pl.tilt[1] -= a;
-            } else {
-                pl.tilt[0] += a;
-            }
-        }
-        if d != 0.0 {
-            pl.decenter[self.vert()] += d;
-        }
-        c.set_place(l, st, pl);
-    }
-
     /// 編集を積む
     fn push(&mut self, e: FigEdit) {
         self.edits.push(FigAct::Edit(e));
     }
 
-    /// 寸法 g を d 増やす編集を積む（0 で止める。ソルブで決まる寸法・位置もロックした要素の後は変えない）
+    /// 寸法 g を d 増やす編集を積む（0 で止める。[`View::gap_to`]）
     fn gap_by(&mut self, combo: &Combo, g: usize, d: f64) {
+        if let Some(v) = self.gap_now(combo, g) {
+            self.gap_to(combo, g, (v + d).max(0.0));
+        }
+    }
+
+    /// 寸法 g の、このフレームで積んだ編集の後の値（積んだ編集はまだ組合せに当たっていない。同じフレームで寸法と
+    /// 動かすが続いても、前の分を見て足す）
+    fn gap_now(&self, combo: &Combo, g: usize) -> Option<f64> {
+        if self.edits.is_empty() {
+            return gap_get(combo, g);
+        }
+        let mut c = combo.clone();
+        for a in &self.edits {
+            if let FigAct::Edit(e) = a {
+                lensbench_combo::fig_edit::fig_on_combo(&mut c, e);
+            }
+        }
+        gap_get(&c, g)
+    }
+
+    /// 寸法 g を t にする編集を積む。ソルブで決まる寸法（組合せの値を変えても系ではソルブが値を決め直すので、
+    /// 変えたように見えて図が変わらない）と、位置もロックした要素の後の間隔は変えない。今と同じなら積まない
+    pub(crate) fn gap_to(&mut self, combo: &Combo, g: usize, t: f64) {
         if SolvedGap::find(&self.solved, g).is_some()
             || (g != STOP_GAP && combo.el(g).is_some_and(|p| p.fixed()))
         {
             return;
         }
-        let k = (g != STOP_GAP).then_some(g);
-        // 同じ画面で前に積んだ同じ寸法の値から（写しは書き換えないので、刻みを落とさない）
-        let last = self.edits.iter().rev().find_map(|a| match a {
-            FigAct::Edit(FigEdit::Gap { k: x, t }) if *x == k => Some(*t),
-            _ => None,
-        });
-        if let Some(v) = last.or_else(|| gap_get(combo, g)) {
-            self.push(FigEdit::Gap {
-                k,
-                t: (v + d).max(0.0),
-            });
+        if self.gap_now(combo, g).is_some_and(|v| v != t) {
+            let k = (g != STOP_GAP).then_some(g);
+            self.push(FigEdit::Gap { k, t });
         }
     }
 
-    /// 経路の k 番目の要素の図の縦の偏心 d mm と傾き a° を足す編集を積む（[`View::nudge`] と同じ向き）
+    /// 図の要素のドラッグの 1 フレーム: 押した点から今の点 p（図の 1 mm が画面の s）までの動きを、光軸に沿う量
+    /// （Shift なら縦の偏心）にして、前のフレームから変わった分だけ編集に積む。始めの値から置き直すので、Shift を
+    /// 離せば偏心は戻る。fixed(k) は動かさない要素
+    fn drag_frame(
+        &mut self,
+        combo: &Combo,
+        p: Pos2,
+        s: f64,
+        shift: bool,
+        fixed: impl Fn(usize) -> bool,
+    ) {
+        let Some((p0, (k, gaps, dec), last)) = self
+            .drag0
+            .as_ref()
+            .and_then(|d| Some((d.p, d.from?, d.last)))
+            .filter(|x| !fixed(x.1 .0))
+        else {
+            return;
+        };
+        let (a, n) = self.along(k, p - p0);
+        let dz = (a as f64 / s * 100.0).round() / 100.0;
+        let dy = (n as f64 / s * 100.0).round() / 100.0;
+        let now = if shift {
+            // 鏡・絞りは偏心で動かさない
+            let ok = !self.fixed
+                && combo
+                    .el(k)
+                    .is_some_and(|p| !matches!(p.kind(), ElemKind::Mirror | ElemKind::Stop));
+            (0.0, if ok { dy } else { 0.0 })
+        } else if !self.before_solved(k) {
+            (dz, 0.0)
+        } else {
+            (0.0, 0.0)
+        };
+        if now.0 != last.0 {
+            self.push(FigEdit::Drag {
+                k,
+                from: gaps,
+                d: now.0,
+            });
+        }
+        if now.1 != last.1 {
+            let vert = self.vert();
+            self.push(FigEdit::Decenter {
+                k,
+                vert,
+                from: dec,
+                d: now.1,
+            });
+        }
+        if let Some(d) = self.drag0.as_mut() {
+            d.last = now;
+        }
+    }
+
+    /// 経路の k 番目の要素の図の縦の偏心 d mm と傾き a° を足す編集を積む（xz 面では y 軸まわりの傾き。yz 面の x 軸まわりと、画面で同じ
+    /// 向きに回るよう符号を変える）
     fn nudge_key(&mut self, k: usize, d: f64, a: f64) {
         if self.fixed || (d == 0.0 && a == 0.0) {
             return;
@@ -624,7 +674,7 @@ pub(crate) fn ui(
     let focused = resp.has_focus();
     if let Some(d) = data {
         view.nav = true;
-        figure(ui, rect, &resp, Some((combo, views)), d, view, accent);
+        figure(ui, rect, &resp, Some((&*combo, views)), d, view, accent);
     } else {
         ui.painter().text(
             rect.center(),
@@ -700,12 +750,18 @@ fn lead_stop_settings(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
             sv.show(ui, tr("Gap"));
         } else {
             let lbl = ui.label(tr("Gap"));
+            let t0 = combo.stop_gap();
+            let mut t = t0;
             ui.add(
-                crate::widgets::Num::new(combo.stop_gap_mut())
+                crate::widgets::Num::new(&mut t)
                     .range(0.0..=1e5)
                     .suffix(" mm")
                     .max_decimals(4),
             ).labelled_by(lbl.id);
+            // 欄で変えたときだけ（同じフレームに積んだ寸法の編集を打ち消さない）
+            if t != t0 {
+                view.gap_to(combo, STOP_GAP, t);
+            }
         }
         if ui
             .button(tr("Make the stop an element"))
@@ -960,21 +1016,6 @@ fn gap_get(combo: &Combo, g: usize) -> Option<f64> {
         Some(combo.stop_gap())
     } else {
         combo.gap_after_val(g)
-    }
-}
-
-/// 寸法 g（経路に沿った要素 g の後の空気、[`STOP_GAP`] は絞りから最初の要素）。ソルブで決まる寸法（solved）は
-/// 変えない（組合せの値を変えても系ではソルブが値を決め直すので、変えたように見えて図が変わらない）
-fn gap_mut<'a>(combo: &'a mut Combo, solved: &[SolvedGap], g: usize) -> Option<F64Mut<'a>> {
-    if SolvedGap::find(solved, g).is_some() {
-        None
-    } else if g == STOP_GAP {
-        Some(F64Mut::Plain(combo.stop_gap_mut()))
-    } else if combo.el(g).is_some_and(|p| p.fixed()) {
-        // 位置もロックした要素の後の間隔は変えない
-        None
-    } else {
-        combo.gap_after(g)
     }
 }
 

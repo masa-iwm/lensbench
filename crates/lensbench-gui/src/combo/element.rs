@@ -270,10 +270,9 @@ pub(super) fn editor(
             let top = (*v * 2.0).max(10.0);
             ui.add(egui::Slider::new(v, 0.0..=top).show_value(false));
         });
+        // 欄で変えたときだけ（図・キーが同じフレームに積んだ寸法の編集を、欄の前の値で打ち消さない）
         if x != v0 {
-            if let Some(mut v) = gap_mut(combo, &view.solved, g) {
-                *v = x;
-            }
+            view.gap_to(combo, g, x);
         }
         ui.label(
             RichText::new(tr("← → also move it (Shift: 1 mm, Ctrl: 0.01 mm, PageUp/PageDown ×10), or type or drag its number"))

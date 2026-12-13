@@ -2,7 +2,7 @@
 //! 例題の全部）
 
 use lensbench_combo::combo::{Combo, ElemKind};
-use lensbench_combo::fig_edit::{fig_on_combo, fig_ops, FigEdit};
+use lensbench_combo::fig_edit::{drag_from, fig_on_combo, fig_ops, FigEdit};
 use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::doc_ops::apply;
 
@@ -79,6 +79,19 @@ fn fig_ops_match_the_combination() {
                         a: 0.5,
                     });
                 }
+                // ドラッグ: 始めの値から置き直す形が、前の当て方（始めの写しの shift・偏心に足す）と同じ
+                let (from, _) = drag_from(&c, k, 1).unwrap();
+                edits.push(FigEdit::Drag { k, from, d: 0.4 });
+                edits.push(FigEdit::Drag { k, from, d: -50.0 });
+                for vert in [0, 1] {
+                    let (_, dec) = drag_from(&c, k, vert).unwrap();
+                    edits.push(FigEdit::Decenter {
+                        k,
+                        vert,
+                        from: dec,
+                        d: 0.25,
+                    });
+                }
                 if pk.can_reverse() {
                     edits.push(FigEdit::Reverse(k));
                 }
@@ -94,6 +107,30 @@ fn fig_ops_match_the_combination() {
                 };
                 let mut a = c.clone();
                 fig_on_combo(&mut a, e);
+                // 前の当て方（ドラッグは始めの写しに shift、Shift＋ドラッグは偏心に足す）とも同じ
+                match e {
+                    FigEdit::Drag { k, d, .. } => {
+                        let mut b = c.clone();
+                        b.shift(*k, *d);
+                        assert!(a == b, "{f} {st:?} {e:?}");
+                    }
+                    FigEdit::Decenter { k, vert, d, .. } => {
+                        let mut b = c.clone();
+                        fig_on_combo(
+                            &mut b,
+                            &FigEdit::Nudge {
+                                k: *k,
+                                vert: *vert,
+                                xz: false,
+                                d: *d,
+                                a: 0.0,
+                            },
+                        );
+                        let (x, y) = (a.to_project(), b.to_project());
+                        assert!(x.as_ref().ok() == y.as_ref().ok(), "{f} {st:?} {e:?}");
+                    }
+                    _ => {}
+                }
                 let x = a.to_project().map(|q| serde_json::to_value(q).unwrap());
                 let y = ops
                     .and_then(|ops| apply(&p, &ops))

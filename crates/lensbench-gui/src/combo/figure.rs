@@ -58,18 +58,18 @@ pub(super) fn figure(
     ui: &mut Ui,
     rect: Rect,
     resp: &egui::Response,
-    combo: Option<(&mut Combo, &ViewCache)>,
+    combo: Option<(&Combo, &ViewCache)>,
     d: &LayoutData,
     view: &mut View,
     accent: Color32,
 ) {
-    let (mut combo, views) = combo.map_or((None, None), |(c, v)| (Some(c), Some(v)));
+    let (combo, views) = combo.map_or((None, None), |(c, v)| (Some(c), Some(v)));
     // 開いた系・カタログのプレビュー（combo なし）は描くだけ。読むのは空の組合せ（毎フレーム作らない）
     static EMPTY: std::sync::LazyLock<Combo> =
         std::sync::LazyLock::new(|| Combo::with_elems(Vec::new()));
     view.d3 = d.d3.is_some();
     view.fixed = d.unfold || view.d3;
-    let ro: &Combo = combo.as_deref().unwrap_or(&EMPTY);
+    let ro: &Combo = combo.unwrap_or(&EMPTY);
     // 文書の行（読むだけの所はこちら）
     let dv = views.map_or_else(|| std::rc::Rc::new(DocView::default()), |v| v.get(ro));
     if let Some(sc) = &d.d3 {
@@ -200,7 +200,7 @@ pub(super) fn figure(
         crate::widgets::paint_zoom_tools(ui, resp);
     }
     // 組合せを変える操作（寸法の書き換え・ドラッグで動かす）は組合せの図だけ
-    interact(ui, resp, combo.as_deref_mut(), &dv, view, &h, xf.s);
+    interact(ui, resp, combo, &dv, view, &h, xf.s);
     let editable = combo.is_some();
     if let Some(combo) = combo {
         dim_edit(ui, resp, combo, view, &sc.dims);
@@ -1130,14 +1130,14 @@ fn paint(
 fn interact(
     ui: &mut Ui,
     resp: &egui::Response,
-    mut combo: Option<&mut Combo>,
+    combo: Option<&Combo>,
     dv: &DocView,
     view: &mut View,
     h: &Hits,
     s: f64,
 ) {
     if resp.double_clicked() {
-        if let (Some(g), Some(combo)) = (h.dim, combo.as_deref_mut()) {
+        if let (Some(g), Some(combo)) = (h.dim, combo) {
             // 寸法線のダブルクリックでも数字を書き換える
             view.start_edit(combo, g);
         } else if let Some(k) = h.el {
@@ -1150,7 +1150,7 @@ fn interact(
             view.pan = Vec2::ZERO;
         }
     } else if resp.clicked() {
-        if let (Some(g), Some(combo)) = (h.num, combo.as_deref_mut()) {
+        if let (Some(g), Some(combo)) = (h.num, combo) {
             // 数字のクリックはその場で書き換える（今の数字は全選択で、打てば置き換わる）
             view.start_edit(combo, g);
         } else if let Some(g) = h.dim {
@@ -1208,7 +1208,7 @@ fn interact(
         resp.drag_started_by(egui::PointerButton::Primary),
         pan_drag,
         dim_hit,
-        combo.as_deref(),
+        combo,
     ) {
         if super::SolvedGap::find(&view.solved, g).is_some() {
             // ソルブで決まる寸法はドラッグで変えない（選んで理由を出す）
@@ -1220,10 +1220,8 @@ fn interact(
             view.set_sel(None);
         }
     }
-    if let (Some((g, v0, dx)), Some(c)) = (
-        ui.data(|d| d.get_temp::<(usize, f64, f32)>(dd)),
-        combo.as_deref_mut(),
-    ) {
+    if let (Some((g, v0, dx)), Some(c)) = (ui.data(|d| d.get_temp::<(usize, f64, f32)>(dd)), combo)
+    {
         if resp.drag_stopped() || !resp.dragged() {
             ui.data_mut(|d| d.remove::<(usize, f64, f32)>(dd));
         } else {
@@ -1237,9 +1235,11 @@ fn interact(
                         1.0
                     };
             ui.data_mut(|d| d.insert_temp(dd, (g, v0, dx)));
-            if let Some(mut x) = super::gap_mut(c, &view.solved, g) {
-                *x = crate::widgets::num::drag_value(v0, dx, false).max(0.0);
-            }
+            view.gap_to(
+                c,
+                g,
+                crate::widgets::num::drag_value(v0, dx, false).max(0.0),
+            );
         }
         return;
     }
@@ -1248,38 +1248,26 @@ fn interact(
             view.set_sel(Some(k));
             view.dim = None;
         }
-        if let (Some(p), Some(combo)) = (resp.interact_pointer_pos(), combo.as_deref()) {
-            view.drag0 = Some((p, combo.clone()));
+        if let (Some(p), Some(combo)) = (resp.interact_pointer_pos(), combo) {
+            let vert = view.vert();
+            let from = view
+                .sel
+                .and_then(|k| Some((k, lensbench_combo::fig_edit::drag_from(combo, k, vert)?)))
+                .map(|(k, (gaps, dec))| (k, gaps, dec));
+            view.drag0 = Some(super::Drag0 {
+                p,
+                from,
+                last: (0.0, 0.0),
+            });
         }
     }
     let Some(combo) = combo else {
         return;
     };
     if resp.dragged_by(egui::PointerButton::Primary) && !pan_drag {
-        if let (Some(k), Some((p0, c0)), Some(p)) = (
-            view.sel.filter(|&k| k < dv.len() && !dv.fixed(k)),
-            view.drag0.as_ref(),
-            resp.interact_pointer_pos(),
-        ) {
-            // 画面の動きを、要素の光軸に沿う量と垂直な量に
-            let (a, n) = view.along(k, p - *p0);
-            let dz = (a as f64 / s * 100.0).round() / 100.0;
-            let dy = (n as f64 / s * 100.0).round() / 100.0;
-            let mut c = c0.clone();
-            if ui.input(|i| i.modifiers.shift) {
-                // Shift: 縦は偏心
-                let st = c.active_state().map(str::to_string);
-                let l = c.chain().get(k).map(|s| s.loc.clone());
-                if let Some(l) = l.filter(|l| {
-                    c.get(l)
-                        .is_some_and(|p| !matches!(p.kind(), ElemKind::Mirror | ElemKind::Stop))
-                }) {
-                    view.nudge(&mut c, &l, st.as_deref(), dy, 0.0);
-                }
-            } else if !view.before_solved(k) {
-                c.shift(k, dz);
-            }
-            *combo = c;
+        let fixed = |k: usize| k >= dv.len() || dv.fixed(k);
+        if let Some(p) = resp.interact_pointer_pos() {
+            view.drag_frame(combo, p, s, ui.input(|i| i.modifiers.shift), fixed);
         }
     }
     if resp.drag_stopped() {
@@ -1288,7 +1276,7 @@ fn interact(
 }
 
 /// 寸法の数字のその場の入力欄（Enter・Tab・外をクリックで決める、Esc でやめる）
-fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: &mut Combo, view: &mut View, dims: &[Dim]) {
+fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: &Combo, view: &mut View, dims: &[Dim]) {
     let mut done = None;
     if let Some((g, text, focused)) = view.edit.as_mut() {
         if let Some(r) = dims.iter().find(|dm| dm.g == *g).map(|dm| dm.text) {
@@ -1352,9 +1340,7 @@ fn dim_edit(ui: &mut Ui, resp: &egui::Response, combo: &mut Combo, view: &mut Vi
     if let Some((g, v)) = done {
         view.edit = None;
         if let Some(v) = v.filter(|v| v.is_finite() && *v >= 0.0) {
-            if let Some(mut x) = gap_mut(combo, &view.solved, g) {
-                *x = v;
-            }
+            view.gap_to(combo, g, v);
         }
     }
 }
@@ -1470,7 +1456,7 @@ mod tests;
 mod poly_fill;
 
 /// 寸法を選んでいるときに数を打てば、その字から書き換えを始める（表のセルと同じ。後ろにカーソル）
-pub(super) fn type_to_edit(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
+pub(super) fn type_to_edit(ui: &mut Ui, combo: &Combo, view: &mut View) {
     if let (Some(g), None) = (view.dim, view.edit.as_ref()) {
         let t: String = ui.input(|i| {
             i.events

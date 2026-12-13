@@ -487,20 +487,42 @@ fn ray_color_by_config() {
     assert_eq!(two.rays.iter().map(|r| r.0).collect::<Vec<_>>(), [1, 2]);
     assert_eq!(two.configs, ["TT", "RR"]);
 }
+/// 積んだ図の編集を組合せの写しに当てる（前の当て方。文書の操作と同じになることは fig_edit の試験が見る）
+fn take_edits(v: &mut View, c: &mut Combo) {
+    for a in std::mem::take(&mut v.edits) {
+        if let FigAct::Edit(e) = a {
+            lensbench_combo::fig_edit::fig_on_combo(c, &e);
+        }
+    }
+}
+
+/// 寸法 g を図・欄・キーで変えられるか（[`View::gap_to`] が編集を積むか）
+fn can_gap(c: &Combo, solved: &[SolvedGap], g: usize) -> bool {
+    let mut v = View {
+        solved: solved.to_vec(),
+        ..Default::default()
+    };
+    v.gap_to(c, g, gap_get(c, g).unwrap_or(0.0) + 1.0);
+    !v.edits.is_empty()
+}
+
 /// xz 面の図: plane で縦が x と分かり、矢印・ドラッグの偏心・傾きは x の向き
 #[test]
 fn xz_plane_moves_x() {
     let d = LayoutData::parse(&json!({ "plane": "xz" }));
     assert!(d.xz && !LayoutData::parse(&json!({})).xz);
     let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens)]);
-    let v = View {
+    let mut v = View {
         xz: true,
         ..Default::default()
     };
-    v.nudge(&mut c, &[0], None, 0.5, 2.0);
+    v.nudge_key(0, 0.5, 2.0);
+    take_edits(&mut v, &mut c);
     let p = &c.elems()[0];
     assert_eq!((p.decenter(), p.tilt()), ([0.5, 0.0], [0.0, -2.0, 0.0]));
-    View::default().nudge(&mut c, &[0], None, 0.5, 2.0);
+    let mut v = View::default();
+    v.nudge_key(0, 0.5, 2.0);
+    take_edits(&mut v, &mut c);
     let p = &c.elems()[0];
     assert_eq!((p.decenter(), p.tilt()), ([0.5, 0.5], [2.0, -2.0, 0.0]));
 }
@@ -776,11 +798,11 @@ mod lock_tests {
         c.push_elem(Pick::new(ElemKind::Lens));
         c.push_elem(Pick::new(ElemKind::Lens));
         c.elem_mut(0).set_locked(true);
-        assert!(gap_mut(&mut c, &[], 0).is_some());
+        assert!(can_gap(&c, &[], 0));
         c.elem_mut(0).set_lock_place(true);
         assert!(c.elems()[0].fixed());
-        assert!(gap_mut(&mut c, &[], 0).is_none());
-        assert!(gap_mut(&mut c, &[], 1).is_some());
+        assert!(!can_gap(&c, &[], 0));
+        assert!(can_gap(&c, &[], 1));
     }
 }
 
@@ -889,20 +911,20 @@ fn image_space_glass_zmx_fills_the_last_gap() {
     assert!(!c.elems()[0].reversed());
 }
 
-/// ソルブ・ピックアップで決まる寸法は変えない（欄・キー・ドラッグとも gap_mut を通る）。前の間隔が決まる要素は
+/// ソルブ・ピックアップで決まる寸法は変えない（欄・キー・ドラッグとも View::gap_to を通る）。前の間隔が決まる要素は
 /// 光軸に沿って動かさない
 #[test]
 fn solved_gaps_are_not_edited() {
-    let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
+    let c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
     let solved = vec![SolvedGap {
         gap: 0,
         value: 45.6,
         mark: 'S',
         what: "Solve: marginal_height 0".into(),
     }];
-    assert!(gap_mut(&mut c, &solved, 0).is_none());
-    assert!(gap_mut(&mut c, &solved, 1).is_some());
-    assert!(gap_mut(&mut c, &[], 0).is_some());
+    assert!(!can_gap(&c, &solved, 0));
+    assert!(can_gap(&c, &solved, 1));
+    assert!(can_gap(&c, &[], 0));
     let mut v = View {
         solved,
         ..Default::default()
@@ -972,4 +994,16 @@ fn state_coordbrk_rows() {
         !rows.iter().any(|r| r.contains("coordinate break 1 dy")),
         "{rows:?}"
     );
+}
+
+/// 同じフレームで動かす・寸法のキーが続いても、寸法は前に積んだ編集の後の値から足す
+#[test]
+fn gap_keys_see_edits_of_the_same_frame() {
+    let mut c = Combo::with_elems(vec![Pick::new(ElemKind::Lens), Pick::new(ElemKind::Lens)]);
+    let g0 = gap_get(&c, 0).unwrap();
+    let mut v = View::default();
+    v.push(FigEdit::Shift { k: 0, d: 1.0 });
+    v.gap_by(&c, 0, 0.5);
+    take_edits(&mut v, &mut c);
+    assert!((gap_get(&c, 0).unwrap() - (g0 - 0.5)).abs() < 1e-12);
 }

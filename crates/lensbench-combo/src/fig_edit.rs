@@ -1,4 +1,4 @@
-//! 組合せの窓の図とキーの編集（寸法・光軸に沿って動かす・偏心と傾き・反転・BS の反射の向き・消す）を、文書
+//! 組合せの窓の図とキーの編集（寸法・光軸に沿って動かす・偏心と傾き・反転・BS の反射の向き・消す・ドラッグ）を、文書
 //! （[`Project`]）の操作にする。要素は経路に沿った行の番号（[`lensbench_project::rows`]、組合せの経路と同じ）で指す
 
 use lensbench_project::doc_ops::{apply, DocOp};
@@ -7,6 +7,7 @@ use lensbench_project::{Block, Project};
 use serde_json::Map;
 
 use crate::combo::{Combo, ElemKind};
+use crate::combo_tree::Gap;
 use crate::doc_edit::{air_ops, nested, remove_elem_ops, reverse_ops};
 use crate::elem_doc::ElemDoc;
 
@@ -31,7 +32,21 @@ pub enum FigEdit {
     Flip(usize),
     /// 行 k を消す
     Remove(usize),
+    /// 行 k を、前の間隔が from.0・後の間隔が from.1 だった所から光軸に沿って d mm 動かした所に置く（図の
+    /// ドラッグ。始めの値から毎回置き直す。前の絞りの後の間隔は 0 で止める）
+    Drag { k: usize, from: Gaps, d: f64 },
+    /// 行 k の偏心 vert を、始めの値 from から d mm 動かした所に置く（図の Shift＋ドラッグ。開口・遮蔽は面の
+    /// 開口の偏心）
+    Decenter {
+        k: usize,
+        vert: usize,
+        from: f64,
+        d: f64,
+    },
 }
+
+/// 行の前と後の間隔（無い側は None）
+pub type Gaps = (Option<f64>, Option<f64>);
 
 /// 間隔の当て先: 行の後の空気か前の絞りの後の空気
 enum At {
@@ -114,6 +129,43 @@ pub fn fig_ops(
             Some(x.ops(&d0, p, state))
         }
         FigEdit::Remove(k) => remove_elem_ops(p, id(*k)?).map(Ok),
+        FigEdit::Drag { k, from, d } => {
+            let mut q = p.clone();
+            let mut ops = Vec::new();
+            if let (Some(b), Some(v)) = (before_of(p, &rs, *k)?, from.0) {
+                let v = match b {
+                    At::Stop => (v + d).max(0.0),
+                    At::Row(_) => v + d,
+                };
+                let more = match gap(&q, &rs, state, &b, v)? {
+                    Ok(o) => o,
+                    Err(e) => return Some(Err(e)),
+                };
+                q = apply(&q, &more).ok()?;
+                ops.extend(more);
+            }
+            if let (Some(a), Some(v)) = (after_of(&rs, *k)?, from.1) {
+                let more = match gap(&q, &rs, state, &a, v - d)? {
+                    Ok(o) => o,
+                    Err(e) => return Some(Err(e)),
+                };
+                ops.extend(more);
+            }
+            Some(Ok(ops))
+        }
+        FigEdit::Decenter { k, vert, from, d } => {
+            let d0 = ElemDoc::read(p, state, id(*k)?)?;
+            let mut x = d0.clone();
+            if x.pick.kind() == ElemKind::Aperture {
+                let mut dec = x.pick.ap_dec();
+                dec[*vert] = from + d;
+                let (ap, semi) = (x.pick.ap(), x.pick.ap_semi());
+                x.pick.set_ap(ap, semi, dec);
+                return Some(x.ops(&d0, p, None));
+            }
+            x.es.place.decenter[*vert] = from + d;
+            Some(x.ops(&d0, p, state))
+        }
     }
 }
 
@@ -238,5 +290,59 @@ pub fn fig_on_combo(c: &mut Combo, e: &FigEdit) {
             }
         }
         FigEdit::Remove(k) => c.remove_chain(*k),
+        FigEdit::Drag { k, from, d } => {
+            let Some(s) = c.chain().get(*k).cloned() else {
+                return;
+            };
+            if let (Some(g), Some(v0)) = (&s.before, from.0) {
+                if let Some(mut v) = c.gap(g) {
+                    *v = if *g == Gap::Stop {
+                        (v0 + d).max(0.0)
+                    } else {
+                        v0 + d
+                    };
+                }
+            }
+            if let (Some(g), Some(v0)) = (&s.after, from.1) {
+                if let Some(mut v) = c.gap(g) {
+                    *v = v0 - d;
+                }
+            }
+        }
+        FigEdit::Decenter { k, vert, from, d } => {
+            let Some(l) = c.chain().get(*k).map(|s| s.loc.clone()) else {
+                return;
+            };
+            let st = c.active_state().map(str::to_string);
+            let Some(p) = c.get_mut(&l) else {
+                return;
+            };
+            if p.kind() == ElemKind::Aperture {
+                let mut dec = p.ap_dec();
+                dec[*vert] = from + d;
+                p.set_ap(p.ap(), p.ap_semi(), dec);
+                return;
+            }
+            let mut pl = c.place_in(&l, st.as_deref());
+            pl.decenter[*vert] = from + d;
+            c.set_place(&l, st.as_deref(), pl);
+        }
     }
+}
+
+/// 図のドラッグの始めの値: 行 k の前と後の間隔（[`FigEdit::Drag`] の from）と、偏心 vert（[`FigEdit::Decenter`]
+/// の from。開口・遮蔽は面の開口の偏心）
+pub fn drag_from(c: &Combo, k: usize, vert: usize) -> Option<(Gaps, f64)> {
+    let s = c.chain().get(k)?.clone();
+    let gaps = (
+        s.before.as_ref().and_then(|g| c.gap_val(g)),
+        s.after.as_ref().and_then(|g| c.gap_val(g)),
+    );
+    let p = c.get(&s.loc)?;
+    let dec = if p.kind() == ElemKind::Aperture {
+        p.ap_dec()[vert]
+    } else {
+        c.place_in(&s.loc, c.active_state()).decenter[vert]
+    };
+    Some((gaps, dec))
 }

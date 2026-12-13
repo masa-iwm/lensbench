@@ -806,7 +806,7 @@ fn element_drafts_go_through_document_ops() {
     assert!(!h.state().c.d.doc.gui_view().is_locked("L3"));
 }
 
-/// 図のキーの編集（寸法・動かす・偏心と傾き・反転・ロック）が文書の操作と見え方で当たり、元に戻せる
+/// 図のキーとドラッグの編集（寸法・動かす・偏心と傾き・反転・ロック）が文書の操作と見え方で当たり、元に戻せる
 #[test]
 fn figure_keys_go_through_document_ops() {
     use crate::combo::FigAct;
@@ -830,6 +830,8 @@ fn figure_keys_go_through_document_ops() {
         .iter()
         .position(|x| x == "L3")
         .expect("L3");
+    let (from, dec) =
+        lensbench_combo::fig_edit::drag_from(h.state().c.d.doc.combo(), k, 1).unwrap();
     let acts = [
         FigAct::Edit(FigEdit::Gap {
             k: Some(k),
@@ -844,6 +846,14 @@ fn figure_keys_go_through_document_ops() {
             a: 0.5,
         }),
         FigAct::Edit(FigEdit::Reverse(k)),
+        // 図のドラッグ（始めの値から置き直す）
+        FigAct::Edit(FigEdit::Drag { k, from, d: 1.5 }),
+        FigAct::Edit(FigEdit::Decenter {
+            k,
+            vert: 1,
+            from: dec,
+            d: 0.3,
+        }),
         FigAct::Lock(k),
     ];
     for (i, a) in acts.iter().enumerate() {
@@ -995,4 +1005,52 @@ fn a_follower_window_forwards_document_edits() {
     settle(&mut m);
     let t = m.state_mut().c.d.doc.truth().unwrap();
     assert_eq!((t.name.as_str(), t.mechanics.len()), ("forwarded", n - 1));
+}
+
+/// 寸法（前の絞りの後も）を選んだまま図・キーで寸法を変えると、実際の窓で当たる（下の寸法の欄が、同じフレームに
+/// 積んだ編集を欄の前の値で打ち消さない）
+#[test]
+fn figure_gap_edits_survive_the_selected_dimension_field() {
+    use crate::combo::{FigAct, STOP_GAP};
+    use lensbench_combo::fig_edit::FigEdit;
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P18_swap_two.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let gap = |h: &Harness<'static, App>, g: usize| {
+        let c = h.state().c.d.doc.combo();
+        if g == STOP_GAP {
+            Some(c.stop_gap())
+        } else {
+            c.gap_after_val(g)
+        }
+    };
+    assert!(h.state().c.d.doc.combo().lead_stop());
+    for g in [0, STOP_GAP] {
+        let v = gap(&h, g).expect("gap");
+        let view = &mut h.state_mut().c.d.p.combo_view;
+        if g == STOP_GAP {
+            view.select_lead();
+        } else {
+            view.dim = Some(g);
+        }
+        h.run_steps(2);
+        let k = (g != STOP_GAP).then_some(g);
+        h.state_mut()
+            .c
+            .d
+            .p
+            .combo_view
+            .edits
+            .push(FigAct::Edit(FigEdit::Gap { k, t: v + 1.0 }));
+        h.run_steps(1);
+        settle(&mut h);
+        let w = gap(&h, g).expect("gap");
+        assert!((w - (v + 1.0)).abs() < 1e-9, "{g}: {v} → {w}");
+    }
 }
