@@ -173,9 +173,11 @@ mod tests {
             );
         }
         let c = Combo::from_zmx(&root().join("tests/splitter/cube_T.zmx"), &glass, &[]).unwrap();
-        assert_eq!(c.sys.coating_file.as_deref(), Some("LBBS.DAT"));
+        // .zmx のフォルダの膜ファイルは、組合せでは絶対パス（組合せは作業用のフォルダで系を作る）
+        let cof = root().join("tests/splitter/LBBS.DAT").display().to_string();
+        assert_eq!(c.sys.coating_file.as_deref(), Some(cof.as_str()));
         let v = c.project();
-        assert_eq!(v["coating_file"], "LBBS.DAT");
+        assert_eq!(v["coating_file"], cof);
         let lens = v["blocks"]
             .as_array()
             .unwrap()

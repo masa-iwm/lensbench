@@ -795,6 +795,14 @@ fn absolutize_fixes_mirror_and_bs_sources() {
         root().join("tests/refs/coat/a.lbct")
     );
     v["coating_tables"] = serde_json::json!([]);
+    // 膜ファイルは base にあれば絶対パスに、無ければそのまま（材料の検索フォルダから引く）。状態の system の分も
+    let mut w = serde_json::json!({"coating_file": "LBBS.DAT", "states": [{"name": "a", "system": {"coating_file": "NONE.DAT"}}]});
+    lensbench_project::doc_ops::absolutize(&mut w, &root().join("tests/splitter"));
+    assert_eq!(
+        std::path::Path::new(w["coating_file"].as_str().unwrap()),
+        root().join("tests/splitter/LBBS.DAT")
+    );
+    assert_eq!(w["states"][0]["system"]["coating_file"], "NONE.DAT");
     // 別のフォルダを基準にしても展開できる
     let p = Project::from_json(&v.to_string()).unwrap();
     let e = Env {

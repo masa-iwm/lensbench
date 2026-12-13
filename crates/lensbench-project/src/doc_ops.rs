@@ -539,8 +539,9 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
 }
 
 /// プロジェクトの JSON の中のファイルのパス（.zmx の玉・取り込み、ユーザーカタログ、機構部品のカタログ、膜の実測表
-/// `coating_tables`。膜ファイルは探すフォルダからも引くのでそのまま）の
-/// 相対パスを base からの絶対パスにする（別のフォルダに書き直して読むとき。`%`・`$` で始まる名前はそのまま）
+/// `coating_tables`、膜ファイル `coating_file`。状態の `system` の分も）の
+/// 相対パスを base からの絶対パスにする（別のフォルダに書き直して読むとき。`%`・`$` で始まる名前はそのまま）。
+/// 膜ファイルは材料の検索フォルダからも引くので、base に無い名前はそのまま（展開のときに検索フォルダで探す）
 pub fn absolutize(v: &mut Value, base: &std::path::Path) {
     let abs = |x: &mut Value| {
         if let Some(p) = x.as_str() {
@@ -586,13 +587,33 @@ pub fn absolutize(v: &mut Value, base: &std::path::Path) {
         }
     }
     walk(&mut v["blocks"], &abs);
-    for x in v
-        .get_mut("coating_tables")
+    let coats = |o: &mut Value| {
+        for x in o
+            .get_mut("coating_tables")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            abs(x);
+        }
+        if let Some(x) = o.get_mut("coating_file") {
+            if x.as_str()
+                .is_some_and(|p| lensbench_core::vfs::exists(base.join(p)))
+            {
+                abs(x);
+            }
+        }
+    };
+    coats(v);
+    for st in v
+        .get_mut("states")
         .and_then(Value::as_array_mut)
         .into_iter()
         .flatten()
     {
-        abs(x);
+        if let Some(sys) = st.get_mut("system") {
+            coats(sys);
+        }
     }
     // 状態の set の出どころ（取り込み・玉の source をまるごと書き換える）
     for st in v

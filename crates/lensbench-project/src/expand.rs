@@ -570,7 +570,11 @@ pub(crate) fn expand_body(
     map.push(SurfOrigin::default());
     let zpicks = std::mem::take(&mut c.zpicks);
     sf.push(match &p.image {
-        None => Surface::default(),
+        // 書いていない像面は平面で、半直径は自動（面の行の半直径の省略と同じ）
+        None => Surface {
+            semi_auto: true,
+            ..Surface::default()
+        },
         Some(r) => {
             if r.stop
                 || r.object

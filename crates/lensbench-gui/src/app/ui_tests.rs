@@ -29,6 +29,8 @@ mod doc_edit;
 mod doc_edit_tools;
 // 差し替え探索の理想レンズの所と 2 枚組
 mod swap_ideal;
+// 系の膜（レンズデータの膜の候補・膜ファイルの引き方）
+mod coatings;
 
 /// リポジトリの根（public/）
 fn root() -> PathBuf {
@@ -1117,52 +1119,6 @@ fn sysset_wave_and_field_cells_edit() {
     edit(&mut h, p, "3");
     let f = h.state().c.d.doc.combo().fields().clone();
     assert!(format!("{f:?}").contains("3.0"), "{f:?}");
-}
-
-/// レンズデータの膜の列の候補: 書き換え始めると serve の coatings の available（系で使える膜と由来）を頼み、表の候補にする
-#[test]
-fn coating_column_gets_the_coatings_of_the_system() {
-    let _g = serial();
-    let r = root();
-    let mut h = harness(Args {
-        open: Some(r.join("tests/filter_os/bp_nd.json")),
-        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
-        ..Args::default()
-    });
-    assert!(h.state().c.d.p.ld.coats.is_empty());
-    h.state_mut()
-        .c
-        .msgs
-        .push(Msg::LensData(lens_data::Act::NeedCoatings));
-    settle(&mut h);
-    let coats = h.state().c.d.p.ld.coats.clone();
-    for c in ["BP550", "ND05"] {
-        assert!(
-            coats
-                .iter()
-                .any(|x| x.name == c && x.desc == "system settings"),
-            "{coats:?}"
-        );
-    }
-    // 系の膜ファイルが読めない（coatings が誤り）: 前の系の候補を残さない
-    let bad = std::env::temp_dir().join(format!("lb_gui_bad_coat_{}", std::process::id()));
-    std::fs::create_dir_all(&bad).unwrap();
-    let cof = bad.join("NO_SUCH.DAT").to_string_lossy().into_owned();
-    h.state_mut().c.d.doc.combo_mut().sys.coating_file = Some(cof);
-    let p = h.state().c.d.doc.combo().project();
-    h.state_mut().c.build_combo(p);
-    settle(&mut h);
-    h.state_mut()
-        .c
-        .msgs
-        .push(Msg::LensData(lens_data::Act::NeedCoatings));
-    settle(&mut h);
-    std::fs::remove_dir_all(&bad).ok();
-    assert!(
-        h.state().c.d.p.ld.coats.is_empty(),
-        "{:?}",
-        h.state().c.d.p.ld.coats
-    );
 }
 
 /// 値を変えない操作（表のセルを選ぶ・Shift+↓ で範囲を選ぶ）では組合せが変わらず、元に戻すの段も積まれない

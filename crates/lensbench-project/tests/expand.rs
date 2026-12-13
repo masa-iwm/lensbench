@@ -705,7 +705,10 @@ fn semi_auto_lens_surfaces_follow_the_rays() {
         &cat,
     )
     .unwrap();
-    assert!(c.surfaces.iter().all(|d| !d.semi_auto));
+    // 玉の面は固定（物体面・像面は書いていないので自動）
+    let n = c.surfaces.len();
+    assert!(c.surfaces[1..n - 1].iter().all(|d| !d.semi_auto));
+    assert!(c.surfaces[0].semi_auto && c.surfaces[n - 1].semi_auto);
 }
 
 #[test]

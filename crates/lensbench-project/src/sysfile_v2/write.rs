@@ -147,10 +147,12 @@ pub(crate) fn surface_row(d: &Surface, float_stop: bool) -> Result<Row, String> 
         chip: d.chip_zone,
         ..Default::default()
     };
-    r.semi = if d.semi_auto && !float_stop {
-        Some(Semi::Auto(Auto::Auto))
-    } else if zero(&d.semi) {
+    // 省略は自動（座標ブレークは 0 の固定）なので、既定と同じときだけ書かない
+    let auto = d.semi_auto && !float_stop;
+    r.semi = if auto != d.is_coord_break() && (auto || zero(&d.semi)) {
         None
+    } else if auto {
+        Some(Semi::Auto(Auto::Auto))
     } else {
         Some(Semi::Value(d.semi))
     };

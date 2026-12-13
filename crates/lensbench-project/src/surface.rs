@@ -833,7 +833,9 @@ impl SurfSpec {
             semi: match r.semi {
                 Some(sf::Semi::Auto(_)) => None,
                 Some(sf::Semi::Value(v)) => Some(Semi::Value(v)),
-                None => Some(Semi::Value(0.0)),
+                // 行の省略は自動（座標ブレークは 0 の固定）
+                None if r.coordinate_break.is_some() => Some(Semi::Value(0.0)),
+                None => None,
             },
             mech: r.mech.map(Semi::Value),
             chip: r.chip,

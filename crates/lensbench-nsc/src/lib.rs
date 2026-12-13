@@ -535,12 +535,14 @@ impl<'a> Tracer<'a> {
             });
             let (role, bound) = match obj.kind {
                 ObjectKind::Detector => {
-                    // 像面の半直径。決まっていなければ、その系の視野の光線（主光線と瞳の縁）が像面に着く高さの最大
+                    // 像面の半直径。決まっていない（0・自動）なら、その系の視野の光線（主光線と瞳の縁）が像面に着く高さの最大
                     // （自動の半直径と同じ求め方）。系の面の半直径の最大にはしない: 口の大きい部品があるだけで
                     // 大きくなり、折り返しの系では像面の位置を横切る途中の光束を受けてしまう
                     let semi = match opts.detector.half {
                         Some(_) => 0.0,
+                        // 自動の半直径も光線から（場面の面は光束の系の値の最大なので、検出器の元の系で求め直す）
                         None => surf
+                            .filter(|d| !d.semi_auto)
                             .map(|d| d.semi)
                             .filter(|&v| v > 0.0)
                             .unwrap_or_else(|| {

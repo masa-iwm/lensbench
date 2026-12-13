@@ -1387,8 +1387,10 @@ fn write_configs_as(systems: &[System], coat_file: &str) -> Result<(String, Syst
         let vals: Vec<f64> = stops.iter().map(|&k| k as f64).collect();
         row(&mut o, "STPS", 0, &vals);
     }
+    // 自動の像面の半径は構成ごとに光線から求め直すので書かない
+    let auto = ss.iter().all(|s| s.surfaces[s.image()].semi_auto);
     let semis: Vec<f64> = ss.iter().map(|s| s.surfaces[s.image()].semi).collect();
-    if semis.iter().any(|&v| v != semis[0]) {
+    if !auto && semis.iter().any(|&v| v != semis[0]) {
         row(&mut o, "SDIA", nimg, &semis);
     }
     Ok((o, m))

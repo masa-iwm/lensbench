@@ -132,8 +132,12 @@ pub(crate) fn carry_notes(rx: &mut lensbench_core::Prescription, zpicks: &[ZmxLi
 /// プロジェクトの `object` の行から物体面を作る（厚さは呼ぶ側が `object_distance` で入れる）。`medium` は物体空間の
 /// 媒質（液浸など。省略は空気）
 pub(crate) fn object_surface(r: Option<&crate::sysfile_v2::Row>) -> Result<Surface, String> {
+    // 書いていない物体面は平面で、半直径は自動（面の行の半直径の省略と同じ）
     let Some(r) = r else {
-        return Ok(Surface::default());
+        return Ok(Surface {
+            semi_auto: true,
+            ..Surface::default()
+        });
     };
     if r.stop
         || r.image

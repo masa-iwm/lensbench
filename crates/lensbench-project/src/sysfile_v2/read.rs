@@ -196,8 +196,9 @@ pub(crate) fn surface(r: Row) -> Result<Surface, String> {
         },
         ..Default::default()
     };
+    // 省略は自動（座標ブレークは 0 の固定。半直径を使わない）
     match r.semi {
-        None => {}
+        None => d.semi_auto = r.coordinate_break.is_none(),
         Some(Semi::Value(v)) => d.semi = v,
         Some(Semi::Auto(_)) => d.semi_auto = true,
     }
