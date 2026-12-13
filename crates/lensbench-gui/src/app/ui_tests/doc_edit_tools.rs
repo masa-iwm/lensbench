@@ -333,3 +333,90 @@ fn config_row_goes_through_the_table_edit() {
     }
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
+
+/// 面の行のピックアップの先は、元の基本の値を変えると、表も系も新しい元の値から求めた値になる（組合せに当て直さない。
+/// 文書は状態を当てるときにピックアップを当てる）。その後の構成の列の編集も文書の操作で当たる
+#[test]
+fn face_picks_follow_the_base_value() {
+    use crate::state_table::{picks::Src, Face, Item, McEdit, Val};
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P6_states_focus_group.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let core = &h.state().c;
+    let view = core.d.doc.view();
+    let spans = lens_data::elem_spans(
+        &view.span_ids(),
+        &core.d.sys.elem_blocks,
+        view.lead_stop,
+        &core.d.sys.ld_rows,
+    );
+    let rows = core.d.sys.ld_rows.clone();
+    let (k, s) = spans
+        .iter()
+        .enumerate()
+        .find_map(|(k, s)| {
+            s.as_ref()
+                .filter(|s| rows[s[0]].r.is_finite() && rows[s[0]].r != 0.0)
+                .map(|s| (k, *s))
+        })
+        .expect("a curved surface");
+    let j = s[0];
+    let id = view.span_ids()[k].clone();
+    let face = Item::Face(Face {
+        id,
+        surf: 0,
+        field: "r".into(),
+        idx: None,
+    });
+    let r0 = rows[j].r;
+    let edit = |h: &mut Harness<'static, App>, e: McEdit| {
+        h.state_mut().c.d.p.states.pending.push(e);
+        h.state_mut().c.apply_mc_edits();
+        settle(h);
+        let st = h.state().test_state();
+        assert_eq!(st["status_error"], false, "{}", st["status"]);
+    };
+    edit(
+        &mut h,
+        McEdit::Pick(face.clone(), "far".into(), Some((Src::conf(""), 2.0, 1.0))),
+    );
+    // 基本の半径をレンズデータの表で変える
+    h.state_mut().update(Msg::LensData(lens_data::Act::Edit {
+        j,
+        col: lens_data::Col::R,
+        value: json!(r0 * 1.5),
+    }));
+    settle(&mut h);
+    let want = r0 * 1.5 * 2.0 + 1.0;
+    let core = &mut h.state_mut().c;
+    let read = core.d.doc.mc_doc().expect("the document");
+    let (faces, ld) = (core.face_index(), core.d.sys.ld_rows.clone());
+    let now = |f: &Face| -> Option<Value> {
+        let j = *faces.get(&(f.id.clone(), f.surf))?;
+        crate::app::ld_combo::face_value(ld.get(j)?, &f.field)
+    };
+    let shown = crate::state_table::shown_value(&*read, &face, Some("far"), &core.d.p.states, &now);
+    match shown {
+        Some(Val::Num(x)) => assert!((x - want).abs() < 1e-9, "{x} {want}"),
+        v => panic!("{v:?}"),
+    }
+    // 構成の列の編集は文書の操作で当たる
+    let e = McEdit::Set(Item::On("L3".into()), Some("near".into()), Val::Bool(false));
+    let t = core.d.doc.truth().unwrap();
+    assert!(
+        matches!(
+            e.ops(&t, core.d.doc.combo(), &core.d.p.states, &now),
+            Some(Ok(_))
+        ),
+        "{e:?}"
+    );
+    // 系（far を今の構成にした面の表）も新しい元の値から
+    edit(&mut h, McEdit::Current(Some("far".into())));
+    let r1 = h.state().c.d.sys.ld_rows[j].r;
+    assert!((r1 - want).abs() < 1e-9, "{r1} {want}");
+}

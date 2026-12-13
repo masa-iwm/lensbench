@@ -379,7 +379,7 @@ pub(super) fn rows(c: &Combo) -> Vec<Item> {
 }
 
 /// ピックアップの値 v（状態 from の値）から状態 to の値
-fn picked(m: &McPick, v: Val) -> Option<Val> {
+pub(super) fn picked(m: &McPick, v: Val) -> Option<Val> {
     match v {
         Val::Num(x) => Some(Val::Num(x * m.scale + m.offset)),
         Val::Unknown => None,

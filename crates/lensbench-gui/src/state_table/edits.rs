@@ -306,6 +306,7 @@ impl McEdit {
         if names.is_empty() {
             return None;
         }
+        let c = &fresh(c, view, now);
         let mut a = c.clone();
         self.apply_combo(&mut a, view, now);
         if a.state_list() != names {
@@ -368,6 +369,7 @@ impl McEdit {
             now,
             cache: &view.base_cache,
         };
+        let c = &fresh(c, view, now);
         let mut a = c.clone();
         match self {
             McEdit::Set(it, _, v) => it.set(&mut a, Some(n), v.clone(), &cx),
@@ -520,6 +522,14 @@ fn shift_ops(
         block: Some(d.name.clone()),
         fields: f,
     }])
+}
+
+/// ピックアップの先の値を今の元の値にした組合せ（組合せはピックアップの値を書いて持つが、基本の値が変わっても
+/// 書き直さない。文書は状態を当てるときにピックアップを当てるので、差を取る前にそろえる）
+fn fresh(c: &Combo, view: &View, now: FaceNow) -> Combo {
+    let mut c = c.clone();
+    apply_picks(&mut c, &view.base_cache, now);
+    c
 }
 
 /// ピックアップを組合せに置く・外す

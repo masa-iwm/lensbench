@@ -503,10 +503,6 @@ impl App {
                                 self.c.fail(e);
                             }
                         }
-                        // 変えた値を多重構成のピックアップの先にも
-                        // 組合せを変えたので、面の表からの当て直しもまたできる（組み直しが失敗したままにしない）
-                        self.c.d.p.states.picks_rebuilt = false;
-                        self.c.apply_mc_picks();
                         self.c.fx.push(Effect::Repaint)
                     }
                     Err(why) => self
@@ -519,7 +515,6 @@ impl App {
                     self.c
                         .fail(format!("{}: {why}", tr("The change could not be applied")));
                 } else {
-                    self.c.d.p.states.picks_rebuilt = false;
                     self.c.fx.push(Effect::Repaint)
                 }
             }

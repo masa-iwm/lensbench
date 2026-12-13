@@ -2,7 +2,7 @@
 //! 同じ答えになる。表の行の読み方（[`Item::get`] など）はこの口だけを読む
 
 use super::*;
-use crate::combo::McComment;
+use crate::combo::{McComment, McPick};
 use lensbench_combo::block_read::BlockRead;
 use lensbench_combo::sys_doc::SysDoc;
 use lensbench_project::{Block, ImportSource, Project};
@@ -37,6 +37,8 @@ pub(crate) trait McRead {
     fn comment(&self, k: usize) -> Option<McComment>;
     /// 行の並び（保存の形、[`super::picks::order_json`]）
     fn order(&self) -> Vec<(Option<String>, String)>;
+    /// 状態 n の行 it のピックアップ
+    fn pick(&self, it: &Item, n: &str) -> Option<McPick>;
     /// 系の値（状態の値。状態が系の値を持たなければ基本の値）
     fn sys_at(&self, st: Option<&str>) -> SysSnap;
     /// 絞りの面（要素の id と要素の面の番号。None は先頭に自動で置く絞り）
@@ -183,6 +185,10 @@ impl McRead for Combo {
 
     fn order(&self) -> Vec<(Option<String>, String)> {
         super::picks::order_json(self)
+    }
+
+    fn pick(&self, it: &Item, n: &str) -> Option<McPick> {
+        super::picks::pick_of(self, it, n).cloned()
     }
 
     fn sys_at(&self, st: Option<&str>) -> SysSnap {
@@ -579,6 +585,21 @@ impl McRead for McDoc {
 
     fn order(&self) -> Vec<(Option<String>, String)> {
         self.order.clone()
+    }
+
+    fn pick(&self, it: &Item, n: &str) -> Option<McPick> {
+        let s = self.base.states.iter().find(|s| s.name == n)?;
+        s.picks.iter().find_map(|pk| {
+            let (_, to, row) = super::picks::pick_row(self, pk)?;
+            (to == *it).then(|| McPick {
+                key: super::picks::key_of(it).1,
+                to: n.to_string(),
+                from: pk.from.clone(),
+                row,
+                scale: pk.scale,
+                offset: pk.offset,
+            })
+        })
     }
 
     fn sys_at(&self, st: Option<&str>) -> SysSnap {

@@ -328,27 +328,6 @@ impl Core {
         ok
     }
 
-    /// 多重構成のピックアップを当てる（組合せを変えたあと・面の表を受け取ったあと）。変えたか
-    pub(super) fn apply_mc_picks(&mut self) -> bool {
-        if self.d.doc.combo().state_count() == 0 {
-            return false;
-        }
-        let (faces, cbs) = (self.face_index(), self.face_index_of(true));
-        let rows = &self.d.sys.ld_rows;
-        let now =
-            |f: &crate::state_table::Face| -> Option<Value> { face_now(rows, &faces, &cbs, f) };
-        let mut c = self.d.doc.combo().clone();
-        if !crate::state_table::apply_picks(&mut c, &self.d.p.states.base_cache, &now) {
-            return false;
-        }
-        // 正との差の操作で当てる（組合せを直接置かない）
-        if let Err(e) = self.apply_combo(c) {
-            self.fail(e);
-            return false;
-        }
-        true
-    }
-
     /// 組合せの要素の面（場所・要素の面の番号）→ 今の系の面の番号（今の経路の要素だけ）
     pub(super) fn face_index(&self) -> HashMap<(String, usize), usize> {
         self.face_index_of(false)

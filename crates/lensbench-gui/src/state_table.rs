@@ -47,8 +47,6 @@ pub(crate) struct View {
     pub rename_err: Option<String>,
     /// 面の値の基本の値（今の系から読めたとき覚えておく。今の状態が上書きしているときに使う）
     pub base_cache: HashMap<Face, Value>,
-    /// 面の表を受け取ってピックアップを当て直し、組み直したところ（次の面の表では当て直さない。輪で止まらなくならないよう）
-    pub picks_rebuilt: bool,
     /// 表の選択と書き換え中の文字
     pub sheet: crate::widgets::sheet::SheetState,
     /// 描いた後に当てる編集（[`McEdit`]。当てる側が取り出す）
@@ -394,6 +392,25 @@ struct Cx<'a> {
     cache: &'a HashMap<Face, Value>,
 }
 
+/// 表に出す行 it の状態 st の値（試験用、[`Item::shown`]）
+#[cfg(test)]
+pub(crate) fn shown_value(
+    c: &dyn McRead,
+    it: &Item,
+    st: Option<&str>,
+    view: &View,
+    now: FaceNow,
+) -> Option<Val> {
+    it.shown(
+        c,
+        st,
+        &Cx {
+            now,
+            cache: &view.base_cache,
+        },
+    )
+}
+
 /// 面の値の名前の表示（idx は並びの値の何番目か）
 pub(crate) fn field_label(field: &str, idx: Option<usize>) -> String {
     let field = field.strip_prefix(CB_FIELD).unwrap_or(field);
@@ -481,6 +498,32 @@ impl Item {
         }
     }
 
+    /// 表に出す値: 状態 st の行のピックアップは元の行の今の値から求める（文書は状態を当てるときにピックアップを
+    /// 当てるので、書いてある値は元の値が変わると古い。面の欄のピックアップは展開が当てるので、状態を当てた写しも
+    /// 古い値を持つ）
+    fn shown(&self, c: &dyn McRead, st: Option<&str>, cx: &Cx) -> Option<Val> {
+        self.shown_at(c, st, cx, 0)
+    }
+
+    /// [`Item::shown`]（d はたどったピックアップの数。輪になったピックアップで止まらなくならないよう打ち切る）
+    fn shown_at(&self, c: &dyn McRead, st: Option<&str>, cx: &Cx, d: usize) -> Option<Val> {
+        const DEPTH: usize = 16;
+        if let Some(m) = st.filter(|_| d < DEPTH).and_then(|n| c.pick(self, n)) {
+            let (owner, _) = picks::key_of(self);
+            if let Some(src) = picks::src_item(owner.as_deref(), &m) {
+                let from = (!m.from.is_empty()).then_some(m.from.as_str());
+                if let Some(v) = src
+                    .shown_at(c, from, cx, d + 1)
+                    .and_then(|v| picks::picked(&m, v))
+                {
+                    return Some(v);
+                }
+            }
+        }
+        self.get(c, st, cx)
+    }
+
+    /// 書いてある値（ピックアップを当てない）
     fn get(&self, c: &dyn McRead, st: Option<&str>, cx: &Cx) -> Option<Val> {
         Some(match self {
             Item::Sys(q) => q.get(&c.sys_at(st))?,

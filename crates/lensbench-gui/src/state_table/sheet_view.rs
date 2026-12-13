@@ -319,7 +319,7 @@ impl Sheet for McSheet<'_> {
         };
         let st = st.as_deref();
         let cx = self.cx();
-        let Some(v) = it.get(self.r(), st, &cx) else {
+        let Some(v) = it.shown(self.r(), st, &cx) else {
             return Cell::empty();
         };
         let own = st.is_some_and(|n| self.r().own(it, n));
@@ -399,7 +399,8 @@ impl Sheet for McSheet<'_> {
         }
         let old = {
             let cx = self.cx();
-            it.get(self.r(), st.as_deref(), &cx).unwrap_or(Val::Unknown)
+            it.shown(self.r(), st.as_deref(), &cx)
+                .unwrap_or(Val::Unknown)
         };
         let what = it.label(self.r());
         let v = parse_as(&old, t, &what, &self.stop_items(st.is_none()))?;
