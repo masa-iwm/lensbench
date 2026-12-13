@@ -18,7 +18,7 @@ fn fig_ops_match_the_combination() {
         .collect();
     files.sort();
     files.push(root.join("crates/lensbench-combo/tests/data/bs_in_group.json"));
-    let (mut same, mut both_err, mut refused) = (0, 0, 0);
+    let (mut same, mut both_err) = (0, 0);
     for file in files {
         let f = file.file_stem().unwrap().to_string_lossy().into_owned();
         let Ok(v) =
@@ -113,10 +113,8 @@ fn fig_ops_match_the_combination() {
             }
             edits.push(FigEdit::MakeStop);
             for e in &edits {
-                let Some(ops) = fig_ops(&p, st, e) else {
-                    refused += 1;
-                    continue;
-                };
+                // どの形も文書の操作にできる（組合せの写しの道は無い）
+                let ops = fig_ops(&p, st, e).unwrap_or_else(|| panic!("{f} {st:?} {e:?}"));
                 let mut a = c.clone();
                 fig_on_combo(&mut a, e);
                 // 前の当て方（ドラッグは始めの写しに shift、Shift＋ドラッグは偏心に足す）とも同じ
@@ -158,7 +156,7 @@ fn fig_ops_match_the_combination() {
             }
         }
     }
-    eprintln!("same {same} both refused {both_err} not ops {refused}");
+    eprintln!("same {same} both refused {both_err}");
     assert!(same > 1000, "{same}");
 }
 

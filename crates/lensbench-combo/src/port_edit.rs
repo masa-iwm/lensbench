@@ -46,7 +46,7 @@ fn port_mut(p: &mut Ports, port: usize) -> Option<&mut Vec<Block>> {
     }
 }
 
-/// 編集 e を文書 p の操作にする。操作にできない形（群の中の BS の分岐を作る・やめる）は None
+/// 編集 e を文書 p の操作にする。BS（口の先の BS も）が無ければ None
 pub fn port_ops(p: &Project, e: &PortEdit) -> Option<Result<Vec<DocOp>, String>> {
     match e {
         PortEdit::Branch { bs, on } => branch_ops(p, bs, *on),
@@ -108,6 +108,15 @@ pub fn port_ops(p: &Project, e: &PortEdit) -> Option<Result<Vec<DocOp>, String>>
     }
 }
 
+/// BS bs の口 port の先の頭の空気 [mm]（空気が無ければ 0）。BS でなければ None
+pub(crate) fn lead_air(p: &Project, bs: &str, port: usize) -> Option<f64> {
+    let ports = ports_of(p, bs)?;
+    match port_ref(&ports, port)?.first() {
+        Some(Block::Air { t, .. }) => Some(*t),
+        _ => Some(0.0),
+    }
+}
+
 /// 並びが合流か分岐した BS で終わる（合流を足せない）
 pub fn ends(list: &[Block]) -> bool {
     match list.last() {
@@ -150,29 +159,137 @@ fn set_ports(bs: &str, ports: &Ports) -> Result<Vec<DocOp>, String> {
     }])
 }
 
-/// 並び（最上位か BS の口の先。群の中は None）のうち id のブロックの入っている並びと番号、最上位の並びか
+/// 並び（最上位・BS の口の先）のうち id のブロックの入っている並びと番号（群の中なら、その並びの中の群の番号）、
+/// 最上位の並びか。in_group なら群の中の並びと番号
 fn parent<'x>(
     blocks: &'x mut Vec<Block>,
     id: &str,
     top: bool,
+    in_group: bool,
 ) -> Option<(&'x mut Vec<Block>, usize, bool)> {
     if let Some(i) = blocks.iter().position(|b| b.id() == id) {
         return Some((blocks, i, top));
     }
     // 借用を分けるため、入っている枝を先に探す
     let at = blocks.iter().position(|b| contains(b, id))?;
+    if !in_group && matches!(blocks[at], Block::Group { .. }) {
+        return Some((blocks, at, top));
+    }
     match &mut blocks[at] {
+        Block::Group { blocks, .. } => parent(blocks, id, false, true),
         Block::Splitter { spec, .. } => {
             let p = &mut spec.ports;
             for l in [&mut p.b, &mut p.c, &mut p.d] {
                 if l.iter().any(|b| b.id() == id || contains(b, id)) {
-                    return parent(l, id, false);
+                    return parent(l, id, false, in_group);
                 }
             }
             None
         }
         _ => None,
     }
+}
+
+/// 中身が BS bs と空気だけの群の id
+fn lone_group(blocks: &[Block], bs: &str) -> Option<String> {
+    blocks.iter().find_map(|b| match b {
+        Block::Group { id, blocks, .. } => {
+            let lone = blocks.iter().any(|x| x.id() == bs)
+                && blocks
+                    .iter()
+                    .all(|x| x.id() == bs || matches!(x, Block::Air { .. }));
+            if lone {
+                Some(id.clone())
+            } else {
+                lone_group(blocks, bs)
+            }
+        }
+        Block::Splitter { spec, .. } => [&spec.ports.b, &spec.ports.c, &spec.ports.d]
+            .into_iter()
+            .find_map(|l| lone_group(l, bs)),
+        _ => None,
+    })
+}
+
+/// 群の中の BS bs を 1 段外の並びへ出す（組合せの `set_branched` と同じ）。群の頭の BS は後の空気ごと群の前へ
+/// （残りは群のまま。群が空になれば群を消し、群の中の空気は並びに残す）、途中の BS はその後の群の中身ごと群の後ろへ（群の外の要素として）。
+/// 出したら true
+fn lift(list: &mut Vec<Block>, bs: &str) -> bool {
+    let air = |b: &Block| matches!(b, Block::Air { .. });
+    for g in 0..list.len() {
+        let (j, head) = match &mut list[g] {
+            Block::Group { blocks, .. } => match blocks.iter().position(|b| b.id() == bs) {
+                Some(j) => (j, blocks[..j].iter().all(air)),
+                None if lift(blocks, bs) => return true,
+                None => continue,
+            },
+            Block::Splitter { spec, .. } => {
+                let p = &mut spec.ports;
+                if [&mut p.b, &mut p.c, &mut p.d]
+                    .into_iter()
+                    .any(|l| lift(l, bs))
+                {
+                    return true;
+                }
+                continue;
+            }
+            _ => continue,
+        };
+        let Block::Group { blocks, .. } = &mut list[g] else {
+            return false;
+        };
+        let out: Vec<Block> = if head {
+            let end = if blocks.get(j + 1).is_some_and(air) {
+                j + 2
+            } else {
+                j + 1
+            };
+            blocks.drain(j..end).collect()
+        } else {
+            blocks.drain(j..).collect()
+        };
+        let empty = blocks.iter().all(air);
+        if head {
+            // 空になった群は消す（群の前の空気は並びに残す）
+            if empty {
+                let Block::Group { blocks, .. } = list.remove(g) else {
+                    return false;
+                };
+                let n = blocks.len();
+                list.splice(g..g, blocks);
+                list.splice(g + n..g + n, out);
+                return true;
+            }
+            list.splice(g..g, out);
+        } else {
+            list.splice(g + 1..g + 1, out);
+        }
+        return true;
+    }
+    false
+}
+
+/// 並び blocks の中（群・口の先も）の id のブロック
+fn find_block_mut<'x>(blocks: &'x mut [Block], id: &str) -> Option<&'x mut Block> {
+    for b in blocks {
+        if b.id() == id {
+            return Some(b);
+        }
+        let kids: Vec<&mut Vec<Block>> = match b {
+            Block::Group { blocks, .. } => vec![blocks],
+            Block::Splitter { spec, .. } => {
+                let p = &mut spec.ports;
+                vec![&mut p.b, &mut p.c, &mut p.d]
+            }
+            _ => Vec::new(),
+        };
+        for l in kids {
+            if let Some(x) = find_block_mut(l, id) {
+                return Some(x);
+            }
+        }
+    }
+    None
 }
 
 /// b の中（群・口の先）に id のブロックがある
@@ -222,12 +339,20 @@ fn branch_ops(p: &Project, bs: &str, on: bool) -> Option<Result<Vec<DocOp>, Stri
             };
         }
     }
+    // 中身が BS（と空気）だけの群は先に解く（群を指す状態の値などの参照ごと。組合せも群を落とす）
+    while let Some(g) = on.then(|| lone_group(&p1.blocks, bs)).flatten() {
+        let un = vec![DocOp::Ungroup { group: g }];
+        p1 = match apply(&p1, &un) {
+            Ok(q) => q,
+            Err(e) => return Some(Err(e)),
+        };
+        ops.extend(un);
+    }
     let mut p2 = p1.clone();
-    let (list, i, top) = parent(&mut p2.blocks, bs, true)?;
-    let Some(Block::Splitter { spec, .. }) = list.get_mut(i) else {
-        return None;
-    };
     if on {
+        // 分岐のある BS は並びの最後で、群に入れない: 群から出す
+        while lift(&mut p2.blocks, bs) {}
+        let (list, i, top) = parent(&mut p2.blocks, bs, true, false)?;
         let mut rest = list.split_off(i + 1);
         // 最上位の並びの最後の検出器は系の物で、並びに残す
         let det = if top {
@@ -261,6 +386,13 @@ fn branch_ops(p: &Project, bs: &str, on: bool) -> Option<Result<Vec<DocOp>, Stri
         spec.ports = ps;
         list.extend(det);
     } else {
+        // 既定の口の先は BS の後へ。群の中の BS なら群の後ろへ（組合せと同じ。分岐した BS は群の最後）
+        let (list, i, _) = parent(&mut p2.blocks, bs, true, false)?;
+        let Some(Block::Splitter { spec, .. }) =
+            find_block_mut(std::slice::from_mut(&mut list[i]), bs)
+        else {
+            return None;
+        };
         let mut ps = std::mem::take(&mut spec.ports);
         let back = std::mem::take(port_mut(&mut ps, port)?);
         list.splice(i + 1..i + 1, back);
@@ -271,7 +403,7 @@ fn branch_ops(p: &Project, bs: &str, on: bool) -> Option<Result<Vec<DocOp>, Stri
     }))
 }
 
-/// 編集 e を組合せ c に当てる（前の当て方。操作にできない形と照合の試験に）
+/// 編集 e を組合せ c に当てる（前の当て方。照合の試験に）
 pub fn port_on_combo(c: &mut Combo, e: &PortEdit) {
     let bs = match e {
         PortEdit::Branch { bs, .. }

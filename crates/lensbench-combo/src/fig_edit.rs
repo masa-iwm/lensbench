@@ -10,6 +10,7 @@ use crate::combo::{Combo, ElemKind, Pick};
 use crate::combo_tree::Gap;
 use crate::doc_edit::{air_ops, nested, path_to, remove_elem_ops, reverse_ops, swap_ops};
 use crate::elem_doc::ElemDoc;
+use crate::port_edit::{port_ops, PortEdit};
 
 /// 図・キーの編集 1 つ
 #[derive(Debug, Clone, PartialEq)]
@@ -60,14 +61,15 @@ pub enum FigEdit {
 /// 行の前と後の間隔（無い側は None）
 pub type Gaps = (Option<f64>, Option<f64>);
 
-/// 間隔の当て先: 行の後の空気か前の絞りの後の空気
+/// 間隔の当て先: 行の後の空気か前の絞りの後の空気、BS（id）の口の先の頭の空気（口の番号）
 enum At {
     Row(usize),
     Stop,
+    Port(String, usize),
 }
 
-/// 編集 e を文書 p の操作にする（状態 state を選んでいればその状態の値）。操作にできない形（BS の口の先の頭の
-/// 空気など）は None
+/// 編集 e を文書 p の操作にする（状態 state を選んでいればその状態の値）。行・要素が無いなど当てる先が無ければ
+/// None
 pub fn fig_ops(
     p: &Project,
     state: Option<&str>,
@@ -76,8 +78,9 @@ pub fn fig_ops(
     let rs = rows::rows(p);
     let id = |k: usize| rs.get(k).map(|r| r.id.as_str()).filter(|x| !x.is_empty());
     match e {
-        FigEdit::Gap { k: None, t } => stop_gap(p, *t),
-        FigEdit::Gap { k: Some(k), t } => gap(p, &rs, state, &At::Row(*k), *t),
+        // 前の絞りが無ければ当てる間隔は無い（組合せは文書に出ない覚えた値に書いていた）
+        FigEdit::Gap { k: None, t } => Some(stop_gap(p, *t).unwrap_or(Ok(Vec::new()))),
+        FigEdit::Gap { k: Some(k), t } => gap(p, &rs, state, &after_of(&rs, *k)??, *t),
         FigEdit::Shift { k, d } => {
             let before = before_of(p, &rs, *k)?;
             let after = after_of(&rs, *k)?;
@@ -87,7 +90,7 @@ pub fn fig_ops(
                 let v = gap_val(&q, &rs, state, &b)?;
                 let v = match b {
                     At::Stop => (v + d).max(0.0),
-                    At::Row(_) => v + d,
+                    _ => v + d,
                 };
                 let more = match gap(&q, &rs, state, &b, v)? {
                     Ok(o) => o,
@@ -147,7 +150,7 @@ pub fn fig_ops(
             if let (Some(b), Some(v)) = (before_of(p, &rs, *k)?, from.0) {
                 let v = match b {
                     At::Stop => (v + d).max(0.0),
-                    At::Row(_) => v + d,
+                    _ => v + d,
                 };
                 let more = match gap(&q, &rs, state, &b, v)? {
                     Ok(o) => o,
@@ -185,7 +188,7 @@ pub fn fig_ops(
             air,
             split,
         } => insert_ops(p, &rs, state, *at, pick, *air, *split),
-        FigEdit::MakeStop => make_stop_ops(p).map(Ok),
+        FigEdit::MakeStop => Some(Ok(make_stop_ops(p).unwrap_or_default())),
     }
 }
 
@@ -225,7 +228,8 @@ pub fn new_id(p: &Project, pick: &Pick) -> String {
 }
 
 /// 行 at の前に pick を差し込む操作（[`FigEdit::Insert`]、組合せの `insert_chain_with` と同じ）。足した要素は群の
-/// 外（群の頭の前・群の後ろ）。群の途中・BS の口の先の頭・口の先の並びの最後は操作にしない（None）
+/// 外（群の頭の前・群の後ろ）、群の途中は群の中（その要素の前）。BS の口の先の頭は頭の空気の後、口の先の並びの最後は
+/// 並びの最後（合流の前）
 fn insert_ops(
     p: &Project,
     rs: &[Row],
@@ -242,27 +246,42 @@ fn insert_ops(
         at -= 1;
     }
     let id = new_id(p, pick);
-    let block = Box::new(pick.out_block(&id));
     let mut ops = Vec::new();
     let mut new_air = air;
+    // 前の空気を分ける（前の絞りの後の空気は分けない）。最後の行の後は、分岐した BS の出る口の先の頭の空気
     let before = if at < n {
-        // 前の空気を分ける（前の絞りの後の空気は分けない。BS の口の先の頭の空気は操作にしない）
-        if split && at > 0 {
-            if let Some(b) = before_of(p, rs, at)? {
-                let half = gap_val(p, rs, state, &b)? / 2.0;
-                match gap(p, rs, state, &b, half)? {
-                    Ok(o) => ops.extend(o),
-                    Err(e) => return Some(Err(e)),
+        (at > 0).then(|| before_of(p, rs, at)).flatten()
+    } else {
+        rs.last().and_then(|r| match after_of(rs, n - 1) {
+            Some(Some(a @ At::Port(..))) if nested(&r.block) => Some(Some(a)),
+            _ => None,
+        })
+    };
+    let mut q = p.clone();
+    if split {
+        if let Some(Some(b)) = &before {
+            let half = gap_val(p, rs, state, b)? / 2.0;
+            match gap(p, rs, state, b, half)? {
+                Ok(o) => {
+                    q = match apply(p, &o) {
+                        Ok(q) => q,
+                        Err(e) => return Some(Err(e)),
+                    };
+                    ops.extend(o);
                 }
-                new_air = half;
+                Err(e) => return Some(Err(e)),
             }
+            new_air = half;
         }
-        // 群の頭なら群の前へ（群の途中は操作にしない）。道の段は（入っている並び, id, 並びの頭か, 最後か）
+    }
+    let block = Box::new(pick.out_block(&id));
+    let before = if at < n {
+        // 群の頭なら群の前へ（群の途中は群の中へ）。道の段は（入っている並び, id, 並びの頭か, 最後か）
         let path = path_to(&p.blocks, &rs[at].id)?;
         let mut cur = path.len() - 1;
         while !path[cur].0.is_empty() && !path[cur].0.contains('/') {
             if !path[cur].2 {
-                return None;
+                break;
             }
             cur -= 1;
         }
@@ -270,15 +289,37 @@ fn insert_ops(
     } else if n == 0 {
         before_detector(p)?
     } else {
-        // 最後の行の後: 最上位の並びの最後（群の最後なら群の後ろ、検出器の前）。分岐した BS の後・口の先の並びの最後は操作に
-        // しない
+        // 最後の行の後: 分岐した BS なら出る口の先の頭、口の先の並びの中なら並びの最後（合流の前）へ。最上位の並びなら
+        // 最後（群の最後なら群の後ろ、検出器の前）
         let last = &rs[n - 1];
-        if nested(&last.block) {
-            return None;
-        }
-        let path = path_to(&p.blocks, &last.id)?;
-        if path.iter().any(|x| x.0.contains('/')) || !path.iter().skip(1).all(|x| x.3) {
-            return None;
+        let port = if nested(&last.block) {
+            Some((last.id.clone(), last.port?))
+        } else {
+            let path = path_to(&p.blocks, &last.id)?;
+            let inner = path.iter().rposition(|x| x.0.contains('/'));
+            let from = inner.map_or(1, |i| i + 1);
+            if !path.iter().skip(from).all(|x| x.3) {
+                return None;
+            }
+            inner.and_then(|i| port_of(p, &path[i].1))
+        };
+        if let Some((bs, port)) = port {
+            let mut pk = pick.clone();
+            pk.after = vec![crate::combo::Air::new(new_air)];
+            return Some(
+                port_ops(
+                    &q,
+                    &PortEdit::Add {
+                        bs,
+                        port,
+                        pick: Box::new(pk),
+                    },
+                )?
+                .map(|o| {
+                    ops.extend(o);
+                    ops
+                }),
+            );
         }
         before_detector(p)?
     };
@@ -317,26 +358,37 @@ fn make_stop_ops(p: &Project) -> Option<Vec<DocOp>> {
     Some(vec![DocOp::ReplaceBlocks { blocks }])
 }
 
-/// 行の後の間隔が要素の後の空気（往路を戻る鏡・合流は None で間隔なし、分岐した BS の口の先の頭の空気は操作に
-/// しない）
+/// 行の後の間隔: 要素の後の空気（往路を戻る鏡・合流は None で間隔なし）。分岐した BS は出る口の先の頭の空気
 fn after_of(rs: &[Row], k: usize) -> Option<Option<At>> {
     let r = rs.get(k)?;
     match &r.block {
+        b @ Block::Splitter { .. } if nested(b) => Some(Some(At::Port(r.id.clone(), r.port?))),
         b if nested(b) => None,
         Block::Mirror { back: true, .. } | Block::Join { .. } => Some(None),
         _ => Some(Some(At::Row(k))),
     }
 }
 
-/// 行の前の間隔（最初の行は前の絞りの後、BS の口 D の先の頭は操作にしない）
+/// 行の前の間隔（最初の行は前の絞りの後、BS の口 D の先の頭は口の先の頭の空気）
 fn before_of(p: &Project, rs: &[Row], k: usize) -> Option<Option<At>> {
     if k == 0 {
         return Some(rows::lead_stop(p).then_some(At::Stop));
     }
-    if rs.get(k)?.lead.is_some() {
-        return None;
+    let r = rs.get(k)?;
+    if r.lead.is_some() {
+        let (bs, port) = port_of(p, &r.id)?;
+        return Some(Some(At::Port(bs, port)));
     }
     after_of(rs, k - 1)
+}
+
+/// id のブロックが入っている、いちばん内の BS の口の先の並び（BS の id と口の番号）。口の先に無ければ None
+fn port_of(p: &Project, id: &str) -> Option<(String, usize)> {
+    let path = path_to(&p.blocks, id)?;
+    let at = &path.iter().rev().find(|x| x.0.contains('/'))?.0;
+    let (bs, port) = at.rsplit_once('/')?;
+    let port = ["b", "c", "d"].iter().position(|x| *x == port)?;
+    Some((bs.to_string(), port))
 }
 
 /// 間隔の今の値（状態の値）
@@ -350,6 +402,7 @@ fn gap_val(p: &Project, rs: &[Row], state: Option<&str>, at: &At) -> Option<f64>
             let id = rs.get(*k).map(|r| r.id.as_str())?;
             Some(ElemDoc::read(p, state, id)?.air)
         }
+        At::Port(bs, port) => crate::port_edit::lead_air(p, bs, *port),
     }
 }
 
@@ -370,6 +423,14 @@ fn gap(
             }
             air_ops(p, &r.id, state, Some(t)).map(Ok)
         }
+        At::Port(bs, port) => port_ops(
+            p,
+            &PortEdit::Air {
+                bs: bs.clone(),
+                port: *port,
+                t,
+            },
+        ),
     }
 }
 
@@ -415,7 +476,7 @@ fn nudge(c: &mut Combo, k: usize, vert: usize, xz: bool, d: f64, a: f64) {
     c.set_place(&l, st.as_deref(), pl);
 }
 
-/// 組合せの写しに同じ編集を当てる（操作にできない形の前の当て方。5d-3 で消す）
+/// 組合せの写しに同じ編集を当てる（前の当て方。照合の試験と、窓が同じフレームで積んだ編集の後の値を読むのに。5d-3e で消す）
 pub fn fig_on_combo(c: &mut Combo, e: &FigEdit) {
     match e {
         FigEdit::Gap { k: None, t } => *c.stop_gap_mut() = *t,

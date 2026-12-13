@@ -571,10 +571,12 @@ impl Core {
         }
     }
 
-    /// 図・キーの編集を当てる: 文書の操作で（操作にできない形は前と同じく組合せの写しで）、ロックは見え方で
+    /// 図・キーの編集を当てる: 文書の操作で、ロックは見え方で。正が無ければ（組合せが文書に書けない）当てずに理由を出す
     pub(super) fn apply_fig(&mut self, a: crate::combo::FigAct) {
         use lensbench_combo::combo::Pick;
-        use lensbench_combo::fig_edit::{fig_on_combo, fig_ops, new_id, FigEdit};
+        use lensbench_combo::fig_edit::{fig_ops, new_id, FigEdit};
+        let unwritable = || tr("The combination can't be written as a project").to_string();
+        let cant = || tr("This value cannot be changed here").to_string();
         let e = match a {
             crate::combo::FigAct::Lock(k) => {
                 let Some(id) = self.d.doc.view().ids().get(k).cloned() else {
@@ -592,18 +594,13 @@ impl Core {
                     self.apply_doc_ops(&ops)
                 }
             }),
-            crate::combo::FigAct::Port(e) => {
-                use lensbench_combo::port_edit::{port_on_combo, port_ops};
-                match self.d.doc.truth().and_then(|t| port_ops(&t, &e)) {
-                    Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
-                    // 操作にできない形（群の中の BS の分岐を作る・やめる）は前と同じく組合せの写しで
-                    None => {
-                        let mut c = self.d.doc.combo().clone();
-                        port_on_combo(&mut c, &e);
-                        self.apply_combo(c)
-                    }
-                }
-            }
+            crate::combo::FigAct::Port(e) => match self.d.doc.truth_ref() {
+                // 当てる先が無い（BS が無い）編集は断る
+                Some(t) => lensbench_combo::port_edit::port_ops(t, &e)
+                    .ok_or_else(cant)
+                    .and_then(|ops| ops.and_then(|ops| self.apply_doc_ops(&ops))),
+                None => Err(unwritable()),
+            },
             crate::combo::FigAct::State(st) => {
                 let mut v = self.d.doc.gui_view().clone();
                 v.state = st;
@@ -643,13 +640,12 @@ impl Core {
                     FigEdit::Swap { k, .. } => self.d.doc.view().ids().get(*k).cloned(),
                     _ => None,
                 };
-                let r = match t.and_then(|t| fig_ops(&t, st.as_deref(), &e)) {
-                    Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
-                    None => {
-                        let mut c = self.d.doc.combo().clone();
-                        fig_on_combo(&mut c, &e);
-                        self.apply_combo(c)
-                    }
+                // 当てる先が無い（行が無い・間隔の無い所）編集は断る
+                let r = match t {
+                    Some(t) => fig_ops(&t, st.as_deref(), &e)
+                        .ok_or_else(cant)
+                        .and_then(|ops| ops.and_then(|ops| self.apply_doc_ops(&ops))),
+                    None => Err(unwritable()),
                 };
                 if let (Ok(()), Some(id)) = (&r, sel) {
                     let k = self.d.doc.view().ids().iter().position(|x| *x == id);
@@ -692,62 +688,42 @@ impl Core {
         }
     }
 
-    /// 図の編集の並び edits を全部当てるか、何も当てない。どれも文書の操作にできれば、当てた文書に順に積んだ操作を
-    /// 1 回で当てる（元に戻すの段も 1 つ）。できない形が混じれば 1 つずつ当て（[`Core::apply_fig`]）、途中で
-    /// 断られたら前の文書に戻す。足した要素は id で選ぶ。当てたら true
+    /// 図の編集の並び edits を全部当てるか、何も当てない: 当てた文書に順に積んだ操作を 1 回で当てる（元に戻すの段も
+    /// 1 つ）。足した要素は id で選ぶ。当てたら true
     fn apply_figs(&mut self, edits: Vec<lensbench_combo::fig_edit::FigEdit>) -> bool {
         use lensbench_combo::fig_edit::{fig_ops, new_id, FigEdit};
         let st = self.d.doc.gui_view().state.clone();
-        let seq = self.d.doc.truth().and_then(|t| {
-            let sel = edits.iter().find_map(|e| match e {
-                FigEdit::Insert { pick, .. } => Some(new_id(&t, pick)),
-                _ => None,
-            });
-            let (mut d, mut all) = (t, Vec::new());
-            for e in &edits {
-                let ops = fig_ops(&d, st.as_deref(), e)?;
-                let r = ops.and_then(|ops| {
+        let seq = match self.d.doc.truth() {
+            Some(t) => {
+                let sel = edits.iter().find_map(|e| match e {
+                    FigEdit::Insert { pick, .. } => Some(new_id(&t, pick)),
+                    _ => None,
+                });
+                let (mut d, mut all) = (t, Vec::new());
+                let r = edits.iter().try_for_each(|e| {
+                    let ops = fig_ops(&d, st.as_deref(), e)
+                        .ok_or_else(|| tr("This value cannot be changed here").to_string())??;
                     d = lensbench_project::doc_ops::apply(&d, &ops)?;
                     all.extend(ops);
                     Ok(())
                 });
-                if let Err(e) = r {
-                    return Some(Err(e));
-                }
+                r.map(|()| (all, sel))
             }
-            Some(Ok((all, sel)))
+            None => Err(tr("The combination can't be written as a project").to_string()),
+        };
+        let r = seq.and_then(|(ops, sel)| {
+            self.apply_doc_ops(&ops)?;
+            let k = sel.and_then(|id| self.d.doc.view().ids().iter().position(|x| *x == id));
+            if let Some(k) = k {
+                self.d.p.combo_view.select(k);
+            }
+            Ok(())
         });
-        match seq {
-            Some(Ok((ops, sel))) => match self.apply_doc_ops(&ops) {
-                Ok(()) => {
-                    let k =
-                        sel.and_then(|id| self.d.doc.view().ids().iter().position(|x| *x == id));
-                    if let Some(k) = k {
-                        self.d.p.combo_view.select(k);
-                    }
-                    true
-                }
-                Err(e) => {
-                    self.fail(format!("{}: {e}", tr("The change could not be applied")));
-                    false
-                }
-            },
-            Some(Err(e)) => {
+        match r {
+            Ok(()) => true,
+            Err(e) => {
                 self.fail(format!("{}: {e}", tr("The change could not be applied")));
                 false
-            }
-            None => {
-                let (mark, fails) = (self.d.doc.mark(), self.fails);
-                for e in edits {
-                    self.apply_fig(crate::combo::FigAct::Edit(e));
-                    if self.fails != fails {
-                        if let Err(e) = self.back_to_doc(mark) {
-                            self.fail(e);
-                        }
-                        return false;
-                    }
-                }
-                true
             }
         }
     }
