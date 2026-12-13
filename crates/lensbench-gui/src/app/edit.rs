@@ -1,5 +1,5 @@
 //! 組合せの書き換えを送る形（[`Edit`]: 文書の操作と見え方）。Web 版の別の窓が元のタブへ送る（[`Msg::Edit`]）。
-//! 窓の欄は組合せの下書きに描き、描いた後すぐ差の操作で当てる（`Core::apply_draft`）
+//! 窓の編集は文書の操作と見え方で当てる（`Core::apply_doc_ops`・`apply_doc_view`）
 
 use super::*;
 use crate::gui_view::GuiView;

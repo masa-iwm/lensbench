@@ -31,8 +31,25 @@ impl Core {
                     ))
                     .clicked()
                 {
-                    let (_, ch) = self.d.doc.draft(|c| c.insert_plane(0));
-                    self.apply_draft(ch);
+                    use lensbench_combo::combo::{ElemKind, Pick};
+                    use lensbench_combo::fig_edit::{fig_ops, FigEdit};
+                    let e = FigEdit::Insert {
+                        at: 0,
+                        pick: Box::new(Pick::new(ElemKind::Surfaces)),
+                        air: 0.0,
+                        split: false,
+                    };
+                    let r = match self.d.doc.truth_ref() {
+                        Some(t) => fig_ops(t, None, &e)
+                            .ok_or_else(|| tr("This value cannot be changed here").to_string())
+                            .and_then(|ops| ops.and_then(|ops| self.apply_doc_ops(&ops))),
+                        None => {
+                            Err(tr("The combination can't be written as a project").to_string())
+                        }
+                    };
+                    if let Err(why) = r {
+                        self.fail(format!("{}: {why}", tr("The change could not be applied")));
+                    }
                 }
             }
             return;
@@ -449,25 +466,58 @@ impl Core {
         self.apply_combo(c)
     }
 
-    /// 像面までの空気（経路の最後の要素の後の間隔、状態を選んでいれば状態の値）を t にする。文書の操作で当て
-    /// （[`Core::apply_writes`]）、最上位の往路を戻る鏡の後（戻った後の空気）だけ組合せの写しで
+    /// 像面までの空気（経路の最後の要素の後の間隔、状態を選んでいれば状態の値）を t にする。文書の操作で当てる
+    /// （[`Core::apply_writes`]）。最後が最上位の往路を戻る鏡なら、鏡の後の空気（戻った後の空気。無ければ基本の値で
+    /// 置く。状態を選んでいて空気が無いときは断る。前の当て方は組合せが状態の値を作っていた）
     pub(super) fn set_image_gap(&mut self, t: f64) -> Result<(), String> {
-        let c = self.d.doc.combo();
-        let Some(last) = c.chain().pop() else {
-            return Ok(());
-        };
-        if last.after.is_none() {
-            return self
-                .edit_combo(|c| Ok(c.image_gap().map(|mut g| *g = t)))
-                .map(|_| ());
-        }
-        let k = c.chain().len() - 1;
-        let m = self.face_map(&[]);
+        use lensbench_project::Block;
         let truth = self
             .d
             .doc
             .truth()
             .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
+        let rs = lensbench_project::rows::rows(&truth);
+        let Some(last) = rs.last() else {
+            return Ok(());
+        };
+        if matches!(
+            last.block,
+            Block::Mirror { back: true, .. } | Block::Join { .. }
+        ) {
+            // BS の口の先の中の鏡の後は像面までの間隔ではない（前の当て方と同じく何もしない）。群の中の鏡は群の後の空気
+            if last
+                .node
+                .0
+                .iter()
+                .any(|s| matches!(s, lensbench_project::expand::NodeStep::Arm(..)))
+            {
+                return Ok(());
+            }
+            // 鏡の後に空気が無ければ置く（基本の値。前の当て方と同じ）
+            let st = self.d.doc.gui_view().state.clone();
+            let ops = match lensbench_combo::doc_edit::air_ops(
+                &truth,
+                &last.id,
+                st.as_deref(),
+                Some(t),
+            ) {
+                Some(ops) => ops,
+                None if st.is_none() => {
+                    let mut f = serde_json::Map::new();
+                    f.insert("t".into(), t.into());
+                    // 群の最後の鏡は群の後ろ（いちばん外の群）
+                    let after = last.groups.first().unwrap_or(&last.id).clone();
+                    vec![lensbench_project::doc_ops::DocOp::SetAir {
+                        after: Some(after),
+                        fields: f,
+                    }]
+                }
+                None => return Err(tr("This value cannot be changed here").to_string()),
+            };
+            return self.apply_doc_ops(&ops);
+        }
+        let k = rs.len() - 1;
+        let m = self.face_map(&[]);
         let w = lensbench_combo::face_edit::FaceWrite::Gap { k, t };
         self.apply_writes(&truth, &m, vec![w])
     }

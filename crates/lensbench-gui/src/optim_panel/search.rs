@@ -474,11 +474,9 @@ pub(crate) fn result_glass_configs(r: &OptimizeView, n: usize) -> Vec<GlassApply
 pub(crate) enum GlassUndo {
     /// 系の面 j の材料（要素の面の材料）
     Base(usize, String),
-    /// 要素 id（文書で指せないときは組合せの場所 loc）の面 face（座標ブレークを除いた番号）の状態 state の
-    /// 材料の上書き。None は上書きが無かった
+    /// 要素 id の面 face（座標ブレークを除いた番号）の状態 state の材料の上書き。None は上書きが無かった
     State {
         id: String,
-        loc: crate::combo_tree::Loc,
         face: usize,
         state: String,
         old: Option<Value>,

@@ -215,3 +215,30 @@ fn insert_into_an_empty_system_goes_before_the_detector() {
     let x = serde_json::to_value(a.to_project().unwrap()).unwrap();
     assert!(x == y, "{}", diff(&x, &y, String::new()));
 }
+
+/// 空の系の「+ Add a surface」（平面 1 枚の面の並びを後の空気 0 で差し込む）が、組合せの `insert_plane(0)` と同じ
+#[test]
+fn adding_a_plane_to_an_empty_system_matches_the_combination() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let file = root.join("examples/projects/P27_power_budget.json");
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let mut c = Combo::from_project(&v, file.parent().unwrap()).unwrap();
+    while !c.chain().is_empty() {
+        c.remove_chain(0);
+    }
+    c.freeze_ids();
+    let p = c.to_project().unwrap();
+    let e = FigEdit::Insert {
+        at: 0,
+        pick: Box::new(Pick::new(ElemKind::Surfaces)),
+        air: 0.0,
+        split: false,
+    };
+    let ops = fig_ops(&p, None, &e).unwrap().unwrap();
+    let y = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
+    let mut a = c.clone();
+    a.insert_plane(0);
+    let x = serde_json::to_value(a.to_project().unwrap()).unwrap();
+    assert!(x == y, "{}", diff(&x, &y, String::new()));
+}

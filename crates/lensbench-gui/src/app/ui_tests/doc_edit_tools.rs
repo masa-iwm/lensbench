@@ -10,7 +10,24 @@ fn image_gap_goes_through_document_ops() {
     let _g = serial();
     let r = root();
     let mut n = 0;
+    // 群の最後の往路を戻る鏡（像面までの空気は群の後ろ）
+    let dir = std::env::temp_dir().join(format!("lb-image-gap-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(r.join("examples/projects/P4_double_pass.json")).unwrap(),
+    )
+    .unwrap();
+    let b = v["blocks"].as_array().unwrap().clone();
+    v["blocks"] =
+        serde_json::json!([b[0], b[1], {"type": "group", "id": "G", "blocks": [b[2], b[3], b[4]]}]);
+    let grouped = dir.join("mirror_in_group.json");
+    std::fs::write(&grouped, v.to_string()).unwrap();
+    let file = |f: &str| match f {
+        "mirror_in_group" => grouped.clone(),
+        _ => r.join(format!("examples/projects/{f}.json")),
+    };
     for (f, state) in [
+        ("mirror_in_group", None),
         ("P3_fold", None),
         ("P5_triplet_blocks", None),
         ("P6_states_focus_group", None),
@@ -18,11 +35,13 @@ fn image_gap_goes_through_document_ops() {
         ("P7_zmx_groups", None),
         ("P8_catalog_two", None),
         ("P11_flat_double_pass", None),
+        ("P12_tilted_flat_double_pass", None),
+        ("P14_tilted_spherical_double_pass", None),
         ("P17_zoom_three_groups", None),
         ("P20_mach_zehnder", None),
     ] {
         let mut h = harness(Args {
-            open: Some(r.join(format!("examples/projects/{f}.json"))),
+            open: Some(file(f)),
             glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
             lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
             ..Args::default()
@@ -472,7 +491,7 @@ fn glass_state_writes_go_through_document_ops() {
                 let mut old =
                     serde_json::to_value(crate::app::doc_file::doc_of(&c).unwrap()).unwrap();
                 let w = [(st.clone(), Some(json!("N-SF5")))];
-                let got = core.state_materials(&s.loc, id, 0, &w).expect(f);
+                let got = core.state_materials(id, 0, &w).expect(f);
                 assert_eq!(got, *id, "{f}");
                 let mut new = serde_json::to_value(core.d.doc.truth().expect("truth")).unwrap();
                 for v in [&mut old, &mut new] {
@@ -482,7 +501,6 @@ fn glass_state_writes_go_through_document_ops() {
                 // ガラスの置き換えの元に戻すの道で戻す
                 core.undo_glass(&[crate::optim_panel::GlassUndo::State {
                     id: got,
-                    loc: s.loc.clone(),
                     face: 0,
                     state: st.clone(),
                     old: before,

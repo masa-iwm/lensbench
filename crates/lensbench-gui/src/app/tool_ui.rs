@@ -345,12 +345,11 @@ impl Core {
                     .iter()
                     .map(|(n, m)| (n.clone(), Some(json!(m))))
                     .collect();
-                match self.state_materials(&loc, &id, face, &writes) {
+                match self.state_materials(&id, face, &writes) {
                     Ok(id) => {
                         undo.extend(plan.writes.into_iter().zip(olds).map(|((n, _), old)| {
                             GlassUndo::State {
                                 id: id.clone(),
-                                loc: loc.clone(),
                                 face,
                                 state: n,
                                 old,
@@ -401,7 +400,7 @@ impl Core {
                     base.push((*j, m.clone()));
                     i += 1;
                 }
-                GlassUndo::State { id, loc, face, .. } => {
+                GlassUndo::State { id, face, .. } => {
                     let mut w = Vec::new();
                     while let Some(GlassUndo::State {
                         id: x,
@@ -417,7 +416,7 @@ impl Core {
                         w.push((state.clone(), old.clone()));
                         i += 1;
                     }
-                    if let Err(e) = self.state_materials(loc, id, *face, &w) {
+                    if let Err(e) = self.state_materials(id, *face, &w) {
                         self.fail(e);
                     }
                 }
@@ -433,12 +432,10 @@ impl Core {
         }
     }
 
-    /// 要素 id（id が無ければ組合せの場所 loc）の面 face の、状態ごとの材料の上書き writes（状態, 値。None は
-    /// 上書きをやめる）を文書の操作で当てる。文書で指せない要素（id の無い要素）は組合せの写しに当て、付けた id を
-    /// 返す（元に戻すときはその id で指す）
+    /// 要素 id の面 face の、状態ごとの材料の上書き writes（状態, 値。None は上書きをやめる）を文書の操作で当てる。
+    /// 当てた要素の id を返す（元に戻すときはその id で指す）。id の無い要素（開いた文書の要素はいつも id を持つ）は断る
     pub(super) fn state_materials(
         &mut self,
-        loc: &[usize],
         id: &str,
         face: usize,
         writes: &[(String, Option<Value>)],
@@ -466,21 +463,7 @@ impl Core {
             self.apply_doc_ops(&ops?)?;
             return Ok(id.to_string());
         }
-        // 文書で指せない要素: 組合せの写しに書く（書くと要素に id が付く）
-        let mut fixed = id.to_string();
-        self.edit_combo(|c| {
-            if let Some(x) = c.freeze_elem(loc) {
-                fixed = x;
-            }
-            for (n, v) in writes {
-                match v {
-                    Some(v) => c.set_state_edit(loc, n, face, "material", v.clone()),
-                    None => c.clear_state_edit(loc, n, face, "material"),
-                }
-            }
-            Ok(())
-        })?;
-        Ok(fixed)
+        Err(tr("This value cannot be changed here").to_string())
     }
 
     /// 組合せの系の設定
@@ -663,7 +646,7 @@ impl Core {
 
     /// カタログのパネルの編集を当てる: 玉を足すのは図の編集（[`Core::apply_fig`]、足した要素を選ぶ）、機構部品は
     /// 並びの差の操作、差し替えは要素のブロックの置き換え（`replace_block`、id を型番から付け直すなら
-    /// `rename_block`）。文書で指せない要素（id の無い要素）の差し替えは組合せの写しで
+    /// `rename_block`）
     pub(super) fn apply_cat(&mut self, e: crate::combo_doc::CatEdit) {
         use crate::combo_doc::CatEdit;
         match e {
@@ -743,15 +726,10 @@ impl Core {
             .get(k)
             .cloned()
             .unwrap_or_default();
+        // id の無い要素（開いた文書の要素はいつも id を持つ）・正が無いときは断る
         let t = self.d.doc.truth().filter(|_| !id.is_empty());
         let Some(t) = t else {
-            return self.edit_combo(|c| {
-                let x = c
-                    .el_mut(k)
-                    .ok_or_else(|| tr("This value cannot be changed here"))?;
-                *x = p;
-                Ok(())
-            });
+            return Err(tr("This value cannot be changed here").to_string());
         };
         let mut ops = vec![DocOp::ReplaceBlock {
             block: id.clone(),

@@ -2,22 +2,24 @@
 //! 値は組合せの系の設定（`Combo::sys` の `beams`）にプロジェクトの形のまま持ち、保存・読み込みはそのまま往復する
 
 use egui::{RichText, Ui};
-use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::edit_ops::BlockFace;
 use lensbench_project::{Beam, BeamRole, Project};
 
+#[cfg(test)]
 use super::Combo;
 
 pub(crate) mod finishes;
 use crate::i18n::{tr, trf};
 use crate::theme;
 
-/// 組合せの光束（無ければ空）
+/// 試験だけ: 組合せの光束（無ければ空）
+#[cfg(test)]
 pub(crate) fn beams_of(c: &Combo) -> Result<Vec<Beam>, String> {
     Ok(c.sys.beams.clone())
 }
 
-/// 光束を組合せに書く
+/// 試験だけ: 光束を組合せに書く
+#[cfg(test)]
 pub(crate) fn set_beams(c: &mut Combo, v: &[Beam]) {
     c.sys.beams = v.to_vec();
 }
@@ -73,23 +75,24 @@ fn new_name(has_state: impl Fn(&str) -> bool, v: &[Beam]) -> String {
         .unwrap_or_default()
 }
 
-/// 迷光の光束（BS の経路 path・折り返す面の並び turn）を足す（非順次の経路の表から）。同じ光束があれば足さない。
-/// 足した（か同じだった）光束の名前と、足したか
+/// 迷光の光束（BS の経路 path・折り返す面の並び turn）を文書 p に足す操作（非順次の経路の表から）。同じ光束が
+/// あれば足さない。足した（か同じだった）光束の名前と、操作（同じだったら空）
 pub(crate) fn add_stray(
-    c: &mut Combo,
+    p: &Project,
     path: Option<String>,
     turn: Vec<BlockFace>,
-) -> Result<(String, bool), String> {
-    let mut v = beams_of(c)?;
+) -> Result<(String, Vec<lensbench_project::doc_ops::DocOp>), String> {
+    let mut v = p.beams.clone();
     if let Some(b) = v
         .iter()
         .find(|b| b.path == path && b.turn == turn && b.state.is_none())
     {
-        return Ok((b.name.clone(), false));
+        return Ok((b.name.clone(), Vec::new()));
     }
+    let has_state = |n: &str| p.states.iter().any(|s| s.name == n);
     let name = (1..)
         .map(|k| format!("stray{k}"))
-        .find(|n| !v.iter().any(|b| b.name == *n) && !c.has_state(n))
+        .find(|n| !v.iter().any(|b| b.name == *n) && !has_state(n))
         .unwrap_or_default();
     v.push(Beam {
         name: name.clone(),
@@ -100,8 +103,7 @@ pub(crate) fn add_stray(
         turn,
         analyze: true,
     });
-    set_beams(c, &v);
-    Ok((name, true))
+    Ok((name, lensbench_combo::beam_doc::beam_ops(p, &v)?))
 }
 
 /// 道具の列の「光束」のメニュー: 文書 p の光束の一覧と、足す・消す・変える欄。変えたら新しい光束の並び
@@ -422,6 +424,7 @@ fn next_turn(last: &BlockFace, n: usize, lenses: &[String]) -> BlockFace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lensbench_combo::sys_parts::SysParts;
 
     /// 光束はプロジェクトの形のまま持ち、組合せのプロジェクトに書いて読み戻せる。誤りは一覧に出る
     #[test]
@@ -477,7 +480,13 @@ mod tests {
     /// 非順次の表から足す迷光の光束: 名前は stray1…、同じ光束は二度足さない
     #[test]
     fn add_stray_appends_once() {
-        let mut c = Combo::default();
+        use lensbench_project::doc_ops::apply;
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut p: Project = serde_json::from_str(
+            &std::fs::read_to_string(root.join("examples/projects/P19_tube_cage.json")).unwrap(),
+        )
+        .unwrap();
+        p.beams.clear();
         let t = BlockFace {
             block: "L1".into(),
             surface: 1,
@@ -485,18 +494,21 @@ mod tests {
             back: false,
             pass: 0,
         };
+        let add = |p: &mut Project, path: Option<&str>, turn: Vec<BlockFace>| {
+            let (name, ops) = add_stray(p, path.map(String::from), turn).unwrap();
+            let added = !ops.is_empty();
+            *p = apply(p, &ops).unwrap();
+            (name, added)
+        };
         assert_eq!(
-            add_stray(&mut c, Some("TT".into()), vec![t.clone()]),
-            Ok(("stray1".into(), true))
+            add(&mut p, Some("TT"), vec![t.clone()]),
+            ("stray1".into(), true)
         );
         assert_eq!(
-            add_stray(&mut c, Some("TT".into()), vec![t.clone()]),
-            Ok(("stray1".into(), false))
+            add(&mut p, Some("TT"), vec![t.clone()]),
+            ("stray1".into(), false)
         );
-        assert_eq!(
-            add_stray(&mut c, None, vec![t.clone()]),
-            Ok(("stray2".into(), true))
-        );
+        assert_eq!(add(&mut p, None, vec![t.clone()]), ("stray2".into(), true));
         // 2 回の折り返しは別の光束で、プロジェクトには並びで書く
         let two = vec![
             t.clone(),
@@ -505,22 +517,19 @@ mod tests {
                 ..t.clone()
             },
         ];
+        assert_eq!(add(&mut p, None, two.clone()), ("stray3".into(), true));
+        assert_eq!(add(&mut p, None, two), ("stray3".into(), false));
         assert_eq!(
-            add_stray(&mut c, None, two.clone()),
-            Ok(("stray3".into(), true))
-        );
-        assert_eq!(add_stray(&mut c, None, two), Ok(("stray3".into(), false)));
-        assert_eq!(
-            c.project()["beams"][2]["turn"],
+            serde_json::to_value(&p).unwrap()["beams"][2]["turn"],
             serde_json::json!([{"block": "L1", "surface": 1}, {"block": "L1", "surface": 0}])
         );
-        let v = beams_of(&c).unwrap();
+        let v = &p.beams;
         assert_eq!(v.len(), 3);
         assert_eq!(v[0].role, Some(BeamRole::Stray));
         assert!(
-            problems(|n| c.has_state(n), &v).is_empty(),
+            problems(|_| false, v).is_empty(),
             "{:?}",
-            problems(|n| c.has_state(n), &v)
+            problems(|_| false, v)
         );
     }
 

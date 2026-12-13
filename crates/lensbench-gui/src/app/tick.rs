@@ -266,14 +266,15 @@ impl App {
     fn nsc_request(&mut self, ctx: &egui::Context) {
         match crate::nsc_view::take_request(ctx) {
             Some(crate::nsc_view::NscAct::AddBeam { path, turn }) => {
-                let r = {
-                    let (r, ch) = self
-                        .c
-                        .d
-                        .doc
-                        .draft(|c| combo::beams::add_stray(c, path, turn));
-                    self.c.apply_draft(ch);
-                    r
+                let r = match self.c.d.doc.truth_ref() {
+                    Some(t) => combo::beams::add_stray(t, path, turn).and_then(|(name, ops)| {
+                        let added = !ops.is_empty();
+                        if added {
+                            self.c.apply_doc_ops(&ops)?;
+                        }
+                        Ok((name, added))
+                    }),
+                    None => Err(tr("The combination can't be written as a project").to_string()),
                 };
                 match r {
                     Ok((name, true)) => self.c.info(trf("Added the beam {}", &[&name])),
