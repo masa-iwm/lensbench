@@ -127,15 +127,6 @@ impl ComboDoc {
         })
     }
 
-    /// 組合せの中の古くなった印を外した写しと、外した面の上書きの数: 消した要素・空気の状態の値と、面の並びが
-    /// 変わった要素の面の上書き。変わらなければ None（呼び手が写しを当てる、`Core::tidy_combo`）
-    pub(crate) fn tidy(&self) -> Option<(Combo, usize)> {
-        let mut c = self.combo_.clone();
-        c.drop_stale_state_ids();
-        let n = c.drop_stale_edits();
-        (c != self.combo_).then_some((c, n))
-    }
-
     /// 試験だけ: 組合せを直接書く（次の [`ComboDoc::sync`] が差の操作にして正に当てる）
     #[cfg(test)]
     pub(crate) fn combo_mut(&mut self) -> &mut Combo {

@@ -235,8 +235,10 @@ pub(crate) fn menu(ui: &mut Ui, p: &Project) -> Option<Vec<Beam>> {
     (v != before).then_some(v)
 }
 
-/// tour の見本: 試験の腕（TR）と参照の腕（RR）の光束
-pub(crate) fn tour_sample(c: &mut Combo) {
+/// tour の見本: 試験の腕（TR）と参照の腕（RR）の光束にする操作
+pub(crate) fn tour_sample(
+    p: &lensbench_project::Project,
+) -> Result<Vec<lensbench_project::doc_ops::DocOp>, String> {
     let beam = |name: &str, path: &str, role| Beam {
         name: name.into(),
         path: Some(path.into()),
@@ -246,13 +248,13 @@ pub(crate) fn tour_sample(c: &mut Combo) {
         turn: Vec::new(),
         analyze: true,
     };
-    set_beams(
-        c,
+    lensbench_combo::beam_doc::beam_ops(
+        p,
         &[
             beam("test_arm", "TR", BeamRole::Sample),
             beam("ref_arm", "RR", BeamRole::Reference),
         ],
-    );
+    )
 }
 
 /// 道具の窓（[`tool_window`]）の開いているかを覚える id（レイアウトのパネルは 1 枚だけなので、パネルによらない）

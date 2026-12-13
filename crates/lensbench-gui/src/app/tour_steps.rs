@@ -117,10 +117,8 @@ impl App {
             }
             Step::ComboBeams => {
                 // 光束（試験・参照の腕）と仕上げ（縁・面）の行を入れ、道具の列の「光束」の窓を開く
-                self.tour_edit(|c| {
-                    combo::beams::tour_sample(c);
-                    combo::beams::finishes::tour_sample(c);
-                });
+                self.tour_ops(combo::beams::tour_sample);
+                self.tour_ops(combo::beams::finishes::tour_sample);
                 combo::beams::set_tool_window(ctx, "combo-beams", true);
                 self.c.d.overlay.items.clear();
                 self.dispatch(ctx, Msg::FocusKind(Kind::Layout));
@@ -215,14 +213,21 @@ impl App {
     /// 通し確認の段 States
     fn tour_states(&mut self, ctx: &egui::Context) {
         // 干渉計の組合せに状態を足し、状態だけの系の値（物体距離）と経路（参照の腕）にする
-        let mut c = self.c.d.doc.combo().clone();
-        c.set_state_names(&["参照"]);
-        c.state = Some("参照".into());
-        let mut s = c.snap();
-        s.object_distance = Some(200.0);
-        c.set_state_snap("参照", &s);
-        c.set_state_path("参照", Some("RR".into()));
-        self.tour_set(c);
+        self.tour_doc(|q| {
+            q.states = vec![lensbench_project::State {
+                name: "参照".into(),
+                system: serde_json::Map::from_iter([
+                    ("object_distance".to_string(), json!(200.0)),
+                    ("path".to_string(), json!("RR")),
+                ]),
+                ..Default::default()
+            }];
+        });
+        let mut v = self.c.d.doc.gui_view().clone();
+        v.state = Some("参照".into());
+        if let Err(e) = self.c.apply_doc_view(&[], v) {
+            self.c.fail(e);
+        }
         let p = self.c.d.doc.combo().project();
         self.c.build_combo(p);
         self.dispatch(ctx, Msg::FocusKind(Kind::SysSettings));
@@ -231,22 +236,22 @@ impl App {
     /// 通し確認の段 Coatings
     fn tour_coatings(&mut self, ctx: &egui::Context) {
         // 膜（フィルタ）の定義: バンドパスを定義して BS の膜にし、系の設定の膜の欄を開いて見せる
-        let mut c = self.c.d.doc.combo().clone();
-        c.sys.coatings.insert(
-            "BP633".into(),
-            lensbench_project::filter::CoatSpec::Bandpass {
-                center_nm: 633.0,
-                fwhm_nm: 10.0,
-                ideal: lensbench_project::filter::Ideal {
-                    t: 0.9,
-                    od: 4.0,
-                    width_nm: None,
-                    neff: 2.0,
-                    absorptive: false,
+        self.tour_doc(|q| {
+            q.coatings.insert(
+                "BP633".into(),
+                lensbench_project::filter::CoatSpec::Bandpass {
+                    center_nm: 633.0,
+                    fwhm_nm: 10.0,
+                    ideal: lensbench_project::filter::Ideal {
+                        t: 0.9,
+                        od: 4.0,
+                        width_nm: None,
+                        neff: 2.0,
+                        absorptive: false,
+                    },
                 },
-            },
-        );
-        self.tour_set(c);
+            );
+        });
         let p = self.c.d.doc.combo().project();
         self.c.build_combo(p);
         crate::coat_defs::focus(ctx);
@@ -315,15 +320,23 @@ impl App {
             .collect();
         pos.sort_by(|a, b| a.efl.total_cmp(&b.efl));
         b.lens_sel = b.lenses.iter().position(|l| Some(l) == pos.first());
-        self.tour_edit(|c| c.set_elems(Vec::new()));
+        self.tour_clear();
         // カタログのパネルと同じく、足した玉の後ろへ続けて足す編集を文書の操作で当てる
         for l in pos.iter().take(2) {
             self.c.d.doc.insert_after = self.c.d.p.combo_view.sel();
             let e = self.c.d.doc.add_row(l, &self.c.browser.lenses);
             self.c.apply_cat(e);
         }
-        if !self.c.d.doc.combo().elems().is_empty() {
-            self.tour_edit(|c| c.set_air_after(0, 3.0));
+        if !self.c.d.doc.view().rows.is_empty() {
+            let w = lensbench_combo::face_edit::FaceWrite::Gap { k: 0, t: 3.0 };
+            let m = self.c.face_map(&[]);
+            let r = match self.c.d.doc.truth() {
+                Some(t) => self.c.apply_writes(&t, &m, vec![w]),
+                None => Err(tr("The combination can't be written as a project").to_string()),
+            };
+            if let Err(e) = r {
+                self.c.fail(e);
+            }
         }
     }
 
@@ -549,18 +562,18 @@ impl App {
         self.dispatch(ctx, Msg::Lang(Lang::Ja));
         self.dispatch(ctx, Msg::Theme(Mode::Dark));
         self.dispatch(ctx, Msg::FocusKind(Kind::SysSettings));
-        let mut c = self.c.d.doc.combo().clone();
-        let mut f = c.fields();
-        if let Some(p) = f.last_mut() {
-            p.w = 0.5;
-        }
-        c.set_fields(&f);
-        c.sys.wavelengths.push(crate::sysset::Wave {
-            um: 0.55,
-            weight: 2.0,
+        self.tour_doc(|q| {
+            let f = &mut q.fields;
+            if !f.points.is_empty() {
+                f.weights.resize(f.points.len(), 1.0);
+                *f.weights.last_mut().expect("視野") = 0.5;
+            }
+            q.wavelengths.push(crate::sysset::Wave {
+                um: 0.55,
+                weight: 2.0,
+            });
+            q.aiming = crate::sysset::Aiming::Real;
         });
-        c.sys.aiming = crate::sysset::Aiming::Real;
-        self.tour_set(c);
     }
 
     /// 通し確認の段 Interferometer
@@ -639,20 +652,52 @@ impl App {
         self.dispatch(ctx, Msg::FocusKind(Kind::LensData));
     }
 
-    /// 通し確認の段の組合せの書き換え f を、写しに当てて正との差の操作で当てる（`Core::edit_combo`）
-    fn tour_edit(&mut self, f: impl FnOnce(&mut combo::Combo)) {
-        if let Err(e) = self.c.edit_combo(|c| {
-            f(c);
-            Ok(())
-        }) {
+    /// 通し確認の段の文書の書き換え f を、正の写しに当てて差の操作で当てる
+    fn tour_doc(&mut self, f: impl FnOnce(&mut lensbench_project::Project)) {
+        self.tour_ops(|t| {
+            let mut q = t.clone();
+            f(&mut q);
+            lensbench_project::doc_ops::diff(t, &q)
+        });
+    }
+
+    /// 通し確認の段の文書の操作（正から作る）を当てる
+    fn tour_ops(
+        &mut self,
+        f: impl FnOnce(
+            &lensbench_project::Project,
+        ) -> Result<Vec<lensbench_project::doc_ops::DocOp>, String>,
+    ) {
+        let r = match self.c.d.doc.truth() {
+            Some(t) => f(&t).and_then(|ops| self.c.apply_doc_ops(&ops)),
+            None => Err(tr("The combination can't be written as a project").to_string()),
+        };
+        if let Err(e) = r {
             self.c.fail(e);
         }
     }
 
-    /// 通し確認の段で書き換えた組合せの写し c を当てる（`Core::apply_combo`）
-    fn tour_set(&mut self, c: combo::Combo) {
-        if let Err(e) = self.c.apply_combo(c) {
-            self.c.fail(e);
-        }
+    /// 通し確認の段: 要素を全部外す（前の絞りとその後の空気は残す）。外すブロックを指す参照も消す
+    fn tour_clear(&mut self) {
+        self.tour_ops(|t| {
+            let air = matches!(t.blocks.get(1), Some(lensbench_project::Block::Air { .. }));
+            let keep = match lensbench_project::rows::lead_stop(t) {
+                true => 1 + usize::from(air),
+                false => 0,
+            };
+            let mut ops: Vec<_> = t.blocks[keep.min(t.blocks.len())..]
+                .iter()
+                .filter(|b| !b.id().is_empty())
+                .map(|b| lensbench_project::doc_ops::DocOp::RemoveBlock {
+                    block: b.id().to_string(),
+                    air: false,
+                })
+                .collect();
+            let mut q = lensbench_project::doc_ops::apply(t, &ops)?;
+            let q1 = q.clone();
+            q.blocks.truncate(keep);
+            ops.extend(lensbench_project::doc_ops::diff(&q1, &q)?);
+            Ok(ops)
+        });
     }
 }

@@ -647,13 +647,7 @@ pub fn plane_ops(p: &Project, before: &str) -> Option<(Vec<DocOp>, String)> {
         i -= 1;
     }
     let before = path[i].1.as_str();
-    let v = serde_json::to_value(p).ok()?;
-    let taken = lensbench_project::refs::ids(&v);
-    let base = crate::combo::ElemKind::Surfaces.prefix();
-    let id = (1..)
-        .map(|k| format!("{base}{k}"))
-        .find(|id| !taken.contains(id))?;
-    let block = Pick::new(crate::combo::ElemKind::Surfaces).out_block(&id);
+    let (block, id) = new_plane(p)?;
     let air = crate::combo::Air::new(0.0).block();
     let at = |b: Block| DocOp::InsertBlock {
         block: Box::new(b),
@@ -664,9 +658,50 @@ pub fn plane_ops(p: &Project, before: &str) -> Option<(Vec<DocOp>, String)> {
     Some((vec![at(block), at(air)], id))
 }
 
-/// 面の並び id（1 面）を外す操作: 面の厚さと後の空気を前の空気（状態ごとの値にも）か前の絞りの後の間隔に足し、
-/// 要素と後の空気を消す。外せなければ理由の誤り。前の間隔が前の要素の後の空気でも前の絞りの後でもない（群・BS の
-/// 口の先頭、最初の空気）か、後の空気に id があるときは None（GUI は組合せに当てる）
+/// 平面 1 枚の面の並びのブロックと id（`S1` から空いている番号。組合せが付ける名前と同じ）
+fn new_plane(p: &Project) -> Option<(Block, String)> {
+    let v = serde_json::to_value(p).ok()?;
+    let taken = lensbench_project::refs::ids(&v);
+    let base = crate::combo::ElemKind::Surfaces.prefix();
+    let id = (1..)
+        .map(|k| format!("{base}{k}"))
+        .find(|id| !taken.contains(id))?;
+    Some((
+        Pick::new(crate::combo::ElemKind::Surfaces).out_block(&id),
+        id,
+    ))
+}
+
+/// 経路の最後の要素の後（像面の前）に、平面 1 枚の面の並び（後の空気 0）を置く操作と id（組合せの
+/// `insert_plane(経路の数)`）。最後の要素の後の空気はそのままで、置いた面が像面の前の最後の面になる。最後が往路を
+/// 戻る鏡・合流なら、その前に置く。最後が分岐した BS なら今の経路の口の先に置く。要素が無ければ None
+pub fn plane_end_ops(p: &Project) -> Option<(Vec<DocOp>, String)> {
+    let last = lensbench_project::rows::rows(p).pop()?;
+    if matches!(
+        last.block,
+        Block::Mirror { back: true, .. } | Block::Join { .. }
+    ) {
+        return plane_ops(p, &last.id);
+    }
+    let key = match (&last.block, last.port) {
+        (Block::Splitter { spec, .. }, Some(port)) if !spec.ports.is_empty() => {
+            format!("{}/{}", last.id, ["b", "c"][port.min(1)])
+        }
+        _ => crate::row_list::home(p, &last.id)?.0,
+    };
+    let (block, id) = new_plane(p)?;
+    let mut rows = crate::row_list::rows_at(p, &key)?;
+    rows.items.push(crate::row_list::Item {
+        block,
+        airs: vec![crate::combo::Air::new(0.0).block()],
+    });
+    let q = crate::row_list::with_rows(p, &key, &rows)?;
+    Some((lensbench_project::doc_ops::diff(p, &q).ok()?, id))
+}
+
+/// 面の並び id（1 面）を外す操作（組合せの `remove_plane`）: 面の厚さと後の空気を、組合せの並びの前の行の後の空気
+/// （状態ごとの値にも）か、最初の行なら並びの頭の空気（前の絞りの後・BS の口の先の頭・最初の空気）に足し、要素を後の
+/// 空気ごと外す（群の端なら行の並びで、[`crate::row_list::remove_ops`]）。外せなければ理由の誤り。面の並びでなければ None
 pub fn remove_plane_ops(p: &Project, id: &str) -> Option<Result<Vec<DocOp>, String>> {
     use crate::i18n::tr;
     let v = serde_json::to_value(p).ok()?;
@@ -681,13 +716,6 @@ pub fn remove_plane_ops(p: &Project, id: &str) -> Option<Result<Vec<DocOp>, Stri
     else {
         return None;
     };
-    let airs: Vec<&Block> = list[i + 1..]
-        .iter()
-        .take_while(|b| matches!(b, Block::Air { .. }))
-        .collect();
-    if airs.iter().any(|b| !b.id().is_empty()) {
-        return None;
-    }
     let locked = v
         .pointer("/gui/view/locked")
         .and_then(Value::as_array)
@@ -744,69 +772,89 @@ pub fn remove_plane_ops(p: &Project, id: &str) -> Option<Result<Vec<DocOp>, Stri
         )
         .into()));
     }
-    let gap = surfaces.iter().map(|s| s.t).sum::<f64>()
-        + airs
-            .iter()
-            .map(|b| match b {
-                Block::Air { t, .. } => *t,
-                _ => 0.0,
-            })
-            .sum::<f64>();
-    let mut ops = Vec::new();
-    // 前の要素と、その後の最初の空気
-    match list[..i]
-        .iter()
-        .rposition(|b| !matches!(b, Block::Air { .. }))
-    {
-        Some(j) if j + 1 < i => {
-            let prev = list[j].id();
-            let Block::Air { id: air, t, .. } = &list[j + 1] else {
-                return None;
-            };
-            let set = |t: f64| Map::from_iter([("t".to_string(), Value::from(t))]);
-            if matches!(list[j], Block::Stop { .. }) && prev.is_empty() && j == 0 {
-                // 前の絞りの後の間隔（並びの最初の絞り）
-                if !std::ptr::eq(list, p.blocks.as_slice()) || !air.is_empty() {
-                    return None;
-                }
-                ops.push(DocOp::SetAir {
-                    after: None,
-                    fields: set(t + gap),
-                });
-            } else if !air.is_empty() {
-                ops.push(DocOp::SetBlock {
-                    block: air.clone(),
-                    fields: set(t + gap),
-                });
-                for s in &p.states {
-                    if let Some(x) = s
-                        .set
-                        .get(air)
-                        .and_then(|m| m.get("t"))
-                        .and_then(Value::as_f64)
-                    {
-                        ops.push(DocOp::SetState {
-                            state: s.name.clone(),
-                            block: Some(air.clone()),
-                            fields: set(x + gap),
-                        });
-                    }
-                }
-            } else if !prev.is_empty() {
-                ops.push(DocOp::SetAir {
-                    after: Some(prev.to_string()),
-                    fields: set(t + gap),
-                });
-            } else {
-                return None;
-            }
+    use crate::row_list::{home, rows_at};
+    let (key, _) = home(p, id)?;
+    let rows = rows_at(p, &key)?;
+    let k = rows.find(id)?;
+    let air_t = |b: &Block| match b {
+        Block::Air { t, .. } => *t,
+        _ => 0.0,
+    };
+    let rows_t = surfaces.iter().map(|s| s.t).sum::<f64>();
+    let airs = &rows.items[k].airs;
+    let gap = rows_t + airs.iter().map(air_t).sum::<f64>();
+    // 足す先の空気: 前の行の後の空気、最初の行なら並びの頭の空気（どちらも無ければ足す）
+    let before: Option<&Block> = match k.checked_sub(1) {
+        Some(j) => rows.items[j].airs.first(),
+        None => rows.lead.iter().find(|b| matches!(b, Block::Air { .. })),
+    };
+    let mut to = before.map(|b| b.id().to_string()).unwrap_or_default();
+    // 前の行の後の空気に id が無ければ、状態の値を持てるよう「前の要素の id_air」を付ける（組合せの freeze_air と同じ）
+    let mut named: Option<String> = None;
+    let state_t = |s: &lensbench_project::State, a: &Block| {
+        s.set
+            .get(a.id())
+            .filter(|_| !a.id().is_empty())
+            .and_then(|m| m.get("t"))
+            .and_then(Value::as_f64)
+    };
+    let mut sets = Vec::new();
+    for s in &p.states {
+        let own = airs.iter().any(|a| state_t(s, a).is_some());
+        let at = before.and_then(|b| state_t(s, b));
+        if !own && at.is_none() {
+            continue;
         }
-        _ => return None,
+        if to.is_empty() && k > 0 {
+            let taken = lensbench_project::refs::ids(&v);
+            let base = format!("{}_air", rows.items[k - 1].block.id());
+            let name = std::iter::once(base.clone())
+                .chain((2..).map(|j| format!("{base}#{j}")))
+                .find(|x| !taken.contains(x))?;
+            to.clone_from(&name);
+            named = Some(name);
+        }
+        if to.is_empty() {
+            return Some(Err(tr(
+                "This surface list has spacings for states, and the spacing before it cannot hold them, so it cannot be removed",
+            )
+            .into()));
+        }
+        let base = before.map_or(0.0, air_t);
+        let mine: f64 = airs.iter().map(|a| state_t(s, a).unwrap_or(air_t(a))).sum();
+        sets.push(DocOp::SetState {
+            state: s.name.clone(),
+            block: Some(to.clone()),
+            fields: Map::from_iter([(
+                "t".to_string(),
+                Value::from(at.unwrap_or(base) + rows_t + mine),
+            )]),
+        });
     }
-    ops.push(DocOp::RemoveBlock {
-        block: id.to_string(),
-        air: true,
-    });
+    let mut ops = crate::row_list::remove_ops(p, id, |r, k| {
+        let add = |b: &mut Block| {
+            if let Block::Air { t, .. } = b {
+                *t += gap;
+            }
+        };
+        match k.checked_sub(1) {
+            Some(j) => {
+                if r.items[j].airs.is_empty() {
+                    r.items[j].airs.push(crate::combo::Air::new(0.0).block());
+                }
+                let a = &mut r.items[j].airs[0];
+                add(a);
+                if let (Some(n), Block::Air { id, .. }) = (named, a) {
+                    *id = n;
+                }
+            }
+            None => match r.lead.iter_mut().find(|b| matches!(b, Block::Air { .. })) {
+                Some(a) => add(a),
+                None => r.lead.push(crate::combo::Air::new(gap).block()),
+            },
+        }
+    })?;
+    ops.extend(sets);
     Some(Ok(ops))
 }
 
@@ -943,9 +991,14 @@ pub fn remove_elem_ops(p: &Project, id: &str) -> Option<Vec<DocOp>> {
     // 群の端の要素: 組合せでは群は行の範囲で、群の後の空気は群の最後の要素の後の空気なので、組合せに当てる
     let path = path_to(&p.blocks, id)?;
     let (at, _, first, last) = path.last()?;
-    if !at.is_empty() && !at.contains('/') && (*first || *last) {
-        return None;
-    }
+    let edge = !at.is_empty() && !at.contains('/') && (*first || *last);
+    let remove = || match edge {
+        true => crate::row_list::remove_ops(p, id, |_, _| {}),
+        false => Some(vec![DocOp::RemoveBlock {
+            block: id.to_string(),
+            air: true,
+        }]),
+    };
     let holds_stop =
         |x: &Block| matches!(x, Block::Stop { .. }) || x.faces().and_then(|f| f.stop).is_some();
     if holds_stop(b) {
@@ -969,51 +1022,42 @@ pub fn remove_elem_ops(p: &Project, id: &str) -> Option<Vec<DocOp>> {
             }
         }
         if !others {
-            let mut ops = vec![DocOp::RemoveBlock {
-                block: id.to_string(),
-                air: true,
-            }];
+            let mut ops = remove()?;
             let q = lensbench_project::doc_ops::apply(p, &ops).ok()?;
             ops.extend(stop_ops(&q, None)?);
             return Some(ops);
         }
     }
-    Some(vec![DocOp::RemoveBlock {
-        block: id.to_string(),
-        air: true,
-    }])
+    remove()
 }
 
 /// 要素 id を同じ並びの前（dir < 0）・後の要素と、後の空気ごと入れ替える操作（組合せの `swap_chain` と同じ）。
-/// 入れ替えられなければ（並びの端、分岐した BS）None
+/// 群は組合せでは行の範囲なので、群の中の要素・群と隣り合う要素は行の並びで入れ替える（群の端の要素は隣の行と群を
+/// 入れ替わる、[`crate::row_list`]）。入れ替えられなければ（並びの端、分岐した BS）None
 pub fn swap_ops(p: &Project, id: &str, dir: i32) -> Option<Vec<DocOp>> {
+    let in_group = path_to(&p.blocks, id)
+        .and_then(|q| q.last().cloned())
+        .is_some_and(|(at, ..)| !at.is_empty() && !at.contains('/'));
     let list = list_of(&p.blocks, id)?;
     let elems: Vec<&Block> = list
         .iter()
         .filter(|b| !matches!(b, Block::Air { .. }))
         .collect();
     let i = elems.iter().position(|b| b.id() == id)?;
-    let j = if dir < 0 { i.checked_sub(1)? } else { i + 1 };
-    let (a, b) = (elems[i.min(j)], *elems.get(i.max(j))?);
-    // 群は組合せでは行の範囲（群の最後の要素の後の空気は群の外）なので、群や群の端の要素との入れ替えは組合せに当てる
-    let group = |x: &Block| matches!(x, Block::Group { .. });
-    let edge = |x: &Block| {
-        path_to(&p.blocks, x.id())
-            .and_then(|q| q.last().cloned())
-            .is_none_or(|(at, _, first, last)| {
-                !at.is_empty() && !at.contains('/') && (first || last)
-            })
+    let j = if dir < 0 {
+        i.checked_sub(1)
+    } else {
+        Some(i + 1)
     };
-    if edge(a) || edge(b) {
-        return None;
+    let next = j.and_then(|j| elems.get(j));
+    let group = |x: &Block| matches!(x, Block::Group { .. });
+    if in_group || next.is_some_and(|b| group(b)) {
+        return crate::row_list::swap_rows_ops(p, id, dir);
     }
-    if nested_bs(a)
-        || nested_bs(b)
-        || group(a)
-        || group(b)
-        || b.id().is_empty()
-        || a.id().is_empty()
-    {
+    let j = j?;
+    let (a, b) = (elems[i.min(j)], *elems.get(i.max(j))?);
+    // id の無いブロック（前の絞り）とは入れ替えない
+    if nested_bs(a) || nested_bs(b) || a.id().is_empty() || b.id().is_empty() {
         return None;
     }
     // 後ろの要素を前の要素の前へ

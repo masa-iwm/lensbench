@@ -328,8 +328,6 @@ impl App {
         // serve の段の元に戻すは返事を待って当たる: 操作としては残さず、当たった変更を次の操作の前に残す
         let rec = rec.filter(|_| !(undo && self.c.d.pending_undo.is_some()));
         if step {
-            // 面の上書きの印も、この操作の段に含める（後の画面で付けると別の段になる）
-            self.c.tidy_combo();
             self.c.d.combo_hist.commit(&mut self.c.d.doc);
         }
         self.record(rec);

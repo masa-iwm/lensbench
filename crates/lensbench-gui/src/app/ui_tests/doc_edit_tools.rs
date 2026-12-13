@@ -595,3 +595,84 @@ fn catalog_edits_go_through_document_ops() {
     }
     assert!(n > 40 && replaced > 5, "{n} {replaced}");
 }
+
+/// 像面の行に面を足す（経路の最後の要素の後の平面）と、群の端の要素を外す・入れ替える組合せの欄の編集は文書の操作で
+/// 当たり、前の当て方（組合せの insert_plane・remove_chain・swap_chain）と同じ文書になる。元に戻すと前の文書
+#[test]
+fn image_plane_and_group_edges_go_through_document_ops() {
+    use crate::catalog::ComboEdit as E;
+    let _g = serial();
+    let r = root();
+    let mut n = 0;
+    for f in [
+        "P17_zoom_three_groups",
+        "P6_states_focus_group",
+        "P5_triplet_blocks",
+    ] {
+        let mut h = harness(Args {
+            open: Some(r.join(format!("examples/projects/{f}.json"))),
+            glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+            lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+            ..Args::default()
+        });
+        settle(&mut h);
+        let p0 = h.state_mut().c.d.doc.project();
+        let doc = |c: &crate::combo::Combo| {
+            let mut v = serde_json::to_value(crate::app::doc_file::doc_of(c).unwrap()).unwrap();
+            v.as_object_mut().unwrap().remove("gui");
+            v
+        };
+        let now = |h: &mut Harness<'static, App>| {
+            let mut v =
+                serde_json::to_value(h.state_mut().c.d.doc.truth().expect("truth")).unwrap();
+            v.as_object_mut().unwrap().remove("gui");
+            v
+        };
+        // 像面の行の前に足す
+        let mut old = h.state().c.d.doc.combo().clone();
+        old.insert_plane(old.chain().len());
+        old.freeze_ids();
+        let last = h.state().c.d.sys.ld_rows.len() - 1;
+        h.state_mut().update(Msg::LensData(lens_data::Act::Ops(vec![
+            json!({"op": "insert_surface", "at": last}),
+        ])));
+        settle(&mut h);
+        assert_eq!(h.state().test_state()["status_error"], false, "{f}");
+        assert_eq!(now(&mut h), doc(&old), "{f} image plane");
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+        assert_eq!(h.state_mut().c.d.doc.project(), p0, "{f} undo");
+        // 群の中の要素（群の端）を外す・前後と入れ替える
+        let groups: Vec<bool> = (h.state().c.d.doc.view().rows.iter())
+            .map(|r| !r.groups.is_empty())
+            .collect();
+        for (k, in_group) in groups.into_iter().enumerate() {
+            if !in_group {
+                continue;
+            }
+            for (e, d) in [(E::Remove(k), 0), (E::Swap(k, -1), -1), (E::Swap(k, 1), 1)] {
+                let c0 = h.state().c.d.doc.combo().clone();
+                if d != 0 && !c0.can_swap(k, d) {
+                    continue;
+                }
+                let mut old = c0.clone();
+                if d == 0 {
+                    old.remove_chain(k);
+                } else {
+                    old.swap_chain(k, d);
+                }
+                old.freeze_ids();
+                let r = h.state_mut().c.combo_edit(e);
+                settle(&mut h);
+                if r.is_ok() {
+                    assert_eq!(now(&mut h), doc(&old), "{f} {k} {d}");
+                    n += 1;
+                }
+                h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+                settle(&mut h);
+                assert_eq!(h.state_mut().c.d.doc.project(), p0, "{f} {k} {d} undo");
+            }
+        }
+    }
+    assert!(n >= 6, "{n}");
+}

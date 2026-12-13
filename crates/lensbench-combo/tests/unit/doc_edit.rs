@@ -13,6 +13,22 @@ fn open(name: &str) -> Combo {
     c
 }
 
+/// 例題（dir）と合成の系（`tests/data/doc_edit`）の名前とファイル
+fn with_synthetic(dir: &std::path::Path) -> Vec<(String, std::path::PathBuf)> {
+    let syn = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/doc_edit");
+    let mut out: Vec<_> = [dir, syn.as_path()]
+        .iter()
+        .flat_map(|d| std::fs::read_dir(d).unwrap())
+        .filter_map(|e| {
+            let p = e.ok()?.path();
+            Some((p.file_stem()?.to_str()?.to_string(), p))
+        })
+        .filter(|(_, p)| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    out.sort();
+    out
+}
+
 fn json(c: &Combo) -> serde_json::Value {
     serde_json::to_value(c.to_project().unwrap()).unwrap()
 }
@@ -210,6 +226,21 @@ fn plane_ops_match_the_combination() {
             }
             same += 1;
         }
+        // 像面の前（経路の最後の要素の後）
+        if c.span_ids().is_empty() {
+            continue;
+        }
+        let mut old = c.clone();
+        old.insert_plane(c.span_ids().len());
+        old.freeze_ids();
+        let (ops, _) =
+            lensbench_combo::doc_edit::plane_end_ops(&p).unwrap_or_else(|| panic!("{f} end"));
+        let new = serde_json::to_value(apply(&p, &ops).unwrap()).unwrap();
+        let x = json(&old);
+        if x != new {
+            panic!("{f} at the end: {}", first_diff(&x, &new, String::new()));
+        }
+        same += 1;
     }
     assert!(same > 30, "{same}");
 }
@@ -221,16 +252,12 @@ fn remove_plane_ops_match_the_combination() {
     use lensbench_combo::combo::{ElemKind, Pick};
     use lensbench_combo::doc_edit::remove_plane_ops;
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
-    let mut names: Vec<_> = std::fs::read_dir(&dir)
-        .unwrap()
-        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
-        .collect();
-    names.sort();
-    let (mut same, mut refused, mut skipped) = (0, 0, 0);
-    for f in names {
+    // 例題と、状態・入れ子の群・BS の口の先の群を持つ合成の系（相対パスは例題の場所から）
+    let names = with_synthetic(&dir);
+    let (mut same, mut refused) = (0, 0);
+    for (f, file) in names {
         let v: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
-                .unwrap();
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         let Ok(mut c0) = Combo::from_project(&v, &dir) else {
             continue;
         };
@@ -249,10 +276,8 @@ fn remove_plane_ops_match_the_combination() {
                 }
                 let mut old = c.clone();
                 let o = old.remove_plane(k).map(|()| json(&old));
-                let Some(new) = remove_plane_ops(&p, id) else {
-                    skipped += 1;
-                    continue;
-                };
+                // 群・BS の口の先頭・後の空気に id のある形も操作になる（組合せに回す形は無い）
+                let new = remove_plane_ops(&p, id).unwrap_or_else(|| panic!("{f} at {at} {id}"));
                 let new = new
                     .and_then(|ops| apply(&p, &ops))
                     .map(|q| serde_json::to_value(q).unwrap());
@@ -272,7 +297,9 @@ fn remove_plane_ops_match_the_combination() {
             }
         }
     }
-    assert!(same > 30, "{same} {refused} {skipped}");
+    eprintln!("remove_plane same {same} refused {refused}");
+    // 合成の系の、後の空気に状態の値があり前の空気に id の無い形（前の空気に「要素の id_air」を付ける）も同じ
+    assert!(same >= 169, "{same} {refused}");
     // 断る形: 固定した要素、状態で外す要素、ほかの面の操作が指す要素
     let c = open("P5_triplet_blocks");
     let p = c.to_project().unwrap();
@@ -376,21 +403,17 @@ fn stop_ops_match_the_combination() {
     );
 }
 
-/// 要素を外す・前後と入れ替える操作が、組合せの remove_chain・swap_chain と同じ文書になる
+/// 要素を外す・前後と入れ替える操作が、組合せの remove_chain・swap_chain と同じ文書になる（群の端の要素も）
 #[test]
 fn remove_and_swap_ops_match_the_combination() {
     use lensbench_combo::doc_edit::{remove_elem_ops, swap_ops};
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
-    let mut names: Vec<_> = std::fs::read_dir(&dir)
-        .unwrap()
-        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
-        .collect();
-    names.sort();
+    // 例題と、状態・入れ子の群・BS の口の先の群を持つ合成の系（相対パスは例題の場所から）
+    let names = with_synthetic(&dir);
     let (mut same, mut skipped) = (0, 0);
-    for f in names {
+    for (f, file) in names {
         let v: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
-                .unwrap();
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         let Ok(mut c) = Combo::from_project(&v, &dir) else {
             continue;
         };
@@ -414,10 +437,8 @@ fn remove_and_swap_ops_match_the_combination() {
                 } else {
                     old.swap_chain(k, d);
                 }
-                let Some(ops) = ops else {
-                    skipped += 1;
-                    continue;
-                };
+                // 群の端も行の並びで操作になる（組合せに回す形は無い）
+                let ops = ops.unwrap_or_else(|| panic!("{f} {id} {d}: no ops"));
                 // 絞りを全部持つ要素（腕ごとに絞りを置いた BS）を外すと、組合せは前に自動の絞りを置くが、文書には
                 // 絞りが無くなる（系として組めない）。比べない
                 if d == 0 && old.lead_stop() && !c.lead_stop() {
@@ -469,6 +490,6 @@ fn remove_and_swap_ops_match_the_combination() {
             }
         }
     }
-    eprintln!("same {same} skipped {skipped}");
-    assert!(same > 50, "{same} {skipped}");
+    // 群の端の外す・入れ替えが 12 通り（PR 前は組合せに回していた）
+    assert!(same >= 121, "{same} {skipped}");
 }

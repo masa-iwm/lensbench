@@ -1476,7 +1476,6 @@ Make an optimization variable ({})	最適化の変数にする（{}）
 Status history	状態の履歴
 Select a row to see its cross-section	行を選択すると断面が出ます
 {} elements	要素 {} 個
-The element's surfaces changed, so the values changed in Lens Data ({}) were dropped (Ctrl+Z to undo)	要素の面が変わったので、面の表で変えた値 {} 件を破棄しました（Ctrl+Z で元に戻す）
 Open / close the analysis settings ({} changed)	解析の設定の欄を開く・閉じる（{} 個を変更）
 Search analyses, panels and commands (Ctrl+K)	解析・パネル・操作を探す（Ctrl+K）
 Reloaded	再読み込みしました

@@ -502,29 +502,6 @@ impl DocHist {
 }
 
 impl Core {
-    /// 組合せの面の上書きの印を今の面の並びに合わせ、並びが変わった要素の上書きを外す（外した数）。
-    /// 操作の中（[`App::update`] の段を積む前）と画面ごと（[`ComboHist::track`] の前）に呼ぶ。操作の段を積んだ後に
-    /// 印だけが変わると、1 回の操作で段が 2 つ積まれ、1 段戻しても印を付け直して戻らなかった
-    pub(super) fn tidy_combo(&mut self) -> usize {
-        // 消した要素・空気の状態の値は、後から足した要素に付かないよう外す（伝えない: 書き出しにも出ない値）
-        let Some((c, dropped)) = self.d.doc.tidy() else {
-            return 0;
-        };
-        if let Err(e) = self.apply_combo(c) {
-            self.fail(e);
-            return 0;
-        }
-        if dropped > 0 {
-            self.info(trf(
-                "The element's surfaces changed, so the values changed in Lens Data ({}) were dropped (Ctrl+Z to undo)",
-                &[&dropped],
-            ));
-            // 外した数は上の文で伝えた（画面ごとの「外した」の文で重ねて出さない）
-            self.d.combo_census = Some(self.d.doc.combo().census());
-        }
-        dropped
-    }
-
     /// 文書が空（組合せも開いた系も無い）
     pub(super) fn doc_empty(&self) -> bool {
         self.d.sys.summary.is_none() && self.d.doc.view().is_empty()

@@ -8,8 +8,10 @@ use lensbench_project::doc_ops::DocOp;
 use lensbench_project::edit_ops::BlockFace;
 use lensbench_project::finish::FinishSpec;
 use lensbench_project::Project;
+#[cfg(test)]
 use serde_json::Value;
 
+#[cfg(test)]
 use super::super::Combo;
 use crate::i18n::{tr, trf};
 use crate::theme;
@@ -20,7 +22,8 @@ pub(crate) fn finishes_of(c: &Combo) -> Result<Vec<FinishSpec>, String> {
     serde_json::from_value(Value::Array(c.finishes())).map_err(|e| e.to_string())
 }
 
-/// 仕上げを組合せに書く（要素の面・玉の縁・機構部品に。書けない項目は捨てる）
+/// 試験だけ: 仕上げを組合せに書く（要素の面・玉の縁・機構部品に。書けない項目は捨てる）
+#[cfg(test)]
 pub(crate) fn set_finishes(c: &mut Combo, v: &[FinishSpec]) {
     let list = v
         .iter()
@@ -240,41 +243,27 @@ struct FinishDraft {
     rows: Vec<FinishSpec>,
 }
 
-/// tour の見本: 最初の玉の縁を黒く塗り（反射率 4 %）、最初の要素の面に Lambert の散乱（1 %）を置く
-pub(crate) fn tour_sample(c: &mut Combo) {
-    let lenses: Vec<String> = c
-        .ids_all()
-        .into_iter()
-        .filter(|(l, id)| {
-            !id.is_empty()
-                && c.get(l).is_some_and(|p| {
-                    matches!(p.typed_block(), lensbench_project::Block::Lens { .. })
-                })
-        })
-        .map(|(_, id)| id)
-        .collect();
-    let blocks: Vec<String> = c
-        .ids_all()
-        .into_iter()
-        .map(|x| x.1)
-        .filter(|id| !id.is_empty())
-        .collect();
+/// tour の見本: 最初の玉の縁を黒く塗り（反射率 4 %）、最初の要素の面に Lambert の散乱（1 %）を置く操作
+pub(crate) fn tour_sample(
+    p: &lensbench_project::Project,
+) -> Result<Vec<lensbench_project::doc_ops::DocOp>, String> {
+    use lensbench_combo::beam_doc::{elem_ids, finish_ops, lens_ids};
     let mut v = Vec::new();
-    if let Some(l) = lenses.first() {
+    if let Some(l) = lens_ids(p).first() {
         v.push(FinishSpec {
             edge: Some(face(l.clone())),
             reflect: Some(0.04),
             ..Default::default()
         });
     }
-    if let Some(b) = blocks.first() {
+    if let Some(b) = elem_ids(p).first() {
         v.push(FinishSpec {
             face: Some(face(b.clone())),
             scatter: Some(Scatter::lambert(0.01)),
             ..Default::default()
         });
     }
-    set_finishes(c, &v);
+    finish_ops(p, &v).map(|(ops, _)| ops)
 }
 
 fn face(block: String) -> BlockFace {

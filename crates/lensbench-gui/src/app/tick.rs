@@ -67,7 +67,6 @@ impl App {
                 focus = f.map(|f| egui::Id::unique(("copy-window", *id, f)));
             }
         }
-        let dropped = self.c.tidy_combo();
         // 組合せがプロジェクトとして読めない（文書の操作で当てられない）ことは理由ごとに 1 回知らせる
         if let Some(e) = self.c.d.doc.new_truth_err() {
             let t = tr("The combination can't be written as a project");
@@ -89,7 +88,7 @@ impl App {
             .map(|(n, f)| f.replace("{}", &n.to_string()))
             .collect();
             // 新規・開くで組合せごと入れ替えたときは出さない
-            if !lost.is_empty() && census[0] > 0 && dropped == 0 {
+            if !lost.is_empty() && census[0] > 0 {
                 self.c.info(trf(
                     "Removed {} (Ctrl+Z to undo)",
                     &[&lost.join(crate::i18n::tr(", "))],

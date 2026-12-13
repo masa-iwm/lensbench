@@ -428,7 +428,7 @@ impl Core {
     /// 面の表の値の変更の当て先 writes を、正 t の文書の操作にして当てる（[`lensbench_combo::doc_edit::face_ops`]）。
     /// ブロックの操作にならない当て先（物体距離・前の絞りの後の間隔・要素の分け直し）は正の写しに当てた差で
     /// （[`lensbench_combo::doc_edit::face_doc`]）。どちらにもできない形（分岐した BS の面・後の空気）は組合せの写しに
-    fn apply_writes(
+    pub(super) fn apply_writes(
         &mut self,
         t: &lensbench_project::Project,
         m: &FaceMap,
