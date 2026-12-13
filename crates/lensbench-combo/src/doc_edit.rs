@@ -617,6 +617,7 @@ pub fn face_count_ops(
         block: id.to_string(),
         at: pos,
         remove,
+        coordbrk: false,
     };
     let q = lensbench_project::doc_ops::apply(p, std::slice::from_ref(&renum))?;
     let mut ed = Edited::new();

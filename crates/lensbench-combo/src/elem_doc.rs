@@ -141,7 +141,7 @@ impl ElemDoc {
         };
         // 面の並びの行の付け替え（ほかの所の参照。自分の中身は写しが付け替えた）
         if let Some(m) = self.remap.as_ref().filter(|m| !m.is_identity()) {
-            let more = renumber_ops(&q, id, m).ok_or_else(bad)?;
+            let more = renumber_ops(id, m).ok_or_else(bad)?;
             push(&mut q, more)?;
         }
         // ブロックの項目（欄で変えた中身と、基本の値の ON/OFF・置き方・構成）
@@ -228,59 +228,43 @@ impl ElemDoc {
     }
 }
 
-/// 要素 id の面の行の付け替え m の、ほかの所の参照の付け替えの操作（面 1 つを足す・消すだけ。座標ブレークの番号が
-/// 変わるときは、座標ブレークを指す参照が無いときだけ）。操作にできなければ None
-fn renumber_ops(
-    p: &Project,
-    id: &str,
-    m: &crate::combo::write_face::RowRemap,
-) -> Option<Vec<DocOp>> {
-    let same = |v: &[Option<usize>]| v.iter().enumerate().all(|(i, x)| *x == Some(i));
-    if !same(&m.cb) && points_at_cb(&serde_json::to_value(p).ok()?, id) {
-        return None;
-    }
-    if same(&m.face) {
-        return Some(Vec::new());
-    }
-    let n = m.face.len();
-    // 面 at を消す: at は None、前は同じ、後は 1 つ詰める
-    if let Some(at) = m.face.iter().position(Option::is_none) {
-        let ok = (0..n).all(|i| match i.cmp(&at) {
-            std::cmp::Ordering::Less => m.face[i] == Some(i),
-            std::cmp::Ordering::Equal => true,
-            std::cmp::Ordering::Greater => m.face[i] == Some(i - 1),
-        });
-        return ok.then(|| {
-            vec![DocOp::RenumberSurfaces {
+/// 要素 id の面の行の付け替え m の、ほかの所の参照の付け替えの操作（面と座標ブレークのそれぞれで、1 つを足す・
+/// 消すだけ）。操作にできなければ None
+fn renumber_ops(id: &str, m: &crate::combo::write_face::RowRemap) -> Option<Vec<DocOp>> {
+    let mut ops = Vec::new();
+    for (map, coordbrk) in [(&m.face, false), (&m.cb, true)] {
+        if let Some((at, remove)) = one_shift(map)? {
+            ops.push(DocOp::RenumberSurfaces {
                 block: id.to_string(),
                 at,
-                remove: true,
-            }]
-        });
+                remove,
+                coordbrk,
+            });
+        }
     }
-    // 面 at の前に足す: 前は同じ、後は 1 つずれる
-    let at = (0..n).find(|&i| m.face[i] != Some(i)).unwrap_or(n);
-    let ok = (at..n).all(|i| m.face[i] == Some(i + 1));
-    ok.then(|| {
-        vec![DocOp::RenumberSurfaces {
-            block: id.to_string(),
-            at,
-            remove: false,
-        }]
-    })
+    Some(ops)
 }
 
-/// v の中に要素 id の座標ブレークを指す参照（`block` が id で `coordbrk` が真の項目）がある
-fn points_at_cb(v: &Value, id: &str) -> bool {
-    match v {
-        Value::Object(o) => {
-            (o.get("block").and_then(Value::as_str) == Some(id)
-                && o.get("coordbrk").and_then(Value::as_bool) == Some(true))
-                || o.values().any(|x| points_at_cb(x, id))
-        }
-        Value::Array(a) => a.iter().any(|x| points_at_cb(x, id)),
-        _ => false,
+/// 番号の付け替え map（前の番号 → 後の番号）を 1 つの足す・消すにする: 変わらなければ Some(None)、番号 at の前に
+/// 足すなら (at, false)、at を消すなら (at, true)。どちらでもなければ None
+fn one_shift(map: &[Option<usize>]) -> Option<Option<(usize, bool)>> {
+    let n = map.len();
+    if map.iter().enumerate().all(|(i, x)| *x == Some(i)) {
+        return Some(None);
     }
+    // 面 at を消す: at は None、前は同じ、後は 1 つ詰める
+    if let Some(at) = map.iter().position(Option::is_none) {
+        let ok = (0..n).all(|i| match i.cmp(&at) {
+            std::cmp::Ordering::Less => map[i] == Some(i),
+            std::cmp::Ordering::Equal => true,
+            std::cmp::Ordering::Greater => map[i] == Some(i - 1),
+        });
+        return ok.then_some(Some((at, true)));
+    }
+    // 面 at の前に足す: 前は同じ、後は 1 つずれる
+    let at = (0..n).find(|&i| map[i] != Some(i)).unwrap_or(n);
+    let ok = (at..n).all(|i| map[i] == Some(i + 1));
+    ok.then_some(Some((at, false)))
 }
 
 /// 状態 n の、要素 id と後の空気の値・その要素への多重構成のピックアップをやめる操作

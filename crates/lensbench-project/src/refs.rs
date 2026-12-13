@@ -370,19 +370,22 @@ pub fn ids_in(b: &Value) -> BTreeSet<String> {
 /// 視野の条件、光束の `turn`、機構部品の `on`、状態のピックアップと `system`・`set` の中）、状態の `set[id]` の
 /// `surface_edits`、`gui.view.mc_order` の面の行（`face:i:欄`）。無くなった面を指す `surface_ops`・ピックアップ・
 /// `turn` の項目と状態の上書きは外し、`glrs` は既定に戻す。視野の条件・機構部品が無くなった面を指していれば誤り。
-/// ブロック `id` の中身（面の行・自分の `surface_edits`・`stop`・`surface_ops` の自分の面の番号）は変えない
+/// ブロック `id` の中身（面の行・自分の `surface_edits`・`stop`・`surface_ops` の自分の面の番号）は変えない。
+/// cb なら座標ブレーク（座標ブレークだけを数えた番号）を指す所（`coordbrk` の参照・状態の座標ブレークの上書き・
+/// `mc_order` の座標ブレークの行）を同じように付け替える
 pub fn renumber_faces(
     v: &mut Value,
     id: &str,
+    cb: bool,
     map: &dyn Fn(usize) -> Option<usize>,
 ) -> Result<(), String> {
     /// x の中の面の参照を付け替える。無くなった面を指すものがあれば true
-    fn renum(x: &mut Value, id: &str, map: &dyn Fn(usize) -> Option<usize>) -> bool {
+    fn renum(x: &mut Value, id: &str, cb: bool, map: &dyn Fn(usize) -> Option<usize>) -> bool {
         let mut dead = false;
         match x {
             Value::Object(o) => {
                 let me = o.get("block").and_then(Value::as_str) == Some(id)
-                    && o.get("coordbrk").and_then(Value::as_bool) != Some(true);
+                    && (o.get("coordbrk").and_then(Value::as_bool) == Some(true)) == cb;
                 if me {
                     if let Some(i) = o.get("surface").and_then(Value::as_u64) {
                         match map(i as usize) {
@@ -395,13 +398,13 @@ pub fn renumber_faces(
                 }
                 for (k, y) in o.iter_mut() {
                     if !(me && (k == "block" || k == "surface")) {
-                        dead |= renum(y, id, map);
+                        dead |= renum(y, id, cb, map);
                     }
                 }
             }
             Value::Array(a) => {
                 for y in a.iter_mut() {
-                    dead |= renum(y, id, map);
+                    dead |= renum(y, id, cb, map);
                 }
             }
             _ => {}
@@ -409,15 +412,15 @@ pub fn renumber_faces(
         dead
     }
     /// 並びの項目ごとに付け替え、無くなった面を指す項目を外す
-    fn list(x: &mut Value, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
+    fn list(x: &mut Value, id: &str, cb: bool, map: &dyn Fn(usize) -> Option<usize>) {
         if let Value::Array(a) = x {
-            a.retain_mut(|y| !renum(y, id, map));
+            a.retain_mut(|y| !renum(y, id, cb, map));
         }
     }
-    fn ops(bs: &mut Value, id: &str, map: &dyn Fn(usize) -> Option<usize>) {
+    fn ops(bs: &mut Value, id: &str, cb: bool, map: &dyn Fn(usize) -> Option<usize>) {
         for b in bs.as_array_mut().into_iter().flatten() {
             if let Some(o) = b.get_mut("surface_ops") {
-                list(o, id, map);
+                list(o, id, cb, map);
             }
             for g in b
                 .get_mut("groups")
@@ -426,26 +429,26 @@ pub fn renumber_faces(
                 .flatten()
             {
                 if let Some(o) = g.get_mut("surface_ops") {
-                    list(o, id, map);
+                    list(o, id, cb, map);
                 }
             }
             for k in crate::BLOCK_LISTS {
                 if let Some(sub) = b.pointer_mut(k) {
-                    ops(sub, id, map);
+                    ops(sub, id, cb, map);
                 }
             }
         }
     }
-    ops(&mut v["blocks"], id, map);
+    ops(&mut v["blocks"], id, cb, map);
     if let Some(g) = v.get_mut("glrs") {
-        if renum(g, id, map) {
+        if renum(g, id, cb, map) {
             if let Some(o) = v.as_object_mut() {
                 o.remove("glrs");
             }
         }
     }
     if let Some(f) = v.get_mut("fields") {
-        if renum(f, id, map) {
+        if renum(f, id, cb, map) {
             return Err(format!(
                 "the removed surface of {} is named by the field condition",
                 id
@@ -454,12 +457,12 @@ pub fn renumber_faces(
     }
     for b in arr_mut(v, "beams") {
         if let Some(t) = b.get_mut("turn") {
-            list(t, id, map);
+            list(t, id, cb, map);
         }
     }
     for m in arr_mut(v, "mechanics") {
         if let Some(on) = m.get_mut("on") {
-            if renum(on, id, map) {
+            if renum(on, id, cb, map) {
                 return Err(format!(
                     "the removed surface of {} is named by a mechanical part",
                     id
@@ -469,12 +472,12 @@ pub fn renumber_faces(
     }
     for st in arr_mut(v, "states") {
         if let Some(p) = st.get_mut("picks") {
-            list(p, id, map);
+            list(p, id, cb, map);
         }
         if let Some(s) = st.get_mut("system") {
             for k in ["fields", "glrs"] {
                 if let Some(x) = s.get_mut(k) {
-                    if renum(x, id, map) {
+                    if renum(x, id, cb, map) {
                         return Err(format!("the removed surface of {} is named by a state", id));
                     }
                 }
@@ -487,23 +490,18 @@ pub fn renumber_faces(
             .flat_map(|m| m.iter_mut())
         {
             if let Some(o) = part.get_mut("surface_ops") {
-                list(o, id, map);
+                list(o, id, cb, map);
             }
             if k != id {
                 continue;
             }
             if let Some(Value::Array(es)) = part.get_mut("surface_edits") {
+                // 座標ブレークの上書きは `coordinate_break` の鍵、ほかの面は `surface` の鍵に番号を持つ
+                let key = if cb { "coordinate_break" } else { "surface" };
                 es.retain_mut(|e| {
-                    if e.get("coordbrk").and_then(Value::as_bool) == Some(true) {
-                        return true;
-                    }
-                    match e
-                        .get("surface")
-                        .and_then(Value::as_u64)
-                        .map(|i| map(i as usize))
-                    {
+                    match e.get(key).and_then(Value::as_u64).map(|i| map(i as usize)) {
                         Some(Some(j)) => {
-                            e["surface"] = Value::from(j);
+                            e[key] = Value::from(j);
                             true
                         }
                         Some(None) => false,
@@ -524,7 +522,7 @@ pub fn renumber_faces(
             let Some((i, field)) = key.split_once(':') else {
                 return true;
             };
-            if field.starts_with("cb:") {
+            if field.starts_with("cb:") != cb {
                 return true;
             }
             match i.parse::<usize>().ok().map(map) {

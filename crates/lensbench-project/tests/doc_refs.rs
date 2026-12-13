@@ -464,3 +464,50 @@ fn renumber_surfaces_follows_face_references() {
         assert!(e.contains(want), "{at}: {e}");
     }
 }
+
+/// `coordbrk` の付け替え: 座標ブレークを指す参照と MC の座標ブレークの行だけが付いて来る（面の参照は変えない）
+#[test]
+fn renumber_surfaces_moves_coordinate_break_references() {
+    let mut d = doc();
+    d["glrs"] = json!({"block": "L2", "surface": 0, "coordbrk": true});
+    d["gui"]["view"]["mc_order"] = json!([["L2", "face:1:radius"], ["L2", "face:0:cb:dx"]]);
+    d["states"].as_array_mut().unwrap().push(
+        json!({"name": "cb", "set": {"L2": {"surface_edits": [
+            {"coordinate_break": 0, "set": {"t": 0.2}},
+            {"surface": 0, "set": {"t": 0.3}}
+        ]}}}),
+    );
+    let p = Project::from_json(&d.to_string()).unwrap();
+    let v = serde_json::to_value(
+        apply(
+            &p,
+            &ops(json!([{"op": "renumber_surfaces", "block": "L2", "at": 0, "coordbrk": true}])),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(v["glrs"]["surface"], 1);
+    let es = &v["states"].as_array().unwrap().last().unwrap()["set"]["L2"]["surface_edits"];
+    assert_eq!(es[0]["coordinate_break"], 1, "{es}");
+    assert_eq!(es[1]["surface"], 0, "{es}");
+    assert_eq!(
+        v["gui"]["view"]["mc_order"],
+        json!([["L2", "face:1:radius"], ["L2", "face:1:cb:dx"]])
+    );
+    assert_eq!(v["fields"]["solve"]["surface"]["surface"], 0);
+    // 座標ブレークを消す: それを指す glrs は既定に、MC の行は外れる
+    let v = serde_json::to_value(
+        apply(
+            &p,
+            &ops(json!([{"op": "renumber_surfaces", "block": "L2", "at": 0,
+                "remove": true, "coordbrk": true}])),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert!(v.get("glrs").is_none(), "{v}");
+    assert_eq!(
+        v["gui"]["view"]["mc_order"],
+        json!([["L2", "face:1:radius"]])
+    );
+}

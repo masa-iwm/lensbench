@@ -6,6 +6,7 @@ use lensbench_combo::combo::{Combo, ElemKind, Pick};
 use lensbench_combo::elem_doc::ElemDoc;
 use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::doc_ops::apply;
+use serde_json::json;
 
 /// 下書きの 1 つの変更と、組合せに当てる同じ変更
 type Edit = (
@@ -265,6 +266,88 @@ fn elem_doc_matches_the_combination() {
     }
     eprintln!("same {same} (changed {moved}) both refused {both_err} not drafts {unread}");
     assert!(same > 500 && moved > 500, "{same} {moved}");
+}
+
+/// 面の並びの行の種類を変える・足す・消すと、ほかの所から座標ブレークを指す参照（ほかの要素のピックアップ・`glrs`・
+/// 状態の座標ブレークの上書き）も付け替える（組合せの `shift_row_refs` と同じ文書）
+#[test]
+fn coordinate_break_references_follow_row_changes() {
+    use lensbench_combo::combo::SurfKind;
+    let cb = json!({"coordinate_break": {"decenter": [0.5, 0], "tilt": [0, 0, 0]}, "t": 1});
+    let v = json!({
+        "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+        "fields": {"type": "angle", "points": [[0, 0]]},
+        "blocks": [
+            {"type": "stop", "semi": 2},
+            {"type": "air", "t": 2},
+            {"type": "surfaces", "id": "S", "surfaces": [{"t": 1}, cb, {"t": 1}, cb]},
+            {"type": "air", "t": 2},
+            {"type": "surfaces", "id": "T", "surfaces": [cb, {"t": 1}],
+             "surface_ops": [{"op": "add_pickup",
+                 "dst": {"block": "T", "surface": 0, "coordbrk": true},
+                 "src": {"block": "S", "surface": 1, "coordbrk": true}, "what": "p1"}]},
+            {"type": "air", "t": 2}
+        ],
+        "glrs": {"block": "S", "surface": 1, "coordbrk": true},
+        "states": [{"name": "A", "set": {"S": {"surface_edits": [
+            {"coordinate_break": 1, "set": {"t": 0.2}},
+            {"surface": 1, "set": {"t": 0.3}}
+        ]}}}]
+    });
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut c = Combo::from_project(&v, dir).unwrap();
+    c.freeze_ids();
+    let p = c.to_project().unwrap();
+    let l = c.loc_of("S").unwrap();
+    // (名前, 行の種類を変える, 足す行, 消す行)
+    type Change = (
+        &'static str,
+        Option<(usize, SurfKind)>,
+        Option<usize>,
+        Option<usize>,
+    );
+    let changes: [Change; 4] = [
+        ("face to cb", Some((0, SurfKind::Coordbrk)), None, None),
+        ("cb to face", Some((1, SurfKind::Standard)), None, None),
+        ("remove cb 0", None, None, Some(1)),
+        ("add before row 0", None, Some(0), None),
+    ];
+    for (what, kind, add, del) in changes {
+        let mut a = c.clone();
+        let pk = a.get_mut(&l).unwrap();
+        let before: Vec<bool> = pk
+            .surf_rows()
+            .iter()
+            .map(|r| r.kind == SurfKind::Coordbrk)
+            .collect();
+        let mut rows = pk.surf_rows();
+        if let Some((i, k)) = kind {
+            rows[i].kind = k;
+        }
+        if let Some(i) = add {
+            rows.insert(i, rows[i].clone());
+            rows[i].kind = SurfKind::Standard;
+        }
+        if let Some(i) = del {
+            rows.remove(i);
+        }
+        pk.set_surf_rows(&rows);
+        let m = pk.rows_changed(&before, add, del).expect(what);
+        let pick = pk.clone();
+        a.shift_row_refs("S", &m);
+        let x = serde_json::to_value(a.to_project().unwrap()).unwrap();
+        let d0 = ElemDoc::read(&p, None, "S").unwrap();
+        let mut d = d0.clone();
+        d.pick = pick;
+        d.remap = Some(m);
+        let y = d
+            .ops(&d0, &p, None)
+            .and_then(|ops| apply(&p, &ops))
+            .map(|q| serde_json::to_value(q).unwrap())
+            .unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert!(x == y, "{what}: {}", first_diff(&x, &y, String::new()));
+        assert_ne!(y, serde_json::to_value(&p).unwrap(), "{what}");
+    }
 }
 
 fn first_diff(a: &serde_json::Value, b: &serde_json::Value, at: String) -> String {

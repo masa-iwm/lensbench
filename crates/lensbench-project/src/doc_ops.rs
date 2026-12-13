@@ -117,7 +117,8 @@ pub enum DocOp {
     },
     /// ブロック `block` の面 `at`（座標ブレークを除く番号）の前に面を 1 つ足した（`remove` なら面 `at` を消した）
     /// ように、その面を指す所（ほかのブロックの面の参照・状態の上書き・ピックアップなど）の番号を付け替える。消した面を
-    /// 指すものは外す。ブロックの中身は変えない（面の行と自分の上書き・操作は `set_block` で書く）
+    /// 指すものは外す。`coordbrk` なら座標ブレーク（座標ブレークだけを数えた番号）を指す所を付け替える。ブロックの
+    /// 中身は変えない（面の行と自分の上書き・操作は `set_block` で書く）
     RenumberSurfaces {
         /// 面を足す・消すブロックの id
         block: String,
@@ -126,6 +127,9 @@ pub enum DocOp {
         /// 面を消す（省くと足す）
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         remove: bool,
+        /// 座標ブレークの番号（座標ブレークを指す参照を付け替える。省くと座標ブレークでない面）
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        coordbrk: bool,
     },
     /// 状態 `state` を足す。`from` があればその状態の値を写す。`after` の状態のすぐ後（無ければ最後）に置く
     AddState {
@@ -471,7 +475,12 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
                 serde_json::json!({ "type": "group", "id": group, "blocks": inner }),
             );
         }
-        DocOp::RenumberSurfaces { block, at, remove } => {
+        DocOp::RenumberSurfaces {
+            block,
+            at,
+            remove,
+            coordbrk,
+        } => {
             if find(blocks, block).is_none() {
                 return Err(format!("no block {block}"));
             }
@@ -484,7 +493,7 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
                     (true, std::cmp::Ordering::Greater) => Some(i - 1),
                 }
             };
-            crate::refs::renumber_faces(v, block, &map)?;
+            crate::refs::renumber_faces(v, block, *coordbrk, &map)?;
         }
         DocOp::Ungroup { group } => {
             let (list, i) = find(blocks, group).ok_or_else(|| format!("no block {group}"))?;
