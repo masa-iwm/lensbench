@@ -333,29 +333,34 @@ impl Core {
             if plan.base_kept {
                 kept.push(j);
             }
-            for (n, _) in &plan.writes {
-                undo.push(GlassUndo::State {
-                    loc: loc.clone(),
-                    face,
-                    state: n.clone(),
-                    old: own(n),
-                });
-            }
-            let writes = plan.writes;
+            let olds: Vec<Option<Value>> = plan.writes.iter().map(|(n, _)| own(n)).collect();
             if let Some((from, m)) = plan.base {
                 base.push((j, m));
                 base_old.push((j, from));
             }
-            if !writes.is_empty() {
-                let r = self.edit_combo(|c| {
-                    for (n, m) in writes {
-                        c.set_state_edit(&loc, &n, face, "material", json!(m));
+            if !plan.writes.is_empty() {
+                let id = ids.get(k).cloned().unwrap_or_default();
+                let writes: Vec<(String, Option<Value>)> = plan
+                    .writes
+                    .iter()
+                    .map(|(n, m)| (n.clone(), Some(json!(m))))
+                    .collect();
+                match self.state_materials(&loc, &id, face, &writes) {
+                    Ok(id) => {
+                        undo.extend(plan.writes.into_iter().zip(olds).map(|((n, _), old)| {
+                            GlassUndo::State {
+                                id: id.clone(),
+                                loc: loc.clone(),
+                                face,
+                                state: n,
+                                old,
+                            }
+                        }))
                     }
-                    Ok(())
-                });
-                if let Err(e) = r {
-                    self.fail(e);
-                    return None;
+                    Err(e) => {
+                        self.fail(e);
+                        return None;
+                    }
                 }
             }
         }
@@ -388,27 +393,34 @@ impl Core {
     pub(super) fn undo_glass(&mut self, undo: &[crate::optim_panel::GlassUndo]) {
         use crate::optim_panel::GlassUndo;
         let mut base = Vec::new();
-        let mut copy = self.d.doc.combo().clone();
-        for u in undo {
-            match u {
-                GlassUndo::Base(j, m) => base.push((*j, m.clone())),
-                GlassUndo::State {
-                    loc,
-                    face,
-                    state,
-                    old,
-                } => {
-                    let c = &mut copy;
-                    match old {
-                        Some(v) => c.set_state_edit(loc, state, *face, "material", v.clone()),
-                        None => c.clear_state_edit(loc, state, *face, "material"),
+        // 同じ要素・面の状態の上書きは 1 回の操作でまとめて戻す
+        let mut i = 0;
+        while i < undo.len() {
+            match &undo[i] {
+                GlassUndo::Base(j, m) => {
+                    base.push((*j, m.clone()));
+                    i += 1;
+                }
+                GlassUndo::State { id, loc, face, .. } => {
+                    let mut w = Vec::new();
+                    while let Some(GlassUndo::State {
+                        id: x,
+                        face: f,
+                        state,
+                        old,
+                        ..
+                    }) = undo.get(i)
+                    {
+                        if x != id || f != face {
+                            break;
+                        }
+                        w.push((state.clone(), old.clone()));
+                        i += 1;
+                    }
+                    if let Err(e) = self.state_materials(loc, id, *face, &w) {
+                        self.fail(e);
                     }
                 }
-            }
-        }
-        if copy != *self.d.doc.combo() {
-            if let Err(e) = self.apply_combo(copy) {
-                self.fail(e);
             }
         }
         if !base.is_empty() {
@@ -419,6 +431,56 @@ impl Core {
                 self.build_combo(p);
             }
         }
+    }
+
+    /// 要素 id（id が無ければ組合せの場所 loc）の面 face の、状態ごとの材料の上書き writes（状態, 値。None は
+    /// 上書きをやめる）を文書の操作で当てる。文書で指せない要素（id の無い要素）は組合せの写しに当て、付けた id を
+    /// 返す（元に戻すときはその id で指す）
+    pub(super) fn state_materials(
+        &mut self,
+        loc: &[usize],
+        id: &str,
+        face: usize,
+        writes: &[(String, Option<Value>)],
+    ) -> Result<String, String> {
+        use lensbench_combo::combo::state_face_ops;
+        let ops = (!id.is_empty())
+            .then(|| self.d.doc.truth())
+            .flatten()
+            .and_then(|t| {
+                let mut doc = t;
+                let mut all = Vec::new();
+                for (n, v) in writes {
+                    let ops = state_face_ops(&doc, n, id, face, "material", v.clone())?;
+                    if !ops.is_empty() {
+                        doc = match lensbench_project::doc_ops::apply(&doc, &ops) {
+                            Ok(d) => d,
+                            Err(e) => return Some(Err(e)),
+                        };
+                        all.extend(ops);
+                    }
+                }
+                Some(Ok(all))
+            });
+        if let Some(ops) = ops {
+            self.apply_doc_ops(&ops?)?;
+            return Ok(id.to_string());
+        }
+        // 文書で指せない要素: 組合せの写しに書く（書くと要素に id が付く）
+        let mut fixed = id.to_string();
+        self.edit_combo(|c| {
+            if let Some(x) = c.freeze_elem(loc) {
+                fixed = x;
+            }
+            for (n, v) in writes {
+                match v {
+                    Some(v) => c.set_state_edit(loc, n, face, "material", v.clone()),
+                    None => c.clear_state_edit(loc, n, face, "material"),
+                }
+            }
+            Ok(())
+        })?;
+        Ok(fixed)
     }
 
     /// 組合せの系の設定
@@ -619,24 +681,18 @@ impl Core {
         }
     }
 
-    /// 前に写した正と見え方 (t, v) に戻す（今の正から t への差の操作と、見え方 v で）。前の正が無ければ何もしない。
-    /// 途中の段が組合せの写しの道（[`Core::apply_combo`]）で正を失っていれば、前の組合せ c を丸ごと当て直す
-    pub(super) fn back_to_doc(
-        &mut self,
-        (t, v, c): (
-            Option<lensbench_project::Project>,
-            crate::gui_view::GuiView,
-            crate::combo::Combo,
-        ),
-    ) -> Result<(), String> {
-        let Some(t) = t else {
-            return Ok(());
+    /// 前に写した文書 m に戻す（今の正から m の正への差の操作と、m の見え方で）。写したときに正が無かった（組合せが
+    /// 文書に書けなかった）か、途中の段が組合せの写しの道（[`Core::apply_combo`]）で正を失っていれば、m の組合せを
+    /// 丸ごと当て直す
+    pub(super) fn back_to_doc(&mut self, m: crate::combo_doc::DocMark) -> Result<(), String> {
+        let Some(t) = m.truth else {
+            return self.apply_combo(m.combo);
         };
         let Some(now) = self.d.doc.truth() else {
-            return self.apply_combo(c);
+            return self.apply_combo(m.combo);
         };
         let ops = lensbench_project::doc_ops::diff(&now, &t)?;
-        self.apply_doc_view(&ops, v)
+        self.apply_doc_view(&ops, m.view)
     }
 
     /// 文書の操作 ops と見え方 v を当てる（どちらかが変わらなければその分は何もしない）

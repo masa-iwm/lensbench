@@ -465,32 +465,26 @@ impl App {
 
     /// 通し確認の段 SwapInsert
     fn tour_swap_insert(&mut self) {
-        // 1 位の組を組合せに入れる（系を作り直して解析も計算し直す）
-        let row = self
+        // 1 位の組を組合せに入れる（パネルの「入れる」と同じ道。系を作り直して解析も計算し直す）
+        let has = self
             .c
             .d
             .p
             .swap
             .result
             .as_ref()
-            .and_then(|r| r.results.as_ref()?.first())
-            .cloned();
-        let before = self.c.d.doc.combo().clone();
-        let ids = self.c.d.swap_ids.clone();
-        let r = row
-            .ok_or_else(|| "差し替え探索の結果がない".to_string())
-            .and_then(|row| {
-                self.c
-                    .edit_combo(|c| crate::swap_panel::insert_row(c, &ids, &row))
-            });
-        match r {
-            Ok(()) => {
-                self.c.d.p.swap.undo = Some(before);
-                self.c.d.p.swap.inserted = Some(0);
-                let p = self.c.d.doc.combo().project();
-                self.c.build_combo(p);
-            }
-            Err(e) => self.c.fail(e),
+            .and_then(|r| r.results.as_ref())
+            .is_some_and(|r| !r.is_empty());
+        if !has {
+            self.c.fail("差し替え探索の結果がない".to_string());
+            return;
+        }
+        let fails = self.c.fails;
+        self.c.on_swap(crate::swap_panel::Action::Insert(0));
+        // 自動で組み直さない設定では on_swap が組み直している
+        if self.c.fails == fails && self.c.s.auto_build {
+            let p = self.c.d.doc.combo().project();
+            self.c.build_combo(p);
         }
     }
 

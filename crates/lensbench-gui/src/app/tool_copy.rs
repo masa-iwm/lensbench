@@ -207,7 +207,7 @@ impl DocPanels {
             Kind::Swap => {
                 let p = &mut self.swap;
                 (p.running, p.error) = (r.running, r.error.clone());
-                p.undo = r.undo.then(Combo::default);
+                p.undo = r.undo.then(Default::default);
                 p.inserted = r.inserted;
                 if let Some(v) = &r.result {
                     p.result = arc_of(v);

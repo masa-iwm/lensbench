@@ -21,6 +21,14 @@ pub(crate) fn checking() -> bool {
     !SKIP_ROUND_TRIP.with(std::cell::Cell::get)
 }
 
+/// 前の文書に戻すための写し: 正・見え方と、正を失っていたときに当て直す組合せ（`Core::back_to_doc`）
+#[derive(Clone, Default)]
+pub(crate) struct DocMark {
+    pub truth: Option<lensbench_project::Project>,
+    pub view: crate::gui_view::GuiView,
+    pub combo: Combo,
+}
+
 /// 組合せと、カタログから足すときの位置
 #[derive(Default)]
 pub(crate) struct ComboDoc {
@@ -255,6 +263,15 @@ impl ComboDoc {
             crate::state_table::McDoc::of(t, v.state.as_deref(), &v.sys_own)
                 .with_view(v.mc_comments.clone(), v.mc_order.clone())
         }))
+    }
+
+    /// 今の文書に戻すための写し（[`DocMark`]）
+    pub(crate) fn mark(&mut self) -> DocMark {
+        DocMark {
+            truth: self.truth(),
+            view: self.gui_view.clone(),
+            combo: self.combo_.clone(),
+        }
     }
 
     /// 見え方（保存の `gui.view`）

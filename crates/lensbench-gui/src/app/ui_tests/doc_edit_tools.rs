@@ -426,3 +426,76 @@ fn face_picks_follow_the_base_value() {
     let r1 = h.state().c.d.sys.ld_rows[j].r;
     assert!((r1 - want).abs() < 1e-9, "{r1} {want}");
 }
+
+/// ガラスの置き換えの状態の材料の上書きは文書の操作で当たり、前の当て方（組合せの状態の面の上書き）と同じ文書に
+/// なる。前の値に戻すと前の文書に戻る
+#[test]
+fn glass_state_writes_go_through_document_ops() {
+    let _g = serial();
+    let r = root();
+    let mut n = 0;
+    for f in [
+        "P6_states_focus_group",
+        "P7_zmx_groups",
+        "P16_twyman_green",
+        "P17_zoom_three_groups",
+        "P23_stage_ranges",
+        "P25_delay_line",
+        "P26_arm_stops",
+    ] {
+        let mut h = harness(Args {
+            open: Some(r.join(format!("examples/projects/{f}.json"))),
+            glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+            lens_dirs: vec![r.join("examples/lenses").to_string_lossy().into_owned()],
+            ..Args::default()
+        });
+        settle(&mut h);
+        let core = &mut h.state_mut().c;
+        let ids = core.d.doc.view().span_ids();
+        let chain = core.d.doc.combo().chain();
+        let states: Vec<String> = core.d.doc.combo().state_names().map(String::from).collect();
+        for (k, s) in chain.iter().enumerate() {
+            let Some(id) = ids.get(k).filter(|x| !x.is_empty()) else {
+                continue;
+            };
+            for st in &states {
+                let t0 = core.d.doc.truth().expect("truth");
+                let before = core.d.doc.combo().state_edit(&s.loc, st, 0, "material");
+                let mut c = core.d.doc.combo().clone();
+                c.set_state_edit(&s.loc, st, 0, "material", json!("N-SF5"));
+                // 面の無い要素（絞り・BS など）は前の当て方でも書かない
+                if c == *core.d.doc.combo() {
+                    continue;
+                }
+                c.freeze_ids();
+                c.follow_base_edits(&t0);
+                let mut old =
+                    serde_json::to_value(crate::app::doc_file::doc_of(&c).unwrap()).unwrap();
+                let w = [(st.clone(), Some(json!("N-SF5")))];
+                let got = core.state_materials(&s.loc, id, 0, &w).expect(f);
+                assert_eq!(got, *id, "{f}");
+                let mut new = serde_json::to_value(core.d.doc.truth().expect("truth")).unwrap();
+                for v in [&mut old, &mut new] {
+                    v.as_object_mut().unwrap().remove("gui");
+                }
+                assert_eq!(old, new, "{f} {id} {st}");
+                // ガラスの置き換えの元に戻すの道で戻す
+                core.undo_glass(&[crate::optim_panel::GlassUndo::State {
+                    id: got,
+                    loc: s.loc.clone(),
+                    face: 0,
+                    state: st.clone(),
+                    old: before,
+                }]);
+                let back = core.d.doc.truth().expect("truth");
+                assert_eq!(
+                    serde_json::to_value(&back).unwrap(),
+                    serde_json::to_value(&t0).unwrap(),
+                    "{f} {id} {st} undo"
+                );
+                n += 1;
+            }
+        }
+    }
+    assert!(n > 10, "{n}");
+}

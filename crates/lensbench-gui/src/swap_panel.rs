@@ -124,9 +124,9 @@ pub(crate) struct SwapPanel {
     /// 組合せに入れた行（表で印を付ける）
     #[serde(skip)]
     pub inserted: Option<usize>,
-    /// 入れる前の組合せ（元に戻す）
+    /// 入れる前の文書（元に戻す）
     #[serde(skip)]
-    pub undo: Option<Combo>,
+    pub undo: Option<crate::combo_doc::DocMark>,
     /// レンズ・変数・項の表の選択と書き換え中の文字
     #[serde(skip)]
     pub slots_sheet: SheetState,

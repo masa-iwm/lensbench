@@ -146,7 +146,7 @@ impl Core {
                 let Some(row) = res.and_then(|r| r.get(i)).cloned() else {
                     return;
                 };
-                let before = self.d.doc.combo().clone();
+                let before = self.d.doc.mark();
                 // 文書の操作にして当てる（文書の並びが組合せの形でなければ組合せに当てる）
                 let ops = self
                     .d
@@ -178,8 +178,8 @@ impl Core {
                 }
             }
             Action::Undo => {
-                if let Some(c) = self.d.p.swap.undo.take() {
-                    if let Err(e) = self.apply_combo(c) {
+                if let Some(m) = self.d.p.swap.undo.take() {
+                    if let Err(e) = self.back_to_doc(m) {
                         self.fail(e);
                     }
                     self.d.p.swap.inserted = None;
@@ -317,11 +317,7 @@ impl Core {
             Act::Batch(acts) => {
                 // 1 つでも当てられなければ全部やめる（組合せを前に戻し、最初の理由を出す）
                 // 自動で組み直さない設定でも、組み直すのは全部を当てた後の 1 回だけ
-                let before = (
-                    self.d.doc.truth(),
-                    self.d.doc.gui_view().clone(),
-                    self.d.doc.combo().clone(),
-                );
+                let before = self.d.doc.mark();
                 let fails = self.fails;
                 let auto = std::mem::replace(&mut self.s.auto_build, true);
                 for a in acts {
