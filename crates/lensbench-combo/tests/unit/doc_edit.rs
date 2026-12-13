@@ -2,7 +2,6 @@
 
 use lensbench_combo::combo::Combo;
 use lensbench_combo::doc_edit::{group_ops, ungroup_ops};
-use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::doc_ops::apply;
 
 fn open(name: &str) -> Combo {
@@ -472,98 +471,4 @@ fn remove_and_swap_ops_match_the_combination() {
     }
     eprintln!("same {same} skipped {skipped}");
     assert!(same > 50, "{same} {skipped}");
-}
-
-/// 系の設定の窓の編集（基本の系の値・状態の系の値・ガラスカタログ・膜の実測表・状態だけの値を使う印）の操作が、組合せに当てて
-/// 書き出した文書と同じ（例題の全部）。操作にできない形は数える
-#[test]
-fn system_ops_match_the_combination() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
-    let mut names: Vec<_> = std::fs::read_dir(&dir)
-        .unwrap()
-        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
-        .collect();
-    names.sort();
-    let (mut same, mut skipped) = (0, 0);
-    for f in names {
-        let v: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
-                .unwrap();
-        let Ok(mut c) = Combo::from_project(&v, &dir) else {
-            continue;
-        };
-        c.freeze_ids();
-        let Ok(p) = c.to_project() else { continue };
-        let st = c.state_list().first().cloned();
-        type Edit = (&'static str, Box<dyn Fn(&mut Combo)>);
-        let mut edits: Vec<Edit> = vec![
-            (
-                "object distance",
-                Box::new(|c: &mut Combo| {
-                    let mut s = c.snap();
-                    s.object_distance = Some(s.object_distance.unwrap_or(1e4) * 0.5);
-                    c.set_base_snap(&s);
-                }),
-            ),
-            (
-                "aperture",
-                Box::new(|c: &mut Combo| {
-                    let mut s = c.snap();
-                    s.aperture.value *= 1.1;
-                    c.set_base_snap(&s);
-                }),
-            ),
-            (
-                "wavelength",
-                Box::new(|c: &mut Combo| {
-                    let mut s = c.snap();
-                    s.waves[0].um += 0.01;
-                    c.set_base_snap(&s);
-                }),
-            ),
-            (
-                "catalogs",
-                Box::new(|c: &mut Combo| c.sys.glass_catalogs.push("OHARA".into())),
-            ),
-            (
-                "coating tables",
-                Box::new(|c: &mut Combo| c.sys.coating_tables.push("/coat/meas.lbct".into())),
-            ),
-        ];
-        if let Some(n) = st {
-            let m = n.clone();
-            edits.push((
-                "state object distance",
-                Box::new(move |c: &mut Combo| {
-                    let mut s = c.state_snap(&m).unwrap_or_else(|| c.snap());
-                    s.object_distance = Some(321.0);
-                    c.set_state_snap(&m, &s);
-                }),
-            ));
-            edits.push((
-                "state off",
-                Box::new(move |c: &mut Combo| c.set_state_has_sys(&n, false)),
-            ));
-        }
-        for (what, e) in edits {
-            let mut a = c.clone();
-            e(&mut a);
-            let Some(ops) = c.system_ops(&a) else {
-                skipped += 1;
-                continue;
-            };
-            let x = a.to_project().map(|q| serde_json::to_value(q).unwrap());
-            let y = apply(&p, &ops).map(|q| serde_json::to_value(q).unwrap());
-            match (x, y) {
-                (Ok(x), Ok(y)) => {
-                    assert_eq!(x, y, "{f} {what}");
-                    same += 1;
-                }
-                (Err(_), Err(_)) => {}
-                (x, y) => panic!("{f} {what}: {:?} / {:?}", x.err(), y.err()),
-            }
-        }
-    }
-    eprintln!("same {same} skipped {skipped}");
-    assert!(same > 80, "{same} {skipped}");
 }

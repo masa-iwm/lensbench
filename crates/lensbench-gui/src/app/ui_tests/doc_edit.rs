@@ -3,7 +3,6 @@
 
 use super::*;
 use lensbench_combo::face_edit::FaceWrite;
-use lensbench_combo::sys_parts::SysParts;
 
 /// 面の表の行ごと・値ごとに、操作にした変更と組合せに当てた変更が同じ文書になり、当てられない変更はどちらも断る
 #[test]
@@ -609,8 +608,8 @@ fn table_rows_go_through_document_ops() {
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
 
-/// 系の設定の窓の編集（基本の物体距離・状態の物体距離・ガラスカタログ・状態だけの値をやめる）が文書の操作で当たり、
-/// 元に戻せる
+/// 系の設定の窓の下書き（基本の物体距離・状態の物体距離・ガラスカタログ・状態だけの値をやめる・この状態だけの値を
+/// 使う）が文書の操作と見え方で当たり、元に戻せる
 #[test]
 fn system_settings_go_through_document_ops() {
     let _g = serial();
@@ -622,7 +621,9 @@ fn system_settings_go_through_document_ops() {
     });
     settle(&mut h);
     let p0 = h.state_mut().c.d.doc.project();
-    type Edit = Box<dyn Fn(&mut crate::combo::Combo)>;
+    use lensbench_combo::sys_doc::SysDoc;
+    use lensbench_combo::sys_parts::SysParts;
+    type Edit = Box<dyn Fn(&mut SysDoc)>;
     let edits: Vec<Edit> = vec![
         Box::new(|c| {
             let mut s = c.snap();
@@ -634,29 +635,30 @@ fn system_settings_go_through_document_ops() {
             s.object_distance = Some(700.0);
             c.set_state_snap("near", &s);
         }),
-        Box::new(|c| c.sys.glass_catalogs.push("OHARA".into())),
+        Box::new(|c| c.sys_mut().glass_catalogs.push("OHARA".into())),
         Box::new(|c| c.set_state_has_sys("far", false)),
+        Box::new(|c| {
+            let mut own = c.sys_own().clone();
+            own.insert("far".into());
+            c.set_sys_own(own);
+        }),
     ];
     let n = edits.len();
     for (k, e) in edits.into_iter().enumerate() {
         let before = h.state_mut().c.d.doc.project();
-        let mut a = h.state().c.d.doc.combo().clone();
-        e(&mut a);
-        assert!(
-            h.state()
-                .c
-                .d
-                .doc
-                .combo()
-                .system_ops(&a)
-                .is_some_and(|o| !o.is_empty()),
-            "{k}"
-        );
-        h.state_mut().c.apply_sysset(a);
+        let view0 = h.state().c.d.doc.gui_view().clone();
+        let d = &mut h.state_mut().c.d.doc;
+        let v = d.gui_view().clone();
+        let mut sd = SysDoc::new(&d.truth().unwrap(), v.state.as_deref(), &v.sys_own);
+        e(&mut sd);
+        h.state_mut().c.apply_sys_doc(&sd).unwrap();
         settle(&mut h);
         assert_eq!(h.state().test_state()["status_error"], false, "{k}");
-        assert_ne!(before, h.state_mut().c.d.doc.project(), "{k}");
+        let changed =
+            before != h.state_mut().c.d.doc.project() || view0 != *h.state().c.d.doc.gui_view();
+        assert!(changed, "{k}");
     }
+    assert!(h.state().c.d.doc.gui_view().sys_own.contains("far"));
     let p = h.state_mut().c.d.doc.project();
     assert_eq!(p["object_distance"], json!(2000.0), "{p}");
     assert_eq!(

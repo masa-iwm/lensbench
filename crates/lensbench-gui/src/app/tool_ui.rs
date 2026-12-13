@@ -427,14 +427,10 @@ impl Core {
         if self.d.doc.truth_ref().is_some() {
             self.sysset_doc_ui(ui);
         } else {
-            // 組合せがプロジェクトとして読めない: 組合せの写しに描き、前と同じく組合せの書き換えで当てる
-            let cats = &self.folders.agf;
-            let tables = &mut self.d.p.sys_tables;
-            let mut a = self.d.doc.combo().clone();
-            egui::ScrollArea::vertical()
-                .id_salt("sysset_scroll")
-                .show(ui, |ui| crate::sysset::ui(ui, &mut a, cats, tables));
-            self.apply_sysset(a);
+            // 組合せがプロジェクトとして読めない: 当てる文書が無いので、理由だけを出す
+            let t = tr("The combination can't be written as a project");
+            let e = self.d.doc.truth_err.clone().unwrap_or_default();
+            ui.label(RichText::new(format!("{t}: {e}")).color(ui.visuals().warn_fg_color));
         }
         if std::mem::take(&mut self.d.p.sys_tables.want) {
             self.calc(
@@ -476,24 +472,7 @@ impl Core {
             self.d.p.sys_doc = Some((rev, sd));
             return;
         }
-        let r = lensbench_project::doc_ops::diff(t, &sd.doc()).and_then(|ops| {
-            if ops.is_empty() {
-                Ok(())
-            } else {
-                self.apply_doc_ops(&ops)
-            }
-        });
-        // この状態だけの値を使う状態は見え方
-        let own = sd.sys_own.clone();
-        let r = r.and_then(|()| {
-            if own == self.d.doc.gui_view().sys_own {
-                return Ok(());
-            }
-            self.edit_combo(|c| {
-                c.set_sys_own(own);
-                Ok(())
-            })
-        });
+        let r = self.apply_sys_doc(&sd);
         match r {
             // 当てたら版が進むので、次の画面で正から作り直す（下書きは残る）
             Ok(()) => self.d.p.sys_doc = Some((self.d.doc.rev, sd)),
@@ -501,14 +480,19 @@ impl Core {
         }
     }
 
-    /// 系の設定の窓が書き換えた組合せ a を当てる: 変わった系の値を文書の操作で、操作にできなければ前と同じく
-    /// 組合せの書き換えで
-    pub(super) fn apply_sysset(&mut self, a: Combo) {
-        if a == *self.d.doc.combo() {
-            return;
-        }
-        let ops = self.d.doc.combo().system_ops(&a);
-        self.apply_drawn(a, ops);
+    /// 系の設定の窓の下書き sd を当てる: 系の値と状態の系の値は正との差の文書の操作で、この状態だけの値を使う
+    /// 状態は見え方で
+    pub(super) fn apply_sys_doc(
+        &mut self,
+        sd: &lensbench_combo::sys_doc::SysDoc,
+    ) -> Result<(), String> {
+        let Some(t) = self.d.doc.truth_ref() else {
+            return Ok(());
+        };
+        let ops = lensbench_project::doc_ops::diff(t, &sd.doc())?;
+        let mut v = self.d.doc.gui_view().clone();
+        v.sys_own.clone_from(&sd.sys_own);
+        self.apply_doc_view(&ops, v)
     }
 
     /// 組合せの窓を当てる: 要素の欄の下書き elem は文書の操作で（[`Core::apply_elem`]）、図・キー・並びの編集
@@ -657,21 +641,5 @@ impl Core {
         self.d
             .doc
             .apply_ops(ops, None, &self.d.work, |c| v.apply_to(c))
-    }
-
-    /// 窓が写しに当てた組合せ a を、操作 ops（無ければ a と正の差の操作）で当てる
-    fn apply_drawn(&mut self, a: Combo, ops: Option<Vec<lensbench_project::doc_ops::DocOp>>) {
-        match ops {
-            Some(ops) if !ops.is_empty() => {
-                if let Err(e) = self.apply_doc_ops_to(&ops, Some(a)) {
-                    self.fail(e);
-                }
-            }
-            _ => {
-                if let Err(e) = self.apply_combo(a) {
-                    self.fail(e);
-                }
-            }
-        }
     }
 }
