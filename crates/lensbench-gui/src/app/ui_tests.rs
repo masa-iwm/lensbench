@@ -26,6 +26,7 @@ mod flows;
 mod doc_view;
 // 面の表の値の変更を文書の操作に
 mod doc_edit;
+mod doc_edit_tools;
 // 差し替え探索の理想レンズの所と 2 枚組
 mod swap_ideal;
 

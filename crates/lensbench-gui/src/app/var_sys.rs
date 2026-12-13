@@ -93,19 +93,25 @@ impl Core {
             };
             for l in c.chain().into_iter().map(|s| s.loc) {
                 if c.air_key(&l, 0).is_none() && air_names.name(&l, 0).as_deref() == Some(air) {
-                    freeze.push(l);
+                    freeze.extend(c.id_at(&l));
                 }
             }
         }
         if freeze.is_empty() {
             return;
         }
-        let r = self.edit_combo(|c| {
-            for l in freeze {
-                c.freeze_air(&l, 0);
-            }
-            Ok(())
-        });
+        // 空気に id を付ける文書の操作で（名前は組合せと同じ「要素の id_air」）
+        let Some(t) = self.d.doc.truth() else {
+            return;
+        };
+        let ops: Option<Vec<_>> = freeze
+            .iter()
+            .map(|id| lensbench_combo::doc_edit::name_air_ops(&t, id).map(|x| x.0))
+            .collect();
+        let r = match ops {
+            Some(ops) => self.apply_doc_ops(&ops.concat()),
+            None => Err(tr("This value cannot be changed here").to_string()),
+        };
         if let Err(e) = r {
             return self.fail(e);
         }
@@ -143,67 +149,82 @@ impl Core {
                 )),
             }
         }
-        let mut c = self.d.doc.combo().clone();
-        let mut undo = Vec::new();
-        let ids: HashMap<String, crate::combo_tree::Loc> =
-            c.ids_all().into_iter().map(|(l, id)| (id, l)).collect();
-        for (id, m) in &moves {
-            let d: [f64; 5] = std::array::from_fn(|i| m[i].unwrap_or(0.0));
-            let moved = d.iter().any(|x| *x != 0.0);
-            let cant = |why: &str| trf("{}: the motion can't be applied ({})", &[&id, &why]);
-            if let Some(l) = ids.get(id) {
-                let p = c.get(l).ok_or_else(|| cant("no element"))?;
-                if m[5].is_some() || !p.has_state_place() || p.kind() == combo::ElemKind::Mirror {
-                    return Err(cant(tr("only lenses and other placed elements move")));
-                }
-                if !moved {
-                    continue;
-                }
-                if c.has_state_place_values(l) {
-                    return Err(cant(tr("configurations change its decenter or tilt")));
-                }
-                let old = p.base_place();
-                let base = lensbench_project::Place {
-                    decenter: old.decenter,
-                    tilt: old.tilt,
-                    ..Default::default()
-                };
-                let new = base
-                    .moved_by(d)
-                    .ok_or_else(|| cant(tr("a tilt of a decentered element; change it by hand")))?;
-                if let Some(p) = c.get_mut(l) {
-                    p.set_base_place(combo::StatePlace {
-                        decenter: new.decenter,
-                        tilt: new.tilt,
-                    });
-                }
-                undo.push((id.clone(), old));
-                continue;
+        let t = self
+            .d
+            .doc
+            .truth()
+            .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
+        let (q, undo) = motion_doc(&t, &moves)?;
+        // 正との差の操作で当てる
+        let ops = lensbench_project::doc_ops::diff(&t, &q)?;
+        if !ops.is_empty() {
+            self.apply_doc_ops(&ops)?;
+        }
+        Ok((rest, undo))
+    }
+
+    /// [`Core::apply_motions`] の前の置き方に戻す
+    pub(super) fn undo_motions(&mut self, undo: &[(String, combo::StatePlace)]) {
+        let Some(t) = self.d.doc.truth() else {
+            return;
+        };
+        let mut q = t.clone();
+        for (id, pl) in undo {
+            if let Some(p) = lensbench_project::find_block_mut(&mut q.blocks, id)
+                .and_then(lensbench_project::Block::place_mut)
+            {
+                p.decenter = pl.decenter;
+                p.tilt = pl.tilt;
             }
-            let g = c
-                .groups()
-                .iter()
-                .position(|g| g.name == *id)
-                .ok_or_else(|| cant(tr("no element or group with this id")))?;
+        }
+        let r = lensbench_project::doc_ops::diff(&t, &q).and_then(|ops| {
+            if ops.is_empty() {
+                Ok(())
+            } else {
+                self.apply_doc_ops(&ops)
+            }
+        });
+        if let Err(e) = r {
+            self.fail(e);
+        }
+    }
+}
+
+/// 文書 t の要素・群に動き moves を足した写しと、動かした要素・群の前の置き方（規則は組合せのときと同じ: 動くのは
+/// 置き方を持つ玉など（鏡を除く）と群、状態が置き方・移動を変えていれば断る）
+fn motion_doc(
+    t: &lensbench_project::Project,
+    moves: &Motions,
+) -> Result<(lensbench_project::Project, PlaceUndo), String> {
+    use lensbench_combo::combo::Pick;
+    let mut q = t.clone();
+    let mut undo = Vec::new();
+    let in_state = |id: &str, k: &str| {
+        t.states
+            .iter()
+            .any(|s| s.set.get(id).is_some_and(|m| m.contains_key(k)))
+    };
+    for (id, m) in moves {
+        let d: [f64; 5] = std::array::from_fn(|i| m[i].unwrap_or(0.0));
+        let moved = d.iter().any(|x| *x != 0.0);
+        let cant = |why: &str| trf("{}: the motion can't be applied ({})", &[&id, &why]);
+        let b = lensbench_project::find_block_mut(&mut q.blocks, id)
+            .ok_or_else(|| cant(tr("no element or group with this id")))?;
+        if let lensbench_project::Block::Group { shift, place, .. } = b {
             if let Some(x) = m[5] {
-                if c.group_has_state_shift(g) {
+                if in_state(id, "shift") {
                     return Err(cant(tr("configurations change its shift")));
                 }
-                if let Some(d) = c.group_at_mut(g) {
-                    d.shift = x;
-                }
+                *shift = x;
             }
             if moved {
-                if c.state_item_count(id, "decenter") + c.state_item_count(id, "tilt") > 0 {
+                if in_state(id, "decenter") || in_state(id, "tilt") {
                     return Err(cant(tr("configurations change its decenter or tilt")));
                 }
-                let old = c.groups()[g].place.clone();
-                let new = old
+                let old = place.clone();
+                *place = old
                     .moved_by(d)
                     .ok_or_else(|| cant(tr("a tilt of a decentered element; change it by hand")))?;
-                if let Some(d) = c.group_at_mut(g) {
-                    d.place = new;
-                }
                 undo.push((
                     id.clone(),
                     combo::StatePlace {
@@ -212,27 +233,37 @@ impl Core {
                     },
                 ));
             }
+            continue;
         }
-        // 正との差の操作で当てる（組合せを直接置かない）
-        self.apply_combo(c)?;
-        Ok((rest, undo))
+        let pk = serde_json::to_value(&*b)
+            .ok()
+            .and_then(|v| Pick::of_block(&v).ok())
+            .ok_or_else(|| cant("no element"))?;
+        if m[5].is_some() || !pk.has_state_place() || pk.kind() == combo::ElemKind::Mirror {
+            return Err(cant(tr("only lenses and other placed elements move")));
+        }
+        if !moved {
+            continue;
+        }
+        if in_state(id, "decenter") || in_state(id, "tilt") {
+            return Err(cant(tr("configurations change its decenter or tilt")));
+        }
+        let p = b.place_mut().ok_or_else(|| cant("no element"))?;
+        let old = combo::StatePlace {
+            decenter: p.decenter,
+            tilt: p.tilt,
+        };
+        let base = lensbench_project::Place {
+            decenter: old.decenter,
+            tilt: old.tilt,
+            ..Default::default()
+        };
+        let new = base
+            .moved_by(d)
+            .ok_or_else(|| cant(tr("a tilt of a decentered element; change it by hand")))?;
+        p.decenter = new.decenter;
+        p.tilt = new.tilt;
+        undo.push((id.clone(), old));
     }
-
-    /// [`Core::apply_motions`] の前の置き方に戻す
-    pub(super) fn undo_motions(&mut self, undo: &[(String, combo::StatePlace)]) {
-        let mut c = self.d.doc.combo().clone();
-        let ids: HashMap<String, crate::combo_tree::Loc> =
-            c.ids_all().into_iter().map(|(l, id)| (id, l)).collect();
-        for (id, pl) in undo {
-            if let Some(p) = ids.get(id).and_then(|l| c.get_mut(l)) {
-                p.set_base_place(*pl);
-            } else if let Some(g) = c.group_mut(id) {
-                g.place.decenter = pl.decenter;
-                g.place.tilt = pl.tilt;
-            }
-        }
-        if let Err(e) = self.apply_combo(c) {
-            self.fail(e);
-        }
-    }
+    Ok((q, undo))
 }

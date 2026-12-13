@@ -431,6 +431,29 @@ impl Core {
         self.apply_combo(c)
     }
 
+    /// 像面までの空気（経路の最後の要素の後の間隔、状態を選んでいれば状態の値）を t にする。文書の操作で当て
+    /// （[`Core::apply_writes`]）、最上位の往路を戻る鏡の後（戻った後の空気）だけ組合せの写しで
+    pub(super) fn set_image_gap(&mut self, t: f64) -> Result<(), String> {
+        let c = self.d.doc.combo();
+        let Some(last) = c.chain().pop() else {
+            return Ok(());
+        };
+        if last.after.is_none() {
+            return self
+                .edit_combo(|c| Ok(c.image_gap().map(|mut g| *g = t)))
+                .map(|_| ());
+        }
+        let k = c.chain().len() - 1;
+        let m = self.face_map(&[]);
+        let truth = self
+            .d
+            .doc
+            .truth()
+            .ok_or_else(|| tr("The combination can't be written as a project").to_string())?;
+        let w = lensbench_combo::face_edit::FaceWrite::Gap { k, t };
+        self.apply_writes(&truth, &m, vec![w])
+    }
+
     /// 今の系の面と組合せの要素の対応（spans は要素ごとの面の範囲、[`lens_data::elem_spans`]）
     pub(super) fn face_map(&self, spans: &[Option<[usize; 2]>]) -> FaceMap {
         let rows = self
