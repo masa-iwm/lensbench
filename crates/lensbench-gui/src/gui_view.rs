@@ -102,6 +102,18 @@ impl GuiView {
         c.set_sys_own(own);
     }
 
+    /// 要素 id のロックと位置のロックを変える（要素の順は保たず、足すのは最後）
+    pub(crate) fn set_lock(&mut self, id: &str, locked: bool, place: bool) {
+        for (v, on) in [(&mut self.locked, locked), (&mut self.lock_place, place)] {
+            let has = v.iter().any(|x| x == id);
+            if on && !has {
+                v.push(id.to_string());
+            } else if !on && has {
+                v.retain(|x| x != id);
+            }
+        }
+    }
+
     /// 要素 id をロックしたか
     pub(crate) fn is_locked(&self, id: &str) -> bool {
         self.locked.iter().any(|x| x == id)

@@ -183,11 +183,15 @@ impl Core {
                 .show(&mut bottom, |ui| {
                     if let Some(name) = &view {
                         match ids.iter().position(|i| i == name) {
-                            // 写しに描き、要素・空気の変更は文書の操作で当てる（[`Core::apply_local`]）
+                            // 要素の欄は文書の下書きに、BS・つなぎ・群の欄は写しに描く（[`Core::apply_elem`]）
                             Some(k) => {
                                 let mut c = self.d.doc.combo().clone();
-                                combo::block_settings(ui, &mut c, k);
-                                self.apply_local(c);
+                                let doc =
+                                    self.d.doc.truth_ref().map(|t| (t, self.d.doc.gui_view()));
+                                match combo::block_settings(ui, &mut c, doc, name, k) {
+                                    Some(ch) => self.apply_elem(ch),
+                                    None => self.apply_local(c),
+                                }
                             }
                             None => {
                                 ui.weak(trf(

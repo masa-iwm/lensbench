@@ -1,0 +1,619 @@
+//! 要素の設定の窓（図の下の欄・レンズデータの下の欄）の下書き: 文書（[`Project`]）の要素のブロック 1 つの写しと、
+//! その状態の値・後の空気・群の道。窓はこれに描き、変わった所を文書の操作（[`ElemDoc::ops`]）で当てる
+//! （組合せの写しの差を取らない）
+
+use lensbench_project::doc_ops::DocOp;
+use lensbench_project::{Block, Project};
+use serde_json::{json, Map, Value};
+
+use crate::combo::state_elem::{config_of, place_items, read_place};
+use crate::combo::{ElemKind, Pick, StatePlace};
+use crate::doc_edit::{air_after, air_ops, changed, find_block, nested};
+
+/// 要素の欄の、状態で変わる値（ON/OFF・置き方・取り込みの構成）
+#[derive(Debug, Clone, PartialEq)]
+pub struct ElemState {
+    /// 今の状態の ON/OFF
+    pub on: bool,
+    /// 今の状態の偏心・傾き
+    pub place: StatePlace,
+    /// 今の状態の .zmx の取り込みの構成の番号
+    pub config: usize,
+    /// 今の状態で変えた値があるか
+    pub own: bool,
+    /// 「基本の値に従う」を押した
+    pub clear: bool,
+}
+
+/// 要素の設定の窓の下書き
+#[derive(Debug, Clone, PartialEq)]
+pub struct ElemDoc {
+    /// 要素のブロックの id
+    pub id: String,
+    /// 要素のブロックの写し（基本の値。状態の値は [`ElemDoc::es`]）
+    pub pick: Pick,
+    pub es: ElemState,
+    /// 後に空気の間隔を持つ（往路を戻る鏡・合流・分岐した BS は持たない）
+    pub air_gap: bool,
+    /// 後の空気の厚さ（今の状態の値。空気が無ければ 0）
+    pub air: f64,
+    /// 後の空気を満たす媒質の欄の文字（空は空気）
+    pub medium: String,
+    /// 入っている群の id（外から内。BS の口の外の群は含まない）
+    pub group: Vec<String>,
+    /// 面の並びの行を足した・消した・種類を変えたときの面の番号の付け替え（ほかの所の参照を合わせる）
+    pub remap: Option<crate::combo::write_face::RowRemap>,
+}
+
+impl ElemDoc {
+    /// 文書 p の要素 id の下書き（今の状態 state の値で）。群・空気・id の無い要素は None
+    pub fn read(p: &Project, state: Option<&str>, id: &str) -> Option<ElemDoc> {
+        if id.is_empty() {
+            return None;
+        }
+        let b = find_block(&p.blocks, id)?;
+        if matches!(b, Block::Group { .. } | Block::Air { .. }) {
+            return None;
+        }
+        let pick = Pick::of_block(&serde_json::to_value(b).ok()?).ok()?;
+        let set = |k: &str| -> Option<&Map<String, Value>> {
+            p.states
+                .iter()
+                .find(|s| Some(s.name.as_str()) == state)?
+                .set
+                .get(k)
+        };
+        let m = set(id);
+        let on = m
+            .and_then(|m| m.get("on"))
+            .and_then(Value::as_bool)
+            .unwrap_or_else(|| pick.on());
+        let place = m
+            .filter(|_| pick.has_state_place())
+            .and_then(|m| read_place(&pick, m))
+            .unwrap_or_else(|| pick.base_place());
+        let config = m
+            .filter(|_| pick.kind == ElemKind::ZmxRange)
+            .and_then(|m| m.get("source"))
+            .and_then(|s| config_of(&pick, s))
+            .unwrap_or_else(|| pick.zmx_config());
+        let (air, _) = air_after(&p.blocks, id)?;
+        let air_id = air.map_or("", Block::id);
+        let air_t = air.map_or(0.0, |a| match a {
+            Block::Air { t, .. } => *t,
+            _ => 0.0,
+        });
+        let air_t = set(air_id)
+            .filter(|_| !air_id.is_empty())
+            .and_then(|m| m.get("t"))
+            .and_then(Value::as_f64)
+            .unwrap_or(air_t);
+        let medium = air
+            .and_then(crate::combo::Air::of_block)
+            .map(|a| a.medium_text())
+            .unwrap_or_default();
+        let own = state.is_some_and(|n| {
+            m.is_some()
+                || (!air_id.is_empty() && set(air_id).is_some())
+                || p.states
+                    .iter()
+                    .find(|s| s.name == n)
+                    .is_some_and(|s| s.picks.iter().any(|x| x.to.block() == Some(id)))
+        });
+        // 分岐した BS の後は口の先の空気（BS の欄）
+        let air_gap =
+            !nested(b) && !matches!(b, Block::Mirror { back: true, .. } | Block::Join { .. });
+        Some(ElemDoc {
+            id: id.to_string(),
+            pick,
+            es: ElemState {
+                on,
+                place,
+                config,
+                own,
+                clear: false,
+            },
+            air_gap,
+            air: air_t,
+            medium,
+            group: group_path(&p.blocks, id).unwrap_or_default(),
+            remap: None,
+        })
+    }
+
+    /// 下書き before からの変更を文書 p の操作にする（状態 state を選んでいればその状態の値に）。変わらなければ空
+    pub fn ops(
+        &self,
+        before: &ElemDoc,
+        p: &Project,
+        state: Option<&str>,
+    ) -> Result<Vec<DocOp>, String> {
+        let bad = || crate::i18n::tr("The element can't be written back").to_string();
+        let id = self.id.as_str();
+        let mut q = p.clone();
+        let mut ops: Vec<DocOp> = Vec::new();
+        let mut push = |q: &mut Project, more: Vec<DocOp>| -> Result<(), String> {
+            if !more.is_empty() {
+                *q = lensbench_project::doc_ops::apply(q, &more)?;
+                ops.extend(more);
+            }
+            Ok(())
+        };
+        // 面の並びの行の付け替え（ほかの所の参照。自分の中身は写しが付け替えた）
+        if let Some(m) = self.remap.as_ref().filter(|m| !m.is_identity()) {
+            let more = renumber_ops(&q, id, m).ok_or_else(bad)?;
+            push(&mut q, more)?;
+        }
+        // ブロックの項目（欄で変えた中身と、基本の値の ON/OFF・置き方・構成）
+        let mut pk = self.pick.clone();
+        let (es, es0) = (&self.es, &before.es);
+        let mut st = Map::new();
+        if es.on != es0.on && pk.kind.has_on() {
+            match state {
+                Some(_) => {
+                    st.insert("on".into(), Value::from(es.on));
+                }
+                None => pk.set_on(es.on),
+            }
+        }
+        if es.place != es0.place {
+            match state {
+                Some(_) if pk.has_state_place() => {
+                    for (k, v) in place_items(&pk, Some(&es.place)) {
+                        st.insert(k.into(), v.unwrap_or(Value::Null));
+                    }
+                }
+                _ => pk.set_base_place(es.place),
+            }
+        }
+        if es.config != es0.config && pk.kind == ElemKind::ZmxRange {
+            match state {
+                Some(_) => {
+                    let mut src = pk.block(id)["source"].clone();
+                    src["file"]["config"] = json!(es.config);
+                    st.insert("source".into(), src);
+                }
+                None => pk.set_zmx_config(es.config),
+            }
+        }
+        let va = serde_json::to_value(find_block(&q.blocks, id).ok_or_else(bad)?)
+            .map_err(|e| e.to_string())?;
+        let mut vb = serde_json::to_value(pk.out_block(id)).map_err(|e| e.to_string())?;
+        // 分岐した BS の口の先の並びは文書のまま（写しは口の先を持たない）
+        if let (Some(x), Some(o)) = (va.get("ports"), vb.as_object_mut()) {
+            o.insert("ports".into(), x.clone());
+        }
+        let f = changed(&va, &vb).ok_or_else(bad)?;
+        if !f.is_empty() {
+            push(
+                &mut q,
+                vec![DocOp::SetBlock {
+                    block: id.to_string(),
+                    fields: f,
+                }],
+            )?;
+        }
+        // 状態の値
+        if let Some(n) = state {
+            if es.clear {
+                let more = clear_ops(&q, n, id);
+                push(&mut q, more)?;
+            }
+            if !st.is_empty() {
+                push(
+                    &mut q,
+                    vec![DocOp::SetState {
+                        state: n.to_string(),
+                        block: Some(id.to_string()),
+                        fields: st,
+                    }],
+                )?;
+            }
+        }
+        // 後の空気
+        if self.air != before.air {
+            let more = air_ops(&q, id, state, Some(self.air)).ok_or_else(bad)?;
+            push(&mut q, more)?;
+        }
+        if self.medium != before.medium {
+            let more = medium_ops(&q, id, &self.medium).ok_or_else(bad)?;
+            push(&mut q, more)?;
+        }
+        // 群の道
+        if self.group != before.group {
+            let more = regroup_ops(&q, id, &self.group)?;
+            push(&mut q, more)?;
+        }
+        Ok(ops)
+    }
+}
+
+/// 要素 id の面の行の付け替え m の、ほかの所の参照の付け替えの操作（面 1 つを足す・消すだけ。座標ブレークの番号が
+/// 変わるときは、座標ブレークを指す参照が無いときだけ）。操作にできなければ None
+fn renumber_ops(
+    p: &Project,
+    id: &str,
+    m: &crate::combo::write_face::RowRemap,
+) -> Option<Vec<DocOp>> {
+    let same = |v: &[Option<usize>]| v.iter().enumerate().all(|(i, x)| *x == Some(i));
+    if !same(&m.cb) && points_at_cb(&serde_json::to_value(p).ok()?, id) {
+        return None;
+    }
+    if same(&m.face) {
+        return Some(Vec::new());
+    }
+    let n = m.face.len();
+    // 面 at を消す: at は None、前は同じ、後は 1 つ詰める
+    if let Some(at) = m.face.iter().position(Option::is_none) {
+        let ok = (0..n).all(|i| match i.cmp(&at) {
+            std::cmp::Ordering::Less => m.face[i] == Some(i),
+            std::cmp::Ordering::Equal => true,
+            std::cmp::Ordering::Greater => m.face[i] == Some(i - 1),
+        });
+        return ok.then(|| {
+            vec![DocOp::RenumberSurfaces {
+                block: id.to_string(),
+                at,
+                remove: true,
+            }]
+        });
+    }
+    // 面 at の前に足す: 前は同じ、後は 1 つずれる
+    let at = (0..n).find(|&i| m.face[i] != Some(i)).unwrap_or(n);
+    let ok = (at..n).all(|i| m.face[i] == Some(i + 1));
+    ok.then(|| {
+        vec![DocOp::RenumberSurfaces {
+            block: id.to_string(),
+            at,
+            remove: false,
+        }]
+    })
+}
+
+/// v の中に要素 id の座標ブレークを指す参照（`block` が id で `coordbrk` が真の項目）がある
+fn points_at_cb(v: &Value, id: &str) -> bool {
+    match v {
+        Value::Object(o) => {
+            (o.get("block").and_then(Value::as_str) == Some(id)
+                && o.get("coordbrk").and_then(Value::as_bool) == Some(true))
+                || o.values().any(|x| points_at_cb(x, id))
+        }
+        Value::Array(a) => a.iter().any(|x| points_at_cb(x, id)),
+        _ => false,
+    }
+}
+
+/// 状態 n の、要素 id と後の空気の値・その要素への多重構成のピックアップをやめる操作
+fn clear_ops(p: &Project, n: &str, id: &str) -> Vec<DocOp> {
+    let Some(s) = p.states.iter().find(|s| s.name == n) else {
+        return Vec::new();
+    };
+    let mut ops = Vec::new();
+    let mut ids = vec![id.to_string()];
+    if let Some((Some(a), _)) = air_after(&p.blocks, id) {
+        if !a.id().is_empty() {
+            ids.push(a.id().to_string());
+        }
+    }
+    for k in ids {
+        if let Some(m) = s.set.get(&k) {
+            ops.push(DocOp::SetState {
+                state: n.to_string(),
+                block: Some(k.clone()),
+                fields: m.keys().map(|x| (x.clone(), Value::Null)).collect(),
+            });
+        }
+    }
+    if s.picks.iter().any(|x| x.to.block() == Some(id)) {
+        ops.push(DocOp::SetPicks {
+            state: n.to_string(),
+            picks: s
+                .picks
+                .iter()
+                .filter(|x| x.to.block() != Some(id))
+                .cloned()
+                .collect(),
+        });
+    }
+    ops
+}
+
+/// 要素 id の後の空気を満たす媒質を欄の文字 text にする操作（空は空気）。空気が無ければ置く。操作にできなければ None
+fn medium_ops(p: &Project, id: &str, text: &str) -> Option<Vec<DocOp>> {
+    let (air, at) = air_after(&p.blocks, id)?;
+    let v = match crate::combo::air::medium_of_text(text) {
+        Some(m) => serde_json::to_value(m).ok()?,
+        None => Value::Null,
+    };
+    if air.is_none() && v.is_null() {
+        return Some(Vec::new());
+    }
+    let mut f = Map::new();
+    f.insert("medium".into(), v);
+    let air_id = air.map_or("", Block::id);
+    Some(vec![if air_id.is_empty() {
+        DocOp::SetAir {
+            after: Some(at.to_string()),
+            fields: f,
+        }
+    } else {
+        DocOp::SetBlock {
+            block: air_id.to_string(),
+            fields: f,
+        }
+    }])
+}
+
+/// 並び blocks の中の要素 id の群の道（外から内。BS の口の先では口の中の群だけ）
+pub fn group_path(blocks: &[Block], id: &str) -> Option<Vec<String>> {
+    path_in(blocks, id).map(|x| x.0)
+}
+
+/// [`group_path`] と、BS の口の先で見つけたか（口の外の群を付けない）
+fn path_in(blocks: &[Block], id: &str) -> Option<(Vec<String>, bool)> {
+    for b in blocks {
+        if b.id() == id {
+            return Some((Vec::new(), false));
+        }
+        match b {
+            Block::Group { blocks: kids, .. } => {
+                if let Some((mut g, port)) = path_in(kids, id) {
+                    if !port {
+                        g.insert(0, b.id().to_string());
+                    }
+                    return Some((g, port));
+                }
+            }
+            Block::Splitter { spec, .. } => {
+                for k in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                    if let Some((g, _)) = path_in(k, id) {
+                        return Some((g, true));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// 要素 1 つと後の空気（群を開いた並びの 1 つ）
+struct Unit {
+    block: Block,
+    airs: Vec<Block>,
+    path: Vec<String>,
+}
+
+/// 要素 id の群の道を path にする操作: 要素の入っている並び（最上位か BS の口の先）の群を開き、要素ごとの群の道で
+/// 組み直す（続く同じ名前の要素が 1 つの群、同じ名前の群は最初の続きだけ。群の項目は名前で引き継ぐ。群の最後の
+/// 要素の後の空気は群の後）。要素の名前と同じ名前は群にしない
+pub fn regroup_ops(p: &Project, id: &str, path: &[String]) -> Result<Vec<DocOp>, String> {
+    let mut elems = std::collections::BTreeSet::new();
+    collect_elems(&p.blocks, &mut elems);
+    let path: Vec<String> = path
+        .iter()
+        .filter(|g| !elems.contains(*g))
+        .cloned()
+        .collect();
+    let mut q = p.clone();
+    let mut gone = Vec::new();
+    if !regroup_in(&mut q.blocks, id, &path, &mut gone) {
+        return Err(crate::i18n::tr("The element can't be written back").to_string());
+    }
+    // 無くなった群の状態の値は書かない
+    for s in &mut q.states {
+        for g in &gone {
+            s.set.remove(g);
+        }
+    }
+    lensbench_project::doc_ops::diff(p, &q)
+}
+
+fn collect_elems(blocks: &[Block], out: &mut std::collections::BTreeSet<String>) {
+    for b in blocks {
+        match b {
+            Block::Group { blocks: kids, .. } => collect_elems(kids, out),
+            Block::Air { .. } => {}
+            Block::Splitter { spec, .. } => {
+                out.insert(b.id().to_string());
+                for k in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                    collect_elems(k, out);
+                }
+            }
+            _ => {
+                out.insert(b.id().to_string());
+            }
+        }
+    }
+}
+
+/// 要素 id のある並び（群を開いて見る）を組み直す。gone は無くなった群の名前
+fn regroup_in(blocks: &mut Vec<Block>, id: &str, path: &[String], gone: &mut Vec<String>) -> bool {
+    if in_list(blocks, id) {
+        let mut lead = Vec::new();
+        let mut units = Vec::new();
+        let mut heads = Vec::new();
+        flatten(
+            std::mem::take(blocks),
+            &[],
+            &mut lead,
+            &mut units,
+            &mut heads,
+        );
+        for u in &mut units {
+            if u.block.id() == id {
+                u.path = path.to_vec();
+            }
+        }
+        let mut used = std::collections::BTreeSet::new();
+        *blocks = lead;
+        blocks.extend(build(units, 0, &heads, &mut used));
+        gone.extend(
+            heads
+                .iter()
+                .map(|h| h.id().to_string())
+                .filter(|g| !used.contains(g)),
+        );
+        return true;
+    }
+    // BS の口の先（群の中の BS も）
+    for b in blocks.iter_mut() {
+        match b {
+            Block::Splitter { spec, .. } => {
+                for k in [&mut spec.ports.b, &mut spec.ports.c, &mut spec.ports.d] {
+                    if regroup_in(k, id, path, gone) {
+                        return true;
+                    }
+                }
+            }
+            Block::Group { blocks: kids, .. } => {
+                if regroup_in(kids, id, path, gone) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// 並びの中（群の中も、BS の口の先は除く）に id のブロックがある
+fn in_list(blocks: &[Block], id: &str) -> bool {
+    blocks.iter().any(|b| {
+        b.id() == id || matches!(b, Block::Group { blocks: kids, .. } if in_list(kids, id))
+    })
+}
+
+fn flatten(
+    blocks: Vec<Block>,
+    path: &[String],
+    lead: &mut Vec<Block>,
+    units: &mut Vec<Unit>,
+    heads: &mut Vec<Block>,
+) {
+    for b in blocks {
+        match b {
+            Block::Air { .. } => match units.last_mut() {
+                Some(u) => u.airs.push(b),
+                None => lead.push(b),
+            },
+            Block::Group {
+                id,
+                name,
+                role,
+                shift,
+                blocks: kids,
+                place,
+                faces,
+            } => {
+                let mut p = path.to_vec();
+                p.push(id.clone());
+                heads.push(Block::Group {
+                    id,
+                    name,
+                    role,
+                    shift,
+                    blocks: Vec::new(),
+                    place,
+                    faces,
+                });
+                flatten(kids, &p, lead, units, heads);
+            }
+            b => units.push(Unit {
+                block: b,
+                airs: Vec::new(),
+                path: path.to_vec(),
+            }),
+        }
+    }
+}
+
+/// 群の道の段 depth で、続く同じ名前の要素を群にする（同じ名前の群は最初の続きだけ）
+fn build(
+    units: Vec<Unit>,
+    depth: usize,
+    heads: &[Block],
+    used: &mut std::collections::BTreeSet<String>,
+) -> Vec<Block> {
+    let mut out = Vec::new();
+    let mut it = units.into_iter().peekable();
+    while let Some(u) = it.next() {
+        let Some(g) = u.path.get(depth).cloned() else {
+            out.push(u.block);
+            out.extend(u.airs);
+            continue;
+        };
+        let mut run = vec![u];
+        while let Some(x) = it.next_if(|x| x.path.get(depth) == Some(&g)) {
+            run.push(x);
+        }
+        let mut inner = build(run, depth + 1, heads, used);
+        if used.insert(g.clone()) {
+            // 群の最後の要素の後の空気は群の後
+            let mut tail = Vec::new();
+            while matches!(inner.last(), Some(Block::Air { .. })) {
+                tail.extend(inner.pop());
+            }
+            tail.reverse();
+            let mut head = heads
+                .iter()
+                .find(|h| h.id() == g)
+                .cloned()
+                .unwrap_or_else(|| Block::Group {
+                    id: g.clone(),
+                    name: String::new(),
+                    role: None,
+                    shift: 0.0,
+                    blocks: Vec::new(),
+                    place: Default::default(),
+                    faces: Default::default(),
+                });
+            if let Block::Group { blocks, .. } = &mut head {
+                *blocks = inner;
+            }
+            out.push(head);
+            out.extend(tail);
+        } else {
+            out.extend(inner);
+        }
+    }
+    out
+}
+
+/// 要素 me の群の欄の補完の候補: ほかの要素の群の道（外の群だけのものも、`G1`・`G1/G2`）
+pub fn group_choices(p: &Project, me: &str) -> Vec<String> {
+    let mut ids = std::collections::BTreeSet::new();
+    collect_elems(&p.blocks, &mut ids);
+    let mut out: Vec<String> = Vec::new();
+    for id in order(&p.blocks)
+        .into_iter()
+        .filter(|x| x != me && ids.contains(x))
+    {
+        let g = group_path(&p.blocks, &id).unwrap_or_default();
+        for n in 1..=g.len() {
+            let t = g[..n].join("/");
+            if !out.contains(&t) {
+                out.push(t);
+            }
+        }
+    }
+    out
+}
+
+/// 木の中のブロックの id（前から、群・BS の口の先も）
+fn order(blocks: &[Block]) -> Vec<String> {
+    let mut out = Vec::new();
+    for b in blocks {
+        out.push(b.id().to_string());
+        match b {
+            Block::Group { blocks: kids, .. } => out.extend(order(kids)),
+            Block::Splitter { spec, .. } => {
+                for k in [&spec.ports.b, &spec.ports.c, &spec.ports.d] {
+                    out.extend(order(k));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}

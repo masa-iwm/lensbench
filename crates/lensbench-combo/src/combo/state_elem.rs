@@ -223,7 +223,7 @@ pub(crate) fn read_place(p: &Pick, m: &Map<String, Value>) -> Option<StatePlace>
 }
 
 /// 要素 p の偏心・傾き pl を状態の値の項目にする（None はどの項目も外す）
-fn place_items(p: &Pick, pl: Option<&StatePlace>) -> Vec<(&'static str, Option<Value>)> {
+pub(crate) fn place_items(p: &Pick, pl: Option<&StatePlace>) -> Vec<(&'static str, Option<Value>)> {
     let keys = place_keys(p);
     let Some(pl) = pl else {
         return keys.iter().map(|k| (*k, None)).collect();

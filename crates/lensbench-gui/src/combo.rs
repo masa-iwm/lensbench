@@ -17,9 +17,9 @@ pub(crate) use lensbench_combo::combo::*;
 pub(crate) mod beams;
 mod bs_fields;
 mod custom_lens;
-mod elem_state;
-mod element;
-pub(crate) use elem_state::ElemState;
+pub(crate) mod element;
+pub(crate) use element::ElemChange;
+pub(crate) use lensbench_combo::elem_doc::ElemState;
 mod figure;
 pub(crate) mod join;
 pub(crate) mod mech;
@@ -432,6 +432,8 @@ pub(crate) fn ui(
     accent: Color32,
     paths: &[String],
     views: &ViewCache,
+    doc: Option<(&lensbench_project::Project, &crate::gui_view::GuiView)>,
+    changed: &mut Option<element::ElemChange>,
 ) -> Option<Act> {
     let mut act = None;
     let weak = theme::weak_text(ui.visuals());
@@ -626,7 +628,7 @@ pub(crate) fn ui(
         .id_salt("combo_editor")
         .auto_shrink([false, false])
         .show(&mut bottom, |ui| {
-            let opened = editor(ui, combo, views, view);
+            let opened = element::editor(ui, combo, views, view, doc, changed);
             // 横のスクロールバーが最後の要素に重ならない
             crate::widgets::scroll_gap(ui);
             opened
@@ -939,10 +941,7 @@ fn gap_mut<'a>(combo: &'a mut Combo, solved: &[SolvedGap], g: usize) -> Option<F
     }
 }
 
-/// 面の表で選んだ要素 k（ブロック）の設定。図の下の欄と同じで、置き方（偏心 x・y、傾き x・y・z）まで全部出す
-pub(crate) fn block_settings(ui: &mut Ui, combo: &mut Combo, k: usize) {
-    element::element_settings(ui, combo, k, element::Detail::Full, |_, _| {});
-}
+pub(crate) use element::block_settings;
 
 const ROLES: [(&str, &str); 4] = [
     ("", n_("No role")),
@@ -1481,146 +1480,6 @@ fn kind_fields(
             p.set_stop_front(on);
         }
     }
-}
-
-/// 選んだ寸法（入力欄とスライダー）・要素の設定。面の表で見る要素を返す
-fn editor(ui: &mut Ui, combo: &mut Combo, views: &ViewCache, view: &mut View) -> Option<usize> {
-    let weak = theme::weak_text(ui.visuals());
-    ui.add_space(4.0);
-    let dv = views.get(combo);
-    let n = dv.len();
-    if let Some(g) = view.dim {
-        if g != STOP_GAP && g >= n {
-            view.dim = None;
-            return None;
-        }
-        let name = if g == STOP_GAP {
-            tr("Stop → first element").to_string()
-        } else if g + 1 == n {
-            trf("{} → image", &[&dv.label(g)])
-        } else {
-            trf("{} → {}", &[&dv.label(g), &dv.label(g + 1)])
-        };
-        let Some(v0) = gap_get(combo, g) else {
-            view.dim = None;
-            return None;
-        };
-        if let Some(sv) = SolvedGap::find(&view.solved, g) {
-            // ソルブで決まる寸法: 系の今の値と、変え方を出す（欄・スライダーは出さない）
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(tr("Gap")).color(weak));
-                ui.label(RichText::new(name).strong());
-                ui.label(format!("{} mm", fmt_num((sv.value * 1e4).round() / 1e4)));
-            });
-            ui.label(RichText::new(sv.reason()).small().color(weak));
-            return None;
-        }
-        let mut x = v0;
-        let v = &mut x;
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(tr("Gap")).color(weak));
-            let lbl = ui.label(RichText::new(name).strong());
-            ui.add(
-                crate::widgets::Num::new(v)
-                    .range(0.0..=1e5)
-                    .suffix(" mm")
-                    .max_decimals(4),
-            )
-            .labelled_by(lbl.id);
-            let top = (*v * 2.0).max(10.0);
-            ui.add(egui::Slider::new(v, 0.0..=top).show_value(false));
-        });
-        if x != v0 {
-            if let Some(mut v) = gap_mut(combo, &view.solved, g) {
-                *v = x;
-            }
-        }
-        ui.label(
-            RichText::new(tr("← → also move it (Shift: 1 mm, Ctrl: 0.01 mm, PageUp/PageDown ×10), or type or drag its number"))
-                .small()
-                .color(weak),
-        );
-        return None;
-    }
-    if view.lead {
-        if !combo.lead_stop() {
-            view.lead = false;
-        } else {
-            lead_stop_settings(ui, combo, view);
-            return None;
-        }
-    }
-    let Some(k) = view.sel.filter(|&k| k < n) else {
-        let t = if view.low {
-            tr("Click an element to select it, drag sideways to move it along the axis (Shift: decenter vertically). The figure is low: point at a dimension line to show its value, then click the value (or select it and press Enter) to type a new value. Keys: [ ] select, ← → move, ↑ ↓ decenter, Shift+↑ ↓ tilt, R reverse, F flip the BS reflection, Delete remove, Ctrl+L lock.")
-        } else {
-            tr("Click an element to select it, drag sideways to move it along the axis (Shift: decenter vertically). Click a dimension's value (or select it and press Enter) to type a new value; click the line to just select it. Keys: [ ] select, ← → move, ↑ ↓ decenter, Shift+↑ ↓ tilt, R reverse, F flip the BS reflection, Delete remove, Ctrl+L lock.")
-        };
-        ui.label(RichText::new(t).small().color(weak));
-        return None;
-    };
-    let where_ = combo
-        .chain()
-        .get(k)
-        .map(|s| combo.where_label(&s.loc))
-        .unwrap_or_default();
-    let can_prev = combo.can_swap(k, -1);
-    let can_next = combo.can_swap(k, 1);
-    let mut remove = false;
-    let mut swap: Option<i32> = None;
-    let mut open = None;
-    let mut save = false;
-    element::element_settings(ui, combo, k, element::Detail::Compact, |ui, _| {
-        if !where_.is_empty() {
-            ui.label(RichText::new(trf("(beyond {})", &[&where_])).color(weak))
-                .on_hover_text(tr("An element in the row beyond a BS port"));
-        }
-        if ui
-            .button(tr("Lens Data"))
-            .on_hover_text(tr(
-                "View and edit this element's surfaces in the Lens Data table (or double-click the element in the figure)",
-            ))
-            .clicked()
-        {
-            open = Some(k);
-        }
-        if ui
-            .button(tr("📚 Save to catalog"))
-            .on_hover_text(tr(
-                "Save this element (or a range) as an item of a user catalog",
-            ))
-            .clicked()
-        {
-            save = true;
-        }
-        if ui
-            .add_enabled(can_prev, egui::Button::new("◀"))
-            .on_hover_text(tr("Earlier"))
-            .clicked()
-        {
-            swap = Some(-1);
-        }
-        if ui
-            .add_enabled(can_next, egui::Button::new("▶"))
-            .on_hover_text(tr("Later"))
-            .clicked()
-        {
-            swap = Some(1);
-        }
-        if ui.button("✖").on_hover_text(tr("Remove")).clicked() {
-            remove = true;
-        }
-    });
-    if save {
-        view.save = Some(k);
-    }
-    if remove {
-        combo.remove_chain(k);
-        view.set_sel(None);
-    } else if let Some(d) = swap {
-        view.set_sel(combo.swap_chain(k, d).or(Some(k)));
-    }
-    open
 }
 
 /// 面の並びの面の並びと種類。半径・コーニック・厚さ・ガラス・半直径はレンズデータの表で編集し、

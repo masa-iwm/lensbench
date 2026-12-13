@@ -524,6 +524,57 @@ impl Core {
         self.apply_drawn(a, ops);
     }
 
+    /// 組合せの窓を当てる: 要素の欄の下書き elem は文書の操作で（[`Core::apply_elem`]）、ほかは写し c の差で
+    pub(super) fn apply_window(&mut self, c: Combo, elem: Option<crate::combo::ElemChange>) {
+        match elem {
+            Some(ch) => self.apply_elem(ch),
+            None => self.apply_local(c),
+        }
+    }
+
+    /// 要素の欄で変えた下書き（前, 後）を当てる: 中身・状態の値・空気・群の道は文書の操作で、ロックは見え方で
+    pub(super) fn apply_elem(&mut self, (before, after): crate::combo::ElemChange) {
+        let Some(t) = self.d.doc.truth() else {
+            return;
+        };
+        let mut v = self.d.doc.gui_view().clone();
+        let r = after.ops(&before, &t, v.state.as_deref()).and_then(|ops| {
+            let id = &after.id;
+            v.set_lock(id, after.pick.locked(), after.pick.lock_place());
+            self.apply_doc_view(&ops, v)
+        });
+        if let Err(e) = r {
+            self.fail(format!("{}: {e}", tr("The change could not be applied")));
+        }
+    }
+
+    /// 文書の操作 ops と見え方 v を当てる（どちらかが変わらなければその分は何もしない）
+    pub(super) fn apply_doc_view(
+        &mut self,
+        ops: &[lensbench_project::doc_ops::DocOp],
+        v: crate::gui_view::GuiView,
+    ) -> Result<(), String> {
+        let same = v == *self.d.doc.gui_view();
+        if ops.is_empty() && same {
+            return Ok(());
+        }
+        // Web 版の別の窓は操作を元のタブへ送る。見え方だけは組合せの写しで送る
+        if self.d.popup_doc.copies.follower {
+            if !ops.is_empty() {
+                self.msgs.push(Msg::DocOps(ops.to_vec()));
+            }
+            if !same {
+                let mut c = self.d.doc.combo().clone();
+                v.apply_to(&mut c);
+                self.apply_combo(c)?;
+            }
+            return Ok(());
+        }
+        self.d
+            .doc
+            .apply_ops(ops, None, &self.d.work, |c| v.apply_to(c))
+    }
+
     /// 窓が写しに当てた組合せ a を、操作 ops（無ければ a と正の差の操作）で当てる
     fn apply_drawn(&mut self, a: Combo, ops: Option<Vec<lensbench_project::doc_ops::DocOp>>) {
         match ops {

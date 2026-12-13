@@ -1,53 +1,73 @@
-//! 要素の設定欄（図の下の欄とレンズデータの下の欄の 1 つの作り）。図の下は置き方を偏心 y・傾き x
+//! 要素の設定欄（図の下の欄とレンズデータの下の欄の 1 つの作り）。欄は文書の下書き（[`ElemDoc`]）に描き、BS・つなぎの
+//! 欄と群の役割・移動は呼ぶ側が組合せの写しに描く。図の下は置き方を偏心 y・傾き x
 //! だけにした [`Detail::Compact`]、レンズデータの下は置き方を全部と群の欄を出す [`Detail::Full`]
 
 use egui::{RichText, Ui};
 
 use super::*;
+pub(crate) use lensbench_combo::elem_doc::ElemDoc;
 
 /// 欄の詳しさ
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Detail {
+pub(crate) enum Detail {
     /// 図の下: 置き方は偏心 y・傾き x
     Compact,
     /// レンズデータの下: 置き方は偏心 x・y、傾き x・y・z と群の役割
     Full,
 }
 
-/// 経路の k 番目の要素の設定欄。head は見出しの行に足すもの（図の下のボタンなど）
-pub(super) fn element_settings(
-    ui: &mut Ui,
-    combo: &mut Combo,
+/// 要素の欄の周り（欄が読むだけのもの）
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ElemCx {
+    /// 経路の番号（欄の id）
+    pub(crate) k: usize,
+    /// 経路の最後の要素（後の空気は像面まで）
+    pub(crate) last: bool,
+    /// 今の状態
+    pub(crate) st: Option<String>,
+    /// 膜の欄で選べる膜の名前
+    pub(crate) coats: Vec<String>,
+    /// 群の欄の補完の候補
+    pub(crate) groups: Vec<String>,
+}
+
+/// 文書の正 t の経路の k 番目の要素（id）の下書きと欄の周り。見え方 v のロックを写しに置く
+pub(crate) fn draft_of(
+    t: &lensbench_project::Project,
+    v: &crate::gui_view::GuiView,
+    id: &str,
     k: usize,
+    last: bool,
+) -> Option<(ElemDoc, ElemCx)> {
+    let st = v.state.clone();
+    let mut d = ElemDoc::read(t, st.as_deref(), id)?;
+    *d.pick.locked_mut() = v.is_locked(id);
+    *d.pick.lock_place_mut() = v.place_locked(id);
+    let cx = ElemCx {
+        k,
+        last,
+        st,
+        coats: crate::coat_defs::candidates(t.coatings.keys()),
+        groups: lensbench_combo::elem_doc::group_choices(t, id),
+    };
+    Some((d, cx))
+}
+
+/// 要素の欄で変えた下書き（前, 後）
+pub(crate) type ElemChange = (ElemDoc, ElemDoc);
+
+/// 要素の設定欄を文書の下書き d に描く。head は見出しの行に足すもの（図の下のボタンなど）
+pub(crate) fn element_settings(
+    ui: &mut Ui,
+    d: &mut ElemDoc,
+    cx: &ElemCx,
     detail: Detail,
     head: impl FnOnce(&mut Ui, &mut Pick),
 ) {
-    let chain = combo.chain();
-    let last = k + 1 == chain.len();
-    let Some(step) = chain.get(k).cloned() else {
-        return;
-    };
-    let air_gap = matches!(step.after, Some(Gap::Air(_)));
-    let st = combo.active_state().map(str::to_string);
-    let st = st.as_deref();
-    // 膜の欄で選べる、系の設定で定義した膜と登録した膜の一覧の名前
-    let coats = crate::coat_defs::candidates(combo.sys.coatings.keys());
-    // 群の欄の補完の候補（ほかの要素の群の道: 外の群だけのものも）。今の要素は除く（打っている途中の名前が候補に出ない）
-    let groups = combo.group_choices(&step.loc);
-    // 後の空気と媒質は組合せの値。欄で変えたら最後に書き戻す
-    let air0 = combo.air_at(&step.loc, st);
-    let mut air = air0;
-    let medium0 = combo.air_medium_at(&step.loc);
-    let mut medium = medium0.clone();
-    // 状態で変わる値（ON/OFF・置き方・構成）も組合せの値。欄で変えたら最後に書き戻す
-    let es0 = ElemState::read(combo, &step.loc, st);
-    let mut es = es0.clone();
-    let group0 = combo.group_path(&step.loc);
-    let mut group = group0.clone();
-    let Some(p) = combo.get_mut(&step.loc) else {
-        return;
-    };
+    let (k, st) = (cx.k, cx.st.as_deref());
     let weak = theme::weak_text(ui.visuals());
+    let p = &mut d.pick;
+    let es = &mut d.es;
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(format!("{}. {}", k + 1, p.label())).strong());
         ui.label(RichText::new(p.kind().label()).color(weak));
@@ -88,7 +108,7 @@ pub(super) fn element_settings(
     let mut remap = None;
     ui.add_enabled_ui(!locked, |ui| {
         ui.horizontal_wrapped(|ui| {
-            kind_fields(ui, p, &mut es, st, k, weak, &coats);
+            kind_fields(ui, p, es, st, k, weak, &cx.coats);
             if p.can_reverse() {
                 let mut rev = p.reversed();
                 if ui.checkbox(&mut rev, tr("Reverse")).changed() {
@@ -100,16 +120,17 @@ pub(super) fn element_settings(
             remap = surf_table(ui, p, k, weak);
         }
     });
+    let (air, medium) = (&mut d.air, &mut d.medium);
     ui.add_enabled_ui(!p.fixed(), |ui| {
         ui.horizontal_wrapped(|ui| {
             if place_fields(p.kind()) {
                 match detail {
-                    Detail::Full => place_ui(ui, &mut es, &[0, 1], &[0, 1, 2]),
-                    Detail::Compact => place_ui(ui, &mut es, &[1], &[0]),
+                    Detail::Full => place_ui(ui, es, &[0, 1], &[0, 1, 2]),
+                    Detail::Compact => place_ui(ui, es, &[1], &[0]),
                 }
             }
-            if air_gap {
-                let label = if last {
+            if d.air_gap {
+                let label = if cx.last {
                     tr("To image")
                 } else {
                     tr("Air after")
@@ -118,11 +139,11 @@ pub(super) fn element_settings(
                     // ソルブ・ピックアップで決まる間隔は今の値だけ（図の寸法と同じ）
                     sv.show(ui, label);
                 } else {
-                    num(ui, label, &mut air, " mm");
+                    num(ui, label, air, " mm");
                 }
                 // 間隔を満たす媒質（液浸）。鏡の後には書けないので、鏡では書いてあるときだけ出す（外せるように）
                 if p.kind() != ElemKind::Mirror || !medium.is_empty() {
-                    crate::widgets::name_edit::glass_edit(ui, &mut medium, 60.0, tr("Air"), true).on_hover_text(tr(
+                    crate::widgets::name_edit::glass_edit(ui, medium, 60.0, tr("Air"), true).on_hover_text(tr(
                         "Medium filling this gap (glass name or refractive index, e.g. for immersion); empty is air",
                     ));
                 }
@@ -130,50 +151,219 @@ pub(super) fn element_settings(
         });
     });
     // 構成への入れる・外すは「位置も」のロックでも変えられる（動かすのではないので）
-    ui.horizontal_wrapped(|ui| onoff_ui(ui, p, &mut es, st, k, weak, &groups, &mut group));
-    if es != es0 {
-        es.write(&es0, combo, &step.loc, st);
+    let group = &mut d.group;
+    ui.horizontal_wrapped(|ui| onoff_ui(ui, p, es, st, k, weak, &cx.groups, group));
+    if remap.is_some() {
+        d.remap = remap;
     }
-    if group != group0 {
-        combo.set_group_path(&step.loc, group);
-    }
-    if air != air0 {
-        if let Some(mut v) = combo.air_at_mut(&step.loc, st) {
-            *v = air;
-        }
-    }
-    if medium != medium0 {
-        combo.set_air_medium_at(&step.loc, &medium);
-    }
-    // 面の並びの行を変えたら、ほかの要素の操作が指すこの要素の面・座標ブレークの番号も合わせる
-    if let Some(m) = remap {
-        let id = combo
-            .ids_all()
-            .into_iter()
-            .find(|(l, _)| *l == step.loc)
-            .map(|(_, id)| id);
-        if let Some(id) = id {
-            combo.shift_row_refs(&id, &m);
-        }
-    }
-    let Some(p) = combo.get_mut(&step.loc) else {
+}
+
+/// 面の表で選んだ要素 k（ブロック）の設定。図の下の欄と同じで、置き方（偏心 x・y、傾き x・y・z）まで全部出す
+pub(crate) fn block_settings(
+    ui: &mut Ui,
+    combo: &mut Combo,
+    doc: Option<(&lensbench_project::Project, &crate::gui_view::GuiView)>,
+    id: &str,
+    k: usize,
+) -> Option<ElemChange> {
+    let last = k + 1 == combo.chain().len();
+    let ch = elem_doc_ui(ui, doc, id, k, last, Detail::Full, |_, _| {});
+    elem_extras(ui, combo, k, Detail::Full);
+    ch
+}
+
+/// 要素 id（経路の k 番目）の欄を文書の下書きに描き、変えたら（前, 後）の下書き。下書きにできない要素は断り書き
+pub(super) fn elem_doc_ui(
+    ui: &mut Ui,
+    doc: Option<(&lensbench_project::Project, &crate::gui_view::GuiView)>,
+    id: &str,
+    k: usize,
+    last: bool,
+    detail: Detail,
+    head: impl FnOnce(&mut Ui, &mut Pick),
+) -> Option<ElemChange> {
+    let Some((mut d, cx)) = doc.and_then(|(t, v)| draft_of(t, v, id, k, last)) else {
+        ui.weak(tr("This element can't be edited here"));
+        return None;
+    };
+    let before = d.clone();
+    element_settings(ui, &mut d, &cx, detail, head);
+    (d != before).then_some((before, d))
+}
+
+/// 要素の欄のうち組合せの写しに描く所: BS・つなぎの欄と、群の役割・移動（Full だけ）
+pub(super) fn elem_extras(ui: &mut Ui, combo: &mut Combo, k: usize, detail: Detail) {
+    let Some(step) = combo.chain().get(k).cloned() else {
         return;
     };
+    let weak = theme::weak_text(ui.visuals());
+    let Some(p) = combo.get(&step.loc) else {
+        return;
+    };
+    let locked = p.locked();
     if p.kind() == ElemKind::Splitter {
         ui.add_enabled_ui(!locked, |ui| {
-            super::join::at_fields(ui, combo, &step.loc, weak);
+            join::at_fields(ui, combo, &step.loc, weak);
             bs_fields(ui, combo, &step.loc, weak)
         });
     } else if p.is_join() {
-        ui.add_enabled_ui(!locked, |ui| {
-            super::join::join_fields(ui, combo, &step.loc, weak)
-        });
+        ui.add_enabled_ui(!locked, |ui| join::join_fields(ui, combo, &step.loc, weak));
     }
     // 要素の群の役割・移動（レイアウトのパネルの「群」と同じ）
     let g = combo.group_path(&step.loc);
     if detail == Detail::Full && !g.is_empty() {
         ui.horizontal_wrapped(|ui| groups_ui(ui, combo, weak, Some(&g)));
     }
+}
+
+/// 選んだ寸法（入力欄とスライダー）・要素の設定。面の表で見る要素を返す
+pub(super) fn editor(
+    ui: &mut Ui,
+    combo: &mut Combo,
+    views: &ViewCache,
+    view: &mut View,
+    doc: Option<(&lensbench_project::Project, &crate::gui_view::GuiView)>,
+    changed: &mut Option<ElemChange>,
+) -> Option<usize> {
+    let weak = theme::weak_text(ui.visuals());
+    ui.add_space(4.0);
+    let dv = views.get(combo);
+    let n = dv.len();
+    if let Some(g) = view.dim {
+        if g != STOP_GAP && g >= n {
+            view.dim = None;
+            return None;
+        }
+        let name = if g == STOP_GAP {
+            tr("Stop → first element").to_string()
+        } else if g + 1 == n {
+            trf("{} → image", &[&dv.label(g)])
+        } else {
+            trf("{} → {}", &[&dv.label(g), &dv.label(g + 1)])
+        };
+        let Some(v0) = gap_get(combo, g) else {
+            view.dim = None;
+            return None;
+        };
+        if let Some(sv) = SolvedGap::find(&view.solved, g) {
+            // ソルブで決まる寸法: 系の今の値と、変え方を出す（欄・スライダーは出さない）
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tr("Gap")).color(weak));
+                ui.label(RichText::new(name).strong());
+                ui.label(format!("{} mm", fmt_num((sv.value * 1e4).round() / 1e4)));
+            });
+            ui.label(RichText::new(sv.reason()).small().color(weak));
+            return None;
+        }
+        let mut x = v0;
+        let v = &mut x;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr("Gap")).color(weak));
+            let lbl = ui.label(RichText::new(name).strong());
+            ui.add(
+                crate::widgets::Num::new(v)
+                    .range(0.0..=1e5)
+                    .suffix(" mm")
+                    .max_decimals(4),
+            )
+            .labelled_by(lbl.id);
+            let top = (*v * 2.0).max(10.0);
+            ui.add(egui::Slider::new(v, 0.0..=top).show_value(false));
+        });
+        if x != v0 {
+            if let Some(mut v) = gap_mut(combo, &view.solved, g) {
+                *v = x;
+            }
+        }
+        ui.label(
+            RichText::new(tr("← → also move it (Shift: 1 mm, Ctrl: 0.01 mm, PageUp/PageDown ×10), or type or drag its number"))
+                .small()
+                .color(weak),
+        );
+        return None;
+    }
+    if view.lead {
+        if !combo.lead_stop() {
+            view.lead = false;
+        } else {
+            lead_stop_settings(ui, combo, view);
+            return None;
+        }
+    }
+    let Some(k) = view.sel.filter(|&k| k < n) else {
+        let t = if view.low {
+            tr("Click an element to select it, drag sideways to move it along the axis (Shift: decenter vertically). The figure is low: point at a dimension line to show its value, then click the value (or select it and press Enter) to type a new value. Keys: [ ] select, ← → move, ↑ ↓ decenter, Shift+↑ ↓ tilt, R reverse, F flip the BS reflection, Delete remove, Ctrl+L lock.")
+        } else {
+            tr("Click an element to select it, drag sideways to move it along the axis (Shift: decenter vertically). Click a dimension's value (or select it and press Enter) to type a new value; click the line to just select it. Keys: [ ] select, ← → move, ↑ ↓ decenter, Shift+↑ ↓ tilt, R reverse, F flip the BS reflection, Delete remove, Ctrl+L lock.")
+        };
+        ui.label(RichText::new(t).small().color(weak));
+        return None;
+    };
+    let where_ = combo
+        .chain()
+        .get(k)
+        .map(|s| combo.where_label(&s.loc))
+        .unwrap_or_default();
+    let can_prev = combo.can_swap(k, -1);
+    let can_next = combo.can_swap(k, 1);
+    let mut remove = false;
+    let mut swap: Option<i32> = None;
+    let mut open = None;
+    let mut save = false;
+    let id = dv.ids().get(k).cloned().unwrap_or_default();
+    let last = k + 1 == n;
+    *changed = elem_doc_ui(ui, doc, &id, k, last, Detail::Compact, |ui, _| {
+        if !where_.is_empty() {
+            ui.label(RichText::new(trf("(beyond {})", &[&where_])).color(weak))
+                .on_hover_text(tr("An element in the row beyond a BS port"));
+        }
+        if ui
+            .button(tr("Lens Data"))
+            .on_hover_text(tr(
+                "View and edit this element's surfaces in the Lens Data table (or double-click the element in the figure)",
+            ))
+            .clicked()
+        {
+            open = Some(k);
+        }
+        if ui
+            .button(tr("📚 Save to catalog"))
+            .on_hover_text(tr(
+                "Save this element (or a range) as an item of a user catalog",
+            ))
+            .clicked()
+        {
+            save = true;
+        }
+        if ui
+            .add_enabled(can_prev, egui::Button::new("◀"))
+            .on_hover_text(tr("Earlier"))
+            .clicked()
+        {
+            swap = Some(-1);
+        }
+        if ui
+            .add_enabled(can_next, egui::Button::new("▶"))
+            .on_hover_text(tr("Later"))
+            .clicked()
+        {
+            swap = Some(1);
+        }
+        if ui.button("✖").on_hover_text(tr("Remove")).clicked() {
+            remove = true;
+        }
+    });
+    elem_extras(ui, combo, k, Detail::Compact);
+    if save {
+        view.save = Some(k);
+    }
+    if remove {
+        combo.remove_chain(k);
+        view.set_sel(None);
+    } else if let Some(d) = swap {
+        view.set_sel(combo.swap_chain(k, d).or(Some(k)));
+    }
+    open
 }
 
 #[cfg(test)]

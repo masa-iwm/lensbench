@@ -12,6 +12,7 @@ mod combo_states;
 mod combo_write_face;
 mod doc_edit;
 mod doc_round_speed;
+mod elem_doc;
 mod face_edit;
 mod rows;
 mod sys_doc;

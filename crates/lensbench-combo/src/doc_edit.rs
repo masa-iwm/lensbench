@@ -33,7 +33,7 @@ pub fn find_block<'x>(blocks: &'x [Block], id: &str) -> Option<&'x Block> {
 }
 
 /// 中に並びを持つブロック（群・分岐した BS）
-fn nested(b: &Block) -> bool {
+pub(crate) fn nested(b: &Block) -> bool {
     match b {
         Block::Group { .. } => true,
         Block::Splitter { spec, .. } => !spec.ports.is_empty(),
@@ -42,11 +42,11 @@ fn nested(b: &Block) -> bool {
 }
 
 /// id のブロックの後の空気: 空気（無ければ None）と、空気を置く・指す前のブロックの id
-type AirAfter<'x> = (Option<&'x Block>, &'x str);
+pub(crate) type AirAfter<'x> = (Option<&'x Block>, &'x str);
 
 /// 並び blocks の中で id のブロックのすぐ後の空気（群・BS の口の先も）。群の最後のブロックの後の空気は群の後の
 /// 空気（多重構成の表と組合せの読み方）。ブロックが無ければ None
-fn air_after<'x>(blocks: &'x [Block], id: &str) -> Option<AirAfter<'x>> {
+pub(crate) fn air_after<'x>(blocks: &'x [Block], id: &str) -> Option<AirAfter<'x>> {
     let next = |i: usize| blocks.get(i + 1).filter(|a| matches!(a, Block::Air { .. }));
     for (i, b) in blocks.iter().enumerate() {
         if b.id() == id {
@@ -120,7 +120,7 @@ impl Edited {
 }
 
 /// ブロックの JSON a から b への項目の差（id・中の並びを除く。消えた項目は null）
-fn changed(a: &Value, b: &Value) -> Option<Map<String, Value>> {
+pub(crate) fn changed(a: &Value, b: &Value) -> Option<Map<String, Value>> {
     const SKIP: [&str; 3] = ["id", "blocks", "ports"];
     let (x, y) = (a.as_object()?, b.as_object()?);
     if SKIP[1..].iter().any(|k| x.get(*k) != y.get(*k)) {

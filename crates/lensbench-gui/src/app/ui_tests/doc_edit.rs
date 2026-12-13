@@ -749,6 +749,63 @@ fn element_settings_go_through_document_ops() {
     assert_eq!(h.state_mut().c.d.doc.project(), p0);
 }
 
+/// 要素の欄の下書き（偏心・後の空気・状態の ON/OFF・群の道・ロック）が文書の操作と見え方で当たり、元に戻せる
+#[test]
+fn element_drafts_go_through_document_ops() {
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P6_states_focus_group.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let p0 = h.state_mut().c.d.doc.project();
+    fn draft(h: &Harness<'static, App>) -> lensbench_combo::elem_doc::ElemDoc {
+        let d = &h.state().c.d.doc;
+        let k = d.view().ids().iter().position(|x| x == "L3").expect("L3");
+        crate::combo::element::draft_of(d.truth_ref().unwrap(), d.gui_view(), "L3", k, false)
+            .expect("draft")
+            .0
+    }
+    type Edit = fn(&mut lensbench_combo::elem_doc::ElemDoc);
+    let edits: [Edit; 5] = [
+        |d| d.es.place.decenter[1] = 0.2,
+        |d| d.air = 44.0,
+        |d| d.group = vec!["back".into()],
+        |d| *d.pick.locked_mut() = true,
+        |d| d.es.on = !d.es.on,
+    ];
+    for (k, e) in edits.iter().enumerate() {
+        let before = h.state_mut().c.d.doc.project();
+        let d0 = draft(&h);
+        let mut d = d0.clone();
+        e(&mut d);
+        h.state_mut().c.apply_elem((d0, d));
+        settle(&mut h);
+        assert_eq!(h.state().test_state()["status_error"], false, "{k}");
+        if k == 3 {
+            assert!(h.state().c.d.doc.gui_view().is_locked("L3"));
+            let c = h.state().c.d.doc.combo();
+            assert!(c
+                .all()
+                .iter()
+                .any(|l| c.get(l).is_some_and(|p| p.id() == "L3" && p.locked())));
+        } else {
+            assert_ne!(before, h.state_mut().c.d.doc.project(), "{k}");
+        }
+    }
+    let d = draft(&h);
+    assert_eq!((d.es.place.decenter[1], d.air), (0.2, 44.0));
+    assert_eq!(d.group, ["back"]);
+    for _ in 0..edits.len() {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+    }
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+    assert!(!h.state().c.d.doc.gui_view().is_locked("L3"));
+}
+
 /// まとめた表の編集（貼り付けなど）の途中で断られたら、先に当てた操作も戻す: 組合せだけでなく正の文書も前のまま
 #[test]
 fn refused_batch_restores_the_document() {

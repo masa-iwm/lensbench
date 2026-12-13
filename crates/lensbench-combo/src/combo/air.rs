@@ -57,7 +57,7 @@ impl Air {
     }
 
     /// 媒質の欄の文字（空気なら空）
-    fn medium_text(&self) -> String {
+    pub(crate) fn medium_text(&self) -> String {
         self.medium
             .as_ref()
             .map_or_else(String::new, MediumSpec::text)
@@ -65,7 +65,7 @@ impl Air {
 }
 
 /// 媒質の欄の文字を型に（空は空気）
-fn medium_of_text(t: &str) -> Option<MediumSpec> {
+pub(crate) fn medium_of_text(t: &str) -> Option<MediumSpec> {
     let t = t.trim();
     (!t.is_empty()).then(|| MediumSpec::from_text(t))
 }

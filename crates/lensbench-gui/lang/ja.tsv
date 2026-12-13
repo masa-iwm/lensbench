@@ -1554,6 +1554,7 @@ Starts a surface list with one plane surface. Insert more surfaces from the tabl
 A solve or pickup links surfaces that would be in different elements, so the element cannot be split	ソルブ・ピックアップが分けた先で別の要素になる面をつないでいるので、要素を分割できません
 Only a standard surface can be followed by glass	硝材を入れられるのは標準面の後だけです
 This element has a placement, states or references from other elements, so it cannot be split into lenses and surface lists	この要素は置き方・状態・ほかの要素からの参照を持つので、レンズと面の並びに分割できません
+This element can't be edited here	この要素はここでは変えられません
 This surface has a stop, solve or pickup; remove them first	この面には絞り・ソルブ・ピックアップがあります。先に外してください
 Unreverse the lens first to change its glass to air	硝材を空気にするには、先にレンズの反転を戻してください
 This surface list is turned off in some states, so it cannot be removed	この面の並びは状態によって OFF になるので、外せません
