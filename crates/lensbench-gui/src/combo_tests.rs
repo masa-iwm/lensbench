@@ -890,7 +890,7 @@ fn image_space_glass_zmx_fills_the_last_gap() {
     )
     .unwrap();
     let p0 = lensbench_project::zmx_project(std::slice::from_ref(&s0), "a.zmx").unwrap();
-    let mut c = Combo::from_project(&p0, &dir).unwrap();
+    let c = Combo::from_project(&p0, &dir).unwrap();
     assert_eq!(c.elems()[0].kind(), ElemKind::ZmxRange);
     assert!(!c.elems()[0].can_reverse());
     // R キー: 反転できない要素は印を立てない
@@ -906,7 +906,7 @@ fn image_space_glass_zmx_fills_the_last_gap() {
         modifiers: egui::Modifiers::NONE,
     });
     let _ = ctx.run_ui(input, |root| {
-        egui::CentralPanel::default().show(root, |ui| keys(ui, &mut c, &mut view));
+        egui::CentralPanel::default().show(root, |ui| keys(ui, &c, &mut view));
     });
     assert!(!c.elems()[0].reversed());
 }

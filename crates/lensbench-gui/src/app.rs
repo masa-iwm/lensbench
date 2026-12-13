@@ -1083,12 +1083,12 @@ impl Core {
         // 面の表で選んだ面を図で目立たせる
         self.d.p.combo_view.hl_surf = self.d.p.ld.cur.map(|x| x.0);
         let busy = self.busy_short();
-        // 写しに描き、要素の欄は文書の下書きに描く（[`Core::apply_window`]）
-        let (mut c, mut elem) = (self.d.doc.combo().clone(), None);
+        // 組合せは読むだけ。要素の欄は文書の下書きに描き、図・キー・並びは編集を積む（[`Core::apply_window`]）
+        let mut elem = None;
         let doc = self.d.doc.truth_ref().map(|t| (t, self.d.doc.gui_view()));
         let act = combo::ui(
             ui,
-            &mut c,
+            self.d.doc.combo(),
             data,
             &mut self.d.p.combo_view,
             &mut self.s.auto_build,
@@ -1099,7 +1099,7 @@ impl Core {
             doc,
             &mut elem,
         );
-        self.apply_window(c, elem);
+        self.apply_window(elem);
         if let Some(r) = self.d.p.combo_view.fig_rect {
             self.fig_rects.insert(id, r);
         }

@@ -561,7 +561,7 @@ pub(crate) const STOP_GAP: usize = usize::MAX;
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn ui(
     ui: &mut Ui,
-    combo: &mut Combo,
+    combo: &Combo,
     data: Option<&LayoutData>,
     view: &mut View,
     auto: &mut bool,
@@ -574,7 +574,6 @@ pub(crate) fn ui(
 ) -> Option<Act> {
     let mut act = None;
     let weak = theme::weak_text(ui.visuals());
-    combo.normalize();
     // 要素のパレット: 足すものは 1 つのメニューに（図の高さを取らない）
     const ZMX: [ElemKind; 2] = [ElemKind::Zmx, ElemKind::ZmxRange];
     let mut zmx_start = [false; 2];
@@ -721,7 +720,7 @@ pub(crate) fn ui(
     let focused = resp.has_focus();
     if let Some(d) = data {
         view.nav = true;
-        figure(ui, rect, &resp, Some((&*combo, views)), d, view, accent);
+        figure(ui, rect, &resp, Some((combo, views)), d, view, accent);
     } else {
         ui.painter().text(
             rect.center(),
@@ -789,7 +788,7 @@ pub(crate) fn ui(
 
 /// 先頭に自動で置く絞り（図でクリックして選んだ）の設定: 最初の要素までの間隔と、要素にするボタン
 /// （径・偏心・傾きを変えるには要素にする。システムの設定の「開口絞り」と同じ）
-fn lead_stop_settings(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
+fn lead_stop_settings(ui: &mut Ui, combo: &Combo, view: &mut View) {
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(tr("Aperture stop")).strong());
         ui.label(tr("Before the first element (automatic)"));
@@ -913,7 +912,7 @@ pub(crate) fn insert_pick(combo: &mut Combo, at: usize, p: Pick, air: f64) -> us
 /// Shift+↑ ↓ で傾き、R で反転、Delete で外す、Ctrl+L でロック（表と同じ）、Esc でやめる。刻みは表と同じ。
 /// 寸法を選んで数を打てば書き換えを始める（表のセルと同じ）
 /// 図のキー: 選ぶ・寸法と要素を動かす・ロック・反転・消す。編集は [`View::edits`] に積む（組合せは変えない）
-fn keys(ui: &mut Ui, combo: &mut Combo, view: &mut View) {
+fn keys(ui: &mut Ui, combo: &Combo, view: &mut View) {
     let n = combo.len();
     // 経路に沿った要素（ロックしていない）。ロックは中身だけを止め、動かすのはできる
     let free = |combo: &Combo, k: usize| combo.el(k).is_some_and(|p| !p.locked());

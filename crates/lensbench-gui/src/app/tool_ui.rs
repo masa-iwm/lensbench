@@ -511,25 +511,11 @@ impl Core {
         self.apply_drawn(a, ops);
     }
 
-    /// 組合せの窓が写しに当てた組合せ a を当てる: 要素・後の空気・その状態の値・系の値の変更を文書の操作で
-    /// （[`Combo::local_ops`]）、操作にできなければ前と同じく組合せの書き換えで
-    pub(super) fn apply_local(&mut self, a: Combo) {
-        if a == *self.d.doc.combo() {
-            return;
-        }
-        let ops = match self.d.doc.truth() {
-            Some(t) => self.d.doc.combo().local_ops(&t, &a),
-            None => None,
-        };
-        self.apply_drawn(a, ops);
-    }
-
-    /// 組合せの窓を当てる: 要素の欄の下書き elem は文書の操作で（[`Core::apply_elem`]）、ほかは写し c の差で
-    /// キーの編集（[`crate::combo::View::edits`]）は文書の操作で（[`Core::apply_fig`]）
-    pub(super) fn apply_window(&mut self, c: Combo, elem: Option<crate::combo::ElemChange>) {
-        match elem {
-            Some(ch) => self.apply_elem(ch),
-            None => self.apply_local(c),
+    /// 組合せの窓を当てる: 要素の欄の下書き elem は文書の操作で（[`Core::apply_elem`]）、図・キー・並びの編集
+    /// （[`crate::combo::View::edits`]）も文書の操作で（[`Core::apply_fig`]）。窓は組合せを読むだけ
+    pub(super) fn apply_window(&mut self, elem: Option<crate::combo::ElemChange>) {
+        if let Some(ch) = elem {
+            self.apply_elem(ch);
         }
         for a in std::mem::take(&mut self.d.p.combo_view.edits) {
             self.apply_fig(a);

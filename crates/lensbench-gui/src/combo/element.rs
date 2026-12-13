@@ -1,5 +1,5 @@
 //! 要素の設定欄（図の下の欄とレンズデータの下の欄の 1 つの作り）。欄は文書の下書き（[`ElemDoc`]）に描き、BS の分岐と
-//! 口の先の並びと群の役割・移動は呼ぶ側が組合せの写しに描く。図の下は置き方を偏心 y・傾き x
+//! 口の先の並びと群の役割・移動は編集（`FigAct`）を積む。組合せは読むだけ。図の下は置き方を偏心 y・傾き x
 //! だけにした [`Detail::Compact`]、レンズデータの下は置き方を全部と群の欄を出す [`Detail::Full`]
 
 use egui::{RichText, Ui};
@@ -243,7 +243,7 @@ pub(super) fn elem_extras(
 /// 選んだ寸法（入力欄とスライダー）・要素の設定。面の表で見る要素を返す
 pub(super) fn editor(
     ui: &mut Ui,
-    combo: &mut Combo,
+    combo: &Combo,
     views: &ViewCache,
     view: &mut View,
     doc: Option<(&lensbench_project::Project, &crate::gui_view::GuiView)>,
