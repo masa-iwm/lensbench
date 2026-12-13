@@ -20,6 +20,7 @@ use crate::theme;
 mod cells;
 mod edits;
 mod faces;
+mod pick_ops;
 pub(crate) mod picks;
 mod read;
 mod sheet_view;

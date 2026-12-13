@@ -272,3 +272,175 @@ fn asphere_index_cells_match_the_combination() {
         p = q;
     }
 }
+
+/// ピックアップを置く・やめる・行を足す・消すを文書の操作で当てた文書が、組合せに当てて書き出した文書と表の上で
+/// 同じ（どの行もどの状態も同じ値に読め、状態のピックアップが同じ。組合せはピックアップの値を状態の値に書いて
+/// 持つが、文書は状態を当てるときに当てるので、書いた値は比べない）
+#[test]
+fn pick_and_row_edits_match_the_combination() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let mut names: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.path().file_stem()?.to_str().map(str::to_string))
+        .collect();
+    names.sort();
+    let none = |_: &Face| None;
+    let view = View::default();
+    let cx = Cx {
+        now: &none,
+        cache: &view.base_cache,
+    };
+    let (mut direct, mut other) = (0, 0);
+    for f in names {
+        let v: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap())
+                .unwrap();
+        let Ok(mut c) = Combo::from_project(&v, &dir) else {
+            continue;
+        };
+        c.freeze_ids();
+        let plain = c.state_count() == 0;
+        if plain {
+            c.add_state("Config 1", None);
+            c.add_state("Config 2", Some("Config 1"));
+        }
+        let Ok(p0) = c.to_project() else { continue };
+        let rebuild = |p: &lensbench_project::Project| {
+            let mut c = Combo::from_project(&serde_json::to_value(p).unwrap(), &dir).ok()?;
+            c.freeze_ids();
+            Some(c)
+        };
+        let Some(c) = rebuild(&p0) else { continue };
+        let states = c.state_list();
+        let (s0, s1) = (states[0].clone(), states[states.len() - 1].clone());
+        let mut rows: Vec<Item> = items(&c, true, &[])
+            .into_iter()
+            .filter(|it| picks::pickable(&c, it) && !matches!(it, Item::Comment(_)))
+            .collect();
+        for (l, id) in c.ids_all() {
+            if c.get(&l)
+                .is_some_and(|pk| pk.out_block(&id).faces().is_some())
+            {
+                rows.push(Item::Face(Face {
+                    id,
+                    surf: 0,
+                    field: "r".into(),
+                    idx: None,
+                }));
+            }
+        }
+        let pick = |it: &Item, from: &str, k, o| {
+            McEdit::Pick(it.clone(), s1.clone(), Some((picks::Src::conf(from), k, o)))
+        };
+        let mut seqs = Vec::new();
+        for it in &rows {
+            seqs.push(vec![pick(it, &s0, 2.0, 0.25)]);
+            seqs.push(vec![
+                pick(it, "", 1.0, 0.5),
+                McEdit::Pick(it.clone(), s1.clone(), None),
+            ]);
+            seqs.push(vec![
+                pick(it, &s0, 1.0, 0.0),
+                McEdit::RemoveRows(vec![it.clone()]),
+            ]);
+            seqs.push(vec![McEdit::RemoveRows(vec![it.clone()])]);
+            // 別の行を元にする（同じ要素の行か系の値の行。空気の行は元の空気にも id を付ける）
+            for r in rows.iter().filter(|r| *r != it) {
+                if let Some(row) = picks::row_key(&c, it, r).filter(|k| !k.is_empty()) {
+                    let src = picks::Src {
+                        from: s0.clone(),
+                        row,
+                    };
+                    seqs.push(vec![McEdit::Pick(
+                        it.clone(),
+                        s1.clone(),
+                        Some((src, 1.5, 0.125)),
+                    )]);
+                }
+            }
+            seqs.push(vec![McEdit::AddRow(it.clone())]);
+        }
+        // 状態の無い系に行を足すと構成を 2 つ足す
+        if plain {
+            if let Ok(mut p) = Combo::from_project(&v, &dir) {
+                p.freeze_ids();
+                let it = rows.iter().find(|it| matches!(it, Item::Face(_)));
+                if let (Some(it), Ok(q)) = (it, p.to_project()) {
+                    let e = McEdit::AddRow(it.clone());
+                    let gv = crate::gui_view::GuiView::of(&p);
+                    let (ops, next, nv) = e.ops(&q, &p, &gv, &view, &none).unwrap().unwrap();
+                    assert!(next.is_none(), "{f}");
+                    let mut old = p.clone();
+                    e.apply_combo(&mut old, &view, &none);
+                    let x = old.to_project().unwrap();
+                    let y = lensbench_project::doc_ops::apply(&q, &ops).unwrap();
+                    assert_eq!(x.states.len(), y.states.len(), "{f}");
+                    assert_eq!(nv.unwrap().state, old.state, "{f}");
+                }
+            }
+        }
+        for seq in seqs {
+            let (mut old, mut p) = (c.clone(), p0.clone());
+            let mut ok = true;
+            for e in &seq {
+                let Some(cd) = rebuild(&p) else {
+                    ok = false;
+                    break;
+                };
+                let gv = crate::gui_view::GuiView::of(&cd);
+                match e.ops(&p, &cd, &gv, &view, &none) {
+                    Some(Ok((ops, None, _))) => {
+                        direct += 1;
+                        p = lensbench_project::doc_ops::apply(&p, &ops)
+                            .unwrap_or_else(|x| panic!("{f} {e:?}: {x}"));
+                    }
+                    Some(Ok(_)) | None => {
+                        other += 1;
+                        ok = false;
+                        break;
+                    }
+                    Some(Err(x)) => panic!("{f} {e:?}: {x}"),
+                }
+                e.apply_combo(&mut old, &view, &none);
+            }
+            if !ok {
+                continue;
+            }
+            // 組合せの行のピックアップは書き出しに足す（保存と同じ）
+            let mut xv = old.project();
+            picks::to_states(&old, &mut xv);
+            let x: lensbench_project::Project = serde_json::from_value(xv).unwrap();
+            let picks_of = |q: &lensbench_project::Project| -> Vec<(String, Vec<String>)> {
+                q.states
+                    .iter()
+                    .map(|s| {
+                        let mut v: Vec<String> = s
+                            .picks
+                            .iter()
+                            .map(|p| serde_json::to_string(p).unwrap())
+                            .collect();
+                        v.sort();
+                        (s.name.clone(), v)
+                    })
+                    .collect()
+            };
+            assert_eq!(picks_of(&x), picks_of(&p), "{f} {seq:?}");
+            let none_set = Default::default();
+            let (dx, dy) = (
+                McDoc::of(&x, None, &none_set),
+                McDoc::of(&p, None, &none_set),
+            );
+            for it in items(&old, true, &[]).iter().chain(&rows) {
+                for st in std::iter::once(None).chain(states.iter().map(|n| Some(n.as_str()))) {
+                    assert_eq!(
+                        it.shown(&dx, st, &cx),
+                        it.shown(&dy, st, &cx),
+                        "{f} {seq:?} {it:?} {st:?}"
+                    );
+                }
+            }
+        }
+    }
+    eprintln!("direct {direct} other {other}");
+    assert!(direct > 100, "{direct} {other}");
+}

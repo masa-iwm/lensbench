@@ -235,6 +235,9 @@ impl McEdit {
         if let Some(r) = self.cell_ops(t, c, gv, view, now) {
             return Some(r.map(|(ops, v)| (ops, None, v)));
         }
+        if let Some(r) = self.row_ops(t, c, gv, view, now) {
+            return Some(r.map(|(ops, v)| (ops, None, v)));
+        }
         if let McEdit::WithPicks(n, rows) = self {
             return Some(Ok(with_picks_ops(t, c, n, rows)?));
         }

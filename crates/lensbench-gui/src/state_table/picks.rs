@@ -484,7 +484,7 @@ const FACE_KEYS: &[(&str, &str)] = &[
 ];
 
 /// 面の行の欄の、ピックアップの欄の名前
-fn face_key(field: &str) -> Option<&'static str> {
+pub(super) fn face_key(field: &str) -> Option<&'static str> {
     FACE_KEYS.iter().find(|(f, _)| *f == field).map(|(_, k)| *k)
 }
 
