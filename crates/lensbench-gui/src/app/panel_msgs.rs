@@ -381,12 +381,6 @@ impl Core {
                     self.fail(tr("A locked element cannot be changed"));
                     return;
                 }
-                let faces = self.face_index();
-                let rows = self.d.sys.ld_rows.clone();
-                let now = |f: &crate::state_table::Face| -> Option<Value> {
-                    let j = *faces.get(&(f.id.clone(), f.surf))?;
-                    ld_combo::face_value(rows.get(j)?, &f.field)
-                };
                 let Some(id) = self.d.doc.combo().id_at(&loc) else {
                     return;
                 };
@@ -396,10 +390,13 @@ impl Core {
                     field: field.to_string(),
                     idx,
                 });
-                let mut c = self.d.doc.combo().clone();
-                crate::state_table::add_row(&mut c, &mut self.d.p.states, it, &now);
-                if let Err(e) = self.apply_combo(c) {
-                    self.fail(e);
+                // 表の「+ 行」と同じ編集（文書の操作で当てる）
+                let st = &mut self.d.p.states;
+                if !st.pinned.contains(&it) {
+                    st.pinned.push(it.clone());
+                }
+                st.pending.push(crate::state_table::McEdit::AddRow(it));
+                if !self.apply_mc_edits() {
                     return;
                 }
                 self.msgs.push(Msg::FocusKind(Kind::MultiConfig));

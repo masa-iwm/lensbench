@@ -35,6 +35,8 @@ pub(crate) trait McRead {
     fn groups(&self) -> Vec<String>;
     /// コメント行 k
     fn comment(&self, k: usize) -> Option<McComment>;
+    /// 行の並び（保存の形、[`super::picks::order_json`]）
+    fn order(&self) -> Vec<(Option<String>, String)>;
     /// 系の値（状態の値。状態が系の値を持たなければ基本の値）
     fn sys_at(&self, st: Option<&str>) -> SysSnap;
     /// 絞りの面（要素の id と要素の面の番号。None は先頭に自動で置く絞り）
@@ -179,6 +181,10 @@ impl McRead for Combo {
         self.mc_comments.get(k).cloned()
     }
 
+    fn order(&self) -> Vec<(Option<String>, String)> {
+        super::picks::order_json(self)
+    }
+
     fn sys_at(&self, st: Option<&str>) -> SysSnap {
         snap_in(self, st)
     }
@@ -276,6 +282,18 @@ pub(crate) struct McDoc {
     groups: Vec<(String, bool)>,
     /// コメント行（見え方の `gui.view.mc_comments`）
     comments: Vec<McComment>,
+    /// 行の並び（見え方の `gui.view.mc_order`）
+    order: Vec<(Option<String>, String)>,
+}
+
+/// 文書の見え方（`gui.view`）の欄 key（無い・読めなければ既定）
+fn view_of<T: serde::de::DeserializeOwned + Default>(p: &Project, key: &str) -> T {
+    p.gui
+        .as_ref()
+        .and_then(|g| g.get("view"))
+        .and_then(|v| v.get(key))
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default()
 }
 
 /// 並び blocks の中の id の要素と、同じ並びの次の空気（要素の後の空気）
@@ -326,13 +344,8 @@ impl McDoc {
             snaps: Default::default(),
             elems: Default::default(),
             groups: group_names(&p.blocks),
-            comments: p
-                .gui
-                .as_ref()
-                .and_then(|g| g.get("view"))
-                .and_then(|v| v.get("mc_comments"))
-                .and_then(|v| serde_json::from_value(v.clone()).ok())
-                .unwrap_or_default(),
+            comments: view_of(p, "mc_comments"),
+            order: view_of(p, "mc_order"),
         }
     }
 
@@ -422,9 +435,14 @@ impl McDoc {
         out
     }
 
-    /// 多重構成の表のコメント行を cs に（GUI の文書の正は見え方 `gui.view` を持たない）
-    pub(crate) fn with_comments(mut self, cs: Vec<McComment>) -> McDoc {
+    /// 見え方のコメント行と行の並びを持たせる（正は `gui.view` を持たない）
+    pub(crate) fn with_view(
+        mut self,
+        cs: Vec<McComment>,
+        order: Vec<(Option<String>, String)>,
+    ) -> McDoc {
         self.comments = cs;
+        self.order = order;
         self
     }
 
@@ -557,6 +575,10 @@ impl McRead for McDoc {
 
     fn comment(&self, k: usize) -> Option<McComment> {
         self.comments.get(k).cloned()
+    }
+
+    fn order(&self) -> Vec<(Option<String>, String)> {
+        self.order.clone()
     }
 
     fn sys_at(&self, st: Option<&str>) -> SysSnap {

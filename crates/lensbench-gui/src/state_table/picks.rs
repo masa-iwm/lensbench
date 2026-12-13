@@ -5,7 +5,7 @@ use super::*;
 use crate::combo::McPick;
 use lensbench_combo::sys_parts::SysParts;
 use lensbench_project::state_picks::{FaceAt, ItemAt, StatePick, SystemAt, ValueAt};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 fn sys_key(q: SysQ) -> String {
     match q {
@@ -245,13 +245,6 @@ pub(super) fn remove_row_picks(c: &mut Combo, it: &Item) {
 
 pub(crate) use lensbench_combo::combo::{remap_index_picks, remap_index_rank};
 
-fn rank_map<'a>(c: &'a Combo, owner: &Option<Id>) -> Option<&'a BTreeMap<String, u32>> {
-    match owner {
-        None => Some(&c.mc_rank),
-        Some(id) => c.loc_of(id).and_then(|l| c.get(&l)).map(|p| p.mc_rank()),
-    }
-}
-
 /// 表の今の並び rows を行の順位にする（前の順位は全部捨てる）
 pub(super) fn set_order(c: &mut Combo, rows: &[Item]) {
     c.mc_rank.clear();
@@ -276,16 +269,19 @@ pub(super) fn set_order(c: &mut Combo, rows: &[Item]) {
     }
 }
 
-/// 行を順位の順に並べる（順位の無い行は元の順で後ろ）
-pub(super) fn sort_rows(c: &Combo, rows: &mut [Item]) {
-    let rank = |it: &Item| {
-        let (loc, key) = key_of(it);
-        rank_map(c, &loc)
-            .and_then(|m| m.get(&key))
+/// 行を並び order（保存の形、[`order_json`]）の順に並べる（並びに無い行は元の順で後ろ）
+pub(crate) fn sort_rows(order: &[(Option<String>, String)], rows: &mut [Item]) {
+    let rank: HashMap<(Option<&str>, &str), usize> = order
+        .iter()
+        .enumerate()
+        .map(|(i, (o, k))| ((o.as_deref(), k.as_str()), i))
+        .collect();
+    rows.sort_by_cached_key(|it| {
+        let (o, k) = key_of(it);
+        rank.get(&(o.as_deref(), k.as_str()))
             .copied()
-            .unwrap_or(u32::MAX)
-    };
-    rows.sort_by_cached_key(rank);
+            .unwrap_or(usize::MAX)
+    });
 }
 
 /// 保存の形: 順位の順に（要素の id（組合せの行は None）, 行の名前）

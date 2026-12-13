@@ -249,3 +249,87 @@ fn table_view_edits_match_the_combo_path() {
         assert_eq!(h.state_mut().c.d.doc.project(), p0, "{f}");
     }
 }
+
+/// レンズデータの表の「多重構成の行にする」は表の「+ 行」と同じ編集（文書の操作）で、どの状態も今の値を持つ面の行を
+/// 足し、元に戻せる。表の行の並びは見え方（`gui.view.mc_order`）から読む
+#[test]
+fn config_row_goes_through_the_table_edit() {
+    use crate::state_table::{Item, McEdit};
+    let _g = serial();
+    let r = root();
+    let mut h = harness(Args {
+        open: Some(r.join("examples/projects/P6_states_focus_group.json")),
+        glass_dirs: vec![r.join("tests/glass").to_string_lossy().into_owned()],
+        ..Args::default()
+    });
+    settle(&mut h);
+    let p0 = h.state_mut().c.d.doc.project();
+    let core = &h.state().c;
+    let view = core.d.doc.view();
+    let spans = lens_data::elem_spans(
+        &view.span_ids(),
+        &core.d.sys.elem_blocks,
+        view.lead_stop,
+        &core.d.sys.ld_rows,
+    );
+    let rows = core.d.sys.ld_rows.clone();
+    let j = spans
+        .iter()
+        .flatten()
+        .find(|s| rows[s[0]].r.is_finite() && rows[s[0]].r != 0.0)
+        .map(|s| s[0])
+        .expect("a curved surface");
+    // 前の当て方: 組合せの写しに行を足す
+    let core = &mut h.state_mut().c;
+    let faces = core.face_index();
+    let ld = core.d.sys.ld_rows.clone();
+    let now = |f: &crate::state_table::Face| -> Option<Value> {
+        let j = *faces.get(&(f.id.clone(), f.surf))?;
+        crate::app::ld_combo::face_value(ld.get(j)?, &f.field)
+    };
+    let mut c = core.d.doc.combo().clone();
+    let mut v = core.d.p.states.clone();
+    h.state_mut()
+        .update(Msg::LensData(lens_data::Act::ConfigRow {
+            j,
+            col: lens_data::Col::R,
+        }));
+    settle(&mut h);
+    let st = h.state().test_state();
+    assert_eq!(st["status_error"], false, "{}", st["status"]);
+    let core = &mut h.state_mut().c;
+    let it = core
+        .d
+        .p
+        .states
+        .pinned
+        .last()
+        .cloned()
+        .expect("a pinned row");
+    assert!(matches!(it, Item::Face(_)), "{it:?}");
+    crate::state_table::add_row(&mut c, &mut v, it.clone(), &now);
+    c.freeze_ids();
+    let strip = |mut v: Value| {
+        v.as_object_mut().unwrap().remove("gui");
+        v
+    };
+    let old = strip(serde_json::to_value(crate::app::doc_file::doc_of(&c).unwrap()).unwrap());
+    let p1 = core.d.doc.project();
+    assert_ne!(p0, p1);
+    assert_eq!(old, strip(p1));
+    // 並びを変えると、表は文書の見え方の順に行を並べる
+    let order = vec![it.clone(), Item::On("L3".into())];
+    core.d.p.states.pending.push(McEdit::Order(order.clone()));
+    core.apply_mc_edits();
+    settle(&mut h);
+    let core = &h.state().c;
+    let read = core.d.doc.mc_doc().expect("the document");
+    let mut got = vec![Item::On("L3".into()), it.clone()];
+    crate::state_table::picks::sort_rows(&crate::state_table::McRead::order(&*read), &mut got);
+    assert_eq!(got, order);
+    for _ in 0..2 {
+        h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+        settle(&mut h);
+    }
+    assert_eq!(h.state_mut().c.d.doc.project(), p0);
+}

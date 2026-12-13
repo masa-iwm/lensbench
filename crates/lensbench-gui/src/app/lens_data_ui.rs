@@ -262,16 +262,18 @@ impl Core {
             &ranges,
             read,
         );
-        self.apply_mc_edits();
+        let _ = self.apply_mc_edits();
     }
 
     /// 多重構成の表の編集を文書の操作と見え方にして当てる。操作にできない編集（ピックアップのある表、面・系の値の
-    /// 行など）と正が無いときは組合せに当てる
-    pub(super) fn apply_mc_edits(&mut self) {
+    /// 行など）と正が無いときは組合せに当てる。どれも当たったか（当たらなければ理由を出してある）
+    pub(super) fn apply_mc_edits(&mut self) -> bool {
+        let mut ok = true;
         for e in std::mem::take(&mut self.d.p.states.pending) {
             if self.d.doc.truth().is_some() {
                 if let Some((ops, v)) = e.view_edit(self.d.doc.gui_view(), self.d.doc.combo()) {
                     if let Err(x) = self.apply_doc_view(&ops, v) {
+                        ok = false;
                         self.fail(x);
                     }
                     continue;
@@ -298,10 +300,14 @@ impl Core {
                         None => self.apply_doc_ops_to(&ops, next),
                     };
                     if let Err(x) = r {
+                        ok = false;
                         self.fail(x);
                     }
                 }
-                Some(Err(x)) => self.fail(x),
+                Some(Err(x)) => {
+                    ok = false;
+                    self.fail(x);
+                }
                 None => {
                     let (faces, cbs) = (self.face_index(), self.face_index_of(true));
                     let rows = &self.d.sys.ld_rows;
@@ -310,10 +316,16 @@ impl Core {
                     };
                     let view = &self.d.p.states;
                     let (_, ch) = self.d.doc.draft(|c| e.apply_combo(c, view, &now));
-                    self.apply_draft(ch);
+                    if let Some((_, after)) = ch {
+                        if let Err(why) = self.apply_combo(after) {
+                            ok = false;
+                            self.fail(format!("{}: {why}", tr("The change could not be applied")));
+                        }
+                    }
                 }
             }
         }
+        ok
     }
 
     /// 多重構成のピックアップを当てる（組合せを変えたあと・面の表を受け取ったあと）。変えたか

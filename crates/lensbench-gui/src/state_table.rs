@@ -832,6 +832,7 @@ fn items(c: &dyn McRead, all: bool, pinned: &[Item]) -> Vec<Item> {
 
 /// 行を足す: どの状態も今の値（状態の値・無ければ基本の値）を持つ行にする（OpticStudio で行を足したときと同じ）。
 /// 状態が無ければ構成を 2 つ（Config 1・Config 2）足す
+#[cfg(test)]
 pub(crate) fn add_row(c: &mut Combo, view: &mut View, it: Item, now: FaceNow) {
     if !row_addable(c, &it) {
         return;
@@ -1173,7 +1174,7 @@ pub(crate) fn ui(
     }
     // 行の並び（右クリック・Ctrl+Shift+↑↓ で入れ替えた順。見え方の `mc_order` に保存し、元に戻すの対象）
     let mut rows = rows;
-    picks::sort_rows(c, &mut rows);
+    picks::sort_rows(&read.unwrap_or(c).order(), &mut rows);
     let mut srows: Vec<sheet_view::Row> = rows.iter().cloned().map(sheet_view::Row::It).collect();
     if c.state_names().any(|n| c.has_state_more(n)) {
         srows.push(sheet_view::Row::More);

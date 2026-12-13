@@ -904,12 +904,12 @@ fn row_order_is_kept_in_combo() {
     let rows: Vec<Item> = vec![Item::Comment(2), Item::Comment(0), Item::Comment(1)];
     picks::set_order(&mut c, &rows);
     let mut r: Vec<Item> = (0..3).map(Item::Comment).collect();
-    picks::sort_rows(&c, &mut r);
+    picks::sort_rows(&picks::order_json(&c), &mut r);
     assert_eq!(r, rows);
     let mut view = View::default();
     remove_row(&mut c, &mut view, &Item::Comment(0), &now);
     let mut r: Vec<Item> = (0..2).map(Item::Comment).collect();
-    picks::sort_rows(&c, &mut r);
+    picks::sort_rows(&picks::order_json(&c), &mut r);
     assert_eq!(r, [Item::Comment(1), Item::Comment(0)]);
 }
 
@@ -1003,7 +1003,7 @@ fn row_rank_follows_face_numbers() {
     picks::set_order(&mut c, &[face(1), Item::Stop, face(0)]);
     c.elem_mut(0).shift_faces(&|i| Some(i + 1));
     let mut r = vec![Item::Stop, face(1), face(2)];
-    picks::sort_rows(&c, &mut r);
+    picks::sort_rows(&picks::order_json(&c), &mut r);
     assert_eq!(r, [face(2), Item::Stop, face(1)]);
     // 消した面の行の順位は外れる
     c.elem_mut(0).shift_faces(&|i| (i != 2).then_some(i));

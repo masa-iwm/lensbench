@@ -253,7 +253,7 @@ impl ComboDoc {
         let v = &self.gui_view;
         Some(self.views.mc(self.rev, || {
             crate::state_table::McDoc::of(t, v.state.as_deref(), &v.sys_own)
-                .with_comments(v.mc_comments.clone())
+                .with_view(v.mc_comments.clone(), v.mc_order.clone())
         }))
     }
 
