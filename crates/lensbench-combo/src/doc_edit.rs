@@ -1125,14 +1125,14 @@ pub fn reverse_ops(p: &Project, id: &str, on: bool) -> Option<Vec<DocOp>> {
 /// 何もしない）。ON/OFF の無い種類・操作にできなければ None
 pub fn on_ops(p: &Project, id: &str, state: Option<&str>, on: Option<bool>) -> Option<Vec<DocOp>> {
     let b = find_block(&p.blocks, id)?;
-    if nested(b) {
+    if !crate::row_view::kind(b).has_on() {
         return None;
     }
-    let pk = Pick::of_block(&serde_json::to_value(b).ok()?).ok()?;
-    if !pk.kind.has_on() {
-        return None;
-    }
+    // 状態の値はブロックの id に書く（口の先に要素を持つ BS も）。基本の値は要素の写しに書く
     let Some(n) = state else {
+        if nested(b) {
+            return None;
+        }
         let mut ed = Edited::new();
         ed.pick(p, id)?.set_on(on?);
         return ed.ops();

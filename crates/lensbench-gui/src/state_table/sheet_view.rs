@@ -323,7 +323,7 @@ impl Sheet for McSheet<'_> {
             return Cell::empty();
         };
         let own = st.is_some_and(|n| self.r().own(it, n));
-        if let Some(m) = st.and_then(|n| picks::pick_of(self.c, it, n)) {
+        if let Some(m) = st.and_then(|n| self.r().pick(it, n)) {
             let mut from = if m.from.is_empty() {
                 tr("Base").to_string()
             } else {
@@ -331,7 +331,7 @@ impl Sheet for McSheet<'_> {
             };
             let (owner, _) = picks::key_of(it);
             if let Some(r) = (!m.row.is_empty())
-                .then(|| picks::src_item(owner.as_deref(), m))
+                .then(|| picks::src_item(owner.as_deref(), &m))
                 .flatten()
             {
                 from = format!("{from} {}", r.label(self.r()));
@@ -520,18 +520,18 @@ impl Sheet for McSheet<'_> {
         let (Row::It(it), Some(Some(n))) = (&self.rows[row], self.col(col)) else {
             return;
         };
-        let pk = picks::pick_of(self.c, it, n);
+        let pk = self.r().pick(it, n);
         if self.r().own(it, n) && pk.is_none() && ui.button(tr("Use base value")).clicked() {
             self.act(Act::Clear(row, n.clone()));
             ui.close();
         }
-        if !it.locked(self.c) && picks::pickable(self.c, it) {
+        if !it.locked(self.c) && picks::pickable(self.r(), it) {
             // 同じ持ち主（要素か組合せ）の別の行、組合せの行（系の値）
             let rows: Vec<(String, String)> = self
                 .rows
                 .iter()
                 .filter_map(|r| match r {
-                    Row::It(r) => picks::row_key(self.c, it, r)
+                    Row::It(r) => picks::row_key(self.r(), it, r)
                         .filter(|k| !k.is_empty())
                         .map(|k| (r.label(self.r()), k)),
                     Row::More => None,
@@ -545,9 +545,9 @@ impl Sheet for McSheet<'_> {
                 } else {
                     picks::row_item(owner.as_deref(), row)
                 };
-                src.is_some_and(|s| !picks::would_loop(self.c, it, n, &s, from))
+                src.is_some_and(|s| !picks::would_loop(self.r(), it, n, &s, from))
             };
-            pick_menu(ui, &self.cols, &ok, &rows, pk, &mut |a| {
+            pick_menu(ui, &self.cols, &ok, &rows, pk.as_ref(), &mut |a| {
                 self.act(Act::Pick(row, n.clone(), a))
             });
         }

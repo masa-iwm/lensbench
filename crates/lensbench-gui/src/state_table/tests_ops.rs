@@ -368,8 +368,7 @@ fn pick_and_row_edits_match_the_combination() {
                 if let (Some(it), Ok(q)) = (it, p.to_project()) {
                     let e = McEdit::AddRow(it.clone());
                     let gv = crate::gui_view::GuiView::of(&p);
-                    let (ops, next, nv) = e.ops(&q, &p, &gv, &view, &none).unwrap().unwrap();
-                    assert!(next.is_none(), "{f}");
+                    let (ops, nv) = e.ops(&q, &p, &gv, &view, &none).unwrap().unwrap();
                     let mut old = p.clone();
                     e.apply_combo(&mut old, &view, &none);
                     let x = old.to_project().unwrap();
@@ -389,12 +388,12 @@ fn pick_and_row_edits_match_the_combination() {
                 };
                 let gv = crate::gui_view::GuiView::of(&cd);
                 match e.ops(&p, &cd, &gv, &view, &none) {
-                    Some(Ok((ops, None, _))) => {
+                    Some(Ok((ops, _))) => {
                         direct += 1;
                         p = lensbench_project::doc_ops::apply(&p, &ops)
                             .unwrap_or_else(|x| panic!("{f} {e:?}: {x}"));
                     }
-                    Some(Ok(_)) | None => {
+                    None => {
                         other += 1;
                         ok = false;
                         break;

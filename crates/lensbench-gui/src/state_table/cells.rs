@@ -336,7 +336,10 @@ fn face_ops(
 ) -> Option<Result<CellOps, String>> {
     use lensbench_combo::combo::state_face_ops;
     let none = || Some(Ok((Vec::new(), None)));
-    find_block(&t.blocks, &f.id)?.faces()?;
+    // 面を文書に持たない要素（BS・プリズム・つなぎ・通過。面は種類から作る）の面の値は書かない（組合せも書かなかった）
+    if find_block(&t.blocks, &f.id)?.faces().is_none() {
+        return none();
+    }
     let d = McDoc::of(t, gv.state.as_deref(), &gv.sys_own);
     let raw = |st: Option<&str>| f.raw(&d, st, now, &view.base_cache);
     let Some(v) = v else {

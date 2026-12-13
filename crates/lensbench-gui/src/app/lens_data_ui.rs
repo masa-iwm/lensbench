@@ -314,14 +314,14 @@ impl Core {
                 }
             };
             match ops {
-                Some(Ok((ops, _, None))) if ops.is_empty() => {}
-                Some(Ok((ops, next, v))) => {
+                Some(Ok((ops, None))) if ops.is_empty() => {}
+                Some(Ok((ops, v))) => {
                     // 状態の列を足す・消す・名前を変える編集は見え方（今の状態・コメント行）も一緒に。系の値の
                     // セルは「状態だけの系の値を使う」の印も
                     let v = v.or_else(|| e.view_after(self.d.doc.gui_view(), self.d.doc.combo()));
                     let r = match v {
                         Some(v) => self.apply_doc_view(&ops, v),
-                        None => self.apply_doc_ops_to(&ops, next),
+                        None => self.apply_doc_ops_to(&ops, None),
                     };
                     if let Err(x) = r {
                         ok = false;

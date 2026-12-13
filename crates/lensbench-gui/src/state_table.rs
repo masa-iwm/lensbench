@@ -500,6 +500,7 @@ impl Item {
     }
 
     /// 要素の行なら要素の場所（要素が無ければ None）、要素の行でなければ空の場所
+    #[cfg(test)]
     fn at_or_none(&self, c: &Combo) -> Option<Loc> {
         match self.id() {
             Some(id) => c.loc_of(id),
@@ -638,6 +639,7 @@ impl Item {
     }
 
     /// 状態 st（None は基本）の値を v に
+    #[cfg(test)]
     fn set(&self, c: &mut Combo, st: Option<&str>, v: Val, cx: &Cx) {
         // 要素の行の要素が無ければ何もしない
         let Some(at) = self.at_or_none(c) else { return };
@@ -757,6 +759,7 @@ impl Item {
 
     /// 状態 n で変えた値をやめる。並びの値（非球面係数など）の 1 つの番号の行は、その番号だけ基本の値に戻す
     /// （状態の上書きは並びごとなので、ほかの番号の状態の値は残す）
+    #[cfg(test)]
     fn clear_cx(&self, c: &mut Combo, n: &str, cx: &Cx) {
         if let Item::Face(f @ Face { idx: Some(i), .. }) = self {
             let Some(at) = c.loc_of(&f.id) else { return };
@@ -780,6 +783,7 @@ impl Item {
     }
 
     /// 状態 n で変えた値をやめる（基本の値に戻す）
+    #[cfg(test)]
     fn clear(&self, c: &mut Combo, n: &str) {
         let Some(at) = self.at_or_none(c) else { return };
         let l = &at;
@@ -910,6 +914,7 @@ fn row_addable(c: &Combo, it: &Item) -> bool {
 }
 
 /// [`add_row`] の組合せの値の側（見え方の足した行は呼ぶ側）
+#[cfg(test)]
 pub(crate) fn add_row_values(c: &mut Combo, it: &Item, cache: &HashMap<Face, Value>, now: FaceNow) {
     if c.state_count() == 0 {
         c.add_state("Config 1", None);
@@ -942,6 +947,7 @@ fn remove_row(c: &mut Combo, view: &mut View, it: &Item, now: FaceNow) {
 }
 
 /// 行を消す: どの状態の値も基本の値に戻す（コメント行は行ごと消す）。組合せの側（見え方の足した行は呼ぶ側）
+#[cfg(test)]
 pub(crate) fn remove_row_values(
     c: &mut Combo,
     it: &Item,
@@ -1061,6 +1067,7 @@ fn add_row_menu(ui: &mut Ui, c: &Combo, view: &mut View, now: FaceNow) {
 }
 
 /// コメントの行を組合せに足す（状態が無ければ構成を 2 つ足す）
+#[cfg(test)]
 pub(super) fn add_comment(c: &mut Combo) {
     if c.state_count() == 0 {
         c.add_state("Config 1", None);
@@ -1355,6 +1362,7 @@ fn rename_ui(ui: &mut Ui, c: &Combo, view: &mut View) {
 }
 
 /// ピックアップを全部当てる（値を変えたあと）。変えたか
+#[cfg(test)]
 pub(crate) fn apply_picks(c: &mut Combo, cache: &HashMap<Face, Value>, now: FaceNow) -> bool {
     picks::apply(c, &Cx { now, cache })
 }

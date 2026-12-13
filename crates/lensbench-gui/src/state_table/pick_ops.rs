@@ -61,6 +61,7 @@ impl McEdit {
             McEdit::Pick(it, n, Some(a)) => set_pick(&mut s, c, gv, view, now, it, n, a),
             McEdit::Pick(it, n, None) => drop_pick(&mut s, c, gv, view, now, it, n),
             McEdit::AddRow(it) => add_row(&mut s, gv, view, now, it),
+            McEdit::WithPicks(n, rows) => with_picks(&mut s, c, gv, n, rows),
             McEdit::RemoveRows(its) => {
                 let mut r = Some(Ok(()));
                 for it in its {
@@ -174,6 +175,70 @@ fn drop_pick(
         Some(v) => value_ops(s, c, gv, view, now, it, n, Some(v)),
         None => Some(Ok(())),
     }
+}
+
+/// 状態 n を写した状態を n の右に足し、行 rows をどれも n のピックアップにする（OpticStudio の Insert Config with
+/// Pickups、足した状態の値は n と同じ）。ロックした行・ピックアップを持てない行・文書に書けない行は除く。空気の行は
+/// 先に空気に id を付ける
+fn with_picks(
+    s: &mut Seq,
+    c: &Combo,
+    gv: &GuiView,
+    n: &str,
+    rows: &[Item],
+) -> Option<Result<(), String>> {
+    let name = c.free_state_name(n);
+    let mut list = Vec::new();
+    for it in rows {
+        if it.locked(c) || !picks::pickable(c, it) {
+            continue;
+        }
+        // 空気の行は空気に id を付けてから指す（ピックアップを書けない行には付けない）
+        let (named, air) = match it {
+            Item::Air(id) => {
+                let (ops, air) = de::name_air_ops(&s.doc, id)?;
+                (ops, Some(air))
+            }
+            _ => (Vec::new(), None),
+        };
+        let q = match apply(&s.doc, &named) {
+            Ok(q) => q,
+            Err(e) => return Some(Err(e)),
+        };
+        let d = McDoc::of(&q, gv.state.as_deref(), &gv.sys_own);
+        let Some(to) = doc_row(&d, &q, it, air.as_deref()) else {
+            continue;
+        };
+        drop(d);
+        if let Err(e) = s.push(named) {
+            return Some(Err(e));
+        }
+        list.push((
+            picks::key_of(it).0.is_some(),
+            StatePick {
+                to,
+                from: n.to_string(),
+                src: None,
+                scale: 1.0,
+                offset: 0.0,
+            },
+        ));
+    }
+    // 組合せの行（系の値・群の移動）のピックアップを先に、要素の行は後に（保存の並び。組合せの書き出しと同じ）
+    list.sort_by_key(|(own, _)| *own);
+    let list: Vec<StatePick> = list.into_iter().map(|(_, p)| p).collect();
+    let mut ops = vec![DocOp::AddState {
+        state: name.clone(),
+        from: Some(n.to_string()),
+        after: Some(n.to_string()),
+    }];
+    if !list.is_empty() {
+        ops.push(DocOp::SetPicks {
+            state: name,
+            picks: list,
+        });
+    }
+    Some(s.push(ops))
 }
 
 /// 行を足す: 状態が無ければ構成を 2 つ足し（今の状態は 2 つ目）、面の行はどの状態にも今の値を状態の値として書く
@@ -292,9 +357,20 @@ fn value_ops(
             find_block(&s.doc.blocks, id)?;
             de::air_ops(&s.doc, id, Some(n), Some(x.max(0.0)))?
         }
+        // 操作にできない空気（後に空気を置けない鏡・入れ子の群や BS の後）は、状態が値を持たなければやめるものも
+        // 無い。値を持てば断る
         (Item::Air(id), None) => {
             find_block(&s.doc.blocks, id)?;
-            de::air_ops(&s.doc, id, Some(n), None)?
+            match de::air_ops(&s.doc, id, Some(n), None) {
+                Some(ops) => ops,
+                None => {
+                    let d = McDoc::of(&s.doc, None, &Default::default());
+                    if d.own(it, n) {
+                        return None;
+                    }
+                    Vec::new()
+                }
+            }
         }
         (Item::On(_) | Item::Air(_), Some(_)) => return Some(Ok(())),
         (it, v) => {

@@ -133,6 +133,7 @@ pub(crate) struct Src {
 
 impl Src {
     /// 同じ行の、状態 from（空なら基本）の値
+    #[cfg(test)]
     pub(crate) fn conf(from: &str) -> Src {
         Src {
             from: from.to_string(),
@@ -142,6 +143,7 @@ impl Src {
 }
 
 /// 状態 to の行 it を、元 src の値 × scale ＋ offset にする（前のピックアップは置き換える）
+#[cfg(test)]
 pub(super) fn set_pick(c: &mut Combo, it: &Item, to: &str, src: &Src, scale: f64, offset: f64) {
     let (loc, key) = key_of(it);
     // 空気の行はプロジェクトの空気の id で指すので、先と元の空気の id を固める
@@ -168,10 +170,10 @@ pub(super) fn set_pick(c: &mut Combo, it: &Item, to: &str, src: &Src, scale: f64
 
 /// 行 it がピックアップを持てるか（プロジェクトの値の住所で書けない行: 絞りの面・座標ブレークの面の値・コメント行・
 /// id の無い群の移動は持てない）
-pub(super) fn pickable(c: &Combo, it: &Item) -> bool {
+pub(super) fn pickable(c: &dyn McRead, it: &Item) -> bool {
     match it {
         Item::Stop | Item::Comment(_) => false,
-        Item::Shift(g) => c.groups().get(*g).is_some(),
+        Item::Shift(g) => *g < c.groups().len(),
         Item::Face(f) => !f.field.starts_with(crate::combo_tree::CB_FIELD),
         _ => true,
     }
@@ -179,7 +181,7 @@ pub(super) fn pickable(c: &Combo, it: &Item) -> bool {
 
 /// 行 it のピックアップの元にできる行 r の名前（同じ行は空。持ち主の違う要素の行・ピックアップを持てない行は元に
 /// できないので None）
-pub(super) fn row_key(c: &Combo, it: &Item, r: &Item) -> Option<String> {
+pub(super) fn row_key(c: &dyn McRead, it: &Item, r: &Item) -> Option<String> {
     if !pickable(c, it) || !pickable(c, r) {
         return None;
     }
@@ -205,7 +207,7 @@ pub(super) fn row_item(owner: Option<&str>, row: &str) -> Option<Item> {
 
 /// 状態 to の行 it を、状態 from（空なら基本）の行 src から取ると輪になるか（src の値がピックアップをたどって
 /// 状態 to の it から来る。自分自身も輪）
-pub(super) fn would_loop(c: &Combo, it: &Item, to: &str, src: &Item, from: &str) -> bool {
+pub(super) fn would_loop(c: &dyn McRead, it: &Item, to: &str, src: &Item, from: &str) -> bool {
     let (mut cur, mut st) = (src.clone(), from.to_string());
     // 行と状態ごとにピックアップは 1 つなので、たどる道は 1 本。長すぎる道も輪とみなす
     for _ in 0..256 {
@@ -215,11 +217,11 @@ pub(super) fn would_loop(c: &Combo, it: &Item, to: &str, src: &Item, from: &str)
         if cur == *it && st == to {
             return true;
         }
-        let Some(m) = pick_of(c, &cur, &st) else {
+        let Some(m) = c.pick(&cur, &st) else {
             return false;
         };
         let (owner, _) = key_of(&cur);
-        let Some(s) = src_item(owner.as_deref(), m) else {
+        let Some(s) = src_item(owner.as_deref(), &m) else {
             return false;
         };
         (cur, st) = (s, m.from.clone());
@@ -228,6 +230,7 @@ pub(super) fn would_loop(c: &Combo, it: &Item, to: &str, src: &Item, from: &str)
 }
 
 /// 状態 to の行 it のピックアップをやめる（値はそのまま）
+#[cfg(test)]
 pub(super) fn remove_pick(c: &mut Combo, it: &Item, to: &str) {
     let (loc, key) = key_of(it);
     if let Some(v) = list_mut(c, &loc) {
@@ -236,6 +239,7 @@ pub(super) fn remove_pick(c: &mut Combo, it: &Item, to: &str) {
 }
 
 /// 行 it のピックアップを全部やめる（行を消すとき）
+#[cfg(test)]
 pub(super) fn remove_row_picks(c: &mut Combo, it: &Item) {
     let (loc, key) = key_of(it);
     if let Some(v) = list_mut(c, &loc) {
@@ -246,6 +250,7 @@ pub(super) fn remove_row_picks(c: &mut Combo, it: &Item) {
 pub(crate) use lensbench_combo::combo::{remap_index_picks, remap_index_rank};
 
 /// 表の今の並び rows を行の順位にする（前の順位は全部捨てる）
+#[cfg(test)]
 pub(super) fn set_order(c: &mut Combo, rows: &[Item]) {
     c.mc_rank.clear();
     for l in c.all() {
@@ -350,6 +355,7 @@ pub(super) fn comment_removed(
 }
 
 /// コメント行 k を消したとき、後ろのコメント行の順位の番号を詰める
+#[cfg(test)]
 pub(super) fn shift_comment_order(c: &mut Combo, k: usize) {
     remap_index_rank(&mut c.mc_rank, "comment", &|j| match j.cmp(&k) {
         std::cmp::Ordering::Less => Some(j),
@@ -388,6 +394,7 @@ pub(super) fn picked(m: &McPick, v: Val) -> Option<Val> {
 }
 
 /// ピックアップを全部当てる（ピックアップの先からのピックアップもあるので、変わらなくなるまで数回）。変えたか
+#[cfg(test)]
 pub(super) fn apply(c: &mut Combo, cx: &Cx) -> bool {
     let mut all: Vec<(Option<Id>, McPick)> = c.mc_picks.iter().map(|m| (None, m.clone())).collect();
     for (l, id) in c.ids_all() {
@@ -440,6 +447,7 @@ pub(super) fn apply(c: &mut Combo, cx: &Cx) -> bool {
 
 /// 状態 from を写し、どの行も from のピックアップにした状態を from の右に足す（OpticStudio の
 /// Insert Config with Pickups）。足した状態の名前
+#[cfg(test)]
 pub(super) fn add_state_with_picks(c: &mut Combo, from: &str, rows: &[Item]) -> Option<String> {
     let name = c.free_state_name(from);
     if !c.add_state(&name, Some(from)) {
@@ -729,12 +737,4 @@ pub(crate) fn zgroup_removed(p: &mut crate::combo::Pick, i: usize) {
     };
     remap_index_picks(p.mc_picks_mut(), "zshift", &map);
     remap_index_rank(p.mc_rank_mut(), "zshift", &map);
-}
-
-/// 多重構成のピックアップがあるか（組合せの行の・要素の行の）
-pub(super) fn any(c: &Combo) -> bool {
-    !c.mc_picks.is_empty()
-        || c.all()
-            .iter()
-            .any(|l| c.get(l).is_some_and(|p| !p.mc_picks().is_empty()))
 }
