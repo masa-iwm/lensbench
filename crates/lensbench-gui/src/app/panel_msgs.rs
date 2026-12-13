@@ -278,20 +278,18 @@ impl Core {
                     }
                 }
             }
-            Act::Lock(name, on) => match ids.iter().position(|i| *i == name) {
-                Some(k) => {
-                    let r = self.edit_combo(|c| {
-                        if let Some(p) = c.el_mut(k) {
-                            p.set_locked(on);
-                        }
-                        Ok(())
-                    });
-                    if let Err(e) = r {
-                        self.fail(e);
-                    }
+            Act::Lock(name, _) if !ids.contains(&name) => {
+                self.fail(tr("In a combination, lock whole elements"));
+            }
+            // ロックは見え方（位置のロックはそのまま）
+            Act::Lock(name, on) => {
+                let mut v = self.d.doc.gui_view().clone();
+                let place = v.place_locked(&name);
+                v.set_lock(&name, on, place);
+                if let Err(e) = self.apply_doc_view(&[], v) {
+                    self.fail(e);
                 }
-                None => self.fail(tr("In a combination, lock whole elements")),
-            },
+            }
             Act::ExportRange([a, b]) => {
                 let stem = self
                     .d
@@ -319,14 +317,14 @@ impl Core {
             Act::Batch(acts) => {
                 // 1 つでも当てられなければ全部やめる（組合せを前に戻し、最初の理由を出す）
                 // 自動で組み直さない設定でも、組み直すのは全部を当てた後の 1 回だけ
-                let before = self.d.doc.combo().clone();
+                let before = (self.d.doc.truth(), self.d.doc.gui_view().clone());
                 let fails = self.fails;
                 let auto = std::mem::replace(&mut self.s.auto_build, true);
                 for a in acts {
                     self.on_ld(a);
                     if self.fails != fails {
-                        // 前の部分が正に当てた操作も戻す（組合せだけ戻すと正とずれる）
-                        if let Err(e) = self.apply_combo(before) {
+                        // 前の部分が当てた操作も、前の文書との差の操作と前の見え方で戻す
+                        if let Err(e) = self.back_to_doc(before) {
                             self.fail(e);
                         }
                         break;

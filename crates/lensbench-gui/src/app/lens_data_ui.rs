@@ -224,11 +224,9 @@ impl Core {
             (now + 1) % n
         };
         let name = c.state_list()[k].clone();
-        let r = self.edit_combo(|c| {
-            c.state = Some(name.clone());
-            Ok(())
-        });
-        if let Err(e) = r {
+        let mut v = self.d.doc.gui_view().clone();
+        v.state = Some(name.clone());
+        if let Err(e) = self.apply_doc_view(&[], v) {
             return self.fail(e);
         }
         self.info(trf("State {} ({} / {})", &[&name, &(k + 1), &n]));
@@ -394,17 +392,7 @@ impl Core {
                 return;
             }
         };
-        // 文書の操作にして当てる。操作にできない変更（物体面・像面・要素の分け直し・状態の間隔）は組合せの写しに当てる
-        let state = self.d.doc.gui_view().state.clone();
-        let r = match lensbench_combo::doc_edit::face_ops(&t, &m.ids, state.as_deref(), &writes) {
-            Some(ops) => ops.and_then(|ops| self.apply_doc_ops(&ops)),
-            None => {
-                let mut c = self.d.doc.combo().clone();
-                let r = writes.into_iter().try_for_each(|w| c.apply_face_write(w));
-                r.and_then(|()| self.apply_combo(c))
-            }
-        };
-        if let Err(e) = r {
+        if let Err(e) = self.apply_writes(&t, &m, writes) {
             self.fail(e);
             return;
         }
@@ -417,6 +405,30 @@ impl Core {
                 self.build_combo(p);
             }
         }
+    }
+
+    /// 面の表の値の変更の当て先 writes を、正 t の文書の操作にして当てる（[`lensbench_combo::doc_edit::face_ops`]）。
+    /// ブロックの操作にならない当て先（物体距離・前の絞りの後の間隔・要素の分け直し）は正の写しに当てた差で
+    /// （[`lensbench_combo::doc_edit::face_doc`]）。どちらにもできない形（分岐した BS の面・後の空気）は組合せの写しに
+    fn apply_writes(
+        &mut self,
+        t: &lensbench_project::Project,
+        m: &FaceMap,
+        writes: Vec<lensbench_combo::face_edit::FaceWrite>,
+    ) -> Result<(), String> {
+        use lensbench_combo::doc_edit::{face_doc, face_ops};
+        let v = self.d.doc.gui_view().clone();
+        let state = v.state.as_deref();
+        if let Some(ops) = face_ops(t, &m.ids, state, &writes) {
+            return ops.and_then(|ops| self.apply_doc_ops(&ops));
+        }
+        let locked = |id: &str| v.is_locked(id);
+        if let Some(sd) = face_doc(t, &m.ids, state, &v.sys_own, &locked, &writes) {
+            return sd.and_then(|sd| self.apply_sys_doc(&sd));
+        }
+        let mut c = self.d.doc.combo().clone();
+        writes.into_iter().try_for_each(|w| c.apply_face_write(w))?;
+        self.apply_combo(c)
     }
 
     /// 今の系の面と組合せの要素の対応（spans は要素ごとの面の範囲、[`lens_data::elem_spans`]）
@@ -460,7 +472,18 @@ impl Core {
         value: Value,
     ) -> bool {
         let m = self.face_map(spans);
-        match self.edit_combo(|c| c.system_face(&m, j, key, value)) {
+        let Some(t) = self.d.doc.truth() else {
+            self.fail(tr("The combination can't be written as a project"));
+            return false;
+        };
+        let kind = |k: usize| {
+            use lensbench_combo::block_read::BlockRead;
+            lensbench_combo::doc_edit::find_block(&t.blocks, m.ids.get(k)?).map(|b| b.elem_kind())
+        };
+        let r = m
+            .write_of(j, key, value, &kind)
+            .and_then(|w| self.apply_writes(&t, &m, vec![w]));
+        match r {
             Ok(()) => true,
             Err(e) => {
                 self.fail(e);

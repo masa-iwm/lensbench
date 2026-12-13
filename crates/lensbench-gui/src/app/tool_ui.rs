@@ -431,6 +431,9 @@ impl Core {
             let t = tr("The combination can't be written as a project");
             let e = self.d.doc.truth_err.clone().unwrap_or_default();
             ui.label(RichText::new(format!("{t}: {e}")).color(ui.visuals().warn_fg_color));
+            ui.weak(tr(
+                "Undo (Ctrl+Z) to go back to the last combination that could be written",
+            ));
         }
         if std::mem::take(&mut self.d.p.sys_tables.want) {
             self.calc(
@@ -614,6 +617,18 @@ impl Core {
         if let Err(e) = r {
             self.fail(format!("{}: {e}", tr("The change could not be applied")));
         }
+    }
+
+    /// 前に写した正と見え方 (t, v) に戻す（今の正から t への差の操作と、見え方 v で）。正が無ければ何もしない
+    pub(super) fn back_to_doc(
+        &mut self,
+        (t, v): (Option<lensbench_project::Project>, crate::gui_view::GuiView),
+    ) -> Result<(), String> {
+        let (Some(t), Some(now)) = (t, self.d.doc.truth()) else {
+            return Ok(());
+        };
+        let ops = lensbench_project::doc_ops::diff(&now, &t)?;
+        self.apply_doc_view(&ops, v)
     }
 
     /// 文書の操作 ops と見え方 v を当てる（どちらかが変わらなければその分は何もしない）

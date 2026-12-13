@@ -208,6 +208,48 @@ pub fn face_ops(
     Some(Ok(ops))
 }
 
+/// 面の表の値の変更の当て先 writes のうち、ブロックの操作にならないもの（物体面の厚さ＝物体距離、前の絞りの後の
+/// 間隔、硝材の変更での要素の分け直し）を文書 p の写しに当てる（規則は組合せと同じ）。state は今の状態、sys_own は
+/// 自分の系の値を使う状態、locked は要素がロックされているか。ほかの当て先なら None（[`face_ops`] で操作に）
+pub fn face_doc(
+    p: &Project,
+    ids: &[String],
+    state: Option<&str>,
+    sys_own: &std::collections::BTreeSet<String>,
+    locked: &dyn Fn(&str) -> bool,
+    writes: &[FaceWrite],
+) -> Option<Result<crate::sys_doc::SysDoc, String>> {
+    use crate::sys_doc::SysDoc;
+    use crate::sys_parts::SysHead;
+    let mut sd = SysDoc::new(p, state, sys_own);
+    let r = match writes {
+        [FaceWrite::End {
+            image,
+            j,
+            row_t,
+            fields,
+        }] if fields.contains_key("t") => {
+            crate::combo::end_face::end_fields(&mut sd, *image, *j, *row_t, fields.clone())
+        }
+        [FaceWrite::StopGap(x)] => {
+            sd.set_stop_gap(*x);
+            Ok(())
+        }
+        [FaceWrite::Reshape { k, rel, glass }] => {
+            let id = ids.get(*k).filter(|x| !x.is_empty())?;
+            match crate::combo_reshape::reshape_doc(p, id, *rel, glass, locked(id))? {
+                Ok(q) => {
+                    sd = SysDoc::new(&q, state, sys_own);
+                    Ok(())
+                }
+                Err(e) => Err(e),
+            }
+        }
+        _ => return None,
+    };
+    Some(r.map(|()| sd))
+}
+
 /// 要素 id の面 surface の値 fields の面の上書きを外す操作（変わらなければ空）。操作にできなければ None
 pub fn drop_override(p: &Project, id: &str, surface: usize, fields: &[&str]) -> Option<Vec<DocOp>> {
     let mut ed = Edited::new();

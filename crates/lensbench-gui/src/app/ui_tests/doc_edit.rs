@@ -10,7 +10,7 @@ fn face_ops_match_the_combination_edit() {
     let _g = serial();
     let r = root();
     let mut native = 0;
-    let (mut ends, mut state_gaps) = (0, 0);
+    let (mut ends, mut state_gaps, mut docs, mut splits) = (0, 0, 0, 0);
     for (f, state) in [
         ("P3_fold", None),
         ("P5_triplet_blocks", None),
@@ -64,6 +64,8 @@ fn face_ops_match_the_combination_edit() {
                 ("semi", json!("auto")),
                 ("t", json!(row.t.abs() + 0.25)),
                 ("material", json!("N-BK7")),
+                ("material", json!("")),
+                ("t", json!(120.0)),
                 ("coating", json!("AR")),
                 ("asph", json!([0.0, 1e-5])),
                 ("comment", json!("x")),
@@ -83,26 +85,55 @@ fn face_ops_match_the_combination_edit() {
                         c.follow_base_edits(&t);
                         serde_json::to_value(crate::app::doc_file::doc_of(&c).unwrap()).unwrap()
                     });
-                let Some(new) = lensbench_combo::doc_edit::face_ops(&t, &m.ids, st, &writes) else {
-                    // 中に並びを持つ要素（分岐した BS）の面だけが前の当て方に回る
-                    let nested = |k: &usize| {
-                        let b = lensbench_combo::doc_edit::find_block(&t.blocks, &m.ids[*k]);
-                        matches!(b, Some(lensbench_project::Block::Splitter { spec, .. }) if !spec.ports.is_empty())
-                    };
-                    assert!(
-                        writes.iter().any(|w| match w {
-                            FaceWrite::Face { k, .. } => nested(k),
-                            _ => true,
-                        }),
-                        "{f} {st:?} surface {j} {key}: a face value falls back"
-                    );
-                    continue;
+                let mut via_doc = false;
+                let new = match lensbench_combo::doc_edit::face_ops(&t, &m.ids, st, &writes) {
+                    Some(ops) => ops.and_then(|ops| lensbench_project::doc_ops::apply(&t, &ops)),
+                    None => {
+                        // ブロックの操作にならない当て先は文書の写しに当てる。残るのは分岐した BS の面・後の空気だけ
+                        let own = &core.d.doc.gui_view().sys_own;
+                        let locked = |id: &str| core.d.doc.gui_view().is_locked(id);
+                        let sd = lensbench_combo::doc_edit::face_doc(
+                            &t, &m.ids, st, own, &locked, &writes,
+                        );
+                        let Some(sd) = sd else {
+                            let nested = |k: &usize| {
+                                let b =
+                                    lensbench_combo::doc_edit::find_block(&t.blocks, &m.ids[*k]);
+                                matches!(b, Some(lensbench_project::Block::Splitter { spec, .. }) if !spec.ports.is_empty())
+                            };
+                            assert!(
+                                writes.iter().any(|w| match w {
+                                    FaceWrite::Face { k, .. } | FaceWrite::Gap { k, .. } =>
+                                        nested(k),
+                                    _ => false,
+                                }),
+                                "{f} {st:?} surface {j} {key}: {writes:?} falls back"
+                            );
+                            continue;
+                        };
+                        // 自分の系の値を使う状態は見え方（文書の gui は比べない）
+                        if let (Ok(sd), Ok(_)) = (&sd, &old) {
+                            use lensbench_combo::sys_parts::SysParts;
+                            assert_eq!(&sd.sys_own, c.sys_own(), "{f} {st:?} surface {j} {key}");
+                        }
+                        docs += 1;
+                        via_doc = true;
+                        sd.map(|sd| sd.doc())
+                    }
                 };
-                let new = new.and_then(|ops| lensbench_project::doc_ops::apply(&t, &ops));
                 let new = new.map(|p| serde_json::to_value(p).unwrap());
                 match (old, new) {
-                    (Ok(a), Ok(b)) => {
+                    (Ok(mut a), Ok(mut b)) => {
+                        if via_doc {
+                            a.as_object_mut().unwrap().remove("gui");
+                            b.as_object_mut().unwrap().remove("gui");
+                        }
                         assert_eq!(a, b, "{f} {st:?} surface {j} {key}={value}");
+                        splits += usize::from(
+                            writes
+                                .iter()
+                                .any(|w| matches!(w, FaceWrite::Reshape { .. })),
+                        );
                         native += 1;
                         ends +=
                             usize::from(writes.iter().any(|w| matches!(w, FaceWrite::End { .. })));
@@ -120,6 +151,8 @@ fn face_ops_match_the_combination_edit() {
     assert!(native > 300, "{native}");
     // 物体面・像面の値と、状態を選んだときの間隔も操作になる
     assert!(ends > 20 && state_gaps > 0, "{ends} {state_gaps}");
+    // 物体距離・前の絞りの後の間隔・要素の分け直しは文書の写しで
+    assert!(docs > 20 && splits > 1, "{docs} {splits}");
 }
 
 /// 組合せの系で表の値を変えると元に戻す段が 1 つ積まれ、元に戻す・やり直すで文書の正と組合せが前・後に戻る
