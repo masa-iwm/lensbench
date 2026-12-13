@@ -5,7 +5,6 @@
 use super::cells::CellOps;
 use super::picks::{self, Src};
 use super::{Cx, Face, FaceNow, Item, McDoc, McEdit, McRead, SysQ, Val, View};
-use crate::combo::Combo;
 use crate::gui_view::GuiView;
 use lensbench_combo::doc_edit as de;
 use lensbench_project::doc_ops::{apply, find_block, DocOp};
@@ -51,7 +50,7 @@ impl McEdit {
     pub(super) fn row_ops(
         &self,
         t: &Project,
-        c: &Combo,
+        c: &dyn McRead,
         gv: &GuiView,
         view: &View,
         now: FaceNow,
@@ -86,7 +85,7 @@ impl McEdit {
 #[allow(clippy::too_many_arguments)]
 fn set_pick(
     s: &mut Seq,
-    c: &Combo,
+    c: &dyn McRead,
     gv: &GuiView,
     view: &View,
     now: FaceNow,
@@ -147,7 +146,7 @@ fn set_pick(
 /// 状態 n の行 it のピックアップをやめる: 今の値（ピックアップで求めた値）を状態の値に残す
 fn drop_pick(
     s: &mut Seq,
-    c: &Combo,
+    c: &dyn McRead,
     gv: &GuiView,
     view: &View,
     now: FaceNow,
@@ -178,25 +177,28 @@ fn drop_pick(
 }
 
 /// 状態 n を写した状態を n の右に足し、行 rows をどれも n のピックアップにする（OpticStudio の Insert Config with
-/// Pickups、足した状態の値は n と同じ）。ロックした行・ピックアップを持てない行・文書に書けない行は除く。空気の行は
-/// 先に空気に id を付ける
+/// Pickups、足した状態の値は n と同じ）。ロックした行・ピックアップを持てない行・文書に書けない行（空気を置けない
+/// 空気の行も）は除く。空気の行は先に空気に id を付ける
 fn with_picks(
     s: &mut Seq,
-    c: &Combo,
+    c: &dyn McRead,
     gv: &GuiView,
     n: &str,
     rows: &[Item],
 ) -> Option<Result<(), String>> {
-    let name = c.free_state_name(n);
+    let name = super::free_state_name(c, n);
     let mut list = Vec::new();
     for it in rows {
         if it.locked(c) || !picks::pickable(c, it) {
             continue;
         }
-        // 空気の行は空気に id を付けてから指す（ピックアップを書けない行には付けない）
+        // 空気の行は空気に id を付けてから指す（ピックアップを書けない行には付けない）。空気を置けない・名前を付けられ
+        // ない空気の行（往路を戻る鏡・口の先に要素を持つ BS など）は飛ばす
         let (named, air) = match it {
             Item::Air(id) => {
-                let (ops, air) = de::name_air_ops(&s.doc, id)?;
+                let Some((ops, air)) = de::name_air_ops(&s.doc, id) else {
+                    continue;
+                };
                 (ops, Some(air))
             }
             _ => (Vec::new(), None),
@@ -298,7 +300,7 @@ fn add_row(
 /// 行を消す: 行のピックアップを全部やめ、どの状態の値も基本の値に戻す（コメント行は見え方の編集）
 fn remove_row(
     s: &mut Seq,
-    c: &Combo,
+    c: &dyn McRead,
     gv: &GuiView,
     view: &View,
     now: FaceNow,
@@ -336,7 +338,7 @@ fn remove_row(
 #[allow(clippy::too_many_arguments)]
 fn value_ops(
     s: &mut Seq,
-    c: &Combo,
+    c: &dyn McRead,
     gv: &GuiView,
     view: &View,
     now: FaceNow,

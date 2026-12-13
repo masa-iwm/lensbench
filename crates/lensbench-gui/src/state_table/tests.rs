@@ -442,8 +442,7 @@ fn sheet_cells_and_set() {
     macro_rules! mk {
         ($c:expr) => {
             sheet_view::McSheet {
-                read: None,
-                c: $c,
+                read: $c,
                 rows: rows.clone(),
                 cols: cols.clone(),
                 now: &none,
@@ -512,8 +511,7 @@ fn sheet_move_cols_and_add_rows() {
     let cache = HashMap::new();
     let tele = Item::Sys(SysQ::Telecentric);
     let mut sh = sheet_view::McSheet {
-        read: None,
-        c: &c,
+        read: &c,
         rows: vec![sheet_view::Row::It(tele.clone())],
         cols: vec![None, Some("A".into()), Some("B".into())],
         now: &none,
@@ -533,9 +531,9 @@ fn sheet_move_cols_and_add_rows() {
     ));
     let items = sh.addable();
     assert!(items.iter().all(|(_, it)| it.as_ref() != Some(&tele)));
-    let stop = Item::Stop.label(sh.c);
+    let stop = Item::Stop.label(sh.read);
     sh.add_row(&stop).unwrap();
-    assert!(sh.add_row(&tele.label(sh.c)).is_err());
+    assert!(sh.add_row(&tele.label(sh.read)).is_err());
     assert!(sh.add_row("nope").is_err());
     sh.add_row(tr("Comment row")).unwrap();
     let mut labels: Vec<&String> = items.iter().map(|(l, _)| l).collect();
@@ -579,7 +577,7 @@ fn sheet_keys_reach_state_values() {
             };
             let _ = ctx.run_ui(raw, |root| {
                 egui::CentralPanel::default().show(root, |ui| {
-                    super::ui(ui, c, view, &none, &[], &|_, _, _| None, &[], None);
+                    super::ui(ui, c, view, &none, &[], &|_, _, _| None, &[]);
                 });
             });
             // 当てる側の代わりに、表の編集を組合せに当てる
@@ -1096,8 +1094,7 @@ fn zmx_ops_filter_and_add() {
     let none = |_: &Face| None;
     let cache = HashMap::new();
     let mut sh = sheet_view::McSheet {
-        read: None,
-        c: &c,
+        read: &c,
         rows: Vec::new(),
         cols: vec![None, Some("A".into()), Some("B".into())],
         now: &none,
@@ -1114,7 +1111,7 @@ fn zmx_ops_filter_and_add() {
     else {
         panic!("候補の一覧");
     };
-    let wave1 = Item::Sys(SysQ::Wave(0)).label(sh.c);
+    let wave1 = Item::Sys(SysQ::Wave(0)).label(sh.read);
     assert!(items.iter().any(|(l, d)| *l == wave1 && d == "WAVE 1"));
     let f = crate::widgets::sheet::filter_items(&items, "wave");
     assert_eq!(f.first().map(|x| x.1.as_str()), Some("WAVE 1"), "{f:?}");
@@ -1150,8 +1147,7 @@ fn zmx_op_thic_of_last_surface_adds_air() {
     };
     let cache = HashMap::new();
     let mut sh = sheet_view::McSheet {
-        read: None,
-        c: &c,
+        read: &c,
         rows: Vec::new(),
         cols: vec![None, Some("A".into())],
         now: &now,
@@ -1304,8 +1300,7 @@ fn out_of_range_cells_warn() {
     let none = |_: &Face| None;
     let cache = HashMap::new();
     let sh = sheet_view::McSheet {
-        read: None,
-        c: &c,
+        read: &c,
         rows: rows.iter().cloned().map(sheet_view::Row::It).collect(),
         cols,
         now: &none,

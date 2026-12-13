@@ -217,8 +217,7 @@ impl ComboDoc {
         let t = self.truth.as_ref().filter(|_| self.truth_err.is_none())?;
         let v = &self.gui_view;
         Some(self.views.mc(self.rev, || {
-            crate::state_table::McDoc::of(t, v.state.as_deref(), &v.sys_own)
-                .with_view(v.mc_comments.clone(), v.mc_order.clone())
+            crate::state_table::McDoc::of(t, v.state.as_deref(), &v.sys_own).with_view(v)
         }))
     }
 

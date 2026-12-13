@@ -327,8 +327,8 @@ pub(crate) fn order_from_json(c: &mut Combo, v: &[(Option<String>, String)]) {
 }
 
 /// 表の並び rows を保存の形（[`order_json`]）に（組合せに無い要素の行は捨てる。[`set_order`] と同じ）
-pub(super) fn order_of(c: &Combo, rows: &[Item]) -> Vec<(Option<String>, String)> {
-    let ids: BTreeSet<String> = c.ids_all().into_iter().map(|(_, id)| id).collect();
+pub(super) fn order_of(c: &dyn McRead, rows: &[Item]) -> Vec<(Option<String>, String)> {
+    let ids: BTreeSet<String> = c.elems().into_iter().map(|e| e.id).collect();
     rows.iter()
         .map(key_of)
         .filter(|(o, _)| o.as_ref().is_none_or(|id| ids.contains(id)))

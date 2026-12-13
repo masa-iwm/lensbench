@@ -32,6 +32,7 @@ pub(crate) use picks::{
 };
 #[cfg(test)]
 use picks::{remap_index_picks, remap_index_rank};
+use read::McElem;
 pub(crate) use read::{McDoc, McRead};
 
 /// 表の表示の設定
@@ -587,14 +588,12 @@ impl Item {
 
     /// 動かす量の範囲（プロジェクトの `ranges`）の住所。範囲を書ける行（後の空気・偏心と傾き・群の移動・物体距離）
     /// でなければ None
-    fn range_key(&self, c: &Combo) -> Option<String> {
-        let at = self.at(c).unwrap_or_default();
-        let l = &at;
+    fn range_key(&self, c: &dyn McRead) -> Option<String> {
         const KEYS: [&str; 5] = ["decenter/0", "decenter/1", "tilt/0", "tilt/1", "tilt/2"];
         match self {
-            Item::Air(_) => Some(format!("{}.t", c.air_key(l, 0)?)),
-            Item::Place(_, k) => Some(format!("{}.{}", c.elem_key(l)?, KEYS.get(*k)?)),
-            Item::Shift(g) => Some(format!("{}.shift", c.groups().get(*g)?.name)),
+            Item::Air(id) => Some(format!("{}.t", c.air_id(id)?)),
+            Item::Place(id, k) => Some(format!("{}.{}", c.has(id).then_some(id)?, KEYS.get(*k)?)),
+            Item::Shift(g) => Some(format!("{}.shift", c.groups().get(*g)?)),
             Item::Sys(SysQ::ObjDist) => Some("object_distance".into()),
             _ => None,
         }
@@ -603,7 +602,7 @@ impl Item {
     /// 値 v がこの行の範囲（ranges）の外なら、注意の文
     fn out_of_range(
         &self,
-        c: &Combo,
+        c: &dyn McRead,
         ranges: &[lensbench_project::ranges::Range],
         v: &Val,
     ) -> Option<String> {
@@ -628,12 +627,10 @@ impl Item {
     }
 
     /// ロックで変えられない行（ロックした要素の面の値、位置もロックした要素の空気・偏心・傾き）
-    fn locked(&self, c: &Combo) -> bool {
-        let at = self.at(c).unwrap_or_default();
-        let l = &at;
+    fn locked(&self, c: &dyn McRead) -> bool {
         match self {
-            Item::Face(_) => c.get(l).is_some_and(|p| p.locked()),
-            Item::Air(_) | Item::Place(_, _) => c.get(l).is_some_and(Pick::fixed),
+            Item::Face(f) => c.locked(&f.id),
+            Item::Air(id) | Item::Place(id, _) => c.fixed(id),
             _ => false,
         }
     }
@@ -903,13 +900,29 @@ pub(crate) fn add_row(c: &mut Combo, view: &mut View, it: Item, now: FaceNow) {
 }
 
 /// 行を足せるか（ロックした要素の面の値は変えない）
-fn row_addable(c: &Combo, it: &Item) -> bool {
+fn row_addable(c: &dyn McRead, it: &Item) -> bool {
     match it {
-        Item::Face(f) => c
-            .loc_of(&f.id)
-            .and_then(|l| c.get(&l))
-            .is_some_and(|p| !p.locked()),
+        Item::Face(f) => c.has(&f.id) && !c.locked(&f.id),
         _ => true,
+    }
+}
+
+/// 名前 base の後に空いた番号を付けた状態の名前（`base 2`・`base 3`…）
+fn free_state_name(c: &dyn McRead, base: &str) -> String {
+    let states = c.states();
+    (2..)
+        .map(|k| format!("{base} {k}"))
+        .find(|s| !states.contains(s))
+        .unwrap_or_default()
+}
+
+/// 「Config N」の形の空いた名前（N は状態の数 + 1）
+fn next_config_name(c: &dyn McRead) -> String {
+    let name = format!("Config {}", c.states().len() + 1);
+    if c.states().contains(&name) {
+        free_state_name(c, &name)
+    } else {
+        name
     }
 }
 
@@ -970,7 +983,7 @@ pub(crate) fn remove_row_values(
 
 /// 「+ 行」のメニュー: 系の値（波長・開口・視野・その他）、絞りの面、要素ごと（ON/OFF・後の空気・偏心と傾き・
 /// 面ごとの値）、群の移動をグループの下の欄で選ぶ
-fn add_row_menu(ui: &mut Ui, c: &Combo, view: &mut View, now: FaceNow) {
+fn add_row_menu(ui: &mut Ui, c: &dyn McRead, view: &mut View, now: FaceNow) {
     let add: std::cell::RefCell<Option<Item>> = Default::default();
     let comment = std::cell::Cell::new(false);
     crate::widgets::menu::menu_button(ui, tr("+ Row"), |ui| {
@@ -1003,38 +1016,24 @@ fn add_row_menu(ui: &mut Ui, c: &Combo, view: &mut View, now: FaceNow) {
             ui.close();
         }
         ui.separator();
-        let locs: Vec<(Loc, Id)> = c
-            .ids_all()
-            .into_iter()
-            .filter(|(l, _)| {
-                c.get(l)
-                    .is_some_and(|p| !matches!(p.kind(), ElemKind::Splitter | ElemKind::Aperture))
-            })
-            .collect();
-        if locs.is_empty() {
+        let es: Vec<McElem> = c.elems().into_iter().filter(|e| e.menu).collect();
+        if es.is_empty() {
             ui.weak(tr("No elements"));
         }
-        for (l, id) in &locs {
-            let Some(p) = c.get(l) else { continue };
+        for e in &es {
+            let id = &e.id;
             crate::widgets::menu::menu_button(ui, el_name(c, id), |ui| {
-                if p.kind().has_on() {
+                if e.on {
                     pick(ui, Item::On(id.clone()), tr("ON / OFF").into());
                 }
                 pick(ui, Item::Air(id.clone()), tr("Air after").into());
-                if p.kind() == ElemKind::ZmxRange {
+                if e.range {
                     pick(ui, Item::Config(id.clone()), tr("Config").into());
                 }
-                if p.has_state_place() {
-                    let ks: &[usize] = if p.kind() == ElemKind::Mirror {
-                        &[2, 3]
-                    } else {
-                        &[0, 1, 2, 3, 4]
-                    };
-                    for &k in ks {
-                        pick(ui, Item::Place(id.clone(), k), PLACE[k].to_string());
-                    }
+                for &k in e.place {
+                    pick(ui, Item::Place(id.clone(), k), PLACE[k].to_string());
                 }
-                if p.locked() {
+                if c.locked(id) {
                     ui.weak(tr("The element is locked"));
                     return;
                 }
@@ -1160,18 +1159,18 @@ enum HeadAct {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn ui(
     ui: &mut Ui,
-    c: &Combo,
+    c: &dyn McRead,
     view: &mut View,
     now: FaceNow,
     stops: &[(Id, usize)],
     surf_no: SurfNo,
     ranges: &[lensbench_project::ranges::Range],
-    read: Option<&dyn McRead>,
 ) -> bool {
     let weak = theme::weak_text(ui.visuals());
     let mut changed = false;
     ui.horizontal_wrapped(|ui| {
-        let from = c.active_state().map(str::to_string);
+        let states = c.states();
+        let from = c.active().filter(|n| states.contains(n));
         let hint = match &from {
             Some(n) => trf("Add a configuration (state) copied from {}", &[n]),
             None => tr("Add a configuration (state) with the base values").to_string(),
@@ -1181,20 +1180,14 @@ pub(crate) fn ui(
             .on_hover_text(hint)
             .clicked()
         {
-            let name = format!("Config {}", c.state_count() + 1);
-            let name = if c.has_state(&name) {
-                c.free_state_name(&name)
-            } else {
-                name
-            };
             view.pending.push(McEdit::AddState {
-                name,
+                name: next_config_name(c),
                 after: from.clone(),
                 from,
             });
         }
         add_row_menu(ui, c, view, now);
-        if c.state_count() != 0 {
+        if !states.is_empty() {
             ui.checkbox(&mut view.all, tr("Show values not changed in any state"));
         }
         rename_ui(ui, c, view);
@@ -1202,7 +1195,8 @@ pub(crate) fn ui(
             ui.colored_label(ui.visuals().error_fg_color, e);
         }
     });
-    if c.state_count() == 0 {
+    let states = c.states();
+    if states.is_empty() {
         ui.add_space(8.0);
         ui.label(tr(
             "No configurations yet. Add one with + Configuration, or add a row (states are the configurations of a combination: system values, element ON/OFF, spacing, decenter and tilt, group shift, surface values, .zmx configuration).",
@@ -1217,16 +1211,16 @@ pub(crate) fn ui(
         .color(weak),
     );
     // 面の行の基本の値を覚える（今の状態が上書きしていないときの今の系の値）
-    let cur = c.active_state().map(str::to_string);
-    // 行と値は文書から読む（文書の正が無いときは組合せから）
-    let rows = items(read.unwrap_or(c), view.all, &view.pinned);
+    let cur = c.active().filter(|n| states.contains(n));
+    // 行と値は文書から読む
+    let rows = items(c, view.all, &view.pinned);
     for it in &rows {
         if let Item::Face(f) = it {
             let key = Face {
                 idx: None,
                 ..f.clone()
             };
-            let own = cur.as_deref().is_some_and(|n| read.unwrap_or(c).own(it, n));
+            let own = cur.as_deref().is_some_and(|n| c.own(it, n));
             if !own {
                 if let Some(v) = now(&key) {
                     view.base_cache.insert(key, v);
@@ -1236,18 +1230,17 @@ pub(crate) fn ui(
     }
     // 行の並び（右クリック・Ctrl+Shift+↑↓ で入れ替えた順。見え方の `mc_order` に保存し、元に戻すの対象）
     let mut rows = rows;
-    picks::sort_rows(&read.unwrap_or(c).order(), &mut rows);
+    picks::sort_rows(&c.order(), &mut rows);
     let mut srows: Vec<sheet_view::Row> = rows.iter().cloned().map(sheet_view::Row::It).collect();
-    if c.state_names().any(|n| c.has_state_more(n)) {
+    if states.iter().any(|n| c.has_more(n)) {
         srows.push(sheet_view::Row::More);
     }
     let cols: Vec<Option<String>> = std::iter::once(None)
-        .chain(c.state_list().into_iter().map(Some))
+        .chain(states.into_iter().map(Some))
         .collect();
     // 覚えた値は表を描く間だけ借りる（毎フレーム写さない）
     let mut sh = sheet_view::McSheet {
-        c,
-        read,
+        read: c,
         rows: srows,
         cols,
         now,
@@ -1316,12 +1309,12 @@ pub(crate) fn ui(
     }
     match head {
         Some(HeadAct::Copy(n)) => view.pending.push(McEdit::AddState {
-            name: c.free_state_name(&n),
+            name: free_state_name(c, &n),
             from: Some(n.clone()),
             after: Some(n),
         }),
         Some(HeadAct::NewBase(n)) => view.pending.push(McEdit::AddState {
-            name: c.next_config_name(),
+            name: next_config_name(c),
             from: None,
             after: Some(n),
         }),
@@ -1334,7 +1327,7 @@ pub(crate) fn ui(
 }
 
 /// 名前を変えている構成の欄（Enter で決める、Esc でやめる）
-fn rename_ui(ui: &mut Ui, c: &Combo, view: &mut View) {
+fn rename_ui(ui: &mut Ui, c: &dyn McRead, view: &mut View) {
     let Some((from, to)) = view.renaming.as_mut() else {
         return;
     };
@@ -1351,7 +1344,7 @@ fn rename_ui(ui: &mut Ui, c: &Combo, view: &mut View) {
             // 確かめは組合せの名前を変えるときと同じ（Combo::rename_state）
             if to.is_empty() {
                 view.rename_err = Some(tr("The state name is empty").into());
-            } else if to != from && c.has_state(&to) {
+            } else if to != from && c.states().contains(&to) {
                 view.rename_err = Some(trf("There is already a state named {}", &[&to]));
             } else if to != from {
                 view.pending.push(McEdit::RenameState(from, to));
@@ -1371,7 +1364,7 @@ pub(crate) fn apply_picks(c: &mut Combo, cache: &HashMap<Face, Value>, now: Face
 type PickAct = Option<(picks::Src, f64, f64)>;
 
 /// ピックアップの値の表示
-fn val_text(c: &Combo, v: &Val) -> String {
+fn val_text(c: &dyn McRead, v: &Val) -> String {
     match v {
         Val::Bool(b) => if *b { "1" } else { "0" }.into(),
         Val::Num(x) => crate::json_view::fmt_num(*x),

@@ -4,7 +4,6 @@
 //! 当てるときに当てるので、ピックアップの先へ値を書かない
 
 use super::{face_json, Face, FaceNow, Item, McDoc, McEdit, McRead, SysQ, Val, View};
-use crate::combo::Combo;
 use crate::gui_view::GuiView;
 use crate::sysset::{ApertureKind, Choice};
 use lensbench_combo::combo::state_sys::SNAP_KEYS;
@@ -24,7 +23,7 @@ impl McEdit {
     pub(super) fn cell_ops(
         &self,
         t: &Project,
-        c: &Combo,
+        c: &dyn McRead,
         gv: &GuiView,
         view: &View,
         now: FaceNow,
@@ -185,19 +184,19 @@ fn elem_ops(
 /// 群 g（組合せの群の番号）の移動の行: 基本は群のブロックの `shift`、状態は状態の値（名前の無い群・文書に無い群は None）
 fn shift_ops(
     t: &Project,
-    c: &Combo,
+    c: &dyn McRead,
     g: usize,
     st: Option<&str>,
     v: Option<&Val>,
 ) -> Option<Result<CellOps, String>> {
-    let d = c.groups().into_iter().nth(g)?;
-    find_block(&t.blocks, &d.name)?;
+    let name = c.groups().into_iter().nth(g)?;
+    find_block(&t.blocks, &name)?;
     let x = match v {
         Some(Val::Num(x)) => Some(*x),
         Some(_) => return Some(Ok((Vec::new(), None))),
         None => None,
     };
-    Some(Ok((one_value(st, &d.name, "shift", x), None)))
+    Some(Ok((one_value(st, &name, "shift", x), None)))
 }
 
 /// ブロック（群）id の項目 k を x にする操作: 状態 st の値か（None はやめる）、基本の値（st が None）

@@ -443,3 +443,70 @@ fn pick_and_row_edits_match_the_combination() {
     eprintln!("direct {direct} other {other}");
     assert!(direct > 100, "{direct} {other}");
 }
+
+/// ピックアップつきで構成を足す（WithPicks）は、空気を置けない空気の行（往路を戻る鏡・口の先に要素を持つ BS）を
+/// 飛ばして、ほかの行をピックアップにする（前は編集の全体を断っていた。二重通過と BS の例題、文書だけで）
+#[test]
+fn with_picks_skips_air_rows_that_cannot_be_written() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/projects");
+    let none = |_: &Face| None;
+    let view = View::default();
+    let gv = crate::gui_view::GuiView::default();
+    let mut skipped = 0;
+    // (例題, BS の例題か)
+    for (f, bs) in [
+        ("P4_double_pass", false),
+        ("P11_flat_double_pass", false),
+        ("P12_tilted_flat_double_pass", false),
+        ("P14_tilted_spherical_double_pass", false),
+        ("P16_twyman_green", true),
+        ("P20_mach_zehnder", true),
+        ("P21_dispersion_balance", true),
+        ("P26_arm_stops", true),
+    ] {
+        let text = std::fs::read_to_string(dir.join(format!("{f}.json"))).unwrap();
+        let mut p: lensbench_project::Project = serde_json::from_str(&text).unwrap();
+        if p.states.is_empty() {
+            let op = lensbench_project::doc_ops::DocOp::AddState {
+                state: "A".into(),
+                from: None,
+                after: None,
+            };
+            p = lensbench_project::doc_ops::apply(&p, &[op]).unwrap();
+        }
+        let n = p.states[0].name.clone();
+        let d = McDoc::of(&p, None, &gv.sys_own);
+        let rows: Vec<Item> = items(&d, true, &[])
+            .into_iter()
+            .filter(|it| picks::pickable(&d, it) && !matches!(it, Item::Comment(_)))
+            .collect();
+        let airs = rows
+            .iter()
+            .filter(|it| match it {
+                Item::Air(id) => lensbench_combo::doc_edit::name_air_ops(&p, id).is_none(),
+                _ => false,
+            })
+            .count();
+        // BS の例題は分岐した BS・口の先の最後の鏡の空気の行が書けない
+        assert!(!bs || airs > 0, "{f}");
+        skipped += airs;
+        let e = McEdit::WithPicks(n.clone(), rows.clone());
+        let Some(Ok((ops, _))) = e.ops(&p, &d, &gv, &view, &none) else {
+            panic!("{f}: the edit was refused");
+        };
+        let q = lensbench_project::doc_ops::apply(&p, &ops).unwrap_or_else(|x| panic!("{f}: {x}"));
+        let added = q
+            .states
+            .iter()
+            .find(|s| s.name == format!("{n} 2"))
+            .unwrap();
+        assert!(
+            added.picks.len() + airs >= rows.len() && !added.picks.is_empty(),
+            "{f}: {} picks for {} rows",
+            added.picks.len(),
+            rows.len()
+        );
+        assert!(added.picks.iter().all(|pk| pk.from == n), "{f}");
+    }
+    assert!(skipped >= 8, "{skipped}");
+}

@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::combo::{McComment, McPick};
+use crate::gui_view::GuiView;
 use lensbench_combo::block_read::BlockRead;
 use lensbench_combo::sys_doc::SysDoc;
 use lensbench_project::{Block, ImportSource, Project};
@@ -63,6 +64,14 @@ pub(crate) trait McRead {
     fn comment_count(&self) -> usize;
     /// id の空気のブロックが後にある要素
     fn air_owner(&self, air: &str) -> Option<Id>;
+    /// 要素 id の後の空気の id（id の無い空気・空気が無ければ None）
+    fn air_id(&self, id: &str) -> Option<Id>;
+    /// 要素 id の中身をロックしたか
+    fn locked(&self, id: &str) -> bool;
+    /// 要素 id の位置もロックしたか
+    fn fixed(&self, id: &str) -> bool;
+    /// 状態 n が、欄の無い系の値（温度・気圧、GLRS、像面など）を持つか
+    fn has_more(&self, n: &str) -> bool;
 }
 
 /// 表の行になる要素の種類の違い
@@ -77,6 +86,8 @@ pub(crate) struct McElem {
     pub place: &'static [usize],
     /// 取り込みの中の群の数
     pub zgroups: usize,
+    /// 「+ 行」の欄に出す（BS と開口・遮蔽の面は出さない）
+    pub menu: bool,
 }
 
 /// 置き方の欄: 鏡は傾きだけ
@@ -88,6 +99,8 @@ fn place_ks(mirror: bool, placed: bool) -> &'static [usize] {
     }
 }
 
+/// 組合せの読み口。表は読まない（表は [`McDoc`]）。組合せの状態のピックアップを行に移す
+/// [`super::picks::from_states`] と、文書の読み口との照合が使う（組合せと一緒に消す）
 impl McRead for Combo {
     fn on(&self, id: &str, st: Option<&str>) -> Option<bool> {
         let l = self.loc_of(id)?;
@@ -234,6 +247,7 @@ impl McRead for Combo {
                     range: k == ElemKind::ZmxRange,
                     place: place_ks(k == ElemKind::Mirror, p.has_state_place()),
                     zgroups: p.zgroups().len(),
+                    menu: !matches!(k, ElemKind::Splitter | ElemKind::Aperture),
                 })
             })
             .collect()
@@ -268,6 +282,26 @@ impl McRead for Combo {
         let l = self.all().into_iter().find(|l| self.air_id_at(l) == air)?;
         self.id_at(&l)
     }
+
+    fn air_id(&self, id: &str) -> Option<Id> {
+        self.air_key(&self.loc_of(id)?, 0).map(str::to_string)
+    }
+
+    fn locked(&self, id: &str) -> bool {
+        self.loc_of(id)
+            .and_then(|l| self.get(&l))
+            .is_some_and(|p| p.locked())
+    }
+
+    fn fixed(&self, id: &str) -> bool {
+        self.loc_of(id)
+            .and_then(|l| self.get(&l))
+            .is_some_and(Pick::fixed)
+    }
+
+    fn has_more(&self, n: &str) -> bool {
+        self.has_state_more(n)
+    }
 }
 
 /// 要素の一覧と、要素ごとの後の空気の id・折り返しの角度で置く鏡か
@@ -290,6 +324,9 @@ pub(crate) struct McDoc {
     comments: Vec<McComment>,
     /// 行の並び（見え方の `gui.view.mc_order`）
     order: Vec<(Option<String>, String)>,
+    /// 中身・位置をロックした要素（見え方の `gui.view.locked`・`lock_place`）
+    locked: std::collections::BTreeSet<Id>,
+    lock_place: std::collections::BTreeSet<Id>,
 }
 
 /// 文書の見え方（`gui.view`）の欄 key（無い・読めなければ既定）
@@ -352,6 +389,8 @@ impl McDoc {
             groups: group_names(&p.blocks),
             comments: view_of(p, "mc_comments"),
             order: view_of(p, "mc_order"),
+            locked: view_of(p, "locked"),
+            lock_place: view_of(p, "lock_place"),
         }
     }
 
@@ -400,6 +439,7 @@ impl McDoc {
                     Block::Import { groups, .. } => groups.len(),
                     _ => 0,
                 },
+                menu: !matches!(b, Block::Splitter { .. }) && !aperture(b),
             });
         });
         out
@@ -441,14 +481,12 @@ impl McDoc {
         out
     }
 
-    /// 見え方のコメント行と行の並びを持たせる（正は `gui.view` を持たない）
-    pub(crate) fn with_view(
-        mut self,
-        cs: Vec<McComment>,
-        order: Vec<(Option<String>, String)>,
-    ) -> McDoc {
-        self.comments = cs;
-        self.order = order;
+    /// 見え方のコメント行・行の並び・ロックを持たせる（正は `gui.view` を持たない）
+    pub(crate) fn with_view(mut self, v: &GuiView) -> McDoc {
+        self.comments.clone_from(&v.mc_comments);
+        self.order.clone_from(&v.mc_order);
+        self.locked = v.locked.iter().cloned().collect();
+        self.lock_place = v.lock_place.iter().cloned().collect();
         self
     }
 
@@ -703,6 +741,22 @@ impl McRead for McDoc {
             .find(|(_, (a, _))| a.as_deref() == Some(air))
             .map(|(id, _)| id.clone())
     }
+
+    fn air_id(&self, id: &str) -> Option<Id> {
+        self.index().1.get(id)?.0.clone().filter(|a| !a.is_empty())
+    }
+
+    fn locked(&self, id: &str) -> bool {
+        self.locked.contains(id)
+    }
+
+    fn fixed(&self, id: &str) -> bool {
+        self.locked.contains(id) && self.lock_place.contains(id)
+    }
+
+    fn has_more(&self, n: &str) -> bool {
+        self.sys.has_state_more(n)
+    }
 }
 
 /// 開口・遮蔽の面のブロック（置き方の行が無い）
@@ -920,13 +974,21 @@ mod tests {
                 picks += 1;
                 picks::apply(&mut c, &cx);
             }
+            // ロック（見え方）: 最初の要素の中身と位置、2 つ目の要素の中身だけ
+            for (k, (l, _)) in c.ids_all().into_iter().take(2).enumerate() {
+                if let Some(p) = c.get_mut(&l) {
+                    p.set_locked(true);
+                    p.set_lock_place(k == 0);
+                }
+            }
             // 保存の形（ピックアップは状態の picks に）
             let mut v = c.project();
             picks::to_states(&c, &mut v);
             let Ok(p) = serde_json::from_value::<Project>(v) else {
                 continue;
             };
-            let d = McDoc::of(&p, c.active_state(), c.sys_own());
+            let d = McDoc::of(&p, c.active_state(), c.sys_own()).with_view(&GuiView::of(&c));
+            assert_eq!(McRead::elems(&c), d.elems(), "elems {f}");
             let sts: Vec<Option<&str>> = std::iter::once(None)
                 .chain(states.iter().map(|s| Some(s.as_str())))
                 .collect();
@@ -937,6 +999,11 @@ mod tests {
                     assert_eq!(McRead::on(&c, &id, *st), d.on(&id, *st), "on {at}");
                     if e.kind() != ElemKind::Splitter {
                         assert_eq!(McRead::air(&c, &id, *st), d.air(&id, *st), "air {at}");
+                    }
+                    assert_eq!(McRead::locked(&c, &id), d.locked(&id), "locked {at}");
+                    assert_eq!(McRead::fixed(&c, &id), d.fixed(&id), "fixed {at}");
+                    if e.kind() != ElemKind::Splitter {
+                        assert_eq!(McRead::air_id(&c, &id), d.air_id(&id), "air id {at}");
                     }
                     assert_eq!(
                         McRead::config(&c, &id, *st),
@@ -964,6 +1031,9 @@ mod tests {
                 assert_eq!(McRead::stop(&c, *st), d.stop(*st), "stop {at}");
                 stops += McRead::stop(&c, *st).is_some() as usize;
                 assert_eq!(McRead::path_at(&c, *st), d.path_at(*st), "path {at}");
+                if let Some(n) = st {
+                    assert_eq!(McRead::has_more(&c, n), d.has_more(n), "more {at}");
+                }
                 for g in c.groups() {
                     let x = McRead::group_shift(&c, &g.name, *st);
                     assert_eq!(x, d.group_shift(&g.name, *st), "group {} {at}", g.name);
@@ -979,6 +1049,8 @@ mod tests {
             // 表の行の値・名前・状態が変えているか（表が読む口）
             for it in items(&c, true, &[]) {
                 assert_eq!(it.label(&c), it.label(&d), "label {f} {it:?}");
+                assert_eq!(it.locked(&c), it.locked(&d), "row lock {f} {it:?}");
+                assert_eq!(it.range_key(&c), it.range_key(&d), "range {f} {it:?}");
                 for st in &sts {
                     let at = format!("{f} {it:?} {st:?}");
                     assert_eq!(it.get(&c, *st, &cx), it.get(&d, *st, &cx), "get {at}");

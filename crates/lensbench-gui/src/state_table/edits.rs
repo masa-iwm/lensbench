@@ -2,10 +2,10 @@
 
 #[cfg(test)]
 use super::{apply_picks, Cx};
-use super::{picks, FaceNow, Item, Val, View};
+use super::{picks, FaceNow, Item, McRead, Val, View};
+#[cfg(test)]
 use crate::combo::Combo;
 use crate::gui_view::GuiView;
-use lensbench_combo::sys_parts::SysParts;
 
 /// 編集の文書の操作と、変わった見え方
 pub(crate) type EditOps = (Vec<lensbench_project::doc_ops::DocOp>, Option<GuiView>);
@@ -98,10 +98,10 @@ impl McEdit {
     /// 状態の列を足す・消す・名前を変える編集の後の見え方（[`Combo::add_state`]・`remove_state`・`rename_state` と
     /// 同じく、足した状態を今の状態にし、写した状態のコメントと「状態だけの値を使う」の印を写す）。見え方が変わら
     /// ない編集は None
-    pub(crate) fn view_after(&self, v: &GuiView, c: &Combo) -> Option<GuiView> {
+    pub(crate) fn view_after(&self, v: &GuiView, c: &dyn McRead) -> Option<GuiView> {
         let mut v = v.clone();
         let add = |v: &mut GuiView, name: &str, from: Option<&str>| {
-            if let Some(f) = from.filter(|f| c.has_state(f)) {
+            if let Some(f) = from.filter(|f| c.states().iter().any(|x| x == f)) {
                 for m in &mut v.mc_comments {
                     if let Some(t) = m.values.get(f).cloned() {
                         m.values.insert(name.to_string(), t);
@@ -115,7 +115,7 @@ impl McEdit {
         };
         match self {
             McEdit::AddState { name, from, .. } => add(&mut v, name, from.as_deref()),
-            McEdit::WithPicks(n, _) => add(&mut v, &c.free_state_name(n), Some(n)),
+            McEdit::WithPicks(n, _) => add(&mut v, &super::free_state_name(c, n), Some(n)),
             McEdit::RemoveState(n) => {
                 for m in &mut v.mc_comments {
                     m.values.remove(n);
@@ -148,7 +148,7 @@ impl McEdit {
     pub(crate) fn view_edit(
         &self,
         v: &GuiView,
-        c: &Combo,
+        c: &dyn McRead,
     ) -> Option<(Vec<lensbench_project::doc_ops::DocOp>, GuiView)> {
         use lensbench_project::doc_ops::DocOp;
         let mut v = v.clone();
@@ -157,7 +157,7 @@ impl McEdit {
             McEdit::Current(s) => v.state.clone_from(s),
             McEdit::AddComment => {
                 // 状態が無ければ構成を 2 つ足す（組合せの add_comment と同じ）
-                if c.state_count() == 0 {
+                if c.states().is_empty() {
                     ops.push(DocOp::AddState {
                         state: "Config 1".into(),
                         from: None,
@@ -212,7 +212,7 @@ impl McEdit {
     pub(crate) fn ops(
         &self,
         t: &lensbench_project::Project,
-        c: &Combo,
+        c: &dyn McRead,
         gv: &GuiView,
         view: &View,
         now: FaceNow,

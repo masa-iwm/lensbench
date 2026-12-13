@@ -1,7 +1,6 @@
 //! 状態の表を表の部品（[`crate::widgets::sheet`]）で描く: 列 = 値の名前・基本・状態（構成）、行 = 状態で変えた値。
 //! 見出し・セルの右クリックの操作は貯めて、表を描いた後に当てる
 
-use lensbench_combo::sys_parts::SysParts;
 use std::cell::RefCell;
 use std::ops::RangeInclusive;
 
@@ -36,9 +35,8 @@ pub(super) enum Act {
 }
 
 pub(super) struct McSheet<'a> {
-    pub c: &'a Combo,
-    /// 値を読む文書（None は組合せから）
-    pub read: Option<&'a dyn McRead>,
+    /// 値を読む文書
+    pub read: &'a dyn McRead,
     pub rows: Vec<Row>,
     /// 列 1.. の状態（None は基本）
     pub cols: Vec<Option<String>>,
@@ -54,10 +52,7 @@ pub(super) struct McSheet<'a> {
 impl McSheet<'_> {
     /// 値を読む口（文書があれば文書）
     fn r(&self) -> &dyn McRead {
-        match self.read {
-            Some(d) => d,
-            None => self.c,
-        }
+        self.read
     }
 
     fn cx(&self) -> Cx<'_> {
@@ -101,7 +96,7 @@ impl McSheet<'_> {
             .collect()
     }
     pub(super) fn addable(&self) -> Vec<(String, Option<Item>)> {
-        let c = self.c;
+        let c = self.r();
         let mut v = vec![(tr("Comment row").to_string(), None)];
         let mut push = |it: Item| {
             if !self.rows.contains(&Row::It(it.clone())) {
@@ -112,29 +107,19 @@ impl McSheet<'_> {
             push(Item::Sys(q));
         }
         push(Item::Stop);
-        for (l, id) in c.ids_all() {
-            let Some(p) = c.get(&l) else { continue };
-            if matches!(p.kind(), ElemKind::Splitter | ElemKind::Aperture) {
-                continue;
-            }
-            if p.kind().has_on() {
+        for e in c.elems().into_iter().filter(|e| e.menu) {
+            let id = &e.id;
+            if e.on {
                 push(Item::On(id.clone()));
             }
             push(Item::Air(id.clone()));
-            if p.kind() == ElemKind::ZmxRange {
+            if e.range {
                 push(Item::Config(id.clone()));
             }
-            if p.has_state_place() {
-                let ks: &[usize] = if p.kind() == ElemKind::Mirror {
-                    &[2, 3]
-                } else {
-                    &[0, 1, 2, 3, 4]
-                };
-                for &k in ks {
-                    push(Item::Place(id.clone(), k));
-                }
+            for &k in e.place {
+                push(Item::Place(id.clone(), k));
             }
-            if p.locked() {
+            if c.locked(id) {
                 continue;
             }
             let face = |surf: usize, field: &str, idx: Option<usize>| Face {
@@ -275,7 +260,7 @@ impl Sheet for McSheet<'_> {
             None => tr("Value").into(),
             Some(st) => {
                 let name = st.clone().unwrap_or_else(|| tr("Base").to_string());
-                if self.c.state == *st {
+                if self.r().active() == *st {
                     format!("▶ {name}")
                 } else {
                     name
@@ -307,7 +292,7 @@ impl Sheet for McSheet<'_> {
                 return match self.col(col) {
                     None => Cell::text(tr("Other system settings")).ro(ro()),
                     Some(st) => {
-                        let own = st.as_ref().is_some_and(|n| self.c.has_state_more(n));
+                        let own = st.as_ref().is_some_and(|n| self.r().has_more(n));
                         Cell::text(if own { tr("changed") } else { "—" }).ro(ro())
                     }
                 };
@@ -344,10 +329,10 @@ impl Sheet for McSheet<'_> {
                     &crate::json_view::fmt_num(m.offset),
                 ],
             );
-            return Cell::text(format!("{} P", val_text(self.c, &v))).ro(Some(why));
+            return Cell::text(format!("{} P", val_text(self.r(), &v))).ro(Some(why));
         }
         let locked = it
-            .locked(self.c)
+            .locked(self.r())
             .then(|| tr("The element is locked").to_string());
         let cell = match &v {
             Val::Bool(b) => Cell::boolean(*b),
@@ -373,7 +358,7 @@ impl Sheet for McSheet<'_> {
                 "The base value is read from the built system; select Base once to read it",
             )),
         };
-        let cell = match it.out_of_range(self.c, self.ranges, &v) {
+        let cell = match it.out_of_range(self.r(), self.ranges, &v) {
             Some(why) => cell.warn(why),
             None => cell,
         };
@@ -482,7 +467,7 @@ impl Sheet for McSheet<'_> {
     fn header_ui(&self, resp: &egui::Response, col: usize) {
         let Some(st) = self.col(col) else { return };
         // 切り替えはダブルクリック（クリックは列を選ぶのに残す）
-        if resp.double_clicked() && self.c.state != *st {
+        if resp.double_clicked() && self.r().active() != *st {
             self.act(Act::Current(st.clone()));
         }
         let Some(n) = st else { return };
@@ -525,7 +510,7 @@ impl Sheet for McSheet<'_> {
             self.act(Act::Clear(row, n.clone()));
             ui.close();
         }
-        if !it.locked(self.c) && picks::pickable(self.r(), it) {
+        if !it.locked(self.r()) && picks::pickable(self.r(), it) {
             // 同じ持ち主（要素か組合せ）の別の行、組合せの行（系の値）
             let rows: Vec<(String, String)> = self
                 .rows

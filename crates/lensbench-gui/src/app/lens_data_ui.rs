@@ -265,30 +265,25 @@ impl Core {
         };
         // 動かす量の範囲（文書の正が持つ。組合せは持たない。数行なので写して表に渡す）
         let ranges = self.d.doc.ranges().to_vec();
-        // 表の行と値は文書の正から読む（版が進むまで作り直さない）
-        let mc = self.d.doc.mc_doc();
-        let read = mc.as_deref().map(|d| d as &dyn crate::state_table::McRead);
+        // 表の行と値は文書の正から読む（版が進むまで作り直さない）。正が無ければ理由だけ
+        let Some(mc) = self.d.doc.mc_doc() else {
+            ui.label(tr("The combination can't be written as a project"));
+            return;
+        };
         let st = &mut self.d.p.states;
-        crate::state_table::ui(
-            ui,
-            self.d.doc.combo(),
-            st,
-            &now,
-            &stops,
-            &surf_no,
-            &ranges,
-            read,
-        );
+        crate::state_table::ui(ui, &*mc, st, &now, &stops, &surf_no, &ranges);
         let _ = self.apply_mc_edits();
     }
 
-    /// 多重構成の表の編集を文書の操作と見え方にして当てる。操作にできない編集（ピックアップのある表、面・系の値の
-    /// 行など）と正が無いときは組合せに当てる。どれも当たったか（当たらなければ理由を出してある）
+    /// 多重構成の表の編集を文書の操作と見え方にして当てる（表の読み口 [`crate::state_table::McDoc`] で行を引く）。
+    /// 操作にできない編集と正が無いときは断る。どれも当たったか（当たらなければ理由を出してある）
     pub(super) fn apply_mc_edits(&mut self) -> bool {
         let mut ok = true;
         for e in std::mem::take(&mut self.d.p.states.pending) {
-            if self.d.doc.truth().is_some() {
-                if let Some((ops, v)) = e.view_edit(self.d.doc.gui_view(), self.d.doc.combo()) {
+            // 編集ごとに読み直す（前の編集で版が進む）
+            let mc = self.d.doc.mc_doc();
+            if let Some(d) = &mc {
+                if let Some((ops, v)) = e.view_edit(self.d.doc.gui_view(), &**d) {
                     if let Err(x) = self.apply_doc_view(&ops, v) {
                         ok = false;
                         self.fail(x);
@@ -302,15 +297,11 @@ impl Core {
                 let now = |f: &crate::state_table::Face| -> Option<Value> {
                     face_now(rows, &faces, &cbs, f)
                 };
-                match self.d.doc.truth() {
-                    Some(t) => e.ops(
-                        &t,
-                        self.d.doc.combo(),
-                        self.d.doc.gui_view(),
-                        &self.d.p.states,
-                        &now,
-                    ),
-                    None => None,
+                match (self.d.doc.truth(), &mc) {
+                    (Some(t), Some(d)) => {
+                        e.ops(&t, &**d, self.d.doc.gui_view(), &self.d.p.states, &now)
+                    }
+                    _ => None,
                 }
             };
             match ops {
@@ -318,7 +309,10 @@ impl Core {
                 Some(Ok((ops, v))) => {
                     // 状態の列を足す・消す・名前を変える編集は見え方（今の状態・コメント行）も一緒に。系の値の
                     // セルは「状態だけの系の値を使う」の印も
-                    let v = v.or_else(|| e.view_after(self.d.doc.gui_view(), self.d.doc.combo()));
+                    let v = v.or_else(|| {
+                        let d = mc.as_deref()?;
+                        e.view_after(self.d.doc.gui_view(), d)
+                    });
                     let r = match v {
                         Some(v) => self.apply_doc_view(&ops, v),
                         None => self.apply_doc_ops_to(&ops, None),
